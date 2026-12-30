@@ -73,6 +73,8 @@ impl Agent {
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
         }
+    // SA-346：把暫存的 UserPromptSubmit hook 內容取走交給 loop，置於 recorder 判斷之外。
+    loop_.prompt_contexts = std::mem::take(&mut self.prompt_inputs.contexts.lock().unwrap());
     }
 }
 

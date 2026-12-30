@@ -70,8 +70,8 @@ pub struct Agent {
     /// `run()` and moved into the agentic loop; receives `assistant`/`user`
     /// events (and `stream_event` wrappers when partial messages are enabled).
     pub event_sink: std::sync::Mutex<Option<Box<dyn FnMut(serde_json::Value) + Send + Sync>>>,
-    /// D-199：工具執行期間排入的使用者訊息來源，每次 `run_messages` 交給主迴圈；子代理不設。
-    pub mid_turn_inbox: Option<crate::loop_::MidTurnInbox>,
+    /// 下一個回合要附上的 `UserPromptSubmit` hook 內容與回合中送來的一般訊息來源。
+    pub prompt_inputs: crate::loop_::PromptInputs,
     /// SA-012: wrap raw model SSE events as `stream_event` in the sink (requires the sink).
     pub event_include_partial_messages: bool,
     /// SA-012: model name reported in emitted `assistant` events.
@@ -316,7 +316,7 @@ impl Agent {
             history_recorder: None,
             history_budget_notice_shown: std::sync::atomic::AtomicBool::new(false),
             event_sink: std::sync::Mutex::new(None),
-            mid_turn_inbox: None,
+            prompt_inputs: Default::default(),
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
