@@ -49,3 +49,5 @@ REQ-030 第 2 部分（取代旗標）。第 1 部分（附加旗標）已由 #9
 `70fc091d6` 上 `sa030_` 曾有 1 項失敗（run 52686429324）：測試用的 repo 沒有 commit，`ba0202654` 已修正。更早的 `a11da3bc2`、`1cf03789d` 測試檔編譯不過，已重寫。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1035 6e542aee6d807b1dcf813aec63a557185c7fc69f（pr_merge.py）

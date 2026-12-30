@@ -1,7 +1,7 @@
 use super::*;
 
 fn parts() -> SystemPromptParts {
-    SystemPromptParts { before: vec!["A".into(), "B".into()], after: vec!["C".into()] }
+    SystemPromptParts { before: vec!["A".into(), "B".into()], after: vec!["C".into()], reminder: None }
 }
 
 #[test]
@@ -31,6 +31,64 @@ fn render_swaps_only_the_middle_segment() {
     assert!(before_render.starts_with("A\n\nB\n\n") && before_render.ends_with("\n\nC"));
     assert!(after_render.starts_with("A\n\nB\n\n") && after_render.ends_with("\n\nC"));
     assert_eq!(after_render, "A\n\nB\n\nNEW-CONTENT\n\nC");
+}
+
+#[test]
+fn render_reminder_excludes_claude_md_from_system() {
+    // reminder 為 Some 時，render 不把指示檔放進 system。
+    let p = SystemPromptParts {
+        before: vec!["REPLACE".into()],
+        after: vec!["APPEND".into()],
+        reminder: Some(vec!["CLAUDE-MD".into(), "ENV".into()]),
+    };
+    assert_eq!(p.render(Some("CLAUDE-MD-CONTENT")).as_deref(), Some("REPLACE\n\nAPPEND"));
+    // render_reminder：指示檔在最前，接 reminder 各段。
+    assert_eq!(
+        p.render_reminder(Some("CLAUDE-MD-CONTENT")).as_deref(),
+        Some("CLAUDE-MD-CONTENT\n\nCLAUDE-MD\n\nENV")
+    );
+}
+
+#[test]
+fn render_reminder_none_when_reminder_is_none() {
+    assert_eq!(parts().render_reminder(Some("M")).as_deref(), None);
+    assert_eq!(SystemPromptParts::default().render_reminder(None), None);
+}
+
+#[test]
+fn render_reminder_empty_is_none() {
+    // 全空白（無指示檔、reminder 清單空）回 None。
+    let p = SystemPromptParts { before: vec![], after: vec![], reminder: Some(vec![]) };
+    assert_eq!(p.render_reminder(None), None);
+    assert_eq!(p.render_reminder(Some("   ")), None);
+}
+
+#[test]
+fn render_replace_full_blank_is_none() {
+    // 全空白的取代文字：before 空、claude_md 不進 system（reminder 是 Some）、after 空 → render None。
+    let p = SystemPromptParts {
+        before: vec![],
+        after: vec![],
+        reminder: Some(vec!["ENV".into()]),
+    };
+    assert_eq!(p.render(Some("CLAUDE-MD")).as_deref(), None);
+    // render_reminder 仍有內容：claude_md + reminder。
+    assert_eq!(
+        p.render_reminder(Some("CLAUDE-MD")).as_deref(),
+        Some("CLAUDE-MD\n\nENV")
+    );
+}
+
+#[test]
+fn render_reminder_none_when_bare() {
+    // --bare：reminder 是空清單、無 claude_md → render_reminder 為 None。
+    let p = SystemPromptParts {
+        before: vec!["R".into()],
+        after: vec![],
+        reminder: Some(vec![]),
+    };
+    assert_eq!(p.render(None).as_deref(), Some("R"));
+    assert_eq!(p.render_reminder(None), None);
 }
 
 #[test]

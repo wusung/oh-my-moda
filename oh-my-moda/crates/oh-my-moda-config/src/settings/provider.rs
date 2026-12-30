@@ -1,10 +1,21 @@
 //! 供應商定義與 `provider/model` 名稱解析（REQ-323 第 1a 批，FR-323-01～18）。
 //!
-//! 只負責「設定解析」與「名稱解析」：把模型名稱對應到供應商 id 與該供應商的端點，
-//! 並驗證供應商 id 格式。實際送請求（Chat Completions 串流與對應）在第 1b 批；
+//! 欄位驗證在 `definition`、逐一解析在 `parse`、網址檢查在 `url_check`、
+//! 設定層合併在 `layers`。
+//! 實際送請求（Chat Completions 串流與對應）在第 1b 批；
 //! 第 1a 批單獨合入時，選用自訂供應商回「尚未支援」，不送到 moda。
 
 use super::Settings;
+use crate::settings::provider::definition::DEFAULT_PROVIDER;
+
+pub use definition::{is_valid_provider_id, MAX_PROVIDER_ID_LEN, ProviderSettings, ProvidersSettings};
+pub use parse::parse_providers_section;
+pub use url_check::check_base_url;
+
+pub mod definition;
+pub mod layers;
+pub mod parse;
+pub mod url_check;
 
 /// 解析出的供應商參照：供應商 id、要送給該供應商的模型名稱、該供應商的端點。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,54 +28,78 @@ pub struct ProviderRef {
     pub endpoint: Option<String>,
 }
 
-/// 預設供應商 id（與 `credentials::DEFAULT_PROVIDER` 相同）。
-const DEFAULT_PROVIDER: &str = "moda";
-
-/// 供應商 id 的長度上限（FR-323-02）。
-const MAX_PROVIDER_ID_LEN: usize = 64;
-
 /// 以第一個 `/` 切開 `provider/model`；前段與已定義供應商 id 完全相同時才視為供應商，
 /// 後段整段是模型名稱（可再含 `/`）。其他情況整個字串照現行方式當作預設供應商的
 /// 模型名稱，包括目前含 `/` 的名稱（FR-323-07）。
-pub fn resolve_provider(settings: &Settings, model: &str) -> ProviderRef {
+///
+/// 停用的 id 仍算已定義（FR-323-06）：此處回傳該供應商，不退回預設供應商；
+/// 選用時由呼叫處依停用原因回錯、結束碼 1。
+///
+/// FR-323-07：前段是已定義的自訂供應商（不含 `moda`），且後段模型名稱含 `#` 時回錯；
+/// `moda/x#y`、`x#y`、未定義的 `openai/x#y` 不受此限。
+pub fn resolve_provider(settings: &Settings, model: &str) -> Result<ProviderRef, String> {
     let Some(i) = model.find('/') else {
-        return ProviderRef {
+        return Ok(ProviderRef {
             provider: DEFAULT_PROVIDER.to_string(),
             model: model.to_string(),
             endpoint: None,
-        };
+        });
     };
     let (prefix, rest) = model.split_at(i);
     let rest = &rest[1..]; // 去掉 `/`
-    if settings.providers.contains_key(prefix) {
-        let endpoint = settings
+    if prefix == DEFAULT_PROVIDER {
+        // NFR-323-03：沒有定義任何自訂供應商（含停用的）時，`moda/x` 整個當作
+        // 預設供應商的模型名稱，不切開；只有至少定義了一個自訂供應商時才切開。
+        let has_custom = settings
             .providers
-            .get(prefix)
-            .and_then(|p| (!p.base_url.is_empty()).then_some(p.base_url.clone()));
-        return ProviderRef {
+            .iter()
+            .any(|(id, _)| id != DEFAULT_PROVIDER)
+            || settings
+                .providers_disabled
+                .iter()
+                .any(|(id, _)| id != DEFAULT_PROVIDER);
+        if !has_custom {
+            return Ok(ProviderRef {
+                provider: DEFAULT_PROVIDER.to_string(),
+                model: model.to_string(),
+                endpoint: None,
+            });
+        }
+        return Ok(ProviderRef {
+            provider: prefix.to_string(),
+            model: rest.to_string(),
+            endpoint: None,
+        });
+    }
+    if settings.provider_defined(prefix) {
+        // FR-323-07：已定義自訂供應商的模型名稱不得含 `#`；停用中的供應商也算已定義。
+        if rest.contains('#') {
+            return Err(format!(
+                "模型 `{model}`：供應商 `{prefix}` 的模型名稱不得含 `#`"
+            ));
+        }
+        // `moda` 的端點仍用 `model.endpoint`（FR-323-02）；停用的自訂供應商不設端點，
+        // 選用時由呼叫處回錯。
+        let endpoint = if prefix == DEFAULT_PROVIDER {
+            None
+        } else {
+            settings
+                .providers
+                .get(prefix)
+                .and_then(|p| (!p.base_url.is_empty()).then_some(p.base_url.clone()))
+        };
+        return Ok(ProviderRef {
             provider: prefix.to_string(),
             model: rest.to_string(),
             endpoint,
-        };
+        });
     }
     // 前段不是已定義供應商：照現行方式當作預設供應商的模型名稱。
-    ProviderRef {
+    Ok(ProviderRef {
         provider: DEFAULT_PROVIDER.to_string(),
         model: model.to_string(),
         endpoint: None,
-    }
-}
-
-/// 驗證供應商 id 格式（FR-323-02）：小寫英數、`-`、`_`、`.`，以英數開頭，最長 64 字元。
-pub fn is_valid_provider_id(id: &str) -> bool {
-    let mut chars = id.chars();
-    let Some(first) = chars.next() else { return false };
-    // 首字元必須是小寫英數（a-z、0-9），不允許大寫與符號開頭（如 `.acme`、`Acme` 停用）。
-    if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
-        return false;
-    }
-    id.len() <= MAX_PROVIDER_ID_LEN
-        && id.chars().skip(1).all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' || c == '.')
+    })
 }
 
 #[cfg(test)]

@@ -150,6 +150,12 @@ pub struct Args {
     /// Append system prompt text from a file, before the text of --append-system-prompt
     #[arg(long, value_name = "PATH", hide = true, overrides_with = "append_system_prompt_file")]
     pub(crate) append_system_prompt_file: Option<PathBuf>,
+    /// Replace the entire system prompt with custom text
+    #[arg(long, overrides_with = "system_prompt")]
+    pub(crate) system_prompt: Option<String>,
+    /// Load system prompt from a file, replacing the default prompt
+    #[arg(long, value_name = "PATH", hide = true, overrides_with = "system_prompt_file")]
+    pub(crate) system_prompt_file: Option<PathBuf>,
     /// REQ-021: bare mode—minimal environment for scripted calls.
     /// Skip auto-discovery of hooks (except managed hooks, which keep running),
     /// skills, custom commands, subagents, MCP servers (except `--mcp-config`),
@@ -157,7 +163,7 @@ pub struct Args {
     /// Read (`--tools` can only narrow further). System prompt is reduced to the
     /// identity line plus `CWD:`/`Date:`. Sets OMMD_SIMPLE=1 and
     /// CLAUDE_CODE_SIMPLE=1 in this process and child processes. Explicitly
-    /// provide context via --system-prompt, --append-system-prompt[-file], --add-dir,
+    /// provide context via --system-prompt[-file], --append-system-prompt[-file], --add-dir,
     /// --mcp-config, --settings, --agents, --plugin-dir.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) bare: bool,

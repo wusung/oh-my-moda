@@ -17,8 +17,6 @@
 use crate::settings::key_policy::{self, Decision, Endpoint, ModaKeyBlocked};
 use crate::settings::Settings;
 use crate::settings_env;
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::iter::once_with;
 use std::path::PathBuf;
 
@@ -32,24 +30,8 @@ pub const STORE_FILE_NAME: &str = ".credentials.json";
 pub const LEGACY_STORE_DIR_NAME: &str = ".moda";
 pub const LEGACY_STORE_FILE_NAME: &str = "auth.json";
 
-/// settings 的 `providers.<id>` 區段（FR-221-08 第 1 層；REQ-323 FR-323-01 供應商定義）。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProviderSettings {
-    #[serde(default, rename = "apiKey", skip_serializing_if = "String::is_empty")]
-    pub api_key: String,
-    /// 自訂供應商端點（含版本路徑），請求送到 `{baseURL}/chat/completions`（FR-323-01）。
-    #[serde(default, rename = "baseURL", skip_serializing_if = "String::is_empty")]
-    pub base_url: String,
-    /// 顯示名稱，預設為 id（FR-323-01）。
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
-    /// 金鑰的環境變數名稱，依序取第一個非空值（FR-323-01、FR-323-12）。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub env: Vec<String>,
-}
-
-/// settings 頂層 `providers`：provider id → 設定。
-pub type ProvidersSettings = BTreeMap<String, ProviderSettings>;
+/// settings 的 `providers.<id>` 區段與頂層 `providers`：定義在 `crate::settings`（REQ-323 第 1a 批）。
+pub use crate::settings::{ProviderSettings, ProvidersSettings};
 
 /// 金鑰來源（不含金鑰值）。
 #[derive(Debug, Clone, PartialEq, Eq)]
