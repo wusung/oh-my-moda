@@ -20,8 +20,8 @@
 
 ## Reply（review 判定寫在此行之後）
 
-Head: 050762def53d40536d5723b6d5afb4b85fc325a5
-Review: PASS
+**Head：** 050762def53d40536d5723b6d5afb4b85fc325a5
+**Review：** PASS
 
 判定摘要：D-336（PR #1053）僅更動送給模型的文字，未改工具參數與執行邏輯。全部 41 個檔中，系統提示（core_system_prompt、tool_usage_policy、git_pr_flow、environment_injection、code_conventions/prompt、subagent/builtin、agent，以及 loop_/auto_compact 可見性）與內建工具說明（read/edit/write/bash/about/todo/agent/enter_plan_mode/exit_plan_mode/enter_worktree_tool/webfetch/sendmessage/grep/glob）已依 D-336-prompt-text.md 定稿改寫；所有 `REQ-`/`D-`/`SA-` 內部標題已從送模型文字移除（NFR-237-04），子代理後綴改為英文，todowrite 說明與 git/force-push 措詞已依 REQ-241 廢止與 REQ-243 PM 裁決調整。與此 PR 同步更新的單元測試與驗收腳本（SA-095、D-050、D-085、SA-251、SA-253、cli sa351）與新文字一致；SA-238.sh 未依賴舊標題，不受影響。基準上 `migrate::background_disabled()`、`bare` 欄位、`pub mod loop_`、`tool_usage_policy()` 唯一呼叫處（agent.rs:609）皆已存在，新簽章可編譯；分支內 CI 已有多組 `--lib` 與 cli 測試綠燈。未發現可重現的正確性缺陷、刪除既有行為、與任務無關改動、備份／暫存檔、巢狀重複目錄、crates/ 外不可編譯的 .rs 或憑證；自動檢查列出的各項（無巢狀目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源策略路徑、無憑證）亦屬實。
 
