@@ -7,6 +7,7 @@ use super::stop_hook::StopState;
 use super::tool_permission::{should_show_permission_notification, ToolPermission};
 use super::{empty_response, prompt_answer, AgenticLoop};
 use oh_my_moda_config::permission::HookVote;
+use oh_my_moda_hooks::claude_tool_name;
 use oh_my_moda_model::traits::Generation;
 use std::future::Future;
 use std::pin::Pin;
@@ -92,6 +93,8 @@ impl AgenticLoop {
                     }
                     // hook 只在這裡執行一次；process_tool_call() 沿用同一份結果與生效參數（D-196）。
                     let mut prepared = self.prepare_call(&tool_call).await;
+                    let source = format!("PreToolUse:{}", claude_tool_name(&tool_call.name));
+                    self.show_system_messages(&prepared.system_messages, &source, self.render_tool_events);
                     let permission = self.prepared_gate(&prepared).await;
                     // 拒絕的分支不會進 process_tool_call()，所以在這裡登記結束回合；ask 仍等核准後（SA-346）。
                     if prepared.hook.vote != HookVote::Ask {

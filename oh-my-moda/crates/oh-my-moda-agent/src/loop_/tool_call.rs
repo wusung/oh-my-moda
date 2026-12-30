@@ -11,6 +11,7 @@ use crate::tool::file_access::FileTarget;
 use crate::tool::structured_output::AttemptsExhausted;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
+use oh_my_moda_hooks::claude_tool_name;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
 
@@ -43,6 +44,8 @@ impl AgenticLoop {
         // permission prompt or execution. 顯示生效參數。
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         prepared.show_notices(render_tool_events);
+        let source = format!("PreToolUse:{}", claude_tool_name(&call.name));
+        self.show_system_messages(&prepared.system_messages, &source, render_tool_events);
         if let Some(msg) = &prepared.denied {
             return Ok(self.refuse(tool_call, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
         }

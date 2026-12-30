@@ -369,6 +369,7 @@ mod sa346_hook_output;
 mod sa346_matcher;
 mod sa346_post_tool;
 mod sa346_updated_output;
+mod sa346_system_message;
 mod sa347_autocompact;
 mod sa347_compact;
 mod sa347_compact_interactive;

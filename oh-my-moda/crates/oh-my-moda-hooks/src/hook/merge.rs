@@ -12,6 +12,8 @@ pub(super) struct Merged {
     pub end: bool,
     /// 理由取自第一個要求結束並給出 `stopReason` 的 hook（依設定順序）。
     pub stop_reason: Option<String>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 /// 決策取最嚴格的，同級取第一個。`updatedInput` 先取決策與結果同級的 hook，沒有才取其他 hook；
@@ -30,7 +32,9 @@ pub(super) fn merge(mut verdicts: Vec<HookVerdict>) -> Merged {
     let HookVerdict { decision, source, by_failure, .. } = verdicts.swap_remove(winner);
     // 擋下時沒有東西可執行。
     let updated_input = updated_input.filter(|_| !matches!(decision, PreToolUseDecision::Deny(_)));
-    Merged { decision, updated_input, source, by_failure, end, stop_reason }
+    // 每個 hook 的 systemMessage 各保留一則，依設定順序。
+    let system_messages: Vec<String> = verdicts.iter().filter_map(|v| v.system_message.clone()).collect();
+    Merged { decision, updated_input, source, by_failure, end, stop_reason, system_messages }
 }
 
 #[cfg(test)]

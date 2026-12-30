@@ -3,7 +3,7 @@
 //! 整個 stdout 是一個 JSON 物件時嚴格解析。`deny` 例外：保留寬鬆寫法並附上警告（OQ-1），
 //! 否則目前擋得住的把關 hook 會無聲失效。
 use super::failure::{HookFailure, display_name};
-use super::stop::additional_context;
+use super::stop::{self, additional_context};
 use super::{HookOutcome, non_empty};
 use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::HookCommand;
@@ -84,6 +84,8 @@ pub(super) struct HookVerdict {
     pub end: bool,
     /// `stopReason`；只在 `end` 時有意義。
     pub stop_reason: Option<String>,
+    /// 頂層 `systemMessage`；每個 hook 各顯示一則（SA-346 批次 1c）。
+    pub system_message: Option<String>,
 }
 
 /// 把一個 hook 的執行結果換成決策；`tool` 是 Claude Code 工具名稱，`plugin` 是來源外掛名稱（設定檔為 `None`）。
@@ -101,8 +103,9 @@ pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin
             };
             let parsed = parse(&stdout).ok();
             let context = parsed.as_ref().and_then(|verdict| verdict.context.clone());
+            let system_message = parsed.as_ref().and_then(|verdict| verdict.system_message.clone());
             let (end, stop_reason) = parsed.map_or((false, None), |verdict| (verdict.end, verdict.stop_reason));
-            return HookVerdict { decision: PreToolUseDecision::Deny(reason), context, end, stop_reason, ..Default::default() };
+            return HookVerdict { decision: PreToolUseDecision::Deny(reason), context, end, stop_reason, system_message, ..Default::default() };
         }
         // 合法的決策 JSON 照樣採用；設了 `"block"` 時一律擋下。
         HookOutcome::Exited { code, stdout, stderr } => {
@@ -180,6 +183,7 @@ fn continue_decision(output: &Map<String, Value>) -> (bool, Option<String>) {
 
 fn parse_object(output: &Map<String, Value>) -> Result<HookVerdict, String> {
     let (end, stop_reason) = continue_decision(output);
+    let system_message = system_message_field(output)?;
     let top = top_level(output);
     let specific = match output.get("hookSpecificOutput") {
         None | Some(Value::Null) => Ok(HookVerdict::default()),
@@ -192,11 +196,12 @@ fn parse_object(output: &Map<String, Value>) -> Result<HookVerdict, String> {
         (_, Ok(mut verdict)) if deny(&verdict) => {
             verdict.end = end;
             verdict.stop_reason = stop_reason;
+            verdict.system_message = system_message;
             Ok(verdict)
         }
         (Ok(decision @ PreToolUseDecision::Deny(_)), specific) => {
             let context = specific.ok().and_then(|verdict| verdict.context);
-            Ok(HookVerdict { decision, context, end, stop_reason, ..Default::default() })
+            Ok(HookVerdict { decision, context, end, stop_reason, system_message, ..Default::default() })
         }
         (Ok(top), Ok(mut verdict)) => {
             if top.rank() > verdict.decision.rank() {
@@ -204,9 +209,19 @@ fn parse_object(output: &Map<String, Value>) -> Result<HookVerdict, String> {
             }
             verdict.end = end;
             verdict.stop_reason = stop_reason;
+            verdict.system_message = system_message;
             Ok(verdict)
         }
         (Err(problem), _) | (_, Err(problem)) => Err(problem),
+    }
+}
+
+/// 頂層 `systemMessage`：型別不是字串時整份輸出無效；空白視同沒有（SA-346 批次 1c）。
+fn system_message_field(output: &Map<String, Value>) -> Result<Option<String>, String> {
+    match output.get("systemMessage") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(stop::system_message(s).into_iter().next()),
+        Some(other) => Err(format!("invalid systemMessage {other}: expected a string")),
     }
 }
 

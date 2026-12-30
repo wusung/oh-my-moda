@@ -34,6 +34,8 @@ pub struct StopOutcome {
     pub reasons: Vec<String>,
     /// `additionalContext`。
     pub contexts: Vec<String>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 impl StopOutcome {
@@ -74,11 +76,12 @@ impl Hooks {
             for warning in warnings(input.session_id, &matched.hook, &verdict) {
                 eprintln!("{warning}");
             }
-            let StopOutcome { end, stop_reason, reasons, contexts } = verdict.outcome;
+            let StopOutcome { end, stop_reason, reasons, contexts, system_messages } = verdict.outcome;
             merged.end |= end;
             merged.stop_reason = merged.stop_reason.or(stop_reason);
             merged.reasons.extend(reasons);
             merged.contexts.extend(contexts);
+            merged.system_messages.extend(system_messages);
         }
         merged
     }
@@ -163,7 +166,18 @@ pub(super) fn parse(event: &str, stdout: &str) -> Result<StopOutcome, String> {
         Some(Value::Object(fields)) => additional_context(event, fields)?.into_iter().collect(),
         Some(_) => return Err("hookSpecificOutput: expected an object".to_string()),
     };
-    Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts })
+    let system_messages = match output.get("systemMessage") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::String(s)) => system_message(s),
+        Some(other) => return Err(format!("invalid systemMessage {other}: expected a string")),
+    };
+    Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts, system_messages })
+}
+
+/// 頂層 `systemMessage` 的字串；空白視同沒有（SA-346 批次 1c）。
+pub(super) fn system_message(value: &str) -> Vec<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() { Vec::new() } else { vec![value.to_string()] }
 }
 
 /// `hookSpecificOutput` 的 `additionalContext`；`hookEventName` 須與事件相同（FR-004-13）。

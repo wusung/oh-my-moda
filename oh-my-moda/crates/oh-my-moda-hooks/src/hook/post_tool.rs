@@ -57,6 +57,8 @@ pub struct PostToolOutcome {
     pub warnings: Vec<String>,
     /// 取代工具結果的內容；最後一個符合工具結構的生效，與 `stop`、`blocks` 無關。
     pub rewrites: Vec<OutputRewrite>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -110,6 +112,7 @@ impl Hooks {
             merged.contexts.extend(outcome.contexts);
             merged.failures.extend(failure.map(|detail| format!("{event}:{tool} hook failed\n{detail}")));
             merged.warnings.extend(warning.filter(|text| stop::first_time(session.session_id, hook, text)));
+            merged.system_messages.extend(outcome.system_messages.iter().cloned());
             match rewrite {
                 Some((field, Ok(value))) => merged.rewrites.push(OutputRewrite { hook: display_name(hook), field, value }),
                 Some((field, Err(problem))) => {

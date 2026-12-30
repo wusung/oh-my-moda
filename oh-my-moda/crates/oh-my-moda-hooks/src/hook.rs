@@ -117,6 +117,8 @@ pub struct PreToolUseOutcome {
     pub contexts: Vec<String>,
     /// `{"continue": false}`：結束回合的理由；沒有 `stopReason` 時用預設值（SA-346 批次 1c）。
     pub stop: Option<String>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 /// Hooks manager.
@@ -223,13 +225,13 @@ impl Hooks {
             contexts.extend(verdict.context.take());
             verdicts.push(verdict);
         }
-        let merge::Merged { decision, updated_input, source, by_failure, end, stop_reason } = merge::merge(verdicts);
+        let merge::Merged { decision, updated_input, source, by_failure, end, stop_reason, system_messages } = merge::merge(verdicts);
         let stop = if end {
             stop_reason.or_else(|| Some("Execution stopped by PreToolUse hook".to_string()))
         } else {
             None
         };
-        PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts, stop }
+        PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts, stop, system_messages }
     }
 
     /// Run one hook with the executor for its type.

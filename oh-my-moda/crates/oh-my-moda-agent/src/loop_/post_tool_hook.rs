@@ -19,7 +19,7 @@ use oh_my_moda_hooks::{claude_tool_name, FinishedTool, PostToolSession};
 use oh_my_moda_model::traits::{Generation, ToolCall};
 use response::FileBefore;
 use rewrite::{Kept, Rewritten};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 /// 執行前保留的內容；只在有 hook 可能符合時建立（NFR-309-01）。
@@ -119,11 +119,37 @@ impl AgenticLoop {
             let shown = stop_hook::shorten(context);
             self.hold_hook_text(&format!("{source} hook additional context (tool call {}): {shown}", call.id));
         }
+        self.show_system_messages(&outcome.system_messages, &source, render);
         rewritten
     }
 
     pub(super) fn hold_hook_text(&self, text: &str) {
         self.hook_contexts.lock().unwrap().push(system_reminder::wrap(text));
+    }
+
+    /// 顯示 hook 的 `systemMessage`：互動模式印 `<來源> says: <訊息>`；
+    /// `-p --output-format stream-json` 送出 system 事件。`-p` 純文字不輸出。
+    /// 不送給模型，不寫進會話紀錄（SA-346 批次 1c，規則 10）。
+    pub(super) fn show_system_messages(&mut self, messages: &[String], source: &str, render_tool_events: bool) {
+        if messages.is_empty() {
+            return;
+        }
+        let session_id: String = self.session_id().to_string();
+        for msg in messages {
+            let shown = format!("{} says: {}", source, strip_terminal_controls(msg));
+            if render_tool_events {
+                tool_render::render_hook_note(&shown);
+            }
+            if let Some(sink) = self.event_sink.as_mut() {
+                sink(json!({
+                    "type": "system",
+                    "subtype": "informational",
+                    "content": shown,
+                    "level": "notice",
+                    "session_id": session_id.clone(),
+                }));
+            }
+        }
     }
 
     /// 一批工具結果都已加入 `messages` 後呼叫：依序附上 hook 的內容與核准時的說明（SA-355 commit 2），
