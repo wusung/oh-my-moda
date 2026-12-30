@@ -8,6 +8,14 @@ use crate::todo::{TodoItem, TodoStatus};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+/// 列出的檔案數。
+const MAX_FILES: usize = 5;
+/// 每個技能最多附回的 token，含截斷標記。
+const SKILL_TOKENS: u64 = 5_000;
+/// 全部技能最多附回的 token；視窗較小時改用視窗的五分之一。
+const ALL_SKILLS_TOKENS: u64 = 25_000;
+const TRUNCATED: &str = "\n[skill content truncated]";
+
 /// 壓縮後要附回的即時狀態快照，由呼叫端（`AgenticLoop`）從工具與任務註冊表蒐集。
 pub(crate) struct Live {
     pub todos: Vec<TodoItem>,
@@ -90,7 +98,7 @@ pub(crate) fn text(
         }
         out.push('\n');
     }
-    Some(wrap(&out))
+    Some(wrap(out.trim_end()))
 }
 
 fn status_str(s: &TodoStatus) -> &'static str {
@@ -135,7 +143,7 @@ fn file_entries(entries: &[HistoryEntry], cwd: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    order.into_iter().rev().take(5).map(PathBuf::from).collect()
+    order.into_iter().rev().take(MAX_FILES).map(PathBuf::from).collect()
 }
 
 fn resolve_path(cwd: &Path, path: &str) -> String {
@@ -146,47 +154,36 @@ fn resolve_path(cwd: &Path, path: &str) -> String {
     cwd.join(p).to_string_lossy().to_string()
 }
 
-/// 技能：Injected / User 且以 `CONTENT_PREFIX` 開頭者視為技能全文；
-/// 以第一行（技能目錄）去重、留最近一次；每個最多 5,000 token，合計不超過 min(25,000, 視窗/5)。
+/// 技能的（目錄, 內文），最近用過的在前。同一目錄只留最近一次；放不下的略過，繼續看下一個。
 fn skill_entries(entries: &[HistoryEntry], window: u64) -> Vec<(String, String)> {
-    let mut order: Vec<(String, String)> = Vec::new();
-    for entry in entries {
-        let text = match entry {
-            HistoryEntry::Injected { text } | HistoryEntry::User { text } => text,
-            _ => continue,
-        };
-        if !text.starts_with(CONTENT_PREFIX) {
+    let mut left = ALL_SKILLS_TOKENS.min(window / 5);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for entry in entries.iter().rev() {
+        let (HistoryEntry::Injected { text } | HistoryEntry::User { text }) = entry else { continue };
+        let Some(content) = text.strip_prefix(CONTENT_PREFIX) else { continue };
+        let (dir, body) = content.split_once('\n').unwrap_or((content, ""));
+        if !seen.insert(dir) {
             continue;
         }
-        let first_line = text.lines().next().unwrap_or("");
-        let dir = first_line.strip_prefix(CONTENT_PREFIX).unwrap_or(first_line).to_string();
-        if let Some(pos) = order.iter().position(|(d, _)| d == &dir) {
-            order.remove(pos);
+        let body = shorten(body.trim());
+        let cost = estimate_tokens(&body);
+        if cost <= left {
+            left -= cost;
+            out.push((dir.to_string(), body));
         }
-        order.push((dir, text.to_string()));
     }
-    order.reverse(); // 最近用過的優先
-    let combined_limit = 25_000u64.min(window.saturating_div(5));
-    let mut result: Vec<(String, String)> = Vec::new();
-    let mut used = 0u64;
-    for (dir, text) in order {
-        let display = if estimate_tokens(&text) > 5_000 {
-            let cut = truncate_to_tokens(&text, 5_000);
-            format!("{cut}\n[skill content truncated]")
-        } else {
-            text
-        };
-        let cost = estimate_tokens(&display);
-        if used + cost > combined_limit {
-            continue;
-        }
-        used += cost;
-        result.push((dir, display));
-    }
-    result
+    out
 }
 
-fn truncate_to_tokens(text: &str, max_tokens: u64) -> String {
-    let max_chars = max_tokens.saturating_mul(4);
-    text.chars().take(max_chars as usize).collect()
+/// 超過 `SKILL_TOKENS` 時只留開頭並加上標記，合計不超過上限。
+fn shorten(body: &str) -> String {
+    if estimate_tokens(body) <= SKILL_TOKENS {
+        return body.to_string();
+    }
+    let keep = SKILL_TOKENS as usize * 4 - TRUNCATED.chars().count(); // `estimate_tokens` 以 4 個字元為 1 token
+    body.chars().take(keep).collect::<String>() + TRUNCATED
 }
+
+#[cfg(test)]
+mod tests;

@@ -7,7 +7,7 @@ use crate::history::HistoryRecorder;
 use crate::subagent::SubAgentStatus;
 use crate::tool::bash::tasks;
 use crate::tool::{ExitPlanMode, ListSubagentsTool, TodoWrite};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 impl AgenticLoop {
     /// 蒐集 `Live` 後呼叫 `carry::text` 組出附回文字；全部沒有時回 `None`。
@@ -31,7 +31,7 @@ impl AgenticLoop {
             .get("ExitPlanMode")
             .and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>())
             .and_then(|t| t.plan_files())
-            .and_then(|(dir, session_id)| latest_plan_file(dir.as_path(), session_id.as_str()));
+            .and_then(|(dir, session_id)| latest_plan_file(&dir, &session_id));
         let commands = running_commands();
         let subagents = self
             .tools
@@ -51,23 +51,11 @@ impl AgenticLoop {
     }
 }
 
-/// 計畫檔目錄中 seq 最大的 `<session-id>-<seq>.md` 路徑（seq 以數字比較）。
-fn latest_plan_file(dir: &std::path::Path, session_id: &str) -> Option<std::path::PathBuf> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    let mut best: Option<(u64, std::path::PathBuf)> = None;
-    for e in entries.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        let Some(rest) = name.strip_prefix(session_id).and_then(|s| s.strip_prefix('-')) else { continue };
-        let Some(seq_str) = rest.strip_suffix(".md") else { continue };
-        let Ok(seq) = seq_str.parse::<u64>() else { continue };
-        let path = e.path();
-        match best {
-            None => best = Some((seq, path)),
-            Some((s, _)) if seq > s => best = Some((seq, path)),
-            _ => {}
-        }
-    }
-    best.map(|(_, p)| p)
+/// 目錄中 seq 最大的 `<session-id>-<seq>.md`（seq 以數字比較）。
+fn latest_plan_file(dir: &Path, session_id: &str) -> Option<PathBuf> {
+    let seq = |path: &PathBuf| path.file_name()?.to_str()?.strip_prefix(session_id)?.strip_prefix('-')?.strip_suffix(".md")?.parse::<u64>().ok();
+    let paths = std::fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path());
+    paths.filter_map(|path| Some((seq(&path)?, path))).max().map(|(_, path)| path)
 }
 
 /// `tasks::list()` 中啟動者等於目前啟動者、狀態為 Running 的背景命令。
@@ -85,3 +73,6 @@ fn running_commands() -> Vec<carry::Command> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

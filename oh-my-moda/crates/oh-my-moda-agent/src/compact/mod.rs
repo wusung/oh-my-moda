@@ -4,8 +4,8 @@
 //! 寫入會話紀錄與套用壓縮由 `HistoryRecorder` 負責；此模組不碰檔案。
 
 pub mod auto;
+pub(crate) mod carry;
 pub mod commit;
-pub mod carry;
 pub mod events;
 mod prompt;
 mod response;
