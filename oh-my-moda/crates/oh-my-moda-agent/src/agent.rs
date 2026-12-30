@@ -70,8 +70,8 @@ pub struct Agent {
     /// `run()` and moved into the agentic loop; receives `assistant`/`user`
     /// events (and `stream_event` wrappers when partial messages are enabled).
     pub event_sink: std::sync::Mutex<Option<Box<dyn FnMut(serde_json::Value) + Send + Sync>>>,
-    /// D-199：工具執行期間排入的使用者訊息來源，每次 `run_messages` 交給主迴圈；子代理不設。
-    pub mid_turn_inbox: Option<crate::loop_::MidTurnInbox>,
+    /// 工作中送來的訊息來源（D-199），以及下一個回合要附上的 `UserPromptSubmit` hook 內容（SA-346）。
+    pub prompt_inputs: crate::loop_::PromptInputs,
     /// SA-012: wrap raw model SSE events as `stream_event` in the sink (requires the sink).
     pub event_include_partial_messages: bool,
     /// SA-012: model name reported in emitted `assistant` events.
@@ -316,7 +316,7 @@ impl Agent {
             history_recorder: None,
             history_budget_notice_shown: std::sync::atomic::AtomicBool::new(false),
             event_sink: std::sync::Mutex::new(None),
-            mid_turn_inbox: None,
+            prompt_inputs: Default::default(),
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
@@ -452,7 +452,8 @@ impl Agent {
             self.install_forward_event_sink(&mut exec_agent, parent_tool_use_id.clone());
 
             // Execute the prompt to get the subagent's output
-            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
+            let agent_output =
+                crate::subagent::preload::run_delegated(&exec_agent, queued_prompt.to_string()).await?;
             eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
 
             // Forward the output based on forward_target (if specified)
@@ -540,10 +541,9 @@ impl Agent {
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"), self.session_id.map(|id| id.to_string()));
         crate::subagent::tool_filter::apply_with(&mut exec_agent, self.mcp.as_deref());
-        // SA-381：套用代理檔的 permission_mode（與 tool/agent.rs 的 invoke 共用 agent_mode::apply_permission_mode）。
+        // SA-381：套用代理檔的 permission_mode、max_turns、指示檔範圍（與 tool/agent.rs 的 invoke 共用 startup::apply）。
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
-            crate::subagent::agent_mode::apply_permission_mode(&mut exec_agent, &def, &self.settings);
-            exec_agent.max_turns = def.max_turns; // SA-381 裁決 7：子代理上限取 min(既有上限, maxTurns)
+            crate::subagent::startup::apply(&mut exec_agent, &def, &self.settings);
         }
         exec_agent
     }

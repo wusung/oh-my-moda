@@ -72,3 +72,9 @@ todowrite 至少 120 次失敗，最多的是 `mark_complete` 沒帶 `id`（62 �
 - 衍生單：`/home/ubuntu/Workspace/oh-my-moda/handoff/STUDY-cc-prompt-guidance-sa.md`。三批研究已提交（`240938140`、`7b6c61003`、`330c51b51`），lead 審查通過並更正 5 列。
 - 實作定稿：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/D-336-prompt-text.md`。
 - 下一步：sa 修訂 REQ-237、240、241、242、243（指示寫在衍生單末段）；完成後，下一個空出的 swe 名額派 D-336。目前 swe 4／4，已滿。
+
+### 2026-12-31 lead：已派工
+
+REQ-237、240、241、242、243 修訂內容審查通過。D-336 派給 swe-20262715：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-336-swe-20262715.md`。候選版部署後的比較驗收仍由 lead 執行。
+
+**Done：** 研究、審查、派工完成；後續進度記在上述交接單。

@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1049-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ce41e6c7d09dbd33a21abca63657fade6a524a97
+**Review：** PASS
+
+SA-390（PR #1049，+791/−42，25 檔）：已逐項核對 REQ-332 第 3 批（FR-332-15～17）與 AC-332-13～17，以及平台合併單的行為裁決。skills：委派內容之後各成一則使用者訊息，順序與 Base directory 前置正確；清單與逗號字串皆可、去重後最多 32 個；找不到、disable-model-invocation、已停用與被 Skill deny 規則擋下的技能略過並警告，代理照常啟動（OQ-4：deny 不預載入，區別於 Claude Code）；技能 allowed-tools 不放寬子代理權限；內嵌命令未獲准時 `Agent` 回錯誤且不啟動子代理，獲准則執行並附輸出。omitClaudeMd：僅子代理生效，只載入 managed 層（managed 目錄的代理連 managed claudeMd 皆不載入），--agent 主會話不受影響。initialPrompt：從 agent 檔 frontmatter 解析，--agent 主會話的第一則使用者訊息前置為 `INITP\n\ngo`，子代理與恢復會話不送。程式碼面新增 preload.rs、startup.rs，parse.rs 解析三欄，claude_md_load.rs 增 restrict/load_scoped，tool/agent.rs 與 agent.rs 改用 run_delegated 與 startup::apply，files/mod.rs 處理 managed 層 None，並新增 sa390_agent_skills.rs、sa390_agent_startup.rs 整合測試；docs/usage.md 與 docs/notes/swe/SA-390.md 已更新。已確認依賴 API（Agent::load_skill_catalog、skill_prompt、run_prompts、default_agent_type、AgentType.initial_prompt、skill_rules::evaluate、files::clean）皆在基準線存在，格式寫法與既有代碼一致；平台 CI 已於該 head 通過（7729 項，sa390_* 13 項等）。未發現可重現缺陷、未達成的驗收條件、刪除既有行為、與任務無關的改動、憑證、衝突標記、巢狀重複目錄或備份暫存檔。
+
+**備註：**
+- REQ-332 表格 C2 說略過找不到/停用的技能「沒有提示」，但 FR-332-15 與平台文件規定「略過並警告一次」，且 AC-332-13 的測試斷言警告；實作以警告為準，兩處文字有出入，不列為缺陷。
+- AgentType.skills/instructions 註解標註 "`--agents` JSON 不收此欄"，但 convert_items 確實會從 `--agents` JSON 讀取這兩欄；文字與程式碼略有出入，不影響本 PR 的 agent 檔 frontmatter 行為。

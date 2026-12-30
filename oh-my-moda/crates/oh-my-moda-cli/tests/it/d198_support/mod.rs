@@ -100,6 +100,11 @@ impl Stub {
         self.state.lock().unwrap().bodies.len()
     }
 
+    /// 已收到的第 `n` 個主對話請求（由 1 起算）。
+    pub fn body(&self, n: usize) -> Option<Value> {
+        self.state.lock().unwrap().bodies.get(n - 1).cloned()
+    }
+
     pub fn evaluations(&self) -> usize {
         self.state.lock().unwrap().evaluations
     }

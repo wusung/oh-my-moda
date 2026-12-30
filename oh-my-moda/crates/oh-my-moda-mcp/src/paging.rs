@@ -31,6 +31,18 @@ impl McpClient {
         self.retried_list("resources/list", "resources", self.timeouts().request, "MCP_TOOL_TIMEOUT").await
     }
 
+    /// Every event the server offers through `events/list`. A server that does
+    /// not offer the events extension returns an empty list without sending any
+    /// request (REQ-261 FR-261-08, lead 裁決 1).
+    pub async fn list_events(&self) -> Result<Vec<Value>> {
+        if !self.offers_events() {
+            return Ok(Vec::new());
+        }
+        self.list_all("events/list", "events", self.timeouts().request, "MCP_TOOL_TIMEOUT")
+            .await
+            .map_err(retry::strip)
+    }
+
     async fn list_resources_raw(&self) -> Result<Vec<Value>> {
         self.list_all("resources/list", "resources", self.timeouts().request, "MCP_TOOL_TIMEOUT").await
     }

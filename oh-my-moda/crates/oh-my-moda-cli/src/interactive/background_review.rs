@@ -4,6 +4,7 @@
 //! 顯示完成提示與審查結果，並把 `<task-notification>` 當作一個回合送給主模型。
 
 use super::auto_recap::AutoRecap;
+use super::submission::{Origin, Submission};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::terminal_text::for_stdout;
@@ -40,7 +41,7 @@ pub(crate) async fn deliver(
             continue;
         }
         let mut model_error = false;
-        super::handle_input_line(&note.to_prompt(), Vec::new(), handler, agent, active_session, recap, &mut model_error).await;
+        super::handle_input_line(&note.to_prompt(), Submission::new(Origin::Background, Vec::new()), handler, agent, active_session, recap, &mut model_error).await;
     }
 }
 

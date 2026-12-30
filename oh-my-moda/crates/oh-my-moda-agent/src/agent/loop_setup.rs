@@ -39,7 +39,7 @@ impl Agent {
         }
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;
-        loop_.mid_turn_inbox = self.mid_turn_inbox.clone();
+        loop_.mid_turn_inbox = self.prompt_inputs.inbox.clone();
         loop_.suppress_spinner = self.is_subagent;
         loop_.is_subagent = self.is_subagent;
         loop_.agent_type = self.default_agent_type.clone();
