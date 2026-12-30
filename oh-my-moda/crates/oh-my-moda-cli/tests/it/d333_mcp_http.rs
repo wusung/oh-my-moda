@@ -1,110 +1,41 @@
-//! D-333 commit 3：`-p` 呼叫新版 HTTP MCP 伺服器的工具並取得結果。
-//! 本機串流 HTTP stub 做為 MCP 伺服器，不連外部網路。
+//! D-333：`-p` 使用只支援 MCP 2026-07-28 的 HTTP 伺服器。
+#![cfg(unix)]
 
-use crate::sa305_support::run;
-use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
+use crate::sa359_support::{call, mcp, ommd, Opts, Req, Resp, Stub, DONE};
+use serde_json::json;
 
-#[derive(Default)]
-struct StubState {
-    discover_seen: AtomicUsize,
-    call_seen: AtomicUsize,
-}
-
-/// 本機 HTTP MCP stub：每條連線處理一個 JSON-RPC 請求並回應。
-fn start_stub() -> (u16, Arc<AtomicUsize>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let state = Arc::new(Mutex::new(StubState::default()));
-    let call_seen = Arc::new(AtomicUsize::new(0));
-    let state_clone = state.clone();
-    let call_clone = call_seen.clone();
-    thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let state = state_clone.clone();
-            let call_seen = call_clone.clone();
-            thread::spawn(move || {
-                handle(stream, &state, &call_seen);
-            });
-        }
-    });
-    (port, call_seen)
-}
-
-fn handle(mut stream: TcpStream, state: &Arc<Mutex<StubState>>, call_seen: &Arc<AtomicUsize>) {
-    let clone = stream.try_clone().expect("tcp stream clone");
-    let mut reader = BufReader::new(clone);
-    let mut method = String::new();
-    let mut target = String::new();
-    if let Ok(_) = reader.read_line(&mut method) {
-        let parts: Vec<&str> = method.split_whitespace().collect();
-        if parts.len() >= 2 {
-            target = parts[1].to_string();
-        }
+/// 只支援新版：沒有 `initialize`，其餘與一般伺服器相同。
+fn modern(req: &Req) -> Resp {
+    match req.rpc_method().as_str() {
+        "server/discover" => Resp::json(json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "result": {
+            "supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}, "instructions": "D333-INSTRUCTIONS"
+        }})),
+        "initialize" => Resp::json(json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "error": {"code": -32601, "message": "nope"}})),
+        _ => mcp(req),
     }
-    let mut content_len = 0usize;
-    loop {
-        let mut raw = String::new();
-        match reader.read_line(&mut raw) {
-            Ok(0) | Err(_) => break,
-            Ok(_) => {
-                let raw = raw.trim_end();
-                if raw.is_empty() || raw == "\r\n" {
-                    break;
-                }
-                if let Some((k, v)) = raw.split_once(':') {
-                    if k.trim().eq_ignore_ascii_case("content-length") {
-                        content_len = v.trim().parse().unwrap_or(0);
-                    }
-                }
-            }
-        }
-    }
-    let mut body = vec![0u8; content_len];
-    reader.read_exact(&mut body).ok();
-    let body_str = String::from_utf8_lossy(&body).into_owned();
-    let rpc: Value = serde_json::from_str(&body_str).unwrap_or(Value::Null);
-    let rpc_method = rpc.get("method").and_then(Value::as_str).unwrap_or("");
-    let id = rpc.get("id").clone();
-    let response = match rpc_method {
-        "server/discover" => {
-            state.lock().unwrap().discover_seen.fetch_add(1, Ordering::SeqCst);
-            json!({"jsonrpc": "2.0", "id": id, "result": {"resultType": "complete", "supportedVersions": ["2026-07-28"], "capabilities": {"tools": {"listChanged": false}}}})
-        }
-        "tools/list" => json!({"jsonrpc": "2.0", "id": id, "result": {"tools": [{"name": "echo", "inputSchema": {"type": "object"}}]}}),
-        "tools/call" => {
-            call_seen.fetch_add(1, Ordering::SeqCst);
-            json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "hi"}], "isError": false}})
-        }
-        _ => json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "method not found"}}),
-    };
-    let body = response.to_string();
-    let resp = format!(
-        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
-        body.len(),
-        body
-    );
-    let _ = stream.write_all(resp.as_bytes());
-    let _ = stream.flush();
 }
 
+/// 第二頁的工具可呼叫，結果與伺服器說明進入模型請求；全程沒有舊版握手。
 #[test]
-fn d333_http_mcp_tool_call() {
-    let (port, call_seen) = start_stub();
-    let url = format!("http://127.0.0.1:{port}/mcp");
-    let r = run(
-        &[("web", json!({"type": "http", "url": url}))],
-        &[("echo", json!({"text": "hi"}))],
-        &["--permission-mode", "bypassPermissions"],
+fn d333_modern_http_tool_result_reaches_the_model() {
+    let stub = Stub::start(modern);
+    let out = ommd(
+        &["-p", "go", "--permission-mode", "bypassPermissions"],
+        Opts {
+            mcp_config: Some(json!({"w": {"type": "http", "url": stub.url("/mcp")}})),
+            steps: vec![call("mcp__w__other", json!({}))],
+            ..Default::default()
+        },
     );
-    assert!(r.ok, "ommd -p 應成功：{}", r.stderr);
-    // 伺服器應收到 tools/call，且工具結果應回傳。
-    assert!(call_seen.load(Ordering::SeqCst) >= 1, "伺服器應收到 tools/call");
-    let last = r.requests.len().saturating_sub(1);
-    let result = r.tool_result(last);
-    assert!(result.to_string().contains("hi"), "應取得工具結果：{result:?}");
+    assert!(out.ok && out.stdout.contains(DONE), "{}", out.all());
+    assert!(out.requests[0].to_string().contains("D333-INSTRUCTIONS"), "伺服器說明應進入模型請求");
+    let messages = out.requests[1]["messages"].to_string();
+    assert!(messages.contains("tool_result") && messages.contains("second page"), "{messages}");
+
+    assert_eq!(stub.count("initialize"), 0);
+    let seen = stub.seen();
+    let calls: Vec<_> = seen.iter().filter(|req| req.rpc_method() == "tools/call").collect();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].header("Mcp-Method"), Some("tools/call"));
+    assert_eq!(calls[0].header("Mcp-Name"), Some("other"));
 }
