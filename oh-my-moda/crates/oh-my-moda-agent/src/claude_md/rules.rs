@@ -1,11 +1,12 @@
 //! 規則檔 `.claude/rules/**/*.md`（REQ-182）。
 //!
 //! 沒有 `paths` 的規則與指示檔一起在啟動時送給模型；有 `paths` 的規則先編譯好，
-//! 等 Read、Write、Edit 碰到符合的檔案時才由 `loop_::rule_files` 附上。
+//! 等 Read、Write、Edit 或 Bash 讀取碰到符合的檔案時才由 `loop_::rule_files` 附上。
 //! 使用者自己放的連結可以指向任何位置；專案的連結只能指向專案內，或 `trustedExternalRules` 核准的位置。
 
 use super::imports::{Importer, Scope};
 use super::{render_layer, ClaudeMdInjection, LoadedFile};
+use oh_my_moda_config::claude_md_excludes::ClaudeMdExcludes;
 use oh_my_moda_config::path_rules::Globs;
 use oh_my_moda_config::trusted_rules::{self, TrustedRules};
 use oh_my_moda_config::{debug, env, link_registry, safe_mode};
@@ -37,9 +38,12 @@ impl ScopedRule {
     }
 }
 
+/// `--add-dir` 目錄的類別。
+const ADD_DIR: &str = "add-dir";
+
 /// 一個規則目錄。
 struct Source<'a> {
-    /// `user` 或 `project`。
+    /// `user`、`project` 或 [`ADD_DIR`]。
     class: &'static str,
     dir: PathBuf,
     /// `paths` 的起點。
@@ -49,7 +53,7 @@ struct Source<'a> {
 }
 
 /// 把規則接在指示檔之後：先使用者層，再專案層，各依路徑排序。
-pub(super) fn append(out: &mut ClaudeMdInjection, importer: &mut Importer, cwd: &Path, home: &Path) {
+pub(super) fn append(out: &mut ClaudeMdInjection, importer: &mut Importer, cwd: &Path, home: &Path, excludes: &ClaudeMdExcludes) {
     let root = super::find_project_root(cwd);
     let user = Source { class: "user", dir: home.join(".claude/rules"), base: cwd, inside: None };
     let project = Source { class: "project", dir: root.join(".claude/rules"), base: &root, inside: Some(&root) };
@@ -64,12 +68,21 @@ pub(super) fn append(out: &mut ClaudeMdInjection, importer: &mut Importer, cwd: 
         } else if sources.as_deref().is_some_and(|list| !list.split(',').any(|name| name.trim() == source.class)) {
             debug::log("rules", format!("skipped {} rules: excluded by --setting-sources", source.class));
         } else {
-            load(&source, importer, out);
+            load(&source, importer, out, excludes);
         }
     }
 }
 
-fn load(source: &Source, importer: &mut Importer, out: &mut ClaudeMdInjection) {
+/// `--add-dir` 目錄的規則；連結不得離開該目錄。帶 `paths` 的不載入，與 Claude Code 相同。
+pub(super) fn append_add_dir(out: &mut ClaudeMdInjection, importer: &mut Importer, dir: &Path, excludes: &ClaudeMdExcludes) {
+    let Ok(root) = dir.canonicalize() else { return };
+    let source = Source { class: ADD_DIR, dir: dir.join(".claude/rules"), base: &root, inside: Some(&root) };
+    if !safe_mode::active() && source.dir.symlink_metadata().is_ok() {
+        load(&source, importer, out, excludes);
+    }
+}
+
+fn load(source: &Source, importer: &mut Importer, out: &mut ClaudeMdInjection, excludes: &ClaudeMdExcludes) {
     let mut found = Scan { source, trusted: None, dirs: HashSet::new(), files: Vec::new() };
     found.walk(&source.dir);
     found.files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -79,6 +92,11 @@ fn load(source: &Source, importer: &mut Importer, out: &mut ClaudeMdInjection) {
         // 同一個檔案可能有多個名稱，或已由指示檔匯入。
         if importer.already_loaded(&file.real) {
             log("already-loaded", &file.path);
+            continue;
+        }
+        // 在讀取之前判斷，不會有讀取失敗的警告。
+        if excludes.excludes(&file.path, Some(&file.real)) {
+            log("excluded", &file.path);
             continue;
         }
         let text = match read(&file.real) {
@@ -94,6 +112,7 @@ fn load(source: &Source, importer: &mut Importer, out: &mut ClaudeMdInjection) {
             log(&format!("frontmatter-error: {e}"), &file.path);
         }
         match patterns::expand(&parsed.paths) {
+            Some(_) if source.class == ADD_DIR => log("add-dir-scoped", &file.path),
             // 帶 `paths` 的專案外規則恆不載入（FR-182-08）。
             Some(_) if file.external => log("external-scoped", &file.path),
             Some(patterns) => {

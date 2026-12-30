@@ -4196,7 +4196,24 @@ API 一律回傳 JSON 錯誤格式。
 - **未受信任的資料夾**：`-p` 照常載入專案規則，與 `AGENTS.md` 相同。
 - **停用**：`--setting-sources` 沒有列出 `project` 或 `user` 時，不載入該層的規則。`--bare` 與 `--safe-mode` 都不載入。
 - **查看**：`/context all` 列出啟動時載入的規則；`--debug=rules` 記錄每個規則的處理結果。
-- **尚未支援**：以 Bash 命令（例如 `cat`）讀取檔案時不會觸發；沒有 `claudeMdExcludes` 設定；`--add-dir` 目錄中的規則不載入。
+- **以 Bash 讀取檔案**：下列命令執行成功時，視同讀取該檔案，也會載入符合的規則。沒有列出的命令與選項都不觸發。
+
+  | 命令 | 會觸發的寫法 |
+  |---|---|
+  | `cat`、`nl`、`bat` | 直接加檔案；`cat`、`bat` 可加 `-n` |
+  | `head`、`tail` | 可加行數，例如 `-n 5`、`-5`、`--lines=5` |
+  | `sed` | `-n` 加單一範圍，例如 `sed -n '1,5p' 檔案` |
+  | `grep`、`egrep`、`fgrep`、`rg` | 樣式加檔案，只用常見選項（例如 `-n`、`-i`） |
+
+  含變數、萬用字元、管線、`||`、重新導向或背景執行的命令不觸發；`cat a && cat b` 這類串接可以。
+- **排除檔案**：設定 `claudeMdExcludes`，列出不要載入的指示檔與規則檔。任何設定檔都可以寫，各檔的清單會合併：
+
+  ```json
+  { "claudeMdExcludes": ["/home/me/monorepo/other-team/.claude/rules/**", "**/legacy/AGENTS.md"] }
+  ```
+
+  樣式比對絕對路徑，必須以 `/` 或 `**` 開頭，其他寫法沒有作用；寫目錄等於排除其下所有檔案，不支援 `!` 與大括號。符號連結以連結路徑或目標路徑都能排除。被排除的檔案不會再帶入它匯入的檔案。`/code-review` 的審查代理不套用。
+- **`--add-dir` 的目錄**：預設不載入其中的指示檔。設定環境變數 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`（或 `OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`）後，依序載入每個目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 之下的）、`CLAUDE.local.md`、`AGENTS.local.md`，以及 `.claude/rules/` 中沒有 `paths` 的規則。`--bare` 不受這個變數影響。
 
 （對應 SA-008）
 
