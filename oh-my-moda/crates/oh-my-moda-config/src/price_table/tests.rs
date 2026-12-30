@@ -162,8 +162,11 @@ fn sa365_custom_provider_star_or_multiplier_none() {
 
 #[test]
 fn sa365_custom_provider_undefined_same_as_before() {
-    // 沒有定義 acme → 與修改前相同
+    // 沒有定義 acme → 與修改前相同（去掉 provider 前綴後查內建表）。
     let pricing = ModelPricing::default();
-    assert_eq!(effective_price("acme/claude-opus-5", &pricing), None);
+    assert_eq!(
+        effective_price("acme/claude-opus-5", &pricing),
+        effective_price("claude-opus-5", &pricing)
+    );
     assert!(effective_price("anthropic/claude-opus-5", &pricing).is_some());
 }
