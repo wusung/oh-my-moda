@@ -755,7 +755,9 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 ommd -p "/help"    # 輸出：/help isn't available in this environment.
 ```
 
-- 內建指令：`/agent`、`/config`、`/copy`、`/exit`、`/help`、`/keybindings`、`/login`、`/logout`、`/model`、`/permission-mode`、`/permissions`、`/plan`、`/quit`、`/resume`、`/run`、`/skill`、`/skill-doctor`、`/statusline`、`/tasks`、`/teleport`、`/usage-credits`。有同名的自訂命令時仍以內建為準。
+- 以下指令在本機執行並輸出結果，不送給模型，結束碼為 0（v0.12.0 起，尚未出版）：`/autocompact`、`/clear`、`/context`、`/cost`、`/debug`、`/goal`（不帶條件）、`/mcp`、`/new`、`/output-style`、`/recap`、`/reset`、`/stats`、`/usage`。`json` 與 `stream-json` 的結果多一個欄位 `local_command`，值是不含 `/` 的指令名稱。
+- `/context` 計算目前的對話，加上 `--resume` 或 `--continue` 時是續接的那一段。`/context` 與 `/mcp` 會先連線設定的 MCP 伺服器；兩者都不需要設定模型。
+- 以下內建指令在 `-p` 不可用：`/agent`、`/config`、`/copy`、`/exit`、`/help`、`/keybindings`、`/login`、`/logout`、`/permission-mode`、`/permissions`、`/plan`、`/quit`、`/resume`、`/run`、`/skill`、`/skill-doctor`、`/statusline`、`/tasks`、`/teleport`、`/usage-credits`。有同名的自訂命令時仍以內建為準。
 - Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
 - `--output-format json` 與 `stream-json` 的 `result` 欄位是同一句說明，`is_error` 為 `false`。
 - 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
@@ -3975,7 +3977,7 @@ echo "/code-review main...HEAD" | ommd -p --output-format json
 - `/output-style <風格>`：名稱不分大小寫，寫入 `.claude/settings.local.json` 的 `outputStyle`（保留檔內其他欄位）。
 - v0.12.0 起，互動模式切換後，下一則訊息就套用新風格。v0.11.0 以前只寫入設定檔，重新啟動後才生效。
 - 未知風格回 `Unknown output style: <名稱>. Run /output-style to list available styles.`。
-- `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：成功 exit 0，未知風格或寫檔失敗 exit 1（錯誤寫 stderr）。
+- `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：結束碼一律為 0；未知風格或寫檔失敗的說明印在 stdout（v0.12.0 起，尚未出版；先前為 exit 1、寫到 stderr）。
 - v0.12.0 起（尚未出版），`-p` 模式只列出與接受內建風格；選擇自訂風格以結束碼 1 結束且不寫設定檔。要在 `-p` 使用自訂風格，請在設定檔寫 `outputStyle`。
 
 ```bash
