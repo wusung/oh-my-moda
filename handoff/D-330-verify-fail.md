@@ -143,3 +143,52 @@ PR #1031 只含**第 1 個 commit 的範圍**（定義、檢查、設定層）�
 - commit 之前要先通過 `quick_test.py check`。`e2799cc76` 的測試編譯不過（`4294967296` 超出 `i32`），表示 commit 前沒有檢查。
 
 **步驟：** 改完 A～C → `quick_test.py check oh-my-moda-config`、`quick_test.py check oh-my-moda-cli` 都成功且沒有新警告 → module_lint OK → commit → 依序 `quick_test.py test oh-my-moda-config --lib`、`quick_test.py test oh-my-moda-cli d330_` → 貼 hash、run 編號與輸出，逐點寫出 A 的 1～6 改在哪一行，沒做的照實寫。然後停下，不執行 `task_pr.py`。
+
+### lead 審查 `882e528b4`：A1、A2、A3、A5、A6 正確；下列要修（2026-12-30）
+
+路徑在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/settings/`。
+
+**一、commit 訊息與實際不符，這兩項沒有做**
+
+1. **A4 `provider/layers.rs` 的 `keep_default`**：訊息寫「已由 e2799cc76 完成」，但第 46 行仍是 `providers.clear()`，留下 `"providers": {}`。整個函式改成：
+   ```rust
+   pub(crate) fn keep_default(obj: &mut Map<String, Value>) {
+       let Some(providers) = obj.remove("providers") else {
+           return;
+       };
+       if let Some(key) = providers.pointer("/moda/apiKey").and_then(Value::as_str) {
+           obj.insert("providers".into(), serde_json::json!({"moda": {"apiKey": key}}));
+       }
+   }
+   ```
+   補單元測試：`{"providers":{"acme":{}}}`、`{"providers":[]}`、`{"providers":{"moda":{"apiKey":1}}}` 執行後都沒有 `providers` 鍵；`{"providers":{"moda":{"apiKey":"k","x":1},"acme":{}}}` 執行後恰好是 `{"moda":{"apiKey":"k"}}`。
+2. **端到端測試**：`oh-my-moda-cli/tests/it/d330_providers.rs` 沒有改，commit 訊息也沒有提到。照上一則審查 C 的最後一點做：真正啟動 `ommd`。
+
+**二、`layer_merge.rs`：不可以把多行擠成一行來通過 module_lint**
+
+把擠在一起的行全部還原成 main 的寫法（`fail_src`／`auto_mode`、`origins`／`bare_model`、`bare_model.restore` 三行、`strip_project` 的 `if`）。行數改用抽函式解決：把 `for f in &parsed.failures { … }` 與 `notices` 兩段移到新函式，`merge_candidates` 只留一行呼叫：
+```rust
+/// 顯示單一設定檔的解析失敗與 providers 警告；每則一次。
+fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<String>)
+```
+- `notices` 前面加檔案路徑：`format!("{}：{n}", path.display())`。現在看不出是哪個檔案。`settings.rs` 顯示 managed `notices` 的那一行也一樣加。
+- `let mut obj = obj;` 整句刪除，前面已經是 `let mut obj`。
+- `apply_custom` 已經 `use`，呼叫處改成 `apply_custom(…)`，否則會有未使用的匯入警告。
+
+**三、`provider/parse.rs` 的訊息**
+
+規則：`Err(...)` 的內容不含 `providers.<id>`（外層會加）；`notices` 的內容要含完整路徑。
+- `Err` 裡仍有 `{provider_id}.` 的全部刪掉：`parse_input` 兩處、`parse_reasoning` 四處；`parse_models` 的「必須是 JSON 物件」改為 `models.{model_key} 必須是 JSON 物件`。
+- 模型層的 `compatibility`／`capabilities` 傳入的路徑少了欄位名，改為 `&format!("{key}.{model_key}.{k}")`。`parse_input`、`parse_reasoning` 改用傳入的 `key` 組路徑（`{key}.input[{i}] 必須是字串`、`{key}.reasoning.supported 必須是布林值`），不要寫死 `capabilities`。
+- `parse_limit` 的 `Err` 要看得出是哪個模型：`models.{model_key}.limit.context：…`。沒有用到的 `key` 參數刪除。沒有參數的 `format!("…")` 改為 `"…".into()`。
+- `value_api` 仍會印出設定值（`` `{api}` ``），改為 `{key}：未認得的協定值（第 1 期僅支援 chat-completions）`；`parse_provider_entry` 後面重複的 `api` 檢查刪除。
+- `parse_headers` 的值不是字串時，訊息要有 `headers.`：`value_string(&format!("{key}.{name}"), val)?`。
+
+**四、測試**
+
+- `t2` 新增段落的後 4 行與前面重複，刪除；金鑰用 `k` 判斷太短，改為 `FAKE-KEY-330`。
+- `t4` 加上：每則 `acme` 警告都含 `u.json`（或該檔名）；模型層 `compatibility` 的不認得鍵，警告含 `providers.acme.models.<模型>.compatibility`。
+- 上一則 A2、A3 要求的測試沒有補：`parse_providers_section(None)` 沒有 notice、`Some([])` 恰好一則；沒有 `providers` 的設定檔沒有含 `providers` 的警告；managed 只定義 `acme`、file 層有 `beta` 與 `moda.apiKey` → 三個都在。
+- 加一項：`api` 為 `FAKE-API-330` 時停用，原因不含這個值。
+
+**步驟：** 正在跑的 `oh-my-moda-config --lib` 跑完，先把有沒有失敗記下來 → 修改 → `quick_test.py check oh-my-moda-config`、`quick_test.py check oh-my-moda-cli` 都成功且沒有新警告 → module_lint OK → commit → 依序 `quick_test.py test oh-my-moda-config --lib`、`quick_test.py test oh-my-moda-cli d330_`。貼 hash、run 編號與輸出，並逐點寫出一～四各改在哪一行；**沒做的寫「沒做」，不要寫「已完成」**。然後停下，不執行 `task_pr.py`。
