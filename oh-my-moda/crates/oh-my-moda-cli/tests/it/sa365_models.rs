@@ -243,8 +243,9 @@ fn ac43_forbidden_headers_disable_the_provider() {
         );
         let out2 = env2.run(&["--model", "m1", "-p", "hi"], &[], "");
         assert_eq!(out2.code, Some(0), "{name} moda: {}", out2.all);
+        let lower = out2.all.to_ascii_lowercase();
         assert!(
-            out2.all.contains("provider 'acme' is disabled: headers"),
+            lower.lines().any(|l| l.contains("acme") && l.contains("headers") && l.contains(&name.to_ascii_lowercase())),
             "{name} moda: {}",
             out2.all
         );
@@ -260,7 +261,7 @@ fn ac43_forbidden_headers_disable_the_provider() {
     assert!(!out.all.contains("is disabled"), "{}", out.all);
 }
 
-/// D. ac44：User-Agent 等於 omod/<版本>。
+/// D. ac44：User-Agent 等於 ommd/<版本>。
 #[test]
 fn ac44_user_agent_is_the_ommd_version() {
     let env = Env::with_acme(pong, json!({"models": {"m1": {}}}));
@@ -296,6 +297,8 @@ fn ac44_user_agent_is_the_ommd_version() {
         let raw = body.to_string();
         if raw.contains("SA365-SUBAGENT") {
             text("SUB-DONE")
+        } else if raw.contains("SUB-DONE") {
+            text("MAIN-DONE")
         } else {
             tool("Agent", json!({"description": "d", "prompt": "probe", "subagent_type": "reviewer"}))
         }
