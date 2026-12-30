@@ -46,3 +46,5 @@ ommd 現在執行 `PostToolUse` 與 `PostToolUseFailure` hook。以前設在這�
 - 都在本 PR 的 commit `d100c63aa` 上執行並通過：`sa346_` 17 項跑兩次；config lib 1152、hooks lib 151、agent lib 1317、agent 整合 290、cli 整合 2863 項。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1025 52ae0b79ea6d319902e239f4791a4e123b392c1b（pr_merge.py）

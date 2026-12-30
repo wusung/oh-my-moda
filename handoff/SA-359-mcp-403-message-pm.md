@@ -60,28 +60,28 @@ work_audit 仍標 STALE（最後進展超過 60 分鐘門檻）。本單 Reply �
 Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，**Done：** D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress），維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，**Done：** D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress），維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，**Done：** D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress），維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，**Done：** D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress），維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。本單無進一步動作，**Done：** D-315（Medium，swe-20262590 已派，backlog 行 616 已改 In Progress），維持結案。

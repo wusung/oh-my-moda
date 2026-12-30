@@ -48,3 +48,5 @@
 - 全部在最終 commit `b4ed2cd29` 上通過：`sa322_` 兩次（10 項）、config 單元 1163 項與整合 127 項、agent 單元 1311 項與整合 290 項、cli 整套 2858 項。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1023 21987577bb7ce0252b294cd040d72839a275d5dd（pr_merge.py）

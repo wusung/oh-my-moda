@@ -23,3 +23,5 @@ MCP 伺服器一啟動就結束時，錯誤訊息偶爾只有 `Broken pipe`，�
 - 全部在最終 commit `3233f9cbf` 上通過，`d326_` 跑了兩次。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1022 9c5fbee8cce2a34022263c702250ce758706ab0f（pr_merge.py）
