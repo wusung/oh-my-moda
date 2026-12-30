@@ -45,6 +45,7 @@ fn the_argument_comes_first_and_stdin_is_kept_as_is() {
         ("", " \n", ""),
         ("", "", ""),
         ("", "/code-review main\n", "/code-review main"),
+        ("", "  /help\n", "  /help\n"), // 前面有空白的斜線文字不當成指令，原文不變（FR-296-04）
         ("/code-review", "x\n", "/code-review\nx\n"),
     ] {
         assert_eq!(merge(positional, piped.to_string()), expected, "{positional:?} {piped:?}");

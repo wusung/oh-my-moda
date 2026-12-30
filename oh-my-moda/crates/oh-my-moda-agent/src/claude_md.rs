@@ -1,6 +1,7 @@
 //! AGENTS.md hierarchy loading and injection (REQ-008 / FR-008-01..08).
 //!
 //! Hierarchy (fixed order, pure concatenation, no override semantics):
+//!   0. managed — managed settings 的 `claudeMd`（組織層級，只讀 managed 來源，不經 `claudeMdExcludes`、`--setting-sources` 不影響）
 //!   1. user    — `<home>/.claude/AGENTS.md`
 //!   2. project — `<root>/AGENTS.md`
 //!   3. project — `<root>/.claude/AGENTS.md`
@@ -135,6 +136,18 @@ pub fn load_with_imports(cwd: &Path, home: &Path, settings: &Settings) -> Claude
     let excludes = ClaudeMdExcludes::load();
     let mut importer = imports::Importer::new(settings, cwd, home);
     let mut out = ClaudeMdInjection::default();
+
+    // A. managed claudeMd 放在最前面（不經 ClaudeMdExcludes、`--setting-sources` 不影響；
+    //    `--safe-mode` 不載入並寫 debug log；`--bare` 走 `load_add_dirs`，本來就不會載入）。
+    if let Some((path, text)) = oh_my_moda_config::managed_claude_md::load() {
+        if oh_my_moda_config::safe_mode::active() {
+            oh_my_moda_config::debug::log("safe-mode", format!("skipped managed claudeMd: {}", path.display()));
+        } else {
+            out.block = Some(render_layer("managed claudeMd", &path, &text));
+            out.files.push(LoadedFile::new("managed claudeMd", &path, &text));
+        }
+    }
+
     load_layers(hierarchy(cwd, home), Some(&mut importer), Some(&excludes), &mut out);
     rules::append(&mut out, &mut importer, cwd, home, &excludes);
     if add_dirs_enabled() {

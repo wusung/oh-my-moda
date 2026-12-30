@@ -41,3 +41,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-swe-20262693
 較早的 commit `1f221c7dc` 曾有 1 項單元測試失敗（run 52704942447），是測試的斷言不符 gitignore 規則，已改寫。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1037 400bee5bb2b88eb6894fccdf75f55ee777f4bbe7（pr_merge.py）

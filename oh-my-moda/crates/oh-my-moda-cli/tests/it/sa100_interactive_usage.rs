@@ -291,7 +291,7 @@ fn print_mode_handles_aliases_without_model_requests() {
         let out = env.ommd().args(["-p", prompt]).stdin(Stdio::null()).output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
         let want = match prompt {
-            "/usage-credits" => "Usage credits",
+            "/usage-credits" => "/usage-credits isn't available in this environment.",
             "/usage w" => "近 7 天",
             _ => "近 24 小時",
         };

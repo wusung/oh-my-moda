@@ -747,6 +747,21 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
+### `-p` 不可用的斜線指令（SA-318／REQ-296，v0.12.0 起，尚未出版）
+
+有些斜線指令只能在互動模式使用。以 `-p` 執行時，ommd 印出說明後以結束碼 0 結束，不執行指令，也不送出模型請求：
+
+```bash
+ommd -p "/help"    # 輸出：/help isn't available in this environment.
+```
+
+- 內建指令：`/agent`、`/copy`、`/exit`、`/help`、`/keybindings`、`/login`、`/logout`、`/permission-mode`、`/permissions`、`/plan`、`/quit`、`/resume`、`/run`、`/skill`、`/skill-doctor`、`/statusline`、`/tasks`、`/teleport`、`/usage-credits`。有同名的自訂命令時仍以內建為準。
+- Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
+- `--output-format json` 與 `stream-json` 的 `result` 欄位是同一句說明，`is_error` 為 `false`。
+- 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
+
+**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。
+
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
 
 `ommd -p` 把位置參數與 stdin 一起送給模型，與 Claude Code 相同：位置參數在前，換行後接 stdin 原文。
@@ -758,7 +773,7 @@ ommd -p "go" < /dev/null            # 只送位置參數
 ```
 
 - 管線開著但 3 秒內沒有任何資料時不再等待，在 stderr 印一行警告：有位置參數就只送位置參數，沒有就以結束碼 1 結束。收到第一筆資料之後會一直讀到結束，沒有時間上限。
-- `/usage`、`/usage-credits` 等在本機處理的指令不讀 stdin。
+- `/usage`、`/cost`、`/stats` 等在本機處理的指令不讀 stdin。
 - `--output-format` 的值無效時結束碼為 1；互動模式忽略這個旗標。
 
 **不相容變更，升級前請檢查腳本：**
@@ -1717,6 +1732,25 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 - 不是完整版號的值（例如 `"abc"`、`"0.12"`）會忽略。寫在使用者、專案設定或 `--settings` 沒有作用，也不警告。
 
 （對應 SA-403 / REQ-340 FR-340-03～05）
+
+### 組織指示與公告（SA-403，v0.12.0 起，尚未出版）
+
+管理者可在 managed 設定檔（`/etc/oh-my-moda/managed-settings.json`）寫入給模型的組織指示，以及啟動時顯示給使用者的公告：
+
+```json
+{
+  "claudeMd": "# 組織指示\n所有會話請使用繁體中文。",
+  "companyAnnouncements": ["新進人員請先閱讀內部開發規範", "系統維護公告：週六 02:00～04:00"]
+}
+```
+
+- `claudeMd`：只從 managed 來源讀取，作為 managed 記憶項目，排在使用者與專案 CLAUDE.md 之前。其他設定層的 `claudeMd` 不生效，也不警告。文字中的 `@路徑` 不展開，原文送出。
+- `companyAnnouncements`：字串陣列，合併所有設定檔的項目（managed 在前，其餘依設定檔的優先順序），去掉重複、空白與非字串項目。每次啟動互動模式顯示一則，前面加上 `Announcement: `：第一次固定顯示第一則，之後每次隨機挑選，可能重複。是否為第一次以 `~/.config/ommd/announcements-shown` 是否存在判斷，刪除該檔就會重新從第一則開始。
+- `--safe-mode`：不載入 `claudeMd`；`companyAnnouncements` 只讀 managed。
+- `--bare`：不載入 `claudeMd`；公告照常顯示。
+- `-p`（text/json/stream-json）不顯示公告，stdout 與 stderr 都不會出現公告文字，也不建立標記檔。
+
+（對應 SA-403 / REQ-340 FR-340-01、02、AC-340-01、02）
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
@@ -3042,7 +3076,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
   - Haiku 5.5 逐次請求判斷：提示（含快取）超過 100,000 tokens 時用較高的單價。
   - 價格表沒有的模型（例如 `moda-opus`）標示「無 list price，未計入」，狀態列的花費為 0，不再依名稱中的 opus、sonnet、haiku 推測。要計價請設定 `modelPricing`。
 - `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
-- `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
+- `/usage-credits` 只能在互動模式使用；`-p` 顯示不可用（v0.12.0 起，尚未出版）。
 
 CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算（D-081）。
@@ -4659,7 +4693,6 @@ ommd --model other-model          # --model 優先
 ```bash
 ommd -p "整理 git 狀態" --allowed-tools "Bash(git *) Edit"
 ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工具
-ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
 ```
 
 - 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 用來放行以 `git` 開頭的命令；v0.10.0 以前（含）可能放行其他命令，見上方已知限制。
@@ -4683,7 +4716,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 >
 > v0.9.0、v0.10.0 請把要禁用的工具全部寫進 managed 的 `disallowedTools`。三個版本都可以改用 `permissions.deny`，它會合併 managed 與其他層的規則。
 
-- 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
+- 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單。v0.12.0 起（尚未出版），`-p` 不能使用 `/permissions`。
 - `/permissions` 會逐層列出所有 settings 層（user→project→local→CLI→managed），由 D-096 設定各層逐鍵深合併後呈現；managed 層最高，各層分段解析並剔除壞欄位，整檔語法錯誤 fail-closed 僅略過該層。
 
 （對應 SA-013）
@@ -4694,7 +4727,7 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 
 v0.12.0 起，較高層的 `model` 寫成字串時只換模型名稱，較低層以物件設定的 `endpoint` 與 `api_key` 會保留。先前版本會把整個 `model` 取代，端點與金鑰一起消失，啟動時顯示 `no API key configured`。
 
-互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
+互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層。
 
 （對應 D-096）
 
@@ -5907,7 +5940,6 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 ```bash
 ommd --add-dir ../shared-lib                              # 互動模式，多開放一個目錄
 ommd --add-dir ../shared-lib /srv/docs --print "比較兩邊的 README"   # 一次多個目錄
-ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額外工作目錄
 ```
 
 - 一個 `--add-dir` 可接多個目錄，也可以重複使用旗標。它會把後面的值都當成目錄，因此提示文字前要隔一個旗標（如上例的 `--print`）。
@@ -5916,7 +5948,7 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - 目錄不存在或無法讀取時略過，stderr 印一行 `ommd: warning: --add-dir: ignoring '<目錄>': …`，其餘目錄照常生效。
 - 範圍內的檔案仍受權限模式與 deny 規則限制。
 - 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
-- `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
+- 互動模式的 `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
 
 已知限制：
 
