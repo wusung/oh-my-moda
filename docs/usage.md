@@ -4520,7 +4520,7 @@ CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 ommd -p "啟用 MCP 事件訂閱"
 
 開啟開關的互動會話中，模型可用 `McpEvents({})` 列出已連線伺服器提供的事件。條件：`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、互動會話、且至少一台伺服器支援 MCP 2026-07-28 並宣告事件擴充（`capabilities.extensions["io.modelcontextprotocol/events"]` 為物件，空物件也算）。舊版連線或未宣告事件的伺服器不列出，不送任何 `events/*` 請求。`-p` 與外掛命令不提供這個工具。
 
-每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。目前只能列出，訂閱、核准與事件通知屬之後的版本（未出版）。
+每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。目前只能列出，訂閱、核准與事件通知屬之後的版本（未出版）。列出時不詢問；不想提供這個工具時，在 `permissions.deny` 加 `"McpEvents"`。
 
 ### Bash 工具逾時終止整個行程群組（D-051）
 

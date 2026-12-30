@@ -119,6 +119,11 @@ impl Tool for McpEventsTool {
         })
     }
 
+    /// 只列出事件，不詢問；`deny`／`ask` 規則仍優先。訂閱（第 2 張 PR）要另外核准。
+    fn requires_permission(&self) -> bool {
+        false
+    }
+
     fn read_only_hint(&self) -> bool {
         true
     }
