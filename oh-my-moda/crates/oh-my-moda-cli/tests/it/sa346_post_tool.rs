@@ -292,17 +292,6 @@ fn sa346_http_hooks_use_the_same_rules() {
     assert_eq!(run.requests.len(), 1, "{}", run.stderr);
 }
 
-/// 尚未支援的取代欄位：模型收到原本的結果，每個會話警告一次。
-#[test]
-fn sa346_replacing_the_output_is_reported_as_unsupported() {
-    let output = json!({"hookSpecificOutput": {"hookEventName": SUCCESS, "updatedToolOutput": "MASKED"}});
-    let case = Case::new(BYPASS).event(SUCCESS, "*").hook(&output).replies(vec![json!([sh("t1", "echo ONE"), sh("t2", "echo TWO")])]);
-    let run = case.run();
-    assert_eq!(run.stderr.matches("updatedToolOutput is not supported by ommd yet").count(), 1, "{}", run.stderr);
-    let messages = run.requests.last().unwrap()["messages"].to_string();
-    assert!(messages.contains("ONE\\\\n") && !messages.contains("MASKED"), "{messages}");
-}
-
 /// 子代理內的呼叫附上代理資訊；`continue: false` 只結束子代理，主對話收到它最後的文字。
 #[test]
 fn sa346_subagents_run_the_hooks() {

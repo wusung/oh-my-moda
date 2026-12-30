@@ -28,7 +28,8 @@
 //! # PostToolUse and PostToolUseFailure
 //! Run after a tool was executed, see `hook/post_tool.rs` (SA-346). They cannot undo the call:
 //! `additionalContext`, `block`, exit 2 and a failure with `"onFailure": "block"` send text to the
-//! model, and `{"continue":false}` from `PostToolUse` ends the turn. Matching hooks run in parallel.
+//! model, and `{"continue":false}` from `PostToolUse` ends the turn. `updatedToolOutput` replaces the result
+//! the model sees, see `hook/post_tool/rewrite.rs`. Matching hooks run in parallel.
 //!
 //! # Stop
 //! Every hook runs before the answers are merged, see `hook/stop.rs` (D-202):

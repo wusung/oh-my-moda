@@ -61,7 +61,7 @@ fn end_flag_of_single_hook() {
 /// 勝出的 hook 不結束，較後的 hook 結束時，以較後的 hook 為準。
 #[test]
 fn end_flag_of_second_hook_when_first_wins() {
-    let mut a = verdict(Deny("d".into()), None);
+    let a = verdict(Deny("d".into()), None);
     let mut b = verdict(Allow, None);
     b.end = true;
     b.stop_reason = Some("sr".into());
@@ -73,7 +73,7 @@ fn end_flag_of_second_hook_when_first_wins() {
 /// 多個 hook 結束時，取第一個給出 `stopReason` 的理由（依設定順序）。
 #[test]
 fn end_reason_takes_first_ending_hook() {
-    let mut a = verdict(Allow, None);
+    let a = verdict(Allow, None);
     let mut b = verdict(Allow, None);
     b.end = true;
     b.stop_reason = Some("first".into());

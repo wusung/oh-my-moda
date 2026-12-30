@@ -8,7 +8,6 @@ mod rewrite;
 
 use super::stop_hook::{self, StopState};
 use super::{updated_input, AgenticLoop};
-use rewrite::rewrite_tool_output;
 use crate::terminal_text::strip_terminal_controls;
 use crate::tool::bash::tasks::{current_starter, Starter};
 use crate::tool::file_access::FileTarget;
@@ -19,6 +18,7 @@ use oh_my_moda_hooks::hook::post_tool::event_name;
 use oh_my_moda_hooks::{claude_tool_name, FinishedTool, PostToolSession};
 use oh_my_moda_model::traits::{Generation, ToolCall};
 use response::FileBefore;
+use rewrite::{Kept, Rewritten};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,7 @@ pub(super) struct Finished {
     input: Value,
     duration: Duration,
     result: Result<Value, String>,
+    kept: Kept,
 }
 
 /// 要求結束回合的 hook。
@@ -70,8 +71,8 @@ impl AgenticLoop {
         Some(Watched { input, opened, file, invalid, started: Instant::now() })
     }
 
-    /// 工具執行完後呼叫 hook，保留要送給模型的內容。
-    pub(super) async fn run_post_tool_hooks(&mut self, call: &ToolCall, finished: Finished, render: bool) -> Option<Value> {
+    /// 工具執行完後呼叫 hook，保留要送給模型的內容。`Some` 是取代工具結果的內容。
+    pub(super) async fn run_post_tool_hooks(&mut self, call: &ToolCall, finished: Finished, render: bool) -> Option<Rewritten> {
         let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
         let mode = serde_json::to_value(self.plan_mode.get()).ok();
@@ -87,13 +88,15 @@ impl AgenticLoop {
             permission_mode: mode.as_ref().and_then(Value::as_str).unwrap_or("default"),
             agent: agent_id.as_deref().map(|id| (id, self.agent_type.as_deref().unwrap_or("default"))),
         };
-        let Finished { input, duration, result } = finished;
+        let Finished { input, duration, result, kept } = finished;
         let result = result.as_ref().map_err(String::as_str);
         let done = FinishedTool { name: &call.name, input: &input, id: &call.id, duration, result };
         let outcome = self.hooks.run_post_tool(session, done).await;
-        for warning in &outcome.warnings {
+        let (accepted, refused) = rewrite::select(&call.name, outcome.rewrites);
+        for warning in outcome.warnings.iter().chain(&refused) {
             eprintln!("{}", strip_terminal_controls(warning));
         }
+        let rewritten = accepted.map(|value| rewrite::build(self.tools.get(&call.name).map(|t| t.as_ref()), &call.name, &value, &kept));
         let source = format!("{}:{}", event_name(result.is_err()), claude_tool_name(&call.name));
         if render {
             self.erase_parent_spinner();
@@ -103,7 +106,7 @@ impl AgenticLoop {
             let reason = strip_terminal_controls(&reason);
             self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {}): {reason}", call.id));
             self.hook_stop.get_or_insert(HookStop::new(source, reason));
-            return None;
+            return rewritten;
         }
         for block in &outcome.blocks {
             let shown = stop_hook::shorten(&strip_terminal_controls(block));
@@ -116,25 +119,6 @@ impl AgenticLoop {
             let shown = stop_hook::shorten(context);
             self.hold_hook_text(&format!("{source} hook additional context (tool call {}): {shown}", call.id));
         }
-
-        // 改寫後的結果：用於模型訊息、會話紀錄、tool_result 事件、重複呼叫的判斷（規則 5）。
-        // 結構不符或不支援的工具時警告，並用原始結果（規則 4）。
-        let rewritten = if let Some(updated) = outcome.updated_output {
-            match result.ok().and_then(|original| rewrite_tool_output(&call.name, original, &updated)) {
-                Some(rw) => Some(rw),
-                None => {
-                    let warning = format!(
-                        "warning: {} hook [{}]: updatedToolOutput is not supported by ommd yet; the model receives the original tool output",
-                        event_name(result.is_err()),
-                        claude_tool_name(&call.name)
-                    );
-                    eprintln!("{}", strip_terminal_controls(&warning));
-                    None
-                }
-            }
-        } else {
-            None
-        };
         rewritten
     }
 
@@ -179,10 +163,11 @@ impl Watched {
         if self.invalid && is_error {
             return None;
         }
+        let kept = Kept::new(result);
         let result = match response::failure(name, &self.input, result, is_error) {
             Some(error) => Err(error),
             None => Ok(response::success(name, &self.opened, result, &self.file)),
         };
-        Some(Finished { input: self.input, duration, result })
+        Some(Finished { input: self.input, duration, result, kept })
     }
 }

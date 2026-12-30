@@ -157,7 +157,7 @@ impl AgenticLoop {
         let work = self.run_tool(tool, &tool_call.name, merged_args, target, approved);
         let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
         self.event_sink = sink;
-        let (result, is_error) = match output {
+        let (result, mut is_error) = match output {
             Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
             Err(e) if e.is::<AttemptsExhausted>() => return Err(e), // 只發生在 `-p`，沒有動畫列要停（SA-310）
             Err(e) => (json!({"error": format!("{:#}", e)}), true),
@@ -169,15 +169,13 @@ impl AgenticLoop {
         self.touch_file(&tool_call.name, target, is_error);
         // Add tool result as a tool message
         let mut result_string = self.tool_result_text(&tool_call.name, result);
+        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
+        // 畫面顯示原本的結果；模型訊息、會話紀錄、事件與進度摘要用 hook 改寫後的（SA-346）。
         if let Some(finished) = finished {
-            // 改寫後的內容用於模型訊息、會話紀錄、tool_result 事件、重複呼叫的判斷（SA-346 規則 5）。
             if let Some(rewritten) = self.run_post_tool_hooks(tool_call, finished, render_tool_events).await {
-                result_string = self.tool_result_text(&tool_call.name, rewritten);
+                result_string = rewritten.text;
+                is_error |= rewritten.aborted;
             }
-        }
-        if render_tool_events {
-            self.erase_parent_spinner();
-            crate::tool_render::render_tool_result(&result_string, is_error, file);
         }
         guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
         tool_results.push(format!("Tool {} executed", tool_call.name));
