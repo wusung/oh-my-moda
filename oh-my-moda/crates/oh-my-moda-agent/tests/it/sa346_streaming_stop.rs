@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use futures::Stream;
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::AgenticLoop;
-use oh_my_moda_config::settings::{HooksSettings, PermissionMode, Settings};
+use oh_my_moda_config::settings::{HookCommand, HookMatcher, PermissionMode, Settings};
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, ToolCall};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -28,7 +28,7 @@ impl Model for Counter {
         let call = if s.calls == 1 {
             // 工具呼叫的參數由 BashTool 真正執行：touch 一個暫存檔，
             // 呼叫端事後檢查該檔案是否存在，以判斷工具是否執行。
-            Some(ToolCall { id: "c1".into(), name: "Bash".into(), args: json!({"command": format!("touch '{}'", s.ran.display())}) })
+            Some(ToolCall { id: "c1".into(), name: "bash".into(), args: json!({"command": format!("touch '{}'", s.ran.display())}) })
         } else {
             None
         };
@@ -45,8 +45,8 @@ impl Model for Counter {
     }
 }
 
-/// PreToolUse hook 輸出：頂層 `decision` 才是 `approve`/`block`，`permissionDecision`
-/// 是 `allow`/`deny`/`ask`。此處用 `permissionDecision: "deny"` 搭配 `continue: false`。
+/// PreToolUse hook 輸出：頂層 `decision` 才是 `approve`/`block`，
+/// `permissionDecision` 是 `allow`/`deny`/`ask`。
 fn deny_output() -> String {
     r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"R"},"continue":false,"stopReason":"SR"}"#.into()
 }
@@ -60,10 +60,8 @@ fn continue_false_only() -> String {
 fn settings_with_hook(output: &str) -> Settings {
     let mut s = Settings::default();
     s.permissions.mode = PermissionMode::BypassPermissions;
-    let hs: HooksSettings = serde_json::from_str(&format!(
-        r#"{{"PreToolUse": [{{"matcher": "Bash", "hooks": [{{"type": "command", "command": "echo '{output}'"}}]}}]}}"#
-    )).unwrap();
-    s.hooks = hs;
+    let hook = HookCommand { kind: "command".into(), command: format!("echo '{output}'"), ..Default::default() };
+    s.hooks.hooks.insert("PreToolUse".into(), vec![HookMatcher { matcher: "*".into(), hooks: vec![hook] }]);
     s
 }
 
@@ -73,7 +71,7 @@ async fn run_once(streaming: bool, output: &str) -> (usize, bool) {
     let dir = tempdir().unwrap();
     let ran = dir.path().join("ran");
     let state = Arc::new(Mutex::new(CounterState { calls: 0, ran: ran.clone() }));
-    let tools: HashMap<String, Arc<dyn Tool>> = HashMap::from([("Bash".into(), Arc::new(BashTool::new()) as Arc<dyn Tool>)]);
+    let tools: HashMap<String, Arc<dyn Tool>> = HashMap::from([("bash".into(), Arc::new(BashTool::new()) as Arc<dyn Tool>)]);
     let mut agent = AgenticLoop::new(Arc::new(Counter(state.clone())), tools, Arc::new(settings_with_hook(output)));
     if streaming {
         agent.run_streaming("go".into(), None, |_| Box::pin(async {})).await.unwrap();
