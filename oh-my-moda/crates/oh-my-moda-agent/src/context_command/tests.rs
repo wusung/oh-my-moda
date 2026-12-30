@@ -422,7 +422,7 @@ fn render_grid_all_lines_are_62_cols() {
 /// 短名稱則名稱與數字同行。
 #[test]
 fn render_grid_detail_rows_wrapped_no_ellipsis() {
-    let long_name = format!("{}{}", "a".repeat(76), "/UNIQUE-TAIL.md"); // 90 字元
+    let long_name = format!("{}{}", "a".repeat(76), "/UNIQUE-TAIL.md"); // 91 字元
     let mut report = make_report(7_000);
     report.all_items = vec![
         AllItem { name: long_name.clone(), tokens: 5000, category: "history" },
@@ -483,22 +483,6 @@ fn render_grid_detail_rows_wrapped_no_ellipsis() {
 
 /// 長建議完整保留、換行、不出現省略號 `…`；把換行後的內容接回來，
 /// 應能比對到完整建議文字。
-
-
-#[test]
-fn debug_detail_rows() {
-    let long_name = format!("{}{}", "a".repeat(76), "/UNIQUE-TAIL.md");
-    eprintln!("DEBUG long_name len={}: {:?}", long_name.len(), long_name);
-    let mut out = String::new();
-    let item = AllItem { name: long_name.clone(), tokens: 5000, category: "history" };
-    super::detail_rows(&mut out, &item);
-    for line in out.lines() {
-        let inner = line.strip_prefix("║").and_then(|s| s.strip_suffix("║")).unwrap_or(line);
-        eprintln!("DEBUG line w={}: {:?}", console::measure_text_width(line), inner);
-    }
-    assert!(true);
-}
-
 #[test]
 fn render_grid_long_suggestion_wrapped_no_ellipsis() {
     let suggestion: &str = "這是一個非常長的最佳化建議內容，用來驗證換行行為，絕對不會被省略號截斷，確保使用者能看到完整建議內容";
