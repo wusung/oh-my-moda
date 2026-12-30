@@ -277,11 +277,6 @@ fn sse_length() -> Vec<Value> {
     vec![serde_json::from_str(r#"{"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]}"#).unwrap()]
 }
 
-/// Anthropic 格式的成功回應（供 ModaModel 對照用）。
-fn anthropic_ok() -> Value {
-    json!({"content": [{"type": "text", "text": "pong"}], "stop_reason": "end_turn"})
-}
-
 #[tokio::test]
 async fn list_models_sends_bearer_and_custom_headers() {
     let stub = start_stub(vec![Act::Http(
@@ -687,10 +682,19 @@ async fn custom_headers_not_sent_by_chat_completions() {
         Some("ommd/9.8.7-test")
     );
 
-    // ModaModel 對照：同一行程內會送 custom_headers 標頭（網址不帶 /v1）
-    let stub2 = start_stub(vec![Act::Http(200, Vec::new(), anthropic_ok().to_string())]).await;
-    let moda = ModaModel::new(format!("http://{}", stub2.addr), Some(FAKE_KEY.to_string()));
-    let _ = moda.generate("hi", None).await.expect("Moda 應成功");
-    let records2 = stub2.records();
-    assert_eq!(header_of(&records2, "x-custom-header").as_deref(), Some("custom-value"));
+    // ModaModel 對照：同一行程內會送 custom_headers 標頭（網址不帶 /v1）。
+    // 它先以 GET 查模型清單（第 1 個回應），再送 POST（第 2 個回應）；只看 POST。
+    let reply = json!({"choices": [{"message": {"content": "ok"}}]});
+    let stub2 = start_stub(vec![
+        Act::Http(404, Vec::new(), "{}".to_string()),
+        Act::Http(200, Vec::new(), reply.to_string()),
+    ])
+    .await;
+    let moda = ModaModel::new(format!("http://{}", stub2.addr), Some(FAKE_KEY.to_string()))
+        .with_default_model(Some("m".into()));
+    let generation = moda.generate("hi", None).await.expect("Moda 應成功");
+    assert_eq!(generation.text, "ok");
+    let posts: Vec<_> = stub2.records().into_iter().filter(|r| r.method == "POST").collect();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(header_of(&posts, "x-custom-header").as_deref(), Some("custom-value"));
 }
