@@ -1,8 +1,8 @@
 //! 傳輸層：stdio 與 HTTP 各一個分支（REQ-319 NFR-319-03）。
 //! `McpClient` 只透過這裡的方法與連線溝通，其他方法不分傳輸類型。
 
-use crate::client::{CLIENT_NAME, PROTOCOL_VERSION};
 use crate::connection::StdioConnection;
+use crate::era::EraCache;
 use crate::events::McpEventSink;
 use crate::http::HttpConnection;
 use crate::timeouts::McpTimeouts;
@@ -19,23 +19,19 @@ pub(crate) enum Transport {
 }
 
 impl Transport {
-    /// 依傳輸類型連線並完成 `initialize`，回傳連線與 `initialize` 結果。
+    /// 依傳輸類型連線並完成握手，回傳連線與 `initialize` 結果形狀的 `Value`。
+    /// `era_cache` 只對 stdio 有效（紀錄新舊版判斷結果，避免重複探測），HTTP 忽略。
     pub(crate) async fn connect(
         name: &str,
         server: &McpServer,
         timeouts: McpTimeouts,
         sink: Option<McpEventSink>,
+        era_cache: &crate::era::EraCache,
     ) -> Result<(Self, Value)> {
         match server.expanded().transport() {
             McpTransport::Stdio => {
-                let conn = StdioConnection::spawn(name, server, sink)?;
-                let params = json!({
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": {},
-                    "clientInfo": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
-                });
-                let init = conn.request("initialize", params, timeouts.startup, "MCP_TIMEOUT").await?;
-                conn.notify("notifications/initialized", None).await?;
+                let (conn, init) =
+                    crate::era::detect_stdio(name, server, sink, timeouts, era_cache).await?;
                 Ok((Self::Stdio(conn), init))
             }
             McpTransport::Http => {

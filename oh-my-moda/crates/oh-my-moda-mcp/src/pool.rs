@@ -1,4 +1,5 @@
 use crate::client::McpClient;
+use crate::era::EraCache;
 use crate::retry;
 use crate::events::McpEventSink;
 use crate::http::{ReconnectDelays, RECONNECT_DELAYS};
@@ -30,6 +31,8 @@ pub struct McpClientPool {
     sink: Option<McpEventSink>,
     /// 會話中斷線後各次重連前的等待（FR-319-23）。
     reconnect_delays: ReconnectDelays,
+    /// stdio 新舊版判斷結果快取（記憶體，不寫檔；AC-D307-07）。
+    era_cache: Arc<EraCache>,
 }
 
 impl McpClientPool {
@@ -40,7 +43,7 @@ impl McpClientPool {
         for (name, server) in &config.servers {
             server.expanded().log_notes(name, server.origin());
         }
-        Self { config, timeouts, clients: Mutex::new(HashMap::new()), sink: None, reconnect_delays: RECONNECT_DELAYS }
+        Self { config, timeouts, clients: Mutex::new(HashMap::new()), sink: None, reconnect_delays: RECONNECT_DELAYS, era_cache: Arc::new(EraCache::new()) }
     }
 
     /// Enable (`Some`) or disable (`None`) MCP event subscriptions for every
@@ -93,7 +96,7 @@ impl McpClientPool {
         oh_my_moda_config::debug::log("mcp", format!("starting MCP server {name:?}"));
         // 暫時性失敗（連線被拒、逾時、5xx、429）最多重試 3 次（FR-319-19）；每次嘗試各自受 MCP_TIMEOUT 限制。
         let (timeouts, sink) = (self.timeouts, self.sink.clone());
-        let attempt = move || McpClient::attempt(name, server, timeouts, sink.clone());
+        let attempt = move || McpClient::attempt(name, server, timeouts, sink.clone(), &self.era_cache);
         let client = match retry::run(&format!("MCP server {name:?} connect"), retry::Policy::Startup, attempt).await {
             Ok(c) => Arc::new(c),
             Err(e) => {

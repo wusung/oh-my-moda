@@ -1,3 +1,4 @@
+use crate::era::EraCache;
 use crate::events::McpEventSink;
 use crate::http::{push, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
@@ -41,7 +42,9 @@ impl McpClient {
         sink: Option<McpEventSink>,
     ) -> Result<Self> {
         // 健康檢查等單次連線不重試（FR-319-19）；重試由 pool 呼叫 `attempt` 處理。
-        Self::attempt(name, server, timeouts, sink).await.map_err(retry::strip)
+        // `connect` 是單次健康檢查入口，每次用新的空 `EraCache`（不跨呼叫快取）。
+        let era_cache = EraCache::new();
+        Self::attempt(name, server, timeouts, sink, &era_cache).await.map_err(retry::strip)
     }
 
     /// 同 [`Self::connect`]，但暫時性失敗保留可重試標記（給 pool 的重試迴圈用）。
@@ -50,9 +53,11 @@ impl McpClient {
         server: &McpServer,
         timeouts: McpTimeouts,
         sink: Option<McpEventSink>,
+        era_cache: &crate::era::EraCache,
     ) -> Result<Self> {
         let events = sink.is_some();
-        let (conn, initialize_result) = Transport::connect(name, server, timeouts, sink).await?;
+        let (conn, initialize_result) =
+            Transport::connect(name, server, timeouts, sink, era_cache).await?;
         let tool_timeout = server.tool_timeout();
         Ok(Self {
             name: name.to_string(),

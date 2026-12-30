@@ -162,6 +162,38 @@ impl StdioConnection {
         }
     }
 
+    /// 像 [`Self::request`]，但回傳原始 JSON-RPC 回應（`Result<Value, Value>`），
+    /// 讓呼叫端能檢視 RPC 錯誤碼（例如 `server/discover` 的 `-32601`／`-32022`）。
+    pub(crate) async fn request_raw(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        timeout_var: &str,
+    ) -> Result<Reply> {
+        if self.is_closed() {
+            bail!("MCP server '{}' is not running (its process exited earlier); cannot send '{}'", self.server, method);
+        }
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let outcome = tokio::time::timeout(timeout, self.exchange(id, &msg)).await;
+        self.pending.lock().unwrap().waiters.remove(&id);
+        match outcome {
+            Ok(Ok(reply)) => Ok(reply),
+            Ok(Err(io_error)) => Err(self.exited(method, io_error).await),
+            Err(_) => bail!(crate::outcome::with_outcome(
+                format!(
+                    "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
+                    self.server,
+                    timeout.as_millis(),
+                    method,
+                    timeout_var
+                ),
+                method
+            )),
+        }
+    }
+
     /// Send a JSON-RPC notification (no response expected).
     pub(crate) async fn notify(&self, method: &str, params: Option<Value>) -> Result<()> {
         let mut msg = json!({"jsonrpc": "2.0", "method": method});

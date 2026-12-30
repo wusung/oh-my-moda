@@ -12,6 +12,7 @@ mod child_registry;
 mod child_registry;
 mod client;
 mod connection;
+mod era;
 mod events;
 mod http;
 mod outcome;
