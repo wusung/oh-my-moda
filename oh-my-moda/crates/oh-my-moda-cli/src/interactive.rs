@@ -88,6 +88,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // Anthropic Messages API model. --model selects the session's initial model.
     // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
     let model_name = args.model.clone().unwrap_or_else(|| settings.model_name());
+
     let mut current_model = model_name.clone();
     // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3）。
     let initial_model = std::sync::Arc::new(build_model(&settings, None));

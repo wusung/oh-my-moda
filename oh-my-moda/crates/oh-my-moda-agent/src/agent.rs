@@ -570,8 +570,8 @@ impl Agent {
 
     /// REQ-075: 組裝系統提示片段：核心提示、工具使用政策、代理類型、AGENTS.md、環境、輸出風格。
     fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> SystemPromptParts {
-        if let Some(parts) = system_prompt_override::replace_parts(self, scratchpad, skill_listing) {
-            return parts;
+        if let Some(text) = &self.system_prompt_replace {
+            return system_prompt_override::parts(self, text, skill_listing);
         }
 
         // FR-021-08：裸模式系統提示只含身分句、CWD、Date，再疊加 --append-system-prompt；
@@ -593,6 +593,7 @@ impl Agent {
         }
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(prompt) = self.replacement_prompt() {
+            // 主會話代理 prompt 非空且非內建：整段取代系統提示，不加前綴（FR-035-06、AC-035-20）。
             system_parts.push(prompt);
         } else {
             // 未選代理或內建代理：使用預設系統提示。

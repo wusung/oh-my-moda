@@ -64,6 +64,34 @@ fn render_reminder_empty_is_none() {
 }
 
 #[test]
+fn render_replace_full_blank_is_none() {
+    // 全空白的取代文字：before 空、claude_md 不進 system（reminder 是 Some）、after 空 → render None。
+    let p = SystemPromptParts {
+        before: vec![],
+        after: vec![],
+        reminder: Some(vec!["ENV".into()]),
+    };
+    assert_eq!(p.render(Some("CLAUDE-MD")).as_deref(), None);
+    // render_reminder 仍有內容：claude_md + reminder。
+    assert_eq!(
+        p.render_reminder(Some("CLAUDE-MD")).as_deref(),
+        Some("CLAUDE-MD\n\nENV")
+    );
+}
+
+#[test]
+fn render_reminder_none_when_bare() {
+    // --bare：reminder 是空清單、無 claude_md → render_reminder 為 None。
+    let p = SystemPromptParts {
+        before: vec!["R".into()],
+        after: vec![],
+        reminder: Some(vec![]),
+    };
+    assert_eq!(p.render(None).as_deref(), Some("R"));
+    assert_eq!(p.render_reminder(None), None);
+}
+
+#[test]
 fn cell_is_shared_and_updatable_through_shared_reference() {
     let cell = new_claude_md_cell(Some("v1".into()));
     let other = cell.clone();

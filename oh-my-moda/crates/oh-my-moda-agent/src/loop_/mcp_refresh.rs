@@ -2,6 +2,7 @@
 //! servers changed since the previous one (REQ-287 FR-287-11).
 
 use super::AgenticLoop;
+use crate::system_reminder;
 use crate::tool::mcp::fill_section;
 use oh_my_moda_model::traits::Generation;
 use serde_json::Value;
@@ -15,6 +16,16 @@ impl AgenticLoop {
         let section = self.mcp.as_ref().and_then(|mcp| mcp.instructions_section());
         let text = fill_section(template, section.as_deref());
         (!text.trim().is_empty()).then_some(text)
+    }
+
+    /// FR-030-07：取代系統提示時，第一則使用者訊息的提醒內容（fill MCP 說明後 wrap）。
+    /// 全空白時回 None，請求中不會多出 user 訊息。
+    pub(super) fn context_reminder_text(&self) -> Option<String> {
+        let reminder = self.context_reminder.as_deref()?;
+        let section = self.mcp.as_ref().and_then(|mcp| mcp.instructions_section());
+        let filled = fill_section(reminder, section.as_deref());
+        let wrapped = system_reminder::wrap(&filled);
+        (!wrapped.trim().is_empty()).then_some(wrapped)
     }
 
     /// Update the system message at the head of `messages` to [`Self::system_text`].

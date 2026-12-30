@@ -13,7 +13,7 @@ impl AgenticLoop {
     pub(crate) fn compaction_base_tokens(&self) -> u64 {
         let system = self.system_text().map_or(0, |s| estimate_tokens(&s));
         let tools = serde_json::to_string(&self.tool_definitions()).map_or(0, |s| estimate_tokens(&s));
-        let reminder = self.context_reminder.as_ref().map_or(0, |s| estimate_tokens(s));
+        let reminder = self.context_reminder_text().map_or(0, |s| estimate_tokens(&s));
         system + tools + reminder
     }
 

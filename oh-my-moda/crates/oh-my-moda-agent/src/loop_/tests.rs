@@ -968,3 +968,28 @@ async fn safeguard_cryptanalysis_switches_to_alternative() {
         assert_eq!(world_calls(&world), vec![primary.to_string(), alt.to_string()]);
     }
 }
+
+#[test]
+fn context_reminder_text_none_when_no_content() {
+    // 沒有 context_reminder 時，回 None，請求中不會多出 user 訊息。
+    let loop_ = AgenticLoop::new(
+        Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
+        HashMap::new(),
+        Arc::new(Settings::default()),
+    );
+    assert_eq!(loop_.context_reminder_text(), None);
+}
+
+#[test]
+fn context_reminder_text_some_when_reminder_set() {
+    // 有 context_reminder 時，回填入 MCP 說明後 wrap 的內容。
+    let mut loop_ = AgenticLoop::new(
+        Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
+        HashMap::new(),
+        Arc::new(Settings::default()),
+    );
+    loop_.context_reminder = Some("REMINDER".to_string());
+    let text = loop_.context_reminder_text();
+    assert!(text.is_some());
+    assert!(text.unwrap().contains("REMINDER"));
+}

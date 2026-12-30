@@ -10,7 +10,8 @@ impl Agent {
         let tools = self.tools_for_run();
         let parts = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);
         let claude_md = self.claude_md.clone();
-        let claude_md_text = read_claude_md(&claude_md).as_deref();
+        let claude_md_block = read_claude_md(&claude_md);
+        let claude_md_text = claude_md_block.as_deref();
         let system_prompt = parts.render(claude_md_text);
         // FR-030-07：取代時 CLAUDE.md 與動態段落改放第一則使用者訊息，每次請求插入。
         let context_reminder = parts.render_reminder(claude_md_text);
