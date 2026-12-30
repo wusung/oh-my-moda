@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1020-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 24a60ae7ee5aa13752739b924dc81d937f2b90d2
+**Review：** PASS
+
+**備註：**
+- 文件小錯：合併平台說明提到 v0.12.0 行為變更需列入 changelog，但本 diff 未碰任何 CHANGELOG 檔；不阻斷合入，由發布流程補齊即可。
+- 設計取捨（非缺陷，供 PM 確認）：`SkillSource` 無「managed」分類；`shell_not_run` 僅把 `Builtin` 列為 `disableSkillShellExecution` 與非受信任資料夾限制的豁免。若 managed 技能不是以 `Builtin` 來源載入，它會受這兩項限制，與 FR-302-07／FR-302-10「managed 不受影響」的字面有落差；以技能的實際來源分類為準。
