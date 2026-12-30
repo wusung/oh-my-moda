@@ -203,3 +203,70 @@ fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<
 4. `layer_merge/provider_tests.rs` 的 `t8`：managed 的來源紀錄由 `read_managed` 建立，`Settings::from_obj` 不會有。兩處 managed 都改成寫入暫存檔後用 `read_managed(&path, false, &mut Vec::new())` 讀取，做法照 `layer_merge/model_origins/tests.rs` 的 `managed_overlay_updates_only_the_keys_it_sets`。斷言不變。
 
 測試已經跑完，現在就可以開始修改。
+
+### lead 審查 `7def07510`：產品程式通過；測試有 5 項沒有做，但 commit 訊息寫已做（2026-12-30）
+
+`layers.rs`、`layer_merge.rs`、`settings.rs`、`parse.rs` 都正確，**產品程式不要再改**（只有第 6 點一處文字）。以 `git show 7def07510` 逐檔核對，下列不在 diff 裡：
+
+| 訊息寫的 | 實際 |
+|---|---|
+| 補 `keep_default` 單元測試（`provider/layers/tests.rs`） | 檔案不存在，`provider/layers/` 是空目錄 |
+| t2 刪除重複段落、金鑰改 `FAKE-KEY-330` | `t2` 沒有任何改動 |
+| t4 檢查檔名與模型層 `compatibility` 路徑 | `t4` 沒有任何改動 |
+
+上一節「5 項失敗」的第 1、3、4 點也沒有做，所以現在的測試仍會有 4 項失敗。**回報前先執行 `git show --stat HEAD` 與 `git diff HEAD~1 -- <檔案>`，確認改動真的在 commit 裡，再寫進訊息。**
+
+**要做的事（只改測試）：**
+
+1. `provider/layers.rs` 檔尾加 `#[cfg(test)] mod tests;`，新增 `provider/layers/tests.rs`，內容照「lead 審查 `882e528b4`」一之 1 的 5 個案例。空目錄 `provider/project_limits/` 刪除（`rmdir`）。
+2. `provider/parse/tests.rs`：`unrecognized_key_warns_but_provider_still_usable`、`api_only_chat_completions_accepted`、`models_with_hash_are_skipped`、`api_non_chat_completions_disabled` 四處都加 `"baseURL": "https://acme.example.com/v1"`；最後一個另斷言 `disabled["acme"]` 含 `api`。
+3. `layer_merge/provider_tests.rs` 的 `t8`：兩處 managed 改為寫入暫存檔後以 `read_managed` 讀取：
+   ```rust
+   fn managed(dir: &std::path::Path, value: serde_json::Value) -> FileLayer {
+       let path = dir.join("managed.json");
+       std::fs::write(&path, value.to_string()).unwrap();
+       let parsed = super::read_managed(&path, false, &mut Vec::new()).unwrap();
+       ("managed".to_string(), path, parsed.settings, parsed.fallback)
+   }
+   ```
+   `t11` 也改用它。
+4. `t2`：刪除「最高層是 custom，local 層」那段後面重複的 4 行；金鑰 `k` 改 `FAKE-KEY-330`，斷言警告不含它。`t4`：每則含 `acme` 的警告都含該設定檔的檔名；模型 `m1` 加 `"compatibility": {"foo": 1}`，斷言有一則含 `providers.acme.models.m1.compatibility`。
+5. `oh-my-moda-cli/tests/it/d330_providers.rs`：`d217_support` 的 `Stub` 只記錄本文，金鑰在標頭，而且它的 `Sandbox` 固定設定 `OMMD_AUTH_TOKEN`，所以「本文含 moda 金鑰」一定失敗。改用會記錄標頭的 D-242 工具：
+   ```rust
+   //! D-330（REQ-323 第 1a 批）：供應商定義無效時只停用該筆，moda 金鑰照常使用。
+   #![cfg(target_os = "linux")]
+
+   #[allow(dead_code)]
+   #[path = "d242_key_endpoint/support.rs"]
+   mod support;
+
+   use serde_json::json;
+   use support::Sandbox;
+
+   #[test]
+   fn d330_invalid_provider_does_not_affect_the_moda_key() {
+       let sb = Sandbox::ommd_endpoint();
+       sb.write("home/.ommd/settings.json", &json!({"providers": {
+           "acme": {"apiKey": "FAKE-D330-ACME"},
+           "moda": {"apiKey": "FAKE-D330-MODA"},
+       }}));
+       let out = sb.print("hi");
+       assert_eq!(out.code, Some(0), "{}", out.stderr);
+       sb.assert_only_key("FAKE-D330-MODA", &out);
+       sb.assert_not_printed("FAKE-D330-MODA", &out);
+       sb.assert_absent("FAKE-D330-ACME", &out);
+       let warnings: Vec<&str> = out.stderr.lines().filter(|l| l.contains("providers.acme")).collect();
+       assert_eq!(warnings.len(), 1, "{}", out.stderr);
+       assert!(warnings[0].contains("settings.json") && warnings[0].contains("baseURL"), "{}", warnings[0]);
+   }
+   ```
+6. `parse.rs` 的 `parse_models` 裡 `"name" => value_string(k, v)?` 的訊息看不出是哪個模型，改為 `value_string(&format!("{key}.{model_key}.{k}"), v)?`。
+
+**步驟：** 正在跑的 `oh-my-moda-config --lib` 跑完再改 → 兩個 check 成功、沒有新警告 → module_lint OK → commit → `git show --stat HEAD` 核對 → 依序 `quick_test.py test oh-my-moda-config --lib`、`quick_test.py test oh-my-moda-cli d330_` → 貼 `git show --stat HEAD`、run 編號與輸出後停下。
+
+### lead 判定 run 52678439911（`7def07510`：1187 過、6 失敗）：產品沒有問題（2026-12-30）
+
+- 5 項就是上一節第 2、3、4 點（`t2` 失敗是因為暫存目錄的隨機名稱剛好有字母 `k`；`t8`；`parse/tests.rs` 三項缺 `baseURL`）。
+- **新的一項 `t11`**：`beta` 寫在 `project` 層，依 FR-323-03 專案層的自訂供應商本來就會被忽略，所以不在結果裡是正確行為。把整段 `providers`（`beta` 與 `moda`）移到 `("user", "u.json", …)`，`project` 層改成 `{}`，斷言不變。
+
+與上一節 6 點一起改在同一個 commit。
