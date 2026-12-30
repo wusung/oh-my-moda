@@ -1,5 +1,6 @@
 use crate::child_registry;
 use crate::events::McpEventSink;
+use crate::modern::{check_result_type, with_meta};
 use crate::reader::{self, Pending, Reply};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
@@ -12,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-use tokio::process::{Child, ChildStdin, Command};
+use tokio::process::{Child, ChildStdin};
 use tokio::sync::{oneshot, Mutex};
 use tokio::task::JoinHandle;
 
@@ -40,6 +41,8 @@ pub(crate) struct StdioConnection {
     stderr: StderrTail,
     /// Replaces expanded `${VAR}` values in text the server sent (REQ-299).
     redactor: Redactor,
+    /// 已協商為新版 MCP 2026-07-28：所有請求都帶 `_meta` 三欄（D-307 第 2 批，AC-2）。
+    modern: bool,
     reader: JoinHandle<()>,
 }
 
@@ -106,6 +109,7 @@ impl StdioConnection {
             tools_changed,
             stderr,
             redactor: expanded.redactor().clone(),
+            modern: false,
             reader,
         })
     }
@@ -118,6 +122,24 @@ impl StdioConnection {
             Value::Object(map) => map.values_mut().for_each(|v| self.redact_value(v)),
             _ => {}
         }
+    }
+
+    /// 標記這條連線為新版 MCP 2026-07-28，之後所有請求都帶 `_meta` 三欄（AC-2）。
+    pub(crate) fn set_modern(&mut self) {
+        self.modern = true;
+    }
+
+    pub(crate) fn is_modern(&self) -> bool {
+        self.modern
+    }
+
+    /// 送出 `subscriptions/listen`（不登記等待者、不等回應），因此不受 `MCP_TOOL_TIMEOUT` 限制。
+    /// 每條連線只有一個訂閱，不需要用 `subscriptionId` 分辨。
+    pub(crate) async fn listen_for_tool_changes(&self) {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let params = with_meta(json!({"notifications": {"toolsListChanged": true}}));
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": "subscriptions/listen", "params": params});
+        let _ = write_line(&self.stdin, &msg).await;
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -137,28 +159,56 @@ impl StdioConnection {
         timeout: Duration,
         timeout_var: &str,
     ) -> Result<Value> {
+        match self.request_raw(method, params, timeout, timeout_var).await? {
+            Ok(result) => {
+                // 新版連線：結果若要求額外輸入（input_required）→ 回 AC-8 錯誤，不當成成功（AC-8）。
+                if self.modern {
+                    check_result_type(&self.server, method, &result)?;
+                }
+                Ok(result)
+            }
+            Err(rpc_error) => Err(self.rpc_error(method, &rpc_error)),
+        }
+    }
+
+    /// 像 [`Self::request`]，但回傳原始 JSON-RPC 回應（`Result<Value, Value>`），
+    /// 讓呼叫端能檢視 RPC 錯誤碼（例如 `server/discover` 的 `-32601`／`-32022`）。
+    pub(crate) async fn request_raw(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        timeout_var: &str,
+    ) -> Result<Reply> {
         if self.is_closed() {
             bail!("MCP server '{}' is not running (its process exited earlier); cannot send '{}'", self.server, method);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        // 新版連線：所有請求都帶 `_meta` 三欄（AC-2）。
+        let params = if self.modern {
+            with_meta(params)
+        } else {
+            params
+        };
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         let outcome = tokio::time::timeout(timeout, self.exchange(id, &msg)).await;
         self.pending.lock().unwrap().waiters.remove(&id);
         match outcome {
-            Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(rpc_error))) => Err(self.rpc_error(method, &rpc_error)),
+            Ok(Ok(reply)) => Ok(reply),
             Ok(Err(io_error)) => Err(self.exited(method, io_error).await),
-            // 結果不明的說明與 HTTP 相同（FR-319-10）：逾時後伺服器可能已執行工具。
-            Err(_) => bail!(crate::outcome::with_outcome(
-                format!(
-                    "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
-                    self.server,
-                    timeout.as_millis(),
-                    method,
-                    timeout_var
-                ),
-                method
-            )),
+            Err(_) => {
+                // 結果不明的說明與 HTTP 相同（FR-319-10）：逾時後伺服器可能已執行工具。
+                bail!(crate::outcome::with_outcome(
+                    format!(
+                        "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
+                        self.server,
+                        timeout.as_millis(),
+                        method,
+                        timeout_var
+                    ),
+                    method
+                ))
+            }
         }
     }
 
