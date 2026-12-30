@@ -35,7 +35,7 @@ pub(crate) async fn run_delegated(agent: &Agent, prompt: String) -> anyhow::Resu
         let full = match agent.skill_prompt(entry, "").await {
             Ok(full) => full,
             Err(reason) => {
-                return anyhow::bail!(
+                anyhow::bail!(
                     "Agent '{agent_name}' was not started: skill '{}': {reason}",
                     entry.name
                 );
@@ -89,7 +89,7 @@ fn build_entries(agent: &Agent) -> anyhow::Result<(Vec<SkillEntry>, String)> {
             }
         };
         if entry.disable_model_invocation {
-            warn_skill(&agent_name, name, "disable_model_invocation");
+            warn_skill(&agent_name, name, "技能設定了 disable-model-invocation");
             continue;
         }
         if !entry.skill_override.model_invocable() {
@@ -107,20 +107,24 @@ fn build_entries(agent: &Agent) -> anyhow::Result<(Vec<SkillEntry>, String)> {
             warn_skill(&agent_name, name, &format!("被規則 {rule} 拒絕"));
             continue;
         }
-        entries.push(entry.clone());
+        if !entries.iter().any(|e| e.name == entry.name) {
+            entries.push(entry.clone());
+        }
     }
 
     Ok((entries, agent_name))
 }
 
+/// 組出警告文字，所有可輸入的欄位（代理名、技能名、原因）都經過 clean。
+fn warning_line(agent: &str, name: &str, reason: &str) -> String {
+    clean(&format!(
+        "warning: 代理 '{agent}' 的 skills：{name} 未載入（{reason}）"
+    ))
+}
+
 fn warn_skill(agent: &str, name: &str, reason: &str) {
-    let key = format!("{agent}:{name}");
-    if SHOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) {
-        oh_my_moda_config::terminal_output::print(|| {
-            eprintln!(
-                "warning: 代理 '{agent}' 的 skills：{name} 未載入（{}）",
-                clean(reason)
-            );
-        });
+    let line = warning_line(agent, name, reason);
+    if SHOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(line.clone()) {
+        oh_my_moda_config::terminal_output::print(|| eprintln!("{line}"));
     }
 }
