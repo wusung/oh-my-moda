@@ -135,3 +135,84 @@ async fn edits_crlf_old_string_with_crlf_matches() {
     let content = std::fs::read_to_string(&path).unwrap();
     assert_eq!(content, "line1\r\nbar\r\nline3\r\n");
 }
+
+#[tokio::test]
+async fn replace_all_true_replaces_all_occurrences() {
+    let (_dir, path) = write_txt("replace.txt", "foo and foo and foo");
+    let tool = EditTool::new();
+    let out = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar", "replace_all": true}))
+        .await
+        .unwrap();
+    assert_eq!(out["success"], true);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "bar and bar and bar");
+}
+
+#[tokio::test]
+async fn replace_all_false_errors_on_multiple_occurrences() {
+    let (_dir, path) = write_txt("replace-false.txt", "foo and foo");
+    let tool = EditTool::new();
+    let err = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar"}))
+        .await
+        .expect_err("ambiguous without replace_all must error");
+    assert!(err.to_string().contains("not unique"), "unexpected: {err}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "foo and foo");
+}
+
+#[tokio::test]
+async fn replace_all_string_true_and_false() {
+    let (_dir, path) = write_txt("replace-str.txt", "foo foo");
+    let tool = EditTool::new();
+    let out = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar", "replace_all": "true"}))
+        .await
+        .unwrap();
+    assert_eq!(out["success"], true);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "bar bar");
+
+    let (_dir, path) = write_txt("replace-str-false.txt", "foo foo");
+    let err = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar", "replace_all": "false"}))
+        .await
+        .expect_err("replace_all false string must still refuse ambiguous");
+    assert!(err.to_string().contains("not unique"), "unexpected: {err}");
+}
+
+#[tokio::test]
+async fn replace_all_invalid_string_is_error() {
+    let (_dir, path) = write_txt("replace-bad.txt", "foo foo");
+    let tool = EditTool::new();
+    let err = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar", "replace_all": "yes"}))
+        .await
+        .expect_err("invalid replace_all must error");
+    assert!(
+        err.to_string().contains("Invalid 'replace_all' argument: must be true or false"),
+        "unexpected: {err}"
+    );
+}
+
+#[tokio::test]
+async fn replace_all_invalid_type_is_error() {
+    let (_dir, path) = write_txt("replace-type.txt", "foo foo");
+    let tool = EditTool::new();
+    let err = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar", "replace_all": 1}))
+        .await
+        .expect_err("replace_all number must error");
+    assert!(
+        err.to_string().contains("Invalid 'replace_all' argument: must be true or false"),
+        "unexpected: {err}"
+    );
+}
+
+fn write_txt(name: &str, content: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("ommd-edit-replace-test-")
+        .tempdir()
+        .expect("create temp dir");
+    let path = dir.path().join(name);
+    std::fs::write(&path, content).unwrap();
+    (dir, path)
+}

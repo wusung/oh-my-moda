@@ -21,7 +21,7 @@ impl Tool for EditTool {
     }
 
     fn description(&self) -> String {
-        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement.".to_string()
+        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement. old_string must be unique; otherwise provide more context or set replace_all to true. old_string must be copied verbatim, without line numbers.".to_string()
     }
 
     fn input_schema(&self) -> Value {
@@ -39,6 +39,10 @@ impl Tool for EditTool {
                 "new_string": {
                     "type": "string",
                     "description": "The string to replace with"
+                },
+                "replace_all": {
+                    "type": "boolean",
+                    "description": "Replace all occurrences of old_string (default false)"
                 }
             },
             "required": ["path", "old_string", "new_string"]
@@ -61,7 +65,8 @@ impl Tool for EditTool {
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'new_string' argument"))?;
 
         let path = Path::new(path);
-        let plan = plan(path, old_string, new_string, |path| fs::read(path))?;
+        let replace_all = replace_all(&args)?;
+        let plan = plan(path, old_string, new_string, replace_all, |path| fs::read(path))?;
         let mut bytes = plan.bom.unwrap_or_default();
         bytes.extend_from_slice(plan.after.as_bytes());
         fs::write(path, bytes)?;
@@ -83,12 +88,28 @@ pub(crate) struct EditPlan {
     pub after: String,
 }
 
+/// 解析 `replace_all` 引數：缺失或 `null` → false；布林照用；`"true"`/`"false"` 字串照字面；
+/// 其他型別 → 錯誤。
+pub(crate) fn replace_all(args: &Value) -> anyhow::Result<bool> {
+    match args.get("replace_all") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(Value::String(s)) => match s.as_str() {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            _ => Err(anyhow::anyhow!("Invalid 'replace_all' argument: must be true or false")),
+        },
+        _ => Err(anyhow::anyhow!("Invalid 'replace_all' argument: must be true or false")),
+    }
+}
+
 /// 讀取檔案並算出替換後的內容，不寫入。執行與核准提示共用，提示顯示的才會是實際寫入的內容；
 /// `read` 是讀檔方式。
 pub(crate) fn plan(
     path: &Path,
     old_string: &str,
     new_string: &str,
+    replace_all: bool,
     read: impl FnOnce(&Path) -> std::io::Result<Vec<u8>>,
 ) -> anyhow::Result<EditPlan> {
     if !path.exists() {
@@ -107,7 +128,7 @@ pub(crate) fn plan(
     let old_string = normalize_line_endings(old_string);
     let new_string = normalize_line_endings(new_string);
 
-    // Count occurrences: 0 -> not found, >1 -> ambiguous (refuse to guess).
+    // Count occurrences: 0 -> not found, 1 -> single replace, >1 -> replace all only when replace_all.
     match content.matches(&old_string).count() {
         0 => Err(anyhow::anyhow!("String not found in file: {}", old_string)),
         1 => {
@@ -115,11 +136,19 @@ pub(crate) fn plan(
             let after = if before.contains("\r\n") { updated.replace('\n', "\r\n") } else { updated };
             Ok(EditPlan { bom, before, after })
         }
-        n => Err(anyhow::anyhow!(
-            "String not unique in file: '{}' occurs {} times; provide a longer, unique old_string",
-            old_string,
-            n
-        )),
+        n => {
+            if replace_all {
+                let updated = content.replace(&old_string, &new_string);
+                let after = if before.contains("\r\n") { updated.replace('\n', "\r\n") } else { updated };
+                Ok(EditPlan { bom, before, after })
+            } else {
+                Err(anyhow::anyhow!(
+                    "String not unique in file: '{}' occurs {} times; provide a longer, unique old_string",
+                    old_string,
+                    n
+                ))
+            }
+        }
     }
 }
 
