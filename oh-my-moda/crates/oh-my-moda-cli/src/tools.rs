@@ -1,7 +1,7 @@
 use crate::*;
 
 mod selection;
-pub(crate) use selection::apply as apply_tool_selection;
+pub(crate) use selection::{apply as apply_tool_selection, select as select_tools};
 
 /// REQ-013：套用 `--allowed-tools`／`--disallowed-tools` 與 settings 的 allowedTools／disallowedTools；
 /// 無效項目印警告到 stderr 後繼續（FR-013-06）。

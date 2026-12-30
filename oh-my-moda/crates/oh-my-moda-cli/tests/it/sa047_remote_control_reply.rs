@@ -125,7 +125,7 @@ pub(crate) fn ommd(dir: &tempfile::TempDir) -> Command {
 }
 
 /// 本測試專屬的迴路位址 `127.a.b.c`（整個 127/8 都是迴路）。其他測試只用 `127.0.0.1`，不會搶到同一個埠。
-fn unique_loopback() -> String {
+pub(crate) fn unique_loopback() -> String {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let n = std::process::id().wrapping_mul(2_654_435_761).wrapping_add(NEXT.fetch_add(1, Ordering::SeqCst));
     format!("127.{}.{}.{}", 1 + (n >> 16) % 254, (n >> 8) % 256, 1 + n % 254)

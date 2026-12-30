@@ -18,6 +18,7 @@ pub mod history;
 pub mod interrupted_output;
 pub mod loop_;
 pub mod live_reply;
+pub mod local_approval;
 pub mod mentions;
 pub mod model_access;
 pub mod plan_mode;

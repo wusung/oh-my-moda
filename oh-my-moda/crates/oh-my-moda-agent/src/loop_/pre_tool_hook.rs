@@ -29,6 +29,13 @@ pub(super) struct HookAsk {
     source: String,
 }
 
+impl HookAsk {
+    /// 顯示的原因：來源與 hook 的理由。
+    pub(super) fn text(&self) -> String {
+        format!("{} {}", self.source, self.reason)
+    }
+}
+
 /// hook 執行後的工具呼叫。
 pub(super) struct Prepared {
     /// `args` 是生效參數；其餘與模型的呼叫相同。
@@ -150,8 +157,7 @@ impl AgenticLoop {
             });
         }
         let label = format!("Hook PreToolUse:{} requires confirmation for this command: ", claude_tool_name(&call.name));
-        let reason = format!("{} {}", ask.source, ask.reason);
-        let (approved, said) = self.ask_in_terminal(&label, call, arguments, &reason).await?;
+        let (approved, said) = self.ask_in_terminal(&label, call, arguments, &ask.text()).await?;
         if approved {
             return Ok(PromptAnswer::Allow(None));
         }

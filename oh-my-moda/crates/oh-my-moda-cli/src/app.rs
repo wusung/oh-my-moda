@@ -314,7 +314,7 @@ pub(crate) async fn async_main(mut args: Args) {
         );
 
         let log_name = final_session_name.clone();
-        match RemoteControlServer::new(bind_addr, authorized_keys, final_session_name).await {
+        match RemoteControlServer::new(bind_addr, authorized_keys, final_session_name, remote_control::HostTools::from_args(&args)).await {
             Ok(server) => {
                 println!("Remote control server listening on {} (session: {})", bind_addr, log_name);
                 if let Err(e) = server.run().await {

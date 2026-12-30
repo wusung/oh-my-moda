@@ -10,7 +10,12 @@ const RESTRICTED_REMOVED: [&str; 2] = ["bash", "webfetch"];
 
 /// 決定 `settings.tools` 與 `settings.tool_removals`。`--tools` 覆寫設定檔的 `tools`。
 pub(crate) fn apply(settings: &mut Settings, args: &Args) {
-    let cli: Option<Vec<String>> = (!args.tools.is_empty()).then(|| crate::tools::tool_tokens(&args.tools));
+    select(settings, &args.tools, args.restricted);
+}
+
+/// 同 [`apply`]；`tools` 是 `--tools` 的原始引數。
+pub(crate) fn select(settings: &mut Settings, tools: &[String], restricted: bool) {
+    let cli: Option<Vec<String>> = (!tools.is_empty()).then(|| crate::tools::tool_tokens(tools));
     if let Some(list) = &cli {
         warn_lowercase_aliases(list);
         settings.tools = Some(list.clone());
@@ -19,7 +24,7 @@ pub(crate) fn apply(settings: &mut Settings, args: &Args) {
     if matches!(&settings.tools, Some(t) if t.len() == 1 && t[0].trim().eq_ignore_ascii_case("default")) {
         settings.tools = None;
     }
-    settings.tool_removals = if args.restricted {
+    settings.tool_removals = if restricted {
         RESTRICTED_REMOVED
             .into_iter()
             .filter(|name| !explicitly_named(cli.as_deref(), name))

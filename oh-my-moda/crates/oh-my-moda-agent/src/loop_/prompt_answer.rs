@@ -156,6 +156,9 @@ impl AgenticLoop {
         reason: &str,
         description: &str,
     ) -> Result<(bool, Option<String>), anyhow::Error> {
+        if self.local_approver.is_some() {
+            return Ok((false, None)); // 只由核准者決定，不在終端機另外詢問（REQ-047）
+        }
         if !std::io::stdin().is_terminal() {
             eprintln!("classifier failed and stdin is not an interactive terminal; denying the tool call: {description}");
             return Ok((false, None));
@@ -177,6 +180,17 @@ impl AgenticLoop {
         Ok((answer == Answer::Yes, text))
     }
 
+    /// 核准畫面顯示的參數，也就是實際會執行的內容。
+    pub(super) fn shown_args(&self, call: &ToolCall, arguments: Option<&Value>) -> Value {
+        let merged = merge_global_args(&call.args, arguments);
+        // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
+        match self.file_target(&call.name, &merged) {
+            Some(target) if matches!(call.name.as_str(), "write" | "edit") => target.opened_args(&merged),
+            Some(target) => target.gate_args(&merged),
+            None => merged,
+        }
+    }
+
     /// 同 [`Self::ask_in_terminal`]，回傳選定的意義與附加說明（SA-355 commit 2）。
     pub(super) async fn ask_in_terminal_with(
         &self,
@@ -186,13 +200,7 @@ impl AgenticLoop {
         reason: &str,
         offers: &Offers,
     ) -> Result<(Answer, Option<String>), anyhow::Error> {
-        let merged = merge_global_args(&call.args, arguments);
-        // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
-        let args = match self.file_target(&call.name, &merged) {
-            Some(target) if matches!(call.name.as_str(), "write" | "edit") => target.opened_args(&merged),
-            Some(target) => target.gate_args(&merged),
-            None => merged,
-        };
+        let args = self.shown_args(call, arguments);
         // 只讀檔一次；答案無效而重新詢問時，顯示的仍是同一份內容。
         let change = FileChange::read(&call.name, &args);
         let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
