@@ -1,6 +1,6 @@
 //! SA-134 / REQ-125 FR-125-05：`plugin update` 對 git 來源外掛＝重新淺層 clone＋重裝（原子換版）。
 
-use super::super::install::git_install::place_from_git;
+use super::super::install::{git_install::place_from_git, warn_failed_commands};
 use super::super::install::git_source::{classify, GitSource};
 use super::super::state::{load_registry, save_registry, InstalledPlugin};
 use oh_my_moda_agent::plugin::version;
@@ -36,9 +36,7 @@ pub(super) async fn reinstall(name: &str, src: &GitSource) -> Result<(), String>
     // v0.10.0 以前的安裝紀錄沒有清單的版本，所以先看舊版清單，沒有才用安裝紀錄。
     let old = version(&placed.previous()).unwrap_or(recorded);
     // 更新已完成；命令失敗只說明，不還原，結束碼與 `plugin install` 相同（D-266）。
-    for command in placed.failed_install_commands().await {
-        eprintln!("Warning: 外掛 '{name}' 的 install 命令執行失敗或逾時：{}", printable(&command));
-    }
+    warn_failed_commands(name, &placed.failed_install_commands().await);
     println!("外掛 '{name}' 已更新{}", describe(&old, &new));
     Ok(())
 }

@@ -10,6 +10,8 @@ use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::printable;
 use std::path::{Path, PathBuf};
 
+/// 錯誤代碼的前段；`.zip` 安裝（[`super::archive`]）共用換版程式，使用自己的前段。
+const CODE: &str = "PLG_INSTALL_GIT";
 /// 安裝根目錄下放 git 來源外掛的子目錄。
 const GIT_DIR: &str = "git";
 /// 暫存目錄下放舊版的子目錄。
@@ -18,8 +20,10 @@ const PREVIOUS: &str = "previous";
 /// 已搬入安裝目錄的外掛；舊版保留在暫存目錄，隨本值一起刪除。
 pub(in crate::commands::plugin) struct Placed {
     pub dest: PathBuf,
-    skills: Vec<SkillDefinition>,
-    staging: tempfile::TempDir,
+    pub(super) skills: Vec<SkillDefinition>,
+    pub(super) staging: tempfile::TempDir,
+    /// 錯誤代碼的前段。
+    pub(super) code: &'static str,
 }
 
 impl Placed {
@@ -30,7 +34,7 @@ impl Placed {
 
     /// 撤回換版：移走新版並放回舊版。
     pub fn roll_back(self) -> Result<(), String> {
-        let error = |e| format!("Error: PLG_INSTALL_GIT_ROLLBACK 無法還原 {}：{e}", self.dest.display());
+        let error = |e| format!("Error: {}_ROLLBACK 無法還原 {}：{e}", self.code, self.dest.display());
         std::fs::rename(&self.dest, self.staging.path().join("rejected")).map_err(error)?;
         if self.previous().exists() {
             std::fs::rename(self.previous(), &self.dest).map_err(error)?;
@@ -46,7 +50,7 @@ impl Placed {
 
 /// clone、驗證並搬入安裝目錄。失敗時回傳錯誤訊息（暫存已清除）。
 fn fetch_and_place(src: &GitSource) -> Result<Placed, String> {
-    let root = plugins_root()?;
+    let root = plugins_root(CODE)?;
     let staging = tempfile::Builder::new()
         .prefix(".staging-")
         .tempdir_in(&root)
@@ -64,21 +68,21 @@ fn fetch_and_place(src: &GitSource) -> Result<Placed, String> {
         }
     };
     let dest = root.join(GIT_DIR).join(&src.host).join(&src.owner).join(&src.repo);
-    swap_into_place(&checkout, &dest, staging.path())?;
+    swap_into_place(CODE, &checkout, &dest, staging.path())?;
     // 搬入後 skill 路徑改指最終目錄，供 install 命令與當前會話載入使用。
     let skills = oh_my_moda_agent::plugin::discover(&dest)
         .map(|(s, _)| s)
         .unwrap_or(skills);
-    Ok(Placed { dest, skills, staging })
+    Ok(Placed { dest, skills, staging, code: CODE })
 }
 
 /// 外掛安裝根目錄（與 registry.json 同層：`~/.ommd/plugins`）。
-fn plugins_root() -> Result<PathBuf, String> {
+pub(super) fn plugins_root(code: &str) -> Result<PathBuf, String> {
     let reg = super::super::state::registry_path()
-        .map_err(|e| format!("Error: PLG_INSTALL_GIT_ROOT 無法取得外掛安裝目錄：{e}"))?;
+        .map_err(|e| format!("Error: {code}_ROOT 無法取得外掛安裝目錄：{e}"))?;
     reg.parent()
         .map(Path::to_path_buf)
-        .ok_or_else(|| "Error: PLG_INSTALL_GIT_ROOT 無法取得外掛安裝目錄".to_string())
+        .ok_or_else(|| format!("Error: {code}_ROOT 無法取得外掛安裝目錄"))
 }
 
 /// `git clone --depth 1`；停用互動式認證提示，避免在非互動情境卡住。
@@ -102,21 +106,21 @@ fn clone(url: &str, dest: &Path) -> Result<(), String> {
 }
 
 /// 以 rename 將新版換入 `dest`；既有版本先移入暫存（隨暫存一起刪除），換入失敗時還原。
-fn swap_into_place(new: &Path, dest: &Path, staging: &Path) -> Result<(), String> {
-    let parent = dest.parent().ok_or("Error: PLG_INSTALL_GIT_PLACE 安裝路徑不合法")?;
+pub(super) fn swap_into_place(code: &str, new: &Path, dest: &Path, staging: &Path) -> Result<(), String> {
+    let parent = dest.parent().ok_or_else(|| format!("Error: {code}_PLACE 安裝路徑不合法"))?;
     std::fs::create_dir_all(parent)
-        .map_err(|e| format!("Error: PLG_INSTALL_GIT_PLACE 無法建立 {}：{e}", parent.display()))?;
+        .map_err(|e| format!("Error: {code}_PLACE 無法建立 {}：{e}", parent.display()))?;
     let old = staging.join(PREVIOUS);
     let had_old = dest.exists();
     if had_old {
         std::fs::rename(dest, &old)
-            .map_err(|e| format!("Error: PLG_INSTALL_GIT_PLACE 無法移開既有版本：{e}"))?;
+            .map_err(|e| format!("Error: {code}_PLACE 無法移開既有版本：{e}"))?;
     }
     if let Err(e) = std::fs::rename(new, dest) {
         if had_old {
             let _ = std::fs::rename(&old, dest);
         }
-        return Err(format!("Error: PLG_INSTALL_GIT_PLACE 無法搬入 {}：{e}", dest.display()));
+        return Err(format!("Error: {code}_PLACE 無法搬入 {}：{e}", dest.display()));
     }
     Ok(())
 }

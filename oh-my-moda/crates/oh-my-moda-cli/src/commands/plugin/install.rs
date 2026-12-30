@@ -32,24 +32,18 @@ struct Fetched {
     /// 清單的 `version`。
     version: Option<String>,
     command_printed: bool,
-    command_failed: bool,
-    /// 安裝命令失敗時的命令列表（D-276 需求 4：install 命令失敗列印至 stderr）。
+    /// 失敗或逾時的 install 命令。
     failed_commands: Vec<String>,
+    /// 從 `.zip` 換入的版本；安裝紀錄寫入失敗時用來還原（D-276）。
+    placed: Option<Placed>,
 }
 
 impl Fetched {
     /// 執行 `path` 的外掛宣告的 install 命令。
     async fn install(path: String, skills: &[SkillDefinition]) -> Self {
         let version = oh_my_moda_agent::plugin::version(Path::new(&path));
-        let (command_printed, command_failed, failed_commands) =
-            run_install_commands(skills).await;
-        Self {
-            path,
-            version,
-            command_printed,
-            command_failed,
-            failed_commands,
-        }
+        let (command_printed, failed_commands) = run_each_install_command(skills).await;
+        Self { path, version, command_printed, failed_commands, placed: None }
     }
 }
 
@@ -95,18 +89,10 @@ pub(crate) async fn run(
 
     let fetched = if let Some(g) = &git {
         Some(git_install::install_from_git(g, json).await)
-    } else if plugin.starts_with("http://") || plugin.starts_with("https://") {
-        Some(install_from_archive(&plugin, true, json).await)
+    } else if let Some(archive) = Archive::parse(&plugin) {
+        Some(archive.install(json).await)
     } else if plugin_path.exists() {
-        if plugin_path.is_file()
-            && plugin_path
-                .extension()
-                .map_or(false, |e| e.eq_ignore_ascii_case("zip"))
-        {
-            Some(install_from_archive(&plugin, false, json).await)
-        } else {
-            Some(install_from_path(&plugin, json).await)
-        }
+        Some(install_from_path(&plugin, json).await)
     } else {
         // 純外掛名稱：先查已註冊的 marketplace，查無則報錯並以 rc=1 結束，不寫 registry。
         // name@marketplace 已明確指定來源，保留既定行為（直接註冊）。
@@ -125,18 +111,9 @@ pub(crate) async fn run(
     // `--version` 優先，其次是清單的版本（D-266）。
     let version = version.or_else(|| fetched.as_ref()?.version.clone()).unwrap_or_default();
     // 沒有 install 命令時兩個結果都是 false。
-    let (command_printed, command_failed) = fetched.as_ref().map_or((false, false), |f| (f.command_printed, f.command_failed));
-    let installed_from = fetched.as_ref().map(|f| f.path.clone());
-
-    // D-276 需求 4：install 命令失敗時，在 stderr 列出失敗的命令（與 plugin update 相同）；
-    // 結束碼與 --json 欄位不變（REQ-121：commandFailed 僅以 JSON 欄位回報）。
-    if let Some(f) = fetched.as_ref() {
-        if f.command_failed {
-            for cmd in &f.failed_commands {
-                eprintln!("{cmd}");
-            }
-        }
-    }
+    let (command_printed, failed_commands) = fetched.as_ref().map_or((false, Vec::new()), |f| (f.command_printed, f.failed_commands.clone()));
+    let command_failed = !failed_commands.is_empty();
+    let (installed_from, placed) = fetched.map_or((None, None), |f| (Some(f.path), f.placed));
 
     // 寫入註冊（冪等：同名外掛重複安裝會更新）
     let mut reg = load_registry().unwrap_or_default();
@@ -146,7 +123,9 @@ pub(crate) async fn run(
         source.clone(),
         installed_from.as_deref(),
     );
-    persist_plugin_entry(&mut reg, entry, force, json, &name);
+    persist_plugin_entry(&mut reg, entry, force, json, &name, placed);
+    // 安裝已完成；命令失敗只說明，結束碼與 `--json` 欄位不變（D-276）。
+    warn_failed_commands(&display_name, &failed_commands);
 
     let hooks = installed_from.as_deref().map(hook_notice::counts_at).unwrap_or_default();
     if let Some(path) = installed_from {
@@ -174,8 +153,7 @@ pub(crate) async fn run(
     );
 }
 
-/// 新會話自動載入用的安裝路徑：git 與本機路徑取絕對路徑（D-092）；
-/// 網址／本機 zip 安裝記錄受管理安裝目錄的最終路徑。
+/// 新會話自動載入用的安裝路徑：git、`.zip` 的安裝目錄或本機路徑，取絕對路徑（D-092）。
 fn persistent_path(installed_from: Option<&str>) -> Option<String> {
     let path = Path::new(installed_from?);
     let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -184,7 +162,8 @@ fn persistent_path(installed_from: Option<&str>) -> Option<String> {
 
 /// 將外掛條目寫入／更新註冊（冪等：同名外掛重複安裝會更新）；寫入失敗則離開程序。
 /// `json` 為 true 時 stdout 必須保留純 JSON（--force 重新安裝訊息不印至 stdout）。
-fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force: bool, json: bool, name: &str) {
+/// `placed` 在寫入成功後釋放（刪除舊版），寫入失敗時還原成舊版。
+fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force: bool, json: bool, name: &str, placed: Option<Placed>) {
     if let Some(pos) = reg.plugins.iter().position(|p| p.name == entry.name) {
         reg.plugins[pos] = entry;
         if force && !json {
@@ -195,6 +174,9 @@ fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force:
     }
     if let Err(e) = save_registry(reg) {
         eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
+        if let Some(Err(rollback)) = placed.map(Placed::roll_back) {
+            eprintln!("{rollback}");
+        }
         std::process::exit(1);
     }
 }
@@ -276,15 +258,15 @@ async fn install_from_path(plugin: &str, json: bool) -> Fetched {
     }
 }
 
-/// 執行所有外掛宣告的 install 命令，並彙整兩個布林結果。
-/// 無 install 命令時兩欄皆 false；任一命令寫入 stderr 則 command_printed=true；
-/// 任一命令非零退出、被訊號終止或逾時 kill 則 command_failed=true。
-async fn run_install_commands(skills: &[SkillDefinition]) -> (bool, bool, Vec<String>) {
-    let (command_printed, failed) = run_each_install_command(skills).await;
-    (command_printed, !failed.is_empty(), failed)
+/// 在 stderr 逐一列出失敗的 install 命令；`plugin install` 與 `plugin update` 共用。
+pub(super) fn warn_failed_commands(name: &str, commands: &[String]) {
+    for command in commands {
+        eprintln!("Warning: 外掛 '{}' 的 install 命令執行失敗或逾時：{}", printable(name), printable(command));
+    }
 }
 
 /// 依序執行所有 install 命令，失敗後仍繼續；回傳（是否有輸出, 失敗的命令）。
+/// 非零結束碼、被訊號終止或逾時都算失敗。
 async fn run_each_install_command(skills: &[SkillDefinition]) -> (bool, Vec<String>) {
     let mut command_printed = false;
     let mut failed_commands = Vec::new();
@@ -360,6 +342,10 @@ fn resolve_git_source(plugin: &str, path_exists: bool) -> Option<git_source::Git
 }
 
 fn parse_plugin_spec(spec: &str) -> (String, String) {
+    // 網址中的 `@` 不是 marketplace 分隔符
+    if archive::is_url(spec) {
+        return (archive::url_name(spec), "default".to_string());
+    }
     // 支援 name@marketplace；若無 @ 則 source 預設為 "default"
     if let Some(at) = spec.rfind('@') {
         let name = spec[..at].to_string();
@@ -374,12 +360,13 @@ fn parse_plugin_spec(spec: &str) -> (String, String) {
     }
 }
 
-pub(super) mod archive;
+mod archive;
 pub(super) mod git_install;
 pub(super) mod git_source;
 pub(super) mod known_marketplace;
 
-use archive::install_from_archive;
+use archive::Archive;
+use git_install::Placed;
 use known_marketplace::is_plugin_in_marketplace;
 
 #[cfg(test)]

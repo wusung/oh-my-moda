@@ -15,6 +15,12 @@ fn test_skill(install: Option<String>) -> SkillDefinition {
     }
 }
 
+/// 彙整成 `--json` 的 (commandPrinted, commandFailed)。
+async fn run_install_commands(skills: &[SkillDefinition]) -> (bool, bool) {
+    let (printed, failed) = run_each_install_command(skills).await;
+    (printed, !failed.is_empty())
+}
+
 /// 會啟動 `sh` 的測試須持有此鎖：mcp 測試切換並刪除行程的目前目錄時，
 /// `sh` 會在 stderr 印出 getcwd 錯誤，使 commandPrinted 誤為 true（D-129）。
 fn lock_cwd() -> std::sync::MutexGuard<'static, ()> {
@@ -24,7 +30,7 @@ fn lock_cwd() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn no_install_command_yields_both_false() {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed, _) = rt.block_on(run_install_commands(&[test_skill(None)]));
+    let (printed, failed) = rt.block_on(run_install_commands(&[test_skill(None)]));
     assert!(!printed, "commandPrinted 應為 false");
     assert!(!failed, "commandFailed 應為 false");
 }
@@ -32,7 +38,7 @@ fn no_install_command_yields_both_false() {
 #[test]
 fn multiple_skills_without_install_command_yields_both_false() {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed, _failed) = rt.block_on(run_install_commands(&[
+    let (printed, failed) = rt.block_on(run_install_commands(&[
         test_skill(None),
         test_skill(None),
     ]));
@@ -116,7 +122,7 @@ fn install_command_exit_zero_no_stderr_both_false() {
 fn run_install_commands_aggregates_any_failure() {
     let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed, _) = rt.block_on(run_install_commands(&[
+    let (printed, failed) = rt.block_on(run_install_commands(&[
         test_skill(Some("exit 0".to_string())),
         test_skill(Some("exit 1".to_string())),
     ]));
@@ -128,7 +134,7 @@ fn run_install_commands_aggregates_any_failure() {
 fn run_install_commands_aggregates_any_printed() {
     let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed, _) = rt.block_on(run_install_commands(&[
+    let (printed, failed) = rt.block_on(run_install_commands(&[
         test_skill(Some("echo noise >&2".to_string())),
         test_skill(None),
     ]));
