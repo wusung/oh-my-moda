@@ -297,6 +297,11 @@ impl ChatStream {
         self.finish_reason.is_some()
     }
 
+    /// 停止原因是 `length`：請求沒帶輸出上限時不可重試，回「供應商輸出上限」。
+    pub(crate) fn hit_length_limit(&self) -> bool {
+        self.finish_reason.as_deref() == Some("length")
+    }
+
     fn stop_reason_str(&self) -> &str {
         match self.finish_reason.as_deref() {
             Some("stop") => {

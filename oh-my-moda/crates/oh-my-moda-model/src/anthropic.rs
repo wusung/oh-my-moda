@@ -11,10 +11,10 @@ use std::pin::Pin;
 use std::time::Duration;
 use tokio::time::timeout;
 
-mod json_body;
+pub(crate) mod json_body;
 mod response;
 pub(crate) mod sse;
-mod sse_end;
+pub(crate) mod sse_end;
 pub mod sse_error;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat

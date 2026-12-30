@@ -6,7 +6,7 @@
 use anyhow::Context as _;
 use crate::anthropic::KeyResolver;
 use crate::client_timeouts::ClientTimeouts;
-use crate::error::{HttpStatusError, endpoint_host};
+use crate::error::{HttpStatusError, endpoint_host, provider_http_error};
 use serde_json::Value;
 
 use super::config::ChatConfig;
@@ -43,23 +43,16 @@ pub async fn list_models(
     let status = response.status();
     if !status.is_success() {
         let code = status.as_u16();
+        let host_msg = host.clone();
         let err = HttpStatusError::from_response(host, response, &timeouts).await;
         let snippet = err.snippet.clone();
-        let key_source_msg = match &config.key_source {
-            Some(src) => format!("(key source: {src})"),
-            None => "(no key configured)".to_string(),
-        };
-        let message = if code == 401 {
-            format!(
-                "provider {} model endpoint {} returned HTTP 401: {snippet} {key_source_msg}",
-                config.provider_id, err.host
-            )
-        } else {
-            format!(
-                "provider {} model endpoint {} returned HTTP {code}: {snippet}",
-                config.provider_id, err.host
-            )
-        };
+        let message = provider_http_error(
+            &host_msg,
+            &config.provider_id,
+            Some(code),
+            &snippet,
+            &config.key_source,
+        );
         // 保留 HttpStatusError 型別於鏈中，讓 http_status_of 取得到狀態碼。
         return Err(
             Result::<Value, HttpStatusError>::Err(err)
