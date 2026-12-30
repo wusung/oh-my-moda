@@ -1406,7 +1406,13 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > - 解析後保存、目前不生效（每檔警告一次）：`effort`
 > - `maxTurns`（v0.12.0 起）：子代理的回合上限。與既有上限取較小者；`-p` 預設沒有回合上限，此時採用代理的值。
 > - `permissionMode`（v0.12.0 起）：子代理執行時的權限模式。專案代理檔的 `acceptEdits`、`auto` 只在資料夾本身已受信任時生效，否則沿用主會話的模式並警告一次；使用者層的代理檔與 `--agents` 不受此限。`accept` 是無效值。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
+> - `skills`（v0.12.0 起，尚未出版）：作為子代理執行時，啟動前載入這些技能的全文，接在委派內容之後。可寫成清單或以逗號分隔，最多 32 個；代理沒有 `Skill` 工具也會載入。
+>   - 以下技能略過並警告，代理照常啟動：找不到、設定了 `disable-model-invocation`、已停用、被 `Skill` deny 規則擋下（最後一項與 Claude Code 不同）。
+>   - 技能含內嵌命令（`` !`命令` ``）而命令沒有獲准或執行失敗時，代理不啟動，`Agent` 工具回傳原因。代理的 `tools` 沒有 `Bash` 時也是如此。
+>   - 技能的 `allowed-tools` 不會放寬子代理的權限。
+> - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
+> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
