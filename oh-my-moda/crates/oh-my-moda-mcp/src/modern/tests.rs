@@ -5,7 +5,7 @@
 
 use super::init_result;
 use super::with_meta;
-use serde_json::{json, Value};
+use serde_json::json;
 
 #[test]
 fn with_meta_adds_three_fields() {
@@ -24,7 +24,7 @@ fn with_meta_adds_three_fields() {
 
 #[test]
 fn with_meta_preserves_existing_fields_and_overwrites_same_name() {
-    let mut params = json!({
+    let params = json!({
         "_meta": {"io.modelcontextprotocol/protocolVersion": "2025-06-18", "progressToken": 1},
         "progressToken": 9,
     });
