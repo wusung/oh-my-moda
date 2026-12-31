@@ -12,17 +12,17 @@ use std::time::Duration;
 use crate::d217_support;
 use crate::d214_support;
 
-fn text(t: &str) -> Step {
+pub(crate) fn text(t: &str) -> Step {
     Step::Text(t.to_string())
 }
 
 /// 沒有換行的長文字：第 `from` 到 `to` 段，每段 23 欄，段號不重複。
-fn pieces(from: usize, to: usize) -> String {
+pub(crate) fn pieces(from: usize, to: usize) -> String {
     (from..to).map(|i| format!("第{i:02}段，慢慢輸出文字。")).collect()
 }
 
 /// 每一批文字送出前都等測試放行；最後再等一次才結束。
-fn gated(parts: &[String]) -> Reply {
+pub(crate) fn gated(parts: &[String]) -> Reply {
     Reply::Stream(parts.iter().flat_map(|p| [Step::Gate, text(p)]).chain([Step::Gate]).collect())
 }
 
@@ -77,7 +77,7 @@ fn height_for(rows: u16, need: usize) -> u16 {
     rows + need.saturating_sub(free) as u16
 }
 
-fn wait_text(term: &Term, needle: &str) {
+pub(crate) fn wait_text(term: &Term, needle: &str) {
     term.wait(needle, |s| flat(&s.lines()).contains(needle));
 }
 

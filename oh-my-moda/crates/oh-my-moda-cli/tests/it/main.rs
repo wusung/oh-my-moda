@@ -207,6 +207,7 @@ mod d244_tls_message_stop;
 mod d245_background;
 mod d245_invalid_all_proxy;
 mod d245_invalid_proxy;
+mod d247_warning_above_reply;
 mod d248_background_worktree;
 mod d248_support;
 mod d249_auto_asks_user;
