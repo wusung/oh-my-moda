@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1082-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 42025e2a4bb78d2ff0884fdcf9c68a3497bbc1d0
+**Review：** PASS
+
+**摘要：** D-331（PR #1082，head 42025e2a4bb78d2ff0884fdcf9c68a3497bbc1d0）共 14 檔、447 新增／34 刪除，全部屬任務範圍，並與合併單驗收條件一致：
+- 子代理與主會話共用同一份 `SubagentManager`，並重新綁定 `Agent` 工具（`share_subagent_types`：agent.rs:47、tool/agent.rs:138、shared_types.rs:14-31），子代理可再委派 `.claude/agents/*.md` 與 `--agents` 登記的自訂代理。
+- 子代理中 `tools: Agent(名稱)` / `task(...)` 括弧清單視為 `Agent`，其餘項目原樣保留；`disallowedTools` 不變（tool_filter.rs:60-66，`without_agent_types`：tool_filter.rs:85-99；主會話不改）。
+- 巢狀上限預設 3，由 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 調整；空字串、`0`、負數、非數字退回預設（depth.rs:229-268）；到達上限時 `at_limit()` 拒絕 spawn（tool/agent.rs:125-131），子代理 `Agent` 工具被移除（tool/agent.rs:147-149，`child_at_limit`：depth.rs:260-268）。
+- 子代理在父執行緒堆疊上以 stacker 每次 poll 前確認並擴充堆疊，未改用 `tokio::spawn`（deep_stack.rs:1-198）。
+- 依賴：oh-my-moda/Cargo.toml 與 oh-my-moda-agent/Cargo.toml 增補 `stacker = "0.1"`；docs/usage.md 增加 D-331 版本說明（v0.12.0 起，尚未出版）。
+
+自動檢查（files.txt、checks.md）：無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源／策略面路徑、無憑證。CI 在此 head 已顯示 d293_ 2、d292_ 2、subagent 52、--lib 1636、d331_ 8、sa381_ 28 項通過，故不以「測試會失敗」列為 FAIL 理由。
+
+**備註：**
+- PR.diff「commit」段落僅列出 4 個較早的 commit，未列 head 42025e2a4bb78d2ff0884fdcf9c68a3497bbc1d0 本身，屬說明檔列舉不全，不影響此 diff 判定。
