@@ -115,3 +115,19 @@ M2（建議與 REQ-202 agent loop 對齊同批或緊接其後：plan mode 是 FR
 - 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-2（選單范式：方向鍵＋Enter、英文文案 accept-auto／accept-manual／keep-planning＋bypass 變體；Ctrl+G 不納入本批）、OQ-3（matcher＝`ExitPlanMode`，不改 PreToolUse schema，tool_input={plan}，exit 2 語意同既有工具，hook 先於 plan 檔寫入）、OQ-4（Shift+Tab 本批不做，AC-203-07 取 --help/docs 分支）、OQ-5（retention 跟隨 REQ-176，REQ-176 新增 FR-176-12）、OQ-7（showClearContextOnPlanAccept 不實作，選配記載、AC 不驗）；FR-203-03／05／08、AC-203-07 同步更新。OQ-1／OQ-6 已裁決。
 - 2026-12-20：PM 修訂（對標 CC；lead 於 rc.11 驗收指出 AC-203-02 與 D-065 方向相反）：FR-203-07「ExitPlanMode 參數作為 -p 最終輸出」作廢、FR-203-10 `-p` 不註冊 EnterPlanMode／ExitPlanMode、AC-203-02 非互動段改為「plan mode 下 -p 不阻塞、exit 0、輸出計畫文字」。依據：sa CC 2.1.353 黑箱實測 /home/ubuntu/Workspace/oh-my-moda/handoff/D-059-sa-cc-exitplanmode.md。實作由 D-065（v0.9.0）負責；SA-203 驗收不以 -p 下 ExitPlanMode 行為判定，AC-203-04 的 plan 檔核准流程以互動（PTY）路徑驗。
 - 2026-12-29：D-314 實測 Claude Code 2.1.358 plan mode（lead 補測，結果於 /home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md；隔離 HOME、disableAutoMode、--model claude-sonnet-4-5、本機 stub）：Write/Edit 於 plan mode 下一律不執行，允許 `allow` 皆回傳 `Cannot write to <路徑> while in plan mode.`；非唯讀 Bash `deny` 拒絕、`allow Bash`/`Bash(touch:*)` 執行，`allow`＋`deny` 時工具直接移除；唯讀 Bash 直接執行；MCP `readOnlyHint: false` 一律擋下（`Cannot call <工具> while in plan mode.`，`allow` 亦不能略過）、`readOnlyHint: true` 依一般權限規則、未宣告 `readOnlyHint` 視為非唯讀（未實測、採較嚴格一邊）。互動核准與子代理未實測。FR-203-01 與 AC-203-01 已依實際結果重寫，D-162 改用 ommd `auto`。
+
+## plan 模式寫入的 CC 實測（sa 2027-01-01；AC-153-13 與 AC-203-01-c／e 的矛盾，待 PM 裁決）
+
+CC 2.1.358，隔離 HOME、loopback stub、`permissions.disableAutoMode`，畫面頁尾確認為 `plan mode on`。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/plan-prot/out/`（`cc.txt`、`cc2.txt`、`cc3.txt`）。`Write` 建立新檔：
+
+| 目標 | 互動 plan | `-p` plan |
+|---|---|---|
+| 一般檔 `a.txt`（有無 `Edit`／`Write` allow 皆同） | **詢問** `Do you want to create …?`，選 `Yes` 後寫入成功 | 不寫：`Cannot write to <路徑> while in plan mode.` |
+| `.git/hooks/pre-commit`（有無 allow 皆同） | 詢問；無 allow 時已按 `Yes` 驗證寫入成功 | 不寫：`Claude requested permissions to edit <路徑> which is a sensitive file.` |
+| `.claude/settings.json` | 詢問（第 2 選項為本會話允許編輯 `.claude`）；`Yes` 後寫入 | 不寫：`Claude requested permissions to write to <路徑>, but you haven't granted it yet.` |
+| `~/.bashrc` | 詢問 | 不寫：`…which is a sensitive file.` |
+
+- 結論：**AC-153-13（互動詢問、`-p` 拒絕）與 CC 一致。** AC-203-01-c、e「檔案未被修改、`allow` 不能略過」只在 `-p` 成立；D-314 的實測是 `-p`。
+- 建議改法（預設）：c、e 限定 `-p`；另加互動條：plan 下 `Write`／`Edit` 一律詢問（有 allow 規則仍詢問），允許後寫入、拒絕則不寫。`-p` 受保護路徑的訊息是權限訊息，不是 plan 訊息。
+- 未測：`Edit` 互動、auto mode 可用時的 plan（本次停用）、`bypassPermissions` 起始的 plan。
+
