@@ -9,7 +9,6 @@ pub mod grep;
 pub mod loss;
 pub mod webfetch;
 pub mod mcp;
-pub mod mcp_events;
 pub mod sendmessage;
 pub mod skill;
 pub mod structured_output;

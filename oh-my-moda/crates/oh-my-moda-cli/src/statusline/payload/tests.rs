@@ -47,3 +47,19 @@ fn estimate_continues_from_the_last_reported_usage() {
     let entries = [user(400), reply(reported(90_000)), user(400), reply(None)];
     assert_eq!(totals(&entries, 0), Some((90_000 + 500 + 20 + 104, 14)));
 }
+
+/// D-090：cost.total_lines_added / total_lines_removed 直接來自 Snapshot（會話檔
+/// `line_changes` 行累計，不送模型），不再從 edit/write ToolResult 讀取。
+#[test]
+fn cost_total_lines_comes_from_snapshot() {
+    let snap = Snapshot {
+        total_lines_added: 13,
+        total_lines_removed: 2,
+        ..Default::default()
+    };
+    let info = SessionInfo::new(None, "0.0.0-test", None);
+    let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let payload = build_payload(&info, &snap, &pricing);
+    assert_eq!(payload["cost"]["total_lines_added"].as_u64(), Some(13));
+    assert_eq!(payload["cost"]["total_lines_removed"].as_u64(), Some(2));
+}

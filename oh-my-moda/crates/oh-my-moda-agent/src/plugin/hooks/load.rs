@@ -48,6 +48,13 @@ pub struct Loaded {
     pub problems: Vec<Problem>,
 }
 
+/// 解析一份行內的事件表（代理定義的 `hooks`）。`Err` 表示整份不可用。
+pub fn load_table(source: &str, table: &Map<String, Value>) -> Result<Loaded, Problem> {
+    let mut loader = Loader { root: PathBuf::new(), files: Vec::new(), seen: Vec::new(), out: Loaded::default() };
+    loader.table(source, table)?;
+    Ok(loader.out)
+}
+
 /// 載入外掛目錄 `root` 的 hook。`Err` 表示整個外掛不載入。
 pub fn load(root: &Path) -> Result<Loaded, Problem> {
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());

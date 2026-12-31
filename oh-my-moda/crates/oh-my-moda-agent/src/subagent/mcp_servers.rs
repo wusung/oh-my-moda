@@ -111,6 +111,7 @@ pub fn gate(manager: &SubagentManager, policy: &Policy) -> Vec<String> {
     types.sort_by(|a, b| a.name.cmp(&b.name));
     for mut agent in types {
         warnings.append(&mut agent.mcp.warnings);
+        warnings.append(&mut agent.hooks.warnings);
         let from_flag = agent.mcp.from_flag;
         agent.mcp.inline.servers.retain(|name, server| {
             let Some(reason) = policy.blocks(name, server, from_flag) else { return true };

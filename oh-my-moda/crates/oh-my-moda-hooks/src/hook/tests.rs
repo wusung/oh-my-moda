@@ -1,6 +1,17 @@
 use super::*;
 use oh_my_moda_config::settings::HookCommand;
-use serde_json::json;
+use serde_json::{json, Value};
+
+fn hook_matcher(matcher: &str, command: &str) -> HookMatcher {
+    HookMatcher {
+        matcher: matcher.to_string(),
+        hooks: vec![HookCommand {
+            kind: "command".to_string(),
+            command: command.to_string(),
+            ..Default::default()
+        }],
+    }
+}
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -343,4 +354,85 @@ fn identical_hooks_are_collected_once() {
     let kinds: Vec<_> = found.iter().map(|h| (h.hook.kind.as_str(), h.hook.on_failure)).collect();
     use oh_my_moda_config::settings::HookOnFailure::{Block, Continue};
     assert_eq!(kinds, [("command", Continue), ("http", Continue), ("command", Block)]);
+}
+
+/// SA-392：`matching_hooks` 順序為設定檔 → 代理 → 外掛；代理與另外兩個來源不去重，
+/// `Matched.plugin` 對設定檔／代理為 `None`。
+#[test]
+fn matching_hooks_order_settings_agent_plugin() {
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert("PreToolUse".to_string(), vec![hook_matcher("Bash", "echo settings")]);
+    let mut hooks = Hooks::new(settings);
+    hooks.set_agent(vec![("PreToolUse".to_string(), hook_matcher("*", "echo agent"))]);
+    hooks.set_plugins(vec![PluginHooks {
+        name: "p".to_string(),
+        root: std::path::PathBuf::from("/tmp"),
+        data_dir: None,
+        groups: vec![("PreToolUse".to_string(), hook_matcher("*", "echo plugin"))],
+        keep_alive: std::sync::Arc::new(()),
+    }]);
+    let matched = hooks.matching_hooks("PreToolUse", "Bash");
+    let sources: Vec<bool> = matched.iter().map(|m| m.plugin.is_some()).collect();
+    assert_eq!(sources, [false, false, true]);
+}
+
+/// SA-392：`HookPaths::agent` 寫入 `PreToolUse` 輸入。
+#[tokio::test]
+async fn pre_tool_use_as_carries_agent_id_and_type() {
+    let out = temp_path("pretool-agent");
+    let command = format!("sh -c 'cat > {}'", out.display());
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert(
+        "PreToolUse".to_string(),
+        vec![HookMatcher {
+            matcher: "*".to_string(),
+            hooks: vec![HookCommand { kind: "command".to_string(), command, ..Default::default() }],
+        }],
+    );
+    let hooks = Hooks::new(settings);
+    let _ = hooks
+        .run_pre_tool_use("bash", &json!({"command": "echo x"}), "sess", "/tmp", HookPaths { agent: Some(("agent-1", "explorer")), ..Default::default() })
+        .await;
+    let content = std::fs::read_to_string(&out).unwrap();
+    let input: Value = serde_json::from_str(&content).unwrap();
+    assert_eq!(input["agent_id"], "agent-1");
+    assert_eq!(input["agent_type"], "explorer");
+    assert_eq!(input["hook_event_name"], "PreToolUse");
+}
+
+/// SA-392：沒有代理時不寫入 `agent_id`／`agent_type`。
+#[tokio::test]
+async fn pre_tool_use_without_agent_has_no_agent_fields() {
+    let out = temp_path("pretool-noagent");
+    let command = format!("sh -c 'cat > {}'", out.display());
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert(
+        "PreToolUse".to_string(),
+        vec![HookMatcher {
+            matcher: "*".to_string(),
+            hooks: vec![HookCommand { kind: "command".to_string(), command, ..Default::default() }],
+        }],
+    );
+    let hooks = Hooks::new(settings);
+    let _ = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await;
+    let content = std::fs::read_to_string(&out).unwrap();
+    let input: Value = serde_json::from_str(&content).unwrap();
+    let obj = input.as_object().unwrap();
+    assert!(!obj.contains_key("agent_id"));
+    assert!(!obj.contains_key("agent_type"));
+}
+
+/// SA-392：只有代理設定 hook 時，各事件的預先檢查也要成立。
+#[test]
+fn agent_hooks_pass_the_checks_that_skip_unused_events() {
+    let checks = |event: &str| {
+        let mut hooks = Hooks::new(Settings::default());
+        hooks.set_agent(vec![(event.to_string(), hook_matcher("*", "echo agent"))]);
+        (hooks.has_post_tool("bash"), hooks.has_permission_request("bash"), hooks.has_user_prompt())
+    };
+    assert_eq!(checks("PostToolUse"), (true, false, false));
+    assert_eq!(checks("PostToolUseFailure"), (true, false, false));
+    assert_eq!(checks("PermissionRequest"), (false, true, false));
+    assert_eq!(checks("UserPromptSubmit"), (false, false, true));
+    assert_eq!(checks("PreToolUse"), (false, false, false));
 }

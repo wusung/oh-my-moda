@@ -143,27 +143,32 @@ pub fn dedup(findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
 }
 
 /// 驗證輪：保留模型確認成立者；輸出無法解析時保留全部（不靜默丟棄）。
+/// 回傳保留後的 findings 與驗證模型呼叫的累計 token 數。
 pub async fn verify_findings(
     model: &Arc<dyn Model>,
     diff: &str,
     findings: Vec<ReviewFinding>,
     review_md: Option<&str>,
-) -> Vec<ReviewFinding> {
+) -> (Vec<ReviewFinding>, u64) {
     let prompt = verify_prompt(diff, &findings, review_md);
-    let text = match model.generate(&prompt, None).await {
-        Ok(g) => g.text,
-        Err(_) => return findings,
+    let Ok(g) = model.generate(&prompt, None).await else {
+        return (findings, 0);
     };
-    let Some(items) = extract_json_array(&text) else {
-        return findings;
+    let tokens = g
+        .usage
+        .map(|u| u.total_input_tokens() + u.output_tokens)
+        .unwrap_or(0);
+    let Some(items) = extract_json_array(&g.text) else {
+        return (findings, tokens);
     };
     let keep: HashSet<usize> = items.iter().filter_map(Value::as_u64).map(|n| n as usize).collect();
-    findings
+    let kept = findings
         .into_iter()
         .enumerate()
         .filter(|(i, _)| keep.contains(&(i + 1)))
         .map(|(_, f)| f)
-        .collect()
+        .collect();
+    (kept, tokens)
 }
 
 /// 單一審查代理的結果：成功為 findings，失敗為錯誤說明（模型錯誤或輸出無法解析）。
@@ -172,45 +177,65 @@ pub type ReviewerOutcome = (Reviewer, Result<Vec<ReviewFinding>, String>);
 /// 依計畫並行執行全部審查代理，逐一回傳結果（不因單一代理失敗而中止；REQ-060 FR-060-12）。
 ///
 /// 以 `join_all` 在同一個 future 內並行：外層逾時（FR-060-08）丟棄此 future 即中止全部請求。
+/// 回傳結果與所有審查 subagent 模型呼叫的累計 token 數（input＋output，端點未回報時為 0）。
 pub async fn run_reviewers(
     model: &Arc<dyn Model>,
     plan: &ReviewPlan,
     diff: &str,
     rules: Option<&str>,
     review_md: Option<&str>,
-) -> Vec<ReviewerOutcome> {
+) -> (Vec<ReviewerOutcome>, u64) {
     let calls = plan.reviewers.iter().map(|&reviewer| {
         let prompt = reviewer_prompt(reviewer, diff, rules, review_md);
         let m = Arc::clone(model);
         async move {
-            let result = match m.generate(&prompt, None).await {
-                Ok(g) => parse_findings(&g.text, reviewer),
-                Err(e) => Err(format!("review subagent `{}` model error: {e}", reviewer.name())),
+            let (result, tokens) = match m.generate(&prompt, None).await {
+                Ok(g) => (
+                    parse_findings(&g.text, reviewer),
+                    g.usage
+                        .map(|u| u.total_input_tokens() + u.output_tokens)
+                        .unwrap_or(0),
+                ),
+                Err(e) => (
+                    Err(format!("review subagent `{}` model error: {e}", reviewer.name())),
+                    0,
+                ),
             };
-            (reviewer, result)
+            (reviewer, result, tokens)
         }
     });
-    futures::future::join_all(calls).await
+    let mut out = Vec::new();
+    let mut total = 0u64;
+    for (reviewer, result, tokens) in futures::future::join_all(calls).await {
+        out.push((reviewer, result));
+        total += tokens;
+    }
+    (out, total)
 }
 
 /// 依計畫並行執行審查 subagent，必要時再驗證一輪；任一代理失敗即回錯（REQ-276）。
+/// 回傳 findings 與全部模型呼叫的累計 token 數（input＋output）。
 pub async fn run_review(
     model: Arc<dyn Model>,
     plan: &ReviewPlan,
     diff: &str,
     claude_md: Option<&str>,
     review_md: Option<&str>,
-) -> Result<Vec<ReviewFinding>, String> {
+) -> Result<(Vec<ReviewFinding>, u64), String> {
     if diff.trim().is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
-    let mut all = Vec::new();
-    for (_, result) in run_reviewers(&model, plan, diff, claude_md, review_md).await {
-        all.extend(result?);
+    let (all, tokens) = run_reviewers(&model, plan, diff, claude_md, review_md).await;
+    let mut total = tokens;
+    let mut findings = Vec::new();
+    for (_, result) in all {
+        findings.extend(result?);
     }
-    let findings = dedup(all);
+    let findings = dedup(findings);
     if plan.verify && !findings.is_empty() {
-        return Ok(verify_findings(&model, diff, findings, review_md).await);
+        let (kept, vtokens) = verify_findings(&model, diff, findings, review_md).await;
+        total += vtokens;
+        return Ok((kept, total));
     }
-    Ok(findings)
+    Ok((findings, total))
 }

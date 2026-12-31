@@ -42,3 +42,5 @@ Commit `089ba7d63`：
 `d252_resize` 原本用自動印出的事件製造背景輸出，改以 40 台連線失敗的伺服器產生，檢查內容不變。`mcp_events_sink_test.rs` 隨被移除的功能刪除。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1075 b8365badaa9c398db1739ec1e0c70b1bc3437680（pr_merge.py）
