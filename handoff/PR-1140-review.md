@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1140-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5cd47e25788d599c5a2c3698a1b33a6c738db2a7
+**Review：** PASS
+
+**摘要：** D-346 與 D-348 均符合 REQ-309 FR-309-13（12-31 修訂）與 PR 說明：`--permission-prompts none`、`permissions.denyInsteadOfPrompting`、`auto` 模式命中 ask 規則等「沒有人能回答但有詢問」的情境，`PermissionRequest` hook 照常執行並可核准；沒有核准時照原本方式拒絕，不開詢問畫面；`none` 命中 ask 規則且無核准時拒絕訊息為 `none` 固定訊息，非 ask 規則訊息；改寫後的參數會重新判定（含 deny 規則、受保護路徑、關鍵路徑），分類器無結果時 hook 不得代替核准。多個 hook 時任一 `deny` 立即拒絕；無 `deny` 時採最先完成的 `allow`（含其 `updatedInput`），與設定順序無關；警告、失敗、`systemMessage` 仍依設定順序合併。關鍵路徑刪除與一律詢問類損失不可由 hook 核准。測試方面，新增 `sa346_permission_unattended.rs`（三種無人回答情境的核准／拒絕／不作決定、關鍵路徑刪除、auto 一律詢問損失、auto 改寫後重新分類）並移除與新條文相反的舊測試項；hooks 端 `multiple_allow` 改為以完成順序控制、兩種設定順序皆跑。PR 說明列出的各測試 suite（sa346_*、d196_*、sa043_*、permissions_noninteractive、sa171_*、d133_*、d201_*、sa133_*、hooks --lib、agent --lib）皆顯示通過；本審查以程式碼與 REQ-309 對照為準，未以「測試會失敗」作為 FAIL 理由。
+
+**備註：**
+- REQ-309 AC-309-09 表格仍寫「兩個 allow 依序改寫為 m2、m3 → 只執行 m3」，與 D-348 採最先完成者（同 REQ FR-309-13 12-31 修訂）不一致；本 PR 未改 REQ 檔，建議 lead 同步修訂 AC 表，不列為本 PR 缺陷。
+- `d009_manual_reason.rs` 內註解標註「（SA-346）」，實際任務為 D-346（REQ-309），小筆誤，不影響行為。
+- `docs/usage.md:4846` 被自動檢查標記為疑似憑證，實為 mTLS 環境變數說明表格，屬既存內容；本 PR 僅改 `usage.md` 3885 附近，未碰觸該行，非問題。
+- repo 未見 `docs/test-reports/D-346.md`、`docs/qa/D-346.md` 落檔；CI 結果以 PR 說明列出的 run id 為參考。
