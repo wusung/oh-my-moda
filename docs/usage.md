@@ -687,6 +687,15 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 不執行外掛 hook 的情況：`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode`（包括 `--plugin-dir` 指定的外掛）。ommd 尚未支援 managed 設定強制啟用外掛。
   - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
 - 告知：`plugin install`、`update` 列出 hook 的事件與數量，並說明會以使用者權限執行；`install --json` 增加 `hooks` 欄位（事件 → 數量）。升級後第一次啟動，已啟用、含 hook 的外掛在 stderr 顯示一次告知，之後登錄檔記錄為已告知。`ommd hooks` 列出已啟用外掛的 hook；`plugin details` 列出事件、matcher、命令（http hook 只列網址）。
+- 外掛附的 MCP 伺服器會啟動（v0.12.0 起，尚未出版；REQ-333）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛。**升級後，已安裝外掛的伺服器會開始執行。**
+  - 設定位置：外掛根目錄的 `.mcp.json`，與清單 `mcpServers`（`./` 開頭的 JSON 檔、行內物件，或兩者的陣列）。同名時後讀的取代先讀的。`.mcpb`、`.dxt` 與 `${user_config.*}` 尚不支援，略過並警告。
+  - 無效項目（沒有 `command`／`url`、類型與欄位不符、格式錯誤）：寫在 `.mcp.json` 或清單指向的檔案時只略過該項；寫在清單行內時整個外掛不載入。清單路徑沒有 `./`、含 `..` 或離開外掛目錄時，整個外掛不載入。
+  - 伺服器名稱為 `plugin:<外掛>:<鍵>`，工具名稱為 `mcp__plugin_<外掛>_<鍵>__<工具>`。權限規則、hook matcher、代理的 `tools` 與 `--permission-prompt-tool` 都使用完整名稱。
+  - 變數：`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}`、`${CLAUDE_PROJECT_DIR}` 在設定中代換，本機伺服器也以環境變數收到。其他 `${VAR}` 的規則與一般 MCP 設定相同。相對路徑的 `command` 以執行時的目前目錄解析。
+  - 重複：外掛之間命令、參數、`env` 都相同時只啟動先載入的；與使用者、專案、local、managed 的伺服器命令與參數相同時只啟動後者。遠端只比網址。
+  - 不啟動：`--strict-mcp-config`、`--bare`、`--safe-mode`、設定檔損毀、`deniedMcpServers`／`allowedMcpServers` 擋下、`~/.ommd.json` 的 `projects.<目錄>.disabledMcpServers`（這個清單對所有來源的伺服器有效）。
+  - 告知：已安裝外掛第一次啟動伺服器前，在 stderr 列出命令或網址與引用的憑證類變數名稱；外掛更新後重新告知。停用：`ommd plugin disable <名稱>`。
+  - 尚未支援：`ommd mcp list`／`get` 與 `/mcp` 不列出外掛伺服器，安裝時不告知。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
@@ -5301,7 +5310,7 @@ ommd plugin update repo                               # 重新 clone 並換版�
   - 訊息不顯示網址的帳號密碼與查詢字串，安裝紀錄也不保存。這類網址的登錄名稱去掉這些部分，有查詢字串時加上 `#<來源雜湊>`；解除安裝時請使用 `ommd plugin list` 顯示的名稱。
   - `ommd plugin uninstall` 只移除登錄，不刪除 `archive/` 中的內容。
   - 更早的版本（v0.8.0～v0.11.0）以網址安裝會顯示已安裝，實際沒有載入；以本機路徑安裝後不能刪除或移動 zip 檔。升級後請重新安裝一次。
-- **已知限制（SA-383，v0.8.0 起）：** 外掛只支援技能。附帶的 MCP 伺服器、代理與命令不會載入，也沒有提示。只含這些元件的外掛，以本機路徑或網址安裝，或以 `--plugin-dir` 載入時，會顯示 `no plugins found` 並以結束碼 1 結束。需要其中的 MCP 伺服器時，請以 `ommd mcp add` 另外設定。目標 v0.12.0 加上提示，並讓這類外掛可以安裝與載入；這些元件何時能使用，尚未定版本（SA-384、SA-385、SA-386）。
+- **已知限制（SA-383，v0.8.0 起；MCP 伺服器自 v0.12.0 起支援，見「外掛附的 MCP 伺服器會啟動」）：** 外掛只支援技能。附帶的 MCP 伺服器、代理與命令不會載入，也沒有提示。只含這些元件的外掛，以本機路徑或網址安裝，或以 `--plugin-dir` 載入時，會顯示 `no plugins found` 並以結束碼 1 結束。需要其中的 MCP 伺服器時，請以 `ommd mcp add` 另外設定。目標 v0.12.0 加上提示，並讓這類外掛可以安裝與載入；這些元件何時能使用，尚未定版本（SA-384、SA-385、SA-386）。
 
 已知限制：`plugin update` 只更新 git 來源的外掛；v0.10.0 以前，指定其他來源或沒有安裝的外掛時結束碼仍為 0，更新全部外掛時遇到第一個失敗就會結束（v0.11.0 起已修正，D-263）；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
