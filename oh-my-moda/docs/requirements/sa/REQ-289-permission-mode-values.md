@@ -470,7 +470,7 @@ graph LR
 | `rm -rf ./sub` | 直接執行 | 同 | 同 |
 
 - 回答 D-388 的問題：單獨的 `"$DIR"` CC 不詢問，ommd 一致，**不需改**。差異只在 `--permission-prompts auto`：它核准了 CC 一律要人確認的關鍵路徑刪除。CC 沒有這個值（REQ-043 P15）。
-- **建議條文（待 PM 裁決）：** `--permission-prompts auto` 不得核准 (f) 類關鍵路徑刪除；互動時詢問、非互動時拒絕（與本檔 (f)、REQ-004 對 `ask` 的處理一致）。
+- **PM 裁決（2027-01-01）：採用，併入 D-387 驗收；單獨的 `"$DIR"` 照 CC 不改。條文：** `--permission-prompts auto` 不得核准 (f) 類關鍵路徑刪除；互動時詢問、非互動時拒絕（與本檔 (f)、REQ-004 對 `ask` 的處理一致）。
 - AC-289-D388：`-p --permission-prompts auto` 執行 `rm -rf $(pwd)` → 拒絕、工作目錄仍在。對照：`rm -rf ./sub` → 照常執行。
 - 未測：`auto` 模式的分類器判阻擋（本次 stub 一律放行）、沙箱啟用時。
 
