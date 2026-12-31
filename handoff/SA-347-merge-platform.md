@@ -38,3 +38,5 @@ bd50e722e SA-347: 修正子代理自動壓縮整合測試（lead 審查）
 本次僅開第 1 個 commit 的 task PR；第 2 個 commit（寫入檔案與清理、文件與筆記）未進行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**暫緩合併：** lead 審查：bd50e722e 的 cli `sa347_` 有 3 項失敗（run 52873894640），且第 2 個 commit（子代理紀錄檔）未做；修正並審查通過後由 lead 解除。

@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1059-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bd50e722e91239fc0c19a5f2b8448a6c79d1a1e1
+**Review：** FAIL
+
+- SA-347｜實作缺陷｜CI run 52873894640 已於 head bd50e722e 跑完：oh-my-moda-cli sa347_ 整合測試 75 passed / 3 failed，t3（超限重送）、t4（DISABLE_AUTO_COMPACT）、t5（摘要失敗）不過，panicked at line 308/345，請求數 3/4 不等於預期 5；AC-310-23 子代理自壓縮的三個對照情節未通過，未達成驗收條件（oh-my-moda-agent --lib QUICK PASS 1504 正常，不影響此判定）。
+
+CI 已出結果，不等待。自動檢查無礙（無 crates/ 外 .rs、無巢狀重複目錄、無備份／衝突標記／憑證，未碰 scripts／hooks／.claude／.github／AGENTS.md），改動皆在 task 範圍；FR-310-30 產品碼與 REQ-310 條文對應。惟 sa347_ t3/t4/t5 失敗為可重現的測試缺陷，依 Step 4 判 FAIL。退回 SA-347-swe-20262723 原分支修正後重推；修正請勿放寬斷言，需與腳本預期對齊。
+
+備註：
+- t1（AC-310-23 主流程：主 Agent → 子 read → 子摘要 → 子 SUB-DONE → 主 MAIN-DONE）與 --lib 1504 單元測試正常；失敗限於 t3/t4/t5 三個對照腳本。
+- 合併單註明「未放寬斷言亦未改產品碼，待 lead 審查後續對齊」；本判定即該對齊結果，不動測試與產品碼。

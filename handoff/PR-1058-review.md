@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1058-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 7c62af3a0420020b9803bfa01bd78f583247574c
+**Review：** FAIL
+- SA-346｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request.rs` 的 `judge` 未正確處理 exit code：REQ-309 輸出表規定 exit 2 與任何 decision 應視為「不算決策」，AC-309-09 規定「exit 2；'ALLOW'；… → 未執行」以及「exit 1＋allow＋onFailure block → 未執行」；目前把 0/1/2 統一當合法碼直接採用 `allow`，且 `exit 2 + deny` 也會拒絕。可重現：(1) hook 回 `{"behavior":"allow"}`，exit code 2 → 預期不執行，實際執行；(2) hook 回 allow、exit code 1、`onFailure: "block"` → 預期未執行並回 blocking，實際執行；(3) hook 回 deny、exit code 2 → 預期不算決策（不拒絕），實際拒絕。對應 guard 行：`Some(Decision::Allow { .. }) if !(0..=2).contains(&code) && hook.on_failure == HookOnFailure::Block` 及其上下文。
+- SA-346｜需求待釐清｜新增測試 `sa346_permission_request_8b` 期許 exit 2 + allow 執行，與 AC-309-09「未執行」矛盾；測試與驗收條件不一致，需以 AC 為準修正測試與實作。
+
+**備註：**
+- docs/usage.md 與 docs/notes/swe/SA-346.md 僅為文件，內容與代碼行為一致（updatedPermissions 標註尚未支援、允許核准受保護路徑、多 hook deny 優先、updatedInput 採最後一個等）。
+- checks.md 已確認：無 crates/ 外的 .rs、無備份/暫存檔、無巢狀重複目錄、無衝突標記、無憑證；`d201_hook_events.rs` 將 PermissionRequest 範例換成 Notification，係因事件從 UNSUPPORTED 移至 SUPPORTED 所需的測試期望調整，產品碼不變。
+- `may_approve`、`asks_hook`、`max_turns` 的 `HookInterrupt`、stdin_gate `CancelToken`、互動模式中 hook 與使用者詢問並行並以先決定者生效，與 REQ-309 FR-309-13／14／16 及 SA-346 lead 裁決一致。
+- CI 測試結果（sa346_、d201_、d196_、d217_、sa171_、--lib 五組）未在此審查中確認；上述缺陷已足以判 FAIL，無須等 CI。
