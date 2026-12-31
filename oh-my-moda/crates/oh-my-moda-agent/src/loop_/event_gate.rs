@@ -1,7 +1,11 @@
 //! `McpEvents` 帶 `event`（訂閱）時，在一般權限流程前的一律拒絕檢查（REQ-261 FR-261-05，D-098）。
 //! 接在 `loop_/file_gate.rs` 的 `hard_denial` 之後。
+//!
+//! `mcp_event_subscription_denial` 讀取真正的 stdin；`mcp_event_subscription_denial_with_tty`
+//! 接收 `tty` 參數，供測試在非 TTY 的 CI 上也能觸及第 4 條（伺服器被 deny 規則擋下）。
 
 use super::{prompt_answer, AgenticLoop};
+use oh_my_moda_config::permission_rules::{mcp_fully_denied, mcp_full_tool_name};
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
 use serde_json::Value;
 use std::io::IsTerminal;
@@ -10,6 +14,18 @@ impl AgenticLoop {
     /// `McpEvents` 帶 `event` 時的「一律拒絕」檢查。
     /// 回傳 `Some(訊息)` 表示直接拒絕；`None` 表示交給一般核准流程。
     pub(super) fn mcp_event_subscription_denial(&self, tool_name: &str, args: &Value, mode: PermissionMode) -> Option<String> {
+        let tty = std::io::stdin().is_terminal();
+        self.mcp_event_subscription_denial_with_tty(tool_name, args, mode, tty)
+    }
+
+    /// 同 [`Self::mcp_event_subscription_denial`]，但 `tty` 由呼叫者傳入（測試用）。
+    pub(super) fn mcp_event_subscription_denial_with_tty(
+        &self,
+        tool_name: &str,
+        args: &Value,
+        mode: PermissionMode,
+        tty: bool,
+    ) -> Option<String> {
         if tool_name != "McpEvents" {
             return None;
         }
@@ -25,7 +41,6 @@ impl AgenticLoop {
             return Some("Claude cannot subscribe to MCP events in bypassPermissions mode".to_string());
         }
         // 3. 沒有人可以核准（dontAsk / headless / --permission-prompts none / 非終端 / 不可互動）。
-        let tty = std::io::stdin().is_terminal();
         if mode == PermissionMode::DontAsk
             || self.settings.permissions.headless
             || self.settings.permissions.prompts == PermissionPrompts::Deny
@@ -34,6 +49,7 @@ impl AgenticLoop {
             return Some("Only a person can approve an MCP event subscription, and nobody can be asked in this session.".to_string());
         }
         // 4. 權限 deny 規則擋下該伺服器（`mcp__<伺服器>`、`mcp__<伺服器>__*`）。
+        //    完整等於 `mcp__<伺服器>__events` 的規則只是禁一個叫 `events` 的工具，不算擋下伺服器，排除。
         if let Some(server) = args.get("server").and_then(Value::as_str) {
             if server_is_denied(server, &self.settings.permissions.deny) {
                 return Some("A permission rule blocks the MCP server".to_string());
@@ -43,14 +59,12 @@ impl AgenticLoop {
     }
 }
 
-/// 伺服器是否被 deny 規則擋下（`mcp__<伺服器>` 或 `mcp__<伺服器>__*`）。
+/// 伺服器是否被 deny 規則擋下（`mcp__<伺服器>`、`mcp__<伺服器>__*`、與 `*`）。
+/// `mcp__<伺服器>__events` 只是禁一個叫 `events` 的工具，不算擋下伺服器。
 fn server_is_denied(server: &str, deny: &[String]) -> bool {
-    let s = server.to_ascii_lowercase();
-    let bare = format!("mcp__{s}");
-    let pref = format!("{bare}__");
+    let full = mcp_full_tool_name(server, "events");
     deny.iter().any(|r| {
-        let rr = r.to_ascii_lowercase();
-        rr == bare || rr.starts_with(&pref)
+        r.as_str() != full.as_str() && mcp_fully_denied(r, &full)
     })
 }
 

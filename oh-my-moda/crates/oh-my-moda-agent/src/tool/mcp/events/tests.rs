@@ -20,10 +20,37 @@ fn parse_subscribe_valid() {
 
 #[test]
 fn parse_subscribe_defaults_arguments_and_timeout() {
-    let args = json!({"server": "ci", "event": "build.finished", "description": "x"});
+    let args = json!({"server": "ci", "event": "build.finished", "description": "x", "timeout_ms": null});
     let p = parse_subscribe(&args).unwrap();
     assert_eq!(p.arguments, json!({}));
     assert_eq!(p.timeout_ms, None);
+}
+
+#[test]
+fn parse_subscribe_missing_event() {
+    let args = json!({"server": "ci", "description": "x"});
+    assert_eq!(
+        parse_subscribe(&args).unwrap_err(),
+        "event must be a non-empty string"
+    );
+}
+
+#[test]
+fn parse_subscribe_event_not_string() {
+    let args = json!({"server": "ci", "event": 7, "description": "x"});
+    assert_eq!(
+        parse_subscribe(&args).unwrap_err(),
+        "event must be a non-empty string"
+    );
+}
+
+#[test]
+fn parse_subscribe_event_empty() {
+    let args = json!({"server": "ci", "event": "", "description": "x"});
+    assert_eq!(
+        parse_subscribe(&args).unwrap_err(),
+        "event must be a non-empty string"
+    );
 }
 
 #[test]
@@ -66,9 +93,33 @@ fn parse_subscribe_timeout_zero() {
 }
 
 #[test]
+fn parse_subscribe_timeout_negative() {
+    let args = json!({"server": "ci", "event": "build.finished", "arguments": {}, "description": "x", "timeout_ms": -1});
+    assert_eq!(parse_subscribe(&args).unwrap_err(), "timeout_ms must be a positive integer");
+}
+
+#[test]
+fn parse_subscribe_timeout_float() {
+    let args = json!({"server": "ci", "event": "build.finished", "arguments": {}, "description": "x", "timeout_ms": 1.5});
+    assert_eq!(parse_subscribe(&args).unwrap_err(), "timeout_ms must be a positive integer");
+}
+
+#[test]
+fn parse_subscribe_timeout_string() {
+    let args = json!({"server": "ci", "event": "build.finished", "arguments": {}, "description": "x", "timeout_ms": "5"});
+    assert_eq!(parse_subscribe(&args).unwrap_err(), "timeout_ms must be a positive integer");
+}
+
+#[test]
 fn subscribe_loss_always_ask_for_subscribe() {
-    let args = json!({"server": "ci", "event": "build.finished", "arguments": {"branch": "main"}, "description": "builds of main"});
-    let loss = subscribe_loss(&args).unwrap();
+    let params = SubParams {
+        server: "ci".into(),
+        event: "build.finished".into(),
+        arguments: json!({"branch": "main"}),
+        description: "builds of main".into(),
+        timeout_ms: Some(5000),
+    };
+    let loss = subscribe_loss(&params);
     assert!(loss.always_ask);
     assert!(loss.text.starts_with("Claude wants to subscribe to build.finished"));
     assert!(loss.text.contains("Server: ci"));
@@ -77,14 +128,62 @@ fn subscribe_loss_always_ask_for_subscribe() {
 }
 
 #[test]
-fn subscribe_loss_none_for_listing() {
-    assert!(subscribe_loss(&json!({})).is_none());
-    assert!(subscribe_loss(&json!({"server": "ci"})).is_none());
-    assert!(subscribe_loss(&json!({"event": null})).is_none());
+fn subscribe_loss_collapses_controls_to_one_line() {
+    let params = SubParams {
+        server: "ci".into(),
+        event: "build.finished".into(),
+        arguments: json!({}),
+        description: "line1\nline2\x1b[2J".into(),
+        timeout_ms: None,
+    };
+    let loss = subscribe_loss(&params);
+    let desc_line = loss.text.lines().find(|l| l.starts_with("Description:")).unwrap();
+    assert!(!desc_line.chars().any(|c| c.is_control()));
+    assert!(!desc_line.contains('\n'));
+    assert!(desc_line.contains("line1 line2"));
 }
 
 #[test]
-fn subscribe_loss_none_for_invalid_subscribe() {
-    let args = json!({"event": "build.finished", "description": "x"});
-    assert!(subscribe_loss(&args).is_none());
+fn subscribe_loss_chinese_shown_as_is() {
+    let params = SubParams {
+        server: "ci".into(),
+        event: "build.finished".into(),
+        arguments: json!({}),
+        description: "主建構完成".into(),
+        timeout_ms: None,
+    };
+    let loss = subscribe_loss(&params);
+    assert!(loss.text.contains("主建構完成"));
+}
+
+#[test]
+fn subscribe_loss_none_for_listing() {
+    // loss 只對帶 event 的訂閱有值；列出回 None，由 invoke 直接執行。
+    let tool = McpEventsTool(std::sync::Arc::new(crate::tool::McpSession::new(
+        Default::default(),
+        Default::default(),
+        false,
+        false,
+        100,
+    )));
+    assert!(tool.loss(&json!({})).is_none());
+    assert!(tool.loss(&json!({"server": "ci"})).is_none());
+    assert!(tool.loss(&json!({"event": null})).is_none());
+}
+
+#[test]
+fn auto_ask_matches_loss() {
+    let args = json!({"server": "ci", "event": "build.finished", "arguments": {}, "description": "x"});
+    let tool = McpEventsTool(std::sync::Arc::new(crate::tool::McpSession::new(
+        Default::default(),
+        Default::default(),
+        false,
+        false,
+        100,
+    )));
+    let loss = tool.loss(&args).unwrap();
+    assert_eq!(tool.auto_ask(&args), Some(loss.clone()));
+    assert!(loss.always_ask);
+    // 列出時 auto_ask 也是 None。
+    assert!(tool.auto_ask(&json!({})).is_none());
 }

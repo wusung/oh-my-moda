@@ -5,6 +5,7 @@
 
 use super::{McpSession, subscriptions};
 use crate::tool::{Loss, Tool};
+use crate::terminal_text::strip_terminal_controls;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use oh_my_moda_config::debug;
@@ -45,7 +46,7 @@ fn render_event(server: &str, event: &Value) -> Value {
 }
 
 /// 訂閱參數的驗證結果。
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 struct SubParams {
     server: String,
     event: String,
@@ -54,11 +55,14 @@ struct SubParams {
     timeout_ms: Option<u64>,
 }
 
-/// 解析並驗證訂閱參數；列出（無 `event`）或參數不合規時回傳錯誤字串。
+/// 解析並驗證訂閱參數；參數不合規時回傳錯誤字串。
 fn parse_subscribe(args: &Value) -> Result<SubParams, String> {
-    let event = args.get(EVENT_ARG).and_then(Value::as_str).ok_or_else(|| "missing event".to_string())?;
+    let event = args.get(EVENT_ARG).and_then(Value::as_str);
+    let Some(event) = event else {
+        return Err("event must be a non-empty string".to_string());
+    };
     if event.trim().is_empty() {
-        return Err("missing event".to_string());
+        return Err("event must be a non-empty string".to_string());
     }
     let server = args
         .get(SERVER_ARG)
@@ -74,12 +78,11 @@ fn parse_subscribe(args: &Value) -> Result<SubParams, String> {
     if !arguments.is_object() {
         return Err("arguments must be an object".to_string());
     }
-    let timeout_ms = args.get(TIMEOUT_MS_ARG).and_then(Value::as_u64);
-    if let Some(ms) = timeout_ms {
-        if ms == 0 {
-            return Err("timeout_ms must be a positive integer".to_string());
-        }
-    }
+    let timeout_ms = match args.get(TIMEOUT_MS_ARG) {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(n)) => n.as_u64().filter(|&ms| ms > 0).ok_or("timeout_ms must be a positive integer")?,
+        Some(_) => return Err("timeout_ms must be a positive integer".to_string()),
+    };
     Ok(SubParams {
         server: server.to_string(),
         event: event.to_string(),
@@ -90,15 +93,14 @@ fn parse_subscribe(args: &Value) -> Result<SubParams, String> {
 }
 
 /// 訂閱時的核准損失：`text` 給畫面顯示，`detail` 為參數的完整 JSON，`always_ask` 為 true。
-fn subscribe_loss(args: &Value) -> Option<Loss> {
-    let Ok(params) = parse_subscribe(args) else {
-        return None; // 參數不合規：不詢問，由 invoke / invoke_approved 回錯誤
-    };
+/// 四個欄位都去除終端控制碼，並把換行／縮排換成空格，避免偽造核准畫面。
+fn subscribe_loss(params: &SubParams) -> Loss {
+    let one_line = |s: &str| strip_terminal_controls(s).replace(['\n', '\r', '\t'], " ");
     let text = format!(
         "Claude wants to subscribe to {}\nServer: {}\nDescription: {}\nArguments: {}",
-        subscriptions::strip_control(&params.event),
-        subscriptions::strip_control(&params.server),
-        subscriptions::strip_control(&params.description),
+        one_line(&params.event),
+        one_line(&params.server),
+        one_line(&params.description),
         serde_json::to_string(&params.arguments).unwrap_or_default(),
     );
     let detail = serde_json::to_string(&json!({
@@ -109,7 +111,7 @@ fn subscribe_loss(args: &Value) -> Option<Loss> {
         "timeout_ms": params.timeout_ms,
     }))
     .unwrap_or_default();
-    Some(Loss { text, detail, always_ask: true })
+    Loss { text, detail, always_ask: true }
 }
 
 impl McpSession {
@@ -203,12 +205,13 @@ impl Tool for McpEventsTool {
         true
     }
 
-    /// 訂閱的損失：每次都要由使用者核准，allow 規則與 bypassPermissions 都不能免除。
+    /// 訂閱的損失：每次都要由使用者核准，allow 規則與 bypassPermissions 都不能免除。參數不合規時回 `None`，
+    /// 由 `invoke`／`invoke_approved` 直接回參數錯誤，不詢問。
     fn loss(&self, args: &Value) -> Option<Loss> {
-        if args.get(EVENT_ARG).is_some_and(|v| !v.is_null()) {
-            return subscribe_loss(args);
+        if !args.get(EVENT_ARG).is_some_and(|v| !v.is_null()) {
+            return None;
         }
-        None
+        parse_subscribe(args).ok().map(|params| subscribe_loss(&params))
     }
 
     /// `auto` 模式下訂閱也必須由本機使用者核准，不送分類器。
@@ -219,7 +222,14 @@ impl Tool for McpEventsTool {
     /// 列出時直接執行；訂閱只能在核准後經 `invoke_approved` 送出，`invoke` 收到訂閱參數時拒絕。
     async fn invoke(&self, args: Value) -> Result<Value> {
         if args.get(EVENT_ARG).is_some_and(|v| !v.is_null()) {
-            return Err(anyhow!("subscribing to an event needs server and description"));
+            // 參數不合規時回 parse_subscribe 的錯誤；合規則表示未核准的訂閱，直接拒絕。
+            if let Ok(_) = parse_subscribe(&args) {
+                return Err(anyhow!("subscribing to an event needs user approval"));
+            }
+            return Err(anyhow!(
+                "{}",
+                parse_subscribe(&args).unwrap_err()
+            ));
         }
         let server = args.get(SERVER_ARG).and_then(Value::as_str);
         self.0.events(server).await
@@ -231,15 +241,27 @@ impl Tool for McpEventsTool {
         if !args.get(EVENT_ARG).is_some_and(|v| !v.is_null()) {
             return self.invoke(args).await;
         }
-        let loss = subscribe_loss(&args).ok_or_else(|| anyhow!("subscribing to an event needs server and description"))?;
+        let params = parse_subscribe(&args)
+            .map_err(|e| anyhow!("{e}"))?;
+        let loss = subscribe_loss(&params);
         let approved = approved.ok_or_else(|| anyhow!("subscribing to an event needs user approval"))?;
         if approved != &loss {
             return Err(anyhow!("subscription approval does not match the requested parameters"));
         }
-        let params = parse_subscribe(&args).map_err(|e| anyhow!("{e}"))?;
+        self.0.check_server(&params.server)?;
+        self.0.ensure_connected(&params.server)?;
         let client = self.0.pool.client(&params.server).await?;
+        if !client.offers_events() {
+            return Err(anyhow!(
+                "MCP server '{}' does not offer events",
+                params.server
+            ));
+        }
         let event_value = json!({"name": params.event});
         let id = format!("evt_{}", Uuid::new_v4());
+        if !subscriptions::SUBSCRIPTIONS.register(&id, &params.server, &params.event, &params.description) {
+            return Err(anyhow!("subscription id already exists"));
+        }
         let task = tokio::spawn(subscriptions::run_subscription(
             id.clone(),
             client,
@@ -248,8 +270,8 @@ impl Tool for McpEventsTool {
             params.timeout_ms,
         ));
         let abort = task.abort_handle();
-        if !subscriptions::SUBSCRIPTIONS.register(&id, &params.server, &params.event, &params.description, abort) {
-            return Err(anyhow!("subscription id already exists"));
+        if !subscriptions::SUBSCRIPTIONS.set_abort(&id, abort) {
+            return Err(anyhow!("subscription already stopped"));
         }
         Ok(json!({"id": id, "status": "subscribing"}))
     }
