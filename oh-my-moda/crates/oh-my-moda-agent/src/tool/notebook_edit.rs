@@ -88,3 +88,6 @@ fn save(path: &Path, text: &str) -> anyhow::Result<()> {
     anyhow::ensure!(in_place::overwrite(path, text.as_bytes(), None)?, "file no longer exists");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
