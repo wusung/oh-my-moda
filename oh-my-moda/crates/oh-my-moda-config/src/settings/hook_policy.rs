@@ -151,7 +151,7 @@ impl HookLayers {
         super::skill_shell::disabled(&layers, warnings)
     }
 
-    /// 求值，並從合併前的兩層移除不會執行的 hook。警告只針對會執行的層：
+    /// 求值，並從合併前的兩層移除不會執行的 hook 與狀態列命令。警告只針對會執行的層：
     /// 被政策停用的 hook 不警告（FR-167-12），也不會擋下動作。
     pub(super) fn apply(
         self,
@@ -183,9 +183,15 @@ impl HookLayers {
             warnings.extend(interrupt_matcher::unknown_source_warnings(&f.path, &f.hooks)); // D-188
             warnings.extend(tool_matcher::unknown_tool_warnings(&f.path, &f.hooks)); // SA-346
         }
+        // D-416：狀態列命令受同一組開關限制，但 `--bare` 不停用它（FR-167-14）
+        let status_scope = evaluate(&switches, &others, false);
         for (layer, slot) in [("managed", managed), ("file", file)] {
-            if let Some((_, _, settings, _)) = slot.as_mut().filter(|_| !scope.runs(layer)) {
+            let Some((_, _, settings, _)) = slot.as_mut() else { continue };
+            if !scope.runs(layer) {
                 settings.hooks = HooksSettings::default();
+            }
+            if !status_scope.runs(layer) {
+                settings.statusline = Default::default();
             }
         }
         HookPolicy { scope, startup_error }

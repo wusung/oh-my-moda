@@ -3033,7 +3033,7 @@ COLUMNS=60 ommd context all > context.txt   # 以 60 欄寬輸出列表形式
 
 > v0.8.0 候選版可以寫入 `statusLine` 設定，但不會執行命令，畫面也不會顯示狀態列。v0.9.0 起可用（SA-096）。
 
-`settings.json` 的 `statusLine` 區段設定 ommd 底部狀態列的旁站腳本與顯示行為，對應 `Settings::statusline`（`statusline::StatusLineSettings`），使用者層與專案層皆生效，未設定則停用。
+`settings.json` 的 `statusLine` 區段設定 ommd 底部狀態列的旁站腳本與顯示行為，對應 `Settings::statusline`（`statusline::StatusLineSettings`），使用者層與專案層皆生效，未設定則停用。v0.12.0 起（尚未出版），`disableAllHooks` 與 `allowManagedHooksOnly` 也限制狀態列命令（見「各層 hook 的合併與停用」）。
 
 頂層鍵為 `statusLine`（camelCase），子欄位同為 camelCase：
 
@@ -3531,6 +3531,7 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 | `disableAllHooks: true` | 其他設定檔 | 只執行 managed 的 hook |
 
 - 三種情況依表格由上而下判斷，先符合的生效。`--settings` 與命令列旗標不能解除 managed 的限制。
+- v0.12.0 起（尚未出版），狀態列命令（`statusLine`）套用同樣的規則：managed 的 `disableAllHooks` 全部不執行；`allowManagedHooksOnly` 或其他設定檔的 `disableAllHooks` 只執行 managed 的 `statusLine`，managed 未設定時顯示內建狀態列。`--bare` 不停用狀態列命令。
 - 其他設定檔的 `disableAllHooks` 依 `--settings`、local、專案、使用者的順序，取第一個有設定的值。專案設定檔的 `false` 視為未設定，不能重新開啟使用者關掉的 hook。
 - 表中任一種情況生效時，`/goal` 都不能使用，畫面會說明是哪一個鍵造成的。
 - 被停用的 hook 不會執行，也不會有警告。
