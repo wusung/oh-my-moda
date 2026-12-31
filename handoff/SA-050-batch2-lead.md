@@ -1,6 +1,6 @@
 **Task ID:** SA-050
-**From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
-**需求：** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-050-restricted.md` 第 2 批：FR-050-06、07、08，AC-050-07、08、09、13、14
+**From:** lead　**To:** swe-20262787　**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-050-swe-20262787`（分支 `SA-050-swe-20262787`，以下簡稱 `<wt>`）
+**需求：** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-050-restricted.md` 第 2 批：FR-050-06、07、08，AC-050-07、08、09、13～16
 **位置清單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next-20261231-triage.md` 第 1 節（以下簡稱「清單」，先讀完再動手）
 
 # `--restricted` 第 2 批：設定來源、自動探索與 bypassPermissions
@@ -9,13 +9,13 @@
 
 ## 設計
 
-1. **行程全域狀態**：在 `cfg` 新增 `restricted::active()`，寫法比照 `safe_mode`。由旗標、`OMMD_RESTRICTED=1`、`CLAUDE_CODE_RESTRICTED=1` 決定，**必須早於 `cli/main.rs:125` 的 `settings_env::apply`**，否則使用者層 `env` 已寫進行程。之後不可被任何設定檔的 `env` 改變。旗標優先於環境變數的 `0`。
+1. **行程全域狀態**：在 `cfg` 新增 `restricted::active()`，寫法比照 `safe_mode`。由旗標、`OMMD_RESTRICTED=1`、`CLAUDE_CODE_RESTRICTED=1` 決定，**必須早於 `cli/main.rs:125` 的 `settings_env::apply`**，否則使用者層 `env` 已寫進行程。之後不可被任何設定檔的 `env` 改變。旗標優先於環境變數的 `0`。`cli/src/main.rs` 現 197 行、上限 200：初始化放進 `args::launch_paths::apply` 那一行或該函式內，不另加行。
 2. **設定檔**：`candidate_paths` 在受限時只留 custom。清單 B 段不經過它的檔案（`block.rs`、`autocompact_window.rs`、`known_marketplace.rs`、`auto_mode/reset.rs`）逐一處理；非受限時的讀取順序與內容不可改變。
-3. **寫入端**：清單 C 段在受限時不寫入使用者、專案、local 設定，只影響本次會話，並告知使用者。
+3. **寫入端**：清單 C 段在受限時不寫入使用者、專案、local 設定。會話內的斜線命令只影響本次會話，並告知使用者；一次性的子命令（`import`、`auto-mode reset`、`statusline`）exit 1、檔案不變。
 4. **自動探索**：清單 D 段每一列照「處理」欄做，特別是容易漏的：`@檔案` 帶入的子目錄指示檔、code review 的獨立入口、會話紀錄內存的代理 prompt、output style、`accepted-programs.json`、`mcp list` 會啟動伺服器。
-5. **已安裝的外掛**：使用者設定啟用的全部不載入；`--settings` 或 managed 的 `enabledPlugins` 啟用的照常載入。清單 D 寫「直接返回」，以本條與條文為準。
+5. **已安裝的外掛**：登錄檔中的外掛全部不載入，`--plugin-dir`、`--plugin-url` 照常。ommd 沒有 `enabledPlugins`，AC-050-14 的外掛部分延後，等該功能有需求時再做；`--settings` 的 `statusLine` 部分照驗。外掛的 MCP 目前不支援（SA-384 進行中），不驗。
 6. **bypassPermissions**：旗標、`--settings`、managed 指定時，送出請求前 exit 1，stderr 為 `Error: bypassPermissions not supported in restricted mode`。互動中不能切換，子代理定義指定時不採用。
-7. **背景工作階段**：以環境變數啟用時，把 `--restricted` 寫進紀錄的 argv，`respawn`、`attach` 在別的 shell 仍受限。
+7. **背景工作階段**：以環境變數啟用時，把 `--restricted` 寫進紀錄的 argv，`respawn`、`attach` 在別的 shell 仍受限。`Preview::new`（`config/src/settings_env.rs:147`）與 `project_allow::find` 另收**紀錄中**的受限旗標，不可只看目前行程的狀態。
 8. **不可過濾**：清單中「不可過濾（保護用途）」與「保留」兩段，受限時照常生效。
 
 不可沿用 `bare`：它漏掉多條路徑，又會擋掉 `--settings` 的 hooks。
@@ -23,17 +23,17 @@
 ## 清單 E 段的裁決（第 1、6 點 lead，第 2～5 點 pm，已寫入 REQ-050）
 
 1. 啟動環境的 `OMMD_SETTINGS_FILE` 視同 `--settings`，照常讀取。
-2. `--add-dir` 的指示檔與規則不載入，與它的 skills 一致。
+2. `--add-dir` 的 skills 不載入。指示檔與規則依 CC 2.1.358 實測：啟動環境、`--settings` 或 managed 設了 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 才載入，沒設就不載入（pm 已確認，寫入 REQ-050）。使用者、專案、local 設定的 `env` 設了不算。
 3. 受限時暫停逐字稿清理，避免刪掉使用者設定要保留的資料。
 4. 自動記憶不擷取、不寫入、不讀取。
 5. `mcp list`、`mcp get`、`mcp login` 不啟動 `--mcp-config` 以外的伺服器，並印一行說明。`mcp`、`plugin` 中會改寫設定或登錄檔的子命令 exit 1，檔案不變。
-6. git 狀態照常帶入，但執行 git 一律經 `repo_git` 的受限寫法，避免專案的 git 設定執行程式。專案慣例取樣屬自動探索，不帶入。
+6. git 狀態照常帶入，但 `restricted::active()` 為真時，`agent/src/repo_git.rs` 的 `command_at` 與 `restrict_tool_at` 一律走未受信任的分支，**不論資料夾是否已受信任**，避免專案的 git 設定（例如 `core.fsmonitor`）執行程式。專案慣例取樣屬自動探索，不帶入。
 
 ## 分三個 commit，各自停下等 lead 審查
 
-- **Commit 1**：設計第 1、2 點，測試 AC-050-07。加上「使用者層 `env` 不生效」。
-- **Commit 2**：設計第 3、6、7 點與裁決 3，測試 AC-050-09、受限會話以環境變數啟用後 `respawn` 仍受限。
-- **Commit 3**：設計第 4、5 點與裁決 2、4、5、6，測試 AC-050-08、13、14，另加 `@檔案`、code review、`--resume` 的存檔代理、output style、壓縮後重讀、子代理。`cli/src/args.rs` 說明、`<wt>/docs/usage.md`（寫明檔案範圍尚未限制，標「v0.12.0 起，尚未出版」）、`<wt>/docs/notes/swe/SA-050.md`。
+- **Commit 1**：設計第 1、2、8 點，測試 AC-050-07。加上「使用者層 `env` 不生效」「受限時沙箱仍禁止寫設定檔」。
+- **Commit 2**：設計第 3、6、7 點與裁決 3，測試 AC-050-09、受限會話以環境變數啟用後 `respawn` 仍受限、逾期的逐字稿仍在、改寫設定的 `mcp`／`plugin` 子命令 exit 1 且檔案不變。
+- **Commit 3**：設計第 4、5 點與裁決 2、4、5、6，測試 AC-050-08、13、14，另加 `@檔案`、code review、`--resume` 的存檔代理、output style、壓縮後重讀、子代理、`--add-dir` 的指示檔（有、沒有該環境變數各一次）、`mcp list` 沒有伺服器啟動紀錄、不帶專案慣例取樣、已受信任資料夾的 `core.fsmonitor` 沒有執行。`cli/src/args.rs` 說明、`<wt>/docs/usage.md`（寫明檔案範圍尚未限制，標「v0.12.0 起，尚未出版」）、`<wt>/docs/notes/swe/SA-050.md`。
 
 測試放 `<wt>/oh-my-moda/crates/oh-my-moda-cli/tests/it/`：沿用 `sa050_restricted.rs`，另開 `sa050_sources.rs`、`sa050_discovery.rs` 並在 `main.rs` 登記。以送往假端點的請求與檔案是否產生為準，**每個「沒有載入」都要有只差 `--restricted` 的對照**。啟動階層本來就不讀 `CLAUDE.md`，對照組要用 `AGENTS.md`。
 
