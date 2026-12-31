@@ -72,6 +72,13 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
 
 > 2026-12-31（sa）：新增 SA-424 多技能疊加段落。
 
+## 附腳本的技能不直接執行（PM 裁決 2027-01-01，D-413）
+
+- 使用者輸入 `/<名稱>` 只載入技能內文，照 CC；**不直接執行** `run.sh` 或指定的 `script`。適用所有叫用路徑（互動、`-p`、`Skill` 工具、外掛、`skills.paths`）。
+- 要跑腳本時，由模型以 `Bash` 執行，或技能內文用內嵌命令（`!`）；兩者都受權限、沙箱與 managed 限制。
+- 本節取代 FR-007-01～03、AC-007-02 中「直接執行腳本並傳參數」的語意。理由：直接執行繞過全部安全控制，且 `skills.paths` 可由專案設定指定。
+- 行為變更：寫入 changelog 與 `docs/usage.md`，附改寫方式（內嵌命令呼叫 `${CLAUDE_SKILL_DIR}/run.sh`，實作前確認變數可用）。
+
 ## frontmatter 布林值（CC 2.1.358 實測；sa 2027-01-01，`docs/architecture/REQ-143/`）
 
 | 寫法（`disable-model-invocation`、`user-invocable` 相同） | 判定 |
