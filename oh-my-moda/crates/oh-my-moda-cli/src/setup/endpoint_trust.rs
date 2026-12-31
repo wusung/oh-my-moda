@@ -16,7 +16,11 @@ pub(crate) fn exit_if_blocked(settings: &Settings) {
 }
 
 /// 互動模式與 `-p` 啟動時的檢查；不使用模型的模式略過。
+/// `--bg` 常駐路徑略過：模型訪問會在 `agent.run()` 時發生，失敗時錯誤會透過 IPC 輸出。
 pub(crate) fn check_session_start(args: &Args) {
+    if args.background {
+        return;
+    }
     let prompt = args.prompt.join(" ");
     let commands = args.print && !args.disable_slash_commands;
     // 一定不會送給模型的指令。不去掉前面的空白：`"  /help"` 是一般訊息，會送給模型。
