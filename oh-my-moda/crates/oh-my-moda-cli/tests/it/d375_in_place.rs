@@ -160,6 +160,22 @@ fn a_new_settings_local_stays_read_only() {
     assert_still_protected(&sb, writer, &target);
 }
 
+/// `.claude` 已存在時，佔位的是 `settings.local.json` 本身，命令執行期間持有它的鎖。
+#[test]
+fn d375_a_rule_is_saved_over_the_placeholder_of_a_running_command() {
+    if !sandbox_available() {
+        return;
+    }
+    let sb = sandbox();
+    std::fs::create_dir_all(sb.path("proj/.claude")).unwrap();
+    let target = sb.path("proj/.claude/settings.local.json");
+    let writer = waiting_writer(&sb, ".claude/settings.local.json");
+    save_a_rule(&sb);
+    assert!(std::fs::read_to_string(&target).unwrap().contains("Bash(./mytool x *)"));
+    assert_still_protected(&sb, writer, &target);
+    assert!(std::fs::read_to_string(&target).unwrap().contains("Bash(./mytool x *)"), "命令結束後內容仍在");
+}
+
 #[test]
 fn local_mcp_config_stays_read_only_after_mcp_add() {
     if !sandbox_available() {
