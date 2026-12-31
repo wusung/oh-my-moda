@@ -62,19 +62,10 @@ impl AgenticLoop {
         prompts: PermissionPrompts,
         outcome: SyncOutcome,
     ) -> SyncOutcome {
-        if let SyncOutcome::Ready(ToolPermission::Deny(_) | ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_)) = outcome {
-            return outcome;
+        match self.shell_read_block(ctx) {
+            Some(why) => require_ask(ctx, settings, mode, prompts, outcome, &why),
+            None => outcome,
         }
-        let Some(why) = self.shell_read_block(ctx) else { return outcome };
-        let reason = why.to_string();
-        let never_asks = mode == PermissionMode::DontAsk || prompts == PermissionPrompts::Deny;
-        let permission = if never_asks || settings.permissions.deny_instead_of_prompting {
-            ToolPermission::Deny(reason)
-        } else {
-            ToolPermission::NeedsPrompt(reason, Default::default())
-        };
-        let requested = unsandboxed::requested(ctx.tool_name, &ctx.tool_args);
-        SyncOutcome::Ready(if requested { unsandboxed_gate::labelled(permission) } else { permission })
     }
 
     /// 這次 Bash 呼叫依讀取封鎖需要詢問的原因；沙箱啟用時照樣檢查。
@@ -142,6 +133,35 @@ impl AgenticLoop {
             recent_user_messages: self.recent_user_context(),
         }
     }
+}
+
+/// 把判定改為「須詢問」。原本就要詢問時保留原因（例如關鍵刪除的警告），讀取封鎖的原因附在後面。
+fn require_ask(
+    ctx: &GateCtx,
+    settings: &Settings,
+    mode: PermissionMode,
+    prompts: PermissionPrompts,
+    outcome: SyncOutcome,
+    why: &read_block::Why,
+) -> SyncOutcome {
+    let earlier = match outcome {
+        SyncOutcome::Ready(ToolPermission::Deny(_) | ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_)) => return outcome,
+        SyncOutcome::Ready(ToolPermission::NeedsPrompt(reason, _) | ToolPermission::ClassifierFailed(reason)) => Some(reason),
+        SyncOutcome::Ready(ToolPermission::Allow) | SyncOutcome::Classify(..) => None,
+    };
+    // 原本的原因已含沙箱外執行的標示，不重複加
+    let label = earlier.is_none() && unsandboxed::requested(ctx.tool_name, &ctx.tool_args);
+    let reason = match earlier {
+        Some(earlier) => format!("{earlier}; {why}"),
+        None => why.to_string(),
+    };
+    let never_asks = mode == PermissionMode::DontAsk || prompts == PermissionPrompts::Deny;
+    let permission = if never_asks || settings.permissions.deny_instead_of_prompting {
+        ToolPermission::Deny(reason)
+    } else {
+        ToolPermission::NeedsPrompt(reason, Default::default())
+    };
+    SyncOutcome::Ready(if label { unsandboxed_gate::labelled(permission) } else { permission })
 }
 
 #[cfg(test)]

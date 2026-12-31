@@ -2727,6 +2727,8 @@ v0.11.0 起：
 
 - **不能：** allow 規則、任何權限模式（含 `bypassPermissions`）、PreToolUse hook 的 `allow`、`auto` 模式的分類器。詢問沒有「不再詢問」選項。
 - **能：** 使用者回答、`PermissionRequest` hook、`--permission-prompt-tool`、`--permission-prompts auto`（plan 模式除外），與讀取工作目錄外檔案的既有規則相同。
+- `--permission-prompts none` 與 `denyInsteadOfPrompting` 之下直接拒絕，不會先問 `PermissionRequest` hook；`dontAsk` 模式也直接拒絕。
+- 命令原本就要詢問時（例如刪除關鍵路徑），詢問或拒絕訊息同時列出兩個原因。
 - 沙箱啟用時照樣詢問。這比 Claude Code 嚴格。
 - 子代理、背景命令與技能內嵌命令同樣受限；自己輸入的 `!` 命令不受限。
 
