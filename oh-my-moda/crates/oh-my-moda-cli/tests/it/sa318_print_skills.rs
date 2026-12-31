@@ -190,7 +190,7 @@ fn embedded_commands_follow_the_permission_rules() {
 
     // 沒有 allowed-tools 時中止：0 次請求、結束碼 1、stderr 含拒絕訊息
     let sb = Sandbox::new();
-    define(&sb, "skills/echo/SKILL.md", "---\ndescription: d\n---\nOUT !`echo hi`");
+    define(&sb, "skills/echo/SKILL.md", "---\ndescription: d\n---\nOUT !`touch p`");
     let (stub, port) = Stub::start(vec![]);
     let out = output(sb.command(port, &["-p", "/echo"]), "");
     assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
@@ -236,12 +236,8 @@ fn stream_json_input_expands_each_message() {
 fn initial_prompt_that_is_a_command_is_expanded() {
     let sb = Sandbox::new();
     define(&sb, "commands/mycmd.md", "---\ndescription: d\n---\nCMD-BODY $ARGUMENTS");
-    sb.settings(json!({
-        "agents": {
-            "test-agent": {"model": "stub", "initialPrompt": "/mycmd first"}
-        }
-    }));
-    let (_, requests) = run(&sb, &["-p", "second", "--agent", "test-agent"], "");
+    let agents = r#"{"test-agent":{"model":"stub","initialPrompt":"/mycmd first"}}"#;
+    let (_, requests) = run(&sb, &["-p", "second", "--agents", agents, "--agent", "test-agent"], "");
     assert_eq!(requests.len(), 1);
     let request = requests[0].to_string();
     assert!(request.contains("CMD-BODY first"), "{request}");
