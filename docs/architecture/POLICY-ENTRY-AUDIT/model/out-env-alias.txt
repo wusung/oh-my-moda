@@ -1,0 +1,36 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## V1 主模型的來源與允許清單（未開 enforceAvailableModels）
+  -- OMMD_MODEL=m1
+   rc=0 模型請求=['m1']
+     | pong
+  -- 使用者設定 env.OMMD_MODEL=m1
+   rc=0 模型請求=['m1']
+     | pong
+  -- 對照：--model m1
+   rc=1 模型請求=[]
+     | ommd: 模型 'm1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：stub；deniedModels：（無）
+  -- 對照：設定 model.name=m1
+   rc=1 模型請求=[]
+     | ommd: settings model.name 指定的模型不被允許。模型 'm1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：stub；deniedModels：（無）
+  -- OMMD_MODEL=m1，開 enforce
+   rc=0 模型請求=['stub']
+     | warning: enforceAvailableModels：Default 模型 'm1' 不在 availableModels 清單，已改解析為 'stub'
+     | pong
+
+## V2 使用者以 OMMD_DEFAULT_OPUS_MODEL=m1 改變別名
+  -- 允許 opus，--model opus
+   rc=0 模型請求=['m1']
+     | pong
+  -- 允許 opus，--model m1
+   rc=0 模型請求=['m1']
+     | pong
+  -- 只允許 stub，--model opus
+   rc=1 模型請求=[]
+     | ommd: 模型 'm1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：stub；deniedModels：（無）
+  -- 允許 m1，--model opus
+   rc=0 模型請求=['m1']
+     | pong
+  -- 對照：允許 opus，--model m1，沒有設定變數
+   rc=1 模型請求=[]
+     | ommd: 模型 'm1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：opus；deniedModels：（無）

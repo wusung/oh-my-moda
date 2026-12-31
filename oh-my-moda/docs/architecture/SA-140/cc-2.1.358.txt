@@ -1,0 +1,161 @@
+## engines='>=2.1.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='>=99.0.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user). Note: "p" needs Claude Code >=99.0.0, this is 2.1.358, but loads anyway because it's read from a local folder
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled |     Note: It needs Claude Code >=99.0.0, this is 2.1.358. It loads anyway, because it's read from a local folder | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Statu
+  details p 1.0.0 |   Description: d |   Source: p@mk | Component inventory |   Skills (1)  sk |   Agents (0) |   Hooks (0) |   MCP servers (0) |   LSP servers (0) | Projected token cost |   Always-on:   ~3 tok   added to every session | Per-component (rounded) |   component  always-on  on-invoke |   sk      
+## engines='<2.0.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user). Note: "p" needs Claude Code <2.0.0, this is 2.1.358, but loads anyway because it's read from a local folder
+## engines='2.1.358'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='2.1.357'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user). Note: "p" needs Claude Code 2.1.357, this is 2.1.358, but loads anyway because it's read from a local folder
+## engines='^2.1.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='~2.1.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='2.1.x'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='*'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='>=2.1.0 <3.0.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='1.0.0 || >=2.0.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='2.0.0 - 2.2.0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='>=2.1.358-beta'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines='>=2.1.359-0'
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user). Note: "p" needs Claude Code >=2.1.359-0, this is 2.1.358, but loads anyway because it's read from a local folder
+## engines='garbage'
+  validate 1 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | ✘ Found 1 error: |   ❯ engines.claude-code: Must be a version range such as ">=2.1.0"; got "garbage". It will be ignored at load time. | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are subm
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled |     Note: Its Claude Code range "garbage" isn't a version range, so it's ignored | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-fla
+  details p 1.0.0 |   Description: d |   Source: p@mk | Component inventory |   Skills (1)  sk |   Agents (0) |   Hooks (0) |   MCP servers (0) |   LSP servers (0) | Projected token cost |   Always-on:   ~3 tok   added to every session | Per-component (rounded) |   component  always-on  on-invoke |   sk      
+## engines=''
+  validate 0 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plug
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines=5
+  validate 1 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | ✘ Found 1 error: |   ❯ engines.claude-code: Must be a version range such as ">=2.1.0"; got number. It will be ignored at load time. | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitt
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines=['>=2']
+  validate 1 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | ✘ Found 1 error: |   ❯ engines.claude-code: Must be a version range such as ">=2.1.0"; got array. It will be ignored at load time. | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitte
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines=None
+  validate 1 Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | ✘ Found 1 error: |   ❯ engines.claude-code: Must be a version range such as ">=2.1.0"; got null. It will be ignored at load time. | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted
+  plugin-dir rc=0 reqs=1 skill_loaded=True ok
+  install 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+## engines 非物件
+  (0, 'Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json | ⚠ Found 1 warning: |   ❯ engines: \'engines\' must be an object such as { "claude-code": ">=2.1.0" }; got string. It will be ignored at load time. | Provides: |   ❯ skills: p:sk | Hosts not read for: skills (1) | Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs. | ✘ Found 2 problems the plugin directory refuses a submission for: |   ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory\'s automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description. |     Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder. |   ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them. |     Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder. | ⚠ Found 1 plugin directory warning: |   ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path. |     Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon. | These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory. | The directory also runs a safety scan and a policy review that this command does not. | ✔ Validation passed with warnings')
+## update 到不相容
+  (0, 'Checking for updates for plugin "p@mk"… | ✔ Plugin "p" updated from 1.0.0 to 2.0.0 for scope user. Restart to apply changes. Note: "p" needs Claude Code >=99.0.0, this is 2.1.358, but loads anyway because it\'s read from a local folder.')
+  (0, "Installed plugins: |   ❯ p@mk |     Version: 2.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled |     Note: It needs Claude Code >=99.0.0, this is 2.1.358. It loads anyway, because it's read from a local folder | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: ✔ enabled |   ❯ cc-plugin-plugin-authoring@builtin |     Status: ✔ enabled |   ❯ cc-plugin-privacy@builtin |     Status: ✔ enabled |   ❯ cc-plugin-verbs@builtin |     Status: ✔ enabled")
+## 已安裝後改成超範圍（載入時）
+  rc=0 skill_loaded=True ok
+  (0, 'Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: ✔ enabled |   ❯ cc-plugin-plugin-authoring@builtin |     Status: ✔ enabled |   ❯ cc-plugin-privacy@builtin |     Status: ✔ enabled |   ❯ cc-plugin-verbs@builtin |     Status: ✔ enabled')
+## opt-ok 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled |   ❯ q@mk |     Version: 1.0.0 |     Read from: /tmp/mk/q |     Scope: user |     Status: ✔ enabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: 
+  disable q ✔ Successfully disabled plugin: q (scope: user)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled |   ❯ q@mk |     Version: 1.0.0 |     Read from: /tmp/mk/q |     Scope: user |     Status: ✘ disabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status:
+  uninstall p ✔ Successfully uninstalled plugin: p (scope: user) | 1 auto-installed dependency no longer needed: q. Run `claude plugin prune` to remove.
+  list Installed plugins: |   ❯ q@mk |     Version: 1.0.0 |     Read from: /tmp/mk/q |     Scope: user |     Status: ✘ disabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: 
+## opt-missing 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) — optional dependency left out: nope@mk (not found in your marketplaces)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: ✔ enabled |   ❯ cc-plugin-plugin-authoring@builtin |     Status: ✔ enabled |   ❯ cc-plugin-privacy@bu
+## opt-obj 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled |   ❯ q@mk |     Version: 1.0.0 |     Read from: /tmp/mk/q |     Scope: user |     Status: ✔ enabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: 
+## opt-str 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: ✔ enabled |   ❯ cc-plugin-plugin-authoring@builtin |     Status: ✔ enabled |   ❯ cc-plugin-privacy@bu
+## opt-crossmk 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) — optional dependency left out: q@other (from a marketplace that this plugin's marketplace does not allow, install it by name)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag-gate@builtin |     Status: ✔ enabled |   ❯ cc-plugin-flag@builtin |     Status: ✔ enabled |   ❯ cc-plugin-plugin-authoring@builtin |     Status: ✔ enabled |   ❯ cc-plugin-privacy@bu
+## opt-incompatible 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Read from: /tmp/mk/p |     Scope: user |     Status: ✔ enabled |   ❯ q@mk |     Version: 1.0.0 |     Read from: /tmp/mk/q |     Scope: user |     Status: ✔ enabled |     Note: It needs Claude Code >=99, this is 2.1.358. It loads anyway, because it's read from a local folder | Built-in plugins: |   ❯ cc-plugin-agents-md@builtin |     Status: 
+## runs /tmp/mk/p 0
+Validating plugin manifest: /tmp/mk/p/.claude-plugin/plugin.json
+
+⚠ Found 1 warning:
+
+  ❯ mcpServers.w.headers.Authorization: header value looks like a literal credential. Everything shipped in a plugin is readable by everyone who installs it; reference a sensitive userConfig option (${user_config.KEY}) or an environment variable (${VAR}) instead of committing the value.
+
+Provides:
+
+  ❯ hooks: PreToolUse Bash command "./h.sh --x"
+  ❯ hooks: PreToolUse Bash http https://example.com/h
+  ❯ mcpServers: m stdio node ["s.js"]
+  ❯ mcpServers: w http https://example.com/mcp
+  ❯ skills: p:sk
+  ❯ commands: p:c
+
+Runs:
+
+  ❯ mcpServerEnv: m ["SECRET_X"]
+  ❯ inlineShell: p:c "echo hi"
+
+Hosts: example.com
+Hosts not read for: hooks (1), mcpServers (1), skills (1), commands (1)
+Hosts not declared: list what these parts reach under "network.hosts" in plugin.json
+
+Plugin directory checks for /tmp/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder.
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 2 plugin directory warnings:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or a square JPEG at .claude-plugin/icon.jpg with `icon` in plugin.json set to it: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+  ❯ .claude-plugin/plugin.json privacyPolicyUrl: No privacy policy URL (PRIVACY_URL_MISSING). This plugin connects to a remote MCP server or HTTP hook but declares no privacy policy URL (plugin.json `privacyPolicyUrl`, or a 'Privacy' link in README).
+    Fix: Set `privacyPolicyUrl` in plugin.json.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings
+
+## runs /tmp/mk 0
+Validating marketplace manifest: /tmp/mk/.claude-plugin/marketplace.json
+
+⚠ Found 2 warnings:
+
+  ❯ description: No marketplace description provided. Adding a description helps users understand what this marketplace offers
+  ❯ plugins[0] plugin.json → mcpServers.w.headers.Authorization: header value looks like a literal credential. Everything shipped in a plugin is readable by everyone who installs it; reference a sensitive userConfig option (${user_config.KEY}) or an environment variable (${VAR}) instead of committing the value.
+
+✔ Validation passed with warnings
+

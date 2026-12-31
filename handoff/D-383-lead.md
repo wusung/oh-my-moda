@@ -60,3 +60,7 @@
 ### Lead 審查 `0bb435dab`（2027-01-01）：通過，放行
 
 只影響專案來源的技能，`Parent` 也不放行，對照齊全。請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d383/run.sh > /tmp/lead-fix2/383.out 2>&1`。它會併入 main、檢查、測試並自動開 PR，不必另外跑原單第 3 步的測試。執行期間不要動這個 worktree。
+
+### Lead 審查 `1d08d5bc2`（2027-01-01）：通過
+
+啟動時的 GET 是模型清單，不是模型請求，只計 POST 正確。放行指令不變，`383.out` 還沒出現，請現在就在背景啟動。

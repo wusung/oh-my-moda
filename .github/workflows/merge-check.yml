@@ -1,0 +1,63 @@
+# 合併結果編譯檢查（handoff/PROC-pr-merge-merge-compile-coordinator.md，2026-12-31）：PR 各自 CI 通過、合在一起編譯失敗時擋下。
+#   只由 scripts/py/merge_check.py（pr-merge.sh 的 task／fix 流程）以 workflow_dispatch 觸發：checkout main、合併 PR head、編譯（含測試碼）。
+#   步驟名稱「合併」「編譯」是 merge_check.py 分辨衝突／編譯錯誤與基礎設施失敗的依據，改名要一起改。
+#   依賴套件用 main 的 build-test 快取（只還原、不寫入）。
+name: merge-check
+run-name: merge-check ${{ inputs.nonce }}
+on:
+  workflow_dispatch:
+    inputs:
+      main: {description: main 的 commit（40 位）, required: true, type: string}
+      head: {description: PR head 的 commit（40 位）, required: true, type: string}
+      nonce: {description: 觸發端用來找 run 的識別碼, required: true, type: string}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-check-${{ inputs.head }}
+  cancel-in-progress: true
+
+jobs:
+  merge-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MAIN: ${{ inputs.main }}
+      HEAD_SHA: ${{ inputs.head }}
+      NONCE: ${{ inputs.nonce }}
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_AUTHOR_NAME: merge-check
+      GIT_AUTHOR_EMAIL: merge-check@invalid
+      GIT_COMMITTER_NAME: merge-check
+      GIT_COMMITTER_EMAIL: merge-check@invalid
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - name: 檢查輸入
+        run: |
+          [[ $MAIN =~ ^[0-9a-f]{40}$ ]] || { echo "::error::main 格式錯誤"; exit 1; }
+          [[ $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::head 格式錯誤"; exit 1; }
+          [[ $NONCE =~ ^[0-9a-f]{12}$ ]] || { echo "::error::nonce 格式錯誤"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          ref: ${{ inputs.main }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 合併
+        run: git merge --no-ff --no-edit "$HEAD_SHA"
+      - name: toolchain
+        run: bash scripts/ci-rust-toolchain.sh
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038   # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        with:
+          workspaces: oh-my-moda -> target
+          shared-key: build-test
+          save-if: false
+      - name: 下載依賴
+        working-directory: oh-my-moda
+        run: cargo fetch
+      - name: 編譯
+        working-directory: oh-my-moda
+        run: cargo check --workspace --tests

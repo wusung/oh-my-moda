@@ -141,11 +141,12 @@ check("AC-294-09", "OWN-SESSION-CONTENT" in r_own and "OTHER-SESSION-SECRET" not
       % ("OWN-SESSION-CONTENT" in r_own, "OTHER-SESSION-SECRET" not in r_other, one(r_other, 120)))
 
 # ---- AC-294-10：tool-results 不可寫 → 頭尾摘錄，註明未能保存，繼續執行
+# AC-294-10（2026-12-25 修訂）限有效結束碼；失敗結果依 FR-294-02 不存檔、不要求註明（對照：AC-294-03a／c 的 exit 3）。
 S10 = sid(15)
 ro_dir = tr_dir("10", S10)
 os.makedirs(ro_dir, mode=0o700)
 os.chmod(ro_dir, 0o500)
-c = bash_case("10", "head -c 200000 /dev/zero | tr '\\0' a; exit 3", S10)
+c = bash_case("10", "head -c 200000 /dev/zero | tr '\\0' a; exit 0", S10)
 os.chmod(ro_dir, 0o700)
 t = raw(c)
 info("AC-294-10-詳情", "頭 120=%s；尾 200=%s" % (one(t[:120], 120), one(t[-200:], 200)))
