@@ -105,26 +105,57 @@ fn agent_prompt_uses_the_provider() {
     assert_eq!(env.moda.hits(), 0, "{}", out.all);
 }
 
-/// 第 3 列：互動模式 `/model acme/m1` 還不能換供應商，也不查 moda 的清單。對照：`/model m1` 會查並換過去。
+/// `/model acme/m1` 在互動模式換到自訂供應商，送出前印 notice，之後的訊息送往 acme；再 `/model m1` 換回 moda。
 #[test]
-fn slash_model_keeps_the_current_model() {
+fn slash_model_switches_provider() {
     let env = Env::new(pong, json!({}));
+    env.acme.set_models(200, json!({"data": [{"id": "m1"}]}));
     let mut term = Term::start(&env.sb, env.moda.port, (120, 40), &["--prompt-suggestions", "false"]);
-    let before = env.moda.hits();
     term.send("/model acme/m1\r");
-    term.wait("不能換供應商的說明", |s| s.all().iter().any(|l| l.contains("switching to provider 'acme' during a session")));
-    assert_eq!(env.moda.hits(), before, "不得查詢 moda 的模型清單");
+    term.wait("切換訊息", |s| s.all().iter().any(|l| l.contains("Model switched to acme/m1")));
+    term.wait("去向 notice", |s| s.all().iter().any(|l| l.contains(TO_ACME)));
+    term.send("hello\r");
+    term.wait_done(1);
+    assert_eq!(env.acme.models(), ["m1"]);
+    assert!(env.moda.models().is_empty());
+    term.send("/model m1\r");
+    term.wait("切換回 moda", |s| {
+        s.all().iter().any(|l| l.contains("Model switched to m1"))
+            && s.all().iter().any(|l| l.contains(TO_MODA))
+    });
+    term.send("again\r");
+    term.wait_done(2);
+    assert_eq!(env.moda.models(), ["m1"]);
+    assert_eq!(env.acme.models(), ["m1"]);
+}
+
+/// `/model acme/nope` 失敗時維持 current_model，不換供應商，訊息仍送往 moda。
+#[test]
+fn slash_model_failure_keeps_the_current_model() {
+    let env = Env::new(pong, json!({}));
+    env.acme.set_models(200, json!({"data": [{"id": "m1"}]}));
+    let mut term = Term::start(&env.sb, env.moda.port, (120, 40), &["--prompt-suggestions", "false"]);
+    term.send("/model acme/nope\r");
+    term.wait("失敗訊息", |s| s.all().iter().any(|l| l.contains("is not available at provider 'acme'")));
+    let screen: Vec<String> = term.screen().all().clone();
+    assert!(!screen.iter().any(|l| l.contains("the conversation is now sent to")), "畫面：{screen:?}");
     term.send("hello\r");
     term.wait_done(1);
     assert_eq!(env.moda.models(), ["stub"]);
-    let before = env.moda.hits();
-    term.send("/model m1\r");
-    term.wait("換模型", |s| s.all().iter().any(|l| l.contains("Model switched to m1")));
-    assert!(env.moda.hits() > before);
-    term.send("again\r");
-    term.wait_done(2);
-    assert_eq!(env.moda.models(), ["stub", "m1"]);
-    assert_eq!(env.acme.hits(), 0);
+    assert_eq!(env.acme.posts().len(), 0);
+}
+
+/// `/model` 無參數列出 moda 與各自訂供應商的模型。
+#[test]
+fn slash_model_lists_every_provider() {
+    let env = Env::new(pong, json!({}));
+    let mut term = Term::start(&env.sb, env.moda.port, (120, 40), &["--prompt-suggestions", "false"]);
+    term.send("/model\r");
+    term.wait("模型清單", |s| {
+        s.all().iter().any(|l| l.trim_end() == "  acme/m1")
+            && s.all().iter().any(|l| l.trim_end() == "* stub")
+    });
+    assert_eq!(env.acme.posts().len(), 0);
 }
 
 /// 第 4 列：備援可換到自訂供應商，送出前印 notice；同一供應商內不換。
@@ -294,3 +325,4 @@ fn the_moda_prefix_is_removed() {
         }
     }
 }
+
