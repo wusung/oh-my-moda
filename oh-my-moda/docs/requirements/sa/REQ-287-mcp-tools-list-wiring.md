@@ -163,3 +163,5 @@ graph LR
 | `ReadMcpResourceTool` | 保留 | 列出可、讀取回「No such tool available…disabled for this session」 |
 
 ommd 是否比 CC 嚴格（deny 伺服器時一併擋 resource）待 pm 裁決。
+
+**PM 裁決（2027-01-01）：照 CC，不擋 resource**（與 SA-352「deny 不擋 prompt」一致；要整台封鎖用 `deniedMcpServers`，寫入 `docs/usage.md`）。
