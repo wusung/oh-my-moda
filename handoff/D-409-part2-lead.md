@@ -1,0 +1,30 @@
+**From:** lead　**To:** swe-20262792（D-409 送審後接著做，優先於 D-407）
+**執行者：swe-20262792**
+**Task ID:** 由 pm 登錄後 lead 補上；沒有編號前不要 commit
+**優先度：** High，安全
+
+# 送出模型請求前的單一把關：被 `deniedModels` 封鎖的模型一律不送出
+
+## 正本
+
+- 規格與實測：`/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「D-409 實測與修法範圍」一節；紀錄在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/deniedModels-bypass/`。
+- 已實測的繞過：有自訂供應商時的 `--model moda/m1`、`modelOverrides`、auto 模式的分類器模型。
+
+## 裁決
+
+1. 在建立正式用戶端的三處（`agent/model_access.rs` 兩處、`model_access/custom.rs`）注入同一個判斷，各供應商組出請求內容前呼叫。`with_model` 等複製出來的實例必須保留這個判斷。
+2. 比對四種名稱：完整名稱、供應商後的名稱、去除 `moda/` 後的名稱、`modelOverrides` 改寫後的實際名稱。任一被封鎖就不送出。
+3. **只查封鎖，不查 `availableModels`**，以免擋掉現行可啟動的情形。各入口原有的檢查保留。
+4. 主請求被擋：回報錯誤，寫明模型名稱與 `deniedModels`，不重試，不送出。備援模型仍可照原規則接手，但備援模型也要通過同一個判斷。
+5. 分類器被擋：視為無法判定，**不可放行工具**。其他輔助呼叫被擋時，該功能失敗並留下除錯紀錄。
+6. 名稱的比對規則沿用 `model_policy::entry_matches`，不另寫一套。
+
+## 測試
+
+規格表中每個入口各一例：封鎖 `m1` 時 stub 收到 0 個 `m1` 請求；對照只改為封鎖 `m2`，有收到請求。另加：分類器模型被封鎖時工具沒有執行；`with_model` 之後仍有效。
+
+## 步驟與限制
+
+與 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-409-lead.md` 相同；check 另加 `-p oh-my-moda-model`。worktree 由 lead 建立並通知。D-409 只改 `resolve_default` 與 `first_available`，不要把本單的內容併進去。
+
+## Reply
