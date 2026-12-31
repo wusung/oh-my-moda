@@ -1,13 +1,17 @@
 //! `/tasks`（SA-191 裁決 7、8）：列出本會話的背景命令；在 TTY 以選單操作。
 //!
-//! - 排序：執行中（含停止中）在前，其餘依登記順序。
+//! - 排序：執行中（含停止中）在前，其餘依登記順序；有效的 MCP 事件訂閱夾在中間列出。
 //! - 選單：Esc 關閉、`x` 停止目前項（先確認）、Enter 查看完整內容（不停止）。
 //!   選單只列執行中優先的前幾筆，超出畫面高度的以「另有 N 筆未列出」說明。
 //! - 描述沒有時用命令第一行；顯示前清除控制字元（裁決 8）。
 //! - 非 TTY 只印清單（裁決 7）。
 //! - 停止沿用 `tasks::stop`，原因為 `User`；回報以實際狀態為準，不因按了 `x` 就寫「已停止」。
+//! - 使用者停止事件訂閱不喚醒閒置對話；停止通知附在下一則訊息的請求。
+
+mod events;
 
 use crate::tool::bash::tasks::{self, Entry, Status, StopReason};
+use crate::tool::mcp::{Listed, SUBSCRIPTIONS};
 use oh_my_moda_ui::select_menu::{select_with_key, Pressed};
 use std::io::IsTerminal;
 use std::time::SystemTime;
@@ -120,6 +124,55 @@ fn line(entry: &Entry, now: SystemTime) -> String {
     )
 }
 
+/// `/tasks` 選單的一項：背景命令，或仍有效的 MCP 事件訂閱。
+#[derive(Clone)]
+enum Item {
+    Command(Entry),
+    Event(Listed),
+}
+
+/// 依顯示順序排序（純函式，供測試）：執行中的命令、事件訂閱、其餘命令；同群內保持原順序。
+fn order_items(mut items: Vec<Item>) -> Vec<Item> {
+    items.sort_by_key(|item| match item {
+        Item::Command(entry) => match is_active(entry) {
+            true => 0,
+            false => 2,
+        },
+        Item::Event(_) => 1,
+    });
+    items
+}
+
+/// 依顯示順序組合清單：執行中的命令、事件訂閱、其餘命令；同群內依登記順序。
+fn items() -> Vec<Item> {
+    let mut all: Vec<Item> = tasks::list().into_iter().map(Item::Command).collect();
+    all.extend(SUBSCRIPTIONS.active().into_iter().map(Item::Event));
+    order_items(all)
+}
+
+/// 單一項目的清單行。
+fn item_line(item: &Item, now: SystemTime) -> String {
+    match item {
+        Item::Command(entry) => line(entry, now),
+        Item::Event(ev) => format!(
+            "[訂閱中] {} — MCP 事件 {}（伺服器 {}）",
+            sanitize(&ev.description),
+            sanitize(&ev.event),
+            sanitize(&ev.server),
+        ),
+    }
+}
+
+/// 詢問並等確認：第一項（停止）選 Enter 即為 true，選第二項或 Esc 為 false。
+async fn confirm_stop(question: String) -> bool {
+    let options = vec![STOP.to_string(), KEEP.to_string()];
+    let answer = tokio::task::spawn_blocking(move || {
+        select_with_key(|| { println!("{question}"); Ok(()) }, &options, NO_KEY)
+    })
+    .await;
+    matches!(answer, Ok(Ok(Some((0, Pressed::Enter)))))
+}
+
 /// 清單文字（已排序、已清除控制字元）；沒有項目時只回一行說明。
 pub fn render(entries: Vec<Entry>, now: SystemTime) -> String {
     if entries.is_empty() {
@@ -133,9 +186,19 @@ pub fn render(entries: Vec<Entry>, now: SystemTime) -> String {
         .join("\n")
 }
 
-/// 目前本行程登記的背景命令清單（非互動輸出）。
+/// 目前本行程登記的背景命令與事件訂閱清單（非互動輸出）。
 pub fn list_text() -> String {
-    render(tasks::list(), SystemTime::now())
+    let items = items();
+    if items.is_empty() {
+        return EMPTY.to_string();
+    }
+    let now = SystemTime::now();
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| format!("{}. {}", i + 1, item_line(item, now)))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// 停止一筆背景命令，原因記為 `User`（裁決 7）。
@@ -167,21 +230,8 @@ async fn stop_flow(entry: &Entry) -> String {
     }
 
     let question = format!("停止背景命令？{}", describe(&fresh));
-    let options = vec![STOP.to_string(), KEEP.to_string()];
-    let answer = tokio::task::spawn_blocking(move || {
-        select_with_key(
-            || {
-                println!("{question}");
-                Ok(())
-            },
-            &options,
-            NO_KEY,
-        )
-    })
-    .await;
-    match answer {
-        Ok(Ok(Some((0, Pressed::Enter)))) => {}
-        _ => return "已取消，未停止任何命令。".to_string(),
+    if !confirm_stop(question).await {
+        return "已取消，未停止任何命令。".to_string();
     }
 
     // 確認畫面期間命令可能已結束或已被停止：送訊號前再以註冊表為準。
@@ -210,18 +260,22 @@ pub async fn run() -> String {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         return list_text();
     }
-    let entries = ordered(tasks::list());
-    if entries.is_empty() {
+    let items = items();
+    if items.is_empty() {
         return EMPTY.to_string();
     }
     let (rows, cols) = console::Term::stdout().size();
     let max_rows = (rows as usize).saturating_sub(MENU_RESERVE_ROWS).max(1);
     let label_cols = (cols as usize).saturating_sub(MENU_RESERVE_COLS).max(10);
-    let shown: Vec<Entry> = entries.iter().take(max_rows).cloned().collect();
-    let more = entries.len() - shown.len();
+    let shown: Vec<Item> = items.iter().take(max_rows).cloned().collect();
+    let more = items.len() - shown.len();
     let now = SystemTime::now();
-    let options: Vec<String> = shown.iter().map(|entry| fit(&line(entry, now), label_cols)).collect();
-    let mut title = TITLE.to_string();
+    let options: Vec<String> = shown.iter().map(|item| fit(&item_line(item, now), label_cols)).collect();
+    let mut title = if items.iter().any(|item| matches!(item, Item::Event(_))) {
+        "背景命令與事件訂閱（x 停止，Enter 查看，Esc 關閉）".to_string()
+    } else {
+        TITLE.to_string()
+    };
     if more > 0 {
         title.push_str(&format!("\n另有 {more} 筆未列出"));
     }
@@ -242,10 +296,16 @@ pub async fn run() -> String {
         Ok(Ok(Some(choice))) => choice,
         _ => return CLOSED.to_string(),
     };
-    let entry = &shown[index];
+    let item = &shown[index];
     match pressed {
-        Pressed::Enter => details(entry),
-        Pressed::Key => stop_flow(entry).await,
+        Pressed::Enter => match item {
+            Item::Command(entry) => details(entry),
+            Item::Event(ev) => events::details(ev),
+        },
+        Pressed::Key => match item {
+            Item::Command(entry) => stop_flow(entry).await,
+            Item::Event(ev) => events::stop(ev).await,
+        },
     }
 }
 

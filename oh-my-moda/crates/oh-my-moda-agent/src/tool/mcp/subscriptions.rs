@@ -50,7 +50,18 @@ struct Subscription {
     stopped: Option<String>,
     /// 已通知過錯誤；下一次 `Active` 或 `Event` 之前不再通知。
     error_shown: bool,
+    /// 使用者以 `/tasks` 自行停止：不喚醒閒置對話，通知只附在下一則請求。
+    quiet: bool,
     abort: Option<AbortHandle>,
+}
+
+/// 供 `/tasks` 列出的訂閱摘要。
+#[derive(Clone)]
+pub struct Listed {
+    pub id: String,
+    pub server: String,
+    pub event: String,
+    pub description: String,
 }
 
 /// 依登記順序保存的訂閱。
@@ -76,6 +87,7 @@ impl Subscriptions {
             dropped: 0,
             stopped: None,
             error_shown: false,
+            quiet: false,
             abort: None,
         });
     }
@@ -113,6 +125,46 @@ impl Subscriptions {
         self.push(id, EventUpdate::Stopped(reason.to_string()));
     }
 
+    /// 依登記順序取出仍有效的訂閱，供 `/tasks` 列出。
+    pub fn active(&self) -> Vec<Listed> {
+        self.lock()
+            .iter()
+            .filter(|s| s.stopped.is_none())
+            .map(|s| Listed {
+                id: s.id.clone(),
+                server: s.server.clone(),
+                event: s.event.clone(),
+                description: s.description.clone(),
+            })
+            .collect()
+    }
+
+    /// 使用者停止：固定原因、安靜（`wakes_main` 為 false）、中止背景工作。
+    /// 找不到或已停止時回 false。
+    pub fn stop_by_user(&self, id: &str) -> bool {
+        let mut subs = self.lock();
+        let Some(subscription) = subs.iter_mut().find(|s| s.id == id && s.stopped.is_none()) else {
+            return false;
+        };
+        subscription.stopped = Some("the user stopped it".to_string());
+        subscription.quiet = true;
+        if let Some(abort) = subscription.abort.take() {
+            abort.abort();
+        }
+        true
+    }
+
+    /// 模式切換（bypassPermissions）停止全部仍有效的訂閱，並中止各自的背景工作。
+    pub fn stop_active(&self, reason: &str) {
+        let mut subs = self.lock();
+        for subscription in subs.iter_mut().filter(|s| s.stopped.is_none()) {
+            subscription.stopped = Some(reason.to_string());
+            if let Some(abort) = subscription.abort.take() {
+                abort.abort();
+            }
+        }
+    }
+
     /// 取走全部待送的通知，每筆訂閱一則。已停止的訂閱隨通知移除。
     pub fn take_for_main(&self) -> Vec<Notice> {
         let mut notices = Vec::new();
@@ -125,9 +177,9 @@ impl Subscriptions {
         notices
     }
 
-    /// 有待送的通知，需要喚醒閒置的主對話。
+    /// 有待送的通知，需要喚醒閒置的主對話。使用者自行停止的訂閱不喚醒。
     pub fn wakes_main(&self) -> bool {
-        self.lock().iter().any(Subscription::is_due)
+        self.lock().iter().any(|s| s.is_due() && !s.quiet)
     }
 
     /// 有訂閱仍有效。
