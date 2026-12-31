@@ -6,7 +6,7 @@ use crate::subagent::{IsolationMode, SubagentManager};
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
 use oh_my_moda_config::settings::statusline;
 use oh_my_moda_config::output_style::DEFAULT_STYLE;
-use oh_my_moda_config::permission_rules::{self, destination, RuleList};
+use oh_my_moda_config::permission_rules::{self, RuleList, writable_settings_path};
 use std::collections::HashMap;
 use std::borrow::Borrow;
 use std::fmt::Write;
@@ -567,7 +567,7 @@ impl SkillManager {
     /// `/statusline delete|clear|remove` 移除 `statusLine` 設定；
     /// 不帶參數時顯示目前設定。
     async fn handle_statusline(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        let path = destination::permission_destination();
+        let path = writable_settings_path();
         let response = match parse_statusline_args(&parts) {
             StatusLineAction::Show => match statusline::read_settings_object(&path) {
                 Ok(root) => match root.get("statusLine") {

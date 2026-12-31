@@ -17,7 +17,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
 use crate::sandbox_placeholder::settings_exists;
 use crate::tool_names;
@@ -511,25 +511,34 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
+            // .claude/ 目錄新建時設為 0700（cfg(unix)）
+            #[cfg(unix)]
+            if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
+                let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            }
         }
     }
-    // 新建檔案：建立時即指定 0600（cfg(unix)），.claude/ 目錄 0700；
-    // after_create 僅在寫入本機層 settings_path 時呼叫（REQ-322 FR-322-03、OQ-2）
+    // 新建檔案：建立時即指定 0600（cfg(unix)）；after_create 僅在寫入本機層 settings_path 時呼叫（REQ-322 FR-322-03、OQ-2）
     let is_local_layer = path == crate::local_rules::settings_path(
         &std::env::current_dir().unwrap_or_default()
     );
     if !existed {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
-            }
-        }
-        std::fs::write(path, content.as_bytes())
-            .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
         #[cfg(unix)]
         {
-            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(path)
+                .and_then(|mut f| std::io::Write::write_all(&mut f, content.as_bytes()))
+                .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::write(path, content.as_bytes())
+                .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
         }
         if is_local_layer {
             if let Some(root) = path.parent().and_then(|p| p.parent()) {
