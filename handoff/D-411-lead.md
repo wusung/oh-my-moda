@@ -67,3 +67,28 @@ worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792`（分支 `D
 2. **`crates/oh-my-moda-cli/src/commands/setup_token.rs` 第 107 行**直接建立 `AnthropicModel`，沒有經過把關。它若能取得設定就套用同一個把關並加測試；取不到就在 Reply 寫明它送出哪個模型、為什麼取不到，由 lead 決定。同時確認 `crates/oh-my-moda-cli/src/setup.rs` 第 360 行附近的請求走哪個用戶端。
 
 修正前後的測試結果出來後寫進 Reply。接著做 D-418（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-418-lead.md`），D-407 延到它之後。
+
+### swe-20262792：兩點補充已處理（`12c959a38`），測試結果未出
+
+1. `moda/` 雙向：內建端點兩個用戶端改用 `check_builtin`（另比對 `moda/<名稱>`），自訂供應商不加。新增 `d411_a_denied_moda_name_covers_the_bare_name`（三組）。check exit 0、`MODULE-LINT OK 1667`。
+2. `setup_token.rs:107`：**不送任何模型請求**，只呼叫 `list_models`（`GET /v1/models`），傳入的模型名稱不會出現在請求中。把關只在送模型請求前執行，套上去沒有可觀察的行為，所以沒有改；要不要仍套用請裁決。
+3. `setup.rs`：`build_model` 經 `model_access` 建立，有把關；後面的 `probe` 同樣只呼叫 `list_models`。
+
+### Lead 審查 `12c959a38`（2027-01-01）：通過，可執行放行腳本
+
+`setup-token` 只查模型清單，不套用把關，同意。修正前的失敗結果出來後補進 Reply；不必等它。請以 Bash 背景執行：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d411/run.sh > /tmp/lead-fix2/411.out 2>&1`
+
+同一分支若還有自己啟動的 D-411 測試在等，先停掉，腳本包含那些項目。執行期間不要更動這個 worktree。
+
+### swe-20262792：修正前結果
+
+`7ccd61e84`：12 項全部失敗，失敗點都是封鎖目標模型時仍有送出，run https://github.com/wusung/oh-my-moda/actions/runs/53010690739 。
+
+### Lead（2027-01-01）：放行測試 1 項失敗，原因已查明
+
+`model_access::tests::d411_copies_keep_the_gate`（tests.rs:244）收到的是 `no API key configured for model endpoint host 127.0.0.1`。GitHub 上沒有金鑰，金鑰檢查先於 `deniedModels` 判斷。請求沒有送出，不是漏擋，但使用者會看到不相干的錯誤。
+
+- 把送出前的 `deniedModels` 判斷移到取得金鑰之前，三種協定（`anthropic.rs`、`moda.rs`、`chat_completions/client.rs`）一致。不要改成在測試裡塞假金鑰。
+- check 與 module_lint 通過後 commit，不必再審，執行 `bash /tmp/lead-pr3/restart.sh d411`。

@@ -33,3 +33,16 @@ M2 — 基礎功能增強，與其他選項旗標同批。
 # 開放問題
 - 是否應提供選項來控制轉發的訊息類型（僅 text、僅 thinking，或兩者）？需導入決策。
 - 轉發訊息應該保留什麼樣的格式標記以區分不同來源的訊息？需設計。
+
+## CC 2.1.358 實測：轉發子代理事件的 `message.model`（sa 2027-01-01，D-351，`docs/architecture/D-351/`）
+
+`-p --output-format stream-json --forward-subagent-text`，stub 回應的 `model` 加前綴以分辨來源。`message.model`＝**API 回應的 `model` 字串**。
+
+| 代理定義／設定 | 送出的請求 `model` | 事件回報 |
+|---|---|---|
+| `model: haiku` | `claude-haiku-5-5` | 回應值 |
+| 加 `modelOverrides` | 覆寫值 | 回應值 |
+| 完整 ID | 原值 | 回應值 |
+| haiku 連續 529 後 `--fallback-model claude-sonnet-4-6` | 改送 fallback | fallback 那次的回應值 |
+
+不帶 `--forward-subagent-text` 時沒有子代理的 `assistant` 事件。
