@@ -55,3 +55,27 @@
 ## PM 裁決（2027-01-01）
 
 採用，OQ-1～3 均照預設。OQ-2 中不設「分析功能開啟」條件是對 CC 的偏離，理由：ommd 沒有分析開關。第 1 批＝SA-444（FR-412-01、02、04，AC-412-01、02、04），第 2 批＝SA-445（FR-412-03、05，AC-412-03、05）。`v` 或 `type` 不認得的整行提示在第 1 批就要移除。
+
+## CC 2.1.358 補測：子行程範圍、覆寫、hook 回應（sa 2027-01-01，SA-444）
+
+| 子行程 | `CLAUDECODE` | `CLAUDE_CODE_CHILD_SESSION` |
+|---|---|---|
+| Bash 工具、`!` 命令、技能內嵌 `` !`…` `` 命令、command hook（SessionStart、UserPromptSubmit、PreToolUse、Stop）、statusLine | `1` | `1` |
+| stdio MCP 伺服器 | `1` | **未設** |
+| git（CC 自行呼叫） | 未設（沿用繼承環境） | 未設（沿用繼承環境） |
+
+技能附帶的腳本由模型經 Bash 執行時，即上表第一列。
+
+覆寫：user settings `env`、`--settings` 的 `env`、啟動環境把兩個變數設為 `0`，上表前兩列**仍是** `1`（MCP 為 `CLAUDECODE=1`、CHILD 在本探針未量覆寫值）；git 看到 `0`。managed 未測。
+
+提示行（互動外，`-p`）：
+
+| 來源 | 整行提示是否移除 |
+|---|---|
+| hook 純文字 stdout、exit 2 的 stderr | 移除 |
+| hook JSON 欄位 `additionalContext`、`updatedToolOutput`、`permissionDecisionReason`（command 與 http 相同） | **不移除**，原樣進模型 |
+
+故 FR-412-04 的範圍照 CC 只及於 hook 原始輸出；JSON 欄位與 http 回應不處理。
+
+對 FR-412-01 的影響：CC 另給 statusLine（兩個）與 stdio MCP（僅 `CLAUDECODE`），建議併入 SA-444 或下一批（pm）。
+
