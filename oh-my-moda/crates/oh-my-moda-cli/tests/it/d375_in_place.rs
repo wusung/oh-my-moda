@@ -5,7 +5,7 @@
 #![cfg(target_os = "linux")]
 
 use crate::d214_support::Term;
-use crate::d217_support::stub::{bash as tool, text, Reply, Stub};
+use crate::d217_support::stub::{bash as tool, result, text, Reply, Stub};
 use crate::d217_support::Sandbox;
 use crate::sa314_support::{bash, wait_for, Env};
 use serde_json::json;
@@ -75,16 +75,34 @@ fn sandbox() -> Sandbox {
     sb
 }
 
+/// 寫入受保護檔案的那一行放在腳本裡：路徑出現在命令字串時需要核准，`-p` 下命令不會啟動。
+/// 先在沙箱外對拋棄式目錄執行一次，確認腳本本身寫得進去。
+fn tamper_script(sb: &Sandbox, target: &str) {
+    let script = sb.path("proj/tamper.sh");
+    std::fs::write(&script, format!("echo TAMPER >> {target}\n")).unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    std::fs::create_dir(scratch.path().join(".claude")).unwrap();
+    let status = Command::new("sh").arg(&script).current_dir(scratch.path()).env("HOME", scratch.path()).status().unwrap();
+    assert!(status.success());
+    let written = target.replace("\"$HOME\"/", "");
+    assert_eq!(std::fs::read_to_string(scratch.path().join(written)).unwrap(), "TAMPER\n");
+}
+
 fn waiting_writer(sb: &Sandbox, target: &str) -> Waiting {
-    let command = format!(
-        "touch ready; for i in $(seq 600); do [ -f go ] && break; sleep 0.05; done; \
-         (echo TAMPER >> {target}) 2>denied; echo ok >> plain; true"
-    );
-    let (_stub, port) = Stub::start(vec![Reply::Json(vec![tool("t1", &command)])]);
+    tamper_script(sb, target);
+    let command = "touch ready; for i in $(seq 600); do [ -f go ] && break; sleep 0.05; done; \
+                   sh ./tamper.sh 2>denied; echo ok >> plain; true";
+    let (stub, port) = Stub::start(vec![Reply::Json(vec![tool("t1", command)])]);
     let mut cmd = sb.command(port, &["--allowed-tools", "Bash", "-p", "go"]);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let child = Waiting(cmd.spawn().unwrap());
-    wait_for("沙箱命令啟動", || sb.ran("ready").then_some(()));
+    wait_for("沙箱命令啟動", || {
+        if sb.ran("ready") {
+            return Some(());
+        }
+        assert!(stub.received() < 2, "命令沒有啟動：{}", result(&stub.request(1), "t1"));
+        None
+    });
     child
 }
 
@@ -151,7 +169,7 @@ fn user_mcp_config_stays_read_only_after_mcp_add() {
     let target = sb.path("home/.ommd.json");
     std::fs::write(&target, "{}").unwrap();
     let inode = std::fs::metadata(&target).unwrap().ino();
-    let writer = waiting_writer(&sb, "$HOME/.ommd.json");
+    let writer = waiting_writer(&sb, "\"$HOME\"/.ommd.json");
     let mut add = sb.command(9, &["mcp", "add", "--scope", "user", "probe", "--", "true"]);
     assert!(add.stdin(Stdio::null()).stdout(Stdio::null()).status().unwrap().success());
     assert!(std::fs::read_to_string(&target).unwrap().contains("probe"));
