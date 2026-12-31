@@ -153,6 +153,14 @@ fn installed_plugins_are_announced_once_before_their_servers_start() {
     assert_eq!(s.pids().len(), 2);
 }
 
+/// 安裝這些外掛目錄；`--plugin-dir` 只能給一次，兩個外掛的情境用安裝的。
+fn install(sb: &Sandbox, dirs: &[String]) {
+    for dir in dirs {
+        let out = sb.command(1, &["plugin", "install", dir]).stdin(Stdio::null()).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 /// T11 第 1 組：兩個外掛完全相同只啟動一次；只改一個 `env` 值則兩次。
 #[test]
 fn plugins_deduplicate_only_when_env_also_matches() {
@@ -166,7 +174,8 @@ fn plugins_deduplicate_only_when_env_also_matches() {
         let dirs = [("one", s.entry()), ("two", other)].map(|(name, entry)| {
             plugin(&sb, name, name, json!({}), &[(".mcp.json", json!({"s": entry}))]).display().to_string()
         });
-        let out = run(&sb, &["--plugin-dir", &dirs[0], "--plugin-dir", &dirs[1]], Vec::new(), |_| {});
+        install(&sb, &dirs);
+        let out = run(&sb, &[], Vec::new(), |_| {});
         assert_eq!(s.pids().len(), expected, "{}", out.stderr);
     }
 }
@@ -196,7 +205,8 @@ fn remote_servers_deduplicate_by_url_only() {
             let entry = json!({"type": "http", "url": format!("http://127.0.0.1:{port}/{path}"), "headers": {"X-P": name}});
             plugin(&sb, name, name, json!({}), &[(".mcp.json", json!({"s": entry}))]).display().to_string()
         });
-        let out = run(&sb, &["--plugin-dir", &dirs[0], "--plugin-dir", &dirs[1]], Vec::new(), |_| {});
+        install(&sb, &dirs);
+        let out = run(&sb, &[], Vec::new(), |_| {});
         let from: BTreeSet<&str> = seen.lock().unwrap().iter().filter_map(|r| ["one", "two"].into_iter().find(|p| r.contains(&format!("x-p: {p}")))).collect();
         assert_eq!(from.len(), expected, "{}", out.stderr);
     }

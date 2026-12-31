@@ -68,7 +68,7 @@ fn recording(dir: &Path, extra_args: &[&str], env: Value, pipe: &str) -> Value {
     let stub = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sa305_mcp_server.py");
     let mut args = vec!["-c", &script, "sh"];
     args.extend(extra_args);
-    let mut all = json!({"Q_DIR": dir, "Q_STUB": stub, "STUB_PAGES": "[[\"ping\"]]"});
+    let mut all = json!({"Q_DIR": dir, "Q_STUB": stub, "STUB_PAGES": "[[\"ping\"]]", "STUB_LOG": dir.join("log")});
     all.as_object_mut().unwrap().extend(env.as_object().cloned().unwrap_or_default());
     json!({"command": "sh", "args": args, "env": all})
 }
