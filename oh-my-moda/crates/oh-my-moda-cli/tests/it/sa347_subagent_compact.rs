@@ -215,10 +215,12 @@ fn script_under_threshold() -> Vec<Value> {
     ]
 }
 
-/// 超限後重送：子代理第 2 次請求回 400（prompt is too long）→ 摘要 → 重送成功。
+/// 超限後重送：子代理讀檔後的請求回 400（prompt is too long）→ 摘要 → 重送成功。
+/// 先讀檔才有已回答的內容可以摘要；第一次請求就超限時沒有內容可壓縮。
 fn script_resend() -> Vec<Value> {
     vec![
         agent_call("SUB-GO", "general-purpose", 100),
+        read_call("big.txt", 100),
         http_error(400, "prompt is too long: 250000 tokens > 200000 maximum"),
         text("<summary>SUB-SUMMARY</summary>"),
         text("SUB-DONE"),
@@ -226,20 +228,14 @@ fn script_resend() -> Vec<Value> {
     ]
 }
 
-/// 摘要失敗：第 1 個摘要請求回 400（bad request）。
+/// 摘要失敗：摘要請求回 400（bad request）→ 子代理以錯誤結束 → 主對話收到錯誤後繼續。
 fn script_summary_failure() -> Vec<Value> {
     vec![
         agent_call("SUB-GO", "general-purpose", 100),
         read_call("big.txt", 168_000),
         http_error(400, "bad request"),
-        text("SUB-DONE"),
         text("MAIN-DONE"),
     ]
-}
-
-/// stream-json：與 script_ac310_23 相同。
-fn script_stream_json() -> Vec<Value> {
-    script_ac310_23()
 }
 
 /// 主對話自己壓縮的對照腳本（用於 stream-json 對照組）。
@@ -249,6 +245,11 @@ fn script_main_compacts() -> Vec<Value> {
         text("<summary>MAIN-SUMMARY</summary>"),
         text("MAIN-DONE"),
     ]
+}
+
+/// 請求最後一則訊息（主對話收到的工具結果）；不含系統提示與工具說明。
+fn last_message(request: &Value) -> String {
+    request["messages"].as_array().and_then(|m| m.last()).expect("messages").to_string()
 }
 
 #[test]
@@ -305,12 +306,16 @@ fn t3_resend_after_subagent_overflow() {
     let env = Env::new();
     let run = env.print("main question", &[], &[], script_resend());
     assert!(run.out.status.success(), "stderr: {}", stderr(&run));
-    assert_eq!(run.requests.len(), 5, "requests: {:?}", run.requests.len());
-    assert!(is_summary_request(&run.requests[2]), "request 2 is the summary: {:?}", run.requests[2]);
-    assert!(run.requests[3].to_string().contains("SUB-SUMMARY"), "request 3 contains SUB-SUMMARY: {:?}", run.requests[3]);
-    assert!(run.requests[4].to_string().contains("SUB-DONE"), "request 4 contains SUB-DONE: {:?}", run.requests[4]);
-    let out = format!("{}{}", stdout(&run), stderr(&run));
-    assert!(out.contains("SUB-DONE"), "output: {out}");
+    assert_eq!(run.requests.len(), 6, "main, sub read, sub overflow, sub summary, sub resend, main");
+    assert!(!is_summary_request(&run.requests[2]), "request 2 is the one that overflows: {:?}", run.requests[2]);
+    assert!(is_summary_request(&run.requests[3]), "request 3 is the summary: {:?}", run.requests[3]);
+    let resent = run.requests[4].to_string();
+    assert!(resent.contains("SUB-SUMMARY"), "request 4 contains SUB-SUMMARY: {resent}");
+    assert!(!resent.contains("main question"), "request 4 belongs to the subagent: {resent}");
+    let main = run.requests[5].to_string();
+    assert!(main.contains("main question") && !main.contains("SUB-SUMMARY"), "request 5 is the main request: {main}");
+    assert!(last_message(&run.requests[5]).contains("SUB-DONE"), "the main dialogue receives SUB-DONE: {main}");
+    assert!(stdout(&run).contains("MAIN-DONE"), "stdout: {}", stdout(&run));
 }
 
 #[test]
@@ -330,7 +335,7 @@ fn t4_disable_auto_compact_no_summary() {
     assert_eq!(run.out.status.code(), Some(0), "stderr: {}", stderr(&run));
     assert_eq!(run.requests.len(), 3, "no summary request with DISABLE_AUTO_COMPACT=1: {:?}", run.requests.len());
     assert!(!run.requests.iter().any(|r| is_summary_request(r)), "no summary request with DISABLE_AUTO_COMPACT=1");
-    let r2 = run.requests[2].to_string();
+    let r2 = last_message(&run.requests[2]);
     assert!(r2.contains("Prompt is too long"), "request 2 should contain Prompt is too long: {r2}");
     assert!(!r2.contains("/clear"), "request 2 should not contain /clear: {r2}");
     let out = stdout(&run);
@@ -342,11 +347,12 @@ fn t5_summary_failure_reports_error_but_continues() {
     let env = Env::new();
     let run = env.print("main question", &[], &[], script_summary_failure());
     assert_eq!(run.out.status.code(), Some(0), "stderr: {}", stderr(&run));
-    assert_eq!(run.requests.len(), 5, "requests: {:?}", run.requests.len());
-    assert!(!run.requests[3].to_string().contains("SUB-SUMMARY"), "request 3 should not contain SUB-SUMMARY: {:?}", run.requests[3]);
-    let out = format!("{}{}", stdout(&run), stderr(&run));
-    assert!(out.contains("automatic compaction failed"), "output: {out}");
-    assert!(out.contains("MAIN-DONE"), "output: {out}");
+    assert_eq!(run.requests.len(), 4, "main, sub read, sub summary, main");
+    assert!(is_summary_request(&run.requests[2]), "request 2 is the failed summary: {:?}", run.requests[2]);
+    assert!(run.requests[3].to_string().contains("main question"), "request 3 is the main request");
+    let result = last_message(&run.requests[3]);
+    assert!(result.contains("automatic compaction failed"), "the main dialogue receives the reason: {result}");
+    assert!(stdout(&run).contains("MAIN-DONE"), "stdout: {}", stdout(&run));
 }
 
 #[test]
@@ -356,7 +362,7 @@ fn t6_stream_json_no_compact_event_for_subagent() {
         "main question",
         &["--output-format", "stream-json", "--verbose", "--forward-subagent-text"],
         &[],
-        script_stream_json(),
+        script_ac310_23(),
     );
     assert!(run.out.status.success(), "stderr: {}", stderr(&run));
     let out = stdout(&run);
