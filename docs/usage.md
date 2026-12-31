@@ -237,7 +237,7 @@ ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、W
 
 > **已知限制（v0.8.0～v0.11.x，v0.12.0 起修正，尚未出版）：`--tools` 與 `--restricted` 不能限制工具。** 設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。v0.12.0 起工具限制在互動模式、`-p` 與子代理都生效；`--restricted` 只部分實作，仍不要當成安全限制使用（SA-017、SA-050）。
 
-v0.12.0 起（尚未出版），也可在啟動 ommd 的環境設 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用受限模式（等同 `--restricted`）；預設未啟用，只認 `1`，設定檔的 `env` 不能啟用或關閉。`OMMD_SIMPLE=1` 或 `CLAUDE_CODE_SIMPLE=1` 等同 `--bare`（裸模式：不自動載入指示檔，內建工具最多為 Bash、Read、Edit），預設未啟用。
+v0.12.0 起（尚未出版），也可在啟動 ommd 的環境設 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用受限模式（等同 `--restricted`）；預設未啟用，只認 `1`，設定檔的 `env` 不能啟用或關閉。`--bare` 是裸模式：不自動載入指示檔，內建工具最多為 Bash、Read、Edit；目前仍會啟動專案 `.mcp.json` 中已核准的伺服器（D-359）。`OMMD_SIMPLE=1` 或 `CLAUDE_CODE_SIMPLE=1` 目前不等同 `--bare`（D-358）：不自動載入指示檔，但工具清單不縮減，技能仍列出；需要裸模式請直接用 `--bare`。
 
 工具清單（v0.12.0 起，尚未出版）：
 
@@ -2123,7 +2123,7 @@ v0.12.0 起，`--remote-control` 伺服器也適用（D-229）：警告印在伺
 - 沙箱內的命令仍可能改寫 `rebase-merge/git-rebase-todo`，或建立新的巢狀 repo 並加入索引；之後在沙箱外執行 git 時，可能執行其中指定的程式。兩者擋不住，處理不信任的內容時，請見「Git 目錄」的防範說明。
 - 沙箱未啟用時，ommd 不會還原命令換掉的符號連結，也不處理這對下一個工作階段的影響，例如載入的設定檔或附加目錄的實際位置可能改變（D-226）。
 - v0.11.x 的限制：`allowWrite` 或 `permissions.additionalDirectories` 只要有一個路徑讀不到，沙箱內的命令就全部拒絕執行；途中的符號連結也會跟隨，可寫範圍可能落在預期以外的位置。請填寫實際路徑（D-237，v0.12.0 修正）。
-- 沙箱啟動失敗時，命令不會執行，但可能停到逾時才結束，也不說明原因。Linux 核心早於 5.3，或容器封鎖 `pidfd_open` 系統呼叫時可能發生。這是依程式碼判斷的結果，尚未實測（D-257）。
+- 沙箱啟動失敗時，命令不會執行，也不說明原因。Linux 核心早於 5.3，或容器封鎖 `pidfd_open` 系統呼叫時可能發生（D-257）。一般前景命令在 30 秒（預設）後會顯示「移到背景」，實際上沒有執行：`-p` 文字輸入約再等 10 分鐘才結束，互動模式不會自行結束，請停止該背景工作並檢查環境。以 `sleep` 開頭的命令或停用背景工作時，30 秒後回報逾時。專案目錄可能留下佔位檔（如 `ommd.json`、`.mcp.json`）。已以封鎖 `pidfd_open` 實測；舊核心未實測。
 
 （對應 SA-093 / REQ-073 / AC-073-01、04～08、14、41～44、D-141、D-142、D-226、D-227、D-237）
 
@@ -3458,7 +3458,7 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 >
 > v0.10.0 與更早的版本用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
-`ommd hooks` 列出支援的 hook 事件與其語義（v0.12.0 起共 10 個）。其他事件的 hook 不會執行，見「支援的 hook 事件」。
+`ommd hooks` 列出支援的 hook 事件與其語義（v0.12.0 起共 11 個）。其他事件的 hook 不會執行，見「支援的 hook 事件」。
 
 **Interrupt hook** 在執行中的 turn 被中斷時執行，每次中斷一次。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 hook；hook 的輸出與結束碼不影響結果。互動模式、`/goal` 迴圈與 `-p` 都適用。turn 正常完成時執行的是 `Stop` hook，不是 `Interrupt`；被中斷的 turn 不執行 `Stop` hook。
 
@@ -3620,6 +3620,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | 事件 | 觸發時機 |
 |---|---|
 | `SessionStart` | 會話開始、恢復或 `/clear` 之後，可附加內容（v0.12.0 起，尚未出版） |
+| `SessionEnd` | 會話結束時，可做清理工作（v0.12.0 起，尚未出版） |
 | `PreCompact` | 壓縮對話之前，可擋下壓縮或加入摘要指示（v0.12.0 起，尚未出版） |
 | `PreToolUse` | 執行工具之前，可擋下工具 |
 | `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
@@ -3630,12 +3631,12 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | `Interrupt` | 執行中的回合被中斷時 |
 | `UserPromptSubmit` | 使用者的訊息送給模型之前，可擋下或附加內容（v0.12.0 起，尚未出版） |
 
-**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如在 `SessionEnd` 設定清理工作，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
+**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如在 `Notification` 設定通知腳本，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
 
 v0.11.0 起，啟動時會列出不會執行的事件。每個設定檔的每個事件印一次，並附 hook 數量：
 
 ```
-warning: /home/me/.claude/settings.json: hooks.SessionEnd: ommd does not support this event; its hooks will not run (1 hook(s)).
+warning: /home/me/.claude/settings.json: hooks.Notification: ommd does not support this event; its hooks will not run (1 hook(s)).
 warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (possible typo); its hooks will not run (1 hook(s)). Did you mean "PreToolUse"?
 ```
 
@@ -3737,6 +3738,43 @@ hook 從 stdin 收到 `source`、`session_id`、`transcript_path`、`cwd`；會�
 - `-p` 每次執行只觸發一次，stream-json 輸入多則訊息時也相同。
 - 只支援 `command` hook；其他類型不執行，並印出警告。
 - 尚未支援：壓縮之後的觸發（`source` 為 `compact`）、`sessionTitle`、`initialUserMessage`、`watchPaths`、`reloadSkills` 與 `CLAUDE_ENV_FILE`。
+
+（對應 SA-346）
+
+### 會話結束時執行：`SessionEnd`（v0.12.0 起，尚未出版）
+
+會話結束時執行一次，適合清理暫存檔、記錄使用情況。`matcher` 比對 `reason`：
+
+| `reason` | 時機 |
+|---|---|
+| `clear` | `/clear`、`/reset`、`/new` |
+| `resume` | `/resume`、`/teleport` 換到另一個會話 |
+| `prompt_input_exit` | `/exit`、EOF、連按兩次 Ctrl+C 離開互動模式 |
+| `other` | `-p` 完成或失敗，含 stream-json 輸入 |
+
+```json
+{"hooks": {"SessionEnd": [{"matcher": "prompt_input_exit|other", "hooks": [
+  {"type": "command", "command": "./cleanup.sh", "timeout": 10}
+]}]}}
+```
+
+hook 從 stdin 收到 `reason`、`session_id`、`transcript_path`、`cwd`。`command` 與 HTTP hook 都支援。
+
+**時間預算**
+
+- 預設 1.5 秒。符合的 hook 設了 `timeout` 時，預算提高到其中最大的值，上限 60 秒。
+- 沒有設 `timeout` 的 hook 仍是 1.5 秒。
+- 外掛 hook 的 `timeout` 不提高預算。
+- 環境變數 `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`（毫秒）直接取代預算，不受 60 秒上限限制；沒有設 `timeout` 的 hook 也用這個值。
+- 多個 hook 同時執行。
+
+**輸出**
+
+- 不能擋下結束，也不改變結束碼。`systemMessage` 等輸出全部捨棄，`onFailure` 沒有作用。
+- 失敗、exit 2 與逾時只顯示原因：`-p` 印在 stderr，互動模式顯示在畫面上。
+- 互動模式切換會話時，按 Esc 會終止 hook，仍照常切換。
+
+不執行的情況：`/logout`（ommd 不會結束會話）、只執行本機指令（例如 `-p /context`）、切換失敗或取消、`/resume` 選到目前的會話、第 3 次 Ctrl+C 強制結束、SIGKILL。SIGTERM 與 SIGHUP 結束時目前也不執行。
 
 （對應 SA-346）
 
@@ -4018,6 +4056,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `SubagentStop` | 600 秒 | 印警告，允許結束 |
 | `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
 | `SessionStart` | 600 秒 | 顯示逾時，會話照常開始；`onFailure` 沒有作用 |
+| `SessionEnd` | 1.5 秒（見「會話結束時執行：`SessionEnd`」） | 顯示逾時，照常結束；`onFailure` 沒有作用 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 | `UserPromptSubmit` | 30 秒 | 顯示失敗，訊息照常送出；設 `"onFailure": "block"` 時擋下 |
 | `PermissionRequest` | 600 秒 | 照常詢問使用者，`-p` 照常拒絕；設 `"onFailure": "block"` 時拒絕 |

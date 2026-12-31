@@ -24,7 +24,7 @@
 ## 步驟
 
 1. 四個 commit 依規格順序，每個完成後通知 lead 審查，等待期間可接著做。第一個 commit 要連同「`path` 指向外部」與「`pattern` 指向外部」結果相同的測試一起送審。
-2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `D-392:` 開頭。
+2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `D-392:` 開頭。
 3. 測試一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>` 在 GitHub Actions 執行，項數要大於 0。本機不跑 `cargo test`、`cargo build`。
 4. 測試用隔離 HOME 與暫存目錄，外部檔案也放在暫存目錄內。
 5. 使用說明標「v0.12.0 起，尚未出版」，寫明不相容事項。做法記在 `<wt>/docs/notes/swe/D-392.md`。
@@ -37,3 +37,9 @@
 ### Lead 補充（2027-01-01）：併入 D-394
 
 `*.txt` 這類沒有目錄的樣式，在 Claude Code 會遞迴比對子目錄，ommd 不會。放在本單第二個 commit 之前，單獨一個 commit。遞迴後列舉的範圍變大，`HiddenPaths` 與讀取圍欄的測試要含子目錄中的 deny 檔案。細節以 sa 的補測為準，結果會寫在本單末尾。
+
+### Lead（2027-01-01）：sa 實測結果已寫入 REQ-250 FR-250-05-05（d66473482）
+
+- `*.txt` 會遞迴到任意深度、包含隱藏檔、不列目錄。
+- `deny Read` 的檔案要從結果濾掉；`path` 指向 deny 的目錄時直接拒絕。沙箱的 `denyRead` 不影響 Glob。
+- 與本單先前寫法不同時，以 REQ-250 為準。
