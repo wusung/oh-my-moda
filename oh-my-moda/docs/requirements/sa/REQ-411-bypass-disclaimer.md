@@ -43,7 +43,7 @@
 - FR-411-05：`-p`、stream-json、非 TTY、子代理、一般子命令不要求也不寫入（PM：非 TTY 視同 `-p`）。
 - FR-411-06：`--bg` 帶三個旗標任一且無有效同意 → exit 1、訊息照上（指令名改 ommd），不建紀錄與 worktree。
 - FR-411-07：`--bg` 僅由使用者層 `defaultMode` 要求 bypass 且無同意 → 啟動，忽略 bypass（落到未指定時的模式），在工作階段顯示上表提示。
-- FR-411-08：`respawn`／喚醒時重查；不通過 → exit 1、同訊息，工作階段不以 bypass 執行。
+- FR-411-08：`respawn`／喚醒時重查；不通過 → exit 1、同訊息，工作階段不以 bypass 執行。**lead 裁決（2027-01-01，OQ-2）：`respawn` 在停止舊行程之前檢查，不通過時保留舊行程（ommd 自訂，CC 是停掉舊行程；理由：避免工作中斷）。**
 - FR-411-09：bypass 停用、受限模式、root 拒絕時不顯示，走 REQ-019 既有拒絕。
 - FR-411-10：日後新增「會話中切到 bypass」的途徑時，切換點須查同意。
 
@@ -63,7 +63,7 @@
 - AC-411-08：`-p --dangerously-skip-permissions` → 無框、照常執行、設定未寫。
 - AC-411-09：`--bg` 三旗標各一例 → exit 1、無紀錄、`--worktree` 時無 worktree。對照：預置 `true` → 啟動。
 - AC-411-10：`--bg` 僅使用者 `defaultMode`、無同意 → 啟動、非 bypass、有提示。
-- AC-411-11：背景工作階段停止後移除鍵 → `respawn` exit 1。對照：不移除 → 成功。
+- AC-411-11：背景工作階段停止後移除鍵 → `respawn` exit 1。對照：不移除 → 成功。舊行程仍在執行時 `respawn` 被拒 → 舊行程仍在。
 
 ## 開放問題（預設即上文）
 
