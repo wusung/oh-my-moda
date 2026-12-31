@@ -20,6 +20,8 @@ use std::sync::LazyLock;
 static DEFINITION: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("ask_user_question/definition.json")).expect("definition.json"));
 
+pub(crate) const NAME: &str = "AskUserQuestion";
+
 pub struct AskUserQuestion;
 
 /// 顯示提問並等待作答，回傳給模型的文字。取消時結束回合，做法同 `ExitPlanMode` 的選單。
@@ -41,7 +43,7 @@ fn ask(input: &Input) -> io::Result<String> {
 #[async_trait]
 impl super::Tool for AskUserQuestion {
     fn name(&self) -> String {
-        "AskUserQuestion".to_string()
+        NAME.to_string()
     }
 
     fn description(&self) -> String {
