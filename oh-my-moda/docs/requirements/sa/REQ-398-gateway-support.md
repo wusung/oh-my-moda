@@ -99,3 +99,15 @@
 
 # 變更紀錄
 - 2026-12-31：初版（SA-372）。
+
+# CC 2.1.358 實測：非 Messages 請求的會話標頭（SA-372；sa 2027-01-01，`docs/architecture/SA-372/`）
+
+| 請求 | `X-Claude-Code-Session-Id` | `x-app` |
+|---|---|---|
+| `POST /v1/messages` | 帶 | 帶 |
+| `POST /v1/messages/count_tokens` | 帶 | 帶 |
+| `GET /v1/models`（`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`） | **不帶** | 不帶 |
+| `HEAD /api/hello` | 不帶 | 不帶 |
+
+`ANTHROPIC_CUSTOM_HEADERS` 的自訂標頭：`/v1/messages`、`count_tokens`、`/v1/models` 都帶。同一互動會話的值與 `/status` 的 Session ID 相同。派工取值「清單請求不送會話標頭」與 CC 一致。
+
