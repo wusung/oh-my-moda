@@ -25,19 +25,28 @@ fn subscribe() -> Value {
     json!({"server": "ev", "event": "build.finished", "arguments": {"branch_filter": "main"}, "description": "builds of main"})
 }
 
-/// 完成暖身訊息並送出第二則訊息；模型在這一則以 `input` 呼叫 `McpEvents`。
-/// 第 2 個請求是第二則訊息，第 3 個請求帶工具結果。
-fn session(args: &[&str], input: Value) -> Session {
+fn call(name: &str, input: Value) -> Value {
+    json!({"type": "tool_use", "id": "ev1", "name": name, "input": input})
+}
+
+/// 啟動互動會話並等 MCP 伺服器連上；`replies` 是模型依序的回覆。
+fn start(args: &[&str], replies: Vec<Value>) -> Session {
     let sb = Sandbox::new();
-    let call = json!({"type": "tool_use", "id": "ev1", "name": "McpEvents", "input": input});
-    let (stub, port) = Stub::start([text("WARM"), call, text("DONE")].map(|block| Reply::Sse(vec![block])).to_vec());
+    let (stub, port) = Stub::start(replies.into_iter().map(|block| Reply::Sse(vec![block])).collect());
     let config = sb.path("mcp.json");
     let server = json!({"command": "python3", "args": ["-I", SERVER, sb.path("tmp/ev.log")], "env": {}});
     std::fs::write(&config, json!({"mcpServers": {"ev": server}}).to_string()).unwrap();
     let mut cmd = sb.command(port, &[&["--interactive", "--mcp-config", config.to_str().unwrap()], args].concat());
     cmd.env("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1");
-    let mut s = Session { sb, stub, term: Term::spawn(cmd, (100, 40)) };
+    let s = Session { sb, stub, term: Term::spawn(cmd, (100, 40)) };
     s.wait_server("tools/list");
+    s
+}
+
+/// 完成暖身訊息並送出第二則訊息；模型在這一則以 `input` 呼叫 `McpEvents`。
+/// 第 2 個請求是第二則訊息，第 3 個請求帶工具結果。
+fn session(args: &[&str], input: Value) -> Session {
+    let mut s = start(args, vec![text("WARM"), call("McpEvents", input), text("DONE")]);
     s.term.send("warm\r");
     s.term.wait_done(1);
     s.term.send("go\r");
@@ -47,14 +56,33 @@ fn session(args: &[&str], input: Value) -> Session {
 /// 核准訂閱，等這個回合結束而且伺服器已收到訂閱。
 fn subscribed() -> Session {
     let mut s = session(&[], subscribe());
-    s.wait_question();
-    s.term.send("1");
-    s.term.wait_done(2);
-    s.wait_server("events/stream");
+    s.approve();
     s
 }
 
 impl Session {
+    /// 核准第 2 個回合的訂閱，等回合結束而且伺服器已收到。
+    fn approve(&mut self) {
+        self.wait_question();
+        self.term.send("1");
+        self.term.wait_done(2);
+        self.wait_server("events/stream");
+    }
+
+    /// 送出斜線指令，等畫面出現它的結果。
+    fn command(&mut self, command: &str, shown: &str) {
+        self.term.send(&format!("{command}\r"));
+        self.term.wait(shown, |s| idle(s) && s.all().iter().any(|l| l.contains(shown)));
+    }
+
+    /// 開 `/tasks` 選單，對唯一的一項（事件訂閱）按 `x`，等確認選單。
+    fn stop_in_tasks(&mut self) {
+        self.term.send("/tasks\r");
+        self.term.wait("/tasks 選單", |s| s.all().iter().any(|l| l.contains("[訂閱中] builds of main")));
+        self.term.send("x");
+        self.term.wait("確認選單", |s| s.all().iter().any(|l| l.contains("停止事件訂閱？builds of main")));
+    }
+
     /// 伺服器的紀錄，依序。
     fn log(&self) -> Vec<Value> {
         let log = std::fs::read_to_string(self.sb.path("tmp/ev.log")).unwrap_or_default();
@@ -177,4 +205,72 @@ fn d098_clear_ends_the_subscription() {
     let request = s.stub.request(4).to_string();
     assert!(request.contains("again") && !request.contains("EVENT-SENTINEL"), "{request}");
     assert!(!request.contains("Subscription stopped"), "{request}");
+}
+
+/// 停止本身不送請求：第 4 個請求就是下一則訊息，原因附在其中。
+#[test]
+fn d098_tasks_stops_a_subscription() {
+    crate::isolated::isolated!();
+    let mut s = subscribed();
+    s.stop_in_tasks();
+    s.term.send("\r");
+    s.term.wait("停止結果", |s| idle(s) && s.all().iter().any(|l| l.contains("已停止事件訂閱：builds of main")));
+    s.wait_server("notifications/cancelled");
+    s.term.send("again\r");
+    let request = s.stub.request(4).to_string();
+    assert!(request.contains("again") && request.contains("[Subscription stopped: the user stopped it]"), "{request}");
+}
+
+#[test]
+fn d098_tasks_cancel_keeps_the_subscription() {
+    crate::isolated::isolated!();
+    let mut s = subscribed();
+    s.stop_in_tasks();
+    s.term.send("\x1b[B");
+    s.term.send("\r");
+    s.term.wait("取消結果", |s| idle(s) && s.all().iter().any(|l| l.contains("已取消，未停止訂閱。")));
+    s.tell_server("push");
+    let request = s.stub.request(4).to_string();
+    assert!(request.contains("EVENT-SENTINEL"), "{request}");
+}
+
+/// 以 bypass 啟動、切到 default 核准訂閱，再經計畫模式以選單的 `choice`（含 `label`）離開。
+fn leave_plan_mode(choice: &str, label: &str) -> Session {
+    let plan = call("ExitPlanMode", json!({"plan": "P"}));
+    let replies = vec![text("WARM"), call("McpEvents", subscribe()), text("DONE"), plan, text("LEFT")];
+    let mut s = start(&["--permission-mode", "bypassPermissions"], replies);
+    s.command("/permission-mode default", "Permission mode set to");
+    s.term.send("warm\r");
+    s.term.wait_done(1);
+    s.term.send("go\r");
+    s.approve();
+    s.command("/plan", "Enabled plan mode");
+    s.term.send("leave\r");
+    let option = format!("{choice}. {label}");
+    s.term.wait(&option, |s| s.all().iter().any(|l| l.contains(&option)));
+    s.term.send(choice); // 數字鍵直接選定
+    s.term.wait_done(3);
+    s
+}
+
+#[test]
+fn d098_switching_to_bypass_stops_subscriptions() {
+    crate::isolated::isolated!();
+    let s = leave_plan_mode("3", "accept-bypass");
+    let request = s.stub.request(5).to_string();
+    let reason = "[Subscription stopped: the session has switched to a mode that bypasses permissions, and it was approved under one that asks.]";
+    assert!(request.contains(reason), "{request}");
+    s.wait_server("notifications/cancelled");
+}
+
+/// 對照：只有選項不同。
+#[test]
+fn d098_switching_to_manual_keeps_subscriptions() {
+    crate::isolated::isolated!();
+    let s = leave_plan_mode("2", "accept-manual");
+    let request = s.stub.request(5).to_string();
+    assert!(!request.contains("Subscription stopped"), "{request}");
+    s.tell_server("push");
+    let request = s.stub.request(6).to_string();
+    assert!(request.contains("EVENT-SENTINEL"), "{request}");
 }
