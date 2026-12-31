@@ -158,3 +158,27 @@ High，開放線 v0.11.0，M。排在 D-181 合入 main 之後（同一塊顯示
 - 2026-12-23：初版（SA，D-184）。
 - 2026-12-23：依 lead 要求補截斷細節與金鑰不遮蔽（FR-307-07、14，AC-307-18，CC 實測）。
 - 2026-12-23：PM 採用（93b73a206）。補 FR-307-15、AC-307-19～22：整個提示超過 1,500 行時警告；`bash` 的捲動提示行不重印指令。
+
+## D-400：WebFetch 詢問畫面的主機顯示（sa 2027-01-01，CC 2.1.358 PTY 實測）
+
+證據：`docs/architecture/D-400/`。畫面由上而下：
+
+```
+ Fetch
+ Claude wants to fetch content from <主機>
+╌╌╌
+ url: <完整網址>
+ prompt: <prompt>
+╌╌╌
+ Do you want to allow Claude to fetch this content?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for <主機>
+   3. No, and tell Claude what to do differently
+```
+
+- 主機在標題 `Fetch` 下一列，文字 `Claude wants to fetch content from <主機>`（**不是**預設的 `Fetch from <主機>`）。
+- `<主機>` 不含 userinfo 與埠（`user@sub.example.com:8443` → `sub.example.com`）；IP 照原樣；punycode 不解碼。
+- 長網址（80 欄）：主機列在網址之上，仍看得到；`url:` 另起行、以左框線換行。
+- AC-307-D400：三例（一般、含 userinfo 與埠、超長網址 80 欄）詢問框第二列與選項 2 的主機如上。對照：只改網址主機 → 兩處跟著改。
+- 未測：IPv6、超過畫面高度的網址、互動 auto 模式下的詢問。
+
