@@ -31,6 +31,7 @@ mod d059_plans_dir_default;
 mod d060_max_tokens;
 mod d064_default_model;
 mod d079_mcp_preserve_entries;
+mod d080_mcp_refusals;
 mod d084_subagent_tools;
 mod d088_background_review;
 mod d089_thinking;
