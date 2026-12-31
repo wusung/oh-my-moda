@@ -102,8 +102,8 @@ const DATA_SUBDIRS: [&str; 3] = [TRANSCRIPTS_DIR, TASKS_DIR, FILE_HISTORY_DIR];
 
 /// Entry point for the `purge` subcommand.
 pub(crate) fn run(args: PurgeArgs) {
-    // D-402：刪除目標由 `HOME` 組成，不得退回其他目錄。通過後其他的 `dirs::home_dir()` 是同一個值。
-    let home = home::purge_home(std::env::var_os("HOME")).unwrap_or_else(|e| {
+    // D-402：刪除目標由家目錄組成。
+    let home = home::purge_home().unwrap_or_else(|e| {
         eprintln!("Error: {e}; nothing was deleted");
         std::process::exit(1);
     });
