@@ -163,3 +163,5 @@ pm 判定 D-107 證據不足，請在目前這一項做完後補：
 78 支由您與 rel-triage 分擔：您做權限、沙箱、信任相關的，其餘由 rel-triage 修改，清單寫在 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-summary-20261231-rel-triage.md` 最後。同一支腳本只由一方修改。
 
 - qa 進度：SA-118 重驗 FAIL（3 項皆條文衝突，待 PM 判定，cea82b04e，已通知 pm、rel-triage，部署 9e9f5210c）。下一項 D-053。
+
+- qa 進度（PM 加派四項）：SA-010（AC-010-02、10）重驗 PASS（待 PM 判定，255c18d5c，已通知 pm，部署 9e9f5210c）。下一項 SA-239。
