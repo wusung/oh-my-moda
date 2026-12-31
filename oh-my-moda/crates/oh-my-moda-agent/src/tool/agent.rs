@@ -22,6 +22,7 @@ use anyhow::{Error, Result};
 mod child_model;
 mod depth;
 mod listing;
+mod shared_types;
 mod parent_mode;
 mod parent_model;
 
@@ -492,7 +493,7 @@ impl AgentTool {
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
             crate::subagent::startup::apply(&mut exec_agent, &def, &settings);
         }
-        exec_agent.subagent_manager = self.subagent_manager.clone();
+        exec_agent.share_subagent_types(&self.subagent_manager);
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
         exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);

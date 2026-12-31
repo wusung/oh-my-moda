@@ -243,6 +243,7 @@ mod d318_skill_load;
 mod d320_slash_skills;
 mod d325_resize_enter;
 mod d329_damaged_registry;
+mod d331_nested_agents;
 mod d330_providers;
 mod d330_repo_limits;
 mod d330_routing;
