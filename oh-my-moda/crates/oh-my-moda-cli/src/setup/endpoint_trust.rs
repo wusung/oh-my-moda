@@ -15,24 +15,23 @@ pub(crate) fn exit_if_blocked(settings: &Settings) {
     }
 }
 
-/// `-p` 的用量指令（`/usage`、`/cost`、`/stats` 與其期間參數）：在本機處理，不送模型請求。
-pub(crate) fn is_local_print(input: &str, output_format: &str) -> bool {
-    output_format == "text" && crate::commands::usage::parse_slash(input).is_some()
-}
-
 /// 互動模式與 `-p` 啟動時的檢查；不使用模型的模式略過。
 pub(crate) fn check_session_start(args: &Args) {
     let prompt = args.prompt.join(" ");
     let commands = args.print && !args.disable_slash_commands;
-    let local_command = commands && is_local_print(prompt.trim(), &args.output_format);
     // 一定不會送給模型的指令。不去掉前面的空白：`"  /help"` 是一般訊息，會送給模型。
     // 「尚未支援的名稱」可能被使用者同名的技能蓋過而送出，不在此放行。
     let unavailable = commands
         && !args.run
         && args.output_format != "stream-json"
         && registry::from_prompt(&prompt).is_some_and(|c| c.print == PrintKind::Unavailable);
+    // 在本機回答、不送模型。`stream-json` 的訊息可能來自 stdin，不在此放行。
+    let local = commands
+        && !args.run
+        && args.output_format != "stream-json"
+        && registry::answers_locally(&prompt);
     let no_model = args.startup_download || args.ide || args.vscode_insiders;
-    if no_model || local_command || unavailable {
+    if no_model || unavailable || local {
         return;
     }
     // 警告由之後的正式載入印出，這裡不重複。
