@@ -9,7 +9,7 @@ use std::process::Stdio;
 
 const DEFERRED: &str = "Hook deferred tool bash: deferred tool calls are not supported yet";
 const WARNING: &str = "\"defer\" is not supported in interactive mode";
-const BYPASS: &str = "--dangerously-skip-permissions";
+const BYPASS: &[&str] = &["--permission-mode", "bypassPermissions"];
 
 /// 輸入含 `only` 的呼叫回 `decision`（`None` 為沒有輸出）；輸出另存 `hook.log`。
 fn sandbox(decision: Option<&str>, only: &str, allow: &[&str]) -> Sandbox {
@@ -44,7 +44,7 @@ fn one_touch() -> Vec<Vec<Value>> {
 fn d406_print_refuses_under_bypass() {
     for (decision, ran) in [(Some("defer"), false), (None, true)] {
         let sb = sandbox(decision, "touch", &[]);
-        let stub = print(&sb, &[BYPASS], one_touch());
+        let stub = print(&sb, BYPASS, one_touch());
         assert_eq!(sb.ran("ran"), ran, "{decision:?}");
         let result = result(&stub.request(2), "t1");
         assert_eq!(result.contains(DEFERRED), !ran, "{result}");
@@ -69,7 +69,7 @@ fn d406_print_refuses_only_the_deferred_call_of_a_batch() {
     for (decision, first_ran) in [(Some("defer"), false), (None, true)] {
         let sb = sandbox(decision, "first", &[]);
         let batch = vec![bash("t1", "touch first"), bash("t2", "touch second")];
-        print(&sb, &[BYPASS], vec![batch, vec![text("done")]]);
+        print(&sb, BYPASS, vec![batch, vec![text("done")]]);
         assert_eq!((sb.ran("first"), sb.ran("second")), (first_ran, true), "{decision:?}");
     }
 }
@@ -81,7 +81,7 @@ fn d406_print_refuses_inside_a_subagent() {
         let agent = json!({"type": "tool_use", "id": "a1", "name": "Agent",
             "input": {"description": "probe", "prompt": "run it", "subagent_type": "general-purpose"}});
         let replies = vec![vec![agent], vec![bash("t1", "touch ran")], vec![text("child done")], vec![text("done")]];
-        let stub = print(&sb, &[BYPASS], replies);
+        let stub = print(&sb, BYPASS, replies);
         assert_eq!(sb.ran("ran"), ran, "{decision:?}");
         let child = result(&stub.request(3), "t1");
         assert_eq!(child.contains(DEFERRED), !ran, "{child}");
@@ -94,7 +94,7 @@ fn d406_piped_input_without_print_refuses() {
     for (decision, ran) in [(Some("defer"), false), (None, true)] {
         let sb = sandbox(decision, "touch", &[]);
         let (stub, port) = Stub::start(vec![Reply::Sse(vec![bash("t1", "touch ran")]), Reply::Sse(vec![text("done")])]);
-        let mut cmd = sb.command(port, &[BYPASS, "--interactive"]);
+        let mut cmd = sb.command(port, &[BYPASS, &["--interactive"]].concat());
         cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
         let mut child = cmd.spawn().unwrap();
         child.stdin.take().unwrap().write_all(b"go\n").unwrap();
