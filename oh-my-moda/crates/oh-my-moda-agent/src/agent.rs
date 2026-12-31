@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, AskUserQuestion, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use crate::tool::bash::sandbox_status;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
@@ -152,6 +152,7 @@ pub(crate) fn get_ommd_default_tools(
     // -p（OMMD_NONINTERACTIVE=1）／非互動段不註冊 EnterPlanMode／ExitPlanMode，對齊 Claude Code：
     // CC 2.1.353 在 -p 下不提供這兩個工具（D-065；REQ-203 FR-203-07／10、AC-203-02 非互動段）。
     if !is_non_interactive() {
+        tools.push(Arc::new(AskUserQuestion));
         tools.push(Arc::new(EnterPlanMode::new(plan_mode.clone())));
         tools.push(Arc::new(ExitPlanMode::new(
             Arc::clone(&settings),
@@ -174,6 +175,7 @@ fn get_tools_by_names(
     for name in tool_names {
         let tool: Option<Arc<dyn Tool>> = match oh_my_moda_config::tool_names::canonical(name).as_str() {
             // 與預設集合相同：非互動（-p）不提供計畫模式工具（D-065）。
+            "askuserquestion" if !is_non_interactive() => Some(Arc::new(AskUserQuestion)),
             "enterplanmode" if !is_non_interactive() => Some(Arc::new(EnterPlanMode::new(plan_mode.clone()))),
             "exitplanmode" if !is_non_interactive() => Some(Arc::new(ExitPlanMode::new(
                 Arc::clone(&settings),
@@ -451,7 +453,7 @@ impl Agent {
             // Execute the prompt to get the subagent's output
             let agent_output =
                 crate::subagent::preload::run_delegated(&exec_agent, queued_prompt.to_string()).await?;
-            eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
+            oh_my_moda_config::terminal_output::print(|| eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output)));
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
@@ -468,7 +470,7 @@ impl Agent {
             }));
         }
 
-        eprintln!("forward_subagent returning: {:?}", result);
+        oh_my_moda_config::terminal_output::print(|| eprintln!("forward_subagent returning: {:?}", result));
         Ok(result)
     }
 
@@ -532,7 +534,7 @@ impl Agent {
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, settings);
         exec_agent.plan_mode = self.plan_mode.clone(); // D-313：與父會話共用權限模式
-        exec_agent.strip_plan_mode_tools(); exec_agent.claude_md.omit_memory(); // D-313：subagent 不得改變父會話的模式；SA-178：子代理不帶入 MEMORY.md
+        exec_agent.strip_main_session_tools(); exec_agent.claude_md.omit_memory(); // D-313：subagent 不得改變父會話的模式；SA-178：子代理不帶入 MEMORY.md
         exec_agent.share_subagent_types(&self.subagent_manager); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
@@ -709,7 +711,7 @@ impl Agent {
                 .invoke(serde_json::json!({ "conversation": conversation }))
                 .await
             {
-                eprintln!("warning: memory capture failed: {}", e);
+                oh_my_moda_config::terminal_output::print(|| eprintln!("warning: memory capture failed: {}", e));
             }
         }
         result

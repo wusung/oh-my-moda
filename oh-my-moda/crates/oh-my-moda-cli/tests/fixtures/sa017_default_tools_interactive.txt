@@ -1,4 +1,5 @@
 Agent
+AskUserQuestion
 EnterPlanMode
 EnterWorktreeTool
 ExitPlanMode

@@ -15,7 +15,7 @@ impl AgenticLoop {
         let input = PreCompactInput { session: session.input(), trigger, custom_instructions: custom };
         let outcome = self.hooks.run_pre_compact(input).await;
         for warning in &outcome.warnings {
-            eprintln!("{}", strip_terminal_controls(warning));
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{}", strip_terminal_controls(warning)));
         }
         for failure in &outcome.failures {
             self.note_compact_hook(failure);
@@ -37,7 +37,7 @@ impl AgenticLoop {
         } else if self.tool_events_visible() {
             tool_render::render_hook_note(&text);
         } else {
-            eprintln!("ommd: {text}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: {text}"));
         }
     }
 }

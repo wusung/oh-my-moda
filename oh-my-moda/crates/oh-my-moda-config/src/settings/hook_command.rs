@@ -89,11 +89,9 @@ impl<'de> Deserialize<'de> for HookTimeout {
     }
 }
 
-/// 載入時的欄位警告：`timeout` 與 `args`。
+/// 合併後的欄位警告：`args`。`timeout` 的警告要附檔案路徑，由 `HookLayers::apply` 逐檔產生。
 pub(super) fn field_warnings(hooks: &HooksSettings) -> Vec<String> {
-    let mut out = timeout_warnings(hooks);
-    out.extend(args::warnings(hooks));
-    out
+    args::warnings(hooks)
 }
 
 /// 每個不合法的 `timeout` 一行警告（依事件名排序）。

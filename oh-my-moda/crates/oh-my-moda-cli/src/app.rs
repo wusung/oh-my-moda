@@ -656,6 +656,7 @@ pub(crate) async fn async_main(mut args: Args) {
     if args.teleport.is_some()
         && resolved_session.is_some()
         && args.prompt.is_empty()
+        && !args.print
         && !io::stdin().is_terminal()
     {
         let id = resolved_session.unwrap();

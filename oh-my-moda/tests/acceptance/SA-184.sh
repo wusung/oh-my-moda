@@ -7,6 +7,11 @@
 # 金鑰：全部為 *184 字樣的假值；每個 ommd 呼叫以 env -i 清空環境；不讀取、不印出真實金鑰。
 # stub、PTY 驅動、紀錄查詢都由本腳本在沙盒內產生（$SB/SA-184-w）。
 set -u
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 SB=${1:?沙盒路徑}; BIN=${2:-ommd}
 cd "$SB" || exit 2
 ulimit -f 20480
@@ -280,12 +285,17 @@ python3 -I "$W/mktool.py" "$W/tool17a.json" "$W/env17a.txt"
 python3 -I "$W/mktool.py" "$W/tool17b.json" "$W/env17b.txt"
 
 python3 -I "$W/stub.py" "$P1" "$L1" "$MODELS" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 python3 -I "$W/stub.py" "$P2" "$L2" "$MODELS" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 python3 -I "$W/stub.py" "$P3" "$L3" "$MODELS" "$W/tool17a.json" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 python3 -I "$W/stub.py" "$P5" "$L5" "$MODELS" "$W/tool17b.json" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 HAVE4000=0
 if python3 -I -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1",4000))' 2>/dev/null; then
   python3 -I "$W/stub.py" 4000 "$L4" "$MODELS" >/dev/null 2>&1 &
+  QA_PIDS+=($!)
   HAVE4000=1
 fi
 for p in "$P1" "$P2" "$P3" "$P5" $([ "$HAVE4000" = 1 ] && echo 4000); do

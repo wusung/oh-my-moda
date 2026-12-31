@@ -497,7 +497,7 @@ fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
     }
     {
         let mut agent = ctx.agent.lock().expect("agent lock poisoned");
-        agent.teleport_origin = agent.teleport_current;
+        agent.teleport_origin = agent.teleport_current.or(ctx.current.id); // 一般啟動時記住目前會話
         agent.teleport_current = Some(id);
         agent.teleport_mode = true;
     }

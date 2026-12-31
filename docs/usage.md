@@ -235,7 +235,10 @@ Type "y 1" to run it once or "n 1" to refuse.
 （對應 SA-395 / REQ-047）
 
 ### --teleport <SESSION-ID>
-`--teleport [會話 ID 或名稱]` 恢復本機既有的會話並進入傳送模式；省略值時恢復最近的會話，找不到時以錯誤結束。
+載入本機既有的會話（會話 ID 或名稱；不帶值時載入最近使用的），不建立新會話；找不到時以錯誤結束。
+
+- 互動模式：`/teleport <session-id>` 切換到另一個會話，`/teleport` 返回切換前的會話。連續切換時返回前一個。（v0.12.0 起一般啟動也能返回，尚未出版）
+- `ommd -p --teleport <session-id>` 以該會話的歷史送出請求（v0.12.0 起，尚未出版）。沒有 `-p`、沒有提示詞且 stdin 不是終端時，只印提示後結束。
 （對應 SA-053）
 
 ### 預設工具集
@@ -632,6 +635,27 @@ ommd --help | sed -n '/PLAN MODE/,/^$/p'
 
 （對應 SA-203）
 
+### 模型提問：`AskUserQuestion`（v0.12.0 起，尚未出版）
+
+互動模式中，模型需要你決定時會顯示提問，一次 1～4 題，每題 2～4 個選項，也可以自己輸入答案。作答後模型繼續原本的工作。
+
+| 按鍵 | 作用 |
+|---|---|
+| ↑、↓ | 移動 |
+| 數字鍵 | 單選：選定並完成這一題；多選：切換該項 |
+| Enter | 單選：選定；多選：切換游標所在的項目，在 `Submit`／`Next` 列時完成這一題 |
+| Space | 多選：切換游標所在的項目 |
+| 直接輸入文字 | 填入最後一列的自訂答案，按 Enter 送出；多選時按 Enter 移到 `Submit`／`Next` 列 |
+| ←、→ | 多題時切換題目；自訂答案有文字時移動文字游標 |
+| Esc、Ctrl+C、Ctrl+D | 取消並中斷這一回合，不送出答案 |
+
+- 多題時最後有審閱頁，列出全部答案，選 `Submit answers` 才送出。沒有作答的題目不會告訴模型你的選擇。
+- 不需要權限核准，計畫模式也能使用。不想被提問時，在 `permissions.deny` 加入 `AskUserQuestion`。
+- `PreToolUse`、`PostToolUse` hook 的 `matcher` 可寫 `AskUserQuestion`。
+- `-p` 與子代理不提供這個工具。
+
+（對應 SA-187）
+
 ### --vscode-insiders 旗標（對應 SA-222）
 
 ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
@@ -977,7 +1001,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 ```
 
 - **工作中輸入**：模型工作時可以直接打字，沒按 Enter 的字留在輸入列。按 Enter 的訊息在這一輪結束後送出：v0.10.x 每一行各成一個回合；v0.11.0 起見「工作中排隊訊息」。
-- **貼上多行**：內容留在輸入列，按 Enter 才一次送出，輸入列會往上長高。終端須支援 bracketed paste。v0.12.0 起，超過 800 字元或 3 行的貼上顯示為 `[Pasted text #N +M lines]`，N 是本次 session 內每次貼上各自唯一的編號（同內容的兩次貼上是 #1、#2）；逐行模式下貼上後按 Enter 之前不會送出（SA-201）。
+- **貼上多行**：內容留在輸入列，按 Enter 才一次送出，輸入列會往上長高。終端須支援 bracketed paste。v0.12.0 起，超過 800 字元或 3 行的貼上顯示為 `[Pasted text #N +M lines]`，N 是本次 session 內每次貼上各自唯一的編號（同內容的兩次貼上是 #1、#2）；逐行模式下貼上後按 Enter 之前不會送出（SA-201）。貼上快取遺失時，`/` 與 `!` 命令不執行，原文留在輸入列；整行輸入模式留不住，改印「命令未執行」與原文。
 - **Ctrl+C（v0.12.0 起）**：輸入列有內容時，只清空輸入，不計入結束次數。輸入列是空的時，第一次顯示 `Press Ctrl-C again to exit`，再按一次結束。模型工作中按 Ctrl+C 仍是中斷這一輪。
 - **Ctrl+D（v0.12.0 起）**：輸入列是空的時，第一次只顯示 `Press Ctrl-D again to exit`，800 毫秒內再按一次才結束；超過 800 毫秒再按只會再次提示。輸入列有內容時 Ctrl+D 沒有作用。終端真正關閉（EOF、HUP）仍立即結束。
 - **未支援的按鍵（v0.12.0 起）**：自己打的 Tab 不會成為文字；方向鍵與 Esc 會被完整讀取並丟棄，不會在輸入列留下 `[A` 之類的字元。貼上內容中的 Tab 保留。
@@ -1591,6 +1615,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 讀取與搜尋：`read`、`glob`、`grep`
 - 待辦清單：`todowrite`
 - 計畫模式：`EnterPlanMode`、`ExitPlanMode`（提交計畫時，由計畫核准畫面決定）
+- 提問：`AskUserQuestion`（v0.12.0 起，尚未出版），見「模型提問」
 - 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
 - worktree（v0.11.0 起）：`EnterWorktree`、`ExitWorktree`。進入 `.claude/worktrees/` 以外的 worktree、捨棄變更時仍需核准，見「worktree 存取隔離工具」
 
@@ -1929,7 +1954,7 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
   - 因權限而無法還原的連結會印在 stderr；恢復權限後，由下一個沙箱命令或下次啟動的 ommd 還原。
   - 請不要在沙箱命令執行期間自行修改這些連結，結束時會被改回原狀。
   - 登記資料存在 `~/.local/state/ommd/sandbox/`，沙箱內看不到。其中的 `links.json` 損毀時，沙箱內的命令一律不執行，錯誤訊息會說明處理方式。`~/.local` 等途中的目錄若缺少擁有者的權限，使 ommd 讀不到登記，ommd 會自動補回。工作目錄位於家目錄，且 `~/.local` 等途中的目錄是符號連結時，命令也不執行。
-- 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。
+- 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。v0.12.0 起（尚未出版），多個沙箱命令重疊執行時也不再留下空的 `.claude` 目錄；檔案系統不支援擴充屬性（xattr）時仍可能留下。
 
 #### 憑證位置
 
@@ -3623,6 +3648,7 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 - `PreToolUse` 的 hook 無法載入且同檔有 `permissions` 時，同檔的 `permissions` 不套用並標記 fail-closed（見「各層 hook 的合併與停用」）。
 - 找不到執行檔或沒有執行權限時，只在啟動時警告，hook 本身仍載入，執行時的處理不變（PreToolUse 失敗預設放行，設 `"onFailure": "block"` 時阻擋）。
+- 只有以 `/` 開頭的執行檔會在啟動時檢查是否存在；相對路徑（`./x.sh`）與 `bash /路徑/x.sh` 不檢查，執行時才會顯示失敗。
 
 ### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
 
@@ -4470,7 +4496,7 @@ ommd -p "hi"
 - 舊名 `ANTHROPIC_BETAS` 為後備，同時設時以 `OMMD_BETAS` 為準，並印出一次棄用警告。
 - 合併成一個 `anthropic-beta` 標頭。`OMMD_CUSTOM_HEADERS` 也設了 `anthropic-beta` 時，以自訂標頭為準。
 - ommd 不檢查名稱是否為真實存在的 beta；端點拒絕時照現有的 HTTP 錯誤顯示。
-- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 還沒實作，完成後再顯示。
+- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 目前不顯示這份清單。
 
 （對應 SA-022）
 
@@ -5241,7 +5267,7 @@ ommd --model other-model          # --model 優先
 
 > v0.8.0 候選版沒有 `--allowed-tools`、`--disallowed-tools`，使用時會顯示參數錯誤並結束。v0.9.0 起提供（SA-013）。
 
-> **已知限制（v0.8.0～v0.10.0，也適用於 `settings.json` 的 `permissions`）：Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界。** 使用這些版本時，`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。v0.11.0 起改為逐段比對，見 [Bash 的權限規則](#bash-的權限規則d-219)。
+> **已知限制（v0.8.0～v0.10.0，也適用於 `settings.json` 的 `permissions`）：Bash 的 `allow` 規則含萬用字元時，可能放行規則以外的命令；`deny` 規則也可能擋不住命令，不能當成安全邊界。** 使用這些版本時，`allow` 規則請寫完整命令，不要用萬用字元，也不要執行來路不明的內容；需要硬性限制時，請使用容器或獨立帳號。v0.11.0 起改為逐段比對，見 [Bash 的權限規則](#bash-的權限規則d-219d-220)。
 
 用工具規則放行或拒絕工具呼叫，對齊 Claude Code。別名為 `--allowedTools`／`--disallowedTools`；可重複指定；清單項目可用逗號或空白分隔，括號內的空白不會被切開。
 
@@ -5973,7 +5999,7 @@ ommd -p --permission-mode auto "整理測試"               # 由權限分類器
 - **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`**，命令與寫檔會直接執行。需要 plan 模式時，請移除這個已棄用的旗標；詳見「計畫模式（SA-203）」（D-162）。
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
-- 已知限制：v0.11.0 起，旗標被政策降級時會輸出警告；互動模式下的斜線命令處理器尚未套用這個旗標。
+- v0.11.0 起，旗標被政策降級時會輸出警告；互動模式的 `/permission-mode` 顯示與切換的是套用旗標後的模式。
 
 （對應 D-057）
 

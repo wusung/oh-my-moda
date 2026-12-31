@@ -186,3 +186,4 @@ graph LR
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）：補 `--help` 全文、CLI reference 與 headless 文件引文；黑箱實測 B01～B22（hooks 含 `--settings`／`--plugin-dir` 都不跑、權限規則照讀、工具上限 Bash/Edit/Read、CLAUDE.md 與專案 skills／命令／`.mcp.json` 不載入、`--plugin-dir`／`--add-dir` skills 照載、`CLAUDE_CODE_SIMPLE=1` 等效、背景工作關閉）；確認 ommd `--bare` 只省略 scratchpad 說明（`agent.rs:529`）、hooks 照常（`loop_.rs:237`）；新增 OQ-1～5。
 - 2026-12-20：PM 採用（cd7d4f53c），OQ 裁決寫入開放問題段；依 OQ-2 修訂 FR-021-01、AC-021-08／09（`OMMD_SIMPLE` 主變數＋`CLAUDE_CODE_SIMPLE`）；REQ-197 加註。
 - 2026-12-24：寫入 Lead 對 OQ-3、OQ-5 的裁決；FR-021-01 補 settings `env` 的規則與實測 B23，新增 AC-021-12～14；AC-021-07 的核准改放使用者層（SA）。
+- 2027-01-01（PM）：`--bare` 下是否執行 statusline 原條文未寫。裁決照 CC，由 sa 實測；測不到時預設不執行（與略過 hooks 一致）。缺口登錄 D-380。
