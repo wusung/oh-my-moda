@@ -3645,6 +3645,7 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 - `PreToolUse` 的 hook 無法載入且同檔有 `permissions` 時，同檔的 `permissions` 不套用並標記 fail-closed（見「各層 hook 的合併與停用」）。
 - 找不到執行檔或沒有執行權限時，只在啟動時警告，hook 本身仍載入，執行時的處理不變（PreToolUse 失敗預設放行，設 `"onFailure": "block"` 時阻擋）。
+- 只有以 `/` 開頭的執行檔會在啟動時檢查是否存在；相對路徑（`./x.sh`）與 `bash /路徑/x.sh` 不檢查，執行時才會顯示失敗。
 
 ### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
 
