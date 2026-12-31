@@ -1,0 +1,153 @@
+情境 bash，Claude Code 2.1.357
+REQUEST OTHER n=1
+REQUEST MAIN n=2
+REQUEST MAIN n=4
+REQUEST MAIN n=6
+REQUEST MAIN n=8
+REQUEST MAIN n=11
+--- 畫面：訊息清單（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}]]
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● done p1
+✻ Churned for 0s · done 3:28 PM
+❯ p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+  Ran 1 shell command
+● done p2
+✻ Sautéed for 0s · done 3:28 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the code and/or conversation to the point before…
+    p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A…
+    a.txt +1 -1
+    p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+    a.txt +1 -1
+  ❯ (current)
+  ↑/↓ to navigate · enter to continue · esc to cancel
+--- 畫面：動作（最後 26 列）
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● done p1
+✻ Churned for 0s · done 3:28 PM
+❯ p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+  Ran 1 shell command
+● done p2
+✻ Sautéed for 0s · done 3:28 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore to the point before you sent this message:
+  │ p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+  │ (4s ago)
+  The conversation goes back to before this message.
+  The code will be restored +1 -1 in a.txt.
+  ❯ 1. Restore code and conversation
+    2. Restore conversation
+    3. Restore code
+    4. Summarize from here
+    5. Summarize up to here
+    6. Never mind
+  ⚠ Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.
+  enter to confirm · esc to go back
+--- 畫面：動作之後（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}]]
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● done p1
+✻ Churned for 0s · done 3:28 PM
+❯ p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+  Ran 1 shell command
+● done p2
+✻ Sautéed for 0s · done 3:28 PM
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+--- 檔案：回到 p2 之前: a.txt='A1' mode=664; s.txt='S' mode=664
+--- 畫面：訊息清單（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}]]
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● done p1
+✻ Churned for 0s · done 3:28 PM
+❯ p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+  Ran 1 shell command
+● done p2
+✻ Sautéed for 0s · done 3:28 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the code and/or conversation to the point before…
+    p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A…
+    a.txt +1 -1
+    p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+    Code changes unknown
+  ❯ (current)
+  ↑/↓ to navigate · enter to continue · esc to cancel
+--- 畫面：動作（最後 26 列）
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● done p1
+✻ Churned for 0s · done 3:28 PM
+❯ p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+  Ran 1 shell command
+● done p2
+✻ Sautéed for 0s · done 3:28 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore to the point before you sent this message:
+  │ p1
+  │ [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}]]
+  │ (13s ago)
+  The conversation goes back to before this message.
+  The code will be restored +1 -1 in a.txt.
+  ❯ 1. Restore code and conversation
+    2. Restore conversation
+    3. Restore code
+    4. Summarize from here
+    5. Summarize up to here
+    6. Never mind
+  ⚠ Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.
+  enter to confirm · esc to go back
+--- 畫面：動作之後（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}]]
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● done p1
+✻ Churned for 0s · done 3:28 PM
+❯ p2 [["Bash",{"command":"echo SHELL > a.txt; echo S > s.txt","description":"x"}]]
+  Ran 1 shell command
+● done p2
+✻ Sautéed for 0s · done 3:28 PM
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+--- 檔案：回到 p1 之前: a.txt='A0' mode=664; s.txt='S' mode=664
