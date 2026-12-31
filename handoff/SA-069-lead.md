@@ -30,3 +30,7 @@ sa 已實測 Claude Code：訊息印在 stderr，stdout 是空的，結束碼 1�
 - 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。無前置，swe 名額空出即派。

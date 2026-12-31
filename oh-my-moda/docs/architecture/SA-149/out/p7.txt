@@ -1,0 +1,3 @@
+連發：回傳 80 成功 34 首個失敗 [(33, '[{"type": "text", "text": "{\\"success\\":false,\\"message\\":\\"Failed to send to beta: Too many messages to this session just now: 33 were sent recently and more would be dropped by its rate limit, so this one was not sent. Batch what remains into one message, or wait a little before sending more.\\"}"}]')] 失敗數 46
+B 模型實收 34
+B 畫面 []

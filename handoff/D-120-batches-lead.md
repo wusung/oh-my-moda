@@ -36,3 +36,13 @@
 ### Lead（2027-01-01）：批 2 指派給 swe-ommd
 
 **執行者：swe-ommd**。D-230 送審後接著做批 2（PTY，`pty.rs`），worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-120-b2-swe-20262801`。批 2 完成後再做批 4、5、3。
+
+### Lead 更正（2027-01-01）：批 3 的版本鎖定
+
+`Cargo.lock` 沒有進版控。改在 `Cargo.toml` 寫 `alacritty_terminal = "=0.25.1"`。
+
+## Reply
+
+### lead 稽核（2027-01-01）
+
+未結。分批派工進行中：PR #1131 有 `build-test`、`lint`、`windows-build` 三項失敗；批 2 worktree `D-120-b2-swe-20262801` 尚無 commit。

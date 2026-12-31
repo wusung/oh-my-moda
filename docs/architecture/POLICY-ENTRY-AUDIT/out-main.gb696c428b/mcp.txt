@@ -1,0 +1,6 @@
+情境 mcp，0.0.0-main.gb696c428b (oh my jet)
+沒有規則，預設模式：沒有執行；["Execute tool: mcp__p__act: Manual mode: per-call approval required — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without --permission-prompt-t
+allow：已執行；["{\"content\":[{\"text\":\"ok\",\"type\":\"text\"}]}"]
+bypass（對照）：已執行；["{\"content\":[{\"text\":\"ok\",\"type\":\"text\"}]}"]
+bypass＋deny mcp__p：沒有執行；["No such tool available: mcp__p__act. mcp__p__act is disabled for this session, in subagents as well as here."]
+allow＋deny mcp__p__act：沒有執行；["No such tool available: mcp__p__act. mcp__p__act is disabled for this session, in subagents as well as here."]

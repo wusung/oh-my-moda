@@ -1,86 +1,155 @@
 #!/usr/bin/env bash
-# 驗收腳本 D-158（REQ：無；驗收條件見 handoff/D-158-swe-20262763.md 需求段與 Lead 核對表；部署 ommd @ fc15f91c5）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 條件 (1)：舊檔 ~/.claude/mcp.json 同名條目不擋 `ommd mcp add -s user <名>`，只寫新檔、不動舊檔，提示與實際一致。
-# 條件 (2)：無 `type` 且有 `command` 的條目視為 stdio；list/get 顯示 stdio，健康檢查「可達」。
-# 條件 (3)：WSL 判斷不分大小寫（無 WSL 實機，環境限制，⏭）。
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
+# 驗收腳本 D-158（REQ：無；條件見 handoff/D-158-swe-20262763.md 需求段、handoff/D-158-recheck-qa.md）。
+# 條件 1：舊檔 ~/.claude/mcp.json 同名條目不擋 `ommd mcp add -s user <名>`，只寫新檔、不動舊檔，之後以新檔為準。
+# 條件 2：無 `type` 且有 `command` 的 user／local 條目視為 stdio，健康檢查「可達」。
+# 條件 3：WSL 判斷不分大小寫（無 WSL 實機，⏭；pm 已接受原始碼證據）。
+# 2027-01-01：改用 qa_lib.py（隔離 HOME、127.0.0.1 stub），不再經 moda_env.py。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+set -u; SB=$(cd "${1:?沙盒}" && pwd -P) || exit 2; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" D-158 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+import hashlib
 
-export HOME="$SB/D-158-home"; mkdir -p "$HOME"
-RUN=(python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN")
-MCP_SERVER="$HOME/minimal-mcp-server.py"
-NAME1="d158-existing"
-NAME2="d158-notype"
-
-# 產生最小 MCP stdio 伺服器（raw JSON lines，供健康檢查用；放在隔離 HOME 內，不碰真實 ~/.claude*）
-cat > "$MCP_SERVER" <<'PY'
-#!/usr/bin/env python3
-import sys, json
-def make_result(mid, result):
-    return json.dumps({"jsonrpc": "2.0", "id": mid, "result": result})
+# 假 MCP stdio 伺服器：argv[1]=標記檔（啟動即寫入引數），argv[2]=工具名
+SRV = ROOT + "/mcp-server.py"
+put(SRV, r'''import json, sys
+with open(sys.argv[1], "a") as f:
+    f.write(" ".join(sys.argv[2:]) + "\n")
 for line in sys.stdin:
-    line = line.strip()
-    if not line:
-        continue
     try:
-        msg = json.loads(line)
+        m = json.loads(line)
     except Exception:
         continue
-    mid = msg.get("id"); method = msg.get("method")
-    if method == "initialize":
-        print(make_result(mid, {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "minimal-test", "version": "1.0.0"}}), flush=True)
-    elif method == "server/discover":
-        print(make_result(mid, {}), flush=True)
-    elif method == "initialized":
+    mid, method = m.get("id"), m.get("method")
+    if mid is None:
         continue
+    if method == "initialize":
+        r = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "qa", "version": "1"}}
+    elif method == "tools/list":
+        r = {"tools": [{"name": sys.argv[2], "description": "qa", "inputSchema": {"type": "object"}}]}
     else:
-        print(make_result(mid, {}), flush=True)
+        r = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": r}), flush=True)
+''')
+
+
+def server(c, which):
+    """回傳 (command, args)：舊檔用 sh 包裝、新檔直接用 python3，command 與 args 都不同。"""
+    mark = "%s/%s.mark" % (c.d, which)
+    if which == "old":
+        return "/bin/sh", ["-c", "exec python3 %s %s tool_old --old-arg" % (shlex.quote(SRV), shlex.quote(mark))]
+    return "python3", [SRV, mark, "tool_new", "--new-arg"]
+
+
+def omm(c, *a, cwd=None):
+    p = subprocess.run(["timeout", "60", BIN, *a], cwd=cwd or c.proj, env=c.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return p.returncode, p.stdout.decode("utf-8", "replace")
+
+
+def marks(c):
+    return {w: os.path.exists("%s/%s.mark" % (c.d, w)) for w in ("old", "new")}
+
+
+def reset(c):
+    for w in ("old", "new"):
+        if os.path.exists("%s/%s.mark" % (c.d, w)):
+            os.remove("%s/%s.mark" % (c.d, w))
+
+
+def sha(p):
+    return hashlib.sha256(open(p, "rb").read()).hexdigest()
+
+
+def row(out, name):
+    return " | ".join(l.strip() for l in out.split("\n") if name in l)
+
+
+def session(c):
+    """-p 啟動一次，回傳 (rc, 第一個請求的工具名中含 mcp 的項目)。"""
+    n = len(c.reqs)
+    reset(c)
+    c.run("-p", "go")
+    tools = [t for t in (c.reqs[n]["tools"] if len(c.reqs) > n else []) if "mcp" in t]
+    return c.rc, tools
+
+
+def cond1(add):
+    tag = "c1new" if add else "c1old"
+    c = Case(tag)
+    oc, oa = server(c, "old")
+    old = c.home + "/.claude/mcp.json"
+    put(old, {"mcpServers": {"dup": {"command": oc, "args": oa}}})
+    before = sha(old)
+    if add:
+        nc, na = server(c, "new")
+        rc, out = omm(c, "mcp", "add", "-s", "user", "dup", "--", nc, *na)
+        newf = c.home + "/.claude.json"
+        ent = json.load(open(newf))["mcpServers"]["dup"] if os.path.exists(newf) else {}
+        check("1-add", rc == 0 and "只寫入新位置，舊檔不動" in out and "已新增（scope=user" in out and sha(old) == before and ent.get("command") == nc and ent.get("args") == na,
+              "舊檔同名下第一次 add：rc=%s 舊檔不變=%s 新檔 command=%s args 末項=%s；輸出=%s" % (rc, sha(old) == before, ent.get("command"), ent.get("args", [None])[-1], one(out, 400)))
+    reset(c)
+    rc_g, got = omm(c, "mcp", "get", "dup")
+    info("get-%s" % tag, "rc=%s %s" % (rc_g, one(got, 600)))
+    m_get = marks(c)
+    reset(c)
+    rc_l, lst = omm(c, "mcp", "list")
+    info("list-%s" % tag, "rc=%s %s" % (rc_l, one(lst, 600)))
+    m_list = marks(c)
+    rc_s, tools = session(c)
+    m_s = marks(c)
+    if add:
+        check("1-get", rc_g == 0 and "--new-arg" in got and "--old-arg" not in got and "python3" in got, "get 顯示新檔內容：含 --new-arg=%s、含 --old-arg=%s；健康檢查啟動=%s" % ("--new-arg" in got, "--old-arg" in got, m_get))
+        # list 只有命令欄、沒有引數：新檔命令 python3、舊檔命令 /bin/sh；並看健康檢查實際啟動哪一個
+        ln = row(lst, "dup")
+        check("1-list", rc_l == 0 and "python3" in ln and "/bin/sh" not in ln and "來源：舊檔" not in ln and m_list == {"old": False, "new": True}, "list 列：%s；健康檢查啟動=%s" % (ln, m_list))
+        check("1-session", rc_s == 0 and m_s == {"old": False, "new": True} and any("tool_new" in t for t in tools) and not any("tool_old" in t for t in tools),
+              "-p 啟動：標記 舊=%s 新=%s；模型工具=%s rc=%s" % (m_s["old"], m_s["new"], tools, rc_s))
+    else:
+        info("1-對照", "不執行 add、只有舊檔：get 含 --old-arg=%s；list 列=%s；get 啟動=%s list 啟動=%s；-p 啟動 舊=%s、模型工具=%s rc=%s；舊檔不變=%s、新檔存在=%s"
+             % ("--old-arg" in got, row(lst, "dup"), m_get, m_list, m_s["old"], tools, rc_s, sha(old) == before, os.path.exists(c.home + "/.claude.json")))
+        check("1-對照-舊檔仍讀取", "--old-arg" in got and m_s["old"] and not m_s["new"], "對照組只有舊檔時，get 顯示舊內容且 -p 啟動舊伺服器（證明 1-session 的「舊沒啟動」有判別力）")
+
+
+def local_entry(c, cwd, command, args):
+    """直接寫入 local 範圍條目（不經 add，不含 type）。位置由 `mcp add -s local` 實測：~/.ommd.json 的 projects.<目錄>.mcpServers。"""
+    f = c.home + "/.ommd.json"
+    put(f, {"projects": {os.path.realpath(cwd): {"mcpServers": {"notype": {"command": command, "args": args}}}}})
+    return f
+
+
+def cond2(scope, reachable, repo):
+    tag = "c2-%s-%s-%s" % (scope, "ok" if reachable else "bad", "git" if repo else "dir")
+    c = Case(tag)
+    if repo:
+        subprocess.run(["git", "init", "-q", c.proj], env=c.env, check=True)
+    nc, na = server(c, "new")
+    if not reachable:
+        nc, na = c.d + "/no-such-program", ["--x"]
+    if scope == "local":
+        f = local_entry(c, c.proj, nc, na)
+    else:
+        f = c.home + "/.claude.json"
+        put(f, {"mcpServers": {"notype": {"command": nc, "args": na}}})
+    rc_l, lst = omm(c, "mcp", "list")
+    rc_g, got = omm(c, "mcp", "get", "notype")
+    notype = '"type"' not in open(f).read()
+    ln = row(lst, "notype")
+    base = rc_l == 0 and rc_g == 0 and notype and scope in ln and "stdio" in ln and "傳輸：stdio" in got
+    label = "%s 範圍%s，%s" % (scope, "（git repo 內）" if repo else "", "假伺服器" if reachable else "command 指向不存在的程式")
+    if reachable:
+        rc_s, tools = session(c)
+        check("2-" + tag[3:], base and "健康檢查：可達" in got and marks(c)["new"] and any("tool_new" in t for t in tools),
+              "%s：list=%s；get 傳輸 stdio=%s、可達=%s；檔內無 type=%s；-p 啟動=%s 工具=%s" % (label, ln, "傳輸：stdio" in got, "健康檢查：可達" in got, notype, marks(c)["new"], tools))
+    else:
+        check("2-" + tag[3:], base and "健康檢查：可達" not in got and "可達" in got,
+              "%s：list=%s；get=%s；檔內無 type=%s" % (label, ln, one([l for l in got.split("\n") if "健康檢查" in l or "傳輸" in l], 250), notype))
+
+
+par([lambda: cond1(True), lambda: cond1(False), lambda: cond2("local", True, False), lambda: cond2("local", False, False),
+     lambda: cond2("local", True, True), lambda: cond2("local", False, True), lambda: cond2("user", True, False), lambda: cond2("user", False, False)], 4)
+print("SKIP 3 WSL 判斷不分大小寫：無 WSL 實機；原始碼證據（pm 已接受）")
+finish()
 PY
-
-# 前置：清理殘留（確保同一沙盒可重跑），再建立舊檔 ~/.claude/mcp.json，含與新增同名的條目
-rm -f "$HOME/.claude.json"
-mkdir -p "$HOME/.claude"
-cat > "$HOME/.claude/mcp.json" <<'EOF'
-{ "mcpServers": { "d158-existing": { "command": "/bin/echo", "args": ["old"] } } }
-EOF
-OLD_SUM=$(sha256sum "$HOME/.claude/mcp.json" | cut -d' ' -f1)
-
-# 條件 (1)：舊檔同名條目不擋 add -s user；只寫新檔、不動舊檔；提示含「只寫入新位置，舊檔不動」
-out=$("${RUN[@]}" mcp add -s user "$NAME1" /bin/echo hi </dev/null 2>&1); rc=$?
-NEW_SUM=$(sha256sum "$HOME/.claude/mcp.json" | cut -d' ' -f1)
-c1a=0; c1b=0; c1c=0; c1d=0
-echo "$out" | grep -q "只寫入新位置，舊檔不動" && c1a=1
-echo "$out" | grep -q "已新增（scope=user" && c1b=1
-[ "$OLD_SUM" = "$NEW_SUM" ] && c1c=1
-[ -f "$HOME/.claude.json" ] && grep -q "$NAME1" "$HOME/.claude.json" && c1d=1
-if [ "$rc" -eq 0 ] && [ "$c1a" -eq 1 ] && [ "$c1b" -eq 1 ] && [ "$c1c" -eq 1 ] && [ "$c1d" -eq 1 ]; then
-  ok 1 "舊檔同名條目不擋 add -s user：輸出含「只寫入新位置，舊檔不動」與已新增；舊檔不變；~/.claude.json 寫入同名條目"
-else
-  ng 1 "舊檔同名條目不擋 add -s user（rc=$rc 提示=$c1a 已新增=$c1b 舊檔不變=$c1c 新檔寫入=$c1d）"; echo "$out" | head -20
-fi
-
-# 條件 (2)：無 type 且有 command 的條目視為 stdio；list/get 顯示 stdio，健康檢查「可達」
-# 直接寫入不含 type 的條目（避免 ommd add 自動補 type），驗證 ommd 讀取時自行視為 stdio
-cat > "$HOME/.claude.json" <<'EOF'
-{ "mcpServers": { "d158-notype": { "command": "python3", "args": ["__MCP_SERVER__"] } } }
-EOF
-sed -i "s#__MCP_SERVER__#$MCP_SERVER#" "$HOME/.claude.json"
-out_list=$("${RUN[@]}" mcp list </dev/null 2>&1)
-out_get=$("${RUN[@]}" mcp get "$NAME2" </dev/null 2>&1)
-c2a=0; c2b=0; c2c=0; c2d=0
-echo "$out_list" | grep "$NAME2" | grep -q stdio && c2a=1
-echo "$out_get" | grep -q "傳輸：stdio" && c2b=1
-echo "$out_get" | grep -q "健康檢查：可達" && c2c=1
-! grep -q '"type"' "$HOME/.claude.json" && c2d=1
-if [ "$c2a" -eq 1 ] && [ "$c2b" -eq 1 ] && [ "$c2c" -eq 1 ] && [ "$c2d" -eq 1 ]; then
-  ok 2 "無 type 條目顯示 stdio：list 顯示 stdio；get 傳輸=stdio、健康檢查=可達；設定檔無 type 欄位"
-else
-  ng 2 "無 type 條目顯示 stdio（list=$c2a get傳輸=$c2b 健康=$c2c 無type=$c2d）"; echo "LIST:"; echo "$out_list" | head -20; echo "GET:"; echo "$out_get" | head -20
-fi
-
-# 條件 (3)：WSL 判斷不分大小寫（is_wsl 不分大小寫；wsl_detection_is_case_insensitive 單元測試含大小寫兩種）。
-skip 3 "WSL 判斷不分大小寫：無 WSL 實機（環境限制）；原始碼證據：wsl_detection_is_case_insensitive 單元測試含大小寫兩種"
-
-exit $fail
