@@ -46,6 +46,7 @@ SA 2027-01-01。`allowed-tools`、`disallowed-tools`、`model`、`effort`。技�
 - OQ-410-1：非使用者訊息開始的回合（背景通知、hook 續行）是否延續授權。CC 未實測；預設：hook 阻擋 `Stop` 的續行屬同一回合，背景通知開始新回合、授權失效。
 - OQ-410-2：本回合啟動的子代理是否繼承暫時授權與 `disallowed-tools`。CC 未實測；預設：`disallowed-tools` 繼承，`allowed-tools` 不繼承。
 - OQ-410-3（PM）：`model` 換模型跨供應商時的限制。預設：沿用 FR-323-09（專案來源不得換供應商）。
+- **PM 裁決（2027-01-01）：** 採用。FR-410-03 核准為安全例外（比 CC 嚴格）：未受信任資料夾的專案技能不得授權。OQ-410-1～3 照預設。
 
 ## 範圍、相依、規模
 - 範圍外：`context: fork`、`agent`、`hooks`、`paths`、plan／auto 模式下 `model` 的行為。
