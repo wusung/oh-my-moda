@@ -75,9 +75,10 @@ fn edits_each_mode() {
     let result = edit(&sb, &replace("a.ipynb"), EDITS);
     let first = &load(&path)["cells"][0];
     assert_eq!((&first["source"], &first["outputs"], &first["execution_count"]), (&json!(NEW), &json!([]), &Value::Null));
-    for field in [r#""success":true"#, r#""path":"a.ipynb""#, r#""operation":"replace""#, r#""cell_id":"first""#] {
+    for field in [r#""success":true"#, r#""operation":"replace""#, r#""cell_id":"first""#] {
         assert!(result.contains(field), "{field}：{result}");
     }
+    assert!(result.contains(&format!(r#""path":"{}""#, path.display())), "{result}");
 
     let insert = json!({"notebook_path": "a.ipynb", "edit_mode": "insert", "cell_type": "markdown", "new_source": "top"});
     let result = edit(&sb, &insert, EDITS);
@@ -214,5 +215,5 @@ fn the_prompt_shows_the_cell_change() {
     assert_eq!(load(&path), notebook(), "核准前不能寫入");
     tui.send("1");
     assert_written(&path, &stub::result(&stub.request(2), "t1"));
-    tui.wait("工具標題列", || tui.raw().contains("NotebookEdit("));
+    tui.wait("工具標題列", || tui.screen().contains("NotebookEdit(a.ipynb)"));
 }
