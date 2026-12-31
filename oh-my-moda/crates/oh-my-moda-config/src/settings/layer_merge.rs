@@ -123,8 +123,8 @@ impl LayerKeys {
 
 /// 以 file 層為底、managed 層逐鍵優先，回傳合併結果（D-100）。
 /// 「managed 有沒有設定」看原始鍵是否存在（[`LayerKeys`]），故明確設成預設值也以 managed 為準。
-/// 各區段維持整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
-/// 例外：`sandbox` 由 [`sandbox::overlay`] 逐鍵合併（SA-317，FR-073-09）。
+/// 其餘區段整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
+/// 逐鍵合併的有 `sandbox`（[`sandbox::overlay`]，SA-317，FR-073-09）與 `skills`、`context`、`checkpoint`（[`sections::overlay`]，D-241）。
 /// tools 3 組、pluginRedirects、policy 四鍵、fallbackModel、inferenceIdpOidc 由 `merge_and_validate` 單獨合併。
 pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     let mut base = file.clone();

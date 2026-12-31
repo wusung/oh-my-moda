@@ -22,10 +22,10 @@ fn merged(managed: Value, file: Value) -> Settings {
 fn skills_only_writes_paths_keeps_file_auto_load() {
     let s = merged(
         json!({"skills": {"paths": ["/m"]}}),
-        json!({"skills": {"paths": ["/f"], "auto_load": true}}),
+        json!({"skills": {"paths": ["/f"], "auto_load": false}}),
     );
     assert_eq!(s.skills.paths, vec!["/f".to_string(), "/m".to_string()]);
-    assert!(s.skills.auto_load); // 下層保留，managed 未寫 auto_load 不覆寫
+    assert!(!s.skills.auto_load); // 下層保留（預設是 true）
 }
 
 #[test]
