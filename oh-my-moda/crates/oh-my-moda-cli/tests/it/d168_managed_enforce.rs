@@ -79,17 +79,8 @@ fn text(t: &str) -> Value {
     message(json!([{"type":"text","text":t}]), "end_turn")
 }
 
-fn tool_use(id: &str, name: &str, input: Value) -> Value {
-    message(json!([{"type":"tool_use","id":id,"name":name,"input":input}]), "tool_use")
-}
-
-struct Run {
-    requests: Vec<Value>,
-    stderr: String,
-}
-
-/// file 層固定 `{"availableModels":["haiku"],"enforceAvailableModels":true}`，不設 OMMD_Model、不帶 `--model`。
-/// managed 為 None 時不提供 managed 檔。
+/// file 層固定 `{"availableModels":["haiku"],"enforceAvailableModels":true}`，OMMD_MODEL=moda、不帶 `--model`。
+/// managed 為 None 時不提供 managed 檔。stub 只回一條文字，只會產生 1 個請求。
 fn run_case(managed: Option<Value>) -> Run {
     let home = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
@@ -103,20 +94,14 @@ fn run_case(managed: Option<Value>) -> Run {
         }
         None => None,
     };
-    let agents = json!({"reviewer":{"description":"d","prompt":"SENTINEL-R"}}).to_string();
-    let (port, requests) = start_stub(vec![
-        tool_use("toolu_main", "Agent", json!({"description": "d", "prompt": "probe", "subagent_type": "reviewer", "model": None::<Value>})),
-        tool_use("toolu_sub", "bash", json!({"command": "touch marker"})),
-        text("SUB-DONE"),
-        text("MAIN-DONE"),
-    ]);
+    let (port, requests) = start_stub(vec![text("DONE")]);
     let mut cmd = Command::new(BIN);
-    cmd.args(["-p", "go", "--agents", agents.as_str()])
+    cmd.args(["-p", "go"])
         .env("HOME", home.path())
         .env("OMMD_MEMORY_DIR", home.path().join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env_remove("OMMD_MODEL")
+        .env("OMMD_MODEL", "moda")
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
@@ -154,6 +139,7 @@ fn ignored_warnings(stderr: &str) -> usize {
 #[test]
 fn d168_managed_other_key_ignores_file_enforce_sends_default() {
     let run = run_case(Some(json!({"cleanupPeriodDays": 30})));
+    assert_eq!(run.requests.len(), 1, "stderr: {}", run.stderr);
     assert_eq!(model_of(&run.requests[0]), "moda", "stderr: {}", run.stderr);
     assert_eq!(ignored_warnings(&run.stderr), 1, "stderr: {}", run.stderr);
     assert!(run.stderr.contains("managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略"), "stderr: {}", run.stderr);
@@ -163,6 +149,7 @@ fn d168_managed_other_key_ignores_file_enforce_sends_default() {
 #[test]
 fn d168_managed_empty_reads_file_sends_haiku() {
     let run = run_case(Some(json!({})));
+    assert_eq!(run.requests.len(), 1, "stderr: {}", run.stderr);
     assert_eq!(model_of(&run.requests[0]), "haiku", "stderr: {}", run.stderr);
     assert_eq!(ignored_warnings(&run.stderr), 0, "stderr: {}", run.stderr);
 }
@@ -171,6 +158,7 @@ fn d168_managed_empty_reads_file_sends_haiku() {
 #[test]
 fn d168_no_managed_reads_file_sends_haiku() {
     let run = run_case(None);
+    assert_eq!(run.requests.len(), 1, "stderr: {}", run.stderr);
     assert_eq!(model_of(&run.requests[0]), "haiku", "stderr: {}", run.stderr);
     assert_eq!(ignored_warnings(&run.stderr), 0, "stderr: {}", run.stderr);
 }

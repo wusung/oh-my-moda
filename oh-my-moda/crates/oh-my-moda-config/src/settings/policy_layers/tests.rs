@@ -1,4 +1,4 @@
-//! D-168：managed 層存在但未設 `enforceAvailableModels` 時，應回退 file 層（AC-175-16）。
+//! D-168：managed 層存在但未設 `enforceAvailableModels` 時，視為 false，忽略 file 層（AC-175-16）。
 use super::super::tests::load_policy_isolated;
 
 fn ignore_warnings(warnings: &[String]) -> usize {
