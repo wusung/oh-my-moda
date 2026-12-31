@@ -110,7 +110,8 @@ impl Subscription {
         tokio::select! {
             end = self.subscribe(&disconnected) => end,
             _ = tx.closed() => Some(End::Dropped),
-            _ = stopped => Some(End::Stop(disconnected)),
+            // 連線已釋放時沒有人要通知；`shutdown()` 才說明原因。
+            _ = stopped => self.conn.upgrade().map(|_| End::Stop(disconnected)),
         }
     }
 

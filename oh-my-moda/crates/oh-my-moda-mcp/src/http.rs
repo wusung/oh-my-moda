@@ -516,6 +516,8 @@ impl HttpConnection {
 
 impl Drop for HttpConnection {
     fn drop(&mut self) {
+        // 事件訂閱只持有 `Weak`，要喚醒它才會立刻關閉串流。
+        self.stop.notify_waiters();
         if let Some(handle) = self.push_abort.lock().unwrap().take() {
             handle.abort();
         }
