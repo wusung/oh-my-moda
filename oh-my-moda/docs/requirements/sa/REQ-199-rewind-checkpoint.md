@@ -1,7 +1,7 @@
 # 檔案檢查點與 /rewind（checkpointing）
 
 # 功能說明
-Claude Code 自動追蹤**檔案編輯工具**造成的檔案變更：每次使用者送出、開啟一個 turn 的 prompt 都會建立一個 checkpoint。使用者可在工作階段中執行 `/rewind`（別名 `/undo`）或（在輸入框空白時按兩次 `Esc`）開啟 rewind 選單，選擇還原點與動作，在「程式碼」與「對話」兩個維度上回退或摘要。ommd 目前無任何檢查點／還原機制：檔案一旦被 Write/Edit 覆寫即無法透過 ommd 自行救回，只能仰賴外部 git。
+Claude Code 自動追蹤**檔案編輯工具**造成的檔案變更：每次使用者送出、開啟一個 turn 的 prompt 都會建立一個 checkpoint。使用者可在工作階段中執行 `/rewind`（別名 `/undo`）或（在輸入框空白時按兩次 `Esc`）開啟 rewind 選單，選擇還原點與動作，在「程式碼」與「對話」兩個維度上回退或摘要。ommd 目前沒有會話級的檢查點／還原機制：檔案一旦被 Write/Edit 覆寫即無法在會話中救回（REQ-074 的 `ommd checkpoint` 子命令與會話無關，`checkpoint` 設定沒有作用；PM 2026-12-31：本 REQ 不改兩者）。
 
 【來源：https://code.claude.com/docs/en/checkpointing（2026-12-05 讀取）】
 
@@ -29,7 +29,7 @@ CC 行為要點：
 - **FR-199-02（建立時點與數量）**：每個由使用者 prompt 開啟的 turn 開始時建立一個 checkpoint；同一 session 最多保留 100 個，超出時丟棄最舊者並刪除其獨佔快照。
 - **FR-199-03（持久化）**：checkpoint 快照與 transcript 綁定存放（ommd：`~/.moda/sessions/<id>/` 下或 sidecar，實作定案於 OQ-1），`ommd --resume <id>` 後 `/rewind` 可用；快照隨 session retention（REQ-176 `cleanupPeriodDays`）一併清除。
 - **FR-199-04（rewind 選單）**：互動模式提供 `/rewind`（別名 `/undo`）與雙 `Esc`（輸入框空白時）開啟選單，列出本 session 各 checkpoint（prompt 原文摘要）；動作：Restore code and conversation / Restore conversation / Restore code / Summarize from here / Summarize up to here / Never mind。
-- **FR-199-05（還原語義）**：Restore code：把自該 checkpoint 起所有被追蹤檔案還原至快照內容；跳過 symlink/hardlink（警告並計數）；Restore conversation：截斷 transcript 至該點；Restore both：兩者；還原後輸入框預填該 prompt 原文。任何還原不觸碰未被追蹤的檔案。
+- **FR-199-05（還原語義）**：Restore code：把自該 checkpoint 起所有被追蹤檔案還原至快照內容；跳過 symlink/hardlink（警告並計數）；Restore conversation：截斷 transcript 至該點；Restore both：兩者；還原後輸入框預填該 prompt 原文。任何還原不觸碰未被追蹤的檔案。還原對話後立即寫入會話檔（PM 2026-12-31，核准與 CC 的差異：CC 在送出下一則訊息前離開，被還原的訊息會回來，使已還原的程式碼與對話不一致）。
 - **FR-199-06（Summarize）**：「Summarize from here」／「Summarize up to here」以「對話壓縮」（對齊 ommd 現有 autocompact 實作路徑）壓縮指定區段，插入「Summarized conversation」標記；摘要請求可附使用者引導文字（選單中輸入）。
 - **FR-199-07（`/clear` 互動）**：同一 process 內 `/clear` 後，rewind 選單頂端列出被 clear 的前一 session（`/resume <id>` 語意），選取即切回該 session；離開程式或 resume 其他 session 後該入口消失。
 - **FR-199-08（subagent／背景任務）**：subagent（非 foreground fork）的編輯不納入 checkpoint 還原；文件須明示此限制（同 CC）。
