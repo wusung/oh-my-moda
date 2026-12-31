@@ -57,7 +57,7 @@ impl McpSession {
     }
 
     /// Start every server and wait for each one up to its deadline (see the module docs).
-    pub(super) async fn start_and_wait(&self, permission_tool: Option<&str>) {
+    pub(crate) async fn start_and_wait(&self, permission_tool: Option<&str>) {
         let started = self.start_all();
         let permission_server = permission_tool
             .and_then(|tool| split_configured(tool, &self.config))

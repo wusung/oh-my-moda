@@ -9,6 +9,7 @@ use std::path::Path;
 
 /// `matcher` 比對工具名稱的事件；一行一筆、依字母序。
 const TOOL_EVENTS: &[&str] = &[
+    "PermissionRequest",
     "PostToolUse",
     "PostToolUseFailure",
     "PreToolUse",

@@ -54,6 +54,6 @@ summary must be sent
 - 同一 tree 在上次綠燈 `8d0049338d1a` 時通過，此次失敗，說明程式碼無變，測試結果不穩定。
 - 該測試為 `oh-my-moda-cli::it` 整合測試，涉及互動模式、會話壓縮、螢幕摘要顯示與請求重載的時序，屬於 flaky 高風險區域。
 
-**裁決：** `**偶發：**` 8d0049338d1a → 3750c3a9a280 無程式碼變更，同一 tree 在上次綠燈時通過，此次失敗，判定為偶發測試，不派 swe、不 revert。若下一個 main run 剛好綠燈，視為已修；若持續失敗，則重新評估。
+**不需修：** 8d0049338d1a（上次綠）→3750c3a9a280（失敗）之間無任何 Rust 程式碼變更，僅 handoff/backlog 文件更新；同一 tree 在上次綠燈時通過 `sa347_compact_interactive::compact_then_next_request_has_summary_reloads_instructions_and_screen_hides_summary`，此次失敗，判定為偶發測試（flaky），非產品缺陷，不 revert、不派 swe。若下一個 main run 剛好綠燈，視為已修；若持續失敗，則重新評估。
 
 patrol.log：已記「MAIN-CI-fail-3750c3a9a28c 判定為偶發測試（flaky），8d0049338d1a→3750c3a9a28c 無程式碼變更，同一 tree 上次綠燈通過此次失敗，sa347_compact_interactive::compact_then_next_request_has_summary_reloads_instructions_and_screen_hides_summary panic 'summary must be sent'，不派 swe、不 revert」。

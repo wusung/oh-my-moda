@@ -62,6 +62,8 @@ predicates = { workspace = true }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 tempfile = { workspace = true }
+# D-087：測試用 WebSocket 伺服器；版本同 oh-my-moda-mcp
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 zip = { workspace = true }
 
 [[test]]

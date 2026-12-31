@@ -40,3 +40,5 @@
 - oh-my-moda-cli `d124_`：16 項通過（run 52895034881）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1061 95a4356f9a6b7b69c5d6cf643733a2a03d2e3125（pr_merge.py）

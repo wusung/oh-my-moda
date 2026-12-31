@@ -12,8 +12,10 @@ use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
 use oh_my_moda_agent::subagent::definitions;
 use oh_my_moda_agent::subagent::files::{self, AgentDirs};
+use oh_my_moda_agent::subagent::mcp_servers::{gate, Policy};
 use oh_my_moda_agent::subagent::session_agent;
 use oh_my_moda_config::credentials::DEFAULT_PROVIDER;
+use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::settings::{resolve_provider, Settings};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -252,6 +254,7 @@ pub async fn apply_cli_session_agent(
         std::process::exit(1);
     }
     register_agent_files(agent, agent_file_dirs(args));
+    apply_mcp_policy(agent, args);
     // OQ-6：--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
     let (stored_agent, stored_agent_prompt, stored_agent_model, stored_agent_provider) = if args.agent.is_some() {
         (None, None, None, None)
@@ -311,6 +314,19 @@ pub async fn apply_cli_session_agent(
             eprintln!("{e}");
             std::process::exit(1);
         }
+    }
+}
+
+/// 代理定義內嵌的 MCP 伺服器：移除這個會話不能啟動的，警告印到 stderr。
+fn apply_mcp_policy(agent: &Agent, args: &Args) {
+    let policy = Policy {
+        strict: args.strict_mcp_config,
+        bare: args.bare,
+        restricted: args.restricted,
+        denied: DeniedMcpServers::load().ok(),
+    };
+    for w in gate(&agent.subagent_manager, &policy) {
+        eprintln!("{w}");
     }
 }
 

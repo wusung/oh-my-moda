@@ -199,7 +199,9 @@ fn persist_session_record(record: &oh_my_moda_agent::cli_session_store::SessionR
         Ok(s) => {
             let dir = SessionStore::default_dir();
             let path = dir.join(format!("{}.json", record.id));
-            if let Err(e) = atomic_write(&path, &s) {
+            // 第一個會話時目錄還不存在；權限 0700。
+            let written = oh_my_moda_config::env::ensure_dir_700(&dir).map_err(SessionError::Io).and_then(|()| atomic_write(&path, &s));
+            if let Err(e) = written {
                 eprintln!("Error: {}", e);
                 std::process::exit(1);
             }
@@ -209,6 +211,70 @@ fn persist_session_record(record: &oh_my_moda_agent::cli_session_store::SessionR
             std::process::exit(1);
         }
     }
+}
+
+/// D-046: 唯讀載入會話並先驗證 task（fail-closed）；不通過則 exit 2，
+/// session 檔內容不變。通過後才標記為使用過（runs +1、last_used_unix 更新）
+/// 並回傳標記後的記錄。
+fn load_checked_and_mark_used(
+    store: &SessionStore,
+    id: &Uuid,
+) -> oh_my_moda_agent::cli_session_store::SessionRecord {
+    match store.read_existing(id) {
+        Ok(Some(rec)) => {
+            require_task_match(&rec); // 寫入前先檢查 task
+            match store.load_existing(id) { // 現在才標記使用過
+                Ok(Some(marked)) => marked,
+                Ok(None) => {
+                    eprintln!("Error: session not found: {}", id);
+                    std::process::exit(1);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Ok(None) => {
+            eprintln!("Error: session not found: {}", id);
+            std::process::exit(1);
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+/// 將 --name 與 --pr 套用到 session record（--pr 不合法則 exit 2），
+/// 回傳 record 是否異動。供 async_main 各 session 解析路徑複用。
+fn apply_name_and_pr(
+    record: &mut oh_my_moda_agent::cli_session_store::SessionRecord,
+    args: &Args,
+    mut modified: bool,
+) -> bool {
+    if let Some(name) = &args.name {
+        if record.name != Some(name.clone()) {
+            record.name = Some(name.clone());
+            modified = true;
+        }
+        // Set terminal title to session name
+        print!("\x1b]0;{}\x1b\\", name);
+        let _ = io::stdout().flush();
+    }
+    if let Some(pr_raw) = args.pr.as_deref() {
+        match SessionStore::normalize_pr(pr_raw) {
+            Ok(canonical) => {
+                record.pr = Some(canonical);
+                modified = true;
+            }
+            Err(_) => {
+                eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", pr_raw);
+                std::process::exit(2);
+            }
+        }
+    }
+    modified
 }
 
 /// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
@@ -366,47 +432,60 @@ pub(crate) async fn async_main(mut args: Args) {
         match SessionStore::parse_id(raw) {
             Ok(id) => {
                 let store = SessionStore::with_default_dir();
-                match store.load_or_create(id) {
-                    Ok((mut record, created)) => {
-                        let mut modified = bind_session_task(&mut record, args.task.as_deref());
-                        // 始終驗證 session task 與 cwd 推導的 task 一致（fail-closed）。
-                        // 新建會話時 task 來自 cwd；若給 --task 則以 --task 綁定指派任務，
-                        // 兩者不一致則拒絕，避免 swe-ommd task-mismatch（D-030）。
-                        require_task_match(&record);
-                        resolved_session = Some(id);
-                        // Apply --name and --pr
-                        if let Some(name) = &args.name {
-                            if record.name != Some(name.clone()) {
-                                record.name = Some(name.clone());
-                                modified = true;
-                            }
-                            // Set terminal title to session name
-                            print!("\x1b]0;{}\x1b\\", name);
-                            let _ = io::stdout().flush();
-                        }
-                        if let Some(_pr_raw) = args.pr.as_deref() {
-                            match SessionStore::normalize_pr(_pr_raw) {
-                                Ok(canonical) => {
-                                    record.pr = Some(canonical);
-                                    modified = true;
-                                }
-                                Err(_) => {
-                                    eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", _pr_raw);
-                                    std::process::exit(2);
-                                }
-                            }
-                        }
-                        persist_session_record(&record, modified, created);
-                        eprintln!("Session: {} ({})", record.id, if created { "created" } else { "loaded" });
-                        if let Some(_pr_raw) = args.pr.as_deref() {
-                            // We already normalized and set record.pr above, so we can just print
-                            eprintln!("Session: {} tagged with PR {}", id, record.pr.as_deref().unwrap());
-                        }
+                // D-046: 先唯讀載入會話、檢查 task，通過後才更新 runs／last_used_unix，
+                // 避免被拒絕的會話留下「最近使用」的錯誤紀錄。
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let (mut record, created) = match store.read_existing(&id) {
+                    Ok(Some(rec)) => (rec, false),
+                    Ok(None) => {
+                        let cwd = std::env::current_dir()
+                            .ok()
+                            .map(|p| p.to_string_lossy().into_owned());
+                        let task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
+                        (
+                            oh_my_moda_agent::cli_session_store::SessionRecord {
+                                id: id.to_string(),
+                                created_unix: now,
+                                last_used_unix: now,
+                                runs: 1,
+                                pr: None,
+                                name: None,
+                                cwd,
+                                task,
+                                agent: None,
+                                agent_prompt: None,
+                                agent_model: None,
+                                agent_provider: None,
+                                todos: None,
+                            },
+                            true,
+                        )
                     }
                     Err(e) => {
                         eprintln!("Error: {}", e);
                         std::process::exit(1);
                     }
+                };
+                let mut modified = bind_session_task(&mut record, args.task.as_deref());
+                // 始終驗證 session task 與 cwd 推導的 task 一致（fail-closed），在任何寫入
+                // 之前檢查；不通過則 exit 2，session 檔內容不變（D-046）。
+                require_task_match(&record);
+                // task 通過後，現有會話才標記為使用過（runs +1、last_used_unix 更新）。
+                if !created {
+                    record.runs = record.runs.saturating_add(1);
+                    record.last_used_unix = now;
+                    modified = true;
+                }
+                resolved_session = Some(id);
+                modified = apply_name_and_pr(&mut record, &args, modified);
+                persist_session_record(&record, modified, created);
+                eprintln!("Session: {} ({})", record.id, if created { "created" } else { "loaded" });
+                if let Some(_pr_raw) = args.pr.as_deref() {
+                    // We already normalized and set record.pr above, so we can just print
+                    eprintln!("Session: {} tagged with PR {}", id, record.pr.as_deref().unwrap());
                 }
             }
             Err(e) => {
@@ -421,23 +500,15 @@ pub(crate) async fn async_main(mut args: Args) {
         match store.most_recent_for_cwd(&cwd) {
             Some(record) => {
                 match Uuid::parse_str(&record.id) {
-                    Ok(id) => match store.load_existing(&id) {
-                        Ok(Some(rec)) => {
-                            require_task_match(&rec);
-                            eprintln!("Session: {} (loaded)", rec.id);
-                            // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
-                            resolved_session = if args.fork_session {
-                                Some(fork_session(&store, id, args.task.as_deref()))
-                            } else {
-                                Some(id)
-                            };
-                        }
-                        Ok(None) => {
-                            eprintln!("Note: no recent session to continue; starting a new session");
-                        }
-                        Err(e) => {
-                            eprintln!("Warning: could not load session {}: {}; starting a new session", record.id, e);
-                        }
+                    Ok(id) => {
+                        let rec = load_checked_and_mark_used(&store, &id);
+                        eprintln!("Session: {} (loaded)", rec.id);
+                        // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
+                        resolved_session = if args.fork_session {
+                            Some(fork_session(&store, id, args.task.as_deref()))
+                        } else {
+                            Some(id)
+                        };
                     },
                     Err(_) => {
                         eprintln!("Note: stored session id '{}' is invalid; starting a new session", record.id);
@@ -464,21 +535,14 @@ pub(crate) async fn async_main(mut args: Args) {
                 match pick_session_interactive() {
                     Some(id) => {
                         let store = SessionStore::with_default_dir();
-                        match store.load_existing(&id) {
-                            Ok(Some(rec)) => {
-                                require_task_match(&rec);
-                                eprintln!("Session: {} (loaded)", rec.id);
-                                // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
-                                resolved_session = if args.fork_session {
-                                    Some(fork_session(&store, id, args.task.as_deref()))
-                                } else {
-                                    Some(id)
-                                };
-                            }
-                            _ => {
-                                eprintln!("Note: session no longer exists; starting a new session");
-                            }
-                        }
+                        let rec = load_checked_and_mark_used(&store, &id);
+                        eprintln!("Session: {} (loaded)", rec.id);
+                        // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
+                        resolved_session = if args.fork_session {
+                            Some(fork_session(&store, id, args.task.as_deref()))
+                        } else {
+                            Some(id)
+                        };
                     }
                     None => {
                         eprintln!("Note: resume cancelled; starting a new session");
@@ -493,25 +557,15 @@ pub(crate) async fn async_main(mut args: Args) {
                 }
                 let store = SessionStore::with_default_dir();
                 match Uuid::parse_str(&raw) {
-                    Ok(id) => match store.load_existing(&id) {
-                        Ok(Some(rec)) => {
-                            require_task_match(&rec);
-                            eprintln!("Session: {} (loaded)", rec.id);
-                            // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
-                            resolved_session = if args.fork_session {
-                                Some(fork_session(&store, id, args.task.as_deref()))
-                            } else {
-                                Some(id)
-                            };
-                        }
-                        Ok(None) => {
-                            eprintln!("Error: session not found: {}", raw);
-                            std::process::exit(1);
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
+                    Ok(id) => {
+                        let rec = load_checked_and_mark_used(&store, &id);
+                        eprintln!("Session: {} (loaded)", rec.id);
+                        // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
+                        resolved_session = if args.fork_session {
+                            Some(fork_session(&store, id, args.task.as_deref()))
+                        } else {
+                            Some(id)
+                        };
                     },
                     Err(_) => {
                         let hits = resume_candidates(&store, &raw);
@@ -521,20 +575,15 @@ pub(crate) async fn async_main(mut args: Args) {
                                 std::process::exit(2);
                             }
                             1 => match Uuid::parse_str(&hits[0].id) {
-                                Ok(id) => match store.load_existing(&id) {
-                                    Ok(Some(rec)) => {
-                                        eprintln!("Session: {} (loaded)", rec.id);
-                                        // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
-                                        resolved_session = if args.fork_session {
-                                            Some(fork_session(&store, id, args.task.as_deref()))
-                                        } else {
-                                            Some(id)
-                                        };
-                                    }
-                                    _ => {
-                                        eprintln!("Error: session not found: {}", raw);
-                                        std::process::exit(1);
-                                    }
+                                Ok(id) => {
+                                    let rec = load_checked_and_mark_used(&store, &id);
+                                    eprintln!("Session: {} (loaded)", rec.id);
+                                    // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
+                                    resolved_session = if args.fork_session {
+                                        Some(fork_session(&store, id, args.task.as_deref()))
+                                    } else {
+                                        Some(id)
+                                    };
                                 },
                                 Err(_) => {
                                     eprintln!("Error: stored session id '{}' is invalid", hits[0].id);

@@ -2,9 +2,9 @@
 **PR:** #1058 https://github.com/wusung/oh-my-moda/pull/1058
 **分支：** SA-346-swe-20262717
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717
-**Head：** 3839ab8c1107ec27bf69a2ccb479ae530aac7f60
+**Head：** 6ec95faf1d1bc67e2ce1c0a2b1aaab3cbfea4113
 **標題：** PermissionRequest hook：代替使用者回答權限詢問
-**開立：** task_pr.py 2026-12-31 11:29:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 12:07:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-346（REQ-309 FR-309-13、14、16；AC-309-09）
@@ -70,4 +70,16 @@ Commit `3839ab8c1`：
 **純文件：** 否
 **大量刪除：** 否
 
+
+
+再次併入 main（commit `6ec95faf1`）後重跑；前一次 CI 只有 `d144_readonly_bash::read_rules_restrict_commands_under_any_name` 失敗一次：
+
+- oh-my-moda-agent `subagent`：52 項通過（run 52897574202）
+- oh-my-moda-agent `d293_`：1 項通過（run 52897772085）
+- oh-my-moda-agent `d292_`：2 項通過（run 52898014607）
+- oh-my-moda-cli `d144_`：11 項通過（run 52898240544）
+- oh-my-moda-cli `sa346_`：100 項通過（run 52898478276）
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1058 2a17c8da722f521c208c67899ec648aa4a0d1ecc（pr_merge.py）

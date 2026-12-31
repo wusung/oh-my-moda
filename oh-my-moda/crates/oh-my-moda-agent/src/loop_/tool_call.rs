@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::loop_guard::LoopGuard;
+use super::max_turns::HookInterrupt;
 use super::tool_permission::ToolPermission;
 use super::{auto_gate, merge_args, post_tool_hook, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
 use crate::tool::{Loss, Tool};
@@ -55,20 +56,13 @@ impl AgenticLoop {
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
         // REQ-047：有本機核准者時，閘門的放行與詢問都改由它決定；拒絕不變。
         let local = if matches!(permission, ToolPermission::Deny(_)) { None } else { self.ask_local_approver(call, arguments, &permission).await };
-        let source = self.denial_source(&permission, &prepared.hook, local.is_some()); // `permission` 會被 match 移走
+        // `permission` 會被 match 移走，先取得來源。
+        let (mut source, mut interrupt) = (self.denial_source(&permission, &prepared.hook, local.is_some()), false);
         let answer = match permission {
             ToolPermission::Deny(msg) => {
                 return Ok(self.refuse(tool_call, source, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
             _ if local.is_some() => local.unwrap_or_else(|| prompt_answer::PromptAnswer::Deny(String::new())),
-            ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
-            ToolPermission::AutoAsk(asked) => {
-                let answer = self.answer_always_ask(call, arguments, &asked.text).await?;
-                approved = Some(asked);
-                answer
-            }
-            ToolPermission::NeedsPrompt(reason, offers) => self.answer_prompt(call, arguments, &reason, offers).await?,
-            ToolPermission::HookAsk(ask) => self.answer_hook_ask(call, arguments, &ask).await?,
             ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
             ToolPermission::ClassifierFailed(msg) => match self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await? {
                 Some(msg) => {
@@ -77,8 +71,14 @@ impl AgenticLoop {
                 }
                 None => prompt_answer::PromptAnswer::Allow(None),
             },
+            asking => {
+                let asked = self.ask_permission(call, arguments, asking, &mut approved, &prepared.hook).await?;
+                self.show_permission_hook(&asked, &call.name, render_tool_events);
+                (source, interrupt) = (if asked.by_hook { Source::Hook } else { source }, asked.interrupt);
+                asked.answer
+            }
         };
-        // REQ-043：`updated` 是 prompt tool 的 updatedInput；不重跑 hook。
+        // REQ-043：`updated` 是 prompt tool 或 PermissionRequest hook 改寫的參數；不重跑 PreToolUse hook。
         let updated = match answer {
             prompt_answer::PromptAnswer::Allow(updated) => {
                 // `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
@@ -86,7 +86,8 @@ impl AgenticLoop {
                 updated
             }
             prompt_answer::PromptAnswer::Deny(msg) => {
-                return Ok(self.refuse(tool_call, source, &msg.clone(), msg, guard, tool_results, show_denial));
+                let refused = self.refuse(tool_call, source, &msg.clone(), msg, guard, tool_results, show_denial);
+                return if interrupt { Err(HookInterrupt(refused.0).into()) } else { Ok(refused) };
             }
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);

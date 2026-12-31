@@ -10,6 +10,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use super::AgentType;
+use super::mcp_servers::AgentMcp;
 
 mod convert;
 mod validate;
@@ -203,7 +204,7 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         });
     }
 
-    let defs = match convert::convert_items(raw_items, is_deprecated) {
+    let defs = match convert_with_servers(raw_items, is_deprecated) {
         Ok(defs) => defs,
         Err(problems) => {
             return AgentsLoad::Failed(AgentsError::Schema {
@@ -217,6 +218,17 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
     } else {
         AgentsLoad::Loaded(defs)
     }
+}
+
+/// `convert_items` 加上 `mcpServers`（代理檔另外處理這個欄位）。
+fn convert_with_servers(raw_items: Vec<(String, Value)>, is_deprecated: bool) -> Result<Vec<AgentType>, Vec<String>> {
+    let servers: Vec<AgentMcp> = raw_items.iter().map(|(name, def)| AgentMcp::from_flag(name, def)).collect();
+    let mut agents = convert::convert_items(raw_items, is_deprecated)?;
+    // 成功時，每個定義依原順序各產生一個代理。
+    for (agent, mcp) in agents.iter_mut().zip(servers) {
+        agent.mcp = mcp;
+    }
+    Ok(agents)
 }
 
 impl AgentsError {
