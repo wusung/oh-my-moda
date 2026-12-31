@@ -631,6 +631,8 @@ ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器
 
 ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提供的所有可用模型 ID，每行一個，然後退出。
 
+`--prompt-suggestions <true|false>`（預設 `true`）目前可接受但沒有任何作用。
+
 
 
 ### plugin init 指令 (SA-063)
