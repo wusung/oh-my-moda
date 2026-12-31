@@ -31,7 +31,7 @@ pm 裁決：`OMMD_CUSTOM_HEADERS`、`ANTHROPIC_CUSTOM_HEADERS` 照 Claude Code�
 ## 步驟
 
 1. 用 Edit／Write 修改 `<wt>` 內的檔案。
-2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。
+2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。
 3. 只加明確檔案，訊息以 `D-368:` 開頭；做法記在 `<wt>/docs/notes/swe/D-368.md`。
 4. 把 commit 與實際輸出寫進 Reply，通知 lead，停下等審查。測試與開 PR 由 lead 的腳本執行。
 

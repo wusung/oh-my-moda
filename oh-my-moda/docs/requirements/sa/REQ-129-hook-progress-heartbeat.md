@@ -96,3 +96,18 @@ M2 — 與 `-p`／SDK 自動化路徑同批；不影響互動模式預設體驗�
 
 # 變更紀錄
 - 2026-12-22 依 `handoff/SA-138-hook-heartbeat-sa.md` 修訂（SA-138）：載體定為 stream-json `tool_progress`；修訂 FR-129-01、02、04、AC-129-01、02、03、05、06；新增 FR-129-07～10、AC-129-07～10 與實測表；開放問題全部結案。
+
+## CC 2.1.358 實測（SA-138；sa 2027-01-01，`docs/architecture/SA-138/`）
+
+| 事件（hook `sleep` 35 秒） | `tool_progress` | `parent_tool_use_id` |
+|---|---|---|
+| `PreToolUse`、`PostToolUse`、`PostToolUseFailure` | 有 | 工具呼叫 id |
+| `Stop`、`UserPromptSubmit` | 有 | 一個 UUID；`UserPromptSubmit` 的心跳在 `system/init` **之前** |
+| `PermissionRequest`、`SessionStart`、`SubagentStart`、`SubagentStop` | 無 | — |
+| 子代理內的 `PreToolUse` | 無 | — |
+| `async: true` | 無（`hook_response` 在 `result` 之後） | — |
+
+- 形狀：`tool_use_id: "hook-<事件>-<parent>-heartbeat-<n>"`（n 從 0）、`tool_name` = 事件名、`elapsed_time_seconds` 30、60…、`heartbeat: true`、`written_at`。
+- 不需 `--include-hook-events` 也會送。命令內容不在心跳裡。
+- 與 triage 暫定不同：`PermissionRequest` CC 不送。
+- 未測：`PreCompact`、SA-413 新事件、`PreSkillShellCommand`、同事件兩個 hook 是否各自計時（兩個都短於 30 秒，無法區分）。

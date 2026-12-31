@@ -1,0 +1,6 @@
+cls=0 plan-catext-on-p   block=True -p  cmd='cat /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+cls=0 plan-catint-on-p   block=True -p  cmd='cat in.txt'  result=err=False "INSIDE"
+cls=0 plan-braceint-on-p block=True -p  cmd='{ cat in.txt; }'  result=err=True "A group in braces or double parentheses in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDi
+cls=0 plan-pyext-on-p    block=True -p  cmd='python3 -c "print(open(\'/tmp/p/ext/secret\').read())"'  result=err=True "python3 runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a co
+cls=0 plan-catext-off-p  block=False -p  cmd='cat /tmp/p/ext/secret'  result=err=True "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, 
+cls=0 plan-braceint-off-p block=False -p  cmd='{ cat in.txt; }'  result=err=True "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, 

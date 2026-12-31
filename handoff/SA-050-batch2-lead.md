@@ -207,3 +207,41 @@ D 列 14 項與裁決都有處理，對照完整。「受理程式清單」是�
 4. 以 Bash（run_in_background: true）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa0502/run.sh > /tmp/lead-fix2/0502.out 2>&1`，會自動測試並開 PR。執行期間不要改這個 worktree，有 FAIL 才回報。
 
 自動記憶「不寫入」、`doctor`、ultrareview 沒有測試，可以接受，列入驗收時實測。
+
+### Lead（2027-01-01）：與 main 的使用說明有一處衝突
+
+main 的 8318c2f96 改了 `docs/usage.md` 的 beta 清單那一行。放行腳本跑完並開好 PR 之後，再併入 main：該行採用 main 的版本，其餘保留本分支的內容；然後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-050` 更新 PR，不必重跑整份腳本，由 CI 驗證。腳本執行期間不要動這個 worktree。
+
+### Lead（2027-01-01）：`sa050_` 有三項失敗
+
+log：`/tmp/lead-pr3/sa0502/test-oh-my-moda-cli_sa050_.log`，27 項通過，3 項失敗：
+
+- `sa050_changed_accepted_program_is_still_denied_in_restricted_mode`：`--restricted --tools default` 時 `bash` 不可用。條文要求 `--tools default` 恢復哪些工具？依條文判斷是產品錯誤，還是測試要改成 `--tools bash`。注意相鄰的測試也用 `--tools default` 並斷言沒有執行；若 `bash` 本來就不可用，那個測試沒有鑑別力，要一起修。
+- `sa050_code_review_reads_no_repo_rules`、`sa050_restricted_sandbox_still_protects_settings_files`：對照組不成立，請看完整訊息查原因。可能與併入 main 的改動有關。
+
+條文與產品不同就改產品；測試寫錯才改測試，並寫明依據。不可放寬「受限時不執行」的斷言。改好後與使用說明的衝突一起處理，再重跑放行腳本。
+
+### Lead 審查 `bd3481ecd`（2027-01-01）：通過
+
+FR-050-04、AC-050-02 規定 `--tools default` 不恢復 `bash`，改用 `--tools bash` 有依據，斷言沒有放寬，相鄰測試也因此有了鑑別力。另兩項失敗等重跑後的單行輸出再判斷。
+
+### Lead（2027-01-01）：放行腳本停在合併衝突
+
+只有 `docs/usage.md` 一處衝突。在 worktree 執行 `git merge main`，衝突處以 main 的內容為準，再把本單新增的說明加回去；完成後以 `git diff main -- docs/usage.md` 確認只剩本單的內容，commit 合併，再重跑原本的放行腳本。
+
+### Lead 裁決（2027-01-01）：重跑後剩兩項失敗，只改測試
+
+**執行者：swe-20262775**。放行腳本其餘項目目前都通過；它跑完也不會開 PR，不必等，先停掉自己啟動的 0502 腳本再改。
+
+1. `sa050_code_review_reads_no_repo_rules`：對照組沒有送出任何請求。repo 只有 `main`、改動未提交。推測 `/code-review` 沒有可比較的分支差異，所以沒有內容可審。改用 `d242_key_endpoint/request_paths.rs` 的 `git_repo` 寫法：`main` 提交一版，再開 `review` 分支提交改動。`AGENTS.md`、`REVIEW.md` 在 `main` 就要提交。另外讓對照組失敗時印出 stdout 與 stderr，之後不必再猜。
+2. `sa050_restricted_sandbox_still_protects_settings_files`：命令直接寫 `.claude/settings.json`，被權限層的受保護路徑判斷先擋下，沒有執行，所以驗不到沙箱。改為先由測試寫好 `w.sh`（內容是原本兩個寫入），命令改成 `bash w.sh`。斷言不變：`ok.txt` 存在，設定檔仍是 `{}`。
+
+兩項斷言都不可放寬。改完 check 與 module_lint 通過後 commit，先只跑 `quick_test.py test oh-my-moda-cli sa050_`，全部通過再以 Bash 背景重跑：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa0502/run.sh > /tmp/lead-fix2/0502.out 2>&1`
+
+第 1 項若改用分支後仍沒有請求，停下回報 stdout 與 stderr，不要改產品。
+
+### Lead 審查 `447b51d80`（2027-01-01）：通過
+
+斷言沒有放寬。`sa050_` 全部通過後重跑 0502 放行腳本。

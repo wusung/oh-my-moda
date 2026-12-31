@@ -1,0 +1,99 @@
+名稱	檔案:行號	使用者/內部	docs/usage.md 行號
+ANTHROPIC_API_KEY	oh-my-moda/crates/oh-my-moda-config/src/env.rs:120 oh-my-moda/crates/oh-my-moda-config/src/settings/model_access/key_policy.rs:12	使用者	2175,2181,2189,2192,2208,2210,2220,6253,6274,6297
+ANTHROPIC_AUTH_TOKEN	oh-my-moda/crates/oh-my-moda-config/src/env.rs:118 oh-my-moda/crates/oh-my-moda-config/src/settings/model_access/key_policy.rs:12	使用者	2175,2181,2208,2210,2220,2224,6253,6274
+ANTHROPIC_BASE_URL	oh-my-moda/crates/oh-my-moda-config/src/env.rs:22 oh-my-moda/crates/oh-my-moda-config/src/settings/model_access/key_policy.rs:10	使用者	1204,2183,2189,2194,2198,2204,2209,2210,2221
+ANTHROPIC_BETAS	oh-my-moda/crates/oh-my-moda-config/src/env.rs:23	使用者	4415
+ANTHROPIC_CUSTOM_HEADERS	oh-my-moda/crates/oh-my-moda-config/src/env.rs:24	使用者	4384
+ANTHROPIC_DEFAULT_HAIKU_MODEL	oh-my-moda/crates/oh-my-moda-config/src/env.rs:33	使用者	缺
+ANTHROPIC_DEFAULT_OPUS_MODEL	oh-my-moda/crates/oh-my-moda-config/src/env.rs:26	使用者	缺
+ANTHROPIC_DEFAULT_SONNET_MODEL	oh-my-moda/crates/oh-my-moda-config/src/env.rs:29	使用者	缺
+ANTHROPIC_MODEL	oh-my-moda/crates/oh-my-moda-config/src/env.rs:25	使用者	5134
+CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD	oh-my-moda/crates/oh-my-moda-agent/src/claude_md.rs:174	使用者	4608
+CLAUDE_CODE_AUTOCOMPACT_WINDOW	oh-my-moda/crates/oh-my-moda-cli/src/commands/autocompact.rs:138 oh-my-moda/crates/oh-my-moda-config/src/autocompact_window.rs:18	使用者	3339,3415
+CLAUDE_CODE_AUTO_MODE_MODEL	oh-my-moda/crates/oh-my-moda-agent/src/classifier.rs:33	使用者	2254,2260,5952,6524
+CLAUDE_CODE_CERT_STORE	oh-my-moda/crates/oh-my-moda-model/src/tls/roots.rs:18	使用者	4802
+CLAUDE_CODE_CLIENT_CERT	oh-my-moda/crates/oh-my-moda-model/src/tls/client_identity.rs:21	使用者	4812,4818
+CLAUDE_CODE_CLIENT_KEY	oh-my-moda/crates/oh-my-moda-model/src/tls/client_identity.rs:22	使用者	4813,4819
+CLAUDE_CODE_CLIENT_KEY_PASSPHRASE	oh-my-moda/crates/oh-my-moda-config/src/env.rs:127 oh-my-moda/crates/oh-my-moda-model/src/tls/client_identity.rs:23	使用者	4820
+CLAUDE_CODE_DISABLE_AUTO_MEMORY	oh-my-moda/crates/oh-my-moda-config/src/auto_memory.rs:13	使用者	5102
+CLAUDE_CODE_DISABLE_BACKGROUND_TASKS	oh-my-moda/crates/oh-my-moda-agent/src/tool/bash/migrate.rs:26	使用者	317
+CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION	oh-my-moda/crates/oh-my-moda-model/src/tls/client_identity.rs:24	使用者	4821
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC	oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor/checks.rs:12	使用者	2380,2381
+CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR	oh-my-moda/crates/oh-my-moda-agent/src/unchecked_action.rs:15	使用者	5893
+CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS	oh-my-moda/crates/oh-my-moda-config/src/mcp_events.rs:23	使用者	4854,4855,4856,4864
+CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS	oh-my-moda/crates/oh-my-moda-agent/src/tool/read/page.rs:17	使用者	284
+CLAUDE_CODE_GOAL_CHECKIN_MINUTES	oh-my-moda/crates/oh-my-moda-agent/src/goal/checkin.rs:11	使用者	缺
+CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH	oh-my-moda/crates/oh-my-moda-agent/src/tool/mcp/instructions.rs:17	使用者	4739
+CLAUDE_CODE_MAX_OUTPUT_TOKENS	oh-my-moda/crates/oh-my-moda-model/src/max_tokens.rs:20	使用者	2403,2409,2413
+CLAUDE_CODE_MAX_RETRIES	oh-my-moda/crates/oh-my-moda-model/src/retry/policy.rs:10	使用者	4453,4457
+CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH	oh-my-moda/crates/oh-my-moda-agent/src/tool/agent/depth.rs:50	使用者	1507
+CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT	oh-my-moda/crates/oh-my-moda-mcp/src/timeouts.rs:54	使用者	1369,1397
+CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS	oh-my-moda/crates/oh-my-moda-model/src/retry/policy.rs:12	使用者	缺（crate 版 oh-my-moda/docs/usage.md:324 有）
+CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS	oh-my-moda/crates/oh-my-moda-model/src/retry/policy.rs:14	使用者	缺（crate 版 oh-my-moda/docs/usage.md:325 有）
+CLAUDE_CODE_RESTRICTED	oh-my-moda/crates/oh-my-moda-cli/src/setup.rs:477	使用者	缺（crate 版 oh-my-moda/docs/usage.md:144 有）
+CLAUDE_CODE_SAFE_MODE	oh-my-moda/crates/oh-my-moda-cli/src/setup/settings_env.rs:7 oh-my-moda/crates/oh-my-moda-config/src/safe_mode.rs:6	使用者	5212
+CLAUDE_CODE_SHELL	oh-my-moda/crates/oh-my-moda-config/src/shell/search.rs:11	使用者	4909,4919
+CLAUDE_CODE_SIMPLE	oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:236 oh-my-moda/crates/oh-my-moda-cli/src/setup.rs:234	使用者	缺
+CLAUDE_CODE_STOP_HOOK_BLOCK_CAP	oh-my-moda/crates/oh-my-moda-agent/src/loop_/stop_hook.rs:13	使用者	3954
+CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE	oh-my-moda/crates/oh-my-moda-agent/src/tool/bash/memory_limit.rs:23	使用者	362
+CLAUDE_CODE_TOOL_MEMORY_LIMIT	oh-my-moda/crates/oh-my-moda-agent/src/tool/bash/memory_limit.rs:21	使用者	356,358
+OMMD_ACCEPT_PROGRAM_DATA_FILE	oh-my-moda/crates/oh-my-moda-config/src/accepted_programs.rs:27	使用者	4660
+OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD	oh-my-moda/crates/oh-my-moda-agent/src/claude_md.rs:174	使用者	4608
+OMMD_API_KEY	oh-my-moda/crates/oh-my-moda-config/src/settings/model_access/key_policy.rs:14	使用者	513,1179,1201,2135,2157,2175,2189,2192,2204,2208,2210,2224,2245,3168,4107,6253,6274,6291,6301
+OMMD_AUTH_TOKEN	oh-my-moda/crates/oh-my-moda-config/src/settings/model_access/key_policy.rs:14	使用者	1201,2175,2192,2204,2223,2245,4107,6274,6279
+OMMD_BACKGROUND_SESSIONS_DIR	oh-my-moda/crates/oh-my-moda-cli/src/commands/background/store.rs:86	使用者	2646
+OMMD_BASE_URL	oh-my-moda/crates/oh-my-moda-config/src/settings/model_access.rs:99	使用者	513,1204,2106,2183,2199,2204,2209,2221,5768
+OMMD_BASH_TIMEOUT_SECS	oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs:97	使用者	305,5395,6487
+OMMD_BETAS	oh-my-moda/crates/oh-my-moda-cli/src/setup/betas.rs:7	使用者	4400,4408,4412,4415
+OMMD_BG_ATTACH	oh-my-moda/crates/oh-my-moda-cli/src/commands/background/trust.rs:23	內部（行程間傳遞）	缺
+OMMD_BG_RESPAWN	oh-my-moda/crates/oh-my-moda-cli/src/commands/background/trust.rs:21	內部（行程間傳遞）	缺
+OMMD_BG_STORE	oh-my-moda/crates/oh-my-moda-cli/src/commands/background/trust.rs:25	內部（行程間傳遞）	缺
+OMMD_BG_WORKER	oh-my-moda/crates/oh-my-moda-cli/src/commands/background/trust.rs:19	內部（行程間傳遞）	缺
+OMMD_BUILD_COMMIT	oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor.rs:32	內部（建置期 env!）	缺
+OMMD_COMMIT	oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor.rs:132	使用者	2378
+OMMD_CUSTOM_HEADERS	oh-my-moda/crates/oh-my-moda-cli/src/setup/custom_headers.rs:5	使用者	4384,4387,4416
+OMMD_DEBUG	oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:260 oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:675 oh-my-moda/crates/oh-my-moda-agent/src/agent/history_injection.rs:50 oh-my-moda/crates/oh-my-moda-agent/src/loop_/debug_tools.rs:12 oh-my-moda/crates/oh-my-moda-agent/src/loop_/skill_shell.rs:150 oh-my-moda/crates/oh-my-moda-agent/src/tool/skill/binding.rs:51 oh-my-moda/crates/oh-my-moda-cli/src/session/retention.rs:255 oh-my-moda/crates/oh-my-moda-cli/src/session_plugins.rs:60 oh-my-moda/crates/oh-my-moda-cli/src/turn_interrupt.rs:344 oh-my-moda/crates/oh-my-moda-config/src/denied_mcp.rs:227 oh-my-moda/crates/oh-my-moda-model/src/thinking.rs:230	使用者	360,1250,1321,3012,3017
+OMMD_DEFAULT_HAIKU_MODEL	oh-my-moda/crates/oh-my-moda-agent/src/goal/evaluator.rs:14 oh-my-moda/crates/oh-my-moda-config/src/model_policy.rs:63 oh-my-moda/crates/oh-my-moda-config/src/settings/model_settings.rs:25	使用者	6524
+OMMD_DEFAULT_OPUS_MODEL	oh-my-moda/crates/oh-my-moda-config/src/model_policy.rs:61 oh-my-moda/crates/oh-my-moda-config/src/settings/model_settings.rs:23	使用者	5118
+OMMD_DEFAULT_SONNET_MODEL	oh-my-moda/crates/oh-my-moda-config/src/model_policy.rs:62 oh-my-moda/crates/oh-my-moda-config/src/settings/model_settings.rs:24	使用者	缺
+OMMD_HERDR_CMD	oh-my-moda/crates/oh-my-moda-cli/src/instance.rs:10	內部（測試）	缺
+OMMD_HISTORY_BUDGET	oh-my-moda/crates/oh-my-moda-agent/src/history.rs:255	使用者	3384
+OMMD_INSTALL_ENDPOINT	oh-my-moda/crates/oh-my-moda-cli/src/commands/install.rs:208	使用者	3277
+OMMD_INTERRUPT_DIR	oh-my-moda/crates/oh-my-moda-cli/src/turn_interrupt/stop_request.rs:16	使用者	531,3519
+OMMD_MANAGED_SETTINGS_FILE	oh-my-moda/crates/oh-my-moda-cli/src/args/launch_paths.rs:15 oh-my-moda/crates/oh-my-moda-config/src/managed_path.rs:13	使用者	447,530,3213
+OMMD_MAX_ITERATIONS	oh-my-moda/crates/oh-my-moda-agent/src/loop_/max_turns.rs:43 oh-my-moda/crates/oh-my-moda-agent/src/loop_/max_turns.rs:79	使用者	863,864,873,874
+OMMD_MAX_MCP_DESCRIPTION_LENGTH	oh-my-moda/crates/oh-my-moda-agent/src/tool/mcp/instructions.rs:17	使用者	4739
+OMMD_MAX_TOKENS	oh-my-moda/crates/oh-my-moda-cli/src/max_tokens.rs:10 oh-my-moda/crates/oh-my-moda-model/src/max_tokens.rs:20 oh-my-moda/crates/oh-my-moda-model/src/max_tokens.rs:27	使用者	2408,4982,5953
+OMMD_MEMORY_DIR	oh-my-moda/crates/oh-my-moda-agent/src/tool/memory.rs:10	使用者	5100
+OMMD_MODEL	oh-my-moda/crates/oh-my-moda-config/src/settings/default_model.rs:11	使用者	3212,5116,5134,5140,5975,5983,6524,6665
+OMMD_MODEL_CONNECT_TIMEOUT_SECS	oh-my-moda/crates/oh-my-moda-model/src/client_timeouts.rs:26	使用者	4364
+OMMD_MODEL_READ_TIMEOUT_SECS	oh-my-moda/crates/oh-my-moda-model/src/client_timeouts.rs:28	使用者	4365,4375,4454,4467
+OMMD_NONINTERACTIVE	oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:116 oh-my-moda/crates/oh-my-moda-cli/src/main.rs:144 oh-my-moda/crates/oh-my-moda-hooks/src/hook.rs:209	內部（ommd 自設）	531
+OMMD_NO_PROGRESS_LIMIT	oh-my-moda/crates/oh-my-moda-agent/src/loop_/loop_guard.rs:25	使用者	缺
+OMMD_REMOTE_BIND	oh-my-moda/crates/oh-my-moda-cli/src/app.rs:355 oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor.rs:223	使用者	179
+OMMD_REMOTE_KEY	oh-my-moda/crates/oh-my-moda-cli/src/remote_control/client.rs:39	使用者	177,184,200,4107,6274
+OMMD_REMOTE_KEYS	oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs:38	使用者	4107,6274
+OMMD_RESTRICTED	oh-my-moda/crates/oh-my-moda-cli/src/setup.rs:477	使用者	缺（crate 版 oh-my-moda/docs/usage.md:144 有）
+OMMD_SANDBOX_RUN	oh-my-moda/crates/oh-my-moda-agent/src/tool/sandbox/owner.rs:9	內部（bwrap 命令列標記，ommd 不讀值）	缺
+OMMD_SCRATCHPAD_DIR	oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:258 oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:266 oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:674 oh-my-moda/crates/oh-my-moda-agent/src/session_binding.rs:28 oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs:306 oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs:307 oh-my-moda/crates/oh-my-moda-agent/src/tool/bash/spawn_background.rs:170 oh-my-moda/crates/oh-my-moda-agent/src/tool/bash/spawn_background.rs:171	內部（ommd 自設／給子行程）	531
+OMMD_SESSIONS_DIR	oh-my-moda/crates/oh-my-moda-agent/src/cli_session_store.rs:88 oh-my-moda/crates/oh-my-moda-cli/src/session.rs:197	使用者	396,2747
+OMMD_SESSION_ID	oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs:85 oh-my-moda/crates/oh-my-moda-agent/src/tool/todo.rs:19 oh-my-moda/crates/oh-my-moda-cli/src/commands/usage.rs:91 oh-my-moda/crates/oh-my-moda-cli/src/turn_interrupt/stop_request.rs:13	內部（ommd 給子行程）	531,1719,3212,3460,3461,3528,5993,5996,6000
+OMMD_SETTINGS_FILE	oh-my-moda/crates/oh-my-moda-agent/src/tool/sandbox/bwrap.rs:134 oh-my-moda/crates/oh-my-moda-cli/src/args/launch_paths.rs:14 oh-my-moda/crates/oh-my-moda-cli/src/commands/auto_mode/reset.rs:136 oh-my-moda/crates/oh-my-moda-cli/src/commands/auto_mode/reset.rs:181 oh-my-moda/crates/oh-my-moda-cli/src/setup.rs:507 oh-my-moda/crates/oh-my-moda-config/src/autocompact_window.rs:142 oh-my-moda/crates/oh-my-moda-config/src/autocompact_window.rs:157 oh-my-moda/crates/oh-my-moda-config/src/block.rs:41 oh-my-moda/crates/oh-my-moda-config/src/block.rs:233 oh-my-moda/crates/oh-my-moda-config/src/inline_settings.rs:38 oh-my-moda/crates/oh-my-moda-config/src/permission_rules.rs:404 oh-my-moda/crates/oh-my-moda-config/src/settings/inspect.rs:24 oh-my-moda/crates/oh-my-moda-config/src/settings_env.rs:159	使用者	447,452,456,459,461,501,530,1255,2263,2586,2617,5187,5623,6663
+OMMD_SETTING_SOURCES	oh-my-moda/crates/oh-my-moda-agent/src/claude_md/rules.rs:60 oh-my-moda/crates/oh-my-moda-cli/src/setup/settings_env.rs:15 oh-my-moda/crates/oh-my-moda-config/src/block.rs:44 oh-my-moda/crates/oh-my-moda-config/src/settings/inspect.rs:25 oh-my-moda/crates/oh-my-moda-config/src/settings_env.rs:149	內部（--setting-sources 轉存，傳給子行程）	530,5187
+OMMD_SHELL	oh-my-moda/crates/oh-my-moda-config/src/shell/search.rs:11	使用者	4909,4914,4919
+OMMD_SIMPLE	oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:235 oh-my-moda/crates/oh-my-moda-cli/src/setup.rs:233	使用者	缺
+OMMD_SKILL_DIR	oh-my-moda/crates/oh-my-moda-agent/src/skills.rs:296	內部（給技能子行程）	531
+OMMD_SKILL_NAME	oh-my-moda/crates/oh-my-moda-agent/src/skills.rs:295	內部（給技能子行程）	531
+OMMD_STOP_HOOK_BLOCK_CAP	oh-my-moda/crates/oh-my-moda-agent/src/loop_/stop_hook.rs:13	使用者	3954
+OMMD_TEST_FALL_BACK_DIR	oh-my-moda/crates/oh-my-moda-cli/src/bottom_bar/resize.rs:156	內部（測試，僅 debug build）	缺
+OMMD_TEST_PANIC	oh-my-moda/crates/oh-my-moda-cli/src/bottom_bar.rs:322 oh-my-moda/crates/oh-my-moda-cli/src/bottom_bar.rs:326	內部（測試，僅 debug build）	缺
+OMMD_TEST_REGISTRY_ROOT	oh-my-moda/crates/oh-my-moda-config/src/link_registry.rs:37	內部（測試，feature test-registry-root）	缺
+OMMD_TMPDIR	oh-my-moda/crates/oh-my-moda-agent/src/scratchpad.rs:25	使用者	2738,2747
+OMMD_TOOL_HEARTBEAT_MS	oh-my-moda/crates/oh-my-moda-agent/src/loop_/tool_progress.rs:13	內部（僅測試）	4449
+OMMD_TRUST_WORKSPACE	oh-my-moda/crates/oh-my-moda-config/src/trust.rs:16	使用者	530,2354,5764,5775,5817,5818,6255
+OMMD_TURN_TIMEOUT_SECS	oh-my-moda/crates/oh-my-moda-cli/src/turn_interrupt.rs:32	使用者	3462,3527
+OMMD_UPDATE_ENDPOINT	oh-my-moda/crates/oh-my-moda-cli/src/commands/update.rs:197	使用者	1790,4654
+OMMD_UPDATE_PACKAGE_MANAGER	oh-my-moda/crates/oh-my-moda-cli/src/commands/update.rs:149	使用者	缺
+OMMD_USAGE_DATA_DIR	oh-my-moda/crates/oh-my-moda-cli/src/commands/insights.rs:272	使用者	2665
+OMMD_USAGE_ENDPOINT	oh-my-moda/crates/oh-my-moda-cli/src/commands/usage/plan.rs:60	使用者	3214,3249
+OMMD_VERSION	oh-my-moda/crates/oh-my-moda-agent/src/model_access/custom.rs:134 oh-my-moda/crates/oh-my-moda-cli/src/main.rs:66 oh-my-moda/crates/oh-my-moda-hooks/src/http/headers.rs:113	內部（建置期 option_env!）	缺

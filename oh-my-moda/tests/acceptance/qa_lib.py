@@ -28,6 +28,19 @@ if ID not in ("SA-197", "D-164"):      # 這兩支驗證預設位置，自行設
     os.makedirs(OMMD_TMP)
     os.environ["OMMD_TMPDIR"] = OMMD_TMP
 atexit.register(shutil.rmtree, OMMD_TMP, True)
+# 例外／中斷／逾時也關掉本次私有 socket 的 tmux server（remain-on-exit 會讓它永久存活）
+import atexit, signal
+_QA_PID = os.getpid()
+def _qa_kill_tmux():
+    if os.getpid() == _QA_PID:
+        subprocess.run(["tmux", "-S", ROOT + "/t.sock", "kill-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+atexit.register(_qa_kill_tmux)
+def _qa_on_signal(num, frame):
+    _qa_kill_tmux()
+    os._exit(128 + num)
+for _s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    if signal.getsignal(_s) != signal.SIG_IGN:
+        signal.signal(_s, _qa_on_signal)
 FAIL, REQS, ANSWER, LOCK = [], {}, {}, threading.Lock()
 
 

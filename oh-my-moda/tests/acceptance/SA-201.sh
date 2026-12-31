@@ -109,9 +109,11 @@ import fcntl, pty, select, stat, struct, termios
 PS, PE = "\x1b[200~", "\x1b[201~"
 class T:
     """PTY 會話"""
-    def __init__(s, tag, *args, case=None):
+    def __init__(s, tag, *args, case=None, term="xterm-256color"):
         s.c = case or Case(tag); m, sl = pty.openpty(); fcntl.ioctl(sl, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0)); s.m = m; s.raw = bytearray(); s.n0 = len(s.c.reqs)
-        s.p = subprocess.Popen(["timeout", "60", BIN, *args], stdin=sl, stdout=sl, stderr=sl, close_fds=True, start_new_session=True, cwd=s.c.proj, env=dict(s.c.env, TERM="xterm-256color")); os.close(sl); s.pump(3)
+        ev = dict(s.c.env); ev.pop("TERM", None)
+        if term: ev["TERM"] = term
+        s.p = subprocess.Popen(["timeout", "60", BIN, *args], stdin=sl, stdout=sl, stderr=sl, close_fds=True, start_new_session=True, cwd=s.c.proj, env=ev); os.close(sl); s.pump(3)
     def pump(s, t, until=None):
         a = len(s.raw); e = time.time() + t
         while time.time() < e:
@@ -165,7 +167,15 @@ def a6():
     out.append(("6-text", len(fs) == 1 and len(g) == 1 and g[0].rstrip().endswith("tail-words") and "[Pasted text" not in g[0].split("STUB-DONE")[-1] and "paste cache lost" in u.scr(), "刪除 %d 個快取檔後送「佔位符＋文字」→ 模型收到「%s」；通知「%s」" % (len(fs), one(g[0].split("STUB-DONE")[-1] if g else "", 120), one("".join(re.findall(r"ommd: notice: paste cache[^\n]*", u.scr())), 160))))
     a = len(u.raw); u.w("/copy [Pasted text #1 +10 lines]"); u.enter(3); s = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(u.raw[a:]).decode("utf-8", "replace")).replace("\r", ""); m = len(u.got())
     after = s.split("/copy [Pasted text #1 +10 lines]", 1)[-1]
-    out.append(("6-slash", m == n and re.search(r"cancel|取消", s, re.I) and "[Pasted text #1 +10 lines]" in after, "`/` 命令含遺失的佔位符 → 模型請求增加 %d 次；畫面「%s」（規格：取消提交，輸入框保留原文）" % (m - n, one(s, 300)))); u.end()
+    # REQ-201 FR-201-06：`/` 命令 → 取消提交、保留輸入框原文。訊息自 SA-303 起為「命令未執行，原文保留在輸入列」。
+    # 保留與否以行為判定：不打字再按 Enter 仍是同一個命令（再次出現訊息）；對照：Ctrl-U 清掉輸入列後按 Enter 不得再出現。
+    MSG = "命令未執行，原文保留在輸入列"
+    def press(keys=""):
+        if keys: u.w(keys, .6)
+        b = len(u.raw); u.enter(3)
+        return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(u.raw[b:]).decode("utf-8", "replace")).count(MSG)
+    again = press(); cleared = press("\x15"); m2 = len(u.got())
+    out.append(("6-slash", m == n and m2 == n and MSG in s and "[Pasted text #1 +10 lines]" in after and again >= 1 and cleared == 0, "`/` 命令含遺失的佔位符 → 模型請求增加 %d 次；不打字再按 Enter 訊息 %d 次（須 ≥1）、Ctrl-U 清空後按 Enter 訊息 %d 次（須 0）；畫面「%s」" % (m2 - n, again, cleared, one(s, 300)))); u.end()
     return out
 def a7():
     t = T("a7"); t.w(PS + "ze\u200bro\u200b wid\u200bth" + PE, .8); t.enter(); t.end(); g = t.got()
@@ -186,10 +196,120 @@ def a9():
     c = Case("a9"); c.run("-p", "plain text line"); o = c.out; d = Case("a9b"); x = lines("pipe", 10)
     p = subprocess.run(["timeout", "40", BIN, "-p"], cwd=d.proj, env=d.env, input=x.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE); po = p.stdout.decode("utf-8", "replace"); g = [r["last"] for r in d.reqs]
     return [("9", c.rc == 0 and o.strip() == "STUB-DONE" and p.returncode == 0 and po.strip() == "STUB-DONE" and len(g) == 1 and x in g[0] and not re.search("[●⎿\x1b]", o + po), "-p：stdout「%s」；stdin 送 10 行：模型請求 %d 次、含全部內容=%s、stdout「%s」" % (one(o), len(g), bool(g) and x in g[0], one(po)))]
-for r in par([a1, a2, a3, a3t, a4, a5, a6, a7, a8, a9], 8):
-    for i, cond, msg in r: check(i, cond, msg)
+# ---- 2027-01-01 補：整行模式快取遺失、續接與 debug、門檻、編號、1 MiB ----
+def plain(b): return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[=>78]", "", bytes(b).decode("utf-8", "replace")).replace("\r", "")
+def seeded(tag, sid):
+    """第一個會話貼上 10 行送出，之後移走快取檔。"""
+    c = Case(tag); t = T(tag, "--session-id", sid, case=c); t.w(PS + lines("cached", 10) + PE, 1); t.enter(); t.end(); fs = cachefiles(c)
+    for i, f in enumerate(fs): os.rename(f, "%s/moved-%d" % (c.home, i))
+    return c, len(fs)
+def b1():
+    out = []
+    for tag, term, cmd in (("b1-dumb-slash", "dumb", "/help"), ("b1-noterm-slash", None, "/help"), ("b1-dumb-bang", "dumb", "!touch"), ("b1-xterm-bang", "xterm-256color", "!touch")):
+        sid = "22222222-2222-4333-8444-%012d" % (len(tag) * 7 + sum(map(ord, tag)))
+        c, n = seeded(tag, sid); mark = c.proj + "/RAN"; line = (cmd + " " + mark if cmd == "!touch" else cmd) + " [Pasted text #1 +10 lines]"
+        u = T(tag, "--resume", sid, case=c, term=term); before = len(u.got()); a = len(u.raw); u.w(line, .5); os.write(u.m, b"\r"); u.pump(5); s = plain(u.raw[a:])
+        ran = os.path.exists(mark); added = len(u.got()) - before
+        bar = term == "xterm-256color"
+        msg = "命令未執行，原文保留在輸入列" if bar else "命令未執行"
+        count = s.count("命令未執行"); lost = s.count("paste cache lost")
+        if bar: u.w("\x15", .5)
+        u.w("/exit", .5); os.write(u.m, b"\r"); end = time.time() + 8
+        while u.p.poll() is None and time.time() < end: u.pump(.2)
+        exited = u.p.poll(); put("%s/%s.screen" % (ROOT, tag), u.scr())
+        if exited is None: u.p.terminate()
+        kept = "[Pasted text #1 +10 lines]" in s
+        cond = n == 1 and not ran and added == 0 and msg in s and kept and exited == 0 and (bar or (count == 1 and lost <= 1))
+        out.append(("10-" + tag[3:], cond, "TERM=%s 送 %s＋遺失佔位符：已執行=%s 請求增加 %d、「命令未執行」%d 次、paste cache lost %d 次、含原文=%s、/exit 結束碼=%s；畫面「%s」" % (term, cmd, ran, added, count, lost, kept, exited, one(s, 260))))
+    c = Case("b1c"); u = T("b1c", case=c, term="dumb"); mark = c.proj + "/RAN"; u.w("!touch " + mark, .5); os.write(u.m, b"\r"); u.pump(5); u.end()
+    out.append(("10-對照", len(u.got()) == 1 and "!touch " + mark in u.got()[0], "TERM=dumb 不含佔位符的同一行 → 會送出（請求 %d 次；! 行是交給模型，未在本機直接執行=%s）" % (len(u.got()), not os.path.exists(mark))))
+    return out
+def b2():
+    c = Case("b2"); sid = "33333333-2222-4333-8444-555555555555"; x = lines("notice", 10)
+    s = c.tui("--session-id", sid); s.wait(PROMPT, 30); s.tm("set-buffer", PS + x + PE); s.tm("send-keys", "-t", s.tag, "-l", PS + x + PE); time.sleep(1); s.tm("send-keys", "-t", s.tag, "Enter"); s.wait("STUB-DONE"); time.sleep(1)
+    h = s.hist(); shown = "[Pasted text #1 +10 lines]" in h and "notice 7" not in h
+    before = len(c.reqs); s.tm("send-keys", "-t", s.tag, "Up"); time.sleep(1); rows = [l for l in s.tm("capture-pane", "-p", "-J", "-t", s.tag).split("\n") if re.match(PROMPT, l)]
+    s.key("/exit"); time.sleep(2)
+    fs = cachefiles(c)
+    for i, f in enumerate(fs): os.rename(f, "%s/moved-%d" % (c.home, i))
+    u = T("b2", "--resume", sid, case=c); u.w("next message"); u.enter(); u.end()
+    last = c.reqs[-1]["raw"]; full = "notice 7" in last
+    return [("8-screen", shown, "送出後畫面顯示佔位符且不顯示全文=%s" % shown),
+            ("8-resume", len(fs) == 1 and full and "paste cache lost" not in u.scr(), "刪除快取後 --resume 送下一則：請求歷史含貼上全文=%s、快取遺失通知=%s；續接畫面顯示全文=%s" % (full, "paste cache lost" in u.scr(), "notice 7" in u.scr())),
+            ("INFO-history", True, "送出後按 Up 鍵的輸入列=%s（請求數變化 %d）" % (rows[-1:], len(c.reqs) - before))]
+def b3():
+    out = []
+    for tag, extra in (("b3f", ("--debug-file",)), ("b3e", ("--debug",))):
+        c = Case(tag, env={"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_METRICS_EXPORTER": "otlp", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json", "OTEL_EXPORTER_OTLP_ENDPOINT": URL + "/otel" + tag, "OTEL_LOG_USER_PROMPTS": "1"}); REQS["otel" + tag] = []
+        dbg = c.home + "/dbg.log"; t = T(tag, *(extra + ((dbg,) if extra[0] == "--debug-file" else ())), case=c); t.w(PS + lines("DEBUGMARK-BODY", 10) + PE, 1); t.enter(); t.end()
+        logtext = get(dbg) if extra[0] == "--debug-file" else t.scr()
+        trans = "".join(get(os.path.join(r, f)) for r, _, fs in os.walk(c.home) for f in fs if f.endswith(".messages.jsonl"))
+        out.append(("8-" + extra[0][2:], "[DEBUG]" in logtext and "DEBUGMARK-BODY" not in logtext and "DEBUGMARK-BODY 7" in trans, "%s：除錯輸出 %d 行、含標記=%s；對照 transcript 含標記=%s" % (extra[0], logtext.count("[DEBUG]"), "DEBUGMARK-BODY" in logtext, "DEBUGMARK-BODY 7" in trans)))
+        out.append(("INFO-otel-" + tag, True, "設定 OTEL 匯出到本機 stub 後收到 %d 個請求" % len(REQS["otel" + tag])))
+    return out
+def b4():
+    out = []
+    for tag, x, want in (("b4l3", lines("l", 3), False), ("b4l4", lines("l", 4), True), ("b4c800", "c" * 800, False), ("b4c801", "c" * 801, True)):
+        t = T(tag); t.w(PS + x + PE, 1.2); shown = hold(t.scr()); t.enter(); t.end(); g = t.got()
+        out.append(("1t-" + tag[2:], bool(shown) == want and len(g) == 1 and x in g[0], "佔位符=%s（預期折疊=%s）、送出全文=%s" % (shown[:1], want, len(g) == 1 and x in g[0])))
+    t = T("b4n"); x, y = lines("first", 5), lines("second", 6); t.w(PS + x + PE, 1); t.w(" and ", .4); t.w(PS + y + PE, 1); h = hold(t.scr()); t.enter(); t.end(); g = t.got()
+    out.append(("1n", "[Pasted text #1 +5 lines]" in h and "[Pasted text #2 +6 lines]" in h and len(g) == 1 and (x + " and " + y) in g[0], "兩次貼上的佔位符=%s；請求 %d 次、含兩段全文=%s" % (sorted(set(h)), len(g), bool(g) and (x + " and " + y) in g[0])))
+    t = T("b4mark"); x = lines("marked", 10); t.w("typed-part " + PS + x + PE, 1); t.enter(); t.end(); raw = t.c.reqs[0]["req"]["messages"][-1]["content"]
+    out.append(("INFO-mark", True, "送給模型的使用者內容（查貼上標記）=%s" % ascii(raw)[:400]))
+    return out
+def b5():
+    out = []
+    t = T("b5", term="dumb"); x = lines("dumbline", 5); os.write(t.m, (x + "\n").encode()); t.pump(8, b"STUB-DONE"); t.pump(3); t.end(); g = t.got()
+    out.append(("5-dumb", len(g) == 1 and x in g[0], "TERM=dumb 無標記貼上 5 行 → 模型請求 %d 次" % len(g)))
+    return out
+def big():
+    c = Case("big"); t = T("big", case=c); body = ("z" * 1023 + "\n") * 1024; data = (PS + body + PE).encode(); os.set_blocking(t.m, False); off = 0; end = time.time() + 40
+    while off < len(data) and time.time() < end:
+        _, wr, _ = select.select([], [t.m], [], .05)
+        if wr:
+            try: off += os.write(t.m, data[off:off + 4096])
+            except BlockingIOError: pass
+        t.pump(.001)
+    os.set_blocking(t.m, True); t.pump(3); shown = hold(t.scr()); t0 = time.time(); t.w("TAILTYPED", 1.0); echo = "TAILTYPED" in t.scr(); t1 = time.time(); os.write(t.m, b"\r")
+    r = c.reqs
+    while not c.reqs and time.time() < t1 + 20: t.pump(.02)
+    lat = (c.reqs[0]["t"] - t1) * 1000 if c.reqs else -1; t.pump(2); t.end()
+    full = bool(c.reqs) and c.reqs[0]["last"].count("z" * 1023) == 1024 and "TAILTYPED" in c.reqs[0]["last"]
+    return [("NFR-02", off == len(data) and bool(shown) and echo and full and 0 <= lat < 200, "貼上 1 MiB：佔位符=%s、之後可打字=%s、送出全文=%s、Enter 到 stub 收到請求 %.0f ms（上限 200）；螢幕末段「%s」" % (shown[:1], echo, full, lat, one(t.scr()[-200:], 200)))]
+def b6():
+    """tmux：一般文字快取遺失的通知行數；送出後按 Up 能否回取。"""
+    sid = "44444444-2222-4333-8444-555555555555"; c, n = seeded("b6", sid)
+    s = c.tui("--resume", sid); s.wait(PROMPT, 30); time.sleep(1); b = len(c.reqs); s.key("[Pasted text #1 +10 lines] tail-b6"); s.wreq(lambda r: "tail-b6" in r["last"]); time.sleep(2)
+    h = s.hist(); lost = [l for l in h.split("\n") if "paste cache lost" in l]; s.key("/exit"); put(ROOT + "/b6.screen", h)
+    c2 = Case("b6h"); v = c2.tui(); v.wait(PROMPT, 30); v.tm("send-keys", "-t", v.tag, "-l", PS + lines("hist", 10) + PE); time.sleep(1); v.tm("send-keys", "-t", v.tag, "Enter"); v.wait("STUB-DONE"); time.sleep(2)
+    v.tm("send-keys", "-t", v.tag, "Up"); time.sleep(1.5); row = [l for l in v.tm("capture-pane", "-p", "-J", "-t", v.tag).split("\n") if re.match(PROMPT, l)]
+    m = len(c2.reqs); v.tm("send-keys", "-t", v.tag, "Enter"); time.sleep(3); k = len(c2.reqs) - m; v.key("/exit")
+    return [("6-once", n == 1 and len(lost) == 1 and len(c.reqs) - b == 1, "一般終端、按一次 Enter：「paste cache lost」通知 %d 行、請求 %d 次" % (len(lost), len(c.reqs) - b)),
+            ("INFO-recall", True, "送出後按 Up：輸入列=%s；再按 Enter 請求 %d 次" % (row[-1:], k))]
+def size(tag, n):
+    """貼上 n 位元組後打字、送出；回傳 (佔位符, 模型收到的使用者文字)。"""
+    c = Case(tag); t = T(tag, case=c); body = ("y" * 99 + "\n") * (n // 100); data = (PS + body + PE).encode(); os.set_blocking(t.m, False); off = 0; end = time.time() + 30
+    while off < len(data) and time.time() < end:
+        if select.select([], [t.m], [], .05)[1]:
+            try: off += os.write(t.m, data[off:off + 4096])
+            except BlockingIOError: pass
+        t.pump(.001)
+    os.set_blocking(t.m, True); t.pump(2); shown = hold(t.scr()); t.w("TAILTYPED", .8); os.write(t.m, b"\r")
+    e = time.time() + 15
+    while not c.reqs and time.time() < e: t.pump(.1)
+    t.pump(1); t.end(); last = c.reqs[0]["last"] if c.reqs else ""
+    return shown, last, body
+def sizes():
+    out = []
+    for tag, n in (("sz60k", 60000), ("sz70k", 70000), ("sz200k", 200000)):
+        shown, last, body = size(tag, n)
+        out.append(("NFR-02-" + tag[2:], body.strip() in last and "TAILTYPED" in last, "貼上 %d 位元組＋打字：佔位符=%s、模型收到 %d 字元、含全文=%s、含後打的字=%s" % (len(body), shown[:1], len(last), body.strip() in last, "TAILTYPED" in last)))
+    return out
+jobs = [a1, a2, a3, a3t, a4, a5, a6, a7, a8, a9, b1, b2, b3, b4, b5, b6]
+for r in par(jobs, 6) + [sizes(), big()]:
+    for i, cond, msg in r: info(i[5:], msg) if i.startswith("INFO-") else check(i, cond, msg)
 finish()
 PY
-timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?
+timeout 280 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?
 tmux -S "$ROOT/t.sock" kill-server 2>/dev/null
 exit $rc

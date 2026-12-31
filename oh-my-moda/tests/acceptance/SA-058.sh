@@ -48,6 +48,8 @@ info("4", "只給 --chrome → %s；與不給旗標的差異：%s（REQ-024 範�
 # 對照：比對與假瀏覽器記錄都測得出差異
 alt = go("alt", "--bare", "--max-tokens", "77"); da = diff(base, alt)
 c = Case("ctl", env=ENV, answer=script([("bash", {"command": "google-chrome http://127.0.0.1/"})])).run("--permission-mode", "bypassPermissions", "-p", "go")
-check("5", da == ["max_tokens", "system"] and any(l.startswith("google-chrome") for l in launched()), "對照：改給 --bare --max-tokens 77 測得差異=%s；由 bash 工具執行 google-chrome 時記錄=%s" % (da, launched()))
+# --bare 只留 Bash、Edit、Read（REQ-021 FR-021-08 旁的 AC-021-05），所以差異含 tools
+bt = sorted(t.get("name", "").lower() for t in (alt.reqs[0]["req"].get("tools") or [])) if alt.reqs else []
+check("5", da == ["max_tokens", "system", "tools"] and bt == ["bash", "edit", "read"] and any(l.startswith("google-chrome") for l in launched()), "對照：改給 --bare --max-tokens 77 測得差異=%s、bare 工具=%s；由 bash 工具執行 google-chrome 時記錄=%s" % (da, bt, launched()))
 finish()
 PY

@@ -101,9 +101,11 @@ for FMT in text json stream-json; do
   TAG=2-apierr-$f; run $TAG '{"mode":"midstream","etype":"api_error","emsg":"upstream NIM failure d048"}' $FMT
   chk 2-$f "串流中途 api_error（請求數 $NREQ）" 'api_error|upstream NIM failure d048'
   [ "$NREQ" = 1 ] || ng 2r-$f "api_error 不應重試，請求數=$NREQ"
-  # 3 截斷串流（無 message_stop）→ 錯誤
-  TAG=3-trunc-$f; run $TAG '{"mode":"truncate"}' $FMT
+  # 3 截斷串流（無 message_stop）→ 錯誤。REQ-168 FR-168-27：沒有任何內容區塊完成時要重送，次數依 FR-168-16（預設 10，超過本腳本 60 秒）；
+  #   以 CLAUDE_CODE_MAX_RETRIES=2 縮短，請求數應為 1＋2＝3
+  TAG=3-trunc-$f; CLAUDE_CODE_MAX_RETRIES=2 run $TAG '{"mode":"truncate"}' $FMT
   chk 3-$f "截斷串流（請求數 $NREQ）" 'message_stop|stream ended|error|decode|EOF|incomplete'
+  [ "$NREQ" = 3 ] || ng 3r-$f "截斷串流重試 2 次應共 3 個請求，實際 $NREQ"
   # 4 空回應 → 錯誤、不得 success
   TAG=4-empty-$f; run $TAG '{"mode":"empty"}' $FMT
   chk 4-$f "空回應（請求數 $NREQ）" 'empty response'
@@ -112,6 +114,10 @@ for FMT in text json stream-json; do
   if [ "$FMT" = text ]; then [ "$RC" = 0 ] && grep -q STUB-NORMAL-OK "$OUT/$TAG.out" && ok 6-$f "正常回應 rc=0、輸出 STUB-NORMAL-OK" || ng 6-$f "正常回應 rc=$RC 輸出=「$OUTX」"
   else [ "$RC" = 0 ] && [ "$(jq -r '.subtype' <<<"${RES:-null}")" = success ] && [ "$(jq -r '.is_error' <<<"${RES:-null}")" = false ] && grep -q STUB-NORMAL-OK <<<"$RES" && ok 6-$f "正常回應 rc=0 result=$RES" || ng 6-$f "正常回應 rc=$RC result=$RES"; fi
 done
+
+# 3c 對照（FR-168-16）：同一截斷情境改設 1，請求數必須變成 2（證明次數由變數決定，拿掉就回到預設 10 次）
+FMT=stream-json; TAG=3c-trunc-max1; CLAUDE_CODE_MAX_RETRIES=1 run $TAG '{"mode":"truncate"}' $FMT
+[ "$NREQ" = 2 ] && ok 3c "CLAUDE_CODE_MAX_RETRIES=1 時請求數 2" || ng 3c "CLAUDE_CODE_MAX_RETRIES=1 時請求數應為 2，實際 $NREQ"
 
 # 5 overloaded 重試（內容送出前）：(a) 前 1 次失敗、第 2 次成功 → success；(b) 一直失敗 → 最多重試 2 次（共 3 請求）後錯誤
 FMT=stream-json; TAG=5a-retry-ok; run $TAG '{"mode":"early","fail":1,"etype":"overloaded_error","emsg":"Overloaded"}' $FMT

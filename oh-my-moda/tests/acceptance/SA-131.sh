@@ -71,7 +71,8 @@ export OMMD_BASE_URL="http://127.0.0.1:$PORT"
 echo "  srv=$U；HOME=$HOME；$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 cd "$ROOT/proj" || exit 2
 setmode() { echo "$2" > "$ROOT/mode-$1"; }
-nreq() { local n; n=$(grep -c "^POST /mcp/$1 " "$ROOT/req.log" 2>/dev/null); echo "${n:-0}"; }
+# REQ-261 FR-261-09、REQ-319 FR-319-01：連線前先送 server/discover 探測，舊版伺服器再送 initialize；兩者分開計數。
+nreq() { local n; n=$(grep -c "^POST /mcp/$1 ${2:-initialize}\$" "$ROOT/req.log" 2>/dev/null); echo "${n:-0}"; }
 mget() { timeout 30 "$BIN" mcp get "$1" </dev/null > "$ROOT/get-$1-$2.raw" 2>&1; RC=$?; OUT=$(head -200 "$ROOT/get-$1-$2.raw"); }
 SMLINE() { grep 'Server message' <<<"$OUT" | head -1; }
 
@@ -119,15 +120,15 @@ if [ "$NC1" = 0 ]; then info 4c "C1 CSI（U+009B）已去除"; else info 4c "C1 
 Q5=$(mcp_ask "$BIN" pdeny); echo "  啟動詢問：$Q5；$(timeout 30 "$BIN" mcp list </dev/null 2>&1 | grep '^pdeny ' | tr -s ' ')"
 # 5 AC-122-05：顯示 Server message 前後，連線狀態與核准狀態不變（不重連、不改 .mcp.json／~/.ommd.json 核准記錄）
 S1=$(sha256sum .mcp.json "$HOME/.ommd.json" 2>/dev/null | cut -c1-16 | tr '\n' ' ')
-N0=$(nreq pdeny); mget pdeny a; O1=$OUT; N1=$(nreq pdeny); mget pdeny b; O2=$OUT; N2=$(nreq pdeny)
+N0=$(nreq pdeny); D0=$(nreq pdeny server/discover); mget pdeny a; O1=$OUT; N1=$(nreq pdeny); mget pdeny b; O2=$OUT; N2=$(nreq pdeny); D2=$(nreq pdeny server/discover)
 S2=$(sha256sum .mcp.json "$HOME/.ommd.json" 2>/dev/null | cut -c1-16 | tr '\n' ' ')
 K1=$(grep '核准' <<<"$O1" | sed 's/^ *//'); K2=$(grep '核准' <<<"$O2" | sed 's/^ *//')
 SM1=$(grep -c 'Server message' <<<"$O1"); SM2=$(grep -c 'Server message' <<<"$O2")
-if [ "$S1" = "$S2" ] && grep -q "核准：已核准" <<<"$K1" && [ "$K1" = "$K2" ] && [ $((N1-N0)) = 1 ] && [ $((N2-N1)) = 1 ] && [ "$SM1" = 1 ] && [ "$SM2" = 1 ]; then
-  ok 5 "兩次 get 均顯示 Server message；.mcp.json／~/.ommd.json sha 前後相同（$S1）；$K1→$K2；每次 get 僅 1 個 initialize 請求（$N0→$N1→$N2，無重試／重連）"
-else ng 5 "sha $S1→$S2；$K1→$K2；req $N0→$N1→$N2；SM $SM1/$SM2"; fi
+if [ "$S1" = "$S2" ] && grep -q "核准：已核准" <<<"$K1" && [ "$K1" = "$K2" ] && [ $((N1-N0)) = 1 ] && [ $((N2-N1)) = 1 ] && [ $((D2-D0)) = 2 ] && [ "$SM1" = 1 ] && [ "$SM2" = 1 ]; then
+  ok 5 "兩次 get 均顯示 Server message；.mcp.json／~/.ommd.json sha 前後相同（$S1）；$K1→$K2；每次 get 僅 1 個 server/discover 與 1 個 initialize 請求（initialize $N0→$N1→$N2、discover $D0→$D2，無重試／重連）"
+else ng 5 "sha $S1→$S2；$K1→$K2；initialize $N0→$N1→$N2；discover $D0→$D2；SM $SM1/$SM2"; fi
 # 5b list 不觸發額外輪詢：`mcp list` 每個已核准伺服器各 1 次 initialize
-B=$(grep -c '^POST /mcp/' "$ROOT/req.log" || true); LS=$(timeout 60 "$BIN" mcp list </dev/null 2>&1 | head -200); A=$(grep -c '^POST /mcp/' "$ROOT/req.log" || true)
+B=$(grep -c '^POST /mcp/.* initialize$' "$ROOT/req.log" || true); LS=$(timeout 60 "$BIN" mcp list </dev/null 2>&1 | head -200); A=$(grep -c '^POST /mcp/.* initialize$' "$ROOT/req.log" || true)
 info 5b "mcp list 送出 initialize $((A-B)) 次（伺服器 7 個）；list 顯示 Server message=$(grep -c 'Server message' <<<"$LS")"
 
 # N1 NFR-122-01：超長訊息截斷並提示

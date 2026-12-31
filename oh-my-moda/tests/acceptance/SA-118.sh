@@ -2,7 +2,8 @@
 # 驗收腳本 SA-118（REQ-109 Interrupt hook；D-188 修訂後的 payload）。用法：bash <本檔> <沙盒路徑> <執行檔>
 # 編號＝AC-109-0N（02a～02e 為 AC-109-02 各分項；9x、13 是同一套情境順帶驗的 AC-109-09、13）。
 # 以 tmux 實際中斷進行中的 turn；stub 只送一部分回應就停住，或讓 Bash 工具跑 sleep。
-# hook 把每次收到的 payload 各寫一檔，次數＝檔案數。AC-109-07、08、12、14、15 屬 D-188，本腳本不驗。
+# hook 把每次收到的 payload 各寫一檔，次數＝檔案數。07、08、12、14、15（PM 2027-01-01 加驗）在後段。
+# 4n、2d 的 turn session id 依 PM 2027-01-01 修訂後的 AC-109-04（回答 n 觸發 1 次）與 AC-109-02(d)（只用 id、前綴）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; HERE=$(cd "$(dirname "$0")" && pwd); cd "$SB" || exit 2
 python3 -I - "$SB" "$BIN" "$HERE" SA-118 <<'PY'
 import sys
@@ -47,7 +48,7 @@ f=$(mktemp "%s/tmp.XXXXXX"); cat > "$f"; g=${f/tmp./$1.}; date +%%H:%%M:%%S.%%3N
 
 
 class C(Case):
-    def __init__(self, tag, tail="exit 0", env=None, home=None, allow=True, args=()):
+    def __init__(self, tag, tail="exit 0", env=None, home=None, allow=True, args=(), matcher="*"):
         self.nap = "7%d.%d" % (os.getpid() % 100, abs(hash(tag)) % 100000)
         self.bash = "sleep %s & sleep %s" % (self.nap, self.nap)
         self.args = list(args)
@@ -57,6 +58,14 @@ class C(Case):
         put(self.d + "/hook.sh", HOOK % (self.cap, tail))
         h = lambda n: [{"matcher": "*", "hooks": [{"type": "command", "command": "bash %s/hook.sh %s" % (self.d, n)}]}]
         s = {"hooks": {"Interrupt": h("int"), "Stop": h("stop")}}
+        if matcher != "*":
+            # 受測組換成指定 matcher（None＝省略）；另加一組 "*" 寫 ctl，證明中斷事件確實發生（兩組只差 matcher 與輸出檔名）
+            g = s["hooks"]["Interrupt"][0]
+            if matcher is None:
+                del g["matcher"]
+            else:
+                g["matcher"] = matcher
+            s["hooks"]["Interrupt"] = [g] + h("ctl")
         if allow:
             s["permissions"] = {"allow": ["Bash", "bash"]}
         put(self.home + "/.claude/settings.json", s)
@@ -208,7 +217,7 @@ FORMS = ("id", "prefix", "turn")
 def stop_bg(i, active, rounds=10):
     """AC-109-02(c)（turn 進行中）與 (d)（沒有進行中 turn）：要求方 session／shell × 三種 id，各 rounds 次。"""
     for req in ("session", "shell"):
-        for form in FORMS:
+        for form in FORMS if active else FORMS[:2]:
             bad_runs, sample = [], ""
             for n in range(rounds):
                 tag = "%s%s%s%d" % (i, req[1], form[0], n)
@@ -372,7 +381,8 @@ def permission(i, keys):
         check(i, asked and not ran and cores(c) == [{"source": "user", "reason": "permission_denied", "via": "terminal"}],
               "AC-109-13 權限提示按 %s：工具執行=%s；%s" % (sent, ran, c.evid()))
     else:
-        check(i, asked and not ran and not c.hooks(), "AC-109-04 權限提示回答 n（送 %s）：提示=%s；工具執行=%s 畫面=%s；%s" % (sent, prompt, ran, scr, c.evid()))
+        check(i, asked and not ran and cores(c) == [{"source": "user", "reason": "permission_denied", "via": "terminal"}],
+              "AC-109-04 權限提示回答 n（送 %s）：提示=%s；工具執行=%s 畫面=%s；%s" % (sent, prompt, ran, scr, c.evid()))
 
 
 def queued():
@@ -418,6 +428,109 @@ def docs():
     check("6", c.rc == 0 and not miss and not old, "ommd hooks：缺=%s 舊格式行=%s；%s" % (miss, old[:4], one(a[a.find("Interrupt"):], 500)))
 
 
+def interrupt_with(i, matcher, run, warn=None, at_start=True, twice=False):
+    """AC-109-07／08：warn＝警告行必須含的字串清單（None＝不得有警告）；at_start＝須在載入時就出現（AC-109-08）。
+    twice：中斷兩次，確認警告仍只有一次（FR-109-09「警告一次」）。"""
+    c = C("t" + i, matcher=matcher)
+    up = c.ready()
+    time.sleep(1)
+    at_load = c.screen()
+    up = up and c.begin("QA-HANG")
+    c.raw("Escape")
+    until(lambda: c.hooks("ctl") if matcher != "*" else c.hooks(), 15)
+    c.wait("Interrupted", 8)
+    time.sleep(3)
+    rounds = 1
+    if twice:
+        rounds = 2
+        c.key("again QA-HANG")
+        until(lambda: len(c.got("QA-HANG")) == 2 and c.running(), 20)
+        time.sleep(0.8)
+        c.raw("Escape")
+        until(lambda: len(c.hooks("ctl")) == 2, 15)
+        time.sleep(3)
+    n, ctl = len(c.hooks()), len(c.hooks("ctl")) if matcher != "*" else 1
+    lines = lambda s: [l.strip() for l in s.splitlines() if re.search(r"matcher|regex|regular expression|正規", l, re.I)]
+    w0, w1 = lines(at_load), lines(c.screen())
+    good = up and ctl == rounds and n == (1 if run else 0)
+    if warn is not None:
+        good = good and len(w1) == 1 and all(x in w1[0] for x in warn) and (not at_start or len(w0) == 1)
+    else:
+        good = good and not w1
+    check(i, good, "matcher=%s 預期%s：受測 hook %d 次、對照組 * %d 次；啟動時警告行數=%d、中斷 %d 次後的警告=%s" % (json.dumps(matcher), "執行" if run else "不執行", n, ctl, len(w0), rounds, [re.sub(r"^warning: \S+settings\.json: ", "", w) for w in w1]))
+
+
+M7 = [("user", True, None), ("user|system", True, None), ("user, system", True, None), ("^us", True, None), ("*", True, None), ("", True, None),
+      (None, True, None), ("us", False, ['"us"']), ("User", False, ['"User"']), ("session", False, None), ("[", False, ["["])]
+
+
+def m7():
+    # us、User 不是中斷來源，依 usage.md／FR-109-14 會有警告；"[" 只要求警告一次，不限時點（AC-109-07、FR-109-09）
+    for k, (m, run, warn) in enumerate(M7):
+        interrupt_with("7-%02d" % k, m, run, warn, at_start=False, twice=(m == "["))
+
+
+def m8():
+    interrupt_with("8a", "person", False, ["person", "user"])
+    interrupt_with("8b", "person|user", True, ["person", "user"])
+
+
+def no_wait(i="12", nap=7):
+    """nap=0 是對照組：只差 hook 不 sleep，下一句應在 Esc 後約 1 秒就送達。"""
+    c = C("t" + i, tail='sleep %d; date +%%s.%%N > "${g%%/*}/done"' % nap)
+    orig = c.answer
+    seen = {}
+
+    def ans(r):
+        if "QA-SAY1" in r["last"]:
+            seen.setdefault("say", time.time())
+        return orig(r)
+
+    qa_lib.ANSWER[c.tag] = ans
+    up = c.ready() and c.begin("QA-HANG")
+    esc = time.time()
+    c.raw("Escape")
+    time.sleep(1)
+    c.key("QA-SAY1")
+    ok = c.wait("ANSWER-SAY1", 15)
+    until(lambda: os.path.exists(c.cap + "/done"), 15)
+    done = float(open(c.cap + "/done").read()) if os.path.exists(c.cap + "/done") else 0
+    say = seen.get("say", 0)
+    good = up and ok and say and done and len(c.hooks()) == 1 and (say < done and done - esc >= 7 if nap else say - esc < 3)
+    check(i, good, "hook sleep %d：Esc 後 %.1f 秒 stub 收到下一句、%.1f 秒 hook 跑完；回覆顯示=%s hook=%d 次" % (nap, say - esc, done - esc, ok, len(c.hooks())))
+
+
+def jq_compat():
+    u = open("/home/ubuntu/Workspace/oh-my-moda/docs/usage.md").read()
+    m = re.search(r"jq -r '(\.source \| if type[^']*)'", u)
+    req = '.source | if type == "object" then (if .type == "person" then "user" else .type end) else . end'
+    cases = [({"type": "person", "channel": "keyboard"}, "user"), ({"type": "session", "source_session": "x"}, "session"), ({"type": "system", "reason": "timeout"}, "system"),
+             ("user", "user"), ("session", "session"), ("system", "system")]
+    out = [subprocess.run(["jq", "-r", req], input=json.dumps({"source": s}).encode(), stdout=subprocess.PIPE).stdout.decode().strip() for s, _ in cases]
+    # 對照：拿掉轉換（只取 .source）時，舊格式 person 不會變成 user
+    ctl = subprocess.run(["jq", "-rc", ".source"], input=json.dumps({"source": cases[0][0]}).encode(), stdout=subprocess.PIPE).stdout.decode().strip()
+    check("14", out == [w for _, w in cases] and ctl != "user" and m and m.group(1) == req,
+          "FR-109-14 jq 指令（usage.md 與 REQ 一致=%s）：舊三種＋新三種輸出=%s；對照只取 .source=%s" % (bool(m and m.group(1) == req), out, ctl))
+
+
+def cc_example():
+    c = C("t15")
+    cmd = "jq -c '{source, reason}'"
+    put(c.home + "/.claude/settings.json", {"hooks": {"Interrupt": [{"matcher": "user", "hooks": [{"type": "command", "command": cmd}]}]}})
+    # 指令字串不改；以 PATH 前置的 jq 包裝把它的 stdout 另存一份
+    shim, log = c.d + "/bin/jq", c.d + "/jq.out"
+    put(shim, '#!/bin/sh\n%s "$@" | tee -a %s\n' % (shutil.which("jq"), log))
+    os.chmod(shim, 0o755)
+    c.env["PATH"] = c.d + "/bin:" + c.env["PATH"]
+    up = c.ready() and c.begin("QA-HANG")
+    before = os.path.exists(log)
+    c.raw("Escape")
+    until(lambda: os.path.exists(log), 15)
+    time.sleep(2)
+    got = open(log).read().strip() if os.path.exists(log) else ""
+    check("15", up and not before and got == '{"source":"user","reason":"stop"}', "CC 範例（matcher user、%s）：按 Esc 前有輸出=%s；按後輸出=%s" % (cmd, before, got))
+
+
 only = os.environ.get("QA_ONLY")
 table = [("1a", lambda: person("1a", "QA-HANG", ["Escape"])), ("1b", lambda: person("1b", "QA-BASH", ["Escape"])),
          ("1c", lambda: person("1c", "QA-HANG", ["C-c"])), ("1d", lambda: person("1d", "QA-BASH", ["C-c"])),
@@ -428,7 +541,8 @@ table = [("1a", lambda: person("1a", "QA-HANG", ["Escape"])), ("1b", lambda: per
          ("9c", lambda: signal_tui("9c", signal.SIGTERM)), ("9d", lambda: signal_tui("9d", signal.SIGHUP)),
          ("4a", normal), ("4n", lambda: permission("4n", None)), ("13", lambda: permission("13", ["C-c"])), ("4d", queued),
          ("5a", lambda: bad("5a", "echo QA-HOOK-BROKE >&2; echo QA-HOOK-OUT; exit 1", "hook 以 1 結束")),
-         ("5b", lambda: bad("5b", "echo QA-HOOK-BROKE >&2; echo QA-HOOK-OUT; exit 2", "hook 以 2 結束")), ("6", docs)]
+         ("5b", lambda: bad("5b", "echo QA-HOOK-BROKE >&2; echo QA-HOOK-OUT; exit 2", "hook 以 2 結束")), ("6", docs),
+         ("7", m7), ("8", m8), ("12", no_wait), ("12-ctl", lambda: no_wait("12ctl", 0)), ("14", jq_compat), ("15", cc_example)]
 par([j for n, j in table if not only or n in only.split(",")], 4)
 CLOSE.set()
 finish()
