@@ -60,7 +60,10 @@ import ommd_screen_menu as menu  # noqa: E402  REQ-316 B 階段核准選單（SA
 ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
 _PRE = r"^ {0,2}(?:⏵⏵|⏸)(?: [^()]*)? \(shift\+tab to cycle\)"
 OLD_MODE_RE = re.compile(_PRE + r" esc to interrupt \d+ agents(?:\s|$)")
-NEW_MODE_RE = re.compile(_PRE + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?:\s\s.*)?$")
+NEW_MODE_RE = re.compile(
+    _PRE
+    + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?: · (?P<review>code-review \d+s|review \d+s))?(?:\s\s.*)?$"
+)
 ASK_RE = re.compile(r"^Allow this action\? \[y/n\]:$")   # 第 0 欄起、整列（D-214：回覆中的同一句不算）
 ASK_W = len("Allow this action? [y/n]:")   # 25 欄；欄寬更窄時終端把詢問列折成兩列
 ASK_SQUASHED = "Allowthisaction?[y/n]:"
@@ -93,17 +96,17 @@ def width(s):
 
 
 def mode_line(line):
-    """模式列判讀 → (是否為模式列, 新格式且含 `esc to interrupt`)。"""
+    """模式列判讀 → (是否為模式列, 新格式且含 `esc to interrupt`, 背景審查執行中)。"""
     m = NEW_MODE_RE.match(line)
     if m:
-        return True, bool(m.group("esc"))
+        return True, bool(m.group("esc")), bool(m.group("review"))
     if OLD_MODE_RE.match(line):
-        return True, False
+        return True, False, False
     if line.endswith("…"):
         head = re.sub(r"\d+", "N", line[:-1]).rstrip()   # 截在空白處時 `…` 前面是空白
         if width(head.strip()) >= MIN_TRUNC and any(full.startswith(head) for full in MODE_LINES):
-            return True, ESC_CUT in head
-    return False, False
+            return True, ESC_CUT in head, "code-review Ns" in head or "review Ns" in head
+    return False, False, False
 
 
 def _is_full_divider(line):
@@ -166,7 +169,7 @@ def classify(text):
     """→ (是否為固定底部區, 狀態)。狀態：idle｜working｜blocked｜legacy。"""
     lines = [ANSI_RE.sub("", ln).rstrip() for ln in text.split("\n")]
     end = _last_nonblank(lines)
-    is_mode, esc = mode_line(lines[end]) if end >= 0 else (False, False)
+    is_mode, esc, review = mode_line(lines[end]) if end >= 0 else (False, False, False)
     if not is_mode:
         return False, "blocked" if _legacy_ask(lines) else "legacy"
     bottom = next((i for i in range(end - 1, -1, -1) if _is_full_divider(lines[i])), -1)
