@@ -88,7 +88,7 @@ fn ac12_ac17_all_modes_then_repaired() {
         s.put("managed.json", TRUNCATED);
         assert_blocked(&s, &s.session(ui, args, None), &["managed.json"], &case, safe_mode);
         s.put("managed.json", DENY_BAD);
-        let server = if expect_ok { Some("ok") } else { None };
+        let server = (expect_ok && !safe_mode).then_some("ok");
         assert_started(&s, &s.session(ui, args, server), false, &format!("修復後 {case}"), safe_mode);
     }
 }
