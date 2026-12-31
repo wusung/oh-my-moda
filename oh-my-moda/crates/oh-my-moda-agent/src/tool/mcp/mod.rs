@@ -16,6 +16,7 @@
 mod catalog;
 mod events;
 mod instructions;
+mod subscriptions;
 mod naming;
 mod resources;
 mod result_limit;
