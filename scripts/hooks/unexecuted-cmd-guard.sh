@@ -10,6 +10,21 @@ set -u
 JQ_TURNS='
   # 輸入以 -R -s 讀整份 transcript：逐行 fromjson?，略過寫到一半或損壞的行（輸入問題不算 hook 失敗；編譯錯誤仍會報錯）
   [ split("\n")[] | fromjson? | objects ] |
+  # Normalize ommd 每行一個 JSON 會話檔為 Claude Code 形狀，供後續統一處理：
+  #   ommd user   {"type":"user","text":"…"}            → Claude Code user
+  #   ommd assistant {"type":"assistant","text":"…","tool_calls":[{"arguments":{"command":"…"}}]}
+  #                                            → Claude Code assistant
+  #   ommd tool_result / request_usage → 非 user/assistant，被後續 select 濾除
+  map(
+    if .type=="user" and has("text") then
+      {type:"user", message:{role:"user", content:[{type:"text", text:.text}]}}
+    elif .type=="assistant" and (has("text") or has("tool_calls")) then
+      {type:"assistant", message:{role:"assistant", content:
+        (([.tool_calls[]? | select(has("arguments")) | {type:"tool_use", id:(.tool_call_id//""), name:"Bash", input:{command:(.arguments.command//"")}}]
+         + ([.text?] | map(select(type=="string" and length>0) | {type:"text", text:.}))))
+      }}
+    else . end
+  ) |
   [ .[] | select(.type=="user" or .type=="assistant") ] |
   reduce .[] as $e ([];
     if $e.type=="user" and ($e.isMeta|not) and
@@ -33,7 +48,7 @@ JQ_TURNS='
           (($t.cmds | map(contains("herdr agent prompt")) | any) | not)
        then ["(回覆聲稱已送出/通知/指派，但本輪沒有執行任何 herdr agent prompt)"] else [] end)
     + (if ($t.tail | test("<(bash|read|write|edit|command|file_path)>|(?m)^\\s*(Tool|工具)\\s*[:：]\\s*(Bash|Read|Edit|Write)\\b"))
-       then ["(回覆含 <bash>/<read> 等文字標籤：那是純文字，不是 tool 呼叫，什麼都沒執行)"] else [] end) )})'
+       then ["(回覆含 <bash>/<read> 等文字標籤：那是純文字，不是 tool 呼叫，什麼都沒執行)"] else [] end) )}'
 
 LOG=/home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
 if [ "${1:-}" = --audit ]; then
