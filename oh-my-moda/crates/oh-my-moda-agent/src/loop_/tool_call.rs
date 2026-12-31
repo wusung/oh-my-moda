@@ -43,7 +43,7 @@ impl AgenticLoop {
         if prepared.hook.vote != HookVote::Ask { self.hold_hook_stop(prepared.hook_end.take(), &call.id); }
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution. 顯示生效參數。
-        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
+        if render_tool_events && (call.name != crate::tool::ask_user_question::NAME || prepared.denied.is_some()) { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         self.show_hook_output(&prepared, render_tool_events);
         if let Some(msg) = &prepared.denied {
             return Ok(self.refuse(tool_call, Source::Hook, &format!("denied: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
@@ -184,7 +184,7 @@ impl AgenticLoop {
         // Add tool result as a tool message
         let mut result_string = self.tool_result_text(&tool_call.name, result);
         let file = if render_tool_events { captured } else { None };
-        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
+        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_outcome(&tool_call.name, &tool_call.args, &result_string, is_error, file); }
         // 畫面顯示原本的結果；模型訊息、會話紀錄、事件與進度摘要用 hook 改寫後的（SA-346）。
         if let Some(finished) = finished {
             if let Some(rewritten) = self.run_post_tool_hooks(tool_call, finished, render_tool_events).await {

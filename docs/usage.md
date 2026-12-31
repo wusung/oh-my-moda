@@ -645,6 +645,8 @@ ommd --help | sed -n '/PLAN MODE/,/^$/p'
 - `PreToolUse`、`PostToolUse` hook 的 `matcher` 可寫 `AskUserQuestion`。
 - `-p` 與子代理不提供這個工具。
 
+作答後，畫面留下 `● Answered Claude's questions:` 與每題一列 `· <題目> → <答案>`，取代工具標頭與結果；沒作答的題目不列，全部沒作答就送出時不印。取消時印 `● Declined to answer Claude's questions:`，列出各題與選項（v0.12.0 起，尚未出版）。
+
 （對應 SA-187）
 
 ### --vscode-insiders 旗標（對應 SA-222）
