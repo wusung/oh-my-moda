@@ -4882,6 +4882,7 @@ ommd --project my-project memory delete marker
 
 - 適用於所有送到 moda 端點的模型：`--model`、`OMMD_MODEL`、設定檔的模型名稱、`fallbackModel`、子代理與權限分類器。自訂供應商（`providers`）的模型不適用。畫面與 `availableModels`、`deniedModels` 仍以原名稱為準。
 - 先展開 `opus` 等別名、去掉 `moda/` 前綴，再查對應；只查一次，不會連續對應。
+- `--model` 與 `--config` 的 `model` 也會展開別名：`--model opus` 改用 `OMMD_DEFAULT_OPUS_MODEL` 指定的模型；變數沒有設定時維持 `opus`。
 - `--model` 會檢查對應後的 ID 是否在端點的模型清單；其他方式指定的模型不檢查，ID 錯誤時由端點回報。
 - 條目的名稱或 ID 不是非空字串時，略過該條目並警告；最多 256 個條目。
 - 使用者、專案等各層逐條目合併。managed 設定檔有 `modelOverrides` 時，只採用 managed 的內容。

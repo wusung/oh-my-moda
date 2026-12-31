@@ -485,6 +485,8 @@ pub(crate) fn apply_config(args: &mut Args) {
             }
         }
     }
+    // SA-177：`opus` 等別名先展開，之後的政策、驗證與 modelOverrides 都用展開後的名稱。
+    args.model = args.model.take().map(|name| oh_my_moda_config::model_policy::resolve_alias_str(&name));
     apply_debug(args);
     oh_my_moda_config::settings_env::log_applied();
     oh_my_moda_config::path_rules::set_session_root(); // D-148：相對規則的起點

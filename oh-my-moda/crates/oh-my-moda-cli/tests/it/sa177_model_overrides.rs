@@ -87,9 +87,15 @@ fn policy_uses_the_original_name() {
 /// AC-11：先展開別名，再查對應。
 #[test]
 fn aliases_are_expanded_first() {
+    let opus = "ANTHROPIC_DEFAULT_OPUS_MODEL";
     let env = env(json!({"modelOverrides": {"claude-opus-5": "m2"}}));
-    let out = env.run(&["--model", "opus", "-p", "hi"], &[("ANTHROPIC_DEFAULT_OPUS_MODEL", Some("claude-opus-5"))], "");
+    let out = env.run(&["--model", "opus", "-p", "hi"], &[(opus, Some("claude-opus-5"))], "");
     assert_eq!((out.code, env.moda.models()), (Some(0), vec!["m2".to_string()]), "{}", out.all);
+
+    // 對照：沒有設定別名的變數時維持原名稱，端點沒有這個模型而結束。
+    let out = env.run(&["--model", "opus", "-p", "hi"], &[(opus, None), ("OMMD_DEFAULT_OPUS_MODEL", None)], "");
+    assert_eq!((out.code, env.moda.models().len()), (Some(1), 1), "{}", out.all);
+    assert!(out.all.contains("model 'opus' is not available"), "{}", out.all);
 }
 
 #[test]
