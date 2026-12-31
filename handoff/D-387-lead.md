@@ -70,3 +70,8 @@
 
 - D-388（High，Blocked）：`auto` 核准目標無法判定的刪除，等 sa 實測 Claude Code。
 - D-389（Low）：`-p` 拒絕訊息的措辭，排在本單合入之後。兩項都不併入本單。
+
+### Lead（2027-01-01）：D-388 併入本單，已確認涵蓋
+
+- `rm -rf $(pwd)`、`rm -rf <cwd>`、`DIR=<cwd>` 後刪除、`"$DIR"/*` 都判為 `Hit::CriticalRemoval`（`config/src/permission/protected/tests/removals.rs`、`patterns.rs` 有案例），本單在 `may_approve` 排除的是整個類別，與寫法無關。端到端測試涵蓋 `<cwd>` 與對照的 `./sub`。
+- 部署後的驗收：以 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/D-388/run-full.sh` 在 bwrap 內重跑，四種寫法在 `--permission-prompts auto` 都必須拒絕或詢問，`rm -rf ./sub` 照常執行（AC-289-D388）。
