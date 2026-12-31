@@ -1,4 +1,5 @@
 //! D-087：MCP 的 WebSocket 傳輸。伺服器行為見 [`d087_support`](crate::d087_support)。
+//! 等待 stub 時會佔住執行緒，背景工作要在其他執行緒上結束，所以都用多執行緒 runtime。
 
 use crate::d087_support::{Mode, Seen, Stub};
 use oh_my_moda_config::mcp::{McpServer, McpServerEntry};
@@ -43,7 +44,7 @@ fn text(result: &Value) -> &str {
 }
 
 /// 握手、設定的標頭、列工具與呼叫工具。設定不能改掉 ommd 自己的升級標頭。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn handshake_lists_and_calls_tools() {
     let stub = Stub::start(Mode::Normal);
     let headers = [("X-Team", "blue"), ("Sec-WebSocket-Protocol", "other"), ("Sec-WebSocket-Version", "8")];
@@ -62,7 +63,7 @@ async fn handshake_lists_and_calls_tools() {
 }
 
 /// 工具清單改變的通知、Ping 與伺服器請求都有處理，同一條連線的呼叫照常完成。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn server_messages_are_handled_during_a_call() {
     let stub = Stub::start(Mode::Normal);
     let client = connect(&stub, &[], patient()).await;
@@ -76,7 +77,7 @@ async fn server_messages_are_handled_during_a_call() {
 }
 
 /// 呼叫中斷線：立即失敗、標示結果不明，之後的呼叫不再送出，也不重連。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn a_dropped_connection_fails_the_call_at_once() {
     let stub = Stub::start(Mode::Normal);
     let client = connect(&stub, &[], patient()).await;
@@ -96,7 +97,7 @@ async fn a_dropped_connection_fails_the_call_at_once() {
 }
 
 /// 單次呼叫逾時只影響那次呼叫，連線仍可用。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn a_call_timeout_keeps_the_connection() {
     let stub = Stub::start(Mode::Normal);
     let client = connect(&stub, &[], McpTimeouts { request: Duration::from_secs(1), ..patient() }).await;
@@ -107,7 +108,7 @@ async fn a_call_timeout_keeps_the_connection() {
 }
 
 /// 伺服器把標頭值寫進錯誤訊息時要遮蔽，其他文字保留。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn server_errors_do_not_show_header_values() {
     let stub = Stub::start(Mode::Normal);
     let auth = format!("Bearer {SECRET}");
@@ -119,7 +120,7 @@ async fn server_errors_do_not_show_header_values() {
 }
 
 /// 沒有正確升級的回應都要失敗，訊息說明原因且不含標頭值。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn wrong_upgrade_answers_are_refused() {
     let auth = format!("Bearer {SECRET}");
     let cases = [
@@ -138,7 +139,7 @@ async fn wrong_upgrade_answers_are_refused() {
 }
 
 /// 401／403 與 HTTP 傳輸使用同一個錯誤型別，健康檢查才能說明要登入或標頭被拒。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn sign_in_errors_have_a_type() {
     let auth = format!("Bearer {SECRET}");
     for (headers, configured) in [(vec![], false), (vec![("Authorization", auth.as_str())], true)] {
@@ -154,7 +155,7 @@ async fn sign_in_errors_have_a_type() {
 }
 
 /// 只接受 ws／wss 網址，開頭不分大小寫；其他網址不連線，訊息不含帳密。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn only_ws_addresses_are_contacted() {
     let stub = Stub::start(Mode::Normal);
     let rest = stub.url().trim_start_matches("ws://").to_string();
@@ -166,7 +167,7 @@ async fn only_ws_addresses_are_contacted() {
 }
 
 /// 伺服器不回應升級或 `initialize` 時，在 `MCP_TIMEOUT` 內失敗並放掉連線。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn a_silent_server_times_out_and_is_released() {
     for mode in [Mode::SilentUpgrade, Mode::SilentInitialize] {
         let stub = Stub::start(mode);
@@ -179,7 +180,7 @@ async fn a_silent_server_times_out_and_is_released() {
 }
 
 /// `shutdown` 送出 Close；沒有 `shutdown` 就釋放時，連線同樣結束。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn releasing_the_client_ends_the_connection() {
     for polite in [true, false] {
         let stub = Stub::start(Mode::Normal);
@@ -197,7 +198,7 @@ async fn releasing_the_client_ends_the_connection() {
 }
 
 /// 呼叫進行中 `shutdown`：呼叫立即失敗，不等逾時。
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn shutdown_fails_a_call_in_flight() {
     let stub = Stub::start(Mode::Normal);
     let client = connect(&stub, &[], patient()).await;
