@@ -287,6 +287,26 @@
 5. 第二批事件中 `onFailure:"block"` 只對 `UserPromptExpansion`、`PostToolBatch` 有效。
 6. `retry` 訊息用 ommd 自訂英文。
 
+### StopFailure 補測（sa 2026-12-31，CC 2.1.358）
+
+輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-413-sf/out/`（`cc-2.1.358.txt`、`-tui.txt`、`-tui2.txt`、`-sub2.txt`）。主回合用互動模式，子代理用 `-p`；loopback stub、`CLAUDE_CODE_MAX_RETRIES=0`，串流情境另設 `CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK=1`（未設者標「回退」）。
+
+**三種都觸發 `StopFailure`，都不觸發 `Stop`。與上列裁決 2 不同，待 PM 重裁。**
+
+| 情境 | `StopFailure` | `error` |
+|---|---|---|
+| 對照：HTTP 500／401 | 觸發 | `server_error`／`authentication_failed` |
+| 對照：成功回合 | 只有 `Stop` | — |
+| 連線被拒、未回應即斷線、請求逾時 | 觸發 | `server_error` |
+| SSE `error` 事件（有、無部分輸出；含回退失敗） | 觸發 | `unknown` |
+| 沒有任何事件即斷線（RST） | 觸發 | `unknown` |
+| 部分輸出後斷線（RST、正常關閉、停滯逾時），畫面保留部分輸出 | 觸發，**不是 `Stop`** | `server_error` |
+| 子代理：HTTP 500／401、斷線、SSE `error`、部分輸出後斷線 | 觸發，帶 `agent_id`、`agent_type`；該子代理沒有 `SubagentStop`，主回合照常 `Stop` | 同上各類 |
+
+- 輸入欄位（共通欄位以外）：`error`、`last_assistant_message`（畫面的錯誤文字，不含部分輸出）；另有 `effort`、`model`、`context_window`，沒有 `permission_mode`、`stop_hook_active`。`error_details` 在上列情境都沒有出現。
+- `-p` 主回合失敗時，行程可能在 hook 寫完前結束：以 Python hook 記錄時，500 與非 HTTP／串流情境沒有紀錄、401 有；互動模式全部有。驗收這類情境不可只靠 `-p` 主回合的紀錄。
+- 未實測：子代理的請求逾時與連線被拒、互動模式的子代理、背景子代理。
+
 # 第三批事件（SA-414，含 `--maintenance`）
 
 適用共通規則。來源：https://code.claude.com/docs/en/hooks ；CC 2.1.358 `-p` 實測 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-414/out/cc.txt`。ommd 現況：七個事件沒有觸發點；沒有 `--init`、`--init-only`、`--maintenance` 旗標（讀碼）。
