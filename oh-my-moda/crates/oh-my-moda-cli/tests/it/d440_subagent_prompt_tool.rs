@@ -99,6 +99,31 @@ fn d440_the_prompt_tool_is_not_offered_to_a_subagent() {
     assert_eq!(asked(&env, "x"), 0, "{}", run.stderr);
 }
 
+/// 子代理收到的工具結果（是否錯誤、內容）。
+fn subagent_results(run: &Run) -> Vec<(bool, String)> {
+    let children = run.requests.iter().filter(|r| r["messages"][0]["content"].to_string().contains("level-"));
+    let messages = children.last().and_then(|r| r["messages"].as_array()).cloned().unwrap_or_default();
+    let blocks = messages.iter().filter_map(|m| m["content"].as_array()).flatten();
+    let results = blocks.filter(|b| b["type"] == "tool_result");
+    results.map(|b| (b["is_error"] == true, b["content"].to_string())).collect()
+}
+
+/// 核准工具收到詢問後結束程序：不執行，子代理收到錯誤，主對話照常結束（`run` 斷言結束碼 0）。
+#[test]
+fn d440_a_prompt_tool_that_exits_refuses_the_call() {
+    for (behavior, expected) in [("allow", vec!["plain"]), ("exit", vec![])] {
+        let (env, config) = setup(json!({"mode": "default"}), behavior);
+        let run = run(&env, &config, 1, call("mcp__srv__plain", json!({})));
+        assert_eq!(server_calls(&env), expected, "{behavior} {}", run.stderr);
+        let results = subagent_results(&run);
+        assert_eq!(results.len(), 1, "{behavior} {results:?}");
+        assert_eq!(results[0].0, behavior == "exit", "{behavior} {results:?}");
+        if behavior == "exit" {
+            assert!(results[0].1.contains("permission prompt tool mcp__perm__approve failed"), "{results:?}");
+        }
+    }
+}
+
 /// 巢狀一層：孫代理的呼叫也交給核准工具。
 #[test]
 fn d440_a_nested_subagent_asks_the_prompt_tool() {
