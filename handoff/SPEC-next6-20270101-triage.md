@@ -848,6 +848,40 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 - 測試：上表每個入口 deny 時 stub 零請求／deny 改 `m2` 有請求。
 **pm／lead 裁決（預設）：** `modelOverrides` 受 deny 約束（屬行為變更，預設是）；後綴與大小寫正規化只套 deny（預設暫不做，端點是否接受未驗證）。
 
+### managed 的 `autoCompactWindow` 等鍵不生效（可派；編號待 pm；產品約 25、測試約 120 行；一 PR 一 commit）
+
+依據：qa `docs/acceptance/D-241.md` #6（實測）；以下讀碼，triage 未重跑。`config/`＝`oh-my-moda/crates/oh-my-moda-config/src/`。
+**原因：** `config/autocompact_window.rs:140` `settings_candidates()` 不含 managed 檔；`layer_merge/sections.rs:26` 合併出的值沒有讀取者。
+**同一清單的其他鍵（讀碼推得同樣忽略 managed，未實測）：** `autoCompactEnabled`（`loop_/auto_compact.rs:51`）、`alwaysThinkingEnabled`、`showTurnDuration`、`sessionRecap`。自動記憶不受影響（`auto_memory.rs:46` 自行加了 managed）。
+**改法：** 新增 `read_candidates()`＝managed（`managed_path::managed_settings_path()`）＋ `settings_candidates()`，**只給讀取端用**（上述五處；`auto_memory.rs` 改用它）。
+- **不可直接把 managed 加進 `settings_candidates()`**：`session_recap::write_path`（`session_recap.rs:43`、`commands/recap.rs:124`）用同一清單挑寫回檔，會寫進 managed 檔。
+**優先序（預設）：** managed 高於所有設定檔；`--autocompact` 與 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` 的現行順序不變（CC 下 managed 對旗標與環境變數的優先序未實測，sa 補）。
+**測試**（`cli/tests/it/`，`OMMD_MANAGED_SETTINGS_FILE`、隔離 HOME，每例只改一項）：qa 最小重現（使用者 150000、managed 120000 → 顯示 120000／拿掉 managed 鍵 → 150000）；頂層鍵同樣；managed `0` 執行期不自動壓縮／不設會壓縮；其餘四鍵各一組 managed `false`／`true` 覆寫使用者值；`/recap off` 後 managed 檔位元組不變。
+**文件：** changelog；`/autocompact`、`/recap` 在 managed 有值時寫入不生效，`docs/usage.md` 註明。
+**旁見（另登與否由 pm）：** `context.autoCompactWindow` 寫成數字時整個 `context` 區段解析失敗（qa）。
+
+### D-410：解析失敗當成空檔後覆寫（可派；產品約 80、測試約 180 行；一 PR 一 commit）
+
+**實測（部署版，sha256 `48156767933ca8dc`；`oh-my-moda/docs/architecture/D-410/`）：** 目標檔寫壞 JSON（尾逗號）或頂層陣列，四條路徑都 rc=0 並覆寫，原內容全失：
+
+| 指令 | 目標檔 | 讀取端 |
+|---|---|---|
+| `/output-style` | `.claude/settings.local.json` | `agent/slash_commands/output_style.rs:36` |
+| `ommd import` | `writable_settings_path()`（實測 `.claude/settings.json`） | `cli/commands/import.rs:274-279` |
+| `ommd accept-program` | `~/.moda/accepted-programs.json` | `config/accepted_programs.rs:78` |
+| `ommd mcp logout` | `~/.claude/mcp-credentials.json`（清成 `{}`，即使查無該伺服器） | `cli/commands/mcp/config.rs:310` |
+
+**嚴重度高於 backlog 描述：** `/output-style` 在啟動已印出「fail-closed，權限呼叫將被拒絕」後仍覆寫，deny 規則消失，下次啟動也不再 fail-closed。建議 pm 提 High。
+**有拒寫的（實測）：** `autocompact`、`mcp add`（project、user）。讀碼有拒寫：statusline、permission rules、local rules、`sessionRecap`、auto-mode reset、session MCP 選擇、plugin 註冊表。（`/recap off` 因無對話紀錄未走到寫入。）
+
+**改法（四處同一規則）：** 不存在或全空白 → 空物件；讀取失敗、解析失敗、頂層非物件 → 回錯誤、非零 exit、**不寫**。
+- `output_style`：比照 `config/local_rules.rs` 的 `read_object`＋`write_atomic`（暫存檔＋rename、拒絕符號連結）；現用 `std::fs::write` 會跟隨連結（讀碼，未實測）。
+- `import`：整批不寫；`--dry-run` 也報錯。
+- `accepted_programs`：`load()` 供檢查端維持現行（壞檔＝不放行）；另加回 `Result` 的讀法給 `accept_program.rs` 寫入端。
+- MCP 憑證：`load_credentials` 回錯。**錯誤訊息只含路徑與行列，不得帶 serde 原文**（可能含 token）。
+**測試**（`cli/tests/it/d410_no_overwrite.rs`，每例只改一項）：四路徑 × {尾逗號, 頂層陣列} → 非零、位元組不變／改成合法檔 → 寫入且其他鍵保留；檔案不存在與空白檔照常建立；`/output-style` 目標為連結 → 不寫；憑證壞檔含 canary → stdout／stderr 無 canary。修前須失敗。
+**文件：** changelog 標行為變更。**衝突：** managed `autoCompactWindow` 單不同檔；SA-063／SA-067 的 import 相關改動未查。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。
@@ -1087,3 +1121,12 @@ sa 補測在 REQ-314「CC 2.1.358 補測」一節（`1401561d2`）。lead 意見
 - SA-352：pm 後一次回覆為準，取代前兩節：控制字元照 CC 原樣送給模型、顯示在終端機時跳脫；大小沿用 MCP 工具結果的既有上限；同名兩者都不提供；其餘照 CC。
 - deniedModels 第二張單採用「送出前單一把關，只查 deny」。`modelOverrides` 改寫後的實際名稱也受 deny 約束，allow 仍以使用者所選名稱判斷；已請 pm 修訂 REQ-175 FR-175-06。後綴與大小寫正規化這次不做。
 - 請繼續查「讀碼缺口」那幾項（safeguard 替代、沙箱判定、goal 評估、取清單失敗、遠端控制），能實測的補實測，結果寫進同一份 README。
+
+### Lead（2027-01-01）：D-410 採用；兩項 High 請接著寫規格
+
+架構師盤點已重現，證據在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/`。編號由 pm 給。
+
+1. **附腳本的技能不經權限判斷**（`agent/src/skills.rs` 的 `execute_skill`，兩個呼叫端：`slash_commands.rs`、`top_level_skill.rs`）。lead 建議照 CC：輸入 `/<名稱>` 只載入 `SKILL.md` 內文與技能目錄，不直接執行 `run.sh`／`script`；需要時由模型透過 Bash 執行，自然經過權限、沙箱與 hook。等 pm 確認。規格要寫：只有腳本、沒有內文的技能怎麼回應；`script`、`timeout` 等欄位的警告；REQ-007 需要修訂的條文；受影響的既有測試清單。
+2. **managed 檔損毀時照常啟動**：REQ-164 FR-164-10 與 REQ-167 OQ-1 已裁決中止啟動。規格要寫：哪些情形中止（語法錯誤、讀取失敗、頂層不是物件、政策鍵型別錯誤，例如 `deniedModels` 寫成字串）；哪些子命令仍可執行（例如 `--version`、`doctor`）；`-p`、互動、`--bg`、遠端控制、執行中重新載入設定時各自的行為；檔案不存在不受影響；錯誤訊息指名路徑與鍵名，不含內容。
+
+兩項都要列出修正前會失敗的測試與單一條件的對照。
