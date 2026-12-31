@@ -73,19 +73,18 @@ fn hook_error_shape() {
 }
 
 /// 不存在、沒有執行權限、目錄皆警告；可執行不警告；訊息不含執行檔路徑與參數。
+#[cfg(unix)]
 #[test]
 fn missing_programs_reports_missing_and_non_executable() {
     let dir = tempdir().unwrap();
     let missing = dir.path().join("no/such/x");
     let no_exec = dir.path().join("no_exec");
     fs::write(&no_exec, "x").unwrap();
-    #[cfg(unix)]
     fs::set_permissions(&no_exec, PermissionsExt::from_mode(0o644)).unwrap();
     let is_dir = dir.path().join("subdir");
     fs::create_dir(&is_dir).unwrap();
     let exec_file = dir.path().join("exec");
     fs::write(&exec_file, "#!/bin/sh\nexit 0\n").unwrap();
-    #[cfg(unix)]
     fs::set_permissions(&exec_file, PermissionsExt::from_mode(0o755)).unwrap();
 
     let hooks: HooksSettings = serde_json::from_value(json!({
@@ -93,14 +92,19 @@ fn missing_programs_reports_missing_and_non_executable() {
             {"hooks": [{"command": missing.to_string_lossy()}]},
             {"hooks": [{"command": no_exec.to_string_lossy()}]},
             {"hooks": [{"command": is_dir.to_string_lossy()}]},
-            {"hooks": [{"command": exec_file.to_string_lossy()}]}
+            {"hooks": [{"command": exec_file.to_string_lossy()}]},
+            {"hooks": [{"command": missing.to_string_lossy(), "args": ["ARG-127"]}]}
         ]
     }))
     .unwrap();
 
     let got = missing_programs(dir.path(), &hooks);
-    assert_eq!(got.len(), 3, "{got:?}");
-    assert!(got.iter().any(|l| l.contains("找不到執行檔")), "{got:?}");
+    assert_eq!(got.len(), 4, "{got:?}");
+    assert_eq!(
+        got.iter().filter(|l| l.contains("找不到執行檔")).count(),
+        2,
+        "{got:?}"
+    );
     assert_eq!(
         got.iter().filter(|l| l.contains("不是可執行的檔案")).count(),
         2,
@@ -111,7 +115,22 @@ fn missing_programs_reports_missing_and_non_executable() {
         assert!(!line.contains(no_exec.to_string_lossy().as_ref()), "{line}");
         assert!(!line.contains(is_dir.to_string_lossy().as_ref()), "{line}");
         assert!(!line.contains(exec_file.to_string_lossy().as_ref()), "{line}");
+        assert!(!line.contains("ARG-127"), "{line}");
     }
+}
+
+/// 相對路徑的設定檔，警告訊息要顯示完整路徑（以 `/` 開頭）。
+#[test]
+fn missing_programs_shows_absolute_path() {
+    let hooks: HooksSettings = serde_json::from_value(json!({
+        "PreToolUse": [{"hooks": [{"command": "/no/such/x"}]}]
+    }))
+    .unwrap();
+
+    let got = missing_programs(Path::new("settings.json"), &hooks);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].starts_with('/'), "{got:?}");
+    assert!(got[0].contains("找不到執行檔"), "{got:?}");
 }
 
 /// 有引號、`$`、`|`、`;`、`~`、相對路徑與純字串命令都不檢查。

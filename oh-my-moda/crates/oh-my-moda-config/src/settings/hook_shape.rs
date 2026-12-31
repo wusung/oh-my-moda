@@ -50,87 +50,57 @@ fn parse_error<T: serde::de::DeserializeOwned>(value: &Value) -> Option<String> 
     serde_json::from_value::<T>(value.clone()).err().map(|e| sanitize_parse_error(&e.to_string()))
 }
 
-/// 檢查命令型 hook 的執行檔是否存在（SA-127 Commit 2）。只檢查會執行的事件與以 `/` 開頭的路徑。
+/// 找不到執行檔的 hook，每個一行，依事件與位置排序。只警告，hook 照常載入；不回顯命令。
 pub(super) fn missing_programs(path: &Path, hooks: &HooksSettings) -> Vec<String> {
-    let mut found: Vec<(String, usize, usize, String, &'static str)> = Vec::new();
-    for (event, groups) in &hooks.hooks {
-        if !hook_events::is_supported(event) {
-            continue;
-        }
+    // 專案層的候選路徑是相對路徑；訊息要顯示完整路徑。
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut events: Vec<_> = hooks.hooks.iter().filter(|(event, _)| hook_events::is_supported(event)).collect();
+    events.sort_by_key(|(event, _)| *event);
+    let mut lines = Vec::new();
+    for (event, groups) in events {
         for (g, group) in groups.iter().enumerate() {
             for (h, hook) in group.hooks.iter().enumerate() {
-                if hook.kind != "command" {
-                    continue;
-                }
-                let program = match &hook.args {
-                    HookArgs::List(_) => Some(hook.command.clone()),
-                    HookArgs::Unset => {
-                        let allowed = hook.command.chars().all(
-                            |c| c.is_ascii_alphanumeric() || c.is_whitespace() || "_./+@:,=-".contains(c),
-                        );
-                        if !allowed {
-                            continue;
-                        }
-                        hook.command.split_whitespace().next().map(|s| s.to_string())
-                    }
-                    HookArgs::Invalid(_) => continue,
-                };
-                let Some(program) = program else { continue };
-                if !program.starts_with('/') {
-                    continue;
-                }
-                if let Some(reason) = check_program(&program) {
-                    found.push((event.clone(), g, h, program, reason));
+                if let Some(reason) = program(hook).and_then(program_error) {
+                    let place = format!("hooks.{event}.{g}.hooks.{h}.command");
+                    lines.push(format!("{}：{place}：{reason}，這個 hook 執行時會失敗", path.display()));
                 }
             }
         }
     }
-    found.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then_with(|| a.1.cmp(&b.1))
-            .then_with(|| a.2.cmp(&b.2))
-    });
-    found
-        .into_iter()
-        .map(|(event, g, h, program, reason)| {
-            format!(
-                "{}：hooks.{}.{}.hooks.{}.command：{}，這個 hook 執行時會失敗",
-                path.display(),
-                event,
-                g,
-                h,
-                reason
-            )
-        })
-        .collect()
+    lines
 }
 
-/// 檢查單一執行檔：不存在回 `找不到執行檔`；是目錄或無執行權限回 `不是可執行的檔案`。
-#[cfg(unix)]
-fn check_program(program: &str) -> Option<&'static str> {
-    use std::os::unix::fs::PermissionsExt;
+/// 以絕對路徑指定的執行檔；含 shell 語法、無法確定時不檢查。
+fn program(hook: &HookCommand) -> Option<&str> {
+    if hook.kind != "command" {
+        return None;
+    }
+    let plain = |c: char| c.is_ascii_alphanumeric() || c.is_whitespace() || "_./+@:,=-".contains(c);
+    let program = match &hook.args {
+        HookArgs::List(_) => hook.command.as_str(),
+        HookArgs::Unset if hook.command.chars().all(plain) => hook.command.split_whitespace().next()?,
+        _ => return None,
+    };
+    program.starts_with('/').then_some(program)
+}
+
+fn program_error(program: &str) -> Option<&'static str> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
     match std::fs::metadata(program) {
-        Ok(meta) => {
-            if meta.is_dir() {
-                return Some("不是可執行的檔案");
-            }
-            if meta.permissions().mode() & 0o111 == 0 {
-                return Some("不是可執行的檔案");
-            }
-            None
-        }
-        Err(_) => Some("找不到執行檔"),
+        Ok(meta) => (meta.is_dir() || !executable(&meta)).then_some("不是可執行的檔案"),
+        Err(e) => matches!(e.kind(), NotFound | NotADirectory).then_some("找不到執行檔"),
     }
 }
 
-/// 非 unix 平台只檢查是否存在。
+#[cfg(unix)]
+fn executable(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+
 #[cfg(not(unix))]
-fn check_program(program: &str) -> Option<&'static str> {
-    if std::fs::metadata(program).is_ok() {
-        None
-    } else {
-        Some("找不到執行檔")
-    }
+fn executable(_: &std::fs::Metadata) -> bool {
+    true
 }
 
 #[cfg(test)]
