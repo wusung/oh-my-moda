@@ -153,7 +153,7 @@ M3（2026-12-05 PM 裁決定案，OQ-5）。與 REQ-164／REQ-165 同批或其�
 # 裁決紀錄
 2026-12-05 PM 裁決（handoff/SA-167-pm-ruling.md；依據 handoff/SA-165-pm-ruling.md OQ-4、handoff/SA-166-pm-ruling.md、AGENTS.md §4.2）：
 
-- OQ-1（fail-closed 對齊）— **同意**：managed settings 解析失敗（含本鍵型別錯誤）沿用 REQ-164 FR-164-10 整體 fail-closed：啟動中止、錯誤指名 managed settings 路徑與鍵名。統一原則：managed 政策鍵解析失敗一律 fail-closed，不另立路徑、不降級為警告。
+- OQ-1（fail-closed 對齊）— **同意**：managed settings 解析失敗（含本鍵型別錯誤）沿用 REQ-164 FR-164-10 整體 fail-closed：啟動中止、錯誤指名 managed settings 路徑與鍵名。統一原則：managed 政策鍵解析失敗一律 fail-closed，不另立路徑、不降級為警告。**PM 2027-01-01 修訂（取代本條）：照 CC。整檔非 JSON 物件才中止；`allowManagedHooksOnly` 型別錯誤以 `true` 生效並警告、啟動照常（REQ-164 FR-164-10、REQ-165）。**
 - OQ-2（分階段驗收）— **接受**：先落地「解析 managed `enabledPlugins` → force-enabled 集合 → hooks 過濾」之單元可測形式（AC-167-04 以單元測試通過）；完整端到端（實際 plugins 載入、monitors、mods）待 REQ-063／REQ-164 plugins 落地後另行驗收。驗收報告須明載分階段事實（哪些 AC 以單元測試驗證、哪些延至 plugins 落地），不得將單元測試通過表述為完整外掛鏈驗收。
 - OQ-3（`statusLine`／`fileSuggestion`）— **不另立 REQ**：ommd 無 `statusLine`／`fileSuggestion` 設施（2026-12-05 實測零命中），無 FR 可驗收、無實作面；CC 語意已保留於「Claude Code 行為」章節。待 ommd 立案實作 `statusLine`／`fileSuggestion`（或與 REQ-091 `/goal` 一併）時，於該 REQ 納入收窄語意與 `--safe-mode` 一併處理；不為此單獨立案。`--safe-mode` 同屬該範疇，不在本 REQ。
 - OQ-4（`disableCommandPluginSources` 繼承）— **由 REQ-164 修訂併入**：unset→跟隨 `allowManagedHooksOnly` 之繼承關係屬該鍵之語意範圍，實作於 REQ-164 之同一改動點；本 REQ 不重複實作（避免雙源真理）。若 REQ-164 已出貨且未實作繼承，列為 **REQ-164 之 defect**（由 Lead 評估後請 PM 登錄），不在本 REQ 範圍內重做。FR-167-09 已改寫為依賴 REQ-164。
