@@ -193,3 +193,6 @@ pub(super) fn report_unsent() {
         n => println!("{n} queued messages were not sent."),
     }
 }
+
+#[cfg(test)]
+mod tests;

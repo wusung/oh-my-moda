@@ -436,9 +436,9 @@ fn sa201_line_mode_cache_lost_command_notified_once() {
     }
 }
 
-/// 有固定底部區：按一次 Enter 通知 1 次，原文留在輸入列。
+/// 有固定底部區：打出的佔位符是一般文字（FR-335-10），命令照常執行。
 #[test]
-fn sa201_bar_cache_lost_command_stays_in_input() {
+fn sa201_bar_typed_placeholder_is_literal() {
     let (port, bodies) = start_capture_mock();
     let mut env = mock_env(&format!("http://127.0.0.1:{port}"));
     env.push(("TERM", "xterm-256color".to_string()));
@@ -447,16 +447,13 @@ fn sa201_bar_cache_lost_command_stays_in_input() {
     session.write_all(b"/help [Pasted text #999 +2 lines]");
     assert!(session.wait_for("#999 +2 lines]", Duration::from_secs(10)), "not typed: {:?}", session.text());
     session.write_all(b"\r");
-    assert!(session.wait_for("原文保留在輸入列", Duration::from_secs(10)), "no notice: {:?}", session.text());
+    assert!(session.wait_for("Available slash commands", Duration::from_secs(10)), "no help: {:?}", session.text());
     std::thread::sleep(Duration::from_secs(1));
     session.drain();
     let output = session.text();
-    assert_eq!(output.matches("命令未執行").count(), 1, "{output:?}");
-    let after = output.split("原文保留在輸入列").nth(1).unwrap_or_default();
-    assert!(after.contains("❯ /help [Pasted text #999 +2 lines]"), "draft must be redrawn: {output:?}");
+    assert_eq!(output.matches("命令未執行").count(), 0, "{output:?}");
+    assert_eq!(output.matches("paste cache lost").count(), 0, "{output:?}");
     assert!(bodies.lock().expect("lock").is_empty(), "command must not reach the model");
-    session.write_all(b"\x03"); // 清掉留下的草稿
-    std::thread::sleep(Duration::from_millis(300));
     session.write_all(b"/exit\r");
     let (code, _out) = session.finish();
     assert_eq!(code, 0, "session must exit cleanly");
