@@ -120,7 +120,10 @@ fn validate_session_name_length_boundary() {
     assert!(validate_session_name(&too_long_mb).is_err());
 }
 
-fn d021_isolated_settings(file_content: &str, managed_content: &str) -> (std::path::PathBuf, std::path::PathBuf, Vec<(String, Option<String>)>) {
+/// HOME 是處理序全域變數，同一個二進位檔內的測試並行時需串列化。
+pub(crate) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn d021_isolated_settings(file_content: &str, managed_content: &str) -> (std::path::PathBuf, std::path::PathBuf, Vec<(String, Option<String>)>, std::sync::MutexGuard<'static, ()>) {
     let temp = std::env::temp_dir().join(format!("ommd-d021-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
     std::fs::create_dir_all(temp.join("home")).unwrap();
     let settings_file = temp.join("settings.json");
@@ -134,6 +137,7 @@ fn d021_isolated_settings(file_content: &str, managed_content: &str) -> (std::pa
         "OMMD_DEFAULT_OPUS_MODEL", "OMMD_DEFAULT_SONNET_MODEL", "OMMD_DEFAULT_HAIKU_MODEL",
         "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
     ];
+    let lock = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let saved: Vec<(String, Option<String>)> = keys.iter().map(|k| (k.to_string(), std::env::var(k).ok())).collect();
     unsafe {
         std::env::set_var("HOME", temp.join("home"));
@@ -150,7 +154,7 @@ fn d021_isolated_settings(file_content: &str, managed_content: &str) -> (std::pa
         std::env::remove_var("ANTHROPIC_DEFAULT_SONNET_MODEL");
         std::env::remove_var("ANTHROPIC_DEFAULT_HAIKU_MODEL");
     }
-    (temp, settings_file, saved)
+    (temp, settings_file, saved, lock)
 }
 
 fn d021_restore_env(saved: &[(String, Option<String>)]) {
@@ -172,7 +176,7 @@ fn d021_policy_warnings(warnings: &[String]) -> Vec<String> {
 fn d021_fallback_model_all_excluded_is_unset_single_warning() {
     // D-021 / FR-174-05 / FR-175-10：flag 存在但全部被模型政策剔除 → fallback_model = None，
     // 僅一條「模型政策移除」警告；flag parse-stage 空值 → 保留 settings 鏈。
-    let (temp, _settings_file, saved) = d021_isolated_settings(
+    let (temp, _settings_file, saved, _lock_guard) = d021_isolated_settings(
         r#"{"model": {"name": "primary-x"}, "fallbackModel": ["ok-b"]}"#,
         r#"{"deniedModels": ["fail-a", "fail-b"]}"#,
     );

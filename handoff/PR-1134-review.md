@@ -30,3 +30,5 @@
 - 找到 run 後不再以 run id 單獨查詢；若該 run 被擠出最新 100 筆，會沿用舊狀態直到逾時（推測性風險，需 `QUICK_WAIT` 內再觸發超過 100 次）。
 - `gh_retry` 的限流探測與 `gh run view --log` 不經共用節流；「每 30 秒一次」僅限 run 清單查詢。
 - 快取目錄不可寫時，結果為 `QUICK FAIL`（OSError），沒有退回各自查詢的路徑。
+
+**沿用判定：** 舊 head 20eb2d45d1881f70df103fe9bf85259b5e15838e 的 PASS 沿用於新 head 879a5991c8a723609f39a1fb58df33ca45e30ca5（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
