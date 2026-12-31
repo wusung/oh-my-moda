@@ -110,3 +110,11 @@ CC 是否複製 `.claude/` 下被忽略檔；起點未忽略或來源是連結�
 - **定案第 2 點的放寬條件已成立：** CC 會複製 `.worktreeinclude` 明列的 `.claude/settings.local.json`。PR 2 的 S6 改為：`.claude/` 下只複製明列到的 `settings.local.json`，其餘照略過；測試表「`.claude/settings.local.json` 不複製」改為「明列則複製」，對照「未明列不複製」。`.mcp.json` 是否放寬本次結果未列，維持略過。
 - **定案第 4 點與 CC 不同：** CC 在 `--restricted` 下照複製。現行定案是不複製（比 CC 嚴），要改請 lead／pm 決定。
 - 與單內一致：`--worktree` 套用 `baseRef`、同名沿用且不重新複製、linked worktree 內建在主 repo 根、symlink 與未忽略檔不複製、未信任 `-p` 照複製、無上限。
+
+### Lead 更正（PM 裁決，2027-01-01；依 REQ-189 末節 `12f655a3d`）：PR 2 兩處改照 CC
+
+- **S6：** `.claude/` 下的檔案與 `.mcp.json`，由 `.worktreeinclude` 符合且在來源被 git 忽略時**要複製**，取代「一律略過」。仍略過：任一層為 `.git` 的路徑、`.claude/worktrees/`、`.ommd-worktrees/`、`.moda/`、巢狀 repo。
+- **`--restricted` 照常複製**，取代「不複製」。
+- S1～S5、S7 不變。S5 的讀取限制仍適用於這些檔案。
+- 複製進新 worktree 的 `settings.local.json` 不可因此比主 worktree 多放行：核對資料夾信任與核准紀錄的判定，結果寫進 Reply 並加一項測試。
+- 測試表「`.claude/settings.local.json` 不複製」「`--restricted` 不複製」兩列改為正向案例；巢狀 `.git` 仍不複製。

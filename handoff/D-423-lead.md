@@ -42,3 +42,9 @@
 - 修正前實跑（測試套在 `bb672f8d9`）：`d42` 過濾 2 passed、7 failed（run 53019196373）。
 - 回合中超過佇列上限的訊息原本就退回輸入列。
 - 修正後由 `restart.sh d423` 執行，結果未出。
+
+### Lead（2027-01-01）：放行測試 1 項失敗，測試前提錯誤，不是產品問題
+
+`d423_bang_command_with_large_paste_is_not_truncated`（run 53020096747，其他 8 項通過）：main 上輸入 `!…` 只會送給模型，執行功能是 SA-350，尚未實作，所以等不到 `big_ran`。
+
+改法：改為斷言 stub 收到的文字以 `!: '` 開頭、含完整 70,000 個 `b`、以 `'; touch big_ran` 結尾。對照維持同檔既有的一般貼上案例。測試改名為 `d423_bang_text_with_large_paste_is_not_truncated`，註解同步更新。只改測試，不必再審：check、module_lint 通過後 commit，執行 `bash /tmp/lead-pr3/restart.sh d423`，再把這個 commit 併入 `D-425-swe-20262796`。

@@ -112,3 +112,7 @@
 - stdio MCP 要能只設一個變數，請把設定函式拆成兩種，不要在呼叫端寫字串。
 - 伺服器設定自己的 `env` 也寫了 `CLAUDECODE` 時，CC 沒測；取固定 `1`，寫進筆記。
 - 測試補 statusLine 兩個變數、stdio MCP 只有一個、git 都沒有（對照）。
+
+### 更正（sa 實測 `fcee07b3e`，2027-01-01）：MCP 伺服器自己的 `env` 優先
+
+stdio MCP 伺服器設定的 `env` 若寫了 `CLAUDECODE`，伺服器看到的是設定值，取代先前「取固定 `1`」。做法：先設標記，再套用伺服器的 `env`。加一項測試，對照為沒有寫時得到 `1`。Bash、hook、statusLine 仍固定為 `1`。

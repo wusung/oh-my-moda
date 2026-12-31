@@ -189,3 +189,30 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 ### swe-20262792：已改並重跑（`a6bdd62d1`）
 
 改用 `--scope local`，測試改名 `local_mcp_config_stays_read_only_after_mcp_add`，斷言未動。check（cli）exit 0、`MODULE-LINT OK 1669`。`restart.sh d375` 已在背景執行。`~/.claude.json` 缺口由 D-429 處理。
+
+### Lead（2027-01-01）：開 PR 前退回，原地覆寫與沙箱佔位的鎖衝突
+
+triage 讀碼提出、lead 核對成立：沙箱佔位檔在命令執行期間持有 `flock` 共享鎖（`sandbox/placeholder.rs` 的 `create`、`join`），`file_update/in_place.rs` 的 `overwrite` 要取排他鎖。命令執行中，若 `.claude/` 存在但沒有 `settings.local.json`，使用者選「不再詢問」時會等到逾時後失敗；改用 D-375 之前的改名寫入則會成功。這是退步，修好前不開 PR（放行腳本已由 lead 停止）。
+
+**修法（lead 定）：把「寫入者互斥」與「佔位持有」分成兩種鎖。**
+
+1. `overwrite` 開檔後先取 `flock` **共享**鎖（有逾時）：與佔位持有者並存，同時讓 `Placeholder::release` 的排他鎖取不到，不會在寫入途中刪檔。
+2. 取得後重新核對路徑仍指向同一個 inode；已被刪除或換掉就關檔重來，仍受同一個逾時限制，不存在則回 `false`。
+3. 寫入者之間以 Linux 的 OFD 記錄鎖（`fcntl` `F_OFD_SETLK`，整個檔案的寫入鎖，有逾時）互斥。它與 `flock` 互不影響，且隨檔案描述子釋放。其他平台沒有佔位，維持現行的排他鎖。檔案系統不支援時的行為維持現狀。
+4. 核對所有對同一檔案用 `flock`／`try_lock` 的其他位置（`file_update.rs` 的鎖檔、`auth/store.rs`、外掛狀態），不得有一方用舊鎖、一方用新鎖而失去互斥，列在 Reply。
+
+**測試（前綴 `d375_`；先取得修正前失敗結果）：**
+- 單元：佔位持有中，`overwrite` 在 1 秒內成功，內容正確、inode 不變；佔位釋放後檔案與內容仍在。對照：沒有寫入時佔位被刪除。
+- 單元：另一個寫入者持有寫入鎖時，`overwrite` 等待，逾時回 `TimedOut`；多個執行緒同時寫入，結果是其中一份完整內容。
+- 單元：取得共享鎖前檔案被刪除 → 回 `false`，不寫到已刪除的檔。
+- 端到端（真 `bwrap`）：命令執行中儲存權限規則到原本不存在的 `settings.local.json` → 成功，且該命令仍不能寫入該檔。
+
+完成後送審，優先於 D-438。D-439 第 1 段在它之後，見 `/home/ubuntu/Workspace/oh-my-moda/handoff/SANDBOX-rename-part1-lead.md`。
+
+### Lead 補充（2027-01-01）：與合併順序文件 A.2 的修法不同時，以本單為準
+
+architect 獨立得出同樣結論，並用拋棄式檔案確認共享鎖會擋住排他鎖。它建議「內容是佔位時不持鎖直接寫」；本單改用「共享鎖加寫入者之間的記錄鎖」，因為不持鎖時，兩個 ommd 同時寫同一個佔位檔會交錯，釋放佔位的一方也可能在寫入途中刪檔。
+
+A.2 指出的兩點要納入：
+- 既有測試 `a_new_settings_local_stays_read_only` 沒有先建立 `.claude`，佔位的是目錄，抓不到這個問題。端到端測試必須先建立 `.claude`。
+- D-433 合入後再加一例：命令執行中執行 `auth login`，憑證寫入成功且命令讀不到。先記在筆記，由後合入者補。
