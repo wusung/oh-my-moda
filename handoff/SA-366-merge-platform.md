@@ -2,9 +2,9 @@
 **PR:** #1087 https://github.com/wusung/oh-my-moda/pull/1087
 **分支：** SA-366-swe-20262757
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262757
-**Head：** 4ff149399cd4f3bbadf146ee3a9e5065b881ce14
+**Head：** 21cff803fb2433c63b97c1dee4b0ad9ce2759829
 **標題：** ChatGPT 登入的協定與憑證保存（第 1 張，尚無使用者入口）
-**開立：** task_pr.py 2026-12-31 16:33:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 17:20:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-366
@@ -30,10 +30,10 @@ SA-366 第 1 張：ChatGPT 登入的協定與憑證保存。只有程式庫與�
 
 ## 測試
 
-Commit `4ff149399`：
+Commit `21cff803f`：
 
-- oh-my-moda-agent `--lib`：67 項通過（run 52931511879）
-- oh-my-moda-agent `--lib`：1707 項通過（run 52931774617）
+- oh-my-moda-agent `--lib`：67 項通過（run 52938054556）
+- oh-my-moda-agent `--lib`：1711 項通過（run 52938316547）
 
 測試只用假 token 與本機假伺服器，沒有連線到 OpenAI。以真實帳號登入尚未驗證，要等第 2 張有登入指令之後。
 
