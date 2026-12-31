@@ -68,7 +68,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 - **FR-050-08 拒絕 bypassPermissions：** 由旗標、`--settings` 或 managed 指定時，exit 1、不發請求，stderr 為 `Error: bypassPermissions not supported in restricted mode`。互動中不能切換到該模式，子代理定義指定時也不採用。
 
 - **第 2 批補充（PM 2026-12-31；CC 行為未實測，實測到不同時回報重裁）：**
-  - `--add-dir` 目錄的指示檔與規則：`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時照常載入，否則不載入；該變數只認啟動環境、`--settings`、managed 的 `env`，不認使用者與專案設定。skills 一律不載入（sa 實測 CC 2.1.358；PM 2026-12-31 改裁）。
+  - `--add-dir` 目錄的指示檔與規則：`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時照常載入，否則不載入；該變數只認啟動環境、`--settings`、managed 的 `env`，不認使用者與專案設定。skills 一律不載入（sa 實測 CC 2.1.358；PM 2026-12-31 改裁）。實測輸出 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/p-add-{uenv,penv,lenv,senv,menv}[-r].txt`：受限時只有 `--settings`、managed 生效；非受限時四層設定與啟動環境都生效。
   - ommd 尚無 `enabledPlugins`：受限模式下登錄檔的外掛全部不載入，AC-050-14 的外掛部分延後；AC-050-13、14 的外掛 MCP 等 SA-384 合入後再驗。
   - 受限模式暫停依 `cleanupPeriodDays` 的逐字稿清理（讀不到使用者值時用預設值會刪掉原本保留較久的資料）。
   - 不擷取、不寫入、不讀取自動記憶。
