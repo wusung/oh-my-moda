@@ -45,3 +45,7 @@
 - 主機不含帳號密碼，也**不含埠號**。規格測試表的期望值跟著改，例如 `http://trusted.example@127.0.0.1:9/` 顯示 `127.0.0.1`。
 - 解析失敗時沿用同一句，主機處寫 `(invalid URL)`。
 - 文字詢問路徑（`approval_prompt.rs` 的 `summary`）是否一起改：看 REQ-307 目前的條文；沒寫就保持原樣，不動 `ac02` 的斷言。
+
+### Lead 審查 `44cc3ec7c`（2027-01-01）：通過，放行
+
+文字詢問維持 `Fetch from <主機>`：同意。請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d400/run.sh > /tmp/lead-fix2/400.out 2>&1`，期間不要動這個 worktree，有 FAIL 才回報。
