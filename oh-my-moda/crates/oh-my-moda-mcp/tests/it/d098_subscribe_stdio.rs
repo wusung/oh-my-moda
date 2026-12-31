@@ -179,40 +179,70 @@ async fn poll_down() {
     assert_eq!(requests.len(), 5, "{requests:?}");
 }
 
-/// 訂閱不妨礙連線釋放：以 `poll_down` 等紀錄有 4 次 `events/poll`（下一次重試要等 8 秒），
-/// 然後 `drop(client)`，1 秒內 `weak.upgrade()` 應為 None。
+/// 等到伺服器收到 `n` 次 `events/poll`。
+async fn wait_polls(log: &Path, n: usize) {
+    for _ in 0..200 {
+        if poll_requests(log).len() >= n {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("20 秒內沒有 {n} 次 events/poll：{:?}", event_requests(log));
+}
+
+/// 丟棄 `Receiver` 後不再輪詢。對照：丟棄前輪詢持續進行。
+#[tokio::test]
+async fn drop_receiver_stops_polling() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll", &log).await);
+    let rx = client.subscribe_event(&json!({"name": "build.finished", "delivery": ["poll"]}), json!({}));
+    wait_polls(&log, 5).await;
+    drop(rx);
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let before = poll_requests(&log).len();
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(poll_requests(&log).len(), before, "丟棄後仍在輪詢");
+}
+
+/// 等待重試（第 4 次失敗後要等 8 秒）時不持有連線：丟棄 `client` 後 1 秒內釋放。
 #[tokio::test]
 async fn subscription_does_not_keep_client_alive() {
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("log");
     let client = Arc::new(stdio("poll_down", &log).await);
     let weak = Arc::downgrade(&client);
-    let event = json!({"name": "build.finished", "delivery": ["poll"]});
-    let mut rx = client.subscribe_event(&event, json!({}));
-
-    // 等到紀錄有 4 次 events/poll（下一次重試要等 8 秒）。
-    for _ in 0..100 {
-        if poll_requests(&log).len() >= 4 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(poll_requests(&log).len(), 4, "{:?}", event_requests(&log));
-
-    // 收到一個 Stopped（連續 5 次失敗後）後 channel 關閉。
-    let _ = tokio::time::timeout(Duration::from_secs(40), rx.recv()).await;
-
+    let _rx = client.subscribe_event(&json!({"name": "build.finished", "delivery": ["poll"]}), json!({}));
+    wait_polls(&log, 4).await;
     drop(client);
-
-    // 1 秒內 weak.upgrade() 應為 None。
-    let start = std::time::Instant::now();
-    while start.elapsed() < Duration::from_secs(1) {
+    for _ in 0..20 {
         if weak.upgrade().is_none() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("weak.upgrade() 應在 1 秒內回傳 None");
+    panic!("1 秒內沒有釋放連線");
+}
+
+/// 伺服器行程結束後，訂閱以 `disconnected` 停止，不會重試到用完次數。
+#[tokio::test]
+async fn a_disconnected_server_stops_the_subscription() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll", &log).await);
+    let mut rx = client.subscribe_event(&json!({"name": "build.finished", "delivery": ["poll"]}), json!({}));
+    wait_polls(&log, 1).await;
+    client.shutdown().await;
+    let stopped = tokio::time::timeout(Duration::from_secs(10), async {
+        while let Some(update) = rx.recv().await {
+            if let EventUpdate::Stopped(reason) = update {
+                return reason;
+            }
+        }
+        panic!("沒有收到 Stopped");
+    });
+    let reason = stopped.await.expect("10 秒內停止");
+    assert!(reason.contains("disconnected"), "{reason}");
 }
 
 /// `delivery` 只有 `webhook` 或沒有 `delivery`：只收到 Stopped，不送任何 events/ 請求。

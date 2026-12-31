@@ -10,6 +10,7 @@ use crate::client::McpClient;
 use crate::subscription::poll::poll_loop;
 use serde_json::Value;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 
 /// 訂閱送給呼叫端的內容。
@@ -27,14 +28,18 @@ pub enum EventUpdate {
     Stopped(String),
 }
 
-/// 重試間隔（秒）；最後一個重複使用。供 poll.rs 與第 2 個 commit 共用。
-pub(crate) const RETRY_SECS: [u64; 6] = [1, 2, 4, 8, 16, 30];
+/// 重試間隔（秒）；最後一個重複使用。
+const RETRY_SECS: [u64; 6] = [1, 2, 4, 8, 16, 30];
 
-/// 連續幾次未得到確認就停止。
+/// 連續幾次沒有得到確認就停止。
 pub(crate) const MAX_UNCONFIRMED: usize = 5;
 
-/// `events/poll` 伺服器錯誤碼：這些碼會直接結束訂閱。
-pub(crate) const POLL_STOP_CODES: [i64; 6] = [-32601, -32602, -32023, -32024, -32025, -32026];
+/// 第 `attempt` 次（從 0 起）重試前的等待，另加 0～500 毫秒，避免多個訂閱同時重試。
+pub(crate) fn retry_delay(attempt: usize) -> Duration {
+    let secs = RETRY_SECS[attempt.min(RETRY_SECS.len() - 1)];
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+    Duration::from_secs(secs) + Duration::from_millis(u64::from(nanos % 501))
+}
 
 /// 傳遞方式：`delivery` 含 `push` 用 `events/stream`；否則含 `poll` 用 `events/poll`；
 /// 都沒有就回 None（呼叫者送 `Stopped`）。

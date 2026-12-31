@@ -100,11 +100,9 @@ impl State {
     /// `truncated` 為真、新位置不是 null → `Gap`；其他 → `Nothing`。
     fn handle_active(&mut self, params: &Value) -> Signal {
         self.update_cursor(params);
-        if let Some(ms) = params.get("heartbeatMs").and_then(Value::as_u64) {
-            // `heartbeatMs` 是毫秒；沒有或 0 用 30 秒，限制在 1 秒～10 分鐘。
-            let millis = if ms == 0 { 30_000 } else { ms.max(1_000).min(600_000) };
-            self.heartbeat = Duration::from_millis(millis);
-        }
+        // 毫秒；沒有或 0 用 30 秒，限制在 1 秒～10 分鐘。
+        let ms = params.get("heartbeatMs").and_then(Value::as_u64).filter(|ms| *ms > 0).unwrap_or(30_000);
+        self.heartbeat = Duration::from_millis(ms.clamp(1_000, 600_000));
         // 第一次確認一律回 Active。
         if !self.confirmed {
             self.confirmed = true;

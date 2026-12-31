@@ -135,17 +135,17 @@ impl Transport {
                 Err(err) => {
                     if let Some(server_err) = err.downcast_ref::<crate::server_error::McpServerError>() {
                         match server_err {
-                            crate::server_error::McpServerError::RpcError { code, message, .. } => {
-                                Ok(Err(ReplyError { code: *code, message: message.clone(), unauthorized: false }))
+                            crate::server_error::McpServerError::RpcError { code, .. } => {
+                                Ok(Err(ReplyError { code: *code, message: err.to_string(), unauthorized: false }))
                             }
-                            crate::server_error::McpServerError::HttpStatus { code, message, .. } => {
+                            crate::server_error::McpServerError::HttpStatus { code, .. } => {
                                 if code.is_none() {
                                     return Err(err);
                                 }
-                                Ok(Err(ReplyError { code: *code, message: message.clone().unwrap_or_default(), unauthorized: false }))
+                                Ok(Err(ReplyError { code: *code, message: err.to_string(), unauthorized: false }))
                             }
-                            crate::server_error::McpServerError::Unauthorized { code, message, .. } => {
-                                Ok(Err(ReplyError { code: *code, message: message.clone().unwrap_or_default(), unauthorized: true }))
+                            crate::server_error::McpServerError::Unauthorized { code, .. } => {
+                                Ok(Err(ReplyError { code: *code, message: err.to_string(), unauthorized: true }))
                             }
                         }
                     } else {
