@@ -131,9 +131,23 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 - FR-406-13：`-p` 的回合遇到 API 錯誤（`--max-turns` 以外亦同）不取消背景項；輸出與結束碼照上列（`Agent` 背景、背景 `Bash` 同一套）。
 - AC-406-15（FR-406-13）：啟動背景項後讓第一回合的下一個請求回 500 → 背景項完成、通知回合執行、兩筆 `result`、結束碼 0。只改「通知回合的請求也回 500」→ 結束碼 1。對照：不啟動背景項、同樣 500 → 一筆 `result`、結束碼 1。
 - 與 design.md 預設（第一回合或通知回合出錯時停止所有項目並結束）**不同**。
-- 未測：串流中途錯誤、連線錯誤、會重試的情形、`--fallback-model`。
+- 串流中途錯誤與連線錯誤見下節。
 
 實測腳本與輸出：repo `docs/architecture/SA-420/p-apierr/`。
+
+### 串流中途錯誤與連線錯誤（sa 2027-01-01，CC 2.1.358；`probe3.py`、`out/cc-2.1.358-stream.txt`）
+
+主回合第 2 個請求失敗（背景項已啟動），`CLAUDE_CODE_MAX_RETRIES=0`、`CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK=1`。
+
+| 失敗型態 | 無背景項 | 有背景 Agent／MCP／Bash |
+|---|---|---|
+| 串流中途斷線（`API Error: Connection to the API was lost…`） | rc 1 | 等背景項完成、再跑一回合；`result` 兩筆（錯誤、`T3`）；rc 0 |
+| 回應前連線被切（`… Connection dropped (ECONNRESET)…`） | rc 1 | 同上 |
+| 串流內 `error` 事件（`API Error: boom`） | rc 1 | 同上 |
+
+- 與 HTTP 500／401 行為一致，FR-406-13 適用於所有回合級 API 錯誤，毋須依型態區分。
+- 背景 Bash 案例確認指令跑完（標記檔存在）。
+- 未測：會重試的情形、非串流 fallback、`--fallback-model`、連線被拒（主回合前即無法連線）。
 
 # 與其他項目的關係
 
