@@ -213,3 +213,10 @@ Permission relay 線上格式：
 - 建議 ommd 比 CC 嚴（待 pm）：剝除 ANSI 控制碼、丟棄任何大小寫的 `source` 鍵、回合後投遞也附不可信警語。
 - 仍未測：非 stdio 傳輸、permission relay、外掛 channel、組織政策訊息。
 
+**PM 裁決（2027-01-01，補測後；與上文衝突時以本段為準）：**
+- ANSI 與 `<system-reminder>`：照 CC 原樣進模型，終端顯示跳脫（不剝除）。
+- meta 的 `source` 鍵**任何大小寫**都丟棄（比 CC 嚴，防冒充來源）。
+- 回合後投遞也附不可信警語（比 CC 嚴，防注入）。
+- 其餘照 CC：非字串 meta／content 整則丟棄（debug log）；capability 非物件視為連線失敗；`-p`／stream-json 不投遞；事件觸發 `UserPromptSubmit` hook；跳脫規則含全形與零寬變形，`</channel-x>` 不動。
+- 工具執行中插入的訊息角色：照 CC 用 `system`；端點不支援時的做法由 lead 定。
+
