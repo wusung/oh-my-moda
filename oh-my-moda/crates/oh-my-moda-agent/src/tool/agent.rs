@@ -300,7 +300,16 @@ impl Tool for AgentTool {
             let usable = |n: &str| {
                 let builtin_ok = oh_my_moda_config::tool_names::is_builtin(n)
                     && !settings.as_deref().is_some_and(|s| oh_my_moda_config::tool_rules::builtin_fully_denied(s, n));
-                builtin_ok || mcp_names.contains(&oh_my_moda_config::tool_names::canonical(n))
+                if builtin_ok {
+                    return true;
+                }
+                let c = oh_my_moda_config::tool_names::canonical(n);
+                if mcp_names.contains(&c) {
+                    return true;
+                }
+                // `mcp__<伺服器>` 代表該伺服器的全部工具（FR-332-23）：伺服器下有任何
+                // 工具即可用，`mcp__se` 不會符合 `mcp__ses__ping`（須接 `__`）。
+                mcp_names.iter().any(|m| m.starts_with(&format!("{}__", c)))
             };
             if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
                 return Err(format!(

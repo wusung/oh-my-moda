@@ -14,6 +14,41 @@ use std::sync::{LazyLock, Mutex};
 /// 已警告過的（類型名, 工具名）；同一類型重複委派時只警告一次。
 static WARNED: LazyLock<Mutex<HashSet<(String, String)>>> = LazyLock::new(Mutex::default);
 
+/// 工具名稱清單；`mcp__<伺服器>` 代表該伺服器的全部工具（FR-332-23）。
+#[derive(Clone, Debug, Default)]
+struct Names {
+    exact: HashSet<String>,
+    /// `mcp__<正規化伺服器名>__`；工具名稱小寫以任一項開頭即屬該伺服器。
+    /// `mcp__se` 產生的前綴是 `mcp__se__`，不會符合 `mcp__ses__ping`。
+    servers: Vec<String>,
+}
+
+impl Names {
+    /// 從一張工具清單建立（`fs` 先由 `replace_fs` 換算）。
+    fn from_list(tools: &[String]) -> Self {
+        let mut exact = HashSet::new();
+        let mut servers = Vec::new();
+        for name in replace_fs(tools) {
+            let c = canonical(&name);
+            exact.insert(c.clone());
+            if let Some(rest) = c.strip_prefix("mcp__") {
+                servers.push(format!("{}__", rest));
+            }
+        }
+        Self { exact, servers }
+    }
+
+    /// 名稱是否被這張清單允許：`exact` 命中（canonical 比對），或工具名稱小寫
+    /// 以某 `mcp__<伺服器>__` 前綴開頭。
+    fn contains(&self, tool: &str) -> bool {
+        if self.exact.contains(&canonical(tool)) {
+            return true;
+        }
+        let t = tool.to_ascii_lowercase();
+        self.servers.iter().any(|prefix| t.starts_with(prefix.as_str()))
+    }
+}
+
 /// `listed` 中既不是內建工具、也不在 `registered` 的名稱。內建工具父層沒有提供時不警告。
 /// `is_mcp_configured` 為真的 MCP 工具名（伺服器已設定、可能仍在連線中）不警告（REQ-319 FR-319-18）。
 fn unknown_names<'a>(
@@ -30,7 +65,7 @@ fn unknown_names<'a>(
 
 /// 移除裸名 deny 的工具（主會話也看不到，REQ-013），再依 `agent` 目前的類型
 /// （`set_default_agent_type`）移除清單外的工具。
-/// 清單為空＝不限制。清單非空但沒有任何名稱符合時，子代理沒有工具。
+/// 清單為空＝不限制；`disallowedTools` 在空 `tools` 時也必須生效。
 pub(crate) fn apply(agent: &mut Agent) {
     let mcp = agent.mcp.clone();
     apply_with(agent, mcp.as_deref());
@@ -44,20 +79,19 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
     let Some(agent_type) = agent.default_agent_type().and_then(|n| agent.subagent_manager.get_agent_type(n)) else {
         return;
     };
-    if agent_type.tools.is_empty() {
-        return;
-    }
     let listed = replace_fs(&agent_type.tools);
     let registered: HashSet<String> = agent.tools.keys().map(|n| canonical(n)).collect();
-    let is_mcp_configured = |name: &str| mcp.is_some_and(|m| m.is_configured_tool_name(name));
+    let is_mcp_configured = |name: &str| {
+        mcp.is_some_and(|m| m.is_configured_tool_name(name) || m.is_configured_server_prefix(name))
+    };
+    let filter = ToolFilter::new(Some(&agent_type.tools), agent_type.disallowed_tools.as_deref());
     for name in unknown_names(&listed, &registered, is_mcp_configured) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
             eprintln!("Warning: agent type '{}': unknown tool '{name}' in tools, ignored", agent_type.name);
         }
     }
-    let allowed: HashSet<String> = listed.iter().map(|n| canonical(n)).collect();
-    agent.tools.retain(|name, _| allowed.contains(&canonical(name)));
+    filter.retain(&mut agent.tools);
 }
 
 /// 主會話代理的工具條件（SA-035 P2）：`tools` 允許清單與 `disallowedTools` 禁用清單，
@@ -65,16 +99,17 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
 /// 只存在主會話的 `Agent` 與其 `AgenticLoop`；`McpSession` 與子代理不受影響。
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ToolFilter {
-    /// `None` 不限制；`Some` 只允許此集合（canonical）。
-    allow: Option<HashSet<String>>,
-    deny: HashSet<String>,
+    /// `None` 不限制；`Some` 只允許此集合（`mcp__<伺服器>` 代表該伺服器全部工具，canonical 比對）。
+    allow: Option<Names>,
+    deny: Names,
 }
 
 impl ToolFilter {
     /// `tools` 為空清單或缺席＝不限制（與 [`apply`] 一致）；`disallowed` 缺席＝不禁用。
+    /// `disallowed` 在空 `tools` 時也生效。
     pub(crate) fn new(tools: Option<&[String]>, disallowed: Option<&[String]>) -> Self {
-        let allow = tools.filter(|t| !t.is_empty()).map(|t| replace_fs(t).iter().map(|n| canonical(n)).collect());
-        let deny = disallowed.unwrap_or_default().iter().map(|n| canonical(n)).collect();
+        let allow = tools.filter(|t| !t.is_empty()).map(|t| Names::from_list(t));
+        let deny = Names::from_list(disallowed.unwrap_or_default());
         Self { allow, deny }
     }
 
@@ -82,8 +117,7 @@ impl ToolFilter {
         if name == crate::tool::structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
             return true; // `--json-schema` 的結果出口，不是代理的能力（REQ-019 FR-019-03）
         }
-        let c = canonical(name);
-        self.allow.as_ref().map_or(true, |a| a.contains(&c)) && !self.deny.contains(&c)
+        self.allow.as_ref().map_or(true, |a| a.contains(name)) && !self.deny.contains(name)
     }
 
     /// 移除 `tools` 中不被允許的項目（內建與 MCP 皆適用）。

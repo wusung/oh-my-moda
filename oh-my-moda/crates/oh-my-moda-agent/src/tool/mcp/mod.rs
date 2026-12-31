@@ -121,6 +121,17 @@ impl McpSession {
         split_configured(name, &self.config).is_some()
     }
 
+    /// Whether `name` is `mcp__<server>` for a configured server (not necessarily connected).
+    /// `normalize(伺服器名)` 與 `name` 尾段比對；`mcp__ses__ping` 不在此匹配。
+    pub(crate) fn is_configured_server_prefix(&self, name: &str) -> bool {
+        let Some(rest) = name.strip_prefix("mcp__") else { return false };
+        let rest = rest.to_ascii_lowercase();
+        self.config
+            .server_names()
+            .iter()
+            .any(|server| normalize(server).to_ascii_lowercase() == rest)
+    }
+
     /// Call the tool named by `--permission-prompt-tool`, given as the full
     /// name with either normalized or original server and tool names.
     pub async fn call_by_full_name(&self, name: &str, args: Value) -> Result<Value> {
