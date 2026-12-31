@@ -34,6 +34,12 @@ fn read_body(stream: &mut TcpStream) -> Option<(bool, String)> {
     }
 }
 
+/// 檢查請求中的 tools 是否包含 mcp__<name>__ 工具。
+fn has_server(body: &Value, name: &str) -> bool {
+    let Some(tools) = body["tools"].as_array() else { return false };
+    tools.iter().any(|t| t["name"].as_str().is_some_and(|n| n.starts_with(&format!("mcp__{name}__"))))
+}
+
 /// 記錄每個 POST 的 JSON，一律回文字 `done`。也用作遠端 MCP stub：只看有沒有收到請求。
 pub fn start_stub() -> (u16, Bodies) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -61,12 +67,6 @@ pub fn start_stub() -> (u16, Bodies) {
                 );
             });
         }
-/// 檢查請求中的 tools 是否包含 mcp__<name>__ 工具。
-fn has_server(body: &Value, name: &str) -> bool {
-    let Some(tools) = body["tools"].as_array() else { return false };
-    tools.iter().any(|t| t["name"].as_str().is_some_and(|n| n.starts_with(&format!("mcp__{name}__"))))
-}
-
     });
     (port, bodies)
 }
@@ -244,31 +244,15 @@ impl Tui {
         let start = Instant::now();
         loop {
             let before = bodies.lock().unwrap().len();
-            drop(bodies.lock().unwrap());
             self.master.write_all(b"go\r").unwrap();
-            // 等請求數增加
-            self.wait("對話請求", |s| {
-                let bs = bodies.lock().unwrap();
-                let has_more = bs.len() > before;
-                drop(bs);
-                has_more || s.contains("❯ ")
-            });
-            // 檢查是否有該伺服器的請求
-            let found = {
-                let bs = bodies.lock().unwrap();
-                bs.iter().skip(before).any(|b| match expected_server {
-                    Some(name) => has_server(b, name),
-                    None => true,
-                })
-            };
-            if found || expected_server.is_none() {
+            // `screen()` 是累積的輸出，早已含提示字元，只能以請求數判斷這一輪是否送出。
+            self.wait("對話請求", |_| bodies.lock().unwrap().len() > before);
+            let found = expected_server
+                .is_none_or(|name| bodies.lock().unwrap().iter().skip(before).any(|b| has_server(b, name)));
+            if found {
                 break;
             }
-            // 還沒有，等回到提示字元再送
-            if start.elapsed() >= STEP {
-                panic!("one_turn 逾時：未收到 {expected_server:?} 伺服器\n{}", self.screen());
-            }
-            self.wait("提示字元", |s| s.contains("❯ "));
+            assert!(start.elapsed() < STEP, "等不到伺服器 {expected_server:?} 的工具\n{}", self.screen());
         }
         self.screen()
     }

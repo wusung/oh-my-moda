@@ -121,7 +121,7 @@ fn validate_session_name_length_boundary() {
 }
 
 /// HOME 是處理序全域變數，同一個二進位檔內的測試並行時需串列化。
-pub(crate) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new();
+pub(crate) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn d021_isolated_settings(file_content: &str, managed_content: &str) -> (std::path::PathBuf, std::path::PathBuf, Vec<(String, Option<String>)>, std::sync::MutexGuard<'static, ()>) {
     let temp = std::env::temp_dir().join(format!("ommd-d021-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
@@ -137,8 +137,8 @@ fn d021_isolated_settings(file_content: &str, managed_content: &str) -> (std::pa
         "OMMD_DEFAULT_OPUS_MODEL", "OMMD_DEFAULT_SONNET_MODEL", "OMMD_DEFAULT_HAIKU_MODEL",
         "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
     ];
-    let saved: Vec<(String, Option<String>)> = keys.iter().map(|k| (k.to_string(), std::env::var(k).ok())).collect();
     let lock = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let saved: Vec<(String, Option<String>)> = keys.iter().map(|k| (k.to_string(), std::env::var(k).ok())).collect();
     unsafe {
         std::env::set_var("HOME", temp.join("home"));
         std::env::set_var("OMMD_SETTINGS_FILE", &settings_file);
