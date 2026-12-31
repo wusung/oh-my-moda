@@ -31,3 +31,5 @@ docs 同步：docs/usage.md managed 一節與 oh-my-moda/docs/usage.md 已補 v0
 - 合併單與 4ed6b55ee 訊息寫 sections/tests.rs 為「14 測試」，實際新增 10 個 #[test]（另 provider_tests 新增 1 個）；文字小出入，不影響程式，建議 lead 下一輪修訂。
 - 本 PR 未包含 docs/test-reports/D-241.md / docs/qa/D-241.md；QUICK PASS（run 52967190521 等）僅見於合併單文字，建議平台合併前補回測試報告存檔（歸檔規則參照 [[sa-archive-cited-output]]）。
 - 合併單「暫緩合併：lead 審查後補註解、測試與筆記」：本 PR 已同步加入 sections.rs 註解、10 項區段測試與 D-241 筆記，暫緩條件從 diff 看似已滿足，是否解除由 lead 決定。
+
+**沿用判定：** 舊 head 8d31d90652da0a469c6bac055b1091e6c5850e89 的 PASS 沿用於新 head 49d7b77c1c8e4e1cab514f361c43aaca7b5a7462（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

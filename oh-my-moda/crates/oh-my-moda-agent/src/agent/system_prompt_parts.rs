@@ -6,6 +6,7 @@
 use crate::claude_md::rules::ScopedRule;
 use crate::subagent::startup::Instructions;
 use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 專案指示檔區塊的共用儲存。`Agent` 與各迴圈共用，因此 `&self` 即可更新，供後續回合使用。
 pub(crate) type ClaudeMdCell = Arc<ClaudeMdStore>;
@@ -13,6 +14,10 @@ pub(crate) type ClaudeMdCell = Arc<ClaudeMdStore>;
 #[derive(Debug, Default)]
 pub(crate) struct ClaudeMdStore {
     block: RwLock<Option<String>>,
+    /// 會話開始時帶入的 MEMORY.md（SA-178）；`read_claude_md` 與 `block` 以空白行連接。
+    memory: RwLock<Option<String>>,
+    /// `omit_memory` 後為 true：子代理不帶入記憶，後續載入也不寫入。
+    no_memory: AtomicBool,
     /// 有 `paths` 的規則，碰到符合的檔案時才送出（REQ-182）。
     scoped: RwLock<Arc<Vec<ScopedRule>>>,
     /// 子代理指示檔範圍（REQ-332 FR-332-16）：壓縮後重新載入時自動沿用。
@@ -35,14 +40,39 @@ impl ClaudeMdStore {
     pub(crate) fn set_scope(&self, scope: Instructions) {
         *self.scope.write().unwrap_or_else(|e| e.into_inner()) = scope;
     }
+
+    /// 寫入記憶區塊；`no_memory` 為 true 時一律清成 `None`（子代理）。
+    pub(crate) fn set_memory(&self, mem: Option<String>) {
+        if self.no_memory.load(Ordering::SeqCst) {
+            *self.memory.write().unwrap_or_else(|e| e.into_inner()) = None;
+        } else {
+            *self.memory.write().unwrap_or_else(|e| e.into_inner()) = mem;
+        }
+    }
+
+    /// 子代理不帶入記憶：設定 `no_memory` 並清除現有記憶。
+    pub(crate) fn omit_memory(&self) {
+        self.no_memory.store(true, Ordering::SeqCst);
+        *self.memory.write().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 pub(crate) fn new_claude_md_cell(block: Option<String>) -> ClaudeMdCell {
-    Arc::new(ClaudeMdStore { block: RwLock::new(block), ..Default::default() })
+    Arc::new(ClaudeMdStore {
+        block: RwLock::new(block),
+        ..Default::default()
+    })
 }
 
 pub(crate) fn read_claude_md(cell: &ClaudeMdCell) -> Option<String> {
-    cell.block.read().unwrap_or_else(|e| e.into_inner()).clone()
+    let block = cell.block.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let memory = cell.memory.read().unwrap_or_else(|e| e.into_inner()).clone();
+    match (block, memory) {
+        (Some(b), Some(m)) => Some(format!("{b}\n\n{m}")),
+        (Some(b), None) => Some(b),
+        (None, Some(m)) => Some(m),
+        (None, None) => None,
+    }
 }
 
 pub(crate) fn write_claude_md(cell: &ClaudeMdCell, block: Option<String>) {

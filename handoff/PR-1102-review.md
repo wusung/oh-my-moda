@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1102-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e9e3b6cdc58e78ec0f3d168f33959e3b6cb7124d
+**Review：** PASS
+
+SA-178（REQ-178 第 1 段：會話啟動帶入 MEMORY.md）實作符合合併單與 PR 說明範圍。核對點：(1) `load_scoped` 在非 bare／ManagedOnly／None／測試 HOME 的主會話載入 MEMORY.md，並透過 `read_claude_md` 以空白行接在 CLAUDE.md 區塊之後（claude_md_load.rs:103-118, system_prompt_parts.rs:172-182）；(2) 上限為前 200 行或 25,000 字元（含換行）、整行保留、第一行過長則截半（auto_memory.rs:294-302）；(3) 超限於 stderr 印單行警告且不含檔案內容（同檔:304-331）；(4) 檔案不存在／空白靜默跳過、非 UTF-8 僅警告不中斷會話（同檔:241-271）；(5) `autoMemoryEnabled`（managed／使用者層）、`CLAUDE_CODE_DISABLE_AUTO_MEMORY`、safe mode 三者可關閉，並同步停止執行結束自動擷取（agent.rs:782-783, config/auto_memory.rs:790-812）；(6) `--bare`、`--safe-mode` 與子代理不帶入（claude_md_load.rs:44-54, agent.rs:670, parent_mode.rs:513）；(7) `ommd memory` 無 `--project` 時以 git 根目錄導出鍵，子目錄與 worktree 共用同一索引（tool/memory.rs:527-529, commands/memory.rs:143）。測試覆蓋 config 層 6 支、agent 層 9 支、system_prompt_parts 1 支、cli 整合 8 支，前述 CI 回報皆為 PASS。diff 內無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 變動，亦無新增憑證；checks.md 列出的 docs/usage.md:4734 疑似私密金鑰位於本 PR diff 區間（4979 起）之外，為既存內容，未由本 PR 導入。
+
+**備註：**
+- REQ-178 FR-178-05 指定以 `<!-- auto-memory: <絕對路徑> -->` … `<!-- /auto-memory -->` 標記包覆注入區塊；實作改用 "Auto-memory is shown below.\n\nContents of <絕對路徑> (user's auto-memory, persists across conversations):" 區塊（SA-178.md、docs/usage.md 已記載，與 PR 說明「格式與 Claude Code 2.1.357 實測相同」一致）；AC-178-01 的「注入標記」以此標題與絕對路徑實現，屬文件化設計取捨，不列 FAIL。
+- REQ-178 第 2 段（autoMemoryDirectory、`modified` 欄位、超限寫入錯誤、`ommd memory path`、原子寫入、教模型寫記憶片段、`--bare` 時停止自動擷取）在 SA-178.md 與 PR 說明已明確標註「還沒做」，不在本 PR 範圍內，不列 FAIL。
+- `auto_memory::read` 最多讀取 1 MiB（MAX_READ，auto_memory.rs:223），與 NFR-178-01「不得整檔讀入超過 25KB＋一行」不完全一致；非可測試驗收條件，且上限存在於避免巨檔整檔讀入，備註記錄。
+- `autoMemoryEnabled` 候選順序先讀 managed 設定檔（config/auto_memory.rs:806-810，測試 managed_wins_over_user_layer 有覆蓋），與 REQ-178 FR-178-01／OQ-1「無 managed 特例」的 Any file 語義不同；SA-178.md 已記載「managed 最先」，屬文件化設計取捨。

@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1105-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0bef150b2ce8aa049253a01168e594ec8ff0b811
+**Review：** PASS
+
+SA-346（本批唯一任務，PR #1105，head 0bef150b2ce8aa049253a01168e594ec8ff0b811）：判定 PASS。新增 SessionStart hook（批次 4 第 1 段；REQ-309 FR-309-17），實作與測試皆符合合併單宣告範圍，無可重現缺陷，亦未刪除既有行為：
+
+觸發與 source：startup（新會話）、resume（`-c`／恢復）、clear（`/clear`）、fork（分出）皆正確比對，matcher 依 source 篩選（hooks session_start/tests matcher_matches_source；cli sa346_session_start matcher_selects_the_source）。
+內容送達：純文字與 additionalContext（exit 0／1）置於第一則使用者訊息之前（content_comes_before_the_message；the_first_message_waits_for_the_hook）；`-p` 多輪訊息只執行一次且內容出現在每個請求（several_messages_run_the_hook_once）；恢復會話僅送最後一次內容，舊內容不重複（keep_latest；only_the_latest_content_is_sent）。
+不擋下會話：exit 2、block（decision）、continue: false、逾時皆讓會話照常進行，原因不送給模型，`-p` 不顯示失敗（the_session_cannot_be_refused；a_timed_out_hook_adds_nothing；print_notice 對 Notice::Failure 不回傳事件）；systemMessage 仍送出，decision／continue 不作用（block_and_continue_have_no_effect）。
+互動模式：背景執行不阻塞畫面，第一則訊息等待完成才送出，Esc 終止 hook 並將訊息放回輸入列（runs_without_waiting_for_a_message；the_first_message_waits_for_the_hook；esc_stops_the_hook_and_returns_the_message；the_reason_of_a_failed_hook_is_shown）；失敗原因顯示於畫面但不進模型請求。
+限制與守門：只接受 command hook，HTTP 與其他類型警告後不執行（http_hooks_are_not_supported）；--bare／--safe-mode 使用者 hook 不執行、managed 照常（restricted_modes_run_only_managed_hooks）；不送心跳（FR-309-21）；每個 hook 內容上限 10,000 字元經 stop_hook::shorten（record）。
+既有測試同步調整：d177_hook_layers、d201_hook_events、sa348_validate_hooks 及 agent hooks 的 check／load／tests 將 SessionStart 事件改為 SessionEnd（現已受支援）；無重複巢狀目錄、備份暫存檔、衝突標記；scripts／hooks／.claude／.github／AGENTS.md 未被修改（crates 內 hooks tests.rs 為單元測試檔，非 .claude/hooks）；docs/usage.md 同步補充事件表與 SessionStart 說明。
+
+CI：以 merge 單記載之 head 0bef150b2ce8aa049253a01168e594ec8ff0b811 run 結果為準，皆通過（oh-my-moda-hooks --lib 238，run 52968298980；oh-my-moda-config --lib 1299，run 52970002104；oh-my-moda-agent --lib 1658，run 52968758280；oh-my-moda-cli sa346_ 130，run 52969002662；d124_ 16，run 52969374825；d201_ 9，run 52969672874）。本環境未開放 Bash，無法在本地重跑測試。
+
+**備註：**
+- 本段為批次 4 第 1 段；SessionEnd、compact 來源（source 為 compact）、sessionTitle、initialUserMessage（僅 -p）、watchPaths、reloadSkills、CLAUDE_ENV_FILE 均已在 PR 說明與 docs/usage.md 標註「還沒做／尚未支援」，非本段驗收範圍，不列為缺陷。
+- AC-309-16「互動模式未信任資料夾時不執行任何 hook」由 REQ-293 資料夾信任機制把關，不在本 diff 的會話切換路徑內，本單不判定。
+- docs/usage.md:4765 private-key 偵測為既存內容，本 diff 未碰觸，不列為問題。
