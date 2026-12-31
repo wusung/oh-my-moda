@@ -4496,7 +4496,7 @@ ommd -p "hi"
 - 舊名 `ANTHROPIC_BETAS` 為後備，同時設時以 `OMMD_BETAS` 為準，並印出一次棄用警告。
 - 合併成一個 `anthropic-beta` 標頭。`OMMD_CUSTOM_HEADERS` 也設了 `anthropic-beta` 時，以自訂標頭為準。
 - ommd 不檢查名稱是否為真實存在的 beta；端點拒絕時照現有的 HTTP 錯誤顯示。
-- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 還沒實作，完成後再顯示。
+- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 目前不顯示這份清單。
 
 （對應 SA-022）
 
@@ -5979,7 +5979,7 @@ ommd -p --permission-mode auto "整理測試"               # 由權限分類器
 - **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`**，命令與寫檔會直接執行。需要 plan 模式時，請移除這個已棄用的旗標；詳見「計畫模式（SA-203）」（D-162）。
 - 沒有帶旗標時行為不變：`-p` 遇到需要核准的寫檔會拒絕。
 - 旗標無法繞過 managed 政策：設定 `disableBypassPermissionsMode` 時，`bypassPermissions` 會降為 `default`；設定 `disableAutoMode` 時，`auto` 會降為 `default`。互動模式現在也同樣受這個閘門約束。
-- 已知限制：v0.11.0 起，旗標被政策降級時會輸出警告；互動模式下的斜線命令處理器尚未套用這個旗標。
+- v0.11.0 起，旗標被政策降級時會輸出警告；互動模式的 `/permission-mode` 顯示與切換的是套用旗標後的模式。
 
 （對應 D-057）
 
