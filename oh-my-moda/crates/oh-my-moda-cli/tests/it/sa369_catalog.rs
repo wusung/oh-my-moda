@@ -27,8 +27,9 @@ fn sa369_ordinary_run_does_not_parse_the_catalog() {
 fn sa369_doctor_shows_the_catalog_and_its_license() {
     let sb = Sandbox::new();
     let doctor = sb.run(&["doctor"]);
-    let line = "- Data: 2026-12-31, https://models.dev (MIT; ommd doctor --licenses)";
-    assert!(doctor.stdout.contains(line), "{}{}", doctor.stdout, doctor.stderr);
+    let meta = oh_my_moda_config::provider_catalog::meta();
+    let line = format!("- Data: {}, {} (MIT; ommd doctor --licenses)", meta.date, meta.source);
+    assert!(doctor.stdout.contains(&line), "{}{}", doctor.stdout, doctor.stderr);
     let licenses = sb.run(&["doctor", "--licenses"]);
     assert_eq!(licenses.code, Some(0), "{}", licenses.stderr);
     assert_eq!(licenses.stdout, include_str!("../../../oh-my-moda-config/data/provider-catalog/LICENSE"));

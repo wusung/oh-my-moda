@@ -13,7 +13,7 @@ fn snapshot_values_are_usable() {
         for (id, m) in &p.models {
             assert!(m.context != Some(0) && m.output != Some(0), "{}/{id}", p.id);
             let prices = m.price.iter().chain(m.tiers.iter().map(|t| &t.1)).flatten().flatten();
-            assert!(prices.into_iter().all(|v| v.is_finite()), "{}/{id}", p.id);
+            assert!(prices.into_iter().all(|v| v.is_finite() && *v >= 0.0), "{}/{id}", p.id);
         }
     }
 }
