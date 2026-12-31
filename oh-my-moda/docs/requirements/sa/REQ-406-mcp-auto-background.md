@@ -88,6 +88,37 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 - AC-406-10（FR-10）：轉背景後、模型回合進行中按 Esc → 回合中斷，伺服器沒有收到 `notifications/cancelled`，完成後收到 `completed` 通知。對照：轉背景前按 Esc → 伺服器收到 `notifications/cancelled`。
 - AC-406-11（FR-10）：轉背景後閒置時按 Esc 一次與兩次 → 背景項仍在 `/tasks`，完成後收到通知。
 
+## `-p` 背景回合的輸出與 `--max-turns`（sa 2027-01-01，CC 2.1.358 實測；design.md 第 8 節第 3 項）
+
+背景 MCP（`CLAUDE_AUTO_BACKGROUND_TASKS=1`）與背景 `Agent` 結果相同；不轉背景的對照為一筆 `result`、`num_turns: 2`。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-428/out/turns.txt`、`turns2.txt`（腳本 `turns.py`、`turns2.py`）。「回合」指使用者提示那一回合，以及之後每個由通知觸發的回合。
+
+| 項目 | CC 實測 |
+|---|---|
+| `stream-json` | 每個回合各一組 `system/init`＋`result`；通知回合的 `result` 多 `origin: {"kind":"task-notification","producer":"session-task","runId":"…"}`，第一筆沒有 |
+| `json` | 只輸出一個物件，是最後一個回合的 `result`（含 `origin`）；前面回合的結果不出現 |
+| `text` | 各回合的文字都輸出 |
+| `num_turns` | 每個回合各自計算，不累加 |
+| `--max-turns N` | 每個回合各自有 N，通知回合重新起算。超過時該回合 `error_max_turns`、`num_turns: N+1`，不送下一個請求 |
+| 第一回合用盡 | 不取消背景項；之後的通知回合照常執行，成功時結束碼 0 |
+| 通知回合用盡 | 該筆 `error_max_turns`、結束碼 1；`stream-json` 保留前面成功的 `result`，`json` 只看得到這筆錯誤 |
+| 通知在回合進行中到達 | 併入該回合，只有一筆 `result`，共用同一個 N；回合已因上限結束時另起通知回合 |
+| 結束碼 | 依最後一個回合 |
+
+- FR-406-11：`-p` 有背景回合時的輸出、`num_turns`、`--max-turns` 與結束碼照上表（`Agent` 背景與本項同一套）。
+- AC-406-12（FR-406-11）：背景呼叫、主回合各 2 個請求 → `stream-json` 兩筆 `result`（各 `num_turns: 2`，第二筆有 `origin`），`json` 一個物件且為第二筆。對照：不轉背景 → 一筆、沒有 `origin`。
+- AC-406-13（FR-406-11）：通知回合需要 3 個請求：`--max-turns 2` → 第二筆 `error_max_turns`、結束碼 1；只改成 `3` → 兩筆 success、結束碼 0。`--max-turns 1` 且第一回合超限、通知回合 1 個請求 → 結束碼 0。
+
+未實測：`usage`、`duration_ms`、費用欄位是否跨回合累加；`--max-budget-usd` 在通知回合的行為。
+
+## 通知與 `UserPromptSubmit`（sa 2027-01-01，CC 2.1.358；design.md 第 8 節第 6 項）
+
+背景通知（MCP 與 `Agent`，`-p` 與互動都測）**會執行** `UserPromptSubmit` hook，`prompt` 是 `<task-notification>…` 全文；使用者輸入照常執行。對照：不轉背景時只有使用者輸入那一次。輸出：`sa-tmp/sa-428/out/turns3.txt`。
+
+- FR-406-12：通知回合開始前照一般提示執行 `UserPromptSubmit`。
+- AC-406-14（FR-406-12）：記錄型 hook，背景呼叫完成後有兩筆（使用者提示、`<task-notification>`）。對照：不轉背景 → 一筆。
+
+未實測：hook 阻擋通知時的結果；通知併入進行中回合時是否執行。
+
 # 與其他項目的關係
 
 | 項目 | 關係 |
@@ -108,6 +139,7 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 **PM 裁決（2026-12-31）：**
 - OQ-1：新增 `TaskStop`。任務註冊、`/tasks`、通知與 `TaskStop` 和 SA-428 由同一份設計處理。
 - OQ-2：未設定時的總時限改為 CC 的 100000000 ms，取代 REQ-319 OQ-7 的 10 分鐘。前提：stdio 閒置逾時（CC 30 分鐘）先生效或同一 PR 加入；現行閒置逾時只涵蓋 HTTP，只改總時限會讓無回應的 stdio 伺服器永久卡住。此改動後，REQ-400 重裁第 3 點的「600 秒預設不計入」例外不再需要，照 CC 計入。
+- OQ-2 補充（2027-01-01）：100000000 ms 只用於 MCP 工具呼叫，其他 MCP 請求維持 10 分鐘。
 - OQ-3：Esc 不取消背景項（CC 未實測，sa 補測）。
   - 2026-12-31 補測（sa，CC 2.1.358，`run4.py`、`probe4.py`）：與裁決一致，回合進行中與閒置皆不取消。
 
@@ -119,3 +151,6 @@ MCP tasks 擴充（伺服器端任務、`McpTaskCheck`）、claude.ai connectors
 
 - 2026-12-31：初版（sa，CC 2.1.358 實測）。
 - 2026-12-31：補測 Esc（OQ-3），新增 FR-406-10、AC-406-10、11（sa）。
+- 2027-01-01：實測 `-p` 背景回合的 `result`／`num_turns`／`--max-turns`，新增 FR-406-11、AC-406-12、13（sa）。
+- 2027-01-01：新增 FR-406-12、AC-406-14（通知執行 `UserPromptSubmit`）（sa）。
+- 2027-01-01（PM）：未設 `--max-budget-usd` 時，通知觸發的回合沒有總量上限（照 CC），寫入使用說明。

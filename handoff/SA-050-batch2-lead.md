@@ -154,3 +154,56 @@ MODULE-LINT OK 1648
 ### Lead 補充（2026-12-31）：usage.md 順帶更正一處
 
 `<wt>/docs/usage.md` 的「--betas」一節仍寫 `/status` 尚未實作。`/status` 已實作，請在 Commit 3 改掉過時的敘述；先讀程式確認 `/status` 是否會顯示 beta 項目，照實際行為寫。
+
+### swe-20262775：Commit 3（2026-12-31）
+
+commit `19d7dd73e`（`SA-050: 受限模式不自動載入使用者與專案內容`），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-050-swe-20262795`。
+
+實際輸出：
+
+```
+check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests → exit=0
+warning: `oh-my-moda-cli` (test "it") generated 222 warnings …
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 28s
+MODULE-LINT OK 1651
+```
+
+第一次 check exit=101，錯誤內容被我的輸出過濾截掉，原因未確認；程式未改、重跑 exit=0。測試全部**未執行**。
+
+清單逐列結果（清單 A～C 屬 Commit 1、2；本 commit 為 D 段與兩點補充）：
+
+| D 列 | 結果 |
+|---|---|
+| 1 `load_scoped`（含壓縮後重讀） | 只載 managed（`claude_md::load_restricted`）；`load_injection` 同 |
+| 2 `--add-dir` 指示檔與規則 | 依裁決 2：啟動環境／`--settings`／managed 開啟才載入 |
+| 3 `@檔案` 子目錄指示檔 | 回空 |
+| 4 code review、ultrareview | 只帶 managed；不讀 `REVIEW.md`、repo `AGENTS.md` |
+| 5 自動記憶 | `auto_memory::enabled()` 回 false，記憶工具停用 |
+| 6 skills、commands | 只留外掛與**絕對路徑**的 `skills.paths` |
+| 7 代理檔 | `roots()` 不含專案與使用者；`doctor` 走同一函式 |
+| 8 紀錄內的代理 prompt | 找不到定義時不套用 prompt、模型、provider |
+| 9 output styles | 只留內建、managed、`--plugin-dir` |
+| 10 MCP 設定 | 比照 `strict_mcp_config` 整段跳過 |
+| 11 `mcp list/get/login` | 印一行說明後結束 |
+| 12 已安裝外掛 | `load_registry` 受限時回空清單（單一擋點，`session_plugins.rs` 未改） |
+| 13 registry 寫回與列出 | 同上；`hooks.rs` 未改 |
+| 14 `accepted-programs.json` | 不放行；保留「受理後已變更」的拒絕 |
+
+- 裁決 6：`repo_git.rs` 的 `command_at`、`restrict_tool_at` 受限時走未受信任分支；專案慣例取樣不帶入。
+- 補充兩點：`mark_notified` 加 `check_write()`；`mcp/mod.rs` 註解移回 `run`。
+- `--betas` 節：改為「互動模式的 `/status` 不顯示 beta 清單」。
+- 測試：新增 `tests/it/sa050_discovery.rs`（11 項）。`sa347_autocompact.rs` 只把輔助項目改 `pub(crate)`，斷言未動。
+- 未涵蓋的測試：自動記憶「不寫入」（沒有可穩定觸發擷取的腳本）、`doctor`、ultrareview、`accepted-programs`。
+
+### Lead 審查 Commit 3 `19d7dd73e`（2026-12-31）：通過，補一個測試後放行
+
+D 列 14 項與裁決都有處理，對照完整。「受理程式清單」是權限行為，不能沒有測試，請先補：
+
+1. 在 `<wt>/oh-my-moda/crates/oh-my-moda-cli/tests/it/sa050_discovery.rs` 加兩個情境：
+   - 使用者受理過某個程式後，`-p` 呼叫它：不加旗標時會執行（標記檔存在），加 `--restricted --tools default` 時不執行。
+   - 受理後改過內容的程式：加了旗標仍被拒絕。
+2. check、module_lint 通過後 commit，訊息以 `SA-050:` 開頭。
+3. 併入 main：`git merge --no-edit main`。`tests/it/main.rs` 會有衝突，兩邊的 `mod` 行都保留並依字母序排列；其他檔有衝突就停下回報。
+4. 以 Bash（run_in_background: true）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa0502/run.sh > /tmp/lead-fix2/0502.out 2>&1`，會自動測試並開 PR。執行期間不要改這個 worktree，有 FAIL 才回報。
+
+自動記憶「不寫入」、`doctor`、ultrareview 沒有測試，可以接受，列入驗收時實測。

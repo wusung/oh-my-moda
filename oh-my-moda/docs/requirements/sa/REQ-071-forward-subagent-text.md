@@ -24,7 +24,7 @@
 - AC-071-01：以 `--print --output-format=stream-json --forward-subagent-text` 執行含子代理呼叫的任務，輸出流中可解析出至少一則帶 `parent_tool_use_id` 的 assistant 或 user 訊息，且其 `parent_tool_use_id` 能對應到流中某個 tool_use 區塊的 id。
 - AC-071-02：相同任務不加本旗標時，輸出流中不存在帶 `parent_tool_use_id` 的 subagent 內文訊息。
 - AC-071-03：`--forward-subagent-text` 搭配 `--output-format=json`（非 stream-json）執行，必須以非零退出並輸出說明此旗標僅支援 stream-json 的錯誤訊息。
-- AC-071-04：`--forward-subagent-text` 搭配 `--output-format=stream-json` 但未給 `--print`，行為依 CLI 的既有 `--output-format` 前置條件處理（錯誤或忽略），且不得 panic。
+- AC-071-04：`--forward-subagent-text` 搭配 `--output-format=stream-json` 但未給 `--print`，依 FR-071-03 以非零結束並輸出錯誤，且不得 panic。（PM 2027-01-01：原寫「錯誤或忽略」與 FR-071-03 不一致，以 FR 為準。）
 - AC-071-05：無任何子代理呼叫的會話，啟用本旗標後的輸出事件序列與未啟用時一致。
 
 # 相依

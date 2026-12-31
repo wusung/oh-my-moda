@@ -93,3 +93,15 @@ sa 實測 Claude Code：核准工具（`--permission-prompt-tool`）改寫參數
 - module_lint：`MODULE-LINT OK 1662`。
 - 測試：`quick_test.py test oh-my-moda-config --lib` → `test result: ok. 1342 passed; 0 failed; 2 ignored`，`QUICK PASS`（run 52994017197）。
 - 需知：Bash 的參數規則不再進命令比對清單，因此只有參數型 Bash `deny` 時，無法解析的命令不再因它轉為詢問（原本是永不命中的規則造成的詢問）。
+
+### Lead 審查 `d070271bb`（Commit 2，2026-12-31）：通過，接著做 Commit 3
+
+- 判定位置、技能、沙箱旗標、代理定義與 `--agent` 的接線都正確；欄位表與各工具 schema 的核對測試很好。
+- 「無法解析的命令不再因參數規則轉為詢問」同意，這類規則比對的是工具輸入，不是命令內容。
+- 先在背景跑 `oh-my-moda-agent --lib`，把實際輸出補進本檔；跑完前不改這個 worktree。
+- Commit 3 的端到端測試除了規格所列，必須包含：
+  1. 沙箱內自動允許的命令，加上參數 `deny` 後不執行；對照：拿掉規則會執行。
+  2. PreToolUse hook 改寫成命中參數 `deny` 的內容時被拒絕；對照：核准工具做同樣改寫時仍會執行。
+  3. `Bash(run_in_background:true)` 在 `-p` 與互動模式各一次。
+  4. 子代理的 `disallowedTools` 參數項：子代理被擋，主會話同樣的呼叫不受影響。
+- 完成後停下通知 lead，由 lead 放行開 PR。

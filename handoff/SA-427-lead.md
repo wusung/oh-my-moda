@@ -27,3 +27,7 @@
 - 測試一律用隔離 HOME、假金鑰與本機 stub。錯誤訊息不得帶出憑證。
 
 ## Reply
+
+### Lead 補充（2026-12-31）：與 SA-413 的分工
+
+`api_error/category.rs` 只負責本單的分類。SA-413 的 `StopFailure` 對應表不同（例如串流中的 `error` 事件對應 `unknown`），之後另寫一個函式，不要為了共用而更改本單的分類結果。

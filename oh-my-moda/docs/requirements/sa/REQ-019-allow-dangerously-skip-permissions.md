@@ -30,6 +30,24 @@ AC-019-03: 執行 `claude --allow-dangerously-skip-permissions --dangerously-ski
 AC-019-04: 系統應該提供指令來查看當前危險權限跳過選項的狀態
 AC-019-05: 在普通環境中使用這些選項時，系統應該提供適當的警告但繼續運行
 
+# root／sudo 限制（SA-019；sa 2027-01-01）
+
+CC 2.1.358 實測（user namespace 內 uid 0，隔離 HOME、loopback stub）：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-019/out/cc-2.1.358.txt`。
+
+以 root 啟動時，下列任一者 → 結束碼 1、不送請求，stderr 一行 `--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons`（`-p` 與互動相同）：
+
+- `--dangerously-skip-permissions`
+- `--permission-mode bypassPermissions`
+- `--allow-dangerously-skip-permissions`（單獨給也拒絕）
+- 使用者 settings 的 `permissions.defaultMode: "bypassPermissions"`
+
+不拒絕的情形：專案 settings 的 `defaultMode: "bypassPermissions"`（照常啟動、不生效）；設 `IS_SANDBOX=1` 或 `CLAUDE_CODE_BUBBLEWRAP=1`（照常啟動且略過權限）。
+
+- FR-019-06：ommd 照上表；訊息照原文（旗標名相同）。非 root 行為不變。
+- AC-019-ROOT-01：uid 0 下四種方式各一例 → 結束碼 1、訊息如上、假端點沒有請求。對照：非 root 同指令照常執行。
+- AC-019-ROOT-02：uid 0 加 `IS_SANDBOX=1`（或 `CLAUDE_CODE_BUBBLEWRAP=1`）→ 略過權限執行；專案層 `defaultMode` → 啟動且非唯讀 `Bash` 不執行。
+- 未測：`sudo` 由一般使用者啟動（依 uid 0 推定）、managed 層的 `defaultMode`。
+
 # 相依
 - 權限檢查系統（必須能夠根據這些選項啟用或禁用所有權限檢查）
 - 選項解析系統（必須能夠正確解析和處理這兩個相關選項）
@@ -44,3 +62,13 @@ M1 - 這是一個進階的安全控制功能，但由於其風險性，建議在
 - 系統應該如何區分和處理這兩個選項的語義差異？
 - 是否應該提供選項來指定 bypassing 權限檢查的範圍（如僅特定類型的權限）？
 - 這些選項應該如何與具體的權限模式（如 manual、auto 等）互動？
+
+## PM 裁決（2027-01-01，docs/architecture/SA-019/design.md 第 6 節第 3～8 點）
+
+- `--dangerously-skip-permissions` 優先於明示的權限模式（照 CC）。
+- bypass 停用時旗標視為沒有帶，回到明示的模式或設定檔的模式；REQ-173 FR-173-08「固定回 Manual」只用於要求值就是 bypass 的情形。
+- 以 root 進入 bypass（主會話，互動與 `-p`，任何途徑）拒絕啟動；`IS_SANDBOX=1` 例外（照 CC 實測）。不相容改動，寫入 changelog。**採用 FR-019-06（c9a1a70ad）：** 例外另含 `CLAUDE_CODE_BUBBLEWRAP=1`；單獨給 `--allow-dangerously-skip-permissions` 也拒絕；專案層 `defaultMode` 不拒絕也不生效。
+- 受限模式忽略 `--permission-prompts auto` 並警告，不以錯誤結束。
+- `blockReads` 下 bypass 的讀檔命令是否詢問另立 SA-437；首次使用責任確認與 `--bg` 限制另立 SA-438。
+
+> 2027-01-01（sa）：新增 root／sudo 限制（FR-019-06、AC-019-ROOT-01、02）。
