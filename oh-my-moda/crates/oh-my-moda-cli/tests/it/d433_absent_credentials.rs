@@ -214,3 +214,21 @@ fn d433_an_unwritable_home_gets_no_placeholders() {
     }
     resume(&sb, "host", child);
 }
+
+/// `.ssh` 上新增的唯讀掛載不可蓋掉使用者明列的子路徑。
+#[test]
+fn d433_a_listed_file_inside_ssh_stays_writable() {
+    if !available("d433_a_listed_file_inside_ssh_stays_writable", probe_sandbox()) {
+        return;
+    }
+    const TARGETS: [&str; 2] = [".ssh/known_hosts", ".ssh/config"];
+    let sb = sandbox(&["~/", "~/.ssh/known_hosts"]);
+    std::fs::create_dir_all(sb.path("home/.ssh")).unwrap();
+    TARGETS.iter().for_each(|t| std::fs::write(sb.path("home").join(t), "OLD\n").unwrap());
+    finish(start(&sb, &writes(&TARGETS, false)));
+    let results = statuses(&sb);
+    assert_eq!(results[0], "0", "明列的檔案要可寫");
+    assert_ne!(results[1], "0", "同目錄的其他檔案不可寫");
+    let content = TARGETS.map(|t| std::fs::read_to_string(sb.path("home").join(t)).unwrap());
+    assert_eq!(content, ["TAMPER\n", "OLD\n"]);
+}
