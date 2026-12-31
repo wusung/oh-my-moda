@@ -36,3 +36,18 @@ ommd 忽略 hook 的 `if`，所以「只核准 `npm test`」的 hook 會核准�
 本機不跑 `cargo test`、`cargo build`；測試一律用隔離 HOME 與暫存目錄；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
 
 ## Reply
+
+### Lead（2027-01-01）：Commit 2（實作 `if` 的比對），C1 審查通過後接著做
+
+條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-004-hooks.md` 的「hook 的 `if`」一節，含 PM 裁決與 AC-D405-01～04。sa 實測輸出在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/D-405/`。
+
+1. 新檔放在 hooks 或 agent crate，由你讀碼決定，理由寫進 Reply。結果分三種：命中、不命中、無法解析。
+2. 命令切段沿用既有的權限規則解析，不另寫一套。比對範圍照條文，不照權限規則：`Edit(…)` 不涵蓋 `Write`；`mcp__srv` 與萬用字元不命中；`WebFetch(domain:…)`、`Skill(…)`、`Agent(…)` 不命中；`bash -c`、`eval`、絕對路徑不命中。
+3. 命令無法分析時**一律執行 hook**（拒絕型 hook 不可因此失效）。
+4. 字串寫錯：該 hook 不執行，啟動時警告一次，指出設定檔與 hook 位置。非字串：只略過該 hook 並警告，**同檔的 `deny` 與沙箱設定照常載入**。這取代本單前面「寫錯型別仍執行」的裁決，那只適用於 C1。
+5. 非工具事件帶非空 `if`：不執行。
+6. **C1 的止血在比對完成後才能移除**：命中的 hook，核准恢復有效；不命中的不執行。無法分析而執行的 hook，核准仍視為沒有決定，只有拒絕類輸出有效。`updatedInput` 之後仍要重新判定權限。
+7. 測試：條文兩張表的每一列至少一個案例，用表格驅動；每個「不觸發」都要有只差一個條件而會觸發的對照。另加：`allow` 型 hook 帶 `Bash(npm test *)`，`npm test x` 免詢問執行，`touch ran` 不得因此執行。
+8. `docs/usage.md` 寫明：`if` 是篩選器，不是安全邊界；要硬性阻擋用 `permissions.deny`。同時改掉 C1 的暫時說明。
+
+C1 先單獨開 PR 止血，由 lead 安排；C2 用同一個 worktree 接著做，不要等 C1 合入。
