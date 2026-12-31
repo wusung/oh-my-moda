@@ -3467,6 +3467,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | 事件 | 觸發時機 |
 |---|---|
 | `PreToolUse` | 執行工具之前，可擋下工具 |
+| `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
 | `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
@@ -3487,7 +3488,7 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
-**用 `matcher` 選擇工具（`PreToolUse`、`PostToolUse`、`PostToolUseFailure`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
+**用 `matcher` 選擇工具（`PreToolUse`、`PermissionRequest`、`PostToolUse`、`PostToolUseFailure`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
 
 | 寫法 | 符合的工具 |
 |---|---|
@@ -3629,6 +3630,38 @@ v0.12.0 起支援（尚未出版），可搭配任何決策：
 - 搭配 `ask` 時，使用者核准才會結束；拒絕或沒有人能回答時不結束，模型會收到拒絕的理由並繼續。
 - 沒有 `stopReason` 時，理由是 `Execution stopped by PreToolUse hook`。
 - `-p` 不輸出回答，結束碼 0。理由寫入會話紀錄，恢復會話後模型看得到。在子代理中只結束子代理。
+
+### 代替使用者回答權限詢問：`PermissionRequest`（對應 SA-346 / REQ-309）
+
+v0.12.0 起支援（尚未出版）。ommd 即將詢問是否執行工具時執行；`-p` 沒有人能回答、即將拒絕時也會執行。hook 可以核准、拒絕，或改寫參數後核准：
+
+```json
+{"hooks": {"PermissionRequest": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "~/bin/approve.py", "timeout": 30}
+]}]}}
+```
+
+hook 從 stdin 收到 `tool_name`、`tool_input`、`permission_mode`、`cwd`、`session_id` 等欄位，沒有 `tool_use_id`。決策寫在 stdout，整個輸出必須是一個 JSON 物件：
+
+```json
+{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny", "message": "請改用 make deploy"}}}
+```
+
+| `decision` 的欄位 | 說明 |
+|---|---|
+| `behavior` | `"allow"` 核准這一次，`"deny"` 拒絕；區分大小寫 |
+| `updatedInput` | 搭配 `allow`：改用這組參數執行，須寫出完整的參數 |
+| `message` | 搭配 `deny`：給模型的理由；省略時為 `Permission denied by hook` |
+| `interrupt` | 搭配 `deny`：`true` 時結束回合，不再請求模型，其餘工具不執行；`-p` 結束碼 1 |
+
+- **互動模式**：詢問畫面照常出現，hook 同時執行，先決定的生效。hook 先決定時關閉詢問畫面，並顯示 `Allowed by PermissionRequest hook` 或 `Denied by PermissionRequest hook`；使用者先回答時終止 hook。
+- **沒有決策時**照常等使用者回答，`-p` 照常拒絕。沒有輸出、不是 JSON、沒有 `hookEventName`，或寫成 PreToolUse 的 `permissionDecision`，都不算決策。
+- **結束碼**：輸出了有效的決策時，非 0 結束碼不影響決策。設了 `"onFailure": "block"` 時，逾時、執行失敗或結束碼不是 0、2 會拒絕，即使輸出了 `allow`。
+- **多個 hook** 同時執行：任一個 `deny` 就立即拒絕；否則全部完成後，有 `allow` 就核准。多個 `updatedInput` 採用設定順序的最後一個。
+- **改寫後的參數會重新檢查**：符合 deny 規則就拒絕；符合 ask 規則時改由使用者回答，`-p` 拒絕。
+- **只有使用者能核准的呼叫**：刪除根目錄、家目錄等關鍵路徑，以及 ommd 每次都要求確認的刪除或覆寫。hook 的 `allow` 對它們無效並印出警告，`deny` 仍有效。ask 規則與受保護路徑（如 `.git/hooks`）可由 hook 核准。
+- **不會執行的情況**：不需要詢問的呼叫（已允許，或已被 deny 規則拒絕）、`auto` 與 `dontAsk` 模式、`--permission-prompts none`、遠端控制的會話、設定檔無法解析時，以及 `-p` 沒有人能回答而 PreToolUse hook 要求詢問時。
+- `updatedPermissions`（同時新增規則）尚未支援：印出警告並忽略，這一次的 `allow` 仍有效。
 
 ### 工具執行後的 hook：`PostToolUse`、`PostToolUseFailure`（對應 SA-346 / REQ-309）
 

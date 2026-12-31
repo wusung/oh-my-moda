@@ -54,6 +54,7 @@ mod failure;
 mod matcher;
 mod merge;
 mod missing_script;
+mod permission_request;
 mod plugin;
 pub mod post_tool;
 mod process_tree;
@@ -64,6 +65,7 @@ pub mod tool_input;
 mod user_prompt;
 
 pub use decision::{HookSource, PreToolUseDecision};
+pub use permission_request::{PermissionAnswer, PermissionRequestInput, PermissionRequestOutcome};
 pub use plugin::PluginHooks;
 pub use stop::{StopInput, StopOutcome};
 pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};
