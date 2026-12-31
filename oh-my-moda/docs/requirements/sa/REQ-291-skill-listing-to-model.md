@@ -122,6 +122,8 @@
 - AC-291-14：技能宣告 `allowed-tools`，`-p` 預設模式無 allow 規則 → 呼叫回傳需核准的錯誤；加 `--allowedTools "Skill(名稱)"` → 成功。
 - AC-291-15：技能目錄含會建立標記檔的 `run.sh` → 模型呼叫 `Skill` 後標記檔不存在。
 - AC-291-16：使用者與專案有同名技能 → 清單一筆，描述為使用者版本；專案技能與自訂命令同名 → 清單一筆，描述為技能版本；外掛有同名技能 → 另列一筆 `外掛:名稱`。
+- AC-291-16b（D-396；sa 2027-01-01，CC 2.1.358 實測，`docs/architecture/D-396/`）：外掛 `alpha`、`beta` 各有技能 `dup` → 清單兩筆 `alpha:dup`、`beta:dup`；`Skill` 工具與 `/alpha:dup`、`/beta:dup` 各載入自己的內容。`Skill` 工具給裸名 `dup` → 錯誤 `Unknown skill: dup. Several skills match that name: alpha:dup, beta:dup — invoke one by its full name.`。使用者打 `/dup` → 載入 `--plugin-dir` 順序在前者。
+  - ommd 部署版現況（`ommd.txt`）：第二個被略過（`plugin "beta": skill 'dup' is already loaded, skipped`），`beta:dup` 用不了；`Skill` 裸名載入第一個（不符）。另 `--plugin-dir` 不可重複給（CC 可以）。
 - AC-291-17：一個 SKILL.md 的 frontmatter 損壞 → 其他技能照列，exit 0。
 - AC-291-18：`Agent` 工具啟動的 subagent 請求含 `Skill` 與清單。
 - AC-291-19：連續兩輪、技能未變 → 兩次請求的清單文字逐位元相同。

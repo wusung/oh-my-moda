@@ -2,6 +2,8 @@
 # 驗收腳本 D-244（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-327-network-config.md，AC-327-13＝FR-327-14；另加互動模式）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，預設 ommd>。
 # 以 127.0.0.1 TLS stub（自簽憑證，經 SSL_CERT_FILE 信任）實測：message_stop 後直接斷線（不送 close_notify）、保持連線 10 秒、message_stop 之前斷線。
+# 斷線分兩類（FR-327-14、AC-327-13，2026-12-29 依 D-109 修訂）：收到帶 stop_reason 的 message_delta 之後斷線視為完成（3-delta）；
+#   之前斷線依 REQ-168 FR-168-28／AC-168-39（3 持續中斷：自動繼續 3 次後非零結束，印出文字後接通知；3-once 中斷一次後成功：exit 0、無通知）。
 # 隔離 HOME：$SB/D-244-home（INCIDENT-claude-json-purge）；假金鑰；不讀 ~/.claude*、~/.moda、~/.ommd。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
@@ -49,7 +51,8 @@ def sse(cut):
           ("content_block_stop", {"index": 0}),
           ("message_delta", {"delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}),
           ("message_stop", {})]
-    if cut == "before_stop": ev = ev[:-2]          # 結束事件之前斷線
+    if cut == "before_delta": ev = ev[:-2]         # 帶 stop_reason 的 message_delta 之前斷線
+    if cut == "after_delta": ev = ev[:-1]          # message_delta 之後、message_stop 之前斷線
     return ev
 def handle(conn):
     try:
@@ -68,10 +71,14 @@ def handle(conn):
             tls.sendall(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: %d\r\nconnection: close\r\n\r\n" % len(b) + b)
             tls.close(); return
         mode = MODE[tag]
-        with LOCK: REQS[tag].append({"t": time.time(), "path": path})
+        with LOCK:
+            REQS[tag].append({"t": time.time(), "path": path})
+            nth = len(REQS[tag])
         tls.sendall(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n")
         t_stop = None
-        for e, d in sse(mode["cut"]):
+        cut = mode["cut"]
+        if cut == "once": cut = "before_delta" if nth == 1 else "full"
+        for e, d in sse(cut):
             tls.sendall(("event: %s\ndata: %s\n\n" % (e, json.dumps(dict(d, type=e)))).encode())
             if e == "message_stop": t_stop = time.time()
         with LOCK: REQS[tag][-1]["t_stop"] = t_stop
@@ -110,18 +117,27 @@ def run_p(tag, cut, hold=False):
 def tm(*a): return subprocess.run(["tmux", "-u", "-S", SOCK, "-f", "/dev/null", *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
 
 def main():
-    with ThreadPoolExecutor(3) as ex:
+    with ThreadPoolExecutor(5) as ex:
         f1 = ex.submit(run_p, "s1", "full")
         f2 = ex.submit(run_p, "s2", "full", True)
-        f3 = ex.submit(run_p, "s3", "before_stop")
-        r1, r2, r3 = f1.result(), f2.result(), f3.result()
+        f3 = ex.submit(run_p, "s3", "before_delta")
+        f4 = ex.submit(run_p, "s4", "after_delta")
+        f5 = ex.submit(run_p, "s5", "once")
+        r1, r2, r3, r4, r5 = f1.result(), f2.result(), f3.result(), f4.result(), f5.result()
+    NOTICE = "API Error: Connection lost mid-response. The response above may be incomplete."
     check("1", r1["rc"] == 0 and REPLY in r1["out"] and r1["n"] == 1,
           "message_stop 後直接斷線（無 close_notify）：-p exit=%s；回覆顯示=%s；模型請求數=%s（應為 1）；stderr=%s" % (r1["rc"], REPLY in r1["out"], r1["n"], one(r1["err"], 200)))
     dt = (r2["t_exit"] - r2["t_stop"]) if r2["t_stop"] else None
     check("2", r2["rc"] == 0 and REPLY in r2["out"] and dt is not None and dt <= 2.0 and r2["n"] == 1,
           "message_stop 後保持連線 10 秒：-p exit=%s；回覆顯示=%s；message_stop 到結束 %.2f 秒（應 ≤2）；請求數=%s" % (r2["rc"], REPLY in r2["out"], dt or -1, r2["n"]))
-    check("3", r3["rc"] != 0 and REPLY not in r3["out"],
-          "message_stop 之前斷線：-p exit=%s（應非 0）；回覆顯示=%s（應否）；stderr=%s" % (r3["rc"], REPLY in r3["out"], one(r3["err"], 300)))
+    notice3 = NOTICE in r3["out"] + r3["err"]
+    check("3", r3["rc"] not in (0, "逾時") and REPLY in r3["out"] and notice3 and r3["n"] == 4,
+          "AC-168-39 message_delta 之前持續斷線：-p exit=%s（應非 0）；文字印出=%s；通知=%s；請求數=%s（應 4＝1＋自動繼續 3 次）；stderr=%s" % (r3["rc"], REPLY in r3["out"], notice3, r3["n"], one(r3["err"], 300)))
+    check("3-once", r5["rc"] == 0 and REPLY in r5["out"] and NOTICE not in r5["out"] + r5["err"] and r5["n"] == 2,
+          "AC-168-39 中斷一次後成功：-p exit=%s；文字印出=%s；通知=%s（應否）；請求數=%s（應 2）" % (r5["rc"], REPLY in r5["out"], NOTICE in r5["out"] + r5["err"], r5["n"]))
+    # 與 3 的差別只有多送了帶 stop_reason 的 message_delta（對照）
+    check("3-delta", r4["rc"] == 0 and REPLY in r4["out"] and NOTICE not in r4["out"] + r4["err"] and r4["n"] == 1,
+          "AC-327-13 message_delta 之後、message_stop 之前斷線：-p exit=%s；回覆顯示=%s；通知=%s（應否）；請求數=%s（應 1）" % (r4["rc"], REPLY in r4["out"], NOTICE in r4["out"] + r4["err"], r4["n"]))
     # 互動模式：message_stop 後直接斷線
     tag = "i1"; MODE[tag] = {"cut": "full", "hold": False}; REQS[tag] = []
     home, proj, tmp, env = env_for(tag)

@@ -33,7 +33,7 @@ CC 行為要點（2026-12-06 讀取）：
 
 - **FR-203-01（檔案編輯一律擋下，非唯讀 Bash 依權限規則）**：修正 `loop_.rs` plan 分支，依據 CC 2.1.358 實測（結果於 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`）：
   - Read-only class 工具（Read／Glob／Grep／Fs 讀操作／唯讀 Bash，依既有 ToolClass 判定）**照常執行**（實測：`ls`、`cat` 正常回傳輸出）。
-  - `Write`、`Edit`：plan mode 下一律不執行，`allow` 規則不能略過（實測：`Cannot write to <路徑> while in plan mode.`，無論有無 `allow` 規則皆相同）。
+  - `Write`、`Edit`：`-p` 下一律不執行，`allow` 規則不能略過；互動模式一律詢問（有 allow 規則也詢問），同意後寫入、拒絕則不寫，`deny` 規則仍優先。子代理與 `auto` 可用時相同（互動詢問、`-p` 拒絕，423ed5a78 實測）；遠端控制未實測，維持拒絕（PM 2027-01-01，D-384）（實測：`Cannot write to <路徑> while in plan mode.`，無論有無 `allow` 規則皆相同）。
   - 非唯讀 Bash：`deny` → 拒絕（`Permission to use Bash with command … has been denied.`）；`allow` → 執行（`Bash` 或 `Bash(touch:*)`）；其餘互動時詢問，`-p` 拒絕。實測：`allow Bash` 下 `touch` 成功；`allow Bash`＋`deny Bash(touch:*)` 下被拒絕。
   - MCP 工具：`readOnlyHint: true` 的工具依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具（`readOnlyHint: false` 或未宣告）在 plan mode 一律擋下，`allow` 也不能略過（實測：`Cannot call mcp__box__put while in plan mode.`）。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。
   - 工具結果文字：`Cannot write to <路徑> while in plan mode.`（寫入工具）、`Cannot call <工具> while in plan mode.`（非寫入工具）。
@@ -74,10 +74,11 @@ CC 行為要點（2026-12-06 讀取）：
 - AC-203-01：`settings.permissions.mode=plan` 下，逐條驗證（每條皆須附對照組：同一呼叫在 `default` 模式 + `allow` 時確實會執行並改變檔案，方為有效結論；實測結果於 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`）：
   - AC-203-01-a：Read/Glob/Grep 工具正常回傳結果（修正現況 loop_.rs 短路）。對照組：default 模式同樣正常回傳。
   - AC-203-01-b：唯讀 Bash（`ls`、`cat`）直接執行並回傳輸出。對照組：default 模式同樣執行。
-  - AC-203-01-c：Write/Edit 回傳 `Cannot write to <路徑> while in plan mode.`，**檔案未被修改**（git status 乾淨）。對照組：default 模式 + allow 確實建立／修改檔案。
+  - **PM 裁決（2027-01-01，依 sa 的 CC 2.1.358 實測）：** AC-203-01-c、e 只適用 `-p`。互動模式 plan 下 `Write`／`Edit` 一律詢問（有 allow 規則仍詢問），允許後寫入、拒絕則不寫；取代 D-314 裁決的互動部分（D-384）。
+  - AC-203-01-c：`-p` 時 Write/Edit 回傳 `Cannot write to <路徑> while in plan mode.`，**檔案未被修改**（git status 乾淨）。對照組：default 模式 + allow 確實建立／修改檔案。
   - AC-203-01-d：非唯讀 Bash 依權限規則判定：`deny` 拒絕（`Permission to use Bash with command … has been denied.`）、`allow` 執行（`Bash` 或 `Bash(touch:*)`），其餘互動時詢問、`-p` 拒絕；對照組：default 模式 + allow 確實執行。
-  - AC-203-01-e：有 `allow` 規則時，Write/Edit 仍不執行（`Cannot write to <路徑> while in plan mode.`，allow 不能略過 plan 檢查）。對照組：default 模式 + 同 `allow` 確實執行。
-  - AC-203-01-f：ommd `auto`（D-162）：plan 下 `Write` 不執行；非唯讀 Bash 不自動核准，視同 `user`（非 `--permission-prompts none`，後者是自動拒絕，見 REQ-043 P3）。對照組：default 模式 + auto 確實執行。
+  - AC-203-01-e：`-p` 且有 `allow` 規則時，Write/Edit 仍不執行（`Cannot write to <路徑> while in plan mode.`，allow 不能略過 plan 檢查）。對照組：default 模式 + 同 `allow` 確實執行。
+  - AC-203-01-f：ommd `auto`（D-162）：plan 下 `Write` 不自動核准（`-p` 不執行，互動詢問；PM 2027-01-01）；非唯讀 Bash 不自動核准，視同 `user`（非 `--permission-prompts none`，後者是自動拒絕，見 REQ-043 P3）。對照組：default 模式 + auto 確實執行。
   - AC-203-01-g：`-p` 且 plan mode，編輯封鎖照常生效，最終輸出為模型計畫文字，退出碼 0、不等待輸入、不寫任何來源檔（同 AC-203-06）。
   - AC-203-01-h：MCP 工具：`readOnlyHint: true` 依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具在 plan mode 一律擋下（`Cannot call <工具> while in plan mode.`），`allow` 也不能略過。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。
 - AC-203-02：互動 session 中 `/plan` 進入 plan mode（狀態行顯示 `plan`），再 `/plan` 退出回 Manual；~~非互動 `--print` 呼叫 ExitPlanMode 不阻塞、退出碼 0、stdout 含 plan 全文。~~ **【PM 修訂 2026-12-20】** 非互動部分改為：`--print` 在 plan mode 下不阻塞、退出碼 0、stdout 為計畫文字（同 AC-203-06）；不要求 `-p` 提供或呼叫 ExitPlanMode（CC 在 `-p` 不提供，D-065 負責移除）。
@@ -115,3 +116,33 @@ M2（建議與 REQ-202 agent loop 對齊同批或緊接其後：plan mode 是 FR
 - 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-2（選單范式：方向鍵＋Enter、英文文案 accept-auto／accept-manual／keep-planning＋bypass 變體；Ctrl+G 不納入本批）、OQ-3（matcher＝`ExitPlanMode`，不改 PreToolUse schema，tool_input={plan}，exit 2 語意同既有工具，hook 先於 plan 檔寫入）、OQ-4（Shift+Tab 本批不做，AC-203-07 取 --help/docs 分支）、OQ-5（retention 跟隨 REQ-176，REQ-176 新增 FR-176-12）、OQ-7（showClearContextOnPlanAccept 不實作，選配記載、AC 不驗）；FR-203-03／05／08、AC-203-07 同步更新。OQ-1／OQ-6 已裁決。
 - 2026-12-20：PM 修訂（對標 CC；lead 於 rc.11 驗收指出 AC-203-02 與 D-065 方向相反）：FR-203-07「ExitPlanMode 參數作為 -p 最終輸出」作廢、FR-203-10 `-p` 不註冊 EnterPlanMode／ExitPlanMode、AC-203-02 非互動段改為「plan mode 下 -p 不阻塞、exit 0、輸出計畫文字」。依據：sa CC 2.1.353 黑箱實測 /home/ubuntu/Workspace/oh-my-moda/handoff/D-059-sa-cc-exitplanmode.md。實作由 D-065（v0.9.0）負責；SA-203 驗收不以 -p 下 ExitPlanMode 行為判定，AC-203-04 的 plan 檔核准流程以互動（PTY）路徑驗。
 - 2026-12-29：D-314 實測 Claude Code 2.1.358 plan mode（lead 補測，結果於 /home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md；隔離 HOME、disableAutoMode、--model claude-sonnet-4-5、本機 stub）：Write/Edit 於 plan mode 下一律不執行，允許 `allow` 皆回傳 `Cannot write to <路徑> while in plan mode.`；非唯讀 Bash `deny` 拒絕、`allow Bash`/`Bash(touch:*)` 執行，`allow`＋`deny` 時工具直接移除；唯讀 Bash 直接執行；MCP `readOnlyHint: false` 一律擋下（`Cannot call <工具> while in plan mode.`，`allow` 亦不能略過）、`readOnlyHint: true` 依一般權限規則、未宣告 `readOnlyHint` 視為非唯讀（未實測、採較嚴格一邊）。互動核准與子代理未實測。FR-203-01 與 AC-203-01 已依實際結果重寫，D-162 改用 ommd `auto`。
+
+## plan 模式寫入的 CC 實測（sa 2027-01-01；AC-153-13 與 AC-203-01-c／e 的矛盾，待 PM 裁決）
+
+CC 2.1.358，隔離 HOME、loopback stub、`permissions.disableAutoMode`，畫面頁尾確認為 `plan mode on`。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/plan-prot/out/`（`cc.txt`、`cc2.txt`、`cc3.txt`）。`Write` 建立新檔：
+
+| 目標 | 互動 plan | `-p` plan |
+|---|---|---|
+| 一般檔 `a.txt`（有無 `Edit`／`Write` allow 皆同） | **詢問** `Do you want to create …?`，選 `Yes` 後寫入成功 | 不寫：`Cannot write to <路徑> while in plan mode.` |
+| `.git/hooks/pre-commit`（有無 allow 皆同） | 詢問；無 allow 時已按 `Yes` 驗證寫入成功 | 不寫：`Claude requested permissions to edit <路徑> which is a sensitive file.` |
+| `.claude/settings.json` | 詢問（第 2 選項為本會話允許編輯 `.claude`）；`Yes` 後寫入 | 不寫：`Claude requested permissions to write to <路徑>, but you haven't granted it yet.` |
+| `~/.bashrc` | 詢問 | 不寫：`…which is a sensitive file.` |
+
+- 結論：**AC-153-13（互動詢問、`-p` 拒絕）與 CC 一致。** AC-203-01-c、e「檔案未被修改、`allow` 不能略過」只在 `-p` 成立；D-314 的實測是 `-p`。
+- 建議改法（預設）：c、e 限定 `-p`；另加互動條：plan 下 `Write`／`Edit` 一律詢問（有 allow 規則仍詢問），允許後寫入、拒絕則不寫。`-p` 受保護路徑的訊息是權限訊息，不是 plan 訊息。
+- 未測：`bypassPermissions` 起始的 plan。
+
+### 補測：Edit、子代理、auto 可用時（同版本；`cc4.txt`、`cc7.txt`、`cc8.txt`）
+
+| 情境 | 結果 |
+|---|---|
+| 互動 plan `Edit`（一般檔、`.git/hooks`） | 詢問 `Do you want to make this edit to …?`，`Yes` 後修改成功 |
+| `-p` plan `Edit` | `Cannot write to <路徑> while in plan mode.` |
+| 互動 plan，子代理 `Write`（一般檔、受保護） | 詢問，標示 `from the general-purpose agent`，`Yes` 後寫入 |
+| `-p` plan，子代理 `Write` | 不寫：`Permission to use Write has been denied…` |
+| auto 可用的 plan，一般檔 | 與停用 auto 相同：互動詢問、`-p` 回 plan 訊息；分類器未被呼叫 |
+| auto 可用的 plan，`.git/hooks`（互動與 `-p`） | **不詢問，交給分類器**：放行 → **寫入成功**；阻擋 → `Permission for this action was denied by the Claude Code auto mode classifier. Reason: …` |
+
+- auto 需在沙盒中不設 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 才可用（設了則回 `Auto mode is unavailable…`，互動改為詢問、預設 `No`）。互動首次呼叫分類器前會出現一次性的計費公告。分類器回應由 stub 給定。
+- **PM 裁決（2027-01-01）：** 不照 CC，列為安全例外：plan 下受保護路徑不交給分類器，互動詢問、`-p` 拒絕。理由：plan 模式下一般檔案都要詢問，受保護路徑（寫入即可執行，例 `.git/hooks`）不得比較寬鬆。
+

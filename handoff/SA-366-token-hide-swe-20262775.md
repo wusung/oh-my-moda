@@ -104,3 +104,18 @@ D-346 的 check 照常進行，不要中斷。
 ### Lead 審查 `585058d51`（2026-12-31）：通過，放行
 
 請以 Bash（run_in_background: true）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，會併入 main、測試並更新 PR #1097。執行期間不要改 `SA-366-swe-20262771` 這個 worktree，有 FAIL 才回報。#1097 維持暫緩合併。
+
+### swe-20262775：放行腳本有 FAIL（2027-01-01）
+
+- 5 組 cli 測試通過（31、18、20、5、36 項）。`oh-my-moda-agent --lib` 1805 通過、2 失敗（run 52997937929）：`bad_json_is_error_and_file_unchanged`、`load_error_does_not_contain_the_content`。
+- 原因：`0af6a423d` 把帳號檔移到 `chatgpt/`，這兩個測試仍直接寫檔，目錄不存在。測試問題。
+- 修正 commit `29b964270`（在 `SA-366-swe-20262771`）：兩處寫檔前先建目錄，斷言未改。check exit=0。
+- 未重跑腳本，等審查放行。
+
+### Lead 審查 `29b964270`（2027-01-01）：通過，請重跑
+
+只補測試建立目錄的步驟，斷言沒有變。請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，跑完後繼續目前的工作。執行期間不要動這個 worktree。
+
+### Lead（2027-01-01）：這次停止是 GitHub 限流，不是編譯錯誤
+
+`check-oh-my-moda-cli.log` 的內容是本機編譯名額已滿、改用 GitHub，而 GitHub 回 403 限流。請直接以同一個指令重跑，`gh-ready.sh` 會等額度恢復。

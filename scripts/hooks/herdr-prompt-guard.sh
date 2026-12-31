@@ -77,6 +77,14 @@ check_label() { # <label> <動作>
   [[ $1 == rel-triage || $1 == rel-pm ]] && [ "$2" = "tab create" ] && check_rel_one "$1"
   return 0
 }
+# 例外（使用者 2026-12-31 token b 期間）：~/.local/state/oh-my-moda/agent-model 是 Claude 模型時，放行 `[cd <路徑> &&] claude --model sonnet [--dangerously-skip-permissions] [--resume <id>]`。
+#   整段比對：env 前綴、--settings、--bare 等可關掉 hook 的寫法不放行。刪掉旗標檔即回到只准 moda。
+swe_sonnet_ok() {
+  local s=$1 am
+  am=$(cat "$HOME/.local/state/oh-my-moda/agent-model" 2>/dev/null); [[ $am == claude-* ]] || return 1
+  s=${s%% enter }; s=${s% }; s=${s# }; s=${s%'\n'}
+  [[ $s =~ ^(cd\ [A-Za-z0-9_./-]+\ \&\&\ )?claude\ --model\ (sonnet|claude-sonnet-[0-9-]+)(\ --dangerously-skip-permissions)?(\ --resume\ [0-9a-f-]+)?$ ]]
+}
 # swe 只能用 NIM（使用者 2026-12-27）：一律以 moda 啟動。起因：lead 以 agent start --kind claude 開 swe，跳過 moda，用了 Opus 且防護 hook 不生效
 swe_nim() { [[ $1 =~ ^(rel-)?swe-[0-9]+$ ]] && deny swe-model "已攔截：$1 只能用 NIM，不得以 $2 啟動。請改用 herdr pane run <pane> moda（cwd 先在 worktree）。"; return 0; }
 hook_lex "$cmd"
@@ -100,7 +108,7 @@ for ((k = 0; k < HCN; k++)); do
       if [[ $rest =~ (^|[[:space:]\"\'/])(moda|claude|codex|ommd|omd)([[:space:]\"\']|\\n|$) ]]; then
         lb=$(tab_of_pane "$p"); tab_ok "$lb" || deny tab-label "已攔截：在 pane $p（tab「${lb:-查不到}」）啟動 agent，該 tab 的 label 不符規定。$TABMSG"
       fi
-      [[ $rest =~ (^|[[:space:]\"\'/])(claude|moda-opus|codex)([[:space:]\"\']|\\n|$) ]] && swe_nim "$(tab_of_pane "$p")" "${BASH_REMATCH[2]}" ;;
+      [[ $rest =~ (^|[[:space:]\"\'/])(claude|moda-opus|codex)([[:space:]\"\']|\\n|$) ]] && { k2=${BASH_REMATCH[2]}; swe_sonnet_ok "$rest" || swe_nim "$(tab_of_pane "$p")" "$k2"; } ;;
     agent:start)
       p=""; for ((j = 2; j < ${#a[@]}; j++)); do case ${a[j]} in --pane) p=${a[j+1]:-} ;; --pane=*) p=${a[j]#--pane=} ;; esac; done
       lb=$(tab_of_pane "$p"); tab_ok "$lb" || deny tab-label "已攔截：agent start 到 pane ${p:-（未指定）}（tab「${lb:-查不到}」），該 tab 的 label 不符規定。$TABMSG"; swe_nim "$lb" "agent start" ;;
@@ -180,7 +188,8 @@ fi
 if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && grep -qF '【版本更新】' <<<"$cmd"; then
   deny announce "已攔截：【版本更新】不得自己用 herdr agent prompt 組字串送（changelog 的反引號、\$() 會被 shell 執行而吃掉，也是注入風險）。一律改用：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag>（先加 --dry-run 檢查全文；內容自動取 main 的 changelog、deployed.json、usage.md）。"
 fi
-if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && ! grep -qE '【(上報使用者|回覆 coordinator)】' <<<"$cmd"; then
+if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && ! grep -qE '【(上報使用者|回覆 coordinator)】' <<<"$cmd" \
+   && ! { grep -qF '【chat 派工】' <<<"$cmd" && [ -n "$me" ] && [ "$(tab_of_pane "$me")" = chat ]; }; then   # chat 分頁派工（2026-12-31 wD Claude 分頁套用防護後需放行）
   deny coord "已攔截：不要把進度／完工通知送給 coordinator（wD:p12）。完工通知只送 lead（wD:pT）一次即可；coordinator 會以事實核對自行掌握進度。coordinator 只收兩種訊息：回答 coordinator 本人提出的問題（訊息以「【回覆 coordinator】」開頭），或需要使用者決策／資源（權限、破壞性操作、實例上限，以「【上報使用者】」開頭）；【版本更新】只能用 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag> 送。這則不用重送，直接結束本輪。"
 fi
 
