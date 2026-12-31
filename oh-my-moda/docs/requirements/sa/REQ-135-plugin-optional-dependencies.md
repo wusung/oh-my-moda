@@ -73,3 +73,4 @@ M2 — 隨外掛管理面（REQ-063／REQ-131／REQ-132／REQ-133）同批實作
 | 個別停用／解除安裝 | 可單獨 `disable q`；解除 `p` 後 `q` 保留並提示 `1 auto-installed dependency no longer needed: q. Run `claude plugin prune`…` |
 
 - 與 triage「第一版不遞移」不同：CC 有遞移。
+- **PM 裁決（2027-01-01）：照上表實測（含遞移安裝、跨 marketplace 不裝、失敗保留主外掛 exit 0）。**
