@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1097-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bc373ee530d48deb97e10a1667ec93bc0937e6ff
+**Review：** PASS
+
+SA-366（PR #1097，head bc373ee530d48deb97e10a1667ec93bc0937e6ff）：互動模式 /login、/logout 支援 ChatGPT。四份 diff 已全部逐讀。改動圍繞 REQ-324（ChatGPT 訂閱登入）與合併單列出的驗收條件；無與任務無關的檔案，未碰到 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、備份暫存檔、衝突標記；無 crates/ 外的 .rs。
+
+正確性核對：授權網址參數與 PKCE S256（FR-324-07）、回呼 state 優先與 access_denied 處理（FR-324-08）、JWKS ID token 簽章／issuer／audience／exp／nonce 驗證（FR-324-09）、無訂閱權限時 NoPlan 且不寫憑證（FR-324-10）、主機識別 UUIDv4 與 0600 檔案（FR-324-06）、多帳號選單與切換（FR-324-14）、更新用檔案鎖並比對 refresh token（FR-324-15）、登出撤銷失敗仍清除本機 token（FR-324-16）、token/授權碼不進 Debug 與錯誤訊息不含內容（FR-324-17）。cli 層 `auth login --provider chatgpt`、`auth status`、`auth logout --provider chatgpt` 與互動 `/login`、`/logout` 均有對應；瀏覽器不可用時以 ssh -L 為主、貼回網址為備用並標註非 OpenAI 記載做法（FR-324-11）。sa366_auth_chatgpt 與 sa366_session_login 共 18 項 sa366_ 測試，符合驗收條件「18 項」。checks.md 列出的 `tests/fixtures/sa366/id_tokens.json` 與兩測試檔中的 `openai-key` 均為測試夾具假值，非真憑證，不列為問題。
+
+未在第 2 張範圍內（並非缺陷）：第 3 張的模型清單、Responses 協定差異、錯誤處理與顯示（FR-324-18～25）於筆記中標註為「尚未做」；AC-16 需真實帳號由 PM 上報後另行驗收。
+
+**備註：**
+- FR-324-06 要求「存於 REQ-221 的憑證庫」，實作改為獨立的 `~/.ommd/.chatgpt.json`，筆記已說明理由（避免被 `.credentials.json` 全量重寫覆蓋刷新 token），屬設計取捨。
+- `mcp/mod.rs` 的 `mod browser` 改為 `pub(crate) mod browser` 僅為讓 chatgpt.rs 呼叫開啟瀏覽器，屬任務相關的最小改動。
