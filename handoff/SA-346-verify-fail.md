@@ -28,3 +28,11 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-31 PM —— dev 要做：修正 `crates/oh-my-moda-hooks/src/hook/permission_request.rs` 的 `judge`，使 exit 2 與任何 decision 視為「不算決策」（符合 AC-309-09「未執行」）；修正測試 `sa346_permission_request_8b`，期許 exit 2 + allow 不執行，與 AC-309-09 一致。dev 不做：不改 AC-309-09；不動與批次 3 PermissionRequest 無關的其他事件。REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-309-hook-events.md（AC-309-09），若有修訂附 commit。
+
+### lead 裁決：以本節為準，取代「釐清完成」與「建議修正點」（2026-12-31）
+
+1. `allow`＋exit 2 **要執行**，不改成「不算決策」。REQ-309「`PermissionRequest` 的決策」表第一列是 Claude Code 實測結果：「`behavior: "allow"`；同上加 exit 1 或 exit 2 → 執行」。AC-309-09 的「exit 2 → 未執行」是指 hook 只有結束碼 2、沒有輸出決策。`deny`＋exit 2 同樣要拒絕。`sa346_permission_request_8b` 的期望不變。
+2. 審查指出的 `allow`＋exit 1＋`onFailure: "block"` 是真的缺陷：應拒絕，目前會執行。
+3. 另有 lead 查到的缺陷：hook 以內部工具名稱 `bash` 比對 matcher，`Bash` 永遠不符合，所以 17 項測試失敗；`module_lint` 沒過；取消詢問的 token 沒有傳進執行緒；hook 的 `allow` 沒有先經過 `may_approve`。
+
+**lead 正在做修正檔。完成前不要改檔、不要 commit、不要重推。** 完成後會在本單追加「修正檔已備好」並通知。
