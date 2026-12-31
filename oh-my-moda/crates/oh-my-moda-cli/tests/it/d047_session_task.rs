@@ -73,6 +73,17 @@ fn seed(base: &std::path::Path, port: u16, cwd_dir: &str) -> std::process::Outpu
 fn session_id_cross_task_exits_2() {
     let (base, port) = setup();
     seed(base.path(), port, CWD_B); // task = SA-205-swe-ommd
+    // 對照：同樣的 session id 在 CWD_B（本任務）可載入
+    let same_out = ommd(base.path(), port, CWD_B)
+        .args(["--session-id", SESSION_ID, "--print", "probe"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn session-id same task");
+    assert!(
+        same_out.status.success(),
+        "same-task session-id should succeed: {}",
+        String::from_utf8_lossy(&same_out.stderr)
+    );
     let out = ommd(base.path(), port, CWD_A)
         .args(["--session-id", SESSION_ID, "--print", "probe"])
         .stdin(Stdio::null())
@@ -92,6 +103,17 @@ fn session_id_cross_task_exits_2() {
 fn resume_uuid_cross_task_exits_2() {
     let (base, port) = setup();
     seed(base.path(), port, CWD_B); // task = SA-205-swe-ommd
+    // 對照：同樣的 session id 在 CWD_B（本任務）可載入
+    let same_out = ommd(base.path(), port, CWD_B)
+        .args(["--resume", SESSION_ID, "--print", "probe"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn resume-uuid same task");
+    assert!(
+        same_out.status.success(),
+        "same-task resume should succeed: {}",
+        String::from_utf8_lossy(&same_out.stderr)
+    );
     let out = ommd(base.path(), port, CWD_A)
         .args(["--resume", SESSION_ID, "--print", "probe"])
         .stdin(Stdio::null())
@@ -102,10 +124,12 @@ fn resume_uuid_cross_task_exits_2() {
     assert!(stderr.contains("does not match"), "stderr: {stderr}");
 }
 
-/// `--resume <name>` 跨任務：具名 session 的 task 與 cwd task 不符，被過濾後找不到 → exit 2。
+/// `--resume <name>` 跨任務：具名 session 在本任務可續接（對照），跨任務則被
+/// `filter_task_compatible_sessions` 過濾後找不到 → exit 2，與 CWD_B 形成對照。
 #[test]
 fn resume_name_cross_task_exits_2() {
     let (base, port) = setup();
+    // 種子：在 CWD_B 建立具名 session（task = SA-205-swe-ommd = CWD_B task）
     let seed_out = ommd(base.path(), port, CWD_B)
         .args(["--name", SESSION_NAME, "--print", "seed for D-047"])
         .stdin(Stdio::null())
@@ -116,31 +140,54 @@ fn resume_name_cross_task_exits_2() {
         "named seed failed: {}",
         String::from_utf8_lossy(&seed_out.stderr)
     );
+    // 對照：同樣的名稱在 CWD_B（本任務）可續接
+    let same_out = ommd(base.path(), port, CWD_B)
+        .args(["--resume", SESSION_NAME, "--print", "probe"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn resume-name same task");
+    assert!(
+        same_out.status.success(),
+        "same-task resume should succeed: {}",
+        String::from_utf8_lossy(&same_out.stderr)
+    );
+    // 失敗：同樣的名稱在 CWD_A（不同 task）被過濾後找不到 → exit 2
     let out = ommd(base.path(), port, CWD_A)
         .args(["--resume", SESSION_NAME, "--print", "probe"])
         .stdin(Stdio::null())
         .output()
-        .expect("spawn resume-name");
+        .expect("spawn resume-name cross task");
     assert_eq!(out.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("does not match")
-            || stderr.contains("no recent session")
-            || stderr.contains("invalid session id format"),
-        "stderr: {stderr}"
+        stderr.contains("invalid session id format"),
+        "cross-task name resume should report invalid session id format, got: {stderr}"
     );
 }
 
-/// `--continue` 不會載入不同任務目錄下的會話 → rc=1 “no recent session to continue”。
+/// `--continue` 不會載入不同任務目錄下的會話：
+/// CWD_B（種子所在任務）續接成功；CWD_A（不同任務）找不到 → rc=1。
 #[test]
 fn continue_filters_mismatched_session() {
     let (base, port) = setup();
     seed(base.path(), port, CWD_B); // 會話記錄 cwd = SA-205-swe-ommd，task = SA-205-swe-ommd
+    // 對照：在 CWD_B --continue 可找到本任務會話
+    let same_out = ommd(base.path(), port, CWD_B)
+        .args(["--continue", "--print", "probe"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn continue same task");
+    assert!(
+        same_out.status.success(),
+        "same-task continue should succeed: {}",
+        String::from_utf8_lossy(&same_out.stderr)
+    );
+    // 失敗：在 CWD_A --continue 找不到不同任務的會話 → exit 1
     let out = ommd(base.path(), port, CWD_A)
         .args(["--continue", "--print", "probe"])
         .stdin(Stdio::null())
         .output()
-        .expect("spawn continue");
+        .expect("spawn continue cross task");
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
