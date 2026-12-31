@@ -24,13 +24,6 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     if let Some(path) = session.log_path.as_deref() {
         follow_log(path, || session.is_alive(), &session.short_id);
     }
-    // attach 需要終端機（FR-036-14：沒有終端機而行程仍在時，結束碼 1；已結束則退化
-    // 到 --resume，也是互動模式，同樣需要終端機）。
-    if !std::env::current_dir().is_ok() || !std::io::stdin().is_terminal() {
-        eprintln!("Error: attach needs a terminal. To see the output, use: ommd logs {id}");
-        std::process::exit(1);
-    }
-
     // 連到背景行程的 IPC 端點（同一個行程，不另開 --resume 行程，FR-036-14）。
     let latest = store.find(&session.id).unwrap_or(session);
     let Some(ipc_path) = latest.ipc_path.as_deref() else {
@@ -43,6 +36,12 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
         };
         resume_conversation(&id, conversation_id, &latest);
     };
+
+    // IPC 連線需要終端機（FR-036-14：沒有終端機而行程仍在時，結束碼 1）。
+    if !std::io::stdin().is_terminal() {
+        eprintln!("Error: attach needs a terminal. To see the output, use: ommd logs {id}");
+        std::process::exit(1);
+    }
     let client = crate::commands::background::ipc::IpcClient::new(Path::new(ipc_path));
     let rt = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
     let code = rt.block_on(client.run()).expect("attach IPC client");
