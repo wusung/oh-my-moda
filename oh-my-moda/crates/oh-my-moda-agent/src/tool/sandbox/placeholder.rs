@@ -35,7 +35,7 @@ const MARKS: [&[u8]; 3] = [b"{}\n \n  \n", b"# ommd sandbox placeholder (safe to
 const MAX_MARK: u64 = 64;
 /// 在建立者建立的目錄 fd 上設定的 xattr：標記此目錄由 ommd 建立，可在最後離開時刪除。
 const XATTR_NAME: &CStr = c"user.ommd.sandbox";
-const XATTR_VALUE: &[u8] = b"1\0";
+const XATTR_VALUE: &[u8] = b"1";
 
 impl Mark {
     /// 檔案的內容；目錄沒有內容。
@@ -93,13 +93,13 @@ fn set_mark(file: &File) {
 
 /// 目錄 fd 上是否已有 `user.ommd.sandbox` 標記。
 fn has_mark(file: &File) -> bool {
-    let mut buf = [0u8; 1];
+    use std::ptr::null_mut;
     unsafe {
         libc::fgetxattr(
             file.as_raw_fd(),
             XATTR_NAME.as_ptr(),
-            buf.as_mut_ptr() as *mut libc::c_void,
-            buf.len(),
+            null_mut(),
+            0,
         ) >= 0
     }
 }

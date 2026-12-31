@@ -372,6 +372,12 @@ fn d254_three_mounts_six_end_orders() {
                     order,
                     idx
                 );
+                assert!(
+                    base.join(".claude/settings.json").is_file(),
+                    "order {:?} 釋放 #{}：settings.json 佔位檔仍有人使用，應保留",
+                    order,
+                    idx
+                );
             }
         }
         assert!(
