@@ -778,8 +778,9 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 - Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
 - `--output-format json` 與 `stream-json` 的 `result` 欄位是同一句說明，`is_error` 為 `false`。
 - 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
+- 技能與自訂命令在 `-p` 會展開成本文（或執行內嵌命令後的輸出）再送給模型，與互動模式相同（v0.12.0 起，尚未出版）。`user-invocable: false` 的技能不送模型，只印「This skill can only be invoked by Claude, not directly by users.」說明，結束碼 0。內嵌命令沒有獲准時以結束碼 1 結束，不送模型。
 
-**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。
+**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。開頭的技能或自訂命令之前是原文送給模型，現在會展開後送出。
 
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
 
@@ -1451,7 +1452,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能含內嵌命令（`` !`命令` ``）而命令沒有獲准或執行失敗時，代理不啟動，`Agent` 工具回傳原因。代理的 `tools` 沒有 `Bash` 時也是如此。
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
-> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
+> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。其中開頭的技能或自訂命令會展開，互動模式與 `-p` 相同。
 > - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 > - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
 >   ```yaml
