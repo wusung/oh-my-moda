@@ -23,6 +23,7 @@ fn base_record(id: &Uuid, runs: u64, last_used_unix: u64) -> SessionRecord {
         agent: None,
         agent_prompt: None,
         agent_model: None,
+        agent_provider: None,
         todos: None,
     }
 }
