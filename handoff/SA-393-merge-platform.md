@@ -39,3 +39,5 @@ Commit `ecca46ab5`：
 - oh-my-moda-agent `--lib`：1646 項通過（run 52939238905）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1088 83e5bfefc16d79e398ecffb88cfc4a6737ffc16a（pr_merge.py）

@@ -4,7 +4,7 @@ use crate::network_support::{read_head, REPLY};
 use rcgen::{BasicConstraints, Certificate, CertificateParams, IsCa, Issuer, KeyPair, KeyUsagePurpose};
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -61,10 +61,13 @@ fn start(ca: String, cert: &Certificate, key: &KeyPair) -> TlsEndpoint {
 fn serve(tcp: TcpStream, config: Arc<ServerConfig>) {
     let mut tls = StreamOwned::new(ServerConnection::new(config).unwrap(), tcp);
     let Some(head) = read_head(&mut tls) else { return };
+    respond(&mut tls, &head, json!([{"type": "text", "text": REPLY}]), "end_turn");
+}
+
+pub(crate) fn respond(tls: &mut StreamOwned<ServerConnection, TcpStream>, head: &str, content: Value, stop: &str) {
     let body = if head.starts_with("POST") {
-        json!({"id": "m", "type": "message", "role": "assistant", "model": "stub",
-            "content": [{"type": "text", "text": REPLY}], "stop_reason": "end_turn",
-            "usage": {"input_tokens": 1, "output_tokens": 1}})
+        json!({"id": "m", "type": "message", "role": "assistant", "model": "stub", "content": content,
+            "stop_reason": stop, "usage": {"input_tokens": 1, "output_tokens": 1}})
     } else {
         json!({"data": [{"id": "stub"}]})
     }
