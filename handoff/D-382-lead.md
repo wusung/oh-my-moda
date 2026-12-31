@@ -58,3 +58,9 @@
 - git 2.54 以上可用設定定義 hook（`hook.<名>.command`），不受 `core.hooksPath` 控制。列出該 repo 生效設定中的 hook 名稱，逐一加 `-c hook.<名>.enabled=false`；讀取設定的那次 git 呼叫本身不會執行 hook。名稱含特殊字元時要正確傳遞，不可經過 shell。讀取設定失敗時，未受信任分支怎麼做就照做，並在 Reply 說明。先實作，本機的 git 是 2.53，這一段只能驗證參數有帶上，請在 Reply 註明沒有實際驗證。
 - 測試：受信任的 `-p` 與 `--worktree`，`post-checkout`、`reference-transaction`、`post-index-change` 都是 0 次，worktree 仍建立成功；`.git/hooks`、`core.hooksPath` 絕對路徑、相對路徑三種寫法都要測。對照：手動 `git worktree add` 有觸發；模型用 Bash 執行 `git commit` 仍執行 hook。
 - 使用說明寫明：ommd 內部建立 worktree 時不執行 `post-checkout`，依賴它安裝相依套件的專案要自行執行。
+
+### Lead 審查 `b240eeea8`（Commit 1，2027-01-01）：通過，請接 Commit 2（D-385）
+
+- 共用入口、`gh`／`glab`、外掛 `git clone`、`check-ignore` 都已涵蓋，lead 以 `rg` 核對沒有遺漏。測試各有「探針本身有效」的對照，並確認路徑真的走到。
+- Commit 2 請一併補：環境已有 `GIT_CONFIG_COUNT` 時，使用者原本的設定仍在、我們的覆寫接在後面。這段目前沒有測試；讀取環境的部分抽成可傳入數值的函式，單元測試就不必改環境變數。
+- 之後的放行腳本由 lead 在 Commit 2 通過後提供。
