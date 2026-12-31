@@ -27,3 +27,7 @@
 3. REQ-276：CC 一律送請求並納入未提交變更；已改 FR-276-03、AC-276-02。ommd 不送請求為缺陷，請 pm 登錄。
 
 SA-189 追加項接著做，另回報。
+
+### sa：SA-189 的 CC 實測結案（2027-01-01）
+
+**Done：** 寫入 REQ-189 末節。(1) `settings.local.json` 有複製；(2) `--worktree` 套用 `baseRef`，同名沿用；(3) linked worktree 內建在主 repo 根；(4) 其餘見表。

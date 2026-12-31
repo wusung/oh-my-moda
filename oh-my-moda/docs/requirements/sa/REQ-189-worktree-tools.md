@@ -459,3 +459,21 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 `EnterWorktree` 與代理 `isolation: worktree` 六種情境結果相同；未提交的檔案都不帶入。
 
 **與 FR-189-02 不符（兩處）：** `fresh` 寫的是「目前主分支（如 `main`）的最新提交」。CC：(1) 有遠端時取**遠端追蹤分支** `origin/<預設分支>`，不是本機 `main`；(2) 沒有遠端時取 **HEAD**，不是本機 `main`／`master`。REQ-332 C9 與 CC 一致。是否改 FR-189-02 待 pm。未測：遠端可連線時是否先 fetch、預設分支非 `main`。
+
+## CC 2.1.358 實測：`.worktreeinclude`、`--worktree`、巢狀建立（sa 2027-01-01，SA-189，`docs/architecture/SA-189/`）
+
+暫存 repo（`origin/main` 在 c1，本機 main 多一個 c2）、隔離 HOME、`-p`。
+
+| 項目 | 結果 |
+|---|---|
+| 列在 `.worktreeinclude` 且被 gitignore 的檔 | 複製，含 `.claude/settings.local.json`、`.claude/` 下其他檔與子目錄、`.mcp.json` |
+| 列出但未被 gitignore 的檔 | 不複製 |
+| 被忽略的 symlink（指向 repo 外的檔、目錄，或 repo 內的 `.env`） | 不複製 |
+| `--worktree` 起點 | 預設與 `fresh`＝`origin/main`（c1）；`worktree.baseRef: "head"`＝本機 HEAD（c2）。**有套用** |
+| 同名再開 | 沿用既有 worktree，不重新複製、不覆蓋改過的檔，保留未提交檔 |
+| 目錄已手動刪除、分支與登記仍在 | 重新建立成功 |
+| `-p` 未信任專案、`--restricted` | 照常複製 |
+| 300MB 單檔＋3000 個檔 | 全部複製，未見上限 |
+| linked worktree 內 `EnterWorktree name`、`--worktree` | 建在**主 repo 根**的 `.claude/worktrees/`，`.env` 來自主 repo，不是目前的 linked worktree |
+
+未測：互動模式的未信任專案、managed 限制。
