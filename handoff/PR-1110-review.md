@@ -29,3 +29,5 @@
 - `scripts/tests/test_ommd_screen.py` 新增案例使用 `· 0 agents`，實際的 `fixed_bottom_status` 在 agent 數為 0 時省略該段。新增案例也未涵蓋「審查後綴＋esc to interrupt → working」、「後綴後接 goal」、`· N agents · review Ns` 這三種實際組合。
 - 審查執行中判為 idle 之後，`swe-ommd-reload.sh:33` 不把該 pane 視為忙碌，`swe-ommd-start.sh:28` 的忙碌檢查也依同一狀態值。`/exit` 或換任務是否中斷背景審查，本次未驗證（推測性風險）。
 - 測試 docstring 引用的「Lead 裁決」，以審查後綴關鍵字 Grep `handoff/` 未找到對應紀錄。`handoff/D-139-swe-20262748.md:36` 記載的是改動前的實測行為（回 `working`）。
+
+**沿用判定：** 舊 head d84ef8d9d2bc324643c28e94ede3c86153c57f6b 的 PASS 沿用於新 head 1f5a8a21d320dca283ffea5a55d3b8396a2d86c0（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

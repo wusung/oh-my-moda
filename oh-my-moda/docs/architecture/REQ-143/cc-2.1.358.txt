@@ -1,0 +1,103 @@
+### disable-model-invocation（清單中有 DESC＝模型看得到；init slash_commands 有＝列為命令）
+'true'       model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d00 cannot be used with Skill tool due to disable-model-invocation. '
+'True'       model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d01 cannot be used with Skill tool due to disable-model-invocation. '
+'TRUE'       model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d02 cannot be used with Skill tool due to disable-model-invocation. '
+'"true"'     model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d03 cannot be used with Skill tool due to disable-model-invocation. '
+"'true'"     model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d04 cannot be used with Skill tool due to disable-model-invocation. '
+'yes'        model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d05 cannot be used with Skill tool due to disable-model-invocation. '
+'Yes'        model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d06 cannot be used with Skill tool due to disable-model-invocation. '
+'YES'        model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d07 cannot be used with Skill tool due to disable-model-invocation. '
+'"yes"'      model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d08 cannot be used with Skill tool due to disable-model-invocation. '
+'on'         model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d09 cannot be used with Skill tool due to disable-model-invocation. '
+'On'         model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d10 cannot be used with Skill tool due to disable-model-invocation. '
+'1'          model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d11 cannot be used with Skill tool due to disable-model-invocation. '
+'"1"'        model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d12 cannot be used with Skill tool due to disable-model-invocation. '
+'false'      model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d13'
+'False'      model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d14'
+'FALSE'      model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d15'
+'"false"'    model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d16'
+'no'         model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d17'
+'No'         model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d18'
+'NO'         model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d19'
+'off'        model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d20'
+'OFF'        model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d21'
+'0'          model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d22'
+'"0"'        model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d23'
+'maybe'      model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d24'
+'y'          model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d25'
+'n'          model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d26'
+'2'          model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d27'
+''           model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d28'
+'null'       model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d29'
+'~'          model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d30'
+'" true "'   model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d31 cannot be used with Skill tool due to disable-model-invocation. '
+'[true]'     model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: d32'
+'true # c'   model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d33 cannot be used with Skill tool due to disable-model-invocation. '
+'tRue'       model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d34 cannot be used with Skill tool due to disable-model-invocation. '
+'yEs'        model_listed=False in_slash_commands=True Skill呼叫 error=True '<tool_use_error>Skill d35 cannot be used with Skill tool due to disable-model-invocation. '
+'(未宣告)'      model_listed=True in_slash_commands=True Skill呼叫 error=False 'Launching skill: dnone'
+debug 警告: []
+### user-invocable（清單中有 DESC＝模型看得到；init slash_commands 有＝列為命令）
+'true'       model_listed=True in_slash_commands=True /name→執行 result='ok'
+'True'       model_listed=True in_slash_commands=True /name→執行 result='ok'
+'TRUE'       model_listed=True in_slash_commands=True /name→執行 result='ok'
+'"true"'     model_listed=True in_slash_commands=True /name→執行 result='ok'
+"'true'"     model_listed=True in_slash_commands=True /name→執行 result='ok'
+'yes'        model_listed=True in_slash_commands=True /name→執行 result='ok'
+'Yes'        model_listed=True in_slash_commands=True /name→執行 result='ok'
+'YES'        model_listed=True in_slash_commands=True /name→執行 result='ok'
+'"yes"'      model_listed=True in_slash_commands=True /name→執行 result='ok'
+'on'         model_listed=True in_slash_commands=True /name→執行 result='ok'
+'On'         model_listed=True in_slash_commands=True /name→執行 result='ok'
+'1'          model_listed=True in_slash_commands=True /name→執行 result='ok'
+'"1"'        model_listed=True in_slash_commands=True /name→執行 result='ok'
+'false'      model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u1'
+'False'      model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u1'
+'FALSE'      model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u1'
+'"false"'    model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u1'
+'no'         model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u1'
+'No'         model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u1'
+'NO'         model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u1'
+'off'        model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'OFF'        model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'0'          model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'"0"'        model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'maybe'      model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'y'          model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'n'          model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'2'          model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+''           model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'null'       model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u2'
+'~'          model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u3'
+'" true "'   model_listed=True in_slash_commands=True /name→執行 result='ok'
+'[true]'     model_listed=True in_slash_commands=False /name→未執行 result='This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "u3'
+'true # c'   model_listed=True in_slash_commands=True /name→執行 result='ok'
+'tRue'       model_listed=True in_slash_commands=True /name→執行 result='ok'
+'yEs'        model_listed=True in_slash_commands=True /name→執行 result='ok'
+'(未宣告)'      model_listed=True in_slash_commands=True /name→執行 result='ok'
+debug 警告: []
+### context: fork 背景行為（Skill 工具呼叫，-p）
+'未宣告' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []
+'background: true' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []
+'background: false' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []
+'background: no' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []
+'background: off' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []
+'background: 0' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []
+'background: "false"' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []
+'background: maybe' tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok'
+     system=['task_started', 'task_notification'] reqs=3 results=1
+     warn= []

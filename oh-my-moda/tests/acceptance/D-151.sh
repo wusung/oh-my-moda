@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-151（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-299-mcp-env-expansion.md 的 AC-299-01～16；任務 D-151 為 REQ-299 的實作）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+set -u; SB=$(cd "${1:?沙盒}" && pwd -P) || exit 2; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# 本腳本會遞迴刪除 $SB 之下的目錄：沙盒限定在 ommd-sandbox 或 /tmp 之下
+case "$SB" in */ommd-sandbox/*|/tmp/*) ;; *) echo "拒絕執行：沙盒 $SB 不在 ommd-sandbox 或 /tmp 之下" >&2; exit 2 ;; esac
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 # 隔離 HOME（INCIDENT-claude-json-purge）：使用者層設定（~/.ommd/settings.json、~/.claude.json）全部落在沙盒。
-export HOME="$SB/D-151-home"; rm -rf "$HOME"; mkdir -p "$HOME"
-W="$SB/D-151-work"; rm -rf "$W"; mkdir -p "$W"
+export HOME="${SB:?}/D-151-home"; rm -rf "${SB:?}/D-151-home"; mkdir -p "$HOME"
+W="${SB:?}/D-151-work"; rm -rf "${SB:?}/D-151-work"; mkdir -p "$W"
 PORT_CLOSED=9          # 無人監聽的連接埠（連線遭拒）
 B="http://127.0.0.1:$PORT_CLOSED"
 
@@ -33,9 +36,11 @@ log = sys.argv[2]
 class H(BaseHTTPRequestHandler):
     def _h(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n: self.rfile.read(n)
+        body = self.rfile.read(n) if n else b""
+        try: method = json.loads(body).get("method")   # 只記 JSON-RPC method 名稱
+        except Exception: method = None
         with open(log, "a") as f:
-            f.write(json.dumps({"path": self.path, "headers": {k: v for k, v in self.headers.items()}}) + "\n")
+            f.write(json.dumps({"path": self.path, "method": method, "headers": {k: v for k, v in self.headers.items()}}) + "\n")
         self.send_response(500); self.send_header("Content-Length", "0"); self.end_headers()
     do_GET = do_POST = do_DELETE = _h
     def log_message(self, *a): pass
@@ -55,7 +60,7 @@ stop_stub() { [ -n "$STUB_PID" ] && kill "$STUB_PID" 2>/dev/null; wait "$STUB_PI
 MODEL_PID=""; trap 'stop_stub; [ -n "$MODEL_PID" ] && kill "$MODEL_PID" 2>/dev/null; wait "$MODEL_PID" 2>/dev/null' EXIT
 
 # 建立專案（git repo）與 .mcp.json；approve <home> <name...> 寫入使用者層核准清單
-mkproj() { rm -rf "$1"; mkdir -p "$1"; (cd "$1" && git init -q -b main && echo a > a && git add a && git -c user.email=qa-d151@example.com -c user.name=qa-d151 commit -qm i); }
+mkproj() { case "${1:?}" in "${W:?}"/*) rm -rf "${1:?}" ;; *) echo "mkproj 目標不在工作目錄：$1" >&2; return 1 ;; esac; mkdir -p "$1"; (cd "$1" && git init -q -b main && echo a > a && git add a && git -c user.email=qa-d151@example.com -c user.name=qa-d151 commit -qm i); }
 approve() { local h=$1; shift; mkdir -p "$h/.ommd"; python3 -I -c 'import json,sys;print(json.dumps({"enabledMcpjsonServers":sys.argv[1:]}))' "$@" > "$h/.ommd/settings.json"; }
 # lst <dir> [env…] → mcp list 輸出（最多 200 行）
 lst() { local d=$1; shift; (cd "$d" && env "$@" timeout 60 "$BIN" mcp list </dev/null 2>&1 | head -200); }
@@ -223,7 +228,7 @@ if grep -q 's03u=one' <<<"$r3" && grep -q 's03l=one' <<<"$r3" && grep -q 's03p=o
 else
   ng AC-299-03 "來源展開不一致：$r3"
 fi
-skip AC-299-03-tool "ommd -p 會話內呼叫工具的值：未實測（需模型發出工具呼叫並比對），見驗收檔"
+# AC-299-03 的會話內工具呼叫值：見檔尾「補測」段
 
 # ============================================================================
 # AC-299-04（FR-299-03，C21）：shell T=shell；專案層與 local 層 env T=pset → ${T} 為 shell
@@ -301,7 +306,8 @@ json.dump({"mcpServers":srv},open(sys.argv[2],"w"))
 print(len(chunks))
 ' "$NAMES" "$P7/.mcp.json" > "$W/ac07-chunks.txt"
 nchunks=$(cat "$W/ac07-chunks.txt")
-check7() { # check7 <stub.log> <期望請求數>：每個請求的 X-A*/X-B* 必須為 <>；請求數須等於伺服器數
+check7() { # check7 <stub.log> <伺服器數>：每個請求的 X-A*/X-B* 必須為 <>；每台伺服器各 1 個 server/discover 與 1 個 initialize
+# REQ-261 FR-261-09、REQ-319 FR-319-01：先送 server/discover 探測；stub 回錯誤（500）→ 退回 initialize 握手。
   python3 -I - "$1" "$2" <<'PY'
 import json,sys
 lines=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]
@@ -310,7 +316,9 @@ bad=[]
 for x in lines:
     for k,v in x["headers"].items():
         if k.lower().startswith(("x-a","x-b")) and v!="<>": bad.append((k,v))
-if len(lines)!=need: bad.append(("requests",len(lines),need))
+want=sorted(("/names%d"%i,m) for i in range(need) for m in ("initialize","server/discover"))
+got=sorted((x["path"],str(x.get("method"))) for x in lines)
+if got!=want: bad.append(("requests",len(lines),2*need,got[:4]))
 print("OK" if not bad else "NG "+repr(bad[:5]))
 PY
 }
@@ -422,7 +430,7 @@ if [ "$r10" = "absent" ] && [ "$rb" = "valid-noleak" ]; then
 else
   ng AC-299-10 "stdio=$r10；Bash=$rb"
 fi
-skip AC-299-10-rest "hook、statusLine、外掛安裝命令三種子行程未實測；ommd mcp add --client-id 不詢問的部分未實測（見驗收檔）"
+# AC-299-10 的 hook、statusLine、mcp add --client-id：見檔尾「補測」段；外掛安裝命令不適用（D-418）
 
 # ============================================================================
 # AC-299-11（FR-299-08）：假值 MY_TOKEN=FAKE-D、預設 DFLT-S。四種伺服器（成功、遭拒、網址無效、指令不存在）
@@ -448,7 +456,7 @@ if [ "$leak11" = "0" ] && [ "$dbg11" = "0" ] && [ "$show11" -ge 1 ] && [ "$show1
 else
   ng AC-299-11 "洩漏行數：輸出=$leak11 debug=$dbg11；顯示 \${MY_TOKEN}=$show11、\${UNSET}=$show11u"
 fi
-skip AC-299-11-model "stub 收到的模型請求未實測（模型端點為本機 proxy，未設 stub）；見驗收檔"
+# AC-299-11 的模型請求全文：見檔尾「補測」段
 
 # ============================================================================
 # AC-299-12（FR-299-09）：${UNSET} → mcp list 警告含設定檔、伺服器名稱與 UNSET；
@@ -539,7 +547,7 @@ if [ "$leak13" = 0 ] && [ "$notstart13" = 1 ] && grep -q 'raw-cmd' <<<"$chk" && 
 else
   ng AC-299-13 "核准畫面檢查失敗：項目=$chk 洩漏=$leak13 已啟動=$((1-notstart13))"
 fi
-skip AC-299-13-ctl "控制字元（ESC[2J）與換行的跳脫顯示未實測；見驗收檔"
+# AC-299-13 的逐字標示與控制字元：見檔尾「補測」段
 
 # ============================================================================
 # AC-299-14（FR-299-11）：T=tv，mcp add 以 -e K='${T}'、參數 ${T}、--header 'X-1: ${T:-d}' 新增，add-json 以含 ${T:-d} 的 url 新增 →
@@ -601,6 +609,238 @@ fi
 # ============================================================================
 # AC-299-16：REQ-115 AC-115-09、AC-115-11 全部仍通過 → 既有 cargo 測試，qa 機器的 cargo 受 cargo-gate 限制，未執行
 # ============================================================================
-skip AC-299-16 "REQ-115 AC-115-09／AC-115-11 為既有 cargo 測試，qa 機器 cargo 受 cargo-gate 限制，未執行；見驗收檔"
+skip AC-299-16 "REQ-115 AC-115-09／AC-115-11 以 main CI 的 cargo test log 為證，本腳本不查 GitHub；見驗收檔"
+
+# ============================================================================
+# 補測（2027-01-01）：AC-299-03（工具呼叫值）、10（hook、statusLine、--client-id）、11（模型請求）、13、15（-p 未啟動）
+# 每項附只差一個條件的對照。
+# ============================================================================
+SHELL=/bin/bash python3 -I - "$SB" "$BIN" "$HERE" D-151 <<'PY' || fail=1
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
+import pty, select, signal
+
+BIN_ABS = shutil.which(BIN) or BIN
+MCP = ROOT + "/mcp.py"
+put(MCP, r'''import json, os, sys
+open(os.environ["MARK"], "a").write(json.dumps({"argv": sys.argv[1:], "V": os.environ.get("V")}) + "\n")
+for l in sys.stdin:
+    m = json.loads(l)
+    if "id" not in m: continue
+    meth, r, err = m.get("method"), None, None
+    if meth == "initialize": r = {"protocolVersion": m["params"].get("protocolVersion", "2024-11-05"), "capabilities": {"tools": {}}, "serverInfo": {"name": "q", "version": "1"}}
+    elif meth == "tools/list": r = {"tools": [{"name": "get", "description": "get", "inputSchema": {"type": "object", "properties": {}}}]}
+    elif meth == "tools/call": r = {"content": [{"type": "text", "text": "TOOLVAL argv=%s env=%s" % (",".join(sys.argv[1:]), os.environ.get("V"))}]}
+    else: err = {"code": -32601, "message": "no"}
+    print(json.dumps(dict({"jsonrpc": "2.0", "id": m["id"]}, **({"error": err} if err else {"result": r}))), flush=True)
+''')
+
+
+def marks(p):
+    try:
+        return [json.loads(l) for l in open(p)]
+    except FileNotFoundError:
+        return []
+
+
+def stdio(mark, *args, **env):
+    return {"command": "python3", "args": [MCP, *args], "env": dict({"MARK": mark}, **env)}
+
+
+def rtext(c):
+    return " ".join(text_of(b.get("content")) for b in c.results)
+
+
+def full(c):
+    return json.dumps([r["req"] for r in c.reqs], ensure_ascii=False)
+
+
+TRUST = {"OMMD_TRUST_WORKSPACE": "1"}
+
+# ---------- AC-299-03：會話內工具呼叫的值與健康檢查一致 ----------
+for tag, val in (("t1", "one"), ("t2", "two")):
+    mark = "%s/%s/mark" % (ROOT, tag)
+    c = Case(tag, answer=script([mcp_call("s03", "get")]), env=dict(TRUST, V1=val), user={"enabledMcpjsonServers": ["s03"]})
+    put(c.proj + "/.mcp.json", {"mcpServers": {"s03": stdio(mark, "${V1}", V="${V1}")}})
+    c.run("mcp", "list")
+    health = marks(mark)
+    os.remove(mark) if health else None
+    c.run("-p", "go", "--allowedTools", "mcp__s03__get")
+    sess = marks(mark)
+    want = "TOOLVAL argv=%s env=%s" % (val, val)
+    check("AC-299-03-tool[V1=%s]" % val, [(m["argv"], m["V"]) for m in health] == [([val], val)] and sess and sess[0]["argv"] == [val] and sess[0]["V"] == val and want in rtext(c),
+          "健康檢查收到 %s；會話伺服器收到 %s；工具結果「%s」" % ([(m["argv"], m["V"]) for m in health], [(m["argv"], m["V"]) for m in sess], one(rtext(c), 120)))
+
+# ---------- AC-299-10：hook、statusLine 子行程；mcp add --client-id ----------
+KEYS = ["OMMD_AUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "OMMD_API_KEY", "ANTHROPIC_API_KEY", "MODA_API_KEY", "OMMD_REMOTE_KEY", "OMMD_REMOTE_KEYS",
+        "OMD_REMOTE_KEY", "OMD_REMOTE_KEYS", "MCP_CLIENT_SECRET", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"]
+KENV = {k: "FAKE-K10-%02d" % i for i, k in enumerate(KEYS)}
+
+
+def judge_env(i, path, label):
+    try:
+        got = dict(l.split("=", 1) for l in open(path).read().split("\n") if "=" in l)
+    except FileNotFoundError:
+        return check(i, False, label + "：沒有產生環境檔")
+    leak = [k for k in KEYS if k in got]
+    check(i, not leak and got.get("QA_PLAIN") == "visible" and "FAKE-K10" not in open(path).read(),
+          "%s：清單 %d 個變數中可見 %s；對照 QA_PLAIN=%s（不在清單內）" % (label, len(KEYS), leak, got.get("QA_PLAIN")))
+
+
+henv = ROOT + "/hook-env.txt"
+c = Case("h10", env=dict(TRUST, QA_PLAIN="visible", **KENV), user={"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "env > " + shlex.quote(henv)}]}]}}).run("-p", "go")
+judge_env("AC-299-10-hook", henv, "hook（UserPromptSubmit）子行程")
+senv = ROOT + "/status-env.txt"
+c = Case("s10", env=dict(TRUST, QA_PLAIN="visible", **KENV), user={"statusLine": {"type": "command", "command": "env > %s; echo QA-STATUS" % shlex.quote(senv)}})
+c.tui()
+c.wait("QA-STATUS", 30)
+time.sleep(1)
+judge_env("AC-299-10-statusLine", senv, "statusLine 子行程")
+
+
+def drive(c, argv, until, answers=(), t=40):
+    """pty 執行 argv；看到 until 時依序送出 answers；回傳原始位元組與結束碼。"""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(c.proj)
+        os.execvpe(argv[0], argv, dict(c.env, TERM="xterm-256color", COLUMNS="200"))
+    buf, sent, end, rc = b"", 0, time.time() + t, None
+    while time.time() < end:
+        if select.select([fd], [], [], 0.1)[0]:
+            try:
+                d = os.read(fd, 65536)
+            except OSError:
+                d = b""
+            if not d:
+                break
+            buf += d
+            if b"\x1b[6n" in d:
+                os.write(fd, b"\x1b[1;1R")
+        if sent < len(answers) and len(re.findall(until, buf)) > sent:
+            time.sleep(0.5)
+            os.write(fd, answers[sent])
+            sent += 1
+        elif answers and sent == len(answers):
+            time.sleep(1)
+            break
+    else:
+        rc = "timeout"
+    try:
+        for _ in range(50):
+            p, st = os.waitpid(pid, os.WNOHANG)
+            if p:
+                break
+            time.sleep(0.1)
+        if not p:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+        elif rc is None:
+            rc = os.waitstatus_to_exitcode(st)
+    except ChildProcessError:
+        pass
+    os.close(fd)
+    return buf, rc
+
+
+ASK = "client secret".encode()
+c = Case("cid", env=dict(TRUST, MCP_CLIENT_SECRET="FAKE-M10"))
+out, rc = drive(c, [BIN_ABS, "mcp", "add", "--transport", "http", "--client-id", "x", "s", "http://127.0.0.1:9/"], ASK, t=20)
+cfg = "".join(open(os.path.join(d, f), errors="replace").read() for d, _, fs in os.walk(c.d) for f in fs)
+check("AC-299-10-clientid", rc == 0 and ASK not in out and '"x"' in cfg and "FAKE-M10" not in cfg,
+      "pty 執行 mcp add --client-id x：rc=%s 詢問=%s client_id 已寫入=%s 秘密未落檔=%s 輸出=%s" % (rc, ASK in out, '"x"' in cfg, "FAKE-M10" not in cfg, one(out.decode("utf-8", "replace"), 160)))
+JSON_SRV = json.dumps({"type": "http", "url": "http://127.0.0.1:9/", "clientId": "x"})
+for tag, env_, want_ask in (("cj1", {"MCP_CLIENT_SECRET": "FAKE-M10"}, False), ("cj2", {}, True)):
+    c = Case(tag, env=dict(TRUST, **env_))
+    out, rc = drive(c, [BIN_ABS, "mcp", "add-json", "--client-secret", "", "sj", JSON_SRV], ASK, answers=(b"typed\r",) if want_ask else (), t=20)
+    check("AC-299-10-clientid-%s" % ("取得" if not want_ask else "對照"), (ASK in out) == want_ask,
+          "add-json --client-secret ''，%s MCP_CLIENT_SECRET：詢問=%s rc=%s" % ("有" if env_ else "沒有", ASK in out, rc))
+
+# ---------- AC-299-11：模型請求全文不含假值 ----------
+for tag, prompt in (("m1", "go"), ("m2", "go FAKE-D DFLT-S")):
+    mark = "%s/%s/mark" % (ROOT, tag)
+    names = ["ok11", "ref11", "bad11", "cmd11"]
+    c = Case(tag, answer=script([mcp_call(n, "get") for n in names]), env=dict(TRUST, MY_TOKEN="FAKE-D"), user={"enabledMcpjsonServers": names})
+    put(c.proj + "/.mcp.json", {"mcpServers": {
+        "ok11": stdio(mark, "${MY_TOKEN}", "${UNSET:-DFLT-S}"),
+        "ref11": {"url": "http://127.0.0.1:9/${MY_TOKEN}/${UNSET:-DFLT-S}"},
+        "bad11": {"url": "http://[${MY_TOKEN}/${UNSET:-DFLT-S}"},
+        "cmd11": {"command": "nosuchcmd-${MY_TOKEN}", "args": ["${UNSET:-DFLT-S}"]}}})
+    c.run("-p", prompt, "--allowedTools", ",".join("mcp__%s__get" % n for n in names))
+    started = marks(mark)
+    body = full(c)
+    hit = [s for s in ("FAKE-D", "DFLT-S") if s in body]
+    if tag == "m1":
+        # ok11 的工具結果會回顯 argv（伺服器自己的輸出，非 ommd 顯示展開值），比對時排除
+        own = rtext(c)
+        cleaned = body.replace("TOOLVAL argv=FAKE-D,DFLT-S env=None", "TOOLVAL(echo)")
+        hit = [s for s in ("FAKE-D", "DFLT-S") if s in cleaned]
+        check("AC-299-11-model", c.rc == 0 and len(c.reqs) == 5 and started and started[0]["argv"] == ["FAKE-D", "DFLT-S"] and not hit,
+              "模型請求 %d 次、伺服器實際收到 %s；排除伺服器自身回顯後請求全文命中 %s；工具結果「%s」" % (len(c.reqs), started and started[0]["argv"], hit, one(own, 500)))
+    else:
+        check("AC-299-11-model-對照", hit == ["FAKE-D", "DFLT-S"], "假值放進提示文字：請求全文命中 %s" % hit)
+
+# ---------- AC-299-13：核准畫面逐字、控制字元 ----------
+END = "選擇 \\[y/a/N\\]".encode()
+
+
+def screen13(tag, servers):
+    c = Case(tag, env=dict(TRUST, MY_TOKEN="FAKE-D", MODA_API_KEY="FAKE-K13"))
+    put(c.proj + "/.mcp.json", {"mcpServers": servers})
+    out, _ = drive(c, [BIN_ABS], END, answers=(b"n\r",) * len(servers))
+    put(c.d + "/raw.txt", repr(out))
+    plain = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()=>78]|\x1b\][^\x07]*\x07", "", out.decode("utf-8", "replace")).replace("\r", "")
+    return out, plain
+
+
+mk13 = ROOT + "/mark13"
+out, s = screen13("a13", {"q13": {"command": "${X:-python3}", "args": [MCP, "${MY_TOKEN}"], "env": {"MARK": mk13, "MK": "${MODA_API_KEY}"}}})
+line = [l.strip() for l in s.split("\n") if "引用的環境變數" in l]
+check("AC-299-13-stdio", line[:1] == ["引用的環境變數：X、MY_TOKEN、MODA_API_KEY（金鑰）"] and all(x in s for x in ("command：${X:-python3}", "${MY_TOKEN}", "MK=${MODA_API_KEY}"))
+      and "FAKE-" not in s and not marks(mk13), "引用行=%s；原文齊全；無假值=%s；伺服器未啟動=%s" % (line[:1], "FAKE-" not in s, not marks(mk13)))
+out, s = screen13("b13", {"r13": {"url": "http://127.0.0.1:9/", "headers": {"Authorization": "Bearer ${MODA_API_KEY}"}}})
+line = [l.strip() for l in s.split("\n") if "引用的環境變數" in l]
+check("AC-299-13-remote", line[:1] == ["引用的環境變數：MODA_API_KEY（金鑰，不會送出）"] and "headers：Authorization: Bearer ${MODA_API_KEY}" in s and "FAKE-" not in s,
+      "引用行=%s；含標頭原文=%s" % (line[:1], "Bearer ${MODA_API_KEY}" in s))
+out, s = screen13("c13", {"p13": {"command": "python3", "args": [MCP, "${MY_TOKEN}"], "env": {"MARK": mk13}}})
+line = [l.strip() for l in s.split("\n") if "引用的環境變數" in l]
+check("AC-299-13-對照-一般值", line[:1] == ["引用的環境變數：MY_TOKEN"] and "金鑰" not in s, "只引用 MY_TOKEN：引用行=%s，畫面含「金鑰」=%s" % (line[:1], "金鑰" in s))
+EVIL = "A\x1b[2JB\nC\rD\x07E"
+out, s = screen13("e13", {"e13": {"command": "python3", "args": [MCP, EVIL, "${MODA_API_KEY}"], "env": {"MARK": mk13}}})
+a, b = out.find("此專案".encode()), out.find("選擇".encode())
+seg = out[a:b] if a >= 0 and b > a else b""
+ctl = lambda bs: sorted({"0x%02x" % x for x in bs.replace(b"\r\n", b"") if x < 32 and x != 10})
+row = [l.strip() for l in s.split("\n") if "args[1]" in l]
+rawbad = [x for x in (b"\x1b[2J", b"B\nC", b"B\r\nC", b"C\rD", b"D\x07E") if x in out]
+ok_ = bool(seg) and not ctl(seg) and not rawbad and row and all(ch in row[0] for ch in "ABCDE")
+check("AC-299-13-控制字元", ok_, "args[1] 顯示列=%r；核准區段原始位元組中的控制字元=%s；全程輸出含未跳脫序列=%s" % (row[:1], ctl(seg), rawbad))
+demo, _ = drive(Case("d13"), ["python3", "-I", "-c", "import sys;sys.stdout.write(sys.argv[1])", EVIL], b"$^", t=10)
+check("AC-299-13-控制字元-對照", b"\x1b[2J" in demo and ctl(demo) != [], "同一值未跳脫直接印到 pty：偵測到 %s、ESC[2J=%s" % (ctl(demo), b"\x1b[2J" in demo))
+
+# ---------- AC-299-15：-p 中被擋的伺服器沒有啟動 ----------
+for tag, rule in (("p0", None), ("p1", "tv"), ("p2", "${T}")):
+    names = ["s-tv", "s-T", "s-ok"]
+    mk = lambda n: "%s/%s/%s.mark" % (ROOT, tag, n)
+    managed = {"deniedMcpServers": [{"serverCommand": ["python3", MCP, rule]}]} if rule else {}
+    c = Case(tag, answer=script([mcp_call(n, "get") for n in names]), env=dict(TRUST, T="tv"), user={"enabledMcpjsonServers": names}, managed=managed)
+    put(c.proj + "/.mcp.json", {"mcpServers": {n: stdio(mk(n), a) for n, a in zip(names, ("tv", "${T}", "ok"))}})
+    c.run("-p", "go", "--allowedTools", ",".join("mcp__%s__get" % n for n in names))
+    got = [n for n in names if marks(mk(n))]
+    want = ["s-ok"] if rule else names
+    check("AC-299-15-p[%s]" % (rule or "無規則對照"), c.rc == 0 and got == want, "managed serverCommand 規則=%s：-p 啟動的伺服器=%s（預期 %s）rc=%s" % (rule, got, want, c.rc))
+for tag, rule in (("u0", None), ("u1", "tv"), ("u2", "${T}")):
+    for k in ("tv", "T", "ok"):
+        REQS["%s-%s" % (tag, k)] = []
+    names = ["s-tv", "s-T", "s-ok"]
+    managed = {"deniedMcpServers": [{"serverUrl": "%s/%s/%s" % (URL, tag, rule)}]} if rule else {}
+    c = Case(tag, env=dict(TRUST, T="tv"), user={"enabledMcpjsonServers": names}, managed=managed)
+    paths = {"s-tv": "tv", "s-T": "${T}", "s-ok": "ok"}
+    # qa_lib 的 stub 依第一段路徑記錄請求：每個情境用自己的第一段
+    put(c.proj + "/.mcp.json", {"mcpServers": {n: {"url": "%s/%s/%s" % (URL, tag, p)} for n, p in paths.items()}})
+    c.run("-p", "go")
+    n_conn = len([r for r in REQS.get(tag, []) if r["req"].get("method") == "initialize"])
+    check("AC-299-15-p-url[%s]" % (rule or "無規則對照"), n_conn == (1 if rule else 3), "serverUrl 規則=%s：遠端伺服器收到 initialize %d 次（預期 %d）" % (rule, n_conn, 1 if rule else 3))
+finish()
+PY
 
 exit $fail

@@ -29,7 +29,7 @@
 
 1. Read 條文、規格與規格列出的每個檔案。
 2. 用 Edit／Write 修改 `<wt>` 內的檔案；新模組放 `tool/mcp/schema.rs` 與 `tool/mcp/schema/flatten.rs`，測試依字母序登記到 `tests/it/main.rs`。
-3. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-417:` 開頭。
+3. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-417:` 開頭。
 4. commit 後以背景執行 `QUICK_POLL=40 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test …`：Commit 1、2 跑 `oh-my-moda-agent --lib`，Commit 3 跑 `oh-my-moda-cli sa417_`；確認項數大於 0。執行期間不改檔。
 5. 把 commit、與規格不同之處、實際輸出寫進 Reply（用 `###` 標題），通知 lead，停下等審查。
 

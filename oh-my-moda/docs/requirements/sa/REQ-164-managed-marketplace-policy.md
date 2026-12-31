@@ -68,7 +68,7 @@
 - FR-164-07：`github`／`git` 比對語意：`repo`／`url`、`ref`、`path` 三者皆須全等或雙方皆缺；entry 無 `ref` 不涵蓋帶 `ref` 的 source；`github` 與 `git` 條目不互相通用；trailing slash、`.git` 後綴、`ssh://` vs `https://` 視為不同值。
 - FR-164-08：檢查時機：(a) 新增市集；(b) install／update／refresh／auto-update 之前；(c) session 啟動時對已安裝外掛重新檢查。session 啟動檢查失敗之外掛不載入。
 - FR-164-09：allowlist 存在且無 `skills-dir` 條目時，`~/.claude/skills/*/` 與專案 `.claude/skills/*/` 中含 `.claude-plugin/plugin.json` 者不載入；無 manifest 之 plain skills 不受影響。
-- FR-164-10：政策檔（managed settings）解析失敗（非法 JSON／非法 source 物件／非法 regex）→ 整體 fail-closed：本次啟動不套用任何半套政策，啟動／載入報錯（沿用既有 managed settings 失敗語義與呈現管道）。
+- FR-164-10（PM 2027-01-01 修訂，照 CC 2.1.358 實測，見 REQ-165）：managed 檔**整檔不是合法 JSON 物件**（含 0 位元組，照 FR-115-13；CC 視為沒有設定，ommd 較嚴，理由安全）→ 啟動中止、非 0 結束、不送模型、不執行 hook。**單一欄位型別錯誤**不中止：鎖定鍵以最嚴格的值生效並警告；`disableAllHooks` 型別錯誤忽略該欄並警告；其他鍵照常生效。清單鍵型別錯誤也不中止（PM 2027-01-01 核准 lead 建議，取代先前所有「型別錯誤仍中止」的例外）：`availableModels` 型別錯誤（含 `null`）當空清單，只剩預設模型（照 CC）；`deniedModels` 寫成**字串**當單一項目清單，照樣封鎖（比 CC 嚴：CC 會讓封鎖失效）；`blockedMarketplaces` 寫成**單一 source 物件**同樣當單一項目清單（同一理由）；`deniedModels`、`blockedMarketplaces` 的**其他型別（數字、布林、其他物件）中止啟動**（比 CC 嚴：忽略會讓封鎖靜默失效）；`strictKnownMarketplaces` 型別錯誤當空白名單（照 CC）；`extraKnownMarketplaces` 型別錯誤忽略該欄、清單內壞項目（含非法 source／regex）忽略該項，均警告指名鍵（照 CC）；`deniedModels`、`blockedMarketplaces`、`strictKnownMarketplaces` 為 `null` 視為未設。
 
 ## C. 封鎖清單 `blockedMarketplaces`
 - FR-164-11：`blockedMarketplaces` 先於 allowlist 檢查；兩清單皆命中即封鎖。比對較 allowlist 寬鬆：git URL 正規化（`git@`↔`https://`、`.git` 後綴、結尾斜線）；`github` 條目阻擋等效 `git` URL，反之亦然；`owner/*` 之 owner 比對不分大小寫；無 `ref`／`path` 之條目阻擋該 repo 全部 ref／path；`url` 條目亦適用於使用者直接以 `https://` repo URL 新增之情形（忽略 `.git` 後綴與 `#ref`）。
@@ -96,7 +96,7 @@
 
 # 非功能需求
 - NFR-164-01：政策檢查不得使啟動增加超過 100 ms（基準：100 個已安裝外掛、10 條規則；純 regex／字串比對）。
-- NFR-164-02：`hostPattern`／`pathPattern` 之 regex 必須在線性時間引擎或帶逾時機制下評估，防止 ReDoS；非法 regex 依 FR-164-10 fail-closed。
+- NFR-164-02：`hostPattern`／`pathPattern` 之 regex 必須在線性時間引擎或帶逾時機制下評估，防止 ReDoS；非法 regex 的處理依 FR-164-10（忽略該項並警告）。
 - NFR-164-03：政策拒絕之錯誤訊息必須包含被拒絕來源之識別（市集名稱＋source 描述）；blocklist 命中時訊息須含 `blocked by enterprise policy` 語意；allowlist 未命中時訊息須列出允許之來源（CC 行為：訊息中附允許清單）。
 - NFR-164-04：不得新增任何使用者可寫的等效政策鍵；政策唯一來源為既有 managed settings 層。
 - NFR-164-05：所有政策判定結果須可於 `--debug`／debug log 逐筆重現（記錄：外掛、來源、命中的規則、結論），供稽核。
@@ -156,3 +156,14 @@
 # 里程碑（PM 裁決 SA-164）
 M3（外掛政策面；backlog `SA-164`，M3／Medium／lead；與 REQ-063 同批或其後）。`disableSideloadFlags`（FR-164-16）可獨立先行，不依賴政策比對引擎。派工前置：本裁決修訂合入 main（Lead 排程）；未合入前不得派工實作。
 
+## CC 2.1.358 實測：市集清單型別錯誤（sa 2027-01-01）
+
+bwrap 內假的 managed 檔，`-p`，`docs/architecture/SA-165/`。型別錯誤一律**不中止啟動**，印「Managed settings contain invalid entries…」。
+
+| 鍵 | 整欄型別錯（字串、數字、布林、物件） | `null` | 清單內壞項目 |
+|---|---|---|---|
+| `strictKnownMarketplaces` | **空白名單**：任何市集都不准（fail-closed） | 視為未設 | 忽略該項；全部壞 → 空白名單 |
+| `blockedMarketplaces` | **整欄丟棄**，不擋任何市集（fail-open） | 視為未設 | 忽略該項 |
+| `extraKnownMarketplaces` | 整欄忽略（含 `null`） | 忽略並警告 | 忽略該項 |
+
+判定方式：`plugin marketplace add <本機目錄>` 的成敗。與 FR-164-10「解析失敗整體 fail-closed」及目前暫定的中止啟動不同；是否比 CC 嚴待 pm 裁決。

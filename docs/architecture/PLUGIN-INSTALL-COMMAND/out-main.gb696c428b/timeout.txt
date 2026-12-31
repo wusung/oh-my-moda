@@ -1,0 +1,8 @@
+情境 timeout，0.0.0-main.gb696c428b (oh my jet)
+ommd 在 30 秒結束，結束碼 0，stderr "Warning: 外掛 'demo' 的 install 命令執行失敗或逾時：(sleep 38; touch /work/ran) & sleep 60"
+逾時之後，命令啟動的背景行程仍繼續執行
+命令失敗（install: false）：命令沒有執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr "Warning: 外掛 'demo' 的 install 命令執行失敗或逾時：false"
+安裝紀錄：Installed plugins:
+  - demo [enabled] source=default
