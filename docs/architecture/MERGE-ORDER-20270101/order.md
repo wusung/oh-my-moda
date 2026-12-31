@@ -1,8 +1,63 @@
 # 進行中分支的合併順序（2027-01-01）
 
-作者：architect。基準：第一輪 main `8b049d5aa`，第二輪 main `e94d3d10d`。之後 main 只多了文件 commit，但部分分支的 HEAD 已因放行腳本併入 main 而改變。
+作者：architect。**先讀第 0 節（第三輪，main `c62c30036`）；它與後面各節不同時，以第 0 節為準。** 第 1～4 節的基準為第一輪 main `8b049d5aa`、第二輪 main `e94d3d10d`。
 
 **方法與限度：** 以 `git merge-tree` 做兩兩比對，再依建議順序模擬逐一合併（只寫暫存物件庫，沒有動任何 worktree）。沒有編譯，也沒有跑測試。模擬遇到衝突時帶著衝突標記繼續，所以衝突之後的步驟是近似結果。第一輪的合併樹跑過 `module_lint.py`，結果 `MODULE-LINT OK 1724`；`default.rs::run` 為 211 行（基準 215），`interactive_loop` 為 196 行（基準 197）。
+
+## 0. 第三輪更新：加入新工作
+
+方法與前兩輪相同。第二輪之後，main 只多了一項產品改動（SA-346，#1122）；第 0 組的工具 PR 也都已合入。
+
+### 0.1 順序
+
+| 組 | 分支 | 限制 |
+|---|---|---|
+| **1a 安全，新增** | D-401（含 D-402）、D-405 C1、D-406、D-409 | 四者彼此只有 `tests/it/main.rs` 的相鄰行衝突，誰先通過測試誰先合 |
+| 1b 安全，原有 | D-387、D-383、D-375、SA-203、D-382 | 與 1a 沒有其他文字衝突，不必等 1a |
+| 2 權限判定 | SA-416、SA-415、D-346 | 排在 D-405、D-406 之後；D-346 要補測試（0.3） |
+| 2 之後 | **D-405 C2** | 分支疊在 C1 上，C1 合入後才開 PR |
+| 3～5 | 照第 1 節；SA-346 已合入 | SA-384、D-358 現在就與 main 有衝突，可以先解 |
+| 5 之前 | **SA-304 批 0** | 要搬動 `interactive.rs`，SA-384、SA-396、SA-366 也都改這個檔。**等 SA-384 與 SA-396 合入後再開始**，否則三個分支都要重解 |
+| 6 ChatGPT | SA-366（#1097）→ **SA-258 PR-A** → SA-366（`-swe-20262787`） | SA-258 維持 lead 已定的順序 |
+| 隨時 | **SA-369 PR-A** | 與其他新分支沒有文字衝突 |
+| 隨時 | **D-120 批 2～5** | 新檔為主；彼此會在 `background/mod.rs` 的 `mod` 清單與 `Cargo.toml` 相鄰行衝突，兩行都留 |
+
+SA-304 批 0 若已有人開始，改為先合入，再由 SA-384、SA-396 解衝突；兩種都可行，只是不要同時進行。
+
+### 0.2 新的文字衝突
+
+| 後合者 | 對象 | 檔案 | 解法 |
+|---|---|---|---|
+| SA-384 | main（SA-346） | `hooks/src/lib.rs` | 匯出清單取聯集：`create_data_dir` 與 `SessionEndInput` 都保留 |
+| D-358 | main | `docs/usage.md` | 兩邊的文字都保留 |
+| SA-258 | SA-366（#1097） | `cli/src/commands/auth/login.rs` 開頭的 `use` | 保留 #1097 的 `CHATGPT`、`PROVIDERS`、`Finished`；刪掉 `DeviceCodeFlowHandler`。`Settings` 是否仍使用以編譯檢查為準 |
+| SA-258 | SA-366（#1097） | `docs/usage.md` | 保留 ChatGPT 帳號登入一節，並採用 SA-258 對裝置碼登入的刪改 |
+
+第 2 節的其他衝突在這次模擬中仍然存在，解法不變。
+
+### 0.3 沒有文字衝突但要重跑
+
+| 組合 | 原因 | 後合者要有的篩選字 |
+|---|---|---|
+| D-405 × D-346 | 都改 `hooks/src/hook/permission_request.rs`。D-346 讓更多模式執行 hook，帶 `if` 的 hook 仍不可核准 | `d405_`、`sa346_` |
+| D-405 × D-406 | 同一個 hook 可能同時帶 `if` 並回 `defer`；C1 只取消核准，`defer` 仍應拒絕 | `d405_`、`d406_` |
+| D-406 × D-346、SA-416 | `PreToolUse` 的決策處理與標記工具 | `d406_`、`sa416_`、`sa346_` |
+| D-409 × SA-258、SA-366（`-swe-20262787`） | 都改 `config/src/settings.rs` | `d409_`、`sa258_` 或 `sa366_`、config `--lib` |
+| SA-258 × D-375 | 都改 `auth/store.rs`、`credentials.rs` | `d375_`、`sa258_` |
+| SA-258 × SA-050 | `args.rs`、`proxy_check.rs`、config 的 `lib.rs` | `sa258_`、`sa050_`、`d245_` |
+| SA-369 × SA-050、SA-220、D-358 | `args.rs`、`dispatch.rs`、`proxy_check.rs` | `sa369_`、`d245_` |
+| D-120 批 5 × D-401 | 都屬 `purge` | `d401_`、`d402_`、`d120_` |
+
+### 0.4 審查時看到的兩點
+
+1. **D-406 的 `PermissionsSettings::remote` 沒有 `#[serde(skip)]`**，相鄰的 `headless`、`prompt_tool` 都有。設定檔因此可以寫 `permissions.remote`。目前寫 `true` 只會更嚴格，但它不該成為公開的鍵，請補上。
+2. **`Cargo.lock` 被 `oh-my-moda/.gitignore` 忽略，沒有進版控。** D-120 批 3 的派工單要求「版本鎖定在 `Cargo.lock`」，無法照做；該批請改在 `Cargo.toml` 寫 `=0.25.1`。執行檔專案通常應提交 `Cargo.lock`，否則每次建置的間接相依可能不同；是否改變由 lead 決定。
+
+### 0.5 限度
+
+- D-409 模擬時還沒有 commit，重疊依工作目錄中已修改的檔案判斷。SA-304 批 0 與 D-120 批 2～5 也還沒有程式，依設計的檔案清單判斷。
+- 部分分支的 HEAD 會因放行腳本併入 main 而改變，不影響上述衝突。
+- 沒有編譯，也沒有跑測試。
 
 ## 1. 建議順序
 

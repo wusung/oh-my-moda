@@ -1,0 +1,7 @@
+情境 mention，0.0.0-main.gb696c428b (oh my jet)
+沒有 deny（對照），@secret.txt：內容有送給模型
+沒有 deny（對照），@link.txt（連結）：內容有送給模型
+沒有 deny（對照），AGENTS.md 內 @secret.txt：內容有送給模型
+deny Read(secret.txt)，@secret.txt：內容沒有送給模型
+deny Read(secret.txt)，@link.txt（連結）：內容沒有送給模型
+deny Read(secret.txt)，AGENTS.md 內 @secret.txt：內容沒有送給模型
