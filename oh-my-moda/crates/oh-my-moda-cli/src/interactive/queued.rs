@@ -93,7 +93,7 @@ async fn wait_for_check(session: Option<Uuid>) {
     if let TurnOutcome::Interrupted(source) = outcome {
         let recalled = input_queue::recall_to_input();
         if !(recalled && matches!(source, InterruptSource::Person { .. })) {
-            println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
+            dialogue::show_interrupted(&turn_interrupt::describe(&source));
         }
     }
 }
