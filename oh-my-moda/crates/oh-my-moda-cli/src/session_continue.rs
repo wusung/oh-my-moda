@@ -16,8 +16,14 @@ pub fn most_recent(store: &SessionStore, cwd: &str) -> Option<SessionRecord> {
 }
 
 fn belongs_to(session: &SessionRecord, cwd: &str) -> bool {
-    match Uuid::parse_str(&session.id).ok().and_then(state::peek) {
-        Some(state) => state.worktree == Path::new(cwd),
-        None => session.cwd.as_deref() == Some(cwd),
+    let recorded = session.cwd.as_deref() == Some(cwd);
+    let Some(state) = Uuid::parse_str(&session.id).ok().and_then(state::peek) else {
+        return recorded;
+    };
+    let in_worktree = state.worktree == Path::new(cwd);
+    // 兩個目錄都不是 `cwd` 時結果必為否，不必啟動 git 驗證。
+    if !recorded && !in_worktree {
+        return false;
     }
+    if state::verify_at(&state).is_ok() { in_worktree } else { recorded }
 }

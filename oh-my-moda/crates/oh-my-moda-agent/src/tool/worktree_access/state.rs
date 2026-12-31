@@ -164,9 +164,9 @@ pub fn clear() -> Option<String> {
     ))
 }
 
-/// 會話 `id` 結束時停在的 worktree；沒有狀態檔或驗證不過時為 `None`。只讀，不改行程狀態。
+/// 會話 `id` 的狀態檔內容，**未驗證**；採信前必須通過 [`verify_at`]。只讀，不改行程狀態。
 pub fn peek(id: Uuid) -> Option<WorktreeState> {
-    load(&file_in(&dir()?, id)).filter(|state| verify_at(state).is_ok())
+    load(&file_in(&dir()?, id))
 }
 
 /// 使用狀態前的驗證，寫入隔離與 `ExitWorktree` 共用：目前目錄屬於同一個庫，而且記錄的 worktree 存在，
