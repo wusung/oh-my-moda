@@ -61,8 +61,49 @@ fn failed_sets_outcome_and_error_event() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["type"], "error");
     assert_eq!(events[0]["error"]["type"], "api_error");
-    assert!(s.is_complete());
-    assert!(!s.hit_length_limit());
+    assert!(!s.is_complete(), "failed 不應算完成");
+    assert!(s.finish().is_empty(), "failed 後 finish 應回空");
+}
+
+#[test]
+fn failed_with_null_error_still_sends_error_event() {
+    let mut s = stream();
+    let events = s.feed(&json!({
+        "type": "response.failed",
+        "response": {"id": "resp_1", "model": "m1", "status": "failed", "error": null, "output": [], "usage": null}
+    }));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["type"], "error");
+    assert_eq!(events[0]["error"]["type"], "api_error");
+    assert_eq!(events[0]["error"]["message"], "the response failed without an error message");
+    assert!(!s.is_complete());
+    assert!(s.finish().is_empty());
+}
+
+#[test]
+fn incomplete_with_tools_is_not_tool_use() {
+    let mut s = stream();
+    s.feed(&json!({
+        "type": "response.output_item.done",
+        "output_index": 2,
+        "item": {
+            "type": "function_call",
+            "id": "fc_1",
+            "call_id": "call_1",
+            "name": "get_weather",
+            "arguments": "{\"city\":\"Paris\"}",
+            "status": "completed"
+        }
+    }));
+    s.feed(&json!({
+        "type": "response.incomplete",
+        "response": {"id": "resp_1", "model": "m1", "status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": [], "usage": null}
+    }));
+    // incomplete 不送工具，stop_reason 應為 max_tokens，不是 tool_use
+    let finish_events = s.finish();
+    assert!(!finish_events.iter().any(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use"));
+    let md = finish_events.iter().find(|e| e["type"] == "message_delta").unwrap();
+    assert_eq!(md["delta"]["stop_reason"], "max_tokens");
 }
 
 #[test]
@@ -76,7 +117,8 @@ fn top_level_error_event() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["type"], "error");
     assert_eq!(events[0]["error"]["type"], "rate_limit_error");
-    assert!(s.is_complete());
+    assert!(!s.is_complete(), "error 事件不應算完成");
+    assert!(s.finish().is_empty());
 }
 
 #[test]

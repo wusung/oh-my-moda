@@ -175,6 +175,8 @@ impl ResponsesStream {
                 self.outcome = Some(Outcome::Failed);
                 if let Some(err) = resp.get("error").filter(|e| !e.is_null()) {
                     events.push(self.error_event(err));
+                } else {
+                    events.push(json!({"type": "error", "error": {"type": "api_error", "message": "the response failed without an error message"}}));
                 }
             }
             _ => {}
@@ -210,7 +212,7 @@ impl ResponsesStream {
                 return "refusal";
             }
         }
-        if !self.tools.is_empty() {
+        if matches!(self.outcome, Some(Outcome::Completed)) && !self.tools.is_empty() {
             return "tool_use";
         }
         match self.outcome {
@@ -450,13 +452,13 @@ impl Decoder for ResponsesStream {
             }
             // A.5 整份 JSON 回應（最上層 `"object":"response"`，無 `type`）。
             "" if event.get("object").and_then(Value::as_str) == Some("response") => {
+                self.feed_response(event, &mut events);
                 if let Some(output) = event.get("output").and_then(Value::as_array) {
                     for (i, item) in output.iter().enumerate() {
                         self.process_output_item(i as i64, item, &mut events);
                         self.close_current_block(&mut events);
                     }
                 }
-                self.feed_response(event, &mut events);
             }
             "response.output_item.added" => self.feed_output_item_added(event, &mut events),
             "response.output_text.delta" => self.feed_text_delta(event, &mut events),
@@ -484,12 +486,7 @@ impl Decoder for ResponsesStream {
         let mut events: Vec<Value> = Vec::new();
 
         match &self.outcome {
-            None => return events, // 連線中斷，讓上層判斷（同 ChatStream::finish）
-            Some(Outcome::Failed) => {
-                self.close_current_block(&mut events);
-                events.push(json!({"type": "message_stop"}));
-                return events;
-            }
+            None | Some(Outcome::Failed) => return events,
             _ => {}
         }
 
@@ -538,7 +535,7 @@ impl Decoder for ResponsesStream {
     }
 
     fn is_complete(&self) -> bool {
-        self.outcome.is_some()
+        matches!(self.outcome, Some(Outcome::Completed | Outcome::Incomplete(_)))
     }
 
     fn hit_length_limit(&self) -> bool {

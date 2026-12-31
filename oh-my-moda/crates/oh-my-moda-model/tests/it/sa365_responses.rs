@@ -321,7 +321,7 @@ async fn reasoning_round_trip() {
     assert_eq!(generated.text, "我先查天氣");
     // thinking：一個 Thinking（推理摘要）加一個 ProviderItems
     assert_eq!(generated.thinking.len(), 2);
-    let provider_items = generated
+    let _ = generated
         .thinking
         .iter()
         .find_map(|b| match b {
@@ -334,7 +334,7 @@ async fn reasoning_round_trip() {
         })
         .expect("provider_items 應含三項");
     // Debug 不得印出項目內容（含 encrypted_content）
-    let s = format!("{:?}", provider_items);
+    let s = format!("{:?}", generated.thinking);
     assert!(!s.contains("ENC-SENTINEL-1"), "Debug 不得印出項目內容：{s}");
 }
 
@@ -423,7 +423,13 @@ async fn second_request_sends_provider_items() {
     assert_eq!(input[0].get("role").and_then(Value::as_str), Some("user"));
     // input[1] = reasoning（與範例的 item 相同，含 encrypted_content）
     let reasoning_item = serde_json::from_str::<Value>(
-        TOOLS_FIXTURE.lines().find(|l| l.contains("\"type\":\"reasoning\"")).unwrap(),
+        TOOLS_FIXTURE
+            .lines()
+            .find(|l| {
+                l.contains("\"type\":\"response.output_item.done\"")
+                    && l.contains("\"type\":\"reasoning\"")
+            })
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(
@@ -552,21 +558,23 @@ async fn four_end_types() {
     assert_eq!(generated.text, "");
     assert_eq!(generated.tool_calls.len(), 0);
 
-    // failed：錯誤。
+    // failed：錯誤（重試耗盡）。
     let failed: Vec<Value> = vec![
         created.clone(),
         serde_json::from_str(ENDINGS_FIXTURE.lines().nth(2).unwrap()).unwrap(),
     ];
-    let stub = start_stub(vec![Act::Sse(failed)]).await;
+    let stub = start_stub(vec![Act::Sse(failed); 12]).await;
     let err = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap_err();
-    assert!(err.to_string().contains("api_error"), "失敗應轉 api_error：{err}");
+    let s = format!("{err:#}");
+    assert!(s.contains("api_error"), "失敗應轉 api_error：{s}");
 
-    // 沒有結束事件就斷線：上層會回錯誤。
-    let stub = start_stub(vec![Act::Sse(vec![created.clone()])]).await;
+    // 沒有結束事件就斷線：上層會回錯誤（重試耗盡）。
+    let stub = start_stub(vec![Act::Sse(vec![created.clone()]); 12]).await;
     let err = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap_err();
+    let s = format!("{err:#}");
     assert!(
-        err.to_string().contains("stream ended before message_stop"),
-        "斷線錯誤：{err}"
+        s.contains("stream ended before message_stop"),
+        "斷線錯誤：{s}"
     );
 }
 
@@ -617,14 +625,16 @@ async fn whole_json_and_refusal_and_top_level_error() {
     assert_eq!(generated.text, "整份 JSON");
 
     // 拒絕：response.refusal.delta 當作文字，停止原因 refusal。
-    let refusal_events: Vec<Value> = ENDINGS_FIXTURE.lines()
+    let mut refusal_events: Vec<Value> = ENDINGS_FIXTURE.lines()
         .filter(|l| !l.trim().is_empty())
         .filter_map(|l| serde_json::from_str(l).ok())
         .filter(|v: &Value| v.get("type").and_then(|t| t.as_str()) == Some("response.refusal.delta"))
         .collect();
+    refusal_events.push(json!({"type": "response.completed", "response": {"id": "r1", "model": "m1", "status": "completed", "output": [], "usage": null}}));
     let stub = start_stub(vec![Act::Sse(refusal_events)]).await;
     let generated = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap();
     assert_eq!(generated.text, "I cannot help with that");
+    assert!(generated.tool_calls.is_empty(), "拒絕時不應有工具呼叫：{:?}", generated.tool_calls);
 
     // 最上層 error 事件（code/message 在事件最上層）：rate_limit_exceeded → rate_limit_error。
     let err_events: Vec<Value> = ENDINGS_FIXTURE.lines()
@@ -632,9 +642,10 @@ async fn whole_json_and_refusal_and_top_level_error() {
         .filter_map(|l| serde_json::from_str(l).ok())
         .filter(|v: &Value| v.get("type").and_then(|t| t.as_str()) == Some("error"))
         .collect();
-    let stub = start_stub(vec![Act::Sse(err_events)]).await;
+    let stub = start_stub(vec![Act::Sse(err_events); 12]).await;
     let err = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap_err();
-    assert!(err.to_string().contains("rate_limit_error"), "須轉 rate_limit_error：{err}");
+    let s = format!("{err:#}");
+    assert!(s.contains("rate_limit_error"), "須轉 rate_limit_error：{s}");
 }
 
 #[tokio::test]
