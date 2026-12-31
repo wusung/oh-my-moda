@@ -98,10 +98,11 @@ check("a1", cab["install_rc"] == 0 and cab["rc"] == 0 and "STUB-DONE" in cab["ou
       and re.search(r"Loaded 1 plugin\(s\) from %s" % re.escape(PDA), cab["err"]),
       "撞名時 --plugin-dir 外掛 A 被載入（Loaded 1 plugin(s) from A）、rc=0、有回覆；採用 A 的依據為 A 的載入訊息：" + dbg(cab["err"]),
       "rc=%s out=%s err=%s" % (cab["rc"], one(cab["out"], 200), dbg(cab["err"])))
-check("b1", re.search(r"Warning: 外掛 '%s' 的技能 'qadup' 已由其他外掛載入，略過自動載入" % Bn, cab["err"]) is not None,
+# REQ-311 FR-311-03：技能同名只略過衝突的技能，不得略過整個外掛（B 仍載入，但衝突的唯一技能不計入＝0 個元件；對照 c1 無撞名為 1 個元件）。
+check("b1", re.search(r"Warning: plugin \"%s\": skill 'qadup' is already loaded, skipped" % Bn, cab["err"]) is not None,
       "registry 外掛 B 的同名技能被略過並警告：" + dbg(cab["err"]), "未見略過警告：" + dbg(cab["err"]))
-check("b2", ("已自動載入 '%s'" % cab["regname"]) not in cab["err"],
-      "B 未出現載入訊息（已自動載入）", "B 仍載入：" + dbg(cab["err"]))
+check("b2", ("已自動載入 '%s'（0 個元件" % cab["regname"]) in cab["err"],
+      "B 整個外掛未被略過、同名技能未載入（0 個元件）", "B 載入訊息不符（預期載入且 0 個元件）：" + dbg(cab["err"]))
 blob = "\n".join(r["raw"] for r in cab["reqs"])
 info("b3-caveat", "請求含 'Reply QA-B-qadup'：%s；請求含 'Reply QA-A-qadup'：%s。注意：技能內文本來不寫入模型請求（D-092 判定），此欄位不可用來區分 A、B，僅記錄。" % ("Reply QA-B-qadup" in blob, "Reply QA-A-qadup" in blob))
 # ---- (c) 無撞名：registry 外掛 D（技能 qas2）＋ --plugin-dir 外掛 C（技能 qas1） ----
@@ -111,8 +112,8 @@ run(cc, ["--plugin-dir", PDC])
 info("c-stderr", dbg(cc["err"]))
 check("c1", cc["install_rc"] == 0 and cc["rc"] == 0 and "STUB-DONE" in cc["out"]
       and re.search(r"Loaded 1 plugin\(s\) from %s" % re.escape(PDC), cc["err"])
-      and ("已自動載入 '%s'" % cc["regname"]) in cc["err"]
-      and "略過自動載入" not in cc["err"],
+      and ("已自動載入 '%s'（1 個元件" % cc["regname"]) in cc["err"]
+      and "already loaded" not in cc["err"],
       "無撞名：--plugin-dir（C）與 registry（D）兩者皆載入、無略過警告、rc=0：" + dbg(cc["err"]),
       "rc=%s err=%s" % (cc["rc"], dbg(cc["err"])))
 print("RESULT FAIL=%s" % (",".join(FAIL) or "none"), flush=True)

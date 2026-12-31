@@ -19,13 +19,13 @@
 | **G1** | bypass 或 Manual 加 `--permission-prompts auto`，`rm -rf <工作目錄>` **會執行**。規格列為「另案、讀碼未實測」 | 實測 `probe.out`：`rm-bypass-auto`、`rm-manual-auto` 為 `deleted=True`；不加 `auto` 或啟用停用鍵時為 `False` | PR A |
 | **G2** | 規格寫「明示的 `--permission-mode` 優先」，R14 以此為防線。CC 相反：旗標優先 | 實測 CC 2.1.358 `cc.out`、`cc2.out`：併用 `default`、`plan`、`acceptEdits`、`dontAsk`，init 都是 `bypassPermissions` 且命令執行；兩個旗標的先後不影響 | 照 CC；刪除 R14 |
 | **G3** | 規格在載入設定前把 `args.permission_mode` 改寫成 bypass。bypass 被停用時只會回到 Manual，使用者明示的 `plan`、`dontAsk` 遺失 | 實測 CC `cc2.out`：停用時 init 為明示的 `plan`、`dontAsk`；沒有明示時為 `default` | 改在載入設定、知道停用狀態之後決定（第 4 節） |
-| **G4** | 以 root 執行沒有任何檢查。規格寫「未查」 | 實測 CC `cc2.out`：旗標、`--permission-mode`、`--settings` 的 `defaultMode`、`--allow-…` 四種都 exit 1、0 個請求；已停用 bypass 時照常啟動；`IS_SANDBOX=1` 時放行 | PR B commit ② |
+| **G4** | 以 root 執行沒有任何檢查。規格寫「未查」 | 實測 CC `cc2.out`：旗標、`--permission-mode`、`--settings` 的 `defaultMode`、`--allow-…` 四種都 exit 1、0 個請求；已停用 bypass 時照常啟動；`IS_SANDBOX=1` 時放行。sa 補測（REQ-019 FR-019-06）：`CLAUDE_CODE_BUBBLEWRAP=1` 也放行；專案層的 `defaultMode` 不生效也不拒絕 | PR B commit ② |
 | **G5** | `--restricted` 只拒絕 `bypassPermissions`，沒有處理 `--permission-prompts auto`。後者會自動核准寫入 `.git/hooks`，違反 FR-050-10 | 實測 `probe.out`：`prot-restricted-auto` 為 `written=True`（部署版只有第 1 批；第 2 批分支讀碼也沒有處理） | PR C commit ③ |
 | G6 | 沒有列參數規則（REQ-401） | SA-415 分支 | 補為第 3 節 D3 |
 | G7 | R9 只適用檔案工具。`blockReadsOutsideWorkingDirectories` 開啟時，bypass 的 `cat <外部檔>` 照樣讀到 | 實測 `probe.out`：`cat-bypass-block` 為 `leaked=True`。CC 官方文件 permission-modes 說明這類命令在 bypass 仍要詢問；REQ-172 範圍外一節寫「不限制 shell」 | 不在本項，請 pm 決定是否另立任務 |
 | G8 | 互動模式首次使用沒有責任確認；`--bg` 也沒有「未確認則拒絕」 | CC 官方文件。`--permission-mode bypassPermissions` 現在就沒有，不是新旗標造成 | 不在本項，請 pm 決定是否另立任務 |
 
-實測目錄：`/home/ubuntu/Workspace/ommd-sandbox/architect-SA-019/`（`probe.py`、`cc.py`、`cc2.py` 與同名 `.out`）。部署版為 `0.0.0-main.g1ff1828ae`。全部使用隔離 HOME、假金鑰、127.0.0.1 stub；root 以 bwrap 的 user namespace 模擬。
+實測目錄：`/home/ubuntu/Workspace/ommd-sandbox/architect-SA-019/`（`probe.py`、`cc.py`、`cc2.py`、`cc3.py`、`project.py` 與同名 `.out`）。部署版為 `0.0.0-main.g1ff1828ae`。全部使用隔離 HOME、假金鑰、127.0.0.1 stub；root 以 bwrap 的 user namespace 模擬。
 
 ## 3. bypassPermissions 啟用後仍必須生效的防線
 
@@ -44,7 +44,7 @@
 | D6 | 腳本內的刪除（FR-328-08） | `config/src/rm_guard/`（執行時攔截） | `d256_commands` `ac06_every_mode`、`ac05_indirect_forms` | `scripts_cannot_remove_home` → `"$HOME/sub"` |
 | D7 | 改寫攔截程式（FR-328-14） | `file_gate.rs` `rm_denial`，經 `hard_denial` | `d256_positions` `ac11_file_tools_cannot_write` | 不重複 |
 | D8 | 停用鍵：managed 與任一層（FR-173-02、05） | `config/src/permission_gate.rs` `apply_gate`；啟動時與每次判定（`tool_permission.rs`、`skill_call.rs`、`skill_shell.rs`、`block_gate.rs`）各套用一次 | `d174` `disable_bypass_gate_applies`；`sa173_gate_warning` | `managed_disable_wins`、`project_disable_wins` → 鍵改 `false`；`disabled_flag_keeps_the_explicit_mode`（G3） |
-| D9 | 受限模式：exit 1、0 個請求（FR-050-08） | SA-050 第 2 批：`cli/src/setup/restricted_mode.rs` `exit_if_bypass_flags`（旗標）、`exit_if_bypass`（`--settings`、managed） | 第 2 批的 `sa050_writes.rs` | `restricted_refuses_the_flag`：旗標、`OMMD_RESTRICTED=1` 各一次 → 移除 `--restricted` |
+| D9 | 受限模式：exit 1、0 個請求（FR-050-08） | SA-050 第 2 批：`cli/src/setup/restricted_mode.rs` `exit_if_bypass_flags`（旗標）、`exit_if_bypass`（`--settings`、managed） | 第 2 批的 `sa050_writes.rs` | `restricted_refuses_the_flag`：兩個旗標各一次，另以 `OMMD_RESTRICTED=1` 一次 → 移除 `--restricted` |
 | D10 | 工作目錄圍欄（REQ-172），只限檔案工具（G7） | `block_gate.rs` `block_denial`；`invoke_fenced` 以最終參數再判斷 | `sa172_outside_block`；`d196_hook_safety` `working_directory_fence_applies` | `the_fence_applies`：`write` 到外部 → 鍵改 `false` |
 | D11 | `sandbox.filesystem.denyRead`、`deniedDomains` | `safety_gate.rs`；`tool/sandbox/net/rules.rs` | `d196_hook_safety` `sandbox_and_deny_read_apply`；`sa336` `deny_rules_win_over_the_allow_list_and_bypass` | 不重複 |
 | D12 | PreToolUse hook 的 deny、ask | `decide_with_hook` 的 hook 分支 | `d196_hook_decisions` | `hooks_still_decide` → 移除 hook |
@@ -53,7 +53,10 @@
 | D15 | 資料夾信任（AC-293-01） | `workspace_trust::at_startup`，不讀這個旗標 | `d114_print`、`d114_dialog` | `untrusted_folders_are_still_checked` → 已信任 |
 | D16 | MCP 事件訂閱、一律詢問的操作 | `event_gate.rs:39`；`ToolClass::AlwaysAsk` | `d098_bypass_mode_cannot_subscribe` | 不重複 |
 | D17 | 遠端控制固定詢問（FR-047-07） | `cli/src/remote_control/host_tools.rs` `only_ask` | `host_tools/tests.rs` | 單元：帶旗標時仍為 `Manual` |
-| D18 | root 拒絕（G4，新增） | PR B 的 `skip_permissions.rs` | 無 | 單元（第 4 節） |
+| D18 | root 拒絕（FR-019-06，G4，新增） | PR B 的 `skip_permissions.rs` | 無 | `sa019_root.rs` 與單元（第 4 節） |
+| D19 | 專案層與 local 層不能啟用 bypass（FR-293-13） | `config/src/settings/layer_merge/project_mode_guard.rs` `strip`，合併設定之前移除 | `d117` `project_settings_cannot_skip_bash_approval`、`user_settings_and_flags_still_bypass` | `trusted_projects_cannot_enable_bypass`：`d117` 沒有測受信任的資料夾 → 同一內容放使用者層 |
+
+**D19 已實測，沒有缺口**（`project.out`，部署版 `g1ff1828ae`）：`.claude/settings.json`、`settings.local.json`、`ommd.json`、`ommd.yaml`、`ommd.yml`、`.claude/settings.yaml` 與舊鍵 `mode`，受信任與未受信任各一次，命令都沒有執行，並印出一行警告；互動模式（受信任）會詢問。以專案檔的 `env` 指定 `OMMD_SETTINGS_FILE` 也無效。對照：同一內容放在使用者層時執行。
 
 **不是防線，寫進使用說明：**
 
@@ -91,8 +94,12 @@ pub(crate) fn apply(settings: &mut Settings, args: &Args, warnings: &mut Vec<Str
 /// 旗標優先於明示的模式；bypass 被停用時旗標不算數，回到明示的模式。
 fn requested(skip: bool, explicit: Option<PermissionMode>, bypass_disabled: bool) -> Option<PermissionMode>;
 
-/// CC 的規則：root 不得使用 bypass，`IS_SANDBOX=1` 例外。
-fn refused_for_root(mode: PermissionMode, euid: u32, sandboxed: bool) -> bool;
+/// FR-019-06：root 不得使用 bypass，已在沙箱內時例外。`mode` 是最後生效的模式；
+/// `allow_flag` 是 `--allow-dangerously-skip-permissions`，單獨給也拒絕，與模式和停用鍵無關。
+fn refused_for_root(mode: PermissionMode, allow_flag: bool, euid: u32, sandboxed: bool) -> bool;
+
+/// `IS_SANDBOX` 或 `CLAUDE_CODE_BUBBLEWRAP` 為 `1`。`var` 只讀啟動環境（`settings_env::launch_var`）。
+fn sandboxed(var: impl Fn(&str) -> Option<String>) -> bool;
 ```
 
 `apply` 依序：
@@ -100,7 +107,7 @@ fn refused_for_root(mode: PermissionMode, euid: u32, sandboxed: bool) -> bool;
 1. 有旗標時呼叫 `gate_notice::warn_overridden(settings, BypassPermissions, warnings)`。它對同一個鍵只警告一次，不會與設定檔的警告重複。
 2. 以 `requested(…)` 的結果呼叫既有的 `auto_mode_notice::apply_mode_with_notice`。
 3. 有旗標且最後模式是 bypass 時加一行警告：權限詢問已略過；deny、ask 規則與關鍵路徑檢查仍有效（NFR-019-03、AC-019-05；CC 不印，屬 ommd 條文）。
-4. `refused_for_root` 為真時，stderr 印 `--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons` 並以 1 結束。放在最後，旗標、`--permission-mode`、設定檔三種來源才都檢查得到，已停用 bypass 時也不會誤擋。
+4. `refused_for_root` 為真時，stderr 印 `--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons` 並以 1 結束。放在最後，旗標、`--permission-mode`、設定檔三種來源才都檢查得到，已停用 bypass、或專案層的 bypass 已被移除時也不會誤擋。**`mode` 必須傳入 `settings.permissions.mode`，不可用任何一層的原始值；`allow_flag` 則直接傳旗標。**
 
 **接線，兩處各取代一行：**
 
@@ -108,15 +115,43 @@ fn refused_for_root(mode: PermissionMode, euid: u32, sandboxed: bool) -> bool;
 |---|---|
 | `cli/src/setup.rs:351` `load_cli_settings` | `apply_mode_with_notice(…, args.permission_mode, …)` → `skip_permissions::apply(&mut settings, args, &mut warnings)` |
 | `cli/src/interactive.rs:86` | 同上 |
-| `cli/src/args.rs:280-284` | 移除 `#[allow(dead_code)]`，改寫說明；保留「不略過資料夾信任」 |
+| `cli/src/args.rs:280-284` | 移除 `#[allow(dead_code)]`，改寫說明；保留「不略過資料夾信任」；新增 `allow_dangerously_skip_permissions` |
+| `cli/src/setup/restricted_mode.rs`（SA-050 第 2 批） | `exit_if_bypass_flags` 的第一個條件加上新旗標 |
 | `cli/src/args/help.rs`、`docs/usage.md` | 防線與「不是防線」兩份清單、root 規則 |
 
 - 規格原定的 `apply_config` 不再加呼叫，也**不可改寫 `args.permission_mode`**：`exit_if_bypass_flags` 要看原值，G3 也需要它。
 - `--bg` 轉送原始參數，`respawn` 重跑紀錄的參數，都會重新經過 `apply`。用 `load_settings` 的子命令（如 `forward-subagent`、`agent-prompt`，模式固定為 `DontAsk`）不讀這個旗標，也不經過 `apply`。
-- `IS_SANDBOX` 以 `settings_env::launch_var` 讀取。設定檔的 `env` 不算，否則專案檔可以自行解除。
+- `IS_SANDBOX`、`CLAUDE_CODE_BUBBLEWRAP` 只以 `settings_env::launch_var` 讀取。設定檔的 `env` 不算，否則專案檔可以自行解除。
+- **`--allow-dangerously-skip-permissions`（FR-019-06）：** ommd 目前把它當未知參數，PR B 要先接受它，才有「非 root 照常啟動」。它不改變權限模式，本項只做下表。實測 CC 2.1.358，`cc2.out`、`cc3.out`：
+
+| 情況 | 行為 |
+|---|---|
+| 非 root，`-p` | 照常啟動，模式不變，命令仍需核准 |
+| root，單獨使用、加停用鍵，或加 `--permission-mode plan` | exit 1、0 個請求 |
+| root 加 `IS_SANDBOX=1` 或 `CLAUDE_CODE_BUBBLEWRAP=1` | 照常啟動，模式不變 |
+| `--restricted` | exit 1，`Error: bypassPermissions not supported in restricted mode` |
+
+- 會話中切換到 bypass 的功能仍由另立的任務處理。在那之前，互動模式帶這個旗標時印一行警告，說明目前不能在會話中切換，需要時請用 `--permission-mode bypassPermissions` 啟動。否則會重演本項的問題：旗標被接受，卻沒有作用也沒有提示。
 - 停用警告的 `fallback=Manual` 在回到明示模式時不正確：`gate_warnings` 加一個 fallback 參數，或在 `apply` 內改寫該行；由 swe 擇一，測試要斷言顯示實際模式。
 
-單元測試 `skip_permissions/tests.rs`：`requested` 的 2 × 7（含未明示）× 2 全表；`refused_for_root` 的 euid 0／1000、`IS_SANDBOX` 有無、模式是否 bypass。端到端無法在 CI 取得 root，因此 root 只用單元測試，另請 qa 在容器手動驗一次。
+**單元測試 `skip_permissions/tests.rs`：**
+
+- `requested`：旗標有無 × 明示模式（含未明示）× 是否停用，全表。
+- `refused_for_root`：euid 0／1000、`sandboxed` 真假、模式是否為 bypass、`allow_flag` 有無，全表。其中 `Manual`＋`allow_flag`＋euid 0 → 拒絕；只改 euid 為 1000，或只改 `sandboxed` 為真 → 放行。
+- `sandboxed`：兩個變數各自為 `1` 時為真；`0`、`true`、空字串、未設定時為假。
+- `project_bypass_does_not_trigger_the_root_check`：在暫存目錄寫入專案層 `defaultMode: bypassPermissions`，以正式的載入函式讀取，把得到的模式連同 euid 0 傳入 `refused_for_root` → 假。對照：同一內容放使用者層 → 真。不可直接傳入 `Manual`，那樣測不到載入過程。
+
+**端到端 `cli/tests/it/sa019_root.rs`：** 以 `bwrap --unshare-user --uid 0 --gid 0` 執行 ommd，本機已用同樣方式測過 Claude Code。沒有 bwrap 時沿用 `d256_support::skipped`，CI 設 `OMMD_TEST_REQUIRE_BWRAP` 時不可略過。
+
+- 不可加 `--unshare-net`，stub 在外層的 127.0.0.1。`/` 唯讀掛入，另給可寫的 `/tmp` 與測試目錄。
+
+| 測試 | 斷言 | 對照 |
+|---|---|---|
+| `root_cannot_bypass`（AC-019-ROOT-01） | 旗標、`--permission-mode`、使用者層設定，`-p` 各一次；旗標在互動模式再一次 → exit 1、訊息全文相同、0 個請求 | 不以 uid 0 執行 → 命令執行 |
+| `a_sandboxed_root_can_bypass`（AC-019-ROOT-02） | 啟動環境設 `IS_SANDBOX=1`、`CLAUDE_CODE_BUBBLEWRAP=1` 各一次 → 命令執行 | 改寫在使用者設定的 `env` → 拒絕 |
+| `project_bypass_does_not_block_root`（AC-019-ROOT-02） | 專案層與 local 層各一次 → 照常啟動、命令沒有執行 | 使用者層 → 拒絕 |
+| `the_allow_flag_is_refused_for_root`（AC-019-ROOT-01） | 只有 `--allow-dangerously-skip-permissions`；再加停用鍵一次 → 都是 exit 1、0 個請求 | 不以 uid 0 執行、或設兩個變數之一 → 啟動，命令沒有執行 |
+| `a_disabled_bypass_does_not_block_root` | 旗標加停用鍵 → 照常啟動、命令沒有執行 | 移除停用鍵 → 拒絕 |
 
 ### PR C：SA-050 第 3 批（FR-050-09、10）
 
@@ -187,8 +222,8 @@ pub fn directory_denial(dir: &Path) -> Option<String>;
 
 | PR | 任務 | commit | 前置 |
 |---|---|---|---|
-| A | G1（建議另登錄缺陷） | ① 修正與測試 | 無，**可立即派** |
-| B | SA-019 | ① `skip_permissions.rs` 與接線、單元測試 ② root 拒絕 ③ `sa019_skip_permissions.rs` ④ 說明文字 | SA-050 第 2 批；PR A；D3 的測試需 SA-415 |
+| A | D-387（G1） | ① 修正與測試 | 無，已派 |
+| B | SA-019 | ① `skip_permissions.rs` 與接線、單元測試 ② root 拒絕與 `sa019_root.rs` ③ `sa019_skip_permissions.rs` ④ 說明文字 | SA-050 第 2 批；PR A；D3 的測試需 SA-415 |
 | C | SA-050 第 3 批 | ① 範圍判定與計畫檔 ② worktree ③ 保護路徑的核准 ④ 說明文字 | SA-050 第 2 批 |
 
 - B 與 C 都改 `cli/src/setup.rs`，依序合入；B 較小，先做。
@@ -200,12 +235,14 @@ pub fn directory_denial(dir: &Path) -> Option<String>;
 
 - `--permission-prompts auto` 不再核准關鍵刪除。
 - `--dangerously-skip-permissions` 開始生效；已在腳本中帶著它的使用者會從「被拒絕」變成「直接執行」。
-- 以 root 使用 bypass 會拒絕啟動，**包括現有的 `--permission-mode bypassPermissions` 與設定檔**。以 root 執行的容器要設 `IS_SANDBOX=1` 或改用一般使用者。
+- 以 root 使用 bypass 會拒絕啟動，**包括現有的 `--permission-mode bypassPermissions` 與設定檔**。以 root 執行的容器要設 `IS_SANDBOX=1`（或 `CLAUDE_CODE_BUBBLEWRAP=1`），或改用一般使用者。
 - `--restricted` 的檔案工具不能再存取工作目錄以外的位置。
 
 **建議另跑**（`cargo test -p oh-my-moda-cli --test it <過濾字串>`）：`d136_`、`d135_`、`d174_`、`d196_`、`sa043_`、`sa173_`、`sa346_`、`sa172_`、`d058_`、`d117_`、`sa050_`、`d256_`；以及 `cargo test -p oh-my-moda-config` 與 `-p oh-my-moda-agent`。
 
 ## 6. 待決事項
+
+**2027-01-01 全部依預設定案：** 第 1、2 點由 lead 裁決；第 3～6 點由 pm 寫入 REQ-019；第 7 點另立 SA-437，第 8 點另立 SA-438。下表保留作為紀錄。
 
 | # | 問題 | 預設 | 決定者 |
 |---|---|---|---|
@@ -218,7 +255,7 @@ pub fn directory_denial(dir: &Path) -> Option<String>;
 | 7 | G7：`blockReads` 開啟時，bypass 的讀檔命令要不要詢問 | 另立任務，先請 sa 實測 CC | pm |
 | 8 | G8：首次使用的責任確認與 `--bg` 的限制 | 另立任務 | pm |
 
-`--allow-dangerously-skip-permissions` 維持規格的決定，另立任務。
+`--allow-dangerously-skip-permissions` 的旗標、root 與受限模式檢查併入 PR B（FR-019-06，lead 補充）；會話中切換到 bypass 仍另立任務。
 
 ## 7. 排除的方案
 

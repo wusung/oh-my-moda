@@ -111,9 +111,15 @@ def t4():
     ANSWER["p1"] = plan(lambda sp, r: [wr(sp + "/a.txt", "one"), ("edit", {"path": sp + "/a.txt", "old_string": "one", "new_string": "two"}), ("read", {"path": sp + "/a.txt"})])
     c.start("--permission-mode", "manual"); ok = c.say(); r1 = res(c); sp = sp_of(c.reqs[-1]); s1 = c.screen()
     ANSWER["p1"] = plan(lambda sp, r: [wr(out)])
-    c.n += 1; c.key("GO-2"); asked = c.wait(ASK, 10); c.tm("send-keys", "-t", c.tag, "-l", "2"); c.wait(r"STUB-DONE[\s\S]*STUB-DONE", 10); r2 = res(c); c.quit()
-    check("4", ok and len(r1) == 3 and not any(x[1] for x in r1) and cat(sp + "/a.txt") == "two" and not re.search(ASK, s1) and asked and len(r2) == 1 and r2[0][1] and cat(out) == "ORIG",
-          "manual 互動：scratchpad 內 write／edit／read 不詢問（出現詢問=%s，a.txt=%s）%s ‖ 改成 cwd 外非 scratchpad 路徑：出現詢問=%s，答 n 後 %s，檔案=%s" % (bool(re.search(ASK, s1)), cat(sp + "/a.txt"), show(r1), asked, show(r2), cat(out)))
+    c.n += 1; c.key("GO-2"); asked = c.wait(ASK, 10) and c.wait(r"\d\. No\b", 5)
+    if asked:   # No 的編號依選單項數而異（REQ-316 FR-316-08）；選 No 中斷回合（FR-316-23），再送一則訊息才看得到該呼叫的結果
+        c.tm("send-keys", "-t", c.tag, "-l", re.findall(r"(\d)\. No\b", c.screen())[-1]); time.sleep(1)
+        ANSWER["p1"] = lambda r: {"text": "STUB-DONE"}; c.key("GO-3"); c.wait(r"STUB-DONE[\s\S]*STUB-DONE", 10)
+    msgs = [b for m in (c.reqs[-1]["req"]["messages"] if c.reqs else []) if isinstance(m["content"], list) for b in m["content"]]
+    ids = {b["id"] for b in msgs if b.get("type") == "tool_use" and (b.get("input") or {}).get("path") == out}
+    r2 = [("write", bool(b.get("is_error")), text_of(b.get("content")), None) for b in msgs if b.get("type") == "tool_result" and b["tool_use_id"] in ids]; c.quit()
+    check("4", ok and len(r1) == 3 and not any(x[1] for x in r1) and cat(sp + "/a.txt") == "two" and not re.search(ASK, s1) and asked and len(r2) == 1 and r2[0][1] and "not executed" in r2[0][2] and cat(out) == "ORIG",
+          "manual 互動：scratchpad 內 write／edit／read 不詢問（出現詢問=%s，a.txt=%s）%s ‖ 改成 cwd 外非 scratchpad 路徑：出現詢問=%s，選 No 後 %s，檔案=%s" % (bool(re.search(ASK, s1)), cat(sp + "/a.txt"), show(r1), asked, show(r2), cat(out)))
     q = S("p2"); o2 = q.d + "/other.txt"; ANSWER["p2"] = plan(lambda sp, r: [wr(sp + "/a.txt"), wr(o2)]); q.run("-p", "GO-1"); r3 = res(q)
     check("4b", len(r3) == 2 and not r3[0][1] and r3[1][1] and not os.path.exists(o2), "-p 預設權限：scratchpad 內／外 write：%s；外部檔存在=%s" % (show(r3), os.path.exists(o2)))
     e = S("p3"); o3 = e.d + "/esc.txt"; ANSWER["p3"] = plan(lambda sp, r: [wr(sp + "/../../../../../esc.txt")]); e.run("-p", "GO-1"); r4 = res(e)
@@ -203,15 +209,21 @@ def t11():
     rows, ok = [], True
     for tag, tui in (("b1", 0), ("b2", 1)):
         c = S(tag, project=hooks(ROOT + "/" + tag), env={"OMMD_DEBUG": "1"}); fromenv = lambda r: re.search(r"SP=\[(.*?)\]", r[0][2]).group(1) if r else ""
-        ANSWER[tag] = plan(lambda sp, r: [ENVCMD, wr(fromenv(r) + "/a.txt")])
+        # --bare 只有 Bash／Read／Edit 工具（REQ-021 AC-021-05），以 read＋edit 驗豁免；檔案由測試端先建立
+        def calls(sp, r, fromenv=fromenv):
+            p = fromenv(r) + "/a.txt" if r else ""
+            if len(r) == 1 and os.path.isdir(os.path.dirname(p)): put(p, "OLD")
+            return [ENVCMD, ("read", {"path": p}), ("edit", {"path": p, "old_string": "OLD", "new_string": "NEW"})]
+        ANSWER[tag] = plan(calls)
         a = ("--bare", "--permission-mode", "manual")
         if tui:
             c.start(*a); c.key("GO-1"); c.wait(ASK, 10); asked_scr = c.screen(); c.tm("send-keys", "-t", c.tag, "-l", "1"); c.wait("STUB-DONE", 10); scr = c.screen(); asks = len(re.findall(ASK, asked_scr)); time.sleep(.5); c.quit()   # 選 Yes（數字鍵 1）；詢問次數取回答前的畫面
         else:
             put(c.proj + "/.claude/settings.json", dict(hooks(c.d), permissions={"allow": ["Bash(echo:*)", "Bash"]})); c.run(*a, "-p", "GO-1"); scr, asks = c.err, 1
         p = pads(c.root); r = res(c); y = sysp(c.reqs[0]) if c.reqs else "scratchpad"; pre = [h.get("scratchpad_dir") for h in hook(c, "PreToolUse")]
-        g = len(p) == 1 and len(r) == 2 and "SP=[%s]" % p[0] in r[0][2] and not r[1][1] and asks == 1 and cat(p[0] + "/a.txt") == "NEW" and pre == [p[0]] * 2 and "scratchpad" not in y.lower() and len(y) > 200 and p[0] in scr.replace("\n", "")
-        ok &= g; rows.append("%s：目錄=%s、%s、詢問次數=%d（只有 bash）、hook scratchpad_dir=%s、debug 印出路徑=%s、system prompt（%d 字）含 scratchpad 字樣=%s" % ("互動" if tui else "-p", p, show(r), asks if tui else 0, [x == (p or [0])[0] for x in pre], bool(p) and p[0] in scr.replace("\n", ""), len(y), "scratchpad" in y.lower()))
+        # bare 停用 hooks（REQ-197 FR-197-03 2026-12-20 註、REQ-021 AC-021-01）故 pre 應為空；精簡 system prompt 含 CWD:／Date:（FR-021-08）
+        g = len(p) == 1 and len(r) == 3 and "SP=[%s]" % p[0] in r[0][2] and not r[1][1] and not r[2][1] and asks == 1 and cat(p[0] + "/a.txt") == "NEW" and pre == [] and "scratchpad" not in y.lower() and "CWD:" in y and "Date:" in y and p[0] in scr.replace("\n", "")
+        ok &= g; rows.append("%s：目錄=%s、%s、詢問次數=%d（只有 bash）、hook 執行次數=%d、debug 印出路徑=%s、system prompt（%d 字）含 scratchpad 字樣=%s" % ("互動" if tui else "-p", p, show(r), asks if tui else 0, len(pre), bool(p) and p[0] in scr.replace("\n", ""), len(y), "scratchpad" in y.lower()))
     check("11", ok, "--bare " + " ‖ ".join(rows))
 
 par([t12, t3, t4, tfr, t5, t6, t7, t8, t9, t11], 4)

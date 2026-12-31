@@ -22,8 +22,8 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 | 2 | Write | 寫入或建立檔案 | `file_path` (string, required)；`content` (string, required) | fs:write | 是（預設停用，REQ-204） | 無 | 已實作，但缺 read-before-overwrite（TOOLS-PARITY #3） | 缺口 |
 | 3 | Edit | 編輯現有檔案（str_replace） | `file_path` (string, required)；`old_string` (string, required)；`new_string` (string, required)；`replace_all` (boolean, optional, default false) | fs:write | 是（預設停用，REQ-204） | 無 | 已實作，但缺 replace_all 及 read-before-edit（TOOLS-PARITY #2） | 缺口 |
 | 4 | Bash | 執行系統指令 | `command` (string, required)；`description` (string, optional)；`timeout` (number, optional)；`restart` (boolean, optional) | shell:exec（子權限 read/write/exec/network） | 是（預設保留，REQ-204 FR-204-03） | 無（部分 shell 內建命令行為隨平台差異；PowerShell 只在 Windows） | 已實作，但缺 timeout/run_in_background/description（TOOLS-PARITY #4） | 缺口 |
-| 5 | Glob | 檔案路徑匹配搜尋 | `pattern` (string, required)；`path` (string, optional) | fs:read | 是（預設停用，REQ-204） | 無 | 已實作，但缺 path/sort/limit 且未遵照 gitignore（TOOLS-PARITY #5） | 缺口 |
-| 6 | Grep | 檔案內容搜尋 | `pattern` (string, required)；`path` (string, optional)；`include` (string, optional)；`exclude` (string, optional)；`head_limit` (number, optional)；`offset` (number, optional)；`multiline` (boolean, optional)；`output_mode` (string, optional) | fs:read | 是（預設停用，REQ-204） | 無 | 已實作，但缺幾乎所有旗標且未顯示行號（TOOLS-PARITY #6） | 缺口 |
+| 5 | Glob | 檔案路徑匹配搜尋 | `pattern` (string, required)；`path` (string, optional) | fs:read | 是（預設停用，REQ-204） | 無 | 已實作，但缺 path 與 100 筆上限（TOOLS-PARITY #5；`sort`／`limit`／gitignore 經實測 CC 沒有） | 缺口 |
+| 6 | Grep | 檔案內容搜尋 | `pattern` (string, required)；`path` (string, optional)；`glob` (string, optional)；`type` (string, optional)；`-A`／`-B`／`-C`／`context` (number, optional)；`-n`／`-i`／`-o` (boolean, optional)；`head_limit` (number, optional)；`offset` (number, optional)；`multiline` (boolean, optional)；`output_mode` (string, optional) | fs:read | 是（預設停用，REQ-204） | 無 | 已實作，但缺幾乎所有旗標且未顯示行號（TOOLS-PARITY #6） | 缺口 |
 | 7 | WebFetch | 從網路擷取網頁內容 | `url` (string, required)；`prompt` (string, optional) | network | 是（預設停用，REQ-204 OQ-1） | 無 | 已實作，但 -p 模式未註冊，互動模式缺 prompt／快取／網域允封列（TOOLS-PARITY #7） | 缺口 |
 | 8 | TodoWrite | 任務追蹤（建立／更新待辦清單） | `todos` (array, required) of `{content, status, priority}` | none | 是（預設停用，REQ-204） | 無 | 未實作（Agent tool 為 placeholder，TOOLS-PARITY #8） | 缺口 |
 | 9 | NotebookEdit | 編輯 Jupyter Notebook 儲存格 | `notebook_path` (string, required)；cell 操作參數（依官方定義） | fs:write | 是（預設停用，REQ-204） | 無 | 未實作（TOOLS-PARITY #9） | 缺口 |
@@ -49,7 +49,7 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 2. Edit 缺少 replace_all 旗標，且未執行 read-before-edit 安全檢查（高優先）。
 3. Write 未執行 read-before-overwrite 檢查（中優先）。
 4. Bash 缺少 timeout、run_in_background、description 參數，timeout 僅由環境變數控制（中優先）。
-5. Glob 缺少 path、sort（依 mtime）、limit 參數，且未遵照 gitignore（中優先）。
+5. Glob 缺少 path 參數、依 mtime 排序與 100 筆上限（中優先；CC 無 sort／limit 參數、不遵照 gitignore）。
 6. Grep 缺少幾乎所有旗標（-A/-B/-C/-i/--glob/--type/output_mode/head_limit/offset/multiline），且未顯示行號（高優先）。
 7. WebFetch 在 -p 模式下未註冊，互動模式下缺少 prompt、快取、網域允封列等功能（中優先）。
 8. Agent tool 僅為 placeholder，不會實際產生子代理（高優先）。
@@ -84,12 +84,12 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 ### 5.2 Write — 寫入前讀取檢查（對齊 TOOLS-PARITY #3）
 
 **FR-250-02-01**（D-338）：Write 覆寫既有檔案前，本會話須讀過該檔（規則同 FR-250-03-04）；不符時回錯誤、檔案不變。建立新檔不受限。Jupyter notebook 與只讀到 `PARTIAL view` 的檔案，任何模型都須先完整讀取。
-**FR-250-02-02**：Write 支援建立新檔與覆寫既有檔；父目錄不存在時回傳明確錯誤。
+**FR-250-02-02**：Write 支援建立新檔與覆寫既有檔；父目錄不存在時自動建立（照 CC 2.1.358 實測）。
 **FR-250-02-03**：Write 行為與 Claude Code 一致：內容原樣寫入，不自動轉換編碼（UTF-8 預設）。
 
 **AC-250-02-01**：覆寫本會話沒讀過的既有檔案（依 FR-250-03-04 須先讀的模型）→ 錯誤、內容不變。對照：先 `Read` 再寫 → 成功。
 **AC-250-02-02**：寫入新檔成功，`cat` 內容與寫入一致。
-**AC-250-02-03**：父目錄不存在 → 明確錯誤，不 panic。
+**AC-250-02-03**：父目錄不存在（`a/b/c.txt`）→ 建立目錄與檔案、回成功。
 
 ### 5.3 Edit — replace_all 與 read-before-edit（對齊 TOOLS-PARITY #2）
 
@@ -113,33 +113,48 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 
 ### 5.4 Bash — timeout／run_in_background／description（對齊 TOOLS-PARITY #4）
 
-**FR-250-04-01**：Bash 支援 `timeout` 參數（秒），超時則終止並回傳錯誤；timeout 亦可由環境變數控制，參數優先。
+**FR-250-04-01**：Bash 的 `timeout` 單位為**毫秒**（照 CC）：前景預設 120000、上限 600000；`BASH_DEFAULT_TIMEOUT_MS`、`BASH_MAX_TIMEOUT_MS` 可改，超過上限的值壓到上限、不報錯。前景到時**移入背景**並回報 `Command did not complete within its <n>s timeout and was moved to the background (ID: …)`；`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 時改為終止（`Exit code 143`、`Command timed out after <n>s`）。`run_in_background: true` 時 `timeout` 是背景執行上限；預設與最大值依 REQ-191 FR-191-04（PM 2027-01-01：實測的 600000 是純文字 `-p` 的預設，兩份不衝突）。
 **FR-250-04-02**：Bash 支援 `run_in_background` 參數，長執行指令不阻塞會話。
 **FR-250-04-03**：Bash 支援 `description` 參數，供日誌與顯示用。
 **FR-250-04-04**：Bash 權限分類為 shell:exec，子權限 read/write/exec/network 依 `--disallowedTools`／`permissions.deny` matcher（如 `Bash(git *)`）再縮減（見 REQ-204 FR-204-09；REQ-013／070 未實作時不阻塞本 REQ）。
 
-**AC-250-04-01**：`timeout=5` 執行超長指令 → 5 秒後終止、回傳逾時錯誤，會話繼續。
+**AC-250-04-01**：停用背景任務時 `timeout=5000` 執行超長指令 → 5 秒後終止、回逾時錯誤，會話繼續；`timeout=5` → `after 5ms`。對照：未停用時到時移入背景、指令跑完。
 **AC-250-04-02**：`run_in_background=true` 執行長任務 → 立即回傳，會話不阻塞。
 **AC-250-04-03**：`description` 出現在執行日誌／顯示中。
 
 ### 5.5 Glob — path／sort／limit 與 gitignore（對齊 TOOLS-PARITY #5）
 
 **FR-250-05-01**：Glob 支援 `path` 參數，指定搜尋根目錄（預設 cwd）。
-**FR-250-05-02**：Glob 支援 `sort`（依 mtime）與 `limit` 參數。
-**FR-250-05-03**：Glob 遵照 `.gitignore`（不列出被忽略的檔案），除非顯式繞過。
+**FR-250-05-02**：Glob 參數只有 `pattern`（必填）、`path`（照 CC）；**沒有** `sort`、`limit`（傳入回 `InputValidationError`）。結果固定依修改時間排序（舊的在前），最多 100 筆，超過時附 `(Showing 100 of <n> matching files; … Narrow the pattern or path to see the rest.)`。
+**FR-250-05-03**：Glob 預設**不**遵照 `.gitignore`（被忽略的檔案照列；Grep 才略過）。
 **FR-250-05-04**：Glob 回傳完整檔案路徑清單，與 Claude Code 行為一致。
 
 **AC-250-05-01**：`Glob("*.rs", path="src")` 僅回傳 src 下的 `.rs` 檔。
-**AC-250-05-02**：被 `.gitignore` 忽略的檔案不出現在結果。
-**AC-250-05-03**：`limit=5` 最多回傳 5 個結果。
+**AC-250-05-02**：被 `.gitignore` 忽略的檔案：`Glob` 列出；對照 `Grep` 不搜尋。
+**AC-250-05-03**：150 個符合檔 → 回 100 筆與上述提示；傳 `limit` → `InputValidationError`。
+
+### 5.5.1 CC 2.1.358 工具參數清單（sa 2027-01-01 實測）
+
+證據：`docs/architecture/REQ-250/`（`cc-2.1.358.txt`、`cc-2.1.358-schema.txt`、探針）。三者皆 `additionalProperties: false`。
+
+| 工具 | 參數（型別；必填標 *） | 預設／單位 |
+|---|---|---|
+| Bash | `command`* string；`timeout` number；`description` string；`run_in_background` boolean；`dangerouslyDisableSandbox` boolean | `timeout` 毫秒，見 FR-250-04-01；無 `restart` |
+| Glob | `pattern`* string；`path` string | `path`＝cwd |
+| Grep | `pattern`* string；`path`、`glob`、`type` string；`output_mode` enum（`content`／`files_with_matches`／`count`）；`-A`、`-B`、`-C`、`context`、`head_limit`、`offset` number；`-n`、`-i`、`-o`、`multiline` boolean | `output_mode`＝`files_with_matches`；`-n`＝true；`head_limit`＝250（0＝不限），截斷附 `[Showing results with pagination = limit: 250]`；`offset`＝0 |
+
+- CC 預設工具清單（`-p` 與互動相同）**不含** `Glob`、`Grep`（實測；`cc4-default-tools.txt`、`cc5-tui-tools.txt`）。原因（文件 tools-reference「Glob tool behavior」，未實測替代指令本身）：macOS／Linux／WSL 改由 `Bash` 的 `find`、`grep`（內嵌 `bfs`、`ugrep`）搜尋，權限與 hook 看到的是 `Bash` 呼叫；Windows 仍預設提供。以 `--tools`／`--allowedTools` 指名、移除 `Bash`（`-p --disallowedTools Bash` 實測兩者回來）、或子代理只列它們時恢復。ommd 依 PM 裁決仍預設保留（AC-250-R03）。**PM 裁決（2027-01-01）：ommd 不照做，AC-250-R03 維持（預設含 Glob、Grep）。** 理由：ommd 的 Bash 沒有替代的內建搜尋，移除會讓模型只剩系統指令；sa 查證相符（433b9f348），裁決確定。
+- 文件稱 `CLAUDE_CODE_GLOB_NO_IGNORE=false` 可讓 Glob 遵照 `.gitignore`；本次實測（`false`／`0`／`true`）結果相同、仍列出，**不列需求**。
+- ommd 現況（讀碼）：`bash.rs:96` 前景時限由環境變數以秒設定；`bash.rs:248` `timeout`（毫秒）只對背景有效；`write.rs:31` 參數名為 `path`（CC 為 `file_path`），`write.rs:59` 已自動建父目錄。
+- 未測：前景上限 600000 本身（只以 `BASH_MAX_TIMEOUT_MS` 縮小驗證）、互動模式。
 
 ### 5.6 Grep — 旗標與行號（對齊 TOOLS-PARITY #6）
 
-**FR-250-06-01**：Grep 支援 `-A`/` -B`/`-C` 上下行、`-i` 忽略大小寫、`--glob` 檔案過濾、`--type` 類型過濾、`output_mode`、`head_limit`、`offset`、`multiline`。
+**FR-250-06-01**：Grep 參數與預設照 5.5.1（`head_limit` 預設 250）。
 **FR-250-06-02**：Grep 結果顯示行號，與 Claude Code 一致。
 **FR-250-06-03**：Grep 支援正規表達式模式；無匹配時回傳空結果而非錯誤。
 
-**AC-250-06-01**：`Grep("TODO", path="src", head_limit=10)` 最多回傳 10 筆且每筆含行號。
+**AC-250-06-01**：`Grep("TODO", path="src", output_mode="content", head_limit=10)` 最多回傳 10 筆且每筆含行號。
 **AC-250-06-02**：`-i` 模式不區分大小寫匹配。
 **AC-250-06-03**：無匹配 → 空結果，不 panic。
 
@@ -226,3 +241,4 @@ M2（與 REQ-202／SA-202 同批；實作由 lead 派 moda swe；swe-ommd 不得
 ## 變更紀錄
 - 2026-12-31：D-338：Edit／Write 先讀後改的條文（FR-250-02-01、03-04，AC-250-02-01、03-04）。
 - 2026-12-31：AC-250-R03 依 REQ-016 OQ-3 修訂（PM 裁決 CC-ALLTOOLS）。
+- 2027-01-01：依 CC 2.1.358 實測修訂 FR-250-02-02、04-01、05-02、05-03、06-01 與對應 AC（父目錄自動建立；timeout 毫秒、到時移背景；Glob 無 sort／limit、不遵照 gitignore）。
