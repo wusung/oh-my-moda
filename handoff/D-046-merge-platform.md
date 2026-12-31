@@ -2,23 +2,34 @@
 **PR:** #1061 https://github.com/wusung/oh-my-moda/pull/1061
 **分支：** D-046-swe-20262724
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-046-swe-20262724
-**Head：** 11c75c69305eca888b878b78ff762fca2ce57467
-**標題：** D-046: --session-id 取用不符 task 會話前先唯讀載入、檢查 task 再更新 runs/last_used_unix
-**開立：** task_pr.py 2026-12-31 09:04:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 7a7aa34c25ee5f66c22f08c1f99ec48222e31145
+**標題：** 被拒絕的 --session-id 不再標記為最近使用
+**開立：** task_pr.py 2026-12-31 11:07:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-046：被拒絕的 `--session-id`（及 `--continue`、`--resume`）會話不再留下 runs 累計、last_used_unix 更新的錯誤使用紀錄。
+**Task ID:** D-046
+**分支：** D-046-swe-20262724
 
-變更：
-- crates/oh-my-moda-cli/src/app.rs：新增 `load_checked_and_mark_used`，先唯讀 `read_existing`、再 `require_task_match`（fail-closed，exit 2），task 通過後才 `load_existing` 標記使用過（runs +1、last_used_unix 更新）並 persist；--session-id / --continue / --resume 取用點統一改用；抽出 `apply_name_and_pr`。
-- crates/oh-my-moda-agent/src/cli_session_store.rs：新增 lib 測試驗證 read_existing 不異動檔、load_existing 會標記使用過。
-- CLI 整合測試 d046_session_id_task_mismatch：跨 task exit 2 且 session 檔內容不變；同 task runs 累計。
-- docs/notes/swe/D-046.md：做法與測試結果。
+## 結果
 
-測試結果（QUICK PASS）：
-- quick_test.py test oh-my-moda-agent --lib：1502 passed（run 52874998073）
-- quick_test.py test oh-my-moda-cli d046_：2 passed（run 52875328081）
-- module_lint：MODULE-LINT OK 1557
+`--session-id`、`--continue`、`--resume` 指定的會話若屬於別的工作目錄，會被拒絕（結束碼 2），而且不再被記成「最近使用」。以前雖然拒絕，`runs` 與 `last_used_unix` 仍會更新。
 
-commit：11c75c693
-TASKPR OPEN
+## 改動
+
+- `oh-my-moda-cli/src/app.rs`：先唯讀載入會話、檢查 task，通過後才更新使用紀錄並寫檔。
+- `oh-my-moda-agent/src/cli_session_store/tests.rs`：唯讀載入不改檔、一般載入會標記使用過。
+- `oh-my-moda-cli/tests/it/d046_session_id_task_mismatch.rs`：不同 task 時檔案不變、相同 task 時累計、第一次使用時會建立會話目錄。
+- 筆記：`docs/notes/swe/D-046.md`
+
+## 上次 CI 失敗的原因
+
+- 第一版改寫時漏掉「寫入前先建立會話目錄」，第一次使用就失敗，約 150 項測試因此不過。已在 `118461544` 補回並加測試。
+- 之後 main 有一段時間編譯不過（與本任務無關），已由 PR #1063 修好，本次併入 main。
+
+## 測試（GitHub Actions，`118461544`，oh-my-moda-cli）
+
+`d046_` 3 項（run 52881693840）、`d124_` 16 項（52881957406）、`d235_` 28 項（52882239470）、`d243_` 19 項（52882448897）、`d251_` 13 項（52882694688）、`d311_` 6 項（52882961784）、`d316_` 10 項（52883281769）、`sa040_` 7 項（52883528293）、`sa335_` 10 項（52883823905）、`sa347_` 71 項（52884066306）全部通過。
+
+併入 main 後，本分支的新測試補了 main 新增的 `agent_provider` 欄位（一行），重跑 oh-my-moda-agent 的 `cli_session_store` 單元測試：2 項通過（run 52890492865）。全套測試由本 PR 的 CI 執行。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
