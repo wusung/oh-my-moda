@@ -36,3 +36,5 @@ Commit `6a44e2e5e`：
 - oh-my-moda-config `--lib`：1289 項通過（run 52955168407）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1095 e51db616c9a877c34cbfd9be6b69ff4c40e39f3e（pr_merge.py）
