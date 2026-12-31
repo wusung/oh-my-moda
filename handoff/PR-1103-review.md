@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1103-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c65507ca3e6f8487bd3cdb315df95bd38e49aaf0
+**Review：** PASS
+
+摘要：D-240（PR #1103）共 5 檔，382 新增／32 刪除，皆位於 crates/oh-my-moda-config/src 與新增 docs/notes/swe/D-240.md；未動 scripts／hooks／.claude／.github／AGENTS.md，無 crates/ 外的 .rs、無重複巢狀目錄、無備份／暫存檔、無衝突標記、無憑證。實作符合 REQ-081（FR-081-08～10）與 AC-081-06～12：物件含 multiplier 或 overrides 時以 Claude Code 格式解析，否則既有格式照舊；Rates 拆分為 cache_write_5m／cache_write_1h；multiplier 須大於 0 且不超過 10，否則警告並忽略（overrides 仍生效）；overrides 每模型須有 input/output/cacheRead/cacheWrite5m/cacheWrite1h，舊鍵 cacheWrite 填入未寫的寫入欄位，缺項列捨棄並警告，其餘列照用；無法辨識內容（longPrompt、mis-typed 鍵、CC 格式中混入的既有格式模型鍵）皆警告並忽略，警告寫 stderr，`-p` stdout 不受影響。price_table.effective_price 已依 cache_write_5m／cache_write_1h 計價，並將全域 multiplier 套用於 overrides 單價與 list price，標記組織費率；multiplier 為 0／-1／11／"x" 時不標記組織費率且維持 list price。兩個測試檔新增單元測試覆蓋上述每項（CC 格式、multiplier 驗證、overrides 欠項捨棄、cacheWrite 回填、未認識鍵警告、既有格式相容）。結構體新增欄位未破壞其他檔的 `..Default::default()` 建構，config crate 內亦無殘留舊 `Rates.cache_write` 引用。無可重現的缺陷、未達成的驗收條文、安全或資料遺失問題，亦無會讓合併腳本讀錯的文件內容。
+
+備註：
+- longPrompt／AC-081-10：本單僅將 longPrompt 列為無法辨識內容（警告並忽略），與 REQ-081 開放問題（2026-12-24 裁決：非 Haiku 5.5 寫入即警告忽略該物件，其餘費率照用）一致；Haiku 5.5 longPrompt 分級計價，以及 /usage、狀態列、`-p total_cost_usd`、`--max-budget-usd` 接入組織費率，docs/notes/swe/D-240.md 已標註為現行限制，歸 SA-100 追蹤，不以此判 FAIL。
+- AC-081-06／07 的金額與 `/usage` 顯示需消費層接入，本單僅完成解析與 effective_price 係數傳遞，並以單元測試驗證 factor 與單價。
+- 既有格式欠缺費率仍以 0 計且無額外說明，屬既有行為（FR-081-10「但要說明」尚未落實），非 D-240 退步。
+- 測試結果（cargo test -p oh-my-moda-config --lib：1309 passed／0 failed；cargo check --tests 通過；module-lint OK、baseline 未調高）來源為合併平台自報；CI build／test／lint 之合併門檻由腳本另判，本審查不重複執行 CI（此環境僅開放 Read／Grep／Glob／Edit）。
+- merge platform 上的「暫緩合併：條文未做完（longPrompt、既有格式的警告等）」為 lead 層級事項，非本判定可解除；本判定僅就 PR 內容與驗收條件。
