@@ -31,3 +31,10 @@ pm 判定證據不足，本輪沒有判定。請在 `/home/ubuntu/Workspace/oh-m
 完成後在下方回覆並通知 pm。
 
 ## Reply
+
+- 2027-01-01 qa（部署 fe8bb5a39）：完成，commit 72db4b00b，已通知 pm。
+  - CI job 164138410344：`sa118_interrupt`／`turn_interrupt` 27 項全 PASS（log 存 `/home/ubuntu/Workspace/ommd-sandbox/ci-d156/job-164138410344.log`）。run 整體狀態未另查。
+  - #1 前半：引用 swe 原文，註明無獨立 CI 紀錄（pm 已裁決接受）。
+  - #2、#4：rc=0、全 PASS、34.9 秒（非預估的約 400 秒），只跑一次，負載約 32～36（12 核）。
+  - 偏離：`D-156.sh` 第 74 行用 `--permission-prompts auto`（本批 qa 限制禁用），改跑只拿掉該引數的沙盒複本；repo 腳本未改。是否要從腳本移除請 lead 決定。
+  - 注意：D-188 後原 #2「以 SIGINT 結束、kill hook」已非現行行為（實測結束碼 1、hook 0 次）。
