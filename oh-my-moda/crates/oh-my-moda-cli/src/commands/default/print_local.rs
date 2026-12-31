@@ -33,47 +33,47 @@ pub(super) async fn answer(prompt: &str, agent: &Agent, session: Option<Uuid>) -
     if command.print != PrintKind::Local && command.print != PrintKind::LocalSession {
         return None;
     }
-    let text = match command.name {
+    let (text, err) = match command.name {
         "/context" => {
             let all = prompt.split_whitespace().nth(1) == Some("all");
             // 互動模式的版面含顏色控制碼；`-p` 的輸出給腳本讀，一律去掉。
-            strip_terminal_controls(&context_command::agent_context_output(agent, all))
+            (strip_terminal_controls(&context_command::agent_context_output(agent, all)), false)
         }
-        "/mcp" => mcp::handle(agent),
+        "/mcp" => (mcp::handle(agent), false),
         "/usage" | "/cost" | "/stats" => {
             let window = usage::parse_slash(prompt);
-            usage::report(session, &agent.settings.model_name(), window).await
+            (usage::report(session, &agent.settings.model_name(), window).await, false)
         }
-        "/debug" => print_debug::answer(command.name)?,
+        "/debug" => (print_debug::answer(command.name)?, false),
         "/output-style" => match print_output_style::answer(prompt, agent)? {
-            Ok(text) => text,
-            Err(reason) => reason,
+            Ok(text) => (text, false),
+            Err(reason) => (reason, false),
         },
         "/autocompact" => {
             let path = writable_settings_path();
             let rest = prompt[command.name.len()..].trim();
             let value = if rest.is_empty() { None } else { Some(rest) };
             match autocompact::run_with_path(&path, value.as_deref()) {
-                Ok(text) => text,
-                Err(reason) => reason,
+                Ok(text) => (text, false),
+                Err(reason) => (reason, false),
             }
         }
         "/recap" => {
             let store = SessionStore::with_default_dir();
             match session {
-                Some(id) => recap::generate_summary_for_session(&store, &id),
-                None => "尚無可摘要的會話。".to_string(),
+                Some(id) => (recap::generate_summary_for_session(&store, &id), false),
+                None => ("尚無可摘要的會話。".to_string(), false),
             }
         }
         "/goal" => {
             let rest = prompt[command.name.len()..].trim();
             if rest.is_empty() {
-                goal::goal_show_text(&agent.goal)
+                (goal::goal_show_text(&agent.goal), false)
             } else {
                 return None;
             }
         }
-        "/clear" | "/new" | "/reset" => String::new(),
+        "/clear" | "/new" | "/reset" => (String::new(), false),
         "/permissions" => {
             let rest = prompt[command.name.len()..].trim();
             let mut words = rest.split_whitespace();
@@ -110,21 +110,13 @@ pub(super) async fn answer(prompt: &str, agent: &Agent, session: Option<Uuid>) -
                 });
             }
             match permission_add_remove(adding, list, rule) {
-                Ok(text) => Answer {
-                    text,
-                    name: &command.name[1..],
-                    err: false,
-                },
-                Err(text) => Answer {
-                    text,
-                    name: &command.name[1..],
-                    err: true,
-                },
+                Ok(text) => (text, false),
+                Err(text) => (text, true),
             }
         }
         _ => return None,
     };
-    Some(Answer { text, name: &command.name[1..] })
+    Some(Answer { text, name: &command.name[1..], err })
 }
 
 /// 印出本機回答並結束行程（結束碼 0）：命中則輸出並 `exit(0)`，否則直接返回。

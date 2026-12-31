@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 // ---------- D-230 / REQ-322：寫入目標與保護 ----------
 

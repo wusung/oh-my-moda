@@ -16,6 +16,9 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+
 use crate::sandbox_placeholder::settings_exists;
 use crate::tool_names;
 
@@ -510,43 +513,23 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
                 .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
         }
     }
-    std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
     // 新建檔案：建立時即指定 0600（cfg(unix)），.claude/ 目錄 0700；
     // after_create 僅在寫入本機層 settings_path 時呼叫（REQ-322 FR-322-03、OQ-2）
     let is_local_layer = path == crate::local_rules::settings_path(
         &std::env::current_dir().unwrap_or_default()
     );
     if !existed {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
+            }
+        }
+        std::fs::write(path, content.as_bytes())
+            .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
         #[cfg(unix)]
         {
-            use std::fs::OpenOptions;
-            use std::os::unix::fs::PermissionsExt;
-            use std::io::Write;
-            let dir = path.parent().unwrap_or(Path::new("."));
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(dir)
-                .map_err(|e| format!("無法建立目錄 {}：{e}", dir.display()))?;
-            let mut file = OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(path)
-                .map_err(|e| format!("無法建立 {}：{e}", path.display()))?;
-            file.write_all(content.as_bytes())
-                .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
-        }
-        #[cfg(not(unix))]
-        {
-            if let Some(parent) = path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    std::fs::create_dir_all(parent)
-                        .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
-                }
-            }
-            std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
         }
         if is_local_layer {
             if let Some(root) = path.parent().and_then(|p| p.parent()) {
@@ -554,7 +537,8 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
             }
         }
     } else {
-        std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+        std::fs::write(path, content.as_bytes())
+            .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
     }
     Ok(AddOutcome::Added)
 }
@@ -605,17 +589,17 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
 /// 寫入目標為 `destination::permission_destination()`（專案本機層 `.claude/settings.local.json`；
 /// `$OMMD_SETTINGS_FILE` 為 opt-out）；錯誤時不寫入任何 settings 檔。
 pub fn permission_add_remove(adding: bool, list: RuleList, rule: &str) -> Result<String, String> {
-    let target = crate::destination::permission_destination();
+    let target = destination::permission_destination();
     if adding {
         match add_rule_to_file(&target, list, rule) {
-            Ok(AddOutcome::Added) => Ok(format!("已新增 {list} 規則 '{rule}' 至 {target}（下次啟動生效）")),
-            Ok(AddOutcome::AlreadyPresent) => Ok(format!("規則 '{rule}' 已存在於 {target}，未重複新增")),
+            Ok(AddOutcome::Added) => Ok(format!("已新增 {list} 規則 '{rule}' 至 {}（下次啟動生效）", target.display())),
+            Ok(AddOutcome::AlreadyPresent) => Ok(format!("規則 '{rule}' 已存在於 {}，未重複新增", target.display())),
             Err(e) => Err(format!("拒絕：{e}\n未寫入任何 settings 檔案。")),
         }
     } else {
         match remove_rule_from_file(&target, list, rule) {
-            Ok(true) => Ok(format!("已從 {target} 移除 {list} 規則 '{rule}'")),
-            Ok(false) => Ok(format!("{target} 的 {list} 清單中找不到規則 '{rule}'，可用 /permissions list 查看規則所在的檔案。")),
+            Ok(true) => Ok(format!("已從 {} 移除 {list} 規則 '{rule}'", target.display())),
+            Ok(false) => Ok(format!("{} 的 {list} 清單中找不到規則 '{rule}'，可用 /permissions list 查看規則所在的檔案。", target.display())),
             Err(e) => Err(format!("移除失敗：{e}")),
         }
     }

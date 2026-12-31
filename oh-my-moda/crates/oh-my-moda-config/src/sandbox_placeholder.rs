@@ -16,7 +16,7 @@ pub const JSON_MARK: &[u8] = b"{}\n \n  \n";
 pub const MAX_MARK: u64 = 64;
 
 /// 已知的佔位檔內容（與 agent `placeholder.rs::MARKS` 同步）。
-const MARKS: [&[u8]; 3] = [
+pub const MARKS: [&[u8]; 3] = [
     b"{}\n \n  \n",
     b"# ommd sandbox placeholder (safe to delete)\n",
     b".\n\n",

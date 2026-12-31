@@ -196,7 +196,7 @@ impl Stream<'_> {
     ) -> Option<Result<print_local::Answer, String>> {
         match &message.content {
             Content::Blank => {
-                return Some(Ok(print_local::Answer { text: BLANK.to_string(), name: "" }))
+                return Some(Ok(print_local::Answer { text: BLANK.to_string(), name: "", err: false }))
             }
             Content::Unsupported(kind) => {
                 return Some(Err(format!("This message was not sent: ommd accepts only text content blocks, but it contains '{kind}'.")));
@@ -205,7 +205,7 @@ impl Stream<'_> {
         }
         let command = message.command()?;
         if let Some(text) = print_unavailable::answer(command, self.args.disable_slash_commands, self.args.safe_mode, agent) {
-            return Some(Ok(print_local::Answer { text, name: "" }));
+            return Some(Ok(print_local::Answer { text, name: "", err: false }));
         }
         if self.args.disable_slash_commands {
             return None;
@@ -221,13 +221,14 @@ impl Stream<'_> {
             return Some(Ok(print_local::Answer {
                 text: outcome.unwrap_or_else(|e| e.to_string()),
                 name: "",
+                err: false,
             }));
         }
         let output = print_code_review::Output { format: FORMAT, session_id: self.session_id, make_result };
         let mut between = Between::begin();
         tokio::select! {
             review = print_code_review::run(command, agent, &output) => {
-                review.map(|r| r.map(|text| print_local::Answer { text, name: "" }))
+                review.map(|r| r.map(|text| print_local::Answer { text, name: "", err: false }))
             }
             _ = between.interrupted() => exit(true, self.session_id).await,
         }
