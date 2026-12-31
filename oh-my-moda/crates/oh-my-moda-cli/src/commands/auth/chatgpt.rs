@@ -12,7 +12,7 @@ use oh_my_moda_agent::auth::chatgpt::login::Login;
 use oh_my_moda_agent::auth::chatgpt::sign_out::{SignOut, sign_out_all};
 use oh_my_moda_agent::auth::chatgpt::{Account, Endpoints, Saved, Store};
 use oh_my_moda_agent::auth::store::default_store_path;
-use oh_my_moda_agent::terminal_text::for_stdout;
+use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use serde::Serialize;
 use std::ffi::OsString;
 use std::io::IsTerminal;
@@ -176,7 +176,7 @@ fn label(account: &Account) -> String {
         let skip = account.subject.chars().count().saturating_sub(6);
         account.subject.chars().skip(skip).collect()
     });
-    for_stdout(&text).to_string()
+    strip_terminal_controls(&text)
 }
 
 fn described(account: &Account, active: bool) -> String {
