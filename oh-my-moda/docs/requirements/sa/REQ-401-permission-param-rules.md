@@ -71,6 +71,8 @@ REQ-152（權限模型）。
 
 **PM 裁決（2026-12-31）：** 參數規則與舊語法撞名時取聯集（任一命中即生效，僅 deny／ask）；內建工具的非純量值，deny／ask 視為命中；FR-401-06 使現有 `mcp__s__*(p:v)` 類 `deny` 失效（比現行寬鬆），照 CC，啟動警告並寫入 changelog。
 
+**PM 裁決（2026-12-31，D-362 實測後）：** 核准工具（`--permission-prompt-tool`）以 `updatedInput` 改寫參數後，不重新檢查參數規則，照 CC 2.1.358（`ommd-sandbox/sa-tmp/d362/out/cc-2.1.358.txt`：`Bash(run_in_background:true)` 改寫後照樣執行）。檔案工具既有的重驗（D-148）保留。PreToolUse hook 改寫後仍重驗參數規則（CC 未實測，實測不同再改）。取代派工單中「prompt tool 改寫後都要重驗」。
+
 ## 變更紀錄
 
 - 2026-12-31：初版（SA-415；CC 2.1.358 與 ommd 部署版實測）。

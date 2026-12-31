@@ -24,3 +24,5 @@ Commit `36293d4ab`：
 - oh-my-moda-cli `sa347_`：97 項通過（run 52983073295）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1114 650766dd5b71cd12df437449f45e451f4c10f713（pr_merge.py）

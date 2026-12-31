@@ -97,6 +97,23 @@ fn the_user_layer_is_not_called_managed() {
     assert!(!out.stderr.contains("managed settings"), "{}", out.stderr);
 }
 
+/// 專案層與 local 層的警告印完整路徑，包含 `timeout` 型別錯誤。
+#[test]
+fn project_and_local_warnings_show_the_full_path() {
+    let env = Env::new();
+    let hooks = |event: &str| json!({"hooks": {event: [{"hooks": [broken(), {"type": "command", "command": "true", "timeout": "x"}]}]}});
+    let project = env.project(&hooks("Stop"));
+    let local = env.put("work/.claude/settings.local.json", &hooks("UserPromptSubmit"));
+    let out = print(&env, &[], &[]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    for (path, event) in [(project, "Stop"), (local, "UserPromptSubmit")] {
+        let line = only_line(&out, &format!("hooks.{event}.0.hooks.0.command：必須是字串"));
+        assert!(line.contains(&format!("：{path}：")), "{line}");
+        let line = only_line(&out, &format!("hooks.{event}：timeout"));
+        assert!(line.contains(&format!("{path}：hooks.{event}：timeout")), "{line}");
+    }
+}
+
 #[test]
 fn the_interactive_mode_shows_it_once() {
     let env = Env::new();

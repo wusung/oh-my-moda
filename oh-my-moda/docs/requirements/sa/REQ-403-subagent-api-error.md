@@ -55,6 +55,13 @@ REQ-191（背景通知）、REQ-309 FR-309-23。
 
 - fallback model 切換成功時 CC 在回報首行註明 `⚠ This agent switched to <model> …`〔文〕；ommd 子代理目前是否套用 fallback chain 未查，不列入本 REQ。
 
+**PM 裁決（2026-12-31，SA-427 派工）：**
+1. AC-403-04（FR-403-04）移到 SA-428，本單驗 AC-403-01、02、03、05。
+2. 串流中途出錯遺失部分輸出另立 D-367。
+3. FR-403-01 的「以…開頭」指 `tool_result` 的內容欄位值。
+4. `SendMessage` 目前只排佇列，本單不附接續提示。
+5. 出錯時不觸發 `SubagentStop`（CC 未實測）；`StopFailure` 歸 SA-413。
+
 ## 變更紀錄
 
 - 2026-12-31：初版（SA-427；CC 2.1.358 與 ommd 部署版前景實測）。

@@ -141,3 +141,16 @@ MODULE-LINT OK 1648
 
 1. `plugin/hook_notice.rs` 的 `mark_notified` 直接改寫外掛登錄檔，沒有經過 `save_registry`，受限時仍會寫入。請加上同樣的檢查；SA-384 的 `mcp_notified` 也用這個函式。
 2. `commands/mcp/mod.rs` 的註解「`ommd mcp` 子命令群組的分發入口」落在 `exit_if_write_refused` 上，移回 `run`。
+
+### Lead 派工：Commit 3（2026-12-31）
+
+執行者：swe-20262775
+
+- worktree 已建好：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-050-swe-20262795`，分支 `SA-050-swe-20262795`，從 `03873f47d` 接續（`<wt>` 指這個路徑）。
+- 內容依本單「分三個 commit」的 Commit 3，加上 Commit 2 審查節列的兩點補充。
+- 先讀本單全文與前兩個 commit 的 diff。commit 後停下，把 commit 與實際輸出寫在本節之後（`###` 標題），通知 lead 審查。
+- 不執行 `task_pr.py`；本機不跑 `cargo test`／`cargo build`。
+
+### Lead 補充（2026-12-31）：usage.md 順帶更正一處
+
+`<wt>/docs/usage.md` 的「--betas」一節仍寫 `/status` 尚未實作。`/status` 已實作，請在 Commit 3 改掉過時的敘述；先讀程式確認 `/status` 是否會顯示 beta 項目，照實際行為寫。

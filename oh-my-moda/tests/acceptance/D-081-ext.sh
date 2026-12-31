@@ -5,9 +5,9 @@
 # 黑箱驗法：
 #   127.0.0.1 stub：POST 每次回 usage＝USAGEF「input output」（1500 300）；GET /usage 依 MODEF 回 200（five_hour 42%）或 429。
 #   X1 statusLine stdin payload（PTY 互動、兩輪）：cost.total_cost_usd／cost.total_api_duration_ms 與 ommd usage 花費比對。
-#   X2 -p --output-format stream-json（兩次請求的單次執行）：result.total_cost_usd 與 ommd usage 花費比對。
+#   X2 -p --output-format stream-json（單次執行）：result.total_cost_usd 不乘 1.1，ommd usage 約為其 1.1 倍（REQ-034 FR-034-02）。
 #   X3 快照時限記錄（只記錄實際行為，不作 FAIL 依據）：快照 25 分鐘前、無快照、快照 40 分鐘前。
-#   本腳本的 ok／ng 只反映「數值是否與 ommd usage 一致」（X1、X2）；X3 一律 INFO。
+#   本腳本的 ok／ng 反映「X1 與 ommd usage 一致、X2 符合 REQ-034」；X3 一律 INFO。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
@@ -152,10 +152,13 @@ X2_IN=$(jq -r '.usage.input_tokens // empty' <<<"$SJ" 2>/dev/null); X2_OUT=$(jq 
 U2OUT=$(OMMD_SESSION_ID=$X2_SID usage usage); U2C=$(cost_of "$U2OUT")
 echo "  X2 result：session_id=${X2_SID:-無}、total_cost_usd=${X2_COST:-無}、usage.input=${X2_IN:-無}、usage.output=${X2_OUT:-無}；stderr 末行：$(tail -1 "$ROOT/sj.err" 2>/dev/null | cut -c1-120)"
 echo "  X2 ommd usage（同會話）：Estimated cost \$${U2C:-無}；$(grep -E '總輸入|總輸出' <<<"$U2OUT" | tr '\n' '|' | cut -c1-160)"
-if [ -n "$X2_COST" ] && [ -n "$X2_SID" ] && same "$X2_COST" "${U2C:-x}"; then
-  ok X2 "stream-json result.total_cost_usd=$X2_COST＝ommd usage 花費 \$$U2C（同會話）"
+# REQ-034 FR-034-02：-p 的 total_cost_usd 不乘 1.1，/usage 照 REQ-081 乘 1.1（差 10% 是既定行為）。
+# claude-sonnet-4.5 單價 3／15（每 1M），端點 1500／300 → -p 0.009；usage 約 0.0099（四位小數，含估算殘留，誤差 <0.00006）。
+if [ -n "$X2_COST" ] && [ -n "$X2_SID" ] && [ -n "$U2C" ] && same "$X2_COST" 0.009 \
+   && awk -v p="$X2_COST" -v u="$U2C" 'BEGIN{d=u-p*1.1; if(d<0)d=-d; exit !(d<0.00006 && u-p>0.0005)}'; then
+  ok X2 "stream-json result.total_cost_usd=$X2_COST（不乘 1.1）；ommd usage \$$U2C 約 1.1 倍（REQ-034）"
 else
-  ng X2 "stream-json result.total_cost_usd=${X2_COST:-無}；ommd usage 花費 \$${U2C:-無}；不一致或缺欄位"
+  ng X2 "stream-json result.total_cost_usd=${X2_COST:-無}（預期 0.009）；ommd usage 花費 \$${U2C:-無}（預期約 1.1 倍）"
 fi
 
 # ===== X3：快照時限（只記錄實際行為；不作 FAIL 依據）=====

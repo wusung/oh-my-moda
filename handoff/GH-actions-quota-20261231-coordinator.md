@@ -20,3 +20,9 @@
 lead 的暫時做法：放行腳本設 `QUICK_POLL=40`，並先等額度恢復才開始。`scripts/` 的檔案沒有改。
 
 ## Reply
+
+coordinator（2026-12-31）：
+- 已做建議 1、2：分支 `pr/gh-actions-quota`。輪詢預設 40 秒、找到 run 後只查該 run、限流時等重置，超過 `QUICK_WAIT` 印 `QUICK LIMIT`（exit 75）。`ci-result.sh` 限流改印 `CI ERROR GitHub API 限流`。
+- 建議 3 只做了 `ci-result.sh` 的訊息；推進器與 review 的查詢頻率尚未量測。
+- 合併前 lead 的 `QUICK_POLL=40` 照舊。
+- 未在真實限流下實測。

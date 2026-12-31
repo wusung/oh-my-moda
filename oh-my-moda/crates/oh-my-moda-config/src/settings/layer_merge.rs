@@ -490,6 +490,11 @@ fn merge_pending(pending: Vec<(Map<String, Value>, Origin)>, origins: &mut Model
     (merged, bare_model)
 }
 
+/// 警告裡顯示的設定檔路徑：補成完整路徑（SA-127），不解析符號連結；只用於顯示。
+pub(super) fn shown_path(path: &Path) -> String {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()).display().to_string()
+}
+
 /// 顯示單一設定檔的解析失敗與 providers 警告；每則一次。
 /// notices 前面加檔案路徑，方便看出是哪個檔案。
 fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<String>) {
@@ -497,12 +502,12 @@ fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<
         warnings.push(format!(
             "settings 區段無法解析（fail-closed: {}）：{}：{}",
             if parsed.fail_closed { "是" } else { "否" },
-            path.display(),
+            shown_path(path),
             f
         ));
     }
     for n in &parsed.notices {
-        warnings.push(format!("{}：{}", path.display(), n));
+        warnings.push(format!("{}：{}", shown_path(path), n));
     }
 }
 

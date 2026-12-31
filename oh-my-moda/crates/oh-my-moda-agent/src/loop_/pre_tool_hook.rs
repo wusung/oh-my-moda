@@ -144,7 +144,7 @@ impl AgenticLoop {
             )
             .await;
         for warning in &outcome.warnings {
-            eprintln!("{warning}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }
         self.hold_hook_contexts(call, outcome.contexts);
         prepared.notices = outcome.failures;
