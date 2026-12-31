@@ -632,6 +632,7 @@
 | D-372 | defect | safe mode 少了 `Skill` 工具（REQ-051 AC-051-13） | Blocked | Medium | sa | 2026-12-31 PM 依回歸彙整登錄。解除條件：sa 查 CC safe mode 是否保留 `Skill`；CC 也移除就改修 REQ。 |
 | D-373 | defect | `/skill available` 不列 `~/.claude/skills` 的技能（REQ-063） | Pending | Low | lead | 2026-12-31 PM 依回歸彙整登錄（docs/qa/REGRESS-summary-20261231.md，R-skill-list）。 |
 | D-374 | defect | `/context all` 列表模式長路徑不換行（REQ-080 AC-080-05） | Pending | Low | lead | 2026-12-31 PM 依回歸彙整登錄（同上）。D-042 未涵蓋列表模式。 |
+| D-375 | defect | 安全：沙箱命令執行中，主機端以改名寫入受保護設定檔（提示選 `don't ask again`、另一行程 `ommd mcp add`）會使唯讀保護失效，命令可改寫 `settings.local.json`、`~/.ommd.json` | Pending | High | lead | **2026-12-31 PM 依 triage 登錄（部署版 9e9f5210c 實測成立）。可派，不必等 D-230／SA-050。** 修法與必過測試見 handoff/SPEC-next4-20261231-triage.md「沙箱掛載失效」節：受保護檔改原地寫入、寫前備份；D-230 沿用同一函式。外部程式改名無法涵蓋，寫進 `docs/usage.md`。 |
 | D-364 | defect | stream-json 的 `control_request`（`can_use_tool`）未實作，呼叫端無法回答權限詢問（`cli/src/stream_input.rs`） | Pending | Low | lead | 2026-12-31 PM 依 triage 登錄（SPEC-next2 插隊 1 裁決 O1，讀碼）。派工前查 REQ 是否已涵蓋。 |
 | SA-428 | sa | `Agent` 工具背景執行：子代理可在背景跑，完成時通知主會話；背景子代理遇 API 錯誤時通知含錯誤與最後輸出（REQ-403 FR-403-04、AC-403-04） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。先查既有 backlog 是否已有涵蓋項。 |
 | SA-429 | sa | 只支援 kitty 鍵盤協定的終端可用 Shift+Enter 換行（含 CSI-u 解碼；REQ-318 FR-318-06） | Pending | Low | lead | 2026-12-31 PM 依 SA-357 裁決登錄。SA-357 合入後派；啟用協定後 Ctrl+C 仍須中斷。 |
