@@ -120,3 +120,43 @@ fn symlink_id_dir_uses_memory_and_writes_nothing() {
         "連結的 <id> 目標內不得有新檔案"
     );
 }
+
+/// `main_session` 與 `recorded` 互為相反方向。
+#[test]
+fn main_session_reverses_recorded_path() {
+    let home = TempDir::new().unwrap();
+    let parent = home.path().join("sess.messages.jsonl");
+    fs::write(&parent, "{}").unwrap();
+    let sub = recorder(agent(), Some(Path::new(&parent))).transcript_path().expect("子代理紀錄檔");
+    assert_eq!(main_session(&sub).unwrap(), home.path().join("sess.messages.jsonl"));
+}
+
+/// 巢狀子代理的紀錄檔：主會話檔在 `subagents` 的上一層旁。
+#[test]
+fn main_session_nested_subagent() {
+    let home = TempDir::new().unwrap();
+    let sub = home.path().join("sess").join("subagents").join(format!("agent-{}.jsonl", subagent_id()));
+    fs::create_dir_all(sub.parent().unwrap()).unwrap();
+    fs::write(&sub, "{}").unwrap();
+    assert_eq!(main_session(&sub).unwrap(), home.path().join("sess.messages.jsonl"));
+}
+
+/// 不是 `<id>/subagents/agent-<uuid>.jsonl` 結構時回 `None`。
+#[test]
+fn main_session_none_for_other_structure() {
+    let home = TempDir::new().unwrap();
+    let file = home.path().join("sess.messages.jsonl");
+    fs::write(&file, "{}").unwrap();
+    assert_eq!(main_session(Path::new(&file)), None);
+    let weird = home.path().join("sess").join("subagents").join("not-a-uuid.jsonl");
+    fs::create_dir_all(weird.parent().unwrap()).unwrap();
+    fs::write(&weird, "{}").unwrap();
+    assert_eq!(main_session(&weird), None);
+    let bad_uuid = home.path()
+        .join("sess")
+        .join("subagents")
+        .join("agent-not-a-uuid.jsonl");
+    fs::create_dir_all(bad_uuid.parent().unwrap()).unwrap();
+    fs::write(&bad_uuid, "{}").unwrap();
+    assert_eq!(main_session(&bad_uuid), None);
+}

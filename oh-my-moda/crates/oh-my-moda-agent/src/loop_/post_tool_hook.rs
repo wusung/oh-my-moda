@@ -78,6 +78,11 @@ impl HookSession {
             agent: self.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
         }
     }
+
+    /// 子代理的 id 與類型；主會話為 None（SA-346）。
+    pub(super) fn agent(&self) -> Option<(&str, &str)> {
+        self.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str()))
+    }
 }
 
 impl AgenticLoop {

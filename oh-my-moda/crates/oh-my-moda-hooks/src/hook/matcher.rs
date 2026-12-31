@@ -9,6 +9,7 @@ pub(super) fn applies(event: &str, matcher: &str, target: &str) -> bool {
     match event {
         event if tool_matcher::is_tool_event(event) => matches(event, matcher, target, tool_matcher::is_tool),
         "Interrupt" => matches(event, matcher, target, |name, source| name == source),
+        "SubagentStop" => matches(event, matcher, target, |name, kind| name == kind),
         _ => true,
     }
 }

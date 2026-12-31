@@ -1502,6 +1502,11 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > - `effort` 尚未套用到模型請求。
 > - 代理檔 `hooks` 的 `Stop` 與 REQ-165 的 agents 鎖定尚未支援。
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
+>
+> **子代理可再委派自訂代理（D-331，v0.12.0 起，尚未出版）：** 子代理與主會話共用同一份代理清單，因此子代理也能委派 `.claude/agents/*.md` 與 `--agents` 登記的自訂代理。
+> - **巢狀層數上限預設為 3**（主會話不計入），可透過環境變數 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 調整（1 以上的整數才生效；空字串、`0`、負數、非數字皆退回預設）。
+> - 到達上限時，子代理的 `Agent` 工具被移除，不能再委派；模型硬呼叫 `Agent` 時會收到未知工具錯誤，而非中止行程。
+> - 括弧清單（例如 `tools: Agent(explorer)`）在子代理中被忽略，當作 `Agent`；其餘項目原樣保留。`disallowedTools` 仍照常生效。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \
@@ -3530,6 +3535,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
 | `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
+| `SubagentStop` | 子代理結束回答時，可要求子代理繼續或結束（v0.12.0 起，尚未出版） |
 | `Interrupt` | 執行中的回合被中斷時 |
 | `UserPromptSubmit` | 使用者的訊息送給模型之前，可擋下或附加內容（v0.12.0 起，尚未出版） |
 
@@ -3815,7 +3821,11 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - **`block` 前後夾雜其他文字時不再採用**，每個 hook 每個會話警告一次。hook 有其他輸出時，請改寫到 stderr，或改用 exit 2。
 - hook 的輸入有 `stop_hook_active`（本回合已因 Stop hook 繼續過）與 `last_assistant_message`（模型剛才的回答）。每次都要求繼續的 hook，請在 `stop_hook_active` 為 `true` 時放行。
 - hook 的輸入也有 `transcript_path`（會話檔的絕對路徑），`PreToolUse` 相同；不保存會話時省略。執行 Stop hook 時，模型剛才的回答還沒寫入這個檔案，請用 `last_assistant_message`。會話檔的格式與 Claude Code 不同。
+- `SubagentStop` 的輸入多 `agent_id`、`agent_type` 與 `agent_transcript_path`（子代理的紀錄檔），`transcript_path` 則是主會話的檔案。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
+
+**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。舊設定的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。
+
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
 
@@ -3860,6 +3870,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `PreToolUse` | 600 秒 | 預設不阻擋，工具照常走權限流程，互動模式顯示 `hook timed out after <秒數>s`；設 `"onFailure": "block"` 時阻擋（見下節） |
 | `PostToolUse`、`PostToolUseFailure` | 600 秒 | 不影響對話，互動模式顯示逾時；設 `"onFailure": "block"` 時把逾時說明送給模型 |
 | `Stop` | 600 秒 | 印警告，允許結束 |
+| `SubagentStop` | 600 秒 | 印警告，允許結束 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
@@ -3887,7 +3898,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 - exit 2 是阻擋決定，不是失敗，設 `"continue"` 也照樣阻擋。exit 0 搭配純文字輸出不算失敗。
 - 欄位要寫在每個 hook 上；寫在 `matcher` 那一層無效，也沒有全域預設值。
 - 對 `PostToolUse`、`PostToolUseFailure` hook，`"block"` 只把失敗說明送給模型，不會撤銷工具。
-- 對 `Stop`、`Interrupt` hook 無效。
+- 對 `Stop`、`Interrupt`、`SubagentStop` hook 無效。
 - 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
 
 （對應 SA-311）
@@ -4880,6 +4891,24 @@ ommd --project my-project memory delete marker
 - 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
 
 （對應 D-055）
+
+### 模型名稱對應到端點的模型 ID：modelOverrides（SA-177）
+
+適用於 v0.12.0 起（尚未出版）。
+
+端點的模型 ID 與你習慣的名稱不同時，在 `settings.json` 用 `modelOverrides` 對應，例如 `{"modelOverrides": {"claude-opus-5": "moda/opus-5-2026"}}`。之後仍以 `claude-opus-5` 指定模型，請求送出的是 `moda/opus-5-2026`。
+
+- 適用於所有送到 moda 端點的模型：`--model`、`OMMD_MODEL`、設定檔的模型名稱、`fallbackModel`、子代理與權限分類器。自訂供應商（`providers`）的模型不適用。畫面與 `availableModels`、`deniedModels` 仍以原名稱為準。
+- 先展開 `opus` 等別名、去掉 `moda/` 前綴，再查對應；只查一次，不會連續對應。
+- `--model` 與 `--config` 的 `model` 也會展開別名：`--model opus` 改用 `OMMD_DEFAULT_OPUS_MODEL` 指定的模型；變數沒有設定時維持 `opus`。
+- `--model` 會檢查對應後的 ID 是否在端點的模型清單；其他方式指定的模型不檢查，ID 錯誤時由端點回報。
+- 條目的名稱或 ID 不是非空字串時，略過該條目並警告；最多 256 個條目。
+- 使用者、專案等各層逐條目合併。managed 設定檔有 `modelOverrides` 時，只採用 managed 的內容。
+- **注意：** managed 的 `modelOverrides` 可以把任何模型名稱導向任何後端模型，只應由受信任的管理者設定。
+- `/model` 會列出對應的名稱，例如 `claude-opus-5  (→ moda/opus-5-2026)`，也可以用該名稱切換。ID 不在端點清單時只顯示警告，不能切換。
+- 加上 `--debug` 時，每次改用其他 ID 的請求都會記錄 `model=<ID> (logical=<名稱>)`。
+
+（對應 SA-177）
 
 ### 互動模式依設定選用模型（D-056）
 

@@ -39,6 +39,7 @@ chrono = { workspace = true }
 ring = "0.17"
 base64 = "0.22"
 url = { workspace = true }
+stacker = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }
