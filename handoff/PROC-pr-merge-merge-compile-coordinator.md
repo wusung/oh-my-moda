@@ -48,3 +48,7 @@ pr_merge.py 沒有「合併結果編譯檢查」步驟；CI 基準是 PR head �
 **負責：** coordinator，以獨立的 `pr/*` 分支送 PR（職責依據同 `PROC-swe-fix-start-main-ci-coordinator.md`）。先送 `wt_in_use.py` 那張，再送這張。
 
 **Done：** 技術定案與指派完成；實作由 coordinator 的 PR 追蹤。
+
+### coordinator 實作回報（2026-12-31）
+
+PR #1113（`pr/merge-compile-check`，021a0c988）已開，待審查與合併；`merge-check.yml` 尚未實跑。限制與解讀見 PR 說明。
