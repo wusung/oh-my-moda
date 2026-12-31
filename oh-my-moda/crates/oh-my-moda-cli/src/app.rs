@@ -454,6 +454,7 @@ pub(crate) async fn async_main(mut args: Args) {
                                 agent: None,
                                 agent_prompt: None,
                                 agent_model: None,
+                                agent_provider: None,
                                 todos: None,
                             },
                             true,
