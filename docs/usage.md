@@ -1904,7 +1904,7 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 | Terraform | `.terraform.d/credentials.tfrc.json`、`.terraformrc` |
 | GnuPG | `.gnupg` |
 | Claude Code | `.claude/.credentials.json`、`.claude/.device-keys.json` |
-| ommd | `.ommd/.credentials.json`、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`、`.config/ommd/remote-authorized-keys` |
+| ommd | `.ommd/.credentials.json`、`.ommd/chatgpt`（整個目錄）、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`、`.config/ommd/remote-authorized-keys` |
 
 - **行為變更：** 沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗；沙箱內執行的 ommd 也讀不到已儲存的登入。
 - **重新開放：** 在使用者設定（或 `--settings`、managed）的 `sandbox.filesystem.allowRead` 列出該位置或其內的路徑，只開放所列的部分。例如 `"allowRead": ["~/.aws/config"]`。較寬的路徑（例如 `~/`）不會重新開放。
@@ -2193,7 +2193,7 @@ ommd 會印出授權網址並開啟瀏覽器，在瀏覽器完成授權後回到
 
 **登出**：`ommd auth logout --provider chatgpt` 登出全部 ChatGPT 帳號；不帶 `--provider` 時也包含在內。ommd 會請 OpenAI 撤銷 token，無法確認時仍清除本機的 token，並提示到 ChatGPT 設定中斷開 ommd。登出後仍保留帳號名稱，方便下次登入。
 
-帳號存在 `~/.ommd/.chatgpt.json`（權限 0600），與 `.credentials.json` 分開。`--method`、`--sso`、`--console` 不能與 `--provider chatgpt` 一起使用。
+帳號存在 `~/.ommd/chatgpt/accounts.json`（目錄 0700、檔案 0600；沙盒內讀不到整個目錄），與 `.credentials.json` 分開。`--method`、`--sso`、`--console` 不能與 `--provider chatgpt` 一起使用。
 
 **互動模式**：`/login` 的清單第 2 項是 `Continue with ChatGPT`，也可以直接輸入 `/login chatgpt`。取消、逾時或失敗時只印訊息，會話繼續。`/logout chatgpt` 登出全部 ChatGPT 帳號。在終端機執行 `ommd auth login` 而不給 `--provider` 時，也會列出同一份清單。
 

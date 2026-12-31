@@ -1,6 +1,6 @@
 //! ChatGPT 帳號與主機識別的保存（REQ-324 FR-324-06、FR-324-13）。
 //!
-//! 存在 `~/.ommd/.chatgpt.json`，**不放進 `.credentials.json`**：舊版 ommd 改寫
+//! 存在 `~/.ommd/chatgpt/accounts.json`（鎖檔與暫存檔在同一目錄，沙盒隱藏整個目錄），**不放進 `.credentials.json`**：舊版 ommd 改寫
 //! `.credentials.json` 時會丟掉不認得的欄位，`auth login` 以整份重寫也會蓋掉
 //! 其他程序剛更新的 refresh token。每組 client ID 與身分各一筆，同一電子郵件
 //! 可有多筆，不合併、不覆蓋。
@@ -16,8 +16,12 @@ use std::os::fd::AsRawFd as _;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-const FILE_NAME: &str = ".chatgpt.json";
-const LOCK_FILE_NAME: &str = ".chatgpt.lock";
+const SUBDIR: &str = "chatgpt";
+const FILE_NAME: &str = "accounts.json";
+const LOCK_FILE_NAME: &str = "accounts.lock";
+const TEMP_PREFIX: &str = ".tmp-";
+/// `tempfile` 在前綴後附加的隨機英數字元數。
+const TEMP_RANDOM_LEN: usize = 6;
 const FILE_MODE: u32 = 0o600;
 const DIR_MODE: u32 = 0o700;
 const FORMAT_VERSION: u32 = 1;
@@ -42,7 +46,7 @@ pub struct Account {
     pub tokens: Option<Tokens>,
 }
 
-/// 本機儲存：`dir/.chatgpt.json`，同一目錄內用 `.chatgpt.lock` 做跨行程獨占。
+/// 本機儲存：`dir/accounts.json`，同一目錄內用 `accounts.lock` 做跨行程獨占。
 #[derive(Clone)]
 pub struct Store {
     dir: PathBuf,
@@ -65,9 +69,9 @@ struct SavedFile {
 }
 
 impl Store {
-    /// 開啟 `dir` 下的儲存；正式使用時 `dir` 為 `~/.ommd`。
+    /// 開啟 `dir/chatgpt` 下的儲存；正式使用時 `dir` 為 `~/.ommd`。
     pub fn at(dir: &Path) -> Self {
-        Self { dir: dir.to_path_buf() }
+        Self { dir: dir.join(SUBDIR) }
     }
 
     /// 讀取儲存；檔案不存在回傳空的 `Saved`。內容不是有效 JSON 或版本
@@ -94,7 +98,7 @@ impl Store {
         })
     }
 
-    /// 對 `.chatgpt.lock` 取得獨占 `flock`、重新讀檔、執行 `change`，成功才
+    /// 對 `accounts.lock` 取得獨占 `flock`、重新讀檔、執行 `change`，成功才
     /// 以同目錄暫存檔＋改名寫回。`change` 回錯誤時檔案逐位元不變。
     pub fn update<T>(&self, change: impl FnOnce(&mut Saved) -> Result<T>) -> Result<T> {
         self.ensure_dir()?;
@@ -145,8 +149,17 @@ impl Store {
         self.dir.join(LOCK_FILE_NAME)
     }
 
-    fn ensure_dir(&self) -> Result<()> {
-        fs::create_dir_all(&self.dir)
+    /// 建立目錄（0700）。目錄是符號連結時拒絕：沙盒隱藏的是這個路徑，不是連結的目標。
+    pub(crate) fn ensure_dir(&self) -> Result<()> {
+        if fs::symlink_metadata(&self.dir).is_ok_and(|m| m.file_type().is_symlink()) {
+            anyhow::bail!("ChatGPT account directory {:?} is a symbolic link; not writing to it", self.dir.display());
+        }
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, DIR_MODE);
+        builder
+            .create(&self.dir)
             .with_context(|| format!("create directory {:?}", self.dir.display()))?;
         #[cfg(unix)]
         {
@@ -176,10 +189,30 @@ impl Store {
         Ok(file)
     }
 
+    /// 刪除先前行程被中斷時留下、含 token 的暫存檔。呼叫端須持有 `accounts.lock`。
+    #[cfg(unix)]
+    fn remove_stale_temps(&self) -> Result<()> {
+        for entry in fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let random = name.to_str().and_then(|n| n.strip_prefix(TEMP_PREFIX));
+            let ours = random.is_some_and(|r| r.len() == TEMP_RANDOM_LEN && r.bytes().all(|b| b.is_ascii_alphanumeric()));
+            if ours && entry.file_type()?.is_file() {
+                fs::remove_file(entry.path())
+                    .with_context(|| format!("remove stale file {:?}", entry.path().display()))?;
+            }
+        }
+        Ok(())
+    }
+
     /// 原子寫回：同目錄暫存檔（0600）＋改名。
     fn save(&self, saved: &Saved) -> Result<()> {
         self.ensure_dir()?;
-        let mut temp = tempfile::Builder::new().prefix(".chatgpt.").tempfile_in(&self.dir)?;
+        // 非 Unix 沒有跨行程鎖，可能刪掉另一個行程正在寫的檔案，所以不清除。
+        #[cfg(unix)]
+        self.remove_stale_temps()?;
+        let mut temp =
+            tempfile::Builder::new().prefix(TEMP_PREFIX).rand_bytes(TEMP_RANDOM_LEN).tempfile_in(&self.dir)?;
         let file = SavedFile {
             version: saved.version,
             host_id: saved.host_id.clone(),

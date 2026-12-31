@@ -14,7 +14,7 @@ use oh_my_moda_config::link_registry::{self, Expected};
 use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::rm_guard;
-use super::credentials::{failure_note, Credentials};
+use super::credentials::{create_hidden_dirs, failure_note, Credentials};
 use super::net::launcher::MARKER;
 use super::net::proxy::{Blocked, Proxy};
 use super::net::report;
@@ -154,6 +154,7 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
         registry: links.dir.as_deref(),
         loading: false,
     };
+    create_hidden_dirs(settings, home.as_deref());
     let cred = Credentials::for_command(settings, &cwd, home.as_deref());
     announce(settings, &cred);
     let mounts = build_mounts(&settings.filesystem, &context, &cred);

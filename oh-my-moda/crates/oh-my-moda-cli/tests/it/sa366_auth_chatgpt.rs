@@ -34,11 +34,12 @@ pub(crate) fn save(sb: &Sandbox, accounts: &[(&str, bool)]) {
     let file = json!({"version": 1, "host_id": "urn:uuid:00000000-0000-4000-8000-000000000000",
         "active": [format!("client-{active}"), active],
         "accounts": accounts.iter().map(account).collect::<Vec<_>>()});
-    std::fs::write(sb.path("home/.ommd/.chatgpt.json"), file.to_string()).unwrap();
+    std::fs::create_dir_all(sb.path("home/.ommd/chatgpt")).unwrap();
+    std::fs::write(sb.path("home/.ommd/chatgpt/accounts.json"), file.to_string()).unwrap();
 }
 
 pub(crate) fn saved(sb: &Sandbox) -> Value {
-    serde_json::from_slice(&std::fs::read(sb.path("home/.ommd/.chatgpt.json")).unwrap()).unwrap()
+    serde_json::from_slice(&std::fs::read(sb.path("home/.ommd/chatgpt/accounts.json")).unwrap()).unwrap()
 }
 
 /// stdin 不是終端的登入，已印出授權網址。
@@ -222,7 +223,8 @@ fn status_lists_the_accounts() {
     let (_, text, _) = run(&sb, &["auth", "status", "--text"]);
     assert_eq!(text, format!("{plain_text}ChatGPT accounts:\n  - {EMAIL} (active)\n  - {EMAIL} (signed out)\n"));
 
-    std::fs::write(sb.path("home/.ommd/.chatgpt.json"), format!("{{\"{TOKEN}")).unwrap();
+    std::fs::create_dir_all(sb.path("home/.ommd/chatgpt")).unwrap();
+    std::fs::write(sb.path("home/.ommd/chatgpt/accounts.json"), format!("{{\"{TOKEN}")).unwrap();
     let (code, text, warning) = run(&sb, &["auth", "status", "--text"]);
     assert_eq!((code, text), (Some(0), plain_text));
     assert!(warning.contains("無法讀取 ChatGPT 帳號") && !warning.contains(TOKEN), "{warning}");
@@ -250,7 +252,8 @@ fn logout_reports_a_broken_account_file() {
     assert!(login.wait().unwrap().success());
     let credentials = || std::fs::read_to_string(sb.path("home/.ommd/.credentials.json")).unwrap_or_default();
     assert!(credentials().contains("sk-fake-sa366"));
-    std::fs::write(sb.path("home/.ommd/.chatgpt.json"), "{").unwrap();
+    std::fs::create_dir_all(sb.path("home/.ommd/chatgpt")).unwrap();
+    std::fs::write(sb.path("home/.ommd/chatgpt/accounts.json"), "{").unwrap();
     let (code, _, stderr) = run(&sb, &["auth", "logout"]);
     assert_eq!(code, Some(1), "{stderr}");
     assert!(stderr.contains("ChatGPT 登出失敗"), "{stderr}");
@@ -265,7 +268,7 @@ fn other_methods_are_refused() {
         assert!(code == Some(1) && stderr.contains("--provider chatgpt 不支援"), "{extra:?}：{stderr}");
         assert!(!format!("{stdout}{stderr}").contains("https://"), "{extra:?}：{stdout}{stderr}");
     }
-    assert!(!sb.path("home/.ommd/.chatgpt.json").exists());
+    assert!(!sb.path("home/.ommd/chatgpt/accounts.json").exists());
 }
 
 /// 登入結束後，終端設定要與沒有執行過 ommd 的終端相同。

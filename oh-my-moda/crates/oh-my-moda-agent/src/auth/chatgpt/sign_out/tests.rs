@@ -60,7 +60,7 @@ async fn nothing_is_sent_without_tokens() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_damaged_file_is_an_error() {
     let (dir, store) = signed_in(account(NOW));
-    std::fs::write(dir.path().join(".chatgpt.json"), format!("{{{REFRESH}")).unwrap();
+    std::fs::write(dir.path().join("chatgpt/accounts.json"), format!("{{{REFRESH}")).unwrap();
     let error = sign_out(&store, &Endpoints::at("http://127.0.0.1:1"), CLIENT, SUBJECT).await.unwrap_err();
     assert!(!format!("{error:?} {error:#}").contains(REFRESH), "{error:?}");
 }
@@ -97,7 +97,9 @@ async fn every_account_is_signed_out() {
     assert_eq!(server.requests().len(), 2);
     assert!(!file(&dir).contains(REFRESH));
     assert_eq!(store.load().unwrap().accounts().len(), 3);
+    // 登出不可刪除或改名目錄：沙箱隱藏的是啟動時存在的那一個。
+    assert!(dir.path().join("chatgpt").is_dir());
 
-    std::fs::write(dir.path().join(".chatgpt.json"), "{").unwrap();
+    std::fs::write(dir.path().join("chatgpt/accounts.json"), "{").unwrap();
     assert!(sign_out_all(&store, &server.endpoints()).await.is_err());
 }

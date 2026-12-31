@@ -56,8 +56,8 @@ fn write_then_read_round_trip() {
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(&dir.path().join(FILE_NAME)), FILE_MODE, "檔案應為 0600");
-        assert_eq!(mode(dir.path()), DIR_MODE, "目錄應為 0700");
+        assert_eq!(mode(&dir.path().join(SUBDIR).join(FILE_NAME)), FILE_MODE, "檔案應為 0600");
+        assert_eq!(mode(&dir.path().join(SUBDIR)), DIR_MODE, "目錄應為 0700");
     }
 }
 
@@ -254,4 +254,38 @@ fn activate_refuses_unknown_and_signed_out_accounts() {
         assert!(!saved.activate(client_id, subject), "{client_id} {subject}");
         assert_eq!(saved.active().unwrap().client_id, "cid-1", "{client_id} {subject}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn saving_removes_leftover_temp_files_only() {
+    let (dir, store) = new_store();
+    store.update(|saved| Ok(saved.sign_in(account("cid-1", "sub-1")))).expect("第一次寫入");
+    let inside = |name: &str| dir.path().join(SUBDIR).join(name);
+    let kept = [".tmp-abc", ".tmp-abcdefg", ".tmp-ab.def", "tmp-abc123", "notes"];
+    for name in kept.iter().chain([&".tmp-aB3xY9"]) {
+        std::fs::write(inside(name), SECRET_REFRESH).unwrap();
+    }
+    std::fs::create_dir(inside(".tmp-dir123")).unwrap();
+    store.update(|saved| Ok(saved.sign_in(account("cid-2", "sub-2")))).expect("第二次寫入");
+    assert!(!inside(".tmp-aB3xY9").exists());
+    assert!(kept.iter().chain([&".tmp-dir123"]).all(|name| inside(name).exists()));
+    assert_eq!(store.load().unwrap().accounts().len(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_directory_is_not_written() {
+    let (dir, store) = new_store();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), dir.path().join(SUBDIR)).unwrap();
+    assert!(store.update(|saved| Ok(saved.sign_in(account("cid-1", "sub-1")))).is_err());
+    assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn reading_does_not_create_the_directory() {
+    let (dir, store) = new_store();
+    assert!(store.load().unwrap().accounts().is_empty());
+    assert!(!dir.path().join(SUBDIR).exists());
 }

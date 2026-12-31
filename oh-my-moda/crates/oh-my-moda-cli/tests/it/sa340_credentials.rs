@@ -7,8 +7,9 @@
 use crate::sa314_support::{bash, Env, Run};
 use serde_json::{json, Value};
 use std::io::Write;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 /// `bwrap` 能否建立沙箱（與產品的 `availability.rs` 條件相同；網路隔離不需要 socat，SA-336）。
 fn probe_sandbox() -> Result<(), String> {
@@ -261,6 +262,8 @@ const HIDDEN_FILES: &[&str] = &[
     ".claude/.credentials.json",
     ".claude/.device-keys.json",
     ".ommd/.credentials.json",
+    ".ommd/chatgpt/accounts.json",
+    ".ommd/chatgpt/.tmp-FAKE",
     ".ommd/token.json",
     ".moda/auth.json",
     ".claude/mcp-credentials.json",
@@ -513,4 +516,44 @@ fn deny_read_on_file_wins_over_allow_read_on_directory() {
     let run = run(&env, &["cat $HOME/plain/a", "cat $HOME/plain/b"]);
     assert_read(&run, 0, false, "denyRead 的 a 應不可讀");
     assert_read(&run, 1, true, "b 應可讀");
+}
+
+/// SA-366：啟動沙箱時帳號目錄還不存在，執行中才登入寫入的 token 仍讀不到。
+#[test]
+fn token_written_while_a_command_runs_stays_hidden() {
+    require_bwrap!("token_written_while_a_command_runs_stays_hidden");
+    let env = env(json!({"enabled": true}));
+    let dir = env.at("home/.ommd/chatgpt");
+    assert!(!dir.exists());
+    let (ready, plain) = (env.at("work/ready"), env.at("home/.ommd/plain"));
+    let account_dir = dir.clone();
+    let writer = std::thread::spawn(move || {
+        let start = Instant::now();
+        while !ready.exists() {
+            assert!(start.elapsed() < Duration::from_secs(60), "命令沒有啟動");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::fs::create_dir_all(&account_dir).unwrap();
+        std::fs::write(account_dir.join("accounts.json"), "FAKE-LATE-TOKEN").unwrap();
+        // 最後寫：命令看到它時，帳號檔一定已經寫好。
+        std::fs::write(plain, "FAKE-PLAIN").unwrap();
+    });
+    let command = "touch ready; for i in $(seq 600); do [ -e $HOME/.ommd/plain ] && break; sleep 0.1; done; \
+        cat $HOME/.ommd/plain; cat $HOME/.ommd/chatgpt/accounts.json; true";
+    let run = run(&env, &[command]);
+    writer.join().unwrap();
+    let (text, is_error) = run.result(0);
+    assert!(!is_error && text.contains("FAKE-PLAIN"), "對照：新增的一般檔案應讀得到：{text}");
+    assert!(!text.contains("FAKE-LATE-TOKEN"), "{text}");
+    assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+}
+
+/// `preset: none` 不隱藏憑證，也不建立帳號目錄。
+#[test]
+fn preset_none_does_not_create_the_account_directory() {
+    require_bwrap!("preset_none_does_not_create_the_account_directory");
+    let env = env(json!({"enabled": true, "credentials": {"preset": "none"}}));
+    let run = run(&env, &["true"]);
+    assert_read(&run, 0, true, "命令應成功");
+    assert!(!env.at("home/.ommd/chatgpt").exists());
 }

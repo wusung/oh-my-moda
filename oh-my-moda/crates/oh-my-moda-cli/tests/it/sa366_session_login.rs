@@ -143,7 +143,8 @@ fn logout_covers_both_stores() {
 fn logout_reports_a_broken_account_file() {
     let sb = Sandbox::new();
     store_key(&sb);
-    std::fs::write(sb.path("home/.ommd/.chatgpt.json"), "{").unwrap();
+    std::fs::create_dir_all(sb.path("home/.ommd/chatgpt")).unwrap();
+    std::fs::write(sb.path("home/.ommd/chatgpt/accounts.json"), "{").unwrap();
     let mut tui = session(&sb);
     tui.send("/logout\r");
     tui.wait_count("ChatGPT 登出失敗", 1);

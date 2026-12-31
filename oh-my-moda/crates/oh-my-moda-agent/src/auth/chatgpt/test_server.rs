@@ -39,7 +39,7 @@ pub(super) fn signed_in(account: Account) -> (tempfile::TempDir, Store) {
 
 /// 帳號檔的原始內容。
 pub(super) fn file(dir: &tempfile::TempDir) -> String {
-    std::fs::read_to_string(dir.path().join(".chatgpt.json")).unwrap()
+    std::fs::read_to_string(dir.path().join("chatgpt/accounts.json")).unwrap()
 }
 
 /// 收到的請求；`form` 依欄位名稱排序。

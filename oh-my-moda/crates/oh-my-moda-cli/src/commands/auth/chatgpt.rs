@@ -1,6 +1,6 @@
 //! SA-366（REQ-324）：`ommd auth login --provider chatgpt`，以及 `auth status`、`auth logout` 的 ChatGPT 部分。
 //!
-//! 帳號存在 `~/.ommd/.chatgpt.json`，與 `.credentials.json` 分開。提示寫到 stderr，結果寫到 stdout。
+//! 帳號存在 `~/.ommd/chatgpt/accounts.json`，與 `.credentials.json` 分開。提示寫到 stderr，結果寫到 stdout。
 
 mod paste;
 #[cfg(test)]

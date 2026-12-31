@@ -25,6 +25,7 @@ pub const CATEGORIES: &[(&str, &[&str])] = &[
         "ommd",
         &[
             ".ommd/.credentials.json",
+            ".ommd/chatgpt",
             ".ommd/token.json",
             ".moda/auth.json",
             ".claude/mcp-credentials.json",
@@ -35,6 +36,17 @@ pub const CATEGORIES: &[(&str, &[&str])] = &[
 
 /// `~/.ssh` 內即使隱藏仍可讀的 `*.pub` 上限（依名稱排序）。
 const SSH_PUB_LIMIT: usize = 100;
+
+/// 掛載前建立「啟動後才可能出現」的憑證目錄：沙箱只能隱藏已存在的路徑。
+/// 建立失敗（例如家目錄唯讀）不擋命令，那時也寫不進帳號檔。
+pub(super) fn create_hidden_dirs(settings: &SandboxSettings, home: Option<&Path>) {
+    if settings.credentials.preset == Some(CredentialsPreset::Off) {
+        return;
+    }
+    if let Some(home) = home {
+        let _ = crate::auth::chatgpt::Store::at(&home.join(".ommd")).ensure_dir();
+    }
+}
 
 /// 憑證位置的絕對路徑與其服務名稱。
 pub fn locations(home: &Path) -> Vec<(&'static str, PathBuf)> {
