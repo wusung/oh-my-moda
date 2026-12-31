@@ -67,3 +67,39 @@ backlog 正本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements
 - 四項都查無既有分支、worktree 或實作 commit。
 
 未做：B 段其餘項目、C 段。
+
+### B 段完成（backlog commit 7b3f5945d）
+
+改 Pending（17，各列 Notes 開頭有查證的 PR 與 merge commit）：SA-098（只派第 1 批）、SA-122、SA-138、D-120、SA-304、SA-319、SA-320、SA-337、SA-338、SA-350、SA-352、SA-357、SA-362、SA-363、SA-385、SA-386、SA-406。
+
+只更正理由、仍 Blocked（18）：SA-135、SA-143、SA-356、SA-330、SA-328、SA-339、SA-324、SA-360、SA-371、SA-372、SA-373、SA-137、SA-241、D-278、SA-380、SA-388、SA-410、SA-345。其餘 Blocked 理由仍正確，未改。
+
+派工注意：
+- 互斥（改同一層或同一批檔案）：輸入層 SA-396、SA-357、SA-350、SA-098、SA-304；外掛元件 SA-384、SA-385、SA-386；沙箱 SA-337、SA-338、SA-406；設定 `env` SA-319、SA-320。
+- SA-357 等 SA-396 合入後才派。
+- SA-320 須併做 REQ-323 FR-323-29、30。
+- SA-385 開工先重測 `-p "/demo:about"` 的現況。
+- SA-363 的原阻擋理由沒寫明，第一批先做 OQ-1 實測。
+
+查證只到「合入 main」，沒有跑測試或實測執行檔。
+
+### C 段完成（backlog commit ddfd2d55f）
+
+**優先處理 SA-063（提為 High）：** `ommd plugin uninstall` 仍以 `remove_dir_all` 刪除 `~/.claude/skills/<外掛名>`（`crates/oh-my-moda-cli/src/commands/plugin/uninstall.rs:62`，PM 讀碼確認），違反 FR-063-05，會刪掉使用者資料。
+
+| 分類 | 代號 | backlog 狀態 |
+|---|---|---|
+| 仍需要修（Redo 24 之內） | SA-063、SA-050（第 2、3 批可派）、SA-220（可派）、SA-083、SA-134（等 SA-304）、SA-213（由 SA-189） | 維持 Redo；SA-050、SA-220 移除不派工標記 |
+| 只需重驗 | CC-ALLTOOLS、SA-201、049、053、082、086、087、118、173、066、D-053、D-081、D-177、SA-253、258 | 改 In Progress，派 qa，不派開發 |
+| 只需重驗 | SA-255 | 維持 Redo，重驗 PASS 後再改 |
+| 可結案 | SA-039（依 D-089 驗收）、D-218（依 D-283 驗收） | 改 Deployed |
+
+| 可能過時 6 項 | 結論 |
+|---|---|
+| SA-019、SA-236、SA-189 | 仍需要修；SA-236 去留未裁決前不派 |
+| SA-411、D-153 | 只需重驗（派 qa） |
+| D-285 | D-284-4 QA 實測涵蓋，尚缺 PM 判定 |
+
+同期採用的條文：SA-371（REQ-397）、SA-372（REQ-398）、SA-360（REQ-399）改 Pending；新增 SA-412（MCP elicitation，等 sa 條文）。D-099 過時的 Notes 已更正。
+
+依據是讀碼與合入關係，沒有跑測試或實測。尚待 PM 判定：SA-137、SA-241、D-263（擋 SA-380）、D-285。SA-172 補測已判定 ACCEPTANCE PASS（部署 f6b02cfa8，commit 0cef3bbc4）。
