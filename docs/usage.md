@@ -5427,6 +5427,7 @@ npm test --silent
 
 - 同名時依序採用：ommd 內建命令、使用者技能、專案技能、自訂命令、外掛技能。
 - frontmatter 設 `user-invocable: false` 的技能不能這樣執行，畫面會說明只能由模型使用。設 `disable-model-invocation: true` 的技能仍可執行。
+- v0.12.0 起（尚未出版；D-407）：`user-invocable` 與 `disable-model-invocation` 的真值是 `true`、`yes`、`on`、`1`（不分大小寫，可加引號）；欄位寫了但不是這些值（含留空）一律視為否，沒寫才用預設。先前版本只認 `true`。**行為變更：** `user-invocable:` 留空的技能現在不能由使用者呼叫。
 - `.claude/skills` 內的 `run.sh` 等腳本不會自動執行；模型依技能內文決定是否執行，並照一般權限規則處理。
 - `--bare`、`--safe-mode`、`--disable-slash-commands` 不載入使用者與專案的技能及命令。
 - `-p` 也支援這個寫法（v0.12.0 起，尚未出版）；更早的版本會把 `/<名稱>` 當成一般文字。

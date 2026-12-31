@@ -24,7 +24,9 @@ pub(super) fn parse(content: &str) -> anyhow::Result<Parsed> {
         _ => anyhow::bail!("frontmatter is not a mapping"),
     };
     let text = |key: &str| map.get(key).and_then(scalar).filter(|s| !s.is_empty());
-    let flag = |key: &str, default: bool| text(key).map_or(default, |s| s.eq_ignore_ascii_case("true"));
+    // 寫了欄位但不是真值（含空值）一律為否；沒寫才用預設（D-407）。
+    let truthy = |s: String| ["true", "yes", "on", "1"].iter().any(|t| s.eq_ignore_ascii_case(t));
+    let flag = |key: &str, default: bool| map.get(key).map_or(default, |v| scalar(v).is_some_and(truthy));
     Ok(Parsed {
         name: text("name"),
         description: text("description"),
