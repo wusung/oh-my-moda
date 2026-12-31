@@ -43,7 +43,13 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
 
     let parsed: AddJsonServer =
         serde_json::from_str(&definition).context("invalid MCP server JSON")?;
-    // JSON 未帶 type 時：有 command 為 stdio（AC-066-04），否則為遠端（D-207）。
+    // D-210：只有 `url`、沒有 `type`（或 `type` 空白）且沒有 `command` 時拒絕，不寫入設定。
+    if parsed.kind.trim().is_empty() && parsed.command.is_none() && parsed.url.is_some() {
+        bail!(
+            r#"MCP server '{name}': Invalid configuration: it has a "url" but no "type". Add "type": "http" (or "sse" / "ws")."#
+        );
+    }
+    // 沒有 type 而有 command 時為 stdio（AC-066-04）。
     let transport = resolve_transport(&name, McpTransport::resolve(&parsed.kind, parsed.command.is_some()).as_str())?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;

@@ -169,6 +169,7 @@ mod d203_http_hook_null;
 mod d206_terminal_title;
 mod d207_mcp_server_type;
 mod d209_hook_args;
+mod d210_add_json_type;
 mod d211_idle_resize;
 mod d213_markdown;
 mod d213_support;
