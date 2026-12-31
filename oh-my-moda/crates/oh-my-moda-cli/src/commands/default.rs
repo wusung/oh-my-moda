@@ -577,10 +577,12 @@ async fn background_run(
             match result {
                 Ok(answer) => {
                     bg_ipc_arc.output(&format!("{answer}\n"));
+                    println!("{answer}"); // supervisor tee 進 session log（FR-036-05）
                     bg_ipc_arc.end(true);
                 }
                 Err(e) => {
                     bg_ipc_arc.output(&format!("Error: {e:#}\n"));
+                    eprintln!("Error: {e:#}");
                     bg_ipc_arc.end(false);
                 }
             }
@@ -608,10 +610,12 @@ async fn background_run(
         match result {
             Ok(answer) => {
                 bg_ipc_arc.output(&format!("{answer}\n"));
+                println!("{answer}"); // supervisor tee 進 session log（FR-036-05）
                 bg_ipc_arc.end(true);
             }
             Err(e) => {
                 bg_ipc_arc.output(&format!("Error: {e:#}\n"));
+                eprintln!("Error: {e:#}");
                 bg_ipc_arc.end(false);
             }
         }
