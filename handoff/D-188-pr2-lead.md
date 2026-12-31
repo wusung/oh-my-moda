@@ -84,3 +84,11 @@
 6. `spawn` 之後、登記之前收到訊號會殘留的極短空窗，接受，寫進筆記。
 
 可以開始實作。
+
+### Lead 審查 ec35e5293、c84b4e593（2027-01-01）：機制通過，補一處
+
+六項條件都符合：重複進入時改用 `SIG_DFL`，回收後立刻清除登記，`SessionEnd` 先於 `atexit`，輸出走 `debug`。
+
+- **要補：** `cli/src/prompt_sigint.rs` 有兩處 `libc::_exit(0)`（約 63、69 行，第 3 次 Ctrl+C 與沒有 `/dev/null` 時），`_exit` 不執行 `atexit`，背景 hook 會殘留。兩處都在 `_exit` 之前呼叫 `kill_live_trees()`。
+- 第 3 次 Ctrl+C 的測試若無法穩定重現，寫明原因即可，不必硬做。
+- 補完另加一個 commit，不必再送審，直接執行 `bash /tmp/lead-pr3/restart.sh d188b`。

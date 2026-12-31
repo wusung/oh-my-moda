@@ -30,3 +30,10 @@
 裁決 3 的會話目錄要在 `Policy` 的 `marks` 指定為目錄（`Mark::Dir`）。沒指定時，`tool/sandbox/mounts.rs` 的 `read_only` 對不存在的路徑預設建立 JSON **檔案**佔位，會讓會話目錄建不起來。
 
 測試：`allowWrite` 含 `~/.moda`、`sessions` 不存在 → 沙箱命令執行期間與結束後，ommd 都能建立會話目錄並存檔；沙箱內仍不能寫入。在 `policy/tests.rs` 加種類的斷言。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-199-pr1-swe-20262788`（分支 `SA-199-pr1-swe-20262788`，從 main 分出）。
+
+- `policy.rs` 的 `protected()` 同時有 D-426（9720d06b7）與 D-429 未合入。會話目錄照 D-426 的寫法推入 `git_marks`，種類 `Mark::Dir`；後合入者解相鄰行衝突，三邊都要保留。
+- 每個 commit 送審後不必停下等，先接著寫下一個；有審查意見再補。送審時註明哪些測試還沒有結果。

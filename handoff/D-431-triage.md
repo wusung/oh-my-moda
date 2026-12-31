@@ -12,3 +12,7 @@
 4. 前置：D-429 合入（同一個函式）。
 
 ## Reply
+
+### triage（2027-01-01）：完成
+
+派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-431-lead.md`。前提部分不成立：既有的 5 個啟動檔已唯讀；缺口是它們不存在時可建立，另 4 個檔完全未保護。已通知 lead、pm。
