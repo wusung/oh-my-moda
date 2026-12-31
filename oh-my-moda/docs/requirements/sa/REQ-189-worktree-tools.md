@@ -223,7 +223,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 以 `name` 進入後結束，在**該 worktree 內** `--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同。在主工作樹 `--continue` 不載入它（FR-189-30）。`--continue` 沒有載入先前的會話時，視為全新的會話。（PM 2026-12-31：非互動且沒有可續接的會話時，以 REQ-010 FR-010-10 為準，exit 1；本句只適用互動模式。）
   - 不帶 resume 的新會話、fork 的會話執行 `ExitWorktreeTool` → 錯誤，worktree 還在。
   - 從主工作樹 resume 進入過 w 的會話 → 寫入 w2 被拒絕。
-- AC-189-20（狀態檔不可信，單元或整合測試）：使用者層的狀態檔改成符號連結、損毀的 JSON、相對路徑，或指向主工作樹、已取消登記的 worktree、另一個庫 → 都不採用，隔離依目前目錄判斷，`ExitWorktreeTool` 不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
+- AC-189-20（狀態不可信，單元或整合測試；PM 2026-12-31 裁決）：(a) **狀態檔本身**是符號連結、損毀的 JSON、相對路徑 → 忽略，隔離依目前目錄判斷。(b) 狀態檔可讀但**目標驗證不過**（已取消登記、另一個庫、指向主工作樹）→ 依 FR-189-28 處理，指向主工作樹者不清除狀態。兩者 `ExitWorktreeTool` 都不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
 - AC-189-21（離開時的異常）：
   - 以 `git worktree lock` 鎖住後離開 → 移除失敗，`pwd` 仍在該 worktree，解鎖後可再次離開。
   - 原目錄已刪除 → 回到主工作樹，worktree 移除。
