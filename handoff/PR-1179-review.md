@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1179-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1e80ff775182133636e5a99b1102147895d09922
+**Review：** PASS
+
+任務 D-420（PR #1179）：
+- `stop_hook.rs` 拆出 `shorten_into(context, results: Option<&ToolResults>)`，`shorten` 沿用並傳入 `output_limit::current().results`；與既存 Stop 回饋路徑（`push_feedback`）行為一致。
+- `SessionStartHooks` 新增 `tool_results: Arc<ToolResults>`，從 `Agent.tool_results` 克隆；`Agent` 確實有此欄位（agent.rs:110），且 `bind_session`（session_helpers.rs:125，改為 `for_session` 會話目錄）先於 SessionStart 執行（session_switch.rs `opened`／`activate`），故超過 10,000 字元的內容會存入該會話的 `<session>/tool-results/hook-<uuid>.txt`，`/clear` 後重新綁定新會話會存進新目錄。
+- 送給模型的內容為檔案路徑＋開頭 2,000 字元預覽，與其他 hook 事件同樣；未超上限則原樣送出，無 `Saved` 標記。
+- 新增三項整合測試（d420_session_start_long.rs：超限存檔與短內容原樣、`/clear` 後存入新會話目錄、模型可讀取存檔而專案外檔案被擋），並已在 main.rs 註冊模組；長度邊界無 off-by-one（content(10_001)=10,001 字元＞CONTEXT_CHARS、content(10_000)=10,000 字元＝上限原樣送出）。
+- docs/usage.md 增加 `SessionStart` 至 systemMessage 支援事件列表，與 SA-346/REQ-309 的 notices 顯示流程（interactive/session_start.rs:58、commands/default/session_start.rs:40）相符；docs/notes/swe/D-420.md 為新任務說明檔，與實作一致。
+- 未碰到 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、無備份暫存檔、無衝突標記；本 PR 改動範圍內無憑證（checks.md 列出的 docs/usage.md:4845 private-key 掃描命中在第 4001 列改動之外，屬既存問題，不歸責於本 PR，亦不列為 FAIL）。
+- CI：PR 記載 oh-my-moda-agent --lib 1735 項（run 53024814854）、d420_ 3 項（run 53027942961）已 PASS，未以測試未通過作為質疑依據。
+
+**備註：**
+- `shorten` 在 `output_limit::current()` 為 `None`（無作用中的回合範圍）時的行為未變：不存檔，以錯誤訊息佔位，內容仍會遺失；D-420 修正的僅為 SessionStart 取得會話目錄後能存檔的情況，屬設計取捨而非缺陷。
+- REQ-309／FR-309-17 未規定 SessionStart 過長內容的存檔行為，本 PR 為 D-420 自身定義的行為變更，三項新測試已覆蓋驗收描述（過長存檔、路徑＋預覽送模型、`/clear` 後新會話目錄）。
