@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tempfile::TempDir;
 
-pub(crate) const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 pub(crate) const SESSION: &str = "5a347b34-7b34-4b34-8b34-000000000347";
 const OLD: &str = "OLD-AGENTS-MARK";
 const NEW: &str = "NEW-AGENTS-MARK";
@@ -54,7 +54,7 @@ impl Stub {
 }
 
 /// 啟動 stub；回傳埠與每個 POST 請求本文（依到達順序）。
-pub(crate) fn start_stub(stub: Stub) -> (u16, Arc<Mutex<Vec<Value>>>) {
+fn start_stub(stub: Stub) -> (u16, Arc<Mutex<Vec<Value>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
     let port = listener.local_addr().unwrap().port();
     let requests = Arc::new(Mutex::new(Vec::new()));

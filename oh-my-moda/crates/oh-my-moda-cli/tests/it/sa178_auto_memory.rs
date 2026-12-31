@@ -1,418 +1,190 @@
-//! SA-178：會話開始時帶入 `MEMORY.md` 的 CLI 端到端測試。
-//!
-//! 隔離 HOME、本機 scripted stub、假權杖；不碰真實端點、金鑰或 `~/.claude`。
-//! 複用 `sa347_autocompact` 的 stub 基礎設施（`start_stub` / `text` / `BIN` / `Stub`）。
-//! 記憶目錄不設 `OMMD_MEMORY_DIR`，與 `ommd memory` 共用 git 根目錄編碼的預設專案
-//! 目錄 `~/.claude/projects/<key>/memory`，讓 auto-memory 載入與 `ommd memory` 讀寫同一份。
+//! SA-178（REQ-178）：會話開始時帶入 `MEMORY.md`，以 stub 收到的請求判定。
+//! 每個「沒有帶入」都有只差一個條件的對照。
+#![cfg(unix)]
 
+use crate::d217_support::stub::{self, blocks, Reply, Stub};
+use crate::d217_support::Sandbox;
+use crate::sa381_agent_files::{project_agent, SENTINEL};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use tempfile::TempDir;
+use std::process::{Command, Output, Stdio};
 
-use crate::sa347_autocompact::{start_stub, text, BIN, Stub};
+const GO: &[&str] = &["-p", "hello"];
+const LINE: &str = "- [甲](a.md) — 說明甲";
+const SHOWN: &str = "\n> - [甲](a.md) — 說明甲\n";
+const OFF: &str = r#"{"autoMemoryEnabled": false}"#;
 
-const SESSION: &str = "5a178b17-8b17-4b17-8b17-000000000178";
-
-/// Agent 工具呼叫（stub 回覆給主會話，觸發子代理）。
-fn agent_call(subagent_type: &str) -> Value {
-    json!({
-        "type": "tool_use",
-        "id": "tu_178",
-        "name": "Agent",
-        "input": {"description": "d", "prompt": "go", "subagent_type": subagent_type}
-    })
+fn git(dir: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .envs([("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid")])
+        .envs([("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
-fn system_of(req: &Value) -> String {
-    match &req["system"] {
-        Value::String(s) => s.clone(),
-        Value::Array(blocks) => blocks
-            .iter()
-            .filter_map(|b| b["text"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n\n"),
-        _ => String::new(),
+/// `proj` 是 git repo 的沙盒；記憶目錄在它自己的 HOME，不設 `OMMD_MEMORY_DIR`。
+fn sandbox() -> Sandbox {
+    let sb = Sandbox::new();
+    git(&sb.path("proj"), &["init", "-q"]);
+    sb
+}
+
+fn memory_dir(sb: &Sandbox, repo: &Path) -> PathBuf {
+    let key = oh_my_moda_agent::tool::memory::default_project_key(repo);
+    sb.path("home/.claude/projects").join(key).join("memory")
+}
+
+fn put(path: PathBuf, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// 寫入 `proj` 的索引，只有一列。
+fn remember(sb: &Sandbox) {
+    put(memory_dir(sb, &sb.path("proj")).join("MEMORY.md"), &format!("{LINE}\n"));
+}
+
+fn run_in(sb: &Sandbox, dir: &Path, port: u16, args: &[&str], envs: &[(&str, &str)]) -> Output {
+    let mut cmd = sb.command(port, args);
+    let out = cmd.current_dir(dir).env_remove("OMMD_MEMORY_DIR").envs(envs.iter().copied()).stdin(Stdio::null()).output().unwrap();
+    assert!(out.status.success(), "{args:?}：{}", String::from_utf8_lossy(&out.stderr));
+    out
+}
+
+/// 在 `dir` 執行一次，回傳第一個請求的系統提示。
+fn system_in(sb: &Sandbox, dir: &Path, args: &[&str]) -> String {
+    let (stub, port) = Stub::start(vec![]);
+    run_in(sb, dir, port, args, &[]);
+    system(&stub.request(1))
+}
+
+fn system(request: &Value) -> String {
+    match &request["system"] {
+        Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n\n"),
+        other => other.as_str().unwrap_or_default().to_string(),
     }
 }
 
-struct Run {
-    requests: Vec<Value>,
-    stdout: String,
-    stderr: String,
-    success: bool,
+/// 在子目錄執行也帶入根目錄的索引，排在 `AGENTS.md` 之後，並寫出檔案位置。
+#[test]
+fn a_subdirectory_gets_the_index_after_agents_md() {
+    let sb = sandbox();
+    remember(&sb);
+    put(sb.path("proj/AGENTS.md"), "AGENTS-MARK\n");
+    std::fs::create_dir_all(sb.path("proj/sub")).unwrap();
+    let text = system_in(&sb, &sb.path("proj/sub"), GO);
+    let index = memory_dir(&sb, &sb.path("proj")).join("MEMORY.md");
+    let title = format!("Contents of {} (user's auto-memory, persists across conversations):", index.display());
+    let at = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("沒有 {needle}：{text}"));
+    assert!(at("AGENTS-MARK") < at(&title) && at(&title) < at(SHOWN), "{text}");
 }
 
-struct Env {
-    home: TempDir,
-    project: TempDir,
+/// `git worktree add` 建立的目錄帶入同一份。
+#[test]
+fn a_worktree_shares_the_index() {
+    let sb = sandbox();
+    remember(&sb);
+    git(&sb.path("proj"), &["commit", "-q", "--allow-empty", "-m", "first"]);
+    let tree = sb.path("tree");
+    git(&sb.path("proj"), &["worktree", "add", "-q", tree.to_str().unwrap()]);
+    assert!(system_in(&sb, &tree, GO).contains(SHOWN));
 }
 
-impl Env {
-    fn new() -> Self {
-        let home = tempfile::tempdir().unwrap();
-        let project = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(project.path().join(".git")).unwrap();
-        Self { home, project }
-    }
-
-    /// auto-memory 與 `ommd memory` 共用的記憶目錄（git 根目錄編碼）。
-    fn memory_dir(&self) -> PathBuf {
-        let key = oh_my_moda_agent::tool::memory::default_project_key(self.project.path());
-        self.home
-            .path()
-            .join(".claude")
-            .join("projects")
-            .join(key)
-            .join("memory")
-    }
-
-    fn write_agents(&self, content: &str) {
-        std::fs::write(self.project.path().join("AGENTS.md"), content).unwrap();
-    }
-
-    fn write_memory(&self, content: &str) {
-        let dir = self.memory_dir();
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("MEMORY.md"), content).unwrap();
-    }
-
-    /// 以隔離環境執行 `ommd`；`extra_env` 為額外環境變數。
-    fn run(&self, args: &[&str], script: Vec<Value>, extra_env: &[(&str, &str)]) -> Run {
-        self.run_from(self.project.path(), args, script, extra_env)
-    }
-
-    /// 同 `run`，但指定目前目錄（用於 worktree / 子目錄）。
-    fn run_from(
-        &self,
-        cwd: &Path,
-        args: &[&str],
-        script: Vec<Value>,
-        extra_env: &[(&str, &str)],
-    ) -> Run {
-        let (port, requests) = start_stub(Stub::new(script));
-        let mut cmd = Command::new(BIN);
-        cmd.args(args)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", self.home.path())
-            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-            .env("OMMD_AUTH_TOKEN", "test-fake-token")
-            .env("OMMD_MODEL", "moda")
-            .env("OMMD_TRUST_WORKSPACE", "1")
-            .current_dir(cwd)
-            .stdin(Stdio::null());
-        for (k, v) in extra_env {
-            cmd.env(k, v);
+/// 三種關閉方法都不帶入，也不自動寫入新的記憶。對照：沒有關閉時兩者都有。
+#[test]
+fn turning_it_off_stops_loading_and_capturing() {
+    for (off, file, env) in [
+        (false, None, None),
+        (true, Some("home/.ommd/settings.json"), None),
+        (true, Some("proj/.claude/settings.json"), None),
+        (true, None, Some(("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"))),
+    ] {
+        let case = format!("{file:?} {env:?}");
+        let sb = sandbox();
+        remember(&sb);
+        if let Some(file) = file {
+            put(sb.path(file), OFF);
         }
-        let out = cmd.output().expect("spawn ommd");
-        let requests = requests.lock().unwrap().clone();
-        Run {
-            requests,
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-            success: out.status.success(),
-        }
+        let (stub, port) = Stub::start(vec![Reply::Json(vec![stub::text(r#"{"summary": "use tabs"}"#)])]);
+        run_in(&sb, &sb.path("proj"), port, GO, env.as_slice());
+        assert_eq!(system(&stub.request(1)).contains(SHOWN), !off, "帶入：{case}");
+        let captured = memory_dir(&sb, &sb.path("proj")).join("use-tabs.md").exists();
+        assert_eq!(captured, !off, "寫入：{case}");
     }
 }
 
-// ---- 帶入 ----
-
+/// `--bare`、`--safe-mode` 不帶入。對照：同一個沙盒不加旗標。
 #[test]
-fn memory_is_injected_after_agents_md() {
-    let env = Env::new();
-    env.write_agents("AGENTS-CONTENT\n");
-    env.write_memory("- [甲](a.md) — 說明甲\n");
-    let run = env.run(&["-p", "hello", "--session-id", SESSION], vec![text("ok")], &[]);
-    assert!(run.success, "exit must be 0; stderr: {}", run.stderr);
-    assert!(!run.requests.is_empty(), "expected at least one request");
-    let sys = system_of(&run.requests[0]);
-    assert!(sys.contains("AGENTS-CONTENT"), "AGENTS.md must be injected: {sys}");
-    assert!(
-        sys.contains("Auto-memory is shown below."),
-        "memory header missing: {sys}"
-    );
-    assert!(
-        sys.contains("> - [甲](a.md) — 說明甲"),
-        "memory content missing: {sys}"
-    );
-    let agents_pos = sys.find("AGENTS-CONTENT").expect("AGENTS-CONTENT");
-    let mem_pos = sys.find("Auto-memory is shown below.").expect("memory header");
-    assert!(agents_pos < mem_pos, "AGENTS.md must come before memory: {sys}");
-    let mem_path = env.memory_dir().join("MEMORY.md");
-    assert!(
-        sys.contains(&format!("Contents of {}", mem_path.display())),
-        "memory path header missing: {sys}"
-    );
+fn bare_and_safe_mode_skip_it() {
+    let sb = sandbox();
+    remember(&sb);
+    for (flag, loaded) in [(None, true), (Some("--bare"), false), (Some("--safe-mode"), false)] {
+        let args: Vec<&str> = flag.into_iter().chain(GO.iter().copied()).collect();
+        let text = system_in(&sb, &sb.path("proj"), &args);
+        assert_eq!(text.contains(SHOWN), loaded, "{flag:?}：{text}");
+    }
 }
 
-// ---- worktree ----
-
+/// 子代理的請求沒有；前後兩個主會話的請求都有。
 #[test]
-fn worktree_loads_same_memory() {
-    let env = Env::new();
-    env.write_agents("AGENTS-CONTENT\n");
-    env.write_memory("MEMORY-CONTENT\n");
-    let worktree = tempfile::tempdir().unwrap();
-    std::fs::write(
-        worktree.path().join(".git"),
-        format!("gitdir: {}\n", env.project.path().join(".git").display()),
-    )
-    .unwrap();
-    let run = env.run_from(
-        worktree.path(),
-        &["-p", "hello", "--session-id", SESSION],
-        vec![text("ok")],
-        &[],
-    );
-    assert!(run.success, "stderr: {}", run.stderr);
-    let sys = system_of(&run.requests[0]);
-    assert!(
-        sys.contains("MEMORY-CONTENT"),
-        "worktree must load the same memory: {sys}"
-    );
-    assert!(
-        sys.contains("Auto-memory is shown below."),
-        "memory header missing in worktree: {sys}"
-    );
+fn subagents_do_not_get_it() {
+    let sb = sandbox();
+    remember(&sb);
+    project_agent(&sb.path("proj"), "zt", "");
+    let call = json!({"type": "tool_use", "id": "tu1", "name": "Agent", "input": {"description": "d", "prompt": "go", "subagent_type": "zt"}});
+    let (stub, port) = Stub::start(vec![Reply::Json(vec![call])]);
+    run_in(&sb, &sb.path("proj"), port, GO, &[]);
+    assert_eq!(stub.received(), 3);
+    let seen = [1, 2, 3].map(|n| {
+        let request = stub.request(n);
+        (system(&request).contains(SENTINEL), request.to_string().contains("說明甲"))
+    });
+    assert_eq!(seen, [(false, true), (true, false), (false, true)]);
 }
 
-// ---- 關閉：環境變數 / 使用者設定 / 專案設定 ----
-
+/// `--system-prompt` 取代系統提示時，內容改放在使用者訊息。
 #[test]
-fn disable_env_var_does_not_inject_memory() {
-    let env = Env::new();
-    env.write_agents("AGENTS-CONTENT\n");
-    env.write_memory("MEMORY-CONTENT\n");
-    let run = env.run(
-        &["-p", "hello", "--session-id", SESSION],
-        vec![text("ok")],
-        &[("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")],
-    );
-    assert!(run.success, "stderr: {}", run.stderr);
-    let sys = system_of(&run.requests[0]);
-    assert!(
-        !sys.contains("Auto-memory is shown below."),
-        "memory must not be injected when disabled by env: {sys}"
-    );
-    assert!(!sys.contains("MEMORY-CONTENT"), "{sys}");
-    assert!(sys.contains("AGENTS-CONTENT"), "AGENTS.md still injected: {sys}");
+fn a_custom_system_prompt_keeps_it() {
+    let sb = sandbox();
+    remember(&sb);
+    let (stub, port) = Stub::start(vec![]);
+    run_in(&sb, &sb.path("proj"), port, &["-p", "hello", "--system-prompt", "CUSTOM"], &[]);
+    let request = stub.request(1);
+    assert!(!system(&request).contains(SHOWN), "{request}");
+    let sent = blocks(&request).iter().any(|(role, block)| role == "user" && block["text"].as_str().is_some_and(|t| t.contains(SHOWN)));
+    assert!(sent, "{request}");
 }
 
+/// 同一個使用者的兩個 repo 各自帶入自己的索引。
 #[test]
-fn user_setting_false_does_not_inject_memory() {
-    let env = Env::new();
-    std::fs::create_dir_all(env.home.path().join(".claude")).unwrap();
-    std::fs::write(
-        env.home.path().join(".claude/settings.json"),
-        r#"{"autoMemoryEnabled": false}"#,
-    )
-    .unwrap();
-    env.write_agents("AGENTS-CONTENT\n");
-    env.write_memory("MEMORY-CONTENT\n");
-    let run = env.run(&["-p", "hello", "--session-id", SESSION], vec![text("ok")], &[]);
-    assert!(run.success, "stderr: {}", run.stderr);
-    let sys = system_of(&run.requests[0]);
-    assert!(
-        !sys.contains("Auto-memory is shown below."),
-        "memory must not be injected when disabled by user setting: {sys}"
-    );
-    assert!(!sys.contains("MEMORY-CONTENT"), "{sys}");
+fn each_repository_has_its_own_index() {
+    let sb = sandbox();
+    let repos = ["proj", "other"].map(|name| sb.path(name));
+    std::fs::create_dir_all(&repos[1]).unwrap();
+    git(&repos[1], &["init", "-q"]);
+    for (repo, text) in repos.iter().zip(["MARK-A\n", "MARK-B\n"]) {
+        put(memory_dir(&sb, repo).join("MEMORY.md"), text);
+    }
+    let seen = repos.each_ref().map(|repo| {
+        let text = system_in(&sb, repo, GO);
+        (text.contains("MARK-A"), text.contains("MARK-B"))
+    });
+    assert_eq!(seen, [(true, false), (false, true)]);
 }
 
+/// `ommd memory` 不帶 `--project` 時以 git 根目錄決定專案：子目錄寫入，根目錄列得出，下一個會話也帶入。
 #[test]
-fn project_setting_false_does_not_inject_memory() {
-    let env = Env::new();
-    std::fs::create_dir_all(env.project.path().join(".claude")).unwrap();
-    std::fs::write(
-        env.project.path().join(".claude/settings.json"),
-        r#"{"autoMemoryEnabled": false}"#,
-    )
-    .unwrap();
-    env.write_agents("AGENTS-CONTENT\n");
-    env.write_memory("MEMORY-CONTENT\n");
-    let settings_path = env.project.path().join(".claude/settings.json");
-    let run = env.run(
-        &["-p", "hello", "--session-id", SESSION],
-        vec![text("ok")],
-        &[("OMMD_SETTINGS_FILE", settings_path.to_str().unwrap())],
-    );
-    assert!(run.success, "stderr: {}", run.stderr);
-    let sys = system_of(&run.requests[0]);
-    assert!(
-        !sys.contains("Auto-memory is shown below."),
-        "memory must not be injected when disabled by project setting: {sys}"
-    );
-    assert!(!sys.contains("MEMORY-CONTENT"), "{sys}");
-}
-
-// ---- 不帶入：--bare / --safe-mode ----
-
-#[test]
-fn bare_does_not_inject_memory() {
-    let env = Env::new();
-    env.write_memory("MEMORY-CONTENT\n");
-    let run = env.run(
-        &["--bare", "-p", "hello", "--session-id", SESSION],
-        vec![text("ok")],
-        &[],
-    );
-    assert!(run.success, "stderr: {}", run.stderr);
-    let sys = system_of(&run.requests[0]);
-    assert!(
-        !sys.contains("Auto-memory is shown below."),
-        "--bare must not inject memory: {sys}"
-    );
-}
-
-#[test]
-fn safe_mode_does_not_inject_memory() {
-    let env = Env::new();
-    env.write_memory("MEMORY-CONTENT\n");
-    let run = env.run(
-        &["--safe-mode", "-p", "hello", "--session-id", SESSION],
-        vec![text("ok")],
-        &[],
-    );
-    assert!(run.success, "stderr: {}", run.stderr);
-    let sys = system_of(&run.requests[0]);
-    assert!(
-        !sys.contains("Auto-memory is shown below."),
-        "--safe-mode must not inject memory: {sys}"
-    );
-}
-
-// ---- 子代理：主會話有、子代理沒有 ----
-
-#[test]
-fn subagent_does_not_receive_memory() {
-    let env = Env::new();
-    env.write_memory("MEMORY-CONTENT\n");
-    std::fs::create_dir_all(env.project.path().join(".claude/agents")).unwrap();
-    std::fs::write(
-        env.project.path().join(".claude/agents/zt.md"),
-        "---\nname: zt\ndescription: test agent\n---\n\nSENTINEL-178 you are zt.\n",
-    )
-    .unwrap();
-    let run = env.run(
-        &[
-            "-p",
-            "go",
-            "--session-id",
-            SESSION,
-            "--permission-prompts",
-            "auto",
-            "--tools",
-            "default",
-        ],
-        vec![agent_call("zt"), text("sub done"), text("end")],
-        &[],
-    );
-    assert!(run.success, "stderr: {}", run.stderr);
-    assert!(!run.requests.is_empty(), "expected at least one request");
-    let main_sys = system_of(&run.requests[0]);
-    assert!(
-        main_sys.contains("Auto-memory is shown below."),
-        "main request must have memory: {main_sys}"
-    );
-    let sub = run
-        .requests
-        .iter()
-        .skip(1)
-        .find(|r| r.to_string().contains("SENTINEL-178"))
-        .expect("subagent request carrying agent content not found");
-    let sub_sys = system_of(sub);
-    assert!(
-        !sub_sys.contains("Auto-memory is shown below."),
-        "subagent must not receive memory: {sub_sys}"
-    );
-}
-
-// ---- --system-prompt：內容仍送出（在第一則使用者訊息）----
-
-#[test]
-fn system_prompt_still_sends_memory() {
-    let env = Env::new();
-    env.write_memory("MEMORY-CONTENT\n");
-    let run = env.run(
-        &[
-            "-p",
-            "hello",
-            "--session-id",
-            SESSION,
-            "--system-prompt",
-            "CUSTOM-SYSTEM",
-        ],
-        vec![text("ok")],
-        &[],
-    );
-    assert!(run.success, "stderr: {}", run.stderr);
-    let whole = run.requests.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n");
-    assert!(
-        whole.contains("Auto-memory is shown below."),
-        "memory must still be sent with --system-prompt: {whole}"
-    );
-    assert!(whole.contains("MEMORY-CONTENT"), "{whole}");
-}
-
-// ---- 隔離：repo A 的內容不會出現在 repo B ----
-
-#[test]
-fn repo_memory_is_isolated() {
-    let env_a = Env::new();
-    env_a.write_memory("MEMORY-A\n");
-    let run_a = env_a.run(&["-p", "hello", "--session-id", SESSION], vec![text("ok")], &[]);
-    let sys_a = system_of(&run_a.requests[0]);
-    assert!(sys_a.contains("MEMORY-A"), "repo A memory missing: {sys_a}");
-
-    let env_b = Env::new();
-    env_b.write_memory("MEMORY-B\n");
-    let run_b = env_b.run(&["-p", "hello", "--session-id", SESSION], vec![text("ok")], &[]);
-    let sys_b = system_of(&run_b.requests[0]);
-    assert!(sys_b.contains("MEMORY-B"), "repo B memory missing: {sys_b}");
-    assert!(
-        !sys_b.contains("MEMORY-A"),
-        "repo B must not contain repo A memory: {sys_b}"
-    );
-    assert!(
-        !sys_a.contains("MEMORY-B"),
-        "repo A must not contain repo B memory: {sys_a}"
-    );
-}
-
-// ---- `ommd memory`：子目錄 write 後，根目錄 list 看得到 ----
-
-#[test]
-fn memory_write_then_list_in_root() {
-    let env = Env::new();
-    env.write_agents("AGENTS\n");
-    let subdir = env.project.path().join("sub");
-    std::fs::create_dir_all(&subdir).unwrap();
-
-    // 在子目錄寫入（不帶 --project，以 git 根目錄決定專案）。
-    let run_write = env.run_from(
-        &subdir,
-        &["memory", "write", "--name", "note", "--content", "hello decision"],
-        vec![],
-        &[],
-    );
-    assert!(
-        run_write.success,
-        "memory write must exit 0; stderr: {}",
-        run_write.stderr
-    );
-
-    // 在根目錄列出，應看到剛寫入的索引。
-    let run_list = env.run(&["memory", "list"], vec![], &[]);
-    assert!(
-        run_list.success,
-        "memory list must exit 0; stderr: {}",
-        run_list.stderr
-    );
-    assert!(
-        run_list.stdout.contains("- [note](note.md) — hello decision"),
-        "list must contain the written entry; stdout: {}",
-        run_list.stdout
-    );
+fn memory_commands_use_the_repository_root() {
+    let sb = sandbox();
+    std::fs::create_dir_all(sb.path("proj/sub")).unwrap();
+    run_in(&sb, &sb.path("proj/sub"), 9, &["memory", "write", "note", "--content", "hello decision"], &[]);
+    let list = run_in(&sb, &sb.path("proj"), 9, &["memory", "list"], &[]);
+    let list = String::from_utf8_lossy(&list.stdout);
+    assert!(list.contains("- [note](note.md) — note"), "{list}");
+    assert!(system_in(&sb, &sb.path("proj"), GO).contains("\n> - [note](note.md) — note\n"));
 }
