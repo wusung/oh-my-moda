@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 const ID: &str = "11111111-2222-4333-8444-555555555555";
@@ -78,13 +79,15 @@ impl Env {
         self.0.path().join(rel)
     }
 
-    fn run(&self, port: u16, reader: Reader, args: &[&str]) -> Out {
+    /// 隔離環境的 `ommd <args>`；stdin 空、stdout 與 stderr 接管線。
+    fn command(&self, port: u16, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.args(args)
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("HOME", self.at("home"))
             .env("OMMD_SESSIONS_DIR", self.at("sessions"))
+            .env("OMMD_BACKGROUND_SESSIONS_DIR", self.at("bg"))
             .env("OMMD_MEMORY_DIR", self.at("memory"))
             .env("OMMD_TMPDIR", self.at("tmp"))
             .env("OMMD_TRUST_WORKSPACE", "1")
@@ -96,11 +99,11 @@ impl Env {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let closed = || {
-            let (read, write) = std::io::pipe().unwrap();
-            drop(read);
-            write
-        };
+        cmd
+    }
+
+    fn run(&self, port: u16, reader: Reader, args: &[&str]) -> Out {
+        let mut cmd = self.command(port, args);
         if reader == Reader::NoStdout {
             cmd.stdout(closed());
         }
@@ -118,6 +121,112 @@ impl Env {
         let out = child.wait_with_output().unwrap();
         let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
         Out { code: out.status.code(), stdout: text(out.stdout), stderr: text(out.stderr) }
+    }
+}
+
+/// 寫端已沒有讀者的管線。
+fn closed() -> std::io::PipeWriter {
+    let (read, write) = std::io::pipe().unwrap();
+    drop(read);
+    write
+}
+
+/// 限時內結束時回傳結束碼；仍在執行回 `None`。
+fn exit_within(child: &mut Child, limit: Duration) -> Option<i32> {
+    let start = Instant::now();
+    while start.elapsed() < limit {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status.code();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    None
+}
+
+/// 測試結束時一定殺掉子行程。
+struct Kill(Child);
+
+impl Drop for Kill {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// 端點不回應，背景工作階段一直執行；`attach` 只有在讀端關閉時自行結束。
+#[test]
+fn d350_attach_stops_following_when_stdout_closes() {
+    let hang = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = hang.local_addr().unwrap().port();
+    let env = Env::new();
+    let started = env.command(port, &["--bg", "keep-running"]).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
+    assert!(started.success());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let (id, log) = loop {
+        let files: Vec<PathBuf> = std::fs::read_dir(env.at("bg")).unwrap().flatten().map(|e| e.path()).collect();
+        let record = files.iter().find(|p| p.extension().is_some_and(|x| x == "json"));
+        let record: Option<Value> = record.and_then(|p| serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok());
+        let log = files.iter().find(|p| p.extension().is_some_and(|x| x == "log"));
+        if let (Some(record), Some(log)) = (record, log)
+            && std::fs::metadata(log).is_ok_and(|m| m.len() > 0)
+        {
+            break (record["short_id"].as_str().unwrap().to_string(), log.clone());
+        }
+        assert!(Instant::now() < deadline, "背景工作階段沒有輸出");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut open = Kill(env.command(port, &["attach", &id]).spawn().unwrap());
+    let mut first = [0u8; 1];
+    open.0.stdout.as_mut().unwrap().read_exact(&mut first).unwrap();
+    let still_following = exit_within(&mut open.0, Duration::from_secs(1));
+    let mut cmd = env.command(port, &["attach", &id]);
+    cmd.stdout(closed());
+    let mut shut = Kill(cmd.spawn().unwrap());
+    drop(cmd);
+    let code = exit_within(&mut shut.0, Duration::from_secs(30));
+    let _ = env.command(port, &["stop", &id]).output();
+    assert_eq!(still_following, None, "對照：讀端開著時持續跟隨 {}", log.display());
+    assert_eq!(code, Some(0));
+}
+
+/// 假的遠端控制伺服器：每行輸入回一行與回覆結束記號。
+fn remote_server() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut writer = stream.try_clone().unwrap();
+            let mut lines = BufReader::new(stream).lines().map_while(Result::ok);
+            let (Some(_auth), Ok(())) = (lines.next(), writer.write_all(b"OK s\n")) else { continue };
+            let (Some(_hello), Ok(())) = (lines.next(), writer.write_all(b"\x04conversation new c1\n")) else { continue };
+            for line in lines {
+                if writer.write_all(format!("echo: {line}\n\x04\n").as_bytes()).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    port
+}
+
+/// stdin 不結束：讀端開著時用戶端持續執行，關閉時以 0 結束。
+#[test]
+fn d350_remote_client_exits_when_stdout_closes() {
+    let target = format!("127.0.0.1:{}", remote_server());
+    for shut in [false, true] {
+        let env = Env::new();
+        let mut cmd = env.command(1, &["--remote-control-client", &target]);
+        cmd.env("OMMD_REMOTE_KEY", "test-fake-key").stdin(Stdio::piped());
+        if shut {
+            cmd.stdout(closed());
+        }
+        let mut child = Kill(cmd.spawn().unwrap());
+        drop(cmd);
+        let mut input = child.0.stdin.take().unwrap();
+        let _ = input.write_all(b"one\ntwo\n");
+        let code = exit_within(&mut child.0, Duration::from_secs(if shut { 30 } else { 2 }));
+        assert_eq!(code, shut.then_some(0), "shut={shut}");
+        drop(input);
     }
 }
 

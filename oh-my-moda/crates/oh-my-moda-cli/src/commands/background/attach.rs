@@ -68,8 +68,8 @@ fn follow_log(path: &str, alive: impl Fn() -> bool, short_id: &str) {
         if let Some(filter) = &mut filter {
             chunk = filter.push_bytes(&chunk).into_bytes();
         }
-        let _ = stdout.write_all(&chunk);
-        let _ = stdout.flush();
+        // D-350：工作階段可能一直執行，讀端關閉就不再跟隨。
+        let _ = oh_my_moda_out::exit_on_broken_pipe(stdout.write_all(&chunk).and_then(|()| stdout.flush()));
         if !running {
             return;
         }

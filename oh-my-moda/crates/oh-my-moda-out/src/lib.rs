@@ -15,6 +15,15 @@ pub fn ignore_broken_pipe(result: io::Result<()>) -> io::Result<()> {
     }
 }
 
+/// 沒有終點的輸出（跟隨背景工作、遠端控制對話）用：讀端關閉就以結束碼 0 結束行程。
+/// 其他錯誤原樣回傳。
+pub fn exit_on_broken_pipe(result: io::Result<()>) -> io::Result<()> {
+    if result.as_ref().is_err_and(|e| e.kind() == ErrorKind::BrokenPipe) {
+        std::process::exit(0);
+    }
+    result
+}
+
 #[doc(hidden)]
 pub fn stdout(args: Arguments<'_>) {
     if let Err(e) = ignore_broken_pipe(io::stdout().write_fmt(args)) {

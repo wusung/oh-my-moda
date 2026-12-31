@@ -223,8 +223,9 @@ impl Link {
             // 連線被重設（例如伺服器行程結束）與正常關閉同樣視為斷線。
             match protocol::read_frame(&mut self.reader).await.unwrap_or(Frame::Disconnected) {
                 Frame::Text(line) => {
-                    println!("{line}");
-                    oh_my_moda_out::ignore_broken_pipe(std::io::stdout().flush())?;
+                    // D-350：stdin 可以沒有盡頭，回覆沒人讀就結束。
+                    let mut out = std::io::stdout();
+                    oh_my_moda_out::exit_on_broken_pipe(writeln!(out, "{line}").and_then(|()| out.flush()))?;
                 }
                 Frame::End { ok } => return Ok(if ok { Reply::Done } else { Reply::Error }),
                 Frame::TakenOver => return Ok(Reply::TakenOver),
