@@ -80,7 +80,7 @@ pub(super) async fn check(prompt: &str, sub: &mut Submission, agent: &Arc<Mutex<
                 passed.extend_from_slice(&messages[at..]);
                 let by_user = matches!(source, InterruptSource::Person { .. });
                 if !(by_user && sub.put_back(&passed)) {
-                    println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
+                    dialogue::show_interrupted(&turn_interrupt::describe(&source));
                 }
                 return Err(Stopped);
             }
