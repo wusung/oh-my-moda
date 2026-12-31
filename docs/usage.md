@@ -1438,7 +1438,24 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
 > - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
+>   ```yaml
+>   mcpServers:
+>     - docs:
+>         command: npx
+>         args: ["-y", "docs-server"]
+>         env:
+>           LEVEL: info
+>     - github
+>   ```
+>   - 只在以 `Agent` 工具委派時啟動。以 `--agent` 作為主會話、`ommd agent-prompt`、`ommd subagent create` 都不啟動。
+>   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。不提供 MCP 資源工具。
+>   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才啟動。使用者層的代理檔與 `--agents` 不需要。
+>   - `--strict-mcp-config` 擋下代理檔的伺服器，不影響 `--agents`；`--bare` 與 `deniedMcpServers`、`allowedMcpServers` 政策對兩者都有效。
+>   - 與主會話的伺服器同名時，使用主會話的，內嵌的不啟動。
+>   - 沒有啟動的伺服器會在 stderr 警告，代理照常執行。
+> - `disallowedTools`（v0.12.0 起，尚未出版）：現在對子代理也有效，之前會被忽略。`tools` 與 `disallowedTools` 都可以用 `mcp__<伺服器>` 代表該伺服器的全部工具。
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
@@ -1450,7 +1467,8 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔的 `hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 代理檔的 `hooks` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \

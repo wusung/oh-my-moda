@@ -1,12 +1,14 @@
 use crate::agent::Agent;
 use crate::plugin::LoadedPluginSet;
 use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
+use crate::subagent::mcp_run::{self, zero_tools_text};
 use crate::subagent::transcript;
 use crate::tool::bash::tasks;
 use crate::tool::subagent_run::SubagentRunGuard;
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_model::traits::Model;
+use oh_my_moda_config::mcp_names::normalize;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -302,23 +304,34 @@ impl Tool for AgentTool {
             return Err(format!("Agent type '{type_name}' has been denied by permission rule '{rule}'."));
         }
         if let Some(def) = self.subagent_manager.get_agent_type(type_name) {
-            let mcp_names: std::collections::HashSet<String> = self
-                .parent_mcp
-                .lock()
-                .map(|m| m.clone())
-                .unwrap_or(None)
-                .map(|m| m.tools().iter().map(|t| oh_my_moda_config::tool_names::canonical(&t.name())).collect())
-                .unwrap_or_default();
-            let settings = self.settings.clone();
-            let usable = |n: &str| {
-                let builtin_ok = oh_my_moda_config::tool_names::is_builtin(n)
-                    && !settings.as_deref().is_some_and(|s| oh_my_moda_config::tool_rules::builtin_fully_denied(s, n));
-                builtin_ok || mcp_names.contains(&oh_my_moda_config::tool_names::canonical(n))
-            };
-            if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
-                return Err(format!(
-                    "Agent '{type_name}' would be spawned with zero tools — refusing. Its tools and disallowedTools leave no usable tool; fix the agent definition."
-                ));
+            // 代理有內嵌 MCP 伺服器時，零工具檢查由 mcp_run::start 做；這裡略過（SA-393）。
+            if def.mcp.inline.servers.is_empty() {
+                let mcp_names: std::collections::HashSet<String> = self
+                    .parent_mcp
+                    .lock()
+                    .map(|m| m.clone())
+                    .unwrap_or(None)
+                    .map(|m| m.tools().iter().map(|t| oh_my_moda_config::tool_names::canonical(&t.name())).collect())
+                    .unwrap_or_default();
+                let settings = self.settings.clone();
+                let usable = |n: &str| {
+                    let builtin_ok = oh_my_moda_config::tool_names::is_builtin(n)
+                        && !settings.as_deref().is_some_and(|s| oh_my_moda_config::tool_rules::builtin_fully_denied(s, n));
+                    if builtin_ok {
+                        return true;
+                    }
+                    let c = oh_my_moda_config::tool_names::canonical(n);
+                    if mcp_names.contains(&c) {
+                        return true;
+                    }
+                    // `mcp__<伺服器>` 代表該伺服器的全部工具（FR-332-23）：伺服器下有任何
+                    // 工具即可用，`mcp__se` 不會符合 `mcp__ses__ping`（須接 `__`）。
+                    // `mcp` 本身前綴也是 `mcp__`，會符合全部 MCP 工具，必須排除。
+                    c.starts_with("mcp__") && mcp_names.iter().any(|m| m.starts_with(&format!("{}__", normalize(&c))))
+                };
+                if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
+                    return Err(zero_tools_text(type_name));
+                }
             }
         }
 
@@ -529,6 +542,10 @@ impl AgentTool {
         // SA-191：with_subagent_starter 讓子代理啟動的背景任務登記為 Starter::Subagent；
         // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
         let _guard = SubagentRunGuard::new(*subagent_id);
+        // SA-393：啟動代理定義的內嵌 MCP 伺服器，把工具加進 exec_agent.tools；
+        // 成功或失敗都由 finish() 關閉；取消時 `McpSession` 釋放，行程隨之結束。
+        let parent = self.parent_mcp.lock().unwrap().clone();
+        let inline_mcp = mcp_run::start(exec_agent, parent).await?;
         let child = Box::pin(crate::subagent::preload::run_delegated(
             exec_agent,
             queued_prompt.to_string(),
@@ -537,7 +554,9 @@ impl AgentTool {
             retry_ctx.clone(),
             child,
         )));
-        let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
+        let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
+        inline_mcp.finish().await;
+        let agent_output = ended?;
 
         Ok(serde_json::json!({
             "output": agent_output,

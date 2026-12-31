@@ -30,12 +30,14 @@ pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
 
 use crate::Agent;
+use crate::tool::Tool;
 use anyhow::{anyhow, Result};
 use catalog::Catalog;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
 use oh_my_moda_config::mcp_events;
 use oh_my_moda_config::mcp_names::{normalize, split_configured};
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -163,6 +165,31 @@ impl McpSession {
     /// Whether `name` (`mcp__<server>__<tool>`) names a tool of a configured server, connected or not.
     pub fn is_configured_tool_name(&self, name: &str) -> bool {
         split_configured(name, &self.config).is_some()
+    }
+
+    /// Whether `name` is `mcp__<server>` for a configured server (not necessarily connected).
+    /// `normalize(伺服器名)` 與 `name` 尾段比對；`mcp__ses__ping` 不在此匹配。
+    pub(crate) fn is_configured_server_prefix(&self, name: &str) -> bool {
+        let Some(rest) = name.strip_prefix("mcp__") else { return false };
+        let rest = rest.to_ascii_lowercase();
+        self.config
+            .server_names()
+            .iter()
+            .any(|server| normalize(server).to_ascii_lowercase() == rest)
+    }
+
+    /// 關閉所有伺服器連線行程（子代理結束、失敗、取消時呼叫）。
+    pub(crate) async fn shutdown(&self) {
+        self.pool.shutdown().await;
+    }
+
+    /// 設定中是否有此伺服器名稱（`normalize` 後比較）。
+    pub(crate) fn has_server(&self, name: &str) -> bool {
+        let norm = normalize(name);
+        self.config
+            .server_names()
+            .iter()
+            .any(|s| normalize(s) == norm)
     }
 
     /// Call the tool named by `--permission-prompt-tool`, given as the full
