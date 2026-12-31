@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1080-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e599f5ab8106f25b5bcc3dbdbf7d643c73d1040f
+**Review：** PASS
+
+SA-318（PR #1080，第 3 批 REQ-296 FR-296-04、AC-296-06／AC-296-10）：`-p`（含 `initialPrompt` 與 `--input-format stream-json` 的每則訊息）開頭的技能與自訂命令展開後送模型，與互動模式共用 `oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/top_level_skill.rs` 的展開邏輯；`UserPromptSubmit` hook 在展開前檢查並見到原文，擋下時不執行內嵌命令；內嵌命令未獲准或執行失敗不送出、結束碼 1；`user-invocable: false` 的技能只印說明、結束碼 0、不送模型；`--disable-slash-commands`／`--safe-mode` 時照舊送原文。文件（docs/usage.md、docs/notes/swe/SA-318.md）與新測試（sa318_print_skills.rs；sa318_print_unavailable.rs 改為斷言同名自訂命令送展開內容）已同步更新。
+
+自動檢查項目皆無誤：無 crates/ 外的 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無疑似憑證。`run_turns` 簽名變更的兩處呼叫（default.rs、print_stream.rs）皆已同步；既有本機執行／不可用指令分支（print_unavailable、print_local 先行處理）未動，AC-296-01～05 與 AC-296-07～08 維持原行為。
+
+備註：
+- 顶層技能的 `find`/`skill_prompt` 自由函式註記「呼叫端須先持有 agent 的鎖」，`print_skill::expand` 呼叫時未顯式持鎖；與既有 `is_user_defined` 用法一致，且 CI 與本批 sa318 測試未顯示問題，列為設計觀察，不列為 FAIL。

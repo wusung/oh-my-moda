@@ -39,3 +39,5 @@ Commit `83ec3fb56`：
 測試資料取自 OpenAI 官方文件的範例事件，以本機假伺服器回放。沒有對真正的 OpenAI 端點實測。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1078 b34ebb721294100111fef063eebe466006da395e（pr_merge.py）
