@@ -90,3 +90,36 @@ ommd 現況：`permission_rules.rs` 的 `KNOWN_TOOLS` 已保留 `askuserquestion
 
 - 2026-12-05：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（AskUserQuestion 節：AskUserQuestion 工具存在、`Permission required: No`、選項回答／Other 列／notes、`askUserQuestionTimeout` 60s/5m/10m、20 秒倒數任意鍵重設、終端聚焦暫停、background session／screen reader／Remote Control 不逾時）與 /docs/en/settings-reference（`askUserQuestionTimeout` scope＝User or managed；anchor #askuserquestiontimeout；2026-12-05 讀取）。ommd 現況：`KNOWN_TOOLS` 已含 `askuserquestion`，無工具實作、無 TUI 問題卡、無逾時機制。
 - 2026-12-31：回填 lead 裁決（handoff/REQ-backfill-20261231-sa.md B 段）：純文字結果、`-p` 與子代理不提供、空白 `header`／`description` 接受、`multiSelect` 型別錯誤。修訂 FR-187-03、08、10，新增 FR-187-13、AC-187-12，改寫 AC-187-01、06、08、09，結清 OQ-1、OQ-4。
+
+# CC 2.1.358 實測：逾時與 notes（sa 2027-01-01，`docs/architecture/SA-187/`）
+
+互動 TUI、60s 設定、兩題單選／一題多選。
+
+**結果文字**（`is_error: false`，純文字，**沒有** `timed_out` 欄位）
+- 完全沒作答：`No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.`
+- 有已答題或已勾未確認：同上，另起段 `Before going idle the user had selected: "Q1 pick?"="Alpha".`
+
+**畫面**
+- 倒數 `auto-continue in 13s · any key to stay` 接在按鍵提示下，只在最後 20 秒顯示。
+- 結束後：`● Claude asked:`（有答案時列 `· <題> → <答>`，否則 `· <題> (選項 / 選項)`）＋`● No response after 1m · continued without an answer`（或 `… with the answers selected so far`）。
+- 任意鍵重設（40 秒按 Down → 約 100 秒才結束）。
+- 終端送 focus-in（`ESC [ I`）後不倒數、不逾時；focus-out 照常逾時。
+
+**設定來源**（值 `60s`）
+| 來源 | 生效 |
+|---|---|
+| user settings、`--settings` | 是 |
+| project、local | 否（忽略） |
+| user `60s` ＋ project `never` | 60s |
+| 無效值 `"7s"`、數字 `60` | 視同未設定，畫面無警告 |
+
+managed、`5m`／`10m`／`never` 實際計時未測。
+
+**notes**
+- 沒有 preview 時**沒有 notes 入口**：按 `n` 只是在自填列（`Type something else`）打字；按鍵提示沒有 notes。
+
+**與本 REQ 不符**
+- FR-187-05、AC-187-03 的 `timed_out: true`：CC 沒有此欄位，應改為上列文字（也與 FR-187-03 純文字一致）。
+- FR-187-06：`--settings` 也生效，條文只列 user／managed。
+- FR-187-02／04 的 notes：無 preview 時不提供。
+
