@@ -1,331 +1,218 @@
-//! SA-188：NotebookEdit 端到端測試。
-//! 每個「沒有寫入」都有只差一個條件、會寫入的對照。
-//! 參考 `T/sa393_agent_mcp.rs`，用 `crate::d217_support` 的 `Sandbox`、`Stub`、`Tui`。
-
+//! SA-188（REQ-188）：`NotebookEdit` 端到端測試。
+//!
+//! 每個「沒有寫入」都比對檔案內容不變、確認工具呼叫有得到結果，並有只差一個條件、會寫入的對照。
 #![cfg(target_os = "linux")]
 
-use crate::d217_support::stub::{text, Reply, Stub};
-use crate::d217_support::{Sandbox, Tui, BAR, ESC};
+use crate::d217_support::stub::{self, Reply, Stub};
+use crate::d217_support::{Sandbox, Tui, BAR};
 use serde_json::{json, Value};
-use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::sync::Arc;
 
-fn nb_source(cells: &[Value]) -> Value {
-    json!({"cells": cells, "metadata": {}, "nbformat": 4, "nbformat_minor": 5})
+const EDITS: &[&str] = &["--permission-mode", "acceptEdits"];
+const OLD: &str = "old-source-188";
+const NEW: &str = "new-source-188";
+
+fn notebook() -> Value {
+    json!({
+        "cells": [
+            {"cell_type": "code", "id": "first", "execution_count": 7, "metadata": {}, "source": OLD,
+             "outputs": [{"output_type": "stream", "name": "stdout", "text": "1"}]},
+            {"cell_type": "markdown", "id": "second", "metadata": {}, "source": "keep"},
+        ],
+        "metadata": {}, "nbformat": 4, "nbformat_minor": 5
+    })
 }
 
-fn md_cell(id: &str, source: &str) -> Value {
-    json!({"cell_type": "markdown", "id": id, "metadata": {}, "source": source})
+/// 專案內有一份 `a.ipynb`。
+fn sandbox() -> Sandbox {
+    let sb = Sandbox::new();
+    write(&sb.path("proj/a.ipynb"));
+    sb
 }
 
-fn code_cell(id: &str, source: &str) -> Value {
-    json!({"cell_type": "code", "id": id, "execution_count": 1, "metadata": {}, "outputs": [], "source": source})
+fn write(path: &Path) {
+    std::fs::write(path, notebook().to_string()).unwrap();
 }
 
-fn write_nb(sb: &Sandbox, cells: &[Value]) {
-    fs::write(sb.path("proj/notebook.ipynb"), nb_source(cells).to_string()).unwrap();
+fn load(path: &Path) -> Value {
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
-fn nb_path(sb: &Sandbox) -> String {
-    sb.path("proj/notebook.ipynb").to_str().unwrap().to_string()
+/// 把 `first` 的內容換成 [`NEW`]。
+fn replace(path: &str) -> Value {
+    json!({"notebook_path": path, "cell_id": "first", "new_source": NEW})
 }
 
-fn tool_use(name: &str, input: Value) -> Value {
-    json!({"type": "tool_use", "id": "t1", "name": name, "input": input})
+fn call(input: &Value) -> Reply {
+    Reply::Json(vec![json!({"type": "tool_use", "id": "t1", "name": "NotebookEdit", "input": input})])
 }
 
-fn edit_reply(cell_id: Option<&str>, mode: &str, source: &str, path: &str) -> Reply {
-    let mut input = json!({"notebook_path": path, "edit_mode": mode, "new_source": source});
-    if let Some(cid) = cell_id {
-        input.as_object_mut().unwrap().insert("cell_id".to_string(), json!(cid));
-    }
-    Reply::Json(vec![tool_use("NotebookEdit", input)])
+/// 以 `-p` 執行一次 `NotebookEdit`，回傳送回模型的工具結果（去掉跳脫字元）。
+#[track_caller]
+fn edit(sb: &Sandbox, input: &Value, args: &[&str]) -> String {
+    let (stub, port) = Stub::start(vec![call(input)]);
+    sb.print(port, &[&["-p", "go"], args].concat(), &[]);
+    stub::result(&stub.request(2), "t1").replace('\\', "")
 }
 
-/// `-p` 執行到結束；stub 第一則回覆呼叫 NotebookEdit，第二則結束對話。回傳 (stub, port, 成功與否, stderr)。
-fn run(sb: &Sandbox, reply: Reply) -> (Arc<Stub>, u16, bool, String) {
-    let (stub, port) = Stub::start(vec![reply, Reply::Json(vec![text("done")])]);
-    let mut cmd = sb.command(port, &[
-        "-p",
-        "--permission-mode",
-        "acceptEdits",
-        "--permission-prompts",
-        "auto",
-        "--tools",
-        "default",
-        "edit the notebook",
-    ]);
-    let out = cmd.output().unwrap();
-    let ok = out.status.success();
-    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-    (stub, port, ok, stderr)
+#[track_caller]
+fn assert_written(path: &Path, result: &str) {
+    assert_eq!(load(path)["cells"][0]["source"], NEW, "{result}");
 }
 
-/// 最後一則訊息中的 tool_result 區塊。
-fn last_tool_result(req: &Value) -> Option<&Value> {
-    req["messages"]
-        .as_array()
-        .and_then(|m| m.last())
-        .and_then(|m| m["content"].as_array())
-        .and_then(|blocks| blocks.iter().find(|b| b["type"] == "tool_result"))
-}
-
-/// tool_result 內容應為 {"path","operation","cell_id","success":true}。
-fn assert_tool_result_ok(stub: &Stub, req_idx: usize, operation: &str, cell_id: &str, path: &str) {
-    let req = stub.request(req_idx);
-    let tr = last_tool_result(&req).expect("tool_result");
-    let content = tr["content"].as_str().expect("tool_result content is string");
-    let res: Value = serde_json::from_str(content).expect("tool_result content is json");
-    assert_eq!(res["success"], json!(true), "{res:?}");
-    assert_eq!(res["operation"], operation, "{res:?}");
-    assert_eq!(res["cell_id"], cell_id, "{res:?}");
-    assert_eq!(res["path"], path, "{res:?}");
-}
-
-/// 讀取 notebook 的指定儲格 source。
-fn cell_source(path: &Path, id: &str) -> String {
-    let nb: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    nb["cells"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"].as_str() == Some(id))
-        .unwrap_or_else(|| panic!("cell {id} not found in {path:?}"))
-        ["source"]
-        .as_str()
-        .unwrap()
-        .to_string()
-}
-
-fn cell_count(path: &Path) -> usize {
-    let nb: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    nb["cells"].as_array().unwrap().len()
+#[track_caller]
+fn assert_untouched(path: &Path, result: &str) {
+    assert_eq!(load(path), notebook(), "{result}");
+    assert!(!result.contains("\"success\":true"), "{result}");
 }
 
 #[test]
 fn edits_each_mode() {
-    // replace
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello"), code_cell("cell-1", "print(1)")]);
-        let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(ok, "replace should succeed");
-        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
-        // code cell replace 清除 execution_count 與 outputs
-        let nb: Value = serde_json::from_str(&fs::read_to_string(sb.path("proj/notebook.ipynb")).unwrap()).unwrap();
-        let code = nb["cells"].as_array().unwrap().iter().find(|c| c["id"] == "cell-1").unwrap();
-        assert_eq!(code["execution_count"], Value::Null);
-        assert_eq!(code["outputs"], json!([]));
-        assert_tool_result_ok(&stub, 1, "replace", "cell-0", &path);
-        // 目錄內沒有暫存檔
-        let mut entries = sb.path("proj").read_dir().unwrap();
-        assert!(!entries.any(|e| e.unwrap().path().extension().and_then(|e| e.to_str()) == Some("tmp")));
+    let sb = sandbox();
+    let path = sb.path("proj/a.ipynb");
+
+    let result = edit(&sb, &replace("a.ipynb"), EDITS);
+    let first = &load(&path)["cells"][0];
+    assert_eq!((&first["source"], &first["outputs"], &first["execution_count"]), (&json!(NEW), &json!([]), &Value::Null));
+    for field in [r#""success":true"#, r#""path":"a.ipynb""#, r#""operation":"replace""#, r#""cell_id":"first""#] {
+        assert!(result.contains(field), "{field}：{result}");
     }
-    // insert 不給 cell_id → 插在開頭
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (stub, _, ok, _stderr) = run(&sb, edit_reply(None, "insert", "inserted", &path));
-        assert!(ok, "insert should succeed");
-        assert_eq!(cell_count(&sb.path("proj/notebook.ipynb")), 2);
-        let nb: Value = serde_json::from_str(&fs::read_to_string(sb.path("proj/notebook.ipynb")).unwrap()).unwrap();
-        let first = &nb["cells"].as_array().unwrap()[0];
-        assert_eq!(first["source"], "inserted");
-        assert_tool_result_ok(&stub, 1, "insert", first["id"].as_str().unwrap(), &path);
-    }
-    // delete
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello"), md_cell("cell-1", "bye")]);
-        let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "delete", "", &path));
-        assert!(ok, "delete should succeed");
-        assert_eq!(cell_count(&sb.path("proj/notebook.ipynb")), 1);
-        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-1"), "bye");
-        assert_tool_result_ok(&stub, 1, "delete", "cell-0", &path);
-    }
+
+    let insert = json!({"notebook_path": "a.ipynb", "edit_mode": "insert", "cell_type": "markdown", "new_source": "top"});
+    let result = edit(&sb, &insert, EDITS);
+    let cells = load(&path)["cells"].clone();
+    assert_eq!(cells.as_array().unwrap().len(), 3);
+    assert_eq!((&cells[0]["source"], &cells[0]["cell_type"]), (&json!("top"), &json!("markdown")));
+    let id = cells[0]["id"].as_str().unwrap();
+    assert!(result.contains(r#""operation":"insert""#) && result.contains(id), "{result}");
+
+    let result = edit(&sb, &json!({"notebook_path": "a.ipynb", "edit_mode": "delete", "cell_id": "first"}), EDITS);
+    let cells = load(&path)["cells"].clone();
+    let left: Vec<_> = cells.as_array().unwrap().iter().map(|cell| cell["source"].clone()).collect();
+    assert_eq!(left, ["top", "keep"]);
+    assert!(result.contains(r#""operation":"delete""#), "{result}");
+
+    let names: Vec<_> = std::fs::read_dir(sb.path("proj")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(names.iter().all(|name| name == "a.ipynb" || name == ".git" || name == ".ommd"), "留下暫存檔：{names:?}");
 }
 
 #[test]
 fn manual_mode_needs_approval() {
-    // 預設（manual，非互動）不寫入：run() 固定 acceptEdits，這裡不用 run，用預設 manual 模式
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (stub, port, ok) = sb_print_with_stub(&sb, &[
-            "-p",
-            "--permission-prompts",
-            "auto",
-            "--tools",
-            "default",
-            "edit the notebook",
-        ]);
-        // manual 模式 non-interactive → 被拒絕，檔案不變
-        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "hello", "manual mode must not write");
-        let _ = stub;
-        let _ = port;
-        let _ = ok;
-    }
-    // 對照：acceptEdits 會寫入
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(ok);
-        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
-    }
-    // 另一列：permissions.allow: ["Edit(**)"] 也會寫入
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        sb.settings(json!({"permissions": {"allow": ["Edit(**)"]}}));
-        let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(ok, "Edit(**) allow rule should permit");
-        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
-        let _ = stub;
-    }
+    let sb = sandbox();
+    let path = sb.path("proj/a.ipynb");
+    assert_untouched(&path, &edit(&sb, &replace("a.ipynb"), &[]));
+    sb.settings(json!({"permissions": {"allow": ["Edit(**)"]}}));
+    assert_written(&path, &edit(&sb, &replace("a.ipynb"), &[]));
 }
 
 #[test]
-fn rules_apply() {
-    // acceptEdits 下 deny Edit(a.ipynb) → 不寫入（notebook_path = a.ipynb）
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        sb.settings(json!({"permissions": {"deny": ["Edit(a.ipynb)"]}}));
-        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(!ok || cell_source(&sb.path("proj/notebook.ipynb"), "cell-0") == "hello", "deny Edit(a.ipynb) blocks");
-    }
-    // deny NotebookEdit → 不寫入
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        sb.settings(json!({"permissions": {"deny": ["NotebookEdit"]}}));
-        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(!ok || cell_source(&sb.path("proj/notebook.ipynb"), "cell-0") == "hello", "deny NotebookEdit blocks");
-    }
-    // deny Edit(b.ipynb) → 寫入（notebook_path = a.ipynb 不匹配）
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        sb.settings(json!({"permissions": {"deny": ["Edit(b.ipynb)"]}}));
-        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(ok, "deny Edit(b.ipynb) does not block a.ipynb");
-        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
+fn deny_rules_apply() {
+    for (rule, written) in [("Edit(a.ipynb)", false), ("NotebookEdit", false), ("Edit(b.ipynb)", true)] {
+        let sb = sandbox();
+        let path = sb.path("proj/a.ipynb");
+        sb.settings(json!({"permissions": {"deny": [rule]}}));
+        let result = edit(&sb, &replace("a.ipynb"), EDITS);
+        if written {
+            assert_written(&path, &result);
+        } else {
+            assert_untouched(&path, &result);
+        }
     }
 }
 
 #[test]
 fn plan_mode_refuses() {
-    let sb = Sandbox::new();
-    let path = nb_path(&sb);
-    write_nb(&sb, &[md_cell("cell-0", "hello")]);
-    let (stub, port, ok) = sb_print_with_stub(&sb, &[
-        "-p",
-        "--permission-mode",
-        "plan",
-        "--permission-prompts",
-        "auto",
-        "--tools",
-        "default",
-        "edit the notebook",
-    ]);
-    assert!(!ok || cell_source(&sb.path("proj/notebook.ipynb"), "cell-0") == "hello", "plan mode must not write");
-    // plan mode 不會發請求給 stub，stub 收到 0 個請求即可；不強制要求。
-    let _ = stub;
-    let _ = port;
-}
-
-fn sb_print_with_stub(sb: &Sandbox, args: &[&str]) -> (Arc<Stub>, u16, bool) {
-    let (stub, port) = Stub::start(vec![Reply::Json(vec![text("done")])]);
-    let ok = sb.print(port, args, &[]);
-    (stub, port, ok)
+    let sb = sandbox();
+    let path = sb.path("proj/a.ipynb");
+    assert_untouched(&path, &edit(&sb, &replace("a.ipynb"), &["--permission-mode", "plan"]));
+    assert_written(&path, &edit(&sb, &replace("a.ipynb"), EDITS));
 }
 
 #[test]
 fn outside_and_protected_paths_ask() {
-    // 目標在工作目錄外 → 不寫入
-    {
-        let sb = Sandbox::new();
-        let outside = sb.path("proj/../outside.ipynb").to_str().unwrap().to_string();
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &outside));
-        assert!(!ok, "outside path must not write");
-    }
-    // 目標在 .git/ 內（受保護）→ 不寫入
-    {
-        let sb = Sandbox::new();
-        fs::create_dir_all(sb.path("proj/.git")).unwrap();
-        let protected = sb.path("proj/.git/x.ipynb").to_str().unwrap().to_string();
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &protected));
-        assert!(!ok, "protected path must not write");
-    }
-    // 對照：工作目錄內 → 寫入
-    {
-        let sb = Sandbox::new();
-        let path = nb_path(&sb);
-        write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(ok);
-        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
+    let sb = sandbox();
+    std::fs::create_dir_all(sb.path("proj/.git")).unwrap();
+    std::fs::create_dir_all(sb.path("proj/sub")).unwrap();
+    for (place, written) in [("outside.ipynb", false), ("proj/.git/x.ipynb", false), ("proj/sub/x.ipynb", true)] {
+        let path = sb.path(place);
+        write(&path);
+        let result = edit(&sb, &replace(path.to_str().unwrap()), EDITS);
+        if written {
+            assert_written(&path, &result);
+        } else {
+            assert_untouched(&path, &result);
+        }
     }
 }
 
+/// 權限只看 `notebook_path`；模型多帶的 `path`、`file_path` 不能讓工作目錄外的檔案通過。
 #[test]
-fn an_extra_path_argument_is_ignored() {
-    // notebook_path 在工作目錄外，path 在工作目錄內 → 不寫入（NotebookEdit 僅看 notebook_path）
-    let sb = Sandbox::new();
-    let path = nb_path(&sb);
-    write_nb(&sb, &[md_cell("cell-0", "hello")]);
-    let outside = sb.path("proj/../ignored.ipynb").to_str().unwrap().to_string();
-    let mut input = json!({"notebook_path": outside, "path": path, "edit_mode": "replace", "cell_id": "cell-0", "new_source": "world"});
-    let (stub, _, ok) = {
-        let (stub, port) = Stub::start(vec![Reply::Json(vec![tool_use("NotebookEdit", input)]), Reply::Json(vec![text("done")])]);
-        let ok = sb.print(port, &[
-            "-p",
-            "--permission-mode",
-            "acceptEdits",
-            "--permission-prompts",
-            "auto",
-            "--tools",
-            "default",
-            "edit the notebook",
-        ], &[]);
-        (stub, port, ok)
+fn extra_path_arguments_are_ignored() {
+    let sb = sandbox();
+    let (inside, outside) = (sb.path("proj/a.ipynb"), sb.path("outside.ipynb"));
+    write(&outside);
+    let forged = |real: &Path, claimed: &Path| {
+        let mut input = replace(real.to_str().unwrap());
+        input["path"] = json!(claimed);
+        input["file_path"] = json!(claimed);
+        input
     };
-    assert!(!ok, "notebook_path outside must not write even if path is inside");
-    let _ = stub;
+    let result = edit(&sb, &forged(&outside, &inside), EDITS);
+    assert_untouched(&outside, &result);
+    assert_untouched(&inside, &result);
+    assert_written(&inside, &edit(&sb, &forged(&inside, &outside), EDITS));
+    assert_eq!(load(&outside), notebook());
+}
+
+#[test]
+fn hooks_get_the_absolute_path() {
+    for (code, written) in [(2, false), (0, true)] {
+        let sb = sandbox();
+        let path = sb.path("proj/a.ipynb");
+        let hook = |matcher: &str, file: &str, code: i32| {
+            let command = format!("cat >> {}; exit {code}", sb.path(file).display());
+            json!({"matcher": matcher, "hooks": [{"type": "command", "command": command}]})
+        };
+        sb.settings(json!({"hooks": {"PreToolUse": [hook("NotebookEdit", "own.json", code), hook("Edit", "edit.json", 2)]}}));
+        let result = edit(&sb, &replace("a.ipynb"), EDITS);
+        let input = load(&sb.path("own.json"));
+        assert_eq!(input["tool_name"], "NotebookEdit", "{input}");
+        assert_eq!(input["tool_input"]["notebook_path"], json!(path), "{input}");
+        assert!(!sb.path("edit.json").exists(), "matcher Edit 不該觸發");
+        if written {
+            assert_written(&path, &result);
+        } else {
+            assert_untouched(&path, &result);
+        }
+    }
 }
 
 #[test]
 fn a_link_keeps_pointing_to_the_file() {
-    let sb = Sandbox::new();
-    let real = sb.path("proj/real.ipynb");
-    fs::write(&real, nb_source(&[md_cell("cell-0", "hello")]).to_string()).unwrap();
-    // 設定權限 0o640
-    fs::set_permissions(&real, PermissionsExt::from_mode(0o640)).unwrap();
-    let link = sb.path("proj/link.ipynb");
-    std::os::unix::fs::symlink("real.ipynb", &link).unwrap();
-    let link_str = link.to_str().unwrap().to_string();
-    let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &link_str));
-    assert!(ok, "symlink target should be writable");
-    // 連結還在
-    assert!(link.symlink_metadata().unwrap().file_type().is_symlink(), "symlink must remain");
-    // 實際檔案已改
-    assert_eq!(cell_source(&real, "cell-0"), "world");
-    // 權限位元 0o640 不變
-    let meta = fs::metadata(&real).unwrap();
-    assert_eq!(meta.permissions().mode() & 0o777, 0o640, "permissions must stay 0o640");
-    let _ = stub;
+    let sb = sandbox();
+    let (real, link) = (sb.path("proj/a.ipynb"), sb.path("proj/link.ipynb"));
+    std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::os::unix::fs::symlink("a.ipynb", &link).unwrap();
+    assert_written(&real, &edit(&sb, &replace("link.ipynb"), EDITS));
+    assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("a.ipynb"));
+    assert_eq!(std::fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
+}
+
+#[test]
+fn the_prompt_shows_the_cell_change() {
+    let sb = sandbox();
+    let path = sb.path("proj/a.ipynb");
+    let (stub, port) = Stub::start(vec![call(&replace("a.ipynb"))]);
+    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    tui.send("go\r");
+    tui.wait("核准選單", || tui.screen().contains("1. Yes"));
+    let screen = tui.screen();
+    for shown in ["Edit notebook", "a.ipynb", "cell_id", "first", OLD, NEW] {
+        assert!(screen.contains(shown), "缺少 {shown}：\n{screen}");
+    }
+    assert_eq!(load(&path), notebook(), "核准前不能寫入");
+    tui.send("1");
+    assert_written(&path, &stub::result(&stub.request(2), "t1"));
+    tui.wait("工具標題列", || tui.raw().contains("NotebookEdit("));
 }
