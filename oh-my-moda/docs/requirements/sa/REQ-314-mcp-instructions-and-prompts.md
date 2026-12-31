@@ -90,7 +90,7 @@ The following MCP servers have provided instructions for how to use their tools 
 | 互動 Esc（等待中） | 中止，沒有模型請求 | 照 CC |
 | 未核准的 `.mcp.json`（`-p`） | 照常啟動並執行；`disabledMcpjsonServers` 列出者不啟動 | 依 REQ-293／295 |
 
-- **PM 裁決（2027-01-01）：** 上表「ommd 採用」欄照准。比 CC 嚴的四項理由：移除控制字元、跳脫標記（伺服器內容不可信，防冒充系統訊息與終端注入）；內容上限 25,000 tokens（防伺服器耗盡上下文與費用）；同名衝突兩者都不提供並警告（防一個伺服器靜默頂替另一個）。自訂命令 `commands/mcp__<伺服器>__<prompt>.md` 照 CC 優先於 MCP。逾時照 CC 固定 60 秒。
+- **PM 裁決（2027-01-01）：** 上表「ommd 採用」欄照准，控制字元一列改為：送給模型的內容照 CC 原樣，**顯示在終端機時必須跳脫**（依 lead 建議）。比 CC 嚴的理由：跳脫標記（伺服器內容不可信，防冒充系統訊息）；內容大小沿用 MCP 工具結果的既有上限（防單一 prompt 塞滿對話）；同名衝突兩者都不提供並警告（防一個伺服器靜默頂替另一個）。自訂命令 `commands/mcp__<伺服器>__<prompt>.md` 照 CC 優先於 MCP。逾時照 CC 固定 60 秒。
 
 未測：HTTP 傳輸、遠端控制、子代理與背景來源。
 
