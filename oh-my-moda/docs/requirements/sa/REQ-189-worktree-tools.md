@@ -479,3 +479,5 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 未測：互動模式的未信任專案、managed 限制。
 
 **PM 裁決（2027-01-01，SA-189）：照 CC。** (1) `.worktreeinclude` 列出且被忽略的 `.claude/` 下檔案與 `.mcp.json` 要複製（取代派工單 S6 對這兩者的略過；`.git`、巢狀 repo、其他 worktree 仍略過）。(2) `--restricted` 與未信任的 `-p` 照常複製（取代「`--restricted` 不複製」）。(3) symlink、未忽略檔不複製，無上限；同名沿用不重新複製；linked worktree 內一律建在主 repo 根，`.worktreeinclude` 來源為主 worktree。
+
+**PM 裁決（2027-01-01，SA-364）：** 狀態檔指向主工作樹時，照 FR-189-28「驗證不過」處理（`-p` 中止、保留狀態）。啟動時 `--teleport`、`--session-id` 不切換目錄。
