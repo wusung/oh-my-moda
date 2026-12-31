@@ -291,10 +291,9 @@ fn cancel_token_case(name: &str) {
                 ask_line(|| Ok(()), &mut input)
             });
             assert!(ra.is_err(), "A 的取消不得等待輸入");
-            kb.send("y\n");
             let rb = cancel::with_token(Some(b.clone()), || {
                 let mut input = String::new();
-                ask_line(|| Ok(()), &mut input)
+                ask_line(|| Ok(kb.send("y\n")), &mut input)
             });
             assert_eq!(rb.unwrap(), 2, "取消 A 的 token 不得影響使用 B 的詢問");
         }
