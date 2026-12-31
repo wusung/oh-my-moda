@@ -4,10 +4,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process;
-use std::sync::atomic::{AtomicPtr, Ordering};
-
 #[cfg(unix)]
-use libc;
+use std::sync::atomic::{AtomicPtr, Ordering};
 
 /// 與執行檔同目錄的暫存檔；離開作用域時刪除（已改名則不存在，不影響）。
 pub(super) struct TempFile(PathBuf);
@@ -28,20 +26,19 @@ impl Drop for TempFile {
     }
 }
 
-/// 目前正在操作的暫存檔路徑，供 SIGINT 處理器在被中斷時清除。
-/// 只在下載期間設定；替換成功後清除，失敗時由 TempFile::Drop 負責刪除檔案。
+/// 目前正在下載的暫存檔路徑（NUL 結尾），供 SIGINT 處理器刪除。
+/// 指向的字串刻意不釋放：處理器可能正在讀取；每次更新只有一筆。
 #[cfg(unix)]
-static CURRENT_TEMP: AtomicPtr<PathBuf> = AtomicPtr::new(std::ptr::null_mut());
+static CURRENT_TEMP: AtomicPtr<libc::c_char> = AtomicPtr::new(std::ptr::null_mut());
 
-/// SIGINT 處理器：刪除自己的暫存檔，以非零結束。
+/// SIGINT 處理器：刪除自己的暫存檔，以非零結束。只用可在訊號處理器內呼叫的函式。
 #[cfg(unix)]
 extern "C" fn sigint_handler(_signum: libc::c_int) {
-    let ptr = CURRENT_TEMP.load(Ordering::Relaxed);
-    if !ptr.is_null() {
-        let path = unsafe { &*ptr };
-        let _ = fs::remove_file(path);
+    let path = CURRENT_TEMP.load(Ordering::Acquire);
+    if !path.is_null() {
+        unsafe { libc::unlink(path) };
     }
-    unsafe { libc::_exit(2); }
+    unsafe { libc::_exit(2) };
 }
 
 /// 安裝 SIGINT 處理器，讓 `ommd update` 被 Ctrl+C 中斷時刪除自己的暫存檔。
@@ -56,20 +53,16 @@ pub(super) fn install_sigint_handler() {}
 /// 註冊目前的暫存檔路徑，供 SIGINT 處理器清除。
 #[cfg(unix)]
 pub(super) fn set_current_temp(path: &Path) {
-    let ptr = Box::into_raw(Box::new(path.to_path_buf()));
-    let old = CURRENT_TEMP.swap(ptr, Ordering::Relaxed);
-    if !old.is_null() {
-        drop(unsafe { Box::from_raw(old) });
+    use std::os::unix::ffi::OsStrExt;
+    if let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) {
+        CURRENT_TEMP.store(path.into_raw(), Ordering::Release);
     }
 }
 
 /// 解除暫存檔註冊（替換成功後呼叫）。
 #[cfg(unix)]
 pub(super) fn clear_current_temp() {
-    let ptr = CURRENT_TEMP.swap(std::ptr::null_mut(), Ordering::Relaxed);
-    if !ptr.is_null() {
-        drop(unsafe { Box::from_raw(ptr) });
-    }
+    CURRENT_TEMP.store(std::ptr::null_mut(), Ordering::Release);
 }
 
 #[cfg(not(unix))]
@@ -78,23 +71,34 @@ pub(super) fn set_current_temp(_path: &Path) {}
 #[cfg(not(unix))]
 pub(super) fn clear_current_temp() {}
 
-/// 檢查作業系統中 PID 是否仍在執行（Linux：`/proc/<pid>` 是否存在）。
+/// PID 是否仍在執行；無法確定時回傳 true（不刪別人的檔案）。
 #[cfg(unix)]
 fn pid_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+    match libc::pid_t::try_from(pid) {
+        // 訊號 0 只檢查行程是否存在；只有 ESRCH 表示不存在（EPERM 是別的使用者的行程）。
+        Ok(pid) if pid > 0 => {
+            let found = unsafe { libc::kill(pid, 0) } == 0;
+            found || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+        }
+        _ => true,
+    }
 }
 
+/// 沒有可靠的檢查方式：一律視為仍在執行，不清理。
 #[cfg(not(unix))]
 fn pid_alive(_pid: u32) -> bool {
-    false
+    true
 }
 
 /// 清除同目錄中符合 `.ommd-update-<pid>.new.tmp` 格式、且 PID 已不存在的舊暫存檔。
 /// 不動非本格式的檔案，也不動 PID 仍在執行（另一個更新進行中）的暫存檔。
-pub(super) fn clear_stale_temps(dir: &Path) -> io::Result<()> {
+/// 盡力而為：讀不到目錄或刪不掉時略過，不影響更新。
+pub(super) fn clear_stale_temps(dir: &Path) {
     let own_pid = process::id();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
         let name = entry.file_name();
         let name_str = match name.to_str() {
             Some(s) => s,
@@ -121,7 +125,6 @@ pub(super) fn clear_stale_temps(dir: &Path) -> io::Result<()> {
         }
         let _ = fs::remove_file(entry.path());
     }
-    Ok(())
 }
 
 /// 新檔沿用現行檔的權限並確保可執行，然後 fsync。

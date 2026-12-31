@@ -230,7 +230,7 @@ async fn fetch_latest(endpoint: &str, timeouts: &Timeouts) -> Result<LatestRelea
 async fn apply_update(exe: &Path, latest: &LatestRelease, timeouts: &Timeouts) -> Result<(), UpdateError> {
     let dir = exe.parent().unwrap_or(Path::new("."));
     // 更新開始時清除同目錄中 PID 已不存在的舊暫存檔；不動正在執行的另一個更新。
-    clear_stale_temps(dir)?;
+    clear_stale_temps(dir);
 
     let mut prev = exe.as_os_str().to_owned();
     prev.push(PREV_BACKUP_SUFFIX);

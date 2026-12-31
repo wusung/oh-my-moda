@@ -286,6 +286,8 @@ fn concurrent_updates_dont_delete_each_other_temp() {
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn ommd update #1");
+    // #1 的暫存檔出現後才啟動 #2，確保 #2 的清理會看到它。
+    let temp1 = sb.wait_for_temp(child1.id()).expect("暫存檔 #1 應出現");
 
     let mut child2 = sb
         .command(&sb.exe())
@@ -296,7 +298,6 @@ fn concurrent_updates_dont_delete_each_other_temp() {
         .spawn()
         .expect("spawn ommd update #2");
 
-    let temp1 = sb.wait_for_temp(child1.id()).expect("暫存檔 #1 應出現");
     let temp2 = sb.wait_for_temp(child2.id()).expect("暫存檔 #2 應出現");
     assert_ne!(temp1, temp2, "兩個更新的暫存檔路徑應不同");
 

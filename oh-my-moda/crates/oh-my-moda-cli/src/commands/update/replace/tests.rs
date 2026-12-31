@@ -124,7 +124,7 @@ fn clear_stale_temps_removes_dead_pid() {
     let f = fixture();
     let dead = f.dir.path().join(".ommd-update-999999.new.tmp");
     fs::write(&dead, b"stale").unwrap();
-    clear_stale_temps(f.dir.path()).unwrap();
+    clear_stale_temps(f.dir.path());
     assert!(!dead.exists(), "PID 不存在的舊暫存檔應被清除");
     assert_eq!(names(f.dir.path()), ["new.bin", "ommd"], "不得動到其他檔案");
 }
@@ -135,7 +135,7 @@ fn clear_stale_temps_keeps_own_pid() {
     let f = fixture();
     let own = f.dir.path().join(format!(".ommd-update-{}.new.tmp", std::process::id()));
     fs::write(&own, b"mine").unwrap();
-    clear_stale_temps(f.dir.path()).unwrap();
+    clear_stale_temps(f.dir.path());
     assert!(own.exists(), "本身 PID 的暫存檔不應被清除");
 }
 
@@ -147,7 +147,7 @@ fn clear_stale_temps_keeps_prev_and_other_files() {
     let other = f.dir.path().join("random.txt");
     fs::write(&prev, b"x").unwrap();
     fs::write(&other, b"y").unwrap();
-    clear_stale_temps(f.dir.path()).unwrap();
+    clear_stale_temps(f.dir.path());
     assert!(prev.exists(), ".prev 暫存檔不屬於新檔格式，不動");
     assert!(other.exists(), "非暫存檔不動");
 }
@@ -158,6 +158,39 @@ fn clear_stale_temps_ignores_malformed_name() {
     let f = fixture();
     let bad = f.dir.path().join(".ommd-update-abc.new.tmp");
     fs::write(&bad, b"x").unwrap();
-    clear_stale_temps(f.dir.path()).unwrap();
+    clear_stale_temps(f.dir.path());
     assert!(bad.exists(), "無法解析 PID 的檔名不動");
+}
+
+/// 別的行程仍在執行時保留它的暫存檔；同一個行程結束後才清除。
+#[test]
+fn clear_stale_temps_keeps_other_live_pid() {
+    let f = fixture();
+    let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+    let temp = f.dir.path().join(format!(".ommd-update-{}.new.tmp", child.id()));
+    fs::write(&temp, b"other").unwrap();
+    clear_stale_temps(f.dir.path());
+    let kept = temp.exists();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(kept, "執行中的另一個更新的暫存檔不得刪除");
+    clear_stale_temps(f.dir.path());
+    assert!(!temp.exists(), "行程結束後應清除");
+}
+
+/// 無法對應到行程的 PID（0、超出範圍）視為無法確定，不刪。
+#[test]
+fn clear_stale_temps_keeps_unverifiable_pid() {
+    let f = fixture();
+    let temps = [0, u32::MAX].map(|pid| f.dir.path().join(format!(".ommd-update-{pid}.new.tmp")));
+    temps.iter().for_each(|temp| fs::write(temp, b"x").unwrap());
+    clear_stale_temps(f.dir.path());
+    assert!(temps.iter().all(|temp| temp.exists()));
+}
+
+/// 目錄讀不到時略過，不中止更新。
+#[test]
+fn clear_stale_temps_ignores_unreadable_directory() {
+    let f = fixture();
+    clear_stale_temps(&f.dir.path().join("missing"));
 }
