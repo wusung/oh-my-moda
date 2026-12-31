@@ -126,6 +126,12 @@ pub fn check(manifest: &Value) -> ManifestProblems {
     out
 }
 
+/// 已知欄位 `field` 的問題；沒有問題，或是未知欄位時為 `None`。
+pub(super) fn field_error(field: &str, value: &Value) -> Option<String> {
+    let (_, kind) = FIELDS.iter().find(|(name, _)| *name == field)?;
+    if kind.accepts(value) { value_error(field, value) } else { Some(wrong_type(&printable(field), *kind, value)) }
+}
+
 /// 型別正確之後的內容檢查（D-267，對齊 CC 2.1.357 的實測結果）。
 fn value_error(field: &str, value: &Value) -> Option<String> {
     match (field, value) {
