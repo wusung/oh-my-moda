@@ -33,7 +33,8 @@ fn ask(sb: &Sandbox) -> (Tui, Arc<Stub>, Arc<AtomicUsize>) {
     let (stub, port) = Stub::start(vec![Reply::Sse(vec![call])]);
     let mut tui = Tui::start(sb, port, BAR, &[]);
     tui.send("go\r");
-    tui.wait_menu("Fetch", 1);
+    // 「Fetch」先出現在工具列的 `WebFetch(`，要用只在選單內的字串。
+    tui.wait_menu("the model wants to fetch content from", 1);
     assert!(tui.screen().contains("the model wants to fetch content from 127.0.0.1"), "{}", tui.screen());
     (tui, stub, hits)
 }
