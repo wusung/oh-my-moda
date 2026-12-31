@@ -19,7 +19,12 @@ impl AgenticLoop {
     }
 
     /// 從已註冊工具與任務註冊表蒐集即時狀態；工具未註冊時該段省略。
+    /// 子代理不共用主對話的待辦、計畫與子代理清單（`list_subagents` 與主對話共用，
+    /// 會把子代理自己列進去）；只收集由本子代理啟動的背景命令（REQ-310 FR-310-30）。
     fn collect_live(&self) -> carry::Live {
+        if self.is_subagent {
+            return carry::Live { todos: Vec::new(), plan: None, commands: running_commands(), subagents: Vec::new() };
+        }
         let todos = self
             .tools
             .get("todowrite")

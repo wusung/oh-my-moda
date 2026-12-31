@@ -175,6 +175,30 @@ impl ModelPolicy {
         }
     }
 
+    /// FR-323-24/26/27：自訂供應商的模型允許性。
+    /// - `denied` 任一條目以 `entry_matches` 符合 `full` 或 `name` → `false`。
+    /// - 沒有設定 `available` → `true`。
+    /// - 有設定時，只看以「`<供應商>/`」開頭的條目，且 `entry_matches(條目, full, …)` 成立才允許；
+    ///   `opus` 等家族條目與沒有前綴的條目不算。
+    pub fn is_allowed_custom(&self, full: &str, name: &str) -> bool {
+        if self
+            .denied
+            .iter()
+            .any(|e| entry_matches(e, full, self.match_mode) || entry_matches(e, name, self.match_mode))
+        {
+            return false;
+        }
+        match &self.available {
+            None => true,
+            Some(entries) => entries.iter().any(|e| {
+                let Some((_provider, _rest)) = e.split_once('/') else {
+                    return false; // 沒有前綴的條目（含 opus 家族）不算
+                };
+                entry_matches(e, full, self.match_mode)
+            }),
+        }
+    }
+
     /// 清單順序首個未被 deny 的條目（OQ-6：不查 endpoint）。
     pub fn first_available(&self) -> Option<String> {
         let entries = self.available_entries()?;
@@ -234,21 +258,3 @@ impl ModelPolicy {
     }
 }
 
-/// FR-175-10（承接 FR-174-13）：fallback chain 解析時剔除不在清單內／被 deny 的條目。
-/// 回傳（過濾後的鏈, 被剔除的條目數）。全部剔除 → 空 vec（呼叫端視同鏈未設）。
-/// 呼叫端負責在被剔除數 > 0 時發一條 stderr 警告（FR-175-13）。
-pub fn filter_fallback_chain(chain: &[String], policy: &ModelPolicy) -> (Vec<String>, usize) {
-    let mut removed = 0usize;
-    let kept = chain
-        .iter()
-        .filter(|m| {
-            let ok = policy.is_allowed(m);
-            if !ok {
-                removed += 1;
-            }
-            ok
-        })
-        .cloned()
-        .collect();
-    (kept, removed)
-}
