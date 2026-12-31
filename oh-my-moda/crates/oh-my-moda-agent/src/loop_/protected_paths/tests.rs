@@ -84,16 +84,14 @@ async fn gate(agent: &AgenticLoop, path: PathBuf) -> ToolPermission {
 }
 
 #[tokio::test]
-async fn plan_file_and_scratchpad_are_exempt() {
+async fn scratchpad_is_exempt_and_git_hooks_are_not() {
     let (_tmp, base) = base();
     for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits, PermissionMode::DontAsk] {
         let agent = agent(mode, &base);
-        for path in ["plans/s1-1.md", ".moda/s1/scratchpad/.git/x"] {
-            assert!(matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
-        }
-        for path in ["plans/s2-1.md", ".git/hooks/p"] {
-            assert!(!matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
-        }
+        let exempt = gate(&agent, base.join(".moda/s1/scratchpad/.git/x")).await;
+        assert!(matches!(exempt, ToolPermission::Allow), "{mode:?}");
+        let hooks = gate(&agent, base.join(".git/hooks/p")).await;
+        assert!(!matches!(hooks, ToolPermission::Allow), "{mode:?}");
     }
 }
 

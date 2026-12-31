@@ -603,7 +603,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - 互動模式中模型也可呼叫 `EnterPlanMode` 進入；已在計畫模式時呼叫沒有作用。
 - 在計畫模式下（v0.12.0 起，D-314；互動、`-p` 與子代理相同）：
   * 唯讀工具（例：Read）與唯讀的 Bash 命令（例：`cat`）正常執行。
-  * Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。例外只有本會話的計畫檔與暫存目錄（scratchpad）。
+  * Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。例外只有本會話的計畫檔與暫存目錄（scratchpad）；計畫檔的條件見下方「計畫檔目錄的限制」。
   * 其他 Bash 命令依一般權限規則：有 `allow` 就執行，沒有就詢問；`-p` 無法詢問，所以拒絕。
   * MCP 工具：伺服器宣告 `readOnlyHint: true` 的依一般權限規則；其他一律不執行，模型會收到 `Cannot call <工具> while in plan mode.`。
   * `deny` 規則一律優先。
@@ -625,6 +625,12 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * v0.12.0 起（尚未出版），選單與意見輸入時按一次 Ctrl+C 或 Esc 會中斷這一回合，仍留在計畫模式（D-176）。
 - 已知限制（v0.10.0 以前（含））：計畫核准畫面等待輸入時，提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，結果不受影響。v0.8.0 發生在 `Select option:` 選項提示；v0.9.0、v0.10.0 發生在選 `keep-planning` 後的意見輸入。v0.11.0 起修正：工具等待輸入時暫停動畫，回答後恢復（D-163）。
 - 計畫檔目錄用 `permissions.plansDirectory` 設定（相容舊寫法 `permissions.plans_directory`）。目錄不存在時以 0700 建立，已存在的目錄不改權限；目錄無法寫入時 ExitPlanMode 失敗，模式維持不變。
+- **不相容改動（v0.12.0 起，尚未出版）：專案設定不能把計畫目錄指到專案外。** 專案層與 local 層（`.claude/settings.json`、`.claude/settings.local.json`、`ommd.json`／`.yaml`）的 `plansDirectory`，解析符號連結後在工作目錄之外時會忽略、警告一次，改用較低層或預設目錄；計畫檔寫入、保留期清理與 `purge` 都一樣。使用者設定、`--settings` 與 managed 設定不受此限。
+- 計畫檔目錄的限制（v0.12.0 起，尚未出版）：
+  * 字面在工作目錄內的計畫目錄，解析符號連結後也必須在工作目錄內。
+  * 免詢問的計畫檔只限本會話的 `<session-id>-<序號>.md`，且必須不存在或是只有一個名稱的一般檔（符號連結、硬連結不算）。
+  * 計畫目錄在受保護路徑內（例如 `.git`、`.claude`）時，計畫檔不豁免；預設目錄 `~/.moda/plans` 例外。
+  * 需求：[REQ-203 plan mode](../oh-my-moda/docs/requirements/sa/REQ-203-plan-mode.md)。
 
 使用範例：
 ```bash
