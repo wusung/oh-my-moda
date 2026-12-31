@@ -8,6 +8,8 @@ argv[1] 行為（第 n 次指收到第 n 個 `events/stream` 或 `events/poll`�
   no_cursor   第 1 次：確認與事件 e1 都沒有 cursor、結束；第 2 次：確認（truncated）、事件 e2，保持開啟
   crash       確認後結束行程
   echo        確認，再送一個事件，`data.name` 是訂閱的事件名稱；`subscriptionId` 用字串
+  flood       第 1 次：確認後連續送 1000 個事件，不結束；第 2 次：確認、事件 after，保持開啟
+  no_confirm  每次都不確認就正常結束
   silent      收下 `events/stream`，什麼都不送
   poll        第 1 次：沒有事件、p1；第 2 次：事件 a、p2、hasMore；第 3 次：重複的 a 與事件 b、p3、truncated；之後沒有事件
   poll_reject 第 1 次成功；第 2 次回錯誤 -32024
@@ -76,6 +78,15 @@ def stream(request, params, n):
     elif MODE == "crash":
         notify(request, "active", cursor="c0", heartbeatMs=30000)
         sys.exit(3)
+    elif MODE == "flood" and n == 1:
+        notify(request, "active", cursor="c0", heartbeatMs=30000)
+        for i in range(1000):
+            notify(request, "event", **occurrence(f"f{i}", cursor=f"c{i}"))
+    elif MODE == "flood":
+        notify(request, "active", cursor="c9", heartbeatMs=30000)
+        notify(request, "event", **occurrence("after", cursor="c10"))
+    elif MODE == "no_confirm":
+        finish(request)
     elif MODE == "echo":
         notify(str(request), "active", cursor="c0", heartbeatMs=30000)
         notify(str(request), "event", **occurrence("same-id", name=params["name"], cursor="c1"))

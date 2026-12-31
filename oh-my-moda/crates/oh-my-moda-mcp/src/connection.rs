@@ -260,22 +260,25 @@ impl StdioConnection {
         }
         let params = with_meta(params);
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": "events/stream", "params": params});
-        write_line(&self.stdin, &msg).await?;
+        if let Err(e) = write_line(&self.stdin, &msg).await {
+            self.pending.lock().unwrap().streams.remove(&id);
+            return Err(e);
+        }
         Ok((id, rx))
     }
 
-    /// 關閉 `id` 的訂閱串流：移除登記，尚未 EOF 時送 `notifications/cancelled`。
+    /// 結束 `id` 的訂閱：移除登記並送 `notifications/cancelled`；連線已結束時不送。
+    /// 登記可能已因內容來不及讀而移除，伺服器仍在送，所以不以登記是否存在決定要不要送。
     pub(crate) async fn close_stream(&self, id: u64) {
-        let has_stream = self.pending.lock().unwrap().streams.remove(&id).is_some();
-        if !has_stream || self.at_eof() {
+        self.pending.lock().unwrap().streams.remove(&id);
+        if self.at_eof() {
             return;
         }
-        let params = json!({"requestId": id});
-        let msg = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": params});
+        let msg = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id}});
         let _ = write_line(&self.stdin, &msg).await;
     }
 
-    /// 訂閱串流的 stdout 是否已結束。
+    /// 伺服器的 stdout 是否已結束。
     pub(crate) fn at_eof(&self) -> bool {
         self.pending.lock().unwrap().eof
     }

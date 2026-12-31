@@ -59,49 +59,22 @@ pub(crate) async fn run(
                     let reply = server_request_reply(req_id, method);
                     let _ = write_line(&stdin, &reply).await;
                 }
-                None => {
-                    // 通知（無 id）。
-                    if method.as_str().map_or(false, |m| m.starts_with("notifications/events/")) {
-                        // 訂閱事件：以 params._meta 的 subscriptionId 找對應的串流。
-                        let sub_id = frame.get("params").and_then(|p| p.get("_meta")).and_then(|m| {
-                            m.get("io.modelcontextprotocol/subscriptionId")
-                        }).and_then(|v| {
-                            v.as_u64().map(|n| n as u64)
-                                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
-                        });
-                        let params = frame.get("params").cloned().unwrap_or(Value::Null);
-                        let delivered = sub_id.map_or(false, |sub_id| {
-                            let mut pending = pending.lock().unwrap();
-                            pending.streams.get_mut(&sub_id)
-                                .map_or(false, |tx| tx.try_send(StreamFrame::Notification(method.to_string(), params.clone())).is_ok())
-                        });
-                        if !delivered {
-                            if let Some(sub_id) = sub_id {
-                                pending.lock().unwrap().streams.remove(&sub_id);
-                            }
-                        }
-                        continue;
-                    }
-                    notifications.deliver(method, &frame);
-                }
+                None if method.as_str().is_some_and(|m| m.starts_with("notifications/events/")) => deliver_event(&pending, method, &frame),
+                None => notifications.deliver(method, &frame),
             }
             continue;
         }
-        // 無 method：回應（有 id）。先檢查是否為訂閱串流的回應，再檢查一般請求的等待者。
         let Some(id) = frame.get("id").and_then(Value::as_u64) else {
             continue;
         };
-        {
-            let mut pending = pending.lock().unwrap();
-            if let Some(tx) = pending.streams.remove(&id) {
-                drop(pending);
-                let reply = match frame.get("error") {
-                    Some(err) => Err(err.clone()),
-                    None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
-                };
-                let _ = tx.try_send(StreamFrame::End(reply));
-                continue;
-            }
+        let stream = pending.lock().unwrap().streams.remove(&id);
+        if let Some(tx) = stream {
+            let reply = match frame.get("error") {
+                Some(err) => Err(err.clone()),
+                None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
+            };
+            let _ = tx.try_send(StreamFrame::End(reply)); // 滿了就丟掉：接收端讀完會得到 `None`
+            continue;
         }
         // No waiter: stale response to an earlier, timed-out request.
         if let Some(tx) = pending.lock().unwrap().waiters.remove(&id) {
@@ -117,6 +90,22 @@ pub(crate) async fn run(
     pending.eof = true;
     pending.waiters.clear();
     pending.streams.clear();
+}
+
+/// 把 `notifications/events/*` 交給 `_meta` 指定的訂閱；找不到就略過。
+/// 不等待接收端，否則同一連線的工具呼叫會卡住；頻道滿了就移除登記，由接收端重新訂閱。
+fn deliver_event(pending: &std::sync::Mutex<Pending>, method: &Value, frame: &Value) {
+    let params = frame.get("params").cloned().unwrap_or(Value::Null);
+    let id = &params["_meta"]["io.modelcontextprotocol/subscriptionId"];
+    let Some(id) = id.as_u64().or_else(|| id.as_str().and_then(|s| s.parse().ok())) else {
+        return;
+    };
+    let method = method.as_str().unwrap_or_default().to_string();
+    let mut pending = pending.lock().unwrap();
+    let Some(tx) = pending.streams.get(&id) else { return };
+    if tx.try_send(StreamFrame::Notification(method, params)).is_err() {
+        pending.streams.remove(&id);
+    }
 }
 
 impl Notifications {

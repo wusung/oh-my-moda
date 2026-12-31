@@ -1,7 +1,7 @@
 //! MCP 事件訂閱（REQ-261）：訂閱單一事件、持續收事件、斷線後接續、停止時通知。
 //!
-//! 第 1 個 commit 僅實作 `events/poll` 輪詢；`events/stream` 推送在第 2 個 commit 實作，
-//! 這裡先回 `Stopped("push delivery is not implemented yet")`。
+//! `events/poll` 輪詢在 `poll`，stdio 的 `events/stream` 推送在 `stdio`；HTTP 的推送尚未實作，
+//! 先回 `Stopped("push delivery is not implemented yet")`。
 
 mod poll;
 mod state;
@@ -94,7 +94,7 @@ impl McpClient {
                 return rx;
             };
             let (tx, rx) = mpsc::channel(64);
-            tokio::spawn(crate::subscription::stdio::stream_loop(conn, name, arguments, tx));
+            tokio::spawn(stdio::stream_loop(Arc::downgrade(&conn), name, arguments, tx));
             return rx;
         }
 
