@@ -17,7 +17,9 @@ fn touch(s: &Sandbox) -> String {
 }
 
 fn skill_md(install: Option<&str>) -> String {
-    let install = install.map(|c| format!("install: {}\n", serde_json::to_string(c).unwrap())).unwrap_or_default();
+    // YAML 不接受原始的 C1 控制字元，而 JSON 字串不跳脫它。
+    let quoted = |c: &str| serde_json::to_string(c).unwrap().replace('\u{9b}', "\\u009b");
+    let install = install.map(|c| format!("install: {}\n", quoted(c))).unwrap_or_default();
     format!("---\nname: tool\ndescription: d\n{install}---\nbody")
 }
 
