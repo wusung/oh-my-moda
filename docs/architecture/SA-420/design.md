@@ -142,7 +142,8 @@ impl Captured {
 pub(super) async fn drain(agent: &mut Agent, …) -> anyhow::Result<Option<String>>;
 ```
 
-- 只處理 `jobs`。只有背景命令時維持現行行為：先印結果、再等待、不送模型。改變它不在本項範圍。
+- **背景命令、MCP、子代理都適用**（FR-406-13「背景 `Bash` 同一套」，CC 實測三種相同）。本設計前一版只處理 `jobs`，與條文不符，已取消。`drain` 只呼叫 `background::wakes_main`、`running_main`、`take_main`，不必分辨種類。
+- 會改變的既有行為：`-p` 啟動背景命令時，命令結束後會多執行一個模型回合（多一次請求與費用）；`json` 的結果改在全部結束後才印出。背景命令在 `-p` 文字輸入下仍有 10 分鐘的時限。使用說明「背景命令結束時通知模型」一節的「`-p` 已印出回答｜不再送出請求」要一併改寫。
 - 輸出（FR-406-11，CC 實測；背景 MCP 與背景子代理相同）：
 
 | 格式 | 行為 |
@@ -159,12 +160,30 @@ pub(super) async fn drain(agent: &mut Agent, …) -> anyhow::Result<Option<Strin
 |---|---|
 | 成功 | 繼續等待 |
 | **用盡 `--max-turns`** | 輸出該回合的 `error_max_turns`，**不停止背景項目，繼續等待並執行通知回合** |
-| 費用上限 | 停止所有項目，以既有的錯誤結束，結束碼 1 |
-| 其他錯誤（API 錯誤、無進展中止、hook 中斷等） | 停止所有項目後結束，結束碼 1。CC 沒有實測，為本設計的預設 |
+| **API 錯誤**（FR-406-13，CC 實測 500 與 401） | 輸出該回合的錯誤結果，**不停止背景項目，繼續等待並執行通知回合** |
+| 其他錯誤（無進展中止、結構化輸出次數用完、續寫用完等） | 同上。FR-406-13 寫「`--max-turns` 以外亦同」；CC 只實測了 API 錯誤 |
+| 費用上限（`BudgetExceeded`） | 停止所有項目，以既有的錯誤結束，結束碼 1 |
+| 使用者中斷（`TurnInterrupted`、SIGINT） | 停止所有項目後結束，結束碼與現在相同 |
 
-- 結束碼依最後一個回合：第一回合用盡、通知回合成功為 0；通知回合用盡為 1。
-- 判斷「用盡回合數」不可比對文字。`print_failure.rs` 目前以訊息是否含 `maximum iterations` 判斷，其他錯誤引用相同文字就會誤判成可以繼續。`max_turns.rs` 的 `max_turns_error` 改為回傳具名的錯誤型別（文字不變），`drain` 與 `print_failure` 都以 `downcast_ref` 判斷。
+- 結束碼依最後一個回合：前面的回合用盡或出錯、最後一個成功為 0；最後一個用盡或出錯為 1。`json` 只有最後一筆，**前面的錯誤在 `json` 看不到**，使用說明要寫明。
+- **現況相反，兩處都要改：** `default.rs` 的 `if answered { wait… }` 與 `print_stream.rs:91` 的 `if !failed { … }`，失敗時都不等待，直接結束並由 `atexit` 停止項目。
+- 判斷寫成「只有這兩種錯誤停止」，以 `downcast_ref::<BudgetExceeded>()`、`downcast_ref::<TurnInterrupted>()` 判斷，其餘一律繼續。不可反過來列舉可以繼續的錯誤，新增的錯誤種類會被漏掉。
+- 判斷「用盡回合數」不可比對文字。`print_failure.rs` 目前以訊息是否含 `maximum iterations` 判斷，其他錯誤引用相同文字就會標成 `error_max_turns`。`max_turns.rs` 的 `max_turns_error` 改為回傳具名的錯誤型別（文字不變），`print_failure` 以 `downcast_ref` 決定 `subtype`。`drain` 不需要分辨它。
 - 每一輪之前執行 `run_budget::check()`。
+
+**端點持續失敗時如何結束：**
+
+1. 失敗的回合得不到模型的回覆，因此不會再啟動新項目；執行中的項目只減不增。背景子代理送往同一個端點，也會失敗並結束。
+2. 每個項目**最多**觸發一個通知回合。`take_main` 在送出之前就標記為已通知（現況 `tasks/notice.rs:27`），失敗後不重送；同時結束的項目合併成一個回合。
+3. 沒有執行中的項目、也沒有待送通知時結束，結束碼 1。
+
+因此回合數有上限，但**時間可能很長**：
+
+- 每個失敗的回合都會先走完重試，預設最多重試 10 次（`CLAUDE_CODE_MAX_RETRIES`，401 等不重試的錯誤除外）。重試期間結束的項目會合併到下一個回合。
+- 不依賴端點的項目要等到自己結束：背景命令最多 10 分鐘；MCP 以閒置 30 分鐘與總時限為準。
+- 端點只在部分請求失敗時，不屬於這個情況：成功的回合仍可啟動新項目，總量限制見下表。
+
+**失敗回合的通知內容仍留在對話歷史**，下一個回合的請求要包含它。CC 的 `two-notif-500` 是如此：第一個通知回合失敗後，下一個請求有兩則通知。沒有下一個回合時，模型就看不到那筆結果。併入進行中回合的通知（`take_for_model`）在該次請求失敗時相同。ommd 失敗的回合是否保留歷史，本設計沒有逐行確認，由 `a_failed_notice_turn_keeps_its_notice` 證明。
 
 **防止通知不斷觸發新回合：**
 
@@ -177,7 +196,7 @@ pub(super) async fn drain(agent: &mut Agent, …) -> anyhow::Result<Option<Strin
 | MCP 總時限、閒置逾時 | 不能，只限制單一項目的時間 |
 
 - **沒有設費用上限時，沒有總量上限。** 只要模型在每個通知回合都再啟動背景工作，`-p` 就不會自行結束，要由外部的 `timeout` 或 SIGINT 停止。
-- 模型不再啟動新項目就會結束；每個項目只送一次通知，通知本身不會重複觸發。
+- 模型不再啟動新項目就會結束；每個項目最多送一次通知，通知本身不會重複觸發。
 - 沒有設 `--max-turns` 時，`-p` 的單一回合本來就沒有上限（`max_turns.rs` `resolve_with`），風險相同。**設了 `--max-turns` 的使用者會以為總量有上限，這是新的落差**，使用說明與 `--help` 要寫明「每個回合各自計算；要限制總量請用 `--max-budget-usd`」。
 - 預設不另加 ommd 自訂的次數上限，與 CC 一致，見 §8 第 9 點。
 - 呼叫處：`default.rs:264`、`print_stream.rs:94`。`default.rs::run` 已達行數上限，要取代既有的行，不可增加。
@@ -354,7 +373,11 @@ pub(crate) fn limit() -> usize;
 | `task_stop`：AC-407-05、10 | 三種項目各自可停；子代理停止後沒有後續請求；使用者停止子代理有一個新的模型請求 | 使用者停止 MCP 沒有新的模型請求 |
 | `a_subagent_cannot_stop_others` | 子代理對主對話的項目呼叫 `TaskStop` → 錯誤，項目繼續 | 主對話呼叫 → 停止 |
 | `print_reports_each_turn`：AC-406-12 | `stream-json` 兩筆 `result`、各自的 `num_turns`、第二筆有 `origin`；`json` 只有第二筆 | 不轉背景 → 一筆、沒有 `origin` |
-| `turn_limit_does_not_stop_the_wait`：AC-406-13 | `--max-turns 1` 且第一回合用盡 → 背景項目沒有被取消，通知回合執行，結束碼 0 | 第一回合改為 API 錯誤 → 項目被停止，結束碼 1 |
+| `turn_limit_does_not_stop_the_wait`：AC-406-13 | `--max-turns 1` 且第一回合用盡 → 背景項目沒有被取消，通知回合執行，結束碼 0 | 第一回合改為用盡費用上限 → 項目被停止，結束碼 1 |
+| `an_api_error_does_not_stop_the_wait`：AC-406-15 | 啟動項目後，第一回合的下一個請求回 500 → 項目完成、通知回合執行、兩筆 `result`、結束碼 0。背景命令、MCP 各一次；子代理在 PR 4 加入 | 只改通知回合也回 500 → 結束碼 1；沒有背景項目 → 一筆、立即結束、結束碼 1 |
+| `a_dead_endpoint_still_ends` | 啟動三個先後結束的項目後，端點一律回 500 → `-p` 自行結束、結束碼 1，通知回合不超過三個 | 端點恢復 → 結束碼 0 |
+| `a_failed_notice_turn_keeps_its_notice` | 兩個先後結束的項目，第一個通知回合回 500 → 下一個請求含兩則通知，各一次 | 第一個通知回合成功 → 同樣各一次 |
+| `an_interrupt_stops_the_wait` | 等待期間送 SIGINT → 項目被停止、行程結束 | 不送 → 項目完成 |
 | `a_notice_turn_can_reach_the_limit`：AC-406-13 | `--max-turns 2`、通知回合需 3 個請求 → 第二筆 `error_max_turns`，結束碼 1 | 改為 `3` → 結束碼 0 |
 | `budget_stops_chained_notices` | stub 在每個通知回合都再啟動一個背景項目；達到費用上限時結束，結束碼 1 | stub 第三次不再啟動 → 自行結束，結束碼 0 |
 | `notices_run_the_prompt_hook`：AC-406-14 | 記錄型 hook 有兩筆 | 不轉背景 → 一筆 |
@@ -362,7 +385,7 @@ pub(crate) fn limit() -> usize;
 | `escape_refuses_only_the_background_call`（PR 5） | 主工具執行中按 `Esc` → 該次呼叫被拒，主工具完成且結果送出 | 沒有詢問時按 `Esc` → 主回合中斷 |
 | `budget_ends_the_wait` | 等待期間超過費用上限 → 結束，伺服器收到取消 | 未超過時等到完成 |
 
-建議另跑（`cargo test -p oh-my-moda-cli --test it <過濾字串>`）：`sa191_`、`d337_background_notice`、`d124_`、`d138_print_code_review`、`d331_nested_agents`、`sa381_`、`sa392_`、`sa393_`、`sa394_`；另跑 `cargo test -p oh-my-moda-mcp` 與 `-p oh-my-moda-agent`。
+建議另跑（`cargo test -p oh-my-moda-cli --test it <過濾字串>`）：`sa191_`、`d317_timeout_orphan`、`d337_background_notice`、`d124_`、`d138_print_code_review`、`d331_nested_agents`、`sa381_`、`sa392_`、`sa393_`、`sa394_`；另跑 `cargo test -p oh-my-moda-mcp` 與 `-p oh-my-moda-agent`。
 
 ### 會改變的既有行為（寫入 changelog）
 
@@ -384,7 +407,8 @@ pub(crate) fn limit() -> usize;
 | 7 | 子代理只能停止自己啟動的項目 | 照本設計 | pm |
 | 8 | PR 5 另寫逐檔設計 | PR 4 開工後由 architect 進行 | lead |
 | 9 | `-p` 沒有設費用上限時，通知回合的總數沒有上限 | 與 CC 一致，不另加上限，寫入使用說明 | pm |
-| 10 | 通知回合或第一回合遇到 `--max-turns` 以外的錯誤時，停止所有項目並結束 | 照本設計；請 sa 補測 CC 的 API 錯誤情形 | pm |
+| 10 | `-p` 的回合遇到 `--max-turns` 以外的錯誤時 | **已定案**：不停止背景項目，照樣等待，FR-406-13，見 §3.6 | — |
+| 11 | API 錯誤那一筆 `result` 的 `subtype`：CC 為 `success`（`is_error: true`），ommd 為 `error_during_execution` | 維持 ommd 現況，不在本項改。沒有背景項目時也是如此，屬於另一項差異 | pm |
 
 ## 9. 排除的方案
 
