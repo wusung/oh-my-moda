@@ -1,0 +1,29 @@
+##### control
+   rc=0 stderr='' stdout='ANSWER'
+   pwd=/tmp/c/control/w/.claude/worktrees/w1
+   載入=['mcp main cwd=/tmp/c/control/w', 'hook-main']
+   w1 存在=True
+##### other
+   rc=0 stderr='' stdout='ANSWER'
+   pwd=/tmp/c/other/w/.claude/worktrees/w1
+   載入=[]
+   w1 存在=True
+##### restricted
+   rc=0 stderr='' stdout='ANSWER'
+   pwd=<tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</tool_use_error>
+   載入=[]
+   w1 存在=True
+##### gitfail
+   rc=1 stderr='Error: could not verify worktree /tmp/c/gitfail/w/.claude/worktrees/w1 for this resume, so the resume was aborted rather than continuing without isolation. This is usually transient — the worktree binding is kept; re-run the command to retry.' stdout=''
+   pwd=None
+   載入=['mcp main cwd=/tmp/c/gitfail/w', 'hook-main']
+   w1 存在=True
+##### tui
+   啟動載入=['hook-main', 'mcp main cwd=/tmp/c/tui/w']
+   /resume 後畫面
+   ❯ /resume 86ca4c03-7aab-468a-9562-3db005ef3f81
+     ⎿  Session 86ca4c03-7aab-468a-9562-3db005ef3f81 was not found.
+   ❯
+     ⏸ manual mode on · ? for shortcuts
+   /resume 後載入=['hook-main', 'mcp main cwd=/tmp/c/tui/w']
+   pwd=/tmp/c/tui/w

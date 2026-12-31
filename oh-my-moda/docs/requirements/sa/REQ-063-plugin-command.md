@@ -119,7 +119,7 @@
 - FR-063-13（安裝）：`plugin install <name>@<marketplace>` 從該 marketplace 的條目取得外掛。
   - A 階段只支援相對路徑 `source`：必須以 `./` 開頭、不得含 `..`、目錄必須存在。物件型 `source`（`github`、`url`、`git-subdir`、`npm`、`archive`、`command`）→ exit 1，指出型別尚未支援。
   - 由 git 取得的 marketplace，`source` 解析符號連結後必須仍在 clone 目錄內，否則拒絕（**ommd 自訂**，CC 對本機目錄不檢查；本機目錄照 CC）。
-  - 本機 marketplace 的外掛直接從原目錄載入；git marketplace 的外掛複製到 `~/.ommd/plugins/` 下的快取。
+  - 本機 marketplace 的外掛直接從原目錄載入；git marketplace 的外掛複製到 `~/.ommd/plugins/` 下的快取。沒有 `plugin.json` 的本機外掛相同，不改用複本（PM 2027-01-01，SA-083：架構設計第 7 節第 6 點不採用，照 CC）。
   - 版本依序取 `plugin.json`、條目的 `version`；都沒有時顯示 `unknown`。沒有 `plugin.json` 時以條目作為 manifest。
   - 安裝成功後 `plugin list` 顯示名稱、版本、來源 marketplace、enabled；下一個會話依 D-092 的路徑載入。重複安裝 → exit 0，說明已安裝。
 - FR-063-14（單段名稱）：`plugin install <name>` 依加入順序查找所有 marketplace，取第一個符合者，輸出須顯示完整的 `name@marketplace`。

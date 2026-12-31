@@ -13,7 +13,7 @@ ROOT=$(mktemp -d "$SB/acc-d183-XXXXXX") || exit 2
 cat > "$ROOT/drive.py" <<'PY'
 import concurrent.futures as cf, http.server, json, os, secrets, subprocess, sys, threading
 ROOT, BIN, SB = sys.argv[1:4]; KEY = "d183-" + secrets.token_hex(12); MODEL = "d183-model"
-SCEN = {}; REQS = {}; LOCK = threading.Lock()
+SCEN = {}; REQS = {}; LOCK = threading.Lock(); SCHEMA = {}
 
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -27,7 +27,9 @@ class H(http.server.BaseHTTPRequestHandler):
         txt = lambda c: c if isinstance(c, str) else "".join(x.get("text", "") if isinstance(x, dict) else str(x) for x in c or [])
         trs = [b for m in msgs if isinstance(m.get("content"), list) for b in m["content"] if isinstance(b, dict) and b.get("type") == "tool_result"]
         with LOCK: REQS[tag].append({"tools": [t.get("name") for t in req.get("tools") or []], "trs": [(bool(b.get("is_error")), txt(b.get("content"))) for b in trs]})
-        if len(trs) < len(steps): n, i = steps[len(trs)]; blk, stop = {"type": "tool_use", "id": "toolu_%d" % len(trs), "name": n, "input": i}, "tool_use"
+        SCHEMA.update({t.get("name"): sorted((t.get("input_schema") or {}).get("properties") or {}) for t in req.get("tools") or []})
+        if "D183-SUBTASK" in txt(msgs[0].get("content")): blk, stop = {"type": "text", "text": "SUB-DONE"}, "end_turn"   # 子代理自己的請求：直接回文字，避免遞迴
+        elif len(trs) < len(steps): n, i = steps[len(trs)]; blk, stop = {"type": "tool_use", "id": "toolu_%d" % len(trs), "name": n, "input": i}, "tool_use"
         else: blk, stop = {"type": "text", "text": "D183-DONE"}, "end_turn"
         if not req.get("stream"):
             return self._json({"id": "m", "type": "message", "role": "assistant", "model": MODEL, "content": [blk], "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
@@ -214,7 +216,36 @@ def scen_approver():
                 "9d file_path 與 path 同時改成不同路徑：拒絕（tool_result is_error=%s，三個路徑都未寫入）" % (tr[0],), r["out"][-300:]))
     return res
 
-jobs = [scen_write_edit_read, scen_approver]
+def scen_other_fields():
+    # 10 Grep／WebFetch／Agent 的 hook tool_input 欄位名稱（PM 2027-01-01 追加補測）。比對依據：REQ-250 5.5.1 的 Grep 列與總表 WebFetch 列；
+    # Agent 依 REQ-035（subagent_type）與 CC 工具定義的 description、prompt。WebFetch 指向 127.0.0.1:9，不連外。
+    res = []
+    calls = [
+        ("10a", "Grep", {"pattern": "base", "path": "a.txt", "glob": "*.txt", "type": "txt", "output_mode": "content", "-i": True, "-n": True, "head_limit": 5, "multiline": False}),
+        ("10b", "WebFetch", {"url": "http://127.0.0.1:9/d183", "prompt": "summarize"}),
+        ("10c", "Agent", {"description": "d183 probe", "prompt": "D183-SUBTASK reply ok", "subagent_type": "general-purpose"}),
+    ]
+    for lab, tool, inp in calls:
+        tag = "of" + lab; lg = ROOT + "/" + tag + ".jsonl"
+        c = setup(tag, hooks("PreToolUse", "*", hook_script(tag, "cat >> %s; echo >> %s; exit 0" % (lg, lg))))
+        SCEN[tag] = [];
+        # 先取一次工具清單，確認實際註冊名稱（大小寫不分）
+        run(c, [], (*BYP, "--tools", "default"))
+        names = [n for n in SCHEMA if n.replace("_", "").lower() == tool.lower()]
+        name = names[0] if names else tool
+        run(c, [(name, inp)], (*BYP, "--tools", "default"))
+        got = [json.loads(x) for x in open(lg).read().splitlines() if x.strip()] if os.path.exists(lg) else []
+        hit = [g for g in got if str(g.get("tool_name", "")).replace("_", "").lower() == tool.lower()]
+        keys = sorted(hit[0]["tool_input"]) if hit else []
+        print("INFO %s 註冊名=%s schema 屬性=%s" % (lab, name, SCHEMA.get(name)))
+        print("INFO %s hook tool_name=%s tool_input=%s" % (lab, hit[0]["tool_name"] if hit else None, json.dumps(hit[0]["tool_input"], ensure_ascii=False) if hit else None))
+        missing = [k for k in inp if k not in keys]; unknown_schema = [k for k in inp if k not in (SCHEMA.get(name) or [])]
+        # 只判定 hook 鍵名（D-183 範圍）；schema 缺欄位屬工具參數對齊（REQ-250），列出不判定
+        res.append((bool(hit) and not missing,
+                    "%s %s：hook 鍵名=%s；送入但 hook 沒有=%s（附記：CC 欄位不在 ommd schema=%s）" % (lab, tool, keys, missing, unknown_schema), ""))
+    return res
+
+jobs = [scen_write_edit_read, scen_approver, scen_other_fields]
 rows = []
 with cf.ThreadPoolExecutor(3) as ex:
     futs = [ex.submit(j) for j in jobs]
