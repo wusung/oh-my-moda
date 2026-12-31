@@ -13,3 +13,7 @@ ommd 沒有宣告支援 MCP tasks，但伺服器回 `resultType: "task"` 時，�
 步驟與限制同 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-409-lead.md`；check 用 `-p oh-my-moda-mcp --tests`。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-139-swe-20262792`（分支 `SA-139-swe-20262792`，從 main 分出）。triage 已複核，可直接做。`check_result_type` 對所有方法生效：改後 `tools/list` 等回未知值也會報錯，符合單內要求，請各加一項測試。

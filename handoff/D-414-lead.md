@@ -68,3 +68,25 @@ architect 的 D-415 設計把「預設模型」限定為 managed 設定的 `env.
 
 - 管理者提供的預設模型有兩種寫法：managed 設定的 `env.OMMD_MODEL`，以及 managed 設定的 `model.name`。兩者都算「預設模型」，測試可用任一種。
 - 只含保留字的清單與 `[]` 相同處理，由本單做，已核准。
+
+### swe-20262788：第 1 個 commit `306fac33a`，停下等審（2027-01-01）
+
+- `managed_policy.rs`（鍵表、中止條件、改寫、快照）＋單元測試；`[]`／只含保留字 → 只剩 managed 的 `model.name`／`env.OMMD_MODEL`。快照尚未接啟動流程與讀取端（第 2、3 個 commit）。
+- check（config／agent／cli，--tests）與 module lint 通過；config `--lib` 測試排隊中。
+- **需裁決（清單外的既有測試）：** `settings/tests.rs` 的 `req175_empty_available_array_treated_as_unset`（約 1056 行）與 `req175_reserved_entries_in_available_list_filtered` 後半（`["default"]`，約 1225 行）斷言 managed 層的空清單＝未設，與本單裁決相反，預期失敗。我沒改。建議：兩處改為斷言 `available == Some([])`、未指定管理者預設時任意指定模型被拒。
+- 新增 `Settings.admin_default_models` 與 `PolicyRaw.env_model`。
+- 先寫測試確認修正前失敗：新模組的單元測試在修正前無法編譯，未另跑；端對端的修前失敗在第 2 個 commit 做。
+
+### Lead 審查 `306fac33a`（2027-01-01）：通過，接著做第 2、3 個 commit
+
+**兩處既有測試核准修改**，依您的建議：
+
+- `req175_empty_available_array_treated_as_unset`：改為 `available == Some([])`，未指定管理者預設時任意模型被拒，警告仍恰一條；測試名稱一併改。
+- `req175_reserved_entries_in_available_list_filtered` 後半：`["default"]` 同上。
+- 接上快照後，managed 的 `availableModels` 為字串時會變成 `[]`；`req175_wrong_type_available_models_no_panic` 若因此失敗也可改，只限 managed 層的斷言。使用者層的行為與測試不動。
+
+後兩個 commit 要涵蓋：
+
+1. 啟動時若別名變數由使用者設定，`env.OMMD_MODEL: "opus"` 展開後可能變成使用者指定的模型。這個缺口由 D-415 處理，請在筆記註明，不要在本單另做。
+2. `availableModels: []` 與 `enforceAvailableModels: true` 並用時，不可因清單沒有第一項而 panic 或放行；加端對端測試。
+3. 所有讀取端改讀快照後，用 `rg` 列出仍直接讀 managed 檔的位置，寫進 Reply 並逐一說明。
