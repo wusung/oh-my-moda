@@ -18,6 +18,14 @@ const GUARD_EVENTS: &[&str] = &["PreToolUse", "PermissionRequest"];
 /// 尚未支援、會照常執行的欄位（FR-311-13）：執行時忽略，載入時警告。
 const UNSUPPORTED_FIELDS: &[&str] = &["if", "async"];
 
+/// 尚未支援的欄位對該 hook 的影響。
+fn effect_of(field: &str) -> &'static str {
+    match field {
+        "if" => "hook 照常執行，但不能核准", // D-405
+        _ => "hook 照常執行",
+    }
+}
+
 /// 一個事件下的一組 matcher 群組，附來源（`hooks/hooks.json`、manifest 中的路徑，或 `plugin.json`）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PluginHook {
@@ -236,7 +244,7 @@ impl Loader {
                 if hook.get(*field).is_some() {
                     self.out.problems.push(Problem {
                         file: source.to_string(),
-                        reason: format!("{loc} 的第 {} 個 hook：欄位 {field} 目前不支援，hook 照常執行", h + 1),
+                        reason: format!("{loc} 的第 {} 個 hook：欄位 {field} 目前不支援，{}", h + 1, effect_of(field)),
                         skipped: false,
                     });
                 }
