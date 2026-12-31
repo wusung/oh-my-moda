@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1103-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0bc7e1fc89905bc60366a96504689aad87044e7e
+**Review：** PASS
+
+D-240 實作符合 REQ-081 FR-081-08～10 與 AC-081-06～12：`modelPricing` 物件含 `multiplier` 或 `overrides` 時以 Claude Code 格式解析，否則沿用既有格式；`multiplier` 限定 (0, 10] 並套用至所有算得出的費用；`overrides` 五項費率缺一不可、範圍 0～10000、`cacheWrite` 只填未寫的寫入欄位、寫了但無效時整列捨棄、單價照寫值不加計 1.1；內建模型 ID 鍵亦適用帶日期與雲端供應商的 ID，完全相同鍵優先、非內建鍵只比對完全相同名稱；`longPrompt` 僅 `claude-haiku-5-5` 可用且依單次請求提示 token 數分級；無效列與 `multiplier` 單獨捨棄，其餘照用；每個問題在 stderr 警告一次並寫出鍵路徑與原因，`-p` 與 `ommd usage` 皆印警告，stdout 不受影響，狀態列不顯示；只讀 managed 層，使用者／專案層與 `--settings` 不生效。既有格式（數字、物件、`*`、`…PerMillion` 別名）行為不變，缺費率仍以 0 計並警告。新增 `d240_model_pricing.rs` e2e 測試並擴充 model_pricing、price_table、run_cost 的單元測試，分別對應 AC-081-06／07／08／09／10／11／12；CI 在同一 head 已顯示 config 1312、agent 1656、cli d240_ 3／sa034_ 11／sa100_ 5／--lib 318 項通過。
+
+備註：
+- docs/usage.md:4759 的「private-key」疑似憑證係既存內容，不在本 PR 改動的 hunks（3180～3199）內，不列為本批問題。
