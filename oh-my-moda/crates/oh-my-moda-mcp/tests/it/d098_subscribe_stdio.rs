@@ -95,6 +95,13 @@ async fn poll() {
     assert_eq!(ids, ["a", "b"], "重複的 a 不應出現：{ids:?}");
 
     // 前四次請求的 cursor 依序是 null、p1、p2、p3，arguments 都相同
+    // 第 3 次頁面沒有 hasMore，page.wait 用 nextPollMs（預設 30 秒），等第 4 次請求送出。
+    for _ in 0..50 {
+        if poll_requests(&log).len() >= 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     let requests = poll_requests(&log);
     assert!(requests.len() >= 4, "{requests:?}");
     for i in 0..4 {
