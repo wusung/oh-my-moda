@@ -92,3 +92,52 @@ MODULE-LINT OK 1648
 2. `auto-mode reset` 在受限時 exit 1、檔案不變的測試，與其他寫入端測試放在一起。
 
 請接著做 Commit 2，完成後停下通知 lead。
+
+### swe 回報：Commit 2 完成，待 lead 審查
+
+Commit `03873f47d`（28 檔，+309／−11）。
+
+```
+exit=0   （cargo-limit.sh check -p config -p agent -p cli --tests）
+Finished `dev` profile
+MODULE-LINT OK 1648
+```
+
+新增測試 `tests/it/sa050_writes.rs` **未執行**：AC-050-09 三種寫法、環境變數啟用後 `respawn` 仍受限、13 個改寫子命令（含 `auto-mode reset`）exit 1 且檔案不變、逾期逐字稿仍在。除 6 個不易造出對照的子命令（`mcp add-from-claude-desktop`／`remove`／`reset-project-choices`、`plugin install`／`update`、`import`）外，都有不加旗標的對照。
+
+#### 自行啟動子 ommd 的位置（`rg 'current_exe|/proc/self/exe|ommd_self_command'`）
+
+| 位置 | 是否啟動 ommd 會話 | 處理 |
+|---|---|---|
+| `background/daemon.rs` 監督行程 → worker | 是 | argv 加 `--restricted`，並寫進紀錄 |
+| `background/respawn.rs` | 是 | 紀錄的 argv 已含；目前 shell 受限時也加 |
+| `background/attach.rs` | 是（`--resume`） | 紀錄或目前行程受限時加 `--restricted` |
+| `config/rm_guard.rs`、`sandbox/net/setup.rs` | 否（`rm` 攔截、沙箱啟動程式，不載入設定） | 不改 |
+| `update.rs`、`doctor.rs`、`identity.rs`、`active_registry.rs` | 否（只取路徑） | 不改 |
+| 背景審查、遠端控制、worktree | 同一行程內 | 讀同一個全域狀態 |
+
+三個啟動點原本就經 `trust::link_child` → `restore_launch_env`，子行程不會繼承使用者設定的 `env`。
+
+#### 清單 C 與設計 3、6、7、裁決 3
+
+- **寫入端：** 在底層函式擋（`add_rule_to_file`、`remove_rule_from_file`、`write_status_line`、`remove_status_line`、`persist_window`、`session_recap::persist`、`local_rules::add_allows`、output style、`save_registry`），呼叫端一併涵蓋。清單外另有 `ommd autocompact <值>`，已處理。
+- **一次性子命令 exit 1：** `statusline`、`autocompact <值>`、`import`（非 `--dry-run`）、`auto-mode reset`、`mcp add`／`add-json`／`add-from-claude-desktop`／`remove`／`reset-project-choices`、`plugin install`／`uninstall`／`enable`／`disable`／`update`。`mcp list`／`get`／`login` 屬 Commit 3。
+- **bypass：** 旗標在 `apply_config` 擋（早於背景化）；`--settings`、managed 在載入設定後擋。`--dangerously-skip-permissions` 在 ommd 原本沒有作用，受限時同樣拒絕。
+- **背景紀錄與 `Preview`／`project_allow::find`：** 已另收紀錄中的旗標。
+- **暫停清理：** 逐字稿 sweep；`insights` 的舊報告清理同理由一併暫停。
+
+#### 請 lead 確認
+
+1. 一次性子命令一律拒絕，即使寫入目標是 `--settings` 指定的檔（寫法簡單且較嚴）。
+2. 會話內只有 `/autocompact`、output style、「不再詢問」能做到「本次會話生效」。`/config sessionRecap`、`/statusline` 的效果只來自設定檔，受限時只回報未寫入；`/permissions add` 原本就是下次啟動生效。
+3. `--bg` 加上 `--settings`／managed 指定 bypass 時，由 worker 端 exit 1，錯誤只出現在背景 log；旗標寫法則在啟動端直接擋下。
+4. 子代理定義與會話內切換原本就不接受 bypassPermissions，未改。
+
+未涵蓋：`attach` 沒有測試。
+
+### Lead 審查 Commit 2 `03873f47d`（2026-12-31）：通過，Commit 3 待派
+
+「請 lead 確認」的 1～4 點都同意。原分頁已由推進器關閉，Commit 3 由下一位有空的 swe 從這個 commit 接續（新編號、新分支）。Commit 3 開頭先補兩點：
+
+1. `plugin/hook_notice.rs` 的 `mark_notified` 直接改寫外掛登錄檔，沒有經過 `save_registry`，受限時仍會寫入。請加上同樣的檢查；SA-384 的 `mcp_notified` 也用這個函式。
+2. `commands/mcp/mod.rs` 的註解「`ommd mcp` 子命令群組的分發入口」落在 `exit_if_write_refused` 上，移回 `run`。

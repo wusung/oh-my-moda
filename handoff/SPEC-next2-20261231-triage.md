@@ -24,6 +24,142 @@ SPEC-next 全部採用。SA-050 的盤點找出四個原設計會漏的點，單
 
 Received（triage）。
 
+### 插隊 1：SA-416 派工規格（REQ-402；一張 PR，產品約 150～200、測試 300～400 行，估；**可派，底分支 `main`**）
+
+讀碼（`main` `6252278b9`，關鍵三點在 `995b04edc` 複核）；未執行。路徑省略 `oh-my-moda/crates/oh-my-moda-`。`agent/`、`config/`、`mcp/` 指各 crate `src/`。
+
+**做法：** `McpServerTool` 實作 `loss()`（`always_ask: true`）與 `auto_ask()` 沿用既有機制。**只做這步仍有 4 個洞**（下表 ★）。
+
+**權限入口清單**
+| 入口 | 現況 | 要做 |
+|---|---|---|
+| 主迴圈、streaming、前景子代理、inline `mcpServers`、外掛 MCP（SA-384）、`-p` | 照一般規則執行 | 每次詢問／無回答者拒絕；`loss` 即涵蓋 |
+| allow 規則、不再詢問、`bypassPermissions`、`acceptEdits`、PreToolUse `allow`、PermissionRequest `allow` | 放行 | `loss` 即涵蓋（`config/permission.rs:446-450`、`permission_request.rs:53-56`） |
+| ★ **auto 分類器** | 可放行（`config/permission/auto_scope.rs:66`） | 必須實作 `auto_ask`（`loop_/tool_permission.rs:146,189`） |
+| `--permission-prompts auto` | 放行 | `always_ask` 即擋（`tool_permission.rs:148`、`permission_request.rs:253`） |
+| ★ **`--permission-prompt-tool` 回 `allow`** | 放行，`always_ask` 擋不住（`loop_/prompt_answer.rs:228-248` 無檢查） | 此處（兩條路徑唯一匯合點）對帶標記工具把 `Allow` 轉 `Deny`，訊息照 FR-402-06 |
+| ★ **`dontAsk`＋PreToolUse `ask`** | 互動下會詢問（`config/permission.rs:440` 先於 `protected`） | 該 arm 排除 `DontAsk && AlwaysAsk`（函式近 100 行，寫在同一行） |
+| ★ **執行時標記過期／自動重送** | 見下 | 送出前檢查 |
+| prompt tool 本身帶標記（`agent/tool/mcp/mod.rs:199-209`，不過閘門） | 直接呼叫 | 以未核准送出前檢查擋下（裁決 O3） |
+| deny 規則、hook deny、ask 規則、plan 拒絕 | | 不變、仍優先 |
+| `Skill`、技能內嵌命令、`/run`、ReadMcpResource／McpEvents、slash／code review／`ommd mcp` | 不發 `tools/call` 或只跑 bash（rg） | 不改；`McpSession::call` 作最後防線 |
+| 背景子代理 | 未發現背景執行路徑（只做 rg） | 無法詢問即拒絕 |
+| stream-json `can_use_tool`（`cli/src/stream_input.rs:227-240` 未實作）、remote control（`remote_control/host_tools.rs:19` 無 MCP） | 不可達 | 不改 |
+| 本機核准者（`loop_/tool_call.rs:58`） | 使用者本人 | 保留 |
+
+**能否沿用：** 可以，需 `Loss.always_ask=true`（只改 `ToolClass` 不夠）。套用後只剩互動使用者與本機核准者能核准（加上述 ★ 修正後）。「不再詢問」不會出現（`loop_/offers.rs:80-102`），以 PTY 測試確認。
+
+**標記傳遞：** `mcp/paging.rs`（原樣保留）→ `agent/tool/mcp/catalog.rs` `set_server` → `McpServerTool` → `loss` → `classify`。取值用 `def.get("_meta")?.get("anthropic/requiresUserInteraction")`（鍵含 `/`，不可用 JSON pointer）；同名多筆任一帶標記即算。**`loss` 要讀即時 catalog**，不讀 `self.tool.definition`（子代理工具是舊快照）。
+**重新列出與競態**
+- `McpSession::call` 加 `approved` 參數，送出前 `refresh`；帶標記且未核准回錯，下次就會詢問。`McpServerTool` 必須覆寫 `invoke_approved`。
+- refresh 加 `tokio::sync::Mutex`（`take_tools_changed` 先清旗標再 await）。
+- `mcp/client.rs:114-132` header mismatch 重送前檢查。
+- HTTP session 404／重連後原樣重送（`mcp/http.rs:307-312`）：裁決 O2。
+- 重列失敗保留舊清單。
+
+**檔案：** 新 `agent/tool/mcp/interaction.rs`；`tool/mcp/{server_tool,mod,catalog}.rs`、`loop_/prompt_answer.rs`、`config/permission.rs`、`mcp/client.rs`、`docs/usage.md`。無 baseline 項。
+**衝突：** 與 D-346 無同檔（不改 `permission_request.rs`、`tool_permission.rs`、`skill_call.rs`），合入順序不拘，後合者加跑「auto＋PermissionRequest allow → 拒絕」。SA-384 只同 `tool/mcp/mod.rs` 一行。
+**測試：** `cli/tests/it/sa416_mcp_user_interaction.rs`（`main.rs` 在 `sa403_version_gate` 後）；stub 擴充 `tests/fixtures/sa305_mcp_server.py`（`STUB_INTERACTION`、呼叫後加標記並送 `list_changed`）。每項附未標記對照：AC-402-01～05、auto（無分類器請求）、`--permission-prompts auto`、PermissionRequest allow、dontAsk＋ask（PTY）、ask＋prompt tool allow、子代理與 inline、同一批中途加標記、prompt tool 本身帶標記。
+
+**裁決（建議值）：** O1 FR-402-07 無 `can_use_tool` 可承載，列不適用、另記缺口（pm）；O2 重連後未核准的 `tools/call` 不重送，本單修掉（lead）；O3 prompt tool 本身帶標記拒絕（pm）；O4 本機主控台核准視為人工（pm）。
+
+### 插隊 2：SA-415 派工規格（REQ-401；一張 PR，產品約 250～350、測試約 400 行，估；**可派**）
+
+只讀碼，未執行。路徑省略 `oh-my-moda/crates/oh-my-moda-`。
+**底分支：** `main`。建議 D-346（`3d1c1fbcc`，未合入）先合再開（同改 `loop_/skill_call.rs`）；D-346 若遲未合，不要為此卡住，解衝突只有該檔。與 SA-416 產品檔不重疊（416 只改 `prompt_answer.rs`、`permission.rs` 與 MCP），只撞 `tests/it/main.rs`，可並行。
+
+**做法：** 新檔 `config/src/permission_rules/param.rs`：解析（第一個 `:` 切開、兩側 trim）、欄位表、`restrict(base, deny, ask, tool, args)`。順序：參數 deny ＞ 原 deny ＞ 參數 ask／原 ask ＞ 原 allow／Unmatched。只加嚴，`allow` 不進新邏輯。
+
+**權限入口清單**
+| 入口 | 位置 | 要做 |
+|---|---|---|
+| 一般工具、檔案工具、Bash（含主對話串流／非串流、前景子代理、技能內嵌命令、stream-json、remote control、auto、bypass／dontAsk／plan） | `agent/src/loop_/rule_decision.rs:19` `evaluate` | 函式出口套 `restrict`；這些路徑都經同一 gate，只需測試 |
+| Bash 樣式 | `config/src/permission_rules/bash.rs` `patterns()` | 非 `:*` 的參數規則不當命令樣式 |
+| 沙箱外執行 | `loop_/unsandboxed_gate.rs:11-45` | 字串全等改用 `param` 解析（冒號旁有空白就失效） |
+| Skill | `config/src/skill_rules.rs:23`、`loop_/skill_call.rs:31,90` | 加原始 input 比對，在自動放行（`:35`）之前 |
+| MCP | `config/src/permission_rules/mcp.rs:77-93` | 參數比對放 matcher（session、代理規則不經 `partition_rules`）；server 層與萬用字元寫法略過 |
+| **最終參數重驗（缺口）** | `loop_/file_gate.rs:83` `check_before_run` | prompt tool、本機核准者改寫或 `merge_global_args` 後，現在只重驗檔案 deny 與 worktree。要對最終 args 重驗全部工具的參數 deny（含 MCP、Skill） |
+| hook `updatedInput`（PreToolUse、PermissionRequest） | `prepared_gate`、`permission_request.rs` | 經上兩列涵蓋，測試 |
+| **代理定義 `disallowedTools`（缺口）** | `agent/src/subagent/tool_filter.rs`、`cli/src/session_agent.rs:109`、`subagent/mcp_run.rs:70` | 參數項現在被當工具名、靜默無效。併入子代理 `permissions.deny`，要在 `new_subagent` 之前（巢狀才拿得到）；`--agent` 主會話同 |
+| `--disallowedTools`／settings 同名鍵 | `config/src/tool_rules.rs` | 已併入 deny，不改 |
+| 規則驗證、`/permissions` | `config/src/permission_rules.rs:318` `check_rule_in` | 主要欄位（`command`、`file_path`、`path`、`url`…）與 MCP 無效寫法回 Err 並建議語法；有效參數規則要在 `inert_reason` **之前**返回 |
+| 路徑規則 | `path_rules/parse.rs:77`、`advice.rs:61` | 參數規則回 `Form::Inert`、不警告 |
+| **`ommd doctor`（缺口）** | `cli/src/commands/doctor.rs:73` | 列出 `report.issues`（FR-06） |
+| hook `if`、`@` 提及、CLAUDE.md import | | 不適用 |
+| 直接 `invoke` 的 slash command（`slash_commands.rs:557` `/run`） | | 是否受權限管制未查；D-354 會移除其執行 |
+
+**CC → ommd 欄位：** `Agent`／`Task` 的 `model`、`subagent_type`、`isolation`、`effort` 同名；比模型送出（經 hook 改寫、正規化）的值，省略不中、不展開別名。`Bash` `run_in_background`、`timeout`、`dangerouslyDisableSandbox` 同名；`command` 是主要欄位（忽略並警告）。`Read`／`Edit`／`Write` 主要欄位是 `path`（`file_path` 亦忽略並警告）。`WebFetch(url:…)` 警告改用 `domain:`。`Skill` 的 `skill`、`args` 比原值。`mcp__*` 任意參數、不分大小寫。要加測試核對欄位表涵蓋各工具 `input_schema`。
+
+**判定不出值（NFR-01）：** 欄位沒送、內建工具 null → 不中。內建工具物件／陣列，MCP 物件、巢狀、null → **deny／ask 視為命中**。MCP 純量陣列任一元素相符即中。字串、數字、布林轉字串比。
+
+**既有語法不變**
+判斷順序：`mcp__*` 走 MCP 規則 → 冒號前是該工具輸入欄位才是參數規則 → 其他走舊語法。
+**撞名：** `Bash(timeout:*)`、`Bash(command:*)` 是合法前綴寫法，照 FR-04 字面做會**放寬既有 deny**。建議內容為 `單字:*` 時保留前綴語意（`timeout` 同時做參數比對取聯集）。
+**對照測試（deny、ask）：** `git:*`、`npm run:*`（不中 `npm install`）、`timeout:*`、`command:*`、`WebFetch(domain:…)` 含萬用字元與網址解析失敗、`Read`／`Edit`／`Write` 路徑與 `!` 排除、`Agent(型別)` 與 `plugin:name`、`Skill(name)`、`Skill(plugin:*)`、`mcp__s`、`mcp__s__t`、`mcp__s__*`、`mcp__*`、`mcp__s(*)`、`SandboxNetworkAccess(domain:x:443)`、`loop_/mcp_permission.rs` 既有 `repo:acme*`。
+
+**限制與測試：** `permission_rules.rs` 715 行，邏輯放 `param.rs`；`agent.rs` 798／800，只加一行，輔助放 `subagent/param_deny.rs`。`cli/tests/it/sa415_param_rules.rs`：AC-401-01～06 各附拿掉規則的對照、三條 `updatedInput` 改寫、代理定義與 `--agent`、`--disallowedTools`、doctor、子代理內。`Agent` 的 ask 在 bypass `-p` 下確實拒絕（讀碼推定，未驗）。
+
+**裁決（建議值）**
+- pm：撞名取聯集；內建非純量 deny／ask 視為命中；FR-06 使現有 `mcp__s__*(p:v)` 類 deny 失效（放寬），照 REQ 並警告、寫 changelog。
+- lead：`Agent(...)` 暫不涵蓋 `create_subagent`。
+- **另開單（lead／pm）：** prompt tool 改寫後，非參數的 deny（Bash 命令、`Skill(x)`、MCP）也沒重驗（`check_before_run`），本單只補參數 deny；scratchpad 讀寫會蓋過 ask（`scratchpad.rs:232`，既有）。
+- 文件寫明：參數名打錯仍靜默無效（落到舊語法）。
+
+### 第三輪（main `b04b93ca2`；全部只讀碼，行數為估計；路徑省略 `oh-my-moda/crates/oh-my-moda-`）
+
+#### 三-1 SA-426 `/continue`（XS，**可派；不併入 D-341 的 PR**）
+不併的理由：一任務一張 PR（`lifecycle.md:79`），且兩者沒有共用產品檔。可交同一位 swe。
+改：`agent/src/slash_commands/registry/unsupported.rs:24` **刪掉 `"/continue"`**（否則「兩表不得重疊」測試失敗）；`registry.rs` 在 `/context`、`/copy` 間加 `cmd("/continue", Unavailable)`；`registry/tests.rs:78-86`；`tool/skill/cli_commands.rs` `BUILTIN`；`cli/src/interactive/session_switch.rs:66`；`cli/src/input_queue.rs:26-27` `LEAVES_SESSION`；`docs/usage.md`。語意是 `/resume` 別名，不是 `--continue`。測試：`/continue <id>`、無參數開選單、`-p` 與 `/resume` 相同。#1108 也改 `input_queue.rs`（看到的 hunk 不重疊，其他未核對）。
+
+#### 三-2 SA-350＋D-354（L，900～1300 行含測試；**等 SA-396 合入**）
+`/run` 已裁決（FR-313-20）：名稱保留、不執行。兩者同一 PR。
+**順序：** SA-396（正在改所有要接的輸入檔）→ SA-357（改 Enter／換行區分，貼上判定建在其上；lead 定）→ **SA-350 批 1＋D-354** → SA-304 → SA-098。#1108（`input_queue.rs`）、#1115（`interactive/queued.rs` 已有 `!` 分支）先合。
+**要點**
+- **來源判定（安全核心）：** 只有 TTY 固定底部區的鍵盤路徑能把輸入標為 shell；不得在 `handle_input_line` 用開頭 `!` 判斷（初始 prompt 同路）。遠端、`-p`、管線、排程、技能一律不標。
+- 貼上判定（FR-313-18，lead 門檻寫進單）：記時間戳於 `bar_input.rs:295` 與回合中監看端；預打字元沒有時間資訊，一律留草稿。
+- 詢問中（FR-313-19）：核准選單、網路同意、#1106 提問卡片都要保留 `!` 草稿。
+- **工作中送出：** `input_queue::absorb`（`Kind::Bang`，`:71-77`）現在會送給模型，本批要改成不排入。
+- 執行器新檔 `agent/src/user_shell.rs`：`tool/sandbox.rs:225`、`tool/bash/proc_group.rs:66`；**不可用 `BashTool::invoke`**（30 秒時限）。不套權限、deny、hook、沙箱。即時輸出與 stdout／stderr 交錯順序要補介面。
+- 結果以 `bash-input`／`bash-stdout`／`bash-stderr` 標籤入對話、內容要跳脫；觸發回應必須 `expand_mentions=false`，否則輸出中的 `@路徑` 會夾帶檔案。
+- D-354：刪 `handle_run`（`slash_commands.rs:549`），**保留** `"/run"` 分派臂（回固定說明）與 registry；只刪分派臂會改去執行名為 `run` 的使用者技能。
+- 上限：`agent.rs` 798、`slash_commands.rs` 776 不可加碼。
+- 測試 `cli/tests/it/sa350_*.rs`（`tests/it/common/pty.rs`）；打字逐字送或 Enter 前等 500 ms 以上。
+**裁決：** pm／lead：FR-313-03（`!` 歷史）依賴 SA-397，建議移出批 1。lead：SA-357 是否一定在前（代價是 `/run` 晚移除，目前只剩本機互動路徑）。
+
+#### 三-3 SA-304 拆批（7 批，各自可出版）
+**SA-303 沒有提供選單元件**（只給 raw-mode 輸入）。建議擴充 `ui/src/select_menu.rs`，拆「純狀態」與「渲染」；現況首尾循環（`:156`）違反 AC-286-01，循環要做成參數。
+| 批 | 內容 | 前置 | 約行數 | 解除 |
+|---|---|---|---|---|
+| A | `/plugin list\|install\|enable\|disable` 文字版、本會話即時載入 | SA-063 | 200–300 | SA-134 |
+| B | 選單元件＋`/model`（AC-286-01～06、11） | SA-303 已合 | 500–700 | SA-356、SA-330、SA-143 的元件 |
+| C | `/config` 面板與 `key=value`、`/settings` | B、key 清單 | 400–600 | SA-135 部分 |
+| D | `/plugin` 選單 Installed 分頁 | A、B | 300–500 | SA-147 |
+| E | `/mcp` 清單、檢視、重連、驗證 | B | 500–700 | SA-135 部分 |
+| F | `/mcp enable\|disable` 持久化 | E、sa 補規格 | 200–350 | |
+| G | `/effort` 滑桿與直接設定 | B、SA-179（`Pending`） | 150–250 | SA-135 部分 |
+
+順序 A → B → C → D → E → F；G 等 SA-179。B 把 `interactive.rs:226-228` 換成單一呼叫，之後各批只改新檔。`slash_commands.rs` 不可再塞。**D：SA-063 合入前不得在選單提供 Uninstall**（`uninstall.rs:62` 仍 `remove_dir_all`）。
+可直接派：A（SA-063 後）、B。**缺口：** `/mcp` 停用的儲存與 scope、檢視頁 AC（sa）；AC-286-10 用的 `verbose` 欄位不存在（lead 定 key 清單、pm 改 AC）；`/plugin` 選單文案；`/model` 是否列自訂 provider（pm）；`effortLevel` 路徑兩份 REQ 不一致（pm）。pm 應把五個下游任務的前置改成對應批次。
+
+#### 三-4 SA-412 第 2 批（L，實作 1100～1400、測試約 1000 行；**不可派**）
+**建議 lead 把第 1 批拆兩段：** 1a（舊協定伺服器請求、hook、`-p` 回 `cancel`，不等 SA-360）、1b（`input_required`，等 SA-360）。第 2 批只需 1a。
+**第 2 批假設 1a 已交付：** 請求／回覆型別；可注入 `McpClientPool` 的回應者（比照 `mcp/src/pool.rs:48`）；stdio、WS、HTTP 交付且**背景回覆**（`reader.rs` 現就地寫）；`Elicitation`／`ElicitationResult` hook；依前端切換能力宣告；子代理 pool（`agent/src/subagent/mcp_run.rs:63`）。URL 模式要先送 `accept` 再停在等待畫面，**1a 介面就要留 oneshot**。
+**現在可先做：** sa 補測、表單狀態機與畫面、schema 驗證（新檔 `ui/src/elicitation_form*`、`agent/src/tool/mcp/elicitation/`）。
+**重用：** #1106（未合）的 `question_card/keys.rs` 讀鍵需先純搬移出共用；`stdin_gate` `Prompt`、`CancelToken`。**Esc 只回 `cancel`，不可中斷回合**（與 AskUserQuestion 不同）。網址只開 http／https。
+**sa 先測：** 非 http 網址、子代理與閒置時的請求、等待是否計入工具逾時。**裁決：** 拆批（lead）；閒置請求回 `cancel`、對話框期間暫停逾時（pm）；1b 前只對舊協定宣告能力（pm，偏離 FR-400-01）。
+**互斥：** SA-361 同改 `ws.rs`、`http.rs`、連線參數，建議 SA-361 先。
+
+#### 三-5 SA-364（M，產品約 200、測試約 410 行；**兩點裁決後可派**，D-341 合入後同一位 swe 從新 main 開分支）
+D-341 尚未開工（沒有 worktree）。**建議 D-341 開工前補一句：** `--resume` 不變的對照只斷言載入的對話，不斷言 `pwd`，否則 SA-364 要改它。
+SA-364 沿用 D-341 的 `state::peek`、離開時改寫 `record.cwd`、`session_continue.rs`。
+- 分類：新檔 `agent/src/tool/worktree_access/state/resume.rs`（沒狀態／不可信不動；路徑不存在清除；連結或 `verify` 不過保留並判 Unverified；`.git` 是目錄判 Foreign）。
+- 啟動：新檔 `cli/src/commands/session_resume.rs`，由 `commands/dispatch.rs:6` 呼叫，**`async_main`（444）與 `main.rs` 不動**。條件：有 `--resume`／`--continue`、無 `--session-id`／`--worktree`、`state::current()` 為空。
+- 切換比照 `setup.rs` `setup_worktree` 尾段（`set_current_dir`、`cwd_observer::entered`、`trust::rebind`、`path_rules::set_session_root`），不可只用 `exec_cwd::set`；相對路徑旗標先轉絕對（`args/launch_paths.rs:146` 改 `pub(crate)`）。
+- `-p` 中止早於 MCP 啟動與模型請求；互動只提示。互動 `/resume` 改 `session_switch.rs` `Switch::activate`。`docs/usage.md:2886` 改。
+- 測試 `cli/tests/it/sa364_resume_worktree.rs`。**條文改變會使既有測試失敗：** `d235_worktree_state` 的 `l3_resumed_session_can_leave`、`l8`、`l3_resumed_session_is_isolated_from_the_main_tree`、`l4_state_that_does_not_match_the_repo_is_ignored`，`d250` 的 `l7`（靜態判斷）。
+**派前裁決：** (1) pm／sa：AC-189-20（不可信狀態依目前目錄）與 FR-189-28（`-p` 中止）衝突；建議檔案層不可信照舊忽略、驗證不過照 FR-189-28、指向主工作樹不清除。(2) lead：切換前已從啟動目錄載入的 MCP／專案設定不重載（比照中途進入；實際行為未查證）。
+次要：`--session-id`、`--teleport` 不切換（pm）；`--restricted` 恢復到範圍外 worktree 時不切換（lead）。SA-050 第 2 批、SA-426（同檔 `session_switch.rs`）先合較省事。
+
 ### 6. D-338 Edit／Write 先讀後改（大小 M～L；產品碼約 300、測試約 300 行，另改約 20 個測試檔；估）
 
 基準 main `acd2e3bc3`，只讀碼。條文 `REQ-250-cc-all-tools.md:86,99-112`。路徑省略 `oh-my-moda/crates/`，`agent`＝`oh-my-moda-agent/src`。**建議等 PR #1107（改 `history.rs`、多個 `loop_` 檔）合入再派。**
