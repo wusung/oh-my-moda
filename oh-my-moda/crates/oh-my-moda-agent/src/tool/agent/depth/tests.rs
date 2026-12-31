@@ -58,6 +58,9 @@ async fn parse_limit_invalid_inputs_use_default() {
     assert_eq!(parse_limit(Some("0")), DEFAULT_LIMIT);
     assert_eq!(parse_limit(Some("-1")), DEFAULT_LIMIT);
     assert_eq!(parse_limit(Some("abc")), DEFAULT_LIMIT);
+    // 對照見下方的 "1"、"12"：只差正號。
+    assert_eq!(parse_limit(Some("+1")), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("+12")), DEFAULT_LIMIT);
     assert_eq!(parse_limit(Some("1")), 1);
     assert_eq!(parse_limit(Some("3")), DEFAULT_LIMIT);
     assert_eq!(parse_limit(Some("  12  ")), 12);
