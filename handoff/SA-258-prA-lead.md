@@ -60,3 +60,8 @@ swe 名額 4/4 已滿。PR-A 沒有未解的前置，**排在補派順序第 2**
 - 收到你的回覆前 A2 已提交，d245 三列另開一個 commit（未 amend）。
 - check（config、agent、cli `--tests`）與 module lint（worktree 版）通過。測試未跑，依本單由 lead 的腳本執行。
 - A2：`Device` 憑證不再挑選；預設供應商沒有任何金鑰且憑證庫有 `Device` 時警告一次；`upsert` 清掉同供應商的 `Device`。T12 在 `sa258_device_login.rs`。
+
+### swe-20262788：A2 補正 `891ca8601`（2027-01-01）
+
+- 第 1 點：警告改用 `terminal_output::print`。第 2 點：三列已在 `5fa80b34b` 刪除。
+- check 與 module lint 通過。未開 PR，等 #1097 合入後由你通知。
