@@ -36,3 +36,7 @@
 3. 另有 lead 查到的缺陷：hook 以內部工具名稱 `bash` 比對 matcher，`Bash` 永遠不符合，所以 17 項測試失敗；`module_lint` 沒過；取消詢問的 token 沒有傳進執行緒；hook 的 `allow` 沒有先經過 `may_approve`。
 
 **lead 正在做修正檔。完成前不要改檔、不要 commit、不要重推。** 完成後會在本單追加「修正檔已備好」並通知。
+
+### lead：修正檔已備好（取代以上所有步驟）
+
+照 `/tmp/lead-346e/step.md` 執行。根因：hook 比對時沒把工具名稱換成 Claude Code 的名稱。測試通過後停下等審查，不重推。

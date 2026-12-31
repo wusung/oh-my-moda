@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1060-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** eb3d1c722183fc242a5224790639f26056253f36
+**Review：** PASS
+
+SA-365（PR #1060，head eb3d1c722183fc242a5224790639f26056253f36）：已讀完 checks.md、files.txt、SA-365 合併單與 PR.part-00/01/02 三份 diff，並對照 REQ-323（oh-my-moda/docs/requirements/sa/REQ-323-multi-provider.md）。未發現可重現缺陷；未達成的驗收條件無；無資安或資料遺失問題；無違反產品原則；合併單所列 CI（sa365_ 14、d330_ 27、sa035_ 55、fork_session 6、d124_ 16、agent --lib 1416、model --lib 158／整合 123）皆顯示通過，不以「測試會失敗」作為 FAIL 理由。
+
+改動與驗收條件對應：模型檢查與清單（catalog::models/check、`--list-models`、`/model` 列出、AC-19、FR-323-10/11/40）；會話中換自訂供應商、失敗維持原模型、送出前印去向 notice（model_command、generate.rs destination_notice、FR-323-16）；fallbackModel 跨供應商（FR-323-16）；恢復會話時供應商已移除則報錯並提示 `--model`，新增 agent_provider 欄位且舊紀錄可照常讀取（FR-323-28、AC-24）；可攜式工具呼叫 id，換回 moda 時整理 id、會話檔保留原值（FR-323-23、AC-22）；availableModels／deniedModels 對自訂供應商以完整 `provider/model` 判定（is_allowed_custom、AC-21）；計價只採用 modelPricing 完整名稱費率，無設定時顯示未計價並加 --max-budget-usd 警告（effective_price、warn_unpriced、AC-20）；headers 啟動驗證與 doctor Custom Providers 區塊不列值與金鑰、不連線（FR-323-40／41，AC-42/43/44）；docs/usage.md 與 docs/notes/swe/SA-365.md 更新。
+
+無 FAIL 理由：沒有對使用者輸入的 panic／unwrap、沒有吞掉錯誤的新路徑、沒有刪除既達行為（未定義自訂供應商時行為不變，NFR-323-03 由 has_custom_provider 門檻保護）；未改 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證；checks.md 自動檢查項目皆無誤（無衝突標記、無重複巢狀目錄）。
+
+備註：
+- model_policy.rs 模組註解與 settings/fallback.rs 文件註解仍引用已刪除的 `filter_fallback_chain`，屬文件過時，不影響編譯與行為。
+- 自訂供應商無金鑰時，`--list-models` 仍列出該供應商的靜態 models；全部供應商失敗才以結束碼 1 結束，符合合併單說明，屬設計取捨。
+- doctor/providers.rs 中 `provider_key` 失敗時顯示 `key: none` 而非錯誤原因，屬輕微不足，不影響判定。
+- SA-365 合入後維持 In Progress（effort 實作移至 SA-179、Responses API 為第 2 批），係合併單所載規劃，非本 PR 缺陷。
