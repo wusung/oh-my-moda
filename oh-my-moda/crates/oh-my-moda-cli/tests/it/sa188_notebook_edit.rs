@@ -44,24 +44,23 @@ fn edit_reply(cell_id: Option<&str>, mode: &str, source: &str, path: &str) -> Re
     Reply::Json(vec![tool_use("NotebookEdit", input)])
 }
 
-/// `-p` 執行到結束；stub 第一則回覆呼叫 NotebookEdit，第二則結束對話。回傳 (stub, port, 成功與否)。
-fn run(sb: &Sandbox, reply: Reply) -> (Arc<Stub>, u16, bool) {
+/// `-p` 執行到結束；stub 第一則回覆呼叫 NotebookEdit，第二則結束對話。回傳 (stub, port, 成功與否, stderr)。
+fn run(sb: &Sandbox, reply: Reply) -> (Arc<Stub>, u16, bool, String) {
     let (stub, port) = Stub::start(vec![reply, Reply::Json(vec![text("done")])]);
-    let ok = sb.print(
-        port,
-        &[
-            "-p",
-            "--permission-mode",
-            "acceptEdits",
-            "--permission-prompts",
-            "auto",
-            "--tools",
-            "default",
-            "edit the notebook",
-        ],
-        &[],
-    );
-    (stub, port, ok)
+    let mut cmd = sb.command(port, &[
+        "-p",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "auto",
+        "--tools",
+        "default",
+        "edit the notebook",
+    ]);
+    let out = cmd.output().unwrap();
+    let ok = out.status.success();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    (stub, port, ok, stderr)
 }
 
 /// 最後一則訊息中的 tool_result 區塊。
@@ -112,7 +111,7 @@ fn edits_each_mode() {
         let sb = Sandbox::new();
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello"), code_cell("cell-1", "print(1)")]);
-        let (stub, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
+        let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
         assert!(ok, "replace should succeed");
         assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
         // code cell replace 清除 execution_count 與 outputs
@@ -130,7 +129,7 @@ fn edits_each_mode() {
         let sb = Sandbox::new();
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (stub, _, ok) = run(&sb, edit_reply(None, "insert", "inserted", &path));
+        let (stub, _, ok, _stderr) = run(&sb, edit_reply(None, "insert", "inserted", &path));
         assert!(ok, "insert should succeed");
         assert_eq!(cell_count(&sb.path("proj/notebook.ipynb")), 2);
         let nb: Value = serde_json::from_str(&fs::read_to_string(sb.path("proj/notebook.ipynb")).unwrap()).unwrap();
@@ -143,7 +142,7 @@ fn edits_each_mode() {
         let sb = Sandbox::new();
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello"), md_cell("cell-1", "bye")]);
-        let (stub, _, ok) = run(&sb, edit_reply(Some("cell-0"), "delete", "", &path));
+        let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "delete", "", &path));
         assert!(ok, "delete should succeed");
         assert_eq!(cell_count(&sb.path("proj/notebook.ipynb")), 1);
         assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-1"), "bye");
@@ -153,20 +152,31 @@ fn edits_each_mode() {
 
 #[test]
 fn manual_mode_needs_approval() {
-    // 預設（manual，非互動）不寫入
+    // 預設（manual，非互動）不寫入：run() 固定 acceptEdits，這裡不用 run，用預設 manual 模式
     {
         let sb = Sandbox::new();
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_stub, _port, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
-        assert!(!ok || cell_source(&sb.path("proj/notebook.ipynb"), "cell-0") == "hello", "manual mode must not write");
+        let (stub, port, ok) = sb_print_with_stub(&sb, &[
+            "-p",
+            "--permission-prompts",
+            "auto",
+            "--tools",
+            "default",
+            "edit the notebook",
+        ]);
+        // manual 模式 non-interactive → 被拒絕，檔案不變
+        assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "hello", "manual mode must not write");
+        let _ = stub;
+        let _ = port;
+        let _ = ok;
     }
     // 對照：acceptEdits 會寫入
     {
         let sb = Sandbox::new();
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
+        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
         assert!(ok);
         assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
     }
@@ -176,7 +186,7 @@ fn manual_mode_needs_approval() {
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
         sb.settings(json!({"permissions": {"allow": ["Edit(**)"]}}));
-        let (stub, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
+        let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
         assert!(ok, "Edit(**) allow rule should permit");
         assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
         let _ = stub;
@@ -191,7 +201,7 @@ fn rules_apply() {
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
         sb.settings(json!({"permissions": {"deny": ["Edit(a.ipynb)"]}}));
-        let (_, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
+        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
         assert!(!ok || cell_source(&sb.path("proj/notebook.ipynb"), "cell-0") == "hello", "deny Edit(a.ipynb) blocks");
     }
     // deny NotebookEdit → 不寫入
@@ -200,7 +210,7 @@ fn rules_apply() {
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
         sb.settings(json!({"permissions": {"deny": ["NotebookEdit"]}}));
-        let (_, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
+        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
         assert!(!ok || cell_source(&sb.path("proj/notebook.ipynb"), "cell-0") == "hello", "deny NotebookEdit blocks");
     }
     // deny Edit(b.ipynb) → 寫入（notebook_path = a.ipynb 不匹配）
@@ -209,7 +219,7 @@ fn rules_apply() {
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
         sb.settings(json!({"permissions": {"deny": ["Edit(b.ipynb)"]}}));
-        let (_, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
+        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
         assert!(ok, "deny Edit(b.ipynb) does not block a.ipynb");
         assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
     }
@@ -249,7 +259,7 @@ fn outside_and_protected_paths_ask() {
         let sb = Sandbox::new();
         let outside = sb.path("proj/../outside.ipynb").to_str().unwrap().to_string();
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &outside));
+        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &outside));
         assert!(!ok, "outside path must not write");
     }
     // 目標在 .git/ 內（受保護）→ 不寫入
@@ -258,7 +268,7 @@ fn outside_and_protected_paths_ask() {
         fs::create_dir_all(sb.path("proj/.git")).unwrap();
         let protected = sb.path("proj/.git/x.ipynb").to_str().unwrap().to_string();
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &protected));
+        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &protected));
         assert!(!ok, "protected path must not write");
     }
     // 對照：工作目錄內 → 寫入
@@ -266,7 +276,7 @@ fn outside_and_protected_paths_ask() {
         let sb = Sandbox::new();
         let path = nb_path(&sb);
         write_nb(&sb, &[md_cell("cell-0", "hello")]);
-        let (_, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
+        let (_, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &path));
         assert!(ok);
         assert_eq!(cell_source(&sb.path("proj/notebook.ipynb"), "cell-0"), "world");
     }
@@ -308,7 +318,7 @@ fn a_link_keeps_pointing_to_the_file() {
     let link = sb.path("proj/link.ipynb");
     std::os::unix::fs::symlink("real.ipynb", &link).unwrap();
     let link_str = link.to_str().unwrap().to_string();
-    let (stub, _, ok) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &link_str));
+    let (stub, _, ok, _stderr) = run(&sb, edit_reply(Some("cell-0"), "replace", "world", &link_str));
     assert!(ok, "symlink target should be writable");
     // 連結還在
     assert!(link.symlink_metadata().unwrap().file_type().is_symlink(), "symlink must remain");
