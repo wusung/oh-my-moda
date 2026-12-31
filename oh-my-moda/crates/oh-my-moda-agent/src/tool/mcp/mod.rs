@@ -29,7 +29,7 @@ pub(crate) use instructions::{fill_section, SECTION_SLOT};
 pub use events::McpEventsTool;
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
-pub use subscriptions::{Notice, SUBSCRIPTIONS};
+pub use subscriptions::{Listed, Notice, SUBSCRIPTIONS};
 
 use crate::Agent;
 use crate::tool::Tool;

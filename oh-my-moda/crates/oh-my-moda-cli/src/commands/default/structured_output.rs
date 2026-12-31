@@ -5,6 +5,7 @@ use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::tool::structured_output::{AttemptsExhausted, StructuredOutputTool, StructuredResult};
 use oh_my_moda_cli::prompt_hook::{self, Checked};
 use oh_my_moda_cli::turn_interrupt::{run_print_turn, session_key, TurnInterruptConfig, TurnInterrupted};
+use super::print_skill;
 use serde_json::{json, Value};
 
 /// 與 Claude Code 逐字相同。
@@ -70,6 +71,7 @@ pub(super) async fn run_turns(
     agent: &mut Agent,
     prompts: Vec<String>,
     session: Option<uuid::Uuid>,
+    expand: bool,
     structured: &StructuredOutput,
     reset_sink: impl Fn(&mut Agent),
 ) -> anyhow::Result<String> {
@@ -78,6 +80,11 @@ pub(super) async fn run_turns(
         Ok(prompts) => prompts,
         Err(refusal) => return Ok(refusal),
     };
+    let mut expanded = Vec::with_capacity(prompts.len());
+    for prompt in prompts {
+        expanded.push(if expand { print_skill::expand(agent, prompt, &session_id).await? } else { prompt });
+    }
+    let prompts = expanded;
     let turn = run_print_turn(agent, prompts, session_id.clone()).await;
     if !structured.needs_reminder(&turn) {
         return turn;
