@@ -15,7 +15,7 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 
 - 已實作（SA-178 第 1 段，PR #1102）：`autoMemoryEnabled` 與停用環境變數（`crates/oh-my-moda-config/src/auto_memory.rs`）；MEMORY.md 帶入與上限（`crates/oh-my-moda-agent/src/auto_memory.rs`）；以 git 根目錄決定專案；關閉時停止自動擷取。
 - 未實作（第 2 段，`docs/notes/swe/SA-178.md`）：`autoMemoryDirectory`、`modified` 欄位、超限時寫入報錯、`ommd memory path`、原子寫入、系統提示段落（OQ-4）、`--bare` 時停止自動擷取。
-- 與條文不同：讀 `autoMemoryEnabled` 時 managed 檔排第一（`oh-my-moda-config/src/auto_memory.rs:58-63`），與 OQ-1「無 managed 特例」的寫法不同；測試覆寫變數現名 `OMMD_MEMORY_DIR`（`oh-my-moda-agent/src/tool/memory.rs:10`），條文的 `OMD_MEMORY_DIR` 為舊名；停用變數另接受 `true`／`yes`／`on`。
+- 讀 `autoMemoryEnabled` 時 managed 檔排第一（`oh-my-moda-config/src/auto_memory.rs:58-63`），符合 FR-178-01。測試覆寫變數現名 `OMMD_MEMORY_DIR`（`oh-my-moda-agent/src/tool/memory.rs:10`），條文的 `OMD_MEMORY_DIR` 為舊名；停用變數另接受 `true`／`yes`／`on`。
 
 # Claude Code 行為（來源）
 
@@ -40,7 +40,7 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 
 # 功能需求 (FR)
 
-- FR-178-01：新增設定鍵 `autoMemoryEnabled`（boolean，Any file，預設 `true`）。任一層設 `false` → 停用自動寫入（SA-046 擷取路徑不執行）與 MEMORY.md 注入；手動 `ommd memory` 讀寫不受影響。層級語意依 REQ-011 一般鍵規則（Any file＝各層皆可設、較高優先層勝出）；**不**引入 managed 勝出特例（與 CC 文件一致：project 層即可關閉；PM 裁決 2026-12-05：維持 CC 語意，Any file、無 managed 特例）。
+- FR-178-01：新增設定鍵 `autoMemoryEnabled`（boolean，Any file，預設 `true`）。任一層設 `false` → 停用自動寫入（SA-046 擷取路徑不執行）與 MEMORY.md 注入；手動 `ommd memory` 讀寫不受影響。層級語意依 REQ-011 一般鍵規則（Any file＝各層皆可設、較高優先層勝出）；managed 最高是一般規則，沒有本鍵專屬的特例：managed 有設定時以它為準；managed 沒有設定時，project 層可以關閉（PM 裁決 2026-12-05；lead 2026-12-31 釐清）。
 - FR-178-02：環境變數 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`（與 CC 同名同義）→ 無條件停用（覆寫任何層的 `autoMemoryEnabled: true`）。`=0` 或未設 → 不影響設定。
 - FR-178-03：新增設定鍵 `autoMemoryDirectory`（string，Any file，預設 unset）。值必須為絕對路徑或 `~/` 開頭；否則啟動時印一行警告並忽略（退回預設目錄）。於 project／local 層（`.claude/settings.json`／`.claude/settings.local.json`）設置時，比照 hooks 套用 workspace trust：未信任 → 忽略並警告。`permissions.blockReadsOutsideWorkingDirectories: true` 時，**由 repo 提供的設定層**（project/local）所指定的目錄完全不載入、不寫入（user／managed 層指定不受此限）。未設時用 FR-178-04 預設路徑。
 - FR-178-04：記憶目錄預設路徑統一為 `<config-dir>/projects/<key>/memory/`，`<key>` 由 **git repo root**（最近含 `.git` 的祖先目錄；worktree 的 `.git` 檔案亦計；reuse `claude_md.rs::find_project_root` 邏輯）以 CC 編碼（非 `[A-Za-z0-9]` → `-`）導出；非 git repo 以 cwd 為根。`ommd memory`（`--project` 未顯式指定時）、MemoryTool、MEMORY.md 注入三處必須使用同一導出函式（新建 `memory_dir_for(cwd, home, settings) -> PathBuf`，取代現行的 cwd 字元替換）。顯式 `--project <name>` 行為不變（向後相容），僅文件註記其不再對應 CC 語意。
@@ -77,7 +77,7 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 
 # 開放問題（PM 裁決 2026-12-05，backlog a1685bb）
 
-- OQ-1【managed 語意】PM 裁決：維持 CC 文件語意（Any file、無 managed 特例；project 層可關為準）。FR-178-01 已據此定案。
+- OQ-1【managed 語意】PM 裁決：Any file，沿用一般層級優先序（managed 最高）；managed 沒有設定時 project 層可關閉。FR-178-01 已據此定案。
 - OQ-2【注入位置】PM 裁決：注入於 CLAUDE.md 區塊之後、同標記家族、對話歷史之前。FR-178-05 已據此定案。
 - OQ-3【超限後行為】PM 裁決：照 CC（不自動改寫索引；write 回 error 要求重寫）。FR-178-07 已據此定案。
 - OQ-4【自動擷取觸發】PM 裁決 2026-12-05 原訂「模型自行決定＋四型分類」另案。2026-12-31 改併入 SA-178 第 2 段：加入教模型寫記憶的系統提示段落（CC 2.1.357 原文見 `docs/architecture/SA-178/cc-2.1.357-system-section.txt`）。第 2 段完成前保留現行 summary 抽取＋`type: project`。
@@ -107,6 +107,7 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 
 # 變更紀錄
 
+- 2026-12-31：FR-178-01、OQ-1 釐清層級優先序（lead 裁決）。
 - 2026-12-05：初版（SA 巡檢新增；來源：https://code.claude.com/docs/en/memory（2026-12-05 讀取）；ommd 現況：`tool/memory.rs` 寫死 `DEFAULT_MEMORY_DIR`、SA-046 自動擷取、`ommd memory` 以 cwd 字元替換導出、MEMORY.md 未注入、無 `autoMemoryEnabled`／`autoMemoryDirectory`；與 REQ-008（CLAUDE.md 注入）、REQ-176（cleanupPeriodDays）分工）。
 - 2026-12-05：PM 裁決同步（backlog a1685bb）：OQ-1～OQ-8 全數裁決（見「開放問題」節）；里程碑由「待裁決（建議 M3）」改為 M4；FR-178-01/05/06/07 依裁決定案。
 - 2026-12-31：回填裁決並核對 main：FR-178-05、NFR-178-01、AC-178-01／08 改為 25,000 字元上限與 CC 2.1.357 的排版、警告（取代 25KB、HTML 註解標記、stderr 警告）；OQ-4 併入第 2 段；新增「現況」節。

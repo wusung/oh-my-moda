@@ -23,8 +23,8 @@ Claude Code 提供內建 **NotebookEdit 工具**，針對 Jupyter Notebook（`.i
 # ommd 現況（2026-12-31，讀 main 的程式）
 
 - 工具已實作：`oh-my-moda-agent/src/tool/notebook_edit.rs`、`notebook_edit/plan.rs`。
-- PostToolUse hook 的 `updatedToolOutput` 對 `NotebookEdit` 不生效，只印出不支援的警告（`oh-my-moda-agent/src/loop_/post_tool_hook/rewrite.rs:104-112`），與 FR-188-13 一致。
-- `replace` 沒有 `cell_id` 時回錯誤（`notebook_edit/plan.rs:117`）。
+- PostToolUse hook 的 `updatedToolOutput` 對 `NotebookEdit` 不生效，只印出不支援的警告（`oh-my-moda-agent/src/loop_/post_tool_hook/rewrite.rs:104-112`），不符 FR-188-13（待實作，另立項目）。
+- `replace` 沒有 `cell_id` 時回錯誤（`notebook_edit/plan.rs:117`），與 CC 一致。
 
 # 原始現況（2026-12-05 實測，已過時）
 
@@ -51,7 +51,7 @@ Claude Code 提供內建 **NotebookEdit 工具**，針對 Jupyter Notebook（`.i
   - `edit_mode`（列舉 `replace`、`insert`、`delete`，編輯模式，預設 `replace`）。
   - 必填：`notebook_path`；`insert` 時 `cell_type` 亦必填；`replace` 時須提供 `new_source`（官方文件未列出具體 required 清單，以上依行為對應；參數名稱與 ommd SA-188-2-swe-ommd 試跑實作一致；來源：https://code.claude.com/docs/en/tools-reference，NotebookEdit tool behavior 節，2026-12-31 查證）。
 - FR-188-02（讀取與寫入）：工具先讀取目標 `.ipynb` 檔案，驗證為有效 UTF-8 且符合 Jupyter notebook 格式（版本不限），只接受 `.ipynb` 副檔名，然後依 operation 對儲格陣列進行修改，最後以「寫入暫存檔＋改名（rename）」的原子方式寫回同一檔案，不直接覆寫原檔。
-- FR-188-03（替換模式）：`edit_mode: "replace"` 時，若提供 `cell_id` 並存在於 notebook 中，則覆寫該儲格的 `source` 欄位，寫成單一字串（不拆成行陣列），並將 code cell 的 `execution_count` 設為 null、`outputs` 設為空陣列；若儲格非 code cell，則僅更新 `source`（markdown cell 的 source）。
+- FR-188-03（替換模式）：`edit_mode: "replace"` 必須提供 `cell_id`；省略時回錯誤、檔案不變（CC 2.1.357 訊息 `Cell ID must be specified when not inserting a new cell.`，省略 `edit_mode` 時相同；實測 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/nb_replace_nocell.txt`、`nb_nomode_nocell.txt`）。存在時覆寫該儲格的 `source`，寫成單一字串（不拆成行陣列）；code cell 的 `execution_count` 設為 null、`outputs` 設為空陣列。
 - FR-188-04（插入模式）：`edit_mode: "insert"` 時，若提供 `cell_id` 則在該儲格之後插入新儲格；若未提供 `cell_id` 則插入至檔案開頭；新儲格的 `cell_type` 必須由輸入的 `cell_type` 決定；`new_source` 可選（預設空字串）；其他欄位（如 `metadata`、`execution_count`、`outputs`）依 Jupyter 格式初始化為預設值。
 - FR-188-05（刪除模式）：`edit_mode: "delete"` 時，移除指定 `cell_id` 對應的儲格；若 `cell_id` 不存在則回 error result。
 - FR-188-06（UTF-8 檢查）：在讀取檔案前先驗證為有效 UTF-8 位元組序列；若驗證失敗則回 error result，訊息含 “invalid UTF-8” 字樣。
@@ -61,7 +61,7 @@ Claude Code 提供內建 **NotebookEdit 工具**，針對 Jupyter Notebook（`.i
 - FR-188-10（非互動模式）：`-p` 模式下，工具仍可執行並回傳結構化結果（JSON）。
 - FR-188-11（權限）：`NotebookEdit` 需要 `Edit` 權限（讀取類語意實際為讀取＋寫取）；`KNOWN_TOOLS` 新增 `notebookedit` token（已存在）；`deny` 規則可整體停用。
 - FR-188-12（subagent）：subagent 內觸發 NotebookEdit 工具時，結果冒泡至主 session TUI 上呈現（與 permission prompt 同通道）。
-- FR-188-13（hooks）：`PreToolUse`、`PostToolUse` matcher 以 `NotebookEdit` 匹配（沿用現有 hook 機制）。`PostToolUse` 的 `updatedToolOutput` **不支援**：印出警告，模型收到原結果（裁決）。**與 CC 文件不同：** CC 的 `updatedToolOutput` "Replaces the tool's output"，適用內建工具（https://code.claude.com/docs/en/hooks ，2026-12-31 讀取）。此例外的 PM 核准未查到。
+- FR-188-13（hooks）：`PreToolUse`、`PostToolUse` matcher 以 `NotebookEdit` 匹配。`PostToolUse` 的 `updatedToolOutput` 取代模型看到的結果（https://code.claude.com/docs/en/hooks ，2026-12-31 讀取）；**待實作**。
 - FR-188-14（路徑圍欄與 hook 一致性）：NotebookEdit 對工作目錄圍欄（僅限工作目錄內路徑）、worktree 限制（worktree 內只能操作該 worktree 的檔案）、受保護路徑（如 `.git`、敏感設定檔）的檢查，以及 `PreToolUse`／`PostToolUse` hook 的觸發與輸入欄位，與 `Edit` 工具完全一致；不另建一套規則。
 
 # 非功能需求
@@ -82,7 +82,7 @@ Claude Code 提供內建 **NotebookEdit 工具**，針對 Jupyter Notebook（`.i
 
 - AC-188-01：建立一個簡易的 `test.ipynb`，含一個 code cell（source: `"print('hello')"`）。呼叫 `NotebookEdit({edit_mode: "replace", cell_id: "<該 cell 的 id>", new_source: "print('world')"})` → TUI 顯示工具標題，結果以 `⎿` 縮排顯示檔案路徑與「已更新 1 個儲格」等訊息；檔案儲格 source 已變更為 `"print('world')"，execution_count 為 null，outputs 為空。
 - AC-188-02：對同一 notebook 呼叫 `NotebookEdit({edit_mode: "insert", cell_type: "markdown", new_source: "# 新說明"})`（未提供 `cell_id`） → 新增一個 markdown 儲格於檔案開頭，new_source 為 `"# 新說明"`。
-- AC-188-03：對不存在的 `cell_id` 呼叫 `edit_mode: "replace"` 操作 → 回傳 error result，訊息含 “cell not found” 字樣。
+- AC-188-03：`replace` 指定不存在的 `cell_id` → error result，訊息含 “cell not found”；省略 `cell_id` → error result，檔案不變。
 - AC-188-04：提供非 UTF-8 位元組序列的假 `.ipynb` 檔案 → 工具回傳 error result，訊息含 “invalid UTF-8” 字樣。
 - AC-188-05：設定 `Edit` 權限規則為 `Edit(notebooks/**)` 並將目標檔案放外於此路徑 → 權限被拒絕，回傳 error result。
 - AC-188-06：`-p` 模式下呼叫 NotebookEdit → 回傳 JSON 結果（含 path、operation、success），無 panic、無掛起。
@@ -90,7 +90,7 @@ Claude Code 提供內建 **NotebookEdit 工具**，針對 Jupyter Notebook（`.i
 - AC-188-08：subagent 內觸發 NotebookEdit → 結果出現在主 session TUI；主 session 完成後 subagent 收到結果並繼續。
 - AC-188-09：不提供 `cell_id` 且 notebook 內有舊格式儲格（無 id）→ 以 `cell-<index>`（index 從 0 起算）定位，操作正常。對照：同一儲格有 `id` 時用 `cell-<index>` → `cell not found`。
 - AC-188-14：`replace` 多行 `new_source` 後，檔案中該儲格的 `source` 是字串。
-- AC-188-15：PostToolUse hook 對 NotebookEdit 回 `updatedToolOutput` → 模型收到原結果，stderr 有不支援警告。對照：不回該欄位 → 沒有警告。
+- AC-188-15：PostToolUse hook 對 NotebookEdit 回結構符合的 `updatedToolOutput` → 模型收到取代後的內容。對照：不回該欄位 → 收到原結果。
 - AC-188-10：目標副檔名非 `.ipynb` → 工具回 error result，訊息含「Not a .ipynb file」字樣，不寫入檔案。
 - AC-188-11：寫入成功後 → 檢查原檔已被替換，且不殘留暫存檔（暫存檔＋改名原子寫入）。
 - AC-188-12：`plan` 模式下呼叫 NotebookEdit → 拒絕，回 error result，不建立子代理／不執行編輯。
@@ -116,6 +116,7 @@ Claude Code 提供內建 **NotebookEdit 工具**，針對 Jupyter Notebook（`.i
 
 # 變更紀錄
 
+- 2026-12-31：FR-188-03 依 CC 2.1.357 實測改為 `replace` 必須有 `cell_id`；`updatedToolOutput` 依 lead 裁決照 CC。
 - 2026-12-07：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（NotebookEdit 工具節：2026-12-05 讀取）。ommd 現況：無 NotebookEdit 工具實作、有 token 但無實作、無 .ipynb 解析能力。
 - 2026-12-31：依 lead 指示修訂。FR-188-01 輸入 schema 改為與 Claude Code 對齊（notebook_path/cell_id/new_source/cell_type/edit_mode，附來源與 2026-12-31 查證日期）；寫入 backlog SA-188 裁決（cell-<index> 0 起算、僅 .ipynb、暫存檔＋改名原子寫入、NotebookEdit(...) 視為 Edit(...) 別名、plan 模式拒絕）；AC-188-07 改為「需要 Edit 權限、照權限模式詢問」（移除「未 deny → 無 permission prompt」）；補 FR-188-14 與 AC-188-13（工作目錄圍欄、worktree 限制、受保護路徑、PreToolUse／PostToolUse hook 與 Edit 一致）。各裁決皆已於 backlog SA-188（oh-my-moda/docs/requirements/backlog.md）與 handoff/PM-2026-12-05-rulings.md 中對齊。
-- 2026-12-31：依 main 實作回寫（SA）：工具名稱一律 `NotebookEdit`、`source` 寫字串、`cell-<index>` 只對沒有 id 的儲格、`updatedToolOutput` 依裁決寫為不支援（與 CC 不同）；新增 AC-188-14、15。
+- 2026-12-31：依 main 實作回寫（SA）：工具名稱一律 `NotebookEdit`、`source` 寫字串、`cell-<index>` 只對沒有 id 的儲格、`updatedToolOutput` 列為待實作（lead 撤回「不支援」）；新增 AC-188-14、15。

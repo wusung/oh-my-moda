@@ -16,7 +16,7 @@
 # 現況與 Claude Code 行為
 輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/patrol-1224c/out/`：`p7.txt`、`p8.txt`、`p9.txt`；測試程式為上一層的同名 `.py`。第 3、4 批與 `dontAsk`、`manual` 的結果在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-381/out/`：`a1.txt`～`a4.txt`、`hkfields.txt`。標「文件」者未實測。
 
-**ommd：** 使用者與專案的代理檔都不載入，沒有任何提示。呼叫時回 `Invalid subagent_type: za`；`--agent za` 找不到時照常執行（後者屬 REQ-035）。`.claude/commands/` 則會載入。
+**ommd（2026-12-24 實測，已過時）：** 當時使用者與專案的代理檔都不載入。第 1～3a 批其後已合入，現行差距見文末「現況」節。
 
 **CC 的載入：**
 
@@ -223,7 +223,8 @@
 # 開放問題（第 3、4 批，待 PM 裁決）
 | 編號 | 問題 | 建議 |
 |---|---|---|
-| OQ-4 | deny 規則 `Skill(s1)` 存在時，CC 仍預先載入 `s1`（C4）。是否照做？ | 不照做，採 FR-332-15（安全例外）：使用者拒絕的技能不應由代理檔繞過，而且技能可能含內嵌命令 |
+
+**OQ-4（已定案）：** deny 規則 `Skill(<名稱>)` 擋下的技能不預先載入（安全例外），見 FR-332-15；第 3a 批已合入。
 
 # 相依與建議
 | 批次 | 內容 | 前置 | 建議 |
@@ -240,4 +241,5 @@
 - `.claude/agents/` 是 Claude Code 專案常見的設定，現在會無聲失效，所以第 1 批為 P1。
 
 # 變更紀錄
+- 2026-12-31：更正過時的「現況與 Claude Code 行為」開頭；OQ-4 自待裁決移除（lead 指示）。
 - 2026-12-31：依 main 回寫（SA）：深度 `0`／無效值用預設 3（FR-332-26、AC-332-28）、ommd 沒有 fork 型子代理、代理的 `Stop` 不看 matcher（FR-332-21）、OQ-5 移至已裁決、更新「現況」與 AC-332-27、29 的過時註記。

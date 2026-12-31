@@ -13,8 +13,8 @@
 - 自動壓縮不呼叫模型：`autocompact.rs` 以一行說明取代較舊的訊息。畫面與說明多處提到 `/compact`，但讀碼找不到這個指令的處理程式。
 - hook 輸入只有 `session_id`、`cwd`、`scratchpad_dir`、`hook_event_name` 與工具欄位。
 - **2026-12-31 更新（上面四點為初版狀態，部分已過時）：** main 已有 `SessionStart`、`PermissionRequest`、`PreCompact` 的觸發點；`SessionEnd` 在分支 `SA-346-swe-20262788`（`42e6956b3`），尚未合入。與本文條文的差距：
-  - `PermissionRequest`：`--permission-prompts none` 與 `auto` 模式不觸發，與 FR-309-13 一致（`oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs:68`）。`denyInsteadOfPrompting`、設定檔 fail-closed、遠端控制核准時也不觸發（同檔 :63）。
-  - `PermissionRequest`：較後設定的 `allow` 整個取代較前的決策；最後一個 `allow` 沒有 `updatedInput` 時，較早的改寫會被丟掉（`oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request.rs:142`）。
+  - `PermissionRequest`：`--permission-prompts none`、`auto` 模式、`denyInsteadOfPrompting` 時 ommd 不呼叫 hook（`oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs:61-69`），不符 FR-309-13（程式缺口）。設定檔 fail-closed、遠端控制核准時也不觸發（同處，CC 對應情況未查）。
+  - `PermissionRequest`：較後**設定**的 `allow` 整個取代較前的決策（`oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request.rs:142`），不符 FR-309-13 的「最先完成」（程式缺口）。
   - `SessionStart`：`compact` 來源、`sessionTitle`、`initialUserMessage`、`CLAUDE_ENV_FILE` 尚未支援（`docs/notes/swe/SA-346.md`）。
   - `SessionEnd`（分支）：SIGTERM、SIGHUP 時不執行；沒有 `logout` 原因與 `prompt_id`。
 
@@ -73,6 +73,8 @@
 | `behavior: "deny"`，有或沒有 `message` | 拒絕，工具結果為 `message` 或 `Permission denied by hook` |
 | `deny`＋`interrupt: true` | 結束回合；`-p` 結束碼 1 |
 | `allow`＋`updatedInput` | 以改寫後的參數執行；改寫後命中 deny 規則時拒絕，命中 ask 規則時 `-p` 拒絕；不合 schema 時拒絕並說明 |
+| 兩個 `allow`：先完成者改寫、後完成者不改寫；對調延遲再跑一次（設定順序不變） | 前者執行改寫後的參數；後者執行原始參數 |
+| `auto` 模式＋ask 規則＋`allow`（對照：拿掉 ask 規則） | hook 觸發並核准（對照：hook 不觸發） |
 | `allow`＋`updatedPermissions` 的 `addRules` | 立即生效；`session` 不寫檔，`localSettings` 寫入 `.claude/settings.local.json` |
 | `allow`＋`setMode: bypassPermissions`，啟動時沒有開放該模式 | 模式不變 |
 | `"ALLOW"`、頂層 `decision`、`permissionDecision`、沒有 `hookEventName`、JSON 前有文字 | 沒有決策 |
@@ -113,11 +115,14 @@
 
 ## 核准：`PermissionRequest`
 - **FR-309-13 觸發與合併：** 權限判定結果為「詢問」時觸發，包含 `-p` 因無人回答而即將拒絕的情況。
-  - `--permission-prompts none` 與 `auto` 模式**不觸發**（lead 裁決）。**與 CC 文件不同：** CC 在 `--permission-prompts none` 下，會詢問的呼叫一律拒絕，"unless a `PermissionRequest` hook allows it"（https://code.claude.com/docs/en/headless ，2026-12-31 讀取）。此例外的 PM 核准未查到。
+  - `--permission-prompts none` 與 `permissions.denyInsteadOfPrompting`：hook 照常執行並可核准；沒有 hook 核准才拒絕。實測 CC 2.1.357：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/ppnone_allow.txt`、`ppnone_nohook.txt`、`denyinstead.txt`。
+  - `auto` 模式：有詢問時（例：命中 ask 規則）照常觸發，`allow` 可核准，併用 `--permission-prompts none` 時相同；沒有詢問就不觸發。實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/auto_ask.txt`、`auto_ask_nohook.txt`、`auto_ask_ppnone.txt`、`auto_noask.txt`。分類器擋下的呼叫未實測。
+  - 一律詢問類的損失不可由 hook 核准（不變）。
   - 多個 `allow` 帶 `updatedInput` 時，採用設定順序中最後一個 `updatedInput`（lead 裁決；與 FR-309-03 一致，ommd 自訂）。
   - 不觸發：已被 deny 規則、REQ-248、工作目錄圍欄或沙箱拒絕；`dontAsk`；`-p` 中由 PreToolUse 的 `ask` 造成的詢問。
   - 與詢問畫面、`--permission-prompt-tool` 同時進行，先決定者生效。使用者已回答時，之後的 hook 結果無效。
   - 多個 hook 時等全部完成，`deny` 優先於 `allow`（**ommd 自訂**，見 OQ-2）；某個 hook 已回 `deny` 時可立即拒絕。
+  - 多個 `allow`：採**最先完成**的那一個，含它的 `updatedInput`；它沒有 `updatedInput` 時用原始輸入，較晚完成者的改寫不採用。與設定順序無關。實測 CC 2.1.357：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/multi_*.txt`。
 - **FR-309-14 `allow` 的界線：** `allow` 等同使用者對這一次呼叫答「是」，可核准 ask 規則與受保護路徑（照 CC）。以下不得由 hook 核准：
   - 關鍵路徑刪除（REQ-289 f）。依 PreToolUse 的規定處理，仍須由使用者回答；`-p` 拒絕。
   - 一律詢問類的呼叫與損失（例：MCP 事件訂閱、進入 worktree 的損失確認）。`allow` 不算決策並警告，`deny` 照樣生效（ommd 自訂，安全；`loop_/permission_request.rs:53`）。
@@ -151,7 +156,7 @@
   - 自動壓縮被擋下時，保留完整歷史繼續，同一會話每次達到門檻都重新詢問 hook。被擋下的次數不計入「反覆壓縮」判斷（REQ-310 FR-310-09）。CC 的行為未查到。
   - 同一回合內相同的擋下或失敗訊息只顯示一次。CC 的行為未查到。
   - 純文字加入摘要指示。JSON 物件不加入（CC 會把沒有決策的 JSON 原文加入，屬 ommd 自訂的差異）。
-  - 目前的自動壓縮沒有摘要模型，第一版只支援擋下；加入指示、`manual` 與壓縮後的 `SessionStart`（`compact`）隨 `/compact` 與模型摘要一起實作。
+  - 加入摘要指示與 `manual` 觸發已在 main（`agent/compact_entry.rs:35`、`loop_/pre_compact_hook.rs:10`）。
 
 ## 與既有限制的關係
 - **FR-309-21：** 下列規則適用於所有事件，新事件不得自行判斷：
@@ -206,7 +211,7 @@
   | `allow` 與 `deny` 各一個，兩種設定順序，各讓其中一個延遲 1 秒 | 都未執行 |
   | 設定檔損毀（fail-closed），hook 在有效檔案 | 未執行 |
   | 一律詢問類呼叫＋`allow`（對照：同一 hook 對一般呼叫） | 未執行並警告（對照執行） |
-  | `--permission-prompts none`＋`allow`（對照：拿掉該旗標） | hook 不觸發、未執行（對照：執行） |
+  | `--permission-prompts none`＋`allow`（對照：不加 hook） | 執行（對照：拒絕、未執行） |
   | 兩個 `allow` 依序改寫為 `m2`、`m3` | 只執行 `m3` |
 
   關鍵路徑只以單元測試驗證：hook 回 `allow` 後判定仍為「須由使用者回答」，不執行刪除命令。
@@ -255,6 +260,7 @@
 批次 1～3：開放線 v0.11.0，趕不上時延到 v0.12.0。批次 4～6：v0.12.0。
 
 # 變更紀錄
+- 2026-12-31：依 lead 裁決與實測修訂：FR-309-13（`--permission-prompts none`／`denyInsteadOfPrompting`／`auto` 照 CC；多個 `allow` 採最先完成者）、FR-309-20 移除過時的「第一版只支援擋下」、現況與 AC 表。
 - 2026-12-23：初版（SA，SA-346）。
 - 2026-12-23：PM 採用；裁決 OQ-1、OQ-2，補 FR-309-02 的 matcher 說明、FR-309-12 與 AC-309-07 的預期結果。
 - 2026-12-30：依 SA-346 第 2 批 UserPromptSubmit 的 pm 裁決（handoff/SA-346-userpromptsubmit-pm.md Reply）：D1 `continue: false` 擋下時不保留原文，與 `block` 相同；D4 `/goal <條件>` 被擋下時目標不生效；D5 工作中排隊的 `/技能`、`/goal` 取出時才觸發，修訂 FR-309-09；D3 AC-309-04 的「非法 JSON」改為「欄位型別錯誤」，並補一例語法錯誤 → 1 個請求。
