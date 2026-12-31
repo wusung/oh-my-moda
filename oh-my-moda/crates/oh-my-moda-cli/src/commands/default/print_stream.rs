@@ -7,6 +7,8 @@ use super::structured_output::{run_turns, StructuredOutput};
 use super::{compaction_usage, print_code_review, print_compact, print_local, print_unavailable, turn_report, PrintStats};
 use super::{make_print_result, setup_print_event_sink, stream_json_init};
 use crate::args::Args;
+use crate::session_end;
+use crate::turn_interrupt::TurnInterruptConfig;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::compact::CompactError;
 use oh_my_moda_agent::terminal_text::for_stderr;
@@ -69,20 +71,20 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
     loop {
         let next = tokio::select! {
             biased;
-            _ = between.interrupted() => exit(failed),
+            _ = between.interrupted() => exit(failed, stream.session_id).await,
             next = stream.input.next(after_turn) => next,
         };
         match next {
             Next::End => break,
-            Next::Invalid(reason) => reject(&reason),
+            Next::Invalid(reason) => reject(&reason, stream.session_id).await,
             Next::Turn(messages) => {
                 if between.end() {
-                    exit(failed);
+                    exit(failed, stream.session_id).await;
                 }
                 let done = stream.turn(&mut agent, messages).await;
                 (failed, between) = (done.failed, done.between);
                 if done.stop {
-                    exit(failed);
+                    exit(failed, stream.session_id).await;
                 }
             }
         }
@@ -94,7 +96,7 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
             _ = tasks::wait_main_background_tasks() => {} // SA-191
         }
     }
-    exit(failed)
+    exit(failed, stream.session_id).await
 }
 
 /// 工具執行期間送達的訊息：逐則執行 `UserPromptSubmit` hook，回傳可以送出的。沒有 hook 時全部送出。
@@ -116,13 +118,17 @@ async fn check_mid_turn(hooks: Option<Arc<PromptHooks>>, texts: Vec<String>) -> 
 }
 
 /// 輸入有誤：原因印在 stderr，以 1 結束。
-fn reject(reason: &str) -> ! {
+async fn reject(reason: &str, session_id: &str) -> ! {
     eprintln!("{}", for_stderr(reason));
-    exit(true)
+    exit(true, session_id).await
 }
 
-fn exit(failed: bool) -> ! {
+/// 結束 stream-json 會話：flush stdout、執行 SessionEnd hook（失敗訊息印 stderr），結束碼不變。
+async fn exit(failed: bool, session_id: &str) -> ! {
     let _ = std::io::stdout().flush();
+    let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
+    cfg.print = true;
+    session_end::finish_to_stderr("other", &cfg).await;
     std::process::exit(i32::from(failed))
 }
 
@@ -213,7 +219,7 @@ impl Stream<'_> {
         if let Some(outcome) = print_compact::run(command, agent, FORMAT, self.session_id, stats).await {
             if matches!(outcome, Err(CompactError::Interrupted)) {
                 println!("{}", make_result(true, "error_during_execution", &CompactError::Interrupted.to_string()));
-                exit(true);
+                exit(true, self.session_id).await;
             }
             return Some(Ok(print_local::Answer {
                 text: outcome.unwrap_or_else(|e| e.to_string()),
@@ -226,7 +232,7 @@ impl Stream<'_> {
             review = print_code_review::run(command, agent, &output) => {
                 review.map(|r| r.map(|text| print_local::Answer { text, name: "" }))
             }
-            _ = between.interrupted() => exit(true),
+            _ = between.interrupted() => exit(true, self.session_id).await,
         }
     }
 }

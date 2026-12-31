@@ -5,6 +5,7 @@
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_cli::prompt_hook;
+use oh_my_moda_cli::session_end;
 use oh_my_moda_cli::session_start::notices;
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterruptConfig, TurnInterrupted, TurnOutcome};
 use oh_my_moda_config::settings::Settings;

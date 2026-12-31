@@ -27,7 +27,7 @@ pub struct SessionStartHooks {
 impl Agent {
     /// 沒有符合的 hook 時為 `None`。`model` 只在互動模式提供（同 Claude Code）。
     pub fn session_start_hooks(&self, session_id: String, source: &'static str, model: Option<String>) -> Option<SessionStartHooks> {
-        let hooks = Hooks::new(self.settings.as_ref().clone()).with_plugins(self.plugin_hooks()).with_agent(self.agent_hooks());
+        let hooks = agent_hooks(self);
         hooks.has_session_start(source).then(|| SessionStartHooks {
             hooks,
             session_id: self.event_session_id.clone().or_else(|| self.session_id.map(|id| id.to_string())).unwrap_or(session_id),
@@ -43,6 +43,13 @@ impl Agent {
         let resumed = self.history_recorder.as_ref().is_some_and(|r| !r.full_snapshot().is_empty());
         if resumed { "resume" } else { "startup" }
     }
+}
+
+/// 給 `SessionStart` 與 `SessionEnd` 共用：從 agent 取得設定、外掛與代理定義的 hook。
+pub(crate) fn agent_hooks(agent: &Agent) -> Hooks {
+    Hooks::new(agent.settings.as_ref().clone())
+        .with_plugins(agent.plugin_hooks())
+        .with_agent(agent.agent_hooks())
 }
 
 impl SessionStartHooks {
