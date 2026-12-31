@@ -1,6 +1,17 @@
 use super::*;
 use oh_my_moda_config::settings::HookCommand;
-use serde_json::json;
+use serde_json::{json, Value};
+
+fn hook_matcher(matcher: &str, command: &str) -> HookMatcher {
+    HookMatcher {
+        matcher: matcher.to_string(),
+        hooks: vec![HookCommand {
+            kind: "command".to_string(),
+            command: command.to_string(),
+            ..Default::default()
+        }],
+    }
+}
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -50,7 +61,7 @@ async fn pre_tool_use_allows_when_hook_exits_zero_silently() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "exit 0");
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Unset);
@@ -61,7 +72,7 @@ async fn pre_tool_use_denies_on_exit_2_with_stderr_reason() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "echo '已攔截' >&2; exit 2");
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("已攔截".to_string()));
@@ -79,7 +90,7 @@ async fn pre_tool_use_failure_is_non_blocking_and_reported() {
         ),
     ] {
         let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", command));
-        let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+        let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await;
         assert_eq!(outcome.decision, PreToolUseDecision::Unset, "{command}");
         assert_eq!(outcome.failures.len(), 1, "{command}");
         let notice = &outcome.failures[0];
@@ -94,7 +105,7 @@ async fn pre_tool_use_failure_is_non_blocking_and_reported() {
 async fn pre_tool_use_timeout_is_non_blocking() {
     let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 150"));
     let handle = tokio::spawn(async move {
-        hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await
+        hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await
     });
     for _ in 0..61 {
         tokio::time::advance(Duration::from_secs(10)).await;
@@ -122,7 +133,7 @@ async fn pre_tool_use_exit_2_after_failed_hook_still_denies() {
         ..Default::default()
     });
     let hooks = Hooks::new(settings);
-    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await;
     assert_eq!(outcome.decision, PreToolUseDecision::Deny("guard".to_string()));
     assert_eq!(outcome.failures.len(), 1);
 }
@@ -133,7 +144,7 @@ async fn pre_tool_use_denies_on_stdout_deny_json() {
     let settings = settings_with_hooks("PreToolUse", "Bash", script);
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("nope".to_string()));
@@ -148,7 +159,7 @@ async fn pre_tool_use_matcher_selects_tools() {
     let settings = settings_with_hooks("PreToolUse", "Write|Edit", &script);
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Unset);
@@ -156,7 +167,7 @@ async fn pre_tool_use_matcher_selects_tools() {
 
     // ... and must run for a matching tool.
     let decision = hooks
-        .run_pre_tool_use("edit", &json!({}), "sess", "/tmp", None)
+        .run_pre_tool_use("edit", &json!({}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert!(matches!(decision, PreToolUseDecision::Deny(_)));
@@ -177,7 +188,7 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
             &json!({"command": "echo hi"}),
             "session-123",
             "/some/cwd",
-            None,
+            HookPaths::default(),
         )
         .await
         .decision;
@@ -196,7 +207,7 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
 async fn stop_hook_blocks_on_exit_2() {
     let settings = settings_with_hooks("Stop", "*", "echo 'not done yet' >&2; exit 2");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome { reasons: vec!["not done yet".to_string()], ..Default::default() });
 }
 
@@ -208,7 +219,7 @@ async fn stop_hook_blocks_on_stdout_decision_block() {
         r#"echo '{"decision":"block","reason":"keep going"}'"#,
     );
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome { reasons: vec!["keep going".to_string()], ..Default::default() });
 }
 
@@ -216,7 +227,7 @@ async fn stop_hook_blocks_on_stdout_decision_block() {
 async fn stop_hook_allows_on_exit_0_without_decision() {
     let settings = settings_with_hooks("Stop", "*", "exit 0");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome::default());
 }
 
@@ -224,7 +235,7 @@ async fn stop_hook_allows_on_exit_0_without_decision() {
 async fn stop_hook_allows_with_warning_on_other_nonzero_exit() {
     let settings = settings_with_hooks("Stop", "*", "echo 'boom' >&2; exit 1");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome::default());
 }
 
@@ -244,7 +255,7 @@ async fn unsupported_hook_type_is_non_blocking_for_pre_tool_use() {
     );
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Unset);
@@ -343,4 +354,106 @@ fn identical_hooks_are_collected_once() {
     let kinds: Vec<_> = found.iter().map(|h| (h.hook.kind.as_str(), h.hook.on_failure)).collect();
     use oh_my_moda_config::settings::HookOnFailure::{Block, Continue};
     assert_eq!(kinds, [("command", Continue), ("http", Continue), ("command", Block)]);
+}
+
+/// SA-392：`matching_hooks` 順序為設定檔 → 代理 → 外掛；代理與另外兩個來源不去重，
+/// `Matched.plugin` 對設定檔／代理為 `None`。
+#[test]
+fn matching_hooks_order_settings_agent_plugin() {
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert("PreToolUse".to_string(), vec![hook_matcher("Bash", "echo settings")]);
+    let mut hooks = Hooks::new(settings);
+    hooks.set_agent(vec![("PreToolUse".to_string(), hook_matcher("*", "echo agent"))]);
+    hooks.set_plugins(vec![PluginHooks {
+        name: "p".to_string(),
+        root: std::path::PathBuf::from("/tmp"),
+        data_dir: None,
+        groups: vec![("PreToolUse".to_string(), hook_matcher("*", "echo plugin"))],
+        keep_alive: std::sync::Arc::new(()),
+    }]);
+    let matched = hooks.matching_hooks("PreToolUse", "Bash");
+    let sources: Vec<bool> = matched.iter().map(|m| m.plugin.is_some()).collect();
+    assert_eq!(sources, [false, false, true]);
+}
+
+/// SA-392：`HookPaths::agent` 寫入 `PreToolUse` 輸入。
+#[tokio::test]
+async fn pre_tool_use_as_carries_agent_id_and_type() {
+    let out = temp_path("pretool-agent");
+    let command = format!("sh -c 'cat > {}'", out.display());
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert(
+        "PreToolUse".to_string(),
+        vec![HookMatcher {
+            matcher: "*".to_string(),
+            hooks: vec![HookCommand { kind: "command".to_string(), command, ..Default::default() }],
+        }],
+    );
+    let hooks = Hooks::new(settings);
+    let _ = hooks
+        .run_pre_tool_use("bash", &json!({"command": "echo x"}), "sess", "/tmp", HookPaths { agent: Some(("agent-1", "explorer")), ..Default::default() })
+        .await;
+    let content = std::fs::read_to_string(&out).unwrap();
+    let input: Value = serde_json::from_str(&content).unwrap();
+    assert_eq!(input["agent_id"], "agent-1");
+    assert_eq!(input["agent_type"], "explorer");
+    assert_eq!(input["hook_event_name"], "PreToolUse");
+}
+
+/// SA-392：沒有代理時不寫入 `agent_id`／`agent_type`。
+#[tokio::test]
+async fn pre_tool_use_without_agent_has_no_agent_fields() {
+    let out = temp_path("pretool-noagent");
+    let command = format!("sh -c 'cat > {}'", out.display());
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert(
+        "PreToolUse".to_string(),
+        vec![HookMatcher {
+            matcher: "*".to_string(),
+            hooks: vec![HookCommand { kind: "command".to_string(), command, ..Default::default() }],
+        }],
+    );
+    let hooks = Hooks::new(settings);
+    let _ = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await;
+    let content = std::fs::read_to_string(&out).unwrap();
+    let input: Value = serde_json::from_str(&content).unwrap();
+    let obj = input.as_object().unwrap();
+    assert!(!obj.contains_key("agent_id"));
+    assert!(!obj.contains_key("agent_type"));
+}
+
+/// SA-392：只有代理設定 hook 時，各事件的預先檢查也要成立。
+#[test]
+fn agent_hooks_pass_the_checks_that_skip_unused_events() {
+    let checks = |event: &str| {
+        let mut hooks = Hooks::new(Settings::default());
+        hooks.set_agent(vec![(event.to_string(), hook_matcher("*", "echo agent"))]);
+        (hooks.has_post_tool("bash"), hooks.has_permission_request("bash"), hooks.has_user_prompt())
+    };
+    assert_eq!(checks("PostToolUse"), (true, false, false));
+    assert_eq!(checks("PostToolUseFailure"), (true, false, false));
+    assert_eq!(checks("PermissionRequest"), (false, true, false));
+    assert_eq!(checks("UserPromptSubmit"), (false, false, true));
+    assert_eq!(checks("PreToolUse"), (false, false, false));
+}
+
+/// SA-394：代理定義的 `Stop` 在子代理結束時以 `SubagentStop` 執行；`Stop` 的 matcher 不看。
+#[test]
+fn agent_stop_hooks_run_as_subagent_stop() {
+    let mut settings = Settings::default();
+    let mut hooks = Hooks::new(settings);
+    hooks.set_agent(vec![("Stop".to_string(), hook_matcher("Read", "echo agent-stop"))]);
+    let matched = hooks.matching_hooks("SubagentStop", "zt");
+    assert_eq!(matched.len(), 1, "SubagentStop 應匹配代理的 Stop：1 個");
+    assert_eq!(matched[0].hook.command, "echo agent-stop");
+    let stopped = hooks.matching_hooks("Stop", "");
+    assert_eq!(stopped.len(), 1, "主會話事件 Stop 應匹配代理的 Stop：1 個");
+    // 同樣的 `Stop` 改放設定檔：主會話事件 `Stop` 會匹配（1 個），但 `SubagentStop` 不會（0 個）。
+    let mut settings2 = Settings::default();
+    settings2.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo settings-stop")]);
+    let hooks2 = Hooks::new(settings2);
+    let stopped2 = hooks2.matching_hooks("Stop", "");
+    assert_eq!(stopped2.len(), 1, "設定檔 Stop 事件應有 1 個");
+    let subagent2 = hooks2.matching_hooks("SubagentStop", "zt");
+    assert_eq!(subagent2.len(), 0, "設定檔 SubagentStop 事件不應有代理的 Stop");
 }

@@ -283,12 +283,12 @@ fn n5_list_get_and_health_match_what_starts() {
 fn unknown_type_neither_starts_nor_connects() {
     let remote = Remote::start();
     let sb = sandbox();
-    sb.user(json!({"odd": both("odd", Some("ws"), &remote)}));
+    sb.user(json!({"odd": both("odd", Some("carrier"), &remote)}));
     let (run, _) = sb.print(&[], &[]);
-    assert!(run.stderr.contains("'odd'") && run.stderr.contains("unsupported type 'ws'"), "{}", run.stderr);
+    assert!(run.stderr.contains("'odd'") && run.stderr.contains("unsupported type 'carrier'"), "{}", run.stderr);
     let run = sb.list();
-    assert_eq!(listed_type(&run, "odd"), "ws");
-    assert!(run.stdout.contains("不支援的傳輸方式 'ws'"), "{}", run.stdout);
+    assert_eq!(listed_type(&run, "odd"), "carrier");
+    assert!(run.stdout.contains("不支援的傳輸方式 'carrier'"), "{}", run.stdout);
     assert!(!sb.run(&["mcp", "login", "--no-browser", "odd"]).ok);
     assert!(!sb.started("odd") && remote.take().is_empty());
 }
@@ -315,7 +315,6 @@ fn add_json_and_remove_keep_both_fields() {
     let url = remote.base();
     for (name, server, kind) in [
         ("a", json!({"command": "true", "url": url}), "stdio"),
-        ("b", json!({"url": url}), "http"),
         ("c", json!({"type": "HTTP", "command": "true", "url": url}), "http"),
     ] {
         assert!(sb.run(&["mcp", "add-json", "-s", "user", name, &server.to_string()]).ok, "{name}");
@@ -324,6 +323,23 @@ fn add_json_and_remove_keep_both_fields() {
         let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
         assert_eq!(file["mcpServers"][name], want);
     }
+    // D-210：只有 `url`、沒有 `type`，add-json 現在拒絕（結束碼 1、不寫入）。
+    let run_b = sb.run(&[
+        "mcp",
+        "add-json",
+        "-s",
+        "user",
+        "b",
+        &json!({"url": url}).to_string(),
+    ]);
+    assert!(!run_b.ok, "只有 url 應被拒絕：{}", run_b.all());
+    assert!(
+        run_b.stderr.contains(r#"it has a "url" but no "type""#),
+        "stderr={}",
+        run_b.stderr
+    );
+    let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
+    assert!(file["mcpServers"].get("b").is_none(), "b 不應寫入：{file}");
     assert!(sb.run(&["mcp", "remove", "-s", "user", "gone"]).ok);
     let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
     assert_eq!(file["mcpServers"]["old"], untouched);

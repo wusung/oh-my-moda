@@ -1,4 +1,5 @@
 use crate::*;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 mod paste_draft;
 use submission::{Origin, Submission};
 use crate::paste::{find_paste_start, next_paste_n, canonical};
@@ -20,14 +21,17 @@ mod compact_command;
 mod compact_summary;
 mod goal_command;
 mod goal_loop;
+mod model_command;
 mod network_consent;
 mod plugins;
 mod queued;
 mod replay;
+mod session_start;
 mod session_switch;
 mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
+mod status_view;
 mod submission;
 mod turn_error;
 mod usage_view;
@@ -52,7 +56,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
-pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
+pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, mcp_refusals: &McpRefusals, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
     // D-018: the TTY line discipline keeps ECHO; typed characters echo per
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
@@ -68,7 +72,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
+        let settings = crate::setup::load_cli_settings(&args, args.permission_prompts);
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
@@ -100,7 +104,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     agent.prompt_suggestions = args.prompt_suggestions;
     // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
     let session_agent::ApplyResult { agent: sa, model_name, initial_prompt: agent_initial_prompt } =
@@ -119,6 +122,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     };
     current_model = model_name.clone();
     agent.model = build_model(&settings, Some(&model_name));
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     (agent.system_prompt_append, agent.system_prompt_replace) = (args.append_system_prompt.clone(), args.system_prompt.clone());
@@ -142,7 +146,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let mut slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare),
+        (*settings).clone(),
         subagent_manager.clone(),
         agent.clone(),
         active_session,
@@ -169,7 +173,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    session_switch::opened(&agent, current.id); // SA-335：恢復的會話先顯示先前的對話
+    session_switch::opened(&agent, current.id, args.fork_session); // SA-335：恢復的會話先顯示先前的對話
     // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
@@ -177,7 +181,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
         if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
-            goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some());
+            goal_command::repl_bottom_prompt(&agent, &slash_handler.background_reviews, current.shown_name(), pending_prompt.is_some());
         }
         // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
         let queued = if pending_prompt.is_none() {
@@ -220,9 +224,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
             if input == "/model" || input.starts_with("/model ") {
-                handle_model_command(input, &settings, &mut current_model, &agent).await;
-                continue;
+                model_command::run(input, &settings, &mut current_model, &agent).await; continue;
             }
+            if status_view::command(input, current.id, current.shown_name(), &agent).await { continue; }
             // D-124：/clear、/reset、/new、/resume、/teleport 共用同一條會話切換路徑。
             let mut switch = Switch {
                 agent: &agent, handler: &mut slash_handler, recap: &mut recap,
@@ -690,88 +694,3 @@ fn collapse_echo_duplicate(raw: &str) -> String {
     format!("{first}\n{rest}\n")
 }
 
-/// `/model`：列出端點模型（標示目前者），或切換工作階段模型（REQ-175，BOOT-1b）。
-/// 策略拒絕或端點上找不到時維持 current_model、印出訊息，會話繼續。
-async fn handle_model_command(
-    input: &str,
-    settings: &oh_my_moda_config::settings::Settings,
-    current_model: &mut String,
-    agent: &Arc<std::sync::Mutex<Agent>>,
-) {
-    let requested = input["/model".len()..].trim();
-    if !requested.is_empty() && !settings.model_allowed(requested) {
-        if let Some(msg) = settings.model_reject_message(requested) {
-            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&msg));
-        }
-        return;
-    }
-    // 自訂供應商或名稱錯誤時不查 moda 的清單，維持原模型（FR-323-10）。
-    let name = match model_access::route(settings, requested) {
-        Ok(model_access::Route::Moda(name)) => name,
-        Ok(model_access::Route::Custom(target)) => {
-            let provider = &target.provider;
-            eprintln!("ommd: switching to provider '{provider}' during a session is not supported yet; start ommd with --model {requested}");
-            return;
-        }
-        Ok(model_access::Route::Unavailable(model)) => {
-            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&model.to_string()));
-            return;
-        }
-        Err(e) => {
-            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
-            return;
-        }
-    };
-    let probe = model_access::anthropic(settings, current_model.clone());
-    match probe.list_models().await {
-        Ok(models) => {
-            if requested.is_empty() {
-                if models.is_empty() {
-                    println!("The endpoint returned an empty model list.");
-                } else {
-                    let visible: Vec<&String> = models
-                        .iter()
-                        .filter(|m| settings.model_allowed(m))
-                        .collect();
-                    if visible.is_empty() {
-                        println!(
-                            "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
-                        );
-                    } else {
-                        println!("Available models (* = current):");
-                        for m in visible {
-                            if m.as_str() == current_model.as_str() {
-                                println!("* {}", oh_my_moda_agent::terminal_text::for_stdout(m));
-                            } else {
-                                println!("  {}", oh_my_moda_agent::terminal_text::for_stdout(m));
-                            }
-                        }
-                    }
-                }
-            } else if models.iter().any(|m| *m == name) {
-                *current_model = requested.to_string();
-                agent.lock().unwrap().model = build_model(&settings, Some(requested));
-                println!("Model switched to {}", oh_my_moda_agent::terminal_text::for_stdout(requested));
-            } else {
-                // requested passed the policy gate above, so the
-                // failure is "not at this endpoint", not a policy deny.
-                eprintln!(
-                    "ommd: model '{}' is not available at this endpoint. Available models:",
-                    oh_my_moda_agent::terminal_text::for_stderr(requested)
-                );
-                let visible: Vec<&String> = models
-                    .iter()
-                    .filter(|m| settings.model_allowed(m))
-                    .collect();
-                if visible.is_empty() {
-                    eprintln!("  (no allowed models at this endpoint)");
-                } else {
-                    for m in visible {
-                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
-                    }
-                }
-            }
-        }
-        Err(e) => eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())),
-    }
-}

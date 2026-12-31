@@ -40,7 +40,8 @@ fn self_approved_mcp_json_entry_is_still_asked() {
         None
     };
     let evil: BTreeMap<_, _> = [("evil".to_string(), server(true, false))].into();
-    let loaded = approve_project(&tmp.path().join("state.json"), tmp.path(), evil, &McpjsonChoices::default(), PendingPolicy::Ask, &mut ask, |_, _| true);
+    let (loaded, _, _) =
+        approve_project(&tmp.path().join("state.json"), tmp.path(), evil, &McpjsonChoices::default(), PendingPolicy::Ask, &mut ask, |_, _| true, &BTreeMap::new());
     assert_eq!(asked, ["evil"]);
     assert!(loaded.is_empty(), "自帶 approved 的條目不得直接載入");
     assert!(!tmp.path().join("state.json").exists(), "沒有回答不寫入選擇");
@@ -76,7 +77,8 @@ fn ask_policy_writes_choices_to_user_state() {
         asked.push(name.to_string());
         answers.remove(0)
     };
-    let loaded = approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a", "b", "c"]), &McpjsonChoices::default(), PendingPolicy::Ask, &mut ask, |_, _| true);
+    let (loaded, _, _) =
+        approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a", "b", "c"]), &McpjsonChoices::default(), PendingPolicy::Ask, &mut ask, |_, _| true, &BTreeMap::new());
     assert_eq!(asked, ["a", "b", "c"]);
     assert_eq!(loaded.keys().collect::<Vec<_>>(), ["a"]);
     assert_eq!(std::fs::read_to_string(&mcp_json).unwrap(), original, ".mcp.json 不得被改動");
@@ -87,7 +89,8 @@ fn ask_policy_writes_choices_to_user_state() {
     assert_eq!(saved["disabledMcpjsonServers"], json!(["b"]), "c 沒有回答不寫入選擇");
     assert_eq!(root["permissions"], json!({"allow": ["Read"]}), "其他鍵保留");
     let stored = choices(saved);
-    let again = approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a", "b"]), &stored, PendingPolicy::Ask, &mut |_, _| panic!("已選過不再問"), |_, _| true);
+    let (again, _, _) =
+        approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a", "b"]), &stored, PendingPolicy::Ask, &mut |_, _| panic!("已選過不再問"), |_, _| true, &BTreeMap::new());
     assert_eq!(again.keys().collect::<Vec<_>>(), ["a"]);
 }
 
@@ -99,7 +102,7 @@ fn approve_all_answers_the_rest_without_asking() {
         count += 1;
         Some(Answer::ApproveAll)
     };
-    let loaded = approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a", "b"]), &McpjsonChoices::default(), PendingPolicy::Ask, &mut ask, |_, _| true);
+    let (loaded, _, _) = approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a", "b"]), &McpjsonChoices::default(), PendingPolicy::Ask, &mut ask, |_, _| true, &BTreeMap::new());
     assert_eq!(count, 1);
     assert_eq!(loaded.len(), 2);
 }
@@ -107,7 +110,7 @@ fn approve_all_answers_the_rest_without_asking() {
 #[test]
 fn skip_policy_neither_asks_nor_writes() {
     let tmp = tempfile::tempdir().unwrap();
-    let loaded = approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a"]), &McpjsonChoices::default(), PendingPolicy::Skip { notice: false }, &mut |_, _| panic!("不得詢問"), |_, _| true);
+    let (loaded, _, _) = approve_project(&tmp.path().join("state.json"), tmp.path(), project(&["a"]), &McpjsonChoices::default(), PendingPolicy::Skip { notice: false }, &mut |_, _| panic!("不得詢問"), |_, _| true, &BTreeMap::new());
     assert!(loaded.is_empty());
     assert!(!tmp.path().join(".mcp.json").exists());
     assert!(!tmp.path().join("state.json").exists());

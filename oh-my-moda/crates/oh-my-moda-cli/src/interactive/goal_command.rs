@@ -3,13 +3,13 @@
 //! `oh_my_moda_agent::goal`。`mod goal_command` 宣告在 `interactive.rs` 內，
 //! 因為 `main.rs` 已達模組化基準行數，不再在此追加 `mod` 宣告。
 
+use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{
-    drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
+    self, drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
     GOAL_MAX_CONDITION_CHARS,
 };
-use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_cli::{bottom_bar, input_queue, render, statusline};
 
 /// `/goal` 的參數是否為清除目標。
@@ -37,34 +37,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
     let rest = input["/goal".len()..].trim();
 
     if rest.is_empty() {
-        match goal_state(&guard.goal) {
-            Some(g) => {
-                println!("Goal: {}", g.condition);
-                println!("Status: {:?}", g.status);
-                println!(
-                    "Elapsed: {}s",
-                    elapsed_seconds(g.started_at)
-                );
-                println!("Rounds: {}", g.rounds);
-                println!("Tokens: {}", g.tokens);
-                if let Some(r) = &g.last_reason {
-                    println!("Last reason: {}", for_stdout(r));
-                }
-                if let Some(o) = &g.outcome {
-                    println!(
-                        "Outcome: {:?} after {} rounds ({}s){}",
-                        o.status,
-                        o.rounds,
-                        o.elapsed_seconds,
-                        o.reason
-                            .as_deref()
-                            .map(|r| format!(" — {}", for_stdout(r)))
-                            .unwrap_or_default()
-                    );
-                }
-            }
-            None => println!("No goal set."),
-        }
+        println!("{}", goal::goal_show_text(&guard.goal));
         return None;
     }
 
@@ -128,7 +101,13 @@ pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<St
 /// REQ-207 FR-207-04/14：顯示提示框（固定底部區，放不下時逐行輸出）；非 TTY 不印。
 /// `name` 是目前會話的名稱。有排隊訊息要先處理時（D-198）只更新底部區，不顯示閒置提示框；
 /// `initial`：命令列的初始 prompt 還沒送出，照常顯示。從 `interactive.rs` 拆出，同樣為了函式長度與單檔行數上限。
-pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>, initial: bool) {
+/// `reviews` 是 `SlashCommandHandler` 的背景審查；`agent.skill_manager` 的那一份不會登記審查（D-139）。
+pub fn repl_bottom_prompt(
+    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+    reviews: &BackgroundReviews,
+    name: Option<&str>,
+    initial: bool,
+) {
     if !render::interactive() {
         return;
     }
@@ -147,7 +126,7 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
     if idle {
         statusline::enter_prompt();
     }
-    let status = bottom_bar::mode_line::track(mode, agents, goal_status(agent));
+    let status = bottom_bar::mode_line::track(mode, agents, reviews.clone(), goal_status(agent));
     if idle {
         bottom_bar::show_prompt(render::input_prompt(), name, status);
     } else {

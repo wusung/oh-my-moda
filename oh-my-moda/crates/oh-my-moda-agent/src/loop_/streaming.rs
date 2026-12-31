@@ -51,6 +51,8 @@ impl AgenticLoop {
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
+            self.push_background_notices(&mut messages);
+            self.push_subscription_notices(&mut messages);
             let (generation, notice) = self.request_generation(&mut messages, self.tool_events_visible(), &mut turn_fallback).await?;
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;

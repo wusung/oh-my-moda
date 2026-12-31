@@ -4,7 +4,8 @@
 use super::parse::{parse_file, Outcome};
 use super::scan::{collect, read_capped, MAX_FILE_BYTES};
 use super::*;
-use oh_my_moda_config::settings::PermissionMode;
+use crate::subagent::agent_hooks::AgentHooks;
+use oh_my_moda_config::settings::{HookMatcher, PermissionMode};
 use std::fs;
 use std::path::Path;
 
@@ -202,17 +203,33 @@ fn parse_keeps_unresolvable_tool_names_for_call_time_refusal() {
 // ---------- parse：忽略與警告 ----------
 
 #[test]
-fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
-    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\nhooks: hello\nmcpServers:\n  - x\nskills: [s1]\n---\nx";
+fn parse_warns_once_for_unsupported_fields() {
+    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\ncolor: red\nskills: [s1]\n---\nx";
     let (agent, warnings) = parse_ok(text);
-    assert_eq!(agent.name, "w", "hooks 非物件也不影響載入（1a 忽略）");
+    assert_eq!(agent.name, "w", "color 非物件也不影響載入（1a 忽略）");
     assert_eq!(warnings.len(), 1, "每檔一則：{warnings:?}");
     let w = &warnings[0];
     assert!(w.contains("/t/a.md"));
-    assert!(w.contains("hooks（不會執行）"), "{w}");
-    assert!(w.contains("mcpServers（不會執行）"), "{w}");
+    assert!(w.contains("color"), "{w}");
     assert!(!w.contains("permissionMode"), "已支援的欄位不列入：{w}");
     assert!(!w.contains("skills"), "已支援的欄位不列入：{w}");
+}
+
+/// H8：代理檔的 `hooks` 格式錯誤時整個代理不載入（`Outcome::Skipped`，`ommd doctor` 會列出）。
+#[test]
+fn parse_skips_when_hooks_is_not_an_object() {
+    let text = "---\nname: w\ndescription: d\nhooks: hello\n---\nx";
+    let reason = parse_skipped(text);
+    assert!(reason.contains("hooks"), "{reason}");
+}
+
+#[test]
+fn mcp_servers_are_read_from_the_file() {
+    let (agent, warnings) = parse_ok("---\nname: w\ndescription: d\nmcpServers:\n  - main\n  - fs:\n      command: npx\n  - 42\n---\nx");
+    assert_eq!(agent.mcp.refs, ["main"]);
+    assert_eq!(agent.mcp.inline.servers["fs"].entry().command.as_deref(), Some("npx"));
+    assert!(!agent.mcp.from_flag);
+    assert!(warnings.len() == 1 && warnings[0].contains("/t/a.md"), "{warnings:?}");
 }
 
 #[test]
@@ -473,7 +490,7 @@ fn control_characters_in_file_names_never_reach_warnings() {
     let agents = repo.join(".claude/agents");
     fs::create_dir_all(repo.join(".git")).unwrap();
     let evil = format!("e\u{1b}]0;evil\u{7}.md");
-    let text = "---\nname: ev\ndescription: d\nhooks: x\n---\nx";
+    let text = "---\nname: ev\ndescription: d\ncolor: x\n---\nx";
     write(&agents.join(&evil), text);
     write(&agents.join("dup.md"), &agent_text("dup2", "a"));
     write(&agents.join("dup2.md"), &agent_text("dup2", "b"));
@@ -558,6 +575,95 @@ fn only_exactly_trusted_projects_may_relax_the_mode() {
     for mode in [Manual, Plan, DontAsk] {
         assert_eq!(run(Layer::Project, mode, TrustLevel::Untrusted), (Some(mode), None));
     }
+}
+
+/// 專案層的內嵌伺服器只在資料夾本身受信任時保留；引用不受影響。
+#[test]
+fn only_exactly_trusted_projects_keep_inline_servers() {
+    let run = |layer: Layer, level: TrustLevel| {
+        let (agent, _) = parse_ok("---\nname: a\ndescription: d\nmcpServers: [main, {fs: {command: npx}}]\n---\nx");
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer, path, folder, agent };
+        let warning = restrict_mcp(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        assert_eq!(winner.agent.mcp.refs, ["main"]);
+        (winner.agent.mcp.inline.servers.contains_key("fs"), warning)
+    };
+    for level in [TrustLevel::Untrusted, TrustLevel::Parent] {
+        let (kept, warning) = run(Layer::Project, level);
+        let warning = warning.unwrap();
+        assert!(!kept, "{level:?}");
+        assert!(["/p/.claude/agents/a.md", "fs", "trusted-folders"].iter().all(|part| warning.contains(part)), "{warning}");
+        assert_eq!(run(Layer::User, level), (true, None));
+        assert_eq!(run(Layer::Managed, level), (true, None));
+    }
+    assert_eq!(run(Layer::Project, TrustLevel::Exact), (true, None));
+}
+
+/// 專案層同一事件的兩個群組，未受信任時警告只列一次事件名稱（SA-392）。
+#[test]
+fn restrict_hooks_dedupes_event_names_in_warning() {
+    let run = |level: TrustLevel| {
+        let (mut agent, _) = parse_ok("---\nname: a\ndescription: d\n---\nx");
+        agent.hooks = AgentHooks {
+            groups: vec![
+                ("PreToolUse".to_string(), HookMatcher { matcher: "*".to_string(), hooks: vec![] }),
+                ("PreToolUse".to_string(), HookMatcher { matcher: "Read".to_string(), hooks: vec![] }),
+            ],
+            warnings: vec![],
+        };
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer: Layer::Project, path, folder, agent };
+        let warning = restrict_hooks(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        (winner.agent.hooks.groups.len(), warning)
+    };
+    let (left, warning) = run(TrustLevel::Untrusted);
+    let warning = warning.unwrap();
+    assert_eq!(left, 0);
+    // 事件名稱只出現一次（dedup 後）。
+    assert_eq!(warning.matches("PreToolUse").count(), 1, "{warning}");
+    assert!(warning.contains("/p/.claude/agents/a.md"), "{warning}");
+    assert!(warning.contains("trusted-folders"), "{warning}");
+    assert_eq!(run(TrustLevel::Exact), (2, None));
+}
+
+/// 專案層的代理 `hooks` 只在資料夾本身受信任時保留；未受信任時清空 `groups`，
+/// 代理照常載入。使用者層與 managed 不受限（SA-392）。
+#[test]
+fn only_exactly_trusted_projects_keep_agent_hooks() {
+    let run = |layer: Layer, level: TrustLevel| {
+        let (mut agent, _) = parse_ok("---\nname: a\ndescription: d\n---\nx");
+        agent.hooks = AgentHooks {
+            groups: vec![("PreToolUse".to_string(), HookMatcher { matcher: "*".to_string(), hooks: vec![] })],
+            warnings: vec![],
+        };
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer, path, folder, agent };
+        let warning = restrict_hooks(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        (winner.agent.hooks.groups.len(), warning)
+    };
+    for level in [TrustLevel::Untrusted, TrustLevel::Parent] {
+        let (left, warning) = run(Layer::Project, level);
+        let warning = warning.unwrap();
+        assert_eq!(left, 0, "{level:?}");
+        assert!(
+            ["/p/.claude/agents/a.md", "PreToolUse", "trusted-folders"]
+                .iter()
+                .all(|part| warning.contains(part)),
+            "{warning}"
+        );
+    }
+    assert_eq!(run(Layer::User, TrustLevel::Untrusted), (1, None));
+    assert_eq!(run(Layer::Managed, TrustLevel::Untrusted), (1, None));
+    assert_eq!(run(Layer::Project, TrustLevel::Exact), (1, None));
 }
 
 #[test]

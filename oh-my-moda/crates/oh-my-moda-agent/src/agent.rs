@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use crate::tool::bash::sandbox_status;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
@@ -142,11 +142,7 @@ pub(crate) fn get_ommd_default_tools(
     };
     tools.push(Arc::new(bash_tool));
     // File system tools
-    tools.push(Arc::new(ReadTool::new()));
-    tools.push(Arc::new(WriteTool::new()));
-    tools.push(Arc::new(EditTool::new()));
-    tools.push(Arc::new(GlobTool::new()));
-    tools.push(Arc::new(GrepTool::new()));
+    tools.extend(file_tools());
     tools.push(Arc::new(WebFetchTool::new()));
     tools.push(Arc::new(TodoWrite::new()));
     tools.push(Arc::new(SkillTool::new()));
@@ -193,6 +189,7 @@ fn get_tools_by_names(
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
+            "notebookedit" => Some(Arc::new(NotebookEditTool)),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
             "exitworktree" => Some(Arc::new(ExitWorktreeTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
@@ -445,7 +442,7 @@ impl Agent {
             let queued_prompt = &messages[0];
 
             // Create a temporary agent to execute the subagent's prompt
-            let mut exec_agent = self.build_exec_agent(subagent_type);
+            let mut exec_agent = crate::subagent::transcript::recorded(self.build_exec_agent(subagent_type), self.history_recorder.as_ref().and_then(|r| r.transcript_path()).as_deref(), &subagent_id);
 
             // REQ-039/071：sink 一律安裝（不再以 parent_tool_use_id 為門檻），
             // 無 id 時訊息的 parent_tool_use_id 輸出為 null（AC-039-02）。
@@ -535,8 +532,8 @@ impl Agent {
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.plan_mode = self.plan_mode.clone(); // D-313：與父會話共用權限模式
-        exec_agent.strip_plan_mode_tools(); // D-313：subagent 不得改變父會話的模式
-        exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
+        exec_agent.strip_plan_mode_tools(); exec_agent.claude_md.omit_memory(); // D-313：subagent 不得改變父會話的模式；SA-178：子代理不帶入 MEMORY.md
+        exec_agent.share_subagent_types(&self.subagent_manager); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"), self.session_id.map(|id| id.to_string()));
@@ -606,7 +603,7 @@ impl Agent {
             if include_builtin {
                 system_parts.push(crate::core_system_prompt::core_system_prompt());
             }
-            system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+            system_parts.push(crate::tool_usage_policy::sections(self.is_subagent));
             system_parts.push(crate::git_pr_flow::git_pr_flow());
             // 子代理：疊加代理 prompt（含 SUBAGENT_SUFFIX）；主代理未選代理時不加代理區塊。
             if self.is_subagent {
@@ -699,8 +696,9 @@ impl Agent {
         loop_.expand_mentions = expand_mentions;
         let result = self.with_output_context(crate::tool_render::turn(self.render_tool_events, loop_.run(last, arguments))).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
-        // Failures here must never fail the run itself. Safe mode turns it off (REQ-051 D10).
-        if !oh_my_moda_config::safe_mode::active() {
+        // Failures here must never fail the run itself. `auto_memory::enabled` already
+        // accounts for safe mode and the auto-memory switch (SA-178).
+        if oh_my_moda_config::auto_memory::enabled() {
             let conversation = format!(
                 "{}\n\n---\nFinal result:\n{}",
                 said,

@@ -67,9 +67,9 @@ fn unsupported_lists_are_sorted_unique_and_non_overlapping() {
     assert!(overlap_skill.is_empty(), "unsupported::SKILLS 不得與 registry::COMMANDS 重疊：{overlap_skill:?}");
 }
 
-/// REQ-296 第 1、2 批：19 個指令恰好是 `Unavailable` 的全部（第 1 批 17 個，第 2 批加入 /permissions、/usage-credits）。
+/// REQ-296：這些指令恰好是 `Unavailable` 的全部。`/config` 等 D-339、`/model` 等 SA-365 完成後才開放。
 #[test]
-fn unavailable_commands_are_exactly_the_nineteen() {
+fn unavailable_commands_are_exactly_these() {
     let names: Vec<_> = COMMANDS
         .iter()
         .filter(|c| c.print == PrintKind::Unavailable)
@@ -78,9 +78,19 @@ fn unavailable_commands_are_exactly_the_nineteen() {
     assert_eq!(
         names,
         [
-            "/agent", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout",
+            "/agent", "/config", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout", "/model",
             "/permission-mode", "/permissions", "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor",
-            "/statusline", "/tasks", "/teleport", "/usage-credits",
+            "/status", "/statusline", "/tasks", "/teleport", "/usage-credits",
         ]
     );
+}
+
+#[test]
+fn only_goal_without_a_condition_is_answered_locally() {
+    for prompt in ["/goal", "/goal \n", "/usage", "/cost extra", "/clear"] {
+        assert!(answers_locally(prompt), "{prompt:?}");
+    }
+    for prompt in ["/goal do it", "  /usage", "/USAGE", "/help", "/context", "go"] {
+        assert!(!answers_locally(prompt), "{prompt:?}");
+    }
 }

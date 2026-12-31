@@ -5,14 +5,15 @@
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
 use super::auto_recap::AutoRecap;
-use super::{goal_command, goal_loop, network_consent, queued, replay};
+use super::{goal_command, goal_loop, network_consent, queued, replay, session_start};
 use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
 use oh_my_moda_agent::slash_commands::{SlashCommandHandler, CLEAR_SCREEN};
+use oh_my_moda_agent::tool::bash::tasks::detach_main;
+use oh_my_moda_agent::tool::mcp::SUBSCRIPTIONS;
 use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_agent::Agent;
-use std::io::Write;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -44,8 +45,7 @@ impl Current {
 /// 更新終端標題。
 fn show_title(name: &str) {
     if oh_my_moda_cli::render::interactive() {
-        print!("\x1b]0;{name}\x1b\\");
-        let _ = std::io::stdout().flush();
+        oh_my_moda_cli::terminal_title::set(name);
     }
 }
 
@@ -72,16 +72,23 @@ pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
     true
 }
 
-/// 會話剛開始：顯示先前的對話（SA-335），並設定排隊訊息的檢查（SA-346）。
-pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>) {
+/// 會話剛開始：顯示先前的對話（SA-335），設定排隊訊息的檢查，並執行 `SessionStart` hook（SA-346）。
+pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>, forked: bool) {
     replay::show(agent);
     queued::install_checks(agent, id);
+    let agent = agent.lock().unwrap_or_else(|e| e.into_inner());
+    session_start::begin(&agent, id, if forked { "fork" } else { agent.session_start_source() });
 }
 
 impl Switch<'_> {
     /// 換到既有的會話 `id`，worktree 狀態改用該會話自己的。呼叫前須確認會話已存在。
     pub(super) fn activate(&mut self, id: Option<Uuid>) {
         self.switch_to(id, state::bind);
+        self.run_session_start(id, "resume");
+    }
+
+    fn run_session_start(&self, id: Option<Uuid>, source: &'static str) {
+        session_start::begin(&self.agent.lock().unwrap_or_else(|e| e.into_inner()), id, source);
     }
 
     /// 換到 `id`（`None`＝不持久化的空對話）；`switch_worktree` 見 [`attach_history`]。
@@ -100,6 +107,8 @@ impl Switch<'_> {
         }
         self.handler.set_session(id);
         self.handler.background_reviews.detach();
+        detach_main();
+        SUBSCRIPTIONS.stop_all();
         *self.recap = AutoRecap::new();
         goal_loop::set_session(id);
         goal_loop::forget_deferred();
@@ -139,6 +148,7 @@ impl Switch<'_> {
         self.leave_teleport();
         println!("{CLEAR_SCREEN}"); // 先清畫面，切換時的警告才看得到
         self.switch_to(id, state::carry);
+        self.run_session_start(id, "clear");
     }
 
     /// 建立新會話並處理命名；任一步失敗就移除新記錄，不切換。
@@ -146,11 +156,11 @@ impl Switch<'_> {
         let store = SessionStore::with_default_dir();
         let id = Uuid::new_v4();
         // OQ-6：新會話（/clear 產生）沿用原會話的代理欄位，代理仍在使用中。
-        let (original_agent, original_agent_prompt, original_agent_model) =
+        let (original_agent, original_agent_prompt, original_agent_model, original_agent_provider) =
             self.current.id.and_then(|old| {
                 // 唯讀讀取：/clear 只是取得舊會話的代理欄位，不代表使用舊會話（不累計 runs）。
                 store.read_existing(&old).ok().flatten().map(|r| {
-                    (r.agent, r.agent_prompt, r.agent_model)
+                    (r.agent, r.agent_prompt, r.agent_model, r.agent_provider)
                 })
             }).unwrap_or_default();
         let named = store.load_or_create(id).and_then(|_| match (&self.current.id, old_name) {
@@ -168,6 +178,7 @@ impl Switch<'_> {
                 agent,
                 original_agent_prompt.as_deref(),
                 original_agent_model.as_deref(),
+                original_agent_provider.clone(),
             );
         }
         if named.is_err() {

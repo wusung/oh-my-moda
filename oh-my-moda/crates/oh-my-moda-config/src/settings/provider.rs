@@ -7,7 +7,7 @@
 use super::Settings;
 use crate::settings::provider::definition::DEFAULT_PROVIDER;
 
-pub use definition::{is_valid_provider_id, MaxTokensField as ProviderMaxTokensField, MAX_PROVIDER_ID_LEN, ProviderSettings, ProvidersSettings};
+pub use definition::{API_CHAT_COMPLETIONS, API_RESPONSES, is_valid_provider_id, MaxTokensField as ProviderMaxTokensField, MAX_PROVIDER_ID_LEN, ProviderSettings, ProvidersSettings};
 pub use parse::parse_providers_section;
 pub use url_check::check_base_url;
 
@@ -15,6 +15,7 @@ pub mod definition;
 mod key;
 pub mod layers;
 pub mod parse;
+pub(crate) mod policy;
 pub(crate) mod repo_model;
 pub mod url_check;
 

@@ -227,7 +227,9 @@ fn ac13_the_description_names_bash_and_never_changes() {
     assert!(all.len() >= 3 && all.iter().all(|t| *t == all[0]), "{all:?}");
     let text = all[0]["description"].as_str().unwrap();
     assert!(text.starts_with("Executes a bash command"), "{text}");
-    assert!(!text.contains("/bin") && !text.contains(|c: char| c.is_ascii_digit()), "{text}");
+    // 時間上限是固定文字；其他數字都可能是版本（FR-320-10）。
+    let rest = text.replace("(30 seconds by default)", "");
+    assert!(!rest.contains("/bin") && !rest.contains(|c: char| c.is_ascii_digit()), "{text}");
 }
 
 #[test]

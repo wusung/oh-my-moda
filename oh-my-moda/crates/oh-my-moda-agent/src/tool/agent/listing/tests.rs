@@ -23,6 +23,8 @@ fn zt() -> AgentType {
         skills: Default::default(),
         instructions: Default::default(),
         from_repo: false,
+        mcp: Default::default(),
+        hooks: Default::default(),
     }
 }
 

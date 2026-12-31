@@ -3,6 +3,7 @@ EnterPlanMode
 EnterWorktreeTool
 ExitPlanMode
 ExitWorktreeTool
+NotebookEdit
 Skill
 bash
 create_subagent

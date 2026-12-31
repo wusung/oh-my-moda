@@ -17,6 +17,7 @@ use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use oh_my_moda_config::env::ensure_dir_700;
+use oh_my_moda_config::tool_names::path_key;
 
 /// REQ-197-05：解析 scratchpad 根目錄。
 /// `OMMD_TMPDIR` 非空時作為根；否則 Unix 用 `${TMPDIR:-/tmp}`，Windows 用 `%TEMP%`。
@@ -229,10 +230,11 @@ pub fn exempts_permission(
     if !matches!(rule, RuleDecision::Deny(_)) && matches!(tool_name, "glob" | "grep") {
         return scratchpad_dir.is_some_and(|dir| exempts_search(dir, tool_name, tool_args, cwd));
     }
-    if matches!(rule, RuleDecision::Deny(_)) || !matches!(tool_name, "read" | "write" | "edit") {
+    if matches!(rule, RuleDecision::Deny(_)) || !matches!(tool_name, "read" | "write" | "edit" | "NotebookEdit") {
         return false;
     }
-    let path = tool_args.get("path").and_then(serde_json::Value::as_str).filter(|p| !p.is_empty());
+    let path_key = path_key(tool_name);
+    let path = tool_args.get(path_key).and_then(serde_json::Value::as_str).filter(|p| !p.is_empty());
     let (Some(dir), Some(path)) = (scratchpad_dir, path) else {
         return false;
     };

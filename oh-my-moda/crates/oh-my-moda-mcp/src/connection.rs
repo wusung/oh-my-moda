@@ -1,7 +1,7 @@
 use crate::child_registry;
 use crate::events::McpEventSink;
 use crate::modern::{check_result_type, with_meta};
-use crate::reader::{self, Pending, Reply};
+use crate::reader::{self, Pending, Reply, StreamFrame};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
 use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, ChildStdin};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{mpsc, oneshot, Mutex};
 use tokio::task::JoinHandle;
 
 /// The server's stdin, shared with the reader task; `None` once
@@ -112,6 +112,11 @@ impl StdioConnection {
             modern: false,
             reader,
         })
+    }
+
+    /// Server name（供 transport.rs 的 `request_reply` 用）。
+    pub(crate) fn server(&self) -> &str {
+        &self.server
     }
 
     /// Redact every string in `value`.
@@ -240,6 +245,44 @@ impl StdioConnection {
         child_registry::unregister(self.pid);
     }
 
+    /// 開啟 `events/stream` 訂閱串流：先登記 `id` 再送出請求，不等回應；
+    /// 回應與後續通知透過 reader task 的 `streams` 通道送回。沒有逾時（規格：
+    /// 不套用一般請求的上限）。`eof` 時回錯誤。
+    pub(crate) async fn open_stream(&self, params: Value) -> std::io::Result<(u64, mpsc::Receiver<StreamFrame>)> {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel(256);
+        {
+            let mut pending = self.pending.lock().unwrap();
+            if pending.eof {
+                return Err(stdout_closed());
+            }
+            pending.streams.insert(id, tx);
+        }
+        let params = with_meta(params);
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": "events/stream", "params": params});
+        if let Err(e) = write_line(&self.stdin, &msg).await {
+            self.pending.lock().unwrap().streams.remove(&id);
+            return Err(e);
+        }
+        Ok((id, rx))
+    }
+
+    /// 結束 `id` 的訂閱：移除登記並送 `notifications/cancelled`；連線已結束時不送。
+    /// 登記可能已因內容來不及讀而移除，伺服器仍在送，所以不以登記是否存在決定要不要送。
+    pub(crate) async fn close_stream(&self, id: u64) {
+        self.pending.lock().unwrap().streams.remove(&id);
+        if self.at_eof() {
+            return;
+        }
+        let msg = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id}});
+        let _ = write_line(&self.stdin, &msg).await;
+    }
+
+    /// 伺服器的 stdout 是否已結束。
+    pub(crate) fn at_eof(&self) -> bool {
+        self.pending.lock().unwrap().eof
+    }
+
     /// Register a waiter for `id`, write the request and wait for the reader
     /// task to deliver the matching response. Outer error: transport failure
     /// (EOF／broken pipe). Inner error: the JSON-RPC `error` object.
@@ -256,7 +299,7 @@ impl StdioConnection {
         rx.await.map_err(|_| stdout_closed())
     }
 
-    fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
+    pub(crate) fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
         let message = self.redactor.redact(message);
         let code = err.get("code").map(Value::to_string).unwrap_or_else(|| "?".into());

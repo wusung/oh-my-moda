@@ -7,7 +7,7 @@ use crate::tool::{worktree_access, Loss};
 use crate::tool::sandbox::unsandboxed;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
-use oh_my_moda_hooks::{claude_tool_name, PreToolUseDecision};
+use oh_my_moda_hooks::{claude_tool_name, HookPaths, PreToolUseDecision};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::Value;
 
@@ -62,6 +62,11 @@ impl Prepared {
 }
 
 impl HookGate {
+    /// 沒有 PreToolUse 決策的閘門：參數改寫後重新判定時使用。
+    pub(super) fn with_loss(loss: Option<Loss>) -> Self {
+        Self { loss, ..Self::default() }
+    }
+
     /// hook 的 `allow`、`ask` 不能略過 worktree 隔離（FR-004-07 第 4 步）。
     /// Write、Edit 一律在詢問之前拒絕（FR-189-23）；Bash 沒有 hook 決策時由執行前的檢查處理。
     pub(super) fn worktree_denial(&self, tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
@@ -121,9 +126,22 @@ impl AgenticLoop {
         }
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
+        let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
+        let session = self.hook_session();
+        let paths = HookPaths {
+            scratchpad_dir: self.scratchpad_dir.as_deref(),
+            transcript_path: transcript.as_deref(),
+            agent: session.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
+        };
         let outcome = self
             .hooks
-            .run_pre_tool_use(&call.name, &sent, &self.session_id, &cwd.to_string_lossy(), self.scratchpad_dir.as_deref())
+            .run_pre_tool_use(
+                &call.name,
+                &sent,
+                &self.session_id,
+                &cwd.to_string_lossy(),
+                paths,
+            )
             .await;
         for warning in &outcome.warnings {
             eprintln!("{warning}");
@@ -150,7 +168,7 @@ impl AgenticLoop {
             prepared.hook_end = Some(post_tool_hook::HookStop::new(source, reason));
         }
         if let Some(updated) = outcome.updated_input {
-            match updated_input::apply(tool.as_ref(), &call.name, &sent, updated, &cwd) {
+            match updated_input::apply("PreToolUse", tool.as_ref(), &call.name, &sent, updated, &cwd) {
                 Ok(args) => prepared.call.args = args,
                 Err(message) => prepared.denied = Some(message),
             }

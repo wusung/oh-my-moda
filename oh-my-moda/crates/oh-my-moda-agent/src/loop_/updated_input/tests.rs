@@ -21,7 +21,7 @@ fn unusable_schema_is_refused() {
 #[test]
 fn write_input_uses_the_tool_fields() {
     let sent = json!({"path": "a", "content": "x"});
-    let apply = |updated| apply(&WriteTool, "write", &sent, updated, Path::new("/w"));
+    let apply = |updated| apply("PreToolUse", &WriteTool, "write", &sent, updated, Path::new("/w"));
     assert_eq!(apply(json!({"file_path": "b", "content": "y"})), Ok(json!({"path": "/w/b", "content": "y"})));
     // 只改內容時沿用模型寫的路徑。
     assert_eq!(apply(json!({"file_path": "/w/a", "content": "y"})), Ok(json!({"path": "a", "content": "y"})));

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use oh_my_moda_model::anthropic::KeyResolver;
 use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders};
 use oh_my_moda_model::chat_completions::config::MaxTokensField;
+use oh_my_moda_model::chat_completions::protocol::Protocol;
 use oh_my_moda_model::custom_headers;
 use oh_my_moda_model::error::http_status_of;
 use oh_my_moda_model::moda::ModaModel;
@@ -87,6 +88,8 @@ fn config(base_url: &str) -> ChatConfig {
         effort: None,
         effort_levels: Vec::new(),
         key_source: Some("env".into()),
+        protocol: Protocol::default(),
+        reasoning_summary: false,
     }
 }
 
@@ -109,7 +112,7 @@ fn model(base_url: &str, resolver: KeyResolver) -> ChatCompletionsModel {
 
 fn model_with_retry(base_url: &str, resolver: KeyResolver) -> ChatCompletionsModel {
     ChatCompletionsModel::new(config(base_url), Some(resolver))
-        .with_retry_policy(RetryPolicy { max_retries: 1, base_delay: Duration::ZERO })
+        .with_retry_policy(RetryPolicy { max_retries: 1, base_delay: Duration::ZERO, ..Default::default() })
         .with_retry_timer(Arc::new(NoWait))
 }
 
@@ -405,7 +408,7 @@ async fn sse_no_finish_reason_is_error() {
     // 沒 finish_reason 就中斷 → 錯誤（max_retries: 0，不重試；訊息含 acme，不含 finish_reason）
     let stub = start_stub(vec![Act::SseThenDrop(sse_events_no_finish())]).await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))))
-        .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO });
+        .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO, ..Default::default() });
     let err = m.generate("hi", None).await.unwrap_err();
     assert_eq!(stub.records().len(), 1, "中斷前不應重試：{}", stub.records().len());
     assert!(err.to_string().contains("acme"), "訊息應含 acme：{err}");
@@ -416,7 +419,7 @@ async fn sse_finish_reason_then_interruption_succeeds() {
     // 有 finish_reason 後才中斷 → 回應已完整，成功，文字 hello，1 個請求
     let stub = start_stub(vec![Act::SseThenDrop(sse_events("stop"))]).await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))))
-        .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO });
+        .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO, ..Default::default() });
     let out = m.generate("hi", None).await.expect("應成功");
     assert_eq!(out.text, "hello");
     assert_eq!(stub.records().len(), 1, "應只送 1 個請求：{}", stub.records().len());
@@ -431,7 +434,7 @@ async fn sse_done_only_is_error() {
     }])
     .await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))))
-        .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO });
+        .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO, ..Default::default() });
     let err = m.generate("hi", None).await.unwrap_err();
     assert_eq!(stub.records().len(), 1, "不應重試：{}", stub.records().len());
     assert!(err.to_string().contains("acme"), "訊息應含 acme：{err}");

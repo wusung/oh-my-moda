@@ -25,6 +25,7 @@ const BUILTIN: &[&str] = &[
     "mcp", // 已移除的通用工具；deny、ask 仍涵蓋全部 MCP 工具
     "mcpevents",
     "memory",
+    "notebookedit",
     "read",
     "readmcpresourcetool",
     "sandboxnetworkaccess", // SA-336：網域權限規則名稱，不送給模型的工具清單
@@ -47,7 +48,6 @@ const CLAUDE_CODE_ONLY: &[&str] = &[
     "ls",
     "monitor",
     "multiedit",
-    "notebookedit",
     "notebookread",
     "remotetrigger",
     "slashcommand",
@@ -70,6 +70,11 @@ pub fn canonical(name: &str) -> String {
     let joined = lower.replace('_', "");
     let base = joined.strip_suffix("tool").filter(|base| !base.is_empty()).unwrap_or(&joined);
     ALIASES.iter().find(|(alias, _)| *alias == base).map_or(base, |(_, name)| name).to_string()
+}
+
+/// 單一檔案工具的路徑參數名稱。
+pub fn path_key(tool: &str) -> &'static str {
+    if canonical(tool) == "notebookedit" { "notebook_path" } else { "path" }
 }
 
 fn is_listed(list: &[&str], name: &str) -> bool {

@@ -5,6 +5,7 @@
 //! 不呼叫 resolve_max_tokens（設計規則 7、9）。
 
 use crate::max_tokens::explicit_max_tokens;
+use crate::tool_call_id::sanitize_id;
 use super::config::ChatConfig;
 use serde_json::{Value, json};
 
@@ -47,7 +48,7 @@ pub fn build_request(
 }
 
 /// 解析 prompt：JSON 陣列則回其中的訊息；否則整個字串當作一則 user 訊息。
-fn parse_messages(prompt: &str) -> Vec<Value> {
+pub(crate) fn parse_messages(prompt: &str) -> Vec<Value> {
     match serde_json::from_str::<Value>(prompt) {
         Ok(Value::Array(a)) if !a.is_empty() => a,
         _ => vec![json!({"role": "user", "content": prompt})],
@@ -107,7 +108,7 @@ fn convert_messages(messages: Vec<Value>) -> Vec<Value> {
 }
 
 /// 訊息的純文字內容：字串原樣；文字區陣列全部為文字時以空行相接成字串。
-fn text_content(msg: &Value) -> Option<String> {
+pub(crate) fn text_content(msg: &Value) -> Option<String> {
     match msg.get("content") {
         Some(Value::String(s)) => Some(s.clone()),
         Some(Value::Array(blocks)) => {
@@ -239,8 +240,8 @@ fn convert_tool_call(call: &Value) -> Value {
 }
 
 /// 工具參數務必是字串：缺少／null／空字串（或字串 `"null"`）送 `"{}"`；
-/// 物件轉 JSON 字串；字串原樣送。
-fn tool_arguments(args: Value) -> Value {
+/// 物件轉 JSON 字串；字串原樣送。與 Responses 協定共用。
+pub(crate) fn tool_arguments(args: Value) -> Value {
     match args {
         Value::String(s) => {
             let trimmed = s.trim();
@@ -255,7 +256,7 @@ fn tool_arguments(args: Value) -> Value {
     }
 }
 
-fn convert_tool(msg: &Value) -> Value {
+pub(crate) fn convert_tool(msg: &Value) -> Value {
     let id = msg
         .get("tool_call_id")
         .and_then(Value::as_str)
@@ -273,24 +274,6 @@ fn convert_tool(msg: &Value) -> Value {
         "tool_call_id": sanitize_id(&id),
         "content": text,
     })
-}
-
-/// 工具 id 清理：合法字元（英數、`_`、`-`）不變，其餘換成 `_x<十六進位碼點>_`。
-/// 例：`functions.Read:0` → `functions_x2e_Read_x3a_0`。
-fn sanitize_id(id: &str) -> String {
-    let mut out = String::with_capacity(id.len());
-    for c in id.chars() {
-        if is_id_char(c) {
-            out.push(c);
-        } else {
-            out.push_str(&format!("_x{:x}_", c as u32));
-        }
-    }
-    out
-}
-
-fn is_id_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
 /// 工具定義轉成 `{"type":"function","function":{...}}`；已是該格式則移除

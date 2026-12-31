@@ -101,7 +101,7 @@ pub struct LoadedFile {
 }
 
 impl LoadedFile {
-    fn new(tag: &str, path: &Path, content: &str) -> Self {
+    pub(crate) fn new(tag: &str, path: &Path, content: &str) -> Self {
         Self { tag: tag.to_string(), path: path.to_path_buf(), tokens: crate::history::estimate_tokens(content) }
     }
 }
@@ -112,6 +112,8 @@ pub struct ClaudeMdInjection {
     /// The concatenated injection block (layers in fixed order, separated by
     /// a blank line), or `None` when no layer was loadable.
     pub block: Option<String>,
+    /// 會話開始時帶入的 MEMORY.md 內容（SA-178）；與 `block` 以空白行連接、記憶在後。
+    pub memory: Option<String>,
     /// One-line warnings for layers that existed but could not be read.
     /// Never contains file content (NFR-008-04).
     pub warnings: Vec<String>,

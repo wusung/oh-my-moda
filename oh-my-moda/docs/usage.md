@@ -69,6 +69,7 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 - **「寫出」以原始設定為準**：managed 明寫 `failIfUnavailable: false` 會覆寫使用者的 `true`；蛇形鍵名（如 `allow_unsandboxed_commands`）與 camelCase 結果相同。
 - **專案層放寬的鎖定**：專案層（`.claude/settings.json`、`.claude/settings.local.json`、`ommd.*`）預設可以放寬。當有效的 `sandbox.enabled` 為 `true`，且 managed 或 `--settings` 明確寫出 `allowUnsandboxedCommands: false` 時，專案層的下列內容會被忽略：`enabled`、`failIfUnavailable: false`、`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains`、`network.proxy`、`allowAllUnixSockets: true`，以及 `permissions.allow` 中的 `SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)`。專案層的 `denyRead`、`denyWrite` 照常生效。只寫在使用者設定檔的 `allowUnsandboxedCommands: false` 不會鎖定。
 - **`disallowedTools` 各層聯集**：任一層禁用，該工具就禁用；managed 寫 `[]` 不會解除使用者或專案的禁用。
+- **`skills`、`context`、`checkpoint` 逐鍵合併（v0.12.0 起，尚未出版）**：managed 只覆寫它寫出的單一鍵，下層同一段的其他鍵保留。`skills.auto_load`、`context.autocompact`、`context.autoCompactWindow`、`context.summary_length`、`context.preserve_remember`、`checkpoint.enabled`、`checkpoint.max_checkpoints`、`checkpoint.cleanup_period_days` 以 managed 為準；`skills.paths` 各層聯集去重，managed 寫空陣列不會清除下層。managed 明寫預設值也會蓋過下層；未寫出的鍵與 `null` 鍵皆不覆寫。
 - 以上不是安全邊界：沙箱只涵蓋 Bash 命令，本節所述的合併規則只決定設定如何疊加。
 
 ### `auto-mode reset`：只動使用者層設定檔
@@ -195,7 +196,7 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 
 ## 互動模式的 markdown 顯示
 
-> v0.11.0 起。
+> v0.11.0 起。標有「v0.12.0」的行為自 v0.12.0 起，尚未出版。
 
 互動模式把助手回覆的 markdown 轉成終端樣式：
 
@@ -204,13 +205,15 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 | `# 標題` | 粗體、斜體加底線；二級以下只有粗體 |
 | `**粗體**`、`*斜體*` | 粗體、斜體 |
 | `` `程式碼` `` | 程式碼色 |
-| `[文字](網址)`、`![替代文字](網址)` | `文字 (網址)` |
+| `[文字](網址)`、`![替代文字](網址)` | `文字 (網址)`。連結文字等於省略 `http://`、`https://` 或 `mailto:` 的網址時只顯示一次；圖片、大小寫不同、其他協定照舊（v0.12.0） |
 | `www.` 開頭的網址 | 前面補上 `http://` |
 | `&nbsp;` | 空白 |
 | 清單 | `- ` 或 `1. `。編號清單的第二層用 `a.`、第三層用 `i.`，更深用數字；下一層對齊上一層的內容 |
 | `> 引用` | `▎ ` 開頭的斜體 |
-| 程式碼區塊 | 只顯示內容。長的行折行顯示，Tab 顯示為空白；要取得原文請用 `/copy` |
+| 程式碼區塊 | 只顯示內容。長的行折行顯示，Tab 停在 8 的倍數，表格與 HTML 區塊也是（v0.12.0）；要取得原文請用 `/copy` |
 | 表格 | 以框線繪製，每欄至少三格寬。太寬時先在儲存格內折行，仍放不下就逐列列出 `欄名: 內容` |
+
+v0.12.0 起，段落保留行首的半形空白；文字只在空白處換列，超過整列寬度的文字才會切開，因此沒有空白的長段中文仍逐字換列。
 
 下列內容原樣顯示：`~~文字~~`、`---`、HTML 標籤、`&nbsp;` 以外的 HTML 實體、工作清單的 `[ ]` 與 `[x]`、註腳、`[文字][參照]`，以及沒有配對的符號，例如 `2 * 3`、`a_b_c`。
 
@@ -313,6 +316,13 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - `0` 關閉自動壓縮；視窗已滿時會出現明確提示而非靜默失敗。
 
 這兩項提示均不印出對話內容本身，只說明移除的則數與約略 token 數。
+
+## 模型重試環境變數（D-108）
+
+未啟用 `CLAUDE_CODE_RETRY_WATCHDOG` 的預設重試模式下，529 過載與串流 `overloaded_error` 的退避可用下列環境變數調整；其他錯誤（429、503 等）不受影響，抖動、重試次數與 `Retry-After` 規則不變。無效值（非純數字或超出合法範圍）視為未設定，採預設值，並在 stderr 印一行含變數名、實際值與合法範圍的警告，不截斷、不影響結束碼。
+
+- `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS`：預設 500 ms，合法 500～32000 ms。第 n 次重試基準為 `base × 2^(n-1)`，再封頂至上限。
+- `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS`：預設 32000 ms，合法 32000～300000 ms。退避的封頂上限。
 
 ## git 唯讀命令免詢問（v0.12.0 起，尚未出版）
 

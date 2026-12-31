@@ -3,7 +3,7 @@
 //!
 //! 所有花費數字為本機估算（list price × data residency 1.1×，非帳單依據）。
 
-use crate::model_pricing::{ModelPricing, PriceRule};
+use crate::model_pricing::{ModelPricing, PriceRule, Rates};
 
 /// Data residency 費率（REQ-081 Session 區塊：1.1×）。
 pub const DATA_RESIDENCY_FACTOR: f64 = 1.1;
@@ -108,7 +108,7 @@ pub fn normalize_model(model: &str) -> String {
 }
 
 /// 價格表用的名稱：去掉供應商前綴與 `@…`、`:…`、`[1m]`、`-v1`、`-latest`、日期等後綴，版號一律用 `-`。
-fn table_key(model: &str) -> String {
+pub(crate) fn table_key(model: &str) -> String {
     let norm = normalize_model(model);
     let name = norm.rsplit("anthropic.").next().unwrap_or(&norm); // Bedrock：`us.anthropic.claude-…`
     let name = name.split(['@', ':', '[']).next().unwrap_or(name);
@@ -157,27 +157,42 @@ fn tokens_cost(usage: &ModelUsage, price: &ModelPrice) -> f64 {
 
 /// 依 managed settings `modelPricing` 解析單一模型的花費：
 /// 回傳 `(花費, 是否採用組織費率)`；無 list price 也無組織費率時回傳 `None`。
+/// `overrides` 的單價照寫的值使用，不加計 [`DATA_RESIDENCY_FACTOR`]（FR-081-08）。
 pub fn model_cost(model: &str, usage: &ModelUsage, pricing: &ModelPricing) -> Option<(f64, bool)> {
-    effective_price(model, pricing).map(|(price, factor, managed)| (estimated_cost_usd(usage, price, factor), managed))
+    let (price, factor, managed) = effective_price(model, pricing)?;
+    let cost = match pricing.override_for(model) {
+        Some(_) => list_cost_usd(usage, &price) * factor,
+        None => estimated_cost_usd(usage, price, factor),
+    };
+    Some((cost, managed))
 }
 
 /// 模型適用的單價、倍率，以及是否採用組織費率；無 list price 也無組織費率時回傳 `None`。
 pub fn effective_price(model: &str, pricing: &ModelPricing) -> Option<(ModelPrice, f64, bool)> {
-    let list = model_price(model);
-    match pricing.rule_for(model) {
-        Some(PriceRule::Multiplier(f)) => list.map(|p| (p, f, true)),
-        Some(PriceRule::Rates(r)) => {
-            let p = ModelPrice {
-                input_per_million: r.input,
-                output_per_million: r.output,
-                cache_read_per_million: r.cache_read,
-                cache_write_per_million: r.cache_write,
-                cache_write_1h_per_million: r.cache_write,
-                long_prompt: None,
-            };
-            Some((p, 1.0, true))
-        }
-        None => list.map(|p| (p, 1.0, false)),
+    let multiplier = pricing.multiplier.unwrap_or(1.0);
+    if let Some(row) = pricing.override_for(model) {
+        let long_prompt = row.long_prompt.map(|long| Box::new(long.into()));
+        return Some((ModelPrice { long_prompt, ..row.rates.into() }, multiplier, true));
+    }
+    let rule = pricing.rule_for(model);
+    // 自訂供應商的模型：只採用以完整名稱設定的絕對費率（Rates）。
+    // 不查內建價格表，不套用 `*`，也不套用倍率（沒有可相乘的單價）。
+    if pricing.is_custom(model) {
+        return match rule {
+            Some(PriceRule::Rates(rates)) => Some((rates.into(), 1.0, true)),
+            _ => None,
+        };
+    }
+    match rule {
+        Some(PriceRule::Multiplier(f)) => model_price(model).map(|p| (p, f, true)),
+        Some(PriceRule::Rates(rates)) => Some((rates.into(), 1.0, true)),
+        None => model_price(model).map(|p| (p, multiplier, pricing.multiplier.is_some())),
+    }
+}
+
+impl From<Rates> for ModelPrice {
+    fn from(rates: Rates) -> Self {
+        price([rates.input, rates.output, rates.cache_read, rates.cache_write_5m, rates.cache_write_1h])
     }
 }
 

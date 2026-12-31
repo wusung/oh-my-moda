@@ -48,6 +48,13 @@ pub struct Loaded {
     pub problems: Vec<Problem>,
 }
 
+/// 解析一份行內的事件表（代理定義的 `hooks`）。`Err` 表示整份不可用。
+pub fn load_table(source: &str, table: &Map<String, Value>) -> Result<Loaded, Problem> {
+    let mut loader = Loader { root: PathBuf::new(), files: Vec::new(), seen: Vec::new(), out: Loaded::default() };
+    loader.table(source, table)?;
+    Ok(loader.out)
+}
+
 /// 載入外掛目錄 `root` 的 hook。`Err` 表示整個外掛不載入。
 pub fn load(root: &Path) -> Result<Loaded, Problem> {
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
@@ -166,7 +173,8 @@ impl Loader {
                 self.skip(source, format!("hooks.{name} 不是 Claude Code 的事件名稱"));
                 continue;
             }
-            // FR-311-13：不支援的事件只警告，不執行。守門事件（PermissionRequest）仍須驗證格式，錯誤時整個外掛不載入。
+            // FR-311-13：不支援的事件只警告，不執行。PermissionRequest 現在已由執行端觸發；
+            // 格式錯誤的守門事件（PreToolUse、PermissionRequest）使整個外掛不載入。
             let unsupported = !hook_events::is_supported(event);
             if unsupported && !GUARD_EVENTS.contains(&event.as_str()) {
                 self.skip(source, format!("hooks.{name} 目前不支援，不執行"));
@@ -180,7 +188,7 @@ impl Loader {
                 self.group(source, event, g + 1, group)?;
             }
             if unsupported {
-                // 驗證通過的守門事件不保留（執行端不會觸發），只警告。
+                // 驗證通過的不支援事件不保留（執行端不會觸發），只警告。
                 self.out.hooks.retain(|h| h.event != *event);
                 self.skip(source, format!("hooks.{name} 目前不支援，不執行"));
             }

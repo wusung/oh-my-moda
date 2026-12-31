@@ -99,7 +99,7 @@ fn other_errors_skip_only_the_failing_entry() {
             {"hooks": "nope"},
         ],
         "NoSuchEvent": [{"hooks": [{"command": "x"}]}],
-        "SessionStart": [{"hooks": [{"command": "kept"}]}],
+        "SessionEnd": [{"hooks": [{"command": "kept"}]}],
         "UserPromptSubmit": "nope",
     }})
     .to_string();
@@ -107,7 +107,7 @@ fn other_errors_skip_only_the_failing_entry() {
     let (tmp, root) = plugin(&[("hooks/hooks.json", hooks), ("plugin.json", manifest)]);
     std::fs::write(tmp.path().join("escape.json"), stop("escaped")).unwrap();
     let loaded = load(&root).unwrap();
-    // SessionStart 目前不支援（FR-311-13）：略過並警告，不執行；Stop 照常載入。
+    // SessionEnd 同樣不支援（FR-311-13）：略過並警告，不執行；Stop 照常載入。
     assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|ok"]);
     assert_eq!(loaded.problems.len(), 7, "{:?}", loaded.problems);
     assert!(loaded.problems.iter().all(|p| p.skipped));
@@ -173,9 +173,9 @@ fn unknown_type_fails_guard_events_and_skips_others() {
     assert!(loaded.problems.iter().any(|p| p.reason.contains("Unknown hook type")), "{:?}", loaded.problems);
 }
 
-/// 格式正確的 PermissionRequest（不支援的守門事件）：只警告不保留；同檔的 Stop 照常載入（SA-348 lead 補測）。
+/// 格式正確的 PermissionRequest（現在支援的事件）：與 Stop 同樣載入，沒有警告。
 #[test]
-fn well_formed_permission_request_is_warned_and_dropped() {
+fn permission_request_loads_without_warning() {
     let hooks = json!({"hooks": {
         "PermissionRequest": [{"hooks": [{"command": "p"}]}],
         "Stop": [{"hooks": [{"command": "s"}]}],
@@ -183,9 +183,11 @@ fn well_formed_permission_request_is_warned_and_dropped() {
     .to_string();
     let (_tmp, root) = plugin(&[("hooks/hooks.json", hooks)]);
     let loaded = load(&root).unwrap();
-    assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|s"]);
-    assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
-    assert!(loaded.problems[0].reason.contains("目前不支援"), "{:?}", loaded.problems);
+    assert_eq!(
+        list(&loaded),
+        ["hooks/hooks.json|PermissionRequest|*|p", "hooks/hooks.json|Stop|*|s"]
+    );
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
 }
 
 #[test]

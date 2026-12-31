@@ -76,6 +76,22 @@ impl Fx {
     }
 }
 
+/// NotebookEdit 僅檢查 `notebook_path`，`path` 欄位不生效（SA-188）。
+#[test]
+fn notebookedit_only_uses_notebook_path() {
+    let fx = Fx::new();
+    let protected = fx.at("home/proj/conf/ommd.json");
+    assert!(matches!(
+        fx.check("NotebookEdit", json!({ "notebook_path": protected.to_str().unwrap() })),
+        Some(Hit::ProtectedWrite(_))
+    ));
+    assert_eq!(
+        fx.check("NotebookEdit", json!({ "path": protected.to_str().unwrap() })),
+        None,
+        "path 欄位對 NotebookEdit 不應生效"
+    );
+}
+
 /// 清單逐項：目錄在任一層、檔名在最後一層；大小寫不同也算，相似名稱不算。
 #[test]
 fn every_listed_name_is_protected() {

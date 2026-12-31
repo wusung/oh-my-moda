@@ -3,25 +3,35 @@
 //! 全部 hook 執行完才合併。只採用整個 stdout 是一個 JSON 物件、欄位型別正確的輸出。
 use super::decision::parse_stdout_json;
 use super::failure::display_name;
-use super::{HookOutcome, Hooks, format_hook_failure, missing_script, non_empty, timeout_detail};
+use super::{
+    HookOutcome, HookPaths, Hooks, format_hook_failure, missing_script, non_empty, timeout_detail,
+};
 use oh_my_moda_config::settings::HookCommand;
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
-const EVENT: &str = "Stop";
+/// 事件名稱：子代理的結束為 `SubagentStop`，主會話為 `Stop`。
+fn event(input: &StopInput) -> &'static str {
+    if input.paths.agent.is_some() {
+        "SubagentStop"
+    } else {
+        "Stop"
+    }
+}
 
-/// Stop hook 收到的內容。
+/// Stop / SubagentStop hook 收到的內容。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StopInput<'a> {
     pub session_id: &'a str,
     pub cwd: &'a str,
-    pub scratchpad_dir: Option<&'a Path>,
+    pub paths: HookPaths<'a>,
     /// 本回合已因 Stop hook 繼續過。
     pub active: bool,
     /// 模型剛才的回答。
     pub last_message: &'a str,
+    /// 子代理的紀錄檔；主會話沒有（省略）。
+    pub agent_transcript: Option<&'a Path>,
 }
 
 /// 合併後的結果，依設定順序排列。
@@ -56,24 +66,26 @@ struct Verdict {
 }
 
 impl Hooks {
-    /// 執行全部 Stop hook 並合併結果；不套用 matcher。
+    /// 執行全部 Stop/SubagentStop hook 並合併結果；SubagentStop 對子代理類型套用 matcher。
     pub async fn run_stop(&self, input: StopInput<'_>) -> StopOutcome {
+        let event = event(&input);
+        let target = input.paths.agent.map(|(_, kind)| kind).unwrap_or("");
         let mut context = json!({
-            "hook_event_name": EVENT,
+            "hook_event_name": event,
             "session_id": input.session_id,
             "cwd": input.cwd,
             "stop_hook_active": input.active,
             "last_assistant_message": input.last_message,
         });
-        // REQ-197-06(a)：Stop 同樣帶 `scratchpad_dir`（OQ-6 已裁決：Stop 一併帶）。
-        if let Some(dir) = input.scratchpad_dir {
-            context["scratchpad_dir"] = json!(dir.to_string_lossy());
+        input.paths.add_to(&mut context);
+        if let Some(path) = input.agent_transcript {
+            context["agent_transcript_path"] = json!(path.to_string_lossy());
         }
         let mut merged = StopOutcome::default();
-        for matched in self.matching_hooks(EVENT, "") {
-            let outcome = self.run_handler(EVENT, &matched, &context, self.heartbeat_enabled).await;
-            let verdict = judge(outcome, matched.plugin.is_some());
-            for warning in warnings(input.session_id, &matched.hook, &verdict) {
+        for matched in self.matching_hooks(event, target) {
+            let outcome = self.run_handler(event, &matched, &context, self.heartbeat_enabled).await;
+            let verdict = judge(event, outcome, matched.plugin.is_some());
+            for warning in warnings(input.session_id, event, &matched.hook, &verdict) {
                 eprintln!("{warning}");
             }
             let StopOutcome { end, stop_reason, reasons, contexts, system_messages } = verdict.outcome;
@@ -87,10 +99,10 @@ impl Hooks {
     }
 }
 
-fn judge(outcome: HookOutcome, from_plugin: bool) -> Verdict {
+fn judge(event: &str, outcome: HookOutcome, from_plugin: bool) -> Verdict {
     let (stdout, exit2, failure) = match outcome {
         HookOutcome::Success { stdout } => (stdout, None, None),
-        HookOutcome::Exit2 { stdout, stderr } if missing_script::is_missing_script(EVENT, from_plugin, &stdout, &stderr) => {
+        HookOutcome::Exit2 { stdout, stderr } if missing_script::is_missing_script(event, from_plugin, &stdout, &stderr) => {
             return failed(Some(2), stderr);
         }
         HookOutcome::Exit2 { stdout, stderr } => (stdout, Some(stderr), None),
@@ -99,14 +111,14 @@ fn judge(outcome: HookOutcome, from_plugin: bool) -> Verdict {
         HookOutcome::Failed { code, stderr } => return failed(code, stderr),
         HookOutcome::TimedOut(limit) => return failed(None, timeout_detail(limit)),
     };
-    let (mut outcome, problem) = match parse(EVENT, &stdout) {
+    let (mut outcome, problem) = match parse(event, &stdout) {
         Ok(outcome) => (outcome, None),
         Err(problem) => (StopOutcome::default(), Some(format!("(invalid output): {problem}"))),
     };
     if let Some(stderr) = exit2 {
         let reason = non_empty(stderr);
         if reason.is_some() || outcome.reasons.is_empty() {
-            outcome.reasons.insert(0, reason.unwrap_or_else(|| "blocked by Stop hook (exit 2)".to_string()));
+            outcome.reasons.insert(0, reason.unwrap_or_else(|| format!("blocked by {event} hook (exit 2)")));
         }
     }
     // 合法的判定在其他結束碼時照樣採用，不算失敗。
@@ -122,11 +134,15 @@ fn failed(code: Option<i32>, stderr: String) -> Verdict {
 }
 
 /// 要印給使用者的警告；夾雜文字的警告每個 hook 每個會話只有一次。
-fn warnings(session_id: &str, hook: &HookCommand, verdict: &Verdict) -> Vec<String> {
-    let mut out: Vec<String> = verdict.failure.iter().map(|f| format!("warning: Stop hook failed {f}; ignoring")).collect();
+fn warnings(session_id: &str, event: &str, hook: &HookCommand, verdict: &Verdict) -> Vec<String> {
+    let mut out: Vec<String> = verdict
+        .failure
+        .iter()
+        .map(|f| format!("warning: {event} hook failed {f}; ignoring"))
+        .collect();
     if verdict.mixed_block {
         let text = format!(
-            "warning: Stop hook [{}]: the output is not a single JSON object; its \"block\" decision is ignored",
+            "warning: {event} hook [{}]: the output is not a single JSON object; its \"block\" decision is ignored",
             display_name(hook)
         );
         if first_time(session_id, hook, &text) {
@@ -136,11 +152,21 @@ fn warnings(session_id: &str, hook: &HookCommand, verdict: &Verdict) -> Vec<Stri
     out
 }
 
+/// 清單中沒有相等項目時才加入，回傳是否新加入。以 `PartialEq` 比對，
+/// 不把未遮蔽的內容另外組成字串當鍵。
+pub(super) fn insert_new<T: PartialEq>(list: &mut Vec<T>, item: T) -> bool {
+    if list.iter().any(|x| x == &item) {
+        return false;
+    }
+    list.push(item);
+    true
+}
+
 /// 這個 hook 在這個會話中是否第一次出現這則警告。
 pub(super) fn first_time(session_id: &str, hook: &HookCommand, text: &str) -> bool {
-    static WARNED: Mutex<Option<HashSet<(String, String)>>> = Mutex::new(None);
+    static WARNED: Mutex<Option<Vec<(String, HookCommand, String)>>> = Mutex::new(None);
     let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
-    warned.get_or_insert_with(HashSet::new).insert((session_id.to_string(), format!("{hook:?} {text}")))
+    insert_new(warned.get_or_insert_with(Vec::new), (session_id.to_string(), hook.clone(), text.to_string()))
 }
 
 /// 純文字沒有判定；`Err` 為欄位型別錯誤的原因，整份輸出無效。工具執行後的事件（`post_tool.rs`）共用。

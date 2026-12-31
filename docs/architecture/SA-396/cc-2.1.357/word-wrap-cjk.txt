@@ -1,0 +1,11 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- 'ab 你好嗎你好嗎你好嗎你好嗎你好嗎'  cursor=(1,10) hidden=True
+❯ ab 你好嗎你好嗎你好嗎你好
+  嗎你好嗎   <反白欄 [10]>
+--- '\x1b[H'  cursor=(1,2) hidden=True
+❯ ab 你好嗎你好嗎你好嗎你好
+  嗎你好嗎   <反白欄 [2, 3]>
+--- '\x1b[F'  cursor=(1,10) hidden=True
+❯ ab 你好嗎你好嗎你好嗎你好
+  嗎你好嗎   <反白欄 [10]>

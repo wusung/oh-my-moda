@@ -124,7 +124,7 @@ fn local_commands_answer_and_the_run_goes_on() {
         assert!(answer.contains(expected), "{command}：{answer}");
     }
     let errors: Vec<_> = done.of("result").iter().map(|r| r["is_error"] == true).collect();
-    assert_eq!(errors, [false, false, false, true, false]);
+    assert_eq!(errors, [false; 5]);
 
     let done = host.run(&["--disable-slash-commands"], &user("/usage"));
     assert_eq!((done.code, done.answers()), (Some(0), vec!["/usage isn't available in this environment.".to_string()]));

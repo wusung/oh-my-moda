@@ -1,6 +1,7 @@
 //! 自動壓縮（REQ-310 FR-310-04～10、裁決 2、3、8、9、11、13）：在執行中的迴圈裡檢查、摘要、換掉 `messages`。
 //! 呼叫點：回合開始（`start_user_turn` 之前）與回合中途（工具結果寫入之後、`push_mid_turn_messages` 之前）。
-//! 沒有 `history_recorder` 的迴圈（子代理）略過。
+//! 子代理有自己的 `HistoryRecorder`（`subagent::transcript::recorded`），對話不進主對話；
+//! 僅主對話顯示壓縮標籤與事件（見 `progress`、`emit_compact_event`）。
 
 use super::AgenticLoop;
 use crate::compact::auto::{self, Verdict};
@@ -15,6 +16,10 @@ use std::time::Instant;
 #[derive(Debug, Default)]
 pub(crate) struct AutoCompactTurn {
     thrash: auto::ThrashGuard,
+    /// 本回合已顯示過的 hook 訊息，避免重複顯示。
+    pub(super) notes: Vec<String>,
+    /// `PreCompact` hook 純文字輸出要併入下一次摘要的指示。
+    pub(super) instructions: Option<String>,
 }
 
 impl AutoCompactTurn {
@@ -27,10 +32,19 @@ impl AutoCompactTurn {
     pub(super) fn thrashing(&mut self) -> bool {
         self.thrash.on_threshold() == Verdict::Thrashing
     }
+
+    /// 記錄本回合已顯示過的 hook 訊息；首次出現時記錄並回 true，之後同樣文字回 false。
+    pub(super) fn first_note(&mut self, text: &str) -> bool {
+        if self.notes.iter().any(|n| n == text) {
+            return false;
+        }
+        self.notes.push(text.to_string());
+        true
+    }
 }
 
 /// 自動壓縮是否開啟：`DISABLE_AUTO_COMPACT`、`DISABLE_COMPACT`（兩者都關，FR-310-10）與頂層 `autoCompactEnabled: false` 都會關閉。
-pub(super) fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     let env_off = ["DISABLE_AUTO_COMPACT", "DISABLE_COMPACT"].iter().any(|name| {
         oh_my_moda_config::env::lookup_env(name).is_some_and(|v| crate::unchecked_action::is_truthy(Some(&v)))
     });
@@ -75,17 +89,36 @@ impl AgenticLoop {
         if measured.actual < auto::threshold(eff) {
             return Ok(());
         }
-        if self.auto_turn.thrash.on_threshold() == Verdict::Thrashing {
-            anyhow::bail!("{}", auto::THRASH_MESSAGE);
-        }
 
         let budget = SummaryBudget::new(window, base, measured.scale());
         // 手動與既有自動壓縮都不保留尾端（keep = 0），行為不變。
         // 回合開始：新訊息還沒寫入紀錄。中斷時 future 被丟棄，標記會留著，由中斷處理決定訊息的去向（FR-310-25）。
         recorder.set_compacting_at_start(!mid_turn);
-        let result = self.auto_compact_with_entries(messages, entries, 0, mid_turn, budget, Vec::new()).await;
+        let result = self.compact_unless_blocked(messages, entries, mid_turn, budget).await;
         recorder.set_compacting_at_start(false);
         result
+    }
+
+    /// 先執行 `PreCompact` hook；被擋下時保留完整歷史，照常送出主請求。
+    async fn compact_unless_blocked(
+        &mut self,
+        messages: &mut Vec<Generation>,
+        entries: Vec<HistoryEntry>,
+        mid_turn: bool,
+        budget: SummaryBudget,
+    ) -> Result<(), anyhow::Error> {
+        match self.pre_compact("auto", None).await {
+            Ok(instructions) => self.auto_turn.instructions = instructions,
+            Err(message) => {
+                self.note_compact_hook(&message);
+                return Ok(());
+            }
+        }
+        if self.auto_turn.thrashing() {
+            anyhow::bail!(auto::THRASH_MESSAGE);
+        }
+        // 手動與既有自動壓縮都不保留尾端（keep = 0），行為不變。
+        self.auto_compact_with_entries(messages, entries, 0, mid_turn, budget, Vec::new()).await
     }
 
     /// 共用壓縮步驟（replay 供自動壓縮與超限重送呼叫）。
@@ -111,8 +144,10 @@ impl AgenticLoop {
         let summarize_end = entries.len().saturating_sub(keep);
         let summarize_entries: Vec<HistoryEntry> = entries.into_iter().take(summarize_end).collect();
         let spinner = crate::tool_render::Spinner::start(self.tool_events_visible(), crate::tool_render::COMPACTING_LABEL);
-        let progress = crate::stream_status::compacting();
-        let result = compact::summarize(summarize_entries, None, &budget, self).await;
+        // 子代理不呼叫共用的壓縮標籤，避免與主對話混在一起。
+        let progress = (!self.is_subagent).then(crate::stream_status::compacting);
+        let instructions = self.auto_turn.instructions.take();
+        let result = compact::summarize(summarize_entries, instructions.as_deref(), &budget, self).await;
         drop(progress);
         if let Some(spinner) = spinner {
             spinner.stop().await;
@@ -124,7 +159,17 @@ impl AgenticLoop {
                 return Err(failure(e));
             }
         };
-        let done = match commit_summary(&recorder, &summary, pre_tokens, started, "auto", mid_turn, keep) {
+        let carried = self.carried(&recorder, budget.window);
+        let done = match commit_summary(
+            &recorder,
+            &summary,
+            pre_tokens,
+            started,
+            "auto",
+            mid_turn,
+            keep,
+            carried.clone(),
+        ) {
             Ok(done) => done,
             Err(e) => {
                 self.emit_compact_event(events::result(&session_id, false));
@@ -140,6 +185,9 @@ impl AgenticLoop {
         }
         messages.push(HistoryEntry::Injected { text: done.text.clone() }.to_generation());
         messages.extend(preserved);
+        if let Some(c) = &carried {
+            messages.push(HistoryEntry::Injected { text: c.clone() }.to_generation());
+        }
         self.emit_compact_event(events::result(&session_id, true));
         self.emit_compact_event(events::boundary(&session_id, "auto", done.pre_tokens, done.post_tokens, done.duration_ms));
         self.emit_compact_event(events::summary(&session_id, &summary.text));
@@ -160,10 +208,17 @@ impl AgenticLoop {
         Ok(())
     }
 
-    /// stream-json 事件（只在有 `event_sink` 時送出）。
+    /// stream-json 事件（只在有 `event_sink` 時送出）。子代理不送事件，否則
+    /// 使用 `--forward-subagent-text` 時子代理的 `compact_boundary` 會被當成主對話的。
     fn emit_compact_event(&mut self, event: serde_json::Value) {
+        if self.is_subagent {
+            return;
+        }
         if let Some(sink) = self.event_sink.as_mut() {
             sink(event);
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

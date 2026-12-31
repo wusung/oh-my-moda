@@ -1,13 +1,17 @@
 use crate::*;
 use crate::args::Args;
 use oh_my_moda_agent::repo_git;
+use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
+use oh_my_moda_config::settings::resolve_provider;
 use oh_my_moda_model::traits::Model;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod betas;
 pub(crate) mod config_file; // REQ-022：`--config`
 pub(crate) mod custom_headers;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
@@ -112,9 +116,12 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
 /// D-052: outside strict mode, servers from the local／project／user scopes are
 /// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
+/// D-080: the returned refusals map records configured-but-refused servers and
+/// why (`denied`/`disabled`/`unapproved`), so `check_server` can tell them apart
+/// from truly unconfigured servers.
 /// D-179: a broken settings file may hide deny rules, so the list is then empty
 /// and no `.mcp.json` approval is asked or recorded.
-pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
+pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
     let denied = match oh_my_moda_config::denied_mcp::DeniedMcpServers::load() {
         Ok(denied) => denied,
@@ -124,11 +131,20 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
         }
     };
     let blocked = crate::commands::mcp::broken_settings::blocks_session(args, &denied);
+    let mut refusals = McpRefusals::new();
     let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
             Ok(_) if blocked => McpConfig::empty(),
             Ok(cfg) => {
-                let cfg = denied.filter_mcp_config(cfg);
+                let mut kept = BTreeMap::new();
+                for (name, server) in cfg.servers {
+                    if denied.hide_and_log(&name, server.expanded()) {
+                        refusals.insert(name, RefusalReason::Denied);
+                    } else {
+                        kept.insert(name, server);
+                    }
+                }
+                let cfg = McpConfig { servers: kept };
                 let names = cfg.server_names().join(", ");
                 if args.strict_mcp_config {
                     eprintln!(
@@ -154,10 +170,15 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
         }
     };
     if blocked || args.strict_mcp_config {
-        return flag;
+        return (flag, refusals);
     }
-    let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
-    crate::commands::mcp::session_load::merge_flag(scoped, flag)
+    let (scoped, scoped_refusals) =
+        crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
+    refusals.extend(scoped_refusals);
+    let merged = crate::commands::mcp::session_load::merge_flag(scoped, flag);
+    // Fix 4：只保留確實沒進入允許清單的伺服器於 refusals（避免同名 --mcp-config 條目載入後仍記為拒絕）。
+    refusals.retain(|name, _| merged.get(name).is_none());
+    (merged, refusals)
 }
 
 /// D-052: interactive sessions ask about unapproved `.mcp.json` servers; `-p` skips
@@ -216,6 +237,9 @@ pub(crate) fn collect_startup_warnings(
     warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
+    // REQ-323 FR-323-40：每個供應商的額外標頭在啟動時就以 ExtraHeaders 驗證，
+    // 無效的標頭會讓該供應商停用（於 stderr 警告，不含標頭值）。
+    warnings.extend(oh_my_moda_agent::model_access::header_validation_warnings(&settings));
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
     if let Err(msg) = oh_my_moda_cli::session::retention::startup(
         &report.sources,
@@ -258,10 +282,7 @@ pub(crate) fn collect_startup_warnings(
             warnings.push(format!("warning: {w}"));
         }
         if let Some(chain) = chain {
-            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
-                &chain,
-                &settings.model_policy,
-            );
+            let (kept, removed) = settings.filter_fallbacks(&chain);
             if removed > 0 {
                 warnings.push(format!(
                     "warning: fallbackModel：{removed} 個條目被模型政策移除"
@@ -300,8 +321,6 @@ pub(crate) fn load_settings(
 ) -> Settings {
     let (settings, mut warnings) =
         collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact, bare);
-    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
-    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     for line in &warnings {
         eprintln!("{line}");
     }
@@ -373,17 +392,56 @@ pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> Option<
     std::process::exit(1)
 }
 
+/// 當模型不在 moda 清單且名稱含 `/`，列出已定義的自訂供應商（依 id 排序，不含 `moda`）。
+/// 回傳 `None` 時不顯示此行。
+pub(crate) fn defined_providers_line(settings: &Settings) -> Option<String> {
+    let mut ids: Vec<String> = settings
+        .custom_provider_ids()
+        .into_iter()
+        .filter(|id| settings.disabled_reason(id).is_none())
+        .collect();
+    if ids.is_empty() {
+        return None;
+    }
+    Some(format!("Defined providers: {}", ids.join(", ")))
+}
+
+/// 模型不在端點清單時，說明 `modelOverrides` 把它換成哪個 ID；沒有對應時不印。
+pub(crate) fn print_override_note(settings: &Settings, name: &str) {
+    use oh_my_moda_agent::terminal_text::for_stderr;
+    let wire = settings.wire_model(name);
+    if wire != name {
+        eprintln!("note: '{}' is overridden to '{}' by modelOverrides", for_stderr(name), for_stderr(wire));
+    }
+}
+
 /// Fail-fast validation for an explicit `--model` flag: the requested model
 /// must appear in the endpoint's `/v1/models` list. Exits with code 1 and a
 /// stderr message (including the available list, or the fetch failure reason)
 /// otherwise. Error messages carry the endpoint host only, never credentials.
 pub(crate) async fn validate_model_override(settings: &Settings, requested: &str) {
-    let Some(name) = moda_name_or_exit(settings, requested) else { return };
+    let Some(name) = moda_name_or_exit(settings, requested) else {
+        // 自訂供應商：不查 moda 的 /models；檢查模型是否在供應商的 models 清單內，
+        // 不在則查詢供應商，清單沒有或查詢失敗就以結束碼 1 結束。
+        let target = match resolve_provider(settings, requested) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
+                std::process::exit(1);
+            }
+        };
+        if let Err(reason) = oh_my_moda_agent::model_access::check(settings, &target).await {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+            std::process::exit(1);
+        }
+        return;
+    };
     endpoint_trust::exit_if_blocked(settings);
     let probe = model_access::anthropic_or_setup_token(settings, name.clone());
+    let wire = settings.wire_model(&name);
     match probe.list_models().await {
         Ok(models) => {
-            if !models.iter().any(|m| m == &name) {
+            if !models.iter().any(|m| m == wire) {
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
                     oh_my_moda_agent::terminal_text::for_stderr(requested)
@@ -395,6 +453,12 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
                         eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
                     }
                 }
+                if requested.contains('/') {
+                    if let Some(line) = defined_providers_line(settings) {
+                        eprintln!("{}", line);
+                    }
+                }
+                print_override_note(settings, &name);
                 std::process::exit(1);
             }
         }
@@ -420,6 +484,8 @@ pub(crate) fn apply_config(args: &mut Args) {
             }
         }
     }
+    // SA-177：`opus` 等別名先展開，之後的政策、驗證與 modelOverrides 都用展開後的名稱。
+    args.model = args.model.take().map(|name| oh_my_moda_config::model_policy::resolve_alias_str(&name));
     apply_debug(args);
     oh_my_moda_config::settings_env::log_applied();
     oh_my_moda_config::path_rules::set_session_root(); // D-148：相對規則的起點

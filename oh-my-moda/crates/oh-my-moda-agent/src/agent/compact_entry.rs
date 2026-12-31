@@ -18,8 +18,11 @@ impl Agent {
             return Err(CompactError::Disabled);
         }
         let recorder = self.history_recorder.clone().ok_or(CompactError::NoMessages)?;
-        let started = Instant::now();
         let entries = recorder.snapshot();
+        if entries.is_empty() {
+            return Err(CompactError::NoMessages);
+        }
+        let started = Instant::now();
         let pre_tokens: u64 = entries.iter().map(entry_tokens).sum();
         let session_id = self.session_id.unwrap_or_else(Uuid::new_v4).to_string();
         let scratchpad = self.scratchpad_for_run(&session_id);
@@ -27,8 +30,15 @@ impl Agent {
         let window = self.model.context_window().await.map_or(ASSUMED_CONTEXT_WINDOW, u64::from);
         let base = loop_.compaction_base_tokens();
         let budget = SummaryBudget::new(window, base, auto::measure(&entries, 0, base).scale());
-        let summary = compact::summarize(entries, instructions, &budget, &mut loop_).await?;
-        let done = commit_summary(&recorder, &summary, pre_tokens, started, "manual", false, 0)?;
+        // 只供 hook 取得會話檔路徑；摘要請求不經過紀錄器。
+        loop_.history_recorder = Some(recorder.clone());
+        let extra = loop_.pre_compact("manual", instructions).await.map_err(CompactError::Blocked)?;
+        loop_.history_recorder = None;
+        let instructions = [instructions.map(str::to_string), extra].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+        let instructions = (!instructions.is_empty()).then_some(instructions);
+        let summary = compact::summarize(entries, instructions.as_deref(), &budget, &mut loop_).await?;
+        let carried = loop_.carried(&recorder, window);
+        let done = commit_summary(&recorder, &summary, pre_tokens, started, "manual", false, 0, carried)?;
         Ok(CompactOutcome {
             summary: summary.text,
             pre_tokens: done.pre_tokens,

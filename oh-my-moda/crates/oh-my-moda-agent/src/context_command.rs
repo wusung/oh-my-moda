@@ -473,7 +473,7 @@ mod tests;
 pub fn known_context_window(agent: &Agent) -> Option<u64> {
     let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
     let endpoint = agent.model.endpoint()?;
-    oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window.map(u64::from)
+    oh_my_moda_model::model_limits::cached_limits(endpoint, agent.settings.wire_model(&model_id)).context_window.map(u64::from)
 }
 
 /// `ommd context` (REQ-080): visualize context window usage of the most recent
@@ -486,8 +486,8 @@ pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>>
 }
 
 /// 互動 `/context`：以目前對話與目前模型計算（D-124：`/clear` 後不得算到前一段對話）。
-pub(crate) fn agent_context_output(agent: &Agent, all: bool) -> String {
-    let entries = agent.history_recorder.as_ref().map_or_else(load_recent_history, |rec| rec.snapshot());
+pub fn agent_context_output(agent: &Agent, all: bool) -> String {
+    let entries = agent.history_recorder.as_ref().map(|rec| rec.snapshot()).unwrap_or_default();
     let memory = load_session(agent.bare, &agent.settings).files;
     context_output(entries, &memory, all, known_context_window(agent))
 }

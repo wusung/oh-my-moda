@@ -2,6 +2,7 @@ use crate::anthropic::KeyResolver;
 use crate::client_timeouts::ClientTimeouts;
 use crate::error::{HttpStatusError, endpoint_host};
 use crate::max_tokens::resolve_max_tokens;
+use crate::model_overrides::ModelOverrides;
 use crate::retry::{Attempt, AttemptError, Retrier, RetryPolicy, RetryTimer};
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
 use async_trait::async_trait;
@@ -62,6 +63,7 @@ pub struct ModaModel {
     key_resolver: Option<KeyResolver>,
     /// D-064：未設定時為 `None`（不再寫死 `"moda"`）；送請求前回錯。
     model: Option<String>,
+    overrides: ModelOverrides,
     timeouts: ClientTimeouts,
     retry: Retrier,
 }
@@ -87,6 +89,7 @@ impl ModaModel {
             api_key,
             key_resolver: None,
             model: None,
+            overrides: ModelOverrides::default(),
             timeouts,
             retry: Retrier::from_env(),
         }
@@ -107,6 +110,12 @@ impl ModaModel {
     /// 指定重試的等待與亂數來源（測試用假時鐘）。
     pub fn with_retry_timer(mut self, timer: std::sync::Arc<dyn RetryTimer>) -> Self {
         self.retry.timer = timer;
+        self
+    }
+
+    /// 模型名稱與送出 ID 的對應（REQ-177），同 `AnthropicModel::with_model_overrides`。
+    pub fn with_model_overrides(mut self, overrides: ModelOverrides) -> Self {
+        self.overrides = overrides;
         self
     }
 
@@ -170,8 +179,9 @@ impl Model for ModaModel {
     ) -> Result<Generation, anyhow::Error> {
         let api_key = self.get_api_key()?;
         let model = self.model.as_deref().ok_or_else(|| {
-            anyhow::anyhow!("no model configured: set OMMD_MODEL, settings model.name, or --model")
+            anyhow::anyhow!("no model configured: set OMMD_MODEL, settings \"model\": \"<模型名稱>\", or --model")
         })?;
+        let model = self.overrides.wire_for_request(model);
 
         let messages = messages::prompt_messages(prompt);
 
@@ -248,7 +258,8 @@ impl Model for ModaModel {
 
     async fn context_window(&self) -> Option<u32> {
         let key = self.get_api_key().ok()?; // endpoint 未受信任時不送請求（D-113），由主請求回報
-        crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), self.model.as_deref()?).await.context_window
+        let model = self.overrides.wire(self.model.as_deref()?);
+        crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), model).await.context_window
     }
 }
 

@@ -77,6 +77,13 @@ impl AgenticLoop {
             let most = if base > conversation { "the system prompt and tools" } else { "the conversation itself" };
             bail!("Prompt is too long · nothing to compact: most of the request is {most}");
         };
+        match self.pre_compact("auto", None).await {
+            Ok(instructions) => self.auto_turn.instructions = instructions,
+            Err(message) => {
+                self.note_compact_hook(&message);
+                bail!("Prompt is too long");
+            }
+        }
         if self.auto_turn.thrashing() {
             bail!(auto::THRASH_MESSAGE);
         }
@@ -87,8 +94,12 @@ impl AgenticLoop {
         self.auto_compact_with_entries(messages, entries, keep, mid_turn, budget, preserved).await
     }
 
-    /// 自動壓縮關閉時的訊息（FR-310-10）。
+    /// 自動壓縮關閉時的訊息（FR-310-10）。子代理一律 `Prompt is too long`（`/clear`
+    /// 對子代理沒有意義，且子代理不主導主對話的壓縮決策）。
     fn disabled_text(&self) -> &'static str {
+        if self.is_subagent {
+            return "Prompt is too long";
+        }
         if self.settings.permissions.headless {
             "Prompt is too long"
         } else if crate::compact::disabled() {

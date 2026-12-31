@@ -4,6 +4,7 @@
 //! 寫入會話紀錄與套用壓縮由 `HistoryRecorder` 負責；此模組不碰檔案。
 
 pub mod auto;
+pub(crate) mod carry;
 pub mod commit;
 pub mod events;
 mod prompt;
@@ -54,6 +55,8 @@ pub enum CompactError {
     Interrupted,
     /// `DISABLE_COMPACT`：`/compact` 不送請求（REQ-310 FR-310-10、AC-310-21）。
     Disabled,
+    /// `PreCompact` hook 擋下；內容為要顯示的完整訊息。
+    Blocked(String),
 }
 
 impl std::fmt::Display for CompactError {
@@ -66,6 +69,7 @@ impl std::fmt::Display for CompactError {
             }
             CompactError::Interrupted => write!(f, "Compaction interrupted"),
             CompactError::Disabled => write!(f, "/compact isn't available in this environment."),
+            CompactError::Blocked(message) => write!(f, "{message}"),
         }
     }
 }

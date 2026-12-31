@@ -1,58 +1,44 @@
 **Task ID:** SA-318
-**PR:** #1039 https://github.com/wusung/oh-my-moda/pull/1039
-**分支：** SA-318-swe-20262696
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-318-swe-20262696
-**Head：** 3c8dfbd670106ad300fd7dab2ab547fa24ad48e7
-**標題：** 只能互動使用的斜線指令在 -p 顯示不可用，不再送給模型
-**開立：** task_pr.py 2026-12-30 16:48:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1080 https://github.com/wusung/oh-my-moda/pull/1080
+**分支：** SA-318-swe-20262752
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-318-swe-20262752
+**Head：** e599f5ab8106f25b5bcc3dbdbf7d643c73d1040f
+**標題：** -p 展開技能與自訂命令
+**開立：** task_pr.py 2026-12-31 15:01:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-318
-分支: SA-318-swe-20262696
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-318-swe-20262696
-交接單與審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-318-swe-20262696.md
+**Task ID:** SA-318
+**分支:** SA-318-swe-20262752
+
+第 3 批（REQ-296 FR-296-04、AC-296-06、AC-296-10）。
 
 ## 問題
 
-只能在互動模式使用的斜線指令（例如 `/help`、`/plan`），以 `ommd -p` 執行時會被當成一般文字送給模型。Claude Code 會印出「不可用」並結束。
-
-## 行為變更（REQ-296 第 1 批）
-
-- 19 個內建指令在 `-p` 印出 `/<名稱> isn't available in this environment.`，結束碼 0，不執行指令，也不送模型請求。`json`、`stream-json` 的 `result` 是同一句，`is_error` 為 `false`。
-- Claude Code 有而 ommd 尚未提供的指令（例如 `/memory`、`/hooks`）也一樣；有同名的自訂命令或技能時以使用者的為準。
-- `text`、`json` 在檢查模型與金鑰之前就回覆；端點尚未受信任時也能使用。
-- 斜線前有空白或不認得的名稱，照舊當成一般訊息送出，並保留前面的空白。
-
-**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用（PM 裁決 OQ-1），請改在互動模式執行。`/usage`、`/cost`、`/stats` 在 `-p` 照常使用。
+`ommd -p "/<技能或自訂命令>"` 把原文送給模型，技能內容沒有送出；互動模式則會展開。
 
 ## 改動
 
-- `slash_commands/registry`：新增 `PrintKind::Unavailable` 與尚未提供的指令清單。
-- `commands/default/print_unavailable.rs` 取代 `print_disabled.rs`，`--disable-slash-commands` 也由它處理；刪除 `print_permissions.rs`。
-- `setup/endpoint_trust.rs`、`piped_prompt.rs`：以原文判斷是否為指令。
-- 既有測試：`sa013_`、`d015_` 的 `/permissions` 斷言改在互動模式執行，內容不變；`sa027_`、`sa100_`、`d114_` 更新為新行為。
-- `docs/usage.md`、`docs/notes/swe/SA-318.md`。
+- `-p`（含 `--input-format stream-json` 的每則訊息與代理的 `initialPrompt`）展開開頭的技能與自訂命令後送出，與互動模式共用同一份展開程式。
+- `UserPromptSubmit` hook 收到原文；被擋下時不執行內嵌命令。
+- 內嵌命令沒有獲准或執行失敗時不送出，結束碼 1。
+- `user-invocable: false` 的技能只印說明，不送模型，結束碼 0。
+- `--disable-slash-commands`、`--safe-mode` 時照舊送原文。
 
-## 不在本次範圍
+**不相容變更：** 開頭的技能或自訂命令以前是原文送給模型，現在展開後送出。
 
-REQ-296 後續批次：其餘指令在 `-p` 的本機執行、技能與自訂命令展開。
+## 測試
 
-## 測試（GitHub Actions）
+Commit `e599f5ab8`：
 
-| 範圍 | commit | 結果 |
-|---|---|---|
-| `oh-my-moda-agent --lib` | `7e07bfd0d`（之後沒有改 agent） | 1376 過，0 失敗（run 52711405281） |
-| `oh-my-moda-cli --lib` | `3c8dfbd67` | 301 過，0 失敗，3 略過（run 52714711767） |
-| `sa027_` | `3c8dfbd67` | 4 過，0 失敗（run 52714014837） |
-| `sa031_` | `3c8dfbd67` | 27 過，0 失敗（run 52714391108） |
-| `sa318_` | `40a0c0424` | 10 過，0 失敗（run 52711818436） |
-| `sa013_` | `40a0c0424` | 9 過，0 失敗（run 52712080832） |
-| `d015_` | `40a0c0424` | 5 過，0 失敗（run 52712429976） |
-| `sa100_` | `40a0c0424` | 5 過，0 失敗（run 52712782273） |
-| `d114_` | `40a0c0424` | 63 過，0 失敗（run 52713079633） |
+- oh-my-moda-cli `sa318_`：38 項通過（run 52918487102）
+- oh-my-moda-agent `--lib`：1627 項通過（run 52918749896）
+- oh-my-moda-cli `sa331_`：12 項通過（run 52919036612）
+- oh-my-moda-cli `sa346_prompt`：37 項通過（run 52919279777）
+- oh-my-moda-cli `sa031_`：27 項通過（run 52919567286）
+- oh-my-moda-cli `sa035_`：55 項通過（run 52919803867）
 
-`40a0c0424` 與 `3c8dfbd67` 只差 `sa027_` 的一個斷言。過程中的失敗：`oh-my-moda-agent --lib` 在 `172b7c63d` 失敗 1 項（run 52710947475），`sa027_` 在 `40a0c0424` 失敗 1 項（run 52713405213）；兩者都是舊測試仍預期 `/permissions`、`/usage-credits` 可用，已更新。
+既有測試只改 `sa318_print_unavailable.rs` 的 `unsupported_names_yield_to_user_definitions`：同名自訂的 `/memory`、`/init` 由「送原文」改為「送展開後的內容」。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**已合入：** PR #1039 370190a12312f75a9221b40b80fe3915c42a170c（pr_merge.py）
+**已合入：** PR #1080 cde31137092377a20b1a85a9d1f7c55504e6fb26（pr_merge.py）

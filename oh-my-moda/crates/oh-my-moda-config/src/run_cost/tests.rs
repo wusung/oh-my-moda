@@ -33,7 +33,7 @@ fn unknown_model_uses_the_default_price() {
 #[test]
 fn price_sources_in_order() {
     let usage = ModelUsage { input_tokens: M, ..Default::default() };
-    let rates = pricing(json!({"claude-opus-5-6": {"input": 7, "output": 9}}));
+    let rates = pricing(json!({"claude-opus-5-6": {"input": 7, "output": 9, "cacheRead": 0, "cacheWrite": 0}}));
     assert_cost(run_cost_usd("claude-opus-5-6", &usage, &rates), 7.0, CostBasis::Managed);
     let half = pricing(json!(0.5));
     assert_cost(run_cost_usd("claude-opus-4-5", &usage, &half), 2.5, CostBasis::Managed);
@@ -50,4 +50,15 @@ fn long_prompt_requests_use_their_own_price() {
     usage.add_request(&ModelUsage { input_tokens: 200_000, ..Default::default() });
     let expected = 0.1 * 0.10 + 0.2 * 0.50;
     assert_cost(run_cost_usd("claude-haiku-5-5", &usage, &ModelPricing::default()), expected, CostBasis::List);
+}
+
+/// FR-081-08：`-p` 也採用 Claude Code 格式；沒有單價的模型仍用預設價，不套用 `multiplier`。
+#[test]
+fn claude_code_format_is_used() {
+    let usage = ModelUsage { input_tokens: M, ..Default::default() };
+    let row = json!({"input": 2.4, "output": 12, "cacheRead": 0.24, "cacheWrite5m": 3, "cacheWrite1h": 4.8});
+    let rates = pricing(json!({"multiplier": 0.5, "overrides": {"claude-sonnet-4-6": row}}));
+    assert_cost(run_cost_usd("claude-sonnet-4-6", &usage, &rates), 1.2, CostBasis::Managed);
+    assert_cost(run_cost_usd("claude-opus-4-5", &usage, &rates), 2.5, CostBasis::Managed);
+    assert_cost(run_cost_usd("some-unknown-model", &usage, &rates), 4.0, CostBasis::Unknown);
 }

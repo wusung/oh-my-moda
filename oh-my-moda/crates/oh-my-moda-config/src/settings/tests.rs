@@ -670,12 +670,12 @@ fn fail_closed_parse_failure_yields_no_allow_effect() {
 
 // ===== REQ-175：模型選擇治理測試 =====
 
-use crate::model_policy::{filter_fallback_chain, MatchMode, ModelPolicy};
+use crate::model_policy::{MatchMode, ModelPolicy};
 
 /// 隔離環境載入：可同時提供 managed 層與 file 層；OMMD_MODEL 與
 /// ANTHROPIC_DEFAULT_*_MODEL 於 load 期間清除（避免外部環境別名相等污染判定）。
 /// 注意：還原後斷言階段看得到外部環境，斷言不得依賴這些變數的值。
-fn load_policy_isolated(
+pub(super) fn load_policy_isolated(
     file_content: Option<&str>,
     managed_content: Option<&str>,
 ) -> (SettingsReport, PathBuf) {
@@ -905,20 +905,18 @@ fn req175_denied_default_blocked_even_without_enforce() {
 
 #[test]
 fn req175_fallback_chain_filtering() {
-    // FR-175-10：剔除清單外／被 deny 條目，回傳剩餘與剔除數
-    let p = policy(Some(vec!["a", "b"]), &[], MatchMode::Prefix, false);
-    let (kept, removed) = filter_fallback_chain(
-        &["a".to_string(), "b".to_string(), "c".to_string()],
-        &p,
-    );
+    // FR-175-10：剔除清單外／被 deny 條目，回傳剩餘與剔除數（透過 Settings::filter_fallbacks）。
+    let mut s = Settings::default();
+    s.model_policy = policy(Some(vec!["a", "b"]), &[], MatchMode::Prefix, false);
+    let (kept, removed) = s.filter_fallbacks(&["a".to_string(), "b".to_string(), "c".to_string()]);
     assert_eq!(kept, vec!["a".to_string(), "b".to_string()]);
     assert_eq!(removed, 1);
-    let (kept, removed) = filter_fallback_chain(&["x".to_string()], &p);
+    let (kept, removed) = s.filter_fallbacks(&["x".to_string()]);
     assert!(kept.is_empty());
     assert_eq!(removed, 1);
-    let denied = policy(Some(vec!["a", "b"]), &["a"], MatchMode::Prefix, false);
-    let (kept, removed) =
-        filter_fallback_chain(&["a".to_string(), "b".to_string()], &denied);
+    let mut denied = Settings::default();
+    denied.model_policy = policy(Some(vec!["a", "b"]), &["a"], MatchMode::Prefix, false);
+    let (kept, removed) = denied.filter_fallbacks(&["a".to_string(), "b".to_string()]);
     assert_eq!(kept, vec!["b".to_string()]);
     assert_eq!(removed, 1);
 }
@@ -1122,8 +1120,9 @@ fn req175_enforce_reroutes_default_and_warns() {
 fn req175_enforce_all_denied_blocks_startup() {
     // AC-175-15／FR-175-05(d)／FR-175-07：清單全部被 deny → 啟動失敗訊息（含清單與被 deny 者）
     let (report, base) = load_policy_isolated(
-        Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#),
-        Some(r#"{"deniedModels": ["haiku"]}"#),
+        Some(r#"{"availableModels": ["haiku"]}"#),
+        // D-168：managed 層有其他鍵時，enforce 只看 managed 層。
+        Some(r#"{"enforceAvailableModels": true, "deniedModels": ["haiku"]}"#),
     );
     let err = report
         .settings

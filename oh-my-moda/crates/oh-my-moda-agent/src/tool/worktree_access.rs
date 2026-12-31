@@ -17,6 +17,7 @@ mod bash_targets;
 
 use bash_targets::Target;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::tool_names::path_key;
 use location::quoted;
 use repo::{Main, Repo, Worktrees};
 use serde_json::Value;
@@ -140,8 +141,9 @@ fn write_denial(path: &Path, file_tool: bool) -> Option<Denial> {
 /// 使 `blockWritesOutsideWorkingDirectories` 對 Bash 寫入生效（FR-189-04/09）。
 pub fn tool_main_path(tool_name: &str, args: &Value) -> Option<PathBuf> {
     match tool_name {
-        "read" | "write" | "edit" => {
-            args.get("path").and_then(Value::as_str).map(PathBuf::from)
+        "read" | "write" | "edit" | "NotebookEdit" => {
+            let key = path_key(tool_name);
+            args.get(key).and_then(Value::as_str).map(PathBuf::from)
         }
         "bash" => {
             let Some(cmd) = args.get("command").and_then(Value::as_str) else {
@@ -190,7 +192,7 @@ fn is_write_command(cmd: &str) -> bool {
 /// 判斷工具呼叫是否為寫入操作。
 pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
     match tool_name {
-        "write" | "edit" => true,
+        "write" | "edit" | "NotebookEdit" => true,
         "bash" => args
             .get("command")
             .and_then(|v| v.as_str())

@@ -20,9 +20,9 @@ fn assert_rejected(schema: Value, reason: &str) {
 fn sent(schema: Value, arguments: Value) -> Vec<(String, String)> {
     let headers = ToolHeaders::default();
     let mut page = json!({"tools": [{"name": "t", "inputSchema": schema}]});
-    assert_eq!(headers.accept_page(&mut page), []);
+    assert_eq!(headers.accept_page("tools", &mut page), []);
     let body = json!({"method": "tools/call", "params": {"name": "t", "arguments": arguments}});
-    let sent = headers.for_request(&body).into_iter();
+    let sent = headers.for_request(&["tools/call"], &body).into_iter();
     sent.map(|(name, value)| (name.to_string(), value.to_str().unwrap().to_string())).collect()
 }
 
@@ -125,17 +125,17 @@ fn pages_are_merged_and_invalid_tools_removed() {
     let tool = |name: &str, header: &str| json!({"name": name, "inputSchema": named(json!(header))});
     let count = |name: &str| {
         let body = json!({"method": "tools/call", "params": {"name": name, "arguments": {"a": "v"}}});
-        headers.for_request(&body).len()
+        headers.for_request(&["tools/call"], &body).len()
     };
     let mut first = json!({"tools": [tool("one", "A"), tool("bad", "a b")]});
-    let rejected = headers.accept_page(&mut first);
+    let rejected = headers.accept_page("tools", &mut first);
     assert_eq!((rejected.len(), rejected[0].0.as_str()), (1, "bad"));
     assert_eq!(first, json!({"tools": [tool("one", "A")]}));
-    assert_eq!(headers.accept_page(&mut json!({"tools": [tool("two", "B")]})), []);
+    assert_eq!(headers.accept_page("tools", &mut json!({"tools": [tool("two", "B")]})), []);
     assert_eq!((count("one"), count("two"), count("bad")), (1, 1, 0));
     // 重新列出時，標註已取消的工具不再加標頭。
-    headers.accept_page(&mut json!({"tools": [{"name": "one", "inputSchema": {"type": "object"}}]}));
+    headers.accept_page("tools", &mut json!({"tools": [{"name": "one", "inputSchema": {"type": "object"}}]}));
     assert_eq!((count("one"), count("two")), (0, 1));
     let read = json!({"method": "prompts/get", "params": {"name": "two", "arguments": {"a": "v"}}});
-    assert_eq!(headers.for_request(&read), []);
+    assert_eq!(headers.for_request(&["tools/call"], &read), []);
 }

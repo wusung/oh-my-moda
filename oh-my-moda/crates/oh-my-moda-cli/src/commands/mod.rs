@@ -20,6 +20,7 @@ pub(crate) mod install;
 pub(crate) mod instance;
 pub(crate) mod keybindings;
 pub(crate) mod kill;
+pub(crate) mod list_models;
 pub(crate) mod logs;
 pub(crate) mod mcp;
 pub(crate) mod memory;

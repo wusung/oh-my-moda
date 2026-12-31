@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
+use super::super::redacted;
 
 /// 預設供應商 id（與 `credentials::DEFAULT_PROVIDER` 相同）。
 pub const DEFAULT_PROVIDER: &str = "moda";
@@ -17,8 +18,9 @@ pub const MAX_PROVIDER_ID_LEN: usize = 64;
 /// 第 2 期保留給訂閱型供應商，使用者自行定義時視為無效（FR-323-02、FR-323-06）。
 pub const RESERVED_PROVIDER_IDS: &[&str] = &["chatgpt", "github-copilot"];
 
-/// 第 1 期唯一認得的 `api` 協定值；未設時預設為 chat-completions（FR-323-01）。
+/// 認得的 `api` 協定值；`api` 未設時，由主機決定：`api.openai.com` 用 `responses`，其他用 `chat-completions`（FR-323-32）。
 pub const API_CHAT_COMPLETIONS: &str = "chat-completions";
+pub const API_RESPONSES: &str = "responses";
 
 /// 驗證供應商 id 格式（FR-323-02）：小寫英數、`-`、`_`、`.`，以英數開頭，
 /// 最長 64 字元；保留 id 不得由使用者定義。
@@ -140,7 +142,7 @@ impl fmt::Debug for ProviderSettings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ProviderSettings")
             .field("api_key", &"<secret>")
-            .field("base_url", &self.base_url)
+            .field("base_url", &redacted::url(&self.base_url))
             .field("name", &self.name)
             .field("env", &self.env)
             .field("api", &self.api)

@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat_completions::protocol::Protocol;
 
 #[test]
 fn default_max_tokens_field_is_max_tokens() {
@@ -31,6 +32,8 @@ fn config_debug_lists_names_not_values() {
         effort: Some("high".into()),
         effort_levels: vec!["low".into(), "high".into()],
         key_source: Some("env".into()),
+        protocol: Protocol::default(),
+        reasoning_summary: false,
     };
     let debug = format!("{cfg:?}");
     assert!(debug.contains("x-team"), "Debug 應列出標頭名稱：{debug}");

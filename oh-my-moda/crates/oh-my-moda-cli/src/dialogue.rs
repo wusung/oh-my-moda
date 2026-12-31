@@ -101,8 +101,16 @@ pub(crate) fn progress(line: &str, depth: ColorDepth) -> String {
     format!("{}{}", paint(Color::Accent, verb, depth), paint(Color::Muted, detail, depth))
 }
 
+/// 在對話區印出中斷列，並與下一則訊息空一列；逐行輸出的提示符前已有空白列，不再多印。
+pub fn show_interrupted(text: &str) {
+    println!("{}", interrupted(text, depth()));
+    if crate::bottom_bar::active() {
+        println!();
+    }
+}
+
 /// 中斷列。
-pub fn interrupted(text: &str, depth: ColorDepth) -> String {
+fn interrupted(text: &str, depth: ColorDepth) -> String {
     Style { italic: true, foreground: Some(Color::Muted), ..Style::default() }.paint(text, depth)
 }
 

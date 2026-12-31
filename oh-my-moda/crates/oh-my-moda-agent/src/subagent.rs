@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 use rand::Rng;
 use uuid::Uuid;
 use anyhow::{Result, Error};
+use crate::subagent::agent_hooks::AgentHooks;
+use crate::subagent::mcp_servers::AgentMcp;
 use crate::subagent::startup::Instructions;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
@@ -11,13 +13,17 @@ use std::io::Write;
 
 mod active;
 pub(crate) mod builtin;
+pub mod agent_hooks;
 pub mod definitions;
 pub mod files;
+pub mod mcp_servers;
+pub(crate) mod mcp_run;
 pub(crate) mod agent_mode;
 pub(crate) mod preload;
 pub mod session_agent;
 pub mod startup;
 pub(crate) mod tool_filter;
+pub(crate) mod transcript;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
 /// Represents the isolation mode for a subagent.
@@ -89,6 +95,12 @@ pub struct AgentType {
     /// 由 repo 內的代理檔定義（專案層，含 `--add-dir`）；`model` 不能更換供應商（FR-323-09）。
     #[serde(skip)]
     pub from_repo: bool,
+    /// 代理定義的 `mcpServers`（FR-332-13、14）。
+    #[serde(skip)]
+    pub mcp: AgentMcp,
+    /// 代理定義的 `hooks`（SA-392：FR-332-20、21）。`Stop` 不會被保留。
+    #[serde(skip)]
+    pub hooks: AgentHooks,
 }
 
 /// Status of a subagent.
