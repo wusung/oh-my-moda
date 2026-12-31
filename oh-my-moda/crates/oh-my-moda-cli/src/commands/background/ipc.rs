@@ -19,10 +19,12 @@
 //! 多個客戶端可同時連線，畫面同步；任一客戶端都可輸入。
 
 use super::store::BackgroundSessionStore;
+use super::trust::{link, LinkKind};
 use serde::{Deserialize, Serialize};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::OwnedWriteHalf;
@@ -66,7 +68,7 @@ pub(crate) struct BgIpc {
     pub tx: broadcast::Sender<IpcMsg>,
     /// 從客戶端接收訊息的通道（背景行程的 agent loop 讀取此處取得 prompt／核准回答）。
     pub rx: TokioMutex<mpsc::UnboundedReceiver<IpcMsg>>,
-    /// 是否為背景工作階段行程（由 `OMMD_BG_WORKER` 環境變數判定）。
+    /// 是否為背景工作階段行程（由啟動時 `take_link()` 讀入的 `LINK` 判定；環境變數已移除）。
     pub is_background: bool,
 }
 
@@ -77,7 +79,7 @@ impl BgIpc {
         let ipc = Self {
             tx: evt_tx.clone(),
             rx: TokioMutex::new(cmd_rx),
-            is_background: std::env::var("OMMD_BG_WORKER").is_ok(),
+            is_background: link(LinkKind::Worker).is_some(),
         };
         (ipc, cmd_tx, evt_tx)
     }
@@ -117,7 +119,8 @@ impl BgIpc {
 
 /// 背景行程的 IPC 伺服器：監聽 Unix Domain Socket，接受多條連線，將收到的
 /// 客戶端訊息轉送到 `cmd_tx`（供背景行程的 agent loop 讀取），並將背景行程
-/// 的 `evt_rx` 訊息廣播給所有客戶端。
+/// 的 `evt_rx` 訊息廣播給所有客戶端。（僅 Unix；Windows 無此端點。）
+#[cfg(unix)]
 pub(crate) struct IpcServer {
     /// Socket 路徑。
     path: PathBuf,
@@ -129,6 +132,7 @@ pub(crate) struct IpcServer {
     evt_rx: TokioMutex<broadcast::Receiver<IpcMsg>>,
 }
 
+#[cfg(unix)]
 impl IpcServer {
     /// 建立伺服器並綁定 socket。`store` 用於決定 socket 所在目錄（與記錄
     /// 檔案同目錄，目錄已為 0700）。
@@ -144,6 +148,7 @@ impl IpcServer {
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).map_err(|e| format!("cannot bind IPC socket {path:?}: {e}"))?;
         // 端點檔案權限 0600（FR-036-20）。
+        #[cfg(unix)]
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
         Ok(Self { path, listener, cmd_tx, evt_rx: TokioMutex::new(evt_rx) })
     }
@@ -170,8 +175,8 @@ impl IpcServer {
                     let mut reader = BufReader::new(read_half);
                     // 客戶端訊息 → agent loop（使用 read 端）。
                     task::spawn(async move {
-                        let mut local_line = String::new();
                         loop {
+                            let mut local_line = String::new();
                             match reader.read_line(&mut local_line).await {
                                 Ok(0) => break,
                                 Ok(_) => {
@@ -212,11 +217,13 @@ impl IpcServer {
     }
 }
 
-/// 附加至背景工作階段的客戶端：連到 Unix Domain Socket，與背景行程交換訊息。
+/// 附加至背景工作階段的客戶端：連到 Unix Domain Socket，與背景行程交換訊息。（僅 Unix）
+#[cfg(unix)]
 pub(crate) struct IpcClient {
     path: PathBuf,
 }
 
+#[cfg(unix)]
 impl IpcClient {
     pub(crate) fn new(path: &Path) -> Self {
         Self { path: path.to_path_buf() }
@@ -363,7 +370,7 @@ mod tests {
         let (_evt_tx, evt_rx) = broadcast::channel::<IpcMsg>(16);
         let server = IpcServer::bind(&store, "abc12345", cmd_tx, evt_rx).expect("bind");
         assert!(server.path().starts_with(dir.path()));
-        assert!(server.path().extension().map_or(false, |e| e == IPC_SUFFIX));
+        assert!(server.path().file_name().and_then(|n| n.to_str()).map_or(false, |n| n.ends_with(IPC_SUFFIX)));
     }
 }
 

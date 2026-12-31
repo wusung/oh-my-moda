@@ -2,8 +2,8 @@ use crate::*;
 use crate::commands::background::{trust, BackgroundSessionRecord, BackgroundSessionStore};
 use oh_my_moda_agent::terminal_text::TerminalFilter;
 use std::io::{IsTerminal, Read, Write};
+#[cfg(unix)]
 use std::path::Path;
-use std::time::Duration;
 
 /// `ommd attach <id|name>` — open a background session in this terminal
 /// (REQ-104 FR-104-02 / AC-104-02): show its output so far, then connect to the
@@ -21,33 +21,49 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     if confirmed && let Err(e) = trust::save(store, &session.id, level, &trust_folder) {
         eprintln!("Warning: could not update the background session record: {e}");
     }
+    // 印出目前日誌一次，不跟隨：跟隨會在行程常駐（running / idle / waiting）時不返回，
+    // 阻塞後續的 IPC 連線（FR-036-14：行程仍在時 attach 須連到同一個行程）。
     if let Some(path) = session.log_path.as_deref() {
-        follow_log(path, || session.is_alive(), &session.short_id);
+        if let Ok(mut file) = std::fs::File::open(path) {
+            let mut chunk = Vec::new();
+            let _ = file.read_to_end(&mut chunk);
+            let mut stdout = std::io::stdout();
+            let mut filter = stdout.is_terminal().then(TerminalFilter::default);
+            if let Some(filter) = &mut filter {
+                chunk = filter.push_bytes(&chunk).into_bytes();
+            }
+            let _ = stdout.write_all(&chunk);
+            let _ = stdout.flush();
+        }
     }
+
     // 連到背景行程的 IPC 端點（同一個行程，不另開 --resume 行程，FR-036-14）。
     // 僅在行程仍在運行時才嘗試 IPC；已結束則退化到 --resume（REQ-104）。
+    // Windows 無 Unix Domain Socket：一律以 --resume 與同一個對話續接。
     let latest = store.find(&session.id).unwrap_or(session);
-    let is_running = latest.status == "running" && latest.is_alive();
-    let Some(ipc_path) = latest.ipc_path.as_deref().filter(|_| is_running) else {
-        // 工作階段已結束（或從未有 IPC 端點）：依 REQ-104 既有做法以同一個對話重新啟動（FR-036-14）。
-        let Some(conversation_id) = latest.conversation_id.as_deref() else {
-            eprintln!(
-                "Error: background session \"{id}\" has no IPC endpoint and no conversation to resume (started without --bg?)."
-            );
-            std::process::exit(1);
-        };
-        resume_conversation(&id, conversation_id, &latest);
-    };
-
-    // IPC 連線需要終端機（FR-036-14：沒有終端機而行程仍在時，結束碼 1）。
-    if !std::io::stdin().is_terminal() {
-        eprintln!("Error: attach needs a terminal. To see the output, use: ommd logs {id}");
-        std::process::exit(1);
+    #[cfg(unix)]
+    if latest.status == "running" && latest.is_alive() {
+        if let Some(ipc_path) = latest.ipc_path.as_deref() {
+            // IPC 連線需要終端機（FR-036-14：沒有終端機而行程仍在時，結束碼 1）。
+            if !std::io::stdin().is_terminal() {
+                eprintln!("Error: attach needs a terminal. To see the output, use: ommd logs {id}");
+                std::process::exit(1);
+            }
+            let client = crate::commands::background::ipc::IpcClient::new(Path::new(ipc_path));
+            let rt = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
+            let code = rt.block_on(client.run()).expect("attach IPC client");
+            std::process::exit(code);
+        }
     }
-    let client = crate::commands::background::ipc::IpcClient::new(Path::new(ipc_path));
-    let rt = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
-    let code = rt.block_on(client.run()).expect("attach IPC client");
-    std::process::exit(code);
+
+    // 工作階段已結束（或從未有 IPC 端點；Windows 無 IPC 端點）：依 REQ-104 既有做法以同一個對話重新啟動（FR-036-14）。
+    let Some(conversation_id) = latest.conversation_id.as_deref() else {
+        eprintln!(
+            "Error: background session \"{id}\" has no IPC endpoint and no conversation to resume (started without --bg?)."
+        );
+        std::process::exit(1);
+    };
+    resume_conversation(&id, conversation_id, &latest);
 }
 
 /// 工作階段已結束，依 REQ-104 以同一個對話重新啟動：執行 `ommd --resume <conversation_id>`，
@@ -68,31 +84,5 @@ fn resume_conversation(id: &str, conversation_id: &str, session: &BackgroundSess
             eprintln!("Error: cannot resume session {id}: {e}");
             std::process::exit(1);
         }
-    }
-}
-
-/// Print the log so far, then keep printing appended output while `alive()`.
-fn follow_log(path: &str, alive: impl Fn() -> bool, short_id: &str) {
-    let Ok(mut file) = std::fs::File::open(path) else { return };
-    let mut stdout = std::io::stdout();
-    let mut filter = stdout.is_terminal().then(TerminalFilter::default);
-    let mut announced = false;
-    loop {
-        let running = alive();
-        let mut chunk = Vec::new();
-        let _ = file.read_to_end(&mut chunk);
-        if let Some(filter) = &mut filter {
-            chunk = filter.push_bytes(&chunk).into_bytes();
-        }
-        let _ = stdout.write_all(&chunk);
-        let _ = stdout.flush();
-        if !running {
-            return;
-        }
-        if !announced {
-            eprintln!("[session {short_id} is still running; following its output (Ctrl-C detaches)]");
-            announced = true;
-        }
-        std::thread::sleep(Duration::from_millis(200));
     }
 }

@@ -1,7 +1,12 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
-use crate::commands::background::ipc::{BgIpc, IpcClient, IpcMsg, IpcServer};
+#[cfg(unix)]
+use crate::commands::background::ipc::BgIpc;
+#[cfg(unix)]
+use crate::commands::background::ipc::{IpcClient, IpcMsg, IpcServer};
+#[cfg(unix)]
 use crate::commands::background::BackgroundSessionStore;
+#[cfg(unix)]
 use crate::commands::background::trust::{self, LinkKind};
 use oh_my_moda_agent::denials::Denials;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
@@ -291,6 +296,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
             let trimmed = joined.trim();
             if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
         };
+        #[cfg(unix)]
         if args.background {
             // 背景工作階段（--bg）：無論有無 prompt，都進入常駐等待，從 IPC 讀取後續輸入（FR-036-11、25）。
             // 初始 prompt（若有）會在 background_run 中先執行，回合結束後進入 idle 等待下一個輸入。
@@ -517,6 +523,8 @@ fn resume_without_prompt(args: &mut Args, resolved_session: Option<Uuid>) {
 /// 背景工作階段常駐模式（--bg，FR-036-11）：建立 agent 與 IPC 伺服器，
 /// 從 `attach` 客戶端讀取 prompt 並運行 agent 循環，直到 stdin 關閉。
 /// 需要核准時透過 IPC 發送 approval_request 並等待客戶端回答（FR-036-12）。
+/// Windows 無 Unix Domain Socket：此分支不編譯（--bg 於 Windows 降為一般流程）。
+#[cfg(unix)]
 async fn background_run(
     args: Args,
     mcp_config: McpConfig,
