@@ -33,3 +33,5 @@
 - 不跑 `cargo test`、`cargo build`。會用到真實外部服務的 AC 寫「未測」。
 
 ## Reply
+
+- 2027-01-01 01:22 qa：D-254 實測 PASS（1 項未測），commit 9db722f73，已通知 pm。
