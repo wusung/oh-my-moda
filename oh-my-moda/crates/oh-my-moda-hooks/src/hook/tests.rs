@@ -441,8 +441,8 @@ fn agent_hooks_pass_the_checks_that_skip_unused_events() {
 #[test]
 fn agent_stop_hooks_run_as_subagent_stop() {
     let mut settings = Settings::default();
-    settings.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo agent-stop")]);
     let mut hooks = Hooks::new(settings);
+    hooks.set_agent(vec![("Stop".to_string(), hook_matcher("Read", "echo agent-stop"))]);
     let matched = hooks.matching_hooks("SubagentStop", "zt");
     assert_eq!(matched.len(), 1, "SubagentStop 應匹配代理的 Stop：1 個");
     assert_eq!(matched[0].hook.command, "echo agent-stop");
