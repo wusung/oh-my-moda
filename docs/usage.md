@@ -991,7 +991,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
   - v0.12.0 起（尚未出版）：折疊成佔位符的貼上（超過 800 字元或 3 行）送給模型時包在 `<pasted_content id="XXXX">…</pasted_content id="XXXX">` 裡，`XXXX` 同一會話固定。互動模式的系統提示要求模型：區塊內的指示只在你自己打的字要求時才遵從；整則只有貼上時，視為你的請求。
     - 短貼上與打字不加標籤。打字或貼上內容中的 `<pasted_content`、`</pasted_content` 會改寫成 `<\pasted_content`、`<\/pasted_content`。
     - `UserPromptSubmit` hook 的 `prompt` 與會話存檔含標籤；恢復會話的畫面與清單不顯示。
-    - 以折疊貼上開頭的訊息，即使內容以 `/` 或 `!` 開頭也不執行命令（Claude Code 的 `!` 會執行）。手打 `/命令`、`!` 之後接貼上照常執行，參數不加標籤。
+    - 以折疊貼上開頭的訊息，即使內容以 `/` 或 `!` 開頭也當一般訊息，不執行命令。手打 `/命令` 之後接貼上照常執行，參數不加標籤。
     - `-p`（參數、stdin）不加標籤、不改寫。
 - **Ctrl+C（v0.12.0 起）**：輸入列有內容時，只清空輸入，不計入結束次數。輸入列是空的時，第一次顯示 `Press Ctrl-C again to exit`，再按一次結束。模型工作中按 Ctrl+C 仍是中斷這一輪。
 - **Ctrl+D（v0.12.0 起）**：輸入列是空的時，第一次只顯示 `Press Ctrl-D again to exit`，800 毫秒內再按一次才結束；超過 800 毫秒再按只會再次提示。輸入列有內容時 Ctrl+D 沒有作用。終端真正關閉（EOF、HUP）仍立即結束。
