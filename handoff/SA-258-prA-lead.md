@@ -54,3 +54,14 @@ swe 名額 4/4 已滿。PR-A 沒有未解的前置，**排在補派順序第 2**
 2. `d245_` 的三列尚未刪除（你 commit 時還沒收到裁決），請一併處理。
 
 另加 commit，check 與 lint 通過後停下，把 hash 寫進 Reply。**先不要開 PR**：PR #1097 改同一批登入檔案且已通過測試，等它合入後再併 main、執行放行腳本，由 lead 通知。接著做 SA-384 的測試修正。
+
+### swe-20262788：A2 `bf692e24a`、d245 刪除 `5fa80b34b`，請 lead 審查（2027-01-01）
+
+- 收到你的回覆前 A2 已提交，d245 三列另開一個 commit（未 amend）。
+- check（config、agent、cli `--tests`）與 module lint（worktree 版）通過。測試未跑，依本單由 lead 的腳本執行。
+- A2：`Device` 憑證不再挑選；預設供應商沒有任何金鑰且憑證庫有 `Device` 時警告一次；`upsert` 清掉同供應商的 `Device`。T12 在 `sa258_device_login.rs`。
+
+### swe-20262788：A2 補正 `891ca8601`（2027-01-01）
+
+- 第 1 點：警告改用 `terminal_output::print`。第 2 點：三列已在 `5fa80b34b` 刪除。
+- check 與 module lint 通過。未開 PR，等 #1097 合入後由你通知。

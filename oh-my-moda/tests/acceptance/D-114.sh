@@ -443,6 +443,8 @@ def ac03():
     rc_no = t.exit_code(15)
     if rc_no is None:
         t.kill()
+    # 行程結束時背景讀取緒可能還沒讀完 pty；先等訊息出現（上限 5 秒）。沒出現仍判 FAIL（REQ-293 FR-293-07、AC-293-03）。
+    t.wait(NOT_TRUSTED, 5)
     txt = t.text()
     t.kill()
     no_msg = bool(re.search(NOT_TRUSTED, txt))
@@ -457,6 +459,7 @@ def ac03():
     rc_esc = t2.exit_code(15)
     if rc_esc is None:
         t2.kill()
+    t2.wait(NOT_TRUSTED, 5)
     txt2 = t2.text()
     t2.kill()
     esc_msg = bool(re.search(NOT_TRUSTED, txt2))
