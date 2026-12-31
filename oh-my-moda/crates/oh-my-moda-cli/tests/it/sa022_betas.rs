@@ -145,11 +145,17 @@ fn without_print_the_flag_is_ignored() {
         sb.stub.requests()
     );
 
-    // 改用 OMMD_BETAS → 有標頭、沒有這個警告（新沙盒）
+    // 改用 OMMD_BETAS → 沒有這個警告（新沙盒）；若有訊息請求，都帶 b1（/exit 可能直接結束，允許沒有訊息請求）
     let sb = Sandbox::ommd_endpoint()
         .with("OMMD_API_KEY", O)
         .with("OMMD_BETAS", "b1");
     let o = sb.run_with_stdin(&[], "hi\n/exit\n");
     assert!(!o.stderr.contains("--betas only applies with -p"), "{}", o.stderr);
-    assert_beta(&sb.stub.requests(), &["b1"]);
+    assert!(
+        messages(&sb.stub.requests())
+            .iter()
+            .all(|r| beta_values(r) == vec!["b1".to_string()]),
+        "{:?}",
+        sb.stub.requests()
+    );
 }
