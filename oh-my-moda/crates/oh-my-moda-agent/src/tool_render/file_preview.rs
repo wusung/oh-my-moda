@@ -16,6 +16,7 @@ use crate::approval_prompt::file_change::diff::{self, Change};
 use crate::approval_prompt::file_change::{CONTEXT, MAX_EXISTING, NO_NEWLINE, lines, read_regular};
 use crate::prompt_text::visible_inline;
 use crate::tool::edit;
+use oh_my_moda_config::tool_names::path_key;
 
 /// 新檔顯示幾行內容。
 const NEW_FILE_LINES: usize = 3;
@@ -42,9 +43,11 @@ impl FilePreview {
     /// 執行前取得的內容（只供 write/edit 用，含 `-p` 非終端）；顯示時與畫面共用同一份，不重複讀檔。
     pub(crate) fn capture(tool: &str, args: &Value) -> Option<Self> {
         let text = |key: &str| args.get(key).and_then(Value::as_str);
-        let raw = text("path").filter(|path| !path.is_empty())?;
+        let path_key = path_key(tool);
+        let raw = text(&path_key).filter(|raw| !raw.is_empty())?;
         let path = Path::new(raw);
-        let content = if tool == "write" {
+        let content = match tool {
+            "write" => {
             let new = text("content")?.to_string();
             match std::fs::metadata(path) {
                 Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Content::Created(new),
@@ -53,14 +56,21 @@ impl FilePreview {
                     None => Content::Overwritten(new),
                 },
             }
-        } else {
+        }
+        "edit" => {
             let replace_all = edit::replace_all(args).unwrap_or(false);
             match edit::plan(path, text("old_string")?, text("new_string")?, replace_all, |path| read_regular(path, MAX_EXISTING)) {
                 Ok(plan) => Content::Known { old: plan.before, new: plan.after },
                 Err(_) => Content::Edited,
             }
-        };
-        Some(Self { path: visible_inline(&shown_path(raw)), content })
+        }
+        "NotebookEdit" => match crate::tool::notebook_edit::plan::plan(path, args, |p| std::fs::read(p)) {
+            Ok(plan) => Content::Known { old: plan.before, new: plan.after },
+            Err(_) => Content::Edited,
+        },
+        _ => return None,
+    };
+    Some(Self { path: visible_inline(&shown_path(raw)), content })
     }
 
     /// 增刪行數（不送模型，僅寫會話紀錄與狀態列）。

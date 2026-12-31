@@ -12,6 +12,7 @@ use crate::prompt_text::{fold_rows, Row, INDENT};
 use crate::tool::edit;
 use diff::Change;
 use oh_my_moda_config::permission::resolve::resolve_path;
+use oh_my_moda_config::tool_names::path_key;
 use serde_json::{Map, Value};
 use std::fs::File;
 use std::io::{self, ErrorKind, Read};
@@ -48,13 +49,20 @@ impl FileChange {
     /// 不是 `write`、`edit`，或必要參數缺少、型別不對時回 `None`。`args` 的路徑是工具實際開啟的位置。
     pub fn read(tool: &str, args: &Value) -> Option<Self> {
         let text = |key: &str| args.get(key).and_then(Value::as_str);
-        let path = text("path").filter(|path| !path.is_empty())?;
+        let path_key = path_key(tool);
+        let path = text(&path_key).filter(|path| !path.is_empty())?;
         let (known, (action, content)): (&[&str], _) = match tool {
             "write" => (&["path", "content"], written(Path::new(path), text("content")?)),
             "edit" => {
                 let replace_all = edit::replace_all(args).unwrap_or(false);
                 let content = edited(Path::new(path), text("old_string")?, text("new_string")?, replace_all);
                 (&["path", "old_string", "new_string", "replace_all"], ("Edit file", content))
+            }
+            "NotebookEdit" => {
+                let plan = crate::tool::notebook_edit::plan::plan(Path::new(path), args, |p| std::fs::read(p))
+                    .ok()?;
+                let content = compare(plan.before, plan.after);
+                (&["notebook_path", "new_source"], ("Edit notebook", content))
             }
             _ => return None,
         };
