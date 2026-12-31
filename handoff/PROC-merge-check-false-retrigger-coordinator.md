@@ -16,3 +16,10 @@
 **建議（未實作、未測試）：** `_rust_commits` 改比兩端內容，例如 `git diff --quiet <old> <new> -- <RUST_SPEC>`；編譯結果只取決於合併後的內容。`_moved_since_ci` 若用同樣寫法一併檢查。
 
 ## Reply
+
+### Lead 複核（2027-01-01，讀碼，未執行）：原因成立，建議改用三點 diff
+
+- `_rust_commits` 有四個用途，直接改成 `git diff old new` 在 `gate` 會出錯：那裡的 `old` 是 PR 的 head，兩端內容一定因 PR 自己的改動而不同，每張 Rust PR 都會觸發檢查。
+- 建議：`git diff --quiet <old>...<new> -- <RUST_SPEC>`（三點，從共同祖先比到 `new`）。`old` 是 `new` 的祖先時等同比兩端內容；`old` 是 PR head 時只看 main 自分岔後的改動。回傳 0＝沒有、1＝有、其他＝失敗，失敗仍視為有改動。
+- 必要測試：落後分支、只改文件的 PR 合入 → 不重跑；真的改到 Rust 的合入 → 重跑；PR 只有自己改 Rust、main 沒有新的 Rust 改動 → 不檢查。
+- 影響：接下來約 20 張 task PR 會陸續等待合併，其中 10 張是安全修復，建議優先處理。
