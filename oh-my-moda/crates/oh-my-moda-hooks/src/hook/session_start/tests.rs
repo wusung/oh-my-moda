@@ -94,10 +94,14 @@ fn exit_2_is_always_failure_without_content() {
 
 #[test]
 fn block_and_continue_have_no_effect() {
-    for stdout in [r#"{"decision":"block","reason":"RB"}"#, r#"{"continue":false}"#, r#"{"decision":"block","systemMessage":"SYS"}"#] {
+    for stdout in [r#"{"decision":"block","reason":"RB"}"#, r#"{"continue":false}"#] {
         let got = one(exited(0, stdout), false);
         assert!(got.contexts.is_empty() && got.failures.is_empty() && got.system_messages.is_empty() && got.warnings.is_empty(), "{stdout}");
     }
+    // systemMessage 仍會送出，僅 decision/continue 的擋下動作沒作用。
+    let got = one(exited(0, r#"{"decision":"block","systemMessage":"SYS"}"#), false);
+    assert_eq!(got.system_messages, ["SYS".to_string()]);
+    assert!(got.contexts.is_empty() && got.failures.is_empty() && got.warnings.is_empty());
 }
 
 #[tokio::test]
