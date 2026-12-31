@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1164-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f68dd8f74b458e4dba742c8c3744319d97d44a40
+**Review：** PASS
+
+全單摘要：PR #1164（分支 D-382-swe-20262775，head f68dd8f74），10 個檔案，361 增／9 刪，全部讀完。改動將 ommd 內部執行的 git（含 gh／glab 內部呼叫，以及 plugin install 的 git clone）一律帶入 `-c core.fsmonitor=false -c core.hooksPath=/dev/null`，受信任與未受信任分支同樣套用；並以 `git config --get-regexp '^hook\.'` 讀取設定式 hook，逐一以 `hook.<名>.enabled=false`（名稱含 `=` 時用 `--config-env`）停用；使用者的 `GIT_CONFIG_*` 筆數保留，我們的覆寫接在後面；讀取設定回非 0/1 或找不到 git 時按既定規則不執行或回空清單。模型以 Bash 執行的 git 不經此路徑，不受影響。
+
+未發現可重現缺陷、未達成驗收條件、資安或資料遺失問題；無 crates/ 外 .rs、無衝突標記、無備份暫存檔、無 scripts／hooks／.claude／.github／AGENTS.md 變動。CI 證據：oh-my-moda-agent --lib 1737 項通過（run 53051770443）、d382_ 5 項通過（run 53051273991），皆為本 head。
+
+備註：
+- docs/usage.md:4849 被自動檢查標記為疑似憑證（private-key），但該行不在本 diff 變更範圍內（本 PR 僅動該檔 1715–1738 附近），屬既存文件內容，不阻本 PR 合併，建議另行處理。
+- 合併單所載 CI 僅涵蓋 agent --lib 與 d382_；d385_hooks.rs 四項整合測試未列出 CI 結果，在此頭未個別確認通過，屬資訊不足，不列為 FAIL。
+- restrict_tool 若 gh／glab 行程未綁定工作目錄，則讀不到該 repo 的設定式 hook 名稱，此時僅靠 core.hooksPath=/dev/null 兜底、`hook.<名>.command` 不會被逐一停用；屬合併單已列之已知限制，非本 PR 回歸。
