@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1095-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6a44e2e5e43da1e20d9195eaa6ff3a5d63648676
+**Review：** PASS
+
+SA-127（PR #1095）：逐項閱畢 checks.md、files.txt、PR.diff、SA-127 合併單與 REQ-118 需求文件；實作與 AC 全面相符。無法載入的 hook 僅移除自身並逐項以「managed settings 區段無法解析（fail-closed: 否）：<設定檔路徑>：hooks.<事件>.<群組>.hooks.<索引>.<欄位>：<原因>，此 hook 不載入」警告；其餘群組、同事件的其他群組、其他事件與 user/project 層 hook 皆不受影響，啟動不中止（測試皆斷言 exit code 0）；`-p` 與互動模式皆以 stderr 印出同一警告；訊息不含 command 全文與環境變數值（新增端到端測試以 SENTINEL-127 / ARG-127 哨兵斷言）；PreToolUse 錯誤時同檔 permissions 移除並標記 fail-closed；Stop 與其他事件不移除 permissions。找不到執行檔由 hook_shape::missing_programs 在各層 apply 時以「<絕對路徑>：hooks.<事件>.<g>.hooks.<h>.command：找不到執行檔／不是可執行的檔案，這個 hook 執行時會失敗」警告，hook 仍載入，執行時行為不變。新增 hook_shape 單元測試與 sa127_hook_load_warnings 端到端測試（已登記 main.rs 字母序），既有 malformed_hooks_section_is_left_to_the_parser 期望值已隨本 PR 更新為逐項移除。未見 unwrap-on-使用者輸入、吞掉錯誤、刪除既有行為、與任務無關的改動、碰觸 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。
+
+備註：
+- swe 筆記記載「CI 失敗 1 項：settings::hook_on_failure::tests::malformed_hooks_section_is_left_to_the_parser」，根因是舊期望值未隨行為改變一起更新；該期望值已在本 PR commit 999977b86 中更新，本條不再構成缺陷。建議 platform 在以本 head 合併前，仍以該 head 跑完 cargo check/test/module_lint 再判。
+- docs/usage.md:4668「private-key」疑似憑證為既存行（checks.md 自動檢查列出），本 PR 僅在 3507-3543 附近增補「無法載入的 hook」一節，未觸碰該行，不列為本 PR 問題。
+- FR-118-08（user/project 層）PM 已裁示納入；實作以 user 層警告不帶「managed settings」前綴（格式為 `settings 區段無法解析…`）即滿足 AC-118-06「至少不標示為 managed」。
+
+判定：PASS → 可合入 main。

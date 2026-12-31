@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1098-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f9e6e03b23c8f0f49a9729d37fb9e09e7f53aafb
+**Review：** PASS
+
+SA-347（PR #1098，批次 6：PreCompact hook）：三個呼叫處皆覆蓋（手動 `/compact`、自動壓縮、超限重送；子代理走自動路徑並攜帶 agent 欄位）。block / exit 2 與 onFailure: "block" 時不壓縮、純文字併入摘要指示且上限 10,000 字元、JSON 物件不併入、matcher 比對 trigger；自動壓縮被擋下保留完整歷史並送主請求且不計入反覆壓縮，超限重送被擋下以 "Prompt is too long" 結束，無對話時先回 "No messages to compact" 且不執行 hook。docs/usage.md 已增 PreCompact 事件、超時與操作說明；docs/notes/swe/SA-347.md 補實作筆記。測試：sa347_precompact_hook.rs 端到端、hook/pre_compact/tests.rs 判定單元、sa347_subagent_compact.rs t12；d201 事件清單已更新。同 head 的 CI 已回報 sa347_ 97、d201_ 9、sa346_ 115、oh-my-moda-hooks --lib 224、config 1278、agent 1646 全部通過，不以測試結果列為 FAIL。
+
+**備註：**
+- AutoCompactTurn.notes 的重複訊息去重是隨 AgenticLoop 存活（跨迴合），較「同一回合」要求更嚴格，不列為缺陷。
+- docs/usage.md:4688 的 "private-key" 疑似憑證不在本 diff 變更範圍內，非本 PR 引入。
