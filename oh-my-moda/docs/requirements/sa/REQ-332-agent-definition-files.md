@@ -258,3 +258,17 @@
 `EnterWorktree` 與代理 `isolation: worktree` 六種情境結果相同；未提交的檔案都不帶入。
 
 C9 成立。AC-332-18 在無遠端功能分支上應以 HEAD 為起點；依 REQ-189 現行 `fresh`（本機 `main`）實作會不符 CC。
+
+## SA-391 第 2～5 點（CC 2.1.358 實測；`rest.py`、`plan.py`）
+
+| 題目 | 結果 |
+|---|---|
+| 2. 子代理結束後的清除 | 無變更、**只有 ignored 檔**、只有 ignored 目錄 → 移除（分支一併刪除）；有 untracked 檔或新 commit → 保留。派工取「ignored 保留」比 CC 保守 |
+| 3. 子目錄啟動 | 建在 repo 根的 `.claude/worktrees/`；子代理 cwd 是 worktree 根（不是對應子目錄） |
+| 3. 主會話在 linked worktree | 建在**主 repo** 根的 `.claude/worktrees/`，起點為 linked worktree 的 HEAD |
+| 4. plan 模式 | **仍建立** worktree（`useAutoModeDuringPlan: false`；預設值下自訂端點因 auto 分類器不可用，Agent 整個不執行） |
+| 4. `--agent` 主會話的 `isolation: worktree` | **不生效**（cwd 仍是原目錄）；同一定義經 Agent 工具呼叫有生效 |
+| 5. 指示檔 | 子代理帶的是**主會話的**指示檔（含未提交修改的 `CLAUDE.md`、rules、`CLAUDE.local.md`），不是 worktree 內已 commit 的版本 |
+| 5. 內嵌 MCP 行程 | cwd 與 `CLAUDE_PROJECT_DIR` 都是主工作樹，不是 worktree |
+
+第 5 點與派工「沿用主會話」一致。
