@@ -31,3 +31,5 @@ Commit `01e3ee5b4`：
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #1074 5d47d1f1f949a259b0083a5c6c2f1de11b89295b（pr_merge.py）

@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1077-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6afb69795896232e73be4c972c348ad8f5e47142
+**Review：** PASS
+
+**審查摘要：** D-143（PR #1077）改動限於 crates/oh-my-moda-cli/src/commands/update/{rs,replace.rs} 與其測試，以及 docs/notes/swe/D-143.md；未動 scripts／hooks／.claude／.github／AGENTS.md，無備份或暫存檔，無巢狀重複目錄，無 crates/ 外 .rs，無憑證。SIGINT 處理器僅呼叫 unlink 與 _exit（訊號安全）；clear_stale_temps 用 kill(pid, 0)，非 ESRCH 一律保留（含 EPERM 與無法確定的 PID），不誤刪執行中另一更新；讀不到目錄或刪不掉時略過，不中止更新。CURRENT_TEMP 僅在下載期間註冊，替換成功後解除註冊。4 項單元測試＋3 項整合測試分別對應四條驗收條件（下載中 SIGINT 後無殘留、SIGKILL 後下次更新清除、並行更新不互刪、三種情況舊檔皆可執行）。實作與驗收條件相符，未發現可重現缺陷，判 PASS。
+
+**備註：**
+- PR 自報 CI（head 6afb69795）：oh-my-moda-cli d143_ 3 項、update 48 項、--lib 308 項通過（run 52914870981／52915155897／52915417027）；本會話未獨立重跑 CI，build/test/lint 與 merge-guard 仍以推進器端腳本判定為準。
+- macOS / Windows 未做實機測試；Windows 不清理殘留暫存檔，已於 PR 說明與 D-143.md 列為已知範圍限制，非缺陷。
+- PR 與 D-143 未關聯 REQ 編號；此 D 任務為缺陷修復，無需對照 REQ 驗收條件。
