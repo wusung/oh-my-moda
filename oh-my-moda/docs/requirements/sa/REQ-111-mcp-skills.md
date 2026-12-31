@@ -46,3 +46,23 @@ M2 — 依賴 MCP 與 skills 兩個子系統；適合作為 MCP beta 能力的�
 - `server:skill` 中的 `server` 是設定名、URL 主機名還是 server 自報 name？衝突時如何逸出 `:` 字元？
 - MCP skill 是否支援參數 schema、互動式提問與 `disable-model-invocation` 等本機 skill frontmatter 等價物？
 - beta 開關的設定鍵名稱為何？是否預設開啟？
+
+# MCP skills 的協定與 CC 行為（sa 2027-01-01）
+
+**來源：官方文件，行為未實測。** code.claude.com/docs/en/mcp「Use skills from MCP servers」、modelcontextprotocol.io/extensions/skills/overview（SEP-2640 Final）。
+
+**實測嘗試（CC 2.1.358，`docs/architecture/SA-120/`）：** 斷網沙盒中（一般 `-p`、互動 TUI、第一方 base URL 覆寫、旗標與政策快取）CC 只送 `server/discover`、`resources/list`、`tools/list`，從未送 `skills/list`。文件要求互動 session、直連 Anthropic、可擷取功能旗標；本環境無法滿足。
+
+**協定欄位**
+- 伺服器在 `server/discover` 宣告 `resources` 與 `extensions["io.modelcontextprotocol/skills"]`（選填 `directoryRead`）；協定 2026-07-28 以後。
+- `skills/list` → `{resultType:"complete", skills:[{uri, frontmatter, resources}], ttlMs, cacheScope, nextCursor?}`；`resources` 是 `[{uri, digest:"sha256:…", size}]` 完整清單或 `"dynamic"`。`skills/get {uri}` → `{skill}`。內容走 `resources/read`。
+- 主機必須：只讀清單內的檔、逐檔驗大小與 SHA-256、比對 frontmatter；驗證失敗不載入；不預先抓檔；每個 skill 至少支援 512 檔／16 MiB；不同來源同名不得互相覆蓋。
+
+**CC 行為（文件）**
+- 版本 2.1.331 起；`-p`、GitHub Actions、Agent SDK 不支援；自訂 `ANTHROPIC_BASE_URL`、`apiKeyHelper`、`ANTHROPIC_AUTH_TOKEN` 不支援。
+- 名稱 `<server>:<skill>`，`/名稱` 可直接呼叫；manual／acceptEdits 模式模型載入前詢問。
+- 不支援 `allowed-tools` 與 `!` 命令。
+- deny `Skill(mcp__srv__*)` 擋全部（含手打）；`Skill(srv:pdf)` 擋單一；`mcp__srv` 擋 skills 與工具；一般 resource 讀取仍可（要擋須 deny `ReadMcpResourceTool`）。
+- managed `disableDirectMcpSkills` 關閉非 connector 的 skills。
+
+**ommd 待裁決（pm）：** ommd 走 moda 端點，照 CC 的「直連 Anthropic」條件會永遠關閉；建議屬 moda 平台例外、不照抄該條件。`-p` 是否支援照 CC（不支援）。
