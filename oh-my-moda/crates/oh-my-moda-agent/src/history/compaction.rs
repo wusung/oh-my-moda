@@ -7,6 +7,7 @@
 use super::repair::fill_missing_results;
 use super::request_usage::{self, SessionUsage};
 use super::line_changes;
+use super::rewind::{self, Mark};
 use super::{read_lines_lossy, HistoryEntry, HistoryRecorder};
 use crate::request_cost;
 use oh_my_moda_model::traits::Usage;
@@ -59,6 +60,8 @@ pub struct ActiveHistory {
     pub requests: SessionUsage,
     /// 本會話內 Edit/Write 累計的增刪行數（會話檔 `line_changes` 行）。
     pub lines: (u64, u64),
+    /// 還原點與壓縮（SA-199）。
+    pub marks: Vec<Mark>,
 }
 
 impl HistoryRecorder {
@@ -81,6 +84,8 @@ impl HistoryRecorder {
         }
         let usage = boundary.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok());
         let start = self.entries.lock().map(|g| g.len()).unwrap_or(0).saturating_sub(keep);
+        let at = self.full_snapshot().len();
+        self.push_mark(Mark::Compaction { at, summary: summary.clone(), start });
         if let Ok(mut state) = self.compaction.lock() {
             state.summary = Some(summary);
             state.start = start;
@@ -153,11 +158,24 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
                     out.compaction.summary = Some(text.to_string());
                     out.compaction.start = out.entries.len().saturating_sub(preserved);
                     out.compaction.usages.extend(usage);
+                    let (at, start) = (out.entries.len(), out.compaction.start);
+                    out.marks.push(Mark::Compaction { at, summary: text.to_string(), start });
                 }
                 continue;
             }
         }
         pending = None;
+        if value.as_ref().is_some_and(|v| v["type"] == "checkpoint" || v["type"] == "rewind") {
+            // 位置以補上缺少的工具結果後為準，與 `HistoryRecorder::open` 一致。
+            out.entries = fill_missing_results(std::mem::take(&mut out.entries));
+            let v = value.as_ref().unwrap_or(&Value::Null);
+            if let Some((keep, id)) = rewind::parse_rewind(v) {
+                rewind::cut(&mut out.entries, &mut out.marks, &mut out.compaction, keep, id);
+            } else {
+                out.marks.extend(rewind::parse_checkpoint(v, out.entries.len()));
+            }
+            continue;
+        }
         if let Some((model, usage)) = value.as_ref().and_then(request_usage::parse) {
             out.requests.entry(model).or_default().add_request(&request_cost::request_usage(&usage));
             continue;
@@ -176,7 +194,7 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
     Ok(out)
 }
 
-/// `--fork-session`：只複製能解析成 `HistoryEntry` 的行，以及 `compact_boundary`、`compact_summary`、`request_usage` 三種行，原文照抄
+/// `--fork-session`：只複製能解析成 `HistoryEntry` 的行，以及 `compact_boundary`、`compact_summary`、`request_usage`、`checkpoint`、`rewind` 等行，原文照抄
 /// （裁決 3；不帶入 goal 等其他行）。來源不變。
 pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
     let mut out = String::new();
@@ -192,6 +210,8 @@ pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
                         || (v["type"] == "compact_summary" && v["isCompactSummary"] == true)
                         || request_usage::parse(&v).is_some()
                         || line_changes::parse(&v).is_some()
+                        || v["type"] == "checkpoint"
+                        || v["type"] == "rewind"
                 })
                 .unwrap_or(false);
         if keep {

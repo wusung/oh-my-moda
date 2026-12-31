@@ -1,8 +1,9 @@
 //! 快照目錄：`manifest.json` 與以 SHA-256 命名的檔案原文。目錄 0700、檔案 0600。
 
-use super::{Manifest, Version};
+use super::{MAX_FILE, Manifest, Version};
 use crate::scratchpad::is_own_dir;
 use crate::tool::output_limit::store::create_own_dir;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::{self, DirEntry, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -87,6 +88,13 @@ pub(super) fn put(dir: &Path, hash: &str, bytes: &[u8]) -> io::Result<()> {
         return Ok(());
     }
     replace(dir, hash, bytes)
+}
+
+/// 讀回一份內容；不在、是連結或雜湊不符時為 `None`。
+pub(super) fn get(dir: &Path, hash: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    open_read(&dir.join(hash)).ok()?.take(MAX_FILE + 1).read_to_end(&mut bytes).ok()?;
+    (super::capture::hex(&Sha256::digest(&bytes)) == hash).then_some(bytes)
 }
 
 /// `version` 引用的快照檔仍在。

@@ -10,7 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 mod capture;
+mod restore;
 pub(crate) mod store;
+
+pub use restore::{Change, Plan, RestoreError, Restored, copy_to};
 
 /// 保留的檢查點數。
 pub const MAX_POINTS: usize = 100;

@@ -34,6 +34,7 @@ mod compaction;
 mod line_changes;
 mod repair;
 mod rewind;
+pub use rewind::{Mark, Prompt};
 pub mod request_usage;
 mod timestamp;
 
@@ -305,6 +306,8 @@ pub struct HistoryRecorder {
     record_keeper: Option<session_record::RecordKeeper>,
     /// 檔案快照（SA-199）；沒有啟用時為 `None`。
     checkpoints: Option<Arc<Mutex<crate::checkpoint::Checkpoints>>>,
+    /// 還原點與壓縮（SA-199）。
+    marks: Arc<Mutex<Vec<Mark>>>,
 }
 
 /// 建立 sessions 目錄並設為 0700（REQ-201 NFR-201-01：transcript 含貼上全文，不得給其他使用者讀取）。
@@ -364,6 +367,7 @@ impl HistoryRecorder {
             file_ok,
             record_keeper: None,
             checkpoints: None,
+            marks: Arc::default(),
         }
     }
 
@@ -380,6 +384,7 @@ impl HistoryRecorder {
             file_ok: false,
             record_keeper: None,
             checkpoints: None,
+            marks: Arc::default(),
         }
     }
 

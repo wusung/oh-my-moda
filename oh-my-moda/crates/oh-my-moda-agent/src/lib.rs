@@ -25,6 +25,8 @@ pub mod local_approval;
 pub mod mentions;
 pub mod model_access;
 pub mod network_asks;
+#[cfg(unix)]
+mod nofollow;
 pub mod plan_mode;
 mod session_rules;
 pub mod classifier;

@@ -4,6 +4,7 @@
 //! 唯讀與遮蓋的掛載也會落到別處，使原處變成可寫或可讀。換掉路徑的可能是另一個會話，所以不論位置是否在
 //! 本命令的可寫範圍內都要核對：`bwrap` 掛載完先停住（`--block-fd`），每個掛載都在原處且內容正確才放行命令。
 
+use crate::nofollow::open_in;
 use oh_my_moda_config::permission::resolve::is_absent;
 use std::collections::HashMap;
 use std::fs::File;
@@ -11,7 +12,7 @@ use std::io::{self, ErrorKind};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// 等 `bwrap` 掛載完成的上限。
@@ -53,27 +54,6 @@ pub(super) struct Expected {
     pub view: View,
     /// 檢查時主機上的檔案或目錄。
     pub original: Node,
-}
-
-/// 從 `root` 開啟 `path`，不跟隨任何一層連結；途中有連結時回 `Interrupted`。
-fn open_in(root: &str, path: &Path) -> io::Result<File> {
-    let mut file = File::open(root)?;
-    for name in path.components().filter(|c| *c != Component::RootDir) {
-        let name = std::ffi::CString::new(name.as_os_str().as_bytes())?;
-        // SAFETY: fd 與 C 字串在呼叫期間有效；成功時回傳新的 fd，由 File 接手。
-        let next = unsafe {
-            match libc::openat(file.as_raw_fd(), name.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) {
-                -1 => Err(io::Error::last_os_error()),
-                fd => Ok(File::from_raw_fd(fd)),
-            }
-        };
-        file = match next {
-            // 開啟的是連結本身時，再往下一層會得到這個錯誤。
-            Err(e) if e.kind() == ErrorKind::NotADirectory && file.metadata()?.is_symlink() => return Err(ErrorKind::Interrupted.into()),
-            other => other?,
-        };
-    }
-    if file.metadata()?.is_symlink() { Err(ErrorKind::Interrupted.into()) } else { Ok(file) }
 }
 
 /// 開啟主機上的 `path`（只供定位）。途中有連結或已不存在時回 `Interrupted`。
