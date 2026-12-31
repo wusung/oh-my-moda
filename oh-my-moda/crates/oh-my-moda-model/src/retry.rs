@@ -19,7 +19,7 @@ pub use timer::{RetryTimer, SystemTimer};
 
 use async_trait::async_trait;
 use budget::Budget;
-use classify::{category, classify, header_timeout, reason, retry_after_secs};
+use classify::{category, classify, FailureKind, header_timeout, reason, retry_after_secs};
 use std::sync::Arc;
 use std::time::Instant;
 use crate::traits::Generation;
@@ -142,6 +142,9 @@ impl Retrier {
             let Some(step) = budget.take(kind, output) else {
                 return Err(give_up(error, budget.used(), None, preserved));
             };
+            if kind == FailureKind::Connection {
+                crate::tls::reload_client_identity();
+            }
             attempt.on_retry();
             let (error_category, error_status) = category(kind, &error);
             let is_overloaded = error_status == Some(529);

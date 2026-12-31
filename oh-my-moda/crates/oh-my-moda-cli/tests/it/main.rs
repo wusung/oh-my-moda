@@ -458,6 +458,8 @@ mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
 mod sa376_ca;
+mod sa376_mtls;
+mod sa376_mtls_reload;
 mod sa376_proxy;
 mod sa376_support;
 mod sa377_statusline_fields;

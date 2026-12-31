@@ -29,6 +29,12 @@ pub(crate) fn notices(env: impl Fn(&str) -> Option<OsString>) -> Vec<String> {
     for line in oh_my_moda_model::tls::root_summary().iter().chain(&lines) {
         oh_my_moda_config::debug::log("network", line);
     }
+    for line in oh_my_moda_model::tls::client_identity_summary() {
+        oh_my_moda_config::debug::log("network", line);
+    }
+    oh_my_moda_model::tls::set_client_identity_logger(|line| {
+        oh_my_moda_config::debug::log("network", line);
+    });
     lines
 }
 
