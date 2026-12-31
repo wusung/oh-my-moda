@@ -115,6 +115,7 @@ mod d151_mcp_env_policy;
 mod d151_mcp_env_secrets;
 mod d151_support;
 mod d152_enter_worktree_base;
+mod d154_auto_notice;
 mod d155_subcommand_typeahead;
 mod d159_output_style;
 mod d161_permission_mode;
