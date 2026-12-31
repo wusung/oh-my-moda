@@ -1,4 +1,8 @@
 use super::*;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
 
 /// SA-353：git 的佔位內容（註解、commondir）也能被其他沙箱認出，且內容正確。
 #[test]
@@ -61,12 +65,56 @@ fn leftovers_are_adopted() {
     assert!(!path.exists());
 }
 
-/// SA-353 點 3：目錄佔位只有建立者在最後離開時刪除，`GitDir` 與 `Dir` 相同；加入者不論先後都不刪。
-/// 反向驗證：若加入者可刪（舊的 `join_dir(path, removable)` 以 `GitDir` 傳 `true`），建立者先離開後的第二段斷言失敗。
+/// leftovers_are_adopted：另一個執行緒持續啟動子行程（/bin/true）時，重複 50 次都不留殘留。
+/// 驗證 D-254：子行程在 exec 前短暫共用 flock，release 取不到獨佔鎖就不刪；
+/// 修正後以 Drop LOCK_UN 並同一節點重試，不留殘留。
+#[test]
+fn leftovers_are_adopted_under_concurrent_subprocesses() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ommd.json");
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_clone = stop.clone();
+    let bg = thread::spawn(move || {
+        while !stop_clone.load(Ordering::Relaxed) {
+            let _ = Command::new("/bin/true").status();
+        }
+    });
+
+    for i in 0..50 {
+        drop(Placeholder::create(&path, Mark::Json).unwrap());
+        assert!(path.exists(), "第 {i} 次：佔位檔應存在");
+        let p = Placeholder::join(&path).unwrap().expect("join 應認得佔位檔");
+        p.release();
+        assert!(!path.exists(), "第 {i} 次後仍有殘留");
+    }
+
+    stop.store(true, Ordering::Relaxed);
+    let _ = bg.join();
+}
+
+/// 測試環境必須支援 xattr；不支援時明確失敗，不可略過。
+#[test]
+fn xattr_is_supported_on_this_environment() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("xattr_test_dir");
+    std::fs::create_dir(&path).unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    set_mark(&file);
+    assert!(
+        has_mark(&file),
+        "環境不支援 xattr user.ommd.sandbox，無法執行 D-254 目錄標記"
+    );
+    remove_mark(&file);
+    assert!(!has_mark(&file));
+}
+
+/// SA-353 點 3：目錄佔位只有建立者在最後離開時刪除，`GitDir` 與 `Dir` 相同；加入者若是最後離開且目錄有 ommd 標記則會刪除。
+/// 反向驗證：舊規則以 `join_dir(path, removable)` 傳 `true` 讓加入者可刪，建立者先離開後的第二段斷言會失敗。
 #[test]
 fn directory_placeholders_survive_while_another_holder_remains() {
     for mark in [Mark::GitDir, Mark::Dir] {
-        // 建立者先離開：加入者仍持有，目錄留下；加入者離開也不刪。
+        // 建立者先離開：加入者仍持有，目錄留下；加入者最後離開且有標記，目錄刪除。
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("modules");
         let creator = Placeholder::create(&path, mark).unwrap();
@@ -74,7 +122,7 @@ fn directory_placeholders_survive_while_another_holder_remains() {
         creator.release();
         assert!(path.is_dir(), "{mark:?}：加入者仍持有，目錄不得消失");
         joiner.release();
-        assert!(path.is_dir(), "{mark:?}：加入者不刪除，目錄留下");
+        assert!(!path.exists(), "{mark:?}：加入者最後離開，目錄刪除");
 
         // 加入者先離開，建立者最後離開：刪除。
         let dir = tempfile::tempdir().unwrap();

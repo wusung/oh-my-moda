@@ -14,7 +14,7 @@ fn parse_isolation(value: Option<&str>) -> IsolationMode {
         Some("remote") => IsolationMode::Remote,
         Some("none") | None => IsolationMode::None,
         Some(other) => {
-            eprintln!("Warning: unknown isolation mode '{}', defaulting to 'none'", other);
+            oh_my_moda_config::terminal_output::print(|| eprintln!("Warning: unknown isolation mode '{}', defaulting to 'none'", other));
             IsolationMode::None
         }
     }

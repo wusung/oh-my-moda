@@ -197,3 +197,35 @@ D-219（PR #727）已合入 main，下列條文已改。
 
 # 變更紀錄
 - 2026-12-31：依 D-336 筆記與驗證失敗紀錄，FR-320-10 說明固定的時限文字可含數字。
+
+## `cd` 在呼叫之間保留（SA-432；sa 2027-01-01）
+
+依據：https://code.claude.com/docs/en/tools-reference 「What persists between commands」。實測 CC 2.1.358（`-p`、bypass 模式、loopback stub）：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-432/out/cc-2.1.358.txt`。本節生效後，FR-320-10 工具說明的「不保留工作目錄」改為「保留工作目錄、不保留變數」。
+
+ommd 現況：`crates/oh-my-moda-agent/src/tool/bash.rs:295` 以 `exec_cwd::current()` 為每次命令的目錄，命令裡的 `cd` 不回寫。
+
+| 情境 | CC 實測：下一次 `pwd` | 工具結果附加 |
+|---|---|---|
+| `cd sub`、`cd sub && true` | 新目錄 | — |
+| 命令結束碼非 0（`cd sub && false`）或命令內 `exit 0` | 原目錄 | — |
+| `(cd sub)`、`run_in_background` 的 `cd`、逾時移入背景的命令 | 原目錄 | — |
+| 移到專案與額外目錄之外（含經專案內符號連結指向外面） | 專案目錄 | `Shell cwd was reset to <專案目錄>` |
+| 移到 `--add-dir` 或 settings `additionalDirectories` 內 | 新目錄 | — |
+| `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` | 原目錄 | 沒有附加訊息 |
+| `export FOO=1; cd sub` | 目錄保留、`FOO` 不保留 | — |
+| 子代理 | 起始目錄＝啟動當下主會話的目錄；子代理自己的 `cd` 不延續，也不影響主會話 | — |
+
+- FR-320-CD-01：主會話的前景 `Bash` 命令以 0 結束且結束時目錄在專案或額外目錄（解析符號連結後判斷）內時，之後的 `Bash` 以該目錄執行。
+- FR-320-CD-02：結束時在允許目錄外：改回專案目錄，結果附 `Shell cwd was reset to <目錄>`。
+- FR-320-CD-03：非 0、`exit`、背景、逾時移入背景、子 shell 不改變目錄。
+- FR-320-CD-04：`CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`：主會話每次命令後回專案目錄。
+- FR-320-CD-05：子代理不延續自己的 `cd`。
+- FR-320-CD-06：保留的目錄同時是 hook 共通欄位 `cwd`、權限判定解析相對路徑的基準、沙箱與背景命令的起始目錄。不改主要工作目錄（指示檔、設定層、專案根不變；那是 `/cd`，REQ-408）。
+- AC-320-CD-01：`cd sub` 後 `pwd` 為 `sub`；對照：`(cd sub)` 後為專案目錄。
+- AC-320-CD-02：`cd sub && false` 後為原目錄；對照：`cd sub && true`。
+- AC-320-CD-03：`cd /tmp` → 結果含重設訊息、下一次為專案目錄；加 `--add-dir /tmp` → 保留且無訊息。專案內指向外部的符號連結 → 重設。
+- AC-320-CD-04：`MAINTAIN=1` 時 `cd sub` 不延續；子代理 `cd` 後主會話目錄不變。
+- AC-320-CD-05：相對路徑的 deny／ask 規則在 `cd sub` 之後的命令上以 `sub` 解析（只差是否先 `cd`）〔CC 未實測〕。
+- 未實測：目前目錄在兩次呼叫之間被刪除、`/clear`／compact／`--resume` 後是否保留、互動模式 `!` 命令的 `cd`。預設：目錄不存在時回專案目錄並附重設訊息；`/clear` 與 resume 回專案目錄。
+
+> 2027-01-01（sa）：新增 SA-432 段落（`cd` 保留）。
