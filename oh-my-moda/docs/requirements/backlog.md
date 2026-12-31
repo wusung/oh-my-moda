@@ -624,6 +624,7 @@
 | D-365 | defect | `--add-dir` 資料夾與工作目錄在同一個 git repo、信任清單只列該資料夾時，代理的內嵌 MCP 不啟動，警告卻叫使用者加入已在清單的路徑（照做無效） | Pending | Low | lead | 2026-12-31 PM 依 triage、lead 查證登錄（`handoff/SA-393-triage-verdict.md`）。行為較嚴、不是漏洞，依 REQ-293 不改判定；修警告文字（指向 repo 根目錄或 `--trust-workspace`），`docs/usage.md` 寫明 repo 內的信任單位規則。 |
 | D-366 | defect | `pluginRedirects`（SA-273）疑似停用原外掛、但目標沒有安裝路徑不會載入，使用者兩個都沒有（讀碼結論，未實測） | Pending | High | lead | **2026-12-31 qa 重現成立（docs/acceptance/D-366.md）：裸名鍵導向後原外掛的技能與 hook 都失效，移除設定不恢復。升 High，可派；修正範圍見驗收檔 PM 判定。** 2026-12-31 PM 依 architect、lead 登錄（`docs/architecture/SA-083/design.md`）。先由 qa 以部署版實測；重現則修：目標還不能載入時不停用原外掛。 |
 | D-368 | defect | `OMMD_CUSTOM_HEADERS`／`ANTHROPIC_CUSTOM_HEADERS`（可能含 `Authorization`）未從子程序環境移除，hook、git、gh、Bash 讀得到 | Blocked | Medium | sa | 2026-12-31 PM 依 triage 登錄（D-153 實測發現）。解除條件：sa 查 CC 預設是否移除；CC 移除就比照，否則只在 `docs/usage.md` 寫明。 |
+| D-369 | defect | 兩個會話同時建立 worktree 時 git 偶爾回報 `failed to read commondir` 而建立失敗，CI 偶發失敗 | Pending | Low | lead | 2026-12-31 PM 依 lead 登錄。遇到此錯誤重試一次；其他錯誤不重試。 |
 | D-364 | defect | stream-json 的 `control_request`（`can_use_tool`）未實作，呼叫端無法回答權限詢問（`cli/src/stream_input.rs`） | Pending | Low | lead | 2026-12-31 PM 依 triage 登錄（SPEC-next2 插隊 1 裁決 O1，讀碼）。派工前查 REQ 是否已涵蓋。 |
 | SA-428 | sa | `Agent` 工具背景執行：子代理可在背景跑，完成時通知主會話；背景子代理遇 API 錯誤時通知含錯誤與最後輸出（REQ-403 FR-403-04、AC-403-04） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。先查既有 backlog 是否已有涵蓋項。 |
 | SA-429 | sa | 只支援 kitty 鍵盤協定的終端可用 Shift+Enter 換行（含 CSI-u 解碼；REQ-318 FR-318-06） | Pending | Low | lead | 2026-12-31 PM 依 SA-357 裁決登錄。SA-357 合入後派；啟用協定後 Ctrl+C 仍須中斷。 |
@@ -632,10 +633,10 @@
 | D-361 | defect | 安全：沙箱以單一檔案隱藏 `~/.ommd/.credentials.json`，三種情況沙盒命令仍讀得到金鑰：執行中重新登入、執行中首次登入、登入中斷留下的 `.tmp*` 暫存檔 | Pending | Medium | lead | 2026-12-31 PM 依 architect 提報登錄（部署版 2550f95e5 實測，假金鑰；handoff/DESIGN-high-unblocked-architect.md 末節）。改存 `~/.ommd/auth/credentials.json` 並隱藏整個目錄，啟動沙箱命令前先建立目錄；舊檔自動搬移、舊路徑續列。驗收：三種情況都讀不到。一併查證 `token.json`、`mcp-credentials.json` 等單一檔案項目（未實測）。降版需重新登入，寫 changelog。REQ-221、073 已改。不擋 PR #1097。 |
 | SA-415 | sa | 權限參數比對 `Tool(param:value)`（doc-gaps G2）：現在樣式只比對主參數，`Agent(model:opus)` 之類的 deny 不命中也無警告（讀碼，派工前實測） | In Progress | High | swe-20262796 | **2026-12-31 lead 已派 swe-20262796。** **2026-12-31 PM 採用 REQ-401（fb55ab742）。部署版實測為現行漏洞：deny 參數規則照常執行。可派。** 2026-12-31 PM 登錄。安全。 |
 | SA-416 | sa | MCP 工具 `_meta["anthropic/requiresUserInteraction"]` 每次都要詢問，allow 規則與 bypass 不能略過（doc-gaps G1） | In Progress | High | swe-20262775 | **2026-12-31 lead 已派 swe-20262775。** **2026-12-31 PM 採用 REQ-402（fb55ab742）。部署版實測為現行漏洞：標記工具在任何模式直接執行。可派；互動畫面與 auto 模式 CC 未實測，依官方文件。** 2026-12-31 PM 登錄。安全。 |
-| SA-417 | sa | MCP 工具相容：頂層 `anyOf`／`oneOf`／`allOf` 攤平；完整名稱超過 128 字元不送出，避免整個請求 400（doc-gaps G3） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
+| SA-417 | sa | MCP 工具相容：頂層 `anyOf`／`oneOf`／`allOf` 攤平；完整名稱超過 128 字元不送出，避免整個請求 400（doc-gaps G3） | Pending | High | lead | **2026-12-31 PM 採用 REQ-287 FR-287-12～15、AC-287-14～17（7ce47070f），OQ-4、5 照預設。可派；一個壞 schema 的伺服器會讓每個請求 400。** 2026-12-31 PM 登錄。 |
 | SA-418 | sa | 子代理最終回報掃描：模仿系統標籤的文字加跳脫與標記（doc-gaps G4） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
 | SA-419 | sa | 同時執行的子代理上限（doc-gaps G5） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
-| SA-420 | sa | 長時間 MCP 呼叫超過兩分鐘自動轉背景，`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`（doc-gaps G6） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
+| SA-420 | sa | 長時間 MCP 呼叫超過兩分鐘自動轉背景，`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`（doc-gaps G6） | Pending | Medium | lead | **2026-12-31 PM 採用 REQ-406（d8593a082）與 OQ-1～3 裁決。任務註冊與 `TaskStop` 和 SA-428 同一份設計；總時限改 28 小時須先有 stdio 閒置逾時。** 2026-12-31 PM 登錄。 |
 | SA-421 | sa | `/cd` 與 `Cd(<path>)` 權限規則（doc-gaps G7） | Blocked | Low | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
 | SA-422 | sa | `/background [prompt]` 把目前會話轉到背景（doc-gaps G8） | Blocked | Low | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
 | SA-423 | sa | `--append-subagent-system-prompt[-file]`（doc-gaps G9，REQ-030 OQ-5） | Blocked | Low | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |

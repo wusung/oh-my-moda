@@ -99,6 +99,11 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 | OQ-2 | ommd 預設總時限 600 秒，遠短於 CC 約 28 小時，長工作轉背景後仍會在 10 分鐘失敗 | 把未設定時的預設改為 100000000 ms（照 CC；閒置逾時已另外擋住無回應的伺服器）。改動前確認閒置逾時對 stdio 已生效。 |
 | OQ-3 | 前景被 Esc 中斷的既有行為是否影響已轉背景的呼叫 | Esc 只中斷目前回合，不取消背景項（照 Bash 背景命令）。CC 未實測。 |
 
+**PM 裁決（2026-12-31）：**
+- OQ-1：新增 `TaskStop`。任務註冊、`/tasks`、通知與 `TaskStop` 和 SA-428 由同一份設計處理。
+- OQ-2：未設定時的總時限改為 CC 的 100000000 ms，取代 REQ-319 OQ-7 的 10 分鐘。前提：stdio 閒置逾時（CC 30 分鐘）先生效或同一 PR 加入；現行閒置逾時只涵蓋 HTTP，只改總時限會讓無回應的 stdio 伺服器永久卡住。此改動後，REQ-400 重裁第 3 點的「600 秒預設不計入」例外不再需要，照 CC 計入。
+- OQ-3：Esc 不取消背景項（CC 未實測，sa 補測）。
+
 # 非範圍
 
 MCP tasks 擴充（伺服器端任務、`McpTaskCheck`）、claude.ai connectors、Code Mode 的十分鐘等待。

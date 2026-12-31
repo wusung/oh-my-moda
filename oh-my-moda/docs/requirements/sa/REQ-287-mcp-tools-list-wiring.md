@@ -95,6 +95,7 @@ ommd 現況：`crates/oh-my-moda-agent/src/tool/mcp/server_tool.rs:45` 直接回
 
 - OQ-4：非 Anthropic 端點（moda／OpenAI 相容）是否同樣攤平與排除。預設：同樣做（工具集合不隨模型改變；端點是否拒絕根層組合未實測）。
 - OQ-5：根沒有 `type: object` 但只有 `properties` 時是否補上 `type`。預設：照 CC 實測排除。
+- PM 裁決（2026-12-31）：OQ-4、OQ-5 照預設。
 
 ## 非功能需求 (NFR)
 - NFR-287-01：工具註冊只在 `crates/oh-my-moda-agent/src/tool/builtin.rs` 的清單機制或其 MCP 擴充點登記一處，不在各模式重複 `register_tool`；MCP 工具轉接器放獨立檔。
