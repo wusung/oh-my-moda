@@ -5,7 +5,9 @@
 //! - 會讀寫工作區內容的命令，在 repo 設定含 filter、textconv 等程式或條件式 include 時不執行；
 //! - 這些命令也不進入 submodule：submodule 有自己的設定，不在上面的檢查範圍內。
 //!
-//! `core.fsmonitor` 指定的程式拿得到行程的環境變數，因此受信任的資料夾也一律停用（D-382）。
+//! `core.fsmonitor` 與 git hook 指定的程式拿得到行程的環境變數，因此受信任的資料夾也一律停用
+//! （D-382、D-385）。git 2.54 起可用設定定義 hook（`hook.<名>.command`），不受
+//! `core.hooksPath` 控制，需逐一停用。
 //!
 //! 模型透過 Bash 執行的 git 不經過這裡，由權限規則管制。
 
@@ -29,7 +31,10 @@ const OVERRIDES: [(&str, &str); 3] =
     [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("submodule.recurse", "false")];
 
 /// 受信任的資料夾也套用的覆寫。
-const ALWAYS: [(&str, &str); 1] = [("core.fsmonitor", "false")];
+const ALWAYS: [(&str, &str); 2] = [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null")];
+
+/// `--config-env` 取值用的環境變數；名稱含 `=` 的鍵無法用 `-c` 表示。
+const FALSE_ENV: &str = "OMMD_GIT_FALSE";
 
 /// 未受信任的 repo 指定了要執行的程式，因此不執行 git。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +60,7 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
         for (key, value) in ALWAYS {
             cmd.arg("-c").arg(format!("{key}={value}"));
         }
+        disable_config_hooks(&mut cmd, &config_hooks(dir)?);
         cmd.args(args);
         return Ok(cmd);
     }
@@ -62,6 +68,7 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
     // `worktree list` 用於禁止寫入其他 worktree，略過會讓該限制失效。
     let metadata_only = METADATA_ONLY.contains(&subcommand) || args.starts_with(&["worktree", "list"]);
     let mut cmd = restricted(dir);
+    disable_config_hooks(&mut cmd, &config_hooks(dir)?);
     if metadata_only {
         cmd.args(args);
         return Ok(cmd);
@@ -83,6 +90,44 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
     }
     cmd.arg(subcommand).args(flags).args(&args[1..]);
     Ok(cmd)
+}
+
+/// 生效設定中以 `hook.<名>.*` 定義的 hook 名稱。讀取設定不會執行 hook。
+/// 讀不到設定時不執行 git；找不到 git 則回空清單，由之後的命令回報原因。
+fn config_hooks(dir: &Path) -> Result<Vec<String>, RepoRunsPrograms> {
+    let mut cmd = sensitive_command("git");
+    cmd.current_dir(dir);
+    let out = match cmd.args(["config", "--includes", "--null", "--name-only", "--get-regexp", r"^hook\."]).output() {
+        Ok(out) => out,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(RepoRunsPrograms),
+    };
+    match out.status.code() {
+        Some(0 | 1) => Ok(hook_names(&String::from_utf8_lossy(&out.stdout))),
+        _ => Err(RepoRunsPrograms),
+    }
+}
+
+/// `--null --name-only` 輸出中的子區段名稱；名稱本身可以含 `.`、空白或 `=`。
+fn hook_names(listing: &str) -> Vec<String> {
+    let keys = listing.split('\0').filter_map(|key| key.strip_prefix("hook."));
+    let mut names: Vec<String> = keys.filter_map(|rest| rest.rsplit_once('.')).map(|(name, _)| name.to_string()).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// 在子命令之前逐一停用設定式 hook。參數直接傳給行程，不經 shell。
+fn disable_config_hooks(cmd: &mut Command, names: &[String]) {
+    for name in names {
+        let key = format!("hook.{name}.enabled");
+        if name.contains('=') {
+            // git 以最後一個 `=` 切開 `--config-env`，以第一個 `=` 切開 `-c`。
+            cmd.env(FALSE_ENV, "false").arg(format!("--config-env={key}={FALSE_ENV}"));
+        } else {
+            cmd.arg("-c").arg(format!("{key}=false"));
+        }
+    }
 }
 
 fn restricted(dir: &Path) -> Command {
@@ -109,11 +154,21 @@ fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
     if level != TrustLevel::Untrusted {
         // 使用者自己以環境變數傳入的 git 設定要保留，接在其後。
         let inherited = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|n| n.parse().ok());
-        append_config(cmd, inherited.unwrap_or(0), &ALWAYS);
+        append_tool_config(cmd, inherited.unwrap_or(0), &ALWAYS);
         return;
     }
     cmd.env("GIT_PAGER", "cat"); // 優先於 `core.pager` 與 `pager.*`
-    append_config(cmd, 0, &OVERRIDES);
+    append_tool_config(cmd, 0, &OVERRIDES);
+}
+
+/// `pairs` 之後再停用工作目錄生效設定中的 hook；讀不到時只靠 `core.hooksPath`。
+fn append_tool_config(cmd: &mut Command, start: usize, pairs: &[(&str, &str)]) {
+    let dir = cmd.get_current_dir().map(Path::to_path_buf);
+    let names = dir.and_then(|d| config_hooks(&d).ok()).unwrap_or_default();
+    let hooks: Vec<String> = names.iter().map(|name| format!("hook.{name}.enabled")).collect();
+    let mut all = pairs.to_vec();
+    all.extend(hooks.iter().map(|key| (key.as_str(), "false")));
+    append_config(cmd, start, &all);
 }
 
 fn append_config(cmd: &mut Command, start: usize, pairs: &[(&str, &str)]) {

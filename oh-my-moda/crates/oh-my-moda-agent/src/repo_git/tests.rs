@@ -17,7 +17,7 @@ fn trusted_folder_runs_plain_git() {
     for level in [TrustLevel::Parent, TrustLevel::Exact] {
         let cmd = command_at(level, dir.path(), &["status"]).unwrap();
         // D-382：`-c` 必須在子命令之前。
-        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["-c", "core.fsmonitor=false", "status"]);
+        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status"]);
     }
 }
 
@@ -67,9 +67,26 @@ fn external_tools_get_the_same_overrides() {
     for key in ["GIT_PAGER", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0"] {
         assert!(untrusted.iter().any(|k| k == key), "{key}: {untrusted:?}");
     }
-    // D-382：受信任時只停用 `core.fsmonitor`，不改分頁器。
+    // D-382、D-385：受信任時只停用 `core.fsmonitor` 與 hook，不改分頁器。
     let trusted = envs(TrustLevel::Exact);
     assert!(trusted.iter().any(|k| k == "GIT_CONFIG_COUNT") && !trusted.iter().any(|k| k == "GIT_PAGER"), "{trusted:?}");
+}
+
+/// D-385：設定式 hook 逐一停用，放在子命令之前；名稱含空白、`.`、`=` 照原樣傳遞。
+#[test]
+fn config_hooks_are_disabled_before_the_subcommand() {
+    let dir = repo();
+    for name in ["a b", "x.y", "k=v"] {
+        git(dir.path(), &["config", &format!("hook.{name}.command"), "true"]);
+    }
+    for level in [TrustLevel::Exact, TrustLevel::Untrusted] {
+        let cmd = command_at(level, dir.path(), &["update-ref", "refs/heads/n", "HEAD"]).unwrap();
+        let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        let at = |needle: &str| all.iter().position(|a| *a == needle).unwrap_or_else(|| panic!("{needle}: {all:?}"));
+        for needle in ["hook.a b.enabled=false", "hook.x.y.enabled=false", "--config-env=hook.k=v.enabled=OMMD_GIT_FALSE"] {
+            assert!(at(needle) < at("update-ref"), "{all:?}");
+        }
+    }
 }
 
 /// 不在 repo 內：由 git 自己回報，不當成危險設定。

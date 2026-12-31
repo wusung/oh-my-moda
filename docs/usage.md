@@ -1711,6 +1711,8 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 
 ommd 自己執行的 `git`（以及 `gh`、`glab` 內部呼叫的 `git`）一律不使用 `core.fsmonitor`，受信任的資料夾亦同，因此大型 repo 在這些步驟沒有這項加速；模型用 Bash 執行的 `git` 不受影響（v0.12.0 起，尚未出版）。
 
+ommd 自己執行的 `git` 也不執行 repo 的 hook（`.git/hooks`、`core.hooksPath`、`hook.<名稱>.command`）。ommd 內部建立 worktree 時因此不執行 `post-checkout`，依賴它安裝相依套件的專案要自行執行。模型用 Bash 執行的 `git` 照常執行 hook（v0.12.0 起，尚未出版）。
+
 ### --no-chrome 選項（SA-058 / REQ-058）
 
 `ommd`（`claude`）啟動參數新增 `--no-chrome`（SetTrue bool）：
