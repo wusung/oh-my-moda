@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1147-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 888cdf727c3d7048b01a05bde022861cd8e1bf6f
+**Review：** PASS
+
+判定摘要：D-387（PR #1147，head 888cdf727c3d7048b01a05bde022861cd8e1bf6f）僅一個任務。實作將 `oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs` 的 `ask_user` 第一分支（36-38 行）從 `approved.as_ref().is_some_and(|l| l.always_ask)` 改為 `!self.hook_may_approve(call, approved.as_ref())`，使 `auto` 與 hook（`approve_rewritten`，同檔 214 行）共用同一判定：關鍵路徑刪除（CriticalRemoval）與一律詢問（AlwaysAsk／always_ask）不由 `auto` 核准，改由使用者詢問或 `--permission-prompt-tool` 決定，無核准工具時拒絕；一般刪除照舊由 `auto` 核准。與 PR 說明、docs/notes/swe/D-387.md、docs/usage.md 的說明一致。
+
+檢查項目：
+- 改動範圍：6 檔，新增 302／刪除 3，皆與 D-387 相關；無 scripts／hooks／.claude／.github／AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無衝突標記（checks.md 已核對）。
+- docs/usage.md:4845 的 "私鑰" 為 CLAUDE_CODE_CLIENT_KEY 環境變數文件說明，屬既存內容，非本 PR 引入的憑證。
+- PR 未提 REQ 編號，故無 REQ 需求文件需 Grep 核對。
+- 新增測試 d387_auto_prompts.rs（6 項）實際執行 rm -rf，但 Case::new 已斷言刪除目標與 HOME 都在測試暫存目錄內；cwd 為 proj，`./sub` 與絕對路徑皆正確指向測試目標；`#![cfg(target_os = "linux")]` 與測試平台相符。
+- tests/it/main.rs 僅追加 `mod d387_auto_prompts;` 與分隔行註解，符合單一整合測試執行檔規範。
+
+備註：
+- 本審查環境未取得本 head 的 CI 結果（無法執行 CI）；PR 材料載明 d387_ 6 項於先前 run 已通過，build／test／lint 仍以 platform 對本 head 888cdf727c3d7048b01a05bde022861cd8e1bf6f 的 CI 重新驗證為準。
+- prompt_tool_still_decides 測試依 `--permission-prompt-tool` 路徑驗證（headless=false 且 stdin non-TTY 時 `answer_always_ask_with` 會直接拒絕，請 prompt_answer.rs:131-139）；建議 platform CI 於本 head 確認該測試確實會呼叫核准工具並與 APPROVER_BEHAVIOR 對應。
