@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1147-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c225cdbd8fb549c84fc36ac0308ef107b5d483cf
+**Review：** PASS
+
+判定摘要：D-387（PR #1147，6 檔，+308／-3）實作「--permission-prompts auto 不得核准關鍵路徑的刪除」。唯一邏輯改動在 `oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs` `ask_user` 的 `NeedsPrompt` 分支：由原先僅 `loss.always_ask` 走使用者詢問，改為 `!hook_may_approve(call, approved)` 皆走 `answer_always_ask_with`；`hook_may_approve` 內部的 `may_approve` 已將 `ToolClass::Guarded { CriticalRemoval }`、`AlwaysAsk` 與 `loss.always_ask` 排除於 hook 核准之外，因此 auto 與 hook 共用同一界線，關鍵刪除（工作目錄本身、受保護路徑）一律由使用者或 `--permission-prompt-tool` 決定，auto 不再直接 `Allow(None)`。一般需提示呼叫在 auto 下仍自動核准，與 REQ-043 OQ-1 選 B（auto 維持現行自動核准、列為棄用別名）不衝突；本任務刻意收斂關鍵刪除。
+
+新增測試 `d387_auto_prompts.rs`（172 行）已依驗收意圖覆蓋：auto 旗標／設定檔 `prompts=auto` 不刪工作目錄、刪子目錄對照通過；prompt-tool allow/deny 分別放行／拒絕；互動模式回答 n 回合中斷且不執行、y 執行；PreToolUse `ask` 在 auto 下不被核准；PreToolUse/PermissionRequest `updatedInput` 改寫後關鍵路徑不核准、子目錄仍核准。測試以 tempfile 目錄為根並斷言刪除目標與 HOME 在其內，僅於該範圍執行 rm -rf，符合自動檢查的安全預期。
+
+`d183_approver.py` 僅增加 `APPROVER_BEHAVIOR` 環境變數（預設 allow），既有 D-183 行為不變。`main.rs` 僅註冊 `mod d387_auto_prompts` 與補上測試 ID 註解（// d387 等），無缺失模組。`docs/notes/swe/D-387.md` 與 `docs/usage.md` 已同步說明行為與未涵蓋項（UnknownRemoval 目標不列為關鍵刪除，auto 照舊核准）。自動檢查的其他項目（無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/AGENTS.md 變動、無資源類路徑）皆符合；usage.md:4845 的「私密鑰」旗為對 CLAUDE_CODE_CLIENT_KEY_PASSPHRASE 的環境變數說明，非真實憑證，且不在本 PR 改動行內。
+
+PR 訊息與 Commit 未標 REQ 編號；已 grep 驗證最近的相關需求為 REQ-043（--permission-prompts）與 REQ-328（rm 執行攔截，另一個機制，不在此 PR 範圍），無缺失驗收條件。CI 方面：交接單註記的先前 CI FAIL（run 53028792672，active_registry 並行註冊／結束清理競爭）與 main 完全相同、與本任務無直接關聯；上一輪推送尚有 main 合併衝突，已列為重推教訓。本審查為唯讀代碼審查，未獨立執行此 head 的 CI，合併前請以 merge-guard 腳本的 build／test／lint 與 gh pr 可合併性為準。
+
+**備註：**
+- REQ-043 AC-043-08 將 `--permission-prompts auto` 描述為「維持現行自動核准」；D-387 讓 auto 對關鍵路徑刪除不再自動核准，屬刻意的行為收斂。如需嚴格對齊 REQ-043，建議由 SA/PM 釐清，此處不列為 FAIL。
+- 此 head 的 CI 綠燈與 GitHub 可合併狀態未由本審查獨立驗證；合併門檻由 merge-guard 腳本另行判定。
+- D-387 註記所列「UnknownRemoval（如 rm -rf "$DIR"）不算關鍵刪除，auto 照舊核准」為已知限制，非本 PR 缺陷。
