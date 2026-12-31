@@ -75,6 +75,14 @@ pub fn launch_var(name: &str) -> Option<String> {
     }
 }
 
+/// D-358（FR-021-01）：啟動環境或使用者層、`--settings`、managed 的 `env` 是否要求裸模式。
+/// 專案與 local 層的值套用時已濾掉，不會成為 [`source`]。
+pub fn bare_requested() -> bool {
+    ["OMMD_SIMPLE", "CLAUDE_CODE_SIMPLE"].iter().any(|name| {
+        launch_var(name).as_deref() == Some("1") || (source(name).is_some() && std::env::var(name).as_deref() == Ok("1"))
+    })
+}
+
 /// 子程序會看到的值：設定檔優先，其次是啟動環境。
 pub fn effective_var(name: &str) -> Option<String> {
     entry(name).map(|e| e.value.clone()).or_else(|| std::env::var(name).ok())

@@ -45,7 +45,7 @@ async fn build_plugin_agent(
     crate::tools::apply_tool_selection(&mut settings, args); // SA-017：工具清單只在此決定一次
     let settings = Arc::new(settings);
     let model = model_access::moda_session(&*settings);
-    let mut agent = Agent::new(model, settings.clone());
+    let mut agent = Agent::new(model, settings.clone()).with_bare(args.bare);
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, args.strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: None }).await;
     agent
@@ -75,7 +75,7 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
     let autocompact = args.autocompact.as_deref();
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, false);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, args.bare);
     if let Ok(reg) = load_registry() {
         let redirected = apply_plugin_redirects(&reg, &settings.plugin_redirects);
         if redirected != reg {

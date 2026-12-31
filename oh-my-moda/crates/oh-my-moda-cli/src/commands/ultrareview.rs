@@ -84,7 +84,7 @@ pub(crate) async fn run(ua: UltrareviewArgs, args: Args) {
     let env = ReviewEnv::from_cwd();
     let home = dirs::home_dir().unwrap_or_else(|| env.repo.clone());
     ensure_trusted(&home, &env.repo);
-    let settings = crate::load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), false);
+    let settings = crate::load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
     crate::setup::endpoint_trust::exit_if_blocked(&settings);
     let model: Arc<dyn Model> = crate::build_model(&settings, args.model.as_deref());
     let rules = ultra::load_rules(&env, &home);

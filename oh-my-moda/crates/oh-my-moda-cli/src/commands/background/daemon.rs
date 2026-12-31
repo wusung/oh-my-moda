@@ -34,6 +34,7 @@ fn prepare_record(store: &BackgroundSessionStore, args: &Args) -> Result<Backgro
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
     super::trust::forget(&mut argv); // 信任記在紀錄的 trust 欄位（D-114）
     super::trust::keep_safe_mode(&mut argv, args.safe_mode);
+    super::trust::keep_bare(&mut argv, args.bare);
     let mut record = store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)?;
     record.trust = super::trust::for_new_record();
     record.worktree = oh_my_moda_agent::tool::worktree_access::state::current(); // 此時只可能來自 `--worktree`

@@ -68,9 +68,9 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, mcp_refusals: McpRefusa
         Some(Commands::Checkpoint(checkpoint_args)) => {
             commands::checkpoint::run(checkpoint_args);
         },
-        Some(Commands::Context { mode }) => commands::context::run(mode).await,
+        Some(Commands::Context { mode }) => commands::context::run(mode, args.bare).await,
         Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
-        Some(Commands::SetupToken) => commands::setup_token::run().await,
+        Some(Commands::SetupToken) => commands::setup_token::run(args.bare).await,
         Some(Commands::Mcp(mcp_cmd)) => {
             commands::mcp::run(mcp_cmd, args, mcp_config).await
         }

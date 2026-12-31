@@ -14,10 +14,10 @@ pub(crate) const REVOKED_MESSAGE: &str =
 /// 由使用者提供 moda 簽發的長效憑證（互動輸入不回顯，或 stdin；不接受 argv），
 /// 先以 moda 端點（沿用現有端點設定）驗證，驗證成功才存 `~/.ommd/token.json`
 /// （0600，與 `auth login` 分離）。ommd 不在本地產生任何 token（FR-079-01）。
-pub(crate) async fn run() {
+pub(crate) async fn run(bare: bool) {
     // D-113、D-242：使用者即將輸入的憑證不得送往未信任專案指定的 endpoint 或 `ANTHROPIC_BASE_URL`；
     // 在提示與讀取 stdin 之前檢查。
-    let settings = load_settings(None, false, None, None, false);
+    let settings = load_settings(None, false, None, None, bare);
     let endpoint = settings.endpoint_for_user_credential().unwrap_or_else(|e| {
         eprintln!("{e}");
         process::exit(1);

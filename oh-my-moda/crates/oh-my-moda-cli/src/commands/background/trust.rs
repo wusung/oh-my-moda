@@ -155,6 +155,13 @@ pub(super) fn keep_safe_mode(argv: &mut Vec<String>, safe_mode: bool) {
     }
 }
 
+/// D-358：以環境變數或設定檔啟用的裸模式同樣寫進記錄的命令。
+pub(super) fn keep_bare(argv: &mut Vec<String>, bare: bool) {
+    if bare && recorded_args(argv).is_some_and(|args| !args.bare) {
+        argv.insert(0, "--bare".to_string());
+    }
+}
+
 /// 重啟後會被忽略的專案 allow 規則，由 `respawn` 印出。
 pub(super) fn print_ignored(folder: &Path, args: Option<&Args>) {
     let scope = Scope {

@@ -169,7 +169,8 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
             McpConfig::empty()
         }
     };
-    if blocked || args.strict_mcp_config {
+    // D-359（FR-021-06）：裸模式只連 `--mcp-config` 明確指定的伺服器。
+    if blocked || args.strict_mcp_config || args.bare {
         return (flag, refusals);
     }
     let (scoped, scoped_refusals) =
@@ -227,11 +228,6 @@ pub(crate) fn collect_startup_warnings(
     autocompact: Option<&str>,
     bare: bool,
 ) -> (Settings, Vec<String>) {
-    // --bare 或環境變數 OMMD_SIMPLE=1 / CLAUDE_CODE_SIMPLE=1 啟用裸模式（FR-021-01）。
-    // settings 的 `env` 區段由 launch_var 讀取的值即為啟動環境（非設定檔寫入），可啟用 bare。
-    let bare = bare
-        || oh_my_moda_config::settings_env::launch_var("OMMD_SIMPLE").as_deref() == Some("1")
-        || oh_my_moda_config::settings_env::launch_var("CLAUDE_CODE_SIMPLE").as_deref() == Some("1");
     let report = oh_my_moda_config::settings::Settings::load_with_report_bare(safe_mode, bare);
     let mut warnings: Vec<String> = report.warning_lines_once();
     warnings.extend(project_allow::ignored_lines_once()); // D-114

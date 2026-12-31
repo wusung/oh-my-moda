@@ -479,9 +479,9 @@ pub fn known_context_window(agent: &Agent) -> Option<u64> {
 /// `ommd context` (REQ-080): visualize context window usage of the most recent
 /// stored session. `all` expands to a per-item breakdown. Local token counting
 /// only — no API requests, so the window size is always the assumed one.
-pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>> {
+pub async fn handle_context_command(all: bool, bare: bool) -> anyhow::Result<Option<String>> {
     let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
-    let memory = load_session(false, &settings).files;
+    let memory = load_session(bare, &settings).files;
     Ok(Some(context_output(load_recent_history(), &memory, all, None)))
 }
 
