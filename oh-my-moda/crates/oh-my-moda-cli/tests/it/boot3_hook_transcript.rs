@@ -49,14 +49,13 @@ fn settings(sb: &Sandbox) {
 /// 執行 `ommd -p`：模型先呼叫 bash，再回答文字；回傳子行程輸出。
 fn run_print(sb: &Sandbox, extra_args: &[&str]) -> std::process::Output {
     let (stub, port) = Stub::start(vec![
-        Reply::Json(vec![text("boot3-run-this"), bash("tb1", "echo boot3-tool-ran")]),
+        Reply::Json(vec![text("calling the tool"), bash("tb1", "echo boot3-tool-ran")]),
         Reply::Json(vec![text("ok")]),
     ]);
     let _ = stub;
     settings(sb);
     let mut cmd = sb.command(port, &["-p", "--permission-mode", "bypassPermissions"]);
     cmd.args(extra_args)
-        .arg("--print")
         .arg("boot3-run-this")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
