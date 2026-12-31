@@ -267,21 +267,57 @@ fn exit_1_no_decision_with_system_message_is_failure() {
     assert_eq!(verdict.system_message.as_deref(), Some("hook died"));
 }
 
-#[tokio::test]
-async fn multiple_allow_take_the_last_updated_input() {
-    let m1 = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"command":"m1"}}}}"#;
-    let m2 = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"command":"m2"}}}}"#;
-    let m3 = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"command":"m3"}}}}"#;
-    let out = run(vec![
-        hook(&format!("printf '%s' '{m1}'"), false),
-        hook(&format!("printf '%s' '{m2}'"), false),
-        hook(&format!("printf '%s' '{m3}'"), false),
-    ]).await;
-    assert_eq!(
-        out.answer,
-        Some(PermissionAnswer::Allow { updated_input: Some(json!({"command": "m3"})) })
+fn decision(body: Value) -> String {
+    json!({"hookSpecificOutput": {"hookEventName": EVENT, "decision": body}}).to_string()
+}
+
+fn allow_with(command: Option<&str>) -> String {
+    match command {
+        Some(c) => decision(json!({"behavior": "allow", "updatedInput": {"command": c}})),
+        None => decision(json!({"behavior": "allow"})),
+    }
+}
+
+/// 執行兩個 hook，`first` 一定先完成：它記下自己的 PID，另一個等到該行程被回收才輸出。
+/// `first_is_last` 控制 `first` 在設定中排後面或前面。
+async fn run_in_order(first: &str, second: &str, first_is_last: bool) -> PermissionRequestOutcome {
+    let dir = tempfile::tempdir().unwrap();
+    let pid = dir.path().join("pid");
+    let pid = pid.display();
+    let first = hook(&format!("echo $$ > {pid}.tmp; mv {pid}.tmp {pid}; printf '%s' '{first}'"), false);
+    let second = hook(
+        &format!("until [ -s {pid} ] && ! kill -0 \"$(cat {pid})\" 2>/dev/null; do sleep 0.01; done; printf '%s' '{second}'"),
+        false,
     );
-    assert!(out.failures.is_empty(), "{:?}", out.failures);
+    run(if first_is_last { vec![second, first] } else { vec![first, second] }).await
+}
+
+#[tokio::test]
+async fn multiple_allow_take_the_first_finished_rewrite() {
+    for first_is_last in [true, false] {
+        let out = run_in_order(&allow_with(Some("fast")), &allow_with(Some("slow")), first_is_last).await;
+        assert_eq!(
+            out.answer,
+            Some(PermissionAnswer::Allow { updated_input: Some(json!({"command": "fast"})) }),
+            "first_is_last={first_is_last}"
+        );
+        assert!(out.failures.is_empty(), "{:?}", out.failures);
+    }
+}
+
+#[tokio::test]
+async fn a_later_rewrite_is_dropped_when_the_first_allow_has_none() {
+    for first_is_last in [true, false] {
+        let out = run_in_order(&allow_with(None), &allow_with(Some("slow")), first_is_last).await;
+        assert_eq!(out.answer, Some(PermissionAnswer::Allow { updated_input: None }), "first_is_last={first_is_last}");
+    }
+}
+
+#[tokio::test]
+async fn a_later_deny_beats_the_first_allow() {
+    let deny = decision(json!({"behavior": "deny", "message": "late"}));
+    let out = run_in_order(&allow_with(None), &deny, true).await;
+    assert_eq!(out.answer, Some(PermissionAnswer::Deny { message: "late".to_string(), interrupt: false }));
 }
 
 /// `deny` 優先於 `allow`（不等慢的 hook：sleep 30 的 allow 尚未完成時 deny 已回來，

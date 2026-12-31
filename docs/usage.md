@@ -3851,7 +3851,7 @@ hook 從 stdin 收到 `tool_name`、`tool_input`、`permission_mode`、`cwd`、`
 - **互動模式**：詢問畫面照常出現，hook 同時執行，先決定的生效。hook 先決定時關閉詢問畫面，並顯示 `Allowed by PermissionRequest hook` 或 `Denied by PermissionRequest hook`；使用者先回答時終止 hook。
 - **沒有決策時**照常等使用者回答，`-p` 照常拒絕。沒有輸出、不是 JSON、沒有 `hookEventName`，或寫成 PreToolUse 的 `permissionDecision`，都不算決策。
 - **結束碼**：輸出了有效的決策時，非 0 結束碼不影響決策。設了 `"onFailure": "block"` 時，逾時、執行失敗或結束碼不是 0、2 會拒絕，即使輸出了 `allow`。
-- **多個 hook** 同時執行：任一個 `deny` 就立即拒絕；否則全部完成後，有 `allow` 就核准。多個 `updatedInput` 採用設定順序的最後一個。
+- **多個 hook** 同時執行：任一個 `deny` 就立即拒絕；否則全部完成後，有 `allow` 就核准。多個 `allow` 採最先完成的那一個（含它的 `updatedInput`；它沒有改寫就用原始輸入），與設定順序無關（v0.12.0 起，尚未出版）。
 - **改寫後的參數會重新檢查**：符合 deny 規則就拒絕；符合 ask 規則時改由使用者回答，`-p` 拒絕。
 - **只有使用者能核准的呼叫**：刪除根目錄、家目錄等關鍵路徑，以及 ommd 每次都要求確認的刪除或覆寫。hook 的 `allow` 對它們無效並印出警告，`deny` 仍有效。ask 規則與受保護路徑（如 `.git/hooks`）可由 hook 核准。
 - **不會執行的情況**：不需要詢問的呼叫（已允許，或已被 deny 規則拒絕）、`auto` 與 `dontAsk` 模式、`--permission-prompts none`、遠端控制的會話、設定檔無法解析時，以及 `-p` 沒有人能回答而 PreToolUse hook 要求詢問時。

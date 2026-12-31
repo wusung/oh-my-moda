@@ -2,8 +2,9 @@
 //!
 //! 權限判定結果為「詢問」時觸發，包含 `-p` 因無人回答而即將拒絕的情況。
 //! 符合的 hook 並行執行；一收到 `deny` 就立即拒絕，其餘 hook 被丟棄（由 `process_tree`
-//! 終止子行程）。沒有 `deny` 時等全部完成，有 `allow` 就核准；多個 `updatedInput`
-//! 採用設定順序的最後一個。
+//! 終止子行程）。沒有 `deny` 時等全部完成，有 `allow` 就核准；多個 `allow` 採最先完成的那一個，
+//! 含它的 `updatedInput`（沒有改寫就用原始輸入），與設定順序無關。警告、失敗與
+//! `systemMessage` 仍依設定順序。
 //! 除錯紀錄只寫判定種類，不寫 `message` 與輸入（NFR-309-02）。
 
 use crate::PostToolSession;
@@ -96,6 +97,7 @@ impl Hooks {
         }
         let mut merged = PermissionRequestOutcome::default();
         let mut collected: Vec<(usize, HookCommand, HookVerdict)> = Vec::new();
+        let mut first_allow: Option<PermissionAnswer> = None; // 迴圈依完成順序收到結果
         while let Some((index, hook, outcome)) = futures.next().await {
             let verdict = judge(&hook, outcome);
             log(&hook, &verdict);
@@ -105,6 +107,9 @@ impl Hooks {
                 merge_verdict(&mut merged, &session.session_id, &hook, verdict);
                 return merged;
             }
+            if first_allow.is_none() {
+                first_allow = verdict.answer.clone();
+            }
             collected.push((index, hook, verdict));
         }
         drop(futures);
@@ -112,11 +117,12 @@ impl Hooks {
         for (_, hook, verdict) in collected {
             merge_verdict(&mut merged, &session.session_id, &hook, verdict);
         }
+        merged.answer = first_allow; // 走到這裡沒有 `deny`
         merged
     }
 }
 
-/// 依設定順序合併一個 hook 的判定；`allow` 覆蓋前面的 `allow`（最後一個生效）。
+/// 依設定順序合併一個 hook 的顯示訊息與判定。
 fn merge_verdict(
     merged: &mut PermissionRequestOutcome,
     session_id: &str,
