@@ -534,6 +534,17 @@ ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 - 以上變數的 `OMD_*` 舊名
 - Claude Code 在設定檔也忽略的變數，例如 `CLAUDE_CODE_REMOTE`。完整清單見 `crates/oh-my-moda-config/src/settings_env/blocked.rs`
 
+v0.12.0 起（尚未出版），ommd 啟動的子行程帶下列標記，供腳本判斷自己是由代理啟動的（與 Claude Code 相同）：
+
+| 子行程 | `CLAUDECODE=1` | `CLAUDE_CODE_CHILD_SESSION=1` |
+|---|---|---|
+| Bash（前景、背景、沙箱）、技能內嵌命令、command hook、`statusLine` | 有 | 有 |
+| stdio MCP 伺服器 | 有 | 無 |
+
+設定檔的 `env` 不能改這兩個值；例外是 MCP 伺服器自己的 `env` 寫了 `CLAUDECODE` 時以它為準。git 等其他子行程不設定。
+
+同一版起，Bash 與 command hook 輸出中整行的 `<claude-code-hint … />` 會移除，不會送給模型、顯示或存檔。`cat`、`grep` 檔案內容中的整行標籤也會移除；`Read` 工具不受影響。行中內嵌或同行有其他文字時保留。
+
 要確認哪些變數生效，加上 `--debug-file <檔案>` 執行；除錯紀錄列出變數名稱與提供它的檔案，不含值。
 
 （對應 D-145 / REQ-297 FR-297-01～06、11）

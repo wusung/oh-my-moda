@@ -301,6 +301,7 @@ impl Tool for BashTool {
         let mut cmd = tokio::process::Command::from(cmd);
         // SA-333：唯讀的 git 不搶索引鎖（FR-304-13）
         git_locks::set(&mut cmd);
+        oh_my_moda_config::env::subprocess::mark_agent_child(cmd.as_std_mut()); // SA-444
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
         if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
             cmd.env("OMMD_SCRATCHPAD_DIR", dir);

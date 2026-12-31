@@ -160,6 +160,7 @@ fn spawn_child(
     let mut cmd = tokio::process::Command::from(cmd);
     // SA-333：唯讀的 git 不搶索引鎖（FR-304-13）
     super::git_locks::set(&mut cmd);
+    oh_my_moda_config::env::subprocess::mark_agent_child(cmd.as_std_mut()); // SA-444
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

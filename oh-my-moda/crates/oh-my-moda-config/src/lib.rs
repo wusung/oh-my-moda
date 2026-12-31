@@ -37,6 +37,7 @@ pub mod permission_mode;
 pub mod permission_prompts;
 pub mod permission_rules;
 pub mod plans_dir;
+pub mod plugin_hint;
 pub mod price_table;
 pub mod printable;
 pub mod removed_tools;

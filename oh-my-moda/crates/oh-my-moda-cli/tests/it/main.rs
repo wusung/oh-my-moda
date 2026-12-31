@@ -506,6 +506,7 @@ mod sa395_remote_tools;
 mod sa395_tools_support;
 mod sa403_managed_text;
 mod sa403_version_gate;
+mod sa444_subprocess_marker;
 mod safe_mode;
 mod session;
 mod session_id;

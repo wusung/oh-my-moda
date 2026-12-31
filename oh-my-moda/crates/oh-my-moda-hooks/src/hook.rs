@@ -78,6 +78,7 @@ pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};
 pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
+use oh_my_moda_config::plugin_hint;
 use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::hook_policy::HookScope;
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
@@ -448,8 +449,9 @@ pub(crate) async fn run_hook_command(
     let limit = timeout::effective_timeout(event, hook);
     let result = match process_tree::wait_output(child, limit).await {
         Ok(Ok(output)) => {
-            let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+            // SA-444（FR-412-04）：解析 JSON 前移除提示行。
+            let stdout = String::from_utf8_lossy(&plugin_hint::strip(&output.stdout)).into_owned();
+            let stderr = String::from_utf8_lossy(&plugin_hint::strip(&output.stderr)).into_owned();
             oh_my_moda_config::debug::log_with("hooks", || {
                 format!("hook command {command:?} exited with {:?}", output.status.code())
             });
