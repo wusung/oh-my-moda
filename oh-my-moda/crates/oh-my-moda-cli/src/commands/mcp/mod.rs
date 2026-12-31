@@ -43,7 +43,7 @@ pub(crate) enum McpCommands {
         /// 額外傳遞給 stdio 命令的參數
         #[arg(num_args = 0.., value_name = "ARGS")]
         args: Vec<String>,
-        /// 傳輸方式：stdio|sse|http（預設 stdio）
+        /// 傳輸方式：stdio|sse|http|ws（預設 stdio）
         #[arg(long, value_name = "TRANSPORT", default_value = "stdio")]
         transport: String,
         /// 範圍：local|user|project（預設 local）

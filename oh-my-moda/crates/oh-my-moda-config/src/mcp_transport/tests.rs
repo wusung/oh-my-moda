@@ -10,7 +10,9 @@ fn type_wins_and_command_decides_without_it() {
         ("http", true, Http),
         ("Streamable-HTTP", true, Http),
         ("SSE", true, Sse),
-        ("ws", true, Unsupported("ws".into())),
+        ("ws", true, Ws),
+        ("WSS", true, Ws),
+        ("websocket", true, Ws),
         (" stdio", true, Unsupported(" stdio".into())),
     ] {
         assert_eq!(McpTransport::resolve(kind, has_command), want, "{kind:?} {has_command}");

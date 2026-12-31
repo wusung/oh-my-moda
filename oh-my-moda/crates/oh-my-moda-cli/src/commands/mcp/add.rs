@@ -7,8 +7,6 @@ use std::collections::BTreeMap;
 use std::io::{self, IsTerminal, Write};
 use std::time::Duration;
 
-mod websocket;
-
 /// claude.ai connector 註冊 API 端點（FR-066-03：--web 將伺服器註冊為 claude.ai connector，而非本地設定）。
 const CLAUDE_AI_CONNECTOR_API: &str = "https://claude.ai/api/mcp/connectors";
 /// `MCP_CLIENT_SECRET` 環境變數名（NFR-066-01：client secret 透過此環境變數或互動提示取得，不寫入設定檔或日誌）。
@@ -28,10 +26,10 @@ pub(crate) async fn run(
     web: bool,
 ) -> Result<()> {
     let scope = Scope::from_str(&scope)?;
-    // D-053：WebSocket（--transport ws 或 ws://、wss:// URL）明確拒絕，與 Claude Code 相同。
-    websocket::reject(&transport, &command_or_url)?;
-    // FR-066-01：add 僅支援 stdio|sse|http。
-    let transport = parse_transport(&transport, false)?;
+    // D-087：WebSocket（--transport ws|wss|websocket，或 ws://／wss:// URL）現在接受註冊；
+    // 連線由 mcp crate 的 stub 回傳「WebSocket MCP transport not yet supported」。
+    // FR-066-01：add 支援 stdio|sse|http|ws。
+    let transport = parse_transport(&transport)?;
 
     // callback_port 僅用於 OAuth 流程，範圍必須合法。
     if let Some(port) = callback_port {

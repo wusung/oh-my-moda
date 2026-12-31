@@ -262,16 +262,15 @@ pub fn list_all(cwd: &Path) -> Result<Listing> {
     Ok(Listing { servers: out, broken_files: denied.broken_files().to_vec() })
 }
 
-/// 解析傳輸方式字串。
-pub fn parse_transport(s: &str, allow_websocket: bool) -> Result<String> {
+/// 解析傳輸方式字串（D-087：stdio／sse／http／ws／websocket 皆接受，ws/websocket 正規化為 `ws`）。
+pub fn parse_transport(s: &str) -> Result<String> {
     let t = s.to_lowercase();
     match t.as_str() {
         "stdio" | "sse" | "http" => Ok(t),
-        "websocket" if allow_websocket => Ok(t),
+        "ws" | "websocket" => Ok("ws".to_string()),
         _ => bail!(
-            "invalid transport '{}': expected one of stdio, sse, http{}",
-            s,
-            if allow_websocket { ", websocket" } else { "" }
+            "invalid transport '{}': expected one of stdio, sse, http, websocket",
+            s
         ),
     }
 }

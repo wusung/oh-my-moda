@@ -36,6 +36,9 @@ impl Transport {
                 Ok((Self::Http(Arc::new(conn)), init))
             }
             McpTransport::Sse => bail!("MCP server '{name}' has type 'sse': SSE MCP transport not yet supported"),
+            McpTransport::Ws => {
+                bail!("MCP server '{name}' has type 'ws': WebSocket MCP transport not yet supported (stub; D-087)")
+            }
             kind @ McpTransport::Unsupported(_) => {
                 bail!("MCP server '{name}' has unsupported type '{kind}' (expected stdio, http or sse); it was not started")
             }

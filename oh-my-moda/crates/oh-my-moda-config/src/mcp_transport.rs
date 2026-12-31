@@ -10,6 +10,9 @@ pub enum McpTransport {
     Stdio,
     Http,
     Sse,
+    /// WebSocket（ws://／wss://）。設定層接受 `type: ws`／`websocket`，但連線尚未實作（D-087 stub）：
+    /// 健檢與啟動皆回傳「WebSocket MCP transport not yet supported」。
+    Ws,
     /// 不認得的 `type`（原文）：不啟動也不連線。
     Unsupported(String),
 }
@@ -22,6 +25,7 @@ impl McpTransport {
             "" | "http" | "streamable-http" => Self::Http,
             "stdio" => Self::Stdio,
             "sse" => Self::Sse,
+            "ws" | "wss" | "websocket" => Self::Ws,
             _ => Self::Unsupported(kind.to_string()),
         }
     }
@@ -32,13 +36,14 @@ impl McpTransport {
             Self::Stdio => "stdio",
             Self::Http => "http",
             Self::Sse => "sse",
+            Self::Ws => "ws",
             Self::Unsupported(kind) => kind,
         }
     }
 
     /// 是否連線到 `url`。
     pub fn is_remote(&self) -> bool {
-        matches!(self, Self::Http | Self::Sse)
+        matches!(self, Self::Http | Self::Sse | Self::Ws)
     }
 }
 

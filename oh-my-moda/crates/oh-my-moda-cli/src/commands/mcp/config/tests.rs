@@ -9,16 +9,16 @@ fn scope_from_str_valid() {
 }
 
 #[test]
-fn parse_transport_stdio_sse_http() {
-    assert_eq!(parse_transport("stdio", false).unwrap(), "stdio");
-    assert_eq!(parse_transport("SSE", false).unwrap(), "sse");
-    assert_eq!(parse_transport("HTTP", false).unwrap(), "http");
-    assert!(parse_transport("websocket", false).is_err());
-}
-
-#[test]
-fn parse_transport_websocket_allowed() {
-    assert_eq!(parse_transport("websocket", true).unwrap(), "websocket");
+fn parse_transport_stdio_sse_http_ws() {
+    assert_eq!(parse_transport("stdio").unwrap(), "stdio");
+    assert_eq!(parse_transport("SSE").unwrap(), "sse");
+    assert_eq!(parse_transport("HTTP").unwrap(), "http");
+    // D-087：ws 與 websocket 均接受，正規化為 `ws`。
+    assert_eq!(parse_transport("ws").unwrap(), "ws");
+    assert_eq!(parse_transport("WS").unwrap(), "ws");
+    assert_eq!(parse_transport("websocket").unwrap(), "ws");
+    assert_eq!(parse_transport("WEBSOCKET").unwrap(), "ws");
+    assert!(parse_transport("bogus").is_err());
 }
 
 #[test]

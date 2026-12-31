@@ -36,6 +36,9 @@ pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str) -> He
     let server = McpServer::new(name, entry, &server_vars(), origin);
     match server.expanded().transport() {
         McpTransport::Sse => return HealthStatus::Unreachable("SSE MCP transport not yet supported".to_string()),
+        McpTransport::Ws => {
+            return HealthStatus::Unreachable("WebSocket MCP transport not yet supported".to_string())
+        }
         kind @ McpTransport::Unsupported(_) => {
             return HealthStatus::Unreachable(format!("不支援的傳輸方式 '{kind}'"));
         }
