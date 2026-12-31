@@ -19,3 +19,7 @@
 沿用分支 `D-080-swe-20262732`（交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-080-swe-20262732.md），由 swe-ommd 在原分支修正後重推，重新 review。不要放寬斷言，需與腳本預期對齊。
 
 **分類：** 實作缺陷
+
+### lead 補充（2026-12-31 11:11）
+
+修正已在 `544934474`。剩下的測試與 PR 說明更新由 swe-ommd 執行 `/tmp/lead-080/run.sh` 完成，triage 與其他 swe 不要在 D-080 的 worktree 跑測試或重推。

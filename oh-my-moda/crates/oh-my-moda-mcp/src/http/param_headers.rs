@@ -43,21 +43,21 @@ impl ParamHeader {
     }
 }
 
-/// 各工具要加的標頭，以工具名為鍵；內容來自最近一次 `tools/list`。
+/// 各工具（或事件）要加的標頭，以名稱為鍵；內容來自最近一次 `tools/list`（或 `events/list`）。
 #[derive(Default)]
 pub(super) struct ToolHeaders(Mutex<HashMap<String, Vec<ParamHeader>>>);
 
 impl ToolHeaders {
-    /// 記下 `tools/list` 一頁的標註，並移除標註不合規格的工具；回傳被移除工具的 (名稱, 原因)。
-    /// 其他頁的工具不受影響。
-    pub(super) fn accept_page(&self, page: &mut Value) -> Vec<(String, String)> {
+    /// 記下 `tools/list` 或 `events/list` 一頁的標註，並移除標註不合規格的項目；
+    /// 回傳被移除項目的 (名稱, 原因)。其他頁的項目不受影響。
+    pub(super) fn accept_page(&self, key: &str, page: &mut Value) -> Vec<(String, String)> {
         let mut rejected = Vec::new();
-        let Some(tools) = page.get_mut("tools").and_then(Value::as_array_mut) else { return rejected };
+        let Some(items) = page.get_mut(key).and_then(Value::as_array_mut) else { return rejected };
         let mut known = self.0.lock().unwrap();
-        tools.retain(|tool| {
-            let Some(name) = tool["name"].as_str() else { return true };
+        items.retain(|item| {
+            let Some(name) = item["name"].as_str() else { return true };
             known.remove(name);
-            match annotations(&tool["inputSchema"]) {
+            match annotations(&item["inputSchema"]) {
                 Ok(headers) => {
                     if !headers.is_empty() {
                         known.insert(name.to_string(), headers);
@@ -73,9 +73,9 @@ impl ToolHeaders {
         rejected
     }
 
-    /// 請求本文 `body` 要加的參數標頭；`tools/call` 以外沒有。
-    pub(super) fn for_request(&self, body: &Value) -> Vec<(HeaderName, HeaderValue)> {
-        if body["method"] != "tools/call" {
+    /// 請求本文 `body` 要加的參數標頭；方法不是 `methods` 之一時沒有。
+    pub(super) fn for_request(&self, methods: &[&str], body: &Value) -> Vec<(HeaderName, HeaderValue)> {
+        if !body["method"].as_str().is_some_and(|method| methods.contains(&method)) {
             return Vec::new();
         }
         let params = &body["params"];

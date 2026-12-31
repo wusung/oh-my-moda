@@ -38,3 +38,14 @@ lead 已備好修正檔 `/tmp/lead-046/fix.patch`：寫入會話紀錄前先建�
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-046` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1061 與 main 衝突（head 72092391c）
+
+**分類：** 實作缺陷
+**退回原因：** 衝突。D-047 合入後，`oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 有一行相鄰的測試登記衝突。產品碼沒有問題，lead 已審查通過。
+
+只做這 3 步，上面的舊 Steps 都已完成，不要重做：
+
+1. 不改檔、不寫筆記、不另外 commit（工作區必須乾淨）。用 Bash 工具（`run_in_background: true`）執行 `bash /tmp/lead-046m/run.sh > /tmp/lead-046m/run.log 2>&1`。腳本會併入 main、解衝突、檢查、測試並重推 PR #1061，說明也由腳本填好。
+2. 結束後用 Bash 工具執行 `tail -20 /tmp/lead-046m/run.log`，把輸出貼到自己交接單的 Reply。
+3. 看到 `D046-M DONE` 就完成，不要重跑。看到 `STOP` 或 `D046 HAS FAILURES` 就通知 lead 並停下，不要自行改碼。

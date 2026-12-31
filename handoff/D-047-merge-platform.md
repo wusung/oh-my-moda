@@ -2,9 +2,9 @@
 **PR:** #1062 https://github.com/wusung/oh-my-moda/pull/1062
 **分支：** D-047-swe-20262727
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-047-swe-20262727
-**Head：** ac6881a6419b14e4998e609629d9f925d1d43a5e
+**Head：** 4745c705a1ad8f374523a44d825a4bc76fea7f25
 **標題：** D-047: 補 session/task 對應失敗閉鎖測試（僅加測試，不改實作）
-**開立：** task_pr.py 2026-12-31 09:45:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 10:57:35（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要
@@ -33,3 +33,5 @@ D-047 補 session／task 對應失敗閉鎖（fail-closed）的自動化測試�
 - `docs/notes/swe/D-047.md`（新）
 
 最後一行：TASKPR OPEN
+
+**已合入：** PR #1062 ab57a9f78a80a8743891b49da3491b75b5ee459b（pr_merge.py）

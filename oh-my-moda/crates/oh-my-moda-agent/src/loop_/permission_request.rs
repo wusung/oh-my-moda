@@ -13,6 +13,7 @@ use crate::tool::sandbox::unsandboxed;
 use crate::tool::skill::SKILL_TOOL_NAME;
 use crate::tool::Loss;
 use crate::tool_render;
+use futures::future::BoxFuture;
 use oh_my_moda_config::permission::protected::Hit;
 use oh_my_moda_config::permission::{HookVote, ToolClass};
 use oh_my_moda_config::permission_gate::apply_gate;
@@ -77,7 +78,21 @@ impl AgenticLoop {
     }
 
     /// 詢問這次呼叫；有符合的 hook 時由 hook 或使用者先決定者生效。
-    pub(super) async fn ask_permission(
+    ///
+    /// 整段放在堆上，並在這個函式內建立：子代理在父代理的堆疊上執行，這段狀態若內嵌在
+    /// `process_tool_call`，每多一層子代理就多占一份，debug 版一層就會超過 2 MiB。
+    pub(super) fn ask_permission<'a>(
+        &'a self,
+        call: &'a ToolCall,
+        arguments: Option<&'a Value>,
+        permission: ToolPermission,
+        approved: &'a mut Option<Loss>,
+        gate: &'a HookGate,
+    ) -> BoxFuture<'a, Result<Asked, anyhow::Error>> {
+        Box::pin(self.ask_with_hook(call, arguments, permission, approved, gate))
+    }
+
+    async fn ask_with_hook(
         &self,
         call: &ToolCall,
         arguments: Option<&Value>,

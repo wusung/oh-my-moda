@@ -1,4 +1,5 @@
 use crate::*;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 
 mod selection;
 pub(crate) use selection::{apply as apply_tool_selection, select as select_tools};
@@ -40,13 +41,21 @@ pub(crate) async fn register_mcp_tools(
     agent: &mut Agent,
     settings: &Settings,
     mcp_config: &McpConfig,
+    mcp_refusals: &McpRefusals,
     strict_mcp_config: bool,
     restricted: bool,
     mode: oh_my_moda_agent::tool::StartMode,
 ) {
     let name_limit = agent.model.max_tool_name_len();
     let settings = Arc::new(settings.clone());
-    let session = oh_my_moda_agent::tool::McpSession::new(settings, mcp_config.clone(), strict_mcp_config, restricted, name_limit);
+    let session = oh_my_moda_agent::tool::McpSession::new(
+        settings,
+        mcp_config.clone(),
+        strict_mcp_config,
+        restricted,
+        name_limit,
+        mcp_refusals.clone(),
+    );
     agent.attach_mcp(session, mode).await;
 }
 
