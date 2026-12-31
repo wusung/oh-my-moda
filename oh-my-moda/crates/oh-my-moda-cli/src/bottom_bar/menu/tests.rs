@@ -1,12 +1,15 @@
 use super::*;
 
 fn view(question: &str, options: &[&str], cursor: Option<usize>) -> View {
-    let shown = cursor.map_or(Shown::Drafting, |index| Shown::Cursor { index, editing: false });
+    let shown = cursor.map_or(Shown::Drafting, |index| Shown::Cursor { index, editing: None });
     View { menu: Menu { question: question.into(), options: options.iter().map(|o| o.to_string()).collect(), ..Menu::default() }, shown }
 }
 
+/// 游標在結尾時的反白空白；以下斷言比對不含它的文字，游標另由 `caret_is_reversed` 檢查。
+const END_CARET: &str = "\x1b[7m \x1b[27m";
+
 fn rows(view: &View, width: usize, max: usize) -> Vec<String> {
-    let rows = view.rows(width, max, ColorDepth::None);
+    let rows: Vec<String> = view.rows(width, max, ColorDepth::None).iter().map(|row| row.replace(END_CARET, "")).collect();
     assert!(rows.len() <= max.max(3) && rows.iter().all(|r| measure_text_width(r) < width), "{rows:?}");
     rows
 }
@@ -68,7 +71,8 @@ fn editing(index: usize, amend: &str, rule: &str) -> View {
     let prefix = "Yes, and don't ask again for: ";
     let mut v = view("Do you want to proceed?", &["Yes", "Yes, and don't ask again for: x *", "No"], Some(index));
     v.menu.inputs = vec![Input::Amend(amend.into()), Input::Rule { prefix: prefix.into(), text: rule.into() }];
-    v.shown = Shown::Cursor { index, editing: true };
+    let text = if index == 0 { amend } else { rule };
+    v.shown = Shown::Cursor { index, editing: Some(text.len()) };
     v
 }
 
@@ -130,5 +134,28 @@ fn notice_gives_way_first() {
         assert!(!rows.iter().any(|r| r.contains("bad rule")), "{max}: {rows:?}");
         assert!(rows[0].contains("proceed?") && rows.iter().any(|r| r.starts_with(" ❯ 2. ")), "{max}: {rows:?}");
         assert_eq!(rows.last().unwrap(), " enter to submit · esc to cancel");
+    }
+}
+
+/// REQ-335：游標處反白；太長時不論游標在頭、中、尾都看得到，且不超出終端寬度。
+#[test]
+fn caret_is_reversed() {
+    let row = |amend: &str, caret: usize, width| {
+        let mut v = editing(0, amend, "x");
+        v.shown = Shown::Cursor { index: 0, editing: Some(caret) };
+        v.rows(width, 10, ColorDepth::None)[1].clone()
+    };
+    assert_eq!(row("abc", 1, 40), " ❯ 1. Yes › a\x1b[7mb\x1b[27mc");
+    assert_eq!(row("abc", 3, 40), format!(" ❯ 1. Yes › abc{END_CARET}"));
+    assert_eq!(row("a\nb", 1, 40), " ❯ 1. Yes › a\x1b[7m \x1b[27mb");
+    for text in ["abcdefghij".repeat(10), "很長的說明".repeat(20)] {
+        for caret in text.char_indices().map(|(at, _)| at).chain([text.len()]) {
+            for width in [20, 33, 48] {
+                let shown = row(&text, caret, width);
+                let under = text[caret..].chars().next().unwrap_or(' ');
+                assert!(shown.contains(&format!("\x1b[7m{under}\x1b[27m")), "{width} {caret}: {shown}");
+                assert!(measure_text_width(&shown) <= width, "{width} {caret}: {shown}");
+            }
+        }
     }
 }

@@ -1,4 +1,5 @@
 pub mod input;
+pub mod line_editor;
 pub mod progress_line;
 pub mod renderer;
 pub mod secret_prompt;

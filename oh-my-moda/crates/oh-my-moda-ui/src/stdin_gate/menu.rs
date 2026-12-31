@@ -62,8 +62,8 @@ pub enum Shown {
     Opening,
     /// 輸入列有草稿：按鍵都屬於草稿，沒有游標。
     Drafting,
-    /// 游標在第幾項；可以回答。`editing`：正在輸入該項的文字。
-    Cursor { index: usize, editing: bool },
+    /// 游標在第幾項；可以回答。`editing`：正在輸入該項的文字時，文字游標的位元組位置。
+    Cursor { index: usize, editing: Option<usize> },
 }
 
 /// 畫出選單的一方。各函式由詢問的執行緒呼叫，此時持有 stdin。
@@ -140,7 +140,7 @@ impl Asking {
         if self.drafting {
             Shown::Drafting
         } else {
-            Shown::Cursor { index: self.cursor, editing: self.editor.is_some() }
+            Shown::Cursor { index: self.cursor, editing: self.editor.as_ref().map(Editor::caret) }
         }
     }
 
@@ -218,7 +218,7 @@ impl Asking {
         if let Some(Err(reason)) = text.as_deref().filter(|_| is_rule).map(check) {
             menu.notice = Some(reason);
             self.cursor = item;
-            self.editor = Some(Editor::new(true));
+            self.editor = Some(Editor::new(true, text.as_deref().unwrap_or_default()));
             return None;
         }
         Some(Chosen { item, text })
@@ -242,12 +242,12 @@ impl Asking {
 /// 單獨送達的 `bytes` 是否開始輸入該項目；第二個值表示這個按鍵本身也是文字（規則的第一個字或退格）。
 fn start_editing(input: Option<&Input>, bytes: &[u8]) -> Option<(Editor, bool)> {
     match input? {
-        Input::Amend(_) if bytes == b"\t" => Some((Editor::new(false), false)),
-        Input::Rule { .. } => {
+        Input::Amend(text) if bytes == b"\t" => Some((Editor::new(false, text), false)),
+        Input::Rule { text, .. } => {
             let mut chars = std::str::from_utf8(bytes).ok()?.chars();
             let key = chars.next()?;
             let typed = chars.next().is_none() && (!key.is_control() || matches!(key, '\u{7f}' | '\u{8}'));
-            typed.then(|| (Editor::new(true), true))
+            typed.then(|| (Editor::new(true, text), true))
         }
         _ => None,
     }
