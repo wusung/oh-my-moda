@@ -1,6 +1,9 @@
 //! MCP 推送串流（REQ-319 FR-319-21）：初始化後開一條 GET，接收 `list_changed` 等通知。
+//! 新版伺服器（MCP 2026-07-28）沒有 GET 串流，改以 [`listen`] 訂閱工具清單變動。
 //! 由 `McpClient::start_background` 在連線成功後啟動。背景工作只持有連線的 `Weak`：
 //! 等待網路或計時期間不可以持有 `Arc`，否則連線永遠不會釋放。
+
+mod listen;
 
 use super::headers::media_type;
 use super::reconnect::LinkState;
@@ -29,17 +32,38 @@ pub(crate) fn start(conn: &Arc<HttpConnection>) {
     }
 }
 
+/// 這一輪要開的串流。
+enum Open {
+    Get(reqwest::RequestBuilder),
+    /// 新版伺服器的訂閱，以及它的 JSON-RPC id。
+    Listen(reqwest::RequestBuilder, u64),
+    /// 新版伺服器沒有宣告會通知清單變動。
+    Nothing,
+}
+
 async fn push_loop(weak: Weak<HttpConnection>, mut link: watch::Receiver<LinkState>) {
     let mut position = Position::default();
+    let mut subscription = listen::Subscription::default();
     let mut failures = 0;
     loop {
         // 斷線期間暫停，由 `reconnect.rs` 恢復連線；連線已釋放時結束。
         if link.wait_for(|state| *state == LinkState::Connected).await.is_err() {
             return;
         }
-        // `request` 只在組請求時短暫持有 `Arc`。
-        let Some(get) = request(&weak, &mut position) else { return };
-        let sent = get.send().await;
+        // `open` 只在組請求時短暫持有 `Arc`。
+        let (request, listen_id) = match open(&weak, &mut position) {
+            None => return,
+            Some(Open::Get(get)) => (get, None),
+            Some(Open::Listen(post, id)) => (post, Some(id)),
+            // 重新連線後可能換成另一個版本的伺服器，屆時再判斷。
+            Some(Open::Nothing) => {
+                if link.changed().await.is_err() {
+                    return;
+                }
+                continue;
+            }
+        };
+        let sent = request.send().await;
         if sent.as_ref().is_err_and(|e| e.is_connect()) {
             if let Some(conn) = weak.upgrade() {
                 conn.connection_refused();
@@ -50,7 +74,13 @@ async fn push_loop(weak: Weak<HttpConnection>, mut link: watch::Receiver<LinkSta
             if stops(status, position.session.is_some()) {
                 return log(&weak, &format!("push stream stopped with HTTP {status}"));
             }
-            if is_event_stream(&resp) && read(&weak, resp, &mut position).await {
+            if let Some(id) = listen_id {
+                match subscription.read(&weak, resp, id).await {
+                    listen::End::Stop(reason) => return log(&weak, &format!("tool change subscription stopped: {reason}")),
+                    listen::End::Retry { stable: true } => failures = 0,
+                    listen::End::Retry { stable: false } => {}
+                }
+            } else if is_event_stream(&resp) && read(&weak, resp, &mut position).await {
                 failures = 0;
             }
         }
@@ -60,18 +90,26 @@ async fn push_loop(weak: Weak<HttpConnection>, mut link: watch::Receiver<LinkSta
     }
 }
 
-/// 以目前的 session 組 GET；連線已釋放時為 `None`。
-fn request(weak: &Weak<HttpConnection>, position: &mut Position) -> Option<reqwest::RequestBuilder> {
+/// 依目前的 session 決定要開的串流；連線已釋放時為 `None`。
+fn open(weak: &Weak<HttpConnection>, position: &mut Position) -> Option<Open> {
     let conn = weak.upgrade()?;
     let session = conn.snapshot();
+    if session.modern {
+        *position = Position::default();
+        if !session.list_changed {
+            return Some(Open::Nothing);
+        }
+        let (post, id) = listen::request(&conn, &session);
+        return Some(Open::Listen(post, id));
+    }
     if session.id != position.session {
         *position = Position { session: session.id.clone(), last_id: None };
     }
     let get = conn.with_headers(conn.client.get(conn.url.as_str()), "text/event-stream", &session);
-    Some(match &position.last_id {
+    Some(Open::Get(match &position.last_id {
         Some(id) => get.header("Last-Event-ID", id.clone()),
         None => get,
-    })
+    }))
 }
 
 /// 伺服器不提供推送串流：405 與其他 4xx。408、429 與帶 session 的 404 會再試。

@@ -71,6 +71,16 @@ impl HookGate {
         worktree_access::deny_message(tool_name, args, settings)
     }
 
+    /// 這個訊息是否為此 hook 的拒絕理由（`ask.reason`）。用於區分 `Hook` 與 `Gate` 來源。
+    pub(super) fn is_hook_reason(&self, msg: &str) -> bool {
+        !self.ask.reason.is_empty() && msg == self.ask.reason
+    }
+
+    #[cfg(test)]
+    pub(super) fn asking(reason: &str) -> Self {
+        Self { vote: HookVote::Ask, ask: HookAsk { reason: reason.into(), source: "[settings]".into() }, loss: None }
+    }
+
     /// `ask` 的處理（FR-004-08）：沒有使用者或核准工具能回答時，以 hook 的理由拒絕。
     /// `answerable` 是 `prompt_answer::decide_interactive()` 的結果。
     pub(super) fn ask_permission(&self, settings: &Settings, prompts: PermissionPrompts, answerable: bool) -> ToolPermission {
@@ -147,6 +157,8 @@ impl AgenticLoop {
         }
         // SA-354：先去掉沒有作用的 `dangerouslyDisableSandbox`；之後的權限、詢問、分類器與執行只看 `unsandboxed::requested`。
         unsandboxed::normalize(&prepared.call.name, &mut prepared.call.args, &self.settings.sandbox);
+        // 模型把 `replace_all` 寫成字串時換成布林值，之後的檢查與 PostToolUse hook 才會一致。
+        crate::tool::edit::normalize(&prepared.call.name, &mut prepared.call.args);
         prepared.system_messages = outcome.system_messages;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared

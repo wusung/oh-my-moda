@@ -123,7 +123,7 @@ pub fn system_prompt_segment_for_dir(cwd: &Path) -> Option<String> {
         NamingConvention::Unknown => "unclear".to_string(),
     };
     let mut parts: Vec<String> = Vec::new();
-    parts.push("Code conventions (REQ-242):".to_string());
+    parts.push("Code conventions:".to_string());
     parts.push(format!(
         "Detected project conventions: indent = {indent_text}, naming = {naming_text}"
     ));
@@ -131,7 +131,7 @@ pub fn system_prompt_segment_for_dir(cwd: &Path) -> Option<String> {
         "When you suggest code changes:\n\
          - Follow the project's existing indentation and naming conventions.\n\
          - Do not automatically reformat existing files; formatting is done by hooks or explicit user commands only.\n\
-         - If the project's conventions cannot be detected reliably, ask the user before guessing.",
+         - If the conventions are unclear, follow the style of the surrounding code.",
     ));
     Some(parts.join("\n\n"))
 }

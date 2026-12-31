@@ -45,3 +45,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262698
 `d196_`（49）與 `json_schema`（11）在較早的 `f7d5279ce` 通過（run 52726956136、52727231285），第 5 個 commit 之後沒有單獨重跑。`oh-my-moda-cli` 整套測試由本 PR 的完整 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1043 d25058a66c307a1e6722b6f12fdc88a3f2fb6635（pr_merge.py）

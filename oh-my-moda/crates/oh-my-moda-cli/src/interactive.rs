@@ -1,5 +1,6 @@
 use crate::*;
 mod paste_draft;
+use submission::{Origin, Submission};
 use crate::paste::{find_paste_start, next_paste_n, canonical};
 use crate::paste::{
     BRACKETED_PASTE_END, fold_paste, is_oversized, default_cache_dir, PasteState,
@@ -28,6 +29,7 @@ mod session_switch;
 mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
+mod submission;
 mod turn_error;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
@@ -168,7 +170,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    replay::show(&agent); // SA-335：恢復的會話先顯示先前的對話
+    session_switch::opened(&agent, current.id); // SA-335：恢復的會話先顯示先前的對話
     // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
@@ -180,7 +182,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
         // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
         let queued = if pending_prompt.is_none() {
-            queued::take(&mut paste_state, &mut pretype_gate)
+            queued::take(&mut paste_state, &mut pretype_gate, current.id).await
         } else {
             None
         };
@@ -232,7 +234,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
             let is_paste_input = unit.raw.starts_with("[Pasted text");
             let mut quiet = false;
-            if !handle_input_line(input, unit.earlier, &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
+            if !handle_input_line(input, unit.submission(), &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
             {
                 restore_bracketed();
                 queued::report_unsent();
@@ -347,7 +349,7 @@ fn current_dir_display() -> String {
 /// 貼上單一提交後模型錯誤時額外印出 `> `，保持 AC-201-05 的「僅提交一次」觀感）。
 async fn handle_input_line(
     input: &str,
-    earlier: Vec<String>,
+    mut sub: Submission,
     slash_handler: &SlashCommandHandler,
     agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
     active_session: Option<Uuid>,
@@ -396,9 +398,12 @@ async fn handle_input_line(
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
-    let original = earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
-    // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
     let is_command = input.starts_with('/') && !slash_handler.commands_disabled;
+    // SA-346：會送到模型的內容先執行 UserPromptSubmit hook；必須在展開技能之前，否則內嵌命令會先執行。
+    let to_model = !is_exit && (!is_command || slash_handler.is_top_level_skill(input));
+    if to_model && submission::check(input, &mut sub, agent, active_session).await.is_err() { return true; }
+    let original = sub.earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
+    // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
     let skill_prompt = if is_command { skill_prompt::expand(input, slash_handler, agent, active_session).await } else { Ok(None) };
     let Ok(skill_prompt) = skill_prompt else { return true }; // 內嵌命令沒有放行、失敗或被中止（SA-331）
     let input = skill_prompt.as_deref().unwrap_or(input);
@@ -410,7 +415,8 @@ async fn handle_input_line(
         return false;
     }
     if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
-    let prompts: Vec<String> = earlier.into_iter().chain([input.to_string()]).collect();
+    agent.lock().unwrap().hold_prompt_contexts(sub.contexts);
+    let prompts: Vec<String> = sub.earlier.into_iter().chain([input.to_string()]).collect();
     let result = goal_loop::run_turn(agent, prompts.clone(), &original, active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;

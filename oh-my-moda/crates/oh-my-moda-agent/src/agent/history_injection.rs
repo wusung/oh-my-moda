@@ -73,6 +73,8 @@ impl Agent {
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
         }
+        // 沒有會話紀錄時也要交給迴圈（SA-346）。
+        loop_.prompt_contexts = self.prompt_inputs.take_contexts();
     }
 }
 

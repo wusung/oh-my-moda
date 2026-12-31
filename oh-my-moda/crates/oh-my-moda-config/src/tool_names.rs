@@ -23,6 +23,7 @@ const BUILTIN: &[&str] = &[
     "list_subagents",
     "listmcpresourcestool",
     "mcp", // 已移除的通用工具；deny、ask 仍涵蓋全部 MCP 工具
+    "mcpevents",
     "memory",
     "read",
     "readmcpresourcetool",

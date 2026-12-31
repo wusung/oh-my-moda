@@ -19,6 +19,8 @@ mod tests {
                 effort: None,
                 max_turns: None,
                 permission_mode: None,
+                skills: Default::default(),
+                instructions: Default::default(),
             },
             AgentType {
                 name: "lead".to_string(),
@@ -34,6 +36,8 @@ mod tests {
                 effort: None,
                 max_turns: None,
                 permission_mode: None,
+                skills: Default::default(),
+                instructions: Default::default(),
             },
             AgentType {
                 name: "pm".to_string(),
@@ -49,6 +53,8 @@ mod tests {
                 effort: None,
                 max_turns: None,
                 permission_mode: None,
+                skills: Default::default(),
+                instructions: Default::default(),
             },
         ]
     }

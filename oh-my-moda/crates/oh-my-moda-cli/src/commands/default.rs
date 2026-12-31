@@ -1,5 +1,7 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
+use oh_my_moda_agent::denials::Denials;
+use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
 use oh_my_moda_config::model_pricing::ModelPricing;
@@ -41,6 +43,7 @@ pub(super) struct PrintStats {
     output_tokens: u64,
     cache_creation_input_tokens: u64,
     cache_read_input_tokens: u64,
+    denials: Denials,
 }
 
 impl PrintStats {
@@ -161,7 +164,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             std::process::exit(2);
         }
         let output_format = args.output_format.as_str();
-        if !args.disable_slash_commands && intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -180,7 +182,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3：--model ＞ 代理 model ＞ 設定）。
         let mut print_agent = Agent::new(build_model(&print_settings, None), print_settings.clone()).with_bare(args.bare);
         if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
-        print_local::handle(&prompt_text, args.disable_slash_commands, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
+        // REQ-296 FR-296-02：text/json 的本機斜線指令在此處理；stream-json 在 print_unavailable 之後。
+        // `answers_locally` 只命中 `PrintKind::Local`，`LocalSession`（/context、/mcp）留到 attach_history 之後再處理。
+        if output_format != "stream-json" && registry::answers_locally(&prompt_text) {
+            print_local::handle(&prompt_text, output_format, args.disable_slash_commands, &print_agent, active_session, &make_result).await;
+        }
         apply_print_background_tool(&mut print_agent, args.bare, &active_session, stream_input.is_none());
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
@@ -201,14 +207,22 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             )
             .await;
         // initialPrompt 前置於使用者 prompt；--resume 時不再送（OQ-6 point 9）。
+        // 保存原文：後面的 LocalSession 指令判斷要用原文，不能用接上 initialPrompt 後的 prompt_text。
+        let raw_prompt = prompt_text.clone();
         if let Some(initial) = &initial_prompt {
             prompt_text = format!("{initial}\n\n{prompt_text}");
         }
         let model_name = match model_name {
             m if !m.is_empty() => m,
             _ => {
-                eprintln!("{}", oh_my_moda_agent::terminal_text::for_stderr(&crate::setup::model_unset::unset_model_message(&print_settings).await));
-                std::process::exit(1);
+                // LocalSession 指令（/context、/mcp）不需模型，可在沒有設定模型時完成（NFR-296-01）。
+                if !args.disable_slash_commands && registry::is_local_session(&raw_prompt) {
+                    // 繼續使用空模型名稱，後續 LocalSession 分支會在本機處理並 exit(0)。
+                    String::new()
+                } else {
+                    eprintln!("{}", oh_my_moda_agent::terminal_text::for_stderr(&crate::setup::model_unset::unset_model_message(&print_settings).await));
+                    std::process::exit(1);
+                }
             }
         };
         // 確保 agent.model 與最終模型一致（apply_session_agent 可能已設定代理 model）。
@@ -240,6 +254,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, make_result: &make_result };
         print_unavailable::handle(&prompt_text, &args, &print_agent, &make_result); // stream-json：在 `system/init` 之後
+        // REQ-296 FR-296-02：stream-json 的本機斜線指令在 system/init 之後處理。
+        // 用原文（raw_prompt）判斷，避免 initialPrompt 接在前面後認不出 /context 與 /mcp。
+        print_local::handle(&raw_prompt, output_format, args.disable_slash_commands, &print_agent, active_session, &make_result).await;
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
@@ -358,6 +375,7 @@ fn make_print_result(
         "duration_api_ms": duration_ms,
         "num_turns": s.num_turns,
         "result": result_text,
+        "permission_denials": s.denials.list(),
         "session_id": session_id_out,
         "usage": {
             "input_tokens": s.input_tokens,
@@ -381,6 +399,15 @@ fn setup_print_event_sink(
 ) {
     if output_format == "text" {
         return;
+    }
+    // stats 的 denials 還沒開始收集時設為 recording()；同一個回合會多次呼叫此函式，
+    // 不清掉已收集的內容。每個回合有新的 PrintStats，自然從空的開始。
+    {
+        let mut s = stats.lock().unwrap();
+        if !s.denials.is_recording() {
+            s.denials = Denials::recording();
+        }
+        print_agent.session_rules.denials = s.denials.clone();
     }
     let stats_sink = std::sync::Arc::clone(stats);
     let stream_json = output_format == "stream-json";
@@ -411,34 +438,17 @@ fn read_prompt(args: &Args) -> String {
 }
 
 /// `--print` 的提示詞（REQ-031 FR-031-02）。已由 `--replay-user-messages` 讀過的 stdin 直接使用（REQ-049）。
-/// 本機處理的用量指令不讀 stdin：它略過了端點的信任檢查，不得變成送給模型的訊息。
+/// 本機回答的指令不讀 stdin：它略過了端點的信任檢查，不得變成送給模型的訊息。
 fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> String {
     let joined = args.prompt.join(" ");
     let trimmed = joined.trim();
-    if !args.disable_slash_commands && endpoint_trust::is_local_print(trimmed, &args.output_format) {
-        return trimmed.to_string();
+    // 用原文判斷：斜線前有空白時是一般訊息（FR-296-01）。
+    if !args.disable_slash_commands && registry::answers_locally(&joined) {
+        return joined.trim_end().to_string();
     }
-    // 斜線前有空白時是一般訊息，不是指令，要保留空白（FR-296-01）。
+    // 送出時也要保留斜線前的空白。
     let positional = if trimmed.starts_with('/') { joined.trim_end() } else { trimmed };
     oh_my_moda_cli::piped_prompt::resolve(positional, stdin_consumed.then_some(stdin_input))
-}
-
-/// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats` 在本機攔截，
-/// 不送模型請求，輸出與互動斜線指令相同（AC-081-05）。
-/// 命中則執行並回傳 `true`，否則回傳 `false`。
-async fn intercept_print_usage(
-    prompt_text: &str,
-    output_format: &str,
-    active_session: &Option<Uuid>,
-) -> bool {
-    let input = prompt_text.trim();
-    if !endpoint_trust::is_local_print(input, output_format) {
-        return false;
-    }
-    let Some(window) = commands::usage::parse_slash(input) else { return false };
-    let args = commands::usage::UsageArgs { detail: true, window: Some(window) };
-    commands::usage::run(args, active_session.map(|u| u.to_string())).await;
-    true
 }
 
 /// REQ-037: process `--file` specs before any other work.

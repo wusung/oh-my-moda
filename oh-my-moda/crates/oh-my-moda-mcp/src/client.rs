@@ -1,6 +1,7 @@
 use crate::events::McpEventSink;
 use crate::http::{push, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
+use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
 use anyhow::Result;
@@ -14,6 +15,8 @@ use std::time::Duration;
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 /// `clientInfo.name` sent in `initialize`.
 pub const CLIENT_NAME: &str = "ommd";
+/// MCP 事件擴充的能力識別碼（io.modelcontextprotocol/events）。
+pub const EVENTS_EXTENSION: &str = "io.modelcontextprotocol/events";
 
 /// A connected (handshaken) MCP server.
 pub struct McpClient {
@@ -111,14 +114,27 @@ impl McpClient {
         let arguments = if arguments.is_null() { json!({}) } else { arguments };
         let params = json!({"name": tool, "arguments": arguments});
         // 伺服器設定的 `timeout` 優先於 MCP_TOOL_TIMEOUT（FR-319-09）。
-        let mut result = match self.tool_timeout {
-            Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await?,
-            None => self.request("tools/call", params).await?,
+        let mut result = match self.send_tool_call(params.clone()).await {
+            // 工具的標頭標註已改變，伺服器沒有執行這次呼叫：重新列出工具後再送一次（只有一次）。
+            Err(error) if self.conn.is_modern() && is_header_mismatch(&error) => {
+                if self.list_tools().await.is_err() {
+                    return Err(error);
+                }
+                self.send_tool_call(params).await?
+            }
+            other => other?,
         };
         if result["isError"].as_bool() == Some(true) {
             self.conn.redact_value(&mut result);
         }
         Ok(result)
+    }
+
+    async fn send_tool_call(&self, params: Value) -> Result<Value> {
+        match self.tool_timeout {
+            Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await,
+            None => self.request("tools/call", params).await,
+        }
     }
 
     /// `resources/read` result (`{"contents": [...]}`). With event
@@ -145,6 +161,14 @@ impl McpClient {
             return false;
         }
         self.initialize_result["capabilities"]["resources"]["subscribe"].as_bool() == Some(true)
+    }
+
+    /// Whether the server offers MCP events: a modern (2026-07-28) connection
+    /// whose `capabilities.extensions["io.modelcontextprotocol/events"]` is an
+    /// object (an empty object also counts). Old connections never offer events.
+    pub fn offers_events(&self) -> bool {
+        self.conn.is_modern()
+            && self.initialize_result["capabilities"]["extensions"][EVENTS_EXTENSION].is_object()
     }
 
     /// Close the server's stdin, wait the grace period, kill it if still
@@ -178,4 +202,12 @@ impl McpClient {
     ) -> Result<Value> {
         self.conn.request(method, params, limit, limit_var).await
     }
+}
+
+/// 伺服器回 `HeaderMismatch`（`-32020`）；規格規定以 HTTP 400 回覆，兩種形式都接受。
+fn is_header_mismatch(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<McpServerError>(),
+        Some(McpServerError::RpcError { code: Some(-32020), .. } | McpServerError::HttpStatus { code: Some(-32020), .. })
+    )
 }

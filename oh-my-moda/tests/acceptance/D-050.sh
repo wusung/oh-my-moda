@@ -26,7 +26,7 @@ import json, sys, http.server
 PORTF, SCEN, LOG = sys.argv[1], sys.argv[2], sys.argv[3]
 MARKERS = {"general-purpose": "You are a general-purpose agent", "plan": "You are a software architect", "explorer": "You are a code explorer",
            "code-review": "You are a code reviewer", "default": "You are a helpful AI assistant capable of handling various tasks",
-           "claude-code-guide": "You are an expert on Claude Code", "d050-custom": "You are the D050 custom marker agent", "subagent-suffix": "你是子代理"}
+           "claude-code-guide": "You are an expert on Claude Code", "d050-custom": "You are the D050 custom marker agent", "subagent-suffix": "You are a subagent"}
 def text_of(x):
     if isinstance(x, str): return x
     if isinstance(x, list): return " ".join(text_of(b.get("text", "") if isinstance(b, dict) else b) for b in x)

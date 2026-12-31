@@ -2,7 +2,6 @@
 //!
 //! 這裡只負責及早報錯；真正的把關在 `oh_my_moda_model::tls`，漏掉的命令在請求時仍會失敗，不會繞過代理。
 
-use super::endpoint_trust::is_local_print;
 use crate::args::launch_paths::inline;
 use crate::args::{Args, Commands, PluginCommands};
 use crate::commands::auth::AuthCommands;
@@ -11,6 +10,7 @@ use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
 use crate::commands::usage::plan;
 use oh_my_moda_config::settings_env::{self, Custom, Preview};
+use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_model::tls::invalid_startup_proxy;
 use std::ffi::OsString;
 use std::path::Path;
@@ -66,8 +66,14 @@ fn sends_requests(args: &Args) -> bool {
     if args.startup_download || args.plugin_url.is_some() || !args.file.is_empty() {
         return true;
     }
-    if args.print && !args.disable_slash_commands && is_local_print(args.prompt.join(" ").trim(), &args.output_format) {
-        return plan::configured_endpoint().is_some();
+    if args.print && !args.disable_slash_commands && args.output_format != "stream-json" {
+        let prompt = args.prompt.join(" ");
+        if registry::answers_locally(&prompt) {
+            return plan::configured_endpoint().is_some(); // 用量指令可能查詢方案端點
+        }
+        if registry::from_prompt(&prompt).is_some_and(|c| c.print == PrintKind::Unavailable) {
+            return false;
+        }
     }
     !args.ide && !args.vscode_insiders
 }

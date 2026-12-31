@@ -30,7 +30,7 @@ impl AutoCompactTurn {
 }
 
 /// 自動壓縮是否開啟：`DISABLE_AUTO_COMPACT`、`DISABLE_COMPACT`（兩者都關，FR-310-10）與頂層 `autoCompactEnabled: false` 都會關閉。
-pub(super) fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     let env_off = ["DISABLE_AUTO_COMPACT", "DISABLE_COMPACT"].iter().any(|name| {
         oh_my_moda_config::env::lookup_env(name).is_some_and(|v| crate::unchecked_action::is_truthy(Some(&v)))
     });
@@ -124,7 +124,17 @@ impl AgenticLoop {
                 return Err(failure(e));
             }
         };
-        let done = match commit_summary(&recorder, &summary, pre_tokens, started, "auto", mid_turn, keep) {
+        let carried = self.carried(&recorder, budget.window);
+        let done = match commit_summary(
+            &recorder,
+            &summary,
+            pre_tokens,
+            started,
+            "auto",
+            mid_turn,
+            keep,
+            carried.clone(),
+        ) {
             Ok(done) => done,
             Err(e) => {
                 self.emit_compact_event(events::result(&session_id, false));
@@ -140,6 +150,9 @@ impl AgenticLoop {
         }
         messages.push(HistoryEntry::Injected { text: done.text.clone() }.to_generation());
         messages.extend(preserved);
+        if let Some(c) = &carried {
+            messages.push(HistoryEntry::Injected { text: c.clone() }.to_generation());
+        }
         self.emit_compact_event(events::result(&session_id, true));
         self.emit_compact_event(events::boundary(&session_id, "auto", done.pre_tokens, done.post_tokens, done.duration_ms));
         self.emit_compact_event(events::summary(&session_id, &summary.text));
@@ -156,7 +169,7 @@ impl AgenticLoop {
     /// 回合中途：先檢查自動壓縮，再加入中途訊息；中途訊息在壓縮之後加入，所以逐字保留且只出現一次（裁決 2）。
     pub(crate) async fn compact_mid_turn(&mut self, messages: &mut Vec<Generation>) -> Result<(), anyhow::Error> {
         self.auto_compact_before_request(messages, None, true).await?;
-        self.push_mid_turn_messages(messages);
+        self.push_mid_turn_messages(messages).await;
         Ok(())
     }
 

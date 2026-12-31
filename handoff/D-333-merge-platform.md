@@ -2,9 +2,9 @@
 **PR:** #1045 https://github.com/wusung/oh-my-moda/pull/1045
 **分支：** D-333-swe-20262701
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-333-swe-20262701
-**Head：** 1664a5c7786ef987d54874c9c46c5fbf0bc12a5e
+**Head：** 7fad8fa4b8680db4408a614c5d4e68cff5569fe0
 **標題：** HTTP MCP 伺服器支援 MCP 2026-07-28
-**開立：** task_pr.py 2026-12-30 19:31:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 20:16:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-333
@@ -49,4 +49,8 @@ HTTP MCP 伺服器支援 MCP 2026-07-28（REQ-261 FR-261-09）。stdio 已由 D-
 
 `mcp` 一組在 `2d391431e` 曾有 1 項失敗（run 52737034588）：`d114_mcp_env` 沒等會話連上遠端伺服器就開始計數。`2c89a7ec9` 只改該測試，產品碼相同，`oh-my-moda-mcp` 兩組因此沒有重跑。之後只併入 main；衝突只有 CLI `tests/it/main.rs` 的相鄰登記行。
 
+第一次 PR CI（run 52741035489）有 4 項失敗，都在 `commands::mcp::health::tests`：假伺服器的回應把 `id` 寫死為 1，`initialize` 現在是第二個請求，因此對不上。已改為回覆請求的 `id`，斷言與產品碼不變。這些是執行檔的單元測試，快速測試跑不到，由本 PR 的 CI 驗證。
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1045 50c5877378f1a5a4ad4b1438ffee37adf3d19e1d（pr_merge.py）

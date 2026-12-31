@@ -183,15 +183,16 @@ else
   ng 2 "tool_result=$(cut -c1-200 <<<"$TR2")；第 2 輪後 todos=$(jq -c '.todos' "$S2" 2>/dev/null)"; SEG T2 T3 | grep -v '^\s*$' | tail -15
 fi
 
-# 3 AC-241-03：完成步驟後在合適時機建議標記完成（ommd 端：送模型的 system prompt 帶此指示；模型可經 todowrite 讀回清單狀態）
+# 3 AC-241-03：D-336 已從系統提示刪除「完成待辦時主動建議標記完成」的指示；
+#   此處反向核對 system prompt 不得殘留該句；todowrite list 行為本身不變。
 SYS3=$(jq -r 'select(.key=="SA251-K3") | .system' "$LOG" | head -c 200000)
 TR3=$(trk SA251-K3 1)
 L3=$(grep -m1 -io 'proactively suggest marking[^.]*' <<<"$SYS3")
-echo "  T3 system 指示：${L3:-<無>}；todowrite list：$(cut -c1-200 <<<"$TR3")"
-if [ -n "$L3" ] && [[ "$TR3" == false\|* ]] && [[ "$TR3" == *completed* ]]; then
-  ok 3 "system prompt 含「$L3」；list 讀回已完成狀態"
+echo "  T3 system 殘留檢查：${L3:-<無>}；todowrite list：$(cut -c1-200 <<<"$TR3")"
+if [ -z "$L3" ] && [[ "$TR3" == false\|* ]] && [[ "$TR3" == *completed* ]]; then
+  ok 3 "system prompt 不再含「proactively suggest marking…」（D-336 已刪除）；list 讀回已完成狀態"
 else
-  ng 3 "system 指示=${L3:-無}；list=$(cut -c1-200 <<<"$TR3")"
+  ng 3 "system 指示殘留=${L3:-無}；list=$(cut -c1-200 <<<"$TR3")"
 fi
 
 # 補充（OQ-2，不計分）：互動 /todos、子命令 ommd todo list（帶會話 id）

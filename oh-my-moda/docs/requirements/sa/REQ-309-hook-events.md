@@ -92,10 +92,10 @@
 
 ## 使用者輸入：`UserPromptSubmit`
 - **FR-309-09 觸發：** 每則送給模型的使用者訊息觸發一次，在展開技能、執行內嵌命令與送出請求之前。
-  - 工作中排隊的訊息在取出時才觸發（REQ-308 Q11），送出時不再觸發；從排隊取回修改後再送，視為新的一則。一般訊息仍在排入時觸發。
+  - 工作中排隊的 `/技能`、`/goal` 在取出時才觸發（D5）；一般訊息仍在排入時觸發。送出時不再觸發；從排隊取回修改後再送，視為新的一則。
   - 本機處理的內建指令（`/clear`、`/exit` 等）、會話重播與 `--resume` 的歷史訊息不觸發。
   - 背景子代理回報、排程觸發等由系統送入主對話的訊息，在 ommd 有對應功能時同樣觸發。
-- **FR-309-10 結果：** 照上節。擋下時不送請求，原文不得出現在後續請求，但仍可能留在本機紀錄。互動模式顯示理由，等待期間可按 Esc 取消並取回文字。`-p` 的輸出與結束碼照 CC。`sessionTitle` 設定會話名稱。
+- **FR-309-10 結果：** 照上節。擋下時不送請求，原文不得出現在後續請求，但仍可能留在本機紀錄。互動模式顯示理由，等待期間可按 Esc 取消並取回文字。`-p` 的輸出與結束碼照 CC。`sessionTitle` 設定會話名稱：去掉前後空白後為空時視為未設定；上限 300 個字元（crates/oh-my-moda-agent/src/loop_/prompt_hook.rs:19 的 `MAX_TITLE`），超過時忽略並警告；訊息被擋下時不改名。
   - `stream-json` 依 REQ-129 FR-129-09，先輸出 `init` 再執行這個 hook。
 
 ## 工具結果：`PostToolUse`、`PostToolUseFailure`
@@ -173,7 +173,7 @@
 | 後三項加 `onFailure: "block"` | 0 個請求 |
 
   被擋下後以 `-c` 繼續 → 請求不含被擋下的原文。技能含內嵌命令而被擋下 → 內嵌命令沒有執行。
-- **AC-309-05（`UserPromptSubmit`，互動）：** 擋下 → 顯示理由，之後可繼續輸入。hook 執行 4 秒，期間按 Esc → 沒有請求，文字回到輸入列。工作中排入兩則 → 各觸發一次，且在排入時。
+- **AC-309-05（`UserPromptSubmit`，互動）：** 擋下 → 顯示理由，之後可繼續輸入。hook 執行 4 秒，期間按 Esc → 沒有請求，文字回到輸入列。工作中排入兩則一般訊息 → 各觸發一次，在排入時觸發；工作中排入的 `/技能`、`/goal` → 取出時才觸發（D5）。
 - **AC-309-06（`PostToolUse`）：** `echo ORIG`：`additionalContext`、`block`、exit 2、`onFailure: "block"` 加 exit 1 → 下一次請求在工具結果後有對應內容，且保留 `ORIG`；`continue: false`、同上加 exit 2 → 沒有下一次請求；純文字 → 沒有送出。命令被權限拒絕、工具不存在 → 不觸發。
 - **AC-309-07（`updatedToolOutput`）：** Bash 完整結構、Read 完整結構、MCP 字串 → 模型只看到新內容。字串、缺少欄位、`null` 用於 Bash → 模型看到原始結果，每次都有警告，警告不含工具結果。兩個 hook 改寫，先設定者延遲 1 秒 → 採用後設定者。
 - **AC-309-08（`PostToolUseFailure`）：** `exit 3` → `error` 第一行為 `Exit code 3`；`additionalContext`、`block`、exit 2 都送達；`continue: false` → 回合繼續。Read 不存在的檔案 → 觸發。
@@ -207,8 +207,8 @@
 
 | 批次 | 內容 | 前置 | 理由 |
 |---|---|---|---|
-| 1 | 共通部分（FR-309-01～08）＋`PostToolUse`、`PostToolUseFailure` | D-196、D-202 | 與 `PreToolUse` 同一條執行路徑，用來建立共通部分 |
-| 2 | `UserPromptSubmit` | 批次 1；與 D-198、D-199 同改輸入流程，建議排在其後 | 常用於把關 |
+| 1 | 共通部分（FR-309-01～08）＋`PostToolUse`、`PostToolUseFailure`，已合入（1a PR #1013、1b PR #1025、1c PR #1034） | D-196、D-202 | 與 `PreToolUse` 同一條執行路徑，用來建立共通部分 |
+| 2 | `UserPromptSubmit`，已合入（PR #1052） | 批次 1；與 D-198、D-199 同改輸入流程，建議排在其後 | 常用於把關 |
 | 3 | `PermissionRequest` | 批次 1 | 涉及權限，單獨審查；`updatedPermissions` 可再拆一張 |
 | 4 | `SessionStart`、`SessionEnd` | 批次 1 | 都接在會話切換的唯一路徑（`session_switch.rs`） |
 | 5 | `SubagentStop` | 批次 1、D-202 | 沿用 `Stop` 的判定 |
@@ -241,3 +241,4 @@
 - 2026-12-23：初版（SA，SA-346）。
 - 2026-12-23：PM 採用；裁決 OQ-1、OQ-2，補 FR-309-02 的 matcher 說明、FR-309-12 與 AC-309-07 的預期結果。
 - 2026-12-30：依 SA-346 第 2 批 UserPromptSubmit 的 pm 裁決（handoff/SA-346-userpromptsubmit-pm.md Reply）：D1 `continue: false` 擋下時不保留原文，與 `block` 相同；D4 `/goal <條件>` 被擋下時目標不生效；D5 工作中排隊的 `/技能`、`/goal` 取出時才觸發，修訂 FR-309-09；D3 AC-309-04 的「非法 JSON」改為「欄位型別錯誤」，並補一例語法錯誤 → 1 個請求。
+- 2026-12-31：依 lead 審查補三處：AC-309-05 改「工作中排入兩則一般訊息在排入時觸發，/技能與 /goal 在取出時才觸發」；FR-309-09 只說 /技能與 /goal 在取出時觸發，一般訊息仍在排入時觸發；FR-309-10 補 sessionTitle 空值與 300 字元上限（loop_/prompt_hook.rs:19 MAX_TITLE），超過忽略並警告，被擋下不改名。

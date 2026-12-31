@@ -8,9 +8,12 @@ use crate::claude_md::LoadedFile;
 use crate::cli_session_store::SessionStore;
 use crate::history::{entry_tokens, HistoryEntry};
 use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
+use grid_cell::{pad_cell, row, row_center};
 use std::cmp::min;
 use std::fmt::Write;
 use anyhow::Result;
+
+mod grid_cell;
 
 /// Capacity warning threshold (percent).
 const WARN_THRESHOLD: u64 = 80;
@@ -229,7 +232,37 @@ fn render_context(report: &ContextReport, all: bool, width: u16) -> String {
     render_grid(report, all)
 }
 
-/// 彩色網格渲染。
+/// 一類別列：`║` + 顏色 + pad_cell(label, 17) + 重設 + │ + bar + tokens + % + `║`，
+/// 內容固定 60 欄（含 `100%`），不會截斷，整行 62 欄。
+fn category_row(c: &UsageCategory, window: u64) -> String {
+    let c_pct = if window > 0 { c.tokens * 100 / window } else { 0 };
+    let bar = usage_bar(c_pct);
+    let content = format!(
+        " {}{}{} │{} {:>7} ({:>2}%)",
+        c.color,
+        pad_cell(c.label, 17),
+        C_RESET,
+        bar,
+        c.tokens,
+        c_pct
+    );
+    row(&content)
+}
+
+/// `/context all` 逐項明細：名稱過長時換行，token 數一律接在名稱的最後一行。
+fn detail_rows(out: &mut String, item: &AllItem) {
+    let mut wrapped = String::new();
+    push_wrapped(&mut wrapped, &item.name, "", 50); // 60 欄扣掉縮排 2、間隔 1、數字 7
+    let mut lines: Vec<&str> = wrapped.lines().collect();
+    let last = lines.pop().unwrap_or_default();
+    for line in lines {
+        let _ = writeln!(out, "{}", row(&format!("  {line}")));
+    }
+    let name = pad_cell(last, console::measure_text_width(last).max(38));
+    let _ = writeln!(out, "{}", row(&format!("  {name} {:>7}", item.tokens)));
+}
+
+/// 彩色網格渲染。每一行顯示寬度固定 62 欄（GRID_WIDTH）。
 fn render_grid(report: &ContextReport, all: bool) -> String {
     let mut out = String::new();
     let pct = usage_pct(report.used, report.window);
@@ -238,86 +271,76 @@ fn render_grid(report: &ContextReport, all: bool) -> String {
     let over = pct >= 100;
 
     let _ = writeln!(out, "╔════════════════════════════════════════════════════════════╗");
-    let _ = writeln!(
-        out,
-        "║{:^62}║",
-        format!("{} /context — 視窗使用量 ({} tokens){}", C_BOLD, report.window, C_RESET)
-    );
+    let title = format!("{} /context — 視窗使用量 ({} tokens){}", C_BOLD, report.window, C_RESET);
+    let _ = writeln!(out, "{}", row_center(&title));
     if report.assumed_window {
-        let _ = writeln!(out, "║ {}{}║", ASSUMED_NOTE, " ".repeat(59 - console::measure_text_width(ASSUMED_NOTE)));
+        let _ = writeln!(out, "{}", row(&format!(" {ASSUMED_NOTE}")));
     }
     let _ = writeln!(out, "╠════════════════════════════════════════════════════════════╣");
 
     for c in &report.categories {
-        let c_pct = if report.window > 0 {
-            c.tokens * 100 / report.window
-        } else {
-            0
-        };
-        let bar = usage_bar(c_pct);
-        let _ = writeln!(
-            out,
-            "║ {}{:<20}{} │{} {:>7} ({:>2}%)║",
-            c.color,
-            c.label,
-            C_RESET,
-            bar,
-            c.tokens,
-            c_pct
-        );
+        let _ = writeln!(out, "{}", category_row(c, report.window));
     }
 
     let _ = writeln!(out, "╠════════════════════════════════════════════════════════════╣");
-    let status_color = if over { "\x1b[31m" } else if warn { "\x1b[33m" } else { "\x1b[32m" };
+    // 已用／剩餘：短固定內容，不換行。
     let _ = writeln!(
         out,
-        "║ 已用 {:>8} / {:<8} ({:>2}%)   剩餘 {:<8}║",
-        report.used,
-        report.window,
-        pct,
-        remaining
+        "{}",
+        row(&format!(
+            " 已用 {:>8} / {:<8} ({:>2}%)   剩餘 {:<8}",
+            report.used, report.window, pct, remaining
+        ))
     );
+    // 狀態行：顏色文字，不可截斷。先把不含顏色碼的文字以 60 欄換行，
+    // 再替每一行加上顏色與重設碼，經過 row 輸出。
     let suggestion = compact_suggestion(report.compact_disabled);
-    let status = if over {
+    let status_text = if over {
         format!(
-            "{}⚠ 已超過上限 {} tokens，建議{}{}",
-            status_color,
+            "⚠ 已超過上限 {} tokens，建議{}",
             report.used.saturating_sub(report.window),
-            suggestion,
-            C_RESET
+            suggestion
         )
     } else if warn {
         format!(
-            "{}⚠ 接近上限（≥ {}%），建議{}{}",
-            status_color, WARN_THRESHOLD, suggestion, C_RESET
+            "⚠ 接近上限（≥ {}%），建議{}",
+            WARN_THRESHOLD, suggestion
         )
     } else {
         "✓ 正常（低於 80% 警告閾值）".to_string()
     };
-    let _ = writeln!(out, "║ 狀態：{:<48}║", status);
+    let status_color = if over { "\x1b[31m" } else if warn { "\x1b[33m" } else { "\x1b[32m" };
+    let mut wrapped = String::new();
+    push_wrapped(&mut wrapped, &format!("狀態：{status_text}"), " ", 60);
+    for line in wrapped.lines() {
+        let _ = writeln!(out, "{}", row(&format!("{}{}{}", status_color, line, C_RESET)));
+    }
     let _ = writeln!(out, "╠════════════════════════════════════════════════════════════╣");
 
-    let _ = writeln!(out, "║ 最佳化建議：                                                ║");
+    let _ = writeln!(out, "{}", row(" 最佳化建議："));
     for item in &report.top_items {
         let _ = writeln!(
             out,
-            "║  • {}: {} tokens → {}║",
-            item.name, item.tokens, item.suggestion
+            "{}",
+            row(&format!("  • {}: {} tokens", item.name, item.tokens))
         );
+        // 建議同列表模式：第一行 `  • 名稱: N tokens`，下一行起 `    → 建議`，
+        // 長建議換行（不截斷），確保使用者看到完整命令。
+        let mut wrapped = String::new();
+        push_wrapped(&mut wrapped, &format!("→ {}", item.suggestion), "    ", 60);
+        for line in wrapped.lines() {
+            let _ = writeln!(out, "{}", row(line));
+        }
     }
     if report.top_items.is_empty() {
-        let _ = writeln!(out, "║  (尚無可釋放的項目)                                       ║");
+        let _ = writeln!(out, "{}", row("  (尚無可釋放的項目)"));
     }
 
     if all && !report.all_items.is_empty() {
         let _ = writeln!(out, "╠════════════════════════════════════════════════════════════╣");
-        let _ = writeln!(out, "║ /context all — 逐項明細：                                   ║");
+        let _ = writeln!(out, "{}", row(" /context all — 逐項明細："));
         for item in &report.all_items {
-            let _ = writeln!(
-                out,
-                "║  {:<38} {:>7}║",
-                item.name, item.tokens
-            );
+            detail_rows(&mut out, item);
         }
     }
 
@@ -463,8 +486,8 @@ pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>>
 }
 
 /// 互動 `/context`：以目前對話與目前模型計算（D-124：`/clear` 後不得算到前一段對話）。
-pub(crate) fn agent_context_output(agent: &Agent, all: bool) -> String {
-    let entries = agent.history_recorder.as_ref().map_or_else(load_recent_history, |rec| rec.snapshot());
+pub fn agent_context_output(agent: &Agent, all: bool) -> String {
+    let entries = agent.history_recorder.as_ref().map(|rec| rec.snapshot()).unwrap_or_default();
     let memory = load_session(agent.bare, &agent.settings).files;
     context_output(entries, &memory, all, known_context_window(agent))
 }

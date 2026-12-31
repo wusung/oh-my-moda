@@ -1,48 +1,92 @@
 **Task ID:** SA-346
-**PR:** #1034 https://github.com/wusung/oh-my-moda/pull/1034
-**分支：** SA-346-swe-20262690
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262690
-**Head：** 7a20f087067e835bd64d4f9099da1f2ca3f28a93
-**標題：** hook 可結束回合、改寫工具結果並顯示訊息
-**開立：** task_pr.py 2026-12-30 13:28:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1058 https://github.com/wusung/oh-my-moda/pull/1058
+**分支：** SA-346-swe-20262717
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717
+**Head：** 7c62af3a0420020b9803bfa01bd78f583247574c
+**標題：** SA-346 PermissionRequest hook 決策與權限詢問整合（第 3 批）
+**開立：** task_pr.py 2026-12-31 08:52:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-346
-分支: SA-346-swe-20262690
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262690
-交接單與審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-346-swe-20262690.md
+**Task ID:** SA-346
+**分支：** SA-346-swe-20262717
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717/oh-my-moda
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-346-swe-20262717.md
 
-## 範圍
+**git log --oneline main..HEAD：**
+7c62af3a0 SA-346: PermissionRequest hook 接上權限詢問流程、第 2 個 commit（測試 1～19、文件）
+4d5122e52 SA-346: d201_ 期望清單加入 PermissionRequest
+bdc535dea SA-346: 修正 cancel-token-other-unaffected 測試時序
+37e2a9183 SA-346: 縮短 stdin_gate terminal child 函式以通過 module_lint
+dee41c4d0 SA-346: 整理 PermissionRequest judge，去除重複判定
+527cf4933 SA-346: PermissionRequest 的 decision 改讀物件格式，補失敗原因與警告
+6f95e1d88 SA-346: 用 tokio current-thread runtime 跑單元測試，避免 block_on panic
+4fad6a7c4 SA-346: 修正 PermissionRequest 單元測試的判定邏輯
+b315acfe1 SA-346: PermissionRequest hook 的執行與判定、單一詢問取消（第 1 批）
 
-REQ-309 批次 1c。1a（#1013）與 1b（#1025）已合入。第 2 批（`prompt_id`、`effort` 等輸入欄位與其餘事件）未做，所以合入後 SA-346 維持 In Progress。
+**改了哪些檔與原因：**
 
-## 改動
+oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request.rs（新）：
+- PermissionRequest hook 執行與判定（REQ-309 FR-309-13/14/16）：以 FuturesUnordered 並行執行，deny 立即回傳，允許 updatedInput（物件格式 decision.behavior），systemMessage 最外層字串，onFailure: "block" 處理。
 
-- **`PreToolUse` 的 `continue: false`／`stopReason`：** 同一次回覆的工具都處理完後結束回合，不再請求模型，也不執行 `Stop` hook。不影響該工具是否執行；搭配 `ask` 時，核准才會結束。理由寫入會話紀錄。`-p` 與互動模式都適用。
-- **`updatedToolOutput`／`updatedMCPToolOutput`：** `PostToolUse` 可以換掉模型看到的工具結果，例如遮蔽機密。必要欄位缺少或型別錯誤時不採用，並在 stderr 警告。
-- **`systemMessage`：** `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop` 可以顯示訊息給使用者。互動模式顯示在畫面，stream-json 輸出 `informational` 事件；不送給模型，也不寫入會話紀錄。
-- `docs/usage.md` 補上三項說明，標為 v0.12.0 起。
+oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request/tests.rs（新）：
+- 24 個單元測試涵蓋 judge 表格每一列，deny 不等慢 hook，多個 updatedInput 取最後一個。
 
-## 已知限制（已寫入使用說明）
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs（新）：
+- asks_hook / ask_permission / ask_user / show_hook_outcome / may_approve：將 PreToolUse 詢問分支與 PermissionRequest hook 串接，先決定者生效；may_approve 純函式（AlwaysAsk/CriticalRemoval/always_ask 不可由 hook 核准）。
 
-- 工具輸出過長而存成檔案時，hook 收到的是檔案路徑與開頭一段。只取代部分文字會留下檔案路徑，模型仍可讀到完整輸出。
-- Agent、Skill 等工具不支援取代結果。
-- 互動模式的畫面仍顯示原本的結果，只有模型、會話紀錄與 stream-json 使用取代後的內容。
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request/tests.rs（新）：
+- may_approve 單元測試涵蓋每個 ToolClass，不執行任何刪除命令。
 
-## 測試（GitHub Actions）
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/tool_call.rs：
+- Allow(updated_input) 分支：updated_input::apply → 重新計算 loss → HookGate 重新判定；命中 ask 規則或 may_approve 為假則由使用者回答，不再執行 hook。
 
-| 測試 | commit | 結果 |
-|---|---|---|
-| `oh-my-moda-cli sa346_` | `7a20f0870`（本 PR 的 head） | 42 過、0 失敗（run 52682885816） |
-| `oh-my-moda-hooks --lib` | `7a20f0870` | 163 過、0 失敗（run 52683289703） |
-| `oh-my-moda-agent` 整合測試 | `7a20f0870` | 294 過、0 失敗（run 52683488988） |
-| `oh-my-moda-agent --lib` | `09744a521` | 1356 過、0 失敗（run 52681958031） |
-| `oh-my-moda-cli` 整合測試整套 | `7a20f0870` | 2977 過、0 失敗、5 略過（run 52683792308） |
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/max_turns.rs：
+- stop_after_tool_error 新增 HookInterrupt 分支：interrupt 時補齊 tool_result，結束回合，-p 結束碼 1。
 
-`7a20f0870` 只改測試輔助函式 `d196_support/mod.rs`，所以 agent 的單元測試沿用 `09744a521` 的結果。
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/skill_call.rs：
+- -p Prompt 分支加 !asks_hook 條件，避免 -p 中直接拒絕而繞過 hook。
 
-`09744a521` 上 `sa346_` 曾有 1 項失敗（run 52682256369）：測試輔助函式不允許 `PreToolUse` 結束回合時沒有工具結果，`7a20f0870` 已修正。run 52683120300 失敗是因為 `oh-my-moda-hooks` 沒有整合測試目標，指令用錯。
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/terminal_prompt.rs：
+- CANCEL task_local，兩個 spawn_blocking 內以 cancel::with_token 包住 ask_line/ask_menu。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/tool_permission.rs：
+- gate_sync 的 hook_interactive = answerable || asks_hook；ask_permission 維持原 answerable。
 
-**已合入：** PR #1034 3e772d3efebe5516d826a15447871a2a52285bf4（pr_merge.py）
+oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs：
+- mod permission_request 字母序登記。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/sa346_permission_request.rs（新）：
+- -p 測試 1～15：沒有 hook/deny/deny+interrupt/deny規則/dontAsk/permission-prompts none/PreToolUse ask/allow+updatedInput/deny規則重判/ask規則重判/各種非法輸出/allow+exit 1/2/onFailure block/allow+deny 兩順序/損毀設定檔/hook 輸入欄位/HTTP hook/safe-mode/bare/Skill 工具。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/sa346_permission_request_interactive.rs（新）：
+- 互動測試 16～19：hook 延遲 allow/使用者先答是/hook 立即 deny/hook 無決策。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs：
+- 字母序登記 sa346_permission_request、sa346_permission_request_interactive。
+
+oh-my-moda/crates/oh-my-moda-config/src/settings/hook_events.rs、tool_matcher.rs：
+- "PermissionRequest" 從 UNSUPPORTED 移到 SUPPORTED，TOOL_EVENTS 加入。
+
+oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate/cancel.rs（新）：
+- CancelToken 實作單一詢問取消，與 task-local CANCEL 配合。
+
+oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate/prompt.rs、tests/terminal.rs：
+- Prompt 加 token 欄位；cancel-token-other-unaffected 測試時序修正。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/d201_hook_events.rs：
+- 期望清單加入 "PermissionRequest"（lead 裁決確認，產品碼不變）。
+
+文件：
+- docs/usage.md（repo 根）：新增「PermissionRequest Hook」章節（v0.12.0 起，尚未出版），含觸發時機、決策欄位表、不可核准項目、多個 hook 規則、設定範例。
+- docs/notes/swe/SA-346.md：檔尾追加第 2 批筆記。
+
+**驗收條件：**
+- module_lint：MODULE-LINT OK 1557
+- cargo check -p oh-my-moda-agent / -p oh-my-moda-cli：QUICK PASS
+- 測試（GitHub Actions quick_test.py）：待跑 sa346_、d201_、d196_、d217_、sa171_、--lib 五組全過
+- decision 一律為物件格式 {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"|"deny",...}}}
+
+**純文件：** 否（含程式碼與測試）
+**大量刪除：** 否
+
+**暫緩合併：** lead 審查退回 7c62af3a0（module_lint FAIL、hook 沒有觸發、sa346_ 17 項失敗、取消機制無效）；lead 正在做修正檔，修正 commit 審查通過後由 lead 解除。

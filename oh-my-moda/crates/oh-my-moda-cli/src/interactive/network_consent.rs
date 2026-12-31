@@ -6,6 +6,7 @@
 #![cfg_attr(not(unix), allow(dead_code))] // 閒置讀鍵只有 Unix 有
 
 use super::auto_recap::AutoRecap;
+use super::submission::{Origin, Submission};
 use oh_my_moda_agent::network_asks::{question, Answer, SessionRules};
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::Agent;
@@ -49,7 +50,7 @@ pub(super) async fn deliver(handler: &SlashCommandHandler, agent: &Arc<Mutex<Age
     let notices = rules(agent).asks.take_notices();
     for notice in notices {
         let mut model_error = false;
-        super::handle_input_line(&notice, Vec::new(), handler, agent, session, recap, &mut model_error).await;
+        super::handle_input_line(&notice, Submission::new(Origin::Notice, Vec::new()), handler, agent, session, recap, &mut model_error).await;
     }
 }
 

@@ -70,6 +70,13 @@ pub fn switch_session(session: Option<uuid::Uuid>, name: Option<String>) {
     rt.started.store(false, Ordering::SeqCst);
 }
 
+/// hook 的 `sessionTitle` 重新命名時呼叫；只改狀態列的會話名稱，不動其他欄位。
+pub fn rename(name: &str) {
+    let Some(rt) = RUNTIME.get() else { return };
+    let mut info = rt.info.lock().unwrap_or_else(|e| e.into_inner());
+    info.session_name = Some(name.to_string());
+}
+
 /// 附加目錄的實際位置，去除重複；啟動時已固定，這裡不重新解析。
 fn added_dirs() -> Vec<String> {
     let mut dirs: Vec<String> = Vec::new();

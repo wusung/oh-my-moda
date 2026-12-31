@@ -15,6 +15,7 @@ pub mod memory;
 pub mod paste;
 pub mod piped_prompt;
 pub mod proc_privacy;
+pub mod prompt_hook;
 pub mod remote_client_addr;
 pub mod remote_console;
 pub mod remote_conversations;

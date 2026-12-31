@@ -49,6 +49,8 @@ fn agent_with_type(tools: &[&str], settings: Settings) -> (Agent, Arc<RecordingM
         effort: None,
         max_turns: None,
         permission_mode: None,
+        skills: Default::default(),
+        instructions: Default::default(),
     });
     agent.set_default_agent_type(Some("custom".into()));
     (agent, model)
