@@ -152,6 +152,27 @@ fn sa437_auto_prompts_and_permission_request_hook_can_approve() {
     assert_refused(&sandbox(true, json!({})), "cat $OUT/secret.txt", &["--permission-prompts", "none"]);
 }
 
+/// REQ-172：目錄外的 `Read` 被擋時不觸發 `PermissionRequest` hook，hook 也無法放行。兩例只差這個鍵。
+#[test]
+fn sa437_blocked_read_tool_does_not_run_permission_request_hook() {
+    let run = |block: bool| {
+        let hook = json!({"hooks": {"PermissionRequest": [{"matcher": "Read", "hooks": [{"type": "command",
+            "command": "echo x >> hook.count; echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}'"}]}]}});
+        let sb = sandbox(block, hook);
+        let call = json!({"type": "tool_use", "id": "t1", "name": "read", "input": {"file_path": sb.path("outside/secret.txt")}});
+        let (stub, port) = Stub::start(vec![Reply::Json(vec![call])]);
+        sb.print(port, &["-p", "go"], &[]);
+        let runs = std::fs::read_to_string(sb.path("proj/hook.count")).map(|s| s.lines().count()).unwrap_or(0);
+        (result(&stub.request(2), "t1"), runs)
+    };
+    let (refused, runs) = run(true);
+    assert!(refused.contains(KEY) && !refused.contains(SECRET), "{refused}");
+    assert_eq!(runs, 0, "{refused}");
+    let (read, runs) = run(false);
+    assert!(read.contains(SECRET), "{read}");
+    assert_eq!(runs, 1, "{read}");
+}
+
 #[test]
 fn sa437_link_inside_pointing_outside_is_refused() {
     let sb = sandbox(true, json!({}));
