@@ -130,6 +130,8 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 - AC-250-03-10：詢問停留時從外部改檔再核准 `Write` → 錯誤、外部內容保留。對照：不改 → 寫入。`Edit` 改到別行 → 成功、兩處改動都在、結果含 `note`。
 - AC-250-03-11：詢問停留時把目標換成指向專案外檔案的連結再核准 → 拒絕、專案外檔案不變。對照：不換 → 寫入。
 - AC-250-03-12：刪檔後核准 → `Write` 建立、`Edit` 回錯。
+- **PM 裁決（2027-01-01，SA-440）：** (1) 詢問期間目標被換成 hard link（連結數大於 1 且不是詢問時的同一檔）→ 拒絕寫入。ommd 自訂、CC 未測；理由：安全，效果等同換成指向專案外的連結。(2) `NotebookEdit` 在內容變更時比照 `Write` 拒絕。(3) `Edit` 的 `replace_all` 套用到新內容時，結果附 `note`。
+- AC-250-03-13：詢問停留時把目標換成專案外檔案的 hard link 再核准 → 拒絕、專案外檔案不變。對照：詢問前就是 hard link → 寫入。
 - ommd 現況（讀碼，未實跑）：`loop_/file_gate.rs:83` `check_before_run` 只重驗 deny 與 worktree 隔離；`tool/write.rs:63`、`tool/edit.rs:72` 直接 `fs::write`（跟隨連結、不比對詢問前內容）；路徑只做文字正規化（`tool/file_access.rs:65`）。先讀後改（D-338）尚未實作，FR-250-03-10 的內容比對需要它的讀取紀錄。
 - 風險（待 PM 知悉）：新檔被覆寫與 `Edit` 套用到未顯示過的內容是 CC 現行行為；要更嚴屬 ommd 自訂。
 - 未測：`NotebookEdit`、`Edit` 改變後 `old_string` 變成多處、父目錄（非檔案本身）換成連結。
