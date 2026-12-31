@@ -1,7 +1,11 @@
 use super::*;
 
 fn p(s: &str) -> Target {
-    Target::Path(s.to_string())
+    Target::Path { path: s.to_string(), git: false }
+}
+
+fn pg(s: &str) -> Target {
+    Target::Path { path: s.to_string(), git: true }
 }
 
 fn d(s: &str) -> Target {
@@ -68,8 +72,8 @@ fn write_commands_targets() {
 
 #[test]
 fn vcs_and_build_path_options() {
-    assert_eq!(write_targets("git -C /w2 status"), vec![p("/w2")]);
-    assert_eq!(write_targets("git --git-dir=/w2/.git log"), vec![p("/w2/.git")]);
+    assert_eq!(write_targets("git -C /w2 status"), vec![pg("/w2")]);
+    assert_eq!(write_targets("git --git-dir=/w2/.git log"), vec![pg("/w2/.git")]);
     assert_eq!(write_targets("cargo build --manifest-path /w2/Cargo.toml"), vec![p("/w2/Cargo.toml")]);
     assert_eq!(write_targets("git status"), Vec::<Target>::new());
     assert_eq!(write_targets("cargo build"), Vec::<Target>::new());
@@ -141,7 +145,7 @@ fn home_expansion() {
 fn cd_to_absolute_dir_resolves_relative_targets() {
     assert_eq!(write_targets("cd /w2 && echo x > f"), vec![p("/w2/f")]);
     assert_eq!(write_targets("cd /w2 && echo x > /w1/f"), vec![p("/w1/f")]);
-    assert_eq!(write_targets("cd /w1 && git add src/a.rs"), vec![p("/w1/src/a.rs"), p("/w1")]);
+    assert_eq!(write_targets("cd /w1 && git add src/a.rs"), vec![p("/w1/src/a.rs"), pg("/w1")]);
     assert_eq!(write_targets("cd /w1 && echo x > f"), vec![p("/w1/f")]);
     assert_eq!(write_targets("cd /w1 && mkdir docs"), vec![p("/w1/docs")]);
     assert_eq!(write_targets("cd /w1/ && rm f"), vec![p("/w1/f")]);
@@ -171,7 +175,7 @@ fn git_and_cargo_path_subcommands() {
     assert_eq!(write_targets("git worktree remove --force /w2"), vec![p("/w2")]);
     assert_eq!(write_targets("git rm /w2/f"), vec![p("/w2/f")]);
     assert_eq!(write_targets("git mv a /w2/b"), vec![p("a"), p("/w2/b")]);
-    assert_eq!(write_targets("git -C /w1 rm /w2/f"), vec![p("/w1"), p("/w2/f")]);
+    assert_eq!(write_targets("git -C /w1 rm /w2/f"), vec![p("/w2/f"), pg("/w1")]);
     assert_eq!(write_targets("cargo new /w2/x"), vec![p("/w2/x")]);
     assert_eq!(write_targets("git status /w2"), Vec::<Target>::new());
     assert_eq!(write_targets("git worktree lock /w2"), Vec::<Target>::new());
@@ -197,7 +201,7 @@ fn wrapper_option_values_are_skipped() {
 #[test]
 fn relative_cd_resolves_relative_targets_under_original_cwd() {
     assert_eq!(write_targets("cd oh-my-moda && cargo test"), vec![p("oh-my-moda")]);
-    assert_eq!(write_targets("cd oh-my-moda && git commit -am x"), vec![p("oh-my-moda")]);
+    assert_eq!(write_targets("cd oh-my-moda && git commit -am x"), vec![pg("oh-my-moda")]);
     assert_eq!(write_targets("cd oh-my-moda && echo x > f"), vec![p("oh-my-moda/f")]);
     assert_eq!(write_targets("cd a; cd b; rm f"), vec![p("a/b/f")]);
     assert_eq!(write_targets("cd a; cd b; touch f"), vec![p("a/b/f")]);
@@ -241,22 +245,22 @@ fn cargo_fmt_and_rustfmt_path_operands() {
 #[test]
 fn cwd_switch_makes_pathless_write_subcommands_targets() {
     assert_eq!(write_targets("git reset --hard"), Vec::<Target>::new());
-    assert_eq!(write_targets("cd /w2 && git reset --hard"), vec![p("/w2")]);
-    assert_eq!(write_targets("cd /w2 && git clean -fdx"), vec![p("/w2")]);
-    assert_eq!(write_targets("cd /w2 && git checkout -f"), vec![p("/w2")]);
-    assert_eq!(write_targets("cd /w2 && git commit -am x"), vec![p("/w2")]);
-    assert_eq!(write_targets("cd /w2 && git stash"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git reset --hard"), vec![pg("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git clean -fdx"), vec![pg("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git checkout -f"), vec![pg("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git commit -am x"), vec![pg("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git stash"), vec![pg("/w2")]);
     assert_eq!(write_targets("cd /w2 && cargo clean"), vec![p("/w2")]);
-    assert_eq!(write_targets("cd /w1 && git commit -am x"), vec![p("/w1")]);
-    assert_eq!(write_targets("cd /w2 && git status"), Vec::<Target>::new());
-    assert_eq!(write_targets("cd /w2 && git -C /w1 reset --hard"), vec![p("/w1"), p("/w2")]);
-    assert_eq!(write_targets("cd /w2; cd /w1; git reset --hard"), vec![p("/w1")]);
-    assert_eq!(write_targets("cd sub && git reset --hard"), vec![p("sub")]);
-    assert_eq!(write_targets("cd ../x && git reset --hard"), vec![d("../x")]);
-    assert_eq!(write_targets("cd sub && cd /w2 && git reset --hard"), vec![p("/w2")]);
-    assert_eq!(write_targets("cd; git reset --hard"), vec![d("reset --hard")]);
-    assert_eq!(write_targets("env -C /w2 git clean -fdx"), vec![p("/w2")]);
-    assert_eq!(write_targets("sudo -D /w2 git reset --hard"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w1 && git commit -am x"), vec![pg("/w1")]);
+    assert_eq!(write_targets("cd /w2 && git status"), vec![pg("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git -C /w1 reset --hard"), vec![pg("/w1")]);
+    assert_eq!(write_targets("cd /w2; cd /w1; git reset --hard"), vec![pg("/w1")]);
+    assert_eq!(write_targets("cd sub && git reset --hard"), vec![pg("sub")]);
+    assert_eq!(write_targets("cd ../x && git reset --hard"), vec![pg("../x")]);
+    assert_eq!(write_targets("cd sub && cd /w2 && git reset --hard"), vec![pg("/w2")]);
+    assert_eq!(write_targets("cd; git reset --hard"), Vec::<Target>::new());
+    assert_eq!(write_targets("env -C /w2 git clean -fdx"), vec![pg("/w2")]);
+    assert_eq!(write_targets("sudo -D /w2 git reset --hard"), vec![pg("/w2")]);
     assert_eq!(write_targets("env -iC /w2 cargo clean"), vec![p("/w2")]);
     assert_eq!(write_targets("env -C /w2 cargo metadata"), Vec::<Target>::new());
 }
@@ -266,7 +270,7 @@ fn subshell_restores_cwd_after_close_paren() {
     assert_eq!(write_targets("(cd sub); echo x > l_rel"), vec![p("l_rel")]);
     assert_eq!(write_targets("(cd sub) && rm f"), vec![p("f")]);
     assert_eq!(write_targets("(cd sub; touch f); touch g"), vec![p("sub/f"), p("g")]);
-    assert_eq!(write_targets("(cd /w2; git reset --hard); git status"), vec![p("/w2")]);
+    assert_eq!(write_targets("(cd /w2; git reset --hard); git status"), vec![pg("/w2")]);
     assert_eq!(write_targets("(cd sub; cd ../x); touch f"), vec![p("f")]);
     assert_eq!(write_targets("touch a) ; touch f"), vec![p("a"), d("f")]);
 }
@@ -279,8 +283,8 @@ fn git_archive_output_and_cargo_vendor_path() {
     assert_eq!(write_targets("git archive -o/w2/f HEAD"), vec![p("/w2/f")]);
     assert_eq!(write_targets("git archive HEAD /w2/f"), Vec::<Target>::new());
     assert_eq!(write_targets("git format-patch -o /w2/d HEAD~1"), vec![p("/w2/d")]);
-    assert_eq!(write_targets("git -C /w2 archive -o f HEAD"), vec![p("/w2"), p("f")]);
-    assert_eq!(write_targets("cd /w2 && git archive HEAD"), vec![p("/w2")]);
+    assert_eq!(write_targets("git -C /w2 archive -o f HEAD"), vec![p("f"), pg("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git archive HEAD"), vec![pg("/w2")]);
     assert_eq!(write_targets("cargo vendor /w2/vendor"), vec![p("/w2/vendor")]);
 }
 
@@ -311,7 +315,7 @@ fn git_bundle_and_diff_output_are_targets() {
     assert_eq!(write_targets("git diff --output /w2/f HEAD"), vec![p("/w2/f")]);
     assert_eq!(write_targets("git diff HEAD /w2/f"), Vec::<Target>::new());
     assert_eq!(write_targets("git log --output=/w2/f"), vec![p("/w2/f")]);
-    assert_eq!(write_targets("git -C /w1 diff --output f"), vec![p("/w1"), p("f")]);
+    assert_eq!(write_targets("git -C /w1 diff --output f"), vec![p("f"), pg("/w1")]);
 }
 
 #[test]
@@ -323,9 +327,32 @@ fn cd_home_relative_resolves_like_absolute() {
     assert_eq!(write_targets("cd ~/w1 && echo x > f"), vec![p(&format!("{home}/w1/f"))]);
     assert_eq!(
         write_targets("cd ~/w1 && git add src/a.rs"),
-        vec![p(&format!("{home}/w1/src/a.rs")), p(&format!("{home}/w1"))]
+        vec![p(&format!("{home}/w1/src/a.rs")), pg(&format!("{home}/w1"))]
     );
     assert_eq!(write_targets("cd ~ && rm f"), vec![p(&format!("{home}/f"))]);
     assert_eq!(write_targets("cd ~/w1 && cd ../w2 && rm f"), vec![d("f")]);
     assert_eq!(write_targets("cd ~other/w1 && rm f"), vec![d("f")]);
+}
+
+#[test]
+fn git_env_targets() {
+    // FR-189-25 第 3 點：pushd /w2 絕對路徑取代 git 執行目錄；
+    // cd <主> && git -C <w1> status 只看 w1（子命令之前的 -C）。
+    assert_eq!(write_targets("pushd /w2 && git status"), vec![pg("/w2")]);
+    assert_eq!(write_targets("cd /w1 && git -C /w2 status"), vec![pg("/w2")]);
+    // FR-189-25 第 4 點：已知固定值變數展開；未知變數不產生目標（唯讀 git 照常執行）。
+    let home = env::var("HOME").unwrap_or_default();
+    if !home.is_empty() {
+        assert_eq!(write_targets(&format!("D={home}; git -C \"$D\" status")), vec![pg(&home)]);
+        assert_eq!(write_targets("cd \"$X\" && git status"), Vec::<Target>::new());
+        assert_eq!(write_targets("git -C \"$(pwd)\" log"), Vec::<Target>::new());
+        assert_eq!(write_targets("git -C \"$X\" status"), Vec::<Target>::new());
+    }
+    // 命令前 export GIT_DIR= 持續影響後續 git 命令。
+    assert_eq!(write_targets("export GIT_DIR=/w2/.git; git log"), vec![pg("/w2/.git")]);
+    // FR-189-25 第 5 點：$HOME / ${HOME} 檔案寫入目標展開，不再因「無法確定」而 fail-closed。
+    assert_eq!(
+        write_targets(&format!("echo x > \"{home}/out\"")),
+        vec![p(&format!("{home}/out"))]
+    );
 }

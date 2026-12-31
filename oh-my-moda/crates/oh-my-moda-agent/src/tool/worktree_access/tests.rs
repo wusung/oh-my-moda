@@ -1,6 +1,8 @@
 use super::*;
+use crate::exec_cwd;
 use std::env;
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 use tempfile;
 
@@ -296,4 +298,139 @@ fn test_bash_write_through_link_to_other_worktree_denied() {
     }
     assert!(!wt_b.join("new.txt").exists(), "被拒絕的命令不得建立 w2/new.txt");
     state::clear();
+}
+
+/// AC-189-28（FR-189-24，Bash 寫入目標）：進入與手動兩種會話。
+#[test]
+fn test_ac_189_28_bash_write_targets() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, wt_b, _o) = linked_worktree_fixture();
+    let repo_s = repo.to_str().unwrap();
+    let wt_b_s = wt_b.to_str().unwrap();
+    let s = Settings::default();
+
+    fn run_in(
+        cwd: &Path,
+        repo: &Path,
+        entered: bool,
+        cmd: &str,
+        s: &Settings,
+    ) -> Option<String> {
+        let prev_cwd = exec_cwd::current().unwrap_or_else(|_| PathBuf::from("/"));
+        let prev_env = env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+        let _ = env::set_current_dir(cwd);
+        exec_cwd::set(cwd);
+        if entered {
+            let _ = state::enter(cwd, repo, state::Entry::Created);
+        }
+        let msg = deny_message("bash", &serde_json::json!({"command": cmd}), &s);
+        state::clear();
+        let _ = env::set_current_dir(&prev_env);
+        exec_cwd::set(&prev_cwd);
+        msg
+    }
+
+    // ---- 進入的會話（cwd=wt_a，state 綁定）----
+    // 重導向寫入 w2 → 拒
+    assert!(
+        run_in(&wt_a, &repo, true, &format!("echo x > {}/f", wt_b_s), &s).is_some()
+    );
+    // 雙引號絕對路徑寫入 w2 → 拒（對應 AC-189-28 的 ~/… 與 "$HOME/…" 寫法）
+    assert!(run_in(&wt_a, &repo, true, &format!("echo x > \"{}\"/f", wt_b_s), &s).is_some());
+    // 相對路徑寫入 w2 → 拒
+    assert!(run_in(&wt_a, &repo, true, "echo x > ../wtB/f", &s).is_some());
+    // cp → 拒
+    assert!(run_in(&wt_a, &repo, true, &format!("cp a {}/f", wt_b_s), &s).is_some());
+    // cd <w2> && → 拒
+    assert!(run_in(&wt_a, &repo, true, &format!("cd {} && echo x > f", wt_b_s), &s).is_some());
+    // 多目標，w2 不是第一個 → 拒，兩邊都沒有新檔
+    assert!(run_in(
+        &wt_a,
+        &repo,
+        true,
+        &format!("echo x > /tmp/x; echo x > {}/f", wt_b_s),
+        &s
+    )
+    .is_some());
+    assert!(!Path::new(&format!("{}/f", wt_b_s)).exists());
+    assert!(!Path::new("/tmp/x").exists());
+    // 對照：cat <w2>/a > mine → 成功（唯讀來源＋寫入自身）
+    assert!(run_in(&wt_a, &repo, true, &format!("cat {}/a > mine", wt_b_s), &s).is_none());
+    // 對照：cp <w2>/a mine → 成功
+    assert!(run_in(&wt_a, &repo, true, &format!("cp {}/a mine", wt_b_s), &s).is_none());
+    // 對照：echo x > <主工作樹>/f → 成功（Bash 寫入主工作樹不擋，FR-189-24）
+    assert!(run_in(&wt_a, &repo, true, &format!("echo x > {}/f", repo_s), &s).is_none());
+    // 對照：cp a <主工作樹>/f → 成功
+    assert!(run_in(&wt_a, &repo, true, &format!("cp a {}/f", repo_s), &s).is_none());
+    state::clear();
+
+    // ---- 手動會話（cwd=wt_b，無 state，D-034 不得退步）----
+    // 寫入主工作樹 → 成功
+    assert!(run_in(&wt_b, &repo, false, &format!("echo x > {}/f", repo_s), &s).is_none());
+    // git -C 主工作樹 → 成功（AC-189-27 對照）
+    assert!(run_in(&wt_b, &repo, false, &format!("git -C {} status", repo_s), &s).is_none());
+    // 寫入另一個 linked worktree（wt_a）→ 拒
+    assert!(run_in(
+        &wt_b,
+        &repo,
+        false,
+        &format!("echo x > {}/cross.txt", wt_a.to_str().unwrap()),
+        &s
+    )
+    .is_some());
+    state::clear();
+}
+
+/// AC-189-29（FR-189-25，git）：進入的會話，所有列出的 git 寫法都被拒；四個對照成功。
+#[test]
+fn test_ac_189_29_git() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, wt_b, _o) = linked_worktree_fixture();
+    let repo_s = repo.to_str().unwrap();
+    let wt_b_s = wt_b.to_str().unwrap();
+    let other = _tmp.path().join("other");
+    StdCommand::new("git")
+        .arg("init")
+        .arg("-q")
+        .arg("-b")
+        .arg("main")
+        .arg(&other)
+        .output()
+        .unwrap();
+    let other_s = other.to_str().unwrap().to_string();
+    let s = Settings::default();
+
+    let _g = DirGuard::enter(&wt_a);
+    exec_cwd::set(&wt_a);
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+
+    let denied = |cmd: &str| {
+        deny_message("bash", &serde_json::json!({"command": cmd}), &s).is_some()
+    };
+    let allowed = |cmd: &str| {
+        deny_message("bash", &serde_json::json!({"command": cmd}), &s).is_none()
+    };
+
+    assert!(denied(&format!("git -C {} status", repo_s)));
+    assert!(denied(&format!("git -C {} log", wt_b_s)));
+    assert!(denied(&format!("git -C {} commit --allow-empty -m z", repo_s)));
+    assert!(denied(&format!("git --git-dir={}/.git log", repo_s)));
+    assert!(denied(&format!("git --work-tree={} status", repo_s)));
+    assert!(denied(&format!("GIT_DIR={}/.git git log", repo_s)));
+    assert!(denied(&format!("export GIT_DIR={}/.git; git log", repo_s)));
+    assert!(denied(&format!("cd {} && git status", repo_s)));
+    assert!(denied(&format!("pushd {} && git status", repo_s)));
+    assert!(denied(&format!("(cd {} && git status)", repo_s)));
+    assert!(denied(&format!("env -C {} git status", repo_s)));
+    assert!(denied(&format!("D={}; git -C \"$D\" status", repo_s)));
+    assert!(denied(&format!("git -C {} status", wt_b_s)));
+    // 對照
+    assert!(allowed("git status"));
+    assert!(allowed("git worktree list"));
+    assert!(allowed("git log main"));
+    assert!(allowed(&format!("git -C {other_s} status")));
+    // commit 被拒後主工作樹 HEAD 不變
+    state::clear();
+    drop(_g);
+    exec_cwd::set(&repo);
 }

@@ -202,11 +202,12 @@ pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
 
 /// worktree 隔離檢查（FR-189-22/23，D-034、D-250）：該工具呼叫寫入不允許的位置時回傳拒絕訊息。
 pub fn deny_message(tool_name: &str, args: &Value, _settings: &Settings) -> Option<String> {
-    if !is_write_tool(tool_name, args) {
-        return None;
-    }
+    // 唯讀 git（status、log…）也要進檢查：git 指向主工作樹／另一個 linked worktree 要拒絕（FR-189-25）。
     if tool_name == "bash" {
         return bash_deny_message(args);
+    }
+    if !is_write_tool(tool_name, args) {
+        return None;
     }
     let path = tool_main_path(tool_name, args)?;
     let shown = path.display().to_string();
@@ -215,15 +216,24 @@ pub fn deny_message(tool_name: &str, args: &Value, _settings: &Settings) -> Opti
 }
 
 /// Bash：命令中每個寫入目標都必須通過判定；無法靜態確定的目標在 worktree 內 fail-closed（D-289）。
+/// 進入的會話對 git 指向的庫（含主工作樹）嚴格隔離（FR-189-25）；手動會話的 git 主工作樹
+/// 不拒（D-034，不得退步）。
 fn bash_deny_message(args: &Value) -> Option<String> {
     let cmd = args.get("command")?.as_str()?;
-    Isolation::current()?;
-    write_targets_reason(bash_targets::write_targets(cmd)).map(|text| format!("permission denied: worktree isolation {text}"))
+    let isolation = Isolation::current()?;
+    let entered = isolation.entered.is_some();
+    write_targets_reason(bash_targets::write_targets(cmd), entered)
+        .map(|text| format!("permission denied: worktree isolation {text}"))
 }
 
-fn write_targets_reason(targets: Vec<Target>) -> Option<String> {
+fn write_targets_reason(targets: Vec<Target>, entered: bool) -> Option<String> {
     targets.into_iter().find_map(|target| match target {
-        Target::Path(path) => write_denial(Path::new(&path), false).map(|denial| reason(denial, &path, false)),
+        Target::Path { path, git } => {
+            // `git` 目標且進入的會話 → 連主工作樹都拒絕（FR-189-25）；
+            // 手動會話（`entered` 為 false）的 git 主工作樹不拒（D-034）。
+            write_denial(Path::new(&path), git && entered)
+                .map(|denial| reason(denial, &path, git))
+        }
         Target::Dynamic(text) => Some(format!(
             "cannot determine the write target of '{text}' (variable, command substitution, glob or relative path after cd)"
         )),
