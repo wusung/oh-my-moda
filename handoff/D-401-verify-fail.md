@@ -1,0 +1,12 @@
+**Task ID:** D-401
+**來源：** 任務分支 `D-401-swe-20262792` 的 PR #1146 CI FAIL（run 53014585615）（head 8d6cc1d3036cd4a6c9897bc2d8997bbe2fbd54d9），PR https://github.com/wusung/oh-my-moda/pull/1146
+**失敗項目**：CI FAIL（run 53014585615）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d095_worktree_permissions::l3_actions_in_every_mode run=53014585615 base=53000210004
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-401` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+**暫停：** 失敗項是已知偶發的 `d095_worktree_permissions::l3_actions_in_every_mode`，與本任務無關。swe-20262792 已併入 main（8f4f6e608），正由放行腳本重推，不需另開修正 swe（lead，2027-01-01）。

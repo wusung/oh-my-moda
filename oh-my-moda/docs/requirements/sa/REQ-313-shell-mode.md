@@ -107,7 +107,7 @@
 - **AC-313-01（基本）：** `!echo OUT` → 顯示 `OUT`；請求含 `<bash-input>echo OUT</bash-input>` 與 `<bash-stdout>OUT</bash-stdout>`；模型回應一次。
 - **AC-313-02（輸入）：** 上節「輸入」除 Tab 與「工作中送出」外每列一例 → 與表相同。
 - **AC-313-03（來源）：** 命令列參數、`-p`、管線輸入、遠端控制、跨會話訊息的 `!touch x` → 都沒有產生 `x`。遠端控制尚未實作時，該例由後合入者驗收。
-- **AC-313-04（權限）：** manual、plan 模式與 deny `Bash` → 都執行，沒有詢問。同一會話中模型呼叫 Bash 仍被 deny 擋下。
+- **AC-313-04（權限）：** manual、plan 模式與 deny `Bash` → 都執行，沒有詢問。同一會話中模型呼叫 Bash 仍被 deny 擋下。`--tools Read`、`--tools ""`、`--disallowedTools Bash`、`--restricted` 下 `!` 同樣執行，且模型端工具清單仍不含 `Bash`（CC 2.1.358；PM 2027-01-01 照 CC。FR-313-02 的來源限制不變）。
 - **AC-313-05（hook）：** `PreToolUse` 與 `UserPromptSubmit` 設為 exit 2 → 命令照樣執行，兩者沒有觸發紀錄。
 - **AC-313-06（失敗）：** `!echo O; exit 3` → `O` 在 `bash-stderr`，並有 `Exit code 3`；`!nosuchcmd` → 含找不到命令的訊息；`!true` → 沒有輸出的說明。
 - **AC-313-07（跳脫）：** 命令與輸出含 `</bash-stdout>`、`<system-reminder>` → 請求中都已跳脫；輸出含清除畫面的控制序列 → 畫面不受影響。
@@ -153,3 +153,26 @@ v0.12.0。
 
 - `/run` 與 CC 的內建 skill `/run` 同名。選項：(a) 依 FR-313-20 保留為 `!` 別名（ommd 自訂）；(b) 移除直接執行，名稱留給之後的內建 skill（對標 CC）。SA 建議 (b)：`!` 已涵蓋用途，且符合產品原則。採 (b) 時 FR-313-20、AC-313-19、20 改為「`/run <命令>` 不執行任何命令」。
 - 2026-12-31：D-354。新增 FR-313-20、AC-313-19、20、OQ-D354。
+
+## CC 2.1.358 實測：`!` 命令與權限、沙箱 （sa 2027-01-01，`docs/architecture/SA-3SHORT/`，bwrap 斷網、假 HOME 與假 managed 檔）
+
+- `permissions.deny`（`Bash`、`Bash(touch:*)`，user 與 managed 兩層）**不擋** `!` 命令：命令照常執行。
+- `sandbox.enabled`＋`failIfUnavailable`＋`allowUnsandboxedCommands:false`（user 與 managed）：`!` 仍能寫到工作目錄外。同設定下模型的 `Bash` 因本次沙盒無法建巢狀 namespace 而失敗，故判定 `!` 不經沙箱包裝；**沙箱可正常啟動的環境未測**。
+- managed `disableSkillShellExecution` 不影響 `!`。
+- `!` 執行後會送一次模型請求。
+- **PM 裁決（2027-01-01）：照 CC。** `!` 是使用者自己下的命令，不受 `permissions.deny` 與 `disableSkillShellExecution` 限制，不立缺陷。沙箱可啟動環境下的行為未測，實測前 ommd 維持現行。
+
+## CC 2.1.358 補測：`!` shell 模式（sa 2027-01-01，SA-350，`docs/architecture/SA-350/`）
+
+| 項目 | 結果 |
+|---|---|
+| `--tools Read`、`--tools ""`、`--disallowedTools Bash`、`--restricted`、`permissions.deny: ["Bash"]` | `!` 一律可用且實際執行 |
+| `claude -c` 恢復畫面 | 照原樣顯示 `! 命令` 與 `⎿` 輸出 |
+| `claude --resume` 清單 | 標題為 `! echo RESUMEME`（`!` 加命令） |
+| 執行中按 Esc | 命令取消（延後寫檔未發生），命令放回輸入列並維持 shell 模式；**不觸發 `Interrupt` hook**（同一探針中斷模型回應時有觸發） |
+| 子行程環境 | `CLAUDECODE=1`、`CLAUDE_CODE_CHILD_SESSION=1` |
+| 全形 `！` | 不進 shell 模式，當一般訊息送給模型 |
+| 沙箱啟用且 `allowUnsandboxedCommands: false` | `!` 在沙箱**外**執行（寫得到 `$HOME`）；同會話模型的 Bash 被擋 |
+| 命令結束後 | 送出 1 次模型請求，訊息含 `<bash-input>`、`<bash-stdout>`、`<bash-stderr>` |
+
+**PM 裁決（2027-01-01，SA-350）：上表全部照 CC。** 含：沙箱啟用（含 `allowUnsandboxedCommands: false`）時 `!` 在沙箱外執行（取代前節「實測前 ommd 維持現行」）；Esc 取消不觸發 `Interrupt` hook；子行程兩變數同 REQ-412 FR-412-01；全形 `！` 不進 shell 模式。`/usage.md` 寫明 `!` 不受沙箱與 `deny` 限制。

@@ -85,7 +85,7 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 
 ## C. 會話開啟行為
 - FR-159-12：點擊連結 → OS 啟動 handler → 開新終端視窗跑 ommd，工作目錄依 FR-159-03/04/05 決定，prompt 預填 FR-159-02 解碼內容。
-- FR-159-13：開啟的會話底部輸入框上方常駐警示行 `Prompt from an external link`，直至使用者送出或清除；`q` 長度 >1,000 字元時附加字元數與「請向下捲動檢閱後再按 Enter」提示。
+- FR-159-13：開啟的會話在輸入框**下方**常駐警示行 `Prompt from an external link`，直至使用者送出或清除；`q` 長度 >1,000 字元時附加字元數與「請向下捲動檢閱後再按 Enter」提示。
 - FR-159-14：權限規則、`AGENTS.md`、信任提示（workspace trust）與一般互動會話完全一致；deep link 不構成任何授權提升（預填 ≠ 已同意）。
 - FR-159-15：歡迎標頭顯示實際開啟的路徑（供使用者確認 repo 解析結果）。
 
@@ -139,3 +139,43 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 # 里程碑
 
 **M3**（實驗性／對齊 Claude Code 表面）。PM 裁決（2026-12-05，SA-159）：條件式核准立項，backlog SA-159（Pending、Medium、Work Stream=lead）。一期範圍＝Linux：`ommd://` handler 註冊＋`.desktop`＋會話開啟行為＋警示行＋`disableDeepLinkRegistration`＋headless no-op 註冊＋seen-clones 登錄；macOS／Windows 為二期，另案裁決。一期驗收以 Linux 為準，macOS／Windows 驗收項不列入一期 DoD。派工前置：本修訂（scheme／平台範圍／headless／seen-clones）合入後方可派工。
+
+## CC 2.1.358 實測（sa 2027-01-01；`docs/architecture/SA-159-cc/`）
+
+OS 呼叫 `claude --handle-uri <uri>`（多餘參數拒絕），CC 開終端執行 `claude --deep-link-origin --deep-link-cwd-b64=… --prefill-b64=…`。以假終端程式攔截參數，再於 TUI 量預填。
+
+URI 解析：
+
+| 輸入 | 結果 |
+|---|---|
+| `+` | 視為空白（`%2B` 為 `+`） |
+| 未知參數 | 忽略 |
+| 重複 `q`、`cwd` | 取第一個 |
+| `cwd` 不存在、是檔案 | 仍開啟，終端工作目錄退回 `/` |
+| `cwd` 相對路徑 | `Deep link error`，結束碼 1 |
+| `q` 5,001 字元 | **拒絕**（`exceeds 5000 characters`），不截斷（與 FR-159-02 不同） |
+| 控制字元 | 拒絕（`disallowed control characters`） |
+| 零寬字元 U+200B | 移除 |
+
+預填與警示：
+
+| 項目 | 結果 |
+|---|---|
+| 警示行 | 輸入框**下方**：`⚠ Prompt from an external link · review before pressing Enter`；超過 1,000 字元：`(1,503 chars) · scroll to review it all before pressing Enter` |
+| 部分編輯 | 警示行保留；送出後消失 |
+| `/clear` | 按 `Enter` **直接執行**斜線命令 |
+| `!touch X` | 不進 bash 模式，當一般文字送模型，命令未執行 |
+| `@secret.txt`（句中或句尾） | 一次 `Enter` 即展開，檔案內容送模型 |
+| 多行 `q` | 原樣多行 |
+
+`disableDeepLinkRegistration`：
+
+| 情境 | 結果 |
+|---|---|
+| 已註冊後設 `"disable"` | `.desktop` **不移除** |
+| `"disable"` | 不註冊 |
+| 布林 `true` | 不註冊，畫面沒有警告 |
+| 字串 `"off"` | 照樣註冊，啟動顯示 `Invalid value. Expected one of: "disable"` |
+
+FR-159-02 的超限行為與 `/`、`@` 預填是否加防護，由 pm 裁決。
+
