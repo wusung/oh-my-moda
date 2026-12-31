@@ -34,6 +34,7 @@ fn model(addr: std::net::SocketAddr) -> AnthropicModel {
     .with_retry_policy(RetryPolicy {
         max_retries: 2,
         base_delay: Duration::ZERO,
+        ..Default::default()
     })
 }
 
