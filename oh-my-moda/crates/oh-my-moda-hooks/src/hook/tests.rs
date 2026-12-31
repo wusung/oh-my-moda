@@ -444,16 +444,16 @@ fn agent_stop_hooks_run_as_subagent_stop() {
     settings.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo agent-stop")]);
     let mut hooks = Hooks::new(settings);
     let matched = hooks.matching_hooks("SubagentStop", "zt");
-    assert_eq!(matched.len(), 1, "{matched:?}");
+    assert_eq!(matched.len(), 1, "SubagentStop 應匹配代理的 Stop：1 個");
     assert_eq!(matched[0].hook.command, "echo agent-stop");
     let stopped = hooks.matching_hooks("Stop", "");
-    assert_eq!(stopped.len(), 1, "{stopped:?}");
+    assert_eq!(stopped.len(), 1, "主會話事件 Stop 應匹配代理的 Stop：1 個");
     // 同樣的 `Stop` 改放設定檔：主會話事件 `Stop` 會匹配（1 個），但 `SubagentStop` 不會（0 個）。
     let mut settings2 = Settings::default();
     settings2.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo settings-stop")]);
     let hooks2 = Hooks::new(settings2);
     let stopped2 = hooks2.matching_hooks("Stop", "");
-    assert_eq!(stopped2.len(), 1, "{stopped2:?}");
+    assert_eq!(stopped2.len(), 1, "設定檔 Stop 事件應有 1 個");
     let subagent2 = hooks2.matching_hooks("SubagentStop", "zt");
-    assert_eq!(subagent2.len(), 0, "{subagent2:?}");
+    assert_eq!(subagent2.len(), 0, "設定檔 SubagentStop 事件不應有代理的 Stop");
 }
