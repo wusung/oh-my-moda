@@ -27,3 +27,14 @@ lead 已備好修正檔 `/tmp/lead-046/fix.patch`：寫入會話紀錄前先建�
 7. 有任何一組失敗就停下，在 Reply 貼 `panicked at` 之後的內容。不改測試斷言。
 
 ## Reply
+
+## 重驗：PR #1061 CI FAIL（run 52875606437）（head 11c75c69305eca888b878b78ff762fca2ce57467）
+**來源：** 任務分支 `D-046-swe-20262724` 的 PR #1061 CI FAIL（run 52875606437）（head 11c75c69305eca888b878b78ff762fca2ce57467），PR https://github.com/wusung/oh-my-moda/pull/1061
+**失敗項目**：CI FAIL（run 52875606437）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 150 d103_skill_listing::ac_291_19_tool_rounds_and_resume_keep_the_listing,d103_skill_tool::resumed_session_reminds_only_while_content_is_in_history,d124_clear_new_session::clear_new_session_carries_agent,d124_clear_new_session::clear_starts_new_conversation,d124_clear_new_session::interac
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-046` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
