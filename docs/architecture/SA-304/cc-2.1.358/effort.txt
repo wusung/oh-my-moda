@@ -1,0 +1,128 @@
+情境 effort，Claude Code 2.1.358
+## /effort
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+  Effort
+                             Faster                             Smarter
+                             ──────────▲───────────────────────────────      Ultracode  off
+                             low     medium     high     xhigh      max      tab to toggle
+  ←/→ to adjust · s to use this session only · enter to save · esc to cancel
+## Right
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+  Effort
+                             Faster                             Smarter
+                             ────────────────────▲─────────────────────      Ultracode  off
+                             low     medium     high     xhigh      max      tab to toggle
+  ←/→ to adjust · s to use this session only · enter to save · esc to cancel
+## Esc
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /effort
+  ⎿  Cancelled
+                  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+## 設定（取消後）settings.json={"permissions": {"defaultMode": "default"}} .claude.json 的 model／effort：{}
+## Left 後按 s
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 with low effort · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /effort
+  ⎿  Cancelled
+❯ /effort
+  ⎿  Set effort level to low (this session only): Quick, straightforward implementation with minimal overhead
+                  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+## 設定（s 後）settings.json={"permissions": {"defaultMode": "default"}} .claude.json 的 model／effort：{}
+請求：model=claude-opus-5-6 output_config={'effort': 'low'} thinking={'type': 'adaptive', 'display': 'updates'}
+## Left Enter
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 with low effort · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /effort
+  ⎿  Cancelled
+❯ /effort
+  ⎿  Set effort level to low (this session only): Quick, straightforward implementation with minimal overhead
+❯ hi
+● ANSWER
+✻ Sautéed for 0s · done 5:07 PM
+❯ /effort
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+## 設定（Enter 後）settings.json={
+  "permissions": {
+    "defaultMode": "default"
+  },
+  "modelSettings": {
+    "claude-opus-5-6": {
+      "effortLevel": "low"
+    }
+  }
+}
+ .claude.json 的 model／effort：{}
+## status
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 with low effort · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /effort
+  ⎿  Cancelled
+❯ /effort
+  ⎿  Set effort level to low (this session only): Quick, straightforward implementation with minimal overhead
+❯ hi
+● ANSWER
+✻ Sautéed for 0s · done 5:07 PM
+❯ /effort
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort status
+  ⎿  Current effort level: low (Quick, straightforward implementation with minimal overhead)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+## bogus
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 with low effort · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /effort
+  ⎿  Cancelled
+❯ /effort
+  ⎿  Set effort level to low (this session only): Quick, straightforward implementation with minimal overhead
+❯ hi
+● ANSWER
+✻ Sautéed for 0s · done 5:07 PM
+❯ /effort
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort status
+  ⎿  Current effort level: low (Quick, straightforward implementation with minimal overhead)
+❯ /effort bogus
+  ⎿  Unknown option: bogus. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+## 設定（/effort high 後）settings.json={
+  "permissions": {
+    "defaultMode": "default"
+  },
+  "modelSettings": {
+    "claude-opus-5-6": {
+      "effortLevel": "high"
+    }
+  }
+}
+ .claude.json 的 model／effort：{}

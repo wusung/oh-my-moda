@@ -1,11 +1,10 @@
 **Task ID:** SA-366
-**暫緩合併：** ChatGPT token 檔未列入沙盒隱藏清單，補上並重新審查後才可合併（lead 2026-12-31）
 **PR:** #1097 https://github.com/wusung/oh-my-moda/pull/1097
 **分支：** SA-366-swe-20262771
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771
-**Head：** 5473029ef718a6d8b2eb460549f43397ea031c0e
+**Head：** eb977c495f6322749fa48817836375c28f9a3788
 **標題：** 互動模式 /login、/logout 支援 ChatGPT 帳號
-**開立：** task_pr.py 2026-12-31 19:48:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 02:47:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-366
@@ -22,7 +21,7 @@
 - 產生授權網址（state、nonce、PKCE），只在 127.0.0.1 等瀏覽器導回，並以 OpenAI 公開的 JWKS 驗證 ID token。
 - token 剩 300 秒以內時更新；以檔案鎖確保同時只有一個程序更新。
 - 登出時撤銷 token 並清除本機資料；伺服器沒有確認時會回報。
-- 帳號存在 `~/.ommd/.chatgpt.json`，不放進 `.credentials.json`，因為舊版 ommd 改寫後者時會丟掉不認得的欄位。
+- 帳號存在 `~/.ommd/chatgpt/accounts.json`，不放進 `.credentials.json`，因為舊版 ommd 改寫後者時會丟掉不認得的欄位。
 
 指令：
 
@@ -41,18 +40,19 @@
 
 - 端點是常數，沒有設定或環境變數可以改。
 - token、授權碼與 verifier 不會出現在 `Debug` 或錯誤訊息。
+- 沙盒預設隱藏 `~/.ommd/chatgpt/` 整個目錄，包含更新時的暫存檔。寫入被中斷而殘留的暫存檔，會在下次儲存時清除。
 - `oh-my-moda-agent` 新增直接相依 `ring`、`base64`、`url`；三者原本就在相依樹內。
 
 ## 測試
 
-Commit `5473029ef`：
+Commit `eb977c495`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-cli `sa366_`：18 項通過（run 52957747582）
-- oh-my-moda-cli `d258_`：20 項通過（run 52957988900）
-- oh-my-moda-cli `sa064_`：5 項通過（run 52958278276）
-- oh-my-moda-cli `d242_`：36 項通過（run 52958557116）
-- oh-my-moda-agent `--lib`：1735 項通過（run 52958792824）
+- oh-my-moda-cli `sa340_`：31 項通過（run 53012018760）
+- oh-my-moda-cli `sa366_`：18 項通過（run 53014336549）
+- oh-my-moda-agent `--lib`：1808 項通過（run 53015360030）
 
 執行檔的測試不走到換取或撤銷 token；這兩步由程式庫測試以本機假伺服器涵蓋。測試只用假 token，沒有連線到 OpenAI。以真實帳號登入尚未驗證，Windows 上的貼上輸入也尚未實測。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**暫緩合併：** ChatGPT token 檔未列入沙盒隱藏清單，補上並重新審查後才可合併（lead 2026-12-31）

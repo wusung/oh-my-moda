@@ -34,11 +34,11 @@ Claude Code 2.1.333（2026-11-30）changelog，Added 節，逐字原文：
 - NFR-136-03：讀取失敗的單一檔案不得中止整體掃描；必須記錄為可診斷的警告並繼續。
 
 # 驗收條件（可測試）
-- AC-136-01：fixture 外掛在自身檔案點名一個 command（如 `my-cmd`）與一個 server（如 `my-mcp-server`）→ `ommd plugin validate` 輸出含 `Runs` 區段，且兩者皆列出、分類正確。
+- AC-136-01（PM 2027-01-01 修訂）：fixture 外掛含 hook 指令、MCP 伺服器（帶 env）與一段 inline shell → hook 與 MCP 指令列在 `Provides`，env 鍵名（不含值）與 inline shell 列在 `Runs`。
 - AC-136-02：fixture 外掛無任何點名 → 輸出明確的空 `Runs` 區段；退出碼依既有 validate 規則判定。
-- AC-136-03：marketplace fixture（含兩個外掛、各自點名不同 commands/servers）→ 輸出分別列出各外掛的 `Runs`（或依開放問題裁決的分組方式）。
+- AC-136-03（PM 2027-01-01 修訂）：對 marketplace 目錄執行 `validate` → 不出 `Provides`／`Runs`／`Hosts`，只彙整警告。
 - AC-136-04：掃描過程不執行被點名的命令、不建立任何網路連線（以無副作用 fixture＋攔截驗證）。
-- AC-136-05：`--json` 輸出可被 `jq` 解析，且 `Runs` 以結構化陣列呈現、含類型與名稱欄位。
+- AC-136-05（PM 2027-01-01 修訂）：本批不做。CC 的 `validate --json` 未測，sa 實測後再定。
 
 # 開放問題（待確認，不自行決定）
 - `Runs` 的呈現格式：純文字對齊？是否附來源檔案位置？排序規則？去重規則？

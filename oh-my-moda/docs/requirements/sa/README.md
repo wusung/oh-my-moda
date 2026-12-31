@@ -365,6 +365,7 @@
 |既有功能的設定鍵缺口（IDE、agent view、語音、跨機器）|`autoConnectIde`、`autoInstallIdeExtension`（REQ-041）、`disableAgentView`、`leftArrowOpensAgents`（REQ-084）、`voiceEnabled`（REQ-089）、`isolatePeerMachines`（REQ-148）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 擷取）；ommd 原始碼與 REQ 完整鍵名無命中】|未實作（PM 裁決，SA-407：OQ-1 `/config` 不顯示未實作的鍵；OQ-2 voiceEnabled 延後，只讀取不生效）|REQ-344-feature-key-gaps-cc-2.1.358.md|
 |受管供應商允許清單|managed `allowedProviders`（官方 v2.1.285+）：啟動、登入與會話中切換供應商時拒絕未列出者；拒絕訊息含來源與下一步【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 擷取）；ommd 原始碼與 REQ 完整鍵名無命中】|未實作（PM 裁決，SA-408：OQ-1 值域採 ommd 內部名稱至少 moda，對照表待 lead 填附錄 A；OQ-2 空清單全部拒絕；OQ-3 登入檢查適用 moda 登入，無登入流程者於呼叫前檢查）|REQ-345-managed-allowed-providers.md|
 |受管政策輔助程式|managed `policyHelper`（`path`、`timeoutMs`、`refreshIntervalMs`）：啟動前執行管理員部署的程式，stdout 的 `managedSettings` 作為 managed 來源；失敗即拒絕啟動【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 擷取）；ommd 原始碼與 REQ 無命中】|未實作（SA-409 Blocked，PM 2026-12-26 裁決：OQ-1 本輪不採用、延後；解除條件：OQ-2 path 規則摘錄、OQ-3 裁決（managed 來源僅檔案）、獨立安全審查）|REQ-346-managed-policy-helper.md|
+|子行程標記與外掛安裝提示|Bash／hook 子行程設 `CLAUDECODE=1`、`CLAUDE_CODE_CHILD_SESSION=1`；移除 `<claude-code-hint />` 行並在互動模式詢問安裝外掛【來源: https://code.claude.com/docs/en/plugins/cli-hints（2027-01-01 讀取）；2.1.358 實測】|未實作（`crates/` 零命中）|待 PM 排程|REQ-412-subprocess-marker-and-plugin-hints.md|
 
 ## Changelog 比對紀錄
 

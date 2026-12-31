@@ -20,7 +20,7 @@ sa 已實測 Claude Code：訊息印在 stderr，stdout 是空的，結束碼 1�
 ## 步驟
 
 1. 用 Edit／Write 修改 `<wt>` 內的檔案；新測試 `sa069_purge_no_data.rs` 依字母序登記到 `tests/it/main.rs`。
-2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。
+2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。
 3. 只加明確檔案，訊息以 `SA-069:` 開頭；做法記在 `<wt>/docs/notes/swe/SA-069.md`，`docs/usage.md` 的 purge 一節寫明結束碼（標「v0.12.0 起，尚未出版」）。
 4. 把 commit 與實際輸出寫進 Reply，通知 lead，停下等審查。測試與開 PR 由 lead 的腳本執行。
 
