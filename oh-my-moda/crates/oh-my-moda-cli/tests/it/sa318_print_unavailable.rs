@@ -59,7 +59,7 @@ fn assert_sent(sb: &Sandbox, args: &[&str], stdin: &str, text: &str) {
 fn unavailable_commands_print_the_same_text_in_every_format() {
     let sb = Sandbox::new();
     for name in [
-        "/agent", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout", "/permission-mode", "/permissions",
+        "/agent", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout", "/permission-mode",
         "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor", "/statusline", "/tasks", "/teleport",
         "/usage-credits",
     ] {

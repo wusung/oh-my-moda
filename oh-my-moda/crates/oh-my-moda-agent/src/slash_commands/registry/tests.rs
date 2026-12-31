@@ -79,7 +79,7 @@ fn unavailable_commands_are_exactly_these() {
         names,
         [
             "/agent", "/config", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout", "/model",
-            "/permission-mode", "/permissions", "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor",
+            "/permission-mode", "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor",
             "/status", "/statusline", "/tasks", "/teleport", "/usage-credits",
         ]
     );
