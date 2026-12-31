@@ -4,7 +4,7 @@
 
 use oh_my_moda_config::always_thinking;
 use oh_my_moda_config::credentials::KeySource;
-use oh_my_moda_config::settings::{API_CHAT_COMPLETIONS, API_RESPONSES, ProviderMaxTokensField, ProviderRef, ProviderSettings, Settings};
+use oh_my_moda_config::settings::{API_RESPONSES, ProviderMaxTokensField, ProviderRef, ProviderSettings, Settings};
 use oh_my_moda_model::anthropic::KeyResolver;
 use oh_my_moda_model::chat_completions::config::MaxTokensField;
 use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders};
