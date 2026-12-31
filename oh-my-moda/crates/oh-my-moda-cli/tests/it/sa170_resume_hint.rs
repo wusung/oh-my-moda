@@ -59,7 +59,14 @@ fn run(sb: &Sandbox, args: &[&str], envs: &[(&str, &str)], messages: &[&str], le
             tui.wait_count(&format!("REPLY-{replies}"), 1);
         }
     }
-    tui.send(leave);
+    if leave == "\x03\x03" {
+        // 一次送兩個，兩個 SIGINT 會被核心合併成一個。
+        tui.send("\x03");
+        tui.wait_count("Press Ctrl-C again to exit", 1);
+        tui.send("\x03");
+    } else {
+        tui.send(leave);
+    }
     tui.wait_exit();
     let code = tui.child.wait().unwrap().code();
     // 讀取執行緒可能還沒收完最後的輸出。
