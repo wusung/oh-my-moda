@@ -165,6 +165,31 @@ impl Repos {
         self.session_judged("done", mode, cwd, args, calls)
     }
 
+    /// 同 [`Self::session_in`]，並覆寫 `HOME` 為 `home`（用於測試 `~/` 與 `$HOME` 展開）。
+    #[track_caller]
+    pub fn session_in_home(&self, mode: &str, cwd: &str, args: &[&str], calls: Vec<Call>, home: &str) -> Out {
+        let stub = Stub::start(calls, "done");
+        let mut cmd = self.command(&[&["-p", "go", "--permission-mode", mode], args].concat());
+        cmd.current_dir(self.path(cwd))
+            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port))
+            .env("HOME", home);
+        let log = tempfile::NamedTempFile::new_in(self.path("tmp")).unwrap();
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log.reopen().unwrap());
+        let mut child = Guard(cmd.spawn().unwrap());
+        let deadline = Instant::now() + LIMIT;
+        let code = loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                break status.code();
+            }
+            let stderr = || std::fs::read_to_string(log.path()).unwrap();
+            assert!(Instant::now() < deadline, "ommd 沒有結束：{}", stderr());
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let results = stub.results.lock().unwrap().clone();
+        let offered = stub.offered.lock().unwrap().clone();
+        Out { code, results, offered, stderr: std::fs::read_to_string(log.path()).unwrap() }
+    }
+
     /// 同 [`Self::session_in`]，`auto` 模式的分類器回覆 `verdict`；`done` 無法解析，等同沒有審查結果。
     #[track_caller]
     pub fn session_judged(&self, verdict: &'static str, mode: &str, cwd: &str, args: &[&str], calls: Vec<Call>) -> Out {
