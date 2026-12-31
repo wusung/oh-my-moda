@@ -45,6 +45,7 @@ pub mod rm_guard;
 pub mod run_cost;
 pub mod safe_mode;
 pub mod safety_refusal;
+pub mod sandbox_placeholder;
 pub mod shell_reads;
 pub mod session_recap;
 pub mod settings;

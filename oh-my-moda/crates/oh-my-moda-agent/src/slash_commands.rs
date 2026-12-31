@@ -3,7 +3,7 @@ use crate::code_review::background::BackgroundReviews;
 use crate::code_review::git::ReviewEnv;
 use crate::skills::{self, SkillDefinition};
 use crate::subagent::{IsolationMode, SubagentManager};
-use oh_my_moda_config::permission_rules::writable_settings_path;
+use oh_my_moda_config::permission_rules::destination;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
 use oh_my_moda_config::settings::statusline;
 use oh_my_moda_config::output_style::DEFAULT_STYLE;
@@ -398,7 +398,7 @@ impl SkillManager {
                         "請提供規則，例：/permissions add deny Bash(rm -rf *)".to_string(),
                     ));
                 }
-                let target = permission_rules::writable_settings_path();
+                let target = destination::permission_destination();
                 if adding {
                     // 先驗證再寫入；無效規則一律拒絕（FR-116-01/04）。
                     match permission_rules::add_rule_to_file(&target, list, &rule) {
@@ -598,7 +598,7 @@ impl SkillManager {
     /// `/statusline delete|clear|remove` 移除 `statusLine` 設定；
     /// 不帶參數時顯示目前設定。
     async fn handle_statusline(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        let path = writable_settings_path();
+        let path = destination::permission_destination();
         let response = match parse_statusline_args(&parts) {
             StatusLineAction::Show => match statusline::read_settings_object(&path) {
                 Ok(root) => match root.get("statusLine") {

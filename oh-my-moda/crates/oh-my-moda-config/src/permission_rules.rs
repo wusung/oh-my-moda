@@ -16,9 +16,11 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::sandbox_placeholder::settings_exists;
 use crate::tool_names;
 
 pub mod bash;
+pub mod destination;
 pub mod web_fetch;
 mod mcp;
 pub use mcp::*;
@@ -406,7 +408,7 @@ pub fn writable_settings_path() -> PathBuf {
     }
     for f in ["ommd.json", ".claude/settings.json"] {
         let p = PathBuf::from(f);
-        if crate::link_registry::exists(&p) {
+        if settings_exists(&p) {
             return p;
         }
     }
@@ -417,7 +419,7 @@ pub fn writable_settings_path() -> PathBuf {
         ".claude/settings.yml",
     ] {
         let p = PathBuf::from(f);
-        if crate::link_registry::exists(&p) {
+        if settings_exists(&p) {
             return p;
         }
     }
@@ -469,7 +471,15 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
             list.as_str()
         ));
     }
-    let mut root = if crate::link_registry::exists(path) {
+    // 拒絕符號連結：避免寫進連結指向的其他位置（REQ-322 / D-230）
+    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!(
+            "{} 是符號連結，不寫入設定檔",
+            path.display()
+        ));
+    }
+    let existed = crate::link_registry::exists(path);
+    let mut root = if existed {
         read_json_object(path)?
     } else {
         serde_json::Map::new()
@@ -499,6 +509,17 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
         }
     }
     std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+    // 新建檔案：0600 權限，並補 .claude/settings.local.json 進全域 .gitignore（REQ-322 FR-322-03、OQ-2）
+    if !existed {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        }
+        if let Some(root) = path.parent().and_then(|p| p.parent()) {
+            let _ = crate::local_rules::after_create(root);
+        }
+    }
     Ok(AddOutcome::Added)
 }
 
@@ -506,6 +527,13 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
 pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<bool, String> {
     if !crate::link_registry::exists(path) {
         return Ok(false);
+    }
+    // 拒絕符號連結：避免寫進連結指向的其他位置（REQ-322 / D-230）
+    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!(
+            "{} 是符號連結，不寫入設定檔",
+            path.display()
+        ));
     }
     if is_yaml_path(path) {
         return Err(format!(
