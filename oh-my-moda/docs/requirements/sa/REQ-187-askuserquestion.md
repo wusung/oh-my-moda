@@ -123,3 +123,17 @@ managed、`5m`／`10m`／`never` 實際計時未測。
 - FR-187-06：`--settings` 也生效，條文只列 user／managed。
 - FR-187-02／04 的 notes：無 preview 時不提供。
 
+# CC 2.1.358 補測：逾時細節（SA-187 seg3「要問 sa」；sa 2027-01-01，`docs/architecture/SA-187/` 的 `probe3.py`）
+
+| 題目 | CC 結果 | 與派工取值 |
+|---|---|---|
+| focus-out 後 | **重新起算**（40 秒 focus-in、70 秒 focus-out → 約 130 秒逾時） | 一致 |
+| 聚焦中是否顯示倒數 | 不顯示 | 一致 |
+| 單選自填打字未按 Enter | **不算**已選 | 一致 |
+| 連接格式 | 多選值以 `, ` 連接；多題 `"Q1"="Alpha, Beta", "Q2"="Gamma"`；只停留游標的題不列 | 一致 |
+| `5m`／`10m` | 結果文字 `No response after 300s`／`600s`；畫面 `5m`／`10m` | **不一致**：結果文字一律是秒數 |
+| 來源優先序 | `--settings` ＞ user（`never` 也蓋過）；managed ＞ user；高層無效值退回下一層 | 一致（managed 對 `--settings` 未測） |
+| 環境變數 | **啟動環境** `CLAUDE_AFK_TIMEOUT_MS` 覆寫一切：未設定、`never`、`60s` 都改用該毫秒數，結果文字隨之（`30s`）；project settings 的 `env` 給此變數無效；`CLAUDE_AFK_COUNTDOWN_MS` 改倒數顯示長度 | **不一致**：CC 有覆寫變數；派工的測試變數只能取代已生效的時限。user／managed settings 的 `env` 未測 |
+
+待 pm：ommd 是否提供啟動環境覆寫變數（CC 文件未列，建議不做）。
+
