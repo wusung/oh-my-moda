@@ -272,5 +272,15 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 | `… \| xargs cat`（內部、外部） | 問／拒 |
 | `find … -exec cat {} ";"`（內部、外部） | 問／拒（`find with '-exec' can run commands …`） |
 
+### 裝置重導向（sa 2027-01-01 lead 追加；bypass＋`blockReads` 開，只差重導向；`probe8.py`、`out/redir-{p,i}.txt`）
+
+| 命令 | 結果（`-p` 與互動一致） |
+|---|---|
+| `git --version`（對照）、`… 2>/dev/null`、`… >/dev/null`、`… >/dev/null 2>&1`、`… 2>&1` | 執行 |
+| `git --version </dev/null` | **問／拒**（`Reads outside the working directories are blocked …`）；關 `blockReads` → 執行 |
+| `cat <內部檔>`（對照）、`cat <內部檔> 2>/dev/null` | 執行 |
+
+規則：輸出重導向到裝置不觸發；輸入重導向 `<` 視為讀檔，目標在工作目錄外（含 `/dev/null`）即問／拒。
+
 - 未測：沙盒啟用時、`auto`／`plan` 模式。
 
