@@ -167,7 +167,7 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 
 - AC-250-R01：總表列齊 9 種 Claude Code 內建工具，每項皆有參數 schema、權限分類、`--tools` 歸屬、平台限制、ommd 現況。
 - AC-250-R02：每缺口（Read/Write/Edit/Bash/Glob/Grep/WebFetch/TodoWrite/NotebookEdit）皆有對應 FR 與 AC，且可測試。
-- AC-250-R03：依 REQ-204，工具非預設啟用；預設模式下 stream-json init `tools` 不含 Read/Write/Edit/Glob/Grep/WebFetch，僅含 bash ＋ 非重疊內建；`--tools default` 含全部八種內建＋bash。
+- AC-250-R03：依 REQ-016 FR-016-04 與 OQ-3：不給 `--tools` 時，stream-json init 的 `tools` 是 ommd 現行註冊的完整內建工具，含 Read、Write、Edit、Glob、Grep、Bash、WebFetch；`--tools default` 的清單與它完全相同。對照：`--tools "Bash"` → 只有 Bash。
 - AC-250-R04（2026-12-20 修訂，對齊 REQ-016 AC-016-01／05）：`--tools ""` → exit 0，init `tools` 為 `[]`、送模型的請求沒有內建工具；`--tools Bogus` → exit 0，init `tools` 為 `[]`，未知名稱靜默忽略（不印錯誤、不改 exit code）；`--tools "Read,Bogus"` → init 只有 Read。
 - AC-250-R05：互動模式與 `-p` 預設行為一致；停用工具被呼叫時回傳明確錯誤、迴圈繼續、不 panic。
 - AC-250-R06：swe 日常必需六件套（Read／Edit／Write／Grep／Glob／Bash）行為對齊優先完成（FR-250-01～06）。
@@ -212,3 +212,6 @@ M2（與 REQ-202／SA-202 同批；實作由 lead 派 moda swe；swe-ommd 不得
 - 2026-12-13：初版。盤點 Claude Code 全部內建工具（Read/Write/Edit/Bash/Glob/Grep/WebFetch/TodoWrite/NotebookEdit），產出總表＋每缺口 FR／AC；依 REQ-204 裁決非預設啟用。官方文件 WebFetch 404 未能線上驗證，以 Claude Code 工具定義＋公開文件內容整理，待 PM/Lead 校正。
 - 2026-12-20：AC-250-R04 修訂為與 REQ-016 AC-016-01／05 一致（CC 2.1.353 實測：未知工具名靜默忽略、exit 0，不是 exit 2；PM 採用 REQ-016 e45f4129a）。
 - 2026-12-22：更正 FR-250-01-01 與 AC-250-01-01：`offset` 從 1 起算，`offset=5, limit=10` 回傳第 5～14 行（PM 以 CC Read 實測）；輸出上限改引用 REQ-294 FR-294-06。
+
+## 變更紀錄
+- 2026-12-31：AC-250-R03 依 REQ-016 OQ-3 修訂（PM 裁決 CC-ALLTOOLS）。

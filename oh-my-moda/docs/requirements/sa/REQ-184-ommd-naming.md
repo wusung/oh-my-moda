@@ -72,6 +72,12 @@ ommd 既有自有變數前綴為 `OMD_`（`OMD_SETTINGS_FILE`、`OMD_MANAGED_SET
   - 選用 REQ-323 的自訂供應商時，不使用 moda 的端點與金鑰，不適用本條。
   - 屬行為變更，須寫入 changelog 與 `docs/usage.md`：把 `ANTHROPIC_BASE_URL` 設成 moda 端點的使用者，改設 `OMMD_BASE_URL`。
 - FR-184-07：**測試**：以假端點（mock HTTP server）與暫存 HOME 測試；不打真實 moda 端點、不使用真實金鑰；涵蓋：新變數生效、舊名後備＋一次性警告（每程序僅一次、訊息不含金鑰值）、`OMMD_SETTINGS_FILE` 顯式路徑（含舊 `OMD_SETTINGS_FILE` 後備）、`~/.ommd/settings.json` 讀取且優先於 `~/.claude/settings.json`、錯誤訊息不含 `ANTHROPIC_`、`--help` 輸出不含 `ANTHROPIC_`。
+  - **IdP token 例外與限制（SA-258；PM 裁決 2026-12-31）：** 公司登入取得的 IdP token（憑證方法 `Device`，不論取得流程）只依本點決定能否送出，不適用上面的來源規則。
+    - **只有下列兩項都成立時送出：** ①生效的 `inferenceIdpOidc` 來自 managed 設定；②實際採用的模型端點也來自 managed 設定（`env.ANTHROPIC_BASE_URL`，或 managed 層的 `OMMD_BASE_URL`／`model.endpoint`），且為 `https`。
+    - **其他一律不送：** 端點來自啟動環境變數、使用者／專案／local 層、`--settings`、內建預設，或 managed 中寫成頂層鍵而未被採用。結束碼 1、0 個請求；不改用別的端點或金鑰。訊息指出 IdP token 不能送往該主機，端點須由 managed 設定提供。
+    - 依來源判斷，不比對網址：使用者把 `OMMD_BASE_URL` 設成與 managed 相同的網址而它勝出時，仍不送。
+    - 範圍含模型請求、`--list-models`、子代理、背景請求與重試；`setup-token`、hooks、MCP、Bash 子行程拿不到 IdP token。
+    - `https` 要求依官方範例（「the gateway's address, which must start with `https`」，https://code.claude.com/docs/en/settings-reference#inferenceidpoidc ，2026-12-31 讀取）；端點限定 managed 是 PM 的安全裁決。
 
 # 非功能需求
 
@@ -114,6 +120,16 @@ ommd 既有自有變數前綴為 `OMD_`（`OMD_SETTINGS_FILE`、`OMD_MANAGED_SET
 - AC-184-25：互動模式以 `ANTHROPIC_BASE_URL` 與 `ANTHROPIC_API_KEY` 啟動並完成一輪，再以 `/login` 存入 `<M>` → 下一次送出報錯，會話仍在，stub 沒有收到 `<M>`。
 - AC-184-26：changelog 與 `docs/usage.md` 有 FR-184-09 的行為變更與改法。
 
+**IdP token 例外（SA-258）：** 使用測試用的 managed 路徑與假 IdP；`<T>` 為假 token，`G` 為本機 `https` stub。基準：managed 有 `inferenceIdpOidc` 與 `env.ANTHROPIC_BASE_URL=G`，憑證庫只有 `Device` 憑證 `<T>`。每條只改一個條件。
+
+- AC-184-27：基準 → 請求送到 `G`，`Authorization: Bearer <T>`。
+- AC-184-28：把 `ANTHROPIC_BASE_URL` 從 managed 移到啟動環境、使用者設定、專案設定、local 設定（各一次）→ 結束碼 1，`G` 收到 0 個請求。
+- AC-184-29：managed 端點改寫成頂層鍵 `"ANTHROPIC_BASE_URL": G`；另一次整個移除端點 → 結束碼 1，`G` 與 `127.0.0.1:4000` 的 stub（獨立網路命名空間）都是 0 個請求。
+- AC-184-30：`inferenceIdpOidc` 從 managed 移到使用者設定，端點仍在 managed → 不送 `<T>`。
+- AC-184-31：基準加啟動環境 `OMMD_BASE_URL=E`（另一個 stub）。`E` 勝出時 → 報錯，`E`、`G` 都收不到 `<T>`。
+- AC-184-32：managed 端點改為 `http://` → 結束碼 1，0 個請求。
+- AC-184-33：上述各報錯案例的 stdout、stderr、debug log 不含 `<T>`。
+
 # 現況實測（FR-184-08、09）
 v0.10.0-rc.6，2026-12-24，隔離 HOME、假金鑰、斷網、本機 stub。S1～S4 由 PM 實測，S5～S9 由 SA 實測，輸出在 `ommd-sandbox/pa/anthkey/out.txt`、`ommd-sandbox/sa-tmp/d-242/out.txt`。
 
@@ -155,6 +171,7 @@ M3（PM 2026-12-05 裁決：使用者直接指示）。PM 已核准 moda 平台�
 
 # 變更紀錄
 
+- 2026-12-31（SA-258；PM 裁決）：FR-184-09 加 IdP token 例外與限制，新增 AC-184-27～33。
 - 2026-12-24（SA；PM 裁決，D-242）：新增 FR-184-08、AC-184-09～18 與現況實測，限制 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只用於 Anthropic 端點；新增 OQ-7。
 - 2026-12-24（SA；PM 裁決 OQ-7，D-242）：新增 FR-184-09、AC-184-19～26，moda 專用金鑰遇到 `ANTHROPIC_BASE_URL` 時報錯；AC-184-01 註明金鑰來源。
 - 2026-12-23（SA；PM 裁決，D-145）：FR-184-06、NFR-184-01 補上設定檔 `env` 與 shell 同名時以設定檔為準；`OMMD_*` 優先於舊名、`model.api_key` 最高不變。
