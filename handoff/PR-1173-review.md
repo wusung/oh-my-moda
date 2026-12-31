@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1173-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d5cc13207127557d5e0e3a160ef80d4d36aca94b
+**Review：** PASS
+
+D-426 的驗收條件（backlog.md 欄位：兩路徑佔位為目錄、狀態與行內 JSON 可寫、空目錄釋放後刪除）皆有對應測試覆蓋。`protected()`（policy.rs）將 `~/.local/state/ommd/worktrees` 與行內設定目錄從預設 `Mark::Json` 改為 `Mark::Dir`；`Mounts::read_only`（mounts.rs）依 `Mark` 建立目錄佔位並唯讀掛載；`Mounts.Drop` 由內而外釋放，空目錄移除、有內容則保留並移除標記。新增 `policy/tests.rs` 三個單元測試（目錄佔位/唯讀掛載/主機寫入、上層遺失後清除、舊版 JSON 檔案僅清除佔位、使用者同名檔不動）與 `it/d426_sandbox_state_dirs.rs` 一個 bwrap 整合測試（`main.rs` 已註冊），與 `quick_test.py test oh-my-moda-cli d426_`「1 passed」的驗收記錄一致。分支頭已為 `git merge main` 的合併提交（第二父為 main）；checks.md 確認無殘留衝突標記、無巢狀重複目錄、無備份／暫存檔、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無資源／策略路徑、無憑證；`docs/notes/swe/D-426.md` 為任務相關修正筆記。無 REQ 編號，以 backlog.md D-426 欄位為規格。
+
+**備註：**
+- CI 執行 53052733051 的 PASS 未以網路獨立複核，判定以交接單記錄與本地讀碼為準；編譯未在本機重跑（本 tab 權限僅允許審查程式碼與測試邏輯）。
+- 與 SA-199-pr1 改同一段程式碼，backlog.md 註記本單排在它之前，合併順序請 platform 依此處理。

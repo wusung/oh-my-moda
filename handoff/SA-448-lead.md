@@ -101,3 +101,22 @@ lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「�
 - 本機 worktree 受 cargo-limit 閘門限制，Rust `cargo check`/`cargo build` 與 `quick_test.py` 皆在 GitHub Actions 執行，未在本機跑。
 
 待 CI `quick_test.py test oh-my-moda-cli sa448_`（項數大於 0）與 `cargo-limit check -p oh-my-moda-cli --tests` 通過後再確認。停下等 lead 審查。
+
+### Lead 審查 `1e2a7d1684`（2027-01-01）：退回
+
+**沒有驗證。** 查無任何 `1e2a7d1684` 的 CI run，程式未編譯、未測試。CI 不會自己跑，要由你執行：
+
+- `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests`（在 `<wt>/oh-my-moda`，swe worktree 可用）。
+- `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli sa448_`（它負責推到 GitHub Actions 並回報）。
+
+指令被擋就貼原始錯誤訊息，不要推測原因。
+
+**要修：**
+
+1. **缺陷：`initialPrompt` 與 stdin 內容會遺失。** `default.rs:207-210` 的 `raw_prompt` 是接上 `initialPrompt` 之前的原文；`prompt_text = reminded`（= 提醒＋`raw_prompt`）把接上的內容蓋掉。判定用 `raw_prompt`，提醒要加在 `prompt_text` 前面。補測試。
+2. 正文要求的「已存在的命令不附提醒」四案只做了 `--disable-slash-commands`。補使用者自訂命令、使用者技能、外掛命令三案與對照。外掛命令是否被 `is_user_defined` 涵蓋，以測試證明。
+3. 邊界表缺：`/zz_9-a b`、前置換行、`/zzz` 在第二行、`/no/such/file x`、全形 `／zzz`。
+4. 可用清單目前只有內建指令；要含使用者可呼叫的技能與自訂命令，只排除 `user-invocable: false`。
+5. `--safe-mode` 下使用者技能不可用，應附提醒（比照 `print_unavailable.rs` 的 `safe_mode` 處理）。
+
+修完貼指令實際輸出與 run 網址。
