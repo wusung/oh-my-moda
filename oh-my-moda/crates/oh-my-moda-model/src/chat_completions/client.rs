@@ -68,6 +68,20 @@ impl ChatCompletionsModel {
         self.retry.timer = timer;
         self
     }
+
+    /// 取得供應商的模型清單（`GET {base}/models`），回傳 `data[*].id`。
+    /// 沒有 `data` 陣列視為錯誤。
+    pub async fn list_models(&self) -> Result<Vec<String>, anyhow::Error> {
+        let value = super::models::list_models(&self.client, &self.config, self.key_resolver.as_ref()).await?;
+        let data = value
+            .get("data")
+            .and_then(Value::as_array)
+            .ok_or_else(|| anyhow::anyhow!("{}/models 回應沒有 data 陣列", endpoint_host(&self.config.base_url)))?;
+        Ok(data
+            .iter()
+            .filter_map(|item| item.get("id").and_then(Value::as_str).map(String::from))
+            .collect())
+    }
 }
 
 #[async_trait]

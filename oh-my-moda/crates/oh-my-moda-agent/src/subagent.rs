@@ -20,6 +20,7 @@ pub(crate) mod preload;
 pub mod session_agent;
 pub mod startup;
 pub(crate) mod tool_filter;
+pub(crate) mod transcript;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
 /// Represents the isolation mode for a subagent.

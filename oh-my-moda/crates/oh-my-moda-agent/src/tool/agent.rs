@@ -1,6 +1,7 @@
 use crate::agent::Agent;
 use crate::plugin::LoadedPluginSet;
 use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
+use crate::subagent::transcript;
 use crate::tool::bash::tasks;
 use crate::tool::subagent_run::SubagentRunGuard;
 use crate::tool::Tool;
@@ -401,7 +402,7 @@ impl Tool for AgentTool {
             }
             let queued_prompt = &messages[0];
 
-            let mut exec_agent = self.build_exec_subagent(&subagent_type, args.get("model").and_then(Value::as_str))?;
+            let mut exec_agent = transcript::recorded(self.build_exec_subagent(&subagent_type, args.get("model").and_then(Value::as_str))?);
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,

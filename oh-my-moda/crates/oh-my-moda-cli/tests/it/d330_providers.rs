@@ -49,6 +49,7 @@ fn documented_example_works() {
     for id in ids {
         for broken in [false, true] {
             let acme = d330_support::Stub::chat(d330_support::pong);
+            acme.set_models(200, json!({"data": [{"id": "qwen/qwen3-coder"}]}));
             let mut settings = documented_example();
             let provider = settings["providers"][&id].as_object_mut().unwrap();
             if broken {
