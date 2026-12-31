@@ -36,7 +36,7 @@ fn print_mode_and_usage_agree() {
     let run = sb.run(&[JSON, &["--session-id", SESSION]].concat());
     assert_basis(&run, 1.02, "managed");
     assert!(warnings(&run).is_empty(), "{}", run.stderr);
-    let usage = sb.run(&["usage", "--session-id", SESSION]);
+    let usage = sb.run(&["--session-id", SESSION, "usage"]);
     assert!(usage.stdout.contains("$1.0200 (at your organization's configured rates)"), "{}{}", usage.stdout, usage.stderr);
 }
 
