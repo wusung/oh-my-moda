@@ -20,6 +20,7 @@ use oh_my_moda_model::traits::{Generation, ToolCall};
 use response::FileBefore;
 use rewrite::{Kept, Rewritten};
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// 執行前保留的內容；只在有 hook 可能符合時建立（NFR-309-01）。
@@ -55,7 +56,49 @@ impl HookStop {
     }
 }
 
+/// 送給 hook 的會話資料；`PostToolUse` 與 `PermissionRequest` 共用。
+pub(super) struct HookSession {
+    id: String,
+    cwd: String,
+    scratchpad: Option<PathBuf>,
+    transcript: Option<PathBuf>,
+    mode: String,
+    /// 子代理的 id 與類型。
+    agent: Option<(String, String)>,
+}
+
+impl HookSession {
+    pub(super) fn input(&self) -> PostToolSession<'_> {
+        PostToolSession {
+            session_id: &self.id,
+            cwd: &self.cwd,
+            scratchpad_dir: self.scratchpad.as_deref(),
+            transcript_path: self.transcript.as_deref(),
+            permission_mode: &self.mode,
+            agent: self.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
+        }
+    }
+}
+
 impl AgenticLoop {
+    pub(super) fn hook_session(&self) -> HookSession {
+        let mode = serde_json::to_value(self.plan_mode.get()).ok();
+        let agent = match current_starter() {
+            Starter::Subagent(id) if self.is_subagent => {
+                Some((id.to_string(), self.agent_type.as_deref().unwrap_or("default").to_string()))
+            }
+            _ => None,
+        };
+        HookSession {
+            id: self.session_id().to_string(),
+            cwd: crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+            scratchpad: self.scratchpad_dir.clone(),
+            transcript: self.history_recorder.as_ref().and_then(|r| r.transcript_path()),
+            mode: mode.as_ref().and_then(Value::as_str).unwrap_or("default").to_string(),
+            agent,
+        }
+    }
+
     /// 工具執行前呼叫；沒有 hook 會符合時回 `None`。
     pub(super) fn watch_tool(&self, tool: &dyn Tool, name: &str, args: &Value, target: Option<&FileTarget>) -> Option<Watched> {
         if !self.hooks.has_post_tool(name) {
@@ -73,25 +116,11 @@ impl AgenticLoop {
 
     /// 工具執行完後呼叫 hook，保留要送給模型的內容。`Some` 是取代工具結果的內容。
     pub(super) async fn run_post_tool_hooks(&mut self, call: &ToolCall, finished: Finished, render: bool) -> Option<Rewritten> {
-        let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-        let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
-        let mode = serde_json::to_value(self.plan_mode.get()).ok();
-        let agent_id = match current_starter() {
-            Starter::Subagent(id) if self.is_subagent => Some(id.to_string()),
-            _ => None,
-        };
-        let session = PostToolSession {
-            session_id: self.session_id(),
-            cwd: &cwd,
-            scratchpad_dir: self.scratchpad_dir.as_deref(),
-            transcript_path: transcript.as_deref(),
-            permission_mode: mode.as_ref().and_then(Value::as_str).unwrap_or("default"),
-            agent: agent_id.as_deref().map(|id| (id, self.agent_type.as_deref().unwrap_or("default"))),
-        };
+        let session = self.hook_session();
         let Finished { input, duration, result, kept } = finished;
         let result = result.as_ref().map_err(String::as_str);
         let done = FinishedTool { name: &call.name, input: &input, id: &call.id, duration, result };
-        let outcome = self.hooks.run_post_tool(session, done).await;
+        let outcome = self.hooks.run_post_tool(session.input(), done).await;
         let (accepted, refused) = rewrite::select(&call.name, outcome.rewrites);
         for warning in outcome.warnings.iter().chain(&refused) {
             eprintln!("{}", strip_terminal_controls(warning));
