@@ -1,24 +1,31 @@
 **Task ID:** SA-063
-**PR:** #32 https://github.com/wusung/oh-my-moda/pull/32
-**分支：** SA-063-swe-20261215
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-063-swe-20261215
-**Head：** 49b743ed7c23ead910ff0357155c25e97f2ddabf
-**標題：** Redo Fix plugin init command to use ~/.claude/skills/ as default directory and validate command to exit with code 1 on failure
-**開立：** task_pr.py 2026-12-10 05:50:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1117 https://github.com/wusung/oh-my-moda/pull/1117
+**分支：** SA-063-swe-20262788
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-063-swe-20262788
+**Head：** 4b624f4b20502bd039251c9046dca9995c47ed4f
+**標題：** plugin uninstall 不再刪除使用者的技能目錄
+**開立：** task_pr.py 2026-12-31 23:19:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-063-swe-20261215
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-063-swe-20261215
-/home/ubuntu/Workspace/oh-my-moda/handoff/SA-063-swe-20261215.md
-9 | markdown = { workspace = true }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-063-swe-20261215 log --oneline main..HEAD
-49b743ed SA-063: Fix plugin init command to use ~/.claude/skills/ as default directory and validate command to exit with code 1 on failure
-60f5100e SA-063: Fix plugin init command to use ~/.claude/skills/ as default directory when no directory is specified
-Fixed the plugin init command to use ~/.claude/skills/ as the default directory when no directory is specified, instead of the current directory. This ensures that plugins created with `ommd plugin init <name>` are placed in the correct location where they can be automatically loaded by ommd.
-Also fixed the validate command to exit with code 1 on failure (both when validation returns an error and when the plugin path does not exist).
+**Task ID:** SA-063
+**分支:** SA-063-swe-20262788
 
-**已合入：** PR #32 c9555bf339c5af6ffeac7fc4c24bc021f63a5557（pr_merge.py）
+## 問題
+`ommd plugin uninstall <名稱>` 會刪除 `~/.claude/skills/<名稱>`，那是使用者自己的內容，不是安裝時寫入的。名稱沒有檢查：`plugin install ..@x` 會被接受，之後 `plugin uninstall ..` 會清空整個 `~/.claude`。
+
+## 改動
+- `plugin uninstall`（含 `--purge`）只移除安裝紀錄與 `~/.ommd/plugins/data/<id>/`，不再碰技能目錄；技能目錄存在時說明沒有刪除。
+- `plugin install` 拒絕空名稱、`.`、`..`；純名稱與 `名稱@marketplace` 另外拒絕路徑分隔字元。
+- `plugin install .` 改以實際目錄名稱登記，不再登記成 `.`。
+- 使用說明更正。
+
+## 測試
+Commit `4b624f4b2`：
+
+- oh-my-moda-cli `sa063_`：6 項通過（run 52987602311）
+- oh-my-moda-cli `sa348_`：60 項通過（run 52987981770）
+- oh-my-moda-cli `d266_`：10 項通過（run 52988345959）
+- oh-my-moda-cli `d329_`：4 項通過（run 52988683453）
+- oh-my-moda-cli `d276_`：14 項通過（run 52989021807）
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

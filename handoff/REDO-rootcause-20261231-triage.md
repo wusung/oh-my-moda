@@ -365,3 +365,9 @@ AC 外殘留：輸出 1 MB 時讀端提早關閉（`| head -c 100`），帶旗�
 - **SA-201：** 整行模式做不到「保留在輸入列」，改印「命令未執行」與原文、不再推回。無限迴圈須修。
 - **SA-253：** 互動選 No 中斷回合可接受。
 - **已修好但尚無 qa 證據**（D-081、SA-049、SA-086、SA-118、D-053、D-177、SA-253、SA-173、CC-ALLTOOLS）：不以 triage 實測判定，等 qa。
+
+### 裁決（triage，2026-12-31，推進器重推時補記）
+
+**不需修：** 本單是查因單，不是缺陷單。24 項查因已完成（見上方總表），lead 已採用，pm 已裁決；要修的項目各有自己的 backlog 代號與派工，triage 不另派。
+
+backlog 現況（2026-12-31 查詢）：`Redo` 剩 SA-083、SA-134、SA-213、SA-220；SA-050、SA-063、SA-201 等 `In Progress`；SA-258、D-261 `Pending`。後續規格在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next-20261231-triage.md` 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next2-20261231-triage.md`。

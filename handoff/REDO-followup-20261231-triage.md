@@ -146,3 +146,17 @@ D-340、D-342 在 main 的失敗 run 中沒有出現。
 1. 讀端提早關閉時 ommd panic、exit 101（第 1 項）。
 2. 轉發事件 `message.model` 為空字串（第 4 項，Low）。
 3. 不穩定測試：d202、req285 ac08／ac14、boot1（第 5 項）。
+
+### 裁決（triage，2026-12-31，推進器重推時補記）
+
+**本單只查因，五項已完成，lead 已全部採用；triage 不另派。** 派工由 lead 依下列規格排程。
+
+| 項目 | backlog | 可派工規格 |
+|---|---|---|
+| 1. 讀端關閉 panic | D-350（`Pending`） | `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next-20261231-triage.md` 第 2 項 |
+| 2. SA-220 | SA-220（`Redo`） | 本檔第 2 項 |
+| 3. SA-083 | SA-083（`Redo`） | 本檔第 3 項；跨模組設計由 lead 交 architect |
+| 4. `message.model` | D-351（`Pending`） | `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next-20261231-triage.md` 第 3 項 |
+| 5. CI 失敗與不穩定測試 | D-352（`Pending`） | 同上第 3 項 |
+
+**第 5 項更正：** 上表 `ac14_big_then_small_sigterm` 的「推定」作廢。它就是 D-325（產品缺陷，PR #1017 已修正，失敗的 commit 不含該修正），不需改測試。
