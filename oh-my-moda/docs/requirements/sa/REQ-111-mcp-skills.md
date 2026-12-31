@@ -71,3 +71,4 @@ M2 — 依賴 MCP 與 skills 兩個子系統；適合作為 MCP beta 能力的�
 - **moda 平台例外：** 不照抄 CC 的「直連 Anthropic、自訂端點／權杖不啟用、需可擷取功能旗標」條件。理由：ommd 一律走 moda 端點，照抄等於永遠停用。
 - 其餘照 CC：預設開啟；`-p` 與 SDK 不支援；`manual`／`acceptEdits` 模式下模型載入前詢問；不支援 `allowed-tools` 與 `!` 命令；deny 規則與 managed `disableDirectMcpSkills` 依上節；內容驗證（大小、SHA-256、frontmatter）失敗不載入。
 - 上節與 FR-111-01～06 衝突時以上節為準。CC 行為未實測的部分，驗收以官方文件與 SEP-2640 為依據。
+- **範圍（PM 2027-01-01）：** 本單只做手打 `/<server>:<skill>` 與送模型的技能清單。`/` 選單列出（FR-111-02 的選單部分）併入 SA-135；FR-111-07 因 `/skills` 尚未支援而不適用，日後實作 `/skills` 時一併做。

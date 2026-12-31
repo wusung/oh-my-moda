@@ -172,7 +172,7 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - AC-175-06：預設 prefix：`availableModels: ["claude-opus-5"]` → `claude-opus-5-5` 允許。
 - AC-175-07：`enforceAvailableModels: true`、`availableModels: ["haiku"]`、無 `--model`、settings 無 model → 啟動使用 `haiku`（清單第一個）；stderr 一行 notice（Default 已被改道，含原解析值與新值）。
 - AC-175-08：`enforceAvailableModels` 於 managed 設 `true`、file 設 `false` → 以 managed 為準（file 值忽略＋警告）。
-- AC-175-09：`availableModels: []` → 視同未設＋一條警告；行為同未設。
+- AC-175-09（PM 2027-01-01 修訂）：`availableModels: []` 或只含保留字 → 只有 managed 指定的預設模型可用；managed 沒指定 → 啟動失敗並說明原因與解法。
 - AC-175-10：`fallbackModel: ["a","b"]`＋`availableModels: ["a"]` → chain 僅 `["a"]`，警告一條。
 - AC-175-11：主會話模型為 `sonnet`、清單為 `["sonnet"]`，子代理的 `model` 為 `opus`（分別由工具參數、定義指定）→ 子代理啟動成功，stub 收到的子代理請求 `model` 為主會話模型，沒有送出 `opus` 請求；stderr 恰一行警告，含原模型與替代模型；主會話後續請求的模型不變。被 `deniedModels` 封鎖時結果相同。未指定模型的子代理 → 沒有警告。
 - AC-175-12：未設任何鍵 → `cargo test --workspace` 全過；`--model x` 行為同現行。
@@ -236,3 +236,5 @@ bwrap 內假的 managed 檔，`-p`，`docs/architecture/SA-165/`。型別錯誤�
 被限制的模型改用允許的模型並印「Model "x" is restricted by your organization's settings. Using … instead.」，exit 0。`deniedModels:["opus"]` 時預設模型改為 sonnet。目前暫定的中止啟動與 CC 不同，待 pm 裁決。
 
 **PM 裁決（2027-01-01，取代上句）：** `availableModels` 型別錯誤或 `null` → 當空清單，只剩預設模型（照 CC）。**`[]` 也是只剩預設**，取代 FR-175-06「空陣列＝未設（＋警告，OQ-2）」。`deniedModels`：字串＝單項清單並警告；數字／布林／物件 → 啟動中止（比 CC 嚴，理由安全）；`null`＝未設。兩鍵清單內非字串忽略該項並警告。
+- **「預設模型」定義（PM 2027-01-01）：** 只指 managed 設定指定的模型（managed `env.OMMD_MODEL`，或 managed `model.name`）；使用者、專案、命令列與啟動環境指定的不算，否則限制形同無效。ommd 沒有內建預設模型（moda 平台），managed 沒指定時啟動失敗，訊息指出是 `availableModels` 為空且 managed 未指定模型，解法是請管理者加入清單或指定模型。
+- **只含保留字的清單**（例如 `["default"]`）與 `[]` 相同（D-414）。

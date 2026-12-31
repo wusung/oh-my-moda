@@ -589,3 +589,24 @@ SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
 報告矩陣已加註 `--permission-prompt-tool` 為既定行為。
 
 沒有驗證：Claude Code 的規則取自官方文件，沒有實測；型別設計沒有編譯；`install <名稱>@<marketplace>` 沒有測。
+
+### Architect（2027-01-01）：D-415 設計更新與第 1、2 批派工規格
+
+- 設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`
+- 派工規格：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/batches.md`
+
+**請 pm 確認兩點：**
+
+1. **「預設模型」只指 managed 設定的 `env` 提供的 `OMMD_MODEL`。** 若使用者設的 `OMMD_MODEL` 也算預設，清單為 `[]` 時任何人都能用它指定任何模型。影響：清單為 `[]` 或型別錯誤，而 managed 沒有提供 `OMMD_MODEL` 時，沒有模型可用，啟動失敗。確認後 FR-175-06、FR-175-07、AC-175-09、AC-175-16 要一併修訂。
+2. 只含保留字的清單（例：`["default"]`）目前視同未設，等於不限制。建議與 `[]` 相同，由 D-414 一併處理。
+
+**請 lead 轉告 D-414（swe-20262788）：** 測「只剩預設模型」時，預設要由 managed 的 `env.OMMD_MODEL` 提供；用測試沙盒的 `OMMD_MODEL=stub`，D-415 合入後會失敗。
+
+**派工要點：**
+
+- 第 1、2 批同一個 PR。只合入第 1 批時，`OMMD_MODEL` 仍不受限制。
+- 要改的既有測試只有兩處：`d409_without_enforcement_only_the_denial_applies` 與 `d168` 第 1 例。
+- D-409 規格中「未開 enforce 時預設模型不在清單仍可啟動」，在 D-415 後只適用於 managed 提供的預設。
+- `CLAUDE_CODE_AUTO_MODE_MODEL` 與安全機制的替代模型不在裁決範圍，留到第 5 批。
+
+沒有驗證：規格沒有編譯；標「讀碼」的測試沒有實測過修正前的結果。

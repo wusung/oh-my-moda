@@ -718,7 +718,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 不啟動：`--strict-mcp-config`、`--bare`、`--safe-mode`、設定檔損毀、`deniedMcpServers`／`allowedMcpServers` 擋下、`~/.ommd.json` 的 `projects.<目錄>.disabledMcpServers`（這個清單對所有來源的伺服器有效）。
   - 告知：已安裝外掛第一次啟動伺服器前，在 stderr 列出命令或網址與引用的憑證類變數名稱；外掛更新後重新告知。停用：`ommd plugin disable <名稱>`。
   - 尚未支援：`ommd mcp list`／`get` 與 `/mcp` 不列出外掛伺服器，安裝時不告知。
-- `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
+- `ommd plugin uninstall <name>`：移除外掛註冊與資料目錄 `~/.ommd/plugins/data/<id>/`。`~/.claude/skills/<name>/` 是你自己的內容，不會刪除；`--purge` 也一樣（v0.12.0 起，尚未出版；先前版本會刪除該技能目錄）。安裝時不接受 `.`、`..` 作為外掛名稱；純名稱與 `名稱@marketplace` 也不接受含 `/` 或 `\` 的名稱（`PLG_INSTALL_NAME`）。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
 - 安裝紀錄 `~/.ommd/plugins/registry.json` 損壞時，`plugin install` 以結束碼 1 停止，不改動該檔。修正或移走該檔後再安裝；移走後其他外掛需要重新安裝（v0.12.0 起，尚未出版；D-329）。

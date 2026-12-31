@@ -76,3 +76,26 @@ MODULE-LINT OK 1662
 目標可載入才套用、不自動啟用、啟用後不再停用，都有測試；四個既有測試只補已安裝的目標，斷言沒有改，同意。`state/tests.rs` 屬於執行檔 crate，快速測試不會執行，由 PR 的 CI 驗證。
 
 以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d366/run.sh > /tmp/lead-fix2/366d.out 2>&1`，跑的期間不改這個 worktree。接著做 SA-420 的 PR 1：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-pr1-lead.md`。
+
+### Lead（2027-01-01）：PR #1127 的 CI 失敗，只改測試
+
+**執行者：swe-20262775**，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-366-swe-20262775`。
+
+失敗項目：`d263_plugin_placeholders::placeholders_run_before_anything_is_loaded`，訊息「對照組沒有作用」。
+
+原因：對照組假設導向目標沒安裝也會改寫安裝紀錄，這正是 D-366 修掉的行為。產品不改。
+
+修法（`oh-my-moda/crates/oh-my-moda-cli/tests/it/d263_plugin_placeholders.rs` 的該測試）：安裝紀錄加一筆已安裝的 `managed-good`，`path` 指到實際存在的目錄 `s.plugin("managed-good")`。斷言一律不改。
+
+```rust
+let target = s.plugin("managed-good");
+s.set_registry(json!([
+    {"name": "good", "version": "", "enabled": true, "source": "default", "installed_at": "1"},
+    {"name": "managed-good", "version": "", "enabled": false, "source": "default", "installed_at": "1", "path": target},
+]));
+```
+
+1. 改完執行 check 與 module_lint，commit 訊息以 `D-366:` 開頭，只加這個檔。
+2. 以 Bash 背景執行放行腳本（已加入 `d263_`，會更新 PR #1127）：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d366/run.sh > /tmp/lead-fix2/d366.out 2>&1`

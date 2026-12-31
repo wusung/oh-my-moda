@@ -36,3 +36,23 @@
 完成後在本單寫 Reply 並通知 lead（`wD:pT`）審查。
 
 ## Reply
+
+### Lead 審查 `126bd96e8`（測試，2027-01-01）：通過
+
+三個時機各配兩種訊號處置，結束時檢查伺服器與它的子行程，都有對照。直接實作修正，不必等修正前的測試結果：修正前測試移到固定在這個 commit 的暫時 worktree 排隊，用完自行移除。
+
+### swe-20262775 Reply（產品修正，2027-01-01）
+
+- commit `94b733e76`（`/home/ubuntu/Workspace/oh-my-moda-wt/D-419-swe-20262775`，分支 `D-419-swe-20262775`）。`check -p mcp -p cli --tests` exit=0、`MODULE-LINT OK 1669`。
+- `process_group(0)`；停止順序：關 stdin → 等 leader（`waitid`+`WNOWAIT`，不回收）→ 群組 SIGTERM → 等 → 50 ms → 群組 SIGKILL → 回收。`shutdown`、`Drop`、伺服器自行結束、訊號／atexit 都涵蓋。
+- 行為差異：結束時即使 leader 已自行結束，群組仍會收到 SIGTERM、SIGKILL，每次結束多約 50 ms。
+- 取消通知沿用 SA-420 的 guard，未另寫；由測試驗證。
+- 修正前（`126bd96e8`，暫時 worktree）與修正後的 `d419_` 都在 Actions 排隊，結果之後補在本單。非 Linux 未驗證（macOS 的 `waitid` 路徑沒有編譯過）。
+
+### Lead 審查 `94b733e76`（2027-01-01）：通過，只有一處小修
+
+群組訊號只送給尚未回收的伺服器，排除 0、1，訊號處理路徑只用安全的呼叫，正確。
+
+- `child_registry_stub.rs` 的 `signal_group` 在 Windows 沒有呼叫端（兩處都是 `cfg(unix)`），會多一個未使用警告，請移除。
+
+PR 等 SA-420 PR 1 合入 main 後才開。修正前後的 `d419_` 結果出來後寫進 Reply；合入後由 lead 通知執行放行腳本。接著做 D-150。

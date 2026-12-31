@@ -55,3 +55,16 @@ ommd 尚未實作的市集清單鍵不在本單。測試各加一例，對照為
 | `deniedModels` | `null` | 視為未設 |
 
 ommd 現在把 `availableModels: []` 當成未設，要一併改。市集兩鍵不在本單。每列各一個測試，對照為正確的陣列。
+
+### Lead 補充（2027-01-01）：測「只剩預設模型」時預設的來源
+
+architect 的 D-415 設計把「預設模型」限定為 managed 設定的 `env.OMMD_MODEL`，使用者自己設的不算（pm 確認中）。
+
+- 測試的預設模型一律由沙盒 managed 檔的 `env.OMMD_MODEL` 提供，不要用沙盒的環境變數 `OMMD_MODEL=stub`，否則 D-415 合入後會失敗。
+- 只含保留字的清單（例如 `["default"]`）與 `[]` 相同處理，在本單一併做；pm 有不同意見再通知。
+- 使用者自設 `OMMD_MODEL` 仍可繞過的缺口由 D-415 修，本單不處理。
+
+### Lead 補充（2027-01-01）：pm 已核准，預設模型另含 managed 的 `model.name`
+
+- 管理者提供的預設模型有兩種寫法：managed 設定的 `env.OMMD_MODEL`，以及 managed 設定的 `model.name`。兩者都算「預設模型」，測試可用任一種。
+- 只含保留字的清單與 `[]` 相同處理，由本單做，已核准。
