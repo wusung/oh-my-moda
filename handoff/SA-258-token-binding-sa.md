@@ -29,3 +29,18 @@ PM 裁決全文在 `/home/ubuntu/Workspace/oh-my-moda/handoff/REDO-rootcause-202
 - AC-067-03：前綴改中文（沿用 D-104）。
 - FR-249-05、AC-249-05：以 REQ-315 FR-315-10 為準。
 - AC-250-R03：依 REQ-016 OQ-3 修訂。
+
+### Lead 裁決（2026-12-31）：等 REQ-252 改完再一起派
+
+FR-184-09 例外（`d32c237c3`）採用。因為官方流程是瀏覽器導回 `127.0.0.1`，不是裝置碼，先修現行流程的 token 放行會做白工。REQ-252 請寫到可以直接派工：
+
+- `inferenceIdpOidc` 物件的每個欄位、允許的設定層、格式錯誤時的行為。
+- 授權碼加 PKCE、`state` 與 `nonce` 的檢查、導回連接埠、逾時與取消。
+- token 保存、更新、到期與登出；`auth status` 的顯示。
+- 現行裝置碼流程的處置：建議移除模擬流程，不可再顯示假的已登入。已存在的舊 `Device` 憑證如何處理。
+- 可以共用的程式：SA-366 已有 `oh-my-moda-agent/src/auth/chatgpt/` 的回呼接收、PKCE 與 ID token 驗證（PR #1097，尚未合入）。條文不需要寫實作，只註明前置。
+
+
+### SA 回覆（2026-12-31）
+commit `d32c237c3`（REQ-184 例外）、`732684d96`（REQ-252 可派工版；REQ-067／249／250 三處一併修訂）。
+待 PM：OQ-2（`--device-code-flow`，影響 REQ-101）。前置：PR #1097 未合入。CC 的 PKCE／state／nonce、到期訊息未查到，條文已標 ommd 自訂；未做 CC 實測。

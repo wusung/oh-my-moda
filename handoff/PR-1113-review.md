@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1113-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 021a0c988caba2f2bfcbd606ee48e512cee84583
+**Review：** PASS
+
+改動達成 commit 目的：pr_merge.py 的 task／fix 流程在分級之後、回 PR APPROVED 與合併之前呼叫 merge_check.gate。帶附註的 PR WAIT 不符合 pr_pump.py 的 RE_WAIT 與 RE_CONFLICT，只記錄，不會誤開 review 分頁。main 的測試碼編譯失敗由 ci-result.sh:200 歸為 build，會走 WAIT，不會誤退 PR。CI 步驟名稱、快取 shared-key、reference 檔均已對齊。本次為靜態審查，未執行測試，也未查詢此 head 的 CI 結果。
+
+**備註：**
+- scripts/py/merge_check.py `_moved_since_ci`：以 committer 時間推定 CI 建立時的 main。直接 commit 到 main、CI 建立後才推送的 Rust 改動會漏檢。
+- scripts/py/merge_check.py `_reusable`、`_main_problem`：只看 *.rs 與 Cargo.toml。main 以其他檔案（include_str! 資源、rust-toolchain.toml）修好或弄壞時，會沿用舊結果，可能誤退 PR。
+- scripts/py/merge_check.py `_classify`：「編譯」步驟的 linker 或 OOM 類 error 行會判成編譯失敗而退回，不走基礎設施重試。
+- scripts/py/merge_check.py `_infra`：同一 head 的 triage 單已存在時，刪狀態檔後再次連續失敗不會產生新通知，PR 停在 WAIT。
+- scripts/py/merge_check.py `_progress`：run id 已存檔但 `gh run view` 持續失敗時不套用 FIND_LIMIT，會一直 WAIT。
+- scripts/py/merge_check.py `gate`：首次觸發失敗時仍回「已觸發」，下一輪才顯示觸發失敗。
+- checks.md 列出的 scripts/py/pr_lib.py:106（openai-key）是既有註解中的分支名稱字串，屬誤判，且不是本 PR 的改動行。

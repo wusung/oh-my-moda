@@ -108,3 +108,23 @@ PM 不同意預設：manifest 行內某個伺服器無效時照 CC，整個外�
 A1 規則 5、T1、T19、PR-B 的 `plugin validate`、第 10 節第 2 點已改為照 M7b，commit `4f5863c32`。
 
 補測 CC 2.1.357 的界線：只有寫在 manifest **行內**（含陣列中的物件）才整個外掛不載入；manifest 以路徑指向的檔案和 `.mcp.json` 一樣，只略過該項（`path-bad-entries`）。`${user_config.*}` 不算無效，仍只略過該項。
+
+### Lead 追加（2026-12-31）：SA-258 公司帳號登入，排在 SA-369 之後、SA-370 之前
+
+**條文：** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-252-device-management-sign-in.md`（`732684d96`）、REQ-184 FR-184-09 的 IdP 例外與 AC-184-27～33（`d32c237c3`）。
+
+設計寫在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md`，格式比照 SA-384。請特別回答：
+
+1. **與 SA-366 共用**：`oh-my-moda-agent/src/auth/chatgpt/`（分支 `SA-366-swe-20262771`，PR #1097，尚未合入）的回呼接收、PKCE、ID token 驗證、同時更新只送一次，哪些抽成共用、放在哪裡。抽出屬純搬移，另開一張 PR。
+2. **端點綁定**：`Endpoint` 目前不知道 `ANTHROPIC_BASE_URL` 來自 managed 還是使用者環境變數。寫明如何帶出來源；token 與發行它的 `issuer`、`clientId` 不符時不送出。
+3. **https 限制與測試**：條文只接受 `https`，測試的假 IdP 在本機。寫出不放寬正式行為的測試方法。
+4. **移除裝置碼流程**：刪除範圍，以及舊 `Device` 憑證的處理。`--device-code-flow` 是否保留由 PM 裁決（OQ-2），預設保留解析並報錯。
+5. 每張 PR 都要能單獨出版，不可出現「可以登入但送不出去」或「送得出去但沒綁定端點」的中間狀態。
+
+### PM 裁決（2026-12-31）：SA-258 的 OQ-2
+
+`--device-code-flow` 保留解析、不列在 `--help`，執行時結束碼非 0，錯誤訊息指向 `auth login`。設計第 4 點照此寫。
+
+### Lead 追加（2026-12-31）：SA-083 marketplace，排在 SA-199 之後
+
+triage 已把 marketplace 用戶端拆成三張 PR，並列出 7 個跨模組問題：`/home/ubuntu/Workspace/oh-my-moda/handoff/REDO-followup-20261231-triage.md` 第 3 節。請對這 7 點定案，寫在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-083/design.md`。命名要與 SA-384 的 `plugin:<外掛>:<伺服器>` 一致，既有的安裝紀錄要能繼續讀取。
