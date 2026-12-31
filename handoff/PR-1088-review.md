@@ -19,3 +19,27 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1088-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a703d9e28cbdc9ee5bfc44be72d90b145c2f3a8c
+**Review：** PASS
+
+審查摘要：PR #1088（SA-393-swe-20262761，代理作為主會話時啟動內嵌 MCP 伺服器，第 2 張）。11 個檔案，323 新增／50 刪除，全部屬 SA-393；checks.md 自動檢查無例外（無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證）；commit 訊息皆為 [SA-393]。
+
+REQ 與驗收條件對照（REQ-332，單一檔案，無重複號碼）：P8「以 `--agent` 作為主會話，啟動時連線」；FR-332-22 內嵌伺服器（同名時使用主會話、不啟動內嵌並警告；生命週期綁定會話）；FR-332-23 工具名稱比對。行為說明與 SA-393 合併單交接單一致。
+
+逐項核對：
+1. 啟動與關閉：`session_agent.rs` `join_mcp_servers` 在 `register_mcp_tools` 建立 `McpSession` 前，把主會話代理的內嵌伺服器併入 `config`（`tools.rs`：clone config 後呼叫，再傳入 `McpSession`）。內嵌伺服器與 `--mcp-config` 伺服器為同一 `McpSession`，會話結束時一起關閉。
+2. 順序：`interactive.rs` 改為先套用 `--agent`／設定 `agent` 到主會話，再登記 MCP，與 `-p`（`commands/default.rs` 先 apply 後 `register_mcp_tools`）一致。
+3. `tools` 不限制、但 `disallowedTools` 仍生效：`tool_filter.rs` 新增 `exempt`，`allows` 放行 `exempt` 前綴，deny 不變（FR-332-22）。僅主會話代理「自己的」伺服器登記 `exempt`；`--mcp-config` 伺服器不登記，照舊受 `tools` 限制。
+4. 同名伺服器：`mcp_run.rs` `select` 跳過在主會話設定中的伺服器並 `warn_once`「與主會話的伺服器同名…」；使用主會話的，內嵌的不啟動（OQ-5 裁決已採用）。
+5. 政策與核准：`--strict-mcp-config`、`--bare`、拒絕清單、資料夾信任透過既有 `McpSession` 邏輯照舊適用；呼叫工具仍需核准（`calls_still_need_approval` 斷言 0 次與 1 次呼叫）。
+6. 子代理：主會話委派的子代理沿用這些伺服器，但受該代理自己的 `tools` 限制（子代理 `ToolFilter` 為預設值，不繼承 `exempt`；`delegated_agents_follow_their_own_tools`）。
+7. 重建 `ToolFilter` 時保留 `exempt`：`session_agent.rs` `apply_to_agent` 與 `tool_filter.rs` `apply_with` 皆用 `.keeping()`，避免後續請求把 MCP 工具濾掉。
+8. `ommd agent-prompt` / `ommd subagent create` 不啟動內嵌伺服器：不經主會話代理解析，`default_agent_type()` 為 None 時 `join_mcp_servers` 直接不作用。
+
+測試：新增 `sa393_session_mcp.rs`（197 行，10 項：啟動/關閉、核准門檻、`tools` 與 `disallowedTools`、同名優先、設定 `agent`、policy/trust、未知 ref 僅警告、子代理、resume、互動模式併入）、`tool_filter/tests.rs` 2 項單元測試（`exempt` 忽略 `tools` 但不忽略 `disallowedTools`；名稱正規化）；`sa393_agent_mcp.rs` 僅將 Case/Server/PING 等改成 `pub(crate)` 供複用，無行為改動。swe 回報 CI `sa393_` 等 26 項 PASS；build／test／lint 之最終合併判定由推進器腳本另行，本審查不以「測試可能失敗」作為 FAIL 理由。
+
+備註：
+- `mcp_run.rs` 模組 doc comment 與 `select` 註解仍寫「只在 `run_subagent` 呼叫」，實際上 `select` 現也被主會話路徑呼叫；建議下一輪同步更新，文件層級問題，不列為缺陷。
+- `docs/notes/swe/SA-393.md`「位置」欄可補充 `join_mcp_servers` 在 `register_mcp_tools` 中被呼叫的時機；實作本身正確。
+- 測試斷言每則請求都重送完整工具清單（`tool_names` 對所有 requests 相等），與既有 `sa393_agent_mcp` 測試假設一致；CI 回報 PASS，不列為 FAIL。
