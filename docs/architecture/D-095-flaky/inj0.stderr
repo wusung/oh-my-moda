@@ -1,0 +1,140 @@
+[2m2026-12-31T18:49:44.655165Z[0m [35mTRACE[0m [2mommd::app[0m[2m:[0m Verbose mode enabled
+[2m2026-12-31T18:49:44.824692Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:44.824743Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:44.824755Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:44.824769Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:44.825005Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866183424), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:44.828915Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:44.828979Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:44.828998Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:44.829001Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:44.829008Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:44.842020Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:44.843930Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:44.844456Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:44.844478Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:44.844489Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:44.844498Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:44.844633Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884865793280), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:44.844719Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:44.844750Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:44.844759Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:44.844762Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:44.844767Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:44.853108Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:44.853280Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:44.895112Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884865980032), interests=READABLE
+[2m2026-12-31T18:49:44.895144Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884865980416), interests=READABLE
+[2m2026-12-31T18:49:44.895161Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884865980800), interests=READABLE
+[2m2026-12-31T18:49:44.961546Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:44.961593Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:44.961605Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.035545Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.038913Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:45.039014Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:45.039071Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.041888Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866012160), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:45.045098Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.047031Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:45.047197Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:45.047247Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:45.047421Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.058408Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.063935Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:45.319802Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866134400), interests=READABLE
+[2m2026-12-31T18:49:45.319871Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866153344), interests=READABLE
+[2m2026-12-31T18:49:45.319910Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866153728), interests=READABLE
+[2m2026-12-31T18:49:45.330231Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.330283Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.330488Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.333763Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.336802Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:45.337068Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:45.337137Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.338070Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884865665152), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:45.339073Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.339484Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:45.339704Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:45.339713Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:45.339726Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.341274Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.341440Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:45.601701Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.601794Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:45.601823Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:45.601856Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.606114Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866244352), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:45.607091Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.608031Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:45.608144Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:45.608166Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:45.608187Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.615273Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.615241Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:45.726921Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866013056), interests=READABLE
+[2m2026-12-31T18:49:45.726969Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866220288), interests=READABLE
+[2m2026-12-31T18:49:45.727002Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866176896), interests=READABLE
+[2m2026-12-31T18:49:45.733912Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.733976Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.738012Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.742559Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.742705Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:45.742773Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:45.742828Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.743089Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866023808), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:45.749979Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.751939Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:45.752106Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:45.752196Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:45.752252Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.753739Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.754022Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:45.817940Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866238464), interests=READABLE
+[2m2026-12-31T18:49:45.818104Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866260480), interests=READABLE
+[2m2026-12-31T18:49:45.818469Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884865958016), interests=READABLE
+[2m2026-12-31T18:49:45.896781Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.897056Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.899500Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.921917Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.921953Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:45.921966Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:45.921976Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.922134Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866004352), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:45.922278Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:45.922342Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:45.922369Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:45.922375Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:45.922384Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:45.927336Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:45.929339Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:45.935353Z[0m [34mDEBUG[0m [2moh_my_moda_agent::loop_::protected_paths[0m[2m:[0m bash command is not read-only: touch is not a known read-only command
+[2m2026-12-31T18:49:46.145377Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866286848), interests=READABLE
+[2m2026-12-31T18:49:46.145411Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866114688), interests=READABLE
+[2m2026-12-31T18:49:46.145431Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866300160), interests=READABLE
+[2m2026-12-31T18:49:46.168595Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:46.168632Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:46.182264Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:46.184450Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:46.184475Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:46.184488Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:46.184499Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:46.184644Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866234240), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:46.193171Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:46.193310Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:46.193389Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:46.193894Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:46.193959Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:46.194735Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:46.195098Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
+[2m2026-12-31T18:49:46.344985Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:46.345087Z[0m [34mDEBUG[0m [2mreqwest::connect[0m[2m:[0m starting new connection: http://127.0.0.1:41767/
+[2m2026-12-31T18:49:46.345118Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(41767))
+[2m2026-12-31T18:49:46.345144Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connecting to 127.0.0.1:41767
+[2m2026-12-31T18:49:46.348895Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m registering event source with poller: token=Token(98884866002560), interests=READABLE | WRITABLE
+[2m2026-12-31T18:49:46.349023Z[0m [34mDEBUG[0m [2mhyper_util::client::legacy::connect::http[0m[2m:[0m connected to 127.0.0.1:41767
+[2m2026-12-31T18:49:46.349094Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m http1 handshake complete, spawning background dispatcher task
+[2m2026-12-31T18:49:46.353173Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m waiting for connection to be ready
+[2m2026-12-31T18:49:46.353193Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::client[0m[2m:[0m connection is ready
+[2m2026-12-31T18:49:46.353204Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout dropped for ("http", 127.0.0.1:41767)
+[2m2026-12-31T18:49:46.356232Z[0m [35mTRACE[0m [2mmio::poll[0m[2m:[0m deregistering event source from poller
+[2m2026-12-31T18:49:46.361507Z[0m [35mTRACE[0m [2mreqwest::retry[0m[2m:[0m shouldn't retry!
