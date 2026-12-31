@@ -64,6 +64,14 @@ impl Transport {
         }
     }
 
+    /// `tools/call`；`renewed` 只有 HTTP 使用（見 `HttpConnection::tool_call`）。
+    pub(crate) async fn tool_call(&self, params: Value, timeout: Duration, timeout_var: &str, renewed: bool) -> Result<Value> {
+        match self {
+            Self::Http(conn) => conn.tool_call(params, timeout, timeout_var, renewed).await,
+            Self::Stdio(_) | Self::Ws(_) => self.request("tools/call", params, timeout, timeout_var).await,
+        }
+    }
+
     pub(crate) async fn notify(&self, method: &str, params: Option<Value>) -> Result<()> {
         match self {
             Self::Stdio(conn) => conn.notify(method, params).await,

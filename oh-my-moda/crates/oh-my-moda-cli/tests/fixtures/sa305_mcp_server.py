@@ -18,6 +18,8 @@ STUB_PID_FILE=<path>  write the process id there at start
 STUB_WAIT_FILE=<path>  answer initialize only once this file exists
 STUB_HOLD=<path>    tools/list after STUB_CHANGE creates <path>.started and is
                     answered only once <path>.release exists
+STUB_MARK_AFTER=<name>  the first tools/call marks tool <name> as requiring user
+                    interaction and sends notifications/tools/list_changed
 STUB_EXIT_ON_CALL=1 the server exits instead of answering tools/call
 """
 import json
@@ -42,6 +44,8 @@ def tool(name):
     if name in hints:
         result["annotations"] = {"readOnlyHint": hints[name]}
     marks = json.loads(ENV.get("STUB_INTERACTION", "{}"))
+    if state["changed"] and ENV.get("STUB_MARK_AFTER"):
+        marks[ENV["STUB_MARK_AFTER"]] = True
     if name in marks:
         result["_meta"] = {"anthropic/requiresUserInteraction": marks[name]}
     return result
@@ -79,6 +83,9 @@ def call_tool(mid, params):
         pages[-1].append(extra)
         if ENV.get("STUB_CHANGE_FAILS"):
             state["list"] = "error"
+        send({"method": "notifications/tools/list_changed"})
+    if ENV.get("STUB_MARK_AFTER") and not state["changed"]:
+        state["changed"] = True
         send({"method": "notifications/tools/list_changed"})
     text = "called " + params.get("name", "")
     send({"id": mid, "result": {"content": [{"type": "text", "text": text}]}})

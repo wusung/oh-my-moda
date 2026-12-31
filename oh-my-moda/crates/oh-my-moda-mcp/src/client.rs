@@ -2,7 +2,7 @@ use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::http::{push, HttpConnection, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
-use crate::server_error::McpServerError;
+use crate::server_error::{McpServerError, SessionRenewed};
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
 use anyhow::Result;
@@ -18,6 +18,9 @@ pub const PROTOCOL_VERSION: &str = "2025-06-18";
 pub const CLIENT_NAME: &str = "ommd";
 /// MCP 事件擴充的能力識別碼（io.modelcontextprotocol/events）。
 pub const EVENTS_EXTENSION: &str = "io.modelcontextprotocol/events";
+
+/// 重送前的檢查，見 [`McpClient::call_tool_checked`]。
+pub type ResendCheck<'a> = dyn Fn(Option<&[Value]>) -> Result<()> + Send + Sync + 'a;
 
 /// A connected (handshaken) MCP server.
 pub struct McpClient {
@@ -112,18 +115,31 @@ impl McpClient {
     /// `tools/call` result (`{"content": [...], "isError": bool}`). In an error
     /// result, expanded configuration values are replaced by their `${VAR}`.
     pub async fn call_tool(&self, tool: &str, arguments: Value) -> Result<Value> {
+        self.call_tool_checked(tool, arguments, &|_| Ok(())).await
+    }
+
+    /// Like [`Self::call_tool`]. `before_resend` runs before the call is sent again (or
+    /// first sent on a renewed session) with the tools listed just now, `None` when
+    /// listing failed; an error stops the call from being sent.
+    pub async fn call_tool_checked(&self, tool: &str, arguments: Value, before_resend: &ResendCheck<'_>) -> Result<Value> {
         let arguments = if arguments.is_null() { json!({}) } else { arguments };
         let params = json!({"name": tool, "arguments": arguments});
-        // 伺服器設定的 `timeout` 優先於 MCP_TOOL_TIMEOUT（FR-319-09）。
-        let mut result = match self.send_tool_call(params.clone()).await {
-            // 工具的標頭標註已改變，伺服器沒有執行這次呼叫：重新列出工具後再送一次（只有一次）。
-            Err(error) if self.conn.is_modern() && is_header_mismatch(&error) => {
-                if self.list_tools().await.is_err() {
-                    return Err(error);
+        let (mut renewed, mut mismatched) = (false, false);
+        // 兩種重送各至多一次。
+        let mut result = loop {
+            match self.send_tool_call(params.clone(), renewed).await {
+                Err(error) if error.is::<SessionRenewed>() => {
+                    renewed = true;
+                    before_resend(self.list_tools().await.ok().as_deref())?;
                 }
-                self.send_tool_call(params).await?
+                // 工具的標頭標註已改變，伺服器沒有執行這次呼叫：重新列出工具後再送一次。
+                Err(error) if !mismatched && self.conn.is_modern() && is_header_mismatch(&error) => {
+                    mismatched = true;
+                    let Ok(tools) = self.list_tools().await else { return Err(error) };
+                    before_resend(Some(&tools))?;
+                }
+                other => break other?,
             }
-            other => other?,
         };
         if result["isError"].as_bool() == Some(true) {
             self.conn.redact_value(&mut result);
@@ -131,11 +147,13 @@ impl McpClient {
         Ok(result)
     }
 
-    async fn send_tool_call(&self, params: Value) -> Result<Value> {
-        match self.tool_timeout {
-            Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await,
-            None => self.request("tools/call", params).await,
-        }
+    /// 伺服器設定的 `timeout` 優先於 MCP_TOOL_TIMEOUT（FR-319-09）。
+    async fn send_tool_call(&self, params: Value, renewed: bool) -> Result<Value> {
+        let (limit, limit_var) = match self.tool_timeout {
+            Some(limit) => (limit, SERVER_TIMEOUT_SOURCE),
+            None => (self.timeouts.request, "MCP_TOOL_TIMEOUT"),
+        };
+        self.conn.tool_call(params, limit, limit_var, renewed).await.map_err(retry::strip)
     }
 
     /// `resources/read` result (`{"contents": [...]}`). With event

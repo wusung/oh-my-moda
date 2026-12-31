@@ -6457,6 +6457,15 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 
 （對應 SA-043）
 
+### MCP 工具標明須人核准（`anthropic/requiresUserInteraction`；SA-416）
+
+MCP 伺服器在 `tools/list` 的工具項目設 `_meta["anthropic/requiresUserInteraction"]: true`（只認 JSON 布林值），表示每次呼叫都要由人核准：
+
+- allow 規則、任何權限模式（含 `acceptEdits`、`auto`、`bypassPermissions`）、`PreToolUse`／`PermissionRequest` hook 的允許、`--permission-prompts auto` 都不能略過詢問；詢問沒有「不再詢問」選項。
+- `dontAsk`，或沒有人能回答（例如 `-p`）時拒絕。deny 規則照常優先。
+- `--permission-prompt-tool` 回 `allow` 仍拒絕：`MCP tool requires user interaction; not supported via --permission-prompt-tool`。指定的工具本身帶標記時不呼叫它。
+- 標記在執行期間才出現（`list_changed`，或 HTTP session 換新後的清單）時，沒有經過核准的呼叫不會送給伺服器；再呼叫一次就會詢問。
+
 ### `-p` 輸出中的權限拒絕紀錄（SA-171；v0.12.0 起，尚未出版）
 
 `--output-format json` 與 `stream-json` 的 `result` 有 `permission_denials` 陣列，列出這個回合中被拒絕的工具呼叫；沒有拒絕時是 `[]`。

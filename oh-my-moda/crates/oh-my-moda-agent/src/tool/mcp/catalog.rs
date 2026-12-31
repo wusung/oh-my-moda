@@ -124,6 +124,7 @@ impl McpSession {
     /// list was replaced. Only connected servers are asked: a server that is
     /// still connecting is never waited for (REQ-319 FR-319-18).
     pub async fn refresh(&self) -> bool {
+        let _one_at_a_time = self.relisting.lock().await;
         let relisted = futures::future::join_all(self.connected_servers().into_iter().map(|name| async move {
             let client = self.pool.client(&name).await.ok()?;
             if !client.take_tools_changed() {
@@ -137,15 +138,19 @@ impl McpSession {
         for (name, tools) in relisted.into_iter().flatten() {
             match tools {
                 Ok(tools) => {
-                    // 鎖內只更新這一台並重算名稱，不覆蓋其他伺服器的結果；列印在釋放鎖之後。
-                    let problems = self.catalog.lock().unwrap().set_server(&name, tools);
-                    report_all(problems);
+                    self.replace_listing(&name, tools);
                     replaced = true;
                 }
                 Err(e) => report(&format!("MCP server '{name}' tools/list failed, keeping its previous tools: {e:#}")),
             }
         }
         replaced
+    }
+
+    /// 鎖內只更新這一台並重算名稱，不覆蓋其他伺服器的結果；列印在釋放鎖之後。
+    pub(super) fn replace_listing(&self, server: &str, tools: Vec<Value>) {
+        let problems = self.catalog.lock().unwrap().set_server(server, tools);
+        report_all(problems);
     }
 
     pub(super) fn connected_servers(&self) -> Vec<String> {

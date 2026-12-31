@@ -37,3 +37,15 @@ impl fmt::Display for McpServerError {
 }
 
 impl std::error::Error for McpServerError {}
+
+/// 帶 session 的 `tools/call` 沒有執行，且 session 已換新。呼叫端重新列出工具、確認仍可送出後才重送（REQ-402）。
+#[derive(Debug)]
+pub(crate) struct SessionRenewed;
+
+impl std::fmt::Display for SessionRenewed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MCP session was renewed; the call was not sent")
+    }
+}
+
+impl std::error::Error for SessionRenewed {}

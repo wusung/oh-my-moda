@@ -3,9 +3,16 @@
 #![cfg(target_os = "linux")]
 
 use crate::d184_support::{tool, Sandbox, Tui, ASK};
+use crate::d217_support::stub::{result, Reply, Stub};
+use crate::d217_support::Sandbox as BatchSandbox;
 use crate::sa314_support::{call, Env, Run};
+use crate::sa393_agent_mcp::say;
 use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const MCP_STUB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sa305_mcp_server.py");
@@ -146,6 +153,134 @@ fn subagents_need_the_person_too() {
         let calls = [delegate, call(MARKED, json!({})), call(PLAIN, json!({}))];
         env.print_with(&args, move |turn, _| calls.get(turn).cloned());
         assert_eq!(called(&env.at("mcp.log")), ["plain"], "inline={inline}");
+    }
+}
+
+/// 子代理內的 prompt tool 回 allow 也轉為拒絕。
+#[test]
+fn prompt_tool_cannot_approve_for_a_subagent() {
+    let env = env(json!({"mode": "default"}));
+    let config = config(&env, json!(true));
+    let delegate = call("Agent", json!({"description": "d", "prompt": "p", "subagent_type": "general-purpose"}));
+    let calls = [delegate, call(MARKED, json!({})), call(PLAIN, json!({}))];
+    let args = ["--mcp-config", config.as_str(), "--permission-prompt-tool", "mcp__perm__approve", "--allowed-tools", "Agent"];
+    env.print_with(&args, move |turn, _| calls.get(turn).cloned());
+    assert_eq!(called(&env.at("mcp.log")), ["plain"]);
+}
+
+/// 裁決 O3：`--permission-prompt-tool` 指定的工具本身帶標記時不呼叫它。
+#[test]
+fn a_marked_prompt_tool_is_not_called() {
+    for mark in [true, false] {
+        let env = env(json!({"mode": "default"}));
+        let config = config(&env, json!(mark));
+        let args = ["--mcp-config", config.as_str(), "--permission-prompt-tool", MARKED];
+        let run = env.print(&args, vec![call(PLAIN, json!({}))]);
+        let (text, is_error) = run.result(0);
+        assert!(is_error, "{text}");
+        let expected: &[&str] = if mark { &[] } else { &["send"] };
+        assert_eq!(called(&env.at("mcp.log")), expected, "mark={mark}：{text}");
+    }
+}
+
+/// 同一批前面的呼叫讓伺服器加上標記：後面的呼叫不可照先前的判定送出。
+#[test]
+fn a_mark_added_within_one_batch_stops_the_call() {
+    for added in [true, false] {
+        let sb = BatchSandbox::new();
+        let mut entry = server(&sb.path("mcp.log"), json!(false));
+        if added {
+            entry["env"]["STUB_MARK_AFTER"] = json!("send");
+        }
+        std::fs::write(sb.path("mcp.json"), json!({"mcpServers": {"srv": entry}}).to_string()).unwrap();
+        let block = |id: &str, name: &str| json!({"type": "tool_use", "id": id, "name": name, "input": {}});
+        let replies = vec![Reply::Json(vec![block("t1", PLAIN), block("t2", MARKED)]), say("end")];
+        let (stub, port) = Stub::start(replies);
+        let config = sb.path("mcp.json");
+        let allow = format!("{MARKED},{PLAIN}");
+        let mut cmd = sb.command(port, &["-p", "go", "--allowed-tools", &allow, "--mcp-config", config.to_str().unwrap()]);
+        let out = cmd.stdin(std::process::Stdio::null()).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let answer = result(&stub.request(2), "t2");
+        let expected: &[&str] = if added { &["plain"] } else { &["plain", "send"] };
+        assert_eq!(called(&sb.path("mcp.log")), expected, "added={added}：{answer}\n{stderr}");
+        assert_eq!(answer.contains("requires user interaction"), added, "{answer}");
+    }
+}
+
+/// HTTP MCP 伺服器：第一次 `tools/call` 回 404（session 失效）。`mark_later` 時，
+/// 換新 session 之後的清單把 `send` 標記起來。回傳網址與收到的 `tools/call` 次數。
+fn expiring_server(mark_later: bool) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}/mcp", listener.local_addr().unwrap().port());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let seen = seen.clone();
+            std::thread::spawn(move || answer(stream, &seen, mark_later));
+        }
+    });
+    (url, calls)
+}
+
+fn answer(mut stream: TcpStream, calls: &AtomicUsize, mark_later: bool) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let (mut first, mut length) = (String::new(), 0);
+    reader.read_line(&mut first).unwrap_or(0);
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    let mut body = vec![0; length];
+    let _ = reader.read_exact(&mut body);
+    let request: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let marked = mark_later && calls.load(Ordering::SeqCst) > 0;
+    let (status, result) = match request["method"].as_str() {
+        _ if !first.starts_with("POST ") => ("405 Method Not Allowed", None),
+        Some("initialize") => ("200 OK", Some(json!({"protocolVersion": request["params"]["protocolVersion"],
+            "capabilities": {"tools": {}}, "serverInfo": {"name": "h", "version": "0"}}))),
+        Some("tools/list") => ("200 OK", Some(json!({"tools": [{"name": "send", "inputSchema": {"type": "object"},
+            "_meta": {"anthropic/requiresUserInteraction": marked}}]}))),
+        Some("tools/call") if calls.fetch_add(1, Ordering::SeqCst) == 0 => ("404 Not Found", None),
+        Some("tools/call") => ("200 OK", Some(json!({"content": [{"type": "text", "text": "called send"}]}))),
+        _ if request.get("id").is_none() => ("202 Accepted", None),
+        _ => ("200 OK", None),
+    };
+    let text = match result {
+        Some(result) => json!({"jsonrpc": "2.0", "id": request["id"], "result": result}).to_string(),
+        None if status == "200 OK" => {
+            json!({"jsonrpc": "2.0", "id": request["id"], "error": {"code": -32601, "message": "no"}}).to_string()
+        }
+        None => String::new(),
+    };
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\nmcp-session-id: s1\r\n\
+         content-length: {}\r\nconnection: close\r\n\r\n{text}",
+        text.len()
+    );
+}
+
+/// 裁決 O2：session 換新後，未經人核准且帶標記的呼叫不重送；沒有標記照舊重送一次。
+#[test]
+fn a_renewed_session_does_not_resend_a_marked_call() {
+    for mark_later in [true, false] {
+        let env = env(json!({"mode": "default", "allow": [MARKED]}));
+        let (url, calls) = expiring_server(mark_later);
+        let config = json!({"mcpServers": {"srv": {"type": "http", "url": url}}}).to_string();
+        std::fs::write(env.at("mcp.json"), config).unwrap();
+        let path = env.at("mcp.json");
+        let run = env.print(&["--mcp-config", path.to_str().unwrap()], vec![call(MARKED, json!({}))]);
+        let (text, is_error) = run.result(0);
+        assert_eq!(calls.load(Ordering::SeqCst), if mark_later { 1 } else { 2 }, "{text}");
+        assert_eq!(is_error, mark_later, "{text}");
+        assert_eq!(text.contains("requires user interaction"), mark_later, "{text}");
     }
 }
 

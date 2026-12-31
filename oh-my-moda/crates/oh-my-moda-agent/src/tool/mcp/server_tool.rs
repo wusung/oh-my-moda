@@ -36,6 +36,11 @@ impl McpServerTool {
     pub(crate) fn requires_user_interaction(&self) -> bool {
         self.session.requires_user_interaction(&self.tool.server, self.tool.original())
     }
+
+    async fn send(&self, args: Value, approved: bool) -> Result<Value> {
+        let result = self.session.call(&self.tool.server, self.tool.original(), args, approved).await?;
+        Ok(self.limit(result))
+    }
 }
 
 #[async_trait]
@@ -69,8 +74,12 @@ impl Tool for McpServerTool {
     }
 
     async fn invoke(&self, args: Value) -> Result<Value> {
-        let result = self.session.call(&self.tool.server, self.tool.original(), args).await?;
-        Ok(self.limit(result))
+        self.send(args, false).await
+    }
+
+    /// `approved` 有值表示權限判定時已知道要由人核准，且放行的是使用者。
+    async fn invoke_approved(&self, args: Value, approved: Option<&Loss>) -> Result<Value> {
+        self.send(args, approved.is_some()).await
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {

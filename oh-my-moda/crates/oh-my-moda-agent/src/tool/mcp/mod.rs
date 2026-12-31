@@ -61,6 +61,8 @@ pub struct McpSession {
     pool: Arc<McpClientPool>,
     /// Shared with the background connection tasks (`startup`).
     catalog: Arc<Mutex<Catalog>>,
+    /// 同一時間只有一個重新列出：`list_changed` 的旗標在列出完成前就已清除，其他呼叫要等結果。
+    relisting: tokio::sync::Mutex<()>,
     /// One background task per server; aborted when the session is dropped.
     tasks: Mutex<Vec<JoinHandle<()>>>,
     /// Servers that are configured somewhere but refused for this session, with
@@ -108,8 +110,8 @@ impl McpSession {
     ) -> Self {
         let pool = Arc::new(McpClientPool::new(config.clone(), timeouts));
         let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
-        let tasks = Mutex::new(Vec::new());
-        Self { settings, config, strict, restricted, offer_events: false, pool, catalog, tasks, refusals }
+        let (tasks, relisting) = (Mutex::new(Vec::new()), Default::default());
+        Self { settings, config, strict, restricted, offer_events: false, pool, catalog, relisting, tasks, refusals }
     }
 
     /// The configured entry of `name`, or why the server is refused.
@@ -156,12 +158,23 @@ impl McpSession {
     }
 
     /// `tools/call` with original names. `isError` results become errors.
-    async fn call(&self, server: &str, tool: &str, args: Value) -> Result<Value> {
+    /// `approved`：使用者是否核准過這次呼叫。沒有的話，要由人核准的工具不送出（REQ-402）。
+    async fn call(&self, server: &str, tool: &str, args: Value, approved: bool) -> Result<Value> {
         self.check_server(server)?;
         if !self.command_allowed(server, tool) {
             return Err(anyhow!("Command not allowed in restricted mode"));
         }
-        let result = self.pool.client(server).await?.call_tool(tool, args).await?;
+        // 標記可能在權限判定之後才改變（同一批前面的呼叫就能造成）。
+        self.refresh().await;
+        self.refuse_unapproved(server, tool, approved)?;
+        let before_resend = |listed: Option<&[Value]>| {
+            if let Some(tools) = listed {
+                self.replace_listing(server, tools.to_vec());
+            }
+            self.refuse_unapproved(server, tool, approved)
+        };
+        let client = self.pool.client(server).await?;
+        let result = client.call_tool_checked(tool, args, &before_resend).await?;
         server_tool::into_tool_result(server, tool, result)
     }
 
@@ -206,7 +219,7 @@ impl McpSession {
             .find(|t| *t == tool)
             .or_else(|| listed.iter().find(|t| normalize(t) == normalize(tool)))
             .map_or(tool, String::as_str);
-        self.call(server, original, args).await
+        self.call(server, original, args, false).await
     }
 }
 
