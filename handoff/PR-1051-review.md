@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1051-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b0976829ac591a06ce564a13d9850396a8bc96b1
+**Review：** PASS
+
+D-098（PR #1051，分支 D-098-swe-20262712）只做「McpEvents 列出事件」（第 1 張 PR；訂閱／核准／事件通知留給第 2、3 張 PR，帶 `event` 參數即回錯誤）。逐項對照 REQ-261：工具名稱 `McpEvents`（新檔 `tool/mcp/events.rs`，照 `ListMcpResourcesTool` 模式，`read_only_hint = true`）；列出時不帶 `event`、結果含 server、name、title／description、inputSchema、payloadSchema、缺欄位省略、不輸出 delivery／_meta；純 webhook 交付的事件不列出並寫 debug log；條件不符（無 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、非互動會話、`-p` 與外掛命令、未宣告 `io.modelcontextprotocol/events` 或舊版連線）工具不出現且不送任何 `events/*` 請求；`permissions.deny: ["McpEvents"]` 可移除工具（已登記 tool_names.rs BUILTIN 與 tool_matcher.rs TOOLS）；列出時不詢問（`requires_permission = false`）；單一伺服器失敗仍列出其他伺服器，失敗者放入 `unavailable`（server、reason）。FR-261-08 相容：未宣告事件的伺服器不查詢 `events/list`、回空清單不報錯；顯式查詢不提供事件的伺服器回「MCP server '...' does not offer events」錯誤，並以測試鎖定。開關經 `mcp_events::enabled()`（D-097 既存；專案／本機層 env 忽略，只認行程環境變數與舊鍵 `mcpEventSubscriptions`）。CI（commit 80feb857c，含本 PR 最終程式碼）：oh-my-moda-cli `d098_` 5 項、oh-my-moda-mcp `d098_` 4 項、config `--lib` 1251 項、agent `--lib` 1432 項全綠；`d097_` 5 項、`sa305_` 17 項、`sa017_` 24 項迴歸綠。無與任務無關的改動、未碰 scripts／hooks、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證；所有 .rs 均在 crates/ 下會編譯。
+
+**備註：**
+- REQ-261 FR-261-04 引用 CC 說明原文「Lists the events that connected MCP servers offer and subscribes to one」；本工具說明僅涵蓋「列出」，「subscribes to one」語句於訂閱功能（第 2、3 張 PR）上線時一併補齊，不列為本 PR 缺陷。
+- REQ-261 寫「放在 agent/src/tool/ 的單獨檔案、只在 tool/builtin.rs 登記」，本 repo 實際不存在 builtin.rs，McpEvents 沿用既有 `tool/mcp/` 架構（與 resources.rs 並列），並已依專案慣例登記於 `tool_names.rs` BUILTIN 與 `tool_matcher.rs` TOOLS；兩處缺一不可（permissions.deny 載入與 `--tools` 名單），本 PR 皆已補齊。
+- FR-261-02 的「Code Mode 關閉」條件：McpSession 層無 Code Mode 狀態，本門檻以 `StartMode::Background`（互動會話）＋ 開關環境變數實作，`-p` 與外掛命令已透過 `Foreground` 模式排除；Code Mode 如需額外門檻，由後續單另行評估。

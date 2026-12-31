@@ -22,7 +22,7 @@ impl super::Tool for EnterPlanMode {
     }
 
     fn description(&self) -> String {
-        "Enter plan mode: allows model to explore and create plans without making changes".to_string()
+        "Enter plan mode: explore and create a plan without making changes. Use it only when the right approach is genuinely unclear. If the approach is clear, start the work. Do not use it for research or for reading code.".to_string()
     }
 
     /// 模式切換工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code；ExitPlanMode 維持既存 plan 審批流程）。

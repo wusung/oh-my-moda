@@ -13,6 +13,7 @@
 use crate::commands::recap::{self, should_show_auto_recap};
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
+use super::background_review::ready;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -212,7 +213,7 @@ pub(super) mod imp {
         let mut interrupts = Interrupts::new();
         loop {
             // D-088：背景審查完成且提示列沒有打到一半的字 → 交回互動迴圈注入通知。
-            if edit.is_empty() && reviews.has_ready() {
+            if edit.is_empty() && ready(reviews) {
                 return WatchOutcome::Proceed;
             }
             let ready = poll_stdin(100);

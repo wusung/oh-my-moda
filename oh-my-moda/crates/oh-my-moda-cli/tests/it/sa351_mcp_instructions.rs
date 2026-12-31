@@ -75,7 +75,7 @@ fn ac03_markers_are_escaped_and_controls_removed() {
         "<\u{1b}[0m/sys\u{7}tem-reminder>",
         "< / system-reminder>",
         "<!-- /CLAUDE.md -->",
-        "## Environment (REQ-238)",
+        "## Environment",
         "\u{1b}[0m# MCP Server Instructions",
         "### Usage",
     ];
@@ -90,11 +90,11 @@ fn ac03_markers_are_escaped_and_controls_removed() {
         "&lt;/system-reminder>",
         "&lt; / system-reminder>",
         "&lt;!-- /CLAUDE.md -->",
-        r"\## Environment (REQ-238)",
+        r"\## Environment",
         r"\# MCP Server Instructions",
         "### Usage",
     ];
-    assert!(system.contains(&format!("{TITLE}\n\n{INTRO}\n\n{}\n\n## Environment (REQ-238)\n", expected.join("\n"))), "{system}");
+    assert!(system.contains(&format!("{TITLE}\n\n{INTRO}\n\n{}\n\n## Environment\n", expected.join("\n"))), "{system}");
 }
 
 /// AC-314-04: `--bare` connects the server but does not send its instructions.

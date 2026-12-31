@@ -1,5 +1,8 @@
 use crate::tool::bash::SandboxStatus;
 use crate::tool::{BashTool, Tool};
+use oh_my_moda_config::bash_script::ShellKind;
+
+use super::description;
 
 const PARAMETER: &str = "dangerouslyDisableSandbox";
 
@@ -34,5 +37,49 @@ fn definition_adds_one_parameter_and_states_whether_it_works() {
         assert_eq!(added["type"], "boolean", "{status:?}");
         assert!(added["description"].as_str().unwrap().contains(parameter), "{status:?}：{added}");
         assert_eq!(schema, plain.input_schema(), "{status:?}：其餘參數與必填欄位不變");
+    }
+}
+
+/// 時間上限句隨背景支援與否切換：兩種 shell × 四種 (bare, background_disabled) 組合。
+#[test]
+fn the_time_limit_sentence_depends_on_background_support() {
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        for (bare, background_disabled) in [
+            (false, false),
+            (true, false),
+            (false, true),
+            (true, true),
+        ] {
+            let d = description(shell, bare, background_disabled);
+            assert!(
+                d.contains("Prefer absolute paths over cd."),
+                "shell={shell:?} bare={bare} disabled={background_disabled}: {d}"
+            );
+            if !bare && !background_disabled {
+                assert!(d.contains("is moved to the background"), "shell={shell:?}: {d}");
+                assert!(!d.contains("is stopped. To wait"), "shell={shell:?}: {d}");
+            } else {
+                assert!(d.contains("is stopped. To wait"), "shell={shell:?}: {d}");
+                assert!(!d.contains("is moved to the background"), "shell={shell:?}: {d}");
+            }
+        }
+    }
+}
+
+/// 句與句之間只有一個空格，不黏連、不留兩個空格。
+#[test]
+fn sentences_are_separated_by_a_space() {
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        for (bare, background_disabled) in [
+            (false, false),
+            (true, false),
+            (false, true),
+            (true, true),
+        ] {
+            let d = description(shell, bare, background_disabled);
+            assert!(d.contains("package management. Prefer absolute paths"), "shell={shell:?}: {d}");
+            assert!(d.contains("in your reply. A "), "shell={shell:?}: {d}");
+            assert!(!d.contains("  "), "shell={shell:?}: {d}");
+        }
     }
 }

@@ -24,3 +24,5 @@ D-098 第 1 張 PR：互動會話新增 `McpEvents` 工具，列出 MCP 伺服�
 `docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1051 514731f67302ffcd52ddbf7c2772b1e8540f4a73（pr_merge.py）

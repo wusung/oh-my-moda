@@ -1,6 +1,6 @@
 # REQ-332：代理定義檔（`.claude/agents/*.md`）
 
-**狀態：** 第 1、2 批已採用（PM 2026-12-24，37f7cf48f）；第 3、4 批條文為同日補充，待 PM 裁決（OQ-4、5）。**任務：** SA-381（第 1 批）、SA-382（第 2 批）；第 3、4 批待 PM 登錄。
+**狀態：** 第 1、2 批已採用（PM 2026-12-24，37f7cf48f）；第 3a 批 `skills`、`omitClaudeMd`、`initialPrompt` 已由 pm 採用（SA-390），並已合入 main（PR #1049）。第 3b（isolation）、4 批待 PM 裁決。**任務：** SA-381（第 1 批）、SA-382（第 2 批）；第 3a 已 SA-390 合入。
 **來源：** https://code.claude.com/docs/en/sub-agents （2026-12-24 擷取）。實測：CC 2.1.358、ommd main（2026-12-24 14:34 建置），隔離 HOME、本機 stub、假金鑰。
 **相關：** REQ-035（`--agents`、`--agent`，任務 SA-035）、REQ-006（子代理執行）、REQ-333（外掛的代理）、REQ-293（資料夾信任）、REQ-165（受管鎖定）、REQ-021、REQ-051。
 
@@ -110,7 +110,7 @@
 
 ## 欄位
 - **FR-332-06 第 1 批欄位：** `name`、`description`（必填）、`tools`、`disallowedTools`（逗號字串或 YAML 清單）、`model`、`effort`、`maxTurns`、`permissionMode`。值的解析與 `--agents` 共用同一份程式（REQ-035 FR-035-02），`model` 依 REQ-035 OQ-2。
-- **FR-332-07 其他欄位：** `skills`、`hooks`、`mcpServers`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental` 在支援前忽略並警告一次，指出檔案與欄位。`hooks`、`mcpServers` 的警告須說明「不會執行」，避免使用者以為檢查有效。
+- **FR-332-07 其他欄位：** `hooks`、`mcpServers`、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental` 在支援前忽略並警告一次，指出檔案與欄位。`skills`、`omitClaudeMd`、`initialPrompt` 已由第 3a 批（SA-390）支援，不在此列。`hooks`、`mcpServers` 的警告須說明「不會執行」，避免使用者以為檢查有效。
 - **FR-332-08 工具：** 名稱依 ommd 共用的工具對照解析，可用工具不得超出主會話。全部無法解析時依 B3 拒絕。
 
 ## 委派
@@ -129,11 +129,11 @@
 - **FR-332-14 `hooks` 與內嵌 `mcpServers` 的信任：** 專案與 `--add-dir` 的只在代理檔所在的資料夾確切受信任後生效；上層受信任與 `-p` 都不算。使用者、`--agents`、managed 的不受限。被略過時代理照常啟動，stderr 警告一次，指出檔案、被略過的項目與信任方法（CC 只寫 debug log，ommd 自訂：把關用的 hook 不得無聲失效）。
 
 ## 第 3 批：啟動內容與隔離
-- **FR-332-15 `skills`：** 依 C1～C3、C5，取前 32 個不重複的名稱，名稱解析與 `Skill` 工具相同（REQ-291）。找不到或停用的技能略過並警告一次（ommd 自訂）。
+- **FR-332-15 `skills`：** 依 C1～C3、C5，取前 32 個不重複的名稱，名稱解析與 `Skill` 工具相同（REQ-291）。型別錯誤時忽略該欄位；空值視為沒有設定；同一技能只送一份；找不到、`disable-model-invocation`、已停用或被 `Skill` deny 規則擋下的技能略過並警告一次，代理照常啟動（ommd 自訂）。
   - 內嵌命令依 REQ-302 的權限規則，在代理啟動前判定。未獲允許時依 C6 回傳工具錯誤，指出技能與命令，不啟動代理。
   - 被 deny 規則 `Skill(<名稱>)` 擋下的技能不預先載入（OQ-4）。
-- **FR-332-16 `omitClaudeMd`：** 依 C7。managed 的指示檔仍載入，但 managed 的代理連它也不載入（文件）。`AGENTS.md` 與 rules 比照 `CLAUDE.md`。
-- **FR-332-17 `initialPrompt`：** 依 C8，與 REQ-035 FR-035-06 共用同一份程式。斜線命令依 REQ-296 展開。
+- **FR-332-16 `omitClaudeMd`：** 依 C7。內建的 `explorer`、`plan` 不載入指示檔與 rules（`Instructions::None`）。managed 的指示檔仍載入，但 managed 的代理連它也不載入（文件）。`AGENTS.md` 與 rules 比照 `CLAUDE.md`。
+- **FR-332-17 `initialPrompt`：** 依 C8，與 REQ-035 FR-035-06 共用同一份程式。恢復會話時不再送 `initialPrompt`；`-p` 目前不展開其中的斜線命令（等 SA-318 第 3 批）。
 - **FR-332-18 `isolation`：** 接受 `worktree`；呼叫 `Agent` 時指定的 `isolation` 效果相同。
   - 位置、分支與清除依 C9、C10；起點依 REQ-189 的 `worktree.baseRef`；`.worktreeinclude` 依 REQ-189。
   - 寫入限制依 C11，與 REQ-189 使用同一個判定，任何權限模式與允許規則都不能放行。
@@ -178,7 +178,7 @@
 - AC-332-14（FR-15）：C6，技能內嵌 `touch <標記檔>`。預設模式 → 工具錯誤、沒有子代理請求、標記檔不存在；allow 規則允許後 → 標記檔存在，輸出在子代理的請求中。
 - AC-332-15（FR-15）：C4 → 請求中沒有該技能的內容，有警告。
 - AC-332-16（FR-16）：使用者、專案、local 指示檔與 managed 指示檔各放標記 → 子代理只有 managed 的標記，主會話四個都有。C7 的主會話情況 → 四個都有。
-- AC-332-17（FR-17）：C8 三種情況 → 請求內容相同。
+- AC-332-17（FR-17）：C8 三種情況 → 請求內容相同。`-p` 不展開斜線命令、恢復會話不送 `initialPrompt`（等 SA-318 第 3 批）。
 - AC-332-18（FR-18）：C9、C10 → 路徑、分支、檔案內容相同；主工作樹有未提交的變更時不出現在 worktree。有變更的 worktree 在會話結束後仍存在，結果含路徑與分支。
 - AC-332-19（FR-18）：C11 以 `bypassPermissions` 執行，並加上 `Write` 的 allow 規則 → 都拒絕，主工作樹不變。C12 → 工具錯誤，沒有子代理請求。C13 → 結果相同並有警告。
 

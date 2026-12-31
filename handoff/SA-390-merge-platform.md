@@ -40,3 +40,5 @@ SA-390：代理定義檔的 `skills`、`omitClaudeMd`、`initialPrompt` 生效�
 `docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1049 92ea8168166049e20c17fee5f798a4608d0365cf（pr_merge.py）

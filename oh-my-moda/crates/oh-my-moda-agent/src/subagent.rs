@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use rand::Rng;
 use uuid::Uuid;
 use anyhow::{Result, Error};
+use crate::subagent::startup::Instructions;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
 use std::fs::OpenOptions;
@@ -13,7 +14,9 @@ pub(crate) mod builtin;
 pub mod definitions;
 pub mod files;
 pub(crate) mod agent_mode;
+pub(crate) mod preload;
 pub mod session_agent;
+pub mod startup;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
@@ -71,6 +74,14 @@ pub struct AgentType {
     /// `#[serde(skip)]`：舊格式與不認得的值不讓載入失敗。
     #[serde(skip)]
     pub permission_mode: Option<PermissionMode>,
+    /// 代理檔（REQ-332）的 `skills`：子代理啟動前預先載入的技能全文。
+    /// `#[serde(skip)]`：`--agents` JSON 不收此欄，`subagent/files/parse.rs` 從 frontmatter 另行解析。
+    #[serde(skip)]
+    pub skills: Vec<String>,
+    /// 子代理載入哪些指示檔（REQ-332 FR-332-16）。
+    /// `#[serde(skip)]`：`--agents` JSON 不收此欄；`omitClaudeMd: true` → `ManagedOnly`，managed 目錄的代理 → `None`。
+    #[serde(skip)]
+    pub instructions: Instructions,
     /// 內建代理標記（不參與反序列化）。內建代理作為主會話時只限制工具，
     /// 不改系統提示與模型；以 `--agents` 覆寫同名內建代理時標記為否。
     #[serde(skip)]

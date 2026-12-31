@@ -97,7 +97,7 @@ class WorkTime(unittest.TestCase):
         self.claude("D-3-swe-3", model="haiku")
         self.collect()
         out = self.run_cmd("report")
-        self.assertEqual(sum(line.startswith("| nim/x |") for line in out.splitlines()), 2)
+        self.assertEqual(sum("| nim/x |" in line for line in out.splitlines()), 2)
         self.assertNotIn("haiku", out)
         self.assertIn("樣本不足", out)
 

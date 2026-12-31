@@ -17,6 +17,10 @@ use uuid::Uuid;
 use libc;
 use tokio::runtime::Handle;
 
+mod notice;
+pub(crate) use notice::take_for_model;
+pub use notice::{detach_main, running_main, take_main, wakes_main, Finished};
+
 /// 等待 `Starter::Main` 的所有背景任務結束或到期（供 CLI `-p` 路徑用，由 `finish` 呼叫）。
 /// 不設上限：每個任務到期由 `monitor_child` 處理，這裡等到沒有 `Main` 的 `Running`／`Stopping`
 /// 為止；等待中 Ctrl-C 由 `cleanup.rs` 的訊號處理停止全部。
@@ -116,8 +120,10 @@ pub(crate) struct Entry {
     pub output_file: PathBuf,
     pub cwd: PathBuf,
     pub starter: Starter,
-    /// 是否已將到期/停止訊息注入模型請求（避免重複）。
+    /// 結束後已通知過（避免重複）。
     pub notified: bool,
+    /// 啟動後對話已切換：結束時只顯示，不送給模型（D-124）。
+    pub detached: bool,
 }
 
 /// 目前行程內的啟動者（預設 `Starter::Main`；子代理 scope 內設為 Subagent）。
@@ -263,14 +269,6 @@ pub(crate) fn mark_stopping(task_id: &str, reason: StopReason) {
     if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
         e.status = Status::Stopping;
         e.stop_reason = Some(reason);
-    }
-}
-
-/// 標記任務已通知到期/停止訊息（loop_.rs 用，避免重複注入）。
-pub(crate) fn mark_notified(task_id: &str) {
-    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
-        e.notified = true;
     }
 }
 

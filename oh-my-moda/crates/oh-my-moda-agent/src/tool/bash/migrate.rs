@@ -95,6 +95,7 @@ pub(crate) async fn migrate(pending: Pending, sandbox: Option<SandboxRun>, m: Mi
         cwd: m.cwd.clone(),
         starter: m.starter,
         notified: false,
+        detached: false,
     };
     if tasks::register(entry).is_err() {
         // 裁決 2：註冊表 100 筆全在執行，照舊停止。

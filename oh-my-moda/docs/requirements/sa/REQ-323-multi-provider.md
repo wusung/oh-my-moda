@@ -118,7 +118,7 @@
 - **FR-323-11 列出與顯示：**
   - `--list-models` 每行一個：moda 的模型維持現行輸出，之後依 id 排序列出 `provider/model`。同名模型因此可以分辨。
   - 某個供應商查詢失敗時，在 stderr 寫一行原因，其餘照常列出；全部失敗才以 1 結束。沒有 moda 金鑰但有自訂供應商時，略過 moda 並在 stderr 說明。
-  - `/model`、狀態列、`/status`、用量與會話記錄一律使用完整的 `provider/model`。列出模型時，合併 `models` 與 `{baseURL}/models` 的結果，同名只列一次；查詢失敗仍列出 `models` 的項目。`/status` 與 `doctor` 另顯示供應商的主機與金鑰來源，不顯示金鑰。
+  - `/model`、狀態列、`/status`、用量與會話記錄一律使用完整的 `provider/model`。列出模型時，合併 `models` 與 `{baseURL}/models` 的結果，同名只列一次；查詢失敗仍列出 `models` 的項目。`/status` 目前沒有實作，供應商主機與金鑰來源的顯示只在 `doctor` 做，不顯示金鑰。
 
 ## 三、金鑰與資料去向
 - **FR-323-12 金鑰順序：** 該供應商的 `apiKey` → 憑證庫中同 id 的憑證 → `env`。
@@ -151,6 +151,7 @@
 | 圖片 | 模型的 `capabilities.input` 含 `image` 時以 base64 data URL 送出；工具結果的圖片放在後續的 `user` 訊息。否則依 REQ-321 FR-321-09 說明不支援 |
 | thinking | 讀取 `reasoning_content` 或 `reasoning` 並照常顯示；不回送。不送 `thinking` 參數 |
 | effort | `capabilities.reasoning.effort` 包含所選等級時送 `reasoning_effort`；否則不送並說明 |
+|      | **註：** effort 的實作已移到 SA-179；本 REQ（SA-365）保留此規則，不實作。 |
 | 快取 | 不送 `cache_control`；`cached_tokens` 記為快取讀取 |
 | 輸出上限 | 使用者明確設定（`--max-tokens` 等）→ `limit.output` → 不送，由供應商決定。不套用 32000 預設 |
 | context | `limit.context` → 模型清單回報值 → 現行假設值，並警告一次，說明可設定 `limit.context` |
@@ -176,8 +177,8 @@
 
 ## 五、管控
 - **FR-323-26 `availableModels`：** 以完整 `provider/model` 比對。`opus` 等家族條目與沒有前綴的條目只允許 moda 的模型。組織已設定允許清單時，自訂供應商的模型須明確列入才能使用。
-- **FR-323-27 `deniedModels`：** 完整名稱或供應商後的模型名稱任一符合就封鎖。
-- **FR-323-28 會話恢復：** 恢復的會話所用供應商已不存在時報錯，並提示以 `--model` 指定；不自動改送其他供應商。
+- **FR-323-27 `deniedModels`：** 完整名稱或供應商後的模型名稱任一符合就封鎖。僅在 managed 設定生效。
+- **FR-323-28 會話恢復：** 「供應商已不存在就報錯」只適用於恢復的代理沿用原模型的情況；一般會話恢復時使用目前設定的模型。報錯時提示以 `--model` 指定；不自動改送其他供應商。
 
 ## 六、設定檔的 `env` 區段（1a 批）
 REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生效，因此需要下列限制。資料夾已信任時同樣適用。
@@ -273,7 +274,7 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 | 18 | 01、20 | 未設定輸出上限 → 請求沒有上限欄位。`--max-tokens 100` 加 `compatibility.maxTokensField: "max_completion_tokens"` → 只送 `max_completion_tokens: 100`；模型層另設 `max_tokens` → 該模型只送 `max_tokens: 100` |
 | 19 | 10、11 | `models` 只列 `m1`，`/models` 回 `m1`、`m2`：選用 `m1` → 沒有查詢清單，直接對話；選用 `m2` → 查詢後可用；選用 `m3` → 結束碼 1，提示寫進 `models`，沒有對話請求。`/models` 回 404、連線失敗：選用 `m2` → 同樣報錯；選用 `m1` → 可用。`--list-models` 中 moda 與 acme 的同名模型各一行；關閉 acme → moda 仍列出，stderr 說明，結束碼 0 |
 | 20 | 24 | `acme/claude-opus-5` 沒有 `modelPricing` → `/usage` 為未計價；`-p` 以預設價計，`costBasis` 為 `unknown`。兩者都不套用 Opus 價格 |
-| 21 | 26、27 | `availableModels: ["opus"]` → `acme/m1` 被拒。`deniedModels: ["m1"]` → `acme/m1` 被拒 |
+| 21 | 26、27 | `availableModels: ["opus"]` → `acme/m1` 被拒。`deniedModels: ["m1"]` → `acme/m1` 被拒（`deniedModels` 僅在 managed 設定生效） |
 | 22 | 16、23 | 在 moda 產生含 thinking 簽章與工具呼叫的歷史後，`/model acme/m1` → 顯示去向說明；請求不含簽章。工具 id 為 `functions.Read:0` 的歷史切回 moda → id 只含合法字元且配對正確 |
 | 23 | 20、25 | 模型沒有列出 `capabilities.reasoning.effort`，加 `--effort high` → 請求沒有 `reasoning_effort`，並說明一次 |
 | 24 | 28 | 恢復的會話使用已移除的供應商 → 報錯並提示 `--model`，沒有送出請求 |
@@ -352,3 +353,4 @@ REQ-297 階段 C（SA-320）完成後，專案層與 local 層的 `env` 會生�
 - 2026-12-24：初版，第 1 期條文（SA-365）。
 - 2026-12-24：OQ-6～OQ-8 寫入裁決；FR-323-24、AC-20 改為與 REQ-034 的預設價一致；FR-323-02 保留 `chatgpt`、`github-copilot`。
 - 2026-12-24：依 PM 裁決補專案層 `env` 限制（FR-323-29、30）、子程序的 AC、說明文件（FR-323-31），並新增第 2 批 Responses 條文（FR-323-32～39）。
+- 2026-12-31：依 lead 裁決，effort 實作移到 SA-179，本 REQ（SA-365）保留規則不實作（FR-323-20）；FR-323-28 會話恢復「供應商不存在報錯」僅適用於恢復代理沿用原模型，一般恢復用目前設定模型；`/status` 尚未實作，供應商主機與金鑰來源顯示只在 `doctor`；`deniedModels` 僅在 managed 設定生效（FR-323-27、AC-21）。

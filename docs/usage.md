@@ -333,6 +333,23 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 - 選單只列前幾筆（依終端機高度），其餘以「另有 N 筆未列出」說明。
 - 命令文字與描述顯示前會清除控制字元；換行與 tab 轉為空白。
 
+### 背景命令結束時通知模型（v0.12.0 起，尚未出版）
+
+以 `run_in_background` 啟動或逾時移入背景的命令結束後，模型會自動收到通知，不必反覆讀取輸出檔。通知含命令描述、結果（正常結束、結束碼、被停止的原因）與輸出檔路徑，不含輸出內容。每個命令只通知一次。
+
+| 情況 | 行為 |
+|---|---|
+| 回合進行中 | 附在下一次請求 |
+| 互動模式閒置中 | 顯示一行摘要，並自動送出一個回合；輸入列打到一半的文字保留 |
+| 以 `/tasks` 停止 | 不自動送出，附在下一則訊息的請求 |
+| `/clear`、`/resume` 切換對話之後才結束 | 只顯示摘要，不送給模型 |
+| `-p` 已印出回答 | 不再送出請求 |
+| 子代理啟動的命令 | 只通知該子代理；子代理結束時命令會停止，不通知主對話 |
+
+自動送出的回合會使用模型額度，並執行 `UserPromptSubmit` hook；被擋下時不送給模型。回合進行中附上的通知不執行這個 hook。
+
+（對應 D-337）
+
 ### Bash 記憶體上限（SA-191 第 3 段）
 
 適用於 v0.12.0 起。**預設不限制**：沒有設定 `CLAUDE_CODE_TOOL_MEMORY_LIMIT` 時，命令的啟動方式與以前完全相同。
@@ -1415,7 +1432,13 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > - 解析後保存、目前不生效（每檔警告一次）：`effort`
 > - `maxTurns`（v0.12.0 起）：子代理的回合上限。與既有上限取較小者；`-p` 預設沒有回合上限，此時採用代理的值。
 > - `permissionMode`（v0.12.0 起）：子代理執行時的權限模式。專案代理檔的 `acceptEdits`、`auto` 只在資料夾本身已受信任時生效，否則沿用主會話的模式並警告一次；使用者層的代理檔與 `--agents` 不受此限。`accept` 是無效值。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
+> - `skills`（v0.12.0 起，尚未出版）：作為子代理執行時，啟動前載入這些技能的全文，接在委派內容之後。可寫成清單或以逗號分隔，最多 32 個；代理沒有 `Skill` 工具也會載入。
+>   - 以下技能略過並警告，代理照常啟動：找不到、設定了 `disable-model-invocation`、已停用、被 `Skill` deny 規則擋下（最後一項與 Claude Code 不同）。
+>   - 技能含內嵌命令（`` !`命令` ``）而命令沒有獲准或執行失敗時，代理不啟動，`Agent` 工具回傳原因。代理的 `tools` 沒有 `Bash` 時也是如此。
+>   - 技能的 `allowed-tools` 不會放寬子代理的權限。
+> - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
+> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
@@ -3157,7 +3180,12 @@ ommd install 2.1.352  # 安裝指定版本號
 - **查看摘要（互動模式）**：在輸入列按 Ctrl+O，會在對話區顯示 `Compact summary` 與最近一次壓縮的摘要全文，不送請求，打到一半的文字保留。自動壓縮之後，以及用 `-c`、`--resume` 接續壓縮過的會話時也可以使用。處理回合期間，或終端機太小而沒有固定的輸入區時，不能使用；後者只顯示 `Compacted`。
 - **中止（互動模式）**：按 Esc 或 Ctrl+C 中止壓縮，對話與會話紀錄不變，剛才的 `/compact <指示>` 會放回輸入列，可以修改後重送。已經輸入其他文字、有排隊的訊息，或終端機太小而沒有固定的輸入區時，不放回。
 - `DISABLE_COMPACT=1`：`/compact`（互動與 `-p`）回 `/compact isn't available in this environment.`，不送請求；自動壓縮也一併關閉（v0.12.0 起）。
-- 尚未包含：`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
+- **壓縮後保留的狀態**（v0.12.0 起，尚未出版）：手動與自動壓縮都會在摘要之後附上壓縮前正在使用的狀態，沒有的項目不列：
+  - 最近成功讀取或修改的檔案，最多 5 個，只列路徑；需要內容時模型會重新讀取。
+  - 已載入的技能內文，每個最多約 5,000 token，超過時截斷；合計最多約 25,000 token，視窗較小時為視窗的五分之一，放不下的技能不附。技能的內嵌命令不會重新執行。
+  - 待辦清單（還有未完成的項目時）與本次會話最新的計畫檔路徑。
+  - 仍在執行的背景命令與子代理，並提醒模型不要重複啟動。
+- 尚未包含：`PreCompact`／`SessionStart` hook。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -4543,6 +4571,12 @@ CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 ommd -p "啟用 MCP 事件訂閱"
 - 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
 - 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
 - 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+#### 列出事件（v0.12.0 起，尚未出版）
+
+開啟開關的互動會話中，模型可用 `McpEvents({})` 列出已連線伺服器提供的事件。條件：`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、互動會話、且至少一台伺服器支援 MCP 2026-07-28 並宣告事件擴充（`capabilities.extensions["io.modelcontextprotocol/events"]` 為物件，空物件也算）。舊版連線或未宣告事件的伺服器不列出，不送任何 `events/*` 請求。`-p` 與外掛命令不提供這個工具。
+
+每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。目前只能列出，訂閱、核准與事件通知屬之後的版本（未出版）。列出時不詢問；不想提供這個工具時，在 `permissions.deny` 加 `"McpEvents"`。
 
 ### Bash 工具逾時終止整個行程群組（D-051）
 
