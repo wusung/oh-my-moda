@@ -16,6 +16,10 @@ use std::time::Instant;
 #[derive(Debug, Default)]
 pub(crate) struct AutoCompactTurn {
     thrash: auto::ThrashGuard,
+    /// 本回合已顯示過的 hook 訊息，避免重複顯示。
+    pub(super) notes: Vec<String>,
+    /// `PreCompact` hook 純文字輸出要併入下一次摘要的指示。
+    pub(super) instructions: Option<String>,
 }
 
 impl AutoCompactTurn {
@@ -27,6 +31,15 @@ impl AutoCompactTurn {
     /// 超限重送前檢查是否反覆壓縮。
     pub(super) fn thrashing(&mut self) -> bool {
         self.thrash.on_threshold() == Verdict::Thrashing
+    }
+
+    /// 記錄本回合已顯示過的 hook 訊息；首次出現時記錄並回 true，之後同樣文字回 false。
+    pub(super) fn first_note(&mut self, text: &str) -> bool {
+        if self.notes.iter().any(|n| n == text) {
+            return false;
+        }
+        self.notes.push(text.to_string());
+        true
     }
 }
 
@@ -84,9 +97,31 @@ impl AgenticLoop {
         // 手動與既有自動壓縮都不保留尾端（keep = 0），行為不變。
         // 回合開始：新訊息還沒寫入紀錄。中斷時 future 被丟棄，標記會留著，由中斷處理決定訊息的去向（FR-310-25）。
         recorder.set_compacting_at_start(!mid_turn);
-        let result = self.auto_compact_with_entries(messages, entries, 0, mid_turn, budget, Vec::new()).await;
+        let result = self.compact_unless_blocked(messages, entries, mid_turn, budget).await;
         recorder.set_compacting_at_start(false);
         result
+    }
+
+    /// 先執行 `PreCompact` hook；被擋下時保留完整歷史，照常送出主請求。
+    async fn compact_unless_blocked(
+        &mut self,
+        messages: &mut Vec<Generation>,
+        entries: Vec<HistoryEntry>,
+        mid_turn: bool,
+        budget: SummaryBudget,
+    ) -> Result<(), anyhow::Error> {
+        match self.pre_compact("auto", None).await {
+            Ok(instructions) => self.auto_turn.instructions = instructions,
+            Err(message) => {
+                self.note_compact_hook(&message);
+                return Ok(());
+            }
+        }
+        if self.auto_turn.thrash.on_threshold() == Verdict::Thrashing {
+            anyhow::bail!(auto::THRASH_MESSAGE);
+        }
+        // 手動與既有自動壓縮都不保留尾端（keep = 0），行為不變。
+        self.auto_compact_with_entries(messages, entries, 0, mid_turn, budget, Vec::new()).await
     }
 
     /// 共用壓縮步驟（replay 供自動壓縮與超限重送呼叫）。
@@ -114,7 +149,8 @@ impl AgenticLoop {
         let spinner = crate::tool_render::Spinner::start(self.tool_events_visible(), crate::tool_render::COMPACTING_LABEL);
         // 子代理不呼叫共用的壓縮標籤，避免與主對話混在一起。
         let progress = (!self.is_subagent).then(crate::stream_status::compacting);
-        let result = compact::summarize(summarize_entries, None, &budget, self).await;
+        let instructions = self.auto_turn.instructions.take();
+        let result = compact::summarize(summarize_entries, instructions.as_deref(), &budget, self).await;
         drop(progress);
         if let Some(spinner) = spinner {
             spinner.stop().await;
