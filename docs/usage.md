@@ -1435,6 +1435,8 @@ ommd mcp add-json events '{"type":"ws","url":"wss://mcp.example.com/socket","hea
 
 互動模式的 `/agent list`、`/agent types` 可查看子代理登記與可用類型。`/agent create`、`send`、`terminate` 只修改登記狀態，不會啟動模型，`send` 的訊息也不會送給任何子代理；委派工作請直接要求模型使用 Agent 工具。
 
+v0.12.0 起（尚未出版；D-408）：`sendmessage` 工具與 `/agent send` 一律回報 `message delivery to a running or finished subagent is not supported yet`，不再回報成功；不存在的 id 照舊回 `Subagent not found`。要給子代理的內容請寫在啟動它的提示中。
+
 Agent 工具啟動的 subagent 沒有指定模型時，沿用主對話當下的模型（含 `/model` 切換後的模型）。指定模型的方式見下方。
 
 - 修正前 subagent 自建另一種模型連線，收不到工具呼叫，常以空結果 `{"output":"","status":"completed"}` 結束。修正後 subagent 會實際執行 Write、Bash 等工具，並把結果送回模型繼續完成工作。
