@@ -152,6 +152,16 @@
 - **FR-332-23 引用：** 依 P3。引用不改變 `tools` 的限制。`tools`、`disallowedTools` 支援 `mcp__<伺服器>` 與工具全名。
 - **FR-332-24 政策與失敗：** `--strict-mcp-config`、`--bare`、允許與拒絕清單（REQ-115、REQ-295）、managed MCP 都適用；`--strict-mcp-config` 不影響 `--agents` 內嵌的伺服器（文件）。被政策擋下或依 P7 略過時警告一次，代理照常啟動。
 
+## 巢狀委派（子代理再委派，D-331 驗證補充；以 Claude Code 為目標）
+- **FR-332-25 巢狀可見代理：** 子代理再委派時，可用的代理與主會話相同（內建、使用者 `~/.claude/agents`、專案 `.claude/agents`、`--agents`、managed、外掛 `agents/`），被 deny 的代理除外；同名代理依 scopes 優先序取高優先的一個（managed > `--agents` > 專案 > 使用者 > 外掛）。
+  來源：官方文件 https://code.claude.com/docs/en/subagents.md，「Define a nested subagent in the same scopes as a top-level one」與 scopes priority table（managed 1，`--agents` 2，專案 3，使用者 4，外掛 5）；「By default, a subagent can spawn subagents of its own」（CC 原文）。
+- **FR-332-26 巢狀深度上限：** 預設子代理可再委派，最多達主對話下三層；上限由 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 環境變數調整（接受數字字串；設定 `1` 關閉巢狀；例如 `2` 限兩層，第二層不能再委派）。到達上限時，`Agent` 工具從子代理收回（fork 除外；fork 保留 `Agent` 在其繼承的工具清單，但呼叫回錯誤而不建立子代理）。
+  來源：官方文件「By default, a subagent can spawn subagents of its own, up to three layers below the main conversation」；「To change the limit, set CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH ... Set 1 to turn nesting off」；「At the depth limit, Claude Code withholds the Agent tool from every subagent except a fork ... A fork at the limit keeps Agent in its inherited tool list, but the tool returns an error instead of spawning.」（CC 原文）。
+- **FR-332-27 `Agent(名稱)` 允許清單：** 允許清單只對以 `claude --agent` 執行的主執行緒生效；子代理定義內列 `Agent` 讓該子代理在深度允許下自行 spawn，但括弧內的類型清單被忽略；`Agent` 無括弧＝可 spawn 任何類型；從 `tools` 完全省略 `Agent`＝不能 spawn 任何子代理；或在 `disallowedTools` 加入 `Agent` 阻擋。
+  來源：官方文件「The Agent(agent_type) allowlist syntax applies only to an agent running as the main thread with claude --agent. In a subagent definition, listing Agent in tools lets that subagent spawn subagents of its own while the depth limit allows it, but any type list inside the parentheses is ignored.」；「If you omit Agent from the tools list entirely, the agent can't spawn any subagents with the Agent tool.」；「omit Agent from its tools list or add it to disallowedTools」（CC 原文）。
+- **FR-332-28 巢狀權限規則：** deny 規則 `Agent(<名稱>)` 讓被擋代理不在該層清單（B5）；`disallowedTools`/`tools` 導致零可用工具時依 B3 拒絕，不送子代理請求；巢狀層同樣套用。
+  來源：REQ-332 第 1 批（ommd 自訂，對齊 CC 拒絕語意）；官方文件「omit Agent from its `tools` list or add it to `disallowedTools`」（CC 原文）。
+
 # 非功能需求（NFR）
 - NFR-332-01：100 個代理檔的啟動載入不超過 50 ms；單一檔案上限 1 MB，超過時略過並記錄。
 - NFR-332-02：符號連結迴圈不得造成無限掃描。
@@ -190,6 +200,19 @@
 - AC-332-24（FR-22）：P4 → 呼叫到主會話的伺服器，內嵌的沒有啟動紀錄，有警告。
 - AC-332-25（FR-23）：P3，以及 `tools` 為 `Read, mcp__ses`、`Read, mcp__ses__ping` → 子代理的工具清單相同。
 - AC-332-26（FR-24）：P6、P7 → 沒有啟動紀錄（P7 的引用除外）、有警告、代理完成工作。
+
+## 巢狀委派（D-331 驗證補充；以 Claude Code 為目標）
+- AC-332-27（FR-25）：主會話委派使用者層 `other` → 子代理建立（`other` 在主會話清單）；同一條件但由子代理 `zt` 再委派 `subagent_type: "other"` → 依 CC 行為應建立（同層級自訂代理可用），未建立為 ommd 現況缺口（見「現況」）。實測：/tmp/lead-392b/nest/out.txt，stderr `Invalid subagent_type: other. Expected one of [claude-code-guide, code-review, default, explorer, general-purpose, plan]`。
+- AC-332-28（FR-26）：主→子（深度 1）→孫（深度 2）三層可建立（深度上限 3，主對話不計入一層）；同一條件但孫再呼叫 `Agent` → 依 CC 行為，到達上限時 `Agent` 被收回（fork 除外；fork 呼叫回錯誤），不建立子代理。ommd 對 fork 的行為：未查到。
+- AC-332-29（FR-27）：子代理定義 `tools: Agent(other)`（括弧清單）→ 依 CC 行為，括弧內清單被忽略，仍可 spawn（深度允許）；同一條件但 `tools: Read, Bash` 完全省略 `Agent` → 不能 spawn 任何子代理。上述兩項 ommd 的實作行為：未查到。
+- AC-332-30（FR-28）：巢狀子代理的 `subagent_type` 被 `Agent(zt)` deny 規則擋下時不列於該層清單（與主會話一致）；`tools` 解析後無可用工具依 B3 拒絕，不送子代理請求。
+
+## 現況（ommd 自評；非需求條文）
+ommd 目前與上述 CC 目標有缺口（D-331 實測）：
+- 巢狀子代理的 `Agent` 僅列出內建 6 種（claude-code-guide、code-review、default、explorer、general-purpose、plan），不列使用者／專案／managed／--agents 自訂代理；`zt` 再委派 `other` 回 `Invalid subagent_type: other`（/tmp/lead-392b/nest/t.py，輸出 /tmp/lead-392b/nest/out.txt）。
+- 巢狀深度上限為常數 2（主會話不計入），第 2 層子代理再呼叫 `Agent` 回「巢狀深度超過上限（2），已拒絕 spawn。」（crates/oh-my-moda-agent/src/tool/agent/depth.rs `MAX_NESTED_DEPTH = 2`），不接受 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`。
+- `AgentType` 無 `Agent(名稱)` 允許清單欄位；巢狀可見清單固定為內建，與 `tools` 欄位無關（crates/oh-my-moda-agent/src/subagent.rs `AgentType`；crates/oh-my-moda-agent/src/tool/agent/listing.rs `visible`）。
+以上缺口屬 ommd 現況，不列入 FR/AC 需求條文；修正以 CC 目標為準，另立實作單。
 
 # 已裁決（PM 2026-12-24，照建議）
 | 編號 | 問題 | 裁決 |
