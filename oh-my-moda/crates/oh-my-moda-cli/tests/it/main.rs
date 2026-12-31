@@ -408,6 +408,7 @@ mod sa346_prompt_remote;
 mod sa346_prompt_stream;
 mod sa346_prompt_support;
 mod sa346_system_message;
+mod sa346_subagent_stop;
 mod sa346_updated_output;
 mod sa347_autocompact;
 mod sa347_compact;
