@@ -180,3 +180,4 @@ pm 判定 D-107 證據不足，請在目前這一項做完後補：
 - qa 進度（重驗批次）：CC-ALLTOOLS 重驗 PASS（待 PM 判定，b93f24438，已通知 pm，部署 1ff1828ae）。下一項 SA-087。
 - qa 進度（重驗批次）：SA-087 重驗 PASS（待 PM 判定，83caa17eb，已通知 pm，部署 1ff1828ae）。下一項 SA-255。
 - qa 進度（重驗批次）：CC-ALLTOOLS R06 補測 FAIL（19 條 AC 中 10 條不符，待 PM 判定，a4319623c，已通知 pm，部署 1ff1828ae）。下一項 SA-255。
+- qa 進度（重驗批次）：SA-255 重驗 PASS（待 PM 判定，fdf19d05d，已通知 pm，部署 1ff1828ae）。D-153 不重驗（PM 已於 2026-12-31 判 PASS，192f8ceb1）。本清單完成；SA-049 未驗（Pending），SA-411 已移交。
