@@ -48,6 +48,10 @@ def pane_list():
 
 
 def under(path, base):
+    # base 為空字串時（MAIN-CI-fail-* 尚未建立 worktree、wt 傳入 ""），不得對任何絕對路徑回 True，
+    # 否則會誤判為佔用而擋下派工；條件 1 的 stask == taskid 比對仍獨立生效。
+    if not base:
+        return False
     return bool(path) and (path == base or path.startswith(base + "/"))
 
 
