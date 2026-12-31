@@ -25,6 +25,7 @@ pub mod project_allow;
 mod project_auto_mode;
 mod project_mode_guard;
 mod sandbox;
+mod sections;
 pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
 pub(crate) use model_origins::Origin;
@@ -104,6 +105,14 @@ impl LayerKeys {
                 }
             }
         }
+        // D-241：skills.<子鍵>、context.<子鍵>、checkpoint.<子鍵>（鍵名照各 struct 的 serde 名稱；null 不算有設定）。
+        for section in ["skills", "context", "checkpoint"] {
+            if let Some(Value::Object(sec)) = obj.get(section) {
+                for (k, v) in sec.iter().filter(|(_, v)| is_set(v)) {
+                    keys.insert(format!("{section}.{k}"));
+                }
+            }
+        }
         Self(keys)
     }
 
@@ -130,12 +139,9 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay! {
         agent: "agent",
         bash_output_max_chars: "bashOutputMaxChars",
-        checkpoint: "checkpoint",
-        context: "context",
         keybindings: "keybindings",
         model_overrides: "modelOverrides",
         output_style: "outputStyle",
-        skills: "skills",
         statusline: "statusLine",
         vim: "vim",
         worktree: "worktree",
@@ -148,6 +154,8 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     {
         overlay_custom(&mut base, managed);
     }
+    // D-241：skills、context、checkpoint 逐鍵合併，保留下層其他鍵（見 sections::overlay）。
+    sections::overlay(&mut base, managed);
     sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
     sandbox::collect_network_rules(&mut base.sandbox.trusted, &managed.permissions, true); // SA-336
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
