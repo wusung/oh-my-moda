@@ -121,6 +121,8 @@ impl BgIpc {
 pub(crate) struct IpcServer {
     /// Socket 路徑。
     path: PathBuf,
+    /// 已綁定的 Unix listener（由 `bind` 建立，`serve` 複用，不可重複 bind）。
+    listener: UnixListener,
     /// 送往背景行程 agent loop 的訊息發送端。
     cmd_tx: mpsc::UnboundedSender<IpcMsg>,
     /// 背景行程事件的廣播接收端（訂閱 `BgIpc.tx`）。
@@ -143,7 +145,7 @@ impl IpcServer {
         let listener = UnixListener::bind(&path).map_err(|e| format!("cannot bind IPC socket {path:?}: {e}"))?;
         // 端點檔案權限 0600（FR-036-20）。
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        Ok(Self { path, cmd_tx, evt_rx: TokioMutex::new(evt_rx) })
+        Ok(Self { path, listener, cmd_tx, evt_rx: TokioMutex::new(evt_rx) })
     }
 
     /// Socket 路徑，供 attach 客戶端連線。
@@ -153,15 +155,9 @@ impl IpcServer {
 
     /// 啟動伺服器迴圈：接受連線、讀取客戶端訊息轉送 `cmd_tx`，並將
     /// 背景行程事件廣播給所有客戶端。此函式不返回（由背景行程的 tokio
-    /// runtime 在背景任務中運行）。
+    /// runtime 在背景任務中運行）。複用 `bind` 已建立的 listener，不重複綁定。
     pub(crate) async fn serve(self: Arc<Self>, evt_tx: broadcast::Sender<IpcMsg>) {
-        let listener = match UnixListener::bind(&self.path) {
-            Ok(l) => l,
-            Err(e) => {
-                eprintln!("Warning: IPC socket bind failed: {e}");
-                return;
-            }
-        };
+        let listener = &self.listener;
         let cmd_tx = self.cmd_tx.clone();
         // 接受連線：每條連線 spawn 一個讀取任務（客戶端→伺服器）和一個
         // 廣播任務（伺服器→客戶端，訂閱 evt_tx）。

@@ -1,5 +1,5 @@
 use crate::*;
-use crate::commands::background::{trust, BackgroundSessionStore};
+use crate::commands::background::{trust, BackgroundSessionRecord, BackgroundSessionStore};
 use oh_my_moda_agent::terminal_text::TerminalFilter;
 use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
@@ -24,25 +24,49 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     if let Some(path) = session.log_path.as_deref() {
         follow_log(path, || session.is_alive(), &session.short_id);
     }
+    // attach 需要終端機（FR-036-14：沒有終端機而行程仍在時，結束碼 1；已結束則退化
+    // 到 --resume，也是互動模式，同樣需要終端機）。
+    if !std::env::current_dir().is_ok() || !std::io::stdin().is_terminal() {
+        eprintln!("Error: attach needs a terminal. To see the output, use: ommd logs {id}");
+        std::process::exit(1);
+    }
+
     // 連到背景行程的 IPC 端點（同一個行程，不另開 --resume 行程，FR-036-14）。
     let latest = store.find(&session.id).unwrap_or(session);
     let Some(ipc_path) = latest.ipc_path.as_deref() else {
-        eprintln!(
-            "Error: background session \"{id}\" has no IPC endpoint (started without --bg?)."
-        );
-        std::process::exit(1);
-    };
-    if !std::env::current_dir().is_ok() {
-        // attach 需要終端機（FR-036-14：沒有終端機而行程仍在時，結束碼 1）。
-        if !std::io::stdin().is_terminal() {
-            eprintln!("Error: attach needs a terminal. To see the output, use: ommd logs {id}");
+        // 工作階段已結束（或從未有 IPC 端點）：依 REQ-104 既有做法以同一個對話重新啟動（FR-036-14）。
+        let Some(conversation_id) = latest.conversation_id.as_deref() else {
+            eprintln!(
+                "Error: background session \"{id}\" has no IPC endpoint and no conversation to resume (started without --bg?)."
+            );
             std::process::exit(1);
-        }
-    }
+        };
+        resume_conversation(&id, conversation_id, &latest);
+    };
     let client = crate::commands::background::ipc::IpcClient::new(Path::new(ipc_path));
     let rt = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
     let code = rt.block_on(client.run()).expect("attach IPC client");
     std::process::exit(code);
+}
+
+/// 工作階段已結束，依 REQ-104 以同一個對話重新啟動：執行 `ommd --resume <conversation_id>`，
+/// 繼承終端機 stdio，讓使用者在本終端機續接對話。不返回（執行子進程後退出）。
+fn resume_conversation(id: &str, conversation_id: &str, session: &BackgroundSessionRecord) -> ! {
+    let exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("ommd"));
+    let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
+    cmd.arg("--resume")
+        .arg(conversation_id)
+        .current_dir(trust::session_folder(session))
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit());
+    match cmd.status() {
+        Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+        Err(e) => {
+            eprintln!("Error: cannot resume session {id}: {e}");
+            std::process::exit(1);
+        }
+    }
 }
 
 /// Print the log so far, then keep printing appended output while `alive()`.

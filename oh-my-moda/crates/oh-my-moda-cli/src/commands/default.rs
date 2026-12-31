@@ -290,12 +290,13 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
             let trimmed = joined.trim();
             if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
         };
+        if args.background {
+            // 背景工作階段（--bg）：無論有無 prompt，都進入常駐等待，從 IPC 讀取後續輸入（FR-036-11、25）。
+            // 初始 prompt（若有）會在 background_run 中先執行，回合結束後進入 idle 等待下一個輸入。
+            background_run(args, mcp_config, mcp_refusals, resolved_session).await;
+            return;
+        }
         if initial_prompt.is_none() {
-            if args.background {
-                // 背景工作階段（--bg）：無 prompt 時進入常駐等待，從 IPC 讀取後續輸入（FR-036-11、25）。
-                background_run(args, mcp_config, mcp_refusals, resolved_session).await;
-                return;
-            }
             if idle_or_exit(&args) {
                 return;
             }
@@ -566,6 +567,28 @@ async fn background_run(
     tokio::spawn(IpcServer::serve(server_arc, evt_tx));
 
     bg_ipc_arc.status("idle", None);
+
+    // 若有初始 prompt（--bg "<prompt>"），先執行一次，回合結束後再進 idle 等待 IPC 輸入（FR-036-11）。
+    let initial_prompt: Option<String> = {
+        let joined = args.prompt.join(" ");
+        let trimmed = joined.trim();
+        if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+    };
+    if let Some(prompt) = initial_prompt {
+        bg_ipc_arc.status("running", None);
+        let result = agent.run(prompt, None).await;
+        match result {
+            Ok(answer) => {
+                bg_ipc_arc.output(&format!("{answer}\n"));
+                bg_ipc_arc.end(true);
+            }
+            Err(e) => {
+                bg_ipc_arc.output(&format!("Error: {e:#}\n"));
+                bg_ipc_arc.end(false);
+            }
+        }
+        bg_ipc_arc.status("idle", None);
+    }
 
     // 循環：從 IPC 讀取 prompt，運行 agent，回合結束後回到 idle。
     loop {
