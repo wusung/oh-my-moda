@@ -5,7 +5,7 @@ use crate::history::HistoryEntry;
 use crate::terminal_text::strip_terminal_controls;
 use crate::tool::output_limit;
 use crate::{live_reply, system_reminder, tool_render};
-use oh_my_moda_hooks::{StopInput, StopOutcome};
+use oh_my_moda_hooks::{HookPaths, StopInput, StopOutcome};
 use oh_my_moda_model::traits::Generation;
 use std::io::Write;
 
@@ -48,10 +48,14 @@ impl AgenticLoop {
     /// 模型給出最終回答後呼叫。`Some` 是回合的輸出；`None` 表示已把 hook 的回饋加入 `messages`，要再請求一次。
     pub(super) async fn finish_turn(&mut self, generation: &Generation, messages: &mut Vec<Generation>, state: &mut StopState) -> Option<String> {
         let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
         let input = StopInput {
             session_id: self.session_id(),
             cwd: &cwd,
-            scratchpad_dir: self.scratchpad_dir.as_deref(),
+            paths: HookPaths {
+                scratchpad_dir: self.scratchpad_dir.as_deref(),
+                transcript_path: transcript.as_deref(),
+            },
             active: state.active,
             last_message: &generation.text,
         };
