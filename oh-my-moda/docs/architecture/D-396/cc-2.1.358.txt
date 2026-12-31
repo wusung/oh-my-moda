@@ -1,0 +1,12 @@
+prompt='go' skill=None order=['p1', 'p2'] listing=['- alpha:dup: MARK-A', '- beta:dup: MARK-B'] BODY-A=False BODY-B=False rc=0 out='ok\n' err=''
+prompt='go' skill=alpha:dup order=['p1', 'p2'] listing=['- alpha:dup: MARK-A', '- beta:dup: MARK-B'] BODY-A=True BODY-B=False rc=0 out='ok\n' err=''
+   result [', "tool_use_id": "t1", "content": "Launching skill: alpha:dup"}, {"type": "text", "text": "Base directory for this skill: /tmp/p1/skills/dup\\n\\nBODY-A\\n", "cache_control": {"type": "ephemeral"}}]}]']
+prompt='go' skill=beta:dup order=['p1', 'p2'] listing=['- alpha:dup: MARK-A', '- beta:dup: MARK-B'] BODY-A=False BODY-B=True rc=0 out='ok\n' err=''
+   result [', "tool_use_id": "t1", "content": "Launching skill: beta:dup"}, {"type": "text", "text": "Base directory for this skill: /tmp/p2/skills/dup\\n\\nBODY-B\\n", "cache_control": {"type": "ephemeral"}}]}]']
+prompt='go' skill=dup order=['p1', 'p2'] listing=['- alpha:dup: MARK-A', '- beta:dup: MARK-B'] BODY-A=False BODY-B=False rc=0 out='ok\n' err=''
+   result [', "content": "<tool_use_error>Unknown skill: dup. Several skills match that name: alpha:dup, beta:dup \\u2014 invoke one by its full name.</tool_use_error>", "is_error": true, "tool_use_id": "t1", "cac']
+prompt='/alpha:dup' skill=None order=['p1', 'p2'] listing=['- alpha:dup: MARK-A', '- beta:dup: MARK-B'] BODY-A=True BODY-B=False rc=0 out='ok\n' err=''
+prompt='/beta:dup' skill=None order=['p1', 'p2'] listing=['- alpha:dup: MARK-A', '- beta:dup: MARK-B'] BODY-A=False BODY-B=True rc=0 out='ok\n' err=''
+prompt='/dup' skill=None order=['p1', 'p2'] listing=['- alpha:dup: MARK-A', '- beta:dup: MARK-B'] BODY-A=True BODY-B=False rc=0 out='ok\n' err=''
+prompt='/dup' skill=None order=['p2', 'p1'] listing=['- beta:dup: MARK-B', '- alpha:dup: MARK-A'] BODY-A=False BODY-B=True rc=0 out='ok\n' err=''
+prompt='go' skill=dup order=['p2', 'p1'] listing=['- beta:dup: MARK-B', '- alpha:dup: MARK-A'] BODY-A=False BODY-B=False rc=0 out='ok\n' err=''

@@ -92,7 +92,7 @@ class Cli(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(T.main(["list"]), 0)
-        self.assertTrue(out.getvalue().startswith("SA-196 600 "))
+        self.assertIn("\nSA-196 600 ", "\n" + out.getvalue())
         with redirect_stderr(io.StringIO()):
             self.assertEqual(T.main(["bogus"]), 2)
         self.assertEqual(T.task_id_of("/a/b/SA-196.py"), "SA-196")

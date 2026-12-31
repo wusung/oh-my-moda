@@ -148,11 +148,15 @@ keys = [x.split(": ", 1)[0] for x in info]
 kv_ok = all(re.fullmatch(r"[A-Z][a-z0-9 ()\-]*: \S.*", x) and not x.endswith(".") and not re.match(r"[^:]+:  ", x) for x in info)
 chk("R2 Key: value 不縮排／冒號後一空白／sentence case／行尾無句號", kv_ok, [x for x in info if not re.fullmatch(r"[A-Z][a-z0-9 ()\-]*: \S.*", x) or x.endswith(".")])
 chk("R2 Key 順序", keys == KEYS, keys)
-# 4/5/6 段落、條列、段說明句
-secs = blocks[1:4]
+# 4/5/6 段落、條列、段說明句（依標題尋找；「Agent files」段列略過的代理檔，REQ-332 FR-332-03，只在有略過檔時可出現）
+mid = blocks[1:-2]
+titles = [b[0] for b in mid if b]
+secs = [next((b for b in mid if b and b[0] == w), []) for w in SECTIONS]
 sec_ok, why = True, []
-for want, b in zip(SECTIONS, secs):
-    if not b or b[0] != want: sec_ok = False; why.append(f"段標題 {b[:1]} != {want}"); continue
+if [t for t in titles if t != "Agent files"] != SECTIONS or titles.count("Agent files") > 1:
+    sec_ok = False; why.append(f"段落順序／多出段落 {titles}")
+for want, b in zip(SECTIONS + ["Agent files"], secs + [b for b in mid if b and b[0] == "Agent files"]):
+    if not b: sec_ok = False; why.append(f"缺段落 {want}"); continue
     body = b[1:]; items = [x for x in body if x.startswith("- ")]
     nonitem = [x for x in body if not x.startswith("- ")]
     if not items: sec_ok = False; why.append(f"{want} 無條列")
@@ -169,15 +173,15 @@ st_ok = (kv.get("Search", "").startswith(("OK", "failed")) and re.match(r"(enabl
 chk("R7 狀態值不用 yes/no/true/false；用 OK／enabled／disabled／not fetched", not bad_bool and st_ok, bad_bool or kv)
 # 3 補充說明／em dash
 dash_bad = [x for x in L if re.search(r"(?<! )—|—(?! )|  —|—  ", x) or re.search(r"\s--?\s", x[2:] if x.startswith("- ") else x)]
-paren_bad = [x for x in L if re.search(r"[A-Za-z0-9]\((?!s\))", x)]
+paren_bad = [x for x in L if re.search(r"[A-Za-z0-9]\((?!s\))", re.sub(r"\b\d+\.\d+\.\d+\(\d+\)", "", x))]   # 版號如 bash 的 5.3.9(1) 不是補充說明
 chk("R3 補充說明 ` (…)` 前有空白；原因用 ` — `（U+2014），不用 -／--", not dash_bad and not paren_bad, dash_bad + paren_bad)
 # 8 數值
 ms = [x for x in L if re.search(r"\d+ms\b", x)]
 chk("R8 數字與單位間一空白", not ms and any(re.search(r"\d+ ms\b", x) for x in L), ms)
 # 9 結尾
-tail = blocks[4:] if len(blocks) >= 6 else []
-end_ok = len(blocks) == 6 and len(blocks[4]) == 1 and len(blocks[5]) == 1 \
-    and re.fullmatch(r"(No installation issues found|\d+ installation issues? found)\.", blocks[4][0]) and blocks[5][0].endswith(".")
+tail = blocks[-2:] if len(blocks) >= 6 else []
+end_ok = len(blocks) >= 6 and len(blocks[-2]) == 1 and len(blocks[-1]) == 1 \
+    and re.fullmatch(r"(No installation issues found|\d+ installation issues? found)\.", blocks[-2][0]) and blocks[-1][0].endswith(".")
 chk("R9 結尾總結句＋提示句（各獨立段、句號結尾）", end_ok, tail)
 # 10 標點
 nonascii = sorted({c for x in L for c in x if ord(c) > 127 and c != "—"})
@@ -194,9 +198,13 @@ done
 if [ "$fmt_all" -eq 0 ] && [ "$ms_base" -lt 5000 ]; then ok 4 "10 條格式規則在 4 份輸出（traffic off／baseline／Search failed／autoUpdates=false）全數符合；耗時 ${ms_base}ms（NFR<5s）"
 else ng 4 "格式不符：${fmt_sum:-無}；耗時 ${ms_base}ms"; fi
 
-# D-225 新增 doctor 輸出行（"- Bash tool shell: /bin/bash ..."），導致 R3 補充說明格式規則（不用 -／--、用 —）在 4 份輸出中 BAD；
-# 此為 D-225 變更帶來的已知輸出，非 SA-065 本身退步，標註於此以免每輪回歸重判。
-info 4 "R3 格式 BAD 原因：D-225 新增 doctor 行「- Bash tool shell: …」（補充說明用 - 而非 —），已知輸出，非 SA-065 退步"
+# 對照：把 base 輸出改壞（拿掉 Remote Control 標題／加一個緊貼括號）格式檢查必須判 BAD
+sed '/^Remote Control$/d' "$OUT/base.txt" > "$OUT/ctl_sec.txt"
+sed 's/^Commit: .*/&(x)/' "$OUT/base.txt" > "$OUT/ctl_paren.txt"
+if ! python3 -I "$ROOT/fmt.py" "$OUT/ctl_sec.txt" > "$OUT/fmt-ctl_sec.log" && grep -q '^BAD R4 段標題' "$OUT/fmt-ctl_sec.log" \
+   && ! python3 -I "$ROOT/fmt.py" "$OUT/ctl_paren.txt" > "$OUT/fmt-ctl_paren.log" && grep -q '^BAD R3' "$OUT/fmt-ctl_paren.log"; then
+  ok 4c "對照：缺段落標題判 R4 BAD、緊貼括號判 R3 BAD"
+else ng 4c "對照失效：改壞的輸出仍通過格式檢查"; fi
 
 grep -q 'key=' "$ROOT/stub.log" && info 0 "stub 收到 HTTP 請求：$(grep 'key=' "$ROOT/stub.log" | sort | uniq -c | tr '\n' ' ')"
 real_after=$(sha_real)

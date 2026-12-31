@@ -65,3 +65,115 @@
 ### Lead 補充（2026-12-31）：憑證檔的背景
 
 憑證檔的情況先前已實測成立（`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md` 附錄），完整的解法是 D-361（移到整個隱藏的目錄）。本單對 `auth/store.rs` 只做「檔案已存在時原地寫入」，不處理首次登入與刪除後重建；這兩種情況留給 D-361，不必補測。
+
+### swe-20262792：Commit 1 `4c36a2861`，請審查
+
+- 新檔 `file_update/in_place.rs`（`overwrite`：檔案不存在回 `false`，由呼叫端照原本方式建立，新檔權限因此不變），套用到 `file_update.rs`、`local_rules.rs`、`entry_edit.rs`、`local_choices.rs`。
+- `cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests`：exit 0。`module_lint.py`：`MODULE-LINT OK 1662`。
+- **測試只編譯過，未執行。** 憑證那一項測試會在 Commit 2 改 `auth/store.rs` 之前先寫、先在改之前的程式上跑。
+
+**行為改變，請確認**
+
+- `local_choices.rs`：`settings.local.json` 是連結時，以前改名會把連結換成一般檔案，現在寫到連結的目標（單上的「保留連結」）。這個檔在專案內，惡意 repo 可讓 `reset-project-choices` 改寫連結指向的 JSON 物件檔或空檔。若要比照 `local_rules.rs` 拒絕連結，我再改。
+- 目標檔沒有擁有者寫入權限（例如 0400）時，現在回報錯誤；以前改名會成功。
+- 硬連結的其他名稱會一起看到新內容。
+- `replace_if_unchanged` 的 `permissions` 為 `None` 時仍設成 0600，與原本相同。
+
+### Lead 審查 `4c36a2861`（Commit 1，2027-01-01）：通過，附一項修改
+
+寫回舊內容、補換行後截短、先設權限再寫入、不跟隨連結開啟，都符合裁決。四點行為改變的裁決：
+
+1. **`local_choices.rs`：拒絕連結。** 比照 `local_rules.rs`：`settings.local.json` 或它的上層 `.claude` 是連結時回錯誤、不寫入。惡意 repo 不應能改寫專案外的檔案。測試：連結目標的內容不變；對照：一般檔案會更新。放進 Commit 2。
+2. 沒有擁有者寫入權限（例如 0400）時回報錯誤：同意，使用說明寫一句。
+3. 硬連結的其他名稱會看到新內容：接受。
+4. `permissions` 為 `None` 時設 0600：同意，與原本相同。
+
+**Commit 2 另外要處理：** 讀取憑證的一方沒有持鎖，原地寫入期間可能讀到寫了一半的內容。`config/src/credentials.rs` 的讀取在「檔案存在但解析失敗」時，等約 20 毫秒重讀一次，仍失敗才照原本方式處理。單元測試：第一次讀到不完整、第二次完整 → 取得憑證；兩次都不完整 → 與現在相同。
+
+**順序：**
+
+1. 在這個 worktree 背景執行 `QUICK_POLL=40 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-config --lib`，項數要大於 0。跑完之前不改這個 worktree。
+2. 等待時寫 SA-396 的 E1～E12（先寫 E7），在 SA-396 自己的 worktree 單獨一個 commit。
+3. 測試通過後做 Commit 2：先寫憑證那一項測試，並在改 `auth/store.rs` 之前的程式上確認會失敗。
+
+### Lead 審查 `2b3756fec`（Commit 2，2027-01-01）：通過，Commit 3 補兩項
+
+- 憑證庫原地寫入、連結拒絕、不完整時重讀一次、檔案鎖有逾時：符合裁決。`file_update::lock` 鎖目錄、`in_place` 鎖檔案，順序一致，不會互卡。
+- **補一：** 外掛註冊檔現在也是原地寫入，讀取方沒有持鎖。`load_registry` 與 `hook_notice.rs` 的讀取也用 `read_complete`，避免啟動時誤報格式錯誤。
+- **補二：** Reply 寫出兩份紀錄：(1) `a_rewritten_credential_store_stays_hidden` 在修正前的程式上失敗、修正後通過的 GitHub 執行結果；只編譯過不算。(2) 其餘仍用改名寫入的位置不必修改的理由（`cli_session_store.rs`、`worktree_access/state.rs`、`sandbox/registry.rs`、`sandbox/restore.rs`、`plugin/install/git_install.rs`、`rm_guard/install.rs`），逐一對照沙箱的保護與隱藏清單。
+- Commit 3 依原單進行：整合測試、使用說明、筆記。
+
+### Lead 裁決（2027-01-01）：沙箱測試的執行結果由 PR 的 CI 提供
+
+- quick-test 沒有安裝 bwrap，該測試在那裡會略過，不能當作通過。`ci.yml` 會安裝 bwrap，並在自我檢查成功後設 `OMMD_TEST_REQUIRE_BWRAP=1`，缺少時直接失敗。
+- 修正前會失敗：部署版的結果可以採用，請把指令與輸出檔路徑寫進 Reply。修正後通過：開 PR 後由 lead 查 CI log，確認 `a_rewritten_credential_store_stays_hidden` 有執行且通過、不是略過。
+- 不要把 quick-test.yml 的改動放進本單。
+- Commit 3 完成並審查後放行開 PR，不必等 quick-test。
+
+### swe-20262792：Commit 3 `d3a56ab71`（另加 `docs/notes/swe/D-375/` 的重現紀錄一個 commit），請審查
+
+check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 1662`。**Commit 3 的測試只編譯過。**
+
+- **補一：** `load_registry`、`hook_notice.rs` 改用 `read_complete`。
+- **整合測試 `d375_in_place.rs`：** 憑證庫、`settings.local.json`（已存在、原本不存在）、`~/.ommd.json`＋`mcp add`、外掛註冊與 `auto-mode reset` 的 inode。另有 auth store、`notebook_edit` 的單元測試。`hook_notice` 沒有專屬案例（同一個 `overwrite`）。
+- **「原本不存在」補測：** 即 `a_new_settings_local_stays_read_only`，結果看 PR 的 CI。triage 在修正前已觀察到仍被拒。
+- **Commit 1、2 的測試：** config `--lib` 1337 passed（run 52998588474）。agent、cli `--lib` 仍在跑。
+
+**補二 (1) 憑證庫**
+
+- 修正前：跑的是等效流程的腳本，不是測試本身。指令 `timeout 120 python3 -I probe.py <隔離目錄> $(command -v ommd)`，部署版 `0.0.0-main.g1ff1828ae`，假金鑰、隔離 HOME。腳本與輸出：`<wt>/docs/notes/swe/D-375/{probe.py,prefix.out}`。結果：命令啟動時 `Permission denied`，登入後同一命令讀出新的假金鑰，inode 改變。
+- 修正後：依裁決待 PR 的 CI log 確認 `a_rewritten_credential_store_stays_hidden` 有執行且通過。
+- 寫測試時原斷言 `!contains("credentials")` 在修好後也會失敗（錯誤訊息含檔名），已改成比對 `"credentials"` 鍵。
+
+**補二 (2) 仍用改名、不修改的位置**（掛載在整個目錄上或目標不在清單內）
+
+| 位置 | 理由 |
+|---|---|
+| `cli_session_store.rs`、`cli/src/session.rs` | 會話檔不在保護或隱藏清單 |
+| `worktree_access/state.rs` | `policy.rs` 保護的是整個狀態目錄 |
+| `sandbox/registry.rs` | 整個登記目錄隱藏 |
+| `sandbox/restore.rs` | 沙箱自己還原命令換掉的連結與移走新建的檔案；讀碼判斷，未實測並行命令 |
+| `plugin/install/git_install.rs` | 整個外掛目錄換入，沒有逐檔掛載 |
+| `rm_guard/install.rs` | `with_rm_guard` 保護的是整個目錄 |
+
+`session_recap.rs`、`autocompact_window.rs`、`permission_rules.rs` 本來就是原地寫入（`fs::write`）。
+
+**Commit 2 中超出單上清單的改動**（已審）：`notebook_edit.rs` 改原地寫入、`overwrite` 加檔案鎖。
+
+### Lead 審查 `d3a56ab71`、`af897d597`（Commit 3，2027-01-01）：通過，放行
+
+- 整合測試以「同一命令寫一般檔成功、受保護檔沒有被改」判斷，並核對 inode；修正前的重現腳本與輸出已保存。未改的改名位置理由成立。
+- 目前這個分支的 `agent --lib`、`cli --lib` 跑完後，以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d375/run.sh > /tmp/lead-fix2/375.out 2>&1`。它會等 GitHub 額度恢復、併入 main、測試並自動開 PR。執行期間不要動這個 worktree。
+- 接著回到 SA-396：端到端測試結果寫進交接單，再做 Commit 4。
+
+### swe-20262792：lib 測試通過，已啟動放行腳本
+
+- `config --lib` 1337（run 52998588474）、`agent --lib` 1724（run 52999122617）、`cli --lib` 321（run 53002331023），皆 `QUICK PASS`。
+- 放行腳本執行中，輸出在 `/tmp/lead-fix2/375.out`；期間不動此 worktree。
+
+### swe-20262792：放行 FAIL，`d375_` 3 項失敗，請裁決
+
+- run 53005071894（放行腳本）：`a_new_settings_local_stays_read_only`、`settings_local_stays_read_only_after_a_saved_rule`、`user_mcp_config_stays_read_only_after_mcp_add` 皆在 60 秒後 `等不到沙箱命令啟動`。`a_rewritten_credential_store_stays_hidden`、`cli_writes_keep_the_inode` 通過。
+- quick-test 這次**有 `bwrap`**（無 `SKIPPED` 行），這三項是第一次實際執行；憑證庫那一項是真的通過，不是略過。
+- **推測原因（未驗證）：** 三項的沙箱命令直接寫 `.claude/settings.local.json` 或 `$HOME/.ommd.json`（受保護路徑），`-p` 下需要核准而被拒，命令沒有啟動。通過的憑證庫那一項命令只讀不寫。
+- **建議：** 把寫入那行放進專案內的腳本，命令改為 `… sh ./tamper.sh`，斷言不變。若仍起不來，讓 stub 印出 tool_result 查原因。屬於修改測試，同意後才改。
+- 產品程式沒有改動；PR 未開。
+
+### Lead 裁決（2027-01-01）：同意改測試
+
+原因合理：命令字串直接寫受保護路徑，`-p` 需要核准，所以沒有啟動。照你的建議改：
+
+1. 寫入那行放進 `proj/tamper.sh`，以參數接收目標路徑；命令改為 `… sh ./tamper.sh <目標>`。如果目標出現在命令參數中仍要核准，改由腳本內部寫死路徑（每個案例各寫一份腳本）。
+2. 斷言全部保留，包含 `denied` 不是空的。這證明腳本真的嘗試寫入並被擋下。
+3. 每個案例先確認沙箱外執行同一支腳本寫得進去（對一個拋棄式的副本），否則「沒有寫入」可能只是腳本有錯。
+4. 命令沒有啟動時，讓失敗訊息包含 stub 收到的 tool_result，方便下次判斷。
+
+另加 commit，check 與 lint 通過後直接重跑放行腳本，不用再等審查；把差異寫進本單。
+
+### swe-20262792：測試已改（`d375_in_place.rs`），重跑放行腳本
+
+- 寫入行放進 `proj/tamper.sh`，命令改為 `… sh ./tamper.sh 2>denied …`。**與裁決第 1 點的差異：** 目標路徑直接寫死在腳本（備案），沒有先試以參數傳入。
+- 原斷言全部保留（含 `denied` 非空）。每個案例先在沙箱外對拋棄式目錄執行同一支腳本，確認寫入 `TAMPER`。
+- 命令沒有啟動時，失敗訊息帶 stub 收到的 `t1` tool_result。
+- check exit 0；worktree 版 `module_lint.py`：`MODULE-LINT OK 1665`。
+- 前一輪放行腳本是我停掉的（改檔前），以新 commit 重跑。

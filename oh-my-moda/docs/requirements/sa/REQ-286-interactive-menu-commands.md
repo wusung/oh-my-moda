@@ -33,10 +33,10 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 
 ### 共用選單元件
 - FR-286-01：提供單一選單元件，五個命令共用（不得各自實作）。顯示：標題、選項清單（目前項目以 `❯` 或反白標示）、底部按鍵提示列。
-- FR-286-02：按鍵：`↑`／`↓`（及 `Ctrl+P`／`Ctrl+N`）移動，到頂／底不循環；`Enter` 選取；`Esc` 取消並回到輸入提示，**不改任何狀態**；`Ctrl+C` 等同 Esc。選單可選擇性支援 `←`／`→`（`/model` 調 effort）與單字母熱鍵（`s`＝僅本會話），由各命令宣告。
+- FR-286-02：按鍵：`↑`／`↓`（及 `Ctrl+P`／`Ctrl+N`）移動，到頂／底**循環**；`Enter` 選取；`Esc` 取消並回到輸入提示，**不改任何狀態**；`Ctrl+C` 第一次只提示 `ctrl+c again to close`，時限內第二次才關閉（照 CC，PM 2027-01-01）。已有對話時在 `/model` 選別的模型，照 CC 先確認再切換。選單可選擇性支援 `←`／`→`（`/model` 調 effort）與單字母熱鍵（`s`＝僅本會話），由各命令宣告。
 - FR-286-03：開啟時游標預設停在目前生效的值；目前值以 `✔` 或 `(current)` 標示。
 - FR-286-04：選項數超過可視高度時捲動；選單關閉後清除選單畫面，只留一行結果摘要（如 `Set model to <id>`），取消時印 `Cancelled` 類訊息或不留痕跡（擇一，Lead 定，全命令一致）。
-- FR-286-05：模型回應中輸入這些命令時，依 REQ-003 佇列語意於回合結束後開啟選單。
+- FR-286-05：模型回應中輸入這些命令時，依 REQ-003 佇列語意於回合結束後開啟選單。（已知與 CC 不同：CC 立刻開啟、回應同時繼續。本期維持，因回合中換模型須另行處理執行中的迴圈；列為缺口，PM 2027-01-01。）
 - FR-286-06：stdin 非 TTY 或 `-p` 模式不開選單：有參數者直接執行；無參數者印文字摘要（`/mcp` 對標 CC）或明確錯誤，不得卡住等待輸入。
 
 ### `/effort`
@@ -119,7 +119,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 - NFR-286-03：`cargo test --workspace` 全綠；選單元件按鍵邏輯有不經 PTY 的單元測試。
 
 ## 驗收條件（可測試；PTY 黑箱＋假 moda 端點）
-- AC-286-01（共用元件）：任一選單中 `↓`、`↓`、`↑`、Enter → 選到第 2 項；到最後一項再 `↓` 仍停在最後一項。
+- AC-286-01（共用元件）：任一選單中 `↓`、`↓`、`↑`、Enter → 選到第 2 項；到最後一項再 `↓` 回到第一項；按一次 `Ctrl+C` 選單仍開著，兩次才關閉。
 - AC-286-02（Esc 不改狀態）：五個命令各自開選單、移動後按 Esc → 對應設定檔與 session 狀態未變（以 `/config` 或 settings 檔內容比對），回到輸入提示。
 - AC-286-03（目前值）：`--effort high` 啟動後 `/effort` 選單游標停在 `high`；`/model` 選單游標停在目前模型並標示 current。
 - AC-286-04（/model 清單來源）：假 moda 端點 `/v1/models` 回 3 個模型 → `/model` 選單恰列這 3 個；端點回 500 → 明確錯誤訊息，不出現寫死的模型名。
@@ -128,7 +128,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 - AC-286-07（/effort）：`/effort` 選單選 `low` 按 `s` → 下一請求 effort 為 low、settings 未寫入；Enter → `effortLevel` 寫入 settings（依 REQ-086 AC）。
 - AC-286-08（/mcp；D-036 驗收 PASS 後才驗，見 FR-286-23）：設定 2 個 MCP server（其一指令不存在）→ `/mcp` 清單列出 2 列並顯示各自狀態；`/mcp disable <名>` 不開選單、印結果；`/mcp reconnect no-such` → 明確錯誤。`ommd -p '/mcp'` 印文字摘要、exit 0。
 - AC-286-09（/plugin）：`/plugin` 開選單含 `Installed` 與 `Built-in` 分頁，Tab 可切換；`/plugin list` 不開選單直接列出（與 `ommd plugin list` 同內容）。
-- AC-286-10（/config）：`/config verbose=true` → settings 中 verbose 為 true，`ommd -p '/config verbose=false'` 同樣生效；`/config nosuchkey=1` → 明確錯誤、settings 未變；`/settings` 開與 `/config` 相同的面板；面板中切換一個布林設定後 settings 檔對應改變。
+- AC-286-10（/config）：`/config turnDuration=false` → settings 的 `showTurnDuration` 為 false，`ommd -p '/config turnDuration=true'` 同樣生效；`/config nosuchkey=1` → 明確錯誤、settings 未變；有效與無效的 `key=value` 混合時照 CC 逐一處理（有效者寫入、無效者報錯）；`/settings` 開與 `/config` 相同的面板；面板中切換一個布林設定後 settings 檔對應改變。
 - AC-286-11（非 TTY）：`printf '/model\n' | ommd` 不卡住，輸出目前模型或明確錯誤後繼續。
 
 ## 相依

@@ -1,0 +1,11 @@
+'未宣告': tool_result='Skill "fk" launched (forked execution, running in the background).\n\nRunning in the background as @fk' 之後有 task-notification=True
+'true': tool_result='Skill "fk" launched (forked execution, running in the background).\n\nRunning in the background as @fk' 之後有 task-notification=True
+'false': tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok' 之後有 task-notification=False
+'no': tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok' 之後有 task-notification=False
+'off': tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok' 之後有 task-notification=False
+'0': tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok' 之後有 task-notification=False
+'"false"': tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok' 之後有 task-notification=False
+'maybe': tool_result='Skill "fk" launched (forked execution, running in the background).\n\nRunning in the background as @fk' 之後有 task-notification=True
+'空值': tool_result='Skill "fk" launched (forked execution, running in the background).\n\nRunning in the background as @fk' 之後有 task-notification=True
+'yes': tool_result='Skill "fk" launched (forked execution, running in the background).\n\nRunning in the background as @fk' 之後有 task-notification=True
+'未宣告＋DISABLE_BACKGROUND_TASKS=1': tool_result='Skill "fk" completed (forked execution).\n\nResult:\nok' 之後有 task-notification=False

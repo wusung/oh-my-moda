@@ -241,14 +241,15 @@ else ng 4 "實際經 ommd 呼叫 MCP server bigdata（tool_result $(grep -c SA10
 # ===== 5 AC-081-05：/cost 與 /usage 輸出相同；非互動 -p "/usage-credits" 不送任何網路請求 =====
 cd "$ROOT/proj" || exit 2
 U5=$(OMMD_SESSION_ID=$U1 usage usage); C5=$(OMMD_SESSION_ID=$U1 usage cost); S5=$(OMMD_SESSION_ID=$U1 usage stats)
-N0=$(grep -c . "$LOG"); R5=$(timeout 30 "$BIN" -p "/usage-credits" </dev/null 2>&1 | head -200); N1=$(grep -c . "$LOG")
+N0=$(grep -c . "$LOG"); R5=$(set -o pipefail; timeout 30 "$BIN" -p "/usage-credits" </dev/null 2>&1 | head -200); RC5=$?; N1=$(grep -c . "$LOG")
 NEW=$(sed -n "$((N0+1)),\$p" "$LOG" | tr '\n' ';')
 N2=$(grep -c . "$LOG"); R5b=$(timeout 30 "$BIN" -p usage-credits </dev/null 2>&1 | head -200); N3=$(grep -c . "$LOG")
 echo "  -p \"/usage-credits\"：stub 新增請求 $((N1-N0)) 筆（$NEW）；輸出：$(head -2 <<<"$R5" | tr '\n' '|' | cut -c1-160)"
 echo "  -p usage-credits（子命令）：stub 新增請求 $((N3-N2)) 筆；輸出：$(head -1 <<<"$R5b" | cut -c1-120)"
 SAME=0; [ "$U5" = "$C5" ] && [ "$U5" = "$S5" ] && grep -Eq '總輸出 tokens：[1-9]' <<<"$U5" && SAME=1   # 非零 session 才算有效比對
-if [ $SAME = 1 ] && [ $((N1-N0)) -eq 0 ] && [ $((N3-N2)) -eq 0 ] && grep -q 'Usage credits' <<<"$R5"; then
-  ok 5 "cost／stats 與 usage 輸出逐字相同（含非零 session）；-p \"/usage-credits\" 與 -p usage-credits 皆 0 筆網路請求並印提示"
+# REQ-081 FR-081-06、AC-081-05：-p "/usage-credits" 印不可用訊息、不送請求、結束碼 0（對照：互動 /usage-credits 仍印說明，見 5i）
+if [ $SAME = 1 ] && [ $((N1-N0)) -eq 0 ] && [ $((N3-N2)) -eq 0 ] && [ "$RC5" = 0 ] && grep -qF "/usage-credits isn't available in this environment." <<<"$R5"; then
+  ok 5 "cost／stats 與 usage 輸出逐字相同（含非零 session）；-p \"/usage-credits\" 印不可用（rc=0）且與 -p usage-credits 皆 0 筆網路請求"
 else ng 5 "cost=usage:$([ "$U5" = "$C5" ] && echo 同 || echo 異) stats=usage:$([ "$U5" = "$S5" ] && echo 同 || echo 異)；-p \"/usage-credits\" 新增請求 $((N1-N0)) 筆、輸出「$(head -1 <<<"$R5" | cut -c1-80)」；-p usage-credits 新增 $((N3-N2)) 筆"; fi
 
 # ===== 互動 /usage 的 AC-081-02～05：managed modelPricing 0.5、用量端點 200 → 429、回合中實際呼叫 bigdata =====
