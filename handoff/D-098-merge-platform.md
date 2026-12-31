@@ -36,3 +36,5 @@ Commit `120c05486`：
 端到端測試涵蓋停止、取消、切到 bypass，以及只差選項的對照（切到 manual 時訂閱保留）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1083 d096c272bf60274b9a85174a3bc8033b0a8d31b3（pr_merge.py）

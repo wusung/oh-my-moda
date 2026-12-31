@@ -111,6 +111,7 @@ impl Settings {
         let mut obj = worktree::normalize_keys(sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))); // D-058：permissions.defaultMode；D-142：sandbox 鍵名；D-152：worktree.baseRef
         let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         failures.extend(crate::permission_mode::invalid_value::reset(&mut obj)); // SA-307
+        failures.extend(super::model_overrides::drop_invalid(&mut obj)); // SA-177：同上
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
                 match obj.get($key) {
@@ -173,6 +174,7 @@ impl Settings {
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
+            model_overrides: section!("modelOverrides", std::collections::BTreeMap<String, String>),
             tools: parse_tools_value(obj.get("tools")),
             providers,
             providers_disabled,

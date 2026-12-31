@@ -195,8 +195,9 @@ async fn exit_if_unavailable(settings: &Settings, requested: &str) {
     };
     // 端點無法聯繫時不能判定模型是否存在，繼續使用該名稱。
     let Ok(models) = model_access::anthropic_or_setup_token(settings, name.clone()).list_models().await else { return };
-    if !models.iter().any(|m| m == &name) || !settings.model_allowed(&name) {
+    if !models.iter().any(|m| m == settings.wire_model(&name)) || !settings.model_allowed(&name) {
         model_unavailable(&name, &models, settings);
+        crate::setup::print_override_note(settings, &name);
         std::process::exit(1);
     }
 }

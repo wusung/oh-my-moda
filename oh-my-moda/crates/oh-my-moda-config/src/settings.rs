@@ -9,6 +9,7 @@ mod context;
 mod hook_command;
 pub mod hook_events; pub mod hook_on_failure; pub mod hook_policy; pub mod hook_types; mod http_hook;
 pub mod layer_merge;
+mod model_overrides; // SA-177
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub(crate) use model_access::key_policy;
 pub use model_access::{AccessDenied, Endpoint, EndpointBlocked, EndpointSource, ModaKeyBlocked, ModelAccess};
@@ -142,6 +143,9 @@ pub struct Settings {
     /// `"default"` 已依 `model_name()` 展開。不寫回磁碟。
     #[serde(skip)]
     pub fallback_model: Option<Vec<String>>,
+    /// 模型名稱 → 送往端點的 ID（REQ-177）；查詢用 [`Settings::wire_model`].
+    #[serde(default, rename = "modelOverrides")]
+    pub model_overrides: std::collections::BTreeMap<String, String>,
     /// Built-in tools to make available (from `--tools` CLI or settings.tools).
     /// None means the built-in default set (`Agent::new`); `default` alone is normalized to None.
     /// Some(Vec) means exactly those names (unknown names ignored; REQ-016 FR-016-03).
@@ -209,6 +213,7 @@ impl Default for Settings {
                 model_origins: Default::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
+                model_overrides: Default::default(),
                 tools: None,
                 tool_removals: Vec::new(),
                 allowed_tools: None,

@@ -18,17 +18,17 @@ const REASON: &str = "BLOCKED-392";
 /// 一份代理定義的 `hooks` 事件：（事件, 命令）。
 type Events<'a> = &'a [(&'a str, &'a str)];
 
-struct Case {
-    home: TempDir,
+pub(crate) struct Case {
+    pub(crate) home: TempDir,
     _root: TempDir,
     /// `<root>/parent/proj`。
     work: PathBuf,
-    settings: Value,
+    pub(crate) settings: Value,
     managed: Value,
 }
 
 impl Case {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (home, root) = dirs();
         let work = root.path().join("parent/proj");
         write_file(&work.join("input.txt"), CONTENT);
@@ -36,27 +36,27 @@ impl Case {
     }
 
     /// 記下輸入的命令；`then` 接在後面。
-    fn record(&self, name: &str, then: &str) -> String {
+    pub(crate) fn record(&self, name: &str, then: &str) -> String {
         let file = self.home.path().join(name);
         format!("cat >> {}{then}", file.display())
     }
 
     /// 該 hook 收到的每一份輸入。
-    fn inputs(&self, name: &str) -> Vec<Value> {
+    pub(crate) fn inputs(&self, name: &str) -> Vec<Value> {
         let text = std::fs::read_to_string(self.home.path().join(name)).unwrap_or_default();
         serde_json::Deserializer::from_str(&text).into_iter::<Value>().map(|v| v.expect("hook 輸入")).collect()
     }
 
     /// 使用者層的代理檔，不受資料夾信任限制。
-    fn user_agent(&self, name: &str, extra: &str) {
+    pub(crate) fn user_agent(&self, name: &str, extra: &str) {
         write_file(&self.home.path().join(format!(".claude/agents/{name}.md")), &agent_file(name, "test agent", extra));
     }
 
-    fn trust(&self, dir: &Path) {
+    pub(crate) fn trust(&self, dir: &Path) {
         write_file(&self.home.path().join(".config/ommd/trusted-folders"), &format!("{}\n", dir.display()));
     }
 
-    fn command(&self, args: &[&str], port: u16) -> Command {
+    pub(crate) fn command(&self, args: &[&str], port: u16) -> Command {
         let (settings, managed) = (self.home.path().join("settings.json"), self.home.path().join("managed.json"));
         std::fs::write(&settings, self.settings.to_string()).unwrap();
         std::fs::write(&managed, self.managed.to_string()).unwrap();
@@ -75,7 +75,7 @@ impl Case {
     }
 
     #[track_caller]
-    fn run(&self, args: &[&str], script: Vec<Value>) -> Run {
+    pub(crate) fn run(&self, args: &[&str], script: Vec<Value>) -> Run {
         let (port, requests) = start_stub(script);
         let args = [&["-p", "go", "--output-format", "stream-json"], args].concat();
         let out = self.command(&args, port).output().unwrap();
@@ -91,7 +91,7 @@ impl Case {
 }
 
 /// `hooks` 欄位；PreToolUse、PostToolUse 只比對 Read。
-fn hooks_field(events: Events) -> String {
+pub(crate) fn hooks_field(events: Events) -> String {
     let mut out = "hooks:\n".to_string();
     for (event, command) in events {
         out.push_str(&format!("  {event}:\n    - matcher: Read\n      hooks:\n        - type: command\n          command: '{command}'\n"));
@@ -107,21 +107,21 @@ fn call(id: &str, name: &str, input: Value) -> Value {
     message(json!([{"type": "tool_use", "id": id, "name": name, "input": input}]), "tool_use")
 }
 
-fn read(id: &str) -> Value {
+pub(crate) fn read(id: &str) -> Value {
     call(id, "read", json!({"path": "input.txt"}))
 }
 
-fn delegate(id: &str, agent: &str) -> Value {
+pub(crate) fn delegate(id: &str, agent: &str) -> Value {
     call(id, "Agent", json!({"description": "d", "prompt": "go", "subagent_type": agent}))
 }
 
 /// 委派給 zt，zt 呼叫一次 Read。
-fn one_read() -> Vec<Value> {
+pub(crate) fn one_read() -> Vec<Value> {
     vec![delegate("a1", "zt"), read("r1"), text("sub-end"), text("end")]
 }
 
 /// 子代理 `agent` 的請求中有沒有 `needle`。
-fn sub_saw(run: &Run, agent: &str, needle: &str) -> bool {
+pub(crate) fn sub_saw(run: &Run, agent: &str, needle: &str) -> bool {
     let body = format!("{SENTINEL} 你是 {agent}。");
     run.requests.iter().map(Value::to_string).any(|r| r.contains(&body) && r.contains(needle))
 }

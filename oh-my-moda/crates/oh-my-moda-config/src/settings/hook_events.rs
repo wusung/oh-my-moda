@@ -15,6 +15,7 @@ pub const SUPPORTED: &[(&str, &str)] = &[
     ("PostToolUseFailure", "工具執行失敗後觸發；matcher 可限定工具名稱（可用 additionalContext 或 block 把說明送給模型）。"),
     ("PreToolUse", "工具執行前觸發；matcher 可限定工具名稱（決策為 allow/ask/deny，可用 updatedInput 改寫參數；exit 2 或 deny 會阻擋，ask 強制詢問；hook 失敗預設不阻擋，設 \"onFailure\": \"block\" 時阻擋）。"),
     ("Stop", "回合結束時觸發；不適用 matcher（可要求繼續對話或結束回合，失敗只印警告並允許）。"),
+    ("SubagentStop", "子代理結束回答時觸發；matcher 可限定代理類型（可要求子代理繼續或結束，失敗只印警告並允許）。"),
     ("UserPromptSubmit", "使用者的訊息送給模型之前觸發；不適用 matcher（可用 block 或 exit 2 擋下、continue: false 停止，或以 additionalContext、純文字附加內容，以 sessionTitle 命名會話；預設逾時 30 秒，逾時或失敗預設放行，設 \"onFailure\": \"block\" 時阻擋）。"),
 ];
 
@@ -42,7 +43,6 @@ const UNSUPPORTED: &[&str] = &[
     "Setup",
     "StopFailure",
     "SubagentStart",
-    "SubagentStop",
     "TaskCompleted",
     "TaskCreated",
     "TeammateIdle",
