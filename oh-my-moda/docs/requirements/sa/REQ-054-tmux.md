@@ -46,3 +46,20 @@ M2 - 這是一個 terminal 整合特性，建議在基礎功能穩定後添加
 - `--tmux=classic`：接受；ommd 只支援傳統 tmux，不做 iTerm2 原生分頁。
 - AC-054-04：PTY 中 `ommd -w x --tmux` → `tmux list-panes -a` 有會話 `<repo>_worktree-x`，目前目錄是 `.claude/worktrees/x` 對應的 ommd worktree；再跑一次沒有多出會話。
 - AC-054-05：`ommd --tmux` → FR-054-05 訊息。PATH 沒有 tmux 時 `ommd -w z --tmux` → 非 0 且沒有 worktree z。對照：拿掉 `--tmux` → worktree z 建立。
+
+## 認證（D-356 PR-3；PM、triage 2026-12-31）
+
+- CC 2.1.358 實測（假金鑰，`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d-356/out/tmux-auth.txt`）：
+  - 呼叫 `tmux new-session -A -s <名稱>` 時的 `-e` 只帶 `CLAUDE_CODE_TMUX_*` 與空的 `ANTHROPIC_PROFILE`、`ANTHROPIC_CONFIG_DIR`；金鑰值沒有出現在任何 tmux 參數。
+  - 沒有既有 tmux server：內層行程繼承到 `ANTHROPIC_API_KEY`，可用。
+  - 已有不含金鑰的 tmux server：內層行程沒有 `ANTHROPIC_API_KEY` 與 `ANTHROPIC_BASE_URL`，仍建立 worktree，畫面顯示 `Not logged in · Run /login`。
+- **FR-054-09 不傳遞金鑰：** 任何認證值都不進 tmux 的參數（含 `-e` 與要執行的命令列）、不寫入暫存檔、不改 tmux 的全域或會話環境；使用預設的 tmux socket。
+- **FR-054-10 啟動前檢查認證來源（ommd 自訂）：** 在建立 worktree 與呼叫 `tmux new-session` 之前判斷內層行程能否取得認證。可以用：憑證庫（`ommd auth login`）、`setup-token` 的長效憑證、設定檔的 `providers.<id>.apiKey`／`model.api_key`（含 `--settings` 指定的檔與設定檔 `env` 區塊提供的變數），以及日後支援的 `apiKeyHelper`。只有啟動行程的環境變數（`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`）時：結束碼 1，不建立 worktree，不開 tmux 會話。不依 tmux server 是否已存在而不同。
+  - 訊息：`Error: --tmux cannot use credentials from environment variables (<變數名>); run 'ommd auth login' first`。只寫變數名稱，不寫值。
+  - 與 CC 不同：CC 沒有這項檢查，結果取決於 tmux server 是否已存在。
+- AC-054-06（FR-054-10）：隔離 HOME、只設 `OMMD_API_KEY=<假值 MARK-KEY>`，PTY 執行 `ommd -w k --tmux` → 結束碼 1、訊息含 `OMMD_API_KEY` 與 `ommd auth login`、不含 `MARK-KEY`；沒有 worktree k、沒有 tmux 會話。其他四個變數各一次，結果相同。
+- AC-054-07（對照）：同一環境，金鑰改存在憑證庫（`ommd auth login`）或設定檔 `model.api_key`，不設環境變數 → 建立 worktree 與會話；內層送出的模型請求帶該金鑰（假端點核對）。兩者都有時（環境變數＋憑證庫）照常啟動。
+- AC-054-08（FR-054-09）：以記錄參數的 `tmux` 包裝程式執行 AC-054-07 → 所有呼叫的參數不含金鑰值；`tmux show-environment -g` 與會話環境不含金鑰值。
+- **OQ-054-1（待 PM）：** tmux server 已存在時，啟動行程的非機密變數（`OMMD_BASE_URL`、`ANTHROPIC_BASE_URL`、`OMMD_MODEL` 等）也不會進內層。端點只由環境變數指定時，內層會把憑證庫的金鑰送到預設端點。SA 建議：以 `-e` 傳端點與模型變數（URL 帶帳密時改為結束碼 1），不傳任何認證變數。
+- 兩者都有時的注意：內層使用憑證庫或設定檔的金鑰，可能與外層環境變數指定的帳號不同。`docs/usage.md` 寫明。
+- 2026-12-31：新增 FR-054-09、10、AC-054-06～08、OQ-054-1。
