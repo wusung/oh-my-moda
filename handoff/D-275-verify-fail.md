@@ -1,4 +1,5 @@
 **Task ID:** D-275
+**暫停：** 修正已由 swe-20262788 完成（commit 2c28be5e2），放行腳本測試中；不需要再開 swe。
 **來源：** 任務分支 `D-275-swe-20262719` 的 PR #1116 CI FAIL（run 52989337774）（head af9e22900cedfdf290c066ad80483c6b3330fa5c），PR https://github.com/wusung/oh-my-moda/pull/1116
 **失敗項目**：CI FAIL（run 52989337774）（合入 main 前擋下，PR 未合併）
 

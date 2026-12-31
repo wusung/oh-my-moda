@@ -193,7 +193,23 @@ Alt／Shift+Enter 案例拿掉 `is_newline` 時必須失敗。Shift+Enter 另由
 每批共通：`hooks/hook/<事件>.rs`、`hook.rs`／`lib.rs` 匯出、名稱由 `UNSUPPORTED` 移到 `SUPPORTED`（字母序）、無設定 hook 時不組輸入、測試 `cli/tests/it/sa413_<事件>.rs`。
 
 - **A `PostToolBatch`**（約 180／220 行）：新檔 `agent/loop_/post_tool_batch.rs`，在 `post_tool_hook.rs:185` `finish_tool_batch` 的 `flush_hook_contexts` 前呼叫；`tool_calls` 從 `messages` 反推（含被拒絕者）；block／`continue:false`／exit 2 走 `hook_stop`。
-- **B `SubagentStart`＋`StopFailure`**（約 280／320 行）：`subagent/preload.rs:31` `run_delegated` 加 `agent_id` 並建 hooks；context 經 `hold_prompt_contexts`，`PromptContext` 加事件名與前置位置（`prompt_hook.rs:130` 標籤目前寫死）；**不可塞成 `HistoryEntry::User`**（分類器會當使用者意圖）。`StopFailure`：`loop_.rs:280-362` `run` 包一層（新檔 `loop_/stop_failure.rs`），只主代理、只 API 錯誤，輸出與結束碼丟棄；類型對應沿用 SA-427 的 `api_error/category.rs`，另加 402→`billing_error`。
+- **B `SubagentStart`＋`StopFailure`**（約 280／320 行）：`subagent/preload.rs:31` `run_delegated` 加 `agent_id` 並建 hooks；context 經 `hold_prompt_contexts`，`PromptContext` 加事件名與前置位置（`prompt_hook.rs:130` 標籤目前寫死）；**不可塞成 `HistoryEntry::User`**（分類器會當使用者意圖）。`StopFailure` 見下節「`StopFailure`（2026-12-31 PM 重裁）」。
+
+#### `StopFailure`（2026-12-31 PM 重裁，取代原裁決 2；FR-309-23、AC-309-32～35）
+HTTP、非 HTTP、串流中途（含保留部分輸出）、子代理的 API 錯誤**都觸發 `StopFailure`、不觸發 `Stop`**；子代理帶 `agent_id`／`agent_type`、不觸發 `SubagentStop`，主回合照常 `Stop`。
+**更正原規格：** 互動模式保留部分輸出時在 `loop_.rs:309-311` 直接 `return Ok`，**現在並不觸發 `Stop`**。只包 `Err` 接不到這條。
+
+改法（新檔 `agent/src/loop_/stop_failure.rs`）：
+- 接點一：`loop_.rs:280-362` `run` 改內層函式，外層對 `Err` 判類後觸發（主代理與子代理共用，不再限主代理）。
+- 接點二：`loop_.rs:309-311` 互動保留輸出的 `Some(text)` 分支，返回前觸發。
+- `loop_.rs:411-425` `handle_preserved_or_error` 是最後拿得到原始 `err` 的地方：在此記下類別（新欄位），供接點二與 `-p` 續寫用完的 `InterruptedOutput`（`preserved.rs:44`，只帶 notice）使用。**不可只憑 notice 文字判類。**
+- 排除：回合上限、預算、使用者中斷、工具錯誤造成的 `Err`。
+- `error` 對應（**另寫函式，不沿用 SA-427 的類型名**）：429→`rate_limit`；529／5xx、連線被拒、回應前斷線、逾時、部分輸出後斷線或停滯→`server_error`；401→`authentication_failed`；模型不存在→`model_not_found`；402→`billing_error`；**SSE `error` 事件（含 `overloaded_error`、含有部分輸出者）與沒有任何事件即斷線→`unknown`**；400 與判不出→`unknown`。
+- SA-427 的 `category.rs` 把串流 `overloaded_error` 歸 `server_error`（用於可否回部分輸出與訊息），與本表不同：兩者分開兩個函式，不可互相取代。
+- `last_assistant_message`：畫面顯示的錯誤文字，不含部分輸出。`api_error::text`（`api_error.rs:27`）對傳輸錯誤回 `None`，需退用畫面實際印出的錯誤字串。`error_details` 不帶；不帶 `permission_mode`、`stop_hook_active`。
+- hook 輸出與結束碼丟棄。`-p` 在外層 `await` hook 完才回 `Err`（受 hook 逾時限制），滿足 AC-309-35。
+- ommd `-p`／子代理斷線會自動續寫 3 次：**只有回合最後因錯誤結束才觸發**；續寫成功照常 `Stop`。AC-309-33 的 stub 因此要每次都斷。
+- 規模：B 整批約 340 行實作、450 行測試。
 - **C `PermissionDenied`**（約 170／250 行）：呼叫點 `loop_/tool_call.rs:63`、`:67-72`（僅無人可答）、`streaming.rs:103`、`:131`；`auto_gate.rs` 加 `is_classifier_denial`（排除 hook 拒絕）；`retry:true` 僅有判定的拒絕時加訊息；`config/settings/tool_matcher.rs` `TOOL_EVENTS` 加列。
 - **D `UserPromptExpansion`**（約 220／280 行）：`top_level_skill.rs` 加不展開、不執行的 `expansion_info`；新檔 `cli/expansion_hook.rs`，**在展開前**呼叫（`:105` 展開時就跑腳本），接點 `print_skill.rs`、`interactive/skill_prompt.rs`、`structured_output.rs:90`。`mcp_prompt` 不做（無 MCP prompt 功能）。
 
@@ -219,8 +235,15 @@ SA-384／416／116／220 只在 `usage.md`、`tests/it/main.rs`（SA-384 另 `ho
 | B | matcher `Explore` 不執行 | `general-purpose` |
 | B | 主代理請求不含 `MARK-CTX` | 子代理請求含 |
 | B | exit 2 的 stdout 不進子代理 | exit 0 |
-| B | 正常回覆無 `StopFailure`；429 無 `Stop` | 429／正常 |
-| B | 子代理 API 錯誤不觸發 | 主代理同錯誤 |
+| B | 正常回覆無 `StopFailure`；429／529／401／404 各一次且無 `Stop`（AC-309-19） | 429／正常 |
+| B | 連線被拒、收到請求即斷、請求逾時：`server_error`、無 `Stop`（AC-32） | 同設定正常回覆：只有 `Stop` |
+| B | 部分文字後 (a) SSE `error` → `unknown` (b) 無 `message_stop` 斷線 → `server_error`；無 `Stop`、`last_assistant_message` 不含部分文字（AC-33） | 同文字後送完 `message_stop` |
+| B | 沒有任何事件即斷線 → `unknown` | 送部分文字後斷線 → `server_error` |
+| B | 互動模式部分輸出後斷線：有 `StopFailure`、無 `Stop`（走接點二） | 送完 `message_stop` |
+| B | `-p` 只斷一次、續寫成功：**無** `StopFailure` | 每次都斷 |
+| B | 子代理 500：`SubagentStart` → 同 `agent_id` 的 `StopFailure` → 主回合 `Stop`；**無** `SubagentStop`（AC-34） | 子代理正常：`SubagentStop`、無 `StopFailure` |
+| B | hook 睡 3 秒再寫紀錄，`-p` 500：行程結束時紀錄完整（AC-35）；**AC-35 未過時 AC-32～34 的「沒有紀錄」不算數** | 不睡 |
+| B | 回合上限、使用者中斷不觸發 `StopFailure` | 同情境改 API 500 |
 | B | exit 2 不改結束碼與畫面 | 拿掉 hook |
 | C | `permissions.deny` 命中不觸發 | 拿掉規則、由分類器拒絕 |
 | C | `PreToolUse` 阻擋不觸發 | hook 改 exit 0 |
@@ -233,7 +256,7 @@ SA-384／416／116／220 只在 `usage.md`、`tests/it/main.rs`（SA-384 另 `ho
 #### 待裁決（未回覆照預設）
 **pm：**
 1. 無人可答的分類器失敗算 `PermissionDenied` → 算，忽略 `retry`。
-2. 非 HTTP／串流錯誤、子代理 API 錯誤是否觸發 `StopFailure` → 都不觸發；串流中斷保留部分輸出維持 `Stop`。
+2. ~~非 HTTP／串流／子代理錯誤~~ **已重裁：全部觸發 `StopFailure`、不觸發 `Stop`**（見 PR B 節）。剩一點：`-p` 斷線後續寫成功是否也算 → 不算（僅回合因錯誤結束時觸發）。
 3. `PostToolUse` 已 `continue:false` 時 `PostToolBatch` → 仍執行；`additionalContext` 寫入歷史一次。
 4. `command_source` → `user`／`project`／`plugin`／`builtin`；`command_name` 用正式名（CC 值未實測）。
 5. `onFailure:"block"` → 只對 `UserPromptExpansion`、`PostToolBatch` 有效。

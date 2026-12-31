@@ -47,7 +47,23 @@ if "linger" in mode: time.sleep(60)
 EOF
 srv() { printf '{"command":"python3","args":["-I","%s/srv.py","%s/%s"%s],"env":{"D036_ENV":"ENVOK-D036"}}' "$W" "$W" "$1" "${2:+,\"$2\"}"; }
 printf '{"mcpServers":{"t":%s,"lz":%s}}' "$(srv a.log linger)" "$(srv lz.log)" > "$W/a.json"
-printf '{"mcpServers":{"t":%s,"h":%s,"u":{"url":"http://127.0.0.1:9/mcp"}}}' "$(srv b.log linger)" "$(srv h.log hang-init)" > "$W/b.json"
+# url-only server 的記錄端：每個 POST 記下 JSON-RPC method 後回 404（check 3 用）
+cat > "$W/rec.py" <<'PY'
+import json, sys, http.server
+PORTF, LOG = sys.argv[1], sys.argv[2]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("content-length") or 0))
+        try: m = json.loads(body).get("method", "")
+        except Exception: m = ""
+        open(LOG, "a").write("POST %s %s\n" % (self.path, m))
+        self.send_response(404); self.send_header("content-length", "0"); self.end_headers()
+s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
+PY
+timeout 600 python3 -I "$W/rec.py" "$W/rec.port" "$W/rec.log" & REC=$!
+for _ in $(seq 1 20); do [ -s "$W/rec.port" ] && break; sleep 0.3; done
+printf '{"mcpServers":{"t":%s,"h":%s,"u":{"url":"http://127.0.0.1:%s/mcp"}}}' "$(srv b.log linger)" "$(srv h.log hang-init)" "$(cat "$W/rec.port")" > "$W/b.json"
 printf '{"mcpServers":{"t":%s}}' "$(srv c.log)" > "$W/c.json"
 alive() { pgrep -f "$W/srv.py" >/dev/null && echo yes || echo no; }
 
@@ -141,6 +157,7 @@ if [ "$r_echo" -ge 1 ] && [ "$r_res" -ge 1 ] && [ "$r_boom" -ge 1 ] && [ "$r_ls"
 else ng 2 "echo=$r_echo res=$r_res boom(is_error true)=$r_boom 清單（$LS）=$r_ls"; grep '"type":"tool_result"' <<<"$jA" | cut -c1-300; fi
 
 # Run B：逾時（MCP_TIMEOUT／MCP_TOOL_TIMEOUT=3000 ms）與 url-only server
+recA=$(grep -c . "$W/rec.log" 2>/dev/null); recA=${recA:-0}   # 對照：Run A 的設定沒有 u，記錄端應為 0
 outB=$(MCP_TIMEOUT=3000 MCP_TOOL_TIMEOUT=3000 timeout "${D036_TIMEOUT:-100}" "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/b.json" --output-format stream-json --verbose \
   "$PB" </dev/null 2>&1 | head -400)
 jB=$(grep '^{' <<<"$outB"); sleep 2; aliveB=$(alive); psB=$(pgrep -af "$W/srv.py" | head -3); slowB=$(grep -c SLOW-START "$W/b.log" 2>/dev/null); pkill -f "$W/srv.py" 2>/dev/null
@@ -160,9 +177,13 @@ t_ini=$(grep -o "${PH}MCP server 'h' timed out after 3000 ms waiting for 'initia
 if [ -n "$t_req" ] && [ -n "$t_ini" ]; then ok 1c "「$t_req」；「$t_ini」"
 else ng 1c "請求逾時=[$t_req] 交握逾時=[$t_ini]"; grep '"type":"tool_result"' <<<"$jB" | cut -c1-300; echo "$outB" | grep -v -E 'TRACE|DEBUG' | tail -8; fi
 
-# 3 只有 url 的 server 回「HTTP MCP transport not yet supported」
-h3=$(grep -o "$PU"'[^"\\]*HTTP MCP transport not yet supported[^"\\]*' <<<"$errB" | head -1)
-[ -n "$h3" ] && ok 3 "url-only server u：「$h3」" || { ng 3 "url-only server 未回 HTTP MCP transport not yet supported"; grep '"type":"tool_result"' <<<"$jB" | cut -c1-300; }
+# 3 只有 url 的 server 視為 http（REQ-319 OQ-4；SA-359 PR #947 起支援 HTTP）：先送 server/discover 探測（REQ-319 FR-319-01）；
+#   記錄端一律回 404，所以 u 要回報啟動失敗（server 名稱）。對照：不含 u 的 Run A 記錄端 0 筆
+h3=$(grep -o "${PU:-MCP server 'u'}"'[^"\\]*' <<<"$errB" | head -1)
+if [ "$recA" = 0 ] && grep -q '^POST /mcp server/discover$' "$W/rec.log" 2>/dev/null && [ -n "$h3" ]; then
+  ok 3 "url-only server u 以 HTTP 連線（記錄端收到 server/discover；Run A 0 筆），失敗回報「$h3」"
+else ng 3 "Run A 記錄筆數=$recA；記錄端=$(paste -sd, "$W/rec.log" 2>/dev/null)；錯誤訊息=[$h3]"; echo "$outB" | grep -v '^{' | tail -8; fi
+kill "$REC" 2>/dev/null
 
 # 4 crate tests/ 以假 server 驗證——原始碼條件，不在腳本黑箱
 skip 4 "原始碼證據，未黑箱：rg -n '#\[tokio::test\]' crates/oh-my-moda-mcp/tests/stdio_client_test.rs"

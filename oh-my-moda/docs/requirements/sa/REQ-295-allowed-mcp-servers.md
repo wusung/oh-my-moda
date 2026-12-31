@@ -24,7 +24,7 @@
   | 遠端 | 符合 `serverUrl`。白名單沒有任何 `serverUrl` 項目時，才看 `serverName` |
   | stdio | 符合 `serverCommand`。白名單沒有任何 `serverCommand` 項目時，才看 `serverName` |
 
-- 白名單的 `serverName` 只能含英數字、`-`、`_`。名稱由使用者自訂，不能當作安全控制。
+- 白名單的 `serverName` 只能含英數字、`-`、`_`；例外：外掛伺服器可寫 `plugin:<外掛>:<伺服器>`（REQ-333 FR-333-09；PM 2027-01-01，FR-295-01 同）。名稱由使用者自訂，不能當作安全控制。
 - 變數展開使用啟動時的環境與 managed 的 `env`。展開後會改變 URL 的 scheme、host 或 path 範圍時，忽略該項目（黑名單則仍生效）。
 - `--mcp-config` 與 `--strict-mcp-config` 都不能繞過白名單。
 - 使用者在 `/mcp` 重新連線或重新啟用伺服器時，再檢查一次。

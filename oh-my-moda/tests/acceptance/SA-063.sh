@@ -78,11 +78,12 @@ else
     # Check if directory created
     if [[ -d "$HOME/.claude/skills/my-test-plugin" ]]; then
         ok 4a "產生目錄 $HOME/.claude/skills/my-test-plugin 存在"
-        # Check for manifest file (plugin.json)
-        if [[ -f "$HOME/.claude/skills/my-test-plugin/plugin.json" ]]; then
-            ok 4b "manifest 檔案存在"
+        # manifest 位置：REQ-063 FR-063-08（D-267）.claude-plugin/plugin.json＋根目錄 SKILL.md，不建立根目錄 plugin.json
+        P="$HOME/.claude/skills/my-test-plugin"
+        if [[ -f "$P/.claude-plugin/plugin.json" && -f "$P/SKILL.md" && ! -e "$P/plugin.json" ]]; then
+            ok 4b "manifest 檔案存在（.claude-plugin/plugin.json、SKILL.md；沒有根目錄 plugin.json）"
             # Validate that it's valid JSON
-            if jq -e . "$HOME/.claude/skills/my-test-plugin/plugin.json" >/dev/null 2>&1; then
+            if jq -e . "$P/.claude-plugin/plugin.json" >/dev/null 2>&1; then
                 ok 4c "manifest 是合法 JSON"
             else
                 ng 4c "manifest 不是合法 JSON"
@@ -97,16 +98,19 @@ fi
 
 # 5 AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入.
 # We'll uninstall the plugin we just created (if init succeeded).
+# REQ-063 FR-063-05（PM 2026-12-29）、AC-063-05：uninstall 不得刪 ~/.claude/skills/<plugin>。預置自有檔案確認原樣保留
+echo "SA063-OWN" > "$HOME/.claude/skills/my-test-plugin/own.txt"
+kept() { [[ -f "$1/SKILL.md" && "$(cat "$1/own.txt" 2>/dev/null)" == SA063-OWN ]]; }
+kept "$HOME/.claude/skills/no-such-plugin" && ng 5c "對照失效：不存在的目錄也判保留" || ok 5c "對照：目錄不存在時保留判定不通過"
 out=$(timeout 10 "$BIN" plugin uninstall my-test-plugin 2>&1); exit_code=$?
 if [[ $exit_code -eq 2 ]]; then
     ng 5 "plugin uninstall 子命令不存在（exit 2）"
 else
     ok 5 "plugin uninstall 子命令被接受（非 exit 2）"
-    # Check that directory is removed
-    if [[ ! -d "$HOME/.claude/skills/my-test-plugin" ]]; then
-        ok 5a "外掛目錄已被移除"
+    if kept "$HOME/.claude/skills/my-test-plugin"; then
+        ok 5a "~/.claude/skills/my-test-plugin 與自有檔案原樣保留"
     else
-        ng 5a "外掛目錄仍然存在"
+        ng 5a "~/.claude/skills/my-test-plugin 或其中檔案被刪除（違反 FR-063-05）"
     fi
     # Check that plugin list does not include it (optional)
     out2=$(timeout 10 "$BIN" plugin list 2>&1)

@@ -12,9 +12,15 @@ REPO=/home/ubuntu/Workspace/oh-my-moda
 VER=$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1); echo "受測執行檔：$(command -v "$BIN")；$VER"
 
 # ================= D-234-01：d224_markdown_details.rs 有 ac_315_16_copy_keeps_the_source 測試，且等待新提示 =================
-T1="$REPO/oh-my-moda/crates/oh-my-moda-cli/tests/d224_markdown_details.rs"
+CLI=oh-my-moda/crates/oh-my-moda-cli/tests
+T1="$REPO/$CLI/it/d224_markdown_details.rs"   # D-305（PR #897）移到 tests/it/
+# 修正前就有 wait_for("輸入編號後")，只比字串分不出差異：要求以次數等待新提示
+p() { grep -q 'wait_for_count(&tui, "輸入編號後"' "$1"; }
+CTL=$(mktemp -d "$SB/D-234-ctl.XXXXXX")
+git -C "$REPO" show "de2d9ca9e^:$CLI/d224_markdown_details.rs" > "$CTL/old.rs" 2>/dev/null
+[ -s "$CTL/old.rs" ] && ! p "$CTL/old.rs" && ok "D-234-01c" "對照：修正前版本（de2d9ca9e^）判定不通過" || ng "D-234-01c" "對照失效"
 if [ -f "$T1" ] && grep -q 'ac_315_16_copy_keeps_the_source' "$T1"; then
-  if grep -q '輸入編號後\|輸入.*編號\|寫入檔案\|累計次數\|第 N 次\|count.*提示\|提示.*次數\|新的提示' "$T1" 2>/dev/null; then
+  if p "$T1"; then
     ok "D-234-01" "d224_markdown_details.rs 有 ac_315_16_copy_keeps_the_source 測試，且等待新提示"
   else
     ng "D-234-01" "d224_markdown_details.rs 有測試但未找到等待新提示的邏輯"

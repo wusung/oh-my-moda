@@ -16,7 +16,7 @@ cat > "$ROOT/drive.py" <<'PY'
 import concurrent.futures as cf, fcntl, http.server, json, os, pty, re, secrets, select, signal, struct, subprocess, sys, termios, threading, time
 ROOT, BIN = os.environ["D105_ROOT"], os.environ["D105_BIN"]
 KEY = "d105-" + secrets.token_hex(12); SCEN = {}; REQS = {}; LOCK = threading.Lock(); THINK = "D105THINK-marker"
-MENU = r"1\. Yes\s*\n\s*(?:❯\s*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：[y/n]）；窄終端仍為 [y/n] 文字詢問
+MENU = r"1\.\s*Yes\b(?:(?!1\.\s*Yes\b)[\s\S]){0,400}?\d\.\s*No\b"    # SA-355：核准選單；項數依工具而異（REQ-316 FR-316-08）；窄終端仍為 [y/n] 文字詢問
 
 def sse(events):
     return b"".join(("event: %s\ndata: %s\n\n" % (e, json.dumps(dict(d, type=e)))).encode() for e, d in events)
@@ -65,14 +65,21 @@ class H(http.server.BaseHTTPRequestHandler):
             if st != 200:
                 self.send_response(st); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(body))); self.end_headers(); self.wfile.write(body); self.close_connection = True; return
             self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers(); self.wfile.write(body); self.close_connection = True; return
-        blk, stop = ({"type": "tool_use", "id": "toolu_0", "name": next((t["name"] for t in req.get("tools") or [] if (t.get("name") or "").lower() == "bash"), "bash"), "input": {"command": "touch m1", "description": "d105"}}, "tool_use") if not trs else ({"type": "text", "text": "D105-DONE"}, "end_turn")
+        # REQ-289 FR-289-05 e：工作目錄內的 touch 直接放行、不送分類器；sh -c 才送分類器
+        blk, stop = ({"type": "tool_use", "id": "toolu_0", "name": next((t["name"] for t in req.get("tools") or [] if (t.get("name") or "").lower() == "bash"), "bash"), "input": {"command": "sh -c 'touch m1'", "description": "d105"}}, "tool_use") if not trs else ({"type": "text", "text": "D105-DONE"}, "end_turn")
+        # 請求帶 thinking 時，比照 Messages API 在回應前附 thinking 區塊（續回合才能照 AC-180-20 繼續帶 thinking）
+        think = [{"type": "thinking", "thinking": "d105 main", "signature": "qa-sig"}] if "thinking" in req else []
         if not req.get("stream"):
-            return self._json({"id": "m", "type": "message", "role": "assistant", "model": model, "content": [blk], "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+            return self._json({"id": "m", "type": "message", "role": "assistant", "model": model, "content": think + [blk], "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
         self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers()
         if blk["type"] == "text": st0, de = {"type": "text", "text": ""}, {"type": "text_delta", "text": blk["text"]}
         else: st0, de = dict(blk, input={}), {"type": "input_json_delta", "partial_json": json.dumps(blk["input"])}
-        self.wfile.write(sse([("message_start", {"message": {"id": "m", "type": "message", "role": "assistant", "model": model, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}}),
-                              ("content_block_start", {"index": 0, "content_block": st0}), ("content_block_delta", {"index": 0, "delta": de}), ("content_block_stop", {"index": 0}),
+        i = len(think)
+        th = [("content_block_start", {"index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}),
+              ("content_block_delta", {"index": 0, "delta": {"type": "thinking_delta", "thinking": "d105 main"}}),
+              ("content_block_delta", {"index": 0, "delta": {"type": "signature_delta", "signature": "qa-sig"}}), ("content_block_stop", {"index": 0})] if think else []
+        self.wfile.write(sse([("message_start", {"message": {"id": "m", "type": "message", "role": "assistant", "model": model, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}})] + th +
+                             [("content_block_start", {"index": i, "content_block": st0}), ("content_block_delta", {"index": i, "delta": de}), ("content_block_stop", {"index": i}),
                               ("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}}), ("message_stop", {})]))
         self.close_connection = True
 
@@ -98,7 +105,7 @@ def tty(argv, env, cwd, answers):
             elif ("[y/n]" in seg or re.search(MENU, seg)) and time.time() - quiet > 0.4:
                 a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf)
                 if "[y/n]" in seg: os.write(m, a.encode()); time.sleep(0.2); os.write(m, b"\r")
-                else: os.write(m, b"2" if a == "n" else b"1")   # 選單：數字鍵即回答，不送 Enter（選 No 會中斷回合）
+                else: os.write(m, re.findall(r"(\d)\.\s*No\b", seg)[-1].encode() if a == "n" else b"1")   # 選單：數字鍵即回答，不送 Enter（選 No 會中斷回合）
             elif time.time() - quiet > 8: break
     finally:
         try: os.killpg(p.pid, signal.SIGKILL)

@@ -1,4 +1,5 @@
 **Task ID:** SA-242
+**暫停：** lead 撤回（2026-12-31）：f6b02cfa8 重跑未重現產品缺陷，見 docs/qa/REGRESS-summary-20261231.md；不開修正 swe。
 **來源：** 任務分支 `SA-242-swe-20261319` 的 PR #120 CI FAIL（run 49176195658）（head 33fe9c3b483e3a53fe2988d5aaa645f9edce4005），PR https://github.com/wusung/oh-my-moda/pull/120
 **失敗項目**：CI FAIL（run 49176195658）（合入 main 前擋下，PR 未合併）
 

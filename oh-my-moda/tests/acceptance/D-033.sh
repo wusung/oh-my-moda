@@ -56,10 +56,11 @@ trap '[ -n "$SPID" ] && kill "$SPID" 2>/dev/null; kill "$STP" 2>/dev/null; rm -r
 for _ in $(seq 1 50); do [ -s "$W/port" ] && break; sleep 0.1; done; U="http://127.0.0.1:$(cat "$W/port")"
 
 # 背景並行：#1 critique（SA-067 情境：設定 autoMode.allow=[bash:any]）、#3 主對話串流
-cat >"$W/p1/.claude/settings.json" <<'EOF'
+# REQ-067 FR-067-07（D-191）：專案層 autoMode 不採用，規則寫在假 HOME 的使用者層
+mkdir -p "$W/h1/.ommd" "$W/h3"
+cat >"$W/h1/.ommd/settings.json" <<'EOF'
 { "autoMode": { "allow": [ { "label": "bash:any", "description": "允許任何 bash", "tool": "bash", "pattern": "*" } ] } }
 EOF
-mkdir -p "$W/h1" "$W/h3"
 ( cd "$W/p1" && t0=$(now) && { HOME="$W/h1" OMMD_BASE_URL="$U/slow" timeout 120 "$BIN" auto-mode critique </dev/null >"$W/c.out" 2>"$W/c.err"; echo "$? $(( $(now)-t0 ))" >"$W/c.rc"; } ) & J1=$!
 ( cd "$W/p3" && t0=$(now) && { HOME="$W/h3" OMMD_BASE_URL="$U/drip" timeout 120 "$BIN" -p --output-format stream-json --include-partial-messages "D-033 stream" </dev/null >"$W/s.out" 2>"$W/s.err"; echo "$? $(( $(now)-t0 ))" >"$W/s.rc"; } ) & J3=$!
 
@@ -70,7 +71,7 @@ socat TCP-LISTEN:$PORT,bind=127.0.0.1,reuseaddr,fork SYSTEM:'sleep 120' >/dev/nu
 SPID=$!; sleep 1
 a2=""; a2ok=1
 for mode in print critique; do
-  [ $mode = critique ] && cat >"$W/proj/.claude/settings.json" <<'EOF'
+  [ $mode = critique ] && mkdir -p "$W/home/.ommd" && cat >"$W/home/.ommd/settings.json" <<'EOF'
 { "autoMode": { "allow": [ { "label": "bash:any", "description": "允許任何 bash", "tool": "bash", "pattern": "*" } ] } }
 EOF
   t0=$(now)
@@ -83,7 +84,7 @@ EOF
   a2="$a2 [$mode rc=$rc ${el}s：$msg]"
   if [ $rc -eq 0 ] || [ $rc -eq 124 ] || [ $el -lt 4 ] || [ $el -gt 30 ] || ! grep -q 'read timeout' "$W/n.err"; then a2ok=0; cat "$W/n.out" "$W/n.err" | head -5; fi
 done
-kill "$SPID" 2>/dev/null; SPID=""; rm -f "$W/proj/.claude/settings.json"
+kill "$SPID" 2>/dev/null; SPID=""; rm -f "$W/home/.ommd/settings.json"
 [ $a2ok = 1 ] && ok 2 "假後端不回應，read_timeout=5s 後明確失敗：$a2" || ng 2 "預期 5s 後以 read timeout 錯誤結束：$a2"
 
 # AC-1 模型回應超過 30 秒時，`ommd auto-mode critique` 能取得回饋
