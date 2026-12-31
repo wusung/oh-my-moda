@@ -1,29 +1,44 @@
 **Task ID:** D-098
-**PR:** #1066 https://github.com/wusung/oh-my-moda/pull/1066
-**分支：** D-098-swe-20262722
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-098-swe-20262722
-**Head：** 8bbba9d87a180f523e72a45818fc1a93000f29cd
-**標題：** MCP 事件訂閱的傳輸層：推送、輪詢與斷線接續
-**開立：** task_pr.py 2026-12-31 10:56:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1075 https://github.com/wusung/oh-my-moda/pull/1075
+**分支：** D-098-swe-20262743
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-098-swe-20262743
+**Head：** 089ba7d63ed5af70df70deec27d26f5995426635
+**標題：** McpEvents 可訂閱 MCP 伺服器事件，經使用者核准後送回主對話
+**開立：** task_pr.py 2026-12-31 13:44:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-098 第 2 張 PR：MCP 事件訂閱的傳輸層（REQ-261 FR-261-07）。只在 `oh-my-moda-mcp` 加入 `McpClient::subscribe_event`，本 PR 還沒有產品程式呼叫它，使用者看不到變化；第 3 張 PR 才由 `McpEvents` 工具使用。
+模型現在可以用 `McpEvents` 訂閱 MCP 伺服器的事件。每次訂閱都由使用者核准，事件到達後送回主對話並觸發一次回應。先前開啟開關就自動把伺服器通知印到 stderr 的行為已移除。
 
-- 傳遞方式：伺服器支援 `push` 時用 `events/stream`（stdio 與 HTTP），否則用 `events/poll`；都沒有就停止並說明原因。
-- 訂閱回傳的內容：`Active`（整個訂閱只送一次）、`Event`、`Gap`（伺服器略過了事件）、`Error`（單次失敗，訂閱仍有效）、`Stopped`（結束與原因）。重複的事件不再送出。
-- 中斷後從最後的位置接續，間隔 1、2、4、8、16、30 秒。連續 5 次沒有得到確認就停止。HTTP 超過心跳間隔的 3 倍沒有訊息時視為斷線。
-- 伺服器拒絕或終止訂閱時停止，不重試。HTTP 回 `-32020`（參數標頭不符）時重新列出事件並再訂閱一次。
-- 丟棄接收端就是取消：stdio 送 `notifications/cancelled`，HTTP 關閉連線。訂閱只持有連線的 `Weak`，不會讓連線一直存在；stdio 讀取迴圈不等待訂閱端，工具呼叫不受影響。
-- HTTP 的 `events/poll`、`events/stream` 帶 `Mcp-Name` 與 `Mcp-Param-*`；`events/list` 中 `x-mcp-header` 標註不合規格的事件不列出。
+依據：REQ-261 FR-261-04～06、FR-261-08，AC-261-02～04。這是 D-098 的第 3 張 PR，前兩張（#1051、#1066）是列出事件與訂閱的傳輸層。
 
-不在本 PR：`McpEvents` 的訂閱、核准與通知（第 3 張 PR），`/tasks` 停止（第 4 張 PR）。
+## 不相容變更
 
-測試（GitHub Actions，commit `02a8a6573`）：
-- oh-my-moda-mcp `d098_` 32 項通過（run 52882345646）。前一個 commit `87f32a6d6` 有 1 項失敗（run 52881859800）：連線釋放時串流沒有立刻關閉，是產品缺陷，已在 `02a8a6573` 修正。
-- oh-my-moda-mcp `--lib` 74 項通過（run 52882591684）
-- oh-my-moda-mcp 全部整合測試 187 項通過（run 52882769026）
-- oh-my-moda-cli `d098_` 5 項通過（run 52883123819）
+開啟 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS`（或舊鍵 `mcpEventSubscriptions`）後，不再自動印出 `notifications/message` 與 `notifications/resources/updated`，讀取資源後也不再自動送 `resources/subscribe`。
+
+## 行為
+
+- 核准畫面顯示事件、伺服器、說明與完整參數。`permissions.allow`、hook 與 auto 模式都不能代替使用者核准。
+- 一律拒絕：子代理、`bypassPermissions`、沒有人可回答（`dontAsk`、`--permission-prompts none`、stdin 不是終端）、`permissions.deny` 擋下整個伺服器。
+- 核准後立刻回傳訂閱 id，不等伺服器；失敗與停止原因由之後的通知告知。
+- 畫面只顯示一行摘要。事件內容放在 `<task-notification>` 內，註明是伺服器的資料而不是指示，並跳脫 `&<>@`。
+- 每則通知最多 50 個事件，單一事件超過 10,000 字元會截斷。
+- 切換會話、`timeout_ms` 到期或伺服器結束時停止訂閱。
+
+## 已知限制
+
+會話中改變權限模式或規則不會停止既有訂閱，`/tasks` 也還不能停止訂閱；這兩項在下一張 PR。
+
+## 測試
+
+Commit `089ba7d63`：
+
+- oh-my-moda-cli `d097_`：5 項通過（run 52908230185）
+- oh-my-moda-cli `d252_`：9 項通過（run 52908551014）
+- oh-my-moda-cli `d098_`：12 項通過（run 52908857308）
+- oh-my-moda-agent `--lib`：1597 項通過（run 52909163126）
+- oh-my-moda-agent `subagent`：52 項通過（run 52909458976）
+- oh-my-moda-mcp `d087_`：11 項通過（run 52909705831）
+
+`d252_resize` 原本用自動印出的事件製造背景輸出，改以 40 台連線失敗的伺服器產生，檢查內容不變。`mcp_events_sink_test.rs` 隨被移除的功能刪除。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1066 45dfb7e8c3c30ea616041aa8631ba6fd8b584ab4（pr_merge.py）
