@@ -36,6 +36,7 @@ FR-007-04: 系統必須適當處理 skill 執行錯誤並提供有意義的錯�
 - AC-007-STACK-02：同一行 `/s1 /s2 123`，互動送出兩段、`-p` 只送 s1 且引數為 `/s2 123`。
 - 待決：疊加的各技能 `allowed-tools`／`model` 等 frontmatter 如何合併，CC 未實測；預設：`allowed-tools` 聯集，`model`／`effort` 取第一個。
 - **PM 裁決（2026-12-31，取代上列預設的 `allowed-tools` 部分）：** 疊加後的權限不得比任一技能單獨執行時更寬。免詢問只適用於每個疊加技能的 `allowed-tools` 都涵蓋的呼叫（交集，未列視為空）；`disallowed-tools` 取聯集；`model`／`effort` 取第一個。sa 補測 CC，若不同再裁。
+  - **sa 補測（CC 2.1.358，互動、`--permission-mode default`）：CC 是聯集，與本裁決（交集）不同，待 PM 再裁。** 技能 `at` 只列 `Bash(touch:*)`、`mk` 只列 `Bash(mkdir:*)`、`none` 未列。`/at /none`、`/none /at` 的 `touch` 免詢問；`/at /mk`、`/mk /at` 的 `touch` 與 `mkdir` 都免詢問。對照：無技能、`/none`、`/mk`（跑 `touch`）都詢問。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-424/out/cc-allowed.txt`（探針 `probe-allowed.py`）。
 
 # 非功能需求
 NFR-007-01: skill 載入和執行不應該顯著增加延遲
