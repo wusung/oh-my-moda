@@ -108,7 +108,7 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 **AC-250-03-03**：`old_string` 不存在 → 明確錯誤，檔案內容不變。
 **AC-250-03-04**（D-338）：模型直接 `Edit` 沒讀過的既有檔案（須先讀的模型）→ 錯誤、內容不變。對照：先 `Read`，或先以 Bash `cat <檔>` 看過 → 成功；`cat <檔> | head` → 仍是錯誤。
 **OQ-D338（PM）**：非 Claude 模型是否一律要求先讀？建議要求：官方只放寬「較新」的 Claude 模型，其他模型沒有依據。**PM 裁決（2026-12-31）：** 照建議，非 Claude 模型一律要求先讀。
-**D-338 補充裁決（PM 2026-12-31）：** (1) `cat a && cat b` 算讀過兩檔（仍不含管線與重導向）。(2) 超過讀取上限的大檔，給明確 `offset`／`limit` 的讀取算完整，`NotebookEdit` 同。(3) Sonnet 4.x 與 `moda-*` 別名要求先讀。(4) 第一版 `@檔案` 與自動載入的指示檔不算讀過；CC 行為由 sa 查證，不同時重裁。
+**D-338 補充裁決（PM 2026-12-31）：** (1) `cat a && cat b` 算讀過兩檔（仍不含管線與重導向）。(2) 超過讀取上限的大檔，給明確 `offset`／`limit` 的讀取算完整，`NotebookEdit` 同。(3) Sonnet 4.x 與 `moda-*` 別名要求先讀。(4) `@檔案` 附帶的內容算讀過，與 CC 一致（PM 2026-12-31 依 sa 實測 105ad9db5 重裁）；內容被截斷時依 (2) 的完整性標準。自動載入的指示檔不算讀過。驗收：`@t.txt` 後直接 `Edit` 成功；`CLAUDE.md` 自動載入後直接 `Edit` 被拒。
   - 查證（sa，CC 2.1.358、claude-sonnet-4-5、`-p`，`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/read.txt`）：`CLAUDE.md` 自動載入後直接 `Edit`／`Write` 被拒（`File has not been read yet`），與裁決一致。**`@t.txt` 後直接 `Edit`、`Write` 成功，與第 (4) 點「`@檔案` 不算讀過」不同，待 PM 重裁。** 互動模式與其他模型未測。
 
 ### 5.4 Bash — timeout／run_in_background／description（對齊 TOOLS-PARITY #4）
