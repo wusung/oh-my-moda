@@ -226,6 +226,8 @@ pub struct AnthropicModel {
     default_thinking_budget: Option<u32>,
     /// D-105：一律不送 `thinking`，也不看 `MAX_THINKING_TOKENS`（權限分類器）。
     omit_thinking: bool,
+    /// 歷史可能來自其他供應商，送出前整理工具呼叫 id（REQ-323）。
+    portable_tool_ids: bool,
 }
 
 /// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
@@ -263,6 +265,7 @@ impl AnthropicModel {
             fixed_max_tokens: None,
             default_thinking_budget: None,
             omit_thinking: false,
+            portable_tool_ids: false,
         }
     }
 
@@ -270,6 +273,14 @@ impl AnthropicModel {
     /// 解析器回錯時請求失敗，不改用其他金鑰（D-113）。
     pub fn with_key_resolver(mut self, resolver: KeyResolver) -> Self {
         self.key_resolver = Some(resolver);
+        self
+    }
+
+    /// REQ-323：為 `true` 時，送出請求前把訊息中 `tool_use.id` 與
+    /// `tool_result.tool_use_id` 換成只含英數、`_`、`-` 的寫法，讓歷史
+    /// 可安全送回 moda。
+    pub fn with_portable_tool_ids(mut self, on: bool) -> Self {
+        self.portable_tool_ids = on;
         self
     }
 
@@ -412,7 +423,10 @@ impl Model for AnthropicModel {
             Some(default) => fixed_default_max_tokens(default),
             None => resolve_max_tokens(&self.client, &self.endpoint, Some(&api_key), &self.model).await,
         };
-        let (system, messages) = translate_prompt(prompt);
+        let (system, mut messages) = translate_prompt(prompt);
+        if self.portable_tool_ids {
+            crate::tool_call_id::make_portable(&mut messages);
+        }
         let mut payload = serde_json::json!({
             "model": self.model,
             "max_tokens": max_tokens,

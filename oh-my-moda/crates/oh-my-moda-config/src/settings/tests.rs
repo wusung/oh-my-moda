@@ -670,7 +670,7 @@ fn fail_closed_parse_failure_yields_no_allow_effect() {
 
 // ===== REQ-175：模型選擇治理測試 =====
 
-use crate::model_policy::{filter_fallback_chain, MatchMode, ModelPolicy};
+use crate::model_policy::{MatchMode, ModelPolicy};
 
 /// 隔離環境載入：可同時提供 managed 層與 file 層；OMMD_MODEL 與
 /// ANTHROPIC_DEFAULT_*_MODEL 於 load 期間清除（避免外部環境別名相等污染判定）。
@@ -905,20 +905,18 @@ fn req175_denied_default_blocked_even_without_enforce() {
 
 #[test]
 fn req175_fallback_chain_filtering() {
-    // FR-175-10：剔除清單外／被 deny 條目，回傳剩餘與剔除數
-    let p = policy(Some(vec!["a", "b"]), &[], MatchMode::Prefix, false);
-    let (kept, removed) = filter_fallback_chain(
-        &["a".to_string(), "b".to_string(), "c".to_string()],
-        &p,
-    );
+    // FR-175-10：剔除清單外／被 deny 條目，回傳剩餘與剔除數（透過 Settings::filter_fallbacks）。
+    let mut s = Settings::default();
+    s.model_policy = policy(Some(vec!["a", "b"]), &[], MatchMode::Prefix, false);
+    let (kept, removed) = s.filter_fallbacks(&["a".to_string(), "b".to_string(), "c".to_string()]);
     assert_eq!(kept, vec!["a".to_string(), "b".to_string()]);
     assert_eq!(removed, 1);
-    let (kept, removed) = filter_fallback_chain(&["x".to_string()], &p);
+    let (kept, removed) = s.filter_fallbacks(&["x".to_string()]);
     assert!(kept.is_empty());
     assert_eq!(removed, 1);
-    let denied = policy(Some(vec!["a", "b"]), &["a"], MatchMode::Prefix, false);
-    let (kept, removed) =
-        filter_fallback_chain(&["a".to_string(), "b".to_string()], &denied);
+    let mut denied = Settings::default();
+    denied.model_policy = policy(Some(vec!["a", "b"]), &["a"], MatchMode::Prefix, false);
+    let (kept, removed) = denied.filter_fallbacks(&["a".to_string(), "b".to_string()]);
     assert_eq!(kept, vec!["b".to_string()]);
     assert_eq!(removed, 1);
 }

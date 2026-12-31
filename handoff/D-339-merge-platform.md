@@ -27,3 +27,5 @@ D-339：互動模式的 `/config` 不再印出金鑰、HTTP 標頭值與網址�
 併入 main 之後只跑 `check` 與 module_lint，其餘測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1056 15831154e865380dbdfbe2e859234c178eab6595（pr_merge.py）

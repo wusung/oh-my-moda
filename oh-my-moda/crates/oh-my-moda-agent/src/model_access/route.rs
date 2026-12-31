@@ -4,6 +4,7 @@
 //! 設定）；`switch` 對話中換模型（備援、goal 評估）。
 
 use oh_my_moda_config::settings::{resolve_provider, ProviderRef, Settings};
+use oh_my_moda_model::error::endpoint_host;
 use oh_my_moda_model::traits::Model;
 use crate::model_access::unsupported::UnsupportedModel;
 use super::anthropic;
@@ -59,8 +60,9 @@ pub fn model_for(
 ///
 /// - 目標與目前模型都屬於 moda 時用 `session.with_model(<送給 moda 的名稱>)`，
 ///   保留 thinking 預算與重試設定。
-/// - 目標是自訂供應商（或名稱解析錯誤）時回 `None`：呼叫端依「model switch
-///   unsupported」記為失敗並繼續下一個，不送請求。對話中換供應商須先說明去向（FR-323-16，SA-365）。
+/// - 目標是自訂供應商時建立它的用戶端；失敗回 `None`：呼叫端記為「model switch
+///   unsupported」並繼續下一個，不送請求。送出前由呼叫端以
+///   [`destination_notice`] 說明去向（FR-323-16）。
 /// - 目前是自訂供應商、目標是 moda 時以 `anthropic(settings, …)` 重新建立。
 /// 目前模型的供應商由 `session.model_name()` 經 `route` 判斷，沒有名稱時視為 moda。
 pub fn switch(
@@ -78,6 +80,27 @@ pub fn switch(
                 Some(Arc::new(anthropic(settings, target)))
             }
         }
+        Ok(Route::Custom(target)) => match super::custom::build(settings, &target) {
+            Ok(model) => Some(Arc::new(model)),
+            Err(_) => None,
+        },
         _ => None,
     }
+}
+
+/// 從 `from` 改用 `to` 會換供應商時的說明（FR-323-16）；只含主機，不含路徑與金鑰。同一供應商回 `None`。
+pub fn destination_notice(settings: &Settings, from: &str, to: &str) -> Option<String> {
+    if !settings.changes_provider(to, from) {
+        return None;
+    }
+    let (id, url) = match route(settings, to).ok()? {
+        Route::Moda(_) => ("moda".to_string(), settings.endpoint().url),
+        Route::Custom(target) => {
+            let url = settings.providers.get(&target.provider)?.base_url.clone();
+            (target.provider, url)
+        }
+        Route::Unavailable(_) => return None,
+    };
+    let host = endpoint_host(&url);
+    Some(format!("notice: the conversation is now sent to provider '{id}' ({host})"))
 }

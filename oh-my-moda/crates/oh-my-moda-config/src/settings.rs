@@ -48,6 +48,7 @@ mod merge;
 mod model_settings;
 mod permissions_settings;
 mod policy_layers;
+mod redacted;
 mod report;
 pub use fallback::{parse_fallback_model_flag, parse_fallback_value, FallbackParse};
 pub use from_file::ParsedSettings;

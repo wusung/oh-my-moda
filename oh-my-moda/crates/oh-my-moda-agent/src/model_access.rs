@@ -15,10 +15,13 @@ use oh_my_moda_model::moda::ModaModel;
 use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
 
-mod custom;
+pub mod catalog;
+pub mod custom;
 pub mod route;
 pub mod unsupported;
-pub use route::{model_for, route, switch, Route};
+pub use catalog::{check, models};
+pub use custom::{header_validation_warnings, key_label};
+pub use route::{destination_notice, model_for, route, switch, Route};
 pub use unsupported::UnsupportedModel;
 
 fn resolver(settings: &Settings, endpoint: Endpoint, with_setup_token: bool) -> KeyResolver {
@@ -44,6 +47,7 @@ fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) ->
     let endpoint = settings.endpoint();
     AnthropicModel::new(endpoint.url.clone(), None, model)
         .with_key_resolver(resolver(settings, endpoint, with_setup_token))
+        .with_portable_tool_ids(settings.has_custom_provider())
 }
 
 /// OpenAI 相容協定（`/chat/completions`），使用指定的模型名稱（供 `model_for` 使用）。

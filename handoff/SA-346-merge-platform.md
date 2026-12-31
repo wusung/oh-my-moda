@@ -1,29 +1,62 @@
 **Task ID:** SA-346
-**PR:** #1052 https://github.com/wusung/oh-my-moda/pull/1052
-**分支：** SA-346-swe-20262699
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262699
-**Head：** 6363ad7791a6c5385373686a7f8f6d2aeb7c5578
-**標題：** UserPromptSubmit hook：訊息送給模型前可擋下、附加內容或命名會話
-**開立：** task_pr.py 2026-12-31 02:04:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1058 https://github.com/wusung/oh-my-moda/pull/1058
+**分支：** SA-346-swe-20262717
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717
+**Head：** 485f5ec3d94c811d140a018c7837adf5db509819
+**標題：** PermissionRequest hook：代替使用者回答權限詢問
+**開立：** task_pr.py 2026-12-31 09:45:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-346 第 2 批：支援 `UserPromptSubmit` hook（REQ-309）。使用者的訊息送給模型之前執行，互動模式、`-p`、stream-json 輸入、工作中排入的訊息與遠端控制都適用。
+**Task ID:** SA-346（REQ-309 FR-309-13、14、16；AC-309-09）
+**分支：** SA-346-swe-20262717
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-346-swe-20262717.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-346-verify-fail.md
 
-行為變更：
-- hook 可以擋下訊息（`decision: "block"` 或 exit 2）、停止（`continue: false`）、附加內容（`additionalContext` 或純文字 stdout）、命名會話（`sessionTitle`）。
-- 先前設定的 `UserPromptSubmit` hook 只會得到「不支援」警告，現在會實際執行。逾時或失敗預設放行；用來把關時要設 `onFailure: "block"`。
-- `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
+## 結果
 
-與 Claude Code 的差異：`continue: false` 不保留原文；`/goal` 被擋下時不設定目標；工作中排入的技能在取出時才檢查。
+ommd 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，先執行 `PermissionRequest` hook。hook 可以核准、拒絕，或改寫參數後核准。
 
-測試（GitHub Actions；未註明 crate 者為 oh-my-moda-cli）：
-- `sa346_` 79 項通過（run 52802965333，commit `564b05215`）。前一次在 `8f881b89e` 有 1 項失敗（run 52801771144），原因是測試預期寫錯。
-- commit `cef7fd667`（只改一行測試斷言）：`d201_` 9 項（run 52804381012）、`sa348_` 60 項（run 52804677938）、`sa335_` 10 項（run 52805008969）、`--lib` 305 項（run 52806091055）、oh-my-moda-config `--lib` 1227 項（run 52805342969）、oh-my-moda-agent `--lib` 1381 項（run 52805755413）通過。`d201_` 前一次在 `564b05215` 有 1 項失敗（run 52803565483），原因是 `ommd hooks` 的事件清單斷言沒有更新。
-- 較早的 commit `7ff513a82`：`d198_` 26 項（run 52786003101）、`d217_` 13 項（run 52786368468）通過。
-- `input_queue` 等 bin 之外的單元測試含在 `--lib`；`src/interactive/` 的單元測試由 PR 的完整 CI 執行。
+- 互動模式中詢問畫面與 hook 同時進行，先決定的生效。hook 先決定時關閉詢問畫面；使用者先回答時終止 hook。
+- 任一個 `deny` 立即拒絕；否則全部完成後有 `allow` 就核准。
+- `interrupt: true` 結束回合：不再請求模型，其餘工具不執行，`-p` 結束碼 1。
+- 改寫後的參數會重新檢查規則與格式；符合 ask 規則時由使用者回答。
+- 關鍵路徑刪除、每次都要確認的刪除或覆寫，只有使用者能核准，hook 的 `allow` 無效並警告。
+- `updatedPermissions`（FR-309-15）留到下一張 PR，目前警告並忽略。
 
-`docs/usage.md` 已更新。
+## 上次審查與 CI 失敗的原因
+
+hook 的比對與輸入直接用 ommd 的工具名稱 `bash`，`matcher: "Bash"` 永遠不符合，造成 17 項整合測試失敗。已改用 `claude_tool_name` 換成 Claude Code 的名稱。
+
+同時依 AC-309-09（2026-12-31 訂正）處理結束碼：exit 2 不算失敗，輸出的 `allow` 有效，`onFailure: "block"` 也不影響它；exit 1 等其他非 0 結束碼是失敗，設了 `onFailure: "block"` 時拒絕。
+
+lint 失敗（函式超過 100 行）已修正。
+
+## 位置
+
+- 判定：`oh-my-moda-hooks/src/hook/permission_request.rs`
+- 與詢問同時執行、改寫參數：`oh-my-moda-agent/src/loop_/permission_request.rs`
+- 關閉單一詢問：`oh-my-moda-ui/src/stdin_gate/cancel.rs`
+- 使用說明：`docs/usage.md`「代替使用者回答權限詢問：`PermissionRequest`」；筆記：`docs/notes/swe/SA-346.md`
+
+## 測試
+
+GitHub Actions（quick-test）：
+
+| 範圍 | 結果 | commit | run |
+|---|---|---|---|
+| oh-my-moda-cli `sa346_` | 100 passed | 655b12941 | 52880016953 |
+| oh-my-moda-hooks `--lib` | 204 passed | a165262ff | 52877536994 |
+| oh-my-moda-agent `--lib` | 1468 passed | a165262ff | 52877738085 |
+| oh-my-moda-ui `--lib` | 通過 | a165262ff | 52878025433 |
+| oh-my-moda-cli `d196_` | 49 passed | a165262ff | 52878175438 |
+| oh-my-moda-cli `d217_` | 13 passed | a165262ff | 52878476816 |
+| oh-my-moda-cli `sa171_` | 7 passed | a165262ff | 52878756750 |
+| oh-my-moda-cli `d201_` | 9 passed | a165262ff | 52879010214 |
+
+`sa346_` 在 a165262ff 有 1 項失敗（run 52877156684）：測試把訊息中的工具名稱寫成 `bash`，實際是 `Bash`。655b12941 只改測試這一行。
+
+併入 main 之後另跑過編譯檢查與 module_lint；上列測試在併入之前執行，完整測試以本 PR 的 CI 為準。
+
+**純文件：** 否
+**大量刪除：** 否
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1052 8c9c0deb4baf0cf722c8309bd61bfc76f8db6fe6（pr_merge.py）

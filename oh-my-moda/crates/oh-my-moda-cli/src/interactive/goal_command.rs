@@ -6,10 +6,9 @@
 use oh_my_moda_agent::Agent;
 use oh_my_moda_agent::goal::transcript::{self, GoalEvent};
 use oh_my_moda_agent::goal::{
-    drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
+    self, drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
     GOAL_MAX_CONDITION_CHARS,
 };
-use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_cli::{bottom_bar, input_queue, render, statusline};
 
 /// `/goal` 的參數是否為清除目標。
@@ -37,34 +36,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
     let rest = input["/goal".len()..].trim();
 
     if rest.is_empty() {
-        match goal_state(&guard.goal) {
-            Some(g) => {
-                println!("Goal: {}", g.condition);
-                println!("Status: {:?}", g.status);
-                println!(
-                    "Elapsed: {}s",
-                    elapsed_seconds(g.started_at)
-                );
-                println!("Rounds: {}", g.rounds);
-                println!("Tokens: {}", g.tokens);
-                if let Some(r) = &g.last_reason {
-                    println!("Last reason: {}", for_stdout(r));
-                }
-                if let Some(o) = &g.outcome {
-                    println!(
-                        "Outcome: {:?} after {} rounds ({}s){}",
-                        o.status,
-                        o.rounds,
-                        o.elapsed_seconds,
-                        o.reason
-                            .as_deref()
-                            .map(|r| format!(" — {}", for_stdout(r)))
-                            .unwrap_or_default()
-                    );
-                }
-            }
-            None => println!("No goal set."),
-        }
+        println!("{}", goal::goal_show_text(&guard.goal));
         return None;
     }
 

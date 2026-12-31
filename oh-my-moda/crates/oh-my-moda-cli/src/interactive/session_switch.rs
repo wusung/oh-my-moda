@@ -148,11 +148,11 @@ impl Switch<'_> {
         let store = SessionStore::with_default_dir();
         let id = Uuid::new_v4();
         // OQ-6：新會話（/clear 產生）沿用原會話的代理欄位，代理仍在使用中。
-        let (original_agent, original_agent_prompt, original_agent_model) =
+        let (original_agent, original_agent_prompt, original_agent_model, original_agent_provider) =
             self.current.id.and_then(|old| {
                 // 唯讀讀取：/clear 只是取得舊會話的代理欄位，不代表使用舊會話（不累計 runs）。
                 store.read_existing(&old).ok().flatten().map(|r| {
-                    (r.agent, r.agent_prompt, r.agent_model)
+                    (r.agent, r.agent_prompt, r.agent_model, r.agent_provider)
                 })
             }).unwrap_or_default();
         let named = store.load_or_create(id).and_then(|_| match (&self.current.id, old_name) {
@@ -170,6 +170,7 @@ impl Switch<'_> {
                 agent,
                 original_agent_prompt.as_deref(),
                 original_agent_model.as_deref(),
+                original_agent_provider.clone(),
             );
         }
         if named.is_err() {

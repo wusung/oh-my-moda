@@ -37,3 +37,5 @@ d6696167d D-336: swe-20262715 第 1 個 commit 修正（修正 lead 審查 5 點
 **派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-336-swe-20262720.md
 **退回檔：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-336-verify-fail.md
 **原 PR：** #1053 https://github.com/wusung/oh-my-moda/pull/1053（同一張 PR 更新、重新 review）
+
+**已合入：** PR #1053 0f5ed344685345feb764668dda07c1ac80e929f4（pr_merge.py）
