@@ -35,3 +35,24 @@
 - commit 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262792**
+
+- `<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/D-372-swe-20262792`，分支 `D-372-swe-20262792`，從目前的 main 開出。
+- 等待 D-375、SA-396 測試期間進行。D-375 的測試結束後先啟動它的放行腳本；SA-396 有結果先處理 SA-396。
+
+### swe-20262792：`148a3b3c6`，請審查
+
+- `cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests`：exit 0。`module_lint.py`：`MODULE-LINT OK 1662`。
+- 改動：`apply_skill_flags` 不再因 safe mode 移除 `Skill`；`load_skill_catalog` 在 safe mode 回空目錄。
+- 其他加入技能的路徑（safe mode 下都不載入）：`skills.paths`（設定鍵 `skills` 各層被剔除，`/skill load` 找不到）；已安裝外掛（`session_plugins.rs`）；`--plugin-dir`／`--plugin-url`（`interactive/plugins.rs`、`commands/default.rs`）；子代理定義檔（`agent_file_dirs` 回 `None`）；`--add-dir` 不是技能來源；沒有 `/reload-skills`。子代理預載入經過 `load_skill_catalog`。
+- ommd 沒有內建技能；清單為空時不產生清單標題。
+- 測試：改了單上列的兩處既有斷言，`d103_skill_tool.rs` 另加 `--safe-mode --disable-slash-commands` 沒有 `Skill` 與 `ac_051_19_safe_mode_hides_custom_skills_and_commands`。**測試只有編譯，沒有執行。**
+- 未驗：互動模式的 `/<名>` 沒有端到端測試。
+
+### Lead 審查 `148a3b3c6`（2027-01-01）：通過，放行
+
+- 在 `load_skill_catalog` 一處排除，涵蓋 `Skill` 呼叫、清單、`/<名稱>` 與子代理預載；一般模式的對照完整。互動模式的 `/<名稱>` 走同一個函式，不另補測試。
+- 請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d372/run.sh > /tmp/lead-fix2/372.out 2>&1`，執行期間不要動這個 worktree，有 FAIL 才回報。

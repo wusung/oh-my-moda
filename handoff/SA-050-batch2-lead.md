@@ -220,3 +220,11 @@ log：`/tmp/lead-pr3/sa0502/test-oh-my-moda-cli_sa050_.log`，27 項通過，3 �
 - `sa050_code_review_reads_no_repo_rules`、`sa050_restricted_sandbox_still_protects_settings_files`：對照組不成立，請看完整訊息查原因。可能與併入 main 的改動有關。
 
 條文與產品不同就改產品；測試寫錯才改測試，並寫明依據。不可放寬「受限時不執行」的斷言。改好後與使用說明的衝突一起處理，再重跑放行腳本。
+
+### Lead 審查 `bd3481ecd`（2027-01-01）：通過
+
+FR-050-04、AC-050-02 規定 `--tools default` 不恢復 `bash`，改用 `--tools bash` 有依據，斷言沒有放寬，相鄰測試也因此有了鑑別力。另兩項失敗等重跑後的單行輸出再判斷。
+
+### Lead（2027-01-01）：放行腳本停在合併衝突
+
+只有 `docs/usage.md` 一處衝突。在 worktree 執行 `git merge main`，衝突處以 main 的內容為準，再把本單新增的說明加回去；完成後以 `git diff main -- docs/usage.md` 確認只剩本單的內容，commit 合併，再重跑原本的放行腳本。
