@@ -95,3 +95,20 @@
 5. `!` 命令的執行位置由 lead 另查，不影響本單；若你發現它走 `BashTool`，補一項測試即可。
 
 `bash/pipes.rs`、`spawn_background.rs`、`hook.rs` 與 D-188 第 2 張、D-405 C2、D-429 可能相鄰，後合入者解衝突。送審時註明哪些測試還沒有結果。
+
+### 範圍更正（PM 裁決，2027-01-01；依 REQ-412 末節實測 `011eb6c85`）
+
+環境變數表改為下列，取代定案第 1 點；提示行移除範圍不變：
+
+| 子行程 | `CLAUDECODE=1` | `CLAUDE_CODE_CHILD_SESSION=1` |
+|---|---|---|
+| Bash（前景、背景、沙箱、scope）、command hook | 是 | 是 |
+| 技能內嵌命令 | 是 | 是 |
+| statusLine（`cli/src/statusline/exec.rs` 約 50） | 是 | 是 |
+| stdio MCP（`mcp/src/connection.rs` 約 70） | 是 | 否 |
+| `!` 命令 | 由 SA-350 做，本單不做 | 同左 |
+| git 與表中其他各列 | 否 | 否 |
+
+- stdio MCP 要能只設一個變數，請把設定函式拆成兩種，不要在呼叫端寫字串。
+- 伺服器設定自己的 `env` 也寫了 `CLAUDECODE` 時，CC 沒測；取固定 `1`，寫進筆記。
+- 測試補 statusLine 兩個變數、stdio MCP 只有一個、git 都沒有（對照）。

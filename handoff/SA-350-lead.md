@@ -108,3 +108,13 @@ PR1：`user_shell.rs`、送模型格式、單元測試（無使用者可見行�
 6. 開工前由 triage 重核行號與 #1108 狀態。
 
 「要問 sa」各項由 lead 轉 sa。PR 2 要等到 `--tools`／`--disallowedTools` 排除 Bash 與 `--restricted` 的答案；PR 1 不受影響。
+
+### 補充（2027-01-01）
+
+sa 已測：CC 的 `!` 子行程帶 `CLAUDECODE=1` 與 `CLAUDE_CODE_CHILD_SESSION=1`（REQ-412 末節）。由本單 PR 1 呼叫 SA-444 的設定函式，並加測試。
+
+### PR 2 擋點解除（sa 實測，2027-01-01）
+
+CC 2.1.358 在 `--tools Read`、`--tools ""`、`--disallowedTools Bash`、`--restricted`、`permissions.deny` 含 `Bash` 下，`!` 一律可用並實際執行；只有模型的工具清單沒有 Bash。本單照 CC：這些設定都不限制 `!`。測試各加一例，對照為同設定下模型呼叫 Bash 不執行。`docs/usage.md` 寫明：這些設定只限制模型，不限制使用者自己輸入的 `!`。
+
+因此更要守住第 1 節的來源判定：只有使用者在鍵盤輸入的才能執行。

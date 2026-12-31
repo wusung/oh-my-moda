@@ -8,3 +8,5 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-401` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+**暫停：** 失敗項是已知偶發的 `d095_worktree_permissions::l3_actions_in_every_mode`，與本任務無關。swe-20262792 已併入 main（8f4f6e608），正由放行腳本重推，不需另開修正 swe（lead，2027-01-01）。
