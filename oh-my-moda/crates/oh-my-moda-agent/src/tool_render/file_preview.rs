@@ -49,7 +49,7 @@ impl FilePreview {
         Self::capture(tool, &target.map_or_else(|| args.clone(), |t| t.opened_args(args)))
     }
 
-    pub(super) fn capture(tool: &str, args: &Value) -> Option<Self> {
+    pub(crate) fn capture(tool: &str, args: &Value) -> Option<Self> {
         let text = |key: &str| args.get(key).and_then(Value::as_str);
         let raw = text("path").filter(|path| !path.is_empty())?;
         let path = Path::new(raw);
@@ -70,6 +70,22 @@ impl FilePreview {
             }
         };
         Some(Self { path: visible_inline(&shown_path(raw)), content })
+    }
+
+    /// 增刪行數（不送模型，僅寫會話紀錄與狀態列）。
+    /// `Created`：(內容行數, 0)；`Known`：用 `diff::changes` 加總，與 `summary` 共用同一段計算；
+    /// `Overwritten`、`Edited`：None。
+    pub(crate) fn line_counts(&self) -> Option<(u64, u64)> {
+        match &self.content {
+            Content::Created(content) => Some((lines(content).len() as u64, 0)),
+            Content::Known { old, new } => {
+                let changes = diff::changes(&lines(old), &lines(new));
+                let added: u64 = changes.iter().map(|c| c.new.len() as u64).sum();
+                let removed: u64 = changes.iter().map(|c| c.old.len() as u64).sum();
+                Some((added, removed))
+            }
+            Content::Overwritten(_) | Content::Edited => None,
+        }
     }
 
     /// 結果區塊的各列（不含 `⎿` 與縮排）。

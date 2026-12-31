@@ -61,24 +61,8 @@ impl Tool for WriteTool {
         }
 
         let path = Path::new(path);
-        // 既有檔案的內容被整份取代，其行數即為移除行數；檔案不存在則為 0。
-        let lines_removed = fs::read_to_string(path)
-            .map(|s| count_lines(&s))
-            .unwrap_or(0);
-
-        // Create parent directories if they don't exist
-        if let Some(parent) = path.parent() {
-            if !parent.exists() {
-                fs::create_dir_all(parent)?;
-            }
-        }
-
         fs::write(path, content)?;
-        Ok(json!({
-            "success": true,
-            "lines_added": count_lines(content),
-            "lines_removed": lines_removed,
-        }))
+        Ok(json!({ "success": true }))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -86,14 +70,3 @@ impl Tool for WriteTool {
     }
 }
 
-/// 計算字串的行數：空字串為 0，否則以換行分隔（尾端換行不額外計一行）。
-fn count_lines(s: &str) -> u64 {
-    if s.is_empty() {
-        0
-    } else {
-        s.lines().count() as u64
-    }
-}
-
-#[cfg(test)]
-mod tests;

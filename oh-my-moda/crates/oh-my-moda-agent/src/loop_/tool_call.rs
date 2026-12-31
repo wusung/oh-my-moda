@@ -145,8 +145,12 @@ impl AgenticLoop {
         render_tool_events: bool,
     ) -> Result<(String, bool), anyhow::Error> {
         self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
-        // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）
-        let file = crate::tool_render::FilePreview::read(render_tool_events, &tool_call.name, &merged_args, target);
+        // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）。
+        // 一律 capture（含 `-p` 非終端）以算增刪行數；顯示時與畫面共用同一份，不重複讀檔。
+        let preview_args = target.map_or_else(|| merged_args.clone(), |t| t.opened_args(&merged_args));
+        let captured = crate::tool_render::FilePreview::capture(&tool_call.name, &preview_args);
+        let counts = captured.as_ref().and_then(|f| f.line_counts());
+        let file = if render_tool_events { captured } else { None };
         // D-285：子代理不畫動畫列，避免與主 session 的 Agent 動畫列互相覆寫。
         let tool_spinner = crate::tool_render::Spinner::start(
             render_tool_events && !self.suppress_spinner,
@@ -164,6 +168,12 @@ impl AgenticLoop {
             Err(e) if e.is::<AttemptsExhausted>() => return Err(e), // 只發生在 `-p`，沒有動畫列要停（SA-310）
             Err(e) => (json!({"error": format!("{:#}", e)}), true),
         };
+        // 成功時累計增刪行數（寫會話紀錄檔；`-p` 與子代理皆計入）。
+        if !is_error {
+            if let Some((added, removed)) = counts {
+                run_budget::record_lines(added, removed);
+            }
+        }
         let finished = watched.and_then(|w| w.finish(&tool_call.name, &result, is_error));
         if let Some(spinner) = tool_spinner {
             spinner.stop().await;

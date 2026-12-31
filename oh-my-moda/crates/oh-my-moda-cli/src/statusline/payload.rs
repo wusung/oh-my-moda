@@ -8,7 +8,6 @@ use oh_my_moda_agent::request_cost::{history_requests, request_usage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::time::Instant;
 
 use super::git_info::{GitFields, Target};
@@ -93,32 +92,7 @@ impl Snapshot {
             self.estimated |= request.estimated;
             self.usage.add_request(&request.usage);
         }
-        // 追蹤每筆工具呼叫 id 與名稱，讓 ToolResult 能歸屬到 edit/write，
-        // 進而累計會話內的增刪行數（REQ-076 cost.total_lines_added/removed）。
-        let mut pending_tool: HashMap<String, String> = HashMap::new();
         for entry in entries {
-            match entry {
-                HistoryEntry::Assistant { tool_calls, .. } => {
-                    pending_tool = tool_calls
-                        .iter()
-                        .map(|tc| (tc.id.clone(), tc.name.clone()))
-                        .collect();
-                }
-                HistoryEntry::ToolResult { tool_call_id, content, is_error } if !*is_error => {
-                    if let Some(name) = pending_tool.get(tool_call_id) {
-                        let is_edit_write = name == "edit" || name == "write";
-                        if is_edit_write {
-                            if let Ok(v) = serde_json::from_str::<Value>(content) {
-                                self.total_lines_added +=
-                                    v.get("lines_added").and_then(Value::as_u64).unwrap_or(0);
-                                self.total_lines_removed +=
-                                    v.get("lines_removed").and_then(Value::as_u64).unwrap_or(0);
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
             if let HistoryEntry::Assistant { usage: Some(usage), .. } = entry {
                 self.total_api_duration_ms += usage.api_duration_ms;
             }
