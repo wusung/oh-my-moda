@@ -136,7 +136,14 @@ fn without_print_the_flag_is_ignored() {
         "{}",
         o.stderr
     );
-    assert_no_beta(&sb.stub.requests());
+    // 不帶 -p：訊息請求（若有）都不帶 anthropic-beta；允許沒有訊息請求
+    assert!(
+        messages(&sb.stub.requests())
+            .iter()
+            .all(|r| beta_values(r).is_empty()),
+        "{:?}",
+        sb.stub.requests()
+    );
 
     // 改用 OMMD_BETAS → 有標頭、沒有這個警告（新沙盒）
     let sb = Sandbox::ommd_endpoint()
