@@ -77,6 +77,10 @@ fn d385_trusted_print_runs_no_hooks() {
         let run = sb.run(&["-p", "hi"]);
         assert_eq!(run.code, Some(0), "{place:?} {}{}", run.stdout, run.stderr);
         assert_eq!(sb.marks(), Vec::<String>::new(), "{place:?} {}", run.stderr);
+        // 對照：同一個 repo 手動 `git status` 會觸發。
+        sb.write("proj/a.txt", "one\n");
+        plain_git(&sb, &["status", "--porcelain"]);
+        assert!(sb.marks().iter().any(|m| m == "post-index-change"), "{place:?} {:?}", sb.marks());
     }
 }
 

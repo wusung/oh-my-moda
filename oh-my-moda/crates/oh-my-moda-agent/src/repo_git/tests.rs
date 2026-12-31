@@ -89,6 +89,32 @@ fn config_hooks_are_disabled_before_the_subcommand() {
     }
 }
 
+/// 使用者原本的 `GIT_CONFIG_*`（0、1）保留不動，我們的覆寫接在後面。
+#[test]
+fn tool_overrides_follow_the_inherited_config() {
+    assert_eq!(inherited_count(Some("2".into())), 2);
+    assert_eq!((inherited_count(None), inherited_count(Some("x".into()))), (0, 0));
+    let dir = repo();
+    git(dir.path(), &["config", "hook.h.command", "true"]);
+    let mut cmd = Command::new("gh");
+    cmd.current_dir(dir.path());
+    append_tool_config(&mut cmd, 2, &ALWAYS);
+    let envs: std::collections::BTreeMap<_, _> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_str().unwrap().to_string(), v.unwrap().to_str().unwrap().to_string()))
+        .collect();
+    let expected = [
+        ("GIT_CONFIG_COUNT", "5"),
+        ("GIT_CONFIG_KEY_2", "core.fsmonitor"),
+        ("GIT_CONFIG_VALUE_2", "false"),
+        ("GIT_CONFIG_KEY_3", "core.hooksPath"),
+        ("GIT_CONFIG_VALUE_3", "/dev/null"),
+        ("GIT_CONFIG_KEY_4", "hook.h.enabled"),
+        ("GIT_CONFIG_VALUE_4", "false"),
+    ];
+    assert_eq!(envs, expected.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+}
+
 /// 不在 repo 內：由 git 自己回報，不當成危險設定。
 #[test]
 fn outside_a_repo_is_not_unsafe() {

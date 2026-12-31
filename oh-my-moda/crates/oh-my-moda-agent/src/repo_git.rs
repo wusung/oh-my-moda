@@ -153,12 +153,16 @@ pub fn restrict_tool(cmd: &mut Command) {
 fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
     if level != TrustLevel::Untrusted {
         // 使用者自己以環境變數傳入的 git 設定要保留，接在其後。
-        let inherited = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|n| n.parse().ok());
-        append_tool_config(cmd, inherited.unwrap_or(0), &ALWAYS);
+        append_tool_config(cmd, inherited_count(std::env::var("GIT_CONFIG_COUNT").ok()), &ALWAYS);
         return;
     }
     cmd.env("GIT_PAGER", "cat"); // 優先於 `core.pager` 與 `pager.*`
     append_tool_config(cmd, 0, &OVERRIDES);
+}
+
+/// 使用者以環境變數傳入的 git 設定筆數。
+fn inherited_count(value: Option<String>) -> usize {
+    value.and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
 /// `pairs` 之後再停用工作目錄生效設定中的 hook；讀不到時只靠 `core.hooksPath`。
