@@ -244,6 +244,7 @@ pub async fn run_restorable_turn(
     watch_keyboard: bool,
     original: Option<&str>,
 ) -> anyhow::Result<String> {
+    crate::resume_hint::sent(); // SA-170：使用者的訊息
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
     run_turn(agent, prompts, typed, &hooks, &cfg, original).await
 }

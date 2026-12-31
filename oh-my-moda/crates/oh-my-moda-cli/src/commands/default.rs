@@ -304,9 +304,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         }
         let strict_mcp_config = args.strict_mcp_config;
         let is_teleport = args.teleport.is_some();
+        let no_hint = args.no_session_persistence || args.background;
         interactive_loop(args, downloaded_plugin, mcp_config, &mcp_refusals, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
         oh_my_moda_cli::session_end::finish_exit(&oh_my_moda_cli::turn_interrupt::session_key(active_session)).await;
         tasks::stop_all().await; // SA-191：互動離開停止背景任務
+        oh_my_moda_cli::resume_hint::print(no_hint); // SA-170：最後一行
     }
 }
 

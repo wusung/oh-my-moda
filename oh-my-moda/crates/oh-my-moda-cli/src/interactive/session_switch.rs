@@ -79,6 +79,7 @@ pub(crate) async fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
 /// 並登記 `SessionEnd` hook（SA-346）。
 pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>, forked: bool) {
     replay::show(agent);
+    oh_my_moda_cli::resume_hint::current(id);
     queued::install_checks(agent, id);
     let agent = agent.lock().unwrap_or_else(|e| e.into_inner());
     session_start::begin(&agent, id, if forked { "fork" } else { agent.session_start_source() });
@@ -142,6 +143,7 @@ impl Switch<'_> {
             show_title(name.as_deref().unwrap_or("ommd"));
         }
         *self.current = Current { id, name, resumed_name: None };
+        oh_my_moda_cli::resume_hint::current(id);
         queued::install_checks(self.agent, id); // SA-346：之後排入的訊息用新會話的 hook 檢查
     }
 
