@@ -187,3 +187,40 @@ PR-A 排在 SA-050 第 2 批之後派工。
 5. PR-A 合入到 PR-D 出版之間沒有公司登入。預設接受，因為現行流程沒有綁定端點，也會顯示假成功。
 
 下一項：SA-370，之後為 SA-199、SA-083。
+
+### Lead 裁決 SA-258（2026-12-31）：設計採用
+
+- 第 2、4、5 點照預設。第 1、3 點已轉 pm。
+- `.chatgpt.json` 沒有列入沙盒隱藏清單：核對屬實，PR #1097 已暫緩，正在補修。PR-D 的 `.company.json` 請維持 T16。
+- PR-A 的派工單是 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-prA-lead.md`，等 swe 空出。
+
+### SA-258／SA-366：token 檔位置與 `.credentials.json` 查證（architect，2026-12-31）
+
+**結論：既有的 `~/.ommd/.credentials.json` 有相同問題，三種情況都實際讀到假金鑰。另外，只隱藏目錄還不夠，SA-366 的裁決第 2 點需要補一項。**
+
+以已部署的 ommd（`0.0.0-main.g2550f95e5`）實測：隔離 HOME、假金鑰、本機 stub，以真正的 `ommd auth login` 寫入。
+
+| 情境 | 沙箱內的命令 |
+|---|---|
+| 檔案存在，沒有動作；或原地覆寫（對照） | 讀不到 |
+| 命令執行中重新登入 | **讀得到新金鑰** |
+| 命令開始時沒有登入，執行中登入 | **讀得到** |
+| 登入在改名前被 SIGKILL，留下 `~/.ommd/.tmp*` | **讀得到**，之後的每個命令都可以 |
+| 隱藏整個目錄，目錄已存在 | 讀不到 |
+| 隱藏整個目錄，但**命令開始時目錄不存在** | **讀得到** |
+
+**1. SA-366 請補（合入前）：** 裁決第 2 點寫「寫入時才建立」目錄。使用者第一次登入 ChatGPT 時，若已有沙箱命令在執行（例如背景命令），它讀得到 token。需要：
+- `sandbox/bwrap.rs` 的 `prepare()` 在 `Credentials::for_command` 之前建立 `~/.ommd/chatgpt`（0700）。讀取帳號時仍不必建立。
+- 登出只刪檔案，不刪目錄，也不改名目錄。
+- 測試：目錄不存在時啟動沙箱命令，執行中寫入帳號檔，命令始終讀不到；對照是期間新增在 `~/.ommd/` 的一般檔案讀得到。
+
+**2. SA-258 PR-D 已改：** `~/.ommd/company/account.json`，隱藏整個目錄，沿用上面的 `prepare()` 做法，並加 T17、T18。
+
+**3. `.credentials.json` 建議另立缺陷，不擋 #1097：** 搬到 `~/.ommd/auth/credentials.json`，做法同上，舊檔沿用現有的 `migrate_legacy_store` 搬移，舊路徑繼續列在隱藏清單。
+- 只改成原地覆寫不夠：它只解決第一種情況，還會失去中斷時的保護。
+- 影響：降版後需要重新登入；REQ-221 第 100 行與 REQ-073 第 167 行的路徑要改，請轉 pm。
+- 急迫性低於 ChatGPT 與公司登入：API key 只在登入、登出時寫入，token 則會自動更新。
+
+**沒有測的：** `~/.ommd/token.json`、`~/.claude/mcp-credentials.json` 等其他單一檔案。依程式，任何以單一檔案列入清單的位置，在開始時不存在就不會隱藏。建議併入同一個缺陷查證。
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md` 的附錄；程式與輸出在同目錄的 `sandbox-hide/`。接著回到 SA-370。
