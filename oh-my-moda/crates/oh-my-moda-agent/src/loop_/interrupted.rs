@@ -1,7 +1,7 @@
 //! D-217：讓回合被中斷後仍能補齊歷史的紀錄點。收尾本身在 `history::live_turn`。
 
 use super::AgenticLoop;
-use crate::live_reply;
+use crate::{live_reply, run_budget};
 use oh_my_moda_model::traits::{Generation, Model};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -16,6 +16,7 @@ impl AgenticLoop {
         formatted_prompt: &str,
         tool_definitions: &[Value],
     ) -> Result<Generation, anyhow::Error> {
+        run_budget::check()?; // 已達 `--max-budget-usd` 時不再送出請求（SA-034）
         let recorder = self.history_recorder.clone();
         // D-285：子代理的回覆不進主 TUI，與 `tool_events_visible` 一致。
         let live = self.tool_events_visible();
@@ -27,8 +28,8 @@ impl AgenticLoop {
             }
         };
         let tools = tool_definitions.to_vec();
-        let include_partial = self.include_partial_messages;
         let started = Instant::now();
+        let include_partial = self.include_partial_messages;
         let mut result = if let Some(sink) = self.event_sink.as_mut() {
             // D-110：只有主對話會設 MAIN_SESSION；subagent 執行時為 None，避免子代理重試
             // 產出 system/api_retry（subagent 重試改送 tool_progress，見 D-111）。
@@ -39,7 +40,9 @@ impl AgenticLoop {
             };
             let mut on_raw = |raw: Value| {
                 observe(&raw);
-                if include_partial {
+                // 內部重送事件不得出現在 stream-json；其餘原始事件只在
+                // --include-partial-messages 時輸出（SA-012）。
+                if include_partial && raw["type"].as_str() != Some("_internal_retrying") {
                     sink(json!({"type": "stream_event", "event": raw}));
                 }
             };
@@ -60,11 +63,22 @@ impl AgenticLoop {
                     ..Default::default()
                 });
             }
+            let name = model.model_name().unwrap_or_else(|| self.settings.model_name());
+            run_budget::record(&name, generation.usage.as_ref());
         }
         if let Some(recorder) = &recorder {
             recorder.reply_finished(result.as_ref().ok());
         }
-        live_reply::end(live, result.as_ref().ok().map(|reply| reply.text.as_str()));
+        // A6：有保留內容時，end() 傳入保留的文字，避免畫面重複顯示。
+        let preserved_text = result.as_ref().err().and_then(|e| {
+            oh_my_moda_model::error::preserved_output_of(e).map(|g| g.text)
+        });
+        let end_text = result
+            .as_ref()
+            .ok()
+            .map(|reply| reply.text.as_str())
+            .or(preserved_text.as_deref());
+        live_reply::end(live, end_text);
         result
     }
 

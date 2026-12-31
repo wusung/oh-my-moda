@@ -55,7 +55,7 @@
 - FR-063-02：`ommd plugin list` 必須列出已安裝外掛及其版本、啟用狀態與來源；支援機器可解析輸出（如 `--json`）。
 - FR-063-03：`ommd plugin enable <plugin>` / `ommd plugin disable [plugin]` 必須切換外掛啟用狀態，且對同一外掛為冪等操作。
 - FR-063-04：`ommd plugin update <plugin>` 必須將外掛更新至最新版本，並提示需重新啟動後生效；`ommd plugin prune` 必須移除不再需要的自動安裝依賴。
-- FR-063-05：`ommd plugin uninstall <plugin>`（別名 `remove`）必須完整移除外掛及其註冊資訊。
+- FR-063-05：`ommd plugin uninstall <plugin>`（別名 `remove`）必須完整移除外掛及其註冊資訊，以及外掛的資料目錄（`~/.ommd/plugins/data/<id>`）。**不得刪除 `~/.claude/skills/<plugin>`**：該目錄由 `plugin init` 建立，屬使用者自有技能內容；`plugin install` 不會寫入該目錄，uninstall 刪除會造成資料遺失。（PM 裁決 2026-12-29：與 Claude Code 行為對齊，Claude Code uninstall 僅移除外掛註冊，不碰 skills 目錄。）
 - FR-063-06：`ommd plugin validate <path>` 必須驗證外掛或 marketplace 清單（以及目錄內的 skills、agents、commands），失敗時列出具體錯誤位置，退出碼非零。
   - 指定目錄時（D-264），先檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`（兩者都有時都檢查），再檢查技能等元件。直接指定檔案時，對該檔套用相同的清單檢查。
   - 結果如下，錯誤與警告都指出檔案與欄位；語法錯誤另指出行與欄。
@@ -185,12 +185,16 @@
   - 名稱與覆寫：`init ../up`、`init a/b` → exit 1，沒有新檔案。重複執行 `init demo` → exit 1，兩個檔案逐位元組不變；加 `--force` → exit 0，以新內容覆寫。目錄只有內容為 `MINE` 的 `SKILL.md` 時 → exit 0，該檔不變，並產生清單。
 - AC-063-19（既有外掛不受影響，D-267）：以下外掛的 `plugin install`、`plugin list`、停用後再啟用、新會話載入技能，結果與修改前相同：根目錄清單加字串 `author`（舊版 `init` 的產物）；`.claude-plugin/plugin.json` 加字串 `author`；`name` 為 `my demo`；`homepage` 為 `x`。修改前就已安裝的同樣外掛，升級後不必重裝即可載入。
 - AC-063-04：執行 `ommd plugin init my-test-plugin` 後，目錄 `~/.claude/skills/my-test-plugin/` 存在且含合法 manifest，下次啟動可被識別。
-- AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入。
+- AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入。環境：隔離 HOME，本機路徑安裝外掛 `<name>`，預置 `~/.claude/skills/<name>/`（`SKILL.md` 與另一個自有檔案）與 `~/.ommd/plugins/data/<id>/`（放一個標記檔）。不帶旗標與帶 `--purge` 各執行一次，兩次都要成立：
+  - `~/.claude/skills/<name>/` 的檔案清單與內容（逐檔雜湊）與執行前相同。
+  - `~/.ommd/plugins/data/<id>` 不存在。
+  - 對照：另一個外掛的資料目錄仍在。
 - AC-063-06（加入本機 marketplace）：對含 `good`（`plugin.json` 1.2.3，附一個技能）的目錄 `mk` 執行 `marketplace add` → exit 0；`~/.ommd/settings.json` 出現該項且原有其他鍵不變；`~/.claude/settings.json` 不變；`marketplace list` 顯示 `mk`。改用 `marketplace.json` 路徑結果相同；重複執行 exit 0。
 - AC-063-07（安裝）：接續上條，`plugin install good@mk` → exit 0；`plugin list` 顯示 `good`、`1.2.3`、`mk`、enabled；新會話載入該外掛的技能。以 `plugin install good` 測試結果相同，且輸出含 `good@mk`。
 - AC-063-08（找不到）：`install nope@mk`、`install good@nomk`、`install nope` → 都是 exit 1、訊息可區分；登錄檔逐位元組不變。
 - AC-063-09（加入失敗）：路徑不存在、缺檔、`{ bad`、缺 `name`、名稱含空白、名稱為 `builtin`、`not a source`、連不上的 git 位址 → 都是 exit 1；設定檔不變，沒有殘留目錄。
-- AC-063-10（條目錯誤）：`source` 為 `./gone`、`../outside`、`{"source":"npm",…}` → 都是 exit 1，不註冊；git marketplace 內指向 clone 之外的符號連結也拒絕。
+- AC-063-10（條目錯誤）：`source` 為 `./gone`、`../outside`、`{"source":"npm",…}` → 安裝該條目 exit 1，不登記該外掛；`marketplace add` 仍成功，同清單其他外掛可安裝（PM 2026-12-31，與 CC 相同）。git marketplace 內指向 clone 之外的符號連結也拒絕。
+  - PM 2026-12-31：同名 marketplace 改指向新來源時，已安裝的外掛不自動切換，只提示重新安裝（安全例外：避免 hook 與 MCP 在未告知下被換掉；CC 立即切換）。含帳號密碼的網址拒絕，與 REQ-125 相同。
 - AC-063-11（git marketplace）：以本機 HTTP git 伺服器提供 marketplace：`add`、`install`、`list`、新會話載入都成功；`#ref` 取得該分支的版本。伺服器關閉後，已安裝的外掛仍可載入。
 - AC-063-12（同名）：`aa`、`bb` 都有 `good`，裝好 `good@aa` 後 `install good@bb` → exit 1，指出現有來源，登錄檔不變。
 - AC-063-13（移除）：`marketplace remove mk` → exit 0，列出一併移除的 `good`，`plugin list` 不再顯示；使用者的 `mk` 目錄內容不變。`remove zz` → exit 1。
@@ -212,6 +216,8 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 - `tag` 在 plugin.json 與 marketplace 條目不一致時的錯誤訊息格式？
 
 # 變更紀錄
+- 2026-12-31：AC-063-05 補可驗證條件：`--purge` 與否，skills 目錄不變、資料目錄已刪除（lead 指示）。
 - 2026-12-24：FR-063-06 補 `author`、`name`、`homepage`、失效連結與根目錄清單的規則，FR-063-08 改寫 `init` 的產物，新增 AC-063-16～19（D-267，PM 指示）。PM 同日採用（0c9f306ea），並裁決：`author` 改為照 CC 取 git 設定；FR-063-08 的 (a)、(b) 納入 D-267；`author.name` 缺少或為空時 exit 1。
 - 2026-12-24：FR-063-06 補上指定目錄時的清單檢查，新增 AC-063-15（D-264，PM 指示）。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。PM 同日採用（bbe03d1bb），A／B／C 拆法與自訂項目全部核准。
+- 2026-12-29：FR-063-05 與 AC-063-05 補充 PM 裁決：plugin uninstall 不得刪除 `~/.claude/skills/<plugin>`，僅移除外掛註冊與資料目錄（`~/.ommd/plugins/data/<id>`），避免刪除使用者自有技能造成資料遺失；與 Claude Code 行為對齊（Claude Code uninstall 僅移除外掛註冊，不碰 skills 目錄）。

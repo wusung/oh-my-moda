@@ -68,8 +68,12 @@ def judge(i, name, path, c, explicit=None):
     names = [n for n in NAMES if n in env and n not in explicit]
     vals = [n for n in NAMES if VALS[n] in raw]
     expl_ok = all(env.get(k) == v for k, v in explicit.items())
-    ctrl = {"PATH": PATH, "HOME": c.home, "HTTPS_PROXY": PROXY, "D116_CUSTOM": CUSTOM}
-    bad = [k for k, v in ctrl.items() if env.get(k) != v]
+    import re as _re
+    _rp = _re.sub(r'^' + _re.escape(c.home) + r'/\.ommd/rm-guard/[^:]*:', '', env.get("PATH") or '', count=1)
+    _path_ok = (_rp == PATH)
+    _ctrl = {"HOME": c.home, "HTTPS_PROXY": PROXY, "D116_CUSTOM": CUSTOM}
+    _bad = [k for k, v in _ctrl.items() if env.get(k) != v]
+    bad = ([] if _path_ok else ["PATH"]) + _bad
     check(i, not names and not vals and expl_ok and not bad,
           "%s：清單變數名稱殘留（應為 0）=%s；假值殘留=%s；明確值%s；對照變數不符=%s；子程序看到 %d 個變數" %
           (name, names, vals, "原樣傳入" if expl_ok else "未原樣傳入", bad, len(env)))

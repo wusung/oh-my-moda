@@ -8,6 +8,7 @@
 //! - `inner`：`bash -c`、`eval`、`find -exec` 等執行的命令；`variants`：開頭的字詞可能為空或由變數指定時，實際執行的命令。
 //! - `external`：段落是否確定由外部程式執行；之後的唯讀段落才能免規則（D-172）。
 //! - `targets`：`tee`、`<` 存取的檔案與 acceptEdits 的檔案命令。
+//! - `typed`：使用者在核准選單輸入的規則。
 //! - `writes`：重新導向的寫入目標；`advice`：啟動警告。
 //!
 //! 以實際執行的 shell 解讀（REQ-320 FR-320-08）：選用 bash 時只用 bash；退回 `sh` 時可能是 dash 或 bash，
@@ -21,12 +22,15 @@ mod inner;
 mod prefix;
 mod restrict;
 mod segment;
+pub mod suggest;
 mod targets;
+mod typed;
 pub(crate) mod variants;
 mod writes;
 
 pub use advice::compound_allow_note;
 pub(crate) use restrict::{hidden, runs_text, Hidden};
+pub use typed::typed_rule;
 pub use writes::Place;
 
 use std::cell::OnceCell;

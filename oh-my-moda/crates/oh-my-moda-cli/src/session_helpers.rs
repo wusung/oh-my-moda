@@ -97,21 +97,29 @@ pub(crate) fn attach_history(
     if let Some(warning) = switch_worktree(session) {
         eprintln!("Warning: {warning}");
     }
-    let Some(id) = session else { return };
+    let Some(id) = session else {
+        // 不保存（`--no-session-persistence` 或建立會話檔失敗）：對話只存在記憶體，不寫檔（D-316）。
+        agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::in_memory());
+        oh_my_moda_agent::run_budget::bind_session(None, Default::default());
+        return;
+    };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);
-    let entries = match oh_my_moda_agent::history::read_history(&path) {
-        Ok(entries) => entries,
+    let active = match oh_my_moda_agent::history::read_active_history(&path) {
+        Ok(active) => active,
         Err(e) => {
             eprintln!("Warning: could not read session history {}: {}", path.display(), e);
-            Vec::new()
+            oh_my_moda_agent::history::ActiveHistory::default()
         }
     };
     // REQ-091 AC-091-06：以 transcript 最後一筆 goal 事件還原 goal（active 者計時歸零）。
     agent.goal = oh_my_moda_agent::goal::transcript::restore(&path);
     // FR-069-12 (e)：執行中被 `ommd purge` 刪除紀錄檔時，再次寫入會重建。
     let keeper = oh_my_moda_agent::history::session_record::RecordKeeper::new(&store, &id);
-    let recorder = oh_my_moda_agent::history::HistoryRecorder::open(path, entries).with_record_keeper(keeper);
+    let recorder = oh_my_moda_agent::history::HistoryRecorder::open(path, active.entries).with_record_keeper(keeper);
+    recorder.restore_compaction(active.compaction);
+    recorder.restore_line_changes(active.lines); // 第 1 點：接回會話後累計設回先前值，不歸零
+    oh_my_moda_agent::run_budget::bind_session(Some(recorder.clone()), active.requests); // SA-034
     agent.history_recorder = Some(recorder);
     // D-063：todowrite 注入會話 context、bash 子程序匯出 OMMD_SESSION_ID。
     agent.bind_session(SessionStore::default_dir(), &id);
@@ -159,15 +167,27 @@ pub(crate) fn ensure_active_session(resolved: Option<Uuid>, no_persistence: bool
 
 /// D-022: store `name` on the existing session record `id` (no-op when unchanged).
 pub(crate) fn persist_session_name(store: &SessionStore, id: &Uuid, name: &str) -> Result<(), SessionError> {
+    store.set_name(id, name)
+}
+
+/// OQ-6：store `agent`（及其 prompt 與 model）on the existing session record `id` (no-op when unchanged).
+pub(crate) fn persist_session_agent(store: &SessionStore, id: &Uuid, agent: &str, agent_prompt: Option<&str>, agent_model: Option<&str>, agent_provider: Option<String>) -> Result<(), SessionError> {
     let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
     let path = store.record_path(id);
     let raw = std::fs::read_to_string(&path).map_err(SessionError::Io)?;
     let mut record: oh_my_moda_agent::cli_session_store::SessionRecord =
         serde_json::from_str(&raw).map_err(invalid)?;
-    if record.name.as_deref() == Some(name) {
+    if record.agent.as_deref() == Some(agent)
+        && record.agent_prompt.as_deref() == agent_prompt
+        && record.agent_model.as_deref() == agent_model
+        && record.agent_provider.as_deref() == agent_provider.as_deref()
+    {
         return Ok(());
     }
-    record.name = Some(name.to_string());
+    record.agent = Some(agent.to_string());
+    record.agent_prompt = agent_prompt.map(|s| s.to_string());
+    record.agent_model = agent_model.map(|s| s.to_string());
+    record.agent_provider = agent_provider;
     atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
 }
 
@@ -196,8 +216,7 @@ pub(crate) fn apply_session_name(active: Option<Uuid>, name: &str) {
             eprintln!("Warning: could not persist session name for {}: {} (continuing)", id, e);
         }
     }
-    print!("\x1b]0;{}\x1b\\", name);
-    let _ = io::stdout().flush();
+    oh_my_moda_cli::terminal_title::set(name);
 }
 
 /// Interactive picker for bare `--resume` / `/resume`: lists sessions sorted by
@@ -265,50 +284,27 @@ pub(crate) fn pick_session_interactive() -> Option<Uuid> {
     }
 }
 
-/// Handle --from-pr: restore the session previously tagged with the given PR identifier.
-/// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
-/// exit 2 on invalid identifiers, exit 1 when no session is tagged for the PR.
-pub(crate) async fn handle_from_pr(args: &Args) {
-    let raw = args.from_pr.as_deref().unwrap_or_default().to_string();
+/// REQ-040 恢復語義：`--from-pr <PR>` 找到會話後改寫為 `--resume <uuid>`，之後的流程與 `--resume` 相同。
+/// 命令列錯誤由 `check_session_options` 判定（結束碼 2，早於信任詢問）；找不到會話或紀錄 id 不是 UUID 結束碼 1。
+pub(crate) fn prepare_session_options(args: &mut Args) {
+    crate::workspace_trust::arg_errors::check_session_options(args);
+    let Some(raw) = args.from_pr.take() else { return };
     let canonical = match SessionStore::normalize_pr(&raw) {
         Ok(c) => c,
-        Err(_) => {
-            eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", raw);
+        Err(e) => {
+            eprintln!("Error: {e}");
             std::process::exit(2);
         }
     };
-    if args.no_session_persistence {
-        eprintln!("Error: --from-pr requires session persistence (--no-session-persistence is set)");
-        std::process::exit(2);
-    }
     let store = SessionStore::with_default_dir();
     match store.find_by_pr(&canonical) {
-        Ok(Some(record)) => {
-            let id = match Uuid::parse_str(&record.id) {
-                Ok(id) => id,
-                Err(e) => {
-                    eprintln!("Error: stored session id '{}' is not a valid UUID: {}", record.id, e);
-                    std::process::exit(1);
-                }
-            };
-            match store.load_or_create(id) {
-                Ok((rec, _created)) => {
-                    println!("Restored session: {}", rec.id);
-                    if args.print {
-                        let text = args.prompt.join(" ");
-                        let text = text.trim();
-                        if !text.is_empty() {
-                            println!("Print output: {}", text);
-                        }
-                    }
-                    std::process::exit(0);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
-                    std::process::exit(1);
-                }
+        Ok(Some(record)) => match Uuid::parse_str(&record.id) {
+            Ok(id) => args.resume = Some(Some(id.to_string())),
+            Err(e) => {
+                eprintln!("Error: stored session id '{}' is not a valid UUID: {}", record.id, e);
+                std::process::exit(1);
             }
-        }
+        },
         Ok(None) => {
             eprintln!("Error: No session found for PR identifier: {}", raw);
             std::process::exit(1);

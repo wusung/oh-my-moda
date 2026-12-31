@@ -19,9 +19,13 @@ use oh_my_moda_model::Model;
 
 pub mod login;
 pub mod logout;
-mod mcp;
+pub mod mcp;
 pub mod output_style;
+pub mod permission_mode;
 pub mod registry;
+pub mod tasks;
+mod top_level_skill;
+pub use top_level_skill::{run_skill_shell, skill_prompt, skill_refusal, ShellSkill, SkillPrompt, is_user_defined};
 
 /// 清除畫面並把游標移到左上角（`/clear`）。
 pub const CLEAR_SCREEN: &str = "\x1b[2J\x1b[1;1H";
@@ -40,8 +44,31 @@ pub struct SkillManager {
     plugin_skills: Vec<SkillDefinition>,
     /// Configuration for skill loading.
     pub config: oh_my_moda_config::settings::SkillsSettings,
+    /// 頂層 `/<名稱>` 是否查使用者與專案的技能、命令；`--disable-slash-commands` 與 safe mode 為 false（D-320）。
+    pub discover: bool,
     /// 背景執行中的 `/code-review`／`/review` 與完成通知。
     pub background_reviews: BackgroundReviews,
+}
+
+/// `/statusline` 參數解析（純函數，不觸及檔案系統）：
+/// - 無參數 → `Show`（顯示目前設定）
+/// - 單一的 delete/clear/remove → `Remove`（移除 statusLine）
+/// - 其餘 → `Set(描述)`，描述為 `parts[1..]` 以空白連接的完整文字（多字描述皆寫入）
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum StatusLineAction {
+    Show,
+    Remove,
+    Set(String),
+}
+
+fn parse_statusline_args(parts: &[&str]) -> StatusLineAction {
+    match parts.get(1).copied() {
+        None => StatusLineAction::Show,
+        Some(desc) if matches!(desc, "delete" | "clear" | "remove") && parts.len() == 2 => {
+            StatusLineAction::Remove
+        }
+        _ => StatusLineAction::Set(parts[1..].join(" ")),
+    }
 }
 
 impl SkillManager {
@@ -51,6 +78,7 @@ impl SkillManager {
             loaded_skills: HashMap::new(),
             plugin_skills: Vec::new(),
             config,
+            discover: true,
             background_reviews: BackgroundReviews::default(),
         }
     }
@@ -188,23 +216,13 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
-            "/compact" => match &agent.history_recorder {
-                Some(rec) => {
-                    rec.compact_history();
-                    Ok(Some("對話歷史已壓縮（/compact）。".to_string()))
-                }
-                None => Ok(Some("尚無會話紀錄可壓縮。".to_string())),
-            },
-            "/context" => match &agent.history_recorder {
-                Some(rec) => Ok(Some(crate::context_command::context_output(rec.snapshot(), parts.get(1) == Some(&"all")))),
-                None => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
-            },
+            "/context" => Ok(Some(crate::context_command::agent_context_output(agent, parts.get(1) == Some(&"all")))),
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
             "/login" => Ok(Some(login::handle(&parts))),
             "/mcp" => Ok(Some(mcp::handle(agent))),
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
-            "/permission-mode" => self.handle_permission_mode(parts, agent).await,
+            "/permission-mode" => permission_mode::handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             // 互動模式由 CLI 的 session_switch 先處理（切換會話）；這裡只有清畫面。
@@ -216,6 +234,7 @@ impl SkillManager {
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
+            "/tasks" => Ok(Some(tasks::run().await)),
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
             _ => Ok(Some(self.run_top_level_skill_or_unknown(&parts).await)),
         }
@@ -307,27 +326,6 @@ impl SkillManager {
         }
     }
 
-    /// Handle the /permission-mode command.
-    async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        if parts.len() == 1 {
-            // Get current permission mode
-            Ok(Some(format!("Current permission mode: {:?}", agent.plan_mode.get())))
-        } else if parts.len() == 2 {
-            // Set permission mode
-            let new_mode = match parts[1].to_lowercase().as_str() {
-                "manual" => PermissionMode::Manual,
-                "plan" => PermissionMode::Plan,
-                "accept" => PermissionMode::Accept,
-                "auto" => PermissionMode::Auto,
-                _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
-            };
-            agent.plan_mode.set(new_mode);
-            Ok(Some(format!("Permission mode set to: {:?}", new_mode)))
-        } else {
-            Ok(Some("Too many arguments for /permission-mode".to_string()))
-        }
-    }
-
     /// Handle the /output-style command (REQ-075 / FR-075-02).
     /// No args: list available styles, marking the current one.
     /// With arg: switch style (case-insensitive), persist to .claude/settings.local.json.
@@ -340,12 +338,9 @@ impl SkillManager {
             Ok(name) => name,
             Err(msg) => return Ok(Some(msg)),
         };
-        let mut settings = (*agent.settings).clone();
-        settings.output_style = Some(name.clone());
-        agent.settings = Arc::new(settings);
-        agent.output_styles.set_selected(Some(name.clone()));
+        agent.set_output_style(Some(name.clone()));
         if let Err(e) = output_style::write_output_style_local_settings(&name) {
-            eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}"));
         }
         Ok(Some(format!(
             "Output style switched to {}. Takes effect on the next message.",
@@ -604,20 +599,20 @@ impl SkillManager {
     /// 不帶參數時顯示目前設定。
     async fn handle_statusline(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
         let path = writable_settings_path();
-        let response = match parts.get(1).copied() {
-            None => match statusline::read_settings_object(&path) {
+        let response = match parse_statusline_args(&parts) {
+            StatusLineAction::Show => match statusline::read_settings_object(&path) {
                 Ok(root) => match root.get("statusLine") {
                     Some(sl) => format!("statusLine：{}", serde_json::to_string(sl)?),
                     None => "目前未設定 statusLine。".to_string(),
                 },
                 Err(e) => format!("讀取 settings 失敗：{e}"),
             },
-            Some("delete") | Some("clear") | Some("remove") => match statusline::remove_status_line(&path) {
+            StatusLineAction::Remove => match statusline::remove_status_line(&path) {
                 Ok(true) => "statusLine 已從設定中移除。".to_string(),
                 Ok(false) => "設定中原本無 statusLine，無須移除。".to_string(),
                 Err(e) => format!("移除 statusLine 失敗：{e}"),
             },
-            Some(desc) => match statusline::write_status_line(&path, desc) {
+            StatusLineAction::Set(desc) => match statusline::write_status_line(&path, &desc) {
                 Ok(_) => format!("statusLine 已設定：{desc}"),
                 Err(e) => format!("寫入 statusLine 失敗：{e}"),
             },
@@ -637,6 +632,7 @@ impl SkillManager {
         help.push_str("  /cost - 顯示 session 預估花費（與 /usage 相同，REQ-081）\n");
         help.push_str("  /debug - Show debug mode status, category filter and output (REQ-016)\n");
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
+        help.push_str("  /compact [instructions] - Free up context by summarizing the conversation so far\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
         help.push_str("  /config sessionRecap [on|off] - Show or toggle automatic session recap (REQ-092)\n");
@@ -651,6 +647,7 @@ impl SkillManager {
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
         help.push_str("  /statusline <描述> - 設定狀態列腳本並寫入 statusLine（REQ-076）\n");
         help.push_str("  /stats - 顯示 session 用量統計（與 /usage 相同，REQ-081）\n");
+        help.push_str("  /status - 顯示版本、模型、帳號與連線狀態\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
         help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
         help.push_str("  /usage - 顯示 session 用量與預估花費（REQ-081）\n");
@@ -666,6 +663,8 @@ pub struct SlashCommandHandler {
     /// Currently active interactive session (if any); the CLI reads it through
     /// [`Self::session_id`] to show that session's usage.
     session_id: Option<Uuid>,
+    /// `--disable-slash-commands`（REQ-027）：`/` 開頭的輸入不當作命令或技能。
+    pub commands_disabled: bool,
 }
 impl SlashCommandHandler {
     /// 目前會話；CLI 的 `/usage`、`/cost`、`/stats` 讀這個會話的歷史（REQ-081）。
@@ -690,6 +689,7 @@ impl SlashCommandHandler {
             agent,
             background_reviews: BackgroundReviews::default(),
             session_id,
+            commands_disabled: false,
         }
     }
 
@@ -709,7 +709,7 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode, session_rules) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
@@ -718,6 +718,7 @@ impl SlashCommandHandler {
                 agent_lock.loaded_plugins.clone(),
                 agent_lock.history_recorder.clone(),
                 agent_lock.plan_mode.clone(),
+                agent_lock.session_rules.clone(),
             )
         }; // lock is dropped here
 
@@ -726,6 +727,7 @@ impl SlashCommandHandler {
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
         temp_agent.history_recorder = history_recorder;
+        temp_agent.session_rules = session_rules; // SA-355 c-2a：會話內的「不再詢問」規則跨 slash 命令保留
         temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
         // 暫存 agent 用完即丟；背景審查要登記在本 handler 的佇列。
         temp_agent.skill_manager.background_reviews = self.background_reviews.clone();
@@ -749,27 +751,26 @@ impl SlashCommandHandler {
         }
 
         // Delegate to the temporary agent's handle_slash_command method.
-        let result = temp_agent.handle_slash_command(input).await?;
+        let style = temp_agent.settings.output_style.clone();
+        let loaded = temp_agent.skill_manager.list_loaded_skills();
+        let result = temp_agent.handle_slash_command(input).await;
+        // D-318：`/skill load`、`/skill remove` 改的是暫存 agent，有變動時寫回主會話；命令失敗也一樣。
+        if temp_agent.skill_manager.list_loaded_skills() != loaded {
+            let mut live = agent_clone.lock().expect("Failed to lock agent");
+            live.skill_manager.loaded_skills = std::mem::take(&mut temp_agent.skill_manager.loaded_skills);
+        }
+        let result = result?;
+        // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回主會話；鎖不跨 await。
+        if temp_agent.settings.output_style != style {
+            let mut live = agent_clone.lock().expect("Failed to lock agent");
+            live.set_output_style(temp_agent.settings.output_style.clone());
+        }
         match result {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),
         }
     }
-
-    /// 互動模式（D-102）：頂層 `/<名稱>` 不在判定表內且為已載入或外掛技能時，回傳技能內文，
-    /// 由呼叫端當作使用者訊息送進模型。其餘情況回 `None`，交給 `handle_command`。
-    pub async fn top_level_skill_prompt(&self, command: &str) -> Option<String> {
-        let parts: Vec<&str> = command.split_whitespace().collect();
-        if parts.is_empty() || !parts[0].starts_with('/') || registry::find(parts[0]).is_some() {
-            return None;
-        }
-        let name = parts[0].trim_start_matches('/');
-        // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
-        let definition = self.agent.lock().expect("Failed to lock agent").skill_manager.resolve_skill(name)?;
-        let args: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
-        Some(match skills::execute_skill(&definition, &args).await {
-            Ok(output) => output,
-            Err(e) => format!("Skill '{name}' failed: {e}"),
-        })
-    }
 }
+
+#[cfg(test)]
+mod tests;

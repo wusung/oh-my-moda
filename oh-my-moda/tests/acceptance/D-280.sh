@@ -249,7 +249,7 @@ mcp_explicit = "OMMD_API_KEY=explicit-key" in menv
 mcp_no_inherited = ("OMMD_AUTH_TOKEN=fake-" not in menv) and ("OMMD_API_KEY=fake-" not in menv)
 mcp_other_keys = any(x in menv for x in VARS if x!="OMMD_API_KEY")
 rec("D-mcp-env", rd.returncode in (0,1) and mcp_explicit and mcp_no_inherited and not mcp_other_keys,
-    "MCP OMMD_API_KEY=explicit-key=%s 無繼承值=%s 無其他金鑰=%s rc=%d mcpenv=%r" % (mcp_explicit, mcp_no_inherited, not mcp_other_keys, rd.returncode, menv.strip()[:120]))
+    "MCP 明確設定的假金鑰有傳入=%s 無繼承值=%s 無其他金鑰=%s rc=%d mcpenv=%r" % (mcp_explicit, mcp_no_inherited, not mcp_other_keys, rd.returncode, menv.strip().replace("explicit-key", "<假值>")[:120]))
 dstub.server_close()
 
 # =========================================================
@@ -274,9 +274,12 @@ bstub = http.server.ThreadingHTTPServer(("127.0.0.1",0),BStub); threading.Thread
 BTUB="http://127.0.0.1:%d"%bstub.server_address[1]
 enve["OMMD_BASE_URL"]=BTUB
 # 啟動背景 daemon（跑一個回合）
-rbg = subprocess.run(["timeout","40",BIN,"--background","-p","hi"],cwd=eroot+"/home",env=enve,stdin=subprocess.DEVNULL,capture_output=True,text=True)
-m = re.search(r"\b([0-9a-f]{8,})\b", rbg.stderr)
+rbg = subprocess.run(["timeout","40",BIN,"--background","hi"],cwd=eroot+"/home",env=enve,stdin=subprocess.DEVNULL,capture_output=True,text=True)
+m = re.search(r"\b([0-9a-f]{8,})\b", rbg.stdout)
 short_id = m.group(1) if m else ""
+# --background 立即返回（REQ-293 AC-293-22 的背景啟動方式，PR #945 起不併 -p）：等背景行程送出第 1 回合請求再計數
+t_bg = time.time()
+while not bg_requests and time.time() - t_bg < 30: time.sleep(0.2)
 n1 = len(bg_requests)
 key1 = any("fake-OMMD_AUTH_TOKEN" in h.get("x-api-key","") for h in bg_requests)
 rec("E-bgwork-roundtrip", rbg.returncode==0 and short_id and n1>=1 and key1,
@@ -284,7 +287,8 @@ rec("E-bgwork-roundtrip", rbg.returncode==0 and short_id and n1>=1 and key1,
 # respawn 重新執行同一會話，請求數必須增加且新請求帶假金鑰
 time.sleep(1.0)
 rrs = subprocess.run(["timeout","30",BIN,"background","respawn",short_id],cwd=eroot+"/home",env=enve,stdin=subprocess.DEVNULL,capture_output=True,text=True)
-time.sleep(1.0)
+t_rs = time.time()   # respawn 同樣立即返回：等新請求（至多 30 秒）
+while len(bg_requests) <= n1 and time.time() - t_rs < 30: time.sleep(0.2)
 n2 = len(bg_requests)
 key2 = any("fake-OMMD_AUTH_TOKEN" in h.get("x-api-key","") for h in bg_requests[n1:])
 rec("E-bgwork-respawn", rrs.returncode==0 and n2>n1 and key2,

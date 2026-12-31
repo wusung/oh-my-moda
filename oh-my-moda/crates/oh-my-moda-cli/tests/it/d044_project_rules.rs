@@ -1,9 +1,9 @@
-//! D-044 防護測試：撤回 PR #901（autoMode 規則進入分類器 prompt）後，
-//! 分類器請求不得攜帶專案/使用者設定的 autoMode 規則字串。
+//! D-044 防護測試：autoMode 規則進入分類器 prompt（PR #901 恢復）。
 //!
-//! 接線存在時，分類器 prompt 會帶入 `environment`/`allow`/`soft_deny`/`hard_deny`
-//! 的規則字串，因此本測試在撤回前會失敗（請求中含規則標記）；撤回後
-//! 分類器請求中不得出現任何規則標記。沒收到分類器請求時測試必須失敗。
+//! 分類器 prompt 會帶入 `environment`/`allow`/`soft_deny`/`hard_deny` 的規則字串。
+//! 使用者設定（`~/.ommd/settings.json`）與 `--settings` 是有效的規則來源，
+//! 與資料夾是否受信任無關（REQ-067 FR-067-07），因此這兩者的規則必須出現在
+//! 分類器請求中；專案設定（資料夾內 `.claude/settings*.json`）則不得攜帶規則。
 //!
 //! 流量只送往 127.0.0.1 的本地 stub；HOME、記憶與工作目錄皆為 tempdir。
 //! 不讀不印任何真實憑證。
@@ -17,7 +17,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-/// 四個 autoMode 分類各自的標記字串；撤回後不得出現在分類器請求中。
+/// 四個 autoMode 分類各自的標記字串；使用者設定與 --settings 的規則必須出現在
+/// 分類器請求中，專案設定則不得出現。
 const MARKERS: [&str; 4] = [
     "D044_ENV_RULE",
     "D044_ALLOW_RULE",
@@ -124,7 +125,8 @@ fn run_auto_mode(location: &str, trust: bool) -> Vec<Value> {
         tempfile::tempdir().unwrap(),
     );
     let marker = work.path().join("d044-marker.txt");
-    let (port, seen) = start_mock(&format!("touch {}", marker.display()));
+    // 工作目錄內的 `touch` 不經分類器（D-133），所以包一層 `sh -c`。
+    let (port, seen) = start_mock(&format!("sh -c 'touch {}'", marker.display()));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
     for (key, _) in std::env::vars() {
         if ["OMMD_", "OMD_", "MODA_", "ANTHROPIC_", "CLAUDE_CODE_"]
@@ -187,10 +189,25 @@ fn assert_no_markers(classifiers: &[Value], location: &str, trust: bool) {
     }
 }
 
+/// 斷言四個 autoMode 標記字串**全都出現在**分類器請求中。
+fn assert_all_markers(classifiers: &[Value], location: &str, trust: bool) {
+    assert!(
+        !classifiers.is_empty(),
+        "必須收到分類器請求 location={location} trust={trust}"
+    );
+    let text: String = classifiers.iter().map(|b| b.to_string()).collect();
+    for marker in MARKERS {
+        assert!(
+            text.contains(marker),
+            "分類器請求必須攜帶 autoMode 規則標記 {marker} location={location} trust={trust}"
+        );
+    }
+}
+
 #[test]
-fn user_settings_does_not_leak_auto_mode_rules_untrusted() {
+fn user_settings_rules_reach_classifier_untrusted() {
     let cls = run_auto_mode("user", false);
-    assert_no_markers(&cls, "user", false);
+    assert_all_markers(&cls, "user", false);
 }
 
 #[test]
@@ -200,9 +217,9 @@ fn project_settings_does_not_leak_auto_mode_rules_untrusted() {
 }
 
 #[test]
-fn custom_settings_does_not_leak_auto_mode_rules_untrusted() {
+fn custom_settings_rules_reach_classifier_untrusted() {
     let cls = run_auto_mode("custom", false);
-    assert_no_markers(&cls, "custom", false);
+    assert_all_markers(&cls, "custom", false);
 }
 
 #[test]

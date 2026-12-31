@@ -1,0 +1,9 @@
+$ claude -p hi --plugin-dir /work/plug/demo --plugin-dir /work/plug/other
+exit=0
+stdout: ok
+stderr: 
+requests=1 mcp_tools=['mcp__plugin_demo_s1__ping', 'mcp__plugin_other_s1__ping'] plugin_skill_offered=True
+starts:
+{"argv": ["same"], "cwd": "/work/proj", "data_dir_exists": true, "env": {"CLAUDE_PLUGIN_DATA": "/work/home/.claude/plugins/data/other-inline", "CLAUDE_PLUGIN_ROOT": "/work/plug/other", "CLAUDE_PROJECT_DIR": "/work/proj", "T_A": "2"}, "has_api_key": true}
+{"argv": ["same"], "cwd": "/work/proj", "data_dir_exists": true, "env": {"CLAUDE_PLUGIN_DATA": "/work/home/.claude/plugins/data/demo-inline", "CLAUDE_PLUGIN_ROOT": "/work/plug/demo", "CLAUDE_PROJECT_DIR": "/work/proj", "T_A": "1"}, "has_api_key": true}
+

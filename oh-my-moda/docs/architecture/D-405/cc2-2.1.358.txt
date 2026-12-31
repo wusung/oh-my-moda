@@ -1,0 +1,10 @@
+EVENT PermissionRequest default ['__none__', 'Bash(*)', 'Bash(touch *)', 'Bash(zzz *)'] fired=[0, 1, 2]  ['[DEBUG] Skipping hook due to if condition "Bash(zzz *)" not matching\n']
+EVENT PermissionDenied auto ['__none__', 'Bash(*)', 'Bash(touch *)', 'Bash(zzz *)'] fired=[]  []
+EVENT PermissionDenied default ['__none__', 'Bash(*)', 'Bash(touch *)', 'Bash(zzz *)'] fired=[]  []
+EVENT SubagentStop bypassPermissions ['__none__', 'Bash(*)', 'Bash(touch *)', 'Bash(zzz *)'] fired=[0] OUT:ok
+
+ok ['[DEBUG] Hook if condition "Bash(*)" cannot be evaluated for non-tool event SubagentStop\n', '[DEBUG] Hook if condition "Bash(touch *)" cannot be evaluated for non-tool event SubagentStop\n']
+EVENT SubagentStart bypassPermissions ['__none__', 'Bash(*)', 'Bash(touch *)', 'Bash(zzz *)'] fired=[0] OUT:ok
+
+ok ['[DEBUG] Hook if condition "Bash(*)" cannot be evaluated for non-tool event SubagentStart\n', '[DEBUG] Hook if condition "Bash(touch *)" cannot be evaluated for non-tool event SubagentStart\n']
+HB without --include-hook-events: ['{"type":"tool_progress","tool_use_id":"hook-PreToolUse-t1-heartbeat-0","tool_name":"PreToolUse","parent_tool_use_id":"t1","elapsed_time_seconds":30,"heartbeat":true,"uuid":"8a25e66d-2f20-47da-82eb-2d4ac2c157d4","session_']

@@ -5,7 +5,7 @@
 //! （含 `--agents` 載入的使用者自訂類型），不另建寫死陣列。
 //! 清單一行一筆、依名稱字母序。
 
-use super::{AgentType, IsolationMode};
+use super::{AgentType, IsolationMode, startup::Instructions};
 
 /// 未指定 `subagent_type` 時使用的類型（對標 Claude Code）。
 pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
@@ -13,7 +13,7 @@ pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
 /// 子代理身份執行時才附加到 system prompt 的後綴（REQ-239）。
 /// 不寫入 `builtin()` 登記的 prompt：主代理絕不帶此後綴，僅子代理執行
 /// 時（`Agent::is_subagent`）於 `system_prompt_parts` 疊加。
-pub(crate) const SUBAGENT_SUFFIX: &str = " 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。";
+pub(crate) const SUBAGENT_SUFFIX: &str = " You are a subagent. Keep the same professional standards as the main agent in tone, brevity, and tool use. The user's memory is not loaded for you.";
 
 fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> AgentType {
     AgentType {
@@ -23,6 +23,17 @@ fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> Agent
         tools: tools.iter().map(|t| t.to_string()).collect(),
         model: None,
         default_isolation: Some(IsolationMode::None),
+        initial_prompt: None,
+        disallowed_tools: None,
+        is_builtin: true,
+        from_repo: false,
+        mcp: Default::default(),
+        hooks: Default::default(),
+        effort: None,
+        max_turns: None,
+        permission_mode: None,
+        skills: Vec::new(),
+        instructions: Instructions::All,
     }
 }
 

@@ -1,19 +1,29 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-184（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-184-ommd-naming.md）。
-# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd> [部署修訂，預設 00c66170a]
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd> [部署修訂，預設取執行檔版號的 hash／tag]
 # 文件檢查（AC-07、AC-26）取自部署修訂的 README.md 與 docs/（git archive），不取工作樹。
 # 執行環境：須於獨立網路命名空間執行（例 bwrap --unshare-net），AC-19 才能在 127.0.0.1:4000 放 stub。
 #           4000 已被佔用時，AC-19 的 4000 子項略過（環境限制，於輸出說明）。
 # 金鑰：全部為 *184 字樣的假值；每個 ommd 呼叫以 env -i 清空環境；不讀取、不印出真實金鑰。
 # stub、PTY 驅動、紀錄查詢都由本腳本在沙盒內產生（$SB/SA-184-w）。
 set -u
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 SB=${1:?沙盒路徑}; BIN=${2:-ommd}
 cd "$SB" || exit 2
 ulimit -f 20480
 W="$SB/SA-184-w"; rm -rf "$W"; mkdir -p "$W/cwd"
 export HOME="$SB/SA-184-home"; rm -rf "$HOME"; mkdir -p "$HOME"
-REV=${3:-00c66170a}
+# 未指定修訂時取受測執行檔版號內的部署 hash（<版號>-main.g<hash>）或 rc／正式版 tag；不可固定在舊修訂（檔頭：文件取自部署修訂）
+ver=$(env -i PATH="$PATH" HOME="$HOME" timeout 20 "$BIN" --version </dev/null 2>/dev/null | head -1)
+dhash=$(sed -nE 's/.*-main\.g([0-9a-f]{7,40}).*/\1/p' <<<"$ver")
+dsem=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?' <<<"$ver" | head -1)
+REV=${3:-${dhash:-v$dsem}}
 DOC="$SB/SA-184-doc"; rm -rf "$DOC"; mkdir -p "$DOC"
+echo "INFO 0 文件取自修訂 $REV"
 git -C "$SB" archive "$REV" README.md docs | tar -x -C "$DOC" || { echo "FAIL 0 無法取出文件 $REV"; exit 1; }
 BINP=$(command -v "$BIN") || { echo "FAIL 0 找不到執行檔 $BIN"; exit 1; }
 fail=0
@@ -186,11 +196,13 @@ for i, step in enumerate(cfg["steps"]):
         pump(step[1])
     elif kind == "exit":
         end = time.time() + step[1]
-        while time.time() < end:
-            pump(0.2)
+        # 讀到 EOF（子行程關閉終端）不代表行程已結束：繼續等到 waitpid 回收或逾時，否則會把正常結束誤判成仍在執行
+        while time.time() < end and status is None:
+            if dead:
+                time.sleep(0.1)
+            else:
+                pump(0.2)
             reap()
-            if status is not None or dead:
-                break
         reap()
         ok = status is not None
     if not ok:
@@ -280,12 +292,17 @@ python3 -I "$W/mktool.py" "$W/tool17a.json" "$W/env17a.txt"
 python3 -I "$W/mktool.py" "$W/tool17b.json" "$W/env17b.txt"
 
 python3 -I "$W/stub.py" "$P1" "$L1" "$MODELS" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 python3 -I "$W/stub.py" "$P2" "$L2" "$MODELS" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 python3 -I "$W/stub.py" "$P3" "$L3" "$MODELS" "$W/tool17a.json" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 python3 -I "$W/stub.py" "$P5" "$L5" "$MODELS" "$W/tool17b.json" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 HAVE4000=0
 if python3 -I -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1",4000))' 2>/dev/null; then
   python3 -I "$W/stub.py" 4000 "$L4" "$MODELS" >/dev/null 2>&1 &
+  QA_PIDS+=($!)
   HAVE4000=1
 fi
 for p in "$P1" "$P2" "$P3" "$P5" $([ "$HAVE4000" = 1 ] && echo 4000); do
@@ -544,7 +561,9 @@ src19 19a "$(fresh 19a)" "MODA_API_KEY" MODA_API_KEY="$M"
 h=$(fresh 19b); wset "$h/.ommd/settings.json" "{\"providers\":{\"moda\":{\"apiKey\":\"$M\"}}}"; src19 19b "$h" "providers.moda.apiKey"
 h=$(fresh 19c); printf '%s\n' "$M" | env -i PATH="$PATH" HOME="$h" timeout 20 "$BINP" auth login --provider moda >"$W/19c.login.out" 2>&1; chk $? "19c 憑證庫登入成功"
 src19 19c "$h" "ommd auth login"
-h=$(fresh 19d); printf '%s\n' "$M" | env -i PATH="$PATH" HOME="$h" timeout 20 "$BINP" setup-token >"$W/19d.token.out" 2>&1; chk $? "19d setup-token 成功"
+# REQ-079 FR-079-01：setup-token 先向 moda 端點驗證、成功才儲存 → 須指定本機 stub 端點，不可打本機預設端點
+h=$(fresh 19d); clearlogs; printf '%s\n' "$M" | env -i PATH="$PATH" HOME="$h" OMMD_BASE_URL="$U2" timeout 20 "$BINP" setup-token >"$W/19d.token.out" 2>&1; chk $? "19d setup-token 成功"
+[ "$(lq hascred "$L2" "$M")" -gt 0 ]; chk $? "19d setup-token 有向 stub 驗證"
 src19 19d "$h" "ommd setup-token"
 if [ "$HAVE4000" = 1 ]; then
   h=$(fresh 19ctl); clearlogs; go ac19ctl "$h" OMMD_BASE_URL="http://127.0.0.1:4000" OMMD_API_KEY="$O" OMMD_MODEL=stub-model -- -p hi

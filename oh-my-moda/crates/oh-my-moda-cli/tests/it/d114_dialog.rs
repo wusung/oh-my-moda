@@ -262,18 +262,18 @@ fn ac19_folder_name_is_escaped() {
 
 #[test]
 fn ac20_argument_errors_come_first() {
-    let cases: [&[&str]; 6] = [
-        &["--max-turns", "1", "hi"],
-        &["--output-format", "stream-json", "hi"],
-        &["--continue", "--resume", "x"],
-        &["--pr", "12"],
-        &["--session-id", "nope"],
-        &["--disable-slash-commands"],
+    let cases: [(&[&str], i32); 6] = [
+        (&["--max-turns", "1", "hi"], 2),
+        (&["--output-format", "yaml", "hi"], 1),
+        (&["--include-partial-messages", "hi"], 2),
+        (&["--continue", "--resume", "x"], 2),
+        (&["--pr", "12"], 2),
+        (&["--session-id", "nope"], 2),
     ];
-    for args in cases {
+    for (args, code) in cases {
         let sb = Sandbox::new();
         let mut pty = Pty::start(&sb, args);
-        assert_eq!(pty.exit_code(), Some(2), "{args:?}: {}", pty.text());
+        assert_eq!(pty.exit_code(), Some(code), "{args:?}: {}", pty.text());
         assert!(!pty.text().contains(DIALOG), "{args:?}");
     }
 }

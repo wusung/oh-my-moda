@@ -1,0 +1,14 @@
+$ claude auth login（PTY）
+IDP GET /.well-known/openid-configuration
+exit=1
+輸出：Reading your organization's settings…
+Your organization's gateway uses your organization's identity provider to sign you in.
+Sign-in page: localhost:PORT
+Gateway: localhost:PORT
+enter to open the sign-in page in your browser · ctrl+c to cancel
+ 
+Another program is using port 45672. Close it and try again.
+$ claude -p hi
+exit=1
+stdout: API Error: You are not signed in to your organization's gateway. Run /login in Claude Code, or run claude auth login --organization-gateway in a terminal.
+stderr: 

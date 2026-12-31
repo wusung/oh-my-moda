@@ -9,9 +9,17 @@ use std::path::Path;
 /// 支援新事件時，把名稱從 [`UNSUPPORTED`] 移到這裡。
 #[rustfmt::skip]
 pub const SUPPORTED: &[(&str, &str)] = &[
-    ("Interrupt", "進行中的 turn 被中斷時觸發；payload source 為 person/session/system（僅 Allow，hook 失敗不阻斷也不恢復中斷；FR-109-07）。"),
+    ("Interrupt", "進行中的 turn 被中斷時觸發；payload source 為 user/session/system，matcher 可限定 source（僅 Allow，hook 失敗不阻斷也不恢復中斷；FR-109-07）。"),
+    ("PermissionRequest", "即將詢問使用者，或 `-p` 因無人回答而即將拒絕時觸發；matcher 可限定工具名稱（decision 為 allow/deny，可附 updatedInput；輸入無 tool_use_id）。"),
+    ("PostToolUse", "工具成功後觸發；matcher 可限定工具名稱（可用 additionalContext 或 block 把說明送給模型，continue: false 結束回合；工具已執行，無法撤銷）。"),
+    ("PostToolUseFailure", "工具執行失敗後觸發；matcher 可限定工具名稱（可用 additionalContext 或 block 把說明送給模型）。"),
+    ("PreCompact", "壓縮對話之前觸發；matcher 可限定 trigger（manual／auto）（可用 block 或 exit 2 擋下壓縮，純文字會加入摘要指示；失敗預設照常壓縮，設 \"onFailure\": \"block\" 時擋下）。"),
     ("PreToolUse", "工具執行前觸發；matcher 可限定工具名稱（決策為 allow/ask/deny，可用 updatedInput 改寫參數；exit 2 或 deny 會阻擋，ask 強制詢問；hook 失敗預設不阻擋，設 \"onFailure\": \"block\" 時阻擋）。"),
-    ("Stop", "回合結束時觸發；不適用 matcher（StopDecision：Allow/Block，失敗只印警告並允許）。"),
+    ("SessionEnd", "會話結束時觸發；matcher 可限定原因 clear、resume、prompt_input_exit、other（無法擋下結束，輸出不採用；預設最多 1.5 秒，可用 timeout 提高，上限 60 秒）。"),
+    ("SessionStart", "會話開始時觸發；matcher 可限定來源 startup、resume、clear、fork（只接受 command hook；純文字與 additionalContext 送給模型，無法擋下會話）。"),
+    ("Stop", "回合結束時觸發；不適用 matcher（可要求繼續對話或結束回合，失敗只印警告並允許）。"),
+    ("SubagentStop", "子代理結束回答時觸發；matcher 可限定代理類型（可要求子代理繼續或結束，失敗只印警告並允許）。"),
+    ("UserPromptSubmit", "使用者的訊息送給模型之前觸發；不適用 matcher（可用 block 或 exit 2 擋下、continue: false 停止，或以 additionalContext、純文字附加內容，以 sessionTitle 命名會話；預設逾時 30 秒，逾時或失敗預設放行，設 \"onFailure\": \"block\" 時阻擋）。"),
 ];
 
 /// Claude Code 有、ommd 不會觸發的事件；一行一筆、依字母序。
@@ -27,26 +35,18 @@ const UNSUPPORTED: &[&str] = &[
     "MessageDisplay",
     "Notification",
     "PermissionDenied",
-    "PermissionRequest",
     "PostCompact",
     "PostModelSwitch",
     "PostToolBatch",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "PreCompact",
     "PreModelSwitch",
     "PreSkillShellCommand",
-    "SessionEnd",
-    "SessionStart",
     "Setup",
     "StopFailure",
     "SubagentStart",
-    "SubagentStop",
     "TaskCompleted",
     "TaskCreated",
     "TeammateIdle",
     "UserPromptExpansion",
-    "UserPromptSubmit",
     "WorktreeCreate",
     "WorktreeRemove",
 ];
@@ -55,8 +55,13 @@ const UNSUPPORTED: &[&str] = &[
 const MAX_NAME: usize = 64;
 
 /// ommd 是否會觸發這個事件；名稱須完全相同（區分大小寫）。
-pub(super) fn is_supported(event: &str) -> bool {
+pub fn is_supported(event: &str) -> bool {
     SUPPORTED.iter().any(|(name, _)| *name == event)
+}
+
+/// Claude Code 的事件名稱（ommd 支援與不支援的都算）；名稱須完全相同。不認得的名稱是不明事件。
+pub fn is_known(event: &str) -> bool {
+    is_supported(event) || UNSUPPORTED.contains(&event)
 }
 
 /// 單一設定檔中不會執行的事件，每個事件一行，依名稱排序。底下沒有 hook 的事件不警告。
@@ -88,7 +93,7 @@ pub(super) fn unsupported_warnings(path: &Path, hooks: &HooksSettings) -> Vec<St
 }
 
 /// 只有大小寫、前後空白或看不見的字元不同的正確名稱。
-fn similar(event: &str) -> Option<&'static str> {
+pub fn similar(event: &str) -> Option<&'static str> {
     let shown = display_name(event);
     let known = SUPPORTED.iter().map(|(name, _)| *name).chain(UNSUPPORTED.iter().copied());
     known.into_iter().find(|name| name.eq_ignore_ascii_case(shown.trim()))
@@ -96,7 +101,7 @@ fn similar(event: &str) -> Option<&'static str> {
 
 /// 可安全顯示的事件名稱：移除控制、雙向與看不見的字元，並限制長度。
 /// 名稱來自設定檔（可能是不受信任的專案），不得改寫終端機畫面。
-pub(super) fn display_name(event: &str) -> String {
+pub fn display_name(event: &str) -> String {
     let hidden = |c: char| {
         c.is_control()
             || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'

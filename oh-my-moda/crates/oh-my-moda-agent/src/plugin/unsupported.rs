@@ -27,7 +27,7 @@ pub(super) fn counts(root: &Path) -> Vec<(&'static str, usize)> {
 
 /// 外掛含有任一種 CC 支援的元件（技能以外的 hook，或任一未支援的元件，含輸出風格）。
 pub(super) fn present(root: &Path) -> bool {
-    hooks::count(root) > 0 || !counts(root).is_empty()
+    hooks::present(root) || !counts(root).is_empty()
 }
 
 /// 未支援元件的警告（單行）；沒有未支援元件時回傳 `None`。`name` 為外掛名稱。

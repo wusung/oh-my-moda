@@ -1,0 +1,141 @@
+//! `-p --json-schema` 的流程（SA-310／REQ-019）：登記 `StructuredOutput`、未呼叫時提醒一次、
+//! 在 result 加上 `structured_output`。沒有 `--json-schema` 時每個函式都不改變行為。
+
+use oh_my_moda_agent::agent::Agent;
+use oh_my_moda_agent::tool::structured_output::{AttemptsExhausted, StructuredOutputTool, StructuredResult};
+use oh_my_moda_cli::prompt_hook::{self, Checked};
+use oh_my_moda_cli::turn_interrupt::{run_print_turn, session_key, TurnInterruptConfig, TurnInterrupted};
+use super::print_skill;
+use super::session_start;
+use serde_json::{json, Value};
+
+/// 與 Claude Code 逐字相同。
+const ENFORCE: &str = "[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now.";
+
+pub(super) struct StructuredOutput(Option<Request>);
+
+struct Request {
+    schema: Value,
+    validator: jsonschema::Validator,
+    result: StructuredResult,
+}
+
+impl StructuredOutput {
+    /// schema 有問題時印出原因並以 1 結束；呼叫時還沒建立會話，也沒有任何請求。
+    pub(super) fn load(value: Option<&str>) -> Self {
+        let Some(value) = value else { return Self(None) };
+        match oh_my_moda_cli::json_schema::parse_schema(value) {
+            Ok((schema, validator)) => Self(Some(Request { schema, validator, result: StructuredResult::default() })),
+            Err(reason) => {
+                eprintln!("Error: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+                std::process::exit(1);
+            }
+        }
+    }
+
+    /// 在所有工具過濾之後呼叫：`--tools` 與代理的工具清單不影響這個工具（FR-019-03）。
+    pub(super) fn register(&self, agent: &mut Agent) {
+        if let Some(r) = &self.0 {
+            agent.register_tool(StructuredOutputTool::new(r.schema.clone(), r.validator.clone(), r.result.clone()));
+        }
+    }
+
+    /// 開始新的回合（stream-json 多輪輸入）。
+    pub(super) fn reset(&self) {
+        if let Some(r) = &self.0 {
+            r.result.reset();
+        }
+    }
+
+    /// 回合正常結束但還沒有結果，需要再提醒模型一次（FR-019-05）。
+    fn needs_reminder(&self, turn: &anyhow::Result<String>) -> bool {
+        turn.is_ok() && self.0.as_ref().is_some_and(|r| r.result.get().is_none())
+    }
+
+    /// 要印出的回答：有結構化結果時是它的 JSON 字串，否則是模型的文字。
+    pub(super) fn answer(&self, text: String) -> String {
+        self.0.as_ref().and_then(|r| r.result.get()).map_or(text, |output| output.to_string())
+    }
+
+    /// 在 `--output-format json`／`stream-json` 的 result 加上 `structured_output`。
+    pub(super) fn decorate(&self, mut result: Value) -> Value {
+        if let Some(r) = &self.0 {
+            let failed = result["is_error"] == true;
+            result["structured_output"] = r.result.get().filter(|_| !failed).unwrap_or(Value::Null);
+        }
+        result
+    }
+}
+
+/// 執行 `-p` 的回合；沒有交出結果時再提醒一次。事件輸出每回合被取走，`reset_sink` 為第二個回合重新設定。
+pub(super) async fn run_turns(
+    agent: &mut Agent,
+    prompts: Vec<String>,
+    session: Option<uuid::Uuid>,
+    expand: bool,
+    structured: &StructuredOutput,
+    reset_sink: impl Fn(&mut Agent),
+    fork_session: bool,
+) -> anyhow::Result<String> {
+    let session_id = session_key(session);
+    // SessionStart hook：每個行程只執行一次（stream-json 多輪皆進 run_turns）。
+    let source: &'static str = if fork_session { "fork" } else { agent.session_start_source() };
+    session_start::run_session_start(agent, source, &session_id).await?;
+    let prompts = match check_prompts(agent, prompts, &session_id).await? {
+        Ok(prompts) => prompts,
+        Err(refusal) => return Ok(refusal),
+    };
+    let mut expanded = Vec::with_capacity(prompts.len());
+    for prompt in prompts {
+        expanded.push(if expand { print_skill::expand(agent, prompt, &session_id).await? } else { prompt });
+    }
+    let prompts = expanded;
+    let turn = run_print_turn(agent, prompts, session_id.clone()).await;
+    if !structured.needs_reminder(&turn) {
+        return turn;
+    }
+    reset_sink(agent);
+    run_print_turn(agent, vec![ENFORCE.to_string()], session_id).await
+}
+
+/// 逐則執行 `UserPromptSubmit` hook（SA-346），回傳可以送出的訊息；全部被擋下時為 `Err`，內容是最後一則的說明。
+async fn check_prompts(agent: &Agent, prompts: Vec<String>, session_id: &str) -> anyhow::Result<Result<Vec<String>, String>> {
+    let Some(hooks) = agent.prompt_hooks(session_id.to_string()) else { return Ok(Ok(prompts)) };
+    let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
+    cfg.print = true;
+    let show = |notice| prompt_hook::print_notice(notice, hooks.session_id()).into_iter().for_each(|event| agent.emit_event(event));
+    let (mut kept, mut contexts, mut refusal) = (Vec::new(), Vec::new(), String::new());
+    for prompt in &prompts {
+        match prompt_hook::check(&hooks, prompt, &cfg, &show).await {
+            Checked::Send(message) => {
+                kept.push(message.text);
+                contexts.extend(message.contexts);
+            }
+            Checked::Refused(refused) => {
+                agent.emit_event(prompt_hook::refused_event(&refused, hooks.session_id()));
+                refusal = refused.message;
+            }
+            Checked::Interrupted(source) => return Err(TurnInterrupted(source).into()),
+        }
+    }
+    if kept.is_empty() {
+        return Ok(Err(refusal));
+    }
+    agent.hold_prompt_contexts(contexts);
+    Ok(Ok(kept))
+}
+
+/// 不符 schema 的次數用完：印出 result 或錯誤（FR-019-06）。其他錯誤回傳 `false`，由呼叫端處理。
+pub(super) fn print_exhausted(error: &anyhow::Error, format: &str, make_result: &dyn Fn(bool, &str, &str) -> Value) -> bool {
+    let Some(exhausted) = error.downcast_ref::<AttemptsExhausted>() else { return false };
+    let message = exhausted.to_string();
+    if matches!(format, "json" | "stream-json") {
+        let mut result = make_result(true, "error_max_structured_output_retries", &message);
+        result["errors"] = json!([message]);
+        println!("{result}");
+    } else {
+        eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&message));
+    }
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    true
+}

@@ -15,12 +15,11 @@ fn has_sandbox(test: &str) -> bool {
     const PROBE: [&str; 11] =
         ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--disable-userns", "--unshare-pid", "true"];
     let bwrap = Command::new("bwrap").args(PROBE).output().is_ok_and(|out| out.status.success());
-    let socat = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| dir.join("socat").is_file());
-    if !(bwrap && socat) {
-        assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "bwrap 或 socat 無法使用");
-        let _ = writeln!(std::io::stderr(), "SKIPPED（未驗證）{test}：bwrap 或 socat 無法使用");
+    if !bwrap {
+        assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "bwrap 無法使用");
+        let _ = writeln!(std::io::stderr(), "SKIPPED（未驗證）{test}：bwrap 無法使用");
     }
-    bwrap && socat
+    bwrap
 }
 
 /// 設定中的 `@` 代表測試的暫存目錄。
@@ -221,7 +220,7 @@ fn the_shim_itself_does_not_stop_commands() {
     if !has_sandbox("the_shim_itself_does_not_stop_commands") {
         return;
     }
-    let env = env(json!({"allowWrite": ["@/link"]}), json!([]));
+    let env = env(json!({"allowWrite": ["@/link", "@/ext"]}), json!([]));
     prepare(&env, "mkdir ext");
     symlink("ext", env.at("link")).unwrap();
     let env = swap_before_mounting(env, "true");

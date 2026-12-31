@@ -7,13 +7,17 @@
 //! 監看執行緒（回合中）、`Agent`（工具批次結束時取件）與主迴圈（回合之間）都會修改佇列，由 `QUEUE` 的鎖互斥。
 
 use crate::bottom_bar;
-use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key};
+use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key, PasteItem};
 use crate::paste::{fold_paste, strip_zero_width, PasteState};
 use crate::render::PRETYPE_BUFFER_MAX;
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
+use oh_my_moda_agent::{InboxFuture, UserMessage};
 use oh_my_moda_ui::stdin_gate;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+
+pub mod checks;
+use checks::Check;
 
 const CTRL_D: u8 = 0x04;
 const ESC: u8 = 0x1b;
@@ -45,6 +49,10 @@ pub struct Item {
     text: String,
     /// 排隊區顯示的文字：長貼上已折疊、控制字元已移除。
     shown: String,
+    /// 含不合法的 UTF-8（D-185）：取出時警告並丟棄，不送出。
+    invalid: bool,
+    /// `UserPromptSubmit` 檢查（SA-346）；`None`＝排隊時沒有檢查，送出前才檢查。
+    pub check: Option<Check>,
 }
 
 impl Item {
@@ -59,7 +67,23 @@ impl Item {
             _ => Kind::Message,
         };
         let shown = strip_terminal_controls(&shown_text(&keys)).trim().to_string();
-        Some(Self { kind, alone, keys, text, shown })
+        let invalid = keys.iter().any(|k| matches!(k, Key::Invalid(_)));
+        Some(Self { kind, alone, keys, text, shown, invalid, check: None })
+    }
+
+    /// 排隊區顯示的文字（不合法位元組顯示為 `�`）。
+    pub fn shown(&self) -> &str {
+        &self.shown
+    }
+
+    /// 含不合法 UTF-8，取出時應警告並丟棄（D-185）。
+    pub fn is_invalid(&self) -> bool {
+        self.invalid
+    }
+
+    /// 可以取出：沒有檢查，或檢查已完成。
+    fn ready(&self) -> bool {
+        self.check.as_ref().is_none_or(Check::ready)
     }
 
     /// 執行後會換到另一個會話或離開的命令；之後的訊息不屬於目前的會話。
@@ -69,12 +93,14 @@ impl Item {
     }
 
     /// 輸入列的內容，長貼上存入 `paste` 並換成 `[Pasted text #N +M lines]`（FR-201-04）。
+    /// 不合法位元組顯示為 U+FFFD；呼叫端先以 [`Item::is_invalid`] 過濾，不會送出。
     pub fn folded(&self, paste: &mut PasteState) -> String {
         let mut raw = String::new();
         for key in &self.keys {
             match key {
                 Key::Char(c) => raw.push(*c),
-                Key::Paste(text) => raw.push_str(&fold_paste(paste, text)),
+                Key::Paste(p) => raw.push_str(&fold_paste(paste, p.id, &p.text)),
+                Key::Invalid(_) => raw.push('\u{FFFD}'),
             }
         }
         raw
@@ -107,7 +133,13 @@ impl Queue {
         let mut editor = Editor::reporting_up();
         loop {
             match editor.feed(&rest) {
-                Fed::Line(line) if source == Source::Turn && line.rest.contains(&b'\n') && !line.rest.contains(&ESC) => {
+                Fed::Line(line)
+                    if source == Source::Turn
+                        && !line.invalid
+                        && line.rest.contains(&b'\n')
+                        && !line.rest.contains(&ESC)
+                        && std::str::from_utf8(&line.rest).is_ok() =>
+                {
                     let whole = format!("{}\n{}", plain_text(&line.items), String::from_utf8_lossy(&line.rest));
                     rest.clear();
                     editor.prepend(self.push_burst(whole.trim_end()));
@@ -123,21 +155,24 @@ impl Queue {
                         editor.prepend(recalled);
                     }
                 }
-                Fed::Pending | Fed::Eof => break,
+                Fed::Pending | Fed::Eof(_) => break,
             }
         }
         let draft = editor.to_bytes();
         if draft.is_empty() && ends_with_eof { vec![CTRL_D] } else { draft }
     }
 
-    /// 排入一則；超過上限時不排入並交回內容。
+    /// 排入一則；超過上限時不排入並交回內容。排入的一般訊息立即開始檢查（SA-346）。
     fn push(&mut self, keys: Vec<Key>, source: Source) -> Vec<Key> {
         let alone = source == Source::Between { alone: true };
-        let Some(item) = Item::new(keys, alone) else { return Vec::new() };
+        let Some(mut item) = Item::new(keys, alone) else { return Vec::new() };
         let used: usize = self.items.iter().map(|i| i.text.len()).sum();
         if source == Source::Turn && used + item.text.len() > PRETYPE_BUFFER_MAX {
             self.full = true;
             return item.keys;
+        }
+        if item.kind == Kind::Message && !alone && !item.invalid {
+            item.check = Check::start(&item.text);
         }
         self.items.push(item);
         Vec::new()
@@ -146,14 +181,14 @@ impl Queue {
     /// 同一批到達的多行：一則；含 `/` 命令時逐行（與閒置時相同）。放不下的部分交回。
     fn push_burst(&mut self, whole: &str) -> Vec<Key> {
         if !whole.lines().any(|l| l.trim_start().starts_with('/')) {
-            return self.push(vec![Key::Paste(whole.to_string())], Source::Turn);
+            return self.push(vec![Key::Paste(PasteItem::new(whole.to_string()))], Source::Turn);
         }
         let mut lines = whole.lines();
         while let Some(line) = lines.next() {
             let left = self.push(line.chars().map(Key::Char).collect(), Source::Turn);
             if !left.is_empty() {
                 let more = lines.collect::<Vec<_>>().join("\n");
-                return if more.is_empty() { left } else { vec![Key::Paste(format!("{line}\n{more}"))] };
+                return if more.is_empty() { left } else { vec![Key::Paste(PasteItem::new(format!("{line}\n{more}")))] };
             }
         }
         Vec::new()
@@ -170,7 +205,7 @@ impl Queue {
         self.items = kept;
         self.full = false;
         // 換行以一段貼上表示，才不會被當成 Enter；Backspace 可刪除。
-        let line_break = || Key::Paste("\n".to_string());
+        let line_break = || Key::Paste(PasteItem::new("\n".to_string()));
         let taken: Vec<Item> = taken;
         let mut keys = Vec::new();
         for (i, item) in taken.into_iter().enumerate() {
@@ -186,27 +221,33 @@ impl Queue {
     }
 
     /// D-199：工具批次結束後送出的一般訊息（啟動前預打的除外）；`/` 與 `!` 命令留在佇列。
-    /// 遇到換會話或離開的命令就停止：之後的訊息要等命令執行後才送（AC-308-06）。
+    /// 遇到換會話或離開的命令就停止：之後的訊息留在佇列（AC-308-06）。
+    /// 遇到還在檢查的訊息也停止，順序才不變；等下一次工具批次或回合結束。
     fn take_mid_turn(&mut self) -> Vec<Item> {
-        let end = self.items.iter().position(Item::leaves_session).unwrap_or(self.items.len());
+        let sent = |i: &Item| i.kind == Kind::Message && !i.alone;
+        let end = self.items.iter().position(|i| i.leaves_session() || (sent(i) && !i.ready())).unwrap_or(self.items.len());
         let later = self.items.split_off(end);
-        let (taken, mut kept): (Vec<Item>, Vec<Item>) =
-            std::mem::take(&mut self.items).into_iter().partition(|i| i.kind == Kind::Message && !i.alone);
-        kept.extend(later);
+        let (taken, kept): (Vec<Item>, Vec<Item>) = std::mem::take(&mut self.items).into_iter().partition(sent);
         self.items = kept;
+        self.items.extend(later);
         if !taken.is_empty() {
             self.full = false;
         }
         taken
     }
 
-    /// 下一個回合要處理的項目：連續的一般訊息一起，命令各自一則。
+    /// 下一個回合要處理的項目：前面連續的一般訊息合成一批，命令各自一則。
+    /// 還在檢查的，以及與第一則不同樣有（或沒有）檢查的留到下一批。
     fn next_batch(&mut self) -> Vec<Item> {
         self.full = false;
         let joins = |i: &Item| i.kind == Kind::Message && !i.alone;
         let n = match self.items.first() {
             None => 0,
-            Some(first) if joins(first) => self.items.iter().take_while(|i| joins(i)).count(),
+            Some(first) if joins(first) => {
+                let checked = first.check.is_some();
+                let more = self.items[1..].iter().take_while(|i| joins(i) && i.ready() && i.check.is_some() == checked);
+                1 + more.count()
+            }
             Some(_) => 1,
         };
         self.items.drain(..n).collect()
@@ -250,17 +291,40 @@ fn absorb_between(alone: bool) {
 }
 
 /// D-199：工具批次結束時由 `Agent` 呼叫的函式。取走排隊中的一般訊息，印到對話區（長貼上折疊）並回傳全文；
-/// 命令留在佇列。
-pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> Vec<String> + Send + Sync + 'static {
+/// 命令留在佇列。被 hook 擋下的訊息印出理由，不回傳（SA-346）。
+pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> InboxFuture + Send + Sync + 'static {
     let paste = paste.clone();
     move || {
         let items = queue().take_mid_turn();
-        if !items.is_empty() {
-            let shown: Vec<String> = items.iter().map(|item| item.folded(&mut paste.clone())).collect();
+        let taken = !items.is_empty();
+        let (mut shown, mut messages) = (Vec::new(), Vec::new());
+        for item in items {
+            // D-185：含不合法 UTF-8 的項目警告並丟棄，不送給模型（與 `queued::take` 一致）。
+            if item.is_invalid() {
+                bottom_bar::note(&crate::line_input::invalid_utf8_warning(item.shown()));
+                continue;
+            }
+            let mut contexts = Vec::new();
+            if let Some(finished) = item.check.as_ref().map(Check::finish) {
+                finished.notices.iter().for_each(|n| bottom_bar::note(n.text()));
+                match finished.result {
+                    Ok(message) => contexts = message.contexts,
+                    Err(refused) => {
+                        bottom_bar::note(&refused.message);
+                        continue;
+                    }
+                }
+            }
+            shown.push(item.folded(&mut paste.clone()));
+            messages.push(UserMessage { text: item.text, contexts });
+        }
+        if taken {
             bottom_bar::refresh_queue();
+        }
+        if !shown.is_empty() {
             bottom_bar::echo_queued(&shown);
         }
-        items.into_iter().map(|item| item.text).collect()
+        Box::pin(std::future::ready(messages))
     }
 }
 
@@ -275,6 +339,28 @@ pub fn is_empty() -> bool {
 
 pub fn len() -> usize {
     queue().items.len()
+}
+
+/// 佇列第一則還在檢查；完成後才能取出。
+pub fn waiting_for_check() -> bool {
+    queue().items.first().is_some_and(|i| !i.ready())
+}
+
+/// 等待檢查時被中斷：排隊的內容放回輸入列，排在草稿前面；執行中的檢查隨之終止。
+/// 監看鍵盤的執行緒必須已結束。逐行輸出時無法編輯放回的字，內容丟棄並回傳 `false`。
+pub fn recall_to_input() -> bool {
+    let bytes = if bottom_bar::active() { stdin_gate::take_pending_bytes() } else { Vec::new() };
+    let mut queue = queue();
+    let draft = queue.absorb(&bytes, Source::Between { alone: false }, |_| false);
+    let mut editor = Editor::default();
+    editor.feed(&draft);
+    let recalled = queue.recall(editor.is_empty());
+    if !bottom_bar::active() {
+        return false;
+    }
+    editor.prepend(recalled);
+    stdin_gate::push_pending(&editor.to_bytes());
+    true
 }
 
 /// 排隊區要顯示的文字，與「超過上限」提示是否成立。

@@ -29,13 +29,12 @@ impl AnthropicModel {
         if stream {
             request = request.header("accept", "text/event-stream");
         }
-        let response = request
-            .json(payload)
-            .send()
-            .await
-            .map_err(|e| self.timeouts.describe_request(&host, &e))?;
+        let response = self
+            .timeouts
+            .send(&host, crate::custom_headers::apply(crate::betas::apply(request.json(payload)))?)
+            .await?;
         if !response.status().is_success() {
-            return Err(crate::error::HttpStatusError::from_response(host, response).await.into());
+            return Err(crate::error::HttpStatusError::from_response(host, response, &self.timeouts).await.into());
         }
         Ok(response)
     }
@@ -72,6 +71,7 @@ pub(crate) fn parse_message(response_json: &Value, max_tokens: u64) -> Result<Ge
         input_tokens: u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
         cache_creation_input_tokens: u.get("cache_creation_input_tokens").and_then(Value::as_u64).unwrap_or(0),
         cache_read_input_tokens: u.get("cache_read_input_tokens").and_then(Value::as_u64).unwrap_or(0),
+        cache_creation: crate::traits::CacheCreation::from_usage(u).unwrap_or_default(),
         output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
         api_duration_ms: u.get("api_duration_ms").and_then(Value::as_u64).unwrap_or(0),
         stop_reason,

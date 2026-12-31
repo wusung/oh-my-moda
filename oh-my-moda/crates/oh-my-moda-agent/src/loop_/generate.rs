@@ -22,6 +22,15 @@ pub(super) struct TurnFallback {
     last_served: Option<String>,
     /// 本 turn 內所有失敗紀錄（name, class），用於鏈耗盡時的錯誤訊息。
     failures: Vec<(String, String)>,
+    /// 略過窗口比目前模型小的備援模型；只有摘要請求使用（FR-310-14）。
+    skip_smaller_windows: bool,
+}
+
+impl TurnFallback {
+    /// 摘要請求用：略過窗口較小的備援模型。
+    pub(super) fn for_summary() -> Self {
+        Self { skip_smaller_windows: true, ..Self::default() }
+    }
 }
 
 impl AgenticLoop {
@@ -111,6 +120,18 @@ impl AgenticLoop {
             }
         }
 
+        // FR-030-07：取代系統提示時，把 CLAUDE.md、技能清單、環境資訊、MCP 說明、
+        // 輸出風格以 <system-reminder> 夾帶為第一則 user 訊息。不改 messages 本身，
+        // 避免影響 i == 0 的判斷；不寫入會話紀錄。
+        if let Some(wrapped) = self.context_reminder_text() {
+            let mut message = serde_json::Map::new();
+            message.insert("role".to_string(), json!("user"));
+            message.insert("content".to_string(), json!(wrapped));
+            let has_system = openai_messages.first().and_then(|m| m["role"].as_str()) == Some("system");
+            let insert_at = if has_system { 1 } else { 0 };
+            openai_messages.insert(insert_at, json!(message));
+        }
+
         serde_json::to_string(&openai_messages).unwrap_or_else(|_| "[]".to_string())
     }
 
@@ -119,6 +140,27 @@ impl AgenticLoop {
         self.model
             .model_name()
             .unwrap_or_else(|| self.settings.model_name())
+    }
+
+    /// 目前可用的備援清單。
+    fn usable_fallbacks(&self, primary: &str) -> Vec<String> {
+        // FR-174-13／FR-175-10：使用點再依模型政策過濾（防禦非 load_settings 路徑建構的 Settings）。
+        // removed > 0 → 一行 stderr 警告；過濾後為空視同未設（鏈為空 → 無候選，原 5xx 行為不變）。
+        let raw = self.settings.fallback_model.clone().unwrap_or_default();
+        let (mut kept, removed) = self.settings.filter_fallbacks(&raw);
+        if removed > 0 {
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除"));
+        }
+        // FR-323-09：專案設定的清單不能換供應商。以目前的模型判斷，`--model` 與 `/model` 才會算進去。
+        if self.settings.fallback_from_repo() {
+            let before = kept.len();
+            kept.retain(|name| !self.settings.changes_provider(name, primary));
+            if kept.len() < before {
+                static WARNED: std::sync::Once = std::sync::Once::new();
+                WARNED.call_once(|| oh_my_moda_config::terminal_output::print(|| eprintln!("warning: fallbackModel：專案設定不能更換供應商，已忽略 {} 個條目", before - kept.len())));
+            }
+        }
+        kept
     }
 
     /// REQ-174：以 fallback 鏈呼叫模型。
@@ -133,32 +175,23 @@ impl AgenticLoop {
         turn: &mut TurnFallback,
     ) -> Result<Generation, anyhow::Error> {
         let primary = self.primary_model_name();
-        // FR-174-13／FR-175-10：使用點再依模型政策過濾（防禦非 load_settings 路徑建構的 Settings）。
-        // removed > 0 → 一行 stderr 警告；過濾後為空視同未設（鏈為空 → 無候選，原 5xx 行為不變）。
-        let chain = {
-            let raw = self.settings.fallback_model.clone().unwrap_or_default();
-            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
-                &raw,
-                &self.settings.model_policy,
-            );
-            if removed > 0 {
-                eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除");
-            }
-            kept
-        };
+        let mut chain = self.usable_fallbacks(&primary);
+        if turn.skip_smaller_windows {
+            chain = self.drop_smaller_windows(chain).await;
+        }
 
         // 候選集：(名稱, 模型實例, 鏈索引)。sticky 時略過 primary 與先前已排除的條目。
         let mut candidates: Vec<(String, Option<Arc<dyn Model>>, Option<usize>)> = Vec::new();
         match turn.sticky_chain_index {
             Some(start) => {
                 for (i, entry) in chain.iter().enumerate().skip(start) {
-                    candidates.push((entry.clone(), self.model.with_model(entry), Some(i)));
+                    candidates.push((entry.clone(), crate::model_access::switch(&self.model, &*self.settings, entry), Some(i)));
                 }
             }
             None => {
                 candidates.push((primary.clone(), Some(self.model.clone()), None));
                 for (i, entry) in chain.iter().enumerate() {
-                    candidates.push((entry.clone(), self.model.with_model(entry), Some(i)));
+                    candidates.push((entry.clone(), crate::model_access::switch(&self.model, &*self.settings, entry), Some(i)));
                 }
             }
         }
@@ -167,17 +200,22 @@ impl AgenticLoop {
         let mut last_error = None;
         // FR-168-24：後面還有可用候選時，同一模型的 5xx 只重試 2 次就切換。
         let last_usable = candidates.iter().rposition(|(_, model, _)| model.is_some());
+        let mut from = turn.last_served.clone().unwrap_or_else(|| primary.clone());
         for (i, (name, model, chain_index)) in candidates.into_iter().enumerate() {
             let Some(model) = model else {
                 turn.failures.push((name.clone(), "model switch unsupported".to_string()));
                 continue;
             };
+            if let Some(notice) = crate::model_access::destination_notice(&self.settings, &from, &name) {
+                oh_my_moda_config::terminal_output::print(|| eprintln!("{notice}"));
+            }
+            from.clone_from(&name);
             match self.generate_once(&retry_scope(model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
                 Ok(generation) => {
                     if chain_index.is_some() {
                         if turn.last_served.as_deref() != Some(name.as_str()) {
                             let status = last_status.unwrap_or(0);
-                            eprintln!("{}", format_fallback_notice(&primary, &name, status));
+                            oh_my_moda_config::terminal_output::print(|| eprintln!("{}", format_fallback_notice(&primary, &name, status)));
                         }
                         turn.sticky_chain_index = chain_index;
                     }
@@ -187,9 +225,9 @@ impl AgenticLoop {
                 Err(err) => {
                     // REQ-245：保險絲標記失敗時，原始錯誤寫入 turn.failures；鏈非空則 continue，空則 return Err(原始錯誤)。
                     if chain_index.is_none() {
-                        if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name) {
-                            if let Some(alt_model) = self.model.with_model(&to) {
-                                eprintln!("notice: model-safeguard-switch from={name} to={to}");
+                        if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name).filter(|to| self.within_moda(&name, to)) {
+                            if let Some(alt_model) = crate::model_access::switch(&self.model, &*self.settings, &to) {
+                                oh_my_moda_config::terminal_output::print(|| eprintln!("notice: model-safeguard-switch from={name} to={to}"));
                                 match self.generate_once(&retry_scope(alt_model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
                                     Ok(generation) => return Ok(generation),
                                     Err(err2) => {
@@ -220,6 +258,12 @@ impl AgenticLoop {
 
         // 鏈耗盡（或所有候選皆無法具現化）：列出 primary 與所有已試模型。
         Err(FallbackExhausted::new(&turn.failures, last_error).into())
+    }
+
+    /// 保險絲的替代模型只在 moda 內切換：回應中的名稱不得讓對話改送到別的供應商。
+    fn within_moda(&self, from: &str, to: &str) -> bool {
+        use crate::model_access::{route, Route};
+        [from, to].iter().all(|name| matches!(route(&self.settings, name), Ok(Route::Moda(_))))
     }
 }
 

@@ -1,0 +1,36 @@
+# D-393：`Grep` 參數照 Claude Code
+
+**From:** lead　**To:** （派工時填）　**Date:** 2027-01-01　**優先級：** Medium
+**執行者：** （派工時填）
+**Worktree：** （派工時建立，以下簡稱 `<wt>`）
+
+- **規格：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「D-393」一節，以它為準。
+- 條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-250-cc-all-tools.md` 的 FR-250-06-01～03。
+
+## 分批與前置
+
+| PR | 內容 | 前置 |
+|---|---|---|
+| 1 | `-i`、`head_limit`（預設 250，附截斷提示）、`offset`、`-A`／`-B`／`-C`／`context`、`-n`、`-o`、`multiline` | SA-415 合入 |
+| 2 | `output_mode`、`path` 改選填、單檔輸出 | PR 1、D-392 合入；sa 補 AC-250-06-01 的 `output_mode` |
+| 3 | `glob`、`type`、遵照 `.gitignore`、依修改時間排序；加入 `ignore`、`globset` | PR 2 |
+
+**本次只做 PR 1。** PR 1 不可把 `path` 改成選填：缺 `path` 時 `file_use` 回 `None`，deny `Read()` 規則會失效。這件事留給 PR 2，與 D-392 的「實際搜尋根」函式一起處理。
+
+## 裁決
+
+1. 上下文行（`-A`、`-B`、`-C`）與 `multiline` 的結果，只能來自已通過 `HiddenPaths` 與讀取圍欄的檔案；每種各有一個測試，對照為移除 deny 規則後看得到。
+2. `head_limit` 截斷時要告訴模型還有結果，並說明如何用 `offset` 取得其餘部分。
+3. `head_limit`、`offset`、上下文行數給負數或非整數時，依 `invalid_args` 的既有做法回錯誤，不可 panic。
+
+## 步驟
+
+1. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `D-393:` 開頭。
+2. 新欄位要登記到 `config/src/permission_rules/param.rs` 的欄位表（SA-415 的測試會檢查）。
+3. 測試一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>` 在 GitHub Actions 執行，項數要大於 0。本機不跑 `cargo test`、`cargo build`。
+4. 使用說明標「v0.12.0 起，尚未出版」，寫明超過 250 筆會截斷。做法記在 `<wt>/docs/notes/swe/D-393.md`。
+5. 完成後通知 lead 審查；commit 與實際輸出寫進 Reply 之後（`###` 標題）。
+
+不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。開 PR 由 lead 放行。
+
+## Reply

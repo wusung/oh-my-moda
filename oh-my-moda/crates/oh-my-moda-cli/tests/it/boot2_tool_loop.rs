@@ -328,7 +328,7 @@ fn ac3_edit_missing_old_string_feeds_error_back() {
         captured.len()
     );
     assert!(
-        captured[1].contains("String not found in file"),
+        captured[1].contains("String to replace not found in file"),
         "tool error must be fed back as tool_result, got: {}",
         captured[1]
     );
@@ -393,7 +393,7 @@ fn ac3_edit_ambiguous_old_string_feeds_error_back() {
         captured.len()
     );
     assert!(
-        captured[1].contains("not unique"),
+        captured[1].contains("matches of the string to replace"),
         "tool error must mention the ambiguity, got: {}",
         captured[1]
     );

@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 static STATUS: Mutex<Status> = Mutex::new(Status::new());
+/// 正在壓縮對話（REQ-310 FR-310-26）的開始時間。
+static COMPACTING: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// 某一時刻的狀態。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -148,6 +150,27 @@ pub fn reset() {
 
 pub fn snapshot() -> Snapshot {
     status().snapshot(Instant::now())
+}
+
+/// 壓縮期間持有；完成、失敗或中斷（future 被丟棄）時，進度列都恢復原樣。
+#[must_use]
+pub struct Compacting(());
+
+/// 開始壓縮：進度列改顯示壓縮中。
+pub fn compacting() -> Compacting {
+    *COMPACTING.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+    Compacting(())
+}
+
+impl Drop for Compacting {
+    fn drop(&mut self) {
+        *COMPACTING.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
+
+/// 這次壓縮已進行的時間；沒有在壓縮時為 `None`。
+pub fn compacting_for() -> Option<Duration> {
+    COMPACTING.lock().unwrap_or_else(PoisonError::into_inner).map(|start| start.elapsed())
 }
 
 /// 呼叫模型一次，每個串流事件交給 `observe`；`record`（互動模式的主迴圈）為真時另外記錄串流狀態。

@@ -85,6 +85,11 @@ pub trait Model: Send + Sync {
         None
     }
 
+    /// 主對話的請求是否帶 `thinking`（狀態列顯示用）。
+    fn thinking_enabled(&self) -> bool {
+        false
+    }
+
     /// The model name this instance sends in requests, if known.
     ///
     /// Used only for notices and error messages; never for authorization.
@@ -110,6 +115,25 @@ pub trait Model: Send + Sync {
     }
 }
 
+/// 快取寫入依保留時間的細分；端點沒有回報時全為 0（視為 5 分鐘）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CacheCreation {
+    pub ephemeral_5m_input_tokens: u64,
+    pub ephemeral_1h_input_tokens: u64,
+}
+
+impl CacheCreation {
+    /// 由端點回報的 `usage` 讀取；沒有這個欄位時回 `None`。
+    pub fn from_usage(usage: &Value) -> Option<Self> {
+        serde_json::from_value(usage.get("cache_creation")?.clone()).ok()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Token usage of a single model call. `None` when the endpoint does not
 /// report usage (older/abstract endpoints). Values are best-effort as
 /// reported by the endpoint; ommd does not bill on its own.
@@ -121,6 +145,9 @@ pub struct Usage {
     pub cache_creation_input_tokens: u64,
     #[serde(default)]
     pub cache_read_input_tokens: u64,
+    /// `cache_creation_input_tokens` 的細分（D-238）。
+    #[serde(default, skip_serializing_if = "CacheCreation::is_empty")]
+    pub cache_creation: CacheCreation,
     pub output_tokens: u64,
     /// D-081：本次模型呼叫的 API 耗時（ms）；endpoint 未回報時為 0。隨 usage 寫入 session transcript。
     #[serde(default)]
@@ -142,13 +169,17 @@ impl Usage {
 
     /// Anthropic Messages API 格式的 `usage` 物件（transcript 與 `assistant` 事件）。
     pub fn to_api_json(&self) -> Value {
-        serde_json::json!({
+        let mut usage = serde_json::json!({
             "input_tokens": self.input_tokens,
             "cache_creation_input_tokens": self.cache_creation_input_tokens,
             "cache_read_input_tokens": self.cache_read_input_tokens,
             "output_tokens": self.output_tokens,
             "api_duration_ms": self.api_duration_ms,
-        })
+        });
+        if !self.cache_creation.is_empty() {
+            usage["cache_creation"] = serde_json::json!(self.cache_creation);
+        }
+        usage
     }
 }
 

@@ -9,9 +9,11 @@
 
 use super::merge_args::merge_global_args;
 use super::{terminal_prompt, AgenticLoop};
+use crate::approval_prompt::dialog::{Answer, Offers};
 use crate::approval_prompt::{FileChange, Request};
+use crate::user_echo;
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
-use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_hooks::hook::tool_input::{from_claude_input, to_claude_input};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
@@ -42,6 +44,14 @@ pub(super) fn auto_denied_message(prompts: PermissionPrompts, tool: &str, args: 
         return NONE_DENIED_MESSAGE.to_string();
     }
     format!("Permission denied (deny) for tool {tool}: {}：{reason}", crate::classifier::tool_description(tool, args))
+}
+
+/// 拒絕訊息接上使用者的附加說明：`\nThe user said: <文字>`；沒有說明則原樣（SA-355 commit 2 補正）。
+pub(super) fn with_said(message: String, said: Option<String>) -> String {
+    match said {
+        Some(s) if !s.trim().is_empty() => format!("{message}\nThe user said: {s}"),
+        _ => message,
+    }
 }
 
 /// FR-043-03：`host` 在 `--print` 下沒有 handler 時的 tool_result（對標 CC P1「needs approval」）。
@@ -82,12 +92,15 @@ impl AgenticLoop {
         call: &ToolCall,
         arguments: Option<&Value>,
         reason: &str,
+        offers: Offers,
     ) -> Result<PromptAnswer, anyhow::Error> {
         // FR-200-05: prompts=auto must not print a per-call approval line.
-        if self.settings.permissions.prompts == PermissionPrompts::Auto {
+        // D-314：plan 模式下 auto 不代替使用者核准（AC-203-01-f）。
+        let plan = self.plan_mode.get() == PermissionMode::Plan;
+        if self.settings.permissions.prompts == PermissionPrompts::Auto && !plan {
             return Ok(PromptAnswer::Allow(None));
         }
-        self.answer_always_ask(call, arguments, reason).await
+        self.answer_always_ask_with(call, arguments, reason, offers).await
     }
 
     /// 同 [`Self::answer_prompt`]，但 `auto` 不能代替使用者核准（[`crate::tool::Loss::always_ask`]）。
@@ -96,6 +109,17 @@ impl AgenticLoop {
         call: &ToolCall,
         arguments: Option<&Value>,
         reason: &str,
+    ) -> Result<PromptAnswer, anyhow::Error> {
+        self.answer_always_ask_with(call, arguments, reason, Offers::default()).await
+    }
+
+    /// 同 [`Self::answer_always_ask`]，並可提供「不再詢問」類的第 2 項（SA-355 c-2a）。
+    pub(super) async fn answer_always_ask_with(
+        &self,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
+        offers: Offers,
     ) -> Result<PromptAnswer, anyhow::Error> {
         let tool_name = &call.name;
         // 拒絕訊息與 stderr 只用這段簡短摘要，不含參數值（FR-307-12）。
@@ -113,52 +137,91 @@ impl AgenticLoop {
         let denied = || PromptAnswer::Deny(format!("Permission denied (deny) for tool {tool_name}: {description}"));
         // FR-153-02：非互動（stdin 不是 TTY）時首次需要權限的呼叫即以明確錯誤拒絕——不阻塞、不 EOF 迴圈。
         if !std::io::stdin().is_terminal() {
-            eprintln!(
+            oh_my_moda_config::terminal_output::print(|| eprintln!(
                 "--permission-prompts host but stdin is not an interactive terminal; refusing the tool call that requires permission (fail-fast): {description}"
-            );
+            ));
             return Ok(denied());
         }
-        let allowed = self.ask_in_terminal("Permission required for: ", call, arguments, reason).await?;
-        Ok(if allowed { PromptAnswer::Allow(None) } else { denied() })
+        let (answer, text) = self.ask_in_terminal_with("Permission required for: ", call, arguments, reason, &offers).await?;
+        Ok(self.apply_answer(answer, text, &denied))
     }
 
     /// REQ-180 FR-180-05(a)：分類器失敗時的強制詢問。不看 `permissions.prompts`（不會因 `auto` 自動
     /// 核准，也不會因 `deny` 自動拒絕）；stdin 不是終端時拒絕。
+    /// 第二個值只有拒絕時（使用者輸入附加說明）才有內容。
     pub(super) async fn ask_after_classifier_failure(
         &self,
         call: &ToolCall,
         arguments: Option<&Value>,
         reason: &str,
         description: &str,
-    ) -> Result<bool, anyhow::Error> {
+    ) -> Result<(bool, Option<String>), anyhow::Error> {
+        if self.local_approver.is_some() {
+            return Ok((false, None)); // 只由核准者決定，不在終端機另外詢問（REQ-047）
+        }
         if !std::io::stdin().is_terminal() {
-            eprintln!("classifier failed and stdin is not an interactive terminal; denying the tool call: {description}");
-            return Ok(false);
+            oh_my_moda_config::terminal_output::print(|| eprintln!("classifier failed and stdin is not an interactive terminal; denying the tool call: {description}"));
+            return Ok((false, None));
         }
         let label = "Classifier could not determine safety. Permission required for: ";
         self.ask_in_terminal(label, call, arguments, reason).await
     }
 
-    /// 顯示實際會執行的內容並詢問（REQ-307）。
+    /// 顯示實際會執行的內容並詢問（REQ-307）；只有核准與拒絕。
+    /// 第二個值只有拒絕時（使用者輸入附加說明）才有內容。
     pub(super) async fn ask_in_terminal(
         &self,
         label: &str,
         call: &ToolCall,
         arguments: Option<&Value>,
         reason: &str,
-    ) -> Result<bool, anyhow::Error> {
+    ) -> Result<(bool, Option<String>), anyhow::Error> {
+        let (answer, text) = self.ask_in_terminal_with(label, call, arguments, reason, &Offers::default()).await?;
+        Ok((answer == Answer::Yes, text))
+    }
+
+    /// 核准畫面顯示的參數，也就是實際會執行的內容。
+    pub(super) fn shown_args(&self, call: &ToolCall, arguments: Option<&Value>) -> Value {
         let merged = merge_global_args(&call.args, arguments);
         // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
-        let args = match self.file_target(&call.name, &merged) {
-            Some(target) if matches!(call.name.as_str(), "write" | "edit") => target.opened_args(&merged),
+        match self.file_target(&call.name, &merged) {
+            Some(target) if matches!(call.name.as_str(), "write" | "edit" | "NotebookEdit") => target.opened_args(&merged),
             Some(target) => target.gate_args(&merged),
             None => merged,
-        };
+        }
+    }
+
+    /// 同 [`Self::ask_in_terminal`]，回傳選定的意義與附加說明（SA-355 commit 2）。
+    pub(super) async fn ask_in_terminal_with(
+        &self,
+        label: &str,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
+        offers: &Offers,
+    ) -> Result<(Answer, Option<String>), anyhow::Error> {
+        let args = self.shown_args(call, arguments);
         // 只讀檔一次；答案無效而重新詢問時，顯示的仍是同一份內容。
         let change = FileChange::read(&call.name, &args);
         let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
         let request = Request { tool: &call.name, args: &args, about: &about, reason, change: change.as_ref() };
-        terminal_prompt::ask(label, &request).await
+        // 第 2 項的規則必須與畫面上的參數一致（c-2a 審查第 5 點）。
+        let shown_target = self.file_target(&call.name, &args);
+        let offers = super::offers::consistent_with(offers.clone(), &call.name, &args, shown_target.as_ref());
+        let (answer, text) = terminal_prompt::ask(label, &request, &offers).await?;
+        // SA-355 commit 2 補正：只有 Yes / No 的附加說明顯示在對話區；規則項的 text 是規則文字，不顯示為使用者訊息（SA-355 sa355_edit_rule.rs 驗證）。
+        if matches!(&answer, Answer::Yes | Answer::No) {
+            if let Some(t) = &text {
+                user_echo(t);
+            }
+        }
+        // SA-355 commit 2：核准時的附加說明暫存於 AgenticLoop，於該批工具結果後送為使用者訊息。
+        if matches!(&answer, Answer::Yes) {
+            if let Some(t) = &text {
+                self.pending_amend.lock().unwrap().push(t.clone());
+            }
+        }
+        Ok((answer, text))
     }
 
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。

@@ -97,7 +97,7 @@
   - 依據：omp `pi-ai/src/auth/cascade.ts` L90-104 的順序是「設定檔 > 已存 OAuth > 已存 key > env」；opencode v1 是設定檔 apiKey 優先、auth.json 覆蓋 env，v2 文件寫「已存帳號優先於環境連線」。兩者在「明確設定 > 登入存檔 > 環境變數」一致。
   - 相容性：現有使用者沒有憑證庫，所以第 2、3 層是空的，結果與現行鏈相同（FR-221-01）。
 - **FR-221-09 憑證庫：**
-  - 位置在使用者層 ommd 目錄，建議 `~/.ommd/.credentials.json`，對應 Claude Code 的 `~/.claude/.credentials.json`；格式（檔案或 SQLite）由 Lead 定。
+  - 位置在使用者層 ommd 目錄，建議 `~/.ommd/.credentials.json`，對應 Claude Code 的 `~/.claude/.credentials.json`；格式（檔案或 SQLite）由 Lead 定。（PM 2026-12-31，D-361：改為 `~/.ommd/auth/credentials.json`，沙箱隱藏整個 `auth/` 目錄；舊路徑自動搬移並繼續隱藏。）
   - 以「寫暫存檔再 rename」的方式原子寫入；登入失敗、逾時或取消時不得留下半完成的憑證。
 
 # 非功能需求 (NFR)

@@ -29,7 +29,7 @@ mod imp {
 
     fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
         // killpg(1) 等於 kill(-1)：會送給使用者的所有行程；0 是自己的群組。兩者都不送。
-        if pgid <= 1 {
+        if !crate::tool::bash::proc_group::can_signal_group(pgid) {
             return false;
         }
         // SAFETY: killpg 只送訊號，不涉及記憶體；pgid 來自本程序剛 spawn 的子程序。
@@ -77,29 +77,33 @@ mod imp {
         }
     }
 
-    /// 對所有已登記群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
+    /// 對所有已登記群組與它們的子孫送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
     /// 供 `atexit` 呼叫（可阻塞，runtime 尚未關閉）。
     pub(crate) extern "C" fn stop_all_registered() {
         let mut pids = [0u32; MAX_GROUPS];
         for i in 0..MAX_GROUPS {
             pids[i] = PIDS[i].load(Ordering::Acquire);
         }
+        let mut tree = crate::tool::bash::proc_tree::Tree::capture(&pids); // 必須在第一個訊號之前
         for &pid in &pids {
             if pid != 0 {
                 let _ = signal_group(pid, libc::SIGTERM);
             }
         }
+        tree.signal(libc::SIGTERM);
         let start = std::time::Instant::now();
         loop {
             let all_done = pids.iter().all(|&pid| pid == 0 || !signal_group(pid, 0));
-            if all_done {
+            if all_done && !tree.any_alive() {
                 break;
             }
             if start.elapsed() >= Duration::from_secs(2) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(50));
+            tree.grow();
         }
+        tree.signal(libc::SIGKILL);
         for &pid in &pids {
             if pid != 0 && signal_group(pid, 0) {
                 let _ = signal_group(pid, libc::SIGKILL);

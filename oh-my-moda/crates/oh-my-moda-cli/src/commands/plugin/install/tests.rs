@@ -15,6 +15,12 @@ fn test_skill(install: Option<String>) -> SkillDefinition {
     }
 }
 
+/// 彙整成 `--json` 的 (commandPrinted, commandFailed)。
+async fn run_install_commands(skills: &[SkillDefinition]) -> (bool, bool) {
+    let (printed, failed) = run_each_install_command(skills).await;
+    (printed, !failed.is_empty())
+}
+
 /// 會啟動 `sh` 的測試須持有此鎖：mcp 測試切換並刪除行程的目前目錄時，
 /// `sh` 會在 stderr 印出 getcwd 錯誤，使 commandPrinted 誤為 true（D-129）。
 fn lock_cwd() -> std::sync::MutexGuard<'static, ()> {

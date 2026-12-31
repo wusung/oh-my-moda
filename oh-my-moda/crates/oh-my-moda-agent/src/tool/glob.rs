@@ -20,7 +20,7 @@ impl Tool for GlobTool {
     }
 
     fn description(&self) -> String {
-        "Find files matching a glob pattern. Prefer over bash find/glob for filename searching.".to_string()
+        "Find files matching a glob pattern. Prefer over bash find/glob for filename searching. There is no path parameter; put the directory in the pattern.".to_string()
     }
 
     /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Glob）。

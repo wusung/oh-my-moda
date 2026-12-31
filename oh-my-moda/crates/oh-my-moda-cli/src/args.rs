@@ -24,12 +24,16 @@ use std::path::{Path, PathBuf};
 
 mod apply;
 mod help;
+pub(crate) mod input_format;
 mod instance;
 pub(crate) mod launch_paths;
 mod marketplace;
+pub(crate) mod max_budget;
+pub(crate) mod output_format;
 mod parse;
 mod plugin;
 mod subagent;
+mod system_prompt_files;
 mod validate;
 
 pub(crate) use crate::args::help::AFTER_LONG_HELP;
@@ -80,18 +84,19 @@ pub struct Args {
     /// AGENTS.md in these directories are loaded too. List them with `/permissions`.
     #[arg(long, value_name = "DIRECTORIES", num_args = 1..)]
     pub(crate) add_dir: Vec<PathBuf>,
-    /// Disable all slash commands
+    /// Disable all skills and commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive); the prompt is the PROMPT arguments followed by stdin when stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
-    /// JSON Schema file path used to validate CLI input/output (REQ-019).
-    #[arg(long, value_name = "PATH")]
-    pub(crate) json_schema: Option<std::path::PathBuf>,
+    /// JSON Schema for structured output validation (only works with --print). Example:
+    /// {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}
+    #[arg(long, value_name = "SCHEMA")]
+    pub(crate) json_schema: Option<String>,
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
@@ -103,11 +108,22 @@ pub struct Args {
     /// (json/stream-json subtype error_max_turns).
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
+    /// Maximum dollar amount to spend on API calls (only works with --print). Uses a client-side
+    /// estimate, which can differ from your bill; the response that reaches the limit still counts.
+    #[arg(long, value_name = "AMOUNT", allow_hyphen_values = true)]
+    pub(crate) max_budget_usd: Option<String>,
+    /// Beta headers to include in API requests (only with -p; comma or space separated)
+    #[arg(long, value_name = "BETAS", num_args = 1..)]
+    pub(crate) betas: Vec<String>,
     /// Maximum tokens the model may generate (REQ-015).
     #[arg(long, value_name = "N", allow_negative_numbers = true)]
     pub(crate) max_tokens: Option<String>,
-    /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
-    #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
+    /// Input format (only works with --print): text (default), or stream-json (one JSON user message
+    /// per line on stdin, several turns in one session; requires --output-format stream-json)
+    #[arg(long, value_name = "FORMAT", default_value = "text")]
+    pub(crate) input_format: String,
+    /// Output format (only works with --print): text (default), json (single result), or stream-json (JSONL events)
+    #[arg(long, value_name = "FORMAT", default_value = "text")]
     pub(crate) output_format: String,
     /// Include raw SSE stream_event events in stream-json output (requires --output-format stream-json)
     #[arg(long, action = clap::ArgAction::SetTrue)]
@@ -132,8 +148,17 @@ pub struct Args {
     #[arg(value_name = "PROMPT", num_args = 0..)]
     pub(crate) prompt: Vec<String>,
     /// Append custom text to the system prompt
-    #[arg(long)]
+    #[arg(long, overrides_with = "append_system_prompt")]
     pub(crate) append_system_prompt: Option<String>,
+    /// Append system prompt text from a file, before the text of --append-system-prompt
+    #[arg(long, value_name = "PATH", hide = true, overrides_with = "append_system_prompt_file")]
+    pub(crate) append_system_prompt_file: Option<PathBuf>,
+    /// Replace the entire system prompt with custom text
+    #[arg(long, overrides_with = "system_prompt")]
+    pub(crate) system_prompt: Option<String>,
+    /// Load system prompt from a file, replacing the default prompt
+    #[arg(long, value_name = "PATH", hide = true, overrides_with = "system_prompt_file")]
+    pub(crate) system_prompt_file: Option<PathBuf>,
     /// REQ-021: bare mode—minimal environment for scripted calls.
     /// Skip auto-discovery of hooks (except managed hooks, which keep running),
     /// skills, custom commands, subagents, MCP servers (except `--mcp-config`),
@@ -141,7 +166,7 @@ pub struct Args {
     /// Read (`--tools` can only narrow further). System prompt is reduced to the
     /// identity line plus `CWD:`/`Date:`. Sets OMMD_SIMPLE=1 and
     /// CLAUDE_CODE_SIMPLE=1 in this process and child processes. Explicitly
-    /// provide context via --system-prompt, --append-system-prompt, --add-dir,
+    /// provide context via --system-prompt[-file], --append-system-prompt[-file], --add-dir,
     /// --mcp-config, --settings, --agents, --plugin-dir.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) bare: bool,
@@ -154,7 +179,7 @@ pub struct Args {
     #[arg(long)]
     pub(crate) ide: bool,
 
-    /// Restore the session previously tagged with a PR number or URL (via --pr). Exits 1 if none is tagged.
+    /// Restore the session tagged with a PR number or URL (via --pr), same as --resume. Exits 1 if none is found.
     #[arg(long)]
     pub(crate) from_pr: Option<String>,
 
@@ -243,12 +268,12 @@ pub struct Args {
     #[arg(long, value_name = "TOOL", value_parser = parse_permission_prompt_tool)]
     pub(crate) permission_prompt_tool: Option<String>,
 
-    /// Permission mode for the agent: default, acceptEdits, plan, bypassPermissions, dontAsk, auto (Claude Code values; legacy manual/accept accepted).
+    /// Permission mode for the agent: default (= manual), acceptEdits, plan, bypassPermissions, dontAsk, auto. Other spellings are deprecated.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
 
-    /// Safe mode：停用自訂項目（hooks、plugins、skills、keybindings、自訂輸出樣式、狀態列）；managed 政策、權限規則、模型與其他一般設定照常生效。
+    /// Safe mode：停用自訂項目（AGENTS.md、hooks、plugins、skills、自訂命令與代理、keybindings、自訂輸出樣式、狀態列、MCP 伺服器、自動記憶）；managed 政策、權限規則、模型與其他一般設定照常生效。
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) safe_mode: bool,
 
@@ -261,7 +286,7 @@ pub struct Args {
     /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
     #[arg(long, value_name = "WINDOW")]
     pub(crate) autocompact: Option<String>,
-    /// Path to MCP server config JSON file ({"mcpServers": {...}}). MCP server event subscriptions (beta) are off by default; enable with `"mcpEventSubscriptions": true` in settings.json.
+    /// Path to MCP server config JSON file ({"mcpServers": {...}}). MCP server event subscriptions (beta) are off by default; enable with `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`.
     #[arg(long, value_name = "PATH")]
     pub(crate) mcp_config: Option<String>,
 
@@ -447,7 +472,7 @@ pub(crate) enum Commands {
     /// 安裝 Claude Code 原生建置（REQ-102）：`[target]` 為 stable、latest 或版本號。
     Install(InstallArgs),
     Keybindings,
-    /// 顯示目前的 sandbox 設定（REQ-073）。檔案寫入由作業系統隔離（Linux、WSL2），網路只檢查命令文字；啟用請設 settings 的 sandbox.enabled。
+    /// 顯示目前的 sandbox 設定（REQ-073）。檔案寫入與網路由沙箱隔離（Linux、WSL2；網路只能經 ommd 的 proxy）；啟用請設 settings 的 sandbox.enabled。
     Sandbox(SandboxArgs),
     /// 設定與查詢 statusLine（REQ-076 / FR-076-05）：`ommd statusline <描述>|delete`。
     #[command(name = "statusline")]

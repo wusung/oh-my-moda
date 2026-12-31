@@ -77,7 +77,7 @@ impl Tool for GrepTool {
     }
 
     fn description(&self) -> String {
-        "Search for content matching a regular expression in files. Prefer over bash grep for content searching.".to_string()
+        "Search for content matching a regular expression in files. Prefer over bash grep for content searching. path is required.".to_string()
     }
 
     /// 唯讀工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Grep）。

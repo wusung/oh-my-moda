@@ -2,10 +2,12 @@
 //!
 //! 對標 Claude Code：清單項目即權限規則；allow 命中免提示放行，deny 優先於 allow，
 //! 裸名 deny 的工具自送給模型的工具清單移除；無效工具名 stderr 警告後繼續執行；
-//! `--print "/permissions"` 本地列出目前清單（不送模型）。
+//! 互動模式的 `/permissions` 列出目前清單（不送模型）。
 //!
 //! 一律使用 127.0.0.1 scripted mock 與隔離 HOME／settings，不碰真實端點或金鑰。
 
+use crate::d214_support::Term;
+use crate::d217_support::{stub::Stub, Sandbox};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Output, Stdio};
@@ -95,6 +97,7 @@ fn run(prompt: &str, extra: &[&str], script: Vec<String>) -> Run {
     let home = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
     let (port, reqs) = start_mock(script);
+    std::fs::write(home.path().join("settings.json"), "{}").unwrap(); // D-273：指定的檔案必須存在
     let out = Command::new(BIN)
         .args(["--print", prompt])
         .args(extra)
@@ -186,15 +189,23 @@ fn ac_013_04_invalid_tool_warns_and_continues() {
     assert!(stdout(&r).contains("FINAL"));
 }
 
-/// AC-013-05：`--print "/permissions"` 列出目前的允許／拒絕清單，不送模型。
+/// AC-013-05：互動模式 `/permissions` 列出目前的允許／拒絕清單，不送模型（`-p` 不可用，見 `sa318_print_unavailable.rs`）。
 #[test]
 fn ac_013_05_permissions_lists_current_rules() {
-    let r = run("/permissions", &["--allowed-tools", "Bash(git *) Edit", "--disallowedTools", "Write"], vec![]);
-    assert!(r.out.status.success(), "stderr: {}", stderr(&r));
-    let out = stdout(&r);
-    assert!(out.contains("工具允許清單（--allowed-tools／allowedTools）：Bash(git *), Edit"), "{out}");
-    assert!(out.contains("工具拒絕清單（--disallowed-tools／disallowedTools）：Write"), "{out}");
-    assert!(r.requests.is_empty(), "must not call the model");
+    let sb = Sandbox::new();
+    let (stub, port) = Stub::start(vec![]);
+    let mut term = Term::start(
+        &sb,
+        port,
+        (120, 60),
+        &["--allowed-tools", "Bash(git *) Edit", "--disallowedTools", "Write"],
+    );
+    term.send("/permissions\r");
+    term.wait("權限清單", |s| {
+        s.lines().iter().any(|l| l.contains("工具允許清單（--allowed-tools／allowedTools）：Bash(git *), Edit"))
+            && s.lines().iter().any(|l| l.contains("工具拒絕清單（--disallowed-tools／disallowedTools）：Write"))
+    });
+    assert_eq!(stub.received(), 0, "/permissions must not call the model");
 }
 
 /// settings 的 `disallowedTools` 也在工具執行路徑生效。

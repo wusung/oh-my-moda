@@ -17,6 +17,10 @@ use uuid::Uuid;
 use libc;
 use tokio::runtime::Handle;
 
+mod notice;
+pub(crate) use notice::take_for_model;
+pub use notice::{detach_main, running_main, take_main, wakes_main, Finished};
+
 /// 等待 `Starter::Main` 的所有背景任務結束或到期（供 CLI `-p` 路徑用，由 `finish` 呼叫）。
 /// 不設上限：每個任務到期由 `monitor_child` 處理，這裡等到沒有 `Main` 的 `Running`／`Stopping`
 /// 為止；等待中 Ctrl-C 由 `cleanup.rs` 的訊號處理停止全部。
@@ -116,8 +120,10 @@ pub(crate) struct Entry {
     pub output_file: PathBuf,
     pub cwd: PathBuf,
     pub starter: Starter,
-    /// 是否已將到期/停止訊息注入模型請求（避免重複）。
+    /// 結束後已通知過（避免重複）。
     pub notified: bool,
+    /// 啟動後對話已切換：結束時只顯示，不送給模型（D-124）。
+    pub detached: bool,
 }
 
 /// 目前行程內的啟動者（預設 `Starter::Main`；子代理 scope 內設為 Subagent）。
@@ -175,6 +181,16 @@ pub(crate) fn list() -> Vec<Entry> {
     tasks.clone()
 }
 
+/// 回傳該任務的停止原因文字（`reason_str()`），供跨 crate 測試比對（doc hidden）。
+#[doc(hidden)]
+pub fn stop_reason_text(task_id: &str) -> Option<&'static str> {
+    let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    tasks
+        .iter()
+        .find(|e| e.task_id == task_id)
+        .and_then(|e| e.stop_reason.as_ref().map(|r| r.reason_str()))
+}
+
 /// 在 `dir` 內啟動且還在執行的任務（供 `background::running_in` 合併查詢）。
 pub(crate) fn running_in(dir: &Path) -> Vec<Entry> {
     let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
@@ -195,11 +211,14 @@ pub(crate) fn entry(task_id: &str) -> Option<Entry> {
 
 /// 停止指定任務（SIGTERM → 寬限 → SIGKILL，以行程群組為單位）。
 /// `reason` 由呼叫端傳入（裁決 5；`/tasks` 為第 2 段）。
+/// 只對執行中（`Running`／`Stopping`）的項目送訊號：取得 pgid 與檢查狀態在同一把鎖內完成。
+/// 已結束的項目直接回 `Ok(())`，不送訊號（行程群組編號可能已被其他程式沿用）。
 pub(crate) async fn stop(task_id: &str, reason: StopReason) -> Result<(), String> {
     let pgid = {
         let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
         match tasks.iter().find(|e| e.task_id == task_id) {
-            Some(e) => e.pgid,
+            Some(e) if matches!(e.status, Status::Running | Status::Stopping) => e.pgid,
+            Some(_) => return Ok(()),
             None => return Err(format!("找不到背景任務 {task_id}")),
         }
     };
@@ -250,14 +269,6 @@ pub(crate) fn mark_stopping(task_id: &str, reason: StopReason) {
     if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
         e.status = Status::Stopping;
         e.stop_reason = Some(reason);
-    }
-}
-
-/// 標記任務已通知到期/停止訊息（loop_.rs 用，避免重複注入）。
-pub(crate) fn mark_notified(task_id: &str) {
-    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
-        e.notified = true;
     }
 }
 
@@ -333,9 +344,7 @@ pub(crate) fn stop_subagent_tasks_sync(agent_id: Uuid) {
         #[cfg(unix)]
         {
             for &pgid in &pgs {
-                if pgid > 1 {
-                    unsafe { libc::killpg(pgid as libc::pid_t, libc::SIGKILL) };
-                }
+                proc_group::kill_tree_now(pgid);
             }
         }
         let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
@@ -417,6 +426,10 @@ pub(crate) fn tasks_dir(session_dir: &Path) -> PathBuf {
 pub(crate) fn output_path(session_dir: &Path, task_id: &str) -> PathBuf {
     tasks_dir(session_dir).join(format!("{task_id}.out"))
 }
+
+/// 測試專用鎖：會讀寫 `BACKGROUND_TASKS` 的測試開頭先取，避免並行測試互相清空全域註冊表。
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests;

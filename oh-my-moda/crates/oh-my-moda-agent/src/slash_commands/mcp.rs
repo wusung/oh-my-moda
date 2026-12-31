@@ -9,7 +9,7 @@ const SUMMARY: &str = "MCP 伺服器：\n\
     透過 `ommd mcp list` 列出已設定的 MCP 伺服器。\n";
 
 /// 摘要，加上本次會話缺少環境變數的伺服器（REQ-299 FR-299-09）。
-pub(super) fn handle(agent: &Agent) -> String {
+pub fn handle(agent: &Agent) -> String {
     let warnings = agent.mcp.iter().flat_map(|session| session.missing_variable_warnings());
     warnings.fold(SUMMARY.to_string(), |text, warning| format!("{text}警告：{warning}\n"))
 }

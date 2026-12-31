@@ -4,6 +4,11 @@
 # 判定：以 stderr 的載入訊息（Loaded N plugin(s) from …）與 safe mode 忽略訊息判定；exit code 另行記錄比對。
 #   -p 會呼叫模型，以本地 127.0.0.1 stub 回應，避免連真端點；載入判定不以 exit code 為準。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/D-101-home-$$"; mkdir -p "$HOME" || exit 2
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -16,6 +21,7 @@ python3 -I -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w"); z.writest
   "$ROOT/serve/plugin.zip" "$PD/d101-skill/SKILL.md" || exit 2
 PORT=$((20000 + RANDOM % 20000)); URL="http://127.0.0.1:$PORT/plugin.zip"
 python3 -I -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/serve" >/dev/null 2>&1 &
+QA_PIDS+=($!)
 SRV=$!; sleep 1
 
 # stub 模型伺服器：-p hello 需要模型回應，避免連真端點
@@ -39,6 +45,7 @@ s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write
 PY
 MODELPORT="$ROOT/stub/port"; : > "$MODELPORT"
 python3 -I "$ROOT/stub/model.py" "$MODELPORT" >/dev/null 2>&1 & MODELSRV=$!
+QA_PIDS+=($!)
 for _ in $(seq 1 50); do [ -s "$MODELPORT" ] && break; sleep 0.2; done
 export OMMD_BASE_URL="http://127.0.0.1:$(cat "$MODELPORT")" OMMD_API_KEY="fake" OMMD_TRUST_WORKSPACE=1
 

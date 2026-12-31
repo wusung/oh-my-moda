@@ -59,11 +59,14 @@ fn segment_contains_detected_conventions_and_fixed_instructions() {
         segment.contains("Do not automatically reformat"),
         "segment: {segment}"
     );
-    assert!(segment.contains("ask the user"), "segment: {segment}");
+    assert!(
+        segment.contains("follow the style of the surrounding code"),
+        "segment: {segment}"
+    );
 }
 
 #[test]
-fn segment_asks_user_when_conventions_unclear() {
+fn segment_follows_surrounding_style_when_conventions_unclear() {
     let dir = tempfile::tempdir().expect("temp dir");
     let _ = Command::new("git").arg("init").current_dir(dir.path()).status();
     let segment = system_prompt_segment_for_dir(dir.path()).expect("segment should exist");
@@ -73,7 +76,11 @@ fn segment_asks_user_when_conventions_unclear() {
     );
     assert_eq!(detect_project(dir.path()).naming, NamingConvention::Unknown);
     assert!(segment.contains("unclear"), "segment: {segment}");
-    assert!(segment.contains("ask the user"), "segment: {segment}");
+    assert!(
+        segment.contains("follow the style of the surrounding code"),
+        "segment: {segment}"
+    );
+    assert!(!segment.contains("ask the user"), "segment: {segment}");
 }
 
 #[test]

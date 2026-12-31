@@ -14,6 +14,7 @@ mod detail;
 pub use detail::ErrorDetail;
 
 use crate::anthropic::sse_error::StreamApiError;
+use crate::client_timeouts::ClientTimeouts;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 
@@ -47,10 +48,12 @@ pub struct RetryHints {
     pub error_code: Option<String>,
     /// `error.details.error_code`。
     pub details_error_code: Option<String>,
+    /// REQ-310 FR-310-08：以完整本文判斷是否為上下文超限（截斷前判斷）。
+    pub context_overflow: bool,
 }
 
 impl RetryHints {
-    fn parse(headers: &HeaderMap, body: &str) -> Self {
+    pub(crate) fn parse(headers: &HeaderMap, body: &str) -> Self {
         let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim);
         let json: Value = serde_json::from_str(body).unwrap_or_default();
         let field = |pointer: &str| json.pointer(pointer).and_then(Value::as_str).map(str::to_string);
@@ -62,6 +65,7 @@ impl RetryHints {
             error_type: field("/error/type"),
             error_code: field("/error/code"),
             details_error_code: field("/error/details/error_code"),
+            context_overflow: crate::context_overflow::is_overflow_text(body),
         }
     }
 
@@ -76,10 +80,10 @@ impl RetryHints {
 
 impl HttpStatusError {
     /// 由非 2xx 回應建立：先從完整本文取出 [`RetryHints`] 與 [`ErrorDetail`]，再截斷成摘要。
-    pub(crate) async fn from_response(host: String, response: reqwest::Response) -> Self {
+    pub(crate) async fn from_response(host: String, response: reqwest::Response, timeouts: &ClientTimeouts) -> Self {
         let status = response.status().as_u16();
         let headers = response.headers().clone();
-        let body = response.text().await.unwrap_or_default();
+        let body = timeouts.idle("response read from", &host, response.text()).await.unwrap_or_default();
         Self {
             host,
             status,
@@ -103,7 +107,7 @@ impl std::fmt::Display for HttpStatusError {
 impl std::error::Error for HttpStatusError {}
 
 /// 端點的 host（錯誤訊息用，不含憑證）；無法解析時回去掉結尾 `/` 的原字串。
-pub(crate) fn endpoint_host(endpoint: &str) -> String {
+pub fn endpoint_host(endpoint: &str) -> String {
     let base = endpoint.trim_end_matches('/');
     reqwest::Url::parse(base)
         .ok()
@@ -134,6 +138,31 @@ pub fn http_status_of(err: &anyhow::Error) -> Option<u16> {
     None
 }
 
+/// 供應商 HTTP 錯誤訊息：含供應商 id、主機、狀態碼、本文摘要；
+/// 只有 401 才附金鑰來源，沒有狀態碼時不附（避免被誤以為金鑰問題）。
+/// 不含金鑰值與標頭值（NFR-323-01）。由 chat_completions 的對話與模型清單共用。
+pub(crate) fn provider_http_error(
+    host: &str,
+    provider_id: &str,
+    status: Option<u16>,
+    detail: &str,
+    key_source: &Option<String>,
+) -> String {
+    match status {
+        Some(401) => {
+            let key_source_msg = match key_source {
+                Some(src) => format!("(key source: {src})"),
+                None => "(no key configured)".to_string(),
+            };
+            format!("provider {provider_id} model endpoint {host} returned HTTP 401: {detail} {key_source_msg}")
+        }
+        Some(code) => {
+            format!("provider {provider_id} model endpoint {host} returned HTTP {code}: {detail}")
+        }
+        None => format!("provider {provider_id} model endpoint {host}: {detail}"),
+    }
+}
+
 /// fallback 鏈切換用的狀態碼（REQ-174、FR-168-24）：HTTP 回應的狀態碼，或尚未輸出內容時
 /// 串流中的 `overloaded_error`（529）／`api_error`（500）。已輸出內容的串流錯誤回 `None`，
 /// 避免換模型後重複輸出。
@@ -143,6 +172,37 @@ pub fn fallback_status_of(err: &anyhow::Error) -> Option<u16> {
             .filter(|e| !e.output_started)
             .and_then(StreamApiError::http_status)
     })
+}
+
+/// FR-168-28：從錯誤中取出斷線前已累積、可保留以繼續回合的內容。
+/// 僅在 `output == Output::Started`（已有區塊完成）且失敗為連線中斷時回傳 `Some`。
+pub fn preserved_output_of(err: &anyhow::Error) -> Option<crate::traits::Generation> {
+    err.downcast_ref::<crate::retry::GaveUp>()
+        .and_then(|g| g.preserved.clone())
+}
+
+/// FR-168-28：依原錯誤回傳中斷通知文字（顯示給使用者）。
+/// - 串流中的伺服器錯誤：`API Error: Server error mid-response. The response above may be incomplete.`
+/// - 連線中斷：`API Error: Connection lost mid-response. The response above may be incomplete.`
+/// - 讀取逾時：`API Error: The response stopped arriving. The response above may be incomplete.`
+pub fn interruption_notice(err: &anyhow::Error) -> Option<&'static str> {
+    if let Some(e) = err.downcast_ref::<crate::anthropic::sse_error::StreamApiError>() {
+        if e.http_status().is_some() {
+            return Some("API Error: Server error mid-response. The response above may be incomplete.");
+        }
+    }
+    if let Some(e) = err.downcast_ref::<TransportError>() {
+        match e.kind {
+            TransportKind::Connection => {
+                return Some("API Error: Connection lost mid-response. The response above may be incomplete.");
+            }
+            TransportKind::ReadTimeout => {
+                return Some("API Error: The response stopped arriving. The response above may be incomplete.");
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// 沒有取得完整 HTTP 回應的失敗類別。

@@ -26,11 +26,26 @@ use crate::agent::Agent;
 use crate::skill_catalog::PluginSkills;
 use crate::skills::{self, SkillDefinition};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
-mod hooks;
+/// 外掛資料目錄的 id（FR-311-07）：已安裝為登記名稱，命令列指定為 `<名稱>-inline`。
+/// 英數、`_`、`-` 以外的字元換成 `-`；名稱為空時用 `plugin`。
+pub fn data_id(name: &str, installed: bool) -> String {
+    let clean: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' }).collect();
+    let base = if clean.is_empty() { "plugin".to_string() } else { clean };
+    if installed { base } else { format!("{base}-inline") }
+}
+
+/// `~/.ommd/plugins/data/<id>`；沒有家目錄時為 `None`。
+pub fn data_dir_for(id: &str) -> Option<PathBuf> {
+    dirs::home_dir().map(|home| home.join(".ommd").join("plugins").join("data").join(id))
+}
+
+pub mod hooks;
 mod layout;
 mod loading;
 pub mod manifest;
+pub mod manifest_notes;
 mod unsupported;
 pub use layout::version;
 pub use loading::{check_loadable, discover_loadable};
@@ -45,8 +60,13 @@ pub struct LoadedPluginSet {
     pub skills: Vec<SkillDefinition>,
     /// 外掛名稱：技能對模型的名稱前綴（`<外掛>:<技能>`）。
     pub name: String,
+    /// 載入的 hook（依來源順序）；同名外掛已載入時為空（FR-311-04）。
+    hooks: Vec<hooks::load::PluginHook>,
     root: PathBuf,
-    _tempdir: Option<tempfile::TempDir>,
+    /// 資料目錄 `~/.ommd/plugins/data/<id>/`；沒有家目錄時為 `None`（此時 hook 不執行）。
+    data_dir: Option<PathBuf>,
+    /// 解壓縮目錄（.zip）。所有複製共用，子代理與背景工作執行 hook 時目錄仍存在。
+    _tempdir: Option<Arc<tempfile::TempDir>>,
 }
 
 impl Clone for LoadedPluginSet {
@@ -54,20 +74,49 @@ impl Clone for LoadedPluginSet {
         LoadedPluginSet {
             skills: self.skills.clone(),
             name: self.name.clone(),
+            hooks: self.hooks.clone(),
             root: self.root.clone(),
-            _tempdir: None, // Don't preserve tempdir for clones used in temporary agents
+            data_dir: self.data_dir.clone(),
+            _tempdir: self._tempdir.clone(),
         }
     }
 }
 
 impl LoadedPluginSet {
+    /// 外掛載入的 hook（依來源順序）。
+    pub fn hooks(&self) -> &[hooks::load::PluginHook] {
+        &self.hooks
+    }
+
+    /// 執行期用的外掛 hook；沒有 hook 時為 `None`。
+    pub fn runtime_hooks(&self) -> Option<oh_my_moda_hooks::PluginHooks> {
+        if self.hooks.is_empty() {
+            return None;
+        }
+        Some(oh_my_moda_hooks::PluginHooks {
+            name: self.name.clone(),
+            root: self.root.clone(),
+            data_dir: self.data_dir.clone(),
+            groups: self.hooks.iter().map(|h| (h.event.clone(), h.group.clone())).collect(),
+            keep_alive: Arc::new(self._tempdir.clone()),
+        })
+    }
+
     /// 供技能目錄掃描的位置（REQ-291）。
     pub(crate) fn skill_dirs(&self) -> PluginSkills {
         PluginSkills {
             plugin: self.name.clone(),
             root: self.root.clone(),
+            data_dir: self.data_dir.clone(),
             skill_dirs: self.skills.iter().map(|s| s.dir.clone()).collect(),
         }
+    }
+}
+
+impl Agent {
+    /// 目前會話所有外掛的執行期 hook（依載入順序）。設定檔 hook 與之共用同一執行端（SA-348 裁決 1）。
+    pub fn plugin_hooks(&self) -> Vec<oh_my_moda_hooks::PluginHooks> {
+        self.loaded_plugins.iter().filter_map(LoadedPluginSet::runtime_hooks).collect()
     }
 }
 
@@ -94,13 +143,28 @@ fn safe_enclosed_name(name: &str) -> Option<PathBuf> {
     if out.as_os_str().is_empty() { None } else { Some(out) }
 }
 
+/// FR-311-05：保留執行權限，去除 setuid、setgid、sticky；擁有者可讀寫（`| 0o600`）。
+#[cfg(unix)]
+fn apply_entry_mode(path: &Path, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode((mode & 0o777) | 0o600))
+}
+
+/// 解壓縮到新的暫存目錄（載入 `.zip` 時使用）。
 fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> {
+    let tmp = tempfile::tempdir().map_err(|e| anyhow::anyhow!("cannot create temp dir: {e}"))?;
+    let dest = tmp.path().to_path_buf();
+    extract_zip_into(zip_path, &dest)?;
+    Ok((tmp, dest))
+}
+
+/// 解壓縮到 `dest`；`dest` 須為呼叫端剛建立的空目錄。絕對路徑與含 `..` 的項目略過；
+/// 符號連結項目寫成內容為目標路徑的一般檔案，不建立連結，因此後面的項目無法經由它寫到 `dest` 外。
+pub fn extract_zip_into(zip_path: &Path, dest: &Path) -> anyhow::Result<()> {
     let file = std::fs::File::open(zip_path)
         .map_err(|e| anyhow::anyhow!("cannot open zip file {}: {e}", zip_path.display()))?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| anyhow::anyhow!("cannot read zip archive {}: {e}", zip_path.display()))?;
-    let tmp = tempfile::tempdir().map_err(|e| anyhow::anyhow!("cannot create temp dir: {e}"))?;
-    let dest = tmp.path().to_path_buf();
     for i in 0..archive.len() {
         let entry = archive
             .by_index(i)
@@ -123,13 +187,20 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
             std::fs::create_dir_all(&parent)
                 .map_err(|e| anyhow::anyhow!("cannot create {}: {e}", parent.display()))?;
         }
+        #[cfg(unix)]
+        let mode = entry.unix_mode();
         let mut out = std::fs::File::create(&out_path)
             .map_err(|e| anyhow::anyhow!("cannot write {}: {e}", out_path.display()))?;
         let mut reader = entry;
         std::io::copy(&mut reader, &mut out)
             .map_err(|e| anyhow::anyhow!("cannot extract {}: {e}", rel.display()))?;
+        #[cfg(unix)]
+        if let Some(mode) = mode.filter(|m| m & 0o170000 != 0o120000) {
+            apply_entry_mode(&out_path, mode)
+                .map_err(|e| anyhow::anyhow!("cannot set permissions on {}: {e}", rel.display()))?;
+        }
     }
-    Ok((tmp, dest))
+    Ok(())
 }
 
 /// Collect the plugin root to scan: either the directory itself or a fresh
@@ -151,6 +222,17 @@ fn resolve_root(path: &Path) -> anyhow::Result<(PathBuf, Option<tempfile::TempDi
 /// Largest plugin archive accepted over the network (NFR-045-03).
 const MAX_PLUGIN_URL_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 
+/// 可顯示的網址：去掉帳號、密碼、查詢字串與片段（可能含金鑰或簽章）。
+pub fn display_url(url: &reqwest::Url) -> String {
+    let mut shown = url.clone();
+    // 不能帶帳密的網址（例：`mailto:`）會回傳 Err，本來就沒有可移除的內容。
+    let _ = shown.set_username("");
+    let _ = shown.set_password(None);
+    shown.set_query(None);
+    shown.set_fragment(None);
+    shown.to_string()
+}
+
 /// Download a plugin .zip from `url` into a temporary file (REQ-045,
 /// FR-045-02).
 ///
@@ -160,11 +242,13 @@ const MAX_PLUGIN_URL_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 /// The caller owns the temp file; deleting it (drop) removes it from disk.
 /// Note: this only downloads and type-checks nothing — pass the result to
 /// `validate_plugin_dir` / `Agent::load_plugin_dir` to verify contents.
+/// 錯誤訊息中的網址一律經 [`display_url`]。
 pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTempFile> {
     use std::io::Write;
 
     let parsed = reqwest::Url::parse(url)
-        .map_err(|e| anyhow::anyhow!("invalid URL '{url}': {e}"))?;
+        .map_err(|e| anyhow::anyhow!("invalid URL: {e}"))?;
+    let url = display_url(&parsed);
     match parsed.scheme() {
         "http" | "https" => {}
         scheme => anyhow::bail!(
@@ -180,7 +264,7 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
         .get(parsed)
         .send()
         .await
-        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {}", oh_my_moda_model::tls::describe_error(&e)))?;
+        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {}", oh_my_moda_model::tls::describe_error(&e.without_url())))?;
     let status = response.status();
     if !status.is_success() {
         anyhow::bail!("failed to download plugin from '{url}': HTTP {status}");
@@ -195,7 +279,7 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
     let bytes = response
         .bytes()
         .await
-        .map_err(|e| anyhow::anyhow!("failed to read response body from '{url}': {e}"))?;
+        .map_err(|e| anyhow::anyhow!("failed to read response body from '{url}': {}", e.without_url()))?;
     if bytes.len() as u64 > MAX_PLUGIN_URL_BYTES {
         anyhow::bail!(
             "plugin archive from '{url}' is too large ({} bytes, max {MAX_PLUGIN_URL_BYTES} bytes)",
@@ -228,8 +312,14 @@ fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// a zip extraction). The caller owns the guard and must keep it alive as
 /// long as the skills are used.
 // Verified: discover function is public (pub) to ensure plugin command builds correctly
+/// 安裝用：整個外掛不載入（PreToolUse 等的 hook 錯誤）時也失敗，不寫入登錄檔（REQ-311 FR-311-22）。
 pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
-    let (skills, tempdir, present) = discover_any(path)?;
+    discover_with(path, true)
+}
+
+/// `check_hooks` 為假時不檢查 hook：`plugin validate` 的 hook 錯誤已由 `hooks::check` 逐項回報，避免重複。
+fn discover_with(path: &Path, check_hooks: bool) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
+    let (skills, tempdir, present) = discover_any(path, check_hooks)?;
     // FR-333-02：沒有技能但含有其他元件（MCP、代理、命令…）時仍可安裝與驗證。
     if skills.is_empty() && !present {
         return Err(layout::not_found(path));
@@ -237,12 +327,16 @@ pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tem
     Ok((skills, tempdir))
 }
 
-/// 同 [`discover`]，但沒有任何技能時回傳空清單；第三個值為外掛是否含有任何元件。
-fn discover_any(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>, bool)> {
+/// 同 [`discover_with`]，但沒有任何技能時回傳空清單；第三個值為外掛是否含有任何元件。
+fn discover_any(path: &Path, check_hooks: bool) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>, bool)> {
     let (scan_root, tempdir) = resolve_root(path)?;
     let mut skills = Vec::new();
     for dir in find_plugin_dirs(&scan_root)? {
         skills.push(skills::load_skill_from_dir(&dir)?);
+    }
+    if check_hooks {
+        let name = loading::plugin_name(&scan_root, &path.to_string_lossy());
+        hooks::load::load(&scan_root).map_err(|p| anyhow::anyhow!(loading::fatal_hook_message(&name, &p)))?;
     }
     let present = unsupported::present(&scan_root);
     Ok((skills, tempdir, present))
@@ -250,15 +344,20 @@ fn discover_any(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tem
 
 /// 驗證有清單檔的外掛目錄中的技能，回傳數量；有清單就不要求有技能（D-264）。
 pub fn validate_optional_skills(path: &str) -> anyhow::Result<usize> {
-    discover_any(Path::new(path)).map(|(skills, _tempdir, _present)| skills.len())
+    discover_any(Path::new(path), false).map(|(skills, _tempdir, _present)| skills.len())
 }
 
 /// Validate a plugin path without loading anything (used for fail-fast checks).
 /// Returns the number of plugins found.
 pub fn validate_plugin_dir(path: &str) -> anyhow::Result<usize> {
-    let (skills, _tempdir) = discover(Path::new(path))?;
+    let (skills, _tempdir) = discover_with(Path::new(path), false)?;
     Ok(skills.len())
 }
+
+#[cfg(test)]
+mod extract_tests;
+#[cfg(test)]
+mod runtime_tests;
 
 #[cfg(test)]
 mod tests {

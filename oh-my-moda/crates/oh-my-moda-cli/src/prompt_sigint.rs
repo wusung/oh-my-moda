@@ -34,10 +34,18 @@ mod imp {
     /// 固定底部區模式：提示由讀鍵迴圈印在對話區（SA-210），處理函式只設旗標。
     static HINT_PENDING: AtomicBool = AtomicBool::new(false);
     static NULL_FD: AtomicI32 = AtomicI32::new(-1);
+    /// 底部區輸入列有內容（讀鍵迴圈每次更新時設定）。
+    static HAS_INPUT: AtomicBool = AtomicBool::new(false);
+    /// 有內容時按 Ctrl+C：待清空輸入列，不計入結束次數（AC-285-06）。
+    static CLEAR_PENDING: AtomicBool = AtomicBool::new(false);
 
     const HINT: &[u8] = b"\r\nPress Ctrl-C again to exit\r\n> ";
 
     extern "C" fn on_sigint(_sig: libc::c_int) {
+        if bottom_bar::active() && HAS_INPUT.load(Ordering::SeqCst) {
+            CLEAR_PENDING.store(true, Ordering::SeqCst);
+            return;
+        }
         let n = PRESSES.fetch_add(1, Ordering::SeqCst).saturating_add(1);
         // SAFETY: write／dup2／_exit 皆為 async-signal-safe。
         unsafe {
@@ -51,6 +59,7 @@ mod imp {
                     if fd >= 0 {
                         libc::dup2(fd, libc::STDIN_FILENO);
                     } else {
+                        bottom_bar::emergency_restore(); // 與 ForceExit 相同：退出前還原終端
                         libc::_exit(0);
                     }
                 }
@@ -115,6 +124,16 @@ mod imp {
     pub(crate) fn take_hint() -> bool {
         HINT_PENDING.swap(false, Ordering::SeqCst)
     }
+
+    /// 底部區輸入列是否有內容（影響下一次 Ctrl+C 的語意）。
+    pub(crate) fn set_has_input(has: bool) {
+        HAS_INPUT.store(has, Ordering::SeqCst);
+    }
+
+    /// 取出「清空輸入列」旗標。
+    pub(crate) fn take_clear() -> bool {
+        CLEAR_PENDING.swap(false, Ordering::SeqCst)
+    }
 }
 
 #[cfg(not(unix))]
@@ -136,9 +155,15 @@ mod imp {
     pub(crate) fn take_hint() -> bool {
         false
     }
+
+    pub(crate) fn set_has_input(_has: bool) {}
+
+    pub(crate) fn take_clear() -> bool {
+        false
+    }
 }
 
-pub(crate) use imp::{presses, reset, take_hint, PromptSigint};
+pub(crate) use imp::{presses, reset, set_has_input, take_clear, take_hint, PromptSigint};
 
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-071（無 REQ，Source=defect；條件依 /home/ubuntu/Workspace/oh-my-moda/handoff/RC3-v0.9.0-accept-qa.md「要驗的點」1～4
 # 與 backlog D-071 列 PM 裁決）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 背景會話 stop／respawn 送訊號前核對程序身分（防 pid 重用誤殺）。以 `--bg -p` 建真實背景會話，模型請求只打 127.0.0.1 stub
+# 背景會話 stop／respawn 送訊號前核對程序身分（防 pid 重用誤殺）。以 `--bg` 建真實背景會話，模型請求只打 127.0.0.1 stub
 # （隨機假金鑰；OMMD_MODEL=qa-d071；最後一則 user 訊息含 D071-SLOW 時延遲 90 秒，讓會話維持 running）。
 # 「無關程序」以 setsid sleep 模擬（自成程序群組，pgid＝pid），紀錄檔由腳本改寫 pid／pgid／pid_start／status。
 # 有 strace 時另以 `strace -e trace=kill,tgkill`（只追主程序，不跟 respawn 起的 daemon） 記錄 ommd 送出的訊號（只印 INFO，判定以程序存活為準）。
@@ -15,6 +15,7 @@ command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 [ -r /proc/self/stat ] || { echo "需要 Linux /proc"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export HOME="$SB/D-071-home"; mkdir -p "$HOME"
+export OMMD_TRUST_WORKSPACE=1   # REQ-293 FR-293-14／FR-293-04：未受信任資料夾的 --bg 在沒有終端機時拒絕啟動；須在清除 OMMD_* 之後設
 ROOT="$SB/acc-d071-$$"; mkdir -p "$ROOT/proj" || exit 2
 export OMMD_API_KEY="d071-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL=qa-d071
@@ -87,7 +88,7 @@ cd "$ROOT/proj" || exit 2
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；bin=$BINP；$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -1)；strace=${STRACE:-無}"
 
 # ---- 共用函式 ----
-bg() { local ldp=""; [ -n "${RUN_LD_PRELOAD:-}" ] && ldp="env LD_PRELOAD=$RUN_LD_PRELOAD"; (timeout 30 $ldp "$BIN" --bg --name "$2" -p "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); grep -o '^[0-9a-f]\{8\}$' "$ROOT/$1.err" | head -1; }
+bg() { local ldp=""; [ -n "${RUN_LD_PRELOAD:-}" ] && ldp="env LD_PRELOAD=$RUN_LD_PRELOAD"; (timeout 30 $ldp "$BIN" --bg --name "$2" "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); sed -n 's/^backgrounded · \([0-9a-f]\{8\}\).*/\1/p' "$ROOT/$1.out" | head -1; }
 rec() { ls "$BGDIR"/*.json 2>/dev/null | while read -r f; do [ "$(jq -r .short_id "$f")" = "$1" ] && echo "$f"; done | head -1; }
 field() { local f; f=$(rec "$1"); [ -n "$f" ] && jq -r ".$2 // empty" "$f"; }
 agline() { timeout 20 "$BIN" agents </dev/null 2>&1 | head -200 | grep -m1 "ID: $1"; }

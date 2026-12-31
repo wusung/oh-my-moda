@@ -18,7 +18,7 @@ pub const DEFAULT_BUDGET_TOKENS: u32 = 31_999;
 pub const MIN_BUDGET_TOKENS: u32 = 1_024;
 
 /// 一個 thinking block；序列化結果即 Messages API 的 content block。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum ThinkingBlock {
     #[serde(rename = "thinking")]
@@ -34,6 +34,31 @@ pub enum ThinkingBlock {
         #[serde(default)]
         data: String,
     },
+    /// 供應商的輸出項目：推理項目原樣，其他項目只記順序（REQ-323 FR-323-35）。
+    #[serde(rename = "provider_items")]
+    ProviderItems {
+        /// `<供應商 id>/<模型>`；只送回給同一個來源。
+        origin: String,
+        items: Vec<Value>,
+    },
+}
+
+impl std::fmt::Debug for ThinkingBlock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Thinking { thinking, signature } => f
+                .debug_struct("Thinking")
+                .field("thinking", thinking)
+                .field("signature", signature)
+                .finish(),
+            Self::Redacted { data } => f.debug_struct("Redacted").field("data", data).finish(),
+            Self::ProviderItems { origin, items } => f
+                .debug_struct("ProviderItems")
+                .field("origin", origin)
+                .field("item_count", &items.len())
+                .finish(),
+        }
+    }
 }
 
 impl ThinkingBlock {
@@ -63,27 +88,30 @@ impl ThinkingBlock {
         }
     }
 
-    /// 本體文字（token 估算用）；redacted 為加密資料。
+    /// 本體文字（token 估算用）；redacted 為加密資料；provider_items 無本體文字。
     pub fn body(&self) -> &str {
         match self {
             Self::Thinking { thinking, .. } => thinking,
             Self::Redacted { data } => data,
+            Self::ProviderItems { .. } => "",
         }
     }
 
-    /// 完全沒有內容（沒有文字也沒有簽章）。
+    /// 完全沒有內容（沒有文字也沒有簽章；provider_items 看 items 是否為空）。
     pub fn is_blank(&self) -> bool {
         match self {
             Self::Thinking { thinking, signature } => thinking.is_empty() && signature.is_empty(),
             Self::Redacted { data } => data.is_empty(),
+            Self::ProviderItems { items, .. } => items.is_empty(),
         }
     }
 
-    /// 可否回送給 anthropic 端點：thinking 須有簽章，redacted 須有資料。
+    /// 可否回送給 anthropic 端點：thinking 須有簽章，redacted 須有資料，provider_items 不回送。
     pub fn is_replayable(&self) -> bool {
         match self {
             Self::Thinking { signature, .. } => !signature.is_empty(),
             Self::Redacted { data } => !data.is_empty(),
+            Self::ProviderItems { .. } => false,
         }
     }
 }
@@ -108,9 +136,13 @@ pub fn from_openai_message(message: &Value) -> Vec<ThinkingBlock> {
         .collect()
 }
 
-/// 轉成 content block JSON（stream-json 輸出用，含沒有簽章者）。
+/// 轉成 content block JSON（stream-json 輸出用）；濾掉 `provider_items`，不得送到其他供應商。
 pub fn to_content(blocks: &[ThinkingBlock]) -> Vec<Value> {
-    blocks.iter().map(|b| json!(b)).collect()
+    blocks
+        .iter()
+        .filter(|b| !matches!(b, ThinkingBlock::ProviderItems { .. }))
+        .map(|b| json!(b))
+        .collect()
 }
 
 /// 把非空白的 thinking 掛到內部 OpenAI 格式的 assistant 訊息；沒有則不加欄位。
@@ -122,9 +154,16 @@ pub fn attach(message: &mut Map<String, Value>, blocks: &[ThinkingBlock]) {
     }
 }
 
-/// 取出 [`attach`] 掛上的 block，作為 anthropic assistant content 的開頭。
+/// 取出 [`attach`] 掛上的 block，作為 anthropic assistant content 的開頭；濾掉 `provider_items`。
 pub(crate) fn replay_blocks(message: &Value) -> Vec<Value> {
-    message.get(WIRE_KEY).and_then(Value::as_array).cloned().unwrap_or_default()
+    message
+        .get(WIRE_KEY)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|b| b.get("type").and_then(Value::as_str) != Some("provider_items"))
+        .collect()
 }
 
 /// 解析預算：`MAX_THINKING_TOKENS` 的值優先（`0` 關閉），未設或無效時用 `default`。
@@ -158,9 +197,14 @@ fn tool_turn_lacks_thinking(messages: &[Value]) -> bool {
     })
 }
 
+/// 目前環境變數與 `default` 得出的預算；`None` 為不啟用。
+pub fn configured_budget(default: Option<u32>) -> Option<u32> {
+    resolve_budget(std::env::var("MAX_THINKING_TOKENS").ok().as_deref(), default)
+}
+
 /// 依設定在 anthropic 請求加上 `thinking` 參數；`default` 為未設 `MAX_THINKING_TOKENS` 時的預算。
 pub(crate) fn apply_to_request(payload: &mut Value, max_tokens: u32, default: Option<u32>) {
-    apply_budget(payload, max_tokens, resolve_budget(std::env::var("MAX_THINKING_TOKENS").ok().as_deref(), default));
+    apply_budget(payload, max_tokens, configured_budget(default));
 }
 
 fn apply_budget(payload: &mut Value, max_tokens: u32, budget: Option<u32>) {

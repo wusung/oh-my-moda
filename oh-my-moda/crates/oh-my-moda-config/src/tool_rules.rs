@@ -6,7 +6,7 @@
 //! （deny > ask > allow）。裸工具名的 deny（如 `Bash`）另將該工具自模型可用工具移除。
 //! 無效項目（未知工具、語法錯誤）不套用，回傳警告字串，程式繼續執行（FR-013-06）。
 
-use crate::path_rules::is_read_rule;
+use crate::path_rules::{advice, is_read_rule, RuleSources};
 use crate::permission_rules::{bash::compound_allow_note, check_rule_in, mcp_fully_denied, RuleList};
 use crate::settings::Settings;
 use crate::tool_names;
@@ -63,14 +63,14 @@ pub fn rule_tool(rule: &str) -> (&str, bool) {
 }
 
 /// 驗證並併入單一清單；回傳（有效項目, 警告）。
-fn merge_list(flag: &str, list: RuleList, items: &[String], target: &mut Vec<String>) -> (Vec<String>, Vec<String>) {
+fn merge_list(flag: &str, list: RuleList, items: &[String], sources: &RuleSources, target: &mut Vec<String>) -> (Vec<String>, Vec<String>) {
     let mut valid = Vec::new();
     let mut warnings = Vec::new();
     for raw in items.iter().flat_map(|s| split_tool_list(s)) {
         match check_rule_in(&raw, list) {
             Ok(()) => {
-                let note = crate::path_rules::advice::text_only_note(&raw, list);
-                if let Some(note) = note.or_else(|| compound_allow_note(&raw, list)) {
+                let suspect = || sources.suspect_start(list, &raw).map(|start| advice::suspect_note(&raw, list, &start));
+                if let Some(note) = advice::text_only_note(&raw, list).or_else(suspect).or_else(|| compound_allow_note(&raw, list)) {
                     warnings.push(format!("ommd: warning: {flag}: '{raw}' {note}"));
                 }
                 if !target.iter().any(|r| r == &raw) {
@@ -92,8 +92,10 @@ fn merge_list(flag: &str, list: RuleList, items: &[String], target: &mut Vec<Str
 pub fn apply_tool_rules(settings: &mut Settings, cli_allowed: &[String], cli_disallowed: &[String]) -> Vec<String> {
     let allowed: Vec<String> = settings.allowed_tools.clone().unwrap_or_default().into_iter().chain(cli_allowed.iter().cloned()).collect();
     let disallowed: Vec<String> = settings.disallowed_tools.clone().unwrap_or_default().into_iter().chain(cli_disallowed.iter().cloned()).collect();
-    let (a, mut warnings) = merge_list("--allowed-tools", RuleList::Allow, &allowed, &mut settings.permissions.allow);
-    let (d, w) = merge_list("--disallowed-tools", RuleList::Deny, &disallowed, &mut settings.permissions.deny);
+    let permissions = &mut settings.permissions;
+    permissions.sources.add_command_line(cli_allowed, cli_disallowed);
+    let (a, mut warnings) = merge_list("--allowed-tools", RuleList::Allow, &allowed, &permissions.sources, &mut permissions.allow);
+    let (d, w) = merge_list("--disallowed-tools", RuleList::Deny, &disallowed, &permissions.sources, &mut permissions.deny);
     warnings.extend(w);
     settings.permissions.unclear_read_rule |= disallowed.iter().any(|r| is_read_rule(r) && check_rule_in(r, RuleList::Deny).is_err());
     settings.allowed_tools = if allowed.is_empty() { None } else { Some(a) };

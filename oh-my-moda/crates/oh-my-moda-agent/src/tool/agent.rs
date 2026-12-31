@@ -1,30 +1,40 @@
 use crate::agent::Agent;
 use crate::plugin::LoadedPluginSet;
-use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
+use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
+use crate::subagent::mcp_run::{self, zero_tools_text};
+use crate::subagent::transcript;
 use crate::tool::bash::tasks;
 use crate::tool::subagent_run::SubagentRunGuard;
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_model::traits::Model;
+use oh_my_moda_config::mcp_names::normalize;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
 use std::any::Any;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
+mod child_model;
+mod deep_stack;
 mod depth;
+mod listing;
+mod parent_mode;
 mod parent_model;
+mod shared_types;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {
-    /// REQ-175 FR-175-11：注入後，subagent 的 `model` 參數須通過
-    /// availableModels／deniedModels 檢查；未注入（None）時僅保留既有列舉校驗。
+    /// 執行子代理所需的設定，也用來檢查子代理的模型是否可用（`child_model`）。
     settings: Option<Arc<Settings>>,
     /// Manager for creating and tracking subagents.
     subagent_manager: Arc<SubagentManager>,
+    /// 主會話的「不再詢問」規則（SA-355 c-2a）。
+    session_rules: Mutex<crate::session_rules::SessionRules>,
     /// Model used to execute the subagent's prompt. D-037：預設依 settings 建
     /// `AnthropicModel`（與主 agent 同協定）；父 agent 每次 `run()` 以
     /// `set_model` 同步成父 agent 當下的 model（含 `/model` 切換）。
@@ -43,19 +53,28 @@ pub struct AgentTool {
     /// 於子代理建立時從 `AgenticLoop.session_id` 設定，供 `run_subagent` 寫入
     /// `tool_progress` 事件的 `session_id` 欄位。
     parent_session_id: Arc<Mutex<Option<String>>>,
+    /// 父代理的紀錄檔路徑，由 `tag_agent_tool_call` 於標記 Agent tool_use 時設定；
+    /// 子代理的對話寫在與父檔相關的 `subagents` 目錄內（REQ-310 FR-310-30）。
+    parent_transcript: Mutex<Option<PathBuf>>,
     /// D-285：主 session 互動模式時為 true；子代理的工具呼叫與結果以同一路徑顯示於主 TUI。
     render_events: Arc<std::sync::atomic::AtomicBool>,
-    /// 父 agent 的外掛（subagent 沿用其技能）；`None`＝父 agent 沒有 `Skill` 工具。
-    parent_plugins: Mutex<Option<Vec<LoadedPluginSet>>>,
+    /// 父 agent 的外掛：subagent 一律沿用（外掛 hook 不依賴 `Skill` 工具，SA-348 裁決 1）。
+    parent_plugins: Mutex<Vec<LoadedPluginSet>>,
+    /// 父 agent 是否有 `Skill` 工具；沒有時 subagent 也沒有（技能不外溢）。
+    parent_has_skill: Mutex<bool>,
     /// D-292：父 agent 的 MCP session（`None`＝父 agent 尚未附 MCP）；每次 `run()` 同步。
     parent_mcp: Mutex<Option<Arc<crate::tool::McpSession>>>,
+    /// D-313：父 agent 的權限模式狀態（與父會話共用）；每次 `run()` 同步，`None`＝尚未同步。
+    parent_plan_mode: Mutex<Option<crate::plan_mode::PlanModeState>>,
 }
 
 /// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
 /// 來源，走 Anthropic Messages 協定（原 `ModaModel` 打 `/chat/completions`，
 /// 解析不到 Anthropic 回應，tool_use 被吞成空 output）。
 pub(crate) fn default_model(settings: &Settings) -> Arc<dyn Model> {
-    Arc::new(crate::model_access::anthropic(settings, settings.model_name()))
+    crate::model_access::model_for(settings, &settings.model_name(), |name| {
+        Arc::new(crate::model_access::anthropic(settings, name))
+    })
 }
 
 impl AgentTool {
@@ -64,16 +83,38 @@ impl AgentTool {
         Self {
             settings: Some(Arc::new(settings.clone())),
             subagent_manager,
+            session_rules: Mutex::new(crate::session_rules::SessionRules::default()),
             model,
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            parent_plugins: Mutex::new(Some(Vec::new())),
+            parent_plugins: Mutex::new(Vec::new()),
+            parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
+            parent_plan_mode: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
+            parent_transcript: Mutex::new(None),
         }
+    }
+
+    /// 父 agent 每次 `run()` 同步「不再詢問」規則（SA-355 c-2a），與模型同步相同。
+    pub(crate) fn set_session_rules(&self, rules: crate::session_rules::SessionRules) {
+        *self.session_rules.lock().unwrap() = rules;
+    }
+
+    /// 測試用：工具目前持有的會話規則。
+    #[cfg(test)]
+    pub(crate) fn session_rules_for_test(&self) -> crate::session_rules::SessionRules {
+        self.session_rules.lock().unwrap().clone()
+    }
+
+    /// 子代理的 Agent：與主會話共用 [`crate::session_rules::SessionRules`]（取得同步後的目前值）。
+    fn new_agent(&self, model: Arc<dyn Model>, settings: Arc<Settings>) -> Agent {
+        let mut agent = Agent::new(model, settings);
+        agent.session_rules = self.session_rules.lock().unwrap().clone();
+        agent
     }
 
     /// REQ-175 FR-175-11：攜帶 settings 的建構子，供正式 agent 組裝使用。
@@ -86,14 +127,18 @@ impl AgentTool {
             settings: Some(settings.clone()),
             subagent_manager,
             model,
+            session_rules: Mutex::new(crate::session_rules::SessionRules::default()),
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            parent_plugins: Mutex::new(Some(Vec::new())),
+            parent_plugins: Mutex::new(Vec::new()),
+            parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
+            parent_plan_mode: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
+            parent_transcript: Mutex::new(None),
         }
     }
 
@@ -108,8 +153,9 @@ impl AgentTool {
     }
 
     /// REQ-291：父 agent 每次執行前同步，見 `Agent::tools_for_run`。
-    pub(crate) fn set_parent_plugins(&self, plugins: Option<Vec<LoadedPluginSet>>) {
+    pub(crate) fn set_parent_plugins(&self, plugins: Vec<LoadedPluginSet>, has_skill: bool) {
         *self.parent_plugins.lock().unwrap() = plugins;
+        *self.parent_has_skill.lock().unwrap() = has_skill;
     }
 
     /// D-292：父 agent 每次執行前同步其 MCP session，子代理據此取得 MCP 工具。
@@ -121,6 +167,12 @@ impl AgentTool {
     /// `tool_progress` 事件使用。
     pub(crate) fn set_parent_session_id(&self, id: String) {
         *self.parent_session_id.lock().unwrap() = Some(id);
+    }
+
+    /// REQ-310 FR-310-30：父代理的紀錄檔路徑，由 `tag_agent_tool_call` 設定，
+    /// 供子代理紀錄檔放在與父檔相關的 `subagents` 目錄內。
+    pub(crate) fn set_parent_transcript(&self, path: Option<PathBuf>) {
+        *self.parent_transcript.lock().unwrap() = path;
     }
 
     /// D-285：由主迴圈在呼叫前設定，與互動模式的工具顯示一致。
@@ -146,36 +198,15 @@ impl AgentTool {
 
 }
 
-/// D-084 Redo（REQ-035 FR-035-04／AC-035-17）：解析子代理執行用的模型。
-/// 類型定義有 `model` 時使用之，仍須通過 availableModels／deniedModels（REQ-175
-/// FR-175-11）；不套用 validate_args 的 sonnet／opus／haiku／fable 白名單。
-/// 未設定時沿用父 agent 模型（D-037）。
-fn subagent_model(
-    subagent_manager: &SubagentManager,
-    subagent_type: &str,
-    parent_model: Arc<dyn Model>,
-    settings: &Settings,
-) -> Result<Arc<dyn Model>, Error> {
-    let type_model: Option<String> = subagent_manager
-        .get_agent_type(subagent_type)
-        .and_then(|t| t.model);
-    match type_model.as_deref() {
-        Some(name) => {
-            if !settings.model_allowed(name) {
-                return Err(anyhow::anyhow!(format!(
-                    "subagent 類型 '{subagent_type}' 的 model '{name}' 不被允許{}",
-                    settings
-                        .model_reject_message(name)
-                        .map(|m| format!(": {m}"))
-                        .unwrap_or_default()
-                )));
-            }
-            Ok(Arc::new(crate::model_access::anthropic(
-                settings,
-                name.to_string(),
-            )))
-        }
-        None => Ok(parent_model),
+impl AgentTool {
+    /// `Agent(<名稱>)` deny 規則（REQ-332 FR-332-10）；設定未注入時為空。
+    fn deny_rules(&self) -> Vec<String> {
+        self.settings.as_ref().map(|s| s.permissions.deny.clone()).unwrap_or_default()
+    }
+
+    /// 目前可見的代理（未被 deny）：schema 列舉與清單文字共用。
+    fn visible_types(&self) -> Vec<AgentType> {
+        listing::visible(&self.subagent_manager, &self.deny_rules())
     }
 }
 
@@ -186,7 +217,7 @@ impl Tool for AgentTool {
     }
 
     fn description(&self) -> String {
-        "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it.".to_string()
+        "Launch a subagent to handle a complex, multi-step task. Each agent type has its own capabilities and tools. Use one when the answer means reading across many files: you keep the conclusion, not the file contents. When a few tool calls are enough, or you already know where to look, do it yourself. The subagent sees only the prompt you give it, so state the goal, what you have already ruled out, and the scope. Do not repeat work you have delegated. The user may not see the subagent's report, so put what matters in your reply.".to_string()
     }
 
     /// 副本／Agent 工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。
@@ -195,7 +226,8 @@ impl Tool for AgentTool {
     }
 
     fn input_schema(&self) -> Value {
-        json!({
+        let visible = self.visible_types();
+        let mut schema = json!({
             "type": "object",
             "properties": {
                 "description": {
@@ -208,11 +240,12 @@ impl Tool for AgentTool {
                 },
                 "subagent_type": {
                     "type": "string",
-                    // D-050：由實際登記清單產生（內建＋使用者自訂）。
-                    "enum": self.subagent_manager.agent_type_names(),
+                    // D-050：由實際登記清單產生（內建＋使用者自訂）；REQ-332 FR-332-09：被 deny 的不列。
+                    "enum": visible.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
                     "description": format!(
-                        "The type of specialized agent to use for this task (default: {})",
-                        DEFAULT_SUBAGENT_TYPE
+                        "The type of specialized agent to use for this task (default: {})\nAvailable agent types:\n{}",
+                        DEFAULT_SUBAGENT_TYPE,
+                        listing::list_text(&visible)
                     )
                 },
                 "model": {
@@ -233,7 +266,14 @@ impl Tool for AgentTool {
             },
             "required": ["description", "prompt"],
             "additionalProperties": false
-        })
+        });
+        // 全部代理都被 deny 時不輸出空的 enum（部分模型端點拒絕空列舉，REQ-332 FR-332-09）。
+        if visible.is_empty() {
+            if let Some(props) = schema.get_mut("properties").and_then(|p| p.get_mut("subagent_type")).and_then(|v| v.as_object_mut()) {
+                props.remove("enum");
+            }
+        }
+        schema
     }
 
     fn validate_args(&self, args: &Value) -> Result<(), String> {
@@ -249,11 +289,51 @@ impl Tool for AgentTool {
         if let Some(subagent_type) = args.get("subagent_type").and_then(|v| v.as_str()) {
             // D-050：與 schema enum 同一來源（SubagentManager 登記清單）。
             if self.subagent_manager.get_agent_type(subagent_type).is_none() {
+                // 錯誤列出的名稱與 schema 列舉同一來源，被 deny 的代理不列（REQ-332 FR-332-09）。
+                let names: Vec<String> = self.visible_types().iter().map(|t| t.name.clone()).collect();
                 return Err(format!(
                     "Invalid subagent_type: {}. Expected one of [{}]",
                     subagent_type,
-                    self.subagent_manager.agent_type_names().join(", ")
+                    names.join(", ")
                 ));
+            }
+        }
+
+        // REQ-332 AC-332-07（B3）：套用 tools 與 disallowedTools 後沒有任何可用工具時拒絕，不送子代理請求。
+        let type_name = args.get("subagent_type").and_then(|v| v.as_str()).unwrap_or(DEFAULT_SUBAGENT_TYPE);
+        // REQ-332 B5：`Agent(<名稱>)` deny 規則擋下時回錯誤，不送子代理請求。
+        if let Some(rule) = listing::denied_by(&self.deny_rules(), type_name) {
+            return Err(format!("Agent type '{type_name}' has been denied by permission rule '{rule}'."));
+        }
+        if let Some(def) = self.subagent_manager.get_agent_type(type_name) {
+            // 代理有內嵌 MCP 伺服器時，零工具檢查由 mcp_run::start 做；這裡略過（SA-393）。
+            if def.mcp.inline.servers.is_empty() {
+                let mcp_names: std::collections::HashSet<String> = self
+                    .parent_mcp
+                    .lock()
+                    .map(|m| m.clone())
+                    .unwrap_or(None)
+                    .map(|m| m.tools().iter().map(|t| oh_my_moda_config::tool_names::canonical(&t.name())).collect())
+                    .unwrap_or_default();
+                let settings = self.settings.clone();
+                let usable = |n: &str| {
+                    let builtin_ok = oh_my_moda_config::tool_names::is_builtin(n)
+                        && !settings.as_deref().is_some_and(|s| oh_my_moda_config::tool_rules::builtin_fully_denied(s, n));
+                    if builtin_ok {
+                        return true;
+                    }
+                    let c = oh_my_moda_config::tool_names::canonical(n);
+                    if mcp_names.contains(&c) {
+                        return true;
+                    }
+                    // `mcp__<伺服器>` 代表該伺服器的全部工具（FR-332-23）：伺服器下有任何
+                    // 工具即可用，`mcp__se` 不會符合 `mcp__ses__ping`（須接 `__`）。
+                    // `mcp` 本身前綴也是 `mcp__`，會符合全部 MCP 工具，必須排除。
+                    c.starts_with("mcp__") && mcp_names.iter().any(|m| m.starts_with(&format!("{}__", normalize(&c))))
+                };
+                if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
+                    return Err(zero_tools_text(type_name));
+                }
             }
         }
 
@@ -265,19 +345,6 @@ impl Tool for AgentTool {
                     "Invalid model: {}. Expected: 'sonnet', 'opus', 'haiku', or 'fable'",
                     model
                 ));
-            }
-            // REQ-175 FR-175-11：subagent 的 model 參數同受 availableModels／deniedModels
-            // 約束；違規 → 拒絕該次 spawn（含允許清單），主 session 不受影響。
-            if let Some(settings) = &self.settings {
-                if !settings.model_allowed(model) {
-                    let detail = settings
-                        .model_reject_message(model)
-                        .unwrap_or_else(|| format!("模型 '{model}' 不被允許"));
-                    return Err(format!(
-                        "subagent 模型 '{}' 不被允許，已拒絕 spawn。{}",
-                        model, detail
-                    ));
-                }
             }
         }
 
@@ -311,11 +378,11 @@ impl Tool for AgentTool {
         if let Err(e) = self.validate_args(&args) {
             return Err(anyhow::anyhow!(e));
         }
-        // D-293：巢狀深度達上限時拒絕 spawn，回工具錯誤（is_error），不建立子代理。
+        // D-293／D-331：巢狀深度達上限時拒絕 spawn，回工具錯誤（is_error），不建立子代理。
         if depth::at_limit() {
             return Err(anyhow::anyhow!(
                 "子代理巢狀深度超過上限（{}），已拒絕 spawn。",
-                depth::MAX_NESTED_DEPTH
+                depth::limit()
             ));
         }
         let prompt = args
@@ -351,23 +418,7 @@ impl Tool for AgentTool {
             }
             let queued_prompt = &messages[0];
 
-            // Create a temporary agent to execute the subagent's prompt. D-084 Redo：
-            // 類型定義的 `model` 下放給子代理（FR-035-04／AC-035-17），未設定時沿用
-            // 父模型（D-037），設定的模型仍須通過 availableModels／deniedModels。
-            let settings = self.settings.as_ref().unwrap().clone();
-            let model = subagent_model(&self.subagent_manager, &subagent_type, self.model.lock().unwrap().clone(), &settings)?;
-            let mut exec_agent = Agent::new(model, settings);
-            exec_agent.subagent_manager = self.subagent_manager.clone();
-            exec_agent.set_default_agent_type(Some(subagent_type.clone()));
-            exec_agent.is_subagent = true;
-            exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
-            exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone());
-            // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
-            // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
-            if let Some(mcp) = self.parent_mcp.lock().unwrap().clone() {
-                mcp.offer_in(&mut exec_agent.tools);
-            }
-            crate::subagent::tool_filter::apply(&mut exec_agent);
+            let mut exec_agent = transcript::recorded(self.build_exec_subagent(&subagent_type, args.get("model").and_then(Value::as_str))?, self.parent_transcript.lock().unwrap().as_deref(), &subagent_id);
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,
@@ -381,7 +432,7 @@ impl Tool for AgentTool {
                         return;
                     }
                     let mut event = event;
-                    if let Some(msg) = event.get_mut("message") {
+                    if let Some(msg) = event.get_mut("message").filter(|m| m.is_object()) {
                         msg["parent_tool_use_id"] = json!(parent);
                     }
                     // SA-039：對標 Claude Code SDK 訊息，parent_tool_use_id 在事件頂層。
@@ -429,6 +480,38 @@ impl Tool for AgentTool {
 /// D-111：以 subagent_request 標記子代理執行，讓重試時送出 `tool_progress`（含 `subagent_retry`）；
 /// 恢復後再送一則不含 `subagent_retry` 的 `tool_progress`（重試用盡時不送）。
 impl AgentTool {
+    /// 建立子代理執行用的 Agent：解析模型、沿用父權限模式、套用代理檔的 permission_mode、
+    /// 並設定子代理相關屬性（D-313、SA-381、D-084、D-292）。
+    fn build_exec_subagent(&self, subagent_type: &str, model: Option<&str>) -> Result<Agent, Error> {
+        let settings = self.settings.as_ref().unwrap().clone();
+        let agent_type = self.subagent_manager.get_agent_type(subagent_type);
+        let defined = agent_type.as_ref().map(|t| child_model::Defined { model: t.model.as_deref(), from_repo: t.from_repo }).unwrap_or_default();
+        let session = self.model.lock().unwrap().clone();
+        let model = child_model::child_model(model, defined, session, &settings);
+        let mut exec_agent = self.new_subagent(model, settings.clone()); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
+        // SA-381：套用代理檔的 permission_mode、max_turns、指示檔範圍（與 agent.rs::build_exec_agent 共用 startup::apply）。
+        // 內建的 explorer、plan 視為 Instructions::None，不載入 AGENTS.md（startup::apply 處理）。
+        if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
+            crate::subagent::startup::apply(&mut exec_agent, &def, &settings);
+        }
+        exec_agent.share_subagent_types(&self.subagent_manager);
+        exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
+        exec_agent.is_subagent = true;
+        exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
+        let parent_session = self.parent_session_id.lock().unwrap().clone();
+        exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap(), parent_session);
+        // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
+        // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
+        let mcp = self.parent_mcp.lock().unwrap().clone();
+        mcp.iter().for_each(|mcp| mcp.offer_in(&mut exec_agent.tools));
+        crate::subagent::tool_filter::apply_with(&mut exec_agent, mcp.as_deref());
+        // D-331：到達巢狀上限時移除子代理的 `Agent` 工具，避免更深巢狀（ommd 無 fork 例外）。
+        if depth::child_at_limit() {
+            exec_agent.tools.remove("Agent");
+        }
+        Ok(exec_agent)
+    }
+
     async fn run_subagent(
         &self,
         exec_agent: &mut Agent,
@@ -465,12 +548,22 @@ impl AgentTool {
         // SA-191：with_subagent_starter 讓子代理啟動的背景任務登記為 Starter::Subagent；
         // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
         let _guard = SubagentRunGuard::new(*subagent_id);
-        let child = Box::pin(exec_agent.run(queued_prompt.to_string(), None));
+        // SA-393：啟動代理定義的內嵌 MCP 伺服器，把工具加進 exec_agent.tools；
+        // 成功或失敗都由 finish() 關閉；取消時 `McpSession` 釋放，行程隨之結束。
+        let parent = self.parent_mcp.lock().unwrap().clone();
+        let inline_mcp = mcp_run::start(exec_agent, parent).await?;
+        // D-331：層數上限可由使用者調高，因此每層執行前確認堆疊足夠。
+        let child = deep_stack::deep_stack(crate::subagent::preload::run_delegated(
+            exec_agent,
+            queued_prompt.to_string(),
+        ));
         let run = Box::pin(tasks::with_subagent_starter(*subagent_id, crate::retry_event::subagent_request(
             retry_ctx.clone(),
             child,
         )));
-        let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
+        let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
+        inline_mcp.finish().await;
+        let agent_output = ended?;
 
         Ok(serde_json::json!({
             "output": agent_output,

@@ -1,4 +1,4 @@
-use super::config::{add_server, parse_transport, scope_location, McpServerConfig, Scope};
+use super::config::{add_server, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
 use oh_my_moda_config::mcp_transport::McpTransport;
 use serde::Deserialize;
@@ -43,7 +43,13 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
 
     let parsed: AddJsonServer =
         serde_json::from_str(&definition).context("invalid MCP server JSON")?;
-    // JSON 未帶 type 時：有 command 為 stdio（AC-066-04），否則為遠端（D-207）。
+    // D-210：只有 `url`、沒有 `type`（或 `type` 空白）且沒有 `command` 時拒絕，不寫入設定。
+    if parsed.kind.trim().is_empty() && parsed.command.is_none() && parsed.url.is_some() {
+        bail!(
+            r#"MCP server '{name}': Invalid configuration: it has a "url" but no "type". Add "type": "http" (or "sse" / "ws")."#
+        );
+    }
+    // 沒有 type 而有 command 時為 stdio（AC-066-04）。
     let transport = resolve_transport(&name, McpTransport::resolve(&parsed.kind, parsed.command.is_some()).as_str())?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
@@ -69,22 +75,17 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
     Ok(())
 }
 
-/// 解析 add-json 的 `type` 欄位（2026-12-20 REQ-066 重裁）：僅收 stdio／sse／http，
-/// 其中 `streamable-http` 為 http 別名（與 Claude Code 一致）；`websocket` 以 CC 同義訊息拒絕
-///（列出 stdio、sse、http、ws）；`ws` 暫時拒絕並標註 D-087（ommd 尚未實作 WebSocket 傳輸）。
+/// 解析 add-json 的 `type` 欄位（REQ-066、D-087），與 Claude Code 相同：接受 stdio、sse、http、ws，
+/// `streamable-http` 為 http 別名；其他值（含 `websocket`）拒絕並列出可用值。
 /// 錯誤訊息一律含伺服器名稱（NFR-066-04）。
 fn resolve_transport(name: &str, kind: &str) -> Result<String> {
     let transport = McpTransport::resolve(kind, false);
-    match transport.as_str().to_ascii_lowercase().as_str() {
-        "ws" => bail!(
-            "MCP server '{name}': ommd 尚未支援 WebSocket（ws）傳輸（D-087），拒絕註冊"
-        ),
-        "websocket" => bail!(
+    if matches!(transport, McpTransport::Unsupported(_)) {
+        bail!(
             "MCP server '{name}': Invalid configuration: unknown \"type\" ('{kind}'). Use \"stdio\", \"sse\", \"http\" (or \"streamable-http\") or \"ws\"."
-        ),
-        _ => parse_transport(transport.as_str(), false)
-            .map_err(|e| anyhow::anyhow!("MCP server '{name}': {e}")),
+        );
     }
+    Ok(transport.as_str().to_string())
 }
 
 #[cfg(test)]

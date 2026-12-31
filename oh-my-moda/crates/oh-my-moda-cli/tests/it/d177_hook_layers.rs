@@ -383,7 +383,7 @@ fn unsupported_type_warning_matches_what_runs() {
         let layers = Layers {
             managed: Some(merge(pre("managed"), &managed)),
             user: Some(merge(prompt("PreToolUse"), &user)),
-            project: Some(prompt("SessionStart")),
+            project: Some(prompt("Notification")),
             ..Default::default()
         };
         let (_, run) = Case::new(&layers).print(args);

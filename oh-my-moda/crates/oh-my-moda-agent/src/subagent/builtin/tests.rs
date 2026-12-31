@@ -21,6 +21,6 @@ fn default_builtin_prompt_excludes_subagent_suffix() {
         .expect("default 內建類型應存在")
         .prompt
         .clone();
-    assert!(!default_prompt.contains("你是子代理"));
+    assert!(!default_prompt.contains("You are a subagent"));
     assert!(!default_prompt.contains(SUBAGENT_SUFFIX));
 }

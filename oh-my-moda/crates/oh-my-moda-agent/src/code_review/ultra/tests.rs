@@ -17,6 +17,7 @@ fn report(failed: Vec<FailedAgent>) -> UltraReport {
         reviewers: ultra_plan().reviewers,
         findings: vec![finding(vec![Tag::Nit])],
         failed,
+        tokens: 0,
     }
 }
 

@@ -104,7 +104,7 @@ fn render_includes_all_fields() {
     };
     let out = render(&info);
     for token in [
-        "## Environment (REQ-238)",
+        "## Environment",
         "- cwd: /home/ubuntu/proj",
         "- platform: Linux x86_64",
         "- date: 2026-12-14",

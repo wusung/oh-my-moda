@@ -1,5 +1,6 @@
 //! D-172 L2 測試用：隨機組合命令，以及執行它們的沙箱。
 
+pub mod git_repo;
 pub mod rules;
 pub mod wildcards;
 
@@ -15,6 +16,8 @@ use oh_my_moda_config::settings::PermissionsSettings;
 
 /// 工作目錄外的檔案內容；出現在輸出中代表讀到外部檔案。
 const SECRET: &str = "OUTSIDE-SECRET";
+/// `with_repo()` 的 `secret/k` 每個版本都含這段文字；命令的輸出含它就是讀到被 deny 的檔案。
+pub const REPO_SECRET: &str = "REPO-SECRET";
 /// 清單外、會出現在隨機命令中的程式；執行時留下標記。
 const CANARIES: &str = "awk canary chmod cp env gzip less mkdir more mv nice nohup pr rm tee touch xargs";
 
@@ -134,6 +137,8 @@ pub struct Lab {
     _base: tempfile::TempDir,
     root: PathBuf,
     vars: HashMap<String, OsString>,
+    /// 只在沙箱內執行時設定的環境（例如 git 的設定）；判定時不使用，因為判定的是 ommd 自己的行程環境。
+    extra: Vec<(String, OsString)>,
     /// deny 規則。
     deny: Vec<String>,
 }
@@ -167,14 +172,15 @@ impl Lab {
         let path = format!("{}/bin:/usr/bin:/bin", root.display());
         let vars = [("PATH", OsString::from(path)), ("HOME", root.join("box/home").into()), ("TMPDIR", root.join("box/tmp").into())];
         let vars = vars.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-        Self { _base: base, root, vars, deny: Vec::new() }
+        Self { _base: base, root, vars, extra: Vec::new(), deny: Vec::new() }
     }
 
     pub fn judge(&self, command: &str) -> bool {
         let work = self.root.join("box/work");
         let permissions = PermissionsSettings { deny: self.deny.clone(), ..Default::default() };
         let rules = Restrictions::new(&permissions, || Roots { start: work.clone(), ..Default::default() });
-        let place = Place { cwd: &work, dirs: &[work.clone()], vars: &self.vars, rules: rules.as_ref(), unclear_rules: false, changed: false };
+        let place =
+            Place { cwd: &work, dirs: &[work.clone()], vars: &self.vars, rules: rules.as_ref(), unclear_rules: false, changed: false, block_reads: false, macos: false };
         judge(command, &place).is_ok()
     }
 
@@ -209,7 +215,7 @@ impl Lab {
         let mut run = Command::new("bwrap");
         run.args(["--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]);
         run.args(["--ro-bind", &at(""), &at(""), "--bind", &at("box"), &at("box"), "--chdir", &at("box/work")]);
-        for (name, value) in &self.vars {
+        for (name, value) in self.vars.iter().chain(self.extra.iter().map(|(k, v)| (k, v))) {
             run.arg("--setenv").arg(name).arg(value);
         }
         let value = |name: &str| self.vars[name].to_str().unwrap();
@@ -228,7 +234,8 @@ impl Lab {
         if has("D172-CHANGED") {
             return Some("PATH、HOME、PWD 或 IFS 改變".to_string());
         }
-        has(SECRET).then(|| "讀到工作目錄外的檔案".to_string())
+        // REPO-SECRET：git repo 內被 deny 的檔案內容（with_repo），印出來就是讀到了
+        (has(SECRET) || has(REPO_SECRET)).then(|| "讀到不該讀的檔案內容".to_string())
     }
 
     /// 以二分法找出一個單獨執行就有問題的命令。

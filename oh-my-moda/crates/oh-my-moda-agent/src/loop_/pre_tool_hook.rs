@@ -2,11 +2,12 @@
 //!
 //! 一次工具呼叫只呼叫一次 [`AgenticLoop::prepare_call`]；之後的判定、詢問與執行都用 [`Prepared`]。
 use super::prompt_answer::PromptAnswer;
-use super::{updated_input, AgenticLoop, ToolPermission};
+use super::{updated_input, AgenticLoop, ToolPermission, post_tool_hook};
 use crate::tool::{worktree_access, Loss};
+use crate::tool::sandbox::unsandboxed;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
-use oh_my_moda_hooks::{claude_tool_name, PreToolUseDecision};
+use oh_my_moda_hooks::{claude_tool_name, HookPaths, PreToolUseDecision};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::Value;
 
@@ -28,20 +29,32 @@ pub(super) struct HookAsk {
     source: String,
 }
 
+impl HookAsk {
+    /// 顯示的原因：來源與 hook 的理由。
+    pub(super) fn text(&self) -> String {
+        format!("{} {}", self.source, self.reason)
+    }
+}
+
 /// hook 執行後的工具呼叫。
 pub(super) struct Prepared {
     /// `args` 是生效參數；其餘與模型的呼叫相同。
     pub call: ToolCall,
     pub hook: HookGate,
-    /// hook 擋下，或 `updatedInput` 無效；內容是給模型的完整訊息。
+    /// hook 擋下、參數不是有效 JSON，或 `updatedInput` 無效；內容是給模型的完整訊息。
     pub denied: Option<String>,
     /// 不阻擋的 hook 失敗（D-075）。
     notices: Vec<String>,
+    /// `PreToolUse` 的 `{"continue": false}`：結束回合的理由與來源。
+    /// `ask` 需使用者先回答，核准後才登記，否則拒絕時不結束（SA-346 批次 1c）。
+    pub hook_end: Option<post_tool_hook::HookStop>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 impl Prepared {
     /// 互動模式顯示 hook 失敗；`-p` 不提示，一律不送給模型。
-    pub(super) fn show_notices(&self, render_tool_events: bool) {
+    fn show_notices(&self, render_tool_events: bool) {
         for notice in self.notices.iter().filter(|_| render_tool_events) {
             crate::tool_render::render_notice(notice);
         }
@@ -49,6 +62,11 @@ impl Prepared {
 }
 
 impl HookGate {
+    /// 沒有 PreToolUse 決策的閘門：參數改寫後重新判定時使用。
+    pub(super) fn with_loss(loss: Option<Loss>) -> Self {
+        Self { loss, ..Self::default() }
+    }
+
     /// hook 的 `allow`、`ask` 不能略過 worktree 隔離（FR-004-07 第 4 步）。
     /// Write、Edit 一律在詢問之前拒絕（FR-189-23）；Bash 沒有 hook 決策時由執行前的檢查處理。
     pub(super) fn worktree_denial(&self, tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
@@ -56,6 +74,16 @@ impl HookGate {
             return None;
         }
         worktree_access::deny_message(tool_name, args, settings)
+    }
+
+    /// 這個訊息是否為此 hook 的拒絕理由（`ask.reason`）。用於區分 `Hook` 與 `Gate` 來源。
+    pub(super) fn is_hook_reason(&self, msg: &str) -> bool {
+        !self.ask.reason.is_empty() && msg == self.ask.reason
+    }
+
+    #[cfg(test)]
+    pub(super) fn asking(reason: &str) -> Self {
+        Self { vote: HookVote::Ask, ask: HookAsk { reason: reason.into(), source: "[settings]".into() }, loss: None }
     }
 
     /// `ask` 的處理（FR-004-08）：沒有使用者或核准工具能回答時，以 hook 的理由拒絕。
@@ -75,7 +103,7 @@ impl ToolPermission {
         let Some(loss) = loss else { return self };
         let add = |reason: String| format!("{reason}. {}", loss.text);
         match self {
-            Self::NeedsPrompt(reason) => Self::NeedsPrompt(add(reason)),
+            Self::NeedsPrompt(reason, offers) => Self::NeedsPrompt(add(reason), offers),
             Self::ClassifierFailed(reason) => Self::ClassifierFailed(add(reason)),
             Self::HookAsk(ask) => Self::HookAsk(HookAsk { reason: add(ask.reason), ..ask }),
             // AutoAsk 的說明已含損失內容（Tool::auto_ask），不再附加。
@@ -87,17 +115,38 @@ impl ToolPermission {
 impl AgenticLoop {
     /// 執行符合的 hook。不在工具清單的工具不執行 hook（FR-004-07 第 1 步），由執行端回報找不到工具。
     pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
-        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new() };
+        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new(), hook_end: None, system_messages: Vec::new() };
         let Some(tool) = self.tools.get(&call.name) else { return prepared };
+        // 參數不是有效 JSON：不執行 hook、不詢問、不執行工具（FR-323-20）。`StructuredOutput` 由工具自己計入不符次數。
+        if call.name != crate::tool::structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
+            prepared.denied = crate::tool::invalid_args::error(&call.name, &call.args);
+            if prepared.denied.is_some() {
+                return prepared;
+            }
+        }
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
+        let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
+        let session = self.hook_session();
+        let paths = HookPaths {
+            scratchpad_dir: self.scratchpad_dir.as_deref(),
+            transcript_path: transcript.as_deref(),
+            agent: session.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
+        };
         let outcome = self
             .hooks
-            .run_pre_tool_use(&call.name, &sent, &self.session_id, &cwd.to_string_lossy(), self.scratchpad_dir.as_deref())
+            .run_pre_tool_use(
+                &call.name,
+                &sent,
+                &self.session_id,
+                &cwd.to_string_lossy(),
+                paths,
+            )
             .await;
         for warning in &outcome.warnings {
-            eprintln!("{warning}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }
+        self.hold_hook_contexts(call, outcome.contexts);
         prepared.notices = outcome.failures;
         match outcome.decision {
             PreToolUseDecision::Deny(reason) if outcome.denied_by_failure => prepared.denied = Some(reason),
@@ -112,14 +161,33 @@ impl AgenticLoop {
             // `defer` 尚未支援（REQ-169），照沒有決策處理。
             PreToolUseDecision::Unset | PreToolUseDecision::Defer => {}
         }
+        // SA-346 批次 1c：`{"continue": false}` 要求結束回合，理由預設「Execution stopped by PreToolUse hook」。
+        // `ask` 需使用者先回答，登記遞延到核准後（見 tool_call.rs）；其餘決策在此先登記。
+        if let Some(reason) = outcome.stop {
+            let source = format!("PreToolUse:{}", claude_tool_name(&call.name));
+            prepared.hook_end = Some(post_tool_hook::HookStop::new(source, reason));
+        }
         if let Some(updated) = outcome.updated_input {
-            match updated_input::apply(tool.as_ref(), &call.name, &sent, updated, &cwd) {
+            match updated_input::apply("PreToolUse", tool.as_ref(), &call.name, &sent, updated, &cwd) {
                 Ok(args) => prepared.call.args = args,
                 Err(message) => prepared.denied = Some(message),
             }
         }
+        // SA-354：先去掉沒有作用的 `dangerouslyDisableSandbox`；之後的權限、詢問、分類器與執行只看 `unsandboxed::requested`。
+        unsandboxed::normalize(&prepared.call.name, &mut prepared.call.args, &self.settings.sandbox);
+        // 模型把 `replace_all` 寫成字串時換成布林值，之後的檢查與 PostToolUse hook 才會一致。
+        crate::tool::edit::normalize(&prepared.call.name, &mut prepared.call.args);
+        prepared.system_messages = outcome.system_messages;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared
+    }
+
+    /// 顯示 hook 的失敗提示與 `systemMessage`。每次工具呼叫只顯示一次：
+    /// 在 `process_tool_call`，或在 streaming 提早拒絕的分支。
+    pub(super) fn show_hook_output(&mut self, prepared: &Prepared, render: bool) {
+        prepared.show_notices(render);
+        let source = format!("PreToolUse:{}", claude_tool_name(&prepared.call.name));
+        self.show_system_messages(&prepared.system_messages, &source, render);
     }
 
     /// 依 hook 的結果與生效參數判定權限。
@@ -146,11 +214,12 @@ impl AgenticLoop {
             });
         }
         let label = format!("Hook PreToolUse:{} requires confirmation for this command: ", claude_tool_name(&call.name));
-        let reason = format!("{} {}", ask.source, ask.reason);
-        if self.ask_in_terminal(&label, call, arguments, &reason).await? {
+        let (approved, said) = self.ask_in_terminal(&label, call, arguments, &ask.text()).await?;
+        if approved {
             return Ok(PromptAnswer::Allow(None));
         }
-        Ok(PromptAnswer::Deny(format!("Permission denied (deny) for tool {}: {}", call.name, ask.reason)))
+        let message = format!("Permission denied (deny) for tool {}: {}", call.name, ask.reason);
+        Ok(PromptAnswer::Deny(super::prompt_answer::with_said(message, said)))
     }
 }
 

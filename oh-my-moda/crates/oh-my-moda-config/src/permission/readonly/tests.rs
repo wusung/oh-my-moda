@@ -11,9 +11,12 @@ use crate::settings::PermissionsSettings;
 
 pub(crate) mod builtins;
 mod commands;
+mod git;
+mod git_reads;
 mod hidden;
 mod limits;
 mod location;
+mod macos;
 mod paths;
 mod ps;
 #[cfg(target_os = "linux")]
@@ -34,13 +37,29 @@ struct Fx {
     permissions: PermissionsSettings,
     extra: Vec<PathBuf>,
     changed: bool,
+    /// `blockReadsOutsideWorkingDirectories` 生效。
+    block_reads: bool,
+    /// 以 macOS 的清單判定。
+    macos: bool,
+    /// 目前目錄；`None` 為 `home/work`。
+    cwd: Option<PathBuf>,
 }
 
 impl Fx {
     fn new() -> Self {
         let base = tempfile::Builder::new().prefix("ommd-d172-").tempdir().unwrap();
         let root = base.path().canonicalize().unwrap();
-        let fx = Self { _base: base, root, vars: HashMap::new(), permissions: Default::default(), extra: Vec::new(), changed: false };
+        let fx = Self {
+            _base: base,
+            root,
+            vars: HashMap::new(),
+            permissions: Default::default(),
+            extra: Vec::new(),
+            changed: false,
+            block_reads: false,
+            macos: false,
+            cwd: None,
+        };
         for dir in ["home/work/sub", "home/work/bin", "out", "bin"] {
             std::fs::create_dir_all(fx.at(dir)).unwrap();
         }
@@ -85,7 +104,7 @@ impl Fx {
     }
 
     fn judge(&self, command: &str) -> Result<(), String> {
-        let (cwd, home) = (self.at("home/work"), self.at("home"));
+        let (cwd, home) = (self.cwd.clone().unwrap_or_else(|| self.at("home/work")), self.at("home"));
         let roots = Roots { start: cwd.clone(), home: Some(home), ..Default::default() };
         let rules = Restrictions::new(&self.permissions, || roots);
         let mut dirs = vec![cwd.clone()];
@@ -97,6 +116,8 @@ impl Fx {
             rules: rules.as_ref(),
             unclear_rules: has_unclear_read_rule(&self.permissions),
             changed: self.changed,
+            block_reads: self.block_reads,
+            macos: self.macos,
         })
     }
 

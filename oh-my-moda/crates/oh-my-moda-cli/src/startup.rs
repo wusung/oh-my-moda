@@ -51,9 +51,9 @@ pub async fn download_file(
     let url = format!("{}/files/{}/content", base, file_id);
 
     let client = oh_my_moda_model::tls::model_client(); // D-115：帶金鑰，不跟隨跨主機重新導向
-    let response = client
-        .get(&url)
-        .header("Authorization", format!("Bearer {key}"))
+    let request = client.get(&url).header("Authorization", format!("Bearer {key}"));
+    let response = oh_my_moda_model::custom_headers::apply(request)
+        .map_err(|e| format!("{file_id}: {e}"))?
         .send()
         .await
         .map_err(|e| match oh_my_moda_model::tls::redirect_refused(&e) {

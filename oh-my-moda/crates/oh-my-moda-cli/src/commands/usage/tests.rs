@@ -1,7 +1,8 @@
 //! Unit tests for `ommd usage` (REQ-081 / FR-081-01～07).
 
 use super::*;
-use oh_my_moda_agent::history::HistoryEntry;
+use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
+use oh_my_moda_config::price_table::{ModelPrice, estimated_cost_usd, model_price};
 use oh_my_moda_model::traits::Usage;
 
 fn user_entry(text: &str) -> HistoryEntry {
@@ -98,9 +99,9 @@ fn model_price_known_and_unknown() {
     assert!(model_price("claude-haiku-3.5").is_some());
     assert!(model_price("claude-opus-4.5").is_some());
     assert!(model_price("unknown-model-xyz").is_none());
-    // 版號寫法與 provider 前綴、家族比對
+    // 版號寫法與 provider 前綴；不依系列名稱推測（D-238）
     assert!(model_price("anthropic/claude-sonnet-4-5").is_some());
-    assert!(model_price("moda-opus").is_some());
+    assert!(model_price("moda-opus").is_none());
 }
 
 #[test]
@@ -130,30 +131,38 @@ fn plan_breakdown_below_threshold_excluded() {
     assert_eq!(breakdown[0].name, "mcp-server-a");
 }
 
+/// D-238：快取讀寫逐次計入模型用量與花費，1 小時寫入分開計價。
 #[test]
-fn model_price_table_has_expected_models() {
-    let table = model_price_table();
-    assert!(table.contains_key("claude-sonnet-4"));
-    assert!(table.contains_key("claude-haiku-3.5"));
-    assert!(table.contains_key("claude-opus-4.5"));
-    assert_eq!(table.len(), 6);
+fn stats_from_history_prices_cache_tokens() {
+    let reply = |usage| HistoryEntry::Assistant { thinking: Vec::new(), text: "Hi".into(), usage: Some(usage), tool_calls: Vec::new() };
+    let cached: Usage = serde_json::from_value(serde_json::json!({
+        "input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 5000, "cache_creation_input_tokens": 3000,
+        "cache_creation": {"ephemeral_5m_input_tokens": 1000, "ephemeral_1h_input_tokens": 2000}, "stop_reason": null,
+    }))
+    .unwrap();
+    let stats = stats_from_history(&[reply(cached), reply(cached)], "claude-opus-5-6");
+    let usage = &stats.models["claude-opus-5-6"];
+    assert_eq!((usage.cache_read_tokens, usage.cache_write_tokens, usage.cache_write_1h_tokens), (10_000, 6000, 4000));
+    assert_eq!((stats.total_cache_read_tokens, stats.total_cache_write_tokens), (10_000, 6000));
+    let (cost, _) = model_cost("claude-opus-5-6", usage, &ModelPricing::default()).unwrap();
+    let expected = 2.0 * (1000.0 * 4.0 + 100.0 * 20.0 + 5000.0 * 0.20 + 1000.0 * 5.0 + 2000.0 * 8.0) * 1.1 / 1e6;
+    assert!((cost - expected).abs() < 1e-12, "{cost} != {expected}");
 }
 
-
-/// FR-081-06：`/usage-credits` 於非互動模式（-p）下不發任何網路請求，僅列印提示。
+/// D-324（AC-081-14）：端點沒有回報時紀錄只有耗時，仍以文字估算並標示。
 #[test]
-fn usage_credits_print_mode_only_print_hint() {
-    let out = usage_credits_output(true);
-    assert!(out.contains("非互動模式"));
-    assert!(out.contains("不發送任何網路請求"));
-    assert!(!out.contains("http"));
-    assert!(!out.contains("reqwest"));
+fn stats_from_history_estimates_replies_without_tokens() {
+    let usage = Some(Usage { api_duration_ms: 1234, ..Default::default() });
+    let reply = HistoryEntry::Assistant { thinking: Vec::new(), text: "Hi there!".into(), usage, tool_calls: Vec::new() };
+    let stats = stats_from_history(&[user_entry("Hello world"), reply], "claude-sonnet-4.5");
+    assert_eq!((stats.total_input_tokens, stats.total_output_tokens, stats.estimated), (3, 3, true));
+    assert!(build_usage_section(&stats, &ModelPricing::default()).contains("（部分為本地估算）"));
 }
 
-/// 互動模式下同樣不發請求，僅給出查看/申請額度的指引。
+/// 不發請求，僅給出查看/申請額度的指引。
 #[test]
 fn usage_credits_interactive_mode_only_print_hint() {
-    let out = usage_credits_output(false);
+    let out = usage_credits_output();
     assert!(out.contains("管理超額用量額度"));
     assert!(out.contains("不發送任何網路請求"));
     assert!(!out.contains("http"));

@@ -41,20 +41,23 @@
 
 # 功能需求（FR）
 - **FR-296-01 判定**：prompt（參數或 stdin）的第一個字元是 `/` 時，取到第一個空白或換行為止作為名稱，大小寫須相符。前面有空白、名稱是路徑，或 CC 與 ommd 都沒有這個名稱（FR-296-06）時，當成一般訊息原文送模型。文字、`json`、`stream-json` 三種輸出格式的判定相同。
-- **FR-296-02 本機執行**：`/cost`、`/usage`、`/stats`、`/context`、`/config`、`/mcp`、`/model`、`/output-style`、`/autocompact`、`/compact`、`/clear`、`/goal`（無參數）、`/debug`。
+- **FR-296-02 本機執行**：`/cost`、`/usage`、`/stats`、`/context`、`/mcp`、`/output-style`、`/autocompact`、`/compact`、`/clear`、`/goal`（無參數）、`/debug`。
   - 不送對話請求；`/context` 可以送 token 計數請求。
-  - 輸出內容與互動模式相同，不開選單、不等待輸入。`/config`、`/mcp` 依 REQ-286。
-  - `/model <名稱>` 只影響這次執行，不寫入設定檔。
+  - 輸出內容與互動模式相同，不開選單、不等待輸入。`/mcp` 依 REQ-286。
+  - `/config`：`-p` 版尚未實作，暫由 FR-296-03「不可用」處理，做好後移回本條。原阻擋條件 D-339（原樣顯示金鑰）已合入 main（PR #1056）。任何模式的 `/config` 輸出都不得含金鑰值、HTTP 標頭值、網址中的帳號密碼與查詢字串。
+  - `/model`：延後到 SA-365 合入之後再做；不列入本條的本機執行清單，改由 FR-296-03「不可用」處理，做好後移回本條。
   - `/debug` 顯示偵錯狀態是 ommd 現有行為（REQ-016 FR-016-06），維持不變。
 - **FR-296-03 不可用**：印 `/<名稱> isn't available in this environment.`，不送模型、不產生任何副作用。
   - 照 CC：`/help`、`/exit`、`/quit`、`/login`、`/logout`、`/plan`、`/permissions`、`/copy`、`/keybindings`、`/statusline`、`/teleport`、`/usage-credits`、`/resume`。
   - ommd 自有的指令（ommd 自訂）：`/run <命令>`、`/permission-mode`、`/skill …`、`/agent …`、`/skill-doctor`。`/run` 會直接執行 shell 命令，不得在 `-p` 開放。
+  - 待做中的指令（做好後移回 FR-296-02）：`/config`（D-339 已合入，`-p` 版未做）、`/model`（等 SA-365 合入後，只影響這次執行、不寫入設定檔）。兩者在 `-p` 均印不可用、不送模型、結束碼 0。
 - **FR-296-04 展開**：技能與自訂命令展開後送模型，展開方式與互動模式相同（REQ-291）。`user-invocable: false` 的技能不送模型，印上方 CC 的訊息。`/goal <條件>` 依 REQ-091。
 - **FR-296-05 結束碼與輸出**：FR-296-02、03 的結果印在 stdout，結束碼 0，參數錯誤也是 0。`json`／`stream-json` 的 result 為 `subtype: "success"`、`is_error: false`，文字放在 `result`；FR-296-02 另加 `local_command`。`/code-review` 失敗時的結束碼依 D-138，不適用本條。
 - **FR-296-06 尚未支援的指令與新指令**（PM 2026-12-22 修訂）：
   - CC 的內建指令或內建技能，ommd 尚未支援時，照 FR-296-03 印不可用，不送模型。這是 ommd 自訂：CC 會執行其中一部分（例如 `/effort`、`/init`），但 ommd 原文送模型會讓使用者誤以為已執行。
   - 使用者有同名的自訂命令或技能時，以自訂為準，依 FR-296-04 展開。
   - 只有 CC 與 ommd 都沒有的名稱，才當成一般訊息。
+  - `/config` 與 `/model` 目前列入 FR-296-03「不可用」，等 D-339（/config）與 SA-365（/model）完成後再移回 FR-296-02 本機執行。
   - 名稱以下方「尚未支援的名稱」為準。ommd 支援其中一項時，從該清單移到對應的種類。
   - 日後新增的斜線指令，必須在清單標明屬於哪一種。沒有標明時視為不可用。
 - **FR-296-07 優先序**：加上 `--disable-slash-commands` 時依 REQ-027 FR-027-04；「尚未支援的名稱」中的內建指令視同該條的內建命令名，內建技能依該條的技能規則。
@@ -72,18 +75,20 @@
 # 驗收條件（AC）
 以 stub 計算對話請求數，隔離 HOME、假金鑰。
 - AC-296-01：FR-296-02 的每個指令，文字與 `json` 格式各一次 → 對話請求 0 次，結束碼 0；`json` 含 `local_command`。
-- AC-296-02：FR-296-03 的每個指令 → stdout 為 `/<名稱> isn't available in this environment.`，請求 0 次，結束碼 0；`json` 沒有 `local_command`。
+- AC-296-02：FR-296-03 的每個指令（含 `/config` 與 `/model`）→ stdout 為 `/<名稱> isn't available in this environment.`，請求 0 次，結束碼 0；`json` 沒有 `local_command`。
 - AC-296-03：`/run touch m1` → `m1` 未建立，請求 0 次。
 - AC-296-04：`/nosuch hello`、`/tmp/foo.txt is a file`、`/ hello`、`/COST`、`  /cost`、`please run /cost` → 各 1 次請求，使用者訊息為原文。
 - AC-296-05：`/cost extra`、`/cost` 換行後接文字 → 請求 0 次，輸出與 `/cost` 相同。
 - AC-296-06：自訂命令 `/mycmd a b`、技能 `/myskill x` → 各 1 次請求，內容含本文與參數；`user-invocable: false` 的技能 → 0 次請求，印說明。
 - AC-296-07：`echo "/help" | ommd -p` → 同 AC-296-02。
-- AC-296-08：`/model <名稱>` 執行後，設定檔沒有改變；`/output-style nosuch` → 印可用清單，結束碼 0。
+- AC-296-08：`/model <名稱>` → 印不可用，請求 0 次；`/output-style nosuch` → 印可用清單，結束碼 0。
 - AC-296-09：沒有設定金鑰時，`/cost`、`/help` 仍可完成，結束碼 0。
 - AC-296-10（FR-296-06）：
   - 沒有同名自訂時，「尚未支援的名稱」逐一執行，至少含 `/memory`、`/hooks`、`/effort high`、`/init` → 同 AC-296-02。
   - 建立自訂命令 `memory` 與技能 `init` 後，`/memory a`、`/init` → 各 1 次請求，內容為自訂的本文（`/memory` 含參數），不印不可用。
   - `/nosuch`、`/pr-comments` → 各 1 次請求，使用者訊息為原文。
+
+- AC-296-11（D-339）：設定含假的 `model.api_key`、HTTP hook 標頭值與帶帳密的端點網址，互動輸入 `/config` → 畫面不含這三個值。對照：非機密欄位（例如模型名稱）照常顯示。
 
 # PM 裁決（2026-12-22，f692c20fd）
 - **OQ-1：`/permissions`、`/usage-credits` 改為不可用。** ommd 現在會在本機執行，依據是 REQ-013 FR-013-05 與 REQ-081 FR-081-06；CC 2.1.355 兩者都不可用。**裁決：照 CC**，那兩條已同步修訂。
@@ -97,5 +102,6 @@
 開放線，P2／M。
 
 # 變更紀錄
+- 2026-12-31：D-339 已合入，更新 `/config` 的狀態並加遮蔽要求與 AC-296-11（backlog D-339「REQ 由 sa 補」）。
 - 2026-12-22：初版（SA）。
 - 2026-12-22：PM 採用（SA-318）。FR-296-06 改為尚未支援的 CC 指令與技能印不可用、同名自訂優先；新增名稱清單與 AC-296-10；寫入 OQ-1、OQ-2 裁決（SA，依 f692c20fd）。

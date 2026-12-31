@@ -86,6 +86,8 @@ fn wait_or_kill(mut child: Child) -> Option<ExitStatus> {
 
 pub struct Env {
     base: TempDir,
+    /// 啟動目錄未受信任（D-114）。
+    pub untrusted: bool,
 }
 
 /// 一次執行的結果：各工具呼叫的（內容, is_error）與 stderr。
@@ -106,7 +108,7 @@ impl Run {
 
 impl Env {
     pub fn new() -> Self {
-        let env = Env { base: tempfile::Builder::new().prefix("ommd-d148-").tempdir().unwrap() };
+        let env = Env { base: tempfile::Builder::new().prefix("ommd-d148-").tempdir().unwrap(), untrusted: false };
         for (path, text) in [
             ("<P>/secret.txt", SECRET),
             ("<P>/ok.txt", "TOP-OK"),
@@ -151,6 +153,11 @@ impl Env {
 
     pub fn settings_file(&self) -> String {
         self.fill("<H>/.ommd/settings.json")
+    }
+
+    /// managed 設定檔；測試有建立時才使用。
+    fn managed(&self) -> Option<PathBuf> {
+        Some(self.path("<B>/managed/settings.json")).filter(|file| file.exists())
     }
 
     /// 建立符號連結；`target` 照字面寫入（只代入 `<P>` 等）。
@@ -199,7 +206,8 @@ impl Env {
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "moda")
-            .env("OMMD_TRUST_WORKSPACE", "1") // D-114：測試目錄都未受信任
+            .envs((!self.untrusted).then_some(("OMMD_TRUST_WORKSPACE", "1"))) // D-114：測試目錄都未受信任
+            .envs(self.managed().map(|file| ("OMMD_MANAGED_SETTINGS_FILE", file)))
             .env("PWD", self.path(start))
             .current_dir(self.path(start))
             .stdin(Stdio::null())

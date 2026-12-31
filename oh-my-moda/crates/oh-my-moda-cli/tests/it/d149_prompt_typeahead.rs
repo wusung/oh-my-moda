@@ -292,7 +292,8 @@ fn refused_after_typing(typed: &str, args: &[&str]) {
             continue; // 有草稿的選單由 sa355_approval_menu 涵蓋
         }
         let sb = Sandbox::new();
-        let (mut tui, stub) = start_turn(&sb, view, args, vec![bash("t1", "touch ran")]);
+        // auto 模式下工作目錄內的 `touch` 不經分類器（D-133），所以包一層 `sh -c`。
+        let (mut tui, stub) = start_turn(&sb, view, args, vec![bash("t1", "sh -c 'touch ran'")]);
         tui.type_ahead(typed);
         stub.release(1);
         tui.wait_ask("Bash command", 1);

@@ -4,7 +4,7 @@
 //! 途中每一層目錄也要各自掛載：掛載點不能改名，命令才無法搬走上層目錄再建一個新的。
 
 use super::mount_check::{lookup, Expected, View};
-use super::placeholder::Placeholder;
+use super::placeholder::{Mark, Placeholder};
 use super::policy::Policy;
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
@@ -34,11 +34,14 @@ pub(super) struct Mounts {
     pub checks: Vec<Expected>,
     applied: Vec<(PathBuf, Kind)>,
     hidden_dirs: Vec<PathBuf>,
+    /// 不存在時使用的佔位種類（見 `Policy::marks`）。
+    marks: Vec<(PathBuf, Mark)>,
 }
 
 impl Mounts {
     pub fn build(policy: &Policy) -> io::Result<Self> {
         let mut mounts = Self::default();
+        mounts.marks = policy.marks.clone();
         mounts.push(&["--ro-bind", "/", "/"], &[]);
         let mut entries = vec![(PathBuf::from("/dev"), Kind::System), (PathBuf::from("/proc"), Kind::System)];
         let mut add = |paths: &[PathBuf], kind| entries.extend(paths.iter().map(|p| (p.clone(), kind)));
@@ -52,7 +55,9 @@ impl Mounts {
         let pins = fixed.flat_map(|p| p.ancestors().skip(1)).chain(roots.flat_map(|p| p.ancestors()));
         // 每個位置只掛載一次，核對時才分得出這次掛載有沒有落在別處；其他掛載同樣使它不能改名。
         let mounted = |p: &Path| [&policy.writable, &policy.read_only, &policy.hidden].iter().any(|list| list.iter().any(|m| m == p));
-        let pins = pins.filter(|p| !mounted(p));
+        // 其他命令已登記的位置現在是連結（不得是連結的位置）：不能掛載，重試也不會改變；下面照樣登記，結束後移除。
+        let replaced = |p: &Path| policy.shared.iter().any(|s| s == p) && p.is_symlink();
+        let pins = pins.filter(|p| !mounted(p) && !replaced(p));
         let pins: Vec<PathBuf> = pins.map(Path::to_path_buf).collect();
         add(&pins, Kind::Pin);
         entries.sort_by_cached_key(|(path, kind)| (path.components().count(), path.clone(), *kind));
@@ -150,10 +155,15 @@ impl Mounts {
             first = parent;
         }
         let first = first.to_path_buf();
+        // 佔位種類由 `Policy` 指定（不由檔名判斷）；上層的不存在目錄一律是目錄。
+        let mark = if first == path { self.marks.iter().find(|(p, _)| *p == path).map_or(Mark::Json, |(_, mark)| *mark) } else { Mark::Dir };
+        // 預先持有上層目錄（如 .claude）：Mounts::drop 由後往前釋放，檔案先刪，目錄才空，才能刪除。
+        self.placeholders.extend(Placeholder::hold_parents(&first)?);
         let placeholder = match first.symlink_metadata() {
             Ok(meta) if meta.is_file() => Placeholder::join(&first)?,
+            Ok(meta) if meta.is_dir() => Placeholder::join_dir(&first)?,
             Ok(_) => None,
-            Err(e) if e.kind() == ErrorKind::NotFound => match Placeholder::create(&first, first != path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => match Placeholder::create(&first, mark) {
                 Ok(placeholder) => Some(placeholder),
                 // 使用者自己也不能在這裡建立檔案，沙箱內同樣不能。
                 Err(e) if matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem) => return Ok(()),
@@ -164,7 +174,8 @@ impl Mounts {
         };
         let is_file = placeholder.as_ref().is_some_and(|p| !p.is_dir());
         self.placeholders.extend(placeholder); // 先交給 `self`，之後失敗時才會清除
-        if is_file {
+        // JSON 佔位以 `/dev/null` 蓋住；git 的佔位與既有檔案一律自身唯讀。
+        if is_file && mark == Mark::Json {
             self.expect(&first, View::Placeholder)?;
             self.push(&["--ro-bind", "/dev/null"], &[&first]);
         } else {

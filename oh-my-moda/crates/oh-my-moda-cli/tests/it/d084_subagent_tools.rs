@@ -14,9 +14,9 @@ use tempfile::TempDir;
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
 /// `-p` 下未限制的子代理工具。
-const ALL_TOOLS: [&str; 17] = [
-    "Agent", "EnterWorktreeTool", "ExitWorktreeTool", "Skill", "bash", "create_subagent", "edit", "get_subagent", "glob",
-    "grep", "list_subagents", "memory", "read", "terminate_subagent", "todowrite", "webfetch", "write",
+const ALL_TOOLS: [&str; 18] = [
+    "Agent", "EnterWorktreeTool", "ExitWorktreeTool", "NotebookEdit", "Skill", "bash", "create_subagent", "edit",
+    "get_subagent", "glob", "grep", "list_subagents", "memory", "read", "terminate_subagent", "todowrite", "webfetch", "write",
 ];
 
 /// 讀完一個 HTTP 請求；GET 回 None，POST 回 JSON body。
@@ -241,13 +241,30 @@ fn tool_denied_in_parent_session_stays_unavailable() {
     assert_bash_blocked(&run);
 }
 
+/// REQ-332 AC-332-07（B3）：`tools` 全是未知名稱時直接拒絕，不送子代理請求。
+/// 取代舊行為（以零個工具啟動子代理）；`delegate()` 的其他測試不受影響。
 #[test]
-fn only_unknown_names_leaves_no_tools_and_warns() {
-    let run = delegate("reviewer", Some(json!(["NoSuchTool"])), None, &[], json!({}));
-    assert!(tool_names(&run.requests[1]).is_empty(), "不得退回全部工具");
-    assert_bash_blocked(&run);
-    let warnings = run.stderr.lines().filter(|l| l.contains("reviewer") && l.contains("NoSuchTool")).count();
-    assert_eq!(warnings, 1, "stderr: {}", run.stderr);
+fn only_unknown_names_refuses_to_spawn() {
+    let agents = json!({"reviewer":{"description":"d","prompt":"SENTINEL-R","tools":["NoSuchTool"]}}).to_string();
+    let run = ommd(
+        &["-p", "go", "--agents", agents.as_str(), "--allowed-tools", "Bash"],
+        json!({}),
+        vec![
+            tool_use("toolu_main", "Agent", json!({"description":"d","prompt":"probe","subagent_type":"reviewer"})),
+            text("MAIN-DONE"),
+        ],
+    );
+    assert_eq!(run.requests.len(), 2, "拒絕時不得送子代理請求；stderr: {}", run.stderr);
+    let messages = run.requests[1]["messages"].as_array().expect("messages");
+    let result = messages
+        .iter()
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .find(|b| b["type"] == "tool_result" && b["tool_use_id"] == "toolu_main")
+        .unwrap_or_else(|| panic!("no tool_result: {messages:#?}"));
+    assert_eq!(result["is_error"], true, "{result}");
+    assert!(result.to_string().contains("would be spawned with zero tools"), "{result}");
+    assert!(!run.work.path().join("marker").exists(), "拒絕後不得執行子代理工具");
 }
 
 /// `ommd forward-subagent` 走 `Agent::forward_subagent`，與 Agent 工具不同路徑。

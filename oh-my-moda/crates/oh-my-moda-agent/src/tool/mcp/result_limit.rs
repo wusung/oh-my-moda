@@ -1,19 +1,15 @@
 //! MCP 工具結果的輸出上限（SA-315；REQ-294 FR-294-04、05）。
 
 use crate::history::tokens_for_chars;
-use crate::tool::output_limit::excerpt::{head_and_tail, saved_message, unsaved_message, PREVIEW_CHARS};
-use crate::tool::output_limit::store::{Saved, ToolResults};
+use crate::tool::output_limit::excerpt::head_and_tail;
 use crate::tool::output_limit::{self, OutputContext};
 use serde_json::{json, Value};
-use std::io::{self, Write};
 
 const MAX_TOKENS_ENV: &str = "MAX_MCP_OUTPUT_TOKENS";
 const DEFAULT_MAX_TOKENS: u64 = 25_000;
 const DEFAULT_MAX_CHARS: usize = 50_000;
 /// 工具宣告的上限最多採用這個值。
 const MAX_DECLARED_CHARS: u64 = 500_000;
-/// 每份存檔保留的量，與 Bash 相同。
-const MAX_STORED_BYTES: usize = 64 * 1024 * 1024;
 
 /// 多個文字區塊之間空一行。
 const BLOCK_SEPARATOR: &str = "\n\n";
@@ -90,19 +86,10 @@ fn apply(context: &OutputContext, name: &str, limits: Limits, result: Value) -> 
     if !limits.exceeded(chars, blocks.iter().any(is_image)) {
         return result;
     }
-    let message = match save(&context.results, name, &text) {
-        Ok(saved) => saved_message(&saved, &text, PREVIEW_CHARS.min(limits.excerpt_chars())),
-        Err(e) => unsaved_message(text.len() as u64, chars as u64, &e, &text, &text, limits.excerpt_chars()),
-    };
+    let message = output_limit::save_excerpt(&context.results, name, &text, limits.excerpt_chars());
     let mut content = vec![json!({"type": "text", "text": message})];
     content.extend(blocks.iter().filter(|b| is_image(b)).cloned());
     json!({ "content": content })
-}
-
-fn save(results: &ToolResults, name: &str, text: &str) -> io::Result<Saved> {
-    let stored = &text.as_bytes()[..text.len().min(MAX_STORED_BYTES)];
-    let path = results.save(name, |file| file.write_all(stored))?;
-    Ok(Saved { path, total_bytes: text.len() as u64, stored_bytes: stored.len() as u64 })
 }
 
 #[cfg(test)]

@@ -12,8 +12,11 @@
 //! persists/restores it across sessions (REQ-038 resume).
 
 use crate::history::HistoryEntry;
+use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::Model;
+use crate::terminal_text::for_stdout;
 use serde::{Deserialize, Serialize};
+use std::fmt::Write;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -252,6 +255,33 @@ pub fn goal_state(goal: &Option<GoalState>) -> Option<&GoalState> {
     goal.as_ref()
 }
 
+/// `/goal` 無參數時的顯示文字，結尾沒有換行（互動模式與 `-p` 共用，FR-091-03）。
+pub fn goal_show_text(goal: &Option<GoalState>) -> String {
+    let mut out = String::new();
+    match goal_state(goal) {
+        Some(g) => {
+            writeln!(out, "Goal: {}", g.condition).unwrap();
+            writeln!(out, "Status: {:?}", g.status).unwrap();
+            writeln!(out, "Elapsed: {}s", elapsed_seconds(g.started_at)).unwrap();
+            writeln!(out, "Rounds: {}", g.rounds).unwrap();
+            writeln!(out, "Tokens: {}", g.tokens).unwrap();
+            if let Some(r) = &g.last_reason {
+                writeln!(out, "Last reason: {}", for_stdout(r)).unwrap();
+            }
+            if let Some(o) = &g.outcome {
+                write!(out, "Outcome: {:?} after {} rounds ({}s)", o.status, o.rounds, o.elapsed_seconds).unwrap();
+                if let Some(r) = &o.reason {
+                    write!(out, " — {}", for_stdout(r)).unwrap();
+                }
+                writeln!(out).unwrap();
+            }
+        }
+        None => out.push_str("No goal set."),
+    }
+    out.truncate(out.trim_end_matches('\n').len());
+    out
+}
+
 /// Set (or replace) the active goal (FR-091-01).
 pub fn set_goal(goal: &mut Option<GoalState>, condition: String) -> GoalSetResult {
     if condition.trim().is_empty() {
@@ -306,6 +336,7 @@ pub fn drop_goal(goal: &mut Option<GoalState>) -> Option<String> {
 pub async fn evaluate(
     goal: &mut Option<GoalState>,
     conversation: &str,
+    settings: &Settings,
     model: &Arc<dyn Model>,
 ) -> Option<String> {
     let g = match goal.as_mut() {
@@ -316,7 +347,7 @@ pub async fn evaluate(
     let prompt = build_evaluation_prompt(&condition, conversation);
     // FR-091-14：評估走 small fast model（OMMD_DEFAULT_HAIKU_MODEL 可覆寫），
     // 評估器不帶任何工具（FR-091-04）。
-    let evaluator = evaluator::evaluator_model(model);
+    let evaluator = evaluator::evaluator_model(settings, model);
     match evaluator.generate(&prompt, None).await {
         Ok(generation) => {
             let (verdict, reason) = parse_verdict(&generation.text);

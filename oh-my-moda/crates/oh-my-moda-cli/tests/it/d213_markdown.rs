@@ -45,7 +45,7 @@ fn runall_rows() -> Vec<&'static str> {
 #[test]
 fn ac_315_06_every_element_is_rendered() {
     let (_, port) = stub(vec![text(RUNALL)]);
-    let tui = Sandbox::new().ask(port, 100, &[TRUECOLOR], "結尾。");
+    let tui = Sandbox::new().ask_done(port, 100, &[TRUECOLOR], "結尾。");
     let screen = tui.screen();
     assert_eq!(screen.reply("標題一"), runall_rows());
     let plain = Attr::default();
@@ -70,7 +70,7 @@ fn text_before_a_tool_call_is_rendered_the_same_way() {
         {"type": "tool_use", "id": "t1", "name": "bash", "input": {"command": "true"}}
     ]);
     let (_, port) = stub(vec![first]);
-    let tui = Sandbox::new().ask(port, 100, &[TRUECOLOR], "● END");
+    let tui = Sandbox::new().ask_done(port, 100, &[TRUECOLOR], "● END");
     let mut rows = tui.screen().reply("標題一");
     rows.truncate(runall_rows().len());
     assert_eq!(rows, runall_rows());
@@ -81,7 +81,7 @@ fn text_before_a_tool_call_is_rendered_the_same_way() {
 fn ac_315_07_unpaired_markers_and_code_blocks_are_literal() {
     let md = "開頭 2 * 3 * 4 與 a_b_c 與 **未關閉\n\n```\n**x**\n# y\n```\n\n[文字](https://real.example/x)\n\nLAST";
     let (_, port) = stub(vec![text(md)]);
-    let tui = Sandbox::new().ask(port, 100, &[TRUECOLOR], "LAST");
+    let tui = Sandbox::new().ask_done(port, 100, &[TRUECOLOR], "LAST");
     let want = ["● 開頭 2 * 3 * 4 與 a_b_c 與 **未關閉", "", "  **x**", "  # y", "", "  文字 (https://real.example/x)", "", "  LAST"];
     let screen = tui.screen();
     assert_eq!(screen.reply("開頭"), want);
@@ -98,7 +98,7 @@ fn ac_315_07_control_sequences_never_reach_the_terminal() {
     }
     md += "LAST";
     let (_, port) = stub(vec![text(&md)]);
-    let tui = Sandbox::new().ask(port, 100, &[TRUECOLOR], "LAST");
+    let tui = Sandbox::new().ask_done(port, 100, &[TRUECOLOR], "LAST");
     let screen = tui.screen();
     let rows = screen.reply("FIRST");
     for want in ["  標題", "  連結 (https://e.example/z)", "  │ 甲  │ 乙  │", "  │ 丙  │ 丁  │", "  碼塊"] {
@@ -120,7 +120,7 @@ fn ac_315_08_a_wide_table_fits_a_narrow_terminal() {
     let row = |r: &[&str; 3]| format!("| {} |\n", r.join(" | "));
     let md = format!("{}|---|---|---|\n{}{}\nLAST", row(&cells[0]), row(&cells[1]), row(&cells[2]));
     let (_, port) = stub(vec![text(&md)]);
-    let tui = Sandbox::new().ask(port, 40, &[TRUECOLOR], "LAST");
+    let tui = Sandbox::new().ask_done(port, 40, &[TRUECOLOR], "LAST");
     let screen = tui.screen();
     let rows = screen.reply("");
     // 每一列都以框線或縮排開頭；終端自動換行的列不會。
@@ -154,7 +154,7 @@ fn ac_315_09_raw_markdown_everywhere_else() {
 
     let (bodies, port) = stub(vec![text(RUNALL)]);
     let sb = Sandbox::new();
-    let mut tui = sb.ask(port, 100, &[TRUECOLOR], "結尾。");
+    let mut tui = sb.ask_done(port, 100, &[TRUECOLOR], "結尾。");
     tui.send("/copy\r");
     tui.wait_for("輸入編號後");
     tui.send("w 3 full.md\r");
@@ -178,7 +178,7 @@ fn fr_315_01_color_depth_follows_the_environment() {
         (&[TRUECOLOR, ("NO_COLOR", "1")][..], None),
     ] {
         let (_, port) = stub(vec![text(RUNALL)]);
-        let tui = Sandbox::new().ask(port, 100, envs, "結尾。");
+        let tui = Sandbox::new().ask_done(port, 100, envs, "結尾。");
         let screen = tui.screen();
         assert_eq!(screen.reply("標題一"), runall_rows(), "{envs:?}");
         assert_eq!(screen.attr("行內程式碼").fg.as_deref(), code, "{envs:?}");

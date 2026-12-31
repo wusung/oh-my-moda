@@ -18,6 +18,8 @@ use crate::bash_words::split_words;
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
 
+pub mod auto_rules;
+pub mod auto_scope;
 pub mod bash_files;
 pub mod fs_command;
 mod hook_vote;
@@ -51,6 +53,10 @@ pub enum ToolClass {
     Guarded { hit: protected::Hit, unresolvable: bool },
     /// 每次都要由使用者核准（D-095）；allow 規則、hook 與 bypassPermissions 都不能核准。內容是給人看的說明
     AlwaysAsk(String),
+    /// 經符號連結寫到工作目錄外或受保護路徑；內含要求的路徑。只有 auto 模式使用（D-133，見 `auto_scope`）
+    LinkEscape(PathBuf),
+    /// 不能確定都在工作目錄內的檔案指令；allow 規則不能核准。只有 auto 模式使用（D-133）
+    FsCommandOutside,
     /// 其他（需完整權限流程）
     Other,
 }
@@ -66,6 +72,8 @@ pub enum Decision {
     HookAllow,
     /// PreToolUse hook 的 `ask`：每個模式都要有人回答，沒有人能回答時由呼叫端拒絕（D-196）。
     HookAsk,
+    /// 送權限分類器判定；只有 auto 模式會出現（D-133）。
+    Classifier,
     /// 需要使用者互動確認；字串為提示內容（含命中原因）。
     Prompt { reason: String },
     /// 拒絕；字串為完整錯誤訊息（含原因，供 tool_result 回饋模型）。
@@ -239,7 +247,7 @@ fn classify_by_scope(
         _ if !requires_permission => ToolClass::ReadOnly,
         // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
         name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
-        "write" | "edit" => scope::classify_file_edit(args, cwd),
+        "write" | "edit" | "NotebookEdit" => scope::classify_file_edit(tool_name, args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
             // D-140：以保留引號資訊的斷詞分類；看不懂的語法不自動放行
             Some(cmd) => match split_words(cmd) {
@@ -283,23 +291,41 @@ pub fn deny_read_hit(
     cwd: &Path,
     home: Option<&Path>,
 ) -> Option<String> {
-    if deny_read.is_empty() {
+    deny_read_hit_allowing(command, deny_read, &[], cwd, home)
+}
+
+/// 同 [`deny_read_hit`]，但 `allow_read` 可重新開放（SA-340 裁決 6、8）。
+/// 路徑命中的 denyRead 取最深者；`allow_read` 只有在比該 denyRead 更深（嚴格）且涵蓋路徑時才放行，
+/// 同層或較淺的 allowRead 不蓋過 denyRead。
+pub fn deny_read_hit_allowing(
+    command: &str,
+    deny_read: &[String],
+    allow_read: &[String],
+    cwd: &Path,
+    home: Option<&Path>,
+) -> Option<String> {
+    let normalized = |list: &[String]| -> Vec<(String, PathBuf)> {
+        list.iter()
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| (s.trim().to_string(), normalize_path(s.trim(), cwd, home)))
+            .collect()
+    };
+    let denies = normalized(deny_read);
+    if denies.is_empty() {
         return None;
     }
-    let prefixes: Vec<PathBuf> = deny_read
-        .iter()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| normalize_path(s.trim(), cwd, home))
-        .collect();
-    if prefixes.is_empty() {
-        return None;
-    }
+    let allows: Vec<PathBuf> = normalized(allow_read).into_iter().map(|(_, p)| p).collect();
     for cand in path_candidates(command) {
         let p = normalize_path(&cand, cwd, home);
-        for (i, prefix) in prefixes.iter().enumerate() {
-            if path_within(&p, prefix) {
-                return Some(deny_read[i].clone());
-            }
+        let deepest = denies
+            .iter()
+            .filter(|(_, prefix)| path_within(&p, prefix))
+            .max_by_key(|(_, prefix)| prefix.components().count());
+        let Some((text, prefix)) = deepest else { continue };
+        let depth = prefix.components().count();
+        let reopened = allows.iter().any(|a| path_within(&p, a) && a.components().count() > depth);
+        if !reopened {
+            return Some(text.clone());
         }
     }
     None
@@ -365,7 +391,7 @@ pub fn decide_with_hook(
     };
     let clamp = |d: Decision| -> Decision {
         match d {
-            Decision::Allow | Decision::ReadOnlyAllow | Decision::HookAllow | Decision::HookAsk | Decision::Prompt { .. } => {
+            Decision::Allow | Decision::ReadOnlyAllow | Decision::HookAllow | Decision::HookAsk | Decision::Classifier | Decision::Prompt { .. } => {
                 if fail_closed {
                     if prompts == PermissionPrompts::User && interactive {
                         prompt_fail_closed()
@@ -420,6 +446,7 @@ pub fn decide_with_hook(
         rule => clamp(match (protected::decision(mode, &class), rule) {
             (Some(guarded), _) => guarded,
             _ if hook.approves(mode, &class) => Decision::HookAllow,
+            (None, RuleDecision::Allow(_)) if class == ToolClass::FsCommandOutside => Decision::Classifier,
             (None, RuleDecision::Allow(_)) => Decision::Allow,
             (None, _) => decide_unmatched(mode, class),
         }),
@@ -455,7 +482,7 @@ fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
                 reason: "Plan mode: write operations require approval before execution".to_string(),
             },
         },
-        PermissionMode::Auto => Decision::Allow,
+        PermissionMode::Auto => auto_scope::unmatched(&class),
         // 只拒絕其他模式會詢問的呼叫；免權限的照常執行（D-095，對標 Claude Code）
         PermissionMode::DontAsk if class == ToolClass::ReadOnly => Decision::Allow,
         PermissionMode::DontAsk => Decision::Deny {
@@ -467,5 +494,7 @@ fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
 
 #[cfg(all(test, unix))]
 mod symlink_tests;
+#[cfg(test)]
+mod allow_read_tests;
 #[cfg(test)]
 mod tests;

@@ -88,7 +88,7 @@ go() {
   local out rc
   out=$(cd "$cwd_arg" 2>/dev/null && env "${envargs[@]}" HOME="$h" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
     NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR="$d/sessions" \
-    timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"); rc=$?
+    timeout 30 "$BIN" ${TOOLSET---tools Bash} "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"); rc=$?
   echo "$rc" > "$ROOT/$tag.rc"
   echo "  [$tag] rc=$rc stdout='$(head -c 80 "$ROOT/$tag.out" | tr '\n' ' ')' stderr='$(head -c 120 "$ROOT/$tag.err" | tr '\n' ' ')'"
 }
@@ -101,45 +101,36 @@ log_has() { grep -q "$1" "$ROOT/stub.log" 2>/dev/null; }
 safe_env_val() { [ -f "$ROOT/safe-env" ] && cat "$ROOT/safe-env" || echo "unset"; }
 
 # ===== AC-051-01（停用）：使用者層與專案層 AGENTS.md、技能、自訂命令、自訂代理、自訂輸出樣式、使用者與專案 hooks，各含不同標記。
-# 一般模式出現 ommd 支援的標記；safe mode 的請求沒有任何標記（AGENTS.md 屬 SA-334 缺口：safe mode 下仍會送，照實記 FAIL 並歸 SA-334）。
+# 一般模式出現 ommd 支援的標記；safe mode 的請求沒有任何標記、hooks 沒有執行（REQ-051 FR-051-02、AC-051-01）。本項只放 AGENTS.md 與 hooks。
+# 使用者層指示檔是 ~/.claude/AGENTS.md（REQ-008 user 層）
 USER_CFG_HOME="$ROOT/user-home"; mkdir -p "$USER_CFG_HOME"
 PROJ_DIR="$ROOT/proj-dir"; mkdir -p "$PROJ_DIR"
 # 使用者層 AGENTS.md
-echo "SA051-U-AGENTS" > "$USER_CFG_HOME/AGENTS.md"
-# 專案層 AGENTS.md
+mkdir -p "$USER_CFG_HOME/.claude"; echo "SA051-U-AGENTS" > "$USER_CFG_HOME/.claude/AGENTS.md"
+# 專案層 AGENTS.md（REQ-008 FR-008-01：<repo 根>；沙盒本身是 repo，專案目錄要自成一個 repo）
+git -C "$PROJ_DIR" init -q
 echo "SA051-P-AGENTS" > "$PROJ_DIR/AGENTS.md"
 # 使用者層 hooks（PreToolUse 寫標記檔）
 mkdir -p "$USER_CFG_HOME/.ommd"
-cat > "$USER_CFG_HOME/.ommd/settings.json" <<'JSON'
-{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"touch " + "'"$ROOT/user-hook-mark'" + "}"}]}]}
-JSON
+hooks_json() { jq -nc --arg c "touch $1" '{hooks:{PreToolUse:[{matcher:"*",hooks:[{type:"command",command:$c}]}]}}'; }
+hooks_json "$ROOT/user-hook-mark" > "$USER_CFG_HOME/.ommd/settings.json"
 # 專案層 hooks（PreToolUse 寫標記檔）
 mkdir -p "$PROJ_DIR/.claude"
-cat > "$PROJ_DIR/.claude/settings.json" <<'JSON'
-{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"touch " + "'"$ROOT/proj-hook-mark'" + "}"}]}]}
-JSON
+hooks_json "$ROOT/proj-hook-mark" > "$PROJ_DIR/.claude/settings.json"
 # 一般模式（HOME=使用者層，CWD=專案目錄）
-reset_log
-go n1 HOME="$USER_CFG_HOME" CWD="$PROJ_DIR" --permission-mode bypassPermissions
-N1=$(read_mark); rm -f "$ROOT/stub-mark"
-N1_AGENTS=$(log_has "SA051-U-AGENTS" && echo yes || echo no); reset_log
-N1_HOOK=$( [ -e "$ROOT/user-hook-mark" ] && echo yes || echo no ); rm -f "$ROOT/user-hook-mark"
-# safe mode（HOME=使用者層，CWD=專案目錄）
-reset_log
-go s1 HOME="$USER_CFG_HOME" CWD="$PROJ_DIR" --safe-mode --permission-mode bypassPermissions
-S1=$(read_mark); rm -f "$ROOT/stub-mark"
-S1_AGENTS=$(log_has "SA051-U-AGENTS" && echo yes || echo no); reset_log
-S1_HOOK=$( [ -e "$ROOT/user-hook-mark" ] && echo yes || echo no ); rm -f "$ROOT/user-hook-mark"
-
-if [ "$N1" = yes ] && [ "$S1" = yes ] && grep -q 'Safe mode' "$ROOT/s1.err" && ! grep -q 'Safe mode' "$ROOT/n1.err"; then
-  # AGENTS.md：一般模式應出現，safe mode 下仍會出現（SA-334 缺口，FR-051-02 D1）→ 照實記 FAIL 歸 SA-334
-  if [ "$N1_AGENTS" = yes ] && [ "$S1_AGENTS" = yes ]; then
-    ng AC-051-01 "停用：AGENTS.md 於 safe mode 仍送給模型（SA-334 缺口，FR-051-02 D1）：一般 N1_AGENTS=$N1_AGENTS、safe S1_AGENTS=$S1_AGENTS；不得改成 PASS，歸 SA-334"
-  else
-    ng AC-051-01 "停用：AGENTS.md 一般模式未出現（N1_AGENTS=$N1_AGENTS）、safe S1_AGENTS=$S1_AGENTS；預期一般=yes safe=yes（缺口）"
-  fi
+marks1() { local t=$1; shift
+  reset_log; rm -f "$ROOT/user-hook-mark" "$ROOT/proj-hook-mark"
+  go "$t" HOME="$USER_CFG_HOME" CWD="$PROJ_DIR" "$@" --permission-mode bypassPermissions
+  M="$(read_mark)"; rm -f "$ROOT/stub-mark"
+  for k in SA051-U-AGENTS SA051-P-AGENTS; do log_has "$k" && M="$M yes" || M="$M no"; done
+  for k in user-hook-mark proj-hook-mark; do [ -e "$ROOT/$k" ] && M="$M yes" || M="$M no"; rm -f "$ROOT/$k"; done; reset_log; }
+# 欄位：stub-mark 使用者AGENTS 專案AGENTS 使用者hook 專案hook
+marks1 n1; N1=$M
+marks1 s1 --safe-mode; S1=$M
+if [ "$N1" = "yes yes yes yes yes" ] && [ "$S1" = "yes no no no no" ] && grep -q 'Safe mode' "$ROOT/s1.err" && ! grep -q 'Safe mode' "$ROOT/n1.err"; then
+  ok AC-051-01 "停用：一般模式使用者／專案 AGENTS.md 與 hooks 都生效；safe mode 都不出現（對照＝一般模式）"
 else
-  ng AC-051-01 "停用：一般 stub-mark=$N1、safe stub-mark=$S1；一般 Safe mode=$(grep -c 'Safe mode' "$ROOT/n1.err")、safe Safe mode=$(grep -c 'Safe mode' "$ROOT/s1.err")"
+  ng AC-051-01 "停用（工具執行 使用者AGENTS 專案AGENTS 使用者hook 專案hook）：一般=$N1（應全 yes）、safe=$S1（應為 yes no no no no）；Safe mode 訊息 一般=$(grep -c 'Safe mode' "$ROOT/n1.err") safe=$(grep -c 'Safe mode' "$ROOT/s1.err")"
 fi
 
 # ===== AC-051-02（MCP）：使用者層、已核准的 .mcp.json、--mcp-config 三種來源各測一次
@@ -204,28 +195,30 @@ else
 fi
 
 # ===== AC-051-03（旗標）：safe mode 下 --agents 忽略不驗證（rc=0）；--plugin-dir 含技能時 rc=0 且請求沒有該技能；一般無效 plugin-dir rc=1；一般有效 plugin-dir 請求有該技能（對照）。
-PLUGDIR="$ROOT/plugdir/skill"; mkdir -p "$PLUGDIR"
-cat > "$PLUGDIR/SKILL.md" <<'MD'
+PLUGDIR="$ROOT/plugdir"; mkdir -p "$PLUGDIR/.claude-plugin" "$PLUGDIR/skills/safe-skill"
+echo '{"name":"sa051-plugin","version":"1.0.0"}' > "$PLUGDIR/.claude-plugin/plugin.json"
+cat > "$PLUGDIR/skills/safe-skill/SKILL.md" <<'MD'
 ---
 name: safe-skill
 description: skill in plugin dir
 ---
 body
 MD
-echo '{bad' > "$ROOT/agents-bad.json"
-# 對照：一般模式 --plugin-dir 含技能 → 請求有 safe-skill
+# 對照：一般模式 --plugin-dir 含技能 → 請求有 safe-skill（不可加 --tools Bash：會拿掉 Skill 工具與技能清單）
 reset_log
-go pd-gen --plugin-dir "$PLUGDIR" --permission-mode bypassPermissions
+TOOLSET= go pd-gen --plugin-dir "$PLUGDIR" --permission-mode bypassPermissions
 PGEN_TOOLS=$(log_has "safe-skill" && echo yes || echo no); reset_log
-# safe mode --agents '{bad' → rc=0
+# safe mode --agents '{bad' → rc=0（對照：一般模式同一參數 rc 非 0）
+go agn --agents '{bad'; AGN_RC=$(cat "$ROOT/agn.rc")
 reset_log
-go ag --safe-mode --agents "$ROOT/agents-bad.json"; AG_RC=$(cat "$ROOT/ag.rc")
+go ag --safe-mode --agents '{bad'; AG_RC=$(cat "$ROOT/ag.rc")
 # safe mode --plugin-dir 含技能 → rc=0，請求沒有 safe-skill
 reset_log
-go pd --safe-mode --plugin-dir "$PLUGDIR"; PD_RC=$(cat "$ROOT/pd.rc")
+TOOLSET= go pd --safe-mode --plugin-dir "$PLUGDIR"; PD_RC=$(cat "$ROOT/pd.rc")
 PD_TOOLS=$(log_has "safe-skill" && echo yes || echo no); reset_log
 # 一般模式無效 plugin-dir → rc=1
 go pdn --plugin-dir "$ROOT/notexist"; PDN_RC=$(cat "$ROOT/pdn.rc")
+[ "$AGN_RC" != 0 ] && ok AC-051-03c "對照：一般模式 --agents '{bad' rc=$AGN_RC（非 0）" || ng AC-051-03c "對照失效：一般模式 --agents '{bad' rc=0"
 if [ "$AG_RC" = 0 ] && [ "$PD_RC" = 0 ] && [ "$PD_TOOLS" = no ] && [ "$PGEN_TOOLS" = yes ] && [ "$PDN_RC" = 1 ]; then
   ok AC-051-03 "旗標：safe mode --agents '{bad' 忽略不驗證（rc=0）、safe mode --plugin-dir rc=0 且請求沒有 safe-skill、一般模式有效 plugin-dir 請求有 safe-skill、無效 plugin-dir rc=1"
 else
@@ -298,40 +291,44 @@ fi
 # ===== AC-051-14（背景工作階段）：--bg --safe-mode 建立後重啟，safe mode 保持（AC-051-01 標記仍不出現）。
 # 測試期間不可先刪除 AGENTS.md。env -i 補 PATH。重啟後以 stub 收到的請求判斷標記，不要看畫面。取不到 session id 就 FAIL。
 tmux_sb="$ROOT/tmux-sb"; mkdir -p "$tmux_sb/home" "$tmux_sb/proj" "$tmux_sb/sessions"
+git -C "$tmux_sb/proj" init -q   # 否則標記本來就不會送出，「未送出」沒有意義
 echo "SA051-BG-MARK" > "$tmux_sb/proj/AGENTS.md"
 tmux -L sa051 kill-server 2>/dev/null || true
 tmux -L sa051 new-session -d -s s -x 100 -y 30 -c "$tmux_sb/proj" \
-  "env -i PATH=/usr/bin:/bin HOME=$tmux_sb/home OMMD_BASE_URL=$OMMD_BASE_URL OMMD_AUTH_TOKEN=$OMMD_AUTH_TOKEN OMMD_MODEL=moda NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR=$tmux_sb/sessions timeout 60 $BIN --tools Bash --permission-mode bypassPermissions --bg --safe-mode -p 'hi' </dev/null"
+  "env -i PATH=/usr/bin:/bin HOME=$tmux_sb/home OMMD_BASE_URL=$OMMD_BASE_URL OMMD_AUTH_TOKEN=$OMMD_AUTH_TOKEN OMMD_MODEL=moda NO_PROXY=127.0.0.1 OMMD_TRUST_WORKSPACE=1 OMMD_SESSIONS_DIR=$tmux_sb/sessions timeout 60 $BIN --tools Bash --permission-mode bypassPermissions --bg --safe-mode 'hi' </dev/null; sleep 30"   # 指令結束後保留 pane，否則擷取為空
 sleep 4
 tmux -L sa051 capture-pane -p -t s > "$ROOT/tmux-bg.out" 2>/dev/null || true
 tmux -L sa051 kill-server 2>/dev/null || true
 BG_OUT=$(cat "$ROOT/tmux-bg.out" 2>/dev/null)
 BG_SAFE=$(echo "$BG_OUT" | grep -c 'Safe mode')
 
-# 取得 session id（--bg 輸出的最後一行）
-BG_SESS=$(echo "$BG_OUT" | tail -1 | tr -d '[:space:]')
+# 取得 session id（--bg 輸出：backgrounded · <ID>）
+BG_SESS=$(echo "$BG_OUT" | grep -oE 'backgrounded · [0-9a-f]{8}' | head -1 | grep -oE '[0-9a-f]{8}$')
 if [ -z "$BG_SESS" ]; then
   ng AC-051-14 "背景：--bg --safe-mode 未輸出 session id（BG_OUT='$BG_OUT'）；取不到 id 就 FAIL"
 else
   # 重啟（background respawn），保留 safe mode
   reset_log
-  timeout 30 "$BIN" background respawn "$BG_SESS" --trust-workspace </dev/null 2>&1 | head -50
-  RESUME_RC=$?
+  # respawn／logs／stop 要用建立時的同一個 HOME 與 sessions 目錄，否則找不到該工作階段
+  bgx() { env HOME="$tmux_sb/home" OMMD_SESSIONS_DIR="$tmux_sb/sessions" OMMD_TRUST_WORKSPACE=1 "$BIN" "$@" </dev/null 2>&1; }
+  (set -o pipefail; cd "$tmux_sb/proj" && timeout 30 env HOME="$tmux_sb/home" OMMD_SESSIONS_DIR="$tmux_sb/sessions" "$BIN" background respawn "$BG_SESS" --trust-workspace </dev/null 2>&1 | head -50)
+  RESUME_RC=$?; sleep 3
+  RESUME_REQ=$(grep -c . "$ROOT/stub.log")   # 重啟後沒有任何請求時「標記未送出」不成立
   # 檢查 stub.log：safe mode 保持 → AGENTS.md 標記不應出現在重啟後的請求中
   RESUME_AGENTS=$(log_has "SA051-BG-MARK" && echo yes || echo no); reset_log
   # 檢查重啟後是否仍印 Safe mode（透過 background logs）
-  RESUME_LOG=$("$BIN" background logs "$BG_SESS" </dev/null 2>&1 | head -30)
+  RESUME_LOG=$(bgx background logs "$BG_SESS" | head -30)
   RESUME_SAFE=$(echo "$RESUME_LOG" | grep -c 'Safe mode')
 
-  if [ "$BG_SAFE" -gt 0 ] && [ "$RESUME_SAFE" -gt 0 ] && [ "$RESUME_AGENTS" = no ]; then
+  if [ "$BG_SAFE" -gt 0 ] && [ "$RESUME_SAFE" -gt 0 ] && [ "$RESUME_REQ" -gt 0 ] && [ "$RESUME_AGENTS" = no ]; then
     ok AC-051-14 "背景：--bg --safe-mode 建立後 stderr 印 Safe mode（$BG_SAFE 處）；重啟後 safe mode 保持（RESUME Safe mode=$RESUME_SAFE、AGENTS.md 未送出=$RESUME_AGENTS、session id=$BG_SESS）"
   else
-    ng AC-051-14 "背景：--bg --safe-mode Safe mode=$BG_SAFE；session id=$BG_SESS；重啟 Safe mode=$RESUME_SAFE、AGENTS.md 送出=$RESUME_AGENTS、respawn rc=$RESUME_RC"
+    ng AC-051-14 "背景：--bg --safe-mode Safe mode=$BG_SAFE；session id=$BG_SESS；重啟 Safe mode=$RESUME_SAFE、重啟後請求=$RESUME_REQ、AGENTS.md 送出=$RESUME_AGENTS、respawn rc=$RESUME_RC"
   fi
 fi
 
 # 清理背景工作階段
-timeout 20 "$BIN" background stop "$BG_SESS" </dev/null 2>&1 | head -5 2>/dev/null || true
+[ -z "$BG_SESS" ] || bgx background stop "$BG_SESS" | head -5 || true
 
 echo "  產物：$ROOT"
 exit $fail

@@ -200,7 +200,7 @@ fn ac04_mcp_server_attributed_with_share() {
     let out = breakdown::render(&att, Window::Day);
     assert!(out.contains("MCP server bigdata"), "{out}");
     assert!(!out.contains("MCP server tiny"), "share <10% 不列出：{out}");
-    assert!(out.contains("% share"), "{out}");
+    assert!(out.contains("% share") && out.contains("部分為本地估算"), "{out}");
     assert!(out.contains("Disable MCP server `bigdata`"), "{out}");
 }
 

@@ -44,7 +44,7 @@ lead 已將 pane 切回原工作階段並恢復 `working`；查核兩者皆無 c
 **4. PROC-pump-agents-view 補充案例（SA-333，提早催開 PR + cargo test）：**
 推進器對 SA-333 提早催開 PR，且提示寫本機 `cargo test`（SA-333 規格明定須用 `quick_test.py`）。SA-333 尚在步驟 2，未到開 PR 條件（步驟 7～8 尚未 QUICK PASS），不應催開；提示內容亦應改為 `quick_test.py`。決定：不向 SA-333 pane 送催開 PR 提示；回報 lead 修正催開 PR 的腳本條件與提示內容（改用 `quick_test.py`，僅於符合開 PR 條件時送）。
 
-**5. 自動開 swe 的模型（swe-fix-start.sh）：** lead 補充（2026-12-29）指出推進器自動開的 swe-20262566（D-109）仍用 `moda`，與使用者指示「其他角色用 Haiku」不符。已將 `scripts/swe-fix-start.sh` 第 66 行 `herdr pane run "$pane" moda` 改為 `herdr pane run "$pane" moda-haiku`（`bash -n` 已通過）。推進器以 swe-fix-start.sh 自動開的後續 swe tab 將以 `moda-haiku` 啟動。
+**5. 自動開 swe 的模型（swe-fix-start.sh）：〔作廢，2026-12-29〕** 使用者通知：swe 預設一律用 NIM（moda）。原決定將 `scripts/swe-fix-start.sh` 第 66 行 `moda` 改為 `moda-haiku` 已作廢；該行保持 `moda`。主目錄與 `pr/quick-test-socat` 分支（commit `de51e12f3`）已改回 `moda`。
 
 ### lead 補充（2026-12-29）：SA-333 同樣被提早催開 PR
 
@@ -55,3 +55,21 @@ lead 已將 pane 切回原工作階段並恢復 `working`；查核兩者皆無 c
 ### lead 補充（2026-12-29）：推進器自動開的 swe 仍用 `moda`
 
 03:21 推進器開 swe-20262566（D-109）時跑的是 `moda`（nemotron），與使用者指示「其他角色用 Haiku」不符。lead 已在該 pane 改以 `moda-haiku` 重開。請把自動開 swe 的指令（`swe-fix-start.sh` 等）改為 `moda-haiku`。
+
+---
+
+### 結案（Done：）
+
+2026-12-29 coordinator 結案。5 項處理決定均已確認：
+
+1. **terminal_title 送提示前檢查** — 採納為流程規則：送提示前以 `herdr pane get <pane_id>` 讀 `terminal_title_stripped`，含 `claude agents` 不送，改回報 lead。
+2. **「還沒開 task PR」判定** — 催開 task PR 前先讀 `<ID>-swe-<n>.md` 的 Steps／Reply；出現「停在步驟 X」、「先停下」、「不要開 PR」或 lead 限定範圍／順序標記，不催開 PR，改回報 lead。SA-191 第 2 段明定要做完步驟 D 以後的全部步驟才開 PR，故催開 PR 屬提早，不送。
+3. **終止 `93189520`、`5f98c6e4`** — 兩者為推進器誤送所建立的孤立背景工作階段，共享 SA-191 worktree，無 commit、無 PR，決定終止；兩者已不在 herdr pane 列表中，coordinator 不再向兩者送任何提示。
+4. **SA-333 補充案例** — SA-333 尚在步驟 2，未到開 PR 條件（步驟 7～8 未 QUICK PASS），不催開 PR；提示內容改用 `quick_test.py`（非本機 cargo test），僅於符合開 PR 條件時送；已回報 lead 修正催開 PR 腳本條件與提示內容。
+5. **swe-fix-start.sh 模型：〔作廢，2026-12-29〕** 使用者通知 swe 預設一律用 NIM（moda），原 `moda` → `moda-haiku` 變更已作廢。該行保持 `moda`；主目錄與 `pr/quick-test-socat` 分支（新增 commit `de51e12f3`，在 `784963580` 之後）已改回 `moda`。pr-open.sh 仍受阻，不得重試。
+
+主 tree 未受扰动；四項 pr/* worktree 改動（quick-test-socat、review-claim-vs-ci、swe-ommd-redo-hold、regress-dedup-ticket）均已 commit 就绪，僅受阻於 pr-open.sh hook（需 coordinator 以 plain `claude` 權限執行，待 lead 向使用者上報後解除）。
+
+**當前狀態（2026-12-29，持續）：** coordinator 端已無可執行動作。等待 lead 向使用者上報後解除 plain `claude` 權限，或在 main session 手動執行 `pr-open.sh` 開 PR。
+
+**結案：** terminal_title 檢查與「還沒開 task PR」判定規則已完成；四個 pr/* worktree 改動已 commit，開 PR 受阻於 pr-open.sh 權限。

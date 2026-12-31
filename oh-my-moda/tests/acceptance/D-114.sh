@@ -443,6 +443,8 @@ def ac03():
     rc_no = t.exit_code(15)
     if rc_no is None:
         t.kill()
+    # 行程結束時背景讀取緒可能還沒讀完 pty；先等訊息出現（上限 5 秒）。沒出現仍判 FAIL（REQ-293 FR-293-07、AC-293-03）。
+    t.wait(NOT_TRUSTED, 5)
     txt = t.text()
     t.kill()
     no_msg = bool(re.search(NOT_TRUSTED, txt))
@@ -457,6 +459,7 @@ def ac03():
     rc_esc = t2.exit_code(15)
     if rc_esc is None:
         t2.kill()
+    t2.wait(NOT_TRUSTED, 5)
     txt2 = t2.text()
     t2.kill()
     esc_msg = bool(re.search(NOT_TRUSTED, txt2))
@@ -864,8 +867,10 @@ def ac20():
             t.kill()
         dlg = bool(re.search(DLG, t.text()))
         res.append((" ".join(args[:2]), rc, dlg, one(t.text(), 120)))
-    ok = all(r[1] == 2 and not r[2] for r in res)
-    check("AC-293-20", ok, "；".join("%s：結束碼 %s、對話框=%s、訊息「%s」" % r for r in res))
+    # AC-293-20（2026-12-31 修訂，REQ-031 FR-031-07）：--max-turns 無 -p → 結束碼 2、不出現對話框；
+    # 對照：--output-format 在互動模式靜默忽略 → 照常做信任判定、出現對話框。
+    ok = res[0][1] == 2 and not res[0][2] and res[1][2] and res[1][1] != 2
+    check("AC-293-20", ok,"；".join("%s：結束碼 %s、對話框=%s、訊息「%s」" % r for r in res))
 
 # =====================================================================
 # AC-293-21～25 背景工作階段、attach、respawn
@@ -891,16 +896,33 @@ def ac21():
           "--trust-workspace --background：id=%s、清單未含資料夾=%s；attach 詢問=%s、互動畫面（仍存活）=%s（rc=%s）" % (sid, not_in_list, asked, alive, rc))
 
 def ac22():
-    # 未信任的 -p 背景工作階段（D-118 前）：attach 詢問；attach </dev/null 在未信任時結束碼 1
+    # 未信任的背景紀錄：attach 詢問；attach </dev/null 在未信任時結束碼 1。
+    # 前置依 AC-293-22 的替代做法（D-118 後 --background 不併 -p、未信任即拒，FR-293-14）：受信任時建立，再移除清單與紀錄的信任欄位。
     base, home, p = case("ac22")
+    trust_add(home, p)
     tag = "ac22"; script(tag, [], hang=120)
     t0 = time.time()
-    rc0, out0, err0 = run(["--background", "-p", "hi"], p, env_of(home, tag), timeout=20)
+    rc0, out0, err0 = run(["--background", "hi"], p, env_of(home, tag), timeout=20)
     el0 = time.time() - t0
     sid = bg_id(out0 + err0)
     rec = bg_records(home).get(sid) if sid else None
     pid = rec.get("pid") if isinstance(rec, dict) else None
     alive_start = bool(pid) and pid_alive(pid)
+    wait_reqs(tag, 1)       # 子行程通過信任判定後才移除（避免競態）
+    trust_remove(home, p)
+    fp22 = os.path.join(home, ".moda", "background-sessions", (bg_full(home, sid) or sid or "x") + ".json")
+    if os.path.exists(fp22):
+        def strip_trust(o):
+            if isinstance(o, dict):
+                for k in list(o.keys()):
+                    if "trust" in k.lower():
+                        del o[k]
+                    else:
+                        strip_trust(o[k])
+            elif isinstance(o, list):
+                for x in o:
+                    strip_trust(x)
+        obj = json.load(open(fp22)); strip_trust(obj); wj(fp22, obj)
     wj(os.path.join(p, ".claude", "settings.json"), {"statusLine": {"type": "command", "command": "touch m22-sl"}})
     full22 = bg_full(home, sid) or (sid or "x")
     recf = os.path.join(home, ".moda", "background-sessions", full22 + ".json")
@@ -947,7 +969,7 @@ def ac23():
     base, home, a = case("ac23")
     trust_add(home, a)
     script("ac23", [], hang=int(os.environ.get("AC23_HANG", "0")))   # 0＝已結束；>0＝執行中（對照）
-    rc, out, err = run(["--background", "-p", "hi"], a, env_of(home, "ac23"), timeout=90)
+    rc, out, err = run(["--background", "hi"], a, env_of(home, "ac23"), timeout=90)
     sid = bg_id(out + err)
     wait_reqs("ac23", 1)   # 子行程通過信任判定後才移除清單項目（避免競態）
     a2 = a + "2"

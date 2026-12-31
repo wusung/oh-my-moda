@@ -61,7 +61,8 @@ def ac3():
     check("3", c.rc != 0 and F in t and "stream-json" in t and "unexpected argument" not in t and not c.reqs, "rc=%s「%s」；送出請求 %d" % (c.rc, one(t), len(c.reqs)))
 def ac4():
     c = go("a4", *S, F, "hi"); t = c.out + c.err; k = go("a4k", *S, "hi"); u = k.out + k.err
-    check("4", "panicked" not in t and c.rc not in (101, 124, 134) and "unexpected argument" not in t and c.rc == k.rc, "加旗標 rc=%s「%s」；不加旗標（既有前置條件）rc=%s「%s」；panic=%s" % (c.rc, one(t, 160), k.rc, one(u, 160), "panicked" in t))
+    # REQ-071 FR-071-03：沒有 --print 時要非零退出並有明確錯誤；AC-071-04：不得 panic。不加旗標的 rc 取決於資料夾信任（D-114），不與它比較
+    check("4", "panicked" not in t and c.rc not in (0, 101, 124, 134) and "unexpected argument" not in t and F in t and F not in u, "加旗標 rc=%s「%s」；對照（不加旗標）rc=%s「%s」；panic=%s" % (c.rc, one(t, 160), k.rc, one(u, 160), "panicked" in t))
 def ac5():
     ans = lambda r: {"text": "QA091-PLAIN"}
     def norm(c):

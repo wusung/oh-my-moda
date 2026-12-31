@@ -95,6 +95,67 @@ pub fn model_client() -> reqwest::Client {
         .expect("reqwest client with redirect policy should build")
 }
 
+/// MCP 伺服器的重新導向拒絕原因（REQ-319 FR-319-07）。只含目標的 `scheme://host:port`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpRedirectRefused {
+    /// 307、308 但目標不是同來源（或協定降級）。
+    CrossOrigin { to: String },
+    /// 301、302、303 等：reqwest 會改成 GET，因此一律不跟隨。
+    Status { status: u16, to: String },
+    /// 同來源但超過跳數上限。
+    TooMany { to: String },
+}
+
+impl std::fmt::Display for McpRedirectRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::CrossOrigin { to } => write!(f, "redirected to {to}, a different origin; not followed"),
+            Self::Status { status, to } => {
+                write!(f, "answered HTTP {status} with a redirect to {to}; not followed (only 307 and 308 are followed; update the 'url' setting)")
+            }
+            Self::TooMany { to } => write!(f, "redirected more than {MAX_REDIRECTS} times (last target {to})"),
+        }
+    }
+}
+
+impl std::error::Error for McpRedirectRefused {}
+
+/// MCP 的政策：只跟隨同來源的 307、308；`referer` 關閉。
+fn decide_mcp(attempt: Attempt<'_>) -> Action {
+    let to = origin_of(attempt.url());
+    let status = attempt.status().as_u16();
+    let verdict = if !matches!(status, 307 | 308) {
+        Err(McpRedirectRefused::Status { status, to })
+    } else if !attempt.previous().first().is_some_and(|origin| may_follow(origin, attempt.url())) {
+        Err(McpRedirectRefused::CrossOrigin { to })
+    } else if attempt.previous().len() > MAX_REDIRECTS {
+        Err(McpRedirectRefused::TooMany { to })
+    } else {
+        Ok(())
+    };
+    match verdict {
+        Ok(()) => attempt.follow(),
+        Err(refused) => attempt.error(refused),
+    }
+}
+
+/// MCP 伺服器用的 `ClientBuilder`：[`super::client_builder`]（代理、CA 政策不變）＋ MCP 重新導向政策，不送 `Referer`。
+pub fn mcp_client_builder() -> reqwest::ClientBuilder {
+    super::client_builder().referer(false).redirect(Policy::custom(decide_mcp))
+}
+
+/// 取出 reqwest 錯誤內的 [`McpRedirectRefused`]（MCP 用；顯示時不附 URL）。
+pub fn mcp_redirect_refused(err: &reqwest::Error) -> Option<McpRedirectRefused> {
+    let mut source = std::error::Error::source(err);
+    while let Some(e) = source {
+        if let Some(refused) = e.downcast_ref::<McpRedirectRefused>() {
+            return Some(refused.clone());
+        }
+        source = e.source();
+    }
+    None
+}
+
 /// 取出 reqwest 錯誤內的 [`RedirectRefused`]。reqwest 自己的訊息會附完整目標 URL
 /// （查詢字串可能含敏感值），所以顯示前要先換成這個型別。
 pub fn redirect_refused(err: &reqwest::Error) -> Option<RedirectRefused> {

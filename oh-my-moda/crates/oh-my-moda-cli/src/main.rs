@@ -35,6 +35,7 @@ use oh_my_moda_cli::paste;
 mod prompt_sigint;
 mod retry_setup;
 mod session_helpers;
+mod session_agent;
 mod session_plugins;
 mod setup;
 mod tools;
@@ -47,7 +48,6 @@ use setup::*;
 use tools::*;
 mod startup;
 use startup::download_startup_file;
-
 mod ide;
 use ide::handle_ide_mode;
 
@@ -103,7 +103,7 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     (out, deprecated)
 }
 
-fn main() {
+fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336：沙箱內的啟動程式，不載入設定、不啟動 tokio（不返回時結束）
     oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256），因此先於登記
     oh_my_moda_cli::proc_privacy::start(); // 必須緊接在上一行之後（D-187）
     // D-018: the terminal line discipline keeps ECHO for the whole session;
@@ -117,21 +117,19 @@ fn main() {
         println!("{} (oh my jet)", ommd_version());
         std::process::exit(0);
     }
+    args::input_format::check(&mut args);
+    setup::version_gate::exit_if_not_allowed(&args); // REQ-036 FR-036-03：`--bg` 與 `-p`/`--print` 不能併用（結束碼 1），早於信任判定與 worktree。
+    commands::background::conflict::exit_on_bg_print_conflict(&args);
     oh_my_moda_cli::proc_privacy::register_cwd(); // D-187：--help 已由 clap 結束，--version 已於上方結束，兩者都不登記
     // Set environment variables from command line arguments
-    args::launch_paths::apply(&mut args);
-    setup::settings_env::apply(&mut args);
+    args::launch_paths::apply(&mut args); setup::settings_env::apply(&mut args);
     setup::apply_config(&mut args);
-    apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply();
+    apply_max_turns(args.print, args.max_turns); args::max_budget::apply(args.print, args.max_budget_usd.as_deref()); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply(); setup::custom_headers::apply(); setup::betas::apply(args.print, &args.betas);
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }
     if args.include_partial_messages && args.output_format != "stream-json" {
         eprintln!("--include-partial-messages requires --output-format stream-json");
-        std::process::exit(2);
-    }
-    if args.output_format != "text" && !args.print {
-        eprintln!("--output-format requires --print");
         std::process::exit(2);
     }
     if args.forward_subagent_text && !(args.print && args.output_format == "stream-json") {
@@ -195,6 +193,5 @@ fn main() {
     let runtime = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
     runtime.block_on(async_main(args));
 }
-
 #[cfg(test)]
 mod tests;

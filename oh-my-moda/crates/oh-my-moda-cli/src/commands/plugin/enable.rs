@@ -1,4 +1,5 @@
 use crate::*;
+use super::hook_notice;
 use super::state::{find_plugin, load_registry, save_registry};
 use oh_my_moda_config::printable::printable;
 
@@ -21,4 +22,5 @@ pub(crate) fn run(plugin: String, _args: &Args, _mcp_config: &McpConfig) {
         std::process::exit(1);
     }
     println!("外掛 '{}' 已啟用", printable(&plugin));
+    hook_notice::in_flight_note(reg.plugins[pos].path.as_deref());
 }

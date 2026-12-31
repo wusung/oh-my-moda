@@ -84,7 +84,7 @@ def git_init(proj, home):
                                   check=True, capture_output=True, text=True)
     g("init", "-q", "-b", "main"); g("add", "-A"); g("commit", "-q", "-m", "init")
 
-def run_case(tag, settings, steps, files, symlinks):
+def run_case(tag, settings, steps, files, symlinks, mode="bypassPermissions"):
     d = os.path.join(ROOT, tag); home = d + "/home"; proj = d + "/proj"
     os.makedirs(home + "/.ommd"); os.makedirs(proj)
     for p, c in files.items():
@@ -102,7 +102,7 @@ def run_case(tag, settings, steps, files, symlinks):
            "OMMD_TRUST_WORKSPACE": "1", "OMMD_TMPDIR": os.environ.get("OMMD_TMPDIR", ROOT)}
     with open(d + "/out.txt", "wb") as o:
         try:
-            rc = subprocess.run([BIN, "--permission-mode", "bypassPermissions", "-p", "go"], env=env, cwd=proj,
+            rc = subprocess.run([BIN, "--permission-mode", mode, "-p", "go"], env=env, cwd=proj,
                                 stdin=subprocess.DEVNULL, stdout=o, stderr=subprocess.STDOUT, timeout=60).returncode
         except subprocess.TimeoutExpired:
             rc = "TIMEOUT"
@@ -184,13 +184,13 @@ J("30-2", okw and oke and same, "AC-298-30 deny Edit(secret.txt)：Write/Edit �
 O = os.path.join(ROOT, "ext"); os.makedirs(O, exist_ok=True)
 with open(os.path.join(O, "note.txt"), "w") as f: f.write(OUTSEC)
 tag = run_case("a31a", ALLOW, [wr("src/out/note.txt", "NOTE\n")],
-               {"src/x.txt": "X\n"}, {"src/out": O})
+               {"src/x.txt": "X\n"}, {"src/out": O}, mode="default")   # REQ-298 AC-298-31「不放行」：bypassPermissions 下本就放行，須用 default
 ok31a, m31a = denied_all(tag)
 created_before = os.path.exists(os.path.join(O, "note.txt")) and open(os.path.join(O, "note.txt")).read() == OUTSEC
 J("31-1", ok31a and created_before, "AC-298-31 allow Edit(src/**)：Write src/out/note.txt（連結指向 O）未放行｜rc=%s res=%s" % (CASE_RC[tag], flats(tag)[:1]))
 tag = run_case("a31b", {"permissions": {"defaultMode": "default",
          "allow": ["Edit(src/**)", "Edit(//%s/**)" % O]}},
-         [wr("src/out/note.txt", "NOTE\n")], {"src/x.txt": "X\n"}, {"src/out": O})
+         [wr("src/out/note.txt", "NOTE\n")], {"src/x.txt": "X\n"}, {"src/out": O}, mode="default")   # 同上：同一模式下加 allow Edit(//O/**) 的對照
 ok31b, m31b = allowed_all(tag)
 created_after = os.path.exists(os.path.join(O, "note.txt")) and open(os.path.join(O, "note.txt")).read() == "NOTE\n"
 J("31-2", ok31b and created_after, "AC-298-31 加 allow Edit(//O/**)：Write src/out/note.txt 放行，O/note.txt 產生｜rc=%s res=%s created=%s" % (CASE_RC[tag], flats(tag)[:1], created_after))

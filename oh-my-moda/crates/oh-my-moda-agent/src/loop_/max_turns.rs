@@ -7,6 +7,7 @@
 //! - no-progress 中止（FR-196-08、Lead OQ-2(c)）：先 wrap-up 再結束。
 //! - 錯誤訊息契約（FR-196-06）：上限值、來源、`--max-turns`、`OMMD_MAX_ITERATIONS` 與優先序。
 use super::{AgenticLoop, LoopGuard, TurnFallback};
+use crate::run_budget::{self, BudgetExceeded};
 use oh_my_moda_model::traits::Generation;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -31,6 +32,8 @@ pub(crate) enum LimitSource {
     Env,
     PrintDefault,
     InteractiveDefault,
+    /// 代理定義檔的 `maxTurns`（SA-381 裁決 7）。
+    AgentDefinition,
 }
 
 impl LimitSource {
@@ -40,6 +43,7 @@ impl LimitSource {
             LimitSource::Env => "OMMD_MAX_ITERATIONS",
             LimitSource::PrintDefault => "print-mode default",
             LimitSource::InteractiveDefault => "interactive default",
+            LimitSource::AgentDefinition => "maxTurns in the agent definition",
         }
     }
 }
@@ -87,6 +91,18 @@ fn resolve_with(flag: u32, print: bool) -> (Option<u32>, LimitSource) {
 /// no-progress 中止（D-005）的錯誤型別；loop 據此先 wrap-up 再結束。
 #[derive(Debug)]
 pub(super) struct NoProgressAbort(pub(super) String);
+
+/// `PermissionRequest` hook 回 `interrupt`：結束回合，不可再送請求。內容是給模型的拒絕訊息。
+#[derive(Debug)]
+pub(super) struct HookInterrupt(pub(super) String);
+
+impl std::fmt::Display for HookInterrupt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PermissionRequest hook ended the turn: {}", self.0)
+    }
+}
+
+impl std::error::Error for HookInterrupt {}
 
 impl std::fmt::Display for NoProgressAbort {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -169,6 +185,18 @@ impl AgenticLoop {
         guard: &LoopGuard,
         turn: u32,
     ) -> anyhow::Error {
+        if let Some(HookInterrupt(message)) = err.downcast_ref::<HookInterrupt>() {
+            self.record_tool_result(current_tool_call_id, message, true);
+            for id in &self.pending_tool_call_ids {
+                self.record_tool_result(id, "not executed: the turn was ended by a PermissionRequest hook", true);
+            }
+            return err;
+        }
+        if err.is::<BudgetExceeded>() {
+            for id in std::iter::once(current_tool_call_id).chain(self.pending_tool_call_ids.iter().map(String::as_str)) {
+                self.record_tool_result(id, run_budget::STOPPED, true);
+            }
+        }
         let Some(abort) = err.downcast_ref::<NoProgressAbort>() else {
             return err;
         };
@@ -212,10 +240,10 @@ impl AgenticLoop {
         match gen_result {
             Ok(generation) => {
                 if !generation.tool_calls.is_empty() {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "warning: ignored {} tool call(s) in the wrap-up turn",
                         generation.tool_calls.len()
-                    );
+                    ));
                 }
                 let text_only = Generation { thinking: generation.thinking, usage: generation.usage, text: generation.text, tool_calls: Vec::new() };
                 self.emit_assistant_event(&text_only);

@@ -95,6 +95,11 @@ struct PtySession {
 
 impl PtySession {
     fn spawn(tag: &str, args: &[&str], extra_env: &[(&str, String)]) -> Self {
+        Self::spawn_sized(tag, args, extra_env, None)
+    }
+
+    /// `size` 為 (欄, 列)；給了大小且 `TERM` 可用時啟用固定底部區。
+    fn spawn_sized(tag: &str, args: &[&str], extra_env: &[(&str, String)], size: Option<(u16, u16)>) -> Self {
         let home = tempfile::Builder::new()
             .prefix(&format!("ommd-sa201-home-{tag}-"))
             .tempdir()
@@ -119,7 +124,7 @@ impl PtySession {
             envs.push((k.to_string(), v.clone()));
         }
 
-        let (master, slave) = pty::open(None);
+        let (master, slave) = pty::open(size);
         pty::set_nonblocking(&master);
         let mut cmd = Command::new(BIN);
         cmd.args(args).env_clear().envs(envs);
@@ -393,10 +398,224 @@ fn sa201_cache_lost_slash_command_cancelled() {
         bodies
     );
     let output = session.text();
+    // B.2（FR-201-06）：命令不得執行，原文保留在輸入列，並顯示取消訊息。
+    assert!(
+        output.contains("命令未執行"),
+        "slash command must be cancelled with a notice, got: {output:?}"
+    );
     assert!(
         output.contains("paste cache lost"),
         "expected a paste-cache-lost notice, got: {output:?}"
     );
+    session.write_all(b"/exit\n");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
+/// AC-201-06 整行模式（沒有固定底部區）：通知恰好 1 次並印出原文，下一行 `/exit` 正常結束。
+#[test]
+fn sa201_line_mode_cache_lost_command_notified_once() {
+    for (tag, term) in [("dumb", Some("dumb")), ("noterm", None)] {
+        let (port, bodies) = start_capture_mock();
+        let mut env = mock_env(&format!("http://127.0.0.1:{port}"));
+        env.extend(term.map(|t| ("TERM", t.to_string())));
+        let mut session = PtySession::spawn(&format!("sa201-line-{tag}"), &["--interactive"], &env);
+        assert!(session.wait_for("❯ ", Duration::from_secs(10)), "{tag}: no prompt: {:?}", session.text());
+        session.write_all(b"/help [Pasted text #999 +2 lines]\n");
+        assert!(session.wait_for("命令未執行", Duration::from_secs(10)), "{tag}: no notice: {:?}", session.text());
+        std::thread::sleep(Duration::from_secs(1)); // 重複的通知會在這段時間出現
+        session.drain();
+        let output = session.text();
+        assert_eq!(output.matches("命令未執行").count(), 1, "{tag}: {output:?}");
+        assert_eq!(output.matches("paste cache lost").count(), 1, "{tag}: {output:?}");
+        assert!(output.contains("命令未執行\n/help [Pasted text #999 +2 lines]"), "{tag}: {output:?}");
+        assert!(bodies.lock().expect("lock").is_empty(), "{tag}: command must not reach the model");
+        session.write_all(b"/exit\n");
+        let (code, _out) = session.finish();
+        assert_eq!(code, 0, "{tag}: session must exit cleanly");
+    }
+}
+
+/// 有固定底部區：按一次 Enter 通知 1 次，原文留在輸入列。
+#[test]
+fn sa201_bar_cache_lost_command_stays_in_input() {
+    let (port, bodies) = start_capture_mock();
+    let mut env = mock_env(&format!("http://127.0.0.1:{port}"));
+    env.push(("TERM", "xterm-256color".to_string()));
+    let mut session = PtySession::spawn_sized("sa201-bar", &["--interactive"], &env, Some((100, 30)));
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "no prompt: {:?}", session.text());
+    session.write_all(b"/help [Pasted text #999 +2 lines]");
+    assert!(session.wait_for("#999 +2 lines]", Duration::from_secs(10)), "not typed: {:?}", session.text());
+    session.write_all(b"\r");
+    assert!(session.wait_for("原文保留在輸入列", Duration::from_secs(10)), "no notice: {:?}", session.text());
+    std::thread::sleep(Duration::from_secs(1));
+    session.drain();
+    let output = session.text();
+    assert_eq!(output.matches("命令未執行").count(), 1, "{output:?}");
+    let after = output.split("原文保留在輸入列").nth(1).unwrap_or_default();
+    assert!(after.contains("❯ /help [Pasted text #999 +2 lines]"), "draft must be redrawn: {output:?}");
+    assert!(bodies.lock().expect("lock").is_empty(), "command must not reach the model");
+    session.write_all(b"\x03"); // 清掉留下的草稿
+    std::thread::sleep(Duration::from_millis(300));
+    session.write_all(b"/exit\r");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
+/// AC-201-01（B.3）：貼上後等待 1 秒，按 Enter 之前 0 次請求；按 Enter 後恰好 1 次。
+#[test]
+fn sa201_ac01_no_request_before_enter() {
+    let (port, bodies) = start_capture_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let cache = tempfile::Builder::new().prefix("ommd-sa201-ac01-").tempdir().expect("cache dir");
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let mut session = PtySession::spawn("sa201-ac01", &["--interactive", "--paste-cache-dir", cache_arg.as_str()], &mock_env(&url));
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", session.text());
+    session.write_all(format!("{PASTE_START}{}{PASTE_END}", ten_lines()).as_bytes());
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(bodies.lock().expect("lock").is_empty(), "貼上後、Enter 之前不得送出任何請求");
+    session.write_all(b"\n");
+    assert!(session.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", session.text());
+    assert_eq!(bodies.lock().expect("lock").len(), 1, "Enter 後恰好 1 次請求");
+    session.write_all(b"/exit\n");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
+/// AC-201-08（B.3）：sessions 目錄 0700；transcript 含貼上全文、不含佔位符；以 0600 建立（NFR-201-01）。
+#[test]
+fn sa201_ac08_sessions_dir_private_and_transcript_full_text() {
+    let (port, bodies) = start_capture_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let cache = tempfile::Builder::new().prefix("ommd-sa201-ac08-").tempdir().expect("cache dir");
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let mut session = PtySession::spawn("sa201-ac08", &["--interactive", "--paste-cache-dir", cache_arg.as_str()], &mock_env(&url));
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", session.text());
+    session.write_all(format!("{PASTE_START}{}{PASTE_END}\n", ten_lines()).as_bytes());
+    assert!(session.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", session.text());
+    assert_eq!(bodies.lock().expect("lock").len(), 1);
+    // 檢查在結束前進行：finish() 會消耗 session 並刪除 sessions 暫存目錄。
+    let dir = session._sessions.path().to_path_buf();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&dir).expect("sessions dir").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700, "sessions dir must be 0700, got {mode:o}");
+    }
+    let transcript = std::fs::read_dir(&dir)
+        .expect("read sessions dir")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .find(|p| p.to_string_lossy().ends_with(".messages.jsonl"))
+        .expect("transcript file must exist");
+    let text = std::fs::read_to_string(&transcript).expect("read transcript");
+    assert!(text.contains("line10"), "transcript must keep the full paste text (FR-201-04): {text}");
+    assert!(!text.contains("[Pasted text"), "transcript must not store the placeholder as the message: {text}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&transcript).expect("transcript").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "transcript must be 0600, got {mode:o}");
+    }
+    session.write_all(b"/exit\n");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
+/// AC-201-08（B.3）：刪除 paste cache 後以 `--resume` 續接，下一則請求的歷史含貼上全文，且沒有快取遺失通知。
+#[test]
+fn sa201_ac08_resume_after_cache_deleted_keeps_full_paste() {
+    let cache = tempfile::Builder::new().prefix("ommd-sa201-ac08r-").tempdir().expect("cache dir");
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    // 兩次 session 共用同一個 sessions 目錄（測試持有，finish() 不會刪除）。
+    let shared = tempfile::Builder::new().prefix("ommd-sa201-ac08-shared-").tempdir().expect("shared sessions");
+    let shared_env = ("OMD_SESSIONS_DIR", shared.path().to_string_lossy().into_owned());
+    let (port1, _bodies1) = start_capture_mock();
+    let mut first = PtySession::spawn(
+        "sa201-ac08r1",
+        &["--interactive", "--paste-cache-dir", cache_arg.as_str()],
+        &[mock_env(&format!("http://127.0.0.1:{port1}")), vec![shared_env.clone()]].concat(),
+    );
+    assert!(first.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", first.text());
+    first.write_all(format!("{PASTE_START}{}{PASTE_END}\n", ten_lines()).as_bytes());
+    assert!(first.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", first.text());
+    let sessions = shared.path().to_path_buf();
+    first.write_all(b"/exit\n");
+    let (code, _out) = first.finish();
+    assert_eq!(code, 0, "first session must exit cleanly");
+
+    let id = std::fs::read_dir(&sessions)
+        .expect("read sessions dir")
+        .filter_map(Result::ok)
+        .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".messages.jsonl").map(str::to_string))
+        .next()
+        .expect("session id from transcript file name");
+    // 刪除快取（FR-201-06 的情境：快取遺失；transcript 仍是全文，不依賴快取）。
+    for entry in std::fs::read_dir(cache.path()).expect("cache dir").flatten() {
+        let _ = std::fs::remove_file(entry.path());
+    }
+
+    let (port2, bodies2) = start_capture_mock();
+    let mut second = PtySession::spawn(
+        "sa201-ac08r2",
+        &["--interactive", "--resume", id.as_str(), "--paste-cache-dir", cache_arg.as_str()],
+        &[mock_env(&format!("http://127.0.0.1:{port2}")), vec![shared_env]].concat(),
+    );
+    assert!(second.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", second.text());
+    second.write_all(b"next-question\n");
+    // 畫面會重播上一段的 MOCK_ANSWER（SA-335），所以等請求而不是等文字。
+    let start = Instant::now();
+    while bodies2.lock().expect("lock").is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(15), "resumed request never arrived; output: {:?}", second.text());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let bodies = bodies2.lock().expect("lock").clone();
+    let body = bodies.last().expect("resumed request");
+    assert!(body.contains("line10"), "resumed history must carry the full paste (AC-201-08): {body}");
+    assert!(!second.text().contains("paste cache lost"), "no cache-lost notice when the transcript holds the full text");
+    second.write_all(b"/exit\n");
+    let (code, _out) = second.finish();
+    assert_eq!(code, 0, "resumed session must exit cleanly");
+}
+
+/// AC-201-08（B.3）：開啟除錯輸出（OMMD_DEBUG，stderr 與 PTY 合併）時，輸出不含貼上全文（標記字串）。
+#[test]
+fn sa201_ac08_debug_output_has_no_paste_marker() {
+    let (port, _bodies) = start_capture_mock();
+    let cache = tempfile::Builder::new().prefix("ommd-sa201-ac08d-").tempdir().expect("cache dir");
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let mut env = mock_env(&format!("http://127.0.0.1:{port}"));
+    env.push(("OMMD_DEBUG", "1".to_string()));
+    let mut session = PtySession::spawn("sa201-ac08d", &["--interactive", "--debug", "--paste-cache-dir", cache_arg.as_str()], &env);
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", session.text());
+    session.write_all(format!("{PASTE_START}{}{PASTE_END}\n", ten_lines()).as_bytes());
+    assert!(session.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", session.text());
+    // 只檢查 debug log 行（`[DEBUG]`／`ommd:` 開頭）。line 模式（無 TERM）下核心 ECHO 會回顯原始
+    // 貼上位元組，那不是 log，見交接單的已知缺陷紀錄。
+    let out = session.text();
+    let log_lines: Vec<&str> = out.lines().filter(|l| l.contains("[DEBUG]") || l.starts_with("ommd:")).collect();
+    assert!(!log_lines.is_empty(), "expected debug log lines; output: {out}");
+    assert!(log_lines.iter().all(|l| !l.contains("line10")), "debug log must not contain the paste marker: {log_lines:?}");
+    session.write_all(b"/exit\n");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
+/// AC-201-03（B.3）：貼上後接著輸入其他文字並提交 → 模型收到「完整貼上內容＋該文字」，且只一次請求。
+#[test]
+fn sa201_ac03_text_after_paste_submitted_with_paste() {
+    let (port, bodies) = start_capture_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let cache = tempfile::Builder::new().prefix("ommd-sa201-ac03-").tempdir().expect("cache dir");
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let mut session = PtySession::spawn("sa201-ac03", &["--interactive", "--paste-cache-dir", cache_arg.as_str()], &mock_env(&url));
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", session.text());
+    session.write_all(format!("{PASTE_START}{}{PASTE_END}tail-xyz\n", ten_lines()).as_bytes());
+    assert!(session.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", session.text());
+    let bodies = bodies.lock().expect("lock").clone();
+    assert_eq!(bodies.len(), 1, "expected exactly one model submission, got {}: {:?}", bodies.len(), bodies);
+    assert!(bodies[0].contains("line10") && bodies[0].contains("tail-xyz"), "body must hold the full paste and the trailing text: {}", bodies[0]);
+    assert!(!bodies[0].contains("[Pasted text"), "placeholder must not reach the model: {}", bodies[0]);
     session.write_all(b"/exit\n");
     let (code, _out) = session.finish();
     assert_eq!(code, 0, "session must exit cleanly");

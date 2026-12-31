@@ -1,17 +1,25 @@
 use crate::*;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 use oh_my_moda_config::mcp::McpConfig;
 use uuid::Uuid;
 
-pub(crate) async fn run_command(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
-    dispatch(args, mcp_config, resolved_session).await;
+pub(crate) async fn run_command(
+    args: Args,
+    mcp_config: McpConfig,
+    mcp_refusals: McpRefusals,
+    resolved_session: Option<Uuid>,
+) {
+    dispatch(args, mcp_config, mcp_refusals, resolved_session).await;
     // REQ-176：短命子命令（如 `session list`）結束前限時等待背景保留期 sweep 完成。
     oh_my_moda_cli::session::retention::finish_startup_sweep(std::time::Duration::from_secs(2));
 }
 
-async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
+async fn dispatch(mut args: Args, mcp_config: McpConfig, mcp_refusals: McpRefusals, resolved_session: Option<Uuid>) {
     match args.command.take() {
         Some(Commands::Memory(memory_cmd)) => commands::memory::run(memory_cmd, args).await,
-        Some(Commands::Plugin(plugin_cmd)) => commands::plugin::run(plugin_cmd, args, mcp_config).await,
+        Some(Commands::Plugin(plugin_cmd)) => {
+            commands::plugin::run(plugin_cmd, args, mcp_config, mcp_refusals).await
+        }
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
             commands::agent_prompt::run(agent_prompt_args, args, mcp_config).await;
         }
@@ -67,7 +75,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::mcp::run(mcp_cmd, args, mcp_config).await
         }
         None => {
-            commands::default::run(args, mcp_config, resolved_session).await;
+            commands::default::run(args, mcp_config, mcp_refusals, resolved_session).await;
         }
         Some(Commands::Instance(instance_cmd)) => {
             commands::instance::run(instance_cmd);
@@ -97,7 +105,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::usage::run(usage_args, args.session_id.clone()).await;
         }
         Some(Commands::UsageCredits) => {
-            commands::usage::run_usage_credits(args.print);
+            commands::usage::run_usage_credits();
         }
         Some(Commands::Update) => commands::update::run().await,
     }

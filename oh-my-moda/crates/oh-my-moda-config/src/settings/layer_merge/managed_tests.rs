@@ -181,7 +181,7 @@ fn single_layer_is_unchanged() {
 
 #[test]
 fn unparsable_managed_sections_are_not_treated_as_set() {
-    let managed = json!({"model": 42, "permissions": {"defaultMode": "bogus", "prompts": "none"}});
+    let managed = json!({"model": 42, "permissions": {"deny": 42, "prompts": "none"}});
     let parsed = Settings::from_obj(managed.as_object().unwrap().clone(), Path::new("managed.json"));
     assert!(parsed.fail_closed, "managed permissions 解析失敗仍須 fail-closed");
     let s = merged(managed, json!({"model": "f", "permissions": {"defaultMode": "plan"}}));

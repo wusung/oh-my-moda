@@ -39,9 +39,43 @@ fn hook_ask_still_asks() {
 fn ac_304_12_auto_mode_skips_the_classifier() {
     let run = Case::new("auto").call("bash", bash("ls")).run();
     assert!(!failed(&run.result) && run.classified == 0, "{} {}", run.classified, run.result);
-    let case = Case::new("auto").call("bash", bash("touch z"));
+    let case = Case::new("auto").call("bash", bash("sh -c 'touch z'"));
     let run = case.run();
     assert!(run.classified > 0 && !case.exists("z"), "{} {}", run.classified, run.result);
+}
+
+/// `work` 建成 repo（一個空提交）；git 在測試行程內執行，不讀使用者設定。
+fn git_repo(case: &Case) {
+    let work = case.path("work");
+    for args in [&["-c", "init.defaultBranch=main", "init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "one"][..]] {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&work)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@example.invalid")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@example.invalid")
+            .output()
+            .expect("git 可以執行");
+        assert!(out.status.success(), "git {args:?}：{}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+/// AC-304-12（git）：`auto` 模式的 `git status` 不送分類器；寫入的 `git commit` 要送（對照）。
+#[test]
+fn ac_304_12_git_status_skips_the_classifier() {
+    let case = Case::new("auto").call("bash", bash("git status"));
+    git_repo(&case);
+    let run = case.run();
+    assert!(!failed(&run.result) && run.result.contains("On branch") && run.classified == 0, "assertion failed: {} {}", run.classified, run.result.replace('\n', " "));
+    let control = Case::new("auto").call("bash", bash("git commit --allow-empty -m x"));
+    git_repo(&control);
+    let run = control.run();
+    assert!(run.classified > 0, "assertion failed: 對照：git commit 應經過分類器；{} {}", run.classified, run.result.replace('\n', " "));
 }
 
 /// AC-304-15：同一個會話中先寫入 `bin/ls`，下一次 `ls` 不自動執行。
@@ -178,7 +212,7 @@ fn a_fake_program_does_not_run_after_path_changes() {
 fn wildcards_ask_when_a_read_rule_is_unclear() {
     let mut cases = Vec::new();
     for command in ["cat *.txt", "head *", "grep L1 *"] {
-        cases.extend([(Some("Read(!x)"), command), (Some("Read(secret.txt"), command), (None, command)]);
+        cases.extend([(Some("Read(!../x)"), command), (Some("Read(secret.txt"), command), (None, command)]);
     }
     d196_support::each(&cases, |(rule, command)| {
         let case = Case::new("default").permissions(json!({ "deny": rule.iter().collect::<Vec<_>>() })).call("bash", bash(command));
@@ -188,8 +222,8 @@ fn wildcards_ask_when_a_read_rule_is_unclear() {
         assert_eq!(run.result.contains("TOPSECRET"), rule.is_none(), "{rule:?} {command}: {}", run.result);
     });
     // 以旗標指定、ask 清單，以及遞迴讀取
-    let by_flag = Case::new("default").args(&["--disallowed-tools", "Read(!x)"]).call("bash", bash("cat *.txt"));
-    let by_ask = Case::new("default").permissions(json!({"ask": ["Read(!x)"]})).call("bash", bash("grep -r L1 ."));
+    let by_flag = Case::new("default").args(&["--disallowed-tools", "Read(!../x)"]).call("bash", bash("cat *.txt"));
+    let by_ask = Case::new("default").permissions(json!({"ask": ["Read(!../x)"]})).call("bash", bash("grep -r L1 ."));
     for case in [by_flag, by_ask] {
         case.put("work/secret.txt", "L1 TOPSECRET\n");
         let run = case.run();

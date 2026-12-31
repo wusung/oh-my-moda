@@ -2,6 +2,7 @@
 
 use super::{rule_decision, AgenticLoop};
 use crate::tool::file_access::FileTarget;
+use crate::tool::skill::SKILL_TOOL_NAME;
 use crate::tool::{worktree_access, HiddenPaths, Loss, Tool};
 use oh_my_moda_config::path_rules::{self, AccessKind, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
@@ -24,6 +25,11 @@ pub(super) fn roots() -> Roots {
 /// Bash 規則比對的主要參數。
 pub(super) fn bash_command(tool_name: &str, args: &Value) -> Option<String> {
     (tool_name == "bash").then(|| args.get("command").and_then(Value::as_str).map(str::to_string)).flatten()
+}
+
+/// `webfetch` 的網址（主參數）；其他工具為 `None`。SA-355 c-2a：`WebFetch(domain:…)` 規則以它的主機比對。
+pub(super) fn webfetch_url(tool_name: &str, args: &Value) -> Option<String> {
+    tool_name.eq_ignore_ascii_case("webfetch").then(|| args.get("url")?.as_str().map(str::to_string)).flatten()
 }
 
 /// 無法解析的路徑（SA-321），以及寫入 `rm` 的攔截程式（REQ-328 FR-328-14）。
@@ -53,6 +59,7 @@ impl AgenticLoop {
         self.block_denial(tool_name, args)
             .or_else(|| if asks { None } else { path_rules::unresolvable(target?.access().path) })
             .or_else(|| rm_denial(target?))
+            .or_else(|| self.mcp_event_subscription_denial(tool_name, args, mode))
     }
 
     /// 以目前的檔案系統重驗：一律拒絕的路徑，或命中 deny 規則時回傳拒絕訊息。
@@ -103,6 +110,9 @@ impl AgenticLoop {
         approved: Option<&Loss>,
     ) -> anyhow::Result<Value> {
         self.mark_tool_started();
+        if name == SKILL_TOOL_NAME {
+            return self.invoke_fenced(name, &args, self.load_skill(tool, &args)).await;
+        }
         let Some(target) = target else {
             let result = self.invoke_fenced(name, &args, tool.invoke_approved(args.clone(), approved)).await;
             crate::loop_helpers::wait_if_escaped().await; // 工具自己的詢問（worktree、plan mode）按了 Esc

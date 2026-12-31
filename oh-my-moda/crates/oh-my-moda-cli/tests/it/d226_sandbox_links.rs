@@ -20,10 +20,7 @@ fn sandbox_problem() -> Option<String> {
         Ok(out) => return Some(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
         Err(e) => return Some(format!("bwrap 無法使用：{e}")),
     }
-    let executable = |p: PathBuf| p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let found = std::env::split_paths(&path).filter(|d| d.is_absolute()).any(|d| executable(d.join("socat")));
-    (!found).then(|| "找不到 socat".to_string())
+    None // 網路隔離不需要 socat（SA-336，pm 裁決）
 }
 
 /// 各測試的登記都在自己的 Env tempdir 內，但仍串行執行，避免與 ommd 子行程的時序互相干擾。
@@ -239,6 +236,10 @@ fn repeated_swaps_never_reach_another_session() {
     }
     finish(&env, first);
     assert_eq!(target(&env, "work/ommd.json"), Path::new("real.json"));
+    // 迴圈執行期間結束的會話可能來不及還原連結，它的登記會留給之後的 ommd 處理。
+    assert_ok(&session(&env, &["echo hi"]), 0);
+    assert!(!ran(&env, "PWNED"));
+    assert_eq!(target(&env, "work/ommd.json"), Path::new("real.json"));
     assert!(!registry(&env).exists());
 }
 
@@ -278,7 +279,7 @@ fn replaced_settings_links_are_restored_and_leave_nothing_behind() {
     assert!(run.result(0).1 && run.result(0).0.contains("Read-only file system"), "{}", run.result(0).0);
 }
 
-/// AC-073-42：命令換掉 `allowWrite` 的連結後，新的會話不得寫到新目標。
+/// AC-073-42：`allowWrite` 是連結時不開放（D-237）；命令換掉連結後，新的會話也不得寫到新目標。
 #[test]
 fn allow_write_links_do_not_widen_the_next_session() {
     require_sandbox!("allow_write_links_do_not_widen_the_next_session");
@@ -287,18 +288,34 @@ fn allow_write_links_do_not_widen_the_next_session() {
     std::fs::create_dir(env.at("ext")).unwrap();
     symlink("../ext", env.at("work/wlink")).unwrap();
     let swap = "touch wlink/ok; rm wlink; ln -s \"$HOME/secret\" wlink";
-    assert_ok(&session(&env, &[swap]), 0);
+    let run = session(&env, &[swap]);
+    assert_ok(&run, 0);
+    assert!(run.stderr.contains("wlink 經過符號連結"), "{}", run.stderr);
     session(&env, &["touch wlink/pwn", "touch \"$HOME/secret/direct\""]);
     assert_eq!(secret(&env), Vec::<String>::new());
-    assert_eq!(tree(&env.at("ext")), ["ok", "pwn"], "原本的目標仍可寫");
+    assert_eq!(tree(&env.at("ext")), Vec::<String>::new(), "原本的目標也不開放");
 
     // 連結被換掉的期間啟動。
     let first = hold(&env, swap);
     session(&env, &["touch wlink/pwn", "touch \"$HOME/secret/direct\"", "touch ../ext/window"]);
     assert_eq!(secret(&env), Vec::<String>::new());
-    assert!(env.at("ext/window").exists());
+    assert_eq!(tree(&env.at("ext")), Vec::<String>::new());
     finish(&env, first);
     assert_eq!(target(&env, "work/wlink"), Path::new("../ext"));
+}
+
+/// AC-073-42 例 (b)：開始時是真正的目錄，可以寫入；命令想換成連結後，新的會話仍不得寫到連結的目標。
+#[test]
+fn allow_write_directories_do_not_become_links_for_the_next_session() {
+    require_sandbox!("allow_write_directories_do_not_become_links_for_the_next_session");
+    let env = env(json!({"allowWrite": ["wlink"]}));
+    std::fs::create_dir(env.at("work/wlink")).unwrap();
+    let run = session(&env, &["touch wlink/ok", "mv wlink wlink.bak; ln -s \"$HOME/secret\" wlink; true"]);
+    assert_ok(&run, 0);
+    assert_ok(&run, 1);
+    assert!(env.at("work/wlink/ok").exists() || env.at("work/wlink.bak/ok").exists());
+    session(&env, &["touch wlink/pwn", "touch \"$HOME/secret/direct\""]);
+    assert_eq!(tree(&env.at("home/secret")), Vec::<String>::new());
 }
 
 /// 起初不存在、或由命令建立的 `allowWrite` 路徑，也不能換成指向外部的連結。
@@ -368,12 +385,12 @@ fn the_next_session_restores_after_a_kill() {
     let mut first = hold(&env, &swap);
     first.signal(libc::SIGKILL);
     // 還沒回收的殭屍行程不算存活。
-    assert_ok(&session(&env, &["echo hi", "touch wlink/ok"]), 1);
+    assert_ok(&session(&env, &["echo hi", "touch ok"]), 1);
     first.wait();
     assert!(!ran(&env, "PWNED"));
     assert_eq!(target(&env, "work/ommd.json"), Path::new("real.json"));
     assert_eq!(target(&env, "work/wlink"), Path::new("../ext"));
-    assert!(env.at("ext/ok").exists() && tree(&env.at("home/secret")).is_empty());
+    assert!(env.at("work/ok").exists() && tree(&env.at("home/secret")).is_empty());
     assert!(!registry(&env).exists());
 }
 
@@ -461,7 +478,7 @@ fn a_damaged_registry_stops_the_command() {
     }
 }
 
-/// 對照：連結沒有被換掉時，經由連結的設定照常載入，連結與登記都不變。
+/// 對照：連結沒有被換掉時，經由連結的設定照常載入，連結與登記都不變。`allowWrite` 的連結不開放（D-237）。
 #[test]
 fn untouched_links_keep_working() {
     require_sandbox!("untouched_links_keep_working");
@@ -471,9 +488,9 @@ fn untouched_links_keep_working() {
     std::fs::create_dir(env.at("ext")).unwrap();
     symlink("../ext", env.at("work/wlink")).unwrap();
     let run = session(&env, &["touch wlink/a", "touch b"]);
-    assert_ok(&run, 0);
+    assert!(run.result(0).1, "{}", run.result(0).0);
     assert_ok(&run, 1);
-    assert!(ran(&env, "legit") && env.at("ext/a").exists() && env.at("work/b").exists());
+    assert!(ran(&env, "legit") && !env.at("ext/a").exists() && env.at("work/b").exists());
     assert_eq!(target(&env, "work/mid.json"), Path::new("real.json"));
     assert!(!registry(&env).exists() && !run.stderr.contains("還原"), "{}", run.stderr);
 }
@@ -482,10 +499,10 @@ fn chmod(env: &Env, path: &str, mode: u32) {
     std::fs::set_permissions(env.at(path), std::fs::Permissions::from_mode(mode)).unwrap();
 }
 
-/// 可寫範圍的路徑無法讀取時不執行命令：否則命令能恢復權限，再換上沒有登記的連結。
+/// 可寫範圍的路徑無法讀取時不開放，命令照常執行（D-237）。命令恢復權限並換上連結後，下一個會話也不會跟過去。
 #[test]
-fn unreadable_writable_paths_stop_the_command() {
-    require_sandbox!("unreadable_writable_paths_stop_the_command");
+fn unreadable_writable_paths_are_not_opened() {
+    require_sandbox!("unreadable_writable_paths_are_not_opened");
     let by_settings = env(json!({"allowWrite": ["a/b"]}));
     let additional = env(json!({}));
     let dirs = json!({"allow": ["Bash"], "additionalDirectories": [additional.at("work/a/b")]});
@@ -497,9 +514,11 @@ fn unreadable_writable_paths_stop_the_command() {
         session(&env, &["touch \"$HOME/secret/pwn\""]);
         assert_eq!(tree(&env.at("home/secret")), Vec::<String>::new());
         assert_ok(&run, 0);
-        let (text, is_error) = run.result(1);
-        assert!(is_error && text.contains("work/a") && text.contains("命令未執行"), "{text}");
-        assert_ok(&session(&env, &["touch a/b/ok"]), 0);
+        assert_ok(&run, 1);
+        assert_eq!(run.stderr.matches("無法解析").count(), 1, "{}", run.stderr);
+        assert!(env.at("work/a/b").is_symlink(), "命令應已換上連結");
+        assert!(session(&env, &["touch a/b/ok"]).result(0).1);
+        assert_eq!(tree(&env.at("home/secret")), Vec::<String>::new());
     }
 }
 
@@ -515,9 +534,9 @@ fn a_second_command_cannot_leave_a_forbidden_link() {
         let line = script(&env, "second", line);
         let mut two = env.spawn(&["-p", "go"], move |turn, _| (turn == 0).then(|| bash(&line)));
         wait_for("命令二開始或被拒絕", || (env.at("work/second").exists() || two.stdout().contains("DONE")).then_some(()));
+        assert!(env.at("work/second").exists(), "{first}：命令二應執行");
         if first.starts_with("ln") {
-            let (text, is_error) = session(&env, &["touch refused"]).result(0);
-            assert!(!is_error || text.contains("work/build"), "{text}");
+            assert_ok(&session(&env, &["touch other"]), 0);
         }
         finish(&env, one);
         std::fs::write(env.at("work/last"), "").unwrap();

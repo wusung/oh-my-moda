@@ -31,7 +31,7 @@ pub(crate) async fn run(
     // D-053：WebSocket（--transport ws 或 ws://、wss:// URL）明確拒絕，與 Claude Code 相同。
     websocket::reject(&transport, &command_or_url)?;
     // FR-066-01：add 僅支援 stdio|sse|http。
-    let transport = parse_transport(&transport, false)?;
+    let transport = parse_transport(&transport)?;
 
     // callback_port 僅用於 OAuth 流程，範圍必須合法。
     if let Some(port) = callback_port {

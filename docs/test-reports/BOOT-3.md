@@ -94,3 +94,38 @@ rg -i 'master_key|OMMD_AUTH_TOKEN|OMMD_API_KEY' crates --no-heading
 ## 結論
 
 A1–A7 全數 PASS（A7 依 PM 2026-12-05 追加裁決執行）；Scope 1–7 完成（Scope 7 明示不在範圍）。`cargo test --workspace` 全綠（45 suites / 298 passed / 0 failed）。
+
+## PR #1073
+
+分支 BOOT-3-swe-20262737，head 173a16dcd44680983a4a8ec44695a6944b334af3，由 pr-merge.sh 以 merge commit 合入 main（f48d2969d56233e37c1fda7fefe4dff5d7d55e36）。
+
+BOOT-3：PreToolUse 與 Stop hook 輸入補上會話檔路徑（REQ-004）。`PreToolUse` 與 `Stop` 的輸入新增 `transcript_path`（會話檔的絕對路徑），與 `PostToolUse` 相同；`Stop` 執行時，會話檔已含這一回合的提問與工具呼叫；`--no-session-persistence` 沒有會話檔，因此沒有這個欄位；hook 照常執行。
+
+CI 判定：
+```
+RUN 52904519344 commit=173a16dcd44680983a4a8ec44695a6944b334af3 branch=BOOT-3-swe-20262737
+JOB changes success
+JOB repeat-d197 skipped
+JOB fmt success
+JOB lint success
+JOB build-test success
+JOB windows-build success
+JOB scripts-e2e success
+JOB deps success
+JOB release-bin skipped
+BASE 52894995468 failed=0
+CI NOREGRESS run=52904519344 base=52894995468 known=0
+```
+
+Build PASS / Test PASS（必要 job 全部 success；沒有 FAILED，沒有 BASEFAIL，known=0）。oh-my-moda-hooks `--lib` 206 項通過（run 52903181117）；oh-my-moda-cli `boot3_` 13 項通過（run 52903363491）；`d202_` 26 項通過（run 52903637892）；`d196_` 49 項通過（run 52903926978）；`sa346_` 100 項通過（run 52904148388）。編譯檢查（hooks、agent、cli，含測試）與 `module_lint` 通過。
+
+本機測試（PR 說明所列，收尾時未重跑）：CI 已判定，未重跑。
+
+使用教學：docs/usage.md 已由 PR 本身更新（PreToolUse 與 Stop hook 輸入的 transcript_path 欄位說明），無額外新增。
+
+備註：
+- PR #1073 為 task PR，由 pr-merge.sh 以 gh pr merge 合併（不進 platform 批次），platform 僅執行收尾（報告、清理 worktree／分支、通知 lead）。
+- commit 僅加指定檔案，未 git add ./-A/-u，未 -c user.name。
+- 未改動 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、備份／暫存檔、衝突標記、憑證。
+
+對應測試報告：docs/test-reports/BOOT-3.md

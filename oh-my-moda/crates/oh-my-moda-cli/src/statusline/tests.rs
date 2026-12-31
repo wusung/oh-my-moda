@@ -30,6 +30,7 @@ fn info() -> SessionInfo {
         transcript_path: None,
         version: "9.9.9".into(),
         project_dir: "/p".into(),
+        agent: None,
         started: Instant::now(),
     }
 }
@@ -91,6 +92,19 @@ fn payload_empty_session_has_zero_usage_and_null_current() {
     assert!(v["context_window"]["current_usage"].is_null());
 }
 
+/// SA-377（FR-076-09）：沒有值的欄位省略；有值時才出現。
+#[test]
+fn payload_omits_fields_without_a_value() {
+    let keys = ["session_id", "session_name", "transcript_path", "agent"];
+    let empty = SessionInfo { session_id: None, ..info() };
+    let v = build_payload(&empty, &Snapshot::default(), &ModelPricing::default());
+    assert!(keys.iter().all(|k| v.get(k).is_none()), "{v}");
+    let full = SessionInfo { session_name: Some("n".into()), transcript_path: Some("/t".into()), ..info() };
+    let v = build_payload(&full.with_agent(Some("rev".into())), &Snapshot::default(), &ModelPricing::default());
+    assert!(keys.iter().all(|k| !v[k].is_null()), "{v}");
+    assert_eq!(v["agent"], json!({"name": "rev"}));
+}
+
 /// D-081：有 API usage 時 `count_history` 累加 `total_api_duration_ms`，且輸入只採端點
 /// 數字（不重疊使用者輸入估算）。
 #[test]
@@ -106,9 +120,20 @@ fn count_history_accumulates_api_duration_ms() {
     ];
     snap.count_history(&entries);
     assert_eq!(snap.total_api_duration_ms, 1234);
-    assert_eq!(snap.input_tokens, 100); // 只採端點，不加 "hello" estimate
-    assert_eq!(snap.output_tokens, 50);
+    assert_eq!(snap.usage.input_tokens, 100); // 只採端點，不加 "hello" estimate
+    assert_eq!(snap.usage.output_tokens, 50);
     assert!(!snap.estimated);
+}
+
+/// D-324：端點沒有回報用量時以文字估算，耗時照常累加。
+#[test]
+fn count_history_estimates_replies_without_tokens() {
+    let usage = Some(Usage { api_duration_ms: 1234, ..Default::default() });
+    let reply = HistoryEntry::Assistant { thinking: Vec::new(), text: "ok".into(), usage, tool_calls: Vec::new() };
+    let mut snap = Snapshot::default();
+    snap.count_history(&[HistoryEntry::User { text: "hello".into() }, reply]);
+    assert_eq!((snap.usage.input_tokens, snap.usage.output_tokens, snap.total_api_duration_ms), (2, 1, 1234));
+    assert!(snap.estimated);
 }
 
 #[test]
@@ -283,3 +308,4 @@ fn exec_runs_in_the_execution_unit_directory() {
     }));
     assert_eq!(out, ExecOutcome::Output(format!("{}\n", want.display())));
 }
+

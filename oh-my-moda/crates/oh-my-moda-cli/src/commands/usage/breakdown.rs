@@ -4,7 +4,8 @@
 //! 資料來源為本機 session 歷史（`*.messages.jsonl`，依檔案修改時間判斷是否落在視窗內），
 //! 數字為本機近似，不含其他裝置／claude.ai。
 
-use oh_my_moda_agent::history::{estimate_tokens, read_history, HistoryEntry};
+use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
+use oh_my_moda_agent::request_cost::{history_requests, request_usage};
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -82,49 +83,29 @@ pub(crate) fn resource_for_tool(name: &str, args: &serde_json::Value) -> Option<
     }
 }
 
-/// 從單一 session 歷史累加歸因（tool 呼叫參數＋對應 tool result 計入該資源）。
+/// 從單一 session 歷史累加歸因。總量逐次請求計算（FR-081-11）；資源以工具呼叫的參數與結果估算。
 pub(crate) fn attribute_entries(entries: &[HistoryEntry], acc: &mut Attribution) {
-    let mut call_owner: HashMap<String, String> = HashMap::new();
+    for request in history_requests(entries) {
+        acc.total_tokens += request.usage.total_tokens();
+        acc.estimated |= request.estimated;
+    }
+    let mut call_owner: HashMap<&str, String> = HashMap::new();
     for entry in entries {
         match entry {
-            HistoryEntry::User { text } | HistoryEntry::Injected { text } => acc.total_tokens += estimate_tokens(text),
-            HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
-                match usage {
-                    Some(u) => {
-                        acc.total_tokens += u.input_tokens + u.output_tokens;
-                        // 有 API usage 時，資源歸因仍依參數長度估算，但不重複累進 total。
-                        for call in tool_calls {
-                            if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
-                                *acc.resources.entry(res.clone()).or_default() += estimate_tokens(&call.arguments.to_string());
-                                call_owner.insert(call.id.clone(), res);
-                            }
-                        }
-                    }
-                    None => {
-                        acc.estimated = true;
-                        acc.total_tokens += estimate_tokens(text);
-                        for call in tool_calls {
-                            let t = estimate_tokens(&call.arguments.to_string());
-                            acc.total_tokens += t;
-                            if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
-                                *acc.resources.entry(res.clone()).or_default() += t;
-                                call_owner.insert(call.id.clone(), res);
-                            }
-                        }
+            HistoryEntry::Assistant { tool_calls, .. } => {
+                for call in tool_calls {
+                    if let Some(res) = resource_for_tool(&call.name, &call.arguments) {
+                        *acc.resources.entry(res.clone()).or_default() += estimate_tokens(&call.arguments.to_string());
+                        call_owner.insert(&call.id, res);
                     }
                 }
             }
-            HistoryEntry::ToolResult {
-                tool_call_id,
-                content,
-                ..
-            } => {
-                let t = estimate_tokens(content);
-                acc.total_tokens += t;
-                if let Some(res) = call_owner.get(tool_call_id) {
-                    *acc.resources.entry(res.clone()).or_default() += t;
+            HistoryEntry::ToolResult { tool_call_id, content, .. } => {
+                if let Some(res) = call_owner.get(tool_call_id.as_str()) {
+                    *acc.resources.entry(res.clone()).or_default() += estimate_tokens(content);
                 }
             }
+            HistoryEntry::User { .. } | HistoryEntry::Injected { .. } => {}
         }
     }
 }
@@ -151,15 +132,19 @@ pub(crate) fn collect_window(dir: &Path, window: Window, now: SystemTime) -> Att
             .and_then(|m| now.duration_since(m).ok().or(Some(Duration::ZERO)))
             .is_some_and(|age| age <= window.duration());
         if recent {
-            if let Ok(entries) = read_history(&path) {
-                attribute_entries(&entries, &mut acc);
+            if let Ok(active) = oh_my_moda_agent::history::read_active_history(&path) {
+                attribute_entries(&active.entries, &mut acc);
+                // REQ-310：摘要請求的用量計入總計。
+                for u in &active.compaction.usages {
+                    acc.total_tokens += request_usage(u).total_tokens();
+                }
             }
         }
     }
     acc
 }
 
-/// 計算 breakdown（share＝資源 tokens／視窗內全部 tokens；≥10% 才列出，依 tokens 降冪）。
+/// 計算 breakdown（share＝資源 tokens／視窗內全部 tokens，資源是估算值，最多 100%；≥10% 才列出，依 tokens 降冪）。
 pub(crate) fn plan_breakdown(resources: &[(&str, u64)], total: u64) -> Vec<ResourceUsage> {
     if total == 0 {
         return Vec::new();
@@ -169,7 +154,7 @@ pub(crate) fn plan_breakdown(resources: &[(&str, u64)], total: u64) -> Vec<Resou
         .map(|(name, tokens)| ResourceUsage {
             name: name.to_string(),
             tokens: *tokens,
-            share: *tokens as f64 / total as f64 * 100.0,
+            share: (*tokens as f64 / total as f64 * 100.0).min(100.0),
         })
         .filter(|r| r.share >= 10.0)
         .collect();
@@ -196,8 +181,9 @@ pub(crate) fn render(att: &Attribution, window: Window) -> String {
     let mut out = String::new();
     writeln!(
         out,
-        "Plan usage breakdown（{}；本機近似，不含其他裝置/claude.ai；--window d|w 切換 24h/7d）：",
-        window.label()
+        "Plan usage breakdown（{}；本機近似，不含其他裝置/claude.ai{}；--window d|w 切換 24h/7d）：",
+        window.label(),
+        if att.estimated { "；部分為本地估算" } else { "" }
     )
     .unwrap();
     let pairs: Vec<(&str, u64)> = att

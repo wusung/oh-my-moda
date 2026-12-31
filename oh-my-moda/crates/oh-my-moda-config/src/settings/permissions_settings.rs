@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 use super::{PermissionMode, PermissionPrompts};
+use crate::path_rules::RuleSources;
 use crate::permission_gate;
 
 fn default_plans_directory() -> String {
@@ -48,6 +49,9 @@ pub struct PermissionsSettings {
     /// deny、ask 中有看不懂的 `Read(…)` 規則。無效的規則載入時已從清單剔除，唯讀命令的判定仍須知道（D-172）。
     #[serde(skip)]
     pub unclear_read_rule: bool,
+    /// 每條規則來自哪個設定檔；決定單一斜線的起點與 `!` 例外（SA-322）。清單中沒有記錄的規則視為會話中新增。
+    #[serde(skip)]
+    pub sources: RuleSources,
 }
 
 impl Default for PermissionsSettings {
@@ -66,6 +70,7 @@ impl Default for PermissionsSettings {
             headless: false,
             prompt_tool: None,
             unclear_read_rule: false,
+            sources: RuleSources::default(),
         }
     }
 }

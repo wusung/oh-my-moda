@@ -5,7 +5,7 @@
 //! - token 數：`100000`，或 k 後綴 `500k`
 //! - 上下文百分比：`50%`（百分號必填，1～100）
 //! - `0`（或 `0%`）：關閉自動壓縮
-//! - `auto`：還原預設（50%）
+//! - `auto`：還原預設（整個上下文窗口，REQ-310 FR-310-07）
 //! - 相容舊格式：`tokens:<N>`、`disabled`
 //!
 //! 優先序（FR-094-02）：`/autocompact`（即時，直接改 live agent）＞ `--autocompact`
@@ -18,14 +18,14 @@ use std::path::{Path, PathBuf};
 pub const ENV_VAR: &str = "CLAUDE_CODE_AUTOCOMPACT_WINDOW";
 /// settings 鍵名（FR-094-02）。
 pub const SETTINGS_KEY: &str = "autoCompactWindow";
-/// 預設保留比例（%）。
-pub const DEFAULT_PERCENT: u8 = 50;
 /// 尚無模型專屬上下文窗口資訊時採用的窗口大小（與 `/context` 一致）。
 pub const ASSUMED_CONTEXT_WINDOW: u64 = 128_000;
 
 /// 解析後的自動壓縮視窗。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutocompactWindow {
+    /// `auto`（預設）：整個上下文窗口（FR-310-07）。
+    Auto,
     /// `0`：關閉自動壓縮。
     Off,
     /// 佔上下文窗口的百分比（1～100）。
@@ -36,7 +36,7 @@ pub enum AutocompactWindow {
 
 impl Default for AutocompactWindow {
     fn default() -> Self {
-        AutocompactWindow::Percent(DEFAULT_PERCENT)
+        AutocompactWindow::Auto
     }
 }
 
@@ -44,6 +44,7 @@ impl AutocompactWindow {
     /// 標準字串形式（寫回 settings 與顯示用）：`50%`、`100000`、`0`。
     pub fn canonical(&self) -> String {
         match self {
+            AutocompactWindow::Auto => "auto".to_string(),
             AutocompactWindow::Off => "0".to_string(),
             AutocompactWindow::Percent(p) => format!("{p}%"),
             AutocompactWindow::Tokens(n) => n.to_string(),
@@ -54,6 +55,7 @@ impl AutocompactWindow {
     /// 百分比依窗口換算；token 數超過窗口時保留整個窗口。
     pub fn effective_tokens(&self, context_window: u64) -> Option<u64> {
         match self {
+            AutocompactWindow::Auto => Some(context_window),
             AutocompactWindow::Off => None,
             AutocompactWindow::Percent(p) => Some(context_window * u64::from(*p) / 100),
             AutocompactWindow::Tokens(n) => Some((*n).min(context_window)),
@@ -83,7 +85,7 @@ pub fn parse_window(raw: &str) -> Result<AutocompactWindow, String> {
         return Err(invalid());
     }
     if lower == "auto" {
-        return Ok(AutocompactWindow::default());
+        return Ok(AutocompactWindow::Auto);
     }
     if lower == "disabled" {
         return Ok(AutocompactWindow::Off);
@@ -183,6 +185,16 @@ pub fn read_settings_value(candidates: &[PathBuf]) -> Option<(String, PathBuf)> 
                 .and_then(|c| c.get(SETTINGS_KEY).and_then(str_or_number)),
         }?;
         Some((value, path.clone()))
+    })
+}
+
+/// 頂層開關 `autoCompactEnabled`（REQ-310 FR-310-10）：層級規則與 `autoCompactWindow` 相同，
+/// 第一個設定此鍵的候選檔生效；值不是布林時視為未設定。
+pub fn read_auto_compact_enabled(candidates: &[PathBuf]) -> Option<bool> {
+    candidates.iter().find_map(|path| {
+        let text = crate::link_registry::read_to_string(path).ok()?;
+        let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+        json.get("autoCompactEnabled")?.as_bool()
     })
 }
 

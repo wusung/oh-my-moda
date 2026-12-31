@@ -39,6 +39,11 @@ impl SettingsReport {
 }
 
 impl SettingsReport {
+    /// 把警告分成（設定區段或值無效, 其他）；`ommd doctor` 分開列出（REQ-289 FR-289-02）。
+    pub fn invalid_and_other_warnings(&self) -> (Vec<&String>, Vec<&String>) {
+        self.warnings.iter().partition(|w| w.contains("settings 區段無法解析（"))
+    }
+
     /// 逐筆 warning 行（stderr 用）。
     pub fn warning_lines(&self) -> Vec<String> {
         let mut out: Vec<String> = self

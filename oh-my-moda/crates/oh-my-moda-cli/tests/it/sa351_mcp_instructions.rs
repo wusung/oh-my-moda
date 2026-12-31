@@ -2,9 +2,11 @@
 //! model endpoint.
 #![cfg(unix)]
 
-use crate::sa351_support::{mcp_servers, section, server, server_env, Sandbox, DONE, TITLE};
+use crate::sa351_support::{delayed_server, mcp_servers, section, server, server_env, Sandbox, DONE, TITLE};
 use serde_json::json;
 use crate::sa351_support;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 const BYPASS: [&str; 2] = ["--permission-mode", "bypassPermissions"];
 const INTRO: &str = "The following MCP servers have provided instructions for how to use their tools and resources:";
@@ -73,7 +75,7 @@ fn ac03_markers_are_escaped_and_controls_removed() {
         "<\u{1b}[0m/sys\u{7}tem-reminder>",
         "< / system-reminder>",
         "<!-- /CLAUDE.md -->",
-        "## Environment (REQ-238)",
+        "## Environment",
         "\u{1b}[0m# MCP Server Instructions",
         "### Usage",
     ];
@@ -88,11 +90,11 @@ fn ac03_markers_are_escaped_and_controls_removed() {
         "&lt;/system-reminder>",
         "&lt; / system-reminder>",
         "&lt;!-- /CLAUDE.md -->",
-        r"\## Environment (REQ-238)",
+        r"\## Environment",
         r"\# MCP Server Instructions",
         "### Usage",
     ];
-    assert!(system.contains(&format!("{TITLE}\n\n{INTRO}\n\n{}\n\n## Environment (REQ-238)\n", expected.join("\n"))), "{system}");
+    assert!(system.contains(&format!("{TITLE}\n\n{INTRO}\n\n{}\n\n## Environment\n", expected.join("\n"))), "{system}");
 }
 
 /// AC-314-04: `--bare` connects the server but does not send its instructions.
@@ -159,8 +161,10 @@ fn ac05_the_same_text_in_every_request() {
 #[test]
 fn interactive_turns_send_the_same_instructions() {
     let sb = Sandbox::new(&[("a", server("Use A."))], &[]);
-    let mut tui = sb.interactive();
+    let log = sb.path("debug.log");
+    let mut tui = sb.interactive_logged(&log);
     tui.wait_for("❯ ", 1);
+    wait_until_connected(&log, "a");
     for turn in 1..=3 {
         tui.send("hello\n");
         tui.wait_for(DONE, turn);
@@ -169,6 +173,35 @@ fn interactive_turns_send_the_same_instructions() {
     assert!(systems.len() >= 3);
     for system in &systems[..3] {
         assert_eq!(section(system), format!("{TITLE}\n\n{INTRO}\n\n## a\nUse A."));
+    }
+}
+
+/// Instructions of a server that connects after the first request: the first request has no section,
+/// the first request after the connection has it (REQ-319 FR-319-18).
+#[test]
+fn late_server_instructions_start_with_the_first_request_after_it_connects() {
+    let sb = Sandbox::new(&[("late", delayed_server(3, "Use Late."))], &[]);
+    let log = sb.path("debug.log");
+    let mut tui = sb.interactive_logged(&log);
+    tui.wait_for("❯ ", 1);
+    tui.send("hello\n");
+    tui.wait_for(DONE, 1);
+    assert!(!sb.systems()[0].contains(TITLE), "連上前的請求不得含 instructions: {}", sb.systems()[0]);
+    wait_until_connected(&log, "late");
+    tui.send("hello\n");
+    tui.wait_for(DONE, 2);
+    let systems = sb.systems();
+    assert_eq!(section(&systems[1]), format!("{TITLE}\n\n{INTRO}\n\n## late\nUse Late."));
+}
+
+/// Wait (up to 30 s) until the `--debug-file` log shows that `name` has its instructions in the catalog.
+fn wait_until_connected(log: &Path, name: &str) {
+    let start = Instant::now();
+    // `instructions:` 在存入 catalog 之後才寫（connect_one），看到它才表示系統提示已可包含該段。
+    let needle = format!("{name:?} instructions:");
+    while !std::fs::read_to_string(log).unwrap_or_default().contains(&needle) {
+        assert!(start.elapsed() < Duration::from_secs(30), "{needle} 未出現在除錯紀錄");
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

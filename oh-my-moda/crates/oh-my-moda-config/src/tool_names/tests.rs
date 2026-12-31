@@ -47,7 +47,17 @@ fn known_names() {
     for name in ["exitreeworktree", "InvalidTool", "tool", "_", ""] {
         assert!(!is_known(name), "{name}");
     }
-    assert!(is_known("NotebookEdit") && !is_builtin("NotebookEdit"));
+    assert!(is_known("NotebookEdit") && is_builtin("NotebookEdit"));
+}
+
+#[test]
+fn path_key_depends_on_tool() {
+    assert_eq!(path_key("NotebookEdit"), "notebook_path");
+    assert_eq!(path_key("notebookedit"), "notebook_path");
+    assert_eq!(path_key("write"), "path");
+    assert_eq!(path_key("edit"), "path");
+    assert_eq!(path_key("READ"), "path");
+    assert_eq!(path_key("bash"), "path");
 }
 
 #[test]
@@ -57,4 +67,15 @@ fn only_a_bare_deny_of_agent_covers_the_subagent_tools() {
         assert!(!matches("Agent", tool) && !bare_deny_covers(tool, "Agent"), "{tool}");
     }
     assert!(!bare_deny_covers("Agent", "sendmessage"));
+}
+
+/// 新增內建工具時也要加進 hook matcher 的清單，否則寫正確名稱的 hook 會收到誤報的警告（SA-346）。
+#[test]
+fn hook_matchers_know_every_builtin_tool() {
+    const NOT_CALLED: [&str; 3] = ["fs", "mcp", "sandboxnetworkaccess"]; // 已移除，或只是規則名稱
+    let missing: Vec<_> = BUILTIN
+        .iter()
+        .filter(|name| !NOT_CALLED.contains(name) && !crate::settings::tool_matcher::lists(&canonical(name)))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
 }

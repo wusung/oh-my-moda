@@ -107,7 +107,33 @@ async fn replaced_scratchpad_does_not_skip_approval() {
     for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits, PermissionMode::DontAsk] {
         assert!(!matches!(gate(&agent(mode, &base), target.clone()).await, ToolPermission::Allow), "{mode:?}");
     }
-    for mode in [PermissionMode::Plan, PermissionMode::BypassPermissions] {
-        assert!(matches!(gate(&agent(mode, &base), target.clone()).await, ToolPermission::Allow), "{mode:?}");
+    let bypass = gate(&agent(PermissionMode::BypassPermissions, &base), target.clone()).await;
+    assert!(matches!(bypass, ToolPermission::Allow), "{bypass:?}");
+    // D-136：plan 模式寫入受保護路徑須詢問（互動可核准），-p 則拒絕；被換掉的 scratchpad 亦適用。
+    let plan = gate(&agent(PermissionMode::Plan, &base), target).await;
+    assert!(matches!(&plan, ToolPermission::NeedsPrompt(..)), "{plan:?}");
+}
+
+/// FR-197-02：plan 模式可以寫入本會話的 scratchpad；其他路徑即使有 allow 規則也拒絕。
+#[tokio::test]
+async fn plan_mode_may_write_only_the_scratchpad() {
+    let (_tmp, base) = base();
+    let agent = agent(PermissionMode::Plan, &base);
+    let own = gate(&agent, base.join(".moda/s1/scratchpad/n.txt")).await;
+    assert!(matches!(own, ToolPermission::Allow), "{own:?}");
+    // `.moda` 是受保護路徑，plan 模式改為詢問（AC-153-13），`-p` 拒絕。
+    for path in ["n.txt"] {
+        let got = gate(&agent, base.join(path)).await;
+        assert!(
+            matches!(&got, ToolPermission::Deny(why) if why.contains("while in plan mode")),
+            "{path}：{got:?}"
+        );
+    }
+    for path in [".moda/s1/n.txt", ".moda/s1/scratchpad/../n.txt"] {
+        let got = gate(&agent, base.join(path)).await;
+        assert!(
+            matches!(&got, ToolPermission::NeedsPrompt(why, _) if why.contains("writes to protected path")),
+            "{path}：{got:?}"
+        );
     }
 }

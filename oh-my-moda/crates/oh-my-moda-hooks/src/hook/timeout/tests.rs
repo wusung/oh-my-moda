@@ -1,5 +1,7 @@
 //! D-112（REQ-004 AC-004-05）：hook 逾時。設定一律由 JSON 載入，連同解析一起驗證。
-use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, StopDecision};
+use crate::{
+    Hooks, HookPaths, InterruptDecision, InterruptSource, PreToolUseDecision, StopInput, StopOutcome,
+};
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -50,6 +52,7 @@ fn defaults_match_claude_code() {
     assert_eq!(default_secs("PreToolUse"), 600);
     assert_eq!(default_secs("Stop"), 600);
     assert_eq!(default_secs("Interrupt"), 30);
+    assert_eq!(default_secs("UserPromptSubmit"), 30);
 }
 
 #[test]
@@ -72,7 +75,7 @@ async fn dropped_hook_future_kills_hook_tree() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");
     let hooks = hooks_from("Stop", json!({"command": sleeping_command(&pid_file)}));
-    let run = hooks.run_stop("s", "/tmp", None);
+    let run = hooks.run_stop(StopInput { session_id: "s", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() });
     assert!(tokio::time::timeout(Duration::from_millis(500), run).await.is_err());
     assert_child_gone(&pid_file);
 }
@@ -85,7 +88,7 @@ async fn pre_tool_use_timeout_field_kills_hook_tree_without_blocking() {
     let hook = json!({"type": "command", "command": sleeping_command(&pid_file), "timeout": 1});
     let hooks = hooks_from("PreToolUse", hook);
     let start = Instant::now();
-    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "s", "/tmp", None).await;
+    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "s", "/tmp", HookPaths::default()).await;
     assert_about_one_second(start);
     assert_eq!(outcome.decision, PreToolUseDecision::Unset);
     assert_eq!(outcome.failures.len(), 1);
@@ -114,6 +117,6 @@ async fn stop_timeout_discards_output_and_allows() {
     let command = r#"echo '{"decision":"block","reason":"no"}'; sleep 5"#;
     let hooks = hooks_from("Stop", json!({"command": command, "timeout": 0.5}));
     let start = Instant::now();
-    assert_eq!(hooks.run_stop("s", "/tmp", None).await, StopDecision::Allow);
+    assert_eq!(hooks.run_stop(StopInput { session_id: "s", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await, StopOutcome::default());
     assert!(start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
 }

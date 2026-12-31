@@ -57,3 +57,40 @@
 ## 結論
 
 BOOT-3（含 PM 追加 Scope 8 / A7）全部驗收條件達成；`cargo test --workspace` 全綠。無未解決的阻斷問題。`--print` 與互動路徑共用同一 AgenticLoop，hook/deny 行為一致；bypass 語意未變動。
+
+## PR #1073
+
+- ✅ Review：PASS（PR-1073-review.md，head 173a16dcd44680983a4a8ec44695a6944b334af3；靜態審查，未自行執行 cargo）
+- ✅ Merge-guard：由 pr-merge.sh 在合併前檢查，PR MERGED #1073 f48d2969d56233e37c1fda7fefe4dff5d7d55e36
+- ✅ CI：`CI NOREGRESS run=52904519344 base=52894995468 known=0`
+
+內容：BOOT-3（與 PR #1073）。PreToolUse 與 Stop hook 輸入補上會話檔路徑（REQ-004）。`PreToolUse` 與 `Stop` 輸入新增 `transcript_path`（會話檔絕對路徑）；`oh-my-moda-hooks/src/hook.rs` 新增 `HookPaths<'a>`（scratchpad_dir + transcript_path），`run_pre_tool_use` 最後參數改為 `paths: HookPaths<'_>`，`StopInput.scratchpad_dir` 改為 `paths: HookPaths<'a>`；`loop_/pre_tool_hook.rs` 與 `loop_/stop_hook.rs` 從 `history_recorder.transcript_path()` 取路徑並傳入，與 `post_tool_hook.rs` 第 77 行同一取法；`--no-session-persistence` 時兩輸入無 `transcript_path`、`session_id` 仍在、兩 hook 皆執行。新增 `tests/it/boot3_hook_transcript.rs` 並已依字母序註冊於 `tests/it/main.rs`。
+
+CI：head 173a16dcd 已於本 PR 內通過（oh-my-moda-hooks `--lib` 206 項、boot3_ 13 項、d202_ 26 項、d196_ 49 項、sa346_ 100 項；hooks/agent/cli 含測試編譯與 module_lint OK），故不以「測試未跑」作 FAIL 理由。
+
+自動檢查確認無巢狀重複目錄、備份／暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 改動、資源類路徑或憑證。
+
+備註：
+- docs/usage.md 僅補充 transcript_path 欄位說明；docs/notes/swe/BOOT-3.md 為 swe 筆記，非驗收條件，不影響判定。
+- hook 腳本 unexecuted-cmd-guard.sh 讀取 ommd 會話檔格式的修正不在本 PR（歸 pr/unexecuted-cmd-guard-ommd），兩邊合入後才重做驗收，與 PR 說明「不在本 PR」一致。
+
+✅ Review PASS
+
+## Merge-guard（pr-merge.sh）
+
+- pr-merge.sh 以 merge commit 合併 PR #1073（f48d2969d562）
+
+✅ 合併執行：PR MERGED
+
+## CI 結論（ci-result.sh --pr 1073）
+
+- RUN: 52904519344，commit 173a16dcd，branch BOOT-3-swe-20262737
+- BASE: 52894995468，failed=0
+- changes: success；repeat-d197: skipped；fmt: success；lint: success；build-test: success；windows-build: success；scripts-e2e: success；deps: success；release-bin: skipped
+
+✅ CI NOREGRESS run=52904519344 base=52894995468 known=0，無 FAILED／BASEFAIL，known=0。
+
+## 綜合結論
+
+PR #1073（BOOT-3）合入 main 已完成，CI 與 Review 均為 PASS，platform 收尾報告已產出。
+

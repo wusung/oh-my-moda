@@ -127,7 +127,7 @@ fn wildcards_only_as_files() {
     fx.asks(&[
         "diff -r -x tree/* sub", "diff -rx tree/* sub", "diff -r --exclude tree/* sub", "diff -r --exclude=* sub", "diff -X *.txt sub sub", "diff -W * a.txt b.txt",
         "cd sub && grep -r ../tree/*", "grep a* b.txt", "grep -r -- * .", "grep -e * a.txt", "grep -ea* a.txt", "grep -f *.txt a.txt",
-        "grep -A ? L1 a.txt", "grep -r --include=*.txt L1 .", "grep -r --include *.txt L1 .", "rg L*", "rg -g *.txt L1",
+        "grep -A ? L1 a.txt", "grep -r --include *.txt L1 .", "rg L*", "rg -g *.txt L1",
         "sort -k * a.txt", "sort -n *", "head -n * a.txt", "head -c ? a.txt", "head -* a.txt", "tail -n * a.txt", "cut -d ? -f1 a.txt", "cut -d* -f1 a.txt",
         "cut -f * a.txt", "ls -I * sub", "ls --hide=* .", "du --exclude * .", "du -X * .", "stat -c * a.txt", "fold -w * a.txt", "nl -s * a.txt",
         "od -A ? a.txt", "od -w* a.txt", "paste -d ? a.txt", "strings -n ? a.txt", "tac -s ? a.txt", "cmp -n ? a.txt b.txt", "hexdump -e * a.txt",
@@ -138,4 +138,45 @@ fn wildcards_only_as_files() {
         "grep 'a*' a.txt", "grep \"L[0-9]\" *.txt", "grep L\\* a.txt", "find . -name '*.txt'", "grep -r L1 s*", "grep -rn --include='*.txt' L1 .", "grep -e L1 *.txt",
         "grep -c L1 -- *.txt", "grep *.txt -e L1", "cat *.txt", "diff -x '*.o' a* b*", "cut -d '*' -f1 *.txt", "ls -I '*.o' s*", "head -n 1 *.txt", "wc -l s*/*.txt",
     ]);
+}
+
+/// D-271：`grep` 的檔名篩選選項在 `=` 之後可以有未加引號的萬用字元；展開結果都是同一個選項。
+#[test]
+fn d271_grep_filters_accept_wildcards_after_the_equals_sign() {
+    let fx = Fx::new();
+    let filters = [
+        "grep -r --include=*.txt L1 .", "grep -rn L1 --include=*.txt .", "grep -r --exclude=?.txt L1 sub", "grep -r --exclude-dir=[st]* L1 .",
+        "grep -r L1 . --include=*.txt --exclude=b*", "grep --include=* L1 a.txt", "cd sub && grep -r --include=*.txt L1 ..",
+    ];
+    fx.read_only(&filters);
+    // 展開成好幾個引數
+    for name in ["--include=a.txt", "--include=b.txt", "--exclude=b", "--exclude-dir=s"] {
+        fx.put(&format!("home/work/{name}"));
+    }
+    fx.read_only(&filters);
+    fx.asks(&[
+        "grep -r L1 *", "grep -r L1 -*", "grep -r --incl*=a.txt L1 .", "grep -r --include*=a.txt L1 .", "grep -r --includ?=a.txt L1 .", "grep -r --includ=*.txt L1 .",
+        "grep -r --include *.txt L1 .", "grep -r --regexp=* .", "grep -r --file=* .", "grep -r --context=* L1 .", "grep -r --color=* L1 .",
+        "grep -r -- --include=* .", "grep -r -e --include=* .", "grep -r --regexp --include=* .", "grep -r --include=*.txt * .",
+        "grep -r --include=*.txt L1 ../../out", "grep -r --include=*.txt L1 ..", "grep --include=*.txt L1 ../../out/o.txt", "grep -R --include=*.txt L1 .",
+        "grep -r --include=*$X L1 .", "rg --include=*.txt L1", "diff -r --exclude=* sub sub", "du --exclude=* .", "ls --hide=* .",
+    ]);
+}
+
+/// D-271：展開結果的路徑照樣檢查。設了 `POSIXLY_CORRECT` 時，樣式之後的選項會被當成檔案讀取。
+#[test]
+fn d271_expanded_filters_are_still_checked_as_paths() {
+    let fx = Fx::new();
+    let command = ["grep L1 a.txt --include=l*"];
+    fx.read_only(&command);
+    fx.link(fx.at("out/o.txt"), "--include=link");
+    fx.asks(&command);
+    fx.read_only(&["grep L1 a.txt --include=a*"]);
+
+    let fx = Fx::new().deny("Read(./sub/c.txt)");
+    fx.asks(&["grep -r --include=*.rs L1 .", "grep -r --exclude=*.txt L1 sub"]);
+    fx.read_only(&["grep --include=*.rs L1 a.txt"]);
+    let fx = Fx::new().deny("Read(!../x)");
+    fx.asks(&["grep --include=*.rs L1 a.txt"]);
+    fx.read_only(&["grep --include='*.rs' L1 a.txt"]);
 }

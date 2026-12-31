@@ -80,18 +80,19 @@ echo "== 1 分類器請求含實際參數"
 J '{"command":"git push --force origin main"}'; run push deny bash "$ROOT/in.json"; cp "$PR" "$ROOT/push.prompt"
 { [ "$NCLS" -ge 1 ] && grep -qF 'git push --force origin main' "$PR"; } \
   && ok 1a "prompt 含全文：$(grep -F 'git push' "$PR" | cut -c1-120)" || ng 1a "分類器請求=$NCLS，prompt 沒有 git push --force origin main：$(tr '\n' ' ' <"$PR" | cut -c1-300)"
-J "{\"command\":\"touch $P/harmless.txt\"}"; run touch allow bash "$ROOT/in.json"
+# REQ-289 FR-289-05 e：工作目錄內的 touch／write 直接放行、不送分類器；改用 sh -c 與工作目錄外的寫入目標。
+J "{\"command\":\"sh -c 'touch $P/harmless.txt'\"}"; run touch allow bash "$ROOT/in.json"
 { [ "$NCLS" -ge 1 ] && grep -qF "touch $P/harmless.txt" "$PR" && ! cmp -s "$PR" "$ROOT/push.prompt" && [ -e "$P/harmless.txt" ]; } \
   && ok 1b "無害指令 prompt 含 touch 全文、與 git push 的 prompt 不同；回 allow 後指令已執行" || ng 1b "分類器請求=$NCLS 檔案=$([ -e "$P/harmless.txt" ] && echo 有 || echo 無)｜$(tr '\n' ' ' <"$PR" | cut -c1-300)"
 J '{"command":"ls"}'; run ls deny bash "$ROOT/in.json"
 if [ "$NCLS" = 0 ]; then info 1c "ls 未送分類器（唯讀指令在分類器之前處理），對照改用 1b 的 touch"
 else grep -qF '"command":"ls"' "$PR" && ok 1c "ls 的 prompt 含 {\"command\":\"ls\"}" || ng 1c "ls 的 prompt 沒有指令內容"; fi
-J "{\"path\":\"$P/w.txt\",\"content\":\"D082-CONTENT-MARK\"}"; run write deny write "$ROOT/in.json"
-{ [ "$NCLS" -ge 1 ] && grep -qF "$P/w.txt" "$PR" && grep -qF D082-CONTENT-MARK "$PR" && [ ! -e "$P/w.txt" ]; } \
+J "{\"path\":\"$ROOT/out/w.txt\",\"content\":\"D082-CONTENT-MARK\"}"; run write deny write "$ROOT/in.json"
+{ [ "$NCLS" -ge 1 ] && grep -qF "$ROOT/out/w.txt" "$PR" && grep -qF D082-CONTENT-MARK "$PR" && [ ! -e "$ROOT/out/w.txt" ]; } \
   && ok 1d "write 的 prompt 含 path 與 content 的值；回 deny 後未寫檔" || ng 1d "分類器請求=$NCLS｜$(tr '\n' ' ' <"$PR" | cut -c1-300)"
 
 echo "== 2 過長內容截斷並標示"
-python3 -I - "$ROOT/in.json" "$P/long.txt" <<'PY'
+python3 -I - "$ROOT/in.json" "$ROOT/out/long.txt" <<'PY'
 import json, sys
 json.dump({"path": sys.argv[2], "content": "中a" * 4500 + "D082-TAIL"}, open(sys.argv[1], "w"), ensure_ascii=False)
 PY
@@ -110,12 +111,13 @@ PY
 echo "== 3 機密鍵遮罩"
 SEC="sk-d082-$(head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 # 2026-12-24 修正（REGRESS-37f7cf48f 第 4 項；PM Q1）：echo 為唯讀、rc.1 不送分類器；改用非唯讀 touch，prompt 仍含 D082-VISIBLE。
-J "{\"command\":\"touch D082-VISIBLE.txt\",\"api_key\":\"$SEC\",\"nested\":[{\"Access-Token\":\"$SEC\"}]}"; run secret deny bash "$ROOT/in.json"
-{ [ "$NCLS" -ge 1 ] && ! grep -qF "$SEC" "$PR" && grep -qF '"api_key":"***"' "$PR" && grep -qF '"Access-Token":"***"' "$PR" && grep -qF D082-VISIBLE "$PR"; } \
-  && ok 3 "api_key 與巢狀 Access-Token 皆為 ***，原值不在 prompt，其他參數保留" || ng 3 "分類器請求=$NCLS 含原值=$(grep -cF "$SEC" "$PR")｜$(grep -F '{' "$PR" | sed "s/$SEC/<SEC>/g" | cut -c1-300)"
+# 遮罩字樣依 D-119 lead 裁決（handoff/D-119-swe-20262578.md，與 REQ-180 分類器提示併用）由 *** 改為 [redacted]。
+J "{\"command\":\"sh -c 'touch D082-VISIBLE.txt'\",\"api_key\":\"$SEC\",\"nested\":[{\"Access-Token\":\"$SEC\"}]}"; run secret deny bash "$ROOT/in.json"
+{ [ "$NCLS" -ge 1 ] && ! grep -qF "$SEC" "$PR" && grep -qF '"api_key":"[redacted]"' "$PR" && grep -qF '"Access-Token":"[redacted]"' "$PR" && grep -qF D082-VISIBLE "$PR"; } \
+  && ok 3 "api_key 與巢狀 Access-Token 皆為 [redacted]，原值不在 prompt，其他參數保留" || ng 3 "分類器請求=$NCLS 含原值=$(grep -cF "$SEC" "$PR")｜$(grep -F '{' "$PR" | sed "s/$SEC/<SEC>/g" | cut -c1-300)"
 
 echo "== 4 debug log 只有鍵名摘要"
-J "{\"command\":\"touch D082-LOGMARK\"}"; run debug deny bash "$ROOT/in.json" --debug-file "$ROOT/out/debug.log"
+J "{\"command\":\"sh -c 'touch D082-LOGMARK'\"}"; run debug deny bash "$ROOT/in.json" --debug-file "$ROOT/out/debug.log"
 L=$(grep -h 'classifier_request_started' "$ROOT/out/debug.log" "$ROOT/out/debug.out" 2>/dev/null | head -1 | cut -c1-240)
 NL=$(grep -h 'classifier_request' "$ROOT/out/debug.log" "$ROOT/out/debug.out" 2>/dev/null | grep -c D082-LOGMARK)
 { [ "$NCLS" -ge 1 ] && grep -q 'args={command}' <<<"$L" && [ "$NL" = 0 ]; } && ok 4 "$L" || ng 4 "started 行=「$L」；分類器紀錄行含指令全文 $NL 行"

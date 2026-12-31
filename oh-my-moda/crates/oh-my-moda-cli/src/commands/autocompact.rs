@@ -4,10 +4,10 @@
 //! `<value>`：驗證後寫入 settings `autoCompactWindow`，於下一次 compaction 生效。
 //!
 //! 值格式：token 數（`100000`、`500k`）或百分比（`50%`，百分號必填）；
-//! `0` 關閉自動壓縮（之後可用 `/autocompact` 重新開啟）；`auto` 還原預設 50%。
+//! `0` 關閉自動壓縮（之後可用 `/autocompact` 重新開啟）；`auto` 還原預設（整個上下文窗口，REQ-310 FR-310-07）。
 //!
 //! 生效順序：即時指令＞啟動 flag＞環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` ＞
-//! settings `autoCompactWindow` ＞ 預設 50%。本子命令即為「即時指令」層。
+//! settings `autoCompactWindow` ＞ 預設（整個窗口）。本子命令即為「即時指令」層。
 
 use crate::*;
 use oh_my_moda_agent::Agent;
@@ -15,11 +15,10 @@ use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::statusline::read_settings_object;
 use serde_json::{Map, Value};
 use std::fs;
+use std::fmt::Write;
 use std::path::Path;
 use std::sync::Arc;
 
-/// 預設保留比例（%）。
-const DEFAULT_WINDOW_PCT: u64 = 50;
 /// 參考模型上下文視窗（tokens），僅用於百分比與 token 數的換算顯示；
 /// 實際保留數以當前模型視窗為準（REQ-094 舉例 200K 視窗）。
 const REFERENCE_WINDOW_TOKENS: u64 = 200_000;
@@ -28,21 +27,25 @@ const REFERENCE_WINDOW_TOKENS: u64 = 200_000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Window {
     Disabled,   // 0：關閉自動壓縮
-    Default,    // auto：還原預設 50%
+    Default,    // auto：還原預設（整個窗口）
     Percent(u64),
     Tokens(u64),
 }
 
 /// `ommd autocompact [VALUE]` 進入點。`None`＝僅顯示目前值，不變更。
 pub(crate) fn run(value: Option<String>) {
-    if let Err(e) = run_with_path(&writable_settings_path(), value.as_deref()) {
-        eprintln!("{e}");
-        std::process::exit(2);
+    match run_with_path(&writable_settings_path(), value.as_deref()) {
+        Ok(text) => print!("{text}"),
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
     }
 }
 
 /// 以指定 settings 路徑執行（供測試使用；`value` 為 `None` 時僅顯示）。
-pub(crate) fn run_with_path(path: &Path, value: Option<&str>) -> Result<(), String> {
+/// 回傳要印給使用者的文字，由呼叫端決定輸出去處。
+pub(crate) fn run_with_path(path: &Path, value: Option<&str>) -> Result<String, String> {
     match value {
         None => show_window(path),
         Some(v) => set_window(path, v),
@@ -65,9 +68,12 @@ pub fn handle(input: &str, agent: &Arc<std::sync::Mutex<Agent>>) -> bool {
         _ => None,
     };
     let path = writable_settings_path();
-    if let Err(e) = run_with_path(&path, value.as_deref()) {
-        eprintln!("{e}");
-        return true;
+    match run_with_path(&path, value.as_deref()) {
+        Ok(text) => print!("{text}"),
+        Err(e) => {
+            eprintln!("{e}");
+            return true;
+        }
     }
     // 即時生效：覆寫 live agent 的 settings.context.autocompact，使本會話下一次
     // compaction 即採用新視窗（優先序：/autocompact ＞ flag ＞ env ＞ settings ＞ 預設）。
@@ -88,25 +94,28 @@ pub fn handle(input: &str, agent: &Arc<std::sync::Mutex<Agent>>) -> bool {
 }
 
 /// 顯示目前視窗（環境變數 > settings > 預設），不變更設定。
-fn show_window(path: &Path) -> Result<(), String> {
+/// 回傳要印給使用者的文字，由呼叫端決定輸出去處。
+fn show_window(path: &Path) -> Result<String, String> {
     let (window, source) = effective_window(path)?;
-    Ok(match window {
+    let mut out = String::new();
+    match window {
         Window::Disabled => {
-            println!(
+            writeln!(
+                out,
                 "自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請以 /autocompact 重新開啟，或以 /clear 開啟新對話；/clear 不保留對話內容）。"
-            );
+            )
+            .unwrap();
         }
         Window::Default => {
-            println!(
-                "/autocompact — 自動壓縮視窗：50%（約 {} tokens，200K 視窗；{source}）。",
-                DEFAULT_WINDOW_PCT * REFERENCE_WINDOW_TOKENS / 100
-            );
+            writeln!(out, "/autocompact — 自動壓縮視窗：auto（整個上下文窗口；{source}）。").unwrap();
         }
         Window::Percent(p) => {
-            println!(
+            writeln!(
+                out,
                 "/autocompact — 自動壓縮視窗：{p}%（約 {} tokens，200K 視窗；{source}）。",
                 REFERENCE_WINDOW_TOKENS * p / 100
-            );
+            )
+            .unwrap();
         }
         Window::Tokens(t) => {
             let pct = if REFERENCE_WINDOW_TOKENS > 0 {
@@ -114,11 +123,14 @@ fn show_window(path: &Path) -> Result<(), String> {
             } else {
                 0
             };
-            println!(
+            writeln!(
+                out,
                 "/autocompact — 自動壓縮視窗：{t} tokens（約 {pct}%，200K 視窗；{source}）。"
-            );
+            )
+            .unwrap();
         }
-    })
+    }
+    Ok(out)
 }
 
 /// 下次 compaction 的生效視窗：環境變數 > settings > 預設。
@@ -143,35 +155,42 @@ fn effective_window(path: &Path) -> Result<(Window, &'static str), String> {
             }
         }
     }
-    Ok((Window::Default, "預設 50%"))
+    Ok((Window::Default, "預設（整個窗口）"))
 }
 
 /// 設定視窗並寫回 settings 檔（即時指令：寫入即對下一次 compaction 生效，
 /// 不中斷進行中的回合）。
-fn set_window(path: &Path, value: &str) -> Result<(), String> {
+fn set_window(path: &Path, value: &str) -> Result<String, String> {
     let window = parse_window(value)?;
     let mut root = read_settings_object(path)?;
+    let mut out = String::new();
     match window {
         Window::Default => {
             root.remove("autoCompactWindow");
-            println!(
-                "自動壓縮視窗：已還原預設 50%（已移除 autoCompactWindow，新 session 以預設值生效）。"
-            );
+            writeln!(
+                out,
+                "自動壓縮視窗：已還原預設（整個上下文窗口；已移除 autoCompactWindow，新 session 以預設值生效）。"
+            )
+            .unwrap();
         }
         Window::Disabled => {
             root
                 .insert("autoCompactWindow".to_string(), Value::String("0".to_string()));
-            println!(
+            writeln!(
+                out,
                 "自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請以 /autocompact 重新開啟，或以 /clear 開啟新對話；/clear 不保留對話內容）。"
-            );
+            )
+            .unwrap();
         }
         Window::Percent(p) => {
             root
                 .insert("autoCompactWindow".to_string(), Value::String(format!("{p}%")));
-            println!(
+            writeln!(
+                out,
                 "自動壓縮視窗：{p}%（約 {} tokens，200K 視窗；已寫入 settings，下一次 compaction 生效）。",
                 REFERENCE_WINDOW_TOKENS * p / 100
-            );
+            )
+            .unwrap();
         }
         Window::Tokens(t) => {
             root
@@ -181,12 +200,15 @@ fn set_window(path: &Path, value: &str) -> Result<(), String> {
             } else {
                 0
             };
-            println!(
+            writeln!(
+                out,
                 "自動壓縮視窗：{t} tokens（約 {pct}%，200K 視窗；已寫入 settings，下一次 compaction 生效）。"
-            );
+            )
+            .unwrap();
         }
     }
-    write_settings_object(path, &root)
+    write_settings_object(path, &root)?;
+    Ok(out)
 }
 
 /// 寫回 settings 檔（保留其他鍵，建立缺失的母目錄）。

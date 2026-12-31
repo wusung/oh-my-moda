@@ -22,7 +22,7 @@ impl super::Tool for EnterPlanMode {
     }
 
     fn description(&self) -> String {
-        "Enter plan mode: allows model to explore and create plans without making changes".to_string()
+        "Enter plan mode: explore and create a plan without making changes. Use it only when the right approach is genuinely unclear. If the approach is clear, start the work. Do not use it for research or for reading code.".to_string()
     }
 
     /// 模式切換工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code；ExitPlanMode 維持既存 plan 審批流程）。
@@ -43,7 +43,7 @@ impl super::Tool for EnterPlanMode {
         self.plan_mode.set(PermissionMode::Plan);
         Ok(json!({
             "status": "plan_mode_entered",
-            "message": "Plan mode enabled. Read-only tools (Read/Glob/Grep) execute normally. Write tools (Write/Edit/Bash) are blocked — present your plan via ExitPlanMode for approval before making changes."
+            "message": "Plan mode enabled. Read-only tools and read-only Bash commands run normally. Write, Edit and other tools that can change state are blocked, except writes to this session's plan file and scratchpad directory. Other Bash commands follow the normal permission rules. Present your plan via ExitPlanMode for approval before making changes."
         }))
     }
 

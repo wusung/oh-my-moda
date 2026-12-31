@@ -9,7 +9,12 @@
 # 工作階段判斷（2026-12-09 審查 Q2）：moda／ommd-moda agent＝ANTHROPIC_BASE_URL 或 OMMD_BASE_URL 指向本機 litellm（與 lib-roles.sh is_agent_session 同義）。
 #   hook 載入本檔後第一件事就是 `hook_is_agent_session || exit 0`；非 agent 工作階段載入到這裡就返回（不設 PATH、不檢查 perl、不讀 stdin、不跑 fail-closed 外殼）。
 #   HOOK_LIB_FULL=1：一律完整載入（unexecuted-cmd-guard --audit 在非 agent 工作階段使用）。
-hook_is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ "${OMMD_BASE_URL:-}" = http://127.0.0.1:4000 ]; }
+# herdr workspace wD 內的 Claude 工作階段同樣算 agent（2026-12-31：token b 期間各分頁改用 Claude，直接 `claude --model …` 啟動時沒有上述標記，防護全部失效）；
+#   只有 coordinator pane（lib-roles.sh COORD_PANE）不受限。pane 重建換號時兩處一起改。wD 以外的工作階段不受影響。
+hook_is_agent_session() {
+  [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ "${OMMD_BASE_URL:-}" = http://127.0.0.1:4000 ] && return 0
+  [ "${HERDR_WORKSPACE_ID:-}" = wD ] && [ -n "${HERDR_PANE_ID:-}" ] && [ "${HERDR_PANE_ID:-}" != wD:p12 ]
+}
 hook_is_agent_session || [ -n "${HOOK_LIB_FULL:-}" ] || return 0
 PATH=/usr/bin:/bin:${OMMD_HOOK_BIN:-/home/ubuntu/.local/bin}
 export PATH

@@ -172,8 +172,13 @@ fn local_usage_commands_work_with_untrusted_endpoint() {
     for prompt in ["/usage", "/cost", "/stats", "/usage d", "/usage w", "/usage-credits"] {
         let r = sb.run(&["-p", prompt]);
         assert!(!r.stderr.contains("not sending your API key"), "{prompt}: {}", r.stderr);
+        let unavailable = r.stdout.contains("/usage-credits isn't available in this environment.");
+        assert_eq!(unavailable, prompt == "/usage-credits", "{prompt}: {}", r.stdout);
     }
-    let r = sb.run(&["-p", "/usage", "--output-format", "json"]); // 只有 text 格式在本機處理
+    let r = sb.run(&["-p", "/usage", "--output-format", "json"]); // 各種輸出格式都在本機處理（SA-318）
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert!(r.stdout.contains("\"type\":\"result\"") && !r.stderr.contains("not sending your API key"), "{}{}", r.stdout, r.stderr);
+    let r = sb.run(&["-p", "hello"]); // 對照：一般訊息仍被擋下
     assert_eq!(r.code, Some(1));
     assert!(r.stderr.contains("not sending your API key"), "{}", r.stderr);
 }

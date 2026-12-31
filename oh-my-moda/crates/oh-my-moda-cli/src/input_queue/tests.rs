@@ -148,3 +148,79 @@ fn shown_text_has_no_control_sequences() {
     s.feed(b"\x1b[200~a\x1b[2J\x07b\x1b]0;t\x07c\x1b[201~\n");
     assert_eq!(s.shown(), ["abc"]);
 }
+
+/// 由測試控制何時完成的檢查。
+mod checking {
+    use super::*;
+    use checks::Finished;
+    use tokio::runtime::Handle;
+    use tokio::sync::oneshot;
+
+    /// 為第 `at` 則加上檢查；送出訊息後通過，丟棄送出端則異常結束。
+    fn attach(s: &mut Session, at: usize) -> oneshot::Sender<()> {
+        let (tx, rx) = oneshot::channel();
+        let text = s.queue.items[at].text.clone();
+        s.queue.items[at].check = Some(Check::spawn(&Handle::current(), async move {
+            rx.await.unwrap();
+            Finished { result: Ok(UserMessage { text, contexts: Vec::new() }), notices: Vec::new() }
+        }));
+        tx
+    }
+
+    async fn settle(s: &Session, at: usize) {
+        while !s.queue.items[at].ready() {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    fn texts(items: Vec<Item>) -> Vec<String> {
+        items.into_iter().map(|i| i.text).collect()
+    }
+
+    #[tokio::test]
+    async fn mid_turn_stops_at_an_unfinished_check() {
+        let mut s = Session::default();
+        s.feed(b"m1\n").feed(b"/compact\n").feed(b"m2\n").feed(b"m3\n");
+        let done = attach(&mut s, 2);
+        assert_eq!(texts(s.queue.take_mid_turn()), ["m1"]);
+        assert_eq!(s.shown(), ["/compact", "m2", "m3"]);
+        done.send(()).unwrap();
+        settle(&s, 1).await;
+        assert_eq!(texts(s.queue.take_mid_turn()), ["m2", "m3"]);
+    }
+
+    #[tokio::test]
+    async fn a_batch_ends_before_an_unfinished_check() {
+        let mut s = Session::default();
+        s.feed(b"m1\n").feed(b"m2\n").feed(b"m3\n");
+        let (first, second) = (attach(&mut s, 0), attach(&mut s, 1));
+        first.send(()).unwrap();
+        settle(&s, 0).await;
+        assert_eq!(s.batch(), ["m1"]);
+        second.send(()).unwrap();
+        settle(&s, 0).await;
+        assert_eq!(s.batch(), ["m2"], "沒有檢查過的不與檢查過的合併");
+        assert_eq!(s.batch(), ["m3"]);
+    }
+
+    #[tokio::test]
+    async fn recalling_a_message_stops_its_check() {
+        let mut s = Session::default();
+        s.feed(b"m1\n");
+        let mut done = attach(&mut s, 0);
+        tokio::task::yield_now().await;
+        assert!(!done.is_closed(), "對照：檢查執行中");
+        s.feed(b"\x1b[A");
+        done.closed().await;
+        assert_eq!(s.input(), "m1");
+    }
+
+    #[tokio::test]
+    async fn a_check_that_dies_refuses_the_message() {
+        let mut s = Session::default();
+        s.feed(b"m1\n");
+        drop(attach(&mut s, 0));
+        settle(&s, 0).await;
+        assert!(s.queue.items[0].check.as_ref().unwrap().finish().result.is_err());
+    }
+}

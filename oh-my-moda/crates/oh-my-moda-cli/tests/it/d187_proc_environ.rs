@@ -257,9 +257,9 @@ fn known_limit_launching_shell_is_readable() {
 fn sandboxed_command_sees_neither() {
     let probe = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--unshare-pid", "true"];
     let runs = |name: &str, args: &[&str]| Command::new(name).args(args).output().is_ok_and(|o| o.status.success());
-    if !runs("bwrap", &probe) || !runs("socat", &["-V"]) {
-        assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "沒有可用的 bwrap 或 socat");
-        let _ = writeln!(std::io::stderr(), "SKIPPED（未驗證）sandboxed_command_sees_neither：沒有可用的 bwrap 或 socat");
+    if !runs("bwrap", &probe) {
+        assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "沒有可用的 bwrap");
+        let _ = writeln!(std::io::stderr(), "SKIPPED（未驗證）sandboxed_command_sees_neither：沒有可用的 bwrap");
         return;
     }
     let mut lab = Lab::new();

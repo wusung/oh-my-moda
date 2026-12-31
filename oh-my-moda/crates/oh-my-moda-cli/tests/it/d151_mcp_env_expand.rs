@@ -1,7 +1,7 @@
 //! D-151（REQ-299）：MCP 設定的 `${VAR}`、`${VAR:-default}` 展開、變數來源與寫入。
 #![cfg(unix)]
 
-use crate::d151_support::{http, stdio, Remote, Sandbox};
+use crate::d151_support::{http, initializes, stdio, Remote, Sandbox};
 use serde_json::{json, Map, Value};
 use crate::d151_support;
 
@@ -67,10 +67,14 @@ fn ac299_02_every_field_expands_but_names_do_not() {
     assert_eq!(env["${V1}"], "name", "env 鍵名不展開");
     assert!(!env.contains_key("one"));
     assert!(sb.started("b"));
-    let seen = remote.take();
-    assert_eq!(seen.len(), 1, "標頭名稱不得展開後送出：{seen:?}");
-    assert_eq!(seen[0].target, "/one");
-    assert_eq!(seen[0].header("x-v"), Some("<one>"));
+    let all = remote.take();
+    assert_eq!(initializes(&all).len(), 1, "標頭名稱不得展開後送出：{all:?}");
+    // 每一個請求（含 notifications/initialized）都要符合：路徑正確、標頭值已展開、沒有展開後的標頭名稱。
+    for req in &all {
+        assert_eq!(req.target, "/one", "{:?}", req);
+        assert_eq!(req.header("x-v"), Some("<one>"), "{:?}", req);
+        assert!(req.headers.iter().all(|(k, _)| k != "x-one"), "標頭名稱不得展開後送出：{:?}", req);
+    }
     assert_eq!(run.stdout.matches("健康檢查：可達").count(), 3, "{}", run.stdout);
 }
 
@@ -145,11 +149,11 @@ fn ac299_05_server_env_does_not_take_part() {
 /// `add`、`add-json`、`remove` 逐字保留原文，其他條目不被改寫。
 #[test]
 fn ac299_14_writes_keep_the_original_text() {
-    let sb = Sandbox::new().var("T", "tv");
+    let sb = Sandbox::new().var("T", "expanded-value-of-t");
     let ok = |args: &[&str]| {
         let run = sb.run(args);
         assert!(run.ok, "{args:?}：{}", run.all());
-        assert!(!run.all().contains("tv"), "{args:?} 印出展開後的值：{}", run.all());
+        assert!(!run.all().contains("expanded-value-of-t"), "{args:?} 印出展開後的值：{}", run.all());
     };
     ok(&["mcp", "add", "-s", "user", "--env", "K=${T}", "cmd", "--", "python3", "${T}", "${T:-d}"]);
     ok(&["mcp", "add", "-s", "user", "--transport", "http", "--header", "X-1: ${T:-d}", "web", "http://127.0.0.1:9/${T}"]);

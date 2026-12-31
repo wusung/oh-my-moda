@@ -177,6 +177,20 @@ backgrounded · 92e234e2
 - 系統通知：REQ-185。
 - 不要求另設全域 supervisor。每個工作階段一個行程即可，做法由 Lead 決定。
 
+# 會話中轉背景 `/background`（SA-422；sa 2027-01-01）
+
+依據：https://code.claude.com/docs/en/agent-view（From inside a session）、commands。實測 CC 2.1.358（隔離 HOME、loopback stub）：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-422/out/cc.txt`。ommd 現況：`/background` 在不支援清單（`crates/oh-my-moda-agent/src/slash_commands/registry/unsupported.rs:15`）。前置：D-120（常駐與接回）。
+
+- FR-036-21：互動會話輸入 `/background [prompt]`（別名 `/bg`）把目前對話轉為背景工作階段並結束前景行程（結束碼 0），輸出與 `--bg` 相同（`backgrounded · <id>` 加四行管理命令）。背景工作階段保留完整對話歷史。
+- FR-036-22：尚無任何對話時不轉，印 `Nothing to background yet. Send a message first.`，會話照常。
+- FR-036-23：帶 prompt 時，背景工作階段以該 prompt 開始一個回合（請求含先前歷史）。回合進行中執行時，回應在背景繼續〔文，未實測〕。名稱：有 prompt 取 prompt，否則取先前第一則訊息。
+- FR-036-24：`-p` 印 `/background isn't available in this environment.`，結束碼 0。agent view 停用（`CLAUDE_CODE_DISABLE_AGENT_VIEW=1`）時視為未知命令。
+- FR-036-25：沿用目前的模型、權限模式、effort、追加目錄與「不再詢問」授權〔文件對 `/fork` 明列；`/background` 未實測〕。編輯留在原工作目錄，不另開 worktree〔文〕。
+- AC-036-26：有一回合對話後 `/bg` → 前景結束碼 0、清單中出現該背景工作階段，`attach` 看得到先前訊息。對照：沒有任何訊息時 `/bg` → FR-036-22 訊息、不建立工作階段。
+- AC-036-27：`/bg SECOND` → 假端點收到同時含先前訊息與 `SECOND` 的請求。
+- AC-036-28：`ommd -p "/background"` → FR-036-24 訊息、不建立工作階段。
+- 範圍外：`←` 鍵轉背景、離開時的 `Background work is running` 對話框、`/fork`（複製而保留前景）。背景子代理在轉背景時的處置依 REQ-407，CC 未實測。
+
 # 非功能需求（NFR）
 
 - NFR-036-01：模型回應時間不影響 `--bg` 的返回時間；在受信任資料夾內 2 秒內返回。
@@ -269,3 +283,20 @@ CC 另有下列行為，ommd 尚未支援，需要時另立 REQ：`--exec`；編
 - 2026-12-22（SA，D-118、D-120）：D-118 部分改為 PM 已採用；新增 FR-036-10（子命令報錯）；新增「常駐與等待核准」FR-036-11～20、AC-036-13～25，取代 FR-036-06 的過渡規則。
 - 2026-12-22（SA，D-118）：PM 不核准子命令報錯；FR-036-10、AC-036-11 與相容性改為維持接受，並更正現況：子命令的錯誤與結束碼原本就有寫入記錄檔與紀錄。D-120 自訂值改為已核准。
 - 2026-12-22（SA，D-127）：FR-036-08 註明 `respawn --all` 只處理執行中的工作階段。
+- 2027-01-01：新增 SA-422 `/background`（FR-036-21～25、AC-036-26～28）（sa）。
+
+## `attach` 的權限模式（D-397；sa 2027-01-01，CC 2.1.358 實測）
+
+證據：`docs/architecture/D-397/`。背景工作階段以各模式啟動後 `attach`，footer 與寫檔行為皆為該工作階段的模式（`acceptEdits`、`plan`、`dontAsk`、`bypassPermissions`、`manual`、未指定時的 `auto`）。
+
+- 使用者層 `defaultMode: acceptEdits` 不覆蓋以 `plan` 啟動的工作階段。
+- `attach <id> --permission-mode acceptEdits` 不改變模式（仍為 `auto`）。
+- 附加中以 Shift+Tab 切換 → detach 再 `attach` 沿用切換後的模式。
+- `stop` 後 `attach` 喚醒、`respawn` 皆沿用原模式。
+
+- FR-036-26：`attach`（含行程已結束而以同一對話續接時）與 `respawn` 必須沿用該工作階段目前的權限模式（含附加中切換的結果）；`attach` 端的設定 `defaultMode` 與旗標不覆蓋。bypass 仍受 REQ-411 的同意檢查。
+- AC-036-29：`--bg --permission-mode plan` 結束後 `attach` → 模式為 plan、寫檔不直接執行。對照：以 `acceptEdits` 啟動 → 直接寫入。
+- AC-036-30：附加中切到 `manual` 後離開再 `attach` → `manual`。
+
+ommd 現況（讀碼，未執行）：`cli/src/commands/background/attach.rs:28-37` 以 `ommd --resume <對話>` 重開，只帶 safe-mode 與信任旗標，權限模式遺失。
+

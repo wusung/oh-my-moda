@@ -300,21 +300,20 @@ fn sa012_print_without_prompt_exits_2() {
 }
 
 #[test]
-fn sa012_output_format_requires_print() {
+fn sa012_output_format_without_print_is_ignored() {
     let (port, _reqs) = start_sse_mock(vec![]);
     let url = format!("http://127.0.0.1:{}", port);
     let (code, _stdout, stderr) = run(base_command("fmt-requires-print", &url)
+        .arg("--trust-workspace")
         .arg("--output-format")
         .arg("json"));
+    // SA-031：互動模式忽略這個旗標；此處 stdin 是 /dev/null，所以照一般情況回報沒有 prompt
     assert_eq!(code, 2);
-    assert!(
-        stderr.contains("--output-format requires --print"),
-        "stderr was: {stderr}"
-    );
+    assert!(stderr.contains("no prompt given") && !stderr.contains("--output-format"), "stderr was: {stderr}");
 }
 
 #[test]
-fn sa012_invalid_output_format_exits_2() {
+fn sa012_invalid_output_format_exits_1() {
     let (port, _reqs) = start_sse_mock(vec![]);
     let url = format!("http://127.0.0.1:{}", port);
     let (code, _stdout, stderr) = run(base_command("bad-format", &url)
@@ -322,7 +321,7 @@ fn sa012_invalid_output_format_exits_2() {
         .arg("hi")
         .arg("--output-format")
         .arg("yaml"));
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         stderr.contains("text") && stderr.contains("json") && stderr.contains("stream-json"),
         "stderr should list the valid values, was: {stderr}"
@@ -384,7 +383,9 @@ fn sa012_json_output_shape() {
     assert_eq!(v["usage"]["input_tokens"], 11);
     assert_eq!(v["usage"]["output_tokens"], 5);
     assert!(v["duration_ms"].as_u64().is_some());
-    assert_eq!(v["total_cost_usd"], 0.0);
+    // 沒有單價的模型以預設價估算：input 每 1M 為 4 美元，output 為 20 美元（SA-034）。
+    let cost = v["total_cost_usd"].as_f64().unwrap();
+    assert!((cost - (11.0 * 4.0 + 5.0 * 20.0) / 1e6).abs() < 1e-12, "{v}");
 }
 
 #[test]

@@ -15,6 +15,19 @@ from concurrent.futures import ThreadPoolExecutor
 SB, BINP = sys.argv[1:3]
 ROOT = os.path.join(os.path.abspath(SB), "d144-" + secrets.token_hex(3)); os.makedirs(ROOT)
 SOCK = ROOT + "/t.sock"; MODEL = "d144-m"
+# 例外／中斷／逾時也關掉本次私有 socket 的 tmux server（remain-on-exit 會讓它永久存活）
+import atexit, signal
+_QA_PID = os.getpid()
+def _qa_kill_tmux():
+    if os.getpid() == _QA_PID:
+        subprocess.run(["tmux", "-S", SOCK, "kill-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+atexit.register(_qa_kill_tmux)
+def _qa_on_signal(num, frame):
+    _qa_kill_tmux()
+    os._exit(128 + num)
+for _s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    if signal.getsignal(_s) != signal.SIG_IGN:
+        signal.signal(_s, _qa_on_signal)
 MENU = r"1\. Yes\s*\n\s*(?:❯\s*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊："Allow this action? [y/n]"）
 FAILS = []; SCEN = {}; REQS = {}; LOCK = threading.Lock(); TLOCK = threading.Lock()
 def one(s, n=600): return re.sub(r"\s+", " ", str(s)).strip()[:n]

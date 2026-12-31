@@ -1,0 +1,51 @@
+{
+ "model": "nim/nemotron-3-ultra-550b",
+ "requests": 5,
+ "rows": [
+  {
+   "case": "messages_user_red",
+   "path": "/v1/messages",
+   "status": 400,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"litellm.BadRequestError: Nvidia_nimException - Received multimodal data but multimodal processing is not enabled. Use --enable-multimodal flag to enable multimodal processing.\\n\\nLiteLLM: model group 'nim/nemotron-3-ultra-550b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_user_blue",
+   "path": "/v1/messages",
+   "status": 400,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"litellm.BadRequestError: Nvidia_nimException - Received multimodal data but multimodal processing is not enabled. Use --enable-multimodal flag to enable multimodal processing.\\n\\nLiteLLM: model group 'nim/nemotron-3-ultra-550b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_tool_result_blue",
+   "path": "/v1/messages",
+   "status": 400,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"litellm.BadRequestError: Nvidia_nimException - Received multimodal data but multimodal processing is not enabled. Use --enable-multimodal flag to enable multimodal processing.\\n\\nLiteLLM: model group 'nim/nemotron-3-ultra-550b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "chat_user_red",
+   "path": "/v1/chat/completions",
+   "status": 400,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"error\":{\"message\":\"litellm.BadRequestError: Nvidia_nimException - Received multimodal data but multimodal processing is not enabled. Use --enable-multimodal flag to enable multimodal processing.\\n\\nLiteLLM: model group 'nim/nemotron-3-ultra-550b' failed with the error above. No fallback was attempted.\",\"type\":\"Bad Request\",\"param\":null,\"code\":\"400\"}}"
+  },
+  {
+   "case": "messages_no_image",
+   "path": "/v1/messages",
+   "status": 200,
+   "expected": null,
+   "answer": "I cannot see any image attached to your message. Please provide an image for me to analyze.",
+   "correct": false,
+   "error": null
+  }
+ ]
+}

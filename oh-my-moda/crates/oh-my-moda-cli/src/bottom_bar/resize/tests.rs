@@ -4,7 +4,7 @@ use super::*;
 fn drawn_bar() -> Bar {
     let mut bar = Bar::new();
     bar.size = (100, 30);
-    bar.drawn = Some(Layout { rows: vec!["─".repeat(100); 6], caret: (2, 2) });
+    bar.drawn = Some(Layout { rows: vec!["─".repeat(100); 6], caret: (2, 2), asked: false });
     bar
 }
 

@@ -23,3 +23,15 @@ pub fn is_invisible(c: char) -> bool {
 pub fn is_hidden(c: char) -> bool {
     is_terminal_control(c) || is_invisible(c)
 }
+
+/// 把 [`is_hidden`] 的字元與換行、Tab 換成空白，並去掉頭尾空白（REQ-096 FR-096-02）。
+pub fn without_hidden(text: &str) -> String {
+    let shown: String = text
+        .chars()
+        .map(|c| if is_hidden(c) || c.is_control() { ' ' } else { c })
+        .collect();
+    shown.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests;

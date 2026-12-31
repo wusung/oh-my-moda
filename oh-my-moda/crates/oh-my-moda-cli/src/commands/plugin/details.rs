@@ -1,4 +1,5 @@
 use crate::*;
+use super::hook_notice;
 use super::state::{load_registry, InstalledPlugin};
 use oh_my_moda_config::printable::printable;
 
@@ -60,6 +61,7 @@ pub(crate) fn run(plugin: String) {
                     println!("      Script: {}", printable(&script_path.display().to_string()));
                 }
             }
+            hook_notice::print_details(&path_to_show);
         }
         Err(e) => {
             println!("✗ Failed to get details for plugin '{}': {}", printable(&plugin), printable(&e.to_string()));

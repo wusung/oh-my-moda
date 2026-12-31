@@ -10,6 +10,13 @@ tokio = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 libc = { workspace = true }
+# SA-359（REQ-319 第一批）：HTTP 傳輸的 client 與 TLS／代理政策
+oh-my-moda-model = { path = "../oh-my-moda-model" }
+reqwest = { workspace = true }
+chrono = { workspace = true }
+# D-087：WebSocket 傳輸。TLS 與代理由 reqwest 處理，這裡只用訊息框架與握手金鑰。
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+futures-util = "0.3"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }

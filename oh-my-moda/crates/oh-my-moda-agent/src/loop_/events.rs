@@ -18,7 +18,7 @@ pub(super) fn tool_result_message(tool_call_id: &str, content: String, is_error:
 
 impl AgenticLoop {
     /// Emit a raw event to the registered sink, if any (SA-012).
-    fn emit(&mut self, event: serde_json::Value) {
+    pub(super) fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
             sink(event);
         }
@@ -87,6 +87,7 @@ impl AgenticLoop {
         self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
     pub(super) fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
+        self.hook_stop = None; // 新的一批；上一批中途中止時可能留下（SA-346）
         self.record_assistant(&mcp_alias::rename_mcp_history_calls(messages, generation));
     }
     /// Append an entry to the session history file (if recording is enabled).

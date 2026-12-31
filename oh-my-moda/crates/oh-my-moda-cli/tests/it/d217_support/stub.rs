@@ -17,6 +17,8 @@ pub enum Reply {
     Stall(Vec<Value>),
     /// 送出這些 SSE 事件後直接斷線。
     Cut(Vec<Value>),
+    /// HTTP 400。
+    Refused,
 }
 
 #[derive(Default)]
@@ -63,6 +65,11 @@ impl Stub {
             Reply::Sse(content) => ("text/event-stream", encode(&whole(&content)), false),
             Reply::Stall(events) => ("text/event-stream", encode(&events), true),
             Reply::Cut(events) => ("text/event-stream", encode(&events), false),
+            Reply::Refused => {
+                let error = json!({"type": "error", "error": {"type": "invalid_request_error", "message": "stub refused"}});
+                let _ = write!(stream, "HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{error}");
+                return;
+            }
         };
         let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: {ctype}\r\nconnection: close\r\n\r\n{payload}");
         if stall {

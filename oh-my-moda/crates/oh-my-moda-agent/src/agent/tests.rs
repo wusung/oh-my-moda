@@ -8,16 +8,16 @@ use tempfile::TempDir;
 /// Isolate HOME so a developer's real ~/.claude/AGENTS.md never leaks into
 /// these tests (REQ-008 injection happens at Agent::new time). The `TempDir` is
 /// held by the caller until the test function ends, then auto-`remove_dir_all`s.
-static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn isolated_home() -> TempDir {
+pub(crate) fn isolated_home() -> TempDir {
     tempfile::Builder::new()
         .prefix("ommd-agent-test-home-")
         .tempdir()
         .expect("create isolated home")
 }
 
-fn set_home(dir: &std::path::Path) {
+pub(crate) fn set_home(dir: &std::path::Path) {
     // SAFETY: tests hold HOME_LOCK; the value is identical across calls.
     unsafe { std::env::set_var("HOME", dir) };
 }
@@ -75,7 +75,8 @@ async fn agent_run_sends_system_prompt_as_first_message() {
     let msgs = payload.as_array().expect("messages must be an array");
     assert_eq!(msgs[0]["role"], "system");
     let sys = msgs[0]["content"].as_str().unwrap();
-    assert!(sys.contains("You are running as agent type"));
+    // SA-035 FR-035-06／AC-035-20：主會話代理不加「You are running as agent type」前綴。
+    assert!(!sys.contains("You are running as agent type"));
     assert!(sys.contains("You only reply in uppercase"));
     assert_eq!(msgs[1]["role"], "user");
     assert_eq!(msgs[1]["content"], "Hello");
@@ -177,7 +178,7 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
     });
     agent.output_styles.set_selected(Some("Custom".to_string()));
 
-    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
+    let parts = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
     assert!(!parts.contains("You are ommd"), "keep-coding-instructions=false 時移除內建 SWE 指令");
     assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
 
@@ -190,7 +191,7 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
         force_for_plugin: false,
         source: OutputStyleSource::Project,
     });
-    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
+    let parts = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
     assert!(parts.contains("You are ommd"), "keep-coding-instructions=true 時保留內建 SWE 指令");
     assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
 }
@@ -243,7 +244,7 @@ async fn system_prompt_sent_to_model_contains_environment_block() {
         serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
     let sys = payload[0]["content"].as_str().expect("system content");
     assert_eq!(payload[0]["role"], "system");
-    let env_idx = sys.find("## Environment (REQ-238)").expect("環境段落缺失");
+    let env_idx = sys.find("## Environment").expect("環境段落缺失");
     let base_idx = sys.find("You are ommd").expect("base prompt 缺失");
     assert!(base_idx < env_idx, "環境段落必須位於 base prompt 之後");
     let cwd_line = sys.lines().find(|l| l.starts_with("- cwd: ")).expect("cwd 缺失");
@@ -258,7 +259,7 @@ async fn system_prompt_sent_to_model_contains_environment_block() {
 #[test]
 fn main_agent_system_prompt_without_subagent_suffix() {
     // D-085：主代理（default_agent_type 未設，回退 "default"）的 system prompt
-    // 不得附加 SUBAGENT_SUFFIX（"你是子代理…"）。
+    // 不得附加 SUBAGENT_SUFFIX（" You are a subagent…"）。
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _home = isolated_home();
     set_home(_home.path());
@@ -269,10 +270,10 @@ fn main_agent_system_prompt_without_subagent_suffix() {
         Arc::new(Settings::default()),
     );
     let parts = agent
-        .system_prompt_parts(&Scratchpad::default(), None)
+        .system_prompt_text(&Scratchpad::default(), None)
         .expect("主代理 system prompt 不得為空");
     assert!(
-        !parts.contains("你是子代理"),
+        !parts.contains("You are a subagent"),
         "主代理 system prompt 不得含子代理後綴：{parts}"
     );
 }
@@ -293,10 +294,10 @@ fn subagent_system_prompt_contains_subagent_suffix() {
     agent.is_subagent = true;
     agent.set_default_agent_type(Some("code-review".to_string()));
     let parts = agent
-        .system_prompt_parts(&Scratchpad::default(), None)
+        .system_prompt_text(&Scratchpad::default(), None)
         .expect("子代理 system prompt 不得為空");
     assert!(
-        parts.contains("你是子代理"),
+        parts.contains("You are a subagent"),
         "子代理 system prompt 應含子代理後綴：{parts}"
     );
     assert!(parts.contains("You are running as agent type 'code-review'"));
@@ -337,9 +338,9 @@ fn bare_clears_claude_md() {
     set_home(_home.path());
     let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
     let mut agent = Agent::new(model, Arc::new(Settings::default()));
-    agent.claude_md_content = Some("MARK-CLAUDEMD".to_string());
+    crate::agent::system_prompt_parts::write_claude_md(&agent.claude_md, Some("MARK-CLAUDEMD".to_string()));
     let agent = agent.with_bare(true);
-    assert!(agent.claude_md_content.is_none(), "裸模式應清空自動探索的 CLAUDE.md");
+    assert!(crate::agent::system_prompt_parts::read_claude_md(&agent.claude_md).is_none(), "裸模式應清空自動探索的 CLAUDE.md");
 }
 
 /// FR-021-10／AC-021-10：裸模式 Bash 拒絕 run_in_background。
@@ -360,10 +361,71 @@ fn bare_system_prompt_parts() {
     set_home(_home.path());
     let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
     let agent = Agent::new(model, Arc::new(Settings::default())).with_bare(true);
-    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
+    let parts = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
     assert!(parts.contains("You are ommd, an AI assistant running in the terminal."));
     assert!(parts.contains("CWD:"));
     assert!(parts.contains("Date:"));
     assert!(!parts.contains("scratchpad"), "裸模式不注入 scratchpad 說明段");
     assert!(!parts.contains("Output style"), "裸模式不注入輸出風格");
+}
+
+/// REQ-310 裁決 12：指示檔位於分段中間；有與沒有指示檔時，其餘位元組相同。
+#[test]
+fn claude_md_sits_between_before_and_after_segments() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    let without = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
+    crate::agent::system_prompt_parts::write_claude_md(&agent.claude_md, Some("MARK-SEG".to_string()));
+    let with = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
+    // 有指示檔：只多一個 "MARK-SEG" 元素（前後以 \n\n 分隔），其餘位元組與沒有指示檔時相同。
+    assert_eq!(with.replacen("MARK-SEG\n\n", "", 1), without, "指示檔之外的位元組必須相同");
+    assert!(with.contains("MARK-SEG"), "指示檔應出現在系統提示中");
+}
+
+/// REQ-310 FR-310-17／裁決 12：重新載入只換指示檔那一段；之後的新迴圈讀到共用儲存的新內容。
+/// 測試 HOME 不載入自動探索的指示檔，因此重新載入後指示檔為空。
+#[tokio::test]
+async fn reload_replaces_only_the_claude_md_segment() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    crate::agent::system_prompt_parts::write_claude_md(&agent.claude_md, Some("MARK-LOOP".to_string()));
+    let mut loop_ = agent.new_loop("sid-reload", &Scratchpad::default()).await;
+    assert!(loop_.system_prompt_text().unwrap().contains("MARK-LOOP"));
+    // 對照組：沒有重新載入時，內容不變。
+    assert!(loop_.system_prompt_text().unwrap().contains("MARK-LOOP"));
+    loop_.reload_claude_md();
+    assert!(!loop_.system_prompt_text().unwrap().contains("MARK-LOOP"), "重新載入後指示檔應換成磁碟內容");
+    assert_eq!(crate::agent::system_prompt_parts::read_claude_md(&agent.claude_md), None);
+    // 之後的回合（新迴圈）讀到共用儲存的新內容。
+    let next = agent.new_loop("sid-reload-2", &Scratchpad::default()).await;
+    assert!(!next.system_prompt_text().unwrap().contains("MARK-LOOP"));
+}
+
+/// SA-355 c-2b／c-2a 審查：子代理的 Agent（build_exec_agent）看得到父代理的「不再詢問」規則；對照組：父代理沒有規則。
+#[test]
+fn exec_agent_for_subagents_sees_the_parent_session_rules() {
+    struct Quiet;
+    #[async_trait::async_trait]
+    impl Model for Quiet {
+        async fn generate(&self, _: &str, _: Option<Vec<serde_json::Value>>) -> anyhow::Result<Generation> {
+            anyhow::bail!("unused")
+        }
+        async fn stream(&self, _: &str, _: Option<Vec<serde_json::Value>>) -> anyhow::Result<Pin<Box<dyn futures::Stream<Item = anyhow::Result<oh_my_moda_model::traits::GenerationChunk>> + Send>>> {
+            anyhow::bail!("unused")
+        }
+    }
+    let seen = |parent: &Agent| {
+        parent.build_exec_agent("general-purpose").session_rules.applied_to(&Settings::default())
+            .is_some_and(|s| s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.com)"))
+    };
+    let parent = Agent::new(Arc::new(Quiet), Arc::new(Settings::default()));
+    assert!(!seen(&parent), "對照組：沒有規則時子代理的 Agent 沒有規則");
+    parent.session_rules.add("WebFetch(domain:x.com)");
+    assert!(seen(&parent), "父代理的規則應在建出的子代理 Agent 看得到");
 }

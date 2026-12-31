@@ -3,15 +3,27 @@ use std::sync::{Arc, Mutex};
 use rand::Rng;
 use uuid::Uuid;
 use anyhow::{Result, Error};
-use oh_my_moda_config::settings::Settings;
+use crate::subagent::agent_hooks::AgentHooks;
+use crate::subagent::mcp_servers::AgentMcp;
+use crate::subagent::startup::Instructions;
+use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
 use std::fs::OpenOptions;
 use std::io::Write;
 
 mod active;
 pub(crate) mod builtin;
+pub mod agent_hooks;
 pub mod definitions;
+pub mod files;
+pub mod mcp_servers;
+pub(crate) mod mcp_run;
+pub(crate) mod agent_mode;
+pub(crate) mod preload;
+pub mod session_agent;
+pub mod startup;
 pub(crate) mod tool_filter;
+pub(crate) mod transcript;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
 /// Represents the isolation mode for a subagent.
@@ -39,7 +51,8 @@ pub struct AgentType {
     #[serde(default)]
     pub tools: Vec<String>,
     /// 由 `--agents` 定義的 `model`。子代理以此類型執行時使用此模型；
-    /// `None` 時沿用父 agent 模型（D-037）。仍須通過
+    /// `--agent` 作為主會話代理時，`--model` 優先於此欄位（OQ-3）。
+    /// `None` 時沿用父 agent／主會話模型。仍須通過
     /// availableModels／deniedModels（REQ-175 FR-175-11），不套用
     /// validate_args 的 sonnet／opus／haiku／fable 白名單。
     #[serde(default)]
@@ -47,6 +60,47 @@ pub struct AgentType {
     /// Default isolation mode for this agent type.
     #[serde(default)]
     pub default_isolation: Option<IsolationMode>,
+    /// `--agents` 定義的 `initialPrompt`：`--agent` 作為主會話代理時，
+    /// 作為第一個 user turn，前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）。
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
+    /// `--agents` 定義的 `disallowedTools`：`--agent` 作為主會話代理時，
+    /// 從預設工具清單移除這些工具。
+    #[serde(default)]
+    pub disallowed_tools: Option<Vec<String>>,
+    /// 代理檔（REQ-332）與 `--agents` 的 `effort`：解析驗證後保存，目前不套用到模型請求（AC-332-06 未達）。
+    /// `serde(skip)`：舊格式（陣列）以 serde 反序列化時忽略此欄，避免 `"effort": 5` 之類的值讓載入失敗。
+    #[serde(skip)]
+    pub effort: Option<String>,
+    /// 代理檔與 `--agents` 的 `maxTurns`：子代理的回合上限，與既有上限取較小者；不影響以 `--agent` 執行的主會話。
+    #[serde(skip)]
+    pub max_turns: Option<u32>,
+    /// 代理檔（REQ-332）與 `--agents` 的 `permissionMode`：解析驗證後保存，套用到子代理執行時的權限模式。
+    /// `bypassPermissions` 一律轉為 `None`（不可越過主會話）；無效值回 `None` 並警告（不影響載入）。
+    /// `#[serde(skip)]`：舊格式與不認得的值不讓載入失敗。
+    #[serde(skip)]
+    pub permission_mode: Option<PermissionMode>,
+    /// 代理檔（REQ-332）的 `skills`：子代理啟動前預先載入的技能全文。
+    /// `#[serde(skip)]`：`--agents` JSON 不收此欄，`subagent/files/parse.rs` 從 frontmatter 另行解析。
+    #[serde(skip)]
+    pub skills: Vec<String>,
+    /// 子代理載入哪些指示檔（REQ-332 FR-332-16）。
+    /// `#[serde(skip)]`：`--agents` JSON 不收此欄；`omitClaudeMd: true` → `ManagedOnly`，managed 目錄的代理 → `None`。
+    #[serde(skip)]
+    pub instructions: Instructions,
+    /// 內建代理標記（不參與反序列化）。內建代理作為主會話時只限制工具，
+    /// 不改系統提示與模型；以 `--agents` 覆寫同名內建代理時標記為否。
+    #[serde(skip)]
+    pub is_builtin: bool,
+    /// 由 repo 內的代理檔定義（專案層，含 `--add-dir`）；`model` 不能更換供應商（FR-323-09）。
+    #[serde(skip)]
+    pub from_repo: bool,
+    /// 代理定義的 `mcpServers`（FR-332-13、14）。
+    #[serde(skip)]
+    pub mcp: AgentMcp,
+    /// 代理定義的 `hooks`（SA-392：FR-332-20、21）。`Stop` 不會被保留。
+    #[serde(skip)]
+    pub hooks: AgentHooks,
 }
 
 /// Status of a subagent.

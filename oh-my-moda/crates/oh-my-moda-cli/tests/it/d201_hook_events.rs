@@ -31,11 +31,11 @@ fn unknown(path: &str, event: &str, n: usize) -> String {
 #[test]
 fn every_loaded_source_warns_with_its_path() {
     let env = Env::new();
-    let user = env.user(&hooks("UserPromptSubmit", 2));
-    let project = env.project(&hooks("PostToolUse", 1));
-    let local = env.put("work/.claude/settings.local.json", &hooks("PermissionRequest", 1));
-    let custom = env.put("custom.json", &hooks("SessionStart", 1));
-    let managed = env.put("managed.json", &hooks("PreCompact", 1));
+    let user = env.user(&hooks("Setup", 2));
+    let project = env.project(&hooks("Notification", 1));
+    let local = env.put("work/.claude/settings.local.json", &hooks("Notification", 1));
+    let custom = env.put("custom.json", &hooks("StopFailure", 1));
+    let managed = env.put("managed.json", &hooks("PostCompact", 1));
     let check = |args: &[&str], mut want: Vec<String>| {
         let got = print(&env, &[("OMMD_MANAGED_SETTINGS_FILE", &managed)], &[&["--settings", &custom], args].concat());
         want.sort();
@@ -43,13 +43,13 @@ fn every_loaded_source_warns_with_its_path() {
         assert!(!got.stderr.contains(MARK), "{}", got.stderr);
         assert_eq!(got.code, Some(0), "{}", got.stderr);
     };
-    let from_user = unsupported(&user, "UserPromptSubmit", 2);
-    let from_managed = unsupported(&managed, "PreCompact", 1);
-    let from_custom = unsupported(&custom, "SessionStart", 1);
+    let from_user = unsupported(&user, "Setup", 2);
+    let from_managed = unsupported(&managed, "PostCompact", 1);
+    let from_custom = unsupported(&custom, "StopFailure", 1);
     check(&[], vec![
         from_user.clone(),
-        unsupported(&project, "PostToolUse", 1),
-        unsupported(&local, "PermissionRequest", 1),
+        unsupported(&project, "Notification", 1),
+        unsupported(&local, "Notification", 1),
         from_custom.clone(),
         from_managed.clone(),
     ]);
@@ -66,7 +66,7 @@ fn print_output_and_exit_code_are_unchanged() {
             env.user(settings);
             print(&env, &[], &["--output-format", format, "--verbose"])
         };
-        let (plain, warned) = (run(&json!({})), run(&hooks("UserPromptSubmit", 1)));
+        let (plain, warned) = (run(&json!({})), run(&hooks("Notification", 1)));
         assert!(plain.warnings().is_empty(), "{format}: {}", plain.stderr);
         assert_eq!(warned.warnings().len(), 1, "{format}: {}", warned.stderr);
         assert_eq!((plain.code, warned.code), (Some(0), Some(0)), "{format}");
@@ -85,13 +85,14 @@ fn print_output_and_exit_code_are_unchanged() {
 #[test]
 fn interactive_mode_shows_each_warning_once() {
     let env = Env::new();
-    let user = env.user(&hooks("UserPromptSubmit", 1));
+    let user = env.user(&hooks("Notification", 1));
     let plugin = plugin(&env, "d201-plugin", &hooks("PreToolUse", 1), None);
     let args = ["--permission-mode", "bypassPermissions", "--plugin-dir", &plugin];
     let screen = env.interactive(&args, &[("go", "reply-2"), ("again", "reply-3"), ("more", "reply-4")]);
-    for line in [unsupported(&user, "UserPromptSubmit", 1), plugin_warning("d201-plugin", 1)] {
-        assert_eq!(screen.matches(&line).count(), 1, "{line}\n{screen}");
-    }
+    // 外掛 PreToolUse 會執行（SA-348 裁決 7），不再有外掛的 D-201 警告。
+    let line = unsupported(&user, "Notification", 1);
+    assert_eq!(screen.matches(&line).count(), 1, "{line}\n{screen}");
+    assert!(!screen.contains("ommd does not run plugin hooks"), "{screen}");
 }
 
 /// M3：拼錯、只有大小寫不同、含控制字元與過長的名稱。
@@ -122,8 +123,8 @@ fn unknown_names_are_reported_safely() {
 #[test]
 fn supported_or_empty_events_do_not_warn() {
     let env = Env::new();
-    let mut settings = json!({"hooks": {"UserPromptSubmit": [], "Typo": [{"matcher": "x", "hooks": []}]}});
-    for event in ["PreToolUse", "Stop", "Interrupt"] {
+    let mut settings = json!({"hooks": {"Notification": [], "Typo": [{"matcher": "x", "hooks": []}]}});
+    for event in ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] {
         settings["hooks"][event] = json!([{"hooks": [{"type": "command", "command": "true"}]}]);
     }
     env.user(&settings);
@@ -136,16 +137,16 @@ fn supported_or_empty_events_do_not_warn() {
 fn unsupported_event_is_not_also_reported_by_type() {
     let env = Env::new();
     let handlers = json!([{"type": "prompt", "prompt": "x"}, {"type": "command", "command": "x"}]);
-    let user = env.user(&json!({"hooks": {"PostToolUse": [{"hooks": handlers}, {"hooks": handlers}]}}));
-    assert_eq!(print(&env, &[], &[]).warnings(), [unsupported(&user, "PostToolUse", 4)]);
+    let user = env.user(&json!({"hooks": {"Notification": [{"hooks": handlers}, {"hooks": handlers}]}}));
+    assert_eq!(print(&env, &[], &[]).warnings(), [unsupported(&user, "Notification", 4)]);
 }
 
 /// M4：同檔的 PreToolUse hook 與 `permissions.deny` 照常擋下工具。
 #[test]
 fn supported_event_and_permissions_in_the_same_file_still_apply() {
     let env = Env::new();
-    let mut settings = hooks("UserPromptSubmit", 1);
-    settings["hooks"]["Typo"] = settings["hooks"]["UserPromptSubmit"].clone();
+    let mut settings = hooks("Notification", 1);
+    settings["hooks"]["Typo"] = settings["hooks"]["Notification"].clone();
     settings["hooks"]["PreToolUse"] = json!([{"matcher": "Bash", "hooks": [{"command": "echo no >&2; exit 2"}]}]);
     env.user(&settings);
     let got = print(&env, &[], &[]);
@@ -153,15 +154,11 @@ fn supported_event_and_permissions_in_the_same_file_still_apply() {
     assert!(!got.ran, "PreToolUse 要擋下：{}", got.stderr);
 
     let env = Env::new();
-    let mut settings = hooks("UserPromptSubmit", 1);
+    let mut settings = hooks("Notification", 1);
     settings["permissions"] = json!({"deny": ["Bash(touch *)"]});
     env.user(&settings);
     let got = print(&env, &[], &[]);
     assert!(got.warnings().len() == 1 && !got.ran, "deny 要生效：{}", got.stderr);
-}
-
-fn plugin_warning(name: &str, n: usize) -> String {
-    format!("Warning: plugin \"{name}\": ommd does not run plugin hooks; its hooks will not run ({n} hook(s)).")
 }
 
 /// 建立含一個技能的外掛；`hooks_json` 為 null 時沒有 hooks 檔，`manifest_hooks` 寫入 manifest。
@@ -183,9 +180,10 @@ fn plugin(env: &Env, name: &str, hooks_json: &Value, manifest_hooks: Option<Valu
     root.to_str().unwrap().to_string()
 }
 
-/// A7：外掛的 hook 不會執行，`--plugin-dir` 與已安裝的外掛都警告一次並列出名稱。
+/// A7（SA-348 裁決 7）：外掛 hook 會執行，不再有「不執行」的 D-201 警告；`--plugin-dir` 外掛的 PreToolUse
+/// exit 2 擋下模型要求的 Bash（標記檔不存在）。已安裝外掛的 PreToolUse 也會擋下，因此不會有任何警告行。
 #[test]
-fn plugin_hooks_warn_once_and_do_not_run() {
+fn d201_plugin_hooks_run_without_warning() {
     let env = Env::new();
     let block = json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "exit 2"}]}]}});
     let inline = json!({"Stop": [{"hooks": [{"type": "command", "command": "x"}]}]});
@@ -200,8 +198,8 @@ fn plugin_hooks_warn_once_and_do_not_run() {
     env.put("home/.ommd/plugins/registry.json", &registry);
 
     let got = print(&env, &[], &["--plugin-dir", &explicit]);
-    assert_eq!(got.warnings(), [plugin_warning("d201-explicit", 2), plugin_warning("d201-installed", 1)], "{}", got.stderr);
-    assert!(got.ran && got.code == Some(0), "{}", got.stderr);
+    assert!(got.warnings().is_empty(), "{}", got.stderr);
+    assert!(!got.ran && got.code == Some(0), "外掛 PreToolUse 應擋下 Bash：{}", got.stderr);
     assert!(!got.stdout.contains("will not run"), "{}", got.stdout);
 
     let got = print(&env, &[], &["--safe-mode"]);
@@ -219,5 +217,9 @@ fn hooks_command_lists_supported_events() {
         .take_while(|l| !l.is_empty())
         .map(|l| l.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(names, ["Interrupt", "PreToolUse", "Stop"], "{text}");
+    assert_eq!(
+        names,
+        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "SessionEnd", "SessionStart", "Stop", "SubagentStop", "UserPromptSubmit"],
+        "{text}"
+    );
 }

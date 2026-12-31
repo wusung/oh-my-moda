@@ -96,3 +96,26 @@ fn tools_and_hooks_see_the_new_session_id() {
     assert_eq!(env.tool_ids(), [OLD_ID, new_id.as_str()]);
     assert_eq!(env.hook_ids(), [OLD_ID, new_id.as_str()]);
 }
+
+/// C：`/clear` 後的新會話紀錄含代理。
+#[test]
+fn clear_new_session_carries_agent() {
+    let env = Env::new();
+    let agents = r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#;
+    let mut pty = env.start(&["--session-id", OLD_ID, "--agents", agents, "--agent", "reviewer"]);
+    pty.turn("hello");
+    pty.clear("/clear");
+    let new_id = env.other_session(&[OLD_ID]);
+    let record = env.read(&format!("{new_id}.json"));
+    let record_value: serde_json::Value = serde_json::from_str(&record).expect("session record must be valid JSON");
+    assert_eq!(
+        record_value["agent"].as_str(),
+        Some("reviewer"),
+        "new session after /clear should carry agent: {record_value:?}"
+    );
+    assert_eq!(
+        record_value["agent_model"].as_str(),
+        Some("claude-opus-5"),
+        "new session after /clear should carry agent_model: {record_value:?}"
+    );
+}

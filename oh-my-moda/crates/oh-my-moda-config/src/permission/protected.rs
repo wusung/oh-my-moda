@@ -1,7 +1,7 @@
 //! 寫入受保護路徑與刪除關鍵路徑的判定（D-135；REQ-289 FR-289-05 c、d、f，REQ-153 FR-153-26）。
 //!
 //! [`check`] 只回答「這次呼叫會碰到什麼」，不含權限模式；各模式如何處理由呼叫端決定
-//! （目前是 [`decision`]，供 Manual、AcceptEdits、DontAsk 使用）。每次都依檔案系統現況判定。
+//! （[`decision`]；auto 模式見 `auto_scope`）。每次都依檔案系統現況判定。
 //!
 //! - `names`：清單與名稱比對；`session`：例外與額外保護的路徑。
 //! - `check`：單一路徑；`expand`：大括號、`~`、萬用字元。
@@ -56,15 +56,20 @@ pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, ses
     let text = |keys: &[&str]| keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str));
     match tool_name.to_ascii_lowercase().as_str() {
         "write" | "edit" => checker.edit(text(&["path", "file_path"])?),
-        "notebookedit" => checker.edit(text(&["notebook_path", "path", "file_path"])?),
+        "notebookedit" => checker.edit(text(&["notebook_path"])?),
         "bash" => command::check(text(&["command"])?, &checker),
         _ => None,
     }
 }
 
 /// 不能由 allow 規則核准的呼叫在 Manual、AcceptEdits、DontAsk 的結果；其他模式與其他呼叫回
-/// `None`，照原流程。[`ToolClass::AlwaysAsk`] 在 Plan、BypassPermissions 也要詢問，auto 模式送分類器。
+/// `None`，照原流程。Auto 模式由 `auto_scope::decision` 處理（D-133）。Plan 對 Guarded 命中
+/// 回 Prompt；BypassPermissions 對 ProtectedWrite 回 None（原流程放行）、對 CriticalRemoval 回
+/// Prompt。[`ToolClass::AlwaysAsk`] 在 Plan、BypassPermissions 也要詢問。
 pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
+    if mode == PermissionMode::Auto {
+        return super::auto_scope::decision(class);
+    }
     let hit = match class {
         ToolClass::Guarded { hit, .. } => hit,
         ToolClass::AlwaysAsk(what) => {
@@ -79,13 +84,19 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
     let reason = match hit {
         Hit::ProtectedWrite(p) => format!("writes to protected path {}; allow rules cannot approve this", p.display()),
         Hit::CriticalRemoval(p) => format!("removes critical path {}; allow rules cannot approve this", p.display()),
-        // 照一般規則判定，與沒有命中時相同
         Hit::UnknownRemoval(_) => return None,
     };
     match mode {
         PermissionMode::DontAsk => Some(Decision::Deny { reason: format!("permission denied: DontAsk mode: {reason}") }),
-        PermissionMode::Manual | PermissionMode::Accept | PermissionMode::AcceptEdits => Some(Decision::Prompt { reason }),
-        PermissionMode::Plan | PermissionMode::Auto | PermissionMode::BypassPermissions => None,
+        PermissionMode::Manual | PermissionMode::Accept | PermissionMode::AcceptEdits | PermissionMode::Plan => {
+            Some(Decision::Prompt { reason })
+        }
+        PermissionMode::BypassPermissions => match hit {
+            Hit::ProtectedWrite(_) => None,
+            Hit::CriticalRemoval(_) => Some(Decision::Prompt { reason }),
+            Hit::UnknownRemoval(_) => None,
+        },
+        PermissionMode::Auto => None,
     }
 }
 

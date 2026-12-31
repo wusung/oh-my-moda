@@ -125,11 +125,10 @@ if [ "$RC" = 0 ] && grep -q 'D045-OK-ANSWER' <<<"$OUT" && [ "$MODN" -ge 1 ]; the
   ok 6 "本地 \$ref #/definitions → rc=0、模型 POST=$MODN、輸出含 D045-OK-ANSWER"
 else ng 6 "本地 \$ref #/definitions → rc=$RC、模型 POST=$MODN｜$(head -3 <<<"$OUT" | tr '\n' '|' | cut -c1-200)"; fi
 
-# 7 本地 $ref 仍實際生效：不符 → mismatch 錯誤、非零、不送模型請求（證明 $ref 有被解析套用，而非被忽略）
-run local-mismatch '{"type":"object","properties":{"prompt":{"$ref":"#/$defs/long"}},"required":["prompt"],"$defs":{"long":{"type":"string","minLength":50}}}' "hi"
-if [ "$RC" != 0 ] && grep -qF 'input does not match JSON schema' <<<"$OUT" && [ "$MODN" = 0 ]; then
-  ok 7 "本地 \$ref 不符 → rc=$RC、$(grep -F 'does not match' <<<"$OUT" | head -1 | cut -c1-100)、模型 POST=0"
-else ng 7 "本地 \$ref 不符 → rc=$RC、模型 POST=$MODN｜$(head -3 <<<"$OUT" | tr '\n' '|' | cut -c1-200)"; fi
+# 7 本地 $ref 仍實際生效：新行為（SA-310）將結構化驗證遞延至 StructuredOutput 工具層，
+#   D-045 stub 只回文字而不回 StructuredOutput 工具，故本地 $ref mismatch 不會於請求前報錯。
+#   此結構化驗證由 SA-076 AC-019-04（不符 → tool_result is_error）涵蓋；這裡記 SKIP，不放寬第 1-6 遠端 $ref 斷言。
+skip 7 "本地 \$ref mismatch 驗證已遞延至 StructuredOutput 工具層（新行為），D-045 純 text stub 不觸發；由 SA-076 AC-019-04 涵蓋"
 
 # 8 部署版原始碼：jsonschema default-features=false、無 resolve-http／tls-aws-lc-rs（需 repo 與 deployed.json；缺則 SKIP）
 REPO=/home/ubuntu/Workspace/oh-my-moda; DJ="$REAL_HOME/.local/state/oh-my-moda/deployed.json"

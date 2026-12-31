@@ -1,4 +1,5 @@
 use crate::*;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 use self::state::{apply_plugin_redirects, load_registry, save_registry};
 
 mod install;
@@ -13,6 +14,7 @@ mod init;
 mod new;
 mod marketplace;
 mod prune;
+pub(crate) mod hook_notice;
 pub(crate) mod state;
 mod unsupported;
 
@@ -32,19 +34,24 @@ fn run_without_loading(plugin_cmd: PluginCommands) -> Option<PluginCommands> {
 }
 
 /// 建立 plugin 命令的 Agent：設定權限模式、建立模型並註冊工具（含 MCP 個別工具）。
-async fn build_plugin_agent(mut settings: Settings, mcp_config: &McpConfig, args: &Args) -> Agent {
+async fn build_plugin_agent(
+    mut settings: Settings,
+    mcp_config: &McpConfig,
+    mcp_refusals: &McpRefusals,
+    args: &Args,
+) -> Agent {
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
     crate::tools::apply_tool_selection(&mut settings, args); // SA-017：工具清單只在此決定一次
     let settings = Arc::new(settings);
-    let model = Arc::new(model_access::moda(&settings));
+    let model = model_access::moda_session(&*settings);
     let mut agent = Agent::new(model, settings.clone());
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, args.strict_mcp_config, args.restricted).await;
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, args.strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: None }).await;
     agent
 }
 
-pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: McpConfig) {
+pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: McpConfig, mcp_refusals: McpRefusals) {
     // Handle /plugin command
     let _project = match args.project.take() {
         Some(p) => {
@@ -78,7 +85,7 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     if let PluginCommands::Update { plugin, force } = plugin_cmd {
         return update::run(plugin, force).await; // 只看安裝紀錄，不需要 Agent（D-263）
     }
-    let mut agent = build_plugin_agent(settings, &mcp_config, &args).await;
+    let mut agent = build_plugin_agent(settings, &mcp_config, &mcp_refusals, &args).await;
 
     // Handle plugin subcommands
     match plugin_cmd {

@@ -6,11 +6,15 @@ use std::path::{Component, Path, PathBuf};
 use super::{AccessKind, Roots};
 use crate::permission_rules::RuleList;
 
+mod exceptions;
+
 /// 規則從哪裡算起。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Anchor {
     /// 會話起始目錄；deny、ask 另含附加目錄。
     Roots,
+    /// `/路徑`：規則來源的起點（FR-298-08），不含附加目錄；由呼叫端放在 `Roots::start`。
+    Source,
     /// `//路徑`。
     Filesystem,
     /// `~/路徑`。
@@ -71,6 +75,15 @@ impl PathPattern {
         })
     }
 
+    pub(super) fn anchor(&self) -> Anchor {
+        self.anchor
+    }
+
+    /// 同一段路徑改從檔案系統根目錄算起；只用於單一斜線的規則。
+    pub(super) fn as_absolute(&self) -> Self {
+        Self { anchor: Anchor::Filesystem, ..self.clone() }
+    }
+
     /// 比對結果與起點無關（`//` 規則）。
     pub(super) fn ignores_roots(&self) -> bool {
         self.anchor == Anchor::Filesystem
@@ -81,6 +94,7 @@ impl PathPattern {
         let fixed: PathBuf = self.segments.iter().map_while(literal).collect();
         let bases = match self.anchor {
             Anchor::Roots => Vec::new(),
+            Anchor::Source => roots.iter().map(|r| r.start.as_path()).collect(),
             Anchor::Filesystem => vec![Path::new("/")],
             Anchor::Home => roots.iter().filter_map(|r| r.home.as_deref()).collect(),
         };
@@ -95,12 +109,12 @@ impl PathPattern {
         Self { anchor: Anchor::Filesystem, segments, any_depth: false, single_dir: false, dir_only: self.dir_only }
     }
 
-    /// `path`（正規化的絕對路徑）或它的任一上層目錄符合規則。
-    pub(super) fn matches(&self, path: &Path, roots: &Roots, list: RuleList, kind: AccessKind) -> bool {
+    #[cfg(test)]
+    fn matches(&self, path: &Path, roots: &Roots, list: RuleList, kind: AccessKind) -> bool {
         self.matches_split(&names(path), roots, list, kind)
     }
 
-    /// 同上；`names` 是該路徑的各層名稱，同一個檔案比對多條規則時只切一次。
+    /// 路徑（正規化的絕對路徑，`names` 為其各層名稱）或它的任一上層目錄符合規則。
     pub(super) fn matches_split(&self, names: &[Cow<str>], roots: &Roots, list: RuleList, kind: AccessKind) -> bool {
         let strict = list != RuleList::Allow;
         if self.segments.is_empty() && !strict {
@@ -109,19 +123,11 @@ impl PathPattern {
         // 目錄本身：搜尋的目標算在內；allow 的寫入、讀取則不把 `src/**` 當成可動 `src` 這個檔。
         let include_dir = strict || kind == AccessKind::Search;
         let floating = self.any_depth || (self.single_dir && strict);
-        let under = |root: &Path| {
-            let mut rest = names;
-            for name in normal(root) {
-                match rest.split_first() {
-                    Some((first, tail)) if name == *first || (strict && fold(&name) == fold(first)) => rest = tail,
-                    _ => return false,
-                }
-            }
-            self.matches_names(rest, floating, include_dir)
-        };
+        let under = |root: &Path| below(names, root, strict).is_some_and(|rest| self.matches_names(rest, floating, include_dir));
         match self.anchor {
             Anchor::Filesystem => self.matches_names(names, false, include_dir),
             Anchor::Home => roots.home.as_deref().is_some_and(under),
+            Anchor::Source => under(&roots.start),
             Anchor::Roots => under(&roots.start) || (strict && roots.extra.iter().any(|r| under(r))),
         }
     }
@@ -151,17 +157,32 @@ impl PathPattern {
         match self.anchor {
             Anchor::Filesystem => from(Path::new("/")),
             Anchor::Home => roots.home.as_deref().is_some_and(from),
+            Anchor::Source => from(&roots.start),
             Anchor::Roots => from(&roots.start) || roots.extra.iter().any(|r| from(r)),
         }
     }
 
-    /// 逐段推進：`at[j]` 表示目前的段落可停在第 j 層。
+    /// `names` 是相對於起點的各層名稱（規則檔的 `paths`，REQ-182）。
+    pub(super) fn matches_relative(&self, names: &[Cow<str>], is_dir: bool) -> bool {
+        self.matches_names(names, self.any_depth, is_dir)
+    }
+
     fn matches_names(&self, names: &[Cow<str>], floating: bool, include_dir: bool) -> bool {
+        let n = names.len();
+        let Some(at) = self.reach(names, floating) else { return false };
+        // 停在最後一層＝就是該路徑；停在更早＝路徑在符合的目錄之下。
+        // 結尾 `**` 時，最後一層也要扣掉「零層」的情況，改看更早的位置。
+        let dir_form = self.dir_only || self.segments.last() == Some(&Segment::AnyDirs);
+        at[..n].contains(&true) || (at[n] && (include_dir || !dir_form))
+    }
+
+    /// 逐段推進，回傳整條規則可停在哪幾層（`at[j]` 為第 j 層）；都不行時回 `None`。
+    fn reach(&self, names: &[Cow<str>], floating: bool) -> Option<Vec<bool>> {
         let n = names.len();
         // 固定起點的規則多半在第一層就不符合，不必配置
         if let (false, Some(Segment::Name(first))) = (floating, self.segments.first()) {
             if !names.first().is_some_and(|n| name_matches(first, n)) {
-                return false;
+                return None;
             }
         }
         let mut at = vec![floating; n + 1];
@@ -180,15 +201,24 @@ impl PathPattern {
                 }
             }
             if !next.contains(&true) {
-                return false;
+                return None;
             }
             at = next;
         }
-        // 停在最後一層＝就是該路徑；停在更早＝路徑在符合的目錄之下。
-        // 結尾 `**` 時，最後一層也要扣掉「零層」的情況，改看更早的位置。
-        let dir_form = self.dir_only || self.segments.last() == Some(&Segment::AnyDirs);
-        at[..n].contains(&true) || (at[n] && (include_dir || !dir_form))
+        Some(at)
     }
+}
+
+/// 路徑在 `root` 之下時，扣掉 `root` 後剩下的各層；`any_case` 為不分大小寫。
+fn below<'a, 'b>(names: &'a [Cow<'b, str>], root: &Path, any_case: bool) -> Option<&'a [Cow<'b, str>]> {
+    let mut rest = names;
+    for name in normal(root) {
+        match rest.split_first() {
+            Some((first, tail)) if name == *first || (any_case && fold(&name) == fold(first)) => rest = tail,
+            _ => return None,
+        }
+    }
+    Some(rest)
 }
 
 /// 不含萬用字元的一層名稱。

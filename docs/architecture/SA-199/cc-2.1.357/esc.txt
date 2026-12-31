@@ -1,0 +1,64 @@
+情境 esc，Claude Code 2.1.357
+REQUEST MAIN n=2
+--- 畫面：空白時雙 Esc（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ say one
+● done say one
+✻ Crunched for 0s · done 3:29 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the code and/or conversation to the point before…
+    say one
+    No code changes
+  ❯ (current)
+  ↑/↓ to navigate · enter to continue · esc to cancel
+--- 畫面：有文字按一次（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ say one
+● done say one
+✻ Crunched for 0s · done 3:29 PM
+                                                                                                              esc again to clear
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ draft text
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+--- 畫面：有文字按兩次（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ say one
+● done say one
+✻ Crunched for 0s · done 3:29 PM
+                            tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents
+--- 畫面：按上（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ say one
+● done say one
+✻ Crunched for 0s · done 3:29 PM
+                            tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+─── History 2/2 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ draft text
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+--- 畫面：兩次 Esc 相隔 1.8 秒（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ say one
+● done say one
+✻ Crunched for 0s · done 3:29 PM
+                                                                                                    ctrl+y to paste deleted text
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
