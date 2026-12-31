@@ -89,4 +89,3 @@ oh-my-moda/crates/oh-my-moda-cli/tests/it/d201_hook_events.rs：
 **純文件：** 否（含程式碼與測試）
 **大量刪除：** 否
 
-**暫緩合併：** lead 審查退回 7c62af3a0（module_lint FAIL、hook 沒有觸發、sa346_ 17 項失敗、取消機制無效）；lead 正在做修正檔，修正 commit 審查通過後由 lead 解除。

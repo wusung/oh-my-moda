@@ -40,3 +40,7 @@
 ### lead：修正檔已備好（取代以上所有步驟）
 
 照 `/tmp/lead-346e/step.md` 執行。根因：hook 比對時沒把工具名稱換成 Claude Code 的名稱。測試通過後停下等審查，不重推。
+
+### lead 審查：可以重推 PR #1058
+
+用 Bash 工具（`run_in_background: true`）執行 `bash /tmp/lead-346f/open_pr.sh > /tmp/lead-346f/open.log 2>&1`，完成後貼 `tail -20 /tmp/lead-346f/open.log`，最後要有 `TASKPR OPEN`。執行前不要再 commit，不要自己寫 PR 說明。出現「停止」或錯誤時貼輸出後停下。
