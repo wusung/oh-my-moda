@@ -715,3 +715,28 @@ Linux。拋棄式 `HOME`／專案（`/tmp`），loopback stub。本機 AppArmor 
 
 **對 ommd（讀碼，未實測 ommd 行為）：** user 範圍 MCP 伺服器來自 `~/.claude.json`、舊檔 `~/.claude/mcp.json`（無前導點），local 範圍在 `~/.ommd.json`（`commands/mcp/config.rs`）。照 CC 的意圖，這三個檔在任何 `allowWrite` 下都應唯讀（含原本不存在）。shell 啟動檔是否比 CC 嚴一併保護，待 pm。
 
+# CC 2.1.358 補測：allowWrite 明列指示路徑與 `keybindings.json`（sa 2027-01-01，`docs/architecture/SA-073-allowwrite/`）
+
+隔離 HOME、本機 stub。「對照」是同一次列入 allowWrite 的一般目錄 `~/other`。
+
+| allowWrite | 目標原本存在 | 目標原本不存在 |
+|---|---|---|
+| 無 | 全部拒絕 | 全部拒絕 |
+| 明列 `~/.claude/skills`、`~/.claude/agents`、`~/.claude/CLAUDE.md`、`~/other` | 三處的改寫與新增**全部拒絕**；對照可寫 | 全部拒絕；對照也拒絕（不存在的 allowWrite 路徑本身不生效，此列不能單獨證明是保護所致） |
+| `~/.claude`、`~/other` | 三處全部拒絕；對照可寫 | 全部拒絕，建不出來 |
+| `~/` | 三處全部拒絕；對照可寫 | 全部拒絕，建不出來；對照可建 |
+
+結論：CC 對這三處的保護不因 allowWrite 明列而解除，原本不存在時也不能建立；主機端執行後沒有出現這些檔案。
+
+`keybindings.json`：
+
+| 內容 | 按鍵行為 | `/keybindings` | `/status` |
+|---|---|---|---|
+| 檔案不存在 | 預設 | 寫入範本後開啟 | 無警告 |
+| `{}` | 預設（同上） | 只開啟，不寫範本 | 警告 `keybindings.json must have a "bindings" array · Use format: { "bindings": [ ... ] }` |
+| `{"bindings":[]}` | 預設 | 只開啟 | 無警告 |
+| `{`（壞 JSON） | 預設 | 只開啟 | 警告 `Couldn't read keybindings.json` |
+
+所以 `{}` 與不存在**不相同**；要作佔位且不出警告，內容應為 `{"bindings":[]}`（仍不會寫範本）。
+
+`keybindings.json` 的探針與輸出未入 repo（pre-commit 依檔名判為憑證相關而擋下）；原件在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-kb/`（沙盒，可能被清）。
