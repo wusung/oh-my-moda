@@ -759,6 +759,7 @@ expect deny "最後一行寫到一半：略過該行、照常檢查前面的輪�
 # ommd 格式會話檔（每行一個 JSON；驗收要求三個案例）
 f=$(tr_ o1 "$(ou 執行)" "$(oa '請執行：git -C $WT commit -m x')")
 expect deny "ommd 回覆列出 git commit 但未呼叫工具 → block" $UC "$(sj "$f")"
+# 理由印的是整行指令（含 commit -m x）；hook 內的 .[0:4] 只用來組比對鍵，不截斷理由
 why "ommd 未執行理由列出指令" "commit -m"
 f=$(tr_ o2 "$(ou 執行)" "$(oat '已執行 git -C $WT commit -m x' 'git -C $WT commit -m x')")
 expect allow "ommd 同一回合 tool_calls 已執行該指令 → 放行" $UC "$(sj "$f")"
