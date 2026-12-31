@@ -33,5 +33,7 @@ ommd 沒有 `/cd`（列在 `crates/oh-my-moda-agent/src/slash_commands/registry/
 - OQ-408-1：`--resume` 能否從新目錄找到移動過的會話是否同批。預設：同批（文件有寫）。
 - OQ-408-2：`/cd` 是否觸發 `CwdChanged` hook（FR-309-30 寫的是 shell 命令改變目錄）。CC 未實測；預設：不觸發。
 
+**PM 裁決（2026-12-31）：** OQ-408-1、2 照預設。FR-408-06 補充：allow 清單必須以解析符號連結後的真實路徑比對，清單內的連結指向清單外時拒絕（安全；CC 未實測）。
+
 ## 規模與優先
 M；Low。
