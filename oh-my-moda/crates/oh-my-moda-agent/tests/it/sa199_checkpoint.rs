@@ -104,6 +104,23 @@ fn links_hard_links_and_large_files_are_not_copied() {
     assert_eq!(blobs(&dirs.snapshots()), 0);
 }
 
+/// 同長度改寫後把修改時間設回原值（`cp -p`、`touch -r`），下一個檢查點仍記到新內容。
+#[test]
+fn restoring_the_mtime_does_not_hide_a_change() {
+    let dirs = Dirs::new();
+    let path = dirs.file("a.txt", "one");
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    let mut points = dirs.started();
+    points.before_edit(&path).unwrap();
+    // 核心的時間戳精度只到數毫秒。
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    fs::write(&path, "two").unwrap();
+    fs::File::options().write(true).open(&path).unwrap().set_modified(modified).unwrap();
+    points.begin(Uuid::new_v4()).unwrap();
+    let manifest = points.manifest();
+    assert_ne!(hash_of(&manifest.points[1].files[&path]), hash_of(&manifest.first[&path]));
+}
+
 /// T10：超過上限時刪最舊的檢查點與沒人引用的快照；第一版仍在。
 #[test]
 fn old_checkpoints_and_their_snapshots_are_removed() {

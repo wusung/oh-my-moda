@@ -304,7 +304,8 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, implic
 
 /// 會話目錄：預設位置，以及 `OMMD_SESSIONS_DIR` 指到的位置。後者包含工作目錄時不保護，否則整個專案變成唯讀。
 fn session_dirs(home: Option<&Path>, cwd: &Path, custom: Option<PathBuf>) -> Vec<PathBuf> {
-    let custom = custom.filter(|dir| dir.is_absolute() && !cwd.starts_with(dir));
+    // 相對路徑照會話存檔的用法，接在工作目錄下。
+    let custom = custom.map(|dir| normalize_path(&dir.to_string_lossy(), cwd, None)).filter(|dir| !cwd.starts_with(dir));
     home.map(|h| h.join(".moda/sessions")).into_iter().chain(custom).collect()
 }
 

@@ -464,4 +464,7 @@ fn the_sessions_directory_is_read_only_and_marked_as_a_directory() {
     let (home, cwd) = (d.at("home"), d.at("home/w"));
     let listed = |custom: &str| session_dirs(Some(&home), &cwd, Some(d.at(custom))).len();
     assert_eq!((listed("elsewhere"), listed("home"), listed("home/w")), (2, 1, 1));
+    let relative = |custom: &str| session_dirs(Some(&home), &cwd, Some(custom.into())).split_off(1);
+    assert_eq!(relative("sess"), [cwd.join("sess")]);
+    assert_eq!(relative("."), Vec::<PathBuf>::new());
 }

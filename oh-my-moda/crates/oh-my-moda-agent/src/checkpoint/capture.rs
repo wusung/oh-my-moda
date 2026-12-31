@@ -6,12 +6,14 @@ use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-/// 大小、修改時間（秒、奈秒）與權限。
+/// 大小、修改時間（秒、奈秒）與權限；unix 另含 `ctime`、`ino`、`dev`，`cp -p`、`touch -r` 換掉內容也看得出來。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Stamp {
     size: u64,
     modified: (i64, i64),
     mode: u32,
+    /// `ctime`（秒、奈秒）、`ino`、`dev`；非 unix 為 0。
+    identity: (i64, i64, u64, u64),
 }
 
 /// 只給一般檔案；其他情形每次都重新判定。
@@ -20,12 +22,13 @@ pub(super) fn stamp(path: &Path) -> Option<Stamp> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        Some(Stamp { size: meta.len(), modified: (meta.mtime(), meta.mtime_nsec()), mode: mode(&meta) })
+        let identity = (meta.ctime(), meta.ctime_nsec(), meta.ino(), meta.dev());
+        Some(Stamp { size: meta.len(), modified: (meta.mtime(), meta.mtime_nsec()), mode: mode(&meta), identity })
     }
     #[cfg(not(unix))]
     {
         let since = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
-        Some(Stamp { size: meta.len(), modified: (since.as_secs() as i64, i64::from(since.subsec_nanos())), mode: mode(&meta) })
+        Some(Stamp { size: meta.len(), modified: (since.as_secs() as i64, i64::from(since.subsec_nanos())), mode: mode(&meta), identity: (0, 0, 0, 0) })
     }
 }
 
