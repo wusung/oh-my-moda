@@ -35,3 +35,4 @@
 ## Reply
 
 - 2027-01-01 01:22 qa：D-254 實測 PASS（1 項未測），commit 9db722f73，已通知 pm。
+- 2027-01-01 qa：D-241 實測 FAIL（managed autoCompactWindow 不生效），commit ae8b15b22，已通知 pm、triage。
