@@ -10,25 +10,41 @@ use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxSettings};
 use std::path::{Path, PathBuf};
 
-/// (服務名稱, 相對 HOME 的路徑)。啟動提示依此列出實際被隱藏的服務。
-pub const CATEGORIES: &[(&str, &[&str])] = &[
-    ("SSH", &[".ssh"]),
-    ("AWS", &[".aws"]),
-    ("Google Cloud", &[".config/gcloud"]),
-    ("Azure", &[".azure"]),
-    ("Okta", &[".okta"]),
-    ("Vault", &[".vault-token"]),
-    ("Terraform", &[".terraform.d/credentials.tfrc.json", ".terraformrc"]),
-    ("GnuPG", &[".gnupg"]),
-    ("Claude Code", &[".claude/.credentials.json", ".claude/.device-keys.json"]),
+/// 位置不存在、且在可寫範圍內時，拿什麼擋住沙箱命令建立它（D-433）。
+/// 每個位置都要指明（沒有預設值）：內容要讓主機端的讀取端當成「檔案不存在」。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Absent {
+    /// 不擋（D-433 只處理 ommd、Claude Code 與 SSH）。
+    Skip,
+    /// 只有擁有者可進入的空目錄。
+    PrivateDir,
+    /// JSON 空物件。
+    Json,
+    /// 一行註解。
+    Comment,
+    /// 沒有任何憑證的 ommd 憑證庫。
+    Store,
+}
+
+/// (服務名稱, 相對 HOME 的路徑與不存在時的佔位)。啟動提示依此列出實際被隱藏的服務。
+pub const CATEGORIES: &[(&str, &[(&str, Absent)])] = &[
+    ("SSH", &[(".ssh", Absent::PrivateDir)]),
+    ("AWS", &[(".aws", Absent::Skip)]),
+    ("Google Cloud", &[(".config/gcloud", Absent::Skip)]),
+    ("Azure", &[(".azure", Absent::Skip)]),
+    ("Okta", &[(".okta", Absent::Skip)]),
+    ("Vault", &[(".vault-token", Absent::Skip)]),
+    ("Terraform", &[(".terraform.d/credentials.tfrc.json", Absent::Skip), (".terraformrc", Absent::Skip)]),
+    ("GnuPG", &[(".gnupg", Absent::Skip)]),
+    ("Claude Code", &[(".claude/.credentials.json", Absent::Json), (".claude/.device-keys.json", Absent::Json)]),
     (
         "ommd",
         &[
-            ".ommd/.credentials.json",
-            ".ommd/token.json",
-            ".moda/auth.json",
-            ".claude/mcp-credentials.json",
-            ".config/ommd/remote-authorized-keys",
+            (".ommd/.credentials.json", Absent::Store),
+            (".ommd/token.json", Absent::Json),
+            (".moda/auth.json", Absent::Store),
+            (".claude/mcp-credentials.json", Absent::Json),
+            (".config/ommd/remote-authorized-keys", Absent::Comment),
         ],
     ),
 ];
@@ -38,7 +54,7 @@ const SSH_PUB_LIMIT: usize = 100;
 
 /// 憑證位置的絕對路徑與其服務名稱。
 pub fn locations(home: &Path) -> Vec<(&'static str, PathBuf)> {
-    CATEGORIES.iter().flat_map(|(service, rels)| rels.iter().map(move |rel| (*service, home.join(rel)))).collect()
+    CATEGORIES.iter().flat_map(|(service, rels)| rels.iter().map(move |(rel, _)| (*service, home.join(rel)))).collect()
 }
 
 /// 信任來源指定的一個路徑，與它所屬的憑證位置（皆未解析連結）。
@@ -211,6 +227,13 @@ pub fn plan(
 }
 
 impl Credentials {
+    /// 需要在不存在時擋住建立的位置（D-433）。信任來源明列可寫的位置不列。
+    pub fn placeholders(&self) -> impl Iterator<Item = (&Path, Absent)> {
+        let listed = |loc: &PathBuf| self.writable.iter().any(|w| w.location == *loc && w.path == *loc);
+        let kind = |loc: &PathBuf| CATEGORIES.iter().flat_map(|(_, rels)| rels.iter()).find(|(rel, _)| loc.ends_with(rel)).map_or(Absent::Skip, |(_, absent)| *absent);
+        self.locations.iter().filter(move |loc| !listed(loc)).map(move |loc| (loc.as_path(), kind(loc))).filter(|(_, absent)| *absent != Absent::Skip)
+    }
+
     /// 被隱藏的位置：沒有整個被信任來源重新開放的部分（近似，實際結果以 [`plan`] 為準）。
     pub fn hidden_locations(&self) -> Vec<PathBuf> {
         let whole: Vec<&PathBuf> = self.reopened.iter().filter(|r| r.path == r.location).map(|r| &r.location).collect();

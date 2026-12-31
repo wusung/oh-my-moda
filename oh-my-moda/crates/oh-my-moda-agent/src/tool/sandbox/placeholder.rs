@@ -19,18 +19,27 @@ use std::path::{Path, PathBuf};
 pub(super) enum Mark {
     /// 既有佔位（JSON 設定）：沙箱內以 `/dev/null` 蓋住檔案。
     Json,
-    /// git 的註解檔（`config`、`config.worktree`、`alternates`）：沙箱內自身唯讀。`/dev/null` 會讓 git 回 Permission denied。
+    /// 註解檔：git 的 `config`、`config.worktree`、`alternates`，與遠端控制金鑰清單：沙箱內自身唯讀。`/dev/null` 會讓 git 回 Permission denied。
     GitComment,
     /// git 的 `commondir`：`.` 加換行，git 會去掉結尾換行。沙箱內自身唯讀。
     GitCommonDir,
     /// git 的目錄（`hooks`、`worktrees`、`modules`）：空目錄。建立者在最後離開時刪除；加入者若目錄有 ommd 標記且是最後離開，也可刪除。
     GitDir,
+    /// 沒有任何憑證的 ommd 憑證庫；讀取端視為不存在。沙箱內自身唯讀（之後由憑證隱藏蓋住）。
+    Store,
+    /// 只有擁有者可進入的空目錄（`~/.ssh`）。
+    PrivateDir,
     /// 其他目錄（上層目錄）：只有建立者在最後離開時刪除；加入者若目錄有 ommd 標記且是最後離開，也可刪除。
     Dir,
 }
 
 /// 認得的檔案內容（JSON 佔位沿用既有的內容）。
-const MARKS: [&[u8]; 3] = [b"{}\n \n  \n", b"# ommd sandbox placeholder (safe to delete)\n", b".\n\n"];
+const MARKS: [&[u8]; 4] = [
+    b"{}\n \n  \n",
+    b"# ommd sandbox placeholder (safe to delete)\n",
+    b".\n\n",
+    oh_my_moda_config::credentials::PLACEHOLDER_STORE,
+];
 /// 任一種佔位內容的最大長度。
 const MAX_MARK: u64 = 64;
 /// 在建立者建立的目錄 fd 上設定的 xattr：標記此目錄由 ommd 建立，可在最後離開時刪除。
@@ -44,12 +53,13 @@ impl Mark {
             Self::Json => Some(MARKS[0]),
             Self::GitComment => Some(MARKS[1]),
             Self::GitCommonDir => Some(MARKS[2]),
-            Self::GitDir | Self::Dir => None,
+            Self::Store => Some(MARKS[3]),
+            Self::GitDir | Self::Dir | Self::PrivateDir => None,
         }
     }
 
     pub fn is_dir(self) -> bool {
-        matches!(self, Self::GitDir | Self::Dir)
+        matches!(self, Self::GitDir | Self::Dir | Self::PrivateDir)
     }
 }
 
@@ -160,7 +170,8 @@ impl Placeholder {
         };
         let (anchored, path) = anchor(path)?;
         if mark.is_dir() {
-            std::fs::create_dir(&path).map_err(again)?;
+            let mode = if mark == Mark::PrivateDir { 0o700 } else { 0o777 };
+            std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), mode).create(&path).map_err(again)?;
             let lock = File::open(&path).map_err(|e| again(e))?;
             flock(&lock, libc::LOCK_SH)?;
             if !same_node(&lock, &path) {

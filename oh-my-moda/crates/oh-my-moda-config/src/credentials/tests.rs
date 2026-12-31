@@ -127,3 +127,27 @@ fn undefined_provider_env_keys_are_not_used() {
     let decision = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap();
     assert_eq!(decision.key, None);
 }
+
+/// D-433：沙箱的憑證庫佔位視為不存在，也不含任何憑證。
+#[test]
+fn d433_placeholder_store_is_not_a_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".credentials.json");
+    std::fs::write(&path, PLACEHOLDER_STORE).unwrap();
+    assert!(!has_store(&path));
+    assert_eq!(store_key_from_json(std::str::from_utf8(PLACEHOLDER_STORE).unwrap(), "moda"), None);
+    std::fs::write(&path, "{}").unwrap();
+    assert!(has_store(&path));
+}
+
+/// D-433：新位置只有佔位、舊憑證庫還在時，讀舊的。
+#[test]
+fn d433_a_placeholder_does_not_shadow_the_legacy_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let (new, legacy) = (dir.path().join("new.json"), dir.path().join("auth.json"));
+    std::fs::write(&new, PLACEHOLDER_STORE).unwrap();
+    std::fs::write(&legacy, r#"{"version":1,"credentials":[{}]}"#).unwrap();
+    assert_eq!(readable_from(new.clone(), Some(legacy.clone())), legacy);
+    std::fs::write(&legacy, PLACEHOLDER_STORE).unwrap();
+    assert_eq!(readable_from(new.clone(), Some(legacy)), new);
+}

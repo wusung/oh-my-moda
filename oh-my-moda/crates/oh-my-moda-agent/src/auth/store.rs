@@ -31,7 +31,7 @@ pub fn default_store_path() -> Option<PathBuf> {
 /// Move a legacy store (`~/.moda/auth.json`) to `path` when `path` does not exist yet.
 /// The new file is written atomically with 0600 before the legacy file is removed.
 pub fn migrate_legacy_store(legacy: &Path, path: &Path) -> Result<bool> {
-    if path.exists() || !legacy.is_file() {
+    if oh_my_moda_config::credentials::has_store(path) || !legacy.is_file() || !oh_my_moda_config::credentials::has_store(legacy) {
         return Ok(false);
     }
     let data = fs::read_to_string(legacy).with_context(|| format!("read legacy credential store {:?}", legacy.display()))?;

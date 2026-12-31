@@ -35,10 +35,15 @@ fn sandbox(allow: &[&str]) -> Sandbox {
     sb
 }
 
-/// 執行一個跑 `proj/step.sh` 的 `-p` 行程；路徑只寫在腳本裡，出現在命令字串時需要核准。
+/// 執行一個跑 `proj/` 下腳本的 `-p` 行程；路徑只寫在腳本裡，出現在命令字串時需要核准。
 fn start(sb: &Sandbox, script: &str) -> Child {
-    std::fs::write(sb.path("proj/step.sh"), script).unwrap();
-    let call = json!({"type": "tool_use", "id": "t1", "name": "bash", "input": {"command": "sh ./step.sh 2>denied; true"}});
+    start_named(sb, "step", script)
+}
+
+fn start_named(sb: &Sandbox, name: &str, script: &str) -> Child {
+    std::fs::write(sb.path(&format!("proj/{name}.sh")), script).unwrap();
+    let command = format!("sh ./{name}.sh 2>denied-{name}; true");
+    let call = json!({"type": "tool_use", "id": "t1", "name": "bash", "input": {"command": command}});
     let (_stub, port) = Stub::start(vec![Reply::Json(vec![call])]);
     let settings = sb.path("user-settings.json");
     let mut cmd = sb.command(port, &["--settings", settings.to_str().unwrap(), "--allowed-tools", "Bash", "-p", "go"]);
@@ -133,15 +138,46 @@ fn d433_only_the_users_allow_write_opens_a_location() {
     }
 }
 
-/// 等命令停住後回傳；`proj/go` 出現後命令結束。
-fn waiting(sb: &Sandbox) -> Child {
-    let mut child = start(sb, "touch ready\nfor i in $(seq 600); do [ -f go ] && break; sleep 0.05; done\n");
+/// 啟動一個停住的命令：建立 `ready-{name}`，等到 `go-{name}` 出現後執行 `then`。
+fn waiting(sb: &Sandbox, name: &str, then: &str) -> Child {
+    let script = format!("touch ready-{name}\nfor i in $(seq 1200); do [ -f go-{name} ] && break; sleep 0.05; done\n{then}");
+    let mut child = start_named(sb, name, &script);
     let begun = Instant::now();
-    while !sb.ran("ready") {
+    while !sb.ran(&format!("ready-{name}")) {
         assert!(begun.elapsed() < STEP && child.try_wait().unwrap().is_none(), "命令沒有啟動");
         std::thread::sleep(Duration::from_millis(10));
     }
     child
+}
+
+fn resume(sb: &Sandbox, name: &str, child: Child) {
+    std::fs::write(sb.path(&format!("proj/go-{name}")), "").unwrap();
+    finish(child);
+}
+
+/// A 建立的佔位，同時執行的 B 也要持有：A 結束後 B 仍不能建立。
+#[test]
+fn d433_protection_outlives_the_command_that_made_the_placeholder() {
+    if !available("d433_protection_outlives_the_command_that_made_the_placeholder", probe_sandbox()) {
+        return;
+    }
+    const TARGETS: [&str; 2] = [".config/ommd/remote-authorized-keys", ".ssh/authorized_keys"];
+    for parents in [true, false] {
+        let sb = sandbox(&["~/"]);
+        if parents {
+            std::fs::create_dir_all(sb.path("home/.config/ommd")).unwrap();
+        }
+        let first = waiting(&sb, "a", "");
+        let second = waiting(&sb, "b", &writes(&TARGETS, true));
+        resume(&sb, "a", first);
+        resume(&sb, "b", second);
+        let results = statuses(&sb);
+        assert_eq!(results.len(), TARGETS.len());
+        for (target, status) in TARGETS.iter().zip(&results) {
+            assert_ne!(status, "0", "parents={parents} {target}");
+            assert!(sb.path("home").join(target).symlink_metadata().is_err(), "parents={parents} {target}");
+        }
+    }
 }
 
 /// 命令執行期間主機端寫入的內容，命令結束後仍在；`~/.ssh` 的佔位只有擁有者可進入。
@@ -152,15 +188,14 @@ fn d433_host_writes_during_a_command_survive() {
     }
     let sb = sandbox(&["~/"]);
     PARENTS.iter().for_each(|p| std::fs::create_dir_all(sb.path("home").join(p)).unwrap());
-    let child = waiting(&sb);
+    let child = waiting(&sb, "host", "");
     let ssh = sb.path("home/.ssh");
     assert_eq!(std::fs::metadata(&ssh).map(|m| m.permissions().mode() & 0o777).ok(), Some(0o700));
     let written = [".ssh/id_fake.pub", ".ommd/token.json", ".config/ommd/remote-authorized-keys"];
     for target in written {
         std::fs::write(sb.path("home").join(target), "D433-HOST\n").unwrap();
     }
-    std::fs::write(sb.path("proj/go"), "").unwrap();
-    finish(child);
+    resume(&sb, "host", child);
     for target in written {
         assert_eq!(std::fs::read_to_string(sb.path("home").join(target)).unwrap(), "D433-HOST\n", "{target}");
     }
@@ -173,10 +208,9 @@ fn d433_an_unwritable_home_gets_no_placeholders() {
         return;
     }
     let sb = sandbox(&[]);
-    let child = waiting(&sb);
+    let child = waiting(&sb, "host", "");
     for rel in [".ssh", ".moda", ".config"] {
         assert!(!sb.path("home").join(rel).exists(), "{rel}");
     }
-    std::fs::write(sb.path("proj/go"), "").unwrap();
-    finish(child);
+    resume(&sb, "host", child);
 }

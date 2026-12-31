@@ -182,3 +182,19 @@ fn a_replaced_parent_is_never_followed() {
     assert_eq!(std::fs::read_dir(base.join("old")).unwrap().count(), 0);
     assert!(base.join("outside/d").exists());
 }
+
+/// D-433：`~/.ssh` 的佔位只有擁有者可進入，其他目錄佔位不受影響。
+#[test]
+fn d433_only_the_private_dir_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let mode = |name: &str, mark| {
+        let held = Placeholder::create(&base.join(name), mark).unwrap();
+        let mode = std::fs::metadata(base.join(name)).unwrap().permissions().mode() & 0o777;
+        held.release();
+        mode
+    };
+    assert_eq!(mode("private", Mark::PrivateDir), 0o700);
+    assert_ne!(mode("plain", Mark::Dir), 0o700);
+}
