@@ -28,6 +28,7 @@ mod d225_without_bash;
 mod d249_discard_needs_approval;
 mod d292_subagent_mcp_test;
 mod d293_agent_depth_limit;
+mod d368_git_env;
 mod forward_subagent_test;
 #[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
 mod isolated;

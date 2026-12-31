@@ -40,6 +40,7 @@ impl ReviewEnv {
             repo_git::command(&self.repo, args).map_err(|e| e.to_string())?
         } else {
             let mut cmd = sensitive_command(program);
+            oh_my_moda_config::env::subprocess::remove_custom_headers(&mut cmd); // D-368：內部 gh／glab 不帶自訂標頭
             cmd.current_dir(&self.repo).args(args);
             repo_git::restrict_tool(&mut cmd);
             cmd
