@@ -3,7 +3,7 @@
 //! 每批完成後，從 [`counts`] 移除對應種類即移除警告。輸出風格目前未由外掛載入（`load_output_styles` 未接收外掛目錄），故列入。
 //! [`present`] 是 FR-333-02 的判定：含任一種 CC 支援的元件即可安裝、載入與驗證；與 REQ-311 FR-311-02 共用。
 
-use super::hooks;
+use super::{hooks, mcp};
 use super::layout::manifests;
 use oh_my_moda_config::printable::is_unprintable;
 use serde_json::Value;
@@ -27,7 +27,7 @@ pub(super) fn counts(root: &Path) -> Vec<(&'static str, usize)> {
 
 /// 外掛含有任一種 CC 支援的元件（技能以外的 hook，或任一未支援的元件，含輸出風格）。
 pub(super) fn present(root: &Path) -> bool {
-    hooks::present(root) || !counts(root).is_empty()
+    hooks::present(root) || mcp::present(root) || !counts(root).is_empty()
 }
 
 /// 未支援元件的警告（單行）；沒有未支援元件時回傳 `None`。`name` 為外掛名稱。

@@ -46,6 +46,7 @@ mod layout;
 mod loading;
 pub mod manifest;
 pub mod manifest_notes;
+pub mod mcp;
 mod unsupported;
 pub use layout::version;
 pub use loading::{check_loadable, discover_loadable};
@@ -62,6 +63,10 @@ pub struct LoadedPluginSet {
     pub name: String,
     /// 載入的 hook（依來源順序）；同名外掛已載入時為空（FR-311-04）。
     hooks: Vec<hooks::load::PluginHook>,
+    /// 宣告的 MCP 伺服器；同名外掛已載入時為空。
+    mcp: Vec<mcp::PluginServer>,
+    /// 已安裝外掛的登記名稱；命令列指定者為 `None`。
+    registered: Option<String>,
     root: PathBuf,
     /// 資料目錄 `~/.ommd/plugins/data/<id>/`；沒有家目錄時為 `None`（此時 hook 不執行）。
     data_dir: Option<PathBuf>,
@@ -75,6 +80,8 @@ impl Clone for LoadedPluginSet {
             skills: self.skills.clone(),
             name: self.name.clone(),
             hooks: self.hooks.clone(),
+            mcp: self.mcp.clone(),
+            registered: self.registered.clone(),
             root: self.root.clone(),
             data_dir: self.data_dir.clone(),
             _tempdir: self._tempdir.clone(),
@@ -317,7 +324,7 @@ pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tem
     discover_with(path, true)
 }
 
-/// `check_hooks` 為假時不檢查 hook：`plugin validate` 的 hook 錯誤已由 `hooks::check` 逐項回報，避免重複。
+/// `check_hooks` 為假時不檢查 hook 與 MCP 設定：`plugin validate` 的 hook 錯誤已由 `hooks::check` 逐項回報，避免重複。
 fn discover_with(path: &Path, check_hooks: bool) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
     let (skills, tempdir, present) = discover_any(path, check_hooks)?;
     // FR-333-02：沒有技能但含有其他元件（MCP、代理、命令…）時仍可安裝與驗證。
@@ -337,6 +344,7 @@ fn discover_any(path: &Path, check_hooks: bool) -> anyhow::Result<(Vec<SkillDefi
     if check_hooks {
         let name = loading::plugin_name(&scan_root, &path.to_string_lossy());
         hooks::load::load(&scan_root).map_err(|p| anyhow::anyhow!(loading::fatal_hook_message(&name, &p)))?;
+        mcp::load(&scan_root).map_err(|p| anyhow::anyhow!(mcp::fatal_message(&name, &p)))?;
     }
     let present = unsupported::present(&scan_root);
     Ok((skills, tempdir, present))
