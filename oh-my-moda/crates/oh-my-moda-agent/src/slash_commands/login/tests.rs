@@ -69,7 +69,7 @@ fn login_run_hidden_chatgpt_does_not_open_prompt() {
     let mut out = Vec::new();
     let msg = run_hidden(
         Some(CHATGPT),
-        || panic!("不可開啟提示"),
+        || -> io::Result<SecretPrompt> { panic!("不可開啟提示") },
         &mut out,
         |_| panic!("不可儲存"),
     );
