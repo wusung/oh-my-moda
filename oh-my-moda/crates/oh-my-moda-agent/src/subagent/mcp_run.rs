@@ -5,7 +5,7 @@
 use crate::agent::Agent;
 use crate::subagent::files::clean;
 use crate::subagent::tool_filter::ToolFilter;
-use crate::tool::mcp::McpSession;
+use crate::tool::mcp::{McpRefusals, McpSession};
 use futures::future::BoxFuture;
 use oh_my_moda_config::mcp::McpConfig;
 use std::collections::HashSet;
@@ -53,7 +53,7 @@ async fn start_servers(agent: &mut Agent, parent: Option<Arc<McpSession>>) -> an
     if !config.servers.is_empty() {
         // `--strict-mcp-config` 已由 `mcp_servers::gate` 處理，這裡不再限制。
         let max_name = agent.model.max_tool_name_len();
-        let session = McpSession::new(agent.settings.clone(), config, false, def.mcp.restricted, max_name);
+        let session = McpSession::new(agent.settings.clone(), config, false, def.mcp.restricted, max_name, McpRefusals::new());
         for warning in session.missing_variable_warnings() {
             eprintln!("{warning}");
         }
