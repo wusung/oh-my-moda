@@ -649,6 +649,8 @@
 | D-384 | defect | 互動 plan 模式下 `Write`／`Edit` 直接拒絕，CC 是詢問、允許後寫入（REQ-203 PM 裁決） | Pending | Medium | lead | 2027-01-01 PM 依 sa 實測登錄（c5a859a02）。`-p` 維持拒絕。驗收：互動 plan 下有無 allow 規則都詢問，Yes 寫入、No 不寫，deny 規則仍優先；子代理與 `auto` 同樣互動詢問、`-p` 拒絕（423ed5a78 實測）；受保護路徑不交給分類器（安全例外）；遠端控制維持拒絕。排在 SA-203 合入之後（同檔）。 |
 | D-386 | defect | `ommd vim --enable`／`--disable` 提示設定 `vim.editor_mode`，程式讀的是 `vim.editorMode`（`config/src/settings/vim.rs:18`），照提示設定不生效 | Pending | Low | lead | 2027-01-01 PM 依 rel-triage、lead 登錄。驗收：提示寫 `vim.editorMode`，照做後生效。 |
 | D-387 | defect | 安全：`--permission-prompts auto` 自動核准刪除工作目錄（Manual 或 bypass；部署版 1ff1828ae 實測檔案已刪除） | In Progress | Highest | swe-20262796 | **2027-01-01 lead 已派（handoff/D-387-lead.md），先於 SA-427、SA-220。** 驗收：關鍵路徑刪除不得被 `auto` 核准。 |
+| D-388 | defect | 安全：`--permission-prompts auto` 仍核准目標無法判定的刪除（`rm -rf "$DIR"`，變數可能展開成工作目錄或家目錄） | Blocked | High | sa | 2027-01-01 PM 依 lead（D-387 範圍外）登錄。解除條件：sa 實測 CC 在 bypass 與 auto 下對此類命令是否詢問（相關：D-193 的變數寫法），PM 再裁決。 |
+| D-389 | defect | `-p` 用 `--permission-prompts auto` 且沒有 `--permission-prompt-tool` 時，拒絕訊息寫成 `--permission-prompts host` | Pending | Low | lead | 2027-01-01 PM 依 lead 登錄。驗收：訊息寫出實際使用的值。排在 D-387 之後。 |
 | SA-437 | sa | `sandbox` `blockReads` 開啟時，bypass 的讀檔命令是否詢問（SA-019 G7） | Pending | Medium | lead | 2027-01-01 PM 登錄；同日裁決照 CC：詢問、`-p` 拒絕、allow 不放行（REQ-172 末節、AC-437-01，e105a3a7d）。ommd 現況會直接讀到。可派。 |
 | SA-438 | sa | bypass 首次使用的責任確認與 `--bg` 限制（SA-019 G8） | Blocked | Low | sa | 2027-01-01 PM 登錄。解除條件：REQ 寫好。 |
 | D-364 | defect | stream-json 的 `control_request`（`can_use_tool`）未實作，呼叫端無法回答權限詢問（`cli/src/stream_input.rs`） | Pending | Low | lead | 2026-12-31 PM 依 triage 登錄（SPEC-next2 插隊 1 裁決 O1，讀碼）。派工前查 REQ 是否已涵蓋。 |
