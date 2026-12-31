@@ -1,6 +1,7 @@
 //! 自動壓縮（REQ-310 FR-310-04～10、裁決 2、3、8、9、11、13）：在執行中的迴圈裡檢查、摘要、換掉 `messages`。
 //! 呼叫點：回合開始（`start_user_turn` 之前）與回合中途（工具結果寫入之後、`push_mid_turn_messages` 之前）。
-//! 沒有 `history_recorder` 的迴圈（子代理）略過。
+//! 子代理有自己的 `HistoryRecorder`（`subagent::transcript::recorded`），對話不進主對話；
+//! 僅主對話顯示壓縮標籤與事件（見 `progress`、`emit_compact_event`）。
 
 use super::AgenticLoop;
 use crate::compact::auto::{self, Verdict};
@@ -111,7 +112,8 @@ impl AgenticLoop {
         let summarize_end = entries.len().saturating_sub(keep);
         let summarize_entries: Vec<HistoryEntry> = entries.into_iter().take(summarize_end).collect();
         let spinner = crate::tool_render::Spinner::start(self.tool_events_visible(), crate::tool_render::COMPACTING_LABEL);
-        let progress = crate::stream_status::compacting();
+        // 子代理不呼叫共用的壓縮標籤，避免與主對話混在一起。
+        let progress = (!self.is_subagent).then(crate::stream_status::compacting);
         let result = compact::summarize(summarize_entries, None, &budget, self).await;
         drop(progress);
         if let Some(spinner) = spinner {
@@ -173,10 +175,17 @@ impl AgenticLoop {
         Ok(())
     }
 
-    /// stream-json 事件（只在有 `event_sink` 時送出）。
+    /// stream-json 事件（只在有 `event_sink` 時送出）。子代理不送事件，否則
+    /// 使用 `--forward-subagent-text` 時子代理的 `compact_boundary` 會被當成主對話的。
     fn emit_compact_event(&mut self, event: serde_json::Value) {
+        if self.is_subagent {
+            return;
+        }
         if let Some(sink) = self.event_sink.as_mut() {
             sink(event);
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
