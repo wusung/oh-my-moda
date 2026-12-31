@@ -179,7 +179,7 @@ pub(crate) fn persist_session_name(store: &SessionStore, id: &Uuid, name: &str) 
 }
 
 /// OQ-6：store `agent`（及其 prompt 與 model）on the existing session record `id` (no-op when unchanged).
-pub(crate) fn persist_session_agent(store: &SessionStore, id: &Uuid, agent: &str, agent_prompt: Option<&str>, agent_model: Option<&str>) -> Result<(), SessionError> {
+pub(crate) fn persist_session_agent(store: &SessionStore, id: &Uuid, agent: &str, agent_prompt: Option<&str>, agent_model: Option<&str>, agent_provider: Option<String>) -> Result<(), SessionError> {
     let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
     let path = store.record_path(id);
     let raw = std::fs::read_to_string(&path).map_err(SessionError::Io)?;
@@ -188,12 +188,14 @@ pub(crate) fn persist_session_agent(store: &SessionStore, id: &Uuid, agent: &str
     if record.agent.as_deref() == Some(agent)
         && record.agent_prompt.as_deref() == agent_prompt
         && record.agent_model.as_deref() == agent_model
+        && record.agent_provider.as_deref() == agent_provider.as_deref()
     {
         return Ok(());
     }
     record.agent = Some(agent.to_string());
     record.agent_prompt = agent_prompt.map(|s| s.to_string());
     record.agent_model = agent_model.map(|s| s.to_string());
+    record.agent_provider = agent_provider;
     atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
 }
 

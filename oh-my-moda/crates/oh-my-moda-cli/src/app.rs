@@ -90,6 +90,7 @@ fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&
         agent: original_record.as_ref().and_then(|r| r.agent.clone()),
         agent_prompt: original_record.as_ref().and_then(|r| r.agent_prompt.clone()),
         agent_model: original_record.as_ref().and_then(|r| r.agent_model.clone()),
+        agent_provider: original_record.as_ref().and_then(|r| r.agent_provider.clone()),
         todos: None,
     };
     let serialized = serde_json::to_string_pretty(&new_record)

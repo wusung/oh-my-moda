@@ -13,6 +13,7 @@ use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
 use oh_my_moda_agent::subagent::definitions;
 use oh_my_moda_agent::subagent::files::{self, AgentDirs};
 use oh_my_moda_agent::subagent::session_agent;
+use oh_my_moda_config::credentials::DEFAULT_PROVIDER;
 use oh_my_moda_config::settings::{resolve_provider, Settings};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -91,6 +92,7 @@ pub async fn apply_agent_to_session(
     stored_agent: &Option<String>,
     stored_agent_prompt: Option<&str>,
     stored_agent_model: Option<&str>,
+    stored_agent_provider: Option<&str>,
     is_resume: bool,
 ) -> Result<ApplyResult, String> {
     // OQ-6：--agent 優先（找不到則 exit 1），其次是設定 `agent`（找不到靜默忽略），
@@ -107,6 +109,16 @@ pub async fn apply_agent_to_session(
                 // OQ-6：原代理不在時，系統提示與模型沿用該會話原本的值；只有工具退回預設。
                 agent.session_prompt = stored_agent_prompt.map(|s| s.to_string());
                 if final_model.is_none() {
+                    // FR-323-28：原代理所屬的自訂供應商已移除 → 報錯，請用 --model 指定。
+                    if let Some(provider) = stored_agent_provider {
+                        if !settings.custom_provider_ids().contains(&provider.to_string()) {
+                            return Err(format!(
+                                "this session used model '{}', but provider '{}' is no longer defined; use --model to choose another model",
+                                stored_agent_model.unwrap_or_default(),
+                                provider
+                            ));
+                        }
+                    }
                     final_model = stored_agent_model.filter(|m| !m.is_empty()).map(str::to_string);
                 }
                 eprintln!("This session was running agent '{name}', which is no longer available (no agent by that name in {}). Continuing with the default tools and system prompt — the agent's tool restrictions no longer apply. To restore it, re-create the agent, or resume with an explicit --agent <name>.", std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
@@ -237,8 +249,8 @@ pub async fn apply_cli_session_agent(
     }
     register_agent_files(agent, agent_file_dirs(args));
     // OQ-6：--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
-    let (stored_agent, stored_agent_prompt, stored_agent_model) = if args.agent.is_some() {
-        (None, None, None)
+    let (stored_agent, stored_agent_prompt, stored_agent_model, stored_agent_provider) = if args.agent.is_some() {
+        (None, None, None, None)
     } else {
         active_session.and_then(|id| {
             let store = SessionStore::default_dir();
@@ -249,6 +261,7 @@ pub async fn apply_cli_session_agent(
                     r.agent,
                     r.agent_prompt.as_deref().map(|s| s.to_string()),
                     r.agent_model.as_deref().map(|s| s.to_string()),
+                    r.agent_provider.as_deref().map(|s| s.to_string()),
                 )
             })
         }).unwrap_or_default()
@@ -261,6 +274,7 @@ pub async fn apply_cli_session_agent(
         &stored_agent,
         stored_agent_prompt.as_deref(),
         stored_agent_model.as_deref(),
+        stored_agent_provider.as_deref(),
         is_resume,
     )
     .await
@@ -271,12 +285,17 @@ pub async fn apply_cli_session_agent(
                 if let Some(id) = active_session {
                     let store = SessionStore::default_dir();
                     let store = SessionStore::new(store);
+                    let provider_id = resolve_provider(settings, &result.model_name)
+                        .ok()
+                        .filter(|t| t.provider.as_str() != DEFAULT_PROVIDER)
+                        .map(|t| t.provider.clone());
                     if let Err(e) = crate::session_helpers::persist_session_agent(
                         &store,
                         &id,
                         &sa.name,
                         Some(sa.prompt.as_str()),
                         Some(&result.model_name),
+                        provider_id,
                     ) {
                         eprintln!("Warning: could not persist session agent: {e}");
                     }

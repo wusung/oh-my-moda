@@ -106,7 +106,8 @@ fn completion(content: &Value) -> Value {
     let block = &content[0];
     let (message, reason) = if block["type"] == "tool_use" {
         let function = json!({"name": block["name"], "arguments": block["input"].to_string()});
-        (json!({"role": "assistant", "content": null, "tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": function}]}), "tool_calls")
+        let id = block.get("chat_id").cloned().unwrap_or_else(|| json!("call_1"));
+        (json!({"role": "assistant", "content": null, "tool_calls": [{"index": 0, "id": id, "type": "function", "function": function}]}), "tool_calls")
     } else {
         (json!({"role": "assistant", "content": block["text"]}), "stop")
     };

@@ -44,6 +44,9 @@ pub struct SessionRecord {
     /// 代理指定的模型（OQ-6：原代理不在時沿用該會話原本的模型）。
     #[serde(default)]
     pub agent_model: Option<String>,
+    /// `agent_model` 所屬的自訂供應商 id；moda 的模型為 None（REQ-323 FR-323-28）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_provider: Option<String>,
     /// 該會話的待辦事項清單（REQ-241，NFR-241-01：儲存在會話狀態，非外部服務）。
     /// `None` 表示尚無待辦或清單為空；舊記錄讀取時缺欄位視為 None。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -198,6 +201,7 @@ impl SessionStore {
                 agent: None,
                 agent_prompt: None,
                 agent_model: None,
+                agent_provider: None,
                 todos: None,
             };
             let serialized = serde_json::to_string_pretty(&record)
