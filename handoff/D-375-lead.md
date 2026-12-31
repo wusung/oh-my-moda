@@ -216,3 +216,11 @@ architect 獨立得出同樣結論，並用拋棄式檔案確認共享鎖會擋�
 A.2 指出的兩點要納入：
 - 既有測試 `a_new_settings_local_stays_read_only` 沒有先建立 `.claude`，佔位的是目錄，抓不到這個問題。端到端測試必須先建立 `.claude`。
 - D-433 合入後再加一例：命令執行中執行 `auth login`，憑證寫入成功且命令讀不到。先記在筆記，由後合入者補。
+
+### Lead 審查 31d4b9638、e9459c4ea（2027-01-01）：通過，放行
+
+- 共享鎖擋住佔位釋放、記錄鎖讓寫入者互斥、取得後核對 inode，三者都正確；逾時共用同一個期限。
+- 第 4 點由 lead 查過：同一個檔的寫入者都經 `in_place::overwrite`；其他排他 `flock` 的對象是上層目錄（`file_update.rs`）、行內設定暫存檔與 rm-guard，不是同一個檔，互斥沒有破口。
+- `file_update::lock` 對上層目錄取鎖會被目錄佔位擋到逾時：既有問題，請在 D-439 第 1 段一併處理或說明為何不影響。
+
+先停掉這個 worktree 裡你自己的測試，再以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d375`。接著做 `/home/ubuntu/Workspace/oh-my-moda/handoff/SANDBOX-rename-part1-lead.md`（D-439 第 1 段，High），之後才是 D-438。
