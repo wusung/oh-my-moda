@@ -1,3 +1,4 @@
+use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::http::{push, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
@@ -8,7 +9,7 @@ use anyhow::Result;
 use oh_my_moda_config::mcp::McpServer;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// MCP protocol revision sent in `initialize`.
@@ -169,6 +170,14 @@ impl McpClient {
     pub fn offers_events(&self) -> bool {
         self.conn.is_modern()
             && self.initialize_result["capabilities"]["extensions"][EVENTS_EXTENSION].is_object()
+    }
+
+    /// 訂閱串流用：stdio 連線的 `Arc`（HTTP 連線時為 None，第 3 個 commit 實作）。
+    pub(crate) fn stdio_connection(&self) -> Option<Arc<StdioConnection>> {
+        match &self.conn {
+            Transport::Stdio(conn) => Some(conn.clone()),
+            Transport::Http(_) => None,
+        }
     }
 
     /// Close the server's stdin, wait the grace period, kill it if still

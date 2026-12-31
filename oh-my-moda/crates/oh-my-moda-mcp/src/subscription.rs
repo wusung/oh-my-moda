@@ -5,6 +5,7 @@
 
 mod poll;
 mod state;
+mod stdio;
 
 use crate::client::McpClient;
 use crate::subscription::poll::poll_loop;
@@ -83,12 +84,17 @@ impl McpClient {
             return rx;
         };
 
-        // `push` 第 2 個 commit 實作，這裡先回 `Stopped`。
+        // `push`：stdio 啟動 stream_loop，HTTP 第 3 個 commit 實作。
         if method == "events/stream" {
+            let Some(conn) = self.stdio_connection() else {
+                let (tx, rx) = mpsc::channel(64);
+                let _ = tx.try_send(EventUpdate::Stopped(
+                    "push delivery is not implemented yet".to_string(),
+                ));
+                return rx;
+            };
             let (tx, rx) = mpsc::channel(64);
-            let _ = tx.try_send(EventUpdate::Stopped(
-                "push delivery is not implemented yet".to_string(),
-            ));
+            tokio::spawn(crate::subscription::stdio::stream_loop(conn, name, arguments, tx));
             return rx;
         }
 

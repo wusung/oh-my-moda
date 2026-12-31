@@ -276,3 +276,238 @@ async fn no_poll_delivery() {
         assert!(requests.is_empty(), "不應有 events/ 請求：{requests:?}");
     }
 }
+
+/// 伺服器收到的 `events/stream` 請求。
+fn stream_requests(log: &Path) -> Vec<Value> {
+    let lines = std::fs::read_to_string(log).expect("伺服器的紀錄檔");
+    let all: Vec<Value> = lines.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    assert!(!all.is_empty(), "伺服器沒有收到任何請求");
+    all.into_iter().filter(|r| r["method"] == "events/stream").collect()
+}
+
+/// 伺服器送出的 `notifications/cancelled`。
+fn cancelled_requests(log: &Path) -> Vec<Value> {
+    let lines = std::fs::read_to_string(log).expect("伺服器的紀錄檔");
+    let all: Vec<Value> = lines.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    all.into_iter().filter(|r| r["method"] == "notifications/cancelled").collect()
+}
+
+/// `push`：`Active`、`e1`、`e2`（重複的 `e1` 不出現），事件內容只有四欄；
+/// 請求的 `cursor` 是 `null`、`arguments` 正確、有 `_meta`。
+/// `drop(rx)` 後出現 `notifications/cancelled`，`requestId` 等於 `events/stream` 的 `id`。
+#[tokio::test]
+async fn push() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("push", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["push", "poll"]});
+    let mut rx = client.subscribe_event(&event, json!({"repo": "x"}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("e1").expect("事件 e1");
+    assert_eq!(
+        u2,
+        EventUpdate::Event(serde_json::json!({
+            "eventId": "e1",
+            "name": "build.finished",
+            "timestamp": "2026-12-31T00:00:00Z",
+            "data": {"name": "build.finished", "id": "e1"},
+        })),
+        "{u2:?}"
+    );
+
+    // 重複的 e1 不出現：下一個新事件是 e2。
+    let u3 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("e2").expect("事件 e2");
+    assert_eq!(
+        u3,
+        EventUpdate::Event(serde_json::json!({
+            "eventId": "e2",
+            "name": "build.finished",
+            "timestamp": "2026-12-31T00:00:00Z",
+            "data": {"name": "build.finished", "id": "e2"},
+        })),
+        "{u3:?}"
+    );
+
+    // 請求：cursor null、arguments 正確、有 _meta。
+    let requests = stream_requests(&log);
+    assert!(!requests.is_empty(), "{requests:?}");
+    assert!(requests[0]["params"]["cursor"].is_null(), "第 1 次 cursor");
+    assert_eq!(requests[0]["params"]["arguments"], json!({"repo": "x"}), "arguments");
+    assert!(requests[0]["params"]["_meta"].is_object(), "有 _meta");
+
+    // drop(rx) 後送 notifications/cancelled，requestId 等於 events/stream 的 id。
+    drop(rx);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let stream_id = requests[0]["id"].clone();
+    let cancelled = cancelled_requests(&log);
+    assert!(
+        cancelled.iter().any(|c| c["params"]["requestId"] == stream_id),
+        "沒有對應的 cancelled：{cancelled:?}"
+    );
+}
+
+/// `reject`：`Stopped` 含 `Forbidden`；之後只有一次 `events/stream`，沒有 `cancelled`。
+#[tokio::test]
+async fn push_reject() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("reject", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["push", "poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Stopped").expect("Stopped");
+    match &u2 {
+        EventUpdate::Stopped(msg) => assert!(msg.contains("Forbidden"), "{msg}"),
+        other => panic!("期待 Stopped，得到 {other:?}"),
+    }
+
+    tokio::time::sleep(Duration::from_secs_f64(2.5)).await;
+    let requests = stream_requests(&log);
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert!(cancelled_requests(&log).is_empty(), "不應有 cancelled：{:?}", cancelled_requests(&log));
+}
+
+/// `terminated`：`Stopped` 含 `Access revoked`；之後只有一次 `events/stream`，沒有 `cancelled`。
+#[tokio::test]
+async fn push_terminated() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("terminated", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["push", "poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Stopped").expect("Stopped");
+    match &u2 {
+        EventUpdate::Stopped(msg) => assert!(msg.contains("Access revoked"), "{msg}"),
+        other => panic!("期待 Stopped，得到 {other:?}"),
+    }
+
+    tokio::time::sleep(Duration::from_secs_f64(2.5)).await;
+    let requests = stream_requests(&log);
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert!(cancelled_requests(&log).is_empty(), "不應有 cancelled：{:?}", cancelled_requests(&log));
+}
+
+/// `reopen`：`Active`、`e1`、`Gap`、`e3`（一個 `Active`，第二次的 `e1` 不出現）；
+/// 第 2 次請求的 `cursor` 是 `c2`（心跳更新的位置）。
+#[tokio::test]
+async fn push_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("reopen", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["push", "poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("e1").expect("事件 e1");
+    assert!(matches!(&u2, EventUpdate::Event(e) if e["eventId"] == "e1"), "{u2:?}");
+
+    // 第 1 次請求結束（finish）→ 重新訂閱，第 2 次請求的 cursor 是 c2。
+    wait_polls(&log, 2).await;
+    let requests = stream_requests(&log);
+    assert!(requests.len() >= 2, "{requests:?}");
+    assert_eq!(requests[1]["params"]["cursor"], "c2", "第 2 次 cursor");
+
+    let u3 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Gap").expect("Gap");
+    assert!(matches!(u3, EventUpdate::Gap), "{u3:?}");
+    let u4 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("e3").expect("事件 e3");
+    assert!(matches!(&u4, EventUpdate::Event(e) if e["eventId"] == "e3"), "{u4:?}");
+}
+
+/// `no_cursor`：`Active`、`e1`、`e2`，沒有 `Gap`；第 2 次請求的 `cursor` 是 `null`。
+#[tokio::test]
+async fn push_no_cursor() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("no_cursor", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["push", "poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("e1").expect("事件 e1");
+    assert!(matches!(&u2, EventUpdate::Event(e) if e["eventId"] == "e1"), "{u2:?}");
+
+    wait_polls(&log, 2).await;
+    let requests = stream_requests(&log);
+    assert!(requests.len() >= 2, "{requests:?}");
+    assert!(requests[1]["params"]["cursor"].is_null(), "第 2 次 cursor");
+
+    // 沒有 Gap：直接是 e2。
+    let u3 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("e2").expect("事件 e2");
+    assert!(matches!(&u3, EventUpdate::Event(e) if e["eventId"] == "e2"), "{u3:?}");
+}
+
+/// `crash`：`Active` 後是 `Stopped`，文字含 `disconnected`。
+#[tokio::test]
+async fn push_crash() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("crash", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["push", "poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    let u2 = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await.expect("Stopped").expect("Stopped");
+    match &u2 {
+        EventUpdate::Stopped(msg) => assert!(msg.contains("disconnected"), "{msg}"),
+        other => panic!("期待 Stopped，得到 {other:?}"),
+    }
+}
+
+/// `echo`：同一個連線同時訂閱兩個事件名稱 → 各自只收到自己的事件，
+/// 兩個 `eventId` 相同也都會收到。
+#[tokio::test]
+async fn push_echo() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("echo", &log).await);
+
+    let mut rx1 = client.subscribe_event(&json!({"name": "echo.a", "delivery": ["push", "poll"]}), json!({}));
+    let mut rx2 = client.subscribe_event(&json!({"name": "echo.b", "delivery": ["push", "poll"]}), json!({}));
+
+    let a1 = tokio::time::timeout(Duration::from_secs(15), rx1.recv()).await.expect("Active").expect("Active");
+    let a2 = tokio::time::timeout(Duration::from_secs(15), rx2.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(a1, EventUpdate::Active), "{a1:?}");
+    assert!(matches!(a2, EventUpdate::Active), "{a2:?}");
+
+    let e1 = tokio::time::timeout(Duration::from_secs(15), rx1.recv()).await.expect("事件 a").expect("事件 a");
+    let e2 = tokio::time::timeout(Duration::from_secs(15), rx2.recv()).await.expect("事件 b").expect("事件 b");
+    match (&e1, &e2) {
+        (EventUpdate::Event(v1), EventUpdate::Event(v2)) => {
+            assert_eq!(v1["eventId"], "same-id", "{v1:?}");
+            assert_eq!(v2["eventId"], "same-id", "{v2:?}");
+            assert_eq!(v1["name"], "echo.a", "{v1:?}");
+            assert_eq!(v2["name"], "echo.b", "{v2:?}");
+        }
+        other => panic!("期待兩個 Event，得到 {other:?}"),
+    }
+}
+
+/// `silent`：訂閱後 `call_tool` 仍成功；等 3 秒 `rx` 沒有內容也沒有結束。
+#[tokio::test]
+async fn push_silent() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("silent", &log).await);
+    let event = json!({"name": "silent", "delivery": ["push", "poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let result = client.call_tool("echo", json!({})).await;
+    assert!(result.is_ok(), "call_tool 應成功：{result:?}");
+
+    let r = tokio::time::timeout(Duration::from_secs(3), rx.recv()).await;
+    assert!(r.is_err(), "3 秒內不應有內容，也不應結束：{r:?}");
+}

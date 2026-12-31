@@ -1,7 +1,7 @@
 use crate::child_registry;
 use crate::events::McpEventSink;
 use crate::modern::{check_result_type, with_meta};
-use crate::reader::{self, Pending, Reply};
+use crate::reader::{self, Pending, Reply, StreamFrame};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
 use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, ChildStdin};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{mpsc, oneshot, Mutex};
 use tokio::task::JoinHandle;
 
 /// The server's stdin, shared with the reader task; `None` once
@@ -243,6 +243,41 @@ impl StdioConnection {
             let _ = child.wait().await;
         }
         child_registry::unregister(self.pid);
+    }
+
+    /// 開啟 `events/stream` 訂閱串流：先登記 `id` 再送出請求，不等回應；
+    /// 回應與後續通知透過 reader task 的 `streams` 通道送回。沒有逾時（規格：
+    /// 不套用一般請求的上限）。`eof` 時回錯誤。
+    pub(crate) async fn open_stream(&self, params: Value) -> std::io::Result<(u64, mpsc::Receiver<StreamFrame>)> {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel(256);
+        {
+            let mut pending = self.pending.lock().unwrap();
+            if pending.eof {
+                return Err(stdout_closed());
+            }
+            pending.streams.insert(id, tx);
+        }
+        let params = with_meta(params);
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": "events/stream", "params": params});
+        write_line(&self.stdin, &msg).await?;
+        Ok((id, rx))
+    }
+
+    /// 關閉 `id` 的訂閱串流：移除登記，尚未 EOF 時送 `notifications/cancelled`。
+    pub(crate) async fn close_stream(&self, id: u64) {
+        let has_stream = self.pending.lock().unwrap().streams.remove(&id).is_some();
+        if !has_stream || self.at_eof() {
+            return;
+        }
+        let params = json!({"requestId": id});
+        let msg = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": params});
+        let _ = write_line(&self.stdin, &msg).await;
+    }
+
+    /// 訂閱串流的 stdout 是否已結束。
+    pub(crate) fn at_eof(&self) -> bool {
+        self.pending.lock().unwrap().eof
     }
 
     /// Register a waiter for `id`, write the request and wait for the reader

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) enum Transport {
-    Stdio(StdioConnection),
+    Stdio(Arc<StdioConnection>),
     Http(Arc<HttpConnection>),
 }
 
@@ -37,7 +37,7 @@ impl Transport {
         match server.expanded().transport() {
             McpTransport::Stdio => {
                 let (conn, init) = crate::era::detect_stdio(name, server, sink, timeouts).await?;
-                Ok((Self::Stdio(conn), init))
+                Ok((Self::Stdio(Arc::new(conn)), init))
             }
             McpTransport::Http => {
                 let (conn, init) = HttpConnection::connect(name, server, timeouts, sink).await?;
