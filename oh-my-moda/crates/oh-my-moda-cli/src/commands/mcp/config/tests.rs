@@ -13,11 +13,12 @@ fn parse_transport_stdio_sse_http_ws() {
     assert_eq!(parse_transport("stdio").unwrap(), "stdio");
     assert_eq!(parse_transport("SSE").unwrap(), "sse");
     assert_eq!(parse_transport("HTTP").unwrap(), "http");
-    // D-087：ws 與 websocket 均接受，正規化為 `ws`。
+    // D-087：ws 接受；websocket 與 wss 作為型別名稱維持拒絕（wss:// 是網址，不是型別）。
     assert_eq!(parse_transport("ws").unwrap(), "ws");
     assert_eq!(parse_transport("WS").unwrap(), "ws");
-    assert_eq!(parse_transport("websocket").unwrap(), "ws");
-    assert_eq!(parse_transport("WEBSOCKET").unwrap(), "ws");
+    assert!(parse_transport("websocket").is_err());
+    assert!(parse_transport("WEBSOCKET").is_err());
+    assert!(parse_transport("wss").is_err());
     assert!(parse_transport("bogus").is_err());
 }
 

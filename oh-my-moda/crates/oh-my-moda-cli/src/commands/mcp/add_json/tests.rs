@@ -26,12 +26,20 @@ fn add_json_missing_type_defaults_to_stdio() {
     assert_eq!(server.command, Some("true".to_string()));
 }
 
-/// D-087：add-json 傳輸字串與 Claude Code 對齊，type ws/websocket 均對應 ws 傳輸。
+/// D-087：add-json 傳輸字串與 Claude Code 對齊，type ws 對應 ws 傳輸；websocket/wss 作為
+/// 型別名稱維持拒絕（D-053 既有裁決）。
 #[test]
 fn add_json_resolve_transport_ws_accepted() {
     assert_eq!(super::resolve_transport("ws1", "ws").unwrap(), "ws");
     assert_eq!(super::resolve_transport("ws1", "WS").unwrap(), "ws");
-    assert_eq!(super::resolve_transport("ws1", "websocket").unwrap(), "ws");
+}
+
+#[test]
+fn add_json_resolve_transport_websocket_rejected() {
+    let err = super::resolve_transport("ws1", "websocket").unwrap_err().to_string();
+    assert!(err.contains("ws1"), "{err}");
+    assert!(err.contains(r#"unknown "type""#), "{err}");
+    assert!(err.contains(r#""ws""#), "{err}");
 }
 
 #[test]

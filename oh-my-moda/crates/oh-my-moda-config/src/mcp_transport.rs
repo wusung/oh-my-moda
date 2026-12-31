@@ -25,7 +25,7 @@ impl McpTransport {
             "" | "http" | "streamable-http" => Self::Http,
             "stdio" => Self::Stdio,
             "sse" => Self::Sse,
-            "ws" | "wss" | "websocket" => Self::Ws,
+            "ws" => Self::Ws,
             _ => Self::Unsupported(kind.to_string()),
         }
     }

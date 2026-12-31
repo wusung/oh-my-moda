@@ -6,6 +6,7 @@ use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::http::HttpConnection;
 use crate::timeouts::McpTimeouts;
+use crate::ws::WsConnection;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_transport::McpTransport;
@@ -16,6 +17,7 @@ use std::time::Duration;
 pub(crate) enum Transport {
     Stdio(StdioConnection),
     Http(Arc<HttpConnection>),
+    Ws(WsConnection),
 }
 
 impl Transport {
@@ -35,10 +37,11 @@ impl Transport {
                 let (conn, init) = HttpConnection::connect(name, server, timeouts, sink).await?;
                 Ok((Self::Http(Arc::new(conn)), init))
             }
-            McpTransport::Sse => bail!("MCP server '{name}' has type 'sse': SSE MCP transport not yet supported"),
             McpTransport::Ws => {
-                bail!("MCP server '{name}' has type 'ws': WebSocket MCP transport not yet supported (stub; D-087)")
+                let (conn, init) = WsConnection::connect(name, server, timeouts, sink).await?;
+                Ok((Self::Ws(conn), init))
             }
+            McpTransport::Sse => bail!("MCP server '{name}' has type 'sse': SSE MCP transport not yet supported"),
             kind @ McpTransport::Unsupported(_) => {
                 bail!("MCP server '{name}' has unsupported type '{kind}' (expected stdio, http or sse); it was not started")
             }
@@ -49,6 +52,7 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.request(method, params, timeout, timeout_var).await,
             Self::Http(conn) => conn.request(method, params, timeout, timeout_var).await,
+            Self::Ws(conn) => conn.request(method, params, timeout, timeout_var).await,
         }
     }
 
@@ -56,6 +60,7 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.notify(method, params).await,
             Self::Http(conn) => conn.notify(method, params).await,
+            Self::Ws(conn) => conn.notify(method, params).await,
         }
     }
 
@@ -63,6 +68,7 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.shutdown().await,
             Self::Http(conn) => conn.shutdown().await,
+            Self::Ws(conn) => conn.shutdown().await,
         }
     }
 
@@ -70,6 +76,7 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.is_closed(),
             Self::Http(conn) => conn.is_closed(),
+            Self::Ws(conn) => conn.is_closed(),
         }
     }
 
@@ -77,6 +84,7 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.take_tools_changed(),
             Self::Http(conn) => conn.take_tools_changed(),
+            Self::Ws(conn) => conn.take_tools_changed(),
         }
     }
 
@@ -84,6 +92,7 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.redact_value(value),
             Self::Http(conn) => conn.redact_value(value),
+            Self::Ws(conn) => conn.redact_value(value),
         }
     }
 
@@ -91,6 +100,7 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.is_modern(),
             Self::Http(conn) => conn.is_modern(),
+            Self::Ws(conn) => conn.is_modern(),
         }
     }
 }

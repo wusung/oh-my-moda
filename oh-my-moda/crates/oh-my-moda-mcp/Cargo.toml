@@ -14,10 +14,16 @@ libc = { workspace = true }
 oh-my-moda-model = { path = "../oh-my-moda-model" }
 reqwest = { workspace = true }
 chrono = { workspace = true }
+# D-087：WebSocket 傳輸（TLS/代理由 reqwest 處理；僅開 tokio-tungstenite handshake）。
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+futures-util = "0.3"
+sha-1 = "0.10"
+base64 = "0.22"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }
 tempfile = { workspace = true }
+futures-util = "0.3"
 
 [[test]]
 name = "it"

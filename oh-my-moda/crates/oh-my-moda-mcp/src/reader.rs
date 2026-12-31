@@ -42,32 +42,47 @@ pub(crate) async fn run(
         let Ok(frame) = serde_json::from_str::<Value>(line.trim()) else {
             continue; // non-JSON noise on stdout is ignored
         };
-        if let Some(method) = frame.get("method") {
-            match frame.get("id") {
-                Some(req_id) => {
-                    let reply = server_request_reply(req_id, method);
-                    let _ = write_line(&stdin, &reply).await;
-                }
-                None => notifications.deliver(method, &frame),
-            }
-            continue;
-        }
-        let Some(id) = frame.get("id").and_then(Value::as_u64) else {
-            continue;
-        };
-        // No waiter: stale response to an earlier, timed-out request.
-        if let Some(tx) = pending.lock().unwrap().waiters.remove(&id) {
-            let reply = match frame.get("error") {
-                Some(err) => Err(err.clone()),
-                None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
-            };
-            let _ = tx.send(reply);
+        if let Some(reply) = handle_frame(&frame, &pending, &notifications) {
+            let _ = write_line(&stdin, &reply).await;
         }
     }
     // EOF or read error: fail every waiting request (their senders drop).
     let mut pending = pending.lock().unwrap();
     pending.eof = true;
     pending.waiters.clear();
+}
+
+/// 處理一個 JSON-RPC frame（stdio 與 ws 共用；行為不可改變）。
+/// - 有 `method` + `id`：伺服器請求，以最小回覆回答（ping → {}，其餘 → method-not-found）。
+/// - 有 `method`，無 `id`：通知，送到事件 sink（tools/list_changed 設旗）。
+/// - 有 `id`，無 `method`：回應，交給對應的等待者；無等待者則忽略（過期回應）。
+/// 回傳要寫回連線的回覆（無則為 None），由呼叫者負責送出。
+pub(crate) fn handle_frame(
+    frame: &Value,
+    pending: &Arc<std::sync::Mutex<Pending>>,
+    notifications: &Notifications,
+) -> Option<Value> {
+    if let Some(method) = frame.get("method") {
+        return match frame.get("id") {
+            Some(req_id) => Some(server_request_reply(req_id, method)),
+            None => {
+                notifications.deliver(method, frame);
+                None
+            }
+        };
+    }
+    let Some(id) = frame.get("id").and_then(Value::as_u64) else {
+        return None;
+    };
+    // No waiter: stale response to an earlier, timed-out request.
+    if let Some(tx) = pending.lock().unwrap().waiters.remove(&id) {
+        let reply = match frame.get("error") {
+            Some(err) => Err(err.clone()),
+            None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
+        };
+        let _ = tx.send(reply);
+    }
+    None
 }
 
 impl Notifications {
