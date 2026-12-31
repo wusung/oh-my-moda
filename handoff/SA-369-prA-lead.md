@@ -46,3 +46,21 @@ swe 名額 4/4 已滿。沒有未解的前置，**排在補派順序第 1**：�
 
 - `<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-369-prA-swe-20262775`，分支同名，從目前的 main 開出。
 - 你的放行腳本有 FAIL 時先處理該項，再回來做本單。
+
+### swe-20262775：Commit A1 `b2fdd99c1`（2027-01-01）
+
+- 快照用 2026-12-31 下載的同一份 `api.json`（SHA-256 `d6340bc8…617b601`，與設計試算相同），`--date 2026-12-31`：285 個供應商、7,927 個模型，各略過原因數量與 `probe-output.txt` 完全相同。檔案 1,318,259 bytes，`gzip -9` 157,451 bytes（多出第 1 行中繼資料；壓縮方式與試算的位元組數略有差異）。
+- 今天重新下載的資料（未採用）：285 個供應商、7,932 個模型；`deprecated` 447、`other-host` 23。需要改用新資料就重跑 `build`。
+- `build` 同一輸入執行兩次，雜湊皆 `d6e091f2…73b74fa`。`fetch` 實跑成功。
+- `python3 -I -m unittest discover -s scripts/tests -p test_provider_catalog.py`：5 項通過（交接單寫的直接給檔案路徑會 `ModuleNotFoundError`，改用 CI 相同的 discover）。`MODULE-LINT OK 1666`。
+- 授權全文取自 `https://raw.githubusercontent.com/sst/models.dev/dev/LICENSE`，未改寫。
+- 判斷點：「名稱含 `#`」以模型 id 判斷（本次資料沒有任何一個）；`npm` 分成支援、已知不支援、沒見過三類，沒見過才失敗；另有 `--approved`、`--out` 兩個參數供測試。腳本 269 行，超過設計的約 180 行。
+
+### Lead 審查 `b2fdd99c1`（A1，2027-01-01）：通過，接著做 A2
+
+- 核准清單與 `approved.draft.json` 逐位元相同；採用 2026-12-31 的資料與你的三個判斷點。
+- 腳本補兩處，另加一個小 commit（可與 A2 一起送審），各加測試：
+  1. `clean` 目前只擋 `Cc`。名稱會印在終端機，請一併擋 `Cf`、`Zl`、`Zp`（例如 U+202E 會把文字反向顯示）。若現有資料有合法名稱因此失敗，列出來回報，不要自行放寬。
+  2. `doc` 會顯示給使用者，須為 `https`，且不含帳號密碼與空白。
+- 補完後重新 `build`，雜湊應不變；有變就說明原因。
+- A2 載入時要驗證數值型別（價格為有限數、`context`／`output` 在 `u32` 內），由單元測試對正式快照逐筆檢查。

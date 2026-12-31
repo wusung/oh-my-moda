@@ -492,3 +492,180 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 ### Lead（2027-01-01）：第四批補一項
 
 - SA-440 的條文已備齊（REQ-250 5.3.1，FR-250-03-10～12，d66473482）。排在第四批的 SA-363 之後。注意與 D-338（未讀先改）、D-346 的先後，以及「詢問期間路徑被換成連結要拒絕」必須在實際寫入前重查。
+
+## 第六批規格（triage；依完成先後）
+
+### SA-440：詢問停留期間目標被換（兩張 PR；PR1 約 300＋400、PR2 約 100＋200 行）
+
+讀碼 main `895c85d36`（行號請複核）。`agent/`、`config/`＝`oh-my-moda/crates/oh-my-moda-*/src/`。
+**順序：D-375（硬相依）→ PR1 → D-338 → PR2。**
+
+**缺口：** `agent/tool/write.rs:59,63` 跟隨連結；`edit.rs:69,72` 讀寫各開一次；`notebook_edit.rs:67,87` 寫前重新 `canonicalize`；`loop_/file_gate.rs:83-101` 只重驗 deny／worktree。`replace_if_unchanged` 與 D-375 的 `in_place::overwrite` 都跟隨連結，**不可當防線**。
+**設計（不在核准點加檢查）：** 判定時記 pin `{literal, resolved, (dev,ino)}`（`AgenticLoop` 表，**同路徑以第一次為準**，hook 改寫後第二次詢問也涵蓋；`tool_call.rs:53` 原行替換，`process_tool_call` 已滿 100 行）；寫入時新檔 `config/file_update/pinned.rs`：重解析比對 → 逐層 `openat(O_DIRECTORY|O_NOFOLLOW)` → 末層 `O_NOFOLLOW|O_NONBLOCK`、不帶 `O_TRUNC`、新檔 `O_EXCL` → `fstat`（`nlink>1` 且非 pin 者拒、FIFO／socket／block 拒、char device 直接寫）→ **同一 fd** 讀算寫。解析與詢問時相同的連結照常寫。
+**涵蓋：** `write`、`edit`、`NotebookEdit`；所有核准管道（TUI、hook、prompt tool、遠端、子代理）因匯合於工具寫入而自動涵蓋。不涵蓋計畫檔（寫在詢問前）、memory、Bash、MCP。
+**Commit：** PR1：`pinned.rs`＋單元 → 接線＋三工具＋整合＋usage。PR2：與 D-338 讀取紀錄 hash 在同一 fd 比對（**請 D-338 把驗證寫成吃 bytes 的函式**）→ AC-250-03-10 測試。
+
+**注入（無產品開關）：** `-p` 用 `PermissionRequest` hook 先換檔再回 allow；TUI 用 PTY 等選單出現後換檔；prompt tool 用 stub MCP。
+**測試**（`cli/tests/it/sa440_target_swap.rs`，以檔案判定；每列對照＝不換或詢問前就是該狀態 → 寫入）：目標換成外部連結（三工具）、父目錄換連結、新檔位置出現懸空連結、換成專案內另一檔的連結、換成外部 hard link → 全拒且外部不變、輸出不含外部內容；刪檔（`write` 重建、`edit` 錯）；改名換一般檔與詢問中新建同名檔 → 寫入；管道矩陣；`updatedInput` 改到 `b` 後在第二次詢問換 `b`。PR2：內容改 → `Write` 拒；`Edit` 改別行兩處都在附 `note`、`old_string` 消失不寫；`write` 後 `edit` 不誤報。
+**衝突：** D-375 先；D-338 同改三工具與 `file_gate`；D-346、SA-203、D-384 不同檔（後合者加跑一例）；SA-437 未查。
+**裁決（預設）：** pm：hard link 拒絕納入（REQ 未列、CC 未測）；`NotebookEdit` 內容變更比照 `Write` 拒絕；`replace_all` 套到新內容附 `note`。lead：拒絕算一般工具錯誤；詢問時無法解析則寫入拒絕；計畫檔小空窗另記。
+**殘留（寫 usage）：** 開檔後父目錄被搬走會跟著寫；換成另一真實目錄照寫；外部行程原地改內容 PR2 也擋不完。
+
+### D-400：`webfetch` 詢問缺 `Fetch from <主機>`（可派；小單，產品約 10～20 行、測試約 80 行，一 PR 一 commit）
+
+讀碼 main `2be7ed23c`。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`。
+**根因：** `agent/approval_prompt/dialog.rs:125-153` `render` 不用 `summary`；只有文字詢問 `approval_prompt.rs:67-72` 有。本機與遠端核准（`loop_/local_approval.rs:39`）走同一 `render`，一併缺。
+**改法：** `render` 在標題列下一列，`webfetch` 時 `body.push(fold_rows(INDENT, &super::summary(..), CONTINUATION, width))`。
+- 主機沿用既有 `summary`（`approval_prompt.rs:85-90`，`reqwest::Url` 的 `host_str`，與實際送出同一解析器）：`https://trusted.example@evil.example/` → `evil.example`；解析失敗或無主機 → `Fetch from (invalid URL)`，`url:` 仍印原文。
+- **不可截：** 用 `push`＋`fold_rows`（超寬折行）。**不要用** `field`／`push_limited`（會省略中段，`trusted.example.….evil.example` 尾段會消失）。
+- **長內容會把標題捲出畫面：** 網址近 2,000 字元時，第二列可能看不到。建議總列數超過畫面高度時，在底部原因列前**再印一次**主機行（超出 REQ-307 字面，需 pm；未裁就只做標題下一列，靠既有捲動提示）。
+
+**其他詢問有無同樣缺漏（讀碼）：** ommd 沒有 `websearch` 工具（只有 `tool_names.rs:55` 名稱對照）。MCP 內容區有 `tool: mcp__…`（`dialog.rs` `TOOL_USE` 分支），不缺。bash 保留命令與 `· unsandboxed`；`write`／`edit` 有路徑。**只有 webfetch 缺。** 另：同主機轉址會跟隨、跨主機回給模型（`tool/webfetch.rs:86-95`），畫面主機即實際主機。
+
+| 測試 | 對照（只改一項） |
+|---|---|
+| `approval_prompt/dialog/tests.rs`：`http://trusted.example@127.0.0.1:9/` 第二列＝`Fetch from 127.0.0.1` | 拿掉 `trusted.example@`：同一主機；工具換 `read`：無此行 |
+| `not a url` → `(invalid URL)`，`url:` 原文在 | 合法網址 |
+| 寬 20、80 字元主機：折行後串回等於完整主機、無 `not shown` | 寬 200：單列 |
+| PTY（`cli/tests/it/d400_fetch_host.rs`，新選單路徑）：畫面含主機行，拒絕後 stub 0 請求 | `y`：stub 收到 1 次 |
+
+既有 `d184_approval_prompt.rs` 的 `ac02` 走文字路徑所以一直是綠的，**不能當本單驗收**。REQ-307 AC-307-21 列數 +1。`dialog.rs` 182 行，遠低於上限。衝突：其他分支是否改 `dialog.rs` 未查。
+**裁決（預設）：** pm：底部重複主機行（建議做，只在超高時）。sa：CC 是否有對應寫法（未實測，有則照 CC 位置與文字）。
+
+### D-376：`ommd purge` 處理自動記憶（**尚不可派**；M：產品約 200、測試約 250 行，一 PR 三 commit）
+
+讀碼 main `958308a61`。`purge.rs`＝`oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs`。
+**前置：** ① sa 把記憶條文補進 REQ-069（目前沒有 FR，CC 實測表無記憶項）② SA-069 先合入（同改 `purge.rs`）。
+**現況：** purge 只處理 `transcripts`／`tasks`／`file-history`（`:100`、`:145-152`）；記憶目錄由 **git 根**推導，worktree 與子目錄共用（`agent/src/tool/memory.rs:34-80`）；路徑編碼有損，非 ASCII 全轉 `-`，`~/專案` 與 `~/筆記` 會撞。
+**核心規則：** 刪除目標只由 `HOME`＋指定路徑的編碼組成，**不讀 `OMMD_MEMORY_DIR` 或任何 settings**；不用 git 根的 key 當目標。
+**保留並說明：** 子目錄／worktree（共用記憶在別的 key）、worktree 與主目錄同 key、其他已知專案撞 key、非 UTF-8、`<key>` 是連結。`memory` 本身是連結只刪連結；內部連結不跟隨。`HOME` 非絕對路徑或列目錄失敗 → 什麼都不刪、exit 1。
+**改法：** 新檔 `purge/memory.rs`（≤150 行）；`PurgeItem::delete` 先依 category 分派（否則落到 `sessions::delete`）；`memory::find` 要在切換目錄前呼叫；`purge/notes.rs` 加保留說明；`memory_root` 改 `pub`，不要再寫一份編碼。`purge.rs` 637 行，增量 ≤50。
+**Commit：** 非絕對 `HOME` 拒絕＋測試守門 → 刪除路徑（單一路徑與 `--all`）→ usage（寫明記憶與 CC 共用）。
+**測試安全（硬性）：** 只用 `sa344_support.rs` `Sandbox::command`；每次執行前守門（`HOME` 絕對且在暫存 root 內、所有連結目標在 root 內），不符 panic；禁止 `HOME` 空字串或移除（會退回真實家目錄）；`snapshot()` 現在**沒收 `.claude/projects`**，要加，否則「未變」斷言是空的。本機不跑 purge／cargo test。
+**測試**（`cli/tests/it/d376_purge_memory.rs`，每例與對照放同一測試）：app 刪、app-2 不動；`--all` 含孤兒／`<key>` 換連結保留；子目錄保留／根目錄刪；worktree 保留／獨立 repo 刪；撞 key 保留／移除條目後刪；`memory` 連結只刪連結／真目錄全刪；內部外指連結目標不動；`OMMD_MEMORY_DIR` 指處不動；相對 `HOME` exit 1；`-i` `n` 留 `y` 刪。
+**要 sa 補：** CC 對子目錄／worktree 與主目錄根怎麼處理共用記憶；刪整個目錄或只刪記憶檔；連結；`autoMemoryDirectory`；撞 key 與超長路徑；措辭。
+**裁決（預設）：** pm：刪除並加「CC 共用」警告、`--all` 含 `--project` 命名記憶、共用記憶保留並提示。lead：刪整個目錄（先逐檔列出）、撞 key 只查已知專案、SA-178 的自訂記憶位置不刪只印。
+**範圍外（讀碼推定，未實測，建議登錄）：** `purge.rs:145-150`、`:402` 會穿過連結的 `<key>` 刪三個子目錄；`HOME` 空時退回系統帳號家目錄照常執行。
+
+### SA-140／144／145（**不可合成一張 PR**）
+
+讀碼 main `7a51f3b07`。順序：SA-384 → D-381 → D-396 → SA-140a → SA-145 → SA-083 → SA-140b／SA-144（SA-145 可提前到 SA-384 後）。
+
+| 項 | 狀態 | 前置 |
+|---|---|---|
+| SA-145 `validate` 的 `Runs`（約 250＋300 行） | 可派 | SA-384 PR-A、PR-B |
+| SA-140a 版本閘控：安裝／更新／載入（約 180＋300 行） | pm 定比較對象前不可派 | SA-384、D-381、D-396 |
+| SA-140b 挑最新相容版、SA-144 `optionalDependencies` | Blocked | SA-083（ommd 尚無 marketplace 安裝，`install.rs:102-116`） |
+
+**SA-140 必須先裁：`engines` 拿什麼版本比。** ommd 版本是 `0.x`／`0.0.0-main.g…`（`cli/main.rs:61-70`），CC 外掛慣用 `>=2.1.0`，照 REQ-131 字面比**全部裝不了也載不了**。預設：比固定的「CC 相容版本」常數 `2.1.358`（lead 維護），訊息同時列兩個版本。
+**現有缺陷：** `agent/plugin/manifest.rs` `FIELDS` 沒有 `engines`、`optionalDependencies`，帶這兩欄的 CC 外掛 `validate --strict` 會失敗。
+**SA-140a 要點：** 新檔 `plugin/engines.rs`；安裝閘控在換版與 `install` 命令**之前**，載入閘控在 hook／MCP／skill 解析之前（`loading.rs:41`），**不要放 `discover()`**（validate 要能檢查）；`plugin.json` 語法壞掉現在靜默跳過＝無限制，須當錯誤；`install::run` 已 98 行。commit：欄位＋`engines.rs` → 安裝／更新 → 載入＋usage。測試每列只改一項：超範圍拒裝且 `install` 未執行、壞範圍拒、已裝超範圍 hook 不觸發、`--plugin-dir` exit 1 零請求、更新到不相容保留舊版 exit 0。
+**SA-145 要點：** 暫定掃 hook command／http 網址、MCP、LSP、monitors；不執行、不連線、不印 env／headers、輸出經 `printable`；指向外部的連結與 `../` 不讀；空清單明寫；不改退出碼。
+**SA-144 安全要求：** 相依的 `install` 命令不自動執行；只接受同一已登錄 marketplace（拒 git 位址、網址、路徑）；同名保留原筆不改啟用；第一版不遞移；相依解除安裝等 PR #1117 合入。
+**要 sa 補（不推定）：** engines 範圍語法與 prerelease、壞值拒或忽略（可能與 FR-131-06 衝突）、`--plugin-dir`、超範圍的 `list`／`details`；相依的元素型別、失敗行為、遞移、預設啟用、`prune`、跨 marketplace、與 `dependencies` 關係；`Runs` 版面、涵蓋範圍、遮蔽、分組。
+**裁決（預設）：** pm：版本常數、壞欄位照 REQ 拒、相依失敗保留主外掛逐項列出 exit 0。lead：用 `node-semver`（`cargo deny` 授權未查）、`Runs` 印命令。**另請 pm 核對** CC changelog 較新條目把 `bin/` 警告改為 note，已完成的 SA-142 可能落後。
+
+### SA-363 第一批：`Read` 讀圖片與 PDF（REQ-321 FR-01～04、09；可派，兩張 PR：A 圖片約 800＋700 行，B PDF 約 250＋300 行）
+
+讀碼 main `7a51f3b07`。`agent/`、`model/`、`config/`＝`oh-my-moda/crates/oh-my-moda-*/src/`。OQ-1 未測不擋開發（閘門預設關閉）。
+**三個前提：** 主模型走 `/v1/messages`（`cli/setup.rs:364-377`），另有 chat completions 與 Responses，三種線格式都要做；工具結果全程是字串（`loop_/events.rs:10-18`），沒有圖片通道；`providers.moda` 只保留 `apiKey`，需新 opt-in 鍵。
+**設計：** 工具結果只放描述 JSON（不含 base64）；base64 存 session 私有目錄 `media-<uuid>.txt`；組請求時只對「`read` 的呼叫＋格式正確＋檔在本 session 目錄」載入；Anthropic 放 `tool_result` 陣列，chat／Responses 在整組 tool 訊息後插一則 user 訊息並標明「不可信內容」；`moda/messages.rs` 要移除附件欄位。
+**閘門 fail-closed：** 端點能力欄位（實測沒有就不實作，**不猜欄位名**）→ opt-in（自訂供應商 `capabilities.input`；moda 新鍵 `imageInput`，只讀 user／flag／managed）→ 否則拒絕並給可行動訊息。fallback／safeguard 切換每個候選重判；400／413 剝圖重送一次並停用本 session。
+**上限（ommd 預設，非 CC 證據）：** 輸入 128 MiB；解碼前單邊 ≤16384、≤40M 像素、配置 ≤256 MiB、30 秒；送出長邊 ≤1568、≤5 MB；PDF 不帶 `pages` 超過 10 頁回前 10 頁，每次 ≤20；單次請求 ≤20 張／20 MiB。
+**PDF：** `pdftoppm` 只找 PATH 絕對項且排除工作目錄；用清過金鑰的子行程；輸入先有界讀入私有暫存檔（不傳原路徑）；60 秒、process group、`RLIMIT_AS/CPU/FSIZE`。
+**相依：** `image` 0.25（只開 png／jpeg／gif／webp，lock 目前沒有，授權與 advisory 未驗）、`base64`（已在）。
+**安全與紀錄：** deny、外部讀取限制在嗅探之前，拒絕時不開檔、不啟子行程；transcript、stream-json、hook stdin、debug log 一律無 base64，端點 400 回吐本體要遮。
+**Commit：** A1 `model/media.rs`＋三協定（`anthropic.rs` 的 tool 分支須抽函式，基準只能降）→ A2 `agent/media/` 嗅探縮放存取 → A3 閘門、設定、`tool/read/media.rs`、loop 接線 → A4 hook 形狀、畫面、整合測試、usage；B1 `media/pdf.rs` → B2 `pages` → B3 測試。`agent.rs` 已 800 行不可改。
+**測試（stub、假金鑰、假 `pdftoppm`；每組只差一個條件）：** opt-in 有區塊／無則 0 區塊且 exit 0；超大檔、30000² 標頭拒／小檔過；長邊 4000 縮、1000 不動；deny 與外部限制擋且請求無 base64；transcript 等五處無 base64（stub 請求有，證明比對字串正確）；400 重送一次；fallback 無能力剝除；摘要請求無圖；媒體檔刪除變佔位；文字檔結果逐位元不變；PDF 15 頁回 10、`1-25`／`5-1` 拒且未啟子行程、缺 `pdftoppm`、逾時殺掉、子行程 env 無金鑰、工作目錄內的 `pdftoppm` 不執行。
+**OQ-1 實測（lead 指定人執行；本單未送請求）：** 金鑰只用既有環境變數、`curl -K -` 從 stdin、不用 `-v`。每個在用模型測：`/v1/models` 能力欄位、`/v1/messages` 的 user 圖與 **`tool_result` 內圖**、chat 的 `image_url`（含放在 tool 群組後）、尺寸／張數上限。**以紅、藍兩張都答對為準**（HTTP 200 不算），附無圖對照。
+**衝突：** SA-437 無共檔；SA-415、D-338、D-390、PR #1097 僅小衝突（開啟中 PR 只抽查部分）。
+**裁決（預設）：** `pages` 超限拒絕不截斷；非 PDF 帶 `pages`、圖片帶 `offset` 忽略；閘門關閉讀 PDF 拒絕不退回抽字。
+**要 sa 補：** CC 送出上限與重壓；128 MB 單位；超 10 頁與超界行為；動態 GIF；hook／stream-json 是否含 base64（與 NFR-321-02）；**AC-321-03 要求 OS 沙箱擋 `Read`，但 `Read` 在行程內執行，做不到，須改條文**；`pdftoppm` 是否進沙箱；憑證檔有無額外限制；讀圖算不算「讀過」（D-338）。
+
+### SA-352：`/mcp__<server>__<prompt>`（REQ-314 批次 2；**SA-416 合入後可派**；約產品 600＋測試 700 行，四 commit）
+
+根 `oh-my-moda/crates/`。未執行程式。
+**最重要：只靠「不展開 `@`」不夠。** 伺服器內容若當一般 `HistoryEntry::User`，auto 分類器與 sandbox judge 會視為使用者授權（`agent/src/loop_.rs:254`、`loop_/block_gate.rs:101`）。**內容必須走 `HistoryEntry::Injected`**；使用者打的命令另以 User 標記存，且 `expand_mentions=false`。
+**展開器：** `@`、技能 `!`、`/命令` 只看輸入字串，MCP 分支放在技能展開之前、內容不得回灌 `handle_input_line`；goal 重試固定 `typed=true`（`interactive/goal_loop.rs`），須傳 false；**伺服器可用 `Base directory for this skill: ` 開頭偽造技能**（`compact/carry.rs:165`），保留前綴者前面補換行。
+**安全：** 內容、描述、參數名、錯誤一律 `strip_terminal_controls`（`tool/mcp/catalog.rs` `report()` 目前原樣印）；名稱含空白／控制字元不提供；完整命令名撞名者全不提供並警告；image 等非文字換成一行「未支援」；未核准 `.mcp.json`、被拒伺服器不啟行程；子代理、背景、通知來源不可觸發；remote control 維持拒絕。
+**行為：** 錯誤／逾時不呼叫模型、不寫紀錄、`-p` exit 1、互動可 Esc；`-p` 現只等 2 秒（`tool/mcp/startup.rs:22`），`/mcp__` 須等目標伺服器完成；`--disable-slash-commands` 現會擋掉（`interactive.rs:223`），需放行。
+**改法：** mcp crate 加 `get_prompt`、`prompts_changed`；新 `agent/tool/mcp/prompts.rs`＋`prompts/{args,content,tests}.rs`、`cli/commands/default/print_mcp_prompt.rs`、`cli/interactive/mcp_prompt.rs`；`agent.rs` 已 800 行不可增、`commands/default.rs::run` 不可增。
+**Commit（各停下送審）：** mcp 協定 → agent 清單／參數／內容／回放 → `-p`／stream-json＋e2e → 互動＋PTY＋usage。
+**測試**（新 fixture `sa352_mcp_prompts.py`，不改 SA-416 在改的 `sa305`；以 stub 請求 log 判定；每組只差一個條件）：內容中 `@a.txt` 不附檔（使用者打會附）；`` !`touch x` `` 不產生檔；`/compact` 為原文；分類器請求不含內容（使用者打同字串含）；偽技能前綴不被保留；控制序列移除；無 `prompts` 能力／不存在名稱 0 次 `prompts/get`；缺必填 exit 1 零模型請求；error／hang／exit；超限；撞名；未核准零行程；延遲 >2 秒仍可；`--disable-slash-commands`、`--bare`；`list_changed`、分頁；goal 重試。
+**衝突：** SA-416（前置）；SA-384 同改 `tool/mcp/mod.rs`、`interactive.rs`、`default.rs`；PR #1097、#1108、SA-350 小衝突；SA-356 用本批清單 API 做選單。
+**裁決（預設）：** pm：AC-314-12 與選單移 SA-356；內容上限 25,000 token 超過報錯、描述 4,096 字元；內建 > 使用者 > MCP；參數中 `@` 不展開。lead：走 `Injected`；不可見／bidi 名稱不提供。
+**要 sa 補（暫採保守值並標未驗證）：** 命令標記格式；內容中 `<system-reminder>`、`<command-*>` 是否跳脫；控制字元；deny `mcp__s` 是否擋 prompt；restricted／safe mode；`UserPromptSubmit` 收到命令或內容；各上限；引號未閉合、空 `messages`；連線中行為；`--agent` `initialPrompt`；外掛伺服器命令名；錯誤字樣；不存在的 `/mcp__` 是否送模型。
+**另案建議：** stdio 單行無大小上限（`mcp/src/reader.rs:51`），HTTP 有 16 MB。
+
+### D-401、D-402：`ommd purge` 資料遺失（High，可派；建議一張 PR 兩 commit，D-402 先；產品約 40、測試約 150 行）
+
+讀碼 main `de98024ab`，未執行 purge。`purge.rs`＝`oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs`。
+
+**D-402 根因：** `purge.rs:104` `dirs::home_dir()`；`dirs-sys 0.4.1` 把空字串 `HOME` 當未設，退回 `getpwuid_r` 的真實家目錄。相對 `HOME` 則照字面使用，之後 `set_current_dir`（`:231-232`）換目錄，指向專案內。
+**改法：** `run` 一開始讀 `var_os("HOME")`，不是絕對路徑（含空、**未設**）→ `Error: HOME is not an absolute path; nothing was deleted`、exit 1（未設也拒，依 FR-069-22「只由 `HOME` 與指定路徑組成」）。抽成純函式 `purge_home(Option<OsString>)`。通過後其餘 `dirs::home_dir()`（會話、背景、plans 目錄）即同一值。
+**已查：** `purge` 分派前不載入 settings，啟動的保留期清除**不會**先跑（`commands/dispatch.rs:93`）。
+
+**D-401 根因：** `purge.rs:145-150`、`:421-439` 以 `base.join(subdir)` 組路徑，`p.exists()`／`delete_path` 的 `is_dir` 穿過連結的 `<key>`，`remove_dir_all` 刪到目標內容。`--all` 的孤兒掃描 `:402` 同樣跟隨。末層 `<subdir>` 本身是連結時，`remove_dir_all` 只刪連結，安全。
+**改法：** 單一收口在 `PurgeItem::delete`（`:68`，互動、`-y`、`--all` 都經過）：category 屬 `DATA_SUBDIRS` 且 `parent().symlink_metadata()` 是連結（或 NotFound 以外錯誤）→ `Err("<key> is a symbolic link; nothing under it was deleted")`。刪除當下查，不在列舉時查。該項列失敗、其他照做、exit 1（FR-069-21；單一路徑與 `--all` 都已有失敗即 exit 1：`:196`、`:372`）。`--dry-run` 與確認清單要標「不會刪除」（`:210`、`:448`、`confirm_all_purge`）。`~/.claude`、`projects` 是連結照常跟隨（使用者 dotfiles 佈局）。
+**D-376 沿用同一檢查**（`memory/` 也在 `<key>` 下）。
+
+**Commit：** ① 測試守門＋`purge_home`＋D-402 → ② D-401＋usage。
+**測試安全（硬性）：** 只用 `tests/it/sa344_support.rs` `Sandbox`；**無效 `HOME` 的案例一律只帶 `--dry-run`，絕不帶 `-y`**（改前紅燈時它會指向真實家目錄）；有效案例先守門（`HOME` 為暫存 root 內絕對路徑、連結目標都在 root 內）。`snapshot()` 目前沒收 `.claude/projects`，要加。
+
+| 測試 | 對照（只改一項） |
+|---|---|
+| 單元 `purge_home`：`None`、`""`、`"rel"` → 錯 | `"/x"` → 通過 |
+| `HOME=""` `--dry-run`：exit 1、無任何 `Would delete` | 正常 `HOME`：exit 0 且列出 |
+| 相對 `HOME` `--dry-run`（cwd＝sandbox root）：exit 1 | 同上 |
+| `<key>` 連到 root 內他處，`-y`：目標檔全在、exit 1、輸出指明連結 | `<key>` 真目錄：刪除、exit 0 |
+| 同上 `--all -y`，另一專案照刪 | 兩者都真目錄 |
+| `<subdir>` 本身是連結：只刪連結、目標在 | 真目錄：刪 |
+| `-i` 答 `y` 仍不穿過 | 真目錄答 `y`：刪 |
+| `--dry-run` 標示不會刪、檔案不變 | 真目錄無標示 |
+
+本機不跑 `ommd purge`／`cargo test`。**衝突：** SA-069、D-376 同改 `purge.rs`（本單先合）。`purge.rs` 637 行，增量 ≤30；`purge_home` 放新檔或 `purge/target.rs`。
+**範圍外（讀碼，未實測，建議登錄）：** `OMMD_SESSIONS_DIR`、`OMMD_BACKGROUND_SESSIONS_DIR` 不在 `settings_env/blocked.rs`，且 purge 前會套用 settings 的 `env`（`main.rs:125`），專案設定可能把 purge 的會話刪除目錄指到別處（只刪 ommd 格式的會話檔）。
+
+### Lead（2027-01-01）：第四批插入一項，排第一
+
+- **D-400（Medium，安全相關，小單）：** webfetch 的詢問畫面缺少「Fetch from 主機」一行。`agent/src/approval_prompt.rs` 仍會產生這段摘要，但新的選單沒有顯示。規格要寫明：主機取解析後的值（`https://trusted.example@evil.example/` 顯示 `evil.example`）、解析失敗顯示 `(invalid URL)`、窄畫面不可截掉主機、WebSearch 與 MCP 的詢問是否有同樣的缺漏。
+
+### Lead（2027-01-01）：SA-440 規格採用
+
+lead 的三項預設都採用，PR 1 已寫成 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-440-pr1-lead.md`，等 D-375 合入。寫 D-338 派工單時會要求驗證函式接受 bytes。其餘依原順序，D-400 優先。
+
+### Lead（2027-01-01）：D-400、D-376、SA-140／144／145 規格採用
+
+- D-400 已寫成 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-400-lead.md`，優先派。
+- D-376：等 REQ-069 條文與 SA-069 合入。lead 的三項預設採用。測試守門（`HOME` 必須是暫存目錄內的絕對路徑，否則 panic）列為第 1 個 commit，不可延後。
+- SA-140／144／145 分開做，順序照你的建議。`node-semver` 可用，實作時先跑 `cargo deny` 確認授權。`engines` 的比較對象已請 pm 裁決。
+- 你在範圍外查到的兩個 purge 問題（穿過連結刪除、`HOME` 空字串退回真實家目錄）已請 pm 登錄為缺陷，優先於 D-376。
+
+### Lead（2027-01-01）：第四批全部採用；第五批
+
+- SA-363 PR A 已寫成 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-363-prA-lead.md`。SA-352 採用，等 SA-416 合入再寫派工單；內容走 `Injected`、不可觸發展開，列為必過條件。
+- **第五批，依序：**
+  1. **SA-363 的 OQ-1 實測**，由你執行。只用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py <指令>` 帶入金鑰，金鑰不得出現在指令列、輸出或檔案。圖片用自己產生的純色圖，不要用任何真實檔案。請求數控制在每個模型 5 次以內。結果存到 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-363/`。
+  2. 你查到的兩個 purge 缺陷：等 pm 給編號後寫規格。只讀碼，不執行 purge。
+  3. MCP stdio 單行沒有大小上限：確認後寫規格，pm 已收到登錄請求。
+  4. SA-150（模型切換 hooks）、SA-169（PreToolUse `defer`）、SA-152（技能背景執行）。
+
+### Lead（2027-01-01）：SA-122 可以定案
+
+- sa 已實測並修訂 REQ-113（3867f7229），pm 改為 Pending。請依條文改寫你的 SA-122 規格，**暫定部分以實測為準**：matcher 比對 Bash；權限先判，hook 只能拒絕；被擋時代入 `[not run: blocked by hook: <理由>]`；exit 1、逾時、壞 JSON 照 Claude Code 放行，只有 `onFailure: "block"` 才擋。
+- 你原本「載入端 fail-closed」的設計跟著調整：格式錯誤的 hook 照 Claude Code 處理，但要印警告。
+- 排在 SA-363 實測之後、purge 規格之前。前置是 D-383 合入。
+
+### Lead（2027-01-01）：第五批追加
+
+- **D-397**（Medium，可派）：依 REQ-036 FR-036-26 寫規格，讀碼起點 `attach.rs:28-37`。排在 SA-122 定案之後。
+- **SA-438**：REQ-411 已定稿（OQ-1、3、4 照 Claude Code；OQ-2：`respawn` 先檢查再停止舊行程，不符合時保留）。請把草案改成與條文一致，排最後。
+- **D-401、D-402**：依 REQ-069 FR-069-19～23（cb958987f）寫，High，排在 SA-363 實測之後、SA-122 之前。
+
+### Lead（2027-01-01）：SA-363 實測採用
+
+准許對 nemotron-3.5 追加 2 次請求：先帶圖、再不帶圖，間隔不超過 1 分鐘。兩次結果仍是 503 與 200，就記為「目前不支援」，不再追加。派工單已改並暫緩。
+
+### Lead（2027-01-01）：SA-140／144／145 已實測（de98024ab，REQ-131、135、136）
+
+請依實測改寫這三項規格，排在 D-397 之後。與原規格不同之處：`engines` 用 npm semver、壞值忽略而不是拒絕；只擋由 git 來源安裝的快取外掛，本地資料夾與 `--plugin-dir` 照常載入並附說明；安裝超出範圍 exit 1、更新則略過並 exit 0；`optionalDependencies` 會遞移，失敗時保留主外掛；hook 與 MCP 的指令列在 Provides。

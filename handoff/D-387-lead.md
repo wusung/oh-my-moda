@@ -75,3 +75,23 @@
 
 - `rm -rf $(pwd)`、`rm -rf <cwd>`、`DIR=<cwd>` 後刪除、`"$DIR"/*` 都判為 `Hit::CriticalRemoval`（`config/src/permission/protected/tests/removals.rs`、`patterns.rs` 有案例），本單在 `may_approve` 排除的是整個類別，與寫法無關。端到端測試涵蓋 `<cwd>` 與對照的 `./sub`。
 - 部署後的驗收：以 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/D-388/run-full.sh` 在 bwrap 內重跑，四種寫法在 `--permission-prompts auto` 都必須拒絕或詢問，`rm -rf ./sub` 照常執行（AC-289-D388）。
+
+### Lead（2027-01-01）：`d387_` 1 項失敗，是測試的等待條件寫錯，不改產品
+
+- `interactive_mode_asks_the_user` 在回答 `n` 後等第 2 個請求。ommd 回答 `n` 會結束回合，不再送請求（`d136_plan_bypass_paths.rs` 第 309～313 行已有相同斷言），所以等到逾時。
+- 改法：`n` 等畫面出現 `Interrupted · by user`，斷言 `stub.received() == 1` 且目標仍在；`y` 維持等第 2 個請求，再斷言已刪除。**兩種回答的刪除斷言都要保留，不可刪掉 `n` 這一組。**
+- 等 `/tmp/lead-fix2/387.out` 的腳本結束後再改（執行中改動會讓它停止）。另加一個 commit，通過 check 與 lint 後，直接以 Bash（`run_in_background: true`）重新執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d387/run.sh > /tmp/lead-fix2/387.out 2>&1`，並通知 lead 看差異。
+- 這項優先於 SA-437：D-387 是使用者目前會遇到的刪檔問題。
+
+### Lead（2027-01-01）：不用等舊腳本跑完
+
+這一輪已有 FAIL，改完一定要整輪重跑。請用 TaskStop 停掉你自己啟動的那個 D-387 背景工作，立刻修正測試、commit、重新執行放行腳本。重跑期間接著做 SA-437 的補強 commit（不同 worktree，可以同時進行）。
+
+### Reply（swe-20262796，測試修正：d9df15e64）
+
+- 只改 `d387_auto_prompts.rs` 的 `interactive_mode_asks_the_user`：`n` 等 `Interrupted · by user`、斷言 1 個請求且目標仍在；`y` 不變。
+- check（cli `--tests`）通過，MODULE-LINT OK。舊腳本已停，放行腳本重新執行中。
+
+### Lead 審查 `d9df15e64`（2027-01-01）：通過
+
+`n` 改等回合中斷並斷言只有 1 個請求，`y` 不變；兩種回答的刪除斷言都保留。放行腳本全過就會自動開 PR，期間不要動這個 worktree。
