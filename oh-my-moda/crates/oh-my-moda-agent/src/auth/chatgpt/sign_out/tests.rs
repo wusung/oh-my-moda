@@ -80,3 +80,24 @@ async fn a_cancelled_sign_out_still_clears_the_tokens() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+/// 一個撤銷失敗、一個成功：兩個都從本機清除，各自回報。
+#[tokio::test(flavor = "multi_thread")]
+async fn every_account_is_signed_out() {
+    let (dir, store) = signed_in(account(NOW));
+    let mut second = account(NOW);
+    second.subject = "user-second".to_string();
+    let mut signed_out = account(NOW);
+    (signed_out.subject, signed_out.tokens) = ("user-third".to_string(), None);
+    store.update(|saved| Ok(saved.remember(second))).unwrap();
+    store.update(|saved| Ok(saved.remember(signed_out))).unwrap();
+    let server = TestServer::start(&[("/revoke", &[(400, json!({})), (200, json!({}))])]).await;
+    let got = sign_out_all(&store, &server.endpoints()).await.unwrap();
+    assert_eq!(got, [SignOut::Unconfirmed, SignOut::Revoked]);
+    assert_eq!(server.requests().len(), 2);
+    assert!(!file(&dir).contains(REFRESH));
+    assert_eq!(store.load().unwrap().accounts().len(), 3);
+
+    std::fs::write(dir.path().join(".chatgpt.json"), "{").unwrap();
+    assert!(sign_out_all(&store, &server.endpoints()).await.is_err());
+}

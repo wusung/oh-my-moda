@@ -1,283 +1,210 @@
-//! `ommd auth login --provider chatgpt` / `auth logout` / `auth status` 的 ChatGPT 分支（REQ-324，第 2 張 2a）。
+//! SA-366（REQ-324）：`ommd auth login --provider chatgpt`，以及 `auth status`、`auth logout` 的 ChatGPT 部分。
 //!
-//! 儲存目錄用家目錄下的 `.ommd`，與 `auth/store.rs` 取得路徑的方式相同；
-//! 帳號存在 `~/.ommd/.chatgpt.json`，不放進 `.credentials.json`。
+//! 帳號存在 `~/.ommd/.chatgpt.json`，與 `.credentials.json` 分開。提示寫到 stderr，結果寫到 stdout。
 
-use oh_my_moda_agent::auth::chatgpt::{Account, Endpoints, Login, LoginError, SignOut, Store, sign_out_all};
+mod paste;
+#[cfg(test)]
+mod tests;
+
+use anyhow::{Context, Result, anyhow, bail};
+use oh_my_moda_agent::auth::chatgpt::login::Login;
+use oh_my_moda_agent::auth::chatgpt::sign_out::{SignOut, sign_out_all};
+use oh_my_moda_agent::auth::chatgpt::{Account, Endpoints, Saved, Store};
 use oh_my_moda_agent::auth::store::default_store_path;
 use oh_my_moda_agent::terminal_text::for_stdout;
-use oh_my_moda_ui::secret_prompt::{Answer, SecretPrompt, TIMEOUT};
-use anyhow::{Context, Result, anyhow};
-use std::io::{self, BufRead, IsTerminal, Write};
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use serde::Serialize;
+use std::ffi::OsString;
+use std::io::{BufRead, IsTerminal, Write};
 use std::time::Duration;
-use tokio::sync::oneshot;
 
-/// `auth logout` 彙總結果。
-pub(crate) struct Summary {
-    pub(crate) total: usize,
-    pub(crate) unconfirmed: usize,
+const LIMIT: Duration = Duration::from_secs(5 * 60);
+
+/// 這次登入要做的事。
+#[derive(Debug, PartialEq, Eq)]
+enum Choice {
+    /// 重新登入既有帳號，沿用它的 client ID。
+    Again(Account),
+    /// 還有 token 的其他帳號：直接切換，不開瀏覽器。
+    Switch(Account),
+    New,
 }
 
-/// 登出全部 ChatGPT 帳號。
-pub(crate) async fn logout_all() -> Result<Summary> {
-    let dir = store_dir()?;
-    let store = Store::at(&dir);
-    let results = sign_out_all(&store, &Endpoints::official()).await;
-    let unconfirmed = results.iter().filter(|r| matches!(r, SignOut::Unconfirmed)).count();
-    let total = results.len();
-    if unconfirmed > 0 {
-        eprintln!("遠端撤銷未確認，可在 ChatGPT 設定中斷開 ommd。");
-    }
-    if total == 0 {
-        println!("已是登出狀態");
-    } else {
-        println!("已登出全部 ChatGPT 帳號");
-    }
-    Ok(Summary { total, unconfirmed })
-}
-
-/// ChatGPT 帳號的輕量檢視（不含任何 token）。
-pub(crate) struct AccountView {
-    pub(crate) account: Option<String>,
-    pub(crate) active: bool,
-    pub(crate) signed_in: bool,
-}
-
-/// `ommd auth login --provider chatgpt`：一次互動登入。
 pub(crate) async fn login(email: Option<&str>) -> Result<()> {
-    let dir = store_dir()?;
-    let store = Store::at(&dir);
-    let saved = store.load().context("無法讀取 ChatGPT 帳號檔")?;
-    let accounts: Vec<Account> = saved.accounts().to_vec();
-    let active = saved.active();
-    let is_tty = std::io::stdin().is_terminal();
-
-    // 裁決 3／4：選擇要登入的帳號。
-    let returning = select_account(&accounts, active, email.as_deref(), is_tty)?;
-
-    // 沒有帳號庫的任何帳號：首次說明在登入成功後才顯示（裁決 11）。
-    let first_time = accounts.is_empty();
-
-    let account = login_flow(&store, returning.as_ref(), is_tty).await?;
-    let label = account_label(&account);
-
-    if returning.is_some() && active_is(&account, &active) {
-        println!("已切換到 ChatGPT 帳號 {label}");
-    } else {
-        println!("已登入 ChatGPT 帳號 {label}");
-    }
-
-    if first_time {
+    let store = store()?;
+    let saved = store.load()?;
+    let terminal = std::io::stdin().is_terminal();
+    let choice = if terminal && !saved.accounts().is_empty() { choose(&saved)? } else { without_menu(&saved, email) };
+    let returning = match choice {
+        Choice::Switch(account) => {
+            let switched = store.update(|saved| Ok(saved.activate(&account.client_id, &account.subject)))?;
+            // 選單顯示期間，另一個行程可能已登出這個帳號。
+            if !switched {
+                bail!("這個帳號已經登出，請重新執行登入");
+            }
+            println!("已切換到 ChatGPT 帳號 {}", label(&account));
+            return Ok(());
+        }
+        Choice::Again(account) => Some(account),
+        Choice::New => None,
+    };
+    let account = sign_in(&store, returning.as_ref(), terminal).await?;
+    println!("已登入 ChatGPT 帳號 {}", label(&account));
+    if saved.accounts().is_empty() {
         eprintln!("符合條件的請求會使用你的 ChatGPT 訂閱額度，對話內容會送到 OpenAI。用量在 https://chatgpt.com/settings/usage 管理。");
     }
     Ok(())
 }
 
-/// 登出全部 ChatGPT 帳號。
-pub(crate) fn logout_all() -> Result<Summary> {
-    let dir = store_dir()?;
-    let store = Store::at(&dir);
-    let runtime = tokio::runtime::Runtime::new().context("無法建立執行階段")?;
-    let results = runtime.block_on(sign_out_all(&store, &Endpoints::official()));
-    let unconfirmed = results.iter().filter(|r| matches!(r, SignOut::Unconfirmed)).count();
-    let total = results.len();
-    if unconfirmed > 0 {
+/// 開瀏覽器或印出做法，等回呼或貼上的網址。Ctrl+C 以結束碼 130 結束。
+async fn sign_in(store: &Store, returning: Option<&Account>, terminal: bool) -> Result<Account> {
+    let login = Login::start(store, returning).await.map_err(|e| anyhow!("{e}"))?;
+    let url = login.url().to_string();
+    eprintln!("在瀏覽器開啟以下網址登入 ChatGPT：\n{url}");
+    let opened = has_browser(|name| std::env::var_os(name)) && crate::commands::mcp::browser::open(&url).is_ok();
+    if !opened {
+        let port = login.port();
+        eprintln!("在有瀏覽器的電腦執行：ssh -L {port}:127.0.0.1:{port} <主機>，再開啟上面的網址。");
+        if terminal {
+            eprintln!("無法轉送時，把瀏覽器最後停留的完整網址貼在這裡（輸入不會顯示）。這不是 OpenAI 記載的做法。");
+        }
+    }
+    let (reader, typed, interrupted) = paste::start(terminal);
+    let endpoints = Endpoints::official();
+    let pasted = async {
+        match typed.await {
+            Ok(text) => text,
+            Err(_) => std::future::pending().await, // 不能貼上：只等瀏覽器
+        }
+    };
+    let result = tokio::select! {
+        result = tokio::time::timeout(LIMIT, login.finish(store, &endpoints, pasted)) => Some(result),
+        Ok(()) = interrupted => None,
+    };
+    reader.stop(); // 還原終端後才印結果
+    match result {
+        Some(Ok(result)) => result.map_err(|e| anyhow!("{e}")),
+        Some(Err(_)) => bail!("登入逾時（5 分鐘），請重新登入"),
+        None => {
+            eprintln!("登入取消（Ctrl-C），未變更任何帳號");
+            std::process::exit(130);
+        }
+    }
+}
+
+/// 沒有選單時：`email` 剛好符合一個帳號就用它，否則用使用中的帳號，都沒有就新增。
+fn without_menu(saved: &Saved, email: Option<&str>) -> Choice {
+    let mut matching = saved.accounts().iter().filter(|a| email.is_some() && a.email.as_deref() == email);
+    let named = matching.next().filter(|_| matching.next().is_none());
+    named.or(saved.active()).map_or(Choice::New, |account| picked(saved, account))
+}
+
+fn choose(saved: &Saved) -> Result<Choice> {
+    let accounts = saved.accounts();
+    eprintln!("ChatGPT 帳號：");
+    for (i, account) in accounts.iter().enumerate() {
+        eprintln!("  {}. {}", i + 1, described(account, is_active(saved, account)));
+    }
+    eprintln!("  {}. 新增帳號", accounts.len() + 1);
+    eprint!("選擇帳號（直接按 Enter 使用目前的帳號）：");
+    let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line).context("無法讀取選擇")? == 0 {
+        bail!("沒有選擇帳號");
+    }
+    selected(saved, line.trim())
+}
+
+/// 選單的輸入：編號，或空白代表使用中的帳號。
+fn selected(saved: &Saved, input: &str) -> Result<Choice> {
+    if input.is_empty() {
+        return Ok(without_menu(saved, None));
+    }
+    let accounts = saved.accounts();
+    match input.parse::<usize>() {
+        Ok(n) if n == accounts.len() + 1 => Ok(Choice::New),
+        Ok(n) if (1..=accounts.len()).contains(&n) => Ok(picked(saved, &accounts[n - 1])),
+        _ => bail!("沒有這個選項，請重新執行登入"),
+    }
+}
+
+fn picked(saved: &Saved, account: &Account) -> Choice {
+    if account.tokens.is_some() && !is_active(saved, account) {
+        Choice::Switch(account.clone())
+    } else {
+        Choice::Again(account.clone())
+    }
+}
+
+fn is_active(saved: &Saved, account: &Account) -> bool {
+    saved.active().is_some_and(|a| a.client_id == account.client_id && a.subject == account.subject)
+}
+
+/// 遠端連線或沒有圖形環境時不開瀏覽器。
+fn has_browser(env: impl Fn(&str) -> Option<OsString>) -> bool {
+    let set = |name: &str| env(name).is_some_and(|value| !value.is_empty());
+    let remote = set("SSH_CONNECTION") || set("SSH_TTY");
+    !remote && (!cfg!(target_os = "linux") || set("DISPLAY") || set("WAYLAND_DISPLAY"))
+}
+
+/// 有 email 用 email，否則用 subject 最後 6 個字元。兩者都來自伺服器，先去掉控制碼。
+fn label(account: &Account) -> String {
+    let text = account.email.clone().unwrap_or_else(|| {
+        let skip = account.subject.chars().count().saturating_sub(6);
+        account.subject.chars().skip(skip).collect()
+    });
+    for_stdout(&text).to_string()
+}
+
+fn described(account: &Account, active: bool) -> String {
+    let active = if active { " (active)" } else { "" };
+    let signed_out = if account.tokens.is_none() { " (signed out)" } else { "" };
+    format!("{}{active}{signed_out}", label(account))
+}
+
+/// 登出全部帳號，回傳登出的數量。
+pub(crate) async fn logout_all() -> Result<usize> {
+    let results = sign_out_all(&store()?, &Endpoints::official()).await?;
+    if results.contains(&SignOut::Unconfirmed) {
         eprintln!("遠端撤銷未確認，可在 ChatGPT 設定中斷開 ommd。");
     }
-    if total == 0 {
-        println!("已是登出狀態");
-    } else {
-        println!("已登出全部 ChatGPT 帳號");
-    }
-    Ok(Summary { total, unconfirmed })
+    Ok(results.len())
 }
 
-/// 列出全部 ChatGPT 帳號的檢視。
+/// `auth status` 顯示的帳號；不含 token。
+#[derive(Serialize)]
+pub(crate) struct AccountView {
+    account: Option<String>,
+    active: bool,
+    #[serde(rename = "signedIn")]
+    signed_in: bool,
+    /// `--text` 的一行。
+    #[serde(skip)]
+    pub(crate) line: String,
+}
+
+/// 不發網路請求。讀不到時印警告並回空清單。
 pub(crate) fn accounts() -> Vec<AccountView> {
-    let Ok(dir) = store_dir() else { return Vec::new() };
-    let store = Store::at(&dir);
-    let Ok(saved) = store.load() else {
-        eprintln!("Warning: 無法讀取 ChatGPT 帳號檔");
-        return Vec::new();
+    let saved = match store().and_then(|store| store.load()) {
+        Ok(saved) => saved,
+        Err(e) => {
+            eprintln!("Warning: 無法讀取 ChatGPT 帳號：{e}");
+            return Vec::new();
+        }
     };
-    let active = saved.active();
-    saved
-        .accounts()
-        .iter()
-        .map(|a| AccountView {
-            account: a.email.clone(),
-            active: active.map(|ac| ac.client_id == a.client_id && ac.subject == a.subject).unwrap_or(false),
-            signed_in: a.tokens.is_some(),
-        })
-        .collect()
-}
-
-/// `auth/store.rs` 的儲存目錄（`~/.ommd`）下的 ChatGPT 帳號目錄。
-fn store_dir() -> Result<PathBuf> {
-    default_store_path()
-        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
-        .ok_or_else(|| anyhow!("無法確認 ommd 儲存目錄"))
-}
-
-/// 選擇要登入的帳號；`None` 代表新增帳號。
-fn select_account(
-    accounts: &[Account],
-    active: Option<&Account>,
-    email: Option<&str>,
-    is_tty: bool,
-) -> Result<Option<Account>> {
-    if accounts.is_empty() {
-        return Ok(None);
-    }
-    if is_tty {
-        // 裁決 3：列出選單，Enter 預設使用中的帳號。
-        eprintln!("既有的 ChatGPT 帳號：");
-        for (i, a) in accounts.iter().enumerate() {
-            let active_mark = active.map(|ac| ac.client_id == a.client_id && ac.subject == a.subject).unwrap_or(false);
-            let signed_in = a.tokens.is_some();
-            let label = account_label(a);
-            eprintln!("  {}. {}{}{}", i + 1, label, if active_mark { " (active)" } else { "" }, if !signed_in { " (signed out)" } else { "" });
+    let view = |account: &Account| {
+        let active = is_active(&saved, account);
+        AccountView {
+            account: account.email.clone(),
+            active,
+            signed_in: account.tokens.is_some(),
+            line: described(account, active),
         }
-        eprintln!("  {}. 新增帳號", accounts.len() + 1);
-        eprint!("預設使用中的帳號（Enter）：");
-        io::stderr().flush().ok();
-        let mut input = String::new();
-        io::stdin().lock().read_line(&mut input).ok();
-        let input = input.trim();
-        if input.is_empty() {
-            return Ok(active.cloned());
-        }
-        match input.parse::<usize>() {
-            Ok(n) if n >= 1 && n <= accounts.len() => return Ok(Some(accounts[n - 1].clone())),
-            Ok(_) if n == accounts.len() + 1 => return Ok(None),
-            _ => eprintln!("輸入不正確，使用預設帳號。"),
-        }
-        return Ok(active.cloned());
-    }
-    // 裁決 4：非終端。
-    if let Some(email) = email {
-        let matched: Vec<&Account> = accounts.iter().filter(|a| a.email.as_deref() == Some(email)).collect();
-        if matched.len() == 1 {
-            return Ok(Some(matched[0].clone()));
-        }
-    }
-    Ok(active.cloned())
-}
-
-/// 先監聽、給網址，等回呼或貼上，換取 token 並保存。
-async fn login_flow(store: &Store, returning: Option<&Account>, is_tty: bool) -> Result<Account> {
-    let mut login = Login::start(store, returning)
-        .await
-        .context(LoginError::Listen("無法綁定本機埠".to_string()))?;
-    let url = login.url().to_string();
-    let port = login.port();
-
-    // 裁決 6：是否自動開啟瀏覽器。
-    let should_open = should_open_browser();
-    if should_open {
-        if let Err(e) = open_browser_direct(&url) {
-            eprintln!("無法啟動瀏覽器：{e}");
-            print_browser_alternatives(port, true);
-        }
-    } else {
-        print_browser_alternatives(port, false);
-    }
-    println!("{url}");
-
-    // 裁決 7：終端時可貼上回呼網址（輸入不回顯）；非終端不貼上。
-    let stop = std::sync::Arc::new(AtomicBool::new(false));
-    let (tx, rx) = oneshot::channel::<String>();
-    let mut paste_handle: Option<std::thread::JoinHandle<()>> = None;
-    let pasted_future: Box<dyn std::future::Future<Output = String> + Unpin + Send> = if is_tty {
-        let stop = stop.clone();
-        let handle = std::thread::spawn(move || {
-            let mut prompt = match SecretPrompt::open(TIMEOUT) {
-                Ok(p) => p,
-                Err(_) => { let _ = tx.send(String::new()); return; }
-            };
-            let ans = prompt.ask_until(&mut io::stderr(), "貼上授權回呼網址（輸入不會顯示，空白行忽略）：", &stop);
-            let text = match ans {
-                Some(Answer::Line(s)) if !s.trim().is_empty() => s,
-                _ => String::new(),
-            };
-            let _ = tx.send(text);
-            drop(prompt);
-        });
-        paste_handle = Some(handle);
-        Box::pin(async move { rx.await.unwrap_or_default() })
-    } else {
-        Box::pin(std::future::pending::<String>())
     };
-
-    let result = tokio::time::timeout(Duration::from_secs(5 * 60), login.finish(store, &Endpoints::official(), pasted_future)).await;
-    stop.store(true, Ordering::SeqCst);
-    if let Some(handle) = paste_handle.take() {
-        let _ = handle.join();
-    }
-
-    match result {
-        Ok(Ok(account)) => Ok(account),
-        Ok(Err(e)) => Err(anyhow!("{e}")),
-        Err(_) => Err(anyhow!("登入逾時（5 分鐘）")),
-    }
+    saved.accounts().iter().map(view).collect()
 }
 
-fn should_open_browser() -> bool {
-    if std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some() {
-        return false;
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-            return false;
-        }
-    }
-    true
+/// 與 `.credentials.json` 同一個目錄。
+fn store() -> Result<Store> {
+    let path = default_store_path().context("找不到家目錄")?;
+    Ok(Store::at(path.parent().context("找不到家目錄")?))
 }
-
-fn print_browser_alternatives(port: u16, tty: bool) {
-    println!("在有瀏覽器的電腦執行：ssh -L {port}:127.0.0.1:{port} $(hostname)，再開啟上面的網址。");
-    if tty {
-        println!("無法轉送時，把瀏覽器最後停留的完整網址貼在這裡（輸入不會顯示）。這不是 OpenAI 記載的做法。");
-    }
-}
-
-/// 開啟系統預設瀏覽器；失敗時回傳 Err，由呼叫端退回印 URL。
-fn open_browser_direct(url: &str) -> Result<()> {
-    let mut cmd = if cfg!(target_os = "macos") {
-        oh_my_moda_config::env::subprocess::sensitive_command("open")
-    } else if cfg!(windows) {
-        let mut c = oh_my_moda_config::env::subprocess::sensitive_command("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else {
-        oh_my_moda_config::env::subprocess::sensitive_command("xdg-open")
-    };
-    cmd.arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("無法啟動瀏覽器開啟命令")?;
-    Ok(())
-}
-
-/// 帳號顯示標籤：有 email 印 email，否則印 subject 最後 6 個字元。
-fn account_label(account: &Account) -> String {
-    match &account.email {
-        Some(email) => for_stdout(email).to_string(),
-        None => {
-            let subject = &account.subject;
-            let len = subject.len();
-            if len > 6 { subject[len - 6..].to_string() } else { subject.clone() }
-        }
-    }
-}
-
-fn active_is(account: &Account, active: Option<&Account>) -> bool {
-    active.map(|ac| ac.client_id == account.client_id && ac.subject == account.subject).unwrap_or(false)
-}
-

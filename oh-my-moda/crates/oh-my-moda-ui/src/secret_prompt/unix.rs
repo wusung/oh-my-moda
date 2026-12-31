@@ -105,10 +105,8 @@ impl SecretPrompt {
         let _ = apply(self.fd, &raw);
     }
 
-    const NEVER_STOP: AtomicBool = AtomicBool::new(false);
-
     /// 每 `POLL_INTERVAL` 檢查一次 `stop`；變成 true 時回 `None`，不再讀取輸入。
-    fn read_line_inner(&mut self, stop: &AtomicBool) -> Option<Answer> {
+    fn read_line(&mut self, stop: &AtomicBool) -> Option<Answer> {
         loop {
             if stop.load(Ordering::Relaxed) {
                 return None;
@@ -142,14 +140,10 @@ impl SecretPrompt {
         }
     }
 
-    fn read_line(&mut self) -> Answer {
-        self.read_line_inner(&Self::NEVER_STOP).expect("NEVER_STOP 永不為 true")
-    }
-
     /// 同 `ask`，但 `stop` 變成 true 時回 `None`。
     pub fn ask_until(&mut self, out: &mut dyn Write, prompt: &str, stop: &AtomicBool) -> Option<Answer> {
         show(out, prompt);
-        self.read_line_inner(stop)
+        self.read_line(stop)
     }
 
     fn finish_line(&mut self, line: Vec<u8>) -> Answer {
@@ -224,8 +218,8 @@ impl SecretPrompt {
 
 impl Ask for SecretPrompt {
     fn ask(&mut self, out: &mut dyn Write, prompt: &str) -> Answer {
-        show(out, prompt);
-        self.read_line()
+        // 沒有人會設定停止旗標，所以一定有結果。
+        self.ask_until(out, prompt, &AtomicBool::new(false)).unwrap_or(Answer::Closed)
     }
 
     fn end_line(&mut self, out: &mut dyn Write, shown: &str) {

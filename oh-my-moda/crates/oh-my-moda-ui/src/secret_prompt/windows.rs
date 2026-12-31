@@ -31,13 +31,17 @@ impl SecretPrompt {
     }
 
     /// 每 100 毫秒檢查一次 `stop`；變成 true 時回 `Ok(None)`，不再讀取輸入。
-    fn read_line_inner(&mut self, stop: &AtomicBool) -> io::Result<Option<Answer>> {
+    fn read_line(&mut self, stop: &AtomicBool) -> io::Result<Option<Answer>> {
         let mut line = String::new();
         loop {
             if stop.load(Ordering::Relaxed) {
                 return Ok(None);
             }
-            if !poll(Duration::from_millis(100))? {
+            let remaining = self.deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Ok(Some(Answer::TimedOut));
+            }
+            if !poll(remaining.min(Duration::from_millis(100)))? {
                 continue;
             }
             match read()? {
@@ -56,21 +60,16 @@ impl SecretPrompt {
         }
     }
 
-    fn read_line(&mut self) -> io::Result<Answer> {
-        self.read_line_inner(&AtomicBool::new(false)).map(|o| o.unwrap_or(Answer::Closed))
-    }
-
     /// 同 `ask`，但 `stop` 變成 true 時回 `None`。
     pub fn ask_until(&mut self, out: &mut dyn Write, prompt: &str, stop: &AtomicBool) -> Option<Answer> {
-        let _ = show(out, prompt);
-        self.read_line_inner(stop).ok().flatten()
+        show(out, prompt);
+        self.read_line(stop).unwrap_or(Some(Answer::Closed))
     }
 }
 
 impl Ask for SecretPrompt {
     fn ask(&mut self, out: &mut dyn Write, prompt: &str) -> Answer {
-        show(out, prompt);
-        self.read_line().unwrap_or(Answer::Closed)
+        self.ask_until(out, prompt, &AtomicBool::new(false)).unwrap_or(Answer::Closed)
     }
 
     fn end_line(&mut self, out: &mut dyn Write, shown: &str) {
