@@ -25,6 +25,9 @@ Claude Code 在主對話的 MCP 工具呼叫超過兩分鐘時，把呼叫移到
 | 轉背景後超過 `MCP_TOOL_TIMEOUT=6000` | 仍受限：通知 `failed`，結果 `Task failed: MCP server "s" tool "slow" timed out after 6s`，並送 `notifications/cancelled` | `tui-timeout` |
 | `/tasks` 按 `x` 停止 | 送 `notifications/cancelled`；觀察 19 秒內沒有新的模型回合 | `tui-stop` |
 | elicitation 對話框開著超過門檻 | 對話框期間不轉背景；回答後約 3 秒轉背景，訊息寫 `still running after 15s`（含對話框時間） | `tui-elicit` |
+| Esc，前景呼叫進行中（對照） | 中斷回合並送 `notifications/cancelled`（`AbortError: user-cancel`） | `esc-fg` |
+| Esc，已轉背景、模型回合進行中 | 只中斷回合；背景呼叫不取消，結束後照常送 `completed` 通知並觸發模型回合（通知同時附 `You were stopped before you had finished…` 提醒） | `esc-bg-busy`（對照 `noesc-bg-busy`） |
+| Esc，已轉背景、閒置（按一次／兩次） | 沒有效果；不送取消，完成後照常通知 | `esc-bg-idle`、`esc-bg-idle2` |
 
 轉背景時的工具結果（實測原文，`<…>` 為變數）：
 
@@ -64,6 +67,7 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 - FR-406-04：呼叫結束時送 `<task-notification>`（`completed` 或 `failed`，含結果或錯誤）給主對話；閒置時觸發模型回應。結果套用與前景相同的大小上限與遮蔽（`server_tool.rs` 的 `limit`、`client.rs` 的 `redact_value`）。
 - FR-406-05：`/tasks` 列出執行中的 MCP 背景項（`<server>/<tool>`、狀態、執行時間、id），可停止；停止時送 `notifications/cancelled`，不觸發模型回合。
 - FR-406-06：既有時限照舊：`MCP_TOOL_TIMEOUT`／伺服器 `timeout`／閒置逾時在轉背景後繼續計時（自呼叫開始起算）。
+- FR-406-10：Esc 只中斷目前回合（前景 MCP 呼叫照既有行為取消），不取消已轉背景的呼叫；閒置時按 Esc 對背景項沒有效果。
 - FR-406-07：離開會話時取消背景中的 MCP 呼叫。`-p` 啟用轉背景時，等背景呼叫結束、通知處理完才結束行程。
 - FR-406-08：elicitation 對話框開著時不轉背景；關閉後超過門檻才轉。
 - FR-406-09：轉背景結果裡提到的停止方式必須是 ommd 實際提供的工具；見 OQ-1。
@@ -81,6 +85,8 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 - AC-406-07（FR-06）：加 `MCP_TOOL_TIMEOUT=6000` → 通知為 `failed`、含 `timed out after 6s`，伺服器收到 `notifications/cancelled`。
 - AC-406-08（FR-08，需 REQ-400 第 2 批）：工具先送 elicitation，使用者停 10 秒才回答 → 對話框期間不轉背景；回答後超過門檻才轉。
 - AC-406-09（FR-04）：伺服器回 `isError: true` → 通知 `failed`，內容的設定值仍被遮蔽。
+- AC-406-10（FR-10）：轉背景後、模型回合進行中按 Esc → 回合中斷，伺服器沒有收到 `notifications/cancelled`，完成後收到 `completed` 通知。對照：轉背景前按 Esc → 伺服器收到 `notifications/cancelled`。
+- AC-406-11（FR-10）：轉背景後閒置時按 Esc 一次與兩次 → 背景項仍在 `/tasks`，完成後收到通知。
 
 # 與其他項目的關係
 
@@ -97,12 +103,13 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 |---|---|---|
 | OQ-1 | CC 的結果訊息要模型用 `TaskStop` 停止，ommd 沒有這個工具 | 本項新增 `TaskStop`（`task_id`），可停 MCP 背景項與背景命令。若 lead 不併入本項：訊息改寫 `The user can stop it from /tasks.`，並另立任務。 |
 | OQ-2 | ommd 預設總時限 600 秒，遠短於 CC 約 28 小時，長工作轉背景後仍會在 10 分鐘失敗 | 把未設定時的預設改為 100000000 ms（照 CC；閒置逾時已另外擋住無回應的伺服器）。改動前確認閒置逾時對 stdio 已生效。 |
-| OQ-3 | 前景被 Esc 中斷的既有行為是否影響已轉背景的呼叫 | Esc 只中斷目前回合，不取消背景項（照 Bash 背景命令）。CC 未實測。 |
+| OQ-3 | 前景被 Esc 中斷的既有行為是否影響已轉背景的呼叫 | Esc 只中斷目前回合，不取消背景項（照 Bash 背景命令）。已實測 CC 相同（FR-406-10）。 |
 
 **PM 裁決（2026-12-31）：**
 - OQ-1：新增 `TaskStop`。任務註冊、`/tasks`、通知與 `TaskStop` 和 SA-428 由同一份設計處理。
 - OQ-2：未設定時的總時限改為 CC 的 100000000 ms，取代 REQ-319 OQ-7 的 10 分鐘。前提：stdio 閒置逾時（CC 30 分鐘）先生效或同一 PR 加入；現行閒置逾時只涵蓋 HTTP，只改總時限會讓無回應的 stdio 伺服器永久卡住。此改動後，REQ-400 重裁第 3 點的「600 秒預設不計入」例外不再需要，照 CC 計入。
 - OQ-3：Esc 不取消背景項（CC 未實測，sa 補測）。
+  - 2026-12-31 補測（sa，CC 2.1.358，`run4.py`、`probe4.py`）：與裁決一致，回合進行中與閒置皆不取消。
 
 # 非範圍
 
@@ -111,3 +118,4 @@ MCP tasks 擴充（伺服器端任務、`McpTaskCheck`）、claude.ai connectors
 # 變更紀錄
 
 - 2026-12-31：初版（sa，CC 2.1.358 實測）。
+- 2026-12-31：補測 Esc（OQ-3），新增 FR-406-10、AC-406-10、11（sa）。
