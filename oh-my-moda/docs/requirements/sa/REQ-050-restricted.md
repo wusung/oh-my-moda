@@ -84,6 +84,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
   - 錯誤文字：`<路徑> is outside <目錄清單>; --restricted confines the file tools to the working directory.`；經過連結時為 `<路徑> resolves through a symlink to <實際路徑>, which is outside <目錄清單>; …`。
   - 例外只限 ommd 自己產生而模型必須讀寫的檔案：本次會話的 scratchpad、計畫檔、存檔的工具輸出。專案記憶目錄不在例外內（PM 2026-12-31：受限模式不讀寫自動記憶）。
   - **第 3 批裁決（PM 2026-12-31）：** 範圍以啟動目錄加 `--add-dir` 為準，拒絕進入範圍外的 worktree；managed 與 `--settings` 的 `additionalDirectories` 算在範圍內；`@檔案`／`@目錄` 同受限制；`--plugin-dir` 外掛的 skill 附屬檔照擋（CC 行為未實測，sa 實測不同時重裁）。
+    - 實測（sa，CC 2.1.358 `-p`）：`--restricted --plugin-dir` 下讀外掛 skill 附屬檔被拒（未呼叫、`/plug:pskill` 後、`Skill` 工具呼叫後三種都拒），與裁決一致。`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/read.txt`。
 - **FR-050-10 設定類檔案：** 寫入 REQ-153 定義的保護路徑時，只有使用者本人、`PermissionRequest` hook 或 `--permission-prompt-tool` 能核准；acceptEdits、auto 模式、allow 規則、PreToolUse hook 的 `allow` 都不行。
 - **FR-050-11 語言伺服器：** 不啟動外掛的語言伺服器。ommd 目前沒有此功能，加入時遵守。
 
