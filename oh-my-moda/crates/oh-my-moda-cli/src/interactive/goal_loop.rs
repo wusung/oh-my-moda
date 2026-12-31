@@ -71,12 +71,16 @@ pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, original:
     }
     turn_status::begin();
     let guard = agent.lock().unwrap();
+    let session = *SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    let _status = super::status_view::during_turn(&guard, session);
     turn_interrupt::run_restorable_turn(&guard, prompts, true, session_key(), render::interactive(), Some(original)).await
 }
 
 /// `typed` 為否表示提示由評估模型產生，不展開其中的 `@路徑`（FR-301-09）。
 async fn turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, typed: bool) -> anyhow::Result<String> {
     let guard = agent.lock().unwrap();
+    let session = *SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    let _status = super::status_view::during_turn(&guard, session);
     turn_interrupt::run_agent_turn(&guard, prompts, typed, session_key(), render::interactive()).await
 }
 

@@ -330,6 +330,7 @@ mod sa103_cloud;
 mod sa104_background_flow;
 mod sa110_goal_resume;
 mod sa116_status;
+mod sa116_status_during_turn;
 mod sa118_interrupt;
 mod sa124_denied_mcp_servers;
 mod sa127_hook_load_warnings;

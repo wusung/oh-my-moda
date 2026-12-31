@@ -1,17 +1,29 @@
 //! 互動模式的 `/status`（REQ-097，第 1 段）：顯示版本、模型、帳號與連線狀態。
 //!
-//! 第 2 段（另開單）：回應進行中立即執行、背景會話的 `Session kind`。
+//! 第 2 段（本檔）：回應進行中立即執行，不排隊、不中斷回合。
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::auth::{self, AuthManager};
 use oh_my_moda_agent::model_access::{self, Route};
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::terminal_output;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::timeout;
 use uuid::Uuid;
+
+use super::bottom_bar;
+use oh_my_moda_cli::input_queue::instant::{self, Installed};
+
+/// 會話名稱：由 `goal_command::repl_bottom_prompt` 在每次顯示提示框時更新。
+/// 快照從這裡取名稱，避免回合進行中取 agent 鎖。
+static NAME: Mutex<Option<String>> = Mutex::new(None);
+
+pub(super) fn set_name(name: Option<&str>) {
+    *NAME.lock().unwrap_or_else(|e| e.into_inner()) = name.map(String::from);
+}
 
 /// `/status` 的全部欄位。`connection` 為最後填入：連線檢查在其他列印出來之後
 /// 再進行，避免畫面停住沒有反應。
@@ -27,24 +39,34 @@ pub(super) struct Status {
     pub connection: String,
 }
 
+/// 回應進行中立即顯示用的快照：回合開始時取好，不再取 agent 鎖。
+#[derive(Clone)]
+pub(super) struct Snapshot {
+    pub model: Option<String>,
+    pub settings: Arc<Settings>,
+    pub session: Option<Uuid>,
+    pub name: Option<String>,
+}
+
 /// `/status` 處理：`input` 為 `/status`（後面可有參數，忽略）時處理並回 `true`。
 ///
-/// 先取出資料並放開 agent 鎖（持鎖時不跨 `await`），印出除連線以外的列並 flush，
-/// 最後再檢查連線並印出 `Connection` 列。
+/// 閒置時：取快照並描述為 Status，先印非 Connection 列並 flush，最後檢查連線並印 Connection。
+/// 回合進行中：由 `during_turn` 登記的 handler 以 `terminal_output::print` 立即顯示。
 pub(super) async fn command(
     input: &str,
     session: Option<Uuid>,
-    current_name: Option<&str>,
+    _current_name: Option<&str>,
     agent: &Arc<Mutex<Agent>>,
 ) -> bool {
     if input.split_whitespace().next() != Some("/status") {
         return false;
     }
-    let status = collect(current_name, session, agent);
-    let (settings, model) = {
+    let snapshot = {
         let a = agent.lock().unwrap_or_else(|e| e.into_inner());
-        (Arc::clone(&a.settings), status.model.clone())
+        snapshot_inner(session, &a)
     };
+    let status = describe(&snapshot);
+    let (settings, model) = (Arc::clone(&snapshot.settings), status.model.clone());
     // 除了 Connection 以外的列先印出並 flush。
     let lines = render(&status);
     for line in &lines[..lines.len() - 1] {
@@ -58,28 +80,32 @@ pub(super) async fn command(
     true
 }
 
-/// 收集除連線以外的所有欄位。持有 agent 鎖時不跨 `await`。
-fn collect(
-    current_name: Option<&str>,
-    session: Option<Uuid>,
-    agent: &Arc<Mutex<Agent>>,
-) -> Status {
-    let (model, settings) = {
-        let a = agent.lock().unwrap_or_else(|e| e.into_inner());
-        (a.model.model_name(), Arc::clone(&a.settings))
-    };
-    let model = model.unwrap_or_else(|| "not set".to_string());
+/// 收集除連線以外的所有欄位，組成快照。持有 agent 鎖時不跨 `await`。
+fn snapshot_inner(session: Option<Uuid>, agent: &Agent) -> Snapshot {
+    let model = agent.model.model_name().unwrap_or_else(|| "not set".to_string());
+    let settings = Arc::clone(&agent.settings);
+    Snapshot {
+        model: Some(model),
+        settings,
+        session,
+        name: NAME.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+    }
+}
+
+/// 依快照產出 `Status`（閒置路徑與 `show` 共用，輸出不變）。
+fn describe(snapshot: &Snapshot) -> Status {
+    let model = snapshot.model.as_deref().unwrap_or("not set").to_string();
     let directory = std::env::current_dir()
         .map(|d| d.display().to_string())
         .unwrap_or_else(|_| ".".to_string());
-    let session_id = match session {
+    let session_id = match snapshot.session {
         Some(id) => id.to_string(),
         None => "not saved".to_string(),
     };
-    let (provider, account) = provider_and_account(&settings, &model);
+    let (provider, account) = provider_and_account(&snapshot.settings, &model);
     Status {
         version: crate::ommd_version().to_string(),
-        session_name: current_name.map(String::from),
+        session_name: snapshot.name.clone(),
         session_id,
         directory,
         session_kind: "interactive".to_string(),
@@ -167,6 +193,34 @@ async fn check_connection(settings: &Settings, model: &str) -> String {
 fn failed(error: &str) -> String {
     let line: String = error.lines().next().unwrap_or_default().trim_end().chars().take(200).collect();
     format!("failed ({})", strip_terminal_controls(&line))
+}
+
+/// 回應進行中立即執行：登記 handler，在 `Installed` 存活期間（回合結束）才恢復排隊。
+/// 不取 `agent` 的鎖；資料在回合開始時已以快照取好。
+pub(super) fn during_turn(agent: &Agent, session: Option<Uuid>) -> Installed {
+    let snapshot = Arc::new(snapshot_inner(session, agent));
+    let handle = tokio::runtime::Handle::current();
+    instant::during_turn(move || {
+        handle.spawn(show((*snapshot).clone()));
+    })
+}
+
+/// 立即顯示快照：命令與各列在同一次 `terminal_output::print` 內，再分次印 `Connection`。
+async fn show(snapshot: Snapshot) {
+    terminal_output::print(|| {
+        bottom_bar::echo_queued(&["/status"]);
+        let status = describe(&snapshot);
+        let lines = render(&status);
+        for line in &lines[..lines.len() - 1] {
+            println!("{line}");
+        }
+        let _ = std::io::stdout().flush();
+    });
+    let connection = check_connection(&snapshot.settings, &snapshot.model.as_deref().unwrap_or("not set")).await;
+    terminal_output::print(|| {
+        println!("Connection:    {connection}");
+        let _ = std::io::stdout().flush();
+    });
 }
 
 #[cfg(test)]
