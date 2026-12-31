@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use futures::stream::{self, Stream};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::tool::McpSession;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_mcp::McpTimeouts;
@@ -102,7 +103,7 @@ async fn mcp_session() -> McpSession {
     let servers = json!({"t": {"command": "python3", "args": ["-I", FAKE]}});
     let config = McpConfig::from_str(&json!({"mcpServers": servers}).to_string()).unwrap();
     let timeouts = McpTimeouts { startup: Duration::from_secs(20), request: Duration::from_secs(20), ..McpTimeouts::default() };
-    McpSession::with_timeouts(Arc::default(), config, false, false, 128, timeouts)
+    McpSession::with_timeouts(Arc::default(), config, false, false, 128, timeouts, McpRefusals::new())
 }
 
 /// 跑一次「主 agent（已附 MCP）→ Agent 工具 → subagent」，回傳 subagent 收到的工具名稱清單。
