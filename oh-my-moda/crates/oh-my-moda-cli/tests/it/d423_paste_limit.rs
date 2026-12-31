@@ -111,16 +111,17 @@ fn d423_slash_command_with_large_paste_is_not_truncated() {
     assert!(body.contains(&format!("{content} END-OF-ARGS")), "請求長度 {}", body.len());
 }
 
-/// `!` 命令含大量貼上，不截斷：截斷後引號不成對，命令不會執行。
+/// `!` 開頭的訊息含大量貼上，不截斷。`!` 的執行功能尚未實作（SA-350），文字照送模型。
 #[test]
-fn d423_bang_command_with_large_paste_is_not_truncated() {
+fn d423_bang_text_with_large_paste_is_not_truncated() {
     let sb = Sandbox::new();
-    let (mut tui, _stub) = start(&sb, Vec::new(), &[]);
+    let (mut tui, stub) = start(&sb, Vec::new(), &[]);
     tui.send("!: '");
-    tui.send(&paste(&"b".repeat(70_000)));
+    let content = "b".repeat(70_000);
+    tui.send(&paste(&content));
     tui.wait_count("[Pasted text #", 1);
     tui.send("'; touch big_ran\r");
-    tui.wait("命令執行完", || sb.ran("big_ran"));
+    assert_text(&last_text(&stub.request(1)), &format!("!: '{content}'; touch big_ran"));
 }
 
 /// D-424：快取遺失的一般文字照常送出，通知恰好一行。
