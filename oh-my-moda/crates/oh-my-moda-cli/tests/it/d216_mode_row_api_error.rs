@@ -314,7 +314,7 @@ fn l6_print_mode_is_unchanged() {
             assert_eq!((stdout.as_ref(), stderr), ("", vec![format!("ommd: {message}").as_str()]));
         } else {
             let result: serde_json::Value = serde_json::from_str(stdout.lines().last().unwrap()).unwrap();
-            assert_eq!((&result["subtype"], &result["result"]), (&json!("error_during_execution"), &json!(message)), "{stdout}");
+            assert_eq!((&result["subtype"], &result["result"]), (&json!("success"), &json!(message)), "{stdout}");
         }
         assert!(!stdout.contains("API Error") && !stderr.contains("API Error"), "{format}");
     }

@@ -322,7 +322,7 @@ impl ChatCompletionsModel {
 
     /// JSON 本體：讀完後整份交給 `chat.feed` 再 `emit`。`{"error": …}` 會由
     /// `feed` 轉成錯誤事件。讀完而 `chat.is_complete()` 為 `false` 且沒有
-    /// 錯誤時，以[`ResponseError`] 回「回應沒有 finish_reason」，不重試。
+    /// 錯誤時，以 [`ResponseError`] 回「回應沒有 finish_reason」，不重試。
     async fn read_json(
         &self,
         response: reqwest::Response,

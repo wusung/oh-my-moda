@@ -599,7 +599,7 @@ fn sa012_json_error_unreachable_endpoint() {
     let v: serde_json::Value =
         serde_json::from_str(stdout.trim()).expect("stdout must be one JSON object");
     assert_eq!(v["is_error"], true);
-    assert_eq!(v["subtype"], "error_during_execution");
+    assert_eq!(v["subtype"], "success"); // D-390：API 錯誤
     assert_eq!(v["type"], "result");
     assert!(v["result"].as_str().unwrap_or("").len() > 0);
 }

@@ -863,6 +863,8 @@ printf '%s\n' \
 
 stdin 關閉後，結束碼依最後一個回合：成功為 0，失敗為 1；沒有任何訊息時為 0。
 
+**判斷成敗請看 `is_error` 或結束碼，不要看 `subtype`（不相容改動，v0.12.0 起，尚未出版）。** 模型 API 錯誤（HTTP 錯誤、串流中的錯誤事件、連線失敗或中斷、備援模型全部失敗、空回應、回應無法解析、達供應商輸出上限）的 `result` 與 Claude Code 相同：`subtype` 為 `success`、`is_error` 為 `true`，結束碼為 1；先前版本的 `subtype` 是 `error_during_execution`。達到 `--max-turns`、偵測到沒有進展、使用者中斷等其他失敗的 `subtype` 不變。
+
 ### 花費上限 `--max-budget-usd`（SA-034／REQ-034，v0.12.0 起，尚未出版）
 
 `ommd -p "<提示>" --max-budget-usd 2`：本次執行的預估花費達到 2 美元時停止，結束碼為 1。值必須大於 0。

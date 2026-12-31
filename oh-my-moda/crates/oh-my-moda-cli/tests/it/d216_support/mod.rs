@@ -35,6 +35,18 @@ impl Reply {
         Self { content_type: "text/event-stream", ..Self::raw(200, &format!("event: error\ndata: {event}\n\n")) }
     }
 
+    /// HTTP 200 的串流，送出部分文字後就結束（沒有停止事件）。
+    pub fn cut_stream(text: &str) -> Self {
+        let events = [
+            json!({"type": "message_start", "message": {"id": "msg", "type": "message", "role": "assistant", "model": "stub",
+                   "content": [], "usage": {"input_tokens": 1, "output_tokens": 1}}}),
+            json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+            json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": text}}),
+        ];
+        let body: String = events.iter().map(|e| format!("event: {}\ndata: {e}\n\n", e["type"].as_str().unwrap())).collect();
+        Self { content_type: "text/event-stream", ..Self::raw(200, &body) }
+    }
+
     pub fn text(text: &str) -> Self {
         Self::message(json!([{"type": "text", "text": text}]), "end_turn")
     }
