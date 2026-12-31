@@ -16,7 +16,7 @@ const GO: &[&str] = &["-p", PROMPT];
 fn once(stdout: &str, code: i32, args: &[&str]) -> (Out, Vec<Value>) {
     let sb = Sandbox::new();
     install_session_start(&sb, &[session_start_hook(&sb, stdout, code)], None);
-    let (_stub, port) = Stub::start(vec![]);
+    let (stub, port) = Stub::start(vec![]);
     let out = run(&sb, port, args);
     assert_eq!(inputs(&sb).len(), 1, "hook 執行一次：{}", out.stderr);
     (out, (1..=stub.received()).map(|n| stub.request(n)).collect())
@@ -75,7 +75,7 @@ fn cannot_block_session() {
     let sb = Sandbox::new();
     let hook = json!({"type": "command", "command": "sleep 5; echo CTX"});
     install_session_start(&sb, &[hook], None);
-    let (_stub, port) = Stub::start(vec![]);
+    let (stub, port) = Stub::start(vec![]);
     let mut cmd = sb.command(port, &["-p", PROMPT]);
     cmd.env("OMMD_TURN_TIMEOUT_SECS", "1");
     let out = assert_cmd::Command::from_std(cmd).timeout(std::time::Duration::from_secs(30)).output().unwrap();
@@ -188,7 +188,8 @@ fn policy_flags() {
     let sb = Sandbox::new();
     std::fs::write(
         sb.path("managed.json"),
-        json!({"hooks": {"SessionStart": [{"hooks": [session_start_hook(&sb, "CTX", 0)]}]}}),
+        json!({"hooks": {"SessionStart": [{"hooks": [session_start_hook(&sb, "CTX", 0)]}]}})
+        .to_string(),
     )
     .unwrap();
     let (_stub, port) = Stub::start(vec![]);
