@@ -41,14 +41,7 @@ enum Content {
 }
 
 impl FilePreview {
-    /// `args` 與 `target` 是實際要執行的參數與檔案。不顯示時（`show` 為否、非 TTY）不讀檔。
-    pub fn read(show: bool, tool: &str, args: &Value, target: Option<&FileTarget>) -> Option<Self> {
-        if !show || !matches!(tool, "write" | "edit") || !interactive_tty() {
-            return None;
-        }
-        Self::capture(tool, &target.map_or_else(|| args.clone(), |t| t.opened_args(args)))
-    }
-
+    /// 執行前取得的內容（只供 write/edit 用，含 `-p` 非終端）；顯示時與畫面共用同一份，不重複讀檔。
     pub(crate) fn capture(tool: &str, args: &Value) -> Option<Self> {
         let text = |key: &str| args.get(key).and_then(Value::as_str);
         let raw = text("path").filter(|path| !path.is_empty())?;

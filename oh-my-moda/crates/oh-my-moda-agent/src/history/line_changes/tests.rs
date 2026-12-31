@@ -36,3 +36,32 @@ fn an_unsaved_conversation_writes_nothing() {
     assert_eq!(recorder.transcript_path(), None);
     assert_eq!(recorder.line_changes(), (1, 1));
 }
+
+#[test]
+fn restore_line_changes_then_accumulate_and_file_has_one_more_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s.messages.jsonl");
+    let recorder = HistoryRecorder::open(path.clone(), Vec::new());
+    recorder.restore_line_changes((5, 1));
+    assert_eq!(recorder.line_changes(), (5, 1));
+    recorder.record_line_changes(2, 0);
+    assert_eq!(recorder.line_changes(), (7, 1));
+    // restore 不寫檔，檔案只多 record_line_changes 寫的一行。
+    let n = std::fs::read_to_string(&path).unwrap().lines().count();
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn commit_compaction_does_not_change_line_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s.messages.jsonl");
+    let recorder = HistoryRecorder::open(path.clone(), Vec::new());
+    recorder.record_line_changes(3, 1);
+    assert_eq!(recorder.line_changes(), (3, 1));
+    let boundary = serde_json::json!({"type":"system","subtype":"compact_boundary","trigger":"auto","pre_tokens":10,"post_tokens":5,"duration_ms":1});
+    recorder.commit_compaction("summary".into(), boundary, 0).unwrap();
+    assert_eq!(recorder.line_changes(), (3, 1));
+    // 重讀檔案的 lines 也不變（只多 compact 兩行）。
+    let active = read_active_history(&path).unwrap();
+    assert_eq!(active.lines, (3, 1));
+}

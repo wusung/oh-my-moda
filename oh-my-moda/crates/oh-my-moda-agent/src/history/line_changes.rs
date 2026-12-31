@@ -19,6 +19,13 @@ impl HistoryRecorder {
     pub fn line_changes(&self) -> (u64, u64) {
         self.lines.lock().map(|g| *g).unwrap_or_default()
     }
+
+    /// 接回會話時把累計設為先前的值（不寫檔）。
+    pub fn restore_line_changes(&self, lines: (u64, u64)) {
+        if let Ok(mut guard) = self.lines.lock() {
+            *guard = lines;
+        }
+    }
 }
 
 /// 不是這種行，或 `added`/`removed` 無法解析時回傳 `None`。

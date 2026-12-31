@@ -1,7 +1,6 @@
 //! D-243（REQ-076 FR-076-08）：最近一次回應的選取與估算。整體行為見 `tests/d243_statusline_context.rs`。
 
 use super::*;
-use oh_my_moda_agent::history::HistoryToolCall;
 
 fn user(chars: usize) -> HistoryEntry {
     HistoryEntry::User { text: "x".repeat(chars) }
@@ -49,73 +48,18 @@ fn estimate_continues_from_the_last_reported_usage() {
     assert_eq!(totals(&entries, 0), Some((90_000 + 500 + 20 + 104, 14)));
 }
 
-/// D-090：edit/write ToolResult 的 lines_added/lines_removed 累計進會話行數；
-/// 非 edit/write 工具與錯誤結果不計入。
+/// D-090：cost.total_lines_added / total_lines_removed 直接來自 Snapshot（會話檔
+/// `line_changes` 行累計，不送模型），不再從 edit/write ToolResult 讀取。
 #[test]
-fn count_history_counts_edit_write_line_changes() {
-    let mut snap = Snapshot::default();
-    let entries = [
-        HistoryEntry::Assistant {
-            text: "".into(),
-            usage: None,
-            tool_calls: vec![
-                HistoryToolCall {
-                    id: "c1".into(),
-                    name: "edit".into(),
-                    arguments: json!({}),
-                },
-                HistoryToolCall {
-                    id: "c2".into(),
-                    name: "write".into(),
-                    arguments: json!({}),
-                },
-            ],
-            thinking: vec![],
-        },
-        HistoryEntry::ToolResult {
-            tool_call_id: "c1".into(),
-            content: r#"{"success":true,"lines_added":3,"lines_removed":2}"#.into(),
-            is_error: false,
-        },
-        HistoryEntry::ToolResult {
-            tool_call_id: "c2".into(),
-            content: r#"{"success":true,"lines_added":10,"lines_removed":0}"#.into(),
-            is_error: false,
-        },
-        // 非 edit/write 工具的行數不計入。
-        HistoryEntry::Assistant {
-            text: "".into(),
-            usage: None,
-            tool_calls: vec![HistoryToolCall {
-                id: "c3".into(),
-                name: "bash".into(),
-                arguments: json!({}),
-            }],
-            thinking: vec![],
-        },
-        HistoryEntry::ToolResult {
-            tool_call_id: "c3".into(),
-            content: r#"{"success":true,"lines_added":999,"lines_removed":999}"#.into(),
-            is_error: false,
-        },
-        // 錯誤結果不計入。
-        HistoryEntry::Assistant {
-            text: "".into(),
-            usage: None,
-            tool_calls: vec![HistoryToolCall {
-                id: "c4".into(),
-                name: "edit".into(),
-                arguments: json!({}),
-            }],
-            thinking: vec![],
-        },
-        HistoryEntry::ToolResult {
-            tool_call_id: "c4".into(),
-            content: r#"{"success":true,"lines_added":5,"lines_removed":5}"#.into(),
-            is_error: true,
-        },
-    ];
-    snap.count_history(&entries);
-    assert_eq!(snap.total_lines_added, 3 + 10);
-    assert_eq!(snap.total_lines_removed, 2 + 0);
+fn cost_total_lines_comes_from_snapshot() {
+    let snap = Snapshot {
+        total_lines_added: 13,
+        total_lines_removed: 2,
+        ..Default::default()
+    };
+    let info = SessionInfo::new(None, "0.0.0-test", None);
+    let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let payload = build_payload(&info, &snap, &pricing);
+    assert_eq!(payload["cost"]["total_lines_added"].as_u64(), Some(13));
+    assert_eq!(payload["cost"]["total_lines_removed"].as_u64(), Some(2));
 }

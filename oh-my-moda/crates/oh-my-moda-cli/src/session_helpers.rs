@@ -118,6 +118,7 @@ pub(crate) fn attach_history(
     let keeper = oh_my_moda_agent::history::session_record::RecordKeeper::new(&store, &id);
     let recorder = oh_my_moda_agent::history::HistoryRecorder::open(path, active.entries).with_record_keeper(keeper);
     recorder.restore_compaction(active.compaction);
+    recorder.restore_line_changes(active.lines); // 第 1 點：接回會話後累計設回先前值，不歸零
     oh_my_moda_agent::run_budget::bind_session(Some(recorder.clone()), active.requests); // SA-034
     agent.history_recorder = Some(recorder);
     // D-063：todowrite 注入會話 context、bash 子程序匯出 OMMD_SESSION_ID。

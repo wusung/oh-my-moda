@@ -35,6 +35,7 @@ mod d080_mcp_refusals;
 mod d084_subagent_tools;
 mod d088_background_review;
 mod d089_thinking;
+mod d090_line_counts;
 mod d092_session_plugins;
 mod d093_plugin_install_marketplace;
 mod d093_plugin_install_marketplace_found;

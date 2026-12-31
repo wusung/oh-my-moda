@@ -60,7 +60,6 @@ impl Tool for WriteTool {
             }
         }
 
-        let path = Path::new(path);
         fs::write(path, content)?;
         Ok(json!({ "success": true }))
     }
@@ -69,4 +68,3 @@ impl Tool for WriteTool {
         self
     }
 }
-
