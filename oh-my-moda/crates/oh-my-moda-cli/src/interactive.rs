@@ -232,7 +232,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 agent: &agent, handler: &mut slash_handler, recap: &mut recap,
                 current: &mut current, no_persistence: args.no_session_persistence,
             };
-            if session_switch::command(input, &mut switch) {
+            if session_switch::command(input, &mut switch).await {
                 continue;
             }
             let is_paste_input = unit.raw.starts_with("[Pasted text");
@@ -433,33 +433,37 @@ async fn handle_input_line(
 
 /// SA-053 / REQ-053-04：傳送模式下，bare `/teleport` 返回原會話；
 /// 無原會話時說明目前目標並給出用法。
-fn handle_teleport_return(ctx: &mut Switch<'_>) {
-    let mut agent = ctx.agent.lock().expect("agent lock poisoned");
-    match agent.teleport_origin.take() {
-        Some(id) => {
+async fn handle_teleport_return(ctx: &mut Switch<'_>) {
+    // 鎖只在這個區塊內持有：`activate` 要等 hook，且自己會上鎖。
+    let origin = {
+        let mut agent = ctx.agent.lock().expect("agent lock poisoned");
+        let origin = agent.teleport_origin.take();
+        if let Some(id) = origin {
             agent.teleport_current = Some(id);
             agent.teleport_mode = false;
-            drop(agent);
-            ctx.activate(Some(id));
-            println!("已返回原會話 {}（傳送模式結束）。", id);
         }
-        None => {
-            let hint = match agent.teleport_current {
-                Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
-                None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
-            };
-            if agent.teleport_mode {
-                println!("傳送模式中：{hint}");
-            } else {
-                println!("{hint}");
-            }
-        }
+        origin
+    };
+    if let Some(id) = origin {
+        ctx.activate(Some(id)).await;
+        println!("已返回原會話 {}（傳送模式結束）。", id);
+        return;
+    }
+    let agent = ctx.agent.lock().expect("agent lock poisoned");
+    let hint = match agent.teleport_current {
+        Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
+        None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
+    };
+    if agent.teleport_mode {
+        println!("傳送模式中：{hint}");
+    } else {
+        println!("{hint}");
     }
 }
 
 /// SA-053 / REQ-053-02/04：`/teleport <session-id>` 切換至指定會話（UUID 或精確名稱）。
 /// 目標必須已存在；切換前將目前會話記為可返回的原會話。
-fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
+async fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
     let store = SessionStore::with_default_dir();
     let id = match Uuid::parse_str(target) {
         Ok(id) => id,
@@ -501,7 +505,7 @@ fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
         agent.teleport_current = Some(id);
         agent.teleport_mode = true;
     }
-    ctx.activate(Some(id));
+    ctx.activate(Some(id)).await;
     println!("已傳送至會話 {id}。");
 }
 

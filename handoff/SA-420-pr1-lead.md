@@ -81,3 +81,27 @@ MODULE-LINT OK 1663
 
 - `quick_test.py test oh-my-moda-mcp stdio_cancel`：4 passed（run 52997830106）。
 - `quick_test.py test oh-my-moda-cli sa420_`：1 passed（run 52998096885）。
+
+### Lead 審查 `a152c7a4c`（Commit 2，2027-01-01）：通過，補一處後放行
+
+- 取得鎖後才標記已送出、寫入交給獨立工作、關閉時限時等鎖、WebSocket 在 `Drop` 內直接送取消：都正確，也有「持續有訊息就不中止」的對照。
+- **請補一個小 commit：** `silence::within` 的 `… + limit` 在極大值時會 panic（`Instant` 加法溢位）。`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=18446744073709551615` 或伺服器 `timeout` 極大時都會走到。改用 `checked_add`，算不出來就視為沒有上限；加一個單元測試，並確認 `http/idle.rs` 沒有同樣寫法。
+- 補完、check 與 lint 通過後，直接以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa420/run.sh > /tmp/lead-fix2/420.out 2>&1`，並通知 lead 看差異。執行期間不要動這個 worktree，有 FAIL 才回報。
+
+### swe-20262775：`406ab8782`（2027-01-01）
+
+- `silence::within` 改用 `checked_add`，算不出期限時視為沒有上限；單元測試在 `mcp/src/silence/tests.rs`（`Duration::MAX`）。check（mcp、agent、cli）exit=0，`MODULE-LINT OK 1665`。放行腳本已在背景啟動。
+- `http/idle.rs` 用 `tokio::time::timeout`，沒有自行做時間加法。
+- 另有同類寫法、本單未改（原本就有）：`era.rs:208`、`era.rs:284`、`http/era.rs:38`、`http/event_stream.rs:136` 為 `Instant::now() + 啟動時限`，`MCP_TIMEOUT` 極大時同樣會 panic（讀碼推定，未實測）。
+
+### Lead 審查 `406ab8782`（2027-01-01）：通過
+
+`MCP_TIMEOUT` 極大值的四處同類寫法列入 PR 2 處理，不在本 PR 改。
+
+### Lead（2027-01-01）：`d307_stdio_era::ac1_modern_slow_start` 失敗，要改產品
+
+啟動較慢的伺服器：`server/discover` 探測逾時後，`Cancel` 送出 `notifications/cancelled`，插在 `initialize` 與第二次 `server/discover` 之間。此時還沒完成握手，舊版伺服器可能不接受 `initialize` 完成前的其他訊息，因此測試的期望正確，不可修改。
+
+修法：`connection.rs` 的 `exchange` 中，`cancel.sent` 對 `server/discover` 也設為否（與 `initialize` 相同）。註解寫明原因：握手完成前不送取消。另查握手完成前是否還有其他請求會走這條路，有就一併排除。加一個斷言：探測逾時的案例，伺服器沒有收到 `notifications/cancelled`；`tools/call` 逾時會收到的既有測試就是對照。
+
+這是一行修正，check 與 lint 通過後 commit（`SA-420:` 開頭），直接重跑原本的放行腳本，不用再等審查。

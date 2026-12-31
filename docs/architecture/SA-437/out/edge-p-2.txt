@@ -1,0 +1,14 @@
+testf-on-p         block=True -p  cmd='test -f /tmp/p/ext/secret && echo yes'  result=err=False "yes"
+testf-off-p        block=False -p  cmd='test -f /tmp/p/ext/secret && echo yes'  result=err=False "yes"
+relgit-on-p        block=True -p  cmd='git --version'  result=err=False "git version 2.53.0"
+relgit-off-p       block=False -p  cmd='git --version'  result=err=False "git version 2.53.0"
+procself-on-p      block=True -p  cmd='head -n1 /proc/self/status'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+procself-off-p     block=False -p  cmd='head -n1 /proc/self/status'  result=err=False "Name:\thead"
+cfgeq-on-p         block=True -p  cmd='mytool --config=/tmp/p/ext/secret'  result=err=True "mytool names '/tmp/p/ext/secret', outside the working directories, which the read block does not allow without asking (permissions.blockReadsOutsideW
+cfgeq-off-p        block=False -p  cmd='mytool --config=/tmp/p/ext/secret'  result=err=True "Exit code 127\n/usr/bin/bash: line 1: mytool: command not found"
+perle-on-p         block=True -p  cmd='perl -e "print 1"'  result=err=True "perl runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comma
+perle-off-p        block=False -p  cmd='perl -e "print 1"'  result=err=False "1"
+evalext-on-p       block=True -p  cmd='eval "cat /tmp/p/ext/secret"'  result=err=True "'eval' can run other commands, which can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comman
+evalext-off-p      block=False -p  cmd='eval "cat /tmp/p/ext/secret"'  result=err=False "EXTSECRET"
+findint-on-p       block=True -p  cmd='find . -name in.txt -exec cat {} ";"'  result=err=True "find with '-exec' can run commands or change or delete files, so a general rule for find doesn't cover it; under the read block (permissions.blockRea
+findint-off-p      block=False -p  cmd='find . -name in.txt -exec cat {} ";"'  result=err=False "INSIDE"

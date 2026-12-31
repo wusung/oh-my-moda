@@ -49,3 +49,8 @@
 - `token-b-watch.py`：切換前把 `agent-model` 改名為 `agent-model.off-token-b`（`--dry-run` 只記 log）；`on_nim` 只認 `ANTHROPIC_BASE_URL`，`moda-opus` 分頁不再被當成 NIM。
 - chat 回報 `--dry-run` 通過、監看以同一 deadline 重啟。
 - 你順序中的 (a) 完成；下一步 (b) 建旗標檔，再 (c) 使用者合併 #1109。
+
+### Lead 結案（2027-01-01）
+
+- **Done：** 三個步驟都已完成：監看腳本已改、旗標檔 `agent-model` 已建立、#1109 已合入 main（4f248fce4）。
+- 本機 `timeout N cargo test` 沒有被擋一事屬流程面，由 coordinator 排在 #1113 之後查，不在本單追蹤。

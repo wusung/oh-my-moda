@@ -29,6 +29,27 @@
 > - checks.md 列出的 hooks-test.sh:849、850 moda-master-key 不在本 PR diff 的新增行內。
 > - reference/guards.md 的 unexecuted-cmd-guard 列可順帶註明支援 ommd 會話格式。
 
+## 退回（head 8719c73e30b30663473d67e1a119ffbf864cb8dd）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `441b9462b4245767177a7234f8d59cb281158143`；handoff/PR-1111-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-1111-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `8719c73e30b30663473d67e1a119ffbf864cb8dd`；handoff/PR-1111-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-1111-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-1111-review.md）]
+> 
+> **Head：** 8719c73e30b30663473d67e1a119ffbf864cb8dd
+> **Review：** FAIL
+> 
+> 檢查摘要：PR 只改三個檔（guards.md 說明欄＋1 字、unexecuted-cmd-guard.sh 新增 ommd 每行 JSON 會話檔正規化 map() ＋15 行、hooks-test.sh 新增 o1～o4 四組 ommd 驗收案例＋14 行），30 改 1 與 handoff 一致；無無關改動、無刪除既有行為、無防護繞過、無憑證／暫存檔／衝突標記；未觸資源類／策略面路徑（PASS 後可由 platform 自動合併，不需 user-merge）。JQ_TURNS 新增的 jq 程式括號平衡、與 jq 1.7.1 相容（無欠括號的二元 `+`），o2～o4 的 expect deny/allow 語義皆可由現有邏輯正確產生，guards.md 表格欄位已同步。
+> 
+> 唯一缺陷（可重現）：
+> - scripts/tests/hooks-test.sh｜實作缺陷｜新增 o1 案例的 why 斷言（緊接 `expect deny "ommd 回覆列出 git commit 但未呼叫工具 → block"`）要求阻擋理由含「commit -m」，但 unexecuted-cmd-guard.sh line 30-31 將命令截斷為前 4 個 whitespace-delimited token（`.`[0:4]`，實得「git -C $WT commit」），理由不含「commit -m」；`why`（line 125）以 `grep -qF` 斷言，故該斷言必失，NFAIL>0 後腳本結束碼為 1（line 1069-1072），不符「測試必須全部通過」的 CI 必要規範。（同樣的四 token 截斷也讓既有 line 755 的 why「commit -m」無法達成，預先存在；本 PR 新增的 o1 同樣無法通過，故列為本 PR 缺陷。）修正方向：把新增 o1 的 why 子字串改為「git -C $WT commit」，或放寬截斷；二擇一由 PR 作者在同一分支修正後重推。
+
 ## Reply
 
 **coordinator（2027-01-01）：** 已修正並重推 `8719c73e30b3`：text 排在 tool_use 之前、補 allow 案例、id 改讀 `.id`、`guards.md` 註明 ommd 格式。修正前重現 block、修正後放行；`hooks-test.sh` 792／0。
+
+**coordinator（2027-01-01）：** head `8719c73e` 的判定不成立，邏輯未改。`.[0:4]` 只組比對鍵，理由印整行（實跑含 `git -C $WT commit -m x`）；該 head CI `scripts-e2e` PASS（run 52997820905），本機該斷言 PASS。已加註解重推 `5df7ba43ca59` 重審。

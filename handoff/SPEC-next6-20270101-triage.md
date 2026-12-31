@@ -315,3 +315,911 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 - 受保護路徑登記與型別修改必須在同一個 commit。
 - SA-421 派工時，重啟參數要逐一處理每個 `--plugin-dir`，含 `=` 寫法；lead 會寫進它的派工單。
 - 「不同外掛有同名技能時，後者整個略過」疑不符 AC-291-16，請 pm 登錄後由 sa 核對。
+
+### SA-438：bypass 首次責任確認與 `--bg`（REQ-411 定稿後已改；可派時點：SA-019 PR B 之後、同版出；約 850～950 行含測試）
+
+**定稿差異（以 REQ-411 ebd87e7b4 為準；下文與本段衝突時本段優先）：**
+- `--bg`：**三個旗標**任一且無同意 → exit 1、不建紀錄與 worktree（FR-411-06）。**僅使用者層 `defaultMode`** 要求 bypass → **照常啟動、忽略 bypass**、工作階段顯示提示（FR-411-07，取代下文「拒絕」）。
+- managed 的字串 `"true"` **接受**（OQ-3，取代下文「仍問」）。
+- `--setting-sources` 不含 `user`：只顯示同一個框，**不另印第二則訊息**（OQ-4）。
+- `respawn`：停舊行程**之前**檢查，不通過保留舊行程（OQ-2，同下文）。
+- 解除條件「sa 寫 REQ＋PTY 實測」已滿足；全文、預設與結束碼照 REQ-411。
+- 測試改列：`--bg` 僅 `defaultMode`、無同意 → 有紀錄、非 bypass（bypass 才放行的寫入未發生）、有提示／對照：使用者層加同意鍵後為 bypass；managed `"true"` → 不問／對照：值改 `"yes"`（REQ 未列，預設仍問）；刪掉 `--setting-sources` 第二則訊息那列。
+- D-397（attach 沿用模式）讀紀錄中的 bypass 時走同一檢查；兩單同改 `respawn.rs`，後合者 rebase。
+
+讀碼，未執行。**解除條件：** sa 寫 REQ（含下列實測），pm 裁決末表。**排在 SA-019 PR B 之後、同版出**（PR B 前置 D-387、SA-050 第 2 批）。`cli/`、`config/`＝`oh-my-moda/crates/oh-my-moda-*`。
+
+**現況：** 無任何同意紀錄或對話框；旗標或使用者層 `defaultMode` 直接生效。會話中切不到 bypass；子代理沿用父模式；遠端工具降為 Manual。
+**CC（2.1.358 執行檔靜態字串與 changelog，版面／結束碼未實測）：** 有責任對話框；`--bg` 未接受即拒（`--bg with bypassPermissions requires accepting the disclaimer first…`）；背景會話不認只存在 local 或 `--settings` 的同意。**sa 要以未預置任何同意鍵的 PTY 實測**全文、預設、No／Esc 結束碼、各層是否採信、與信任框順序、非 TTY、`--bg`／`respawn`（既有探針預置了鍵，不能當依據）。
+
+**紀錄：** 使用者設定鍵 `skipDangerousModePermissionPrompt`（布林 `true`）。寫固定 `$HOME/.ommd/settings.json`（**不可用 `writable_settings_path()`，會寫進專案檔**）；鎖＋未變更才覆蓋、保留他鍵、新檔 0600、連結寫到目標、壞 JSON／懸空連結不覆蓋只本次有效。直接讀檔，不經設定合併。
+
+| 可否代為確認 | 通道 |
+|---|---|
+| 可 | 使用者層 `~/.ommd`、`~/.claude` 的 settings；managed（`OMMD_MANAGED_SETTINGS_FILE` 僅系統檔不存在時） |
+| 否 | project 各檔、`settings.local.json`（repo 可提交）、`--settings`／`OMMD_SETTINGS_FILE`、任何設定檔 `env`、環境變數、`~/.claude.json` 舊鍵、背景紀錄與 argv |
+
+殘留風險：受信任專案的 `env.HOME` 或 hooks 可影響巢狀 ommd／寫檔；bypass 下模型可寫使用者設定（Manual／acceptEdits 下為受保護目錄）。
+
+| 情境 | 行為 |
+|---|---|
+| 互動 TTY | 未接受顯示，預設 No；No→1、Esc→0；位置：信任判定後、worktree／hooks／MCP／請求前 |
+| `-p`、stream-json、非 TTY、遠端控制、子代理、一般子命令 | 不要求 |
+| `--bg` 啟動端 | 未接受印訊息、exit 1，不建紀錄與 worktree |
+| worker／`respawn` | 再查一次；respawn **在終止舊行程前**查 |
+| 停用 bypass、受限、root 拒絕 | 不顯示，走既有拒絕 |
+| 未來會話中切換（含 `--allow-…`） | 切換點必須查同意（寫進該任務 AC） |
+
+**改法：** 新 `config/src/bypass_consent.rs`、`cli/src/setup/bypass_consent{.rs,/dialog.rs}`；`workspace_trust` 對話框改可共用；`main.rs:150` 同行接（197／200，不淨增）；`background/respawn.rs:93-99`。用 PR B 的 `requested`＋`apply_gate`，**不可呼叫 `apply`／`gate_notice`**（會吃掉後續閘門警告）。不動 `interactive.rs`。
+**Commit（一 PR）：** config 讀寫 → 對話框共用（行為不變，`d114_dialog` 證明）→ 接線＋既有測試預置＋端到端 → 文件。
+
+**必過測試**（`cli/tests/it/sa438_bypass_consent.rs`，隔離 HOME）
+
+| 斷言 | 對照 |
+|---|---|
+| 首次出現、Enter→1、0 請求、不寫檔 | 使用者層預置 `true` |
+| Yes 寫入、第二次不問 | No 第二次仍問 |
+| 八個專案／local 檔與 `--settings` 放 `true` 仍問 | 同內容放使用者層 |
+| 專案 `env` 改 `HOME` 等指向含 `true` 的檔仍問 | 啟動環境 `HOME` 指向該處 |
+| managed `true` 免問 | 字串 `"true"` 仍問 |
+| `-p` 免同意 | PTY 互動出現 |
+| `--bg`（旗標或使用者 `defaultMode`）拒絕、無紀錄與 worktree | 預置 `true`；`defaultMode` 放專案層不為 bypass |
+| `--setting-sources project` 印第二則訊息 | 含 `user` |
+| 移除鍵後 `respawn` 失敗、舊 pid 在 | 不移除 |
+| 停用鍵不出現；對話框停住時無 hook／MCP／請求 | 移除停用鍵；選 Yes 後出現 |
+
+**衝突：** SA-019 PR B 先；SA-050 第 2 批（`setup.rs`、`respawn.rs`、`daemon.rs`、`trust.rs`）先；D-358 rebase；SA-220（`main.rs`）。`tests/acceptance/SA-051.sh:298` 需 qa 預置；本機 `swe-ommd` 以 bypass 啟動，**部署前確認使用者層該鍵為 `true`**（只查到鍵名存在，未看值）。
+**行為影響（changelog）：** bypass 使用者首次互動會被詢問；`--bg`＋bypass 未接受即拒，容器與腳本要預置。
+**裁決（預設）：** pm：`--settings`、local 不算（比 CC 嚴，須記理由）；非 TTY 視同 `-p`；`--permission-prompts auto`、沙箱環境變數不另處理；不讀舊鍵。lead：寫 `~/.ommd/settings.json`。另發現 `attach` 不沿用背景會話權限模式（另登，先請 sa 實測 CC）。
+
+### Lead（2027-01-01）：SA-438 草案採用（維持 Blocked）；第三批
+
+- SA-438：等 sa 寫 REQ 與 PTY 實測，排在 SA-019 PR B 之後、同版出。寫入 `~/.ommd/settings.json` 採用。部署前確認使用者層同意鍵一事，由 lead 列入 SA-019 PR B 的部署檢查，不讀取設定的其他內容。
+- **第三批規格，依序：**
+  1. D-396（PM 已改 Pending Medium，建議接在 D-381 後）：不同外掛有同名技能時，兩個「外掛:名稱」都要可用；裸名在 `Skill` 工具回錯並要求全名，使用者輸入 `/名稱` 時取第一個。依據 REQ-291 AC-291-16b（e4e10b97c）。注意技能清單、deny 規則與 hook matcher 以哪個名稱比對，以及與 SA-384、D-381 的先後。
+  2. SA-122：`PreSkillShellCommand` hook。D-383 正在改同一段（`skill_shell.rs`），請以分支 `D-383-swe-20262775` 為準。
+  3. SA-138：hook 長時間執行時的進度訊息（`-p`／SDK，每 30 秒）。
+  4. SA-170：結束時印出接續會話的提示。
+- 條文不足或沒有 Claude Code 實測依據的，先列出要 sa 補的項目，不要自行推定。
+
+## 第五批規格（triage；依完成先後）
+
+### D-396：不同外掛的同名技能都可用（單一 PR 兩 commit；產品約 70～90、測試約 220 行）
+
+讀碼 main `ff3e0fb3c`。`agent/`、`cli/`、`config/`、`hooks/`＝`oh-my-moda/crates/oh-my-moda-*/`。**順序：SA-384 → D-381 → D-396。**
+
+**派工前要裁（pm）：** `REQ-311-plugin-hooks.md:102` FR-311-03「技能同名只略過衝突的技能」與 AC-291-16b 衝突。預設：FR-311-03 只適用**同名外掛**（因此推翻 D-092「已安裝的同名技能略過」，裸名 `/名稱` 命令列者優先）。
+
+**根因：** `agent/src/plugin/loading.rs:129-142` 以裸名去重；`slash_commands.rs:118-132` 重名 `bail`；`skill_catalog/mod.rs:123-133` 裸名歧義只回 `None`；`/dup` 查不到時落到舊執行路徑（`slash_commands/top_level_skill.rs:42-47`，跳過代換與內嵌命令），**只改 `loading.rs` 就會踩到**。
+
+**名稱比對（都不改）：** 清單與權限提示用全名 `外掛:技能`；deny／ask 比全名、呼叫名、別名、裸名（`config/src/skill_rules.rs:30-40`）；allow 只認全名與呼叫名；hook matcher 只比工具名 `Skill`。
+**安全：** deny `Skill(dup)` 兩個都擋；裸名歧義直接回錯、不載入。**原本被丟掉的技能現在可呼叫，其 `allowed-tools`／內嵌命令會生效**（changelog）。既有缺口（不在本單）：使用者輸入 `/名稱` 完全不套 `Skill` deny／ask。
+
+**改法：** `skill_catalog/{mod,sources}.rs` 加 `plugin_order`、`ambiguous()`、`resolve_typed()`（`resolve()` 不改）；`tool/skill/{messages.rs,skill.rs:93-99}` 訊息照 AC（`Unknown skill: dup. Several skills match that name: alpha:dup, beta:dup — invoke one by its full name.`）；`top_level_skill.rs:44`；`subagent/preload.rs:84-89`；`loading.rs` 只略過同名外掛（抽 helper，`load_plugin_inner` 上限 100）；`slash_commands.rs:128`（776／800）；`plugin.rs:23-24` 註解。
+**Commit：** 目錄、訊息、`/名稱`、preload（行為幾乎不變）→ 解除跨外掛略過＋整合與舊測試。
+
+| 測試（`cli/tests/it/d396_plugin_same_skill.rs`） | 對照（只改一項） |
+|---|---|
+| 清單有 `alpha:dup`、`beta:dup`，各載自己內容 | 第二個外掛改名 `alpha`：一筆＋警告 |
+| `Skill("dup")` 回完整訊息、內文未送出 | 第二個技能改名 `other` |
+| `/dup` 載第一個；`/beta:dup` 載 beta | 對調 `--plugin-dir`；改打 alpha |
+| deny `Skill(dup)` 擋兩個 | 規則改 `alpha:dup`：beta 可 |
+| allow `Skill(dup)` 不放行 `beta:dup` | 改 `Skill(beta:dup)` |
+| 使用者技能 `dup` 勝出 | 移除後歧義 |
+| subagent `skills:[dup]` 警告不預載 | 改全名 |
+
+舊測試要改：`cli/src/session_plugins/tests.rs` `already_loaded_skill_wins_over_registry`、`tests/it/sa348_load_hooks.rs:194-213`；qa 更新 `tests/acceptance/D-101-collision.sh`、`D-092.sh:148-164`。
+**衝突：** SA-384 改同一函式（+38 行）；#1097 改 `slash_commands.rs`；D-383 無重疊。
+**要 sa 補 CC 實測（括號為暫行預設，非推定事實）：** 順序反轉時訊息名稱序（依載入序）；`disable-model-invocation` 是否算歧義（算）；subagent 歧義行為（不預載並警告，屬行為改變）；已安裝混合時 `/dup` 取誰；第一個 `user-invocable:false`（拒絕）；`/名稱` 是否受 `Skill` deny；hook 的 `tool_input.skill` 是原字串或全名（原字串）；`--bare` 下 `/beta:dup`。
+
+### SA-170：結束時印接續提示（可派；小單，單一 PR；產品約 40～50、測試約 180 行）
+
+讀碼 main `9d59f99ba`。**依賴已解除**（SA-010 2027-01-01 驗收 Done）。**排在 PR #1122（SA-346 SessionEnd）後。** REQ-170 的現況描述過期（離開路徑在 `cli/src/interactive.rs:206-209,364-365,419-431`）。
+
+**改法：** 新 `cli/src/resume_hint.rs`（`line(env, id)`／`print`，`let _ = writeln!`）＋`resume_hint/tests.rs`、`lib.rs`；`interactive_loop` 回 `Option<Uuid>`＝`current.id.filter(!no_session_persistence && !background)`（**用 `current.id`**，`/clear`、`/resume`、fork 後會變）；`commands/default.rs:306-307` 在 SessionEnd 與 `tasks::stop_all()` 之後印（hint 須為最後一行）；usage。**`interactive_loop` 197 行＝基準，不可增行**（合併 `:69-70` 抵銷）。
+**安全：** 只印通過白名單的名稱與 UUID，不印 session name；設定檔 `env` 同名鍵已擋（`config/src/settings_env/blocked.rs:44`）。
+**Commit：** 模組＋單元 → 接線＋整合（`cli/tests/it/sa170_resume_hint.rs`）→ 文件。
+
+| 測試 | 對照（只改一項） |
+|---|---|
+| `/exit`、`/quit`、EOF 印 | `--no-session-persistence`；`-p` 不印 |
+| env=`mytool` | 未設為 `ommd`；`my tool`、`my;rm`、`-tool`、`a/b`、空、含 ESC、尾端換行皆回預設且結束碼同 |
+| user／project／managed `env` 無效 | 行程環境有效 |
+| `/clear` 後印新 id | 不 `/clear` |
+| 不持久化下 `/resume` 後不印 | 拿掉旗標 |
+| stdout 關閉不 panic、結束碼同 | 不關 |
+
+另驗 id 對應到存在的會話檔、無額外模型請求。
+**要 sa 補證據（暫行預設，不代表 CC 行為）：** `\w` 是否含非 ASCII（只收 ASCII）；裸 `exit`／`quit`、連按 Ctrl+C／D、空會話、管線 stdin（都印）；`--bg`（不印）；teleport 印哪個 id（目前值）；非 TTY stdout（照印，OQ-1）。
+**衝突：** #1122 先；#1097、#1108、SA-384 文字衝突（後者重量函式行數）。
+
+### SA-138：hook 長時間執行送 `tool_progress` 心跳（可派；產品約 100＋刪約 150、測試約 250 行）
+
+讀碼 `e03dc6176`。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`。
+
+**現況：** 只寫 debug log 且帶 hook 命令（`oh-my-moda-hooks/src/hook.rs:472-476`）；每個 hook 各自計時（`hook.rs:431-447`、`http.rs:65,77-83`，違反 FR-129-02）；啟用看 `OMMD_NONINTERACTIVE` 而非輸出格式。
+**設計：** 做在 agent 層，泛化 `loop_/tool_progress.rs` 的 `Heartbeat`，新增 `hook(event, parent, session_id, is_subagent, work)`，**每次事件派送一個計時器**包整個 `run_*`；僅 stream-json 啟用（`retry_event::ENABLED`）；子代理不送。`tool_use_id`＝`hook-<事件>-<parent>-heartbeat-<n>`；事件建構拿不到命令／stdin／stdout（FR-129-04）；`writeln!` 忽略錯誤、不用 `println!`；`tokio::time::Instant`＋`MissedTickBehavior::Delay`。
+**派送點（`agent/loop_/`）：** 送：`pre_tool_hook.rs:136-147`、`post_tool_hook.rs:128`、`permission_request.rs:161`、`stop_hook.rs:77`、`prompt_hook.rs:124`、`pre_compact_hook.rs:16`。不送：`SessionStart`、`Interrupt`、`SessionEnd`、`SubagentStop`。`UserPromptSubmit` 已在 `init` 後，FR-129-09 只補測試。
+**Commit：** ① 心跳（含 `agent/Cargo.toml` dev tokio `test-util`、`cli/tests/it/sa138_hook_heartbeat.rs`、usage）→ ② 純刪除舊逐 hook 心跳（`hook.rs`、`http.rs` 與呼叫端；**等 PR #1122 合入**，否則另開 PR）。
+
+| 測試（間隔用 `OMMD_TOOL_HEARTBEAT_MS`；單元用 paused time） | 對照（只改一項） |
+|---|---|
+| 75 秒：30、60 各一 | 2 秒：0 |
+| timeout 40：1 則 | 無 timeout 80：2 則 |
+| 寫入失敗 work 照回 | 正常收到 |
+| `PreToolUse` e2e 有 `hook-…` | 間隔大於 hook 時間：無 |
+| 兩個 1.3 秒 hook、間隔 2000：恰 1 | 逐 hook 計時會 0 |
+| `Stop` 在 `init` 與 `result` 間 | 無 hook |
+| canary 不在心跳行 | hook 紀錄有 canary |
+| `text`／`json` 無 | stream-json 有 |
+| 子代理 hook 無 `hook-` | 主對話有 |
+
+過濾一律用 `hook-` 前綴。AC-129-03（45 秒）、04 由 qa 用真實間隔驗。
+**衝突：** SA-122（新派送點後合者補包）、SA-413 同；SA-420、D-390 僅 `tests/it/main.rs`、usage。
+**裁決（預設，lead）：** agent 層；沿用環境變數；舊 debug 心跳刪除。
+**要 sa 補（不推定）：** `PermissionRequest`／`PostToolUseFailure` 是否送與 parent；`SubagentStop`（暫不送）；`PreCompact`（暫送）；`async:true`（FR-129-10 寫不送，但 ommd 同步執行，暫送）；SA-413 新事件與 `PreSkillShellCommand`；SA-420 背景通知回合在 `result` 後觸發 `UserPromptSubmit` 的事件順序（可能違反 FR-129-09）。
+
+### SA-122：`PreSkillShellCommand` hook（**建議 sa 先補 CC 實測再派實作**；M：產品約 300、測試約 400 行；一 PR 三 commit）
+
+讀碼 `D-383-swe-20262775` @ `0bb435dab`（**D-383 合入為前置**）。`agent/`、`hooks/`、`config/`＝`oh-my-moda/crates/oh-my-moda-*/src/`。
+
+**事實：** CC 有此事件（`cc-changelog.md:2241`，2.1.332），**CC 實測沒有找到**（`D-196-spec-sa.md:62`）。PR #389 是別的功能（`/mcp` 列），與本 hook 無關。現況在 `config/settings/hook_events.rs:41` 的 `UNSUPPORTED`，只警告不執行。
+**為何要先測：** 使用者會直接搬 CC 的 hook；欄位名不一致時讀到空值而放行，等於把關失效。
+**要 sa 補：** stdin 欄位名與型別；決策協定（exit 2、`permissionDecision`、`decision`、`updatedInput`、`continue`）；matcher 與 `if`；exit 1／逾時／壞 JSON 的預設；拒絕是跳過單一命令或整個中止、代入文字、`-p` 結束碼；與權限判定先後、多命令是否交錯；觸發範圍（斜線、`Skill`、`-p`、命令、外掛、子代理、內建、managed）；未信任專案層是否執行；與 `UserPromptExpansion`／`Submit` 先後。**REQ-113：** FR-113-07、AC-113-05 不適用建議刪；NFR-113-02 與 `transcript_path` 可能衝突。
+
+**暫定（原則：只能拒絕；實測後覆寫）：** hook `allow` 只等於不反對；exit 2／`deny`／`block` 拒絕；`ask`、`defer`、`updatedInput`、`continue:false` 拒絕該命令；其他非零、逾時、無法啟動、非 JSON 拒絕（明寫 `onFailure:"continue"` 才放行）；`prompt`／`agent` 型一律拒絕。拒絕代入固定標記，技能照送。
+**順序：** 停用／未信任走現有 `shell_not_run`（不觸發）→ `judge_shell` 判全部（不准即中止、不觸發）→ **所有 hook 跑完** → 才執行放行的命令（避免前一命令改掉 hook 腳本）。
+**接點：** 內嵌命令全匯到 `agent/loop_/skill_shell.rs` `skill_content`（`Skill`、互動 `/名`、`-p`、預載、外掛皆然）；`skills::execute_skill` 不做展開、不觸發。
+
+**Commit（不可分開合入）：** C1 hooks crate `hook/pre_skill_shell.rs`＋測試 → C2 接線（`loop_/skill_shell/hook.rs`）、移到 `SUPPORTED`、**載入端 fail-closed**（本事件 hook 格式錯誤被移除，或 `disableAllHooks` 非布林時，內嵌命令一律不執行；`hook_on_failure.rs` 加 `Unset`）→ C3 `file_path`／`line_number`、usage、changelog。外掛壞 hook 是否同樣丟棄未查（`agent/plugin/hooks/`）。
+
+| 測試（`cli/tests/it/sa122_preskill_hook.rs`，`touch ran`／hook 寫 `fired`） | 對照（只改一項） |
+|---|---|
+| 拒絕：`ran` 無、`fired` 有 | hook 放行 |
+| 無 `allowed-tools`、hook `allow`：仍不執行 | 加 `allowed-tools` |
+| 權限拒絕：`fired` 無 | 准許 |
+| exit 1、逾時、純文字、`ask`、`updatedInput` 拒 | `onFailure:"continue"`／空輸出 |
+| `type:"prompt"`、壞格式項目：拒 | command 放行／修正欄位 |
+| 壞項目＋`disableAllHooks:true` 照跑 | 移除該鍵 |
+| 兩命令只拒第二 | 全放行 |
+| 第一命令改寫 hook 腳本，第二仍被原 hook 拒 | 一開始放行 |
+| 六條路徑各拒絕 | 各改放行 |
+| 停用／未信任不觸發 | 解除該條件 |
+
+**衝突：** SA-434 同改 `judge_shell`（本項先行衝突小）；SA-424 需定各技能 hook 是否全部先跑完；SA-437 不重疊（其詢問不得被本 hook 核准）；SA-413、PR #1122（`hook_events.rs`）後 rebase。
+**裁決（預設）：** lead：等實測才派實作（sa 可立即開測）、壞 hook 停用內嵌命令、C3 做。pm：只拒該命令、內建技能觸發、理由不給模型、刪兩條 REQ 條文。**知悉：** 專案層 `disableAllHooks:true` 會關掉使用者的把關 hook（REQ-167 AC-167-13 既定）。
+
+### Lead（2027-01-01）：第三批全部採用；第四批
+
+- D-396、SA-138、SA-170 已寫成派工單。SA-122 採用你的建議，等 sa 實測後才派；三項的補測清單已彙整給 sa（`/home/ubuntu/Workspace/oh-my-moda/handoff/CC-PROBE-20270101-sa.md`）。
+- **第四批規格，依序：**
+  1. SA-363 第一批（圖片與 PDF 的 `Read`，REQ-321）：無前置。OQ-1 的端點能力只寫實測步驟，不要自己對 moda 送請求。注意檔案大小上限、`Read` 的 deny 規則與外部讀取限制都要適用。
+  2. SA-352（MCP 提供的 prompt 命令）：注意伺服器提供的文字要視為不可信內容。
+  3. SA-140、SA-144、SA-145（外掛版本範圍、選用相依、`validate` 清單）：先說明能否合成一張 PR，以及與 SA-384、D-381 的先後。
+  4. D-376（`ommd purge` 處理自動記憶）：purge 屬刪除操作，只讀碼，不執行任何 purge；測試規格要求刪除目標與 HOME 都在暫存目錄內。
+
+### Lead（2027-01-01）：第四批補一項
+
+- SA-440 的條文已備齊（REQ-250 5.3.1，FR-250-03-10～12，d66473482）。排在第四批的 SA-363 之後。注意與 D-338（未讀先改）、D-346 的先後，以及「詢問期間路徑被換成連結要拒絕」必須在實際寫入前重查。
+
+## 第六批規格（triage；依完成先後）
+
+### SA-440：詢問停留期間目標被換（兩張 PR；PR1 約 300＋400、PR2 約 100＋200 行）
+
+讀碼 main `895c85d36`（行號請複核）。`agent/`、`config/`＝`oh-my-moda/crates/oh-my-moda-*/src/`。
+**順序：D-375（硬相依）→ PR1 → D-338 → PR2。**
+
+**缺口：** `agent/tool/write.rs:59,63` 跟隨連結；`edit.rs:69,72` 讀寫各開一次；`notebook_edit.rs:67,87` 寫前重新 `canonicalize`；`loop_/file_gate.rs:83-101` 只重驗 deny／worktree。`replace_if_unchanged` 與 D-375 的 `in_place::overwrite` 都跟隨連結，**不可當防線**。
+**設計（不在核准點加檢查）：** 判定時記 pin `{literal, resolved, (dev,ino)}`（`AgenticLoop` 表，**同路徑以第一次為準**，hook 改寫後第二次詢問也涵蓋；`tool_call.rs:53` 原行替換，`process_tool_call` 已滿 100 行）；寫入時新檔 `config/file_update/pinned.rs`：重解析比對 → 逐層 `openat(O_DIRECTORY|O_NOFOLLOW)` → 末層 `O_NOFOLLOW|O_NONBLOCK`、不帶 `O_TRUNC`、新檔 `O_EXCL` → `fstat`（`nlink>1` 且非 pin 者拒、FIFO／socket／block 拒、char device 直接寫）→ **同一 fd** 讀算寫。解析與詢問時相同的連結照常寫。
+**涵蓋：** `write`、`edit`、`NotebookEdit`；所有核准管道（TUI、hook、prompt tool、遠端、子代理）因匯合於工具寫入而自動涵蓋。不涵蓋計畫檔（寫在詢問前）、memory、Bash、MCP。
+**Commit：** PR1：`pinned.rs`＋單元 → 接線＋三工具＋整合＋usage。PR2：與 D-338 讀取紀錄 hash 在同一 fd 比對（**請 D-338 把驗證寫成吃 bytes 的函式**）→ AC-250-03-10 測試。
+
+**注入（無產品開關）：** `-p` 用 `PermissionRequest` hook 先換檔再回 allow；TUI 用 PTY 等選單出現後換檔；prompt tool 用 stub MCP。
+**測試**（`cli/tests/it/sa440_target_swap.rs`，以檔案判定；每列對照＝不換或詢問前就是該狀態 → 寫入）：目標換成外部連結（三工具）、父目錄換連結、新檔位置出現懸空連結、換成專案內另一檔的連結、換成外部 hard link → 全拒且外部不變、輸出不含外部內容；刪檔（`write` 重建、`edit` 錯）；改名換一般檔與詢問中新建同名檔 → 寫入；管道矩陣；`updatedInput` 改到 `b` 後在第二次詢問換 `b`。PR2：內容改 → `Write` 拒；`Edit` 改別行兩處都在附 `note`、`old_string` 消失不寫；`write` 後 `edit` 不誤報。
+**衝突：** D-375 先；D-338 同改三工具與 `file_gate`；D-346、SA-203、D-384 不同檔（後合者加跑一例）；SA-437 未查。
+**裁決（預設）：** pm：hard link 拒絕納入（REQ 未列、CC 未測）；`NotebookEdit` 內容變更比照 `Write` 拒絕；`replace_all` 套到新內容附 `note`。lead：拒絕算一般工具錯誤；詢問時無法解析則寫入拒絕；計畫檔小空窗另記。
+**殘留（寫 usage）：** 開檔後父目錄被搬走會跟著寫；換成另一真實目錄照寫；外部行程原地改內容 PR2 也擋不完。
+
+### D-400：`webfetch` 詢問缺 `Fetch from <主機>`（可派；小單，產品約 10～20 行、測試約 80 行，一 PR 一 commit）
+
+讀碼 main `2be7ed23c`。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`。
+**根因：** `agent/approval_prompt/dialog.rs:125-153` `render` 不用 `summary`；只有文字詢問 `approval_prompt.rs:67-72` 有。本機與遠端核准（`loop_/local_approval.rs:39`）走同一 `render`，一併缺。
+**改法：** `render` 在標題列下一列，`webfetch` 時 `body.push(fold_rows(INDENT, &super::summary(..), CONTINUATION, width))`。
+- 主機沿用既有 `summary`（`approval_prompt.rs:85-90`，`reqwest::Url` 的 `host_str`，與實際送出同一解析器）：`https://trusted.example@evil.example/` → `evil.example`；解析失敗或無主機 → `Fetch from (invalid URL)`，`url:` 仍印原文。
+- **不可截：** 用 `push`＋`fold_rows`（超寬折行）。**不要用** `field`／`push_limited`（會省略中段，`trusted.example.….evil.example` 尾段會消失）。
+- **長內容會把標題捲出畫面：** 網址近 2,000 字元時，第二列可能看不到。建議總列數超過畫面高度時，在底部原因列前**再印一次**主機行（超出 REQ-307 字面，需 pm；未裁就只做標題下一列，靠既有捲動提示）。
+
+**其他詢問有無同樣缺漏（讀碼）：** ommd 沒有 `websearch` 工具（只有 `tool_names.rs:55` 名稱對照）。MCP 內容區有 `tool: mcp__…`（`dialog.rs` `TOOL_USE` 分支），不缺。bash 保留命令與 `· unsandboxed`；`write`／`edit` 有路徑。**只有 webfetch 缺。** 另：同主機轉址會跟隨、跨主機回給模型（`tool/webfetch.rs:86-95`），畫面主機即實際主機。
+
+| 測試 | 對照（只改一項） |
+|---|---|
+| `approval_prompt/dialog/tests.rs`：`http://trusted.example@127.0.0.1:9/` 第二列＝`Fetch from 127.0.0.1` | 拿掉 `trusted.example@`：同一主機；工具換 `read`：無此行 |
+| `not a url` → `(invalid URL)`，`url:` 原文在 | 合法網址 |
+| 寬 20、80 字元主機：折行後串回等於完整主機、無 `not shown` | 寬 200：單列 |
+| PTY（`cli/tests/it/d400_fetch_host.rs`，新選單路徑）：畫面含主機行，拒絕後 stub 0 請求 | `y`：stub 收到 1 次 |
+
+既有 `d184_approval_prompt.rs` 的 `ac02` 走文字路徑所以一直是綠的，**不能當本單驗收**。REQ-307 AC-307-21 列數 +1。`dialog.rs` 182 行，遠低於上限。衝突：其他分支是否改 `dialog.rs` 未查。
+**裁決（預設）：** pm：底部重複主機行（建議做，只在超高時）。sa：CC 是否有對應寫法（未實測，有則照 CC 位置與文字）。
+
+### D-376：`ommd purge` 處理自動記憶（**尚不可派**；M：產品約 200、測試約 250 行，一 PR 三 commit）
+
+讀碼 main `958308a61`。`purge.rs`＝`oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs`。
+**前置：** ① sa 把記憶條文補進 REQ-069（目前沒有 FR，CC 實測表無記憶項）② SA-069 先合入（同改 `purge.rs`）。
+**現況：** purge 只處理 `transcripts`／`tasks`／`file-history`（`:100`、`:145-152`）；記憶目錄由 **git 根**推導，worktree 與子目錄共用（`agent/src/tool/memory.rs:34-80`）；路徑編碼有損，非 ASCII 全轉 `-`，`~/專案` 與 `~/筆記` 會撞。
+**核心規則：** 刪除目標只由 `HOME`＋指定路徑的編碼組成，**不讀 `OMMD_MEMORY_DIR` 或任何 settings**；不用 git 根的 key 當目標。
+**保留並說明：** 子目錄／worktree（共用記憶在別的 key）、worktree 與主目錄同 key、其他已知專案撞 key、非 UTF-8、`<key>` 是連結。`memory` 本身是連結只刪連結；內部連結不跟隨。`HOME` 非絕對路徑或列目錄失敗 → 什麼都不刪、exit 1。
+**改法：** 新檔 `purge/memory.rs`（≤150 行）；`PurgeItem::delete` 先依 category 分派（否則落到 `sessions::delete`）；`memory::find` 要在切換目錄前呼叫；`purge/notes.rs` 加保留說明；`memory_root` 改 `pub`，不要再寫一份編碼。`purge.rs` 637 行，增量 ≤50。
+**Commit：** 非絕對 `HOME` 拒絕＋測試守門 → 刪除路徑（單一路徑與 `--all`）→ usage（寫明記憶與 CC 共用）。
+**測試安全（硬性）：** 只用 `sa344_support.rs` `Sandbox::command`；每次執行前守門（`HOME` 絕對且在暫存 root 內、所有連結目標在 root 內），不符 panic；禁止 `HOME` 空字串或移除（會退回真實家目錄）；`snapshot()` 現在**沒收 `.claude/projects`**，要加，否則「未變」斷言是空的。本機不跑 purge／cargo test。
+**測試**（`cli/tests/it/d376_purge_memory.rs`，每例與對照放同一測試）：app 刪、app-2 不動；`--all` 含孤兒／`<key>` 換連結保留；子目錄保留／根目錄刪；worktree 保留／獨立 repo 刪；撞 key 保留／移除條目後刪；`memory` 連結只刪連結／真目錄全刪；內部外指連結目標不動；`OMMD_MEMORY_DIR` 指處不動；相對 `HOME` exit 1；`-i` `n` 留 `y` 刪。
+**要 sa 補：** CC 對子目錄／worktree 與主目錄根怎麼處理共用記憶；刪整個目錄或只刪記憶檔；連結；`autoMemoryDirectory`；撞 key 與超長路徑；措辭。
+**裁決（預設）：** pm：刪除並加「CC 共用」警告、`--all` 含 `--project` 命名記憶、共用記憶保留並提示。lead：刪整個目錄（先逐檔列出）、撞 key 只查已知專案、SA-178 的自訂記憶位置不刪只印。
+**範圍外（讀碼推定，未實測，建議登錄）：** `purge.rs:145-150`、`:402` 會穿過連結的 `<key>` 刪三個子目錄；`HOME` 空時退回系統帳號家目錄照常執行。
+
+### SA-140／144／145（**不可合成一張 PR**）
+
+讀碼 main `7a51f3b07`。順序：SA-384 → D-381 → D-396 → SA-140a → SA-145 → SA-083 → SA-140b／SA-144（SA-145 可提前到 SA-384 後）。
+
+| 項 | 狀態 | 前置 |
+|---|---|---|
+| SA-145 `validate` 的 `Runs`（約 250＋300 行） | 可派 | SA-384 PR-A、PR-B |
+| SA-140a 版本閘控：安裝／更新／載入（約 180＋300 行） | pm 定比較對象前不可派 | SA-384、D-381、D-396 |
+| SA-140b 挑最新相容版、SA-144 `optionalDependencies` | Blocked | SA-083（ommd 尚無 marketplace 安裝，`install.rs:102-116`） |
+
+**SA-140 必須先裁：`engines` 拿什麼版本比。** ommd 版本是 `0.x`／`0.0.0-main.g…`（`cli/main.rs:61-70`），CC 外掛慣用 `>=2.1.0`，照 REQ-131 字面比**全部裝不了也載不了**。預設：比固定的「CC 相容版本」常數 `2.1.358`（lead 維護），訊息同時列兩個版本。
+**現有缺陷：** `agent/plugin/manifest.rs` `FIELDS` 沒有 `engines`、`optionalDependencies`，帶這兩欄的 CC 外掛 `validate --strict` 會失敗。
+**SA-140a 要點：** 新檔 `plugin/engines.rs`；安裝閘控在換版與 `install` 命令**之前**，載入閘控在 hook／MCP／skill 解析之前（`loading.rs:41`），**不要放 `discover()`**（validate 要能檢查）；`plugin.json` 語法壞掉現在靜默跳過＝無限制，須當錯誤；`install::run` 已 98 行。commit：欄位＋`engines.rs` → 安裝／更新 → 載入＋usage。測試每列只改一項：超範圍拒裝且 `install` 未執行、壞範圍拒、已裝超範圍 hook 不觸發、`--plugin-dir` exit 1 零請求、更新到不相容保留舊版 exit 0。
+**SA-145 要點：** 暫定掃 hook command／http 網址、MCP、LSP、monitors；不執行、不連線、不印 env／headers、輸出經 `printable`；指向外部的連結與 `../` 不讀；空清單明寫；不改退出碼。
+**SA-144 安全要求：** 相依的 `install` 命令不自動執行；只接受同一已登錄 marketplace（拒 git 位址、網址、路徑）；同名保留原筆不改啟用；第一版不遞移；相依解除安裝等 PR #1117 合入。
+**要 sa 補（不推定）：** engines 範圍語法與 prerelease、壞值拒或忽略（可能與 FR-131-06 衝突）、`--plugin-dir`、超範圍的 `list`／`details`；相依的元素型別、失敗行為、遞移、預設啟用、`prune`、跨 marketplace、與 `dependencies` 關係；`Runs` 版面、涵蓋範圍、遮蔽、分組。
+**裁決（預設）：** pm：版本常數、壞欄位照 REQ 拒、相依失敗保留主外掛逐項列出 exit 0。lead：用 `node-semver`（`cargo deny` 授權未查）、`Runs` 印命令。**另請 pm 核對** CC changelog 較新條目把 `bin/` 警告改為 note，已完成的 SA-142 可能落後。
+
+### SA-363 第一批：`Read` 讀圖片與 PDF（REQ-321 FR-01～04、09；可派，兩張 PR：A 圖片約 800＋700 行，B PDF 約 250＋300 行）
+
+讀碼 main `7a51f3b07`。`agent/`、`model/`、`config/`＝`oh-my-moda/crates/oh-my-moda-*/src/`。OQ-1 未測不擋開發（閘門預設關閉）。
+**三個前提：** 主模型走 `/v1/messages`（`cli/setup.rs:364-377`），另有 chat completions 與 Responses，三種線格式都要做；工具結果全程是字串（`loop_/events.rs:10-18`），沒有圖片通道；`providers.moda` 只保留 `apiKey`，需新 opt-in 鍵。
+**設計：** 工具結果只放描述 JSON（不含 base64）；base64 存 session 私有目錄 `media-<uuid>.txt`；組請求時只對「`read` 的呼叫＋格式正確＋檔在本 session 目錄」載入；Anthropic 放 `tool_result` 陣列，chat／Responses 在整組 tool 訊息後插一則 user 訊息並標明「不可信內容」；`moda/messages.rs` 要移除附件欄位。
+**閘門 fail-closed：** 端點能力欄位（實測沒有就不實作，**不猜欄位名**）→ opt-in（自訂供應商 `capabilities.input`；moda 新鍵 `imageInput`，只讀 user／flag／managed）→ 否則拒絕並給可行動訊息。fallback／safeguard 切換每個候選重判；400／413 剝圖重送一次並停用本 session。
+**上限（ommd 預設，非 CC 證據）：** 輸入 128 MiB；解碼前單邊 ≤16384、≤40M 像素、配置 ≤256 MiB、30 秒；送出長邊 ≤1568、≤5 MB；PDF 不帶 `pages` 超過 10 頁回前 10 頁，每次 ≤20；單次請求 ≤20 張／20 MiB。
+**PDF：** `pdftoppm` 只找 PATH 絕對項且排除工作目錄；用清過金鑰的子行程；輸入先有界讀入私有暫存檔（不傳原路徑）；60 秒、process group、`RLIMIT_AS/CPU/FSIZE`。
+**相依：** `image` 0.25（只開 png／jpeg／gif／webp，lock 目前沒有，授權與 advisory 未驗）、`base64`（已在）。
+**安全與紀錄：** deny、外部讀取限制在嗅探之前，拒絕時不開檔、不啟子行程；transcript、stream-json、hook stdin、debug log 一律無 base64，端點 400 回吐本體要遮。
+**Commit：** A1 `model/media.rs`＋三協定（`anthropic.rs` 的 tool 分支須抽函式，基準只能降）→ A2 `agent/media/` 嗅探縮放存取 → A3 閘門、設定、`tool/read/media.rs`、loop 接線 → A4 hook 形狀、畫面、整合測試、usage；B1 `media/pdf.rs` → B2 `pages` → B3 測試。`agent.rs` 已 800 行不可改。
+**測試（stub、假金鑰、假 `pdftoppm`；每組只差一個條件）：** opt-in 有區塊／無則 0 區塊且 exit 0；超大檔、30000² 標頭拒／小檔過；長邊 4000 縮、1000 不動；deny 與外部限制擋且請求無 base64；transcript 等五處無 base64（stub 請求有，證明比對字串正確）；400 重送一次；fallback 無能力剝除；摘要請求無圖；媒體檔刪除變佔位；文字檔結果逐位元不變；PDF 15 頁回 10、`1-25`／`5-1` 拒且未啟子行程、缺 `pdftoppm`、逾時殺掉、子行程 env 無金鑰、工作目錄內的 `pdftoppm` 不執行。
+**OQ-1 實測（lead 指定人執行；本單未送請求）：** 金鑰只用既有環境變數、`curl -K -` 從 stdin、不用 `-v`。每個在用模型測：`/v1/models` 能力欄位、`/v1/messages` 的 user 圖與 **`tool_result` 內圖**、chat 的 `image_url`（含放在 tool 群組後）、尺寸／張數上限。**以紅、藍兩張都答對為準**（HTTP 200 不算），附無圖對照。
+**衝突：** SA-437 無共檔；SA-415、D-338、D-390、PR #1097 僅小衝突（開啟中 PR 只抽查部分）。
+**裁決（預設）：** `pages` 超限拒絕不截斷；非 PDF 帶 `pages`、圖片帶 `offset` 忽略；閘門關閉讀 PDF 拒絕不退回抽字。
+**要 sa 補：** CC 送出上限與重壓；128 MB 單位；超 10 頁與超界行為；動態 GIF；hook／stream-json 是否含 base64（與 NFR-321-02）；**AC-321-03 要求 OS 沙箱擋 `Read`，但 `Read` 在行程內執行，做不到，須改條文**；`pdftoppm` 是否進沙箱；憑證檔有無額外限制；讀圖算不算「讀過」（D-338）。
+
+### SA-352：`/mcp__<server>__<prompt>`（REQ-314 批次 2；**SA-416 合入後可派**；約產品 600＋測試 700 行，四 commit）
+
+根 `oh-my-moda/crates/`。未執行程式。
+**最重要：只靠「不展開 `@`」不夠。** 伺服器內容若當一般 `HistoryEntry::User`，auto 分類器與 sandbox judge 會視為使用者授權（`agent/src/loop_.rs:254`、`loop_/block_gate.rs:101`）。**內容必須走 `HistoryEntry::Injected`**；使用者打的命令另以 User 標記存，且 `expand_mentions=false`。
+**展開器：** `@`、技能 `!`、`/命令` 只看輸入字串，MCP 分支放在技能展開之前、內容不得回灌 `handle_input_line`；goal 重試固定 `typed=true`（`interactive/goal_loop.rs`），須傳 false；**伺服器可用 `Base directory for this skill: ` 開頭偽造技能**（`compact/carry.rs:165`），保留前綴者前面補換行。
+**安全：** 內容、描述、參數名、錯誤一律 `strip_terminal_controls`（`tool/mcp/catalog.rs` `report()` 目前原樣印）；名稱含空白／控制字元不提供；完整命令名撞名者全不提供並警告；image 等非文字換成一行「未支援」；未核准 `.mcp.json`、被拒伺服器不啟行程；子代理、背景、通知來源不可觸發；remote control 維持拒絕。
+**行為：** 錯誤／逾時不呼叫模型、不寫紀錄、`-p` exit 1、互動可 Esc；`-p` 現只等 2 秒（`tool/mcp/startup.rs:22`），`/mcp__` 須等目標伺服器完成；`--disable-slash-commands` 現會擋掉（`interactive.rs:223`），需放行。
+**改法：** mcp crate 加 `get_prompt`、`prompts_changed`；新 `agent/tool/mcp/prompts.rs`＋`prompts/{args,content,tests}.rs`、`cli/commands/default/print_mcp_prompt.rs`、`cli/interactive/mcp_prompt.rs`；`agent.rs` 已 800 行不可增、`commands/default.rs::run` 不可增。
+**Commit（各停下送審）：** mcp 協定 → agent 清單／參數／內容／回放 → `-p`／stream-json＋e2e → 互動＋PTY＋usage。
+**測試**（新 fixture `sa352_mcp_prompts.py`，不改 SA-416 在改的 `sa305`；以 stub 請求 log 判定；每組只差一個條件）：內容中 `@a.txt` 不附檔（使用者打會附）；`` !`touch x` `` 不產生檔；`/compact` 為原文；分類器請求不含內容（使用者打同字串含）；偽技能前綴不被保留；控制序列移除；無 `prompts` 能力／不存在名稱 0 次 `prompts/get`；缺必填 exit 1 零模型請求；error／hang／exit；超限；撞名；未核准零行程；延遲 >2 秒仍可；`--disable-slash-commands`、`--bare`；`list_changed`、分頁；goal 重試。
+**衝突：** SA-416（前置）；SA-384 同改 `tool/mcp/mod.rs`、`interactive.rs`、`default.rs`；PR #1097、#1108、SA-350 小衝突；SA-356 用本批清單 API 做選單。
+**裁決（預設）：** pm：AC-314-12 與選單移 SA-356；內容上限 25,000 token 超過報錯、描述 4,096 字元；內建 > 使用者 > MCP；參數中 `@` 不展開。lead：走 `Injected`；不可見／bidi 名稱不提供。
+**要 sa 補（暫採保守值並標未驗證）：** 命令標記格式；內容中 `<system-reminder>`、`<command-*>` 是否跳脫；控制字元；deny `mcp__s` 是否擋 prompt；restricted／safe mode；`UserPromptSubmit` 收到命令或內容；各上限；引號未閉合、空 `messages`；連線中行為；`--agent` `initialPrompt`；外掛伺服器命令名；錯誤字樣；不存在的 `/mcp__` 是否送模型。
+**另案建議：** stdio 單行無大小上限（`mcp/src/reader.rs:51`），HTTP 有 16 MB。
+
+### D-401、D-402：`ommd purge` 資料遺失（High，可派；建議一張 PR 兩 commit，D-402 先；產品約 40、測試約 150 行）
+
+讀碼 main `de98024ab`，未執行 purge。`purge.rs`＝`oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs`。
+
+**D-402 根因：** `purge.rs:104` `dirs::home_dir()`；`dirs-sys 0.4.1` 把空字串 `HOME` 當未設，退回 `getpwuid_r` 的真實家目錄。相對 `HOME` 則照字面使用，之後 `set_current_dir`（`:231-232`）換目錄，指向專案內。
+**改法：** `run` 一開始讀 `var_os("HOME")`，不是絕對路徑（含空、**未設**）→ `Error: HOME is not an absolute path; nothing was deleted`、exit 1（未設也拒，依 FR-069-22「只由 `HOME` 與指定路徑組成」）。抽成純函式 `purge_home(Option<OsString>)`。通過後其餘 `dirs::home_dir()`（會話、背景、plans 目錄）即同一值。
+**已查：** `purge` 分派前不載入 settings，啟動的保留期清除**不會**先跑（`commands/dispatch.rs:93`）。
+
+**D-401 根因：** `purge.rs:145-150`、`:421-439` 以 `base.join(subdir)` 組路徑，`p.exists()`／`delete_path` 的 `is_dir` 穿過連結的 `<key>`，`remove_dir_all` 刪到目標內容。`--all` 的孤兒掃描 `:402` 同樣跟隨。末層 `<subdir>` 本身是連結時，`remove_dir_all` 只刪連結，安全。
+**改法：** 單一收口在 `PurgeItem::delete`（`:68`，互動、`-y`、`--all` 都經過）：category 屬 `DATA_SUBDIRS` 且 `parent().symlink_metadata()` 是連結（或 NotFound 以外錯誤）→ `Err("<key> is a symbolic link; nothing under it was deleted")`。刪除當下查，不在列舉時查。該項列失敗、其他照做、exit 1（FR-069-21；單一路徑與 `--all` 都已有失敗即 exit 1：`:196`、`:372`）。`--dry-run` 與確認清單要標「不會刪除」（`:210`、`:448`、`confirm_all_purge`）。`~/.claude`、`projects` 是連結照常跟隨（使用者 dotfiles 佈局）。
+**D-376 沿用同一檢查**（`memory/` 也在 `<key>` 下）。
+
+**Commit：** ① 測試守門＋`purge_home`＋D-402 → ② D-401＋usage。
+**測試安全（硬性）：** 只用 `tests/it/sa344_support.rs` `Sandbox`；**無效 `HOME` 的案例一律只帶 `--dry-run`，絕不帶 `-y`**（改前紅燈時它會指向真實家目錄）；有效案例先守門（`HOME` 為暫存 root 內絕對路徑、連結目標都在 root 內）。`snapshot()` 目前沒收 `.claude/projects`，要加。
+
+| 測試 | 對照（只改一項） |
+|---|---|
+| 單元 `purge_home`：`None`、`""`、`"rel"` → 錯 | `"/x"` → 通過 |
+| `HOME=""` `--dry-run`：exit 1、無任何 `Would delete` | 正常 `HOME`：exit 0 且列出 |
+| 相對 `HOME` `--dry-run`（cwd＝sandbox root）：exit 1 | 同上 |
+| `<key>` 連到 root 內他處，`-y`：目標檔全在、exit 1、輸出指明連結 | `<key>` 真目錄：刪除、exit 0 |
+| 同上 `--all -y`，另一專案照刪 | 兩者都真目錄 |
+| `<subdir>` 本身是連結：只刪連結、目標在 | 真目錄：刪 |
+| `-i` 答 `y` 仍不穿過 | 真目錄答 `y`：刪 |
+| `--dry-run` 標示不會刪、檔案不變 | 真目錄無標示 |
+
+本機不跑 `ommd purge`／`cargo test`。**衝突：** SA-069、D-376 同改 `purge.rs`（本單先合）。`purge.rs` 637 行，增量 ≤30；`purge_home` 放新檔或 `purge/target.rs`。
+**範圍外（讀碼，未實測，建議登錄）：** `OMMD_SESSIONS_DIR`、`OMMD_BACKGROUND_SESSIONS_DIR` 不在 `settings_env/blocked.rs`，且 purge 前會套用 settings 的 `env`（`main.rs:125`），專案設定可能把 purge 的會話刪除目錄指到別處（只刪 ommd 格式的會話檔）。
+
+### SA-122 定案（**取代前面的 SA-122 節**；可派，前置 D-383 合入；M：產品約 300、測試約 400 行，一 PR 三 commit）
+
+依 REQ-113（3867f7229）與 `oh-my-moda/docs/architecture/SA-122/`（CC 2.1.358）。讀碼 `D-383-swe-20262775` @ `1ce362730`。`agent/`、`hooks/`、`config/`＝`oh-my-moda/crates/oh-my-moda-*/src/`。
+
+**stdin：** 共同欄位（含 `transcript_path`、`permission_mode`）＋`hook_event_name`、`tool_name:"Bash"`、`tool_input.command`、`tool_use_id`（`<id>:preamble-<序>`，使用者打 `/名` 為 `<id>:inner:preamble-<序>`）、`command_name`（外掛 `外掛:技能`）、`command_source`（`projectSettings`／`plugin`；使用者層值**未測**）、`invoked_by`（`user`／`claude`／子代理預載 `other`）、子代理 `agent_id`／`agent_type`。**沒有**檔案與行號（前版 C3 刪除）。
+**matcher：** 比工具名 `Bash`（`hook/matcher.rs` 加分支；現在落到 `_ => true`）。
+**結果：**
+
+| hook | 行為 |
+|---|---|
+| 無輸出、`allow`、`approve` | 照原行為（不能放行權限未准者） |
+| exit 2；`deny`／`ask`／`defer`；`decision:"block"`；`updatedInput` | 只跳過該命令；**非 0、非 2 結束碼但 JSON 為 deny 仍擋** |
+| JSON `hookEventName` 不符 | 擋，無理由 |
+| exit 1、逾時、純文字、壞 JSON、啟動失敗 | **照常執行**；該 hook `onFailure:"block"` 才擋（沿用 `hook/failure.rs`） |
+| `prompt`／`agent` 型 | 擋：`prompt and agent hooks don't run on PreSkillShellCommand` |
+| `continue:false` | 停整個回合；打 `/名`：`Operation stopped by hook: <stopReason>`、exit 1、零請求 |
+
+代入 `[not run: blocked by hook: <理由>]`（無理由 `[not run: blocked by hook]`）。`ask`／`defer` 無理由：`the hook asked for approval, which a skill can't wait for`；`updatedInput`：`the hook changed the command, which isn't supported here`。stderr 另印命令與 hook 名（AC-113-03）。
+**順序：** `shell_not_run`（停用／未信任，不觸發）→ `judge_shell`（任一不准即中止，不觸發）→ 全部 hook 跑完 → 執行未被擋者。`disableAllHooks`：不觸發、照跑。`-p` 未信任資料夾的專案 hook 照執行。
+**格式錯誤的 hook：** 沿用現有剔除，**必須印警告**（lead 裁決；撤回前版載入端 fail-closed、`Unset`）。
+**Commit：** ① `hooks/hook/pre_skill_shell.rs`＋測試 → ② `loop_/skill_shell/hook.rs` 接線、`hook_events.rs` 移到 `SUPPORTED`、matcher → ③ `continue:false`（`skill_content` 現回 `Result<String,String>`，需能區分「停回合」）、debug log（FR-113-06）、usage。
+**測試**（`cli/tests/it/sa122_preskill_hook.rs`，以檔案副作用判定，每列只改一項）：exit 2 擋／空輸出跑；無 `allowed-tools`＋`allow` 仍中止；權限拒絕 hook 未觸發；exit 1、逾時、壞 JSON、啟動失敗**照跑**／加 `onFailure:"block"` 不跑；exit 3＋deny 擋；`updatedInput`、`ask` 擋；matcher `Bash` 觸發／技能名不觸發；兩命令只擋第二；第一命令改寫 hook 腳本不影響第二；`/名`、`Skill`、`-p`、`.claude/commands`、外掛、子代理預載各驗 `invoked_by`、`command_source`；`continue:false`；`disableAllHooks`；壞項目有警告。
+**衝突：** D-383 前置；SA-434 同改 `judge_shell`；PR #1122（`hook_events.rs`）後 rebase；SA-138 新派送點後合者補包心跳。
+**送 pm／sa（不擋派工）：**
+- NFR-113-01「逾時視為拒絕」與 FR-113-05 矛盾，依 FR 與 pm 裁決放行，請改條文。
+- **ommd 任何事件都沒有 hook `if`**（`hook_command.rs` 無欄位），CC 支援。本單不做，建議另登；帶 `if` 的 deny hook 會對所有命令生效（偏嚴）。
+- `Skill` 工具路徑的 `continue:false`：實測仍有第 2 個請求（`cc2` `tool-continue-false`），「停整個回合」的確切時點請 sa 補。
+- 未測：內建技能、使用者層與 managed、MCP 來源、互動未信任（暫照現行 `shell_not_run`，內建技能照觸發）。
+
+### D-405：hook `if` 被忽略（High，安全；一 PR 兩 commit，**C1 可立即派，建議單獨先出 PR**）
+
+讀碼 main `fe8bb5a39`。`hooks/`、`config/`、`agent/`＝`oh-my-moda/crates/oh-my-moda-*/src/`。
+**根因：** `config/settings/hook_command.rs:19` `HookCommand` 無 `if`，值被丟掉。外掛有警告（`agent/plugin/hooks/load.rs:19,236`），設定檔沒有。`docs/usage.md:693` 寫明忽略。
+**能「核准」的輸出只有兩處：** `PreToolUse`（`permissionDecision:"allow"`、`decision:"approve"`、`updatedInput`；`hooks/hook/decision.rs:228-272`、`hook.rs:260`）、`PermissionRequest`（`behavior:"allow"`＋`updatedInput`；`hook/permission_request.rs:169`）。
+**三種來源與 HTTP：** 設定檔走 serde `HookCommand`；外掛走 `load.rs:313`；代理 frontmatter 走 `subagent/agent_hooks.rs` → `load_table`；HTTP 與 command 進同一判定。**一個欄位＋兩個判定點即全涵蓋。** 技能 frontmatter hooks 讀碼未見支援。
+
+**C1 止血（產品約 40、測試約 200 行）**
+- `HookCommand` 加 `#[serde(rename = "if")] condition: Option<serde_json::Value>`。**型別必須是 `Value`**：用 `String` 時 `"if": 5` 會讓整個 hook 解析失敗被剔除，deny hook 變放行。
+- `hook.rs` PreToolUse 迴圈在 `judge` 後：有 `condition` 且決定為 `Allow` → `Unset`；`updatedInput` 清掉（不論決定）。`permission_request.rs` `judge`：有 `condition` 的 `Allow` → 無回答。deny、ask、defer、`onFailure:"block"`、context、`continue:false` 照舊。
+- 警告：設定檔新增（事件與檔案，**不含條件值與命令**）；外掛文案改「欄位 if 尚未支援：此 hook 不能核准或改寫」。每個行程各一次。
+- 去重（`hook.rs:353`、`load.rs:274`）因欄位納入比較，只差 `if` 的兩個 hook 不再被併掉。
+- usage、changelog 寫明。**副作用：** 帶 `if` 的改寫型 hook（如加 `--dry-run`）改寫失效，原命令照原權限流程；若 allow 規則本來就放行，會未改寫即執行（寫進 changelog）。
+
+| 測試（`cli/tests/it/d405_hook_if.rs`，`-p`、stub、`touch ran` 判定） | 對照（只改一項） |
+|---|---|
+| `if:"Bash(npm test)"`＋allow：`touch ran` 被拒 | 拿掉 `if`：執行 |
+| 同上 `decision:"approve"`、`PermissionRequest` allow、HTTP、外掛、代理 frontmatter 各一 | 各拿掉 `if` |
+| `if`＋`updatedInput`：執行的是原命令 | 拿掉 `if`：改寫後命令 |
+| `if`＋deny、exit 2、ask：仍生效 | hook 放行 |
+| `"if": 5`＋deny 仍擋、＋allow 不放行 | 無 `if` |
+| 只差 `if` 的 deny／allow 兩 hook 都執行 | — |
+| 警告一次且不含條件值 | 無 `if` 無警告 |
+
+**C2 實作 `if`（產品約 120 行，測試約 300 行；等 sa）**
+用既有權限規則比對器（`config/permission_rules.rs:680 evaluate_rules`），三態：
+- **可核准**：條件以 **allow 語意**符合（複合命令每一段都符合），比對對象是**實際要執行的輸入**（被別的 hook 改寫過就重比，不符即丟棄其 allow）。`npm test; rm x` 不得被 `Bash(npm test *)` 核准。
+- **執行但不可核准**：以 deny 語意（任一段）符合、或寫法不認得／比對不了／非字串。
+- **不執行**：確定不符合（如 `Bash(zzz *)`、事件工具與規則工具不同）。實測已知：`Bash(/tmp/w/cmd.sh *)` 命中、`Bash(zzz *)` 與 `Skill(s1)` 不命中（`docs/architecture/SA-122/`）。
+
+**要 sa 補：** `PreToolUse`／`PermissionRequest`／`PostToolUse` 上的複合命令、wrapper、`$()` 如何比；無效寫法與非字串；非工具事件帶 `if` 是否執行；`Edit`／`Read` 路徑相對基準、`WebFetch(domain:)`、`mcp__`；`updatedInput` 後比哪個輸入。
+**衝突：** SA-122（新事件要套同一三態）、PR #1122（`hook.rs`）、SA-138。**裁決（預設）：** lead：C1 單獨成 PR 先出；`PostToolUse` 的 `updatedToolOutput` 改的是輸出不是核准，C1 不動。
+
+### D-397：`attach`／`respawn` 不沿用權限模式（可派；產品約 80、測試約 200 行，一 PR 兩 commit）
+
+依 FR-036-26、AC-036-29／30。讀碼 main `c17e8e450`。`bg/`＝`oh-my-moda/crates/oh-my-moda-cli/src/commands/background/`。
+**根因：** 紀錄（`bg/store.rs:9-50`）沒有模式欄位。`bg/attach.rs:38-48` 起 `--resume` 子行程只帶 safe mode 與信任旗標，模式回到 settings `defaultMode`。`bg/respawn.rs:106-118` 重用啟動時 `argv`，丟掉會話中切換的結果。
+**改法（不改 argv）：**
+1. 紀錄加 `#[serde(default)] permission_mode: Option<String>`（舊紀錄＝現行行為）。
+2. **寫入：** 有背景連結（Worker／Attach／Respawn，`bg/trust.rs:76-89`）的行程，啟動時寫有效模式，之後每次變更寫入。所有切換都經 `PlanModeState::set`（`agent/plan_mode.rs:24`：`/permission-mode`、`/plan`、Enter／ExitPlanMode），在此掛一個 observer，只掛主代理（子代理不寫）。寫法比照 `note_worker_conversation`（`bg/store.rs:294`，先重讀再存）。
+3. **讀取：** 有連結且紀錄有值時覆蓋旗標與 `defaultMode`，單一點在 `cli/setup.rs:351`／`interactive.rs:86` 的 `apply_mode_with_notice` 傳入值。**仍經 `apply_gate`**（disable bypass／auto 閘門照擋，`setup.rs:262-273`）。
+**安全：** 紀錄中的 `bypassPermissions` 不得略過 REQ-411 同意檢查（互動 attach 無同意就顯示確認框；與 SA-438 同一段）。紀錄目錄在 `.moda` 受保護名單（`permission/protected/names.rs:10`）。無法辨識的值 → 忽略並警告，不得落到較寬模式。
+**Commit：** ① 欄位＋寫入 → ② 讀取套用＋整合測試＋usage。
+**測試**（`cli/tests/it/d397_attach_mode.rs`，以寫檔與否判定；`attach` 用 PTY）：`--bg --permission-mode plan` 後 attach 不寫檔／`acceptEdits` 直接寫；附加中切 `manual` 離開再 attach 為 manual／不切則原模式；`respawn` 沿用切換後模式；attach 端 `defaultMode: bypassPermissions` 或 `--permission-mode` 不覆蓋／紀錄無欄位時照舊生效；行程已結束後續接亦沿用；managed 停用 bypass 時紀錄的 bypass 被擋；紀錄值 `"zzz"` 警告且為詢問模式；子代理進 plan 不改紀錄。
+**衝突：** SA-438（respawn 先檢查再停舊行程，同檔）、SA-420、D-376 無。`store.rs` 312 行。
+**要 sa 補：** 以 `--dangerously-skip-permissions` 啟動、切到別的模式後 attach 能否再切回 bypass（預設不能）；`ommd --resume`（非 attach）是否也沿用（預設不在本單）。
+**未驗證：** `store.save` 是否原子寫入；worker 與 attach 同時寫紀錄的競態（現有讀改寫無鎖）。
+
+### SA-140／144／145 改寫版（依 CC 實測與 PM 裁決，**取代前面的同名節**；仍分開出 PR）
+
+依 REQ-131／135／136、`oh-my-moda/docs/architecture/SA-140/`。讀碼 main `815b183c3`。`agent/`、`cli/`＝`oh-my-moda/crates/oh-my-moda-{agent,cli}/src/`。
+順序：SA-384 → D-381 → D-396 → SA-140 → SA-145（可提前到 SA-384 後）；SA-144 仍 **Blocked 等 SA-083**。
+
+**SA-140（可派，前置 SA-384、D-381、D-396；約產品 200、測試 320 行）**
+- 比對常數 `2.1.358`（新檔 `agent/plugin/engines.rs`）。npm 語意：精確、比較子、`^`、`~`、`x`、`*`、交集、`||`、`-`；空字串＝不限；`>=2.1.358-beta` 通過、`>=2.1.359-0` 不通過。workspace 無 semver 相依，用 `node-semver`（授權與 `cargo deny` 未驗）。
+- 壞值（含數字、陣列、null、`engines` 非物件）：安裝與載入**忽略**，`plugin list` 附 `Note: Its Claude Code range "…" isn't a version range, so it's ignored`；`validate`：`claude-code` 壞值 error、exit 1，`engines` 非物件只 warning。
+- **只擋 git 來源的快取外掛。** `InstalledPlugin`（`cli/commands/plugin/state.rs:8`）沒有來源種類：加 `#[serde(default)]` 欄位，git 安裝寫入；舊紀錄用 `git_source::classify(source)` 推。本地資料夾與 `--plugin-dir` 照載附 Note（`…loads anyway, because it's read from a local folder`）。
+- 超範圍：安裝 exit 1（`"p" was not installed: it needs Claude Code <範圍>, this is <版本>.`＋升級 ommd 的說法，並列 ommd 版本）；更新 exit 0 `Skipped — p stays at …`；已安裝變超範圍：不載入、回合照跑、`list` `⚠ not loaded`＋`Error:`、`details` 仍列元件。
+- 閘控不放 `discover()`；安裝閘控在換版與 `install` 命令之前。**「壞值忽略」只限 `engines`**：`plugin.json` 整份壞掉仍照現行處理。
+- commit：`engines.rs`＋manifest `FIELDS` → 安裝／更新 → 載入、list、usage。
+- 測試（每列只改一項）：git 超範圍拒裝且 `install` 命令未跑／範圍改相容；同外掛改本地資料夾照載附 Note；壞值照裝附 Note／`validate` exit 1；更新不相容舊版與紀錄不變；已裝後超範圍 hook 不觸發；prerelease 兩例；舊紀錄（無欄位）git 來源仍受擋；範圍含 ESC 無控制字元。
+
+**SA-145（可派，前置 SA-384；約產品 300、測試 350 行）**
+- 版面：errors／warnings → `Provides:` → `Runs:` → `Hosts:`。**ommd 目前三段都沒有**（`validate.rs` 59 行）。
+- `Provides`：`hooks: <事件> <matcher> command "<c>"`／`http <url>`、`mcpServers: <名> stdio <cmd> <args JSON>`／`http <url>`、`skills:`、`commands:`。`Runs`：`mcpServerEnv: <名> ["鍵"]`（只列鍵名）、`inlineShell: <外掛:命令> "…"`。env 與 header **值**不印；疑似明文憑證出 warning。一律經 `printable`；網址經 `display_url`（去帳密，ommd 自訂加嚴）。
+- 不執行、不連線、不讀外指連結與 `../`；不改退出碼。marketplace 目錄：**不出這三段**，只彙整警告。
+- commit：收集與 `Provides` → `Runs` → `Hosts`＋usage。
+- 測試：hook／MCP 在 `Provides`、env 鍵與 inlineShell 在 `Runs`（移除即無）；值不出現／鍵出現；`touch ran` 不產生；本機監聽 0 連線；marketplace 無三段。
+
+**SA-144（等 SA-083；約產品 380、測試 480 行）**
+元素為字串或 `{"name":…}`（整欄是字串 → 忽略）；**遞移安裝**（加已訪集合防循環與深度上限）；找不到、跨 marketplace、git 來源版本不相容：主外掛照裝、exit 0、逐項 `left out: …`；必要相依 `dependencies` 不相容則整個失敗 exit 1（ommd 未實作 `dependencies`，請 pm 決定另登）；解除主外掛後相依保留並提示 `claude prune` 對應命令。安全要求沿用前版（相依的 `install` 命令不自動執行、同名保留原筆、名稱限合法字元、`source` 不得出 marketplace 目錄；解除安裝等 PR #1117）。
+
+**要 sa／pm 補（不推定）：** `Hosts` 三行的推導規則（實測只有樣本，未定哪些元件「not read」；預設本批只列從 http hook 與 MCP 網址取得的主機）；多版本挑最新相容版（未測，需 marketplace 版本清單）；archive／`--plugin-url` 來源算不算快取（預設算本地、不擋）；AC-136-03（marketplace 分組列出）與實測「不出三段」衝突、FR-131-06 原文未刪、REQ-136 的 AC-136-01／05 要跟著改。
+
+### D-403：MCP stdio 單行無大小上限（可派；小單，產品約 60、測試約 120 行，一 PR 一 commit）
+
+讀碼 main `815b183c3`，未實測。`mcp/`＝`oh-my-moda/crates/oh-my-moda-mcp/src/`。
+**缺口只在 stdio 兩處：** `mcp/reader.rs:66-75`（stdout `lines().next_line()`，無界）、`mcp/stderr_tail.rs:30-37`（stderr 同樣無界，且保留 20 行原長，**backlog 未列，併入本單**）。
+**已有上限：** HTTP 16 MiB（`http.rs:48`）、SSE 行與事件 16 MiB（`http/sse.rs:5`）、WebSocket 用 tungstenite 0.30 預設（訊息 64 MiB、frame 16 MiB）。
+**改法：** 新檔 `mcp/bounded_lines.rs`（`fill_buf`／`consume`，回 `Line`／`TooLong`／`Eof`，不累積超限內容）。
+- stdout：上限 16 MiB（不含換行）。超限 → `Pending` 記失敗原因、清 waiters 與 streams、`stdin` `take()` 讓伺服器結束；錯誤訊息 `MCP server '<名>': message exceeds 16777216 bytes`（現在 `waiters.clear()` 不帶原因，要傳到 `connection.rs:189-230`）。不含伺服器內容。
+- stderr：**截斷不中止**（排水不可停），每行留前 4 KiB，餘者丟到換行。
+- 非 UTF-8 維持現行（結束讀取）。
+**測試**（`mcp/tests/it/d403_stdio_line_cap.rs`，stub 伺服器）：16 MiB+1 無換行 → 限時內回該錯誤（改前會卡到逾時）／恰 16 MiB 合法回應成功；初始化階段超限 → 連線失敗且其他伺服器照常；超限後再呼叫回同原因；stderr 1 MiB 單行 → 回應正常、尾段 ≤4 KiB／短行原樣。
+**衝突：** SA-352、SA-416 同改 `connection.rs`。**裁決（預設，lead）：** 上限 16 MiB，不開設定；不自動重啟。**未查：** 子行程在關 stdin 後不結束時是否另外 kill。
+
+### SA-169：PreToolUse `defer`（**完整實作暫不可派**，等 sa 補測；可先出 C0 止血，需 pm 同意；約產品 600＋測試 800 行）
+
+讀碼 main `6bbf157d5`，未執行。路徑省略 `oh-my-moda/crates/oh-my-moda-`。
+**現況缺口：** `defer` 已解析合併，但 `agent/src/loop_/pre_tool_hook.rs:162` 當作沒有決定：`-p` 下 allow 規則或 bypass 放行時，**hook 要求暫停的工具直接執行**。這是已記載現況（REQ-004:131「實作前維持現況」、`docs/usage.md:3799`）。
+**C0（小）：** `-p` 單一呼叫遇 `defer` → 拒絕該工具。預設建議 pm 另登 High 並先出。
+**完整版設計要點：** 恢復時**只有本次 hook 明確 `allow` 才執行**；重走全部權限檢查與 deny；marker 綁 `tool_use_id`＋`sha256(name,args)`（雜湊只防損毀，不防同使用者竄改）；執行前追加 `claimed` 並 `sync_all`（當掉不重跑，至多一次）；transcript 獨占鎖；不能用忽略錯誤的 `record_raw`（`history.rs:388`）；開檔時補假結果（`:311`）要排除 pending；`ask` 與 `defer` 合併順序對調時 `Merged` 須保留 `ask`；`updatedInput` 不得併入 defer（`merge.rs:35`）。
+**Commit：** C0 → C1 合併 → C2 `history/deferred.rs` → C3 暫停＋`stop_reason`／`deferred_tool_use` → C4 恢復 → C5 環境變數與文件。**C3、C4 同版出**。`agent.rs` 800 行不可增、`default.rs::run` 與 `app.rs::async_main` 不可增。
+**測試**（`cli/tests/it/sa169_defer.rs`，`touch ran`，每例只改一項）：defer 不執行／allow 執行；恢復 allow 執行／無輸出不執行；恢復前加 deny；竄改 args；兩次恢復只執行一次；兩行程併發；只有 `claimed` 不重跑；轉錄檔唯讀；settings `env` 的 DISABLE 無效／真實環境變數有效；改寫不併入；canary 不進 debug log。
+**要 sa 補：** 恢復時的 `tool_use_id` 與 payload；pending 時帶 prompt 的格式（**決定持久化格式**）；AC-169-08（`defer`+`ask` 走詢問）與 FR-169-11（`defer` 優先）矛盾；恢復時回 `ask`；DISABLE 後 pending 是否清除；`Stop`、`continue:false`、`num_turns`；子代理、無持久化、換 cwd、互動 `/resume`；工具被整個移除算「不可用」或「拒絕」。
+**衝突：** PR #1131、D-405、SA-171、SA-138。**裁決（預設，lead）：** 子代理或無法持久化 → 拒絕；cwd 不同 → 拒絕執行、保留 pending。
+
+### SA-150：`PreModelSwitch`／`PostModelSwitch` 與 resume 成本（**暫不可派**，缺 CC 實測；約產品 450＋測試 600 行）
+
+讀碼 `e393635ef`。正本是 `REQ-141`（REQ-149 已併入它；`sa/README.md:251` 過期）。REQ-141 只寫 resume 未含 fork，欄位與回傳格式全是開放問題。
+**2.1.358 靜態字串（未實測行為）：** 輸入 `from_model`、`to_model`、`requested_model`、`source`、`context_tokens`、re-cache 估計；Pre：JSON `permissionDecision` allow／deny／ask，exit 2 擋下；Post：任何原因改模型後觸發。
+**要 sa 補：** `source` 值與 matcher 欄位；哪些路徑觸發（fallback、safeguard、agent 定義模型、resume 還原、選同一模型、別名）；`ask` 對話框與預設；`systemMessage`／`additionalContext`／`decision`／`continue:false`；多 hook 合併與 Ctrl-C；resume／fork 欄位名、TTL、缺值；`if`。
+**草案（sa 回報後定稿）：** 順序：模型政策 → route → 可用性 → Pre → 確認 → **重查政策與目前模型** → 套用 → Post。hook 在 agent 鎖外；`allow` 不得略過 `model_allowed` 或供應商停用；忽略 `updatedInput`；deny > ask > allow；失敗放行，`onFailure:"block"` 只對 Pre；帶 `if` 的 allow 不採用。
+**接點：** `cli/interactive/model_command.rs` 兩條 `apply` 路徑（`:145-170`）；fallback／safeguard（`loop_/generate.rs:185-258`）待 sa。新檔 `hooks/hook/model_switch.rs`、`agent/loop_/model_switch.rs`、`agent/history/last_response.rs`。
+**Commit：** Pre／Post＋`/model`（登記與接線同一個）→ resume／fork 欄位（可獨立 PR）→ 其他路徑。
+**衝突：** D-405 C1 必須先合；SA-122 同改 `hook_events.rs`，排其後；基底須含已合入的 PR #1122。
+**裁決（預設）：** lead：Ctrl-C 取消切換、無 TTY 遇 `ask` 不切換、子代理不觸發。pm：resume 欄位拆獨立 PR；**Anthropic 路徑未見送 `cache_control`**，re-cache 估計照欄位輸出並標「估計」。
+
+### SA-150 定稿（REQ-141 實測 `7a1332653`；**取代上文草案**；可派，排 D-257 後；約產品 500、測試 650 行）
+
+| 項目 | 行為 |
+|---|---|
+| 觸發 | `/model <名>`：Pre＋Post（`source: command`）。resume 還原模型：**只有 Post**（`resume`）。啟動 `--model`、fallback、切到同一模型（含別名解析後相同）、子代理：不觸發 |
+| payload | `from_model`、`to_model`、`requested_model`（原字串）、`source`、`context_tokens`、`prompt_cache_warm`、`cache_ttl`、`estimated_cache_write_usd`、`pricing` |
+| matcher | 比對 `to_model`（全名或 regex）；空字串、`*` 命中；帶非空 `if` 的 hook **永不執行** |
+| Pre 阻擋 | exit 2、`deny`、`decision:"block"`、**逾時（不論 onFailure）**；訊息 `Model switch to X was blocked by a PreModelSwitch hook: <理由>` |
+| `ask` | TUI 對話框（`Yes, switch to X` 預設／`No, go back`；Esc 保留原模型）；`-p` 阻擋並附 `(run /model interactively to confirm)`，exit 0 |
+| Pre 放行 | `allow`、`continue:false`、exit 1、壞 JSON、純文字；`updatedInput` 不生效；`onFailure:"block"` 時失敗改為阻擋 |
+| 輸出 | `systemMessage` 顯示通知；Pre 的 `additionalContext` 不送模型；Post 的送下一請求，通知格式 `PostModelSwitch:<模型> says: …` |
+| 合併／取消 | deny > ask > allow；執行中顯示 `Running PreModelSwitch hooks… (esc to cancel)`，Esc／Ctrl+C → `Model switch cancelled` |
+| Post | 任何結果都不回滾 |
+| SessionStart | `resume`／`fork` 附 `seconds_since_last_response`、`context_tokens`、`prompt_cache_likely_expired`、`estimated_cache_write_usd`；`startup` 不帶 |
+
+**不變量：** 模型政策與供應商檢查在 Pre 之前，`allow` 不能略過；確認後、套用前重查政策與目前模型。
+**ommd 對應：** 沒有 stream-json `set_model`，故無 `sdk` 來源。resume 只有還原代理模型一條（`cli/session_agent.rs:12-19`），該值與啟動預設不同時發 Post；一般會話是否還原模型、fork 的 SessionStart 接點未查證，實作時確認，缺者記缺口不補功能。價格未知 → 省略成本欄（未測，預設）。
+**檔案、模組上限**同草案；`/model` 接點 `interactive/model_command.rs:145-170`。
+**Commit：** ① 事件登記＋`/model` Pre／Post ② resume Post＋SessionStart 四欄。
+**測試**（`cli/tests/it/sa150_model_switch.rs`，每例只改一項）：上表每列一例；要點對照：Pre exit 2 不切換／exit 0 切換；逾時無 `onFailure` 仍不切換／即時回應切換；`ask` 在 `-p` 不切換／`allow` 切換；matcher 寫 `to_model` 命中／寫別名不命中；帶 `if` 不執行／拿掉執行；`allow`＋`deniedModels` 不切換；fallback 時 hook 無紀錄檔。
+**衝突：** D-405（`if`）先合；SA-122 同改 `hook_events.rs`。
+**另報 pm（不在本單）：** CC 快取仍熱時 `/model` 有內建「Switch model?」確認，與 hook 無關，ommd 是否要做另登。
+
+### SA-169 定稿（pm：三項照 CC）
+
+「第七批 2」即定稿，無待裁決：恢復無決定走一般權限；子代理直接結束；換目錄後在新目錄執行；多工具忽略 `defer`。恢復時以目前設定與目錄重跑全部權限檢查。changelog 註明多工具情形比 D-406 寬。
+
+### 第七批 4（一）：SA-158～163、165、166、247（讀碼，未執行）
+
+| 項目 | 判定 | 缺什麼／要點 |
+|---|---|---|
+| SA-158 agent teams | 不可派 | SA-195 的任務工具、SA-035 驗收、OQ-3～10、與 SA-149 分界（pm／lead）；sa 重核 CC |
+| SA-159 deep links | **可派** | pm 裁決已寫進 REQ-159。lead 先定 `Exec=` 的 argv 形式、逐行模式的預填行為 |
+| SA-160 workflows | 不可派 | SA-035、SA-158、QuickJS／boa 選型；sa 重核 REQ |
+| SA-161 channels | **條文已解（sa `44ad6dcf4`），第一批可寫規格** | 只跳脫 `</channel` 結束標籤變形；2026-07-28 連線無投遞路徑、不註冊並顯示原因。待 pm：meta 的 `source` 可蓋出第二個 `source` 屬性，是否丟棄（triage 建議丟棄，來源標示不可偽造）。未測：`-p`、忙碌併批、permission relay |
+| SA-162 OTel | 不可派 | 屬性對照表、Prometheus 路徑與埠、單價表來源（sa）；排程、新相依核可（lead） |
+| SA-163 螢幕閱讀器 | **第一批可派**（lead 認可切批） | FR-163-01～05、21 |
+| SA-165 managed-only 規則 | 不可派 | REQ-164 先行；pm：是否拆 `allowManagedPermissionRulesOnly`、AC-165-01／07 的 managed MCP 無對象；sa：實測、更新現況、AC-165-14 打錯型別的鎖定鍵行為 |
+| SA-166 plugin seed dir | 不可派 | REQ-164；REQ 未依 pm 裁決修訂；seed 版面實測 |
+| SA-247 Bedrock／Vertex 警告 | 建議 Blocked | ommd 無原生 provider（相依 SA-373） |
+
+**SA-159 規格要點：** 新 `cli/src/deep_link/{parse,register,launch,seen_clones}`；cwd 必須在 `workspace_trust::at_startup`（`main.rs:91`）**之前**切好；預填 `restore_input::put_back`，送出前零模型請求；`q` 控制字元不得觸發按鍵；`main.rs` 197／200 只放分派。測試對照：`cwd` 多 `..`、`q` 5000／5001、信任／未信任目錄、有無桌面變數。兩個 PR。
+**SA-163 第一批要點：** 新 `cli/src/screen_reader.rs`；啟用優先序、忽略 project 設定、確認行、`/status`、停固定底部列與顏色（`bottom_bar.rs:281` `supported()`）、靜態進度。`-p` 輸出開關前後逐位元組相同。派工單更正：UI 在 cli crate，非 `oh-my-moda-ui`。
+**SA-159 與 SA-163 同改 `interactive`、`bottom_bar`，不並行**（`interactive.rs` 700／800）。
+**附帶（已有單）：** main 的 `plugin uninstall` 仍以輸入參數組路徑後 `remove_dir_all`（`cli/commands/plugin/uninstall.rs:56-62`）；修正在 SA-063（PR #1117）未合，建議優先合。
+
+### 第七批 4（二）：D-188、SA-371、SA-372（讀碼，未執行）
+
+| 項目 | 判定 |
+|---|---|
+| D-188 第 2 PR（FR-109-13） | **可派**（S～M）；lead 先定訊號處理 |
+| SA-371 第 1 批（FR-397-01～06） | **可派**（M）；排四項 High 之後是排序 |
+| SA-371 第 2 批（07～13） | 暫不派：型錄價格層等 SA-369 PR 3；lead 可裁決先做第 1、2、4 層 |
+| SA-372 第 1 批（FR-398-01～07） | **可派**，排 SA-371 後 |
+| SA-372 第 2 批（08、09） | 可派，接第 1 批 |
+| SA-372 第 3 批（10～14） | 暫不派：等 SA-371 第 2 批、SA-369 型錄 |
+
+**D-188 要點：** `cli/turn_interrupt.rs:187-224` 互動主回合與 goal 評估改背景跑 hook，`-p` 不變。lead 定：`SignalTrap`（`turn_interrupt/signals.rs:23-60`）背景 task 不可持有；提示列收 SIGTERM／SIGHUP 仍要殺 hook 子行程樹；執行中 Ctrl+C、`/exit` 條文未寫。測試：AC-109-12（對照 `sleep 0`）、送 SIGTERM 無殘留／不送則跑完。
+**SA-371-1 要點：** `config/model_policy.rs:165-240`（`<id>/*`、`first_available` 跳過、`resolve_default` 認自訂供應商，`moda/*` 不得放行自訂模型）、`settings/merge.rs:75-86` 不支援寫法警告。現況 managed 寫 `acme/*` 不封鎖也無警告。測試照 AC-397-01～06，加 `moda/*` 不放行 `acme/m1`。
+**SA-372-1 要點：** `model/anthropic/response.rs:26-34` 會話標頭須在 `custom_headers::apply` 之後；`chat_completions/client.rs:258`、`models.rs:37`；`config/settings/provider/definition.rs`（與 SA-369、370 不並派）。lead：moda 路徑是否送、子代理隨機 id 來源。
+
+**缺陷（建議請 pm 登錄 High 或併 SA-371-1；triage 讀碼核對，未重現）：** managed `deniedModels: ["m1"]`（裸名）可用 `OMMD_MODEL=acme/m1` 繞過。啟動守門 `settings/model_settings.rs:162-175` 走 `resolve_default`，`model_policy.rs` 該處只 `is_denied("acme/m1")`；`is_allowed_custom` 才同時比裸名（FR-323-27）。`--model`、`/model`、子代理不受影響。
+**最小修法：** `resolve_default` 對 `<供應商>/<名>` 走 `is_allowed_custom`。**測試：** 上述組合啟動失敗、零請求／deny 改為 `m2` 可啟動；`--model` 路徑照舊。
+
+### D-409 實測與修法範圍（部署版 `b696c428b`；紀錄 `oh-my-moda/docs/architecture/deniedModels-bypass/`）
+
+**已實測繞過：** `OMMD_MODEL`／settings `env`／`ANTHROPIC_MODEL`／別名；enforce 清單內；`first_available`；**`--model moda/m1`**、**`modelOverrides`**、**auto 模式分類器模型**。
+**派工單 D-409 涵蓋前三類；後三類與下列讀碼缺口不在其裁決內**（safeguard 替代、沙箱判定、goal 評估、resume 代理已不存在、取清單失敗跳過政策、遠端控制）。
+**建議第二張單（High）：送出前的單一把關，只查 deny。**
+- 正式用戶端只在三處建立：`agent/model_access.rs:49,63`、`model_access/custom.rs`。注入政策 callback（比照 `ModelOverrides`），各 provider 組 body 前呼叫；`with_model` 複製出的實例須保留。
+- 比對名稱：`供應商/名`、裸名、`moda/` 前綴去除後、`modelOverrides` 改寫後的實際 ID。
+- **不在此查 `availableModels`**（未開 enforce 時預設模型不在清單仍可啟動）；入口既有檢查保留。
+- 被拒時：分類器等輔助呼叫 fail-closed（不放行工具），主請求回錯、零送出。
+- 測試：上表每個入口 deny 時 stub 零請求／deny 改 `m2` 有請求。
+**pm／lead 裁決（預設）：** `modelOverrides` 受 deny 約束（屬行為變更，預設是）；後綴與大小寫正規化只套 deny（預設暫不做，端點是否接受未驗證）。
+
+### managed 的 `autoCompactWindow` 等鍵不生效（可派；編號待 pm；產品約 25、測試約 120 行；一 PR 一 commit）
+
+依據：qa `docs/acceptance/D-241.md` #6（實測）；以下讀碼，triage 未重跑。`config/`＝`oh-my-moda/crates/oh-my-moda-config/src/`。
+**原因：** `config/autocompact_window.rs:140` `settings_candidates()` 不含 managed 檔；`layer_merge/sections.rs:26` 合併出的值沒有讀取者。
+**同一清單的其他鍵（讀碼推得同樣忽略 managed，未實測）：** `autoCompactEnabled`（`loop_/auto_compact.rs:51`）、`alwaysThinkingEnabled`、`showTurnDuration`、`sessionRecap`。自動記憶不受影響（`auto_memory.rs:46` 自行加了 managed）。
+**改法：** 新增 `read_candidates()`＝managed（`managed_path::managed_settings_path()`）＋ `settings_candidates()`，**只給讀取端用**（上述五處；`auto_memory.rs` 改用它）。
+- **不可直接把 managed 加進 `settings_candidates()`**：`session_recap::write_path`（`session_recap.rs:43`、`commands/recap.rs:124`）用同一清單挑寫回檔，會寫進 managed 檔。
+**優先序（預設）：** managed 高於所有設定檔；`--autocompact` 與 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` 的現行順序不變（CC 下 managed 對旗標與環境變數的優先序未實測，sa 補）。
+**測試**（`cli/tests/it/`，`OMMD_MANAGED_SETTINGS_FILE`、隔離 HOME，每例只改一項）：qa 最小重現（使用者 150000、managed 120000 → 顯示 120000／拿掉 managed 鍵 → 150000）；頂層鍵同樣；managed `0` 執行期不自動壓縮／不設會壓縮；其餘四鍵各一組 managed `false`／`true` 覆寫使用者值；`/recap off` 後 managed 檔位元組不變。
+**文件：** changelog；`/autocompact`、`/recap` 在 managed 有值時寫入不生效，`docs/usage.md` 註明。
+**旁見（另登與否由 pm）：** `context.autoCompactWindow` 寫成數字時整個 `context` 區段解析失敗（qa）。
+
+### D-410：解析失敗當成空檔後覆寫（可派；產品約 80、測試約 180 行；一 PR 一 commit）
+
+**pm（2027-01-01）：提為 High，併入另三條路徑。** 下列四路徑即本單完整範圍。
+
+**實測（部署版，sha256 `48156767933ca8dc`；`oh-my-moda/docs/architecture/D-410/`）：** 目標檔寫壞 JSON（尾逗號）或頂層陣列，四條路徑都 rc=0 並覆寫，原內容全失：
+
+| 指令 | 目標檔 | 讀取端 |
+|---|---|---|
+| `/output-style` | `.claude/settings.local.json` | `agent/slash_commands/output_style.rs:36` |
+| `ommd import` | `writable_settings_path()`（實測 `.claude/settings.json`） | `cli/commands/import.rs:274-279` |
+| `ommd accept-program` | `~/.moda/accepted-programs.json` | `config/accepted_programs.rs:78` |
+| `ommd mcp logout` | `~/.claude/mcp-credentials.json`（清成 `{}`，即使查無該伺服器） | `cli/commands/mcp/config.rs:310` |
+
+**嚴重度高於 backlog 描述：** `/output-style` 在啟動已印出「fail-closed，權限呼叫將被拒絕」後仍覆寫，deny 規則消失，下次啟動也不再 fail-closed。建議 pm 提 High。
+**有拒寫的（實測）：** `autocompact`、`mcp add`（project、user）。讀碼有拒寫：statusline、permission rules、local rules、`sessionRecap`、auto-mode reset、session MCP 選擇、plugin 註冊表。（`/recap off` 因無對話紀錄未走到寫入。）
+
+**改法（四處同一規則）：** 不存在或全空白 → 空物件；讀取失敗、解析失敗、頂層非物件 → 回錯誤、非零 exit、**不寫**。
+- `output_style`：比照 `config/local_rules.rs` 的 `read_object`＋`write_atomic`（暫存檔＋rename、拒絕符號連結）；現用 `std::fs::write` 會跟隨連結（讀碼，未實測）。
+- `import`：整批不寫；`--dry-run` 也報錯。
+- `accepted_programs`：`load()` 供檢查端維持現行（壞檔＝不放行）；另加回 `Result` 的讀法給 `accept_program.rs` 寫入端。
+- MCP 憑證：`load_credentials` 回錯。**錯誤訊息只含路徑與行列，不得帶 serde 原文**（可能含 token）。
+**測試**（`cli/tests/it/d410_no_overwrite.rs`，每例只改一項）：四路徑 × {尾逗號, 頂層陣列} → 非零、位元組不變／改成合法檔 → 寫入且其他鍵保留；檔案不存在與空白檔照常建立；`/output-style` 目標為連結 → 不寫；憑證壞檔含 canary → stdout／stderr 無 canary。修前須失敗。
+**文件：** changelog 標行為變更。**衝突：** managed `autoCompactWindow` 單不同檔；SA-063／SA-067 的 import 相關改動未查。
+
+### D-413 定稿：使用者叫用技能不再執行腳本（可派；產品約 +60／−170、測試 +220／−150、文件約 60 行；一 PR 兩 commit）
+
+依據 REQ-007「附腳本的技能不直接執行」節（`REQ-007-skills.md:75-80`）。讀碼，未執行。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`、`cli/`＝`…/oh-my-moda-cli/`。
+**範圍：** 唯一執行點 `agent/skills.rs:270` `execute_skill`，呼叫端 `slash_commands.rs:168`、`slash_commands/top_level_skill.rs:105`。受影響：互動 `/<名>`、`/skill <名>`、`-p` 三種格式的 `/<名>`、外掛與 `skills.paths`（`--safe-mode`、`--bare`、`auto_load=false` 下也執行）。`Skill` 工具、子代理 preload、遠端控制不執行。
+**改法：**
+- 刪 `execute_skill`、`retry_on_etxtbsy`、`resolve_script`、逾時常數；`script_path`／`timeout` 改記「已忽略欄位」（`script`、`run.sh`、`timeout_secs`；沒有 `timeout` 欄位）。
+- `/<名>` 回內文＋`Base directory for this skill:`、代換 `$ARGUMENTS`／`${CLAUDE_SKILL_DIR}`；Registered 分支用 `.literal()`（內嵌命令不執行）。
+- `top_level_skill.rs:61-64` 刪附腳本分支，一律走 Catalog（內嵌命令才受權限、沙箱、managed 管制）。
+- 顯示文字：`slash_commands.rs:290,310,586-588`、`cli/src/commands/plugin/details.rs:60-61`。
+**預設（lead）：** 只有腳本、內文空白 → 只送目錄標頭與引數，stderr 提示腳本不再自動執行；警告僅使用者叫用時一行（指名技能、欄位、遷移寫法）；`script` 指向不存在或目錄外 → 忽略並警告，不讓載入失敗；`/skill <名>` 維持印到畫面。
+**遷移寫法：** `` !`bash ${CLAUDE_SKILL_DIR}/run.sh` ``（`--bare`、`--safe-mode`、`auto_load=false` 下內嵌命令不執行；未信任資料夾另受 D-383 限制）。
+**測試**（`cli/tests/it/d413_skill_script.rs`，`run.sh` 建標記檔，每例只改一項；修前須失敗）
+
+| 斷言：標記不存在 | 對照：標記存在 |
+|---|---|
+| `-p /sc`、無 allow，stub 回 `Bash` 執行腳本 | 只加 `Bash` allow |
+| 內嵌命令＋allow＋managed `disableSkillShellExecution` | 拿掉該鍵 |
+| 同上 fixture＋deny `Bash` | 拿掉 deny |
+| 同上＋`sandbox.failIfUnavailable` 且沙箱不可用 | 拿掉該鍵 |
+
+第一列另覆蓋互動、stream-json 輸入、`--plugin-dir`、`/skill sc`、`--safe-mode`／`--bare`／`auto_load=false`（後三者對照只能用「模型呼叫 `Bash`＋allow」）。deny `Skill` 只斷言不直接執行（它本來就不擋使用者的內嵌命令）。
+**既有測試：** 刪 `agent/skills/tests.rs:55,74,96,114,130,142,154`、改寫 `:13`；`agent/tests/it/skills_test.rs:47,63` 改「不執行、回內文」；`cli/tests/it/d320_slash_skills.rs:123`；`d256_positions.rs:78` 去掉腳本段、保留 statusLine 斷言。
+**Commit：** 行為＋測試（舊測試同 commit）→ `docs/skills.md:13,36-37,48-49,70-101`、`usage.md`、changelog。
+**衝突：** PR #1097、`D-230` 分支也改 `slash_commands.rs`（776／800，本單應淨減）；SA-424、434 之後改 `top_level_skill.rs`，本單先合。
+**sa 實測已回（`ea9f5a8c4`，REQ-007）：** CC 對空內文只送「Base directory for this skill: …」、未知欄位忽略、皆不報錯 → 上述預設成立；ommd 的「腳本不再自動執行」stderr 提示是自訂的遷移提示，保留。壞 YAML 在 CC 照常列出載入，ommd 現行行為未查（不屬本單）。**仍要 sa 補：** REQ-007 原 FR-007-01～04、AC-007-01～03、NFR-007-03 加註或改寫。
+**另報 pm：** frontmatter `install` 在 `plugin install` 時以 `sh -c` 執行（`commands/plugin/install.rs:289-323`），建議另行稽核。
+
+### D-414 定稿：managed 檔損毀中止啟動、型別錯誤取最嚴格值（可派；產品約 350、測試約 450 行；一 PR 三 commit）
+
+依 lead 更正與 sa 實測 `1e34756df`（REQ-165 末節）。讀碼，未執行。`config/`＝`oh-my-moda/crates/oh-my-moda-config/src/`、`cli/`＝`…/oh-my-moda-cli/src/`。
+**中止（exit 1）只限：** 讀不到（權限、非 UTF-8、目錄／非一般檔、斷掉或循環連結）、不是合法 JSON、頂層非物件。檔案不存在照常；正常連結照常。
+**不中止，警告 `Managed settings contain invalid entries (remaining valid policies are still enforced)`：**
+
+| 鍵（型別錯誤） | 生效值 |
+|---|---|
+| `allowManagedPermissionRulesOnly`、`allowManagedHooksOnly`、`allowManagedMcpServersOnly`、`disableSkillShellExecution`、`permissions.block*OutsideWorkingDirectories`、`enforceAvailableModels` | `true`（`"true"` 亦然）；`null`＝未設。後三個鍵 sa 未測，比照鎖定類 |
+| `permissions.disableBypassPermissionsMode` | 視為 `"disable"` |
+| `disableAllHooks` | 忽略該欄 |
+| `availableModels`（**pm 已裁決**） | 型別錯誤、`null` 或 `[]` → **只剩預設模型**。ommd 現把空清單當未設，需另做「空清單＝限預設」的表示；清單內非字串忽略該項 |
+| `deniedModels`（**pm 已裁決**，REQ-164 FR-164-10、REQ-175） | 字串＝單項清單並警告；數字／布林／物件**中止**；`null`＝未設；清單內非字串忽略該項。市集兩鍵不在本單 |
+| `permissions.deny` 等權限、`sandbox` | **維持現行 fail-closed**（比 CC 嚴；CC 是忽略該欄），pm 確認 |
+
+**現行需改正：** `allowManagedHooksOnly`／`disableAllHooks` 在 `load_settings` 路徑會中止（`settings/hook_policy.rs:172`、`cli/setup/endpoint_trust.rs:51`）→ 改照上表；`allowManagedMcpServersOnly` 非 `true` 靜默當 false（`denied_mcp/allowed.rs:36`）→ true；block 兩鍵非布林被忽略（`block.rs:72`）→ true；模型四鍵視同未設（`settings/policy_layers.rs:49-206`）。
+**設計：** 新 `config/managed_policy.rs`（讀一次、檢查、改寫成最嚴格值、存快照 `OnceLock`，鍵表一行一筆）＋`cli/setup/managed_gate.rs`；`main.rs` 在 `--version` 之後、`version_gate` 之前加一行（197／200）。
+- **所有 managed 讀取端必須改讀快照**，否則改寫值不生效：`layer_merge.rs:323`、`broken_files.rs`、`read_layer_file` 各用戶、`block.rs:72,144`、`settings_env/merge.rs:36`、`shell/project_env.rs:19`、`mcpjson_choices.rs:132`、`mcp_events.rs:110`、`model_pricing.rs:107`、`auto_memory.rs:21`、`retention.rs:43`、`version_gate.rs:36`、`denied_mcp*.rs`。只有 CLI 裝快照；變更需重啟。
+- 錯誤訊息：`ommd: 未啟動：managed 設定 <路徑>：<鍵或行列>`，只寫 stderr，**不含檔案值**（`denied_mcp.rs` 的 `got {value}` 不可沿用）。
+**各模式：** `--version`／`--help`／`update`／`install`／`doctor`（列路徑與鍵，exit 0）可執行；`-p`、互動、`--bg`、respawn、worker、遠端控制啟動、其他子命令（含 `mcp add/remove`）中止；`--safe-mode`、`--bare` 不豁免。
+**Commit：** ① `managed_policy`＋單元測試 ② 閘門、doctor、端對端、舊測試、`usage.md` ③ 讀取端改讀快照。三者同一 PR。
+**測試**（`cli/tests/it/d414_managed_abort.rs`，修前須失敗；斷言模型請求 0、hook 與 MCP 標記 0、輸出無哨兵字串）：截斷 JSON／完整；頂層 `[]`／`{}`；目錄、000、斷連結／正常連結；`allowManagedHooksOnly:"yes"` 使用者 hook 不跑且會話照常／`false` 會跑；`deniedModels:"m1"` 擋 `m1`／`["m2"]` 放行；`deniedModels:5` 非 0 結束／`null` 照常；`availableModels` 為 `[]`、`null`、字串各一例只剩預設（指定清單外模型被擋）／拿掉該鍵可用；`disableAllHooks:"true"` hook 照跑／`true` 不跑；壞檔下 `doctor`、`--version` 可執行；`--bg` 不留紀錄。
+**既有測試要改：** `d179_broken_settings_mcp.rs:61-196`、`sa359_mcp_http.rs:90-112`（清單靠搜尋，可能不全）。
+**衝突：** D-412 新增的 managed 讀取端，後合者改讀快照；PR #1108 改 `main.rs`；D-409 僅 `tests/it/main.rs`。
+**pm 裁決（預設）：** ① backlog D-414 驗收改為「`deniedModels` 寫成字串＝擋該模型（不中止）；寫成數字等＝非 0」 ② 0 位元組：CC 視為未設定，預設**中止**（FR-115-13）③ FR-175-01／15、AC-175-13、AC-115-12／15／16 由 sa 修訂 ④ managed `hooks` 壞條目維持現行，另立。
+**要 sa 補：** `deniedModels`／`availableModels`／`availableModelsMatch`／`deniedMcpServers` 型別錯誤與 `null`；哪些子命令仍可執行；熱重載。
+
+### SA-346 驗收缺陷：`SessionStart` hook 超長輸出沒有存檔（可派；編號待 pm；產品約 20、測試約 80 行；一 PR 一 commit）
+
+依 qa `docs/acceptance/SA-346.md`（FR-309-05 ❌，實測）；根因為 triage 讀碼，未重跑。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`。
+**根因：** `agent/loop_/session_start.rs:83-89` `record()` 由 CLI 在回合開始**之前**呼叫（`commands/default/session_start.rs:40`、`interactive/session_start.rs:59`）；`loop_/stop_hook.rs:165-177` `shorten` 靠 task-local `output_limit::current()`，它只在 `agent.rs:699` 的回合內有值 → `no session directory`。同一函式的其他呼叫端都在回合內。
+**改法：** `SessionStartHooks` 建立時（`session_start_hooks(&self, …)`）記下 `OutputContext { settings, results: agent.tool_results }`；`stop_hook` 加 `shorten_with(context, Option<&OutputContext>)`，`shorten` 傳 `current()`，`record` 傳自己記下的。
+**要確認：** `session_start_hooks` 須在 `bind_session` 之後建立（否則存到 `ToolResults::private()`）；`-p`、互動啟動、`/clear`、`--resume` 各核對檔案落點。
+**測試**（`cli/tests/it/`，每例只改一項；修前須失敗）：`-p` 輸出 10001 字元（純文字、`additionalContext` 各一）→ 請求含 `Full content saved to:`、檔案在該會話 `tool-results/` 且內容完整／10000 字元 → 原文照送、無檔案；互動啟動同樣；`/clear` 後的檔案在**新**會話目錄。
+**文件：** `usage.md` 的 `systemMessage` 適用清單補 `SessionStart`（qa 旁見）。
+**衝突：** SA-150 第二 commit 與 SA-346 後續批次同改 `session_start.rs`。
+
+### SA-139 改寫（依 sa 實測 `fd9cc3de8`；**取代前面「缺 CC 實測」**；整體暫不可派，commit 0 可派）
+
+**相依：** SA-420 PR 1～3（註冊表、通知、`/tasks`、`TaskStop`、`-p` drain）；PR 1 在分支 `SA-420-pr1-swe-20262775`，未合。
+**commit 0（可派，單獨 PR，約產品 10／測試 60 行）：** `mcp/modern.rs:62-68` 只擋 `input_required`；未宣告的 `resultType:"task"` 被當**成功結果**交給模型（讀碼，未重現）。改回工具錯誤 `Unsupported result type 'task' for tools/call`，不送 `tasks/get`。對照：`complete` 成功。
+**行為（照 CC）：** 宣告 `_meta` 能力 `io.modelcontextprotocol/tasks`，只在 TUI，或 `-p` stream-json 加 `CLAUDE_AUTO_BACKGROUND_TASKS=1`；`CLAUDE_CODE_DISABLE_MCP_TASKS=1` 不宣告。`tools/call` 回 task → 立即回轉背景文字（成功結果）；依 `pollIntervalMs` 送 `tasks/get`；完成／失敗／取消各一則通知；`/tasks` 按 `x` 送 `tasks/cancel`、不觸發回合；`CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1` 前景輪詢、Esc 取消。
+**不可信伺服器：** 本地 id 由 ommd 產生；`taskId` 非字串、空或超 256 字元視為失敗，不得用於路徑；訊息一律 `contain()`、終端跳脫控制字元、`statusMessage` 截 200；輪詢間隔限 1～60 秒（缺值 5）；總時限沿用 `tool_call`，不信 `ttlMs`；結果套用既有大小限制與遮蔽；權限與 hook 仍在呼叫前，`tasks/*` 只對本次回傳的 task、同一連線。
+**Commit：** 0 → 協定層 `mcp/tasks.rs` → 宣告＋轉背景＋通知（**同一 commit**）→ 前景模式 → stream-json 與文件。新檔 `agent/tool/mcp/server_task.rs`；估產品 500～700、測試 600 行。
+**測試：** 未宣告回 task 報錯／`complete` 成功；有宣告／各停用變數不宣告；轉背景後一則通知／前景模式直接得結果；`x` 送一次 cancel／不停有通知回合；伺服器中途結束 → failed／存活 completed；`pollIntervalMs:0` 不短於 1 秒；偽造通知標籤與 `@檔案` 無效；deny 時伺服器收不到 `tools/call`。
+**裁決（預設）：** pm：AC-130-01／02 用 `-p` 驗收與「`-p` 不宣告」矛盾，改用 TUI 與 stream-json；SA-412 前遇 `input_required` 送 cancel、通知 failed；斷線立即或連續查詢失敗 3 次 → failed。lead：子代理不宣告；停用背景時仍宣告但前景等待；變數只認 `1`。
+**要 sa 補：** `tasks/get|cancel|update` 完整 params、HTTP 標頭；HTTP 與舊協定行為；`-p` 等待上限與 stdin 關閉；離開與 resume；子代理、`TaskStop` 回傳；查詢錯誤、異常 `pollIntervalMs`／`taskId`、超大結果；`isError`、Decline／Esc；`PostToolUse` 時點。
+
+### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
+
+讀碼 `4ef62a90b`。
+**SA-152 不可派：** ommd 的技能是載入目前對話（`agent/src/tool/skill.rs:146`），沒有 `context: fork`，也沒有可背景化的對象；單獨解析 `background` 觀察不到差異。權威是 REQ-143（backlog、README:165）；REQ-151 為重複檔，建議 pm 標 Superseded。
+**解除條件：** ① sa 依 CC 2.1.218 修 REQ-143（`context: fork` **預設背景**、`background: false` 退出；布林接受 yes／no／on／off／1／0，故 FR-143-06、AC-143-04 把 `"yes"` 當非法是錯的）② 排入 `context: fork` ③ SA-428（Blocked）。**要 sa／pm 補：** moda 是否算 third-party；terminal／`-p` 對應；誰觸發、`background: true` 與未宣告；非 fork 技能能否背景化；transcript、Interrupt、MCP skill。
+
+**附帶缺陷（建議 pm 另登，Medium；已核對程式與 changelog）：** `agent/src/skill_catalog/frontmatter.rs:28` 只認 `true`。**`disable-model-invocation: yes` 被當 false，模型仍可呼叫作者禁止它呼叫的技能**；`user-invocable: yes` 被當 false。CC 接受 `yes`／`on`／`1`（不分大小寫，changelog:9009）。
+**改法：** `flag` 改 `matches!(s.to_ascii_lowercase().as_str(), "true"|"yes"|"on"|"1")`；未宣告、空值維持預設；非法值維持 false（CC 行為未驗，sa 補）。
+**測試：** `frontmatter/tests.rs` 兩欄位：真值各寫法／假值各寫法／未宣告／`maybe`；`tool/skill/tests.rs`：`yes` 時呼叫被拒，改 `no` 成功。
+**衝突：** SA-434、SA-424 之後改同檔，本單先合。agent 定義的布林欄位不在本單。
+
+### SA-169 C0＝D-406（High）：`defer` 暫時改為拒絕（可派；產品約 15、測試約 120 行；一 PR 一 commit）
+
+**與 backlog D-406 的差異：** 該列寫「`-p` 遇 `defer` 拒絕」；本規格擴為所有模式拒絕（理由見下），驗收（allow 規則與 bypass 下不執行）涵蓋在內。lead 派工前確認；若只做 `-p`，互動 bypass 下仍會執行。
+
+讀碼 main `3924e88f8`，未執行。路徑省略 `oh-my-moda/crates/oh-my-moda-`。
+**缺陷：** `agent/src/loop_/pre_tool_hook.rs:161-162` 把 `Defer` 當沒有決定；allow 規則或 bypass 放行時，hook 要求暫停的工具直接執行。
+**改法：** 該分支改設 `prepared.denied`，訊息固定：`Hook deferred tool <名>: deferred tool calls are not supported yet`（不含 hook 理由與參數）。`Unset` 維持 `{}`。`denied` 在兩條路徑（`streaming.rs:95` 與 `loop_.rs:341`→`tool_call.rs:40`）與所有權限模式下都先擋。
+**範圍（與 triage 先前寫法不同）：** 不限 `-p` 單一呼叫，**互動、多工具、子代理一律拒絕**。理由：CC 在互動與多工具時「忽略 defer」再走一般權限，ommd 在 bypass 下忽略等於放行；本單是暫時的 fail-closed，且不需傳入呼叫數。**此點比 CC 嚴，預設採用，pm 否決才改回只限 `-p` 單一呼叫。**
+**不改：** `hooks/decision.rs` 的合併順序。`defer`＋另一 hook `ask` 維持合併為 `ask`（使用者仍被詢問；在 bypass 下照 `ask` 現行行為）；`defer`＋`deny` 為 `deny`。
+**文件：** `docs/usage.md:3799` 改為「`defer` 尚未支援，目前拒絕該工具」；changelog 標行為變更。REQ-004:131「實作前維持現況」請 sa／pm 同步改。
+**測試**（`cli/tests/it/sa169_defer_refused.rs`，stub 模型，工具 `touch ran`，每例只改一項）
+
+| 斷言 | 對照 |
+|---|---|
+| `-p`＋bypass、hook 回 `defer`：`ran` 無，tool result 含固定訊息，turn 繼續 | hook 無輸出：`ran` 有 |
+| allow 規則放行＋`defer`：`ran` 無 | hook 回 `allow`：有 |
+| 同批兩工具、只 defer 其一：該者不執行、另一者執行 | 都不 defer：兩者執行 |
+| 子代理內的工具回 `defer`：不執行 | hook 無輸出：執行 |
+| 理由含 canary：tool result 無 canary | hook 自己的紀錄檔有 |
+
+`pre_tool_hook.rs` 227 行，無上限問題。
+**衝突：** D-405（`hook.rs`，不同檔）；帶 `if` 的 hook 回 `defer` 在 D-405 後仍拒絕（方向安全）。
+
+### SA-106、SA-120：不可派（只列缺口；讀碼，未執行）
+
+**SA-106 `/schedule`：** 與 SA-109 重複（REQ-090 較完整）；上限（每工作區 vs 每帳號）與指令形式兩份 REQ 衝突。ommd 只把 `/schedule`、`/loop` 列為 `-p` 不支援（`agent/slash_commands/registry/unsupported.rs:57,88`）。
+- pm：定位裁決（REQ-090:64：自建／接 claude.ai routines／session 內）；SA-106 作廢、SA-109 暫列 Blocked。
+- sa（定位確定要做才需要）：第三方端點下 `/schedule`、`/routines` 可見性與訊息；`claude schedule` 子命令是否存在；routines API 與認證依據。
+**SA-120 MCP skills：** 協定欄位未知。ommd 有 MCP tools／resources／instructions，沒有 skill 探索與 `prompts/list`（後者屬 SA-352）。SA-282 建議併入。
+- sa（本機 stub MCP 實測 CC）：探索 capability／方法／分頁；取內容方法與參數、frontmatter、**`!` 指令與 `@` 檔案是否展開（安全關鍵）**；命名、正規化與衝突；Skill 工具、權限規則、hook 看到的名稱；互動／`-p`、各端點預設開關與 `disableDirectMcpSkills`；來源標示、斷線、`list_changed`、錯誤訊息。
+- pm：REQ-111 漏記 changelog 2.1.347（第三方雲端需管理員開啟、`-p` 當時不支援）與 2.1.353 GA；第三方端點預設開或關；依實測改 FR-111-01、02、04、06。
+
+### SA-139、SA-149、SA-151：不可派（只列缺口）＋附帶缺陷 `sendmessage` 假成功（請 pm 登錄）
+
+**SA-139 MCP task 背景化：** 缺 CC 實測；排 SA-420 之後（共用任務註冊、通知、`TaskStop`）。ommd 握手未宣告 tasks（`mcp/era.rs:332`、`http/era.rs:127`）。
+- sa：會回 task 的 fixture 實測 capability、建立／查詢／取結果／取消、轉背景當下回模型的文字、通知、`-p`、`/tasks` 停止、斷線、`input_required`；REQ-130 漏 `CLAUDE_CODE_DISABLE_MCP_TASKS`。
+
+**SA-149 跨會話訊息：** 缺實測、傳訊基礎設施與威脅模型。
+- sa：發現與身分、信封格式、上限；`crossSessionInbound`／`dialogExpiry` 型別、預設、各層覆寫；hold 條件、Always deliver、逾時、`-p`；收到訊息能否觸發工具。REQ-140 修 FR-140-03／AC-140-09（2.1.239 已支援 Windows）、NFR-140-04 與 FR-140-04 衝突。
+- pm：是否先做同機；REQ-148／140 擇一正本。
+- **規格必含安全條件：** 入站一律不可信，不放 user／system 角色、不當使用者同意、不得改權限或設定；接收端依自己規則重判、轉送保留原始來源（防權限洗白）；寄件者不採信自報；通道限同 UID（0600／0700）；專案層不得放寬；速率與大小上限、防迴圈、濾控制字元。
+
+**SA-151 `SendFeedback`：** 無接收端點、缺實測。
+- sa：工具 schema、權限、`feedbackDrafts`、草稿儲存與 `/feedback` 畫面、`-p`／子代理。
+- pm：送往何處（不得送 Anthropic）、資料保留與遮蔽；`/feedback` 由哪單做；REQ-150／142 重複，AC-150-06 與 FR-142-03 衝突。
+
+**缺陷（建議 Medium；triage 已讀碼核對，未重現）：** `sendmessage` 回 `success`，訊息沒人處理。`subagent.rs:371-402` 的 `drain_and_process_messages` 只記成已處理（註解自承未實作）；`tool/sendmessage.rs` 沒有 `input_schema`，模型看到空參數；執行端只在子代理啟動時取一次（`tool/agent.rs:415`、`agent.rs:439`）。
+**最小修法：** 補 schema（`subagent_id`、`message`）；無法送達時回錯誤。真正送達併 SA-428／SA-149。`/agent send` 同路徑。**驗收：** 對已啟動完畢的子代理送訊 → 非 success 且說明原因；修前先寫「子代理確實收到」的測試重現。
+
+### 第七批 1＝D-408（Medium）：`sendmessage` 假成功（可派；產品約 30、測試約 80 行；一 PR 一 commit）
+
+**`/agent send` 已確認同一路徑：** `agent/src/slash_commands.rs:498-508` 呼叫同一個 `subagent_manager.send_message`，印 `Message sent`。
+**實際可送達時機：** 佇列只在子代理啟動時取一次（`tool/agent.rs:415`、`agent.rs:439`）；模型與使用者拿到 id 後已錯過（背景子代理情形未實跑驗證）。
+**改法：** 只改兩個入口，`send_message` 本體與轉送（`subagent.rs:465`）不動：
+- `tool/sendmessage.rs`：加 `input_schema`（`subagent_id`、`message`，皆 required）；id 存在時回錯 `message delivery to a running or finished subagent is not supported yet`；不入佇列。id 不存在維持 `Subagent not found`。`description` 改為說明目前無法送達。
+- `slash_commands.rs:505`：同一訊息，不印 `Message sent`。
+**測試**（`agent/tests/it/`，編號到手後命名）：已建立的子代理送訊 → Err 且 `drain_messages` 為空／不存在的 id → `Subagent not found`；schema 含兩個 required 欄位；`/agent send` 輸出不含 `Message sent`／不存在 id 照舊。既有斷言成功的測試要一併改（實作時以 `rg 'Message sent' ` 找）。
+**文件：** changelog 標行為變更。**衝突：** SA-428 之後恢復送達。
+
+### D-257：沙箱啟動失敗立即回錯（可派，排 D-408 後；產品約 80、測試約 180 行；一 PR 兩 commit）
+
+讀碼 main `2c2e328f2`，未執行；症狀依 `handoff/USAGE-unverified-20270101-qa.md` 第 2 項。路徑 `agent/src/tool/sandbox*`。
+**原因：** `bwrap.rs:395-430` `supervise()` 的 `pidfd_open`／`--info-fd` 錯誤記 `Process::Unknown`、不設 `refused`，`bwrap` 停在 `--block-fd`，之後被當成長時間命令移入背景。
+
+**修法 A（涵蓋實測情境）：啟動前探測。** `bwrap::prepare` 開頭（`build_mounts`、`links.register` **之前**）呼叫 `open_pidfd(自身 pid)`，失敗即 `bail!("無法建立沙箱，命令未執行：pidfd_open 不可用（<errno>）")`。不起行程、不建佔位檔、不登記，前景與背景都立即回錯。
+- **不可放進 `availability`**：`failIfUnavailable: false` 時「不可用」可能走無沙箱執行，修正會變成放寬隔離。`dangerouslyDisableSandbox` 與排除命令的現行行為不變。
+
+**修法 B（`--info-fd` 失敗，pid 未知）：** 新檔 `sandbox/bwrap/abort.rs`。`pre_exec` 由子行程把 `getpid()` 寫進一條管線（systemd-run `--scope` 是 exec，pid 不變）；出錯時依序：① 讀 `/proc/<外層>/task/<外層>/children`，對沙箱 1 號行程開 pidfd、`SIGKILL`、確認結束 ② 終止外層 ③ 設 `refused`，程序記 `Gone`（命令從未放行，佔位檔與登記可立即清除）。
+- **安全紅線：** 沙箱行程未確認結束前，**不得關閉 `--block-fd` 寫入端**（關閉＝直接執行命令）。取不到子行程或等待逾時 → `mem::forget` 寫入端、終止外層、佔位檔與登記照現行保留。不依賴 `--die-with-parent`（它在 `--block-fd` 等待前是否生效未驗證）。
+
+**EINTR（backlog 併入項）：** `mount_check.rs:230` `has_exited` 遇 `EINTR` 以剩餘時間續等。
+**Commit：** A＋EINTR → B。`bwrap.rs` 452 行，B 的邏輯放新檔。
+**測試**（修前須失敗；Linux、有 bwrap 才跑，略過要印原因）
+
+| 斷言 | 對照 |
+|---|---|
+| seccomp 讓 `pidfd_open` 回 `EPERM`：`touch ran` 無、2 秒內回錯含原因 | 過濾器只擋無關系統呼叫：`ran` 有 |
+| 同上回 `ENOSYS` | 同上 |
+| 同上且 `failIfUnavailable: false`：**仍不執行** | 沙箱停用：執行 |
+| 同上 `run_in_background: true`：回錯、無 task | 不封鎖：有 task |
+| 同上：專案目錄無佔位檔、登記目錄無殘留 | 不封鎖亦無 |
+| `--info-fd` 內容不完整（`supervise` 層單元測試，假子行程樹）：子行程未寫出檔案、2 秒內結束、無殘留行程 | 完整內容：放行後寫出 |
+| `has_exited` 等待中送訊號，行程隨後結束 → `true` | 不送訊號 |
+
+**文件：** `docs/usage.md:2126` 改為「命令不執行並回報原因」（舊核心仍標未實測）；changelog。
+**衝突：** D-237、D-254 同改沙箱模組。
+
+### 第七批 2：SA-169 完整版改寫（sa 實測 `8c81bf2ce`；**取代上文完整版設計**；pm 裁決下列三項後定稿；約產品 550、測試 750 行）
+
+**原則（lead）：** 照 CC；恢復時以**目前**的設定、cwd、工具目錄重跑全部權限檢查。前次列的 sa 缺口已補齊。
+
+| 情境 | 行為（照 CC） |
+|---|---|
+| `-p` 單一呼叫回 `defer` | 不執行、持久化、結束；`Stop` hook 不觸發；同時 `continue:false` 結果相同 |
+| 多工具、互動 | 忽略 `defer`（warning），走一般權限 |
+| 多 hook | `deny > defer > ask > allow`；`defer` 被忽略時另一 hook 的 `ask` 仍須詢問（`Merged` 保留 `ask`） |
+| 恢復回 `allow`／`deny`／`ask`／`defer` | 執行／回灌理由／`-p` 拒絕／續等 |
+| 恢復無決定 | **走一般權限**（有 allow 規則即執行，否則拒絕） |
+| 恢復回合 | 工具結果後送「Continue from where you left off.」；`Stop` 於回合結束觸發 |
+| 恢復帶 prompt，`allow` | 先完成舊回合，再開 prompt 回合（兩個 result） |
+| 恢復帶 prompt，`defer` | 先出 `tool_deferred`，再回答 prompt；該呼叫以錯誤結果收尾，**pending 清除** |
+| DISABLE，不帶 prompt | exit 1，pending 保留 |
+| DISABLE，帶 prompt | 不觸發 hook，補中斷結果，pending 清除 |
+| 工具被移除 | `tool_deferred_unavailable`；DROP 照 FR-169-09。部分 deny 規則不算移除：hook 觸發後拒絕 |
+| 子代理回 `defer` | 不執行，子代理直接結束，父回合照常 |
+| 無持久化 | 照常暫停，之後無法恢復 |
+| 換 cwd | 在新目錄執行（權限以新目錄重查） |
+| 互動 `--resume` | 只顯示提示、不觸發 hook；送新訊息後補錯誤結果 |
+
+**ommd 保留（不改可觀察行為，只防損毀與重複執行）：** marker 與最後一則 assistant 呼叫的 id／名稱／參數須一致；執行前記 `claimed` 並 `sync_all`；恢復期間鎖 transcript。marker 記 `permissionMode` 但恢復時不套用（FR-169-07）。
+**與前版差異：** 「只有明確 `allow` 才執行」取消；換 cwd 拒絕取消；子代理改為直接結束。
+**D-406 接手：** C2 起取代其拒絕分支；`sa169_defer_refused` 案例改寫。
+**Commit：** C1 合併順序 → C2 持久化＋暫停 → C3 恢復（**C2、C3 同版出**）→ C4 環境變數、互動提示、文件。檔案與模組上限同前版。
+**測試**（`cli/tests/it/sa169_defer.rs`，每例只改一項）：上表每列一例；恢復前加 deny 規則 → 不執行／不加則執行；`allow` 改寫 input 後命中 deny → 不執行；換到有 deny 的 cwd → 不執行；竄改 args → 不執行；恢復兩次只執行一次；兩行程併發只執行一次。
+**pm 裁決（triage 預設）：**
+1. 恢復無決定：照 CC 走一般權限（預設）。
+2. 子代理：照 CC（預設）。換 cwd：照 CC（預設，權限重查）。
+3. 多工具 `defer` 被忽略會比 D-406 寬（bypass 下會執行）：照 CC（預設），changelog 註明。
+**未測（照 REQ 文字做，sa 有空補）：** `-p --continue`、恢復時 `updatedInput`、互動中 `/resume`。
+
+### Lead（2027-01-01）：第四批插入一項，排第一
+
+- **D-400（Medium，安全相關，小單）：** webfetch 的詢問畫面缺少「Fetch from 主機」一行。`agent/src/approval_prompt.rs` 仍會產生這段摘要，但新的選單沒有顯示。規格要寫明：主機取解析後的值（`https://trusted.example@evil.example/` 顯示 `evil.example`）、解析失敗顯示 `(invalid URL)`、窄畫面不可截掉主機、WebSearch 與 MCP 的詢問是否有同樣的缺漏。
+
+### Lead（2027-01-01）：SA-440 規格採用
+
+lead 的三項預設都採用，PR 1 已寫成 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-440-pr1-lead.md`，等 D-375 合入。寫 D-338 派工單時會要求驗證函式接受 bytes。其餘依原順序，D-400 優先。
+
+### Lead（2027-01-01）：D-400、D-376、SA-140／144／145 規格採用
+
+- D-400 已寫成 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-400-lead.md`，優先派。
+- D-376：等 REQ-069 條文與 SA-069 合入。lead 的三項預設採用。測試守門（`HOME` 必須是暫存目錄內的絕對路徑，否則 panic）列為第 1 個 commit，不可延後。
+- SA-140／144／145 分開做，順序照你的建議。`node-semver` 可用，實作時先跑 `cargo deny` 確認授權。`engines` 的比較對象已請 pm 裁決。
+- 你在範圍外查到的兩個 purge 問題（穿過連結刪除、`HOME` 空字串退回真實家目錄）已請 pm 登錄為缺陷，優先於 D-376。
+
+### Lead（2027-01-01）：第四批全部採用；第五批
+
+- SA-363 PR A 已寫成 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-363-prA-lead.md`。SA-352 採用，等 SA-416 合入再寫派工單；內容走 `Injected`、不可觸發展開，列為必過條件。
+- **第五批，依序：**
+  1. **SA-363 的 OQ-1 實測**，由你執行。只用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py <指令>` 帶入金鑰，金鑰不得出現在指令列、輸出或檔案。圖片用自己產生的純色圖，不要用任何真實檔案。請求數控制在每個模型 5 次以內。結果存到 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-363/`。
+  2. 你查到的兩個 purge 缺陷：等 pm 給編號後寫規格。只讀碼，不執行 purge。
+  3. MCP stdio 單行沒有大小上限：確認後寫規格，pm 已收到登錄請求。
+  4. SA-150（模型切換 hooks）、SA-169（PreToolUse `defer`）、SA-152（技能背景執行）。
+
+### Lead（2027-01-01）：SA-122 可以定案
+
+- sa 已實測並修訂 REQ-113（3867f7229），pm 改為 Pending。請依條文改寫你的 SA-122 規格，**暫定部分以實測為準**：matcher 比對 Bash；權限先判，hook 只能拒絕；被擋時代入 `[not run: blocked by hook: <理由>]`；exit 1、逾時、壞 JSON 照 Claude Code 放行，只有 `onFailure: "block"` 才擋。
+- 你原本「載入端 fail-closed」的設計跟著調整：格式錯誤的 hook 照 Claude Code 處理，但要印警告。
+- 排在 SA-363 實測之後、purge 規格之前。前置是 D-383 合入。
+
+### Lead（2027-01-01）：第五批追加
+
+- **D-397**（Medium，可派）：依 REQ-036 FR-036-26 寫規格，讀碼起點 `attach.rs:28-37`。排在 SA-122 定案之後。
+- **SA-438**：REQ-411 已定稿（OQ-1、3、4 照 Claude Code；OQ-2：`respawn` 先檢查再停止舊行程，不符合時保留）。請把草案改成與條文一致，排最後。
+- **D-401、D-402**：依 REQ-069 FR-069-19～23（cb958987f）寫，High，排在 SA-363 實測之後、SA-122 之前。
+
+### Lead（2027-01-01）：SA-363 實測採用
+
+准許對 nemotron-3.5 追加 2 次請求：先帶圖、再不帶圖，間隔不超過 1 分鐘。兩次結果仍是 503 與 200，就記為「目前不支援」，不再追加。派工單已改並暫緩。
+
+### Lead（2027-01-01）：SA-140／144／145 已實測（de98024ab，REQ-131、135、136）
+
+請依實測改寫這三項規格，排在 D-397 之後。與原規格不同之處：`engines` 用 npm semver、壞值忽略而不是拒絕；只擋由 git 來源安裝的快取外掛，本地資料夾與 `--plugin-dir` 照常載入並附說明；安裝超出範圍 exit 1、更新則略過並 exit 0；`optionalDependencies` 會遞移，失敗時保留主外掛；hook 與 MCP 的指令列在 Provides。
+
+### Lead（2027-01-01）：D-401／402 採用
+
+已派 swe-20262792（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-401-lead.md`）。會話目錄可被專案設定改掉一項，已請 pm 登錄；取得編號後由你確認範圍（不只 purge：保留期清理與會話寫入是否也受影響）並寫規格，排在 SA-122 之後。pm 對 SA-140／144／145 的裁決與 sa 實測相同，照前一則改寫即可。
+
+### Lead（2027-01-01）：SA-122 定案採用；hook 的 `if` 是安全缺陷，插到最前面
+
+- SA-122 派工單已寫，等 D-383 合入。
+- **hook 的 `if` 不只是「偏嚴」。** 條件被忽略時，回傳 `allow` 的 `PreToolUse`／`PermissionRequest` hook 會核准所有命令。例：`{"matcher":"Bash","hooks":[{"type":"command","if":"Bash(npm test)","command":"<回傳 allow>"}]}` 在 Claude Code 只核准 `npm test`，在 ommd 核准每一個 Bash 命令。
+- 已請 pm 登錄 High。請在 D-397 之前寫規格，分兩個 commit：
+  1. **先止血**：帶 `if` 的 hook，`allow`（含 `updatedInput` 與 `PermissionRequest` 的核准）一律不採用，改照原本的權限流程；拒絕與詢問照舊。設定檔來源的 hook 也要印警告（目前只有外掛有警告）。
+  2. **實作 `if`**：用既有的權限規則比對器。寫不出、不認得或比對不了的條件怎麼處理，等 sa 實測；實測前一律視為不符合「可核准」。
+- 請確認設定檔、外掛、代理 frontmatter 三種來源，以及 HTTP hook 都涵蓋。
+
+### Lead（2027-01-01）：第五批採用；下一輪
+
+- D-397、D-403、SA-140、SA-145、SA-438 採用，已寫派工單或排入順序。
+- SA-169 同意先出 C0，已請 pm 登錄；完整版與 SA-150 等 sa 補測。SA-150 的草案採用。
+- SA-152 之後，依序讀碼：**SA-169 的 `defer` C0 規格（最優先，等 pm 給編號）**，再來 SA-106、SA-120、SA-139、SA-149、SA-151。已知要等實測的，只列清單給 sa，不要寫完整規格。
+
+### Lead（2027-01-01）：D-406 裁決，範圍只限 `-p`
+
+CC 與 FR-169-02 都明訂互動模式忽略 `defer` 並警告，止血不改變這一點。`-p` 內則不分單一或多個呼叫一律拒絕。已寫成 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-406-lead.md` 並派工。D-407（技能 frontmatter 布林值）等 sa 測出 CC 接受的寫法後再寫規格。
+
+### Lead（2027-01-01）：第六批結論採用；第七批
+
+SA-106、120、139、149、151 維持不可派，缺口轉 sa／pm。第七批依序：
+
+1. **`sendmessage` 假成功**：等 pm 給編號，照你列的最小修法寫規格；先確認 `/agent send` 是同一條路徑。
+2. **SA-169 完整版**：sa 已補測（8c81bf2ce，REQ-169）。請依實測改寫；lead 建議一律照 CC，但恢復時必須以目前的設定、目錄重跑全部權限檢查，pm 裁決後定稿。
+3. **D-407**：等 sa 測出 CC 接受的布林寫法。
+4. 讀碼判斷可不可派，缺實測的只列清單：SA-158～163、SA-165、SA-166、SA-247、SA-371、SA-372、D-188。
+
+### Lead（2027-01-01）：D-408 採用；SA-150 可以定稿
+
+- D-408 派工單已寫（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-408-lead.md`）。
+- SA-150：sa 補測完成（7a1332653，REQ-141 末節），pm 已採用。請依實測定稿，排在 D-257 之後。與草案不同：matcher 比對 `to_model`；fallback 不觸發；resume 還原只觸發 Post；**Pre 逾時一律阻擋**；`ask` 在 `-p` 等於阻擋。
+- SA-169 的三項待裁決，pm 已定調照 CC（含多工具忽略 `defer`、換目錄後在新目錄執行），恢復時以目前設定與目錄重跑權限。據此定稿即可。
+
+### Lead（2027-01-01）：第七批採用；下一步
+
+- SA-150、SA-169、SA-159、SA-163 第一批（同意切批）、D-188 第 2 PR、SA-371 第 1 批、SA-372 第 1、2 批的規格採用。SA-159 與 SA-163 不並行。
+- `deniedModels` 裸名繞過：lead 讀碼核對成立（`model_policy.rs:212` 的 `resolve_default` 只呼叫 `is_denied(base)`），單獨立案，不併入 SA-371。編號由 pm 給。
+- 請接著做：
+  1. 以部署版實際重現這個缺陷：隔離 HOME、127.0.0.1 stub 供應商、假金鑰、拋棄式的 managed 設定（不可寫入真實的 `/etc`；沒有可隔離的做法就改用使用者層設定，並寫明差異）。對照只改一項：`deniedModels` 改為 `m2`。另測 `enforceAvailableModels` 開啟時、`settings` 的 `model.name`、`--model`、`--fallback-model`、`--resume` 還原的模型，各記錄是否擋下與 stub 收到的請求數。腳本與輸出存到 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/deniedModels-bypass/`。
+  2. 依實測結果補修法範圍：所有會決定模型的入口都要經過同一個判斷。
+
+### Lead（2027-01-01）：SA-352 可以定稿（排在 D-409 重現之後）
+
+sa 補測在 REQ-314「CC 2.1.358 補測」一節（`1401561d2`）。lead 意見，與 CC 不同之處由 pm 核准：
+
+- 逾時、`deny` 不擋 prompt、自行輸入 `/s:p` 不執行：照 CC。
+- 控制字元：送給模型的內容照 CC 原樣；**顯示在終端機時必須跳脫**，避免伺服器控制畫面。
+- 內容大小：CC 沒有上限；ommd 沿用 MCP 工具結果的既有上限，防止單一 prompt 塞滿對話。
+- 同名衝突：維持 REQ 的兩者都不提供。
+
+### Lead（2027-01-01）：SA-352 的 pm 裁決（取代上一節的控制字元一項）
+
+移除控制字元、跳脫標記、內容上限 25k tokens、同名兩者都不提供；逾時固定 60 秒；`deny` 不擋 prompt；自訂命令 `mcp__s__p.md` 優先於 MCP。依此定稿。
+
+### Lead（2027-01-01）：SA-352 最終裁決；deniedModels 第二張單採用
+
+- SA-352：pm 後一次回覆為準，取代前兩節：控制字元照 CC 原樣送給模型、顯示在終端機時跳脫；大小沿用 MCP 工具結果的既有上限；同名兩者都不提供；其餘照 CC。
+- deniedModels 第二張單採用「送出前單一把關，只查 deny」。`modelOverrides` 改寫後的實際名稱也受 deny 約束，allow 仍以使用者所選名稱判斷；已請 pm 修訂 REQ-175 FR-175-06。後綴與大小寫正規化這次不做。
+- 請繼續查「讀碼缺口」那幾項（safeguard 替代、沙箱判定、goal 評估、取清單失敗、遠端控制），能實測的補實測，結果寫進同一份 README。
+
+### Lead（2027-01-01）：D-410 採用；兩項 High 請接著寫規格
+
+架構師盤點已重現，證據在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/`。編號由 pm 給。
+
+1. **附腳本的技能不經權限判斷**（`agent/src/skills.rs` 的 `execute_skill`，兩個呼叫端：`slash_commands.rs`、`top_level_skill.rs`）。lead 建議照 CC：輸入 `/<名稱>` 只載入 `SKILL.md` 內文與技能目錄，不直接執行 `run.sh`／`script`；需要時由模型透過 Bash 執行，自然經過權限、沙箱與 hook。等 pm 確認。規格要寫：只有腳本、沒有內文的技能怎麼回應；`script`、`timeout` 等欄位的警告；REQ-007 需要修訂的條文；受影響的既有測試清單。
+2. **managed 檔損毀時照常啟動**：REQ-164 FR-164-10 與 REQ-167 OQ-1 已裁決中止啟動。規格要寫：哪些情形中止（語法錯誤、讀取失敗、頂層不是物件、政策鍵型別錯誤，例如 `deniedModels` 寫成字串）；哪些子命令仍可執行（例如 `--version`、`doctor`）；`-p`、互動、`--bg`、遠端控制、執行中重新載入設定時各自的行為；檔案不存在不受影響；錯誤訊息指名路徑與鍵名，不含內容。
+
+兩項都要列出修正前會失敗的測試與單一條件的對照。
+
+### Lead（2027-01-01）：編號與下一項
+
+- 附腳本的技能不經權限判斷＝**D-413**；managed 檔損毀照常啟動＝**D-414**。D-414 條文已明確，請先寫；D-413 等 pm 對「照 CC 移除直接執行」的裁決。
+- 之後：SA-139 可依 sa 實測改寫（`fd9cc3de8`，REQ-130）。
+
+### Lead（2027-01-01）：D-414 範圍更正（依 sa 實測 `1e34756df`，REQ-165；取代前面「政策鍵型別錯誤也中止」）
+
+照 CC 2.1.358：
+
+- **只有整個檔案無法讀取、不是合法 JSON，或頂層不是物件時才中止啟動**，結束碼 1。
+- 鎖定類的鍵型別錯誤：以最嚴格的值生效並警告，不中止。
+- `disableAllHooks` 型別錯誤：忽略該欄並警告。
+- `deniedModels`、`availableModels` 等清單類的鍵型別錯誤：先看 sa 的實測有沒有涵蓋；沒有就請 sa 補一項。在有實測前，草案是寫成字串時視為只有一個項目的清單，其他型別中止啟動；不可像現在一樣視同未設。
+
+REQ-164 FR-164-10 與 REQ-167 OQ-1 的「型別錯誤也中止」由 pm 同步修訂。

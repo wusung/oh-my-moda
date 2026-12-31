@@ -1,0 +1,53 @@
+## matcher rc=0
+   reqs: []
+   hook PreModelSwitch#1 
+   hook PreModelSwitch#4 
+   hook PreModelSwitch#2 
+   hook PreModelSwitch#0 
+   ctl:{"subtype": "success", "request_id": "r1", "response": {"model": "claude-sonnet-5-6"}}
+   matcher 索引 {0: '', 1: '*', 2: 'claude-sonnet-5-6', 3: 'sonnet', 4: 'claude-sonnet.*', 5: 'claude-opus.*', 6: 'claude-opus-5-6', 7: 'control', 8: 'sdk', 9: 'user', 10: 'slash_command', 11: 'model_command'}
+## if rc=0
+   reqs: []
+   hook PreModelSwitch#3 
+   ctl:{"subtype": "success", "request_id": "r1", "response": {"model": "claude-sonnet-5-6"}}
+   if 索引 {0: 'Bash(*)', 1: 'PreModelSwitch', 2: 'zzz', 3: ''}
+## -p /model rc=0 out='Set model to `Sonnet 5.6` for this session only' err=''
+   reqs: []
+   hook PreModelSwitch#0 {"from_model": "claude-opus-5-6", "to_model": "claude-sonnet-5-6", "requested_model": "sonnet", "source": "command", "context_tokens": 0, "prompt_cache_warm": false, "cache_ttl": "5m", "estimated_cache_write_usd": 0, "pricing": "catalog"}
+## -p --model 啟動 rc=0 out='ok' err=''
+   reqs: ['claude-sonnet-5-6']
+## --fallback-model 529 rc=1 out='API Error: 529 x. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:37517).' err=''
+   reqs: ['claude-opus-5-6']
+## 404 not_found + fallback rc=1 out="There's an issue with the selected model (claude-opus-5-6). It may not exist or you may not have access to it. Run --model to pick a different model." err=''
+   reqs: ['claude-opus-5-6', 'claude-opus-5-6']
+   [resume 同模型] run ['hi', '--model', 'sonnet'] rc=0 'ok'
+   [resume 同模型] run ['again', '--continue', '--model', 'sonnet'] rc=0 'ok'
+## resume 同模型 rc=0 out='ok' err=''
+   reqs: ['claude-sonnet-5-6', 'claude-sonnet-5-6']
+   hook SessionStart#0 {"source": "startup"}
+   hook SessionStart#0 {"source": "resume", "seconds_since_last_response": 1, "context_tokens": 50001, "prompt_cache_likely_expired": false, "estimated_cache_write_usd": 0.125}
+   [resume 換模型] run ['hi', '--model', 'sonnet'] rc=0 'ok'
+   [resume 換模型] run ['again', '--continue', '--model', 'haiku'] rc=0 'ok'
+## resume 換模型 rc=0 out='ok' err=''
+   reqs: ['claude-sonnet-5-6', 'claude-haiku-5-5']
+   hook SessionStart#0 {"source": "startup"}
+   hook SessionStart#0 {"source": "resume", "seconds_since_last_response": 0, "context_tokens": 50001, "prompt_cache_likely_expired": false, "estimated_cache_write_usd": 0.125}
+   [resume 不帶 --model] run ['hi', '--model', 'sonnet'] rc=0 'ok'
+   [resume 不帶 --model] run ['again', '--continue'] rc=0 'ok'
+## resume 不帶 --model rc=0 out='ok' err=''
+   reqs: ['claude-sonnet-5-6', 'claude-sonnet-5-6']
+   hook SessionStart#0 {"source": "startup"}
+   hook SessionStart#0 {"source": "resume", "seconds_since_last_response": 0, "context_tokens": 50001, "prompt_cache_likely_expired": false, "estimated_cache_write_usd": 0.125}
+   hook PostModelSwitch#2 {"from_model": "claude-opus-5-6", "to_model": "claude-sonnet-5-6", "requested_model": "claude-sonnet-5-6", "source": "resume", "context_tokens": 50001, "prompt_cache_warm": true, "cache_ttl": "5m", "estimated_cache_write_usd": 0.125, "pricing": "catalog"}
+   [fork] run ['hi'] rc=0 'ok'
+   [fork] run ['again', '--continue', '--fork-session'] rc=0 'ok'
+## fork rc=0 out='ok' err=''
+   reqs: ['claude-opus-5-6', 'claude-opus-5-6']
+   hook SessionStart#0 {"source": "startup"}
+   hook SessionStart#0 {"source": "fork", "seconds_since_last_response": 1, "context_tokens": 50001, "prompt_cache_likely_expired": false, "estimated_cache_write_usd": 0.25}
+   [resume 閒置兩天] run ['hi'] rc=0 'ok'
+   [resume 閒置兩天] run ['again', '--continue'] rc=0 'ok'
+## resume 閒置兩天 rc=0 out='ok' err=''
+   reqs: ['claude-opus-5-6', 'claude-opus-5-6']
+   hook SessionStart#0 {"source": "startup"}
+   hook SessionStart#0 {"source": "resume", "seconds_since_last_response": 86400, "context_tokens": 50001, "prompt_cache_likely_expired": true, "estimated_cache_write_usd": 0.25}

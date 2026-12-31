@@ -1,0 +1,18 @@
+tui('menu-tab',['=/s:no','SNAP','Tab','SNAP','Enter','W5','SNAP'])
+tui('menu-enter',['=/s:no','Enter','W5','SNAP'])
+tui('longdesc',['=/s:longd','W2','SNAP'])
+setup(); C.clear()
+r=subprocess.run([exe,'-p','hi','--output-format','stream-json','--verbose','--mcp-config',H+'/mcp.json','--strict-mcp-config'],cwd=W,env=ENV({}),capture_output=True,timeout=60,stdin=subprocess.DEVNULL,text=True)
+j=json.loads(r.stdout.split('\n')[0]); print('## init slash_commands',[c for c in j['slash_commands'] if c.startswith('mcp') or c.startswith('s:')])
+b=json.dumps([x for x in C['reqs'] if x.get('tools')][0],ensure_ascii=False); print('## request mentions mcp__s__ prompts:','mcp__s__noarg' in b,'DESC-P' in b)
+def two(tag,names,cmd):
+    setup(); C.clear()
+    cfg={'mcpServers':{n:{'command':'/usr/bin/python3','args':['-I','-u','/tmp/fx.py','n',f'/tmp/w/{i}.log']} for i,n in enumerate(names)}}
+    json.dump(cfg,open(H+'/mcp.json','w'))
+    r=subprocess.run([exe,'-p',cmd,'--mcp-config',H+'/mcp.json','--strict-mcp-config','--debug-file','/tmp/w/d.log'],cwd=W,env=ENV({}),capture_output=True,timeout=60,stdin=subprocess.DEVNULL,text=True)
+    print('##',tag,names,cmd,r.returncode,repr(r.stdout[:200]),repr(r.stderr[:200]),'gets',[read(f'/tmp/w/{i}.log').count('prompts/get') for i in range(len(names))])
+    print('   debug',[l[25:220] for l in read('/tmp/w/d.log').split('\n') if re.search('collid|duplicate|conflict|already',l,re.I)][:4])
+two('collision',['a.b','a_b'],'/mcp__a_b__p q'); two('collision-rev',['a_b','a.b'],'/mcp__a_b__p q'); two('space-server',['a srv'],'/mcp__a_srv__p q')
+setup(); C.clear(); os.makedirs(H+'/.claude/commands'); open(H+'/.claude/commands/mcp__s__p.md','w').write('USERFILE\n')
+r=subprocess.run([exe,'-p','/mcp__s__p q','--mcp-config',H+'/mcp.json','--strict-mcp-config'],cwd=W,env=ENV({}),capture_output=True,timeout=60,stdin=subprocess.DEVNULL,text=True)
+print('## user-command-same-name',r.returncode,'get',read(W+'/mcp.log').count('prompts/get'),'userfile_sent','USERFILE' in json.dumps(C.get('reqs')))

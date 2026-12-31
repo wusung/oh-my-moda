@@ -1,0 +1,164 @@
+## TUI err ['=/mcp__s__err', 'Enter', 'W3', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |❯ /mcp__s__err
+   |  ⎿  ProtocolError: BOOM
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 mcpget 1
+## TUI missing ['=/mcp__s__p ', 'Enter', 'W3', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |❯ /mcp__s__p
+   |  ⎿  Error: Missing required argument: a. Usage: /mcp__s__p a b
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 mcpget 0
+## TUI unknown ['=/mcp__s__nope', 'Enter', 'W4', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |∷ Unknown command: /mcp__s__nope
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 mcpget 0
+## TUI hang-esc ['=/mcp__s__hang', 'Enter', 'W5', 'SNAP', 'Escape', 'W3', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |❯ /mcp__s__hang
+   |✢ Tempering…
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 mcpget 1
+## TUI connecting ['=/mcp__s__p q', 'Enter', 'W1', 'SNAP', 'W9', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |∷ Unknown command: /mcp__s__p
+   |∷ Args from unknown skill: q
+   |                                                                                                                                  ◐ medium ·
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |∷ Unknown command: /mcp__s__p
+   |∷ Args from unknown skill: q
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 mcpget 0
+## TUI submitted ['=/mcp__s__p q', 'Enter', 'W5', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |❯ /mcp__s__p q
+   |● ok
+   |✻ Cogitated for 0s · done 1:18 AM
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 3 mcpget 1
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__p q DESC-P RED\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
+     req tools=25 last=["<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the use", '<command-message>mcp__s__p</command-message>\n<command-name>/mcp__s__p</command-name>\n<command-args>q</command-args>\n', 'BODY a={"a": "q"}']
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__p q DESC-P RED\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
+## TUI menuform ['=/s:p q', 'SNAP', 'Enter', 'W5', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |                                                                                                                                  ◐ medium ·
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯ /s:p q
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |∷ Unknown command: /s:p. Did you mean /mcp?
+   |∷ Args from unknown skill: q
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 mcpget 0
+## TUI empty ['=/mcp__s__empty', 'Enter', 'W5', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |❯ /mcp__s__empty
+   |● ok
+   |✻ Cooked for 0s · done 1:19 AM
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 3 mcpget 1
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__empty\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
+     req tools=25 last=["<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the use", '<command-message>mcp__s__empty</command-message>\n<command-name>/mcp__s__empty</command-name>']
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__empty\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
