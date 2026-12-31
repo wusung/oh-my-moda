@@ -32,6 +32,8 @@ pub(crate) struct Pending {
     pub(crate) waiters: HashMap<u64, oneshot::Sender<Reply>>,
     pub(crate) streams: HashMap<u64, mpsc::Sender<StreamFrame>>,
     pub(crate) eof: bool,
+    /// 最後一次收到伺服器任何 JSON-RPC 訊息的時間（閒置上限用）。
+    pub(crate) last_received: Option<tokio::time::Instant>,
 }
 
 /// Where the server's notifications go.
@@ -82,6 +84,7 @@ fn deliver_event(pending: &std::sync::Mutex<Pending>, method: &Value, frame: &Va
 /// 處理一個 JSON-RPC frame（stdio 與 WebSocket 共用）；回傳要寫回連線的回覆，由呼叫者送出。
 /// 伺服器請求回最小回覆；`notifications/events/*` 交給對應的訂閱，其他通知交給 `notifications`；回應交給等待者。
 pub(crate) fn handle_frame(frame: &Value, pending: &std::sync::Mutex<Pending>, notifications: &Notifications) -> Option<Value> {
+    pending.lock().unwrap().last_received = Some(tokio::time::Instant::now());
     if let Some(method) = frame.get("method") {
         if let Some(req_id) = frame.get("id") {
             return Some(server_request_reply(req_id, method));

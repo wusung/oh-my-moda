@@ -24,3 +24,6 @@ mod sa359_stream_stub;
 mod shutdown_test;
 mod stdio_cancel;
 mod stdio_client_test;
+mod stdio_idle;
+mod stdio_write;
+mod ws_cancel;

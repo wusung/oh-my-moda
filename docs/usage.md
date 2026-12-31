@@ -1420,9 +1420,9 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 |---|---|---|
 | `MCP_TIMEOUT` | 30000 | 啟動後交握（initialize）的上限 |
 | `MCP_TOOL_TIMEOUT` | 600000 | 單次工具／資源請求的上限 |
-| `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | 300000 | HTTP：沒有任何回應或進度（含 SSE 註解）的上限，v0.12.0 起。`0` 停用；1～999 以 1000 計；無效值用預設。`initialize` 與 `tools/list` 不套用 |
+| `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | 300000 | HTTP：沒有任何回應或進度（含 SSE 註解）的上限，v0.12.0 起；WebSocket 同為此預設，stdio 未設定時為 1800000（兩者 v0.12.0 起，尚未出版，只限 `tools/call`）。`0` 停用；1～999 以 1000 計；無效值用預設。`initialize` 與 `tools/list` 不套用 |
 
-stdio 伺服器：請求逾時或被中斷（例如按 Esc）時，ommd 送 `notifications/cancelled` 通知伺服器（v0.12.0 起，尚未出版）。
+stdio 伺服器：請求逾時或被中斷（例如按 Esc）時，ommd 送 `notifications/cancelled` 通知伺服器（v0.12.0 起，尚未出版）。WebSocket 伺服器相同。`tools/call` 超過閒置上限沒有收到伺服器任何訊息時也會中止（伺服器 `timeout` 較長時以它為準）。
 
 工具呼叫的總時間，優先順序為伺服器設定的 `timeout`（毫秒，v0.12.0 起）→ `MCP_TOOL_TIMEOUT` → 10 分鐘。`timeout` 只套用於 `tools/call`，小於 1000、不是正整數或型別錯誤時忽略該值並在 stderr 警告一次，伺服器照常載入：
 
@@ -1450,7 +1450,7 @@ ommd mcp add-json events '{"type":"ws","url":"wss://mcp.example.com/socket","hea
 
 - 也可以寫在 `.mcp.json` 或 `--mcp-config` 檔案。`ommd mcp add --transport` 不接受 `ws`，與 Claude Code 相同。
 - 設定的 `headers` 只在建立連線時送出。代理、`NO_PROXY`、憑證與重新導向的規則與 HTTP 伺服器相同。
-- 連線、升級與 `initialize` 合計受 `MCP_TIMEOUT` 限制；單次工具呼叫受伺服器的 `timeout` 或 `MCP_TOOL_TIMEOUT` 限制。`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` 不適用。
+- 連線、升級與 `initialize` 合計受 `MCP_TIMEOUT` 限制；單次工具呼叫受伺服器的 `timeout` 或 `MCP_TOOL_TIMEOUT` 限制。`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` 限制 `tools/call` 沒有收到任何訊息的時間（v0.12.0 起，尚未出版）。
 - 斷線後不會自動重連。進行中的呼叫立即失敗，並提醒工具可能已經執行；之後的呼叫回報連線已關閉，要重新啟動 ommd 才會再連線。
 
 ### subagent 沿用主對話模型並正常執行工具（D-037）

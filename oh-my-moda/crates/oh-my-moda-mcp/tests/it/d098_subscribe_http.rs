@@ -92,7 +92,7 @@ fn pushing(reply: impl Fn(&StreamReq, usize) -> StreamResp + Send + Sync + 'stat
 async fn connect(stub: &StreamStub) -> Arc<McpClient> {
     let config = json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string();
     let config = McpConfig::from_str(&config).unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None, stdio_idle: None };
     Arc::new(McpClient::connect("web", config.server("web").unwrap(), timeouts, None).await.expect("連線"))
 }
 

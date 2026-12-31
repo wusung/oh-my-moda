@@ -53,7 +53,7 @@ async fn connect(stub: &StreamStub) -> McpClient {
     let config = json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string();
     let config = McpConfig::from_str(&config).unwrap();
     let limit = Duration::from_secs(10);
-    let timeouts = McpTimeouts { startup: limit, request: limit, idle: None };
+    let timeouts = McpTimeouts { startup: limit, request: limit, idle: None, stdio_idle: None };
     McpClient::connect("web", config.server("web").unwrap(), timeouts, None).await.unwrap()
 }
 

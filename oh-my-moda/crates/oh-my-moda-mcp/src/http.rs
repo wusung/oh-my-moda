@@ -131,10 +131,7 @@ impl HttpConnection {
             headers,
             configured_auth: expanded.headers().keys().any(|k| k.eq_ignore_ascii_case("authorization")),
             // 伺服器 `timeout` 比閒置上限長時，閒置上限改用它（FR-319-09）。
-            idle: timeouts.idle.map(|idle| match config.tool_timeout() {
-                Some(limit) if limit > idle => limit,
-                _ => idle,
-            }),
+            idle: crate::silence::limit_for(timeouts.idle, config.tool_timeout()),
             roots_uri,
             session: StdMutex::default(),
             reinit: Mutex::new(()),

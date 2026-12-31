@@ -3,6 +3,7 @@ use crate::events::McpEventSink;
 use crate::modern::{check_result_type, with_meta};
 use crate::reader::{self, Pending, Reply, StreamFrame};
 use crate::stdio_cancel::Cancel;
+use crate::silence;
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
 use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, ChildStdin};
-use tokio::sync::{mpsc, oneshot, Mutex};
+use tokio::sync::{mpsc, oneshot, Mutex, OwnedMutexGuard};
 use tokio::task::JoinHandle;
 
 /// The server's stdin, shared with the reader task; `None` once
@@ -45,6 +46,8 @@ pub(crate) struct StdioConnection {
     /// 已協商為新版 MCP 2026-07-28：所有請求都帶 `_meta` 三欄（D-307 第 2 批，AC-2）。
     modern: bool,
     reader: JoinHandle<()>,
+    /// `tools/call` 的閒置上限；`None` 表示停用。
+    idle: Option<Duration>,
 }
 
 impl Drop for StdioConnection {
@@ -112,6 +115,7 @@ impl StdioConnection {
             redactor: expanded.redactor().clone(),
             modern: false,
             reader,
+            idle: None,
         })
     }
 
@@ -128,6 +132,10 @@ impl StdioConnection {
             Value::Object(map) => map.values_mut().for_each(|v| self.redact_value(v)),
             _ => {}
         }
+    }
+
+    pub(crate) fn set_idle(&mut self, idle: Option<Duration>) {
+        self.idle = idle;
     }
 
     /// 標記這條連線為新版 MCP 2026-07-28，之後所有請求都帶 `_meta` 三欄（AC-2）。
@@ -197,11 +205,14 @@ impl StdioConnection {
             params
         };
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        let outcome = tokio::time::timeout(timeout, self.exchange(id, &msg)).await;
+        let idle = self.idle.filter(|_| method == "tools/call");
+        let exchange = silence::within(idle, &self.pending, self.exchange(id, &msg));
+        let outcome = tokio::time::timeout(timeout, exchange).await;
         self.pending.lock().unwrap().waiters.remove(&id);
         match outcome {
-            Ok(Ok(reply)) => Ok(reply),
-            Ok(Err(io_error)) => Err(self.exited(method, io_error).await),
+            Ok(Ok(Ok(reply))) => Ok(reply),
+            Ok(Ok(Err(io_error))) => Err(self.exited(method, io_error).await),
+            Ok(Err(limit)) => Err(silence::error(&self.server, method, limit)),
             Err(_) => {
                 // 結果不明的說明與 HTTP 相同（FR-319-10）：逾時後伺服器可能已執行工具。
                 bail!(crate::outcome::with_outcome(
@@ -237,8 +248,18 @@ impl StdioConnection {
     pub(crate) async fn shutdown(&self) {
         self.closed.store(true, Ordering::SeqCst);
         child_registry::forget_stdin(self.pid);
-        drop(self.stdin.lock().await.take());
+        // 寫入卡住時 stdin 的鎖不會放開：限時等待，逾時直接結束子行程。
+        let stuck = match tokio::time::timeout(child_registry::GRACE, self.stdin.lock()).await {
+            Ok(mut stdin) => {
+                drop(stdin.take());
+                false
+            }
+            Err(_) => true,
+        };
         let mut child = self.child.lock().await;
+        if stuck {
+            let _ = child.start_kill();
+        }
         if tokio::time::timeout(child_registry::GRACE, child.wait()).await.is_err() {
             let _ = child.start_kill();
             let _ = child.wait().await;
@@ -296,10 +317,12 @@ impl StdioConnection {
             }
             pending.waiters.insert(id, tx);
         }
-        write_line(&self.stdin, msg).await?;
-        // 規格不允許取消 `initialize`；其他請求在逾時或被丟棄時通知伺服器。
-        let _cancel = (msg["method"] != "initialize")
-            .then(|| Cancel { pending: &self.pending, stdin: &self.stdin, closed: &self.closed, id });
+        let mut cancel = Cancel { pending: &self.pending, stdin: &self.stdin, closed: &self.closed, id, sent: false };
+        // 取得鎖之前被丟棄：什麼都沒寫，只移除等待者。
+        let stdin = self.stdin.clone().lock_owned().await;
+        // 規格不允許取消 `initialize`。寫入工作持有鎖，取消通知因此排在這一行之後。
+        cancel.sent = msg["method"] != "initialize";
+        finish_write(stdin, msg).await?;
         rx.await.map_err(|_| stdout_closed())
     }
 
@@ -349,13 +372,20 @@ fn stdout_closed() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "stdout closed")
 }
 
-pub(crate) async fn write_line(stdin: &Mutex<Option<ChildStdin>>, msg: &Value) -> std::io::Result<()> {
+/// 寫出一行。實際寫入在獨立工作進行：呼叫端被丟棄時整行仍會寫完，不會留下半行。
+pub(crate) async fn write_line(stdin: &SharedStdin, msg: &Value) -> std::io::Result<()> {
+    finish_write(stdin.clone().lock_owned().await, msg).await
+}
+
+async fn finish_write(mut stdin: OwnedMutexGuard<Option<ChildStdin>>, msg: &Value) -> std::io::Result<()> {
     let mut line = msg.to_string();
     line.push('\n');
-    let mut stdin = stdin.lock().await;
-    let Some(stdin) = stdin.as_mut() else {
-        return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "stdin closed by shutdown"));
-    };
-    stdin.write_all(line.as_bytes()).await?;
-    stdin.flush().await
+    let write = tokio::spawn(async move {
+        let Some(stdin) = stdin.as_mut() else {
+            return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "stdin closed by shutdown"));
+        };
+        stdin.write_all(line.as_bytes()).await?;
+        stdin.flush().await
+    });
+    write.await.map_err(std::io::Error::other)?
 }

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
 
-const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/logging_mcp_server.py");
+pub(crate) const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/logging_mcp_server.py");
 
 fn pool(log: &Path, request: Duration) -> McpClientPool {
     let config = json!({"mcpServers": {"t": {"command": "python3", "args": ["-I", SERVER, log]}}});
@@ -14,13 +14,13 @@ fn pool(log: &Path, request: Duration) -> McpClientPool {
     McpClientPool::new(McpConfig::from_str(&config.to_string()).unwrap(), timeouts)
 }
 
-fn received(log: &Path, method: &str) -> Vec<Value> {
+pub(crate) fn received(log: &Path, method: &str) -> Vec<Value> {
     let text = std::fs::read_to_string(log).unwrap_or_default();
     let messages = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
     messages.filter(|m| m["method"] == method).collect()
 }
 
-async fn wait_for(log: &Path, method: &str) {
+pub(crate) async fn wait_for(log: &Path, method: &str) {
     for _ in 0..500 {
         if !received(log, method).is_empty() {
             return;
@@ -31,7 +31,7 @@ async fn wait_for(log: &Path, method: &str) {
 }
 
 /// 等一次往返，確定之前送出的訊息都到了，再回傳收到的取消。
-async fn cancellations(pool: &McpClientPool, log: &Path) -> Vec<Value> {
+pub(crate) async fn cancellations(pool: &McpClientPool, log: &Path) -> Vec<Value> {
     pool.client("t").await.unwrap().call_tool("echo", json!({})).await.unwrap();
     received(log, "notifications/cancelled")
 }

@@ -28,7 +28,7 @@ fn server(url: &str, headers: &[(&str, &str)]) -> McpServer {
 
 /// 時限夠長：會通過的測試不靠逾時結束。
 fn patient() -> McpTimeouts {
-    McpTimeouts { startup: Duration::from_secs(30), request: Duration::from_secs(30), idle: None }
+    McpTimeouts { startup: Duration::from_secs(30), request: Duration::from_secs(30), idle: None, stdio_idle: None }
 }
 
 async fn connect(stub: &Stub, headers: &[(&str, &str)], timeouts: McpTimeouts) -> McpClient {

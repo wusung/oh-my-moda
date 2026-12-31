@@ -20,6 +20,7 @@ async fn connect_to(url: &str, request_ms: u64, idle_ms: Option<u64>) -> anyhow:
         startup: Duration::from_secs(10),
         request: Duration::from_millis(request_ms),
         idle: idle_ms.map(Duration::from_millis),
+        stdio_idle: None,
     };
     McpClient::connect("web", server, timeouts, None).await
 }

@@ -16,6 +16,7 @@ fn limits(request_ms: u64, idle_ms: Option<u64>) -> McpTimeouts {
         startup: Duration::from_secs(10),
         request: Duration::from_millis(request_ms),
         idle: idle_ms.map(Duration::from_millis),
+        stdio_idle: None,
         ..McpTimeouts::default()
     }
 }

@@ -9,6 +9,7 @@ use crate::http::error::{truncate, Sanitizer, SHOWN_CHARS};
 use crate::outcome::with_outcome;
 use crate::reader::{handle_frame, Notifications, Pending, Reply};
 use crate::server_error::McpServerError;
+use crate::silence;
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, bail, Result};
 use futures_util::{SinkExt, StreamExt};
@@ -33,6 +34,8 @@ pub(crate) struct WsConnection {
     next_id: AtomicU64,
     clean: Arc<Sanitizer>,
     task: Mutex<Option<JoinHandle<()>>>,
+    /// `tools/call` 的閒置上限；`None` 表示停用。
+    idle: Option<Duration>,
 }
 
 /// 連線與背景工作共用的狀態。
@@ -57,7 +60,8 @@ impl WsConnection {
             let headers = expanded.headers().iter().map(|(k, v)| (k.as_str(), v.as_str()));
             let clean = Arc::new(Sanitizer::new(expanded.redactor().clone(), headers));
             let socket = upgrade::open(name, config, &clean).await?;
-            let conn = Self::start(name, socket, clean, sink);
+            let mut conn = Self::start(name, socket, clean, sink);
+            conn.idle = silence::limit_for(timeouts.idle, config.tool_timeout());
             let params = json!({
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
@@ -79,7 +83,7 @@ impl WsConnection {
         let shared = Arc::new(Shared { pending: Mutex::default(), notifications, closed: AtomicBool::new(false) });
         // 背景工作只持有弱參照，否則連線釋放後佇列不會關閉。
         let task = tokio::spawn(run(socket, queue, outgoing.downgrade(), shared.clone()));
-        Self { server: name.to_string(), outgoing, shared, next_id: AtomicU64::new(1), clean, task: Mutex::new(Some(task)) }
+        Self { server: name.to_string(), outgoing, shared, next_id: AtomicU64::new(1), clean, task: Mutex::new(Some(task)), idle: None }
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -126,12 +130,20 @@ impl WsConnection {
         }
         // 佇列已關閉時背景工作也已結束，等待者會立刻失敗。
         let _ = self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
-        let outcome = tokio::time::timeout(timeout, rx).await;
+        // 規格不允許取消 `initialize`。
+        let cancel = (method != "initialize").then(|| Cancel { conn: self, id });
+        let reply = async move {
+            let _cancel = cancel;
+            rx.await
+        };
+        let idle = self.idle.filter(|_| method == "tools/call");
+        let outcome = tokio::time::timeout(timeout, silence::within(idle, &self.shared.pending, reply)).await;
         self.shared.pending.lock().unwrap().waiters.remove(&id);
         match outcome {
-            Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(error))) => Err(self.rpc_error(method, &error)),
-            Ok(Err(_)) => bail!(with_outcome(
+            Ok(Ok(Ok(Ok(result)))) => Ok(result),
+            Ok(Ok(Ok(Err(error)))) => Err(self.rpc_error(method, &error)),
+            Ok(Err(limit)) => Err(silence::error(&self.server, method, limit)),
+            Ok(Ok(Err(_))) => bail!(with_outcome(
                 format!("MCP server '{}' closed the WebSocket connection while handling '{method}'.", self.server),
                 method
             )),
@@ -167,6 +179,22 @@ impl WsConnection {
 
     fn not_running(&self, method: &str) -> anyhow::Error {
         anyhow!("MCP server '{}' is not running (its WebSocket connection is closed); cannot send '{method}'", self.server)
+    }
+}
+
+/// 請求逾時或被丟棄時送一次取消；已得到回應（等待者已移除）或連線已關閉時不送。
+struct Cancel<'a> {
+    conn: &'a WsConnection,
+    id: u64,
+}
+
+impl Drop for Cancel<'_> {
+    fn drop(&mut self) {
+        let waiting = self.conn.shared.pending.lock().unwrap().waiters.remove(&self.id).is_some();
+        if waiting && !self.conn.is_closed() {
+            let params = json!({"requestId": self.id, "reason": "the request was abandoned by the client"});
+            self.conn.send(&json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": params}));
+        }
     }
 }
 

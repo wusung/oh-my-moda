@@ -72,7 +72,7 @@ fn listening(listen: impl Fn(&StreamReq, usize) -> StreamResp + Send + Sync + 's
 
 fn pool(stub: &StreamStub, request: Duration) -> McpClientPool {
     let config = json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request, idle: Some(Duration::from_millis(500)) };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request, idle: Some(Duration::from_millis(500)), stdio_idle: None };
     McpClientPool::new(McpConfig::from_str(&config).unwrap(), timeouts)
 }
 
