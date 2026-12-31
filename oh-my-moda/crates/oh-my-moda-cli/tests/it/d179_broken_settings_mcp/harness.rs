@@ -150,7 +150,7 @@ impl Sandbox {
     }
 
     /// 送一則訊息並等模型回覆。
-    pub fn session(&self, ui: Ui, args: &[&str]) -> Run {
+    pub fn session(&self, ui: Ui, args: &[&str], expected_server: Option<&str>) -> Run {
         let (port, bodies) = start_stub();
         let mut cmd = self.command(port);
         cmd.args(args);
@@ -163,11 +163,23 @@ impl Sandbox {
             }
             Ui::Tui => {
                 cmd.arg("--interactive").env("OMMD_TRUST_WORKSPACE", "1");
-                (String::new(), Tui::spawn(cmd).one_turn(&bodies))
+                (String::new(), Tui::spawn(cmd).one_turn(&bodies, expected_server))
             }
         };
         let bodies = bodies.lock().unwrap();
-        let tools = bodies.iter().find_map(|b| b["tools"].as_array()).expect("對話請求應含工具清單");
+        let tools = bodies.iter().find_map(|b| {
+            let Some(tools) = b["tools"].as_array() else { return None };
+            match expected_server {
+                Some(name) => {
+                    if tools.iter().any(|t| t["name"].as_str() == Some(&format!("mcp__{name}__"))) {
+                        Some(tools.clone())
+                    } else {
+                        None
+                    }
+                }
+                None => Some(tools.clone()),
+            }
+        }).expect("對話請求應含工具清單");
         let names = tools.iter().filter_map(|t| t["name"].as_str());
         let mcp_tools = names.filter(|n| n.starts_with("mcp__")).map(str::to_string).collect();
         Run { stdout, stderr, mcp_tools }
@@ -221,10 +233,33 @@ impl Tui {
     }
 
     /// 等提示字元、送出一則訊息、等對話請求到達 stub；回傳畫面。
-    fn one_turn(&mut self, bodies: &Bodies) -> String {
+    /// 當 `expected_server` 為 `Some(name)` 時，重複送 `go` 直到某個請求的 `tools` 含 `mcp__<name>__`。
+    fn one_turn(&mut self, bodies: &Bodies, expected_server: Option<&str>) -> String {
         self.wait("提示字元", |s| s.contains("❯ "));
-        self.master.write_all(b"go\r").unwrap();
-        self.wait("對話請求", |_| bodies.lock().unwrap().iter().any(|b| b["tools"].is_array()));
+        loop {
+            self.master.write_all(b"go\r").unwrap();
+            let match_fn = move |s: &str| {
+                let bs = bodies.lock().unwrap();
+                bs.iter().any(|b| {
+                    let Some(tools) = b["tools"].as_array() else { return false };
+                    match expected_server {
+                        Some(name) => tools.iter().any(|t| t["name"].as_str() == Some(&format!("mcp__{name}__"))),
+                        None => true,
+                    }
+                })
+            };
+            self.wait("對話請求", match_fn);
+            if expected_server.is_none() {
+                break;
+            }
+            let bs = bodies.lock().unwrap();
+            if bs.iter().any(|b| {
+                let Some(tools) = b["tools"].as_array() else { return false };
+                tools.iter().any(|t| t["name"].as_str() == Some(&format!("mcp__{}__", expected_server.unwrap())))
+            }) {
+                break;
+            }
+        }
         self.screen()
     }
 }

@@ -153,17 +153,17 @@ fn filter_by_label_unmatched_yields_empty_categories() {
 static RESET_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// 以暫存目錄當 HOME，使 `dirs::home_dir()` 指向測試專用的使用者設定檔位置。
-fn fake_home() -> tempfile::TempDir {
-    let _guard = RESET_ENV_LOCK.lock().unwrap();
+fn fake_home() -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
+    let guard = RESET_ENV_LOCK.lock().unwrap();
     let home = tempfile::tempdir().unwrap();
     unsafe { std::env::set_var("HOME", home.path()) };
-    home
+    (guard, home)
 }
 
 /// AC-067-05：沒有使用者設定檔時，reset -y 為無害 no-op，不建立檔案，退出碼 0。
 #[test]
 fn reset_noop_when_no_user_settings() {
-    let _home = fake_home();
+    let (_guard, _home) = fake_home();
     let result = super::reset::run(super::reset::ResetArgs { yes: true });
     assert!(result.is_ok());
     assert_eq!(std::fs::read_dir(_home.path()).unwrap().count(), 0);
@@ -172,7 +172,7 @@ fn reset_noop_when_no_user_settings() {
 /// AC-067-05：使用者設定檔無 autoMode 區段時，reset -y 不修改檔案內容，退出碼 0。
 #[test]
 fn reset_noop_when_no_automode_section() {
-    let _home = fake_home();
+    let (_guard, _home) = fake_home();
     let sf = _home.path().join(".ommd/settings.json");
     std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
     std::fs::write(&sf, r#"{ "otherKey": 1 }"#).unwrap();
@@ -185,7 +185,7 @@ fn reset_noop_when_no_automode_section() {
 /// AC-067-04：有 autoMode 區段且未給 -y，非互動環境必須拒絕執行，不得靜默刪除設定。
 #[test]
 fn reset_require_yes_in_non_interactive() {
-    let _home = fake_home();
+    let (_guard, _home) = fake_home();
     let sf = _home.path().join(".ommd/settings.json");
     std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
     std::fs::write(&sf, r#"{ "autoMode": {} }"#).unwrap();
@@ -197,7 +197,7 @@ fn reset_require_yes_in_non_interactive() {
 /// 兩個使用者檔並存時，兩者的 autoMode 區段皆被移除，退出碼 0。
 #[test]
 fn reset_removes_from_both_user_files() {
-    let _home = fake_home();
+    let (_guard, _home) = fake_home();
     for base in [".claude/settings.json", ".ommd/settings.json"] {
         let sf = _home.path().join(base);
         std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
@@ -215,7 +215,7 @@ fn reset_removes_from_both_user_files() {
 /// YAML 使用者設定檔的 autoMode 區段也被移除，檔以 YAML 寫回。
 #[test]
 fn reset_removes_auto_mode_from_yaml_user_file() {
-    let _home = fake_home();
+    let (_guard, _home) = fake_home();
     let sf = _home.path().join(".ommd/settings.yaml");
     std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
     std::fs::write(&sf, "autoMode:\n  allow:\n    - R1\n").unwrap();

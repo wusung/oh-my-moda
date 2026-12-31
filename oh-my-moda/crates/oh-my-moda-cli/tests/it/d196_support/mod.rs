@@ -274,7 +274,13 @@ impl Case {
         // hook 結束回合時沒有下一次請求。
         let result = result.unwrap_or_else(|| {
             let ended = stderr.contains("hook ended the turn");
-            assert!(ended || self.hooks.iter().any(|(event, _)| event == "PostToolUse"), "沒有 tool_result：{stderr}");
+            let msgs: Vec<String> = requests.iter().filter_map(|r| r["messages"].as_array()).flatten()
+                .map(|m| m.to_string()).collect();
+            assert!(
+                ended || self.hooks.iter().any(|(event, _)| event == "PostToolUse"),
+                "沒有 tool_result：requests={} msgs={:?} code={:?} stdout={} stderr={}",
+                requests.len(), msgs, code, stdout, stderr
+            );
             String::new()
         });
         Run { result, stdout, stderr, code: child.wait().unwrap().code(), classified: classifier.len(), requests }
