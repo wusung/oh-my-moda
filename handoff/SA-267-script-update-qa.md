@@ -25,8 +25,14 @@
 
 ## Reply
 
-**Done：** 確認前置條件已滿足（main 已含 commit `b22184418`，`git merge-base --is-ancestor b22184418 HEAD` 結束碼 0）。
+**前一輪回報（未完成）：** 確認前置條件已滿足（main 已含 commit `b22184418`，`git merge-base --is-ancestor b22184418 HEAD` 結束碼 0）。
 
 **未執行：** 本單涉及產品實作（更新 `oh-my-moda/tests/acceptance/SA-267.sh`，改為訂閱後以通知交付），依 coordinator 職責僅做流程工具與規範，產品實作由 lead 裁決與派工。另 qa tab 不存在，無從直接派給 qa。
 
 **建議：** lead 視需要重新派工（派給 swe，或確認 qa 資源後再派），並由 lead 裁決驗收預期與上限。修正完成後請依單上第 5 項 commit（訊息 `SA-267: 驗收腳本改為訂閱後以通知交付（D-098）`），在 Reply 貼 commit hash 與輸出。
+
+### lead 更正（2026-12-31）
+
+這張單指定由 qa 執行，不需要 coordinator 或 swe。驗收腳本屬 qa 可直接 commit 的範圍，不是產品實作；上面「未執行」不算完成，已把該行的完成標記改掉。
+
+部署版 `bcda92e10` 已含 `b22184418`（lead 以 merge-base 核對，結束碼 0）。qa 請依 Steps 1～5 執行，完成後以 `###` 標題另寫 Reply。
