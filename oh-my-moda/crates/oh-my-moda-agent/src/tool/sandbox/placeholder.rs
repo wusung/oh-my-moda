@@ -31,6 +31,9 @@ pub(super) enum Mark {
 const MARKS: [&[u8]; 3] = [b"{}\n \n  \n", b"# ommd sandbox placeholder (safe to delete)\n", b".\n\n"];
 /// 任一種佔位內容的最大長度。
 const MAX_MARK: u64 = 64;
+/// 在建立者建立的目錄 fd 上設定的 xattr：標記此目錄由 ommd 建立，可在最後離開時刪除。
+const XATTR_NAME: &[u8] = b"user.ommd.sandbox\0";
+const XATTR_VALUE: &[u8] = b"1\0";
 
 impl Mark {
     /// 檔案的內容；目錄沒有內容。
@@ -55,8 +58,9 @@ pub(super) struct Placeholder {
     /// 持有的共享鎖（檔案與目錄都有）。
     lock: File,
     is_dir: bool,
-    /// 最後一個離開時可以刪除。
-    removable: bool,
+    /// 自己建立的佔位才可在最後離開時刪除：目錄的建立者 creator=true，加入者（join_dir）creator=false；
+    /// 檔案的 create/join 均為 creator=true。目錄刪除條件為 creator 或 fd 上有 xattr 標記。
+    creator: bool,
 }
 
 fn flock(file: &File, operation: libc::c_int) -> io::Result<()> {
@@ -70,6 +74,42 @@ fn flock(file: &File, operation: libc::c_int) -> io::Result<()> {
             return Err(e);
         }
     }
+}
+
+/// 在目錄 fd 上設定 `user.ommd.sandbox` 標記；檔案系統不支援時靜默忽略。
+fn set_mark(file: &File) {
+    let _ = unsafe {
+        libc::fsetxattr(
+            file.as_raw_fd(),
+            XATTR_NAME.as_ptr() as *const i8,
+            XATTR_VALUE.as_ptr() as *const libc::c_void,
+            XATTR_VALUE.len(),
+            0,
+        )
+    };
+}
+
+/// 目錄 fd 上是否已有 `user.ommd.sandbox` 標記。
+fn has_mark(file: &File) -> bool {
+    let mut buf = [0u8; 1];
+    unsafe {
+        libc::fgetxattr(
+            file.as_raw_fd(),
+            XATTR_NAME.as_ptr() as *const i8,
+            buf.as_mut_ptr() as *mut libc::c_void,
+            buf.len(),
+        ) >= 0
+    }
+}
+
+/// 從目錄 fd 移除 `user.ommd.sandbox` 標記。
+fn remove_mark(file: &File) {
+    let _ = unsafe {
+        libc::fremovexattr(
+            file.as_raw_fd(),
+            XATTR_NAME.as_ptr() as *const i8,
+        )
+    };
 }
 
 /// `file` 仍是 `path` 上的同一個節點（檔案或目錄）。
@@ -124,7 +164,14 @@ impl Placeholder {
             if !same_node(&lock, &path) {
                 return Err(ErrorKind::Interrupted.into());
             }
-            return Ok(Self { path, _parent: anchored, lock, is_dir: true, removable: true });
+            set_mark(&lock); // 只有建立者標記；檔案系統不支援時忽略，行為不變
+            return Ok(Self {
+                path,
+                _parent: anchored,
+                lock,
+                is_dir: true,
+                creator: true,
+            });
         }
         let content = mark.content().ok_or(ErrorKind::InvalidInput)?;
         let parent = path.parent().unwrap_or(Path::new("/"));
@@ -132,7 +179,7 @@ impl Placeholder {
         temp.write_all(content)?;
         flock(temp.as_file(), libc::LOCK_SH)?;
         let file = temp.persist_noclobber(&path).map_err(|e| again(e.error))?;
-        Ok(Self { path, _parent: anchored, lock: file, is_dir: false, removable: true })
+        Ok(Self { path, _parent: anchored, lock: file, is_dir: false, creator: true })
     }
 
     /// `path` 是別的沙箱（或異常結束的 ommd）的佔位檔時一起持有；一般檔案回 `None`。
@@ -151,11 +198,11 @@ impl Placeholder {
         if !is_mark_at(&file, &path) {
             return Err(ErrorKind::Interrupted.into());
         }
-        Ok(Some(Self { path, _parent: anchored, lock: file, is_dir: false, removable: true }))
+        Ok(Some(Self { path, _parent: anchored, lock: file, is_dir: false, creator: true }))
     }
 
     /// `path` 是空目錄時一起持有（任何沙箱建立的或使用者自己的）。有東西、不是目錄、不存在時回 `None`。
-    /// 加入者只持鎖，最後離開也不刪：無法分辨空目錄是誰建的，就不可以刪（SA-353 更正）。
+    /// 加入者只持鎖，可在最後離開且目錄有 ommd 標記時刪除（使用者自己的空目錄無標記，永不刪）。
     pub fn join_dir(path: &Path) -> io::Result<Option<Self>> {
         let (anchored, path) = anchor(path)?;
         if empty_dir(&path) != Some(true) {
@@ -167,25 +214,85 @@ impl Placeholder {
         if !same_node(&lock, &path) || empty_dir(&path) != Some(true) {
             return Err(ErrorKind::Interrupted.into());
         }
-        Ok(Some(Self { path, _parent: anchored, lock, is_dir: true, removable: false }))
+        Ok(Some(Self { path, _parent: anchored, lock, is_dir: true, creator: false }))
     }
 
     pub fn is_dir(&self) -> bool {
         self.is_dir
     }
 
-    /// 沒有其他沙箱使用時刪除。被改成真正內容的檔案、已有東西的目錄都保留。
+    /// 沒有其他沙箱使用時刪除。目錄的條件全部成立才呼叫 `remove_dir`：
+    /// 取得獨佔鎖、same_node、且（自己是建立者或 fd 上有 xattr 標記）。
+    /// `remove_dir` 只刪空目錄；有內容而失敗時移除標記，之後不再當 ommd 目錄。
+    /// 不刪除時明確 `LOCK_UN`（由 `Drop` 執行），不刪除使用者原有的空目錄。
     pub fn release(self) {
-        if !self.removable || flock(&self.lock, libc::LOCK_EX | libc::LOCK_NB).is_err() {
+        if self.is_dir {
+            if flock(&self.lock, libc::LOCK_EX | libc::LOCK_NB).is_err() {
+                return;
+            }
+            if !same_node(&self.lock, &self.path) {
+                return;
+            }
+            if !self.creator && !has_mark(&self.lock) {
+                return;
+            }
+            match std::fs::remove_dir(&self.path) {
+                Ok(()) => return,
+                Err(e)
+                    if e.kind() == ErrorKind::NotEmpty || e.kind() == ErrorKind::DirectoryNotEmpty =>
+                {
+                    remove_mark(&self.lock); // 有使用者內容，移除標記，不再當 ommd 目錄
+                    return;
+                }
+                Err(_) => return,
+            }
+        }
+        // 檔案：最後一個持有者刪除（保持既有行為）。
+        if flock(&self.lock, libc::LOCK_EX | libc::LOCK_NB).is_err() {
             return;
         }
-        let _ = if self.is_dir {
-            std::fs::remove_dir(&self.path)
-        } else if is_mark_at(&self.lock, &self.path) {
+        let _ = if is_mark_at(&self.lock, &self.path) {
             std::fs::remove_file(&self.path)
         } else {
             Ok(())
         };
+    }
+
+    /// 從 `path` 的上層往上，只要該目錄有標記或是空的就取得共享鎖並持有，
+    /// 遇到第一個不符合的就停。回傳順序由外到內。上鎖後再檢查 `same_node`。
+    /// 沒有權限開啟時停止往上，不可讓命令失敗。
+    pub fn hold_parents(path: &Path) -> io::Result<Vec<Self>> {
+        let mut out: Vec<Self> = Vec::new();
+        let mut cur = path.parent();
+        while let Some(parent) = cur {
+            let Ok(meta) = parent.symlink_metadata() else { break };
+            if !meta.is_dir() {
+                break;
+            }
+            let marked = File::open(parent)
+                .ok()
+                .is_some_and(|f| has_mark(&f));
+            let empty = empty_dir(parent) == Some(true);
+            if !marked && !empty {
+                break;
+            }
+            match Self::join_dir(parent) {
+                Ok(Some(p)) => out.push(p),
+                Ok(None) => break,
+                Err(e) if e.kind() == ErrorKind::PermissionDenied => break,
+                Err(e) => return Err(e),
+            }
+            cur = parent.parent();
+        }
+        out.reverse();
+        Ok(out)
+    }
+}
+
+impl Drop for Placeholder {
+    fn drop(&mut self) {
+        // 明確解鎖，不可只靠關閉 fd（子行程在 exec 前可能短暫共用 fd 與鎖）。
+        let _ = flock(&self.lock, libc::LOCK_UN);
     }
 }
 
