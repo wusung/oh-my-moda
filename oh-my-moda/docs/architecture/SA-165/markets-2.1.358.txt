@@ -1,0 +1,99 @@
+無 managed 鍵                                          add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+strictKnownMarketplaces=[{"source": "directory", "path": "/tmp/c/mk"}] add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+strictKnownMarketplaces=[{"source": "github", "repo": "a/b"}] add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. Allowed sources: github:a/b
+strictKnownMarketplaces=[]                           add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+strictKnownMarketplaces="x"                          add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces): "strictKnownMarketplaces" was present but invalid; enforcing an empty allowlist (no marketplaces admitted) until it is fixed.
+strictKnownMarketplaces=""                           add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces): "strictKnownMarketplaces" was present but invalid; enforcing an empty allowlist (no marketplaces admitted) until it is fixed.
+strictKnownMarketplaces=5                            add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces): "strictKnownMarketplaces" was present but invalid; enforcing an empty allowlist (no marketplaces admitted) until it is fixed.
+strictKnownMarketplaces=0                            add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces): "strictKnownMarketplaces" was present but invalid; enforcing an empty allowlist (no marketplaces admitted) until it is fixed.
+strictKnownMarketplaces=true                         add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces): "strictKnownMarketplaces" was present but invalid; enforcing an empty allowlist (no marketplaces admitted) until it is fixed.
+strictKnownMarketplaces=false                        add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces): "strictKnownMarketplaces" was present but invalid; enforcing an empty allowlist (no marketplaces admitted) until it is fixed.
+strictKnownMarketplaces={}                           add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces): "strictKnownMarketplaces" was present but invalid; enforcing an empty allowlist (no marketplaces admitted) until it is fixed.
+strictKnownMarketplaces=null                         add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+strictKnownMarketplaces=[5]                          add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces[0]): Invalid entry was ignored: Invalid input: expected object, received number
+strictKnownMarketplaces=["x"]                        add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces[0]): Invalid entry was ignored: Invalid input: expected object, received string
+strictKnownMarketplaces=[{"source": "github", "repo": "a/b"}, 5] add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. Allowed sources: github:a/b
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces[1]): Invalid entry was ignored: Invalid input: expected object, received number
+strictKnownMarketplaces=[{"source": "nosuch"}]       add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy. No external marketplaces are allowed.
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictKnownMarketplaces[0]): Invalid entry was ignored: source: No matching discriminator
+blockedMarketplaces=[{"source": "directory", "path": "/tmp/c/mk"}] add=1 install=1 -p=0
+      add: Adding marketplace… ✘ Failed to add marketplace: Marketplace source 'dir:/tmp/c/mk' is blocked by enterprise policy.
+blockedMarketplaces=[{"source": "github", "repo": "a/b"}] add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+blockedMarketplaces=[]                               add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+blockedMarketplaces="x"                              add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces): "blockedMarketplaces" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.
+blockedMarketplaces=""                               add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces): "blockedMarketplaces" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.
+blockedMarketplaces=5                                add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces): "blockedMarketplaces" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.
+blockedMarketplaces=0                                add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces): "blockedMarketplaces" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.
+blockedMarketplaces=true                             add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces): "blockedMarketplaces" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.
+blockedMarketplaces=false                            add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces): "blockedMarketplaces" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.
+blockedMarketplaces={}                               add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces): "blockedMarketplaces" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.
+blockedMarketplaces=null                             add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+blockedMarketplaces=[5]                              add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces[0]): Invalid entry was ignored: Invalid input: expected object, received number /etc/claude-code/managed-settings.json (blockedMarketplaces): Every entry of "blockedMarketplac
+blockedMarketplaces=["x"]                            add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces[0]): Invalid entry was ignored: Invalid input: expected object, received string /etc/claude-code/managed-settings.json (blockedMarketplaces): Every entry of "blockedMarketplac
+blockedMarketplaces=[{"source": "github", "repo": "a/b"}, 5] add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces[1]): Invalid entry was ignored: Invalid input: expected object, received number
+blockedMarketplaces=[{"source": "nosuch"}]           add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (blockedMarketplaces[0]): Invalid entry was ignored: source: No matching discriminator /etc/claude-code/managed-settings.json (blockedMarketplaces): Every entry of "blockedMarketplaces" was invali
+extraKnownMarketplaces="x"                           add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (extraKnownMarketplaces): "extraKnownMarketplaces" must be an object mapping marketplace names to declarations; received string. This field was ignored.
+extraKnownMarketplaces=5                             add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (extraKnownMarketplaces): "extraKnownMarketplaces" must be an object mapping marketplace names to declarations; received number. This field was ignored.
+extraKnownMarketplaces=[]                            add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (extraKnownMarketplaces): "extraKnownMarketplaces" must be an object mapping marketplace names to declarations; received array. This field was ignored.
+extraKnownMarketplaces=null                          add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (extraKnownMarketplaces): "extraKnownMarketplaces" must be an object mapping marketplace names to declarations; received null. This field was ignored.
+extraKnownMarketplaces={"a": 5}                      add=0 install=0 -p=0
+      add: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+      -p: ANSWER Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (extraKnownMarketplaces.a): Invalid marketplace entry was ignored: Invalid input: expected object, received number

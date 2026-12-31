@@ -1,0 +1,8 @@
+tui('err',['=/mcp__s__err','Enter','W3','SNAP'])
+tui('missing',['=/mcp__s__p ','Enter','W3','SNAP'])
+tui('unknown',['=/mcp__s__nope','Enter','W4','SNAP'])
+tui('hang-esc',['=/mcp__s__hang','Enter','W5','SNAP','Escape','W3','SNAP'])
+tui('connecting',['=/mcp__s__p q','Enter','W1','SNAP','W9','SNAP'],mode='slow')
+tui('submitted',['=/mcp__s__p q','Enter','W5','SNAP'])
+tui('menuform',['=/s:p q','SNAP','Enter','W5','SNAP'])
+tui('empty',['=/mcp__s__empty','Enter','W5','SNAP'])
