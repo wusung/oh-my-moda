@@ -2,9 +2,9 @@
 **PR:** #1086 https://github.com/wusung/oh-my-moda/pull/1086
 **分支：** D-154-swe-20262760
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-20262760
-**Head：** 05b8c2fd61dc604f7f239e838936d65d176df71e
+**Head：** 41a38ce20595ce95928271c79872413e21be4a97
 **標題：** auto 模式說明依旗標套用後的權限模式決定
-**開立：** task_pr.py 2026-12-31 16:42:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 17:24:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-154
@@ -27,11 +27,12 @@
 
 ## 測試
 
-Commit `05b8c2fd6`：
+Commit `41a38ce20`：
 
-- oh-my-moda-cli `d154_`：4 項通過（run 52932239687）
-- oh-my-moda-cli `d057_`：5 項通過（run 52932551582）
-- oh-my-moda-cli `d214_`：8 項通過（run 52932828850）
-- oh-my-moda-cli `d070_`：2 項通過（run 52933102675）
+- oh-my-moda-cli `d154_`：4 項通過（run 52937730738）
+- oh-my-moda-cli `d179_`：11 項通過（run 52938009536）
+- oh-my-moda-cli `d057_`：5 項通過（run 52938271905）
+- oh-my-moda-cli `d214_`：8 項通過（run 52938575191）
+- oh-my-moda-cli `d070_`：2 項通過（run 52938867681）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -29,3 +29,5 @@
 - CI build/test/lint 與 merge-guard 結果未於 repo 內以此 head 記錄，合入前仍以平台腳本 CI 判定為準；本單僅判定 diff 內容正確性。
 
 **沿用判定：** 舊 head ae6854183bb011f5001c32e11072e9f278711a93 的 PASS 沿用於新 head 05b8c2fd61dc604f7f239e838936d65d176df71e（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
+
+**沿用判定：** 舊 head ae6854183bb011f5001c32e11072e9f278711a93 的 PASS 沿用於新 head 41a38ce20595ce95928271c79872413e21be4a97（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
