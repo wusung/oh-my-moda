@@ -1,4 +1,5 @@
 use super::*;
+use super::super::placeholder::Mark;
 
 /// 每個掛載一行，路徑以暫存目錄為底。
 fn lines(mounts: &Mounts, base: &Path) -> Vec<String> {
@@ -128,4 +129,154 @@ fn a_registered_position_replaced_by_a_symlink_is_only_recorded() {
     let mounts = Mounts::build(&Policy { shared: vec![link.clone()], ..policy }).unwrap();
     assert_eq!(lines(&mounts, &base)[3..], ["--bind w w"]);
     assert!(mounts.links.contains(&(link, None)), "{:?}", mounts.links);
+}
+
+// ---------- D-254 Commit 1（測試先行，預期「先開始先結束」與同節點保護會失敗） ----------
+
+/// 兩個 `Mounts` 重疊：A 建立 `.claude` 空目錄佔位，B 在 `.claude` 內建立 `settings.json`
+/// 檔案佔位但不持 `.claude` 鎖。
+/// - 先開始先結束（A 先 drop）：A 刪不掉非空的 `.claude`，B 刪完檔案後 `.claude` 空目錄殘留。
+/// - 先開始後結束（B 先 drop）：B 刪檔案，A 再刪掉空 `.claude`，乾淨。
+/// 預期「先開始先結束」在修正前失敗（`.claude` 殘留）。
+#[test]
+fn d254_overlapping_mounts_claude_dir_cleanup() {
+    #[derive(Debug)]
+    enum Order {
+        AFirst,
+        BFirst,
+    }
+    for order in [Order::AFirst, Order::BFirst] {
+        for _ in 0..20 {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            // A：`.claude` 不存在時，read_only 會建立 `.claude` 空目錄佔位（first=.claude，Mark::Dir）。
+            let policy_a = Policy {
+                writable: vec![base.clone()],
+                read_only: vec![base.join(".claude/settings.json")],
+                ..Default::default()
+            };
+            let a = Mounts::build(&policy_a).unwrap();
+            assert!(base.join(".claude").is_dir(), "A 應建立 .claude 目錄");
+            // B：`.claude` 已存在，read_only 在裡面建立 settings.json 檔案佔位，不持 .claude 鎖。
+            let policy_b = Policy {
+                writable: vec![base.clone()],
+                read_only: vec![base.join(".claude/settings.json")],
+                ..Default::default()
+            };
+            let b = Mounts::build(&policy_b).unwrap();
+            assert!(base.join(".claude/settings.json").is_file(), "B 應建立 .claude/settings.json");
+            match order {
+                Order::AFirst => {
+                    drop(a);
+                    drop(b);
+                }
+                Order::BFirst => {
+                    drop(b);
+                    drop(a);
+                }
+            }
+            assert!(!base.join(".claude").exists(), "{order:?}：.claude 應被清除");
+            assert_eq!(
+                std::fs::read_dir(base).unwrap().count(),
+                0,
+                "{order:?}：專案目錄應為空"
+            );
+        }
+    }
+}
+
+/// 只剩一個 `Mounts` 還在使用時，`.claude` 與它的佔位檔必須保留。
+#[test]
+fn d254_claude_remains_while_one_mounts_uses() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let policy_a = Policy {
+        writable: vec![base.clone()],
+        read_only: vec![base.join(".claude/settings.json")],
+        ..Default::default()
+    };
+    let policy_b = Policy {
+        writable: vec![base.clone()],
+        read_only: vec![base.join(".claude/settings.json")],
+        ..Default::default()
+    };
+    let a = Mounts::build(&policy_a).unwrap(); // A 建立並持有 .claude 目錄
+    let b = Mounts::build(&policy_b).unwrap(); // B 在 .claude 內建立 settings.json
+    drop(b); // B 先結束：刪 settings.json，.claude 仍由 A 持有
+    assert!(base.join(".claude").is_dir(), "只剩一個還在使用時 .claude 應保留");
+    drop(a);
+    assert!(!base.join(".claude").exists());
+}
+
+/// 使用者原有的空 `.claude`（無 ommd 標記）兩種順序結束後仍在，不得被刪除。
+#[test]
+fn d254_users_existing_empty_claude_is_kept() {
+    for drop_a_first in [true, false] {
+        for _ in 0..20 {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            std::fs::create_dir(base.join(".claude")).unwrap(); // 使用者原有的空目錄
+            let claude = base.join(".claude");
+            let policy_a = Policy {
+                writable: vec![base.clone()],
+                read_only: vec![claude.clone()],
+                marks: vec![(claude.clone(), Mark::Dir)],
+                ..Default::default()
+            };
+            let a = Mounts::build(&policy_a).unwrap(); // join_dir 使用者的空 .claude，只持鎖不刪
+            let policy_b = Policy {
+                writable: vec![base.clone()],
+                read_only: vec![base.join(".claude/settings.json")],
+                ..Default::default()
+            };
+            let b = Mounts::build(&policy_b).unwrap(); // 在 .claude 內建 settings.json
+            if drop_a_first {
+                drop(a);
+                drop(b);
+            } else {
+                drop(b);
+                drop(a);
+            }
+            assert!(base.join(".claude").is_dir(), "使用者的空 .claude 不得被刪除");
+        }
+    }
+}
+
+/// 期間在 `.claude` 內寫入檔案，結束後目錄與檔案都在；不得因非空而誤刪。
+#[test]
+fn d254_claude_with_written_file_is_not_removed() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let claude = base.join(".claude");
+    let policy = Policy {
+        writable: vec![base.clone()],
+        read_only: vec![claude.join("settings.json")], // .claude 不存在 → 建立 .claude 目錄佔位
+        ..Default::default()
+    };
+    let m = Mounts::build(&policy).unwrap();
+    assert!(claude.is_dir());
+    std::fs::write(claude.join("x"), "user").unwrap(); // 執行期間寫入
+    drop(m); // .claude 非空，remove_dir 應失敗，目錄與檔案留下
+    assert!(claude.is_dir());
+    assert!(claude.join("x").is_file());
+}
+
+/// 執行期間 `.claude` 被改名並換上另一個空目錄：兩者都不刪除（same_node 保護）。
+#[test]
+fn d254_renamed_claude_is_not_followed() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let claude = base.join(".claude");
+    let policy = Policy {
+        writable: vec![base.clone()],
+        read_only: vec![claude.join("settings.json")], // 建立 .claude 目錄佔位
+        ..Default::default()
+    };
+    let m = Mounts::build(&policy).unwrap();
+    assert!(claude.is_dir());
+    std::fs::rename(&claude, base.join(".claude.old")).unwrap();
+    std::fs::create_dir(&claude).unwrap(); // 換上另一個空目錄
+    drop(m); // 須不刪除新 .claude，也不刪除舊 .claude.old
+    assert!(base.join(".claude").is_dir(), "新的 .claude 不得被刪除");
+    assert!(base.join(".claude.old").exists(), "舊的 .claude 不得被刪除");
 }
