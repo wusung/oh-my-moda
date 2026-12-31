@@ -325,6 +325,7 @@ mod sa102_install;
 mod sa103_cloud;
 mod sa104_background_flow;
 mod sa110_goal_resume;
+mod sa116_status;
 mod sa118_interrupt;
 mod sa124_denied_mcp_servers;
 mod sa130_plugin_install_json;

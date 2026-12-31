@@ -333,6 +333,36 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - 寫入的命令（`commit`、`add`、`push`、`checkout`、`stash push`…）照原流程詢問。
 - `git` 命令執行時，Bash 子程序設定 `GIT_OPTIONAL_LOCKS=0`（行程環境已有此變數時不覆寫），唯讀的 `git status` 不搶索引鎖。
 
+## 互動模式的 `/status` 指令（v0.12.0 起，尚未出版）
+
+互動模式輸入 `/status`，印出目前會話的版本、模型、帳號與連線狀態，每列一項、欄位名稱左對齊：
+
+```
+Version:       0.12.0 (oh my jet)
+Session name:  my-session
+Session ID:    1e0f64b7-1765-4f62-8874-7cd5c5f3d71f
+Directory:     /home/me/project
+Session kind:  interactive
+Model:         glm-5
+Provider:      moda (https://example.com)
+Account:       env:OMMD_API_KEY
+Connection:    OK
+```
+
+- `Version`：與 `ommd --version` 相同。
+- `Session name`：會話名稱；沒有名稱時省略這一列。
+- `Session ID`：不保存的會話（`--no-session-persistence`）顯示 `not saved`。
+- `Directory`：目前目錄的完整路徑。
+- `Session kind`：本段固定 `interactive`（背景會話的 `background job` 另開段）。
+- `Model`：會話目前的模型（含 `/model` 切換後的）；沒有設定時顯示 `not set`。
+- `Provider`：`moda (<端點>)`；端點僅顯示主機，不含帳號密碼與查詢字串。自訂供應商只顯示供應商 id。
+- `Account`：`moda` 時顯示授權來源（設定檔／憑證庫／環境變數）；沒有憑證時顯示 `not logged in`。自訂供應商顯示 `key configured` 或 `no key`。
+- `Connection`：即時檢查，最多等 5 秒。成功顯示 `OK`；失敗顯示 `failed (<錯誤的第一行>)`（最多 200 字元）；逾時顯示 `unknown (no response within 5s)`；供應商停用時顯示 `failed (<停用原因>)`，不送請求。
+- 連線檢查在其他列印出來之後才進行，畫面不會停住沒有反應。
+- 不會印出金鑰、標頭值、網址中的帳號密碼與查詢字串。
+- `-p` 不可用：`ommd -p "/status"` 回 `/status isn't available in this environment.`，結束碼 0。
+- 回應進行中輸入 `/status` 在本段不立即執行（另開段），會排隊至回合結束後處理。
+
 **這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
 
 **注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。

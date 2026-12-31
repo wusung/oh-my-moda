@@ -128,17 +128,17 @@ fn ac04_up_recalls_everything() {
 fn recalled_text_is_editable_and_requeued_as_one() {
     let stub = Stub::start(vec![]);
     let screen = busy!(stub, SIZE, "");
-    screen.enqueue("/status", &["❯ /status"]);
+    screen.enqueue("/stickers", &["❯ /stickers"]);
     screen.paste("p1\np2\np3\np4\np5");
     screen.wait_input("[Pasted text #1 +5 lines]");
     screen.key("Enter");
-    screen.wait_queue(&["❯ /status", "❯ [Pasted text #1 +5 lines]"]);
+    screen.wait_queue(&["❯ /stickers", "❯ [Pasted text #1 +5 lines]"]);
     screen.key("Up");
-    screen.wait("取回", |r| Bar::parse(r).is_some_and(|b| b.input == ["/status", "[Pasted text #1 +5 lines]"]));
+    screen.wait("取回", |r| Bar::parse(r).is_some_and(|b| b.input == ["/stickers", "[Pasted text #1 +5 lines]"]));
     screen.key("BSpace");
-    screen.wait("整段刪除", |r| Bar::parse(r).is_some_and(|b| b.input == ["/status", ""]));
+    screen.wait("整段刪除", |r| Bar::parse(r).is_some_and(|b| b.input == ["/stickers", ""]));
     screen.key("BSpace");
-    screen.wait_input("/status");
+    screen.wait_input("/stickers");
     screen.key("C-u");
     screen.wait_input("");
     screen.enqueue("x1", &["❯ x1"]);
@@ -248,7 +248,7 @@ fn goal_waits_for_the_queue() {
     stub.release(1);
     assert_eq!(last_user(&stub.request(2, &screen)), ["note"], "先送使用者的訊息");
     assert_eq!(stub.evaluations(), 0, "處理佇列之前不評估");
-    screen.enqueue("/status", &["❯ /status"]);
+    screen.enqueue("/stickers", &["❯ /stickers"]);
     stub.release(2);
     let next = last_user(&stub.request(3, &screen));
     assert!(next[0].contains("目標尚未達成"), "命令處理完後接續 goal：{next:?}");
