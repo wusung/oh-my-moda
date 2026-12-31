@@ -1,284 +1,237 @@
-//! git 指向的庫追蹤（REQ-189 FR-189-25，D-275）。
+//! Bash 中的 git 指向哪個庫（REQ-189 FR-189-25，D-275），以及同一條命令內的變數值。
 //!
-//! `GitEnv` 記錄當前 shell 的 git 環境：執行目錄（`cd`/`env -C`/`sudo -D` 後）、
-//! 已 export 的 `GIT_DIR` / `GIT_WORK_TREE`、以及固定值變數（`D=值`）。命令是
-//! `git` 時，由 `git_targets` 產生 `git: true` 的庫目標，讓進入的會話連主
-//! 工作樹都拒絕。
-//!
-//! `bash -c '…'` 與命令替換內（`depth > 0`）不產生 git 目標（FR-189-25 明列不擋）。
+//! [`GitEnv`] 依序記錄 `cd`、`pushd`、固定值變數與 `export`；[`GitEnv::targets`] 由此算出 git 命令指向的庫，
+//! 標為 `git: true`，使進入的會話連主工作樹都拒絕。無法確定時，唯讀的 git 不產生目標，
+//! 會寫入的 git 回傳 [`Target::Dynamic`]，由呼叫端 fail-closed（D-289）。
 
 use std::collections::BTreeMap;
 use std::env;
 
-use super::{Cwd, Target, Word};
+use super::cwd::writes_cwd;
+use super::scope::{assignment, subcommand_index};
+use super::{joined, operands, Target, Word, GLOBAL_VALUE_OPTIONS};
 
-/// git 環境狀態。
-#[derive(Debug, Clone, Default)]
+/// git 以環境變數指定的庫位置，與命令列選項的對應。
+const LOCATIONS: &[(&str, &str)] = &[("GIT_DIR", "--git-dir"), ("GIT_WORK_TREE", "--work-tree")];
+
+/// 執行到某個命令時的 git 執行目錄與變數。
+#[derive(Debug, Clone)]
 pub(super) struct GitEnv {
-    /// 目前的 git 執行目錄。`Some("")`＝原目錄（未切換）；`None`＝無法確定。
-    pub(super) dir: Option<String>,
-    /// 已 export 的 `GIT_DIR` / `GIT_WORK_TREE` 值（固定文字，不含變數名）。
-    pub(super) exported: Option<String>,
-    /// 已知固定值的變數（`D=值` 等整段只有指定、沒有命令時記入）。
-    pub(super) vars: BTreeMap<String, String>,
+    /// 執行目錄；空字串為原目錄，`None` 為無法確定。與 `Cwd` 不同，允許 `..`（判定時會解析成實際位置）。
+    dir: Option<String>,
+    /// 命令中指定過的變數；`None` 為值無法確定。
+    vars: BTreeMap<String, Option<String>>,
+    /// 已 export 的 [`LOCATIONS`]；`None` 為值無法確定。
+    exported: BTreeMap<String, Option<String>>,
+}
+
+impl Default for GitEnv {
+    fn default() -> Self {
+        Self { dir: Some(String::new()), vars: BTreeMap::new(), exported: BTreeMap::new() }
+    }
 }
 
 impl GitEnv {
-    /// `cd D` / `pushd D` / `env -C D` / `sudo -D D` 更新執行目錄。
-    /// 絕對路徑取代；相對路徑接在後面（允許 `..`）；無參數／`-`／含未知變數 → `None`。
-    pub(super) fn chdir(&mut self, base: &Cwd, dir: Option<&Word>) {
-        let text = match dir {
-            Some(d) if !d.dynamic => d.text.trim_end_matches('/'),
-            _ => { self.dir = None; return; }
-        };
-        if text.is_empty() || text == "-" {
-            self.dir = None; return;
-        }
-        if let Some(rest) = text.strip_prefix('~') {
-            match env::var("HOME") {
-                Ok(home) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
-                    self.dir = Some(format!("{home}{rest}"));
-                }
-                _ => self.dir = None,
+    /// `cd D`、`pushd D`、`env -C D`：切換執行目錄。
+    pub(super) fn chdir(&mut self, dir: &Word) {
+        let unknown = dir.text == "-" || dir.text.starts_with('+');
+        self.dir = self.expand(dir).filter(|_| !unknown).and_then(|d| join(self.dir.as_deref(), &d));
+    }
+
+    /// `cd`（無參數）：切換到 HOME。
+    pub(super) fn chdir_home(&mut self) {
+        self.dir = self.value("HOME");
+    }
+
+    /// `popd`、無參數的 `pushd`：目錄無法確定。
+    pub(super) fn chdir_unknown(&mut self) {
+        self.dir = None;
+    }
+
+    /// 目前的執行目錄；包裝命令（`env -C`）結束後以 [`Self::restore_dir`] 還原。
+    pub(super) fn dir(&self) -> Option<String> {
+        self.dir.clone()
+    }
+
+    pub(super) fn restore_dir(&mut self, dir: Option<String>) {
+        self.dir = dir;
+    }
+
+    /// 整段只有 `D=值`。已 export 的變數同時更新。
+    pub(super) fn assign(&mut self, words: &[Word]) {
+        for (name, value) in words.iter().filter_map(assignment) {
+            let value = self.expand(&value);
+            if let Some(exported) = self.exported.get_mut(name) {
+                exported.clone_from(&value);
             }
-            return;
+            self.vars.insert(name.to_string(), value);
         }
-        let base_str = match base {
-            Cwd::Original => "",
-            Cwd::Static(s) => s.as_str(),
-            Cwd::Changed(_) => { self.dir = None; return; }
-        };
-        self.dir = Some(if text.starts_with('/') {
-            text.to_string()
-        } else if base_str.is_empty() {
-            text.to_string()
-        } else {
-            format!("{base_str}/{text}")
+    }
+
+    /// 會改變變數的 shell 內建命令：`export`、`declare`、`unset`、`read`、`for`、`D+=值`。
+    pub(super) fn builtin(&mut self, name: &str, args: &[Word]) {
+        match name {
+            "export" | "declare" | "typeset" | "local" | "readonly" => {
+                self.assign(args);
+                if name == "export" {
+                    self.export(args);
+                }
+            }
+            "unset" => {
+                for w in operands(args) {
+                    self.vars.insert(w.text.clone(), None);
+                    self.exported.remove(&w.text);
+                }
+            }
+            "read" => operands(args).into_iter().for_each(|w| self.forget(&w.text)),
+            "for" => args.iter().take(1).for_each(|w| self.forget(&w.text)),
+            _ => {
+                if let Some((var, _)) = name.split_once("+=") {
+                    self.forget(var);
+                }
+            }
+        }
+    }
+
+    fn export(&mut self, args: &[Word]) {
+        for w in operands(args) {
+            let name = w.text.split('=').next().unwrap_or_default();
+            if LOCATIONS.iter().any(|(var, _)| *var == name) {
+                if let Some(value) = self.vars.get(name) {
+                    self.exported.insert(name.to_string(), value.clone());
+                }
+            }
+        }
+    }
+
+    fn forget(&mut self, name: &str) {
+        self.vars.insert(name.to_string(), None);
+        if let Some(value) = self.exported.get_mut(name) {
+            *value = None;
+        }
+    }
+
+    fn value(&self, name: &str) -> Option<String> {
+        match self.vars.get(name) {
+            Some(value) => value.clone(),
+            None if name == "HOME" => env::var("HOME").ok().filter(|home| !home.is_empty()),
+            None => None,
+        }
+    }
+
+    /// 展開開頭的 `~` 與所有變數；含命令替換、萬用字元或未知變數時為 `None`。
+    fn expand(&self, w: &Word) -> Option<String> {
+        if w.dynamic {
+            return expand(&w.text, |name| self.value(name));
+        }
+        match w.text.strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => Some(self.value("HOME")? + rest),
+            Some(_) => None,
+            None => Some(w.text.clone()),
+        }
+    }
+
+    /// 只展開 `$HOME`、`${HOME}`，供檔案寫入目標使用（FR-189-24）；含其他變數，或命令內改過 HOME 時維持動態。
+    pub(super) fn fixed(&self, w: &Word) -> Word {
+        let home = |name: &str| (name == "HOME" && !self.vars.contains_key("HOME")).then(|| self.value(name)).flatten();
+        match w.dynamic.then(|| expand(&w.text, home)).flatten() {
+            Some(text) => Word { text, dynamic: false },
+            None => w.clone(),
+        }
+    }
+
+    /// git 命令指向的庫。`assigned` 為寫在命令前或 `env` 之後的變數指定。
+    pub(super) fn targets(&self, args: &[Word], assigned: &[Word], out: &mut Vec<Target>) {
+        let options = Options::parse(args);
+        let dir = options.dirs.iter().fold(self.dir.clone(), |dir, word| {
+            self.expand(word).and_then(|d| join(dir.as_deref(), &d))
         });
-    }
-
-    /// `export GIT_DIR=` / `export GIT_WORK_TREE=` 記錄持續值。
-    pub(super) fn set_exported(&mut self, value: String) {
-        self.exported = Some(value);
-    }
-
-    /// 記錄固定值變數（`D=值`）。值含 `$`、`{`、`}`、反引號、萬用字元時不記入（無法確定）。
-    pub(super) fn set_var(&mut self, name: &str, value: &str) {
-        if value.is_empty()
-            || value.contains('$')
-            || value.contains('{')
-            || value.contains('}')
-            || value.contains('`')
-            || value.contains('*')
-            || value.contains('?')
-            || value.contains('[')
-        {
-            self.vars.remove(name);
-            return;
+        let mut found = Vec::new();
+        if dir.as_deref() != Some("") {
+            found.push(dir.clone());
         }
-        self.vars.insert(name.to_string(), value.to_string());
-    }
-
-    /// 變數被 `read`/`for`/`unset`/`D+=` 改動時移除。
-    pub(super) fn remove_var(&mut self, name: &str) {
-        self.vars.remove(name);
-    }
-
-    /// 展開 `$D` / `${D}` / `$HOME` / `${HOME}`；固定值變數優先，其次 `$HOME`。
-    /// 展開後仍含 `$`、反引號、萬用字元 → 無法確定，回傳 `None`。
-    fn expand(&self, text: &str) -> Option<String> {
-        let rest = text.strip_prefix('$').or(text.strip_prefix("${")).unwrap_or(text);
-        let (name, after_brace) = if let Some(rest) = text.strip_prefix("${") {
-            let name = rest.split_once('}').map(|(n, _)| n).unwrap_or(rest);
-            (name, rest.split_once('}').map(|(_, a)| a).unwrap_or(""))
-        } else if let Some(rest) = text.strip_prefix('$') {
-            // 變數名：英數字與底線
-            let len = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').count();
-            let name = &rest[..len];
-            (name, &rest[len..])
-        } else {
-            (text, "")
-        };
-        let value = if name == "HOME" {
-            env::var("HOME").ok().filter(|h| !h.is_empty())
-        } else {
-            self.vars.get(name).cloned()
-        };
-        let Some(value) = value else { return None; };
-        let expanded = format!("{value}{after_brace}");
-        if expanded.contains('$') || expanded.contains('`') || expanded.contains('*')
-            || expanded.contains('?') || expanded.contains('[')
-        {
-            return None;
-        }
-        Some(expanded)
-    }
-}
-
-/// 命令是 `git` 時產生 `git: true` 的庫目標（FR-189-25）。
-///
-/// `depth > 0`（`bash -c`／命令替換內）不產生 git 目標。
-/// 下一個參數若為固定值則回傳其文字；動態時嘗試以 git_env 展開；失敗回傳 None。
-fn next_arg(args: &[Word], i: usize, git_env: &GitEnv) -> Option<String> {
-    args.get(i + 1).and_then(|v| {
-        if v.dynamic {
-            git_env.expand(&v.text)
-        } else {
-            Some(v.text.clone())
-        }
-    })
-}
-
-pub(super) fn git_targets(
-    name: &str,
-    args: &[Word],
-    env_assignments: &[Word],
-    cwd: &Cwd,
-    git_env: &GitEnv,
-    depth: usize,
-    out: &mut Vec<Target>,
-) {
-    if name != "git" || depth > 0 {
-        return;
-    }
-    // 子命令之前的 -C：依序套用，有效目錄＝最後一個 -C 的值。
-    let mut eff_dir = git_env.dir.clone();
-    let mut i = 0;
-    while i < args.len() {
-        let w = &args[i];
-        if w.dynamic { break; }
-        let t = w.text.as_str();
-        if t == "--" { i += 1; break; }
-        if t.starts_with('-') && t.len() > 1 {
-            if let Some(rest) = t.strip_prefix("--git-dir=") {
-                push_resolved(out, eff_dir.as_deref(), rest, git_env, true);
-            } else if t == "--git-dir" {
-                if let Some(v) = next_arg(args, i, git_env) {
-                    push_resolved(out, eff_dir.as_deref(), &v, git_env, true);
-                    i += 1;
-                }
-            } else if let Some(rest) = t.strip_prefix("--work-tree=") {
-                push_resolved(out, eff_dir.as_deref(), rest, git_env, true);
-            } else if t == "--work-tree" {
-                if let Some(v) = next_arg(args, i, git_env) {
-                    push_resolved(out, eff_dir.as_deref(), &v, git_env, true);
-                    i += 1;
-                }
-            } else if t == "-C" {
-                if let Some(dir) = next_arg(args, i, git_env) {
-                    eff_dir = Some(chdir_path(eff_dir.as_deref(), &dir, git_env));
-                } else {
-                    eff_dir = None;
-                }
-                i += 1;
-            } else if let Some(rest) = t.strip_prefix("-C") {
-                if !rest.is_empty() {
-                    eff_dir = Some(chdir_path(eff_dir.as_deref(), rest, git_env));
-                }
-            }
-            i += 1;
-        } else {
-            break; // 子命令開始
-        }
-    }
-    // 命令前 GIT_DIR= / GIT_WORK_TREE=
-    for w in env_assignments {
-        if !w.dynamic {
-            if let Some((name, value)) = w.text.split_once('=') {
-                if matches!(name, "GIT_DIR" | "GIT_WORK_TREE") {
-                    push_resolved(out, eff_dir.as_deref(), value, git_env, true);
-                }
-            }
-        }
-    }
-    // 已 export 的值（命令列選項與命令前指定優先於 export）
-    let has_git_dir_opt = args.iter().any(|w| !w.dynamic && (w.text == "--git-dir"
-        || w.text.starts_with("--git-dir=")
-        || w.text == "--work-tree"
-        || w.text.starts_with("--work-tree=")));
-    let has_env_var = env_assignments.iter().any(|w| !w.dynamic && w.text.split_once('=')
-        .is_some_and(|(n, _)| matches!(n, "GIT_DIR" | "GIT_WORK_TREE")));
-    if !has_git_dir_opt && !has_env_var {
-        if let Some(v) = &git_env.exported {
-            push_resolved(out, eff_dir.as_deref(), v, git_env, true);
-        }
-    }
-    // 有效目錄與原目錄不同才產生目標（cd <主> && git status → <主>；自身 worktree 不產生）
-    if let Some(dir) = &eff_dir {
-        if !dir.is_empty() && !is_original_dir(cwd, dir) {
-            out.push(Target::Path { path: dir.clone(), git: true });
-        }
-    }
-}
-
-/// 以 `base` 為基準解析 `rel`（相對路徑接在後方，`~` 展開為 $HOME、變數展開）。
-fn push_resolved(
-    out: &mut Vec<Target>,
-    base: Option<&str>,
-    rel: &str,
-    git_env: &GitEnv,
-    git: bool,
-) {
-    let rel = rel.trim_end_matches('/');
-    if rel.is_empty() { return; }
-    let resolved = if rel.starts_with('/') {
-        rel.to_string()
-    } else if let Some(rest) = rel.strip_prefix('~') {
-        match env::var("HOME") {
-            Ok(home) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
-                format!("{home}{rest}")
-            }
-            _ => return,
-        }
-    } else if rel.starts_with('$') || rel.starts_with("${") {
-        match git_env.expand(rel) {
-            Some(v) => v,
-            None => return,
-        }
-    } else {
-        let base = base.unwrap_or("");
-        if base.is_empty() { rel.to_string() } else { format!("{base}/{rel}") }
-    };
-    out.push(Target::Path { path: resolved, git });
-}
-
-/// `cd D` 等更新執行目錄（與 GitEnv::chdir 同邏輯，此處用於 -C 串接）。
-fn chdir_path(base: Option<&str>, rel: &str, git_env: &GitEnv) -> String {
-    if rel.starts_with('/') { return rel.to_string(); }
-    if rel.starts_with('$') || rel.starts_with("${") {
-        return git_env.expand(rel).unwrap_or_else(|| rel.to_string());
-    }
-    if let Some(rest) = rel.strip_prefix('~') {
-        return match env::var("HOME") {
-            Ok(home) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
-                format!("{home}{rest}")
-            }
-            _ => rel.to_string(),
-        };
-    }
-    let base = base.unwrap_or("");
-    if base.is_empty() { return rel.to_string(); }
-    format!("{base}/{rel}")
-}
-
-/// `$HOME` / `${HOME}` 展開為 `$HOME` 路徑；HOME 未設定或無法確定時回傳 `Dynamic`（fail-closed，FR-189-24）。
-pub(super) fn home_target(w: &Word, rest: &str) -> Option<Target> {
-    match env::var("HOME") {
-        Ok(home) if !home.is_empty() => {
-            let path = if rest.is_empty() {
-                home
-            } else if rest.starts_with('/') {
-                format!("{home}{rest}")
-            } else {
-                return Some(Target::Dynamic(w.text.clone()));
+        for (var, option) in LOCATIONS {
+            let given = options.locations.iter().rev().find(|(name, _)| name == option).map(|(_, value)| value.clone());
+            let before = || assigned.iter().rev().filter_map(assignment).find(|(name, _)| name == var).map(|(_, value)| value);
+            let value = match given.or_else(before) {
+                Some(word) => self.expand(&word),
+                None => match self.exported.get(*var) {
+                    Some(value) => value.clone(),
+                    None => continue,
+                },
             };
-            Some(Target::Path { path, git: false })
+            found.push(value.and_then(|value| join(dir.as_deref(), &value)));
         }
-        _ => Some(Target::Dynamic(w.text.clone())),
+        let unknown = found.iter().any(Option::is_none);
+        out.extend(found.into_iter().flatten().map(|path| Target::Path { path, git: true }));
+        if unknown && !reads_only(args) {
+            out.push(Target::Dynamic(format!("git {}", joined(args))));
+        }
     }
 }
 
-/// `dir` 是否等於原目錄（未切換時的 cwd）。`dir == ""` 視為原目錄。
-fn is_original_dir(cwd: &Cwd, dir: &str) -> bool {
-    dir.is_empty() && matches!(cwd, Cwd::Original)
+/// 子命令之前的位置選項。子命令之後的 `-C` 不是目錄（`git commit -C HEAD`、`git grep -C 3`）。
+#[derive(Default)]
+struct Options {
+    dirs: Vec<Word>,
+    locations: Vec<(String, Word)>,
+}
+
+impl Options {
+    fn parse(args: &[Word]) -> Self {
+        let mut found = Self::default();
+        let mut iter = args[..subcommand_index(args).unwrap_or(args.len())].iter();
+        while let Some(w) = iter.next() {
+            let (name, value) = match w.text.split_once('=') {
+                Some((name, value)) => (name, Some(Word { text: value.to_string(), dynamic: w.dynamic })),
+                None if GLOBAL_VALUE_OPTIONS.contains(&w.text.as_str()) => (w.text.as_str(), iter.next().cloned()),
+                None => continue,
+            };
+            let Some(value) = value else { continue };
+            if name == "-C" {
+                found.dirs.push(value);
+            } else if LOCATIONS.iter().any(|(_, option)| *option == name) {
+                found.locations.push((name.to_string(), value));
+            }
+        }
+        found
+    }
+}
+
+/// 是否為唯讀的 git 命令；沒有子命令（`git --version`）也算。
+pub(super) fn reads_only(args: &[Word]) -> bool {
+    let Some(i) = subcommand_index(args) else { return true };
+    if !args[i].dynamic && args[i].text == "worktree" {
+        return operands(&args[i + 1..]).first().is_some_and(|action| !action.dynamic && action.text == "list");
+    }
+    !writes_cwd("git", &args[i])
+}
+
+/// `rel` 為絕對路徑時取代 `base`；空字串不改變目錄。
+fn join(base: Option<&str>, rel: &str) -> Option<String> {
+    let trimmed = rel.trim_end_matches('/');
+    match base {
+        _ if rel.starts_with('/') => Some(if trimmed.is_empty() { "/" } else { trimmed }.to_string()),
+        Some(base) if trimmed.is_empty() => Some(base.to_string()),
+        Some("") => Some(trimmed.to_string()),
+        Some(base) => Some(format!("{}/{trimmed}", base.trim_end_matches('/'))),
+        None => None,
+    }
+}
+
+/// 以 `lookup` 展開 `$D`、`${D}`；其他展開寫法、萬用字元或查不到的變數回傳 `None`。
+fn expand(text: &str, lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(['$', '`', '*', '?', '[', '{']) {
+        out += &rest[..at];
+        let tail = rest[at..].strip_prefix('$')?;
+        let (name, after) = match tail.strip_prefix('{') {
+            Some(inner) => inner.split_once('}')?,
+            None => tail.split_at(tail.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(tail.len())),
+        };
+        out += &lookup(name)?;
+        rest = after;
+    }
+    Some(out + rest)
 }

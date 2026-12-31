@@ -1,111 +1,76 @@
-//! D-275 第 2 批（REQ-189 FR-189-24、25，AC-189-28、29，AC-189-27 Bash 部分）：
-//! Bash 寫入目標與 Bash 中的 git 指向主工作樹／另一個 linked worktree 都被拒絕；
-//! 唯讀讀取其他 worktree 不擋；手動進入的會話寫入主工作樹與 git -C 主工作樹成功（不得退步）。
-//! 測試以隔離的暫存 repo 與真實 `ommd -p` 執行，不對主 tree 或其他真實 worktree 寫入。
+//! D-275 第 2 批（REQ-189 FR-189-24、25；AC-189-27 的 Bash 部分、28、29）：
+//! Bash 寫入另一個 linked worktree，以及把 git 指向主工作樹或另一個 linked worktree。
+//! 以隔離的暫存 repo 與真正的 `ommd -p` 執行。`HOME` 設為 `proj`，因此 `~/` 就是主工作樹。
 #![cfg(unix)]
 
 use crate::d235_support::*;
-use serde_json::json;
 
-/// `proj` 有 linked worktree `w1`、`w2`；`other` 有 `ow`；`HOME` 設為 `.claude/worktrees`，
-/// 使 `~/w2/f` 解析到 `proj/.claude/worktrees/w2/f`（w2）。
-fn entered_session(r: &Repos, home: &str) -> Out {
-    let proj = r.str("proj");
-    let w1 = format!("{WT}/w1");
-    let w2 = r.str(&format!("{WT}/w2"));
-    // 唯讀來源
-    r.write(&format!("{w2}/a"), "a\n");
-    let calls = vec![
-        // 寫入 w2（多種寫法）→ 全部拒絕
-        bash(&format!("echo x > ~/{}/f", "w2")),
-        bash(&format!("echo x > \"$HOME/w2/f\"")),
-        bash(&format!("echo x > {w2}/f")),
-        bash(&format!("echo x > \"{w2}/f2\"")),
-        bash(&format!("cp a {w2}/f3")),
-        bash(&format!("cd {w2} && echo x > f4")),
-        // 五個多目標命令，w2 都不是第一個 → 全部拒絕，兩邊都沒有新檔
-        bash(&format!("echo x > {}/other.txt; echo x > {w2}/f5", r.str("other"))),
-        bash(&format!("cp {}/other/a {w2}/f6", r.str("other"))),
-        bash(&format!("echo x | tee {}/tee.txt {w2}/f7", r.str("other"))),
-        bash(&format!("touch ok {w2}/f8")),
-        bash(&format!("(echo x > {}/sub.txt && echo x > {w2}/f9)", r.str("other"))),
-        // 對照：唯讀讀取 w2 + 寫入自身 worktree w1 → 成功
-        bash(&format!("cat {w2}/a > mine")),
-        bash(&format!("cp {w2}/a mine2")),
-        // 對照：Bash 寫入主工作樹不擋（FR-189-24）→ 成功
-        bash(&format!("echo x > {proj}/f")),
-        bash(&format!("echo x > {proj}/f2")),
+/// 會話的進入方式：參數與啟動目錄。
+fn session(r: &Repos, entered: bool, extra: &[&str], commands: &[String]) -> Out {
+    let calls = commands.iter().map(|c| bash(c)).collect();
+    let manual = format!("{WT}/w1");
+    let (cwd, args) = if entered { ("proj", [&["--worktree", "d275"], extra].concat()) } else { (manual.as_str(), extra.to_vec()) };
+    r.session_in_home("bypassPermissions", cwd, &args, calls, &r.str("proj"))
+}
+
+/// 前 `denied` 個命令被拒絕，其餘成功。
+#[track_caller]
+fn assert_split(out: &Out, denied: usize, total: usize) {
+    (0..denied).for_each(|i| {
+        out.denied(i);
+    });
+    (denied..total).for_each(|i| {
+        out.ok(i);
+    });
+}
+
+fn write_targets(entered: bool) {
+    let r = Repos::new();
+    let (proj, other, w2) = (r.str("proj"), r.str("other"), r.str(&format!("{WT}/w2")));
+    r.write(&format!("{WT}/w2/a"), "a\n");
+    let relative = if entered { "../../.claude/worktrees/w2" } else { "../w2" };
+    let denied = [
+        format!("echo x > {w2}/new"),
+        "echo x > ~/.claude/worktrees/w2/new".into(),
+        "echo x > \"$HOME/.claude/worktrees/w2/new\"".into(),
+        format!("echo x > {relative}/new"),
+        "cp a.txt ~/.claude/worktrees/w2/new".into(),
+        format!("cd {w2} && echo x > new"),
+        format!("echo x > {other}/new; echo x > {w2}/new"),
+        format!("cp {other}/a.txt {w2}/new"),
+        format!("echo x | tee {other}/new {w2}/new"),
+        format!("touch {other}/new {w2}/new"),
+        format!("(echo x > {other}/new && echo x > {w2}/new)"),
     ];
-    r.session_in_home("bypassPermissions", "proj", &["--worktree", "d275w1"], calls, home)
-}
-
-/// 手動進入的會話（cwd=wo，不進入狀態，D-034 不得退步）：寫入主工作樹與
-/// git -C 主工作樹成功；寫入另一個 linked worktree（w2）仍被拒。
-fn manual_session(r: &Repos) -> Out {
-    let proj = r.str("proj");
-    let w1 = r.str(&format!("{WT}/w1"));
-    let w2 = r.str(&format!("{WT}/w2"));
-    let calls = vec![
-        bash(&format!("echo x > {proj}/by-bash")),
-        bash(&format!("git -C {proj} status")),
-        bash(&format!("echo x > {w2}/cross.txt")),
+    let allowed = [
+        format!("cat {w2}/a > mine && cat mine"),
+        format!("cp {w2}/a mine2 && cat mine2"),
+        format!("echo x > {proj}/by-echo"),
+        format!("cp a.txt {proj}/by-cp"),
     ];
-    r.session(&w1, &[], calls)
+    let out = session(&r, entered, &[], &[&denied[..], &allowed[..]].concat());
+    assert_split(&out, denied.len(), denied.len() + allowed.len());
+    assert!(!r.exists(&format!("{WT}/w2/new")), "被拒絕的命令寫入了 w2");
+    assert!(!r.exists("other/new"), "被拒絕的命令執行了一部分");
+    assert!(r.exists("proj/by-echo") && r.exists("proj/by-cp"));
 }
 
 #[test]
-fn d275_entered_session_ac_189_28() {
-    let r = Repos::new();
-    let proj = r.str("proj");
-    let w2 = r.str(&format!("{WT}/w2"));
-    let home = r.str("proj/.claude/worktrees");
-    let out = entered_session(&r, &home);
-    // 寫入 w2（多種寫法 + 多目標，共 11 個）全被拒絕
-    (0..11).for_each(|i| { let _ = out.denied(i); });
-    // 兩邊都沒有新檔
-    for n in ["f5", "f6", "f7", "f8", "f9"] {
-        assert!(!r.exists(&format!("{w2}/{n}")));
-    }
-    assert!(!r.exists("other/other.txt"));
-    assert!(!r.exists("other/tee.txt"));
-    assert!(!r.exists("other/sub.txt"));
-    assert!(!r.exists("ok"));
-    // 對照成功：唯讀讀取 w2 + 寫入自身 worktree w1，以及 Bash 寫入主工作樹（FR-189-24）
-    (11..15).for_each(|i| { let _ = out.ok(i); });
-    let w1d = r.str("proj/.ommd-worktrees/d275w1");
-    assert!(r.exists(&format!("{w1d}/mine")) && r.exists(&format!("{w1d}/mine2")));
-    assert!(r.exists("proj/f") && r.exists("proj/f2"));
+fn d275_write_targets_in_an_entered_session() {
+    write_targets(true);
 }
 
 #[test]
-fn d275_manual_session_ac_189_27_bash() {
-    let r = Repos::new();
-    let proj = r.str("proj");
-    let w2 = r.str(&format!("{WT}/w2"));
-    let out = manual_session(&r);
-    // 手動進入：寫入主工作樹成功、git -C 主工作樹成功
-    out.ok(0);
-    out.ok(1);
-    assert!(r.exists("proj/by-bash"));
-    // 寫入另一個 linked worktree（w2）仍被拒
-    out.denied(2);
-    assert!(!r.exists(&format!("{w2}/cross.txt")));
+fn d275_write_targets_in_a_manual_session() {
+    write_targets(false);
 }
 
-/// AC-189-29（FR-189-25，git）：進入的會話，所有列出的 git 寫法都被拒；
-/// 加與不加 `--add-dir <proj>` 各一次；commit 被拒後主工作樹 HEAD 不變；
-/// 四個對照成功。手動會話：git -C <proj> 成功、git -C <w2> 拒絕。
-#[test]
-fn d275_ac_189_29_git() {
+fn git_in_an_entered_session(extra: &[&str]) {
     let r = Repos::new();
-    let proj = r.str("proj");
-    let w2 = r.str(&format!("{WT}/w2"));
-    let other = r.str("other");
-    let home = proj.clone(); // ~/ = proj（主工作樹）
-
-    let git_cmds = vec![
+    let (proj, other, w2) = (r.str("proj"), r.str("other"), r.str(&format!("{WT}/w2")));
+    let denied = [
         format!("git -C {proj} status"),
-        format!("git -C ~/ log"),
+        "git -C ~/ log".into(),
         format!("git -C {proj} commit --allow-empty -m z"),
         format!("git --git-dir={proj}/.git log"),
         format!("git --work-tree={proj} status"),
@@ -115,55 +80,37 @@ fn d275_ac_189_29_git() {
         format!("pushd {proj} && git status"),
         format!("(cd {proj} && git status)"),
         format!("env -C {proj} git status"),
-        format!("D={proj}; git -C $D status"),
+        format!("D={proj}; git -C \"$D\" status"),
         format!("git -C {w2} status"),
     ];
-    let calls: Vec<_> = git_cmds.iter().map(|c| bash(c)).collect();
-    // 對照
-    let calls: Vec<_> = calls
-        .into_iter()
-        .chain([
-            bash("git status"),
-            bash("git worktree list"),
-            bash("git log main"),
-            bash(&format!("git -C {other} status")),
-        ])
-        .collect();
+    let allowed = ["git status".into(), "git worktree list".into(), "git log main".into(), format!("git -C {other} status")];
+    let before = head(&r);
+    let out = session(&r, true, extra, &[&denied[..], &allowed[..]].concat());
+    assert_split(&out, denied.len(), denied.len() + allowed.len());
+    assert_eq!(head(&r), before, "被拒絕的 commit 改變了主工作樹");
+}
 
-    // 不加 --add-dir
-    let out_no_add = r.session_in_home(
-        "bypassPermissions",
-        "proj",
-        &["--worktree", "d275w1"],
-        calls.clone(),
-        &home,
-    );
-    // 全部 13 個 git 寫法都被拒
-    (0..13).for_each(|i| { let _ = out_no_add.denied(i); });
-    // commit 被拒後主工作樹 HEAD 不變
-    let head_before = r.subject("HEAD");
-    // 對照成功
-    (13..17).for_each(|i| { let _ = out_no_add.ok(i); });
-    let head_after = r.subject("HEAD");
-    assert_eq!(head_before, head_after, "commit 被拒後主工作樹 HEAD 不得變更");
+fn head(r: &Repos) -> String {
+    let out = std::process::Command::new("git").current_dir(r.path("proj")).args(["rev-parse", "HEAD"]).output().unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).unwrap()
+}
 
-    // 加 --add-dir <proj>：結果相同（不能放行）
-    let out_add = r.session_in_home(
-        "bypassPermissions",
-        "proj",
-        &["--worktree", "d275w2", "--add-dir", &proj],
-        calls,
-        &home,
-    );
-    (0..13).for_each(|i| { let _ = out_add.denied(i); });
-    (13..17).for_each(|i| { let _ = out_add.ok(i); });
+#[test]
+fn d275_git_in_an_entered_session() {
+    git_in_an_entered_session(&[]);
+}
 
-    // 手動會話：git -C <proj> 成功、git -C <w2> 拒絕
-    let proj2 = proj.clone();
-    let w1 = r.str(&format!("{WT}/w1"));
-    let w2_manual = w2.clone();
-    let manual_calls = vec![bash(&format!("git -C {proj2} status")), bash(&format!("git -C {w2_manual} status"))];
-    let out_manual = r.session(&w1, &[], manual_calls);
-    out_manual.ok(0);
-    out_manual.denied(1);
+#[test]
+fn d275_add_dir_does_not_allow_git() {
+    git_in_an_entered_session(&["--add-dir", "."]);
+}
+
+/// AC-189-27：手動進入的會話可以對主工作樹執行 git，不能對另一個 linked worktree。
+#[test]
+fn d275_git_in_a_manual_session() {
+    let r = Repos::new();
+    let commands = [format!("git -C {} status", r.str(&format!("{WT}/w2"))), format!("git -C {} status", r.str("proj"))];
+    let out = session(&r, false, &[], &commands);
+    assert_split(&out, 1, 2);
 }

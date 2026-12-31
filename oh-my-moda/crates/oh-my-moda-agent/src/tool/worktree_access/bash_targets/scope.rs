@@ -1,8 +1,6 @@
 //! 子殼層範圍與命令的路徑選項（D-289）：`( … )` 結束時還原目錄；`git -C`、`git archive -o` 等選項值為寫入目標。
 
-use super::cwd::{self, Cwd};
-use super::git::GitEnv;
-use super::cwd::{chdir_option, ChdirArg};
+use super::cwd::{chdir_option, ChdirArg, Cwd};
 use super::{operands, Target, Word, PATH_OPTIONS, State, RESERVED, WRAPPERS, GLOBAL_VALUE_OPTIONS};
 
 impl State {
@@ -12,7 +10,11 @@ impl State {
         if open {
             self.subshells.push((self.cwd.clone(), self.git_env.clone()));
         } else {
-            let (cwd, git_env) = self.subshells.pop().unwrap_or((Cwd::Changed(None), GitEnv::default()));
+            let closed = self.subshells.pop();
+            if closed.is_none() {
+                self.git_env.chdir_unknown();
+            }
+            let (cwd, git_env) = closed.unwrap_or_else(|| (Cwd::Changed(None), self.git_env.clone()));
             self.cwd = cwd;
             self.git_env = git_env;
         }
@@ -83,17 +85,16 @@ fn attached_value<'a>(t: &'a str, name: &str) -> Option<&'a str> {
     }
 }
 
-/// 只在命令位置前略過的保留字。
-pub(super) fn is_assignment(t: &str) -> bool {
-    t.split_once('=').is_some_and(|(name, _)| {
-        !name.is_empty()
-            && !name.starts_with(|c: char| c.is_ascii_digit())
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    })
+/// `名稱=值` 的名稱與值；不是變數指定時為 `None`。
+pub(super) fn assignment(w: &Word) -> Option<(&str, Word)> {
+    let (name, value) = w.text.split_once('=')?;
+    let valid = !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    valid.then(|| (name, Word { text: value.to_string(), dynamic: w.dynamic }))
 }
 
-/// 略過保留字、變數指定，以及包裝命令與其選項，回傳真正的命令與參數，以及包裝命令指定的目錄（`env -C`、`sudo -D`）。
-/// 命令前的 `GIT_DIR=` / `GIT_WORK_TREE=` 賦值會被收集到 `env_assignments`（FR-189-25）。
+/// 略過保留字、變數指定，以及包裝命令與其選項，回傳真正的命令與參數，以及包裝命令指定的目錄（`env -C`、`sudo -D`）與略過的變數指定。
 pub(super) fn command_start(words: &[Word]) -> (&[Word], Option<Word>, Vec<Word>) {
     let mut i = 0;
     let mut wrapper: Option<&str> = None;
@@ -101,7 +102,7 @@ pub(super) fn command_start(words: &[Word]) -> (&[Word], Option<Word>, Vec<Word>
     let mut value_pending = false;
     let mut chdir_next = false;
     let mut chdir = None;
-    let mut env_assignments: Vec<Word> = Vec::new();
+    let mut assigned = Vec::new();
     while let Some(w) = words.get(i) {
         let t = w.text.as_str();
         let skip = if value_pending {
@@ -110,12 +111,10 @@ pub(super) fn command_start(words: &[Word]) -> (&[Word], Option<Word>, Vec<Word>
                 chdir = Some(w.clone());
             }
             true
-        } else if RESERVED.contains(&t) || (!w.dynamic && is_assignment(t)) {
-            // 所有前導的 `name=值` 都收集：GIT_DIR/GIT_WORK_TREE 留給 git 命令，
-            // 其餘（如 D=值）記入 git_env.vars（FR-189-25 第 3 點）。
-            if !w.dynamic {
-                env_assignments.push(w.clone());
-            }
+        } else if RESERVED.contains(&t) {
+            true
+        } else if !w.dynamic && assignment(w).is_some() {
+            assigned.push(w.clone());
             true
         } else if WRAPPERS.contains(&t) {
             wrapper = Some(t);
@@ -140,7 +139,7 @@ pub(super) fn command_start(words: &[Word]) -> (&[Word], Option<Word>, Vec<Word>
         }
         i += 1;
     }
-    (&words[i..], chdir, env_assignments)
+    (&words[i..], chdir, assigned)
 }
 
 /// 包裝命令中後接值的選項；該值不是被執行的命令（`nice -n 5 rm`）。

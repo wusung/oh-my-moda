@@ -167,7 +167,7 @@ fn read_only_commands_have_no_targets() {
 
 #[test]
 fn depth_limit_is_fail_closed() {
-    assert_eq!(script("echo x > a", MAX_DEPTH + 1, Cwd::Original), vec![d("echo x > a")]);
+    assert_eq!(script("echo x > a", MAX_DEPTH + 1, Cwd::Original, GitEnv::default()), vec![d("echo x > a")]);
 }
 
 #[test]
@@ -258,7 +258,7 @@ fn cwd_switch_makes_pathless_write_subcommands_targets() {
     assert_eq!(write_targets("cd sub && git reset --hard"), vec![pg("sub")]);
     assert_eq!(write_targets("cd ../x && git reset --hard"), vec![pg("../x")]);
     assert_eq!(write_targets("cd sub && cd /w2 && git reset --hard"), vec![pg("/w2")]);
-    assert_eq!(write_targets("cd; git reset --hard"), Vec::<Target>::new());
+    assert_eq!(write_targets("cd -; git reset --hard"), vec![d("git reset --hard")]);
     assert_eq!(write_targets("env -C /w2 git clean -fdx"), vec![pg("/w2")]);
     assert_eq!(write_targets("sudo -D /w2 git reset --hard"), vec![pg("/w2")]);
     assert_eq!(write_targets("env -iC /w2 cargo clean"), vec![p("/w2")]);
@@ -334,25 +334,91 @@ fn cd_home_relative_resolves_like_absolute() {
     assert_eq!(write_targets("cd ~other/w1 && rm f"), vec![d("f")]);
 }
 
-#[test]
-fn git_env_targets() {
-    // FR-189-25 第 3 點：pushd /w2 絕對路徑取代 git 執行目錄；
-    // cd <主> && git -C <w1> status 只看 w1（子命令之前的 -C）。
-    assert_eq!(write_targets("pushd /w2 && git status"), vec![pg("/w2")]);
-    assert_eq!(write_targets("cd /w1 && git -C /w2 status"), vec![pg("/w2")]);
-    // FR-189-25 第 4 點：已知固定值變數展開；未知變數不產生目標（唯讀 git 照常執行）。
-    let home = env::var("HOME").unwrap_or_default();
-    if !home.is_empty() {
-        assert_eq!(write_targets(&format!("D={home}; git -C \"$D\" status")), vec![pg(&home)]);
-        assert_eq!(write_targets("cd \"$X\" && git status"), Vec::<Target>::new());
-        assert_eq!(write_targets("git -C \"$(pwd)\" log"), Vec::<Target>::new());
-        assert_eq!(write_targets("git -C \"$X\" status"), Vec::<Target>::new());
+/// 每一行：命令、期望的目標。
+fn check(cases: &[(&str, Vec<Target>)]) {
+    for (command, expected) in cases {
+        assert_eq!(&write_targets(command), expected, "{command}");
     }
-    // 命令前 export GIT_DIR= 持續影響後續 git 命令。
-    assert_eq!(write_targets("export GIT_DIR=/w2/.git; git log"), vec![pg("/w2/.git")]);
-    // FR-189-25 第 5 點：$HOME / ${HOME} 檔案寫入目標展開，不再因「無法確定」而 fail-closed。
-    assert_eq!(
-        write_targets(&format!("echo x > \"{home}/out\"")),
-        vec![p(&format!("{home}/out"))]
-    );
+}
+
+#[test]
+fn git_directory_follows_cd_and_leading_options() {
+    check(&[
+        ("pushd /w2 && git status", vec![pg("/w2")]),
+        ("cd /w1 && git -C /w2 status", vec![pg("/w2")]),
+        ("cd ../.. && cd .. && git status", vec![pg("../../..")]),
+        ("cd ../..; git -C ../x log", vec![pg("../../../x")]),
+        ("git -c user.name=x -C /w2 status", vec![pg("/w2")]),
+        ("git commit -C HEAD", vec![]),
+        ("git grep -C 3 x", vec![]),
+        ("cd /w2&&git status", vec![pg("/w2")]),
+        ("(cd /w2 && git status); git status", vec![pg("/w2")]),
+        ("env -C /w2 true; git status", vec![]),
+        ("env -C /w2 git status; git log", vec![pg("/w2")]),
+    ]);
+}
+
+#[test]
+fn git_dir_and_work_tree_are_judged_separately() {
+    check(&[
+        ("git --git-dir=/a --work-tree /b status", vec![pg("/a"), pg("/b")]),
+        ("git -C /w2 --git-dir=.git log", vec![pg("/w2"), pg("/w2/.git")]),
+        ("GIT_DIR=/a GIT_WORK_TREE=/b git log", vec![pg("/a"), pg("/b")]),
+        ("env GIT_DIR=/a git log", vec![pg("/a")]),
+        ("export GIT_DIR=/a GIT_WORK_TREE=/b; git log", vec![pg("/a"), pg("/b")]),
+        ("GIT_DIR=/a; export GIT_DIR; git log", vec![pg("/a")]),
+        ("GIT_DIR=/a; git log", vec![]),
+        ("export GIT_DIR=/a; GIT_DIR=/b git log", vec![pg("/b")]),
+        ("export GIT_DIR=/a; git --git-dir=/c log", vec![pg("/c")]),
+        ("export GIT_DIR=/a; unset GIT_DIR; git log", vec![]),
+        ("(export GIT_DIR=/a); git log", vec![]),
+    ]);
+}
+
+#[test]
+fn git_uses_fixed_variables_and_fails_closed_only_for_writes() {
+    check(&[
+        ("D=/w2; git -C \"$D\" status", vec![pg("/w2")]),
+        ("D=/w2; git --git-dir=${D}/.git log", vec![pg("/w2/.git")]),
+        ("D=/w2; cd $D/sub && git status", vec![pg("/w2/sub")]),
+        ("D=/w2; read D; git -C $D status", vec![]),
+        ("D=/w2 true; git -C $D status", vec![]),
+        ("cd \"$X\" && git status", vec![]),
+        ("git -C \"$(pwd)\" log", vec![]),
+        ("git -C \"$X\" worktree list", vec![]),
+        ("git -C \"$X\" commit -m z", vec![d("git -C $X commit -m z")]),
+        ("cd \"$X\" && git reset --hard", vec![d("git reset --hard")]),
+        ("popd; git clean -fdx", vec![d("git clean -fdx")]),
+        ("D=/w2; read D; git -C $D commit", vec![d("git -C $D commit")]),
+    ]);
+}
+
+#[test]
+fn nested_shells_keep_the_write_check_without_git_targets() {
+    check(&[
+        ("bash -c 'git -C /w2 reset --hard'", vec![p("/w2")]),
+        ("bash -c 'git -C \"$X\" status'", vec![]),
+        ("bash -c 'git -C \"$X\" commit'", vec![d("$X")]),
+        ("cd /w2; echo $(git status)", vec![]),
+    ]);
+}
+
+#[test]
+fn home_variable_expands_in_file_targets() {
+    let home = env::var("HOME").unwrap_or_default();
+    if home.is_empty() {
+        return;
+    }
+    let in_home = |rel: &str| p(&format!("{home}/{rel}"));
+    check(&[
+        ("echo x > \"$HOME/out\"", vec![in_home("out")]),
+        ("cp a ${HOME}/w2/f", vec![in_home("w2/f")]),
+        ("cd \"$HOME/w2\" && echo x > f", vec![in_home("w2/f")]),
+        ("cd && git status", vec![pg(&home)]),
+        ("echo x > $HOME/$X/f", vec![d("$HOME/$X/f")]),
+        ("echo x > $HOME/*", vec![d("$HOME/*")]),
+        ("echo x > $HOMES/f", vec![d("$HOMES/f")]),
+        ("HOME=/w2; echo x > $HOME/f", vec![d("$HOME/f")]),
+        ("D=/w2; echo x > $D/f", vec![d("$D/f")]),
+    ]);
 }
