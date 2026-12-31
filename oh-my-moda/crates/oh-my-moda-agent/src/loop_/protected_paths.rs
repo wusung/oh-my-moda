@@ -55,7 +55,7 @@ impl AgenticLoop {
     fn protected_session(&self, cwd: &Path, home: Option<&Path>, shell: ShellKind) -> Session {
         let plan_tool = self.tools.get("ExitPlanMode").and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>());
         Session {
-            plan: plan_tool.and_then(ExitPlanMode::plan_files).map(|(dir, id)| (cwd.join(dir), id)),
+            plan: plan_tool.and_then(ExitPlanMode::plan_files).map(|(dir, id)| (cwd.join(dir), id)).filter(|(dir, _)| crate::plan_files::dir_allowed(dir)),
             scratchpad: self.scratchpad_dir.clone(),
             memory: MemoryTool::dir_from_env(cwd, home),
             shell,

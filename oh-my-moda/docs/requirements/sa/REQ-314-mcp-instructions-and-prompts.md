@@ -91,6 +91,7 @@ The following MCP servers have provided instructions for how to use their tools 
 | 未核准的 `.mcp.json`（`-p`） | 照常啟動並執行；`disabledMcpjsonServers` 列出者不啟動 | 依 REQ-293／295 |
 
 - **PM 裁決（2027-01-01）：** 上表「ommd 採用」欄照准。prompt 內容的控制字元：送給模型照 CC 原樣，**顯示在終端機時必須跳脫**（依 lead 建議）；FR-314-03 的「移除控制字元」只適用使用說明。比 CC 嚴的理由：跳脫標記（伺服器內容不可信，防冒充系統訊息）；內容大小沿用 MCP 工具結果的既有上限（防單一 prompt 塞滿對話）；同名衝突兩者都不提供並警告（防一個伺服器靜默頂替另一個）。自訂命令 `commands/mcp__<伺服器>__<prompt>.md` 照 CC 優先於 MCP。逾時照 CC 固定 60 秒。
+- **PM 裁決（2027-01-01，SA-352）：** prompt 內容超過上限時報錯、不呼叫模型，訊息含實際大小、上限與 `MAX_MCP_OUTPUT_TOKENS`；不採存檔加摘錄（理由：prompt 是指示，只送摘錄會讓模型照殘缺指示執行）。FR-314-08 選單顯示移到 SA-356。
 
 未測：HTTP 傳輸、遠端控制、子代理與背景來源。
 

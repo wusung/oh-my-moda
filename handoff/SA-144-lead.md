@@ -1,0 +1,94 @@
+**Task ID:** SA-144
+**From:** lead（triage 擬稿）　**To:** swe-<n>
+**優先度：** Medium，安全（相依外掛帶入 hook／MCP）
+**狀態：暫不可派**，前置見下
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-144-swe-<n>`（`<wt>`，分支 `SA-144-swe-<n>`，從 main 建）
+
+# 外掛 `optionalDependencies`：隨主外掛安裝，可個別停用／解除安裝
+
+## 依據與現況
+
+- REQ-135；文末「CC 2.1.358 實測」與 PM 裁決（2027-01-01）優先於前文。
+- 規格：`/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md`「SA-140／144／145 改寫版」。實測輸出：`<wt>/oh-my-moda/docs/architecture/SA-140/`。
+- 未實作：`crates/` 無 `optionalDependencies`；`agent/plugin/manifest.rs` `FIELDS` 只有 `dependencies`。未見 SA-144 分支。
+- ommd 尚無 marketplace 安裝：`marketplace.rs` 只有 search／info 樣板，`known_marketplace.rs` 只查名稱。
+
+## 前置
+
+1. SA-083（083a；git 來源案例另需 083c）合入。設計：`<wt>/oh-my-moda/docs/architecture/SA-083/design.md`。
+2. SA-140（版本閘控）合入。
+3. SA-384（`SA-384-swe-20262788`，改 `loading.rs`）、D-418（改 `install.rs`、移除 install 命令執行）未合入。
+4. PR #1117 已合入（`935fd1ead`），解除安裝前置已滿足。
+
+## 行為
+
+| 情形 | 結果 |
+|---|---|
+| 元素為字串或 `{"name":…}` | 安裝並啟用，`(+ N optional dependency: …)` |
+| 整欄是字串 | 忽略 |
+| 相依還有相依 | 遞移安裝 |
+| 找不到／跨 marketplace／git 來源版本不相容 | 主外掛照裝、exit 0，逐項 `left out: <名>（原因）` |
+| 本地資料夾來源版本不相容 | 照裝並附 Note |
+| `disable`／`uninstall` 相依 | 只影響該相依 |
+| 解除主外掛 | 相依保留，提示 `ommd plugin prune` |
+
+必要相依 `dependencies` 屬 SA-442，不做。
+
+## 安全（manifest 與 marketplace 一律不可信）
+
+- 只從主外掛同一個已登錄 marketplace 解析；拒絕 git 位址、網址、路徑、`名@其他市集`。
+- 名稱先過 `valid_name` 才可組路徑；條目 `source` 與連結沿用 083 的 `copy_tree` 與範圍檢查。
+- 每個相依各自呼叫 `check_source` 與 SA-140 閘控。相依的 `install` 命令不得執行。
+- 每個含 hook 的相依各自告知（`hook_notice`），沒告知不得寫 `hooks_notified: true`；MCP 沿用 SA-384 首次告知。
+- 同名已存在：保留原紀錄，不改啟用、來源、版本與「自動帶入」標記。
+- 已訪集合防循環；上限深度 8、總數 32，超出列入 `left out`。輸出經 `printable`。
+
+## 改法
+
+- 新檔 `cli/commands/plugin/install/optional_deps.rs`（解析、走訪、結果）。`install::run` 約 95 行（上限 100），只加一個呼叫。
+- `InstalledPlugin` 加 `auto_installed`、`optional_deps`（`serde(default)`，舊紀錄可讀）。prune 依紀錄判斷，不重讀 manifest。
+- 主外掛與相依一次 `save_registry`；失敗回滾已放入的目錄。
+- `FIELDS` 依字母序加 `optionalDependencies`。`list` 標示自動帶入；`uninstall` 印提示。
+- `prune.rs`：只移除 `auto_installed` 且無人列出者；沒有時維持「沒有可移除的項目」開頭，刪掉「ommd 不會自動安裝」。資料目錄清理沿用 `uninstall.rs` 與 `kept_ids`。
+- 行數：`install.rs` 411、`state.rs` 131、`uninstall.rs` 63、`list.rs` 26，皆不在 module-baseline。
+
+## 測試（先寫，確認修正前失敗）
+
+`cli/tests/it/sa144_optional_deps.rs`（依字母序登記），沿用 SA-083 測試設施；以登錄檔與 stub 請求判定。
+
+| `sa144_` 案例 | 對照（只改一項） |
+|---|---|
+| `p→q` 安裝兩者、`q` 標示自動 | 移除欄位：只有 `p` |
+| `p→q→r`；`p↔q` 循環可結束 | `q` 無相依 |
+| 缺少的名稱：`left out`、exit 0 | 名稱存在 |
+| 跨市集、路徑、網址、`../x`：不裝 | 同市集合法名稱 |
+| git 來源不相容：略過 | 範圍相容 |
+| 第 33 個、深度 9：略過 | 32、8 |
+| 既有手動安裝且停用的 `q` 不變 | 原本沒有 `q` |
+| 相依含 hook：有告知 | 無 hook |
+| 相依被政策擋下 | 未擋（`check_source` 有拒絕邏輯後才可寫） |
+| `disable q`／`uninstall q` 後 `p` 仍載入 | 不執行該命令 |
+| `uninstall p` 有提示、`prune` 移除 `q` | `q` 手動安裝：無提示、不移除 |
+
+`d263_plugin_placeholders` 與 `tests/acceptance/D-263.sh` 只比對「沒有可移除的項目」，前提仍成立。
+
+## 限制與步驟
+
+- 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit（`SA-144:`）。
+- 本機不跑 `cargo test`／`cargo build`。commit 後：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli sa144_`（項數大於 0），另跑 `d263_`、`sa083_`、`sa140_`。隔離 HOME、本機 stub、假金鑰。
+- 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
+- 文件：`<wt>/docs/usage.md`（含 `plugin prune` 段）、`<wt>/docs/notes/swe/SA-144.md`。
+- 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查。
+
+## 派工前確認
+
+- **lead：** 深度 8、總數 32 是 triage 擬值（CC 未測）。`check_source` 在 083 A 階段一律放行，政策案例屆時可能寫不出來。
+- **pm：** FR-135-04 要求格式錯誤非零結束，但實測與 PM 裁決是整欄字串忽略（本單照實測；條文與 AC-135-05 需修）。AC-135-06 要求 `list --json`，目前沒有 JSON 輸出：併入、另登或改條文。`prune` 實際移除相依會改變 REQ-331 FR-331-20 前提。
+- **問 sa（本單取安全預設）：** `prune` 確認提示、`-y`、資料目錄；停用中相依是否移除、主外掛停用時是否仍算需要；`list` 是否標示自動帶入；`update`／`install --force` 是否帶入新相依（取不帶入只提示）；`--plugin-dir`、URL、本機路徑、git 直接安裝的相依（取不安裝）；非字串／物件元素、`validate` 語意、相依 `defaultEnabled: false`；同名異來源訊息與跨市集允許清單；`--json` 時 `left out` 位置（取 stderr）。
+
+## Reply
+
+### Lead 與 PM 定案（2027-01-01）
+
+- lead：深度 8、總數 32 採用。政策案例若 083a 階段寫不出來，延到 `check_source` 有拒絕邏輯的那一張，不寫假的案例。
+- PM：格式錯誤時整欄忽略（FR-135-04、AC-135-05 已改）；`list --json` 另登 SA-446，AC-135-06 改為 `list` 可查；`prune` 實際移除相依，FR-331-20 已註明由 REQ-135 取代。

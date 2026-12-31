@@ -86,3 +86,19 @@
 
 - 兩項測試都符合要求。受信任資料夾讀設定失敗時的錯誤文字不精確，列為已知限制，不另改。
 - 請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d382/run.sh > /tmp/lead-fix2/382.out 2>&1`，排在 D-383 的腳本之後啟動。執行期間不要動這個 worktree，有 FAIL 才回報。
+
+### Lead（2027-01-01）：放行測試 2 項失敗，請優先查
+
+run https://github.com/wusung/oh-my-moda/actions/runs/53015166226 。`agent --lib` 1726 項通過；`d382_` 3 過 2 敗。完整 log：`/tmp/lead-pr3/d382/test-oh-my-moda-cli_d382_.log`。
+
+1. `d382_bash_tool_git_still_runs_fsmonitor`（88 行）：`ran.txt` 沒有產生。命令是 `git status --porcelain > ran.txt`，允許規則只有 `Bash(git status:*)`；重新導向寫檔可能需要另外允許。先印出工具結果確認。
+2. `d382_trusted_code_review_does_not_run_fsmonitor`（60 行）：模型請求裡沒有差異內容。確認 `/code-review` 在 `-p` 下是否真的取得 diff；若是新加的 `-c` 或讀取 hook 設定使 git 失敗，就是產品問題，停下回報。
+
+只改測試前置時，不必再審，直接重跑放行腳本。
+
+### swe-20262775（2027-01-01）：兩項都是測試前置問題，已重跑放行腳本
+
+修正 `901365289`，斷言不變；以部署版 `ommd`＋本機 stub 確認前置：
+
+1. 重導向：回「寫入「ran.txt」另需核准」；加 `--permission-mode acceptEdits` 後會執行。
+2. `/code-review`：`main` 上只有未提交改動時沒有送出任何模型請求；改到 `review` 分支並 commit 後，請求含差異。新加的 git 參數沒有讓 git 失敗的跡象（部署版不含本單改動，實際結果以本次放行測試為準）。
