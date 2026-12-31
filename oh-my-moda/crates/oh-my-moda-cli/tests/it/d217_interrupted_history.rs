@@ -171,6 +171,8 @@ fn transcript_is_written_before_the_hook_and_resumes() {
     tui.wait("命令開始執行", || sb.ran("started"));
     tui.send(ESC);
     tui.wait_interrupted(1);
+    // hook 在背景執行（FR-109-13）：等它寫出看到的內容
+    tui.wait("hook 讀完", || std::fs::read_to_string(&seen).unwrap_or_default().ends_with('\n'));
     drop(tui); // SIGKILL
     let file = std::fs::read_to_string(sb.transcript()).unwrap();
     assert_eq!(std::fs::read_to_string(seen).unwrap(), file, "hook 執行時檔案已完整");

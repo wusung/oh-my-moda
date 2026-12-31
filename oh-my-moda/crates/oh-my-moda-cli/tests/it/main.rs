@@ -150,6 +150,7 @@ mod d187_registry_dirs;
 mod d187_support;
 mod d187_version_quiet;
 mod d188_interrupt_end;
+mod d188_next_prompt;
 mod d191_project_auto_mode;
 mod d192_auto_mode_merge;
 mod d192_auto_mode_reset;

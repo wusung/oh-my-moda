@@ -23,6 +23,11 @@ fn payloads(file: &Path) -> Vec<Value> {
     text.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect()
 }
 
+/// 互動模式的 hook 在背景執行（FR-109-13）：中斷提示出現後，等它寫完一行。
+fn wait_payload(tui: &Tui, file: &Path) {
+    tui.wait("hook 寫出", || std::fs::read_to_string(file).unwrap_or_default().ends_with('\n'));
+}
+
 /// `source`、`reason`、`via`、`ommd_reason`；沒有的欄位是空字串。
 fn fields(payload: &Value) -> [&str; 4] {
     ["source", "reason", "via", "ommd_reason"].map(|key| payload.get(key).map_or("", |v| v.as_str().unwrap()))
@@ -105,6 +110,7 @@ fn d188_interactive_escape_runs_the_hook() {
     let pid = command_pid(&sb);
     tui.send(ESC);
     tui.wait_interrupted(1);
+    wait_payload(&tui, &sb.path("hits"));
     let got = payloads(&sb.path("hits"));
     assert_eq!(got.iter().map(fields).collect::<Vec<_>>(), [["user", "stop", "terminal", ""]]);
     wait_for("命令結束", || !alive(pid));
@@ -123,6 +129,7 @@ fn d188_interrupt_at_a_permission_prompt_is_a_denial() {
         tui.wait_menu("Bash command", 1);
         tui.send(key);
         tui.wait_interrupted(1);
+        wait_payload(&tui, &sb.path("hits"));
         let got = payloads(&sb.path("hits"));
         assert_eq!(got.iter().map(fields).collect::<Vec<_>>(), [["user", "permission_denied", "terminal", ""]], "{key:?}");
         assert!(!sb.ran("ran"));
@@ -145,6 +152,7 @@ fn d188_stop_of_an_interactive_turn_runs_the_hook() {
         let out = stop.output().unwrap();
         assert!(String::from_utf8_lossy(&out.stdout).contains("Interrupt requested for session"), "{out:?}");
         tui.wait_interrupted(1);
+        wait_payload(&tui, &sb.path("hits"));
         let got = payloads(&sb.path("hits"));
         assert_eq!(got.len(), 1, "{got:?}");
         let source = if requester.is_some() { "session" } else { "user" };
