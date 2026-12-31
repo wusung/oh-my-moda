@@ -130,7 +130,7 @@ fn updated_input_is_checked_again() {
     check(rewritten().permissions(json!({"deny": ["Bash(touch m2)"]})), "deny 規則", &[], 1);
     check(rewritten().permissions(json!({"ask": ["Bash(touch m2)"]})), "ask 規則", &[], 1);
     let run = check(asks("default").hook(&allow_as(json!({"command": 5}))), "格式錯誤", &[], 1);
-    assert!(run.result.contains("PermissionRequest hook for bash returned updatedInput that failed schema validation"), "{}", run.result);
+    assert!(run.result.contains("PermissionRequest hook for Bash returned updatedInput that failed schema validation"), "{}", run.result);
 }
 
 /// 不是有效決策的輸出：照原本的方式拒絕。
