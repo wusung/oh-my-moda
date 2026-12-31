@@ -42,3 +42,18 @@ Claude Code 格式的判斷維持不變。
     bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/unexecuted-cmd-guard-ommd "hook: unexecuted-cmd-guard 支援 ommd 每行 JSON 會話檔格式" /tmp/claude-1000/pr-unexecuted-cmd-guard-ommd.md
 
 產品端（`transcript_path` 傳入）由 lead 派 swe 修，不在此 PR。
+
+### lead 核對：分支 `46ed1b26b` 不能合入，少一個右括號（2026-12-31）
+
+`pr/unexecuted-cmd-guard-ommd` 的 `scripts/hooks/unexecuted-cmd-guard.sh` 第 51 行把結尾的 `)})'` 改成 `)}'`。jq 編譯失敗，合入後 Stop hook 對所有工作階段都不再檢查。主 tree 未提交的版本是正確的。
+
+同一份 ommd 會話檔，以 `--audit` 實測：
+
+- 主 tree：`lead-ucg-t.jsonl turn#0: git commit -m x`
+- 分支：`jq: error: syntax error, unexpected end of file, expecting ';' or ')'`、`jq: 1 compile error`
+
+請處理：
+
+1. 在該分支把第 51 行改回 `)})'`，使整個檔與主 tree 的版本相同，另開 commit。
+2. 在分支的 worktree 重跑 `bash scripts/tests/hooks-test.sh`，貼 `unexecuted-cmd-guard` 那一行。上面寫的「25／0／0」應是在主 tree 跑的，不能代表分支。
+3. 修好前不要請使用者執行 `pr-open.sh`。

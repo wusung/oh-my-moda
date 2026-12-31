@@ -10,6 +10,7 @@ mod boot1_default_interactive;
 mod boot1_model;
 mod boot1b_model;
 mod boot2_tool_loop;
+mod boot3_hook_transcript;
 mod boot3_hooks;
 mod claudemd_injection;
 mod common;

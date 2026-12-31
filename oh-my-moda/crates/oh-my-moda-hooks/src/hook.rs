@@ -100,6 +100,30 @@ pub fn claude_tool_name(name: &str) -> String {
     }
 }
 
+/// 隨 hook 輸入送出的路徑與代理；沒有的欄位省略。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HookPaths<'a> {
+    pub scratchpad_dir: Option<&'a std::path::Path>,
+    /// 會話檔；不保存會話時沒有。
+    pub transcript_path: Option<&'a std::path::Path>,
+    /// 執行中的子代理（id、類型）；主會話沒有（SA-392）。
+    pub agent: Option<(&'a str, &'a str)>,
+}
+
+impl HookPaths<'_> {
+    pub(crate) fn add_to(self, context: &mut Value) {
+        for (key, path) in [("scratchpad_dir", self.scratchpad_dir), ("transcript_path", self.transcript_path)] {
+            if let Some(path) = path {
+                context[key] = json!(path.to_string_lossy());
+            }
+        }
+        if let Some((id, kind)) = self.agent {
+            context["agent_id"] = json!(id);
+            context["agent_type"] = json!(kind);
+        }
+    }
+}
+
 /// Result of running all matching `PreToolUse` hooks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreToolUseOutcome {
@@ -215,21 +239,7 @@ impl Hooks {
         tool_input: &Value,
         session_id: &str,
         cwd: &str,
-        scratchpad_dir: Option<&std::path::Path>,
-    ) -> PreToolUseOutcome {
-        self.run_pre_tool_use_as(tool_name, tool_input, session_id, cwd, scratchpad_dir, None).await
-    }
-
-    /// 與 [`run_pre_tool_use`] 相同，並將 `(agent_id, agent_type)` 寫入 `PreToolUse`
-    /// 輸入（SA-392：子代理執行時隨呼叫一起送給 hook）。
-    pub async fn run_pre_tool_use_as(
-        &self,
-        tool_name: &str,
-        tool_input: &Value,
-        session_id: &str,
-        cwd: &str,
-        scratchpad_dir: Option<&std::path::Path>,
-        agent: Option<(&str, &str)>,
+        paths: HookPaths<'_>,
     ) -> PreToolUseOutcome {
         let mapped = claude_tool_name(tool_name);
         let mut context = json!({
@@ -239,14 +249,7 @@ impl Hooks {
             "session_id": session_id,
             "cwd": cwd,
         });
-        if let Some((agent_id, agent_type)) = agent {
-            context["agent_id"] = json!(agent_id);
-            context["agent_type"] = json!(agent_type);
-        }
-        // REQ-197-06(a)：共通欄位加入 `scratchpad_dir`（對齊 CC common input 欄位）。
-        if let Some(dir) = scratchpad_dir {
-            context["scratchpad_dir"] = json!(dir.to_string_lossy());
-        }
+        paths.add_to(&mut context);
         let (mut verdicts, mut failures, mut warnings, mut contexts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for matched in self.matching_hooks("PreToolUse", &mapped) {
             let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
