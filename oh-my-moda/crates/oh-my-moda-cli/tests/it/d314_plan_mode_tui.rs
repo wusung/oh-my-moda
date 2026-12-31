@@ -48,3 +48,33 @@ fn d314_non_readonly_bash_asks_the_user() {
         assert_eq!(result.contains("\"is_error\":true"), !runs, "{args:?} {key:?}：{result}");
     }
 }
+
+const PLAN_SESSION: &str = "d2030000-0000-4000-8000-000000000203";
+
+/// SA-203：`ExitPlanMode` 回傳的 `plan_file` 可以用 `write` 修改；`/clear` 換會話後舊檔被擋。
+#[test]
+fn d314_the_returned_plan_file_is_writable_until_the_session_changes() {
+    let sb = Sandbox::new();
+    let plans = sb.path("plans");
+    let settings = json!({"permissions": {"plansDirectory": plans.to_str().unwrap()}});
+    std::fs::create_dir_all(sb.path("home/.ommd")).unwrap();
+    std::fs::write(sb.path("home/.ommd/settings.json"), settings.to_string()).unwrap();
+    let file = plans.join(format!("{PLAN_SESSION}-1.md"));
+    let write = |content: &str| tool("write", json!({"path": file.to_str().unwrap(), "content": content}));
+    let replies = vec![tool("ExitPlanMode", json!({"plan": "draft"})), write("revised"), say(DONE), write("after-clear"), say("second-done")];
+    let (mut tui, stub) = sb.turn(&["--permission-mode", "plan", "--session-id", PLAN_SESSION], replies);
+    tui.wait_for("Would you like to proceed?");
+    tui.send("\x1b[B\x1b[B\r");
+    tui.wait_for("Tell the model what to change");
+    tui.send("\r");
+    tui.wait_for(DONE);
+    let submitted = tool_result(&stub.request(2));
+    assert!(submitted.contains(&format!("{PLAN_SESSION}-1.md")), "{submitted}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "revised", "{}", tool_result(&stub.request(3)));
+
+    tui.send("/clear\r");
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    tui.send("again\r");
+    tui.wait_for("second-done");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "revised", "換會話後不得再寫舊的計畫檔");
+}

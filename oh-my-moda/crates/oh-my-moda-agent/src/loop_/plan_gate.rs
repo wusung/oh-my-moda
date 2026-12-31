@@ -5,6 +5,7 @@
 use super::tool_permission::is_readonly_tool;
 use super::AgenticLoop;
 use crate::tool::file_access::FileTarget;
+use crate::tool::ExitPlanMode;
 use oh_my_moda_config::plans_dir::resolve_plans_dir;
 
 impl AgenticLoop {
@@ -25,13 +26,15 @@ impl AgenticLoop {
         }
     }
 
-    /// 本會話的計畫檔：計畫目錄下的 `<session_id>-<數字>.md`。符號連結不算；目錄以解析後的路徑比對。
+    /// 本會話的計畫檔：計畫目錄下的 `<ID>-<數字>.md`，ID 取 `ExitPlanMode`（沒有該工具時為會話 ID）。符號連結不算；目錄以解析後的路徑比對。
     pub(super) fn is_own_plan_file(&self, target: &FileTarget) -> bool {
         let path = target.path();
+        let plan_tool = self.tools.get("ExitPlanMode").and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>());
+        let id = plan_tool.and_then(ExitPlanMode::plan_files).map_or_else(|| self.session_id().to_string(), |(_, id)| id);
         let numbered = path
             .file_name()
             .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_prefix(self.session_id())?.strip_prefix('-')?.strip_suffix(".md"))
+            .and_then(|name| name.strip_prefix(&id)?.strip_prefix('-')?.strip_suffix(".md"))
             .is_some_and(|seq| !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit()));
         if !numbered || path.is_symlink() {
             return false;
@@ -41,3 +44,6 @@ impl AgenticLoop {
         parent.is_some() && parent == dir.canonicalize().ok()
     }
 }
+
+#[cfg(test)]
+mod tests;

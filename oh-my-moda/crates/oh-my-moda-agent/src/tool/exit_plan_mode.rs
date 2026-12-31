@@ -37,6 +37,11 @@ impl ExitPlanMode {
         Self { settings, plan_mode, session_id, seq }
     }
 
+    /// 同一個工具改用這個會話 ID 命名計畫檔；序號沿用（REQ-203 FR-203-03）。
+    pub(crate) fn bound(&self, session_id: &str) -> Self {
+        Self::new(self.settings.clone(), self.plan_mode.clone(), session_id.to_string(), self.seq.clone())
+    }
+
     /// 本 session 計畫檔的目錄與檔名開頭（D-135：不算受保護路徑）。
     pub(crate) fn plan_files(&self) -> Option<(PathBuf, String)> {
         let dir = resolve_plans_dir(&self.settings.permissions.plans_directory).ok()?;
