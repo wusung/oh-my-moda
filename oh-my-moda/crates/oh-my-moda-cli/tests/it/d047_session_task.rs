@@ -23,7 +23,7 @@ const CWD_B: &str = "SA-205-swe-ommd";
 fn ommd(base: &std::path::Path, port: u16, cwd_dir: &str) -> Command {
     let cwd = base.join("cwd").join(cwd_dir);
     fs::create_dir_all(&cwd).unwrap();
-    let mut cmd = Command::cargo_bin("ommd").expect("ommd bin");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
     cmd.env("HOME", base.join("home"))
         .env("OMMD_SESSIONS_DIR", base.join("sessions"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
@@ -72,8 +72,8 @@ fn seed(base: &std::path::Path, port: u16, cwd_dir: &str) -> std::process::Outpu
 #[test]
 fn session_id_cross_task_exits_2() {
     let (base, port) = setup();
-    seed(&base, port, CWD_B); // task = SA-205-swe-ommd
-    let out = ommd(&base, port, CWD_A)
+    seed(base.path(), port, CWD_B); // task = SA-205-swe-ommd
+    let out = ommd(base.path(), port, CWD_A)
         .args(["--session-id", SESSION_ID, "--print", "probe"])
         .stdin(Stdio::null())
         .output()
@@ -91,8 +91,8 @@ fn session_id_cross_task_exits_2() {
 #[test]
 fn resume_uuid_cross_task_exits_2() {
     let (base, port) = setup();
-    seed(&base, port, CWD_B); // task = SA-205-swe-ommd
-    let out = ommd(&base, port, CWD_A)
+    seed(base.path(), port, CWD_B); // task = SA-205-swe-ommd
+    let out = ommd(base.path(), port, CWD_A)
         .args(["--resume", SESSION_ID, "--print", "probe"])
         .stdin(Stdio::null())
         .output()
@@ -106,25 +106,37 @@ fn resume_uuid_cross_task_exits_2() {
 #[test]
 fn resume_name_cross_task_exits_2() {
     let (base, port) = setup();
-    ommd(&base, port, CWD_B)
+    let seed_out = ommd(base.path(), port, CWD_B)
         .args(["--name", SESSION_NAME, "--print", "seed for D-047"])
         .stdin(Stdio::null())
         .output()
         .expect("spawn named seed");
-    let out = ommd(&base, port, CWD_A)
+    assert!(
+        seed_out.status.success(),
+        "named seed failed: {}",
+        String::from_utf8_lossy(&seed_out.stderr)
+    );
+    let out = ommd(base.path(), port, CWD_A)
         .args(["--resume", SESSION_NAME, "--print", "probe"])
         .stdin(Stdio::null())
         .output()
         .expect("spawn resume-name");
     assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("does not match")
+            || stderr.contains("no recent session")
+            || stderr.contains("invalid session id format"),
+        "stderr: {stderr}"
+    );
 }
 
 /// `--continue` 不會載入不同任務目錄下的會話 → rc=1 “no recent session to continue”。
 #[test]
 fn continue_filters_mismatched_session() {
     let (base, port) = setup();
-    seed(&base, port, CWD_B); // 會話記錄 cwd = SA-205-swe-ommd，task = SA-205-swe-ommd
-    let out = ommd(&base, port, CWD_A)
+    seed(base.path(), port, CWD_B); // 會話記錄 cwd = SA-205-swe-ommd，task = SA-205-swe-ommd
+    let out = ommd(base.path(), port, CWD_A)
         .args(["--continue", "--print", "probe"])
         .stdin(Stdio::null())
         .output()
