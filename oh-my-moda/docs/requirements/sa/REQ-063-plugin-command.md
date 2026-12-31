@@ -52,7 +52,7 @@
 
 # 功能需求 (FR)
 - FR-063-01：`ommd plugin install <plugin>[@marketplace]` 必須能從可用 marketplace 安裝外掛；失敗時輸出可機器解析的錯誤並以非零退出碼結束。
-- FR-063-02：`ommd plugin list` 必須列出已安裝外掛及其版本、啟用狀態與來源；支援機器可解析輸出（如 `--json`）。**PM 2027-01-01（SA-446）：** 欄位照 CC（ommd 有資料者）；不列內建項目、不含 `requiredByOrganization`；相依帶入標示於 SA-144 合入後第二批；stdout 只有一份 JSON；registry 損壞時非零結束；不得輸出 `options`、`env`、headers，含帳密網址須遮罩。其餘未定項由 sa 實測 CC。
+- FR-063-02：`ommd plugin list` 必須列出已安裝外掛及其版本、啟用狀態與來源；支援機器可解析輸出（如 `--json`）。**PM 2027-01-01（SA-446）：** 欄位照 CC（ommd 有資料者）；不列內建項目、不含 `requiredByOrganization`；不加相依帶入標示（CC 實測沒有；取代原「第二批」）；第二批為 `--available`、`--data-size`；stdout 只有一份 JSON；registry 損壞時非零結束；不得輸出 `options`、`env`、headers，含帳密網址須遮罩。其餘未定項由 sa 實測 CC。
 - FR-063-03：`ommd plugin enable <plugin>` / `ommd plugin disable [plugin]` 必須切換外掛啟用狀態，且對同一外掛為冪等操作。
 - FR-063-04：`ommd plugin update <plugin>` 必須將外掛更新至最新版本，並提示需重新啟動後生效；`ommd plugin prune` 必須移除不再需要的自動安裝依賴。
 - FR-063-05：`ommd plugin uninstall <plugin>`（別名 `remove`）必須完整移除外掛及其註冊資訊，以及外掛的資料目錄（`~/.ommd/plugins/data/<id>`）。**不得刪除 `~/.claude/skills/<plugin>`**：該目錄由 `plugin init` 建立，屬使用者自有技能內容；`plugin install` 不會寫入該目錄，uninstall 刪除會造成資料遺失。（PM 裁決 2026-12-29：與 Claude Code 行為對齊，Claude Code uninstall 僅移除外掛註冊，不碰 skills 目錄。）
