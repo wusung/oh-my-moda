@@ -76,13 +76,14 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
   - lead 2026-12-31 定案：`OMMD_SETTINGS_FILE` 指定的檔視同 `--settings`，照常讀取；git 狀態照常帶入，但以受限寫法取得；專案慣例取樣不帶入。
   - 第 1 點（`OMMD_SETTINGS_FILE`，ommd 自訂，CC 無對應變數）：**啟動行程環境**中的 `OMMD_SETTINGS_FILE` 與 `--settings` 同等，內容照常生效。使用者、專案、local 設定檔 `env` 區塊設的同名變數不生效（FR-050-06）。見 AC-050-15。
   - 第 6 點（git 狀態）：受限模式照常帶入分支、狀態（含未追蹤檔）與最近提交訊息；取得方式不得執行 repo 或使用者 git 設定指定的程式（`core.fsmonitor`、hooks、外部 diff／filter 等）。專案慣例取樣不帶入。CC 2.1.358 實測一致：`--restricted -p` 的請求含 git 狀態，`core.fsmonitor` 指向的腳本沒有執行（不加 `--restricted` 時也沒有執行）；`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/p-git-r.txt`、`p-git.txt`。見 AC-050-16。
-  - 第 2 點實測差異（待 PM）：CC 2.1.358 在 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時，`--restricted` 仍載入 `--add-dir` 的 `CLAUDE.md` 與 `.claude/rules`，不載入其 skills（`p-add-addenv-r.txt`）。
+  - 第 2 點實測差異（PM 已改裁照 CC，見第 2 批補充）：CC 2.1.358 在 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時，`--restricted` 仍載入 `--add-dir` 的 `CLAUDE.md` 與 `.claude/rules`，不載入其 skills（`p-add-addenv-r.txt`）。
   - 對照 AC：受限模式啟動後，原本逾期的逐字稿仍在；`--add-dir` 目錄的 `AGENTS.md` 標記不在請求中（啟動環境設 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時在請求中；改由使用者設定的 `env` 設定時不在）；`mcp list` 沒有伺服器啟動紀錄。
 
 ### 第 3 批：檔案範圍
 - **FR-050-09 檔案工具限制在工作目錄：** 範圍為工作目錄與 `--add-dir`。路徑先解析連結再判斷；範圍外一律拒絕，不詢問，任何規則、hook 或權限處理程式都不能放行。
   - 錯誤文字：`<路徑> is outside <目錄清單>; --restricted confines the file tools to the working directory.`；經過連結時為 `<路徑> resolves through a symlink to <實際路徑>, which is outside <目錄清單>; …`。
   - 例外只限 ommd 自己產生而模型必須讀寫的檔案：本次會話的 scratchpad、計畫檔、存檔的工具輸出。專案記憶目錄不在例外內（PM 2026-12-31：受限模式不讀寫自動記憶）。
+  - **第 3 批裁決（PM 2026-12-31）：** 範圍以啟動目錄加 `--add-dir` 為準，拒絕進入範圍外的 worktree；managed 與 `--settings` 的 `additionalDirectories` 算在範圍內；`@檔案`／`@目錄` 同受限制；`--plugin-dir` 外掛的 skill 附屬檔照擋（CC 行為未實測，sa 實測不同時重裁）。
 - **FR-050-10 設定類檔案：** 寫入 REQ-153 定義的保護路徑時，只有使用者本人、`PermissionRequest` hook 或 `--permission-prompt-tool` 能核准；acceptEdits、auto 模式、allow 規則、PreToolUse hook 的 `allow` 都不行。
 - **FR-050-11 語言伺服器：** 不啟動外掛的語言伺服器。ommd 目前沒有此功能，加入時遵守。
 

@@ -79,11 +79,11 @@
 - **FR-313-10 停止：** Esc 或 Ctrl+C 終止整個程序群組，命令回到輸入列，對話不留紀錄。
 - **FR-313-11 背景：** Ctrl+B 轉為 REQ-191 的背景指令，可由 `/tasks` 查看。REQ-191 完成前不顯示提示，也不接受此鍵。
 
-- **FR-313-20（`/run` 與 `!` 一致，D-354）：** `/run <命令>` 是 ommd 自訂別名（待 PM 核准），與 `!<命令>` 走同一條路徑：FR-313-02 的來源限制、不詢問、不套用權限規則與 hooks、沙箱外執行、命令與輸出加入對話。模型、skill、自訂命令、遠端訊息與 `-p` 的輸入都不能經 `/run` 執行命令。無參數時印用法。
+- **FR-313-20（D-354；PM 2026-12-31 裁決 OQ-D354 採 (b)）：** `/run <命令>` 不執行任何命令，名稱保留給之後的內建 skill。移除與 `!` 執行端同一批合入，避免使用者暫時沒有直接執行命令的方式。移除前 `/run` 維持現行行為。
   - CC 沒有這個用途：CC 的 `/run` 是內建 skill「啟動並操作專案的 app」（https://code.claude.com/docs/en/commands ）。見下方 OQ-D354。
   - 覆核（CC 2.1.358，`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/bang.txt`）：設 `deny: ["Bash","Bash(touch *)"]`、`PreToolUse` 與 `UserPromptSubmit` hook 皆回 exit 2，`!touch` 仍產生檔案、兩個 hook 都沒執行、沒有詢問。沙箱：官方列為「可在沙箱外執行」（https://code.claude.com/docs/en/sandbox-reference ，What runs outside the sandbox：Commands you type after `!`）〔文〕。
   - ommd 現況（讀碼，main）：`!` 只有排隊分類（`cli/src/input_queue.rs`），沒有執行端；`/run` 由 `agent/src/slash_commands.rs` `handle_run` 直接呼叫 Bash 工具，結果不加入對話。
-- AC-313-19（FR-313-20）：設 `deny: ["Bash"]`，互動輸入 `/run touch x` 與 `!touch y` → 兩個檔都產生、都沒有詢問，且兩者的輸出都出現在下一個模型請求。對照：模型在同一設定下呼叫 Bash `touch z` → 被拒，沒有 `z`。
+- AC-313-19（FR-313-20）：互動輸入 `/run touch x` → 沒有 `x`。對照：`!touch y` → 產生 `y`。
 - AC-313-20（FR-313-20、02）：`-p "/run touch x"` → 沒有 `x`。
 
 ## 結果
@@ -149,7 +149,7 @@
 # 建議里程碑
 v0.12.0。
 
-# 開放問題 OQ-D354（待 PM）
+# 開放問題 OQ-D354（PM 2026-12-31 裁決：採 (b)，見 FR-313-20）
 
 - `/run` 與 CC 的內建 skill `/run` 同名。選項：(a) 依 FR-313-20 保留為 `!` 別名（ommd 自訂）；(b) 移除直接執行，名稱留給之後的內建 skill（對標 CC）。SA 建議 (b)：`!` 已涵蓋用途，且符合產品原則。採 (b) 時 FR-313-20、AC-313-19、20 改為「`/run <命令>` 不執行任何命令」。
 - 2026-12-31：D-354。新增 FR-313-20、AC-313-19、20、OQ-D354。
