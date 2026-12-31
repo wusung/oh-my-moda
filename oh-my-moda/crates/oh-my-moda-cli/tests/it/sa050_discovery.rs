@@ -26,12 +26,17 @@ fn sent(run: &Run) -> String {
     run.requests.iter().map(Value::to_string).collect()
 }
 
+/// 單行摘要（最多 3000 字）。
+fn one_line(text: &str) -> String {
+    text.replace("\\n", " ").replace('\n', " ").chars().take(3000).collect()
+}
+
 /// 每個標記：不加旗標時出現在請求中，加了就不出現。
 fn assert_only_without_flag(markers: &[&str], run: impl Fn(bool) -> String) {
     let (plain, restricted) = (run(false), run(true));
     for marker in markers {
-        assert!(plain.contains(marker), "對照缺少 {marker}: {plain}");
-        assert!(!restricted.contains(marker), "受限時仍帶入 {marker}: {restricted}");
+        assert!(plain.contains(marker), "assertion 對照缺少 {marker}: {}", one_line(&plain));
+        assert!(!restricted.contains(marker), "assertion 受限時仍帶入 {marker}: {}", one_line(&restricted));
     }
 }
 
@@ -253,7 +258,7 @@ fn sa050_accepted_program_is_not_allowed_in_restricted_mode() {
     for restricted in [true, false] {
         let env = Env::new();
         let path = accepted_program(&env);
-        let args: &[&str] = if restricted { &["--restricted", "--tools", "default"] } else { &[] };
+        let args: &[&str] = if restricted { &["--restricted", "--tools", "bash"] } else { &[] };
         let run = env.print(args, json!({}), vec![vec![call("bash", json!({"command": path}))]]);
         assert_eq!(env.get("ran-program").is_some(), !restricted, "restricted={restricted}: {}", run.result(0).0);
     }
@@ -270,7 +275,7 @@ fn sa050_changed_accepted_program_is_still_denied_in_restricted_mode() {
         }
         env.put("extra.json", &json!({"permissions": {"allow": ["Bash"]}}).to_string());
         let extra = env.at_work("extra.json").display().to_string();
-        let args = ["--restricted", "--tools", "default", "--settings", extra.as_str()];
+        let args = ["--restricted", "--tools", "bash", "--settings", extra.as_str()];
         let run = env.print(&args, json!({}), vec![vec![call("bash", json!({"command": path}))]]);
         assert_eq!(env.get("ran-program").is_some(), !changed, "changed={changed}: {}", run.result(0).0);
     }

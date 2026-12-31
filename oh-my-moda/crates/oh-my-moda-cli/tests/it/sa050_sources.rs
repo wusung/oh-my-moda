@@ -107,6 +107,6 @@ fn sa050_restricted_sandbox_still_protects_settings_files() {
     let command = "echo ran > ok.txt; echo changed > .claude/settings.json";
     let args = ["--restricted", "--tools", "bash", "--settings", extra.as_str()];
     let run = env.print(&args, json!({}), vec![vec![call("bash", json!({"command": command}))]]);
-    assert!(Path::new(&env.at_work("ok.txt")).exists(), "命令沒有執行：{}", run.result(0).0);
+    assert!(Path::new(&env.at_work("ok.txt")).exists(), "assertion 命令沒有執行：{}", run.result(0).0.replace('\n', " "));
     assert_eq!(env.get(".claude/settings.json").as_deref(), Some("{}"), "{}", run.result(0).0);
 }
