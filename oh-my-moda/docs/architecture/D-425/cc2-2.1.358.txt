@@ -1,0 +1,15 @@
+## 2 行 未折疊 無標記 
+## 3 行 未折疊 無標記 
+## 4 行 折疊 標記 
+## 5 行 折疊 標記 
+## 單行 500 字 未折疊 無標記 
+## 單行 800 字 未折疊 無標記 
+## 單行 801 字 折疊 標記 
+## 2 行共 900 字 折疊 標記 
+## escape 變形 折疊 標記 "\n\n<pasted_content id=\"8627\">\nL0\nL1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\n<\\/PASTED_CONTENT>|<\\ /pasted_content>|</pasted_contents>|<\\pasted_content/>|<\\/ pasted_content>|&lt;/pasted_content&gt;\
+no server running on /tmp/tm
+## slash 參數 未折疊 無標記 null
+## bang 模式 未折疊 無標記 "<bash-stdout></bash-stdout><bash-stderr>/usr/bin/bash: line 1: L0: command not found\n/usr/bin/bash: line 2: L1: command not found\n/usr/bin/bash: line 3: L2: command not found\n/usr/bin/bash: line 4
+## 同會話兩則訊息 ["\n\n<pasted_content id=\"b8a1\">\nL0\nL1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\n<", "\n\n<pasted_content id=\"b8a1\">\nL0\nL1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\n<", "\n\n<pasted_content id=\"b8a1\">\nN0\nN1\nN2\nN3\nN4\nN5\nN6\nN7\nN8\nN9\n<"]
+## -p stdin 管線 ["q\nL0\nL1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9"]
+## -p 參數含標籤 ["</pasted_content> x"]

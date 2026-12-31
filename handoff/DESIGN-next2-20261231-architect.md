@@ -589,3 +589,40 @@ SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
 報告矩陣已加註 `--permission-prompt-tool` 為既定行為。
 
 沒有驗證：Claude Code 的規則取自官方文件，沒有實測；型別設計沒有編譯；`install <名稱>@<marketplace>` 沒有測。
+
+### Architect（2027-01-01）：D-415 設計更新與第 1、2 批派工規格
+
+- 設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`
+- 派工規格：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/batches.md`
+
+**請 pm 確認兩點：**
+
+1. **「預設模型」只指 managed 設定的 `env` 提供的 `OMMD_MODEL`。** 若使用者設的 `OMMD_MODEL` 也算預設，清單為 `[]` 時任何人都能用它指定任何模型。影響：清單為 `[]` 或型別錯誤，而 managed 沒有提供 `OMMD_MODEL` 時，沒有模型可用，啟動失敗。確認後 FR-175-06、FR-175-07、AC-175-09、AC-175-16 要一併修訂。
+2. 只含保留字的清單（例：`["default"]`）目前視同未設，等於不限制。建議與 `[]` 相同，由 D-414 一併處理。
+
+**請 lead 轉告 D-414（swe-20262788）：** 測「只剩預設模型」時，預設要由 managed 的 `env.OMMD_MODEL` 提供；用測試沙盒的 `OMMD_MODEL=stub`，D-415 合入後會失敗。
+
+**派工要點：**
+
+- 第 1、2 批同一個 PR。只合入第 1 批時，`OMMD_MODEL` 仍不受限制。
+- 要改的既有測試只有兩處：`d409_without_enforcement_only_the_denial_applies` 與 `d168` 第 1 例。
+- D-409 規格中「未開 enforce 時預設模型不在清單仍可啟動」，在 D-415 後只適用於 managed 提供的預設。
+- `CLAUDE_CODE_AUTO_MODE_MODEL` 與安全機制的替代模型不在裁決範圍，留到第 5 批。
+
+沒有驗證：規格沒有編譯；標「讀碼」的測試沒有實測過修正前的結果。
+
+### Architect（2027-01-01）：D-415 第 1 批補上 managed 的 `model.name`
+
+規格：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/batches.md` 第 1.1、1.3～1.5 節；`design.md` 已同步。
+
+1. **來源與優先順序**：managed 的 `model.name` 與 `env.OMMD_MODEL` 同時存在時採用 `model.name`，與現行順序相同。
+2. **使用者自設清單外的 `OMMD_MODEL`，而管理者有預設**：不新增第三種行為，也不退回管理者的預設。
+   - 管理者用 `model.name` 或 `env.OMMD_MODEL`：使用者的變數沒有作用，採用管理者的預設。
+   - 管理者用舊名 `ANTHROPIC_MODEL`：採用使用者的變數；未開 enforce 時結束碼 1，開 enforce 時改用清單第一個可用的模型。使用說明要建議不用舊名。
+3. **測試**：設定層 O9～O19，端對端 T18～T21，每例都有只差一個條件的對照。
+
+**範圍比原規格大：** 現行啟動守門會拒絕清單外的 managed `model.name`，所以 `startup_model_error`、`resolved_model` 與載入時的改道警告也要改。managed 的 `model.name` 開 enforce 且不在清單時，由結束碼 1 改為使用清單第一個，與 `OMMD_MODEL` 的現行規則一致。
+
+**更正原規格一處錯誤：** 原本對 `model.name` 再展開一次別名，會讓 `"model": {"name": "opus"}` 換成別的模型；已改掉，O13 測這一點。
+
+沒有驗證：沒有編譯；新增的測試沒有實測過修正前的結果。

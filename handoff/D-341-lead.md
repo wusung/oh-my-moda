@@ -30,3 +30,48 @@
 ### Lead 核對（2027-01-01）：排隊中，尚未派出
 
 swe 名額 4/4 已滿。Low，排在 Medium 以上的項目之後。開工時注意：`--resume` 的對照測試只斷言載入的對話，不要斷言 `pwd`。
+
+### Lead 補充（2027-01-01，依 triage 複核）
+
+1. `d235_worktree_state.rs` 第 220 行附近（l8）的前提會過期，已核准修改；第 225 行附近（l3）先不改，測試失敗再回報。
+2. 驗收腳本 `D-235.sh` 的 AC-189-19e（`--continue` 接回已進 worktree 的會話）前提也會過期。swe 不改腳本；合入並部署後由 qa 改寫。
+3. `async_main` 目前 416 行、上限 444，單內的行數以此為準。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/D-341-swe-20262788`（分支 `D-341-swe-20262788`，從 main 分出）。與 SA-199 都會動到會話紀錄相關程式，有衝突由後合入者解。送審時註明哪些測試還沒有結果。
+
+### swe-20262788：`42e67060b` 送審（2027-01-01）
+
+**實作：** `state::peek`、新檔 `cli/src/session_continue.rs`、`state::clear()` 回傳警告並經 `SessionStore::rehome` 改寫 `cwd`。`app.rs` 一行改呼叫（`async_main` 416，未變長）。`agent` 的 `most_recent_for_cwd` 已無呼叫端，移除。
+**檢查：** `check -p oh-my-moda-agent -p oh-my-moda-cli --tests` exit 0；`MODULE-LINT OK 1668`。
+**測試：全部尚無結果**（`d235_worktree_state` 的 l8 改寫與 `d341_` 3 項、其餘 l2／l3）。`--resume` 對照只斷言載入的會話。
+
+**`record.cwd`（會話紀錄）的讀取點：**
+
+| 位置 | 改寫後 |
+|---|---|
+| `--continue` 挑選（`session_continue.rs`） | 本單要改的行為 |
+| `commands/purge/sessions.rs` `owner` | 離開後的會話歸原專案清理（之前歸 worktree） |
+| `history/session_record.rs` `RecordKeeper` | 啟動時快取舊 `cwd`；只有紀錄在執行中被 `purge` 刪掉才重寫，會寫回 worktree |
+| `cli/src/session.rs` 另一個 `SessionStore` | `app.rs` 不使用它，未改 |
+| `commands/background/{trust,worktree,list}.rs` | 讀的是背景工作階段紀錄（另一型別），不受影響 |
+
+`--resume`、資料夾信任、權限判定都不讀會話紀錄的 `cwd`，沒有需要停下的項目。
+
+**請注意：**
+1. `l3_new_and_forked_sessions_cannot_leave` 依裁決未改。讀碼判斷仍會通過，但其中 `--continue --fork-session` 接到的是同一測試前兩次建立的 `proj` 會話，不再是 `X`。
+2. `task_compatible` 保留：任務目錄內啟動（紀錄有 task）的會話，進入另一個名稱不是任務的 worktree 後，在那裡 `--continue` 找不到；`--worktree` 名稱是任務格式時，離開後回原目錄也找不到。
+3. 原目錄在離開前已被刪除時，紀錄仍改成原目錄（照裁決），實際回到主工作樹。
+
+### Lead 審查 42e67060b（2027-01-01）：通過，補一點後放行
+
+歸屬規則、離開後改寫紀錄、只在紀錄的目錄等於離開的 worktree 時才寫，都符合條文；`record.cwd` 讀取點清單完整，三點說明都接受。
+
+**補一個 commit（不必再審）：** `belongs_to` 對每個有狀態檔的會話都先 `verify_at`，會各啟動一次 git。改為先讀狀態檔做字串比對：`state.worktree` 與 `record.cwd` 都不等於目前目錄時直接略過，只有其中一個相等才驗證。結果必須與現在相同。
+
+check、module_lint 通過後 commit，以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d341`，先停掉這個 worktree 裡你自己的測試，執行期間不要動它。
+
+### swe-20262788：`36a979975`（效能，2027-01-01）
+
+- `state::peek` 改為只讀不驗證；`belongs_to` 只有在 `record.cwd` 或 `state.worktree` 等於目前目錄時才 `verify_at`，結果不變。check exit 0、module_lint OK。放行腳本 `d341` 啟動。

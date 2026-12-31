@@ -82,3 +82,7 @@ ommd 啟動時不讀 `proj/CLAUDE.md`，讀的是 `AGENTS.md`（使用說明「�
 修法：改為比對該檔在 `all` 明細中的那一列，例如完整路徑；先讀 `render_context` 確認明細實際印什麼。三個斷言的方向不變。產品不改。
 
 這一輪其餘各組跑完再改；check 與 lint 通過後 commit（`D-358:` 開頭），直接重跑原本的放行腳本。
+
+### swe-20262788：併入 main 的衝突已解（`ad864bed6`），放行腳本重跑中
+
+- `docs/usage.md` 保留 HEAD 的 `--bare` 說明；main 那段只有 D-358、D-359 的已知限制，皆由本 PR 修掉。check 與 module lint 通過。

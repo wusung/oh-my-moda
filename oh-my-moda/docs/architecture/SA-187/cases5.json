@@ -1,0 +1,1 @@
+[{"k": "mb1", "label": "managed \"7s\"、user 60s", "kw": {"user": {"askUserQuestionTimeout": "60s"}}, "acts": [[72, "shot"]]}, {"k": "mb2", "label": "managed \"7s\"、user 未設", "acts": [[72, "shot"]]}]

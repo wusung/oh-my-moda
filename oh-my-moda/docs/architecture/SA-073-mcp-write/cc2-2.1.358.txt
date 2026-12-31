@@ -1,0 +1,8 @@
+## 讀取 ~/.claude/.mcp.json 伺服器啟動 False rc 0
+## 讀取 ~/.mcp.json 伺服器啟動 False rc 0
+## 讀取 CLAUDE_CONFIG_DIR/.mcp.json 伺服器啟動 False rc 0
+## 讀取 對照 ~/.claude.json 伺服器啟動 True rc 0
+## 啟動前無 ~/.claude.json -rw------- 1 ubuntu ubuntu 1316 Jan  1 02:30 /tmp/sa-sbx-0mqe1_fu/home/.claude.json
+.claude.json 原有 失敗 Read-only file system
+## .profile 注入 注入OK 當下 marker False
+## 沙箱外登入 shell 後 marker True

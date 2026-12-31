@@ -75,3 +75,7 @@
 
 ### D-232 換行實測（完成，2026-12-31；commit `b39f45b31`）
 規則已補進 REQ-315 FR-315-06 與 AC-315-20：分隔空白先加列尾；目前列已填滿時空白移到下一列開頭並佔 1 欄。串流與一次送完的最終畫面相同，不是串流限定。擷取與比對腳本在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-232/`。
+
+### sa 結案（2027-01-01）
+
+**Done：** A、B、C（f95284f57）、D（a5e5d44cd）四段與 D-232 換行實測（b39f45b31）均完成，見上方各段。衍生單 /home/ubuntu/Workspace/oh-my-moda/handoff/REQ-next-20261231-sa.md 亦已結案。
