@@ -20,10 +20,12 @@ use uuid::Uuid;
 use anyhow::{Error, Result};
 
 mod child_model;
+mod deep_stack;
 mod depth;
 mod listing;
 mod parent_mode;
 mod parent_model;
+mod shared_types;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {
@@ -376,11 +378,11 @@ impl Tool for AgentTool {
         if let Err(e) = self.validate_args(&args) {
             return Err(anyhow::anyhow!(e));
         }
-        // D-293：巢狀深度達上限時拒絕 spawn，回工具錯誤（is_error），不建立子代理。
+        // D-293／D-331：巢狀深度達上限時拒絕 spawn，回工具錯誤（is_error），不建立子代理。
         if depth::at_limit() {
             return Err(anyhow::anyhow!(
                 "子代理巢狀深度超過上限（{}），已拒絕 spawn。",
-                depth::MAX_NESTED_DEPTH
+                depth::limit()
             ));
         }
         let prompt = args
@@ -492,7 +494,7 @@ impl AgentTool {
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
             crate::subagent::startup::apply(&mut exec_agent, &def, &settings);
         }
-        exec_agent.subagent_manager = self.subagent_manager.clone();
+        exec_agent.share_subagent_types(&self.subagent_manager);
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
         exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
@@ -503,6 +505,10 @@ impl AgentTool {
         let mcp = self.parent_mcp.lock().unwrap().clone();
         mcp.iter().for_each(|mcp| mcp.offer_in(&mut exec_agent.tools));
         crate::subagent::tool_filter::apply_with(&mut exec_agent, mcp.as_deref());
+        // D-331：到達巢狀上限時移除子代理的 `Agent` 工具，避免更深巢狀（ommd 無 fork 例外）。
+        if depth::child_at_limit() {
+            exec_agent.tools.remove("Agent");
+        }
         Ok(exec_agent)
     }
 
@@ -546,7 +552,8 @@ impl AgentTool {
         // 成功或失敗都由 finish() 關閉；取消時 `McpSession` 釋放，行程隨之結束。
         let parent = self.parent_mcp.lock().unwrap().clone();
         let inline_mcp = mcp_run::start(exec_agent, parent).await?;
-        let child = Box::pin(crate::subagent::preload::run_delegated(
+        // D-331：層數上限可由使用者調高，因此每層執行前確認堆疊足夠。
+        let child = deep_stack::deep_stack(crate::subagent::preload::run_delegated(
             exec_agent,
             queued_prompt.to_string(),
         ));

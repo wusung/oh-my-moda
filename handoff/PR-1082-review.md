@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1082-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2a3bb44154251ab33e995f1cb1a64e46134f5735
+**Review：** PASS
+
+自動檢查已過：無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無資源／策略路徑、無憑證；改動僅 docs/usage.md、oh-my-moda/Cargo.toml 與 oh-my-moda/crates/ 內，與 files.txt 一致。PR 記錄未引用 REQ 編號，故無需對照需求文件。CI（head 2a3bb4415）各項已通過（d293_ 2、d292_ 2、subagent 52、--lib 1641、d331_ 8、sa381_ 28、d166_ 7），不以「測試可能失敗」作 FAIL 理由。
+
+逐項核對 D-331 驗收：
+- 子代理共用父代理 SubagentManager，並重新綁定 Agent 工具：agent.rs 與 tool/agent.rs 兩處 spawn 路徑均改用 share_subagent_types，子代理能看到 .claude/agents/*.md 與 --agents 代理；d331_nested_agents 自訂代理再委派測試已涵蓋。
+- 巢狀層數預設 3，CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH 調整：depth.rs 的 parse_limit/limit 接受 1 以上整數，空字串、0、負數、非數字退回預設；depth/tests.rs 已以 limit() 取代 MAX_NESTED_DEPTH，並補 parse_limit 測試。
+- 上限後 Agent 工具移除：tool/agent.rs child_at_limit() 在 depth+1 >= limit 時移除子代理 Agent 工具，模型硬呼叫收未知工具錯誤而非中止行程；d331 測試驗證預設 3（第 1、2 層有 Agent、第 3 層無）、上限 1／2 行為正確。
+- 堆疊擴充：新增 deep_stack.rs，每次 poll 前以 stacker::maybe_grow 確認剩餘堆疊，保留不可改 tokio::spawn 的說明；Cargo.toml 工作區已加 stacker 0.1（[dependencies]）。
+- d166 巢狀模型測試改為驗證第二層實際執行且沿用模型；sa381_agent_files 新增 run_env 提供隔離環境變數。
+- docs/usage.md 補 D-331 版本說明，與實作一致。
+
+未發現可重現的缺陷、未達成驗收條件、資料遺失或安全問題；CI 必要規範未違反。
+
+備註：
+- slash_commands 與 agent.rs handle_slash_command 的 temp_agent 仍沿用舊樣式（Agent::new 後才替換 subagent_manager，Agent 工具綁定不更新），屬既存路徑、非 D-331 變更範圍，未因本 PR 退化。
+- parse_limit(Some("3")) 等於 DEFAULT_LIMIT 因預設本身為 3，斜等但通過，非缺陷。
