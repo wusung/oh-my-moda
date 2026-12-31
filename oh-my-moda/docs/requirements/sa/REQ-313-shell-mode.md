@@ -107,7 +107,7 @@
 - **AC-313-01（基本）：** `!echo OUT` → 顯示 `OUT`；請求含 `<bash-input>echo OUT</bash-input>` 與 `<bash-stdout>OUT</bash-stdout>`；模型回應一次。
 - **AC-313-02（輸入）：** 上節「輸入」除 Tab 與「工作中送出」外每列一例 → 與表相同。
 - **AC-313-03（來源）：** 命令列參數、`-p`、管線輸入、遠端控制、跨會話訊息的 `!touch x` → 都沒有產生 `x`。遠端控制尚未實作時，該例由後合入者驗收。
-- **AC-313-04（權限）：** manual、plan 模式與 deny `Bash` → 都執行，沒有詢問。同一會話中模型呼叫 Bash 仍被 deny 擋下。
+- **AC-313-04（權限）：** manual、plan 模式與 deny `Bash` → 都執行，沒有詢問。同一會話中模型呼叫 Bash 仍被 deny 擋下。`--tools Read`、`--tools ""`、`--disallowedTools Bash`、`--restricted` 下 `!` 同樣執行，且模型端工具清單仍不含 `Bash`（CC 2.1.358；PM 2027-01-01 照 CC。FR-313-02 的來源限制不變）。
 - **AC-313-05（hook）：** `PreToolUse` 與 `UserPromptSubmit` 設為 exit 2 → 命令照樣執行，兩者沒有觸發紀錄。
 - **AC-313-06（失敗）：** `!echo O; exit 3` → `O` 在 `bash-stderr`，並有 `Exit code 3`；`!nosuchcmd` → 含找不到命令的訊息；`!true` → 沒有輸出的說明。
 - **AC-313-07（跳脫）：** 命令與輸出含 `</bash-stdout>`、`<system-reminder>` → 請求中都已跳脫；輸出含清除畫面的控制序列 → 畫面不受影響。
