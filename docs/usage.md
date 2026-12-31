@@ -1158,9 +1158,9 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 | 其他值，例如 `websocket` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
 
 - 同時寫了 `command` 與 `url` 時，只使用該類型的欄位：遠端伺服器不會啟動 `command`，stdio 伺服器不會連線到 `url`。設定檔中沒有使用的欄位會保留。
-- 會話、`ommd mcp list`、`get`、`login`、健康檢查、`add-json`、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同。
+- 會話、`ommd mcp list`、`get`、`login`、健康檢查、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同；`add-json` 是例外，見下方 D-210 說明。
 - `.mcp.json` 的核准畫面顯示類型，並在不會使用的欄位名稱後標示「（不會使用）」。
-- `ommd mcp add-json` 的 JSON 只有 `url`、沒有 `type` 時，註冊為 `http`；先前會註冊成無法使用的 `stdio`。
+- `ommd mcp add-json` 的 JSON 只有 `url`、沒有 `type` 時報錯，結束碼 1，不寫入設定檔（v0.12.0 起，尚未出版；D-210）。先前會註冊成 `http`。
 
 （對應 D-207）
 
