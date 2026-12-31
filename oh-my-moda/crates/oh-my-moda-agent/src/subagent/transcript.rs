@@ -2,9 +2,57 @@
 
 use crate::agent::Agent;
 use crate::history::HistoryRecorder;
+use crate::tool::output_limit::store::create_own_dir;
+use std::path::Path;
+use uuid::Uuid;
 
 /// 給剛建立、還沒執行的子代理一個新的紀錄器。
-pub(crate) fn recorded(mut agent: Agent) -> Agent {
+///
+/// `parent` 是啟動者的紀錄檔：
+/// - 父檔案的上層目錄名稱是 `subagents`（子代理再啟動子代理）→ 同一個目錄；
+/// - 檔名以 `.messages.jsonl` 結尾（主會話紀錄檔）→ `<會話目錄>/<id>/subagents/agent-<子代理 uuid>.jsonl`；
+/// - 其他或 `None`（`--no-session-persistence`）→ `in_memory()`。
+///
+/// `<id>`（會話目錄）與 `subagents` 兩層目錄用 `create_own_dir` 建立（0700；
+/// 符號連結或屬於他人回錯誤）。任何錯誤降為 `in_memory()`，子代理照常執行。
+/// 紀錄檔以 `HistoryRecorder::open` 開啟，檔案 0600。
+pub(crate) fn recorded(mut agent: Agent, parent: Option<&Path>, id: &Uuid) -> Agent {
+    let path = match parent {
+        // 子代理再啟動子代理：與父檔案放在同一個 `subagents` 目錄。
+        Some(p) if p.parent().is_some_and(|d| d.file_name().is_some_and(|n| n == "subagents")) => {
+            Some(p.with_file_name(format!("agent-{}.jsonl", id)))
+        }
+        // 主會話紀錄檔：放在與主檔同一層的 `subagents` 目錄內。
+        Some(p) if p
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().ends_with(".messages.jsonl")) =>
+        {
+            p.parent().map(|d| d.join("subagents").join(format!("agent-{}.jsonl", id)))
+        }
+        _ => None,
+    };
+    let Some(path) = path else {
+        return in_memory(agent);
+    };
+    let subagents_dir = match path.parent() {
+        Some(d) => d,
+        None => return in_memory(agent),
+    };
+    let session_dir = match subagents_dir.parent() {
+        Some(d) => d,
+        None => return in_memory(agent),
+    };
+    if create_own_dir(session_dir).is_err() || create_own_dir(subagents_dir).is_err() {
+        return in_memory(agent);
+    }
+    agent.history_recorder = Some(HistoryRecorder::open(path, Vec::new()));
+    agent
+}
+
+fn in_memory(mut agent: Agent) -> Agent {
     agent.history_recorder = Some(HistoryRecorder::in_memory());
     agent
 }
+
+#[cfg(all(test, unix))]
+mod tests;

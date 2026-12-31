@@ -103,6 +103,11 @@ impl HistoryRecorder {
         self.file_ok.then(|| self.path.clone())
     }
 
+    /// 會話檔路徑的參考；不產生臨時值，適合直接傳給下游（REQ-310 FR-310-30）。
+    pub fn transcript_path_ref(&self) -> Option<&std::path::Path> {
+        self.file_ok.then(|| self.path.as_path())
+    }
+
     /// 有效壓縮的摘要與用量（統計用）。
     pub fn compaction_state(&self) -> CompactionState {
         self.compaction.lock().map(|g| g.clone()).unwrap_or_default()

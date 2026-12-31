@@ -99,7 +99,8 @@ impl Drop for ToolResults {
 }
 
 /// 建立目錄；已存在時必須是自己的目錄（不是連結），並收回他人的權限。
-fn create_own_dir(dir: &Path) -> io::Result<()> {
+/// 供子代理紀錄檔目錄建立使用（REQ-310 FR-310-30 第 10 點）。
+pub(crate) fn create_own_dir(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);

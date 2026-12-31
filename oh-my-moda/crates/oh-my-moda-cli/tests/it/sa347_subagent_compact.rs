@@ -4,8 +4,11 @@
 //! 每個「沒有發生」的斷言都與「會發生」的對照組用同一套 stub。
 
 use serde_json::{json, Value};
+use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -398,4 +401,119 @@ fn t7_instruction_scope_explorer_without_agents_mark() {
     for i in 1..4 {
         assert!(run.requests[i].to_string().contains("AGENTS-MARK"), "request {i} should contain AGENTS-MARK: {:?}", run.requests[i]);
     }
+}
+
+/// 子代理紀錄檔：壓縮後寫入子代理自己的檔案（第 16 點之 1）。
+/// `<id>/subagents/` 剛好 1 個檔案，含 SUB-GO、compact_boundary、SUB-SUMMARY、SUB-DONE，
+/// 不含 main question；檔案 0600、目錄 0700。
+#[test]
+fn t8_subagent_writes_own_transcript_file() {
+    crate::isolated::isolated!();
+    let env = Env::new();
+    let run = env.print("main question", &[], &[], script_ac310_23());
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    let sub = subagents_dir(&env);
+    let files: Vec<_> = fs::read_dir(&sub).unwrap().filter_map(|e| e.ok()).collect();
+    assert_eq!(files.len(), 1, "subagents 應剛好 1 個檔案：{files:?}");
+    let content = fs::read_to_string(files[0].path()).unwrap();
+    assert!(content.contains("SUB-GO"), "子代理對話應含 SUB-GO：{content}");
+    assert!(content.contains("compact_boundary"), "應寫入 compact_boundary：{content}");
+    assert!(content.contains("SUB-SUMMARY"), "應寫入 SUB-SUMMARY：{content}");
+    assert!(content.contains("SUB-DONE"), "應寫入 SUB-DONE：{content}");
+    assert!(!content.contains("main question"), "子代理檔不得含主問題：{content}");
+    #[cfg(unix)]
+    {
+        let mode = |p: &std::path::Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&sub), 0o700, "subagents 目錄應為 0700");
+        assert_eq!(mode(&files[0].path()), 0o600, "紀錄檔應為 0600");
+    }
+}
+
+/// -c 接續同一個會話：新的主請求不得帶入子代理的壓縮對話（第 16 點之 2）。
+#[test]
+fn t9_resume_does_not_leak_subagent_dialogue() {
+    crate::isolated::isolated!();
+    let env = Env::new();
+    let run1 = env.print("main question", &[], &[], script_ac310_23());
+    assert!(run1.out.status.success(), "stderr: {}", stderr(&run1));
+    let run2 = env.print("follow up", &["-c"], &[], vec![text("FOLLOW-DONE")]);
+    assert!(run2.out.status.success(), "stderr: {}", stderr(&run2));
+    assert_eq!(run2.requests.len(), 1, "續寫應只發一則主請求：{:?}", run2.requests.len());
+    let r = &run2.requests[0].to_string();
+    assert!(r.contains("follow up"), "續寫請求應含新訊息：{r}");
+    assert!(!r.contains("SUB-SUMMARY"), "續寫請求不得含子代理摘要：{r}");
+    assert!(!r.contains("SUB-GO"), "續寫請求不得含子代理提示詞：{r}");
+}
+
+/// 巢狀子代理：子代理再呼叫 Agent，兩個子代理共用同一個 subagents 目錄，
+/// 沒有第二層 subagents（第 16 點之 3）。
+#[test]
+fn t10_nested_subagent_same_subagents_dir() {
+    crate::isolated::isolated!();
+    let env = Env::new();
+    let script = vec![
+        agent_call("SUB1-GO", "general-purpose", 100),
+        agent_call("SUB2-GO", "general-purpose", 100),
+        text("SUB2-DONE"),
+        text("SUB1-DONE"),
+        text("MAIN-DONE"),
+    ];
+    let run = env.print("main question", &[], &[], script);
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    assert_eq!(
+        run.requests.len(),
+        5,
+        "主、子 1、子 2、子 1 接續、主：{:?}",
+        run.requests.len()
+    );
+    assert!(run.requests[0].to_string().contains("main question"));
+    assert!(run.requests[1].to_string().contains("SUB1-GO"));
+    assert!(run.requests[2].to_string().contains("SUB2-GO"));
+    assert!(run.requests[3].to_string().contains("SUB2-DONE"));
+    assert!(run.requests[4].to_string().contains("SUB1-DONE"));
+    let sub = subagents_dir(&env);
+    let files: Vec<_> = fs::read_dir(&sub).unwrap().filter_map(|e| e.ok()).collect();
+    assert_eq!(files.len(), 2, "巢狀子代理應產出 2 個紀錄檔：{files:?}");
+    for f in &files {
+        let name = f.file_name().to_string_lossy().into_owned();
+        assert!(name.starts_with("agent-") && name.ends_with(".jsonl"), "{name:?}");
+    }
+    assert!(!sub.join("subagents").exists(), "不得建立第二層 subagents");
+}
+
+/// --no-session-persistence：壓縮照常發生，會話目錄下不得有 agent-*.jsonl（第 16 點之 4）。
+#[test]
+fn t11_no_session_persistence_no_subagent_files() {
+    crate::isolated::isolated!();
+    let env = Env::new();
+    let run = env.print("main question", &["--no-session-persistence"], &[], script_ac310_23());
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    assert_eq!(run.requests.len(), 5, "無持久化也應壓縮並發 5 則請求：{:?}", run.requests.len());
+    assert_eq!(
+        count_agent_files(env.home.path()),
+        0,
+        "不得在會話目錄下寫入 agent-*.jsonl"
+    );
+}
+
+fn subagents_dir(env: &Env) -> std::path::PathBuf {
+    let record = messages_file(env.home.path()).expect("session record");
+    record.parent().expect("session dir").join("subagents")
+}
+
+fn count_agent_files(dir: &std::path::Path) -> u64 {
+    let mut count = 0u64;
+    if let Ok(entries) = fs::read_dir(dir) {
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                count += count_agent_files(&path);
+            } else if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                if name.starts_with("agent-") && name.ends_with(".jsonl") {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
 }
