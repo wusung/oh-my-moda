@@ -100,3 +100,14 @@ fn disallowed_mcp_server_removes_ses_tools() {
         r.stderr
     );
 }
+
+/// 未寫 `tools` ＋ `disallowedTools: Bash`：child 沒有 bash，仍有 read 與 mcp__ses__ping。
+#[test]
+fn empty_tools_with_disallowed_bash_keeps_read_and_ses() {
+    let r = run_zt("disallowedTools: Bash\n");
+    assert!(r.success, "stderr={}", r.stderr);
+    let names = tool_names(sub_request(&r));
+    assert!(!names.iter().any(|n| n == "bash"), "disallowedTools: Bash 時不應提供 bash；stderr={}", r.stderr);
+    assert!(names.iter().any(|n| n == "read"), "未寫 tools 時仍應提供 read；stderr={}", r.stderr);
+    assert!(sub_has_ping(sub_request(&r)), "未寫 tools 時仍應提供 mcp__ses__ping；stderr={}", r.stderr);
+}

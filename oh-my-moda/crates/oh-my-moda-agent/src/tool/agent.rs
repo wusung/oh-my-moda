@@ -6,6 +6,7 @@ use crate::tool::subagent_run::SubagentRunGuard;
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_model::traits::Model;
+use oh_my_moda_config::mcp_names::normalize;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
 use std::any::Any;
@@ -309,7 +310,7 @@ impl Tool for AgentTool {
                 }
                 // `mcp__<伺服器>` 代表該伺服器的全部工具（FR-332-23）：伺服器下有任何
                 // 工具即可用，`mcp__se` 不會符合 `mcp__ses__ping`（須接 `__`）。
-                mcp_names.iter().any(|m| m.starts_with(&format!("{}__", c)))
+                mcp_names.iter().any(|m| m.starts_with(&format!("{}__", normalize(&c))))
             };
             if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
                 return Err(format!(

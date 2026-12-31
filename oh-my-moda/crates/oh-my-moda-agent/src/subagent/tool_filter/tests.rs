@@ -180,6 +180,14 @@ fn mcp_server_prefix_requires_double_underscore() {
     assert!(!filter.allows("mcp__ses__ping"));
 }
 
+/// 伺服器名稱含非名稱字元（`.`），使用者寫 `mcp__my.server` 也要正規化後命中。
+#[test]
+fn mcp_server_name_with_dot_is_normalized() {
+    let filter = ToolFilter::new(Some(&["mcp__my.server".to_string()]), None);
+    assert!(filter.allows("mcp__my_server__ping"));
+    assert!(!filter.allows("mcp__other__ping"));
+}
+
 /// `disallowedTools: [mcp__ses]` 移除該伺服器的全部工具，保留其他伺服器與內建工具。
 #[test]
 fn disallowed_mcp_server_removes_only_that_server() {

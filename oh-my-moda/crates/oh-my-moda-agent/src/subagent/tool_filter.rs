@@ -6,6 +6,7 @@
 use crate::agent::Agent;
 use crate::tool::McpSession;
 use oh_my_moda_config::removed_tools::replace_fs;
+use oh_my_moda_config::mcp_names::normalize;
 use oh_my_moda_config::tool_names::{canonical, is_builtin};
 use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use std::collections::HashSet;
@@ -31,15 +32,15 @@ impl Names {
         for name in replace_fs(tools) {
             let c = canonical(&name);
             exact.insert(c.clone());
-            if let Some(rest) = c.strip_prefix("mcp__") {
-                servers.push(format!("{}__", rest));
+            if c.starts_with("mcp__") {
+                servers.push(format!("{}__", normalize(&c)));
             }
         }
         Self { exact, servers }
     }
 
-    /// 名稱是否被這張清單允許：`exact` 命中（canonical 比對），或工具名稱小寫
-    /// 以某 `mcp__<伺服器>__` 前綴開頭。
+    /// 名稱是否在這張清單內：`exact` 命中（canonical 比對），或工具名稱小寫
+    /// 以某 `mcp__<伺服器>__` 前綴開頭。（禁用清單也用此判斷。）
     fn contains(&self, tool: &str) -> bool {
         if self.exact.contains(&canonical(tool)) {
             return true;
