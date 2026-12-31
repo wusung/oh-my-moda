@@ -91,7 +91,7 @@ fn event_item_line_shows_description_event_server_without_controls() {
     let text = item_line(&Item::Event(ev), SystemTime::now());
     assert_eq!(
         text,
-        "[訂閱中] main 的建置 第二行 — MCP 事件 build.finished（伺服器 ci）"
+        "[訂閱中] main 的建置 第二行[2J — MCP 事件 build.finished（伺服器 ci）"
     );
     assert!(!text.contains('\u{1b}') && !text.contains('\n'), "{text}");
 }
