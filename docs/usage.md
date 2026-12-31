@@ -1481,8 +1481,8 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >           LEVEL: info
 >     - github
 >   ```
->   - 只在以 `Agent` 工具委派時啟動。以 `--agent` 作為主會話、`ommd agent-prompt`、`ommd subagent create` 都不啟動。
->   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。不提供 MCP 資源工具。
+>   - 以 `Agent` 工具委派時，在代理執行期間啟動。以 `--agent` 或設定 `agent` 作為主會話時，會話開始時啟動、結束時關閉。`ommd agent-prompt`、`ommd subagent create` 不啟動。
+>   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。以 `Agent` 工具委派時不提供 MCP 資源工具。
 >   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才啟動。使用者層的代理檔與 `--agents` 不需要。
 >   - `--strict-mcp-config` 擋下代理檔的伺服器，不影響 `--agents`；`--bare` 與 `deniedMcpServers`、`allowedMcpServers` 政策對兩者都有效。
 >   - 與主會話的伺服器同名時，使用主會話的，內嵌的不啟動。
