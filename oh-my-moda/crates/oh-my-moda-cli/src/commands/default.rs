@@ -565,6 +565,7 @@ async fn background_run(
     }
     let server_arc = Arc::new(server);
     tokio::spawn(IpcServer::serve(server_arc, evt_tx));
+    let _ = std::fs::write("/tmp/ommd_bg_debug_serve_spawned", "spawned");
 
     bg_ipc_arc.status("idle", None);
 
@@ -575,6 +576,7 @@ async fn background_run(
         if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
     };
     if let Some(prompt) = initial_prompt {
+        let _ = std::fs::write("/tmp/ommd_bg_debug_initial_prompt", &prompt);
         bg_ipc_arc.status("running", None);
         let result = agent.run(prompt, None).await;
         match result {
@@ -589,6 +591,7 @@ async fn background_run(
         }
         bg_ipc_arc.status("idle", None);
     }
+    let _ = std::fs::write("/tmp/ommd_bg_debug_after_initial", "done");
 
     // 循環：從 IPC 讀取 prompt，運行 agent，回合結束後回到 idle。
     loop {
@@ -598,7 +601,7 @@ async fn background_run(
                 Some(IpcMsg::Prompt { text }) => text,
                 Some(_) => continue,
                 None => {
-                    eprintln!("DEBUG background_run: IPC channel closed, exiting");
+                    let _ = std::fs::write("/tmp/ommd_bg_debug_loop_none", "none");
                     break;
                 }
             }
