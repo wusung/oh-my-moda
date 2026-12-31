@@ -71,6 +71,21 @@ fn classify<'a>(tool: &str, content: &'a str) -> Content<'a> {
     }
 }
 
+/// 工具輸入的這個欄位是否列在欄位表或主要內容欄位表（供核對各工具的 `input_schema`）。
+pub fn knows_field(tool: &str, field: &str) -> bool {
+    listed(FIELDS, tool, field) || listed(PRIMARY, tool, field)
+}
+
+/// 這條規則是否比對工具參數（含單一 MCP 工具的參數規則）；
+/// agent 定義的 `disallowedTools` 只有這類項目併入 `deny`。
+pub fn is_param_rule(rule: &str) -> bool {
+    let Some((tool, Some(content))) = parse_rule_parts(rule) else { return false };
+    if tool.starts_with("mcp__") {
+        return content.contains(':') && validate(rule).is_none();
+    }
+    matches!(classify(&tool, &content), Content::Field(..))
+}
+
 /// deny、ask 的這個內容是否不再依舊語法比對（命令樣式、路徑）。`欄位:*` 保留舊的前綴語意。
 pub(crate) fn replaces_content(tool: &str, content: &str) -> bool {
     matches!(classify(tool, content), Content::Field(_, v) | Content::Primary(_, v) if v != "*")

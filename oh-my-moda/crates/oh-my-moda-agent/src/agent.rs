@@ -528,9 +528,9 @@ impl Agent {
 
     /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
     pub(crate) fn build_exec_agent(&self, subagent_type: &str) -> Agent {
-        let settings = self.settings.as_ref().clone();
+        let settings = crate::subagent::param_deny::for_type(self.settings.clone(), &self.subagent_manager, subagent_type);
         let model = self.model.clone();
-        let mut exec_agent = Agent::new(model, Arc::new(settings));
+        let mut exec_agent = Agent::new(model, settings);
         exec_agent.plan_mode = self.plan_mode.clone(); // D-313：與父會話共用權限模式
         exec_agent.strip_plan_mode_tools(); exec_agent.claude_md.omit_memory(); // D-313：subagent 不得改變父會話的模式；SA-178：子代理不帶入 MEMORY.md
         exec_agent.share_subagent_types(&self.subagent_manager); // D-084：認得自訂類型
