@@ -11,7 +11,7 @@ mod api_timeout;
 
 pub use api_timeout::{API_TIMEOUT_ENV, ApiTimeout};
 
-use crate::error::{TransportError, TransportKind};
+use crate::error::{ResponseError, TransportError, TransportKind};
 use crate::tls::connection_hint;
 use reqwest::Client;
 use serde_json::Value;
@@ -116,7 +116,7 @@ impl ClientTimeouts {
         while let Some(chunk) = self.idle("response read from", host, response.chunk()).await? {
             body.extend_from_slice(&chunk);
         }
-        serde_json::from_slice(&body).map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))
+        serde_json::from_slice(&body).map_err(|e| anyhow::Error::new(ResponseError(format!("failed to parse response from {host}: {e}"))))
     }
 
     /// 送出請求到收到回應標頭之間的失敗：同 [`Self::describe`]，讀取逾時另記下設定值（D-110）。

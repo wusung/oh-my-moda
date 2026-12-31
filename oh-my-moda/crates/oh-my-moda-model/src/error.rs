@@ -218,6 +218,18 @@ pub enum TransportKind {
     Other,
 }
 
+/// 端點有回應但內容不可用（空回應、無法解析、缺停止原因、達輸出上限）。`Display` 即既有的錯誤訊息。
+#[derive(Debug)]
+pub struct ResponseError(pub String);
+
+impl std::fmt::Display for ResponseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ResponseError {}
+
 /// 傳輸層錯誤；`Display` 即既有的錯誤訊息。
 #[derive(Debug)]
 pub struct TransportError {

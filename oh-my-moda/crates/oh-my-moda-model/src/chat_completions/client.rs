@@ -10,7 +10,7 @@ use crate::anthropic::sse::SseAccumulator;
 use crate::anthropic::sse_end::is_interruption;
 use crate::chat_completions::protocol::Decoder;
 use crate::client_timeouts::ClientTimeouts;
-use crate::error::{endpoint_host, provider_http_error};
+use crate::error::{endpoint_host, provider_http_error, ResponseError};
 use crate::retry::{Attempt, AttemptError, Output, Retrier};
 use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, Model};
@@ -322,7 +322,7 @@ impl ChatCompletionsModel {
 
     /// JSON 本體：讀完後整份交給 `chat.feed` 再 `emit`。`{"error": …}` 會由
     /// `feed` 轉成錯誤事件。讀完而 `chat.is_complete()` 為 `false` 且沒有
-    /// 錯誤時，以一般 `anyhow!` 回「回應沒有 finish_reason」，不重試。
+    /// 錯誤時，以[`ResponseError`] 回「回應沒有 finish_reason」，不重試。
     async fn read_json(
         &self,
         response: reqwest::Response,
@@ -335,7 +335,7 @@ impl ChatCompletionsModel {
         let events = chat.feed(&value);
         self.emit(events, acc, sink)?;
         if !chat.is_complete() {
-            return Err(anyhow::anyhow!("回應沒有 finish_reason"));
+            return Err(anyhow::Error::new(ResponseError("回應沒有 finish_reason".to_string())));
         }
         Ok(())
     }
@@ -367,9 +367,9 @@ impl ChatCompletionsModel {
         max_tokens: u64,
     ) -> Result<Generation, anyhow::Error> {
         if max_tokens == 0 && chat.hit_length_limit() {
-            return Err(anyhow::anyhow!(
-                "the response stopped at the provider's output token limit (finish_reason=length); set OMMD_MAX_TOKENS or the model's limit.output"
-            ));
+            return Err(anyhow::Error::new(ResponseError(
+                "the response stopped at the provider's output token limit (finish_reason=length); set OMMD_MAX_TOKENS or the model's limit.output".to_string(),
+            )));
         }
         let mut generation = acc.finish(max_tokens)?;
         for value in chat.items() {

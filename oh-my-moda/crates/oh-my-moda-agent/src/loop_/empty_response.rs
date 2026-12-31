@@ -5,6 +5,7 @@
 //! 錯誤訊息帶 stop_reason 與 usage 供診斷（空回應不寫入 transcript，避免 resume 時送出空的
 //! assistant 文字區塊）。
 
+use oh_my_moda_model::error::ResponseError;
 use oh_my_moda_model::traits::Generation;
 
 /// 空回應的錯誤訊息開頭。
@@ -24,5 +25,5 @@ pub(crate) fn reject_empty(generation: Generation) -> Result<Generation, anyhow:
         ),
         None => "stop_reason=none".to_string(),
     };
-    Err(anyhow::anyhow!("{EMPTY_RESPONSE} ({detail})"))
+    Err(anyhow::Error::new(ResponseError(format!("{EMPTY_RESPONSE} ({detail})"))))
 }
