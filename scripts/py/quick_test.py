@@ -9,10 +9,12 @@ swe 在任務 worktree 內執行（只操作目前 worktree 的分支；用 GitH
 結果只供開發參考；合併判定仍以 PR 的 CI 為準。
 推的是暫存分支 pr/quick-<分支小寫>（不開 PR、不觸發 review／CI），結束後刪除；分支已有 OPEN PR 也能用。
 執行時間可能超過 Bash 工具預設的 2 分鐘：用 run_in_background 或 timeout 600000。
-環境：QUICK_WAIT（等結果的秒數上限，預設 1800）、QUICK_POLL（查詢間隔秒數，預設 10）。
-最後一行：QUICK PASS <url> | QUICK PASS local <commit>[＋未 commit 改動] | QUICK FAIL <原因、url 或 local …>（exit 0／1）
+環境：QUICK_WAIT（等結果的秒數上限，預設 1800）、QUICK_POLL（查詢間隔秒數，預設 40；Actions API 另有每小時額度，勿調低）。
+GitHub 限流時等到重置後再查；重置時間超過 QUICK_WAIT → QUICK LIMIT（exit 75，不是程式失敗）。
+最後一行：QUICK PASS <url> | QUICK PASS local <commit>[＋未 commit 改動] | QUICK FAIL <原因、url 或 local …>（exit 0／1）｜QUICK LIMIT <原因>（exit 75）
 """
 import argparse
+import json
 import os
 import re
 import secrets
@@ -31,6 +33,13 @@ KEEP_RE = re.compile(r"error(\[E\d+\])?:|^\s*-->|panicked|FAILED|failures:|test 
 
 class Fail(Exception):
     pass
+
+
+class Limited(Exception):
+    """GitHub API 限流，且等不到重置。"""
+
+
+LIMIT_RE = re.compile(r"rate limit", re.I)
 
 
 NO_SLOT = 75   # cargo-limit.sh CARGO_LIMIT_NOWAIT：名額已滿
@@ -96,30 +105,75 @@ def cleanup(ctx, tmp, sha):
     L.run(["git", "-C", str(ctx.root), "update-ref", "-d", f"refs/heads/{tmp}", sha], timeout=30)
 
 
-def dispatch(ctx, fields):
+def api(ctx, path):
+    """gh api -i → (JSON 或 None, 限流重置 epoch 或 None)。Actions 的額度不出現在 `gh api rate_limit`，只能讀回應標頭。"""
+    # path 內的 {owner}／{repo} 由 gh api 依 cwd 的 repo 代換（`gh api --help` 的 Placeholder values），不是漏掉的 f-string 變數。
+    _, o, e = L.run(["gh", "api", "-i", path], timeout=60, cwd=str(ctx.root))
+    head, _, body = o.replace("\r\n", "\n").partition("\n\n")
+    status = (head.split() + ["", ""])[1]
+    if status in ("403", "429") and LIMIT_RE.search(body + e):
+        h = {k.strip().lower(): v.strip() for k, _, v in (x.partition(":") for x in head.splitlines()[1:])}
+        if h.get("retry-after", "").isdigit():
+            return None, time.time() + int(h["retry-after"])
+        reset = h.get("x-ratelimit-reset", "")
+        # 次級限流時主額度未用完、reset 不代表解除時間 → 固定退 60 秒
+        return None, int(reset) if h.get("x-ratelimit-remaining") == "0" and reset.isdigit() else time.time() + 60
+    if status != "200":
+        return None, None
+    try:
+        return json.loads(body), None
+    except ValueError:
+        return None, None
+
+
+def back_off(reset, end):
+    """限流：等到重置；超過期限 → Limited。"""
+    wait_s = max(reset - time.time(), 0) + 1
+    if time.time() + wait_s > end:
+        raise Limited(f"GitHub API 限流（非程式失敗），約 {int(wait_s)} 秒後重置，超過等待上限；重置後重跑")
+    print(f"GitHub API 限流，等 {int(wait_s)} 秒", flush=True)
+    time.sleep(wait_s)
+
+
+def gh_retry(ctx, cmd, end, timeout=60):
+    """gh 子命令（拿不到回應標頭）：限流 → 查重置時間、等待後重試。"""
+    while True:
+        rc, o, e = L.run(cmd, timeout=timeout, cwd=str(ctx.root))
+        if not rc or not LIMIT_RE.search(e):
+            return rc, o, e
+        back_off(api(ctx, "repos/{owner}/{repo}/actions/runs?per_page=1")[1] or time.time() + 60, end)
+
+
+def dispatch(ctx, fields, end):
     cmd = ["gh", "workflow", "run", WF, "--ref", "main"]
     for k, v in fields.items():
         cmd += ["-f", f"{k}={v}"]
-    rc, o, e = L.run(cmd, cwd=str(ctx.root))
+    rc, o, e = gh_retry(ctx, cmd, end)
     if rc:
         raise Fail(f"觸發 workflow 失敗：{L.safe_text(e or o, 200)}")
 
 
-def wait(ctx, nonce, limit, poll):
-    """→ (run id, url, conclusion)；逾時 → Fail。查詢失敗視為暫時狀況，下一輪再查。"""
-    end, run = time.time() + limit, None
+def wait(ctx, nonce, limit, end, poll):
+    """→ (run id, url, conclusion)；逾時 → Fail。查詢失敗視為暫時狀況，下一輪再查。找到 run 之後只查該 run。"""
+    run = None
     while time.time() < end:
-        runs = L.run_json(["gh", "run", "list", "--workflow", WF, "--limit", "30", "--json", "databaseId,displayTitle,status,conclusion,url"],
-                          cwd=str(ctx.root))
-        run = next((r for r in runs or [] if r.get("displayTitle") == f"quick-test {nonce}"), run)
+        if run:
+            got, reset = api(ctx, f"repos/{{owner}}/{{repo}}/actions/runs/{run['id']}")
+            run = got or run
+        else:
+            got, reset = api(ctx, f"repos/{{owner}}/{{repo}}/actions/workflows/{WF}/runs?event=workflow_dispatch&per_page=30")
+            run = next((r for r in (got or {}).get("workflow_runs", []) if r.get("display_title") == f"quick-test {nonce}"), None)
+        if reset:
+            back_off(reset, end)
+            continue
         if run and run.get("status") == "completed":
-            return run["databaseId"], run["url"], run.get("conclusion")
+            return run["id"], run["html_url"], run.get("conclusion")
         time.sleep(poll)
-    raise Fail(f"等待逾時 {limit} 秒（{'狀態 ' + str(run.get('status')) + ' ' + run['url'] if run else '找不到 run'}）")
+    raise Fail(f"等待逾時 {limit} 秒（{'狀態 ' + str(run.get('status')) + ' ' + run['html_url'] if run else '找不到 run'}）")
 
 
-def summary(ctx, rid, ok):
-    rc, o, _ = L.run(["gh", "run", "view", str(rid), "--log"], timeout=180, cwd=str(ctx.root))
+def summary(ctx, rid, ok, end):
+    rc, o, _ = gh_retry(ctx, ["gh", "run", "view", str(rid), "--log"], end, timeout=180)
     if rc:
         return ["（取 log 失敗，請看網址）"]
     rows = [re.sub(r"^\S+Z ", "", x.split("\t")[-1]) for x in o.splitlines()]
@@ -146,10 +200,12 @@ def go(ctx, a, cwd):
 
 def check(ctx, a, branch, sha):
     nonce = secrets.token_hex(6)
+    limit = int(os.environ.get("QUICK_WAIT") or 1800)
+    end = time.time() + limit
     dispatch(ctx, {"sha": sha, "branch": branch, "mode": a.mode, "package": a.package, "target": "lib" if a.lib else "it",
-                   "filter": a.filter, "nonce": nonce})
-    rid, url, concl = wait(ctx, nonce, int(os.environ.get("QUICK_WAIT") or 1800), float(os.environ.get("QUICK_POLL") or 10))
-    rows = summary(ctx, rid, concl == "success")
+                   "filter": a.filter, "nonce": nonce}, end)
+    rid, url, concl = wait(ctx, nonce, limit, end, float(os.environ.get("QUICK_POLL") or 40))
+    rows = summary(ctx, rid, concl == "success", end)
     print("\n".join(rows))
     if concl != "success":
         raise Fail(f"{concl} {url}")
@@ -171,6 +227,9 @@ def main(argv):
     except (Fail, ValueError, OSError) as e:
         print(f"QUICK FAIL {e}")
         return 1
+    except Limited as e:
+        print(f"QUICK LIMIT {e}")
+        return 75
     return 0
 
 

@@ -44,3 +44,32 @@
 - 使用說明（`docs/usage.md`）與 `docs/notes/swe/D-390.md` 在本 commit。
 - 為傳環境變數與 stdin，在測試共用檔加了 `Sandbox::piped_with` 與 `Reply::cut_stream`。
 - 尚未做：Commit 3（驗收腳本 `D-107.sh`、`D-048.sh`）。
+
+### swe-20262788：Commit 3 `28c45f404`，請 lead 審查（2027-01-01）
+
+- `D-107.sh`、`D-048.sh`：以 `ommd doctor` 的 `Commit:` 與 `merge-base --is-ancestor 1bb91b53e` 判斷；部署版含該 commit 才要求 `success`，否則新舊都接受。`is_error: true` 與結束碼 1 照查（`D-048.sh` 的 json／stream-json 原本沒查結束碼，已補）。
+- 前提：PR 以 merge commit 合入。若改用 squash，hash 不在 main，腳本會一直接受新舊兩種，不會誤判 FAIL。
+- 只做了 `bash -n`；兩支腳本沒有對部署版實跑。
+
+### Lead 審查 `1bb91b53e`、`28c45f404`（Commit 2、3，2027-01-01）：通過，放行
+
+- 只看錯誤型別，並有「端點訊息含 `maximum iterations`」與「收尾請求失敗仍為超限」的反例；互動畫面不變也有測試。
+- 驗收腳本依部署版 commit 判斷，採用；本 repo 以 merge commit 合入，前提成立。
+- 請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d390/run.sh > /tmp/lead-fix2/390.out 2>&1`，執行期間不要動這個 worktree，有 FAIL 才回報。
+- 接著做 SA-203 的第 3 個 commit（含 D-379）。
+
+### Lead（2027-01-01）：放行腳本停在 check，原因是執行被取消
+
+run 53002767537 的結果是 `cancelled`，不是編譯錯誤。同一分支同時有兩個 GitHub 測試會互相取消；你先前啟動的 `cli d390_`、`agent --lib api_error` 若還在跑，請先以 TaskStop 停掉（放行腳本已包含這些測試），再重跑同一個指令。
+
+### swe-20262788：放行腳本已重跑（2027-01-01）
+
+- 已以 TaskStop 停掉單獨啟動的 `cli d390_`、`agent --lib api_error`；放行腳本重跑中。有 FAIL 才再回報。
+
+### swe-20262788：更正 module lint 的回報（2027-01-01）
+
+- Commit 1～3 回報的 `MODULE-LINT OK` 跑的是主 tree 的腳本，掃的是主 tree。已改用 `<wt>/scripts/py/module_lint.py` 重跑目前 HEAD：`MODULE-LINT OK 1668`。
+
+### swe-20262788：放行腳本完成
+
+`TASKPR OPEN #1138 https://github.com/wusung/oh-my-moda/pull/1138 7c72d95d9dadeaea9ae22a9254de53efeb3111ab`／`D390 DONE`

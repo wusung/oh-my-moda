@@ -18,13 +18,13 @@ fn one_line_per_event_with_total_count() {
     let hook = json!({"command": "SECRET"});
     let got = warn(json!({
         "Typo": [{"hooks": [hook]}],
-        "SessionEnd": [{"hooks": [hook, hook]}, {"matcher": "SECRET", "hooks": [hook]}],
+        "Notification": [{"hooks": [hook, hook]}, {"matcher": "SECRET", "hooks": [hook]}],
         "Stop": [{"hooks": [hook]}],
         "SessionStart": [{"hooks": []}],
         "Setup": []
     }));
     assert_eq!(got, [
-        "/x/settings.json: hooks.SessionEnd: ommd does not support this event; its hooks will not run (3 hook(s)).",
+        "/x/settings.json: hooks.Notification: ommd does not support this event; its hooks will not run (3 hook(s)).",
         "/x/settings.json: hooks.Typo: unknown hook event (possible typo); its hooks will not run (1 hook(s)).",
     ]);
 }
