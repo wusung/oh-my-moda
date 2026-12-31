@@ -23,7 +23,7 @@ Claude Code 2.1.331（2026-11-23）changelog，Added 節，逐字原文：
 - FR-135-01：`ommd plugin install <plugin>` 安裝外掛時，若其 manifest 含 `optionalDependencies`，系統必須一併安裝所列的每個外掛（來源解析沿用既有 `plugin@marketplace`／市場解析路徑）。
 - FR-135-02：被 `optionalDependencies` 帶入的外掛必須被記錄為「由依賴帶入」（區別於頂層手動安裝），供 `list` 顯示與 `prune` 決策使用。
 - FR-135-03：`ommd plugin disable <dep>`／`ommd plugin uninstall <dep>` 必須能對帶入的外掛個別生效，且不影響列出它的主外掛的啟用狀態。
-- FR-135-04：manifest 中 `optionalDependencies` 格式錯誤時，`ommd plugin validate` 與 `ommd plugin install` 都必須以非零退出碼結束並指出欄位位置；不得靜默忽略。
+- FR-135-04（PM 2027-01-01 改，照 CC 實測）：`optionalDependencies` 整欄給字串時忽略該欄，`ommd plugin install` 照常安裝主外掛、結束碼 0；忽略提示沿用 SA-148。`validate` 語意與非字串／物件元素的行為待 sa 實測。
 - FR-135-05：optionalDependency 無法安裝時，在開放問題裁決前，系統必須明確回報每個未能安裝的項目（含原因），不得靜默略過、也不得假裝成功。
 - FR-135-06：`ommd plugin list` 必須能區分頂層安裝與由 `optionalDependencies` 自動帶入的外掛（例如以欄位或標註呈現來源）。
 
@@ -37,8 +37,8 @@ Claude Code 2.1.331（2026-11-23）changelog，Added 節，逐字原文：
 - AC-135-02：`ommd plugin disable B` 後 B 為 disabled、A 維持 enabled；`ommd plugin enable B` 可復原 B。
 - AC-135-03：`ommd plugin uninstall B` 成功且 A 不受影響；再次 `ommd plugin list` 不再列出 B。
 - AC-135-04：optionalDependencies 指向不存在的外掛時，`ommd plugin install A` 的輸出明確列出未能安裝的項目與原因；退出碼行為依開放問題裁決前的暫行語意（不得靜默成功）。
-- AC-135-05：含語法錯誤 `optionalDependencies` 的 manifest，`ommd plugin validate` 與 `ommd plugin install` 皆以非零退出碼結束，且錯誤訊息指出欄位位置。
-- AC-135-06：安裝後 A 與 B 的依賴關係可由 `ommd plugin list --json`（或等效機器可解析輸出）查得。
+- AC-135-05：`optionalDependencies` 整欄為字串的 manifest，`ommd plugin install` 結束碼 0、主外掛安裝成功、不帶入任何相依。
+- AC-135-06：安裝後 B 由依賴帶入的關係可由 `ommd plugin list` 查得。`--json` 輸出不在本項，屬 SA-446。
 
 # 開放問題（待確認，不自行決定）
 - `optionalDependencies` 的欄位型別與語法：字串、物件或陣列？是否支援版本範圍、`name@marketplace`、`owner/repo`？
