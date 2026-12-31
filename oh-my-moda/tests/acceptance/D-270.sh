@@ -11,10 +11,11 @@ trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
-export HOME="$SB/D-270-home"; W="$SB/D-270-w"
-rm -rf "$HOME" "$W"; mkdir -p "$HOME/.ommd" "$W/proj" "$W/out"
+W=$(mktemp -d "$SB/D-270-w.XXXXXX") || exit 2; export HOME="$W/home"
+mkdir -p "$HOME/.ommd" "$W/proj" "$W/out"
 export GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
 BINP=$(command -v "$BIN") || { echo "FAIL 0 找不到執行檔 $BIN"; exit 1; }
+echo "受測執行檔：$BINP；$(timeout 30 "$BINP" --version </dev/null 2>&1 | head -1)"
 printf 'L1\n' > "$W/proj/a.rs"; printf 'TOPSECRET\n' > "$W/out/OUTNAME"
 printf '{"sandbox":{"enabled":false,"failIfUnavailable":false}}' > "$HOME/.ommd/settings.json"
 cd "$W/proj" && git init -q . 2>/dev/null
@@ -56,7 +57,6 @@ srv=ThreadingHTTPServer(("127.0.0.1",0),H)
 open(os.path.join(W,"port"),"w").write(str(srv.server_address[1]))
 srv.serve_forever()
 PY
-rm -f "$W/port"
 python3 -I "$W/stub.py" "$W" > "$W/stub.log" 2>&1 &
 QA_PIDS+=($!)
 STUB=$!

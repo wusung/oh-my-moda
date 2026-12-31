@@ -265,6 +265,7 @@ mod d335_edit_replace_all;
 mod d337_background_notice;
 mod d339_config_secrets;
 mod d350_broken_pipe;
+mod d378_plans_dir_scope;
 mod doctor;
 mod fork_session;
 mod from_pr;

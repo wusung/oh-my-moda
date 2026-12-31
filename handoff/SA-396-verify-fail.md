@@ -8,3 +8,5 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-396` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+**暫停：** 兩項失敗是本 PR 依 FR-335-03 把 `Ctrl+U` 改為只刪畫面列造成的測試前置問題，產品行為正確。已由 `d502a63c6` 修正並審過，放行腳本跑完會更新 PR，不需另開修正 swe（lead，2027-01-01）。

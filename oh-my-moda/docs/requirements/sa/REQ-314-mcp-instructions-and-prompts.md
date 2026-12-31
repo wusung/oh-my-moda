@@ -91,6 +91,7 @@ The following MCP servers have provided instructions for how to use their tools 
 | 未核准的 `.mcp.json`（`-p`） | 照常啟動並執行；`disabledMcpjsonServers` 列出者不啟動 | 依 REQ-293／295 |
 
 - **PM 裁決（2027-01-01）：** 上表「ommd 採用」欄照准。prompt 內容的控制字元：送給模型照 CC 原樣，**顯示在終端機時必須跳脫**（依 lead 建議）；FR-314-03 的「移除控制字元」只適用使用說明。比 CC 嚴的理由：跳脫標記（伺服器內容不可信，防冒充系統訊息）；內容大小沿用 MCP 工具結果的既有上限（防單一 prompt 塞滿對話）；同名衝突兩者都不提供並警告（防一個伺服器靜默頂替另一個）。自訂命令 `commands/mcp__<伺服器>__<prompt>.md` 照 CC 優先於 MCP。逾時照 CC 固定 60 秒。
+- **PM 裁決（2027-01-01，SA-352）：** prompt 內容超過上限時報錯、不呼叫模型，訊息含實際大小、上限與 `MAX_MCP_OUTPUT_TOKENS`；不採存檔加摘錄（理由：prompt 是指示，只送摘錄會讓模型照殘缺指示執行）。FR-314-08 選單顯示移到 SA-356。
 
 未測：HTTP 傳輸、遠端控制、子代理與背景來源。
 
@@ -158,3 +159,19 @@ The following MCP servers have provided instructions for how to use their tools 
 
 # 建議里程碑
 v0.12.0；批次 1 改動小，可提前。
+
+## CC 2.1.358 實測：`SA-352` 派工單待問項（sa 2027-01-01，`docs/architecture/SA-352-q/`）
+
+| 項目 | 結果 |
+|---|---|
+| 缺選填參數 | 不放進 `prompts/get` 的 `arguments`；全缺時送 `{}`。`""` 照送空字串 |
+| prompt 無參數定義卻給了文字 | `arguments: {}` |
+| 逾時 | 60.1 秒後送 `notifications/cancelled`（`requestId`、`reason: SdkError: Request timed out`） |
+| 互動 `Esc`、`Ctrl+C` | 畫面回到輸入框、沒有模型請求；其後 5 秒內伺服器**未收到**取消通知 |
+| `-p` 不存在的斜線命令（含 `/mcp__…`） | 原文照送，前面另附下列 `system-reminder` |
+| remote control 來源 | 未實測（離線探針無法建立） |
+
+提醒文字（命令名與清單依會話而異）：
+
+> The user's message starts with the slash command /X, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /…, and N more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+

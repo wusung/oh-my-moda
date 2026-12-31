@@ -84,3 +84,25 @@
 | SA-010、SA-191、D-202、D-177 | 讀碼：未設 `SessionEnd` hook 時行為不變；新事件的分層限制併入序 2 驗 |
 
 **未確認：** D-201 改用 `Notification` 後能否全過；`/teleport` 切換的 `reason` 讀碼為 `resume`，未實測。
+
+#### 部署版換為 `9004fe5a0` 的增補
+
+`fe8bb5a39..9004fe5a0` 的產品碼只有 PR #1117。上述七組變更仍未部署。
+
+| 序 | ID | 安全／優先度 | 為何要驗 | 腳本 | 注意 |
+|---|---|---|---|---|---|
+| **排在最前** | SA-063（In Progress） | 安全（資料遺失：`uninstall ..` 曾清空 `~/.claude`）／Highest | 新部署（install、state、uninstall） | 有 `tests/acceptance/SA-063.sh`（`31aab5b7b`、批 3 改過第 5 段）；另有 `docs/acceptance/SA-063.md` | 第 5 段（`:105`）與 `uninstall ..` 的驗收必須執行 `plugin uninstall`：**只能在全新沙盒＋假 HOME**，事先放置哨兵檔確認沒有被刪。限制該指令的交接單需先由 lead 放行 |
+
+第 5 段改寫後尚未實跑過；`uninstall ..` 是否已有檢查項，本次未核對。
+
+#### 部署版再換為 `1414866d1` 的增補
+
+`9004fe5a0..1414866d1` 的產品碼只有 PR #1116。上述七組變更仍未部署。
+
+| 序 | ID | 安全／優先度 | 為何要驗 | 腳本 | 注意 |
+|---|---|---|---|---|---|
+| 排在 SA-063 之後 | D-275（In Progress，PR #1116 合入 main） | 安全（worktree 寫入隔離：Bash 與 git）／Medium | 新部署 | **沒有** `tests/acceptance/D-275.sh`，也沒有 `docs/acceptance/D-275.md`，需 qa 撰寫 | 整合測試 `tests/it/d275_worktree_bash_isolation.rs` 只能當參考，不取代對部署版的實測 |
+
+### Lead（2027-01-01）：SA-063 第 5 段不在本機執行
+
+不放行在本機執行 `ommd plugin uninstall`，假 HOME 也一樣；這項限制是為了避免資料遺失。qa 照順序驗收 SA-063 的其他各段，第 5 段改以 GitHub 上含 PR #1117 的 main 測試結果為證：列出 `sa063_` 各項名稱、結果與 run 連結，並註明是自動測試，不是部署版實測。是否足以判定由 pm 決定。

@@ -86,7 +86,7 @@ Do NOT Read or tail this file via the shell tool — it is the full subagent JSO
 - FR-407-13（詢問時機與通知 hook）：背景子代理的權限詢問在發生時立即顯示，即使主回合的工具仍在執行；回答不影響主工具。通知回合執行 `UserPromptSubmit`（REQ-406 FR-406-12）。
 - FR-407-14（詢問中的按鍵；CC 2.1.358 實測）：背景子代理的詢問顯示時，`Esc`、選 `No` 只拒絕該次呼叫（子代理收到 `The user declined it` 並繼續；主回合正在執行的工具不中斷）；**單按一次 `Ctrl+C` 無任何效果**（詢問仍在、不拒絕、不中斷主回合、不退出）；連按兩次（間隔 0.3 秒）等同拒絕，程式不退出。
 - FR-407-15（多個詢問的順序）：依提出先後顯示，不分主對話或背景子代理；後到者排隊、不搶走顯示中的詢問，有兩個以上時標 `1 of 2`。
-- FR-407-16（詢問中切換模式）：選項 `Yes, and switch to auto mode` 核准該次呼叫並把**整個會話（含主對話）**切為 auto；選一般 `Yes` 不改模式。詢問中 `Shift+Tab` 不切模式（第 1 項改為 `Yes, and tell Claude what to do next`）。主對話的 Bash 詢問相同（SA-441 實測，CC 2.1.358）：游標在第 1 項時 `Shift+Tab` 與 `Tab` 等效，輸入文字後按 `Enter` → 命令執行，文字在 tool_result 之後以使用者訊息送出；游標在第 2 項時 `Shift+Tab` 無作用。檔案編輯詢問不同：`Shift+Tab` 直接選「切換 accept edits」。
+- FR-407-16（詢問中切換模式）：選項 `Yes, and switch to auto mode` 核准該次呼叫並把**整個會話（含主對話）**切為 auto；選一般 `Yes` 不改模式。詢問中 `Shift+Tab` 不切模式（第 1 項改為 `Yes, and tell Claude what to do next`）。主對話的 Bash 詢問相同（SA-441 實測，CC 2.1.358）：游標在第 1 項時 `Shift+Tab` 與 `Tab` 等效，輸入文字後按 `Enter` → 命令執行，文字在 tool_result 之後以使用者訊息送出；游標在第 2、3 項時 `Shift+Tab` 無作用；游標在 `No` 時與 `Tab` 等效，變為 `No, and tell Claude what to do differently`，輸入後 `Enter` → 命令不執行、文字送給模型（PM 2027-01-01，照 CC；背景子代理相同）。檔案編輯詢問不同：`Shift+Tab` 直接選「切換 accept edits」。**PM 2027-01-01（D-443）：游標在 `No` 時例外，任何詢問按 `Shift+Tab` 都不得核准或切模式（CC 2.1.358 會核准寫檔，ommd 刻意不同）。安全理由：游標停在拒絕，且 `Bash` 詢問的同一按鍵是「附加拒絕說明」，使用者容易誤按而核准寫檔。游標在其他項照 CC。**
   - **PM 裁決（2027-01-01）：** 照 CC 立即顯示，取代 SA-420 合併設計第 8 節第 5 項的預設（工具結束後）；PR 5 的逐檔設計依此寫。
 
 # 驗收條件
@@ -155,3 +155,45 @@ stub 子代理延遲 8 秒。
 | 會話 | 兩種失敗都不中止，`rc=0` |
 
 核准工具不出現在主會話與子代理的工具清單。未測：巢狀子代理、未設 `MCP_TOOL_TIMEOUT` 時的逾時長度、背景子代理的逾時與中斷。
+
+**PM 裁決（2027-01-01，D-440）：照 CC。** 核准工具只收 `tool_name`、`input`、`tool_use_id`，不加子代理識別欄位；逾時或伺服器中斷時命令不執行、該呼叫回錯誤、會話不中止。
+
+## CC 2.1.358 實測：`Bash` 詢問的 `Shift+Tab`（sa 2027-01-01，`docs/architecture/SA-441/`）
+
+四個選項：`Yes`／`always allow access…` 或 `don’t ask again…`／`switch to auto mode`／`No`。
+
+| 游標位置 | 主會話與背景子代理 |
+|---|---|
+| `Yes` | 變成 `Yes, and tell Claude what to do next`（與 `Tab` 同）；打字後 Enter → 命令執行、文字送出 |
+| 第 2、3 項 | 無作用 |
+| `No` | 變成 `No, and tell Claude what to do differently`；打字後 Enter → 命令不執行（`Not run · rejected`） |
+
+「Bash 詢問同時有 accept edits 項」未能重現：`mkdir`、`echo x > f`、`python3 -c` 的詢問框都沒有該選項。
+
+**與現行敘述的差異（請 pm 裁決）：** 「非第 1 項無作用」不含 `No`；`No` 上的 `Shift+Tab` 有作用。
+
+## CC 2.1.358 實測：核准工具在請求中的可見性（sa 2027-01-01，D-440，`docs/architecture/D-351/`）
+
+| 條件 | 主會話與子代理請求的 `tools` |
+|---|---|
+| 帶 `--permission-prompt-tool` | 沒有該核准工具 |
+| 不帶旗標、`ENABLE_TOOL_SEARCH=false`（對照） | 有 |
+
+不帶旗標且工具搜尋開啟（預設）時，MCP 工具延後載入，清單中本來就沒有，不能作對照。
+
+## CC 2.1.358 實測：各類詢問的 `Shift+Tab`（sa 2027-01-01，D-443，`docs/architecture/D-443/`）
+
+互動 PTY、`default` 模式。游標移到指定項目後按 `Shift+Tab`。
+
+| 詢問 | 游標在 `Yes` | 游標在中間項 | 游標在 `No` |
+|---|---|---|---|
+| `Write`、`Edit` | 核准、寫檔、切 accept edits | 同左 | **同左（會寫檔）** |
+| cwd 外 `Read` | 核准並讀取 | 同左 | **同左（會讀取）** |
+| `Bash` | 開啟附加說明（核准） | 無作用 | 開啟附加說明（拒絕） |
+| MCP 工具 | 開啟附加說明（核准） | 無作用 | 開啟附加說明（拒絕） |
+| `WebFetch` | 無作用 | 無作用 | 無作用 |
+
+- `Bash`、MCP 的 `No` 開啟附加說明後：空白 `Enter` → 拒絕，不送出後續請求；輸入文字 → 拒絕，文字隨拒絕送給模型。
+- 「無作用」的列其後按 `Enter` 執行游標所在項目。
+- FR-407-16「檔案編輯詢問 `Shift+Tab` 直接選切換 accept edits」不分游標位置，與本表一致。ommd 在 `No` 上的例外見 FR-407-16（PM 2027-01-01：不核准、不切模式，含 `Read`）。
+

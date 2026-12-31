@@ -62,3 +62,12 @@ D-375 已把既有檔案的寫入改為 `file_update::in_place::overwrite`，本
 4. D-435（`purge` 改名寫 `~/.claude.json`）預期由 D-375 解掉，合入後請 pm 驗收。
 
 ## Reply
+
+### Lead 定案（2027-01-01）
+
+1. 鎖衝突退回 D-375 修，修法見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-375-lead.md` 最後一節。本單刪除做法 1；測試表第 1 列保留為回歸測試。
+2. `--fix` 含受保護路徑時整份拒絕並列出檔名。
+3. `token.json` 登出納入。
+4. D-435 於 D-375 合入後由 lead 請 pm 安排驗收。
+
+由 swe-20262792 在 D-375 修好後接著做，分支從 D-375 分支疊加。

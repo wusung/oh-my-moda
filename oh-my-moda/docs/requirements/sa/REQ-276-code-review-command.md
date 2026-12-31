@@ -68,7 +68,7 @@
 ## 功能需求 (FR)
 - FR-276-01：系統必須在互動模式註冊 `/code-review` 斜線命令，`/review` 為其別名；分派不得落入 `Unknown command`。
 - FR-276-02：語法為 `/code-review [<level>] [<target>] [flags]`；`<level>` 為 `low|medium|high|xhigh|max`。未給 level 時沿用本會話上次輸入的 level，首次預設 `medium`。
-- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。
+- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。 **`--comment` 不改審查範圍（PM 2027-01-01，照 CC；不採「只審已提交」）：** 落在 PR diff 之外、無法發 inline comment 的 finding 印在終端並註明未發布。有未提交改動的檔案，其 finding 可一律印終端不發布（避免行號貼錯）。 **完全乾淨或只有未追蹤檔（PM 2027-01-01，照 CC，仍送出請求）：** 程式不把未追蹤檔內容放進提示；畫面告知未追蹤檔數量與「未納入，可先 `git add`」；沒有可審查的改動時不得顯示 `Code review found no issues.`。路徑 target 納入未提交的已追蹤改動。diff 由 ommd 自行擷取，截斷時須告知未審到的檔案。沒有任何 commit、找不到預設分支時維持現行錯誤（與 CC 的已知差異，D-441 不處理）。
 - FR-276-04：target 必須支援：
   - PR／MR 編號或 URL（`123`、`#123`、PR URL）：以 `gh pr diff`（GitLab 用 `glab mr diff`）讀取；讀取被拒或失敗時明確報錯並停止，不得改審 checked-out 分支。
   - 分支名：審查該分支相對預設分支的已提交變更；分支未 checkout 時不得對每次讀檔都要求權限。
@@ -82,7 +82,7 @@
   - 不得以原始 JSON 結尾。
 - FR-276-06：level 為 `low`～`xhigh` 時，預設隱藏 `Nit` 與 `Pre-existing` findings，`--include-nits`、`--include-pre-existing` 分別顯示；level 為 `max` 時預設全部顯示（對齊 CC「at every level but max」）。此規則對所有 moda 模型一律套用。
 - FR-276-07：`--max-findings <n>|all|default` 調整回報上限；設定值在本會話沿用，直到 `--max-findings default`。
-- FR-276-08：`--comment` 把每個 finding 發成對應行的 PR inline comment（GitHub 用 `gh`；GitLab 用 `glab mr note`）。target 沒有對應 PR／MR 時明確報錯，不得靜默略過。
+- FR-276-08：`--comment` 把每個 finding 發成對應行的 PR inline comment（GitHub 用 `gh`；GitLab 用 `glab mr note`）。target 沒有對應 PR／MR 時照常審查、findings 印在終端，並明確說明 `--comment` 已忽略（照 CC 2.1.358；PM 2027-01-01），不得靜默略過。
 - FR-276-09：`--fix` 在審查後把 findings 套用到工作樹；PR target 在 `gh pr diff` 失敗時停止，不套用。
 - FR-276-10：未知旗標必須點名該旗標並列出有效旗標，非零結束該命令，不得靜默忽略。
 - FR-276-11：審查以 subagent 執行，審查中間過程（工具呼叫、中間輸出）不寫入主對話。依模式（CC 2.1.353 實測，見「黑箱實測：背景執行」）：
@@ -174,3 +174,16 @@ graph TD
 `-p /code-review`。工作樹修改、已 stage、僅未追蹤檔、有同步的 `origin/main`、完全乾淨五種狀態，**都送出 1 次模型請求**（CC 不先自行判斷 diff 是否為空）。展開的提示要求模型：先跑 `git diff origin/HEAD...HEAD`；有未提交變更或範圍 diff 為空時再跑 `git diff HEAD` 並納入範圍。提示未提及未追蹤檔。只測預設 level。
 
 ommd 在此情境不送請求，屬缺陷（lead 回報，sa 未另行重現），請 pm 登錄。
+
+## CC 2.1.358 實測：D-441 待釐清項（sa 2027-01-01，`docs/architecture/SA-276-uncommitted/`）
+
+| 情境 | 結果 |
+|---|---|
+| 只有未追蹤檔、完全乾淨 | 仍送出模型請求（見上節） |
+| detached HEAD、沒有任何 commit、預設分支非 `main` 且無 remote | 仍送出模型請求；提示內容無特別處理，交由模型判斷 base |
+| 路徑 target（`a.py`） | 提示標 `Review target`，共用「有未提交變更時跑 `git diff HEAD`」的段落 |
+| diff 截斷 | CC 不自行計算 diff（由模型跑 git），提示沒有截斷告知的指示 |
+| `--comment` | 提示只追加「Posting to GitHub」段：target 是 PR 時逐筆發 inline comment，否則印在終端並說明 `--comment` 已忽略。**不改審查範圍** |
+
+只測預設 level、`-p`；未驗證模型實際的審查結果。
+
