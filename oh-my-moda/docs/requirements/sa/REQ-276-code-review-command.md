@@ -68,7 +68,7 @@
 ## 功能需求 (FR)
 - FR-276-01：系統必須在互動模式註冊 `/code-review` 斜線命令，`/review` 為其別名；分派不得落入 `Unknown command`。
 - FR-276-02：語法為 `/code-review [<level>] [<target>] [flags]`；`<level>` 為 `low|medium|high|xhigh|max`。未給 level 時沿用本會話上次輸入的 level，首次預設 `medium`。
-- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。 **`--comment` 且無 target（ommd 自訂，待 pm 核准）：只審已提交的變更**，因未提交的行不在 PR diff 中、無法發 inline comment；CC 不因 `--comment` 縮小範圍。
+- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。 **`--comment` 不改審查範圍（PM 2027-01-01，照 CC；不採「只審已提交」）：** 落在 PR diff 之外、無法發 inline comment 的 finding 印在終端並註明未發布。
 - FR-276-04：target 必須支援：
   - PR／MR 編號或 URL（`123`、`#123`、PR URL）：以 `gh pr diff`（GitLab 用 `glab mr diff`）讀取；讀取被拒或失敗時明確報錯並停止，不得改審 checked-out 分支。
   - 分支名：審查該分支相對預設分支的已提交變更；分支未 checkout 時不得對每次讀檔都要求權限。
@@ -82,7 +82,7 @@
   - 不得以原始 JSON 結尾。
 - FR-276-06：level 為 `low`～`xhigh` 時，預設隱藏 `Nit` 與 `Pre-existing` findings，`--include-nits`、`--include-pre-existing` 分別顯示；level 為 `max` 時預設全部顯示（對齊 CC「at every level but max」）。此規則對所有 moda 模型一律套用。
 - FR-276-07：`--max-findings <n>|all|default` 調整回報上限；設定值在本會話沿用，直到 `--max-findings default`。
-- FR-276-08：`--comment` 把每個 finding 發成對應行的 PR inline comment（GitHub 用 `gh`；GitLab 用 `glab mr note`）。target 沒有對應 PR／MR 時明確報錯，不得靜默略過。
+- FR-276-08：`--comment` 把每個 finding 發成對應行的 PR inline comment（GitHub 用 `gh`；GitLab 用 `glab mr note`）。target 沒有對應 PR／MR 時照常審查、findings 印在終端，並明確說明 `--comment` 已忽略（照 CC 2.1.358；PM 2027-01-01），不得靜默略過。
 - FR-276-09：`--fix` 在審查後把 findings 套用到工作樹；PR target 在 `gh pr diff` 失敗時停止，不套用。
 - FR-276-10：未知旗標必須點名該旗標並列出有效旗標，非零結束該命令，不得靜默忽略。
 - FR-276-11：審查以 subagent 執行，審查中間過程（工具呼叫、中間輸出）不寫入主對話。依模式（CC 2.1.353 實測，見「黑箱實測：背景執行」）：
