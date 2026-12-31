@@ -167,6 +167,13 @@ pub(crate) fn record(model: &str, usage: Option<&Usage>) {
     }
 }
 
+/// 記錄一次 Edit/Write 的增刪行數到會話紀錄檔（`-p` 與子代理皆計入）。
+pub(crate) fn record_lines(added: u64, removed: u64) {
+    if let Some(recorder) = lock(&SESSION).as_ref() {
+        recorder.record_line_changes(added, removed);
+    }
+}
+
 /// 累計花費達到上限時回傳錯誤。
 pub(crate) fn check() -> Result<(), BudgetExceeded> {
     run().as_ref().map_or(Ok(()), Spend::check)

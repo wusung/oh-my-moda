@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1078-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 83ec3fb56db39901344550e4e765a5148f81728d
+**Review：** PASS
+
+SA-365（PR #1078）：已全部讀完 checks.md、files.txt 與三份 diff 分段，並核對 REQ-323 第 2 批（FR-323-32～39、AC-323-34／35）。改動僅限本任務：新增 `chat_completions/protocol.rs` 協定介面與 `chat_completions/responses/`（mod.rs/request.rs/events.rs + 測試）；設定 `api` 欄位僅認 `chat-completions`/`responses`，其餘值停用供應商且錯誤訊息不印使用者輸入；未寫 `api` 時以主機決定，且 `api.openai.com` 主機判斷只在 `model_access/custom.rs`（FR-323-39）；請求固定 `store: false`/`stream: true`，不送 `previous_response_id`/`conversation`/`background`/`temperature`/`top_p`/`stream_options`/`tool_choice`；工具定義同一層 `strict: false`；推理摘要僅於 `reasoning.supported` 且使用者開啟 thinking 時送 `summary: "auto"`；推理項目僅回傳產生它的同一供應商／同一模型，並經 origin 與 bytes 邊界完整性檢查，換模型／換供應商／壓縮後不攜帶；`response.completed` 不再讀 `output`，避免工具重複登記；`finish()` 僅於 `completed` 時送工具，`incomplete` 不送且 stop_reason 為 `max_tokens`；`provider_items`/`encrypted_content` 於 stream-json 與輸出遭過濾，Debug 不印項目內容；用量按 `input_tokens − cached − cache_write`，快取寫入拆 12 小時／其餘。驗收條件以 CLI 與 model 整合測試覆蓋（續接舊推理、換模型不帶推理、壓縮後捨棄、輸出不洩漏、stream-json 與 Chat Completions 對齊、completed 帶完整 output 不重複工具、第一個工具空參數不外洩），與 PR 說明引用之 CI run 相符（sa365_ 21/42 項、d330_ 27 項、config --lib 1269 項、model --lib 198 項、agent --lib 1550 項、subagent 52 項）。未見明顯正確性缺陷、刪除既有行為、與任務無關的改動、碰觸 scripts/hooks、備份暫存檔、巢狀重複目錄、crates/ 外的 .rs、或憑證。
+
+**備註：**
+- 預設行為變更：`baseURL` 為 `api.openai.com` 且未寫 `api` 的供應商，從 Chat Completions 改為 Responses；PR 說明「升級影響」與 docs/usage.md 已寫明，維持舊行為請設 `"api": "chat-completions"`，不列為缺陷。
+- 測試以本機 stub 與 OpenAI 官方範例事件回放（`tests/fixtures/sa365/`），未對真實 OpenAI 端點實測，PR 說明已註明。
+- `reasoning.effort` 規則於本 REQ 保留但不實作（實作移至 SA-179，REQ-323 變更紀錄 2026-12-31），本 PR 僅保留參數傳遞，不列為缺陷。
+- 判定以 PR head `83ec3fb56db39901344550e4e765a5148f81728d` 所引 CI 結果為綠燈；本 tab 僅審查，不自行編譯或測試。

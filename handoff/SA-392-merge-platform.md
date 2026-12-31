@@ -39,3 +39,5 @@ Commit `65b777913`：
 `sa392_` 以 hook 收到的輸入判斷有沒有執行，每個「沒有執行」都有只差一個條件的對照。`sa381_` 有一項斷言改為新的行為：先前斷言警告「hooks（不會執行）」，現在斷言未受信任時略過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1076 a68058496f253ab794995986723586699e88c685（pr_merge.py）

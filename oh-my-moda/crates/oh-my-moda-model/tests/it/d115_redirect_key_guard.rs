@@ -4,6 +4,7 @@
 use oh_my_moda_model::anthropic::KeyResolver;
 use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders};
 use oh_my_moda_model::chat_completions::config::MaxTokensField;
+use oh_my_moda_model::chat_completions::protocol::Protocol;
 use oh_my_moda_model::tls::{self, RedirectRefused};
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_model::{AnthropicModel, ModaModel, model_limits};
@@ -200,6 +201,8 @@ fn chat(base: &str) -> ChatCompletionsModel {
         effort: None,
         effort_levels: Vec::new(),
         key_source: None,
+        protocol: Protocol::default(),
+        reasoning_summary: false,
     };
     ChatCompletionsModel::new(config, Some(resolver))
 }

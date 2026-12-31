@@ -53,3 +53,36 @@ fn a_forbidden_header_is_an_error() {
     assert!(err.contains("provider 'acme'") && err.contains("Authorization") && !err.contains("FAKE-D330-HEADER"), "{err}");
     assert!(with("X-Team").is_ok());
 }
+
+/// `api` 欄位優先於主機；沒寫時 `api.openai.com` 用 `Responses`，其他用 `ChatCompletions`。
+#[test]
+fn protocol_follows_api_and_host() {
+    let proto = |provider: Value| config_of(provider, "m1").unwrap().protocol;
+    assert_eq!(proto(json!({"baseURL": "https://api.openai.com/v1"})), Protocol::Responses);
+    assert_eq!(proto(json!({"baseURL": "https://API.OpenAI.com/v1"})), Protocol::Responses);
+    assert_eq!(proto(json!({"baseURL": "https://api.openai.com.example.net/v1"})), Protocol::ChatCompletions);
+    assert_eq!(proto(json!({"baseURL": "https://proxy.example/api.openai.com"})), Protocol::ChatCompletions);
+    assert_eq!(proto(json!({"baseURL": "https://acme.test/v1"})), Protocol::ChatCompletions);
+    assert_eq!(proto(json!({"baseURL": "https://api.openai.com/v1", "api": "chat-completions"})), Protocol::ChatCompletions);
+    assert_eq!(proto(json!({"baseURL": "https://acme.test/v1", "api": "responses"})), Protocol::Responses);
+}
+
+/// 模型層 `reasoning.supported` 優先於供應商層（純函式，不讀環境）。
+#[test]
+fn reasoning_supported_model_takes_priority() {
+    let caps = |supported: bool| json!({"reasoning": {"supported": supported}});
+    let provider = |model_caps: Option<Value>, provider_caps: Option<Value>| {
+        let mut p = json!({"baseURL": "https://acme.test/v1"});
+        if let Some(c) = model_caps {
+            p["models"] = json!({"m1": {"capabilities": c}});
+        }
+        if let Some(c) = provider_caps {
+            p["capabilities"] = c;
+        }
+        serde_json::from_value(p).unwrap()
+    };
+    assert!(!reasoning_supported(&provider(Some(caps(false)), Some(caps(true))), "m1"), "模型 false＋供應商 true → false");
+    assert!(reasoning_supported(&provider(Some(caps(true)), Some(caps(false))), "m1"), "模型 true＋供應商 false → true");
+    assert!(reasoning_supported(&provider(None, Some(caps(true))), "m1"), "模型沒寫＋供應商 true → true");
+    assert!(!reasoning_supported(&provider(None, None), "m1"), "都沒寫 → false");
+}
