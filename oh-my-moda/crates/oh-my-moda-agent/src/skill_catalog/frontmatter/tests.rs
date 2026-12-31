@@ -34,3 +34,20 @@ fn broken_frontmatter_is_an_error() {
         assert!(parse(content).is_err(), "{content}");
     }
 }
+
+/// D-407：欄位寫了但不是真值（含空值、清單）一律為否；沒寫才用預設。
+#[test]
+fn d407_boolean_fields() {
+    let flags = |value: &str| {
+        let p = parse(&format!("---\ndisable-model-invocation: {value}\nuser-invocable: {value}\n---\nx")).unwrap();
+        (p.disable_model_invocation, p.user_invocable)
+    };
+    for value in ["true", "TRUE", "yes", "Yes", "on", "ON", "1", "\"true\"", "\"yes\"", "'on'", "\"1\""] {
+        assert_eq!(flags(value), (true, true), "{value}");
+    }
+    for value in ["false", "no", "off", "0", "", "\"\"", "maybe", "[true]", "{a: 1}", "2"] {
+        assert_eq!(flags(value), (false, false), "{value}");
+    }
+    let unset = parse("---\nname: n\n---\nx").unwrap();
+    assert!(!unset.disable_model_invocation && unset.user_invocable);
+}
