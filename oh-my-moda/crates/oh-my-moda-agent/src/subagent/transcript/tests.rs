@@ -61,6 +61,7 @@ fn parent_messages_jsonl_goes_to_subagents() {
     let parent = home.path().join("sess.messages.jsonl");
     fs::write(&parent, "{}").unwrap();
     let rec = recorder(agent(), Some(Path::new(&parent)));
+    rec.record(crate::history::HistoryEntry::User { text: "hi".into() });
     let expected = home.path().join("sess").join("subagents").join(format!("agent-{}.jsonl", subagent_id()));
     assert_eq!(rec.transcript_path().as_deref(), Some(Path::new(&expected)));
     // `sess`（<id>）與 `subagents` 都是 0700、檔案 0600；`<暫存>/subagents` 不存在。
@@ -86,25 +87,24 @@ fn parent_in_subagents_stays_in_same_dir() {
 }
 
 #[test]
-fn symlink_session_dir_uses_memory_and_writes_nothing() {
+fn symlink_subagents_dir_uses_memory_and_writes_nothing() {
     let home = TempDir::new().unwrap();
-    let real = home.path().join("real");
-    fs::create_dir_all(real.join("sess").join("subagents")).unwrap();
-    let link = home.path().join("link");
-    std::os::unix::fs::symlink(&real, &link).unwrap();
-    let parent = link.join("sess.messages.jsonl");
+    let parent = home.path().join("sess.messages.jsonl");
     fs::write(&parent, "{}").unwrap();
-    let before = fs::read_dir(real.join("sess").join("subagents")).unwrap().count();
-    assert_eq!(recorder(agent(), Some(Path::new(&parent))).transcript_path(), None);
+    let target = home.path().join("target");
+    fs::create_dir_all(&target).unwrap();
+    fs::create_dir_all(home.path().join("sess")).unwrap();
+    std::os::unix::fs::symlink(&target, home.path().join("sess").join("subagents")).unwrap();
+    assert_eq!(recorder(agent(), Some(&parent)).transcript_path(), None);
     assert_eq!(
-        fs::read_dir(real.join("sess").join("subagents")).unwrap().count(),
-        before,
-        "連結的 <id> 目標內不得有新檔案"
+        fs::read_dir(&target).unwrap().count(),
+        0,
+        "連結的 subagents 目標內不得有新檔案"
     );
 }
 
 #[test]
-fn symlink_subagents_uses_memory_and_writes_nothing() {
+fn symlink_id_dir_uses_memory_and_writes_nothing() {
     let home = TempDir::new().unwrap();
     let parent = home.path().join("sess.messages.jsonl");
     fs::write(&parent, "{}").unwrap();
