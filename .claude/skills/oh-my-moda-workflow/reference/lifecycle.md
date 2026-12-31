@@ -167,6 +167,7 @@ flowchart LR
   - 先在鎖內預留分頁紀錄 `docs/coordination/.review-started`（**多分頁：一行一個分頁**，`<PR 編號> <head> <pane|-> <epoch> <批次 id 或 pr/<slug>> <token>`；鎖 `.review-started.lock`〔flock〕；pane `-`＝建立中，300 秒未續約即視為失效，建置中由 `keep_alive` 每 60 秒續約（上限 1800 秒）；建 tab 後換成實際 pane；建 tab 失敗 → 移除該行）。**同一 PR 編號一次只一個分頁**（2026-12-25）：已有其他 head 的未結分頁 → 預留回 `pr_busy`，新 head 等舊分頁關閉（10c）後才開，因為審查目錄 `docs/coordination/.review/PR-<n>/` 與單 `handoff/PR-<n>-review.md` 以 PR 編號為鍵，兩個 head 同時審會互相覆寫。**token 規則**：每筆預留帶隨機 token（`t`＋16 hex，reserve 時產生，經 `--tok=` 傳給 review-start.sh）；bind、續約、移除只改 token 相符的那一筆，不改同 (PR, head) 的其他紀錄；token 紀錄已失效 → bind 失敗 → 關閉剛建的 tab、不補寫、未開審查（fail closed）。讀不到或格式不符 → 不開新分頁（fail closed）；舊的單行格式即合法的一筆，不需遷移；
   - 審查資料（改動檔案、自動檢查含敏感路徑分級、各任務完整 diff；`pr/*` 為 PR 完整 diff `PR.diff`）產生到 `docs/coordination/.review/PR-<n>/` 並以該目錄為 cwd；重產交接單 `handoff/PR-<n>-review.md`。
   - 啟動：`env OMMD_AGENT_ROLE=review CLAUDE_MODA_MODEL=<審查模型> moda --setting-sources user --permission-mode dontAsk --settings <審查目錄>/review-settings.json --model <審查模型> --disallowedTools Bash,…`（審查模型預設 nim/nemotron-3.5-super-120b，`OMMD_REVIEW_MODEL` 覆寫，2026-12-27）；沒有 Bash，只能 Read／Grep／Glob 與 Edit 本 PR 的 review 單；未允許的工具直接拒絕、不跳詢問（2026-12-18）。卡住（blocked ≥10 分或開工 ≥45 分無判定）由推進器規則 10c 回收（automation.md）。
+  - 模型順序（2026-12-31）：`OMMD_REVIEW_MODEL` → `~/.local/state/oh-my-moda/agent-model` 內的 `claude-*`（走 Claude，不帶 `CLAUDE_MODA_MODEL`）→ 預設 NIM。移除旗標檔即回到 NIM。
   - review 只寫開工紀錄那個 PR 的 review 單；其他角色一律不得寫 review 單。path-typo-guard 擋非 review 角色以 shell 寫入；Edit／Write 不再攔（edit-guard 2026-12-10 移除，使用者：「完全回到 Claude Code 預設」），review tab 的寫入範圍只靠工具組與提示約束。
   - 判定格式：Reply 區 `**Head：** <PR head 40 位>`，下一行 `**Review：** PASS|FAIL`（解析時中間只容許空行，2026-12-11）；FAIL 另列 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`。判定標準與備註區見 roles.md review 節（2026-12-25）：備註寫在 Reply 最後（`**備註：**` 起算），不影響判定。
   - 判定只在**全部**成立時採用：開工紀錄的 PR 與 head 相符、review 單比開工紀錄新、Reply 區（``` 區塊與 > 引用以外）Head 與 Review 各恰好一行且相鄰；否則視同沒有判定。
@@ -186,6 +187,7 @@ flowchart LR
   - 分類照清單：實作缺陷 → 推進器開 swe-N 在原分支修；需求待釐清 → PM 走 CLARIFY 程序（需要改 REQ 時協同 SA）。
   - 推進器隨即以 `batch-abandon.sh` 關 PR、撤下批次並寫報告；未列出的任務下一輪重新批次；不需人工裁決。
   - 清單中不在本批的 Task ID 忽略；清單有無法解析的行或沒列任務 → 改走 PM 裁決單。
+  - **review 誤判與重審**（2026-12-29，PROC-review-claim-vs-ci）：review 提示以「測試會失敗」作為 FAIL 理由時，送提示前先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以「測試會失敗」為 FAIL 理由，須改判或改用正當理由；CI 尚未跑完則等 CI 結果後再判定。誤判的重審方式：由 lead 在 `handoff/<TaskID>-verify-fail.md` 寫明誤判依據（附 CI run 與 job 編號、被誤判的測試名），並**刪除 `.pump/review-verdict-<n>-<head12>` 狀態檔**（由 lead 或其指派的 coordinator 執行，`rm` 即可；該檔由 `pr_lib.record_verdict` 保存，存在時 `review-start.py` 會以「已有判定」Skip，不重開 review tab），之後再以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head 40 位>` 讓同一個 head 重新 review 一次（開新的 review tab，原判定保留，不自動覆寫）；lead 不自行改判定，重審結果由新開的 review tab 判定。PR #937 不需要清除狀態，它會以新 head 重審。
 - **模式**：一般模式（batch-done.sh）推送、開 PR、合併；`--check`（推進器）不推、不開、不合併，只做冪等的自動整理（關閉過期 OPEN PR、套用 review FAIL、user-merge 留言）；`--status` 完全唯讀。實作 `scripts/py/pr_merge.py`（`pr-merge.sh` 只留一行呼叫；檔頭為完整規格）。
 - **失敗**：`PR FAIL` 標明
   - 持續性（過期 PR 已合併、gh 未登入等 `--check` 也會看到的原因）→ 交 triage，原因排除前不要重跑；
