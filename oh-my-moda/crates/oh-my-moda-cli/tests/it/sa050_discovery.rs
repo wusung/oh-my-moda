@@ -143,8 +143,10 @@ fn sa050_code_review_reads_no_repo_rules() {
         git(&["checkout", "-q", "-b", "review"]);
         put(&env, "a.txt", "two\n");
         git(&["commit", "-q", "-a", "-m", "change"]);
-        let run = env.command(&with_flag(&["-p", "/code-review"], restricted), json!({}), vec![]);
+        // 替身回的是一般文字，`/code-review` 找不到 findings 而以 1 結束；這裡只看送出的請求。
+        let (run, _) = env.command_status(&with_flag(&["-p", "/code-review"], restricted), json!({}), vec![], &[]);
         let text = sent(&run);
+        assert!(text.contains("+two"), "restricted={restricted} 沒有送出差異: {}\nstderr: {}", one_line(&text), one_line(&run.stderr));
         if !restricted && !(text.contains("MARK-REVIEW-AGENTS") && text.contains("MARK-REVIEW-RULES")) {
             eprintln!("stdout: {}\nstderr: {}", one_line(&run.stdout), one_line(&run.stderr));
         }
