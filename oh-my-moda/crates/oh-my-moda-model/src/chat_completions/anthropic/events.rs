@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 /// 單一回應的區塊上限；`index` 必須小於它。
 const MAX_BLOCKS: u64 = 1024;
-/// 保存的 thinking（文字＋簽章＋redacted）合計位元組上限。
+/// 保存的 thinking 區塊合計位元組上限：整個區塊序列化後的長度（含未知欄位），加上後續 delta。
 const MAX_THINKING_BYTES: usize = 8 * 1024 * 1024;
 
 const BAD_INDEX: &str = "回應的內容區塊索引缺少或超出上限";
@@ -60,8 +60,7 @@ impl AnthropicStream {
                 let index = index_of(event)?;
                 let block = &event["content_block"];
                 if matches!(block["type"].as_str(), Some("thinking" | "redacted_thinking")) {
-                    let size = ["thinking", "signature", "data"].iter().filter_map(|k| block[*k].as_str()).map(str::len);
-                    self.reserve(size.sum())?;
+                    self.reserve(block.to_string().len())?;
                     self.blocks.insert(index, block.clone());
                 }
             }

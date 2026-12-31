@@ -94,10 +94,12 @@ fn sa370_block_index_limit() {
 
 #[test]
 fn sa370_thinking_size_limit_and_errors_do_not_echo_the_response() {
+    let block = json!({"type": "thinking", "thinking": "", "signature": "SECRETMARK"});
+    let room = MAX_THINKING_BYTES - block.to_string().len();
     let fill = |extra: usize| {
         vec![
-            start(json!(0), json!({"type": "thinking", "thinking": "", "signature": "SECRETMARK"})),
-            delta(0, json!({"type": "thinking_delta", "thinking": "x".repeat(MAX_THINKING_BYTES - 10 + extra)})),
+            start(json!(0), block.clone()),
+            delta(0, json!({"type": "thinking_delta", "thinking": "x".repeat(room + extra)})),
             json!({"type": "message_stop"}),
         ]
     };
@@ -106,6 +108,17 @@ fn sa370_thinking_size_limit_and_errors_do_not_echo_the_response() {
     let error = result.unwrap_err();
     assert!(error.contains("thinking") && !error.contains("SECRETMARK") && !error.contains("xxx"), "{error}");
     assert!(stream.items().is_empty() && stream.feed(&json!({"type": "message_stop"})).is_empty());
+}
+
+#[test]
+fn sa370_unknown_fields_count_toward_the_thinking_limit() {
+    let block = |pad: usize| json!({"type": "thinking", "thinking": "", "signature": "s", "extra": "x".repeat(pad)});
+    let room = MAX_THINKING_BYTES - block(0).to_string().len();
+    let (mut kept, result) = run(&[start(json!(0), block(room)), json!({"type": "message_stop"})]);
+    assert!(result.is_ok());
+    assert_eq!(kept.items()[0]["items"][0], block(room));
+    let (mut over, result) = run(&[start(json!(0), block(room + 1)), json!({"type": "message_stop"})]);
+    assert!(result.unwrap_err().contains("thinking") && over.items().is_empty());
 }
 
 #[test]
