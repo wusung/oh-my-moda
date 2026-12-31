@@ -26,6 +26,7 @@ pub mod session;
 pub mod startup;
 pub mod statusline;
 pub mod stream_input;
+pub mod terminal_title;
 pub mod turn_interrupt;
 pub mod turn_status;
 pub mod validate;

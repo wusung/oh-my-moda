@@ -29,6 +29,7 @@ const TOOLS: &[&str] = &[
     "ListMcpResourcesTool",
     "McpEvents",
     "Memory",
+    "NotebookEdit",
     "Read",
     "ReadMcpResourceTool",
     "Skill",

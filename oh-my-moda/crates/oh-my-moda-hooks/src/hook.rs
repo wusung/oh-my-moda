@@ -317,7 +317,9 @@ impl Hooks {
             // 代理自己的 hook：代理內去重，與設定檔／外掛不去重；`Matched.plugin` 為 `None`。
             let mut hooks = Vec::new();
             for (group_event, group) in &self.agent {
-                if group_event != event || !matcher::applies(event, &group.matcher, target) {
+                // 代理定義的 `Stop` 在子代理結束時以 `SubagentStop` 執行；matcher 依寫下的事件判斷，`Stop` 不看 matcher。
+                let same = group_event == event || (event == "SubagentStop" && group_event == "Stop");
+                if !same || !matcher::applies(group_event, &group.matcher, target) {
                     continue;
                 }
                 hooks.extend(group.hooks.iter().cloned());

@@ -5,6 +5,7 @@ use crate::history::{estimate_tokens, HistoryEntry};
 use crate::system_reminder::wrap;
 use crate::tool::skill::CONTENT_PREFIX;
 use crate::todo::{TodoItem, TodoStatus};
+use oh_my_moda_config::tool_names::path_key;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -125,13 +126,14 @@ fn file_entries(entries: &[HistoryEntry], cwd: &Path) -> Vec<PathBuf> {
     for entry in entries {
         if let HistoryEntry::Assistant { tool_calls, .. } = entry {
             for tc in tool_calls {
-                if !matches!(tc.name.as_str(), "read" | "edit" | "write") {
+                if !matches!(tc.name.as_str(), "read" | "edit" | "write" | "NotebookEdit") {
                     continue;
                 }
                 if !ok_results.contains(&tc.id) {
                     continue;
                 }
-                let path = match tc.arguments.get("path").and_then(|v| v.as_str()) {
+                let path_key = path_key(&tc.name);
+                let path = match tc.arguments.get(path_key).and_then(|v| v.as_str()) {
                     Some(p) => p,
                     None => continue,
                 };
