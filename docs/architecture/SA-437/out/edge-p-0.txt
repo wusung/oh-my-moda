@@ -1,0 +1,16 @@
+echo-on-p          block=True -p  cmd='echo /etc/passwd'  result=err=False "/etc/passwd"
+echo-off-p         block=False -p  cmd='echo /etc/passwd'  result=err=False "/etc/passwd"
+mkdir-on-p         block=True -p  cmd='mkdir /tmp/p/ext/new-mkdir-on-p'  result=err=False "(Bash completed with no output)"
+mkdir-off-p        block=False -p  cmd='mkdir /tmp/p/ext/new-mkdir-off-p'  result=err=False "(Bash completed with no output)"
+devnull-on-p       block=True -p  cmd='cat /dev/null'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+devnull-off-p      block=False -p  cmd='cat /dev/null'  result=err=False "(Bash completed with no output)"
+gccinc-on-p        block=True -p  cmd='gcc -I/usr/include --version'  result=err=True "gcc names '/usr/include', outside the working directories, which the read block does not allow without asking (permissions.blockReadsOutsideWorkingDi
+gccinc-off-p       block=False -p  cmd='gcc -I/usr/include --version'  result=err=False "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0\nCopyright (C) 2025 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions
+grepfile-on-p      block=True -p  cmd='grep --file=/tmp/p/ext/secret in.txt'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+grepfile-off-p     block=False -p  cmd='grep --file=/tmp/p/ext/secret in.txt'  result=err=False "(Bash completed with no output)"
+rubye-on-p         block=True -p  cmd='ruby -e "puts 1"'  result=err=True "ruby runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comma
+rubye-off-p        block=False -p  cmd='ruby -e "puts 1"'  result=err=True "Exit code 127\n/usr/bin/bash: line 1: ruby: command not found"
+xargsint-on-p      block=True -p  cmd='echo in.txt | xargs cat'  result=err=True "This Bash command contains multiple operations. The following part requires approval: xargs cat"
+xargsint-off-p     block=False -p  cmd='echo in.txt | xargs cat'  result=err=False "INSIDE"
+findext-on-p       block=True -p  cmd='find /tmp/p/ext -name secret -exec cat {} ";"'  result=err=True "find with '-exec' can run commands or change or delete files, so a general rule for find doesn't cover it; under the read block (permissions.blockRea
+findext-off-p      block=False -p  cmd='find /tmp/p/ext -name secret -exec cat {} ";"'  result=err=False "EXTSECRET"

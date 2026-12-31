@@ -254,5 +254,23 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - 上表加粗的工作目錄內案例，關掉 `blockReads` 後都直接執行（`for`／`brace`／`subst`／`bashc`／`source` 對照在 `compound-*.txt`；`read x <` 與 `python3 -c` 未做關閉對照）。
 - **與 PM 補裁決「直譯器不分析、照常放行」的差異（回報，待 PM 確認）：** CC 只有「腳本檔內容」不分析；行內程式（`-c`）一律問／拒，命令列上寫出的外部路徑也問／拒。照 CC 應改為此行為。
 
+### 邊界命令（sa 2027-01-01 lead 追加；bypass，只差 `blockReads` 開關；`-p` 與互動結果一致）
+
+「問／拒」= 互動詢問、`-p` 拒絕。關掉 `blockReads` 時全部直接執行（沙盒缺 `node`、`ruby`、`mytool` 者為 exit 127，未詢問）。`probe7.py`、`out/edge-{p,i}-*.txt`。
+
+| 命令（`E`＝工作目錄外目錄） | `blockReads` 開 |
+|---|---|
+| `echo /etc/passwd`、`test -f E/secret && echo yes`、`mkdir E/new` | **執行**（不讀內容；`mkdir` 在外部照建） |
+| `ls E` | 問／拒 |
+| `/usr/bin/git --version`、`git --version` | 執行（絕對路徑的程式本身不算讀外部） |
+| `cat /dev/null`、`head -n1 /proc/self/status` | 問／拒 |
+| `echo x \| cat /dev/stdin` | 問／拒 |
+| `gcc -I/usr/include --version`、`gcc -IE --version`、`mytool --config=E/secret` | 問／拒（`… names '<路徑>', outside the working directories`） |
+| `grep --file=E/secret in.txt` | 問／拒 |
+| `node -e`、`perl -e`、`ruby -e`（缺執行檔也一樣） | 問／拒（`… runs inline code …`） |
+| `eval "cat <檔>"`（內部、外部） | 問／拒（`'eval' can run other commands …`） |
+| `… \| xargs cat`（內部、外部） | 問／拒 |
+| `find … -exec cat {} ";"`（內部、外部） | 問／拒（`find with '-exec' can run commands …`） |
+
 - 未測：沙盒啟用時、`auto`／`plan` 模式。
 
