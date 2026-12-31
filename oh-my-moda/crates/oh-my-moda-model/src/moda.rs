@@ -170,7 +170,7 @@ impl Model for ModaModel {
     ) -> Result<Generation, anyhow::Error> {
         let api_key = self.get_api_key()?;
         let model = self.model.as_deref().ok_or_else(|| {
-            anyhow::anyhow!("no model configured: set OMMD_MODEL, settings model.name, or --model")
+            anyhow::anyhow!("no model configured: set OMMD_MODEL, settings \"model\": \"<模型名稱>\", or --model")
         })?;
 
         let messages = messages::prompt_messages(prompt);
