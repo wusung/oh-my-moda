@@ -193,7 +193,8 @@
 - AC-063-07（安裝）：接續上條，`plugin install good@mk` → exit 0；`plugin list` 顯示 `good`、`1.2.3`、`mk`、enabled；新會話載入該外掛的技能。以 `plugin install good` 測試結果相同，且輸出含 `good@mk`。
 - AC-063-08（找不到）：`install nope@mk`、`install good@nomk`、`install nope` → 都是 exit 1、訊息可區分；登錄檔逐位元組不變。
 - AC-063-09（加入失敗）：路徑不存在、缺檔、`{ bad`、缺 `name`、名稱含空白、名稱為 `builtin`、`not a source`、連不上的 git 位址 → 都是 exit 1；設定檔不變，沒有殘留目錄。
-- AC-063-10（條目錯誤）：`source` 為 `./gone`、`../outside`、`{"source":"npm",…}` → 都是 exit 1，不註冊；git marketplace 內指向 clone 之外的符號連結也拒絕。
+- AC-063-10（條目錯誤）：`source` 為 `./gone`、`../outside`、`{"source":"npm",…}` → 安裝該條目 exit 1，不登記該外掛；`marketplace add` 仍成功，同清單其他外掛可安裝（PM 2026-12-31，與 CC 相同）。git marketplace 內指向 clone 之外的符號連結也拒絕。
+  - PM 2026-12-31：同名 marketplace 改指向新來源時，已安裝的外掛不自動切換，只提示重新安裝（安全例外：避免 hook 與 MCP 在未告知下被換掉；CC 立即切換）。含帳號密碼的網址拒絕，與 REQ-125 相同。
 - AC-063-11（git marketplace）：以本機 HTTP git 伺服器提供 marketplace：`add`、`install`、`list`、新會話載入都成功；`#ref` 取得該分支的版本。伺服器關閉後，已安裝的外掛仍可載入。
 - AC-063-12（同名）：`aa`、`bb` 都有 `good`，裝好 `good@aa` 後 `install good@bb` → exit 1，指出現有來源，登錄檔不變。
 - AC-063-13（移除）：`marketplace remove mk` → exit 0，列出一併移除的 `good`，`plugin list` 不再顯示；使用者的 `mk` 目錄內容不變。`remove zz` → exit 1。

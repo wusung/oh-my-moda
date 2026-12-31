@@ -26,3 +26,31 @@
 - 測試一律用隔離 HOME 與假金鑰。
 
 ## Reply
+
+### swe-20262796（2026-12-31）
+
+- **Received：** 主樹 HEAD `07e9f2bc6`，AGENTS.md 46 行。
+- **Commit：** `832668840`（分支 `SA-220-swe-20262796`，worktree 乾淨；未推、未開 PR）。25 檔，+296／−975。
+- **實際輸出：**
+  - `cargo-limit.sh check -p oh-my-moda-cli --tests`：`Finished`（有 warning，無 error）。
+  - `cargo-limit.sh check -p oh-my-moda-agent --tests`：`Finished`。
+  - `module_lint.py`：`MODULE-LINT OK 1648`。
+- **未執行：** 任何測試。`sa220_session.rs` 只通過編譯，行為（含 `create`／`respawn-one` 的 clap 解析、PTY attach、代理無效案例）待 lead 的腳本驗證。
+- **內容：** 依規格第 2 節步驟 1～9；行號與 main 相符。
+- **與規格／派工單的差異：**
+  - `rm` 的 dirty worktree 測試未寫（依本單補充，移到 SA-301）。
+  - `module-baseline.json` 只手動刪 `agent/src/session.rs` 一行，未跑 `--write-baseline`（會連帶下修 5 個無關項目）。
+  - `mod sa220_session;` 依字母序放在 `sa217_agent_prompt` 之後。
+- **刪除的測試（規格指定，與本單「不刪既有斷言」的限制相抵，請審查時確認；PR 說明首行需寫 `**大量刪除：**`，不是純搬移）：**
+  - `cli/tests/it/session.rs`：`session_help_lists_all_subcommands`、`session_list_returns_empty_list_and_exits_zero`、`session_attach_missing_session_reports_error`、`session_logs_missing_session_reports_error`、`session_respawn_without_id_reports_when_empty`、`session_respawn_one_without_stopped_reports_error`、`session_stop_kill_rm_respawn_missing_report_errors`（保留 `d008_*`）。
+  - `agent/tests/it/session_manager.rs` 整檔（8 個）與 `agent/src/session.rs` 檔內 5 個。
+  - `cli/src/commands/session/list/tests.rs`：3 個 `render_list_*` 改為 2 個 `render_stored_*`。
+- **交 pm：** changelog 需記 `ommd session create`、`respawn-one` 移除。
+- **交 qa：** `tests/acceptance/SA-220.sh` 待改寫。
+- 待 lead：審查，之後跑測試與開 PR。
+
+### Lead 審查 `832668840`（2026-12-31）：通過，放行
+
+- 刪除的測試只驗證已移除的記憶體版實作，同意刪除，PR 說明已註明。
+- 請以 Bash（run_in_background: true）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa220/run.sh > /tmp/lead-fix2/220.out 2>&1`。它會等 GitHub 限額恢復、併入 main、測試並自動開 PR。執行期間不要改這個 worktree。
+- 同時接下一項：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-415-lead.md`。
