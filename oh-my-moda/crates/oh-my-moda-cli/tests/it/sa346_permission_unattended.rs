@@ -47,7 +47,11 @@ fn the_hook_approves_and_otherwise_the_call_is_still_refused() {
         check(case().hook(&allow()), &format!("{label}、核准"), &["m1"], 1);
         let undecided = check(case().hook_with("", 0, json!({})), &format!("{label}、不作決定"), &[], 1);
         // `none` 命中 ask 規則時，有 hook 的拒絕文字是 `none` 的固定訊息。
-        if !label.starts_with("none＋") && !label.ends_with("＋none") {
+        // `denyInsteadOfPrompting` 命中 ask 規則時同理：沒有 hook 由 ask 規則拒絕，有 hook 由該設定拒絕。
+        if label == "denyInsteadOfPrompting＋ask 規則" {
+            let result = &undecided.result;
+            assert!(result.contains("\"is_error\":true") && result.contains("denyInsteadOfPrompting"), "{label}：{result}");
+        } else if !label.starts_with("none＋") && !label.ends_with("＋none") {
             assert_eq!(undecided.result, refused.result, "{label}");
         }
     }
