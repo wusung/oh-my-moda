@@ -3,7 +3,7 @@
 //! `sanitize_id` 與 `tool_arguments`。
 
 use crate::chat_completions::config::ChatConfig;
-use crate::chat_completions::request::{parse_messages, text_content, tool_arguments};
+use crate::chat_completions::request::{convert_tool, parse_messages, text_content, tool_arguments};
 use crate::max_tokens::explicit_max_tokens;
 use crate::tool_call_id::sanitize_id;
 use crate::thinking::WIRE_KEY;
@@ -58,15 +58,20 @@ pub fn build_request(config: &ChatConfig, prompt: &str, tools: Option<&[Value]>)
         payload["max_output_tokens"] = json!(limit);
     }
 
+    let mut reasoning = Map::new();
+    let mut has_reasoning = false;
     if let Some(effort) = &config.effort {
         if config.effort_levels.iter().any(|e| e == effort) {
-            let mut reasoning = Map::new();
             reasoning.insert("effort".to_string(), json!(effort));
-            if config.reasoning_summary {
-                reasoning.insert("summary".to_string(), json!("auto"));
-            }
-            payload["reasoning"] = json!(reasoning);
+            has_reasoning = true;
         }
+    }
+    if config.reasoning_summary {
+        reasoning.insert("summary".to_string(), json!("auto"));
+        has_reasoning = true;
+    }
+    if has_reasoning {
+        payload["reasoning"] = json!(reasoning);
     }
 
     payload
@@ -86,7 +91,10 @@ fn convert_user_block(block: &Value) -> Value {
     match block.get("type").and_then(Value::as_str) {
         Some("image_url") => json!({
             "type": "input_image",
-            "image_url": block.get("image_url").and_then(Value::as_str).unwrap_or(""),
+            "image_url": block
+                .get("image_url")
+                .and_then(|o| o.get("url").and_then(Value::as_str))
+                .unwrap_or(""),
         }),
         _ => json!({
             "type": "input_text",
@@ -172,17 +180,18 @@ fn is_usable(
         return false;
     }
 
-    let mut pos = 0;
+    let mut pos: usize = 0;
     let mut total = 0usize;
     for item in &items {
         if item.get("type").and_then(Value::as_str) != Some("message") {
             continue;
         }
         let bytes = item.get("bytes").and_then(Value::as_u64).unwrap_or(0) as usize;
-        if bytes > 0 && text.get(pos..pos + bytes).is_none() {
+        let Some(end) = pos.checked_add(bytes) else { return false; };
+        if bytes > 0 && text.get(pos..end).is_none() {
             return false;
         }
-        pos += bytes;
+        pos = end;
         total += bytes;
     }
     total == text.len()
@@ -192,7 +201,7 @@ fn is_usable(
 /// `function_call` 以 `call_id` 找 `tool_calls`。
 fn rebuild_from_items(items: &[Value], text: &str, tool_calls: Option<&[Value]>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
-    let mut pos = 0;
+    let mut pos: usize = 0;
     for item in items {
         match item.get("type").and_then(Value::as_str) {
             Some("reasoning") => {
@@ -276,21 +285,21 @@ fn convert_assistant_plain(msg: &Value) -> Vec<Value> {
 
 /// 工具結果：`function_call_output`；`is_error` 時開頭加 `Error: `。
 fn convert_tool_result(msg: &Value) -> Value {
-    let id = msg
+    // id 與文字（含 `Error: ` 前綴規則）由既有的 `convert_tool` 取得，不複製規則。
+    let converted = super::request::convert_tool(msg);
+    let call_id = converted
         .get("tool_call_id")
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let content = msg.get("content").and_then(Value::as_str).unwrap_or("").to_string();
-    let is_error = msg.get("is_error").and_then(Value::as_bool).unwrap_or(false);
-    let output = if is_error && !content.starts_with("Error: ") {
-        format!("Error: {content}")
-    } else {
-        content
-    };
+    let output = converted
+        .get("content")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     json!({
         "type": "function_call_output",
-        "call_id": sanitize_id(&id),
+        "call_id": call_id,
         "output": output,
     })
 }
@@ -309,18 +318,20 @@ fn convert_tool_def(tool: &Value) -> Value {
         tool.clone()
     };
     let name = f.get("name").cloned().unwrap_or(Value::Null);
-    let description = f.get("description").cloned();
+    let description = f.get("description").filter(|v| !v.is_null()).cloned();
     let parameters = f
         .get("input_schema")
         .or(f.get("parameters"))
         .cloned()
         .unwrap_or(json!({"type": "object"}));
-    json!({
-        "type": "function",
-        "name": name,
-        "description": description,
-        "parameters": parameters,
-        "strict": false,
-    })
+    let mut obj = Map::new();
+    obj.insert("type".to_string(), json!("function"));
+    obj.insert("name".to_string(), name);
+    if let Some(d) = description {
+        obj.insert("description".to_string(), d);
+    }
+    obj.insert("parameters".to_string(), parameters);
+    obj.insert("strict".to_string(), json!(false));
+    Value::Object(obj)
 }
 
