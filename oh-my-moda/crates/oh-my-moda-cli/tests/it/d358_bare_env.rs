@@ -125,10 +125,13 @@ fn compaction_does_not_bring_instruction_files_back() {
 fn the_context_subcommand_honours_bare() {
     let sb = Sandbox::new();
     write_file(&sb.path("proj/AGENTS.md"), MARK);
+    // 分類標題固定含「AGENTS.md」，要看明細裡有沒有這個檔的路徑；長路徑會在框線內換行。
+    let file = sb.path("proj/AGENTS.md").display().to_string();
     let context = |args: &[&str], envs: &[(&str, &str)]| {
         let out = sb.command(1, args).envs(envs.iter().copied()).stdin(Stdio::null()).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        String::from_utf8_lossy(&out.stdout).contains("AGENTS.md")
+        let shown: String = String::from_utf8_lossy(&out.stdout).chars().filter(|c| !c.is_whitespace() && *c != '║').collect();
+        shown.contains(&file)
     };
     assert!(context(&["context", "all"], &[]));
     assert!(!context(&["--bare", "context", "all"], &[]));
