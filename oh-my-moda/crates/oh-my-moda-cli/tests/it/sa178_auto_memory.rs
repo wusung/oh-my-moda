@@ -31,7 +31,6 @@ fn system_of(req: &Value) -> String {
         Value::Array(blocks) => blocks
             .iter()
             .filter_map(|b| b["text"].as_str())
-            .cloned()
             .collect::<Vec<_>>()
             .join("\n\n"),
         _ => String::new(),
