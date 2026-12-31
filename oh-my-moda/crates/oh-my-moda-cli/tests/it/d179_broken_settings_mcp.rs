@@ -57,13 +57,12 @@ fn assert_aborted(s: &Sandbox, args: &[&str], case: &str) {
 #[test]
 fn ac12_control_valid_empty_or_missing_managed_file() {
     let s = Sandbox::new();
-    for ui in [Ui::Print, Ui::Tui] {
-        assert_started(&s, &s.session(ui, &[]), false, "正常", false);
-    }
+    assert_started(&s, &s.session(Ui::Print, &[], None), false, "正常", false);
+    assert_started(&s, &s.session(Ui::Tui, &[], Some("ok")), false, "正常", false);
     s.put("managed.json", "{}");
-    assert_started(&s, &s.session(Ui::Print, &[]), true, "{}", false);
+    assert_started(&s, &s.session(Ui::Print, &[], None), true, "{}", false);
     std::fs::remove_file(s.root.join("managed.json")).unwrap();
-    assert_started(&s, &s.session(Ui::Print, &[]), true, "檔案不存在", false);
+    assert_started(&s, &s.session(Ui::Print, &[], None), true, "檔案不存在", false);
 }
 
 #[test]
@@ -94,11 +93,13 @@ fn ac12_ac17_all_modes_then_repaired() {
     for (ui, args) in [(Ui::Tui, &[][..]), (Ui::Print, &["--safe-mode"][..]), (Ui::Tui, &["--safe-mode"][..])] {
         let case = format!("{ui:?} {args:?}");
         let safe_mode = args.contains(&"--safe-mode");
+        let expect_ok = matches!(ui, Ui::Tui);
         s.put("managed.json", TRUNCATED);
         let run: &[&str] = if matches!(ui, Ui::Print) { &["-p", "go"] } else { &["--interactive"] };
         assert_aborted(&s, &[args, run].concat(), &case);
         s.put("managed.json", DENY_BAD);
-        assert_started(&s, &s.session(ui, args), false, &format!("修復後 {case}"), safe_mode);
+        let server = (expect_ok && !safe_mode).then_some("ok");
+        assert_started(&s, &s.session(ui, args, server), false, &format!("修復後 {case}"), safe_mode);
     }
 }
 
@@ -107,7 +108,7 @@ fn ac12_ac17_all_modes_then_repaired() {
 fn invalid_section_is_not_a_broken_file() {
     let s = Sandbox::new();
     s.put("managed.json", r#"{"permissions":[],"deniedMcpServers":[{"serverName":"bad"}]}"#);
-    assert_started(&s, &s.session(Ui::Print, &[]), false, "區段錯誤", false);
+    assert_started(&s, &s.session(Ui::Print, &[], None), false, "區段錯誤", false);
 }
 
 // ---- AC-115-13：各層 ----
@@ -117,12 +118,12 @@ fn ac13_broken_file_in_any_layer() {
     for file in ["home/.ommd/settings.json", "home/.claude/settings.json", "proj/.claude/settings.json", "proj/ommd.json", "proj/.claude/settings.local.json"] {
         let s = Sandbox::new();
         s.put(file, TRUNCATED);
-        assert_blocked(&s, &s.session(Ui::Print, &[]), &[file], file, false);
+        assert_blocked(&s, &s.session(Ui::Print, &[], None), &[file], file, false);
     }
     let s = Sandbox::new();
     s.put("custom.json", TRUNCATED);
     let custom = s.path("custom.json");
-    assert_blocked(&s, &s.session(Ui::Print, &["--settings", &custom]), &["custom.json"], "OMMD_SETTINGS_FILE", false);
+    assert_blocked(&s, &s.session(Ui::Print, &["--settings", &custom], None), &["custom.json"], "OMMD_SETTINGS_FILE", false);
 }
 
 /// 因 `--setting-sources` 不載入的檔不算；managed 一律算。
@@ -131,7 +132,7 @@ fn ac13_unselected_layer_is_ignored_but_managed_is_not() {
     let s = Sandbox::new();
     s.put("proj/.claude/settings.json", TRUNCATED);
     let args = ["--setting-sources", "user"];
-    assert_started(&s, &s.session(Ui::Print, &args), false, "專案層未選取", false);
+    assert_started(&s, &s.session(Ui::Print, &args, None), false, "專案層未選取", false);
     s.put("managed.json", TRUNCATED);
     assert_aborted(&s, &[&args[..], &["-p", "go"]].concat(), "managed");
 }
@@ -143,7 +144,7 @@ fn ac14_project_flag_and_plugin_servers() {
     let s = Sandbox::without_servers();
     s.put("proj/.mcp.json", ok_server(&s));
     s.put("home/.ommd/settings.json", r#"{"enabledMcpjsonServers":["ok"]}"#);
-    assert_started(&s, &s.session(Ui::Print, &[]), false, "對照 .mcp.json", false);
+    assert_started(&s, &s.session(Ui::Print, &[], None), false, "對照 .mcp.json", false);
     s.put("managed.json", TRUNCATED);
     assert_aborted(&s, &["-p", "go"], ".mcp.json");
 
@@ -152,7 +153,7 @@ fn ac14_project_flag_and_plugin_servers() {
     let flag = s.path("flag.json");
     for args in [&["--mcp-config", &flag][..], &["--strict-mcp-config", "--mcp-config", &flag][..]] {
         s.put("managed.json", DENY_BAD);
-        assert_started(&s, &s.session(Ui::Print, args), false, "對照 --mcp-config", false);
+        assert_started(&s, &s.session(Ui::Print, args, None), false, "對照 --mcp-config", false);
         s.put("managed.json", TRUNCATED);
         assert_aborted(&s, &[args, &["-p", "go"]].concat(), "--mcp-config");
     }
@@ -191,7 +192,7 @@ fn ac15_one_warning_lists_every_file_and_stdout_stays_json() {
     let s = Sandbox::new();
     s.put("home/.ommd/settings.json", TRUNCATED);
     s.put("proj/.claude/settings.json", "");
-    let r = s.session(Ui::Print, &["--output-format", "json"]);
+    let r = s.session(Ui::Print, &["--output-format", "json"], None);
     assert_blocked(&s, &r, &["home/.ommd/settings.json", "proj/.claude/settings.json"], "兩個檔", false);
     serde_json::from_str::<Value>(&r.stdout).unwrap_or_else(|e| panic!("stdout 應為 JSON：{e}\n{}", r.stdout));
 }

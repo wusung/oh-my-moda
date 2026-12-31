@@ -98,11 +98,17 @@ class H(http.server.BaseHTTPRequestHandler):
 s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
 PY
 timeout 600 python3 -I "$W/stub.py" "$W/stub.port" "$W/tools.txt" & STP=$!
-for _ in $(seq 1 20); do [ -s "$W/stub.port" ] && break; sleep 0.3; done
-STUBENV=(env -u OMMD_AUTH_TOKEN OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/stub.port")" OMMD_API_KEY="d036-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')")
+for _ in $(seq 1 50); do [ -s "$W/stub.port" ] && break; sleep 0.2; done
+# 確保 stub 已開始接受連線（重試最多 5 秒）
+for _ in $(seq 1 50); do
+  if timeout 2 python3 -I -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$(cat "$W/stub.port")/v1/models', timeout=2)" >/dev/null 2>&1; then break; fi
+  sleep 0.1
+done
+export OMMD_MODEL=moda OMMD_BASE_URL="http://127.0.0.1:$(cat "$W/stub.port")" OMMD_API_KEY="d036-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+unset OMMD_AUTH_TOKEN
 
 # 版本判定（SA-305 lead 裁決 1）：依 stub 收到的 tools 清單，不看版號。GEN=1：有通用 mcp 工具；GEN=0：個別工具 mcp__<server>__<tool>
-MCP_TOOL_TIMEOUT=1000 "${STUBENV[@]}" timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/c.json" "D-036 tools probe" </dev/null >"$W/probe.out" 2>&1
+MCP_TOOL_TIMEOUT=1000  timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/c.json" "D-036 tools probe" </dev/null >"$W/probe.out" 2>&1
 pkill -9 -f "$W/srv.py" 2>/dev/null; rm -f "$W/c.log"
 if grep -qx mcp "$W/tools.txt" 2>/dev/null; then GEN=1; echo "INFO 0 tools 清單有通用 mcp 工具：以 mcp call_tool 驅動"
 elif grep -qx mcp__t__echo "$W/tools.txt" 2>/dev/null; then GEN=0; echo "INFO 0 tools 清單沒有通用 mcp 工具、有 mcp__t__echo：以個別工具驅動"
@@ -206,7 +212,7 @@ pkill -f "$W/srv.py" 2>/dev/null
 # 1d-p：-p 正常結束（MCP_TOOL_TIMEOUT=2000 放棄 slow），server 忽略 SIGTERM 仍須在 2 秒內被收掉
 printf '{"mcpServers":{"t":%s}}' "$(srv d0.log linger-noterm)" > "$W/d0.json"
 t0=$(date +%s.%N)
-outD0=$(MCP_TOOL_TIMEOUT=2000 "${STUBENV[@]}" timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/d0.json" --output-format stream-json --verbose "D-036 stub run" </dev/null 2>&1 | head -200)
+outD0=$(MCP_TOOL_TIMEOUT=2000  timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/d0.json" --output-format stream-json --verbose "D-036 stub run" </dev/null 2>&1 | head -200)
 dD0=$(echo "$(date +%s.%N) - $t0" | bc | cut -c1-5); sleep 2
 aD0=$(alive); pD0=$(pgrep -af "$W/srv.py" | head -2); sD0=$(grep -c SLOW-START "$W/d0.log" 2>/dev/null)
 rD0=$(grep '^{' <<<"$outD0" | jq -r 'select(.type=="result")|.subtype' 2>/dev/null | tail -1)
@@ -217,7 +223,7 @@ pkill -9 -f "$W/srv.py" 2>/dev/null
 for SIG in TERM INT HUP; do
   printf '{"mcpServers":{"t":%s}}' "$(srv "s$SIG.log" linger-noterm)" > "$W/s$SIG.json"
   # python 包一層把 SIGINT 還原為預設（非互動 shell 的背景工作會繼承 SIGINT 忽略）
-  MCP_TOOL_TIMEOUT=60000 "${STUBENV[@]}" python3 -I -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+  MCP_TOOL_TIMEOUT=60000  python3 -I -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
     timeout 60 "$BIN" -p --permission-mode bypassPermissions --mcp-config "$W/s$SIG.json" "D-036 stub run" </dev/null > "$W/s$SIG.out" 2>&1 & TP=$!
   for _ in $(seq 1 60); do grep -q SLOW-START "$W/s$SIG.log" 2>/dev/null && break; sleep 0.25; done
   OP=$(pgrep -P "$TP" | head -1); spid=$(sed -n 's/^SPAWN pid=\([0-9]*\).*/\1/p' "$W/s$SIG.log" 2>/dev/null | head -1)

@@ -2,9 +2,9 @@
 **PR:** #1163 https://github.com/wusung/oh-my-moda/pull/1163
 **分支：** D-406-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-406-swe-20262775
-**Head：** 450ceb6cb54c75d52a6fdc89afefc2bb7632842c
+**Head：** c8d5bee2b142cd26e244b60dd6ae5455577df9cc
 **標題：** 沒有人在場時，hook 回 defer 的工具不再執行
-**開立：** task_pr.py 2027-01-01 03:21:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 06:41:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-406
@@ -22,5 +22,7 @@ Commit `450ceb6cb`（其他相關測試由本 PR 的 CI 執行）：
 
 - oh-my-moda-agent `--lib`：1725 項通過（run 53019937272）
 - oh-my-moda-cli `d406_`：6 項通過（run 53020634851）
+
+之後併入最新 main（只解測試清單的相鄰行衝突，並加入共用的分隔行註解），由本 PR 的 CI 重新驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
