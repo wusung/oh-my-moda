@@ -31,7 +31,7 @@ impl SseStub {
         let posts = Arc::new(Mutex::new(Vec::new()));
         let posts2 = Arc::clone(&posts);
         thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
+            for mut stream in listener.incoming().flatten() {
                 let posts = Arc::clone(&posts2);
                 thread::spawn(move || {
                     let _ = read_request(&mut stream);
