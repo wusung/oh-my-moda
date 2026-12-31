@@ -87,3 +87,8 @@
 - **問 sa（本單取安全預設）：** `prune` 確認提示、`-y`、資料目錄；停用中相依是否移除、主外掛停用時是否仍算需要；`list` 是否標示自動帶入；`update`／`install --force` 是否帶入新相依（取不帶入只提示）；`--plugin-dir`、URL、本機路徑、git 直接安裝的相依（取不安裝）；非字串／物件元素、`validate` 語意、相依 `defaultEnabled: false`；同名異來源訊息與跨市集允許清單；`--json` 時 `left out` 位置（取 stderr）。
 
 ## Reply
+
+### Lead 與 PM 定案（2027-01-01）
+
+- lead：深度 8、總數 32 採用。政策案例若 083a 階段寫不出來，延到 `check_source` 有拒絕邏輯的那一張，不寫假的案例。
+- PM：格式錯誤時整欄忽略（FR-135-04、AC-135-05 已改）；`list --json` 另登 SA-446，AC-135-06 改為 `list` 可查；`prune` 實際移除相依，FR-331-20 已註明由 REQ-135 取代。

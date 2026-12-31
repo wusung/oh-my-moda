@@ -35,3 +35,15 @@
 - 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查，註明哪些測試還沒有結果。
 
 ## Reply
+
+### swe-20262788：`351565e5b`＋`3fda3dabd` 送審（2027-01-01）
+
+**實作：**
+- 新 crate `oh-my-moda-out`（零相依）放唯一一份巨集與 `ignore_broken_pipe`；cli（`main.rs` 198 行、`lib.rs`）、agent、config、hooks、model、ui 的根各加一行。`model`／`ui` 不相依 `config`，沒有現成的共同底層可放。
+- `deny.toml` 補新 crate 的授權標示。
+- `flush()?`／`unwrap` 改用 `ignore_broken_pipe`：`render.rs`、`interactive.rs`、`remote_control/client.rs`、`mcp add`／`login`。
+- 第三方：`tracing-subscriber` 寫 log 失敗時用自己的 `eprintln!` → 關掉 `log_internal_errors`。`--version` 是自家的 `println!`。
+- 刻意保留會傳出錯誤的位置與理由，見 `docs/notes/swe/D-350.md`。
+
+**檢查：** `check --workspace --tests` exit 0；`MODULE-LINT OK 1668`。
+**測試：尚無結果**。`cli d350_`（修正前對照在暫時分支 `D-350-red-swe-20262788`，與修正後依序跑，背景執行中）；`oh-my-moda-out --lib` 1 項未排。

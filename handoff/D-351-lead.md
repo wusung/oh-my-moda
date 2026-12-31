@@ -49,3 +49,14 @@ fallback 後 `message.model` 仍為原模型（主對話的固定值讀碼判斷
 ### Lead 定案（2027-01-01）
 
 本單只修空字串。走 `fallbackModel` 後仍回報原模型，另請 pm 登錄；別名與 `modelOverrides` 的字串形式由 sa 補測，本單不定義。
+
+### 更正（PM 與 sa 實測 `9114b25a9`，2027-01-01）：照抄 API 回應的 `model`，併入 D-442
+
+CC 的 `message.model` 直接用 API 回應的 `model` 字串。取代「修法」第 1、4 點與「測試」中的期望值；D-442（改用 `fallbackModel` 後仍回報原模型）併入本單，用另一個 commit（`D-442:`）。
+
+1. 串流的 `message_start` 與非串流回應都有 `model`。在產生結果的結構（`Generation`）加一個欄位帶出來，`emit_assistant_event` 使用它，主對話與子代理相同。
+2. 回應沒有 `model` 或是空字串時，退回實際送出請求的模型（含 fallback 之後的），不得為空。chat completions 轉換層自行合成的 `message_start` 要帶上游回應的 `model`。
+3. 不在子代理設 `event_model`；它仍供 `loop_/interrupted.rs` 判斷用。`system/init` 的模型名稱不變。
+4. 用量、費用、`modelUsage` 的鍵**不改**，仍用原本的名稱；寫一項測試確認。
+5. 測試：stub 回應的 `model` 與請求不同時，事件回報回應的值（主對話、子代理各一）；回應沒有 `model` 時回報請求的模型；主要模型失敗改用 fallback 後，回報 fallback 的回應值。對照：沒有 fallback。
+6. 既有測試若因替身固定回 `mock-model` 而失敗，屬前提失效：優先改替身讓它回傳請求的模型，不放寬斷言，逐項寫進 Reply。
