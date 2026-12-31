@@ -12,7 +12,7 @@ const BIG: usize = 2 * 1024 * 1024;
 
 fn pool(log: &Path) -> McpClientPool {
     let config = json!({"mcpServers": {"t": {"command": "python3", "args": ["-I", SERVER, log]}}});
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(30), ..McpTimeouts::default() };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(30), tool_call: Duration::from_secs(30), ..McpTimeouts::default() };
     McpClientPool::new(McpConfig::from_str(&config.to_string()).unwrap(), timeouts)
 }
 

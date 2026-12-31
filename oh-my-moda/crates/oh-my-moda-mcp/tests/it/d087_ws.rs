@@ -28,7 +28,7 @@ fn server(url: &str, headers: &[(&str, &str)]) -> McpServer {
 
 /// 時限夠長：會通過的測試不靠逾時結束。
 fn patient() -> McpTimeouts {
-    McpTimeouts { startup: Duration::from_secs(30), request: Duration::from_secs(30), idle: None, stdio_idle: None }
+    McpTimeouts { startup: Duration::from_secs(30), request: Duration::from_secs(30), tool_call: Duration::from_secs(30), idle: None, stdio_idle: None }
 }
 
 async fn connect(stub: &Stub, headers: &[(&str, &str)], timeouts: McpTimeouts) -> McpClient {
@@ -100,7 +100,7 @@ async fn a_dropped_connection_fails_the_call_at_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_timeout_keeps_the_connection() {
     let stub = Stub::start(Mode::Normal);
-    let client = connect(&stub, &[], McpTimeouts { request: Duration::from_secs(1), ..patient() }).await;
+    let client = connect(&stub, &[], McpTimeouts { request: Duration::from_secs(1), tool_call: Duration::from_secs(1), ..patient() }).await;
     let err = client.call_tool("stall", json!({})).await.unwrap_err().to_string();
     assert!(err.contains("timed out after 1000 ms") && err.contains("MCP_TOOL_TIMEOUT"), "{err}");
     assert!(!client.is_closed());

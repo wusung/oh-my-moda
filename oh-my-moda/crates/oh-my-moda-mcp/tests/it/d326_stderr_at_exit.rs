@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 async fn failure(script: &str) -> (String, Duration) {
     let config = json!({"mcpServers": {"t": {"command": "sh", "args": ["-c", script]}}});
     let limit = Duration::from_secs(30);
-    let timeouts = McpTimeouts { startup: limit, request: limit, ..McpTimeouts::default() };
+    let timeouts = McpTimeouts { startup: limit, request: limit, tool_call: limit, ..McpTimeouts::default() };
     let pool = McpClientPool::new(McpConfig::from_str(&config.to_string()).unwrap(), timeouts);
     let start = Instant::now();
     let err = pool.client("t").await.err().expect("the server exits before the handshake");

@@ -13,7 +13,7 @@ use std::time::Duration;
 const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d098_stream_server.py");
 
 fn timeouts() -> McpTimeouts {
-    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None, stdio_idle: None }
+    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), tool_call: Duration::from_secs(10), idle: None, stdio_idle: None }
 }
 
 async fn connect(entry: Value) -> McpClient {

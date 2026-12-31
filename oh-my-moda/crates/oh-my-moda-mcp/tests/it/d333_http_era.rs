@@ -26,7 +26,7 @@ fn entry(stub: &StreamStub) -> Value {
 }
 
 fn limits(startup_ms: u64, request_ms: u64) -> McpTimeouts {
-    McpTimeouts { startup: Duration::from_millis(startup_ms), request: Duration::from_millis(request_ms), idle: None, stdio_idle: None }
+    McpTimeouts { startup: Duration::from_millis(startup_ms), request: Duration::from_millis(request_ms), tool_call: Duration::from_millis(request_ms), idle: None, stdio_idle: None }
 }
 
 async fn connect_with(entry: Value, timeouts: McpTimeouts) -> anyhow::Result<McpClient> {

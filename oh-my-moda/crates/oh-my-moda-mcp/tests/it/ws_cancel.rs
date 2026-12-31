@@ -9,7 +9,7 @@ use std::time::Duration;
 async fn connect(stub: &Stub, request: Duration, idle: Option<Duration>) -> McpClient {
     let config = json!({"mcpServers": {"w": {"type": "ws", "url": stub.url()}}});
     let config = McpConfig::from_str(&config.to_string()).unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(30), request, idle, stdio_idle: None };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(30), request, tool_call: request, idle, stdio_idle: None };
     McpClient::connect("w", config.server("w").unwrap(), timeouts, None).await.expect("connect")
 }
 
@@ -51,4 +51,17 @@ async fn completed_call_is_not_cancelled() {
     let stub = Stub::start(Mode::Normal);
     let client = connect(&stub, Duration::from_secs(30), Some(Duration::from_secs(10))).await;
     assert!(cancelled_and_stalled(&client, &stub).await.0.is_empty());
+}
+
+/// 沒有設定總時限（預設 100,000,000 毫秒）時由閒置上限中止；持續有進度的呼叫超過閒置上限仍完成。
+#[tokio::test(flavor = "multi_thread")]
+async fn default_total_limit_leaves_the_idle_limit_in_charge() {
+    let stub = Stub::start(Mode::Normal);
+    let config = json!({"mcpServers": {"w": {"type": "ws", "url": stub.url()}}});
+    let config = McpConfig::from_str(&config.to_string()).unwrap();
+    let timeouts = McpTimeouts { idle: Some(Duration::from_secs(1)), ..McpTimeouts::default() };
+    let client = McpClient::connect("w", config.server("w").unwrap(), timeouts, None).await.expect("connect");
+    client.call_tool("progress", json!({})).await.expect("有進度");
+    let error = client.call_tool("stall", json!({})).await.unwrap_err();
+    assert!(format!("{error:#}").contains("sent no response or progress for 1000 ms"), "{error:#}");
 }

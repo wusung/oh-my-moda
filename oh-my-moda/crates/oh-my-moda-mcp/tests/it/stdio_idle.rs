@@ -14,6 +14,7 @@ fn pool(log: &Path, extra: Value) -> McpClientPool {
     let timeouts = McpTimeouts {
         startup: Duration::from_secs(10),
         request: Duration::from_secs(30),
+        tool_call: Duration::from_secs(30),
         stdio_idle: Some(Duration::from_secs(1)),
         ..McpTimeouts::default()
     };
@@ -62,4 +63,33 @@ fn stdio_idle_limit_is_read_from_the_environment() {
     assert_eq!(read(None), (secs(1_800), secs(300)));
     assert_eq!(read(Some("2000")), (secs(2), secs(2)));
     assert_eq!(read(Some("0")), (None, None));
+}
+
+/// 只縮短閒置上限與一般請求上限；`tools/call` 總時限保持預設。
+fn default_total(log: &Path) -> McpClientPool {
+    let server = json!({"command": "python3", "args": ["-I", SERVER, log]});
+    let timeouts = McpTimeouts {
+        request: Duration::from_secs(2),
+        stdio_idle: Some(Duration::from_secs(1)),
+        ..McpTimeouts::default()
+    };
+    McpClientPool::new(McpConfig::from_str(&json!({"mcpServers": {"t": server}}).to_string()).unwrap(), timeouts)
+}
+
+#[tokio::test]
+async fn default_total_limit_leaves_the_idle_limit_in_charge() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = default_total(&dir.path().join("log")).client("t").await.unwrap();
+    client.call_tool("progress", json!({})).await.expect("有進度");
+    let error = client.call_tool("hang", json!({})).await.unwrap_err();
+    assert!(format!("{error:#}").contains("sent no response or progress for 1000 ms"), "{error:#}");
+}
+
+/// `tools/call` 的長總時限不套用到其他請求。
+#[tokio::test]
+async fn silent_resource_list_keeps_the_request_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = default_total(&dir.path().join("log")).client("t").await.unwrap();
+    let error = client.list_resources().await.unwrap_err();
+    assert!(format!("{error:#}").contains("timed out after 2000 ms"), "{error:#}");
 }

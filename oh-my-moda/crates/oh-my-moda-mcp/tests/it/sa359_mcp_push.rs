@@ -36,7 +36,7 @@ fn config(stub: &StreamStub) -> McpConfig {
 }
 
 fn timeouts() -> McpTimeouts {
-    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None, stdio_idle: None }
+    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), tool_call: Duration::from_secs(10), idle: None, stdio_idle: None }
 }
 
 fn pool(stub: &StreamStub) -> McpClientPool {

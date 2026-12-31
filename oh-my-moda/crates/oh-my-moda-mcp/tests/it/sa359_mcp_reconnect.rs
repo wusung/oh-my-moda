@@ -45,7 +45,7 @@ fn stub(init: &Arc<AtomicU16>) -> StreamStub {
 
 fn pool(stub: &StreamStub) -> McpClientPool {
     let config = json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None, stdio_idle: None };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), tool_call: Duration::from_secs(10), idle: None, stdio_idle: None };
     McpClientPool::new(McpConfig::from_str(&config).unwrap(), timeouts).with_reconnect_delays(DELAYS)
 }
 

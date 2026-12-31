@@ -1399,12 +1399,12 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 | 環境變數 | 預設 | 意義 |
 |---|---|---|
 | `MCP_TIMEOUT` | 30000 | 啟動後交握（initialize）的上限 |
-| `MCP_TOOL_TIMEOUT` | 600000 | 單次工具／資源請求的上限 |
+| `MCP_TOOL_TIMEOUT` | 工具呼叫 100000000、其他請求 600000 | 單次工具／資源請求的上限；設定時兩者都套用（工具呼叫的新預設值 v0.12.0 起，尚未出版） |
 | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | 300000 | HTTP：沒有任何回應或進度（含 SSE 註解）的上限，v0.12.0 起；WebSocket 同為此預設，stdio 未設定時為 1800000（兩者 v0.12.0 起，尚未出版，只限 `tools/call`）。`0` 停用；1～999 以 1000 計；無效值用預設。`initialize` 與 `tools/list` 不套用 |
 
 stdio 伺服器：請求逾時或被中斷（例如按 Esc）時，ommd 送 `notifications/cancelled` 通知伺服器（v0.12.0 起，尚未出版）。WebSocket 伺服器相同。`tools/call` 超過閒置上限沒有收到伺服器任何訊息時也會中止（伺服器 `timeout` 較長時以它為準）。
 
-工具呼叫的總時間，優先順序為伺服器設定的 `timeout`（毫秒，v0.12.0 起）→ `MCP_TOOL_TIMEOUT` → 10 分鐘。`timeout` 只套用於 `tools/call`，小於 1000、不是正整數或型別錯誤時忽略該值並在 stderr 警告一次，伺服器照常載入：
+工具呼叫的總時間，優先順序為伺服器設定的 `timeout`（毫秒，v0.12.0 起）→ `MCP_TOOL_TIMEOUT` → 100,000,000 毫秒（v0.12.0 起，尚未出版；沒有回應的呼叫由閒置上限中止）。資源清單等其他請求仍是 10 分鐘。`timeout` 只套用於 `tools/call`，小於 1000、不是正整數或型別錯誤時忽略該值並在 stderr 警告一次，伺服器照常載入：
 
 ```json
 { "mcpServers": { "slow": { "type": "http", "url": "https://mcp.example.invalid/mcp", "timeout": 120000 } } }

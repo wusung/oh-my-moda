@@ -2,7 +2,7 @@
 
 argv[1]: log file. Tools: echo (replies), hang (never replies),
 progress (notifications every 0.5 s for 3 s, then replies), pause (replies, then
-stops reading stdin until the file <log>.gate exists).
+stops reading stdin until the file <log>.gate exists). Never answers resources/list.
 """
 import json
 import os
@@ -25,7 +25,7 @@ for line in sys.stdin:
         f.write(line + "\n")
     msg = json.loads(line)
     method, mid, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
-    if mid is None:
+    if mid is None or method == "resources/list":
         continue
     if method == "initialize":
         send(mid, {"protocolVersion": params.get("protocolVersion"), "capabilities": {"tools": {}},

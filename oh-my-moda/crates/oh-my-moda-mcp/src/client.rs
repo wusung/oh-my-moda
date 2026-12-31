@@ -134,7 +134,7 @@ impl McpClient {
     async fn send_tool_call(&self, params: Value) -> Result<Value> {
         match self.tool_timeout {
             Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await,
-            None => self.request("tools/call", params).await,
+            None => self.request_within("tools/call", params, self.timeouts.tool_call, "MCP_TOOL_TIMEOUT").await,
         }
     }
 

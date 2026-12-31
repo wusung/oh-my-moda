@@ -2,8 +2,10 @@ use std::time::Duration;
 
 /// Default connection／handshake timeout (Claude Code `MCP_TIMEOUT` default).
 pub const DEFAULT_STARTUP_MS: u64 = 30_000;
-/// Default per-request timeout for `tools/call`, `tools/list`, `resources/read`.
+/// Default per-request timeout for everything but `tools/call`.
 pub const DEFAULT_REQUEST_MS: u64 = 600_000;
+/// Default total limit of one `tools/call` (Claude Code); the idle limit is what normally ends a silent call.
+pub const DEFAULT_TOOL_CALL_MS: u64 = 100_000_000;
 /// Default HTTP idle limit: no response bytes or progress for this long aborts the call (REQ-319 FR-319-09).
 pub const DEFAULT_IDLE_MS: u64 = 300_000;
 /// Default idle limit for stdio servers (Claude Code: 30 minutes).
@@ -15,8 +17,9 @@ const MIN_IDLE_MS: u64 = 1_000;
 ///
 /// - `startup`: spawning the server plus the `initialize` handshake
 ///   (override with `MCP_TIMEOUT`, milliseconds).
-/// - `request`: each later JSON-RPC request
+/// - `request`: each later JSON-RPC request other than `tools/call`
 ///   (override with `MCP_TOOL_TIMEOUT`, milliseconds).
+/// - `tool_call`: `tools/call` only; `MCP_TOOL_TIMEOUT` overrides it too.
 /// - `idle`: HTTP and WebSocket; longest silence (no bytes, no progress) while a
 ///   request waits (override with `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`,
 ///   milliseconds; `0` turns it off, `None` here).
@@ -25,6 +28,7 @@ const MIN_IDLE_MS: u64 = 1_000;
 pub struct McpTimeouts {
     pub startup: Duration,
     pub request: Duration,
+    pub tool_call: Duration,
     pub idle: Option<Duration>,
     pub stdio_idle: Option<Duration>,
 }
@@ -34,6 +38,7 @@ impl Default for McpTimeouts {
         Self {
             startup: Duration::from_millis(DEFAULT_STARTUP_MS),
             request: Duration::from_millis(DEFAULT_REQUEST_MS),
+            tool_call: Duration::from_millis(DEFAULT_TOOL_CALL_MS),
             idle: Some(Duration::from_millis(DEFAULT_IDLE_MS)),
             stdio_idle: Some(Duration::from_millis(DEFAULT_STDIO_IDLE_MS)),
         }
@@ -65,8 +70,12 @@ impl McpTimeouts {
         Self {
             startup: read("MCP_TIMEOUT", DEFAULT_STARTUP_MS),
             request: read("MCP_TOOL_TIMEOUT", DEFAULT_REQUEST_MS),
+            tool_call: read("MCP_TOOL_TIMEOUT", DEFAULT_TOOL_CALL_MS),
             idle: idle_or(DEFAULT_IDLE_MS),
             stdio_idle: idle_or(DEFAULT_STDIO_IDLE_MS),
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

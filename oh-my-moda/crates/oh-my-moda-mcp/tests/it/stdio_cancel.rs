@@ -10,7 +10,7 @@ pub(crate) const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixt
 
 fn pool(log: &Path, request: Duration) -> McpClientPool {
     let config = json!({"mcpServers": {"t": {"command": "python3", "args": ["-I", SERVER, log]}}});
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request, ..McpTimeouts::default() };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request, tool_call: request, ..McpTimeouts::default() };
     McpClientPool::new(McpConfig::from_str(&config.to_string()).unwrap(), timeouts)
 }
 

@@ -15,6 +15,7 @@ fn limits(request_ms: u64, idle_ms: Option<u64>) -> McpTimeouts {
     McpTimeouts {
         startup: Duration::from_secs(10),
         request: Duration::from_millis(request_ms),
+        tool_call: Duration::from_millis(request_ms),
         idle: idle_ms.map(Duration::from_millis),
         stdio_idle: None,
         ..McpTimeouts::default()
@@ -254,4 +255,14 @@ async fn stdio_tool_timeout_names_the_outcome_and_the_server_setting() {
     assert!(started.elapsed() < Duration::from_millis(3000), "{:?}", started.elapsed());
     assert!(err.contains("timed out after 1000 ms") && err.contains("the server's 'timeout' setting"), "{err}");
     assert!(err.contains("outcome is unknown"), "{err}");
+}
+
+/// SA-420：沒有設定總時限時由閒置上限中止。
+#[tokio::test]
+async fn default_total_limit_leaves_the_idle_limit_in_charge() {
+    let stub = Stub::start(slow_call(30));
+    let timeouts = McpTimeouts { idle: Some(Duration::from_secs(1)), ..McpTimeouts::default() };
+    let client = connect_timed(json!({"type": "http", "url": stub.url("/mcp")}), timeouts).await;
+    let err = call_err(&client).await;
+    assert!(err.contains("sent no response or progress for 1000 ms"), "{err}");
 }
