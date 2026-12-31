@@ -75,6 +75,30 @@ fn shows_the_session_and_follows_the_model() {
 }
 
 #[test]
+fn version_row_matches_the_version_flag() {
+    let (_seen, port) = endpoint(true);
+    let sb = Sandbox::new();
+    let out = sb.command(port, &["--version"]).output().unwrap().stdout;
+    let version = String::from_utf8(out).unwrap();
+    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    let screen = status(&mut tui, 1);
+    assert!(has_row(&screen, &format!("Version:       {}", version.trim())), "{version:?}\n{screen}");
+}
+
+/// 對照組（有設模型時顯示名稱）是 `shows_the_session_and_follows_the_model`。
+#[test]
+fn model_row_says_not_set_without_a_model() {
+    let (_seen, port) = endpoint(true);
+    let sb = Sandbox::new();
+    let mut cmd = sb.command(port, &["--interactive"]);
+    cmd.env_remove("OMMD_MODEL");
+    let mut tui = Tui::spawn(cmd, BAR);
+    tui.wait_count("❯ ", 1);
+    let screen = status(&mut tui, 1);
+    assert!(has_row(&screen, "Model:         not set"), "{screen}");
+}
+
+#[test]
 fn an_unreachable_endpoint_is_reported() {
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let sb = Sandbox::new();

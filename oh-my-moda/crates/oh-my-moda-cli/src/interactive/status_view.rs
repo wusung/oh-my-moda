@@ -84,7 +84,7 @@ pub(super) async fn command(
 
 /// 收集除連線以外的所有欄位，組成快照。持有 agent 鎖時不跨 `await`。
 fn snapshot_inner(session: Option<Uuid>, agent: &Agent) -> Snapshot {
-    let model = agent.model.model_name().unwrap_or_else(|| "not set".to_string());
+    let model = agent.model.model_name().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| "not set".to_string());
     let settings = Arc::clone(&agent.settings);
     Snapshot {
         model: Some(model),
@@ -106,7 +106,7 @@ fn describe(snapshot: &Snapshot) -> Status {
     };
     let (provider, account) = provider_and_account(&snapshot.settings, &model);
     Status {
-        version: crate::ommd_version().to_string(),
+        version: oh_my_moda_cli::welcome::version_line(crate::ommd_version()),
         session_name: snapshot.name.clone(),
         session_id,
         directory,

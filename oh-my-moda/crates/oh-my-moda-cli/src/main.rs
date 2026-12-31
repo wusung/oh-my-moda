@@ -114,7 +114,7 @@ fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336：�
     let mut args = Args::parse_from(argv);
     // REBRAND-oh-my-jet-1: --version 印 `<版號> (oh my jet)`（對標 CC `<版號> (Claude Code)`），crate 名與執行檔名 ommd 不動。
     if args.version == Some(true) {
-        println!("{} (oh my jet)", ommd_version());
+        println!("{}", oh_my_moda_cli::welcome::version_line(ommd_version()));
         std::process::exit(0);
     }
     args::input_format::check(&mut args);
