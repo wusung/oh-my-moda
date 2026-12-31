@@ -146,3 +146,8 @@ bwrap 斷網、loopback stub、`-p`。
 
 **安全（待 pm）：** 已信任工作區的 project 設定把 `autoMemoryDirectory` 指到 `~/.claude`，模型可**免詢問寫 `~/.claude/CLAUDE.md`**（影響之後所有專案）；指到專案根目錄可免詢問寫 `CLAUDE.md`。`commands/`、`skills/`、`~/.bashrc` 仍要詢問。建議 ommd 比 CC 嚴：指示檔（`CLAUDE.md`、`AGENTS.md` 等）永不因記憶目錄免詢問，project 層指定的目錄不得涵蓋 `~/.moda`、`~/.claude`。
 
+**PM 裁決（2027-01-01）：**
+- 安全：沿用 FR-178-03 安全例外（project／local 指定的目錄寫入仍詢問），不另加規則。
+- 長 key 雜湊、Write／Edit 補 `metadata`、記憶目錄內指向外部的符號連結拒絕寫入：照 CC。
+- 超限（取代 FR-178-07 對 agent 工具路徑的描述）：照 CC，寫入成功、附提示訊息，含 160 行／20,000 字元起的預警；提示不以 `system` 角色承載外部內容。`ommd memory write` 維持超限回非 0（ommd 自有 CLI，AC-178-10 不變）。
+
