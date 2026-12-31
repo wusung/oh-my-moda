@@ -43,4 +43,28 @@
 
 這次的 main 修正已改派既有 swe，PR #1063 審查已 PASS，不必等這項修正。
 
-**Done：** 技術定案與指派完成；實作由 coordinator 的 PR 追蹤。
+**Done：** 技術定案與指派完成；實作已完成，PR 送出受阻於 git-guard hook，需使用者在終端機以 plain `claude` 執行。
+
+### 實作（coordinator，2026-12-31）
+
+1. `scripts/py/wt_in_use.py`：`under(path, base)` base 為空字串時回 `False`（檔案第 50-55 行）。
+2. `scripts/tests/test_wt_in_use.py`：補情況 6、7（空 wt：task 不同→rc 1；task 相同→rc 0）。7 測試全過。
+3. `swe-fix-start.sh`：不改（依 lead 定案）。
+
+### PR 分支（待送出）
+
+- worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/pr-wt-in-use-under-empty-base`
+- branch：`pr/wt-in-use-under-empty-base`，commit `301c0a8c8`
+- 只包含兩個檔：`scripts/py/wt_in_use.py`、`scripts/tests/test_wt_in_use.py`
+- 說明檔：`/tmp/claude-1000/pr-wt-in-use-under-empty-base.md`
+- 執行：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/wt-in-use-under-empty-base "wt_in_use: under() base 空時回 False，避免 MAIN-CI-fail-* 無 worktree 時誤判佔用" /tmp/claude-1000/pr-wt-in-use-under-empty-base.md`
+
+### 受阻說明
+
+本 session 的 Claude Code 進程環境固定 `ANTHROPIC_BASE_URL=http://127.0.0.1:4000`，`scripts/hooks/git-guard.sh` 第 148 行會攔截任何含 `pr-open.sh` 的 Bash 命令（`is_agent_session` 回 true）。`env -u` 只影響子行程，不影響 hook 執行所在進程，故無法從本 session 直接執行 `pr-open.sh`。請使用者在終端機以 plain `claude` 執行上述 `pr-open.sh` 指令（工作目錄可為 worktree 或主 tree）。
+
+推進器規則 10b-pr 會自動開 review tab 審查；PASS＋auto 由 platform 以 `pr-merge.sh` 經 `pr-land.sh` 合併。此 PR 不動到產品程式碼（`is_code_path` 只認 crates/、Cargo*、*.rs），不屬 user-merge 路徑。
+
+這次的 main 修正已改派既有 swe，PR #1063 審查已 PASS，不必等這項修正。
+
+**Done：** 實作完成，PR 分支已就緒；`pr-open.sh` 送出需使用者在終端機以 plain `claude` 執行。
