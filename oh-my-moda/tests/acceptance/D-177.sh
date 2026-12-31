@@ -108,6 +108,15 @@ c = Case(t, once(), env=ENV, managed={"allowManagedHooksOnly": "yes"})
 c.run("doctor")
 chk("AC-167-07b", c.rc == 0 and "allowManagedHooksOnly" in (c.out + c.err), "ommd doctor 遇 managed allowManagedHooksOnly=\"yes\"：rc=%s（不中止）；輸出含鍵名=%s" % (c.rc, "allowManagedHooksOnly" in (c.out + c.err)))
 
+# AC-167-07b 重驗：不只鍵名，要有警告且「已視為 true」；對照＝只差值為布林 true 時沒有警告
+ORG = lambda c: " | ".join(l.strip() for l in (c.out + c.err).splitlines() if re.search("Organization policy|warning|allowManagedHooksOnly", l))
+w = ORG(c)
+chk("AC-167-07b-warn", "視為 true" in w and re.search("必須是 true 或 false", w) and "OK (managed" not in w, "doctor 警告行：%s" % w)
+c = Case("D-177-07bc", once(), env=ENV, managed={"allowManagedHooksOnly": True})
+c.run("doctor")
+w = ORG(c)
+chk("AC-167-07b-對照", c.rc == 0 and "OK (managed" in w and "allowManagedHooksOnly" not in c.out + c.err and "視為 true" not in w, "同鍵為布林 true：rc=%s 相關行：%s" % (c.rc, w))
+
 # ---------- AC-167-11：--settings 不能重新開啟被關閉的 hooks ----------
 t = "D-177-11"
 P(t, ["--settings", "%s/%s/custom.json" % (ROOT, t)], managed={"allowManagedHooksOnly": True, "hooks": ev(t, "mg")},

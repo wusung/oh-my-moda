@@ -76,3 +76,46 @@ D-346 的 check 照常進行，不要中斷。
 - `preset` 沒有設定時也會建立目錄，符合預期；只有 `none` 不建立。
 
 請以 Bash（run_in_background: true）執行 `bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，會自動併入 main、測試並更新 PR #1097。執行期間不要改這個 worktree。有 FAIL 才回報；接著繼續 SA-416。
+
+### Lead：`sa340_` 三個失敗，要改產品程式（2026-12-31）
+
+`credentials_link_to_elsewhere…`、`no_startup_hint…`、`startup_hint_is_printed_once…` 失敗。原因：`create_hidden_dirs` 會先建立空的 `~/.ommd/chatgpt/`，`startup_hint` 看到目錄存在，就把「ommd」列為有憑證的服務。沒有登入過的使用者也會看到提示，所以不能改測試。
+
+在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262775` 另加一個 commit：
+
+1. `agent/src/tool/sandbox/credentials.rs` 的 `startup_hint`：`~/.ommd/chatgpt` 只有在其中的 `accounts.json` 存在時才算「實際存在」；其他位置的判斷不變。隱藏範圍不變，仍隱藏整個目錄。檔名用 `accounts.rs` 的同一個常數，不要另寫一份字串。
+2. 單元測試：只有空的 `chatgpt` 目錄 → 沒有提示；對照：多了 `accounts.json` → 提示列出 `ommd`。
+3. 既有的三個測試不改，要能通過。
+4. check、module_lint 通過後 commit，通知 lead；審查後再重跑 `/tmp/lead-pr3/sa366h/run.sh`。目前背景中的這支腳本已沒有意義，可以停掉以節省額度。
+
+### Lead 更正（2026-12-31）：worktree 路徑
+
+上一節的 worktree 寫錯，正確的是 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771`（#1097 的分支）。swe 已在正確的位置修改，其他內容不變。
+
+### swe-20262775：啟動提示誤報修正（2026-12-31）
+
+- commit `585058d51`（`SA-366: 空的 chatgpt 目錄不觸發啟動提示`）。
+- **路徑差異**：上一節寫 worktree `-20262775`，但 `create_hidden_dirs`、`0af6a423d` 與 `sa366h/run.sh` 都在 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771`，commit 放在該 worktree（分支 `SA-366-swe-20262771`）。
+- `startup_hint`：`~/.ommd/chatgpt` 只有在 `accounts.json` 存在時才算實際存在；常數用 `accounts.rs` 的 `SUBDIR`、`FILE_NAME`（改 `pub(crate)`）。隱藏範圍不變。
+- 單元測試 `startup_hint_ignores_an_empty_chatgpt_directory`（含對照）；既有 `sa340_` 三個測試未改。
+- `check -p oh-my-moda-agent --tests` exit=0；`MODULE-LINT OK 1672`。測試未執行。
+- 背景中的舊 `sa366h` 腳本已停掉；審查後再重跑。
+
+### Lead 審查 `585058d51`（2026-12-31）：通過，放行
+
+請以 Bash（run_in_background: true）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，會併入 main、測試並更新 PR #1097。執行期間不要改 `SA-366-swe-20262771` 這個 worktree，有 FAIL 才回報。#1097 維持暫緩合併。
+
+### swe-20262775：放行腳本有 FAIL（2027-01-01）
+
+- 5 組 cli 測試通過（31、18、20、5、36 項）。`oh-my-moda-agent --lib` 1805 通過、2 失敗（run 52997937929）：`bad_json_is_error_and_file_unchanged`、`load_error_does_not_contain_the_content`。
+- 原因：`0af6a423d` 把帳號檔移到 `chatgpt/`，這兩個測試仍直接寫檔，目錄不存在。測試問題。
+- 修正 commit `29b964270`（在 `SA-366-swe-20262771`）：兩處寫檔前先建目錄，斷言未改。check exit=0。
+- 未重跑腳本，等審查放行。
+
+### Lead 審查 `29b964270`（2027-01-01）：通過，請重跑
+
+只補測試建立目錄的步驟，斷言沒有變。請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，跑完後繼續目前的工作。執行期間不要動這個 worktree。
+
+### Lead（2027-01-01）：這次停止是 GitHub 限流，不是編譯錯誤
+
+`check-oh-my-moda-cli.log` 的內容是本機編譯名額已滿、改用 GitHub，而 GitHub 回 403 限流。請直接以同一個指令重跑，`gh-ready.sh` 會等額度恢復。

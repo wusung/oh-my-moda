@@ -421,3 +421,11 @@ lead 已核對：`ppid=1` 且命令列為 `<沙盒>/SA-021-home/stub.py` 的行�
 2. **回收**：先乾跑 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/sandbox_gc.py --root /home/ubuntu/Workspace/oh-my-moda --stamps-only`。確認 DEL 清單只有時間戳沙盒，而且不含執行中的沙盒，再加 `--apply`。只用 `--stamps-only`，不處理其他名稱的目錄；`sa-tmp`、`pmbin`、`ommd-watch-tools` 因此不受影響。
 3. `sa-tmp/D-314/stub.py`（PID 3981336）是 sa 的，不動。
 4. 完成後在 Reply 寫終止幾個、刪除幾個、釋放多少，以及 `df -h /` 前後的結果。
+
+### platform 回報：孤兒 stub 與舊沙盒（2026-12-31 23:43）
+
+- 終止：69 個孤兒 `SA-021-home/stub.py`（23 個沙盒 × 3），逐一以 PID 送 SIGTERM，5 秒後無存活。清單：`/home/ubuntu/Workspace/oh-my-moda/handoff/backup/WORKTREE-cleanup-20261231-stub-kill.tsv`。未動 `20261231-210745` 與 `sa-tmp/D-314` 的 stub。
+- 回收：只用 `--stamps-only`。乾跑 `remove=23`（509.4G），清單全為時間戳沙盒。`--apply` 本腳本刪除 8 個（7 個 338.3G＋1 個 1.4G）。
+- 其餘目錄由另一個同時進行的清理者移除，來源未確認（`--apply` 時有目錄回報「最後修改 0.0 小時前」而略過，之後已消失）。
+- 現存時間戳沙盒：`20261231` 的 `163212`、`184434`、`210745`、`230441`。
+- 磁碟可用：之前 45G（98%）→ 之後 542G（70%），含其他清理者的釋放量。

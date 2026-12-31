@@ -10,6 +10,7 @@ MOE=/home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py
 REAL_HOME=$HOME                                    # moda_env 以真 HOME 讀金鑰；子行程換成假 HOME
 ROOT=$(mktemp -d "$SB/acc-D-248-XXXXXX") || exit 2
 FH="$ROOT/home"; mkdir -p "$FH/.ommd" || exit 2
+export OMMD_TRUST_WORKSPACE=1   # REQ-293 FR-293-14／FR-293-04：未受信任資料夾的 --background 在沒有終端機時拒絕啟動
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }

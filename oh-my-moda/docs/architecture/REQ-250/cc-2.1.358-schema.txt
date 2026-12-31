@@ -1,0 +1,178 @@
+default-tools  {"command": "true"} 0.9s rc=0 err=False "(Bash completed with no output)" 
+DEFAULT TOOLS ['Agent', 'Bash', 'CronCreate', 'CronDelete', 'CronList', 'Edit', 'EnterWorktree', 'ExitWorktree', 'ListAgents', 'Monitor', 'NotebookEdit', 'Read', 'ReportFindings', 'ScheduleWakeup', 'SendMessage', 'Skill', 'TaskStop', 'WebFetch', 'WebSearch', 'Workflow', 'Write']
+schema         {"command": "true"} 0.4s rc=0 err=False "(Bash completed with no output)" 
+=== SCHEMA Bash
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "command": {
+   "description": "The command to execute",
+   "type": "string"
+  },
+  "timeout": {
+   "description": "Optional timeout in milliseconds (max 600000 for a foreground command)",
+   "type": "number"
+  },
+  "description": {
+   "description": "Clear, concise description of what this command does in active voice. Never use words like \"complex\" or \"risk\" in the description - just describe what it does.\n\nSay what the command does in plain words: do not echo the command's text, its flags, or file paths - the user reads this description, often without seeing the command.\n\nFor simple commands (git, npm, standard CLI tools), keep it brief (5-10 words):\n- ls → \"List files in current directory\"\n- git status → \"Show working tree status\"\n- npm install → \"Install package dependencies\"\n\nFor commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does:\n- find . -name \"*.tmp\" -exec rm {} \\; → \"Find and delete all .tmp files recursively\"\n- git reset --hard origin/main → \"Discard all local changes and match remote main\"\n- curl -s url | jq '.data[]' → \"Fetch JSON from URL and extract data array elements\"",
+   "type": "string"
+  },
+  "run_in_background": {
+   "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). If a command needs longer, split it or first tell the user, who can raise the max with BASH_MAX_TIMEOUT_MS.",
+   "type": "boolean"
+  },
+  "dangerouslyDisableSandbox": {
+   "description": "Set this to true to dangerously override sandbox mode and run commands without sandboxing.",
+   "type": "boolean"
+  }
+ },
+ "required": [
+  "command"
+ ],
+ "additionalProperties": false
+}
+=== DESC Bash
+Executes a bash command and returns its output.
+
+- `cd` carries to the next call only in the main session, if the command succeeds and ends inside the working directories. Outside them the shell returns to the start folder; otherwise it stays where it was. Prefer absolute paths — `cd` in a compound command can trigger a permission prompt. Shell state (env vars, functions) does not persist; aliases and functions from the user's profile are loaded.
+- Command output is displayed to you, not reliably to the user.
+- `timeout` is in milliseconds: default 120000, max 600000 for a foreground command.
+- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 600000, max 7200000); at that limit it is stopped and you are re-invoked. No `&` needed. To wait on a condition, use Monitor with an until-loop, not a long foreground `sleep`.
+
+# Git
+- Interactive flags (`-i`, e.g. `git rebase -i`, `git add -i`) are not supported in this environment.
+- Use the `gh` CLI for GitHub operations (PRs, issues, API).
+- GitHub notifies the owner of any `@name` written in a PR, issue, or comment. Write a bare `@name` only for a real login you mean to notify. Put roles, placeholders, and code (`@human`, `@reviewer`, `@types/node`) in backticks or drop the `@`, even when copied from project files.
+- Commit or push only when the user asks. If on the default branch, branch first.
+- Do not commit files that likely contain secrets (.env, credentials.json, .claude/settings.local.json, etc). Warn the user if they specifically request to commit those files.
+- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.
+=== SCHEMA Glob
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "pattern": {
+   "description": "The glob pattern to match files against",
+   "type": "string"
+  },
+  "path": {
+   "description": "The directory to search in. If not specified, the current working directory will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter \"undefined\" or \"null\" - simply omit it for the default behavior. Must be a valid directory path if provided.",
+   "type": "string"
+  }
+ },
+ "required": [
+  "pattern"
+ ],
+ "additionalProperties": false
+}
+=== DESC Glob
+Fast file pattern matching. Supports glob patterns like "**/*.js" or "src/**/*.ts". Returns matching file paths sorted by modification time, oldest first.
+=== SCHEMA Grep
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "pattern": {
+   "description": "The regular expression pattern to search for in file contents",
+   "type": "string"
+  },
+  "path": {
+   "description": "File or directory to search in (rg PATH). Defaults to current working directory.",
+   "type": "string"
+  },
+  "glob": {
+   "description": "Glob pattern to filter files (e.g. \"*.js\", \"*.{ts,tsx}\") - maps to rg --glob. Spaces, and commas outside braces, separate patterns: write ? for one in a name.",
+   "type": "string"
+  },
+  "output_mode": {
+   "description": "Output mode: \"content\" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), \"files_with_matches\" shows file paths (supports head_limit), \"count\" shows matching lines per file, or matches if a multiline pattern can match a line break (supports head_limit). Defaults to \"files_with_matches\".",
+   "type": "string",
+   "enum": [
+    "content",
+    "files_with_matches",
+    "count"
+   ]
+  },
+  "-B": {
+   "description": "Number of lines to show before each match (rg -B). Requires output_mode: \"content\", ignored otherwise.",
+   "type": "number"
+  },
+  "-A": {
+   "description": "Number of lines to show after each match (rg -A). Requires output_mode: \"content\", ignored otherwise.",
+   "type": "number"
+  },
+  "-C": {
+   "description": "Alias for context.",
+   "type": "number"
+  },
+  "context": {
+   "description": "Number of lines to show before and after each match (rg -C). Requires output_mode: \"content\", ignored otherwise.",
+   "type": "number"
+  },
+  "-n": {
+   "description": "Show line numbers in output (rg -n). Requires output_mode: \"content\", ignored otherwise. Defaults to true.",
+   "type": "boolean"
+  },
+  "-i": {
+   "description": "Case insensitive search (rg -i)",
+   "type": "boolean"
+  },
+  "-o": {
+   "description": "Print only the matched (non-empty) parts of each matching line, one match per output line (rg -o / --only-matching). Requires output_mode: \"content\", ignored otherwise. Defaults to false.",
+   "type": "boolean"
+  },
+  "type": {
+   "description": "File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than glob for standard file types.",
+   "type": "string"
+  },
+  "head_limit": {
+   "description": "Limit output to first N lines/entries, equivalent to \"| head -N\". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 250 when unspecified. Pass 0 for unlimited (use sparingly — large result sets waste context).",
+   "type": "number"
+  },
+  "offset": {
+   "description": "Skip first N lines/entries before applying head_limit, equivalent to \"| tail -n +N | head -N\". Works across all output modes. Defaults to 0.",
+   "type": "number"
+  },
+  "multiline": {
+   "description": "Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false.",
+   "type": "boolean"
+  }
+ },
+ "required": [
+  "pattern"
+ ],
+ "additionalProperties": false
+}
+=== DESC Grep
+Content search built on ripgrep. Prefer this over `grep`/`rg` via Bash — results integrate with the permission UI and file links.
+
+- Rust regex syntax (e.g. "log.*Error", "function\s+\w+"). Ripgrep, not grep — escape literal braces (`interface\{\}`).
+- Filter with `glob` (e.g. "**/*.tsx") or `type` (e.g. "js", "py", "rust").
+- `output_mode`: "content" (matching lines), "files_with_matches" (paths only, default), or "count".
+- `multiline: true` for patterns that span lines.
+grep-default   {"pattern": "needle", "path": "/tmp/w/g.log", "output_mode": "content"} 0.2s rc=0 err=False "1:needle 0\n2:needle 1\n3:needle 2\n4:needle 3\n5:needle 4\n6:needle 5\n7:needle 6\n8:needle 7\n9:needle 8\n10:needle 9\n11:needle 10\n12:needle 11\n13:needle 12\n14:needle 13\n15:needle 14\n16:needle 15\n17:needle 16\n18:needle 17\n19:needle 18\n20:needle 19\n21:needle 20\n22:needle 21\n23:needle 22\n24:needle 23\n25:needle 24\n26:needle 25\n27:needle 26\n28:needle 27\n29:needle 28\n30:needle 29\n31:needle 30\n32:n 
+   lines=252 tail='35\n237:needle 236\n238:needle 237\n239:needle 238\n240:needle 239\n241:needle 240\n242:needle 241\n243:needle 242\n244:needle 243\n245:needle 244\n246:needle 245\n247:needle 246\n248:needle 247\n249:needle 248\n250:needle 249\n\n[Showing results with pagination = limit: 250]'
+grep-head0     {"pattern": "needle", "path": "/tmp/w/g.log", "output_mode": "content", "head_li 0.1s rc=0 err=False "1:needle 0\n2:needle 1\n3:needle 2\n4:needle 3\n5:needle 4\n6:needle 5\n7:needle 6\n8:needle 7\n9:needle 8\n10:needle 9\n11:needle 10\n12:needle 11\n13:needle 12\n14:needle 13\n15:needle 14\n16:needle 15\n17:needle 16\n18:needle 17\n19:needle 18\n20:needle 19\n21:needle 20\n22:needle 21\n23:needle 22\n24:needle 23\n25:needle 24\n26:needle 25\n27:needle 26\n28:needle 27\n29:needle 28\n30:needle 29\n31:needle 30\n32:n 
+   lines=600 tail='e 582\n584:needle 583\n585:needle 584\n586:needle 585\n587:needle 586\n588:needle 587\n589:needle 588\n590:needle 589\n591:needle 590\n592:needle 591\n593:needle 592\n594:needle 593\n595:needle 594\n596:needle 595\n597:needle 596\n598:needle 597\n599:needle 598\n600:needle 599'
+grep-head5     {"pattern": "needle", "path": "/tmp/w/g.log", "output_mode": "content", "head_li 0.2s rc=0 err=False "1:needle 0\n2:needle 1\n3:needle 2\n4:needle 3\n5:needle 4\n\n[Showing results with pagination = limit: 5]" 
+   lines=7 tail='1:needle 0\n2:needle 1\n3:needle 2\n4:needle 3\n5:needle 4\n\n[Showing results with pagination = limit: 5]'
+grep-files-ign {"pattern": "x"} 0.2s rc=0 err=False "Found 152 files\nmany/149.md\nmany/148.md\nmany/147.md\nmany/146.md\nmany/145.md\nmany/144.md\nmany/143.md\nmany/142.md\nmany/141.md\nmany/140.md\nmany/139.md\nmany/138.md\nmany/137.md\nmany/136.md\nmany/135.md\nmany/134.md\nmany/133.md\nmany/132.md\nmany/131.md\nmany/130.md\nmany/129.md\nmany/128.md\nmany/127.md\nmany/126.md\nmany/125.md\nmany/124.md\nmany/123.md\nmany/122.md\nmany/121.md\nmany/120.md\nmany/119.md\ 
+   lines=153 tail='d\nmany/019.md\nmany/018.md\nmany/017.md\nmany/016.md\nmany/015.md\nmany/014.md\nmany/013.md\nmany/012.md\nmany/011.md\nmany/010.md\nmany/009.md\nmany/008.md\nmany/007.md\nmany/006.md\nmany/005.md\nmany/004.md\nmany/003.md\nmany/002.md\nmany/001.md\nmany/000.md\nvis.txt\n.gitignore'
+glob-1100      {"pattern": "big/*.dat"} 0.1s rc=0 err=False "big/0003.dat\nbig/0002.dat\nbig/0001.dat\nbig/0000.dat\nbig/0022.dat\nbig/0021.dat\nbig/0020.dat\nbig/0019.dat\nbig/0018.dat\nbig/0017.dat\nbig/0016.dat\nbig/0015.dat\nbig/0014.dat\nbig/0013.dat\nbig/0012.dat\nbig/0011.dat\nbig/0010.dat\nbig/0009.dat\nbig/0008.dat\nbig/0007.dat\nbig/0006.dat\nbig/0005.dat\nbig/0004.dat\nbig/0040.dat\nbig/0039.dat\nbig/0038.dat\nbig/0037.dat\nbig/0036.dat\nbig/0035.dat\nbig/0034.dat\ 
+   lines=101 tail='/0071.dat\nbig/0099.dat\nbig/0098.dat\nbig/0097.dat\nbig/0096.dat\nbig/0095.dat\nbig/0094.dat\nbig/0093.dat\nbig/0092.dat\nbig/0091.dat\nbig/0090.dat\nbig/0089.dat\n(Showing 100 of 1100 matching files; 1000 more are not listed. Narrow the pattern or path to see the rest.)'
+glob-noign-false {"pattern": "*.txt"} 0.1s rc=0 err=False "ign.txt\nvis.txt" 
+   lines=2 tail='ign.txt\nvis.txt'
+glob-noign-0   {"pattern": "*.txt"} 0.1s rc=0 err=False "ign.txt\nvis.txt" 
+   lines=2 tail='ign.txt\nvis.txt'
+glob-noign-true {"pattern": "*.txt"} 0.2s rc=0 err=False "ign.txt\nvis.txt" 
+   lines=2 tail='ign.txt\nvis.txt'
+glob-sort      {"pattern": "*.txt", "sort": "mtime"} 0.1s rc=0 err=True "<tool_use_error>InputValidationError: Glob failed due to the following issue:\nAn unexpected parameter `sort` was provided</tool_use_error>" 
+   lines=2 tail='<tool_use_error>InputValidationError: Glob failed due to the following issue:\nAn unexpected parameter `sort` was provided</tool_use_error>'
+bash-bg-move   {"command": "sleep 6; echo done", "timeout": 2000} 6.4s rc=0 err=False "Command did not complete within its 2s timeout and was moved to the background (ID: b43s4lyc6). Output is being written to: /tmp/claude-1000/-tmp-w/14e03932-7e11-41dc-9f9f-b19e75df67d2/tasks/b43s4lyc6.output. You will be notified when it completes. If it is still running after 10m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. No output ha 
+   lines=1 tail=' a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.'
+bash-max       {"command": "sleep 6; echo done", "timeout": 20000} 3.6s rc=0 err=True "Exit code 143\nCommand timed out after 3s" 
+   lines=2 tail='Exit code 143\nCommand timed out after 3s'
+bash-default   {"command": "sleep 6; echo done"} 2.8s rc=0 err=True "Exit code 143\nCommand timed out after 2s" 
+   lines=2 tail='Exit code 143\nCommand timed out after 2s'
+bash-over-max  {"command": "echo ok", "timeout": 900000} 1.4s rc=0 err=False "ok" 

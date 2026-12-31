@@ -70,7 +70,7 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 | 超過 `OMMD_TURN_TIMEOUT_SECS`（含 `-p`） | `system` | `other` | — | `ommd_reason: "timeout"` |
 | 日後的權限 hook 以 `interrupt` 結束 turn | `system` | `permission_denied` | — | — |
 
-  - 在權限提示回答 `n` 不會結束 turn，不觸發。
+  - 在權限提示選 `No`／回答 `n`：中斷回合並觸發，`source: "user"`、`reason: "permission_denied"`、`via: "terminal"`（依 REQ-316 AC-316-24；PM 2027-01-01）。
   - `rewind`、`client` 目前沒有對應的操作，不得輸出；保留值域供日後使用。
 
 **ommd 自訂值**
@@ -118,10 +118,10 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
   - (a) 另一個 ommd session 停止互動 session 的 turn：hook 執行 1 次，`source: "session"`、`reason: "stop"`，`ommd_source_session` 等於要求方的 session id；
   - (b) 由沒有 `OMMD_SESSION_ID` 的 shell 停止互動 session 的 turn：hook 執行 1 次，`source: "user"`、`reason: "stop"`；
   - (c) turn 進行中的 `--bg` 工作，分別由另一個 ommd session 與 shell，以印出的 id、其前綴、turn 的 session id 停止：hook 執行 0 次，工作狀態為 `stopped`，沒有殘留子程序；每例重複 10 次；
-  - (d) 沒有進行中 turn 的 `--bg` 工作：同 (c)；
+  - (d) 沒有進行中 turn 的 `--bg` 工作：同 (c)，但只用印出的 id 與其前綴（沒有進行中的 turn 就沒有 turn 的 session id；PM 2027-01-01）；
   - (e) 對 turn 進行中的 `--bg` 工作執行 `ommd respawn`：hook 執行 0 次，舊的子程序沒有殘留，工作重新啟動。
 - AC-109-03：`OMMD_TURN_TIMEOUT_SECS=4`，互動模式與 `-p` 各一例：`source: "system"`、`reason: "other"`、`ommd_reason: "timeout"`。
-- AC-109-04：正常完成的 turn、停在提示列時的 `ommd stop`、在權限提示回答 `n`：hook 都執行 0 次。
+- AC-109-04：正常完成的 turn、停在提示列時的 `ommd stop`：hook 都執行 0 次。權限提示回答 `n` 依 FR-109-04 觸發 1 次（PM 2027-01-01）。
 - AC-109-05：hook 分別以 1、2 結束，並寫 stdout 與 stderr：turn 維持中斷，子程序已清理，下一句可用，畫面沒有 hook 的輸出或警告；開啟 debug log 時有失敗紀錄。
 - AC-109-06：`ommd hooks` 與 `docs/usage.md` 都有 FR-109-04 的值與 JSON 範例，且沒有 `person`、`channel` 的舊格式（遷移說明除外）。
 - AC-109-07：按 Esc，matcher 為 `user`、`user|system`、`user, system`、`^us`、`*`、空字串、省略時執行；為 `us`、`User`、`session` 時不執行；為 `[` 時不執行並有一次警告。

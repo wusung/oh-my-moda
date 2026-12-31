@@ -34,10 +34,14 @@ run_case() { # $1=腳本名 $2=stub 目錄名
   runl=$(grep 'command herdr pane run' "$f" | grep 'ommd-moda --session-id' | head -1)
   [ -n "$det" ] && [ -n "$runl" ] || { echo "EXTRACT-FAIL det=${det:+ok} run=${runl:+ok}"; return; }
   rm -f "$log"
+  # pane run 行引用 lib-roles.sh 的 OMMD_LIVE_ENV 與 ommd_perm_flags（d962f3c26，PR #870）；抽同一份定義一起執行
+  local live perm
+  live=$(grep -m1 '^OMMD_LIVE_ENV=' "$SCR/lib-roles.sh"); perm=$(grep -m1 '^ommd_perm_flags()' "$SCR/lib-roles.sh")
+  [ -n "$live" ] && [ -n "$perm" ] || { echo "EXTRACT-FAIL live=${live:+ok} perm=${perm:+ok}"; return; }
   env -i HOME="$HOME" PATH="$W/$2:$W/herdr:/usr/bin:/bin" HERDR_LOG="$log" bash -c '
     set -uo pipefail
     task=D-017 TASK=D-017 cwd=/tmp/d031-wt C=/tmp/d031-wt SID=11111111-2222-3333-4444-555555555555 S=$SID PERM=auto M=auto pane=pQA P=pQA
-    eval "$1"; eval "$2"' _ "$det" "$runl" 2>&1
+    eval "$3"; eval "$4"; eval "$1"; eval "$2"' _ "$det" "$runl" "$live" "$perm" 2>&1
   cat "$log" 2>/dev/null
 }
 

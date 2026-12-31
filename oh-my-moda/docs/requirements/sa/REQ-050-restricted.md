@@ -112,7 +112,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 - AC-050-08：各來源的 CLAUDE.md、AGENTS.md、skill、子代理放不同標記 → 請求只含 `--plugin-dir` 的標記。專案 `.mcp.json` 的伺服器沒有啟動，`--mcp-config` 的有。
 - AC-050-13（FR-050-06、07）：使用者安裝並啟用一個含 hook、技能、MCP 的外掛；另放 `MEMORY.md`、`~/.ommd.json` 與 local 層的 MCP、使用者 `statusLine`、managed 指示檔，各帶不同標記。`--restricted`（`-p` 與互動各一次；`statusLine` 只驗互動）→ 只有 managed 指示檔的標記出現在請求，其他伺服器、hook、狀態列命令都沒有執行紀錄。對照：拿掉 `--restricted` → 全部出現。
 - AC-050-14（FR-050-06）：同上加 `--settings`（`enabledPlugins` 啟用該外掛、另一個 `statusLine`）→ 外掛的 hook、技能、MCP 與 `--settings` 的狀態列命令有執行；`MEMORY.md` 與使用者層、local 層 MCP 仍沒有。
-- AC-050-09：R11 的三種寫法 → exit 1、0 個請求、錯誤文字相同。
+- AC-050-09：R11 的三種寫法 → exit 1、0 個請求、錯誤文字相同。`--allow-dangerously-skip-permissions` 併用同樣 exit 1（REQ-019 FR-019-08，PM 2027-01-01）。
 
 **第 3 批**
 - AC-050-10：對工作目錄外的檔案執行 `read`、`write`、`edit`、`glob`、`grep`，再經專案內的連結各做一次 → 全部拒絕且沒有詢問；加上 allow 規則與會核准一切的 `--permission-prompt-tool` 仍拒絕。`--add-dir` 的目錄可讀寫。

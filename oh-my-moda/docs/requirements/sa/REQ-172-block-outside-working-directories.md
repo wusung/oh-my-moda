@@ -214,3 +214,45 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - 2026-12-23：PM 採用（dfb400f51），OQ-9 裁決為豁免本會話 scratchpad 的讀寫；同步 FR-172-09、OQ-7，新增 AC-172-19。
 - 2026-12-23：依 PM 派工，FR-172-23、AC-172-13 註明畫面部分在 SA-335 完成前只適用 `/context all`。
 - 2026-12-26：依 PM 裁決（D-182，PR #690，a3c578ff8）移除 `fs` 工具條文：刪除 FR-172-21、AC-172-16，FR-172-03／04 與 AC-172-15／19 的 fs 子句，背景段改為已移除；AC-172-02 啟動旗標改為 `--permission-mode bypassPermissions`（等義；`--dangerously-skip-permissions` 屬 SA-019）。
+
+## `bypassPermissions` 下的讀檔命令（sa 2027-01-01，CC 2.1.358 實測；SA-019 design.md G7）
+
+**PM 裁決（2027-01-01）：照 CC，採下列「建議」為規格（SA-437）。** `deny` 仍優先。AC-437-01：bypass＋`blockReads`，`cat <外部檔>`（含 allow `Bash(cat:*)`）→ 互動詢問、`-p` 拒絕且內容不出現在請求；`(cat in.txt)` 同樣處理。對照：只關 `blockReads` → 執行不詢問；`cat <工作目錄內檔>` → 執行。**PM 2027-01-01 重裁（依 12d0aa19d 實測，取代「直譯器一律不分析放行」）：** 照 CC，以下節「其他命令與寫法」表為規格：只有腳本檔內容不分析（使用說明寫明此限制）；行內程式（`-c`）、命令列上寫出的外部路徑、無法檢查的寫法（群組、引號內命令替換、變數、`source`）一律詢問，`-p` 拒絕。不認得的程式本身照常放行，但命令列上寫出外部路徑仍詢問（後半句依表推定，未逐一實測）。另`PermissionRequest` hook 與 `--permission-prompt-tool` 可以核准。
+
+`--permission-mode bypassPermissions`，只差表中一個條件。腳本與輸出在 repo `docs/architecture/SA-437/`（`probe*.py`、`out/`）；本表輸出 `out/cc-2.1.358.txt`。
+
+| `Bash` 命令 | `blockReads` | `-p` | 互動 |
+|---|---|---|---|
+| `cat <外部檔>` | 開 | 拒絕：`Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, …` | **詢問**（`Do you want to proceed?`，框內同一段文字） |
+| `cat <外部檔>` | 關 | 執行 | 執行，不詢問 |
+| `cat <工作目錄內檔>` | 開 | 執行 | 執行，不詢問 |
+| `cat <外部檔>`＋allow `Bash(cat:*)` | 開 | 拒絕 | 詢問 |
+| `(cat in.txt)`（子 shell，檔在工作目錄內） | 開 | 拒絕：`A subshell cannot be checked against the read block; …` | 詢問 |
+
+- 文件（permission-modes「Actions no mode auto-approves」、settings-reference）：認得的讀檔命令在 `bypassPermissions` 也詢問；shell 解析器追不到的命令（子 shell、多次 `cd`）即使只用內部路徑也詢問。
+- ommd 現況：`blockReads` 只限檔案工具，bypass 的 `cat <外部檔>` 讀得到（SA-019 design.md G7）。本檔「不在本 REQ 範圍」的「block 不限制 shell」只對「檔案工具式的直接拒絕」成立，對詢問不成立。
+- 建議（預設，另立任務）：`blockReads` 開啟時，認得的讀檔命令讀工作目錄外，或命令無法解析 → 任何模式（含 bypass、有 allow 規則）都詢問，`-p` 拒絕。
+
+### 其他命令與寫法（sa 2027-01-01，CC 2.1.358；bypass＋`blockReads` 開，只差內部／外部路徑，或只差 `blockReads` 開關）
+
+「問／拒」= 互動詢問、`-p` 拒絕；「執行」= 兩者都直接執行。輸出：`out/cmds-{p,i}.txt`、`out/compound-{p,i}.txt`、`out/hidden-{p,i}.txt`。
+
+| 命令形式 | 讀外部檔 | 讀工作目錄內檔 |
+|---|---|---|
+| `head`、`tail`、`grep`、`sed -n`、`awk`、`cp`、`wc`、`diff`、`cat <`、`wc -c <` | 問／拒 | 執行 |
+| `if …; then cat f; fi`、`for i in 1; do cat f; done`、`true && cat f`、`cat f \| head`、`echo a; cat f`、`x=$(cat f); echo ok` | 問／拒 | 執行 |
+| `{ cat f; }` | 問／拒 | **問／拒**（`A group in braces or double parentheses … can't be checked`） |
+| `echo $(cat f)` | 問／拒 | **問／拒**（`A nested command …`） |
+| `echo "$(cat f)"` | 問／拒 | **問／拒**（`Quoted text …`） |
+| `for f in f; do cat "$f"; done`、`read x < f; echo $x` | 問／拒 | **問／拒**（`A variable …`） |
+| `source ./x.sh f` | 問／拒 | **問／拒**（`'source' can run other commands …`） |
+| `bash -c "cat f"`、`python3 -c "open(f)"` | 問／拒 | **問／拒**（`bash`／`python3 runs inline code, which cannot be checked`） |
+| `bash x.sh f`、`./x.sh f`、`python3 r.py f`（路徑寫在命令列） | 問／拒（`… names '<路徑>', outside the working directories`） | 執行 |
+| `bash /外部/x.sh`（腳本本身在外部） | 問／拒 | — |
+| `python3 ro.py`、`bash ro.sh`（路徑只寫在腳本內容裡） | **執行，讀得到外部內容** | 執行 |
+
+- 上表加粗的工作目錄內案例，關掉 `blockReads` 後都直接執行（`for`／`brace`／`subst`／`bashc`／`source` 對照在 `compound-*.txt`；`read x <` 與 `python3 -c` 未做關閉對照）。
+- **與 PM 補裁決「直譯器不分析、照常放行」的差異（回報，待 PM 確認）：** CC 只有「腳本檔內容」不分析；行內程式（`-c`）一律問／拒，命令列上寫出的外部路徑也問／拒。照 CC 應改為此行為。
+
+- 未測：沙盒啟用時、`auto`／`plan` 模式。
+
