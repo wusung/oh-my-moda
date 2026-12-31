@@ -3,6 +3,8 @@
 use crate::agent::Agent;
 use crate::history::HistoryRecorder;
 use crate::tool::output_limit::store::create_own_dir;
+use std::fs;
+use std::io;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -52,6 +54,19 @@ pub(crate) fn recorded(mut agent: Agent, parent: Option<&Path>, id: &Uuid) -> Ag
 fn in_memory(mut agent: Agent) -> Agent {
     agent.history_recorder = Some(HistoryRecorder::in_memory());
     agent
+}
+
+/// `subagents` 目錄內屬於自己建立的子代理紀錄檔：`agent-<uuid>.jsonl`（uuid 用 36 字元的寫法）。
+/// 供 `store::remove_session_results` 清理 `subagents` 目錄時判斷哪些檔案可刪除（REQ-310 FR-310-30 第 12 點）。
+pub(crate) fn is_own_subagent_file(entry: &fs::DirEntry) -> io::Result<bool> {
+    Ok(entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_own_subagent_name))
+}
+
+/// 子代理紀錄檔名稱：`agent-` 前綴 + 36 字元的連字符 uuid + `.jsonl` 後綴。
+fn is_own_subagent_name(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".jsonl") else { return false };
+    let Some(uuid_str) = stem.strip_prefix("agent-") else { return false };
+    uuid_str.len() == uuid::fmt::Hyphenated::LENGTH && Uuid::try_parse(uuid_str).is_ok()
 }
 
 #[cfg(all(test, unix))]

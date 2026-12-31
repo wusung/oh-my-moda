@@ -86,6 +86,40 @@ fn output_without_a_session_needs_all() {
     assert!(mine.exists() && named.exists());
 }
 
+/// 會話同時有 `tool-results` 與 `subagents`：`--dry-run` 兩個位置都列出且不改檔案，
+/// `-y` 之後 `<id>` 目錄不存在；另一個專案的會話不變。
+#[test]
+fn subagents_and_tool_results_are_purged_together() {
+    let sb = Sandbox::new();
+    let [a, other] = [(1, "work/app"), (2, "work/app-2")].map(|(n, cwd)| sb.seed_session(n, cwd));
+    save(&sb, &a);
+    sb.write(&format!("{SESSIONS}/{a}/subagents/agent-{a}.jsonl"), "SUB");
+    let other_tool = save(&sb, &other);
+    let app = sb.text("work/app");
+    let before = sb.snapshot();
+
+    let dry = sb.purge(&[&app, "--dry-run"]);
+    assert_eq!(sb.snapshot(), before, "dry-run 不改檔案");
+    assert!(
+        dry.contains(session_dir(&sb, &a).join("tool-results").to_str().unwrap()),
+        "{dry}"
+    );
+    assert!(
+        dry.contains(session_dir(&sb, &a).join("subagents").to_str().unwrap()),
+        "{dry}"
+    );
+    assert!(!dry.contains(session_dir(&sb, &other).join("tool-results").to_str().unwrap()), "{dry}");
+
+    let out = sb.purge(&[&app, "-y"]);
+    assert!(out.contains("2/2 item(s) deleted"), "{out}");
+    assert!(!session_dir(&sb, &a).exists(), "{out}");
+    assert!(!has_record(&sb, &a));
+    // other project unchanged
+    assert!(session_dir(&sb, &other).exists());
+    assert_eq!(fs::read_to_string(&other_tool).unwrap(), "OUTPUT");
+    assert!(has_record(&sb, &other));
+}
+
 /// 存檔刪不掉時保留紀錄檔，下次 purge 仍找得到。
 #[test]
 fn failed_removal_keeps_the_record() {

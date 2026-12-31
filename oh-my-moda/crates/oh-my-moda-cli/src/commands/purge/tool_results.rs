@@ -8,14 +8,16 @@ pub(super) fn inspect(sessions: &Path, id: &str) -> Result<Contents, String> {
     purge::inspect(sessions, id).map_err(|e| format!("failed to read {}: {e}", sessions.join(id).display()))
 }
 
-/// Whether a file of a session item is its `tool-results` directory.
+/// Whether a file of a session item is its `tool-results` or `subagents` directory.
 pub(super) fn is_dir(file: &Path) -> bool {
-    file.file_name().is_some_and(|name| name == "tool-results")
+    file.file_name().is_some_and(|name| name == "tool-results" || name == "subagents")
 }
 
-/// Delete the output in `dir`, as found by [`inspect`]. Files ommd did not create stay.
+/// Delete the output in `dir`, as found by [`inspect`]. Only the passed directory is cleared;
+/// `ommd purge` calls this once per directory (`tool-results` and `subagents`).
 pub(super) fn delete(dir: &Path) -> Result<(), String> {
     let session = dir.parent().and_then(|session| Some((session.parent()?, session.file_name()?.to_str()?)));
     let (sessions, id) = session.ok_or_else(|| format!("unexpected path {}", dir.display()))?;
-    purge::remove(sessions, id).map(drop).map_err(|e| format!("failed to remove tool output in {}: {e}", dir.display()))
+    let is_subagent = dir.file_name().is_some_and(|name| name == "subagents");
+    purge::clear_session_dir(dir, is_subagent).map(drop).map_err(|e| format!("failed to remove tool output in {}: {e}", dir.display()))
 }

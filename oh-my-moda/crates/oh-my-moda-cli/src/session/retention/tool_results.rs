@@ -4,11 +4,11 @@
 //! 或沒有對應的會話紀錄，且其中最後一次修改已超過保留期。不認得的內容保留，不跟隨符號連結。
 use super::scratchpad::{has_session_data, modified_since, own_subdirs};
 use super::SweepStats;
-use oh_my_moda_agent::tool::output_limit::store::{has_results, remove_session_results};
+use oh_my_moda_agent::tool::output_limit::store::{has_own_data, remove_session_results};
 use std::path::Path;
 
 pub(super) fn sweep(sessions_dir: &Path, expired: &[String], period_secs: u64, now: u64, stats: &mut SweepStats) {
-    for dir in own_subdirs(sessions_dir).into_iter().filter(|d| has_results(d)) {
+    for dir in own_subdirs(sessions_dir).into_iter().filter(|d| has_own_data(d)) {
         let Some(id) = dir.file_name().and_then(|n| n.to_str()) else { continue };
         if has_session_data(sessions_dir, id) {
             continue;

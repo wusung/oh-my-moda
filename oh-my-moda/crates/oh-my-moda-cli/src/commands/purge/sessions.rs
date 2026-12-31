@@ -69,7 +69,7 @@ pub(super) fn find(dir: &Path, plans_dir: &Path, scope: Scope) -> Result<Found, 
     let mut ids: BTreeSet<&str> = names.iter().filter_map(|name| session_id(name)).collect();
     for name in names.iter().filter(|name| is_id(name)) {
         // Output left by a session without any other file.
-        if !ids.contains(name.as_str()) && tool_results::inspect(dir, name)?.removable.is_some() {
+        if !ids.contains(name.as_str()) && !tool_results::inspect(dir, name)?.removable.is_empty() {
             ids.insert(name);
         }
     }
