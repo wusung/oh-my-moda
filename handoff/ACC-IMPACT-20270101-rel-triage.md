@@ -84,3 +84,13 @@
 | SA-010、SA-191、D-202、D-177 | 讀碼：未設 `SessionEnd` hook 時行為不變；新事件的分層限制併入序 2 驗 |
 
 **未確認：** D-201 改用 `Notification` 後能否全過；`/teleport` 切換的 `reason` 讀碼為 `resume`，未實測。
+
+#### 部署版換為 `9004fe5a0` 的增補
+
+`fe8bb5a39..9004fe5a0` 的產品碼只有 PR #1117。上述七組變更仍未部署。
+
+| 序 | ID | 安全／優先度 | 為何要驗 | 腳本 | 注意 |
+|---|---|---|---|---|---|
+| **排在最前** | SA-063（In Progress） | 安全（資料遺失：`uninstall ..` 曾清空 `~/.claude`）／Highest | 新部署（install、state、uninstall） | 有 `tests/acceptance/SA-063.sh`（`31aab5b7b`、批 3 改過第 5 段）；另有 `docs/acceptance/SA-063.md` | 第 5 段（`:105`）與 `uninstall ..` 的驗收必須執行 `plugin uninstall`：**只能在全新沙盒＋假 HOME**，事先放置哨兵檔確認沒有被刪。限制該指令的交接單需先由 lead 放行 |
+
+第 5 段改寫後尚未實跑過；`uninstall ..` 是否已有檢查項，本次未核對。
