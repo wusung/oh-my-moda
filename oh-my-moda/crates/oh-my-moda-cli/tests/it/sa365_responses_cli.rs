@@ -280,7 +280,7 @@ fn sa365_compaction_drops_the_reasoning() {
     next_round(&env, "acme/m1", "/compact");
     // 再問一次。
     next_round(&env, "acme/m1", "after");
-    let last = posts.last().unwrap().to_string();
+    let last = sse.posts().last().unwrap().to_string();
     assert!(last.contains("S365"), "最後一個請求應含 S365：{last}");
     assert!(!last.contains("ENC-SENTINEL-1"), "最後一個請求不應含舊推理：{last}");
 }
