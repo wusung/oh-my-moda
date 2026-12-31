@@ -99,7 +99,7 @@ impl super::Hooks {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
         for matched in self.matching_hooks("Interrupt", source.kind()) {
-            match self.run_handler("Interrupt", &matched, &context, false).await {
+            match self.run_handler("Interrupt", &matched, &context).await {
                 HookOutcome::Success { .. } => {}
                 HookOutcome::Exit2 { stderr, .. } => {
                     let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());

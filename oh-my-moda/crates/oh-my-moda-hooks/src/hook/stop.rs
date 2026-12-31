@@ -83,7 +83,7 @@ impl Hooks {
         }
         let mut merged = StopOutcome::default();
         for matched in self.matching_hooks(event, target) {
-            let outcome = self.run_handler(event, &matched, &context, self.heartbeat_enabled).await;
+            let outcome = self.run_handler(event, &matched, &context).await;
             let verdict = judge(event, outcome, matched.plugin.is_some());
             for warning in warnings(input.session_id, event, &matched.hook, &verdict) {
                 oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));

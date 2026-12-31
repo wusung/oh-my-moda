@@ -82,13 +82,8 @@ use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::hook_policy::HookScope;
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
 use serde_json::{Value, json};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-
-/// Progress heartbeat interval for long-running hooks in `-p`/SDK sessions (REQ-129).
-pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Map ommd tool names to the Claude Code tool names used by hook matchers.
 /// Unknown names pass through unchanged.
@@ -158,9 +153,6 @@ pub struct PreToolUseOutcome {
 /// Hooks manager.
 pub struct Hooks {
     pub(crate) settings: Settings,
-    /// `-p`／SDK 非互動模式下，長時間執行的 hook 會每 30 秒發出
-    /// 進度心跳（REQ-129）。由 `Hooks::new` 依 `OMMD_NONINTERACTIVE` 判定。
-    pub(crate) heartbeat_enabled: bool,
     /// 已載入的外掛 hook，依載入順序；只在 `HookScope::All` 時執行（FR-311-19）。
     pub(crate) plugins: Vec<PluginHooks>,
     /// 目前代理定義的 hook 群組，依來源順序；只在 `HookScope::All` 時執行（SA-392）。
@@ -208,8 +200,7 @@ impl Hooks {
             events.sort();
             format!("hooks loaded: {} event(s) configured [{}]", events.len(), events.join(", "))
         });
-        let heartbeat_enabled = oh_my_moda_config::env::lookup_env("OMMD_NONINTERACTIVE").is_some();
-        Self { settings, heartbeat_enabled, plugins: Vec::new(), agent: Vec::new() }
+        Self { settings, plugins: Vec::new(), agent: Vec::new() }
     }
 
     /// 加入已載入外掛的 hook（依載入順序排在設定檔之後）。
@@ -258,7 +249,7 @@ impl Hooks {
         paths.add_to(&mut context);
         let (mut verdicts, mut failures, mut warnings, mut contexts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for matched in self.matching_hooks("PreToolUse", &mapped) {
-            let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
+            let outcome = self.run_handler("PreToolUse", &matched, &context).await;
             let mut verdict = decision::judge(&mapped, &matched.hook, outcome, matched.plugin_name());
             verdict.source = matched.plugin_name().map_or(HookSource::Settings, |n| HookSource::Plugin(printable(n)));
             oh_my_moda_config::debug::log_with("hooks", || {
@@ -291,12 +282,11 @@ impl Hooks {
         event: &str,
         matched: &Matched,
         context: &Value,
-        heartbeat_enabled: bool,
     ) -> HookOutcome {
         let hook = &matched.hook;
         match hook.kind.as_str() {
-            "http" => crate::http::run(event, hook, &self.settings.http_hooks, context, heartbeat_enabled).await,
-            _ => run_hook_command(event, hook, context, heartbeat_enabled, matched.plugin.as_ref()).await,
+            "http" => crate::http::run(event, hook, &self.settings.http_hooks, context).await,
+            _ => run_hook_command(event, hook, context, matched.plugin.as_ref()).await,
         }
     }
 
@@ -387,7 +377,6 @@ pub(crate) async fn run_hook_command(
     event: &str,
     hook: &HookCommand,
     context: &Value,
-    heartbeat_enabled: bool,
     plugin: Option<&PluginHooks>,
 ) -> HookOutcome {
     if hook.kind != "command" {
@@ -433,24 +422,6 @@ pub(crate) async fn run_hook_command(
         });
     }
 
-    // REQ-129：非互動工作階段（`-p`／SDK）中長時間執行的 hook 每 30 秒
-    // 發出一次進度心跳，子程序結束（成功／失敗／逾時）後停止。
-    // 心跳為 best-effort：不阻塞 hook，失敗不影響 hook 結果。
-    let stop_heartbeat = Arc::new(AtomicBool::new(false));
-    if heartbeat_enabled {
-        let stop = stop_heartbeat.clone();
-        let cmd_name = command.to_string();
-        tokio::spawn(async move {
-            while !stop.load(Ordering::SeqCst) {
-                tokio::time::sleep(HEARTBEAT_INTERVAL).await;
-                if stop.load(Ordering::SeqCst) {
-                    break;
-                }
-                send_heartbeat(&cmd_name);
-            }
-        });
-    }
-
     let limit = timeout::effective_timeout(event, hook);
     let result = match process_tree::wait_output(child, limit).await {
         Ok(Ok(output)) => {
@@ -471,16 +442,7 @@ pub(crate) async fn run_hook_command(
         },
         Err(_) => HookOutcome::TimedOut(limit),
     };
-    stop_heartbeat.store(true, Ordering::SeqCst);
     result
-}
-
-/// REQ-129：發出一次進度心跳（僅含「仍在進行」與 hook 識別，不含
-/// hook stdout/stderr）。除錯輸出未啟用或寫入失敗時靜默不做（best-effort）。
-pub(crate) fn send_heartbeat(command: &str) {
-    oh_my_moda_config::debug::log_with("hooks", || {
-        format!("hook progress: still running {command:?}")
-    });
 }
 
 #[cfg(test)]

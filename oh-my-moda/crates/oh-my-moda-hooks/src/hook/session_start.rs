@@ -52,7 +52,7 @@ impl Hooks {
         }
         let context = payload(&input);
         // 這個事件不送心跳（FR-309-21）。
-        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context, false));
+        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context));
         for (matched, outcome) in matched.iter().zip(futures::future::join_all(runs).await) {
             merged.add(&matched.hook, outcome);
         }

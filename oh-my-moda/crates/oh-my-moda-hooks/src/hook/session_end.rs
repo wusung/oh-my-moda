@@ -45,7 +45,7 @@ impl Hooks {
         for m in &mut matched {
             m.hook.timeout = HookTimeout::After(limit(own_timeout(m), env, budget));
         }
-        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context, false));
+        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context));
         let mut failures = Vec::new();
         for (matched, outcome) in matched.iter().zip(futures::future::join_all(runs).await) {
             let hook = &matched.hook;

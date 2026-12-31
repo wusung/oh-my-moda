@@ -90,7 +90,7 @@ impl Hooks {
         for (index, m) in matched.into_iter().enumerate() {
             let context = context.clone();
             futures.push(async move {
-                let outcome = self.run_handler(EVENT, &m, &context, self.heartbeat_enabled).await;
+                let outcome = self.run_handler(EVENT, &m, &context).await;
                 (index, m.hook.clone(), outcome)
             });
         }
