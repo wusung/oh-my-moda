@@ -28,7 +28,8 @@ fn d210_url_without_type_rejected() {
         "stderr={}",
         run.stderr
     );
-    assert!(run.stderr.contains("bad"), "stderr={}", run.stderr);
+    let message = r#"MCP server 'bad': Invalid configuration: it has a "url" but no "type". Add "type": "http" (or "sse" / "ws")."#;
+    assert!(run.stderr.contains(message), "stderr={}", run.stderr);
     let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
     assert!(file["mcpServers"].get("bad").is_none(), "bad 不應寫入：{file}");
     assert_eq!(
