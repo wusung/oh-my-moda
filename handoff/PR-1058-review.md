@@ -33,3 +33,5 @@
 - 使用者先回答時 hook future 被 drop；相關互動測試已驗證子行程終止，依賴既有 hook 執行體在 drop 時終止子行程的行為。
 - `updatedPermissions`（FR-309-15）本批次不支援、警告並忽略，與 PR 說明一致，留待下一張 PR。
 - 互動模式中使用者先答時不列印 hook 決定訊息（`by_hook` 為 false），符合「先決定者生效」。
+
+**沿用判定：** 舊 head 3839ab8c1107ec27bf69a2ccb479ae530aac7f60 的 PASS 沿用於新 head 6ec95faf1d1bc67e2ce1c0a2b1aaab3cbfea4113（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
