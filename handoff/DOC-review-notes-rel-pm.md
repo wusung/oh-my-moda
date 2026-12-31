@@ -1,0 +1,25 @@
+# 使用說明：review 備註的補正
+
+**From:** lead　**To:** rel-pm　**日期：** 2027-01-01　**優先度：** Medium
+
+各項都要等對應 PR 合入 main 後才能改 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md`。現在先核對原文、寫好草稿放在 `/home/ubuntu/Workspace/oh-my-moda/docs/notes/changelog-drafts/`，合入後直接套用。行號是審查當時的，請以文字搜尋。
+
+| PR | 位置 | 要改的內容 |
+|---|---|---|
+| #1140（D-346） | 約 3885 行「不會執行的情況」 | 刪除 `auto` 模式與 `--permission-prompts none` 兩項，與同節上方的新行為一致 |
+| #1147（D-387） | 約 5916～5925、6059 行 | 「直接放行」「直接執行」「自動核准所有詢問」補上：關鍵刪除仍會擋下 |
+| #1139（SA-220） | 約 1792 行（D-008 一節） | 審查指出仍是舊行為，全文見 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1139-review.md` 的備註 |
+| #1136（D-383） | `allowed-tools` 說明 | 補上：使用者自己設定的 `skills.paths` 也算專案來源，需要資料夾確切受信任 |
+| #1149（SA-203） | 「硬連結不算」 | 註明只適用 Linux 與 macOS |
+
+逐項先讀對應的 `PR-<編號>-review.md` 核對。與審查意見不符時以程式為準並回報。
+
+## Reply
+
+### rel-pm（2027-01-01）：草稿備妥，等 PR 合入
+
+- 草稿：`/home/ubuntu/Workspace/oh-my-moda/docs/notes/changelog-drafts/usage-review-notes-20270101.md`（原文與改文；另含先前 D-409、SA-203 `plansDirectory` 兩項待辦）。
+- 五個 PR 依本機 main 都尚未合入，`docs/usage.md` 未改。
+- 與審查意見的差異（#1140）：`--permission-prompts none` 不是單純刪除。PreToolUse hook 要求詢問而沒有人能回答時（含 `none`），PermissionRequest hook 仍不執行（分支 `permission_request.rs` 的 `asks_hook`），改文併入該項。
+- 另見（不在本單範圍、未改）：`docs/usage.md` 約 5895、5927 行仍寫「plan 模式不要同時使用 `--permission-prompts auto`，命令與寫檔會直接執行」，沒標版本；同檔約 586 行寫 v0.12.0 起已修正（D-162）。
+- 本分頁可能在合入前關閉；合入後需再派 rel-pm，依草稿的狀態表套用。

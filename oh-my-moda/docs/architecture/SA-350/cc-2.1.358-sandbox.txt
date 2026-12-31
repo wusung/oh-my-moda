@@ -1,0 +1,26 @@
+##### sandbox ｜檔案 {'ran.txt': 'WROTE', 'HOME/outside-marker': '存在'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: True ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !touch "$HOME/outside-marker" && echo WROTE > ran.txt
+                                                                                                                             ◐ medium ·
+     ! touch "$HOME/outside-marker" && echo WROTE > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! touch "$HOME/outside-marker" && echo WROTE > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Crunched for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### nosandbox ｜檔案 {'ran.txt': 'WROTE', 'HOME/outside-marker': '存在'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: True ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !touch "$HOME/outside-marker" && echo WROTE > ran.txt
+                                                                                                                             ◐ medium ·
+     ! touch "$HOME/outside-marker" && echo WROTE > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! touch "$HOME/outside-marker" && echo WROTE > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Worked for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts

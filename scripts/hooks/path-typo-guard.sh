@@ -38,7 +38,9 @@ case "$tool" in
     # 重導向／tee 寫到放錯層的目錄
     while read -r t; do [ -n "$t" ] && inner "$t" && deny_inner "$c"; done < <(grep -oP '(>>?|\btee(\s+-a)?)\s*\K[^\s;&|]+' <<<"$c" | tr -d "\"'")
     # 共用樣式：WV＝shell 寫入動詞（後接目標路徑）；CM＝Python open() 的第一個參數——只比對路徑參數，內文提到檔名不算（2026-12-09 審查；codemod 於 2026-12-10 移除，不再比對 Replace／Create）
-    WV="(>>?|\btee\b[^;&|]*|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*)\s*[\"']?\S*"
+    # 動詞前須為行首、空白、分隔符號、引號或路徑斜線，後面須為空白／重導向／引號：`x-rm-guard` 這類名稱裡的 rm 不是指令（2027-01-01 誤擋唯讀 rg）
+    VB="(^|[[:space:];&|({\`\"'/\\])"; VE="([[:space:]<>\"']|$)"
+    WV="(>>?|${VB}tee${VE}[^;&|]*|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*|${VB}(cp|mv|install|truncate|touch|ln|rm|dd|rsync)${VE}[^;&|]*)\s*[\"']?\S*"
     CM="\bopen\(\s*[rbuf]*[\"'][^\"']*"
     # backlog.md 只能用 Edit 工具改（使用者 2026-12-10 移除 codemod、回到 Claude Code 原生 Edit／Write；2026-12-07：PM 以 sed 改 backlog，兩次把整張表的 | 刪光、刪掉 SA-210 列，另一次把 env 輸出附加進去）
     if grep -q 'backlog\.md' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (restore|show|diff|log|add|commit)\b' <<<"$c" \

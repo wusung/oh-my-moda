@@ -48,8 +48,8 @@ The following MCP servers have provided instructions for how to use their tools 
 | 輸入 | 結果 |
 |---|---|
 | `/mcp__s__plain` | 送出 `prompts/get`，把回傳內容加入對話 |
-| `/s:plain (MCP)`（選單顯示的形式） | 相同 |
-| `/s:plain`、不存在的 prompt、名稱含空白的 prompt | 當成一般文字送出 |
+| 選單的 `/s:plain (MCP)` | 選取後輸入框換成 `/mcp__s__plain`（2.1.358）。自行打完 `/s:plain q` 送出 → `Unknown command` |
+| `/s:plain`、不存在的 prompt、名稱含空白的 prompt | `-p`：當成一般文字送模型（附「沒有這個命令」的提醒）；互動：`Unknown command`，不送模型（2.1.358） |
 | `hey /mcp__s__plain` | 一般文字 |
 | 伺服器 `a srv` | 命令為 `/mcp__a_srv__plain` |
 | `/mcp__s__args one two three`（定義 `x`、`y`） | `x=one`、`y=two`，多餘的忽略 |
@@ -64,6 +64,37 @@ The following MCP servers have provided instructions for how to use their tools 
 - 對話中 prompt 內容之前有一段 `<command-message>`、`<command-name>`、`<command-args>` 標記。
 - `-p` 的 `system/init` 在 `slash_commands` 列出 `mcp__s__plain`；名稱含空白的不列。
 
+## CC 2.1.358 補測（2027-01-01）
+腳本與輸出：`docs/architecture/SA-352/`（bwrap 斷網、假 HOME、stub 模型與自寫 stdio MCP）。
+
+| 項目 | CC 行為 | ommd 採用 |
+|---|---|---|
+| 標記格式 | 一則 user 訊息：`<command-message>mcp__s__p</command-message>`、`<command-name>/mcp__s__p</command-name>`、`<command-args>…</command-args>` 各一行（無參數時省略最後一行），其後每則 prompt 內容各一個文字區塊。transcript 把內容另存為 `isMeta:true` | 照 CC |
+| 內容中的 `<system-reminder>`、`<command-*>`、`@`、`!` | 原文送出，不跳脫、不展開 | 不展開照 CC；跳脫比 CC 嚴（安全） |
+| 控制字元 | 內容的 ESC、BEL、U+202E 原樣進模型請求；選單說明的 ESC 失效但 `[31m` 殘留 | 送模型照 CC 原樣；終端機顯示時跳脫 |
+| deny `mcp__s`、`mcp__s__*` | 不擋 prompt | 照 CC |
+| `--restricted`、`--bare` | 可執行，hook 不觸發 | 照 CC |
+| `--safe-mode` | 不提供（`-p` 當一般文字） | 照 CC |
+| hook | `UserPromptSubmit` 與 `UserPromptExpansion`（`expansion_type: mcp_prompt`、`command_source: mcp`）只收到原始命令字串，收不到內容。任一以 exit 2 阻擋 → 沒有 `prompts/get` | 照 CC |
+| 內容上限 | 300,000 字元全數送出，沒有截斷或錯誤 | 沿用 MCP 工具結果的既有上限（比 CC 嚴） |
+| 說明上限 | 9,000 字元的說明照列於選單；不放進對話請求。互動模式的產生標題請求會帶「命令＋說明」 | 4,096 字元 |
+| 引號未閉合 `"x y z` | 整段含引號當第一個參數 | 照 CC |
+| `messages` 為空 | 仍送模型，只有命令標記 | 照 CC |
+| 多參數、內容類型 | 圖片交給圖片處理、音訊存檔並附路徑、resource link 為 `[Resource link: 名稱] URI` | 依 FR-314-11 |
+| 連線中 | `-p` 等伺服器連上（延遲 6 秒仍執行）。互動模式送出時尚未連上 → `Unknown command`，不排隊、不送模型 | `-p` 照 CC；互動照 CC |
+| `--agent` 的 `initialPrompt` | 可用。命令列提示以空行接在後面，一起成為參數（`IP\n\ntail` → `a=IP`、`b=tail`） | 照 CC |
+| 外掛伺服器 | `/mcp__plugin_<外掛>_<伺服器>__<prompt>`；不帶外掛名的形式不認得 | 照 CC |
+| 名稱 | 伺服器 `a.b`、`a srv` 轉成 `a_b`、`a_srv`；prompt 名稱的 `.`、中文保留；含空白、控制字元者不列 | 照 CC |
+| 衝突 | `a.b` 與 `a_b` 同時存在 → 設定中先列者勝，沒有警告。使用者的 `commands/mcp__s__p.md` 優先於 MCP | 依 FR-314-07（兩者都不提供並警告）；自訂命令優先序由 PM 定 |
+| 錯誤字樣 | 缺參數：`Error: Missing required argument: a. Usage: /mcp__s__p a b`；伺服器錯誤：`ProtocolError: BOOM`；逾時：`SdkError: Request timed out`；中斷：`SdkError: Connection closed`。`-p` 皆 exit 1、模型請求 0；互動模式顯示在命令下方 | 訊息須含伺服器名稱（AC-314-11） |
+| 互動 Esc（等待中） | 中止，沒有模型請求 | 照 CC |
+| 未核准的 `.mcp.json`（`-p`） | 照常啟動並執行；`disabledMcpjsonServers` 列出者不啟動 | 依 REQ-293／295 |
+
+- **PM 裁決（2027-01-01）：** 上表「ommd 採用」欄照准。prompt 內容的控制字元：送給模型照 CC 原樣，**顯示在終端機時必須跳脫**（依 lead 建議）；FR-314-03 的「移除控制字元」只適用使用說明。比 CC 嚴的理由：跳脫標記（伺服器內容不可信，防冒充系統訊息）；內容大小沿用 MCP 工具結果的既有上限（防單一 prompt 塞滿對話）；同名衝突兩者都不提供並警告（防一個伺服器靜默頂替另一個）。自訂命令 `commands/mcp__<伺服器>__<prompt>.md` 照 CC 優先於 MCP。逾時照 CC 固定 60 秒。
+- **PM 裁決（2027-01-01，SA-352）：** prompt 內容超過上限時報錯、不呼叫模型，訊息含實際大小、上限與 `MAX_MCP_OUTPUT_TOKENS`；不採存檔加摘錄（理由：prompt 是指示，只送摘錄會讓模型照殘缺指示執行）。FR-314-08 選單顯示移到 SA-356。
+
+未測：HTTP 傳輸、遠端控制、子代理與背景來源。
+
 # 功能需求 (FR)
 
 ## 使用說明
@@ -76,11 +107,11 @@ The following MCP servers have provided instructions for how to use their tools 
 ## prompt 命令
 - **FR-314-06 探索：** 伺服器宣告 `prompts` 能力時送出 `prompts/list`，處理分頁。失敗時警告一行，工具不受影響。收到 `notifications/prompts/list_changed` 後更新清單。
 - **FR-314-07 命名：** `/mcp__<伺服器>__<prompt>`。伺服器名稱的字元轉換依 REQ-287；prompt 名稱保持原樣。含空白或控制字元的 prompt 不提供。內建命令優先；兩個 prompt 名稱相同時都不提供並警告（比照 FR-287-07）。
-- **FR-314-08 選單：** 互動模式的 `/` 選單以 `/<伺服器>:<prompt> (MCP)` 顯示，並列出說明與參數名稱。選取或輸入這個形式也能執行。
+- **FR-314-08 選單：** 互動模式的 `/` 選單以 `/<伺服器>:<prompt> (MCP)` 顯示，並列出說明與參數名稱。選取後輸入框換成 `/mcp__<伺服器>__<prompt>`。
 - **FR-314-09 參數：** 以空白分隔，支援單、雙引號，依定義順序對應，多餘的忽略。缺少必填參數時不送出請求，顯示缺少的名稱與用法。
 - **FR-314-10 執行：** 以 `prompts/get` 取得內容後送給模型，格式照上節。內容屬於伺服器，不得再展開 `@路徑`、`!` 命令或 `/` 命令。
 - **FR-314-11 內容類型：** 支援文字與內嵌文字資源。圖片、音訊等以一行說明取代，指出類型未支援。
-- **FR-314-12 失敗：** 伺服器錯誤、中斷或逾時（沿用 `MCP_TOOL_TIMEOUT`）時顯示伺服器與原因，不呼叫模型；`-p` 結束碼 1。
+- **FR-314-12 失敗：** 伺服器錯誤、中斷或逾時（CC 固定約 60 秒，不受 `MCP_TOOL_TIMEOUT` 影響）時顯示伺服器與原因，不呼叫模型；`-p` 結束碼 1。
 - **FR-314-13 `-p`：** 執行規則同互動模式，並在 `system/init` 的 `slash_commands` 列出。須等伺服器連線完成或失敗後才判斷命令是否存在。
 - **FR-314-14 旗標：** `--disable-slash-commands` 與 `--bare` 不影響 prompt 命令，照 CC。REQ-027 中「MCP prompts 未測」以此補上。
 
@@ -128,3 +159,19 @@ The following MCP servers have provided instructions for how to use their tools 
 
 # 建議里程碑
 v0.12.0；批次 1 改動小，可提前。
+
+## CC 2.1.358 實測：`SA-352` 派工單待問項（sa 2027-01-01，`docs/architecture/SA-352-q/`）
+
+| 項目 | 結果 |
+|---|---|
+| 缺選填參數 | 不放進 `prompts/get` 的 `arguments`；全缺時送 `{}`。`""` 照送空字串 |
+| prompt 無參數定義卻給了文字 | `arguments: {}` |
+| 逾時 | 60.1 秒後送 `notifications/cancelled`（`requestId`、`reason: SdkError: Request timed out`） |
+| 互動 `Esc`、`Ctrl+C` | 畫面回到輸入框、沒有模型請求；其後 5 秒內伺服器**未收到**取消通知 |
+| `-p` 不存在的斜線命令（含 `/mcp__…`） | 原文照送，前面另附下列 `system-reminder` |
+| remote control 來源 | 未實測（離線探針無法建立） |
+
+提醒文字（命令名與清單依會話而異）：
+
+> The user's message starts with the slash command /X, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /…, and N more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+

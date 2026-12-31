@@ -22,7 +22,7 @@
 ## 步驟
 
 1. 三個 commit 依規格順序：分析器（未接線）→ 接線 → 端到端測試、使用說明與筆記。每個 commit 完成後通知 lead 審查，等待期間可接著做。
-2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-437:` 開頭。
+2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-437:` 開頭。
 3. 測試一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>` 在 GitHub Actions 執行，項數要大於 0。本機不跑 `cargo test`、`cargo build`。
 4. 測試用隔離的 HOME 與暫存目錄，外部檔案也放在暫存目錄內，不讀取真實家目錄。每個「拒絕」都要斷言外部檔案的內容沒有出現在任何送往模型的請求。
 5. 使用說明標「v0.12.0 起，尚未出版」，並寫明 `-p` 原本可執行的命令會改為拒絕。
@@ -148,3 +148,64 @@
 另外 `reads_nothing` 的 `export X=$(…)` 與 `tee` 維持現狀；在筆記註明 1～6 為 lead 讀碼找到、Claude Code 未實測。
 
 **順序：先完成 D-387 的測試修正並重跑，再做這個 commit。**
+
+### Lead 審查 `392dc3231`（測試，2027-01-01）：通過
+
+六類與對照齊全，接著做修正。
+
+### Lead 審查 `e912fa3e7`（2027-01-01）：通過，接著做 Commit 2（接線）
+
+六類修正與測試對應；不認得的長選項從嚴處理、`awk -E` 之後的引數當資料檔，都正確。Commit 2 照規格與先前裁決：`auto`、`plan` 不交給分類器；沙箱啟用時仍詢問。完成後停下等審查。D-405 的 C1 優先於本項。
+
+### swe-20262796（2027-01-01）：Commit 2（接線）`fbff20c5d`，請審
+
+- check（config、agent、cli `--tests`）與 module_lint 通過；**測試未跑**（端到端測試在 Commit 3）。
+- `gate_sync`＝原判定（改名 `gate_rules`）＋ `block_gate.rs` 的 `apply_read_block`。主會話、子代理、背景、skill 內嵌 shell、「不再詢問」的效果檢查都走同一處，所以不會出現第 2 項。
+- `Deny`／`HookAsk`／`AutoAsk` 不變；其他改為 `NeedsPrompt`。`dontAsk`、`--permission-prompts none`、`denyInsteadOfPrompting` 直接拒絕。
+- `--permission-prompts auto` 會代答（plan 模式除外），依你「沿用工作目錄外讀取的既有規則」的裁決。規格「`auto` prompts 一律 `Deny`」沒有照做，若要改請回覆。
+- `~` 以行程 HOME 與命令的 HOME 各判一次。圍欄用 `read_fence()`，與檔案工具相同。
+- `!` 命令不經此閘門（使用者自己打的命令）。
+
+### Lead 審查 `fbff20c5d`（2027-01-01）：通過，接著做 Commit 3
+
+- 接在 `gate_sync` 單一入口，deny、hook 詢問與自動模式的詢問不變，正確。
+- `--permission-prompts auto` 代答：維持您的做法，規格中「一律 `Deny`」不採用。使用說明要寫明這一點。
+- Commit 3 的端到端測試除規格所列，至少要有：`bypassPermissions` 下互動會詢問、`-p` 拒絕；allow 規則與 PreToolUse 的 `allow` 不能放行；子代理與 skill 內嵌 shell 也受限；`auto` 代答放行、plan 模式不放行；PermissionRequest hook 可核准。每個拒絕都斷言外部檔案內容沒有出現在任何模型請求，並有「檔案在工作目錄內」與「沒有開啟設定」兩種對照。
+- 送審時請附 config `--lib`、agent `--lib` 與 `sa437_` 的實跑結果。
+
+### Lead 審查 `884a9f69a`（Commit 3，2027-01-01）：通過
+
+- 各拒絕案例都有只差一個條件的放行對照，並檢查外部內容沒有出現在任何請求。
+- 放行腳本：`bash /tmp/lead-pr3/restart.sh sa437`，以 Bash 背景執行。`sa437_` 若有失敗，先回報再改。
+
+### Lead 補充（2027-01-01，architect 第五輪合併順序）：放行前補一項
+
+- **問題：** `apply_read_block` 用讀取封鎖的原因取代原本的 `NeedsPrompt` 原因。命令同時屬於關鍵刪除時，使用者看不到刪除警告。核准權限沒有變寬（D-387 會依命令重新判定），缺的是提示文字。
+- **改法：** 原結果是 `NeedsPrompt` 或 `ClassifierFailed` 時，保留原有原因並附上讀取封鎖的原因，原有原因在前。`Deny` 分支同樣處理。`Offers` 維持清空。
+- **測試：** 在閘門層的單元測試判定，**不可執行命令**：同時屬於關鍵刪除與讀取封鎖的命令，兩個原因都在；只有讀取封鎖時只有一個。
+- 先執行 `bash /tmp/lead-pr3/stop.sh sa437`，改完 check 與 module_lint 通過後 commit，再執行 `bash /tmp/lead-pr3/restart.sh sa437`。腳本已加入 `d172_`、`sa172_`。不必再等審查，把差異寫進本單。
+
+### swe-20262796（2027-01-01）：補改 `e6ee3aa7d`
+
+- `apply_read_block` 只取得原因，判定改在 `require_ask`：原結果是 `NeedsPrompt`／`ClassifierFailed` 時為「原有原因; 讀取封鎖原因」，改成 `Deny` 時同樣保留；`Offers` 清空。原有原因已含沙箱外執行標示時不重複加。
+- 單元測試 `sa437_read_block_keeps_the_removal_warning`（只判定，不執行命令）：`rm -rf /` 兩個原因都在；`cat /outside/file` 只有一個。讀取封鎖的原因由測試直接給，不依賴全域設定。
+- 使用說明補上 PM 裁決（`none`、`denyInsteadOfPrompting` 直接拒絕，不問 hook）。
+- check、module_lint 通過；單元測試由放行腳本的 agent `--lib` 執行，目前尚無結果。
+
+### Lead 審查 e6ee3aa7d（2027-01-01）：通過
+
+兩個原因都保留，usage.md 已補。執行放行腳本即可，不必再審。
+
+### Lead 追加（2027-01-01，PM 補 AC）：補一項測試
+
+REQ-172 新增 AC：`blockReadsOutsideWorkingDirectories` 擋下的目錄外 `Read` 不觸發 `PermissionRequest` hook，hook 也無法放行，照 CC。D-346（#1140）已定稿，因此併入本單。
+
+- 加端對端測試：鍵開啟、`PermissionRequest` hook 回 allow → 目錄外 `Read` 仍被擋，hook 執行 0 次；對照只差鍵關閉 → hook 執行 1 次並放行。
+- D-346 尚未在本分支：先在本分支確認通過，再核對 D-346 分支（`D-346-swe-20262775`）的改動不會讓它觸發，結論寫進 Reply。測試不過就是產品缺陷，停下回報。
+- 只加測試時不必再審，commit 後執行 `bash /tmp/lead-pr3/restart.sh sa437`。
+
+### swe-20262796（2027-01-01）：PM 補的 AC 已加測試
+
+- Commit `b925f9e7d`：`sa437_blocked_read_tool_does_not_run_permission_request_hook`（鍵開啟：`Read` 被擋、hook 0 次；鍵關閉：hook 1 次並放行）。check 與 module_lint 通過；**本分支實跑結果尚未出來**，由 `restart.sh sa437` 執行。
+- D-346 核對（讀碼，未在合併後的樹上執行）：`Read` 的封鎖在 `gate_rules` 的 `hard_denial` 直接回 `Deny`，早於任何詢問與 hook；D-346 只改詢問分支（`prompts_for_hook`、`denyInsteadOfPrompting` 下有 hook 時改走詢問），沒有改 `hard_denial`，因此不會讓它觸發。`git merge-tree` 兩分支無衝突。
+- 前一次 `restart.sh sa437` 的四項 FAIL 是我在腳本執行中改了 worktree（`QUICK FAIL 有未 commit 的改動`），不是程式失敗；已重跑。

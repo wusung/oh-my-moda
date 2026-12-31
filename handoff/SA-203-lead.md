@@ -154,3 +154,17 @@ session=…0378 linked=false  left: false  right: true
 - 處理（測試面）：這個案例改成互動（PTY）端到端：acceptEdits、allow `Write`、隔離 HOME、預設目錄；本會話的檔不出現詢問，別的會話的檔與硬連結要出現詢問。改法 2（寫入預設目錄免詢問）由此涵蓋。
 - 產品面不改。`-p` 的 acceptEdits／default 要不要也豁免計畫檔，由你裁決。
 - `s1`／`s2` 的單元測試仍等你裁決（建議：刪掉這兩個計畫檔斷言，由上述端到端涵蓋；scratchpad 與 `.git/hooks/p` 保留）。
+
+### swe-20262788：`1a241aae7` 全部結果與後續 commit（2027-01-01）
+
+- 通過：`config --lib` 1329（run 53004296285）、`cli d314_` 17（run 53004817172）、`cli d059_` 1（run 53005328744）。失敗兩項見上一節。
+- `6a2ba7e19`：D-135 案例改成互動（PTY）端到端（`d314_plan_mode_tui.rs`），`d314_`、`d378_` 重跑中。check 通過、`MODULE-LINT OK 1666`。
+- 仍待你裁決：`plan_file_and_scratchpad_are_exempt` 的 `s2` 斷言（建議刪 `s1`／`s2` 兩個計畫檔斷言）。Commit 4 等裁決與測試結果後做。
+- **更正：** 本單先前各次 `MODULE-LINT OK` 跑的是主 tree 的腳本（預設掃主 tree），沒有檢查到 worktree。已改用 `<wt>/scripts/py/module_lint.py` 重跑，`1a241aae7` 與 `6a2ba7e19` 皆通過。交接單範本裡的指令有同樣問題，請一併修正。
+
+### Lead 裁決與審查 `6a2ba7e19`（2027-01-01）：通過
+
+1. `plan_file_and_scratchpad_are_exempt`：同意刪掉 `s1`、`s2` 兩個計畫檔路徑。計畫目錄改到不受保護的位置後，`Write` 的 allow 規則本來就會放行，斷言已測不到豁免。互動端到端案例已涵蓋三種情形。scratchpad 與 `.git/hooks/p` 保留，函式名稱改成符合內容。
+2. `-p` 的 acceptEdits、default 不加計畫檔豁免，維持 main 的行為。
+3. lint 指令的問題屬實，派工單已改成 `<wt>/scripts/py/module_lint.py`。
+4. 接著做 Commit 4（使用說明與筆記；寫明「專案設定不能把計畫目錄指到專案外」為不相容改動）。check 與 lint 通過後直接以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa203/run.sh > /tmp/lead-fix2/203.out 2>&1`，不用再等審查。有 FAIL 才回報。
