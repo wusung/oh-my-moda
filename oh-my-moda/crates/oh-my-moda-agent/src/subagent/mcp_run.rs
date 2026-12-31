@@ -3,6 +3,7 @@
 //! 只在 `run_subagent` 呼叫；不改 `agent.mcp`，不碰主會話的 MCP 工具。
 
 use crate::agent::Agent;
+use super::AgentType;
 use crate::subagent::files::clean;
 use crate::subagent::tool_filter::ToolFilter;
 use crate::tool::mcp::{McpRefusals, McpSession};
@@ -26,6 +27,22 @@ impl InlineMcp {
     }
 }
 
+/// 代理定義中要啟動的內嵌伺服器。引用不到與同名的印警告並略過。
+pub(crate) fn select(def: &AgentType, in_main: impl Fn(&str) -> bool) -> McpConfig {
+    let mut config = McpConfig::default();
+    for name in def.mcp.refs.iter().filter(|n| !in_main(n)) {
+        warn_once(&def.name, name, "主會話沒有設定這個伺服器，已略過");
+    }
+    for (name, server) in &def.mcp.inline.servers {
+        if in_main(name) {
+            warn_once(&def.name, name, "與主會話的伺服器同名，使用主會話的，內嵌的不啟動");
+        } else {
+            config.servers.insert(name.clone(), server.clone());
+        }
+    }
+    config
+}
+
 /// 啟動代理定義的內嵌 MCP 伺服器，把工具加進 `agent.tools`。
 /// `parent` 是主會話的 MCP 會話（沒有則為 `None`）。
 /// 放在堆上：子代理在父代理的堆疊上執行，這段狀態不可內嵌在 `run_subagent`。
@@ -38,24 +55,14 @@ async fn start_servers(agent: &mut Agent, parent: Option<Arc<McpSession>>) -> an
         return Ok(InlineMcp(None));
     };
     let in_main = |name: &str| parent.as_ref().is_some_and(|p| p.has_server(name));
-    for name in def.mcp.refs.iter().filter(|n| !in_main(n)) {
-        warn_once(&def.name, name, "主會話沒有設定這個伺服器，已略過");
-    }
-    let mut config = McpConfig::default();
-    for (name, server) in &def.mcp.inline.servers {
-        if in_main(name) {
-            warn_once(&def.name, name, "與主會話的伺服器同名，使用主會話的，內嵌的不啟動");
-        } else {
-            config.servers.insert(name.clone(), server.clone());
-        }
-    }
+    let mut config = select(&def, in_main);
     let mut inline = InlineMcp(None);
     if !config.servers.is_empty() {
         // `--strict-mcp-config` 已由 `mcp_servers::gate` 處理，這裡不再限制。
         let max_name = agent.model.max_tool_name_len();
         let session = McpSession::new(agent.settings.clone(), config, false, def.mcp.restricted, max_name, McpRefusals::new());
         for warning in session.missing_variable_warnings() {
-            eprintln!("{warning}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }
         session.start_and_wait(None).await;
         let session = Arc::new(session);
@@ -78,7 +85,7 @@ async fn start_servers(agent: &mut Agent, parent: Option<Arc<McpSession>>) -> an
 fn warn_once(agent: &str, server: &str, why: &str) {
     let text = clean(&format!("warning: 代理 {agent} 的 MCP 伺服器 {server}：{why}"));
     if WARNED.lock().map_or(true, |mut warned| warned.insert(text.clone())) {
-        eprintln!("{text}");
+        oh_my_moda_config::terminal_output::print(|| eprintln!("{text}"));
     }
 }
 

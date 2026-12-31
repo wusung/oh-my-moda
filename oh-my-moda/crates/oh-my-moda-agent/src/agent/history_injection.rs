@@ -1,6 +1,7 @@
 //! 把會話紀錄放進一次回合（REQ-010；D-198 自 `agent.rs` 的 `run` 拆出，內容不變）。
 
 use super::{Agent, AgenticLoop};
+use crate::loop_::keep_latest;
 
 impl Agent {
     /// 把 `history_recorder` 的對話放進 `loop_`，並讓 `loop_` 把新內容記到同一個紀錄器。每個回合之前呼叫一次。
@@ -10,7 +11,8 @@ impl Agent {
         // truncated to the configured budget (drops oldest whole turns first,
         // keeping tool_use/tool_result pairs intact).
         if let Some(recorder) = &self.history_recorder {
-            let history = recorder.snapshot();
+            let mut history = recorder.snapshot();
+            keep_latest(&mut history);
             let budget = crate::history::resolve_history_budget();
             // REQ-310 裁決 6：有壓縮時第一筆是摘要，固定保留且其大小計入預算。
             let pinned = usize::from(recorder.compaction_state().summary.is_some());
@@ -39,7 +41,7 @@ impl Agent {
                     if self.render_tool_events {
                         println!("{notice}");
                     } else {
-                        eprintln!("{notice}");
+                        oh_my_moda_config::terminal_output::print(|| eprintln!("{notice}"));
                     }
                 }
             } else {
@@ -53,21 +55,21 @@ impl Agent {
                     budget.to_string()
                 };
                 if outcome.truncated {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "ommd: history: injected {} message(s) (~{} tokens); truncated {} earlier message(s) (~{} tokens) [budget: {}]",
                         outcome.kept.len(),
                         kept_tokens,
                         outcome.dropped_messages,
                         outcome.dropped_tokens,
                         budget_label
-                    );
+                    ));
                 } else {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "ommd: history: injected {} message(s) (~{} tokens) [budget: {}]",
                         outcome.kept.len(),
                         kept_tokens,
                         budget_label
-                    );
+                    ));
                 }
             }
             loop_.history = injected;

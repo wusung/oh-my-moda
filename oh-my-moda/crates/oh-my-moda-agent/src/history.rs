@@ -31,6 +31,7 @@ use std::sync::{Arc, Mutex};
 pub mod assistant_text;
 pub mod live_turn;
 mod compaction;
+mod line_changes;
 mod repair;
 pub mod request_usage;
 mod timestamp;
@@ -261,10 +262,10 @@ pub fn resolve_history_budget() -> u64 {
                 Ok(0) => u64::MAX,
                 Ok(n) => n,
                 Err(_) => {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "ommd: OMMD_HISTORY_BUDGET='{}' 不是有效的整數；不限制歷史",
                         raw
-                    );
+                    ));
                     u64::MAX
                 }
             }
@@ -297,6 +298,8 @@ pub struct HistoryRecorder {
     compacted_at: Arc<AtomicUsize>,
     /// 目前有效的壓縮（摘要、起點、用量）；沒有壓縮時為預設值（REQ-310 裁決 6）。
     compaction: Arc<Mutex<CompactionState>>,
+    /// 本會話內 Edit/Write 累計的增刪行數（接回會話時設回先前的累計）。
+    lines: Arc<Mutex<(u64, u64)>>,
     file_ok: bool,
     record_keeper: Option<session_record::RecordKeeper>,
 }
@@ -354,6 +357,7 @@ impl HistoryRecorder {
             live: Arc::default(),
             compacted_at: Arc::default(),
             compaction: Arc::default(),
+            lines: Arc::default(),
             file_ok,
             record_keeper: None,
         }
@@ -368,6 +372,7 @@ impl HistoryRecorder {
             live: Arc::default(),
             compacted_at: Arc::default(),
             compaction: Arc::default(),
+            lines: Arc::default(),
             file_ok: false,
             record_keeper: None,
         }

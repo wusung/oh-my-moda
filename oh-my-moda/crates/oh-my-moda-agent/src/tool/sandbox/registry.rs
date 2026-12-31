@@ -152,8 +152,7 @@ fn lock(path: &Path) -> io::Result<File> {
 }
 
 pub(super) fn warn(text: &str) {
-    eprintln!("ommd: warning: {text}");
-    oh_my_moda_config::terminal_output::note();
+    oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: warning: {text}"));
 }
 
 /// 在 stderr 說明移走的內容在哪裡。

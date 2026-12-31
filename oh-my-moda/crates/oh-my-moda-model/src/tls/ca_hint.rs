@@ -9,27 +9,28 @@ use std::io;
 
 use rustls::{CertificateError, Error};
 
+/// 走訪錯誤鏈：沿 `source()` 走訪；`io::Error` 額外用 `get_ref()` 往內找。
+pub(super) fn error_chain<'a>(
+    error: &'a (dyn StdError + 'static),
+) -> impl Iterator<Item = &'a (dyn StdError + 'static)> {
+    std::iter::successors(Some(error), |&current| {
+        // io::Error 的 source() 會跳過它包住的錯誤，須先用 get_ref() 往內找。
+        match current.downcast_ref::<io::Error>().and_then(|e| e.get_ref()) {
+            Some(inner) => Some(inner as &(dyn StdError + 'static)),
+            None => current.source(),
+        }
+    })
+}
+
 /// 憑證驗證失敗時的 CA 提示；沒有提示時回傳 `None`。
 pub fn ca_hint(error: &(dyn StdError + 'static)) -> Option<&'static str> {
-    let mut current: &dyn StdError = error;
-    loop {
+    for current in error_chain(error) {
         if let Some(rustls_err) = current.downcast_ref::<Error>() {
             if let Error::InvalidCertificate(CertificateError::UnknownIssuer) = rustls_err {
                 return Some(
                     "if this network uses a private CA, set NODE_EXTRA_CA_CERTS to its PEM file or add it to the system certificate store",
                 );
             }
-        }
-        // io::Error 的 source() 會跳過它包住的錯誤，須額外用 get_ref() 往內找。
-        if let Some(io_err) = current.downcast_ref::<io::Error>() {
-            if let Some(inner) = io_err.get_ref() {
-                current = inner;
-                continue;
-            }
-        }
-        match current.source() {
-            Some(next) => current = next,
-            None => break,
         }
     }
     None

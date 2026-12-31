@@ -45,6 +45,7 @@ pub mod hooks;
 mod layout;
 mod loading;
 pub mod manifest;
+pub mod manifest_notes;
 mod unsupported;
 pub use layout::version;
 pub use loading::{check_loadable, discover_loadable};

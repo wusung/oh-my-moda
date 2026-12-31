@@ -17,6 +17,23 @@ pub fn hook(sb: &Sandbox, name: &str, stdout: &str, code: i32) -> Value {
     json!({"type": "command", "command": format!("cat >> '{root}/inputs'; echo >> '{root}/inputs'; cat '{root}/out-{name}'; {stderr}exit {code}")})
 }
 
+/// `SessionStart` 的設定；`matcher` 比對 `source`。
+pub fn on_start(matcher: &str, hooks: &[Value]) -> Value {
+    json!({"hooks": {"SessionStart": [{"matcher": matcher, "hooks": hooks}]}})
+}
+
+/// 請求中 `SessionStart` 的內容，依序。
+pub fn start_texts(body: &Value) -> Vec<String> {
+    user_texts(body).into_iter().filter(|t| t.contains("SessionStart:")).collect()
+}
+
+/// 把 hook 自己的 PID 寫入 `<沙盒>/hook-pid` 之後不結束。
+pub fn endless(sb: &Sandbox) -> Value {
+    let path = sb.path("hook-pid");
+    let path = path.display();
+    json!({"type": "command", "command": format!("echo $$ > '{path}.new'; mv '{path}.new' '{path}'; exec sleep 300")})
+}
+
 /// 只在輸入含 `BLOCK-ME` 時輸出 `stdout`，其他訊息輸出 `{}`。
 pub fn hook_on_marker(sb: &Sandbox, stdout: &str) -> Value {
     std::fs::write(sb.path("").join("out-marker"), stdout).unwrap();

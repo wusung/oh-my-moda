@@ -2,7 +2,7 @@
 //! 任何情況都保留每一格的內容。
 
 use super::inline;
-use super::wrap::{longest_word, push, row_width, span, wrap, Row};
+use super::wrap::{expand_tabs, longest_word, push, row_width, span, wrap, Row};
 use oh_my_moda_ui::theme::Style;
 
 /// 一格折行後超過這個列數就改為逐欄列出（與 Claude Code 相同）。
@@ -61,8 +61,8 @@ pub(super) fn cells(line: &str) -> Vec<String> {
 
 /// 排成寬度不超過 `width` 的列。
 pub(super) fn layout(header: &str, aligns: &[Align], rows: &[String], width: usize, base: Style) -> Vec<Row> {
-    // Tab 與段落一樣先換成空白，否則寬度算不準、框線對不齊。
-    let parse = |line: &str| -> Vec<Row> { cells(line).iter().map(|c| inline::parse(&c.replace('\t', "    "), base)).collect() };
+    // Tab 先換成空白，否則寬度算不準、框線對不齊。
+    let parse = |line: &str| -> Vec<Row> { cells(line).iter().map(|c| expand_tabs(inline::parse(c, base))).collect() };
     let header = parse(header);
     let rows: Vec<Vec<Row>> = rows.iter().map(|r| parse(r)).collect();
     boxed(&header, aligns, &rows, width, base).unwrap_or_else(|| listed(&header, &rows, width, base))

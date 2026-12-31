@@ -9,7 +9,6 @@ pub mod grep;
 pub mod loss;
 pub mod webfetch;
 pub mod mcp;
-pub mod mcp_events;
 pub mod sendmessage;
 pub mod skill;
 pub mod structured_output;
@@ -17,8 +16,10 @@ pub mod subagent;
 pub(crate) mod subagent_run;
 pub mod todo;
 pub mod memory;
+pub mod notebook_edit;
 pub mod output_limit;
 pub mod agent;
+pub mod ask_user_question;
 pub mod enter_plan_mode;
 pub mod enter_worktree_tool;
 pub mod exit_plan_mode;
@@ -30,6 +31,7 @@ pub(crate) mod test_cwd;
 pub mod worktree_access;
 
 pub use memory::MemoryTool;
+pub use notebook_edit::NotebookEditTool;
 pub use bash::BashTool;
 pub use read::ReadTool;
 pub use write::WriteTool;
@@ -44,6 +46,7 @@ pub use skill::SkillTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
 pub use todo::{TodoContext, TodoWrite};
 pub use agent::AgentTool;
+pub use ask_user_question::AskUserQuestion;
 pub use enter_plan_mode::EnterPlanMode;
 pub use enter_worktree_tool::EnterWorktreeTool;
 pub use exit_plan_mode::ExitPlanMode;
@@ -56,6 +59,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use serde_json::{Map};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 /// Validates the given arguments against the tool's input schema.
 ///
@@ -173,4 +177,16 @@ pub trait Tool: Send + Sync {
     fn read_only_hint(&self) -> bool {
         false
     }
+}
+
+/// 以路徑參數存取單一檔案的工具集，供 `get_ommd_default_tools` 與 `get_tools_by_names` 共用。
+pub(crate) fn file_tools() -> Vec<Arc<dyn Tool>> {
+    vec![
+        Arc::new(ReadTool::new()),
+        Arc::new(WriteTool::new()),
+        Arc::new(EditTool::new()),
+        Arc::new(GlobTool::new()),
+        Arc::new(GrepTool::new()),
+        Arc::new(NotebookEditTool),
+    ]
 }

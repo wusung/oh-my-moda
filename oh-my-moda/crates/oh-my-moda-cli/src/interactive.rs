@@ -26,10 +26,12 @@ mod network_consent;
 mod plugins;
 mod queued;
 mod replay;
+mod session_start;
 mod session_switch;
 mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
+mod status_view;
 mod submission;
 mod turn_error;
 mod usage_view;
@@ -70,7 +72,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
+        let settings = crate::setup::load_cli_settings(&args, args.permission_prompts);
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
@@ -102,7 +104,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     agent.prompt_suggestions = args.prompt_suggestions;
     // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
     let session_agent::ApplyResult { agent: sa, model_name, initial_prompt: agent_initial_prompt } =
@@ -121,6 +122,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     };
     current_model = model_name.clone();
     agent.model = build_model(&settings, Some(&model_name));
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     (agent.system_prompt_append, agent.system_prompt_replace) = (args.append_system_prompt.clone(), args.system_prompt.clone());
@@ -144,7 +146,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let mut slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare),
+        (*settings).clone(),
         subagent_manager.clone(),
         agent.clone(),
         active_session,
@@ -171,7 +173,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    session_switch::opened(&agent, current.id); // SA-335：恢復的會話先顯示先前的對話
+    session_switch::opened(&agent, current.id, args.fork_session); // SA-335：恢復的會話先顯示先前的對話
     // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
@@ -179,7 +181,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
         if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
-            goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some());
+            goal_command::repl_bottom_prompt(&agent, &slash_handler.background_reviews, current.shown_name(), pending_prompt.is_some());
         }
         // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
         let queued = if pending_prompt.is_none() {
@@ -222,9 +224,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
             if input == "/model" || input.starts_with("/model ") {
-                model_command::run(input, &settings, &mut current_model, &agent).await;
-                continue;
+                model_command::run(input, &settings, &mut current_model, &agent).await; continue;
             }
+            if status_view::command(input, current.id, current.shown_name(), &agent).await { continue; }
             // D-124：/clear、/reset、/new、/resume、/teleport 共用同一條會話切換路徑。
             let mut switch = Switch {
                 agent: &agent, handler: &mut slash_handler, recap: &mut recap,

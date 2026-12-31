@@ -127,6 +127,12 @@ impl AgenticLoop {
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
         let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
+        let session = self.hook_session();
+        let paths = HookPaths {
+            scratchpad_dir: self.scratchpad_dir.as_deref(),
+            transcript_path: transcript.as_deref(),
+            agent: session.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
+        };
         let outcome = self
             .hooks
             .run_pre_tool_use(
@@ -134,14 +140,11 @@ impl AgenticLoop {
                 &sent,
                 &self.session_id,
                 &cwd.to_string_lossy(),
-                HookPaths {
-                    scratchpad_dir: self.scratchpad_dir.as_deref(),
-                    transcript_path: transcript.as_deref(),
-                },
+                paths,
             )
             .await;
         for warning in &outcome.warnings {
-            eprintln!("{warning}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }
         self.hold_hook_contexts(call, outcome.contexts);
         prepared.notices = outcome.failures;

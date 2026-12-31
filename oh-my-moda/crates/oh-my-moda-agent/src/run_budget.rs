@@ -114,7 +114,8 @@ fn run() -> MutexGuard<'static, Option<Spend>> {
 
 /// `-p` 進入點呼叫一次，在送出任何請求之前。
 pub fn configure(limit: Option<Limit>) {
-    let (pricing, _warnings) = model_pricing::load_managed();
+    let (pricing, warnings) = model_pricing::load_managed();
+    model_pricing::print_warnings(&warnings);
     *run() = Some(Spend { limit, pricing, ..Default::default() });
 }
 
@@ -164,6 +165,13 @@ pub(crate) fn record(model: &str, usage: Option<&Usage>) {
     }
     if let Some(recorder) = lock(&SESSION).as_ref() {
         recorder.record_request_usage(model, usage);
+    }
+}
+
+/// 記錄一次 Edit/Write 的增刪行數到會話紀錄檔（`-p` 與子代理皆計入）。
+pub(crate) fn record_lines(added: u64, removed: u64) {
+    if let Some(recorder) = lock(&SESSION).as_ref() {
+        recorder.record_line_changes(added, removed);
     }
 }
 

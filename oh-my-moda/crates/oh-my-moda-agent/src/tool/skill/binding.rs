@@ -49,7 +49,7 @@ impl Agent {
         if let Some(tool) = skill {
             let catalog = self.load_skill_catalog();
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
-                catalog.warnings().iter().for_each(|w| eprintln!("[debug] skills: {w}"));
+                catalog.warnings().iter().for_each(|w| oh_my_moda_config::terminal_output::print(|| eprintln!("[debug] skills: {w}")));
             }
             tool.set_catalog(Arc::new(catalog));
         }

@@ -64,7 +64,7 @@ pub(super) struct HookSession {
     transcript: Option<PathBuf>,
     mode: String,
     /// 子代理的 id 與類型。
-    agent: Option<(String, String)>,
+    pub(crate) agent: Option<(String, String)>,
 }
 
 impl HookSession {
@@ -77,6 +77,11 @@ impl HookSession {
             permission_mode: &self.mode,
             agent: self.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
         }
+    }
+
+    /// 子代理的 id 與類型；主會話為 None（SA-346）。
+    pub(super) fn agent(&self) -> Option<(&str, &str)> {
+        self.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str()))
     }
 }
 
@@ -123,7 +128,7 @@ impl AgenticLoop {
         let outcome = self.hooks.run_post_tool(session.input(), done).await;
         let (accepted, refused) = rewrite::select(&call.name, outcome.rewrites);
         for warning in outcome.warnings.iter().chain(&refused) {
-            eprintln!("{}", strip_terminal_controls(warning));
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{}", strip_terminal_controls(warning)));
         }
         let rewritten = accepted.map(|value| rewrite::build(self.tools.get(&call.name).map(|t| t.as_ref()), &call.name, &value, &kept));
         let source = format!("{}:{}", event_name(result.is_err()), claude_tool_name(&call.name));
@@ -194,7 +199,7 @@ impl AgenticLoop {
             self.erase_parent_spinner();
             tool_render::render_hook_note(&format!("{source} hook stopped the turn: {reason}"));
         } else {
-            eprintln!("ommd: a {source} hook ended the turn: {reason}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: a {source} hook ended the turn: {reason}"));
         }
         if self.tool_events_visible() {
             live_reply::mark_shown(text); // 工具執行前已顯示

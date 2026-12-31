@@ -112,6 +112,9 @@ pub struct Args {
     /// estimate, which can differ from your bill; the response that reaches the limit still counts.
     #[arg(long, value_name = "AMOUNT", allow_hyphen_values = true)]
     pub(crate) max_budget_usd: Option<String>,
+    /// Beta headers to include in API requests (only with -p; comma or space separated)
+    #[arg(long, value_name = "BETAS", num_args = 1..)]
+    pub(crate) betas: Vec<String>,
     /// Maximum tokens the model may generate (REQ-015).
     #[arg(long, value_name = "N", allow_negative_numbers = true)]
     pub(crate) max_tokens: Option<String>,

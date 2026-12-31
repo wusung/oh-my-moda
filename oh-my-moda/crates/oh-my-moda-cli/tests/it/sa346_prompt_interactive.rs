@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 const BLOCKED: &str = "BLOCK-ME please";
 const CTRL_U: &str = "\x15";
 
-fn start(sb: &Sandbox) -> (Arc<Stub>, Term) {
+pub fn start(sb: &Sandbox) -> (Arc<Stub>, Term) {
     let (stub, port) = Stub::start(Vec::new()); // 一律回覆 `END`
     let term = Term::start(sb, port, (120, 40), &[]);
     (stub, term)
@@ -27,7 +27,7 @@ pub fn wait_text(term: &Term, needle: &str) {
 }
 
 /// 輸入列：第一條分隔線的下一列。擋下的說明也含原文，所以不能搜尋整個畫面。
-fn input_row(s: &Screen) -> String {
+pub fn input_row(s: &Screen) -> String {
     let lines = s.lines();
     let at = lines.iter().position(|l| is_divider(l));
     at.and_then(|i| lines.get(i + 1)).cloned().unwrap_or_default()

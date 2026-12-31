@@ -1,4 +1,37 @@
 use super::*;
+use serde_json::{Map, Value};
+use serde_json::json;
+
+/// SA-392：行內事件表（代理定義的 `hooks`）。
+#[test]
+fn load_table_parses_inline_event_table() {
+    let mut table = Map::new();
+    table.insert("PreToolUse".to_string(), json!([{"hooks": [{"type": "command", "command": "echo hi"}]}]));
+    let loaded = load::load_table("agent.md", &table).unwrap();
+    assert_eq!(loaded.hooks.len(), 1);
+    assert_eq!(loaded.hooks[0].event, "PreToolUse");
+    assert!(loaded.problems.is_empty());
+}
+
+#[test]
+fn load_table_unknown_event_skipped_but_other_kept() {
+    let mut table = Map::new();
+    table.insert("NoSuchEvent".to_string(), json!([{"hooks": [{"type": "command", "command": "x"}]}]));
+    table.insert("PostToolUse".to_string(), json!([{"hooks": [{"type": "command", "command": "y"}]}]));
+    let loaded = load::load_table("agent.md", &table).unwrap();
+    assert_eq!(loaded.hooks.len(), 1);
+    assert_eq!(loaded.hooks[0].event, "PostToolUse");
+    assert_eq!(loaded.problems.len(), 1);
+    assert!(loaded.problems[0].skipped);
+}
+
+#[test]
+fn load_table_guard_event_format_error_is_err() {
+    let mut table = Map::new();
+    table.insert("PreToolUse".to_string(), json!("not an array"));
+    let err = load::load_table("agent.md", &table).unwrap_err();
+    assert!(!err.reason.is_empty(), "{:?}", err);
+}
 
 /// FR-311-13：不支援的事件與類型略過並警告一次；尚未支援的欄位警告但照常執行；警告不含 hook 內容。
 #[test]
@@ -8,7 +41,7 @@ fn unsupported_items_are_skipped_or_warned_without_content() {
     std::fs::write(
         tmp.path().join("hooks/hooks.json"),
         r#"{"hooks": {
-            "SessionStart": [{"hooks": [{"type": "command", "command": "SECRET-EVENT"}]}],
+            "SessionEnd": [{"hooks": [{"type": "command", "command": "SECRET-EVENT"}]}],
             "Stop": [{"hooks": [
                 {"type": "prompt", "command": "SECRET-TYPE"},
                 {"type": "command", "command": "ok", "if": "SECRET-IF", "async": true}

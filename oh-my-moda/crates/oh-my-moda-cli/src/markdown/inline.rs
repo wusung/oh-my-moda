@@ -219,7 +219,11 @@ impl<'a> Parser<'a> {
             // 連結內不能再有連結。
             self.brackets.iter_mut().filter(|b| !b.image).for_each(|b| b.active = false);
         }
-        if link.url.is_empty() || !self.label_is(open.token, link.url) {
+        if let Some(only) = link.address().filter(|a| !open.image && shown && self.label_is(open.token, a.label)) {
+            // 文字就是網址：只顯示一次，不套用文字的樣式。
+            self.tokens.truncate(open.token);
+            self.tokens.push(Token::Text(only.shown));
+        } else if link.url.is_empty() || open.image || !self.label_is(open.token, link.url) {
             for part in [if shown { " (" } else { "" }, link.url, if shown { ")" } else { "" }] {
                 self.tokens.push(Token::Text(part));
             }
@@ -404,10 +408,9 @@ fn non_breaking_space(text: &str) -> Option<usize> {
     }
     let end = text.bytes().take(MAX_LEN).position(|b| b == b';')?;
     let digits = text[..end].strip_prefix("&#")?;
-    let code = match digits.strip_prefix(['x', 'X']) {
-        Some(hex) => u32::from_str_radix(hex, 16),
-        None => digits.parse(),
-    };
+    let (digits, radix) = digits.strip_prefix(['x', 'X']).map_or((digits, 10), |hex| (hex, 16));
+    // `from_str_radix` 接受正號，但那不是實體的寫法。
+    let code = Some(digits).filter(|d| !d.starts_with('+')).map(|d| u32::from_str_radix(d, radix))?;
     (code == Ok(0xa0)).then_some(end + 1)
 }
 
@@ -436,10 +439,30 @@ struct Destination<'a> {
     len: usize,
 }
 
+/// 連結文字是 `label` 時，只顯示 `shown`。
+struct Address<'a> {
+    label: &'a str,
+    shown: &'a str,
+}
+
+impl<'a> Destination<'a> {
+    /// 省略 `http://`、`https://` 的文字改為顯示完整網址；電子郵件不顯示 `mailto:`。
+    fn address(&self) -> Option<Address<'a>> {
+        if let Some(mail) = self.url.strip_prefix("mailto:") {
+            return Some(Address { label: mail, shown: mail });
+        }
+        let label = self.url.strip_prefix("http://").or_else(|| self.url.strip_prefix("https://"))?;
+        Some(Address { label, shown: self.url })
+    }
+}
+
+/// 網址與標題之間的空白。
+const BLANKS: [char; 3] = [' ', '\t', '\n'];
+
 /// 解析 `(網址 "標題")`；`text` 從 `(` 開始。
 fn destination(text: &str) -> Option<Destination<'_>> {
     let body = text.strip_prefix('(')?;
-    let start = body.len() - body.trim_start_matches([' ', '\n']).len();
+    let start = body.len() - body.trim_start_matches(BLANKS).len();
     let rest = &body[start..];
     let (url, used) = if let Some(inner) = rest.strip_prefix('<') {
         let end = inner.find(['<', '>', '\n']).filter(|i| inner[*i..].starts_with('>'))?;
@@ -449,14 +472,14 @@ fn destination(text: &str) -> Option<Destination<'_>> {
         (&rest[..end], end)
     };
     let after = &rest[used..];
-    let spaces = after.len() - after.trim_start_matches([' ', '\n']).len();
+    let spaces = after.len() - after.trim_start_matches(BLANKS).len();
     let mut tail = &after[spaces..];
     let mut title = None;
     if spaces > 0 && tail.starts_with(['"', '\'']) {
         let quote = &tail[..1];
         let end = tail[1..].find(quote)? + 2;
         title = Some(&tail[..end]);
-        tail = tail[end..].trim_start_matches([' ', '\n']);
+        tail = tail[end..].trim_start_matches(BLANKS);
     }
     let tail = tail.strip_prefix(')')?;
     Some(Destination { url, title, len: text.len() - tail.len() })

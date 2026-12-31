@@ -115,7 +115,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-22（寫入隔離的適用範圍，2026-12-24 新增，D-250）：依進入 worktree 的方式分兩種。
   - **進入的會話：** 以 `--worktree` 啟動、以 `EnterWorktree` 進入，或由 `/clear` 沿用（FR-189-21），而且目前目錄在該 worktree 內。適用 FR-189-23～25 全部。這種會話產生的子代理相同〔CC 文件，未實測〕。
   - **手動進入的會話：** 使用者自行在 linked worktree 目錄內啟動 ommd。可以寫入主工作樹，只禁止寫入其他 linked worktree（D-028）。CC 在這種情況完全不隔離；禁止寫入其他 worktree 是「ommd 自訂」。
-  - 恢復的會話若目前目錄還在主工作樹（SA-364 完成前），只禁止寫入其他 linked worktree。否則恢復後無法在目前目錄工作。
+  - 恢復的會話回到 worktree 後（FR-189-27）屬「進入的會話」。沒有回去（FR-189-28）而目前目錄在主工作樹時，只禁止寫入其他 linked worktree。
   - **與 D-034 的關係：** 「可以寫入主工作樹」是 D-034 的裁決，原因是 swe-ommd 要把交接單寫到主工作樹。swe-ommd 屬手動進入，本條不影響它。D-034 當時以「CC 除 deny 規則外一律允許」為依據，對進入的會話不成立（實測 E1）。
   - 這是避免誤寫的保護，不是安全邊界。對外文件維持此說法。
 - FR-189-23（檔案工具，D-250，照 CC）：進入的會話以 Write、Edit 寫入下列位置時拒絕。
@@ -131,10 +131,13 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 路徑須處理 `~`、`$HOME`、`${HOME}`、相對路徑，以及前面的 `cd`。
   - **只讀取其他 worktree 的命令不擋。** 現行會誤擋 `cat <w2>/a > mine`。
   - 沿用 `permission/bash_files.rs` 的 `files()`（SA-323、D-223），不另寫解析。該函式略過變數，`$HOME` 的展開只供本檢查使用，不得改變 Read、Edit 規則的判定。取代 `worktree_access.rs` 的 `tool_main_path` 與 `is_write_command` 的 Bash 部分。
-  - 執行時才知道的路徑、腳本內容與 `bash -c` 的字串不檢查，照常執行。
+  - 腳本內容不檢查，照常執行。寫入目標含變數時只展開 `$HOME`、`${HOME}`；命令內改過 `HOME` 或含其他變數、無法確定目標時，仍拒絕（fail-closed，lead 裁決，「ommd 自訂」）。`bash -c` 的字串沿用 D-289 的寫入目標判定。
 - FR-189-25（Bash 中的 git，D-250，照 CC）：進入的會話執行的 git 命令，如果指向主工作樹或另一個 linked worktree，一律拒絕，唯讀的 `status`、`log` 也一樣。
   - **辨認的寫法：** `git -C`、`--git-dir`、`--work-tree`；`GIT_DIR`、`GIT_WORK_TREE`（寫在命令前或以 `export` 設定）；git 之前的 `cd`、`pushd`；`env -C`；子殼層；同一條命令中已指定固定值的變數。
-  - **不擋：** 在目前 worktree 執行的 git（包括 `git worktree list`、`git log main`）、指向其他 repo 的 git，以及腳本、`bash -c`、命令替換等無法從文字判斷的寫法。
+  - **不擋：** 在目前 worktree 執行的 git（包括 `git worktree list`、`git log main`）、指向其他 repo 的 git、腳本內容。
+  - **指向無法確定時：** 唯讀 git（含 `worktree list`）不擋；會寫入的 git 維持 D-289 的拒絕。
+  - **`bash -c`、`eval`、命令替換內：** 不判定 git 指向哪個庫，沿用 D-289 的寫入目標判定。
+  - **已知限制：** 不判斷 `if`、管線等控制流程，變數與目錄依命令文字順序更新。本檢查用於避免誤寫，不是安全邊界。
   - 位於主工作樹目錄外的 linked worktree，CC 不擋；ommd 現行會擋絕對路徑的寫法，維持擋下，屬「ommd 自訂」。
   - 手動進入的會話：指向主工作樹的不擋，指向其他 linked worktree 的仍擋。
   - 訊息說明目前的 worktree，以及 git 命令必須在其中執行。`--add-dir` 與允許規則不能放行。
@@ -149,6 +152,33 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - **`--force`：** 只有在 `discard_changes: true` 且已通過核准時才帶。取代現行的 `[y/N]` 問題，不得同時保留兩種詢問。被 `git worktree lock` 鎖住的仍移除失敗（AC-189-21）。
   - **背景任務：** worktree 內還有背景 Bash 任務在執行時，`remove` 拒絕並列出任務；`discard_changes: true` 可以移除。
   - 工具說明須寫明：只在使用者要求離開時使用，移除有變更的 worktree 前先向使用者確認。
+- FR-189-27（resume 回到 worktree，SA-364，2026-12-31）：恢復的會話有 worktree 狀態（FR-189-17）且通過 FR-189-18 驗證時，目前目錄切到該 worktree。
+  - **適用：** `--resume <id>`、`--resume` 選單、載入了既有會話的 `--continue`，互動與 `-p` 都一樣；互動模式的 `/resume`；`/teleport` 切換會話時比照 `/resume`（ommd 自訂指令）。
+  - **啟動位置：** 主工作樹、其子目錄、同庫的另一個 worktree、該 worktree 本身，都切到記錄的 worktree 根目錄（實測 R1、R7～R9；`sub` 與 w2 同）。
+  - **切換後：** 與用 `EnterWorktree` 進入相同：`system/init` 的 `cwd`、Bash、相對路徑、hook 輸入的 `cwd`、狀態列、給模型的環境說明都是 worktree；寫入隔離依 FR-189-23～25；`ExitWorktree` 回到**狀態中記錄的原目錄**，不是這次的啟動目錄。
+  - **信任：** 不重新詢問，不提高信任。worktree 與主 checkout 是同一個信任單位（`trust::trust_unit`）。
+  - **不切換：** 已用 `ExitWorktree` 離開的會話；`--fork-session`（留在啟動目錄，原會話的狀態不變）。
+  - **同時給 `--worktree <名稱>`：** 以 `--worktree` 為準，該會話的狀態改記新的 worktree，下次 resume 回到它（實測 R10）。
+- FR-189-28（resume 時狀態不能用）：
+
+  | 情況 | 互動模式 | `-p`、stream-json | 狀態 |
+  |---|---|---|---|
+  | worktree 目錄不存在 | 提示已不存在，留在啟動目錄繼續 | stderr `Notice:` 後繼續，結束碼照常 | 清除 |
+  | 目錄裡的 `.git` 是一個目錄（換成了別的 repo） | 提示拒絕進入的原因，留在啟動目錄繼續 | stderr `Error:`，結束碼 1，不送出任何模型請求 | 清除 |
+  | 其他驗證不過（未登記、被換成連結、git 執行失敗、啟動目錄屬於另一個庫） | 提示這次無法確認，留在啟動目錄繼續 | 同上一列 | **保留**，下次 resume 再驗 |
+
+  - 留在啟動目錄時不套用「進入的會話」的隔離，只有 D-028。`ExitWorktree` 依 FR-189-18 回傳錯誤，不切換、不移除。
+  - 訊息寫出 worktree 路徑；「清除」時寫明已清除。`-p` 中止時寫明重跑會怎樣（清除：在目前目錄繼續；保留：再次驗證）。
+  - `--output-format json`、`stream-json` 中止時，stdout 另有一筆 `result`：`subtype: error_during_execution`，`errors` 是同一段文字，`startup_failure_reason` 為 `worktree_resume_refused`（清除）或 `worktree_unverified`（保留）。
+- FR-189-29（互動模式 `/resume` 的目錄）：
+  - 目標會話有可用狀態 → 依 FR-189-27 切到它的 worktree。
+  - 目標會話沒有狀態，而目前會話是「進入的會話」→ 切回目前狀態記錄的原目錄（已不存在時為主工作樹），解除隔離；目前會話的 worktree 與狀態檔不動。
+  - 目標會話的狀態不能用 → 先依上一點離開目前的 worktree，再依 FR-189-28 提示。
+  - 目前會話是手動在 worktree 目錄啟動的（沒有狀態）→ 目標沒有狀態時不切換。
+- **FR-189-30（`--continue` 依會話目前所在目錄挑選，D-341）：** 會話歸屬於它結束時所在的目錄，不是建立時的目錄。停在 worktree 內結束的會話，只有在該 worktree 內 `--continue` 找得到；`exit`（`keep` 或 `remove`）後結束的會話歸回原目錄。worktree 狀態驗證不過（AC-189-20 的情形）時，歸屬退回建立目錄。`--resume <id>` 不受影響。互動模式與 `-p` 相同。
+  - 依據：CC 2.1.358 `-p` 實測（`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/d341.txt`、`d341-exit.txt`）：在 worktree 內結束 → 主樹 `--continue` 開新會話、worktree 內恢復；同一行程 `EnterWorktree` 後 `ExitWorktree` → 主樹恢復、worktree 內開新會話。互動模式未測。
+- AC-189-38（FR-189-30）：主樹啟動、進入 w1 後結束 → 在主樹 `--continue -p` 送出的請求不含原會話的提示，在 w1 內則含。
+- AC-189-39（FR-189-30，對照）：同一會話進入 w1 後以 `keep` 離開才結束 → 結果相反：主樹含，w1 內不含。
 
 # 非功能需求
 
@@ -190,7 +220,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - AC-189-19（多個會話與 resume）：
   - 會話甲進入 aa，會話乙進入 bb，甲先離開 → 只移除 aa；乙的目錄與檔案不受影響，之後乙可以正常離開。
   - `--session-id X` 進入後結束，`--resume X` 執行 `ExitWorktreeTool` → 移除並回到原目錄；`--worktree` 啟動的會話相同。
-  - 以 `name` 進入後結束，`--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同（現行即可，不得退步）。`--continue` 沒有載入先前的會話時，視為全新的會話。
+  - 以 `name` 進入後結束，在**該 worktree 內** `--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同。在主工作樹 `--continue` 不載入它（FR-189-30）。`--continue` 沒有載入先前的會話時，視為全新的會話。
   - 不帶 resume 的新會話、fork 的會話執行 `ExitWorktreeTool` → 錯誤，worktree 還在。
   - 從主工作樹 resume 進入過 w 的會話 → 寫入 w2 被拒絕。
 - AC-189-20（狀態檔不可信，單元或整合測試）：使用者層的狀態檔改成符號連結、損毀的 JSON、相對路徑，或指向主工作樹、已取消登記的 worktree、另一個庫 → 都不採用，隔離依目前目錄判斷，`ExitWorktreeTool` 不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
@@ -238,6 +268,10 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 規則，default、plan、bypassPermissions 的 `-p` 各一次：`deny` 或 `ask` 為 `EnterWorktreeTool` 時以 `name` 進入 → 拒絕，沒有建立目錄與分支；為 `ExitWorktreeTool` 時 `keep`、沒有變更的 `remove` → 拒絕，`pwd` 不變。
   - default、plan 的 `-p`，加上 `EnterWorktreeTool` 允許規則，或 `additionalDirectories` 含 out1 → 進入 out1 仍拒絕。
   - 互動模式 PTY，default 與 plan 各一次：以 `name` 進入、進入 in1、沒有變更的 `remove` → 沒有詢問。進入 out1 → 只詢問一次；同意後 `pwd` 為 out1，拒絕後不變。有未追蹤檔案的 `remove` 加 `discard_changes: true` → 只詢問一次，內容含數量；同意後移除，拒絕後檔案還在。
+- AC-189-34（FR-189-27，`-p`，本機 stub）：`--worktree w1 --session-id X` 後結束。從主工作樹、`sub/`、`w2`、w1 各以 `--resume X` 執行 `pwd` 並 Write 主工作樹 → `pwd` 是 w1、寫入被拒絕。以 `EnterWorktree` `name` 進入的會話結果相同。以 `path` 進入庫外 worktree 的會話 → 回到它，`remove` 回傳錯誤，`keep` 回到原目錄。對照：進入後已 `keep` 離開的會話 → `pwd` 是主工作樹、可寫入。
+- AC-189-35（FR-189-27）：`--resume X --fork-session` → 留在啟動目錄、可寫主工作樹、`ExitWorktree` 回傳錯誤；之後 `--resume X` 仍回到 w1。`--resume X --worktree w2` → 在 w2；再 `--resume X` → 仍在 w2。
+- AC-189-36（FR-189-28，`-p`）：進入 w1 後結束，分別 (a) 刪除 w1 目錄、(b) w1 換成自有 `.git` 目錄的 repo、(c) 刪除 `.git/worktrees/w1`、(d) w1 換成連結 → (a) `Notice:`、結束碼 0、在主工作樹；再 resume 沒有訊息。(b) 結束碼 1、模型請求 0 次；再跑一次在主工作樹繼續。(c)、(d) 結束碼 1、模型請求 0 次、再跑一次結果相同、狀態檔仍在。(b)～(d) 的 stream-json 有 `startup_failure_reason`。
+- AC-189-37（FR-189-28、29，互動模式 PTY）：AC-189-36 的 (a)～(d) → 都能繼續對話，畫面有提示，`pwd` 是啟動目錄。在 w1 的會話 `/resume` 從未進入 worktree 的會話 → `pwd` 是主工作樹、可寫入、w1 還在；再 `/resume` 回原會話 → `pwd` 是 w1。
 
 # worktree 狀態與驗證：實測（2026-12-24，D-235）
 ommd 為 D-228 分支建置（469f2c1d0），CC 為 2.1.357；都以 `-p`、bypassPermissions、隔離 HOME、本機 stub 執行。
@@ -339,6 +373,33 @@ CC 2.1.357 與 ommd 0.10.0-rc.6，隔離 HOME、本機 stub。除註明者外都
 
 ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：`a branch named 'worktree-w1' already exists`。
 
+# resume 回到 worktree：來源與實測（2026-12-31，SA-364）
+
+**文件**（https://code.claude.com/docs/en/worktrees.md 「Resume a worktree session」「The session resumes outside its worktree」）：
+- "When you resume a session that ended isolated in its worktree and that you didn't exit, Claude Code returns the session to that worktree and keeps it isolated. This holds for interactive resumes, for `--continue` and `--resume` in non-interactive mode with `-p`, and for the Agent SDK."
+- "**`--fork-session`**: the forked session starts in the directory you launched Claude from, and Claude Code leaves the original session's worktree untouched."
+- "**Deleted worktree**: if the worktree directory no longer exists, Claude Code resumes the session in the directory you launched Claude from. It tells you the worktree is gone and clears the session's worktree binding."
+- 互動模式驗證不過時 "the session continues without isolation"；`-p`："When it prints an `Error:` message, it refuses the resume and stops."
+
+**實測：** CC 2.1.357，`-p`、bypassPermissions，bwrap 斷網、假金鑰。`probe.py`、`run.sh`、`out/<名>.txt` 在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-364/`。
+
+| # | 情境 | CC | 檔 |
+|---|---|---|---|
+| R1 | 主工作樹 resume `--worktree` 會話 | 在 w1；寫主工作樹、w2 被拒絕 | `basic` |
+| R2 | resume 後 `keep` 離開，再 resume | 在主工作樹 | `basic`、`exited` |
+| R3 | 刪除 w1 後 resume | `Notice: … no longer exists … The worktree binding has been cleared.`，繼續 | `deleted` |
+| R4 | 刪除 git 登記；w1 換成連結 | `Error: could not verify worktree …`，結束碼 1，重跑相同；`worktree_unverified` | `unregistered`、`symlink` |
+| R5 | w1 換成自有 `.git` 的 repo | `Error: cannot resume into worktree …`，結束碼 1，綁定清除；`worktree_resume_refused` | `ownrepo` |
+| R6 | `--fork-session` | 留在主工作樹，可寫入；原會話仍回到 w1 | `fork` |
+| R7 | 從 w2 啟動 | 切到 w1 | `fromw2` |
+| R8 | 從 w1 啟動 | w1，隔離有效 | `fromw1` |
+| R9 | 從子目錄啟動 | 切到 w1 | `fromsub` |
+| R10 | `--resume` 加 `--worktree w2` | w2；再 resume 也是 w2 | `plusworktree` |
+| R11 | `EnterWorktree` `name`／`path`（庫外）進入的會話 | 回到該 worktree；`path` 的 `remove` 被拒絕 | `entered`、`external` |
+| R12 | `--continue`：在主工作樹／在 w1 啟動 | 主工作樹**開新會話**（沒找到）／w1 延續原會話 | `continue`、`continuew1` |
+
+互動模式的 `/resume` 目錄切換依上方 `/clear` 與 `/resume` 實測表 S4、S5、S7、SA（該批腳本已被沙盒清除，本次未重測）。啟動目錄屬於另一個庫、git 執行失敗兩種情況**未實測**。
+
 # 開放問題
 
 - OQ-1【Lead】：是否應該允許 `EnterWorktreeTool` 在不提供 `name` 也不提供 `path` 時，預設使用當前目錄的 basename 作為工作樹名稱？建議不採用，必須明確參數。
@@ -351,6 +412,8 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 - OQ-7【已裁決，PM 2026-12-24，D-235】：採用例外。worktree 目錄已被刪除時，`ExitWorktree` 回到原目錄，不移除任何內容。
 - OQ-8【已裁決，PM 2026-12-24，D-235】：resume 自動回到 worktree 另立 SA-364。拒絕寫入任何連結不採用：FR-189-19 已處理逃出隔離的問題，全面拒絕會讓以連結管理設定檔的使用者無法編輯。
 - OQ-9【已裁決，PM 2026-12-24，D-250】：維持 D-028。Bash 寫入其他 linked worktree 仍拒絕，並檢查每一個寫入目標（FR-189-24，ommd 自訂，CC 不擋）。D-250 分兩批，第 2 批為 Bash 與 git（FR-189-24、25），等 D-225、D-194 之後，因為都改 `bash_files.rs`。
+- OQ-10【已裁決，PM 2026-12-31，SA-364】：採用建議。SA-364 不改會話歸屬；與 CC 不同之處另登錄缺口 D-341。FR-189-27～29、AC-189-34～37 採用（5cc91a0e8）。R12 顯示 CC 把會話記在 worktree 目錄下，主工作樹的 `--continue` 找不到它；ommd 依啟動目錄找，會找到並切進 worktree。建議 SA-364 不改會話的歸屬（AC-189-19 現行行為），另記缺口。
+- OQ-11【已裁決，PM 2026-12-31，SA-364：照 CC 中止】：`-p` 驗證不過時中止（照 CC），還是印警告後在啟動目錄繼續？建議**照 CC 中止**：繼續會讓無人看管的命令寫到主工作樹。
 
 # 相依
 
@@ -366,6 +429,8 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 
 # 變更紀錄
 
+- 2026-12-31：依 D-275 筆記與 lead 審查（第 1、2 次），FR-189-24、25 補無法確定目標、`bash -c`／命令替換的處理與已知限制。D-275 尚未合入 main。
+- 2026-12-31：SA-364。新增 FR-189-27～29、AC-189-34～37、resume 實測表與 OQ-10、11；改寫 FR-189-22 中「SA-364 完成前」一款。
 - 2026-12-24：FR-189-13 表新增 `auto` 欄；auto 下 7e、7f 一律詢問本機使用者（PM 裁決 REGRESS-37f7cf48f Q3），新增 AC-189-33。
 - 2026-12-24：改寫 FR-189-13，新增 AC-189-32 與各權限模式的實測（D-095，PM 指示）；FR-189-26 寫明 plan 模式；FR-189-03、AC-189-04、10 改為引用 FR-189-13。
 - 2026-12-24：D-249、D-250。新增 FR-189-22～26、AC-189-26～31、實測表與 OQ-9。改寫 FR-189-04、05、06、09 與 CC 行為要點：隔離只適用進入的會話，`--add-dir` 與允許規則不能放行，Bash 只擋 git 導向與寫入其他 worktree；`ExitWorktree` 增加 `action`、`discard_changes`。AC-189-03、05 改由新條目取代。
@@ -377,3 +442,4 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 - 2026-12-23：FR-189-16 補父層連結（lead 追加，PM 採用，從嚴）：`.claude`／`.claude/worktrees` 本身為連結時，解析後的 `.claude/worktrees` 須在 git toplevel 內，否則視為外部、`-p` 拒絕；建立新 worktree 同判。新增 AC-189-14。#716 建置實測兩種父層連結都繞過現行判定。
 - 2026-12-23：FR-189-16 再補情況 C（`name` 建立遇預置外部連結）、D（`--worktree`／REQ-055 的 `.ommd-worktrees` 外部連結、狀態檔不得寫專案外）（lead 再追加，PM ed6629f1c 採用）：建立前以解析後完整目標判斷、不在 toplevel 內直接拒絕、專案外不產生任何內容也不留新分支；共用同一判斷函式。新增 AC-189-15、16（16 與 REQ-055 交叉）。
 - 2026-12-23：依 PM 審查更正 `.worktreeinclude`（D-171）。初版誤寫為「允許存取的額外路徑清單」，CC 的用途是把被忽略的檔案複製到新 worktree。修訂 CC 行為要點、FR-189-08、AC-189-07、OQ-4，新增 AC-189-12；FR-189-08 (a)、AC-189-07 涵蓋 `--worktree` 與子代理的 worktree。PM 實測三版：內容為 `/` 或絕對路徑時，現行程式會關閉 worktree 寫入隔離。
+- 2026-12-31：D-341。新增 FR-189-30、AC-189-38、39，修改 AC-189-19（CC 2.1.358 實測）。

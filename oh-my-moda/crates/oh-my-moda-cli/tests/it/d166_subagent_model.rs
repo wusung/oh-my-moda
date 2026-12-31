@@ -271,15 +271,21 @@ fn d166_nested_subagent_inherits_parent_model() {
                 "subagent_type": "inner",
                 "model": None::<Value>
             })),
+            // 第二層（inner）的回覆，接著是第一層與主會話的最後回覆
+            text("INNER-DONE"),
             text("SUB-DONE"),
             text("MAIN-DONE"),
         ],
         None,
     );
-    assert_eq!(run.requests.len(), 4, "stderr: {}", run.stderr);
+    assert_eq!(run.requests.len(), 5, "stderr: {}", run.stderr);
     assert_eq!(model_of(&run.requests[0]), "moda", "主會話模型不應變：{}", run.stderr);
     assert_eq!(model_of(&run.requests[1]), "opus", "第一層子代理應用 opus：{}", run.stderr);
-    assert_eq!(model_of(&run.requests[2]), "opus", "第二層子代理應沿用第一層的 opus：{}", run.stderr);
+    let inner = &run.requests[2];
+    assert!(inner["system"].to_string().contains("INNER"), "第三個請求應來自 inner：{inner}");
+    assert_eq!(model_of(inner), "opus", "第二層子代理應沿用第一層的 opus：{}", run.stderr);
+    assert_eq!(model_of(&run.requests[3]), "opus", "第一層的後續請求模型不應變：{}", run.stderr);
+    assert_eq!(model_of(&run.requests[4]), "moda", "主會話的後續請求模型不應變：{}", run.stderr);
 }
 
 /// 4. 清單只有會話模型，`opus` 分別由參數、定義指定 → 啟動成功，子代理用會話模型，

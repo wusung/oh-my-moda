@@ -70,6 +70,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/skill", Unavailable),
     cmd("/skill-doctor", Unavailable),
     cmd("/stats", Local),
+    cmd("/status", Unavailable),
     cmd("/statusline", Unavailable),
     cmd("/tasks", Unavailable),
     cmd("/teleport", Unavailable),

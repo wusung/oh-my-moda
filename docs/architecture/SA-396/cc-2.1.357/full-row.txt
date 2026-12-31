@@ -1,0 +1,15 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- 'abcdefghijklmnopqrstuvwxy'  cursor=(0,27) hidden=True
+❯ abcdefghijklmnopqrstuvwxy   <反白欄 [27]>
+--- '1'  cursor=(0,28) hidden=True
+❯ abcdefghijklmnopqrstuvwxy1   <反白欄 [28]>
+--- '2'  cursor=(1,3) hidden=True
+❯ abcdefghijklmnopqrstuvwxy1
+  2   <反白欄 [3]>
+--- '3'  cursor=(1,4) hidden=True
+❯ abcdefghijklmnopqrstuvwxy1
+  23   <反白欄 [4]>
+--- '4'  cursor=(1,5) hidden=True
+❯ abcdefghijklmnopqrstuvwxy1
+  234   <反白欄 [5]>

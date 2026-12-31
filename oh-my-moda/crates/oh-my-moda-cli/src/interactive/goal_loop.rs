@@ -138,7 +138,7 @@ async fn settle(agent: &Arc<Mutex<Agent>>, prompts: &[String], result: anyhow::R
         // SA-118：中斷不是失敗：顯示中斷來源，交還控制，不重試也不續行 goal。
         Err(e) if e.is::<TurnInterrupted>() => {
             super::network_consent::close(agent); // SA-336：中斷等同拒絕
-            println!("{}", dialogue::interrupted(&e.to_string(), dialogue::depth()));
+            dialogue::show_interrupted(&e.to_string());
             Next::Stopped
         }
         Err(e) => {
@@ -212,7 +212,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         TurnOutcome::Completed(Some(msg)) => msg,
         TurnOutcome::Completed(None) => return Next::Done,
         TurnOutcome::Interrupted(source) => {
-            println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
+            dialogue::show_interrupted(&turn_interrupt::describe(&source));
             return Next::Stopped;
         }
     };

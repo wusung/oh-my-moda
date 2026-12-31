@@ -12,6 +12,7 @@
 use oh_my_moda_config::settings::{Endpoint, Settings};
 use oh_my_moda_model::anthropic::{AnthropicModel, KeyResolver};
 use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::model_overrides::ModelOverrides;
 use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
 
@@ -33,6 +34,13 @@ fn resolver(settings: &Settings, endpoint: Endpoint, with_setup_token: bool) -> 
     })
 }
 
+/// `modelOverrides` 的對應；每次送出改用其他 ID 的請求都寫入 debug log（FR-177-09）。
+fn overrides(settings: &Settings) -> ModelOverrides {
+    ModelOverrides::new(settings.model_overrides.clone(), |logical, wire| {
+        oh_my_moda_config::debug::log_with("api", || format!("model={wire} (logical={logical})"));
+    })
+}
+
 /// Anthropic Messages 協定。
 pub fn anthropic(settings: &Settings, model: String) -> AnthropicModel {
     anthropic_with(settings, model, false)
@@ -46,6 +54,7 @@ pub fn anthropic_or_setup_token(settings: &Settings, model: String) -> Anthropic
 fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) -> AnthropicModel {
     let endpoint = settings.endpoint();
     AnthropicModel::new(endpoint.url.clone(), None, model)
+        .with_model_overrides(overrides(settings))
         .with_key_resolver(resolver(settings, endpoint, with_setup_token))
         .with_portable_tool_ids(settings.has_custom_provider())
 }
@@ -54,6 +63,7 @@ fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) ->
 pub fn moda_with_model(settings: &Settings, model: Option<String>) -> ModaModel {
     let endpoint = settings.endpoint();
     ModaModel::new(endpoint.url.clone(), None)
+        .with_model_overrides(overrides(settings))
         .with_key_resolver(resolver(settings, endpoint, false))
         .with_default_model(model)
 }

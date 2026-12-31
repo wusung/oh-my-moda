@@ -55,6 +55,8 @@ pub enum CompactError {
     Interrupted,
     /// `DISABLE_COMPACT`：`/compact` 不送請求（REQ-310 FR-310-10、AC-310-21）。
     Disabled,
+    /// `PreCompact` hook 擋下；內容為要顯示的完整訊息。
+    Blocked(String),
 }
 
 impl std::fmt::Display for CompactError {
@@ -67,6 +69,7 @@ impl std::fmt::Display for CompactError {
             }
             CompactError::Interrupted => write!(f, "Compaction interrupted"),
             CompactError::Disabled => write!(f, "/compact isn't available in this environment."),
+            CompactError::Blocked(message) => write!(f, "{message}"),
         }
     }
 }
@@ -164,7 +167,7 @@ pub async fn summarize<R: SummaryRequest>(
         let dropped = total - entries.len();
         if dropped > reported_dropped {
             reported_dropped = dropped;
-            eprintln!("ommd: compact: {dropped} older message(s) left out of the summary request; the session record is unchanged");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: compact: {dropped} older message(s) left out of the summary request; the session record is unchanged"));
         }
         let history = budget.history_size(&entries);
         sends += 1;

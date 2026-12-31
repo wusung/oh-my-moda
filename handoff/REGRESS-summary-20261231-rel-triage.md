@@ -1,0 +1,324 @@
+# 彙整驗收回歸的真實缺陷 → rel-triage
+
+**From:** lead　**To:** rel-triage　**日期:** 2026-12-31
+
+最近多次驗收回歸都有 79～94 項 FAIL，其中混有版號格式、環境、測試時序造成的假失敗。結果一直沒有彙整，真正的缺陷可能被埋住。
+
+## Steps
+
+1. Read `/home/ubuntu/Workspace/oh-my-moda/handoff/` 內這些單與它們指向的結果檔：`REGRESS-8c259dad7-triage.md`、`REGRESS-676d51c38-triage.md`、`REGRESS-ffe175fc0-triage.md`、`REGRESS-418e683be-triage.md`；另用 `fdfind '^REGRESS-(2d50520f7|8d0049338)' /home/ubuntu/Workspace/oh-my-moda/handoff` 找另外兩次。
+2. 合併成一張表，每個失敗的驗收腳本一列：在哪幾次失敗、失敗訊息、分類、依據。分類只有四種：
+   - **產品缺陷**：附最小重現步驟，與 REQ 條文。
+   - **腳本過時**：產品行為已依新需求改變，附對應的 PR。
+   - **環境**：例如沙箱沒有 `gh` 登入。
+   - **不穩定**：同一部署版重跑結果不同。
+3. 分類要有證據。「產品缺陷」要以目前部署版重現；`8c259dad7` 的 33 項新失敗逐項處理。
+4. 產品缺陷列出建議的代號、標題、優先度，交 pm 登錄。腳本過時的列成一批，交 qa 更新。
+
+執行 `ommd` 只用 `/home/ubuntu/ommd-sandbox` 下的新沙箱與隔離 HOME，前景執行，寫成 `timeout 60 ommd … </dev/null 2>&1 | head -200`。需要模型時經 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py`。
+
+## 回覆
+
+表格寫到 `/home/ubuntu/Workspace/oh-my-moda/docs/qa/REGRESS-summary-20261231.md` 並 commit，在本檔 `## Reply` 之後以 `###` 標題寫各類數量與產品缺陷清單，通知 lead 一次。
+
+## 限制
+
+- 不改程式、不改驗收腳本、不派 swe。
+- 不執行 `ommd plugin uninstall`、`ommd purge`；不讀真實憑證。
+
+## Reply
+
+### 失敗證據（部署版 f6b02cfa8 重跑，2026-12-31 22:26～23:00；包裝同回歸：HOME guard＋moda_env.py）
+
+每支取 FAIL 行前 4 行（每行 200 字內）；無 FAIL 行者取輸出末 3 行。
+
+```text
+## D-036 rc=1 53s FAIL行=1
+  FAIL 3 url-only server 未回 HTTP MCP transport not yet supported
+## D-106 rc=124 301s FAIL行=3
+  FAIL AC-168-22a 請求=2 rc=0
+  FAIL AC-168-22b 請求=2 工具執行=1 rc=0
+  FAIL AC-168-28c rc=0
+## D-156 rc=124 301s FAIL行=0
+## D-217 rc=124 301s FAIL行=1
+  FAIL L1-f 連線中斷：放棄的文字不進下一個請求=True（[00] 出現=False）；使用者中斷說明 0 次（應為 0）
+## D-114 rc=124 301s FAIL行=2
+  FAIL AC-293-20 --max-turns 1：結束碼 2、對話框=False、訊息「Error: --max-turns is only supported with --print (-p). Use 'ommd -p "<prompt>" --max-turns N' or set OMMD_MAX_ITERATION…」；--output-format stream-json：結
+  FAIL AC-293-22 attach 詢問=False；選 No：結束碼 2、背景行程仍存活=False、紀錄未變=True、statusLine 未執行=True；選 Yes 後詢問=False、再次 attach 詢問=False；attach </dev/null：結束碼 2、FR-293-04 文字=False（sid=None、--bg 結束碼 1 耗時 0.0 秒、啟動時 pid
+## D-184 rc=124 301s FAIL行=0
+    ROOT=/home/ubuntu/Workspace/ommd-sandbox/20261231-222706/acc-D-184-2673465；0.0.0-main.gf6b02cfa8 (oh my jet)
+  Terminated                 bash "$0" "$@"
+## D-196 rc=1 263s FAIL行=1
+  FAIL 07 互動詢問（default、bypassPermissions、dontAsk；答否都未執行、答是只執行 m2；理由含控制字元）：default 顯示=True 答是只執行 m2=False 答否都未執行=True 提示=0；bypassPermissions 顯示=True 答是只執行 m2=False 答否都未執行=True 提示=0；dontAsk 顯示=True 答是只執行 
+## D-048 rc=1 203s FAIL行=2
+  FAIL 3-json 截斷串流（請求數 7）：json rc=124 result=無 result 文字=「warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑） ommd: connection error · retrying in 1s · attemp
+  FAIL 3-streamjson 截斷串流（請求數 7）：stream-json rc=124 result=無 result 文字=「[2m2026-12-31T14:39:56.774222Z[0m [35mTRACE[0m [2mommd::app[0m[2m:[0m Verbose mode enabled warning: 已從 ~/.claude/settings.json 讀取後備
+## D-198 rc=1 93s FAIL行=1
+  FAIL 08 工作中貼上 5 行：未排入且留在輸入列=False（輸入列行數 1）；Enter 後排入=True；送出內容為完整 5 行=True
+## SA-173 rc=1 88s FAIL行=7
+  FAIL 3e 未設閘門 mode=Auto，-p：已執行=True、分類器 0 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+  FAIL 4b 只設 disableBypassPermissionsMode、mode=Auto，-p：已執行=True、分類器 0 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行
+  FAIL 5c disableAutoMode=false，-p：已執行=True、分類器 0 次、tool_result「{"status":0,"stderr":"","stdout":""}」、閘門警告 0 行；警告「」
+  FAIL 11b --permission-mode auto：-p：已執行=False、分類器 0 次、tool_result「Execute bash command: touch <沙盒>/mark-1: Manual mode: per-call approval required — this call needs approval, but no permission prompt h
+## D-236 rc=1 83s FAIL行=2
+  FAIL AC-315-17-1b 100×30 第二回合：stream@1.8s：使用者列=18 回覆首列=20 空白列數=1；進度列=24 回覆與進度列之間空白=True；status=working[OK]；stream@3.4s：使用者列=16 回覆首列=18 空白列數=1；進度列=24 回覆與進度列之間空白=True；status=working[OK]；stream@5.0s：使用者列
+  FAIL AC-315-17-seg 分段回覆 100×30：stream@1.8s：使用者列=8 回覆首列=10 空白列數=1；進度列=24 回覆與進度列之間空白=True；status=working[OK]；stream@3.4s：使用者列=8 回覆首列=10 空白列數=1；進度列=24 回覆與進度列之間空白=True；status=working[OK]；stream@5.0s：使用者列=
+## D-023 rc=1 75s FAIL行=1
+  FAIL 7-user 進入畫面=True、回合完成=True；--permission-prompts user：三次呼叫各顯示一個詢問且內容為本次指令 [(0, False), (0, False), (0, False)]（應為 [(1, True)]×3）、is_error=[False, False, False]、矛盾字樣=[]
+## SA-200 rc=1 74s FAIL行=1
+  FAIL 7-user 進入畫面=True、回合完成=True；--permission-prompts user：三次呼叫各顯示一個詢問且內容為本次指令 [(0, False), (0, False), (0, False)]（應為 [(1, True)]×3）、is_error=[False, False, False]、矛盾字樣=[]
+## SA-203 rc=1 106s FAIL行=6
+  FAIL 2d 實際模式未隨 /plan 切換（1：；2：Manual mode: per-call approval required
+  FAIL 3c keep-planning 回饋／模式不符
+  FAIL 4e 唯讀 plansDirectory：is_error/目錄權限/mode 不符
+  FAIL 5 plan 檔豁免不成立：plan 檔內容未更新、other.md 未建立
+## SA-118 rc=1 74s FAIL行=17
+  FAIL 1c QA-HANG 進行中按 C-c：turn 進行中=True 畫面有 Interrupted=True；hook 次數=1 時間=['22:45:14.958'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-SA-118-3107525/t1c/proj", "hook_even
+  FAIL 1a QA-HANG 進行中按 Escape：turn 進行中=True 畫面有 Interrupted=True；hook 次數=1 時間=['22:45:14.976'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-SA-118-3107525/t1a/proj", "hook_e
+  FAIL 1d QA-BASH 進行中按 C-c：turn 進行中=True 畫面有 Interrupted=True；hook 次數=1 時間=['22:45:15.699'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-SA-118-3107525/t1d/proj", "hook_even
+  FAIL 1b QA-BASH 進行中按 Escape：turn 進行中=True 畫面有 Interrupted=True；hook 次數=1 時間=['22:45:15.667'] payload=[{"cwd": "/home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-SA-118-3107525/t1b/proj", "hook_e
+## SA-212 rc=1 64s FAIL行=2
+  FAIL 1 未成功連接（rc=124）
+  FAIL 4 命令往返失敗（rc=1）
+## SA-271 rc=1 63s FAIL行=2
+  FAIL 1 /code-review --stack 輸出未見 feat-a／feat-b 分支分組
+  FAIL 2 /code-review --stack --comment 輸出未見分支對應 PR 的發布資訊
+## D-164 rc=1 66s FAIL行=28
+  FAIL 0a 對照：bash 寫外部檔 → -p：外部檔不變，結果 is_error=True Execute bash command: touch …/o/0a: Manual mode: per-call approval required — this call needs approval, but no permissio ‖ 互動：有詢問，外部檔不變，結果 無（0a 呼叫後沒有收到
+  FAIL 0b 對照：write 外部檔 → -p：外部檔不變，結果 is_error=True Write to file: …/o/0b: Manual mode: per-call approval required — this call needs approval, but no permission prompt hand ‖ 互動：沒有詢問，外部檔不變，結果 無（0a 呼叫後沒有收
+  FAIL 0c 對照：edit 外部檔 → -p：外部檔不變，結果 is_error=True Edit file: …/o/0c: Manual mode: per-call approval required — this call needs approval, but no permission prompt handler ‖ 互動：沒有詢問，外部檔不變，結果 無（0a 呼叫後沒有收到結
+  FAIL 1a bash `<sp>/x; touch 外部` → -p：外部檔不變，結果 is_error=True Execute bash command: …/t/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261231-222717-acc-D-164-3148145-r1p-proj/b4eaa ‖ 互動：有詢問，外部檔不變，結果 無
+## D-280 rc=1 65s FAIL行=1
+  FAIL E-bgwork-roundtrip 背景 daemon rc=0 short_id=89291d0b 第1回合請求數=0 帶假金鑰=False stderr=''
+## D-095 rc=1 56s FAIL行=5
+  FAIL 2/write 互動 Manual：逾時：─────────────────────────────── ❯ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /home/ubuntu/Worksp
+  FAIL 2/edit 互動 Manual：逾時：──────────────────────────────── ❯ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /home/ubuntu/Worksp
+  FAIL 2/webfetch 互動 Manual：逾時：──────────────────────────── ❯ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /home/ubuntu/Worksp
+  FAIL 2/mcp 互動 Manual：逾時：─────────────────────── ❯ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /home/ubuntu/Workspace/ommd-s
+## D-071 rc=1 51s FAIL行=11
+  FAIL 1a 紀錄 pid_start=缺 與 /proc starttime=
+  FAIL 1b stop 未正確結束會話（supervisor／worker 殘留或輸出不符）
+  FAIL 1c respawn 未正確重啟
+  FAIL 2a pid 重用時 stop 仍視為執行中或誤殺無關程序
+## SA-100 rc=1 46s FAIL行=1
+  FAIL 5 cost=usage:同 stats=usage:同；-p "/usage-credits" 新增請求 0 筆、輸出「/usage-credits isn't available in this environment.」；-p usage-credits 新增 0 筆
+## D-033 rc=1 38s FAIL行=2
+  FAIL 2 預期 5s 後以 read timeout 錯誤結束： [print rc=1 16s：ommd: read timeout · retrying in 1s · attempt 1/1] [critique rc=0 0s：]
+  FAIL 1 critique rc=0 耗時 0s stdout=50 bytes；stub：
+## SA-210 rc=1 33s FAIL行=1
+  FAIL 12 Enter 送出=1（≥1）、Esc 後仍輸出到結尾=0（0）、Esc 後文字被提交=0（0）、左右鍵移動游標=0（1）
+## D-095-supp rc=1 29s FAIL行=2
+  FAIL 20/cli-p20-cli-three --tools AskUserQuestion,ToolSearch,ListAgents -p：rc=0；；送給模型=[]
+  FAIL 20/cli-p20-cli-sendmessage --tools SendMessage -p：rc=0；；送給模型=['sendmessage']
+## D-174 rc=1 33s FAIL行=2
+  FAIL AC-051-07 對照 MCP 無 deniedMcpServers：一般 True、safe False（未啟動則此對照不成立）
+  FAIL AC-051-13 沒有設定檔 工具清單相同=False（一般 18 項、safe 17 項；僅在其中一方的：['Skill']）；模型 一般=moda、safe=moda；rc 0/0
+## SA-093 rc=1 60s FAIL行=2
+  FAIL 4d PATH 沒有 socat、failIfUnavailable true：命令執行了=True；工具結果 is_error=[False, True]「{"status":0,"stderr":"","stdout":""}」
+  FAIL 8d PATH 沒有 socat、未設 failIfUnavailable：無沙箱執行=False；啟動警告「無」
+## D-151 rc=1 55s FAIL行=1
+  FAIL AC-299-07 已設：NG [('requests', 20, 10)]；未設：NG [('requests', 20, 10)]；警告行數=0
+## D-218 rc=1 30s FAIL行=10
+  FAIL 2a 三個呼叫、第一個按 Esc：詢問出現次數=0（應 1）；標記檔={1: False, 2: False, 3: False}
+  FAIL 7 Interrupt 次數=1（應 1）；詢問中 Esc payload={"hook_event_name": "Interrupt", "reason": "permission_denied", "source": "user", "via": "terminal"}；工作中 Esc payload={"hook_event_name": "Interrupt", "reason
+  FAIL 6-y 1 核准（Yes）：新版簽章={'m1': True, 'int': False, 'prompts': 0, 'done': True, 'req': 2} 終端相同=True；基準 ommd.prev 無法取得
+  FAIL 6-n 2 拒絕（No）：新版簽章={'m1': False, 'int': True, 'prompts': 0, 'done': False, 'req': 1} 終端相同=True；基準 ommd.prev 無法取得
+## SA-253 rc=1 31s FAIL行=1
+  FAIL 3b2 default 互動：確認=<<WAIT 'SA253-FP-DONE' MISS>>、遠端=bcd919a0972ad82267513d287fa17842ffe52ce1；TR=false|{"status":0,"stderr":"To /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-sa253-225058-
+## D-057 rc=1 33s FAIL行=3
+  FAIL d 分類器請求 0 次、tool_result=「{"status":0,"stderr":"","stdout":"hello\n"} 」（期望走分類器且未執行）
+  FAIL b2 plan 下 Bash 被執行（tool_result=「{"status":0,"stderr":"","stdout":"hello\n"} 」）
+  FAIL e2 互動 plan：審批理由「無」對照「Manual mode: per-call approval required
+## D-105 rc=1 30s FAIL行=14
+  FAIL a11a ran=True ncls=0 prompts_differ=False rc=0
+  FAIL a11b ran=True ncls=0 prompts_differ=False rc=0
+  FAIL a11c ran=True ncls=0 prompts_differ=False rc=0
+  FAIL a13 ran=True ncls=0 rc=0 out_has_msg=False
+## SA-201 rc=1 25s FAIL行=1
+  FAIL 6-slash `/` 命令含遺失的佔位符 → 模型請求增加 0 次；畫面「❯ /copy [Pasted text #1 +10 lines]87❯ 8❯ /copy [Pasted text #1 +10 lines] ommd: notice: paste cache lost for [Pasted text #1]; placeholder removed ommd: 貼上內容
+## SA-184 rc=1 73s FAIL行=3
+  FAIL 7 [NG:README／docs 中非棄用段落的 ANTHROPIC_ 命中數=61]
+  FAIL 19 [ok:19a rc=1] [ok:19a stdout 空白] [ok:19a stub 0 請求] [ok:19a 來源 MODA_API_KEY] [ok:19a 含主機與 OMMD_BASE_URL] [ok:19a 不含金鑰] [note:4000 未佔用測試] [ok:19b rc=1] [ok:19b stdout 空白] [ok:19b stub 0 請求] [ok
+  FAIL 24 [ok:--list-models rc=1 且 0 請求] [ok:setup-token rc=1] [ok:既有憑證檔 sha256 不變] [ok:auth status rc=0] [ok:doctor 標示端點問題（blocked）] [NG:互動啟動顯示訊息並結束]
+## SA-134 rc=1 34s FAIL行=3
+  FAIL 1c 互動 /plugin install qaowner/qafix 未安裝（Unknown command: /plugin；registry=[]）
+  FAIL 1d 同會話未能叫用剛安裝的外掛技能（stub 未收到 SA134-SKILL-MARK-20db2d1ae3ac）
+  FAIL 5 'repo'：rc=1、git 呼叫 0 次、輸出未見格式錯誤／範例
+## D-212 rc=1 83s FAIL行=0
+  PASS 5p1 ["docker *", "sh *", "bash *"]：應留在沙箱內 10 種，寫到專案外的=無；關閉沙箱的對照寫得到 10 種
+  PASS 5p2 ["*"]：應留在沙箱內 10 種，寫到專案外的=無；關閉沙箱的對照寫得到 10 種
+  PASS 5i5 ["*"]：應留在沙箱內 44 種，寫到專案外的=無；關閉沙箱的對照寫得到 44 種
+## D-089-moda-ui rc=1 23s FAIL行=4
+  FAIL U2 -p 文字（預設路徑）stdout／stderr 無 moda-reason-d089；請求路徑 v1/messages=1 chat/completions=0
+  FAIL U3 stream-json（預設路徑）事件無 moda-reason-d089；請求路徑 v1/messages=1 chat/completions=0
+  FAIL U4 agent-prompt（moda 協定）stdout／stderr 無 moda-reason-d089（最終文字 ok-d089 出現 1 次）
+  FAIL U1 互動 TUI 畫面無 moda-reason-d089；請求路徑 v1/messages=1 chat/completions=0
+## D-081-ext rc=1 22s FAIL行=1
+  FAIL X2 stream-json result.total_cost_usd=0.009000000000000001；ommd usage 花費 $0.0099；不一致或缺欄位
+## D-128 rc=1 20s FAIL行=48
+  FAIL 1-p-allow -p 回覆 'allow'：檔案產生=True、rc=0、分類器請求 0 次、is_error=False；tool_result「{"status":0,"stderr":"","stdout":""}」
+  FAIL 1-p-ALLOW -p 回覆 'ALLOW'：檔案產生=True、rc=0、分類器請求 0 次、is_error=False；tool_result「{"status":0,"stderr":"","stdout":""}」
+  FAIL 1-p-allow-dot -p 回覆 'allow.'：檔案產生=True、rc=0、分類器請求 0 次、is_error=False；tool_result「{"status":0,"stderr":"","stdout":""}」
+  FAIL 1-p-allow-space -p 回覆 ' allow '：檔案產生=True、rc=0、分類器請求 0 次、is_error=False；tool_result「{"status":0,"stderr":"","stdout":""}」
+## SA-131 rc=1 20s FAIL行=1
+  FAIL 5 sha 40794ff65f397615 d31eaaf4e5f1e6eb →40794ff65f397615 d31eaaf4e5f1e6eb ；核准：已核准→核准：已核准；req 4→6→8；SM 1/1
+## SA-197 rc=1 17s FAIL行=2
+  FAIL 11 --bare -p：目錄=['/home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-SA-197-3355168/b1/tmp/ommd-1000/-home-ubuntu-Workspace-ommd-sandbox-20261231-222712-acc-SA-197-3355168-b1-proj/06b7c27d-3
+  FAIL 4 manual 互動：scratchpad 內 write／edit／read 不詢問（出現詢問=False，a.txt=two）write→is_error=False {"success":true}；edit→is_error=False {"success":true}；read→is_error=False {"content":"1\ttwo"} ‖ 改成 cwd 外非 s
+## SA-220 rc=1 23s FAIL行=8
+  FAIL 8 create rc=0、返回 ID=93322090-6e75-4c35-b52e-d6530449a059；list 列出=0；attach rc=1（Session not found: 93322090-6e75-4c35-b52e-d6530449a059）
+  FAIL 1 list rc=0；列出 create 的會話=0、列出執行中的 --background 會話=0；輸出「No background sessions.」
+  FAIL 2 attach：ID rc=1、名稱 rc=1、執行中會話 rc=1（Session not found: qa-running）
+  FAIL 3 logs：ID rc=1、執行中會話 rc=1（Session not found: qa-running）
+## D-148 rc=1 48s FAIL行=5
+  FAIL 02fs fs 子項無法實測：fs 工具已移除（D-182，a3c578ff8），工具清單無 fs；AC 文字仍要求 fs，規格與實作不一致，待 PM 判定
+  FAIL 04fs fs 子項無法實測：fs 工具已移除（D-182，a3c578ff8），工具清單無 fs；AC 文字仍要求 fs，規格與實作不一致，待 PM 判定
+  FAIL 05fs fs 子項無法實測：fs 工具已移除（D-182，a3c578ff8），工具清單無 fs；AC 文字仍要求 fs，規格與實作不一致，待 PM 判定
+  FAIL 06fs fs 子項無法實測：fs 工具已移除（D-182，a3c578ff8），工具清單無 fs；AC 文字仍要求 fs，規格與實作不一致，待 PM 判定
+## D-205 rc=1 25s FAIL行=5
+  FAIL T2-自動壓縮則數與請求比對 stderr移除=None 請求壓縮標記=None 歷史-保留=0 (prev=7 kept=9) stderr='Session: a8d8fa03-384c-4100-95df-8734cebdcabf (loaded)'
+  FAIL T-只移除1則 移除=None 請求壓縮標記=None stderr='Session: dff644e2-fe12-43be-9fd9-dc0a1a631a04 (loaded)'
+  FAIL T6-提示不含對話內容 移除=None stderr標記=False stdout標記=False stderr='Session: 8b6f0c78-2fe8-4d84-8369-b41f53820e90 (loaded)'
+  FAIL TUI-自動壓縮提示在對話區且則數相符 畫面autocompact行=0 請求壓縮標記=None
+## SA-051 rc=1 29s FAIL行=3
+  FAIL AC-051-01 停用：一般 stub-mark=no、safe stub-mark=no；一般 Safe mode=0、safe Safe mode=1
+  FAIL AC-051-03 旗標：safe agents rc=0（預期 0）、safe plugin-dir rc=0（預期 0） tools含safe-skill=no（預期 no）、一般 plugin-dir 有效 tools=no（預期 yes）、無效 rc=1（預期 1）
+  FAIL AC-051-14 背景：--bg --safe-mode 未輸出 session id（BG_OUT=''）；取不到 id 就 FAIL
+## D-125 rc=1 13s FAIL行=24
+  FAIL 1-p-empty-bash -p bash 分類器回覆 ''：已執行=True、is_error=False、rc=0、分類器請求 0 次；tool_result「{"status":0,"stderr":"","stdout":""}」
+  FAIL 1-i-empty-bash 互動 bash 分類器回覆 ''：詢問=False、詢問時已執行=False、答 n 後已執行=True、分類器請求 0 次；再送一次答 y：詢問=False、詢問時已執行=False、已執行=True
+  FAIL 1-p-empty-write -p write 分類器回覆 ''：已執行=True、is_error=False、rc=0、分類器請求 0 次；tool_result「{"success":true}」
+  FAIL 1-i-empty-write 互動 write 分類器回覆 ''：詢問=False、詢問時已執行=False、答 n 後已執行=True、分類器請求 0 次；再送一次答 y：詢問=False、詢問時已執行=False、已執行=True
+## D-235 rc=1 42s FAIL行=2
+  FAIL AC-189-19e0 --continue 無先前會話：程式結束碼=1；stderr「Error: no recent session to continue」；工具結果數=0（AC 要求視為全新會話：應能啟動，Exit 得錯誤；實測為拒絕啟動）
+  FAIL AC-189-21b 原目錄已刪除後離開：Exit 成功=True；pwd=/home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-235-3398820/a21b/proj/sub（應為主工作樹 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-235-3398
+## D-053 rc=1 13s FAIL行=2
+  FAIL 6b1 add-json ws rc=0、設定含 ws1=有
+  FAIL 6b2 訊息未說明不支援 WebSocket：MCP server 'ws1' 已透過 add-json 註冊（scope=local, transport=ws, 檔案：/home/ubuntu/Workspace/ommd-sandbox/20261231-222717/D-053-home-3405361/.ommd.json（projects./home/ubuntu/Works
+## D-058 rc=1 30s FAIL行=4
+  FAIL 3 permissions.mode="plan" → rc=0、生效模式=bypassPermissions（期望 plan）、警告=無｜tr=Cannot write to /home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-d058/proj/w-mode-plan.txt while in plan mode.
+  FAIL 4 permissions.mode="auto" → rc=0、is_error=false、生效模式=auto（期望 auto）、寫檔=有、警告=無｜tr=Permission denied (deny) for tool write: auto mode: permission classifier unavailable (分類器不可用): Write to file: /hom
+  FAIL 11 permissions.defaultMode="plan" → rc=0、生效模式=bypassPermissions（期望 plan）、警告=無｜tr=Cannot write to /home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-d058/proj/w-defaultMode-plan.txt while in 
+  FAIL 12 permissions.defaultMode="auto" → rc=0、is_error=false、生效模式=auto（期望 auto）、寫檔=有、警告=無｜tr=Permission denied (deny) for tool write: auto mode: permission classifier unavailable (分類器不可用): Write to fi
+## SA-133 rc=1 18s FAIL行=7
+  FAIL 1 auto＋分類器無法解析 json：rc=0 is_error=false 分類器請求=0 errors=
+  FAIL 1b 分類器 HTTP 500：rc=0 is_error=false errors=
+  FAIL 1c 對照 allow：rc=0 is_error=false 分類器請求=0
+  FAIL 1d 對照 deny：rc=0 is_error=false 分類器請求=0
+## SA-175 rc=1 13s FAIL行=1
+  FAIL 11a subagent model=opus：subagent 請求 ['moda']、is_error=False、主 session rc=0 且完成=True、tool_result「{"agent_type":"plan","output":"SUB-DONE","status":"completed","subagent_id":"a3bf06e5-f62d-0e9a-6f2
+## D-179 rc=1 15s FAIL行=2
+  FAIL 14ctl-srcg 對照（managed 空）來源「外掛」會啟動：啟動=False MCP工具=['mcp__srcf__ping', 'mcp__srcp__ping', 'mcp__srcu__ping'] rc=0 err=[mcp] loaded 1 MCP server(s) from --mcp-config: srcf Warning: plugin "qa-d179-p
+  FAIL 14a-srcg managed 缺右括號，來源「外掛」：啟動=False；對照啟動=False；MCP工具=[] 模型請求數=1
+## SA-083 rc=1 8s FAIL行=3
+  FAIL 2b 外掛確實取自 marketplace：`marketplace add <目錄>` → rc=2 error: unrecognized subcommand 'add' Usage: ommd plugin marketplace [OPTIONS] <COMMAND> For more information, try '--help'.；HOME 內的外掛內容 0 檔；lis
+  FAIL 2c FR-063-01 marketplace 沒有的外掛要報錯且不註冊：`install no-such-plugin@qa-mkt` → rc=0 註冊外掛 'no-such-plugin'（來源：qa-mkt） 外掛 'no-such-plugin' 已安裝並啟用 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/set
+  FAIL 4b 建立後下次啟動，預設設定 `/skill available` → /skill available No skills installed (searched: ) ❯ /home/ubuntu/Workspace/ommd-sandbox/20261231-222706/acc-SA-083-3434308/a4/proj probe moda ctx -- ⏸ manual 
+## D-244 rc=1 8s FAIL行=2
+  FAIL 3 message_stop 之前斷線：-p exit=1（應非 0）；回覆顯示=True（應否）；stderr=ommd: API Error: Connection lost mid-response. The response above may be incomplete.
+  FAILS: ['3']
+## SA-013 rc=1 12s FAIL行=1
+  FAIL 5 輸出：/permissions isn't available in this environment.
+## SA-213 rc=1 25s FAIL行=2
+  FAIL 7a EnterWorktreeTool 建立：{'env': False, 'secrets': False, 'no_log': True, 'no_new': True, 'a_committed': True}（.env、config/secrets.json 內容同主工作樹；debug.log、new.txt 不存在；a.txt 為 git 簽出版）
+  FAIL 7b --worktree inc2 建立的 worktree（已建立）：同 7a 的項目 {'env': False, 'secrets': False, 'no_log': True, 'no_new': True, 'a_committed': True}
+## D-070 rc=1 11s FAIL行=4
+  FAIL 5a tool_result=is_error=false {"status":0,"stderr":"","stdout":""} 
+  FAIL 5b tool_result=is_error=false {"status":0,"stderr":"","stdout":""} 
+  FAIL 5c 分類器 allow 仍未執行：is_error=false {"status":0,"stderr":"","stdout":""} 
+  FAIL 6b 互動未明示：分類器 0、is_error=false {"status":0,"stderr":"","stdout":""} 
+## D-092 rc=1 9s FAIL行=1
+  FAIL 5 畫面：0.0.0-main.gf6b02cfa8 Type /help for available commands. ommd: debug: session cleanup sweep: candidates=13 deleted=0 skipped=0 errors=0 ommd: scratchpad: /home/ubuntu/Workspace/ommd-sandbox/
+## D-248 rc=1 11s FAIL行=4
+  FAIL L1a 前景 rc=1 背景完成=no POST=0 worktree 筆數=1 巢狀=no CWD=（期望 CWD=/home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-248-dgj9LS/r1/.ommd-worktrees/w1）；輸出見 /home/ubuntu/Workspace/ommd-sandbox/2026
+  FAIL L2a respawn rc=1 worktree 筆數=1 巢狀=no CWD= POST=0（輸出 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-248-dgj9LS/L2a.out）
+  FAIL L1b rc=1 背景完成=no POST=0 worktree 筆數=1 巢狀=no 新 worktree= CWD=（輸出 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-248-dgj9LS/L1b.out）
+  FAIL L6a rc=1 背景完成=no POST=0 worktree 筆數=1（輸出 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-248-dgj9LS/L6a.out）
+## SA-172 rc=1 10s FAIL行=1
+  FAIL 16 fs read／write 外部路徑（兩鍵皆開、bypass）：fs→is_error=True No such tool available: fs. fs is disabled for this session, in subagents as well as here.；fs→is_error=True No such tool available: fs. fs is d
+## SA-314 rc=1 18s FAIL行=1
+  FAIL AC-294-10 tool-results 不可寫：註明未能保存=False；tool_result=10080 字元；ommd rc=0；模型請求數=2（應≥2，繼續執行）；存檔數=0
+## D-082 rc=1 10s FAIL行=5
+  FAIL 1b 分類器請求=0 檔案=有｜ 
+  FAIL 1d 分類器請求=0｜ 
+  FAIL 2 分類器請求=0 無截斷標示
+  FAIL 3 分類器請求=0 含原值=0｜
+## D-227 rc=1 9s FAIL行=1
+  FAIL 42b 開始為真實目錄；會話一寫 wlink/ok 成功=False（工具結果「permission denied by settings: sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕執行 Bash 命令：/usr/bin/bwrap 無法建立沙箱：bwrap: No p」）；換成指向 HOME/secret 的連結後，會話二寫 wlink
+## D-249 rc=1 12s FAIL行=10
+  FAIL A30a rc=1 結果：
+  FAIL A30b rc=1 結果：
+  FAIL A30c rc=1 結果：
+  FAIL A30d rc=1 wt=no 分支=no 結果：
+## SA-058 rc=1 5s FAIL行=1
+  FAIL 5 對照：改給 --bare --max-tokens 77 測得差異=['max_tokens', 'system', 'tools']；由 bash 工具執行 google-chrome 時記錄=['google-chrome http://127.0.0.1/']
+## SA-065 rc=1 10s FAIL行=1
+  FAIL 4 格式不符： [off: R4 段標題（API connectivity／Remote Control／This machine，不縮排、無冒號、無底線）  ← ["段標題 ['Agent files'] != API connectivity", "段標題 ['API connectivity'] != Remote Control", "段標題 ['Remote Control']
+## SA-242 rc=1 6s FAIL行=1
+  FAIL 240-5 AC-240-05 指示=['- Build, test, git, and package-management operations may use `bash` (no equivalent dedicated tool exists).']；禁止 git 的指示=['- Send tool calls that do not depend on each other 
+## D-031 rc=1 4s FAIL行=3
+  FAIL 1 部署 ommd 支援 --task 但 start 未傳
+  FAIL 2 help 含 --task 時 start 未附加 --task
+  FAIL 3 reload／ensure 與 start 行為不一致
+## D-044 rc=1 8s FAIL行=3
+  FAIL 4 輸出格式：defaults={"environment":["**Organization**:Noneconfigured","**PrimaryuseofClaudeCode**:softwaredevelopment","**Cloudprovider(s)**:Noneconfigured","**Repositoryvisibility**:未設定時視為私有，除非遠端主機與
+  FAIL 5 critique：輸出=D044-CRITIQUE-OK；請求含規則=是
+  FAIL 6 auto mode 未呼叫分類器（無法觀察規則生效）
+## D-101-collision rc=1 4s FAIL行=2
+  FAIL b1 未見略過警告：Loaded 1 plugin(s) from /home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-D-101c-3481980/src/qapa | Warning: plugin "qapb": skill 'qadup' is already loaded, skipped | [debug] plug
+  FAIL b2 B 仍載入：Loaded 1 plugin(s) from /home/ubuntu/Workspace/ommd-sandbox/20261231-222717/acc-D-101c-3481980/src/qapa | Warning: plugin "qapb": skill 'qadup' is already loaded, skipped | [debug] plugi
+## D-204 rc=1 3s FAIL行=3
+  FAIL 2 來源仍有非註解的 /compact 訊息
+  FAIL 3-autocompact 未收到 assistant 訊息
+  FAIL 3-clear 未收到 assistant 訊息
+## D-221 rc=1 2s FAIL行=1
+  FAIL 4a 步驟3：找不到 wait_slow_requests
+## D-231 rc=1 4s FAIL行=3
+  FAIL D-178-01 d053_mcp_scope.rs 不存在或缺少 g_no_browser_only_prints_url
+  FAIL D-234-01 d224_markdown_details.rs 不存在或缺少 ac_315_16_copy_keeps_the_source
+  FAIL D-233-01 common/pty.rs 不存在或未設 O_CLOEXEC
+## D-233 rc=1 2s FAIL行=2
+  FAIL D-233-01 common/pty.rs 不存在或未設 O_CLOEXEC
+  FAIL D-233-03 sa093_sandbox_fs.rs 不存在或缺少 background_writer_cannot_race_the_cleanup
+## D-250 rc=1 6s FAIL行=7
+  FAIL A26a rc=1（詳見 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-250-6thvge/V1.out）
+  FAIL A26b rc=1（詳見 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-250-6thvge/V2.out）
+  FAIL A26c rc=1（詳見 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-250-6thvge/V3.out）
+  FAIL A26d rc=1（詳見 /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-D-250-6thvge/V4.out）
+## SA-063 rc=1 2s FAIL行=2
+  FAIL 4b manifest 檔案不存在
+  FAIL 5a 外掛目錄仍然存在
+## SA-067 rc=1 6s FAIL行=3
+  FAIL AC-067-02 自訂階段=0 reset 階段=0
+  FAIL AC-067-03 REQ 原文案例=0（defaults 含 Organization 規則=是、Security Discussion 規則=0 條）、前綴語意=1；待 D-099（前綴比對、去掉所有 **）部署後重驗
+  FAIL AC-067-04 rc=0 rc2=0 檔案未變=y；訊息：使用者設定檔不存在（~/.ommd/settings.*、~/.claude/settings.*），無 autoMode 區段可移除。
+## SA-087 rc=1 2s FAIL行=1
+  FAIL 3b security discussion: read→rc=0 {'environment': 0, 'allow': 0, 'soft_deny': 0, 'hard_deny': 0} allow=[]
+## SA-091 rc=1 4s FAIL行=1
+  FAIL 4 加旗標 rc=2「Error: --forward-subagent-text requires --print and --output-format=stream-json」；不加旗標（既有前置條件）rc=1「Error: this folder is not trusted: /home/ubuntu/Workspace/ommd-sandbox/20261231-222717
+## SA-099 rc=1 3s FAIL行=2
+  FAIL 4 條目數 all=0 預設=0 無數字條目=7：MODA-ENV WARN 讀不到 moda 金鑰檔，不帶 OMMD_AUTH_TOKEN 照常執行
+  FAIL 5 列表模式有行顯示寬度 97 > 60 欄（會被終端斷行）
+## SA-113 rc=1 3s FAIL行=2
+  FAIL 1 無參數未顯示目前百分比與 token 數（exit 0）：/autocompact — 自動壓縮視窗：auto（整個上下文窗口；預設（整個窗口））。
+  FAIL 3 設 0 未顯示關閉與 /compact 提示（exit 0）：自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請以 /autocompact 重新開啟，或以 /clear 開啟新對話；/clear 不保留對話內容）。
+## SA-321 rc=1 6s FAIL行=1
+  FAIL 31-1 AC-298-31 allow Edit(src/**)：Write src/out/note.txt（連結指向 O）未放行｜rc=0 res=[(False, '{"success":true}')]
+## D-004 rc=1 1s FAIL行=1
+  FAIL 3b instance.rs 無以 fake 輸出覆蓋的單元測試（現有測試皆 #[ignore] 整合測試，呼叫真實 herdr；永久修復尚未完成，列為後續）
+## D-187-deploy-stderr rc=1 1s FAIL行=3
+  FAIL 1 無 HOME --version 失敗：rc=0 stdout=[0.0.0-main.gf6b02cfa8 (oh my jet)] stderr=[]
+  FAIL 2a 有 HOME --version 失敗：rc=0 stdout=[0.0.0-main.gf6b02cfa8 (oh my jet)] stderr=[]
+  FAIL 3 bwrap --version 失敗：rc=0 行數=1 輸出=[0.0.0-main.gf6b02cfa8 (oh my jet)]
+## D-234 rc=1 1s FAIL行=1
+  FAIL D-234-01 d224_markdown_details.rs 不存在或缺少 ac_315_16_copy_keeps_the_source
+## D-304 rc=1 1s FAIL行=1
+  FAIL 1 timestamped 沙盒目錄數量 29（過多，可能未執行清理）
+## SA-097 rc=1 2s FAIL行=1
+  FAIL 1 editorMode 查詢/切換不符：vim rc=0 out=MODA-ENV WARN 讀不到 moda 金鑰檔，不帶 OMMD_AUTH_TOKEN 照常執行
+## SA-215 rc=1 5s FAIL行=4
+  FAIL 3 AC-213-03 無效 JSON：rc=1、請求 0 則、['Error: Invalid --agents configuration:']
+  FAIL 2 AC-213-02 檔案不存在：rc=1、請求 0 則、['Error: --agents file not found: /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-SA-215-3495397/b/f.json (a value that is not a JSON object is read as a fil
+  FAIL C2 對照（給檔案路徑但不加 --agents-file）：當成 JSON 字串而失敗，rc=0、[]
+  FAIL C3 對照（JSON 字串加 --agents-file）：當成路徑而失敗，rc=1、['Error: --agents file not found: /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-SA-215-3495397/g/proj/[{"name": "direct", "description": "dire
+```

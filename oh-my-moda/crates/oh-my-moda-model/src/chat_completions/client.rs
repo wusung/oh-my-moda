@@ -8,10 +8,11 @@ use crate::anthropic::KeyResolver;
 use crate::anthropic::json_body::is_json_response;
 use crate::anthropic::sse::SseAccumulator;
 use crate::anthropic::sse_end::is_interruption;
-use crate::chat_completions::events::ChatStream;
+use crate::chat_completions::protocol::Decoder;
 use crate::client_timeouts::ClientTimeouts;
 use crate::error::{endpoint_host, provider_http_error};
 use crate::retry::{Attempt, AttemptError, Output, Retrier};
+use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, Model};
 use async_trait::async_trait;
 use anyhow::Context as _;
@@ -185,27 +186,32 @@ impl<'a, 's> Attempt for ChatAttempt<'a, 's> {
             .request(self.api_key, self.prompt, self.tools)
             .await
             .map_err(|e| self.model.with_provider(e))?;
-        let mut chat = ChatStream::default();
+        let origin = format!(
+            "{}/{}",
+            &self.model.config.provider_id,
+            &self.model.config.model
+        );
+        let mut chat: Box<dyn Decoder> = self.model.config.protocol.decoder(&origin);
         let mut acc = SseAccumulator::default();
         let read = if is_json_response(&response) {
             self.model
-                .read_json(response, &mut chat, &mut acc, self.sink)
+                .read_json(response, &mut *chat, &mut acc, self.sink)
                 .await
         } else {
             self.model
-                .read_sse(response, &mut chat, &mut acc, self.sink)
+                .read_sse(response, &mut *chat, &mut acc, self.sink)
                 .await
         };
         // finish_reason 之後才中斷：回應已完整（規則 7）。
         let read = match read {
-            Err(e) if chat.is_complete() && is_interruption(&e) => Ok(()),
+            Err(e) if (*chat).is_complete() && is_interruption(&e) => Ok(()),
             other => other,
         };
-        let read = read.and_then(|()| self.model.emit(chat.finish(), &mut acc, self.sink));
+        let read = read.and_then(|()| self.model.emit((*chat).finish(), &mut acc, self.sink));
         let output = acc.output();
         self.last_output = output;
         let partial = (output == Output::Started).then(|| acc.partial());
-        read.and_then(|()| self.model.finish(acc, &chat, max_tokens))
+        read.and_then(|()| self.model.finish(acc, &mut *chat, max_tokens))
             .map_err(|error| {
                 let preserved = partial.filter(|_| is_interruption(&error));
                 AttemptError {
@@ -233,12 +239,16 @@ impl ChatCompletionsModel {
         tools: Option<&[Value]>,
     ) -> Result<(reqwest::Response, u64), anyhow::Error> {
         let host = endpoint_host(&self.config.base_url);
-        let payload = super::request::build_request(&self.config, prompt, tools);
+        let payload = self.config.protocol.build_request(&self.config, prompt, tools);
         let max_tokens = payload
-            .get(self.config.max_tokens_field.as_str())
+            .get(self.config.protocol.max_tokens_key(&self.config))
             .and_then(Value::as_u64)
             .unwrap_or(0);
-        let url = format!("{}/chat/completions", self.config.base_url.trim_end_matches('/'));
+        let url = format!(
+            "{}/{}",
+            self.config.base_url.trim_end_matches('/'),
+            self.config.protocol.path()
+        );
         let mut request = self
             .client
             .post(&url)
@@ -262,7 +272,7 @@ impl ChatCompletionsModel {
     async fn read_sse(
         &self,
         mut response: reqwest::Response,
-        chat: &mut ChatStream,
+        chat: &mut dyn Decoder,
         acc: &mut SseAccumulator,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<(), anyhow::Error> {
@@ -287,7 +297,7 @@ impl ChatCompletionsModel {
     fn feed_sse_line(
         &self,
         line: &[u8],
-        chat: &mut ChatStream,
+        chat: &mut dyn Decoder,
         acc: &mut SseAccumulator,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<bool, anyhow::Error> {
@@ -316,7 +326,7 @@ impl ChatCompletionsModel {
     async fn read_json(
         &self,
         response: reqwest::Response,
-        chat: &mut ChatStream,
+        chat: &mut dyn Decoder,
         acc: &mut SseAccumulator,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<(), anyhow::Error> {
@@ -347,10 +357,13 @@ impl ChatCompletionsModel {
 
     /// 規則 13：請求有帶上限 → `acc.finish(上限)`；沒帶上限而停止原因是
     /// `length` → 回「供應商輸出上限」錯誤，不可重試。
+    ///
+    /// Responses 協定：`finish` 成功後，把 `chat.items()` 非空的供應商輸出項目
+    /// 掛到 `generation.thinking` 最後；中斷時不加。
     fn finish(
         &self,
         acc: SseAccumulator,
-        chat: &ChatStream,
+        chat: &mut dyn Decoder,
         max_tokens: u64,
     ) -> Result<Generation, anyhow::Error> {
         if max_tokens == 0 && chat.hit_length_limit() {
@@ -358,7 +371,13 @@ impl ChatCompletionsModel {
                 "the response stopped at the provider's output token limit (finish_reason=length); set OMMD_MAX_TOKENS or the model's limit.output"
             ));
         }
-        acc.finish(max_tokens)
+        let mut generation = acc.finish(max_tokens)?;
+        for value in chat.items() {
+            if let Ok(block) = serde_json::from_value::<ThinkingBlock>(value) {
+                generation.thinking.push(block);
+            }
+        }
+        Ok(generation)
     }
 
     /// 用 `error.context(…)` 加上供應商 id；HTTP 錯誤只附本文摘要（避免

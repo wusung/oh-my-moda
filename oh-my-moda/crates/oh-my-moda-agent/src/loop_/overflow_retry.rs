@@ -77,6 +77,13 @@ impl AgenticLoop {
             let most = if base > conversation { "the system prompt and tools" } else { "the conversation itself" };
             bail!("Prompt is too long · nothing to compact: most of the request is {most}");
         };
+        match self.pre_compact("auto", None).await {
+            Ok(instructions) => self.auto_turn.instructions = instructions,
+            Err(message) => {
+                self.note_compact_hook(&message);
+                bail!("Prompt is too long");
+            }
+        }
         if self.auto_turn.thrashing() {
             bail!(auto::THRASH_MESSAGE);
         }

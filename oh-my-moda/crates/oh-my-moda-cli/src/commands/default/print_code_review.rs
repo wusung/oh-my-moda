@@ -60,8 +60,8 @@ pub(super) async fn run(prompt: &str, agent: &Agent, out: &Output<'_>) -> Option
     let env = ReviewEnv::from_cwd();
     let claude_md = command::load_claude_md(&env);
     let ctx = Context { model: agent.model.clone(), env, state: session::global(), claude_md };
-    let result = command::run(&ctx, &tokens).await;
-    let (status, verb) = if result.is_ok() { ("completed", "finished") } else { ("failed", "failed") };
+    let outcome = command::run(&ctx, &tokens).await;
+    let (status, verb) = if outcome.is_ok() { ("completed", "finished") } else { ("failed", "failed") };
     out.event(json!({
         "type": "system",
         "subtype": "task_notification",
@@ -70,7 +70,8 @@ pub(super) async fn run(prompt: &str, agent: &Agent, out: &Output<'_>) -> Option
         "summary": format!("Agent \"{name}\" {verb}"),
         "session_id": out.session_id,
     }));
-    Some(result.map_err(|e| e.to_string()))
+    let result = outcome.map(|(o, _)| o).map_err(|e| e.to_string());
+    Some(result)
 }
 
 impl Output<'_> {

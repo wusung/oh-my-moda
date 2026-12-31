@@ -22,10 +22,14 @@ webpki-root-certs = "1"
 x509-parser = "0.18"
 # D-245（REQ-327）：以 reqwest 的解析規則檢查代理網址（tls::proxy_guard）
 http = "1"
+# SA-376（REQ-327 FR-327-05、06）：用戶端憑證私鑰解析（PKCS#8 加密等）
+pkcs8 = { version = "0.10", default-features = false, features = ["std", "pem", "encryption"] }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+# SA-376（REQ-327 FR-327-05）：測試用產生加密 PKCS#8 私鑰
+pkcs5 = { version = "0.7", default-features = false, features = ["pbes2"] }
 
 [[test]]
 name = "it"

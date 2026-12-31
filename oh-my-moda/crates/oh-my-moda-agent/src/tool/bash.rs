@@ -102,8 +102,7 @@ fn bash_timeout_secs() -> u64 {
         Ok(v) if v >= 1 => v,
         _ => {
             let shown = raw.replace(['\n', '\r'], " ");
-            eprintln!("warning: invalid OMMD_BASH_TIMEOUT_SECS=\"{shown}\"; falling back to 30s");
-            oh_my_moda_config::terminal_output::note();
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: invalid OMMD_BASH_TIMEOUT_SECS=\"{shown}\"; falling back to 30s"));
             DEFAULT_BASH_TIMEOUT_SECS
         }
     }

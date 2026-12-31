@@ -119,8 +119,10 @@ pub(crate) fn warn_once(message: String) {
     static SHOWN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     if !shown.contains(&message) {
-        eprintln!("warning: {message}");
+        let msg = message.clone();
         shown.insert(message);
+        drop(shown);
+        oh_my_moda_config::terminal_output::print(|| eprintln!("warning: {msg}"));
     }
 }
 

@@ -1,34 +1,44 @@
 **Task ID:** SA-318
-**PR:** #1057 https://github.com/wusung/oh-my-moda/pull/1057
-**分支：** SA-318-swe-20262716
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-318-swe-20262716
-**Head：** 03d6aecfbb698631da19f795648b53a8419fea5f
-**標題：** -p 的本機斜線指令直接輸出結果，不送給模型
-**開立：** task_pr.py 2026-12-31 08:15:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1080 https://github.com/wusung/oh-my-moda/pull/1080
+**分支：** SA-318-swe-20262752
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-318-swe-20262752
+**Head：** e599f5ab8106f25b5bcc3dbdbf7d643c73d1040f
+**標題：** -p 展開技能與自訂命令
+**開立：** task_pr.py 2026-12-31 15:01:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-318（REQ-296 FR-296-01、02、05，第 2 批）：`ommd -p` 的本機斜線指令直接輸出結果，不送給模型。
+**Task ID:** SA-318
+**分支:** SA-318-swe-20262752
 
-**行為**
-- 在本機執行、結束碼 0：`/autocompact`、`/clear`、`/context`、`/cost`、`/debug`、`/goal`（不帶條件）、`/mcp`、`/new`、`/output-style`、`/recap`、`/reset`、`/stats`、`/usage`。
-- `text`、`json`、`stream-json` 與 `--input-format stream-json` 都適用；`json` 類結果多一個欄位 `local_command`。
-- 除 `/context`、`/mcp` 外不連線、不需要金鑰與模型。這兩個指令也不需要模型，但會先連線設定的 MCP 伺服器，因此專案指定未受信任的端點時仍會拒絕。
-- `/context` 計算目前的對話，續接時是續接的那一段；輸出不含顏色控制碼。
-- `/config`、`/model` 在 `-p` 改為印出「不可用」，不再送給模型。`/config` 會印出金鑰，由 D-339 處理後再開放。
+第 3 批（REQ-296 FR-296-04、AC-296-06、AC-296-10）。
 
-**相容性**
-- `-p "  /usage"`（前面有空白）改為一般訊息，會送給模型。
-- `/output-style` 的錯誤說明改印在 stdout，結束碼為 0；先前為 stderr、結束碼 1。
+## 問題
 
-不在本 PR：技能與自訂命令的展開（第 3 批）。
+`ommd -p "/<技能或自訂命令>"` 把原文送給模型，技能內容沒有送出；互動模式則會展開。
 
-**測試**（GitHub Actions `quick_test.py`，都在 `832e537a9` 上執行；之後只有併入 main）
-- `oh-my-moda-cli`：`sa318_` 30 項（run 52866051321）、`sa031_` 27 項（run 52866354615）、`sa016_` 8 項（run 52866650777）、`sa359_` 43 項（run 52866990008）、`d053_` 13 項（run 52867368344）、`d114_` 63 項（run 52867674892），全部通過
-- `oh-my-moda-cli --lib`：305 項通過，3 項略過（run 52867978545）
-- `oh-my-moda-agent --lib`：1457 項通過（run 52868256541）
+## 改動
 
-`sa095_`、`sa100_`、`d330_`、proxy、goal 只在較早的 commit 上通過，沒有在 `832e537a9` 重跑。併入 main 之後只跑 `check` 與 module_lint，其餘測試由本 PR 的 CI 執行。
+- `-p`（含 `--input-format stream-json` 的每則訊息與代理的 `initialPrompt`）展開開頭的技能與自訂命令後送出，與互動模式共用同一份展開程式。
+- `UserPromptSubmit` hook 收到原文；被擋下時不執行內嵌命令。
+- 內嵌命令沒有獲准或執行失敗時不送出，結束碼 1。
+- `user-invocable: false` 的技能只印說明，不送模型，結束碼 0。
+- `--disable-slash-commands`、`--safe-mode` 時照舊送原文。
+
+**不相容變更：** 開頭的技能或自訂命令以前是原文送給模型，現在展開後送出。
+
+## 測試
+
+Commit `e599f5ab8`：
+
+- oh-my-moda-cli `sa318_`：38 項通過（run 52918487102）
+- oh-my-moda-agent `--lib`：1627 項通過（run 52918749896）
+- oh-my-moda-cli `sa331_`：12 項通過（run 52919036612）
+- oh-my-moda-cli `sa346_prompt`：37 項通過（run 52919279777）
+- oh-my-moda-cli `sa031_`：27 項通過（run 52919567286）
+- oh-my-moda-cli `sa035_`：55 項通過（run 52919803867）
+
+既有測試只改 `sa318_print_unavailable.rs` 的 `unsupported_names_yield_to_user_definitions`：同名自訂的 `/memory`、`/init` 由「送原文」改為「送展開後的內容」。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**已合入：** PR #1057 2a33168542850f10e820580048dc7f46ae46a268（pr_merge.py）
+**已合入：** PR #1080 cde31137092377a20b1a85a9d1f7c55504e6fb26（pr_merge.py）

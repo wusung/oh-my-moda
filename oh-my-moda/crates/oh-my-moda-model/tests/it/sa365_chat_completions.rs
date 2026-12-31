@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use oh_my_moda_model::anthropic::KeyResolver;
 use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders};
 use oh_my_moda_model::chat_completions::config::MaxTokensField;
+use oh_my_moda_model::chat_completions::protocol::Protocol;
 use oh_my_moda_model::custom_headers;
 use oh_my_moda_model::error::http_status_of;
 use oh_my_moda_model::moda::ModaModel;
@@ -87,6 +88,8 @@ fn config(base_url: &str) -> ChatConfig {
         effort: None,
         effort_levels: Vec::new(),
         key_source: Some("env".into()),
+        protocol: Protocol::default(),
+        reasoning_summary: false,
     }
 }
 

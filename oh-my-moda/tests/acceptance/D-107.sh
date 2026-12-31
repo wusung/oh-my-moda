@@ -8,11 +8,12 @@ skip() { echo "SKIP $1 $2"; }
 export HOME="$SB/D-107-home"; mkdir -p "$HOME"
 REPO=/home/ubuntu/Workspace/oh-my-moda/oh-my-moda
 
-# 1 sa012 test 不再綁定隨機 port 做 unreachable 測試，改用 127.0.0.1:1
-if rg -q "OMMD_BASE_URL.*127\.0\.0\.1:1" "$REPO/crates/oh-my-moda-cli/tests/it/remote_control_client.rs" && ! rg -q "TcpListener::bind.*127\.0\.0\.1:0.*unreachable\|TcpListener::bind.*:0" "$REPO/crates/oh-my-moda-cli/tests/it/remote_control_client.rs"; then
-  ok 1 "remote_control_client.rs：OMMD_BASE_URL 使用 127.0.0.1:1，未綁定隨機 port"
+# 1 sa012_json_error_unreachable_endpoint 用 127.0.0.1:1（不綁定後釋放隨機 port），子程序設 CLAUDE_CODE_MAX_RETRIES=1
+body=$(awk '/^fn sa012_json_error_unreachable_endpoint\(/{f=1} f{print} f&&/^}/{exit}' "$REPO/crates/oh-my-moda-cli/tests/it/sa012_output_format.rs")
+if grep -q '"http://127.0.0.1:1"' <<<"$body" && grep -q '"CLAUDE_CODE_MAX_RETRIES", "1"' <<<"$body" && ! grep -q 'TcpListener' <<<"$body"; then
+  ok 1 "sa012_output_format.rs：sa012_json_error_unreachable_endpoint 用 127.0.0.1:1，設 CLAUDE_CODE_MAX_RETRIES=1"
 else
-  ng 1 "remote_control_client.rs：未見 127.0.0.1:1 或仍綁定隨機 port"
+  ng 1 "sa012_output_format.rs：未見 127.0.0.1:1 或 CLAUDE_CODE_MAX_RETRIES=1"
 fi
 
 # 2 refused-port 測試使用 127.0.0.1:1，斷言保留
@@ -64,5 +65,51 @@ if rg -q 'TcpListener::bind' "$REPO/crates/oh-my-moda-cli/tests/it/d242_key_endp
 else
   ng 8 "d242_key_endpoint/request_paths.rs：未見 TcpListener"
 fi
+
+# 9 CLAUDE_CODE_MAX_RETRIES=1 的實際行為（docs/usage.md「模型請求自動重試」：值＝重試次數；用盡後 -p 非零結束）。需受測執行檔，只連 127.0.0.1。
+command -v "$BIN" >/dev/null || { skip 9 "找不到 $BIN"; exit $fail; }
+W=$(mktemp -d "$(pwd)/acc-d107-XXXXXX") || exit 2
+for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+timeout 200 python3 -I - "$W" "$(command -v "$BIN")" <<'PY' || fail=1
+import http.server, json, os, subprocess, sys, threading, time
+W, BIN = sys.argv[1:3]
+N = {}
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, obj):
+        b = json.dumps(obj).encode(); self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self.send(200, {"data": [{"id": "moda", "type": "model", "display_name": "moda"}], "has_more": False})
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length") or 0))
+        tag = self.path.split("/")[1]; N[tag] = N.get(tag, 0) + 1
+        self.send(500, {"type": "error", "error": {"type": "api_error", "message": "qa-500"}})
+s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start()
+bad = [0]
+def run(tag, url, retries, t=60):
+    home = "%s/%s" % (W, tag); os.makedirs(home + "/proj"); os.makedirs(home + "/tmp")
+    env = {"PATH": "/usr/bin:/bin", "HOME": home, "LANG": "C.UTF-8", "OMMD_TMPDIR": home + "/tmp", "OMMD_API_KEY": "qa-fake-key", "OMMD_BASE_URL": url, "OMMD_MODEL": "moda"}
+    if retries is not None: env["CLAUDE_CODE_MAX_RETRIES"] = retries
+    t0 = time.time()
+    p = subprocess.run(["timeout", str(t), BIN, "-p", "hello", "--output-format", "json"], cwd=home + "/proj", env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr, time.time() - t0
+def J(i, c, d):
+    print("PASS" if c else "FAIL", i, d)
+    if not c: bad[0] = 1
+base = "http://127.0.0.1:%d/" % s.server_address[1]
+for tag, v, want in (("one", "1", 2), ("two", "2", 3)):
+    rc, out, err, sec = run(tag, base + tag, v)
+    J("9a-" + v, N.get(tag) == want and rc == 1 and "attempt %s/%s" % (v, v) in err, "HTTP 500、MAX_RETRIES=%s：請求 %s 次（預期 %d），exit %d，%.1f 秒，含 attempt %s/%s：%s" % (v, N.get(tag), want, rc, sec, v, v, "attempt %s/%s" % (v, v) in err))
+def is_err(out):
+    try:
+        v = json.loads(out.strip()); return v["is_error"] is True and v["subtype"] == "error_during_execution" and v["type"] == "result" and bool(v.get("result"))
+    except Exception: return False
+for tag, v in (("ref1", "1"), ("ref3", "3")):
+    rc, out, err, sec = run(tag, "http://127.0.0.1:1", v)
+    lines = [l for l in err.splitlines() if "attempt " in l]
+    J("9b-" + v, rc == 1 and is_err(out) and len(lines) == int(v) and "attempt %s/%s" % (v, v) in err, "連不上 127.0.0.1:1、MAX_RETRIES=%s：exit %d，%.1f 秒，重試提示 %d 行 %r，stdout=%r" % (v, rc, sec, len(lines), lines[-1:], out.strip()[:160]))
+rc, out, err, sec = run("unset", "http://127.0.0.1:1", None, t=4)
+J("9c", "attempt 1/10" in err, "對照：未設變數時上限為 10（4 秒內截斷，rc=%d）：%r" % (rc, [l for l in err.splitlines() if "attempt " in l][:2]))
+sys.exit(bad[0])
+PY
 
 exit $fail

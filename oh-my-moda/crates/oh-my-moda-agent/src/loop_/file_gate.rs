@@ -59,6 +59,7 @@ impl AgenticLoop {
         self.block_denial(tool_name, args)
             .or_else(|| if asks { None } else { path_rules::unresolvable(target?.access().path) })
             .or_else(|| rm_denial(target?))
+            .or_else(|| self.mcp_event_subscription_denial(tool_name, args, mode))
     }
 
     /// 以目前的檔案系統重驗：一律拒絕的路徑，或命中 deny 規則時回傳拒絕訊息。

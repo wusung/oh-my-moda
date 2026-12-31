@@ -18,6 +18,7 @@ const TOOL_EVENTS: &[&str] = &[
 /// hook 收到的工具名稱（payload 的 `tool_name`），大小寫須與實際相同；一行一筆、依字母序。
 const TOOLS: &[&str] = &[
     "Agent",
+    "AskUserQuestion",
     "Bash",
     "Edit",
     "EnterPlanMode",
@@ -29,6 +30,7 @@ const TOOLS: &[&str] = &[
     "ListMcpResourcesTool",
     "McpEvents",
     "Memory",
+    "NotebookEdit",
     "Read",
     "ReadMcpResourceTool",
     "Skill",

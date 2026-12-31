@@ -48,9 +48,11 @@ pub(crate) async fn register_mcp_tools(
 ) {
     let name_limit = agent.model.max_tool_name_len();
     let settings = Arc::new(settings.clone());
+    let mut config = mcp_config.clone();
+    oh_my_moda_agent::subagent::session_agent::join_mcp_servers(agent, &mut config);
     let session = oh_my_moda_agent::tool::McpSession::new(
         settings,
-        mcp_config.clone(),
+        config,
         strict_mcp_config,
         restricted,
         name_limit,

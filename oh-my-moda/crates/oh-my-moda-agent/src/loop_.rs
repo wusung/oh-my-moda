@@ -9,9 +9,11 @@ mod d009_manual_reason;
 mod debug_tools;
 mod denial;
 mod empty_response;
+mod event_gate;
 mod events;
 mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
+mod fallback_window;
 mod file_gate;
 mod auto_compact;
 pub(crate) use auto_compact::enabled;
@@ -33,6 +35,7 @@ mod preserved;
 mod permission_request;
 mod plan_gate;
 mod post_tool_hook;
+mod pre_compact_hook;
 mod pre_tool_hook;
 mod prompt_answer;
 mod prompt_hook;
@@ -42,6 +45,7 @@ mod rule_decision;
 mod rule_files;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 mod safety_gate;
+mod session_start;
 mod skill_call;
 mod skill_shell;
 mod stop_hook;
@@ -57,6 +61,8 @@ mod user_messages;
 pub(crate) use user_messages::MID_TURN_NOTE;
 pub use user_messages::{InboxFuture, MidTurnInbox};
 pub use prompt_hook::{PromptHooks, PromptInputs, UserMessage};
+pub use session_start::SessionStartHooks;
+pub(crate) use session_start::keep_latest;
 use oh_my_moda_config::settings::Settings;
 use crate::history::HistoryEntry;
 #[cfg(test)] use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts}; // 供測試模組的 `use super::*`
@@ -65,6 +71,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 #[cfg(test)] use serde_json::Value; // 同上
+use oh_my_moda_config::settings::HookMatcher;
 use oh_my_moda_hooks::{Hooks, PromptContext};
 use generate::TurnFallback;
 #[cfg(test)] use generate::format_fallback_notice;
@@ -220,6 +227,11 @@ impl AgenticLoop {
         self.hooks.set_plugins(plugins);
     }
 
+    /// 設定目前代理定義的 hook 群組（SA-392）；與設定檔／外掛 hook 共用 `Hooks` 的執行端。
+    pub fn set_agent_hooks(&mut self, groups: Vec<(String, HookMatcher)>) {
+        self.hooks.set_agent(groups);
+    }
+
     /// Override the session id (e.g. CLI-provided id for output events).
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
@@ -289,6 +301,7 @@ impl AgenticLoop {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
             self.push_background_notices(&mut messages);
+            self.push_subscription_notices(&mut messages);
             let spinner = self.render_tool_events && !self.suppress_spinner;
             let (generation, notice) = self.request_generation(&mut messages, spinner, &mut turn_fallback).await?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {

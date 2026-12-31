@@ -168,7 +168,7 @@ impl Stream<'_> {
         sink(agent);
         let result = tokio::select! {
             biased;
-            result = run_turns(agent, prompts, self.session, structured, sink) => Ok(result),
+            result = run_turns(agent, prompts, self.session, !self.args.disable_slash_commands && !self.args.safe_mode, structured, sink, self.args.fork_session) => Ok(result),
             reason = self.input.invalid() => Err(reason),
         };
         let result = result.unwrap_or_else(|reason| {

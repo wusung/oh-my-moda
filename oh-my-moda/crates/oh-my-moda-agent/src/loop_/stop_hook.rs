@@ -48,23 +48,38 @@ impl AgenticLoop {
     /// 模型給出最終回答後呼叫。`Some` 是回合的輸出；`None` 表示已把 hook 的回饋加入 `messages`，要再請求一次。
     pub(super) async fn finish_turn(&mut self, generation: &Generation, messages: &mut Vec<Generation>, state: &mut StopState) -> Option<String> {
         let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let hook_session = self.hook_session();
+        let agent = hook_session
+            .agent()
+            .map(|(id, kind)| (id.to_string(), kind.to_string()));
+        let event = if agent.is_some() { "SubagentStop" } else { "Stop" };
+        drop(hook_session);
         let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
+        let (transcript_path, agent_transcript) = match &agent {
+            Some(_) => (
+                transcript.as_ref().and_then(|p| crate::subagent::transcript::main_session(p)),
+                transcript,
+            ),
+            None => (transcript, None),
+        };
         let input = StopInput {
             session_id: self.session_id(),
             cwd: &cwd,
             paths: HookPaths {
                 scratchpad_dir: self.scratchpad_dir.as_deref(),
-                transcript_path: transcript.as_deref(),
+                transcript_path: transcript_path.as_deref(),
+                agent: agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
             },
             active: state.active,
             last_message: &generation.text,
+            agent_transcript: agent_transcript.as_deref(),
         };
         let outcome = self.hooks.run_stop(input).await;
         self.record_assistant(generation);
         // systemMessage：互動模式顯示，stream-json 送出事件，-p 純文字不輸出。
-        self.show_system_messages(&outcome.system_messages, "Stop", self.tool_events_visible());
+        self.show_system_messages(&outcome.system_messages, event, self.tool_events_visible());
         if outcome.end {
-            return Some(self.end_by_hook(generation, outcome, state));
+            return Some(self.end_by_hook(generation, outcome, state, event));
         }
         let answer = format!("{}{}", state.kept, generation.text);
         if !outcome.continues() {
@@ -72,12 +87,12 @@ impl AgenticLoop {
         }
         let limit = cap(|name| std::env::var(name).ok());
         if state.blocks >= limit {
-            eprintln!(
-                "warning: Stop hook blocked the stop {} times in a row (limit {limit}); forcing stop. \
+            oh_my_moda_config::terminal_output::print(|| eprintln!(
+                "warning: {event} hook blocked the stop {} times in a row (limit {limit}); forcing stop. \
                  Let the hook allow the stop when `stop_hook_active` is true in its input, or change the limit with {}.",
                 state.blocks + 1,
                 CAP_ENV[1]
-            );
+            ));
             return Some(answer);
         }
         state.blocks += 1;
@@ -94,49 +109,49 @@ impl AgenticLoop {
             tool_calls: Vec::new(),
             thinking: generation.thinking.clone(),
         }.to_generation());
-        self.push_feedback(messages, outcome);
+        self.push_feedback(messages, outcome, event);
         None
     }
 
     /// `continue: false`：`stopReason` 顯示給使用者並留在對話中。
-    fn end_by_hook(&self, generation: &Generation, outcome: StopOutcome, state: &StopState) -> String {
+    fn end_by_hook(&self, generation: &Generation, outcome: StopOutcome, state: &StopState, event: &str) -> String {
         let reason = outcome.stop_reason.map(|r| strip_terminal_controls(&r));
         if let Some(reason) = &reason {
-            let text = system_reminder::wrap(&format!("Stop hook stopped continuation: {reason}"));
+            let text = system_reminder::wrap(&format!("{event} hook stopped continuation: {reason}"));
             self.record_history(HistoryEntry::Injected { text });
         }
         let detail = reason.map(|r| format!(": {r}")).unwrap_or_default();
         if self.tool_events_visible() {
             // 先顯示回答再顯示原因；呼叫端看到回答已顯示，就不會再印一次。
             tool_render::render_assistant_text(&generation.text);
-            tool_render::render_hook_note(&format!("Stop hook stopped the turn{detail}"));
+            tool_render::render_hook_note(&format!("{event} hook stopped the turn{detail}"));
             live_reply::mark_shown(&generation.text);
             return generation.text.clone();
         }
         if outcome.reasons.is_empty() || state.streamed || self.is_subagent {
             return format!("{}{}", state.kept, generation.text);
         }
-        eprintln!("ommd: a Stop hook ended the turn, so the answer was not printed{detail}");
+        oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: a {event} hook ended the turn, so the answer was not printed{detail}"));
         String::new()
     }
 
     /// 理由在前、`additionalContext` 在後；都寫入會話紀錄，恢復會話時不重新執行 hook。
-    fn push_feedback(&self, messages: &mut Vec<Generation>, outcome: StopOutcome) {
+    fn push_feedback(&self, messages: &mut Vec<Generation>, outcome: StopOutcome, event: &str) {
         let visible = self.tool_events_visible();
         let mut texts = Vec::new();
         for reason in outcome.reasons {
             let reason = strip_terminal_controls(&reason);
             if visible {
-                tool_render::render_hook_note(&format!("Stop hook reported a problem\n{reason}"));
+                tool_render::render_hook_note(&format!("{event} hook reported a problem\n{reason}"));
             }
             texts.push(reason);
         }
         for context in outcome.contexts {
             let shown = shorten(&context);
             if visible {
-                tool_render::render_hook_note(&format!("Stop hook says: {shown}"));
+                tool_render::render_hook_note(&format!("{event} hook says: {shown}"));
             }
-            texts.push(system_reminder::wrap(&format!("Stop hook additional context: {shown}")));
+            texts.push(system_reminder::wrap(&format!("{event} hook additional context: {shown}")));
         }
         for text in texts {
             let entry = HistoryEntry::Injected { text };

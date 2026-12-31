@@ -37,7 +37,7 @@ https://code.claude.com/docs/en/mcp（2026-12-20 擷取）：
 ## 功能需求 (FR)
 - FR-287-01（tools/list）：每個 server 完成 initialize 後呼叫 `tools/list`（支援 `nextCursor` 分頁直到取完）。
 - FR-287-02（命名）：工具名 `mcp__<server>__<tool>`；`<server>`、`<tool>` 中 `A-Z a-z 0-9 _ -` 以外的字元換成 `_`（對標 CC）。plugin 提供的 server 用 `mcp__plugin_<plugin>_<server>__<tool>`（plugin MCP 落地時適用）。
-- FR-287-03（工具定義）：送給模型的工具定義中，description 取 `tools/list` 的 `description`（缺漏時空字串），input schema 取 `inputSchema` 原樣；不得改寫或截掉欄位（長度上限另見 NFR-287-03）。
+- FR-287-03（工具定義）：送給模型的工具定義中，description 取 `tools/list` 的 `description`（缺漏時空字串），input schema 取 `inputSchema` 原樣；不得改寫或截掉欄位（例外只有 FR-287-12、13；長度上限另見 NFR-287-03）。
 - FR-287-04（呼叫）：模型呼叫 `mcp__<server>__<tool>` 時，以原始（未正規化）工具名對該 server 送 `tools/call`，走 D-036 stdio transport；結果轉為 tool_result。`isError` 判定依 D-038，不在本 REQ。
 - FR-287-05（失敗不註冊）：server 啟動失敗、initialize 失敗、`tools/list` 失敗或逾時（`MCP_TIMEOUT`），該 server 的工具一律不註冊；其他 server 照常。`-p` 執行繼續、不因單一 server 失敗而結束（對標 CC）。
 - FR-287-06（錯誤輸出）：FR-287-05 的每次失敗必須在 stderr 輸出一行，含 server 名稱與原因（例：`ommd: MCP server "t" failed: tools/list timed out after 10000ms`）；`--debug` 另輸出完整細節（spawn 指令、JSON-RPC 錯誤碼與訊息）。stdout 與 `--output-format json` 的結果不得混入這些訊息。
@@ -53,6 +53,48 @@ https://code.claude.com/docs/en/mcp（2026-12-20 擷取）：
   - server 名含 `__` 或以 `_` 結尾時的比對依 CC 上述規則。
 - FR-287-10（預設權限）：MCP 工具視為需要核准的工具，沿用現行權限模式（REQ-152）；`-p` 未經 allow 的呼叫依現行非互動規則處理。
 - FR-287-11（list_changed）：收到 `notifications/tools/list_changed` 時重新 `tools/list` 並更新該 server 的工具；失敗時保留先前的工具清單（對標 CC）。
+
+## schema 相容（SA-417；sa 2026-12-31）
+
+### CC 實測（2.1.358，非必要流量關閉）與文件
+
+文件：https://code.claude.com/docs/en/mcp#tool-input-schemas-with-a-root-level-combinator 、`#tools-with-invalid-input-schemas`、`#tools-with-names-longer-than-128-characters`。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-417/out/`（`cc-2.txt`、`cc-3.txt`；ommd 0 為 `ommd-2.txt`）。
+
+| 伺服器給的 `inputSchema` | CC 送出 | ommd 現況 |
+|---|---|---|
+| 頂層 `anyOf`／`oneOf`（根有 `type: object`） | 各分支 `properties` 併入根；根 `required` 保留、分支 `required` 不進 `required`（`required: []`）；加 `additionalProperties: true`；description 前面加 `Input constraint: Provide parameters for at least one of: (a) or (b).`（`oneOf` 為 `exactly one of`）加空行 | 原樣送出 |
+| 頂層 `allOf` | `properties` 與 `required` 聯集；前置句 `Input constraint: all listed parameters apply together (flattened from a JSON Schema allOf).` | 原樣送出 |
+| 兩分支同名不同型別 | 該屬性成為 `anyOf: [<型別1>, <型別2>]` | 原樣送出 |
+| 分支為 `$ref` | 解開併入，保留 `$defs` | 原樣送出 |
+| 分支不是物件（`string`／`integer`） | `properties: {}`，前置句改為 `...at least one of the documented parameter groups (flattened from a JSON Schema anyOf).` | 原樣送出 |
+| `properties` 內層的 `anyOf` | 不改 | 相同 |
+| 根沒有 `type: object`（只有 `anyOf`／`allOf`、只有 `properties`、`type: string`） | 不送出，沒有看到記錄〔實測；文件未寫〕 | 原樣送出 |
+| 頂層屬性名不符 `^[a-zA-Z0-9_.-]{1,64}$` | 不送出 | 原樣送出 |
+| 不符 JSON Schema 2020-12 meta-schema（沒有 `$schema` 或宣告 2020-12） | 不送出；宣告 draft-07 者照送 | 原樣送出 |
+| 完整名稱 128／129 字元 | 送出／不送出 | 相同（FR-287-07 之後的長度檢查，`tool/mcp/naming.rs`） |
+
+排除時 CC 記 log：`MCP server "s" Skipping tool "<名>": its input schema would be rejected by the Anthropic API (<原因>). Other tools from this server remain available.`；超長名稱記 `Tool "<全名>" is not sent to Claude: its name has <N> characters and the API accepts at most 128`。因 schema 被排除的工具（不含超長名稱）另以系統訊息 `# Unavailable MCP Tools` 告訴模型名稱、server 與原因，並聲明引號內是資料、不是指示。`-p` 的 stderr 沒有輸出。
+
+ommd 現況：`crates/oh-my-moda-agent/src/tool/mcp/server_tool.rs:45` 直接回傳 `inputSchema`。一個頂層 `anyOf` 或壞 schema 的工具會讓整個模型請求 400〔文件；未對 moda 端點實測〕。
+
+### 需求
+
+- FR-287-12（攤平）：根為 `type: object` 且含 `anyOf`／`oneOf`／`allOf` 時，依上表攤平並加前置句；呼叫時把模型給的參數原樣交給 server，組合條件由 server 驗證。
+- FR-287-13（排除）：根不是 `type: object`、頂層屬性名不合規、不符 2020-12 meta-schema（宣告其他版本者不檢查 meta-schema）、或攤平後仍不合規的工具不送給模型；同 server 其他工具照常。
+- FR-287-14（告知）：每個排除的工具依 FR-287-06 輸出一行（含 server、工具名、原因），並讓模型知道被排除的工具與原因（比照 CC 的段落，原因字串視為資料）。stderr 一行是 ommd 沿用 FR-287-06 的自訂行為（CC 只寫 log）。
+- FR-287-15（重新載入）：`list_changed` 或重連後重新判定；修好的工具回到清單。
+
+### 驗收條件
+
+- AC-287-14（FR-287-12）：stub server 給 `anyOf`、`oneOf`、`allOf` 三個工具 → 第一個請求的 schema 沒有根層組合關鍵字、屬性齊全、description 前置句如表。對照：內層 `anyOf` 逐字不變。
+- AC-287-15（FR-287-13）：`bad key!`、65 字元屬性名、`type: "strin"`、根 `type: string` 各一個工具＋一個正常工具 → 只送出正常工具，請求成功。對照：同一個 `strin` 工具加 `$schema` draft-07 → 送出。
+- AC-287-16（FR-287-14）：AC-287-15 的每個工具在 stderr 有一行，模型請求中有排除清單；全部合規時兩者都沒有。
+- AC-287-17（FR-287-12）：模型呼叫攤平後的工具 → server 收到的 arguments 與模型給的相同。
+
+### 待決事項（預設做法）
+
+- OQ-4：非 Anthropic 端點（moda／OpenAI 相容）是否同樣攤平與排除。預設：同樣做（工具集合不隨模型改變；端點是否拒絕根層組合未實測）。
+- OQ-5：根沒有 `type: object` 但只有 `properties` 時是否補上 `type`。預設：照 CC 實測排除。
 
 ## 非功能需求 (NFR)
 - NFR-287-01：工具註冊只在 `crates/oh-my-moda-agent/src/tool/builtin.rs` 的清單機制或其 MCP 擴充點登記一處，不在各模式重複 `register_tool`；MCP 工具轉接器放獨立檔。
@@ -110,3 +152,4 @@ graph LR
 ## 變更紀錄
 - 2026-12-20：初版（依 PM backlog 87e8638a5；依據 D-036.md PM 判定 #5 疑點）。
 - 2026-12-20：PM 採用（backlog 758baa7c7，SA-305）；OQ-1 裁決：AC-287-10 改只用 `--disallowedTools` 驗證；CC 實測結果寫入 REQ-266。
+- 2026-12-31：SA-417 新增 schema 相容（FR-287-12～15、AC-287-14～17、OQ-4、OQ-5），FR-287-03 加例外（sa，CC 2.1.358 實測）。

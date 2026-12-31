@@ -21,6 +21,7 @@ mod resources;
 mod result_limit;
 mod server_tool;
 mod startup;
+mod subscriptions;
 
 pub use startup::StartMode;
 pub(crate) use instructions::{fill_section, SECTION_SLOT};
@@ -28,6 +29,7 @@ pub(crate) use instructions::{fill_section, SECTION_SLOT};
 pub use events::McpEventsTool;
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
+pub use subscriptions::{Listed, Notice, SUBSCRIPTIONS};
 
 use crate::Agent;
 use crate::tool::Tool;
@@ -103,7 +105,7 @@ impl McpSession {
         timeouts: McpTimeouts,
         refusals: McpRefusals,
     ) -> Self {
-        let pool = Arc::new(McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink()));
+        let pool = Arc::new(McpClientPool::new(config.clone(), timeouts));
         let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
         let tasks = Mutex::new(Vec::new());
         Self { settings, config, strict, restricted, offer_events: false, pool, catalog, tasks, refusals }

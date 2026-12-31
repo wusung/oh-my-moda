@@ -322,6 +322,30 @@ fn replace_all_lines(count: usize) -> (Vec<String>, Option<Duration>) {
     (0..5).map(|_| run()).min_by_key(|(_, took)| *took).unwrap()
 }
 
+/// FIFO 與一般 notebook 用同一份帶 edit_mode/cell_type/new_source 的參數：一般 notebook → Some，FIFO → None（不會在核准前阻塞讀取）。
+#[cfg(unix)]
+#[test]
+fn a_fifo_notebook_is_not_read() {
+    use std::ffi::CString;
+    let dir = Dir::new();
+    let base = json!({"notebook_path": "placeholder.ipynb", "edit_mode": "insert", "cell_type": "code", "new_source": "x"});
+
+    // 一般 notebook → Some
+    let nb = dir.path("a.ipynb");
+    std::fs::write(&nb, r#"{"cells":[],"metadata":{},"nbformat":4,"nbformat_minor":5}"#).unwrap();
+    let mut a = base.clone();
+    a.as_object_mut().unwrap().insert("notebook_path".to_string(), json!(nb.to_str().unwrap()));
+    assert!(FileChange::read("NotebookEdit", &a).is_some(), "ordinary notebook must be readable");
+
+    // FIFO → None（不會在核准前阻塞讀取）
+    let fifo = dir.path("b.ipynb");
+    let cpath = CString::new(fifo.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o644) }, 0, "mkfifo");
+    let mut f = base.clone();
+    f.as_object_mut().unwrap().insert("notebook_path".to_string(), json!(fifo.to_str().unwrap()));
+    assert!(FileChange::read("NotebookEdit", &f).is_none(), "FIFO must not block");
+}
+
 /// C6／NFR-307-01：5,000 行不超過 1 秒，且時間不隨行數的平方成長。
 #[test]
 fn replacing_five_thousand_lines_takes_less_than_a_second() {

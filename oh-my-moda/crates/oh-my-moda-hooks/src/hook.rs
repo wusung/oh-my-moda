@@ -57,7 +57,9 @@ mod missing_script;
 mod permission_request;
 mod plugin;
 pub mod post_tool;
+mod pre_compact;
 mod process_tree;
+mod session_start;
 mod spawn;
 mod stop;
 mod timeout;
@@ -67,6 +69,8 @@ mod user_prompt;
 pub use decision::{HookSource, PreToolUseDecision};
 pub use permission_request::{PermissionAnswer, PermissionRequestInput, PermissionRequestOutcome};
 pub use plugin::PluginHooks;
+pub use pre_compact::{PreCompactInput, PreCompactOutcome};
+pub use session_start::{SessionStartInput, SessionStartOutcome};
 pub use stop::{StopInput, StopOutcome};
 pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};
 pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
@@ -74,7 +78,7 @@ pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
 use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::hook_policy::HookScope;
-use oh_my_moda_config::settings::{HookCommand, Settings};
+use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -100,12 +104,14 @@ pub fn claude_tool_name(name: &str) -> String {
     }
 }
 
-/// 隨 hook 輸入送出的路徑；沒有的欄位省略。
+/// 隨 hook 輸入送出的路徑與代理；沒有的欄位省略。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HookPaths<'a> {
     pub scratchpad_dir: Option<&'a std::path::Path>,
     /// 會話檔；不保存會話時沒有。
     pub transcript_path: Option<&'a std::path::Path>,
+    /// 執行中的子代理（id、類型）；主會話沒有（SA-392）。
+    pub agent: Option<(&'a str, &'a str)>,
 }
 
 impl HookPaths<'_> {
@@ -114,6 +120,10 @@ impl HookPaths<'_> {
             if let Some(path) = path {
                 context[key] = json!(path.to_string_lossy());
             }
+        }
+        if let Some((id, kind)) = self.agent {
+            context["agent_id"] = json!(id);
+            context["agent_type"] = json!(kind);
         }
     }
 }
@@ -151,6 +161,8 @@ pub struct Hooks {
     pub(crate) heartbeat_enabled: bool,
     /// 已載入的外掛 hook，依載入順序；只在 `HookScope::All` 時執行（FR-311-19）。
     pub(crate) plugins: Vec<PluginHooks>,
+    /// 目前代理定義的 hook 群組，依來源順序；只在 `HookScope::All` 時執行（SA-392）。
+    pub(crate) agent: Vec<(String, HookMatcher)>,
 }
 
 /// 一筆待執行的 hook 與來源：設定檔為 `plugin: None`，外掛為該外掛。
@@ -195,7 +207,7 @@ impl Hooks {
             format!("hooks loaded: {} event(s) configured [{}]", events.len(), events.join(", "))
         });
         let heartbeat_enabled = oh_my_moda_config::env::lookup_env("OMMD_NONINTERACTIVE").is_some();
-        Self { settings, heartbeat_enabled, plugins: Vec::new() }
+        Self { settings, heartbeat_enabled, plugins: Vec::new(), agent: Vec::new() }
     }
 
     /// 加入已載入外掛的 hook（依載入順序排在設定檔之後）。
@@ -208,6 +220,18 @@ impl Hooks {
     /// 取代已載入的外掛 hook（`AgenticLoop` 每次執行前同步）。
     pub fn set_plugins(&mut self, plugins: Vec<PluginHooks>) {
         self.plugins = plugins;
+    }
+
+    /// 設定目前代理定義的 hook 群組（SA-392）。
+    pub fn set_agent(&mut self, agent: Vec<(String, HookMatcher)>) {
+        self.agent = agent;
+    }
+
+    /// 帶回自身，並設定目前代理定義的 hook 群組（SA-392）。
+    #[must_use]
+    pub fn with_agent(mut self, agent: Vec<(String, HookMatcher)>) -> Self {
+        self.agent = agent;
+        self
     }
 
     /// Run all `PreToolUse` hooks whose matcher matches `tool_name` (mapped
@@ -268,6 +292,12 @@ impl Hooks {
         }
     }
 
+    /// 設定檔、代理或外掛有沒有設定這個事件；不看 matcher 與政策，只用來略過不必要的準備。
+    pub(crate) fn configured(&self, event: &str) -> bool {
+        let has = |groups: &[(String, HookMatcher)]| groups.iter().any(|(name, _)| name == event);
+        self.settings.hooks.hooks.contains_key(event) || has(&self.agent) || self.plugins.iter().any(|p| has(&p.groups))
+    }
+
     /// Collect the hooks matching `event`: 設定檔在前（同層去重），外掛依載入順序在後（只在同一外掛內去重，
     /// 設定檔與外掛、外掛與外掛之間不去重）。`target` 是 matcher 比對的對象，見 [`matcher::applies`]。
     /// 外掛 hook 只在 [`HookScope::All`] 時執行（FR-311-19）。
@@ -277,6 +307,19 @@ impl Hooks {
             let mut hooks = Vec::new();
             for group in groups {
                 if !matcher::applies(event, &group.matcher, target) {
+                    continue;
+                }
+                hooks.extend(group.hooks.iter().cloned());
+            }
+            out.extend(dedup(hooks).into_iter().map(|hook| Matched { hook, plugin: None }));
+        }
+        if self.settings.hook_policy.scope() == HookScope::All {
+            // 代理自己的 hook：代理內去重，與設定檔／外掛不去重；`Matched.plugin` 為 `None`。
+            let mut hooks = Vec::new();
+            for (group_event, group) in &self.agent {
+                // 代理定義的 `Stop` 在子代理結束時以 `SubagentStop` 執行；matcher 依寫下的事件判斷，`Stop` 不看 matcher。
+                let same = group_event == event || (event == "SubagentStop" && group_event == "Stop");
+                if !same || !matcher::applies(group_event, &group.matcher, target) {
                     continue;
                 }
                 hooks.extend(group.hooks.iter().cloned());
@@ -357,7 +400,7 @@ pub(crate) async fn run_hook_command(
     let mut cmd = match spawn::command(hook, context, plugin) {
         Ok(Some(cmd)) => cmd,
         Ok(None) => {
-            eprintln!("warning: skipping empty hook command");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: skipping empty hook command"));
             return HookOutcome::Success { stdout: String::new() };
         }
         Err(stderr) => return HookOutcome::Failed { code: None, stderr },

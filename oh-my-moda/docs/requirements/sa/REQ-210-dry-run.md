@@ -39,3 +39,11 @@ M2 — 與 MCP 相關功能同批實作。
 
 # 變更紀錄
 - 2026-12-06：初版。依據 ommd --help 中 `--dry-run` 說明撰寫。
+
+# 2026-12-31 D-356 處置：移除（取代本文 FR、AC）
+
+- CC 沒有頂層 `--dry-run`（CC 2.1.358 實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d-356/out/dryrun.txt`：`error: unknown option '--dry-run'`，rc=1）。本文引用的 tools-reference 頁現在沒有此旗標。
+- ommd 現況：`cli/src/args.rs` 有宣告，沒有讀取端，MCP 呼叫照常真實執行。
+- FR-210-06：移除頂層 `--dry-run`；帶入時視為未知參數（解析錯誤），不得靜默真實執行。`plugin`、`purge` 等子命令自己的 `--dry-run` 不變。
+- AC-210-05：`ommd --dry-run -p x` → 非 0 結束、模型請求 0 次。對照：`ommd project purge --dry-run` 照常只列出。
+- 相依：REQ-050 的「`--restricted` 與 `--dry-run` 可併用」與 AC-050-12 的該半句隨之失效。

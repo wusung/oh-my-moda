@@ -80,16 +80,17 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
     let Some(agent_type) = agent.default_agent_type().and_then(|n| agent.subagent_manager.get_agent_type(n)) else {
         return;
     };
-    let listed = replace_fs(&agent_type.tools);
+    let listed = without_agent_types(&replace_fs(&agent_type.tools));
     let registered: HashSet<String> = agent.tools.keys().map(|n| canonical(n)).collect();
     let is_mcp_configured = |name: &str| {
         mcp.is_some_and(|m| m.is_configured_tool_name(name) || m.is_configured_server_prefix(name))
     };
-    let filter = ToolFilter::new(Some(&agent_type.tools), agent_type.disallowed_tools.as_deref());
+    let filter = ToolFilter::new(Some(&without_agent_types(&agent_type.tools)), agent_type.disallowed_tools.as_deref())
+        .keeping(&agent.tool_filter);
     for name in unknown_names(&listed, &registered, is_mcp_configured) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
-            eprintln!("Warning: agent type '{}': unknown tool '{name}' in tools, ignored", agent_type.name);
+            oh_my_moda_config::terminal_output::print(|| eprintln!("Warning: agent type '{}': unknown tool '{name}' in tools, ignored", agent_type.name));
         }
     }
     filter.retain(&mut agent.tools);
@@ -103,6 +104,8 @@ pub(crate) struct ToolFilter {
     /// `None` 不限制；`Some` 只允許此集合（`mcp__<伺服器>` 代表該伺服器全部工具，canonical 比對）。
     allow: Option<Names>,
     deny: Names,
+    /// 主會話代理自己的內嵌 MCP 伺服器：不受 `allow` 限制，仍受 `deny` 限制（FR-332-22）。
+    exempt: Names,
 }
 
 impl ToolFilter {
@@ -111,14 +114,25 @@ impl ToolFilter {
     pub(crate) fn new(tools: Option<&[String]>, disallowed: Option<&[String]>) -> Self {
         let allow = tools.filter(|t| !t.is_empty()).map(|t| Names::from_list(t));
         let deny = Names::from_list(disallowed.unwrap_or_default());
-        Self { allow, deny }
+        Self { allow, deny, exempt: Names::default() }
+    }
+
+    /// 登記不受 `tools` 限制的 MCP 伺服器。
+    pub(crate) fn exempt_servers<'a>(&mut self, names: impl Iterator<Item = &'a String>) {
+        self.exempt.servers = names.map(|n| format!("mcp__{}__", normalize(n).to_ascii_lowercase())).collect();
+    }
+
+    /// 沿用 `other` 登記的伺服器。
+    pub(crate) fn keeping(mut self, other: &ToolFilter) -> Self {
+        self.exempt = other.exempt.clone();
+        self
     }
 
     pub(crate) fn allows(&self, name: &str) -> bool {
         if name == crate::tool::structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
             return true; // `--json-schema` 的結果出口，不是代理的能力（REQ-019 FR-019-03）
         }
-        self.allow.as_ref().map_or(true, |a| a.contains(name)) && !self.deny.contains(name)
+        self.allow.as_ref().map_or(true, |a| a.contains(name) || self.exempt.contains(name)) && !self.deny.contains(name)
     }
 
     /// 移除 `tools` 中不被允許的項目（內建與 MCP 皆適用）。
@@ -137,8 +151,29 @@ pub(crate) fn no_usable_tools(
     if tools.is_empty() {
         return false;
     }
-    let filter = ToolFilter::new(Some(tools), disallowed);
-    !replace_fs(tools).iter().any(|n| filter.allows(n) && usable(n))
+    let tools = without_agent_types(tools);
+    let filter = ToolFilter::new(Some(&tools), disallowed);
+    !replace_fs(&tools).iter().any(|n| filter.allows(n) && usable(n))
+}
+
+/// 子代理中忽略括弧清單：把去空白、不分大小寫以 `agent(` 或 `task(` 開頭且以
+/// `)` 結尾的項目換成 `Agent`，其餘原樣。`disallowedTools` 不改；主會話不改
+///（`session_agent.rs` 直接用 `ToolFilter::new`），否則 `--agent` 主會話的
+/// `Agent(x)` 會變成不受限制。
+fn without_agent_types(tools: &[String]) -> Vec<String> {
+    tools
+        .iter()
+        .map(|t| {
+            let trimmed = t.trim();
+            let lower = trimmed.to_ascii_lowercase();
+            if (lower.starts_with("agent(") || lower.starts_with("task(")) && lower.ends_with(')')
+            {
+                "Agent".to_string()
+            } else {
+                t.clone()
+            }
+        })
+        .collect()
 }
 
 impl Agent {

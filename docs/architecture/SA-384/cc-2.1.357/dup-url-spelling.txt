@@ -1,0 +1,9 @@
+$ claude -p hi --plugin-dir /work/plug/demo
+exit=0
+stdout: ok
+stderr: 
+requests=1 mcp_tools=['mcp__plugin_demo_a__ping', 'mcp__plugin_demo_b__ping'] plugin_skill_offered=True
+starts:
+{"argv": ["http", "/mcp"], "cwd": "", "env": {"X-T": null}, "has_api_key": false}
+{"argv": ["http", "/mcp"], "cwd": "", "env": {"X-T": null}, "has_api_key": false}
+

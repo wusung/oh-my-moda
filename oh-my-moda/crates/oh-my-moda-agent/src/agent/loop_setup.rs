@@ -4,8 +4,17 @@
 use super::system_prompt_parts::{read_claude_md, SystemPromptSource};
 use super::{Agent, AgenticLoop};
 use crate::scratchpad::Scratchpad;
+use oh_my_moda_config::settings::HookMatcher;
 
 impl Agent {
+    /// 目前 `default_agent_type` 對應代理定義的 hook 群組；沒有時為空（SA-392）。
+    pub fn agent_hooks(&self) -> Vec<(String, HookMatcher)> {
+        self.default_agent_type()
+            .and_then(|name| self.subagent_manager.get_agent_type(name))
+            .map(|t| t.hooks.groups.clone())
+            .unwrap_or_default()
+    }
+
     pub(crate) async fn new_loop(&self, session_id: &str, scratchpad: &Scratchpad) -> AgenticLoop {
         let tools = self.tools_for_run();
         let parts = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);
@@ -32,6 +41,7 @@ impl Agent {
         // SA-035 第 2 段：主會話代理的 tools／disallowedTools 套用到 MCP 工具（ToolFilter）。
         loop_.tool_filter = self.tool_filter.clone();
         loop_.set_plugin_hooks(self.plugin_hooks()); // SA-348：外掛 hook 與設定檔 hook 同一執行端（new_loop 為唯一建立點）
+        loop_.set_agent_hooks(self.agent_hooks()); // SA-392：代理定義的 hooks 與設定檔／外掛 hook 同一執行端
         loop_.set_session_id(session_id.to_string());
         // REQ-197-08：scratchpad 停用時不注入空路徑。
         if scratchpad.enabled {

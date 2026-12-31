@@ -42,7 +42,7 @@ pub(crate) fn read_request(stream: &mut std::net::TcpStream) -> Option<Value> {
 }
 
 /// 依序回覆 `script`，記錄每個 POST body；GET（`/v1/models`）回 404 且不佔腳本。
-fn start_stub(script: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
+pub(crate) fn start_stub(script: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().unwrap().port();
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -106,6 +106,18 @@ pub(crate) struct Run {
 
 /// `ommd -p go --output-format stream-json <args>`；HOME 與 settings 隔離，cwd 為 `work`。
 pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
+    run_env(args, home, work, settings, script, &[])
+}
+
+/// 同上，另在 `ommd` 行程設定環境變數。
+pub(crate) fn run_env(
+    args: &[&str],
+    home: &Path,
+    work: &Path,
+    settings: &Value,
+    script: Vec<Value>,
+    extra_env: &[(&str, &str)],
+) -> Run {
     let settings_file = home.join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
     let (port, requests) = start_stub(script);
@@ -119,6 +131,7 @@ pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, scr
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env_remove("OMMD_API_KEY")
         .current_dir(work)
+        .envs(extra_env.iter().copied())
         .stdin(Stdio::null())
         .output()
         .expect("spawn ommd -p");
@@ -150,7 +163,7 @@ pub(crate) fn tool_names(req: &Value) -> Vec<String> {
 }
 
 /// stream-json 的 `init` 事件中 `agents` 清單（已登記的代理名稱）。
-fn init_agents(stdout: &str) -> Vec<String> {
+pub(crate) fn init_agents(stdout: &str) -> Vec<String> {
     stdout
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
@@ -377,10 +390,10 @@ fn permission_mode_is_applied_not_just_warned() {
     assert!(work2.path().join("out.txt").exists(), "對照：bypassPermissions 主會話應能寫入；stderr={}", bypass.stderr);
 }
 
-/// `hooks` 不執行：代理檔內的 PreToolUse 不會因子代理的 `read` 呼叫而觸發（標記檔不存在），警告寫明「不會執行」。
+/// 代理檔的 `hooks` 需資料夾受信任才執行：未受信任時 PreToolUse 被略過並寫警告，代理仍可委派；標記檔不存在。
 /// 對照：同一段 hooks 放在 settings.json 時，子代理的 `read` 會觸發並建立標記檔。
 #[test]
-fn agent_file_hooks_do_not_run_and_settings_hooks_do() {
+fn agent_file_hooks_need_a_trusted_folder_and_settings_hooks_run() {
     let hooks_for = |marker: &Path| {
         json!({"PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": format!("touch {}", marker.display())}]}]})
     };
@@ -392,7 +405,8 @@ fn agent_file_hooks_do_not_run_and_settings_hooks_do() {
     let agent_hooks = format!("tools: read\nhooks:\n  PreToolUse:\n    - matcher: Read\n      hooks:\n        - type: command\n          command: touch {}\n", marker.display());
     project_agent(work.path(), "zt", &agent_hooks);
     let r = run(&[], home.path(), work.path(), &json!({}), script());
-    assert!(r.stderr.contains("hooks（不會執行）"), "應警告：stderr={}", r.stderr);
+    assert!(r.stderr.contains("PreToolUse 已略過"), "應警告略過：stderr={}", r.stderr);
+    assert!(r.stderr.contains("未受信任"), "應說明未受信任：stderr={}", r.stderr);
     assert!(sub_count(&r) >= 1, "代理仍應可委派");
     assert!(!marker.exists(), "代理檔的 hooks 不得執行");
 
