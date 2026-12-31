@@ -35,7 +35,7 @@ fn every_loaded_source_warns_with_its_path() {
     let project = env.project(&hooks("SessionEnd", 1));
     let local = env.put("work/.claude/settings.local.json", &hooks("Notification", 1));
     let custom = env.put("custom.json", &hooks("SessionStart", 1));
-    let managed = env.put("managed.json", &hooks("PreCompact", 1));
+    let managed = env.put("managed.json", &hooks("PostCompact", 1));
     let check = |args: &[&str], mut want: Vec<String>| {
         let got = print(&env, &[("OMMD_MANAGED_SETTINGS_FILE", &managed)], &[&["--settings", &custom], args].concat());
         want.sort();
@@ -44,7 +44,7 @@ fn every_loaded_source_warns_with_its_path() {
         assert_eq!(got.code, Some(0), "{}", got.stderr);
     };
     let from_user = unsupported(&user, "Setup", 2);
-    let from_managed = unsupported(&managed, "PreCompact", 1);
+    let from_managed = unsupported(&managed, "PostCompact", 1);
     let from_custom = unsupported(&custom, "SessionStart", 1);
     check(&[], vec![
         from_user.clone(),
