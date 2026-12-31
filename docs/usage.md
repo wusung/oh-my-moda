@@ -644,7 +644,7 @@ ommd --help | sed -n '/PLAN MODE/,/^$/p'
 | Space | 多選：切換游標所在的項目 |
 | 直接輸入文字 | 填入最後一列的自訂答案，按 Enter 送出；多選時按 Enter 移到 `Submit`／`Next` 列 |
 | ←、→ | 多題時切換題目；自訂答案有文字時移動文字游標 |
-| Esc、Ctrl+C | 取消並中斷這一回合，不送出答案 |
+| Esc、Ctrl+C、Ctrl+D | 取消並中斷這一回合，不送出答案 |
 
 - 多題時最後有審閱頁，列出全部答案，選 `Submit answers` 才送出。沒有作答的題目不會告訴模型你的選擇。
 - 不需要權限核准，計畫模式也能使用。不想被提問時，在 `permissions.deny` 加入 `AskUserQuestion`。

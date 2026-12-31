@@ -307,6 +307,8 @@
 - SA-365: 會話中可用 `/model <供應商>/<模型>` 換供應商，失敗時維持原模型；`fallbackModel` 可跨供應商，送出前說明新的去向。
 - SA-365: 使用自訂供應商前先確認模型存在（設定的 `models`，沒寫才查供應商的 `/models`）；`ommd --list-models` 與互動 `/model` 列出 moda 與各供應商的模型。
 - SA-365: `availableModels`、`deniedModels` 以完整名稱判定自訂供應商模型；花費只採用 `modelPricing` 中完整名稱的費率，沒設定時提醒。
+- SA-187: 互動模式新增 `AskUserQuestion`，模型可一次提問 1～4 題，使用者用鍵盤選擇或自己輸入。`-p` 與子代理不提供；尚不支援 `askUserQuestionTimeout`、notes 與選項預覽。
+- D-247: 互動模式執行工具期間的警告改印在進度列上方，不再接在同一列後面。
 
 ### 已知限制
 
