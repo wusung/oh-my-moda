@@ -29,3 +29,5 @@ SA-346（PR #1058，REQ-309 FR-309-13、14、16；AC-309-09）：實作 `Permiss
 **備註：**
 - `updatedPermissions` 僅警告並忽略，與 FR-309-15 留到下一張 PR 一致，不列為阻礙。
 - `-p` 且 stdin 非終端時，命中 ask 規則的呼叫由閘門直接拒絕，不喚起 PermissionRequest hook；該行為與既有詢問路徑一致，AC-309-09 的 hook 行為已在可回答的終端測試中驗證，不列為缺陷。
+
+**沿用判定：** 舊 head 485f5ec3d94c811d140a018c7837adf5db509819 的 PASS 沿用於新 head 32cbe8c0ae5e5edc35963538c8c9a291c2d5a8a2（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
