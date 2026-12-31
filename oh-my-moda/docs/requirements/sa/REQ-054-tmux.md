@@ -75,8 +75,8 @@ M2 - 這是一個 terminal 整合特性，建議在基礎功能穩定後添加
 - AC-054-09（FR-054-11）：先啟動一個帶 `OMMD_BASE_URL=<舊假端點>` 的 tmux server；啟動行程設 `OMMD_BASE_URL=<新假端點>`、`OMMD_MODEL=moda-x`、金鑰存憑證庫 → 模型請求只送到新端點且模型為 `moda-x`。啟動行程不設 `OMMD_BASE_URL` → 不送到舊端點。
 - AC-054-10（FR-054-11）：啟動行程同時設 `OMMD_CUSTOM_HEADERS`、`HTTPS_PROXY` → `tmux` 呼叫的參數不含這兩個名稱。
 - AC-054-11（FR-054-11）：`OMMD_BASE_URL=https://u:MARK-PW@host/`、`https://host/?k=MARK-Q` 各一次 → 結束碼 1、輸出不含 `MARK-PW`／`MARK-Q`、沒有 worktree。對照：`https://host/v1` → 啟動。
-- **OQ-054-2（待 PM）：** `OMMD_SETTINGS_FILE`、`OMMD_MANAGED_SETTINGS_FILE` 只是路徑，但指定的檔可能含端點、模型或金鑰；不傳時內層讀到不同設定。SA 建議比照 FR-054-11 傳遞。
-  - **PM 裁決（2026-12-31）：照建議。** 啟動行程有設的端點與模型變數以同名 `-e` 傳入（保持 REQ-184 依端點來源的判斷）；清單由 sa 逐一列明，認證變數、自訂標頭、代理變數不在其中。端點 URL 帶帳密或 query 字串 → 結束碼 1，訊息只寫變數名稱，不建立 worktree。驗收：既有 tmux server、端點只由環境變數指定、金鑰在憑證庫 → 模型請求送到該假端點，預設端點 0 個請求。tmux 版本不支援 `new-session -e` 時結束碼 1 並說明。
+  - tmux 版本不支援 `new-session -e` 時結束碼 1 並說明（PM 2026-12-31）。
+- **OQ-054-2（PM 2026-12-31 裁決：照建議）：** `OMMD_SETTINGS_FILE`、`OMMD_MANAGED_SETTINGS_FILE` 比照 FR-054-11 以 `-e` 傳入（只傳路徑，不傳檔案內容）。相對路徑以啟動行程的目前目錄轉為絕對路徑（內層目錄是 worktree）。啟動行程未設時比照 FR-054-11 以空值傳入，內層須把空值視同未設定。驗收：啟動行程以相對路徑設 `OMMD_SETTINGS_FILE` → 內層生效的設定與外層相同；不設、而既有 tmux server 帶舊值 → 內層不讀舊檔。
 - 兩者都有時的注意：內層使用憑證庫或設定檔的金鑰，可能與外層環境變數指定的帳號不同。`docs/usage.md` 寫明。
 - 2026-12-31：新增 FR-054-09、10、AC-054-06～08、OQ-054-1。
 - 2026-12-31：OQ-054-1 裁決；新增 FR-054-11、AC-054-09～11、OQ-054-2。
