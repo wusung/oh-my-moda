@@ -19,6 +19,7 @@ use std::time::Instant;
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
+mod api_failure;
 mod child_model;
 mod deep_stack;
 mod depth;
@@ -563,7 +564,11 @@ impl AgentTool {
         )));
         let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
         inline_mcp.finish().await;
-        let agent_output = ended?;
+        // REQ-403：API 錯誤改成可讀的中止訊息，其他錯誤原樣交回。
+        let agent_output = match ended {
+            Ok(output) => output,
+            Err(err) => return Err(anyhow::Error::msg(api_failure::ApiFailure::inspect(err, exec_agent)?.message())),
+        };
 
         Ok(serde_json::json!({
             "output": agent_output,

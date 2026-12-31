@@ -19,6 +19,10 @@ pub enum Reply {
     Cut(Vec<Value>),
     /// HTTP 400。
     Refused,
+    /// 指定的狀態碼與本文，附 `x-should-retry: false`。
+    Failed(u16, String),
+    /// 收到請求後直接斷線。
+    Drop,
 }
 
 #[derive(Default)]
@@ -65,6 +69,12 @@ impl Stub {
             Reply::Sse(content) => ("text/event-stream", encode(&whole(&content)), false),
             Reply::Stall(events) => ("text/event-stream", encode(&events), true),
             Reply::Cut(events) => ("text/event-stream", encode(&events), false),
+            Reply::Drop => return,
+            Reply::Failed(status, body) => {
+                let head = "content-type: application/json\r\nx-should-retry: false\r\nconnection: close";
+                let _ = write!(stream, "HTTP/1.1 {status} Error\r\n{head}\r\ncontent-length: {}\r\n\r\n{body}", body.len());
+                return;
+            }
             Reply::Refused => {
                 let error = json!({"type": "error", "error": {"type": "invalid_request_error", "message": "stub refused"}});
                 let _ = write!(stream, "HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{error}");

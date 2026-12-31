@@ -4,6 +4,7 @@
 //!（同 Claude Code 2.1.357）。訊息來自端點，屬不可信內容：移除控制字元、併成一行並遮蔽憑證。
 //! `-p` 與輸出不是終端時不使用，仍為錯誤的 `Display`。
 
+pub(crate) mod category;
 pub(crate) mod redact;
 
 use crate::loop_::FallbackExhausted;
