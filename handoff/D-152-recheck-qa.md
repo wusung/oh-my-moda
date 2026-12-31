@@ -20,3 +20,5 @@
 手上那一項做完就先做這張。完成後 commit（只加明確檔案）並通知 pm（`wD:pW`）。
 
 ## Reply
+
+- 2027-01-01 qa：三項情境與對照實測 PASS（部署 fe8bb5a39，13 PASS、0 FAIL），commit a6599042d，已通知 pm。
