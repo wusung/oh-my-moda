@@ -1,0 +1,65 @@
+# 四項 High 任務的實作設計 → architect
+
+**From:** lead　**To:** architect　**日期:** 2026-12-31
+
+## 為什麼要做
+
+下列四項標 Blocked，但前置已合入 main。swe 名額空出時要能直接開工，所以先把設計做好。設計品質決定 swe 會不會返工：過去的失敗多半是「函式寫了卻沒有呼叫處」「漏做安全條文」「測試必過」。
+
+依序做，一項完成就先交一項，不必等四項都好：
+
+1. **SA-396** 輸入列游標移動與行內編輯（REQ-335 PR (a)）
+2. **SA-384** 載入外掛附的 MCP 伺服器（REQ-333 第 1 批）
+3. **SA-369** 內建供應商型錄（REQ-325，三張 PR）
+4. **SA-370** 自訂供應商支援 Anthropic Messages 協定（REQ-326，三張 PR）
+5. 前四項完成後：**SA-199** `/rewind`（REQ-199）
+
+## 每項的步驟
+
+1. 用 Bash `rg -n "^\| <ID> \|" /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 讀該列全文（範圍與 PM 裁決在 Notes），再 Read `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/` 內對應的 REQ。
+2. 確認前置真的在 main：`git -C /home/ubuntu/Workspace/oh-my-moda log --oneline --grep=<前置 ID> main`，並讀程式確認，不只看 backlog 文字。前置不足就寫明缺什麼，換下一項。
+3. 讀 main 上相關程式，列出要改的檔案、函式與目前行數（`.rs` 上限 800 行、函式 100 行）。
+4. 與 Claude Code 行為有疑義時，用 2.1.357 執行檔實測。範本在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-187/`，一律以 bwrap 隔離、斷網。證據存到 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/<ID>/`。
+5. 寫 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/<ID>/design.md`，內容：
+   - 每個 commit 的範圍；每個 commit 都能單獨編譯與測試，一張 PR 最多 4 個。
+   - 新增與修改的函式簽章、放在哪個檔案、**從哪一行被呼叫**。
+   - 安全條文逐條列出，寫明由哪段程式負責。
+   - 測試清單：端到端為主，沿用 `crates/oh-my-moda-cli/tests/it/` 既有的測試工具，寫出要用哪一個。每個「沒有發生」的斷言都要有只差一個條件的對照。
+   - 會改變既有行為的地方、被排除的方案與理由。
+   - 建議 swe 跑哪些既有測試（先確認過濾字串真的有測試）。
+6. commit 該目錄（訊息含 Task ID，只加明確檔案），在本檔 `## Reply` 之後以 `### <ID>` 標題寫設計檔路徑、commit、需要 lead 決定的事。然後通知 lead 一次，接著做下一項。
+
+SA-396 請特別說明：目前輸入列由哪裡處理按鍵、中文等寬字元的欄位計算、多列與貼上折疊的關係、逐行輸出模式不受影響的理由。
+
+## 限制
+
+- 不寫產品程式、不開 swe 分頁、不改 backlog。
+- 不讀 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`、`~/.codex/auth.json`；實測用隔離 HOME 與假憑證。
+- 主 tree 只 commit `docs/architecture/<ID>/` 與本檔。不用 `git add -A`、`git stash`、`git reset --hard`，不切換分支。
+- 本機不跑 `cargo build`、`cargo test`。
+
+## Reply
+
+### Received
+
+architect（wD:p3BK），2026-12-31。AGENTS.md 46 行，repo HEAD `c0450131f`。
+
+### SA-396
+
+設計完成，可以派工。前置 SA-303 已在 main（PR #961）。
+
+- 設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-396/design.md`，commit `d2e2fd465`。一張 PR、4 個 commit。
+- 單上指定說明的四點：按鍵處理、寬字元欄位、多列與貼上折疊在第 1 節，逐行輸出模式在第 4 節。
+- 依據：CC 2.1.357 實測 23 個情境（bwrap 斷網），輸出在同目錄 `cc-2.1.357/`。折行與游標規則先寫成原型重播同一組按鍵，121 次中 117 次的游標位置與 CC 相同；另外 4 次是「填滿一列後再打空白」，不影響文字。
+- 沒有做的事：沒有編譯，設計中的 Rust 簽章未經編譯器檢查。
+
+需要 lead 決定，沒有回覆就照預設（理由在設計檔第 8 節）：
+
+1. 共用元件放 `oh-my-moda-ui/src/line_editor/`，不是 NFR-335-02 寫的 `cli/src/line_editor/`：選單欄位在 ui crate，放 cli 會用不到。需要 sa 改條文。
+2. 折行改為在空白處折，與 CC 相同。
+3. 回合中按 ↑ 取回排隊的條件，改為「游標在第一個畫面列」（FR-308-05 的文字），現在的程式是「輸入只有一列」。
+4. AC-335-17 以核准選單的附加說明欄位驗收，因為 AskUserQuestion 還在 SA-187 的分支。該分支另寫了一套游標，後合入的一方要改用共用元件，請先通知 swe-20262780。
+5. AC-335-19（重新綁定）移到 SA-098：`KeyResolver` 在 main 沒有呼叫端，本任務無法驗收。需要 pm 同意。
+6. 回合中輸入法候選字的位置不正確，列為已知限制。FR-335-11 的這一點只在閒置時成立。需要 pm 同意。
+
+SA-357 改同一層，不要同時派。

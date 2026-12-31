@@ -3111,7 +3111,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 
 限制：
 - **上下文用量不準確，不要依百分比判斷是否該壓縮（D-243，目標 v0.12.0 修正）。** v0.11.0 起把每一回合回報的用量累加，對話愈長愈高估：三個回合的輸入用量為 1,000、2,000、3,000 時，依序顯示約 1,000、3,000、6,000。v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。
-- `cost.total_cost_usd` 從 v0.11.0 起才會計算，無法取得模型單價時為 0；v0.11.x 的數字偏高，v0.12.0 起修正（D-279）；v0.10.0 以前固定為 0。`cost.total_lines_added`、`cost.total_lines_removed` 各版都固定為 0。
+- `cost.total_cost_usd` 從 v0.11.0 起才會計算，無法取得模型單價時為 0；v0.11.x 的數字偏高，v0.12.0 起修正（D-279）；v0.10.0 以前固定為 0。`cost.total_lines_added`、`cost.total_lines_removed` 從 v0.12.0 起為本會話 Edit、Write 實際增刪的行數，較早版本固定為 0。
 - `rate_limits.*`、`prompt_cache.*`、`vim`、`pr` 欄位尚未提供；`worktree` 從 v0.12.0 起提供。
 - 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
 - 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。

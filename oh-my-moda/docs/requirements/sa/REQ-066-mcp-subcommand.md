@@ -55,7 +55,7 @@
   - (a) `ommd mcp add-json bad '{"type":"websocket","url":"wss://example.invalid/mcp"}'`：exit 1，訊息含 `unknown "type"` 與 `"ws"`，設定檔沒有 `bad`。
   - (b) `ommd mcp add-json ws1 '{"type":"ws","url":"wss://example.invalid/mcp"}'`：
     - 過渡期（D-087 合入前）：exit 1，訊息含 `ws1` 並說明不支援 WebSocket（ws），設定檔沒有 `ws1`。
-    - D-087 合入後：exit 0 並成功註冊，`ommd mcp list` 顯示為 WS。
+    - D-087 合入後：exit 0 並成功註冊，`ommd mcp list` 顯示為 WS（大小寫不拘，現行顯示 `ws` 可接受；PM 2026-12-31）。
   - (c) `echo '{"command":"true"}' | ommd mcp add-json piped -`：從 stdin 讀取並成功註冊。
   - (d) `"type":"http"`、`"streamable-http"`、`"sse"` 各自成功註冊。
 - AC-066-05：`claude mcp login --no-browser <name>`（對應 ommd 實作）必須印出授權 URL 而非嘗試開啟瀏覽器；`logout` 後憑證檔應不再包含該伺服器的 token。

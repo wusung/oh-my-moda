@@ -185,7 +185,10 @@
   - 名稱與覆寫：`init ../up`、`init a/b` → exit 1，沒有新檔案。重複執行 `init demo` → exit 1，兩個檔案逐位元組不變；加 `--force` → exit 0，以新內容覆寫。目錄只有內容為 `MINE` 的 `SKILL.md` 時 → exit 0，該檔不變，並產生清單。
 - AC-063-19（既有外掛不受影響，D-267）：以下外掛的 `plugin install`、`plugin list`、停用後再啟用、新會話載入技能，結果與修改前相同：根目錄清單加字串 `author`（舊版 `init` 的產物）；`.claude-plugin/plugin.json` 加字串 `author`；`name` 為 `my demo`；`homepage` 為 `x`。修改前就已安裝的同樣外掛，升級後不必重裝即可載入。
 - AC-063-04：執行 `ommd plugin init my-test-plugin` 後，目錄 `~/.claude/skills/my-test-plugin/` 存在且含合法 manifest，下次啟動可被識別。
-- AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入。（uninstall 僅移除外掛註冊與資料目錄，不刪除 `~/.claude/skills/<name>`；skills 目錄若為使用者自有內容應保留，避免資料遺失。）
+- AC-063-05：`ommd plugin uninstall <name>` 完成後，`ommd plugin list` 不再列出該外掛，且其 skills 不再被載入。環境：隔離 HOME，本機路徑安裝外掛 `<name>`，預置 `~/.claude/skills/<name>/`（`SKILL.md` 與另一個自有檔案）與 `~/.ommd/plugins/data/<id>/`（放一個標記檔）。不帶旗標與帶 `--purge` 各執行一次，兩次都要成立：
+  - `~/.claude/skills/<name>/` 的檔案清單與內容（逐檔雜湊）與執行前相同。
+  - `~/.ommd/plugins/data/<id>` 不存在。
+  - 對照：另一個外掛的資料目錄仍在。
 - AC-063-06（加入本機 marketplace）：對含 `good`（`plugin.json` 1.2.3，附一個技能）的目錄 `mk` 執行 `marketplace add` → exit 0；`~/.ommd/settings.json` 出現該項且原有其他鍵不變；`~/.claude/settings.json` 不變；`marketplace list` 顯示 `mk`。改用 `marketplace.json` 路徑結果相同；重複執行 exit 0。
 - AC-063-07（安裝）：接續上條，`plugin install good@mk` → exit 0；`plugin list` 顯示 `good`、`1.2.3`、`mk`、enabled；新會話載入該外掛的技能。以 `plugin install good` 測試結果相同，且輸出含 `good@mk`。
 - AC-063-08（找不到）：`install nope@mk`、`install good@nomk`、`install nope` → 都是 exit 1、訊息可區分；登錄檔逐位元組不變。
@@ -212,6 +215,7 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 - `tag` 在 plugin.json 與 marketplace 條目不一致時的錯誤訊息格式？
 
 # 變更紀錄
+- 2026-12-31：AC-063-05 補可驗證條件：`--purge` 與否，skills 目錄不變、資料目錄已刪除（lead 指示）。
 - 2026-12-24：FR-063-06 補 `author`、`name`、`homepage`、失效連結與根目錄清單的規則，FR-063-08 改寫 `init` 的產物，新增 AC-063-16～19（D-267，PM 指示）。PM 同日採用（0c9f306ea），並裁決：`author` 改為照 CC 取 git 設定；FR-063-08 的 (a)、(b) 納入 D-267；`author.name` 缺少或為空時 exit 1。
 - 2026-12-24：FR-063-06 補上指定目錄時的清單檢查，新增 AC-063-15（D-264，PM 指示）。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。PM 同日採用（bbe03d1bb），A／B／C 拆法與自訂項目全部核准。

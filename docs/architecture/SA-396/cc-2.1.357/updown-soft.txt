@@ -1,0 +1,30 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'  cursor=(2,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz
+  0123456789ABCDEFGHIJKLMNOP
+  QRSTUVWXYZ   <反白欄 [12]>
+--- '\x1b[A'  cursor=(1,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz
+  0123456789ABCDEFGHIJKLMNOP   <反白欄 [12]>
+  QRSTUVWXYZ
+--- '\x1b[A'  cursor=(0,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz   <反白欄 [12]>
+  0123456789ABCDEFGHIJKLMNOP
+  QRSTUVWXYZ
+--- '\x1b[A'  cursor=(0,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz   <反白欄 [12]>
+  0123456789ABCDEFGHIJKLMNOP
+  QRSTUVWXYZ
+--- '\x1b[B'  cursor=(1,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz
+  0123456789ABCDEFGHIJKLMNOP   <反白欄 [12]>
+  QRSTUVWXYZ
+--- '\x1b[B'  cursor=(2,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz
+  0123456789ABCDEFGHIJKLMNOP
+  QRSTUVWXYZ   <反白欄 [12]>
+--- '\x1b[B'  cursor=(2,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz
+  0123456789ABCDEFGHIJKLMNOP
+  QRSTUVWXYZ   <反白欄 [12]>

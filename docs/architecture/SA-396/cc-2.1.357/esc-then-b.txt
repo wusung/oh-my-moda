@@ -1,0 +1,8 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- 'foo bar'  cursor=(0,9) hidden=True
+❯ foo bar   <反白欄 [9]>
+--- '\x1b'  cursor=(0,9) hidden=True
+❯ foo bar   <反白欄 [9]>
+--- 'b'  cursor=(0,10) hidden=True
+❯ foo barb   <反白欄 [10]>
