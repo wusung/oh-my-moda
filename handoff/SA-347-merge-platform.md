@@ -1,51 +1,40 @@
 **Task ID:** SA-347
-**PR:** #1067 https://github.com/wusung/oh-my-moda/pull/1067
-**分支：** SA-347-swe-20262729
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-347-swe-20262729
-**Head：** eddb3e8e29e919a903f9703d7176a9d037a6a74b
-**標題：** 子代理的對話寫入紀錄檔，並隨會話清理
-**開立：** task_pr.py 2026-12-31 10:59:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1079 https://github.com/wusung/oh-my-moda/pull/1079
+**分支：** SA-347-swe-20262751
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-347-swe-20262751
+**Head：** d18541b3a910b3af3ae55978995df7fd9a1c37bd
+**標題：** 摘要請求的備援模型略過窗口較小的條目
+**開立：** task_pr.py 2026-12-31 14:56:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-347（REQ-310 批次 5b 第 2 部分；接續 PR #1059）
-**分支：** SA-347-swe-20262729
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-347-swe-20262729.md
+**Task ID:** SA-347
+**分支:** SA-347-swe-20262751
 
-## 結果
+批次 5c（REQ-310 FR-310-14、AC-310-24）。
 
-PR #1059 讓子代理能壓縮自己的對話，但紀錄只在記憶體。本 PR 把它寫成檔案，並隨會話一起清理。
+## 問題
 
-- 位置：`~/.moda/sessions/<session-id>/subagents/agent-<uuid>.jsonl`，與 Claude Code 相同。子代理再啟動的子代理放在同一個目錄。目錄 0700、檔案 0600。
-- `--no-session-persistence` 時不寫檔。目錄是符號連結、屬於他人或無法建立時，改用記憶體，子代理照常執行。
-- `-c`、`--resume` 不會載入子代理的紀錄。
-- 超過 `cleanupPeriodDays` 或執行 `ommd purge` 時，`tool-results` 與 `subagents` 一起刪除。只刪 ommd 建立的檔案，認不得的檔案保留並列出位置；`subagents` 本身是連結時不進入。
+設有 `fallbackModel` 時，壓縮的摘要請求也會改用備援模型。備援模型的窗口若比目前模型小，摘要請求的內容放不進去，必定失敗。
 
-## 位置
+## 改動
 
-- 紀錄檔位置與檔名判斷：`oh-my-moda-agent/src/subagent/transcript.rs`
-- 清理：`oh-my-moda-agent/src/tool/output_limit/store.rs`（`OWN_DIRS`、`clear_dir`）與 `store/purge.rs`
-- CLI：`oh-my-moda-cli/src/commands/purge/`、`src/session/retention/tool_results.rs`
-- 使用說明：`docs/usage.md` 的 `/autocompact` 與 `ommd purge`；筆記：`docs/notes/swe/SA-347.md`
+- 摘要請求從備援清單中略過窗口比目前模型小的條目：不送請求，也不列為失敗。窗口相同或較大的保留，順序不變。
+- 沒有回報窗口的模型以 128,000 計算，與自動壓縮相同。
+- 全部略過時，等同沒有設定備援模型。
+- 一般請求的備援行為不變。
+- 說明見 `docs/usage.md`「摘要請求的備援模型」。
 
-## 審查時修正
+## 測試
 
-第一版清理沒有先確認目錄本身，`subagents` 是連結時會刪掉連結目標裡的檔案。已修正並補測試（`987317bf1`）。
+Commit `d18541b3a`：
 
-## 測試（GitHub Actions）
+- oh-my-moda-cli `sa347_compact_fallback`：4 項通過（run 52917942852）
+- oh-my-moda-agent `--lib`：1627 項通過（run 52918217002）
+- oh-my-moda-cli `sa347_`：86 項通過（run 52918479699）
+- oh-my-moda-cli `d330_`：27 項通過（run 52918731017）
+- oh-my-moda-cli `d106_`：6 項通過（run 52918995220）
+- oh-my-moda-cli `subagent`：101 項通過（run 52919239268）
 
-`987317bf1`：
-
-- oh-my-moda-agent `--lib` 1520 項（run 52886235043）、oh-my-moda-cli `--lib` 308 項（52886520523）
-- oh-my-moda-cli：`sa347_` 82 項（52886760958）、`sa314_` 17 項（52887322201）、`sa089_` 11 項（52887613022）、`sa381_` 28 項（52887872660）、`sa390_` 13 項（52888160496）全部通過
-
-`0ac7041d3`（只更正一行測試預期）：`sa344_` 18 項通過（52888760501）。更正前同一組有 1 項失敗（52887061562），原因是新測試把項目數寫成 `2/2`，實際應為 `1/1`。
-
-`d111_` 第一次 4 項通過、1 項失敗（52888420248）：`ac14_heartbeat_during_slow_tool` 預期兩則心跳，收到三則。該次執行機器很慢，本 PR 沒有改到心跳。重跑結果：5 項全部通過（52889532297）。
-
-## 不在本 PR
-
-摘要備援模型（FR-310-14）、壓縮 hook（FR-310-21、22）。
+`sa347_compact_fallback` 的每項都有只差一個條件的對照：一般請求仍由較小的模型回答、沒有觸發壓縮時的花費、沒有設定備援模型、兩個模型都沒有回報窗口。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1067 b60509c210f4086777ec0da13a7ec836624416b8（pr_merge.py）

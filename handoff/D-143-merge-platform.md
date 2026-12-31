@@ -39,3 +39,5 @@ Commit `6afb69795`：
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #1077 780b4388850b4b3deddc4ba1a068614ab0f61e52（pr_merge.py）
