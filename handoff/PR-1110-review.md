@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1110-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b9d5e2c269f57f1309ff5e9b5312a68e36f58831
+**Review：** PASS
+
+判定摘要：
+- commit b9d5e2c26 宣稱「D-139 認 code-review/review 模式列，判 idle 而非 working」，與 docs/notes/swe/D-139.md 第 24 條相依腳本要求一致：scripts/py/ommd_screen.py 須認得 ` · code-review Ns`／` · review Ns`。
+- `NEW_MODE_RE` 新增 `(?: · (?P<review>code-review \d+s|review \d+s))?`，`mode_line()` 回傳 `(is_mode, esc, review)`；`classify()` 解包三值，決策仍為 `progress.strip() or esc → working，否則 idle`，與測試註解 lead 裁決一致（review 獨立存在不導致 working）。
+- 逐條模擬新測試三例：`code-review 40s`／`review 40s`、無進度列無 esc → idle；加 `✻ Thinking…` 進度列 → working。既有測試的 OLD 格式模式列不受新選組影響；`draft()` 僅取 `mode_line(...)[0]`，不受三值回傳影響。
+- 無刪除既有行為、無無關改動、無防護繞過（hooks／git-guard／merge-guard／權限設定）、無憑證或憑證路徑外洩、無衝突標記、無備份暫存檔（checks.md 已確認）。
+- 本地 docs/test-reports 無 PR-1110 / b9d5e2c269f57f1309ff5e9b5312a68e36f58831 的 CI 結果紀錄，測試未由本人執行；上述判定為對 PR.diff 與 repo 現有程式碼的靜態逐行驗證。
+
+備註：
+- `review` 變數在 classify() 僅被解包，未參與 idle/working 決策；行為正確，但屬冗餘變數，後續可移除或接駁。
+- 截斷畫面（… 結尾）的審查模式列不會被 MODE_LINES 認出（MODE_LINES 未列 code-review/review Ns 變體），會落回 legacy/blocked；屬窄畫面邊界情況，未在測試中覆蓋，建議後續補 MODE_LINES 或測試，不列為 FAIL。

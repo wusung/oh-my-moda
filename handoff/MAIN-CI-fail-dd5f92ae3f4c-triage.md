@@ -44,3 +44,7 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（triage，2026-12-31）
+
+**不需 revert。根因未查明，只改測試（加診斷），併入 d202／ac08 那張測試單。** 失敗：`boot1_default_interactive::positional_prompt_enters_interactive_and_answers`，預期 1 個 `/v1/messages`、收到 2 個。上次綠 `f6b02cfa8` 之後只有交接單提交，不是任何 PR 造成。分析與下一步見 /home/ubuntu/Workspace/oh-my-moda/handoff/REDO-followup-20261231-triage.md 第 5 項。

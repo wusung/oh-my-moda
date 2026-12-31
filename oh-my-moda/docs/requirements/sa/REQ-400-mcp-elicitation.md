@@ -1,6 +1,6 @@
 # REQ-400：MCP elicitation
 
-**狀態：** 草案，待 PM 採用。**任務：** SA-412。
+**狀態：** 已採用（PM 2026-12-31，274c649d9），OQ-1～3 裁決見「開放問題」。**任務：** SA-412。
 **來源：** https://code.claude.com/docs/en/mcp 「Respond to MCP elicitation requests」、https://code.claude.com/docs/en/hooks 「Elicitation」「ElicitationResult」（2026-12-31 讀取）。實測：CC 2.1.357，bwrap 斷網、stdio MCP 探針、假金鑰；`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-412/out`（以下只寫檔名）。
 **相關：** REQ-319、REQ-399（多回合請求）、REQ-309（hooks）。
 
@@ -13,7 +13,7 @@ MCP 伺服器在工作中向使用者要資料（`elicitation/create`）。互�
 - `Elicitation`、`ElicitationResult` 列在不支援事件（`oh-my-moda-config/src/settings/hook_events.rs:30-31`）。
 
 # 功能需求
-- **FR-400-01 能力宣告：** 對使用者設定的 stdio、HTTP、SSE、WebSocket 伺服器宣告 `elicitation: {"form": {}, "url": {}}`，新舊協定版本相同。實測 `p-form.txt`。宣告只能在 FR-400-02～06 完成後加上。
+- **FR-400-01 能力宣告：** 對使用者設定的 stdio、HTTP、SSE、WebSocket 伺服器宣告 `elicitation: {"form": {}, "url": {}}`，新舊協定版本相同。實測 `p-form.txt`。互動模式的宣告只能在 FR-400-02～06 完成後加上；`-p` 在 FR-400-04～06 完成後即宣告（分批過渡，見 OQ-1）。
 - **FR-400-02 表單對話框：** 互動模式顯示伺服器名稱、`message`、各欄位（依 schema 順序，必填加 `*`，有 `description` 顯示在下一行）與 `Accept`、`Decline`。實測 `tui-form-ok-rsilent.txt`。
   - `↑`／`↓` 移動；在欄位上按 `Enter` 移到下一欄。
   - 文字與數字直接輸入；不合 schema 時在該欄下方顯示原因（例：`Must be an integer between 1 and 120`）。
@@ -55,6 +55,8 @@ MCP 伺服器在工作中向使用者要資料（`elicitation/create`）。互�
 | OQ-1 | 分批期間互動模式是否宣告能力 | 不宣告：沒有對話框時宣告，伺服器會拿到無人回答的請求。第 2 批完成後依 FR-400-01 |
 | OQ-2 | URL 模式是否限制 scheme | 只開 `http`、`https`，其他只能 `Decline`（ommd 自訂的安全限制）。CC 的行為未查 |
 | OQ-3 | 子代理、背景會話收到請求時怎麼辦 | 沒有可回答的畫面時回 `cancel`。CC 的行為未實測 |
+
+**PM 裁決（2026-12-31）：** OQ-1～3 全部照建議。OQ-2、OQ-3 的 CC 行為未查：第 2 批開工前由 sa 實測，CC 不同時回報 PM 重裁。
 
 # 未實測
 伺服器送完成通知後等待畫面如何關閉、`Skip confirmation`、`Reopen URL`；`multiSelect` 型 enum、`format`（email、date）與字串長度限制的提示；同時多個請求的排隊；等待對話框是否受 `MCP_TOOL_TIMEOUT` 限制；外掛伺服器的 matcher 名稱形式。

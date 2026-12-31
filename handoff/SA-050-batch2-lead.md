@@ -1,0 +1,51 @@
+**Task ID:** SA-050
+**From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
+**需求：** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-050-restricted.md` 第 2 批：FR-050-06、07、08，AC-050-07、08、09、13、14
+**位置清單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next-20261231-triage.md` 第 1 節（以下簡稱「清單」，先讀完再動手）
+
+# `--restricted` 第 2 批：設定來源、自動探索與 bypassPermissions
+
+`--restricted` 用在不信任的專案，目前使用者、專案、local 的 hooks 仍會執行。漏掉任何一處讀取就是漏洞。第 3 批（檔案範圍）不在本單。
+
+## 設計
+
+1. **行程全域狀態**：在 `cfg` 新增 `restricted::active()`，寫法比照 `safe_mode`。由旗標、`OMMD_RESTRICTED=1`、`CLAUDE_CODE_RESTRICTED=1` 決定，**必須早於 `cli/main.rs:125` 的 `settings_env::apply`**，否則使用者層 `env` 已寫進行程。之後不可被任何設定檔的 `env` 改變。旗標優先於環境變數的 `0`。
+2. **設定檔**：`candidate_paths` 在受限時只留 custom。清單 B 段不經過它的檔案（`block.rs`、`autocompact_window.rs`、`known_marketplace.rs`、`auto_mode/reset.rs`）逐一處理；非受限時的讀取順序與內容不可改變。
+3. **寫入端**：清單 C 段在受限時不寫入使用者、專案、local 設定，只影響本次會話，並告知使用者。
+4. **自動探索**：清單 D 段每一列照「處理」欄做，特別是容易漏的：`@檔案` 帶入的子目錄指示檔、code review 的獨立入口、會話紀錄內存的代理 prompt、output style、`accepted-programs.json`、`mcp list` 會啟動伺服器。
+5. **已安裝的外掛**：使用者設定啟用的全部不載入；`--settings` 或 managed 的 `enabledPlugins` 啟用的照常載入。清單 D 寫「直接返回」，以本條與條文為準。
+6. **bypassPermissions**：旗標、`--settings`、managed 指定時，送出請求前 exit 1，stderr 為 `Error: bypassPermissions not supported in restricted mode`。互動中不能切換，子代理定義指定時不採用。
+7. **背景工作階段**：以環境變數啟用時，把 `--restricted` 寫進紀錄的 argv，`respawn`、`attach` 在別的 shell 仍受限。
+8. **不可過濾**：清單中「不可過濾（保護用途）」與「保留」兩段，受限時照常生效。
+
+不可沿用 `bare`：它漏掉多條路徑，又會擋掉 `--settings` 的 hooks。
+
+## 清單 E 段的裁決（第 1、6 點 lead，第 2～5 點 pm，已寫入 REQ-050）
+
+1. 啟動環境的 `OMMD_SETTINGS_FILE` 視同 `--settings`，照常讀取。
+2. `--add-dir` 的指示檔與規則不載入，與它的 skills 一致。
+3. 受限時暫停逐字稿清理，避免刪掉使用者設定要保留的資料。
+4. 自動記憶不擷取、不寫入、不讀取。
+5. `mcp list`、`mcp get`、`mcp login` 不啟動 `--mcp-config` 以外的伺服器，並印一行說明。`mcp`、`plugin` 中會改寫設定或登錄檔的子命令 exit 1，檔案不變。
+6. git 狀態照常帶入，但執行 git 一律經 `repo_git` 的受限寫法，避免專案的 git 設定執行程式。專案慣例取樣屬自動探索，不帶入。
+
+## 分三個 commit，各自停下等 lead 審查
+
+- **Commit 1**：設計第 1、2 點，測試 AC-050-07。加上「使用者層 `env` 不生效」。
+- **Commit 2**：設計第 3、6、7 點與裁決 3，測試 AC-050-09、受限會話以環境變數啟用後 `respawn` 仍受限。
+- **Commit 3**：設計第 4、5 點與裁決 2、4、5、6，測試 AC-050-08、13、14，另加 `@檔案`、code review、`--resume` 的存檔代理、output style、壓縮後重讀、子代理。`cli/src/args.rs` 說明、`<wt>/docs/usage.md`（寫明檔案範圍尚未限制，標「v0.12.0 起，尚未出版」）、`<wt>/docs/notes/swe/SA-050.md`。
+
+測試放 `<wt>/oh-my-moda/crates/oh-my-moda-cli/tests/it/`：沿用 `sa050_restricted.rs`，另開 `sa050_sources.rs`、`sa050_discovery.rs` 並在 `main.rs` 登記。以送往假端點的請求與檔案是否產生為準，**每個「沒有載入」都要有只差 `--restricted` 的對照**。啟動階層本來就不讀 `CLAUDE.md`，對照組要用 `AGENTS.md`。
+
+## 每個 commit 的步驟
+
+1. 動手前逐列核對清單的行號，已不同的以程式為準。改完把清單 A～D 每一列的處理結果寫進 Reply；沒有改的要寫理由。
+2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-050:` 開頭。
+3. 把 commit 與 check 輸出寫進 Reply，停下通知 lead。測試與開 PR 由 lead 的腳本執行。
+
+## 限制
+
+- 本機不跑 `cargo test`、`cargo build`；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
+- 測試一律隔離 HOME 與假金鑰。不放寬或刪除既有斷言。不加 `--restricted` 時，行為必須完全不變。
+
+## Reply

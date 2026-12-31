@@ -131,10 +131,10 @@ PM 以臨時 HOME 實測；SA 用 `HOME=/tmp/cc067/home`、`CLAUDE_CONFIG_DIR=/t
   - `ommd auto-mode config` 的 `allow` 恰為 `["Deploy Staging: running ./deploy.sh staging is allowed"]`，整組取代預設 allow。
   - `environment`、`soft_deny`、`hard_deny` 與 `defaults` 輸出相同。
   - 執行 `ommd auto-mode reset -y` 後，`ommd auto-mode config` 完全等同 `ommd auto-mode defaults`。
-- AC-067-03：`--label` 前綴比對（D-099）。以下輸出都必須是合法 JSON、恰有四個鍵 `environment`、`allow`、`soft_deny`、`hard_deny`、exit 0。
+- AC-067-03：`--label` 前綴比對（D-099）。內建規則的說明文字是 ommd 自撰的中文（D-104），標籤保留英文。以下輸出都必須是合法 JSON、恰有四個鍵 `environment`、`allow`、`soft_deny`、`hard_deny`、exit 0。
   - `ommd auto-mode defaults --label organization` 與 `--label "**organization"`：`environment` 恰含 `**Organization**: None configured` 那條（字串原樣保留 `**`），其餘三類為 `[]`。
   - `--label ORGANIZATION`：結果相同（不分大小寫）。
-  - `--label "security discussion: read"`：`allow` 恰 1 條，以 `Security Discussion: Reading` 開頭；其餘三類為 `[]`（前綴跨過冒號）。
+  - `--label "security discussion: 允許閱讀"`：`allow` 恰 1 條，以 `Security Discussion: 允許閱讀` 開頭；其餘三類為 `[]`（前綴跨過冒號）。對照：改成 `"security discussion: 禁止"` → 四類都是 `[]`。
   - `--label zzz-none`：四類都是 `[]`。
 - AC-067-04：`ommd auto-mode reset`（無 -y）在非互動環境下必須拒絕執行並提示需要確認，不得靜默刪除設定。
 - AC-067-05：使用者設定檔無 autoMode 區段時執行 `ommd auto-mode reset -y`，退出碼為 0 且設定檔內容不變。
@@ -179,6 +179,7 @@ M2 — 與 permission mode 同里程碑；自動模式的可觀測性（可檢�
   - **已結案（2026-12-23，D-191）：** 專案層與 local 層的 `autoMode` 一律不採用（FR-067-07），不需要子命令管理；`reset` 只操作使用者設定檔。
 
 # 變更紀錄
+- 2026-12-31：AC-067-03 的前綴改中文（PM 裁決 SA-087，沿用 D-104）。
 - 2026-12-23：新增 FR-067-09～12、AC-067-11～16 與 `$defaults`、各來源合併的 CC 2.1.357 實測；FR-067-01 的整組取代限於沒有 `$defaults` 時（SA，D-192）。
 - 2026-12-23：PM 採用 FR-067-07、08（D-191）。
 - 2026-12-23：新增 FR-067-07、FR-067-08、AC-067-06～10 與 CC 2.1.357 來源實測，結案「專案層級的 autoMode」（SA，D-191）。

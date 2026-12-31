@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1108-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f1fe1ead7da5a981b86644b1aaf659e322194f8f
+**Review：** PASS
+
+SA-116（PR #1108，head f1fe1ead7）：實作「回應進行中立即顯示 /status」（REQ-097 FR-097-03）。
+- `input_queue.rs` / `input_queue/instant.rs`：`push` 在 `Source::Turn ∧ Kind::Slash ∧ !invalid ∧ run_instant(&item.text)` 時直接回傳空 `Vec`，不排隊、不佔預載緩衝；`Source::Between` 不變。`instant::run` 僅比對第一個空白分隔字是否為 `/status`（`/statusline` 不算），先放開 `STATUS` 鎖再呼叫 handler；`Installed` Drop 後恢復排隊。即時路徑不取 agent 鎖，不中斷回合，模型請求數不增加（AC-097-03）。
+- `status_view.rs`：`collect` 重構為 `snapshot_inner`（產出 `Snapshot`）＋ `describe`，閒置與即時路徑共用；輸出欄位 Version、Session name、Session ID（未保存為 `not saved`）、Directory、Session kind、Model、Provider、Account、Connection（最後一列），與 FR-097-01 及 docs/usage.md /status 範例一致。`check_connection` 5 秒逾時，逾時顯示 `unknown (no response within 5s)`，非連線列先顯示並 flush（NFR-097-02、AC-097-04）。顯示文字皆經 `strip_terminal_controls`，不洩漏金鑰、標頭值、網址帳號密碼與查詢字串；供應商停用時顯示 `failed (<原因>)` 且不送請求。
+- `goal_loop.rs`：`run_turn` 與 `turn` 在取 agent 鎖後註冊 `during_turn`，`_status` 活到回合結束；資料以回合開始時的快照取得（`model`/`settings`/`session`/`name`），`snapshot_inner` 接受 `&Agent` 不再 `lock`，無自鎖死結。
+- `goal_command.rs`：`repl_bottom_prompt` 每次呼叫 `status_view::set_name(name)`，即時路徑由快照取名，避免回合進行中取 agent 鎖。
+- 測試：新增 `input_queue::tests::instant_status_does_not_queue_during_turn`；新增端到端 `sa116_status_during_turn`（立即顯示／`/stickers` 排隊對照／輸入列草稿保留／回合後再顯示，`#[cfg(target_os = "linux")]`）與 `sa116_status::line_output_mode_shows_the_session_name`；`d236_live_position.rs` 僅將 `text`/`pieces`/`gated` 提升為 `pub(crate)`，供新測試模組複用，無行為變更。`tests/it/main.rs` 已登記新模組。
+- 同一 head CI 已於 PR 說明記錄通過：`--lib` 319 項、`sa116_` 11 項、`d198_` 26 項、`d236_` 8 項、`d185_` 2 項。未發現可重現缺陷、未刪除既有行為、無與任務無關的改動、無 scripts／hooks／備份暫存檔／巢狀重複目錄／crates/ 外 .rs 檔；checks.md 列出的 docs/usage.md:4820 private-key 非本 diff 改動範圍。
+
+**備註：**
+- handoff/SA-116-merge-platform.md 記錄「暫緩合併：lead 要求補上驗收發現的 Version、Model 兩個欄位修正，由 lead 解除後合併」。本 diff 已含 Version 與 Model 欄位（`status_view.rs` `render()` / `show()`），且與 docs/usage.md 的 /status 範例一致；靜態審查未能確認尚缺哪一項修正，故不列為 FAIL。如 lead 有進一步欄位補正，請另行提交後再依流程合併。

@@ -69,3 +69,28 @@ SA-116、SA-127、D-210、SA-394、D-206、SA-022、SA-188、D-168、D-190、D-2
 - qa 進度：D-285 PASS（待 PM 判定，53271b484，已通知 pm）。下一項 SA-066。
 - qa 進度：SA-082 重驗 #1～#5c PASS（待 PM 判定，c5ceefb89，已通知 pm）。
 - qa 進度：SA-066 重驗 AC-066-04 PASS（待 PM 判定，17d2234c0，已通知 pm）。下一項 D-168。
+
+### Lead 追加（2026-12-31，之三）
+
+- 要先改驗收腳本再驗：`D-081-ext.sh` 的 X2（REQ-034 已定 `-p` 不乘 1.1，差 10% 是既定行為）、SA-253（3b2；互動選 No 中斷回合可接受）、SA-118、SA-173（auto 對照）。
+- 仍缺 qa 證據：D-081、SA-049、SA-086、SA-118、D-053、D-177、SA-253、SA-173、CC-ALLTOOLS。
+- 先不驗：SA-201、SA-258、SA-087、SA-053、SA-255。
+
+### Lead 追加（2026-12-31，之四）：SA-087、SA-255、CC-ALLTOOLS 可以驗了
+
+條文已改（`732684d96`），取代上一節「先不驗」中的 SA-087 與 SA-255。SA-201、SA-258、SA-053 仍不驗。三項接在目前清單後面，先依新條文改 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<ID>.sh`，再對已部署的 ommd 實測：
+
+- **SA-087**：REQ-067 AC-067-03，前綴 `"security discussion: 允許閱讀"` 恰 1 條；對照 `"security discussion: 禁止"` 四類都是 `[]`。剩餘條件 #3a、#3b。
+- **SA-255**：REQ-249 AC-249-05。閒置且沒有執行中的 agent 時，模式列沒有 `esc to interrupt` 與 `agents`；對照：回合進行中含 `esc to interrupt`。
+- **CC-ALLTOOLS**：REQ-250 AC-250-R03（不給 `--tools` 與 `--tools default` 的清單完全相同；對照 `--tools "Bash"` 只有 Bash）、AC-250-R04 新條文，並補 #5、#6。
+
+每項寫進驗收檔、commit，直接通知 pm 判定。
+
+### Lead 追加（2026-12-31，之五）：D-107 補測
+
+pm 判定 D-107 證據不足，請在目前這一項做完後補：
+
+- 修 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-107.sh` 第 1 項：`sa012_json_error_unreachable_endpoint` 在 `crates/oh-my-moda-cli/tests/it/sa012_output_format.rs`（約第 589 行），不是 `remote_control_client.rs`。驗收檔第 1 列一併更正。
+- 補驗 `CLAUDE_CODE_MAX_RETRIES=1`。
+- 補 sa012 全檔測試通過的實跑輸出。本機不跑 `cargo test`，請引用 GitHub Actions 上實際執行該檔的 run：附連結、commit，以及輸出中這些測試的通過行。只改文件的 run 會略過測試，不能引用。
+- 其他已交出的驗收檔，也核對一次引用的檔案是否真的含有該測試。

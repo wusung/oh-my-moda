@@ -131,10 +131,13 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 路徑須處理 `~`、`$HOME`、`${HOME}`、相對路徑，以及前面的 `cd`。
   - **只讀取其他 worktree 的命令不擋。** 現行會誤擋 `cat <w2>/a > mine`。
   - 沿用 `permission/bash_files.rs` 的 `files()`（SA-323、D-223），不另寫解析。該函式略過變數，`$HOME` 的展開只供本檢查使用，不得改變 Read、Edit 規則的判定。取代 `worktree_access.rs` 的 `tool_main_path` 與 `is_write_command` 的 Bash 部分。
-  - 執行時才知道的路徑、腳本內容與 `bash -c` 的字串不檢查，照常執行。
+  - 腳本內容不檢查，照常執行。寫入目標含變數時只展開 `$HOME`、`${HOME}`；命令內改過 `HOME` 或含其他變數、無法確定目標時，仍拒絕（fail-closed，lead 裁決，「ommd 自訂」）。`bash -c` 的字串沿用 D-289 的寫入目標判定。
 - FR-189-25（Bash 中的 git，D-250，照 CC）：進入的會話執行的 git 命令，如果指向主工作樹或另一個 linked worktree，一律拒絕，唯讀的 `status`、`log` 也一樣。
   - **辨認的寫法：** `git -C`、`--git-dir`、`--work-tree`；`GIT_DIR`、`GIT_WORK_TREE`（寫在命令前或以 `export` 設定）；git 之前的 `cd`、`pushd`；`env -C`；子殼層；同一條命令中已指定固定值的變數。
-  - **不擋：** 在目前 worktree 執行的 git（包括 `git worktree list`、`git log main`）、指向其他 repo 的 git，以及腳本、`bash -c`、命令替換等無法從文字判斷的寫法。
+  - **不擋：** 在目前 worktree 執行的 git（包括 `git worktree list`、`git log main`）、指向其他 repo 的 git、腳本內容。
+  - **指向無法確定時：** 唯讀 git（含 `worktree list`）不擋；會寫入的 git 維持 D-289 的拒絕。
+  - **`bash -c`、`eval`、命令替換內：** 不判定 git 指向哪個庫，沿用 D-289 的寫入目標判定。
+  - **已知限制：** 不判斷 `if`、管線等控制流程，變數與目錄依命令文字順序更新。本檢查用於避免誤寫，不是安全邊界。
   - 位於主工作樹目錄外的 linked worktree，CC 不擋；ommd 現行會擋絕對路徑的寫法，維持擋下，屬「ommd 自訂」。
   - 手動進入的會話：指向主工作樹的不擋，指向其他 linked worktree 的仍擋。
   - 訊息說明目前的 worktree，以及 git 命令必須在其中執行。`--add-dir` 與允許規則不能放行。
@@ -422,6 +425,7 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 
 # 變更紀錄
 
+- 2026-12-31：依 D-275 筆記與 lead 審查（第 1、2 次），FR-189-24、25 補無法確定目標、`bash -c`／命令替換的處理與已知限制。D-275 尚未合入 main。
 - 2026-12-31：SA-364。新增 FR-189-27～29、AC-189-34～37、resume 實測表與 OQ-10、11；改寫 FR-189-22 中「SA-364 完成前」一款。
 - 2026-12-24：FR-189-13 表新增 `auto` 欄；auto 下 7e、7f 一律詢問本機使用者（PM 裁決 REGRESS-37f7cf48f Q3），新增 AC-189-33。
 - 2026-12-24：改寫 FR-189-13，新增 AC-189-32 與各權限模式的實測（D-095，PM 指示）；FR-189-26 寫明 plan 模式；FR-189-03、AC-189-04、10 改為引用 FR-189-13。
