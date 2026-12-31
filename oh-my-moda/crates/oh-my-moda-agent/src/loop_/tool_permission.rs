@@ -1,6 +1,7 @@
 //! 工具呼叫的權限閘門（SA-153）。
 
 use super::loop_guard::LoopGuard;
+use super::permission_request;
 use super::{
     accepted_program_gate, d009_manual_reason, file_gate, pre_tool_hook, prompt_answer, protected_paths, rule_decision,
     safety_gate, unsandboxed_gate, AgenticLoop,
@@ -152,7 +153,7 @@ impl AgenticLoop {
         // `decide_with_hook` 的 interactive 傳 `answerable || asks_hook`：有 PermissionRequest hook 時，
         // 即使 `-p` 也讓 ask 規則走進詢問分支，由 `ask_permission` 與 hook 並行（SA-346）。
         // `hook.ask_permission` 仍用原本的 `answerable`（裁決 5）。
-        let hook_interactive = answerable || self.asks_hook(tool_name, hook.vote);
+        let asks_hook = self.asks_hook(tool_name, hook.vote);
         // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
         if let Some(reason) = self.hard_denial(tool_name, tool_args, target, mode).or_else(|| hook.worktree_denial(tool_name, tool_args, settings)) {
             return SyncOutcome::Ready(ToolPermission::Deny(reason));
@@ -174,8 +175,8 @@ impl AgenticLoop {
         let own_file = own_file || (plan && !is_readonly_tool(tool_name) && target.is_some_and(|t| self.is_own_plan_file(t)));
         let permission = match oh_my_moda_config::permission::decide_with_hook(
             mode,
-            prompts,
-            hook_interactive,
+            permission_request::prompts_for_hook(prompts, asks_hook),
+            answerable || asks_hook,
             class,
             &rule,
             hook.vote,
@@ -195,7 +196,7 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Classifier => return SyncOutcome::Classify(prompts, interactive),
             oh_my_moda_config::permission::Decision::Prompt { mut reason } => {
                 reason += &oh_my_moda_config::path_rules::advice::ask_origin(&rule);
-                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, &reason), &rule, tool_name, arg, settings, rule_mode)
+                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, asks_hook, &ctx.mapped, &reason), &rule, tool_name, arg, settings, rule_mode)
             }
         };
         SyncOutcome::Ready(if requested { unsandboxed_gate::labelled(permission) } else { permission })

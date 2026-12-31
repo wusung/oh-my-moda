@@ -411,6 +411,7 @@ mod sa346_hook_output;
 mod sa346_matcher;
 mod sa346_permission_request;
 mod sa346_permission_request_interactive;
+mod sa346_permission_unattended;
 mod sa346_post_tool;
 mod sa346_prompt_interactive;
 mod sa346_prompt_policy;

@@ -5,7 +5,7 @@
 //! 兩個 `tool_result` 之間，anthropic 端點會因 tool_use 沒有緊接的結果而拒絕請求。
 
 use super::pre_tool_hook::HookGate;
-use super::{auto_gate, d009_manual_reason, prompt_answer, AgenticLoop, ToolPermission};
+use super::{auto_gate, d009_manual_reason, permission_request, prompt_answer, AgenticLoop, ToolPermission};
 use crate::history::HistoryEntry;
 use crate::tool::structured_output;
 use crate::tool::skill::{self, SkillLaunch, SkillTool, SKILL_TOOL_NAME};
@@ -47,7 +47,7 @@ impl AgenticLoop {
         let asks_hook = self.asks_hook(SKILL_TOOL_NAME, hook.vote);
         let decision = decide_with_hook(
             mode,
-            prompts,
+            permission_request::prompts_for_hook(prompts, asks_hook),
             answerable || asks_hook,
             ToolClass::Other,
             &rule,
@@ -76,6 +76,7 @@ impl AgenticLoop {
                 mode,
                 prompts,
                 permissions.deny_instead_of_prompting,
+                asks_hook,
                 SKILL_TOOL_NAME,
                 &skill::needs_approval(name),
             ),

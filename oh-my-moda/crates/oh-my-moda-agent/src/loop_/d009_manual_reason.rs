@@ -10,6 +10,7 @@ pub(super) fn on_prompt_permission(
     mode: PermissionMode,
     prompts: PermissionPrompts,
     deny_instead_of_prompting: bool,
+    asks_hook: bool,
     mapped: &str,
     reason: &str,
 ) -> ToolPermission {
@@ -20,11 +21,14 @@ pub(super) fn on_prompt_permission(
     } else {
         reason
     };
-    if deny_instead_of_prompting {
-        ToolPermission::Deny(format!(
-            "permission denied by settings: {mapped}（denyInsteadOfPrompting：{reason}）"
-        ))
+    if !deny_instead_of_prompting {
+        return ToolPermission::NeedsPrompt(reason.to_string(), Default::default());
+    }
+    let denied = format!("permission denied by settings: {mapped}（denyInsteadOfPrompting：{reason}）");
+    // 有 PermissionRequest hook 時先走到詢問；沒有核准才用這段訊息拒絕（SA-346）。
+    if asks_hook {
+        ToolPermission::NeedsPrompt(denied, Default::default())
     } else {
-        ToolPermission::NeedsPrompt(reason.to_string(), Default::default())
+        ToolPermission::Deny(denied)
     }
 }

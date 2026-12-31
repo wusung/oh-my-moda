@@ -113,7 +113,6 @@ fn calls_that_are_not_asked_do_not_run_the_hook() {
     let rule = json!({"deny": ["Bash(touch *)"]});
     check(asks("default").permissions(rule).hook(&allow()), "deny 規則", &[], 0);
     check(asks("dontAsk").hook(&allow()), "dontAsk", &[], 0);
-    check(asks("default").args(&["--permission-prompts", "none"]).hook(&allow()), "不詢問", &[], 0);
     check(asks("bypassPermissions").hook(&deny()), "已放行", &["m1"], 0);
 
     let case = Case::new("default").call("bash", touch("m1")).event("PreToolUse", "Bash").hook(&decide("ask"));
