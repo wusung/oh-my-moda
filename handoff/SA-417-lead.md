@@ -40,3 +40,7 @@
 - 不用 `git add -A`、`git stash`、`git reset --hard`。測試用隔離 HOME 與本機 stub，不讀任何憑證檔。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-416 合入。

@@ -75,3 +75,7 @@
 - 三項補強都已完成。50,000 字元上限比照工具結果存檔，採用。
 - lead 核對：每次呼叫都建立新的子代理，歷史不含先前回合或父對話，所以 `full_snapshot()` 只有這次的內容。日後加入接續執行（REQ-148、SA-420 PR 4）時，要改成只取本次執行之後的條目；請把這句補進筆記，隨下一次 commit 即可，不必為此另外 commit。
 - SA-220 的腳本結束後，以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa427/run.sh > /tmp/lead-fix2/427.out 2>&1`。執行期間不要動這個 worktree，有 FAIL 才回報。
+
+### lead 稽核（2027-01-01）
+
+未結。放行腳本 `sa427_` 失敗（log `/tmp/lead-pr3/sa427/test-oh-my-moda-cli_sa427_.log`），無 PR。下一步（lead）：讀失敗訊息後派修。

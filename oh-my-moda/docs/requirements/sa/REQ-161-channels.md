@@ -220,3 +220,8 @@ Permission relay 線上格式：
 - 其餘照 CC：非字串 meta／content 整則丟棄（debug log）；capability 非物件視為連線失敗；`-p`／stream-json 不投遞；事件觸發 `UserPromptSubmit` hook；跳脫規則含全形與零寬變形，`</channel-x>` 不動。
 - **安全偏離（lead 提出，PM 核准）：** 工具執行中到達的訊息不照 CC 在回合中以 `system` 角色插入，一律回合後送出（`user` 角色，附不可信警語）。理由：外部伺服器的內容不應取得 `system` 角色。
 
+## 補測：非物件 capability、閒置 hook（sa 2027-01-01，`probe8`）
+
+- `experimental["claude/channel"]` 為 `false`、`true`、`"yes"`、`0`、`null`、`[]`：**整個 MCP server 連線失敗**（`INVALID_RESULT`），不論是否列名（開發旗標列名與完全沒給旗標各測一次）。`{}` 連線成功；未列名時只記 `Channel notifications skipped: server srv not in --channels list for this session`。派工取的「全部失敗」與 CC 一致。
+- **閒置**時的事件觸發 `UserPromptSubmit`，`prompt` 為整個 `<channel …>` 區塊。
+

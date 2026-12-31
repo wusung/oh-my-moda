@@ -59,6 +59,14 @@ if pid == 0:
 threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 req_before = -1
 buf = b""; pat = re.compile(a.wait.encode())
+status = None
+def alive():
+    # 子行程只在這裡回收，結束狀態保留在 status，之後的呼叫不會遺失。
+    global status
+    if status is None:
+        p, st = os.waitpid(pid, os.WNOHANG)
+        if p: status = st
+    return status is None
 def pump(sec):
     global buf
     got = 0; end = time.time() + sec
@@ -69,26 +77,17 @@ def pump(sec):
             except OSError: return got, False
             if not d: return got, False
             buf += d; got += len(d)
-        try:
-            p, _ = os.waitpid(pid, os.WNOHANG)
-            if p: return got, False
-        except ChildProcessError: return got, False
+        if not alive(): return got, False
     return got, True
-def alive():
-    try:
-        p, _ = os.waitpid(pid, os.WNOHANG)
-        return p == 0
-    except ChildProcessError:
-        return False
 ta_pre = 0
 if a.ta != "-":
     ta_pre = 0 if pat.search(buf) else 1
     os.write(fd, unesc(a.ta))
 prompt = 0; hold_bytes = 0; answered = 0; t_end = time.time() + a.timeout
 while time.time() < t_end:
-    _, gone = pump(0.2)
+    pump(0.2)
     if pat.search(buf): prompt = 1; break
-    if gone or not alive(): break
+    if not alive(): break              # 只有子行程結束才提早放棄；否則等到 --timeout
 alive_hold = 0; hold_bytes = 0
 if prompt:
     hold_bytes, _ = pump(a.hold)          # 詢問顯示後、回答前觀察 hold 秒
@@ -99,13 +98,9 @@ if prompt:
 exit_s = "killed"
 t_end = time.time() + (a.timeout if answered else 1)
 while time.time() < t_end:
-    _, gone = pump(0.2)
-    try:
-        p, st = os.waitpid(pid, os.WNOHANG)
-        if p:
-            exit_s = str(os.waitstatus_to_exitcode(st)); break
-    except ChildProcessError:
-        exit_s = "gone"; break
+    pump(0.2)
+    if not alive():
+        exit_s = str(os.waitstatus_to_exitcode(status)); break
 if exit_s == "killed":
     try: os.kill(pid, signal.SIGKILL); os.waitpid(pid, 0)
     except Exception: pass
