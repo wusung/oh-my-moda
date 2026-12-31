@@ -1,112 +1,136 @@
-//! SA-116（REQ-097）：互動 `/status` 的端到端測試。
-//!
-//! 使用 `d217_support` 的 `Sandbox`、`Tui`；模型端點由本檔自建的輕量 HTTP stub 提供，
-//! 不複製共用 stub，也不改既有 stub 行為。
+//! SA-116（REQ-097）：互動模式 `/status` 的端到端測試。
 
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 
-use std::io::Write;
-use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, AtomicUsize, Ordering};
-use std::thread;
-use std::time::Duration;
+use crate::d217_support::{stub::Stub, Sandbox, Tui, BAR};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 
-use crate::d217_support::{Sandbox, Tui};
+const MODELS: &str = r#"{"data":[{"id":"stub"},{"id":"stub-two"}]}"#;
 
-/// 輕量 HTTP stub：`GET /v1/models` 回 `200 {"data":[{"id":"stub"}]}`；
-/// `POST` 記錄計數，用來斷言 `/status` 不會送出對話請求。
-struct Stub {
-    listener: TcpListener,
-    posts: AtomicUsize,
-}
-
-impl Stub {
-    fn start() -> (Arc<Self>, u16) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let stub = Arc::new(Self { listener, posts: AtomicUsize::new(0) });
-        let shared = Arc::clone(&stub);
-        thread::spawn(move || {
-            for stream in shared.listener.incoming().flatten() {
-                let shared = Arc::clone(&shared);
-                thread::spawn(move || {
-                    let _ = shared.handle(stream);
-                });
-            }
-        });
-        (stub, port)
-    }
-
-    fn handle(&self, mut stream: TcpStream) -> std::io::Result<()> {
-        let mut buf = [0u8; 4096];
-        let mut n = 0;
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        loop {
-            let m = stream.read(&mut buf[n..])?;
-            if m == 0 {
-                break;
-            }
-            n += m;
-            if n >= 4 && &buf[n - 4..n] == b"\r\n\r\n" {
-                break;
+/// 只回答模型清單的端點；`reply` 為 false 時接受連線但不回應。回傳收到的請求行與連接埠。
+fn endpoint(reply: bool) -> (Arc<Mutex<Vec<String>>>, u16) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let shared = seen.clone();
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
+            shared.lock().unwrap().push(lines.next().unwrap_or_default());
+            lines.take_while(|l| !l.is_empty()).for_each(drop);
+            if reply {
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close";
+                let _ = write!(stream, "{head}\r\ncontent-length: {}\r\n\r\n{MODELS}", MODELS.len());
+            } else {
+                open.push(stream); // 保持連線
             }
         }
-        let head = String::from_utf8_lossy(&buf[..n]);
-        let is_post = head.lines().next().is_some_and(|l| l.starts_with("POST"));
-        let is_get_models = head.lines().next().is_some_and(|l| l.starts_with("GET /v1/models"));
-        if is_post {
-            self.posts.fetch_add(1, Ordering::SeqCst);
-        }
-        let (status, body) = if is_get_models {
-            ("200 OK", r#"{"data":[{"id":"stub"}]}"#)
-        } else {
-            ("404 Not Found", "{}")
-        };
-        let _ = write!(
-            stream,
-            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        Ok(())
+    });
+    (seen, port)
+}
+
+fn no_chat(seen: &Mutex<Vec<String>>) {
+    let seen = seen.lock().unwrap();
+    assert!(!seen.is_empty() && seen.iter().all(|l| l.starts_with("GET ")), "{seen:?}");
+}
+
+/// 送出 `/status`，等第 `n` 次的連線結果，回傳畫面。
+fn status(tui: &mut Tui, n: usize) -> String {
+    tui.send("/status\r");
+    tui.wait_count("Connection:    ", n);
+    tui.wait("連線結果", || {
+        let screen = tui.screen();
+        screen.lines().filter_map(|l| l.split_once("Connection:")).filter(|(_, result)| !result.trim().is_empty()).count() >= n
+    });
+    tui.screen()
+}
+
+fn has_row(screen: &str, row: &str) -> bool {
+    screen.lines().any(|l| l.trim() == row)
+}
+
+#[test]
+fn shows_the_session_and_follows_the_model() {
+    let (seen, port) = endpoint(true);
+    let sb = Sandbox::new();
+    let version = sb.command(port, &["--version"]).output().unwrap().stdout;
+    let version = String::from_utf8(version).unwrap();
+    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    let screen = status(&mut tui, 1);
+    for row in ["Session kind:  interactive", "Model:         stub", "Provider:      moda (127.0.0.1)", "Connection:    OK"] {
+        assert!(has_row(&screen, row), "{row}\n{screen}");
     }
+    let shown = screen.lines().find_map(|l| l.trim().strip_prefix("Version:")).unwrap_or_default().trim().to_string();
+    assert!(!shown.is_empty() && version.contains(&shown), "{shown:?} {version:?}");
 
-    fn posts(&self) -> usize {
-        self.posts.load(Ordering::SeqCst)
+    tui.send("/model stub-two\r");
+    tui.wait("切換模型", || tui.screen().matches("stub-two").count() >= 2);
+    let screen = status(&mut tui, 2);
+    assert!(has_row(&screen, "Model:         stub-two"), "{screen}");
+    no_chat(&seen);
+}
+
+#[test]
+fn an_unreachable_endpoint_is_reported() {
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let sb = Sandbox::new();
+    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    let screen = status(&mut tui, 1);
+    assert!(screen.contains("Connection:    failed ("), "{screen}");
+}
+
+/// 端點不回應時最多等 5 秒，之後仍可輸入。
+#[test]
+fn a_silent_endpoint_times_out() {
+    let (seen, port) = endpoint(false);
+    let sb = Sandbox::new();
+    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    let screen = status(&mut tui, 1);
+    assert!(has_row(&screen, "Connection:    unknown (no response within 5s)"), "{screen}");
+    let screen = status(&mut tui, 2);
+    assert_eq!(screen.matches("no response within 5s").count(), 2, "{screen}");
+    no_chat(&seen);
+}
+
+#[test]
+fn secrets_are_not_shown() {
+    let (_seen, port) = endpoint(true);
+    let sb = Sandbox::new();
+    let mut cmd = sb.command(port, &["--interactive"]);
+    cmd.env("OMMD_BASE_URL", format!("http://someone:url-password-value@127.0.0.1:{port}/?q=query-value"));
+    cmd.env("OMMD_AUTH_TOKEN", "fake-token-0123456789-abcdef");
+    let mut tui = Tui::spawn(cmd, BAR);
+    tui.wait_count("❯ ", 1);
+    let screen = status(&mut tui, 1);
+    assert!(screen.contains("Account:       env:"), "{screen}");
+    let raw = tui.raw();
+    for secret in ["url-password-value", "query-value", "fake-token-0123456789"] {
+        assert!(!raw.contains(secret), "{secret}\n{screen}");
     }
 }
 
+/// 只比對整個指令名稱，`/statusline` 不受影響。
 #[test]
-fn status_shows_ok_when_endpoint_reachable() {
-    let (_stub, port) = Stub::start();
+fn statusline_is_a_different_command() {
+    let (seen, port) = endpoint(true);
     let sb = Sandbox::new();
-    let mut tui = Tui::start(&sb, port, Some((120, 40)), &["--interactive"]);
-    tui.send("/status\n");
-    tui.wait("status output", || tui.raw().contains("Connection:    OK"));
-    let text = tui.raw();
-    assert!(text.contains("Version:       "), "版本列：\n{text}");
-    assert!(text.contains("Model:         stub"), "模型列：\n{text}");
-    assert!(text.contains("Session kind:  interactive"), "session kind：\n{text}");
-    assert!(text.contains("Connection:    OK"), "連線列：\n{text}");
-    assert_eq!(_stub.posts(), 0, "/status 不得送出對話請求：\n{text}");
-    drop(tui);
+    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    tui.send("/statusline\r");
+    let screen = status(&mut tui, 1);
+    assert_eq!(screen.matches("Session kind:").count(), 1, "{screen}");
+    no_chat(&seen);
 }
 
 #[test]
-fn status_shows_failed_when_endpoint_unreachable() {
+fn print_mode_does_not_support_it() {
+    let (stub, port) = Stub::start(vec![]);
     let sb = Sandbox::new();
-    // port 1 在測試環境中不會有人監聽，連線會被拒絕。
-    let cmd = sb.command(1, &["--interactive"]);
-    let mut tui = Tui::spawn(cmd, Some((120, 40)));
-    tui.wait("prompt", || tui.raw().contains("❯ "));
-    tui.send("/status\n");
-    tui.wait("connection failed", || tui.raw().contains("Connection:    failed ("));
-    drop(tui);
-}
-
-#[test]
-fn print_status_is_unavailable() {
-    let (_stub, port) = Stub::start();
-    let sb = Sandbox::new();
-    assert!(sb.print(port, &["/status"], &[]), "ommd -p /status 應以結束碼 0 結束");
-    assert_eq!(_stub.posts(), 0, "-p /status 不得送出請求");
+    let out = sb.command(port, &["-p", "/status"]).stdin(Stdio::null()).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "/status isn't available in this environment.");
+    assert_eq!(stub.received(), 0);
 }

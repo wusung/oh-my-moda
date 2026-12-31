@@ -2,6 +2,7 @@
 //!
 //! 第 2 段（另開單）：回應進行中立即執行、背景會話的 `Session kind`。
 
+use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::auth::{self, AuthManager};
 use oh_my_moda_agent::model_access::{self, Route};
 use oh_my_moda_agent::terminal_text::for_stdout;
@@ -13,7 +14,7 @@ use tokio::time::timeout;
 use uuid::Uuid;
 
 /// `/status` 的全部欄位。`connection` 為最後填入：連線檢查在其他列印出來之後
-//! 再進行，避免畫面停住沒有反應。
+/// 再進行，避免畫面停住沒有反應。
 pub(super) struct Status {
     pub version: String,
     pub session_name: Option<String>,
@@ -32,23 +33,23 @@ pub(super) struct Status {
 /// 最後再檢查連線並印出 `Connection` 列。
 pub(super) async fn command(
     input: &str,
-    current_name: Option<&str>,
     session: Option<Uuid>,
+    current_name: Option<&str>,
     agent: &Arc<Mutex<Agent>>,
 ) -> bool {
-    if !input.starts_with("/status") {
+    if input.split_whitespace().next() != Some("/status") {
         return false;
     }
-    let mut status = collect(current_name, session, agent);
+    let status = collect(current_name, session, agent);
     let (settings, model) = {
         let a = agent.lock().unwrap_or_else(|e| e.into_inner());
         (Arc::clone(&a.settings), status.model.clone())
     };
     // 除了 Connection 以外的列先印出並 flush。
     let lines = render(&status);
-    let (head, _) = lines.split_last().expect("render 至少有一列");
-    print!("{}", head.join("\n"));
-    println!();
+    for line in &lines[..lines.len() - 1] {
+        println!("{line}");
+    }
     let _ = std::io::stdout().flush();
     // 連線檢查最後，不阻塞其他列顯示。
     let connection = check_connection(&settings, &model).await;
@@ -143,32 +144,29 @@ pub(super) fn render(status: &Status) -> Vec<String> {
 
 /// 連線檢查：查詢目前模型端點的模型清單，外包 5 秒逾時。每次都重新檢查，不使用快取。
 async fn check_connection(settings: &Settings, model: &str) -> String {
-    match model_access::route(settings, model) {
-        Ok(Route::Unavailable(u)) => return format!("failed ({})", u.reason),
-        Ok(Route::Moda(name)) => {
-            let probe = model_access::anthropic(settings, name);
-            match timeout(Duration::from_secs(5), probe.list_models()).await {
-                Ok(Ok(_)) => "OK".to_string(),
-                Ok(Err(e)) => format!("failed ({})", first_line(&e.to_string())),
-                Err(_) => "unknown (no response within 5s)".to_string(),
-            }
+    let route = match model_access::route(settings, model) {
+        Ok(Route::Unavailable(u)) => return failed(&u.reason),
+        Ok(route) => route,
+        Err(e) => return failed(&e.to_string()),
+    };
+    let probe = async {
+        match route {
+            Route::Custom(target) => model_access::models(settings, &target.provider).await.1,
+            Route::Moda(name) => model_access::anthropic(settings, name).list_models().await.err().map(|e| e.to_string()),
+            Route::Unavailable(u) => Some(u.reason),
         }
-        Ok(Route::Custom(target)) => match model_access::models(settings, &target.provider).await {
-            (_list, Some(reason)) => format!("failed ({reason})"),
-            (_list, None) => "OK".to_string(),
-        },
-        Err(e) => format!("failed ({e})"),
+    };
+    match timeout(Duration::from_secs(5), probe).await {
+        Ok(None) => "OK".to_string(),
+        Ok(Some(error)) => failed(&error),
+        Err(_) => "unknown (no response within 5s)".to_string(),
     }
 }
 
-/// 錯誤訊息的第一行，最多 200 字元。
-fn first_line(s: &str) -> String {
-    let line = s.lines().next().unwrap_or(s).trim_end();
-    if line.chars().count() > 200 {
-        line.chars().take(200).collect()
-    } else {
-        line.to_string()
-    }
+/// 錯誤訊息只取第一行，最多 200 字元。
+fn failed(error: &str) -> String {
+    let line: String = error.lines().next().unwrap_or_default().trim_end().chars().take(200).collect();
+    format!("failed ({})", for_stdout(&line))
 }
 
 #[cfg(test)]
