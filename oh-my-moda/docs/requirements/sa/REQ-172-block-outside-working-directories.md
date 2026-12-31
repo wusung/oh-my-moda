@@ -312,3 +312,5 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 
 `--permission-prompts none` 與 `denyInsteadOfPrompting` 下，hook 仍會被呼叫並可放行。未測：互動模式、`PreToolUse` 回 `allow` 能否放行被阻擋的讀取。
 
+**PM 裁決（2027-01-01）：照 CC。** `blockReads` 擋下的目錄外檔案工具讀取不觸發 `PermissionRequest`，hook 無法放行；目錄外寫入（未開 `blockWrites`）照常觸發且可放行。AC-172-HOOK：三種設定（預設、`--permission-prompts none`、`denyInsteadOfPrompting`）下，hook 回 `allow` 時目錄外 Read 仍拒絕且 hook 未被呼叫；對照關掉 `blockReads` → hook 被呼叫且讀取成功。
+
