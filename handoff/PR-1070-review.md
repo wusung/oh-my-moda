@@ -19,3 +19,28 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1070-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6d8a93b73a39cac9b8f208787debd77a25cdd2cf
+**Review：** PASS
+
+任務 D-090（PR #1070）判定：PASS，缺陷為零，未列任何 FAIL 條目。
+
+## 判定依據
+
+**1. 需求與驗收條件對照（REQ-076 / FR-076-05，D-090 PR 說明）**
+- `/statusline <多字描述>`：取 `parts[1..]` 全文寫入設定；`delete|clear|remove` 僅單字時視為子命令，其餘一律當作完整描述，符合 Claude Code 行為與本單變更摘要第 1 點。
+- `cost.total_lines_added`/`total_lines_removed`：Edit/Write 結果新增 `lines_added`/`lines_removed`；payload `count_history` 依 `tool_call_id` 將 `ToolResult` 歸屬到該輪 `edit`/`write` 呼叫並累計；非 edit/write 工具與 `is_error` 結果不計入；`build_payload` 以 `snap.total_lines_added/removed` 取代固定 0。對應 REQ-076「現況」註記由 D-090 處理的 `cost.total_lines_*` 固定為 0。
+- 未動 `cost.total_cost_usd`/`total_api_duration_ms`（歸 D-081），與本單「未變更」聲明及 REQ-076 FR-076-08（`cost.*` 維持會話累計）一致。
+
+**2. 正確性**
+- 所有 diff 上下文已與 main 現有原始碼逐字對齊（slash_commands.rs、edit.rs、write.rs、payload.rs、payload/tests.rs）；無遺失既有行為、無與任務無關的改動、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證。
+- 無使用者輸入觸發的 panic／unwrap；`parts.get(1)` 安全存取；`serde_json` 解析失敗以 `unwrap_or(0)` 略過；`count_lines` 空字串為 0、尾端換行不額外計一行，行為已文件化。
+
+**3. 測試與規範**
+- 新增單元測試 8 項：slash_commands/tests.rs 4、edit/tests.rs 1、write/tests.rs 2、payload/tests.rs 1；測試結構與 `HistoryEntry`/`HistoryToolCall` 實際欄位對應；測試與實作檔分離（`src/*/tests.rs`），符合模組化規則。
+- module_lint：swe 自報 `MODULE-LINT OK 1577`、baseline 未調高；變更後最大檔 slash_commands.rs 約 760～770 行，低於 800 行上限。
+- 本會話受環境限制未自行執行 cargo；swe 自報 `cargo check --tests` 與全部單元測試通過，CI build/test/lint 由腳本另行判定，本審查不以「測試可能失敗」作為 FAIL 理由。
+
+**備註：**
+- `count_history` 的 `pending_tool` 於每一筆 `Assistant` 記錄重設，僅保留該輪最新的 `tool_calls`；假設譯錄為嚴格的 assistant→ToolResult 交替。緊接在純文字 Assistant 之後的孤立 `ToolResult` 不會被累計，屬設計取捨，非缺陷。
+- write.rs 原檔無檔尾換行，本單維持不補齊，純格式問題，不影響編譯。
+- 建議 platform 合併前以既有 pipeline 的 `cargo test` 與 `module_lint` 作為最終門檻（swe 已自報通過）。
