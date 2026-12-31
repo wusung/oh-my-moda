@@ -74,3 +74,28 @@ M2 — 隨外掛管理面（REQ-063／REQ-131／REQ-132／REQ-133）同批實作
 
 - 與 triage「第一版不遞移」不同：CC 有遞移。
 - **PM 裁決（2027-01-01）：照上表實測（含遞移安裝、跨 marketplace 不裝、失敗保留主外掛 exit 0）。**
+
+## CC 2.1.358 實測：`SA-144` 待問項（sa 2027-01-01，`docs/architecture/SA-144/`）
+
+離線、本機 marketplace、隔離 HOME。
+
+| 項目 | 結果 |
+|---|---|
+| `prune` 非 TTY | 列出清單後印 `Not a TTY — run \`claude plugin prune -y\` to remove.`，不刪，結束碼 0 |
+| `prune` TTY | `Remove? [y/N]`；答 `y` 後刪除並**一併刪除** `plugins/data/<id>` |
+| `prune` 旗標 | `--dry-run`、`-s/--scope`（預設 user）、`-y`；別名 `autoremove` |
+| 相依已停用；主外掛停用 | 都仍算需要，不列入 `prune` |
+| 解除主外掛 | 提示 `N auto-installed dependencies no longer needed: …` |
+| `list` 文字與 JSON | **都不標示**自動帶入；標示只在 `installed_plugins.json` 的 `auto: true` |
+| `update`／`enable`，manifest 新增相依 | **帶入新相依**（`(+ 1 optional dependency: n)`）。設 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` 時 `enable` 明說未檢查 |
+| `install` 已安裝的主外掛 | 尚缺的相依會補上 |
+| 曾解除的相依，再 `install` 主外掛 | 不帶回：`left out: q@mk (uninstalled or turned off earlier, install it by name to get it back)` |
+| `--plugin-dir` | 不安裝相依 |
+| `install` 旗標 | 沒有 `--force` |
+| 整欄非陣列 | `validate` 警告 `must be a list of plugin names … ignored at load time`，結束碼 0 |
+| 陣列含非字串、非法名稱 | 逐項警告（`optionalDependencies[i]`），略過該項，其餘照裝 |
+| 物件元素 `{"name":…,"version":…}` | 接受 |
+| 相依 `defaultEnabled: false` | 安裝但停用：`s (off by default)`；作為必要 `dependencies` 時則啟用 |
+| 跨 marketplace | 未列 `allowCrossMarketplaceDependenciesOn` → `left out … does not allow, install it by name`；列了才裝 |
+| 同名異來源（已裝 `q@mk2`，相依解析為 `q@mk`） | 兩個都安裝，沒有訊息 |
+| `--json` 下的 `left out` | 在 stdout 那一行的 `message` 內 |
