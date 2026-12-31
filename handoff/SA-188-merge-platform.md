@@ -2,9 +2,9 @@
 **PR:** #1091 https://github.com/wusung/oh-my-moda/pull/1091
 **分支：** SA-188-swe-20262762
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-188-swe-20262762
-**Head：** 6146ad44c00d36722d72864f7706e00795c935aa
+**Head：** 8b464469a52e93ea785eb09382abd20b151dad04
 **標題：** 新增 NotebookEdit 工具
-**開立：** task_pr.py 2026-12-31 17:45:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 18:36:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-188
@@ -19,15 +19,21 @@
 - hook 的 matcher 是 `NotebookEdit`，收到的 `notebook_path` 是絕對路徑。
 - 先寫暫存檔再改名；符號連結與檔案權限保留。
 
+## 既有測試的改動
+
+`sa017_default_tools_*.txt` 與 `d084` 的 `ALL_TOOLS` 比對預設的完整工具清單，因新增工具而加上 `NotebookEdit`。
+
 ## 測試
 
-Commit `6146ad44c`：
+Commit `8b464469a`：
 
-- oh-my-moda-cli `sa188_`：9 項通過（run 52940122214）
-- oh-my-moda-cli `d095_`：16 項通過（run 52940406531）
-- oh-my-moda-cli `sa355_`：59 項通過（run 52940769283）
-- oh-my-moda-config `--lib`：1278 項通過（run 52941055299）
-- oh-my-moda-hooks `--lib`：217 項通過（run 52941647048）
-- oh-my-moda-agent `--lib`：1654 項通過（run 52941859075）
+- oh-my-moda-cli `sa188_`：9 項通過（run 52946945112）
+- oh-my-moda-cli `d084_`：11 項通過（run 52947220423）
+- oh-my-moda-cli `sa017_`：24 項通過（run 52947460221）
+- oh-my-moda-cli `d095_`：16 項通過（run 52947731803）
+- oh-my-moda-cli `sa355_`：59 項通過（run 52948069155）
+- oh-my-moda-config `--lib`：1284 項通過（run 52948344630）
+- oh-my-moda-hooks `--lib`：217 項通過（run 52948648408）
+- oh-my-moda-agent `--lib`：1656 項通過（run 52948899229）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -23,3 +23,9 @@
    </bash>
 6. Commit the changes to a new swe branch and create a merge platform handoff file.
 **Notes:** Do not load any skill. Follow the standard swe‑N workflow: improve code, run `cargo check --workspace`, commit, write handoff/<TaskID>-merge-platform.md, and submit to platform.
+## Reply
+
+**不需修：** develop 分支已於 2026-12-07 退役，main 為主幹。此為 develop 上的舊整合失敗，不阻礙 main 部署，無需修復。
+**Assign to:** 無（無需動作）
+**Handoff file path:** N/A
+**Verification:** develop 已退役，main 最新部署（210bfe5db）正常，無需進一步驗證。

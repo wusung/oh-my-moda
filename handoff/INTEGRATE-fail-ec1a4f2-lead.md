@@ -26,3 +26,9 @@ Automatic merge failed; fix conflicts and then commit the result.
 5. 決定保留 develop 版本（因為包含批次 BATCH-20261206-1041 的詳細驗證結果）
 6. 通知 platform 重新執行整合（develop 有新 commit 後自動觸發）
 **Notes:** 不要載入任何 skill；lead 不自己改程式碼（§8.3）；不用通知 coordinator。
+## Reply
+
+**不需修：** develop 分支已於 2026-12-07 退役，main 為主幹。此為 develop 上的舊整合失敗，不阻礙 main 部署，無需修復。
+**Assign to:** 無（無需動作）
+**Handoff file path:** N/A
+**Verification:** develop 已退役，main 最新部署（210bfe5db）正常，無需進一步驗證。
