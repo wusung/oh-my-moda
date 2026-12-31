@@ -5,6 +5,7 @@
 //! `-y/--yes` 跳過互動確認；非互動模式下須以 `--yes=<digest>` 提供 digest。
 
 use dirs::home_dir;
+use oh_my_moda_config::json_object;
 use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_ui::stdin_gate::ask_line;
 use serde_json::{Map, Value};
@@ -265,18 +266,22 @@ pub(crate) struct Summary {
     pub(crate) manual: usize,
 }
 
+fn plan_target(items: &[ImportItem]) -> PathBuf {
+    items.first().map(|i| i.target_path.clone()).unwrap_or_else(writable_settings_path)
+}
+
+/// 目標是符號連結、或不是可解讀的 JSON 物件時回錯，整批不寫（D-410）。
+fn read_target(target: &Path) -> io::Result<Map<String, Value>> {
+    json_object::reject_links(target, target).map_err(io::Error::other)?;
+    json_object::read_object_or_empty(target).map_err(io::Error::other)
+}
+
 /// 將計畫合併到目標設定檔；dry_run 時僅計算不寫入（NFR-068-01）。
 /// 目標限於 writable_settings_path 回傳的使用者／專案層設定（NFR-068-03）。
 pub(crate) fn apply_plan(items: &[ImportItem], dry_run: bool) -> io::Result<Summary> {
-    let target = items
-        .first()
-        .map(|i| i.target_path.clone())
-        .unwrap_or_else(writable_settings_path);
-    let mut existing: Map<String, Value> = fs::read_to_string(&target)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v.as_object().map(|m| m.clone()))
-        .unwrap_or_default();
+    let target = plan_target(items);
+    let dir = target.parent().unwrap_or(Path::new(""));
+    let mut existing = read_target(&target)?;
     let mut imported = 0usize;
     let mut skipped: Vec<(&'static str, &'static str)> = Vec::new();
     let mut manual = 0usize;
@@ -293,11 +298,7 @@ pub(crate) fn apply_plan(items: &[ImportItem], dry_run: bool) -> io::Result<Summ
         imported += 1;
     }
     if !dry_run && imported > 0 {
-        let json = serde_json::to_string_pretty(&Value::Object(existing))?;
-        if let Some(dir) = target.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        fs::write(&target, json)?;
+        json_object::write_atomic(dir, &target, &existing).map_err(io::Error::other)?;
     }
     Ok(Summary { imported, skipped, manual })
 }
@@ -447,6 +448,10 @@ pub(crate) fn run(source: Option<String>, dry_run: bool, yes: Option<Option<Stri
     let digest = plan_digest(&items);
 
     if dry_run {
+        if let Err(e) = read_target(&plan_target(&items)) {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
         print_dry_run(source, &items, &digest);
         std::process::exit(0);
     }

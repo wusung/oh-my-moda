@@ -140,7 +140,12 @@ fn missing_and_blank_files_are_created() {
         for content in [None, Some(" \n")] {
             let (sb, out) = case.run_on(content);
             assert!(out.status.success(), "{case:?} {content:?}: {}", shown(&out));
-            let after = std::fs::read_to_string(sb.path(case.target())).unwrap();
+            // 專案沒有任何設定檔時，import 寫到使用者層。
+            let target = match (case, content) {
+                (Case::Import, None) => "home/.ommd/settings.json",
+                _ => case.target(),
+            };
+            let after = std::fs::read_to_string(sb.path(target)).unwrap();
             assert!(after.trim_start().starts_with('{'), "{case:?} {content:?}: {after}");
         }
     }

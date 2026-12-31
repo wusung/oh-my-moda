@@ -9,10 +9,10 @@ mod tests;
 
 pub use ignore::{after_create, global_ignore_path, PATTERN as IGNORE_PATTERN};
 
+use crate::json_object::{read_object, reject_links, write_atomic, JsonError};
 use crate::permission_rules::{check_rule_in, RuleList};
 use serde_json::{json, Map, Value};
 use std::fmt;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// 設定檔檔名（位於 `.claude/` 之下）。
@@ -47,6 +47,16 @@ impl fmt::Display for SaveError {
             Self::Link(path) => write!(f, "路徑經過符號連結，不寫入：{}", path.display()),
             Self::Invalid(reason) => write!(f, "{reason}；為保護手寫內容，未覆寫"),
             Self::Io(reason) => f.write_str(reason),
+        }
+    }
+}
+
+impl From<JsonError> for SaveError {
+    fn from(e: JsonError) -> Self {
+        match e {
+            JsonError::Link(path) => Self::Link(path),
+            JsonError::Invalid(reason) => Self::Invalid(reason),
+            JsonError::Io(reason) => Self::Io(reason),
         }
     }
 }
@@ -86,26 +96,6 @@ pub fn add_allows(path: &Path, rules: &[String]) -> Result<SaveOutcome, SaveErro
     Ok(SaveOutcome::Added { created: !existed })
 }
 
-/// `.claude` 目錄與設定檔本身都不得是符號連結。
-fn reject_links(dir: &Path, path: &Path) -> Result<(), SaveError> {
-    for target in [dir, path] {
-        if std::fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err(SaveError::Link(target.to_path_buf()));
-        }
-    }
-    Ok(())
-}
-
-/// 讀取既有檔案；不是 JSON 物件就回傳錯誤，不當作空檔。
-fn read_object(path: &Path) -> Result<Map<String, Value>, SaveError> {
-    let text = std::fs::read_to_string(path).map_err(|e| SaveError::Io(format!("無法讀取 {}：{e}", path.display())))?;
-    match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Object(map)) => Ok(map),
-        Ok(_) => Err(SaveError::Invalid(format!("{} 的頂層必須是 JSON 物件", path.display()))),
-        Err(e) => Err(SaveError::Invalid(format!("{} 不是合法的 JSON（{e}）", path.display()))),
-    }
-}
-
 /// 取得（必要時建立）`permissions.allow`；型別不符時回傳錯誤。
 fn allow_list(root: &mut Map<String, Value>) -> Result<&mut Vec<Value>, SaveError> {
     let permissions = root.entry("permissions").or_insert_with(|| json!({}));
@@ -116,19 +106,4 @@ fn allow_list(root: &mut Map<String, Value>) -> Result<&mut Vec<Value>, SaveErro
     allow
         .as_array_mut()
         .ok_or_else(|| SaveError::Invalid("permissions.allow 必須是陣列".to_string()))
-}
-
-/// 同目錄暫存檔寫入後改名（原子替換）；既有檔案的權限沿用。
-fn write_atomic(dir: &Path, path: &Path, root: &Map<String, Value>) -> Result<(), SaveError> {
-    let io = |e: std::io::Error| SaveError::Io(format!("無法寫入 {}：{e}", path.display()));
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let mut text = serde_json::to_string_pretty(root).map_err(|e| SaveError::Io(format!("無法序列化設定：{e}")))?;
-    text.push('\n');
-    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
-    tmp.write_all(text.as_bytes()).map_err(io)?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        std::fs::set_permissions(tmp.path(), meta.permissions()).map_err(io)?;
-    }
-    tmp.persist(path).map_err(|e| io(e.error))?;
-    Ok(())
 }

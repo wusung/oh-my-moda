@@ -1,9 +1,10 @@
 //! `/output-style` 共用邏輯（REQ-075 FR-075-02／FR-075-07）：互動路徑與 `--print` 路徑共用
 //! 「列出風格」「解析風格名（不分大小寫）」「寫入 `.claude/settings.local.json`」。
 
+use oh_my_moda_config::json_object;
 use oh_my_moda_config::output_style::OutputStyleSet;
-use serde_json::{Map, Value};
-use std::path::PathBuf;
+use serde_json::Value;
+use std::path::Path;
 
 /// 列出可用風格，以 `*` 標示目前風格。
 pub fn list_output_styles(styles: &OutputStyleSet, current: &str) -> String {
@@ -24,20 +25,13 @@ pub fn resolve_output_style(styles: &OutputStyleSet, requested: &str) -> Result<
 }
 
 /// 將 `outputStyle` 寫入目前目錄的 `.claude/settings.local.json`，保留其他欄位（AC-075-01）。
+/// 原檔無法安全解讀、或路徑是符號連結時不寫入（D-410）。
 pub fn write_output_style_local_settings(value: &str) -> anyhow::Result<()> {
-    let path = PathBuf::from(".claude/settings.local.json");
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
-    }
-    let mut root = if path.exists() {
-        let content = std::fs::read_to_string(&path)?;
-        serde_json::from_str::<Map<String, Value>>(&content).unwrap_or_default()
-    } else {
-        Map::new()
-    };
+    let dir = Path::new(".claude");
+    let path = dir.join("settings.local.json");
+    json_object::reject_links(dir, &path)?;
+    let mut root = json_object::read_object_or_empty(&path)?;
     root.insert("outputStyle".to_string(), Value::String(value.to_string()));
-    std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(root))?)?;
+    json_object::write_atomic(dir, &path, &root)?;
     Ok(())
 }

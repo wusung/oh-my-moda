@@ -799,6 +799,7 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 ```
 
 - 以下指令在本機執行並輸出結果，不送給模型，結束碼為 0（v0.12.0 起，尚未出版）：`/autocompact`、`/clear`、`/context`、`/cost`、`/debug`、`/goal`（不帶條件）、`/mcp`、`/new`、`/output-style`、`/recap`、`/reset`、`/stats`、`/usage`。`json` 與 `stream-json` 的結果多一個欄位 `local_command`，值是不含 `/` 的指令名稱。
+- v0.12.0 起（尚未出版）：`/output-style`、`ommd import`（含 `--dry-run`）、`ommd accept-program`、`ommd mcp logout` 要改寫的檔案若不是合法的 JSON 物件（含 YAML 設定檔），以非零結束並保留原內容；先前會覆寫。檔案不存在或只有空白時照常建立。`/output-style` 與 `ommd import` 的目標是符號連結時也不寫入。修正或移走該檔後再執行（D-410）。
 - `/context` 計算目前的對話，加上 `--resume` 或 `--continue` 時是續接的那一段。`/context` 與 `/mcp` 會先連線設定的 MCP 伺服器；兩者都不需要設定模型。
 - 以下內建指令在 `-p` 不可用：`/agent`、`/config`、`/copy`、`/exit`、`/help`、`/keybindings`、`/login`、`/logout`、`/model`、`/permission-mode`、`/permissions`、`/plan`、`/quit`、`/resume`、`/run`、`/skill`、`/skill-doctor`、`/statusline`、`/tasks`、`/teleport`、`/usage-credits`。有同名的自訂命令時仍以內建為準。
 - Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
@@ -1117,7 +1118,7 @@ v0.11.0 起的其他畫面規則：
 - `mcp login`：實作 OAuth 授權 URL 與貼回 redirect URL 解析／換取 token（FR-066-02）。
 - `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。監聽 `127.0.0.1:3456`（`MCP_SERVE_PORT` 可改），接受 `--debug`、`--verbose`；目前只回應 `initialize`。
 - `mcp add-from-claude-desktop [-s <scope>]`：從 Claude Desktop 匯入伺服器（僅 Mac 與 WSL，scope 預設 `local`）。
-- `mcp logout <name>`：清除該伺服器儲存的 OAuth 憑證。
+- `mcp logout <name>`：清除該伺服器儲存的 OAuth 憑證。v0.12.0 起（尚未出版），憑證檔讀不出來時以非零結束，不改動該檔（D-410）。
 
 （對應 SA-066、SA-086）
 

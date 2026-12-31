@@ -12,7 +12,7 @@
 
 use oh_my_moda_agent::cli_session_store::atomic_write;
 use oh_my_moda_config::accepted_programs::{
-    data_file, hash_file, load as load_programs, AcceptedProgram,
+    data_file, hash_file, load as load_programs, load_for_update, AcceptedProgram,
 };
 use oh_my_moda_config::env::ensure_dir_700;
 use std::path::{Path, PathBuf};
@@ -50,7 +50,7 @@ fn accept_program(path: &Path, data_file: &Path) -> Result<String, String> {
         size: metadata.len(),
         accepted_at: now_utc(),
     };
-    let mut programs = load_programs(data_file);
+    let mut programs = load_for_update(data_file).map_err(|e| e.to_string())?;
     // 以 canonical path 為主鍵：重複受理時更新既有紀錄，不重複條目。
     if let Some(existing) = programs
         .programs

@@ -17,6 +17,7 @@ pub mod env;
 pub mod file_update;
 pub mod idp;
 pub mod inline_settings;
+pub mod json_object;
 pub mod link_registry;
 pub mod local_rules;
 pub mod managed_claude_md;
