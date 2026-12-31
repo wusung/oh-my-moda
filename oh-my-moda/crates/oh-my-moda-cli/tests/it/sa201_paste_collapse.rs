@@ -95,6 +95,11 @@ struct PtySession {
 
 impl PtySession {
     fn spawn(tag: &str, args: &[&str], extra_env: &[(&str, String)]) -> Self {
+        Self::spawn_sized(tag, args, extra_env, None)
+    }
+
+    /// `size` 為 (欄, 列)；給了大小且 `TERM` 可用時啟用固定底部區。
+    fn spawn_sized(tag: &str, args: &[&str], extra_env: &[(&str, String)], size: Option<(u16, u16)>) -> Self {
         let home = tempfile::Builder::new()
             .prefix(&format!("ommd-sa201-home-{tag}-"))
             .tempdir()
@@ -119,7 +124,7 @@ impl PtySession {
             envs.push((k.to_string(), v.clone()));
         }
 
-        let (master, slave) = pty::open(None);
+        let (master, slave) = pty::open(size);
         pty::set_nonblocking(&master);
         let mut cmd = Command::new(BIN);
         cmd.args(args).env_clear().envs(envs);
@@ -403,6 +408,56 @@ fn sa201_cache_lost_slash_command_cancelled() {
         "expected a paste-cache-lost notice, got: {output:?}"
     );
     session.write_all(b"/exit\n");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
+/// AC-201-06 整行模式（沒有固定底部區）：通知恰好 1 次並印出原文，下一行 `/exit` 正常結束。
+#[test]
+fn sa201_line_mode_cache_lost_command_notified_once() {
+    for (tag, term) in [("dumb", Some("dumb")), ("noterm", None)] {
+        let (port, bodies) = start_capture_mock();
+        let mut env = mock_env(&format!("http://127.0.0.1:{port}"));
+        env.extend(term.map(|t| ("TERM", t.to_string())));
+        let mut session = PtySession::spawn(&format!("sa201-line-{tag}"), &["--interactive"], &env);
+        assert!(session.wait_for("❯ ", Duration::from_secs(10)), "{tag}: no prompt: {:?}", session.text());
+        session.write_all(b"/help [Pasted text #999 +2 lines]\n");
+        assert!(session.wait_for("命令未執行", Duration::from_secs(10)), "{tag}: no notice: {:?}", session.text());
+        std::thread::sleep(Duration::from_secs(1)); // 重複的通知會在這段時間出現
+        session.drain();
+        let output = session.text();
+        assert_eq!(output.matches("命令未執行").count(), 1, "{tag}: {output:?}");
+        assert_eq!(output.matches("paste cache lost").count(), 1, "{tag}: {output:?}");
+        assert!(output.contains("命令未執行\n/help [Pasted text #999 +2 lines]"), "{tag}: {output:?}");
+        assert!(bodies.lock().expect("lock").is_empty(), "{tag}: command must not reach the model");
+        session.write_all(b"/exit\n");
+        let (code, _out) = session.finish();
+        assert_eq!(code, 0, "{tag}: session must exit cleanly");
+    }
+}
+
+/// 有固定底部區：按一次 Enter 通知 1 次，原文留在輸入列。
+#[test]
+fn sa201_bar_cache_lost_command_stays_in_input() {
+    let (port, bodies) = start_capture_mock();
+    let mut env = mock_env(&format!("http://127.0.0.1:{port}"));
+    env.push(("TERM", "xterm-256color".to_string()));
+    let mut session = PtySession::spawn_sized("sa201-bar", &["--interactive"], &env, Some((100, 30)));
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "no prompt: {:?}", session.text());
+    session.write_all(b"/help [Pasted text #999 +2 lines]");
+    assert!(session.wait_for("#999 +2 lines]", Duration::from_secs(10)), "not typed: {:?}", session.text());
+    session.write_all(b"\r");
+    assert!(session.wait_for("原文保留在輸入列", Duration::from_secs(10)), "no notice: {:?}", session.text());
+    std::thread::sleep(Duration::from_secs(1));
+    session.drain();
+    let output = session.text();
+    assert_eq!(output.matches("命令未執行").count(), 1, "{output:?}");
+    let after = output.split("原文保留在輸入列").nth(1).unwrap_or_default();
+    assert!(after.contains("❯ /help [Pasted text #999 +2 lines]"), "draft must be redrawn: {output:?}");
+    assert!(bodies.lock().expect("lock").is_empty(), "command must not reach the model");
+    session.write_all(b"\x03"); // 清掉留下的草稿
+    std::thread::sleep(Duration::from_millis(300));
+    session.write_all(b"/exit\r");
     let (code, _out) = session.finish();
     assert_eq!(code, 0, "session must exit cleanly");
 }
