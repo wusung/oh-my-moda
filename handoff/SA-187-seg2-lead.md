@@ -56,3 +56,7 @@
 ### Lead 更正（2027-01-01）：文件路徑
 
 使用說明正本是 `<wt>/docs/usage.md`，筆記放 `<wt>/docs/notes/swe/`，都在 worktree 根目錄的 `docs/`。上文若寫 `<wt>/oh-my-moda/docs/usage.md` 或 `<wt>/oh-my-moda/docs/notes/`，以本節為準。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262775**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-187-seg2-swe-20262775`（分支 `SA-187-seg2-swe-20262775`，從 main 分出）。測試結果未出時不必等，先寫下一步；修正前的失敗結果放在固定 commit 的暫時 worktree 跑。送審時註明哪些測試還沒有結果。
