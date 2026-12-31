@@ -8,6 +8,8 @@ R=/home/ubuntu/Workspace/oh-my-moda; P=oh-my-moda/docs/requirements/backlog.md
 if [ "${1:-}" = --staged ]; then txt=$(git -C $R show ":$P" 2>/dev/null); else txt=$(cat "${1:-$R/$P}" 2>/dev/null); fi
 [ -n "$txt" ] || { echo "BACKLOG FAIL 讀不到 backlog"; exit 1; }
 base=$(git -C $R show "HEAD:$P" 2>/dev/null | grep -cP '^\|\s*[A-Z]+-[0-9A-Za-z-]+\s*\|')
+# 合併 commit：暫存版本與 MERGE_HEAD 完全相同時，刪列已在來源分支檢查過，不再與 HEAD 比列數
+if [ "${1:-}" = --staged ] && theirs=$(git -C $R rev-parse -q --verify "MERGE_HEAD:$P" 2>/dev/null) && [ "$theirs" = "$(git -C $R rev-parse -q --verify ":$P" 2>/dev/null)" ]; then base=0; fi
 rows=$(grep -cP '^\|\s*[A-Z]+-[0-9A-Za-z-]+\s*\|' <<<"$txt")
 bad=$(grep -nP '^\s*(SA|D|CR|SEC|BOOT|INT|T|DOC)-[0-9A-Za-z-]+\s{2,}' <<<"$txt" | head -3 | cut -c1-60)
 [ -z "$bad" ] || { echo "BACKLOG FAIL 表格列缺少 |（像是被 sed 刪掉）：$(tr '\n' ' ' <<<"$bad")"; exit 1; }

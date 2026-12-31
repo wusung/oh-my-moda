@@ -5,7 +5,7 @@
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
 use super::auto_recap::AutoRecap;
-use super::{goal_command, goal_loop, network_consent, queued, replay, session_start};
+use super::{goal_command, goal_loop, network_consent, queued, replay, session_start, submission};
 use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
@@ -14,6 +14,9 @@ use oh_my_moda_agent::tool::bash::tasks::detach_main;
 use oh_my_moda_agent::tool::mcp::SUBSCRIPTIONS;
 use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_agent::Agent;
+use oh_my_moda_cli::prompt_hook::Notice;
+use oh_my_moda_cli::turn_interrupt::{self, TurnInterruptConfig};
+use oh_my_moda_cli::{bottom_bar, render, session_end, turn_status};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -59,36 +62,57 @@ pub(crate) struct Switch<'a> {
 }
 
 /// 處理會切換會話的指令；不是這類指令時回傳 `false`。
-pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
+pub(crate) async fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
     let (head, rest) = input.split_once(char::is_whitespace).unwrap_or((input, ""));
     match (head, rest.trim()) {
-        ("/clear" | "/reset" | "/new", name) => ctx.clear(name),
-        ("/resume", name) => ctx.resume(name),
+        ("/clear" | "/reset" | "/new", name) => ctx.clear(name).await,
+        ("/resume", name) => ctx.resume(name).await,
         // SA-053 / REQ-053-04：`/teleport` 返回原會話或切換至指定會話。
-        ("/teleport", "") => super::handle_teleport_return(ctx),
-        ("/teleport", target) => super::handle_teleport_to(ctx, target),
+        ("/teleport", "") => super::handle_teleport_return(ctx).await,
+        ("/teleport", target) => super::handle_teleport_to(ctx, target).await,
         _ => return false,
     }
     true
 }
 
-/// 會話剛開始：顯示先前的對話（SA-335），設定排隊訊息的檢查，並執行 `SessionStart` hook（SA-346）。
+/// 會話剛開始：顯示先前的對話（SA-335），設定排隊訊息的檢查，執行 `SessionStart` hook
+/// 並登記 `SessionEnd` hook（SA-346）。
 pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>, forked: bool) {
     replay::show(agent);
     queued::install_checks(agent, id);
     let agent = agent.lock().unwrap_or_else(|e| e.into_inner());
     session_start::begin(&agent, id, if forked { "fork" } else { agent.session_start_source() });
+    session_end::begin(&agent, turn_interrupt::session_key(id));
 }
 
 impl Switch<'_> {
     /// 換到既有的會話 `id`，worktree 狀態改用該會話自己的。呼叫前須確認會話已存在。
-    pub(super) fn activate(&mut self, id: Option<Uuid>) {
+    pub(super) async fn activate(&mut self, id: Option<Uuid>) {
+        // `/teleport` 指到目前的會話時，會話沒有結束。
+        if self.current.id != id {
+            self.end("resume").await;
+        }
         self.switch_to(id, state::bind);
         self.run_session_start(id, "resume");
     }
 
     fn run_session_start(&self, id: Option<Uuid>, source: &'static str) {
-        session_start::begin(&self.agent.lock().unwrap_or_else(|e| e.into_inner()), id, source);
+        let agent = self.agent.lock().unwrap_or_else(|e| e.into_inner());
+        session_start::begin(&agent, id, source);
+        session_end::begin(&agent, turn_interrupt::session_key(id));
+    }
+
+    /// 執行目前會話的 `SessionEnd` hook；須在換到新會話之前呼叫。Esc 只終止 hook，切換照常進行。
+    async fn end(&self, reason: &'static str) {
+        if !session_end::pending() {
+            return;
+        }
+        turn_status::begin();
+        let cfg = TurnInterruptConfig::for_session(turn_interrupt::session_key(self.current.id), render::interactive());
+        let _bar = if cfg.watch_keyboard { bottom_bar::begin_turn() } else { None };
+        for message in session_end::finish(reason, &cfg).await {
+            submission::show(Notice::Failure(message));
+        }
     }
 
     /// 換到 `id`（`None`＝不持久化的空對話）；`switch_worktree` 見 [`attach_history`]。
@@ -121,7 +145,7 @@ impl Switch<'_> {
         queued::install_checks(self.agent, id); // SA-346：之後排入的訊息用新會話的 hook 檢查
     }
 
-    fn clear(&mut self, old_name: &str) {
+    async fn clear(&mut self, old_name: &str) {
         if !old_name.is_empty() {
             if let Err(e) = validate_session_name(old_name) {
                 eprintln!("Error: {}", e.replacen("--name", "session name", 1));
@@ -147,6 +171,7 @@ impl Switch<'_> {
         };
         self.leave_teleport();
         println!("{CLEAR_SCREEN}"); // 先清畫面，切換時的警告才看得到
+        self.end("clear").await;
         self.switch_to(id, state::carry);
         self.run_session_start(id, "clear");
     }
@@ -189,20 +214,20 @@ impl Switch<'_> {
 
     /// `/resume`：不帶參數開選單；`/resume <id>` 先以 id 解析，再以名稱精確比對（D-311，REQ-010 FR-010-12）。
     /// 找不到或重名時說明並維持原會話。
-    fn resume(&mut self, name: &str) {
+    async fn resume(&mut self, name: &str) {
         if name.is_empty() {
             let Some(id) = pick_session_interactive() else {
                 println!("resume cancelled");
                 return;
             };
-            self.load(id);
+            self.load(id).await;
             return;
         }
         // D-311：先嘗試以 id 解析；存在則直接 load，結束。
         if let Ok(id) = Uuid::parse_str(name) {
             match SessionStore::with_default_dir().read_existing(&id) {
                 Ok(Some(_)) => {
-                    self.load(id);
+                    self.load(id).await;
                     return;
                 }
                 Ok(None) => {
@@ -219,7 +244,7 @@ impl Switch<'_> {
         match hits.as_slice() {
             [] => eprintln!("Error: 找不到會話: {name}"),
             [hit] => match Uuid::parse_str(&hit.id) {
-                Ok(id) => self.load(id),
+                Ok(id) => self.load(id).await,
                 Err(_) => eprintln!("Error: 儲存的會話 id '{}' 無效", hit.id),
             },
             _ => {
@@ -232,7 +257,7 @@ impl Switch<'_> {
     }
 
     /// 載入既有會話 `id` 並切換過去；失敗時維持原會話。
-    fn load(&mut self, id: Uuid) {
+    async fn load(&mut self, id: Uuid) {
         let store = SessionStore::with_default_dir();
         if let Err(e) = oh_my_moda_agent::history::read_history(&store.messages_path(&id)) {
             eprintln!("Error: could not read session history {id}: {e}");
@@ -245,7 +270,7 @@ impl Switch<'_> {
                 }
                 if self.current.id != Some(id) {
                     self.leave_teleport();
-                    self.activate(Some(id));
+                    self.activate(Some(id)).await;
                 }
                 println!("Session: {id} (loaded)");
                 replay::show(self.agent);
