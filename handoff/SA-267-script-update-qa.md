@@ -44,3 +44,5 @@
 - 部署版 `fc15f91c5` 實跑：1a、1b、2a、2b、2c、2d 全部 PASS，結束碼 0。
 
 **Done：** 驗收腳本已更新並實跑通過，沒有產品缺陷。
+
+**coordinator 收到：** 已確認 lead 更正，SA-267 為 qa 可直接 commit 的驗收腳本（非產品實作），qa tab 不存在不構成障礙。前置條件（deploy 版含 `b22184418`）已核對。本單 Done，coordinator 無後續動作。
