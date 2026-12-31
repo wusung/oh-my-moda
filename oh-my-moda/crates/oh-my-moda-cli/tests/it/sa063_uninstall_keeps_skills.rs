@@ -20,7 +20,8 @@ fn plugin(env: &Env, args: &[&str]) -> String {
 
 /// 從本機路徑安裝外掛 `demo`，並建立它的資料目錄；回傳安裝來源目錄。
 fn install(env: &Env) -> PathBuf {
-    let source = env.path("demo-src");
+    // 本機路徑安裝以目錄名稱登記。
+    let source = env.path("demo");
     std::fs::create_dir_all(source.join(".claude-plugin")).unwrap();
     std::fs::write(source.join(".claude-plugin/plugin.json"), r#"{"name":"demo"}"#).unwrap();
     std::fs::create_dir_all(source.join("skills/s")).unwrap();
