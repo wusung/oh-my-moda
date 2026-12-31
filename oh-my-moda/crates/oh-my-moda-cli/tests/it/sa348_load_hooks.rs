@@ -249,7 +249,7 @@ fn plugin_pretooluse_hook_runs_and_blocks() {
 fn e7_unsupported_items_each_warn_once_without_content() {
     let env = Env::new();
     let hooks = json!({"hooks": {
-        "SessionEnd": [{"hooks": [{"command": "SECRET-E7-EVENT"}]}],
+        "Notification": [{"hooks": [{"command": "SECRET-E7-EVENT"}]}],
         "Stop": [{"hooks": [
             {"type": "prompt", "prompt": "SECRET-E7-PROMPT"},
             {"command": "true", "if": "SECRET-E7-IF", "async": true}
@@ -259,7 +259,7 @@ fn e7_unsupported_items_each_warn_once_without_content() {
     let dir = plugin(&env, "sa348-e7", &[], Some(&hooks), json!({}));
     let got = print(&env, &[], &["--plugin-dir", &dir]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
-    for needle in ["hooks.SessionEnd", "類型 prompt", "欄位 if", "欄位 async"] {
+    for needle in ["hooks.Notification", "類型 prompt", "欄位 if", "欄位 async"] {
         assert_eq!(got.stderr.matches(needle).count(), 1, "{needle} 應只警告一次：{}", got.stderr);
     }
     assert!(!got.stderr.contains("SECRET-E7"), "警告不可含 hook 內容：{}", got.stderr);

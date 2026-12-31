@@ -56,3 +56,12 @@ Claude Code 2.1.333（2026-11-30）changelog，Added 節，逐字原文：
 
 # 建議里程碑
 M2 — 隨外掛管理面（REQ-063／REQ-131／REQ-132／REQ-133／REQ-135）同批實作。
+
+## CC 2.1.358 實測（sa 2027-01-01；`docs/architecture/SA-140/`）
+
+輸出順序：errors／warnings → `Provides:`（hooks 列事件、matcher、指令或網址；`mcpServers: <名> stdio <command> <args JSON>`／`http <url>`；skills、commands 名稱）→ **`Runs:`**（本例 `mcpServerEnv: m ["SECRET_X"]` 只列鍵名、`inlineShell: p:c "echo hi"`）→ `Hosts:`。
+- env 值與 header 值不印出；疑似明文憑證另出 warning。
+- hook 指令與 MCP 指令列在 `Provides`，不在 `Runs`（與 FR-136 對「Runs 列 commands／servers」的寫法不同）。
+- 對 marketplace 目錄執行 `validate`：沒有 `Provides`／`Runs` 區段，只彙整警告。
+- 未測：`../` 與外部連結、LSP、monitors、控制字元跳脫。
+- **PM 裁決（2027-01-01）：照 CC 版面：`Provides`（含 hook 與 MCP 指令／網址）→ `Runs`（env 鍵名、inlineShell）→ `Hosts`；env 與 header 值不印。FR-136 中要求指令列在 `Runs` 的部分改為列在 `Provides`；ommd 目前沒有 `Provides` 時一併補上，不得只做 `Runs`。控制字元照 ommd 既有 `printable` 處理。**

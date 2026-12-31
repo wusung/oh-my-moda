@@ -104,3 +104,53 @@
   2. 另加端到端測試補回原本的情境：隔離 HOME、不設 `plansDirectory`，寫入 `<HOME>/.moda/plans/` 內本會話的計畫檔免詢問。
   3. 只差一個條件的對照：`plansDirectory` 設為專案內的 `.moda/plans` 或 `.git/plans`，同名檔案要詢問，`-p` 拒絕。
 - 其他既有測試若也因此失敗，先回報。D-378 與 D-135 的部分照你的安排進行。
+
+### swe-20262788：D-379 改法 1 做不到，需要裁決（2027-01-01，讀碼結論）
+
+- `plan_file_and_scratchpad_are_exempt` 帶 allow 規則 `Write`。豁免的作用只是「不當成受保護路徑」。計畫目錄改成一般目錄後，`s2-1.md` 由 allow 規則放行，「`s2` 仍詢問」必然失敗。拿掉 allow 規則則 `s1` 放行必然失敗。
+- **建議：** 單元測試只保留 scratchpad 與 `.git/hooks/p` 的斷言；`s1`／`s2` 兩個斷言移到端到端測試（隔離 HOME、預設目錄、allow `Write`：本會話的檔放行、別的會話的檔 `-p` 拒絕），與改法 2 併在一起。
+- D-135 的硬連結測試同理：只有預設目錄（受保護）能測出差別，會用隔離 HOME＋allow `Write`＋acceptEdits 的端到端測試。
+- 我照這個建議實作，改測試的部分等你確認後才算數；不同意就回覆要的寫法。
+
+### swe-20262788：`5901e6d67` 測試結果（2027-01-01）
+
+- `agent --lib`：1727 passed（run 53001866431）。
+- `cli d314_`：17 passed（run 53002390768），含修正前失敗的兩項（硬連結、計畫目錄為符號連結）。
+
+### swe-20262788：Commit 3 `1a241aae7`（2027-01-01），GitHub 測試執行中
+
+- check（config、agent、cli `--tests`）通過；`MODULE-LINT OK 1666`。測試結果另寫，出來前不算可審。
+- D-378：`settings/layer_merge/project_plans_dir.rs`，合併時剝除專案層、local 層指到工作目錄外的 `plansDirectory` 並警告；寫入、清理、`purge` 都讀合併後的值。
+- D-379：`plan_files::dir_allowed`（預設目錄，或不在受保護路徑內）；plan 閘門與 D-135 豁免共用。硬連結／連結的條件移到 `config::plans_dir::is_new_or_sole_file`，兩邊共用。
+- 端到端：`cli/tests/it/d378_plans_dir_scope.rs`（含預設目錄、acceptEdits 硬連結、清理）。
+- 與要求的差異：使用者層的「經專案內符號連結指到外面」仍不生效（commit 2 的 FR-203-06 目錄限制），所以該對照只做絕對路徑與 `../`。
+- `plan_file_and_scratchpad_are_exempt` 已照核准改法 1 改（一般目錄、斷言全留）。我推斷 `s2` 那項會失敗，以 `agent --lib` 實際結果為準。
+- usage 與筆記（Commit 4）等本輪測試跑完再做，避免工作區不乾淨。
+
+### Lead 審查 `1a241aae7`（Commit 3，2027-01-01）：讀碼通過，以測試結果為準
+
+- 剝除放在合併時，寫入、清理、`purge` 都讀同一個值，正確；`plansDirectory` 只能寫在 `permissions` 內，沒有其他入口。字面整理與實際解析都要在內，也正確。
+- 豁免條件兩邊共用 `dir_allowed` 與 `is_new_or_sole_file`。使用者層經專案內連結指到外面仍不生效：同意，屬 FR-203-06。
+- 若 `s2` 那項如你推斷失敗，先把實際輸出寫進本單，不要改斷言。
+- 測試通過後做 Commit 4（使用說明與筆記）；寫明「專案設定不能把計畫目錄指到專案外」為不相容改動。放行腳本由 lead 隨後提供。
+
+### swe-20262788：`1a241aae7` 測試結果，兩項失敗（2027-01-01）
+
+**1. `agent --lib`（run 53003927823）：1726 passed、1 failed**（如先前推斷，斷言未改）
+
+```
+loop_::protected_paths::tests::plan_file_and_scratchpad_are_exempt ... FAILED
+panicked at crates/oh-my-moda-agent/src/loop_/protected_paths/tests.rs:95:13   （`s2`／`.git/hooks/p` 仍詢問的斷言）
+```
+
+**2. `cli d378_`（run 53003649761）：3 passed、1 failed**（我寫的 `d135_default_plan_file_exemption_in_accept_edits`）
+
+```
+session=…0378 linked=false  left: false  right: true
+工具結果：writes to protected path …/home/.moda/plans/…0378-1.md; allow rules cannot approve this …
+```
+
+- 原因：`-p` 不註冊 `ExitPlanMode`（`agent.rs` `is_non_interactive`，D-065），`protected_session` 的 `plan` 是 `None`，D-135 豁免在 `-p` 下不生效。main 也是如此，不是本 commit 造成。`-p` 的 plan 模式能寫計畫檔走的是閘門的 `own_file`，與 D-135 無關。
+- 處理（測試面）：這個案例改成互動（PTY）端到端：acceptEdits、allow `Write`、隔離 HOME、預設目錄；本會話的檔不出現詢問，別的會話的檔與硬連結要出現詢問。改法 2（寫入預設目錄免詢問）由此涵蓋。
+- 產品面不改。`-p` 的 acceptEdits／default 要不要也豁免計畫檔，由你裁決。
+- `s1`／`s2` 的單元測試仍等你裁決（建議：刪掉這兩個計畫檔斷言，由上述端到端涵蓋；scratchpad 與 `.git/hooks/p` 保留）。
