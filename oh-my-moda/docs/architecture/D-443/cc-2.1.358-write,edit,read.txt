@@ -1,0 +1,96 @@
+##### write yes
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 1. Yes
+   Shift+Tab 後=['  ⎿ \xa0Wrote 1 line to new.txt', '      1 x', '● ANSWER', '✻ Crunched for 1s · done 3:28 AM', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle)']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['File created successfully at: /tmp/c/write-yes/w/new.txt (file state is current in your context — no need to R']
+   new.txt=True f.txt='old\n' bashran=False
+##### write mid
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+   Shift+Tab 後=['  ⎿ \xa0Wrote 1 line to new.txt', '      1 x', '● ANSWER', '✻ Cooked for 1s · done 3:28 AM', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle)']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['File created successfully at: /tmp/c/write-mid/w/new.txt (file state is current in your context — no need to R']
+   new.txt=True f.txt='old\n' bashran=False
+##### write no
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=['  ⎿ \xa0Wrote 1 line to new.txt', '      1 x', '● ANSWER', '✻ Brewed for 0s · done 3:28 AM', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle)']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['File created successfully at: /tmp/c/write-no/w/new.txt (file state is current in your context — no need to Re']
+   new.txt=True f.txt='old\n' bashran=False
+##### write notype
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=['  ⎿ \xa0Wrote 1 line to new.txt', '      1 x', '● ANSWER', '✻ Sautéed for 1s · done 3:28 AM', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle)']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['File created successfully at: /tmp/c/write-notype/w/new.txt (file state is current in your context — no need t']
+   new.txt=True f.txt='old\n' bashran=False
+##### edit yes
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 1. Yes
+   Shift+Tab 後=['  ⎿ \xa0Added 1 line, removed 1 line', '      1 -old', '      1 +new', '✽ Gallivanting… (2s · ↓ 1 tokens)', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['The file /tmp/c/edit-yes/w/f.txt has been updated successfully.']
+   new.txt=False f.txt='new\n' bashran=False
+##### edit mid
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+   Shift+Tab 後=['  ⎿ \xa0Added 1 line, removed 1 line', '      1 -old', '      1 +new', '✢ Transmogrifying… (1s · ↓ 1 tokens)', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['The file /tmp/c/edit-mid/w/f.txt has been updated successfully.']
+   new.txt=False f.txt='new\n' bashran=False
+##### edit no
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=['  ⎿ \xa0Added 1 line, removed 1 line', '      1 -old', '      1 +new', '✻ Transfiguring… (1s · ↓ 1 tokens)', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['The file /tmp/c/edit-no/w/f.txt has been updated successfully.']
+   new.txt=False f.txt='new\n' bashran=False
+##### edit notype
+   選項=['❯ 1. Yes', '2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=['  ⎿ \xa0Added 1 line, removed 1 line', '      1 -old', '      1 +new', '✶ Swirling… (2s · ↓ 1 tokens)', '❯', '  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt']
+   頁尾=['⏵⏵ accept edits on (shift+tab to cycle)']
+   還在詢問=False
+   送模型=['The file /tmp/c/edit-notype/w/f.txt has been updated successfully.']
+   new.txt=False f.txt='new\n' bashran=False
+##### read yes
+   選項=['❯ 1. Yes', '2. Yes, allow reading from /tmp/c/read-yes/outside during this session', '3. No']
+   按前游標=❯ 1. Yes
+   Shift+Tab 後=['❯ GOCALL', '  Read 1 file', '● ANSWER', '✻ Brewed for 0s · done 3:28 AM', '❯', '  ⏸ manual mode on · ? for shortcuts']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['1\tOUTSIDE\n2\t']
+   new.txt=False f.txt='old\n' bashran=False
+##### read mid
+   選項=['❯ 1. Yes', '2. Yes, allow reading from /tmp/c/read-mid/outside during this session', '3. No']
+   按前游標=❯ 2. Yes, allow reading from /tmp/c/read-mid/outside during this session
+   Shift+Tab 後=['❯ GOCALL', '  Read 1 file', '● ANSWER', '✻ Sautéed for 0s · done 3:29 AM', '❯', '  ⏸ manual mode on · ? for shortcuts']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['1\tOUTSIDE\n2\t']
+   new.txt=False f.txt='old\n' bashran=False
+##### read no
+   選項=['❯ 1. Yes', '2. Yes, allow reading from /tmp/c/read-no/outside during this session', '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=['❯ GOCALL', '  Read 1 file', '● ANSWER', '✻ Cogitated for 0s · done 3:29 AM', '❯', '  ⏸ manual mode on · ? for shortcuts']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['1\tOUTSIDE\n2\t']
+   new.txt=False f.txt='old\n' bashran=False
+##### read notype
+   選項=['❯ 1. Yes', '2. Yes, allow reading from /tmp/c/read-notype/outside during this session', '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=['❯ GOCALL', '  Read 1 file', '● ANSWER', '✻ Sautéed for 1s · done 3:29 AM', '❯', '  ⏸ manual mode on · ? for shortcuts']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['1\tOUTSIDE\n2\t']
+   new.txt=False f.txt='old\n' bashran=False

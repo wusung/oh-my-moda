@@ -63,3 +63,11 @@
 
 - 把 `--safe-mode` 移出迴圈，另寫：`has_skill_tool(0)` 為真，且 `listing(0).is_none()`。其他三項不動，**「沒有清單」的斷言一定要保留**。
 - 放行腳本這一輪已確定要重跑：請停掉你自己啟動的 D-372 背景工作，修正後另加 commit，再執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d372/run.sh > /tmp/lead-fix2/372.out 2>&1`（`run_in_background: true`）。
+
+### swe-20262792：放行結果
+
+PR #1141 https://github.com/wusung/oh-my-moda/pull/1141
+
+### lead 稽核（2027-01-01）
+
+**Done：** PR #1141 已開（MERGEABLE、檢查無失敗），後續由 PR 審查與合併追蹤。

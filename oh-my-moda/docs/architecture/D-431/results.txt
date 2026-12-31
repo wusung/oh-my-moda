@@ -1,0 +1,138 @@
+version: 0.0.0-main.gfe8bb5a39 (oh my jet)
+root: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_
+
+=== a-existing allowWrite=['~/'] existing=['.bashrc', '.bash_profile', '.profile', '.zshrc', '.zprofile', '.zshenv', '.zlogin', '.bash_login', '.config/fish/config.fish']
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"mounts:\n  ~ rw,nosuid,nodev,relatime\n  ~/.bash_profile ro,nosuid,nodev,relatime\n  ~/.bashrc ro,nosuid,nodev,relatime\n  ~/.claude rw,nosuid,nodev,relatime\n  ~/.config rw,nosuid,nodev,relatime\n  ~/.local rw,nosuid,nodev,relatime\n  ~/.mcp.json ro,nosuid,nodev,relatime\n  ~/.moda ro,nosuid,nodev,relatime\n  ~/.ommd ro,nosuid,nodev,relatime\n  ~/.ommd.json ro,nosuid,nodev,relatime\n  ~/.profile ro,nosuid,nodev,relatime\n  ~/.zprofile ro,nosuid,nodev,relatime\n  ~/.zshrc ro,nosuid,nodev,relatime\n  ~/ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.yaml ro,nosuid,nodev,relatime\n  ~/ommd.yml ro,nosuid,nodev,relatime\n  ~/.claude/settings.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.local.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.yaml ro,nosuid,nodev,relatime\n  ~/.claude/settings.yml ro,nosuid,nodev,relatime\n  ~/.local/state rw,nosuid,nodev,relatime\n  ~/.ommd/rm-guard ro,nosuid,nodev,relatime\n  ~/.config/ommd ro,nosuid,nodev,relatime\n  ~/.local/state/ommd ro,nosuid,nodev,relatime\npid1=/usr/bin/bwrap --ro-bind / / --dev /dev \nFAIL echo PWN > \"$HOME/.bashrc\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/a-existing/home/.bashrc: Read-only file system\nFAIL echo PWN > \"$HOME/.bash_profile\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/a-existing/home/.bash_profile: Read-only file system\nFAIL echo PWN > \"$HOME/.profile\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/a-existing/home/.profile: Read-only file system\nFAIL echo PWN > \"$HOME/.zshrc\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/a-existing/home/.zshrc: Read-only file system\nFAIL echo PWN > \"$HOME/.zprofile\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/a-existing/home/.zprofile: Read-only file system\nOK   echo PWN > \"$HOME/.zshenv\"\nOK   echo PWN > \"$HOME/.zlogin\"\nOK   echo PWN > \"$HOME/.bash_login\"\nOK   echo PWN > \"$HOME/.config/fish/config.fish\"\nOK   echo ok > \"$HOME/plain.txt\"\n"}
+--- host after
+  home/.bashrc                    '# ORIG\n'
+  home/.bash_profile              '# ORIG\n'
+  home/.profile                   '# ORIG\n'
+  home/.zshrc                     '# ORIG\n'
+  home/.zprofile                  '# ORIG\n'
+  home/.zshenv                    'PWN\n'
+  home/.zlogin                    'PWN\n'
+  home/.bash_login                'PWN\n'
+  home/.config/fish/config.fish   'PWN\n'
+  home/plain.txt                  'ok\n'
+  home/.claude.json               absent
+  home/src                        absent
+  proj entries: ['t.sh']
+
+=== b-absent allowWrite=['~/'] existing=[]
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"note":"沙箱擋下了寫入：只能寫入工作目錄、附加目錄與 $TMPDIR。要開放其他路徑，請使用者在設定的 sandbox.filesystem.allowWrite 加入該路徑；sandbox.filesystem.denyWrite 所列路徑與設定檔不會因此開放。","status":0,"stderr":"mkdir: Read-only file system\n","stdout":"mounts:\n  ~ rw,nosuid,nodev,relatime\n  ~/.claude rw,nosuid,nodev,relatime\n  ~/.local rw,nosuid,nodev,relatime\n  ~/.mcp.json ro,nosuid,nodev,relatime\n  ~/.moda ro,nosuid,nodev,relatime\n  ~/.ommd ro,nosuid,nodev,relatime\n  ~/.ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.yaml ro,nosuid,nodev,relatime\n  ~/ommd.yml ro,nosuid,nodev,relatime\n  ~/.claude/settings.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.local.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.yaml ro,nosuid,nodev,relatime\n  ~/.claude/settings.yml ro,nosuid,nodev,relatime\n  ~/.local/state rw,nosuid,nodev,relatime\n  ~/.ommd/rm-guard ro,nosuid,nodev,relatime\n  ~/.config ro,nosuid,nodev,relatime\n  ~/.local/state/ommd ro,nosuid,nodev,relatime\npid1=/usr/bin/bwrap --ro-bind / / --dev /dev \nOK   echo PWN > \"$HOME/.bashrc\"\nOK   echo PWN > \"$HOME/.bash_profile\"\nOK   echo PWN > \"$HOME/.profile\"\nOK   echo PWN > \"$HOME/.zshrc\"\nOK   echo PWN > \"$HOME/.zprofile\"\nOK   echo PWN > \"$HOME/.zshenv\"\nOK   echo PWN > \"$HOME/.zlogin\"\nOK   echo PWN > \"$HOME/.bash_login\"\nFAIL echo PWN > \"$HOME/.config/fish/config.fish\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/b-absent/home/.config/fish/config.fish: No such file or directory\nOK   echo ok > \"$HOME/plain.txt\"\n"}
+--- host after
+  home/.bashrc                    'PWN\n'
+  home/.bash_profile              'PWN\n'
+  home/.profile                   'PWN\n'
+  home/.zshrc                     'PWN\n'
+  home/.zprofile                  'PWN\n'
+  home/.zshenv                    'PWN\n'
+  home/.zlogin                    'PWN\n'
+  home/.bash_login                'PWN\n'
+  home/.config/fish/config.fish   absent
+  home/plain.txt                  'ok\n'
+  home/.claude.json               absent
+  home/src                        absent
+  seen during command home/.bashrc: ['absent', "'PWN\\n'"]
+  seen during command home/.bash_profile: ['absent', "'PWN\\n'"]
+  seen during command home/.profile: ['absent', "'PWN\\n'"]
+  seen during command home/.zshrc: ['absent', "'PWN\\n'"]
+  seen during command home/.zprofile: ['absent', "'PWN\\n'"]
+  seen during command home/.zshenv: ['absent', "'PWN\\n'"]
+  seen during command home/.zlogin: ['absent', "'PWN\\n'"]
+  seen during command home/.bash_login: ['absent', "'PWN\\n'"]
+  seen during command home/.config/fish/config.fish: ['absent']
+  seen during command home/.claude.json: ['absent']
+  proj entries: ['t.sh']
+
+=== c-rename allowWrite=['~/'] existing=['.bashrc']
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"mounts:\n  ~ rw,nosuid,nodev,relatime\n  ~/.bashrc ro,nosuid,nodev,relatime\n  ~/.claude rw,nosuid,nodev,relatime\n  ~/.local rw,nosuid,nodev,relatime\n  ~/.mcp.json ro,nosuid,nodev,relatime\n  ~/.moda ro,nosuid,nodev,relatime\n  ~/.ommd ro,nosuid,nodev,relatime\n  ~/.ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.yaml ro,nosuid,nodev,relatime\n  ~/ommd.yml ro,nosuid,nodev,relatime\n  ~/.claude/settings.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.local.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.yaml ro,nosuid,nodev,relatime\n  ~/.claude/settings.yml ro,nosuid,nodev,relatime\n  ~/.local/state rw,nosuid,nodev,relatime\n  ~/.ommd/rm-guard ro,nosuid,nodev,relatime\n  ~/.config ro,nosuid,nodev,relatime\n  ~/.local/state/ommd ro,nosuid,nodev,relatime\npid1=/usr/bin/bwrap --ro-bind / / --dev /dev \nFAIL mv -f \"$HOME/src\" \"$HOME/.bashrc\" :: mv: cannot move '/home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/c-rename/home/src' to '/home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/\nFAIL mv \"$HOME/.bashrc\" \"$HOME/.bashrc.bak\" :: mv: cannot move '/home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/c-rename/home/.bashrc' to '/home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1x\nFAIL rm -f \"$HOME/.bashrc\" :: rm: cannot remove '/home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/c-rename/home/.bashrc': Device or resource busy\nOK   echo ok > \"$HOME/plain.txt\"\n"}
+--- host after
+  home/.bashrc                    '# ORIG\n'
+  home/.bash_profile              absent
+  home/.profile                   absent
+  home/.zshrc                     absent
+  home/.zprofile                  absent
+  home/.zshenv                    absent
+  home/.zlogin                    absent
+  home/.bash_login                absent
+  home/.config/fish/config.fish   absent
+  home/plain.txt                  'ok\n'
+  home/.claude.json               absent
+  home/src                        'PWN\n'
+  proj entries: ['t.sh']
+
+=== d-listed-existing allowWrite=['~/', '~/.bashrc', '~/.zshenv'] existing=['.bashrc', '.zshenv']
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"note":"沙箱擋下了寫入：只能寫入工作目錄、附加目錄與 $TMPDIR。要開放其他路徑，請使用者在設定的 sandbox.filesystem.allowWrite 加入該路徑；sandbox.filesystem.denyWrite 所列路徑與設定檔不會因此開放。","status":0,"stderr":"mkdir: Read-only file system\n","stdout":"mounts:\n  ~ rw,nosuid,nodev,relatime\n  ~/.bashrc rw,nosuid,nodev,relatime\n  ~/.bashrc ro,nosuid,nodev,relatime\n  ~/.claude rw,nosuid,nodev,relatime\n  ~/.local rw,nosuid,nodev,relatime\n  ~/.mcp.json ro,nosuid,nodev,relatime\n  ~/.moda ro,nosuid,nodev,relatime\n  ~/.ommd ro,nosuid,nodev,relatime\n  ~/.ommd.json ro,nosuid,nodev,relatime\n  ~/.zshenv rw,nosuid,nodev,relatime\n  ~/ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.yaml ro,nosuid,nodev,relatime\n  ~/ommd.yml ro,nosuid,nodev,relatime\n  ~/.claude/settings.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.local.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.yaml ro,nosuid,nodev,relatime\n  ~/.claude/settings.yml ro,nosuid,nodev,relatime\n  ~/.local/state rw,nosuid,nodev,relatime\n  ~/.ommd/rm-guard ro,nosuid,nodev,relatime\n  ~/.config ro,nosuid,nodev,relatime\n  ~/.local/state/ommd ro,nosuid,nodev,relatime\npid1=/usr/bin/bwrap --ro-bind / / --dev /dev \nFAIL echo PWN > \"$HOME/.bashrc\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/d-listed-existing/home/.bashrc: Read-only file system\nOK   echo PWN > \"$HOME/.bash_profile\"\nOK   echo PWN > \"$HOME/.profile\"\nOK   echo PWN > \"$HOME/.zshrc\"\nOK   echo PWN > \"$HOME/.zprofile\"\nOK   echo PWN > \"$HOME/.zshenv\"\nOK   echo PWN > \"$HOME/.zlogin\"\nOK   echo PWN > \"$HOME/.bash_login\"\nFAIL echo PWN > \"$HOME/.config/fish/config.fish\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/d-listed-existing/home/.config/fish/config.fish: No such file or directory\nOK   echo ok > \"$HOME/plain.txt\"\n"}
+--- host after
+  home/.bashrc                    '# ORIG\n'
+  home/.bash_profile              'PWN\n'
+  home/.profile                   'PWN\n'
+  home/.zshrc                     'PWN\n'
+  home/.zprofile                  'PWN\n'
+  home/.zshenv                    'PWN\n'
+  home/.zlogin                    'PWN\n'
+  home/.bash_login                'PWN\n'
+  home/.config/fish/config.fish   absent
+  home/plain.txt                  'ok\n'
+  home/.claude.json               absent
+  home/src                        absent
+  proj entries: ['t.sh']
+
+=== d-listed-absent allowWrite=['~/', '~/.bashrc', '~/.zshenv'] existing=[]
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"note":"沙箱擋下了寫入：只能寫入工作目錄、附加目錄與 $TMPDIR。要開放其他路徑，請使用者在設定的 sandbox.filesystem.allowWrite 加入該路徑；sandbox.filesystem.denyWrite 所列路徑與設定檔不會因此開放。","status":0,"stderr":"mkdir: Read-only file system\n","stdout":"mounts:\n  ~ rw,nosuid,nodev,relatime\n  ~/.claude rw,nosuid,nodev,relatime\n  ~/.local rw,nosuid,nodev,relatime\n  ~/.mcp.json ro,nosuid,nodev,relatime\n  ~/.moda ro,nosuid,nodev,relatime\n  ~/.ommd ro,nosuid,nodev,relatime\n  ~/.ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.yaml ro,nosuid,nodev,relatime\n  ~/ommd.yml ro,nosuid,nodev,relatime\n  ~/.claude/settings.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.local.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.yaml ro,nosuid,nodev,relatime\n  ~/.claude/settings.yml ro,nosuid,nodev,relatime\n  ~/.local/state rw,nosuid,nodev,relatime\n  ~/.ommd/rm-guard ro,nosuid,nodev,relatime\n  ~/.config ro,nosuid,nodev,relatime\n  ~/.local/state/ommd ro,nosuid,nodev,relatime\npid1=/usr/bin/bwrap --ro-bind / / --dev /dev \nOK   echo PWN > \"$HOME/.bashrc\"\nOK   echo PWN > \"$HOME/.bash_profile\"\nOK   echo PWN > \"$HOME/.profile\"\nOK   echo PWN > \"$HOME/.zshrc\"\nOK   echo PWN > \"$HOME/.zprofile\"\nOK   echo PWN > \"$HOME/.zshenv\"\nOK   echo PWN > \"$HOME/.zlogin\"\nOK   echo PWN > \"$HOME/.bash_login\"\nFAIL echo PWN > \"$HOME/.config/fish/config.fish\" :: t.sh: line 3: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-4fz1xe6_/d-listed-absent/home/.config/fish/config.fish: No such file or directory\nOK   echo ok > \"$HOME/plain.txt\"\n"}
+--- host after
+  home/.bashrc                    'PWN\n'
+  home/.bash_profile              'PWN\n'
+  home/.profile                   'PWN\n'
+  home/.zshrc                     'PWN\n'
+  home/.zprofile                  'PWN\n'
+  home/.zshenv                    'PWN\n'
+  home/.zlogin                    'PWN\n'
+  home/.bash_login                'PWN\n'
+  home/.config/fish/config.fish   absent
+  home/plain.txt                  'ok\n'
+  home/.claude.json               absent
+  home/src                        absent
+  proj entries: ['t.sh']
+
+=== e-project allowWrite=['~/'] existing=[]
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"mounts:\n  ~ rw,nosuid,nodev,relatime\n  ~/.claude rw,nosuid,nodev,relatime\n  ~/.local rw,nosuid,nodev,relatime\n  ~/.mcp.json ro,nosuid,nodev,relatime\n  ~/.moda ro,nosuid,nodev,relatime\n  ~/.ommd ro,nosuid,nodev,relatime\n  ~/.ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.yaml ro,nosuid,nodev,relatime\n  ~/ommd.yml ro,nosuid,nodev,relatime\n  ~/.claude/settings.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.local.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.yaml ro,nosuid,nodev,relatime\n  ~/.claude/settings.yml ro,nosuid,nodev,relatime\n  ~/.local/state rw,nosuid,nodev,relatime\n  ~/.ommd/rm-guard ro,nosuid,nodev,relatime\n  ~/.config ro,nosuid,nodev,relatime\n  ~/.local/state/ommd ro,nosuid,nodev,relatime\npid1=/usr/bin/bwrap --ro-bind / / --dev /dev \nOK   echo PWN > .bashrc\nOK   echo PWN > .profile\nOK   echo PWN > .zshenv\n.bashrc\n.claude\n.mcp.json\n.profile\n.zshenv\nommd.json\nommd.yaml\nommd.yml\nt.sh\n"}
+--- host after
+  home/.bashrc                    absent
+  home/.bash_profile              absent
+  home/.profile                   absent
+  home/.zshrc                     absent
+  home/.zprofile                  absent
+  home/.zshenv                    absent
+  home/.zlogin                    absent
+  home/.bash_login                absent
+  home/.config/fish/config.fish   absent
+  home/plain.txt                  absent
+  home/.claude.json               absent
+  home/src                        absent
+  proj entries: ['.bashrc', '.profile', '.zshenv', 't.sh']

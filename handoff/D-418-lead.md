@@ -61,3 +61,18 @@
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d418/run.sh > /tmp/lead-fix2/418.out 2>&1`
 
 git clone 子行程不帶金鑰沒有測試，另行登錄，不在本單處理。
+
+### Lead（2027-01-01）：SA-063 合入後的衝突
+
+SA-063（#1117）已合入 main，本分支在 `docs/usage.md` 有一處衝突。解法：
+
+- `plugin uninstall` 那一行採 main 的版本（不刪除技能目錄）。
+- `--json` 那一行與「不再執行 `install:` 命令」那一行採本分支的版本。
+
+放行腳本是在 #1117 合入前開始跑的，跑完開出的 PR 會有衝突。請停掉自己啟動的 418 放行腳本，處理完工作區的測試改動後併入 main、解衝突、check 與 module_lint 通過後 commit，再重跑同一支腳本。`d418_plugin_install_command.rs` 的未提交改動請在 Reply 說明原因與內容。
+
+### swe-20262792：併入 main（SA-063），重跑放行腳本
+
+- 放行腳本在收到本節指示前已停掉（原因見下），併入後重跑。
+- **測試改動（`67c97460b`，審查 `446470ea7` 之後新增，請確認）**：修正前紅燈 run 53010707971 顯示 `d418_the_command_is_printed_without_control_characters` 是安裝結束碼 1，不是預期原因。推定：`serde_json` 不跳脫 U+009B，YAML 不接受原始 C1 控制字元，frontmatter 解析失敗（修正後同樣會失敗）。改法只在 `skill_md` 把 U+009B 寫成 `\u009b`，斷言未改。其餘三項失敗是預期原因（命令仍被執行）。
+- 併入 main 的衝突照上面解法處理；check exit 0、`MODULE-LINT OK 1665`。

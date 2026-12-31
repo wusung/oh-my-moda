@@ -56,3 +56,7 @@ triage 若重現出其他入口也有問題，lead 會在本單追加。
 - 判斷方式與 `model_allowed` 一致，未開 `enforceAvailableModels` 的語意保留，五組對照都只差一個條件。
 - 放行：背景執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d409/run.sh > /tmp/lead-fix2/409.out 2>&1`。它已包含 `d409_`，請停掉你另外啟動的修正後測試，節省 GitHub 額度；修正前的那次保留，結果寫進本單。
 - 暫時的 `D-409-red` worktree 與分支是你建立的，修正前的結果取得後請自行移除。
+
+### swe-20262792：修正前結果
+
+`05126f446`：5 項中 4 項失敗、1 項通過（完整名稱封鎖的對照），run https://github.com/wusung/oh-my-moda/actions/runs/53011001383 。暫時的 `D-409-red` worktree 與分支已移除。

@@ -1,0 +1,51 @@
+{
+ "model": "nim/nemotron-3.5-super-120b",
+ "requests": 5,
+ "rows": [
+  {
+   "case": "messages_user_red",
+   "path": "/v1/messages",
+   "status": 503,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.ServiceUnavailableError: ServiceUnavailableError: Nvidia_nimException - content safety screening is temporarily unavailable\\n\\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_user_blue",
+   "path": "/v1/messages",
+   "status": 503,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.ServiceUnavailableError: ServiceUnavailableError: Nvidia_nimException - content safety screening is temporarily unavailable\\n\\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_tool_result_blue",
+   "path": "/v1/messages",
+   "status": 503,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.ServiceUnavailableError: ServiceUnavailableError: Nvidia_nimException - content safety screening is temporarily unavailable\\n\\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "chat_user_red",
+   "path": "/v1/chat/completions",
+   "status": 503,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"error\":{\"message\":\"litellm.ServiceUnavailableError: ServiceUnavailableError: Nvidia_nimException - content safety screening is temporarily unavailable\\n\\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with the error above. No fallback was attempted.\",\"type\":\"internal_server_error\",\"param\":null,\"code\":\"503\"}}"
+  },
+  {
+   "case": "messages_no_image",
+   "path": "/v1/messages",
+   "status": 200,
+   "expected": null,
+   "answer": "Unknown",
+   "correct": false,
+   "error": null
+  }
+ ]
+}

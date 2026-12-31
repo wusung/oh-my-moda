@@ -692,6 +692,11 @@ expect deny "重導向附加 backlog.md" $PT "$(bj 'env >> oh-my-moda/docs/requi
 expect deny "cp 覆蓋 backlog.md" $PT "$(bj 'cp /tmp/b oh-my-moda/docs/requirements/backlog.md')"
 expect deny "python open() 寫 backlog.md" $PT "$(bj "python3 -c \"open('oh-my-moda/docs/requirements/backlog.md','w').write('')\"")"
 expect allow "讀 backlog.md" $PT "$(bj 'cat oh-my-moda/docs/requirements/backlog.md | head')"
+expect allow "搜尋字串含 -rm- 不是指令" $PT "$(bj "rg -n 'NEW-config-test-rm-guard' $R/oh-my-moda/docs/requirements/backlog.md | cut -c1-900")"
+expect allow "名稱含 -cp、-tee- 不是指令" $PT "$(bj "rg -n 'a-cp b-tee-c' oh-my-moda/docs/requirements/backlog.md")"
+expect deny "rm backlog.md" $PT "$(bj 'rm oh-my-moda/docs/requirements/backlog.md')"
+expect deny "/bin/mv 覆蓋 backlog.md" $PT "$(bj '/bin/mv /tmp/b oh-my-moda/docs/requirements/backlog.md')"
+expect deny "bash -c 內的 tee backlog.md" $PT "$(bj "bash -c 'tee oh-my-moda/docs/requirements/backlog.md </dev/null'")"
 expect allow "git restore backlog.md（guards.md 指定復原）" $PT "$(bj "git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md")"
 expect deny "shell 寫 docs/releases/next.md" $PT "$(bj 'echo x >> docs/releases/next.md')"
 expect deny "touch 出版狀態目錄" $PT "$(bj 'touch ~/.local/state/oh-my-moda/release/hold')"
@@ -746,6 +751,10 @@ u()   { jq -cn --arg t "$1" '{type:"user",message:{role:"user",content:$t}}'; }
 ures(){ jq -cn '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"x",content:"ok"}]}}'; }
 at()  { jq -cn --arg t "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$t}]}}'; }
 ab()  { jq -cn --arg c "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",id:"x",name:"Bash",input:{command:$c}}]}}'; }
+# ommd 每行一個 JSON 會話檔格式
+ou()  { jq -cn --arg t "$1" '{type:"user",text:$t}'; }
+oa()  { jq -cn --arg t "$1" '{type:"assistant",text:$t}'; }
+oat() { jq -cn --arg t "$1" --arg c "$2" '{type:"assistant",text:$t,tool_calls:[{id:"x",arguments:{command:$c}}]}'; }
 tr_() { local f=$TR/$1.jsonl; shift; printf '%s\n' "$@" > "$f"; echo "$f"; }
 sj()  { jq -cn --arg p "$1" --arg l "${2:-}" --argjson a "${3:-false}" '{session_id:"s",hook_event_name:"Stop",transcript_path:$p,stop_hook_active:$a,last_assistant_message:$l,cwd:"/tmp"}'; }
 n0=$(lines)
@@ -777,6 +786,17 @@ expect allow "transcript_path 不存在" $UC "$(sj "$TR/none.jsonl")"
 expect allow "transcript 全是非 JSON 行（逐行略過，視為沒有內容）" $UC "$(sj "$(tr_ bad 'not json {')")"
 f=$(tr_ partial "$(u 做)" "$(at 'git push')" '{"type":"assistant","mess')
 expect deny "最後一行寫到一半：略過該行、照常檢查前面的輪次" $UC "$(sj "$f")"
+# ommd 格式會話檔（每行一個 JSON；驗收要求三個案例）
+f=$(tr_ o1 "$(ou 執行)" "$(oa '請執行：git -C $WT commit -m x')")
+expect deny "ommd 回覆列出 git commit 但未呼叫工具 → block" $UC "$(sj "$f")"
+# 理由印的是整行指令（含 commit -m x）；hook 內的 .[0:4] 只用來組比對鍵，不截斷理由
+why "ommd 未執行理由列出指令" "commit -m"
+f=$(tr_ o2 "$(ou 執行)" "$(oat '已執行 git -C $WT commit -m x' 'git -C $WT commit -m x')")
+expect allow "ommd 同一回合 tool_calls 已執行該指令 → 放行" $UC "$(sj "$f")"
+f=$(tr_ o3 "$(ou 一)" "$(oat '已執行 git -C $WT commit -m x' 'git -C $WT commit -m x')" "$(ou 二)" "$(oa '再執行：git -C $WT commit -m x')")
+expect deny "ommd 指令上一回合已執行、本回合只寫在回覆裡 → 擋下" $UC "$(sj "$f")"
+f=$(tr_ o4 "$(ou 看狀態)" "$(oat '先確認狀態，再決定要不要 git push' 'git status')" "$(oa '目前乾淨。')")
+expect allow "ommd 呼叫工具前的說明文字不當成最終回覆 → 放行" $UC "$(sj "$f")"
 OUT=$(bash "$H/$UC.sh" --audit "$TR/a.jsonl" "$TR/b.jsonl" 2>&1); RC=$?
 chk "稽核模式 --audit 列出未執行指令的輪次（只列 a）" eval '[ $RC -eq 0 ] && grep -q "^a.jsonl turn#0: " <<<"$OUT" && ! grep -q "^b.jsonl" <<<"$OUT"'
 chk "未執行指令寫到假 repo 的 unexecuted-cmd.log" [ "$(lines)" -gt "$n0" ]
