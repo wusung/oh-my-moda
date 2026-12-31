@@ -388,16 +388,44 @@ fn render_list(report: &ContextReport, all: bool, width: usize) -> String {
     }
     let _ = writeln!(out, "  最佳化建議：");
     for item in &report.top_items {
-        let _ = writeln!(out, "  • {}: {} tokens", item.name, item.tokens);
+        list_item(&mut out, "  • ", &item.name, item.tokens, width);
         push_wrapped(&mut out, &format!("→ {}", item.suggestion), "    ", width);
     }
     if all {
         let _ = writeln!(out, "  /context all — 逐項明細：");
         for item in &report.all_items {
-            let _ = writeln!(out, "    {}: {} tokens", item.name, item.tokens);
+            list_item(&mut out, "    ", &item.name, item.tokens, width);
         }
     }
     out
+}
+
+/// 列表模式的一項：放得下就是一行；否則名稱換行（續行縮排 4），`N tokens` 接在末行或整段另起一行（D-374）。
+/// `prefix` 的顯示寬度為 4。
+fn list_item(out: &mut String, prefix: &str, name: &str, tokens: u64, width: usize) {
+    const INDENT: &str = "    ";
+    let count = format!("{tokens} tokens");
+    let line = format!("{prefix}{name}: {count}");
+    if console::measure_text_width(&line) <= width {
+        let _ = writeln!(out, "{line}");
+        return;
+    }
+    let mut wrapped = String::new();
+    push_wrapped(&mut wrapped, &format!("{name}:"), INDENT, width);
+    let mut lines: Vec<String> = wrapped.lines().map(str::to_string).collect();
+    if let Some(first) = lines.first_mut() {
+        first.replace_range(..INDENT.len(), prefix);
+    }
+    match lines.last_mut() {
+        Some(last) if console::measure_text_width(last) + 1 + console::measure_text_width(&count) <= width => {
+            last.push(' ');
+            last.push_str(&count);
+        }
+        _ => lines.push(format!("{INDENT}{count}")),
+    }
+    for line in lines {
+        let _ = writeln!(out, "{line}");
+    }
 }
 
 /// 依顯示寬度（CJK 算 2 欄、ANSI 不計）換行附加 `text`，每行前綴 `indent`，

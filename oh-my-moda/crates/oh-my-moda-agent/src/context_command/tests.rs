@@ -491,3 +491,61 @@ fn render_grid_long_suggestion_wrapped_no_ellipsis() {
     }
     assert_eq!(joined, suggestion, "完整建議應被保留：{joined} vs {suggestion}");
 }
+
+/// 明細與建議項目都換成指定名稱。
+fn named_report(name: &str) -> ContextReport {
+    let mut report = make_report(7_000);
+    report.top_items[0].name = name.to_string();
+    report.all_items = vec![AllItem { name: name.to_string(), tokens: 12_345, category: "memory" }];
+    report
+}
+
+fn assert_fits(out: &str, width: usize) {
+    for line in out.lines() {
+        assert!(console::measure_text_width(line) <= width, "超過 {width} 欄：{line}");
+    }
+}
+
+/// 逐項明細各行去掉縮排後接起來。
+fn detail_text(out: &str) -> String {
+    let detail = out.split("逐項明細：\n").nth(1).unwrap();
+    detail.lines().map(str::trim_start).collect()
+}
+
+#[test]
+fn d374_long_path_wraps_without_losing_text() {
+    let path = format!("/home/user/{}/AGENTS.md", "very-long-directory/".repeat(6));
+    let out = render_list(&named_report(&format!("project AGENTS.md: {path}")), true, 60);
+    assert_fits(&out, 60);
+    let detail = detail_text(&out);
+    assert!(detail.contains(&path) && detail.contains("12345 tokens"), "{out}");
+    let short = render_list(&named_report("AGENTS.md: /a"), true, 60);
+    assert!(short.contains("\n    AGENTS.md: /a: 12345 tokens\n"), "{short}");
+}
+
+#[test]
+fn d374_long_cjk_path_wraps_in_list_mode() {
+    let name = format!("/home/user/{}說明.md", "很長的目錄名稱/".repeat(8));
+    let out = render_context(&named_report(&name), true, 60);
+    assert_fits(&out, 60);
+    assert!(detail_text(&out).contains(&name), "{out}");
+    assert_fits(&render_context(&named_report(&name), true, 80), 62);
+}
+
+#[test]
+fn d374_token_count_is_never_split() {
+    // 名稱剛好佔滿一行時，數字整段另起一行。
+    for len in 40..=120 {
+        let out = render_list(&named_report(&"n".repeat(len)), true, 60);
+        assert_fits(&out, 60);
+        assert!(out.contains("12345 tokens"), "{len}：{out}");
+    }
+}
+
+#[test]
+fn d374_long_top_item_wraps() {
+    let out = render_list(&named_report(&"t".repeat(90)), false, 60);
+    assert_fits(&out, 60);
+    let short = render_list(&named_report("短名稱"), false, 60);
+    assert!(short.contains("\n  • 短名稱: 7000 tokens\n"), "{short}");
+}
