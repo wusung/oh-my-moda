@@ -14,7 +14,6 @@ use oh_my_moda_agent::tool::bash::tasks::detach_main;
 use oh_my_moda_agent::tool::mcp::SUBSCRIPTIONS;
 use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_agent::Agent;
-use std::io::Write;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -46,8 +45,7 @@ impl Current {
 /// 更新終端標題。
 fn show_title(name: &str) {
     if oh_my_moda_cli::render::interactive() {
-        print!("\x1b]0;{name}\x1b\\");
-        let _ = std::io::stdout().flush();
+        oh_my_moda_cli::terminal_title::set(name);
     }
 }
 

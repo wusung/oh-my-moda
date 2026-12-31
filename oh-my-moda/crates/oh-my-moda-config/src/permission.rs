@@ -247,7 +247,7 @@ fn classify_by_scope(
         _ if !requires_permission => ToolClass::ReadOnly,
         // FR-203-03／PM 2026-12-20：ExitPlanMode 本身即審批 UI，不走寫入權限閘（CC 不跳 y/n）。
         name if is_plan_mode_tool(name) => ToolClass::ReadOnly,
-        "write" | "edit" => scope::classify_file_edit(args, cwd),
+        "write" | "edit" | "NotebookEdit" => scope::classify_file_edit(tool_name, args, cwd),
         "bash" => match args.get("command").and_then(Value::as_str) {
             // D-140：以保留引號資訊的斷詞分類；看不懂的語法不自動放行
             Some(cmd) => match split_words(cmd) {

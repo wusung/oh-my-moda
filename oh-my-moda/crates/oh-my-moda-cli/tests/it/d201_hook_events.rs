@@ -35,7 +35,7 @@ fn every_loaded_source_warns_with_its_path() {
     let project = env.project(&hooks("SessionEnd", 1));
     let local = env.put("work/.claude/settings.local.json", &hooks("Notification", 1));
     let custom = env.put("custom.json", &hooks("SessionStart", 1));
-    let managed = env.put("managed.json", &hooks("PreCompact", 1));
+    let managed = env.put("managed.json", &hooks("PostCompact", 1));
     let check = |args: &[&str], mut want: Vec<String>| {
         let got = print(&env, &[("OMMD_MANAGED_SETTINGS_FILE", &managed)], &[&["--settings", &custom], args].concat());
         want.sort();
@@ -44,7 +44,7 @@ fn every_loaded_source_warns_with_its_path() {
         assert_eq!(got.code, Some(0), "{}", got.stderr);
     };
     let from_user = unsupported(&user, "Setup", 2);
-    let from_managed = unsupported(&managed, "PreCompact", 1);
+    let from_managed = unsupported(&managed, "PostCompact", 1);
     let from_custom = unsupported(&custom, "SessionStart", 1);
     check(&[], vec![
         from_user.clone(),
@@ -124,7 +124,7 @@ fn unknown_names_are_reported_safely() {
 fn supported_or_empty_events_do_not_warn() {
     let env = Env::new();
     let mut settings = json!({"hooks": {"SessionEnd": [], "Typo": [{"matcher": "x", "hooks": []}]}});
-    for event in ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] {
+    for event in ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] {
         settings["hooks"][event] = json!([{"hooks": [{"type": "command", "command": "true"}]}]);
     }
     env.user(&settings);
@@ -219,7 +219,7 @@ fn hooks_command_lists_supported_events() {
         .collect();
     assert_eq!(
         names,
-        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"],
+        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"],
         "{text}"
     );
 }

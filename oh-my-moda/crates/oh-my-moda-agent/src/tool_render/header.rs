@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use oh_my_moda_config::path_rules::normalize::absolute;
 use oh_my_moda_config::permission::resolve::resolve_path;
+use oh_my_moda_config::tool_names::path_key;
 use oh_my_moda_ui::theme::{ColorDepth, Style};
 use serde_json::Value;
 
@@ -72,7 +73,9 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
     let summary = match tool_name {
         "bash" => args.get("command").and_then(Value::as_str).map(first_command_line),
         // `fs` 已移除（D-182），舊會話仍可能含它的呼叫。
-        "write" | "edit" | "read" | "fs" => return str_arg("path").map(|path| shown_path(&path)),
+        "write" | "edit" | "read" | "fs" | "NotebookEdit" => {
+            return str_arg(path_key(tool_name)).map(|path| shown_path(&path))
+        }
         "grep" | "glob" => str_arg("pattern").or_else(|| str_arg("query")),
         "webfetch" => str_arg("url"),
         "Skill" => str_arg("skill"),

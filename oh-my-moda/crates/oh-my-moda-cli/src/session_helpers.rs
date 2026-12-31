@@ -216,8 +216,7 @@ pub(crate) fn apply_session_name(active: Option<Uuid>, name: &str) {
             eprintln!("Warning: could not persist session name for {}: {} (continuing)", id, e);
         }
     }
-    print!("\x1b]0;{}\x1b\\", name);
-    let _ = io::stdout().flush();
+    oh_my_moda_cli::terminal_title::set(name);
 }
 
 /// Interactive picker for bare `--resume` / `/resume`: lists sessions sorted by
