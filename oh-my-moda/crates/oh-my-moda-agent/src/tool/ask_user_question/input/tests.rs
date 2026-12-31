@@ -133,20 +133,11 @@ fn header_not_string() {
 }
 
 #[test]
-fn header_blank() {
+fn header_blank_accepted() {
     let mut args = base();
     args["questions"][0]["header"] = json!("   ");
-    assert_eq!(
-        parse(&args).unwrap_err(),
-        "questions[0].header: must not be blank"
-    );
-}
-
-#[test]
-fn header_blank_has_valid_counterpart() {
-    let mut args = base();
-    args["questions"][0]["header"] = json!("資料庫");
-    assert!(parse(&args).is_ok());
+    let input = parse(&args).unwrap();
+    assert_eq!(input.questions[0].header, "   ");
 }
 
 #[test]
@@ -242,20 +233,37 @@ fn option_description_not_string() {
 }
 
 #[test]
-fn option_description_blank() {
+fn option_description_blank_accepted() {
     let mut args = base();
     args["questions"][0]["options"][0]["description"] = json!("   ");
+    let input = parse(&args).unwrap();
+    assert_eq!(input.questions[0].options[0].description, "   ");
+}
+
+#[test]
+fn multi_select_not_boolean() {
+    let mut args = base();
+    args["questions"][0]["multiSelect"] = json!("yes");
     assert_eq!(
         parse(&args).unwrap_err(),
-        "questions[0].options[0].description: must not be blank"
+        "questions[0].multiSelect: expected boolean"
     );
 }
 
 #[test]
-fn option_description_blank_has_valid_counterpart() {
+fn multi_select_null_is_false() {
     let mut args = base();
-    args["questions"][0]["options"][0]["description"] = json!("d");
-    assert!(parse(&args).is_ok());
+    args["questions"][0]["multiSelect"] = json!(null);
+    let input = parse(&args).unwrap();
+    assert!(!input.questions[0].multi);
+}
+
+#[test]
+fn multi_select_true() {
+    let mut args = base();
+    args["questions"][0]["multiSelect"] = json!(true);
+    let input = parse(&args).unwrap();
+    assert!(input.questions[0].multi);
 }
 
 #[test]

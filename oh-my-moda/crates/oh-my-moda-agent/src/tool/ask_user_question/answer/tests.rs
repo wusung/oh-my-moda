@@ -4,7 +4,6 @@ use oh_my_moda_ui::question_card::{Card, Key, Question};
 use serde_json::json;
 use super::super::answer::text;
 use super::super::input::parse;
-use super::super::input::Input;
 
 fn single() -> (super::super::input::Input, Card) {
     let input = parse(&json!({

@@ -4,10 +4,12 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 /// 已解析並檢查過的輸入。
+#[derive(Debug)]
 pub(super) struct Input {
     pub questions: Vec<Asked>,
 }
 
+#[derive(Debug)]
 pub(super) struct Asked {
     pub question: String,
     pub header: String,
@@ -15,6 +17,7 @@ pub(super) struct Asked {
     pub multi: bool,
 }
 
+#[derive(Debug)]
 pub(super) struct Choice {
     pub label: String,
     pub description: String,
@@ -40,9 +43,6 @@ pub(super) fn parse(args: &Value) -> Result<Input, String> {
         if question.trim().is_empty() {
             return Err(format!("{prefix}.question: must not be blank"));
         }
-        if header.trim().is_empty() {
-            return Err(format!("{prefix}.header: must not be blank"));
-        }
         if !seen_texts.insert(question.clone()) {
             return Err("Question texts must be unique, option labels must be unique within each question".to_string());
         }
@@ -66,9 +66,6 @@ pub(super) fn parse(args: &Value) -> Result<Input, String> {
             if label.trim().is_empty() {
                 return Err(format!("{oprefix}.label: must not be blank"));
             }
-            if description.trim().is_empty() {
-                return Err(format!("{oprefix}.description: must not be blank"));
-            }
             if !seen_labels.insert(label.clone()) {
                 return Err("Question texts must be unique, option labels must be unique within each question".to_string());
             }
@@ -77,7 +74,13 @@ pub(super) fn parse(args: &Value) -> Result<Input, String> {
                 description: description.to_string(),
             });
         }
-        let multi = obj.get("multiSelect").and_then(|v| v.as_bool()).unwrap_or(false);
+        let multi = match obj.get("multiSelect") {
+            Some(v) if !v.is_null() => match v.as_bool() {
+                Some(b) => b,
+                None => return Err(format!("{prefix}.multiSelect: expected boolean")),
+            },
+            _ => false,
+        };
         out.push(Asked { question, header, options: choices, multi });
     }
     Ok(Input { questions: out })
