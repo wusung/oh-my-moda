@@ -68,10 +68,8 @@ pub(super) fn merge_and_validate(
         layer_ref(file_layer.as_ref(), |r| &r.available_models_match),
         &mut policy_warnings,
     );
-    let me = managed_enforce(managed.as_ref());
     let enforce = resolve_enforce(
-        me.is_some(),
-        me,
+        managed_enforce(managed.as_ref()),
         layer_ref(file_layer.as_ref(), |r| &r.enforce_available_models),
         &mut policy_warnings,
     );

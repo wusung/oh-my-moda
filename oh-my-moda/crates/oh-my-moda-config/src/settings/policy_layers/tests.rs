@@ -9,8 +9,8 @@ fn enforce_warnings(warnings: &[String]) -> usize {
 }
 
 #[test]
-fn d168_managed_has_other_key_falls_back_to_file() {
-    // managed 有其他鍵、未設 enforce → 視為 false，讀 file；恰一條忽略警告
+fn d168_managed_with_other_keys_ignores_file() {
+    // managed 有其他鍵、未設 enforce → 視為 false，**不讀 file 層**；恰一條忽略警告
     let (report, base) = load_policy_isolated(
         Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#),
         Some(r#"{"cleanupPeriodDays": 30}"#),
@@ -86,21 +86,46 @@ fn d168_managed_sets_enforce_wins_over_file() {
 
 #[test]
 fn d168_managed_enforce_only_file_list_oq9() {
-    // managed 只設 enforce、清單在 file 層（OQ-9）→ managed 的 enforce 勝出；恰一條警告
+    // managed 只設 enforce、清單在 file 層（OQ-9）→ managed 的 enforce 勝出；file 清單生效、忽略警告 0 條
     let (report, base) = load_policy_isolated(
-        Some(r#"{"availableModels": ["haiku"], "enforceAvailableModels": true}"#),
+        Some(r#"{"availableModels": ["haiku"]}"#),
         Some(r#"{"enforceAvailableModels": true}"#),
     );
     assert!(report.settings.model_policy.enforce);
     assert_eq!(
+        report.settings.model_policy.available.as_deref(),
+        Some(&["haiku".to_string()][..])
+    );
+    assert_eq!(
         enforce_warnings(&report.warnings),
-        1,
+        0,
         "warnings: {:?}",
         report.warnings
     );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn d168_managed_invalid_enforce_is_not_reported_as_unset() {
+    // managed 型別錯誤、file 有 enforce → enforce=false；一條「已由 managed settings 設定，已忽略」、一條「型別錯誤」，沒有「存在但未設」
+    let (report, base) = load_policy_isolated(
+        Some(r#"{"enforceAvailableModels": true}"#),
+        Some(r#"{"enforceAvailableModels": "yes"}"#),
+    );
+    assert!(!report.settings.model_policy.enforce);
+    let hits: Vec<_> = report
+        .warnings
+        .iter()
+        .filter(|w| w.contains("enforceAvailableModels 已由 managed settings 設定，已忽略"))
+        .collect();
+    assert_eq!(hits.len(), 1, "warnings: {:?}", report.warnings);
     assert!(report
         .warnings
         .iter()
-        .any(|w| w.contains("enforceAvailableModels 已由 managed settings 設定，已忽略")));
+        .any(|w| w.contains("enforceAvailableModels 型別錯誤（應為 boolean），視同未設")));
+    assert!(!report
+        .warnings
+        .iter()
+        .any(|w| w.contains("存在但未設 enforceAvailableModels")));
     let _ = std::fs::remove_dir_all(&base);
 }

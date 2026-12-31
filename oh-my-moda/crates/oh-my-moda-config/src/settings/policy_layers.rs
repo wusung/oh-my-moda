@@ -67,21 +67,21 @@ pub(super) fn resolve_managed_only_string_array(
 /// enforceAvailableModels：managed 層存在（設定檔載入且含至少一個鍵）則僅讀 managed，
 /// 否則讀 file；managed 未設該鍵視為 `false`；型別錯誤 → `false`＋警告。
 /// file 出現且 managed 生效時忽略 file＋一條警告（OQ-1）。
-/// `managed_present` 傳呼叫端依 `managed.is_some()` 判定；`{}` 與不存在皆視為不存在，於是讀 file 層。
+/// `managed` 已由呼叫端依 `has_keys` 判定是否存在；`{}` 與不存在皆視為不存在，於是讀 file 層。
 /// 警告文字（AC-175-16）：
-/// - managed 有設 enforce 且 file 也有設 → 「enforceAvailableModels 已由 managed settings 設定，已忽略 {src} 的設定」
-/// - managed 存在但未設 enforce 且 file 也有設 → 「managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定」
+/// - managed 有出現 enforceAvailableModels 鍵（含型別錯誤）且 file 也有設 → 「enforceAvailableModels 已由 managed settings 設定，已忽略 {src} 的設定」
+/// - managed 存在但未出現 enforceAvailableModels 鍵且 file 也有設 → 「managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定」
 pub(super) fn resolve_enforce(
-    managed_present: bool,
     managed: PolicyLayerRef<'_, bool>,
     file: PolicyLayerRef<'_, bool>,
     warnings: &mut Vec<String>,
 ) -> bool {
+    let managed_present = managed.is_some();
     let file_present = file.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false);
     if managed_present && file_present {
         let src = file.as_ref().map(|(s, _)| s.as_str()).unwrap_or("file settings");
         match managed {
-            Some((_, Some(Ok(_)))) => {
+            Some((_, Some(_))) => {
                 warnings.push(format!(
                     "enforceAvailableModels 已由 managed settings 設定，已忽略 {src} 的設定"
                 ));
