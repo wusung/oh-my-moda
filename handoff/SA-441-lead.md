@@ -53,3 +53,7 @@
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262792**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-441-swe-20262792`（分支 `SA-441-swe-20262792`，從 main 分出）。SA-396 也改同一個選單，兩者有衝突時由後合入者解。送審時註明哪些測試還沒有結果。
+
+### Lead 審查 5f15a8eb7（2027-01-01）：通過，放行
+
+三種情形都有對照，既有的 accept edits 行為優先。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa441`，先停掉這個 worktree 裡你自己的 `sa441_` 測試，執行期間不要動這個 worktree。
