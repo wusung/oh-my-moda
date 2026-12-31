@@ -48,6 +48,7 @@ mod d095_worktree_permissions;
 mod d095_worktree_prompts;
 mod d097_mcp_events_switch;
 mod d098_mcp_events_list;
+mod d098_mcp_events_subscribe;
 mod d101_print_plugins;
 mod d103_skill_listing;
 mod d103_skill_tool;
