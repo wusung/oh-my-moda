@@ -174,3 +174,5 @@ v0.12.0。
 | 全形 `！` | 不進 shell 模式，當一般訊息送給模型 |
 | 沙箱啟用且 `allowUnsandboxedCommands: false` | `!` 在沙箱**外**執行（寫得到 `$HOME`）；同會話模型的 Bash 被擋 |
 | 命令結束後 | 送出 1 次模型請求，訊息含 `<bash-input>`、`<bash-stdout>`、`<bash-stderr>` |
+
+**PM 裁決（2027-01-01，SA-350）：上表全部照 CC。** 含：沙箱啟用（含 `allowUnsandboxedCommands: false`）時 `!` 在沙箱外執行（取代前節「實測前 ommd 維持現行」）；Esc 取消不觸發 `Interrupt` hook；子行程兩變數同 REQ-412 FR-412-01；全形 `！` 不進 shell 模式。`/usage.md` 寫明 `!` 不受沙箱與 `deny` 限制。
