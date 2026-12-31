@@ -37,3 +37,7 @@ ommd 沒有宣告支援 MCP tasks，但伺服器回 `resultType: "task"` 時，�
 - 修正前（`7e359d54a`）：3 項 `sa139_` 全部 FAILED，run https://github.com/wusung/oh-my-moda/actions/runs/53013795617 。
 - 修正後（`130657178`）：`oh-my-moda-mcp` 全套 201 passed、0 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53014205065 。
 - 已以背景執行 `bash /tmp/lead-pr3/restart.sh sa139`。PR 標題與說明需註明「Task 其餘部分另開 PR」。
+
+### swe-20262792（2027-01-01）：PR
+
+TASKPR OPEN #1152 https://github.com/wusung/oh-my-moda/pull/1152 1306571787b1b501e194a3b894dd3612c688b775

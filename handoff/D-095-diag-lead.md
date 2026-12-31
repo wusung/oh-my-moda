@@ -12,3 +12,7 @@
 不加重試、不放寬斷言。check 與 module_lint 通過後 commit（`D-095:`），用 `quick_test.py test oh-my-moda-cli d095_` 與 `d235_` 驗證，結果寫進 Reply 後通知 lead。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262796**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/D-095-diag-swe-20262796`（分支 `D-095-diag-swe-20262796`）。只改測試，先做這張，再做 SA-444。
