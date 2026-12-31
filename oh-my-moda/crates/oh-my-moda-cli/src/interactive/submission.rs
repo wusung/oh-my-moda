@@ -43,7 +43,7 @@ impl Submission {
     /// 被中斷：使用者按的就把內容放回輸入列；放不回去或其他原因則印出說明。
     fn interrupted(&self, source: &InterruptSource, messages: &[String]) -> Stopped {
         if !(matches!(source, InterruptSource::Person { .. }) && self.put_back(messages)) {
-            println!("{}", dialogue::interrupted(&turn_interrupt::describe(source), dialogue::depth()));
+            dialogue::show_interrupted(&turn_interrupt::describe(source));
         }
         Stopped
     }
@@ -91,7 +91,11 @@ pub(super) async fn check(prompt: &str, sub: &mut Submission, agent: &Arc<Mutex<
             }
             Checked::Interrupted(source) => {
                 passed.extend_from_slice(&messages[at..]);
-                return Err(sub.interrupted(&source, &passed));
+                let by_user = matches!(source, InterruptSource::Person { .. });
+                if !(by_user && sub.put_back(&passed)) {
+                    dialogue::show_interrupted(&turn_interrupt::describe(&source));
+                }
+                return Err(Stopped);
             }
         }
     }
