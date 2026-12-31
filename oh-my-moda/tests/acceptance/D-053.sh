@@ -122,7 +122,7 @@ if [[ "$U1" == "$OB/as1/D053-DISCOVERED-authorize?"* ]] && grep -q 'oauth-protec
   ok 5 "stub GET：$GETS；授權 URL 取自 authorization_endpoint：${U1%%\?*}；404 伺服器退回 ${U3%%\?*}，stderr「$NOTE3」"
 else ng 5 "成功案例 URL='$U1'；GET=$GETS｜404 案例 URL='$U3' 註明='$NOTE3'"; fi
 
-# 6 websocket（REQ-066 FR-066-04 重裁、AC-066-04(a)～(d)；D-087 合入前 ws 為過渡期拒絕）
+# 6 websocket（REQ-066 FR-066-04、AC-066-04(a)～(d)；D-087 PR #1068 合入後 add-json 接受 "ws"，"websocket" 與 --transport ws 仍拒絕）
 newproj ws
 inall() { jq -e --arg n "$1" '[.. | objects | select(has($n))] | length > 0' "$HOME/.ommd.json" .mcp.json 2>/dev/null | grep -q true && echo 有 || echo 無; }
 aj() { local n=$1 j=$2; timeout 30 "$BIN" mcp add-json "$n" "$j" </dev/null > "$ROOT/out/aj-$n.txt" 2>&1; RC=$?; MSG=$(head -200 "$ROOT/out/aj-$n.txt" | oneline 260); INCFG=$(inall "$n"); }
@@ -135,11 +135,11 @@ else ng 6 "mcp add --transport ws rc=$C1、add wss:// rc=$C2；設定含 w1=$(in
 aj bad '{"type":"websocket","url":"wss://example.invalid/mcp"}'
 { [ "$RC" = 1 ] && [ "$INCFG" = 無 ]; } && ok 6a1 "add-json websocket rc=1、設定沒有 bad" || ng 6a1 "add-json websocket rc=$RC、設定含 bad=$INCFG"
 { grep -qF 'unknown "type"' <<<"$MSG" && grep -qF '"ws"' <<<"$MSG"; } && ok 6a2 "訊息含 unknown \"type\" 與 \"ws\"：$MSG" || ng 6a2 "訊息缺 unknown \"type\" 或 \"ws\"，實際：$MSG"
-# (b) ws 過渡期：exit 1、設定沒有 ws1（b1）；說明不支援 WebSocket（b2）；訊息含伺服器名稱 ws1（b3）
+# (b) REQ-066 AC-066-04(b)（D-087 合入後）：exit 0 並註冊（b1）；mcp list 顯示 ws（大小寫不拘）（b2）。對照＝(a) 的 "websocket" 同一指令被拒絕且不寫入
 aj ws1 '{"type":"ws","url":"wss://example.invalid/mcp"}'
-{ [ "$RC" = 1 ] && [ "$INCFG" = 無 ]; } && ok 6b1 "add-json ws rc=1、設定沒有 ws1" || ng 6b1 "add-json ws rc=$RC、設定含 ws1=$INCFG"
-grep -qE '(尚未|不)支援 WebSocket' <<<"$MSG" && ok 6b2 "訊息說明不支援 WebSocket：$MSG" || ng 6b2 "訊息未說明不支援 WebSocket：$MSG"
-grep -qw ws1 <<<"$MSG" && ok 6b3 "訊息含伺服器名稱 ws1" || ng 6b3 "訊息沒有伺服器名稱 ws1，實際：$MSG"
+{ [ "$RC" = 0 ] && [ "$INCFG" = 有 ]; } && ok 6b1 "add-json ws rc=0、設定有 ws1" || ng 6b1 "add-json ws rc=$RC、設定含 ws1=$INCFG：$MSG"
+LW=$(timeout 30 "$BIN" mcp list </dev/null 2>&1 | head -200 | grep -E '^ws1 ' | oneline 160)
+grep -qiw ws <<<"$LW" && ok 6b2 "mcp list 顯示 ws：$LW" || ng 6b2 "mcp list 沒有顯示 ws1 為 ws：'$LW'"
 # (c) stdin
 echo '{"command":"true"}' | timeout 30 "$BIN" mcp add-json piped - > "$ROOT/out/aj-piped.txt" 2>&1; RC=${PIPESTATUS[1]}
 LP=$(timeout 30 "$BIN" mcp list </dev/null 2>&1 | head -200 | grep -E '^piped ' | oneline 100)

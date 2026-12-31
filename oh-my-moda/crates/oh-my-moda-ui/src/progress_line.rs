@@ -9,7 +9,7 @@
 use crate::stdin_gate::prompt_waiting;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 const ERASE: &[u8] = b"\r\x1b[2K";
@@ -60,6 +60,29 @@ pub fn draw(stopped: &AtomicBool, text: &str) {
 /// 清掉畫面上的動畫；沒有動畫時不輸出。先設定 `draw` 的 `stopped` 再呼叫，之後就不會再出現。
 pub fn erase() {
     lock().erase(&mut io::stdout());
+}
+
+/// 清掉畫面上的動畫後執行 `write`；執行期間動畫不會輸出。`write` 不得呼叫本模組。
+///
+/// 呼叫端可能持有底部區，而 [`unless_prompting`] 的 `paint` 會取得底部區，所以只等一小段時間：
+/// 等不到就直接輸出，不會互相等待。
+pub fn print_above(write: impl FnOnce()) {
+    let mut line = None;
+    for _ in 0..50 {
+        match LINE.try_lock() {
+            Ok(held) => line = Some(held),
+            Err(TryLockError::Poisoned(e)) => line = Some(e.into_inner()),
+            Err(TryLockError::WouldBlock) => {
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
+            }
+        }
+        break;
+    }
+    if let Some(line) = line.as_mut() {
+        line.erase(&mut io::stdout());
+    }
+    write();
 }
 
 /// 沒有提示在等待輸入時執行 `paint`；執行期間提示不會開始、動畫不會輸出。

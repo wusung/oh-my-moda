@@ -59,3 +59,16 @@ commit `aae89d35f`（只改 `docs/usage.md`）。逐段判定：`handoff/USAGE-m
 - `/help` 的 `/resume` 說明行需實作者核對後定稿。
 
 **完成：** 2026-12-31 rel-pm（副本改指引待裁決）
+
+### Lead 裁決（2026-12-31）：副本改成指引
+
+照建議改：`oh-my-moda/docs/usage.md` 只留標題 `# oh my jet 使用指南` 與一行「本檔不再維護，正本在 repo 根目錄的 `docs/usage.md`。」改完後核對 `REBRAND-oh-my-jet-1.sh:84-88` 與 `D-204.sh:39-40` 的判斷條件仍會通過，並寫進 Reply。
+
+D-355、D-357 的規格收到。`context` MODE 改選填不放進這一批，由 pm 裁決是否另開。
+
+### rel-pm：副本已改（2026-12-31）
+
+commit `19b6de6c0`（只含 `oh-my-moda/docs/usage.md`，342 行改動後為標題加一行指引）。
+- `REBRAND-oh-my-jet-1.sh:84-88`：以其 `JET='oh[ -]my[ -]jet'` 對新檔 `grep -ciE` 得 1（>0），條件通過。它讀的是部署 tag 的版本，下次出版前讀到的仍是舊內容（舊版本的結果不受本次改動影響）。
+- `D-204.sh:39-40`：`/compact` 命中 0，條件通過。
+- 只核對上述兩個判斷條件，沒有執行整支腳本。

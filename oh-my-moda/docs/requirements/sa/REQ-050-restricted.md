@@ -46,7 +46,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 - **FR-050-04 恢復：** 只有 `--tools` 逐一指名才恢復被移除的工具，此時可用的內建工具就是 `--tools` 列出的項目。`--tools default`、`--allowedTools`、allow 規則、設定檔的 `tools` 都不恢復。
 - **FR-050-05 範圍：** 送給模型的請求、init 事件的 `tools`、子代理的工具三者一致。模型仍呼叫被移除的工具時不執行，回傳錯誤。skill 與命令內嵌的 shell 命令視同 `bash`：沒有 `bash` 時不執行並回報錯誤。
 
-- **FR-050-13 既有行為：** MCP 伺服器設定的 `allowedCommands` 在受限模式下照舊生效，只提供清單內的工具。CC 沒有這一項；保留的理由是安全：它由使用者自己設定，只會縮小範圍，移除會讓既有設定無聲失效。`--restricted` 與 `--dry-run` 可以併用，移除現有的互斥檢查。
+- **FR-050-13 既有行為：** MCP 伺服器設定的 `allowedCommands` 在受限模式下照舊生效，只提供清單內的工具。CC 沒有這一項；保留的理由是安全：它由使用者自己設定，只會縮小範圍，移除會讓既有設定無聲失效。頂層 `--dry-run` 已依 REQ-210 FR-210-06 移除（PM 2026-12-31，D-356）；原「與 `--dry-run` 併用」作廢，`--restricted --dry-run` 視為未知參數。
 
 ### 第 2 批：設定來源與權限
 - **FR-050-06 設定來源：** 不讀使用者、專案、local 設定檔，包括其中的權限規則、hooks、環境變數與 MCP 設定；managed 與 `--settings` 照常。`--setting-sources` 不能加回。
@@ -105,7 +105,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 - AC-050-04：外掛 skill 內嵌 `` !`touch <檔>` ``，skill 的 `allowed-tools` 含 `Bash`，以 `--restricted` 執行 → 檔案不存在；不加旗標 → 檔案存在。
 - AC-050-05：不加旗標，分別只設 `OMMD_RESTRICTED=1`、`CLAUDE_CODE_RESTRICTED=1` → 同 AC-050-01。寫在使用者設定的 `env` → 仍有 `bash`。加旗標並設為 `0` → 沒有 `bash`。
 - AC-050-06：不加旗標 → 工具清單與修改前相同。
-- AC-050-12（FR-050-13）：現有測試 `restricted_mode_offers_only_allowed_commands` 維持通過；`--restricted --dry-run` 不再回報互斥錯誤。
+- AC-050-12（FR-050-13）：現有測試 `restricted_mode_offers_only_allowed_commands` 維持通過；`--restricted --dry-run` → 解析錯誤、結束碼 2、模型請求 0 次（D-356 移除該旗標）。
 
 **第 2 批**
 - AC-050-07：使用者、專案、local、`--settings`、`--plugin-dir` 各有一個 PreToolUse hook → 只有後兩者執行。使用者層允許 `write` 的規則無效。加 `--setting-sources user,project` 結果相同。
@@ -130,7 +130,7 @@ High。第 1 批在 SA-017 派工前定稿；第 2、3 批為開放線，不擋�
 
 ## 開放問題
 - **PM 裁決（2026-12-24，d417bf267）**
-  - OQ-1（舊語意）：移除與 `--dry-run` 的互斥。MCP 的 `allowedCommands` 在 `--restricted` 時照舊生效（FR-050-13）。
+  - OQ-1（舊語意）：移除與 `--dry-run` 的互斥（2026-12-31 起 `--dry-run` 已移除，見 FR-050-13）。MCP 的 `allowedCommands` 在 `--restricted` 時照舊生效（FR-050-13）。
   - OQ-2：採用 `OMMD_RESTRICTED`。
 
 ## 變更紀錄

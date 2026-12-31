@@ -141,7 +141,8 @@ impl Settings { pub fn company(&self, endpoint: &Endpoint) -> Company; }
 `agent/src/auth/company/`（新目錄）：
 
 ```rust
-// store.rs（約 110 行）：~/.ommd/.company.json，0600，暫存檔改名。不放進 .credentials.json：舊版改寫時會丟掉，也與 SA-369 同改一檔
+// store.rs（約 120 行）：~/.ommd/company/account.json，目錄 0700、檔案 0600；暫存檔與鎖檔都在同一目錄，改名取代。
+// 目錄是符號連結時拒絕寫入。remove() 只刪檔案，不刪目錄（見下方「沙箱隱藏」）。不放進 .credentials.json：舊版改寫時會丟掉，也與 SA-369 同改一檔
 pub struct Saved { pub binding: Binding, pub token: String, pub refresh_token: Option<String>, pub expires_at: i64,
                    pub token_endpoint: String, pub subject: Option<String>, pub account: Option<String> }  // Debug 遮蔽
 pub fn load(dir: &Path) -> Result<Option<Saved>>;   pub fn save(..);   pub fn remove(..) -> Result<bool>;
@@ -190,7 +191,8 @@ pub enum CompanyError { NotSignedIn, Ended, Unreachable(String), Storage(String)
 | `agent/src/model_access/company.rs` `pub fn start_problem(settings, interactive: bool) -> Option<String>` | `Off` → 現行 `model_access_or_setup_token` 的錯誤；`Broken` → 原因；`Ready` 且沒有紀錄或綁定不同 → 非互動時回未登入訊息，互動時 `None` |
 | `cli/src/setup/endpoint_trust.rs:11` | `exit_if_blocked` 改用 `start_problem(settings, false)`；`check_session_start` 傳 `!args.print`。`setup.rs:439` 由互動啟動呼叫，傳入相同值 |
 | `cli/src/commands/list_models.rs:40`、`interactive/model_command.rs:97` | 公司登入時略過 `api_key.is_some()` 檢查，直接 `list_models()` |
-| `agent/src/tool/sandbox/credentials.rs:27` | 清單加 `.ommd/.company.json` |
+| `agent/src/tool/sandbox/credentials.rs:27` | 清單加 `.ommd/company`（整個目錄） |
+| `agent/src/tool/sandbox/credentials.rs` `pub fn ensure_own_dirs(home: &Path)`（SA-366 若已加入就只加一筆） | 建立清單中屬於 ommd 的目錄（`.ommd/chatgpt`、`.ommd/company`），用 `oh_my_moda_config::env::ensure_dir_700`；已存在或是符號連結時不動，失敗時忽略。**由 `sandbox/bwrap.rs` 的 `prepare()` 在 `Credentials::for_command`（:157）之前呼叫** |
 
 ### Commit D4：命令與端到端測試
 
@@ -256,7 +258,9 @@ pub enum CompanyError { NotSignedIn, Ended, Unreachable(String), Storage(String)
 | T13 | 252-12 | `auth status` 有帳號與到期時間、沒有 token；登出後 `loggedIn: false`，`-p` 0 個請求；IdP 沒有收到撤銷請求 | — |
 | T14 | 252-07 | `Tui`：未登入時啟動，送訊息 → 顯示要 `/login`，會話仍在；`/login` 完成後再送 → 成功；`/status` 有 `Gateway sign-in` | — |
 | T15 | 252-05 | 已登入，讓模型呼叫子代理 → 子代理的請求也只帶公司 token；`acme/m1` → 只帶 `acme` 金鑰 | — |
-| T16 | — | 沙盒內的 Bash `cat ~/.ommd/.company.json` → 讀不到 | 同目錄其他檔案 → 讀得到 |
+| T16 | — | 沙盒內 `cat ~/.ommd/company/account.json` 與同目錄的 `.tmp-FAKE` → 讀不到 | `~/.ommd/` 下的一般檔案 → 讀得到 |
+| T17 | — | 未登入、`~/.ommd/company` 不存在。沙盒命令執行中，測試在主機寫入 `account.json`（暫存檔改名）→ 命令始終讀不到 | 同一命令讀 `~/.ommd/` 下期間新增的一般檔案 → 讀得到（證明命令確實看得到主機的變化） |
+| T18 | — | 已登入，執行中改名取代 `account.json` → 讀不到；登出後目錄仍在 | 同 T17 |
 
 AC-252-06 寫 `expires_in: 1`；T9、T10 改寫保存的時間，不必等待，結果較穩定。
 
@@ -288,3 +292,25 @@ AC-252-06 寫 `expires_in: 1`；T9、T10 改寫保存的時間，不必等待，
 ## 12. 建議執行的既有測試
 
 `cargo test -p oh-my-moda-cli --test it <過濾字串>`：`d242_key_endpoint`（37）、`d245_invalid`（15，其中 `d245_invalid_proxy.rs`、`d245_invalid_all_proxy.rs` 的裝置碼案例在 PR-A 移除）、`sa376`（32）、`sa332`（8）、`d330_`（27）、`auth_status`（4）、`d258_secret_echo`（20）、`d116`（10）；SA-366 合入後加 `sa366_`。`cargo test -p oh-my-moda-model`、`-p oh-my-moda-config`、`-p oh-my-moda-agent auth` 全部。另跑 `python3 scripts/py/module_lint.py`。
+
+## 附錄：沙箱隱藏（2026-12-31 追加）
+
+以已部署的 ommd（`0.0.0-main.g2550f95e5`，Linux 7.0.0-56，bubblewrap 0.11.1）實測。程式與輸出在 `sandbox-hide/`；假金鑰、隔離 HOME、本機 stub。
+
+| 情境 | 沙箱內的命令 |
+|---|---|
+| A 對照：檔案存在，沒有動作 | 讀不到 |
+| B 檔案存在，執行中以改名取代 | **讀得到新內容** |
+| B-對照：執行中原地覆寫 | 讀不到 |
+| C 開始時檔案不存在，執行中建立 | **讀得到** |
+| D 寫入後、改名前被 SIGKILL，留下的暫存檔 | **讀得到**，之後的每個命令都可以 |
+| E 隱藏目錄（存在），執行中在目錄內改名取代 | 讀不到 |
+| F 隱藏目錄，但開始時目錄不存在 | **讀得到** |
+| G 隱藏目錄（存在但是空的），執行中寫入 | 讀不到 |
+
+E、F、G 以 `denyRead` 指定目錄測試，與內建清單共用 `mounts.rs` 的 `Kind::Hidden`。
+
+原因：隱藏是在路徑上掛載。改名取代會讓該檔案上的掛載失效；路徑不存在時 `mounts.rs` 不掛載。所以要同時做到兩點：
+
+1. 隱藏整個目錄，暫存檔也在其中。
+2. **沙箱啟動前目錄必須已存在，之後不得刪除或改名。** 只在登入時建立目錄不夠。

@@ -240,10 +240,10 @@ impl AgenticLoop {
         match gen_result {
             Ok(generation) => {
                 if !generation.tool_calls.is_empty() {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "warning: ignored {} tool call(s) in the wrap-up turn",
                         generation.tool_calls.len()
-                    );
+                    ));
                 }
                 let text_only = Generation { thinking: generation.thinking, usage: generation.usage, text: generation.text, tool_calls: Vec::new() };
                 self.emit_assistant_event(&text_only);

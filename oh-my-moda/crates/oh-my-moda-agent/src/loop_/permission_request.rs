@@ -316,7 +316,7 @@ impl AgenticLoop {
     pub(super) fn show_permission_hook(&mut self, asked: &Asked, tool: &str, render: bool) {
         let Some(outcome) = &asked.outcome else { return };
         for warning in &outcome.warnings {
-            eprintln!("{}", strip_terminal_controls(warning));
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{}", strip_terminal_controls(warning)));
         }
         if render {
             self.erase_parent_spinner();
