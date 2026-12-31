@@ -659,7 +659,7 @@
 | SA-439 | sa | `ctrl+x ctrl+k` 停止背景子代理 | Pending | Low | lead | 2027-01-01 PM 依 lead 自 SA-420 PR 5 分出。 |
 | SA-440 | sa | 安全：權限詢問停留期間目標檔被主對話改掉時，核准到的內容與畫面不同 | Blocked | Medium | sa | 2027-01-01 PM 依 lead 登錄。解除條件：sa 查 CC 是否在核准後重新檢查並寫條文。 |
 | D-395 | defect | `--plugin-url` 只能給一次，應可重複給定 | Pending | Low | lead | 2027-01-01 PM 依 lead（D-381 規格）登錄。驗收：給兩個網址時兩個外掛都載入。 |
-| D-396 | defect | 不同外掛有同名技能時，後者連 `外掛:名稱` 寫法也無法使用（疑不符 AC-291-16） | Blocked | Medium | sa | 2027-01-01 PM 依 lead 登錄（未實測）。解除條件：sa 核對 REQ-291 條文與 CC。 |
+| D-396 | defect | 不同外掛有同名技能時，後者連 `外掛:名稱` 寫法也無法使用（疑不符 AC-291-16） | Pending | Medium | lead | 2027-01-01 PM 依 lead 登錄。**sa 實測確認為缺陷（e4e10b97c）；驗收 AC-291-16b。** 重現需同時給兩個外掛目錄（D-381）或用已安裝外掛；與 D-381 改同一段載入流程，建議接在其後。 |
 | SA-437 | sa | `permissions.blockReadsOutsideWorkingDirectories` 開啟時，bypass 的讀檔命令要詢問（SA-019 G7） | In Progress | Medium | swe-20262796 | **2027-01-01 lead 已派。** 2027-01-01 PM 登錄；同日裁決照 CC：詢問、`-p` 拒絕、allow 不放行（REQ-172 末節、AC-437-01，e105a3a7d）。ommd 現況會直接讀到。**重裁（12d0aa19d）：照 REQ-172 末節命令表；只有腳本檔內容不分析，`-c`、命令列外部路徑、無法檢查的寫法要詢問。** hook 與 `--permission-prompt-tool` 可核准。可派。 |
 | SA-438 | sa | bypass 首次使用的責任確認與 `--bg` 限制（SA-019 G8） | Blocked | Low | sa | 2027-01-01 PM 登錄。解除條件：REQ 寫好（含 PTY 實測 CC）。**PM 裁決（SPEC-next6 SA-438 節）：`--settings`、local 設定不算同意（比 CC 嚴；理由：local 可被 repo 提交，`--settings` 可指向 repo 檔）；非 TTY 視同 `-p`；`--permission-prompts auto`、沙箱環境變數不另處理；不讀舊鍵。** 排在 SA-019 PR B 之後、同版出。 |
 | D-397 | defect | `attach` 不沿用背景會話的權限模式 | Blocked | Medium | sa | 2027-01-01 PM 依 triage（SPEC-next6）登錄（讀碼，未實測）。解除條件：sa 實測 CC。 |
