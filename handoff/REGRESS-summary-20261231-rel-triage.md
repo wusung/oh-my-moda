@@ -388,3 +388,9 @@
 - 部分磁碟清理在收到「先不要刪」之前已執行（見上方清單）。
 - 8c259dad7 單的背景清單實列 34 項（本單寫 33），表中以「8c259 列新失敗」欄逐項標示。
 - 未改程式、驗收腳本，未派 swe。
+
+### 後續狀態（全部步驟完成）
+
+- 腳本過時交 qa：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-8862177ef-scripts-qa.md`（第一批 25 支＋SA-099 第 4 項，第二批為表中其餘「腳本過時」），已通知 qa。
+- pm 登錄（依 backlog）：`--stack` 併入 SA-271（改 Redo），不另開 D-371；D-372（Blocked，sa 查 CC 行為）、D-373、D-374（Pending）。
+- lead 已通知一次，不重送。
