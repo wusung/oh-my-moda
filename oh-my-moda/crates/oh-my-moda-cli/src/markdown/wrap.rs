@@ -1,7 +1,6 @@
 //! 帶樣式的文字與依顯示寬度折行。
 
 use oh_my_moda_ui::theme::Style;
-use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -14,7 +13,7 @@ pub(super) struct Span {
 
 pub(super) type Row = Vec<Span>;
 
-/// 程式碼的 Tab 停在這個數字的倍數（與 Claude Code 相同）。
+/// Tab 停在這個數字的倍數（與 Claude Code 相同）。
 const TAB: usize = 8;
 
 pub(super) fn span(text: &str, style: Style) -> Span {
@@ -57,7 +56,6 @@ pub(super) fn row_width(row: &[Span]) -> usize {
 /// 不可折斷的片段（一個英文單字、網址或一個中文字）、一串空白或換行。
 struct Piece<'a> {
     text: &'a str,
-    style: Style,
     width: usize,
     /// 不能與前一個片段分開（同一個單字的樣式不同，或組合 emoji）。
     joined: bool,
@@ -68,7 +66,7 @@ fn pieces(text: &[Span]) -> Vec<Piece<'_>> {
     let mut out = Vec::new();
     // 前一個字：全形字的前後都可以換列，其餘只能在空白處。
     let (mut wide, mut space, mut connector) = (false, true, false);
-    for Span { text, style } in text {
+    for Span { text, .. } in text {
         let mut rest = text.as_str();
         while let Some(first) = rest.chars().next() {
             let ascii = ascii_word(rest);
@@ -91,7 +89,7 @@ fn pieces(text: &[Span]) -> Vec<Piece<'_>> {
                 wide = if attached { wide } else { cells == 2 };
                 (space, connector) = (false, grapheme.ends_with('\u{200d}'));
             }
-            out.push(Piece { text: &rest[..len], style: *style, width: cells, joined });
+            out.push(Piece { text: &rest[..len], width: cells, joined });
             rest = &rest[len..];
         }
     }
@@ -117,136 +115,127 @@ pub(super) fn longest_word(text: &[Span]) -> usize {
     longest
 }
 
-/// 折成寬度不超過 `width` 的列；`\n` 一律換列。優先在空白處換列，折行處的空白不顯示；
-/// 中文字之間可以換列，超過整列寬度的單字才會切開。
+/// 折成寬度不超過 `width` 的列；`\n` 一律換列，列尾的空白不顯示。
 pub(super) fn wrap(text: &[Span], width: usize) -> Vec<Row> {
-    let mut wrapper = Wrapper { width: width.max(2), rows: Vec::new(), row: Row::new(), col: 0, space: None, word: Vec::new(), word_width: 0 };
-    for piece in pieces(text) {
-        if !piece.joined {
-            wrapper.end_word();
-        }
-        match piece.text.as_bytes()[0] {
-            b'\n' => wrapper.new_row(),
-            b' ' => wrapper.space = Some(piece),
-            _ => {
-                wrapper.word_width += piece.width;
-                wrapper.word.push(piece);
+    let mut rows = fill(text, width);
+    for row in &mut rows {
+        while let Some(last) = row.last_mut() {
+            last.text.truncate(last.text.trim_end_matches(' ').len());
+            if !last.text.is_empty() {
+                break;
             }
+            row.pop();
         }
     }
-    wrapper.end_word();
-    wrapper.new_row();
-    wrapper.rows
+    rows
 }
 
-/// 折行的進行狀態：`word` 是還沒決定放在哪一列的片段，`space` 是它前面的空白。
-struct Wrapper<'a> {
+/// 折一行程式碼：與文字相同，但保留列尾的空白。
+pub(super) fn wrap_code(text: &str, style: Style, width: usize) -> Vec<Row> {
+    fill(&expand_tabs(vec![span(text, style)]), width)
+}
+
+/// 只在空白處換列；一段沒有空白的文字（中文也是）整段移到下一列，超過整列寬度才切開。
+/// 剛好在列尾換列的那個空白不顯示（與 Claude Code 相同）。
+fn fill(text: &[Span], width: usize) -> Vec<Row> {
+    let mut filler = Filler { width: width.max(2), rows: Vec::new(), row: Row::new(), col: 0 };
+    let mut word = Vec::new();
+    for Span { text, style } in text {
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find([' ', '\n']) {
+            word.push((&rest[..at], *style));
+            filler.word(&mut word);
+            if rest[at..].starts_with(' ') {
+                filler.space(*style);
+            } else {
+                filler.new_row();
+            }
+            rest = &rest[at + 1..];
+        }
+        word.push((rest, *style));
+    }
+    filler.word(&mut word);
+    filler.new_row();
+    filler.rows
+}
+
+/// 折行的進行狀態；`col` 是目前這一列的寬度。
+struct Filler {
     width: usize,
     rows: Vec<Row>,
     row: Row,
     col: usize,
-    space: Option<Piece<'a>>,
-    word: Vec<Piece<'a>>,
-    word_width: usize,
 }
 
-impl Wrapper<'_> {
-    /// 把 `word` 放進目前這一列，放不下就換列。
-    fn end_word(&mut self) {
-        if self.word.is_empty() {
-            return;
-        }
-        let gap = self.space.as_ref().map_or(0, |s| s.width);
-        if self.col > 0 && self.col + gap + self.word_width > self.width {
-            self.new_row();
-        }
-        let space = self.space.take();
-        let mut word = std::mem::take(&mut self.word);
-        for piece in space.iter().chain(&word) {
-            if self.col + piece.width <= self.width {
-                push(&mut self.row, piece.text, piece.style);
-                self.col += piece.width;
-            } else {
-                self.split(piece);
-            }
-        }
-        word.clear();
-        self.word = word;
-        self.word_width = 0;
+impl Filler {
+    fn new_row(&mut self) {
+        self.rows.push(std::mem::take(&mut self.row));
+        self.col = 0;
     }
 
-    /// 超過整列寬度的片段逐字放入。
-    fn split(&mut self, piece: &Piece) {
-        for (grapheme, cells) in graphemes(piece.text) {
+    fn space(&mut self, style: Style) {
+        if self.col < self.width {
+            push(&mut self.row, " ", style);
+            self.col += 1;
+        } else {
+            self.new_row();
+        }
+    }
+
+    /// 放入兩個空白之間的文字，並清空 `word`。
+    fn word(&mut self, word: &mut Vec<(&str, Style)>) {
+        let cells: usize = word.iter().map(|(text, _)| width(text)).sum();
+        let left = self.width.saturating_sub(self.col);
+        if cells > left {
+            // 放在這一列會比從下一列開始多折一次時，從下一列開始。
+            let here = (cells - left).div_ceil(self.width);
+            if self.col > 0 && (cells <= self.width || cells.div_ceil(self.width) - 1 < here) {
+                self.new_row();
+            }
+        }
+        for (text, style) in word.drain(..) {
+            let cells = width(text);
+            if self.col + cells <= self.width {
+                push(&mut self.row, text, style);
+                self.col += cells;
+            } else {
+                self.split(text, style);
+            }
+        }
+    }
+
+    /// 超過整列寬度的文字逐字放入。
+    fn split(&mut self, text: &str, style: Style) {
+        for (grapheme, cells) in graphemes(text) {
             if self.col > 0 && self.col + cells > self.width {
                 self.new_row();
             }
-            push(&mut self.row, grapheme, piece.style);
+            push(&mut self.row, grapheme, style);
             self.col += cells;
         }
     }
-
-    /// 結束這一列；列尾的空白不顯示。
-    fn new_row(&mut self) {
-        self.space = None;
-        self.col = 0;
-        self.rows.push(std::mem::take(&mut self.row));
-    }
 }
 
-/// 折一行程式碼：保留空白，在空白處換列；超過整列寬度的字才切開。剛好在列尾換列的那個空白不顯示。
-pub(super) fn wrap_code(text: &str, style: Style, width: usize) -> Vec<Row> {
-    let width = width.max(2);
-    let text = expand_tabs(text);
-    let (mut rows, mut row, mut col) = (Vec::new(), String::new(), 0);
-    for (i, word) in text.split(' ').enumerate() {
-        if i > 0 {
-            if col < width {
-                row.push(' ');
-                col += 1;
-            } else {
-                rows.push(std::mem::take(&mut row));
+/// 把 Tab 換成空白，停在 [`TAB`] 的倍數；欄數從每一行的內容開頭算起。
+pub(super) fn expand_tabs(text: Row) -> Row {
+    if !text.iter().any(|s| s.text.contains('\t')) {
+        return text;
+    }
+    let (mut out, mut col) = (Row::new(), 0);
+    for Span { text, style } in &text {
+        for part in text.split_inclusive(['\t', '\n']) {
+            let body = part.trim_end_matches(['\t', '\n']);
+            push(&mut out, body, *style);
+            col += width(body);
+            if part.ends_with('\t') {
+                let spaces = TAB - col % TAB;
+                push(&mut out, &" ".repeat(spaces), *style);
+                col += spaces;
+            } else if part.ends_with('\n') {
+                push(&mut out, "\n", *style);
                 col = 0;
             }
         }
-        let cells = self::width(word);
-        if col + cells <= width {
-            row.push_str(word);
-            col += cells;
-            continue;
-        }
-        // 放在這一列會比從下一列開始多折一次時，從下一列開始。
-        let here = (cells - (width - col)).div_ceil(width);
-        if col > 0 && (cells <= width || cells.div_ceil(width) - 1 < here) {
-            rows.push(std::mem::take(&mut row));
-            col = 0;
-        }
-        for (grapheme, cells) in graphemes(word) {
-            if col > 0 && col + cells > width {
-                rows.push(std::mem::take(&mut row));
-                col = 0;
-            }
-            row.push_str(grapheme);
-            col += cells;
-        }
     }
-    rows.push(row);
-    rows.iter().map(|r| if r.is_empty() { Row::new() } else { vec![span(r, style)] }).collect()
-}
-
-fn expand_tabs(text: &str) -> Cow<'_, str> {
-    if !text.contains('\t') {
-        return Cow::Borrowed(text);
-    }
-    let (mut out, mut col) = (String::new(), 0);
-    for (i, part) in text.split('\t').enumerate() {
-        if i > 0 {
-            let spaces = TAB - col % TAB;
-            out.push_str(&" ".repeat(spaces));
-            col += spaces;
-        }
-        out.push_str(part);
-        col += width(part);
-    }
-    Cow::Owned(out)
+    out
 }

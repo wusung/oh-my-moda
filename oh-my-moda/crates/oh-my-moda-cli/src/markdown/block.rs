@@ -6,7 +6,7 @@ use super::inline;
 use super::line::{self, Fence, ListMarker};
 use super::number;
 use super::table::{self, Align};
-use super::wrap::{push, row_width, span, wrap, wrap_code, Row};
+use super::wrap::{expand_tabs, push, row_width, span, wrap, wrap_code, Row};
 use oh_my_moda_ui::theme::{ColorDepth, Style};
 use std::borrow::Cow;
 
@@ -32,6 +32,8 @@ struct Item {
     offset: usize,
     kind: char,
     number: Option<u64>,
+    /// 清單由 0 開始。
+    from_zero: bool,
     /// 還沒印出的符號，例如 `- `。
     marker: Option<String>,
     marker_width: usize,
@@ -145,7 +147,7 @@ impl Blocks {
     }
 
     fn step(&mut self, line: &str) {
-        let (depth, rest) = self.matched(line);
+        let (depth, col, rest) = self.matched(line);
         let inside = depth == self.containers.len();
         if inside && self.verbatim(&rest) {
             return;
@@ -155,20 +157,21 @@ impl Blocks {
             self.blank = true;
             return;
         }
-        let Some((rest, opened)) = self.open_blocks(depth, rest) else { return };
+        let Some((rest, opened)) = self.open_blocks(depth, col, rest) else { return };
         match &mut self.leaf {
             // 引用、清單內的段落可以省略下一行的符號與縮排。
-            Leaf::Paragraph(lines) if !opened => return lines.push(line::trim(&rest).to_string()),
+            Leaf::Paragraph(lines) if !opened => return lines.push(line::trim_end(&rest).to_string()),
             Leaf::Table { rows, .. } if !opened && inside => return rows.push(rest.into_owned()),
             _ => {}
         }
         self.close_to(if opened { self.containers.len() } else { depth });
-        self.leaf = Leaf::Paragraph(vec![line::trim(&rest).to_string()]);
+        // 行首的空白照原樣顯示（與 Claude Code 相同）。
+        self.leaf = Leaf::Paragraph(vec![line::trim_end(&rest).to_string()]);
     }
 
-    /// 這一行仍屬於前幾層容器，以及去掉這些容器的符號之後的內容。
-    fn matched<'a>(&self, line: &'a str) -> (usize, Cow<'a, str>) {
-        let mut rest = Cow::Borrowed(line);
+    /// 這一行仍屬於前幾層容器、這些容器的符號佔幾欄，以及其後的內容。
+    fn matched<'a>(&self, line: &'a str) -> (usize, usize, Cow<'a, str>) {
+        let (mut rest, mut col) = (Cow::Borrowed(line), 0);
         for (depth, container) in self.containers.iter().enumerate() {
             let next = match container {
                 Container::Quote(_) => quoted(&rest),
@@ -177,10 +180,14 @@ impl Blocks {
                     (line::indent(&rest) >= item.offset).then(|| line::strip_indent(&rest, item.offset).into_owned())
                 }
             };
-            let Some(next) = next else { return (depth, rest) };
+            let Some(next) = next else { return (depth, col, rest) };
+            col += match container {
+                Container::Quote(_) => quote_width(&rest),
+                Container::Item(item) => item.offset,
+            };
             rest = Cow::Owned(next);
         }
-        (self.containers.len(), rest)
+        (self.containers.len(), col, rest)
     }
 
     /// 程式碼與 HTML 區塊的內容；回傳是否已處理。
@@ -224,8 +231,8 @@ impl Blocks {
         }
     }
 
-    /// 處理行首的區塊符號。整行都處理完時回傳 `None`，否則回傳剩下的文字，以及是否開了新的容器。
-    fn open_blocks<'a>(&mut self, mut depth: usize, mut rest: Cow<'a, str>) -> Option<(Cow<'a, str>, bool)> {
+    /// 處理行首的區塊符號；`rest` 從原文的第 `col` 欄開始。整行都處理完時回傳 `None`，否則回傳剩下的文字，以及是否開了新的容器。
+    fn open_blocks<'a>(&mut self, mut depth: usize, mut col: usize, mut rest: Cow<'a, str>) -> Option<(Cow<'a, str>, bool)> {
         let mut opened = false;
         loop {
             let paragraph = !opened && matches!(self.leaf, Leaf::Paragraph(_));
@@ -245,6 +252,7 @@ impl Blocks {
             if let Some(content) = quoted(&rest).filter(|_| nested) {
                 self.close_to(depth);
                 self.quotes += 1;
+                col += quote_width(&rest);
                 self.containers.push(Container::Quote(self.quotes));
                 rest = Cow::Owned(content);
             } else if paragraph && depth == self.containers.len() && self.underline(&text) {
@@ -252,7 +260,10 @@ impl Blocks {
             } else if self.single_line(depth, indent, &text) {
                 return None;
             } else if let Some(marker) = line::list_marker(&text).filter(|m| nested && self.may_open(m, &text, depth, paragraph)) {
-                rest = Cow::Owned(self.open_item(marker, &text, indent, depth));
+                rest = Cow::Owned(self.open_item(marker, &text, indent, col, depth));
+                if let Some(Container::Item(item)) = self.containers.last() {
+                    col += item.offset;
+                }
             } else {
                 break;
             }
@@ -329,28 +340,29 @@ impl Blocks {
         !paragraph || next_item || starts
     }
 
-    /// 開始一個清單項目，回傳項目的內容。
-    fn open_item(&mut self, marker: ListMarker, text: &str, indent: usize, depth: usize) -> String {
+    /// 開始一個清單項目，回傳項目的內容。外層容器佔 `col` 欄，符號再縮排 `indent` 欄。
+    fn open_item(&mut self, marker: ListMarker, text: &str, indent: usize, col: usize, depth: usize) -> String {
         let before = match self.containers.get(depth) {
-            Some(Container::Item(item)) if item.kind == marker.kind => Some(item.number),
+            Some(Container::Item(item)) if item.kind == marker.kind => Some((item.number, item.from_zero)),
             _ => None,
         };
         self.close_to(depth);
-        let number = match before {
-            Some(number) => number.map(|n| n + 1),
-            None => marker.number,
+        let (number, from_zero) = match before {
+            Some((number, from_zero)) => (number.map(|n| n + 1), from_zero),
+            None => (marker.number, marker.number == Some(0)),
         };
         // 符號後的 Tab 停在哪一欄，取決於符號的位置。
-        let content = line::expand_indent(&text[marker.len..], indent + marker.len);
+        let content = line::expand_indent(&text[marker.len..], col + indent + marker.len);
         let spaces = line::indent(&content);
         let spaces = if line::is_blank(&content) || spaces > 4 { 1 } else { spaces };
         let level = self.containers.iter().rev().take_while(|c| matches!(c, Container::Item(_))).count();
-        let shown = number::marker(number, level);
+        let shown = number::marker(number, level, from_zero);
         self.sibling = before.is_some();
         self.containers.push(Container::Item(Item {
             offset: indent + marker.len + spaces,
             kind: marker.kind,
             number,
+            from_zero,
             marker_width: shown.len(),
             marker: Some(shown),
         }));
@@ -396,14 +408,14 @@ impl Blocks {
 
     fn text(&mut self, text: &str, style: Style) {
         let base = Style { italic: style.italic || self.base().italic, ..style };
-        for row in wrap(&inline::parse(&text.replace('\t', "    "), base), self.room(Kind::Text)) {
+        for row in wrap(&expand_tabs(inline::parse(text, base)), self.room(Kind::Text)) {
             self.emit(row, Kind::Text);
         }
     }
 
     /// 原樣顯示的一行（HTML、分隔線）。
     fn raw(&mut self, text: &str) {
-        let text = vec![span(&text.replace('\t', "    "), self.base())];
+        let text = expand_tabs(vec![span(text, self.base())]);
         for row in wrap(&text, self.room(Kind::Text)) {
             self.emit(row, Kind::Text);
         }
@@ -433,7 +445,9 @@ impl Blocks {
         if let Some(Previous { kind: before, quotes: old, listed }) = &self.previous {
             // 清單後緊接的引用不空列。
             let follows = quotes.len() > old.len() && *listed && !self.blank && quotes.starts_with(old);
-            let forced = *before == Kind::Heading || *before == Kind::Table || kind == Kind::Table || (*old != quotes && !follows);
+            // 同一個清單的下一個項目不因前一項內有引用而空列。
+            let changed = *old != quotes && !follows && !self.sibling;
+            let forced = *before == Kind::Heading || *before == Kind::Table || kind == Kind::Table || changed;
             if forced || (self.blank && !self.sibling) {
                 let common = old.iter().zip(&quotes).take_while(|(a, b)| a == b).count();
                 let mut gap = vec![span(&"▎ ".repeat(common), quote_style())];
@@ -504,6 +518,12 @@ fn trim_end(row: &mut Row) {
 
 fn quote_style() -> Style {
     Style { dim: true, ..Style::default() }
+}
+
+/// `>` 與其後的一個空白連同前面的縮排佔幾欄；`line` 是引用的一行。
+fn quote_width(line: &str) -> usize {
+    let blank = line::trim_start(line)[1..].starts_with([' ', '\t']);
+    line::indent(line) + 1 + usize::from(blank)
 }
 
 /// 引用的一行：去掉 `>` 與其後的一個空白。
