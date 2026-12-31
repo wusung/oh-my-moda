@@ -1,0 +1,51 @@
+**Task ID:** D-351
+**From:** lead（triage 擬稿）　**To:** swe-20262796
+**執行者：swe-20262796**
+**優先度：** Low
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-351-swe-20262796`（`<wt>`，分支 `D-351-swe-20262796`，從 main 建）
+
+# stream-json 轉發的子代理事件 `message.model` 為空字串
+
+## 問題（讀碼，未執行）
+
+`<wt>/oh-my-moda/crates/oh-my-moda-agent/src/loop_/events.rs:46` 用 `event_model.clone().unwrap_or_default()`。`event_model` 只有主對話設定（`cli/src/commands/default.rs` 約 412）；子代理只裝 `event_sink`（`tool/agent.rs` 約 429、`agent.rs` 約 485），所以是 `""`。
+
+## 修法
+
+1. `events.rs:46` 改為 `self.event_model.clone().unwrap_or_else(|| self.primary_model_name())`（`loop_/generate.rs` 約 139，同模組可呼叫）。
+2. 不要在子代理設 `event_model`：`loop_/interrupted.rs`（約 39）把它當旗標。
+3. `Agent` 工具與 `ommd forward-subagent` 兩條路徑共用此處，不另改。主對話的值不變。
+4. **子代理走 `fallbackModel` 時回報原模型，本單不處理**（只修空字串）；實際服務模型另案（見確認事項）。
+5. 別名或 `modelOverrides` 下 CC 回報的字串形式未實測：問 sa，本單不自行定義。
+
+## 重疊與行數
+
+- `events.rs`、`sa039_forward_subagent_text.rs`：12-20 後的未合入分支無改動。SA-415、SA-427 分支改 `tool/agent.rs`，本單不碰。
+- `events.rs` 113、測試檔 321，皆不在 module-baseline。
+
+## 測試（先寫，確認修正前失敗）
+
+加在 `<wt>/oh-my-moda/crates/oh-my-moda-cli/tests/it/sa039_forward_subagent_text.rs`（沿用 helper，不改 `main.rs`），前綴 `d351_`，隔離 HOME、127.0.0.1 stub、假金鑰：
+- 子代理定義指定另一模型（`--agents`）：轉發 assistant 事件的 `message.model` 等於該模型，主對話事件仍為會話模型。對照：同定義拿掉 `model`，等於會話模型且非空。
+- 期望值取自設定的模型名，並核對 stub 收到的子代理請求 body `model`。stub 回應的 `mock-model` 不是期望值。
+- `ommd forward-subagent --forward-subagent-text`：`message.model` 非空。對照：拿掉旗標，無轉發事件。
+
+既有測試：`sa039_` 未斷言 `message.model`，讀碼未發現前提失效者。
+
+## 限制與步驟
+
+- 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit（`D-351:`）。
+- 本機不跑 `cargo test`／`cargo build`。commit 後：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d351_`（項數大於 0），另跑 `sa039_`。
+- 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
+- `<wt>/docs/usage.md`（約 2960～2980 行）補轉發事件的 `message.model` 為子代理模型（標「v0.12.0 起，尚未出版」）；做法記在 `<wt>/docs/notes/swe/D-351.md`。
+- 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查。
+
+## 派工前確認（lead）
+
+fallback 後 `message.model` 仍為原模型（主對話的固定值讀碼判斷有同樣缺口）：建議另登缺陷，不併入本單。
+
+## Reply
+
+### Lead 定案（2027-01-01）
+
+本單只修空字串。走 `fallbackModel` 後仍回報原模型，另請 pm 登錄；別名與 `modelOverrides` 的字串形式由 sa 補測，本單不定義。

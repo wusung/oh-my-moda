@@ -116,3 +116,22 @@
 ### 更正（sa 實測 `fcee07b3e`，2027-01-01）：MCP 伺服器自己的 `env` 優先
 
 stdio MCP 伺服器設定的 `env` 若寫了 `CLAUDECODE`，伺服器看到的是設定值，取代先前「取固定 `1`」。做法：先設標記，再套用伺服器的 `env`。加一項測試，對照為沒有寫時得到 `1`。Bash、hook、statusLine 仍固定為 `1`。
+
+### swe-20262796（2027-01-01）：送審
+
+- `db3954b3c`：範圍照兩次更正（statusLine、技能內嵌命令兩個變數；stdio MCP 只有 `CLAUDECODE`，伺服器 `env` 優先；git 不帶）。check 與 module_lint 通過。
+- 測試：`cli/tests/it/sa444_subprocess_marker.rs`、`config/src/plugin_hint/tests.rs`。
+- **尚無任何實跑結果**：`sa444_`、`d116_`、`sa314_`、config `--lib sa444_` 背景執行中；修正前的失敗結果尚未跑。
+- 已知限制寫在 `docs/notes/swe/SA-444.md`：讀取 task 被中止時，暫存中的未完行（只有空白或像提示的前綴）不會寫出。
+
+### Lead 審查 db3954b3c（2027-01-01）：通過，補一項測試後放行
+
+標記與過濾的位置、覆寫順序、門檻仍按原始位元組計，都符合條文；已知限制接受。
+
+**補一個 commit（只加測試，不必再審）：** 沙箱內的 Bash 也要有兩個變數（派工單表格列出、目前沒有測試）。`sandbox.enabled: true`，命令印出 `CLAUDECODE` 與 `CLAUDE_CODE_CHILD_SESSION`，期望 `1/1`；另斷言該命令真的在沙箱內執行（沿用既有沙箱測試的判定與 bwrap 略過方式）。
+
+commit 後先停掉這個 worktree 裡你自己的測試，再以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa444 d095`。執行期間不要動這兩個 worktree。
+
+### Lead 審查 D-095 診斷 f084c7d77（2027-01-01）：通過
+
+共用的 `finish` 合併了兩段重複程式，斷言只變嚴。單獨開 PR，下次偶發失敗時就有完整紀錄；根因仍未定，D-095 不因此結案。
