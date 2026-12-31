@@ -1,4 +1,5 @@
 pub mod anthropic;
+pub mod betas;
 pub mod chat_completions;
 pub mod client_timeouts;
 pub mod context_overflow;
