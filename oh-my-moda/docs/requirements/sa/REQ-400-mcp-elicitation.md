@@ -78,6 +78,18 @@ MCP 伺服器在工作中向使用者要資料（`elicitation/create`）。互�
 3. 逾時：使用者有設定 `MCP_TOOL_TIMEOUT` 或伺服器 `timeout` 時照 CC，等待時間與 hook 時間計入。兩者都沒設定時，對話框等待不計入 ommd 的 600 秒預設（預設值小，計入會中斷正在填表的使用者）。CC 的預設值由 sa 查證；若 CC 預設也短於 1 小時，回報重裁。
    - 2026-12-31 查證（sa，官方文件 env-vars、mcp 頁）：CC 預設 100000000 ms（約 28 小時），不需重裁。另有閒置逾時 `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`（stdio 30 分、HTTP／SSE／WS 5 分）與 HTTP／SSE 單一請求 60 秒；是否在等待對話框期間計時，文件查得、未實測。第 2 批開工前由 sa 實測，ommd 照 CC。
 
+**閒置逾時與單一請求時限實測（CC 2.1.358，2026-12-31，sa；互動模式、表單、loopback 假 server，HTTP 為 streamable HTTP；`sa-tmp/sa-412/probe3.py`、`run3.py`）**：三項在對話框等待期間都不觸發逾時，與「ommd 照 CC」一致，無需重裁。
+
+| 項目 | 有 elicitation | 對照（沒有 elicitation） | 輸出（`out/`） |
+|---|---|---|---|
+| stdio 閒置逾時（`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=5000`） | 對話框停 53 秒後 `Accept`，取得結果 | 工具靜默 45 秒 → 約 30 秒失敗（`sent no response or progress for 30s; aborting`） | `idle-stdio-{wait,ctrl}.txt` |
+| HTTP 閒置逾時（同上） | 同上，停 53 秒，取得結果 | 同上，約 30 秒失敗 | `idle-http-{wait,ctrl}.txt` |
+| HTTP 單一請求 60 秒：請求經 GET 串流送出，`tools/call` 的 POST 尚無回應標頭 | 停 88 秒後 `Accept`，取得結果 | 80 秒才送回應標頭 → 60 秒失敗（`The operation timed out.`） | `req-http-viaget.txt`、`req-http-ctrl-noheader.txt` |
+| 同上：請求經該 POST 的 SSE 回應送出（標頭已送） | 停 88 秒，取得結果 | 標頭立即送、80 秒才送結果 → 成功（60 秒只管回應開始前） | `req-http-inline.txt`、`req-http-ctrl-silent.txt` |
+
+- 閒置值設 5000，實際約 30 秒才中止；30 秒以下的行為不可依此推定。
+- AC-400-14（閒置與單一請求時限）：閒置逾時縮短後，對話框停超過該值再回答 → 取得結果；HTTP 的 `tools/call` 尚無回應標頭時，對話框停超過 60 秒再回答 → 取得結果。對照：沒有 elicitation 的同樣靜默 → 失敗。
+
 # 開放問題
 | 編號 | 問題 | 建議 |
 |---|---|---|
@@ -88,8 +100,9 @@ MCP 伺服器在工作中向使用者要資料（`elicitation/create`）。互�
 **PM 裁決（2026-12-31）：** OQ-1～3 全部照建議。OQ-2、OQ-3 的 CC 行為未查：第 2 批開工前由 sa 實測，CC 不同時回報 PM 重裁。
 
 # 未實測
-伺服器送完成通知後等待畫面如何關閉、`Skip confirmation`、`Reopen URL`；`multiSelect` 型 enum、`format`（email、date）與字串長度限制的提示；同時多個請求的排隊；HTTP／SSE 傳輸與協定 2026-07-28 的閒置與逾時行為；外掛伺服器的 matcher 名稱形式。
+伺服器送完成通知後等待畫面如何關閉、`Skip confirmation`、`Reopen URL`；`multiSelect` 型 enum、`format`（email、date）與字串長度限制的提示；同時多個請求的排隊；舊式 SSE、WebSocket 傳輸與協定 2026-07-28 的閒置與逾時行為；對話框關閉後閒置與單一請求計時是重新起算或扣除已用時間；`-p` 與 hook 執行期間的閒置逾時；外掛伺服器的 matcher 名稱形式。
 
 # 變更紀錄
 - 2026-12-31：初版（SA-412，REQ-399 OQ-1）。
 - 2026-12-31：第 2 批開工前實測（非 http 網址、子代理、閒置、逾時），新增 AC-400-10～13；三處與裁決不同，待 PM 重裁（sa，CC 2.1.358）。
+- 2026-12-31：實測閒置逾時（stdio、HTTP）與 HTTP 單一請求 60 秒，對話框等待期間皆不觸發；新增 AC-400-14（sa，CC 2.1.358）。

@@ -12,7 +12,7 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
         Some(v) => match v.trim().parse::<u32>() {
             Ok(n) if n >= 1 => n,
             _ => {
-                eprintln!("warning: {var}='{v}' is not a valid positive integer; using default {default}");
+                oh_my_moda_config::terminal_output::print(|| eprintln!("warning: {var}='{v}' is not a valid positive integer; using default {default}"));
                 default
             }
         },

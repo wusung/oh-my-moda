@@ -149,7 +149,7 @@ impl AgenticLoop {
         let raw = self.settings.fallback_model.clone().unwrap_or_default();
         let (mut kept, removed) = self.settings.filter_fallbacks(&raw);
         if removed > 0 {
-            eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除"));
         }
         // FR-323-09：專案設定的清單不能換供應商。以目前的模型判斷，`--model` 與 `/model` 才會算進去。
         if self.settings.fallback_from_repo() {
@@ -157,7 +157,7 @@ impl AgenticLoop {
             kept.retain(|name| !self.settings.changes_provider(name, primary));
             if kept.len() < before {
                 static WARNED: std::sync::Once = std::sync::Once::new();
-                WARNED.call_once(|| eprintln!("warning: fallbackModel：專案設定不能更換供應商，已忽略 {} 個條目", before - kept.len()));
+                WARNED.call_once(|| oh_my_moda_config::terminal_output::print(|| eprintln!("warning: fallbackModel：專案設定不能更換供應商，已忽略 {} 個條目", before - kept.len())));
             }
         }
         kept
@@ -207,7 +207,7 @@ impl AgenticLoop {
                 continue;
             };
             if let Some(notice) = crate::model_access::destination_notice(&self.settings, &from, &name) {
-                eprintln!("{notice}");
+                oh_my_moda_config::terminal_output::print(|| eprintln!("{notice}"));
             }
             from.clone_from(&name);
             match self.generate_once(&retry_scope(model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
@@ -215,7 +215,7 @@ impl AgenticLoop {
                     if chain_index.is_some() {
                         if turn.last_served.as_deref() != Some(name.as_str()) {
                             let status = last_status.unwrap_or(0);
-                            eprintln!("{}", format_fallback_notice(&primary, &name, status));
+                            oh_my_moda_config::terminal_output::print(|| eprintln!("{}", format_fallback_notice(&primary, &name, status)));
                         }
                         turn.sticky_chain_index = chain_index;
                     }
@@ -227,7 +227,7 @@ impl AgenticLoop {
                     if chain_index.is_none() {
                         if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name).filter(|to| self.within_moda(&name, to)) {
                             if let Some(alt_model) = crate::model_access::switch(&self.model, &*self.settings, &to) {
-                                eprintln!("notice: model-safeguard-switch from={name} to={to}");
+                                oh_my_moda_config::terminal_output::print(|| eprintln!("notice: model-safeguard-switch from={name} to={to}"));
                                 match self.generate_once(&retry_scope(alt_model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
                                     Ok(generation) => return Ok(generation),
                                     Err(err2) => {
