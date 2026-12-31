@@ -1,13 +1,17 @@
 //! OpenAI Responses API 串流片段 → Anthropic 格式事件。
 //!
-//! 欄位位置依 `event.response`（OpenAI 官方格式，見 `/tmp/lead-365r2/samples/`）。
+//! 欄位位置依 `event.response`（OpenAI 官方格式，見 `tests/fixtures/sa365/`）。
 //! 推理摘要、文字、工具參數皆以 `*.delta` 逐段送出；`response.output_item.done`
 //! 給出項目最終內容；`response.completed`/`response.incomplete`/`response.failed`
 //! 視為結束。工具呼叫累積後在 `finish()` 送出，且只在 `completed` 時送。
+//!
+//! `feed` 僅依最上層 `type` 分派（不再用 `feed_response_wrapper`）：真實端點的
+//! `response.completed` 可能帶完整 `output`，若也讀 `output` 會讓工具重複登記。
 
 use crate::chat_completions::events::classify_error;
 use crate::chat_completions::protocol::Decoder;
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ItemKind {
@@ -16,14 +20,10 @@ enum ItemKind {
 }
 
 struct Item {
-    /// OpenAI `output_index`，用於把 delta/done 對到正確的區塊。
     output_index: i64,
     kind: ItemKind,
-    /// Anthropic 內容區塊索引。
     block_index: i64,
-    /// 該區塊已送出的 delta 位元組數（ProviderItems message.bytes 用）。
-    sent_bytes: usize,
-    /// 推理摘要目前的 segment 索引；變化時補 `\n\n`（第一段不補）。
+    /// 推理區塊目前的 segment 索引；變化時補 `\n\n`。
     summary_index: Option<usize>,
 }
 
@@ -41,7 +41,6 @@ struct ToolState {
 }
 
 pub(crate) struct ResponsesStream {
-    /// `<供應商 id>/<模型>`，用於建立 `provider_items`。
     origin: String,
     id: Option<String>,
     model: String,
@@ -55,16 +54,16 @@ pub(crate) struct ResponsesStream {
     next_block_index: i64,
     /// 已收到 `response.output_item.done` 的 provider_items 原始項目。
     provider_items: Vec<Value>,
-    /// 已送出文字 delta 的 OpenAI output_index（避免 done 重複送）。
-    text_emitted: Vec<i64>,
     /// 工具呼叫，到達順序，在 `finish()` 送出。
     tools: Vec<ToolState>,
     outcome: Option<Outcome>,
     usage: Option<Value>,
-    has_reasoning: bool,
-    has_phase_message: bool,
     /// 出現過拒絕（停止原因為 refusal）。
     refused: bool,
+    /// 各 output_index 已送出的 delta 位元組數（provider_items message.bytes 用）。
+    sent_bytes: HashMap<i64, usize>,
+    /// 已送出過文字的 output_index（避免 done 重複送）。
+    text_emitted: Vec<i64>,
 }
 
 impl Default for ResponsesStream {
@@ -79,58 +78,43 @@ impl Default for ResponsesStream {
             current: None,
             next_block_index: 0,
             provider_items: Vec::new(),
-            text_emitted: Vec::new(),
             tools: Vec::new(),
             outcome: None,
             usage: None,
-            has_reasoning: false,
-            has_phase_message: false,
             refused: false,
+            sent_bytes: HashMap::new(),
+            text_emitted: Vec::new(),
         }
     }
 }
 
 impl ResponsesStream {
-    /// 設定來源（`provider_id/model`），供 `items()` 建立 `provider_items`。
     pub(crate) fn with_origin(mut self, origin: String) -> Self {
         self.origin = origin;
         self
     }
 
-    /// 結束目前開著的區塊，發 `content_block_stop`。
-    fn close_block(&mut self, events: &mut Vec<Value>) {
+    fn close_current_block(&mut self, events: &mut Vec<Value>) {
         if let Some(item) = self.current.take() {
             events.push(json!({"type": "content_block_stop", "index": item.block_index}));
         }
     }
 
-    /// 確保 `output_index` 的區塊已開啟（不同 output_index 或種別先關舊開新）。
+    /// 確保 `output_index` 的區塊已開啟；不同 output_index 或種別先關舊開新。
     fn ensure_block(&mut self, events: &mut Vec<Value>, output_index: i64, kind: ItemKind) {
         let need_new = match &self.current {
             Some(c) if c.output_index == output_index && c.kind == kind => false,
             _ => true,
         };
         if need_new {
-            self.close_block(events);
+            self.close_current_block(events);
+            self.ensure_started(events);
             let block_index = self.next_block_index;
             self.next_block_index += 1;
             let content_block = match kind {
                 ItemKind::Message => json!({"type": "text", "text": ""}),
                 ItemKind::Reasoning => json!({"type": "thinking", "thinking": "", "signature": ""}),
             };
-            if !self.message_started {
-                self.message_started = true;
-                events.push(json!({
-                    "type": "message_start",
-                    "message": {
-                        "id": self.id.as_deref().unwrap_or(""),
-                        "type": "message",
-                        "role": "assistant",
-                        "model": self.model,
-                        "content": []
-                    }
-                }));
-            }
             events.push(json!({
                 "type": "content_block_start",
                 "index": block_index,
@@ -140,13 +124,11 @@ impl ResponsesStream {
                 output_index,
                 kind,
                 block_index,
-                sent_bytes: 0,
                 summary_index: None,
             });
         }
     }
 
-    /// 目前開著區塊的 Anthropic 索引。
     fn current_block_index(&self) -> i64 {
         self.current
             .as_ref()
@@ -154,129 +136,33 @@ impl ResponsesStream {
             .unwrap_or(self.next_block_index)
     }
 
-    /// 處理單一 `response.output_item.done` / 輸出陣列項目。
-    ///
-    /// `output_index` 為 OpenAI `output_index`（陣列項目用陣列位置）。
-    /// 已送過文字 delta 的項目不重複送；done 只有文字、沒有 delta 時，以 done 的
-    /// 完整文字補送一段。
-    fn process_output_item(&mut self, output_index: i64, item: &Value, events: &mut Vec<Value>) {
-        match item.get("type").and_then(Value::as_str).unwrap_or("") {
-            "message" => {
-                let content = item.get("content").and_then(Value::as_array).cloned().unwrap_or_default();
-                let mut text = String::new();
-                for part in &content {
-                    if part.get("type").and_then(Value::as_str) == Some("output_text") {
-                        if let Some(t) = part.get("text").and_then(Value::as_str) {
-                            text.push_str(t);
-                        }
-                    }
-                }
-                let phase = item.get("phase").cloned();
-                // 已送出的位元組數：目前開著且相同 output_index 的訊息區塊。
-                let mut sent = self
-                    .current
-                    .as_ref()
-                    .filter(|c| c.output_index == output_index && matches!(c.kind, ItemKind::Message))
-                    .map(|c| c.sent_bytes)
-                    .unwrap_or(0);
-                // done 只有文字、沒有過 delta：以 done 的完整文字補送一段。
-                if !text.is_empty() && sent == 0 && !self.text_emitted.contains(&output_index) {
-                    self.ensure_block(events, output_index, ItemKind::Message);
-                    sent = text.len();
-                    if let Some(c) = self.current.as_mut() {
-                        c.sent_bytes = sent;
-                    }
-                    events.push(json!({
-                        "type": "content_block_delta",
-                        "index": self.current_block_index(),
-                        "delta": {"type": "text_delta", "text": text}
-                    }));
-                    self.text_emitted.push(output_index);
-                }
-                // 記錄 provider_items 訊息項目（bytes = 實際送出的 delta 位元組數）。
-                let mut pi = Map::new();
-                pi.insert("type".to_string(), json!("message"));
-                if let Some(p) = phase {
-                    pi.insert("phase".to_string(), p);
-                    self.has_phase_message = true;
-                }
-                pi.insert("bytes".to_string(), json!(sent));
-                self.provider_items.push(Value::Object(pi));
-            }
-            "function_call" => {
-                let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("").to_string();
-                let name = item.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                let args = item.get("arguments").and_then(Value::as_str).unwrap_or("").to_string();
-                self.provider_items.push(json!({"type": "function_call", "call_id": call_id}));
-                self.tools.push(ToolState { call_id, name, args });
-            }
-            "reasoning" => {
-                self.has_reasoning = true;
-                // 推理項目原樣，不增刪任何欄位（含 encrypted_content）。
-                self.provider_items.push(item.clone());
-            }
-            _ => {}
+    /// 發 `message_start`，只發一次（須在每個內容區塊的第一個 `content_block_start`
+    /// 之前發送，因此 `ensure_block` 與 `finish()` 都會呼叫）。
+    fn ensure_started(&mut self, events: &mut Vec<Value>) {
+        if self.message_started {
+            return;
         }
+        self.message_started = true;
+        events.push(json!({
+            "type": "message_start",
+            "message": {
+                "id": self.id.as_deref().unwrap_or(""),
+                "type": "message",
+                "role": "assistant",
+                "model": self.model,
+                "content": []
+            }
+        }));
     }
 
-    /// 停止原因對應（A2）。
-    fn stop_reason_str(&self) -> &'static str {
-        if self.refused {
-            return "refusal";
-        }
-        if !self.tools.is_empty() {
-            return "tool_use";
-        }
-        if let Some(Outcome::Incomplete(reason)) = &self.outcome {
-            if reason == "max_output_tokens" {
-                return "max_tokens";
-            }
-            if reason == "content_filter" {
-                return "refusal";
-            }
-        }
-        match self.outcome {
-            Some(Outcome::Completed) => "end_turn",
-            _ => "other",
-        }
-    }
-
-    /// 錯誤事件（A9、A10）：code、message 在事件最上層；
-    /// `server_error`→`api_error`、`rate_limit_exceeded`→`rate_limit_error`。
-    fn error_event(&self, err: &Value) -> Value {
-        let code = err.get("code").unwrap_or(&Value::Null);
-        let message: String = err
-            .get("message")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| err.to_string());
-        let t = match code.as_str().unwrap_or("") {
-            "server_error" => "api_error".to_string(),
-            "rate_limit_exceeded" => "rate_limit_error".to_string(),
-            _ => classify_error(code, "error"),
-        };
-        json!({"type": "error", "error": {"type": t, "message": message}})
-    }
-
-    /// 處理帶 `response` 包裝的事件（欄位皆在 response 裡），或端點忽略
-    /// `stream: true` 回的整份 JSON（最上層 `"object":"response"`）。
-    /// 回傳 true 表示已處理，呼叫端可直接回傳。
-    fn feed_response_wrapper(&mut self, event: &Value, events: &mut Vec<Value>) -> bool {
-        let resp: &Map<String, Value> = match event.get("response").and_then(Value::as_object) {
+    /// 處理帶 `response` 包裝的事件（整份 JSON 或 `response.*` 的 `response` 欄位），
+    /// 只記 id/model/usage/outcome，**不讀 `output`**（避免 `response.completed` 帶完整
+    /// output 時工具重複登記）。回傳 true 表示已處理。
+    fn feed_response(&mut self, event: &Value, events: &mut Vec<Value>) -> bool {
+        let resp = match event.get("response").and_then(Value::as_object) {
             Some(m) => m,
-            None => match event.as_object() {
-                Some(m) => m,
-                None => return false,
-            },
+            None => return false,
         };
-        if resp.get("object").and_then(Value::as_str) != Some("response")
-            && resp.get("status").is_none()
-            && resp.get("output").is_none()
-            && resp.get("usage").is_none()
-        {
-            return false;
-        }
-
         self.started = true;
         self.id = resp.get("id").and_then(Value::as_str).map(str::to_string);
         self.model = resp.get("model").and_then(Value::as_str).unwrap_or("").to_string();
@@ -303,59 +189,214 @@ impl ResponsesStream {
             }
             _ => {}
         }
-        if let Some(output) = resp.get("output").and_then(Value::as_array) {
-            for (i, item) in output.iter().enumerate() {
-                self.process_output_item(i as i64, item, events);
-            }
-        }
         true
     }
 
-    /// 處理單一串流事件（`response.*` 類型）。
-    fn feed_stream_event(&mut self, event: &Value, events: &mut Vec<Value>) {
-        match event.get("type").and_then(Value::as_str).unwrap_or("") {
-            "response.created" | "response.in_progress" => {}
-            "response.output_item.added" => self.feed_output_item_added(event, events),
-            "response.output_text.delta" => self.feed_text_delta(event, events),
-            "response.refusal.delta" => self.feed_refusal_delta(event, events),
-            "response.reasoning_summary_text.delta" => {
-                self.feed_reasoning_delta(event, events)
+    /// 錯誤事件：`error` 事件的 code、message 在事件最上層；
+    /// `server_error`→`api_error`、`rate_limit_exceeded`→`rate_limit_error`。
+    fn error_event(&self, err: &Value) -> Value {
+        let code = err.get("code").unwrap_or(&Value::Null);
+        let message: String = err
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| err.to_string());
+        let t = match code.as_str().unwrap_or("") {
+            "server_error" => "api_error".to_string(),
+            "rate_limit_exceeded" => "rate_limit_error".to_string(),
+            _ => classify_error(code, "error"),
+        };
+        json!({"type": "error", "error": {"type": t, "message": message}})
+    }
+
+    fn stop_reason_str(&self) -> &'static str {
+        if self.refused {
+            return "refusal";
+        }
+        if let Some(Outcome::Incomplete(reason)) = &self.outcome {
+            if reason == "max_output_tokens" {
+                return "max_tokens";
             }
-            "response.function_call_arguments.delta" => {
-                self.feed_arguments_delta(event, events)
+            if reason == "content_filter" {
+                return "refusal";
             }
-            "response.output_item.done" => self.feed_output_item_done(event, events),
-            "response.completed" => self.feed_completed(event, events),
-            "response.incomplete" => self.feed_incomplete(event, events),
-            "response.failed" => self.feed_failed(event, events),
+        }
+        if !self.tools.is_empty() {
+            return "tool_use";
+        }
+        match self.outcome {
+            Some(Outcome::Completed) => "end_turn",
+            _ => "other",
+        }
+    }
+
+    /// 處理單一 `response.output_item.done` / 輸出陣列項目。
+    fn process_output_item(&mut self, output_index: i64, item: &Value, events: &mut Vec<Value>) {
+        match item.get("type").and_then(Value::as_str).unwrap_or("") {
+            "message" => self.process_message_done(output_index, item, events),
+            "function_call" => self.process_function_call_done(item),
+            "reasoning" => self.process_reasoning_done(item, events),
             _ => {}
         }
     }
 
-    fn feed_output_item_added(&mut self, event: &Value, events: &mut Vec<Value>) {
-        let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
-        let item = event.get("item").unwrap_or(event);
-        let kind = match item.get("type").and_then(Value::as_str).unwrap_or("") {
-            "reasoning" => ItemKind::Reasoning,
-            "message" => ItemKind::Message,
-            _ => return, // function_call 等不開內容區塊，於 finish() 送出
-        };
-        if self.current.as_ref().map(|c| c.output_index != output_index).unwrap_or(true)
-            || self.current.as_ref().map(|c| c.kind != kind).unwrap_or(false)
-        {
-            self.close_block(events);
-            self.current = None;
+    /// message done：累計 sent_bytes，若尚未送過文字則以 done 的完整文字補送一段。
+    fn process_message_done(
+        &mut self,
+        output_index: i64,
+        item: &Value,
+        events: &mut Vec<Value>,
+    ) {
+        let content = item.get("content").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut text = String::new();
+        let mut phase = None;
+        for part in &content {
+            let ptype = part.get("type").and_then(Value::as_str);
+            match ptype {
+                Some("output_text") => {
+                    if let Some(t) = part.get("text").and_then(Value::as_str) {
+                        text.push_str(t);
+                    }
+                }
+                Some("refusal") => {
+                    self.refused = true;
+                    if let Some(t) = part.get("refusal").and_then(Value::as_str) {
+                        text.push_str(t);
+                    }
+                }
+                _ => {}
+            }
+            if phase.is_none() {
+                phase = part.get("phase").cloned();
+            }
         }
-        self.ensure_block(events, output_index, kind);
+        if phase.is_none() {
+            phase = item.get("phase").cloned();
+        }
+        if let Some(p) = phase.as_ref() {
+            self.provider_items.push(json!({"type": "message", "phase": p}));
+        } else {
+            self.provider_items.push(json!({"type": "message"}));
+        }
+
+        let mut sent = *self.sent_bytes.get(&output_index).unwrap_or(&0);
+        if !text.is_empty() && sent == 0 && !self.text_emitted.contains(&output_index) {
+            self.ensure_block(events, output_index, ItemKind::Message);
+            sent = text.len();
+            self.sent_bytes.insert(output_index, sent);
+            events.push(json!({
+                "type": "content_block_delta",
+                "index": self.current_block_index(),
+                "delta": {"type": "text_delta", "text": text}
+            }));
+            self.text_emitted.push(output_index);
+        }
+        // 記錄 provider_items 訊息項目（bytes = 實際送出的 delta 位元組數）。
+        let mut pi = Map::new();
+        pi.insert("type".to_string(), json!("message"));
+        if let Some(p) = phase {
+            pi.insert("phase".to_string(), p);
+        }
+        pi.insert("bytes".to_string(), json!(sent));
+        self.provider_items.push(Value::Object(pi));
+    }
+
+    fn process_function_call_done(&mut self, item: &Value) {
+        let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("").to_string();
+        let name = item.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let args = item.get("arguments").and_then(Value::as_str).unwrap_or("").to_string();
+        self.provider_items.push(json!({"type": "function_call", "call_id": call_id}));
+        self.tools.push(ToolState { call_id, name, args });
+    }
+
+    fn process_reasoning_done(&mut self, item: &Value, events: &mut Vec<Value>) {
+        // 推理項目原樣，不增刪任何欄位（含 encrypted_content）。
+        self.provider_items.push(item.clone());
+        // 只有 done、沒有 delta：把 summary[].text 以 \n\n 連接，補送成 thinking。
+        let summary = item
+            .get("summary")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|s| s.get("text").and_then(Value::as_str))
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            })
+            .unwrap_or_default();
+        if !summary.is_empty() {
+            self.ensure_reasoning_block(-1, events);
+            events.push(json!({
+                "type": "content_block_delta",
+                "index": self.current_block_index(),
+                "delta": {"type": "thinking_delta", "thinking": summary}
+            }));
+        }
+    }
+
+    /// 確保開啟推理區塊（output_index 為 -1 表示推理項目 done）。
+    fn ensure_reasoning_block(&mut self, output_index: i64, events: &mut Vec<Value>) {
+        if self
+            .current
+            .as_ref()
+            .map(|c| c.output_index == output_index && c.kind == ItemKind::Reasoning)
+            .unwrap_or(false)
+        {
+            return;
+        }
+        // 推理與訊息不能共用同一個 block_index；若當前是訊息區塊先關閉。
+        if self.current.as_ref().map(|c| c.kind == ItemKind::Message).unwrap_or(false) {
+            self.close_current_block(events);
+        }
+        self.ensure_started(events);
+        let block_index = self.next_block_index;
+        self.next_block_index += 1;
+        events.push(json!({
+            "type": "content_block_start",
+            "index": block_index,
+            "content_block": {"type": "thinking", "thinking": "", "signature": ""}
+        }));
+        self.current = Some(Item {
+            output_index,
+            kind: ItemKind::Reasoning,
+            block_index,
+            summary_index: None,
+        });
+    }
+
+    /// 推理 delta（`response.reasoning_summary_text.delta` 或 `response.reasoning_text.delta`）。
+    fn feed_reasoning_delta(&mut self, event: &Value, events: &mut Vec<Value>) {
+        let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
+        let delta = event.get("delta").and_then(Value::as_str).unwrap_or("");
+        let summary_index = event
+            .get("summary_index")
+            .and_then(Value::as_u64)
+            .map(|n| n as usize);
+        self.ensure_reasoning_block(output_index, events);
+        let prev = self.current.as_ref().and_then(|c| c.summary_index);
+        let need_newline = prev.is_some() && prev != summary_index;
+        let text = if need_newline {
+            format!("\n\n{delta}")
+        } else {
+            delta.to_string()
+        };
+        if let Some(c) = self.current.as_mut() {
+            c.summary_index = summary_index;
+        }
+        if text.is_empty() {
+            return;
+        }
+        events.push(json!({
+            "type": "content_block_delta",
+            "index": self.current_block_index(),
+            "delta": {"type": "thinking_delta", "thinking": text}
+        }));
     }
 
     fn feed_text_delta(&mut self, event: &Value, events: &mut Vec<Value>) {
         let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
         let delta = event.get("delta").and_then(Value::as_str).unwrap_or("");
         self.ensure_block(events, output_index, ItemKind::Message);
-        if let Some(c) = self.current.as_mut() {
-            c.sent_bytes += delta.len();
-        }
+        *self.sent_bytes.entry(output_index).or_insert(0) += delta.len();
         events.push(json!({
             "type": "content_block_delta",
             "index": self.current_block_index(),
@@ -371,9 +412,7 @@ impl ResponsesStream {
         let delta = event.get("delta").and_then(Value::as_str).unwrap_or("");
         self.refused = true;
         self.ensure_block(events, output_index, ItemKind::Message);
-        if let Some(c) = self.current.as_mut() {
-            c.sent_bytes += delta.len();
-        }
+        *self.sent_bytes.entry(output_index).or_insert(0) += delta.len();
         events.push(json!({
             "type": "content_block_delta",
             "index": self.current_block_index(),
@@ -381,70 +420,46 @@ impl ResponsesStream {
         }));
     }
 
-    fn feed_reasoning_delta(&mut self, event: &Value, events: &mut Vec<Value>) {
+    fn feed_output_item_added(&mut self, event: &Value, events: &mut Vec<Value>) {
         let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
-        let delta = event.get("delta").and_then(Value::as_str).unwrap_or("");
-        let summary_index = event
-            .get("summary_index")
-            .and_then(Value::as_u64)
-            .map(|n| n as usize);
-        self.ensure_block(events, output_index, ItemKind::Reasoning);
-        let prev = self.current.as_ref().and_then(|c| c.summary_index);
-        let need_newline = prev.is_some() && prev != summary_index;
-        let text = if need_newline {
-            format!("\n\n{delta}")
-        } else {
-            delta.to_string()
+        let item = event.get("item").unwrap_or(event);
+        let kind = match item.get("type").and_then(Value::as_str).unwrap_or("") {
+            "reasoning" => ItemKind::Reasoning,
+            "message" => ItemKind::Message,
+            _ => return, // function_call 等不開內容區塊，於 finish() 送出
         };
-        if let Some(c) = self.current.as_mut() {
-            c.summary_index = summary_index;
+        if self
+            .current
+            .as_ref()
+            .map(|c| c.output_index != output_index || c.kind != kind)
+            .unwrap_or(true)
+        {
+            self.close_current_block(events);
+            self.current = None;
         }
-        events.push(json!({
-            "type": "content_block_delta",
-            "index": self.current_block_index(),
-            "delta": {"type": "thinking_delta", "thinking": text}
-        }));
-    }
-
-    fn feed_arguments_delta(&mut self, event: &Value, events: &mut Vec<Value>) {
-        let _output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
-        let delta = event.get("delta").and_then(Value::as_str).unwrap_or("");
-        // 工具參數累積到尚未填入 args 的工具（由 output_item.done 的 call_id 配對）。
-        if let Some(tool) = self.tools.iter_mut().find(|t| t.args.is_empty()) {
-            tool.args.push_str(delta);
-        }
+        self.ensure_block(events, output_index, kind);
     }
 
     fn feed_output_item_done(&mut self, event: &Value, events: &mut Vec<Value>) {
         let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
         let item = event.get("item").unwrap_or(event);
-        // 先處理項目（讀取目前區塊的 sent_bytes），再關閉區塊。
         self.process_output_item(output_index, item, events);
-        if self.current.as_ref().map(|c| c.output_index == output_index).unwrap_or(false) {
-            self.close_block(events);
+        if self
+            .current
+            .as_ref()
+            .map(|c| c.output_index == output_index)
+            .unwrap_or(false)
+        {
+            self.close_current_block(events);
         }
     }
 
     fn feed_completed(&mut self, event: &Value, events: &mut Vec<Value>) {
-        if let Some(resp) = event.get("response").and_then(Value::as_object) {
-            self.outcome = Some(Outcome::Completed);
-            if let Some(u) = resp.get("usage") {
-                if !u.is_null() {
-                    self.usage = Some(u.clone());
-                }
-            }
-        }
+        self.feed_response(event, events);
     }
 
-    fn feed_incomplete(&mut self, event: &Value, _events: &mut Vec<Value>) {
-        if let Some(resp) = event.get("response").and_then(Value::as_object) {
-            let reason = resp
-                .get("incomplete_details")
-                .and_then(|d| d.get("reason").and_then(Value::as_str))
-                .map(str::to_string)
-                .unwrap_or_default();
-            self.outcome = Some(Outcome::Incomplete(reason));
-        }
+    fn feed_incomplete(&mut self, event: &Value, events: &mut Vec<Value>) {
+        self.feed_response(event, events);
     }
 
     fn feed_failed(&mut self, event: &Value, events: &mut Vec<Value>) {
@@ -471,17 +486,40 @@ impl Decoder for ResponsesStream {
             return events;
         }
 
-        // 帶 `response` 包裝的事件；或端點忽略 stream: true 回的整份 JSON。
-        if self.feed_response_wrapper(event, &mut events) {
-            return events;
+        // 依最上層 type 分派。
+        match event.get("type").and_then(Value::as_str).unwrap_or("") {
+            "response.created" | "response.in_progress" => {
+                if let Some(resp) = event.get("response").and_then(Value::as_object) {
+                    self.started = true;
+                    self.id = resp.get("id").and_then(Value::as_str).map(str::to_string);
+                    self.model = resp.get("model").and_then(Value::as_str).unwrap_or("").to_string();
+                }
+            }
+            "response.completed" => self.feed_completed(event, &mut events),
+            "response.incomplete" => self.feed_incomplete(event, &mut events),
+            "response.failed" => self.feed_failed(event, &mut events),
+            "error" => {
+                events.push(self.error_event(event));
+                self.outcome = Some(Outcome::Failed);
+            }
+            "response.output_item.added" => self.feed_output_item_added(event, &mut events),
+            "response.output_text.delta" => self.feed_text_delta(event, &mut events),
+            "response.refusal.delta" => self.feed_refusal_delta(event, &mut events),
+            "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
+                self.feed_reasoning_delta(event, &mut events)
+            }
+            "response.function_call_arguments.delta" => {
+                // 片段參數忽略：output_item.done 已有完整 arguments。
+            }
+            "response.output_item.done" => self.feed_output_item_done(event, &mut events),
+            _ => {}
         }
-
-        self.feed_stream_event(event, &mut events);
         events
     }
 
     /// 串流結束時呼叫一次。未收到結束事件（斷線）回空陣列；
-    /// `completed` 時送出工具呼叫與結尾。
+    /// `completed` 與 `incomplete` 共用同一段結尾（`message_delta` 含停止原因與用量，
+    /// 再 `message_stop`），差別只有 `incomplete` 不送工具。
     fn finish(&mut self) -> Vec<Value> {
         if self.finished {
             return Vec::new();
@@ -492,17 +530,18 @@ impl Decoder for ResponsesStream {
         match &self.outcome {
             None => return events, // 連線中斷，讓上層判斷（同 ChatStream::finish）
             Some(Outcome::Failed) => {
-                self.close_block(&mut events);
+                self.close_current_block(&mut events);
                 events.push(json!({"type": "message_stop"}));
                 return events;
             }
             _ => {}
         }
 
-        self.close_block(&mut events);
+        self.close_current_block(&mut events);
+        self.ensure_started(&mut events);
 
         if matches!(self.outcome, Some(Outcome::Completed)) {
-            // 工具呼叫，依到達順序送出（A14：不排序）。
+            // 工具呼叫，依到達順序送出（不排序）。
             for (tool_pos, tool) in self.tools.iter().enumerate() {
                 let index = self.next_block_index;
                 self.next_block_index += 1;
@@ -526,7 +565,19 @@ impl Decoder for ResponsesStream {
                 events.push(json!({"type": "content_block_stop", "index": index}));
             }
 
-            // message_delta
+            // message_delta：停止原因與用量。
+            let mut delta = Map::new();
+            delta.insert("stop_reason".to_string(), json!(self.stop_reason_str()));
+            let mut message_delta = json!({"type": "message_delta", "delta": Value::Object(delta)});
+            if let Some(u) = &self.usage {
+                let usage = build_usage(u);
+                if !usage.as_object().map(|m| m.is_empty()).unwrap_or(true) {
+                    message_delta["usage"] = usage;
+                }
+            }
+            events.push(message_delta);
+        } else {
+            // incomplete：不送工具，只送停止原因與用量。
             let mut delta = Map::new();
             delta.insert("stop_reason".to_string(), json!(self.stop_reason_str()));
             let mut message_delta = json!({"type": "message_delta", "delta": Value::Object(delta)});
@@ -557,7 +608,13 @@ impl Decoder for ResponsesStream {
         if !matches!(self.outcome, Some(Outcome::Completed)) {
             return Vec::new();
         }
-        if !self.has_reasoning && !self.has_phase_message {
+        let has_reasoning = self.provider_items.iter().any(|i| {
+            i.get("type").and_then(Value::as_str) == Some("reasoning")
+        });
+        let has_phase_message = self.provider_items.iter().any(|i| {
+            i.get("type").and_then(Value::as_str) == Some("message") && i.get("phase").is_some()
+        });
+        if !has_reasoning && !has_phase_message {
             return Vec::new();
         }
         vec![json!({
@@ -603,3 +660,6 @@ fn build_usage(u: &Value) -> Value {
     }
     Value::Object(usage)
 }
+
+#[cfg(test)]
+mod tests;

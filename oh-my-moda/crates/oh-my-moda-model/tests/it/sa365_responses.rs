@@ -603,7 +603,7 @@ async fn whole_json_and_refusal_and_top_level_error() {
     let refusal_events: Vec<Value> = ENDINGS_FIXTURE.lines()
         .filter(|l| !l.trim().is_empty())
         .filter_map(|l| serde_json::from_str(l).ok())
-        .filter(|v| v.get("type").and_then(Value::as_str) == Some("response.refusal.delta"))
+        .filter(|v: &Value| v.get("type").and_then(|t| t.as_str()) == Some("response.refusal.delta"))
         .collect();
     let stub = start_stub(vec![Act::Sse(refusal_events)]).await;
     let generated = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap();
@@ -613,7 +613,7 @@ async fn whole_json_and_refusal_and_top_level_error() {
     let err_events: Vec<Value> = ENDINGS_FIXTURE.lines()
         .filter(|l| !l.trim().is_empty())
         .filter_map(|l| serde_json::from_str(l).ok())
-        .filter(|v| v.get("type").and_then(Value::as_str) == Some("error"))
+        .filter(|v: &Value| v.get("type").and_then(|t| t.as_str()) == Some("error"))
         .collect();
     let stub = start_stub(vec![Act::Sse(err_events)]).await;
     let err = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap_err();
@@ -679,6 +679,98 @@ async fn request_tool_without_description() {
     let body: Value = serde_json::from_str(&stub.records()[0].body).unwrap();
     let tools_body = body["tools"].as_array().unwrap();
     assert!(tools_body[0].get("description").is_none(), "無說明時不得送 null：{body}");
+}
+
+#[tokio::test]
+async fn completed_with_full_output_no_duplicate_tools() {
+    // C.2：response.completed 帶完整 output（含 output_item.done 的所有 item），
+    // 工具不得重複登記。對 0dd8674fa 的寫法會失敗（讀 output 會重複），修好後通過。
+    let done_items: Vec<Value> = TOOLS_FIXTURE
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|ev| ev.get("type").and_then(Value::as_str) == Some("response.output_item.done"))
+        .filter_map(|ev| ev.get("item").cloned())
+        .collect();
+
+    let completed = json!({
+        "type": "response.completed",
+        "response": {
+            "id": "resp_1",
+            "object": "response",
+            "status": "completed",
+            "output": done_items,
+            "usage": {"input_tokens": 100, "output_tokens": 40}
+        }
+    });
+
+    let stub = start_stub(vec![Act::Sse(vec![completed])]).await;
+    let generated = model(&stub.url())
+        .generate(&json!([{"role": "user", "content": "hi"}]).to_string(), None)
+        .await
+        .unwrap();
+    assert_eq!(generated.text, "我先查天氣");
+    assert_eq!(generated.tool_calls.len(), 1);
+    assert_eq!(generated.tool_calls[0].id, "call_1");
+    assert_eq!(generated.tool_calls[0].args, json!({"city": "Paris"}));
+    assert_eq!(generated.thinking.len(), 1);
+    match &generated.thinking[0] {
+        ThinkingBlock::ProviderItems { items, .. } => {
+            assert_eq!(items.len(), 3, "provider_items 應恰好 3 項：{items:?}");
+        }
+        _ => panic!("應為 ProviderItems：{:?}", generated.thinking),
+    }
+}
+
+#[tokio::test]
+async fn two_tools_first_args_empty_not_leaked() {
+    // C.5：兩個工具，第一個參數為空字串、第二個有參數；
+    // 第一個不得帶到第二個的參數。
+    let events: Vec<Value> = vec![
+        json!({"type": "response.created", "id": "r1", "model": "m1"}),
+        json!({
+            "type": "response.output_item.added",
+            "output_index": 0,
+            "item": {"type": "function_call", "id": "fc_a", "call_id": "call_a", "name": "tool_a", "arguments": ""}
+        }),
+        json!({
+            "type": "response.output_item.added",
+            "output_index": 1,
+            "item": {"type": "function_call", "id": "fc_b", "call_id": "call_b", "name": "tool_b", "arguments": ""}
+        }),
+        json!({
+            "type": "response.function_call_arguments.delta",
+            "output_index": 1,
+            "delta": "{\"x\":1}"
+        }),
+        json!({
+            "type": "response.output_item.done",
+            "output_index": 0,
+            "item": {"type": "function_call", "id": "fc_a", "call_id": "call_a", "name": "tool_a", "arguments": "", "status": "completed"}
+        }),
+        json!({
+            "type": "response.output_item.done",
+            "output_index": 1,
+            "item": {"type": "function_call", "id": "fc_b", "call_id": "call_b", "name": "tool_b", "arguments": "{\"x\":1}", "status": "completed"}
+        }),
+        json!({"type": "response.completed", "response": {"id": "r1", "model": "m1", "status": "completed", "output": [], "usage": null}}),
+    ];
+    let tools = vec![
+        json!({"name": "tool_a", "input_schema": {"type": "object"}}),
+        json!({"name": "tool_b", "input_schema": {"type": "object"}}),
+    ];
+    let stub = start_stub(vec![Act::Sse(events)]).await;
+    let generated = model(&stub.url())
+        .generate(&json!([{"role": "user", "content": "call both"}]).to_string(), Some(tools))
+        .await
+        .unwrap();
+    assert_eq!(generated.tool_calls.len(), 2);
+    // 第一個工具參數為空
+    assert_eq!(generated.tool_calls[0].id, "call_a");
+    assert_eq!(generated.tool_calls[0].args, json!({}));
+    // 第二個工具參數為 {"x":1}
+    assert_eq!(generated.tool_calls[1].id, "call_b");
+    assert_eq!(generated.tool_calls[1].args, json!({"x": 1}));
 }
 
 #[tokio::test]

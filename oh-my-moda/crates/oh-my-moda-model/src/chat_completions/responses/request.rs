@@ -237,12 +237,7 @@ fn rebuild_from_items(items: &[Value], text: &str, tool_calls: Option<&[Value]>)
                     .and_then(|c| c.get("function").and_then(|f| f.get("arguments")))
                     .cloned()
                     .unwrap_or(json!("{}"));
-                out.push(json!({
-                    "type": "function_call",
-                    "call_id": sanitize_id(&call_id),
-                    "name": name,
-                    "arguments": tool_arguments(args),
-                }));
+                out.push(function_call_block(&call_id, &name, args));
             }
             _ => {}
         }
@@ -272,15 +267,21 @@ fn convert_assistant_plain(msg: &Value) -> Vec<Value> {
                 .unwrap_or("")
                 .to_string();
             let args = func.get("arguments").cloned().unwrap_or(json!("{}"));
-            out.push(json!({
-                "type": "function_call",
-                "call_id": sanitize_id(&id),
-                "name": name,
-                "arguments": tool_arguments(args),
-            }));
+            out.push(function_call_block(&id, &name, args));
         }
     }
     out
+}
+
+/// 建構 function_call 輸入項目（請求本體），由 `rebuild_from_items` 與
+/// `convert_assistant_plain` 共用，避免兩份重複規則。
+fn function_call_block(call_id: &str, name: &str, args: Value) -> Value {
+    json!({
+        "type": "function_call",
+        "call_id": sanitize_id(call_id),
+        "name": name,
+        "arguments": tool_arguments(args),
+    })
 }
 
 /// 工具結果：`function_call_output`；`is_error` 時開頭加 `Error: `。
@@ -334,4 +335,7 @@ fn convert_tool_def(tool: &Value) -> Value {
     obj.insert("strict".to_string(), json!(false));
     Value::Object(obj)
 }
+
+#[cfg(test)]
+mod tests;
 
