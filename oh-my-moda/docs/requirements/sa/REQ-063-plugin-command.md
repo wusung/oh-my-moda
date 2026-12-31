@@ -243,3 +243,10 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 | 來源資料夾消失 | 該項 `errors`（`Plugin directory not found…`），結束碼 0 |
 | 無外掛 | `[]`（CC 另列內建項目） |
 | `installed_plugins.json` 損壞 | `[]`、結束碼 0、檔案不改寫。ommd 依 FR-063-02 非零結束，刻意不同 |
+
+## CC 2.1.358：`install name@marketplace --version`（sa 2027-01-01，SA-083）
+
+`claude plugin install x@y --version 1.0.0` → `error: unknown option '--version'`；`install --help` 無版本旗標。版本由 marketplace 清單決定。
+
+建議（待 pm 裁決）：`name@marketplace` 形式帶 `--version` → 非零結束、不安裝、不改寫任何檔案；其他來源的 `--version` 不在本項。
+
