@@ -648,7 +648,7 @@
 | SA-419 | sa | 同時執行的子代理上限（doc-gaps G5） | Blocked | Medium | lead | **2026-12-31 PM 採用 REQ-405（080acd731），OQ-405-1 照預設。解除條件：architect 併入 SA-428／SA-328 的同一份設計完成。** 2026-12-31 PM 登錄。 |
 | SA-420 | sa | 長時間 MCP 呼叫超過兩分鐘自動轉背景，`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`（doc-gaps G6） | Pending | Medium | lead | **2026-12-31 PM 採用 REQ-406（d8593a082）與 OQ-1～3 裁決。任務註冊與 `TaskStop` 和 SA-428 同一份設計；總時限改 28 小時須先有 stdio 閒置逾時。** 2026-12-31 PM 登錄。 |
 | SA-421 | sa | `/cd` 與 `Cd(<path>)` 權限規則（doc-gaps G7） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-408（78c2aa4f2），OQ-408-1、2 照預設；allow 清單以真實路徑比對。可派。** 2026-12-31 PM 登錄。 |
-| SA-422 | sa | `/background [prompt]` 把目前會話轉到背景（doc-gaps G8） | Blocked | Low | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
+| SA-422 | sa | `/background [prompt]` 把目前會話轉到背景（doc-gaps G8） | Blocked | Low | lead | **2027-01-01 PM 採用 REQ-036 FR-036-21～25、AC-036-26～28（bd286137a）。解除條件：D-120 合入。** 2026-12-31 PM 登錄。 |
 | SA-423 | sa | `--append-subagent-system-prompt[-file]`（doc-gaps G9，REQ-030 OQ-5） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-030 FR-030-10～13、AC-030-23～25（ac10ee218），OQ-6 照預設。可派。** 2026-12-31 PM 登錄。 |
 | SA-424 | sa | 一則訊息疊加多個技能（doc-gaps G10） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-007 FR-007-STACK-01～04（b3d18fac7）；SA-396、SA-357 之後派。** **2027-01-01 重裁：CC 實測為聯集，`allowed-tools` 照 CC 取聯集（撤回交集）。** 2026-12-31 PM 登錄。 |
 | SA-425 | sa | `CLAUDE_CODE_SUBAGENT_MODEL` 與 `_FORCE`（doc-gaps G11） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-175 FR-175-17／18、AC-175-19／20（ac10ee218），OQ-10 照預設。可派。** 2026-12-31 PM 登錄。 |
