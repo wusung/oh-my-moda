@@ -25,8 +25,10 @@ impl Tool for ReadTool {
         "Read the contents of a text file. Prefer over bash cat for file reading. \
          Each line is returned as its line number, a tab, then the line content. The line number and tab are not part of the file: \
          never include them in the edit tool's old_string or new_string. \
-         By default the whole file is read. If it is too long, the first page is returned with a PARTIAL view notice that gives the offset and limit for the next page. \
-         Files over 256 KB must be read with offset and limit."
+         By default the whole file is read; do that unless you already know which part you need, and then read that part in one call instead of several small ranges. \
+         If it is too long, the first page is returned with a PARTIAL view notice that gives the offset and limit for the next page. \
+         Files over 256 KB must be read with offset and limit. \
+         Prefer absolute paths. Do not read a file again just to check an edit or write you made: those tools report an error when they fail."
             .to_string()
     }
 

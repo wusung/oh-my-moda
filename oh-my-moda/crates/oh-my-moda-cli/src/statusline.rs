@@ -91,7 +91,8 @@ fn added_dirs() -> Vec<String> {
 
 /// 取樣會話狀態並組出 stdin JSON。
 pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value {
-    let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let (mut pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    pricing = pricing.with_providers(&agent.settings);
     let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
     // 同步路徑只讀快取，不發請求；端點尚未回報時用假設值。
     let context_window_size = oh_my_moda_agent::context_command::known_context_window(agent)

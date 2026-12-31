@@ -13,7 +13,7 @@ pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
 /// 子代理身份執行時才附加到 system prompt 的後綴（REQ-239）。
 /// 不寫入 `builtin()` 登記的 prompt：主代理絕不帶此後綴，僅子代理執行
 /// 時（`Agent::is_subagent`）於 `system_prompt_parts` 疊加。
-pub(crate) const SUBAGENT_SUFFIX: &str = " 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。";
+pub(crate) const SUBAGENT_SUFFIX: &str = " You are a subagent. Keep the same professional standards as the main agent in tone, brevity, and tool use. The user's memory is not loaded for you.";
 
 fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> AgentType {
     AgentType {

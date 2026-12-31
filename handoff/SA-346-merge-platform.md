@@ -1,29 +1,92 @@
 **Task ID:** SA-346
-**PR:** #1052 https://github.com/wusung/oh-my-moda/pull/1052
-**分支：** SA-346-swe-20262699
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262699
-**Head：** 6363ad7791a6c5385373686a7f8f6d2aeb7c5578
-**標題：** UserPromptSubmit hook：訊息送給模型前可擋下、附加內容或命名會話
-**開立：** task_pr.py 2026-12-31 02:04:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1058 https://github.com/wusung/oh-my-moda/pull/1058
+**分支：** SA-346-swe-20262717
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717
+**Head：** 7c62af3a0420020b9803bfa01bd78f583247574c
+**標題：** SA-346 PermissionRequest hook 決策與權限詢問整合（第 3 批）
+**開立：** task_pr.py 2026-12-31 08:52:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-346 第 2 批：支援 `UserPromptSubmit` hook（REQ-309）。使用者的訊息送給模型之前執行，互動模式、`-p`、stream-json 輸入、工作中排入的訊息與遠端控制都適用。
+**Task ID:** SA-346
+**分支：** SA-346-swe-20262717
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717/oh-my-moda
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-346-swe-20262717.md
 
-行為變更：
-- hook 可以擋下訊息（`decision: "block"` 或 exit 2）、停止（`continue: false`）、附加內容（`additionalContext` 或純文字 stdout）、命名會話（`sessionTitle`）。
-- 先前設定的 `UserPromptSubmit` hook 只會得到「不支援」警告，現在會實際執行。逾時或失敗預設放行；用來把關時要設 `onFailure: "block"`。
-- `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
+**git log --oneline main..HEAD：**
+7c62af3a0 SA-346: PermissionRequest hook 接上權限詢問流程、第 2 個 commit（測試 1～19、文件）
+4d5122e52 SA-346: d201_ 期望清單加入 PermissionRequest
+bdc535dea SA-346: 修正 cancel-token-other-unaffected 測試時序
+37e2a9183 SA-346: 縮短 stdin_gate terminal child 函式以通過 module_lint
+dee41c4d0 SA-346: 整理 PermissionRequest judge，去除重複判定
+527cf4933 SA-346: PermissionRequest 的 decision 改讀物件格式，補失敗原因與警告
+6f95e1d88 SA-346: 用 tokio current-thread runtime 跑單元測試，避免 block_on panic
+4fad6a7c4 SA-346: 修正 PermissionRequest 單元測試的判定邏輯
+b315acfe1 SA-346: PermissionRequest hook 的執行與判定、單一詢問取消（第 1 批）
 
-與 Claude Code 的差異：`continue: false` 不保留原文；`/goal` 被擋下時不設定目標；工作中排入的技能在取出時才檢查。
+**改了哪些檔與原因：**
 
-測試（GitHub Actions；未註明 crate 者為 oh-my-moda-cli）：
-- `sa346_` 79 項通過（run 52802965333，commit `564b05215`）。前一次在 `8f881b89e` 有 1 項失敗（run 52801771144），原因是測試預期寫錯。
-- commit `cef7fd667`（只改一行測試斷言）：`d201_` 9 項（run 52804381012）、`sa348_` 60 項（run 52804677938）、`sa335_` 10 項（run 52805008969）、`--lib` 305 項（run 52806091055）、oh-my-moda-config `--lib` 1227 項（run 52805342969）、oh-my-moda-agent `--lib` 1381 項（run 52805755413）通過。`d201_` 前一次在 `564b05215` 有 1 項失敗（run 52803565483），原因是 `ommd hooks` 的事件清單斷言沒有更新。
-- 較早的 commit `7ff513a82`：`d198_` 26 項（run 52786003101）、`d217_` 13 項（run 52786368468）通過。
-- `input_queue` 等 bin 之外的單元測試含在 `--lib`；`src/interactive/` 的單元測試由 PR 的完整 CI 執行。
+oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request.rs（新）：
+- PermissionRequest hook 執行與判定（REQ-309 FR-309-13/14/16）：以 FuturesUnordered 並行執行，deny 立即回傳，允許 updatedInput（物件格式 decision.behavior），systemMessage 最外層字串，onFailure: "block" 處理。
 
-`docs/usage.md` 已更新。
+oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request/tests.rs（新）：
+- 24 個單元測試涵蓋 judge 表格每一列，deny 不等慢 hook，多個 updatedInput 取最後一個。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs（新）：
+- asks_hook / ask_permission / ask_user / show_hook_outcome / may_approve：將 PreToolUse 詢問分支與 PermissionRequest hook 串接，先決定者生效；may_approve 純函式（AlwaysAsk/CriticalRemoval/always_ask 不可由 hook 核准）。
 
-**已合入：** PR #1052 8c9c0deb4baf0cf722c8309bd61bfc76f8db6fe6（pr_merge.py）
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request/tests.rs（新）：
+- may_approve 單元測試涵蓋每個 ToolClass，不執行任何刪除命令。
+
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/tool_call.rs：
+- Allow(updated_input) 分支：updated_input::apply → 重新計算 loss → HookGate 重新判定；命中 ask 規則或 may_approve 為假則由使用者回答，不再執行 hook。
+
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/max_turns.rs：
+- stop_after_tool_error 新增 HookInterrupt 分支：interrupt 時補齊 tool_result，結束回合，-p 結束碼 1。
+
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/skill_call.rs：
+- -p Prompt 分支加 !asks_hook 條件，避免 -p 中直接拒絕而繞過 hook。
+
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/terminal_prompt.rs：
+- CANCEL task_local，兩個 spawn_blocking 內以 cancel::with_token 包住 ask_line/ask_menu。
+
+oh-my-moda/crates/oh-my-moda-agent/src/loop_/tool_permission.rs：
+- gate_sync 的 hook_interactive = answerable || asks_hook；ask_permission 維持原 answerable。
+
+oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs：
+- mod permission_request 字母序登記。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/sa346_permission_request.rs（新）：
+- -p 測試 1～15：沒有 hook/deny/deny+interrupt/deny規則/dontAsk/permission-prompts none/PreToolUse ask/allow+updatedInput/deny規則重判/ask規則重判/各種非法輸出/allow+exit 1/2/onFailure block/allow+deny 兩順序/損毀設定檔/hook 輸入欄位/HTTP hook/safe-mode/bare/Skill 工具。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/sa346_permission_request_interactive.rs（新）：
+- 互動測試 16～19：hook 延遲 allow/使用者先答是/hook 立即 deny/hook 無決策。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs：
+- 字母序登記 sa346_permission_request、sa346_permission_request_interactive。
+
+oh-my-moda/crates/oh-my-moda-config/src/settings/hook_events.rs、tool_matcher.rs：
+- "PermissionRequest" 從 UNSUPPORTED 移到 SUPPORTED，TOOL_EVENTS 加入。
+
+oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate/cancel.rs（新）：
+- CancelToken 實作單一詢問取消，與 task-local CANCEL 配合。
+
+oh-my-moda/crates/oh-my-moda-ui/src/stdin_gate/prompt.rs、tests/terminal.rs：
+- Prompt 加 token 欄位；cancel-token-other-unaffected 測試時序修正。
+
+oh-my-moda/crates/oh-my-moda-cli/tests/it/d201_hook_events.rs：
+- 期望清單加入 "PermissionRequest"（lead 裁決確認，產品碼不變）。
+
+文件：
+- docs/usage.md（repo 根）：新增「PermissionRequest Hook」章節（v0.12.0 起，尚未出版），含觸發時機、決策欄位表、不可核准項目、多個 hook 規則、設定範例。
+- docs/notes/swe/SA-346.md：檔尾追加第 2 批筆記。
+
+**驗收條件：**
+- module_lint：MODULE-LINT OK 1557
+- cargo check -p oh-my-moda-agent / -p oh-my-moda-cli：QUICK PASS
+- 測試（GitHub Actions quick_test.py）：待跑 sa346_、d201_、d196_、d217_、sa171_、--lib 五組全過
+- decision 一律為物件格式 {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"|"deny",...}}}
+
+**純文件：** 否（含程式碼與測試）
+**大量刪除：** 否
+
+**暫緩合併：** lead 審查退回 7c62af3a0（module_lint FAIL、hook 沒有觸發、sa346_ 17 項失敗、取消機制無效）；lead 正在做修正檔，修正 commit 審查通過後由 lead 解除。

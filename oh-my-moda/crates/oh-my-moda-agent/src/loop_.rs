@@ -1,9 +1,9 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use crate::tool::Tool;
 use crate::plan_mode::PlanModeState;
-use crate::tool::bash::tasks::{self, Status};
 mod accepted_program_gate;
 mod auto_gate;
+mod background_notice;
 mod block_gate;
 mod d009_manual_reason;
 mod debug_tools;
@@ -14,9 +14,11 @@ mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
 mod auto_compact;
+pub(crate) use auto_compact::enabled;
 mod overflow_retry;
 mod compact_request;
 mod claude_md_reload;
+mod compact_carry;
 mod generate;
 mod hook_context;
 mod interrupted;
@@ -280,8 +282,7 @@ impl AgenticLoop {
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
-            // SA-191：將到期/停止的背景任務訊息以 user 訊息注入下一次模型請求（lead 督導 A）。
-            self.inject_stopped_background_messages(&mut messages);
+            self.push_background_notices(&mut messages);
             let spinner = self.render_tool_events && !self.suppress_spinner;
             let (generation, notice) = self.request_generation(&mut messages, spinner, &mut turn_fallback).await?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
@@ -401,34 +402,6 @@ impl AgenticLoop {
                 } else {
                     Err(err)
                 }
-            }
-        }
-    }
-
-    /// SA-191：將到期/停止的背景任務以 user 訊息注入下一次模型請求（lead 督導 A）。
-    /// 只注入 starter 等於目前啟動者的項目（lead 督導 A-4）。
-    fn inject_stopped_background_messages(&mut self, messages: &mut Vec<Generation>) {
-        let current = tasks::current_starter();
-        for entry in tasks::list() {
-            if entry.starter != current {
-                continue;
-            }
-            if matches!(entry.status, Status::Stopped) && !entry.notified {
-                let desc = entry
-                    .description
-                    .as_deref()
-                    .unwrap_or_else(|| entry.command.lines().next().unwrap_or(""));
-                let text = match &entry.stop_reason {
-                    Some(reason) => reason.message(&desc),
-                    None => format!("Background command \"{desc}\" was stopped"),
-                };
-                messages.push(Generation {
-                    thinking: Vec::new(),
-                    usage: None,
-                    text,
-                    tool_calls: Vec::new(),
-                });
-                tasks::mark_notified(&entry.task_id);
             }
         }
     }

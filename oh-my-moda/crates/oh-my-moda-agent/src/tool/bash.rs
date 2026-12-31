@@ -207,9 +207,9 @@ impl Tool for BashTool {
     }
 
     fn description(&self) -> String {
-        let base = about::description(shell::current().kind());
+        let base = about::description(shell::current().kind(), self.bare, migrate::background_disabled());
         match self.sandbox_status {
-            SandboxStatus::Unavailable => base.to_string(),
+            SandboxStatus::Unavailable => base,
             SandboxStatus::Available => format!("{} {}", base, about::unsandboxed_available()),
             SandboxStatus::Disabled => format!("{} {}", base, about::unsandboxed_disabled()),
         }
@@ -239,7 +239,7 @@ impl Tool for BashTool {
                 "run_in_background".to_string(),
                 json!({
                     "type": "boolean",
-                    "description": "When true, run the command in the background and return immediately with a `task_id` and `output_file`; the model can read the output file to check progress."
+                    "description": "When true, run the command in the background and return immediately with a `task_id` and `output_file`. You are notified when it finishes, so do not poll the output file or sleep to wait for it."
                 }),
             );
             properties.as_object_mut().unwrap().insert(

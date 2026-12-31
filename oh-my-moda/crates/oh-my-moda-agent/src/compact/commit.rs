@@ -19,6 +19,9 @@ pub struct Committed {
     pub post_tokens: u64,
     pub duration_ms: u64,
     pub usage: Option<Usage>,
+    /// 壓縮後附回的即時狀態（檔案、技能、待辦、計畫、背景工作、子代理）；
+    /// 摘要成功寫入後以 `HistoryEntry::Injected` 再記一筆（lead 裁決 1）。
+    pub carried: Option<String>,
 }
 
 /// 用過的工具名稱（依紀錄順序；去重與排序在 `continuation_text` 內完成）。
@@ -42,16 +45,21 @@ pub fn commit_summary(
     trigger: &str,
     mid_turn: bool,
     keep: usize,
+    carried: Option<String>,
 ) -> Result<Committed, CompactError> {
     let tools = tool_names(&recorder.full_snapshot());
     let transcript = recorder.transcript_path().map(|p| p.display().to_string());
     let extra = mid_turn.then_some(MID_TURN_INSTRUCTION);
     let text = continuation_text(&summary.text, &tools, transcript.as_deref(), extra);
-    let post_tokens = estimate_tokens(&text);
+    let post_tokens = estimate_tokens(&text) + carried.as_ref().map(|t| estimate_tokens(t)).unwrap_or(0);
     let duration_ms = started.elapsed().as_millis() as u64;
     let boundary = boundary_line(pre_tokens, post_tokens, duration_ms, summary.usage, trigger, keep);
     recorder
         .commit_compaction(text.clone(), boundary, keep)
         .map_err(|e| CompactError::Failed(format!("could not write session record: {e}")))?;
-    Ok(Committed { text, pre_tokens, post_tokens, duration_ms, usage: summary.usage })
+    // 壓縮成功之後才附回即時狀態（lead 裁決 1）。
+    if let Some(c) = &carried {
+        recorder.record(HistoryEntry::Injected { text: c.clone() });
+    }
+    Ok(Committed { text, pre_tokens, post_tokens, duration_ms, usage: summary.usage, carried })
 }

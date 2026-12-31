@@ -3,6 +3,7 @@ use crate::args::Args;
 use oh_my_moda_agent::repo_git;
 use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
+use oh_my_moda_config::settings::resolve_provider;
 use oh_my_moda_model::traits::Model;
 use std::path::Path;
 use std::sync::Arc;
@@ -216,6 +217,9 @@ pub(crate) fn collect_startup_warnings(
     warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
+    // REQ-323 FR-323-40：每個供應商的額外標頭在啟動時就以 ExtraHeaders 驗證，
+    // 無效的標頭會讓該供應商停用（於 stderr 警告，不含標頭值）。
+    warnings.extend(oh_my_moda_agent::model_access::header_validation_warnings(&settings));
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
     if let Err(msg) = oh_my_moda_cli::session::retention::startup(
         &report.sources,
@@ -258,10 +262,7 @@ pub(crate) fn collect_startup_warnings(
             warnings.push(format!("warning: {w}"));
         }
         if let Some(chain) = chain {
-            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
-                &chain,
-                &settings.model_policy,
-            );
+            let (kept, removed) = settings.filter_fallbacks(&chain);
             if removed > 0 {
                 warnings.push(format!(
                     "warning: fallbackModel：{removed} 個條目被模型政策移除"
@@ -373,12 +374,41 @@ pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> Option<
     std::process::exit(1)
 }
 
+/// 當模型不在 moda 清單且名稱含 `/`，列出已定義的自訂供應商（依 id 排序，不含 `moda`）。
+/// 回傳 `None` 時不顯示此行。
+pub(crate) fn defined_providers_line(settings: &Settings) -> Option<String> {
+    let mut ids: Vec<String> = settings
+        .custom_provider_ids()
+        .into_iter()
+        .filter(|id| settings.disabled_reason(id).is_none())
+        .collect();
+    if ids.is_empty() {
+        return None;
+    }
+    Some(format!("Defined providers: {}", ids.join(", ")))
+}
+
 /// Fail-fast validation for an explicit `--model` flag: the requested model
 /// must appear in the endpoint's `/v1/models` list. Exits with code 1 and a
 /// stderr message (including the available list, or the fetch failure reason)
 /// otherwise. Error messages carry the endpoint host only, never credentials.
 pub(crate) async fn validate_model_override(settings: &Settings, requested: &str) {
-    let Some(name) = moda_name_or_exit(settings, requested) else { return };
+    let Some(name) = moda_name_or_exit(settings, requested) else {
+        // 自訂供應商：不查 moda 的 /models；檢查模型是否在供應商的 models 清單內，
+        // 不在則查詢供應商，清單沒有或查詢失敗就以結束碼 1 結束。
+        let target = match resolve_provider(settings, requested) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
+                std::process::exit(1);
+            }
+        };
+        if let Err(reason) = oh_my_moda_agent::model_access::check(settings, &target).await {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+            std::process::exit(1);
+        }
+        return;
+    };
     endpoint_trust::exit_if_blocked(settings);
     let probe = model_access::anthropic_or_setup_token(settings, name.clone());
     match probe.list_models().await {
@@ -393,6 +423,11 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
                 } else {
                     for m in &models {
                         eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
+                    }
+                }
+                if requested.contains('/') {
+                    if let Some(line) = defined_providers_line(settings) {
+                        eprintln!("{}", line);
                     }
                 }
                 std::process::exit(1);

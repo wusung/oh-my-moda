@@ -1,7 +1,9 @@
 //! `model` 區段、模型別名與有效模型的判定。
 
 use serde::Deserialize;
+use std::fmt;
 use super::{resolve_model, Settings};
+use super::redacted;
 use crate::model_policy::DefaultResolution;
 
 /// Default model endpoint when nothing else is configured.
@@ -37,7 +39,7 @@ fn resolve_model_alias(model: &ModelSettings) -> String {
         }
     }
 }
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct ModelSettings {
     /// The default model to use. If empty, we use the moda model.
     pub name: String,
@@ -50,6 +52,20 @@ pub struct ModelSettings {
     /// 物件形式 `{name: ...}` 不解析 alias)。
     pub from_bare_string: bool,
 }
+
+impl fmt::Debug for ModelSettings {
+    // api_key 是機密：Debug 不印出金鑰值；endpoint 的帳號、密碼、查詢字串
+    // 與片段也不印出，只顯示「有無設定」。
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ModelSettings")
+            .field("name", &self.name)
+            .field("endpoint", &redacted::url(&self.endpoint))
+            .field("api_key", &redacted::secret(&self.api_key))
+            .field("from_bare_string", &self.from_bare_string)
+            .finish()
+    }
+}
+
 /// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
 /// or an object (`{"name": ..., "endpoint": ..., "api_key": ...}`).
 /// A string maps to `ModelSettings { name, ..Default::default() }`.
@@ -91,6 +107,9 @@ impl<'de> Deserialize<'de> for ModelSettings {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 impl Settings {
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → 未設定。
@@ -118,11 +137,6 @@ impl Settings {
         }
     }
 
-    /// REQ-175：模型是否可被選用／執行（deny 優先於 allow；未設清單視為全可用）。
-    pub fn model_allowed(&self, model: &str) -> bool {
-        self.model_policy.is_allowed(model)
-    }
-
     fn policy_detail(&self) -> String {
         format!(
             "允許清單：{}；deniedModels：{}",
@@ -134,7 +148,7 @@ impl Settings {
     /// REQ-175 FR-175-08(a)／FR-175-05(b)(c)：模型不合規時的拒絕訊息
     /// （含允許清單與被 deny 者，不含憑證）。`None` 代表該模型可用。
     pub fn model_reject_message(&self, model: &str) -> Option<String> {
-        if self.model_policy.is_allowed(model) {
+        if self.model_allowed(model) {
             return None;
         }
         Some(format!(

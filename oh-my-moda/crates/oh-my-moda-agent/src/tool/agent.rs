@@ -200,7 +200,7 @@ impl Tool for AgentTool {
     }
 
     fn description(&self) -> String {
-        "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it.".to_string()
+        "Launch a subagent to handle a complex, multi-step task. Each agent type has its own capabilities and tools. Use one when the answer means reading across many files: you keep the conclusion, not the file contents. When a few tool calls are enough, or you already know where to look, do it yourself. The subagent sees only the prompt you give it, so state the goal, what you have already ruled out, and the scope. Do not repeat work you have delegated. The user may not see the subagent's report, so put what matters in your reply.".to_string()
     }
 
     /// 副本／Agent 工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code Task 系列）。

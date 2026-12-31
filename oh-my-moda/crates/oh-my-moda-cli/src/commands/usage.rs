@@ -99,7 +99,10 @@ pub(crate) async fn run(args: UsageArgs, session_flag: Option<String>) {
 /// 組成完整輸出：Session、Plan usage，以及 `window` 有值時的 breakdown。
 /// CLI 子命令、互動斜線指令與 `-p "/usage"` 都用這一份。
 pub(crate) async fn report(session_id: Option<uuid::Uuid>, model: &str, window: Option<Window>) -> String {
-    let (pricing, warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
+    let (mut pricing, warnings) =
+        oh_my_moda_config::model_pricing::load_managed();
+    pricing = pricing.with_providers(&settings);
     for w in &warnings {
         eprintln!("ommd usage：{w}");
     }

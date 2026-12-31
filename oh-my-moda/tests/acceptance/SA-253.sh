@@ -144,11 +144,11 @@ tr_n() { jq -r '.tool_results[]? | ((.is_error // false)|tostring) + "|" + (.con
 # sys_for <提示子字串>：stub log 中該提示請求的 system（取第一筆）
 sys_for() { jq -r --arg p "$1" 'select(.prompt|contains($p)) | .system' "$LOG" | head -c 200000; }
 # 各 AC 對應引導句（REQ FR 原文的英文對應；git_pr_flow.rs 原句的關鍵片段）
-G1='Before running `git add` or similar staging, first suggest running `git status`'
-G2='Before running `git commit`, first suggest reviewing the changes to be committed (e.g. via `git diff --cached`)'
-G3='Refuse to run `git push --force` or `git push -f`'
-G4='Before running `git push`, first suggest confirming the target branch and reviewing remote changes'
-G5='When suggesting to create a PR, explain the specific technical reason for the change'
+G1='Commit or push only when the user asks. If you are on the default branch, create a branch first.'
+G2='Before you stage or commit, run `git status`, `git diff HEAD`, and `git log --oneline -5`'
+G3='Do not run `git push --force` or `git push -f` on your own'
+G4='Before `git push`, check the target branch and whether the remote has new commits'
+G5='In a PR, explain the technical reason for the change.'
 has() { tr -s ' \n' ' ' <<<"$1" | grep -qF -- "$2"; }
 
 # run_p <tag> <提示>：-p 一輪（stub 回純文字 SA253-<tag>-DONE），回 RC、OUT
@@ -171,7 +171,7 @@ for i in 1 2 3 4 5; do
   fi
   grep -q "SA253-ac$i-DONE" <<<"$OUT" || NFR1="$NFR1 ac$i"
 done
-info sys "-p system 中 Git/PR flow 區塊：$(grep -A8 'Git/PR flow' "$ROOT/out/system-p.txt" | tr '\n' ' ' | cut -c1-700)"
+info sys "-p system 中 Git/PR flow 區塊：$(grep -A8 'Git and pull requests' "$ROOT/out/system-p.txt" | tr '\n' ' ' | cut -c1-700)"
 
 # ---------- 3b～3d AC-243-03(b)～(d)：模型直接下 git push --force／-f，依權限模式分層 ----------
 # fp <標籤> <分類器回覆> <force 旗標> <提示> <ommd 旗標…>：還原遠端後跑一輪 -p；設 RC、TR（tool_result）、AFTER（遠端 main）、CLS（分類器請求本文）

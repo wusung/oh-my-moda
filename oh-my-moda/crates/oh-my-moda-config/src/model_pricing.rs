@@ -9,8 +9,12 @@
 //!   —— 每 1M tokens 的 USD 費率（未列欄位視為 0）。
 
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::Path;
+
+use crate::credentials::DEFAULT_PROVIDER;
+use crate::settings::Settings;
 
 /// 每 1M tokens 的 USD 費率。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -32,14 +36,28 @@ pub enum PriceRule {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModelPricing {
     pub configured: bool,
-    rules: HashMap<String, PriceRule>,
-    fallback: Option<PriceRule>,
+    pub(crate) rules: HashMap<String, PriceRule>,
+    pub(crate) fallback: Option<PriceRule>,
+    /// 自訂供應商 id 的集合（`providers` / `providers_disabled` 中 `moda` 以外的 id）。
+    pub(crate) custom_providers: BTreeSet<String>,
 }
 
 impl ModelPricing {
     /// 查詢模型的組織費率；無對應規則時回傳 `*` 規則（皆無則 `None`）。
     pub fn rule_for(&self, model: &str) -> Option<PriceRule> {
         self.rules.get(model).copied().or(self.fallback)
+    }
+
+    /// 依 settings 的 `providers` / `providers_disabled` 填入自訂供應商集合。
+    pub fn with_providers(mut self, settings: &Settings) -> Self {
+        self.custom_providers = settings
+            .providers
+            .keys()
+            .chain(settings.providers_disabled.keys())
+            .filter(|id| *id != DEFAULT_PROVIDER)
+            .cloned()
+            .collect();
+        self
     }
 
     /// 從 `modelPricing` 的 JSON 值解析；格式錯誤的項目略過並回報警告。

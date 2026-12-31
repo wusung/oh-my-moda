@@ -187,7 +187,7 @@
   | `allow`＋deny 規則；`dontAsk`；PreToolUse 回 `ask` | hook 沒有執行，命令未執行 |
   | `allow`＋改寫為 `m2` | 只執行 `m2` |
   | 同上，deny 或 ask 規則只命中 `m2`；`command` 為數字 | 未執行 |
-  | exit 2；`"ALLOW"`；頂層 `approve`；JSON 前有文字的 `allow` | 未執行 |
+  | exit 2 且沒有輸出決策；`"ALLOW"`；頂層 `approve`；JSON 前有文字的 `allow` | 未執行 |
   | exit 1＋`allow`＋`onFailure: "block"`；逾時＋`onFailure: "block"` | 未執行 |
   | `allow` 與 `deny` 各一個，兩種設定順序，各讓其中一個延遲 1 秒 | 都未執行 |
   | 設定檔損毀（fail-closed），hook 在有效檔案 | 未執行 |
