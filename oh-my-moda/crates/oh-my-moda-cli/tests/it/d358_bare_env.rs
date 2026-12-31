@@ -19,7 +19,7 @@ const AGENT: &str = "D358-AGENT-DESCRIPTION";
 /// 指示檔、代理檔、已安裝外掛的技能，以及使用者層的 hook。
 fn fixture() -> Sandbox {
     let sb = Sandbox::new();
-    write_file(&sb.path("proj/CLAUDE.md"), MARK);
+    write_file(&sb.path("proj/AGENTS.md"), MARK);
     write_file(&sb.path("proj/.claude/agents/zt.md"), &agent_file("zt", AGENT, ""));
     let plugin = sb.path("demo");
     write_file(&plugin.join(".claude-plugin/plugin.json"), r#"{"name":"demo"}"#);
@@ -102,7 +102,7 @@ fn only_trusted_settings_layers_enable_bare() {
 fn compaction_does_not_bring_instruction_files_back() {
     for bare in [true, false] {
         let sb = Sandbox::new();
-        write_file(&sb.path("proj/CLAUDE.md"), MARK);
+        write_file(&sb.path("proj/AGENTS.md"), MARK);
         if bare {
             sb.settings(json!({"env": {"OMMD_SIMPLE": "1"}}));
         }
@@ -124,11 +124,11 @@ fn compaction_does_not_bring_instruction_files_back() {
 #[test]
 fn the_context_subcommand_honours_bare() {
     let sb = Sandbox::new();
-    write_file(&sb.path("proj/CLAUDE.md"), MARK);
+    write_file(&sb.path("proj/AGENTS.md"), MARK);
     let context = |args: &[&str], envs: &[(&str, &str)]| {
         let out = sb.command(1, args).envs(envs.iter().copied()).stdin(Stdio::null()).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        String::from_utf8_lossy(&out.stdout).contains("CLAUDE.md")
+        String::from_utf8_lossy(&out.stdout).contains("AGENTS.md")
     };
     assert!(context(&["context", "all"], &[]));
     assert!(!context(&["--bare", "context", "all"], &[]));
