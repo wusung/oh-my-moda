@@ -46,3 +46,5 @@ Commit `cc17f7d53`：
 - oh-my-moda-agent `d065_`：3 項通過（run 52985199570）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1106 69fce7ede3e54333a528bc7bc2cfee10064b4557（pr_merge.py）

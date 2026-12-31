@@ -9,6 +9,7 @@ use crate::permission_rules::glob_match;
 /// ommd 提供的工具（登記的名稱，小寫），以及為舊設定保留的名稱。
 const BUILTIN: &[&str] = &[
     "agent",
+    "askuserquestion",
     "bash",
     "create_subagent",
     "edit",
@@ -39,7 +40,6 @@ const BUILTIN: &[&str] = &[
 
 /// Claude Code 有、ommd 沒有提供的工具：規則可以寫，不警告。
 const CLAUDE_CODE_ONLY: &[&str] = &[
-    "askuserquestion",
     "bashoutput",
     "croncreate",
     "crondelete",

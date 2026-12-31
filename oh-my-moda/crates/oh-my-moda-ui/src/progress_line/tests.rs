@@ -29,3 +29,16 @@ fn resumes_after_the_delay() {
     line.draw(&mut out, now + RESUME_DELAY, "x");
     assert_eq!(out, b"\r\x1b[2Kx");
 }
+
+/// 其他執行緒持有鎖時仍會輸出，不會一直等待。
+#[test]
+fn prints_even_when_the_line_is_held() {
+    let held = lock();
+    let printed = std::thread::spawn(|| {
+        let mut printed = 0;
+        print_above(|| printed += 1);
+        printed
+    });
+    assert_eq!(printed.join().unwrap(), 1);
+    drop(held);
+}

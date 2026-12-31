@@ -1,0 +1,274 @@
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install good@mk
+exit 0
+Installing plugin "good@mk"...✔ Successfully installed plugin: good@mk (scope: user)
+$ claude plugin install good@mk
+exit 0
+Installing plugin "good@mk"...✔ Plugin "good@mk" is already installed (scope: user) — it loads in place from /work/mk/p/good, so edits there take effect at the next session start or /reload-plugins
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@mk
+    Version: 1.2.3
+    Read from: /work/mk/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+$ claude plugin list --json
+exit 0
+[
+  {
+    "id": "good@mk",
+    "version": "1.2.3",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/work/home/.claude/plugins/cache/mk/good/1.2.3",
+    "readFromFolder": "/work/mk/p/good",
+    "folderVersion": "1.2.3",
+    "installedAt": "2026-12-31T15:35:33.528Z",
+    "lastUpdated": "2026-12-31T15:35:33.528Z",
+    "mcpServers": {
+      "s1": {
+        "command": "/bin/false",
+        "args": []
+      }
+    },
+    "mcpServerNamespace": "good",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to wr
+$ claude plugin marketplace list --json
+exit 0
+[
+  {
+    "name": "mk",
+    "source": "directory",
+    "path": "/work/mk",
+    "installLocation": "/work/mk"
+  }
+]
+--- ~/.claude/settings.json
+{
+  "extraKnownMarketplaces": {
+    "mk": {
+      "source": {
+        "source": "directory",
+        "path": "/work/mk"
+      }
+    }
+  },
+  "zeta": 1,
+  "alpha": 2,
+  "enabledPlugins": {
+    "good@mk": true
+  }
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{
+  "mk": {
+    "source": {
+      "source": "directory",
+      "path": "/work/mk"
+    },
+    "installLocation": "/work/mk",
+    "lastUpdated": "TIME"
+  }
+}
+--- ~/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {
+    "good@mk": [
+      {
+        "scope": "user",
+        "installPath": "/work/home/.claude/plugins/cache/mk/good/1.2.3",
+        "version": "1.2.3",
+        "installedAt": "TIME",
+        "lastUpdated": "TIME",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./p/good"
+        }
+      }
+    ]
+  }
+}
+--- 目錄
+  . ['installed_plugins.json', 'known_marketplaces.json'] []
+  cache [] []
+  cache/mk [] []
+  cache/mk/good [] []
+  cache/mk/good/1.2.3 ['.mcp.json'] []
+  cache/mk/good/1.2.3/.claude-plugin ['plugin.json'] []
+  cache/mk/good/1.2.3/skills [] []
+  cache/mk/good/1.2.3/skills/hello ['SKILL.md'] []
+  cache/mk/good/1.2.3/hooks ['hooks.json'] []
+  marketplaces [] []
+--- 會話：技能 ['good:hello'] hook root=/work/mk/p/good data=/work/home/.claude/plugins/data/good-mk
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+$ claude plugin marketplace add /work/mk/.claude-plugin/marketplace.json
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+  Marketplace 'mk' was already added from dir:/work/mk and now points at file:/work/mk/.claude-plugin/marketplace.json.
+  Plugins already installed from it now update from the new source. To undo, add the previous source again.
+--- ~/.claude/settings.json
+{
+  "enabledPlugins": {
+    "good@mk": true
+  },
+  "extraKnownMarketplaces": {
+    "mk": {
+      "source": {
+        "source": "file",
+        "path": "/work/mk/.claude-plugin/marketplace.json"
+      }
+    }
+  },
+  "zeta": 1,
+  "alpha": 2
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{
+  "mk": {
+    "source": {
+      "source": "file",
+      "path": "/work/mk/.claude-plugin/marketplace.json"
+    },
+    "installLocation": "/work/mk",
+    "lastUpdated": "TIME"
+  }
+}
+--- ~/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {
+    "good@mk": [
+      {
+        "scope": "user",
+        "installPath": "/work/home/.claude/plugins/cache/mk/good/1.2.3",
+        "version": "1.2.3",
+        "installedAt": "TIME",
+        "lastUpdated": "TIME",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./p/good"
+        }
+      }
+    ]
+  }
+}
+--- 目錄
+  . ['installed_plugins.json', 'known_marketplaces.json'] []
+  store ['cc-plugin-agents-md_builtin-b049b47b3618.json'] []
+  data [] []
+  data/good-mk [] []
+  cache [] []
+  cache/mk [] []
+  cache/mk/good [] []
+  cache/mk/good/1.2.3 ['.mcp.json'] []
+  cache/mk/good/1.2.3/.claude-plugin ['plugin.json'] []
+  cache/mk/good/1.2.3/skills [] []
+  cache/mk/good/1.2.3/skills/hello ['SKILL.md'] []
+  cache/mk/good/1.2.3/hooks ['hooks.json'] []
+  marketplaces [] []
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+Also uninstalled 1 plugin from this marketplace:
+  good@mk
+The removal also deletes their saved options, secrets and data where it can.
+To use a plugin again, add the marketplace back and reinstall the plugin.
+--- ~/.claude/settings.json
+{
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": {},
+  "zeta": 1,
+  "alpha": 2
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{}
+--- ~/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {}
+}
+--- 目錄
+  . ['installed_plugins.json', 'known_marketplaces.json'] []
+  store ['cc-plugin-agents-md_builtin-b049b47b3618.json'] []
+  data [] []
+  cache [] []
+  cache/mk [] []
+  cache/mk/good [] []
+  cache/mk/good/1.2.3 ['.mcp.json', '.orphaned_at'] []
+  cache/mk/good/1.2.3/.claude-plugin ['plugin.json'] []
+  cache/mk/good/1.2.3/skills [] []
+  cache/mk/good/1.2.3/skills/hello ['SKILL.md'] []
+  cache/mk/good/1.2.3/hooks ['hooks.json'] []
+  marketplaces [] []
+完成

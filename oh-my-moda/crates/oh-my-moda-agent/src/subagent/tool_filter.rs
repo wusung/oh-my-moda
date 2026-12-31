@@ -90,7 +90,7 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
     for name in unknown_names(&listed, &registered, is_mcp_configured) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
-            eprintln!("Warning: agent type '{}': unknown tool '{name}' in tools, ignored", agent_type.name);
+            oh_my_moda_config::terminal_output::print(|| eprintln!("Warning: agent type '{}': unknown tool '{name}' in tools, ignored", agent_type.name));
         }
     }
     filter.retain(&mut agent.tools);

@@ -157,6 +157,8 @@ impl Mounts {
         let first = first.to_path_buf();
         // 佔位種類由 `Policy` 指定（不由檔名判斷）；上層的不存在目錄一律是目錄。
         let mark = if first == path { self.marks.iter().find(|(p, _)| *p == path).map_or(Mark::Json, |(_, mark)| *mark) } else { Mark::Dir };
+        // 預先持有上層目錄（如 .claude）：Mounts::drop 由後往前釋放，檔案先刪，目錄才空，才能刪除。
+        self.placeholders.extend(Placeholder::hold_parents(&first)?);
         let placeholder = match first.symlink_metadata() {
             Ok(meta) if meta.is_file() => Placeholder::join(&first)?,
             Ok(meta) if meta.is_dir() => Placeholder::join_dir(&first)?,

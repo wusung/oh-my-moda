@@ -236,7 +236,7 @@
 - D-316: 以 `--no-session-persistence` 開啟的互動會話現在會在記憶體中保留對話，多回合、`/compact`、`/copy` 與自動壓縮可正常使用。
 - D-334: 會話紀錄的每一行都寫入 UTC 時間戳 `timestamp`，格式與 Claude Code 相同。
 - SA-035: `--agents` 的格式、驗證與錯誤訊息比照 Claude Code；新增 `--agent` 與設定 `agent`，可讓主會話套用指定代理的提示、工具限制與模型。
-- SA-127: 設定檔中寫錯的 hook 只停用該項並在啟動時警告，其他 hook 照常執行。
+- SA-127: 設定檔中寫錯的 hook 只停用該項並在啟動時警告，其他 hook 照常執行。警告列出設定檔的完整路徑；啟動時只檢查以 `/` 開頭的執行檔是否存在。
 - SA-188: 新增 `NotebookEdit` 工具，可取代、插入或刪除 `.ipynb` 的單一儲格，權限比照 Edit。
 - SA-317: managed 設定的 `sandbox` 改為逐鍵合併，可鎖定專案層不得放寬沙箱；各層的 `disallowedTools` 取聯集。
 - SA-340: 沙箱預設隱藏 SSH、AWS、GnuPG 等憑證位置，可用 `sandbox.filesystem.allowRead` 重新開放。
@@ -307,6 +307,10 @@
 - SA-365: 會話中可用 `/model <供應商>/<模型>` 換供應商，失敗時維持原模型；`fallbackModel` 可跨供應商，送出前說明新的去向。
 - SA-365: 使用自訂供應商前先確認模型存在（設定的 `models`，沒寫才查供應商的 `/models`）；`ommd --list-models` 與互動 `/model` 列出 moda 與各供應商的模型。
 - SA-365: `availableModels`、`deniedModels` 以完整名稱判定自訂供應商模型；花費只採用 `modelPricing` 中完整名稱的費率，沒設定時提醒。
+- SA-187: 互動模式新增 `AskUserQuestion`，模型可一次提問 1～4 題，使用者用鍵盤選擇或自己輸入。`-p` 與子代理不提供；尚不支援 `askUserQuestionTimeout`、notes 與選項預覽。
+- D-247: 互動模式執行工具期間的警告改印在進度列上方，不再接在同一列後面。
+- D-254: 多個沙箱命令重疊執行後，不再於專案內留下空的 `.claude` 目錄（檔案系統不支援擴充屬性時仍可能留下）。
+- SA-201: 貼上內容的快取遺失時，`/` 與 `!` 命令不執行，取消通知只出現一次；整行輸入模式改印原文，不再無限重複通知。
 
 ### 已知限制
 

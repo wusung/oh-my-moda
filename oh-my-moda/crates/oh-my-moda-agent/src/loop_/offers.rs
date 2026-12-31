@@ -189,7 +189,7 @@ impl AgenticLoop {
         }
         let cwd = std::env::current_dir().unwrap_or_default();
         if let Ok(Some(warning)) | Err(warning) = save_in_project(&cwd, rules) {
-            eprintln!("{warning}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }
     }
 }
