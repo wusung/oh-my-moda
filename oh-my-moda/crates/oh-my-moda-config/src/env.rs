@@ -124,6 +124,7 @@ pub const SENSITIVE_ENV_VARS: &[&str] = &[
     "OMD_REMOTE_KEY",
     "OMD_REMOTE_KEYS",
     "MCP_CLIENT_SECRET",
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
     crate::trust::TRUST_ENV, // D-113：單次信任只屬於本行程（不是憑證）
 ];
 

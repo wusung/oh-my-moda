@@ -93,11 +93,13 @@ pub fn invalid_proxy(error: &reqwest::Error) -> Option<InvalidProxy> {
 }
 
 /// 顯示用的錯誤文字：代理網址無效時只說明原因，其他錯誤維持 `reqwest` 的訊息；
-/// 憑證驗證失敗（UnknownIssuer）時加上 CA 提示。
+/// 憑證驗證失敗（UnknownIssuer）時加上 CA 提示；用戶端憑證問題直接接 `: `。
 pub fn describe_error(error: &reqwest::Error) -> String {
     let base = invalid_proxy(error).map_or_else(|| error.to_string(), |invalid| invalid.to_string());
     if let Some(hint) = super::ca_hint::ca_hint(error) {
         format!("{base}: invalid peer certificate: UnknownIssuer; {hint}")
+    } else if let Some(hint) = super::connection_hint(error) {
+        format!("{base}: {hint}")
     } else {
         base
     }
@@ -109,7 +111,7 @@ pub fn request_error(error: reqwest::Error) -> anyhow::Error {
     if let Some(invalid) = invalid_proxy(&error) {
         return anyhow::Error::new(invalid);
     }
-    if super::ca_hint::ca_hint(&error).is_some() {
+    if super::connection_hint(&error).is_some() {
         let desc = describe_error(&error);
         return anyhow::Error::new(error).context(desc);
     }

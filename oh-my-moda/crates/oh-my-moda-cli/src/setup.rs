@@ -321,8 +321,6 @@ pub(crate) fn load_settings(
 ) -> Settings {
     let (settings, mut warnings) =
         collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact, bare);
-    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
-    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     for line in &warnings {
         eprintln!("{line}");
     }
