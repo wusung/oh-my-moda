@@ -52,6 +52,8 @@ fn warning_does_not_follow_the_progress_row() {
     term.send(DRAFT);
     term.wait("草稿", |s| s.lines().iter().any(|l| l.contains(DRAFT)));
     fs::write(sb.path("proj").join("go"), "").unwrap();
+    // 警告可能在完成前或完成後印出，兩者都要等到。
+    term.wait("警告", |s| flat(&s.all()).contains("updatedToolOutputisignored"));
     term.wait_done(1);
 
     let screen = term.screen();
