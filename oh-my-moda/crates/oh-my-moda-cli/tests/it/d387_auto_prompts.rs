@@ -121,7 +121,13 @@ fn interactive_mode_asks_the_user() {
         tui.wait_count(ASK, 1);
         assert!(!case.removed(Target::Cwd), "回答前不得執行");
         tui.send(answer);
-        stub.request(2);
+        if runs {
+            stub.request(2);
+        } else {
+            // 拒絕會結束回合，不再送出模型請求。
+            tui.wait("回合中斷", || tui.screen().contains("Interrupted · by user"));
+            assert_eq!(stub.received(), 1);
+        }
         assert_eq!(case.removed(Target::Cwd), runs, "{answer:?}");
     }
 }
