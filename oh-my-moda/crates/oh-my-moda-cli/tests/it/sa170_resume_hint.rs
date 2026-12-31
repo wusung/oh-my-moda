@@ -67,7 +67,13 @@ fn run(sb: &Sandbox, args: &[&str], envs: &[(&str, &str)], messages: &[&str], le
     } else {
         tui.send(leave);
     }
-    tui.wait_exit();
+    // 單行訊息：CI 的摘要只留含 assertion 的行。
+    let start = std::time::Instant::now();
+    while tui.child.try_wait().unwrap().is_none() {
+        let tail: String = tui.raw().chars().rev().take(160).collect::<Vec<_>>().into_iter().rev().collect();
+        assert!(start.elapsed().as_secs() < 30, "assertion: {leave:?} 後沒有結束 tail={tail:?}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     let code = tui.child.wait().unwrap().code();
     // 讀取執行緒可能還沒收完最後的輸出。
     let mut raw = tui.raw();
