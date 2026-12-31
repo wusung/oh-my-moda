@@ -2,7 +2,7 @@
 #![cfg(target_os = "linux")]
 
 use crate::d214_support::Term;
-use crate::d330_support::{Env, pong, text, Answer};
+use crate::d330_support::{Env, pong, text};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -76,20 +76,36 @@ fn ac22_history_is_converted_when_the_provider_changes() {
     term.wait("切換回 stub", |s| s.all().iter().any(|l| l.contains("Model switched to stub")));
     term.send("three\r");
     term.wait_done(3);
-    let moda_last = env.moda.posts().last().unwrap().to_string();
+    let moda_last = env.moda.posts().last().unwrap().clone();
     assert!(
-        moda_last.contains("functions_x2e_Read_x3a_0"),
+        moda_last.to_string().contains("functions_x2e_Read_x3a_0"),
         "moda 應收到經整理的 id：{moda_last}"
     );
     assert!(
-        !moda_last.contains("functions.Read:0"),
+        !moda_last.to_string().contains("functions.Read:0"),
         "moda 不應收到原始 id：{moda_last}"
     );
-    let tool_use_id = moda_last
-        .split('"')
-        .find(|s| s.contains("functions_x2e_Read_x3a_0"))
-        .is_some();
-    assert!(tool_use_id, "tool_use_id 應與 id 相同：{moda_last}");
+    let ids = |kind: &str, key: &str| -> Vec<String> {
+        let messages = moda_last["messages"].as_array().unwrap();
+        let blocks = messages
+            .iter()
+            .filter_map(|m| m["content"].as_array())
+            .flatten();
+        blocks
+            .filter(|b| b["type"] == kind)
+            .map(|b| b[key].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        ids("tool_use", "id"),
+        ["toolu_moda", "functions_x2e_Read_x3a_0"],
+        "{moda_last}"
+    );
+    assert_eq!(
+        ids("tool_result", "tool_use_id"),
+        ids("tool_use", "id"),
+        "{moda_last}"
+    );
 
     // 會話檔仍保留原始 id。
     let transcript = std::fs::read_to_string(env.sb.transcript()).unwrap();
@@ -120,7 +136,8 @@ fn ac24_resuming_without_the_provider_is_an_error() {
 
     let record = env.sb.path(&format!("sessions/{session_id}.json"));
     let record_text = std::fs::read_to_string(&record).unwrap();
-    assert!(record_text.contains("\"agent_provider\":\"acme\""), "{record_text}");
+    let record: Value = serde_json::from_str(&record_text).unwrap();
+    assert_eq!(record["agent_provider"], "acme", "{record_text}");
 
     // 移除 acme。
     env.sb.settings(json!({}));
@@ -139,16 +156,18 @@ fn ac24_resuming_without_the_provider_is_an_error() {
     assert_eq!(env.acme.hits(), acme_before, "{}", out.all);
 
     // 對照：給 --model stub → 成功，moda 收到 1 個 POST。
+    let before = env.moda.posts().len();
     let out = env.run(
         &["--resume", &session_id.to_string(), "--model", "stub", "-p", "again"],
         &[],
         "",
     );
     assert_eq!(out.code, Some(0), "{}", out.all);
-    assert_eq!(env.moda.hits(), moda_before + 1, "{}", out.all);
+    assert_eq!(env.moda.posts().len(), before + 1, "{}", out.all);
 
-    // 對照：不移除 acme，不給 --agents → 由 acme 回答。
+    // 對照：不移除 acme，不給 --agents → 由 acme 回答（同一會話恢復兩次）。
     let env2 = Env::new(answer, json!({}));
+    let id2 = Uuid::new_v4().to_string();
     let out = env2.run(
         &[
             "--agents",
@@ -156,7 +175,7 @@ fn ac24_resuming_without_the_provider_is_an_error() {
             "--agent",
             "rev",
             "--session-id",
-            &Uuid::new_v4().to_string(),
+            &id2,
             "-p",
             "hi",
         ],
@@ -164,7 +183,10 @@ fn ac24_resuming_without_the_provider_is_an_error() {
         "",
     );
     assert_eq!(out.code, Some(0), "{}", out.all);
-    assert_eq!(env2.acme.posts().len(), 1, "{}", out.all);
+    let out = env2.run(&["--resume", &id2, "-p", "again"], &[], "");
+    assert_eq!(out.code, Some(0), "{}", out.all);
+    assert_eq!(env2.acme.posts().len(), 2, "{}", out.all);
+    assert_eq!(env2.moda.posts().len(), 0, "{}", out.all);
 }
 
 #[test]
@@ -199,7 +221,7 @@ fn ac24_moda_agent_model_is_not_affected() {
         "",
     );
     assert_eq!(out.code, Some(0), "{}", out.all);
-    assert_eq!(env.moda.models(), ["m1"], "{}", out.all);
+    assert_eq!(env.moda.models(), ["m1", "m1"], "{}", out.all);
     assert_eq!(env.acme.hits(), 0, "{}", out.all);
 }
 

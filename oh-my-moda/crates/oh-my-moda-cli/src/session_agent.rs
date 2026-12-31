@@ -111,11 +111,15 @@ pub async fn apply_agent_to_session(
                 if final_model.is_none() {
                     // FR-323-28：原代理所屬的自訂供應商已移除 → 報錯，請用 --model 指定。
                     if let Some(provider) = stored_agent_provider {
-                        if !settings.custom_provider_ids().contains(&provider.to_string()) {
+                        if !settings
+                            .custom_provider_ids()
+                            .iter()
+                            .any(|id| id.as_str() == provider)
+                        {
                             return Err(format!(
                                 "this session used model '{}', but provider '{}' is no longer defined; use --model to choose another model",
-                                stored_agent_model.unwrap_or_default(),
-                                provider
+                                oh_my_moda_agent::terminal_text::for_stderr(stored_agent_model.unwrap_or_default()),
+                                oh_my_moda_agent::terminal_text::for_stderr(provider)
                             ));
                         }
                     }
