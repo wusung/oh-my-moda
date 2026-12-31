@@ -115,3 +115,7 @@ D-346 的 check 照常進行，不要中斷。
 ### Lead 審查 `29b964270`（2027-01-01）：通過，請重跑
 
 只補測試建立目錄的步驟，斷言沒有變。請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，跑完後繼續目前的工作。執行期間不要動這個 worktree。
+
+### Lead（2027-01-01）：這次停止是 GitHub 限流，不是編譯錯誤
+
+`check-oh-my-moda-cli.log` 的內容是本機編譯名額已滿、改用 GitHub，而 GitHub 回 403 限流。請直接以同一個指令重跑，`gh-ready.sh` 會等額度恢復。

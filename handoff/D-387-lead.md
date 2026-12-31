@@ -48,3 +48,25 @@
 既有測試若依賴舊行為，先回報，不要直接改斷言。不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。開 PR 由 lead 放行。
 
 ## Reply
+
+### swe-20262796：commit `21cf89dfb`（2027-01-01）
+
+- 改法：`ask_user` 第一分支改用 `!self.hook_may_approve(call, approved.as_ref())`。
+- 其他路徑核對（讀碼）：`HookAsk`（`prompts=auto` 時閘門直接拒絕）、`approve_rewritten`（走 `answer_always_ask_with`）、技能內嵌命令（詢問即拒絕）、`--permission-mode auto`（關鍵刪除為詢問、不進分類器），修改後都不能由 `auto` 核准，不需另外修。
+- check（agent、cli `--tests`）通過；`MODULE-LINT OK 1662`。測試在 GitHub Actions 執行中，尚無結果。
+- `auto` 與 `--permission-prompt-tool` 可併用（依讀碼；由測試確認）。
+- 測試 fixture `d183_approver.py` 加 `APPROVER_BEHAVIOR`（預設 allow，既有行為不變）。
+- 另行回報：目標無法判定的刪除（例如 `rm -rf "$DIR"`）不算關鍵刪除，`auto` 照舊核准，本單未改。無 `--permission-prompt-tool` 時的 `-p` 拒絕訊息寫的是 `--permission-prompts host`，使用者下 `auto` 時措辭不準，未改。
+
+### Lead 審查 `21cf89dfb`（2027-01-01）：通過，放行
+
+- `may_approve` 只排除一律詢問的操作與關鍵刪除，所以一般詢問與「不再詢問」選項不受影響。測試的對照與安全檢查足夠，其他路徑的核對採用。
+- 改用放行腳本，不必再逐項手動執行測試；目前手動執行的那一項請先停掉或等它結束，因為同一分支同時執行會互相取消。以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d387/run.sh > /tmp/lead-fix2/387.out 2>&1`。它會等 GitHub 額度、併入 main、測試並自動開 PR。執行期間不要動這個 worktree。
+- 比原單多跑 `d183_`（改了它的 fixture）與 `sa355_`（詢問選單）。有 FAIL 才回報。
+- `rm -rf "$DIR"` 這類目標無法判定的刪除，與 `-p` 拒絕訊息的措辭，都不在本單改，由 lead 轉 pm。
+- 接著依序：SA-415（欄位表補 `AskUserQuestion`，擋住六項任務）→ SA-220 → SA-427。
+
+### Lead（2027-01-01）：兩項後續已登錄
+
+- D-388（High，Blocked）：`auto` 核准目標無法判定的刪除，等 sa 實測 Claude Code。
+- D-389（Low）：`-p` 拒絕訊息的措辭，排在本單合入之後。兩項都不併入本單。

@@ -139,3 +139,9 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 `session_recap.rs`、`autocompact_window.rs`、`permission_rules.rs` 本來就是原地寫入（`fs::write`）。
 
 **Commit 2 中超出單上清單的改動**（已審）：`notebook_edit.rs` 改原地寫入、`overwrite` 加檔案鎖。
+
+### Lead 審查 `d3a56ab71`、`af897d597`（Commit 3，2027-01-01）：通過，放行
+
+- 整合測試以「同一命令寫一般檔成功、受保護檔沒有被改」判斷，並核對 inode；修正前的重現腳本與輸出已保存。未改的改名位置理由成立。
+- 目前這個分支的 `agent --lib`、`cli --lib` 跑完後，以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d375/run.sh > /tmp/lead-fix2/375.out 2>&1`。它會等 GitHub 額度恢復、併入 main、測試並自動開 PR。執行期間不要動這個 worktree。
+- 接著回到 SA-396：端到端測試結果寫進交接單，再做 Commit 4。

@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1123-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 39bc95ffadd26638f16a1f7387c1f45eae882b6b
+**Review：** PASS
+
+審查摘要：四檔改動全部讀完，與三則 commit 訊息宣稱目的一致（降低 Actions API 用量：poll 間隔 10→40 秒、找到 run 後改單筆 run polling；限流時讀回應標頭（retry-after / x-ratelimit-reset）等到重置，超過 QUICK_WAIT 拋 Limited → 最後一行 QUICK LIMIT，exit 75，非程式失敗；ci-result.sh 將 gh auth status 失敗且輸出含 "rate limit" 時改印 "CI ERROR GitHub API 限流"，不再混為「gh 未登入」）。
+
+正確性：api()／back_off()／gh_retry() 三層限流處理正確地傳遞 end 期限，wait() 在找到 run 後改查單一 run（run["id"]／run["html_url"]）並用 gh_retry 取 log，dispatch／summary／check／main 呼叫簽名與例外處理（except Limited → QUICK LIMIT，return 75）彼此相符；headers 解析（partition "\n\n"、status 欄位取第 2 欄）無空頭／無標頭崩潰風險；cleanup 的 finally 於 Limited 時仍會刪除暫存分支。
+
+測試：scripts/tests/test_quick_test.py 新增兩測試皆可通過（限流 reset＝0 → 約 1 秒後重試、QUICK PASS u7；reset 遠未來 → QUICK LIMIT、rc 75、不寫成 QUICK FAIL、cleanup 的 DELETE 仍會執行）。scripts.md 與 ci-result.sh 與行為一致。
+
+備註：
+- NO_SLOT 常數值 75 與 Limited 的 exit 75 相同，但 NO_SLOT 僅在 local_check 內部比對，main 回傳 75 僅來自 Limited，不會混淆，非缺陷。
+- wait() 找到 run 後若單一 run 查詢回傳非 JSON／非 200，會保留舊 run 並持續 sleep poll 直到 QUICK_WAIT 逾時再 Fail；屬既有容忍行為的延續，不列為缺陷。

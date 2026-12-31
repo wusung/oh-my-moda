@@ -70,3 +70,7 @@ ommd 啟動時不讀 `proj/CLAUDE.md`，讀的是 `AGENTS.md`（使用說明「�
 2. 斷言本身不放寬，對照組都要保留。
 3. `d359_bare_mcp.rs` 若有同樣用法一起核對。
 4. 等放行腳本跑完其餘各組，有其他失敗一起修；check 與 module_lint 通過後 commit（`D-358:` 開頭），直接重跑 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d358/run.sh > /tmp/lead-fix2/358.out 2>&1`。
+
+### Lead 審查 `7ebb3154b`（2027-01-01）：通過
+
+只改測試的指示檔，斷言與對照都保留。放行腳本全過會自動開 PR，有 FAIL 才回報。

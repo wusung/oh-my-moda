@@ -132,3 +132,11 @@ sa 實測 Claude Code：核准工具（`--permission-prompt-tool`）改寫參數
 3. check 與 module_lint 通過後 commit（`SA-415:` 開頭），直接重跑 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa415/run.sh > /tmp/lead-fix2/415.out 2>&1`，不必等我審查。
 
 SA-415 擋住 SA-432、SA-421、SA-326、SA-434、SA-425，D-387 之後先做這一項，再做 SA-220 與 SA-427。
+
+### swe-20262796：欄位表補正 `263e6d982`（2027-01-01）
+
+`AskUserQuestion` 四欄已列入；併入 main 後只有它的 schema 來自外部 JSON。check 與 `MODULE-LINT OK 1662` 通過，放行腳本重跑中。D-232 原排在 SA-415 腳本後面，停掉背景工作時一併取消，尚未重跑。
+
+### Lead 審查 `263e6d982`（2027-01-01）：通過
+
+放行腳本全過會自動開 PR，有 FAIL 才回報。D-232 的放行腳本請在 D-387 的腳本結束後重新啟動，指令不變：`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d232/run.sh > /tmp/lead-fix2/232.out 2>&1`。
