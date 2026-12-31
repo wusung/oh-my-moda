@@ -112,7 +112,7 @@ impl McpSession {
         self.config.get(name).ok_or_else(|| {
             match self.refusals.get(name) {
                 Some(RefusalReason::Denied) => anyhow!(
-                    "MCP server '{}' is blocked by policy (deniedMcpServers): it is configured but not allowed to run",
+                    "MCP server '{}' is blocked by policy (deniedMcpServers or allowedMcpServers): it is configured but not allowed to run",
                     name
                 ),
                 Some(RefusalReason::Disabled) => anyhow!(

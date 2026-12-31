@@ -95,7 +95,7 @@ async fn only_configured_servers_are_admitted() {
     }
 }
 
-    // D-080：check_server 依拒絕原因給出不同的 tool_result 訊息。
+// D-080：check_server 依拒絕原因給出不同的 tool_result 訊息。
 fn read_resource(server: &str) -> Value {
     json!({"server": server, "uri": "mem://x"})
 }

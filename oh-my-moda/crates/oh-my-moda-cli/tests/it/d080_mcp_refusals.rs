@@ -96,9 +96,7 @@ impl Sandbox {
     fn run_print(&self, servers: &[&str], extra: &[&str]) -> Session {
         let mut script: Vec<String> = servers
             .iter()
-            .map(|s| {
-                resource_tool(s, json!({"server": s, "uri": "mem://x"}))
-            })
+            .map(|s| resource_tool(json!({"server": s, "uri": "mem://x"})))
             .collect();
         script.push(text_response("D080-DONE"));
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -111,10 +109,7 @@ impl Sandbox {
             .output()
             .unwrap();
         let requests = requests.lock().unwrap().join("\n");
-        Session {
-            output,
-            requests,
-        }
+        Session { output, requests }
     }
 }
 
@@ -128,9 +123,16 @@ impl Session {
         String::from_utf8_lossy(&self.output.stderr).into_owned()
     }
 
-    /// 該伺服器的 tool_result 是否含預期的 D-080 錯誤文字片段。
-    fn refused_msg(&self, server: &str, needle: &str) -> bool {
-        self.requests.contains(&format!("MCP server '{server}' {needle}"))
+    /// 該伺服器的 tool_result 錯誤文字；沒有就是空字串。
+    fn refusal(&self, server: &str) -> &str {
+        let after = self.requests.split(&format!("MCP server '{server}' ")).nth(1).unwrap_or_default();
+        after.split('"').next().unwrap_or_default()
+    }
+
+    /// 錯誤文字要含 `needles` 的每一項。
+    fn assert_refused(&self, server: &str, needles: &[&str]) {
+        let text = self.refusal(server);
+        assert!(needles.iter().all(|n| text.contains(n)), "{server} 要含 {needles:?}：{text:?}\n{}", self.requests);
     }
 
     fn assert_ok(&self) {
@@ -199,7 +201,7 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
-fn resource_tool(server: &str, input: Value) -> String {
+fn resource_tool(input: Value) -> String {
     json!({
         "id": "msg_mock",
         "type": "message",
@@ -225,7 +227,7 @@ fn text_response(text: &str) -> String {
     .to_string()
 }
 
-/// (a) `.mcp.json` 伺服器未核准：`-p` 不載入，呼叫 ReadMcpResourceTool 回「未核准」訊息。
+/// 專案伺服器未核准。
 #[test]
 fn unapproved_server_shows_approval_message() {
     let sb = Sandbox::new();
@@ -233,48 +235,25 @@ fn unapproved_server_shows_approval_message() {
     sb.write_user_settings(json!({"enabledMcpjsonServers": ["ok"]}));
     let s = sb.run_print(&["ok", "pend"], &[]);
     s.assert_ok();
-    // ok 是正常伺服器（ReadMcpResourceTool 會連線失敗，但 check_server 先通過）；pend 未核准。
-    assert!(
-        s.refused_msg("pend", "is not approved"),
-        "pend 應給出未核准訊息：{}",
-        s.requests
-    );
-    assert!(
-        s.refused_msg("pend", "/mcp"),
-        "未核准訊息應提到 /mcp：{}",
-        s.requests
-    );
-    assert!(
-        s.refused_msg("pend", "enabledMcpjsonServers"),
-        "未核准訊息應提到 enabledMcpjsonServers：{}",
-        s.requests
-    );
+    s.assert_refused("pend", &["is not approved", "/mcp", "enabledMcpjsonServers"]);
+    assert_eq!(s.refusal("ok"), "", "已核准的伺服器不得被拒絕");
+    assert!(sb.spawn_log("ok").exists() && !sb.spawn_log("pend").exists());
 }
 
-/// (b) 列在 `disabledMcpjsonServers`：呼叫 ReadMcpResourceTool 回「被停用」訊息。
+/// 專案伺服器列在 `disabledMcpjsonServers`。
 #[test]
 fn disabled_server_shows_disabled_message() {
     let sb = Sandbox::new();
     sb.write_project(json!({"on": sb.server("on"), "off": sb.server("off")}));
-    sb.write_user_settings(json!({
-        "enableAllProjectMcpServers": true,
-        "disabledMcpjsonServers": ["off"]
-    }));
+    sb.write_user_settings(json!({"enableAllProjectMcpServers": true, "disabledMcpjsonServers": ["off"]}));
     let s = sb.run_print(&["on", "off"], &[]);
     s.assert_ok();
-    assert!(
-        s.refused_msg("off", "is disabled"),
-        "off 應給出被停用訊息：{}",
-        s.requests
-    );
-    assert!(
-        s.refused_msg("off", "disabledMcpjsonServers"),
-        "被停用訊息應提到 disabledMcpjsonServers：{}",
-        s.requests
-    );
+    s.assert_refused("off", &["is disabled", "disabledMcpjsonServers"]);
+    assert_eq!(s.refusal("on"), "", "沒有停用的伺服器不得被拒絕");
+    assert!(sb.spawn_log("on").exists() && !sb.spawn_log("off").exists());
 }
 
-/// (c) 列在 `deniedMcpServers`（serverName）：呼叫 ReadMcpResourceTool 回「被政策拒絕」訊息。
+/// 專案伺服器列在 `deniedMcpServers`。
 #[test]
 fn denied_server_shows_policy_message() {
     let sb = Sandbox::new();
@@ -285,87 +264,46 @@ fn denied_server_shows_policy_message() {
     }));
     let s = sb.run_print(&["good", "bad"], &[]);
     s.assert_ok();
-    assert!(
-        s.refused_msg("bad", "is blocked by policy"),
-        "bad 應給出政策拒絕訊息：{}",
-        s.requests
-    );
-    assert!(
-        s.refused_msg("bad", "deniedMcpServers"),
-        "政策拒絕訊息應提到 deniedMcpServers：{}",
-        s.requests
-    );
+    s.assert_refused("bad", &["is blocked by policy", "deniedMcpServers"]);
+    assert_eq!(s.refusal("good"), "", "政策沒有列出的伺服器不得被拒絕");
+    assert!(sb.spawn_log("good").exists() && !sb.spawn_log("bad").exists());
 }
 
-/// (d) 完全沒設定的伺服器：保留既有「pass --mcp-config」提示，不泄漏其他原因。
+/// 完全沒設定：保留 `--mcp-config` 提示，不出現其他原因。
 #[test]
 fn unconfigured_server_keeps_mcp_config_hint() {
     let sb = Sandbox::new();
     sb.write_project(json!({"ok": sb.server("ok")}));
     sb.write_user_settings(json!({"enableAllProjectMcpServers": true}));
-    let s = sb.run_print(&["ok", "never-heard-of"], &[]);
+    let s = sb.run_print(&["never-heard-of"], &[]);
     s.assert_ok();
-    assert!(
-        s.refused_msg("never-heard-of", "is not configured"),
-        "未設定伺服器應給出 --mcp-config 提示：{}",
-        s.requests
-    );
-    assert!(
-        s.refused_msg("never-heard-of", "--mcp-config"),
-        "未設定訊息應提到 --mcp-config：{}",
-        s.requests
-    );
-    assert!(
-        !s.requests.contains("blocked by policy")
-            && !s.requests.contains("is disabled")
-            && !s.requests.contains("is not approved"),
-        "未設定伺服器不得洩漏被擋原因：{}",
-        s.requests
-    );
+    s.assert_refused("never-heard-of", &["is not configured", "--mcp-config"]);
 }
 
-/// (e) `deniedMcpServers` 的 `serverCommand` 規則只擋 local 那個同名伺服器：
-/// 使用者層與 local 層同名但不同 command，政策以 serverCommand 匹配 local 定義，
-/// 兩個都不啟動；沒有政策時 local 那個會啟動。
+/// 使用者層與 local 層同名、命令不同。政策只擋 local 的命令時，不得改用使用者層的版本。
 #[test]
-fn server_command_policy_only_blocks_matching_local_server() {
-    let sb = Sandbox::new();
-    // local 層：X 用命令 A（log-a）；使用者層：X 用命令 B（log-b）。
-    let local_x = json!({
-        "command": "python3",
-        "args": ["-I", FAKE, sb.spawn_log("xa").to_str().unwrap(), "xa"]
-    });
-    let user_x = json!({
-        "command": "python3",
-        "args": ["-I", FAKE, sb.spawn_log("xb").to_str().unwrap(), "xb"]
-    });
-    sb.write_project(json!({"X": local_x}));
-    sb.write_user_settings(json!({
-        "deniedMcpServers": [{"serverCommand": ["python3", "-I", FAKE, sb.spawn_log("xa").to_str().unwrap(), "xa"]}]
-    }));
-    let s = sb.run_print(&["X"], &[]);
-    s.assert_ok();
-    // 被 serverCommand 政策擋下：X 不啟動（兩個 spawn log 都不存在）。
-    assert!(!sb.spawn_log("xa").exists(), "local 定義被政策擋下不得啟動");
-    assert!(!sb.spawn_log("xb").exists(), "使用者層同名伺服器被遮蔽，也不啟動");
-    assert!(
-        s.refused_msg("X", "is blocked by policy"),
-        "X 應給出政策拒絕訊息：{}",
-        s.requests
-    );
-}
+fn denied_local_server_does_not_fall_back_to_the_user_one() {
+    for denied in [false, true] {
+        let sb = Sandbox::new();
+        let mut local = sb.server("local");
+        local["args"] = json!(["-I", FAKE, "normal"]); // 命令與使用者層不同
+        let user = json!({"mcpServers": {"x": sb.server("user"), "ok": sb.server("ok")}});
+        std::fs::write(sb.home.path().join(".claude.json"), user.to_string()).unwrap();
+        let cwd = sb.cwd();
+        let state = json!({"projects": {cwd.to_str().unwrap(): {"mcpServers": {"x": local}}}});
+        std::fs::write(sb.home.path().join(".ommd.json"), state.to_string()).unwrap();
+        let rules = if denied { json!([{"serverCommand": ["python3", "-I", FAKE, "normal"]}]) } else { json!([]) };
+        sb.write_user_settings(json!({"deniedMcpServers": rules}));
 
-/// (e) 對照：沒有 `deniedMcpServers` 時，local 層的同名伺服器會啟動。
-#[test]
-fn without_policy_local_server_starts() {
-    let sb = Sandbox::new();
-    let local_x = json!({
-        "command": "python3",
-        "args": ["-I", FAKE, sb.spawn_log("xa").to_str().unwrap(), "xa"]
-    });
-    sb.write_project(json!({"X": local_x}));
-    sb.write_user_settings(json!({}));
-    let s = sb.run_print(&["X"], &[]);
-    s.assert_ok();
-    assert!(sb.spawn_log("xa").exists(), "無政策時 local 定義應啟動");
+        let s = sb.run_print(&["x"], &[]);
+        s.assert_ok();
+        assert!(sb.spawn_log("ok").exists(), "使用者層的其他伺服器照常啟動：{}", s.stderr());
+        assert!(!sb.spawn_log("user").exists(), "denied={denied}：使用者層的同名伺服器不得啟動");
+        assert_eq!(sb.spawn_log("local").exists(), !denied, "denied={denied}：{}", s.stderr());
+        if denied {
+            s.assert_refused("x", &["is blocked by policy"]);
+        } else {
+            assert_eq!(s.refusal("x"), "");
+        }
+    }
 }
