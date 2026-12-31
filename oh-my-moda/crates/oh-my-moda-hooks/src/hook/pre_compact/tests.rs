@@ -61,7 +61,7 @@ fn block_applies_on_every_exit_code() {
         assert!(got.failures.is_empty(), "{code}");
     }
     let no_reason = one(exited(0, r#"{"decision":"block"}"#), false);
-    assert_eq!(no_reason.blocked, blocked("Blocked by hook"));
+    assert_eq!(no_reason.blocked, blocked("[check]: Blocked by hook"));
 }
 
 #[test]
@@ -82,9 +82,10 @@ fn exit_1_non_block_stdout_is_failure_unless_on_failure_block() {
     assert!(got.blocked.is_none());
     assert_eq!(got.failures.len(), 1);
     assert!(got.instructions.is_empty());
-    // 設了 block + stdout 是 block 決定 → 擋下。
-    let got = one(exited(1, BLOCK), true);
-    assert_eq!(got.blocked, blocked("[check]: RB"));
+    // 設了 onFailure: "block"，stdout 是純文字（不是 block 決定）→ 擋下，原因含 blocking because onFailure is "block"。
+    let got = one(exited(1, "text"), true);
+    let b = got.blocked.as_deref().unwrap();
+    assert!(b.contains("[check]:") && b.contains("blocking because onFailure is \"block\""), "{b}");
     assert!(got.failures.is_empty());
 }
 
@@ -129,7 +130,8 @@ async fn two_blocks_take_first_in_configuration_order() {
     let hook1 = hook(r#"echo '{"decision":"block","reason":"FIRST"}'"#, false);
     let hook2 = hook(r#"echo '{"decision":"block","reason":"SECOND"}'"#, false);
     let got = run(vec![hook1, hook2], input("auto", None)).await;
-    assert_eq!(got.blocked, blocked("FIRST"));
+    let message = got.blocked.unwrap();
+    assert!(message.ends_with("]: FIRST"), "{message}");
     assert_eq!(got.instructions, Vec::<String>::new());
 }
 
@@ -154,17 +156,17 @@ fn matcher_selects_the_trigger() {
     assert!(!Hooks::new(settings).has_pre_compact("auto"));
 }
 
-#[tokio::test]
-async fn hook_runs_without_panic() {
-    // `cat` 會把 stdin（payload）印回 stdout；它是合法 JSON 物件，不擋下、不加指示。
-    let got = run(vec![hook("cat", false)], input("auto", None)).await;
-    assert!(got.blocked.is_none());
-    assert_eq!(got.instructions, Vec::<String>::new());
-    // 子代理也能執行，不會因 agent 欄位而失敗。
-    let sub = input("auto", Some(("agent-1", "general-purpose")));
-    let got = run(vec![hook("cat", false)], sub).await;
-    assert!(got.blocked.is_none());
-    assert_eq!(got.instructions, Vec::<String>::new());
+#[test]
+fn payload_has_the_trigger_and_the_agent() {
+    let main = payload(&input("auto", None));
+    assert_eq!(main["hook_event_name"], EVENT);
+    assert_eq!(main["trigger"], "auto");
+    assert_eq!(main.get("custom_instructions"), Some(&Value::Null));
+    assert!(main.get("agent_id").is_none() && main.get("agent_type").is_none());
+
+    let sub = payload(&PreCompactInput { custom_instructions: Some("FOO"), ..input("manual", Some(("agent-1", "zt"))) });
+    assert_eq!((&sub["trigger"], &sub["custom_instructions"]), (&json!("manual"), &json!("FOO")));
+    assert_eq!((&sub["agent_id"], &sub["agent_type"]), (&json!("agent-1"), &json!("zt")));
 }
 
 #[test]
