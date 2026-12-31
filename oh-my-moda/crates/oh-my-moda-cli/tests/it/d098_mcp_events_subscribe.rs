@@ -129,7 +129,7 @@ fn d098_declined_subscription_sends_nothing() {
     let mut s = session(&[], subscribe());
     s.wait_question();
     let no = s.term.screen().lines().iter().find_map(|l| l.trim().strip_suffix(". No").map(str::to_string)).expect("No 選項");
-    s.term.send(&format!("{no}\r")); // 「No」可以附說明，選到後按 Enter 送出
+    s.term.send(&no); // 數字鍵直接選定；與 Enter 一起送會被當成打字
     s.term.wait("選單關閉", |s| idle(s) && !s.lines().iter().any(|l| l.contains("1. Yes")));
     s.term.send("again\r"); // 拒絕可能直接結束回合；結果都在第 3 個請求
     assert!(!s.outcome().contains("subscribing"), "{}", s.outcome());
