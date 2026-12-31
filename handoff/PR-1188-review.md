@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1188-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6903cc993ecd273b57c46f091dd8c9e4e4f179ee
+**Review：** PASS
+
+判定摘要：D-350（PR #1188，head 6903cc993ecd273b57c46f091dd8c9e4e4f179ee）全部讀完。新增零相依 crate oh-my-moda-out，以同名巨集覆蓋 print!/println!/eprint!/eprintln!，只忽略 BrokenPipe，其他寫入錯誤維持原本 panic 行為；`-p` 三種格式、--version、mcp list、render 等 flush 改用 ignore_broken_pipe；attach 跟隨與遠端控制 client 改用 exit_on_broken_pipe（讀端關閉即 exit 0）；tracing-subscriber 關閉 log_internal_errors；deny.toml 補 oh-my-moda-out MIT 說明。測試 d350_broken_pipe.rs 涵蓋 stdout/stderr 讀端關閉前、關閉中、關閉後，以及端點錯誤碼保留與會話／Stop hook 照常執行，與 D-350 合併單全部驗收條件一致；CI 在此 head 已顯示各 crate lib 測試與全部 7 項 d350_ 測試通過，故不以測試結果列為 FAIL。無 REQ 編號對應的需求文件，不另檢查 REQ AC。未刪除既有行為、未改動 scripts／hooks/.claude/.github/AGENTS.md、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無新增憑證（docs/usage.md:4847 private-key 為既有文件文字）。
+
+備註：
+- oh-my-moda-out 巨集採 #[cfg(not(test))]，測試建置保留標準巨集，輸出擷取有效；std::println! 等完整路徑呼叫會繞過，已於 docs/notes/swe/D-350.md 註明，屬已知限制而非本 PR 缺陷。
+- exit_on_broken_pipe 用 std::process::exit(0) 略過解構函式，僅用於 attach 跟隨與遠端控制 client 這類無終點輸出，符合「讀端關閉即以 0 結束」設計，非缺陷。
+- oh-my-moda-skills 未加 extern crate，經確認該 crate 無 print/println/eprint/eprintln/flush/stdout/stderr 呼叫，不需覆蓋。
+- tests/it/main.rs 同批加入多列 // d3xx / // saxxx 分隔註解與 mod d350_broken_pipe，屬測試清單整理，不影響編譯與行為。
