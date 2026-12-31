@@ -85,7 +85,7 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     if let PluginCommands::Update { plugin, force } = plugin_cmd {
         return update::run(plugin, force).await; // 只看安裝紀錄，不需要 Agent（D-263）
     }
-    let mut agent = build_plugin_agent(settings, &mcp_config, mcp_refusals, &args).await;
+    let mut agent = build_plugin_agent(settings, &mcp_config, &mcp_refusals, &args).await;
 
     // Handle plugin subcommands
     match plugin_cmd {

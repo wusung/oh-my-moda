@@ -130,9 +130,10 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
         }
     };
     let blocked = crate::commands::mcp::broken_settings::blocks_session(args, &denied);
-    let (flag, mut refusals) = match args.mcp_config.as_deref() {
+    let mut refusals = McpRefusals::new();
+    let flag = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
-            Ok(_) if blocked => (McpConfig::empty(), McpRefusals::new()),
+            Ok(_) if blocked => McpConfig::empty(),
             Ok(cfg) => {
                 let mut kept = BTreeMap::new();
                 for (name, server) in cfg.servers {
@@ -153,7 +154,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
                 } else {
                     eprintln!("[mcp] loaded {} MCP server(s) from --mcp-config: {}", cfg.len(), names);
                 }
-                (cfg, refusals)
+                cfg
             }
             Err(e) => {
                 eprintln!("Error: --mcp-config: {:#}", e);
@@ -164,7 +165,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
             if args.strict_mcp_config {
                 eprintln!("[strict-mcp-config] no --mcp-config provided; no MCP servers will be loaded");
             }
-            (McpConfig::empty(), McpRefusals::new())
+            McpConfig::empty()
         }
     };
     if blocked || args.strict_mcp_config {
@@ -174,6 +175,8 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
         crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
     refusals.extend(scoped_refusals);
     let merged = crate::commands::mcp::session_load::merge_flag(scoped, flag);
+    // Fix 4：只保留確實沒進入允許清單的伺服器於 refusals（避免同名 --mcp-config 條目載入後仍記為拒絕）。
+    refusals.retain(|name, _| merged.get(name).is_none());
     (merged, refusals)
 }
 

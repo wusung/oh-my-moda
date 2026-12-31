@@ -136,6 +136,7 @@ pub(crate) fn load_scoped(
         if denied.hide_and_log(&name, server.expanded()) {
             // user / local 伺服器被 deniedMcpServers 隱藏（專案伺服器已由 approve_project 記錄）
             refusals.insert(name.to_string(), RefusalReason::Denied);
+            servers.remove(&name);
             continue;
         }
         servers.insert(name, server);

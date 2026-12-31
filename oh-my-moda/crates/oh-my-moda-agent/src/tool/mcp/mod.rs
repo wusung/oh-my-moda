@@ -116,7 +116,7 @@ impl McpSession {
                     name
                 ),
                 Some(RefusalReason::Disabled) => anyhow!(
-                    "MCP server '{}' is disabled (disabledMcpjsonServers): remove it from disabledMcpjsonServers, or approve it in interactive mode",
+                    "MCP server '{}' is disabled (disabledMcpjsonServers): remove it from disabledMcpjsonServers",
                     name
                 ),
                 Some(RefusalReason::Unapproved) => anyhow!(
@@ -126,7 +126,7 @@ impl McpSession {
                 None => {
                     if self.strict {
                         anyhow!(
-                            "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \\\n
+                            "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \
                              (strict mode permits only servers explicitly present in --mcp-config)",
                             name
                         )
