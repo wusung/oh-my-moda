@@ -56,24 +56,25 @@ async fn skill_execute_with_args_ac_007_01_02() {
     let mut agent = test_agent(tmp.path());
 
     let out = agent.handle_slash_command("/skill greet world foo").await.unwrap().unwrap();
-    assert!(out.contains("hello world foo"), "unexpected output: {out}");
+    assert!(!out.contains("hello world foo"), "腳本不得執行：{out}");
+    assert!(out.contains("Base directory for this skill: ") && out.contains("world foo"), "{out}");
 }
 
 #[tokio::test]
-async fn skill_execution_failure_is_reported_not_panicked_ac_007_03() {
+async fn skill_shows_the_body_and_runs_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     write_skill(
         tmp.path(),
         "boom",
-        "name: boom\ndescription: always fails",
-        "",
+        "name: boom\ndescription: has a script",
+        "BOOM-BODY",
         Some("#!/bin/sh\necho oops-detail >&2\nexit 3\n"),
     );
     let mut agent = test_agent(tmp.path());
 
     let out = agent.handle_slash_command("/skill boom").await.unwrap().unwrap();
-    assert!(out.contains("boom"), "output should name the skill: {out}");
-    assert!(out.contains("oops-detail"), "output should carry stderr: {out}");
+    assert!(out.ends_with("BOOM-BODY"), "{out}");
+    assert!(!out.contains("oops-detail"), "腳本不得執行：{out}");
 }
 
 #[tokio::test]

@@ -84,6 +84,32 @@ fn a_slash_command_does_not_run_the_script() {
     }
 }
 
+/// `.claude/skills` 的 `run.sh` 本來就不會自動執行，不提示；`skills.paths` 的以前會執行。
+#[test]
+fn only_scripts_that_used_to_run_are_mentioned() {
+    for (dir, body, warned) in [
+        ("proj/.claude/skills/sc", "BODY", false),
+        (CONFIGURED, "BODY", true),
+        (CONFIGURED, "請執行 run.sh", false),
+    ] {
+        let sb = Sandbox::new();
+        skill(&sb, dir, body);
+        settings(&sb, json!({}), true);
+        let got = print(&sb, &[], "/sc", None);
+        assert_eq!(got.stderr.contains("不再自動執行"), warned, "{dir} {body}：{}", got.stderr);
+    }
+}
+
+/// `script` 明確寫出的，任何來源都提示，建議寫法用實際檔名。
+#[test]
+fn a_declared_script_is_named_in_the_warning() {
+    let sb = Sandbox::new();
+    write(&sb, "proj/.claude/skills/sc/SKILL.md", "---\ndescription: d\nscript: x.py\n---\nBODY");
+    let got = print(&sb, &[], "/sc", None);
+    assert!(got.stderr.contains("${CLAUDE_SKILL_DIR}/x.py"), "{}", got.stderr);
+    assert!(!got.stderr.contains("run.sh"), "{}", got.stderr);
+}
+
 #[test]
 fn a_skill_with_only_a_script_sends_the_header_and_arguments() {
     let sb = Sandbox::new();
@@ -131,6 +157,20 @@ fn inline_commands_follow_permissions_sandbox_and_managed_settings() {
         std::fs::set_permissions(sb.path("bin/bwrap"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let got = print(&sb, &[], "/sc", None);
         assert_eq!(got.ran, expected, "{case}：{}", got.stderr);
+    }
+}
+
+/// 使用說明的遷移寫法：只靠技能的 `allowed-tools` 放行。
+#[test]
+fn the_documented_replacement_runs_with_allowed_tools() {
+    for input in ["/sc", "/sc one two"] {
+        let sb = Sandbox::new();
+        skill(&sb, CONFIGURED, "");
+        let text = "---\ndescription: d\nallowed-tools: Bash(bash ${CLAUDE_SKILL_DIR}/run.sh *)\n---\n!`bash ${CLAUDE_SKILL_DIR}/run.sh $ARGUMENTS`";
+        write(&sb, &format!("{CONFIGURED}/SKILL.md"), text);
+        settings(&sb, json!({}), true);
+        let got = print(&sb, &[], input, None);
+        assert!(got.ran, "{input}：{}", got.stderr);
     }
 }
 

@@ -6,6 +6,7 @@
 
 mod frontmatter;
 mod sources;
+pub(crate) use sources::entry_at;
 
 pub use sources::{PluginSkills, SkillRoots};
 /// 工作目錄往上到 repo 根的目錄（近者在前）；代理定義檔（REQ-332）共用。

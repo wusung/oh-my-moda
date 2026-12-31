@@ -7,7 +7,7 @@ use crate::tool::{AgentTool, Tool};
 use oh_my_moda_config::path_rules::Roots;
 use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 impl Agent {
@@ -15,10 +15,7 @@ impl Agent {
     pub fn load_skill_catalog(&self) -> SkillCatalog {
         let configured = &self.settings.skills;
         let cwd = crate::exec_cwd::current().unwrap_or_default();
-        // 會話起始目錄，同 hook 的 `CLAUDE_PROJECT_DIR`：執行中切換 worktree 不改變。
-        let project = Roots::current(&cwd, None).start.to_string_lossy().into_owned();
-        let mut variables = vec![("CLAUDE_PROJECT_DIR", project)];
-        variables.extend(self.skill_session().map(|id| ("CLAUDE_SESSION_ID", id)));
+        let variables = self.skill_variables(&cwd);
         let roots = SkillRoots {
             home: dirs::home_dir(),
             cwd,
@@ -27,6 +24,15 @@ impl Agent {
             variables,
         };
         SkillCatalog::load(&roots, &self.settings.skill_overrides)
+    }
+
+    /// 所有技能內文共用的 `${名稱}`。
+    pub(crate) fn skill_variables(&self, cwd: &Path) -> Vec<(&'static str, String)> {
+        // 會話起始目錄，同 hook 的 `CLAUDE_PROJECT_DIR`：執行中切換 worktree 不改變。
+        let project = Roots::current(cwd, None).start.to_string_lossy().into_owned();
+        let mut variables = vec![("CLAUDE_PROJECT_DIR", project)];
+        variables.extend(self.skill_session().map(|id| ("CLAUDE_SESSION_ID", id)));
+        variables
     }
 
     fn skill_tool(&self) -> Option<&SkillTool> {

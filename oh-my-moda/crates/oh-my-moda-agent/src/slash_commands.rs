@@ -152,25 +152,6 @@ impl SkillManager {
         self.register_loaded_skill(skill)
     }
 
-    /// Execute a skill by name with the given arguments (FR-007-01/03, AC-007-01/02/03).
-    pub async fn execute_skill_by_name(&self, skill_name: &str, args: &[String]) -> String {
-        // Skills registered in this session (e.g. loaded via --plugin-dir) take
-        // precedence; they may live in directories whose name does not match
-        // the skill name.
-        let skill = if let Some(loaded) = self.loaded_skills.get(skill_name) {
-            loaded.definition.clone()
-        } else {
-            match self.find_skill(skill_name) {
-                Ok(s) => s,
-                Err(e) => return format!("Failed to load skill '{skill_name}': {e}"),
-            }
-        };
-        match skills::execute_skill(&skill, args).await {
-            Ok(output) => output,
-            Err(e) => format!("Skill '{skill_name}' failed: {e}"),
-        }
-    }
-
     /// List all installed (on-disk) skills across the configured paths and loaded plugins (AC-007-04).
     pub fn list_installed_skills(&self) -> (Vec<SkillDefinition>, Vec<String>) {
         let (mut installed, warnings) = skills::list_installed_skills(&self.search_paths());
@@ -240,13 +221,13 @@ impl SkillManager {
         }
     }
 
-    /// 頂層 `/<名稱>`（不在判定表內）：與 `/skill <名稱>` 共用 [`Self::execute_skill_by_name`] 的查找路徑；
+    /// 頂層 `/<名稱>`（不在判定表內）：與 `/skill <名稱>` 共用 [`Self::show_skill`] 的查找路徑；
     /// 找不到技能時回 `Unknown command`。
     async fn run_top_level_skill_or_unknown(&self, parts: &[&str]) -> String {
         let name = parts[0].strip_prefix('/').unwrap_or(parts[0]);
         if self.loaded_skills.contains_key(name) || self.find_skill(name).is_ok() {
             let args: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
-            return self.execute_skill_by_name(name, &args).await;
+            return self.show_skill(name, &args.join(" "));
         }
         format!("Unknown command: {}", parts[0])
     }
@@ -287,8 +268,7 @@ impl SkillManager {
                 }
                 let mut out = String::from("Installed skills:\n");
                 for skill in &installed {
-                    let kind = if skill.is_executable() { "script" } else { "prompt" };
-                    out.push_str(&format!("  {} - {} [{}] ({})\n", skill.name, skill.description, kind, skill.dir.display()));
+                    out.push_str(&format!("  {} - {} ({})\n", skill.name, skill.description, skill.dir.display()));
                 }
                 for w in &warnings {
                     out.push_str(&format!("  warning: skipped {w}\n"));
@@ -307,7 +287,7 @@ impl SkillManager {
             }
             Some(&"help") => Ok(Some(
                 "Skill commands:\n\
-                /skill <name> [args...] - Execute a skill (or print its prompt if it has no script)\n\
+                /skill <name> [args...] - Print a skill's prompt (nothing is executed)\n\
                 /skill load <skill_name> - Load (validate) a skill from the configured skill paths\n\
                 /skill list - List all loaded skills\n\
                 /skill available - List all installed skills found in the configured paths\n\
@@ -315,10 +295,9 @@ impl SkillManager {
                 /skill help - Show this help message"
                     .to_string(),
             )),
-            // `/skill <name> [args...]` — execute the skill (AC-007-01/02/03).
+            // `/skill <name> [args...]` — 顯示內文（D-413）。
             Some(name) if !name.starts_with('/') => {
-                let args: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
-                Ok(Some(self.execute_skill_by_name(name, &args).await))
+                Ok(Some(self.show_skill(name, &parts[2..].join(" "))))
             }
             _ => Ok(Some(
                 "Unknown skill subcommand. Use /skill help for usage information.".to_string(),
@@ -583,10 +562,6 @@ impl SkillManager {
                 output.push_str(&format!("- {}:\n", d.name));
                 output.push_str(&format!("  Description: {}\n", d.description));
                 output.push_str(&format!("  Path: {}\n", d.dir.display()));
-                match &d.script_path {
-                    Some(s) => output.push_str(&format!("  Script: {}\n", s.display())),
-                    None => output.push_str("  Script: <none, prompt-only>\n"),
-                }
                 output.push_str("  Tools: <none>\n");
             }
         }
