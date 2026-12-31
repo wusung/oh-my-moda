@@ -25,8 +25,10 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
         follow_log(path, || session.is_alive(), &session.short_id);
     }
     // 連到背景行程的 IPC 端點（同一個行程，不另開 --resume 行程，FR-036-14）。
+    // 僅在行程仍在運行時才嘗試 IPC；已結束則退化到 --resume（REQ-104）。
     let latest = store.find(&session.id).unwrap_or(session);
-    let Some(ipc_path) = latest.ipc_path.as_deref() else {
+    let is_running = latest.status == "running" && latest.is_alive();
+    let Some(ipc_path) = latest.ipc_path.as_deref().filter(|_| is_running) else {
         // 工作階段已結束（或從未有 IPC 端點）：依 REQ-104 既有做法以同一個對話重新啟動（FR-036-14）。
         let Some(conversation_id) = latest.conversation_id.as_deref() else {
             eprintln!(
