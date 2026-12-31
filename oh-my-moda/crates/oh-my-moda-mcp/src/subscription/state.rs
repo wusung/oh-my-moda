@@ -16,6 +16,7 @@ pub(crate) struct State {
 }
 
 /// 伺服器訊息處理後的動作。
+#[derive(Debug)]
 pub(crate) enum Signal {
     Nothing,
     Update(EventUpdate),
@@ -72,7 +73,7 @@ impl State {
         }
     }
 
-    /// 處理一個事件發生：去重後產生 `EventUpdate::Event`，沒有 `eventId` 照常送出。
+    /// 處理一個事件發生：只保留 `eventId`、`name`、`timestamp`、`data`（有才放）。
     fn event(&mut self, occurrence: &Value) -> Signal {
         let event_id = occurrence.get("eventId").and_then(Value::as_str);
         if let Some(id) = event_id {
@@ -84,23 +85,35 @@ impl State {
                 self.seen.pop_front();
             }
         }
-        Signal::Update(EventUpdate::Event(occurrence.clone()))
+        let mut filtered = serde_json::Map::new();
+        for key in ["eventId", "name", "timestamp", "data"] {
+            if let Some(v) = occurrence.get(key) {
+                filtered.insert(key.to_string(), v.clone());
+            }
+        }
+        Signal::Update(EventUpdate::Event(Value::Object(filtered)))
     }
 
     /// 處理 `active` 確認：更新位置與 `heartbeat`，然後判斷送 `Gap`、`Active` 或 `Nothing`。
+    ///
+    /// 順序：第一次確認一律回 `Active`（同時設 `confirmed`）；已確認過且
+    /// `truncated` 為真、新位置不是 null → `Gap`；其他 → `Nothing`。
     fn handle_active(&mut self, params: &Value) -> Signal {
         self.update_cursor(params);
         if let Some(ms) = params.get("heartbeatMs").and_then(Value::as_u64) {
-            let secs = ms.max(1_000).min(600_000);
-            self.heartbeat = Duration::from_secs(secs);
+            // `heartbeatMs` 是毫秒；沒有或 0 用 30 秒，限制在 1 秒～10 分鐘。
+            let millis = if ms == 0 { 30_000 } else { ms.max(1_000).min(600_000) };
+            self.heartbeat = Duration::from_millis(millis);
         }
-        let truncated = params.get("truncated").and_then(Value::as_bool).unwrap_or(false);
-        if truncated && self.cursor.is_some() {
-            return Signal::Update(EventUpdate::Gap);
-        }
+        // 第一次確認一律回 Active。
         if !self.confirmed {
             self.confirmed = true;
             return Signal::Update(EventUpdate::Active);
+        }
+        // 已確認過：truncated 為真且新位置不是 null → Gap。
+        let truncated = params.get("truncated").and_then(Value::as_bool).unwrap_or(false);
+        if truncated && self.cursor.is_some() {
+            return Signal::Update(EventUpdate::Gap);
         }
         Signal::Nothing
     }

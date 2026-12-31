@@ -114,6 +114,11 @@ impl StdioConnection {
         })
     }
 
+    /// Server name（供 transport.rs 的 `request_reply` 用）。
+    pub(crate) fn server(&self) -> &str {
+        &self.server
+    }
+
     /// Redact every string in `value`.
     pub(crate) fn redact_value(&self, value: &mut Value) {
         match value {

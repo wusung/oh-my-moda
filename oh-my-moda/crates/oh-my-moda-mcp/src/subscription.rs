@@ -27,6 +27,15 @@ pub enum EventUpdate {
     Stopped(String),
 }
 
+/// 重試間隔（秒）；最後一個重複使用。供 poll.rs 與第 2 個 commit 共用。
+pub(crate) const RETRY_SECS: [u64; 6] = [1, 2, 4, 8, 16, 30];
+
+/// 連續幾次未得到確認就停止。
+pub(crate) const MAX_UNCONFIRMED: usize = 5;
+
+/// `events/poll` 伺服器錯誤碼：這些碼會直接結束訂閱。
+pub(crate) const POLL_STOP_CODES: [i64; 6] = [-32601, -32602, -32023, -32024, -32025, -32026];
+
 /// 傳遞方式：`delivery` 含 `push` 用 `events/stream`；否則含 `poll` 用 `events/poll`；
 /// 都沒有就回 None（呼叫者送 `Stopped`）。
 fn delivery_for(event: &Value) -> Option<&str> {

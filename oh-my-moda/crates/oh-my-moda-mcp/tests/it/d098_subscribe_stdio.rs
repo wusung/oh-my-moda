@@ -52,19 +52,37 @@ async fn poll() {
     let log = dir.path().join("log");
     let client = Arc::new(stdio("poll", &log).await);
     let event = json!({"name": "build.finished", "delivery": ["poll"]});
-    let mut rx = client.subscribe_event(&event, json!({}));
+    let mut rx = client.subscribe_event(&event, json!({"repo": "x"}));
 
     let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("訂閱確認");
     assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
 
     let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("a").expect("事件 a");
-    assert!(matches!(u2, EventUpdate::Event(ref e) if e["eventId"] == "a"), "{u2:?}");
+    assert_eq!(
+        u2,
+        EventUpdate::Event(serde_json::json!({
+            "eventId": "a",
+            "name": "build.finished",
+            "timestamp": "2026-12-31T00:00:00Z",
+            "data": {"name": "build.finished", "id": "a"},
+        })),
+        "{u2:?}"
+    );
 
     let u3 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Gap").expect("Gap");
     assert!(matches!(u3, EventUpdate::Gap), "{u3:?}");
 
     let u4 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("b").expect("事件 b");
-    assert!(matches!(u4, EventUpdate::Event(ref e) if e["eventId"] == "b"), "{u4:?}");
+    assert_eq!(
+        u4,
+        EventUpdate::Event(serde_json::json!({
+            "eventId": "b",
+            "name": "build.finished",
+            "timestamp": "2026-12-31T00:00:00Z",
+            "data": {"name": "build.finished", "id": "b"},
+        })),
+        "{u4:?}"
+    );
 
     // 重複的 a 不出現：前四個 update 的 eventId
     let ids: Vec<&str> = [&u1, &u2, &u3, &u4]
@@ -76,12 +94,12 @@ async fn poll() {
         .collect();
     assert_eq!(ids, ["a", "b"], "重複的 a 不應出現：{ids:?}");
 
-    // 前四次請求的 cursor 依序是 null、p1、p2、p3
+    // 前四次請求的 cursor 依序是 null、p1、p2、p3，arguments 都相同
     let requests = poll_requests(&log);
     assert!(requests.len() >= 4, "{requests:?}");
     for i in 0..4 {
         assert_eq!(requests[i]["params"]["name"], "build.finished", "第 {i} 次 name");
-        assert_eq!(requests[i]["params"]["arguments"], json!({}), "第 {i} 次 arguments");
+        assert_eq!(requests[i]["params"]["arguments"], json!({"repo": "x"}), "第 {i} 次 arguments");
     }
     assert!(requests[0]["params"]["cursor"].is_null(), "第 1 次 cursor");
     assert_eq!(requests[1]["params"]["cursor"], "p1", "第 2 次 cursor");
@@ -137,9 +155,9 @@ async fn poll_flaky() {
     let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("a").expect("事件 a");
     assert!(matches!(u2, EventUpdate::Event(ref e) if e["eventId"] == "a"), "{u2:?}");
 
-    // 中間沒有 Error 或 Stopped
+    // 3 秒內沒有內容，也沒有結束。
     let result = tokio::time::timeout(Duration::from_secs(3), rx.recv()).await;
-    assert!(result.is_err() || result.unwrap().is_none(), "不應有更多訊息");
+    assert!(result.is_err(), "3 秒內不應有內容，也不應結束：{result:?}");
 }
 
 /// `poll_down`：每次都回 -32603，連續 5 次後 Stopped，紀錄剛好 5 次。
@@ -153,7 +171,7 @@ async fn poll_down() {
 
     let u = tokio::time::timeout(Duration::from_secs(40), rx.recv()).await.expect("Stopped").expect("Stopped");
     match &u {
-        EventUpdate::Stopped(msg) => assert!(msg.contains("UpstreamError") || msg.contains("failed"), "{msg}"),
+        EventUpdate::Stopped(msg) => assert!(msg.contains("UpstreamError"), "{msg}"),
         other => panic!("期待 Stopped，得到 {other:?}"),
     }
 
@@ -161,28 +179,40 @@ async fn poll_down() {
     assert_eq!(requests.len(), 5, "{requests:?}");
 }
 
-/// 丟棄 Receiver：收到 Active 後 drop，輪詢應停止。
+/// 訂閱不妨礙連線釋放：以 `poll_down` 等紀錄有 4 次 `events/poll`（下一次重試要等 8 秒），
+/// 然後 `drop(client)`，1 秒內 `weak.upgrade()` 應為 None。
 #[tokio::test]
-async fn drop_receiver_stops_polling() {
+async fn subscription_does_not_keep_client_alive() {
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("log");
-    let client = Arc::new(stdio("poll", &log).await);
+    let client = Arc::new(stdio("poll_down", &log).await);
+    let weak = Arc::downgrade(&client);
     let event = json!({"name": "build.finished", "delivery": ["poll"]});
     let mut rx = client.subscribe_event(&event, json!({}));
 
-    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
-    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+    // 等到紀錄有 4 次 events/poll（下一次重試要等 8 秒）。
+    for _ in 0..100 {
+        if poll_requests(&log).len() >= 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(poll_requests(&log).len(), 4, "{:?}", event_requests(&log));
 
-    drop(rx);
+    // 收到一個 Stopped（連續 5 次失敗後）後 channel 關閉。
+    let _ = tokio::time::timeout(Duration::from_secs(40), rx.recv()).await;
 
-    // 等 2.5 秒，記下次數
-    tokio::time::sleep(Duration::from_secs_f64(2.5)).await;
-    let count1 = poll_requests(&log).len();
+    drop(client);
 
-    // 再等 2.5 秒，次數不變
-    tokio::time::sleep(Duration::from_secs_f64(2.5)).await;
-    let count2 = poll_requests(&log).len();
-    assert_eq!(count1, count2, "drop 後不應繼續輪詢：{count1} vs {count2}");
+    // 1 秒內 weak.upgrade() 應為 None。
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(1) {
+        if weak.upgrade().is_none() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("weak.upgrade() 應在 1 秒內回傳 None");
 }
 
 /// `delivery` 只有 `webhook` 或沒有 `delivery`：只收到 Stopped，不送任何 events/ 請求。
@@ -208,27 +238,4 @@ async fn no_poll_delivery() {
         let requests = event_requests(&log);
         assert!(requests.is_empty(), "不應有 events/ 請求：{requests:?}");
     }
-}
-
-/// 訂閱不妨礙連線釋放：drop client 後 weak 應在 5 秒內失效。
-#[tokio::test]
-async fn subscription_does_not_keep_client_alive() {
-    let dir = tempfile::tempdir().unwrap();
-    let log = dir.path().join("log");
-    let client = Arc::new(stdio("poll", &log).await);
-    let weak = Arc::downgrade(&client);
-    let event = json!({"name": "build.finished", "delivery": ["poll"]});
-    let _rx = client.subscribe_event(&event, json!({}));
-
-    drop(client);
-
-    // 5 秒內 weak.upgrade() 應為 None
-    let start = std::time::Instant::now();
-    while start.elapsed() < Duration::from_secs(5) {
-        if weak.upgrade().is_none() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("weak.upgrade() 應在 5 秒內回傳 None");
 }

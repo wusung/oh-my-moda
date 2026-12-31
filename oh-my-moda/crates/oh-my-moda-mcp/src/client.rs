@@ -210,7 +210,7 @@ impl McpClient {
         params: Value,
         timeout: Duration,
         timeout_var: &str,
-    ) -> Result<Result<Value, (Option<i64>, String)>> {
+    ) -> Result<Result<Value, crate::transport::ReplyError>> {
         self.conn.request_reply(method, params, timeout, timeout_var).await
     }
 }
