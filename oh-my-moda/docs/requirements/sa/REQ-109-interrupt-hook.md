@@ -137,7 +137,7 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 - turn 逾時是 ommd 自有功能。
 
 # 不在範圍
-- `transcript_path`、`permission_mode`、`prompt_id` 等共用欄位：ommd 所有 hook 事件都沒有，應另立任務一次處理。
+- `transcript_path`、`permission_mode`、`prompt_id` 等共用欄位：本 REQ 不定義。ommd 現況（2026-12-31）：部分事件已有 `transcript_path`、`permission_mode`（如 `oh-my-moda-hooks/src/hook/post_tool.rs:129-135`、`hook/user_prompt.rs:139-142`）；`Interrupt` 兩者都沒有（`oh-my-moda-hooks/src/interrupt.rs:95-101`，只有 `source` 相關欄位、`hook_event_name`、`session_id`、`cwd`、`scratchpad_dir`）；`prompt_id` 在 hooks crate 沒有出現。
 - `terminalSequence`（REQ-185）。
 - 其他事件的 matcher 規則。
 
@@ -165,3 +165,4 @@ qa 實測 v0.9.0-rc.9（`docs/acceptance/SA-118.md`）與讀碼：
 - 2026-12-23：PM 採用（7b6ee35ee）並裁決兩處改照 CC：停止 `--bg` 工作不執行 hook；要求方不明時 `source` 為 `user`。刪除 FR-109-11、AC-109-10，AC-109-11 併入 AC-109-02；編號不重用。
 - 2026-12-23：依 CC 現行文件與 2.1.356 實測修訂（SA，D-188）：payload 對齊、matcher、結束中不執行、`ommd stop` 停止背景工作、舊格式對應；FR-109-03～08 改寫，新增 FR-109-09～14、AC-109-07～15。
 - 2026-12-05：初版（SA-118）。
+- 2026-12-31：「不在範圍」的共用欄位現況已過時，改依 main 程式（SA）。

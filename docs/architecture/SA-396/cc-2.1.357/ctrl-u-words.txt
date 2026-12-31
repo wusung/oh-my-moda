@@ -1,0 +1,10 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- 'aaaa bbbb cccc dddd eeee ffff gggg hhhh'  cursor=(1,16) hidden=True
+❯ aaaa bbbb cccc dddd eeee
+  ffff gggg hhhh   <反白欄 [16]>
+--- '\x1b[H'  cursor=(1,2) hidden=True
+❯ aaaa bbbb cccc dddd eeee
+  ffff gggg hhhh   <反白欄 [2]>
+--- '\x15'  cursor=(0,2) hidden=True
+❯ ffff gggg hhhh   <反白欄 [2]>

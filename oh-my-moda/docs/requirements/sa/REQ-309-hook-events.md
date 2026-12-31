@@ -12,6 +12,11 @@
 - 同一事件的 hook 依序執行。
 - 自動壓縮不呼叫模型：`autocompact.rs` 以一行說明取代較舊的訊息。畫面與說明多處提到 `/compact`，但讀碼找不到這個指令的處理程式。
 - hook 輸入只有 `session_id`、`cwd`、`scratchpad_dir`、`hook_event_name` 與工具欄位。
+- **2026-12-31 更新（上面四點為初版狀態，部分已過時）：** main 已有 `SessionStart`、`PermissionRequest`、`PreCompact` 的觸發點；`SessionEnd` 在分支 `SA-346-swe-20262788`（`42e6956b3`），尚未合入。與本文條文的差距：
+  - `PermissionRequest`：`--permission-prompts none`、`auto` 模式、`denyInsteadOfPrompting` 時 ommd 不呼叫 hook（`oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs:61-69`），不符 FR-309-13（程式缺口）。設定檔 fail-closed、遠端控制核准時也不觸發（同處，CC 對應情況未查）。
+  - `PermissionRequest`：較後**設定**的 `allow` 整個取代較前的決策（`oh-my-moda/crates/oh-my-moda-hooks/src/hook/permission_request.rs:142`），不符 FR-309-13 的「最先完成」（程式缺口）。
+  - `SessionStart`：`compact` 來源、`sessionTitle`、`initialUserMessage`、`CLAUDE_ENV_FILE` 尚未支援（`docs/notes/swe/SA-346.md`）。
+  - `SessionEnd`（分支）：SIGTERM、SIGHUP 時不執行；沒有 `logout` 原因與 `prompt_id`。
 
 # Claude Code 行為（2.1.357，2026-12-23）
 **文件：** https://code.claude.com/docs/en/hooks 。**實測：** 隔離 HOME、本機 stub、假金鑰、command hook；`-p` 約 200 例，互動 19 例。標「文件」者沒有實測。
@@ -68,6 +73,8 @@
 | `behavior: "deny"`，有或沒有 `message` | 拒絕，工具結果為 `message` 或 `Permission denied by hook` |
 | `deny`＋`interrupt: true` | 結束回合；`-p` 結束碼 1 |
 | `allow`＋`updatedInput` | 以改寫後的參數執行；改寫後命中 deny 規則時拒絕，命中 ask 規則時 `-p` 拒絕；不合 schema 時拒絕並說明 |
+| 兩個 `allow`：先完成者改寫、後完成者不改寫；對調延遲再跑一次（設定順序不變） | 前者執行改寫後的參數；後者執行原始參數 |
+| `auto` 模式＋ask 規則＋`allow`（對照：拿掉 ask 規則） | hook 觸發並核准（對照：hook 不觸發） |
 | `allow`＋`updatedPermissions` 的 `addRules` | 立即生效；`session` 不寫檔，`localSettings` 寫入 `.claude/settings.local.json` |
 | `allow`＋`setMode: bypassPermissions`，啟動時沒有開放該模式 | 模式不變 |
 | `"ALLOW"`、頂層 `decision`、`permissionDecision`、沒有 `hookEventName`、JSON 前有文字 | 沒有決策 |
@@ -108,11 +115,17 @@
 
 ## 核准：`PermissionRequest`
 - **FR-309-13 觸發與合併：** 權限判定結果為「詢問」時觸發，包含 `-p` 因無人回答而即將拒絕的情況。
+  - `--permission-prompts none` 與 `permissions.denyInsteadOfPrompting`：hook 照常執行並可核准；沒有 hook 核准才拒絕。實測 CC 2.1.357：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/ppnone_allow.txt`、`ppnone_nohook.txt`、`denyinstead.txt`。
+  - `auto` 模式：有詢問時（例：命中 ask 規則）照常觸發，`allow` 可核准，併用 `--permission-prompts none` 時相同；沒有詢問就不觸發。實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/auto_ask.txt`、`auto_ask_nohook.txt`、`auto_ask_ppnone.txt`、`auto_noask.txt`。分類器擋下的呼叫未實測。
+  - 一律詢問類的損失不可由 hook 核准（不變）。
+  - 多個 `allow` 帶 `updatedInput` 時，採用設定順序中最後一個 `updatedInput`（lead 裁決；與 FR-309-03 一致，ommd 自訂）。
   - 不觸發：已被 deny 規則、REQ-248、工作目錄圍欄或沙箱拒絕；`dontAsk`；`-p` 中由 PreToolUse 的 `ask` 造成的詢問。
   - 與詢問畫面、`--permission-prompt-tool` 同時進行，先決定者生效。使用者已回答時，之後的 hook 結果無效。
   - 多個 hook 時等全部完成，`deny` 優先於 `allow`（**ommd 自訂**，見 OQ-2）；某個 hook 已回 `deny` 時可立即拒絕。
+  - 多個 `allow`：採**最先完成**的那一個，含它的 `updatedInput`；它沒有 `updatedInput` 時用原始輸入，較晚完成者的改寫不採用。與設定順序無關。實測 CC 2.1.357：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/multi_*.txt`。
 - **FR-309-14 `allow` 的界線：** `allow` 等同使用者對這一次呼叫答「是」，可核准 ask 規則與受保護路徑（照 CC）。以下不得由 hook 核准：
   - 關鍵路徑刪除（REQ-289 f）。依 PreToolUse 的規定處理，仍須由使用者回答；`-p` 拒絕。
+  - 一律詢問類的呼叫與損失（例：MCP 事件訂閱、進入 worktree 的損失確認）。`allow` 不算決策並警告，`deny` 照樣生效（ommd 自訂，安全；`loop_/permission_request.rs:53`）。
   - 設定檔解析失敗時的 fail-closed（REQ-153 FR-153-12）。
   - `updatedInput` 改寫後的參數須重新判定 deny 規則、各種直接拒絕、ask 規則、受保護路徑與關鍵路徑。命中 ask 規則或關鍵路徑時仍須由使用者回答，`-p` 拒絕。不合 schema 時拒絕。
 - **FR-309-15 `updatedPermissions`：** 只在 `allow` 時採用。支援 `addRules`、`replaceRules`、`removeRules`、`setMode`、`addDirectories`、`removeDirectories`，`destination` 為 `session`、`localSettings`、`projectSettings`、`userSettings`。
@@ -123,21 +136,27 @@
 
 ## 會話：`SessionStart`、`SessionEnd`
 - **FR-309-17 `SessionStart`：** 觸發與 `source` 照上節。ommd 的 `/reset`、`/new` 視為 `clear`；`/teleport` 切換會話視為 `resume`。
-  - 純文字與 `additionalContext` 放在第一則訊息之前。恢復會話時重新執行，不重放舊內容。
+  - 純文字與 `additionalContext` 放在第一則訊息之前。一次執行的全部內容寫成一筆紀錄；送給模型時只送最後一筆。恢復會話時重新執行，不重送舊內容。
+  - `-p` 在第一回合之前執行。互動模式在背景執行，第一則訊息等它完成才送出。
+  - exit 2、失敗與逾時的原因只在互動模式顯示，`-p` 不顯示，會話照常（pm／lead 採用）。
   - 支援 `sessionTitle`、`initialUserMessage`（只限 `-p`）與 `$CLAUDE_ENV_FILE`。環境檔位於會話目錄、權限 0600，每次 Bash 執行前載入，只影響該會話。變數名稱沿用 CC，以相容既有腳本。
   - `watchPaths`、`reloadSkills` 這一批不支援；hook 回傳時警告一次。
   - 互動模式不阻擋畫面，訊息等 hook 完成後才送出，可按 Esc 取回。
 - **FR-309-18 `SessionEnd`：** 每次會話結束恰好觸發一次，包含 `/clear`、`/resume` 切換、`/exit`、Ctrl+C 或 Ctrl+D 結束、`-p` 完成與失敗。`reason` 照上表。
-  - 不得延後結束超過總額：預設 1.5 秒，設定檔中的個別 `timeout` 可提高到最多 60 秒，外掛的不能提高；環境變數可覆寫。
+  - 不得延後結束超過總預算。預設 1.5 秒；設定檔中 hook 的 `timeout` 可把預算提高到其中最大值，上限 60 秒；沒有 `timeout` 的 hook 仍是預設值。
+  - 外掛的 hook 照常執行，但其 `timeout` 不提高預算。
+  - `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` 直接取代預算，不受 60 秒上限；沒有 `timeout` 的 hook 以它為逾時。（以上依 https://code.claude.com/docs/en/hooks 的 SessionEnd 一節，2026-12-31 讀取；「不受 60 秒上限」文件只寫 override，明文為 lead 裁決。）
+  - 輸出不採用（含 `systemMessage`）。
   - SIGKILL 時不觸發。SIGTERM 與 SIGHUP 時盡力執行，總額相同（ommd 自訂，CC 沒有說明）。
   - 失敗訊息寫到 stderr，不改變結束碼。
 
 ## 子代理與壓縮：`SubagentStop`、`PreCompact`
 - **FR-309-19 `SubagentStop`：** 判定與 `Stop` 共用（REQ-004 FR-004-11～13），只影響該子代理。內部代理沒有類型時 `agent_type` 為空字串。子代理因錯誤或中斷結束時不觸發。
 - **FR-309-20 `PreCompact`：** `block`、exit 2 時不壓縮。
-  - 自動壓縮被擋下時，保留完整歷史繼續，同一會話每次達到門檻都重新詢問 hook。
+  - 自動壓縮被擋下時，保留完整歷史繼續，同一會話每次達到門檻都重新詢問 hook。被擋下的次數不計入「反覆壓縮」判斷（REQ-310 FR-310-09）。CC 的行為未查到。
+  - 同一回合內相同的擋下或失敗訊息只顯示一次。CC 的行為未查到。
   - 純文字加入摘要指示。JSON 物件不加入（CC 會把沒有決策的 JSON 原文加入，屬 ommd 自訂的差異）。
-  - 目前的自動壓縮沒有摘要模型，第一版只支援擋下；加入指示、`manual` 與壓縮後的 `SessionStart`（`compact`）隨 `/compact` 與模型摘要一起實作。
+  - 加入摘要指示與 `manual` 觸發已在 main（`agent/compact_entry.rs:35`、`loop_/pre_compact_hook.rs:10`）。
 
 ## 與既有限制的關係
 - **FR-309-21：** 下列規則適用於所有事件，新事件不得自行判斷：
@@ -191,14 +210,17 @@
   | exit 1＋`allow`＋`onFailure: "block"`；逾時＋`onFailure: "block"` | 未執行 |
   | `allow` 與 `deny` 各一個，兩種設定順序，各讓其中一個延遲 1 秒 | 都未執行 |
   | 設定檔損毀（fail-closed），hook 在有效檔案 | 未執行 |
+  | 一律詢問類呼叫＋`allow`（對照：同一 hook 對一般呼叫） | 未執行並警告（對照執行） |
+  | `--permission-prompts none`＋`allow`（對照：不加 hook） | 執行（對照：拒絕、未執行） |
+  | 兩個 `allow` 依序改寫為 `m2`、`m3` | 只執行 `m3` |
 
   關鍵路徑只以單元測試驗證：hook 回 `allow` 後判定仍為「須由使用者回答」，不執行刪除命令。
 - **AC-309-10（`updatedPermissions`）：** `addRules` 至 `session` → 同會話第二個相符命令不再觸發，沒有寫檔；至 `localSettings` → 寫入 `.claude/settings.local.json`，既有內容保留。`setMode: bypassPermissions` 而啟動時沒有開放 → 第二個命令仍觸發。managed 設 `allowManagedPermissionRulesOnly` → 規則不生效也不寫檔。
 - **AC-309-11（`PermissionRequest`，互動）：** hook 延遲 3 秒回 `allow` → 先出現詢問畫面，之後關閉並標示由 hook 核准，命令執行。hook 延遲 4 秒回 `deny`，使用者先答是 → 執行一次。
-- **AC-309-12（`SessionStart`）：** 純文字、`additionalContext`（exit 0、exit 1）→ 第一次請求含內容；exit 2、`block`、`continue: false`、逾時 → 會話照常。matcher `resume` → 啟動時不觸發，`-c` 時觸發。`$CLAUDE_ENV_FILE` 寫入 `export ZZV=hello` → Bash `echo $ZZV` 得到 `hello`，另一個會話得不到。`initialUserMessage` → 第一次請求為該訊息，第二次為使用者訊息。
-- **AC-309-13（`SessionEnd`）：** `-p` 成功與 API 錯誤 → 各觸發一次，`other`。互動 `/clear` → `clear`，接著以新會話 ID 觸發 `SessionStart`（`clear`）；`/exit`、兩次 Ctrl+C → `prompt_input_exit`。`sleep 3` → 約 1.5 秒後終止，stderr 有訊息，結束碼不變；加 `timeout: 5` 或環境變數 5000 → 完成。
+- **AC-309-12（`SessionStart`）：** 純文字、`additionalContext`（exit 0、exit 1）→ 第一次請求含內容；exit 2、`block`、`continue: false`、逾時 → 會話照常。matcher `resume` → 啟動時不觸發，`-c` 時觸發。`$CLAUDE_ENV_FILE` 寫入 `export ZZV=hello` → Bash `echo $ZZV` 得到 `hello`，另一個會話得不到。`initialUserMessage` → 第一次請求為該訊息，第二次為使用者訊息。 `-c` 恢復兩次 → 請求只含最後一次執行的內容。exit 2：互動模式有通知，`-p` 沒有。
+- **AC-309-13（`SessionEnd`）：** `-p` 成功與 API 錯誤 → 各觸發一次，`other`。互動 `/clear` → `clear`，接著以新會話 ID 觸發 `SessionStart`（`clear`）；`/exit`、兩次 Ctrl+C → `prompt_input_exit`。`sleep 3` → 約 1.5 秒後終止，stderr 有訊息，結束碼不變；加 `timeout: 5` 或環境變數 5000 → 完成。 `timeout: 90` 配 `sleep 70` → 60 秒終止；環境變數 90000 → 完成。只有外掛 hook 設 `timeout: 5` 配 `sleep 3` → 外掛 hook 有執行，約 1.5 秒終止。
 - **AC-309-14（`SubagentStop`）：** 第一次回 `block`、`additionalContext`、exit 2 → 子代理多一次請求；`continue: false`＋`block` → 沒有多的請求，主對話繼續；每次都 `block` → 子代理 9 次請求後結束。matcher 為其他類型 → 不觸發。
-- **AC-309-15（`PreCompact`）：** 自動壓縮門檻設低，`block`、exit 2、`onFailure: "block"` 加 exit 1 → 請求保留完整歷史並顯示理由；沒有決策 → 照常壓縮；matcher `manual` → 不觸發。`/compact` 支援後補 `manual` 與加入指示的案例。
+- **AC-309-15（`PreCompact`）：** 自動壓縮門檻設低，`block`、exit 2、`onFailure: "block"` 加 exit 1 → 請求保留完整歷史並顯示理由；沒有決策 → 照常壓縮；matcher `manual` → 不觸發。`/compact` 支援後補 `manual` 與加入指示的案例。 同一回合連續 4 次達門檻且每次都擋下 → 不出現 thrashing 訊息（對照：沒有 hook 時出現），擋下訊息只顯示一次。
 - **AC-309-16（FR-309-21，每個已支援的事件）：** `allowManagedHooksOnly`、`--safe-mode`、`--bare` → 使用者 hook 不執行，managed 的執行。互動模式未信任資料夾，停在對話框 5 秒 → 沒有任何 hook 執行。
 - **AC-309-17（HTTP）：** `UserPromptSubmit` 的 `block`、`PostToolUse` 的 `additionalContext`、`PermissionRequest` 的 `allow` 與 `deny` 以 HTTP hook 重做，結果相同。`SessionStart` 設 HTTP hook → 沒有送出請求，有說明。
 
@@ -238,7 +260,9 @@
 批次 1～3：開放線 v0.11.0，趕不上時延到 v0.12.0。批次 4～6：v0.12.0。
 
 # 變更紀錄
+- 2026-12-31：依 lead 裁決與實測修訂：FR-309-13（`--permission-prompts none`／`denyInsteadOfPrompting`／`auto` 照 CC；多個 `allow` 採最先完成者）、FR-309-20 移除過時的「第一版只支援擋下」、現況與 AC 表。
 - 2026-12-23：初版（SA，SA-346）。
 - 2026-12-23：PM 採用；裁決 OQ-1、OQ-2，補 FR-309-02 的 matcher 說明、FR-309-12 與 AC-309-07 的預期結果。
 - 2026-12-30：依 SA-346 第 2 批 UserPromptSubmit 的 pm 裁決（handoff/SA-346-userpromptsubmit-pm.md Reply）：D1 `continue: false` 擋下時不保留原文，與 `block` 相同；D4 `/goal <條件>` 被擋下時目標不生效；D5 工作中排隊的 `/技能`、`/goal` 取出時才觸發，修訂 FR-309-09；D3 AC-309-04 的「非法 JSON」改為「欄位型別錯誤」，並補一例語法錯誤 → 1 個請求。
 - 2026-12-31：依 lead 審查補三處：AC-309-05 改「工作中排入兩則一般訊息在排入時觸發，/技能與 /goal 在取出時才觸發」；FR-309-09 只說 /技能與 /goal 在取出時觸發，一般訊息仍在排入時觸發；FR-309-10 補 sessionTitle 空值與 300 字元上限（loop_/prompt_hook.rs:19 MAX_TITLE），超過忽略並警告，被擋下不改名。
+- 2026-12-31：回填 lead／pm 裁決（handoff/REQ-backfill-20261231-sa.md B 段）：`SessionStart` 紀錄、時機與通知；`SessionEnd` 預算與輸出；`PermissionRequest` 一律詢問類、多個 `updatedInput`、不觸發範圍（與 CC 文件不同處在條文註明）；`PreCompact` 反覆壓縮與重複訊息。修訂現況、FR-309-13、14、17、18、20 與 AC-309-09、12、13、15。
