@@ -2,9 +2,9 @@
 **PR:** #1100 https://github.com/wusung/oh-my-moda/pull/1100
 **分支：** SA-116-swe-20262778
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-116-swe-20262778
-**Head：** 1b2b4f07a43d2b4b18e93b2ced266e302aa1f98d
+**Head：** de12e158d99799e5112cba60586f2550e6633e50
 **標題：** 互動模式新增 /status
-**開立：** task_pr.py 2026-12-31 19:49:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 20:47:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-116
@@ -28,13 +28,13 @@
 
 ## 測試
 
-Commit `1b2b4f07a`：
+Commit `de12e158d`：
 
-- oh-my-moda-cli `sa116_`：6 項通過（run 52957545079）
-- oh-my-moda-cli `d198_`：26 項通過（run 52957818636）
-- oh-my-moda-cli `d185_`：2 項通過（run 52958101956）
-- oh-my-moda-cli `sa318_`：38 項通過（run 52958385128）
-- oh-my-moda-agent `--lib`：1656 項通過（run 52958661965）
-- oh-my-moda-config `--lib`：1288 項通過（run 52958967783）
+- oh-my-moda-cli `sa116_`：6 項通過（run 52965506551）
+- oh-my-moda-cli `d198_`：26 項通過（run 52965852795）
+- oh-my-moda-cli `d185_`：2 項通過（run 52966143096）
+- oh-my-moda-cli `sa318_`：38 項通過（run 52966356436）
+- oh-my-moda-agent `--lib`：1656 項通過（run 52966626208）
+- oh-my-moda-config `--lib`：1299 項通過（run 52966943365）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -1,4 +1,5 @@
 **Task ID:** D-240
+**暫緩合併：** 條文未做完（longPrompt、既有格式的警告等），lead 審查中；修正通過後由 lead 解除
 **PR:** #1103 https://github.com/wusung/oh-my-moda/pull/1103
 **分支：** D-240-swe-20262783
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-240-swe-20262783
