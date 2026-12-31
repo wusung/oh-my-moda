@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1186-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c1490ec5e6e4df87f469d70bfa2faa7587801c0e
+**Review：** PASS
+
+D-443（PR #1186）逐項核對完成，判定為 PASS。
+
+規格對照（REQ-407 FR-407-16、PM 裁決 2027-01-01 / D-443）：游標停在詢問的 `No` 時，`Shift+Tab` 不得核准、不得切換模式；游標在其他位置時行為不變。diff 中 `dialog.rs` 為每一種詢問登記 `deny_item`（即 `Answer::No` 的位置；`new()` 中 `No` 一律為最後一項）；`menu.rs` 的 `Press::BackTab` 分支在游標位於 `deny_item` 時以 `.filter(...)` 導回 `Ok(None)`，按鍵被靜默忽略，不選定任何項目，不寫檔、不切模式。新增三項測試皆覆蓋該行為：`dialog/tests.rs` `d443_every_dialog_guards_its_no_item`（所有工具與 offer 組合的 `No` 皆為最後一項且為拒絕）、`menu/tests.rs` `d443_back_tab_on_the_deny_item_selects_nothing`（拒絕項上 Shift+Tab 傳回 None，輸入中同樣不作用，Enter 仍選 `No`）、`cli/tests/it/d443_back_tab_on_no.rs`（真實 PTY：游標在 `No` 時 Shift+Tab 選單停留且 `stub.received()==1`、`w1.txt` 未執行；游標在 `Yes` 時 Shift+Tab 照常核准並寫 `w2.txt`，對照成立）。
+
+文件：`docs/notes/swe/D-443.md` 記本 PR 行為與第 2 張 PR（SA-441，Bash/MCP 補充說明，不在此 diff）的關係；`docs/usage.md` 補充同等說明。無 scripts／hooks／.claude／.github／AGENTS.md 變更，無 crates/ 外 .rs，無備份暫存檔、巢狀重複目錄、衝突標記或新增憑證（`docs/usage.md:4845` 的 private-key 指示為既有內容，不在此 diff 的變更範圍）。CI 記錄：oh-my-moda-ui `--lib` 117 項、oh-my-moda-agent `--lib` 1736 項、cli `d443_` 1 項皆在 head c1490ec5e 上顯示通過，不以「測試會失敗」作為 FAIL 理由。
+
+**備註：**
+- Bash 與 MCP 詢問在 `No` 上的 `Shift+Tab` 行為（開啟附加說明）屬第 2 張 PR（SA-441），未納入本 PR，不列為缺陷。
+- `docs/usage.md:4845` 私密金鑰相關字眼係既有文件內容，與本 PR 無關，無需在此動作。
