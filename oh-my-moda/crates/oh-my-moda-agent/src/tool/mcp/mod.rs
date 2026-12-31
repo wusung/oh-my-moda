@@ -13,6 +13,7 @@
 //! (REQ-052): only servers present in the resolved `--mcp-config` are ever
 //! reachable; strict mode differs in the wording of the refusal.
 
+mod approver;
 mod catalog;
 mod events;
 mod instructions;
@@ -27,6 +28,7 @@ mod subscriptions;
 pub use startup::StartMode;
 pub(crate) use instructions::{fill_section, SECTION_SLOT};
 
+pub(crate) use approver::Approver;
 pub use events::McpEventsTool;
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;

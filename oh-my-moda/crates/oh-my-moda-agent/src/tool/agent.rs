@@ -503,7 +503,7 @@ impl AgentTool {
         // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
         // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
         let mcp = self.parent_mcp.lock().unwrap().clone();
-        mcp.iter().for_each(|mcp| mcp.offer_in(&mut exec_agent.tools));
+        mcp.iter().for_each(|mcp| mcp.offer_to_subagent(&mut exec_agent.tools));
         crate::subagent::tool_filter::apply_with(&mut exec_agent, mcp.as_deref());
         // D-331：到達巢狀上限時移除子代理的 `Agent` 工具，避免更深巢狀（ommd 無 fork 例外）。
         if depth::child_at_limit() {

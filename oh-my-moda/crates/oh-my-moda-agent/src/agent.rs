@@ -537,7 +537,7 @@ impl Agent {
         exec_agent.strip_main_session_tools(); exec_agent.claude_md.omit_memory(); // D-313：subagent 不得改變父會話的模式；SA-178：子代理不帶入 MEMORY.md
         exec_agent.share_subagent_types(&self.subagent_manager); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
-        exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
+        exec_agent.is_subagent = true; exec_agent.session_rules = self.rules_for_subagents(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"), self.session_id.map(|id| id.to_string()));
         crate::subagent::tool_filter::apply_with(&mut exec_agent, self.mcp.as_deref());
         // SA-381：套用代理檔的 permission_mode、max_turns、指示檔範圍（與 tool/agent.rs 的 invoke 共用 startup::apply）。

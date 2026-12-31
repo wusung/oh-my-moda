@@ -16,7 +16,7 @@ impl Agent {
         if let Some(tool) = self.tools.get("Agent") {
             if let Some(agent_tool) = tool.as_any().downcast_ref::<AgentTool>() {
                 agent_tool.set_model(self.model.clone());
-                agent_tool.set_session_rules(self.session_rules.clone());
+                agent_tool.set_session_rules(self.rules_for_subagents());
             }
         }
         self.model.clone()

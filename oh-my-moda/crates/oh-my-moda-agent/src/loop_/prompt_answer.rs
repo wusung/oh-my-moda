@@ -228,7 +228,8 @@ impl AgenticLoop {
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。
     pub(super) async fn ask_prompt_tool(&self, prompt_tool: &str, tool_name: &str, tool_args: &Value, tool_use_id: &str) -> PromptAnswer {
         let fail = |why: String| PromptAnswer::Deny(format!("Permission denied: permission prompt tool {prompt_tool} failed: {why}"));
-        let Some(mcp) = &self.mcp else {
+        // D-440：子代理沒有自己的 `mcp`，用父會話借的。
+        let Some(mcp) = self.mcp.clone().or_else(|| self.session_rules.approver.session()) else {
             return fail("MCP is not available in this session".to_string());
         };
         // D-183：與 PreToolUse hook 共用同一份欄位轉換。

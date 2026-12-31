@@ -27,6 +27,11 @@ impl McpServerTool {
         &self.tool.server
     }
 
+    /// 伺服器 `tools/list` 給的原始名稱。
+    pub(super) fn original_name(&self) -> &str {
+        self.tool.original()
+    }
+
     /// 套用這個工具的輸出上限；hook 改寫後的結果也使用（SA-346）。
     pub(crate) fn limit(&self, result: Value) -> Value {
         limit_success(&self.tool.name, &self.tool.definition, result)
