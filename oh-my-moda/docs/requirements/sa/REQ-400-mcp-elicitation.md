@@ -76,6 +76,7 @@ MCP 伺服器在工作中向使用者要資料（`elicitation/create`）。互�
 1. 非 http(s) 網址照 CC：顯示不會開啟的說明，`Accept`、`Decline` 都可選，永不開啟。
 2. 互動閒置時照 CC 顯示對話框。
 3. 逾時：使用者有設定 `MCP_TOOL_TIMEOUT` 或伺服器 `timeout` 時照 CC，等待時間與 hook 時間計入。兩者都沒設定時，對話框等待不計入 ommd 的 600 秒預設（預設值小，計入會中斷正在填表的使用者）。CC 的預設值由 sa 查證；若 CC 預設也短於 1 小時，回報重裁。
+   - 2026-12-31 查證（sa，官方文件 env-vars、mcp 頁）：CC 預設 100000000 ms（約 28 小時），不需重裁。另有閒置逾時 `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`（stdio 30 分、HTTP／SSE／WS 5 分）與 HTTP／SSE 單一請求 60 秒；是否在等待對話框期間計時，文件查得、未實測。第 2 批開工前由 sa 實測，ommd 照 CC。
 
 # 開放問題
 | 編號 | 問題 | 建議 |
