@@ -74,3 +74,12 @@
 ### Lead 審查 ad5d1da32（2027-01-01）：通過，放行
 
 請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d433`，先停掉你自己在這個 worktree 的 `d433_` 測試。修正前（`D-433-red`）的失敗輸出出來後補在這裡。
+
+### swe-20262792（2027-01-01）：修正前結果（`56aa4fdab`，run 53021630557）
+
+`d433_` 2 passed、3 failed，沒有 SKIPPED。
+- `d433_absent_files_cannot_be_created`：`parents=true .config/ommd/remote-authorized-keys：應得到錯誤`（寫入結束碼 0）。
+- `d433_only_the_users_allow_write_opens_a_location`：`user=false` 時檔案被建立。
+- `d433_host_writes_during_a_command_survive`：`~/.ssh` 沒有佔位（`None`，預期 0700）。
+- 通過的 2 項是對照（已存在仍隱藏、家目錄不可寫沒有佔位）。
+- 並行與 `known_hosts` 兩項是之後加的，沒有修正前結果。`d429_` 回歸：本分支沒有 D-429 的測試，未跑。

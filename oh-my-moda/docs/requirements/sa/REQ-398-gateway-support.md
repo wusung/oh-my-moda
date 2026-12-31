@@ -43,6 +43,10 @@
 ## 快取標記
 - **FR-398-08：** `compatibility.cacheControl: true`（供應商層或模型層，與 REQ-326 同一個鍵）時，Chat Completions 請求在 system 訊息最後一個文字區塊、最後一則 `user` 或 `tool` 訊息最後一個文字區塊加 `"cache_control": {"type": "ephemeral"}`。這兩則改用區塊陣列，其他照 FR-323-20。預設 `false`，請求與現行完全相同。
 - **FR-398-09 用量：** 讀 `cached_tokens` 與 `cache_write_tokens`（或 `cache_creation_input_tokens`），寫入量依快取寫入單價計，並從一般輸入量扣除，不重複計算。
+- **第 2 批補充（lead 採用，PM 2027-01-01）：**
+  - 沒有 system 訊息時只標一處；目標訊息沒有非空文字區塊（只有圖片、空工具結果）時不標，不往前找。
+  - `cacheControl` 非布林：該供應商停用並警告（比照 `maxTokensField`）。
+  - 寫入量只取一個，依序 `prompt_tokens_details.cache_write_tokens`、同層 `cache_creation_input_tokens`、`usage.cache_creation_input_tokens`，不相加。
 
 ## 閘道清單
 - **FR-398-10：** `providers.<id>.discovery`：`openai`（預設，現行行為）、`openrouter`、`litellm`。不認得的值警告並視為 `openai`。型錄的 `openrouter` 預設 `openrouter`。

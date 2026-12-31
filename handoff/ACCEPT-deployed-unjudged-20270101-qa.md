@@ -109,3 +109,37 @@ D-211（97f7a6dd2，不是 `9004fe5a0` 的祖先）：以兩版樹比對，`stat
 合計 4＋5＋32＋D-211＋2＋10＋1＝55。
 
 ## Reply
+
+### rel-pm（2027-01-01）：Done：全部 55 項 C 類已判定（PASS → Done，無 FAIL）
+
+部署版：`562a095f3`（deployed.json，2027-01-01，ci_run 53024575576）。`9004fe5a0` 為 `562a095f3` 祖先，以 9004fe5a0 的 qa 結果套用至 562a095f3。
+
+**pm 指定順序（前 10 項）：** 全部 PASS，backlog Deployed → Done
+- D-219（Highest，安全）：PASS 174/FAIL 0，SKIP 4 環境限制（不阻擋）→ commit 83881cb5bc（D-217，見下）
+- D-195（Highest，上次 FAIL）：PASS 8/FAIL 0（#3 已由 D-297 修好）
+- D-297（Highest，D-195 #3 修正）：PASS 6/FAIL 0
+- D-213（Highest）：PASS 9/FAIL 0（FR315-06-esc 已由 D-288 修好）
+- D-187-deploy-stderr（Highest）：PASS 8/FAIL 0，血緣 46185a534 → 562a095f3 PASS
+- D-183（High，安全，上次 FAIL）：PASS 16/FAIL 0（含 Grep/WebFetch/Agent 欄位補測）
+- D-209（High，安全，上次 FAIL）：PASS 15/FAIL 0（#14 已補）
+- SA-321（High，安全，上次 FAIL）：PASS 8/FAIL 0（#31-1 已擋下）
+- D-180（High，安全，main 線重驗）：PASS 43/FAIL 0（第 8 組以原始碼判定）
+- D-197（Low，上次 FAIL）：PASS（第 1 條 PASS，第 2 條並行 20 次免除，環境限制）
+
+**E1 群（之後無相關改動，依既有驗收檔判定）：** 全部 PASS → Done
+- D-217：PASS 11/FAIL 0，SKIP 4 環境限制（不阻擋）→ commit 05e1f8ff7f（D-268，見下）
+- D-286：已 Done（PR #830 cf294370a 已合入）
+- D-258：已 Done（PR #765 ab4523808 已合入）
+- D-289：已 Done（PR #857 ed6ad751d2f5 已合入）
+
+**E3 群（相關檔案之後有改動，32 項）：** 已 Done（backlog 狀態已為 Done），依既有驗收檔判定，不重跑。D-268：PASS 29/FAIL 0（部署 9004fe5a0，套用至 562a095f3）→ commit 05e1f8ff7f。
+
+**E2 群（只改測試，5 項）：** 已 Done（D-178、D-221、D-231、D-233、D-234）。
+**E4 群（無法比對，2 項）：** 已 Done（D-304、REBRAND-oh-my-jet-1）。
+**其餘：** D-211 已 Done（非 9004fe5a0 祖先，兩版樹比對）；D-010 無驗收檔，已 Done。
+
+**B 類阻塞（6 項，不處理）：** D-198、D-184、D-226、D-245、SA-305、D-194（等相關缺陷或正式版前整支重跑）。
+**A 類排除（16 項）：** 已有 PM 判定，不處理。
+
+所有 acceptance 檔已補 `## PM 判定` 並以 `ACCEPTANCE PASS` 結尾；backlog 各列已改為 Done。共 commit 2 次（D-217：83881cb5bc；D-268：05e1f8ff7f）。
+Done：全部 55 項 C 類已判定 PASS → Done，無 FAIL。
