@@ -234,3 +234,5 @@ bwrap 內假的 managed 檔，`-p`，`docs/architecture/SA-165/`。型別錯誤�
 | `deniedModels` | 字串、數字、布林、物件、`null` → **整欄忽略，不擋任何模型**（fail-open） | 忽略該項，其餘照擋 |
 
 被限制的模型改用允許的模型並印「Model "x" is restricted by your organization's settings. Using … instead.」，exit 0。`deniedModels:["opus"]` 時預設模型改為 sonnet。目前暫定的中止啟動與 CC 不同，待 pm 裁決。
+
+**PM 裁決（2027-01-01，取代上句）：** `availableModels` 型別錯誤或 `null` → 當空清單，只剩預設模型（照 CC）。**`[]` 也是只剩預設**，取代 FR-175-06「空陣列＝未設（＋警告，OQ-2）」。`deniedModels`：字串＝單項清單並警告；數字／布林／物件 → 啟動中止（比 CC 嚴，理由安全）；`null`＝未設。兩鍵清單內非字串忽略該項並警告。
