@@ -20,8 +20,8 @@ JQ_TURNS='
       {type:"user", message:{role:"user", content:[{type:"text", text:.text}]}}
     elif .type=="assistant" and (has("text") or has("tool_calls")) then
       {type:"assistant", message:{role:"assistant", content:
-        (([.tool_calls[]? | select(has("arguments")) | {type:"tool_use", id:(.tool_call_id//""), name:"Bash", input:{command:(.arguments.command//"")}}]
-         + ([.text?] | map(select(type=="string" and length>0) | {type:"text", text:.}))))
+        (([.text?] | map(select(type=="string" and length>0) | {type:"text", text:.}))
+         + [.tool_calls[]? | select(has("arguments")) | {type:"tool_use", id:(.id//""), name:"Bash", input:{command:(.arguments.command//"")}}])
       }}
     else . end
   ) |

@@ -764,6 +764,8 @@ f=$(tr_ o2 "$(ou 執行)" "$(oat '已執行 git -C $WT commit -m x' 'git -C $WT 
 expect allow "ommd 同一回合 tool_calls 已執行該指令 → 放行" $UC "$(sj "$f")"
 f=$(tr_ o3 "$(ou 一)" "$(oat '已執行 git -C $WT commit -m x' 'git -C $WT commit -m x')" "$(ou 二)" "$(oa '再執行：git -C $WT commit -m x')")
 expect deny "ommd 指令上一回合已執行、本回合只寫在回覆裡 → 擋下" $UC "$(sj "$f")"
+f=$(tr_ o4 "$(ou 看狀態)" "$(oat '先確認狀態，再決定要不要 git push' 'git status')" "$(oa '目前乾淨。')")
+expect allow "ommd 呼叫工具前的說明文字不當成最終回覆 → 放行" $UC "$(sj "$f")"
 OUT=$(bash "$H/$UC.sh" --audit "$TR/a.jsonl" "$TR/b.jsonl" 2>&1); RC=$?
 chk "稽核模式 --audit 列出未執行指令的輪次（只列 a）" eval '[ $RC -eq 0 ] && grep -q "^a.jsonl turn#0: " <<<"$OUT" && ! grep -q "^b.jsonl" <<<"$OUT"'
 chk "未執行指令寫到假 repo 的 unexecuted-cmd.log" [ "$(lines)" -gt "$n0" ]
