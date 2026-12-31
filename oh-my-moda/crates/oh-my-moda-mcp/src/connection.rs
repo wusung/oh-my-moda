@@ -320,8 +320,9 @@ impl StdioConnection {
         let mut cancel = Cancel { pending: &self.pending, stdin: &self.stdin, closed: &self.closed, id, sent: false };
         // 取得鎖之前被丟棄：什麼都沒寫，只移除等待者。
         let stdin = self.stdin.clone().lock_owned().await;
-        // 規格不允許取消 `initialize`。寫入工作持有鎖，取消通知因此排在這一行之後。
-        cancel.sent = msg["method"] != "initialize";
+        // 握手完成前不送取消（`initialize`，以及探測版本的 `server/discover`）：舊版伺服器可能
+        // 不接受 `initialize` 之前的其他訊息。寫入工作持有鎖，取消通知因此排在這一行之後。
+        cancel.sent = !matches!(msg["method"].as_str(), Some("initialize" | "server/discover"));
         finish_write(stdin, msg).await?;
         rx.await.map_err(|_| stdout_closed())
     }
