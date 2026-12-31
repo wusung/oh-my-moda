@@ -34,6 +34,7 @@ mod d064_default_model;
 mod d079_mcp_preserve_entries;
 mod d080_mcp_refusals;
 mod d084_subagent_tools;
+mod d087_mcp_ws;
 mod d088_background_review;
 mod d089_thinking;
 mod d092_session_plugins;
