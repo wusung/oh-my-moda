@@ -9,6 +9,7 @@ mod background;
 mod claude_json;
 mod entries;
 mod home;
+mod linked;
 mod notes;
 mod sessions;
 mod stores;
@@ -67,6 +68,9 @@ impl PurgeItem {
 
     /// Returns false if the item had to be kept (a background session that is running again).
     fn delete(&self) -> Result<bool, String> {
+        if let Some(reason) = self.refusal() {
+            return Err(reason); // D-401：刪除當下檢查
+        }
         if self.category == background::CATEGORY {
             return background::delete(&self.files);
         }
@@ -181,7 +185,8 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
     if dry_run {
         print_dry_run_items(&all_items);
         notes.print_remaining();
-        println!("\nDry-run: {} item(s) would be deleted.", all_items.len());
+        let deletable = all_items.iter().filter(|item| item.refusal().is_none()).count();
+        println!("\nDry-run: {deletable} item(s) would be deleted.");
         return;
     }
 
@@ -199,7 +204,7 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
 fn confirm_single_project(items: &[PurgeItem], project_path: &Path) -> bool {
     show_item("The following items will be deleted for ", format!("{}:", project_path.display()));
     for item in items {
-        show_item("  - ", format!("{} ({})", item.path.display(), item.category));
+        show_item("  - ", format!("{} ({}){}", item.path.display(), item.category, item.kept_note()));
         item.show_files("      ");
     }
     prompt_yes_no("Proceed? [y/N] ")
@@ -208,7 +213,7 @@ fn confirm_single_project(items: &[PurgeItem], project_path: &Path) -> bool {
 /// Print dry-run listing for items (single project).
 fn print_dry_run_items(items: &[PurgeItem]) {
     for item in items {
-        show_item("Would delete ", format!("{} ({})", item.path.display(), item.category));
+        show_item(item.dry_run_label(), format!("{} ({}){}", item.path.display(), item.category, item.kept_note()));
         item.show_files("    ");
     }
 }
@@ -338,7 +343,9 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
     if dry_run {
         print_dry_run_all(&project_data_items, &orphaned_data_items, &stores);
         notes.print_remaining();
-        let total = total_data_items + entry_count;
+        let items = project_data_items.iter().chain(&orphaned_data_items).flat_map(|(_, items)| items);
+        let kept = items.filter(|item| item.refusal().is_some()).count();
+        let total = total_data_items - kept + entry_count;
         println!("\nDry-run: {} item(s) would be deleted.", total);
         return;
     }
@@ -451,7 +458,7 @@ fn print_dry_run_all(
 ) {
     for (label, items) in project_data_items.iter().chain(orphaned_data_items) {
         for item in items {
-            show_item("Would delete ", format!("{} ({}) for {label}", item.path.display(), item.category));
+            show_item(item.dry_run_label(), format!("{} ({}) for {label}{}", item.path.display(), item.category, item.kept_note()));
             item.show_files("    ");
         }
     }
@@ -514,7 +521,7 @@ fn confirm_all_purge(
     for (label, items) in project_data_items.iter().chain(orphaned_data_items) {
         show_item("  ", format!("{label}:"));
         for item in items {
-            show_item("    - ", format!("{} ({})", item.path.display(), item.category));
+            show_item("    - ", format!("{} ({}){}", item.path.display(), item.category, item.kept_note()));
             item.show_files("        ");
         }
     }
