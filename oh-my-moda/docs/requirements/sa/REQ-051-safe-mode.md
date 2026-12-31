@@ -84,6 +84,9 @@ CC 的 safe mode 照常讀取所有設定檔，只停用上面 D 表的項目：
   - 設定檔 `env` 內的 `CLAUDE_CODE_SAFE_MODE` 於 D-145 合入後支援；只能啟用，不能關閉命令列的 `--safe-mode`。
 - **FR-051-08 提示**：啟動時說明 safe mode 已啟用、停用哪些項目、哪些仍生效，以及如何關閉。內容必須與實際行為一致；有 managed 設定時，另說明組織政策仍生效。`-p` 印到 stderr（ommd 自訂，沿用現況；CC 不印），stdout 不受影響。
 - **FR-051-09 背景工作階段**：以 safe mode 建立的背景工作階段，重啟或喚醒後仍為 safe mode。
+- **FR-051-10（`Skill` 工具與內建技能；D-372，sa 2026-12-31）**：safe mode 保留 `Skill` 工具與產品內建技能（清單、`Skill` 呼叫、`/<名>` 皆與一般模式相同）；D2、D3 停用的是使用者、專案、外掛的技能與自訂命令，叫用時視為不存在（`Skill` 回 `Unknown skill: <名>`）。一般模式有 `Skill` 工具時，safe mode 的工具清單也要有。
+  - CC 2.1.358 實測（`-p`，`--safe-mode` 與 `CLAUDE_CODE_SAFE_MODE=1` 相同）：兩種模式都是 12 個工具且含 `Skill`；一般模式清單 17 項，safe mode 只剩 13 個內建技能；使用者、專案、`--plugin-dir` 技能與 `.claude/commands` 命令回 `Unknown skill`。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d372/out/cc-2.1.358.txt`。managed 技能與已安裝（非 `--plugin-dir`）外掛未實測。
+  - AC-051-19：safe mode 的請求工具清單含 `Skill`；呼叫內建技能成功（ommd 沒有內建技能時，只驗工具存在）；使用者、專案、外掛技能與自訂命令各叫一次都回不存在。對照：同一設定的一般模式全部成功。
 
 # 非功能需求（NFR）
 - NFR-051-01：safe mode 的啟動時間不得比一般模式長。
@@ -129,3 +132,4 @@ CC 的 safe mode 照常讀取所有設定檔，只停用上面 D 表的項目：
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/REQ-051-safe-mode-sa.md ）改寫。依官方文件與 CC 2.1.356 實測列出停用與保留的項目；寫入 PM 對政策、權限、損毀與檔案位置的裁決；新增 `CLAUDE_CODE_SAFE_MODE`；原三項開放問題由 D、K 表與 FR-051-08 回答，不提供自訂停用範圍（CC 沒有）。FR、AC 重新編號。
 - 2026-12-23：PM 採用並裁決 OQ-1～OQ-3。FR-051-07 定案；新增 AC-051-16～18；里程碑對應 D-174、SA-334。
 - 2026-12-23：依 PM 裁決，AC-051-05「未信任專案的 allow」改由 D-114 驗收。
+- 2026-12-31：D-372 查證，新增 FR-051-10、AC-051-19（sa，CC 2.1.358）。

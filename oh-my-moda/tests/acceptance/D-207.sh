@@ -4,6 +4,11 @@
 # 範圍外：N6（既有測試，需 cargo，本機不可建置，判為環境限制 SKIP；見驗收檔）。
 # 判定依據：標記檔（命令是否執行）與 stub 的請求紀錄（是否連到 url）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/D-207-home"; mkdir -p "$HOME/cases"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -112,6 +117,7 @@ start_stub() {
   rm -f "$c/ready" "$c/url.log" "$c/cmd-ran" "$c/tool-ran"
   touch "$c/url.log"
   "$PY" "$STUB" "$c/ready" "$mode" s1 "$c/url.log" >"$c/stub.log" 2>&1 &
+  QA_PIDS+=($!)
   SPID=$!
   for _ in $(seq 200); do [ -s "$c/ready" ] && break; sleep 0.05; done
 }

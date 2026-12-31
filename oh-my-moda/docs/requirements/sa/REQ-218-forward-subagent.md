@@ -1,3 +1,8 @@
+> **2026-12-31（sa，SA-218）查證結果：Claude Code 沒有 `forward-subagent` 子命令，本 REQ 下方「Claude Code 行為」與 FR／AC 不成立，不得據以實作。** 依 PM 的解除條件：否決，併入 D-370 移除。
+> - CC 2.1.356、2.1.357、2.1.358 的 `claude --help` 的 `Commands:` 都沒有它；2.1.358 執行 `claude forward-subagent --subagent-type x --prompt y` 回 `error: unknown option '--subagent-type'`（結束碼 1）；`claude forward-subagent --help` 只印頂層說明（與不存在的字串 `zzz-nosuch` 相同）。
+> - 官方 cli-reference 只有旗標 `--forward-subagent-text`（輸出子代理文字），與本 REQ 無關。原文引用的「`ommd --help forward-subagent`」不是 CC 來源。
+> - 輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-218/out/`。
+
 # 功能說明
 ommd 必須提供 forward-subagent 子命令，允許使用者向特定類型的 subagent 發送提示詞並取得回應，而不需要在當前會話中啟動新的 subagent。此功能使得 oh-my-moda 能夠支援更直接的代理間通訊模式，類似於 Claude Code 的 forward-subagent 功能。
 

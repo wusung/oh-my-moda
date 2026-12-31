@@ -1,4 +1,5 @@
 **Task ID:** SA-114
+**暫停：** lead 撤回（2026-12-31）：f6b02cfa8 重跑未重現產品缺陷，見 docs/qa/REGRESS-summary-20261231.md；不開修正 swe。
 **來源：** REGRESS-8d0049338-triage.md（驗收回歸，部署 8d0049338）
 **失敗項目：** 驗收回歸 PASS→FAIL（baseline regress-2d50520f7.md 為 PASS，當 regress-8d0049338.md 為 FAIL）
 

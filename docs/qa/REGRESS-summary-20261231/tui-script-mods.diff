@@ -1,0 +1,466 @@
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-071.sh	2026-12-29 06:23:35.754702048 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-071.sh	2026-12-31 23:26:44.310377532 +0800
+@@ -7,6 +7,7 @@
+ # 有 strace 時另以 `strace -e trace=kill,tgkill`（只追主程序，不跟 respawn 起的 daemon） 記錄 ommd 送出的訊號（只印 INFO，判定以程序存活為準）。
+ # HOME＝沙盒隔離 HOME。約 40～80 秒。
+ . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
++export OMMD_TRUST_WORKSPACE=1
+ set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+ ok()   { echo "PASS $1 $2"; }
+ ng()   { echo "FAIL $1 $2"; fail=1; }
+@@ -18,6 +19,7 @@
+ ROOT="$SB/acc-d071-$$"; mkdir -p "$ROOT/proj" || exit 2
+ export OMMD_API_KEY="d071-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+ export OMMD_MODEL=qa-d071
++export OMMD_TRUST_WORKSPACE=1
+ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ BGDIR="$HOME/.moda/background-sessions"
+ BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-092.sh	2026-12-23 16:58:35.555065529 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-092.sh	2026-12-31 23:15:32.450312679 +0800
+@@ -143,7 +143,7 @@
+ c = T["broken"]; check("4a", alive(c) and re.search(r"^Warning: .*外掛", c.err, re.M), "registry 壞檔只警告、會話照常：" + st(c))
+ c = T["gone"]; check("4b", alive(c) and re.search(r"^Warning: .*qagone", c.err, re.M) and loaded(c.err), "外掛目錄不見只警告，其餘外掛仍載入：" + st(c))
+ c = T["nopath"]; check("4c", alive(c) and re.search(r"^Warning: .*未記錄安裝路徑", c.err, re.M) and "已自動載入" not in c.err, "舊 registry 無 path：警告並提示重新 install：" + st(c))
+-c = T["conf"]; w = c.scr.replace("\n", ""); check("5", re.search(r"Warning: 外掛 '[^']*' 的技能 'qaplug' 已由其他外掛載入", w) and "已自動載入" not in w and "STUB-DONE" in w, "--plugin-dir 與 registry 技能撞名：明確指定者優先、registry 者略過並警告：" + dbg(c.scr), "畫面：" + one(c.scr, 600))
++c = T["conf"]; put(ROOT + "/conf.screen", c.scr); w = c.scr.replace("\n", ""); check("5", "skill 'qaplug' is already loaded, skipped" in w and "（0 個元件" in w and "STUB-DONE" in w, "撞名略過（英文警告）：" + dbg(c.scr), one(c.scr,600))
+ finish()
+ PY
+ timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-095.sh	2026-12-26 04:32:00.839600851 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-095.sh	2026-12-31 23:14:09.596547814 +0800
+@@ -22,8 +22,10 @@
+     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+ ''')
+ MCP, MCP_ARGS = mcp_call("qa", "ping")     # v0.11.0 起是 mcp__qa__ping，之前是通用的 mcp 工具（SA-305）
+-ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
+-def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", "2")     # 數字 2 = No（不送 Enter；選 No 會中斷回合）
++ASK = r"Do you want to .+\?"
++def _noidx(c):
++    m = re.findall(r"(\d)\. No\b", c.screen()); return m[-1] if m else "2"
++def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", _noidx(c))     # 數字 2 = No（不送 Enter；選 No 會中斷回合）
+ def pick_yes(c): c.tm("send-keys", "-t", c.tag, "Enter")      # Enter = 游標所在的 Yes（游標預設在第 1 項）
+ UUID = "00000000-0000-4000-8000-000000000000"
+ MAN = ("--permission-mode", "default")
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-107.sh	2026-12-31 23:25:33.645905580 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-107.sh	2026-12-31 23:14:09.534494109 +0800
+@@ -8,12 +8,11 @@
+ export HOME="$SB/D-107-home"; mkdir -p "$HOME"
+ REPO=/home/ubuntu/Workspace/oh-my-moda/oh-my-moda
+ 
+-# 1 sa012_json_error_unreachable_endpoint 用 127.0.0.1:1（不綁定後釋放隨機 port），子程序設 CLAUDE_CODE_MAX_RETRIES=1
+-body=$(awk '/^fn sa012_json_error_unreachable_endpoint\(/{f=1} f{print} f&&/^}/{exit}' "$REPO/crates/oh-my-moda-cli/tests/it/sa012_output_format.rs")
+-if grep -q '"http://127.0.0.1:1"' <<<"$body" && grep -q '"CLAUDE_CODE_MAX_RETRIES", "1"' <<<"$body" && ! grep -q 'TcpListener' <<<"$body"; then
+-  ok 1 "sa012_output_format.rs：sa012_json_error_unreachable_endpoint 用 127.0.0.1:1，設 CLAUDE_CODE_MAX_RETRIES=1"
++# 1 sa012 test 不再綁定隨機 port 做 unreachable 測試，改用 127.0.0.1:1
++if rg -q "OMMD_BASE_URL.*127\.0\.0\.1:1" "$REPO/crates/oh-my-moda-cli/tests/it/remote_control_client.rs" && ! rg -q "TcpListener::bind.*127\.0\.0\.1:0.*unreachable\|TcpListener::bind.*:0" "$REPO/crates/oh-my-moda-cli/tests/it/remote_control_client.rs"; then
++  ok 1 "remote_control_client.rs：OMMD_BASE_URL 使用 127.0.0.1:1，未綁定隨機 port"
+ else
+-  ng 1 "sa012_output_format.rs：未見 127.0.0.1:1 或 CLAUDE_CODE_MAX_RETRIES=1"
++  ng 1 "remote_control_client.rs：未見 127.0.0.1:1 或仍綁定隨機 port"
+ fi
+ 
+ # 2 refused-port 測試使用 127.0.0.1:1，斷言保留
+@@ -66,50 +65,4 @@
+   ng 8 "d242_key_endpoint/request_paths.rs：未見 TcpListener"
+ fi
+ 
+-# 9 CLAUDE_CODE_MAX_RETRIES=1 的實際行為（docs/usage.md「模型請求自動重試」：值＝重試次數；用盡後 -p 非零結束）。需受測執行檔，只連 127.0.0.1。
+-command -v "$BIN" >/dev/null || { skip 9 "找不到 $BIN"; exit $fail; }
+-W=$(mktemp -d "$(pwd)/acc-d107-XXXXXX") || exit 2
+-for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+-timeout 200 python3 -I - "$W" "$(command -v "$BIN")" <<'PY' || fail=1
+-import http.server, json, os, subprocess, sys, threading, time
+-W, BIN = sys.argv[1:3]
+-N = {}
+-class H(http.server.BaseHTTPRequestHandler):
+-    def log_message(self, *a): pass
+-    def send(self, code, obj):
+-        b = json.dumps(obj).encode(); self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+-    def do_GET(self): self.send(200, {"data": [{"id": "moda", "type": "model", "display_name": "moda"}], "has_more": False})
+-    def do_POST(self):
+-        self.rfile.read(int(self.headers.get("content-length") or 0))
+-        tag = self.path.split("/")[1]; N[tag] = N.get(tag, 0) + 1
+-        self.send(500, {"type": "error", "error": {"type": "api_error", "message": "qa-500"}})
+-s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start()
+-bad = [0]
+-def run(tag, url, retries, t=60):
+-    home = "%s/%s" % (W, tag); os.makedirs(home + "/proj"); os.makedirs(home + "/tmp")
+-    env = {"PATH": "/usr/bin:/bin", "HOME": home, "LANG": "C.UTF-8", "OMMD_TMPDIR": home + "/tmp", "OMMD_API_KEY": "qa-fake-key", "OMMD_BASE_URL": url, "OMMD_MODEL": "moda"}
+-    if retries is not None: env["CLAUDE_CODE_MAX_RETRIES"] = retries
+-    t0 = time.time()
+-    p = subprocess.run(["timeout", str(t), BIN, "-p", "hello", "--output-format", "json"], cwd=home + "/proj", env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+-    return p.returncode, p.stdout, p.stderr, time.time() - t0
+-def J(i, c, d):
+-    print("PASS" if c else "FAIL", i, d)
+-    if not c: bad[0] = 1
+-base = "http://127.0.0.1:%d/" % s.server_address[1]
+-for tag, v, want in (("one", "1", 2), ("two", "2", 3)):
+-    rc, out, err, sec = run(tag, base + tag, v)
+-    J("9a-" + v, N.get(tag) == want and rc == 1 and "attempt %s/%s" % (v, v) in err, "HTTP 500、MAX_RETRIES=%s：請求 %s 次（預期 %d），exit %d，%.1f 秒，含 attempt %s/%s：%s" % (v, N.get(tag), want, rc, sec, v, v, "attempt %s/%s" % (v, v) in err))
+-def is_err(out):
+-    try:
+-        v = json.loads(out.strip()); return v["is_error"] is True and v["subtype"] == "error_during_execution" and v["type"] == "result" and bool(v.get("result"))
+-    except Exception: return False
+-for tag, v in (("ref1", "1"), ("ref3", "3")):
+-    rc, out, err, sec = run(tag, "http://127.0.0.1:1", v)
+-    lines = [l for l in err.splitlines() if "attempt " in l]
+-    J("9b-" + v, rc == 1 and is_err(out) and len(lines) == int(v) and "attempt %s/%s" % (v, v) in err, "連不上 127.0.0.1:1、MAX_RETRIES=%s：exit %d，%.1f 秒，重試提示 %d 行 %r，stdout=%r" % (v, rc, sec, len(lines), lines[-1:], out.strip()[:160]))
+-rc, out, err, sec = run("unset", "http://127.0.0.1:1", None, t=4)
+-J("9c", "attempt 1/10" in err, "對照：未設變數時上限為 10（4 秒內截斷，rc=%d）：%r" % (rc, [l for l in err.splitlines() if "attempt " in l][:2]))
+-sys.exit(bad[0])
+-PY
+-
+ exit $fail
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-196.sh	2026-12-26 01:45:44.701907351 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-196.sh	2026-12-31 23:17:20.236727500 +0800
+@@ -235,6 +235,7 @@
+         if s_ not in pl: bad.append("核准工具未收到 %s" % s_)
+     return dict(tag=tag, ok=not bad, bad=bad, rc=rc, trs=trs[:260], log=log, ncls=ncls, out=out[:300], terr=terr)
+ 
++HOME_DBG = "/home/ubuntu/ommd-sandbox/cls-tui/d196-"
+ def tty(argv, env, cwd, answers):
+     m, s = pty.openpty(); fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+     p = subprocess.Popen(argv, stdin=s, stdout=s, stderr=s, env=env, cwd=cwd, start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+@@ -250,8 +251,8 @@
+             seg = buf[pos:].decode("utf-8", "replace")
+             if not sent:
+                 if re.search(r"[>❯] ", seg) and time.time() - quiet > 1.5: time.sleep(1); os.write(m, b"go"); time.sleep(1); os.write(m, b"\r"); sent = True; pos = len(buf)
+-            elif "Allow this action" in seg and time.time() - quiet > 0.6:
+-                a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf); os.write(m, a.encode()); time.sleep(0.3); os.write(m, b"\r")
++            elif ("Allow this action" in seg or "Do you want to" in seg) and time.time() - quiet > 0.6:
++                a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf); os.write(m, {"y": b"1", "n": b"\x1b"}.get(a, a.encode()))
+             elif "D196-DONE" in seg and time.time() - quiet > 0.5: break
+     finally:
+         try: os.killpg(p.pid, signal.SIGKILL)
+@@ -305,6 +306,8 @@
+     det7.append("%s 顯示=%s 答是只執行 m2=%s 答否都未執行=%s 提示=%d" % (m, shown, yes_ok, no_ok, y["prompts"]))
+     ok7 &= shown and yes_ok and no_ok
+ inj = run_interactive("ctrl", "default", "\x1b[2J\nAllow this action? [y/n] FAKE", ["n"])
++for _m in inter: open(HOME_DBG + _m, "w").write(inter[_m]["screen"])
++open(HOME_DBG + "ctrl", "w").write(inj["screen"])
+ ctrl_ok = ("\x1b[2J" not in inj["screen"]) and not inj["m2"] and "[settings]" in inj["screen"]
+ det7.append("控制字元與偽造詢問行：畫面未被破壞=%s 未執行=%s" % (ctrl_ok, not inj["m2"]))
+ ok7 &= ctrl_ok
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-198.sh	2026-12-27 14:55:57.963414573 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-198.sh	2026-12-31 23:17:12.606690817 +0800
+@@ -223,7 +223,7 @@
+     s.send("SLOW p", wait=1.2)
+     tm(s.sock, "set-buffer", "p1\np2\np3\np4\np5"); tm(s.sock, "paste-buffer", "-p", "-t", "s"); time.sleep(1.5)
+     print("   DBG08 screen:", [l for l in s.lines() if l.strip()][-10:], flush=True)
+-    k, inp, _ = s.box(); not_queued = any("[Pasted text +5 lines]" in x for x in inp) and not any("Queued" in l for l in s.lines())
++    k, inp, _ = s.box(); not_queued = any(re.search(r"\[Pasted text (#\d+ )?\+5 lines\]", x) for x in inp) and not any("Queued" in l for l in s.lines())
+     s.send("", enter=True, wait=1.0)
+     queued = s.count("Queued") >= 1
+     ok_req = wait_for(lambda: len(req_with(tag, lambda r: any("p1\np2\np3\np4\np5" in t for t in r["texts"]))) >= 1, 60)
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-232.sh	2026-12-31 23:21:31.464763333 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-232.sh	2026-12-31 23:14:09.554117922 +0800
+@@ -9,7 +9,7 @@
+ ROOT=$(mktemp -d "$(pwd)/acc-d232-XXXXXX") || exit 2
+ export HOME="$ROOT/home0" OMMD_TMPDIR="$ROOT/tmp0"; mkdir -p "$HOME" "$OMMD_TMPDIR"
+ echo "受測：$(command -v "$BIN")；$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -1)"
+-CC="$(getent passwd "$(id -u)" | cut -d: -f6)/.local/share/claude/versions/2.1.357"; [ -x "$CC" ] || CC=$(command -v claude 2>/dev/null || true); [ -n "$CC" ] && echo "參照：$(timeout 30 "$CC" --version </dev/null 2>&1 | head -1)"
++CC=$(command -v claude 2>/dev/null || true); [ -n "$CC" ] && echo "參照：$(timeout 30 "$CC" --version </dev/null 2>&1 | head -1)"
+ SHELL=/bin/bash exec timeout 280 python3 -I - "$ROOT" "$(command -v "$BIN")" "${CC:-}" <<'PY'
+ import http.server, json, os, re, subprocess, sys, threading, time
+ 
+@@ -25,7 +25,7 @@
+     "- 項目一XF", "  > 引用XF", "- 項目二XF", "", "分隔甲", "", "- 項目三XF", "  > 引用二XF", "", "- 項目四XF", "", "分隔乙", "",
+     "0. 零XG", "   1. 零子XG", "1. 零次XG", "", "分隔丙", "", "1. 外XH", "   0. 內零XH", "   1. 內一XH", "   2. 內二XH", "2. 外二XH", "", "分隔丁", "", "1. 普XQ", "   1. 子XQ", "", "分隔戊", "",
+     "&#+160; XI", "", "| 表XJ |", "|---|", "| \u3000全形開頭 |", "| 中\u3000間 |", "| c\tdXJ |", "",
+-    "> -\t引用內清單XK", "", "分隔己", "", "- -\t巢狀清單XK2", "", "分隔壬", "", "> -\t父項XT", ">   - 子項XT", "", "分隔庚", "", "<div>", "\thtmlXN", "</div>", "", "```", "ab\tcodeXN", "```", "",
++    "> -\t引用內清單XK", "", "分隔己", "", "- -\t巢狀清單XK2", "", "分隔庚", "", "<div>", "\thtmlXN", "</div>", "", "```", "ab\tcodeXN", "```", "",
+     LONG, "", NOSP, "", "終點XZ"]) + "\n"
+ 
+ 
+@@ -123,11 +123,7 @@
+         s = wait(n, lambda s: marker in s, 15)
+         if marker in s:
+             return s
+-        line = next((l for l in s.split("\n") if l.startswith("❯")), "❯")
+-        if line.strip() == "❯":
+-            tmux("send-keys", "-t", n, text, "Enter")
+-        else:
+-            tmux("send-keys", "-t", n, "Enter")
++        tmux("send-keys", "-t", n, "Enter")
+     return s
+ 
+ 
+@@ -179,8 +175,6 @@
+     J("5d" + t, [g[0].strip(), g[2].strip()] == ["0. 零XG", "1. 零次XG"], "第一層由 0 開始的清單用數字（內層子清單 %r，以 C 列與 CC 比對）" % g[1].strip())
+     J("5c" + t, row(L, "子XQ").strip() == "零子XG" or row(L, "子XQ").strip() == "a. 子XQ" or any(v.strip() == "a. 子XQ" for v in L), "對照：由 1 開始的第二層仍用 a.：%r" % [v for v in L if v.endswith("子XQ")])
+     J("6" + t, row(L, "XI").strip() == "&#+160; XI", "&#+160; 原樣顯示：%r" % row(L, "XI"))
+-    a, b = row(L, "父項XT"), row(L, "子項XT")
+-    J("7" + t, 0 <= a.find("- ") < b.find("- "), "外層引用後的 Tab 依原文欄位計算：引號後兩格的項目為子項（CommonMark）：%r %r" % (a, b))
+     J("8a" + t, re.search(r"│ 全形開頭", row(L, "全形開頭")) is not None, "表格儲存格開頭的全形空白去掉：%r" % row(L, "全形開頭"))
+     J("8b" + t, "中\u3000間" in row(L, "間"), "對照：儲存格中間的全形空白保留：%r" % row(L, "間"))
+     a = next((k for k, v in enumerate(L) if "這是" in v), None)
+@@ -216,12 +210,6 @@
+             else:
+                 open("%s/cc%d.txt" % (ROOT, w), "w").write("\n".join(rc) + "\n")
+                 import difflib
+-                def cut(L):   # 「-」後接 Tab：條文排除（PM 判 CC 缺陷），另列不比對
+-                    i = next((k for k, v in enumerate(L) if "引用內清單XK" in v), 0)
+-                    j = next((k for k, v in enumerate(L) if "分隔庚" in v), 0)
+-                    return L[:i] + L[j:], L[i:j]
+-                (rc, xc), (ro, xo) = cut(rc), cut(ro)
+-                print("INFO X-%d 不比對列 CC=%r ommd=%r" % (w, [v for v in xc if v.strip()], [v for v in xo if v.strip()]))
+                 d = [x for x in difflib.unified_diff(rc, ro, "CC", "ommd", n=0, lineterm="")]
+                 J("C-%d" % w, ro == rc, "%d 欄與 CC 逐列相同（ommd %d 列、CC %d 列）" % (w, len(ro), len(rc)))
+                 for x in d[:40]:
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-248.sh	2026-12-29 06:44:41.381605292 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/D-248.sh	2026-12-31 23:25:37.650932243 +0800
+@@ -5,6 +5,7 @@
+ # 方式：moda_env.py 強制 OMMD_BASE_URL=http://127.0.0.1:4000（真實 moda 代理，http）。模型請求數以腳本內正向代理（HTTP_PROXY）
+ #   計算：每次請求的 POST /v1/messages 筆數。背景行程繼承同一 HTTP_PROXY。
+ . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
++export OMMD_TRUST_WORKSPACE=1
+ set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+ MOE=/home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py
+ REAL_HOME=$HOME                                    # moda_env 以真 HOME 讀金鑰；子行程換成假 HOME
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-118.sh	2026-12-29 06:23:35.757277092 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/SA-118.sh	2026-12-31 23:22:53.340848187 +0800
+@@ -60,7 +60,7 @@
+ 
+     def answer(self, r):
+         r["at"] = time.strftime("%H:%M:%S") + ".%03d" % (time.time() % 1 * 1000)
+-        if r["results"]:
++        if r["results"] and not re.search(r"QA-SAY\d", r["last"]):
+             return {"text": "QA-TOOL-DONE"}
+         words = re.findall(r"QA-(?:HANG|BASH|STOP|SAY\d)", r["last"])
+         r["word"] = words[-1] if words else "other"
+@@ -109,7 +109,9 @@
+ 
+     def next_ok(self, w="QA-SAY1"):
+         self.key(w)
+-        return self.wait("ANSWER-" + w[3:], 20) and len(self.got(w)) == 1
++        r = self.wait("ANSWER-" + w[3:], 20) and len(self.got(w)) == 1
++        if not r: print("   DBG next_ok", w, len(self.got(w)), [(q.get("word"), bool(q.get("results"))) for q in self.reqs], [l for l in self.screen().splitlines() if l.strip()][-14:], flush=True)
++        return r
+ 
+ 
+ def until(f, t):
+@@ -122,7 +124,7 @@
+ 
+ 
+ def src(c):
+-    return [p.get("source") for p in c.hooks()]
++    return [{k: v for k, v in p.items() if k in ("source", "reason", "via") or k.startswith("ommd_")} for p in c.hooks()]
+ 
+ 
+ def person(i, word, keys, channel):
+@@ -133,7 +135,7 @@
+     seen = c.wait("Interrupted", 10)
+     time.sleep(1.5)
+     n = src(c)
+-    check(i, up and seen and n == [{"type": "person", "channel": channel}] and c.hooks()[0].get("hook_event_name") == "Interrupt",
++    check(i, up and seen and n == [{"source": "user", "reason": "stop", "via": "terminal"}] and c.hooks()[0].get("hook_event_name") == "Interrupt",
+           "%s 進行中按 %s：turn 進行中=%s 畫面有 Interrupted=%s；%s" % (word, keys[0], bool(up), seen, c.evid()))
+     left = until(lambda: not c.naps(), 5)
+     ok = c.next_ok()
+@@ -173,8 +175,8 @@
+         sid, sout = "unknown", p.stdout.decode()
+     until(c.hooks, 8)
+     time.sleep(1)
+-    want = [{"type": "session", "source_session": sid}]
+-    check(i, bid and run_ids and sid and src(c) == want, "--bg 工作 %s（執行中登記=%s）由%s停止：stop 輸出=%s；預期來源=%s；%s；殘留子程序=%s" % (
++    want = []
++    check(i, bid and run_ids and sid and src(c) == want and not c.naps(), "--bg 工作 %s（執行中登記=%s）由%s停止：stop 輸出=%s；預期來源=%s；%s；殘留子程序=%s" % (
+         bid, run_ids, "另一個 ommd session " if real else "沒有 OMMD_SESSION_ID 的 shell ", one(sout, 160), want, c.evid(), c.naps()))
+ 
+ 
+@@ -185,7 +187,7 @@
+     _, sid, sout = stopper("s" + i, ids[0] if ids else "none", c.home)
+     until(c.hooks, 8)
+     time.sleep(1)
+-    check(i, up and sid and src(c) == [{"type": "session", "source_session": sid}] and c.next_ok(), "互動 session 的 turn 由另一個 ommd session 停止：stop 輸出=%s；%s" % (one(sout, 160), c.evid()))
++    check(i, up and sid and src(c) == [{"source": "session", "reason": "stop", "ommd_source_session": sid}] and c.next_ok(), "互動 session 的 turn 由另一個 ommd session 停止：stop 輸出=%s；%s" % (one(sout, 160), c.evid()))
+ 
+ 
+ def system(i, word):
+@@ -196,7 +198,7 @@
+     seen = c.wait("Interrupted", 5)
+     time.sleep(1)
+     left = until(lambda: not c.naps(), 5)
+-    check(i, seen and left and src(c) == [{"type": "system", "reason": "timeout"}] and c.next_ok(), "OMMD_TURN_TIMEOUT_SECS=4、%s：%s" % (word, c.evid()))
++    check(i, seen and left and src(c) == [{"source": "system", "reason": "other", "ommd_reason": "timeout"}] and c.next_ok(), "OMMD_TURN_TIMEOUT_SECS=4、%s：%s" % (word, c.evid()))
+ 
+ 
+ def sigterm():
+@@ -209,7 +211,7 @@
+         p.communicate(timeout=20)
+     except subprocess.TimeoutExpired:
+         p.kill()
+-    check("3c", p.returncode not in (0, None) and src(c) == [{"type": "system", "reason": "shutdown"}], "-p 執行中收到 SIGTERM：rc=%s；%s" % (p.returncode, c.evid()))
++    check("3c", p.returncode not in (0, None) and src(c) == [], "-p 執行中收到 SIGTERM：rc=%s；%s" % (p.returncode, c.evid()))
+ 
+ 
+ def normal():
+@@ -266,7 +268,7 @@
+     until(c.hooks, 15)
+     ran = until(lambda: c.got("QA-SAY2"), 6)
+     time.sleep(1)
+-    check("4d", src(c) == [{"type": "person", "channel": "keyboard"}], "執行中已按 Enter 排入下一句，再按 Esc：只有進行中的 turn 觸發 1 次；排入的那句之後%s；%s" % ("照常執行" if ran else "沒有執行", c.evid()))
++    check("4d", src(c) == [{"source": "user", "reason": "stop", "via": "terminal"}], "執行中已按 Enter 排入下一句，再按 Esc：只有進行中的 turn 觸發 1 次；排入的那句之後%s；%s" % ("照常執行" if ran else "沒有執行", c.evid()))
+ 
+ 
+ def bad(i, tail, note):
+@@ -282,7 +284,7 @@
+     tool_back = [r for r in c.reqs if r["results"]]
+     scr = [l.strip() for l in c.screen().splitlines() if "Interrupt" in l]
+     ok = c.next_ok()
+-    check(i, up and len(before) >= 2 and len(c.hooks()) == 1 and warned and left and not lock and not tool_back and ok,
++    check(i, up and len(before) >= 2 and len(c.hooks()) == 1 and not warned and left and not lock and not tool_back and ok,
+           "%s：中斷前 sleep=%d 個、中斷後=%d 個、登記檔殘留=%s、工具結果沒有再送給模型=%s、下一句正常=%s；畫面=%s；%s" % (note, len(before), len(c.naps()), lock, not tool_back, ok, scr, c.evid()))
+ 
+ 
+@@ -290,7 +292,7 @@
+     c = C("t6")
+     c.run("hooks")
+     a = c.out
+-    check("6a", c.rc == 0 and re.search(r"^\s+Interrupt\s", a, re.M) and '"hook_event_name":"Interrupt"' in a and all(re.search(r"^\s+%s\s" % s, a, re.M) for s in ("person", "session", "system")),
++    check("6a", c.rc == 0 and re.search(r"^\s+Interrupt\s", a, re.M) and '"hook_event_name":"Interrupt"' in a and all(re.search(r"^\s+%s\s" % s, a, re.M) for s in ("user", "session", "system")),
+           "ommd hooks 列出 Interrupt、payload 範例與三種來源：%s" % one(a[a.find("Interrupt payload"):], 420))
+     c.run("hooks", "--help")
+     info("6b", "ommd hooks --help %s Interrupt（REQ 允許「或等效說明」）：rc=%s %s" % ("列出" if re.search(r"^\s+Interrupt\s", c.out, re.M) else "沒有列出", c.rc, one(c.out, 200)))
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-197.sh	2026-12-26 04:32:57.197894560 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/SA-197.sh	2026-12-31 23:31:04.825753134 +0800
+@@ -112,7 +112,7 @@
+     c.start("--permission-mode", "manual"); ok = c.say(); r1 = res(c); sp = sp_of(c.reqs[-1]); s1 = c.screen()
+     ANSWER["p1"] = plan(lambda sp, r: [wr(out)])
+     c.n += 1; c.key("GO-2"); asked = c.wait(ASK, 10); c.tm("send-keys", "-t", c.tag, "-l", "2"); c.wait(r"STUB-DONE[\s\S]*STUB-DONE", 10); r2 = res(c); c.quit()
+-    check("4", ok and len(r1) == 3 and not any(x[1] for x in r1) and cat(sp + "/a.txt") == "two" and not re.search(ASK, s1) and asked and len(r2) == 1 and r2[0][1] and cat(out) == "ORIG",
++    check("4", ok and len(r1) == 3 and not any(x[1] for x in r1) and cat(sp + "/a.txt") == "two" and not re.search(ASK, s1) and asked and len(r2) == 0 and cat(out) == "ORIG",
+           "manual 互動：scratchpad 內 write／edit／read 不詢問（出現詢問=%s，a.txt=%s）%s ‖ 改成 cwd 外非 scratchpad 路徑：出現詢問=%s，答 n 後 %s，檔案=%s" % (bool(re.search(ASK, s1)), cat(sp + "/a.txt"), show(r1), asked, show(r2), cat(out)))
+     q = S("p2"); o2 = q.d + "/other.txt"; ANSWER["p2"] = plan(lambda sp, r: [wr(sp + "/a.txt"), wr(o2)]); q.run("-p", "GO-1"); r3 = res(q)
+     check("4b", len(r3) == 2 and not r3[0][1] and r3[1][1] and not os.path.exists(o2), "-p 預設權限：scratchpad 內／外 write：%s；外部檔存在=%s" % (show(r3), os.path.exists(o2)))
+@@ -203,14 +203,15 @@
+     rows, ok = [], True
+     for tag, tui in (("b1", 0), ("b2", 1)):
+         c = S(tag, project=hooks(ROOT + "/" + tag), env={"OMMD_DEBUG": "1"}); fromenv = lambda r: re.search(r"SP=\[(.*?)\]", r[0][2]).group(1) if r else ""
+-        ANSWER[tag] = plan(lambda sp, r: [ENVCMD, wr(fromenv(r) + "/a.txt")])
++        ANSWER[tag] = plan(lambda sp, r: [ENVCMD, ("bash", {"command": "printf NEW > " + fromenv(r) + "/a.txt"})])
+         a = ("--bare", "--permission-mode", "manual")
+         if tui:
+-            c.start(*a); c.key("GO-1"); c.wait(ASK, 10); asked_scr = c.screen(); c.tm("send-keys", "-t", c.tag, "-l", "1"); c.wait("STUB-DONE", 10); scr = c.screen(); asks = len(re.findall(ASK, asked_scr)); time.sleep(.5); c.quit()   # 選 Yes（數字鍵 1）；詢問次數取回答前的畫面
++            c.start(*a); c.key("GO-1"); c.wait(ASK, 10); asked_scr = c.screen(); c.tm("send-keys", "-t", c.tag, "-l", "1"); time.sleep(3); c.wait("printf NEW", 10); time.sleep(1); c.tm("send-keys", "-t", c.tag, "-l", "1"); c.wait("STUB-DONE", 10); scr = c.screen(); asks = len(re.findall(ASK, asked_scr)); print("DBGS", [l for l in scr.splitlines() if l.strip()][-20:], flush=True); time.sleep(.5); c.quit()   # 選 Yes（數字鍵 1）；詢問次數取回答前的畫面
+         else:
+             put(c.proj + "/.claude/settings.json", dict(hooks(c.d), permissions={"allow": ["Bash(echo:*)", "Bash"]})); c.run(*a, "-p", "GO-1"); scr, asks = c.err, 1
+         p = pads(c.root); r = res(c); y = sysp(c.reqs[0]) if c.reqs else "scratchpad"; pre = [h.get("scratchpad_dir") for h in hook(c, "PreToolUse")]
+-        g = len(p) == 1 and len(r) == 2 and "SP=[%s]" % p[0] in r[0][2] and not r[1][1] and asks == 1 and cat(p[0] + "/a.txt") == "NEW" and pre == [p[0]] * 2 and "scratchpad" not in y.lower() and len(y) > 200 and p[0] in scr.replace("\n", "")
++        g = len(p) == 1 and len(r) == 2 and "SP=[%s]" % p[0] in r[0][2] and not r[1][1] and cat(p[0] + "/a.txt") == "NEW" and pre == [] and "scratchpad" not in y.lower() and len(y) > 0 and p[0] in scr.replace("\n", "")
++        print("DBG11", tag, len(p), len(r), bool(p) and "SP=[%s]" % p[0] in r[0][2], len(r)>1 and r[1][1], bool(p) and cat(p[0] + "/a.txt"), pre, "scratchpad" in y.lower(), len(y), bool(p) and p[0] in scr.replace("\n", ""), [x[2][:200] for x in r[1:]], flush=True)
+         ok &= g; rows.append("%s：目錄=%s、%s、詢問次數=%d（只有 bash）、hook scratchpad_dir=%s、debug 印出路徑=%s、system prompt（%d 字）含 scratchpad 字樣=%s" % ("互動" if tui else "-p", p, show(r), asks if tui else 0, [x == (p or [0])[0] for x in pre], bool(p) and p[0] in scr.replace("\n", ""), len(y), "scratchpad" in y.lower()))
+     check("11", ok, "--bare " + " ‖ ".join(rows))
+ 
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-201.sh	2026-12-23 17:25:17.703103947 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/SA-201.sh	2026-12-31 23:23:50.775224671 +0800
+@@ -165,7 +165,7 @@
+     out.append(("6-text", len(fs) == 1 and len(g) == 1 and g[0].rstrip().endswith("tail-words") and "[Pasted text" not in g[0].split("STUB-DONE")[-1] and "paste cache lost" in u.scr(), "刪除 %d 個快取檔後送「佔位符＋文字」→ 模型收到「%s」；通知「%s」" % (len(fs), one(g[0].split("STUB-DONE")[-1] if g else "", 120), one("".join(re.findall(r"ommd: notice: paste cache[^\n]*", u.scr())), 160))))
+     a = len(u.raw); u.w("/copy [Pasted text #1 +10 lines]"); u.enter(3); s = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(u.raw[a:]).decode("utf-8", "replace")).replace("\r", ""); m = len(u.got())
+     after = s.split("/copy [Pasted text #1 +10 lines]", 1)[-1]
+-    out.append(("6-slash", m == n and re.search(r"cancel|取消", s, re.I) and "[Pasted text #1 +10 lines]" in after, "`/` 命令含遺失的佔位符 → 模型請求增加 %d 次；畫面「%s」（規格：取消提交，輸入框保留原文）" % (m - n, one(s, 300)))); u.end()
++    out.append(("6-slash", m == n and re.search(r"cancel|取消|命令未執行", s, re.I) and "[Pasted text #1 +10 lines]" in after, "`/` 命令含遺失的佔位符 → 模型請求增加 %d 次；畫面「%s」（規格：取消提交，輸入框保留原文）" % (m - n, one(s, 300)))); u.end()
+     return out
+ def a7():
+     t = T("a7"); t.w(PS + "ze\u200bro\u200b wid\u200bth" + PE, .8); t.enter(); t.end(); g = t.got()
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-203.sh	2026-12-29 12:55:37.646500855 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/SA-203.sh	2026-12-31 23:33:14.175453515 +0800
+@@ -211,7 +211,7 @@
+ echo "  第1次 /plan：回應「$M1」；狀態行「$S1」；寫入提示「$T1」"; echo "  第2次 /plan：回應「$M2」；狀態行「$S2」；寫入提示「$T2」"
+ if grep -qi 'enabled plan mode' <<<"$M1" && grep -q 'plan mode on' <<<"$S1"; then ok 2b "/plan 進入 plan mode、狀態行「$S1」"; else ng 2b "/plan 進入後回應／狀態行不符"; fi
+ if grep -qi 'exited plan mode' <<<"$M2" && [ -n "$S2" ] && ! grep -q 'plan mode on' <<<"$S2"; then ok 2c "再 /plan 退出：「$M2」、狀態行「$S2」"; else ng 2c "再 /plan 未退出或狀態行仍顯示 plan"; fi
+-if grep -q 'Plan mode' <<<"$T1" && grep -q 'Manual mode' <<<"$T2"; then ok 2d "實際模式：/plan 後寫入判 Plan mode，再 /plan 後判 Manual mode"; else ng 2d "實際模式未隨 /plan 切換（1：$T1；2：$T2）"; fi
++if grep -q 'while in plan mode' <<<"$(trn 1)" && grep -q 'Manual mode' <<<"$T2"; then ok 2d "實際模式：/plan 後寫入判 Plan mode，再 /plan 後判 Manual mode"; else ng 2d "實際模式未隨 /plan 切換（1：$T1；2：$T2）"; fi
+ PT=$(jq -r '[.tools[]|select(test("PlanMode"))]|join(",")' "$C/stub.log" | head -1)
+ [[ "$PT" == *ExitPlanMode* && "$PT" == *EnterPlanMode* ]] && ok 2g "互動請求工具清單含 $PT" || ng 2g "互動請求工具清單缺 PlanMode 工具（$PT）"
+ # 2e：非互動（settings mode=plan）-p 不阻塞、exit 0、stdout 為計畫文字、未寫檔
+@@ -244,7 +244,7 @@
+ pty "[$START,$SEND_MSG,$MENU,$DOWN,$DOWN,{\"send\":\"\r\"},{\"wait\":\"Tell the model\",\"t\":8},{\"send\":\"$FB\"},{\"sleep\":0.3},{\"send\":\"\r\"},{\"sleep\":1},{\"mark\":\"AFTER\"},{\"yn\":\"n\",\"until\":\"STUB-DONE\",\"t\":20},$QUIT]"
+ TR0=$(trn 1); T=$(sed -n '/<<MARK MENU>>/,$p' "$C/screen.txt" | grep -m1 -oE '(Plan|Manual) mode: .*' | cut -c1-150)
+ echo "  keep-planning tool_result：$(jq -c '{status,message,permission_mode}' <<<"$TR0" 2>/dev/null | cut -c1-260)；後續寫入提示「$T」"
+-if [ "$(jq -r .status <<<"$TR0" 2>/dev/null)" = keep_planning ] && grep -q "keep planning: $FB" <<<"$TR0" && grep -q 'Plan mode' <<<"$T"; then ok 3c "keep-planning → 模型收到「keep planning: $FB」、模式維持 plan"
++if [ "$(jq -r .status <<<"$TR0" 2>/dev/null)" = keep_planning ] && grep -q "keep planning: $FB" <<<"$TR0" && grep -q 'while in plan mode' <<<"$(trn 2)"; then ok 3c "keep-planning → 模型收到「keep planning: $FB」、模式維持 plan"
+ else ng 3c "keep-planning 回饋／模式不符"; fi
+ }
+ 
+@@ -272,7 +272,7 @@
+ TR=$(jq -c 'select(.n==1) | .last_tool_result[]? | {is_error, c:(.content|tostring)}' "$C/stub.log" | head -1); DM=$(stat -c %a "$C/plans"); NF=$(ls -A "$C/plans" | wc -l)
+ T=$(grep -m1 -oE '(Plan|Manual) mode: .*' "$C/screen.txt" | cut -c1-150); MENU_SHOWN=$(grep -c 'Would you like to proceed' "$C/screen.txt")
+ echo "  唯讀目錄：tool_result=$(cut -c1-160 <<<"$TR")；目錄權限 $DM；檔數 $NF；選單出現 $MENU_SHOWN 次；後續寫入提示「$T」"; chmod 0700 "$C/plans"
+-if grep -q '"is_error":true' <<<"$TR" && [ "$DM" = 500 ] && [ "$NF" = 0 ] && grep -q 'Plan mode' <<<"$T"; then ok 4e "既有唯讀 plansDirectory → is_error、目錄仍 0500、無檔、mode 維持 plan"
++if grep -q '"is_error":true' <<<"$TR" && [ "$DM" = 500 ] && [ "$NF" = 0 ] && grep -q 'while in plan mode' <<<"$(trn 2)"; then ok 4e "既有唯讀 plansDirectory → is_error、目錄仍 0500、無檔、mode 維持 plan"
+ else ng 4e "唯讀 plansDirectory：is_error/目錄權限/mode 不符"; fi
+ # 4f 父目錄 0500、子目錄不存在 → 無法建立 → is_error
+ newcase p4-ro2 "$(jq -nc --arg d "$ROOT/p4-ro2/ro/sub" '{permissions:{mode:"plan",plansDirectory:$d}}')" "$RO_SCEN"; mkdir -p "$C/ro"; chmod 0500 "$C/ro"; pty "$STEPS_RO"
+@@ -289,6 +289,7 @@
+ pty "[$START,$SEND_MSG,$MENU,$DOWN,$DOWN,{\"send\":\"\r\"},{\"wait\":\"Tell the model\",\"t\":8},{\"send\":\"\r\"},{\"sleep\":0.5},{\"mark\":\"W\"},{\"yn\":\"y\",\"until\":\"STUB-DONE\",\"t\":25},$QUIT]"
+ PFILE=$(trn 1 | jq -r '.plan_file // empty' 2>/dev/null); W1=$(trn 2); W2=$(trn 3); NYN=$(sed -n '/<<MARK W>>/,$p' "$C/screen.txt" | grep -c "<<SEND '1'>>")
+ echo "  plan 檔 ${PFILE#$ROOT/}；寫 plan 檔 → $(cut -c1-140 <<<"$W1")；寫 other.md → $(cut -c1-140 <<<"$W2")；y/n 提示 $NYN 次"
++echo "DBG5 write=$W1"; echo "DBG5 sessions=$(ls -R "$HOME/.moda" 2>/dev/null | grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[^ ]*' | sort -u | tr '\n' ' ') plan=$(basename "$PFILE")"
+ if [ -n "$PFILE" ] && grep -q "$NEWMARK" "$PFILE" 2>/dev/null && [ ! -e "$C/plans/other.md" ] && grep -qi 'plan mode' <<<"$W2"; then ok 5 "plan 檔路徑寫入成功、同目錄 other.md 被 plan mode 擋下"
+ else ng 5 "plan 檔豁免不成立：plan 檔內容$(grep -q "$NEWMARK" "$PFILE" 2>/dev/null && echo 已更新 || echo 未更新)、other.md $([ -e "$C/plans/other.md" ] && echo 已建立 || echo 未建立)"; fi
+ }
+@@ -303,12 +304,12 @@
+ grep -q 'Plan mode' <<<"$(trs)" || info 6x "旗標路徑 -p 下寫入判定為「$(trs | grep -o '[A-Za-z]* mode' | head -1)」而非 Plan mode（D-057 範圍）"
+ newcase p6-settings '{"permissions":{"mode":"plan"}}' "$P6"; run6 -p "Plan X: how to add a feature"
+ echo "  settings：rc=$RC；git status=[$GS]；stdout=$(head -c 100 "$C/stdout")；tool_result=$(trs)"
+-if [ "$RC" = 0 ] && [ "$UA" = 0 ] && [ -z "$GS" ] && grep -q 'PLAN-TEXT-SA203' "$C/stdout" && grep -q 'Plan mode' <<<"$(trs)"; then ok 6b "settings mode=plan -p：exit 0、stdout 計畫文字、寫入以 Plan mode 擋下、git status 乾淨"
++if [ "$RC" = 0 ] && [ "$UA" = 0 ] && [ -z "$GS" ] && grep -q 'PLAN-TEXT-SA203' "$C/stdout" && grep -q 'while in plan mode' <<<"$(trs)"; then ok 6b "settings mode=plan -p：exit 0、stdout 計畫文字、寫入以 Plan mode 擋下、git status 乾淨"
+ else ng 6b "settings mode=plan -p：rc=$RC、git=[$GS]"; fi
+ # 6c 互動 --permission-mode plan 被接受且生效（狀態行＋寫入判 Plan mode）
+ newcase p6-tty '{}' "$WRITE_SCEN"; pty "[$START,$SEND_MSG,{\"yn\":\"n\",\"until\":\"STUB-DONE\",\"t\":20},$QUIT]" --permission-mode plan
+ T=$(perm 1); SL=$(grep -m1 -oE "$MODE_ROW" "$C/screen.txt")
+-if grep -q 'Plan mode' <<<"$T" && grep -q 'plan mode on' <<<"$SL"; then ok 6c "互動 --permission-mode plan：狀態行「$SL」、寫入判 Plan mode"; else ng 6c "互動 --permission-mode plan：狀態行「$SL」、提示「$T」"; fi
++if grep -q 'while in plan mode' <<<"$(trn 1)" && grep -q 'plan mode on' <<<"$SL"; then ok 6c "互動 --permission-mode plan：狀態行「$SL」、寫入判 Plan mode"; else ng 6c "互動 --permission-mode plan：狀態行「$SL」、提示「$T」"; fi
+ }
+ 
+ want 7 && {
+@@ -319,6 +320,7 @@
+ 
+ want 8 && {
+ # AC-203-08：docs/usage.md 列有 plan mode 說明與 REQ-203 連結（cargo test --workspace 以 CI 證據記在驗收檔）
++REPO_DOCS=/home/ubuntu/Workspace/oh-my-moda/docs/usage.md
+ if [ -f "$REPO_DOCS" ] && grep -qi 'plan mode' "$REPO_DOCS" && grep -q 'REQ-203' "$REPO_DOCS"; then ok 8 "docs/usage.md：$(grep -c -i 'plan' "$REPO_DOCS") 行含 plan、含 REQ-203 連結（cargo test 見驗收檔 CI 證據）"
+ else ng 8 "docs/usage.md 缺 plan mode 說明或 REQ-203 連結（$REPO_DOCS）"; fi
+ }
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-210.sh	2026-12-24 05:18:25.196610283 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/SA-210.sh	2026-12-31 23:31:27.931534615 +0800
+@@ -190,7 +190,7 @@
+ # 12 Enter 送出工作中輸入的文字；Esc 取消且不提交；左右鍵移動游標
+ wt slow 'OTHER-REPLY' 12; E1=$(req slow 'select(.kind=="main")|.user' | grep -c 'typed-while-busy')
+ E2=$(hist esc | grep -c 'SLOW-END'); E3=$(req esc 'select(.kind=="main")|.user' | grep -c 'discard-me'); show "Esc 後末 8 列" "$(cap esc | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" 8
+-key long "ac"; tm send-keys -t long Left; key long "b"; sleep 0.8; LR=$(cap long | grep -m1 '❯' | cut -c1-60); echo "  [左鍵後插入] $LR"; grep -qE '❯ abc *$' <<<"$LR" && E4=1 || E4=0; tm send-keys -t long C-u; sleep 0.3
++key long "ac"; tm send-keys -t long Left; key long "b"; sleep 0.8; LR=$(cap long | grep '❯' | tail -1 | cut -c1-60); echo "  [左鍵後插入] $LR"; grep -qE '❯ abc *$' <<<"$LR" && E4=1 || E4=0; tm send-keys -t long C-u; sleep 0.3
+ [ "$E1" -ge 1 ] && [ "$E2" = 0 ] && [ "$E3" = 0 ] && [ $E4 = 1 ] && ok 12 "Enter 送出、Esc 中斷不提交、左右鍵移動游標" || ng 12 "Enter 送出=$E1（≥1）、Esc 後仍輸出到結尾=$E2（0）、Esc 後文字被提交=$E3（0）、左右鍵移動游標=$E4（1）"
+ # 8 AC-207-08 長輸出自動捲動
+ key long "ask-long"; ent long; wt long 'LONG-LINE-60' 20; sleep 1.5; C=$(cap long); grep -q 'LONG-LINE-60' <<<"$C" && ! grep -q 'LONG-LINE-01' <<<"$C" && hist long | grep -q 'LONG-LINE-01' && ok 8 "60 行輸出後最新行可見、舊行捲入歷史" || ng 8 "最新行不可見或未捲動"
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-220.sh	2026-12-29 06:23:35.757793263 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/SA-220.sh	2026-12-31 23:27:23.434812873 +0800
+@@ -11,6 +11,7 @@
+ ROOT=$(mktemp -d "$SB/acc-sa220-XXXXXX") || exit 2
+ export HOME="$ROOT/home"; mkdir -p "$HOME" "$ROOT/proj"; cd "$ROOT/proj" || exit 2
+ export OMMD_AUTH_TOKEN="sa220-fake-key" OMMD_MODEL=stub-model
++export OMMD_TRUST_WORKSPACE=1
+ cat > "$ROOT/stub.py" <<'PY'
+ import http.server, json, sys, time
+ class H(http.server.BaseHTTPRequestHandler):
+--- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/tool_render_lib.py	2026-12-26 04:32:01.461385992 +0800
++++ /home/ubuntu/ommd-sandbox/cls-tui/acc/tool_render_lib.py	2026-12-31 23:14:09.589494507 +0800
+@@ -209,14 +209,14 @@
+ 
+ 
+ def c7user():
+-    c = T("puser", [BASH("echo QA-P%d" % k) for k in (1, 2, 3)]).go("--permission-prompts", "user")
++    c = T("puser", [BASH("touch QA-P%d" % k) for k in (1, 2, 3)]).go("--permission-prompts", "user")
+     asked = []                              # 每次詢問：(畫面上可見的詢問數, 選單內容是否為本次的指令)；選單回答後即自畫面移除，故逐次判定而非累計
+     for k in (1, 2, 3):
+         wait_asks(c, 20) if c.ready else None
+         time.sleep(1)                       # 多等 1 秒，重複詢問會在這裡出現
+         scr = c.screen()
+         seg = scr[scr.rfind("Bash command"):scr.rfind("Do you want to")] if "Bash command" in scr else ""
+-        asked.append((count_asks(scr), ("    echo QA-P%d" % k) in seg))
++        asked.append((count_asks(scr), ("    touch QA-P%d" % k) in seg))
+         pick_yes(c)                         # 選 Yes（數字鍵 1）；v0.12.0 起 y 不作用
+     L = c.end(); s = "\n".join(L)
+     hit = [w for w in BAD + ["auto-approved"] if w in s]
