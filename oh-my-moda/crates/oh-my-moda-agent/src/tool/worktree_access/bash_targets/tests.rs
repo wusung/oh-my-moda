@@ -380,6 +380,9 @@ fn git_uses_fixed_variables_and_fails_closed_only_for_writes() {
     check(&[
         ("D=/w2; git -C \"$D\" status", vec![pg("/w2")]),
         ("D=/w2; git --git-dir=${D}/.git log", vec![pg("/w2/.git")]),
+        ("git --git-dir=$X log", vec![]),
+        ("git --git-dir=$X commit", vec![d("git --git-dir=$X commit")]),
+        ("git --git-dir=$X add f", vec![p("f"), d("git --git-dir=$X add f")]),
         ("D=/w2; cd $D/sub && git status", vec![pg("/w2/sub")]),
         ("D=/w2; read D; git -C $D status", vec![]),
         ("D=/w2 true; git -C $D status", vec![]),

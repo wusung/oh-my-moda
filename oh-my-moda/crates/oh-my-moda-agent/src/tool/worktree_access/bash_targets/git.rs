@@ -220,7 +220,11 @@ fn join(base: Option<&str>, rel: &str) -> Option<String> {
 }
 
 /// 以 `lookup` 展開 `$D`、`${D}`；其他展開寫法、萬用字元或查不到的變數回傳 `None`。
+/// 沒有 `$` 的動態字詞（例如程序替換）沒有可展開的內容，也回傳 `None`，不可當成固定值。
 fn expand(text: &str, lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if !text.contains('$') {
+        return None;
+    }
     let mut out = String::new();
     let mut rest = text;
     while let Some(at) = rest.find(['$', '`', '*', '?', '[', '{']) {

@@ -162,14 +162,14 @@ pub(super) fn wrapper_positionals(wrapper: &str) -> usize {
     usize::from(wrapper == "timeout")
 }
 
-/// 跳過子命令之前的全域選項（含其後的值），回傳子命令的索引。
+/// 跳過子命令之前的全域選項（含其後的值），回傳子命令的索引。只有值是動態的選項（`--git-dir=${D}`）仍是選項。
 pub(super) fn subcommand_index(args: &[Word]) -> Option<usize> {
     let mut i = 0;
     while let Some(w) = args.get(i) {
         let t = w.text.as_str();
         if GLOBAL_VALUE_OPTIONS.contains(&t) {
             i += 2;
-        } else if t.starts_with('-') && !w.dynamic {
+        } else if t.starts_with('-') && (!w.dynamic || t.split_once('=').is_some_and(|(name, _)| !name.contains(['$', '`', '*', '?', '[', '{']))) {
             i += 1;
         } else {
             return Some(i);
