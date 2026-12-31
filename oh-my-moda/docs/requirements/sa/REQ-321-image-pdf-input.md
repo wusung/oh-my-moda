@@ -108,5 +108,5 @@ Jupyter `.ipynb`（OQ-3）、`SendUserFile`（claude.ai 桌面應用）、MCP �
 | deny | 存在與不存在的檔同一訊息「File is in a directory that is denied by your permission settings.」 |
 | 是否算「已讀」 | 無法區分：此版未讀過的既有 PDF，`Write` 也成功 |
 
-- ommd 自訂待裁決（lead／pm）：`pdftoppm` 子行程是否清掉金鑰環境變數（建議清除，屬比 CC 嚴格）。
+- **PM 裁決（2027-01-01）：`pdftoppm` 子行程清掉金鑰環境變數（ommd 自訂，比 CC 嚴；安全理由：解析不受信任的 PDF 的外部程式不需要金鑰，與 D-153 一致）。** AC：啟動 `pdftoppm` 時其環境不含 ommd 的金鑰變數。
 - 未測：101 頁以上 PDF、大型動畫 GIF、憑證類檔名的額外限制（`.env.png` 與一般圖片相同）。
