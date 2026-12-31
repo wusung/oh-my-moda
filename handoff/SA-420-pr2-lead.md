@@ -34,9 +34,3 @@
 ### Lead 追加（2027-01-01）：啟動時限的時間加法溢位
 
 `mcp/src/era.rs:208`、`era.rs:284`、`http/era.rs:38`、`http/event_stream.rs:136` 都是 `Instant::now() + 啟動時限`，`MCP_TIMEOUT` 極大時會 panic（讀碼推定）。改法與 PR 1 的 `silence::within` 相同：用 `checked_add`，算不出來就視為沒有上限。先寫一個會失敗的測試確認。單獨一個 commit。
-
-## Reply
-
-### lead 稽核（2027-01-01）
-
-未派。swe 名額已滿，空出後派。

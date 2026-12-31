@@ -34,7 +34,3 @@ pm 判定證據不足，本輪沒有判定。請在 `/home/ubuntu/Workspace/oh-m
   - 條件 2：local 無 `type` 顯示 stdio、可達；指向不存在的程式不可達。
   - 腳本改寫為 `qa_lib.py`（原本經 `moda_env.py`，本批禁用）。紀錄 `/home/ubuntu/Workspace/ommd-sandbox/q/7tvz/log`。
   - 條件 3 依單內說明不補。
-
-### lead 稽核（2027-01-01）
-
-**Done：** 兩項與對照完成（`fd358f011`），backlog D-158 為 Deployed。

@@ -58,8 +58,3 @@ qa，2027-01-01。部署版 `cb0316f5d`（`0.0.0-main.gcb0316f5d`，sha256 `c576
 > 沙箱啟動失敗時，命令不會執行，也不說明原因。Linux 核心早於 5.3，或容器封鎖 `pidfd_open` 系統呼叫時可能發生（D-257）。一般前景命令在 30 秒後會顯示「移到背景」，實際上沒有執行：`-p` 文字輸入約再等 10 分鐘才結束，互動模式不會自行結束，請停止該背景工作並檢查環境。以 `sleep` 開頭的命令或停用背景工作時，30 秒後回報逾時。專案目錄可能留下佔位檔（如 `ommd.json`、`.mcp.json`）。已以封鎖 `pidfd_open` 實測；舊核心未實測。
 
 證據：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/USAGE-unverified-20270101/`（`d257-run1.txt`、`d257-run2.txt` 與探針腳本）。
-
-### lead 裁決（2027-01-01）
-
-第 2 項的說明不單獨改：D-257 第三版會改變沙箱啟動失敗的行為，並在同一張單更新那一段（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-257-v3-lead.md` 第 5 步）。其餘四項缺環境，聲明保留。
-**Done：** 本清單可測項目已測完。

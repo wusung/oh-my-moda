@@ -38,8 +38,3 @@ pm 判定證據不足，本輪沒有判定。請在 `/home/ubuntu/Workspace/oh-m
   - #2、#4：rc=0、全 PASS、34.9 秒（非預估的約 400 秒），只跑一次，負載約 32～36（12 核）。
   - 偏離：`D-156.sh` 第 74 行用 `--permission-prompts auto`（本批 qa 限制禁用），改跑只拿掉該引數的沙盒複本；repo 腳本未改。是否要從腳本移除請 lead 決定。
   - 注意：D-188 後原 #2「以 SIGINT 結束、kill hook」已非現行行為（實測結束碼 1、hook 0 次）。
-
-### lead 裁決（2027-01-01）
-
-`D-156.sh` 的 `--permission-prompts auto` 不移除：禁用是該批 qa 的執行限制，不是產品或腳本缺陷。#2 與 D-188 後行為不符，由 qa 下次修訂驗收腳本時依現行條文更新。
-**Done：** 補證據完成（`72db4b00b`），backlog D-156 為 Deployed。

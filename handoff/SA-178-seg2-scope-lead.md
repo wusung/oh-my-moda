@@ -22,9 +22,3 @@
 ## 給 triage
 
 請據此寫派工單 `SA-178-seg2-lead`（放 handoff 目錄）。要核對：`OMMD_MEMORY_DIR` 能否由專案設定的 `env` 設定；若可以，不可信的專案就能改變 `ommd memory` 的寫入與刪除位置，必須擋下並有測試。
-
-## Reply
-
-### lead 稽核（2027-01-01）
-
-**Done：** 範圍與裁決已拆成三張派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-seg2a-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-seg2b-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-seg2c-lead.md`。

@@ -81,7 +81,3 @@
 **相鄰工作：** D-439 第 2 段的第 4 個 commit 也會改 `supervise`，後合者解衝突並重跑 `d257_`、`d439_`。
 
 ## Reply
-
-### lead 稽核（2027-01-01）
-
-**Done：** 已派 swe-ommd，派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-257-swe-20262802.md`（worktree `D-257-swe-20262802`，領先 main 2 個 commit）。

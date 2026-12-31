@@ -78,7 +78,3 @@ run https://github.com/wusung/oh-my-moda/actions/runs/53015216155 。`agent --li
 - 原因：`--dangerously-skip-permissions` 只在 `cli/src/args.rs:284` 解析，沒有任何地方讀取，所以對照組實際是 Manual 模式。部署版 `ommd`＋本機 stub 重現：該旗標下 `touch ran` 被拒（per-call approval required），`--permission-mode bypassPermissions` 下會執行。
 - 修正：`450ceb6cb`，測試改用 `--permission-mode bypassPermissions`，斷言不變。
 - **另一個產品缺口（不在本單，未改）**：`--dangerously-skip-permissions` 沒有作用，與 Claude Code 不一致（方向是拒絕，不是放行）。`d114_dialog.rs` 用到這個旗標，但只驗信任對話框。需要的話請另開單。
-
-### lead 稽核（2027-01-01）
-
-未結。PR #1163 已開但有衝突，須併 main。`--dangerously-skip-permissions` 無作用一事請 pm 登錄缺陷（與 Claude Code 不一致）。

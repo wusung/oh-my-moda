@@ -27,9 +27,3 @@
 1. **等 D-419 合入後才派**：它大改 `mcp/src/child_registry.rs` 與非 Unix 的 stub。
 2. 搬到新 crate 的 `pub(crate)` 項目要改為跨 crate 可見，只開放實際用到的。
 3. `oh-my-moda/Cargo.toml` 的 members 加入新 crate。
-
-## Reply
-
-### lead 稽核（2027-01-01）
-
-未派。等 D-419 合入。

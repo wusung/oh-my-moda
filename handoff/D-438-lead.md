@@ -56,7 +56,3 @@
 **未跑項目：** 無（導單列出的全部測試均已跑完且通過）。
 
 請 lead 審查；審完後請執行放行腳本 `bash /tmp/lead-pr3/restart.sh d438`（D-411 合入後再併 main 開 PR），我不合併、不移除 worktree。
-
-### lead 稽核（2027-01-01）
-
-未結。`D-438-swe-20262792` 領先 main 5 個 commit，無 PR，`/tmp/lead-pr3/` 尚無 d438 放行腳本。下一步（lead）：審查；通過後建放行腳本，D-411 合入後併 main 開 PR。
