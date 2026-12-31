@@ -55,6 +55,22 @@ fn policies_and_the_disabled_list_stop_plugin_servers() {
     }
 }
 
+/// T7：允許清單寫完整名稱時，另一個外掛的同鍵伺服器不載入；對照是沒有允許清單時兩個都載入。
+#[test]
+fn the_allowlist_tells_plugins_apart() {
+    for (managed, expected) in [(json!({"allowedMcpServers": [{"serverName": "plugin:demo:s"}]}), [1, 0]), (json!({}), [1, 1])] {
+        let sb = Sandbox::new();
+        let [mine, theirs] = ["m", "t"].map(|d| Server::new(&sb, d));
+        let dirs = [("demo", mine.entry()), ("other", theirs.entry())].map(|(name, entry)| {
+            plugin(&sb, name, name, json!({}), &[(".mcp.json", json!({"s": entry}))]).display().to_string()
+        });
+        install(&sb, &dirs);
+        write_file(&sb.path("managed.json"), &managed.to_string());
+        let out = run(&sb, &[], Vec::new(), |_| {});
+        assert_eq!([mine.pids().len(), theirs.pids().len()], expected, "{managed}：{}", out.stderr);
+    }
+}
+
 /// T7：allow／deny 規則以完整名稱比對；deny 只是不列工具。
 #[test]
 fn permission_rules_use_the_full_tool_name() {
