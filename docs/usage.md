@@ -6,15 +6,6 @@
 
 `ommd --version` 顯示目前使用的版本。v0.11.0 起的格式是 `0.11.0-rc.1 (oh my jet)`，v0.10.0 以前（含）是 `oh-my-moda-cli 0.10.0`；解析版本的腳本請一併修改（REBRAND-oh-my-jet-1）。`-v` 與 `-V` 是 `--version` 的短旗標。
 
-### 前向子代理指令
-
-`ommd forward-subagent --subagent-type <類型> --prompt <文字>` 把一段提示交給指定類型的子代理執行，輸出 JSON 結果。`--task-id <ID>` 為選填的追蹤用任務 ID。沒有 `/forward-subagent` 斜線指令。
-
-使用範例：
-```bash
-ommd forward-subagent --subagent-type explorer --prompt "列出設定檔讀取順序"
-```
-
 ### 權限提示與自動允許清單
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
@@ -123,7 +114,7 @@ Edit file
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
   - `● Bash(ls -l)` 表示即將執行 Bash 工具，參數為 `ls -l`。
   - `⎿ file.txt` 表示工具執行結果的摘要。
-- 在 `--permission-prompts auto` 模式下，系統會自動允許符合 `--allowed-tools` 且不符合 `--disallowed-tools` 的工具，減少彈出提示頻率。
+- `--permission-prompts auto`（已淘汰）會自動核准原本需要詢問的呼叫，不限於 `--allowed-tools` 清單；deny 規則仍生效，少數一律詢問的操作仍會詢問。請改用 `--permission-mode bypassPermissions`。
 
 這些功能使得在自動化環境中可以更安全地限制 ommd 能使用的工具，同時在互動模式下提供清晰的操作預覽。
 
@@ -133,7 +124,7 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 
 - **啟動歡迎畫面**：啟動 ommd 互動模式時，會顯示歡迎訊息框架，包含當前工作目錄和模型資訊。
 - **對話區佈局**：使用固定底部區時，助手的文字以 `● ` 開頭；其他情況使用「assistant」標記，前後各有一個空行。
-- **底部列佈局**：互動畫面底部會顯示狀態列，包含權限模式、操作說明以及當前 agent 數量。固定底部區的用法見「固定底部輸入區（SA-210）」。
+- **底部列佈局**：互動畫面底部會顯示狀態列，包含權限模式與操作說明；v0.11.0 起只有存在執行中的 agent 時才顯示數量。固定底部區的用法見「固定底部輸入區（SA-210）」。
 
 這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
 
@@ -445,7 +436,7 @@ ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔�
 
 - `--settings <file-or-json>`：載入設定檔或 JSON 字串。若為檔案路徑，必須是有效的 JSON；若為 JSON 字串，必須以 `{` 開頭。
 - `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
-- 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
+- 同時指定 --settings 和 --setting-sources 時，系統會合併設定；`--settings` 高於 user／project／local，低於 managed。
 
 v0.11.0 起，`--settings` 無法使用時直接結束，不會略過設定照常執行（D-268）。**行為變更：**
 
@@ -588,7 +579,7 @@ ommd --from-pr https://github.com/foo/bar/pull/123 -p "同一會話"
 
 ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
 
-（對應 SA-061）
+（對應 SA-061、SA-081）
 
 ### 計畫模式（SA-203）
 
@@ -671,17 +662,11 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 
 
 
-### plugin init 指令 (SA-063)
-
-- 預設安裝目錄變更為 `~/.claude/skills/`，使得 `ommd plugin init <name>` 會直接將插件安裝到該目錄。
-- 當初始化失敗時，指令將以結束代碼 1 退出，方便腳本偵測錯誤。
-
-
 ### plugin 指令族（SA-083）
 
 ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
-- `ommd plugin init <name> [--directory <dir>] [--description <文字>] [--author <名稱>] [--force]`：在 `~/.claude/skills/<name>/` 建立新外掛，下一個會話自動載入。指定 `--directory` 時建立在 `<dir>/<name>/`。`ommd plugin new` 是同一個命令。以下為 v0.11.0 起的行為（D-267）：
+- `ommd plugin init <name> [--directory <dir>] [--description <文字>] [--author <名稱>] [--force]`：在 `~/.claude/skills/<name>/` 建立新外掛，下一個會話自動載入（SA-063）。指定 `--directory` 時建立在 `<dir>/<name>/`。`ommd plugin new` 是同一個命令。以下為 v0.11.0 起的行為（D-267）：
   - 檔案：建立 `.claude-plugin/plugin.json` 與 `SKILL.md`，結構與 Claude Code 相同。
   - 作者：名稱取 `--author`，沒有指定時取 git 的 `user.name`；email 取 git 的 `user.email`。git 設定以目前目錄為準。沒有名稱（包括 `--author ""`）時，清單不寫 `author`。輸出會顯示實際寫入的作者。
   - 名稱：只能用英數字、`-`、`_`、`.`，最長 64 個字元，不能以 `.` 開頭或含 `..`。不符合時結束碼為 1，不建立任何檔案。
@@ -703,7 +688,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
     - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
     - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
-- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop`、`Interrupt` 的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
+- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，「支援的 hook 事件」所列事件的 hook 都會執行，觸發時機見該節；工具事件的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
   - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
   - 尚未支援的 `if` 欄位會被忽略（載入時警告，hook 照常執行）：帶 `if` 條件的 hook 會對所有符合 matcher 的呼叫執行，條件不生效。請勿依賴 `if` 限縮 hook 的範圍。
   - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
@@ -931,7 +916,7 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 `--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
 
-- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`interrupt`、`mcp`、`settings`。
+- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。常用類別有 `startup`、`hooks`、`interrupt`、`mcp`、`settings`、`api`、`imports`、`rules`、`network`、`model`、`mentions`、`skills`、`shell`、`memory_limit`、`code-review`。
 - 只看指定類別：`--debug=hooks,mcp`。排除指定類別：`--debug='!hooks,!mcp'`。同時混用包含與排除時，會顯示警告並列出全部類別。
 - `--debug-file <路徑>`：除錯訊息改為附加寫入檔案、不寫 stderr，並自動啟用除錯模式；上層目錄會自動建立。檔案無法開啟時以 exit 1 結束。auto mode 分類器的除錯紀錄也會寫入同一檔案。
 - `/debug`（互動模式）或 `ommd -p "/debug"`：顯示目前是否啟用、過濾條件與輸出位置，不送出模型請求。
@@ -987,7 +972,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 ### 固定底部輸入區（SA-210）
 
-適用於 v0.10.0-rc.3 起的 v0.10.0 系列；v0.8.0-rc.19、v0.9.0-rc.8 及更早版本不含此功能。
+適用於 v0.10.0-rc.3 起（含之後版本；下圖為 v0.10.x 畫面，v0.11.0 起模式列只在有執行中的 agent 時顯示數量，其他畫面改變見本節末）；v0.8.0-rc.19、v0.9.0-rc.8 及更早版本不含此功能。
 
 互動模式的輸入區固定在畫面底部，對話與工具輸出只在上方捲動，捲出的內容可用終端的捲動功能回看。由上到下是進度列、分隔線、輸入列、分隔線、狀態列、模式列：
 
@@ -1007,7 +992,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 - **未支援的按鍵（v0.12.0 起）**：自己打的 Tab 不會成為文字；方向鍵與 Esc 會被完整讀取並丟棄，不會在輸入列留下 `[A` 之類的字元。貼上內容中的 Tab 保留。
 - **極小終端（v0.12.0 起）**：放不下底部輸入區時（小於 20 欄或 10 列、讀不到大小、`TERM` 未設或為 `dumb`），輸入維持整行方式，不逐鍵顯示。終端放大到放得下時恢復底部區，已輸入的內容不遺失。
   - **已知限制（v0.12.0 起，不修）：** 整行輸入模式下貼上時，終端會回顯原文，不顯示 `[Pasted text #N …]` 佔位符；送給模型的內容仍是完整正確的文字（REQ-285 FR-285-01 的例外）。
-- **權限詢問**：出現 y/n 詢問時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter；v0.11.0 起按 Esc 也可以（D-218）。
+- **權限詢問**：出現核准詢問（v0.12.0 起為選單；更早版本與逐行模式為 y/n）時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter；v0.11.0 起按 Esc 也可以（D-218）。
 - **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
 
 Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區。
@@ -1083,7 +1068,7 @@ v0.11.0 起的其他畫面規則：
 - **送出**：回合結束後，連續的訊息合成一個回合送出，每則仍是獨立的文字區塊。`/` 命令依順序單獨執行，前後的訊息分成不同回合。沒按 Enter 的草稿留在輸入列。
 - **取回**：游標在輸入列第一列時按 ↑，排隊的訊息與 `/` 命令會全部回到輸入列，每則一行，排在草稿前面。修改後按 Enter 成為一則訊息。
 - **中斷**：按 Esc 或 Ctrl+C 中斷目前回合後，立即送出排隊的訊息；草稿保留。
-- **權限詢問**：排隊的訊息不會被當成 y/n 的答案，詢問結束後仍在佇列。
+- **權限詢問**：排隊的訊息不會被當成核准詢問的回答，詢問結束後仍在佇列。
 - **貼上**：按 Enter 才排入。長內容在排隊區顯示為 `[Pasted text #N +5 lines]`（v0.12.0 起含編號），送出時為完整內容。終端不支援 bracketed paste 時，一次貼上的多行會立即合成一則排入，最後一行沒按 Enter 的字也會併入。
 - **上限**：排隊內容合計 64 KB。超過時不排入，顯示 `Message queue is full; your message is still in the input box.`，內容留在輸入列。
 - **空間不足**：放不下的較早訊息以 `… +N more queued` 表示，仍會送出。
@@ -1134,7 +1119,7 @@ v0.11.0 起的其他畫面規則：
 - `mcp add-from-claude-desktop [-s <scope>]`：從 Claude Desktop 匯入伺服器（僅 Mac 與 WSL，scope 預設 `local`）。
 - `mcp logout <name>`：清除該伺服器儲存的 OAuth 憑證。
 
-（對應 SA-066）
+（對應 SA-066、SA-086）
 
 ### MCP 伺服器錯誤訊息：Server message 列（SA-131 / REQ-122）
 
@@ -1160,24 +1145,15 @@ $ ommd mcp get deny
 
 （對應 SA-131）
 
-### .mcp.json 的 approved 旗標不再自動核准（D-086）
-
-clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": true` 不會再被當成核准，不會自動載入或執行其 stdio 指令（安全對齊 Claude Code）：
-
-- 啟動時只看 `McpjsonChoices`（disabled > enableAll / enabled），不讀 `.mcp.json` 的 `approved`／`rejected`；舊旗標一律視為未核准、會重新詢問。
-- 互動回答的存放位置與可以核准的來源，見下方「專案 .mcp.json 伺服器的核准（D-137）」一節。
-- `ommd mcp list`／`mcp get` 對自帶核准的條目不再跑健康檢查；`-p` 行為不變，未核准不載入、不詢問，stderr 印一行提示。
-- `ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄，`.mcp.json` 本身不會被改。
-
-（對應 D-086）
-
 ### 專案 .mcp.json 伺服器的核准（D-137）
 
 專案的 `.mcp.json` 會指定要執行的命令，因此每個伺服器都要由你核准才會載入。v0.9.0-rc.8、v0.10.0-rc.3 起，專案內的設定檔只能拒絕、不能核准，clone 來的專案無法自行核准自己的伺服器。
 
-- **互動模式**：啟動時逐一詢問。回答 `y`／`a`（使用）或其他輸入（不使用）會記在 `~/.ommd.json`，只對該目錄有效。
+- **互動模式**：啟動時（stdin 為終端機）逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`，直接按 Enter 視為不使用。回答會記在 `~/.ommd.json`，只對該目錄有效。`[a]` 只核准這次詢問的伺服器，之後 `.mcp.json` 新增的伺服器仍會再詢問；要全部自動核准，請設 `enableAllProjectMcpServers: true`。
 - **`-p` 與 CI**：不詢問。未核准的伺服器不載入，stderr 印一行提示。請先在互動模式核准，或在下表的位置核准。
-- **`ommd mcp list`／`ommd mcp get`**：未核准的伺服器顯示 `⏸ Pending approval`，不執行其命令。
+- **`ommd mcp list`／`ommd mcp get`**：不詢問、不提示。未核准的伺服器顯示 `⏸ Pending approval`，不執行其命令，也不跑健康檢查。
+- **判定順序**：`disabledMcpjsonServers` 列出者不載入；其次 `enableAllProjectMcpServers: true` 或列在 `enabledMcpjsonServers` 者載入；最後依先前在互動模式的選擇。
+- `.mcp.json` 裡的 `approved`／`rejected`（例如 `"approved": true`）一律不採用，視為未核准並重新詢問（D-086）。
 
 | 設定鍵 | 作用 | 可放的位置 |
 |---|---|---|
@@ -1189,11 +1165,15 @@ clone 不受信任的 repo 執行 ommd 時，`.mcp.json` 裡的 `"approved": tru
 
 **行為變更：** 先前記在 `.claude/settings.local.json` 的核准不再採用，升級後會重新詢問一次。只用 `-p` 或 CI 的專案，升級後須先依上述方式核准，否則伺服器不會載入。
 
-`ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄。
+```json
+{ "enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["legacy"] }
+```
+
+`ommd mcp reset-project-choices` 清除目前專案的核准與拒絕紀錄，下次啟動時重新詢問；`.mcp.json` 本身不會被改。
 
 核准機制只涵蓋 `.mcp.json`。專案的 hooks、`statusLine` 與 `allow` 規則由資料夾信任控管，見「資料夾信任（D-114）」。互動模式先詢問資料夾信任，再詢問 `.mcp.json` 的伺服器；信任資料夾不等於核准其中的伺服器。
 
-（對應 D-137）
+（對應 D-137、D-086、D-052）
 
 ### MCP 伺服器的類型：`type`、`command` 與 `url`（D-207）
 
@@ -1345,7 +1325,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 - 清單中有 `serverUrl` 項目時，遠端伺服器必須符合其中一項，只有名稱相符不算；`serverCommand` 對 stdio 伺服器也一樣。清單中沒有該類項目時才比對 `serverName`。
 - 名稱可由使用者自行取，不能當作安全控制。要確實限制時，請用 `serverUrl` 與 `serverCommand`。
 - `serverUrl` 會區分結尾的 `/` 與查詢字串：`https://a.test/mcp` 不允許 `https://a.test/mcp/`，也不允許 `https://a.test/mcp?x=1`。規則以 `*` 結尾涵蓋到，或沒寫路徑時，兩者都允許。
-- 先檢查 `deniedMcpServers`，再檢查 `allowedMcpServers`，兩者都通過才會啟動。`.mcp.json`、`--mcp-config` 與外掛提供的伺服器也受限制。
+- 先檢查 `deniedMcpServers`，再檢查 `allowedMcpServers`，兩者都通過才會啟動。`.mcp.json` 與 `--mcp-config` 的伺服器也受限制（外掛附的 MCP 伺服器目前不會載入）。
 - 各層設定檔的清單會合併。managed 設定 `allowManagedMcpServersOnly: true` 時，只採用 managed 的清單。尚未信任的資料夾，其專案設定中的清單不採用。
 - `ommd mcp add`、`ommd mcp add-json` 新增不符合清單的伺服器時會報錯，結束碼 1，不寫入設定檔。
 - 項目格式錯誤時，ommd 啟動即報錯並結束（結束碼 1），訊息指出檔案與第幾項。
@@ -1573,31 +1553,27 @@ ommd --agents ./agents.json -p "用 doc-reader 代理摘要 docs/ 的內容"   #
 
 - `--agents` 接受 JSON 物件，鍵為代理名稱、值為定義（與 Claude Code 相同格式）；值不以 `{` 開頭且不可解析為 JSON 時視為檔案路徑（相對路徑以目前目錄解析，錯誤訊息印絕對路徑）。
 - 檔案路徑僅在 `-p` 時接受；互動模式下給檔案路徑會 exit 1，印 `--agents takes a JSON object, or a file path only with --print (-p)...`。
-- `--agents-file` 是 ommd 專屬的非 CC 選項，已棄用：使用時 stderr 印一次 deprecation，下一個 minor 版本移除。
+- `--agents-file` 是 ommd 專屬的非 CC 選項，不帶值，搭配 `--agents <path>`，已棄用：使用時 stderr 印一次 deprecation，下一個 minor 版本移除（SA-215）。
 - 必填欄位：`description`（字串）與 `prompt`（字串，可為空）。其餘欄位依 CC frontmatter 列表（`tools`、`disallowedTools`、`model`、`permissionMode`、`mcpServers`、`hooks`、`maxTurns`、`autoCompactWindow`、`skills`、`initialPrompt`、`memory`、`effort`、`background`、`omitClaudeMd`、`isolation`），型別不符為錯誤。不認得的欄位（`color`、`experimental` 等）靜默忽略。
 - 代理名不得以 `-` 開頭。
 - `--agents` 的定義只存在於本次會話，不寫檔；同名時 `--agents` 優先覆蓋內建代理。
 - 驗證錯誤時 exit 1，stderr 第一行 `Error: Invalid --agents configuration:`，之後每個問題一行 `<名>.<欄位>: Invalid input: expected <型別>, received <型別>`；超過 20 行時印前 20 行並加 `…and N more`。JSON 解析失敗時第二行以 `invalid JSON:` 開頭。
 - `-p` 的 stream-json `system/init` 會以 `agents` 欄位列出所有已登記代理名稱（內建＋自訂）。
 - 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，代理照常登記；下一個 minor 版本移除（改為 exit 1）。
-- 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
-- 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
-- 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
-- 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
 
 #### 用 `tools` 限制子代理可用的工具
 
 v0.11.0 起，子代理只能使用其類型 `tools` 清單內的工具，自訂類型與內建類型（例如唯讀的 `explorer`）都適用。更早的版本可以填寫，但不會生效。
 
 ```bash
-ommd --agents '[{"name":"doc-reader","description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。","tools":["Read","Grep"]}]' \
+ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。","tools":["Read","Grep"]}}' \
   -p "用 doc-reader 代理摘要 docs/ 的內容"
 ```
 
 - 未設定 `tools` 或填空清單 `[]`，代表可用全部工具。
 - 名稱不分大小寫，ommd 名稱與 Claude Code 名稱都可以，例如 `read` 與 `Read`、`EnterWorktreeTool` 與 `EnterWorktree`。
 - 清單只能縮小範圍：主會話以 settings 的 `tools` 或 `permissions.deny`（含 `--disallowed-tools`）排除的工具，列在清單裡也不會提供。
-- 不認得的名稱會略過，並在 stderr 印一次警告。清單裡沒有任何可用的名稱時，子代理沒有工具可用，不會退回全部工具。
+- 不認得的名稱會略過，並在 stderr 印一次警告。清單裡沒有任何可用的名稱時不會退回全部工具；v0.12.0 起 Agent 呼叫回工具錯誤 `would be spawned with zero tools`，不送子代理請求（更早版本：子代理沒有工具可用）。
 - 模型呼叫清單外的工具時不會執行，子代理會收到錯誤結果並繼續回合。
 - 主會話的工具不受影響。
 - `Bash` 也能寫檔；`fs` 會換成 Read、Write、Glob（D-182）。唯讀的類型除了不列 `Edit`、`Write`，也不要列這兩個名稱。
@@ -1854,11 +1830,11 @@ ommd --config ./config.yaml -p "hello"
 v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新（D-123）：
 
 - `ommd update`：顯示目前版本與 GitHub Releases 下載網址，不連線、不更新，結束碼 1。
-- 設定 `OMMD_UPDATE_ENDPOINT` 指向你信任的發佈端時，才會查詢並更新：有新版就下載、驗證 SHA-256、替換執行檔並保留 `.prev` 備份；失敗時保留現行安裝，結束碼 1。查詢逾時為 10 秒；下載不限總時間，連線逾時 10 秒，連續 30 秒沒有收到資料即中止。
+- 設定 `OMMD_UPDATE_ENDPOINT` 指向你信任的發佈端時，才會查詢並更新：有新版就下載（下載時顯示進度）、驗證 SHA-256、替換執行檔並保留 `.prev` 備份；失敗時保留現行安裝，結束碼 1。查詢逾時為 10 秒；下載不限總時間，連線逾時 10 秒，連續 30 秒沒有收到資料即中止。
 - 以套件管理器安裝時，只顯示該套件管理器的更新指令。
 - `ommd upgrade`：`update` 的別名，行為相同。
 
-（對應 SA-092 / D-123 / REQ-072 / AC-072-01～AC-072-05）
+（對應 SA-092 / SA-105 / D-123 / REQ-072 / AC-072-01～AC-072-05）
 
 ### 組織限制可用的 ommd 版本（SA-403）
 
@@ -1893,7 +1869,7 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 }
 ```
 
-- `claudeMd`：只從 managed 來源讀取，作為 managed 記憶項目，排在使用者與專案 CLAUDE.md 之前。其他設定層的 `claudeMd` 不生效，也不警告。文字中的 `@路徑` 不展開，原文送出。
+- `claudeMd`：只從 managed 來源讀取，作為 managed 記憶項目，排在使用者與專案 AGENTS.md 之前。其他設定層的 `claudeMd` 不生效，也不警告。文字中的 `@路徑` 不展開，原文送出。
 - `companyAnnouncements`：字串陣列，合併所有設定檔的項目（managed 在前，其餘依設定檔的優先順序），去掉重複、空白與非字串項目。每次啟動互動模式顯示一則，前面加上 `Announcement: `：第一次固定顯示第一則，之後每次隨機挑選，可能重複。是否為第一次以 `~/.config/ommd/announcements-shown` 是否存在判斷，刪除該檔就會重新從第一則開始。
 - `--safe-mode`：不載入 `claudeMd`；`companyAnnouncements` 只讀 managed。
 - `--bare`：不載入 `claudeMd`；公告照常顯示。
@@ -2188,17 +2164,6 @@ ommd auth logout                                    # 清除
 
 （對應 SA-090 / REQ-079 / AC-079-01～04）
 
-### ommd agent-prompt --json 旗標（SA-250 / REQ-239）
-
-`ommd agent-prompt` 新增 `--json` 旗標，以 JSON 列出所有已註冊代理類型及其 system prompt（對應 REQ-239，FR-239-02 / AC-239-02）。
-
-- `ommd agent-prompt --json </dev/null`：`agent` / `prompt` 位置參數在 `--json` 時非必填，以 JSON 列出所有內建代理類型。
-- v0.10.0-rc.1 起（D-085），「你是子代理」的說明只在代理以子代理身分執行時才加到 system prompt；主代理的 system prompt 不再帶有這段說明，`--json` 列出的 `prompt` 欄位也不含這段文字。
-- `--json` 與 `agent`/`prompt` 互斥：指定 `--json` 時不要求 `agent`/`prompt`；未指定 `--json` 時維持既存必填行為。
-- `run()` 在 `--json` 時於 model 呼叫前呼叫 `run_agent_prompt_json()`，經 `list_agent_types()` 列出所有已註冊代理類型，輸出後即早返回，不發起 model 呼叫。
-
-（對應 SA-250 / D-085 / REQ-239 / AC-239-02）
-
 ### ommd auth 子命令（SA-221 / SA-064 / REQ-221）
 
 > **v0.8.0 候選版的 `ommd auth login` 會顯示登入成功，但之後的請求不會使用該憑證，也沒有 `/login`、`/logout`。** 請改用環境變數 `OMMD_API_KEY` 設定金鑰。v0.9.0 起可用（SA-221）。
@@ -2453,7 +2418,7 @@ ommd doctor
 - 狀態詞為 `OK`／`disabled`／`not fetched`／`not configured`／`failed (…)`。ommd 沒有的機制（Config install method、Last update attempt、Managed settings (remote)）會照實顯示 `not configured — …` 等狀態。
 - 結尾：沒有問題時為 `No installation issues found.`，有問題時為 `N installation issue(s) found.`，再接一行提示：改過設定或環境後重新執行 `ommd doctor`。
 
-（對應 SA-065）
+（對應 SA-065、SA-085）
 
 ### --max-tokens 旗標（對應 SA-073）
 
@@ -2549,27 +2514,11 @@ ommd -p "..." --json-schema "$(cat schema.json)"
 
 （對應 SA-078）
 
-### --fork-session 分叉會話（對應 SA-081）
-
-`--fork-session` 搭配 `--resume` 或 `--continue` 使用，在恢復會話的同時建立新的 session ID，原會話維持不變，新會話完整繼承對話歷史。
-
-（對應 SA-081）
-
-### 背景工作階段指令（對應 SA-082）
+### 背景工作階段指令遷移（對應 SA-104）
 
 > **警告：v0.8.0 候選版不要使用背景工作階段（`--bg`／`--background`）。** `ommd stop` 會顯示已停止，但行程仍在執行並繼續呼叫模型；之後執行 `ommd rm` 就無法再用 ommd 管理它，只能自行結束該行程。`logs`、`attach` 也沒有作用。v0.9.0 起可用（SA-082、SA-104）。
 
-`ommd agents` 背景工作階段指令族（attach/logs/stop/rm/respawn 等），搭配 `--bg` 旗標，在背景管理會話生命週期。
-
-（對應 SA-082）
-
-`ommd background agents|attach|logs|stop|kill|rm <id>` 與 `ommd background respawn [id] [--all]` 的行為與同名頂層命令相同。
-
-### 背景工作階段指令遷移（對應 SA-104）
-
-> **警告：v0.8.0 候選版不要使用背景工作階段**，原因見上方「背景工作階段指令（對應 SA-082）」。v0.9.0 起可用。
-
-`ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。
+`ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。`ommd background agents|attach|logs|stop|kill|rm <id>` 與 `ommd background respawn [id] [--all]` 的行為與同名頂層命令相同。
 
 `--bg`（或 `--background`）會在背景啟動真正的 ommd 程序執行該次對話，終端機立即返回：
 
@@ -2635,18 +2584,6 @@ ommd --background -p "整理 CHANGELOG"
 `ommd auth` 提供登入、登出與狀態三個子命令，支援 `--email`、`--sso`、`--console`、`--json`、`--text` 等選項，管理認證來源與憑證。
 
 （對應 SA-084）
-
-### doctor 子命令（對應 SA-085）
-
-`ommd doctor` 輸出安裝健康診斷報告，檢查環境、依賴與設定狀態，協助快速定位安裝問題。
-
-（對應 SA-085）
-
-### mcp add/add-json 子命令（對應 SA-086）
-
-`ommd mcp add <name> <command> [args...]` 註冊新 MCP 伺服器；`mcp add-json <name> <json|->` 以 JSON 定義註冊單一伺服器，複用同一認證解析邏輯。
-
-（對應 SA-086）
 
 ### auto-mode 子命令群組（SA-087 / SA-067）
 
@@ -2822,13 +2759,7 @@ v0.11.0 起：
 - 根目錄無法寫入，或路徑中有符號連結、屬於其他使用者的目錄時，ommd 印一次警告並停用 scratchpad，會話照常進行。
 - 以不同 HOME 或 `OMMD_SESSIONS_DIR` 執行、又共用同一個暫存根目錄時，請各自設定 `OMMD_TMPDIR`，避免過期的 scratchpad 被另一邊清除。
 
-（對應 SA-197）
-
-### 大段貼上折疊（對應 SA-201）
-
-`paste collapsing` 對超過 800 字元或 3 行的大段貼上內容自動折疊，避免畫面被過長貼上佔據，可展開查看完整內容。
-
-（對應 SA-201）
+（對應 SA-197、SA-214）
 
 ### --project 選項（對應 SA-211）
 
@@ -2956,20 +2887,6 @@ v0.11.0 起，worktree 的位置以解析符號連結後的實際路徑判斷（
 
 （對應 SA-213、D-228、D-235）
 
-### 會話暫存目錄（對應 SA-214）
-
-> **安全提醒：使用受影響的舊版時，請先停用會話暫存目錄**，做法見「session scratchpad 目錄（對應 SA-197）」的安全提醒（D-164）。
-
-會話暫存目錄（scratchpad directory）供每個 session 專屬使用，儲存臨時資料，session 結束後依清理週期處理。
-
-（對應 SA-214）
-
-### --agents-file 選項（對應 SA-215）
-
-`--agents-file <path>` 載入代理檔案，註冊自定義代理類型與其 system prompt，擴充 ommd 的代理能力。
-
-（對應 SA-215）
-
 ### --include-partial-messages 串流事件輸出（對應 SA-216 / REQ-214）
 
 `--include-partial-messages` 讓 `--output-format stream-json` 的輸出多出原始串流事件（`"type": "stream_event"`），可看到模型回應過程中的部分訊息與工具呼叫中間狀態，方便除錯或接監控工具。對標 Claude Code 同名旗標。
@@ -2995,8 +2912,11 @@ ommd -p "說明這個專案" --output-format stream-json --include-partial-messa
 
 `ommd agent-prompt <代理> <提示詞>` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。另接受選填的 `--task-id <ID>`（追蹤用）與 `--metadata <JSON>`，預設不帶。
 
+- `ommd agent-prompt --json </dev/null`：`agent`／`prompt` 位置參數在 `--json` 時非必填，且與 `--json` 互斥；未指定 `--json` 時兩者維持必填。此用法不呼叫模型。
+- v0.10.0-rc.1 起（D-085），「你是子代理」的說明只在代理以子代理身分執行時才加到 system prompt；主代理的 system prompt 不再帶有這段說明，`--json` 列出的 `prompt` 欄位也不含這段文字。
+
 ```bash
-ommd --agents '[{"name":"sec-auditor","description":"安全審查","prompt":"You audit security."}]' \
+ommd --agents '{"sec-auditor":{"description":"安全審查","prompt":"You audit security."}}' \
   agent-prompt audit "檢查這段程式碼是否有漏洞"
 ```
 
@@ -3012,13 +2932,7 @@ ommd --agents '[{"name":"sec-auditor","description":"安全審查","prompt":"You
 | 沒有符合的代理（含 `--agents` 載入失敗） | 不送出請求，結束碼 1，stderr 為 `agent not found` 並列出已註冊的代理 |
 | 代理或提示詞是空字串或只有空白 | 視為缺少參數，不送出請求，結束碼 2 |
 
-（對應 SA-217）
-
-### system prompt 環境資訊注入（對應 SA-238）
-
-system prompt 環境資訊注入將執行環境的相關資訊注入 system prompt，讓模型能根據當前環境做出更適切的回應。
-
-（對應 SA-238）
+（對應 SA-217、SA-250 / D-085 / REQ-239 / AC-239-02）
 
 ### 工具使用政策（對應 SA-242）
 
@@ -3044,6 +2958,8 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 
 `forward subagent text` 讓子代理的文字輸出能正確轉發至父代理，`--forward-subagent-text` 旗標控制此行為，支援流式 JSON 輸出。
 
+> v0.8.0 候選版不會轉發子代理內文，v0.9.0 起可用（SA-091）。
+
 - `--forward-subagent-text` 只能與 `--print` 加 `--output-format stream-json` 併用；缺任一項會印 `Error: --forward-subagent-text requires --print and --output-format=stream-json` 並以 exit 2 結束。
 - 開啟後，子代理（Agent 工具）產生的文字會以 `assistant` 事件輸出，事件**頂層**帶 `parent_tool_use_id`（呼叫該子代理的 tool_use id），方便區分主代理與子代理的輸出。未加旗標時不轉發。
 
@@ -3051,10 +2967,10 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 ommd -p --output-format stream-json --forward-subagent-text "用 Agent 工具查一下 README"
 ```
 
-`ommd forward-subagent` 子命令直接把一段 prompt 交給指定子代理，模型解析與 `-p` 相同（`--model`、settings、環境變數）：
+`ommd forward-subagent` 子命令直接把一段 prompt 交給指定子代理，輸出 JSON 結果，模型解析與 `-p` 相同（`--model`、settings、環境變數）。`--task-id <ID>` 為選填的追蹤用任務 ID；沒有 `/forward-subagent` 斜線指令：
 
 ```bash
-ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
+ommd forward-subagent --subagent-type explorer --prompt "列出 src 目錄" \
   --metadata '{"forward_to":"file","file_path":"/tmp/out.txt"}' \
   --parent-tool-use-id toolu_parent
 ```
@@ -3063,14 +2979,6 @@ ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
 - `--parent-tool-use-id` 與 `--forward-subagent-text` 併用時寫入事件的 `parent_tool_use_id`，未給則為 null。
 
 （對應 SA-039）
-
-### --forward-subagent-text 旗標（對應 SA-091）
-
-> v0.8.0 候選版不會轉發子代理內文，v0.9.0 起可用（SA-091）。
-
-`--forward-subagent-text` 旗標啟用 stream-json 模式下的子代理文字轉發，將子代理輸出以結構化 JSON 形式回傳至父代理，適合程式化處理子代理回應。
-
-（對應 SA-091）
 
 ### replay user messages（對應 SA-049）
 
@@ -3289,7 +3197,7 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
   - Breakdown 的總量含快取讀寫；各資源的 token 是估算值，share 最多 100%。
 - **已知限制（v0.11.x，v0.12.0 起修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
 - Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
-- `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：設定組織的單價，用於 `/usage`、狀態列、`-p` 的 `total_cost_usd` 與 `--max-budget-usd`。寫法見下方「`modelPricing` 的寫法」。
+- `modelPricing`（只讀 managed settings：`/etc/oh-my-moda/managed-settings.json`；該檔不存在時才讀 `$OMMD_MANAGED_SETTINGS_FILE`）：設定組織的單價，用於 `/usage`、狀態列、`-p` 的 `total_cost_usd` 與 `--max-budget-usd`。寫法見下方「`modelPricing` 的寫法」。
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
 - Breakdown：`--detail` 顯示；`--window d|w`（或 `24h|7d`）切換視窗並隱含 `--detail`。資料來源為 session 目錄內修改時間落在視窗內的 `*.messages.jsonl`。
 
@@ -3523,7 +3431,7 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 >
 > v0.10.0 與更早的版本用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
-`ommd hooks` 列出支援的 hook 事件與其語義：`Interrupt`、`PostToolUse`、`PostToolUseFailure`、`PreToolUse`、`Stop`。其他事件的 hook 不會執行，見「支援的 hook 事件」。
+`ommd hooks` 列出支援的 hook 事件與其語義（v0.12.0 起共 10 個）。其他事件的 hook 不會執行，見「支援的 hook 事件」。
 
 **Interrupt hook** 在執行中的 turn 被中斷時執行，每次中斷一次。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 hook；hook 的輸出與結束碼不影響結果。互動模式、`/goal` 迴圈與 `-p` 都適用。turn 正常完成時執行的是 `Stop` hook，不是 `Interrupt`；被中斷的 turn 不執行 `Stop` hook。
 
@@ -4085,6 +3993,8 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
 | `SessionStart` | 600 秒 | 顯示逾時，會話照常開始；`onFailure` 沒有作用 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
+| `UserPromptSubmit` | 30 秒 | 顯示失敗，訊息照常送出；設 `"onFailure": "block"` 時擋下 |
+| `PermissionRequest` | 600 秒 | 照常詢問使用者，`-p` 照常拒絕；設 `"onFailure": "block"` 時拒絕 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
 - `timeout` 必須是大於 0 的數字，可用小數（例：`0.5`）。其他值（0、負數、字串等）會被忽略並改用預設值，啟動時印一行 `warning`；其餘設定不受影響。
@@ -4148,7 +4058,7 @@ warning: /home/me/.claude/settings.json: hooks.PreToolUse: "prompt" hooks are no
 
 ### HTTP hook（`type: "http"`，對應 SA-341 / REQ-305）
 
-v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策。適用所有支援的事件：
+v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務回傳決策。適用 `SessionStart` 以外的支援事件（`SessionStart` 只支援 `command`）：
 
 ```json
 {
@@ -4186,7 +4096,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 - `timeout`：秒，涵蓋名稱解析到讀完回應的總時間；預設值同 command hook。
 - 同一事件中，所有欄位都相同的 HTTP hook 只送一次。command hook 重複時仍會各執行一次。
 
-憑證變數**一律不展開**，即使列在 `allowedEnvVars`，並警告變數名稱：`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS` 與它們的舊名（`ANTHROPIC_*`、`OMD_*`）。服務需要驗證時，請使用專用的權杖。
+憑證變數**一律不展開**，即使列在 `allowedEnvVars`，並警告變數名稱：`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS` 與它們的舊名（`ANTHROPIC_*`、`OMD_*`），以及 `MCP_CLIENT_SECRET`、`CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` 與自訂供應商設定列出的金鑰變數。服務需要驗證時，請使用專用的權杖。
 
 **限制可以連線的網址。** 兩個設定可放在任何設定檔，各檔的清單會合併：
 
@@ -4205,7 +4115,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 
 **不能連線的位址：** 連結本機（`169.254.0.0/16`、`fe80::/10`）、雲端 metadata 與保留位址一律擋下，包含由主機名稱解析出來的位址。本機（`127.0.0.1`、`::1`）與私有網段可以連線。
 
-**使用 proxy 時：** 依 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` 決定，`https` 網址沒有 `HTTPS_PROXY` 時使用 `HTTP_PROXY`。`localhost` 與本機位址一律直接連線。proxy 拒絕或連不上時視為 hook 失敗，不會改為直接連線。
+**使用 proxy 時：** 依 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` 決定，`http` 網址只看 `HTTP_PROXY`，`https` 網址沒有 `HTTPS_PROXY` 時使用 `HTTP_PROXY`。`localhost` 與本機位址一律直接連線。這套規則與模型端點不同（見「企業網路：代理與自訂 CA」）：HTTP hook 不看 `ALL_PROXY`。proxy 拒絕或連不上時視為 hook 失敗，不會改為直接連線。
 
 > **經 proxy 時，ommd 無法檢查主機名稱的實際位址。** 名稱由 proxy 解析，可能指向內部或 metadata 位址。請以 `allowedHttpHookUrls` 限制主機，並在 proxy 設定存取規則。
 
@@ -4429,9 +4339,7 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 - Bash 命令的路徑檢查不完整，寫入其他 worktree 不一定會被擋（D-275，目標 v0.12.0 修正）。請不要把這項隔離當成安全邊界；需要隔離時，請改用容器或獨立的 clone。
 - v0.11.0 起，`.worktreeinclude` 不影響這項隔離（D-171）。
 
-已知限制（v0.10.0 以前（含））：`.worktreeinclude` 的內容可放寬 worktree 的寫入隔離，Write、Edit 可能寫入同一 repo 的其他 worktree。在不信任的 repo 使用 worktree 前，請先檢查這個檔案（D-171）。
-
-已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd 寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起，這個檔案不再影響寫入權限（D-171）。
+已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd（含 Write、Edit）寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起，這個檔案不再影響寫入權限（D-171）。
 
 已知限制（v0.10.0 以前（含））：使用 `EnterWorktree` 時，repo 內的狀態可能使這項隔離失效。請不要把 worktree 隔離當成安全邊界，做法見「worktree 存取隔離工具」一節（D-235，v0.11.0 起修正）。
 
@@ -4544,7 +4452,7 @@ CLAUDE_CODE_MAX_RETRIES=1 ommd -p "健康檢查"   # 端點有問題時盡快失
 
 ### 長回應一律以串流接收（D-049）
 
-修正前，`-p` 文字模式與 `ommd auto-mode critique` 等以非串流方式呼叫模型。回應生成超過讀取逾時（預設 120 秒）時，在等待回應開頭時就被切斷，stdout 沒有任何輸出（例：`-p --max-tokens 16000`）。修正後對齊 Claude Code，所有模型呼叫一律以串流接收：
+修正前，`-p` 文字模式與 `ommd auto-mode critique` 等以非串流方式呼叫模型。回應生成超過讀取逾時（預設 120 秒）時，在等待回應開頭時就被切斷，stdout 沒有任何輸出（例：`-p --max-tokens 16000`）。修正後 `-p` 與互動模式的模型呼叫以串流接收；`ommd agent-prompt` 等走 moda `/chat/completions` 的指令仍非串流（見上節）：
 
 - 讀取逾時只看兩個串流事件之間的間隔，生成總時長不受限。只要模型持續輸出，長回應可以完整收到。
 - 事件間隔超過讀取逾時才以 `read timeout` 結束，可用 `OMMD_MODEL_READ_TIMEOUT_SECS` 放寬。
@@ -4608,7 +4516,7 @@ ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者�
 
 - `AGENTS.local.md` 放個人、不進版控的指令。
 - 某層存在但讀不到（例如該路徑是目錄、無權限）時，stderr 印 `ommd: warning: cannot read AGENTS.md layer '<層>' at <路徑>: <錯誤>`，其餘層照常載入；警告不含檔案內容。
-- 不再讀取 CLAUDE.md／CLAUDE.local.md。
+- 上列五層不讀 CLAUDE.md／CLAUDE.local.md。例外：`--add-dir` 目錄的指示檔（見下文），以及 `@` 引用檔案時附上的子目錄 `CLAUDE.md`。
 
 #### 用 `@路徑` 匯入其他檔案（v0.12.0 起，尚未出版；SA-349）
 
@@ -4703,7 +4611,7 @@ API 一律回傳 JSON 錯誤格式。
 `ommd insights` 產生會話使用模式報告（沒有 `/insights` 斜線指令），依賴 REQ-010 session-resume（會話歷史）、REQ-011 config-layers、REQ-081 usage、REQ-002 permission-mode；本機分析、≤200 會話、自包含 HTML 報告。
 
 - 每次執行 `ommd insights` 都在 `~/.claude/usage-data/` 寫一份帶時間戳的 `report-*.html`，並更新 `report.html` 為最新內容；連續執行兩次會留下兩份副本。
-- 舊副本依 settings 頂層 `cleanupPeriodDays`（預設 30 天）清理，與會話保留期共用同一設定；值無法判定或為 0 時不清理。
+- 舊副本依 settings 頂層 `cleanupPeriodDays`（預設 30 天）清理，與會話保留期共用同一設定；值無法判定時不清理；`0` 不是合法值（最小 1）。
 
 ```bash
 ommd insights
@@ -4721,22 +4629,6 @@ ls ~/.claude/usage-data/report-*.html
 - 舊版格式或損壞的快取檔不會報錯，下一次執行時自動以新格式覆寫。
 
 （對應 D-043）
-
-### Cloud 功能（SA-103）
-
-`ommd --cloud <SESSION>` 建立或附加雲端會話；用法、URL 格式與錯誤碼見前方「--cloud <SESSION>」段落。
-
-（對應 SA-103）
-
-### update/upgrade 子命令（SA-105）
-
-> **警告：下列版本不要執行 `ommd update` 或 `ommd upgrade`，請改到 [GitHub Releases](https://github.com/wusung/oh-my-moda/releases) 下載新版。** 更新主機不存在，若被他人取得可能散布惡意檔案（D-123）。
->
-> 受影響版本：v0.7.0-rc.1～4、v0.8.0-rc.1～16、v0.9.0-rc.1～6、v0.10.0-rc.1～2。
-
-v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，未設定 `OMMD_UPDATE_ENDPOINT` 時，`ommd update`／`ommd upgrade` 只顯示下載說明，結束碼 1；設定後才會下載並顯示進度。詳見前方「ommd update / ommd upgrade 指令（SA-092）」。
-
-（對應 SA-105）
 
 ### accept-program 子命令（SA-117）
 
@@ -4974,7 +4866,7 @@ v0.12.0 起，伺服器推送的事件不再自動顯示在畫面上。開啟開
 
 ### Bash 工具逾時終止整個行程群組（D-051）
 
-Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序與孫程序，不再只殺掉外層 shell，也不再留下孤兒程序繼續執行（例：`sleep`、`npm run dev`、背景啟動的伺服器）。
+v0.12.0 起前景指令逾時改為移入背景（例外見「Bash 逾時移入背景與 `/tasks`」）。在不移入的情況，以及 v0.11.x 以前逾時時，ommd 會終止該指令產生的所有子程序與孫程序，不再只殺掉外層 shell，也不再留下孤兒程序繼續執行（例：`sleep`、`npm run dev`、背景啟動的伺服器）。
 
 - Unix：每個指令在獨立的行程群組執行。逾時時先送 `SIGTERM` 給整個群組，2 秒寬限後仍存活者送 `SIGKILL`。工具呼叫被中斷（例：使用者按 Esc）時直接送 `SIGKILL`。
 - Windows：以 `taskkill /T /F` 終止整棵行程樹。
@@ -5146,28 +5038,7 @@ ommd mcp list
 - `--strict-mcp-config`：只使用 `--mcp-config` 指定的檔案，不載入任何 scope。
 - settings 的 `deniedMcpServers` 對所有 scope 都生效，被擋下的伺服器不會詢問核准。
 
-專案 `.mcp.json`（project scope）的伺服器要先核准才會載入，判定順序：
-
-1. settings 的 `disabledMcpjsonServers` 列出者：不載入。
-2. `enableAllProjectMcpServers: true`，或列在 `enabledMcpjsonServers`：載入。
-3. 依先前在互動模式的選擇。
-
-可以核准的設定檔與選擇的存放位置，見「專案 .mcp.json 伺服器的核准（D-137）」；專案內的設定檔只能拒絕、不能核准。
-
-尚未決定的伺服器：
-
-| 模式 | 行為 |
-|---|---|
-| 互動模式（`ommd`，stdin 為終端機） | 逐一詢問：`[y] 使用此伺服器 / [a] 使用本專案所有 .mcp.json 伺服器 / [N] 不使用`。直接按 Enter 視為不使用 |
-| `-p` | 不詢問、不載入，stderr 印一行提示 |
-| 子命令（例：`ommd mcp list`） | 不詢問、不提示 |
-
-```json
-{ "enabledMcpjsonServers": ["docs"], "disabledMcpjsonServers": ["legacy"] }
-```
-
-- `[a]` 只核准這次詢問的伺服器；之後 `.mcp.json` 新增的伺服器仍會再詢問。要全部自動核准，請設 `enableAllProjectMcpServers: true`。
-- `ommd mcp reset-project-choices` 會清除已存的核准與拒絕選擇，下次啟動時重新詢問。
+專案 `.mcp.json`（project scope）的伺服器要先核准才會載入，見「專案 .mcp.json 伺服器的核准（D-137）」。
 
 （對應 D-052）
 
@@ -6292,7 +6163,7 @@ v0.12.0 起（尚未出版），ommd 執行的命令以名稱執行 `rm` 時，�
 
 每個欄位獨立取得：不在 git 倉庫、沒有 git 或讀不到 cwd 時，只省略該欄位，不影響執行。不需要任何設定。
 
-（對應 SA-249）
+（對應 SA-249、SA-238）
 
 ### 不自動重新格式化既有程式碼（SA-252）
 
@@ -6451,7 +6322,7 @@ session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目
 
 - `--permission-prompts host`（預設）：交給 `--permission-prompt-tool` 指定的 MCP 工具回答；沒有指定時，該次呼叫被拒並回傳「needs approval」給模型。
 - `--permission-prompts none`：沒有人回答，需要核准的呼叫一律自動拒絕，不會詢問 prompt tool；模型收到的 tool_result 說明動作未執行、不要宣稱成功也不要重試。其他判定仍由 `--permission-mode` 決定。
-- 只接受 `host`、`none`；其他值以 exit 1 結束並列出可用值。
+- 可用值為 `host`、`none`（已淘汰的 `user`、`deny`、`auto` 仍接受，見本節末）；其他值以 exit 1 結束並列出可用值。
 - **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`**，命令與寫檔會直接執行。需要 plan 模式時，請移除這個已棄用的旗標；詳見「計畫模式（SA-203）」（D-162）。
 
 `--permission-prompt-tool mcp__<server>__<tool>`：用 `--mcp-config` 載入的 MCP 伺服器上的工具回答權限詢問。ommd 傳入 `{tool_name, input, tool_use_id}`，工具回傳：
@@ -6542,7 +6413,7 @@ ommd --add-dir ../shared-lib /srv/docs --print "比較兩邊的 README"   # 一�
 - v0.11.0 起，附加目錄的符號連結只在啟動時解析一次，之後換掉連結不會改變可寫範圍；`additionalDirectories` 也一樣（D-227）。
 - 目錄不存在或無法讀取時略過，stderr 印一行 `ommd: warning: --add-dir: ignoring '<目錄>': …`，其餘目錄照常生效。
 - 範圍內的檔案仍受權限模式與 deny 規則限制。
-- 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
+- 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時，只有設定 `OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`（或 `CLAUDE_CODE_…`）才載入（另含 `*.local.md` 與規則檔）。
 - 互動模式的 `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
 
 已知限制：
@@ -6554,7 +6425,7 @@ ommd --add-dir ../shared-lib /srv/docs --print "比較兩邊的 README"   # 一�
 
 ### --agent：選擇主會話代理（SA-035 / REQ-035）
 
-`--agent <名稱>` 選擇主會話代理，優先於設定鍵 `agent`。代理定義須先透過 `--agents` 登記（CC record 格式 `{<名>: {...}}`）。代理名不存在時 exit 1，stderr 印 `--agent '<名稱>' not found. Available agents: …`，不送任何模型請求。
+`--agent <名稱>` 選擇主會話代理，優先於設定鍵 `agent`。代理可來自內建類型、`--agents`（CC record 格式 `{<名>: {...}}`）或代理定義檔（`.claude/agents/*.md`，v0.12.0 起）。代理名不存在時 exit 1，stderr 印 `--agent '<名稱>' not found. Available agents: …`，不送任何模型請求。
 
 ```bash
 # 行內 JSON 定義代理，再選用
@@ -6767,8 +6638,8 @@ Bash 的 `Yes, and don't ask again for: …` 只有一條規則時，把游標�
 
 自 v0.12.0 起可用。
 
-- `--agent <名稱>`：以代理定義套用到主會話（`-p` 與互動模式）。代理的 `prompt` 會成為系統提示開頭，`tools` 限制可用工具，`model` 指定模型（`--model` 優先於代理 `model`）。
-- 設定鍵 `agent`：`--agent` 未給時採用；設定層順序為 user → project → local，`--settings`／`OMMD_SETTINGS_FILE` 為最高。`--safe-mode` 不套用設定的代理。
+- `--agent <名稱>`：以代理定義套用到主會話（`-p` 與互動模式）。非內建代理的非空 `prompt` 會取代預設系統提示（內建代理只限制工具），`tools` 限制可用工具，`model` 指定模型（`--model` 優先於代理 `model`）。
+- 設定鍵 `agent`：`--agent` 未給時採用；設定層順序為 user → project → local → `--settings`／`OMMD_SETTINGS_FILE` → managed（最高）。`--safe-mode` 不套用設定的代理。
 - 工具條件同時套用到 MCP 工具：代理 `tools` 未列出的 MCP 工具不會出現在 init 與送往模型的請求中；`disallowedTools` 中的工具一律移除。
 - 代理未指定 `model` 且沒有預設模型時，仍會依代理設定執行；沒有任何模型時，送出訊息會提示設定 `OMMD_MODEL`。
 

@@ -165,7 +165,15 @@ def a6():
     out.append(("6-text", len(fs) == 1 and len(g) == 1 and g[0].rstrip().endswith("tail-words") and "[Pasted text" not in g[0].split("STUB-DONE")[-1] and "paste cache lost" in u.scr(), "刪除 %d 個快取檔後送「佔位符＋文字」→ 模型收到「%s」；通知「%s」" % (len(fs), one(g[0].split("STUB-DONE")[-1] if g else "", 120), one("".join(re.findall(r"ommd: notice: paste cache[^\n]*", u.scr())), 160))))
     a = len(u.raw); u.w("/copy [Pasted text #1 +10 lines]"); u.enter(3); s = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(u.raw[a:]).decode("utf-8", "replace")).replace("\r", ""); m = len(u.got())
     after = s.split("/copy [Pasted text #1 +10 lines]", 1)[-1]
-    out.append(("6-slash", m == n and re.search(r"cancel|取消", s, re.I) and "[Pasted text #1 +10 lines]" in after, "`/` 命令含遺失的佔位符 → 模型請求增加 %d 次；畫面「%s」（規格：取消提交，輸入框保留原文）" % (m - n, one(s, 300)))); u.end()
+    # REQ-201 FR-201-06：`/` 命令 → 取消提交、保留輸入框原文。訊息自 SA-303 起為「命令未執行，原文保留在輸入列」。
+    # 保留與否以行為判定：不打字再按 Enter 仍是同一個命令（再次出現訊息）；對照：Ctrl-U 清掉輸入列後按 Enter 不得再出現。
+    MSG = "命令未執行，原文保留在輸入列"
+    def press(keys=""):
+        if keys: u.w(keys, .6)
+        b = len(u.raw); u.enter(3)
+        return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", bytes(u.raw[b:]).decode("utf-8", "replace")).count(MSG)
+    again = press(); cleared = press("\x15"); m2 = len(u.got())
+    out.append(("6-slash", m == n and m2 == n and MSG in s and "[Pasted text #1 +10 lines]" in after and again >= 1 and cleared == 0, "`/` 命令含遺失的佔位符 → 模型請求增加 %d 次；不打字再按 Enter 訊息 %d 次（須 ≥1）、Ctrl-U 清空後按 Enter 訊息 %d 次（須 0）；畫面「%s」" % (m2 - n, again, cleared, one(s, 300)))); u.end()
     return out
 def a7():
     t = T("a7"); t.w(PS + "ze\u200bro\u200b wid\u200bth" + PE, .8); t.enter(); t.end(); g = t.got()

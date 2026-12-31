@@ -223,7 +223,8 @@ def g_08():
     s.send("SLOW p", wait=1.2)
     tm(s.sock, "set-buffer", "p1\np2\np3\np4\np5"); tm(s.sock, "paste-buffer", "-p", "-t", "s"); time.sleep(1.5)
     print("   DBG08 screen:", [l for l in s.lines() if l.strip()][-10:], flush=True)
-    k, inp, _ = s.box(); not_queued = any("[Pasted text +5 lines]" in x for x in inp) and not any("Queued" in l for l in s.lines())
+    # 佔位符格式 `[Pasted text #N +M lines]`（REQ-201 FR-201-01；本 session 第一次貼上 N=1）
+    k, inp, _ = s.box(); not_queued = any("[Pasted text #1 +5 lines]" in x for x in inp) and not any("Queued" in l for l in s.lines())
     s.send("", enter=True, wait=1.0)
     queued = s.count("Queued") >= 1
     ok_req = wait_for(lambda: len(req_with(tag, lambda r: any("p1\np2\np3\np4\np5" in t for t in r["texts"]))) >= 1, 60)

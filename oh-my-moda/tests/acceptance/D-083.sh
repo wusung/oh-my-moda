@@ -9,6 +9,8 @@ export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不�
 unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 export HOME="$SB/D-083-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-D-083-$$"; mkdir -p "$ROOT" || exit 2
+# 中斷／逾時／提早結束也關掉本次私有 socket 的 tmux server（remain-on-exit 會讓它永久存活）
+trap 'tmux -S "$ROOT/t.sock" kill-server 2>/dev/null' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 cat > "$ROOT/t.py" <<'PY'
 # ---- 共用：127.0.0.1 stub（base URL 路徑 /<tag> 分情境）、非互動執行、tmux 120x40 真 TTY 互動 ----
 import http.server, json, os, re, subprocess, sys, threading, time

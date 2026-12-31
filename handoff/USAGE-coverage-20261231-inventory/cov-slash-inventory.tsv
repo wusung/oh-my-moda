@@ -1,0 +1,52 @@
+名稱	檔案:行號	usage.md 行號或「缺」	備註
+/agent	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:41;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:212	缺（僅 779 的 -p 不可用清單）	見 A-3、C-2
+/agent list	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:452	缺	列出子代理登記
+/agent create <agent_type> [worktree|remote|none]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:469	缺	只建立登記，不執行模型
+/agent terminate <uuid>	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:485	缺	只改狀態
+/agent send <uuid> <message>	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:497	缺	訊息不送任何模型
+/agent types	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:510	缺	列出代理類型
+/agent help	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:452	缺	
+/autocompact [<tokens>|<N>%|0|auto]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:42;oh-my-moda/crates/oh-my-moda-cli/src/commands/autocompact.rs:57	3312	
+/clear [name]（別名 /reset、/new）	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:43;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:59;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:66;oh-my-moda/crates/oh-my-moda-cli/src/interactive/session_switch.rs:65	1710-1723	
+/code-review [level|ultra] [target] [--comment|--fix|--include-nits|--include-pre-existing|--max-findings]（別名 /review）	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:44;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:68;oh-my-moda/crates/oh-my-moda-agent/src/code_review/args.rs:1	4159-4225	
+/compact [指示]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:45;oh-my-moda/crates/oh-my-moda-cli/src/interactive/compact_command.rs:10	3293	v0.12.0 起（rc.3 無）
+/config	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:46;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:215	4134	
+/config sessionRecap [on|off]（別名 session-recap）	oh-my-moda/crates/oh-my-moda-cli/src/commands/recap.rs:107	3399	別名 session-recap 未寫
+/context [all]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:47;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:219	3022-3040	
+/copy [N]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:48;oh-my-moda/crates/oh-my-moda-agent/src/copy_command.rs:1	4138-4155	4143／4152 語意不精確，見 B-5
+/cost [d|w]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:49;oh-my-moda/crates/oh-my-moda-cli/src/commands/usage.rs:122	3186-3220	
+/debug	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:50;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:232	897	
+/exit、/quit（另有 exit、quit）	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:51;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:64;oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs:363	188、1044、5421	
+/goal [<條件>|clear|stop|off|reset|none|cancel]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:52;oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_command.rs:35	2675	
+/help	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:53;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:624	缺（188、774、779、1684 僅提及）	見 A-1、C-3
+/keybindings	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:54;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:220	3121-3137	
+/login [provider]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:55;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/login.rs:27	2242	
+/logout [provider]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:56;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:223	2243	
+/mcp	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:57;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/mcp.rs:12	3261-3263	3263 與實作不符，見 B-4
+/model [<id>|<供應商>/<模型>]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:58;oh-my-moda/crates/oh-my-moda-cli/src/interactive/model_command.rs:15	6528（僅供應商章節）、5123	moda 基本用法缺，779 漏列；見 A-2、A-9
+/output-style [風格]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:60;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:332	4235-4245	
+/permission-mode [mode]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:61;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/permission_mode.rs:23	606、5741	
+/permissions [list]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:62;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:371	5180-5191	
+/permissions add <allow|deny> <rule>	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:383	缺	見 A-7
+/permissions remove <allow|deny> <rule>	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:383	缺	見 A-7
+/permissions help（-h、--help）	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:437	缺	可不補
+/plan	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:63;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:352	589-606	
+/recap	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:65;oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs:368	3395	
+/resume [id|名稱]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:67;oh-my-moda/crates/oh-my-moda-cli/src/interactive/session_switch.rs:192	1716、1725、565	帶參數為 v0.12.0 起
+/run <command>	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:69;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:549	缺（188、779、2064 僅提及）	見 A-4
+/skill <name> [args...]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:70;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:256	缺	見 A-5
+/skill load <name>	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:258	缺	見 A-5
+/skill list	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:256	缺	見 A-5
+/skill available（別名 installed）	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:276	缺	見 A-5
+/skill remove <name>	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:298	缺	見 A-5
+/skill help	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:315	缺	見 A-5
+/skill-doctor	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:71;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:574	缺（188、779 僅提及）	見 A-6、C-4
+/stats [d|w]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:72	3188、3218	
+/status	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:73;oh-my-moda/crates/oh-my-moda-cli/src/interactive/status_view.rs:36	3156	SKIP（SA-116）
+/statusline [描述|delete|clear|remove]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:74;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:600	3053、3103	顯示目前值、描述行為、clear/remove 缺，見 A-10
+/tasks	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:75;oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:237	301-345	
+/teleport [id|名稱]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:76;oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs:436;oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs:462	缺（1724、5997 僅提及）	見 A-8
+/usage [d|w]	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:77;oh-my-moda/crates/oh-my-moda-cli/src/interactive/usage_view.rs:31	3186-3220	見 B-2、B-3、B-6
+/usage-credits	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry.rs:78;oh-my-moda/crates/oh-my-moda-cli/src/interactive/usage_view.rs:32	3188、3203	
+/<技能或自訂命令> [args]（動態；含 外掛:技能）	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/top_level_skill.rs:34	5333 起	
+-p 尚未支援的內建指令與技能名稱（清單）	oh-my-moda/crates/oh-my-moda-agent/src/slash_commands/registry/unsupported.rs:7	780	

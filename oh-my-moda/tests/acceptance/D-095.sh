@@ -22,8 +22,8 @@ for l in sys.stdin:
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
 ''')
 MCP, MCP_ARGS = mcp_call("qa", "ping")     # v0.11.0 起是 mcp__qa__ping，之前是通用的 mcp 工具（SA-305）
-ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
-def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", "2")     # 數字 2 = No（不送 Enter；選 No 會中斷回合）
+ASK = r"1\. Yes\b(?:(?!1\. Yes\b)[\s\S]){0,400}?\d\. No\b"    # SA-355：核准選單；項數依工具而異（REQ-316 FR-316-08）
+def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", re.findall(r"(\d)\. No\b", c.screen())[-1])     # No 的編號從畫面取（不送 Enter；選 No 會中斷回合）
 def pick_yes(c): c.tm("send-keys", "-t", c.tag, "Enter")      # Enter = 游標所在的 Yes（游標預設在第 1 項）
 UUID = "00000000-0000-4000-8000-000000000000"
 MAN = ("--permission-mode", "default")

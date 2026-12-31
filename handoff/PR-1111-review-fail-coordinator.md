@@ -30,3 +30,5 @@
 > - reference/guards.md 的 unexecuted-cmd-guard 列可順帶註明支援 ommd 會話格式。
 
 ## Reply
+
+**coordinator（2027-01-01）：** 已修正並重推 `8719c73e30b3`：text 排在 tool_use 之前、補 allow 案例、id 改讀 `.id`、`guards.md` 註明 ommd 格式。修正前重現 block、修正後放行；`hooks-test.sh` 792／0。

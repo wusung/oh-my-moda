@@ -4,6 +4,11 @@
 # 範圍外（不在本腳本）：M5（D-203）、M6（既有測試，不屬黑箱）、args 警告（D-209 已移除，改由 D-209 驗收）。
 # docs/usage.md 列出支援的事件：原始碼／文件條件，見驗收檔，本腳本 SKIP。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/D-201-home"; mkdir -p "$HOME/cases"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -81,6 +86,7 @@ start_stub() {
   local c=$1 mode=$2
   rm -f "$c/ready" "$c/tool-ran"
   "$PY" "$STUB" "$c/ready" "$c/tool-ran" "$mode" >"$c/stub.log" 2>&1 &
+  QA_PIDS+=($!)
   SPID=$!
   for _ in $(seq 200); do [ -s "$c/ready" ] && break; sleep 0.05; done
 }
