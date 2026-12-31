@@ -9,7 +9,7 @@ use crate::*;
 use oh_my_moda_config::settings::Settings;
 
 /// 設定方式提示（`-p` 與互動共用）。
-const HINT: &str = "Set a model with OMMD_MODEL, settings model.name, or --model.";
+const HINT: &str = "Set a model with OMMD_MODEL, settings \"model\": \"<模型名稱>\", or --model.";
 
 /// 組出「未設定模型」訊息：列出端點 `/v1/models` 回報的模型（註明不保證每個都可用）（套用 availableModels／deniedModels 過濾），
 /// 或在 `/v1/models` 失敗／逾時時說明無法取得清單與原因。訊息不含憑證。

@@ -95,6 +95,73 @@ fn mcp_get_and_remove_are_routed() {
     );
 }
 
+/// D-087：`-s user` 與 `--scope user` 對 `mcp add`／`add-json`／`remove`／
+/// `add-from-claude-desktop` 解析出相同的 scope（CLI 解析等價）。
+#[test]
+fn mcp_scope_short_and_long_are_equivalent() {
+    let short = |args: &[&str]| Args::parse_from(args).command;
+
+    let eq_add = |a: &[&str], b: &[&str]| {
+        if let (
+            Some(Commands::Mcp(McpCommands::Add { scope: s1, .. })),
+            Some(Commands::Mcp(McpCommands::Add { scope: s2, .. })),
+        ) = (short(a), short(b))
+        {
+            assert_eq!(s1, s2, "add -s/--scope 不一致");
+        } else {
+            panic!("add route mismatch: {:?} vs {:?}", short(a), short(b));
+        }
+    };
+    eq_add(
+        &["ommd", "mcp", "add", "n", "c", "-s", "user"],
+        &["ommd", "mcp", "add", "n", "c", "--scope", "user"],
+    );
+
+    let eq_add_json = |a: &[&str], b: &[&str]| {
+        if let (
+            Some(Commands::Mcp(McpCommands::AddJson { scope: s1, .. })),
+            Some(Commands::Mcp(McpCommands::AddJson { scope: s2, .. })),
+        ) = (short(a), short(b))
+        {
+            assert_eq!(s1, s2, "add-json -s/--scope 不一致");
+        } else {
+            panic!("add-json route mismatch: {:?} vs {:?}", short(a), short(b));
+        }
+    };
+    eq_add_json(
+        &["ommd", "mcp", "add-json", "n", "{}", "-s", "user"],
+        &["ommd", "mcp", "add-json", "n", "{}", "--scope", "user"],
+    );
+
+    let eq_remove = |a: &[&str], b: &[&str]| {
+        if let (
+            Some(Commands::Mcp(McpCommands::Remove { scope: s1, .. })),
+            Some(Commands::Mcp(McpCommands::Remove { scope: s2, .. })),
+        ) = (short(a), short(b))
+        {
+            assert_eq!(s1, s2, "remove -s/--scope 不一致");
+        } else {
+            panic!("remove route mismatch: {:?} vs {:?}", short(a), short(b));
+        }
+    };
+    eq_remove(
+        &["ommd", "mcp", "remove", "n", "-s", "user"],
+        &["ommd", "mcp", "remove", "n", "--scope", "user"],
+    );
+
+    if let (
+        Some(Commands::Mcp(McpCommands::AddFromClaudeDesktop { scope: s1 })),
+        Some(Commands::Mcp(McpCommands::AddFromClaudeDesktop { scope: s2 })),
+    ) = (
+        short(&["ommd", "mcp", "add-from-claude-desktop", "-s", "user"]),
+        short(&["ommd", "mcp", "add-from-claude-desktop", "--scope", "user"]),
+    ) {
+        assert_eq!(s1, s2, "add-from-claude-desktop -s/--scope 不一致");
+    } else {
+        panic!("add-from-claude-desktop route mismatch");
+    }
+}
+
 #[test]
 fn bare_prompt_still_works() {
     // 單一 argv token 視為一個 prompt 值（不拆分空格）。

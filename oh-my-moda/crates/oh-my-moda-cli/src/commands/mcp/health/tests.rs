@@ -166,3 +166,29 @@ async fn check_does_not_mutate_config() {
     let _ = check(&cfg).await;
     assert_eq!(cfg, before, "健檢不得異動 McpServerConfig");
 }
+
+/// D-087：ws 傳輸連不上時為不可達，原因寫明是 WebSocket 連線失敗。
+#[tokio::test]
+async fn ws_transport_health_reports_a_failed_connection() {
+    let cfg = McpServerConfig {
+        transport: "ws".to_string(),
+        url: Some("ws://127.0.0.1:1/mcp".to_string()),
+        command: None,
+        args: Vec::new(),
+        env: BTreeMap::new(),
+        headers: BTreeMap::new(),
+        scope: Some("local".to_string()),
+        client_id: None,
+        callback_port: None,
+        approved: true,
+        rejected: false,
+        from_old_file: false,
+        timeout: None,
+    };
+    match super::check("ws1", &cfg, "test").await {
+        HealthStatus::Unreachable(reason) => {
+            assert!(reason.contains("WebSocket connection failed"), "實際：{reason}");
+        }
+        other => panic!("期待 Unreachable，實際：{other:?}"),
+    }
+}

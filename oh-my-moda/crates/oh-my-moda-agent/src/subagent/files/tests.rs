@@ -203,16 +203,24 @@ fn parse_keeps_unresolvable_tool_names_for_call_time_refusal() {
 
 #[test]
 fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
-    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\nhooks: hello\nmcpServers:\n  - x\nskills: [s1]\n---\nx";
+    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\nhooks: hello\nskills: [s1]\n---\nx";
     let (agent, warnings) = parse_ok(text);
     assert_eq!(agent.name, "w", "hooks 非物件也不影響載入（1a 忽略）");
     assert_eq!(warnings.len(), 1, "每檔一則：{warnings:?}");
     let w = &warnings[0];
     assert!(w.contains("/t/a.md"));
     assert!(w.contains("hooks（不會執行）"), "{w}");
-    assert!(w.contains("mcpServers（不會執行）"), "{w}");
     assert!(!w.contains("permissionMode"), "已支援的欄位不列入：{w}");
     assert!(!w.contains("skills"), "已支援的欄位不列入：{w}");
+}
+
+#[test]
+fn mcp_servers_are_read_from_the_file() {
+    let (agent, warnings) = parse_ok("---\nname: w\ndescription: d\nmcpServers:\n  - main\n  - fs:\n      command: npx\n  - 42\n---\nx");
+    assert_eq!(agent.mcp.refs, ["main"]);
+    assert_eq!(agent.mcp.inline.servers["fs"].entry().command.as_deref(), Some("npx"));
+    assert!(!agent.mcp.from_flag);
+    assert!(warnings.len() == 1 && warnings[0].contains("/t/a.md"), "{warnings:?}");
 }
 
 #[test]
@@ -558,6 +566,31 @@ fn only_exactly_trusted_projects_may_relax_the_mode() {
     for mode in [Manual, Plan, DontAsk] {
         assert_eq!(run(Layer::Project, mode, TrustLevel::Untrusted), (Some(mode), None));
     }
+}
+
+/// 專案層的內嵌伺服器只在資料夾本身受信任時保留；引用不受影響。
+#[test]
+fn only_exactly_trusted_projects_keep_inline_servers() {
+    let run = |layer: Layer, level: TrustLevel| {
+        let (agent, _) = parse_ok("---\nname: a\ndescription: d\nmcpServers: [main, {fs: {command: npx}}]\n---\nx");
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer, path, folder, agent };
+        let warning = restrict_mcp(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        assert_eq!(winner.agent.mcp.refs, ["main"]);
+        (winner.agent.mcp.inline.servers.contains_key("fs"), warning)
+    };
+    for level in [TrustLevel::Untrusted, TrustLevel::Parent] {
+        let (kept, warning) = run(Layer::Project, level);
+        let warning = warning.unwrap();
+        assert!(!kept, "{level:?}");
+        assert!(["/p/.claude/agents/a.md", "fs", "trusted-folders"].iter().all(|part| warning.contains(part)), "{warning}");
+        assert_eq!(run(Layer::User, level), (true, None));
+        assert_eq!(run(Layer::Managed, level), (true, None));
+    }
+    assert_eq!(run(Layer::Project, TrustLevel::Exact), (true, None));
 }
 
 #[test]

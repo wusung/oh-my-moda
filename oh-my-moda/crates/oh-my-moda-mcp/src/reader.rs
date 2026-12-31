@@ -52,37 +52,8 @@ pub(crate) async fn run(
         let Ok(frame) = serde_json::from_str::<Value>(line.trim()) else {
             continue; // non-JSON noise on stdout is ignored
         };
-        if let Some(method) = frame.get("method") {
-            match frame.get("id") {
-                Some(req_id) => {
-                    // 伺服器到客戶端的請求（有 id）：回最小回覆。
-                    let reply = server_request_reply(req_id, method);
-                    let _ = write_line(&stdin, &reply).await;
-                }
-                None if method.as_str().is_some_and(|m| m.starts_with("notifications/events/")) => deliver_event(&pending, method, &frame),
-                None => notifications.deliver(method, &frame),
-            }
-            continue;
-        }
-        let Some(id) = frame.get("id").and_then(Value::as_u64) else {
-            continue;
-        };
-        let stream = pending.lock().unwrap().streams.remove(&id);
-        if let Some(tx) = stream {
-            let reply = match frame.get("error") {
-                Some(err) => Err(err.clone()),
-                None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
-            };
-            let _ = tx.try_send(StreamFrame::End(reply)); // 滿了就丟掉：接收端讀完會得到 `None`
-            continue;
-        }
-        // No waiter: stale response to an earlier, timed-out request.
-        if let Some(tx) = pending.lock().unwrap().waiters.remove(&id) {
-            let reply = match frame.get("error") {
-                Some(err) => Err(err.clone()),
-                None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
-            };
-            let _ = tx.send(reply);
+        if let Some(reply) = handle_frame(&frame, &pending, &notifications) {
+            let _ = write_line(&stdin, &reply).await;
         }
     }
     // EOF or read error: fail every waiting request and close every stream.
@@ -106,6 +77,35 @@ fn deliver_event(pending: &std::sync::Mutex<Pending>, method: &Value, frame: &Va
     if tx.try_send(StreamFrame::Notification(method, params)).is_err() {
         pending.streams.remove(&id);
     }
+}
+
+/// 處理一個 JSON-RPC frame（stdio 與 WebSocket 共用）；回傳要寫回連線的回覆，由呼叫者送出。
+/// 伺服器請求回最小回覆；`notifications/events/*` 交給對應的訂閱，其他通知交給 `notifications`；回應交給等待者。
+pub(crate) fn handle_frame(frame: &Value, pending: &std::sync::Mutex<Pending>, notifications: &Notifications) -> Option<Value> {
+    if let Some(method) = frame.get("method") {
+        if let Some(req_id) = frame.get("id") {
+            return Some(server_request_reply(req_id, method));
+        }
+        if method.as_str().is_some_and(|m| m.starts_with("notifications/events/")) {
+            deliver_event(pending, method, frame);
+        } else {
+            notifications.deliver(method, frame);
+        }
+        return None;
+    }
+    let id = frame.get("id").and_then(Value::as_u64)?;
+    let reply = match frame.get("error") {
+        Some(err) => Err(err.clone()),
+        None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
+    };
+    let mut pending = pending.lock().unwrap();
+    if let Some(tx) = pending.streams.remove(&id) {
+        let _ = tx.try_send(StreamFrame::End(reply)); // 滿了就丟掉：接收端讀完會得到 `None`
+    } else if let Some(tx) = pending.waiters.remove(&id) {
+        // No waiter: stale response to an earlier, timed-out request.
+        let _ = tx.send(reply);
+    }
+    None
 }
 
 impl Notifications {

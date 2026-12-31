@@ -98,6 +98,14 @@ impl McpServer {
         self.flag = true;
     }
 
+    /// 代理定義內嵌的伺服器（REQ-332）：代理啟動時要等到它連上或逾時。
+    pub fn inline(name: &str, entry: McpServerEntry, origin: &str) -> Self {
+        let vars = server_vars();
+        let mut s = McpServer::new(name, entry, &vars, origin);
+        s.mark_flag();
+        s
+    }
+
     /// The configuration as written; the only form that may be displayed.
     pub fn entry(&self) -> &McpServerEntry {
         &self.entry

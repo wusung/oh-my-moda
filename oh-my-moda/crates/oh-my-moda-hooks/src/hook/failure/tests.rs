@@ -1,4 +1,4 @@
-use crate::hook::{Hooks, PreToolUseDecision, PreToolUseOutcome, StopInput, StopOutcome};
+use crate::hook::{HookPaths, Hooks, PreToolUseDecision, PreToolUseOutcome, StopInput, StopOutcome};
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, HookOnFailure, HookTimeout, Settings};
 use serde_json::json;
 use std::time::Duration;
@@ -14,7 +14,7 @@ fn hooks(event: &str, hooks: Vec<HookCommand>) -> Hooks {
 }
 
 async fn run(list: Vec<HookCommand>) -> PreToolUseOutcome {
-    hooks("PreToolUse", list).run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await
+    hooks("PreToolUse", list).run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await
 }
 
 fn reason(outcome: &PreToolUseOutcome) -> &str {
@@ -92,5 +92,5 @@ async fn stop_failure_is_allowed_even_with_block() {
     let mut slow = hook("sleep 5", HookOnFailure::Block);
     slow.timeout = HookTimeout::After(Duration::from_millis(100));
     let hooks = hooks("Stop", vec![hook("exit 1", HookOnFailure::Block), slow]);
-    assert_eq!(hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await, StopOutcome::default());
+    assert_eq!(hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await, StopOutcome::default());
 }
