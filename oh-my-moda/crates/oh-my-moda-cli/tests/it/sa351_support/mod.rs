@@ -43,7 +43,7 @@ pub fn mcp_servers(servers: &[(&str, Value)]) -> Value {
 /// The instructions part of `system`, up to the environment block.
 pub fn section(system: &str) -> &str {
     let start = system.find(TITLE).unwrap_or_else(|| panic!("no instructions in: {system}"));
-    let end = system[start..].find("\n\n## Environment (REQ-238)").expect("the environment block follows");
+    let end = system[start..].find("\n\n## Environment").expect("the environment block follows");
     &system[start..start + end]
 }
 

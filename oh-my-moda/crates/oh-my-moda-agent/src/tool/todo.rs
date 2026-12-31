@@ -76,7 +76,7 @@ impl Tool for TodoWrite {
     }
 
     fn description(&self) -> String {
-        "Create, list, mark complete, or remove todo items for the current session (REQ-241).".to_string()
+        "Create, list, mark complete, or remove todo items for the current session. Use it only for complex work with several steps, not for a single step, a simple edit, or a question. Send todo updates in the same response as your next tool calls, and create several items in one response. Always pass operation. For mark_complete and remove, also pass the id returned by create.".to_string()
     }
 
     /// 僅維護會話待辦，無檔案／外部副作用，Manual 模式免逐次權限詢問（D-095，對標 Claude Code TodoWrite）。
@@ -91,20 +91,20 @@ impl Tool for TodoWrite {
                 "operation": {
                     "type": "string",
                     "enum": ["create", "list", "mark_complete", "remove"],
-                    "description": "create：新增待辦；list：列出清單；mark_complete：標記完成；remove：移除"
+                    "description": "The operation to perform. Always required."
                 },
                 "content": {
                     "type": "string",
-                    "description": "operation 為 create 時的待辦內容"
+                    "description": "The todo text. Used by create; for other operations pass an empty string."
                 },
                 "id": {
                     "type": "string",
-                    "description": "operation 為 mark_complete/remove 時的待辦 id"
+                    "description": "The id returned by create. Required for mark_complete and remove."
                 },
                 "status": {
                     "type": "string",
                     "enum": ["pending", "in_progress", "completed"],
-                    "description": "create 時的初始狀態（預設 pending）"
+                    "description": "The initial status for create (default pending)."
                 }
             },
             "required": ["content", "operation"],

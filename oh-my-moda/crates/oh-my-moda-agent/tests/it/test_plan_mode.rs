@@ -23,7 +23,7 @@ async fn test_enter_plan_mode_tool() {
     assert_eq!(tool.name(), "EnterPlanMode");
 
     // Test that the tool has the correct description
-    assert_eq!(tool.description(), "Enter plan mode: allows model to explore and create plans without making changes");
+    assert_eq!(tool.description(), "Enter plan mode: explore and create a plan without making changes. Use it only when the right approach is genuinely unclear. If the approach is clear, start the work. Do not use it for research or for reading code.");
 
     // Test that the input schema is correct (no parameters)
     let schema = tool.input_schema();
@@ -62,7 +62,7 @@ async fn test_exit_plan_mode_tool() {
     assert_eq!(tool.name(), "ExitPlanMode");
 
     // Test that the tool has the correct description
-    assert_eq!(tool.description(), "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode.");
+    assert_eq!(tool.description(), "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode. Submitting the plan already asks the user for approval; do not ask separately.");
 
     // Test that the input schema is correct (requires plan parameter)
     let schema = tool.input_schema();

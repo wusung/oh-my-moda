@@ -207,9 +207,9 @@ impl Tool for BashTool {
     }
 
     fn description(&self) -> String {
-        let base = about::description(shell::current().kind());
+        let base = about::description(shell::current().kind(), self.bare, migrate::background_disabled());
         match self.sandbox_status {
-            SandboxStatus::Unavailable => base.to_string(),
+            SandboxStatus::Unavailable => base,
             SandboxStatus::Available => format!("{} {}", base, about::unsandboxed_available()),
             SandboxStatus::Disabled => format!("{} {}", base, about::unsandboxed_disabled()),
         }

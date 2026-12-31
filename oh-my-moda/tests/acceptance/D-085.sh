@@ -129,7 +129,7 @@ check("1-main-in-sub", all(main_ok(c) for c in SUBS.values()), "會委派子代�
 info("1-sys", "主代理 -p system 開頭：" + P["p"].reqs[0]["system"][:200] if P["p"].reqs else "無請求")
 for t, c in list(SUBS.items()) + [("互動 general-purpose", I)]:
     s = [r for r in c.reqs if is_sub(r)]
-    check("2-" + t.replace(" ", ""), len(s) >= 1 and all("你是子代理" in r["system"] for r in s), "子代理 %s：請求 %d 筆，system 皆含「你是子代理」：%s" % (t, len(s), one(s[0]["system"][s[0]["system"].find("你是子代理"):][:90]) if s else ""), "子代理 %s：請求 %d 筆，後綴缺少；tool_result=%s" % (t, len(s), one([r["results"] for r in c.reqs if r["results"]])))
+    check("2-" + t.replace(" ", ""), len(s) >= 1 and all("You are a subagent" in r["system"] for r in s), "子代理 %s：請求 %d 筆，system 皆含「You are a subagent」：%s" % (t, len(s), one(s[0]["system"][s[0]["system"].find("You are a subagent"):][:90]) if s else ""), "子代理 %s：請求 %d 筆，後綴缺少；tool_result=%s" % (t, len(s), one([r["results"] for r in c.reqs if r["results"]])))
 finish()
 PY
 timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?
