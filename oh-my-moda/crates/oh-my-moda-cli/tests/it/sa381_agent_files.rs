@@ -42,7 +42,7 @@ pub(crate) fn read_request(stream: &mut std::net::TcpStream) -> Option<Value> {
 }
 
 /// 依序回覆 `script`，記錄每個 POST body；GET（`/v1/models`）回 404 且不佔腳本。
-fn start_stub(script: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
+pub(crate) fn start_stub(script: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().unwrap().port();
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -150,7 +150,7 @@ pub(crate) fn tool_names(req: &Value) -> Vec<String> {
 }
 
 /// stream-json 的 `init` 事件中 `agents` 清單（已登記的代理名稱）。
-fn init_agents(stdout: &str) -> Vec<String> {
+pub(crate) fn init_agents(stdout: &str) -> Vec<String> {
     stdout
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
