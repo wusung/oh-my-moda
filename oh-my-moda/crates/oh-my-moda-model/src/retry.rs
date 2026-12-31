@@ -143,8 +143,9 @@ impl Retrier {
                 return Err(give_up(error, budget.used(), None, preserved));
             };
             attempt.on_retry();
-            let delay = self.policy.delay(step.attempt, retry_after, self.timer.jitter());
             let (error_category, error_status) = category(kind, &error);
+            let is_overloaded = error_status == Some(529);
+            let delay = self.policy.delay(step.attempt, retry_after, self.timer.jitter(), is_overloaded);
             let notice = RetryNotice {
                 reason: reason(kind, &error),
                 delay,

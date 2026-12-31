@@ -7,7 +7,13 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-const NO_RETRY: RetryPolicy = RetryPolicy { max_retries: 0, base_delay: Duration::ZERO };
+const NO_RETRY: RetryPolicy = RetryPolicy {
+    max_retries: 0,
+    base_delay: Duration::ZERO,
+    max_delay: Duration::from_secs(32),
+    overloaded_base_delay: Duration::from_millis(500),
+    overloaded_max_delay: Duration::from_secs(32),
+};
 
 const fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
