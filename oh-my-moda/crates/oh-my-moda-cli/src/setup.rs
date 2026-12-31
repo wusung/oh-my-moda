@@ -1,10 +1,12 @@
 use crate::*;
 use crate::args::Args;
 use oh_my_moda_agent::repo_git;
+use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
 use oh_my_moda_config::settings::resolve_provider;
 use oh_my_moda_model::traits::Model;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -113,9 +115,12 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
 /// D-052: outside strict mode, servers from the local／project／user scopes are
 /// merged in (`commands::mcp::session_load`); --mcp-config entries win on name clashes.
+/// D-080: the returned refusals map records configured-but-refused servers and
+/// why (`denied`/`disabled`/`unapproved`), so `check_server` can tell them apart
+/// from truly unconfigured servers.
 /// D-179: a broken settings file may hide deny rules, so the list is then empty
 /// and no `.mcp.json` approval is asked or recorded.
-pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
+pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
     let denied = match oh_my_moda_config::denied_mcp::DeniedMcpServers::load() {
         Ok(denied) => denied,
@@ -125,11 +130,19 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
         }
     };
     let blocked = crate::commands::mcp::broken_settings::blocks_session(args, &denied);
-    let flag = match args.mcp_config.as_deref() {
+    let (flag, mut refusals) = match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
-            Ok(_) if blocked => McpConfig::empty(),
+            Ok(_) if blocked => (McpConfig::empty(), McpRefusals::new()),
             Ok(cfg) => {
-                let cfg = denied.filter_mcp_config(cfg);
+                let mut kept = BTreeMap::new();
+                for (name, server) in cfg.servers {
+                    if denied.hide_and_log(&name, server.expanded()) {
+                        refusals.insert(name, RefusalReason::Denied);
+                    } else {
+                        kept.insert(name, server);
+                    }
+                }
+                let cfg = McpConfig { servers: kept };
                 let names = cfg.server_names().join(", ");
                 if args.strict_mcp_config {
                     eprintln!(
@@ -140,7 +153,7 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
                 } else {
                     eprintln!("[mcp] loaded {} MCP server(s) from --mcp-config: {}", cfg.len(), names);
                 }
-                cfg
+                (cfg, refusals)
             }
             Err(e) => {
                 eprintln!("Error: --mcp-config: {:#}", e);
@@ -151,14 +164,17 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
             if args.strict_mcp_config {
                 eprintln!("[strict-mcp-config] no --mcp-config provided; no MCP servers will be loaded");
             }
-            McpConfig::empty()
+            (McpConfig::empty(), McpRefusals::new())
         }
     };
     if blocked || args.strict_mcp_config {
-        return flag;
+        return (flag, refusals);
     }
-    let scoped = crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
-    crate::commands::mcp::session_load::merge_flag(scoped, flag)
+    let (scoped, scoped_refusals) =
+        crate::commands::mcp::session_load::load_for_session(mcp_pending_policy(args), &denied);
+    refusals.extend(scoped_refusals);
+    let merged = crate::commands::mcp::session_load::merge_flag(scoped, flag);
+    (merged, refusals)
 }
 
 /// D-052: interactive sessions ask about unapproved `.mcp.json` servers; `-p` skips

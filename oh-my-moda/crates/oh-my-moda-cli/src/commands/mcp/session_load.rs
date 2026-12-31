@@ -16,6 +16,7 @@
 //! - D-086：`.mcp.json` 條目上的 `approved`／`rejected` 一律忽略（進版控的檔不得自帶核准）。
 
 use super::config::{load_scope, local_store, scope_location, McpServerConfig, Scope, OLD_FILE_LABEL};
+use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::mcp::{McpConfig, McpServer, McpServerEntry};
 use oh_my_moda_config::mcp_expand::server_vars;
@@ -74,22 +75,23 @@ pub(crate) fn parse_answer(input: &str) -> Answer {
 }
 
 /// session 入口：讀取目前目錄、設定層，未核准者依 `policy` 處理（互動詢問走 stdin）。
-pub(crate) fn load_for_session(policy: PendingPolicy, denied: &DeniedMcpServers) -> McpConfig {
+pub(crate) fn load_for_session(policy: PendingPolicy, denied: &DeniedMcpServers) -> (McpConfig, McpRefusals) {
     let Ok(cwd) = std::env::current_dir() else {
-        return McpConfig::empty();
+        return (McpConfig::empty(), McpRefusals::new());
     };
     let choices = user_choices::load(&cwd);
     load_scoped(&cwd, denied, &choices, policy, &mut approval_prompt::ask)
 }
 
 /// 依 scope 載入並合併（`ask` 回 None＝沒有回答：本次不載入、不寫回）。
+/// 回傳可載入的允許清單，以及已設定但被拒絕載入的伺服器與原因（D-080）。
 pub(crate) fn load_scoped(
     cwd: &Path,
     denied: &DeniedMcpServers,
     choices: &McpjsonChoices,
     policy: PendingPolicy,
     ask: &mut dyn FnMut(&str, &McpServerConfig) -> Option<Answer>,
-) -> McpConfig {
+) -> (McpConfig, McpRefusals) {
     let notice = policy != PendingPolicy::Skip { notice: false };
     let read = |scope: Scope| match load_scope(scope, cwd) {
         Ok(servers) => servers,
@@ -115,7 +117,13 @@ pub(crate) fn load_scoped(
         approval_prompt::show_all(project.iter().filter(|(n, c)| pending(n, c)));
     }
     let state = local_store::state_path();
-    let project = approve_project(&state, cwd, project, choices, policy, ask, considered);
+    // 傳回的 project 已過濾：僅留下核准載入者；被拒絕／停用／未核准者記在 refusals。
+    let (project, mut refusals, skipped) =
+        approve_project(&state, cwd, project, choices, policy, ask, considered, &local);
+    // 非互動跳過的未核准專案伺服器：補記為 Unapproved，並保留既有的 stderr 提示。
+    for name in &skipped {
+        refusals.insert(name.clone(), RefusalReason::Unapproved);
+    }
     let mut servers = BTreeMap::new();
     let scoped = |scope, servers: BTreeMap<_, _>| servers.into_iter().map(move |(name, cfg)| (scope, name, cfg));
     for (scope, name, cfg) in
@@ -126,15 +134,17 @@ pub(crate) fn load_scoped(
         // 政策比對與連線使用同一份展開結果（REQ-299 FR-299-06）。
         let server = McpServer::new(&name, entry, &vars, origin);
         if denied.hide_and_log(&name, server.expanded()) {
-            servers.remove(&name);
-        } else {
-            servers.insert(name, server);
+            // user / local 伺服器被 deniedMcpServers 隱藏（專案伺服器已由 approve_project 記錄）
+            refusals.insert(name.to_string(), RefusalReason::Denied);
+            continue;
         }
+        servers.insert(name, server);
     }
-    McpConfig { servers }
+    (McpConfig { servers }, refusals)
 }
 
-/// 回傳可載入的專案伺服器；`considered` 為 false 者（被 local 覆蓋或被拒絕政策隱藏）不詢問、不回傳。
+/// 回傳可載入的專案伺服器，以及被拒絕載入的專案伺服器與原因（D-080）。
+/// `considered` 為 false 者（被 local 覆蓋或被拒絕政策隱藏）不詢問、不回傳。
 fn approve_project(
     state: &Path,
     cwd: &Path,
@@ -143,18 +153,28 @@ fn approve_project(
     policy: PendingPolicy,
     ask: &mut dyn FnMut(&str, &McpServerConfig) -> Option<Answer>,
     considered: impl Fn(&str, &McpServerConfig) -> bool,
-) -> BTreeMap<String, McpServerConfig> {
+    local: &BTreeMap<String, McpServerConfig>,
+) -> (BTreeMap<String, McpServerConfig>, McpRefusals, Vec<String>) {
     let mut loaded = BTreeMap::new();
     let mut skipped = Vec::new();
+    let mut refusals = McpRefusals::new();
     let (mut enabled, mut disabled) = (Vec::new(), Vec::new());
     let mut approve_all = false;
     for (name, cfg) in &project {
         if !considered(name, cfg) {
+            // `considered` 為 false 時：被 `local` 覆蓋（不記錄，local 版本會載入），
+            // 或被 `deniedMcpServers` 隱藏（記錄 Denied）。
+            if !local.contains_key(name) {
+                refusals.insert(name.clone(), RefusalReason::Denied);
+            }
             continue;
         }
         let load = match project_decision(name, choices) {
             ProjectDecision::Load => true,
-            ProjectDecision::Reject => false,
+            ProjectDecision::Reject => {
+                refusals.insert(name.clone(), RefusalReason::Disabled);
+                false
+            }
             ProjectDecision::Pending => match policy {
                 PendingPolicy::Skip { .. } => {
                     skipped.push(name.clone());
@@ -164,11 +184,20 @@ fn approve_project(
                     let answer = if approve_all { Some(Answer::ApproveAll) } else { ask(name, cfg) };
                     approve_all |= answer == Some(Answer::ApproveAll);
                     match answer {
-                        Some(Answer::Approve | Answer::ApproveAll) => enabled.push(name.clone()),
-                        Some(Answer::Reject) => disabled.push(name.clone()),
-                        None => {}
+                        Some(Answer::Approve | Answer::ApproveAll) => {
+                            enabled.push(name.clone());
+                            true
+                        }
+                        Some(Answer::Reject) => {
+                            refusals.insert(name.clone(), RefusalReason::Disabled);
+                            disabled.push(name.clone());
+                            false
+                        }
+                        None => {
+                            refusals.insert(name.clone(), RefusalReason::Unapproved);
+                            false
+                        }
                     }
-                    matches!(answer, Some(Answer::Approve | Answer::ApproveAll))
                 }
             },
         };
@@ -186,7 +215,7 @@ fn approve_project(
             user_choices::HOW_TO_APPROVE
         );
     }
-    loaded
+    (loaded, refusals, skipped)
 }
 
 pub(crate) fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
