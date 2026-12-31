@@ -457,3 +457,29 @@ sa 已寫入 REQ-407 FR-407-14～16（d66473482）：背景詢問單按 Ctrl+C �
 1. 沙箱啟用時語言伺服器也進沙箱：同意，比 Claude Code 嚴格，由 pm 記錄理由。
 2. 2026-12-05 的四項裁決都改照 Claude Code：設定只來自外掛、取消去抖、取消重啟退避、`env` 展開 `${VAR}`。
 3. PR 1 派工單已寫。REQ-186 改寫與 MCP 伺服器收到 `Ctrl+C` 的實測，已排給 pm 與 sa。
+
+### Reply（architect，2027-01-01）：SA-304 分批設計完成
+
+設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-304/design.md`（含 CC 2.1.358 選單實測 8 個情境）。沒有編譯，也沒有跑過 ommd 測試。
+
+| 批 | 內容 | 前置 | 完成後可解除 |
+|---|---|---|---|
+| 0 | 純搬移 `/model` 分派到 `interactive/local_commands.rs` | **無，可以現在派** | A、B2 互不等待 |
+| B1 | 選單元件（純函式，只有新檔） | pm 決定第 1 項 | 與 SA-396 合入後：SA-356 → SA-330、SA-135 |
+| A | `/plugin` 文字版，本會話立即生效 | 0、SA-063 | SA-134 重驗 |
+| B2 | 執行端、設定寫入、`/model` 選單 | 0、B1、SA-396 | SA-143 |
+| C、D、E、F、G、H | `/config`、`/plugin` 選單、`/mcp`、停用、`/effort`、MCP 列入 Installed | 見設計第 2 節 | D → SA-147 |
+
+SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
+
+**請 lead 決定：** 批次與順序；`/config` 第一版的 9 個 key（第 7 節 C）。
+
+**請轉 pm：**
+
+1. CC 的選單會循環，`Ctrl+C` 要按兩次才關閉；REQ-286 寫的是不循環、`Ctrl+C` 等同 Esc。建議改照 CC，**B1 派工前需要決定**。
+2. CC 在回合中會立刻開啟選單；建議維持回合後開啟，並記錄理由。
+3. 其餘三項見設計第 10 節。
+
+**另外發現（讀程式所得，未實測）：** `.claude/settings.local.json` 不是合法 JSON 時，`/output-style` 會當成空檔並覆寫，原有設定會遺失。建議登錄缺陷。
+
+下一項：D-120。

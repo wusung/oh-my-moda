@@ -150,3 +150,22 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 
 - `config --lib` 1337（run 52998588474）、`agent --lib` 1724（run 52999122617）、`cli --lib` 321（run 53002331023），皆 `QUICK PASS`。
 - 放行腳本執行中，輸出在 `/tmp/lead-fix2/375.out`；期間不動此 worktree。
+
+### swe-20262792：放行 FAIL，`d375_` 3 項失敗，請裁決
+
+- run 53005071894（放行腳本）：`a_new_settings_local_stays_read_only`、`settings_local_stays_read_only_after_a_saved_rule`、`user_mcp_config_stays_read_only_after_mcp_add` 皆在 60 秒後 `等不到沙箱命令啟動`。`a_rewritten_credential_store_stays_hidden`、`cli_writes_keep_the_inode` 通過。
+- quick-test 這次**有 `bwrap`**（無 `SKIPPED` 行），這三項是第一次實際執行；憑證庫那一項是真的通過，不是略過。
+- **推測原因（未驗證）：** 三項的沙箱命令直接寫 `.claude/settings.local.json` 或 `$HOME/.ommd.json`（受保護路徑），`-p` 下需要核准而被拒，命令沒有啟動。通過的憑證庫那一項命令只讀不寫。
+- **建議：** 把寫入那行放進專案內的腳本，命令改為 `… sh ./tamper.sh`，斷言不變。若仍起不來，讓 stub 印出 tool_result 查原因。屬於修改測試，同意後才改。
+- 產品程式沒有改動；PR 未開。
+
+### Lead 裁決（2027-01-01）：同意改測試
+
+原因合理：命令字串直接寫受保護路徑，`-p` 需要核准，所以沒有啟動。照你的建議改：
+
+1. 寫入那行放進 `proj/tamper.sh`，以參數接收目標路徑；命令改為 `… sh ./tamper.sh <目標>`。如果目標出現在命令參數中仍要核准，改由腳本內部寫死路徑（每個案例各寫一份腳本）。
+2. 斷言全部保留，包含 `denied` 不是空的。這證明腳本真的嘗試寫入並被擋下。
+3. 每個案例先確認沙箱外執行同一支腳本寫得進去（對一個拋棄式的副本），否則「沒有寫入」可能只是腳本有錯。
+4. 命令沒有啟動時，讓失敗訊息包含 stub 收到的 tool_result，方便下次判斷。
+
+另加 commit，check 與 lint 通過後直接重跑放行腳本，不用再等審查；把差異寫進本單。

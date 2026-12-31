@@ -22,7 +22,7 @@
 ## 步驟
 
 1. 三個 commit 依規格順序：分析器（未接線）→ 接線 → 端到端測試、使用說明與筆記。每個 commit 完成後通知 lead 審查，等待期間可接著做。
-2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-437:` 開頭。
+2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-437:` 開頭。
 3. 測試一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>` 在 GitHub Actions 執行，項數要大於 0。本機不跑 `cargo test`、`cargo build`。
 4. 測試用隔離的 HOME 與暫存目錄，外部檔案也放在暫存目錄內，不讀取真實家目錄。每個「拒絕」都要斷言外部檔案的內容沒有出現在任何送往模型的請求。
 5. 使用說明標「v0.12.0 起，尚未出版」，並寫明 `-p` 原本可執行的命令會改為拒絕。
@@ -152,3 +152,7 @@
 ### Lead 審查 `392dc3231`（測試，2027-01-01）：通過
 
 六類與對照齊全，接著做修正。
+
+### Lead 審查 `e912fa3e7`（2027-01-01）：通過，接著做 Commit 2（接線）
+
+六類修正與測試對應；不認得的長選項從嚴處理、`awk -E` 之後的引數當資料檔，都正確。Commit 2 照規格與先前裁決：`auto`、`plan` 不交給分類器；沙箱啟用時仍詢問。完成後停下等審查。D-405 的 C1 優先於本項。

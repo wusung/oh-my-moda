@@ -27,7 +27,7 @@ ommd 忽略 hook 的 `if`，所以「只核准 `npm test`」的 hook 會核准�
 
 1. 先寫測試，確認修正前失敗，再改；同一個 commit 可以，但 Reply 要附修正前的失敗輸出。
 2. 用 Edit／Write 修改 `<wt>` 內的檔案；新測試依字母序登記到 `tests/it/main.rs`。
-3. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-hooks -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit，訊息以 `D-405:` 開頭，只加明確檔案。
+3. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-hooks -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit，訊息以 `D-405:` 開頭，只加明確檔案。
 4. `<wt>/docs/usage.md` 第 693 行一帶改成新行為（標「v0.12.0 起，尚未出版」）；做法記在 `<wt>/docs/notes/swe/D-405.md`。
 5. hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d405_`；開 PR 由 lead 的腳本執行。
 
