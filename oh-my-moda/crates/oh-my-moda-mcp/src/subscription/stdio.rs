@@ -37,7 +37,8 @@ pub(crate) async fn stream_loop(
         loop {
             match rx.recv().await {
                 Some(StreamFrame::Notification(method, params)) => {
-                    match state.notification(&method, &params) {
+                    let kind = method.strip_prefix("notifications/events/").unwrap_or(&method);
+                    match state.notification(kind, &params) {
                         Signal::Update(update) => {
                             let is_stopped = matches!(&update, EventUpdate::Stopped(_));
                             if tx.send(update).await.is_err() {
