@@ -60,7 +60,23 @@ M2 - 這是一個 terminal 整合特性，建議在基礎功能穩定後添加
 - AC-054-06（FR-054-10）：隔離 HOME、只設 `OMMD_API_KEY=<假值 MARK-KEY>`，PTY 執行 `ommd -w k --tmux` → 結束碼 1、訊息含 `OMMD_API_KEY` 與 `ommd auth login`、不含 `MARK-KEY`；沒有 worktree k、沒有 tmux 會話。其他四個變數各一次，結果相同。
 - AC-054-07（對照）：同一環境，金鑰改存在憑證庫（`ommd auth login`）或設定檔 `model.api_key`，不設環境變數 → 建立 worktree 與會話；內層送出的模型請求帶該金鑰（假端點核對）。兩者都有時（環境變數＋憑證庫）照常啟動。
 - AC-054-08（FR-054-09）：以記錄參數的 `tmux` 包裝程式執行 AC-054-07 → 所有呼叫的參數不含金鑰值；`tmux show-environment -g` 與會話環境不含金鑰值。
-- **OQ-054-1（待 PM）：** tmux server 已存在時，啟動行程的非機密變數（`OMMD_BASE_URL`、`ANTHROPIC_BASE_URL`、`OMMD_MODEL` 等）也不會進內層。端點只由環境變數指定時，內層會把憑證庫的金鑰送到預設端點。SA 建議：以 `-e` 傳端點與模型變數（URL 帶帳密時改為結束碼 1），不傳任何認證變數。
+- **OQ-054-1（PM 2026-12-31 裁決：採建議，見 FR-054-11）：** tmux server 已存在時，啟動行程的端點與模型變數不會進內層，端點只由環境變數指定時會把憑證庫的金鑰送到預設端點。
+- **FR-054-11 傳遞端點與模型變數（ommd 自訂）：** `tmux new-session` 以 `-e <同名>=<值>` 傳下列變數，值取自啟動行程的環境。只傳這份清單：
+
+  | 類別 | 變數 |
+  |---|---|
+  | 端點 | `OMMD_BASE_URL`、`ANTHROPIC_BASE_URL`、`OMMD_USAGE_ENDPOINT` |
+  | 模型 | `OMMD_MODEL`、`ANTHROPIC_MODEL`、`OMMD_DEFAULT_OPUS_MODEL`、`ANTHROPIC_DEFAULT_OPUS_MODEL`、`OMMD_DEFAULT_SONNET_MODEL`、`ANTHROPIC_DEFAULT_SONNET_MODEL`、`OMMD_DEFAULT_HAIKU_MODEL`、`ANTHROPIC_DEFAULT_HAIKU_MODEL`、`CLAUDE_CODE_AUTO_MODE_MODEL` |
+
+  - 不傳：任何認證變數（金鑰、token、憑證檔路徑與 file descriptor）、自訂標頭（`OMMD_CUSTOM_HEADERS`、`ANTHROPIC_CUSTOM_HEADERS`）、代理變數（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 及小寫）。
+  - 啟動行程沒有設定的清單內變數以空值傳入（空值視同未設定），避免內層沿用 tmux server 上的舊值。
+  - 端點三個變數的值帶帳密（userinfo）或 query 時：結束碼 1，訊息只寫變數名稱，不建立 worktree、不開會話。
+  - 日後新增端點或模型變數時同步加入本清單。
+- AC-054-09（FR-054-11）：先啟動一個帶 `OMMD_BASE_URL=<舊假端點>` 的 tmux server；啟動行程設 `OMMD_BASE_URL=<新假端點>`、`OMMD_MODEL=moda-x`、金鑰存憑證庫 → 模型請求只送到新端點且模型為 `moda-x`。啟動行程不設 `OMMD_BASE_URL` → 不送到舊端點。
+- AC-054-10（FR-054-11）：啟動行程同時設 `OMMD_CUSTOM_HEADERS`、`HTTPS_PROXY` → `tmux` 呼叫的參數不含這兩個名稱。
+- AC-054-11（FR-054-11）：`OMMD_BASE_URL=https://u:MARK-PW@host/`、`https://host/?k=MARK-Q` 各一次 → 結束碼 1、輸出不含 `MARK-PW`／`MARK-Q`、沒有 worktree。對照：`https://host/v1` → 啟動。
+- **OQ-054-2（待 PM）：** `OMMD_SETTINGS_FILE`、`OMMD_MANAGED_SETTINGS_FILE` 只是路徑，但指定的檔可能含端點、模型或金鑰；不傳時內層讀到不同設定。SA 建議比照 FR-054-11 傳遞。
   - **PM 裁決（2026-12-31）：照建議。** 啟動行程有設的端點與模型變數以同名 `-e` 傳入（保持 REQ-184 依端點來源的判斷）；清單由 sa 逐一列明，認證變數、自訂標頭、代理變數不在其中。端點 URL 帶帳密或 query 字串 → 結束碼 1，訊息只寫變數名稱，不建立 worktree。驗收：既有 tmux server、端點只由環境變數指定、金鑰在憑證庫 → 模型請求送到該假端點，預設端點 0 個請求。tmux 版本不支援 `new-session -e` 時結束碼 1 並說明。
 - 兩者都有時的注意：內層使用憑證庫或設定檔的金鑰，可能與外層環境變數指定的帳號不同。`docs/usage.md` 寫明。
 - 2026-12-31：新增 FR-054-09、10、AC-054-06～08、OQ-054-1。
+- 2026-12-31：OQ-054-1 裁決；新增 FR-054-11、AC-054-09～11、OQ-054-2。
