@@ -130,7 +130,7 @@ fn resume_keeps_only_latest() {
     // hook 印出計數：第一次 FIRST，之後 SECOND。
     let hook = json!({"type": "command", "command": format!("c='{}/count'; n=$([[ -f \"$c\" ]] && cat \"$c\" || echo 0); n=$((n+1)); echo \"$n\" > \"$c\"; if [ \"$n\" -eq 1 ]; then echo FIRST; else echo SECOND; fi", root.display())});
     install_session_start(&sb, &[hook], None);
-    let (_stub, port) = Stub::start(vec![]);
+    let (stub, port) = Stub::start(vec![]);
     run(&sb, port, GO); // 第一次：FIRST
     run(&sb, port, &["-c", "-p", "M2"]); // 第二次：SECOND（resume）
     // -c 的請求只含第二次的文字，不含第一次。
