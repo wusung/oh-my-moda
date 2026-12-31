@@ -1,7 +1,7 @@
 //! SA-116 第 2 段：回應進行中立即執行 `/status`，不排隊、不中斷回合。
 #![cfg(target_os = "linux")]
 
-use crate::d214_support::{flat, is_divider, is_mode_row, stub::{Reply, Step, Stub}, Term};
+use crate::d214_support::{flat, idle, is_divider, is_mode_row, stub::{Reply, Step, Stub}, Term};
 use crate::d217_support::Sandbox;
 use crate::d236_live_position::{pieces, text};
 use std::sync::Arc;
@@ -135,4 +135,35 @@ fn status_after_turn() {
 
     let lines = term.screen().all();
     assert_eq!(lines.iter().filter(|l| l.contains("Session kind:")).count(), 2, "應顯示兩次\n{}", lines.join("\n"));
+}
+
+/// 新會話的第一個輸入是 `/goal`：回合進行中與中斷後閒置時各查一次 `/status`，回傳兩列 Session ID。
+fn session_ids_around_first_goal(args: &[&str]) -> Vec<String> {
+    let sb = Sandbox::new();
+    let (stub, port) = Stub::start(vec![Reply::Stream(vec![text(&pieces(0, 6)), Step::Gate])]);
+    let mut term = Term::start(&sb, port, (100, 40), args);
+    term.send("/goal finish it\r");
+    term.wait("第05段", |s| flat(&s.lines()).contains("第05段"));
+    term.send("/status\r");
+    wait_status(&term);
+    term.send("\x1b");
+    term.wait("中斷後回到閒置", |s| flat(&s.all()).contains("Interrupted·") && idle(s));
+    stub.release();
+    term.send("/status\r");
+    term.wait("閒置時的 status 輸出", |s| s.all().iter().filter(|l| l.contains("Connection:")).count() >= 2);
+    term.screen().all().iter().filter(|l| l.contains("Session ID:")).map(|l| l.trim().to_string()).collect()
+}
+
+#[test]
+fn first_goal_turn_reports_the_session_id() {
+    let ids = session_ids_around_first_goal(&[]);
+    assert_eq!(ids.len(), 2, "{ids:?}");
+    assert!(ids[0] == ids[1] && !ids[0].contains("not saved"), "{ids:?}");
+}
+
+/// 對照：不保存會話時兩者都是 `not saved`。
+#[test]
+fn first_goal_turn_without_persistence_is_not_saved() {
+    let ids = session_ids_around_first_goal(&["--no-session-persistence"]);
+    assert_eq!(ids, ["Session ID:    not saved", "Session ID:    not saved"]);
 }

@@ -28,6 +28,8 @@ pub(crate) struct Current {
 impl Current {
     pub(crate) fn at_startup(id: Option<Uuid>, name: Option<String>) -> Self {
         let resumed_name = if name.is_none() { id.as_ref().and_then(stored_name) } else { None };
+        // 第一個輸入就是 `/goal` 時，回合中的 `/status` 與 `ommd stop` 也要有會話 ID。
+        goal_loop::set_session(id);
         Self { id, name, resumed_name }
     }
 
