@@ -3,10 +3,10 @@
 
 #[allow(dead_code)]
 #[path = "d242_key_endpoint/support.rs"]
-mod support;
+pub(crate) mod support;
 
 use serde_json::json;
-use support::{CALL_AGENT, LEGACY_WARNING, O, SUB_PROMPT, Sandbox, Stub, count};
+pub(crate) use support::{CALL_AGENT, LEGACY_WARNING, O, SUB_PROMPT, Sandbox, Stub, count};
 
 const NEW: &str = "OMMD_CUSTOM_HEADERS";
 const OLD: &str = "ANTHROPIC_CUSTOM_HEADERS";
@@ -17,7 +17,7 @@ fn sandbox(variable: &str, lines: &[&str]) -> Sandbox {
 }
 
 /// 請求中 `name` 標頭的所有值。
-fn header(request: &str, name: &str) -> Vec<String> {
+pub(crate) fn header(request: &str, name: &str) -> Vec<String> {
     let head = request.lines().skip(1).take_while(|l| !l.is_empty());
     let pairs = head.filter_map(|l| l.split_once(':'));
     pairs.filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_string()).collect()

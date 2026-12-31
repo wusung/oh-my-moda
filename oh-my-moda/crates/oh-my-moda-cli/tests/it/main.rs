@@ -292,6 +292,7 @@ mod sa013_tool_allowlist;
 mod sa016_debug;
 mod sa017_deny_entrypoints;
 mod sa017_tools;
+mod sa022_betas;
 mod sa030_append_system_prompt;
 mod sa030_system_prompt_replace;
 mod sa027_disable_slash_commands;

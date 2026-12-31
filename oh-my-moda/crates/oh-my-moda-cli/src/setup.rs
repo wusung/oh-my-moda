@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod betas;
 pub(crate) mod config_file; // REQ-022：`--config`
 pub(crate) mod custom_headers;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
