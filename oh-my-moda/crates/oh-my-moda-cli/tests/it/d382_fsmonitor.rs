@@ -55,7 +55,10 @@ fn d382_trusted_worktree_does_not_run_fsmonitor() {
 #[test]
 fn d382_trusted_code_review_does_not_run_fsmonitor() {
     let sb = trusted_repo();
+    // `/code-review` 比較分支與 `main`，改動要在另一個分支上。
+    sb.git("proj", &["checkout", "-q", "-b", "review"]);
     sb.write("proj/a.txt", "D382-REVIEWED\n");
+    sb.git("proj", &["commit", "-qam", "review"]);
     assert_probe_not_run(&sb, &["-p", "/code-review"]);
     assert!(sb.requests().iter().any(|r| r.contains("D382-REVIEWED")), "沒有取得差異");
     assert_probe_works(&sb);
@@ -84,7 +87,8 @@ fn d382_bash_tool_git_still_runs_fsmonitor() {
         sb.trust(&["proj"]);
         sb.clear_marks();
         let prompt = format!("{RUN_BASH}git status --porcelain > ran.txt;");
-        let run = sb.run(&["--allowed-tools", "Bash(git status:*)", "-p", &prompt]);
+        // 重新導向寫檔另需 `acceptEdits`。
+        let run = sb.run(&["--permission-mode", "acceptEdits", "--allowed-tools", "Bash(git status:*)", "-p", &prompt]);
         assert!(sb.path("proj/ran.txt").exists(), "{}{}", run.stdout, run.stderr);
         assert_eq!(sb.marks().iter().any(|m| m == PROBE), configured, "{}{}", run.stdout, run.stderr);
     }
