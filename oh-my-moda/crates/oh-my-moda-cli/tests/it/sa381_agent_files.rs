@@ -106,10 +106,22 @@ pub(crate) struct Run {
 
 /// `ommd -p go --output-format stream-json <args>`；HOME 與 settings 隔離，cwd 為 `work`。
 pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
+    run_env(args, home, work, settings, script, &[])
+}
+
+/// 同上，額外只在子行程設定環境變數（不影響父行程，供深度上限測試使用）。
+pub(crate) fn run_env(
+    args: &[&str],
+    home: &Path,
+    work: &Path,
+    settings: &Value,
+    script: Vec<Value>,
+    extra_env: &[(&str, &str)],
+) -> Run {
     let settings_file = home.join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
     let (port, requests) = start_stub(script);
-    let out = Command::new(BIN)
+    let mut cmd = Command::new(BIN)
         .args(["-p", "go", "--output-format", "stream-json"])
         .args(args)
         .env("HOME", home)
@@ -119,9 +131,11 @@ pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, scr
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env_remove("OMMD_API_KEY")
         .current_dir(work)
-        .stdin(Stdio::null())
-        .output()
-        .expect("spawn ommd -p");
+        .stdin(Stdio::null());
+    for (k, v) in extra_env {
+        cmd = cmd.env(k, v);
+    }
+    let out = cmd.output().expect("spawn ommd -p");
     Run {
         requests: requests.lock().unwrap().clone(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),

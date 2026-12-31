@@ -20,6 +20,7 @@ use uuid::Uuid;
 use anyhow::{Error, Result};
 
 mod child_model;
+mod deep_stack;
 mod depth;
 mod listing;
 mod parent_mode;
@@ -377,11 +378,11 @@ impl Tool for AgentTool {
         if let Err(e) = self.validate_args(&args) {
             return Err(anyhow::anyhow!(e));
         }
-        // D-293：巢狀深度達上限時拒絕 spawn，回工具錯誤（is_error），不建立子代理。
+        // D-293／D-331：巢狀深度達上限時拒絕 spawn，回工具錯誤（is_error），不建立子代理。
         if depth::at_limit() {
             return Err(anyhow::anyhow!(
                 "子代理巢狀深度超過上限（{}），已拒絕 spawn。",
-                depth::MAX_NESTED_DEPTH
+                depth::limit()
             ));
         }
         let prompt = args
@@ -504,6 +505,10 @@ impl AgentTool {
         let mcp = self.parent_mcp.lock().unwrap().clone();
         mcp.iter().for_each(|mcp| mcp.offer_in(&mut exec_agent.tools));
         crate::subagent::tool_filter::apply_with(&mut exec_agent, mcp.as_deref());
+        // D-331：到達巢狀上限時移除子代理的 `Agent` 工具，避免更深巢狀（ommd 無 fork 例外）。
+        if depth::child_at_limit() {
+            exec_agent.tools.remove("Agent");
+        }
         Ok(exec_agent)
     }
 
@@ -555,6 +560,9 @@ impl AgentTool {
             retry_ctx.clone(),
             child,
         )));
+        // D-331：以 DeepStack 包住子代理執行單元，在父代理的執行緒上擴充堆疊，
+        // 避免深層巢狀溢位（upper limit 現在可由使用者調高）。
+        let run = crate::tool::agent::deep_stack::DeepStack::new(run);
         let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
         inline_mcp.finish().await;
         let agent_output = ended?;
