@@ -34,8 +34,12 @@ fn resolve_cloud_or_exit(cloud_arg: &str) -> Uuid {
 }
 
 /// REQ-051 FR-051-02：safe mode 下不讀取 --mcp-config 與各層 `.mcp.json`，回傳空允許清單。
-fn resolve_mcp_config_or_empty(args: &Args) -> McpConfig {
-    if args.safe_mode { McpConfig::empty() } else { resolve_mcp_config(&args) }
+fn resolve_mcp_config_or_empty(args: &Args) -> (McpConfig, oh_my_moda_agent::tool::mcp::McpRefusals) {
+    if args.safe_mode {
+        (McpConfig::empty(), oh_my_moda_agent::tool::mcp::McpRefusals::new())
+    } else {
+        resolve_mcp_config(&args)
+    }
 }
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -334,7 +338,7 @@ pub(crate) async fn async_main(mut args: Args) {
     }
     // REQ-052 / FR-052-01..04: resolve the MCP allow-list once per invocation.
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
-    let mcp_config = resolve_mcp_config_or_empty(&args);
+    let (mcp_config, mcp_refusals) = resolve_mcp_config_or_empty(&args);
 
     // Validate --fork-session usage (FR-061-01, FR-061-04)
     if args.fork_session && !args.resume.is_some() && !args.continue_session {
@@ -658,5 +662,5 @@ pub(crate) async fn async_main(mut args: Args) {
         }
     }
 
-    run_command(args, mcp_config, resolved_session).await;
+    run_command(args, mcp_config, mcp_refusals, resolved_session).await;
 }

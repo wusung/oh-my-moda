@@ -28,3 +28,5 @@
 備註：
 - PR 記錄與 diff 中未引用 REQ 編號（測試註解僅提及 D-027 黑箱 5b/5c/5d/5e），故未進行 REQ 對照；D-027 AC 對照由平台端另行判定。
 - resume_name_cross_task_exits_2 斷言為 "invalid session id format"，與 D-047.md 測試結果欄位一致；行為以實際輸出為準，該測試已在 CI 通過。
+
+**沿用判定：** 舊 head ac6881a6419b14e4998e609629d9f925d1d43a5e 的 PASS 沿用於新 head 4745c705a1ad8f374523a44d825a4bc76fea7f25（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

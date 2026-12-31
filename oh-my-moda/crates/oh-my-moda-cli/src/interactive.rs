@@ -1,4 +1,5 @@
 use crate::*;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 mod paste_draft;
 use submission::{Origin, Submission};
 use crate::paste::{find_paste_start, next_paste_n, canonical};
@@ -53,7 +54,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
-pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
+pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, mcp_refusals: &McpRefusals, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
     // D-018: the TTY line discipline keeps ECHO; typed characters echo per
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
@@ -101,7 +102,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     agent.prompt_suggestions = args.prompt_suggestions;
     // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
     let session_agent::ApplyResult { agent: sa, model_name, initial_prompt: agent_initial_prompt } =

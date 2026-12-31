@@ -23,6 +23,7 @@ mod reader;
 mod retry;
 mod server_error;
 mod stderr_tail;
+mod subscription;
 mod timeouts;
 mod transport;
 
@@ -31,4 +32,5 @@ pub use client::{McpClient, CLIENT_NAME, PROTOCOL_VERSION};
 pub use events::{McpEvent, McpEventKind, McpEventSink};
 pub use pool::McpClientPool;
 pub use server_error::McpServerError;
+pub use subscription::EventUpdate;
 pub use timeouts::McpTimeouts;

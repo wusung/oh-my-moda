@@ -5,6 +5,7 @@
 use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::http::HttpConnection;
+use crate::modern::check_result_type;
 use crate::timeouts::McpTimeouts;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp::McpServer;
@@ -14,8 +15,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) enum Transport {
-    Stdio(StdioConnection),
+    Stdio(Arc<StdioConnection>),
     Http(Arc<HttpConnection>),
+}
+
+/// 伺服器層級的錯誤（來自 `request_reply`），訂閱使用。
+pub(crate) struct ReplyError {
+    pub(crate) code: Option<i64>,
+    pub(crate) message: String,
+    pub(crate) unauthorized: bool,
 }
 
 impl Transport {
@@ -29,7 +37,7 @@ impl Transport {
         match server.expanded().transport() {
             McpTransport::Stdio => {
                 let (conn, init) = crate::era::detect_stdio(name, server, sink, timeouts).await?;
-                Ok((Self::Stdio(conn), init))
+                Ok((Self::Stdio(Arc::new(conn)), init))
             }
             McpTransport::Http => {
                 let (conn, init) = HttpConnection::connect(name, server, timeouts, sink).await?;
@@ -88,6 +96,63 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.is_modern(),
             Self::Http(conn) => conn.is_modern(),
+        }
+    }
+
+    /// JSON-RPC 錯誤文字，供訂閱等呼叫端用。
+    pub(crate) fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
+        match self {
+            Self::Stdio(conn) => conn.rpc_error(method, err),
+            Self::Http(conn) => conn.rpc_error(method, err),
+        }
+    }
+
+    /// 送出請求並回傳伺服器層級的結果：`Ok(Ok(value))` 為伺服器回的 `result`，
+    /// `Ok(Err(ReplyError))` 為伺服器錯誤，`Err(...)` 為傳輸層失敗。
+    pub(crate) async fn request_reply(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: std::time::Duration,
+        timeout_var: &str,
+    ) -> Result<Result<Value, ReplyError>> {
+        match self {
+            Self::Stdio(conn) => match conn.request_raw(method, params, timeout, timeout_var).await? {
+                Ok(result) => {
+                    if conn.is_modern() {
+                        check_result_type(conn.server(), method, &result)?;
+                    }
+                    Ok(Ok(result))
+                }
+                Err(error) => {
+                    let code = error.get("code").and_then(Value::as_i64);
+                    let message = conn.rpc_error(method, &error).to_string();
+                    Ok(Err(ReplyError { code, message, unauthorized: false }))
+                }
+            },
+            Self::Http(conn) => match conn.request(method, params, timeout, timeout_var).await {
+                Ok(result) => Ok(Ok(result)),
+                Err(err) => {
+                    if let Some(server_err) = err.downcast_ref::<crate::server_error::McpServerError>() {
+                        match server_err {
+                            crate::server_error::McpServerError::RpcError { code, .. } => {
+                                Ok(Err(ReplyError { code: *code, message: err.to_string(), unauthorized: false }))
+                            }
+                            crate::server_error::McpServerError::HttpStatus { code, .. } => {
+                                if code.is_none() {
+                                    return Err(err);
+                                }
+                                Ok(Err(ReplyError { code: *code, message: err.to_string(), unauthorized: false }))
+                            }
+                            crate::server_error::McpServerError::Unauthorized { code, .. } => {
+                                Ok(Err(ReplyError { code: *code, message: err.to_string(), unauthorized: true }))
+                            }
+                        }
+                    } else {
+                        Err(err)
+                    }
+                }
+            },
         }
     }
 }
