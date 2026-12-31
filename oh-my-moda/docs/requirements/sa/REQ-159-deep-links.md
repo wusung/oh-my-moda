@@ -67,7 +67,7 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 
 ## A. 連結格式與解析
 - FR-159-01：支援 `ommd://open` 及選項參數 `q`／`cwd`／`repo`；未知 scheme／子路徑（非 `open`）一律拒絕並顯示錯誤，不得靜默忽略。
-- FR-159-02：`q`：URL-decode 後填入輸入框（不自動送出）；長度上限 5,000 字元，超限截斷並於警示行註明；`q` 亦須接受 `%0A` 換行。
+- FR-159-02：`q`：URL-decode 後填入輸入框（不自動送出）；長度上限 5,000 字元，超限拒絕並報錯、不啟動會話（PM 2027-01-01，照 CC）；`q` 亦須接受 `%0A` 換行。控制字元拒絕、零寬字元移除、`+` 視為空白、未知參數忽略、重複參數取第一個（照 CC 實測，見末節）。
 - FR-159-03：`cwd`：必須絕對路徑；拒絕網路／UNC 路徑、含 `..` 路徑、含不可見或雙向控制字元（Unicode Cf 類）路徑；拒絕時不啟動會話並回報原因。
 - FR-159-04：`repo`：GitHub `owner/name` slug；解析依據 FR-159-18／FR-159-19 的 seen-clones 登錄（取 last_used 最新且目錄仍存在的 entry）；查無時以家目錄開啟（CC 語意）並於歡迎標頭顯示實際路徑；分支不切換（開啟時目錄即當前狀態）。
 - FR-159-05：`cwd` 與 `repo` 同時給時 `cwd` 優先（即使路徑不存在，`repo` 不生效，與 CC 一致）。
@@ -85,7 +85,7 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 
 ## C. 會話開啟行為
 - FR-159-12：點擊連結 → OS 啟動 handler → 開新終端視窗跑 ommd，工作目錄依 FR-159-03/04/05 決定，prompt 預填 FR-159-02 解碼內容。
-- FR-159-13：開啟的會話底部輸入框上方常駐警示行 `Prompt from an external link`，直至使用者送出或清除；`q` 長度 >1,000 字元時附加字元數與「請向下捲動檢閱後再按 Enter」提示。
+- FR-159-13：開啟的會話在輸入框**下方**常駐警示行 `Prompt from an external link`，直至使用者送出或清除；`q` 長度 >1,000 字元時附加字元數與「請向下捲動檢閱後再按 Enter」提示。
 - FR-159-14：權限規則、`AGENTS.md`、信任提示（workspace trust）與一般互動會話完全一致；deep link 不構成任何授權提升（預填 ≠ 已同意）。
 - FR-159-15：歡迎標頭顯示實際開啟的路徑（供使用者確認 repo 解析結果）。
 
@@ -111,7 +111,7 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 - AC-159-01：`ommd://open?q=hello%20world` 於 handler 註冊後點擊 → 新終端視窗、工作目錄＝家目錄、輸入框預填 `hello world`、顯示 `Prompt from an external link`、未自動送出。
 - AC-159-02：`cwd=/abs/path` 生效；`cwd` 含 `..`／UNC／不可見字元時拒絕並報錯；`cwd`＋`repo` 同給時採 `cwd`。
 - AC-159-03：`repo=owner/name` 且此前在某 clone 執行過 ommd（seen-clones.json 已有記錄）→ 開啟該 clone（clone 與 worktree 分開記錄）；未知 slug → 開家目錄且歡迎標頭顯示實際路徑。
-- AC-159-04：`q` 5,001 字元被截斷＋警示註明；5,000 正常；`%0A` 產生換行；非法 UTF-8／不合法 % 序列 → 拒絕並報錯（不啟動會話）。
+- AC-159-04：`q` 5,001 字元拒絕並報錯、不啟動會話；5,000 正常；`%0A` 產生換行；非法 UTF-8／不合法 % 序列 → 拒絕並報錯（不啟動會話）。
 - AC-159-05：互動會話送出首則訊息後 handler 檔案出現（Linux 比對 `$XDG_DATA_HOME/applications/ommd-url-handler.desktop`）；僅啟動未送出不註冊；`disableDeepLinkRegistration="disable"` 時不註冊。
 - AC-159-06：`repo` 不改變分支（開啟後 `git -C <dir> branch --show-current` 與連結前一致）。
 - AC-159-07：警示行於送出或清除 prompt 後消失；權限提示／AGENTS.md／trust 提示行為與一般會話一致（以測試專案驗證）。
@@ -139,3 +139,43 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 # 里程碑
 
 **M3**（實驗性／對齊 Claude Code 表面）。PM 裁決（2026-12-05，SA-159）：條件式核准立項，backlog SA-159（Pending、Medium、Work Stream=lead）。一期範圍＝Linux：`ommd://` handler 註冊＋`.desktop`＋會話開啟行為＋警示行＋`disableDeepLinkRegistration`＋headless no-op 註冊＋seen-clones 登錄；macOS／Windows 為二期，另案裁決。一期驗收以 Linux 為準，macOS／Windows 驗收項不列入一期 DoD。派工前置：本修訂（scheme／平台範圍／headless／seen-clones）合入後方可派工。
+
+## CC 2.1.358 實測（sa 2027-01-01；`docs/architecture/SA-159-cc/`）
+
+OS 呼叫 `claude --handle-uri <uri>`（多餘參數拒絕），CC 開終端執行 `claude --deep-link-origin --deep-link-cwd-b64=… --prefill-b64=…`。以假終端程式攔截參數，再於 TUI 量預填。
+
+URI 解析：
+
+| 輸入 | 結果 |
+|---|---|
+| `+` | 視為空白（`%2B` 為 `+`） |
+| 未知參數 | 忽略 |
+| 重複 `q`、`cwd` | 取第一個 |
+| `cwd` 不存在、是檔案 | 仍開啟，終端工作目錄退回 `/` |
+| `cwd` 相對路徑 | `Deep link error`，結束碼 1 |
+| `q` 5,001 字元 | **拒絕**（`exceeds 5000 characters`），不截斷（與 FR-159-02 不同） |
+| 控制字元 | 拒絕（`disallowed control characters`） |
+| 零寬字元 U+200B | 移除 |
+
+預填與警示：
+
+| 項目 | 結果 |
+|---|---|
+| 警示行 | 輸入框**下方**：`⚠ Prompt from an external link · review before pressing Enter`；超過 1,000 字元：`(1,503 chars) · scroll to review it all before pressing Enter` |
+| 部分編輯 | 警示行保留；送出後消失 |
+| `/clear` | 按 `Enter` **直接執行**斜線命令 |
+| `!touch X` | 不進 bash 模式，當一般文字送模型，命令未執行 |
+| `@secret.txt`（句中或句尾） | 一次 `Enter` 即展開，檔案內容送模型 |
+| 多行 `q` | 原樣多行 |
+
+`disableDeepLinkRegistration`：
+
+| 情境 | 結果 |
+|---|---|
+| 已註冊後設 `"disable"` | `.desktop` **不移除** |
+| `"disable"` | 不註冊 |
+| 布林 `true` | 不註冊，畫面沒有警告 |
+| 字串 `"off"` | 照樣註冊，啟動顯示 `Invalid value. Expected one of: "disable"` |
+
+**PM 裁決（2027-01-01）：** 超限拒絕照 CC（FR-159-02 已改）。`/`、`@` 預填的行為照 CC（照常執行、展開，不自動送出；權限與 deny 規則照常，FR-159-14）。**採 lead 定案：** 預填以 `/` 開頭或含 `@` 時，警示行另寫明會執行的命令或會附上的檔案。此為安全理由的偏離（CC 只有通用警示）：外部連結的內容可能讓使用者未察覺就執行命令或送出檔案。`!` 開頭不進 bash 模式。NFR-159-05「`q` 永不執行」指不自動送出、不經 shell；使用者按 `Enter` 執行斜線命令不在此限。
+

@@ -38,3 +38,8 @@ lead 看了兩份 12-31 的 `ur-5.log`（`/home/ubuntu/Workspace/ommd-sandbox/20
   - 第 5 項回答前 stub 請求 0 次；對照回答 `y` 後 4 次。
   - 非終端三命令（`/dev/null`、管線）皆非 0 結束、無檔案改動、無請求，與條文及 usage.md 一致。
   - 未測：purge 項目（依限制未執行，沿用舊結果）。
+
+### lead 裁決（2027-01-01）
+
+`drive.py` 的等待時間與結束碼競態屬驗收腳本，由 qa 下次執行或修訂 D-155 驗收時一併修正，不另派單。
+**Done：** 補測完成（`c8bfbbea0`），backlog D-155 為 Deployed。

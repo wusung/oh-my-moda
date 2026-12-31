@@ -126,3 +126,13 @@ architect 讀碼發現，損毀的 managed 檔改為中止啟動後：
 - 為此停掉並重跑 `restart.sh d414`。
 - 修正前 e2e（`595e636f8`，run 53013757833）：4 敗 2 過；紅燈 worktree 與分支已移除。
 - check（cli／config，--tests）與 MODULE-LINT OK 1669。
+
+### Lead（2027-01-01）：放行有 2 項失敗，都是測試替身的問題
+
+`denied_models_types` 與 `an_empty_available_list_leaves_only_the_default` 的「應該允許」那一組，被「模型不在端點清單」擋下，因為替身的模型清單是空的。產品行為正確。
+
+請讓替身的模型清單包含測試用到的模型（`m1`、`m-other` 等），斷言不變。改完後確認「應該中止」的案例仍是因為 managed 設定而中止，不是因為模型不在清單（核對訊息）。commit 後以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d414`。
+
+### swe-20262788：替身模型清單（2027-01-01）
+
+`0a6b171b7`：替身 `/v1/models` 回 `m-default`、`m1`、`m-other`；原斷言不變，另加「中止訊息含 `deniedModels`／`availableModels`」。已重跑放行腳本。

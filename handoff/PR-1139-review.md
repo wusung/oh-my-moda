@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1139-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 670d03a4e47c1a5e99853c5bbc40f8110e26211e
+**Review：** PASS
+
+`ommd session` 的 `attach`／`logs`／`stop`／`kill`／`rm`／`respawn` 直接呼叫頂層命令的同一組函式。`session list` 先呼叫 `agents`，再列已儲存的對話。移除的 `create`／`respawn-one` 結束碼 2，stderr 文字與 FR-219-12 一致。`session respawn` 已比照 `respawn` 納入啟動前的代理變數檢查（`setup/proxy_check.rs:90`）。刪除的 `SessionManager` 在 CLI 原始碼與測試中無殘留引用。AC-219-01～10 在 `tests/it/sa220_session.rs` 有對應案例。本次為讀碼審查，未執行測試。
+
+**備註：**
+
+- 合入後依賴舊行為的驗收腳本需更新：`/home/ubuntu/Workspace/oh-my-moda/handoff/ACC-IMPACT-20270101-rel-triage.md` 第 25 行列出 D-017、SA-121、SA-130、D-116、SA-273、SA-220 會 FAIL，D-266 會假 PASS。REQ-219「相容性」已要求改寫 SA-220.sh，屬後續 qa 工作。
+- `docs/usage.md:1792`（D-008 一節）仍寫「既存 `session attach`／`session logs`／`session stop`／`session rm` 等行為不變」，與本次改寫後的行為不符，下次修訂文件時刪除。
+- 自動檢查的 `docs/usage.md:4836`（private-key）不在本 PR 的 diff 內；`scripts/module-baseline.json` 只移除已刪除的 `session.rs` 條目。

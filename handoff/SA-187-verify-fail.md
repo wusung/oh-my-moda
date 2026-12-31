@@ -7,3 +7,9 @@
 **分類：** 實作缺陷
 
 **暫停：** 2026-12-31 lead：與 main 的衝突已解（cc17f7d53），由 lead 的放行腳本測試後重推，不需另開修正 swe。
+
+### Lead（2027-01-01）：不是產品缺陷，不另開 swe
+
+CI 只有 `lint` 失敗，原因是 main 上的 `docs/architecture/SANDBOX-RENAME/proto/socket.sh` 缺少 shebang，已由 `bda7c91b1` 修正。原 swe 併入 main 後重推即可。
+
+**暫停：** 等重推後的 CI 結果。
