@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-082（docs/requirements/sa/REQ-062-background-session-commands.md，AC-062-01～06）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。背景工作階段的列出、輸出、停止、接回、移除、重啟。約 60 秒。
+# 2026-12-31：背景行程改由 `ommd agents` 的 PID 欄辨識（原本比對 /proc/<pid>/environ，部署版的背景行程讀不到，3a、5a 因此誤報）。
 # 2026-12-23 改寫：原腳本 #1～#5 全部 SKIP，理由是沒有頂層子命令，v0.8.0-rc.18 已有；改為 127.0.0.1 stub 實際建立工作階段。
 #   AC-062-01 只用 REQ 的寫法 `--bg "<prompt>"`。其餘條件若該寫法不能用，改用同一執行檔能建立紀錄的寫法（INFO 0 會寫明），才測得到子命令本身。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
@@ -18,15 +19,15 @@ def answer(r):
     m = re.findall(r"QA-[A-Z0-9-]+", r["last"]); k = m[-1] if m else "NONE"
     if "HOLD" in k: GATE.setdefault(k, threading.Event()).wait(40)
     return {"text": "REPLY-" + k}
+PIDS = {}   # HOME → 這個情境在 `ommd agents` 列出過的 PID
+def alive(p):
+    try: return open("/proc/%d/stat" % p).read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError: return False
 def procs(c):
-    """屬於這個情境（HOME 相同）的 ommd 行程，回傳 {pid: 命令列}。"""
-    out = {}
-    for p in filter(str.isdigit, os.listdir("/proc")):
-        try:
-            env, cmd = open("/proc/%s/environ" % p, "rb").read(), open("/proc/%s/cmdline" % p, "rb").read()
-        except OSError: continue
-        if b"HOME=" + c.home.encode() + b"\0" in env and cmd.split(b"\0")[0].endswith(os.path.basename(BIN).encode()): out[int(p)] = cmd.replace(b"\0", b" ").decode("utf-8", "replace").strip()
-    return out
+    """這個情境仍在執行的背景行程 PID。取自 `ommd agents` 的 PID 欄：背景行程不可傾印，/proc/<pid>/environ 讀不到。"""
+    q = subprocess.run(["timeout", "20", BIN, "agents"], cwd=c.proj, env=c.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
+    with LOCK: known = PIDS.setdefault(c.home, set()); known.update(int(x) for x in re.findall(r"PID: (\d+)", q))
+    return {p for p in set(known) if alive(p)}
 def spawn(c, way, name, mark):
     o, e = open(c.d + "/%s.out" % name, "w"), open(c.d + "/%s.err" % name, "w")
     p = subprocess.Popen([BIN, "--name", name, *way, mark], cwd=c.proj, env=c.env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
@@ -118,9 +119,8 @@ c = Case("a6"); L = [(a, cli(c, a, "nonexistent-id")) for a in ("attach", "logs"
 def nf(s): return not s.startswith("rc=0 ") and re.search(r'Error: .*"nonexistent-id" not found', s)
 check("6a", nf(L[0][1]), "`attach nonexistent-id` → " + L[0][1])
 check("6b", all(nf(s) for _, s in L), "FR-062-07 其餘子命令：" + "；".join("%s %s" % x for x in L[1:]))
-for x in [k for k in REQS]:
-    for p in procs(type("X", (), {"home": "%s/%s/home" % (ROOT, x)})):
-        try: os.kill(p, signal.SIGKILL)
-        except OSError: pass
+for p in [p for k in PIDS.values() for p in k if alive(p)]:
+    try: os.kill(p, signal.SIGKILL)
+    except OSError: pass
 finish()
 PY
