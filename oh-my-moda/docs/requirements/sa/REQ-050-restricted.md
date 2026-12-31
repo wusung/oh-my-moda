@@ -51,6 +51,20 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 ### 第 2 批：設定來源與權限
 - **FR-050-06 設定來源：** 不讀使用者、專案、local 設定檔，包括其中的權限規則、hooks、環境變數與 MCP 設定；managed 與 `--settings` 照常。`--setting-sources` 不能加回。
 - **FR-050-07 自動探索：** 不載入使用者與專案的 CLAUDE.md／AGENTS.md、skills、命令、子代理定義、`.mcp.json`，也不載入 `--add-dir` 目錄的 skills。`--plugin-dir`、`--mcp-config`、`--agents` 帶入的內容照常；`--strict-mcp-config` 依既有規則。
+  - **各來源判定（FR-050-06、07；實測 CC 2.1.358）：**
+
+    | 來源 | 受限模式 | 依據 |
+    |---|---|---|
+    | 使用者設定 `enabledPlugins` 啟用的已安裝外掛（hooks、技能、命令、代理、MCP） | 全部不載入 | `p-r.txt`、`tui-r.txt`；對照 `p.txt` |
+    | 同一個已安裝外掛，改由 `--settings` 的 `enabledPlugins` 啟用 | 照常載入 | `p-r-flag.txt`、`tui-r-flag.txt` |
+    | 自動記憶 `MEMORY.md` | 不帶入 | `p-r.txt` |
+    | 使用者層 MCP（`~/.claude.json` 頂層；ommd 為 `~/.ommd.json`） | 不啟動 | `p-r.txt` |
+    | local 層 MCP（同檔的 `projects.<目錄>.mcpServers`） | 不啟動 | `p-r.txt` |
+    | 使用者、專案、local 設定的 `statusLine` | 不執行，不顯示狀態列文字 | `tui-r.txt`、`tui-r-proj.txt`；對照 `tui.txt`、`tui-proj.txt` |
+    | `--settings` 的 `statusLine` | 照常執行 | `tui-r-flag.txt` |
+    | managed 的指示檔（`/etc/claude-code/CLAUDE.md`） | 照常載入 | `p-r.txt` |
+
+    輸出目錄：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-050/out/`。未實測：managed 的 `enabledPlugins` 與 `statusLine`（依 `--help`「managed settings and --settings still apply」照常）；受限模式下是否仍寫入自動記憶。ommd 在受限模式不自動擷取、不寫入自動記憶（ommd 自訂，安全：不信任的專案內容不得寫進之後會話會讀的檔案）。
 - **FR-050-08 拒絕 bypassPermissions：** 由旗標、`--settings` 或 managed 指定時，exit 1、不發請求，stderr 為 `Error: bypassPermissions not supported in restricted mode`。互動中不能切換到該模式，子代理定義指定時也不採用。
 
 ### 第 3 批：檔案範圍
@@ -82,6 +96,8 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 **第 2 批**
 - AC-050-07：使用者、專案、local、`--settings`、`--plugin-dir` 各有一個 PreToolUse hook → 只有後兩者執行。使用者層允許 `write` 的規則無效。加 `--setting-sources user,project` 結果相同。
 - AC-050-08：各來源的 CLAUDE.md、AGENTS.md、skill、子代理放不同標記 → 請求只含 `--plugin-dir` 的標記。專案 `.mcp.json` 的伺服器沒有啟動，`--mcp-config` 的有。
+- AC-050-13（FR-050-06、07）：使用者安裝並啟用一個含 hook、技能、MCP 的外掛；另放 `MEMORY.md`、`~/.ommd.json` 與 local 層的 MCP、使用者 `statusLine`、managed 指示檔，各帶不同標記。`--restricted`（`-p` 與互動各一次；`statusLine` 只驗互動）→ 只有 managed 指示檔的標記出現在請求，其他伺服器、hook、狀態列命令都沒有執行紀錄。對照：拿掉 `--restricted` → 全部出現。
+- AC-050-14（FR-050-06）：同上加 `--settings`（`enabledPlugins` 啟用該外掛、另一個 `statusLine`）→ 外掛的 hook、技能、MCP 與 `--settings` 的狀態列命令有執行；`MEMORY.md` 與使用者層、local 層 MCP 仍沒有。
 - AC-050-09：R11 的三種寫法 → exit 1、0 個請求、錯誤文字相同。
 
 **第 3 批**
@@ -102,6 +118,7 @@ High。第 1 批在 SA-017 派工前定稿；第 2、3 批為開放線，不擋�
   - OQ-2：採用 `OMMD_RESTRICTED`。
 
 ## 變更紀錄
+- 2026-12-31：FR-050-06、07 補各來源判定表與 AC-050-13、14（CC 2.1.358 實測，lead 指示，SA-050 第 2 批）。
 - 初版：依 `claude --help` 建立，沒有列出移除的工具；AC 無法判定。PM 於 2026-12-24 改判 FAIL。
 - 2026-12-24：依 CC 2.1.357 的 `--help`、CLI reference 與實測 R1～R13 全文重寫，分三批（SA）。
 - 2026-12-24：PM 採用，OQ-1、OQ-2 裁決寫入；新增 FR-050-13、AC-050-12。
