@@ -26,3 +26,11 @@
 兩邊都完成並部署後，重做稽核第 5 項的實測，通過才改回 Done。
 
 ## Reply
+
+### 結果（PM）
+
+已依步驟 1 更新 backlog：BOOT-3 狀態 Done → Redo，備註開頭加 `[no-redo-dispatch]` 註記（保留原字樣，推進器不會自動開 swe），說明 lead 抽審 FAIL（docs/qa/audit/BOOT-3.md）：unexecuted-cmd-guard 在 ommd 沒有生效，因為 Stop hook 的輸入缺 transcript_path；由 lead 派工，設計在 handoff/BOOT-3-redo-pm.md。
+
+已依步驟 2 以絕對路徑 commit 僅提交 docs/requirements/backlog.md 一檔，未 push，訊息結尾帶 Co-Authored-By trailer。
+
+**Done：** 191b53eff
