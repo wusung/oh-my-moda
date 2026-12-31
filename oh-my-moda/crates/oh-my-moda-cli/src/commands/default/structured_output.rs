@@ -6,6 +6,7 @@ use oh_my_moda_agent::tool::structured_output::{AttemptsExhausted, StructuredOut
 use oh_my_moda_cli::prompt_hook::{self, Checked};
 use oh_my_moda_cli::turn_interrupt::{run_print_turn, session_key, TurnInterruptConfig, TurnInterrupted};
 use super::print_skill;
+use super::session_start;
 use serde_json::{json, Value};
 
 /// 與 Claude Code 逐字相同。
@@ -74,8 +75,12 @@ pub(super) async fn run_turns(
     expand: bool,
     structured: &StructuredOutput,
     reset_sink: impl Fn(&mut Agent),
+    fork_session: bool,
 ) -> anyhow::Result<String> {
     let session_id = session_key(session);
+    // SessionStart hook：每個行程只執行一次（stream-json 多輪皆進 run_turns）。
+    let source: &'static str = if fork_session { "fork" } else { agent.session_start_source() };
+    session_start::run_session_start(agent, source, &session_id).await?;
     let prompts = match check_prompts(agent, prompts, &session_id).await? {
         Ok(prompts) => prompts,
         Err(refusal) => return Ok(refusal),

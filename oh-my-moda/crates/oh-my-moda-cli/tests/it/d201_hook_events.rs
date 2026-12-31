@@ -34,7 +34,7 @@ fn every_loaded_source_warns_with_its_path() {
     let user = env.user(&hooks("Setup", 2));
     let project = env.project(&hooks("SessionEnd", 1));
     let local = env.put("work/.claude/settings.local.json", &hooks("Notification", 1));
-    let custom = env.put("custom.json", &hooks("SessionStart", 1));
+    let custom = env.put("custom.json", &hooks("StopFailure", 1));
     let managed = env.put("managed.json", &hooks("PostCompact", 1));
     let check = |args: &[&str], mut want: Vec<String>| {
         let got = print(&env, &[("OMMD_MANAGED_SETTINGS_FILE", &managed)], &[&["--settings", &custom], args].concat());
@@ -45,7 +45,7 @@ fn every_loaded_source_warns_with_its_path() {
     };
     let from_user = unsupported(&user, "Setup", 2);
     let from_managed = unsupported(&managed, "PostCompact", 1);
-    let from_custom = unsupported(&custom, "SessionStart", 1);
+    let from_custom = unsupported(&custom, "StopFailure", 1);
     check(&[], vec![
         from_user.clone(),
         unsupported(&project, "SessionEnd", 1),
@@ -137,8 +137,8 @@ fn supported_or_empty_events_do_not_warn() {
 fn unsupported_event_is_not_also_reported_by_type() {
     let env = Env::new();
     let handlers = json!([{"type": "prompt", "prompt": "x"}, {"type": "command", "command": "x"}]);
-    let user = env.user(&json!({"hooks": {"SessionStart": [{"hooks": handlers}, {"hooks": handlers}]}}));
-    assert_eq!(print(&env, &[], &[]).warnings(), [unsupported(&user, "SessionStart", 4)]);
+    let user = env.user(&json!({"hooks": {"SessionEnd": [{"hooks": handlers}, {"hooks": handlers}]}}));
+    assert_eq!(print(&env, &[], &[]).warnings(), [unsupported(&user, "SessionEnd", 4)]);
 }
 
 /// M4：同檔的 PreToolUse hook 與 `permissions.deny` 照常擋下工具。
@@ -219,7 +219,7 @@ fn hooks_command_lists_supported_events() {
         .collect();
     assert_eq!(
         names,
-        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"],
+        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "SessionStart", "Stop", "SubagentStop", "UserPromptSubmit"],
         "{text}"
     );
 }
