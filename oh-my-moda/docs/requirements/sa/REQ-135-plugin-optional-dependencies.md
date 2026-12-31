@@ -59,3 +59,17 @@ Claude Code 2.1.331（2026-11-23）changelog，Added 節，逐字原文：
 
 # 建議里程碑
 M2 — 隨外掛管理面（REQ-063／REQ-131／REQ-132／REQ-133）同批實作。
+
+## CC 2.1.358 實測（sa 2027-01-01；`docs/architecture/SA-140/`）
+
+| 項目 | 結果 |
+|---|---|
+| 元素型別 | 字串名稱或 `{"name":…}` 皆可；整欄給字串 → 忽略 |
+| 安裝 | `(+ 1 optional dependency: q)`；遞移安裝（`p→q→r`） |
+| 找不到 | 主外掛照裝、結束碼 0：`optional dependency left out: nope@mk (not found in your marketplaces)` |
+| 跨 marketplace | 不裝：`(from a marketplace that this plugin's marketplace does not allow, install it by name)` |
+| 不相容（git 來源） | 主外掛照裝：`left out: q@mk (does not support this Claude Code version)`；本地資料夾來源則照裝並附 Note |
+| 必要相依 `dependencies` 不相容 | 整個安裝失敗（結束碼 1） |
+| 個別停用／解除安裝 | 可單獨 `disable q`；解除 `p` 後 `q` 保留並提示 `1 auto-installed dependency no longer needed: q. Run `claude plugin prune`…` |
+
+- 與 triage「第一版不遞移」不同：CC 有遞移。
