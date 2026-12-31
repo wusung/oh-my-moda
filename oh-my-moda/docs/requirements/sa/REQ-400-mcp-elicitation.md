@@ -49,6 +49,34 @@ MCP 伺服器在工作中向使用者要資料（`elicitation/create`）。互�
 # 範圍與排序
 建議分兩批：第 1 批 FR-400-04～06（`-p` 與 hook，不需畫面）；第 2 批 FR-400-02、03。FR-400-01 在第 2 批完成時開啟；第 1 批只在 `-p` 宣告（ommd 自訂的過渡，見 OQ-1）。
 
+# 第 2 批開工前實測（CC 2.1.358，2026-12-31）
+
+探針 `probe2.py`、`server2.py`、`run2.py`（同在 `sa-tmp/sa-412/`），輸出在 `out/`。網址處理程式以假的 `BROWSER`／`xdg-open` 記錄參數。
+
+| 項目 | CC 實測 | 輸出 | 與 PM 裁決 |
+|---|---|---|---|
+| 非 http(s) 網址（`file:`、`myapp:`、`javascript:`、`mailto:`） | 對話框多一行 `This isn’t a valid http or https link, so it won’t open from here.`；仍有 `Accept`、`Decline`。按 `Accept` 回 `accept`、進等待畫面，網址處理程式沒有被呼叫。對照 `http:`：呼叫一次 | `u2-{file,custom,js,mailto,http}.txt` | **與裁決（OQ-2「其他只能 `Decline`」）不同，待 PM 重裁**。「不開啟」一致 |
+| 子代理，`-p` | 回 `cancel` | `sub-p.txt` | 一致（OQ-3） |
+| 子代理，互動（此版本一律轉背景，`run_in_background` 真假皆同） | 主畫面顯示一般表單對話框（不標子代理名稱），`Accept` 的值送達 | `sub-fg.txt`、`sub-bg.txt` | 一致（有可回答的畫面） |
+| 閒置（沒有進行中的工具呼叫），互動 | 顯示對話框，可回 `accept` | `idle-tui.txt` | **與裁決（閒置回 `cancel`）不同，待 PM 重裁** |
+| 沒有進行中的工具呼叫，`-p`（模型請求期間） | 立即回 `cancel` | `idle-p.txt` | 一致 |
+| 對話框等待與 `MCP_TOOL_TIMEOUT=5000` | **計入**。5 秒時工具呼叫失敗（`timed out after 5s`、`notifications/cancelled`）；對話框留在畫面，之後回答仍送給伺服器。表單與 URL 相同 | `to-wait-tui.txt`、`to-wait-url.txt` | **與裁決（對話框期間暫停工具逾時）不同，待 PM 重裁** |
+| `Elicitation` hook 執行時間，`-p` | 計入：hook 睡 12 秒，5 秒時逾時並回 `cancel` | `to-hook-p.txt` | 同上，待 PM 重裁 |
+| 對照：沒有 elicitation，工具慢 12 秒 | 同樣 5 秒逾時 | `to-slow-p.txt`、`to-slow-tui.txt` | — |
+| 對照：`-p` 立即回 `cancel` | 不逾時 | `to-fast-p.txt` | — |
+
+驗收（第 2 批；標「依現行裁決」者在 PM 重裁後可能改）：
+
+- AC-400-10（OQ-2）：URL 模式送 `file:///etc/passwd` → 畫面指出不是 http/https、網址處理程式沒有被呼叫；`Accept`、`Decline` 都可選，`Accept` 回 `accept`。對照：`http:` 按 `Accept` → 呼叫一次。
+- AC-400-11（OQ-3）：`-p` 子代理的工具呼叫收到請求 → 伺服器收到 `cancel`。互動中背景子代理 → 出現對話框，填的值送達。
+- AC-400-12（閒置）：互動閒置時伺服器送請求 → 出現對話框，回答送達。對照：`-p` → `cancel`。
+- AC-400-13（逾時）：`MCP_TOOL_TIMEOUT=5000`，對話框停 12 秒 → 工具呼叫 5 秒逾時失敗。對照：`MCP_TOOL_TIMEOUT` 與伺服器 `timeout` 都未設定時，對話框停超過 600 秒後回答 → 仍取得結果（以可縮短預設值的測試驗證）。
+
+**PM 重裁（2026-12-31，取代閒置與逾時的前次裁決及 OQ-2 的「只能 `Decline`」）：**
+1. 非 http(s) 網址照 CC：顯示不會開啟的說明，`Accept`、`Decline` 都可選，永不開啟。
+2. 互動閒置時照 CC 顯示對話框。
+3. 逾時：使用者有設定 `MCP_TOOL_TIMEOUT` 或伺服器 `timeout` 時照 CC，等待時間與 hook 時間計入。兩者都沒設定時，對話框等待不計入 ommd 的 600 秒預設（預設值小，計入會中斷正在填表的使用者）。CC 的預設值由 sa 查證；若 CC 預設也短於 1 小時，回報重裁。
+
 # 開放問題
 | 編號 | 問題 | 建議 |
 |---|---|---|
@@ -59,7 +87,8 @@ MCP 伺服器在工作中向使用者要資料（`elicitation/create`）。互�
 **PM 裁決（2026-12-31）：** OQ-1～3 全部照建議。OQ-2、OQ-3 的 CC 行為未查：第 2 批開工前由 sa 實測，CC 不同時回報 PM 重裁。
 
 # 未實測
-伺服器送完成通知後等待畫面如何關閉、`Skip confirmation`、`Reopen URL`；`multiSelect` 型 enum、`format`（email、date）與字串長度限制的提示；同時多個請求的排隊；等待對話框是否受 `MCP_TOOL_TIMEOUT` 限制；外掛伺服器的 matcher 名稱形式。
+伺服器送完成通知後等待畫面如何關閉、`Skip confirmation`、`Reopen URL`；`multiSelect` 型 enum、`format`（email、date）與字串長度限制的提示；同時多個請求的排隊；HTTP／SSE 傳輸與協定 2026-07-28 的閒置與逾時行為；外掛伺服器的 matcher 名稱形式。
 
 # 變更紀錄
 - 2026-12-31：初版（SA-412，REQ-399 OQ-1）。
+- 2026-12-31：第 2 批開工前實測（非 http 網址、子代理、閒置、逾時），新增 AC-400-10～13；三處與裁決不同，待 PM 重裁（sa，CC 2.1.358）。
