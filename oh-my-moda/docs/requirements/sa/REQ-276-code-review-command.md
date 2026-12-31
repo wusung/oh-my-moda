@@ -68,7 +68,7 @@
 ## 功能需求 (FR)
 - FR-276-01：系統必須在互動模式註冊 `/code-review` 斜線命令，`/review` 為其別名；分派不得落入 `Unknown command`。
 - FR-276-02：語法為 `/code-review [<level>] [<target>] [flags]`；`<level>` 為 `low|medium|high|xhigh|max`。未給 level 時沿用本會話上次輸入的 level，首次預設 `medium`。
-- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的**已提交變更**（merge-base 至 HEAD，含所有 commit）；未提交變更不納入。堆疊分支（Graphite／git-town）的 base 判定由 REQ-265 定義。
+- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。
 - FR-276-04：target 必須支援：
   - PR／MR 編號或 URL（`123`、`#123`、PR URL）：以 `gh pr diff`（GitLab 用 `glab mr diff`）讀取；讀取被拒或失敗時明確報錯並停止，不得改審 checked-out 分支。
   - 分支名：審查該分支相對預設分支的已提交變更；分支未 checkout 時不得對每次讀檔都要求權限。
@@ -107,7 +107,7 @@
 
 ## 驗收條件（可測試）
 - AC-276-01：互動模式輸入 `/code-review` 與 `/review`，都不出現 `Unknown command`，並開始審查。
-- AC-276-02：測試 repo 在分支上提交 2 個 commit（各引入 1 個明顯 bug），另有 1 個未提交的 bug；無 target 執行，findings 包含 2 個已提交 bug、不含未提交者。
+- AC-276-02：測試 repo 在分支上提交 2 個 commit（各引入 1 個明顯 bug），另有 1 個已追蹤檔的未提交 bug；無 target 執行，三個 bug 都在審查範圍。對照：在 `main` 上只有未提交改動（工作樹或已 stage）→ 仍送出模型請求且範圍含該改動。
 - AC-276-03：target 為 `origin/main...HEAD plus uncommitted changes` 時，3 個 bug 都被回報。
 - AC-276-04：target 為不存在或無權讀取的 PR 編號（以假 `gh` 回非零模擬），輸出明確錯誤且不審查 checked-out 分支。
 - AC-276-05：target 為路徑 `src/a/` 時，只回報 `src/a/` 內的 findings。
@@ -168,3 +168,9 @@ graph TD
   - 互動模式確實不阻塞（背景 subagent，task notification 回主對話）；`-p` 前景等完成。
   - FR-276-11 補兩種模式的行為，新增 AC-276-13、AC-276-14。
   - ommd `slash_commands.rs:163/166` 以 `.await` 等審查結束，不符互動模式要求，推 PM 另立缺陷。
+
+## CC 2.1.358 實測：`main` 上只有未提交改動（sa 2027-01-01，`docs/architecture/SA-276-uncommitted/`）
+
+`-p /code-review`。工作樹修改、已 stage、僅未追蹤檔、有同步的 `origin/main`、完全乾淨五種狀態，**都送出 1 次模型請求**（CC 不先自行判斷 diff 是否為空）。展開的提示要求模型：先跑 `git diff origin/HEAD...HEAD`；有未提交變更或範圍 diff 為空時再跑 `git diff HEAD` 並納入範圍。提示未提及未追蹤檔。只測預設 level。
+
+ommd 在此情境不送請求，屬缺陷（lead 回報，sa 未另行重現），請 pm 登錄。
