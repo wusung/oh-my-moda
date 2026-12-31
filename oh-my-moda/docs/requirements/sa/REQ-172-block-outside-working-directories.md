@@ -296,6 +296,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - 限制 1：測試沙盒內無法再建 namespace（`bwrap: No permissions to create a new namespace`），「交沙箱執行」者只確認未先詢問；**沙箱本身是否擋住外部讀取未測**。
 - 限制 2：端點是 loopback，CC 視為非直接 Anthropic API（互動 `auto` 會先顯示分類器計費提示框，按 Enter 後繼續）。settings-reference 所述「直接 Anthropic API 上，`auto`／`plan` 的分類器可代審原本要詢問的 shell 命令」**未測**。
 - ommd 建議（待 PM 裁決）：`blockReads` 的詢問不交給分類器；沙箱啟用且能擋讀時，bypass 下無法解析的命令可交沙箱。
+- **PM 裁決（2027-01-01）：** (1) `auto`、`plan` 下 `blockReads` 的詢問不交給分類器（照 CC）。(2) 沙箱啟用時，只有 ommd 沙箱實際擋得住工作目錄外讀取，bypass 下無法解析的命令才交沙箱；擋不住時照樣詢問、`-p` 拒絕（安全理由：CC 沙箱擋讀未測，不得以未驗證的沙箱取代詢問）。
 
 - 未測：沙箱實際擋讀行為、直接 Anthropic API 的分類器代審。
 
