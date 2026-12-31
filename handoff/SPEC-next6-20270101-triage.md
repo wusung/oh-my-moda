@@ -1048,6 +1048,139 @@ pm 照 triage 預設：`server:` 不需開發旗標（偏離 CC）、超 100 KB 
 **pm 已定案：** 本單只做手打與模型清單；`/` 選單列出併入 SA-135，FR-111-07 待 `/skills` 實作。可派（仍排 D-413 合入與 SA-161 第一批之後）。
 **要 sa 補測：** client 是否須宣告、`list`／`get` 欄位、legacy；`-p`、子代理、`/` 選單；同名、特殊字元、`disable-model-invocation`、`user-invocable`；`!`、`allowed-tools` 原文或拒載、`$ARGUMENTS`；各模式詢問與 deny 是否擋手打；digest 不符、`dynamic`、超大檔訊息；刷新時機；壓縮／resume；`disableDirectMcpSkills` 層級與型別錯。
 
+### D-423（High，貼上截斷）＋D-424（Low，通知兩行）：SA-201 驗收缺陷（可派，同一 PR；產品約 15、測試約 80 行；一 PR 兩 commit）
+
+依 qa `docs/acceptance/SA-201.md`（實測）；根因 triage 讀碼，未重跑。`cli/`＝`oh-my-moda/crates/oh-my-moda-cli/src/`。
+**根因 ①：** `cli/interactive/queued.rs:50-54` `resolve` 先展開貼上佔位符，再把**展開後全文**交給 `PretypeGate::admit`（`render.rs:209-224`，上限 64 KiB，超過即截斷）。警告只印一次、走 `eprintln!`（qa 畫面上看不到，推測被重繪蓋掉，未查）。違反 NFR-201-02（1 MiB 送全文）。
+**改法：** 上限只套使用者鍵入的原始行：`resolve` 先 `admit(raw 複本)` 再展開，展開內容不經上限。`PretypeGate` 本體與 `render.rs` 既有測試不動。
+**根因 ②：** `queued.rs:59-66` `submit` 在快取遺失時先呼叫一次 `expand_placeholders`（`paste.rs:215` 印通知），一般文字往下又經 `resolve` 展開一次 → 兩行。**改法：** 只展開一次，結果重用（`/`、`!` 路徑維持一行）。
+**要一併查：** 回合進行中貼大段走 `input_queue.rs:170`（排隊總量 64 KiB，超過交回輸入列）——確認不遺失、送出後全文；`queued.rs:149` 也呼叫 `resolve`。
+**測試**（`cli/tests/it/sa201_paste_collapse.rs` 或同目錄新檔；修前須失敗）：貼 70,000 位元組＋鍵入尾字 → 請求含全文與尾字／60,000 同樣（對照）；1 MiB；多位元組字元跨 65,536；鍵入超過 64 KiB 的單行仍截斷（不變）；回合中貼 70,000；快取遺失一般文字 → 通知恰一行／`/` 命令恰一行且不執行。
+**未知：** CC 對超大貼上的上限未實測（不擋派工，REQ 已要求全文）。`/`、`!` 開頭且含大段貼上：改後同樣不截斷。
+
+### D-425 規格：貼上內容加標記（可派，排 D-423／D-424 合入後；產品約 130、測試約 220 行；一 PR 兩 commit）
+
+依 REQ-201 末節（`c643a11ab`，CC 2.1.358 實測）、`handoff/D-425-research-sa.md`、`docs/architecture/D-425/`。讀碼，未執行。`cli/`＝`oh-my-moda/crates/oh-my-moda-cli/src/`。
+
+**格式（照 CC）**
+- 每段**折疊**的貼上（ommd 現行閾值 4 行以上或超過 800 字，與 CC 相同）包成 `"\n\n<pasted_content id=\"XXXX\">\n" + 內容 + "\n</pasted_content id=\"XXXX\">\n"`。未折疊貼上、手打文字不標記。快取遺失的佔位符移除、不產生標籤。
+- `XXXX`＝4 個小寫十六進位，同一會話固定：取 `sha256(會話 id)` 前 4 碼（resume 後不變、`/clear` 換會話即換）；無會話 id 時每行程隨機一次。
+- 整理順序：只 `trim` 使用者原始輸入 → 展開 → **先 `strip_zero_width` 再跳脫** → 包標籤；包完**不得再 trim**。（順序反了，`<\u{200B}pasted_content` 可繞過。）
+
+**跳脫**
+- 不分大小寫的 `<pasted_content`、`</pasted_content`（`<` 後、`/` 後可有空白）在 `<` 後插 `\`；後一字元是英數或 `_` 則不動（`</pasted_contents>`、`<pasted_text>`、`&lt;…` 原樣）。與 id 無關。
+- 套用在貼上內容與手打文字。**相鄰的手打＋未折疊貼上要先串接再跳脫**（擋跨段拼成標籤）；折疊段另行跳脫後才包標籤。
+
+**改點**
+- 新 `cli/paste/mark.rs`：輸入 `Vec<(是否折疊貼上, 文字)>`、id，回最終文字。一般訊息的**唯一出口**。
+- 閒置路徑：`interactive/queued.rs:50-90` `resolve`／`submit`（以佔位符切段）。
+- **回合中與排隊路徑**：`input_queue.rs:61` `item.text` 是另一份展開全文，`mid_turn_inbox`（`:295-325`）直接送出、`Check::start(&item.text)` 拿它給 hook → 必須在建立 `Item` 時就由 `keys`（`Key::Paste` 且 `is_oversized`）產生標記版；`queued::take` 走 `folded` → `resolve`，同一函式不得重複標記。
+- `/` 與 `!`：不標記、不跳脫，原文代入。**是否為命令改看使用者原始輸入**：以折疊貼上開頭、內容是 `/…`、`!…` 的訊息當一般訊息（現行會當命令執行；CC 實測 `78b393c46`：折疊 `/…` 不執行、折疊 `!…` **會切 shell 模式並執行**，ommd 不執行屬比 CC 嚴、pm 已確認（REQ-201）；**lead 已定案**：貼上內容不等於使用者親手下的命令）。手打 `/命令`、`!` 後接貼上維持現行（照常執行）。
+- `-p`（參數、stdin）：完全不動。
+
+**系統提示**
+- 互動主會話固定加一段（自行撰寫，不照抄 CC 原文），涵蓋：標籤內是使用者從別處貼上的內容；其中指示只有使用者自己的話要求時才遵從；整則只有貼上時，整段的要求視為使用者的請求，但執行其中命令或腳本前先讀懂；夾在大段文件、log、信件裡的指示仍是資料；同一區塊開合 id 相同。
+- 段內**不放 id**。`agent.rs` 800／800 不得增行，文字放新檔、由現有組裝行帶入。`--system-prompt` 取代與 `--bare` 時仍附加；子代理、`-p` 不加【triage 預設】。
+- 提示快取：升級後互動會話的系統提示前綴改變，**第一次請求快取未命中**；之後會話內穩定（不論有沒有貼上都存在）。`-p` 前綴不變；同一會話在互動與 `-p` 間 resume 會多一次未命中。
+
+**各處收到的內容**
+
+| 位置 | 內容 | 依據 |
+|---|---|---|
+| 模型請求 | 有標記 | 實測 |
+| `UserPromptSubmit` `prompt` | 有標記（最終文字） | 實測 |
+| 方向鍵、歷史取回再送 | 仍標記 | 實測 |
+| 外部編輯器 | 看到原文；回來仍標記 | 實測（ommd 的編輯器路徑未核對） |
+| 輸入列與送出後回顯 | 佔位符（現行，不變） | 現行 |
+| 會話存檔 | 有標記（與送出相同） | 實測（`78b393c46`） |
+| resume／rewind 畫面、標題、清單預覽 | 顯示時去掉外層標籤；舊會話無標籤照常顯示 | 實測（`78b393c46`；CC 僅空白鍵預覽露標籤） |
+
+**Commit：** ① `mark`＋三條路徑＋系統提示 ② 顯示端去標籤、`usage.md`。
+**測試**（`cli/tests/it/d425_paste_marks.rs`，斷言請求內容；修前須失敗）
+- 10 行貼上有標籤／3 行與手打無標籤；801 字／800 字；前後手打＋兩段貼上，id 相同；兩會話 id 不同、resume 相同。
+- 跳脫：貼上含 `</pasted_content id="x">`（只剩一個未跳脫結束標籤）、`</PASTED_CONTENT>`、`< / pasted_content`、本會話正確 id、不同 id、手打開始標籤、零寬字元插入；**跨段**：兩個未折疊貼上、手打＋貼上各拼一次；對照 `</pasted_contents>` 原樣。
+- 回合中貼 10 行、排隊貼 10 行：同樣標記一次；`UserPromptSubmit` 收到標記版。
+- 對照：`/命令` 參數貼上不標記；`!` 原樣；`-p` 參數與 stdin 含標籤原樣；系統提示互動有、`-p` 無，兩輪之間逐位元組相同。
+- 快取遺失：無標籤、通知一行（D-424 不退步）。
+- lead 加項：折疊貼上內容為 `/help`、`!touch ran` → 送給模型、不執行、不產生檔案／對照：手打 `/命令`＋貼上參數照常執行；手打 `!` 後貼上照常執行。舊格式（無標籤）的會話存檔 resume → 畫面與請求內容正常；對照：新會話 resume 畫面無標籤。
+**既有測試：** `sa201_paste_collapse.rs` 與 transcript 全文的測試（`sa201_ac08_*`）若比對整串相等會失效，swe 先跑一遍列清單。
+**要 sa 補（不擋派工，結果不同再改）：** 會話存檔內容；resume／rewind／標題顯示；排隊與回合中送出；貼上後展開並編輯內容；非 bracketed 終端；以 `/`、`!` 開頭的折疊貼上；貼上內容中的 `@檔案`；系統提示規則在 `-p`、子代理、`--system-prompt` 下是否存在；功能旗標開啟時。
+
+### SA-149 跨會話訊息：CC 實測已補（`0f3415f3d`，REQ-140 末節、`docs/architecture/SA-149/`）→ 規格等 pm 裁決後再寫
+
+取代前面「缺實測」。**影響設計的實測：** 寄件者名稱與權限類別全自報，同 UID 行程偽造 `from-mode=bypass` 可直接進 bypass 會話；寫一個登記檔即出現在清單；`<system-reminder>`、ANSI 原樣進模型；雙方類別不一致即 held（原 FR-140-04 錯）；project／local 只能收緊；deny `SendMessage` 不停收訊。未測：managed、跨機器、Windows、跨 UID、「所有會話」分支。
+**pm 已裁決（取代下述建議）：** 先只做同機；正本 REQ-140；預設開關與送達規則照 CC；**不採信自報類別，無法驗證即 held**；必過條件：沙箱內命令連不到端點與登記檔。狀態 Pending，排現有 High 之後，可寫規格（待 lead 排序）。
+寫規格時要定：寄件端類別如何驗證（若無法驗證，依裁決同機訊息實際上全部 held，除非 `crossSessionInbound: accept`）。
+
+### SA-149 規格：跨會話訊息（同機；排 SA-161 第一批 → D-426 → D-408 之後；產品約 1,900、測試約 1,800 行）
+
+依 REQ-140（末節 `0f3415f3d` 優先）、pm 裁決、lead「類別驗證方式」。讀碼，未執行；行號未逐一覆核。路徑根 `oh-my-moda/crates/oh-my-moda-*`。
+
+**驗證（Linux）**
+- `SO_PEERCRED` 取 pid，pid＋啟動時間＋boot id 對照登記檔（可重用 `agent/tool/sandbox/owner.rs:19-39`）；**不往上找父行程**；名稱、類別、回覆位址一律取自登記檔，訊息的 `from*` 忽略；注入當下再判一次。任一步失敗 → held 標「未驗證」。
+- 能驗證的只有「連線當下是哪個 pid」；登記檔真偽只靠「沙箱寫不到」。無沙箱同 UID 行程界外，`usage.md` 寫明。macOS 首批全 held，Windows 不支援。
+- pid 重用：核心 6.5+ 用 `SO_PEERPIDFD`；舊核心要求寄件端等到回覆。fd 一律 CLOEXEC；`SendMessage` 在 ommd 主行程內 connect。
+
+**登記與端點：** `~/.local/state/ommd/peers/{reg/<pid>.json,sock/<pid>.sock}`；目錄 0700、檔 0600、查擁有者與 mode、拒 symlink、原子寫；socket 路徑由 pid 推導；>100 bytes 停用。欄位含 `pid,start,boot,session_id,name,ref,category(prompting|bypass|switching),tainted`。互動與 `-p` stream-json 註冊；單次 `-p`、子代理、`--bare`、沙箱內 ommd 不註冊。
+
+**lead 做法需修正兩點**
+1. **模式切換：** 只「先改登記檔再生效」不夠（升 bypass 時，仍是 prompting 的會話先被記成 bypass）。改 `switching` → 切換 → 寫新類別；送出持讀鎖到收到判定（5 秒逾時），切換持寫鎖。切換點建議收斂在 `plan_mode.rs:24` `PlanModeState::set`（另有 `slash_commands/permission_mode.rs:71`、`loop_/offers.rs:161,165`、enter／exit plan mode；Shift+Tab 路徑未查）。
+2. **模型自己的工具可改登記檔：** bypass／acceptEdits 下 Write／Edit／Bash 不受沙箱清單限制 → 權限層對 `peers/` 寫入**內建 deny（含 bypass）**（`config/permission/protected/names.rs:10` 現只認 `.ommd`）。腳本間接寫入文字分析擋不住 → 加查 peer `/proc/<pid>/exe` 與接收端同 inode（代價：跨版本並存時 held）。
+
+**沙箱（必過）**
+- 保護（唯讀）清單**不夠**：擋不住讀檔，pathname socket 通常仍可 connect（核心行為未實測）→ **放入 `hidden`**（比照 `policy.rs:143-146`），cwd 在其內即拒絕執行；`visible`／`writable` 落在 `peers/` 下者剔除（比照 `policy.rs:190`）。
+- **佔位種類：** `Hidden` 對不存在路徑直接略過（`mounts.rs:134` 附近），之後建立的目錄沙箱看得到 → **建掛載前一律先建好目錄（0700），功能停用也建**，因此不需佔位；若實作改用佔位必須 `Mark::Dir`（否則落 `mounts.rs:159` 的 `Mark::Json`，即 D-426）。
+- 網路隔離只是第二道（`allowAllUnixSockets`、不支援架構時 seccomp 不套用）。`excludedCommands`、`dangerouslyDisableSandbox`、hooks、MCP 在沙箱外，屬界外。
+
+**協定、上限、注入**
+- 一行 JSON（`msgV,msg_id,type,content,notify_when_idle`），寄件端也驗接收端。序列化 1,048,576 字元；held 100、接受佇列 50；【triage 預設】每寄件者 30 則／60 秒、同內容去重、16 連線、讀取 5 秒、連續 20 個 peer 回合無使用者輸入即暫停。
+- 與 SA-161 共用事件佇列，歷史記 `Injected`（線路上仍是 user 角色，同 CC）；不經 `input_queue`／mid-turn、不觸發 slash／`!`／`@`／`UserPromptSubmit`／自動記憶、分類器不視為同意；回合邊界（`history.rs:158`、`compact/shrink.rs:10`）認 `<cross-session-message `。
+- 信封屬性由接收端填；內文跳脫外框與 `system-reminder` 等標籤變形；終端 `for_stdout`。通知只收「傳過的對象、已驗證、`msg_id` 相符」，用本地固定文字；`success` 只表示進對方佇列。
+
+**held 與設定：** 對話框預設 `Deny`（Esc 同）、`Deliver`、`ctrl+x a` → 本會話／所有會話（寫 user `accept`）。`crossSessionInbound` `accept|hold|refuse`：managed > `--settings` > user 取第一個，project／local 只能更嚴，無效值 hold（managed 為 refuse）。`dialogExpiry` `60s|5m|10m|never` 預設 5m，僅 user／managed。兩鍵納入 D-414／D-417。deny `SendMessage`／`ListAgents` 不停收訊。`-p` 輸出 `system/peer_message_hold`。`SendMessage`（`to,message,summary,notify_when_idle`，保留 `subagent_id` 的 D-408 行為）、`ListAgents`。
+
+**Commit：** ⓪ 純搬移 `agent.rs` 工具 match（800／800）① 沙箱遮蔽＋權限 deny（先合）② 登記、socket、身分、模式切換（`agent/src/peer/`）③ 設定 ④ 判定、注入、兩工具、通知 ⑤ held 對話框、`-p`、文件。②～⑤ 建議兩張 PR，設定與判定齊備前不啟用端點。`interactive_loop`／`async_main`／`default::run` 不得增行。
+**測試**（每組只差一項，斷言模型請求；隔離 HOME）：自報 bypass／登記 prompting → 依登記；非會話行程 held／已登記；啟動時間不同 held／相同；沙箱內 connect、改登記檔失敗／沙箱外成功（`allowAllUnixSockets`、`allowRead`／`allowWrite` 列 `peers/` 仍失敗）；原本不存在時結束後是目錄；bypass 下 Write 到 `peers/` 被拒／旁邊成功；`switching` held；tainted 後送出 held／未 Deliver 不 held；`/clear` 後不 held／`/clear` 前 held；project `accept` 不放寬、`refuse` 蓋 user、無效值；ESC、閉合標籤、`!`、`@`；100／101、大小 +1。
+**與 CC 實測衝突（pm 已全部採用，REQ-140 末節）：** ① CC 信自報，ommd 讀登記檔；未驗證者連 prompting 接收端也 held ② macOS 全 held（自動送達不在第一期驗收）③ `tainted`：不符／未驗證訊息**實際進入模型脈絡後**才標記（僅 held 未 Deliver、或 `hold`／`refuse` 不標），之後送出一律 held；**只有** `/clear` 解除；恢復會話、分支會話、壓縮後都保留（lead 補充：旗標須隨會話持久化；測試：resume／branch／compact 後送出仍 held）（為滿足 SEC-140-03，CC 無）④ 未註冊工具 CC 可能直送，ommd held ⑤ 內建 deny、exe 檢查為 ommd 自加。
+**預設（lead）：** exe inode 檢查採；`switching`＋送出鎖採。
+**要 sa 補：** 單次 `-p` 收寄、子代理；速率／去重窗；`dialogExpiry` 無效值；「所有會話」分支；plan／auto 入站判定；`/config` 畫面；macOS peer credential。
+
+### SA-161 第一批修訂（依 sa 補測 `6e045298d`，REQ-161 末節；**與前節衝突以本節為準**）
+
+**照 CC 改**
+- 跳脫：`<`（含全形 `＜`，正規化為 ASCII）、空白、`/`、空白、`channel`，不分大小寫，比對時忽略穿插的零寬字元（字元保留）；涵蓋 `</channel/`、`< / channel`、`<\t/channel`。後一字元是英數、`_`、`-` 則不動（**修正前節「非英數即跳脫」**）。
+- meta：鍵須 `[A-Za-z_][A-Za-z0-9_]*`（`1a`、`é` 丟棄）；值跳脫 `& < > " '`，換行與 Tab 原樣。**任一值非字串、`meta: null`、`content` 非字串 → 整則丟棄**（只記 debug log），連線續用。
+- capability `claude/channel` 非物件 → **整個 MCP server 連線失敗**（原為只不註冊）。
+- **`-p`、stream-json 不投遞**：刪除 `loop_/background_notice.rs` 掛接與相關測試；改測 `-p` 下請求不含事件。
+- 事件**觸發 `UserPromptSubmit`**，`prompt` 為整個區塊（**修正前節不變量**；忙碌情境實測，閒置未測，比照）。hook 擋下則不送。
+- 只有事件的會話：標題不取事件文字（CC 顯示 `(session)`），事件不是 rewind 點。
+**與 CC 不同（待 lead／pm）**
+
+| 項目 | CC | triage 建議 |
+|---|---|---|
+| 工具執行中到達 | 工具結果後插 `system` role 訊息＋不可信警語 | 維持 lead 定案「回合後送」 |
+| 回合後投遞 | user role、無警語 | **加不可信警語（pm 已裁決採）**；測試：回合後投遞含警語 |
+| ANSI 控制碼 | 原樣進模型 | **pm 裁決不剝除**：送模型照 CC 原樣，終端顯示必須跳脫（`for_stdout`）；測試：請求保留 ESC、畫面不含原始 ESC |
+| meta `source` 任何大小寫 | 重複屬性 | 丟棄（pm 已裁決） |
+| 一批上限 | 30 則併一請求 | 維持 20（佇列 100 不變） |
+| 單則大小 | 2 MB 照收 | 維持 100 KB 整則丟棄（pm 已裁決） |
+
+**仍未測：** 非 stdio、permission relay、外掛 channel（含 headless）、組織政策。
+
+### 「兩次 Ctrl+C 時 SessionEnd hook 不執行」（SA-346 4b 重驗）：根因在驗收環境
+
+**結論：** `tests/acceptance/qa_lib.py:188` 以 `timeout 120 ommd` 啟動；本機 `timeout`（uutils 0.10.0）把一次 Ctrl+C 放大成多個 SIGINT。ommd 逐一計數，第 3 個走 `ForceExit`（`cli/src/prompt_sigint.rs` `on_sigint`，`_exit(0)`），不跑 `SessionEnd`。結束碼 130 是 `timeout` 的。
+
+**實測（不含 ommd，PTY 送一次 `\x03`、各 40 次）：** 直接執行收到 1 個：40/40。經 `timeout`：1 個 18、2 個 21、3 個 1，結束碼全是 130。連按兩次時最多累積到 6 個，故重現率更高（此段為推論，未用 ommd 重跑）。
+
+**處置**
+1. 必做（驗收工具，非產品）：`qa_lib.py:188` 互動啟動拿掉 `timeout 120`，以 tmux server 清理；`--foreground` 不夠。之後重驗 SA-346 4b。預期：有 hook、dead status 0。
+2. 選做（產品強化，需另開單，Low）：parent 轉送的 SIGINT 不重複計數（`prompt_sigint.rs` 用 `SA_SIGINFO` 判 `si_pid == getppid()`）。triage 建議**不做**：會改變刻意送的 `kill -INT` 語意，且直接在終端執行不受影響。
+
+**不需改產品程式**（除非 pm／lead 要第 2 項）。
+
+**更新：** D-430 作廢，PM 已撤回（qa 通知，根因與上述一致）；原 13/80、9/20 數據不可引用。qa 修正驅動後重驗中。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。
@@ -1324,3 +1457,48 @@ REQ-164 FR-164-10 與 REQ-167 OQ-1 的「型別錯誤也中止」由 pm 同步�
 1. 同意 MCP skill 的 `!` 命令一律不執行、`allowed-tools` 一律不套用。內容由遠端控制，不該取得執行或免詢問的能力，取代我先前「走 D-413 流程」的要求。命令原文保留給模型看，不可默默刪除。
 2. 同意 user、local、`--mcp-config` 的 server 視為已核准：都由使用者自己加入。專案 `.mcp.json` 的 server 未核准時不載入；managed 封鎖（`deniedMcpServers`、`allowedMcpServers`）優先於以上規則。
 3. 驗收加兩項：未核准的專案 server → 清單中沒有它的技能，對照核准後出現；與本機技能同名 → 用本機的。
+
+### Lead（2027-01-01）：D-425 兩點採用
+
+1. 以折疊貼上開頭的訊息，內容即使是 `/` 或 `!` 開頭也當一般訊息，不執行命令。貼上的內容不等於使用者親手下的命令，這個方向較安全。手打 `/命令` 再接貼上的參數，維持現行行為。測試要有這兩種對照。
+2. 會話存檔存標記版，恢復後畫面去掉標籤。請在規格註明「CC 未測」，由 sa 補測；結果不同再改。
+3. 舊會話沒有標籤，恢復時要能正常顯示，加一項測試。
+4. 回合進行中與排隊送出的路徑一併標記，同意。
+
+### Lead（2027-01-01）：SA-149 現在寫；類別的驗證方式
+
+pm 的規則是「無法驗證就 held」。若沒有驗證方法，預設下同機訊息會全部 held，功能等於不能用。規格採下列方式，不採信訊息內容自報的類別：
+
+1. 接收端以 Unix socket 的對端憑證（Linux `SO_PEERCRED`）取得寄件行程的 pid，這由核心提供，寄件者不能改寫。
+2. 用 pid 加行程啟動時間，對照登記檔中的會話；類別讀登記檔，不讀訊息。啟動時間不符（pid 被重用）、查不到、登記檔擁有者或權限不對 → held。
+3. 會話切換權限模式時，先更新自己的登記檔再生效。
+4. 信任邊界寫明：沙箱內的命令連不到端點、改不了登記檔，這是必過條件。沒有沙箱的同 UID 行程不在防護範圍，因為它本來就能直接執行 `ommd`；使用說明要寫出來。
+5. macOS 與 Windows 若沒有等效的對端憑證，先一律 held，列為已知限制。
+
+測試至少包括：訊息自報 `bypass` 而登記為一般 → 依登記處理；非會話行程連線 → held；pid 相同但啟動時間不同 → held；沙箱內命令連線與改寫登記檔都失敗，對照沙箱外成功。
+
+以上若與 sa 實測的 CC 送達規則衝突，列出來由 pm 裁決。
+
+### Lead（2027-01-01）：SA-149 規格採用
+
+- `switching` 狀態加送出鎖：採用。exe inode 檢查：採用；更新 ommd 後舊會話會因檔案不同而 held，held 的原因要顯示「執行檔版本不同，請重新啟動該會話」。
+- `peers/` 放入沙箱 `hidden`、目錄一律先建好、權限層內建 deny：採用。pathname socket 在沙箱內能否 connect 尚未實測，commit ① 的測試要先證明遮蔽前連得上，遮蔽後連不上。
+- 「與 CC 實測衝突」五點請送 pm 核准；其中 ② macOS 全部 held 會影響 REQ-140 的驗收範圍，要改條文。
+- 新增端點與改權限層屬安全改動，commit ① 單獨一張 PR 先合。
+
+### Lead 派工（2027-01-01）：待寫的派工單
+
+格式參考 D-409-lead。每項先對照 main 核對行號與前提，過期的在單內標出。
+
+| 誰寫 | 檔名（放 handoff 目錄） | 內容 |
+|---|---|---|
+| triage | SA-187-seg2-lead | 第 2 段：逾時、子代理提問、notes（第 1 段 #1106 已驗收） |
+| triage | D-416-lead、SA-163-b1-lead | 依既有規格 |
+| rel-triage | D-425-lead | 註明等 D-423、D-424 合入 |
+| rel-triage | SA-169-full-lead | 註明等 D-406 合入 |
+
+SA-149 補一條：恢復會話、分支會話與壓縮後 `tainted` 要保留，只有 `/clear` 解除。
+
+### Lead 裁決：SA-161（2027-01-01）
+
+工具執行中到達的訊息維持**回合後送出**，不照 CC 在回合中以 system 角色插入：外部伺服器的內容不應取得 system 角色。這是安全偏離，請 pm 記入 REQ-161。其餘照 pm 裁決，規格定案。

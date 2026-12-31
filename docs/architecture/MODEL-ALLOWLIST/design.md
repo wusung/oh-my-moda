@@ -13,26 +13,29 @@ architect，2027-01-01，依 pm 對 D-415 與 D-414 的裁決更新。程式對�
 | `OMMD_MODEL` 與別名環境變數指向的模型受 `availableModels` 限制，照所在路徑的既有規則處理 | REQ-175 FR-175-08 |
 | `availableModels` 型別錯誤、`null`、`[]` 都只剩預設模型 | REQ-175 末節，D-414 |
 
-## 2. 「預設模型」的定義（請 pm 確認）
+## 2. 「預設模型」的定義（pm 已裁決，REQ-175）
 
-**兩項裁決合起來，必須說清楚誰能指定預設模型。** ommd 沒有內建預設，目前的預設就是 `OMMD_MODEL`。若使用者設的 `OMMD_MODEL` 仍算預設，清單寫成 `[]` 時，任何人都能用它指定任何模型。
+**兩項裁決合起來，必須說清楚誰能指定預設模型。** ommd 沒有內建預設，沒有寫 `model.name` 時就用 `OMMD_MODEL`。若使用者設的 `OMMD_MODEL` 仍算預設，清單寫成 `[]` 時，任何人都能用它指定任何模型。
 
-本設計採用的定義：
+定義：
 
-> 預設模型＝managed 設定的 `env` 提供的 `OMMD_MODEL`（含舊名 `ANTHROPIC_MODEL`）。值是別名時，別名變數也必須由 managed 提供，或沒有設定。
+> 預設模型＝managed 設定的 `model.name`，或 managed 的 `env` 提供的 `OMMD_MODEL`（含舊名 `ANTHROPIC_MODEL`）。兩者都有時採用 `model.name`。值是別名時，別名變數也必須由 managed 提供，或沒有設定。
 
 | 情形（未開 enforce） | 結果 |
 |---|---|
 | managed 提供 `OMMD_MODEL=m1`，`m1` 不在清單 | 可用（FR-175-07） |
+| managed 設 `model.name=m1`，`m1` 不在清單 | 可用；現行為結束碼 1 |
 | 使用者提供 `OMMD_MODEL=m1`，`m1` 不在清單 | 結束碼 1 |
 | managed 提供 `OMMD_MODEL=opus`，使用者設 `OMMD_DEFAULT_OPUS_MODEL=m1` | `m1` 不在清單就結束碼 1 |
 | 清單只剩預設，managed 沒有提供預設 | 沒有模型可用，結束碼 1，說明原因 |
 
 - 使用者無法蓋掉 managed 的同名變數，因為 `settings_env` 以 managed 為先。使用者可以改設優先的新名 `OMMD_MODEL`，蓋過 managed 的 `ANTHROPIC_MODEL`；這時算使用者指定，要查清單。
 - **開 `enforceAvailableModels` 時不變**：清單外的 `OMMD_MODEL` 改用清單第一個可用的模型（FR-175-07）。結果一定在清單內，不必改成結束。
-- 最後一列的影響：managed 檔把 `availableModels` 寫錯型別時，沒有在 `env` 指定 `OMMD_MODEL` 的機器都不能送出請求。這是裁決的直接結果，使用說明要建議兩者一起設。
+- 最後一列的影響：managed 檔把 `availableModels` 寫錯型別時，沒有同時指定預設模型的機器都不能送出請求。這是裁決的直接結果，使用說明要建議兩者一起設。
 
-**需要 pm／sa 一併修訂的條文：** FR-175-07 補上預設模型的定義；AC-175-16 的「Default 為 moda」改為由 managed `env` 提供；AC-175-09 與 FR-175-06 的 `[]` 改為只剩預設。
+管理者有預設、使用者又自己指定清單外的模型時，結果見 `batches.md` 第 1.1 節。
+
+**條文：** AC-175-09 與預設模型的定義已修訂。AC-175-16 的「Default 為 moda」還要註明由 managed 提供；FR-175-06 內文的「空陣列＝未設」已被末節裁決取代，但文字還在。
 
 ## 3. 型別
 
@@ -44,7 +47,7 @@ architect，2027-01-01，依 pm 對 D-415 與 D-414 的裁決更新。程式對�
 pub struct ApprovedModel { name: String }          // name()：別名已展開的名稱
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Refusal { Denied(String), NotListed(String), Invalid(String) }
+pub enum Refusal { Denied(String), NotListed(String), Invalid(String), NoDefault }
 
 impl Settings {
     /// 使用者、代理檔、會話紀錄等指定的名稱。
@@ -74,7 +77,7 @@ D-411 的 `ModelGate` 在 `model` crate，保留作為送出前的第二道。�
 
 | 入口 | 不在清單時 | 現況 |
 |---|---|---|
-| `--model`、設定 `model.name` | 結束碼 1 | 正確 |
+| `--model`、使用者的 `model.name` | 結束碼 1 | 正確 |
 | `/model` | 拒絕，維持原模型 | 正確 |
 | `OMMD_MODEL`（使用者提供） | 結束碼 1 | 不查（V1） |
 | `--agent`、設定 `agent` 的模型 | 結束碼 1 | 取不到端點清單時不查（A3） |
@@ -117,6 +120,7 @@ D-411 的 `ModelGate` 在 `model` crate，保留作為送出前的第二道。�
 
 ## 7. 相容性（寫入 changelog）
 
+- managed 的 `model.name` 不在清單時，由結束碼 1 改為可用；開 enforce 時改用清單第一個可用的模型。
 - 設了 `availableModels` 而沒開 enforce 時，清單外的 `OMMD_MODEL` 由可用改為結束碼 1。使用者自己的設定檔設了清單也一樣。
 - 清單寫 `opus`、別名變數由使用者提供時，要把實際的模型名稱加進清單，或由 managed 的 `env` 提供變數。
 - 沒有設定清單時，行為不變（FR-175-14）。

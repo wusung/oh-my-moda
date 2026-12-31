@@ -594,7 +594,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 - 互動模式中模型也可呼叫 `EnterPlanMode` 進入；已在計畫模式時呼叫沒有作用。
 - 在計畫模式下（v0.12.0 起，D-314；互動、`-p` 與子代理相同）：
   * 唯讀工具（例：Read）與唯讀的 Bash 命令（例：`cat`）正常執行。
-  * Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。例外只有本會話的計畫檔與暫存目錄（scratchpad）。
+  * Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。例外只有本會話的計畫檔與暫存目錄（scratchpad）；計畫檔的條件見下方「計畫檔目錄的限制」。
   * 其他 Bash 命令依一般權限規則：有 `allow` 就執行，沒有就詢問；`-p` 無法詢問，所以拒絕。
   * MCP 工具：伺服器宣告 `readOnlyHint: true` 的依一般權限規則；其他一律不執行，模型會收到 `Cannot call <工具> while in plan mode.`。
   * `deny` 規則一律優先。
@@ -616,6 +616,12 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
   * v0.12.0 起（尚未出版），選單與意見輸入時按一次 Ctrl+C 或 Esc 會中斷這一回合，仍留在計畫模式（D-176）。
 - 已知限制（v0.10.0 以前（含））：計畫核准畫面等待輸入時，提示與輸入的文字會被轉圈動畫蓋掉，看起來像沒有反應；照常輸入並按 Enter 即可，結果不受影響。v0.8.0 發生在 `Select option:` 選項提示；v0.9.0、v0.10.0 發生在選 `keep-planning` 後的意見輸入。v0.11.0 起修正：工具等待輸入時暫停動畫，回答後恢復（D-163）。
 - 計畫檔目錄用 `permissions.plansDirectory` 設定（相容舊寫法 `permissions.plans_directory`）。目錄不存在時以 0700 建立，已存在的目錄不改權限；目錄無法寫入時 ExitPlanMode 失敗，模式維持不變。
+- **不相容改動（v0.12.0 起，尚未出版）：專案設定不能把計畫目錄指到專案外。** 專案層與 local 層（`.claude/settings.json`、`.claude/settings.local.json`、`ommd.json`／`.yaml`）的 `plansDirectory`，解析符號連結後在工作目錄之外時會忽略、警告一次，改用較低層或預設目錄；計畫檔寫入、保留期清理與 `purge` 都一樣。使用者設定、`--settings` 與 managed 設定不受此限。
+- 計畫檔目錄的限制（v0.12.0 起，尚未出版）：
+  * 字面在工作目錄內的計畫目錄，解析符號連結後也必須在工作目錄內。
+  * 免詢問的計畫檔只限本會話的 `<session-id>-<序號>.md`，且必須不存在或是只有一個名稱的一般檔（符號連結、硬連結不算）。
+  * 計畫目錄在受保護路徑內（例如 `.git`、`.claude`）時，計畫檔不豁免；預設目錄 `~/.moda/plans` 例外。
+  * 需求：[REQ-203 plan mode](../oh-my-moda/docs/requirements/sa/REQ-203-plan-mode.md)。
 
 使用範例：
 ```bash
@@ -2792,7 +2798,8 @@ v0.11.0 起，範圍依進入 worktree 的方式而定（D-250）。**行為變�
 - 直接拒絕，不顯示核准畫面。訊息會寫出目前的 worktree，以及其中對應的檔案。
 - `/clear` 之後、子代理，以及 `--background --worktree` 的背景工作都適用。
 - 恢復會話時，如果目前目錄在主工作樹，只禁止寫入其他 linked worktree。
-- Bash 命令仍可寫入主工作樹，與 Claude Code 相同；寫入其他 linked worktree 也不一定會被擋（D-275，目標 v0.12.0 修正）。核准命令前，請自行確認目標路徑。
+- Bash 命令仍可寫入主工作樹，與 Claude Code 相同；寫入其他 linked worktree 會被拒絕。核准命令前，請自行確認目標路徑。
+- v0.12.0 起（尚未出版），Bash 中的 git 不能指向主工作樹或其他 linked worktree，唯讀的 `git status`、`git log` 也一樣（D-275）。訊息會要求在目前的 worktree 執行 git。詳見「worktree 隔離只擋寫入其他 linked worktree（D-034）」。
 - 已知限制：以 `git clone --separate-git-dir` 建立的 repo，如果是從另一個 linked worktree 進入，ommd 無法得知主工作樹的位置，只保護 git 目錄。
 
 已知限制（v0.10.0 以前（含））：以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 仍可寫入主工作樹，不會被擋（D-250）。
@@ -4378,7 +4385,12 @@ worktree 隔離的範圍已收斂，對標 Claude Code：
 - `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
 - v0.11.0 起，寫入目標是連結或途中有連結時，以最終指向的位置判斷，該位置尚不存在也一樣；連結循環或沒有權限而無法解析時拒絕寫入（D-235）。
 - worktree 清單取自 `git worktree list --porcelain`。v0.11.0 起，取不到清單時，拒絕寫入目前 worktree 以外的位置（D-235）；v0.10.0 以前（含）不擋寫入。
-- Bash 命令的路徑檢查不完整，寫入其他 worktree 不一定會被擋（D-275，目標 v0.12.0 修正）。請不要把這項隔離當成安全邊界；需要隔離時，請改用容器或獨立的 clone。
+- v0.12.0 起（尚未出版），Bash 命令的檢查如下（D-275）：
+  - 檢查命令中的每一個寫入目標，包括 `~/`、`$HOME/`、相對路徑，以及 `cd` 之後的路徑。只要有一個目標在其他 linked worktree，整條命令都不執行。只讀取其他 worktree 的命令不受影響。
+  - 以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，git 不能指向主工作樹或其他 linked worktree，唯讀的 `git status`、`git log` 也一樣。檢查的寫法有 `git -C`、`--git-dir`、`--work-tree`、`GIT_DIR`、`GIT_WORK_TREE`、`env -C`，以及 git 之前的 `cd`、`pushd`。`--add-dir` 與允許規則不能放行。
+  - 直接在 worktree 目錄啟動 ommd 時，git 可以指向主工作樹，不能指向其他 linked worktree。
+  - 寫入位置含有無法事先確定的變數、命令替換或萬用字元時，命令會被拒絕；請改用明確的路徑。唯讀的 git 命令不受此限。
+  - 不檢查 `bash -c`、命令替換與腳本內的 git 指向哪個庫。這項隔離用來避免誤寫，不是安全邊界；需要隔離時，請改用容器或獨立的 clone。
 - v0.11.0 起，`.worktreeinclude` 不影響這項隔離（D-171）。
 
 已知限制（v0.10.0 以前（含））：repo 內的 `.worktreeinclude` 可能讓 ommd（含 Write、Edit）寫入同一 repo 的其他 linked worktree。處理不可信任的 repo 時，請不要只依賴 worktree 隔離，改用容器或獨立的 clone。v0.11.0 起，這個檔案不再影響寫入權限（D-171）。

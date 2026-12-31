@@ -374,5 +374,25 @@ class SweClose(unittest.TestCase):
         self.assertEqual(S.main(["--root", str(self.root), LBL]), 2)
 
 
+class IdleCheck(unittest.TestCase):
+    """idle-check：restart-tabs／bypass-guard 送 /exit 前的背景工作檢查（0＝可重啟）。"""
+
+    def run_(self, screen, procs=0):
+        out = io.StringIO()
+        with mock.patch.object(S, "screen", return_value=screen), mock.patch.object(S, "proc_busy", return_value=procs), \
+                contextlib.redirect_stdout(out):
+            return S.main(["idle-check", "wD:p1"]), out.getvalue()
+
+    def test_idle(self):
+        self.assertEqual(self.run_("❯\n  ⏵⏵ auto mode on (shift+tab to cycle)"), (0, ""))
+
+    def test_shells_in_bar_or_process(self):
+        self.assertEqual(self.run_("❯\n  ⏵⏵ auto mode on · 3 shells · esc to interrupt · ← 5 agents")[0], 1)
+        self.assertEqual(self.run_("❯", procs=2)[0], 1)
+
+    def test_unreadable_screen_is_not_idle(self):
+        self.assertEqual(self.run_("")[0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

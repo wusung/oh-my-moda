@@ -14,10 +14,10 @@ architect，2027-01-01。設計見同目錄 `design.md`。
 | `Some(vec![])` 的意義：除預設模型外都不允許 | D-415 第 1 批 |
 | `[]` 的端對端測試（第 2 批 T17） | 後合入者 |
 
-- D-414 測「只剩預設模型」時，**預設必須由 managed 的 `env.OMMD_MODEL` 提供**。測試沙盒的 `OMMD_MODEL=stub` 是使用者環境變數，D-415 合入後會被擋。
+- D-414 測「只剩預設模型」時，**預設必須由 managed 的 `env.OMMD_MODEL` 提供**，不可用 managed 的 `model`：現行啟動守門會擋下清單外的 `model.name`，第 1 批才修正。測試沙盒的 `OMMD_MODEL=stub` 是使用者環境變數，D-415 合入後會被擋。
 - 兩者都改 `config/settings_env/merge.rs`：D-414 換讀取來源，D-415 在 `Entry` 加一個欄位。
 - D-414 目前的工作目錄（尚未提交）只處理 managed；使用者設定檔的 `[]` 仍視同未設。D-415 不依賴這一點。
-- 只含保留字的清單（`["default"]`）目前視同未設。建議 D-414 一併改成 `Some(vec![])`，需 pm 確認。
+- 只含保留字的清單（`["default"]`）與 `[]` 相同（pm 已裁決，AC-175-09），由 D-414 解析成 `Some(vec![])`。
 
 ---
 
@@ -36,14 +36,58 @@ pub(crate) fn is_managed(key: &str) -> bool
 
 `lookup` 與它共用「先新名、再舊名，取第一個非空」的選擇，抽成私有函式，不要複製一份。沒有套用過 `env` 時回 `false`。
 
+**`settings/layer_merge/model_origins.rs`**：`ModelOrigins` 加 `pub(crate) managed_name: bool`，表示採用的 `model.name` 由 managed 提供。
+
+- `read_managed` 填入 `!parsed.settings.model.name.is_empty()`。只有 managed 一層時，`managed_only` 複製整份設定，不必另外處理。
+- `overlay_model` 在覆蓋 `base.name` 的同一個 `if` 內複製這個欄位。
+
 **`settings/default_model.rs`** 新增：
 
 ```rust
-/// 預設模型是否由管理者指定：`OMMD_MODEL` 來自 managed，而且值是別名時，別名變數沒有設定或也來自 managed。
-pub(crate) fn is_managed() -> bool
+/// 沒有另外指定時採用的名稱（別名已展開），以及是否由管理者指定。
+pub(crate) struct DefaultModel { pub name: String, pub managed: bool }
+
+impl Settings {
+    pub(crate) fn default_model(&self) -> Option<DefaultModel>;
+}
 ```
 
-別名變數的名稱取自 `model_policy::resolve_alias_str` 內的對應，抽成 `alias_var(name) -> Option<&'static str>` 共用。
+`managed` 的判斷：
+
+| 採用的來源 | `managed` 成立的條件 |
+|---|---|
+| `model.name` | `model_origins.managed_name`，而且別名條件成立 |
+| `OMMD_MODEL`（含舊名） | `settings_env::is_managed("OMMD_MODEL")`，而且別名條件成立 |
+
+- **別名條件**：值不是別名，或別名變數沒有設定，或別名變數也由 managed 提供。`model` 寫成物件時，現行程式不展開別名，視為不是別名。
+- 展開規則照現行：`model` 為字串才展開。本函式使用 `resolve_alias_str`，不印「環境變數未設定」的提示，避免載入設定時多印一行。
+- 別名變數的名稱抽成 `alias_var(name) -> Option<&'static str>`，與 `resolve_alias_str`、`resolve_model_alias` 共用。
+
+#### 同時有多個來源時取哪一個
+
+沿用現行順序，不新增規則：`--model` ＞ `model.name` ＞ `OMMD_MODEL` ＞ `ANTHROPIC_MODEL`。同一個鍵或變數由多層提供時，managed 優先。
+
+因此 **managed 同時設了 `model.name` 與 `env.OMMD_MODEL` 時，採用 `model.name`。** 後者不算另一個預設模型；它不在清單內時，使用者不能用 `--model` 選它。
+
+#### 管理者有預設，使用者又自己指定清單外的模型
+
+先依上面的順序決定採用哪一個，再查清單。下表的 `d` 是管理者的預設，`m1` 是使用者指定且不在清單內的模型。
+
+| 管理者的預設來自 | 使用者指定 | 採用 | 未開 enforce | 開 enforce |
+|---|---|---|---|---|
+| `model.name` | `OMMD_MODEL=m1` | `d` | 送出 `d` | `d` 不在清單時改用清單第一個可用的 |
+| `env.OMMD_MODEL` | `OMMD_MODEL=m1` | `d` | 送出 `d` | 同上 |
+| `env.ANTHROPIC_MODEL`（舊名） | `OMMD_MODEL=m1` | `m1` | 結束碼 1 | 改用清單第一個可用的 |
+| `env.OMMD_MODEL` 或舊名 | 設定檔 `model.name=m1` | `m1` | 結束碼 1 | 結束碼 1 |
+| 任一種 | `--model m1` | `m1` | 結束碼 1 | 結束碼 1 |
+
+- **使用者的選擇被拒時，不會退回管理者的預設 `d`。** 只沿用現行兩種結果：結束，或依 enforce 改用清單第一個。
+  - **開 enforce 時不退回 `d`，是沿用現行規則，不是本單新增的行為**（lead 已同意）：FR-175-07 與 `resolve_default_with` 只從清單取第一個未被封鎖的條目，不看管理者的預設。
+  - 舊名那一列採用使用者的變數，但仍受清單限制，不算繞過。
+- 前兩列中使用者的變數沒有作用，不印警告，與現行相同。
+- 使用者的 `model.name` 屬於明確指定（FR-175-08），現行程式不論有沒有開 enforce 都拒絕。
+- 清單為 `[]` 時 enforce 沒有作用（現行 `resolve_default_with`），「開 enforce」欄的結果同「未開」。
+- **使用說明建議管理者用 `model` 或 `env.OMMD_MODEL` 指定預設，不要用舊名**；舊名會被使用者的 `OMMD_MODEL` 蓋過。
 
 ### 1.2 清單比對
 
@@ -64,7 +108,7 @@ pub(crate) fn is_managed() -> bool
 
 **`approve(name)`** 依序：
 
-1. `expanded = resolve_alias_str(name)`。
+1. `expanded = resolve_alias_str(name)`。其餘步驟抽成私有的 `approve_expanded(shown, expanded)`，供 `approve_default` 使用。
 2. `resolve_provider(self, &expanded)` 失敗 → `Invalid`。
 3. 被封鎖 → `Denied`。比對 `name`、`expanded`、供應商後的名稱；屬於 moda 時再加 `wire_model` 的結果，以及各名稱有、無 `moda/` 的寫法，與 `ModelGate::check_builtin` 相同。
 4. 不在清單 → `NotListed`。自訂供應商用 `is_allowed_custom`；moda 用 `is_listed(去前綴的名稱)`，有自訂供應商時再接受 `is_listed("moda/<名稱>")`。
@@ -74,13 +118,17 @@ pub(crate) fn is_managed() -> bool
 
 **`approve_default()`** 依序：
 
-1. `model.name` 有值 → `approve(model.name)`。
-2. 取 `resolve_model()` 為 `base`，交給 D-409 的 `Settings::resolve_default(base)`：
+1. `default_model()` 為 `None`：清單是 `Some(vec![])` 時回 `Err(NoDefault)`，否則 `Ok(None)`。
+2. 採用的是使用者的 `model.name` → `approve_expanded(原文, name)`。不經過 enforce，與現行相同。
+3. 其餘交給 D-409 的 `Settings::resolve_default(name)`：
    - `Rerouted { to }` → 直接成立，**不展開別名**。現行改道就是送出條目原文，`d168` 有測試。
-   - `Blocked` → `Denied(base)`。
-   - `Unchanged` 且 `base` 為空 → `Ok(None)`。
-   - `Unchanged` 且 `default_model::is_managed()` → 直接成立。
-   - 其餘 → `approve(base)`。
+   - `Blocked` → `Denied(name)`。
+   - `Unchanged` 且 `managed` → 只做 `approve` 的第 2、3 步（供應商與封鎖），不查清單。
+   - `Unchanged` 且不是 `managed` → `approve_expanded(name, name)`。
+
+第 2、3 步不可改呼叫 `approve`：`"model": {"name": "opus"}` 現行送出 `opus` 原文，再展開一次會換成別的模型。
+
+`Refusal` 新增 `NoDefault`。清單為空而 managed 沒有指定模型時，`refusal_message` 在訊息後加上原因與解法（AC-175-09）：`availableModels` 為空，而 managed 設定沒有指定模型；請管理者把模型加入清單，或在 managed 設定 `model` 或 `env.OMMD_MODEL`。不可只印現有的「Set a model with OMMD_MODEL…」，使用者照做也無效。
 
 **`refusal_message`**：`Denied`、`NotListed` 沿用 `model_reject_message` 現在的文字，不改字，既有測試有比對；`Invalid` 用原文。
 
@@ -88,7 +136,17 @@ pub(crate) fn is_managed() -> bool
 
 `settings/provider/policy.rs`：`model_allowed` 改為 `approve(model)` 的結果；`Invalid` 時維持現行的 `model_policy.is_allowed(model)`。`filter_fallbacks` 不改。`settings/model_settings.rs`：`model_reject_message` 改呼叫 `refusal_message`。
 
-`startup_model_error`、`resolved_model` **不改**。
+**managed 的 `model.name` 要改走預設模型的路徑。** 現行的三處都把所有 `model.name` 當成明確指定，清單外一律拒絕：
+
+| 位置 | 改法 |
+|---|---|
+| `model_settings.rs` `startup_model_error` | 只有使用者的 `model.name` 走現行的拒絕分支；managed 的改走 `resolve_default`，只有 `Blocked` 才回錯誤 |
+| `model_settings.rs` `resolved_model` | managed 的 `model.name` 也套用 `resolve_default`，`Rerouted` 時回傳 `to` |
+| `settings.rs` 載入時的 enforce 改道警告 | 條件由「沒有 `model.name`」改為「沒有使用者的 `model.name`」，名稱取自 `default_model()` |
+
+啟動守門仍不檢查「使用者的 `OMMD_MODEL` 不在清單」，由第 2 批在確定要使用時檢查。
+
+行為改變：managed 的 `model.name` 不在清單時，由結束碼 1 改為可用；開 enforce 時由結束碼 1 改為使用清單第一個。寫入 changelog。
 
 ### 1.5 測試
 
@@ -121,7 +179,30 @@ U7 另以同一組名稱檢查 `ModelGate`，放在 `agent/model_access/tests.rs
 | O7 | 清單 `["a"]`，沒有任何 `OMMD_MODEL` | `Ok(None)` | — |
 | O8 | 封鎖 `["m1"]`，managed 設 `OMMD_MODEL=m1` | `Denied` | 封鎖 `["m2"]` → 通過 |
 
-`approve_default` 是新函式，沒有「修正前」可跑，O3～O8 不標紅；V1 的紅由第 2 批的整合測試呈現。
+**`model.name` 的來源與優先順序**（清單除註明外為 `["a"]`；「使用者」的 `model` 寫在使用者設定檔，`OMMD_MODEL` 為啟動環境變數）：
+
+| # | 情境 | 結果 | 只差一項的對照 |
+|---|---|---|---|
+| O9 | managed 設 `model: "m1"` | 通過，名稱為 `m1`；`startup_model_error()` 為 `None` **紅** | 同一個鍵改寫在使用者設定檔 → `NotListed`，`startup_model_error()` 有值 |
+| O10 | managed 同時設 `model: "m1"` 與 `env.OMMD_MODEL=m2` | `m1` | 移除 managed 的 `model` → `m2` |
+| O11 | managed 設 `model: "m1"`，加 enforce | `a`；`resolved_model()` 也是 `a` **紅** | 不加 enforce → 兩者都是 `m1` |
+| O12 | managed 設 `model: "opus"`，**使用者**設別名變數為 `m1` | `NotListed` | 別名變數改由 managed 提供 → 通過，名稱為 `m1` |
+| O13 | managed 設 `model: "opus"`，managed 設別名變數為 `m1` | `m1` | 改寫成 `model: {"name": "opus"}` → `opus` |
+| O14 | managed 設 `model: "m1"`，封鎖 `["m1"]` | `Denied` | 封鎖 `["m2"]` → 通過 |
+
+**使用者自設，而管理者有預設：**
+
+| # | 情境 | 結果 | 只差一項的對照 |
+|---|---|---|---|
+| O15 | managed `env.OMMD_MODEL=d`，使用者 `OMMD_MODEL=m1` | `d` | managed 改用舊名 `ANTHROPIC_MODEL=d` → `NotListed("m1")` |
+| O16 | managed `env.ANTHROPIC_MODEL=d`，使用者 `OMMD_MODEL=m1`，加 enforce | `a`，不是 `d` | 不加 enforce → `NotListed("m1")` |
+| O17 | managed `model: "d"`，使用者 `OMMD_MODEL=m1` | `d` | 移除 managed 的 `model` → `NotListed("m1")` |
+| O18 | managed `env.OMMD_MODEL=d`，使用者 `model: "m1"`，加 enforce | `NotListed("m1")` | 移除使用者的 `model` → `a` |
+| O19 | 清單 `[]`，沒有任何模型 | `NoDefault`，訊息含原因與解法 | managed 加 `model: "m1"` → 通過 |
+
+O19 需要 D-414；尚未合入時，以單元測試直接填 `Some(vec![])`。
+
+`approve_default` 是新函式，沒有「修正前」可跑。標「紅」的兩例由既有的 `startup_model_error`、`resolved_model` 呈現；V1 的紅由第 2 批的整合測試呈現。
 
 ### 1.6 完成條件
 
@@ -192,6 +273,10 @@ T2 先在沒有清單時建立會話，那一次本來就會送出 `m1`；只計
 | T15 | T6 的限制組，加 `enforceAvailableModels: true` | 送出 `stub` 並警告 | 不加 → 結束碼 1 **紅** |
 | T16 | 有自訂供應商，`fallbackModel: ["moda/m1"]`，`stub` 回 529，清單 `["stub","m1"]` | 改由 `m1` 回答 **紅**，讀碼 | 清單 `["stub"]` → 沒有 `m1` 請求 |
 | T17 | 清單 `[]`，managed 提供 `OMMD_MODEL=m1` | 送出 `m1` | 改由使用者提供 → 結束碼 1 **紅** |
+| T18 | 清單 `["stub"]`，`model: "m1"` 寫在 **managed** | 主對話與子代理都送出 `m1` **紅**，讀碼 | 改寫在使用者設定檔 → 結束碼 1 |
+| T19 | 清單 `["stub"]`，managed `env.ANTHROPIC_MODEL=m1`，使用者 `OMMD_MODEL=m2` | 結束碼 1，沒有 `m1`、`m2` 請求 **紅**，讀碼 | managed 改用 `OMMD_MODEL=m1` → 送出 `m1` |
+| T20 | T19 的左側情境，加 `enforceAvailableModels: true` | 送出 `stub` 並警告，不是 `m1` | 不加 → 結束碼 1 **紅** |
+| T21 | 清單 `[]`，managed 沒有指定模型，使用者 `OMMD_MODEL=m1` | 結束碼 1，訊息說明原因與解法 | managed 加 `model: "m1"` → 送出 `m1` |
 
 另加一例：managed 為 `{}`、`OMMD_MODEL=m1` 時照常送出 `m1`（FR-175-14）。
 
