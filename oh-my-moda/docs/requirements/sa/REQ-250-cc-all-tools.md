@@ -107,7 +107,7 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 **AC-250-03-02**：`replace_all=true` 時，所有出現皆被替換。
 **AC-250-03-03**：`old_string` 不存在 → 明確錯誤，檔案內容不變。
 **AC-250-03-04**（D-338）：模型直接 `Edit` 沒讀過的既有檔案（須先讀的模型）→ 錯誤、內容不變。對照：先 `Read`，或先以 Bash `cat <檔>` 看過 → 成功；`cat <檔> | head` → 仍是錯誤。
-**OQ-D338（PM）**：非 Claude 模型是否一律要求先讀？建議要求：官方只放寬「較新」的 Claude 模型，其他模型沒有依據。
+**OQ-D338（PM）**：非 Claude 模型是否一律要求先讀？建議要求：官方只放寬「較新」的 Claude 模型，其他模型沒有依據。**PM 裁決（2026-12-31）：** 照建議，非 Claude 模型一律要求先讀。
 
 ### 5.4 Bash — timeout／run_in_background／description（對齊 TOOLS-PARITY #4）
 
