@@ -2,33 +2,93 @@
 
 use crate::agent::Agent;
 use crate::api_error::{self, category};
+use crate::history::HistoryEntry;
 use crate::loop_::FallbackExhausted;
+use crate::tool::output_limit;
 use oh_my_moda_model::anthropic::sse_error::StreamApiError;
 use oh_my_moda_model::error::{ErrorDetail, HttpStatusError};
 use serde_json::Value;
 
+const PARTIAL_NOTE: &str = "Everything below is PARTIAL output recovered from the agent before it was cut off. \
+    The agent did NOT finish its task — treat these results as incomplete.";
+/// 部分輸出的字元上限，超過時存檔；與沒有自行宣告上限的工具結果相同（REQ-294）。
+const MAX_CHARS: usize = 50_000;
+
+/// 中止前子代理已產生的內容。
+#[derive(Default)]
+struct Partial {
+    texts: Vec<String>,
+    /// 用過的工具名稱，依首次使用順序。
+    tools: Vec<String>,
+}
+
+impl Partial {
+    fn of(agent: &Agent) -> Self {
+        let mut partial = Self::default();
+        let entries = agent.history_recorder.as_ref().map(|r| r.full_snapshot()).unwrap_or_default();
+        for entry in entries {
+            let HistoryEntry::Assistant { text, tool_calls, .. } = entry else { continue };
+            if !text.trim().is_empty() {
+                partial.texts.push(text);
+            }
+            for call in tool_calls {
+                let name = oh_my_moda_hooks::claude_tool_name(&call.name).to_string();
+                if !partial.tools.contains(&name) {
+                    partial.tools.push(name);
+                }
+            }
+        }
+        partial
+    }
+}
+
 /// 中止原因；文字在 [`ApiFailure::message`] 才組成。
 pub(super) struct ApiFailure {
-    pub(super) category: category::Category,
+    category: category::Category,
     /// 可讀的錯誤文字（已移除控制字元、遮蔽憑證）。
     text: String,
     /// 實際送給 API 的模型。
     model: String,
+    partial: Partial,
 }
 
 impl ApiFailure {
     /// 不是 API 錯誤時把原錯誤交回。
     pub(super) fn inspect(err: anyhow::Error, agent: &Agent) -> Result<Self, anyhow::Error> {
         let Some(category) = category::of(&err) else { return Err(err) };
-        Ok(Self { category, text: readable(category::cause(&err), category.status), model: sent_model(&err, agent) })
+        let text = readable(category::cause(&err), category.status);
+        Ok(Self { category, text, model: sent_model(&err, agent), partial: Partial::of(agent) })
     }
 
-    pub(super) fn message(&self) -> String {
+    /// 可交回部分輸出時回 `Ok`（中止訊息、PARTIAL 註記、用過的工具、文字）；否則回只有中止訊息的錯誤。
+    pub(super) fn report(self) -> anyhow::Result<String> {
+        if !self.category.partial_ok || self.partial.texts.is_empty() {
+            return Err(anyhow::Error::msg(self.message()));
+        }
+        let mut parts = vec![self.message(), PARTIAL_NOTE.to_string()];
+        if !self.partial.tools.is_empty() {
+            let tools = self.partial.tools.join(", ");
+            parts.push(format!("<tools-used-before-summary>{tools}</tools-used-before-summary>"));
+        }
+        parts.extend(self.partial.texts);
+        Ok(bounded(parts.join("\n\n")))
+    }
+
+    fn message(&self) -> String {
         let status = self.category.status.map(|s| format!(", HTTP {s}")).unwrap_or_default();
         format!(
             "Agent terminated early due to an API error: {} (error type {}{status}, model sent to the API: {})",
             self.text, self.category.kind, self.model
         )
+    }
+}
+
+fn bounded(report: String) -> String {
+    match output_limit::current() {
+        Some(context) if report.chars().count() > MAX_CHARS => {
+            output_limit::save_excerpt(&context.results, "agent", &report, MAX_CHARS)
+        }
+        _ => report,
     }
 }
 

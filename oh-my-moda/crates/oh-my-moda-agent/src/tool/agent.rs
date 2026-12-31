@@ -564,17 +564,17 @@ impl AgentTool {
         )));
         let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
         inline_mcp.finish().await;
-        // REQ-403：API 錯誤改成可讀的中止訊息，其他錯誤原樣交回。
-        let agent_output = match ended {
-            Ok(output) => output,
-            Err(err) => return Err(anyhow::Error::msg(api_failure::ApiFailure::inspect(err, exec_agent)?.message())),
+        // REQ-403：API 錯誤改成可讀的中止訊息，可行時附部分輸出；其他錯誤原樣交回。
+        let (agent_output, status) = match ended {
+            Ok(output) => (output, "completed"),
+            Err(err) => (api_failure::ApiFailure::inspect(err, exec_agent)?.report()?, "partial"),
         };
 
         Ok(serde_json::json!({
             "output": agent_output,
             "subagent_id": subagent_id,
             "agent_type": subagent_type,
-            "status": "completed"
+            "status": status
         }))
     }
 }
