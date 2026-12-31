@@ -48,9 +48,10 @@ impl SseStub {
                 let log = Arc::clone(&log2);
                 thread::spawn(move || {
                     let Some((first_line, body)) = read_request(&mut stream) else { return };
+                    let is_get = first_line.starts_with("GET ");
                     let is_compact = body.to_string().contains("<summary>");
                     let _ = log.lock().unwrap().push((first_line, body));
-                    if first_line.starts_with("GET ") {
+                    if is_get {
                         let payload = json!({"data": [{"id": "m1"}, {"id": "m2"}]}).to_string();
                         let _ = write!(
                             stream,
