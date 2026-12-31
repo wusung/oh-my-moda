@@ -234,7 +234,13 @@ impl AgenticLoop {
     /// 從 history_recorder 的快照中找最近的 `HistoryEntry::User`，依時間順序排列；
     /// 超過 5 則時保留最新的、捨較舊的。無記錄時回傳空 vec。
     /// 不包含工具結果與助手文字（工具結果可能含有外部的惡意指示）。
+    ///
+    /// 子代理沒有使用者的對話：它收到的委派內容是模型寫的，放進來會影響
+    /// auto 模式的分類器安全判定，因此子代理一律回空（REQ-310 FR-310-30）。
     pub(crate) fn recent_user_context(&self) -> Vec<String> {
+        if self.is_subagent {
+            return Vec::new();
+        }
         let Some(recorder) = &self.history_recorder else { return Vec::new() };
         let mut texts: Vec<String> = recorder
             .snapshot()

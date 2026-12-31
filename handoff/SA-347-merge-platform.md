@@ -34,3 +34,5 @@ bd50e722e SA-347: 修正子代理自動壓縮整合測試（lead 審查）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #1059 7f073e71ebf49a44a9cf121ffcf023906ab92fe5（pr_merge.py）

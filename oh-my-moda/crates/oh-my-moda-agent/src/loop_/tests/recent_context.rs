@@ -39,3 +39,22 @@ fn recent_user_context_keeps_latest_five_user_messages() {
     assert!(!ctx.iter().any(|s| s.contains("Assistant")), "不應包含助手文字: {ctx:?}");
     assert!(!ctx.iter().any(|s| s.contains("tool result")), "不應包含工具結果: {ctx:?}");
 }
+
+/// SA-347：子代理沒有使用者對話，recent_user_context() 一律回空，避免把
+/// 模型產生的委派內容當成使用者說的話影響 auto 模式分類器。
+#[test]
+fn recent_user_context_subagent_returns_empty() {
+    let dir = tempdir().expect("tempdir");
+    let recorder = HistoryRecorder::open(dir.path().join("messages.jsonl"), Vec::new());
+    recorder.record(HistoryEntry::User { text: "User: message 1".to_string() });
+
+    let tools = HashMap::new();
+    let settings = Arc::new(Settings::default());
+    let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
+    let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+    loop_.history_recorder = Some(recorder);
+    loop_.is_subagent = true;
+
+    let ctx = loop_.recent_user_context();
+    assert!(ctx.is_empty(), "子代理應回空清單: {ctx:?}");
+}

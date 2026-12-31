@@ -408,6 +408,7 @@ mod sa347_context_window;
 mod sa347_history_budget;
 mod sa347_overflow_interactive;
 mod sa347_overflow_retry;
+mod sa347_subagent_compact;
 mod sa348_ask;
 mod sa348_install;
 mod sa348_interrupt;
