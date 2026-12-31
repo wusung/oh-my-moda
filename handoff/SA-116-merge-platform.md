@@ -27,3 +27,5 @@ Commit `f1fe1ead7`：
 - oh-my-moda-cli `d185_`：2 項通過（run 52982935861）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**暫緩合併：** lead 2026-12-31：要補上驗收發現的 Version、Model 兩個欄位修正再合併；補完由 lead 解除。

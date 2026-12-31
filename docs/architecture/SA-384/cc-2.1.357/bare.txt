@@ -1,0 +1,7 @@
+$ claude -p hi --plugin-dir /work/plug/demo --bare
+exit=0
+stdout: ok
+stderr: 
+requests=1 mcp_tools=[] plugin_skill_offered=False
+starts:
+(none)
