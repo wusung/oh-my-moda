@@ -5,6 +5,8 @@ import json
 import os
 import pathlib
 import sys
+import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -20,6 +22,9 @@ class Quick(unittest.TestCase):
         self.log = "quick\t執行\t2026-12-28T10:00:00.0Z test result: ok. 3 passed; 0 failed"
         self.calls, self.pushok, self.local = [], "PUSH OK x", (75, "", "")   # 預設本機名額已滿
         self.limits = []   # 依序回給 gh api -i 的限流標頭
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cache, self.ttl = os.path.join(tmp.name, "runs.json"), "0"
 
     def fake(self, cmd, **kw):
         self.calls.append((cmd, kw))
@@ -51,7 +56,8 @@ class Quick(unittest.TestCase):
 
     def go(self, *argv):
         out = io.StringIO()
-        env = {"OMMD_TEST_ROOT": "/nonexistent-root", "QUICK_POLL": "0", "QUICK_WAIT": "5"}
+        env = {"OMMD_TEST_ROOT": "/nonexistent-root", "QUICK_POLL": "0", "QUICK_WAIT": "5",
+               "QUICK_CACHE": self.cache, "QUICK_SHARE_TTL": self.ttl}
         with mock.patch.object(Q.L, "run", self.fake), mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
             rc = Q.main(list(argv))
         return rc, out.getvalue().strip().splitlines()[-1]
@@ -129,6 +135,14 @@ class Quick(unittest.TestCase):
         self.assertEqual(rc, 75)
         self.assertTrue(line.startswith("QUICK LIMIT "), line)
         self.assertTrue(self.did("DELETE"))
+
+    def test_waiters_share_one_query(self):
+        self.calls.append((["nonce=abc"], {}))
+        ctx = types.SimpleNamespace(root=pathlib.Path("."))
+        with mock.patch.object(Q.L, "run", self.fake), mock.patch.dict(os.environ, {"QUICK_CACHE": self.cache, "QUICK_SHARE_TTL": "60"}):
+            first, second = Q.shared_runs(ctx), Q.shared_runs(ctx)
+        self.assertEqual(first, second)
+        self.assertEqual(len(self.did("gh api -i")), 1)
 
     def test_refuse_before_push(self):
         for k, v in (("branch", "main"), ("branch", "pr/x"), ("dirty", " M a.rs\n")):
