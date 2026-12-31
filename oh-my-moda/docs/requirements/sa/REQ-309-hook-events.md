@@ -318,7 +318,7 @@
 - AC-309-25（FR-309-27）：`--init-only` → `Setup`（`init`）在 `SessionStart` 之前、模型請求 0 次、無輸出；`-p --maintenance` → `trigger: maintenance`、照常回覆。對照：`-p` 不帶旗標沒有 `Setup`。hook `exit 2` 不影響結束碼。
 - AC-309-26（FR-309-28）：`CLAUDE.md` 含 `@inc.md`，另有 `sub/CLAUDE.md` 與 `paths: ["*.txt"]` 規則，模型讀 `sub/f.txt` → 紀錄依序含 `session_start`、`include`、`nested_traversal`、`path_glob_match` 四種與各自欄位。（ommd 尚無某種延遲載入時，該項隨載入功能驗收。）
 - AC-309-27（FR-309-29）：會話中由 Bash 改 `.claude/settings.json` → `ConfigChange` `project_settings` 與 `file_path`。hook 回 `block` 後新的 `deny` 規則在本會話不生效；不擋則生效。
-- AC-309-28（FR-309-30）：Bash `cd sub` → `CwdChanged`，`old_cwd`／`new_cwd` 正確。對照：`pwd` 不觸發。
+- AC-309-28（FR-309-30）：Bash `cd sub` → `CwdChanged`，`old_cwd`／`new_cwd` 正確。對照：`pwd` 不觸發。（PM 2026-12-31：移到 SA-432 之後驗收。）
 - AC-309-29（FR-309-31）：matcher `.envrc|watched.txt`，Bash 依序改、建、刪 → `change`、`add`、`unlink` 各一次。改清單外的檔不觸發。
 - AC-309-30（FR-309-32）：`-p --continue "/compact"` → `PostCompact` 一次，`trigger: manual`、`compact_summary` 等於 stub 回的摘要。
 - AC-309-31（FR-309-33）：hook 回 `displayContent: MARK-R` → 互動畫面顯示 `MARK-R`；下一個請求與逐字稿含原文、不含 `MARK-R`。hook 失敗 → 顯示原文。
