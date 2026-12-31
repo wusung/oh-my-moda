@@ -98,6 +98,7 @@ https://code.claude.com/docs/en/interactive-mode（2026-12-20 擷取）：`Esc`�
 ### `/plugin` 選單與文案
 
 - FR-286-32：分頁列 `Plugins  Discover   Installed   Built-in   Marketplaces   Errors`。`Installed` 同時列外掛與 MCP server，分 `Needs attention`、`Project`、`Local`、`User` 群組，另有 `All <N> built-in plugins →`、`Show disabled (<n>)`。底列 `↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close`。ommd 沒有的分頁與功能（favorite、directory）不列出。
+- PM 2026-12-31 分批：SA-304 批次 D 只列外掛（分組相同）；`Installed` 分頁的 MCP server 列另為批次 H（D、E 之後，沿用 E 的檢視頁），不是刪除該要求。安裝詳細頁（FR-286-34）只列 ommd 已支援的 scope，`project`／`local` 隨 SA-324 加入。
 - FR-286-33：已安裝外掛詳細頁：名稱、`Status:`、`Marketplace:`、`Scope:`、`Version:`、描述、`Installed components:`；動作 `Enable plugin`／`Disable plugin`、`Update now`、`Uninstall`、`Back to plugin list`（CC 另有 `Add to favorites`、`Mark for update`）。
 - FR-286-34：安裝詳細頁：名稱、`Marketplace:`、描述、`Will install:`、信任警告（`⚠ Plugins can run code on your computer…`），選項 `Install for you (user scope)`、`Install for all collaborators on this repository (project scope)`、`Install for you, in this repo only (local scope)`、`Not now`。
 - FR-286-35：子命令訊息：`enable`、`disable`、`uninstall` 成功時開 `Installed` 分頁並顯示 `✔ Turned on <名>.`／`✔ Turned off <名>.`／`✔ Uninstalled <名>.` 接 `Applies when you close this menu.`，關閉選單時套用（等同 `/reload-plugins`）。已停用再停用：開詳細頁顯示 `✘ Couldn't disable: Plugin "<id>" is already disabled`。未安裝：不開選單，印 `Plugin "<名>" isn't installed in this project`。`list`：`Installed plugins:` 後每列 `• <id> (v<版本>, <scope>) ✔ on`。
