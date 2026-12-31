@@ -38,3 +38,4 @@
 - 2027-01-01 qa：D-241 實測 FAIL（managed autoCompactWindow 不生效），commit ae8b15b22，已通知 pm、triage。
 - 2027-01-01 qa：D-240 實測 PASS，commit b61f74fd3，已通知 pm。
 - 2027-01-01 qa：D-247 實測記 FAIL（背景子代理情境無法製造，其餘通過），commit 4a979a961，已通知 pm。
+- 2027-01-01 qa：D-327 實測記 FAIL（測試本身未執行，無缺陷），commit e60b73bbd，已通知 pm。
