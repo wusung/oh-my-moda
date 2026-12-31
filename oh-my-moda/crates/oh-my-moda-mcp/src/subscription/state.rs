@@ -46,6 +46,11 @@ impl State {
         }
     }
 
+    /// 伺服器確認的心跳間隔。
+    pub(crate) fn heartbeat(&self) -> Duration {
+        self.heartbeat
+    }
+
     /// 請求參數：`{"name", "arguments", "cursor"}`。沒有位置時 `cursor` 是 `null`。
     pub(crate) fn params(&self) -> Value {
         serde_json::json!({

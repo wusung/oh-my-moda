@@ -1,13 +1,13 @@
 //! MCP 事件訂閱（REQ-261）：訂閱單一事件、持續收事件、斷線後接續、停止時通知。
 //!
-//! `events/poll` 輪詢在 `poll`，stdio 的 `events/stream` 推送在 `stdio`；HTTP 的推送尚未實作，
-//! 先回 `Stopped("push delivery is not implemented yet")`。
+//! `events/poll` 輪詢在 `poll`；`events/stream` 推送在 `stdio` 與 `http/event_stream.rs`。
 
 mod poll;
-mod state;
+pub(crate) mod state;
 mod stdio;
 
 use crate::client::McpClient;
+use crate::http::event_stream;
 use crate::subscription::poll::poll_loop;
 use serde_json::Value;
 use std::sync::Arc;
@@ -84,17 +84,14 @@ impl McpClient {
             return rx;
         };
 
-        // `push`：stdio 啟動 stream_loop，HTTP 第 3 個 commit 實作。
+        // `push`：背景工作只持有連線的 `Weak`。
         if method == "events/stream" {
-            let Some(conn) = self.stdio_connection() else {
-                let (tx, rx) = mpsc::channel(64);
-                let _ = tx.try_send(EventUpdate::Stopped(
-                    "push delivery is not implemented yet".to_string(),
-                ));
-                return rx;
-            };
             let (tx, rx) = mpsc::channel(64);
-            tokio::spawn(stdio::stream_loop(Arc::downgrade(&conn), name, arguments, tx));
+            if let Some(conn) = self.stdio_connection() {
+                tokio::spawn(stdio::stream_loop(Arc::downgrade(&conn), name, arguments, tx));
+            } else if let Some(conn) = self.http_connection() {
+                tokio::spawn(event_stream::stream_loop(Arc::downgrade(self), Arc::downgrade(&conn), name, arguments, tx));
+            }
             return rx;
         }
 

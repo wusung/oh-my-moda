@@ -1,6 +1,6 @@
 use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
-use crate::http::{push, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
+use crate::http::{push, HttpConnection, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
 use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
@@ -172,11 +172,19 @@ impl McpClient {
             && self.initialize_result["capabilities"]["extensions"][EVENTS_EXTENSION].is_object()
     }
 
-    /// 訂閱串流用：stdio 連線的 `Arc`（HTTP 連線時為 None，第 3 個 commit 實作）。
+    /// 訂閱串流用：stdio 連線的 `Arc`（HTTP 連線時為 None）。
     pub(crate) fn stdio_connection(&self) -> Option<Arc<StdioConnection>> {
         match &self.conn {
             Transport::Stdio(conn) => Some(conn.clone()),
             Transport::Http(_) => None,
+        }
+    }
+
+    /// 訂閱串流用：HTTP 連線的 `Arc`（stdio 連線時為 None）。
+    pub(crate) fn http_connection(&self) -> Option<Arc<HttpConnection>> {
+        match &self.conn {
+            Transport::Http(conn) => Some(conn.clone()),
+            Transport::Stdio(_) => None,
         }
     }
 
