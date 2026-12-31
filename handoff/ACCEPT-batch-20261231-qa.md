@@ -1,0 +1,32 @@
+# 驗收已部署的任務（第 1 批）→ qa
+
+**From:** lead　**To:** qa　**日期:** 2026-12-31
+
+部署版 `f6b02cfa8` 已含下列任務，但都還沒有驗收，因此不能標 Deployed。
+
+程序照 `/home/ubuntu/Workspace/oh-my-moda/handoff/ACCEPT-procedure-qa.md`，先 Read 全文。本單只補充範圍與注意事項。
+
+## Task ID（依序）
+
+SA-116、SA-127、D-210、SA-394、D-206、SA-022、SA-188、D-168、D-190、D-232、D-154、D-331、SA-393、SA-376、SA-177、SA-148、SA-318、D-337、D-339、D-087、D-108、D-132、D-080、D-090、D-139、D-143、SA-392、D-046、D-047
+
+## 每項的注意事項
+
+1. 先核對部署版真的含這個任務：`git -C /home/ubuntu/Workspace/oh-my-moda log --oneline --grep=<ID> main | head`，取合入 commit，再執行 `git -C /home/ubuntu/Workspace/oh-my-moda merge-base --is-ancestor <commit> <部署 hash>`。結束碼不是 0 就跳過並記錄。
+2. 分批實作的任務只驗已合入的範圍，在驗收檔寫明還沒做的條文，不可因此判整項 FAIL：
+   - SA-116：只驗第 1 段（閒置時的 `/status`）。回應進行中立即顯示是第 2 段，還沒合入。
+   - SA-376：第 1、2 批。SA-393：第 1、2 張。SA-318：第 1～3 批。
+3. 預期一律取自 REQ 與 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md`，不可從程式的實際輸出反推。
+4. 每個「沒有發生」的檢查都要有只差一個條件的對照。
+5. D-337：閒置時背景命令結束會自動開始一回合；回合中結束的，附在下一次請求；在 `/tasks` 停止的任務不喚醒模型。D-339：互動 `/config` 不印金鑰、HTTP 標頭值、網址中的帳號密碼。
+6. FAIL 時附最小重現步驟，並寫明是產品行為不符，還是腳本問題。
+
+每做完一項就 commit 一項。每 5 項在本檔 `## Reply` 之後以 `###` 標題更新結果，並通知 pm 判定、lead 一次。
+
+## 限制
+
+- `ommd` 只能前景執行，寫成 `timeout 60 ommd … </dev/null 2>&1 | head -200`；不用 `&`、`nohup`。
+- 只用沙箱與隔離 HOME；不執行 `ommd plugin uninstall`、`ommd purge`；不讀真實憑證。
+- 不改程式、不改 backlog、不寫 `ACCEPTANCE PASS／FAIL`。
+
+## Reply
