@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-080-swe-20262732
 **Head：** 972658c911038be8a8de6c4069a10ba50177f008
 **標題：** D-080: 依拒絕原因區分 MCP server tool_result 訊息（未核准／被停用／被政策拒絕／未設定）
-**開立：** task_pr.py 2026-12-31 10:54:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 10:59:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-080：未核准／被停用／被政策拒絕的專案 MCP server，模型呼叫時 tool_result 一律回「MCP server '<name>' is not configured; pass --mcp-config <file> listing it to enable it」，引導錯誤。
