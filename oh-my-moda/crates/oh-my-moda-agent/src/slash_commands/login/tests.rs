@@ -65,7 +65,7 @@ fn login_accepts_the_chatgpt_name() {
 #[test]
 fn login_run_hidden_chatgpt_does_not_open_prompt() {
     // provider_arg == Some(CHATGPT) 時不開 SecretPrompt，也不儲存。
-    let mut saved = None;
+    let mut saved: Option<Credential> = None;
     let mut out = Vec::new();
     let msg = run_hidden(
         Some(CHATGPT),
