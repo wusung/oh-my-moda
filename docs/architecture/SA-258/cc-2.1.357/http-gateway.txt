@@ -1,0 +1,8 @@
+$ claude auth login（PTY）
+exit=1
+輸出：Reading your organization's settings…
+Claude Code can't start this sign-in: in this computer's managed settings, inferenceIdpOidc needs ANTHROPIC_BASE_URL beside it, in env, set to the https address of your gateway · Ask your IT administrator
+$ claude -p hi
+exit=1
+stdout: API Error: Claude Code did not send this request: in this computer's managed settings, inferenceIdpOidc needs ANTHROPIC_BASE_URL beside it, in env, set to the https address of your gateway · Ask your IT administrator
+stderr: 

@@ -33,3 +33,9 @@
 ## 驗收條件（續）
 - AC-021-03：模擬網路下載失敗時，系統重試 3 次後回報錯誤並以非零退出碼結束。
 - AC-021-04：下載後檔案的 SHA256 與預期值相符；不相符時系統報錯並不使用該檔案。
+
+# 2026-12-31 D-356 處置：移除（取代本文 FR、AC）
+
+- CC 沒有 `--startup-download`（CC 2.1.358 實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d-356/out/startup.txt`：unknown option，rc=1）。「Files to download at startup」是 CC `--file <specs...>` 的說明文字，ommd 已有 `--file`。
+- ommd 現況：只下載一張 logo 後結束（`cli/src/startup.rs` `run_startup_download`）。
+- 移除旗標與 `run_startup_download`、相關代理檢查條件。AC：`ommd --startup-download` → 未知參數、非 0；`--file` 行為不變。

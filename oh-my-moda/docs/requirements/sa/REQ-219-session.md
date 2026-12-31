@@ -59,7 +59,7 @@
 - AC-219-02：對同一 ID 執行 `ommd session attach <id>`（PTY）→ 顯示的內容與 `ommd attach <id>` 相同。
 - AC-219-03：`ommd session logs <id>` → stdout 與結束碼和 `ommd logs <id>` 相同，工作階段仍在執行。
 - AC-219-04：由另一個行程執行 `ommd session stop <id>` → 結束碼 0，背景行程已結束，`ommd agents` 顯示 stopped。以 `session kill` 對另一個工作階段重做，結果相同。
-- AC-219-05：對已停止的 ID 執行 `ommd session rm <id>` → 結束碼 0，`ommd agents` 與 `session list` 的背景工作階段都不再列出，對話紀錄保留。worktree 有未提交變更時，拒絕訊息與結束碼和 `ommd rm` 相同。
+- AC-219-05：對已停止的 ID 執行 `ommd session rm <id>` → 結束碼 0，`ommd agents` 與 `session list` 的背景工作階段都不再列出，對話紀錄保留。行為與 `ommd rm` 相同。（worktree 有未提交變更時的拒絕移到 SA-301 驗收，PM 2026-12-31：main 的 `rm` 尚無此檢查。）
 - AC-219-06：`ommd session respawn <id>` → 重新啟動，`ommd agents` 看得到。`ommd session respawn --all` → 結果與 `ommd respawn --all` 相同。
 - AC-219-07：`ommd session respawn-one` 與 `ommd session respawn-one abc` → 結束碼 2，stdout 為空，stderr 為 FR-219-12 的文字，沒有工作階段被重啟。
 - AC-219-08：`ommd session create` 與 `ommd session create --name x` → 結束碼 2，stdout 為空，stderr 為 FR-219-12 的文字，前後 `ommd agents` 的輸出相同。
@@ -70,7 +70,8 @@
 
 - 使用 `session create`、`session respawn-one` 的腳本會失敗，並看到替代命令。
 - 找不到對象時，結束碼由部分情況的 0 改為 1，與頂層命令一致。
-- 需要更新的既有驗收腳本：`tests/acceptance/SA-220.sh`（使用 `create`、`respawn-one`）、`SA-062.sh`（使用 `session respawn --all`）。`D-008.sh`、`SA-176.sh` 使用的 `session list` 行為保留。
+- 需要更新的既有驗收腳本：`oh-my-moda/tests/acceptance/SA-220.sh`（仍使用 `session create`、`respawn-one`，改用 `ommd --bg` 與 AC-219-07、08）。同目錄的 `SA-062.sh` 已在 2026-12-23 改用頂層命令，不需再改。`D-008.sh`、`SA-176.sh` 使用的 `session list` 行為保留。
+- `crates/oh-my-moda-cli/tests/it/session.rs` 斷言舊行為，實作時一併改寫。
 
 # 相依
 
@@ -88,5 +89,6 @@ M2，在 D-114、D-118 之後。
 
 # 變更紀錄
 
+- 2026-12-31：「相容性」依現行腳本更新（lead 指示，SA-220 派工前）。
 - 初版（SA-220）。
 - 2026-12-22（SA；PM 裁決）：改為相容入口，與頂層命令共用實作與儲存；FR-219-08、FR-219-09 作廢，AC-219-07、08 改為驗證移除後的行為；AC 全部改為跨行程情境；新增 FR-219-10～12、AC-219-09、10。

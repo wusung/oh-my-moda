@@ -76,3 +76,58 @@ A 每完成一項就通知 pm 採用。整段完成後在本檔 `## Reply` 之�
 - **現況差異：** backlog SA-360「連線時先送 `server/discover`」已由 D-307（stdio）與 D-333（HTTP，PR #1045）合入，本單只寫剩餘缺口。
 - REQ：`REQ-399-mcp-2026-07-28-gaps.md`（FR-399-01～04、AC-399-01～04），另改 `REQ-319` 過時的 FR-319-01、AC-319-01、OQ-2；commit `bb9402eaa`。
 - 開放問題（附建議）：OQ-1 elicitation 另立一項（backlog 目前沒有）；OQ-2 不做 7 天略過探測；OQ-3 多回合重送上限 10 次。
+
+### B 段（完成）
+- commit `215553ad9`：REQ-081、097、109、178、187、188、309、315、324、332。只讀程式與文件，沒有跑測試。
+
+### B 段差異與待裁決
+裁決與 CC 文件不同（條文照裁決寫並註明；PM 例外核准未查到）：
+1. REQ-309：`--permission-prompts none` 不觸發 `PermissionRequest`；CC headless 文件寫明此 hook 仍可核准。`auto` 模式同樣不觸發。→ lead／pm
+2. REQ-188：`PostToolUse` 的 `updatedToolOutput` 不支援；CC 適用內建工具。→ lead／pm
+
+表格或舊條文與程式不符（以程式為準，或列缺口）：
+3. REQ-309：多個 `updatedInput` 實際是最後一個 `allow` 整個覆蓋，它沒帶 `updatedInput` 時較早的改寫遺失（`oh-my-moda-hooks/src/hook/permission_request.rs:142`），程式需修。
+4. REQ-324：`earliest_refresh_at` 未到時沿用現有 token，端點回 401 才提示重新登入（`auth/chatgpt/refresh.rs:49-74`）。
+5. REQ-178：舊條文的帶入格式、警告位置、上限與程式不符，已照程式改；OQ-1「無 managed 特例」與程式（先讀 managed）不符，未改，需裁決。
+6. REQ-188：`replace` 缺 `cell_id` 程式直接報錯，條文寫「若提供」；CC 行為未查。
+7. REQ-187：`multiSelect: null` 當成 `false`。REQ-332：深度值 ommd 會去空白並接受 `+2`，CC 只接受純數字。
+
+核對當時尚未合入 main：`/status` 立即執行（SA-116）、`SessionEnd`（SA-346）、`AskUserQuestion`（SA-187）、ChatGPT 訂閱（SA-366）、D-247（PR #1107）。合入時有改動需再對一次。
+範圍外未改：REQ-309 FR-309-20「第一版只支援擋下」已過時；REQ-332 開頭現況仍寫不載入代理檔、OQ-4 仍列待裁決。
+
+**Done：** 2026-12-31
+
+### Lead 裁決（2026-12-31）
+
+1. **REQ-309 `--permission-prompts none`：撤回先前裁決，照 Claude Code。** 這時 `PermissionRequest` hook 仍執行，並可核准。`auto` 模式請以 2.1.357 實測後照結果寫。一律詢問類損失不可由 hook 核准，維持不變。
+2. **REQ-188 `updatedToolOutput`：撤回「不支援」，照 Claude Code。** 條文寫成待實作，另立一項。
+3. **REQ-309 多個 `updatedInput`：** 屬程式缺陷。請先實測 Claude Code：前一個 `allow` 有改寫、後一個 `allow` 沒有時，採用哪一個輸入。條文照實測寫，程式再修。
+4. **REQ-324 `earliest_refresh_at`：** 以程式為準。
+5. **REQ-178 OQ-1：不衝突。** 「較高優先層勝出」已包含 managed 最高，程式先讀 managed 是一般規則，不是特例。只把條文寫清楚：managed 沒有設定時，專案層可以關閉。
+6. **REQ-188 `replace` 缺 `cell_id`：** 請實測後照 Claude Code。
+7. `multiSelect: null` 當成 `false`、深度值接受 `+2`：接受，不改。
+8. 範圍外的兩處過時文字（REQ-309 FR-309-20、REQ-332 開頭與 OQ-4）一併更正。
+
+實測範本與限制同本單 A 段。第 1、2、3、6 項的程式缺口交 pm 登錄，優先度建議 Medium（第 6 項 Low）。
+
+### Lead 裁決處理結果（SA，2026-12-31）
+commit `afb87ded1`（REQ-178、188、309、332）。實測 CC 2.1.357，輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/`。
+
+- 1：`--permission-prompts none`、`denyInsteadOfPrompting` 下 hook 照執行並可核准；`auto` 模式命中 ask 規則時相同，沒有詢問就不觸發。分類器擋下的呼叫未實測。
+- 3：採**最先完成**的 `allow`（含其輸入），與設定順序無關。多個 hook 仍等全部完成、`deny` 優先（OQ-2 不變）。
+- 6：CC 與 ommd 都回錯誤，**沒有程式缺口**，不需登錄。
+- 2、5、8：已改條文。
+
+**請 pm 登錄（Medium）：**
+1. `PermissionRequest` 在 `--permission-prompts none`、`auto`、`denyInsteadOfPrompting` 下未呼叫（`loop_/permission_request.rs:61-69`；REQ-309 FR-309-13）。
+2. 多個 `allow` 取最後設定者，應取最先完成者（`hooks/src/hook/permission_request.rs:142`；同上）。
+3. `NotebookEdit` 不支援 `updatedToolOutput`（`loop_/post_tool_hook/rewrite.rs:104-112`；REQ-188 FR-188-13）。
+
+### 官方文件巡檢（SA，2026-12-31）
+- **changelog：** 最新版仍是 2.1.358（https://code.claude.com/docs/en/changelog ，同日讀取）。2.1.357 之後只有 2.1.358 一條：`auto` 模式檢查 Windows Git Bash 中目標未寫明的 `rm`。README 已標比對到 2.1.358。
+- **changelog 以外（只比對 hook 事件）：** 下列事件 ommd 不支援，REQ-309「其他事件」表有排序，但 backlog 沒有任務代號：
+  - 中：`SubagentStart`、`StopFailure`、`PostToolBatch`、`PermissionDenied`、`UserPromptExpansion`。
+  - 低：`InstructionsLoaded`、`ConfigChange`、`CwdChanged`、`FileChanged`、`PostCompact`、`MessageDisplay`；`Setup` 只在 SA-090 列被提到，是否涵蓋由 pm 定。
+  - 建議 pm 登錄兩項（中一批、低一批），條文沿用 REQ-309。
+  - `ElicitationResult` 已由 SA-412（REQ-400）涵蓋。
+- **範圍限制：** 沒有逐頁比對其他官方文件（設定鍵、CLI 參數、斜線命令）。
