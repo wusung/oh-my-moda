@@ -1,6 +1,6 @@
 use super::{Verdict, first_time, judge, warnings};
 use crate::hook::HookOutcome;
-use crate::{Hooks, StopInput, StopOutcome};
+use crate::{HookPaths, Hooks, StopInput, StopOutcome};
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, HttpHookFields, Settings};
 use serde_json::{Value, json};
 
@@ -19,7 +19,7 @@ async fn run_with(commands: &[&str], input: StopInput<'_>) -> StopOutcome {
 }
 
 async fn run(commands: &[&str]) -> StopOutcome {
-    run_with(commands, StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await
+    run_with(commands, StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await
 }
 
 fn judged(stdout: impl ToString) -> Verdict {
@@ -70,7 +70,11 @@ async fn input_tells_whether_a_hook_already_continued() {
     let file = dir.path().join("in");
     let save = format!("cat > '{}'", file.display());
     for active in [false, true] {
-        run_with(&[&save], StopInput { session_id: "s", cwd: "/w", active, last_message: "ANSWER", ..Default::default() }).await;
+        run_with(
+            &[&save],
+            StopInput { session_id: "s", cwd: "/w", paths: HookPaths::default(), active, last_message: "ANSWER", ..Default::default() },
+        )
+        .await;
         let got: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         let want = json!({"hook_event_name": "Stop", "session_id": "s", "cwd": "/w",
             "stop_hook_active": active, "last_assistant_message": "ANSWER"});

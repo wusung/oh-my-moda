@@ -11,6 +11,7 @@ mod boot1_model;
 mod boot1b_model;
 mod boot2_tool_loop;
 mod boot3_hooks;
+mod boot3_hook_transcript;
 mod claudemd_injection;
 mod common;
 mod d008_resume_no_prompt;

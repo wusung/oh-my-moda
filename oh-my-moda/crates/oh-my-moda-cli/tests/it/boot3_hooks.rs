@@ -472,14 +472,14 @@ fn a3_stdout_json_deny_feeds_reason_to_model() {
     );
 }
 
-/// A4: hook denies `git stash` with an 已攔截 reason; ommd blocks the tool
-/// and feeds the reason back as tool_result.
+/// A4: 以測試自備的 hook 腳本拒絕 `git stash`；真正的 git-guard 由驗收腳本
+/// `tests/acceptance/BOOT-3.sh` 驗證。
 ///
 /// The hook is a self-contained fixture written into the test's temp HOME,
 /// so the test does not depend on scripts/hooks/git-guard.sh, lib-hook.sh,
 /// /usr/bin/perl, or any local ~/.claude settings on the runner.
 #[test]
-fn a4_real_git_guard_blocks_git_stash() {
+fn a4_hook_deny_blocks_git_stash() {
     let (_root, home, work) = setup("a4");
     let repo = work.join("repo");
     init_dirty_repo(&repo);

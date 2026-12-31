@@ -3755,6 +3755,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - 整個 stdout 必須是一個 JSON 物件，前後只能有空白；欄位型別錯誤時整份輸出無效，並在 stderr 警告。結束碼不是 0 或 2 時，合法的 JSON 照樣採用。
 - **`block` 前後夾雜其他文字時不再採用**，每個 hook 每個會話警告一次。hook 有其他輸出時，請改寫到 stderr，或改用 exit 2。
 - hook 的輸入有 `stop_hook_active`（本回合已因 Stop hook 繼續過）與 `last_assistant_message`（模型剛才的回答）。每次都要求繼續的 hook，請在 `stop_hook_active` 為 `true` 時放行。
+- hook 的輸入也有 `transcript_path`（會話檔的絕對路徑），`PreToolUse` 相同；不保存會話時省略。執行 Stop hook 時，模型剛才的回答還沒寫入這個檔案，請用 `last_assistant_message`。會話檔的格式與 Claude Code 不同。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
