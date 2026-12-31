@@ -24,3 +24,9 @@
 **限制：** 一律用隔離 HOME 與假憑證；`ommd` 只能前景執行，寫法為 `timeout 60 ommd … </dev/null 2>&1 | head -200`。
 
 ## Reply
+
+**Done：** 確認前置條件已滿足（main 已含 commit `b22184418`，`git merge-base --is-ancestor b22184418 HEAD` 結束碼 0）。
+
+**未執行：** 本單涉及產品實作（更新 `oh-my-moda/tests/acceptance/SA-267.sh`，改為訂閱後以通知交付），依 coordinator 職責僅做流程工具與規範，產品實作由 lead 裁決與派工。另 qa tab 不存在，無從直接派給 qa。
+
+**建議：** lead 視需要重新派工（派給 swe，或確認 qa 資源後再派），並由 lead 裁決驗收預期與上限。修正完成後請依單上第 5 項 commit（訊息 `SA-267: 驗收腳本改為訂閱後以通知交付（D-098）`），在 Reply 貼 commit hash 與輸出。

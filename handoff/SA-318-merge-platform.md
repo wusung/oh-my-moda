@@ -3,39 +3,40 @@
 **分支：** SA-318-swe-20262752
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-318-swe-20262752
 **Head：** e599f5ab8106f25b5bcc3dbdbf7d643c73d1040f
-**標題：** SA-318：-p 展開技能與自訂命令（第 3 批，REQ-296 FR-296-04）
-**開立：** task_pr.py 2026-12-31 14:57:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**標題：** -p 展開技能與自訂命令
+**開立：** task_pr.py 2026-12-31 15:01:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-318
-分支：SA-318-swe-20262752
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-318-swe-20262752/oh-my-moda
-交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-318-swe-20262752.md
-REQ：REQ-296 FR-296-04、FR-296-06、AC-296-06、AC-296-10（第 3 批：-p 展開技能與自訂命令）
+**Task ID:** SA-318
+**分支:** SA-318-swe-20262752
 
-git log --oneline main..HEAD：
-bd9b9edc4 SA-318：-p 展開技能與自訂命令（第 3 批，REQ-296 FR-296-04）
-53a428b71 SA-318：修正第 3 批測試（--agents 用 initialPrompt 欄位；拒絕用 touch 命令）
-ff6c64692 SA-318: 修正第 3 批測試的情境並移除無用函式
+第 3 批（REQ-296 FR-296-04、AC-296-06、AC-296-10）。
 
-改了哪些檔與原因：
-- crates/oh-my-moda-agent/src/slash_commands/top_level_skill.rs：抽出 find / skill_refusal / skill_prompt / run_skill_shell 公開函式，SlashCommandHandler 5 個方法改為呼叫它們，簽章與行為不變，鎖不跨 await。
-- crates/oh-my-moda-agent/src/slash_commands.rs：pub use 補上 run_skill_shell、skill_prompt、skill_refusal。
-- crates/oh-my-moda-cli/src/commands/default/print_skill.rs（新）：-p /<技能> 展開，內嵌命令經 turn_interrupt 執行，沒獲准則中止（結束碼 1）。
-- crates/oh-my-moda-cli/src/commands/default.rs：登記 mod print_skill；run_turns 傳 !args.disable_slash_commands && !args.safe_mode（同一行，不增加行數）。
-- crates/oh-my-moda-cli/src/commands/default/structured_output.rs：run_turns 增 expand: bool 參數，開啟時展開每則 prompt。
-- crates/oh-my-moda-cli/src/commands/default/print_stream.rs：run_turns 傳 !self.args.disable_slash_commands && !self.args.safe_mode（用 self.args）。
-- crates/oh-my-moda-cli/src/commands/default/print_unavailable.rs：answer 末補 skill_refusal 分支，user-invocable: false 技能印說明、不送模型、結束碼 0。
-- crates/oh-my-moda-cli/tests/it/main.rs：字母序登記 mod sa318_print_skills。
-- crates/oh-my-moda-cli/tests/it/sa318_print_skills.rs（新）：7 個測試（各格式展開、原文不變、user-invocable: false 說明、hook 見原文、內嵌命令權限、disable/safe-mode 原文、stream-json 逐則展開、initialPrompt 展開）。
-- crates/oh-my-moda-cli/tests/it/sa318_print_unavailable.rs：unsupported_names_yield_to_user_devinitions 改為斷言含 CMDBODY/SKILLBODY 且 1 次請求。
-- docs/usage.md：-p 不可用斜線指令節加技能與自訂命令展開、不相容變更；initialPrompt 節改為展開。
-- docs/notes/swe/SA-318.md：檔尾追記 2026-12-31 第 3 批。
+## 問題
 
-驗收條件（已通過）：
-- quick_test.py check oh-my-moda-agent / oh-my-moda-cli：QUICK PASS
-- python3 -I scripts/py/module_lint.py：MODULE-LINT OK
-- quick_test.py test oh-my-moda-cli sa318_：全部通過（測試數 > 0）
-- 本機 cargo check 與 cargo test 已由 lead-318c/run.sh 全過，工作樹乾淨。
+`ommd -p "/<技能或自訂命令>"` 把原文送給模型，技能內容沒有送出；互動模式則會展開。
+
+## 改動
+
+- `-p`（含 `--input-format stream-json` 的每則訊息與代理的 `initialPrompt`）展開開頭的技能與自訂命令後送出，與互動模式共用同一份展開程式。
+- `UserPromptSubmit` hook 收到原文；被擋下時不執行內嵌命令。
+- 內嵌命令沒有獲准或執行失敗時不送出，結束碼 1。
+- `user-invocable: false` 的技能只印說明，不送模型，結束碼 0。
+- `--disable-slash-commands`、`--safe-mode` 時照舊送原文。
+
+**不相容變更：** 開頭的技能或自訂命令以前是原文送給模型，現在展開後送出。
+
+## 測試
+
+Commit `e599f5ab8`：
+
+- oh-my-moda-cli `sa318_`：38 項通過（run 52918487102）
+- oh-my-moda-agent `--lib`：1627 項通過（run 52918749896）
+- oh-my-moda-cli `sa331_`：12 項通過（run 52919036612）
+- oh-my-moda-cli `sa346_prompt`：37 項通過（run 52919279777）
+- oh-my-moda-cli `sa031_`：27 項通過（run 52919567286）
+- oh-my-moda-cli `sa035_`：55 項通過（run 52919803867）
+
+既有測試只改 `sa318_print_unavailable.rs` 的 `unsupported_names_yield_to_user_definitions`：同名自訂的 `/memory`、`/init` 由「送原文」改為「送展開後的內容」。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
