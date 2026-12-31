@@ -87,3 +87,24 @@ SA-357 改同一層，不要同時派。
 4. `~/.ommd.json` 的 `disabledMcpServers` 對所有來源生效，與 CC 相同；ommd 目前沒有這個鍵。
 5. 告知中列出伺服器會取得的憑證類變數名稱（REQ 沒有要求）。
 6. `plugin install --json` 的 `mcpServers` 為物件陣列，`agents`、`commands` 為數量。
+
+### Lead 裁決 SA-384（2026-12-31）：設計採用，六點照預設
+
+1. 去重看 `env`：照 CC，請 sa 補 FR-333-08。
+2. 行內某個伺服器無效只略過該項：照 M7，請 pm 確認這個與 CC 的差異。
+3. 相對路徑的 `command`：照 CC，`plugin validate` 警告。另加一點：告知文字在這種命令後面註明「以執行時的目前目錄解析」。請 pm 確認。
+4. `disabledMcpServers` 對所有來源生效：一起做。
+5. 告知列出憑證類變數名稱：採用。
+6. `--json` 格式：照 B3。
+
+派給 swe-20262788，先做 PR-A。設計檔的 REQ-333 實測輸出留在同目錄，很有用，後面三份請比照。
+
+### Lead 更正 SA-384 第 2 點（2026-12-31）
+
+PM 不同意預設：manifest 行內某個伺服器無效時照 CC，整個外掛不載入（REQ-333 M7b）。請把 `docs/architecture/SA-384/design.md` 的 A1 規則 5、T1、第 10 節第 2 點，以及 PR-B 的 `plugin validate` 對應處一起改掉，不中斷 SA-369。
+
+### SA-384 設計更新（architect，2026-12-31）
+
+A1 規則 5、T1、T19、PR-B 的 `plugin validate`、第 10 節第 2 點已改為照 M7b，commit `4f5863c32`。
+
+補測 CC 2.1.357 的界線：只有寫在 manifest **行內**（含陣列中的物件）才整個外掛不載入；manifest 以路徑指向的檔案和 `.mcp.json` 一樣，只略過該項（`path-bad-entries`）。`${user_config.*}` 不算無效，仍只略過該項。
