@@ -203,7 +203,7 @@
 
 ## 巢狀委派（D-331 驗證補充；以 Claude Code 為目標）
 - AC-332-27（FR-25）：主會話委派使用者層 `other` → 子代理建立（`other` 在主會話清單）；同一條件但由子代理 `zt` 再委派 `subagent_type: "other"` → 依 CC 行為應建立（同層級自訂代理可用），改前實測（已修，D-331）：/tmp/lead-392b/nest/out.txt，stderr `Invalid subagent_type: other. Expected one of [claude-code-guide, code-review, default, explorer, general-purpose, plan]`。
-- AC-332-28（FR-26）：主→子（深度 1）→孫（深度 2）三層可建立（深度上限 3，主對話不計入一層）；同一條件但孫再呼叫 `Agent` → 依 CC 行為，到達上限時 `Agent` 被收回（fork 除外；fork 呼叫回錯誤），不建立子代理。ommd 沒有 fork 型子代理，fork 例外不適用。對照：`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=0` 時結果與未設定相同。
+- AC-332-28（FR-26）：主對話下三層（深度 1～3）可建立（主對話不計入一層；PM 2026-12-31 依 FR-332-26 更正）；深度 3 的子代理再呼叫 `Agent` → 依 CC 行為，到達上限時 `Agent` 被收回（fork 除外；fork 呼叫回錯誤），不建立子代理。ommd 沒有 fork 型子代理，fork 例外不適用。對照：`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=0` 時結果與未設定相同。
 - AC-332-29（FR-27）：子代理定義 `tools: Agent(other)`（括弧清單）→ 依 CC 行為，括弧內清單被忽略，仍可 spawn（深度允許）；同一條件但 `tools: Read, Bash` 完全省略 `Agent` → 不能 spawn 任何子代理。ommd：見 `handoff/D-331-swe-20262754.md`；本次未逐項實跑。
 - AC-332-30（FR-28）：巢狀子代理的 `subagent_type` 被 `Agent(zt)` deny 規則擋下時不列於該層清單（與主會話一致）；`tools` 解析後無可用工具依 B3 拒絕，不送子代理請求。
 
