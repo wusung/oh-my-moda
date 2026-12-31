@@ -157,6 +157,7 @@ Permission relay 線上格式：
 
 - 送進模型為 user-role：`<channel source="srv" severity="high" k2="x&quot;&gt; &lt;y" source="spoof">\n<content>\n</channel>`。閒置時直接開回合，畫面顯示 `← srv: …`。
 - 屬性值跳脫 `"`、`<`、`>`；含 `-` 的 meta key 丟棄。**meta 的 `source` 沒有被擋**，會出現第二個 `source` 屬性（ommd 建議丟棄，比 CC 嚴，待 pm）。
+- **PM 裁決（2027-01-01）：丟棄 meta 的 `source` key**（比 CC 嚴；理由：channel 伺服器可藉第二個 `source` 屬性冒充其他來源）。併入 FR-161-05；AC-161-12 增加：meta 含 `source` → 標籤只有一個 `source`，值為伺服器名稱。
 - `content`：結束標籤變形 `</CHANNEL>`、`</Channel >`、`< /channel>`、`</channel\n>`、`</channel foo>` 都被跳脫；`</channels>` 在本次輸出中未加反斜線。控制字元（ESC）原樣；`@a.txt` 不附檔；`` !`touch x` `` 不執行。
 - `--channels server:srv` →「server: entries need --dangerously-load-development-channels」，不註冊。開發旗標啟動時有確認框。
 - 協定 2026-07-28 的伺服器：「channel messages from "srv" are unavailable: this connection's protocol version has no channel delivery path」。
