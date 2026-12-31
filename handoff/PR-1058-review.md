@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1058-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 485f5ec3d94c811d140a018c7837adf5db509819
+**Review：** PASS
+
+SA-346（PR #1058，REQ-309 FR-309-13、14、16；AC-309-09）：實作 `PermissionRequest` hook，代替使用者回答權限詢問。已逐項讀完 PR.part-00.diff、PR.part-01.diff 與 REQ-309 驗收條件。同一 head 的 CI 已綠燈：oh-my-moda-cli sa346_ 100 passed、oh-my-moda-hooks --lib 204 passed、oh-my-moda-agent --lib 1468 passed、oh-my-moda-ui --lib 通過、d196_ 49 passed、d217_ 13 passed、sa171_ 7 passed、d201_ 9 passed；sa346_ 先前一次失敗（測試把工具名稱寫成 `bash` 而非 `Bash`）已由 655b12941 修正（僅改該行測試）。
+
+核對結果：AC-309-09 表格的全部情境（allow 執行；deny 拒絕；deny+interrupt 結束碼 1；deny 規則／dontAsk／PreToolUse 回 ask 不觸發 hook；updatedInput 改寫後重新判定、非物件參數拒絕；exit 2 不算失敗且不擋 allow；exit 1＋onFailure block 與逾時＋block 拒絕；任一 deny 即拒絕；設定檔損毀 fail-closed）皆有對應整合測試並通過。程式碼層面：hook 輸入與 matcher 比對一律經 `claude_tool_name` 轉成 Claude Code 名稱（修正前次 `bash` 永遠不符合 `Bash` 導致 17 項失敗）；互動模式下詢問畫面與 hook 並行、先決定者生效；`interrupt: true` 先記一般拒絕再結束回合，並補齊其餘工具呼叫結果；`may_approve` 攔住 AlwaysAsk 與 `always_ask` 損失，hook `allow` 對它們無效並警告，改由使用者回答或 `-p` 拒絕。未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題；無與任務無關的改動、無備份／暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs、無憑證。
+
+**備註：**
+- `updatedPermissions` 僅警告並忽略，與 FR-309-15 留到下一張 PR 一致，不列為阻礙。
+- `-p` 且 stdin 非終端時，命中 ask 規則的呼叫由閘門直接拒絕，不喚起 PermissionRequest hook；該行為與既有詢問路徑一致，AC-309-09 的 hook 行為已在可回答的終端測試中驗證，不列為缺陷。
