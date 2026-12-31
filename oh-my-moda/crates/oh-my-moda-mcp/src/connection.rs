@@ -2,6 +2,7 @@ use crate::child_registry;
 use crate::events::McpEventSink;
 use crate::modern::{check_result_type, with_meta};
 use crate::reader::{self, Pending, Reply, StreamFrame};
+use crate::stdio_cancel::Cancel;
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
 use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
@@ -296,6 +297,9 @@ impl StdioConnection {
             pending.waiters.insert(id, tx);
         }
         write_line(&self.stdin, msg).await?;
+        // 規格不允許取消 `initialize`；其他請求在逾時或被丟棄時通知伺服器。
+        let _cancel = (msg["method"] != "initialize")
+            .then(|| Cancel { pending: &self.pending, stdin: &self.stdin, closed: &self.closed, id });
         rx.await.map_err(|_| stdout_closed())
     }
 

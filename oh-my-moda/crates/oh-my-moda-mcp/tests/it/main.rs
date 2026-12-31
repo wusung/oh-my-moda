@@ -22,4 +22,5 @@ mod sa359_mcp_retry;
 mod sa359_mcp_timeouts;
 mod sa359_stream_stub;
 mod shutdown_test;
+mod stdio_cancel;
 mod stdio_client_test;

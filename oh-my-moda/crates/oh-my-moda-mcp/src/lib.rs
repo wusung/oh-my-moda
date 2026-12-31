@@ -23,6 +23,7 @@ mod reader;
 mod retry;
 mod server_error;
 mod stderr_tail;
+mod stdio_cancel;
 mod subscription;
 mod timeouts;
 mod transport;
