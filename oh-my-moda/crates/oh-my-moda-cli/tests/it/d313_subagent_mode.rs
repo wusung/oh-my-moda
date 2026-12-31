@@ -67,7 +67,7 @@ fn d313_control_without_switch_writes_without_prompt() {
     assert!(target.exists(), "對照組應寫入");
 }
 
-/// (c) bypassPermissions 啟動，會話中切到 plan：子代理的 Write 必須被拒絕，不寫入；
+/// (c) bypassPermissions 啟動，會話中切到 plan：子代理的 Write 改為詢問（D-384），拒絕後不寫入；
 /// 送回子代理的 tool_result 為錯誤。
 #[test]
 fn d313_subagent_refused_in_plan_switched_mid_session() {
@@ -79,13 +79,14 @@ fn d313_subagent_refused_in_plan_switched_mid_session() {
         vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
     );
     tui.send("go\r");
+    let prompt = tui.prompt();
+    assert!(prompt.0.iter().any(|l| l.contains("d313-c.txt")), "{:?}", prompt.0);
+    tui.send("\x04");
     tui.wait_for(DONE);
-    assert!(!tui.raw().contains("Permission required for"), "plan 模式的 Write 不詢問，直接拒絕");
     assert!(!target.exists(), "不應寫入");
     // 第 3 個請求＝子代理送回 Write 的結果（第 1 個主會話、第 2 個子代理）。
     let result = tool_result(&stub.request(3));
     assert!(result.contains("\"is_error\":true"), "子代理的工具結果應為拒絕：{result}");
-    assert!(result.contains("Cannot write to ") && result.contains("while in plan mode."), "{result}");
 }
 
 fn tool_names(request: &Value) -> Vec<String> {

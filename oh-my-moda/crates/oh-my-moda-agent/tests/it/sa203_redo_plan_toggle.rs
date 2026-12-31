@@ -78,6 +78,8 @@ fn run_loop(mode_setting: PermissionMode, session_mode: PermissionMode, tool: &'
     tools.insert(tool.to_string(), Arc::new(Counting { name: tool, calls: calls.clone() }));
     let mut settings = Settings::default();
     settings.permissions.mode = mode_setting;
+    // D-384：固定為 `-p`，在終端機跑測試時 plan 模式的寫入才不會改為詢問。
+    settings.permissions.headless = session_mode == PermissionMode::Plan;
     let mut loop_ = AgenticLoop::new(ScriptedModel::new(tool, json!({"path": "x.txt"})), tools, Arc::new(settings));
     loop_.plan_mode = PlanModeState::new(session_mode);
     let rt = tokio::runtime::Runtime::new().unwrap();

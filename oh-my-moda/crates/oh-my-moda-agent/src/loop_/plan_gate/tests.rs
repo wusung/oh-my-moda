@@ -76,3 +76,13 @@ fn the_exception_is_for_write_and_edit_of_the_main_session() {
     agent.is_subagent = true;
     assert!(agent.plan_denial("write", Some(&target)).is_some());
 }
+
+#[test]
+fn d384_only_a_local_user_at_a_terminal_can_be_asked() {
+    use oh_my_moda_config::settings::PermissionPrompts::{Auto, Deny, User};
+    assert!(can_ask(false, true, false, User) && can_ask(false, true, false, Auto));
+    assert!(!can_ask(true, true, false, User), "-p");
+    assert!(!can_ask(false, false, false, User), "非終端機");
+    assert!(!can_ask(false, true, true, User), "遠端");
+    assert!(!can_ask(false, true, false, Deny), "prompts none");
+}
