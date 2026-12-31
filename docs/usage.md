@@ -6265,7 +6265,9 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 ## 自訂模型供應商：`providers`（v0.12.0 起，尚未出版）
 
-除了 moda，也可以在設定檔定義其他相容 OpenAI Chat Completions 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+除了 moda，也可以在設定檔定義其他相容 OpenAI 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+
+`api` 欄位選擇協定：`chat-completions` 送 `POST {baseURL}/chat/completions`；`responses` 送 `POST {baseURL}/responses`（OpenAI Responses API）。未寫 `api` 時，由主機決定：`api.openai.com` 用 `responses`，其他主機用 `chat-completions`。有寫 `api` 時不看主機。Responses 協定不使用伺服器端保存（`store: false`），且 OpenAI 端點尚未實測。
 
 可用 `--model`、`/model`、`OMMD_MODEL`、設定檔的 `model`、子代理的 `model`、`CLAUDE_CODE_AUTO_MODE_MODEL` 與 `OMMD_DEFAULT_HAIKU_MODEL` 選用；`fallbackModel` 也可跨供應商。使用自訂供應商時，對話不需要 moda 的金鑰，也不會改送 moda。
 
@@ -6286,6 +6288,8 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - `availableModels` 有設定時，自訂供應商的模型要寫完整名稱（`<供應商>/<模型>`）才會被允許；沒有前綴的條目（含 `opus` 等家族別名）不算。
 - `deniedModels` 寫完整名稱或模型名稱都會封鎖；封鎖優先於允許。
 - 價格只採用 `modelPricing` 中以完整名稱設定的費率；沒有設定時，`/usage` 顯示未計價，`total_cost_usd` 與 `--max-budget-usd` 以預設價估算，並會在啟動時提醒。
+- Responses 回報的快取寫入：保留 12 小時的部分（`ttl_12h_tokens`）與其餘的快取寫入，皆以 `modelPricing` 中的 `cacheWrite` 單價（每 1M tokens）計算（FR-323-38）。
+- `reasoning.supported` 為 `true` 且使用者開啟 thinking 時，會要求推理摘要；加密的推理內容保存在會話檔，只送回同一供應商的同一模型。
 
 ### 設定範例
 
@@ -6317,6 +6321,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 | `apiKey` | 直接寫金鑰。不支援 `${變數}`，要用環境變數時請寫 `env` |
 | `models` | 補充模型的資料，例如 context 長度。不是允許清單 |
 | `compatibility.maxTokensField` | 輸出上限的欄位名稱：`max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者；也可寫在 `models` 的個別模型內 |
+| `api` | 協定：`chat-completions`（預設）或 `responses`。未設時由主機決定，`api.openai.com` 用 `responses`，其他用 `chat-completions` |
 | `headers` | 每個請求額外附上的 HTTP 標頭，只送給這個供應商。不能設定 `Authorization`、`Content-Type`、`User-Agent` 等由 ommd 管理的標頭 |
 
 - 供應商的 id 只能使用小寫英文字母、數字、`-`、`_`、`.`，以英文字母或數字開頭。`moda` 是內建的供應商，在這裡只接受 `apiKey`；`chatgpt` 與 `github-copilot` 是保留名稱，不能使用。

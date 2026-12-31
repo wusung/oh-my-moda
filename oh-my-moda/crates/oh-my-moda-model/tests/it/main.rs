@@ -17,4 +17,5 @@ mod isolated;
 mod sa261_tls_ca_policy;
 mod sa332_api_timeout;
 mod sa365_chat_completions;
+mod sa365_responses;
 mod sa365_tool_ids;

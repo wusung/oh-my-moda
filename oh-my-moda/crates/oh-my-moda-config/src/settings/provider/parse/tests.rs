@@ -130,6 +130,15 @@ fn api_non_chat_completions_disabled() {
 }
 
 #[test]
+fn api_responses_accepted() {
+    let result = parse_providers(json!({
+        "acme": { "apiKey": "sk", "baseURL": "https://acme.example.com/v1", "api": "responses" }
+    }));
+    assert!(result.providers.contains_key("acme"));
+    assert_eq!(result.providers["acme"].api, Some("responses".to_string()));
+}
+
+#[test]
 fn models_with_hash_disables_provider() {
     let result = parse_providers_section(Some(&json!({
         "acme": {

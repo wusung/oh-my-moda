@@ -13,7 +13,7 @@ mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub(crate) use model_access::key_policy;
 pub use model_access::{AccessDenied, Endpoint, EndpointBlocked, EndpointSource, ModaKeyBlocked, ModelAccess};
 pub(crate) mod provider; // REQ-323 第 1a 批：供應商定義與 `provider/model` 名稱解析
-pub use provider::{check_base_url, ProviderMaxTokensField, ProviderRef, ProviderSettings, ProvidersSettings, resolve_provider};
+pub use provider::{API_CHAT_COMPLETIONS, API_RESPONSES, check_base_url, ProviderMaxTokensField, ProviderRef, ProviderSettings, ProvidersSettings, resolve_provider};
 #[cfg(test)] mod managed_file_tests;
 mod safe_mode;
 pub mod keybindings;
