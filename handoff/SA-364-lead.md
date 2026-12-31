@@ -1,8 +1,9 @@
 **Task ID:** SA-364（併 SA-426）
-**From:** lead（triage 擬稿）　**To:** swe-<n>
+**From:** lead（triage 擬稿）　**To:** swe-20262788
+**執行者：swe-20262788**
 **優先度：** Low
 **前置：** SA-364 需 D-341 合入 main（提供 `state::peek`、`session_continue.rs`、`record.cwd` 改寫；分支 `D-341-swe-20262788` 尚未合入）。SA-426 不依賴，可先做。SA-050 建議先合（同改 `args/launch_paths.rs`）。
-**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-364-swe-<n>`（`<wt>`，分支 `SA-364-swe-<n>`，SA-364 部分須從含 D-341 的 main 建）
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-364-swe-20262788`（`<wt>`，分支 `SA-364-swe-20262788`，SA-364 部分須從含 D-341 的 main 建）
 
 # resume 回到 worktree；`/continue` 別名
 
@@ -79,3 +80,15 @@
 2. 切換後載入 worktree 的專案設定與 hooks：可接受，等同使用者在該目錄啟動。條件是切換後**重新判定該目錄的信任狀態**，未受信任時照未信任處理，不沿用啟動目錄的結果；加一項測試，對照為已信任的 worktree。
 3. 切換前已解析的 MCP 設定不重載，寫進使用說明；sa 補測後不同再另立。
 4. `--restricted`：恢復到範圍外的 worktree 不切換。SA-050 第 2 批先合入時由本單實作並測試，否則由後合者補。
+
+### 派工（2027-01-01）：現在只做 A 節 SA-426
+
+worktree 改用 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-426-swe-20262788`（分支 `SA-426-swe-20262788`，已從 main 建好），commit 以 `SA-426:` 開頭，獨立送審。B 節 SA-364 等 D-341 合入後由 lead 另行通知。
+
+### PM 裁決（2027-01-01，REQ-189 末節）：取代 Lead 定案第 2～4 點
+
+- **啟動時 `--resume`／`--continue`：** 專案設定、hooks、MCP 只載入**啟動目錄**的；切換後不重載，也不得從 worktree 載入。原先「重新判定 worktree 的信任狀態」因此不需要。測試：兩個目錄放不同的 hook 與 `.mcp.json`，只有啟動目錄的生效。
+- **互動 `/resume`：** 切目錄並重載 MCP，`.mcp.json` 照常需要核准；`SessionStart` hook 不改用 worktree 的。測試：未核准的 `.mcp.json` 不啟動，對照為已核准。
+- 啟動目錄屬另一個庫：不切換、保留狀態（與 CC 不同，安全理由）。
+- `--restricted`：worktree 在啟動目錄範圍內才切換。
+- `Keep worktree` 離開後不切回。

@@ -29,3 +29,5 @@ PR.diff 僅在 `.github/workflows/quick-test.yml` 的「執行」步驟前新增
 - 兩個 commit 標題都提到 swe-fix-start 模型切換（改為 moda-haiku 後又還原），files.txt 顯示淨差異只有 quick-test.yml；merge commit 合併會在 main 歷史保留這兩筆往返紀錄。
 - sandbox tools 步驟現在於 ci.yml 與 quick-test.yml 各有一份，日後修改需兩處同步。
 - 主工作目錄的 `.github/workflows/quick-test.yml` 在本輪開始時為未提交修改狀態，且目前內容已含此步驟；合併後更新主工作目錄前，需先比對並處理該本機修改，避免 pull 被擋。
+
+**沿用判定：** 舊 head de51e12f3685755cf13a680e73ba3464122c8cd5 的 PASS 沿用於新 head 8e49d5c412eb057cc66408a574892933eb50f6af（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
