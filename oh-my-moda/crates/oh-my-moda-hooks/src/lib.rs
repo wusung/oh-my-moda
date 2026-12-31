@@ -6,7 +6,7 @@ pub use hook::post_tool::{FinishedTool, OutputRewrite, PostToolOutcome, PostTool
 pub use hook::{
     HookSource, Hooks, HookPaths, PermissionAnswer, PermissionRequestInput,
     PermissionRequestOutcome, PluginHooks, PreCompactInput, PreCompactOutcome, PreToolUseDecision,
-    PreToolUseOutcome, PromptContext,
+    PreToolUseOutcome, PromptContext, create_data_dir,
     SessionStartInput, SessionStartOutcome,
     StopInput, StopOutcome, UserPromptInput, UserPromptOutcome, claude_tool_name,
 };

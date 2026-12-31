@@ -6,7 +6,7 @@ use super::compat::servers_from_value;
 use super::McpServerConfig;
 use anyhow::{bail, Context, Result};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// ommd 使用者狀態檔：`~/.ommd.json`。
@@ -30,6 +30,14 @@ pub fn load(cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
         .and_then(|p| p.get(project_key(cwd)))
         .and_then(|p| p.get("mcpServers"));
     servers_from_value(servers, &path)
+}
+
+/// `cwd` 專案停用的伺服器名稱（`projects.<cwd>.disabledMcpServers`，對所有來源有效）。
+/// 讀不到時為空：讀 local scope 時已回報錯誤。
+pub fn disabled_servers(cwd: &Path) -> BTreeSet<String> {
+    let Ok(state) = read_state(&state_path()) else { return BTreeSet::new() };
+    let list = state.get("projects").and_then(|p| p.get(project_key(cwd))).and_then(|p| p.get("disabledMcpServers"));
+    list.and_then(Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect()
 }
 
 /// 讀取狀態檔（不存在回傳空物件；根節點必須是物件）。

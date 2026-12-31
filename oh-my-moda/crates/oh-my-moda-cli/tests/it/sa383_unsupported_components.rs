@@ -74,7 +74,7 @@ fn ac01_install_warns_once_with_component_counts() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "install failed: {stderr}");
     assert_eq!(stderr.matches(WARN_PREFIX).count(), 1, "stderr: {stderr}");
-    for expected in ["MCP servers 1", "agents 1", "commands 1"] {
+    for expected in ["agents 1", "commands 1"] {
         assert!(stderr.contains(expected), "missing `{expected}` in stderr: {stderr}");
     }
 }

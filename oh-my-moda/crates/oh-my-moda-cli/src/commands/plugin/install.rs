@@ -222,6 +222,7 @@ fn build_plugin_entry(
         redirected_to: None,
         path: persistent_path(installed_from),
         hooks_notified: Some(true), // 安裝時已告知（SA-348 裁決 11）
+        mcp_notified: None,
     }
 }
 

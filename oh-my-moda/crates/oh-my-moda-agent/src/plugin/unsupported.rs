@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 /// 未支援的元件種類與數量，順序固定；數量為 0 的種類不列出。
 pub(super) fn counts(root: &Path) -> Vec<(&'static str, usize)> {
     [
-        ("MCP servers", keyed(root, ".mcp.json", "mcpServers")),
         ("LSP servers", keyed(root, ".lsp.json", "lspServers")),
         ("agents", listed(root, "agents", "agents")),
         ("commands", listed(root, "commands", "commands")),

@@ -147,13 +147,16 @@ fn ac14_project_flag_and_plugin_servers() {
         assert_blocked(&s, &s.session(Ui::Print, args), &["managed.json"], "--mcp-config", false);
     }
 
-    // ommd 目前不載入外掛的 mcpServers，沒有「會啟動」的對照組；此案例防止日後加入時繞過。
+    // 外掛的伺服器：設定檔完好時 `ok` 會啟動，損毀時不啟動。
     let s = Sandbox::without_servers();
     s.put("plugin/.claude-plugin/plugin.json", json!({"name": "p", "mcpServers": {"ok": s.server("ok")}}));
     s.put("plugin/.mcp.json", ok_server(&s));
     s.put("plugin/sk/SKILL.md", "---\nname: sk\ndescription: d179\n---\nbody\n");
-    s.put("managed.json", TRUNCATED);
     let plugin = s.path("plugin");
+    s.put("managed.json", DENY_BAD);
+    let r = s.session(Ui::Print, &["--plugin-dir", &plugin]);
+    assert!(s.took("ok"), "對照：外掛伺服器啟動\n{}", r.stderr);
+    s.put("managed.json", TRUNCATED);
     assert_blocked(&s, &s.session(Ui::Print, &["--plugin-dir", &plugin]), &["managed.json"], "外掛", false);
 }
 

@@ -56,6 +56,7 @@ fn record(name: &str, version: &str) -> anyhow::Result<String> {
         .to_string();
     let old = std::mem::replace(&mut entry.version, version.to_string());
     entry.hooks_notified = Some(true); // 更新時已告知（SA-348 裁決 11）
+    entry.mcp_notified = None; // 更新可能換掉伺服器，下次啟動重新告知
     save_registry(&reg)?;
     Ok(old)
 }

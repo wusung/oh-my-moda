@@ -120,7 +120,7 @@ impl McpSession {
                     name
                 ),
                 Some(RefusalReason::Disabled) => anyhow!(
-                    "MCP server '{}' is disabled (disabledMcpjsonServers): remove it from disabledMcpjsonServers",
+                    "MCP server '{}' is disabled (disabledMcpServers or disabledMcpjsonServers): remove it from that list",
                     name
                 ),
                 Some(RefusalReason::Unapproved) => anyhow!(

@@ -83,8 +83,8 @@ pub(crate) fn upgrade_notice(name: &str, counts: &Counts) -> String {
     )
 }
 
-/// 把 `names` 的外掛標為已告知：只改這些筆的 `hooks_notified`，其他欄位與筆數原樣保留（JSON 層級編輯）。
-pub(crate) fn mark_notified(names: &[String]) -> anyhow::Result<()> {
+/// 把 `names` 的外掛標為已告知：只改這些筆的 `field`，其他欄位與筆數原樣保留（JSON 層級編輯）。
+pub(crate) fn mark_notified(names: &[String], field: &str) -> anyhow::Result<()> {
     let path = super::state::registry_path()?;
     let text = std::fs::read_to_string(&path)?;
     let mut value: serde_json::Value = serde_json::from_str(&text)?;
@@ -92,7 +92,7 @@ pub(crate) fn mark_notified(names: &[String]) -> anyhow::Result<()> {
         for entry in list {
             let hit = entry.get("name").and_then(serde_json::Value::as_str).is_some_and(|n| names.iter().any(|x| x == n));
             if hit {
-                entry["hooks_notified"] = json!(true);
+                entry[field] = json!(true);
             }
         }
     }

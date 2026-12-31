@@ -23,6 +23,9 @@ pub struct InstalledPlugin {
     /// 已告知外掛會執行 hook（SA-348 裁決 11）；安裝、更新時寫入 true，缺少時會話啟動顯示一次升級告知。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hooks_notified: Option<bool>,
+    /// 已告知外掛會啟動 MCP 伺服器（REQ-333）；缺少時第一次啟動前告知，更新時清除。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_notified: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +63,7 @@ pub(crate) fn apply_plugin_redirects(
                 redirected_to: None,
                 path: None,
                 hooks_notified: None,
+                mcp_notified: None,
             });
         }
         if let Some(src) = out.plugins.iter_mut().find(|p| p.name == plugin.name) {

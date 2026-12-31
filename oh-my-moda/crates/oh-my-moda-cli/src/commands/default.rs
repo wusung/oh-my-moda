@@ -176,7 +176,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
             structured.decorate(make_print_result(started, &stats, &session_id_out, is_error, subtype, result_text))
         };
         // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。D-057：-p 套用 --permission-mode。
-        let print_settings = print_prompts::apply(load_cli_settings(&args, args.permission_prompts), args.permission_prompt_tool.as_deref(), &mcp_config);
+        let print_settings = print_prompts::apply(load_cli_settings(&args, args.permission_prompts), args.permission_prompt_tool.as_deref());
         let mut print_settings = crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools);
         crate::tools::apply_tool_selection(&mut print_settings, &args); // SA-017：工具清單只在此決定一次
         let print_settings = std::sync::Arc::new(print_settings);

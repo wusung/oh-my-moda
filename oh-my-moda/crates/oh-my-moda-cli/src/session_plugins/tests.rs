@@ -19,6 +19,7 @@ fn plugin_dir(root: &Path, plugin: &str, skill: &str) -> String {
 fn entry(name: &str, enabled: bool, path: Option<String>) -> InstalledPlugin {
     InstalledPlugin {
         hooks_notified: None,
+        mcp_notified: None,
         name: name.to_string(),
         version: String::new(),
         enabled,

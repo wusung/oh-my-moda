@@ -4,11 +4,12 @@
 //! 無效項目寫在檔案中只略過該項；寫在 manifest 行內時整個外掛不載入（REQ-333 M7、M7b）。
 
 use super::layout;
+use crate::agent::Agent;
 use oh_my_moda_config::mcp::McpServerEntry;
 use oh_my_moda_config::mcp_transport::McpTransport;
 use oh_my_moda_config::printable::printable;
 use serde_json::{Map, Value};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 const DEFAULT_FILE: &str = ".mcp.json";
 /// manifest 行內物件的來源名稱（與 hook 相同）。
@@ -38,6 +39,33 @@ pub struct Problem {
 pub struct Loaded {
     pub servers: Vec<PluginServer>,
     pub problems: Vec<Problem>,
+}
+
+/// 會話中一個已載入外掛的伺服器與代換用的路徑。
+#[derive(Debug, Clone)]
+pub struct PluginMcp {
+    pub plugin: String,
+    /// 已安裝外掛的登記名稱；命令列指定者為 `None`。
+    pub registered: Option<String>,
+    pub root: PathBuf,
+    pub data_dir: Option<PathBuf>,
+    pub servers: Vec<PluginServer>,
+}
+
+impl Agent {
+    /// 目前會話各外掛宣告的 MCP 伺服器（依載入順序；沒有伺服器的外掛不列）。
+    pub fn plugin_mcp(&self) -> Vec<PluginMcp> {
+        let with_servers = self.loaded_plugins.iter().filter(|p| !p.mcp.is_empty());
+        with_servers
+            .map(|p| PluginMcp {
+                plugin: p.name.clone(),
+                registered: p.registered.clone(),
+                root: p.root.clone(),
+                data_dir: p.data_dir.clone(),
+                servers: p.mcp.clone(),
+            })
+            .collect()
+    }
 }
 
 /// `.mcp.json` 存在或 manifest 有 `mcpServers` 鍵；內容損壞也算（FR-333-02）。
