@@ -33,7 +33,7 @@ CC 行為要點（2026-12-06 讀取）：
 
 - **FR-203-01（檔案編輯一律擋下，非唯讀 Bash 依權限規則）**：修正 `loop_.rs` plan 分支，依據 CC 2.1.358 實測（結果於 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`）：
   - Read-only class 工具（Read／Glob／Grep／Fs 讀操作／唯讀 Bash，依既有 ToolClass 判定）**照常執行**（實測：`ls`、`cat` 正常回傳輸出）。
-  - `Write`、`Edit`：plan mode 下一律不執行，`allow` 規則不能略過（實測：`Cannot write to <路徑> while in plan mode.`，無論有無 `allow` 規則皆相同）。
+  - `Write`、`Edit`：`-p` 下一律不執行，`allow` 規則不能略過；互動模式一律詢問（有 allow 規則也詢問），同意後寫入、拒絕則不寫，`deny` 規則仍優先。遠端控制、`auto`、子代理未實測，維持拒絕（PM 2027-01-01，D-384）（實測：`Cannot write to <路徑> while in plan mode.`，無論有無 `allow` 規則皆相同）。
   - 非唯讀 Bash：`deny` → 拒絕（`Permission to use Bash with command … has been denied.`）；`allow` → 執行（`Bash` 或 `Bash(touch:*)`）；其餘互動時詢問，`-p` 拒絕。實測：`allow Bash` 下 `touch` 成功；`allow Bash`＋`deny Bash(touch:*)` 下被拒絕。
   - MCP 工具：`readOnlyHint: true` 的工具依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具（`readOnlyHint: false` 或未宣告）在 plan mode 一律擋下，`allow` 也不能略過（實測：`Cannot call mcp__box__put while in plan mode.`）。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。
   - 工具結果文字：`Cannot write to <路徑> while in plan mode.`（寫入工具）、`Cannot call <工具> while in plan mode.`（非寫入工具）。
