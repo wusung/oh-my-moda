@@ -436,3 +436,44 @@ D-023 D-033 D-044 D-057 D-058 D-070 D-071 D-082 D-095 D-105 D-125 D-128 D-164 D-
 **需 PM／SA：** REQ-071 FR-071-03（非零退出）與 AC-071-04（可忽略）不一致，SA-091 依 FR；REQ-094 本文仍寫預設 50%，與 REQ-310 FR-310-07 不一致。
 
 **未涵蓋：** SA-113 未驗窗口填滿時的提示；SA-051 AC-051-14 無非 safe mode 的背景對照；D-231／D-233／D-234 的 `git log --grep` 檢查鑑別力弱，未改。
+
+### 批 5 完成（rel-triage，6 支）
+
+- commit `2f6b3324e`（未 push）；受測版 `0.0.0-main.g1ff1828ae`。
+- 輸出：`/home/ubuntu/Workspace/ommd-sandbox/qa-stale-20270101/b5/out/`
+- D-204 7/7、D-244 6/6、SA-201 16/16 PASS。D-204 移除「不得提示 `/compact`」兩項（`/compact` 已實作，REQ-310 FR-310-01、10），改驗提示指令可用。
+- D-092：副本 13 PASS；committed 版未整支原樣實跑（2c 含 `plugin uninstall`）。
+- SA-184：24 PASS、1 FAIL（第 7 項）、1 SKIP。第 7 項需 PM／SA 裁決 AC-184-07 與 FR-184-08／09 的衝突及掃描範圍。
+- SA-118：未改（qa `92d544692`），54 PASS、1 FAIL（第 12 項，產品缺陷，D-188 追蹤 FR-109-13）。需 590 秒，超過回歸預設 300 秒，`scripts/py/regress_timeout.py` 未加時限前回歸會報 TIMEOUT。
+
+**偏離限制：** 改前基線實跑 D-092 時，腳本的 2c 執行了一次 `ommd plugin uninstall`。作用對象是測試自建的假 HOME（`D-092.sh` 第 76 行），未碰真實設定。本單禁止此指令，日後實跑 D-092 前須先取得同意或略過 2c。
+
+### 批 2、批 4、D-179 完成（rel-triage）
+
+- commit：批 2 `0cd9ab27d`、批 4 `e03dc6176`、D-179 見本節所在 commit 的前一筆；皆未 push。
+- 受測版：批 2／4 為 `9e9f5210c`，D-179 為 `g1ff1828ae`。
+- 輸出：`/home/ubuntu/Workspace/ommd-sandbox/qa-stale-b24-000156/out/`；D-179 在 `/home/ubuntu/Workspace/ommd-sandbox/qa-stale-20270101/b5/out/d179/`。
+- 改過的 17 支與 D-179 最後一次實跑 rc=0。D-081-ext、SA-082 qa 先前已修好，未改。
+- D-205 未改（rc=1）：REQ-310 摘要壓縮已取代原行為，backlog 仍 In Progress，需 PM 裁決。
+- D-179：`14ctl-srcg`、`14a-srcg` 改為只記錄，依 PM 2026-12-26 判定移至 SA-384。
+
+**降為只記錄或移除的判定（請 lead 確認）：**
+
+| 腳本 | 內容 | 依據 |
+|---|---|---|
+| D-089-moda-ui | U1、U2、U4 改 INFO | PM 2026-12-25 裁決 (5)：moda 顯示出口不在範圍 |
+| SA-210 | 左右鍵移動游標改 INFO | REQ-207 FR-207-12：屬 SA-303 |
+| D-156 | 連送兩次 SIGINT 的結束狀態改 INFO | AC-109-09 只要求行程結束；原期望以 SIGINT 終止，實測 rc=1，請 PM 確認 |
+| SA-172 | 移除 t16 | AC-172-16 已刪除 |
+
+**依據不是條文：** D-101-collision 的警告字串取自實際輸出（REQ-311 只規定行為）；SA-212 的假伺服器線上格式取自原始碼。
+
+**需處理：**
+
+- `scripts/py/regress_timeout.py`：D-106（424 秒）、SA-118（590 秒）超過 300 秒；D-114（285～321 秒）貼近上限。
+- REQ-213 AC-213-02、03 的錯誤字串與 REQ-035 不一致（SA）。
+- 未確認的可能缺陷：D-156 在模型請求前送 SIGINT，100 次有 16 次超過 3 秒未結束，一次殘留 `git status`；D-114 的 AC-293-03 三次中失敗一次。
+
+### 50 支總結
+
+42 支加 D-179 共 43 支已改；D-205、D-081-ext、SA-082、SA-118 未改；D-148、D-235、D-236 等 PM／SA 裁決，未改。

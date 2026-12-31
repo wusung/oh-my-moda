@@ -133,6 +133,8 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 - 與 design.md 預設（第一回合或通知回合出錯時停止所有項目並結束）**不同**。
 - 未測：串流中途錯誤、連線錯誤、會重試的情形、`--fallback-model`。
 
+實測腳本與輸出：repo `docs/architecture/SA-420/p-apierr/`。
+
 # 與其他項目的關係
 
 | 項目 | 關係 |

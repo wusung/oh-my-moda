@@ -31,3 +31,11 @@
 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。開 PR 由 lead 放行。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262796**
+
+- `<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-437-swe-20262796`，分支 `SA-437-swe-20262796`，從目前的 main 開出。
+- sa 仍在補測 `if`、`for`、大括號群組、`$(…)`。先照裁決第 2 點做第 1 個 commit，把這幾項集中在一處判斷，結果不同時才容易改。
+- 正在跑的放行腳本有 FAIL 時，先處理那一項。

@@ -23,6 +23,7 @@ pub mod remote_retry;
 pub mod render;
 pub mod restore_input;
 pub mod session;
+pub mod session_end;
 pub mod session_start;
 pub mod startup;
 pub mod statusline;
