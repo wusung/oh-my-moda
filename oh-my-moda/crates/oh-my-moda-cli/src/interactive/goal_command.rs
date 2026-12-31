@@ -113,13 +113,20 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
     if !idle && !bottom_bar::active() {
         return;
     }
-    let (agents, mode) = { let g = agent.lock().unwrap(); (g.subagent_manager.clone(), g.plan_mode.clone()) };
+    let (agents, mode, background_reviews) = {
+        let g = agent.lock().unwrap();
+        (
+            g.subagent_manager.clone(),
+            g.plan_mode.clone(),
+            g.skill_manager.background_reviews.clone(),
+        )
+    };
     // REQ-076（SA-096）：觸發 statusLine 命令執行，並更新狀態列。
     statusline::before_prompt(&agent.lock().unwrap());
     if idle {
         statusline::enter_prompt();
     }
-    let status = bottom_bar::mode_line::track(mode, agents, goal_status(agent));
+    let status = bottom_bar::mode_line::track(mode, agents, background_reviews, goal_status(agent));
     if idle {
         bottom_bar::show_prompt(render::input_prompt(), name, status);
     } else {
