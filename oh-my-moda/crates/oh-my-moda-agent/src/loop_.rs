@@ -289,6 +289,7 @@ impl AgenticLoop {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
             self.push_background_notices(&mut messages);
+            self.push_subscription_notices(&mut messages);
             let spinner = self.render_tool_events && !self.suppress_spinner;
             let (generation, notice) = self.request_generation(&mut messages, spinner, &mut turn_fallback).await?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
