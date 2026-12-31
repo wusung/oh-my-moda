@@ -29,8 +29,9 @@ fn split_utf8_and_escape_sequences() {
     e.feed(&bytes[1..]);
     e.feed(b"\x1b[");
     e.feed(b"Aa\x1b");
+    // 分兩批到達的 ESC、b 是 Alt+B：游標移到單字開頭（字 與 a 各是一個單字）。
     e.feed(b"b\x1bOC");
-    assert_eq!(e.display().text, "字ab");
+    assert_eq!((e.display().text.as_str(), e.display().caret), ("字a", 4));
 }
 
 #[test]
@@ -78,4 +79,65 @@ fn unsupported_keys_are_dropped_not_inserted() {
 fn replay_shows_queued_lines_and_draft() {
     assert_eq!(Editor::replay(b"on\x7fe\n\x04tw\x15two", 80).text, "oe\ntwo");
     assert_eq!(Editor::replay(b"", 80).text, "");
+}
+
+/// U5：每個按鍵後經 `to_bytes` 換一個新的 `Editor`，文字、游標與欄位都和不換的一樣。
+#[test]
+fn caret_survives_the_byte_round_trip() {
+    let keys: &[&[u8]] = &[
+        b"abc def\x1b[200;7~1\n2\x1b[201~", b"\x1b[D", b"\x1b[D", "字".as_bytes(), b"\x1b[A", b"\x1b[B", b"\x01", b"\x06", b"\x1bf",
+        b"X", b"\x1bb", b"\x1b[3~", b"\x0b", b"\x15", b"\x17", b"\x7f", b"\x1b[H", b"\x1b[F", b"\x1b[1;5D", b"\x1bd", b"tail",
+    ];
+    let mut direct = Editor::default().with_width(6);
+    let mut carried = Editor::default().with_width(6);
+    for key in keys {
+        direct.feed(key);
+        let mut next = Editor::default().with_width(6);
+        next.feed(&carried.to_bytes());
+        next.feed(key);
+        carried = next;
+        assert_eq!(carried.display(), direct.display(), "{key:?}");
+        assert_eq!(carried.to_bytes(), direct.to_bytes(), "{key:?}");
+    }
+}
+
+/// U7：數值過大不 panic；貼上內容裡的標記不移動游標。
+#[test]
+fn forged_marks_are_harmless() {
+    for mark in [&b"\x1b[?99999999999999999999;0D"[..], b"\x1b[?500;500D"] {
+        let mut e = Editor::default();
+        e.feed(b"ab");
+        e.feed(mark);
+        assert_eq!(e.display().caret, 0, "{mark:?}");
+    }
+    let mut e = Editor::default();
+    e.feed(b"ab\x1b[?1;0D");
+    assert_eq!(e.display().caret, 1, "對照：不在貼上內時游標會動");
+    let mut e = Editor::default();
+    e.feed(b"ab\x1b[200~\x1b[?1;0D\x1b[201~");
+    assert_eq!(e.display().caret, e.display().text.len());
+}
+
+#[test]
+fn line_bytes_drop_the_mark_and_wrap_controls() {
+    let mut e = Editor::default();
+    e.feed(b"ab\x1b[D");
+    assert!(e.to_bytes().ends_with(b"\x1b[?1;0D"));
+    assert_eq!(e.to_line_bytes(), b"ab");
+    let mut e = Editor::default();
+    e.feed(b"x\x1b[200~1\n2\x1b[201~y");
+    let line = String::from_utf8(e.to_line_bytes()).unwrap();
+    assert!(line.starts_with("x1\x1b[200;") && line.ends_with("~\n\x1b[201~2y"), "{line:?}");
+    let draft = Editor::line_draft(b"queued\nab\x1b[?1;0D");
+    assert_eq!(draft, b"queued\nab");
+    assert_eq!(Editor::line_draft(b"\x04"), b"\x04");
+}
+
+#[test]
+fn lone_escape_does_not_become_alt() {
+    let mut e = Editor::default();
+    e.feed(b"foo \x1b");
+    e.settle();
+    e.feed(b"b");
+    assert_eq!(e.display().text, "foo b");
 }

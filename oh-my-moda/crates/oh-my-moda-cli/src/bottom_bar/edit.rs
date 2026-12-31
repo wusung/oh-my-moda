@@ -6,9 +6,12 @@
 //! 貼上編號（NFR-201-03）：開始標記 `ESC[200;N~` 攜帶編號 N 並沿用；原始 `ESC[200~`（未經
 //! `paste::canonical_bytes` 改寫的位元組）在開始時配發新 N。重播不會重新配號。
 
+mod bytes;
 mod utf8;
 
 use crate::paste::{is_oversized, next_paste_n, placeholder, tagged_start};
+use oh_my_moda_ui::line_editor::{caret_mark, lookup, Buffer, Edit, Token};
+use std::borrow::Cow;
 
 const ESC: u8 = 0x1b;
 const PASTE_START: &str = "\x1b[200~";
@@ -75,9 +78,29 @@ pub struct Shown {
     pub caret: usize,
 }
 
-#[derive(Debug, Default)]
+impl Token for Item {
+    fn as_char(&self) -> Option<char> {
+        match self {
+            Item::Char(c) => Some(*c),
+            _ => None,
+        }
+    }
+
+    fn shown(&self) -> Cow<'_, str> {
+        match self {
+            Item::Char(c) => Cow::Owned(c.to_string()),
+            Item::Paste(p) if is_oversized(&p.text) => Cow::Owned(placeholder(p.id, p.text.lines().count())),
+            Item::Paste(p) => Cow::Borrowed(&p.text),
+            Item::Invalid(_) => Cow::Owned(INVALID_SHOWN.to_string()),
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct Editor {
-    items: Vec<Item>,
+    buffer: Buffer<Item>,
+    /// 一個畫面列的欄數；Home、End、`Ctrl+U`／`Ctrl+K` 與 ↑↓ 依它折行。
+    width: usize,
     /// 未完成的 UTF-8 字元。
     partial: Vec<u8>,
     /// 未完成的 ESC 序列。
@@ -85,6 +108,14 @@ pub struct Editor {
     /// 進行中的貼上內容：（編號，已收到的位元組）。
     paste: Option<(usize, Vec<u8>)>,
     report_up: bool,
+}
+
+impl Default for Editor {
+    /// 寬度未知時不折行。
+    fn default() -> Self {
+        let buffer = Buffer::default();
+        Self { buffer, width: usize::MAX, partial: Vec::new(), esc: Vec::new(), paste: None, report_up: false }
+    }
 }
 
 /// 完整內容（貼上展開，不含標記）。
@@ -102,16 +133,7 @@ pub fn plain_text(items: &[Item]) -> String {
 
 /// 顯示用文字：長貼上折疊為 `[Pasted text #N +M lines]`（門檻同 FR-201-01）。
 pub fn shown_text(items: &[Item]) -> String {
-    let mut out = String::new();
-    for item in items {
-        match item {
-            Item::Char(c) => out.push(*c),
-            Item::Paste(p) if is_oversized(&p.text) => out.push_str(&placeholder(p.id, p.text.lines().count())),
-            Item::Paste(p) => out.push_str(&p.text),
-            Item::Invalid(_) => out.push(INVALID_SHOWN),
-        }
-    }
-    out
+    items.iter().map(Token::shown).collect()
 }
 
 /// 開始標記的編號：`ESC[200~` 配發新編號；`ESC[200;N~` 取 N。其他序列回傳 `None`。
@@ -129,17 +151,29 @@ impl Editor {
         Self { report_up: true, ..Self::default() }
     }
 
+    /// 指定一個畫面列的欄數。
+    pub fn with_width(self, width: usize) -> Self {
+        Self { width, ..self }
+    }
+
     /// 把內容插到目前輸入之前。
     pub fn prepend(&mut self, items: Vec<Item>) {
-        self.items.splice(..0, items);
+        self.buffer.prepend(items);
     }
 
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.partial.is_empty() && self.paste.is_none()
+        self.buffer.items().is_empty() && self.partial.is_empty() && self.paste.is_none()
     }
 
     pub fn clear(&mut self) {
-        *self = Self { report_up: self.report_up, ..Self::default() };
+        *self = Self { report_up: self.report_up, width: self.width, ..Self::default() };
+    }
+
+    /// 這批位元組讀完後仍只有一個 ESC：是單獨的 Esc 鍵，不和下一批組成 Alt 組合鍵。
+    pub fn settle(&mut self) {
+        if self.esc == [ESC] {
+            self.esc.clear();
+        }
     }
 
     pub fn feed(&mut self, bytes: &[u8]) -> Fed {
@@ -148,9 +182,13 @@ impl Editor {
                 self.feed_paste(b);
                 continue;
             }
-            // 單獨的 ESC 鍵後接一般按鍵：ESC 丟棄，該位元組照常處理（AC-285-09）。
+            // 單獨的 ESC 後接一般按鍵：是登記的 Alt 組合鍵就套用，否則丟掉 ESC、照常處理（AC-285-09）。
             if self.esc == [ESC] && !matches!(b, b'[' | b'O') {
                 self.esc.clear();
+                if let Some(edit) = lookup(&[ESC, b]) {
+                    self.edit(edit);
+                    continue;
+                }
             }
             if !self.esc.is_empty() {
                 if self.feed_escape(b) && self.report_up {
@@ -163,56 +201,68 @@ impl Editor {
                     self.flush_partial();
                     self.esc.push(b);
                 }
-                b'\n' | b'\r' => {
-                    self.flush_partial();
-                    let invalid = self.items.iter().any(|i| matches!(i, Item::Invalid(_)));
-                    let (text, shown) = (self.submit_text(), shown_text(&self.items));
-                    let line = Line {
-                        text,
-                        shown,
-                        items: std::mem::take(&mut self.items),
-                        rest: bytes[i + 1..].to_vec(),
-                        invalid,
-                    };
-                    self.clear();
-                    return Fed::Line(line);
-                }
+                b'\n' | b'\r' => return Fed::Line(self.submit(&bytes[i + 1..])),
                 0x04 if self.is_empty() => return Fed::Eof(bytes[i + 1..].to_vec()),
-                // Backspace 先丟掉未完成的序列（不算不合法），沒有才刪前一個項目。
-                0x7f | 0x08 => {
-                    if self.partial.is_empty() {
-                        self.items.pop();
-                    } else {
-                        self.partial.clear();
-                    }
-                }
-                0x15 => {
-                    self.items.clear();
-                    self.partial.clear();
-                }
-                0x17 => {
-                    self.flush_partial();
-                    self.erase_word();
-                }
-                // 自己打的 Tab 不成為文字（AC-285-09）；貼上內容中的 Tab 保留（paste 路徑）。
-                b'\t' => self.flush_partial(),
-                0x20..=0x7e => {
-                    self.flush_partial();
-                    self.items.push(Item::Char(b as char));
-                }
-                0x80.. => utf8::push_byte(&mut self.partial, &mut self.items, b),
-                _ => self.flush_partial(),
+                _ => self.feed_key(b),
             }
         }
         // 結尾的單獨 ESC 保留到下一批位元組再判定（序列可能分次到達）。
         Fed::Pending
     }
 
-    fn flush_partial(&mut self) {
-        utf8::flush(&mut self.partial, &mut self.items);
+    fn feed_key(&mut self, b: u8) {
+        match b {
+            // Backspace 先丟掉未完成的序列（不算不合法）。
+            0x7f | 0x08 if !self.partial.is_empty() => self.partial.clear(),
+            // 自己打的 Tab 不成為文字（AC-285-09）；貼上內容中的 Tab 保留（paste 路徑）。
+            b'\t' => self.flush_partial(),
+            0x20..=0x7e => {
+                self.flush_partial();
+                self.insert(vec![Item::Char(b as char)]);
+            }
+            0x80.. => {
+                let mut done = Vec::new();
+                utf8::push_byte(&mut self.partial, &mut done, b);
+                self.insert(done);
+            }
+            _ => match lookup(&[b]) {
+                Some(edit) => {
+                    self.edit(edit);
+                }
+                None => self.flush_partial(),
+            },
+        }
     }
 
-    /// 回傳是否剛讀完一個 ↑。
+    fn submit(&mut self, rest: &[u8]) -> Line {
+        self.flush_partial();
+        let items = self.buffer.items();
+        let invalid = items.iter().any(|i| matches!(i, Item::Invalid(_)));
+        let (text, shown) = (self.submit_text(), shown_text(items));
+        let line = Line { text, shown, items: self.buffer.take(), rest: rest.to_vec(), invalid };
+        self.clear();
+        line
+    }
+
+    fn edit(&mut self, edit: Edit) -> bool {
+        self.flush_partial();
+        self.buffer.apply(edit, self.width)
+    }
+
+    /// 沒有內容時不插入：插入會清掉 ↑↓ 保持的欄位。
+    fn insert(&mut self, items: Vec<Item>) {
+        if !items.is_empty() {
+            self.buffer.insert(items);
+        }
+    }
+
+    fn flush_partial(&mut self) {
+        let mut done = Vec::new();
+        utf8::flush(&mut self.partial, &mut done);
+        self.insert(done);
+    }
+
+    /// 回傳是否剛讀完一個游標已無法再往上移的 ↑。
     fn feed_escape(&mut self, b: u8) -> bool {
         self.esc.push(b);
         let done = match self.esc.get(1) {
@@ -220,13 +270,17 @@ impl Editor {
             Some(b'O') => self.esc.len() > 2,
             _ => true,
         };
-        if done {
-            if let Some(id) = paste_start_id(&self.esc) {
-                self.paste = Some((id, Vec::new()));
-            }
-            let up = matches!(self.esc.as_slice(), b"\x1b[A" | b"\x1bOA");
-            self.esc.clear();
-            return up;
+        if !done {
+            return false;
+        }
+        let esc = std::mem::take(&mut self.esc);
+        if let Some((after, goal)) = caret_mark::parse(&esc) {
+            self.buffer.restore(after, goal);
+        } else if let Some(id) = paste_start_id(&esc) {
+            self.paste = Some((id, Vec::new()));
+        } else if let Some(edit) = lookup(&esc) {
+            let moved = self.edit(edit);
+            return edit == Edit::Up && !moved;
         }
         false
     }
@@ -241,30 +295,21 @@ impl Editor {
                 return;
             }
             // 貼上含不合法位元組：整段成為一個不合法項目（D-185 做法 5）。
-            match String::from_utf8(raw) {
-                Ok(text) => self.items.push(Item::Paste(PasteItem { id, text: text.replace("\r\n", "\n").replace('\r', "\n") })),
-                Err(e) => self.items.push(Item::Invalid(e.into_bytes())),
-            }
-        }
-    }
-
-    /// Ctrl+W：結尾空白＋前一個詞。
-    fn erase_word(&mut self) {
-        let blank = |i: &Item| matches!(i, Item::Char(c) if c.is_whitespace());
-        while self.items.last().is_some_and(blank) {
-            self.items.pop();
-        }
-        while self.items.last().is_some_and(|i| !blank(i)) {
-            self.items.pop();
+            let item = match String::from_utf8(raw) {
+                Ok(text) => Item::Paste(PasteItem { id, text: text.replace("\r\n", "\n").replace('\r', "\n") }),
+                Err(e) => Item::Invalid(e.into_bytes()),
+            };
+            self.buffer.insert(vec![item]);
         }
     }
 
     /// 送出的一行。貼上處理一行只認一組標記：給第一段要折疊的貼上，其餘以純文字併入。
     fn submit_text(&self) -> String {
-        let paste = |long: bool| self.items.iter().position(|i| matches!(i, Item::Paste(p) if !long || is_oversized(&p.text)));
+        let items = self.buffer.items();
+        let paste = |long: bool| items.iter().position(|i| matches!(i, Item::Paste(p) if !long || is_oversized(&p.text)));
         let marked = paste(true).or_else(|| paste(false));
         let mut out = String::new();
-        for (i, item) in self.items.iter().enumerate() {
+        for (i, item) in items.iter().enumerate() {
             match item {
                 Item::Char(c) => out.push(*c),
                 Item::Paste(p) if marked == Some(i) => out.push_str(&format!("{}{}{PASTE_END}", tagged_start(p.id), p.text)),
@@ -276,43 +321,27 @@ impl Editor {
         out
     }
 
-    /// 尚未送出的內容，還原成可再次 `feed` 的位元組（交回 `stdin_gate` pending）。
-    /// 不合法位元組原樣保留（D-185 做法 7）；貼上編號一併保留（重播不重新配號）。
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        for item in &self.items {
-            match item {
-                Item::Char(c) => out.extend_from_slice(c.to_string().as_bytes()),
-                Item::Paste(p) => out.extend_from_slice(format!("{}{}{PASTE_END}", tagged_start(p.id), p.text).as_bytes()),
-                Item::Invalid(b) => out.extend_from_slice(b),
-            }
-        }
-        if let Some((id, buf)) = &self.paste {
-            out.extend_from_slice(tagged_start(*id).as_bytes());
-            out.extend_from_slice(buf);
-        }
-        out.extend_from_slice(&self.partial);
-        out.extend_from_slice(&self.esc);
-        out
-    }
-
     /// 顯示用文字（見 [`shown_text`]）與游標。
     pub fn display(&self) -> Shown {
-        let text = shown_text(&self.items);
-        Shown { caret: text.len(), text }
+        Shown { text: self.buffer.text(), caret: self.buffer.caret_byte() }
     }
 
     /// 重播 pending：已按 Enter 的行（排隊中）與打到一半的行，各佔一行。
-    /// `_width`：一個畫面列的欄數，游標移動（下一步）依它折行。
-    pub fn replay(bytes: &[u8], _width: usize) -> Shown {
-        let mut editor = Self::default();
-        // Ctrl+D 只在閒置的空行有意義。
-        let mut rest: Vec<u8> = bytes.iter().copied().filter(|&b| b != 0x04).collect();
+    pub fn replay(bytes: &[u8], width: usize) -> Shown {
+        let mut editor = Self::default().with_width(width);
+        let mut rest = bytes.to_vec();
         let mut out = String::new();
-        while let Fed::Line(line) = editor.feed(&rest) {
-            out.push_str(&line.shown);
-            out.push('\n');
-            rest = line.rest;
+        loop {
+            match editor.feed(&rest) {
+                Fed::Line(line) => {
+                    out.push_str(&line.shown);
+                    out.push('\n');
+                    rest = line.rest;
+                }
+                // 閒置空行的 Ctrl+D 不畫出任何東西。
+                Fed::Eof(after) => rest = after,
+                Fed::Pending | Fed::Up(_) => break,
+            }
         }
         let draft = editor.display();
         let caret = out.len() + draft.caret;

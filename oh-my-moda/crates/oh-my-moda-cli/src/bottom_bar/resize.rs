@@ -81,6 +81,8 @@ impl Bar {
         self.release(size);
         ACTIVE.store(false, Ordering::SeqCst);
         emit(&std::mem::take(&mut self.dialogue));
+        // 草稿改交給逐行輸出：拿掉游標標記。
+        stdin_gate::rewrite_typed(super::edit::Editor::line_draft);
         if BUSY.load(Ordering::SeqCst) {
             if !self.content.asking {
                 // 已鍵入的字改留在對話區；之後的字由終端回顯（`sync_echo`）。

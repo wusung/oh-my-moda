@@ -10,7 +10,7 @@ struct Session {
 impl Session {
     fn feed(&mut self, bytes: &[u8]) -> &mut Self {
         let all = [self.draft.as_slice(), bytes].concat();
-        self.draft = self.queue.absorb(&all, Source::Turn, |t| !t.contains('\n'));
+        self.draft = self.queue.absorb(&all, Source::Turn, 80);
         self
     }
 
@@ -101,8 +101,9 @@ fn recall_puts_items_before_the_draft() {
     let mut s = Session::default();
     s.feed(b"m1\n").feed(b"/x\n").feed(b"!ls\n").feed(b"dr").feed(b"\x1b[A");
     assert_eq!((s.input().as_str(), s.shown()), ("m1\n/x\ndr", vec!["!ls"]));
-    s.feed(b"\x1b[A");
-    assert_eq!(s.shown(), ["!ls"], "輸入列不只一列時 ↑ 沒有作用");
+    // 第一次 ↑ 取回後游標仍在草稿（第 3 列）；往上兩列只移動游標。
+    s.feed(b"\x1b[A").feed(b"\x1b[A");
+    assert_eq!(s.shown(), ["!ls"], "游標不在第一個畫面列時 ↑ 只移動游標");
     s.feed(b"\n");
     assert_eq!(s.shown(), ["!ls", "m1\n/x\ndr"]);
     assert_eq!((s.batch(), s.batch()), (vec!["!ls".to_string()], vec!["m1\n/x\ndr".to_string()]));
@@ -122,14 +123,14 @@ fn over_the_limit_returns_to_the_input_row() {
     s.feed(b"\x15ok\n");
     assert_eq!(s.queue.items.len(), 2, "剛好 {PRETYPE_BUFFER_MAX} 以內可以排入");
     // 回合之間已按過 Enter 的行不拒絕。
-    let draft = s.queue.absorb(b"four\nfive\ndr", Source::Between { alone: false }, |_| false);
+    let draft = s.queue.absorb(b"four\nfive\ndr", Source::Between { alone: false }, 80);
     assert_eq!((s.queue.items.len(), draft.as_slice()), (4, &b"dr"[..]));
 }
 
 #[test]
 fn typed_before_startup_runs_one_by_one() {
     let mut s = Session::default();
-    s.queue.absorb(b"a\na\n/exit\n", Source::Between { alone: true }, |_| false);
+    s.queue.absorb(b"a\na\n/exit\n", Source::Between { alone: true }, 80);
     assert_eq!((s.batch(), s.batch(), s.batch()), (vec!["a".into()], vec!["a".into()], vec!["/exit".into()]));
 }
 

@@ -125,12 +125,13 @@ struct Queue {
 
 impl Queue {
     /// 從 `bytes`（草稿＋新輸入）切出完整的行放進佇列，回傳剩下的草稿。
-    /// `one_row`：輸入列目前只有一列，此時 ↑ 取回佇列。
-    fn absorb(&mut self, bytes: &[u8], source: Source, one_row: impl Fn(&str) -> bool) -> Vec<u8> {
-        // Ctrl+D 只在閒置的空行有意義：最後按下的留給提示框，其餘忽略。
-        let ends_with_eof = bytes.last() == Some(&CTRL_D);
-        let mut rest: Vec<u8> = bytes.iter().copied().filter(|&b| b != CTRL_D).collect();
-        let mut editor = Editor::reporting_up();
+    /// `width`：輸入列一個畫面列的欄數；游標在第一個畫面列時按 ↑ 取回佇列。
+    fn absorb(&mut self, bytes: &[u8], source: Source, width: usize) -> Vec<u8> {
+        let mut rest = bytes.to_vec();
+        // 空行最後按下的 Ctrl+D 只在閒置時有意義：留給提示框。
+        let mut ends_with_eof = false;
+        let editor = if source == Source::Turn { Editor::reporting_up() } else { Editor::default() };
+        let mut editor = editor.with_width(width);
         loop {
             match editor.feed(&rest) {
                 Fed::Line(line)
@@ -150,12 +151,14 @@ impl Queue {
                 }
                 Fed::Up(after) => {
                     rest = after;
-                    if one_row(&editor.display().text) {
-                        let recalled = self.recall(editor.is_empty());
-                        editor.prepend(recalled);
-                    }
+                    let recalled = self.recall(editor.is_empty());
+                    editor.prepend(recalled);
                 }
-                Fed::Pending | Fed::Eof(_) => break,
+                Fed::Eof(after) => {
+                    ends_with_eof = after.is_empty();
+                    rest = after;
+                }
+                Fed::Pending => break,
             }
         }
         let draft = editor.to_bytes();
@@ -264,7 +267,7 @@ pub(crate) fn absorb(fresh: bool) {
     let bytes = stdin_gate::take_pending_bytes();
     let mut queue = queue();
     queue.full &= !fresh;
-    let draft = queue.absorb(&bytes, Source::Turn, |text| bottom_bar::fits_one_row(text, width));
+    let draft = queue.absorb(&bytes, Source::Turn, width);
     stdin_gate::push_pending(&draft);
 }
 
@@ -285,8 +288,9 @@ pub(crate) fn absorb_lines() {
 }
 
 fn absorb_between(alone: bool) {
+    let width = bottom_bar::input_width();
     let bytes = stdin_gate::take_pending_bytes();
-    let draft = queue().absorb(&bytes, Source::Between { alone }, |_| false);
+    let draft = queue().absorb(&bytes, Source::Between { alone }, width);
     stdin_gate::push_pending(&draft);
 }
 
@@ -350,8 +354,9 @@ pub fn waiting_for_check() -> bool {
 /// 監看鍵盤的執行緒必須已結束。逐行輸出時無法編輯放回的字，內容丟棄並回傳 `false`。
 pub fn recall_to_input() -> bool {
     let bytes = if bottom_bar::active() { stdin_gate::take_pending_bytes() } else { Vec::new() };
+    let width = bottom_bar::input_width();
     let mut queue = queue();
-    let draft = queue.absorb(&bytes, Source::Between { alone: false }, |_| false);
+    let draft = queue.absorb(&bytes, Source::Between { alone: false }, width);
     let mut editor = Editor::default();
     editor.feed(&draft);
     let recalled = queue.recall(editor.is_empty());

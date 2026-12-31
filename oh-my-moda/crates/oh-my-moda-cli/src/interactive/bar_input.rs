@@ -165,10 +165,11 @@ impl Waiter<'_> {
         let draft = if BUSY.load(Ordering::SeqCst) {
             oh_my_moda_cli::bottom_bar::take_input_draft()
         } else {
-            Vec::new()
+            String::new()
         };
-        if !draft.is_empty() && !typed.starts_with(&draft) {
-            typed = [draft, typed].concat();
+        // 比較畫面文字：位元組裡可能有游標標記與貼上標記。
+        if !draft.is_empty() && !Editor::replay(&typed, usize::MAX).text.starts_with(&draft) {
+            typed = [draft.into_bytes(), typed].concat();
         }
         if !typed.is_empty() {
             self.usage = None;
@@ -187,7 +188,7 @@ impl Waiter<'_> {
             }
             crate::prompt_sigint::set_has_input(!self.editor.is_empty());
             if !bottom_bar::update_input(&self.editor.display(), keys) {
-                stdin_gate::push_pending(&self.editor.to_bytes());
+                stdin_gate::push_pending(&self.editor.to_line_bytes());
                 return Read::Unused;
             }
             self.asking.show();
@@ -247,8 +248,13 @@ impl Waiter<'_> {
     fn feed(&mut self, bytes: &[u8], burst: bool) -> Option<Read> {
         let mut pending = bytes.to_vec();
         loop {
+            self.editor = std::mem::take(&mut self.editor).with_width(bottom_bar::input_width());
             return match self.editor.feed(&pending) {
-                Fed::Pending | Fed::Up(_) => None, // 閒置時佇列是空的，這個 editor 不回報 ↑
+                // 閒置時佇列是空的，這個 editor 不回報 ↑。
+                Fed::Pending | Fed::Up(_) => {
+                    self.editor.settle();
+                    None
+                }
                 // 空輸入的 Ctrl+D：第一次只提示，800 ms 內再按才結束（AC-285-07）。
                 // 同一批後續的位元組繼續處理，預先輸入的第二次 Ctrl+D 不得遺失。
                 Fed::Eof(_) if self.ctrl_d_at.is_some_and(|t| t.elapsed() <= CTRL_D_WINDOW) => Some(Read::Eof),

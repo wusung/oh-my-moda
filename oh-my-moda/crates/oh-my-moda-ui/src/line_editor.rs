@@ -2,6 +2,7 @@
 //!
 //! 游標是「第幾個 [`Token`]」。移動與刪除以 grapheme cluster 為單位，整塊內容自成一個單位。
 
+pub mod caret_mark;
 mod delete;
 pub mod keys;
 mod motion;
@@ -105,7 +106,9 @@ impl<T: Token> Buffer<T> {
     /// 跨週期保存游標：（游標後的 Token 數，欄位 + 1，沒有欄位為 0）；游標在結尾且沒有欄位時為 `None`。
     pub fn mark(&self) -> Option<(usize, usize)> {
         let after = self.items.len() - self.caret;
-        (after > 0 || self.goal.is_some()).then(|| (after, self.goal.map_or(0, |goal| goal.saturating_add(1))))
+        // 沒有內容時不記欄位：空草稿必須是空位元組。
+        let worth = after > 0 || (self.goal.is_some() && !self.items.is_empty());
+        worth.then(|| (after, self.goal.map_or(0, |goal| goal.saturating_add(1))))
     }
 
     /// 還原 [`Buffer::mark`] 的值；超出範圍時停在開頭。

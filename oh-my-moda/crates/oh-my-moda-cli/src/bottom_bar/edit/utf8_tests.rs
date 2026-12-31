@@ -21,7 +21,7 @@ fn split_at_every_position_matches_single_feed() {
             split.feed(&bytes[..cut]);
             split.feed(&bytes[cut..]);
             assert_eq!(split.display(), whole.display(), "text={text} cut={cut}");
-            assert_eq!(split.items, whole.items, "text={text} cut={cut}");
+            assert_eq!(split.buffer.items(), whole.buffer.items(), "text={text} cut={cut}");
         }
     }
 }
@@ -36,7 +36,7 @@ fn to_bytes_round_trip_keeps_invalid_bytes() {
     let mut again = Editor::default();
     again.feed(&e.to_bytes());
     assert_eq!(again.display(), e.display());
-    assert_eq!(again.items, e.items);
+    assert_eq!(again.buffer.items(), e.buffer.items());
     assert_eq!(again.partial, e.partial);
 }
 
@@ -86,7 +86,7 @@ fn backspace_removes_one_invalid_item() {
     e.feed(b"\xff");
     e.feed("中文".as_bytes());
     e.feed(b"\x7f\x7f\x7f");
-    assert!(e.items.is_empty());
+    assert!(e.buffer.items().is_empty());
     let l = line(&mut e, b"ok\n");
     assert!(!l.invalid);
     assert_eq!(l.text, "ok\n");

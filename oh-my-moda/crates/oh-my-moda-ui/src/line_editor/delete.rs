@@ -19,7 +19,7 @@ pub(super) fn range(stops: &Stops, caret: usize, edit: Edit, width: usize) -> Op
 
 /// Ctrl+W：先刪空白（含換行），再刪到前一個空白。整塊內容不是空白。
 fn blank_word(stops: &Stops, caret: usize) -> usize {
-    let blank = |index: usize| stops.text[stops.byte[index]..].starts_with(char::is_whitespace);
+    let blank = |index: usize| !stops.block[index] && stops.text[stops.byte[index]..].starts_with(char::is_whitespace);
     let mut start = caret;
     while start > 0 && blank(stops.prev(start)) {
         start = stops.prev(start);

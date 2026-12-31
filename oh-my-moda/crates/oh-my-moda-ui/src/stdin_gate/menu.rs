@@ -225,13 +225,18 @@ impl Asking {
     }
 
     fn draft(&mut self, host: &Host, bytes: &[u8]) {
-        // Ctrl+D 只在輸入列為空時有意義。
-        let bytes: Vec<u8> = bytes.iter().copied().filter(|&b| b != CTRL_D).collect();
+        // 輸入列為空時開頭的 Ctrl+D 沒有作用；有草稿時它刪除游標後的字。
+        let skip = if has_pending() { 0 } else { bytes.iter().take_while(|&&b| b == CTRL_D).count() };
+        let bytes = &bytes[skip..];
         if bytes.is_empty() {
             return;
         }
-        push_pending(&bytes);
+        push_pending(bytes);
         (host.absorb)();
+        // 草稿清空後留下的 Ctrl+D 是給提示框的，不算草稿。
+        if peek_pending() == [CTRL_D] {
+            take_pending_bytes();
+        }
         let before = std::mem::replace(&mut self.drafting, has_pending());
         if before && !self.drafting {
             self.cleared = Some(Instant::now());
