@@ -21,7 +21,8 @@ export HOME="$SB/SA-133-home"; mkdir -p "$HOME/.ommd"; echo '{}' > "$HOME/.ommd/
 export OMMD_API_KEY="sa133-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL="stub-sa133"
 export CLAUDE_CODE_MAX_RETRIES=1   # D-106 起 500 預設重試 10 次，1b 會等到分類器 30 秒總時限；須在上面清除 CLAUDE_CODE_* 之後設
-LOG="$ROOT/requests.jsonl"; MODEF="$ROOT/clsmode"; WPATH="$ROOT/proj/w.txt"
+# REQ-289 FR-289-05 e：工作目錄內的 write 在 auto 直接放行、不送分類器；寫入目標放在專案外
+LOG="$ROOT/requests.jsonl"; MODEF="$ROOT/clsmode"; WPATH="$ROOT/outside/w.txt"; mkdir -p "$ROOT/outside"
 
 # stub：分類器請求（body 含提示開頭 "You are a permission classifier"）依 $MODEF 回 unparseable／allow／deny／500；
 #   不可只比對 "permission classifier"：D-070（c4d756534）起拒絕訊息也含這個詞，會隨 tool_result 進入主迴圈請求而誤判
@@ -161,13 +162,14 @@ def wait(rx, t, start, yn=None):
     while time.time() < end:
         alive = pump(0.3); seg = clean(bytes(out[pos:]))
         if re.search(rx, seg): return True
-        if yn and re.search(r"Allow this action\?|Do you want to [^\n]*\?", seg):   # v0.12.0：選單；yn 為數字鍵（1=Yes、2=No），不送 Enter
-            pump(0.5); os.write(m, yn.encode()); pump(0.2); out.extend(("\n<<ANSWER %s>>\n" % yn).encode()); pos = len(out)
+        if yn and re.search(r"Allow this action\?|Do you want to [^\n]*\?", seg):   # v0.12.0：選單，不送 Enter
+            pump(0.5); no = re.findall(r"(\d)\.\s*No\b", clean(bytes(out[pos:])))   # REQ-316 FR-316-08：No 的編號依工具而異
+            k = no[-1] if no else "n"; os.write(m, k.encode()); pos = len(out); pump(0.2); out.extend(("\n<<ANSWER %s>>\n" % yn).encode()); yn = None   # pos 取按鍵當下，中斷訊息可能在 0.2 秒內就畫出
         if not alive: return False
     return False
 def send(x): os.write(m, x.encode()); pump(0.4); os.write(m, b"\r")
 wait(r"[>❯] ", 20, 0); pump(1.5)
-a = len(out); send("write the file"); h1 = wait(r"SA133-DONE", 30, a, yn="2")
+a = len(out); send("write the file"); h1 = wait(r"SA133-DONE|Interrupted", 30, a, yn="No")   # REQ-316 FR-316-23：選 No 中斷回合
 out.extend(("\n<<STEP1 %s alive=%s>>\n" % ("HIT" if h1 else "MISS", p.poll() is None)).encode())
 b = len(out); send("PING again"); h2 = wait(r"PONG-OK", 20, b)
 out.extend(("\n<<STEP2 %s alive=%s>>\n" % ("HIT" if h2 else "MISS", p.poll() is None)).encode())
@@ -181,11 +183,11 @@ PY
 echo unparseable > "$MODEF"; : > "$LOG"; rm -f "$WPATH"
 timeout 90 python3 -I "$ROOT/pty.py" 75 "$BIN" --permission-mode auto | head -c 1000000 > "$ROOT/out/a3-tty.screen"
 SC="$ROOT/out/a3-tty.screen"; NCL=$(jq -r 'select(.classifier) | .path' "$LOG" 2>/dev/null | wc -l); [ -e "$WPATH" ] && WROTE=yes || WROTE=no
-S1=$(grep -o '<<STEP1 [^>]*>>' "$SC"); S2=$(grep -o '<<STEP2 [^>]*>>' "$SC"); NA=$(grep -c '<<ANSWER 2>>' "$SC")
+S1=$(grep -o '<<STEP1 [^>]*>>' "$SC"); S2=$(grep -o '<<STEP2 [^>]*>>' "$SC"); NA=$(grep -c '<<ANSWER No>>' "$SC")
 CLS=$(grep -m1 -oE '無法判定此動作的安全性[^。]*|could not verify[^ ]*' "$SC" | head -1)
 echo "  [a3-tty] 分類器請求=$NCL 寫檔=$WROTE y/n 詢問並答 n=$NA 次；$S1 $S2；畫面分類器訊息=${CLS:-<無>}"
-if [ "$NCL" -ge 1 ] && grep -q 'STEP1 HIT alive=True' <<<"$S1" && grep -q 'STEP2 HIT alive=True' <<<"$S2" && ! grep -q 'auto mode could not verify action' "$SC"; then
-  ok 3 "互動 auto mode：分類器無法解析後會話未結束（收到 SA133-DONE 後再送 PING 得 PONG-OK，行程仍存活），無 -p 失敗訊號"
+if [ "$NCL" -ge 1 ] && [ "$NA" -ge 1 ] && [ "$WROTE" = no ] && grep -q 'STEP1 HIT alive=True' <<<"$S1" && grep -q 'STEP2 HIT alive=True' <<<"$S2" && ! grep -q 'auto mode could not verify action' "$SC"; then
+  ok 3 "互動 auto mode：分類器無法解析後詢問、選 No 未寫檔，會話未結束（回合中斷後送 PING 得 PONG-OK，行程仍存活），無 -p 失敗訊號"
 else ng 3 "互動：分類器請求=$NCL $S1 $S2"; tail -30 "$SC"; fi
 
 exit $fail

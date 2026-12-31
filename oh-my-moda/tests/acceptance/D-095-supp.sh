@@ -162,12 +162,12 @@ def p20_default_tui(name, args):
           "預設集合互動 Manual 呼叫 %s：提供給模型=%s；%s；結果「%s」" % (name, name in o, r, one(res[0] if res else "(無結果)", 120)))
 
 
-def p20_cli_tools(tag, names):
+def p20_cli_tools(tag, names, want):
+    # REQ-016 FR-016-03、AC-016-05；REQ-250 AC-250-R04：未知／未提供的名稱靜默忽略（exit 0、不印錯誤），只註冊認得的名稱。
     c = Case(tag)
     c.run("--tools", ",".join(names), *MAN, "-p", "hi")
-    rej = c.rc == 2 and re.search(r"unknown tool", c.err) is not None
-    check("20/cli-" + tag, rej and offered(c) is None,
-          "--tools %s -p：rc=%s；%s；送給模型=%s" % (",".join(names), c.rc, one(c.err.replace(ROOT, "<ROOT>"), 150), offered(c)))
+    check("20/cli-" + tag, c.rc == 0 and not re.search(r"(?i)unknown tool", c.err) and offered(c) == want,
+          "--tools %s -p：rc=%s；%s；送給模型=%s（預期 %s）" % (",".join(names), c.rc, one(c.err.replace(ROOT, "<ROOT>"), 150), offered(c), want))
 
 
 def p20_settings(tag, names, calls, interactive):
@@ -190,7 +190,8 @@ def p20_settings(tag, names, calls, interactive):
 
 
 JOBS = [lambda x=x: s8(*x) for x in S8]
-JOBS += [lambda: p20_default_p(), lambda: p20_cli_tools("p20-cli-three", THREE), lambda: p20_cli_tools("p20-cli-sendmessage", ["SendMessage"])]
+JOBS += [lambda: p20_default_p(), lambda: p20_cli_tools("p20-cli-three", THREE, []), lambda: p20_cli_tools("p20-cli-sendmessage", ["SendMessage"], ["sendmessage"]),
+         lambda: p20_cli_tools("p20-cli-read-bogus", ["Read", "Bogus"], ["read"])]   # 對照：認得的 Read 必須仍在（AC-016-05），忽略全部名稱即 FAIL
 JOBS += [lambda n=n, a=a: p20_default_tui(n, a) for n, a in NAMES]
 JOBS += [lambda: p20_settings("three-p", THREE, NAMES, False), lambda: p20_settings("send-p", ["SendMessage"], [("sendmessage", {"subagent_id": UUID, "message": "hi"})], False),
          lambda: p20_settings("send-tui", ["SendMessage"], [("sendmessage", {"subagent_id": UUID, "message": "hi"})], True)]

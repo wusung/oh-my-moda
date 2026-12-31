@@ -5,6 +5,11 @@
 # 判定：互動畫面以 pty 擷取後去除控制序列比對；-p／json 以 stdout 與會話紀錄逐位元組比對。
 # 範圍外（D-224，不判定）：巢狀編號縮排、程式碼長列折行、清單後引用、表格最小欄寬、www.、&nbsp;、256 色。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/D-213-home"; mkdir -p "$HOME/cases"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -210,6 +215,7 @@ start_stub() {
   local c=$1 md=$2
   rm -f "$c/ready"
   "$PY" "$STUB" "$c/ready" "$md" >"$c/stub.log" 2>&1 &
+  QA_PIDS+=($!)
   SPID=$!
   for _ in $(seq 200); do [ -s "$c/ready" ] && break; sleep 0.05; done
 }
