@@ -28,6 +28,8 @@ fn only_restrictions_remain() {
     }
     assert!(tightened(|s| s.permissions.mode = DontAsk).permissions.prompts == PermissionPrompts::Deny);
     assert!(tightened(|s| s.permissions.prompts = PermissionPrompts::Deny).permissions.prompts == PermissionPrompts::Deny);
+    // D-406：遠端回合視為沒有人在終端機前。
+    assert!(s.permissions.remote);
 }
 
 #[test]
