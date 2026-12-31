@@ -511,7 +511,7 @@ fn overflow_block_fails_the_turn() {
     // 對照：hook exit 0 → 3 個請求、結束碼 0。
     let pe2 = ProjectEnv::new();
     pe2.settings(&hook_settings(&pe2.project, "exit 0", false));
-    first_turn(&pe2, stub(vec![text_usage("A1", 100, 1)]));
+    first_turn(&pe2);
     let run2 = pe2.run(
         &["-p", "second-turn-question", "--session-id", SESSION],
         &[],
