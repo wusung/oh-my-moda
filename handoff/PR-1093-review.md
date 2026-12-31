@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1093-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 898672b661086d8dee1f631982abe166ef9bf61a
+**Review：** PASS
+
+判定摘要：SA-394（PR #1093）將代理定義 `hooks.Stop` 由「只警告、不執行」改為在該子代理結束時以 `SubagentStop` 執行，符合 REQ-332 H3、FR-332-21 與 AC-332-20／21／22。`agent_hooks.rs` 不再捨棄 `Stop` 亦不發「目前不會執行」警告；`hook.rs matching_hooks` 讓 `SubagentStop` 事件比對到代理定義的 `Stop`，且 `matcher` 對 `Stop` 不套用（非工具事件 `applies` 回 true）。既有 `loop_/stop_hook.rs` 以 `agent.is_some()` 區分事件名稱（`--agent` 主會話維持 `Stop`、輸入無 `agent_id`），連續擋下上限 `DEFAULT_CAP = 8` 與主會話 `Stop` 共用，結束碼 2 使子代理繼續，原因僅傳給子代理。新增 `sa394_agent_stop_hook.rs` 10 項測試（執行為 SubagentStop／event 與 agent_id 欄位、主會話請求不帶原因、exit 2 繼續、8 次上限後結束、其他代理不受影響、主會話維持 Stop、設定檔 Stop 不對子代理執行、disableAllHooks／allowManagedHooksOnly／資料夾信任皆適用），刪除舊行為測試 `sa392_stop_hooks_only_warn`，sa392/sa346 共用測試工具改為 pub(crate) 複用；文件新增 docs/notes/swe/SA-394.md，docs/usage.md 同步 `Stop` 行為與不相容變更說明。
+
+自動檢查（checks.md）皆清：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源／策略路徑、無憑證。CI 通過結果依 PR 說明所列 run 號；build／test／lint 由合併腳本另判，本審不重複執行。無可重現缺陷、無未達成驗收條件、無安全或資料遺失問題，判定 PASS，可供 platform 以 merge commit 併入 main。
+
+**備註：**
+- 本審 tab 僅讀，未獨立重新編譯或跑完全部測試（環境限制）；缺陷判定以 diff 與既有測試內容為依據，CI 狀態由平台腳本另判。
+- docs/usage.md「最多連續繼續 8 次（之前是 2 次）」為既有內文，非本批改動；HEAD 的 `DEFAULT_CAP` 已為 8。
