@@ -1,6 +1,6 @@
 # REQ-252：裝置管理登入（company sign-in via device management）
 
-**狀態：** 草案（2026-12-15，SA）
+**狀態：** 已採用（PM 2026-12-31，732684d96）。OQ-2、OQ-3 裁決見「開放問題」。
 
 ## 功能描述
 支援透過裝置管理的公司登入：在 managed settings 設定 `inferenceIdpOidc` 與 `ANTHROPIC_BASE_URL`，使用者即可透過身分提供者（IdP）登入，無需 `apiKeyHelper` 指令碼。
@@ -32,7 +32,7 @@
   - `inferenceIdpOidc` 格式錯誤（不是物件、缺 `clientId`、缺 `issuer` 且兩個網址沒有同時給、`access_token` 缺 `scopes`、FR-252-02 的欄位檢查不過）。訊息指出欄位。
   - IdP 拒絕、逾時、回應無法解析，或 token 檢查不過。
   沒有 `inferenceIdpOidc` 時，一般 `auth login` 照常。
-- **FR-252-09 現行裝置碼流程：** 移除模擬流程與自訂的 `/device/code`、`/device/token` 流程。`--method device`、`--device-code-flow` 結束碼非 0、不寫憑證，訊息指向 `auth login`（REQ-101 的條文由本條取代，待 PM 確認，見 OQ-2）。
+- **FR-252-09 現行裝置碼流程：** 移除模擬流程與自訂的 `/device/code`、`/device/token` 流程。`--method device`、`--device-code-flow` 結束碼非 0、不寫憑證，訊息指向 `auth login`（REQ-101 的條文由本條取代；`--device-code-flow` 不列在 `--help`，見 OQ-2）。
 - **FR-252-07 保存、更新與到期：** 憑證庫（0600）保存送出用的 token、refresh token、到期時間、帳號顯示名稱，以及發行它的 `issuer`／`tokenUrl` 與 `clientId`；不寫 log。到期時間取所送 token 的 `exp`，沒有時用 `expires_in`。到期前或收到 401 時以 refresh token 更新一次，同時的多個請求共用一次更新；回應帶新的 refresh token 時取代舊的。沒有 refresh token 或更新失敗時：
   - 互動模式顯示需要以 `/login` 重新登入，會話不結束。
   - `-p`、背景與其他子命令結束碼 1，訊息指示先互動登入。
@@ -76,6 +76,8 @@
 |---|---|---|
 | OQ-2 | `--device-code-flow`（REQ-101）移除後是否保留旗標 | 保留解析、回錯誤指向 `auth login`（FR-252-09）。需 PM 裁決並同步 REQ-101 |
 | OQ-3 | 派工 | 依 lead 裁決整份一起派；REQ-184 AC-184-27～33 同批。前置 PR #1097 |
+
+**PM 裁決（2026-12-31）：** OQ-2 照建議，旗標保留解析但不列在 `--help`，回錯誤指向 `auth login`。依據：Claude Code 2.1.358 的 `--help` 與 `auth login --help` 沒有裝置碼旗標；保留解析只為給出遷移訊息。OQ-3 整份一起派。
 
 ## 相依
 - REQ-064 認證方式（SSO / 組織登入）
