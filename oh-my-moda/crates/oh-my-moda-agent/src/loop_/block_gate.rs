@@ -1,8 +1,11 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
-use super::AgenticLoop;
-use crate::tool::sandbox::consent::Consent;
+use super::tool_permission::{GateCtx, SyncOutcome, ToolPermission};
+use super::{file_gate, unsandboxed_gate, AgenticLoop};
+use crate::tool::sandbox::{consent::Consent, unsandboxed};
 use crate::tool::{memory, output_limit, read_fence, sandbox};
+use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::block::{self, BlockContext};
+use oh_my_moda_config::permission::read_block;
 use oh_my_moda_config::permission_gate::apply_gate;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use serde_json::Value;
@@ -47,6 +50,44 @@ impl AgenticLoop {
     /// 讀取的圍欄；沒有限制時為 `None`。
     pub(super) fn read_fence(&self) -> Option<block::Fence> {
         self.with_block_context("read", block::read_fence)
+    }
+
+    /// SA-437：讀取封鎖下不能直接執行的 Bash 命令改為詢問（沒有「不再詢問」），不能問時拒絕。
+    /// allow 規則、模式、PreToolUse 的 `allow` 與分類器都不能放行；deny 與 hook 的詢問不變。
+    pub(super) fn apply_read_block(
+        &self,
+        ctx: &GateCtx,
+        settings: &Settings,
+        mode: PermissionMode,
+        prompts: PermissionPrompts,
+        outcome: SyncOutcome,
+    ) -> SyncOutcome {
+        if let SyncOutcome::Ready(ToolPermission::Deny(_) | ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_)) = outcome {
+            return outcome;
+        }
+        let Some(why) = self.shell_read_block(ctx) else { return outcome };
+        let reason = why.to_string();
+        let never_asks = mode == PermissionMode::DontAsk || prompts == PermissionPrompts::Deny;
+        let permission = if never_asks || settings.permissions.deny_instead_of_prompting {
+            ToolPermission::Deny(reason)
+        } else {
+            ToolPermission::NeedsPrompt(reason, Default::default())
+        };
+        let requested = unsandboxed::requested(ctx.tool_name, &ctx.tool_args);
+        SyncOutcome::Ready(if requested { unsandboxed_gate::labelled(permission) } else { permission })
+    }
+
+    /// 這次 Bash 呼叫依讀取封鎖需要詢問的原因；沙箱啟用時照樣檢查。
+    fn shell_read_block(&self, ctx: &GateCtx) -> Option<read_block::Why> {
+        if !block::shell_reads_blocked() {
+            return None;
+        }
+        let command = file_gate::bash_command(ctx.tool_name, &ctx.tool_args)?;
+        let fence = self.read_fence()?;
+        let inside = |path: &Path| fence.allows(path);
+        // `~` 可能以行程的 HOME 或命令自己的 HOME 展開，兩者都判斷。
+        let homes = [ctx.home.clone(), oh_my_moda_config::settings_env::command_home()];
+        homes.iter().find_map(|home| read_block::judge(ShellKind::default(), &command, &ctx.cwd, home.as_deref(), &inside))
     }
 
     /// 圍欄拒絕時回傳訊息；與權限模式、allow 規則無關。

@@ -122,6 +122,12 @@ impl AgenticLoop {
     /// 不含分類器與使用者詢問的同步判定（SA-355 c-2a：gate_target 與「不再詢問」的效果檢查共用）。
     /// 回傳 [`SyncOutcome::Classify`] 表示還需要權限分類器（auto 模式）。
     pub(super) fn gate_sync(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> SyncOutcome {
+        let outcome = self.gate_rules(ctx, settings, mode, prompts);
+        self.apply_read_block(ctx, settings, mode, prompts, outcome)
+    }
+
+    /// 規則、模式與 hook 的判定；讀取封鎖由 [`Self::gate_sync`] 另外套用（SA-437）。
+    fn gate_rules(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> SyncOutcome {
         let (tool_name, tool_args, target, hook) = (ctx.tool_name, &ctx.tool_args, ctx.target, ctx.hook);
         let requested = unsandboxed::requested(tool_name, tool_args);
         // FR-289-05 b：auto 模式先移除過寬的 allow 規則再判定，不能等命中後才檢查。

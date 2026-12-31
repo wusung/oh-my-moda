@@ -288,6 +288,11 @@ pub fn reads_blocked() -> bool {
     block_config().block_reads
 }
 
+/// Bash 命令是否要依讀取封鎖詢問（SA-437）。只看設定鍵；[`reads_blocked`] 之後加入的其他來源不套用到 Bash。
+pub fn shell_reads_blocked() -> bool {
+    block_config().block_reads
+}
+
 /// blockReads 生效時，讀取工具列舉結果用的圍欄（FR-172-22）；未生效時為 `None`。
 pub fn read_fence(ctx: &BlockContext) -> Option<Fence> {
     reads_blocked().then(|| Fence::for_reads(ctx))
