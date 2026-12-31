@@ -1,5 +1,6 @@
 //! 互動模式的使用者訊息：送出前執行 `UserPromptSubmit` hook（SA-346 第 3 批；REQ-309）。
 
+use super::session_start;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::prompt_hook::{self, Checked, Notice};
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterruptConfig};
@@ -45,6 +46,14 @@ pub(super) struct Stopped;
 
 /// 依序檢查 `sub.earlier` 與 `prompt`。`earlier` 中被擋下的移除，其餘照送；`prompt` 被擋下時整次都不送出。
 pub(super) async fn check(prompt: &str, sub: &mut Submission, agent: &Arc<Mutex<Agent>>, session: Option<Uuid>) -> Result<(), Stopped> {
+    // SA-346：第一則訊息送出前，先等待本會話的 SessionStart hook 完成（可中斷）。
+    if let Err(source) = session_start::finish(session).await {
+        let by_user = matches!(source, InterruptSource::Person { .. });
+        if !by_user {
+            println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
+        }
+        return Err(Stopped);
+    }
     if matches!(sub.origin, Origin::Notice | Origin::Checked) {
         return Ok(());
     }
