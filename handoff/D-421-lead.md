@@ -1,6 +1,6 @@
-# 判斷入口的矩陣測試（第 1 批）
+# D-421：判斷入口的矩陣測試（第 1 批）
 
-- **Task ID**：待 pm 編號
+- **Task ID**：D-421
 - **執行者**：待派（排在目前 High 與 D-407 之後）
 - 設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/callsites.md` 第 2 節；預期值：同目錄 `report.md` 第 2.1 節
 
