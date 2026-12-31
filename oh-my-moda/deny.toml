@@ -65,6 +65,11 @@ expression = "MIT"
 license-files = []
 
 [[licenses.clarify]]
+crate = "oh-my-moda-out"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
 crate = "oh-my-moda-skills"
 expression = "MIT"
 license-files = []
