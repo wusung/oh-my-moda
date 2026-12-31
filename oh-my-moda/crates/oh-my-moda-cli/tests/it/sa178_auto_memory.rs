@@ -196,7 +196,7 @@ fn disable_env_var_does_not_inject_memory() {
         !sys.contains("Auto-memory is shown below."),
         "memory must not be injected when disabled by env: {sys}"
     );
-    assert!(!sys.contains("MEMORY-CONTENT"), { sys });
+    assert!(!sys.contains("MEMORY-CONTENT"), "{sys}");
     assert!(sys.contains("AGENTS-CONTENT"), "AGENTS.md still injected: {sys}");
 }
 
@@ -218,7 +218,7 @@ fn user_setting_false_does_not_inject_memory() {
         !sys.contains("Auto-memory is shown below."),
         "memory must not be injected when disabled by user setting: {sys}"
     );
-    assert!(!sys.contains("MEMORY-CONTENT"), { sys });
+    assert!(!sys.contains("MEMORY-CONTENT"), "{sys}");
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn project_setting_false_does_not_inject_memory() {
         !sys.contains("Auto-memory is shown below."),
         "memory must not be injected when disabled by project setting: {sys}"
     );
-    assert!(!sys.contains("MEMORY-CONTENT"), { sys });
+    assert!(!sys.contains("MEMORY-CONTENT"), "{sys}");
 }
 
 // ---- 不帶入：--bare / --safe-mode ----
@@ -353,7 +353,7 @@ fn system_prompt_still_sends_memory() {
         whole.contains("Auto-memory is shown below."),
         "memory must still be sent with --system-prompt: {whole}"
     );
-    assert!(whole.contains("MEMORY-CONTENT"), { whole });
+    assert!(whole.contains("MEMORY-CONTENT"), "{whole}");
 }
 
 // ---- 隔離：repo A 的內容不會出現在 repo B ----
