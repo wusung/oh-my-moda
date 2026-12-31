@@ -1,7 +1,6 @@
 //! beta 標頭的啟動設定：`--betas` 與 `OMMD_BETAS`（REQ-022；SA-022）。
 
 use oh_my_moda_agent::terminal_text::for_stderr;
-use oh_my_moda_config::debug::log;
 use oh_my_moda_config::env::lookup_env;
 use oh_my_moda_model::betas;
 
