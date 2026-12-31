@@ -162,3 +162,28 @@ triage 已把 marketplace 用戶端拆成三張 PR，並列出 7 個跨模組問
 - 第 7 點的錯誤訊息要寫明「已登出」與重新登入的指令。
 
 PR-A 排在 SA-050 第 2 批之後派工。
+
+### SA-258（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md`，commit `2c7226d22`。同目錄有 CC 2.1.357 的實測程式與 48 個情境的輸出（隔離、斷網、假 IdP）。沒有編譯 Rust，也沒有跑 cargo test；沒有測 CC 互動模式的 `/login` 與 `/status`。
+
+| PR | 內容 | 何時可派 |
+|---|---|---|
+| PR-A | 移除裝置碼與模擬登入，停用舊 `Device` 憑證（2 個 commit） | **現在** |
+| PR-B | 純搬移：OAuth 共用程式、`Credential` | SA-366 合入後 |
+| PR-C | `AnthropicModel`、`ModaModel` 改用 `Credential`，行為不變 | PR-B 之後 |
+| PR-D | 公司登入（4 個 commit） | PR-A、PR-C 之後；不可與 SA-369 PR-B 同時進行 |
+
+單上五個問題的答案在設計檔第 3 節。
+
+**請先處理（與 SA-366 有關）：** SA-366 新增的 `~/.ommd/.chatgpt.json` 含 access token 與 refresh token，但沒有列入沙盒的隱藏清單（`oh-my-moda-agent/src/tool/sandbox/credentials.rs:27`），沙盒內的命令讀得到。建議合入前補一行與一個測試。這是讀分支程式得到的，沒有實際執行。
+
+需要決定的事，沒有回覆就照預設：
+
+1. **請轉 pm：** 條文有「指定公司登入」的情境，但沒寫旗標。預設用 CC 的隱藏旗標 `auth login --organization-gateway`。
+2. token 綁定範圍照 CC：另加閘道網址、`scopes`、`resource`、token 類型，比條文嚴。
+3. **請轉 pm：** `appendOfflineAccess` 預設 `true`，但 CC 在 `id_token` 模式且自訂 `scopes` 時不附加 `offline_access`。預設照 CC。
+4. CC 幾乎不檢查 `id_token`，也接受 discovery 的 `issuer` 不同；條文要求檢查。預設照條文，結果是有些 IdP 設定在 CC 能登入而在 ommd 不能。
+5. PR-A 合入到 PR-D 出版之間沒有公司登入。預設接受，因為現行流程沒有綁定端點，也會顯示假成功。
+
+下一項：SA-370，之後為 SA-199、SA-083。
