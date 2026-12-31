@@ -1,4 +1,5 @@
 //! D-423：貼上超過 64 KiB 不得無聲截斷；上限只套在使用者逐字輸入的一行。
+//! D-424：貼上快取遺失的通知只印一行。
 //!
 //! 在 PTY 上執行真正的 ommd，以 stub 收到的請求判定。
 #![cfg(target_os = "linux")]
@@ -120,4 +121,15 @@ fn d423_bang_command_with_large_paste_is_not_truncated() {
     tui.wait_count("[Pasted text #", 1);
     tui.send("'; touch big_ran\r");
     tui.wait("命令執行完", || sb.ran("big_ran"));
+}
+
+/// D-424：快取遺失的一般文字照常送出，通知恰好一行。
+#[test]
+fn d424_lost_cache_notice_printed_once() {
+    let sb = Sandbox::new();
+    let (mut tui, stub) = start(&sb, Vec::new(), &[]);
+    tui.send("hello [Pasted text #999 +2 lines]\r");
+    assert_text(&last_text(&stub.request(1)), "hello");
+    tui.wait_count("END", 1);
+    assert_eq!(tui.count("paste cache lost"), 1, "{}", tui.screen());
 }
