@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/py"))
+sys.path.append(str(ROOT / "scripts/py"))
 import provider_catalog as catalog  # noqa: E402
 
 
@@ -35,8 +35,8 @@ class Run:
         self.out = self.dir / "catalog.jsonl"
 
     def build(self, raw, providers=(ROW,), excluded=()):
-        (self.dir / "api.json").write_text(json.dumps(raw))
-        (self.dir / "approved.json").write_text(json.dumps({"providers": list(providers), "excluded": list(excluded)}))
+        (self.dir / "api.json").write_text(json.dumps(raw), encoding="utf-8")
+        (self.dir / "approved.json").write_text(json.dumps({"providers": list(providers), "excluded": list(excluded)}), encoding="utf-8")
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = catalog.main(["build", str(self.dir / "api.json"), "--date", "2026-12-31",
@@ -44,7 +44,7 @@ class Run:
         return code, stdout.getvalue(), stderr.getvalue()
 
     def rows(self):
-        return [json.loads(line) for line in self.out.read_text().splitlines()[1:]]
+        return [json.loads(line) for line in self.out.read_text(encoding="utf-8").splitlines()[1:]]
 
 
 class ProviderCatalogTest(unittest.TestCase):
@@ -65,8 +65,8 @@ class ProviderCatalogTest(unittest.TestCase):
         self.assertIn("acme", err)
 
     def test_p1_real_snapshot_has_no_excluded_provider(self):
-        approved = json.loads((catalog.DATA / "approved.json").read_text())
-        rows = (catalog.DATA / "catalog.jsonl").read_text().splitlines()[1:]
+        approved = json.loads((catalog.DATA / "approved.json").read_text(encoding="utf-8"))
+        rows = (catalog.DATA / "catalog.jsonl").read_text(encoding="utf-8").splitlines()[1:]
         listed = {json.loads(line)["id"] for line in rows}
         self.assertEqual(listed & {r["id"] for r in approved["excluded"]}, set())
         self.assertTrue(listed <= {r["id"] for r in approved["providers"]})
