@@ -27,7 +27,10 @@ pub(crate) async fn within<T>(
     tokio::pin!(fut);
     loop {
         let heard = pending.lock().unwrap().last_received;
-        let deadline = heard.map_or(started, |at| at.max(started)) + limit;
+        // 上限大到算不出期限時視為沒有上限。
+        let Some(deadline) = heard.map_or(started, |at| at.max(started)).checked_add(limit) else {
+            return Ok(fut.await);
+        };
         if Instant::now() >= deadline {
             return Err(limit);
         }
@@ -47,3 +50,6 @@ pub(crate) fn error(server: &str, method: &str, limit: Duration) -> anyhow::Erro
         method
     ))
 }
+
+#[cfg(test)]
+mod tests;
