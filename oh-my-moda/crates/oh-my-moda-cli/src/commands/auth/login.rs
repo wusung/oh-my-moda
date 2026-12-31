@@ -33,6 +33,17 @@ pub(crate) async fn run(
     sso: bool,
     console: bool,
 ) {
+    if provider == Some("chatgpt") {
+        if method.is_some() || sso || console {
+            eprintln!("Error: --provider chatgpt 不支援 --method、--sso、--console");
+            process::exit(1);
+        }
+        if let Err(e) = super::chatgpt::login(email).await {
+            eprintln!("Error: {e}");
+            process::exit(1);
+        }
+        return;
+    }
     let method = resolve_login_method(method);
 
     // REQ-252：IdP 設備碼登入（company sign-in via device management）。

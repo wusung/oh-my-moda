@@ -460,6 +460,7 @@ mod sa365_models;
 mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
+mod sa366_auth_chatgpt;
 mod sa376_ca;
 mod sa376_proxy;
 mod sa376_support;
