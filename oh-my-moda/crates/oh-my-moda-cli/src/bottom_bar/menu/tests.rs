@@ -143,7 +143,8 @@ fn caret_is_reversed() {
     let row = |amend: &str, caret: usize, width| {
         let mut v = editing(0, amend, "x");
         v.shown = Shown::Cursor { index: 0, editing: Some(caret) };
-        v.rows(width, 10, ColorDepth::None)[1].clone()
+        // 窄的終端上問題會折成兩列，選項列的位置不固定。
+        v.rows(width, 10, ColorDepth::None).into_iter().find(|row| row.contains('❯')).unwrap()
     };
     assert_eq!(row("abc", 1, 40), " ❯ 1. Yes › a\x1b[7mb\x1b[27mc");
     assert_eq!(row("abc", 3, 40), format!(" ❯ 1. Yes › abc{END_CARET}"));
