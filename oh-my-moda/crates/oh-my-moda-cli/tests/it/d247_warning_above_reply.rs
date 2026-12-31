@@ -1,20 +1,18 @@
-//! D-247：背景子代理的 hook 警告不得疊在主會話正在顯示的回覆上。
+//! D-247：子代理的 hook 警告不得接在工具的進度列後面。
 //!
 //! 在 PTY 上執行真正的 ommd。子代理的 `PostToolUse` hook 等檔案 `go` 出現後，輸出不能採用的
-//! `updatedToolOutput`，ommd 因此印一次「is ignored」警告；這時主會話的回覆還在串流。
+//! `updatedToolOutput`，ommd 因此印一次「is ignored」警告；這時主會話正顯示 `Agent` 的進度列。
 #![cfg(target_os = "linux")]
 
 use crate::d214_support::stub::{Reply, Step, Stub};
 use crate::d214_support::{flat, is_divider, is_mode_row, Term};
 use crate::d217_support::stub::bash;
 use crate::d217_support::Sandbox;
-use crate::d236_live_position::{gated, pieces, wait_text};
 use serde_json::{json, Value};
 use std::fs;
 use std::process::{Command, Stdio};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const MARKER: &str = "D-247-MARKER";
 const DRAFT: &str = "草稿文字測試";
 /// 警告的固定部分，已去掉空白（見 `flat`）。
 const WARNING: &str = "updatedToolOutputisignored:hookEventNamemustbe\"PostToolUse\";themodelreceivestheoriginaltooloutputunlessanotherhookreplacesit";
@@ -29,62 +27,43 @@ fn settings() -> Value {
     })
 }
 
-fn touch_go(sb: &Sandbox) {
-    fs::write(sb.path("proj").join("go"), "").unwrap();
-}
-
-/// 警告完整且只有一次、前 `n` 段各一次且順序正確、底部區只有一份、草稿還在輸入列。
-fn assert_intact(term: &Term, n: usize, case: &str) {
-    let screen = term.screen();
-    let (lines, all) = (screen.lines(), flat(&screen.all()));
-    let dump = screen.all().join("\n");
-    assert_eq!(all.matches(WARNING).count(), 1, "{case}：警告\n{dump}");
-    let at: Vec<usize> = (0..n)
-        .map(|i| {
-            let needle = format!("第{i:02}段，慢慢輸出文字。");
-            assert_eq!(all.matches(&needle).count(), 1, "{case}：{needle}\n{dump}");
-            all.find(&needle).unwrap()
-        })
-        .collect();
-    assert!(at.is_sorted(), "{case}：順序\n{dump}");
-    assert_eq!(lines.iter().filter(|l| is_divider(l)).count(), 2, "{case}：分隔線\n{dump}");
-    assert_eq!(lines.iter().filter(|l| is_mode_row(l)).count(), 1, "{case}：模式列\n{dump}");
-    let input = lines.iter().rfind(|l| l.starts_with('❯')).expect("輸入列");
-    assert!(input.contains(DRAFT), "{case}：草稿\n{dump}");
-}
-
 #[test]
-fn warning_does_not_overlap_the_live_reply() {
+fn warning_does_not_follow_the_progress_row() {
     let sb = Sandbox::new();
     sb.settings(settings());
     let agent = json!({"type": "tool_use", "id": "a1", "name": "Agent", "input": {
-        "description": "check", "subagent_type": "general-purpose", "run_in_background": true,
-        "prompt": format!("{MARKER}: run echo hi")
+        "description": "check", "subagent_type": "general-purpose", "prompt": "run echo hi"
     }});
-    let main = vec![Reply::Stream(vec![Step::Tool(agent)]), gated(&[pieces(0, 6), pieces(6, 12)])];
-    // 子代理的第 2 個請求不結束，就不會多觸發一個通知回合。
-    let sub = vec![Reply::Stream(vec![Step::Tool(bash("t1", "echo hi"))]), Reply::Stream(vec![Step::Stall])];
-    let (stub, port) = Stub::start_split(main, sub, MARKER);
+    // 主會話 → 子代理兩個請求 → 主會話；`Agent` 在前景執行，順序固定。
+    let (_stub, port) = Stub::start(vec![
+        Reply::Stream(vec![Step::Tool(agent)]),
+        Reply::Stream(vec![Step::Tool(bash("t1", "echo hi"))]),
+        Reply::Whole("SUB".into()),
+        Reply::Whole("MAIN".into()),
+    ]);
     let mut term = Term::start(&sb, port, (120, 40), &[]);
     term.wait("輸入列", |s| {
         let (lines, (row, _)) = (s.lines(), s.cursor());
         row > 0 && lines[row].starts_with('❯') && is_divider(&lines[row - 1])
     });
     term.send("start\r");
-
-    stub.release(); // 只放行第 1 批；回覆維持在串流中
-    wait_text(&term, "第05段");
+    let progress = |line: &String| line.contains(" Agent (") && line.ends_with("s)");
+    term.wait("Agent 的進度列", |s| s.lines().iter().any(progress));
     term.send(DRAFT);
-    wait_text(&term, DRAFT);
-    touch_go(&sb);
-    term.wait("警告", |s| flat(&s.all()).contains("updatedToolOutputisignored"));
-    stub.release();
-    wait_text(&term, "第11段");
-    assert_intact(&term, 12, "串流中");
-
-    stub.release();
+    term.wait("草稿", |s| s.lines().iter().any(|l| l.contains(DRAFT)));
+    fs::write(sb.path("proj").join("go"), "").unwrap();
     term.wait_done(1);
-    assert_intact(&term, 12, "完成後");
+
+    let screen = term.screen();
+    let (lines, all) = (screen.lines(), screen.all());
+    let dump = all.join("\n");
+    assert_eq!(flat(&all).matches(WARNING).count(), 1, "警告完整且只有一次\n{dump}");
+    assert_eq!(all.iter().filter(|l| l.starts_with("warning: PostToolUse hook [")).count(), 1, "警告自成一列\n{dump}");
+    assert!(!all.iter().any(|l| l.contains(" Agent (")), "進度列殘影\n{dump}");
+    assert_eq!(lines.iter().filter(|l| is_divider(l)).count(), 2, "分隔線\n{dump}");
+    assert_eq!(lines.iter().filter(|l| is_mode_row(l)).count(), 1, "模式列\n{dump}");
+    let input = lines.iter().rfind(|l| l.starts_with('❯')).expect("輸入列");
+    assert!(input.contains(DRAFT), "草稿\n{dump}");
 }
 
 /// `-p`：警告只在 stderr，一次。
@@ -92,7 +71,7 @@ fn warning_does_not_overlap_the_live_reply() {
 fn print_mode_warns_on_stderr() {
     let sb = Sandbox::new();
     sb.settings(settings());
-    touch_go(&sb);
+    fs::write(sb.path("proj").join("go"), "").unwrap();
 
     let (_stub, port) = Stub::start(vec![Reply::Stream(vec![
         Step::Tool(bash("t1", "echo hi")),

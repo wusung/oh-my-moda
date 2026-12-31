@@ -137,9 +137,9 @@ impl AgenticLoop {
         let denied = || PromptAnswer::Deny(format!("Permission denied (deny) for tool {tool_name}: {description}"));
         // FR-153-02：非互動（stdin 不是 TTY）時首次需要權限的呼叫即以明確錯誤拒絕——不阻塞、不 EOF 迴圈。
         if !std::io::stdin().is_terminal() {
-            eprintln!(
-                "--permission-prompts host but stdin is not an interactive terminal; refusing the tool call that requires permission (fail-fast): {description}"
-            );
+        oh_my_moda_config::terminal_output::print(|| eprintln!(
+            "--permission-prompts host but stdin is not an interactive terminal; refusing the tool call that requires permission (fail-fast): {description}"
+        ));
             return Ok(denied());
         }
         let (answer, text) = self.ask_in_terminal_with("Permission required for: ", call, arguments, reason, &offers).await?;
@@ -160,7 +160,7 @@ impl AgenticLoop {
             return Ok((false, None)); // 只由核准者決定，不在終端機另外詢問（REQ-047）
         }
         if !std::io::stdin().is_terminal() {
-            eprintln!("classifier failed and stdin is not an interactive terminal; denying the tool call: {description}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("classifier failed and stdin is not an interactive terminal; denying the tool call: {description}"));
             return Ok((false, None));
         }
         let label = "Classifier could not determine safety. Permission required for: ";

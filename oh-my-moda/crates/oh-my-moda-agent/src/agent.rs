@@ -451,7 +451,7 @@ impl Agent {
             // Execute the prompt to get the subagent's output
             let agent_output =
                 crate::subagent::preload::run_delegated(&exec_agent, queued_prompt.to_string()).await?;
-            eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
+            oh_my_moda_config::terminal_output::print(|| eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output)));
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
@@ -468,7 +468,7 @@ impl Agent {
             }));
         }
 
-        eprintln!("forward_subagent returning: {:?}", result);
+        oh_my_moda_config::terminal_output::print(|| eprintln!("forward_subagent returning: {:?}", result));
         Ok(result)
     }
 
@@ -708,7 +708,7 @@ impl Agent {
                 .invoke(serde_json::json!({ "conversation": conversation }))
                 .await
             {
-                eprintln!("warning: memory capture failed: {}", e);
+                oh_my_moda_config::terminal_output::print(|| eprintln!("warning: memory capture failed: {}", e));
             }
         }
         result

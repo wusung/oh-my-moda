@@ -48,10 +48,6 @@ impl Random {
 struct State {
     released: usize,
     passed: usize,
-    /// `start_split`：主會話請求已取幾個回覆。
-    main_passed: usize,
-    /// `start_split`：子代理請求已取幾個回覆。
-    sub_passed: usize,
     requests: Vec<Value>,
 }
 
@@ -72,28 +68,6 @@ impl Stub {
             for stream in listener.incoming().flatten() {
                 let (shared, replies) = (shared.clone(), replies.clone());
                 std::thread::spawn(move || shared.answer(stream, &replies));
-            }
-        });
-        (stub, port)
-    }
-
-    /// 依序回覆 `replies`，並將含 `marker` 的子代理請求導向 `sub`，其餘導向 `main`。
-    /// 兩邊各自計數，用完都回 `END`。不改 `start` 的行為。
-    pub fn start_split(main: Vec<Reply>, sub: Vec<Reply>, marker: &'static str) -> (Arc<Self>, u16) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let stub = Arc::new(Self::default());
-        let shared = stub.clone();
-        let main_ref = Arc::new(Mutex::new(main));
-        let sub_ref = Arc::new(Mutex::new(sub));
-        let marker = marker.to_string();
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let (shared, main_ref, sub_ref, marker) =
-                    (shared.clone(), main_ref.clone(), sub_ref.clone(), marker.clone());
-                std::thread::spawn(move || {
-                    shared.answer_split(stream, &main_ref, &sub_ref, &marker)
-                });
             }
         });
         (stub, port)
@@ -125,43 +99,6 @@ impl Stub {
             state.requests.len() - 1
         };
         // 對方可能已中斷連線，寫入失敗不是測試錯誤。
-        let _ = match replies.get(n).cloned().unwrap_or(Reply::Whole("END".into())) {
-            Reply::Whole(reply) => whole(&mut stream, &reply),
-            Reply::Stream(steps) => self.stream(&mut stream, &steps, None),
-            Reply::Shredded(steps, seed) => self.stream(&mut stream, &steps, Some(Random(seed))),
-        };
-    }
-
-    /// `start_split` 用：依 `messages[0]` 是否含 `marker`，從 `main` 或 `sub` 取回覆。
-    fn answer_split(
-        &self,
-        mut stream: TcpStream,
-        main: &Mutex<Vec<Reply>>,
-        sub: &Mutex<Vec<Reply>>,
-        marker: &str,
-    ) {
-        let Some(body) = read_request(&mut stream) else { return };
-        let is_sub = body
-            .get("messages")
-            .and_then(|m| m.as_array())
-            .and_then(|arr| arr.first())
-            .is_some_and(|m| m.to_string().contains(marker));
-        let n = {
-            let mut state = self.state.lock().unwrap();
-            state.requests.push(body.clone());
-            if is_sub {
-                state.sub_passed += 1;
-                state.sub_passed - 1
-            } else {
-                state.main_passed += 1;
-                state.main_passed - 1
-            }
-        };
-        let replies = if is_sub {
-            sub.lock().unwrap().clone()
-        } else {
-            main.lock().unwrap().clone()
-        };
         let _ = match replies.get(n).cloned().unwrap_or(Reply::Whole("END".into())) {
             Reply::Whole(reply) => whole(&mut stream, &reply),
             Reply::Stream(steps) => self.stream(&mut stream, &steps, None),
