@@ -194,7 +194,9 @@ fn persist_session_record(record: &oh_my_moda_agent::cli_session_store::SessionR
         Ok(s) => {
             let dir = SessionStore::default_dir();
             let path = dir.join(format!("{}.json", record.id));
-            if let Err(e) = atomic_write(&path, &s) {
+            // 第一個會話時目錄還不存在；權限 0700。
+            let written = oh_my_moda_config::env::ensure_dir_700(&dir).map_err(SessionError::Io).and_then(|()| atomic_write(&path, &s));
+            if let Err(e) = written {
                 eprintln!("Error: {}", e);
                 std::process::exit(1);
             }

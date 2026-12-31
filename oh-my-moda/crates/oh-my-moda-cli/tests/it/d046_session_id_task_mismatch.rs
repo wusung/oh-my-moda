@@ -109,3 +109,23 @@ fn d046_session_id_same_task_marks_used() {
         "同 task 取用應讓 runs 累計為 2，got: {raw}"
     );
 }
+
+/// 會話目錄還不存在時，`--session-id` 建立目錄（0700）與會話。
+#[test]
+fn d046_new_session_creates_the_sessions_dir() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = root.path().join("state/sessions");
+    let uuid = "123e4567-e89b-12d3-a456-426655440012";
+    ommd(&sessions)
+        .args(["--session-id", uuid, "--print", "first"])
+        .current_dir(root.path())
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("(created)"));
+    assert!(sessions.join(format!("{uuid}.json")).is_file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&sessions).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+}
