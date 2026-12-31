@@ -26,10 +26,12 @@ mod network_consent;
 mod plugins;
 mod queued;
 mod replay;
+mod session_start;
 mod session_switch;
 mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
+mod status_view;
 mod submission;
 mod turn_error;
 mod usage_view;
@@ -171,7 +173,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    session_switch::opened(&agent, current.id); // SA-335：恢復的會話先顯示先前的對話
+    session_switch::opened(&agent, current.id, args.fork_session); // SA-335：恢復的會話先顯示先前的對話
     // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
@@ -222,9 +224,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
             if input == "/model" || input.starts_with("/model ") {
-                model_command::run(input, &settings, &mut current_model, &agent).await;
-                continue;
+                model_command::run(input, &settings, &mut current_model, &agent).await; continue;
             }
+            if status_view::command(input, current.id, current.shown_name(), &agent).await { continue; }
             // D-124：/clear、/reset、/new、/resume、/teleport 共用同一條會話切換路徑。
             let mut switch = Switch {
                 agent: &agent, handler: &mut slash_handler, recap: &mut recap,

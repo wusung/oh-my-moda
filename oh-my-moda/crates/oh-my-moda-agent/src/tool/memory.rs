@@ -53,6 +53,12 @@ fn project_key_for(path: &Path) -> String {
         .collect()
 }
 
+/// FR-178-04：以 `cwd` 所在 git 根目錄（無 `.git` 則用 `cwd` 本身）編碼為專案鍵，
+/// 供 `ommd memory` 不帶 `--project` 時決定預設專案。
+pub fn default_project_key(cwd: &Path) -> String {
+    project_key_for(&memory_root(cwd))
+}
+
 /// Nearest ancestor of `cwd` containing `.git`, with worktree resolution.
 fn memory_root(cwd: &Path) -> PathBuf {
     let start = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
