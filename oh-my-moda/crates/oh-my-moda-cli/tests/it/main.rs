@@ -250,6 +250,7 @@ mod d330_providers;
 mod d330_repo_limits;
 mod d330_routing;
 mod d330_support;
+mod d331_nested_agents;
 mod d333_mcp_http;
 mod d334_transcript_time;
 mod d335_edit_replace_all;
