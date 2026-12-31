@@ -20,6 +20,7 @@ mod d023_interactive_tool_rendering;
 mod d036_mcp_shutdown;
 mod d043_insights_cache;
 mod d044_project_rules;
+mod d046_session_id_task_mismatch;
 mod d049_print_text_streaming;
 mod d052_mcp_session_load;
 mod d053_mcp_scope;
