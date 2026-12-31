@@ -152,7 +152,6 @@ impl AgenticLoop {
             let args = target.map_or_else(|| merged_args.clone(), |t| t.opened_args(&merged_args));
             crate::tool_render::FilePreview::capture(&tool_call.name, &args)
         }).flatten();
-        let counts = captured.as_ref().and_then(|f| f.line_counts());
         // D-285：子代理不畫動畫列，避免與主 session 的 Agent 動畫列互相覆寫。
         let tool_spinner = crate::tool_render::Spinner::start(
             render_tool_events && !self.suppress_spinner,
@@ -172,7 +171,7 @@ impl AgenticLoop {
         };
         // 成功時累計增刪行數（寫會話紀錄檔；`-p` 與子代理皆計入）。
         if !is_error {
-            if let Some((added, removed)) = counts {
+            if let Some((added, removed)) = captured.as_ref().and_then(|f| f.line_counts()) {
                 run_budget::record_lines(added, removed);
             }
         }

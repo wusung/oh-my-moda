@@ -10,14 +10,12 @@ use oh_my_moda_ui::theme::{Color, Style};
 use serde_json::Value;
 
 use super::header::shown_path;
-use super::interactive_tty;
 use super::result::{Look, START};
 use super::text::{clean_line, wrap};
 use crate::approval_prompt::file_change::diff::{self, Change};
 use crate::approval_prompt::file_change::{CONTEXT, MAX_EXISTING, NO_NEWLINE, lines, read_regular};
 use crate::prompt_text::visible_inline;
 use crate::tool::edit;
-use crate::tool::file_access::FileTarget;
 
 /// 新檔顯示幾行內容。
 const NEW_FILE_LINES: usize = 3;

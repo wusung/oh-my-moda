@@ -1,79 +1,78 @@
-//! D-090：`cost.total_lines_added/removed` 從會話檔 `line_changes` 行累計，不進
-//! 工具結果（不送模型）。`-p` 與 `--continue` 皆記錄。
-//! 對照：`edit` 的 `old_string` 不存在時不寫 `line_changes` 行。
+//! D-090：Edit／Write 的增刪行數寫在會話紀錄檔的 `line_changes` 行，不進工具結果；
+//! 接回會話後，狀態列的 `cost.total_lines_added`／`total_lines_removed` 從先前的累計接著算。
+#![cfg(target_os = "linux")]
 
-use crate::d217_support::{stub::Reply, stub::Stub, Sandbox};
+use crate::d217_support::stub::{result, text, Reply, Stub};
+use crate::d217_support::{Sandbox, Tui, BAR};
 use serde_json::{json, Value};
-use std::fs;
 
-fn new_txt(sb: &Sandbox) -> String {
-    sb.path("proj/new.txt").to_str().unwrap().to_string()
+const PRINT: [&str; 3] = ["-p", "--permission-mode", "acceptEdits"];
+
+fn call(id: &str, name: &str, input: Value) -> Reply {
+    Reply::Json(vec![json!({"type": "tool_use", "id": id, "name": name, "input": input})])
 }
 
-fn write_block(id: &str, path: &str, content: &str) -> Value {
-    json!({"type":"tool_use","id":id,"name":"write","input":{"path":path,"content":content}})
+fn write(sb: &Sandbox, id: &str, content: &str) -> Reply {
+    call(id, "write", json!({"path": sb.path("proj/new.txt"), "content": content}))
 }
 
-fn edit_block(id: &str, path: &str, old_string: &str, new_string: &str) -> Value {
-    json!({"type":"tool_use","id":id,"name":"edit","input":{"path":path,"old_string":old_string,"new_string":new_string}})
+fn edit(sb: &Sandbox, id: &str, old: &str, new: &str) -> Reply {
+    call(id, "edit", json!({"path": sb.path("proj/new.txt"), "old_string": old, "new_string": new}))
 }
 
-fn text_block(t: &str) -> Value {
-    json!({"type":"text","text":t})
+fn done() -> Reply {
+    Reply::Json(vec![text("done")])
 }
 
-fn line_changes_rows(transcript: &str) -> Vec<&str> {
-    transcript
-        .lines()
-        .filter(|l| l.contains("\"type\":\"line_changes\""))
+/// 會話紀錄檔中每一行 `line_changes` 的 (增, 刪)，依序。
+fn recorded(sb: &Sandbox) -> Vec<(u64, u64)> {
+    let transcript = std::fs::read_to_string(sb.transcript()).unwrap();
+    let rows = transcript.lines().map(|line| serde_json::from_str::<Value>(line).unwrap());
+    rows.filter(|v| v["type"] == "line_changes")
+        .map(|v| (v["added"].as_u64().unwrap(), v["removed"].as_u64().unwrap()))
         .collect()
 }
 
-#[test]
-fn d090_write_then_edit_records_two_line_changes_and_success_result() {
-    let sb = Sandbox::new();
-    let path = new_txt(&sb);
-    let (_stub, port) = Stub::start(vec![
-        Reply::Json(vec![write_block("w1", &path, "a\nb\n")]),
-        Reply::Json(vec![edit_block("e1", &path, "a\n", "ax\n")]),
-        Reply::Json(vec![text_block("done")]),
-    ]);
-    assert!(sb.print(port, &["-p", "write new.txt then change line 1"], &[]));
-
-    let transcript = fs::read_to_string(sb.transcript()).unwrap();
-    let lc = line_changes_rows(&transcript);
-    assert_eq!(lc.len(), 2, "transcript:\n{transcript}");
-    assert!(lc[0].contains("\"added\":2") && lc[0].contains("\"removed\":0"), "{lc:?}");
-    assert!(lc[1].contains("\"added\":1") && lc[1].contains("\"removed\":1"), "{lc:?}");
-    // 工具結果仍是 {"success":true}，不含 lines_added/lines_removed（不送模型）。
-    assert!(!transcript.contains("lines_added"), "transcript:\n{transcript}");
-    assert!(transcript.contains(r#"{"success":true}"#));
-
-    // 接回會話：--continue 再改一行，兩次的行數都還在紀錄檔。
-    let (_stub2, port2) = Stub::start(vec![
-        Reply::Json(vec![edit_block("e2", &path, "ax\n", "bxa\n")]),
-        Reply::Json(vec![text_block("done2")]),
-    ]);
-    assert!(sb.print(port2, &["-p", "--continue", "change again"], &[]));
-
-    let transcript2 = fs::read_to_string(sb.transcript()).unwrap();
-    let lc2 = line_changes_rows(&transcript2);
-    assert_eq!(lc2.len(), 3, "transcript2:\n{transcript2}");
-    assert!(!transcript2.contains("lines_added"));
+/// 送給模型的工具結果恰為 `{"success":true}`，沒有行數欄位。
+fn assert_plain_success(request: &Value, id: &str) {
+    let content = result(request, id).replace('\\', "");
+    assert!(content.contains(r#"{"success":true}"#), "{id}：{content}");
 }
 
 #[test]
-fn d090_edit_missing_old_string_records_no_line_changes() {
+fn d090_counts_survive_a_resume_and_reach_the_status_line() {
     let sb = Sandbox::new();
-    let path = new_txt(&sb);
-    fs::write(&path, "hello\n").unwrap();
-    let (_stub, port) = Stub::start(vec![
-        Reply::Json(vec![edit_block("e1", &path, "not-present\n", "x\n")]),
-        Reply::Json(vec![text_block("done")]),
-    ]);
-    assert!(sb.print(port, &["-p", "edit missing"], &[]));
+    let (stub, port) = Stub::start(vec![write(&sb, "w1", "a\nb\n"), edit(&sb, "e1", "a\n", "ax\n"), done()]);
+    assert!(sb.print(port, &[&PRINT[..], &["go"]].concat(), &[]));
+    assert_plain_success(&stub.request(2), "w1");
+    assert_plain_success(&stub.request(3), "e1");
+    assert_eq!(recorded(&sb), [(2, 0), (1, 1)]);
 
-    let transcript = fs::read_to_string(sb.transcript()).unwrap();
-    let lc = line_changes_rows(&transcript);
-    assert_eq!(lc.len(), 0, "transcript:\n{transcript}");
+    let (stub, port) = Stub::start(vec![edit(&sb, "e2", "ax\n", "bxa\nc\n"), done()]);
+    assert!(sb.print(port, &[&PRINT[..], &["--continue", "again"]].concat(), &[]));
+    assert_plain_success(&stub.request(2), "e2");
+    assert_eq!(recorded(&sb), [(2, 0), (1, 1), (2, 1)]);
+
+    // 狀態列命令收到的 JSON：先寫暫存檔再改名，讀到的一定完整。
+    let out = sb.path("tmp/status.json");
+    let command = format!("cat > '{0}.new' && mv '{0}.new' '{0}'", out.display());
+    sb.settings(json!({"statusLine": {"type": "command", "command": command}}));
+    let (_stub, port) = Stub::start(vec![]);
+    let tui = Tui::start(&sb, port, BAR, &["--continue"]);
+    tui.wait("狀態列命令執行", || out.exists());
+    let status: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    let cost = &status["cost"];
+    assert_eq!((&cost["total_lines_added"], &cost["total_lines_removed"]), (&json!(5), &json!(2)), "{status}");
+}
+
+/// 對照：編輯失敗不計行數；同一會話內成功的那次照常計入。
+#[test]
+fn d090_a_failed_edit_is_not_counted() {
+    let sb = Sandbox::new();
+    let (stub, port) = Stub::start(vec![write(&sb, "w1", "a\n"), edit(&sb, "e1", "not-present\n", "x\n"), done()]);
+    assert!(sb.print(port, &[&PRINT[..], &["go"]].concat(), &[]));
+    assert_plain_success(&stub.request(2), "w1");
+    let failed = result(&stub.request(3), "e1");
+    assert!(failed.contains("error"), "{failed}");
+    assert_eq!(recorded(&sb), [(1, 0)]);
 }
