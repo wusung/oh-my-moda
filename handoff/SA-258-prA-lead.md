@@ -25,3 +25,14 @@
 - 本機不跑 `cargo test`、`cargo build`；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬其他既有斷言。
 
 ## Reply
+
+### Lead 核對（2027-01-01）：排隊中，尚未派出
+
+swe 名額 4/4 已滿。PR-A 沒有未解的前置，**排在補派順序第 2**，接在 SA-369 PR-A 之後。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**
+
+- `<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-258-prA-swe-20262788`，分支同名，從目前的 main 開出。與 PR #1097 的順序：本單先開發，若 #1097 先合入，由你併入 main 解衝突。
+- SA-203（Commit 4）、SA-384（測試修正）的測試結果一出來就先處理，再回來做本單。

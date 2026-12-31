@@ -91,3 +91,60 @@
   - `echo`、`printf`、`test`、`rm`、`mkdir`、`tee`、`touch`、`tr` 等不讀引數所指的檔案，不檢查。
 - **未涵蓋：** `echo … | sh` 這類由標準輸入餵給 shell 的程式不在名單上，會照常執行。需要的話在 Commit 2 補。
 - 訊息取 `docs/architecture/SA-437/out/` 的全文，「restart Claude Code」改為「restart ommd」。
+
+### Lead 審查 `9663420eb`（Commit 1，2027-01-01）：架構通過；接線前先補一個 commit
+
+判定不了就詢問、寫法與路徑判斷各集中一處、連結解析與「同一命令建連結又讀」都正確。以下是讀碼找到的繞過，沒有執行驗證；**請另加一個 commit 補上，再做接線。**
+
+**A. 必須補（目前會照常執行）**
+
+1. **由標準輸入餵給直譯器的程式：** `echo … | sh`、`bash -s`、`python3 - <<'EOF'`、`python3 <<EOF`、`node`／`perl`／`ruby` 沒有腳本引數或引數為 `-`。`runs_inline_code` 沒找到腳本引數時一律回 `Inline`；`--version`、`--help` 這類只印資訊的除外（列成固定清單）。
+2. **`named` 遇到含變數的引數直接略過：** `f=$(echo /外部/secret); python3 r.py "$f"` 會執行，因為 `$(…)` 整個指派時是允許的。改為回 `Construct::Variable`；值推得出來的變數（例如 `D=<外部>; mytool $D/x`）照展開後的路徑判斷。
+3. **`awk`、`sed` 的程式內容會讀檔或執行命令：** awk 的 `getline`、`system`、管線 `|`、`@include`；sed 的 `r`、`R`、`e` 命令與 `s///e`。repo 內沒有現成的分析。awk 只要程式文字含上述任何一個字樣就詢問；sed 請用保守的允許清單（例如只有位址加 `p`、`d`、`q`、`=` 與不帶 `e`、`w` 旗標的 `s`），其餘詢問。
+4. **接在短選項後面的路徑：** `gcc -I/usr/include` 要詢問（REQ-172「邊界命令」），目前 `path_argument` 對 `-` 開頭一律回 `None`。短選項字母後面緊接 `/`、`~` 或 `../` 就取該段。
+5. **把字串當命令執行的程式：** `watch`、`parallel`、`script -c`、`su -c`、`flock -c`、`ssh` 以外的同類，一律回 `Inline`。
+
+**B. 依最新更正調整**
+
+- `cat /dev/null`、`/dev/stdin`、`/proc/self/status` 當讀檔參數時改為詢問，拿掉 `read` 的 `is_stream` 例外與測試中的 `cat /dev/null`；`</dev/null` 先詢問，等 sa 補測。
+- 不認得的程式在工作目錄外執行（`cd <外部> && make`、`git -C`）要詢問，即使沒有引數。
+
+**C. 你列出請我審的判定**
+
+- 函式、`coproc`、`(( ))`、`--files0-from`、兩次以上 `cd`：同意詢問。
+- 不讀內容的命令清單：同意，因為不會洩漏內容。`rm`、`touch`、`tee`、`basename`、`dirname`、`which` 還沒有 Claude Code 實測，在筆記註明。
+
+**D. 測試補充**
+
+- A、B 每一項都要有「要詢問」與「只差一處就執行」的一組。
+- heredoc 內文含 `$(cat <外部>)` 時要詢問，分隔字加引號時內文不展開，接 `cat` 則執行。
+- 經過包裝的讀檔：`command cat`、`env cat`、`nohup cat`、`time cat`、`exec cat`、`sudo cat` 讀外部檔都要詢問。
+
+`config --lib` 的測試請在這個 commit 之後以 `quick_test.py` 執行，結果附在 Reply。
+
+### Lead（2027-01-01）：重導向已實測，暫定規則確定
+
+475112c24（REQ-172，pm 已採用為驗收）：`>/dev/null`、`2>/dev/null`、`>/dev/null 2>&1`、`2>&1` 不詢問；`</dev/null` 要詢問，`-p` 拒絕。與先前寫的做法相同，請為這兩類各加測試。
+
+### Lead（2027-01-01）：模式與沙箱（sa 實測 13e7ca545，REQ-172）
+
+供接線的 commit 使用：
+
+1. `auto`、`plan` 模式下，本單的詢問照樣詢問，`-p` 拒絕；**不可交給 auto 的分類器代為核准**。hook 與 `--permission-prompts auto` 可否代答，沿用工作目錄外讀取的既有規則，並各加一個測試。
+2. 沙箱啟用時，讀外部檔案（`cat <外部>`）仍詢問。
+3. Claude Code 在 bypass 加沙箱時，對「無法檢查」的寫法不詢問、改交沙箱執行。**ommd 本單先照樣詢問**：還沒有證據顯示 ommd 的沙箱會擋下工作目錄外的讀取，直接照搬會變成繞過。這是比 Claude Code 嚴格的差異，已請 pm 登錄；寫進使用說明。
+
+### Lead 審查 `43fde5ee3`（2027-01-01）：方向正確，再補一個 commit 後進 Commit 2
+
+三張實測表、裝置與重導向、awk 與 sed 的允許清單都符合裁決。以下寫法目前**不會詢問**，請各加測試（先寫測試、確認失敗，再改）：
+
+1. **未知長選項的值被當成腳本**，後面的行內程式因此漏掉：`bash --rcfile in.txt -c 'cat <外部>'`、`bash --init-file in.txt -c …`、`python3 --check-hash-based-pycs default -c …`、`node --require ./x.js -e …`、`ruby -C sub -e …`、`ruby -E utf-8 -e …`。改法：遇到不在表內、又沒有 `=` 的長選項，其後只要出現執行程式的選項就詢問；`ruby` 的 `C`、`E` 列入有值的短選項。
+2. **不認得的外層程式帶著直譯器**：`strace sh -c 'cat <外部>'`、`uv run python3 -c …`、`systemd-run sh -c …`。改法：`named` 的引數中若有直譯器名稱，從該處起用 `runs_inline_code` 再判一次。對照：`uv run python3 r.py`、`git log -- python3` 不詢問。
+3. **其他 shell 與直譯器**：`ksh`、`mksh`、`ash`、`fish` 的 `-c`，`php -r`、`lua -e`。
+4. **從標準輸入取得命令**：`script`、`su` 不帶 `-c` 時也會執行標準輸入的內容，`at`、`batch` 相同，一律詢問；`script out` 改列詢問。
+5. **黏在一起的短選項**：`path_argument` 只從第 3 個字元起算，`tar -xzf/<外部>` 會變成相對路徑。短選項群組內含 `/` 時，從第一個 `/` 起也要判一次。
+6. `gawk -E <檔案>`、`--exec=<檔案>`：檔案要當成讀取的檔案。
+
+另外 `reads_nothing` 的 `export X=$(…)` 與 `tee` 維持現狀；在筆記註明 1～6 為 lead 讀碼找到、Claude Code 未實測。
+
+**順序：先完成 D-387 的測試修正並重跑，再做這個 commit。**
