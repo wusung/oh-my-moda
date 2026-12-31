@@ -195,20 +195,28 @@ fn remote_headers_never_carry_credentials() {
     assert!(seen.contains("x-a: <>") && seen.contains(&format!("x-b: <{}>", VALUE.to_ascii_lowercase())), "{seen}\n{}", out.stderr);
 }
 
-/// T6：工具結果中的專案路徑原樣送給模型；一般變數的值仍換回名稱。
+/// T6：錯誤結果中的專案路徑原樣送給模型，一般變數的值仍換回名稱；成功結果兩者都原樣（只有錯誤結果做遮蔽）。
 #[test]
 fn project_paths_in_results_are_not_redacted() {
-    let sb = Sandbox::new();
-    let rec = record_dir(&sb);
-    let env = json!({"P": "${CLAUDE_PROJECT_DIR}", "V": "${T_X}"});
-    let dir = demo(&sb, recording(&rec, &[], env, " | sed -u \"s|called ping|called ping $P/a.rs $V|\""));
-    let then = vec![tool("t1", PING, json!({"text": "x"})), say("end")];
-    let out = run(&sb, &["--plugin-dir", dir.to_str().unwrap(), "--allowed-tools", PING], then, |cmd| {
-        cmd.env("T_X", VALUE);
-    });
-    assert_eq!(out.requests.len(), 3, "{}", out.stderr);
-    let text = result(&out.requests[2], "t1");
-    assert!(text.contains(&format!("{}/a.rs ${{T_X}}", sb.path("proj").display())) && !text.contains(VALUE), "{text}");
+    for is_error in [true, false] {
+        let sb = Sandbox::new();
+        let rec = record_dir(&sb);
+        let env = json!({"P": "${CLAUDE_PROJECT_DIR}", "V": "${T_X}"});
+        let mut pipe = " | sed -u \"s|called ping|called ping $P/a.rs $V|\"".to_string();
+        if is_error {
+            pipe.push_str(" | sed -u '/called ping/s/}]}/}], \"isError\": true}/'");
+        }
+        let dir = demo(&sb, recording(&rec, &[], env, &pipe));
+        let then = vec![tool("t1", PING, json!({"text": "x"})), say("end")];
+        let out = run(&sb, &["--plugin-dir", dir.to_str().unwrap(), "--allowed-tools", PING], then, |cmd| {
+            cmd.env("T_X", VALUE);
+        });
+        assert_eq!(out.requests.len(), 3, "{}", out.stderr);
+        let text = result(&out.requests[2], "t1");
+        let value = if is_error { "${T_X}" } else { VALUE };
+        assert!(text.contains(&format!("{}/a.rs {value}", sb.path("proj").display())), "{is_error}: {text}");
+        assert_eq!(text.contains(VALUE), !is_error, "{is_error}: {text}");
+    }
 }
 
 /// T12：一個伺服器卡住不影響另一個；結束後不留行程。
