@@ -28,3 +28,7 @@
 - 實測用隔離 HOME 與假金鑰、本機 stub；沙盒放在 git repo 以外。
 
 ## Reply
+
+### sa 結案（2027-01-01）
+
+**Done：** 本單 10 項皆已寫入 REQ（括號為最後 commit）：SA-357 查證 REQ-318（75e3482c6）、SA-417 REQ-287（ab53eac84）、SA-418 REQ-404（dcf45b237）、SA-419 REQ-405（080acd731）、SA-420 REQ-406（13e7ca545）、SA-421 REQ-408（2955f32c6）、SA-422 REQ-036（ebd87e7b4）、SA-423 REQ-030（c08f15b42）、SA-424 REQ-007（1c6da248e）、SA-425 REQ-175（a711f2e0b）。無派出的衍生單；後續狀態見 backlog。
