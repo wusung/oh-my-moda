@@ -42,7 +42,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-01（工具定義）：新增內建 `EnterWorktreeTool` 與 `ExitWorktreeTool`（`crates/oh-my-moda-agent/src/tool/enter_worktree_tool.rs`、`exit_worktree_tool.rs`）。輸入 schema：
   - `EnterWorktreeTool`：`name?`（字串，工作樹名稱，對應分支名 `worktree-<name>`）、`path?`（字串，既有 worktree 路徑）。若兩者皆未提供則視為錯誤；若同時提供則以 `path` 為優先（切換既有 worktree）。
   - `ExitWorktreeTool`：無輸入參數。
-- FR-189-02（建立新 worktree）：當僅提供 `name` 時，在 `.claude/worktrees/` 目錄下建立子目錄 `<name>`（分支 `worktree-<name>`）（若目錄不存在則自動建立），並在此路徑上執行 `git worktree add -b worktree-<name> <base>`，其中 `<base>` 依據 `worktree.baseRef` 設定：`fresh` 則使用當前主分支（如 `main`）的最新提交；`head` 則使用當前 HEAD。若 `.claude/worktrees/` 不存在則先建立。
+- FR-189-02（建立新 worktree）：當僅提供 `name` 時，在 `.claude/worktrees/` 目錄下建立子目錄 `<name>`（分支 `worktree-<name>`）（若目錄不存在則自動建立），並在此路徑上執行 `git worktree add -b worktree-<name> <base>`，其中 `<base>` 依據 `worktree.baseRef` 設定：`fresh` 有遠端時使用 `origin/<預設分支>`（不含本機領先的 commit），**沒有遠端時使用當前 HEAD**（不退到本機 `main`／`master`；照 CC 2.1.358 實測，PM 2027-01-01）；`head` 使用當前 HEAD。`isolation: worktree` 用同一規則。若 `.claude/worktrees/` 不存在則先建立。
 - FR-189-03（切換既有 worktree）：當提供 `path` 時，驗證該路徑是否為有效的 git worktree（包含 `.git` 目錄與工作樹連結）；若有效則將當前工作目錄切換至該路徑；若路徑位於 `.claude/worktrees/` 外部，則需要使用者核准，見 FR-189-13。
 - FR-189-04（worktree 內部存取限制，2026-12-24 改寫，D-250）：讀取不受隔離限制，走一般權限流程（D-032）。寫入的限制見 FR-189-22～25。原條文「僅允許 worktree 內的路徑，可由 `--add-dir` 或權限規則放行」與 CC 不符，取消。
 - FR-189-05（ExitWorktree 行為，2026-12-24 改寫，D-249）：回到進入前的目錄，並依參數保留或移除 worktree，見 FR-189-26。
