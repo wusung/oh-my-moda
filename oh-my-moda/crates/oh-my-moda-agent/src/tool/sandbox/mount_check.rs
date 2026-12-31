@@ -226,11 +226,28 @@ pub(super) fn open_pidfd(pid: i64) -> io::Result<Option<OwnedFd>> {
     }
 }
 
-/// 最多等 `timeout_ms` 毫秒，行程是否已結束。
+/// 最多等 `timeout_ms` 毫秒，行程是否已結束。`poll` 被訊號中斷（EINTR）時
+/// 剩餘時間繼續等待，不視為行程尚未結束。
 pub(super) fn has_exited(pidfd: i32, timeout_ms: libc::c_int) -> bool {
     let mut poll = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
-    // SAFETY: 只傳入一個有效的 pollfd。
-    unsafe { libc::poll(&mut poll, 1, timeout_ms) == 1 }
+    let start = std::time::Instant::now();
+    let deadline = start + std::time::Duration::from_millis(timeout_ms as u64);
+    loop {
+        let remaining = deadline
+            .saturating_duration_since(start.elapsed())
+            .as_millis()
+            .as_i64()
+            .max(0) as libc::c_int;
+        // SAFETY: 只傳入一個有效的 pollfd。
+        match unsafe { libc::poll(&mut poll, 1, remaining) } {
+            n if n == 1 => return true,
+            -1 => match io::Error::last_os_error().raw_os_error() {
+                Some(libc::EINTR) => continue,
+                _ => return false,
+            },
+            _ => return false,
+        }
+    }
 }
 
 pub(super) fn kill(pidfd: BorrowedFd) {

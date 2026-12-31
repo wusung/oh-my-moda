@@ -47,3 +47,24 @@ fn mount_ids_match_the_kernel() {
         }
     }
 }
+
+/// D-257：已結束的子行程，pidfd 可讀，has_exited 應回 true。
+#[test]
+fn has_exited_true_for_finished_process() {
+    let child = std::process::Command::new("true").spawn().unwrap();
+    let pid = child.id() as i64;
+    let pidfd = open_pidfd(pid).unwrap().unwrap();
+    child.wait().unwrap();
+    assert!(has_exited(pidfd.as_raw_fd(), 100), "已結束的行程 pidfd 應可讀");
+}
+
+/// D-257：正在運行的子行程，短 timeout 內 has_exited 應回 false。
+#[test]
+fn has_exited_false_for_running_process_short_timeout() {
+    let child = std::process::Command::new("sleep").arg("10").spawn().unwrap();
+    let pid = child.id() as i64;
+    let pidfd = open_pidfd(pid).unwrap().unwrap();
+    assert!(!has_exited(pidfd.as_raw_fd(), 50), "運行中的行程短 timeout 內不應視為已結束");
+    child.kill().unwrap();
+    child.wait().unwrap();
+}

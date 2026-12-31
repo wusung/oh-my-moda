@@ -425,7 +425,12 @@ fn supervise(mut info: PipeReader, mut gate: PipeWriter, checks: &[ExpectedMount
             Process::Running(pidfd)
         }
         Ok(None) => Process::Gone,
-        Err(_) => Process::Unknown,
+        Err(e) => {
+            // `pidfd_open` 或讀取 `--info-fd` 失敗：命令沒有執行，立即回報原因，
+            // 不得以關閉 `--block-fd` 的方式放行命令。
+            refused = Some(format!("無法取得沙箱行程：{e}，命令未執行"));
+            Process::Gone
+        }
     };
     Started { process, refused, proxy, _pipes: (info, gate) }
 }
