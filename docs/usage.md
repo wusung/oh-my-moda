@@ -812,6 +812,26 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 - 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
 - 技能與自訂命令在 `-p` 會展開成本文（或執行內嵌命令後的輸出）再送給模型，與互動模式相同（v0.12.0 起，尚未出版）。`user-invocable: false` 的技能不送模型，只印「This skill can only be invoked by Claude, not directly by users.」說明，結束碼 0。內嵌命令沒有獲准時以結束碼 1 結束，不送模型。
 
+### `-p` 不存在的斜線命令附 system-reminder（SA-448，v0.12.0 起，尚未出版）
+
+`-p` 輸入開頭是 `/`、且看起來像斜線命令但 ommd 沒有該名稱的命令時（例如 `/zzz`），ommd 會把原文照送給模型，並在訊息開頭附上 system-reminder 提醒「沒有這個命令」，結束碼仍為 0：
+
+```bash
+ommd -p "/zzz"
+# 模型收到的訊息開頭會附：
+# The user's message starts with the slash command /zzz, but no command with that name is available in this session, so it did not run. ...
+```
+
+下列情況不附提醒，當成一般訊息送給模型：
+- 斜線前有空白或換行，或不以 `/` 開頭（例如 `"  /zzz"`、`hey /zzz a`、`!zzz`）。
+- 首段含空白以外的非 ASCII 英數/`_`/`-`/`:` 字元（例如 `/zzz.md`、`/zzz,`、`/ab+c/g`、`/中文`、`//`、`/*`）。
+- 首段為空（例如 `/`、`/ hello`）。
+- 該字串是檔案系統上存在的路徑（例如 `/usr`）。
+- 已存在的命令：內建斜線指令、使用者技能/自訂命令、外掛命令、MCP prompt（`/mcp__…`）。
+- 加 `--disable-slash-commands`。
+
+`stream-json` 與互動模式不附提醒，維持現行行為。
+
 **不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。開頭的技能或自訂命令之前是原文送給模型，現在會展開後送出。
 
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
