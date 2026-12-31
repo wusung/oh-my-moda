@@ -172,12 +172,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    let session_start_source = if args.fork_session {
-    "fork"
-} else {
-    agent.lock().unwrap_or_else(|e| e.into_inner()).session_start_source()
-};
-session_switch::opened(&agent, current.id, session_start_source); // SA-335：恢復的會話先顯示先前的對話；SA-346：啟動 SessionStart hook
+    session_switch::opened(&agent, current.id, args.fork_session); // SA-335：恢復的會話先顯示先前的對話
     // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {

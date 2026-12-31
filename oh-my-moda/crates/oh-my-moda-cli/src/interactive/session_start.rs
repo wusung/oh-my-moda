@@ -1,76 +1,65 @@
-//! 互動模式的 `SessionStart` hook：背景執行，不阻擋畫面；第一則訊息等它完成才送出（SA-346 Commit 3）。
-//!
-//! `begin` 將 hook 擲到背景執行並把 `JoinHandle` 留在模組靜態槽中；`finish` 等待它完成（可中斷）、
-//! 顯示通知、把內容寫入對話。被中斷時不寫入內容，回傳 `Err(InterruptSource)`。
+//! 互動模式的 `SessionStart` hook：在背景執行，不阻擋畫面；第一則訊息等它完成才送出（SA-346）。
 
 use super::submission;
-use oh_my_moda_agent::Agent;
+use oh_my_moda_agent::{Agent, SessionStartHooks};
 use oh_my_moda_cli::session_start::notices;
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterruptConfig, TurnOutcome};
 use oh_my_moda_cli::{bottom_bar, render, turn_status};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_hooks::{Hooks, InterruptSource, SessionStartOutcome};
-use oh_my_moda_model::traits::Model;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
+use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-/// 本行程內尚未完成的 `SessionStart` 執行（至多一個；`begin` 會先 abort 前一個）。
-static SESSION_START: Mutex<
-    Option<(
-        std::sync::Arc<oh_my_moda_agent::SessionStartHooks>,
-        tokio::task::JoinHandle<SessionStartOutcome>,
-    )>,
-> = Mutex::new(None);
-
-/// 啟動 `SessionStart` hook 至背景執行。`model` 取目前的模型名稱。
-/// 沒有符合的 hook 時將槽位清成 `None`。本函式不 `await`，可在持有 agent 鎖時呼叫。
-pub(crate) fn begin(agent: &Agent, session: &str, source: &'static str) {
-    let mut slot = SESSION_START.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((_, handle)) = slot.take() {
-        handle.abort();
-    }
-    let Some(hooks) = agent.session_start_hooks(session.to_string(), source, agent.model.model_name()) else {
-        *slot = None;
-        return;
-    };
-    let hooks = std::sync::Arc::new(hooks);
-    let handle = tokio::spawn({
-        let hooks = hooks.clone();
-        async move { hooks.run() }
-    });
-    *slot = Some((hooks, handle));
+/// 執行中或已完成、內容還沒寫入對話的 hook；丟棄時中止執行。
+struct Running {
+    hooks: Arc<SessionStartHooks>,
+    handle: JoinHandle<SessionStartOutcome>,
 }
 
-/// 等待背景中的 `SessionStart` hook 完成（可中斷），顯示通知並把內容寫入對話。
-/// 被中斷時不寫入內容，回傳 `Err(InterruptSource)`。
-pub(crate) async fn finish(session: Option<Uuid>) -> Result<(), InterruptSource> {
-    let Some((hooks, handle)) = SESSION_START
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take()
-    else {
-        return Ok(());
-    };
-    let key = turn_interrupt::session_key(session);
-    let mut cfg = TurnInterruptConfig::for_session(key, render::interactive());
-    let outcome = {
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.handle.abort();
+    }
+}
+
+/// 目前會話的 hook，最多一個。
+static CURRENT: Mutex<Option<Running>> = Mutex::new(None);
+
+fn replace(next: Option<Running>) -> Option<Running> {
+    std::mem::replace(&mut *CURRENT.lock().unwrap_or_else(PoisonError::into_inner), next)
+}
+
+/// 會話開始：在背景執行 hook，並中止前一個會話還沒完成的。不等待，可在持有 agent 鎖時呼叫。
+pub(super) fn begin(agent: &Agent, session: Option<Uuid>, source: &'static str) {
+    let hooks = agent.session_start_hooks(turn_interrupt::session_key(session), source, agent.model.model_name());
+    drop(replace(hooks.map(|hooks| {
+        let hooks = Arc::new(hooks);
+        let running = Arc::clone(&hooks);
+        Running { hooks, handle: tokio::spawn(async move { running.run().await }) }
+    })));
+}
+
+/// 等 hook 完成，顯示通知並把內容寫入對話；須在回合開始之前呼叫。
+/// 被中斷時中止 hook，不寫入內容。
+pub(super) async fn finish(session: Option<Uuid>) -> Result<(), InterruptSource> {
+    let Some(mut running) = replace(None) else { return Ok(()) };
+    let outcome = if running.handle.is_finished() {
+        TurnOutcome::Completed((&mut running.handle).await)
+    } else {
+        turn_status::begin();
+        let cfg = TurnInterruptConfig::for_session(turn_interrupt::session_key(session), render::interactive());
         let _bar = if cfg.watch_keyboard { bottom_bar::begin_turn() } else { None };
-        turn_interrupt::run(
-            async { handle.await },
-            &Hooks::new(Settings::default()),
-            &cfg,
-        )
-        .await
+        // 回合還沒開始，中斷不觸發 `Interrupt` hook。
+        turn_interrupt::run(&mut running.handle, &Hooks::new(Settings::default()), &cfg).await
     };
     match outcome {
         TurnOutcome::Completed(Ok(outcome)) => {
-            for notice in notices(&outcome) {
-                submission::show(notice);
-            }
-            hooks.record(&outcome.contexts);
+            notices(&outcome).into_iter().for_each(submission::show);
+            running.hooks.record(&outcome.contexts);
             Ok(())
         }
-        TurnOutcome::Completed(Err(_)) => Ok(()),
+        TurnOutcome::Completed(Err(_)) => Ok(()), // hook 的執行緒異常結束，等同沒有內容
         TurnOutcome::Interrupted(source) => Err(source),
     }
 }

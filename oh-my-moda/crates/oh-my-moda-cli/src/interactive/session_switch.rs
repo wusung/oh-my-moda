@@ -5,8 +5,7 @@
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
 use super::auto_recap::AutoRecap;
-use super::{goal_command, goal_loop, network_consent, queued, replay};
-use super::session_start;
+use super::{goal_command, goal_loop, network_consent, queued, replay, session_start};
 use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
@@ -15,7 +14,6 @@ use oh_my_moda_agent::tool::bash::tasks::detach_main;
 use oh_my_moda_agent::tool::mcp::SUBSCRIPTIONS;
 use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_agent::Agent;
-use oh_my_moda_cli::turn_interrupt;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -74,23 +72,23 @@ pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
     true
 }
 
-/// 會話剛開始：顯示先前的對話（SA-335），設定排隊訊息的檢查（SA-346），並啟動 SessionStart hook。
-pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>, source: &'static str) {
+/// 會話剛開始：顯示先前的對話（SA-335），設定排隊訊息的檢查，並執行 `SessionStart` hook（SA-346）。
+pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>, forked: bool) {
     replay::show(agent);
     queued::install_checks(agent, id);
     let agent = agent.lock().unwrap_or_else(|e| e.into_inner());
-    let key = turn_interrupt::session_key(id);
-    session_start::begin(&agent, &key, source);
+    session_start::begin(&agent, id, if forked { "fork" } else { agent.session_start_source() });
 }
 
 impl Switch<'_> {
     /// 換到既有的會話 `id`，worktree 狀態改用該會話自己的。呼叫前須確認會話已存在。
     pub(super) fn activate(&mut self, id: Option<Uuid>) {
         self.switch_to(id, state::bind);
-        // SA-346：切換到既有會話視為 resume，啟動該會話的 SessionStart hook。
-        let agent = self.agent.lock().unwrap_or_else(|e| e.into_inner());
-        let key = turn_interrupt::session_key(self.current.id);
-        session_start::begin(&agent, &key, "resume");
+        self.run_session_start(id, "resume");
+    }
+
+    fn run_session_start(&self, id: Option<Uuid>, source: &'static str) {
+        session_start::begin(&self.agent.lock().unwrap_or_else(|e| e.into_inner()), id, source);
     }
 
     /// 換到 `id`（`None`＝不持久化的空對話）；`switch_worktree` 見 [`attach_history`]。
@@ -150,10 +148,7 @@ impl Switch<'_> {
         self.leave_teleport();
         println!("{CLEAR_SCREEN}"); // 先清畫面，切換時的警告才看得到
         self.switch_to(id, state::carry);
-        // SA-346：/clear 產生新會話，視為 clear，啟動該會話的 SessionStart hook。
-        let agent = self.agent.lock().unwrap_or_else(|e| e.into_inner());
-        let key = turn_interrupt::session_key(self.current.id);
-        session_start::begin(&agent, &key, "clear");
+        self.run_session_start(id, "clear");
     }
 
     /// 建立新會話並處理命名；任一步失敗就移除新記錄，不切換。
