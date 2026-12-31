@@ -157,3 +157,9 @@ pm 判定 D-107 證據不足，請在目前這一項做完後補：
 - 彙整表寫「未證實」或「需 PM／SA 裁決」的（D-227、D-235、D-236 等）先不改，列在回覆中。
 - 用 Edit 工具改檔，不用 heredoc。改完的腳本用部署版實跑一次，附上輸出的檔案路徑；失敗就照實寫，不要改成 SKIP。
 - 每批完成後通知 lead。
+
+### Lead 補充（2026-12-31）：過時腳本的分工
+
+78 支由您與 rel-triage 分擔：您做權限、沙箱、信任相關的，其餘由 rel-triage 修改，清單寫在 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-summary-20261231-rel-triage.md` 最後。同一支腳本只由一方修改。
+
+- qa 進度：SA-118 重驗 FAIL（3 項皆條文衝突，待 PM 判定，cea82b04e，已通知 pm、rel-triage，部署 9e9f5210c）。下一項 D-053。
