@@ -64,6 +64,12 @@ fn run(sb: &Sandbox, args: &[&str], envs: &[(&str, &str)], messages: &[&str], le
         tui.send("\x03");
         tui.wait_count("Press Ctrl-C again to exit", 1);
         tui.send("\x03");
+    } else if leave == "\x04\x04" {
+        // 兩個 Ctrl-D 分開送：第一個後等「Press Ctrl-D again to exit」提示列就緒，
+        // 第二個在 800 ms 內送出（這裡立即送，遠小於 800 ms）。
+        tui.send("\x04");
+        tui.wait_count("Press Ctrl-D again to exit", 1);
+        tui.send("\x04");
     } else {
         tui.send(leave);
     }
