@@ -700,6 +700,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的 `version`，並取代安裝時以 `--version` 指定的值；新版沒有標示 `version` 時不顯示版本。
   - 外掛的 install 命令失敗或逾時時，stderr 會列出該命令（D-266）。更新已經完成，不會還原，結束碼仍為 0，與 `plugin install` 相同。v0.12.0 起 `plugin install` 也以相同寫法在 stderr 列出失敗的命令（D-276）；`--json` 的欄位不變。
 - 外掛版本（v0.11.0 起，D-266）：`ommd plugin install` 會記錄 `plugin.json` 的 `version`，以 `--version` 指定時用指定的值；兩者都沒有時，`ommd plugin list` 不顯示版本。更早版本安裝的外掛要重新安裝或更新後才會顯示。
+- plugin.json 的說明性欄位（`$schema`、`author`、`description`、`displayName`、`homepage`、`keywords`、`license`、`repository`、`version`）格式錯誤時，外掛照常載入，`ommd plugin list` 會列出被忽略的欄位、檔案與原因（v0.12.0 起，尚未出版，SA-148）；完整檢查用 `ommd plugin validate`。
 - 控制字元（v0.11.0 起，D-266）：`ommd plugin` 印出名稱、版本、說明、作者、來源等內容時，把控制字元（含換行）與改變文字方向的字元顯示成 `\u{1b}`、`\n` 之類的寫法。安裝紀錄與 `--json` 解析後的值不變。
 - **行為變更（v0.11.0 起）：** 上述五個命令與部分 `update` 由結束碼 0 改為 1，`validate` 指定目錄時會擋下損壞的 `plugin.json`，原本通過的 CI 腳本可能因此失敗。
 - 已知限制（v0.8.0～v0.10.0）：
@@ -779,8 +780,9 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 - Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
 - `--output-format json` 與 `stream-json` 的 `result` 欄位是同一句說明，`is_error` 為 `false`。
 - 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
+- 技能與自訂命令在 `-p` 會展開成本文（或執行內嵌命令後的輸出）再送給模型，與互動模式相同（v0.12.0 起，尚未出版）。`user-invocable: false` 的技能不送模型，只印「This skill can only be invoked by Claude, not directly by users.」說明，結束碼 0。內嵌命令沒有獲准時以結束碼 1 結束，不送模型。
 
-**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。
+**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。開頭的技能或自訂命令之前是原文送給模型，現在會展開後送出。
 
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
 
@@ -1452,7 +1454,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能含內嵌命令（`` !`命令` ``）而命令沒有獲准或執行失敗時，代理不啟動，`Agent` 工具回傳原因。代理的 `tools` 沒有 `Bash` 時也是如此。
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
-> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
+> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。其中開頭的技能或自訂命令會展開，互動模式與 `-p` 相同。
 > - `hooks`（v0.12.0 起，尚未出版）：只在這個代理執行時生效的 hook，寫法與設定檔的 `hooks` 相同：
 >   ```yaml
 >   hooks:
@@ -3289,6 +3291,10 @@ ommd install 2.1.352  # 安裝指定版本號
 - 第一次送出前，若大小超過窗口，先丟最舊的完整回合到不大於目標（`max(窗口 − 33,000, 窗口 × 70%)`）。
 - 超限後每次重送丟到不大於前一次的一半（只對歷史部分）；至少保留最後一個回合。沒有可丟的回合或 3 次都超限 → `Compaction failed · conversation could not be reduced below the context limit`。
 - 有丟棄時 stderr 印一行，寫明有幾則較舊的訊息沒有納入摘要；原文仍在會話紀錄中。
+
+**摘要請求的備援模型**（v0.12.0 起，尚未出版）
+
+- 設有 `fallbackModel` 時，摘要請求也會在主要模型回 5xx 時改用備援模型，但略過窗口比目前模型小的條目；沒有回報窗口的模型以 128,000 計算。全部被略過時，與沒有設定備援模型相同。
 
 **stream-json 與 `-p`**
 
@@ -6266,7 +6272,9 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 ## 自訂模型供應商：`providers`（v0.12.0 起，尚未出版）
 
-除了 moda，也可以在設定檔定義其他相容 OpenAI Chat Completions 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+除了 moda，也可以在設定檔定義其他相容 OpenAI 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+
+`api` 欄位選擇協定：`chat-completions` 送 `POST {baseURL}/chat/completions`；`responses` 送 `POST {baseURL}/responses`（OpenAI Responses API）。未寫 `api` 時，由主機決定：`api.openai.com` 用 `responses`，其他主機用 `chat-completions`。有寫 `api` 時不看主機。Responses 協定不使用伺服器端保存（`store: false`），且 OpenAI 端點尚未實測。
 
 可用 `--model`、`/model`、`OMMD_MODEL`、設定檔的 `model`、子代理的 `model`、`CLAUDE_CODE_AUTO_MODE_MODEL` 與 `OMMD_DEFAULT_HAIKU_MODEL` 選用；`fallbackModel` 也可跨供應商。使用自訂供應商時，對話不需要 moda 的金鑰，也不會改送 moda。
 
@@ -6287,6 +6295,8 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - `availableModels` 有設定時，自訂供應商的模型要寫完整名稱（`<供應商>/<模型>`）才會被允許；沒有前綴的條目（含 `opus` 等家族別名）不算。
 - `deniedModels` 寫完整名稱或模型名稱都會封鎖；封鎖優先於允許。
 - 價格只採用 `modelPricing` 中以完整名稱設定的費率；沒有設定時，`/usage` 顯示未計價，`total_cost_usd` 與 `--max-budget-usd` 以預設價估算，並會在啟動時提醒。
+- Responses 回報的快取寫入：保留 12 小時的部分（`ttl_12h_tokens`）與其餘的快取寫入，皆以 `modelPricing` 中的 `cacheWrite` 單價（每 1M tokens）計算（FR-323-38）。
+- `reasoning.supported` 為 `true` 且使用者開啟 thinking 時，會要求推理摘要；加密的推理內容保存在會話檔，只送回同一供應商的同一模型。
 
 ### 設定範例
 
@@ -6318,6 +6328,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 | `apiKey` | 直接寫金鑰。不支援 `${變數}`，要用環境變數時請寫 `env` |
 | `models` | 補充模型的資料，例如 context 長度。不是允許清單 |
 | `compatibility.maxTokensField` | 輸出上限的欄位名稱：`max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者；也可寫在 `models` 的個別模型內 |
+| `api` | 協定：`chat-completions`（預設）或 `responses`。未設時由主機決定，`api.openai.com` 用 `responses`，其他用 `chat-completions` |
 | `headers` | 每個請求額外附上的 HTTP 標頭，只送給這個供應商。不能設定 `Authorization`、`Content-Type`、`User-Agent` 等由 ommd 管理的標頭 |
 
 - 供應商的 id 只能使用小寫英文字母、數字、`-`、`_`、`.`，以英文字母或數字開頭。`moda` 是內建的供應商，在這裡只接受 `apiKey`；`chatgpt` 與 `github-copilot` 是保留名稱，不能使用。

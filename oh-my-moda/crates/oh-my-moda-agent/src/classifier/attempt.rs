@@ -88,6 +88,8 @@ fn empty_detail(generation: &Generation) -> String {
             ThinkingBlock::Thinking { thinking, .. } => thinking.chars().count(),
             // 加密資料，不是思考文字。
             ThinkingBlock::Redacted { .. } => 0,
+            // 供應商輸出項目，不參與空白判定的字元數。
+            ThinkingBlock::ProviderItems { .. } => 0,
         })
         .sum();
     let usage = generation.usage.unwrap_or_default();

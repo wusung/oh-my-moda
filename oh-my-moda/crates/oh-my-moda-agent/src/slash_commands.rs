@@ -25,7 +25,7 @@ pub mod permission_mode;
 pub mod registry;
 pub mod tasks;
 mod top_level_skill;
-pub use top_level_skill::{ShellSkill, SkillPrompt, is_user_defined};
+pub use top_level_skill::{run_skill_shell, skill_prompt, skill_refusal, ShellSkill, SkillPrompt, is_user_defined};
 
 /// 清除畫面並把游標移到左上角（`/clear`）。
 pub const CLEAR_SCREEN: &str = "\x1b[2J\x1b[1;1H";

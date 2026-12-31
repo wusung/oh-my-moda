@@ -53,60 +53,93 @@ pub fn is_user_defined(agent: &Agent, name: &str) -> bool {
     registered.is_some() || entry.is_some()
 }
 
-impl SlashCommandHandler {
-    fn find_top_level(&self, name: &str) -> Option<Found> {
-        // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
-        let agent = self.agent.lock().expect("Failed to lock agent");
-        let (registered, entry) = lookup(&agent, name);
-        let Some(entry) = entry else { return registered.map(Found::Registered) };
-        let same_dir = |d: &SkillDefinition| d.dir.canonicalize().is_ok_and(|dir| dir == entry.dir);
-        match registered {
-            Some(d) if entry.user_invocable && d.script_path.is_some() && same_dir(&d) => Some(Found::Registered(d)),
-            _ => Some(Found::Catalog(Box::new(entry))),
+/// 依名稱找頂層技能；呼叫端須先持有 agent 的鎖，鎖不得跨 `await` 持有。
+fn find(agent: &Agent, name: &str) -> Option<Found> {
+    let (registered, entry) = lookup(agent, name);
+    let Some(entry) = entry else { return registered.map(Found::Registered) };
+    let same_dir = |d: &SkillDefinition| d.dir.canonicalize().is_ok_and(|dir| dir == entry.dir);
+    match registered {
+        Some(d) if entry.user_invocable && d.script_path.is_some() && same_dir(&d) => Some(Found::Registered(d)),
+        _ => Some(Found::Catalog(Box::new(entry))),
+    }
+}
+
+/// 技能設定 `user-invocable: false` 時，回傳要顯示給使用者的說明；不送模型。
+pub fn skill_refusal(agent: &Agent, input: &str) -> Option<String> {
+    refusal_of(find(agent, parse(input)?.0)?)
+}
+
+fn refusal_of(found: Found) -> Option<String> {
+    match found {
+        Found::Catalog(e) if !e.user_invocable => Some(format!(
+            "This skill can only be invoked by Claude, not directly by users. Ask Claude to use the \"{}\" skill for you.",
+            e.name
+        )),
+        _ => None,
+    }
+}
+
+/// 同 [`SlashCommandHandler::top_level_skill_prompt`]，供沒有 handler 的 `-p` 使用。
+pub async fn skill_prompt(agent: &Agent, input: &str) -> Option<SkillPrompt> {
+    let (name, args) = parse(input)?;
+    let found = find(agent, name)?;
+    Some(expand(found, name, args).await)
+}
+
+/// 執行內嵌命令並回傳要送給模型的內容；`Err` 為中止整個技能的原因，不得送出。
+pub async fn run_skill_shell(agent: &Agent, skill: &ShellSkill) -> Result<String, String> {
+    agent.skill_prompt(&skill.entry, &skill.args).await
+}
+
+async fn expand(found: Found, name: &str, args: &str) -> SkillPrompt {
+    match found {
+        Found::Catalog(entry) => {
+            let launch = Launch::new(&entry, args);
+            if launch.commands().is_empty() {
+                return SkillPrompt::Text(launch.literal());
+            }
+            return SkillPrompt::Shell(ShellSkill { entry, args: args.to_string() });
+        }
+        Found::Registered(definition) => {
+            let args: Vec<String> = args.split_whitespace().map(String::from).collect();
+            SkillPrompt::Text(match skills::execute_skill(&definition, &args).await {
+                Ok(output) => output,
+                Err(e) => format!("Skill '{name}' failed: {e}"),
+            })
         }
     }
+}
 
+impl SlashCommandHandler {
     /// 技能設定 `user-invocable: false` 時，回傳要顯示給使用者的說明；不送模型。
     pub fn top_level_skill_refusal(&self, input: &str) -> Option<String> {
-        match self.find_top_level(parse(input)?.0)? {
-            Found::Catalog(e) if !e.user_invocable => Some(format!(
-                "This skill can only be invoked by Claude, not directly by users. Ask Claude to use the \"{}\" skill for you.",
-                e.name
-            )),
-            _ => None,
-        }
+        let agent = self.agent.lock().expect("Failed to lock agent");
+        skill_refusal(&agent, input)
     }
 
     /// `/<名稱>` 是否為頂層技能（不展開、不執行，只判斷是否存在）。
     pub fn is_top_level_skill(&self, input: &str) -> bool {
-        parse(input).is_some_and(|(name, _)| self.find_top_level(name).is_some())
+        parse(input).is_some_and(|(name, _)| {
+            let agent = self.agent.lock().expect("Failed to lock agent");
+            find(&agent, name).is_some()
+        })
     }
 
     /// 頂層 `/<名稱>` 不是內建命令而是技能或自訂命令時，回傳展開後的內容，
     /// 由呼叫端當作使用者訊息送進模型。其餘情況回 `None`，交給 `handle_command`。
     pub async fn top_level_skill_prompt(&self, input: &str) -> Option<SkillPrompt> {
         let (name, args) = parse(input)?;
-        let definition = match self.find_top_level(name)? {
-            Found::Catalog(entry) => {
-                let launch = Launch::new(&entry, args);
-                if launch.commands().is_empty() {
-                    return Some(SkillPrompt::Text(launch.literal()));
-                }
-                return Some(SkillPrompt::Shell(ShellSkill { entry, args: args.to_string() }));
-            }
-            Found::Registered(definition) => definition,
-        };
-        let args: Vec<String> = args.split_whitespace().map(String::from).collect();
-        Some(SkillPrompt::Text(match skills::execute_skill(&definition, &args).await {
-            Ok(output) => output,
-            Err(e) => format!("Skill '{name}' failed: {e}"),
-        }))
+        // 鎖只在取得定義時持有，展開前釋放（不可跨 await）。
+        let agent = self.agent.lock().expect("Failed to lock agent");
+        let found = find(&agent, name)?;
+        drop(agent);
+        Some(expand(found, name, args).await)
     }
 
     /// 執行內嵌命令並回傳要送給模型的內容；`Err` 為中止整個技能的原因，不得送出。
     /// 丟棄這個 future 會停止執行中的命令。執行期間持有 agent 的鎖，與一般回合相同。
     pub async fn run_skill_shell(&self, skill: &ShellSkill) -> Result<String, String> {
         let agent = self.agent.lock().expect("Failed to lock agent");
-        agent.skill_prompt(&skill.entry, &skill.args).await
+        run_skill_shell(&agent, skill).await
     }
 }

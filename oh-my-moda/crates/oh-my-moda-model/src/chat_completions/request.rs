@@ -48,7 +48,7 @@ pub fn build_request(
 }
 
 /// 解析 prompt：JSON 陣列則回其中的訊息；否則整個字串當作一則 user 訊息。
-fn parse_messages(prompt: &str) -> Vec<Value> {
+pub(crate) fn parse_messages(prompt: &str) -> Vec<Value> {
     match serde_json::from_str::<Value>(prompt) {
         Ok(Value::Array(a)) if !a.is_empty() => a,
         _ => vec![json!({"role": "user", "content": prompt})],
@@ -108,7 +108,7 @@ fn convert_messages(messages: Vec<Value>) -> Vec<Value> {
 }
 
 /// 訊息的純文字內容：字串原樣；文字區陣列全部為文字時以空行相接成字串。
-fn text_content(msg: &Value) -> Option<String> {
+pub(crate) fn text_content(msg: &Value) -> Option<String> {
     match msg.get("content") {
         Some(Value::String(s)) => Some(s.clone()),
         Some(Value::Array(blocks)) => {
@@ -240,8 +240,8 @@ fn convert_tool_call(call: &Value) -> Value {
 }
 
 /// 工具參數務必是字串：缺少／null／空字串（或字串 `"null"`）送 `"{}"`；
-/// 物件轉 JSON 字串；字串原樣送。
-fn tool_arguments(args: Value) -> Value {
+/// 物件轉 JSON 字串；字串原樣送。與 Responses 協定共用。
+pub(crate) fn tool_arguments(args: Value) -> Value {
     match args {
         Value::String(s) => {
             let trimmed = s.trim();
@@ -256,7 +256,7 @@ fn tool_arguments(args: Value) -> Value {
     }
 }
 
-fn convert_tool(msg: &Value) -> Value {
+pub(crate) fn convert_tool(msg: &Value) -> Value {
     let id = msg
         .get("tool_call_id")
         .and_then(Value::as_str)

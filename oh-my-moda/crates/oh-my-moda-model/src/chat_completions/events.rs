@@ -5,6 +5,7 @@
 //! 已收到 `finish_reason`（之後才斷線不算失敗，既有的
 //! `SseAccumulator::finish` 會回「串流中斷」錯誤）。
 
+use crate::chat_completions::protocol::Decoder;
 use serde_json::{Value, json};
 
 #[derive(Default)]
@@ -335,6 +336,24 @@ impl ChatStream {
     }
 }
 
+impl Decoder for ChatStream {
+    fn feed(&mut self, event: &Value) -> Vec<Value> {
+        ChatStream::feed(self, event)
+    }
+
+    fn finish(&mut self) -> Vec<Value> {
+        ChatStream::finish(self)
+    }
+
+    fn is_complete(&self) -> bool {
+        ChatStream::is_complete(self)
+    }
+
+    fn hit_length_limit(&self) -> bool {
+        ChatStream::hit_length_limit(self)
+    }
+}
+
 /// 推理文字：`reasoning_content` 優先，沒有才用 `reasoning`。
 fn reasoning_text(delta: &Value) -> Option<String> {
     ["reasoning_content", "reasoning"]
@@ -369,7 +388,7 @@ fn build_usage(u: &Value) -> Value {
 }
 
 /// 依 code / type 分類錯誤類型。code 可能是數字或字串。
-fn classify_error(code: &Value, etype: &str) -> String {
+pub(crate) fn classify_error(code: &Value, etype: &str) -> String {
     let code_num: Option<u16> = code
         .as_str()
         .and_then(|s| s.parse().ok())
