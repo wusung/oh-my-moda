@@ -5,62 +5,11 @@
 #![cfg(target_os = "linux")]
 
 use crate::d214_support::Term;
-use crate::d217_support::Sandbox;
-use crate::d330_support::{pong, text, tool, Answer, Stub};
+use crate::d330_support::{ACME_KEY, Env, Out, pong, text, tool, Answer, Stub};
 use serde_json::{json, Value};
-use std::time::Duration;
 
-const ACME_KEY: &str = "FAKE-D330-ROUTE-ACME";
-
-struct Out {
-    code: Option<i32>,
-    /// stdout 與 stderr。
-    all: String,
-}
-
-struct Env {
-    sb: Sandbox,
-    moda: Stub,
-    acme: Stub,
-}
-
-impl Env {
-    /// 使用者設定檔定義了 `acme`，另加上 `extra` 的鍵。
-    fn new(answer: Answer, extra: Value) -> Self {
-        let env = Self { sb: Sandbox::new(), moda: Stub::start(answer), acme: Stub::chat(answer) };
-        let mut settings = json!({"providers": {"acme": {
-            "apiKey": ACME_KEY, "baseURL": format!("http://127.0.0.1:{}/v1", env.acme.port)}}});
-        settings.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        env.sb.settings(settings);
-        env
-    }
-
-    /// 執行到結束。`envs` 的值為 `None` 時移除該變數。金鑰不得出現在輸出。
-    #[track_caller]
-    fn run(&self, args: &[&str], envs: &[(&str, Option<&str>)], stdin: &str) -> Out {
-        let mut cmd = self.sb.command(self.moda.port, args);
-        cmd.env("CLAUDE_CODE_MAX_RETRIES", "1");
-        for (name, value) in envs {
-            match value {
-                Some(value) => cmd.env(name, value),
-                None => cmd.env_remove(name),
-            };
-        }
-        let out = assert_cmd::Command::from_std(cmd).write_stdin(stdin).timeout(Duration::from_secs(60)).output().unwrap();
-        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(!all.contains(ACME_KEY), "輸出含金鑰：{all}");
-        Out { code: out.status.code(), all }
-    }
-
-    /// 結束碼 1、說明含 `reason`，兩邊都沒有收到請求。
-    #[track_caller]
-    fn assert_refused(&self, args: &[&str], envs: &[(&str, Option<&str>)], reason: &str) {
-        let out = self.run(args, envs, "");
-        assert_eq!(out.code, Some(1), "{args:?} {envs:?}：{}", out.all);
-        assert!(out.all.contains(reason), "{args:?} {envs:?}：{}", out.all);
-        assert_eq!((self.moda.hits(), self.acme.hits()), (0, 0), "{args:?} {envs:?}：{}", out.all);
-    }
-}
+const TO_ACME: &str = "the conversation is now sent to provider 'acme' (127.0.0.1)";
+const TO_MODA: &str = "the conversation is now sent to provider 'moda' (127.0.0.1)";
 
 /// 第 1 列（AC-323-01）：以旗標、環境變數、設定檔選用，送到 acme，moda 收到 0 個請求。對照：選 `m1` 時相反。
 #[test]
@@ -69,6 +18,7 @@ fn the_main_model_goes_to_its_provider() {
         for source in ["flag", "env", "settings"] {
             let extra = if source == "settings" { json!({"model": model}) } else { json!({}) };
             let env = Env::new(pong, extra);
+            env.acme.set_models(200, json!({"data": [{"id": "org/m1"}]}));
             let (args, envs): (&[&str], &[_]) = match source {
                 "flag" => (&["--model", model, "-p", "hi"], &[]),
                 "env" => (&["-p", "hi"], &[("OMMD_MODEL", Some(model))]),
@@ -155,40 +105,96 @@ fn agent_prompt_uses_the_provider() {
     assert_eq!(env.moda.hits(), 0, "{}", out.all);
 }
 
-/// 第 3 列：互動模式 `/model acme/m1` 還不能換供應商，也不查 moda 的清單。對照：`/model m1` 會查並換過去。
+/// `/model acme/m1` 在互動模式換到自訂供應商，送出前印 notice，之後的訊息送往 acme；再 `/model m1` 換回 moda。
 #[test]
-fn slash_model_keeps_the_current_model() {
+fn slash_model_switches_provider() {
     let env = Env::new(pong, json!({}));
+    env.acme.set_models(200, json!({"data": [{"id": "m1"}]}));
     let mut term = Term::start(&env.sb, env.moda.port, (120, 40), &["--prompt-suggestions", "false"]);
-    let before = env.moda.hits();
     term.send("/model acme/m1\r");
-    term.wait("不能換供應商的說明", |s| s.all().iter().any(|l| l.contains("switching to provider 'acme' during a session")));
-    assert_eq!(env.moda.hits(), before, "不得查詢 moda 的模型清單");
+    term.wait("切換訊息", |s| s.all().iter().any(|l| l.contains("Model switched to acme/m1")));
+    term.wait("去向 notice", |s| s.all().iter().any(|l| l.contains(TO_ACME)));
+    term.send("/model\r");
+    term.wait("目前模型標在 acme/m1", |s| {
+        s.all().iter().any(|l| l.trim_end() == "* acme/m1") && s.all().iter().any(|l| l.trim_end() == "  stub")
+    });
+    term.send("hello\r");
+    term.wait_done(1);
+    assert_eq!(env.acme.models(), ["m1"]);
+    assert!(env.moda.models().is_empty());
+    term.send("/model m1\r");
+    term.wait("切換回 moda", |s| {
+        s.all().iter().any(|l| l.contains("Model switched to m1"))
+            && s.all().iter().any(|l| l.contains(TO_MODA))
+    });
+    term.send("again\r");
+    term.wait_done(2);
+    assert_eq!(env.moda.models(), ["m1"]);
+    assert_eq!(env.acme.models(), ["m1"]);
+}
+
+/// `/model acme/nope` 失敗時維持 current_model，不換供應商，訊息仍送往 moda。
+#[test]
+fn slash_model_failure_keeps_the_current_model() {
+    let env = Env::new(pong, json!({}));
+    env.acme.set_models(200, json!({"data": [{"id": "m1"}]}));
+    let mut term = Term::start(&env.sb, env.moda.port, (120, 40), &["--prompt-suggestions", "false"]);
+    term.send("/model acme/nope\r");
+    term.wait("失敗訊息", |s| s.all().iter().any(|l| l.contains("is not available at provider 'acme'")));
+    let screen: Vec<String> = term.screen().all().clone();
+    assert!(!screen.iter().any(|l| l.contains("the conversation is now sent to")), "畫面：{screen:?}");
     term.send("hello\r");
     term.wait_done(1);
     assert_eq!(env.moda.models(), ["stub"]);
-    let before = env.moda.hits();
-    term.send("/model m1\r");
-    term.wait("換模型", |s| s.all().iter().any(|l| l.contains("Model switched to m1")));
-    assert!(env.moda.hits() > before);
-    term.send("again\r");
-    term.wait_done(2);
-    assert_eq!(env.moda.models(), ["stub", "m1"]);
-    assert_eq!(env.acme.hits(), 0);
+    assert_eq!(env.acme.posts().len(), 0);
 }
 
-/// 第 4 列：備援清單中的 `acme/m1` 略過，由 `m2` 回答。
+/// `/model` 無參數列出 moda 與各自訂供應商的模型。
 #[test]
-fn fallback_skips_the_custom_provider() {
-    let answer: Answer = |body| if body["model"] == "stub" { (500, json!([])) } else { text("FROM-M2") };
+fn slash_model_lists_every_provider() {
+    let env = Env::new(pong, json!({}));
+    let mut term = Term::start(&env.sb, env.moda.port, (120, 40), &["--prompt-suggestions", "false"]);
+    term.send("/model\r");
+    term.wait("模型清單", |s| {
+        s.all().iter().any(|l| l.trim_end() == "  acme/m1")
+            && s.all().iter().any(|l| l.trim_end() == "* stub")
+    });
+    assert_eq!(env.acme.posts().len(), 0);
+}
+
+/// 第 4 列：備援可換到自訂供應商，送出前印 notice；同一供應商內不換。
+#[test]
+fn fallback_can_use_the_custom_provider() {
+    // 情境 1：primary（stub）由 moda 500，備援換到 acme/m1。
+    let answer: Answer = |body| if body["model"] == "stub" { (500, json!([])) } else { text("FROM-ACME") };
     let env = Env::new(answer, json!({"fallbackModel": ["acme/m1", "m2"]}));
     let out = env.run(&["-p", "hi"], &[], "");
     assert_eq!(out.code, Some(0), "{}", out.all);
-    assert!(out.all.contains("FROM-M2"), "{}", out.all);
+    assert!(out.all.contains("FROM-ACME"), "{}", out.all);
+    assert_eq!(env.acme.models(), ["m1"], "{}", out.all);
     let mut models = env.moda.models();
     models.dedup();
-    assert_eq!(models, ["stub", "m2"], "{}", out.all);
+    assert_eq!(models, ["stub"], "{}", out.all);
+    assert_eq!(out.all.matches(TO_ACME).count(), 1, "{}", out.all);
+    assert_eq!(out.all.matches(TO_MODA).count(), 0, "{}", out.all);
+
+    // 情境 2：反方向，acme/m1 500，備援換到 moda 的 m2。
+    let answer: Answer = |body| if body["model"] == "m1" { (500, json!([])) } else { text("FROM-MODA") };
+    let env = Env::new(answer, json!({"fallbackModel": ["m2"]}));
+    let out = env.run(&["--model", "acme/m1", "-p", "hi"], &[], "");
+    assert_eq!(out.code, Some(0), "{}", out.all);
+    assert!(out.all.contains("FROM-MODA"), "{}", out.all);
+    assert_eq!(env.moda.models(), ["m2"], "{}", out.all);
+    assert_eq!(out.all.matches(TO_MODA).count(), 1, "{}", out.all);
+    assert_eq!(out.all.matches(TO_ACME).count(), 0, "{}", out.all);
+
+    // 情境 3：對照，備援只有 m2（moda），stub 500 後由 m2 回答，同一供應商不換，無 notice。
+    let answer: Answer = |body| if body["model"] == "stub" { (500, json!([])) } else { text("FROM-ACME") };
+    let env = Env::new(answer, json!({"fallbackModel": ["m2"]}));
+    let out = env.run(&["-p", "hi"], &[], "");
+    assert_eq!(out.code, Some(0), "{}", out.all);
     assert_eq!(env.acme.hits(), 0, "{}", out.all);
+    assert!(!out.all.contains("the conversation is now sent to"), "{}", out.all);
 }
 
 fn is_evaluator(body: &Value) -> bool {

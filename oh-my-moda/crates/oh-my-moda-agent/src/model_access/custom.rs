@@ -20,10 +20,7 @@ pub(super) fn build(settings: &Settings, target: &ProviderRef) -> Result<ChatCom
 fn config(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef) -> Result<ChatConfig, String> {
     let id = &target.provider;
     let limit = provider.models.get(&target.model).and_then(|m| m.limit.as_ref());
-    let mut headers = ExtraHeaders::new();
-    for (name, value) in provider.headers.iter().flatten() {
-        headers.insert(name, value).map_err(|e| format!("provider '{id}' is disabled: headers: {e}"))?;
-    }
+    let headers = headers(id, provider)?;
     Ok(ChatConfig {
         provider_id: id.clone(),
         base_url: provider.base_url.trim_end_matches('/').to_string(),
@@ -36,6 +33,26 @@ fn config(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef
         key_source: settings.provider_key(id).ok().flatten().map(|(_, source)| key_label(id, &source)),
         ..ChatConfig::default()
     })
+}
+
+/// 以 `ExtraHeaders` 驗證單一供應商的額外標頭；錯誤文字只含名稱與原因，不含值。
+fn headers(id: &str, provider: &ProviderSettings) -> Result<ExtraHeaders, String> {
+    let mut h = ExtraHeaders::new();
+    for (name, value) in provider.headers.iter().flatten() {
+        h.insert(name, value).map_err(|e| format!("provider '{id}' is disabled: headers: {e}"))?;
+    }
+    Ok(h)
+}
+
+/// 每個供應商的 headers 以 `ExtraHeaders` 驗證；失敗時回傳啟動警告（訊息只含名稱與原因，不含值）。
+pub fn header_validation_warnings(settings: &Settings) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for (id, provider) in &settings.providers {
+        if let Err(e) = headers(id, provider) {
+            warnings.push(e);
+        }
+    }
+    warnings
 }
 
 /// 模型層 → 供應商層 → 預設：`api.openai.com` 用 `max_completion_tokens`，其他用 `max_tokens`。
@@ -59,8 +76,8 @@ fn resolver(settings: &Settings, id: String) -> KeyResolver {
     })
 }
 
-/// 401 訊息中的金鑰來源名稱。
-fn key_label(id: &str, source: &KeySource) -> String {
+/// 401 訊息中的金鑰來源名稱（供 doctor 使用，不含金鑰值）。
+pub fn key_label(id: &str, source: &KeySource) -> String {
     match source {
         KeySource::ProviderConfig => format!("providers.{id}.apiKey"),
         KeySource::Env(name) => name.clone(),

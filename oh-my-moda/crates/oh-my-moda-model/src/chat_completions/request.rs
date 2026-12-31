@@ -5,6 +5,7 @@
 //! 不呼叫 resolve_max_tokens（設計規則 7、9）。
 
 use crate::max_tokens::explicit_max_tokens;
+use crate::tool_call_id::sanitize_id;
 use super::config::ChatConfig;
 use serde_json::{Value, json};
 
@@ -273,24 +274,6 @@ fn convert_tool(msg: &Value) -> Value {
         "tool_call_id": sanitize_id(&id),
         "content": text,
     })
-}
-
-/// 工具 id 清理：合法字元（英數、`_`、`-`）不變，其餘換成 `_x<十六進位碼點>_`。
-/// 例：`functions.Read:0` → `functions_x2e_Read_x3a_0`。
-fn sanitize_id(id: &str) -> String {
-    let mut out = String::with_capacity(id.len());
-    for c in id.chars() {
-        if is_id_char(c) {
-            out.push(c);
-        } else {
-            out.push_str(&format!("_x{:x}_", c as u32));
-        }
-    }
-    out
-}
-
-fn is_id_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
 /// 工具定義轉成 `{"type":"function","function":{...}}`；已是該格式則移除

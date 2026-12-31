@@ -8,6 +8,7 @@
 
 mod agent_files;
 mod checks;
+mod providers;
 
 use crate::*;
 
@@ -89,6 +90,13 @@ pub(crate) async fn doctor_report() -> String {
     // FR-065-03 / FR-065-06: API connectivity (not tested when traffic is disabled).
     writeln!(out, "\nAPI connectivity").unwrap();
     writeln!(out, "{}", api_connectivity_line(&report.settings)).unwrap();
+
+    // REQ-323 FR-323-40：自訂供應商的主機與金鑰來源（不列標頭值與金鑰，也不連線）。
+    let providers = providers::providers_section(&report.settings);
+    if !providers.is_empty() {
+        writeln!(out, "\nCustom Providers").unwrap();
+        write!(out, "{providers}").unwrap();
+    }
 
     // FR-065-04 / FR-065-05: remote control & subscription verification.
     writeln!(out, "\nRemote Control").unwrap();

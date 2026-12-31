@@ -138,7 +138,7 @@ impl AgenticLoop {
         // FR-174-13／FR-175-10：使用點再依模型政策過濾（防禦非 load_settings 路徑建構的 Settings）。
         // removed > 0 → 一行 stderr 警告；過濾後為空視同未設（鏈為空 → 無候選，原 5xx 行為不變）。
         let raw = self.settings.fallback_model.clone().unwrap_or_default();
-        let (mut kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(&raw, &self.settings.model_policy);
+        let (mut kept, removed) = self.settings.filter_fallbacks(&raw);
         if removed > 0 {
             eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除");
         }
@@ -188,11 +188,16 @@ impl AgenticLoop {
         let mut last_error = None;
         // FR-168-24：後面還有可用候選時，同一模型的 5xx 只重試 2 次就切換。
         let last_usable = candidates.iter().rposition(|(_, model, _)| model.is_some());
+        let mut from = turn.last_served.clone().unwrap_or_else(|| primary.clone());
         for (i, (name, model, chain_index)) in candidates.into_iter().enumerate() {
             let Some(model) = model else {
                 turn.failures.push((name.clone(), "model switch unsupported".to_string()));
                 continue;
             };
+            if let Some(notice) = crate::model_access::destination_notice(&self.settings, &from, &name) {
+                eprintln!("{notice}");
+            }
+            from.clone_from(&name);
             match self.generate_once(&retry_scope(model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
                 Ok(generation) => {
                     if chain_index.is_some() {
@@ -208,7 +213,7 @@ impl AgenticLoop {
                 Err(err) => {
                     // REQ-245：保險絲標記失敗時，原始錯誤寫入 turn.failures；鏈非空則 continue，空則 return Err(原始錯誤)。
                     if chain_index.is_none() {
-                        if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name) {
+                        if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name).filter(|to| self.within_moda(&name, to)) {
                             if let Some(alt_model) = crate::model_access::switch(&self.model, &*self.settings, &to) {
                                 eprintln!("notice: model-safeguard-switch from={name} to={to}");
                                 match self.generate_once(&retry_scope(alt_model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
@@ -241,6 +246,12 @@ impl AgenticLoop {
 
         // 鏈耗盡（或所有候選皆無法具現化）：列出 primary 與所有已試模型。
         Err(FallbackExhausted::new(&turn.failures, last_error).into())
+    }
+
+    /// 保險絲的替代模型只在 moda 內切換：回應中的名稱不得讓對話改送到別的供應商。
+    fn within_moda(&self, from: &str, to: &str) -> bool {
+        use crate::model_access::{route, Route};
+        [from, to].iter().all(|name| matches!(route(&self.settings, name), Ok(Route::Moda(_))))
     }
 }
 
