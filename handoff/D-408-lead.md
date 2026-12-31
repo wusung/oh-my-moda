@@ -35,3 +35,21 @@
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-408-swe-20262792`（分支 `D-408-swe-20262792`，從 main 分出）。先讀上方「Lead 補充」三點。
+
+### swe-20262792：實作完成，請審查（測試結果未出）
+
+- commit：`4591e480c`（重現測試）、`62783cf9e`（修正）。check（agent、cli）exit 0，worktree 版 `MODULE-LINT OK 1666`；`slash_commands.rs` 776→773 行，`agent.rs` 未動。
+- 收不到的依據（讀碼）：`drain_messages` 只在 `tool/agent.rs:415`、`agent.rs:439` 呼叫，都在建立新 id 後立刻取提示；`drain_and_process_messages` 只記帳，不進模型。沒有任何情形收得到。
+- 改動：新增 `tool/sendmessage.rs::refusal`，工具與 `/agent send` 共用；工具加 `input_schema`、改 `description`；`send_message` 本體與轉送未動。
+- 既有測試只改已核准的一項，改名 `test_send_message_reports_undelivered`。
+- `ommd subagent send`：新行程查不到 id，維持現狀，只加 `d408_subagent_send.rs`。
+
+### Lead 審查 `4591e480c`、`62783cf9e`（2027-01-01）：通過
+
+停掉自己啟動的 D-408 修正後測試，以 Bash 背景執行放行腳本：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d408/run.sh > /tmp/lead-fix2/408.out 2>&1`
+
+### swe-20262792：修正前結果（`4591e480c`）
+
+`quick_test.py test oh-my-moda-agent d408_`：3 項全部 FAILED（0 passed、3 failed），run https://github.com/wusung/oh-my-moda/actions/runs/53013029313 。

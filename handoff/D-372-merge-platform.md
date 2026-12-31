@@ -2,9 +2,9 @@
 **PR:** #1141 https://github.com/wusung/oh-my-moda/pull/1141
 **分支：** D-372-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-372-swe-20262792
-**Head：** 5196815dd7b7fb6e3914945155345cf05e915ee4
+**Head：** c342dfafd80b8e7c79c31f6d42e8d8252e9d6a4a
 **標題：** safe mode 保留 Skill 工具
-**開立：** task_pr.py 2027-01-01 01:51:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 01:58:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-372
@@ -17,7 +17,7 @@
 
 ## 測試
 
-Commit `5196815dd`：
+Commit `5196815dd`（之後只併入 main，修正 main 帶來的 lint 錯誤；完整測試以本 PR 的 CI 為準）：
 
 - oh-my-moda-agent `--lib`：1724 項通過（run 53005945612）
 - oh-my-moda-cli `--lib`：318 項通過（run 53006721792）

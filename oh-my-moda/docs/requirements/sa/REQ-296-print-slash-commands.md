@@ -27,6 +27,8 @@
 | 展開後送模型 | 送出技能或命令的本文 | 內建技能（`/init`、`/review`、`/security-review`、`/debug`、`/doctor`、`/loop`、`/run`、`/simplify` 等）、使用者技能、自訂命令、`/goal <條件>` |
 | 當成一般訊息 | 原文送模型 | 不存在的名稱（`/nosuch`、`/nosuch hello`）、路徑（`/tmp/foo.txt is a file`）、`/ hello`、大小寫不符（`/COST`）、前面有空白（`  /cost`）、不在開頭（`please run /cost`） |
 
+**2027-01-01 PM（SA-448）：** CC 2.1.358 在 `-p` 遇到不存在的斜線命令（含 `/mcp__…`），原文照送並前置一段 `system-reminder`（全文見 REQ-314 末節）。ommd 照做；命令名與可用清單依會話產生。路徑、不在開頭的 `/` 等其他「一般訊息」情形是否附提醒，實作前由 sa 實測。
+
 細節：
 - 多餘的參數不影響判定：`/cost extra`、`/cost` 後接第二行都照常執行。
 - 參數錯誤印說明，結束碼仍為 0：`/effort bogus`、`/config nosuch=1`、`/output-style nosuch`。`/compact` 沒有對話時印 `Error: No messages to compact`。

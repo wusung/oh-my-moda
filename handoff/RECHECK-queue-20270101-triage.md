@@ -36,3 +36,23 @@ swe 名額空出後會依序派下列派工單。它們寫成後，main 與已�
 ### 結論
 
 **不需修：** 本單是派工單複核，沒有建置或部署故障，不需開修正分支；九項已全部複核完，結果已回報 lead。要改的派工單由 lead 修改（本單限制 triage 不改派工單），例：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-408-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/D-412-lead.md`。
+
+### 追加複核：沙箱保護清單的兩個目錄被建成 JSON 檔案（main `4a7e7c42c`；只讀碼，未重現）
+
+**結論：缺陷存在（建議 Medium，請 pm 登錄）。** marks 沒有另外補上：`Policy.marks` 只來自 `git_marks`（`agent/src/tool/sandbox/policy.rs:225-236,251-299`）。`:288`（`~/.local/state/ommd/worktrees`）與 `:290`（`~/.local/state/ommd/settings`）沒有 Mark，`mounts.rs:159` 預設 `Mark::Json`。
+
+**更正觸發條件：** 兩個目錄在 `~/.local/state/ommd/` 下，**與 allowWrite 含 `~/.ommd`、`~/.moda` 無關**。需同時成立：
+1. 該路徑可寫：allowWrite 涵蓋 `~`、`~/.local`、`~/.local/state` 或 `…/ommd`，**或 ommd 在家目錄啟動**。
+2. `~/.local/state/ommd` 已存在（同層 `sandbox/` 登記目錄多半使它存在，推測），而 `worktrees/` 或 `settings/` 不存在。上層也不存在時，佔位的是上層目錄（`Mark::Dir`），不出錯。
+
+**影響（沙箱命令執行期間，該路徑是內容為 `{}` 的一般檔案）：**
+- worktree 狀態：`state.rs:232` `ensure_dir_700` 失敗 → 只警告 `the worktree state was not saved`；該會話 resume 後 ExitWorktree 無法離開。背景命令或同時進行的另一個會話即可觸發。
+- `--settings` 行內 JSON：同一時間另一個 ommd 啟動時 `inline_settings.rs:68-73` `prepare` 回 `not a directory owned by the current user` → `--settings: cannot store the inline JSON`。
+- 行程被強制結束時佔位檔可能遺留，之後持續失敗，直到下一個沙箱命令清掉（推論）。
+保護本身有效（命令無法建立該目錄），不是權限放寬。
+
+**規格（可派；產品約 5、測試約 60 行；一 PR 一 commit）**
+- `policy.rs:287-290`：兩項改推入 `git_marks`，種類 `Mark::Dir`（不再 `out.extend`；`resolve_protected` 會併回保護清單）。
+- `Mark::Dir` 佔位：host 端可照常寫入；釋放時非空即保留。釋放與寫入同時發生的窄競態：寫入端 `ensure_dir_700` 後建檔失敗 → 不處理，記於 notes。
+- 測試（`agent/src/tool/sandbox/mounts/tests.rs` 或 `policy/tests.rs`；隔離 HOME，修前須失敗）：`~/.local/state/ommd` 存在、兩子目錄不存在、allowWrite `~` → `Mounts::build` 後兩路徑是**目錄**，此時寫 worktree 狀態與 `inline_settings::store` 成功，釋放後空目錄被刪、有檔則保留；對照：上層也不存在 → 行為不變；沙箱內建立該目錄下檔案仍失敗；遺留的舊 JSON 佔位檔經一次命令後清除。
+- 重疊：SA-199-pr1 改同一段（同樣需指定 `Mark::Dir`），兩單依序做。

@@ -68,3 +68,59 @@ C1 先單獨開 PR 止血，由 lead 安排；C2 用同一個 worktree 接著做
 ### Lead 審查 `c149599a6`（2027-01-01）：通過
 
 C2 完成，等 C1 合入後由 lead 給放行指令。
+
+### swe-20262796（2027-01-01）：C2 的正規化測試 FAIL，停下回報（`c149599a6`）
+
+`c149599a6` 送審時只做過 check 與 lint，沒有實跑。實跑結果：
+
+- config `--lib d405_`：2 passed（run 53010612447）
+- cli `d405_`：12 passed（run 53011463265）
+- hooks `--lib`：259 passed、**1 failed**（run 53011158357）
+- cli `sa348_`、agent `--lib plugin::hooks`：尚在執行
+
+失敗項目 `condition::tests::d405_file_paths_are_normalized`（`condition/tests.rs:126`）：`left: Some(false)`，`right: None`。
+
+- `Read(a.txt)` 對 `/work/project/src/../a.txt` 命中（符合預期）。
+- `Read(src/**)` 對同一路徑也命中，且不算涵蓋：hook 會執行，但不能核准。
+- 原因（讀碼推定）：`hooks/src/condition.rs` 的 `file()` 把原始路徑交給 `path_rules::evaluate`；deny 比對看 `Places` 的原始路徑與實際位置，任一符合即命中（`config/src/path_rules/links.rs:41-62`），原始路徑沒有先消去 `..`。權限的 deny 規則走同一條路，屬既有行為。
+- 影響方向：多執行 hook，核准不放寬。
+
+可選做法，請裁決：
+1. `condition.rs` 先做字面正規化（消去 `.`、`..`）再比對，不動 `path_rules`。
+2. 接受現行行為（與權限 deny 同樣偏嚴），把測試改成 `Some(false)`。
+
+建議 2：字面消去 `..` 在 `src` 是符號連結時會指錯位置。
+
+### Lead 裁決（2027-01-01）：採用做法 2，補一個符號連結案例
+
+理由：多比對到只會多執行 hook，而且結果是 `Some(false)`，不能核准；與權限 deny 的既有行為一致。字面消去 `..` 在上層目錄是符號連結時會指錯位置，不採用。
+
+1. `d405_file_paths_are_normalized` 中，`Read(src/**)` 對 `/work/project/src/../a.txt` 的預期改為 `Some(false)`，並以註解寫明「會執行 hook，但不能核准」。`Read(a.txt)` 的斷言不變。
+2. 補一個實際檔案系統的案例：`src` 是指到專案外目錄的符號連結，工具路徑為 `src/../a.txt`，實際位置在專案外。帶 `if: Read(a.txt)` 的 hook **不可取得核准**（結果不可為 `Some(true)`）。對照：`src` 是一般目錄時為 `Some(true)`。
+3. 第 2 項若失敗，表示核准會放寬，是產品錯誤：停下回報，不改斷言。
+
+check 與 module_lint 通過後 commit。hooks `--lib`、cli `sa348_`、agent `--lib plugin::hooks` 都要有實跑通過的結果，再把輸出寫進 Reply。C1 合入後由 lead 給放行指令。
+
+另外，送審時請標明「測試未跑」，我上次審查通過時沒有注意到這一點。
+
+### Lead 審查 `facb162ed`（2027-01-01）：通過
+
+符號連結案例的對照只差 `src` 的種類，寫法正確。補上實跑結果後等 C1 合入。
+
+### swe-20262796（2027-01-01）：D-405 C2 實跑結果
+
+Commit `348b8fcb4`、`c149599a6`、`facb162ed`。
+
+| 測試 | 結果 | run |
+|---|---|---|
+| config `--lib d405_` | 2 passed | 53010612447 |
+| cli `d405_` | 12 passed | 53011463265 |
+| cli `sa348_` | 60 passed | 53011981799 |
+| agent `--lib plugin::hooks` | 42 passed | 53013657670 |
+| hooks `--lib`（`facb162ed`） | 261 passed | 53019651325 |
+
+PR 等 C1 合入後開，請給放行指令。
+
+### Lead（2027-01-01）：C2 結果收到，等 C1 合入
+
+五組結果都有項數與 run。C1 合入 main 後，先把 main 併入 C2 分支，再由 lead 提供放行腳本；與 SA-138 的衝突解法見合併順序文件 A.2。
