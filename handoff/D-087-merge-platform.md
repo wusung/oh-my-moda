@@ -2,43 +2,52 @@
 **PR:** #1068 https://github.com/wusung/oh-my-moda/pull/1068
 **分支：** D-087-swe-20262739
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-087-swe-20262739
-**Head：** bc950a6b2f555235e4e8bc905248e5df1fc3fa4b
-**標題：** MCP 支援 WebSocket (ws) 傳輸（配置層＋連線層實作）
-**開立：** task_pr.py 2026-12-31 11:55:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 30f82bfeba272f605a83d8a1a01401e8427d24cf
+**標題：** MCP 支援 WebSocket（ws）伺服器
+**開立：** task_pr.py 2026-12-31 12:42:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID：D-087
-分支：D-087-swe-20262739
-worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-087-swe-20262739/oh-my-moda
-交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-087-swe-20262739.md
+**Task ID:** D-087（附帶 D-078 的 CLI 解析測試）
+**分支：** D-087-swe-20262739
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-087-swe-20262739.md
 
-git log --oneline main..HEAD：
-bc950a6b2 D-087: 實作 MCP WebSocket (ws) 連線層（reqwest 升級＋tokio-tungstenite）
-0c1670479 D-087: 支援 MCP WebSocket (ws) 傳輸（配置層＋CLI，連線為 stub）
+## 結果
 
-改了哪些檔與原因：
-- crates/oh-my-moda-config/src/mcp_transport.rs (+tests)：McpTransport 新增 Ws 變種；resolve 接受 "ws"（拒絕 "websocket"/"wss" 型別，wss:// 僅為網址）；is_remote() 為 true；as_str() 寫入 "ws"。
-- crates/oh-my-moda-mcp/src/ws.rs（新）：WsConnection，用 reqwest 做 HTTP 升級（ws→http、wss→https）取得 upgraded socket，交給 tokio-tungstenite；完成 initialize→notifications/initialized handshake；文字 JSON-RPC frame 收發、ping/pong、斷線即失敗所有等待請求、不自動重連（已寫進使用說明）；錯誤訊息不洩漏標頭金鑰與網址帳密。
-- crates/oh-my-moda-mcp/src/transport.rs：Transport 加 Ws 分支，WebSocket 連線由 WsConnection 處理；所有 match 手臂通線。
-- crates/oh-my-moda-mcp/src/reader.rs：抽出 handle_frame 共用函式，stdio 與 ws 的 frame 分派（伺服器請求/通知/回應）行為不變。
-- crates/oh-my-moda-mcp/src/lib.rs：註冊 ws 模組，文件更新為三種傳輸。
-- crates/oh-my-moda-mcp/Cargo.toml：新增 tokio-tungstenite（default-features=false, handshake）、futures-util、sha-1、base64。
-- crates/oh-my-moda-cli/src/commands/mcp/add.rs：移除 D-053 websocket::reject 過渡拒絕（刪 add/websocket.rs），parse_transport 接受 ws。
-- crates/oh-my-moda-cli/src/commands/mcp/add_json.rs：resolve_transport 接受 type: ws，拒絕 websocket/wss 型別；寫入 transport=ws。
-- crates/oh-my-moda-cli/src/commands/mcp/config.rs：parse_transport 接受 ws，拒絕 websocket/wss 型別。
-- crates/oh-my-moda-cli/src/commands/mcp/health.rs：Ws 與 Http|Stdio 走同一條實際連線檢查（刪除 stub 訊息）。
-- crates/oh-my-moda-cli/src/commands/mcp/mod.rs：mcp add --transport 說明改為 stdio|sse|http|ws。
-- crates/oh-my-moda-cli/src/args/tests.rs：新增 -s user 與 --scope user 等價測試（add/add-json/remove/add-from-claude-desktop）。
-- crates/oh-my-moda-cli/src/commands/mcp/add_json/tests.rs、config/tests.rs、health/tests.rs、crates/oh-my-moda-config/src/mcp_transport/tests.rs：對應單元測試。
-- crates/oh-my-moda-mcp/tests/it/d087_ws.rs（新）：本機 ws stub 伺服器整合測試（握手成功、列工具、呼叫工具並核對結果、stub 收到自訂標頭與子協定 mcp、呼叫途中斷線即失敗、非 101、錯誤 Sec-WebSocket-Accept、http:// 網址、initialize 不回覆在 MCP_TIMEOUT 內失敗、錯誤訊息不含標頭金鑰）。
-- crates/oh-my-moda-mcp/tests/it/main.rs：依字母序登記 d087_ws。
-- docs/notes/swe/D-087.md（新）：做法、測試結果、行為變。
+MCP 支援 WebSocket 伺服器。`.mcp.json`、`--mcp-config`、使用者設定與 `ommd mcp add-json` 接受 `"type": "ws"`，會話、工具呼叫與健康檢查都實際連線。
 
-驗收條件：
-- oh-my-moda-config / oh-my-moda-mcp / oh-my-moda-cli cargo check --tests 均 QUICK PASS local。
-- module_lint.py：MODULE-LINT OK，baseline 未調高。
-- GitHub quick_test.py test oh-my-moda-mcp d087（run 52896637760）：5 passed；2 failed（ws_handshake_list_tools_call_tool、ws_call_tool_drop_on_call_fails_immediately；見交接單尾，等 lead 修正檔）。
-- --lib 單元測試（config/mcp_transport/add_json/args/health）尚未跑（lead 指示停下，待修正檔備好後補跑）。
-- 健檢、session 載入、工具呼叫皆可走 ws 傳輸；add-json/.mcp.json 接受 "type":"ws"；D-053 過渡拒絕已移除。
+- 網址只接受 `ws://`、`wss://`；設定的 `headers` 在建立連線時送出。
+- 連線、升級與 `initialize` 合計受 `MCP_TIMEOUT` 限制。
+- 斷線後不自動重連：進行中的呼叫立即失敗並標示結果不明，之後的呼叫回報連線已關閉。
+- `ommd mcp add` 維持拒絕 WebSocket，與 Claude Code 相同（REQ-066 FR-066-04）。
 
-**暫緩合併：** 連線層有缺陷且 2 項測試失敗，lead 正在做修正檔；修正檔套用並重推後由 lead 解除。
+## 位置
+
+- 連線：`oh-my-moda-mcp/src/ws.rs`；升級請求：`oh-my-moda-mcp/src/ws/upgrade.rs`（經由 reqwest，TLS、代理、轉址政策與 HTTP 傳輸相同）。
+- `reader.rs` 的 `handle_frame` 由 stdio 與 WebSocket 共用，stdio 行為不變。
+- 新增相依：`tokio-tungstenite`（只開 `handshake`）、`futures-util`。
+
+## 既有測試的改動
+
+- `d053_` (i)：`add-json` 的 `ws` 由拒絕改為接受。
+- `d207_`：不認得的型別原本以 `ws` 為例，改用 `carrier`。
+
+## 測試
+
+GitHub Actions（quick-test）：
+
+Commit `30f82bfeb`：
+
+- oh-my-moda-mcp `d087_`：11 項通過（run 52901233672）
+- oh-my-moda-cli `d087_`：2 項通過（run 52901462173）
+- oh-my-moda-mcp `d098_`：32 項通過（run 52901779108）
+- oh-my-moda-mcp `--lib`：74 項通過（run 52902013665）
+- oh-my-moda-cli `d053_`：13 項通過（run 52902223916）
+- oh-my-moda-cli `d207_`：8 項通過（run 52902555191）
+- oh-my-moda-config `--lib`：1264 項通過（run 52902889793）
+
+編譯檢查（mcp、agent、cli，含測試）與 `module_lint` 通過。全套測試由本 PR 的 CI 執行。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+
+**已合入：** PR #1068 35c261ceff027d849f6f1f3b97a3305075a777a8（pr_merge.py）

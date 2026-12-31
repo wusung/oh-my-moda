@@ -16,3 +16,5 @@ D-108：未啟用 watchdog 的預設重試模式下，CLAUDE_CODE_OVERLOADED_RET
 - docs/usage.md 新增「模型重試環境變數」一節；docs/notes/swe/D-108.md 記錄做法與測試結果。
 
 測試結果（本機 cargo test -p oh-my-moda-model）：retry::policy::tests 7/7、d108 整合測試通過、model crate 完整 124/124 通過；module_lint MODULE-LINT OK 1577，無新違規、未調高基準。
+
+**已合入：** PR #1071 2b7a5843a2f506dbd6ea742e9d3e32b07fed9c46（pr_merge.py）

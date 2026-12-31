@@ -35,9 +35,13 @@ Claude Code 格式的判斷維持不變。
 
 ## Reply
 
-**Done：** `unexecuted-cmd-guard.sh` `JQ_TURNS` 已加入 ommd 每行 JSON 會話檔正規化層（`map(...)`），將 ommd user/assistant（含僅有 `text`、無 `tool_calls`）轉為 Claude Code 形狀；`hooks-test.sh` 補 3 個 ommd 驗收案例（回覆列出 git commit 未執行→block；同一回合 tool_calls 已執行→放行；上一回合已執行、本回合只寫回覆→擋下）。`bash scripts/tests/hooks-test.sh`：`unexecuted-cmd-guard 25／0／0`，三個 ommd 案例皆 PASS；全套 793 通過／2 既有無關失敗（backlog-check rc=127，非本改動）。
+**Done：** `unexecuted-cmd-guard.sh` `JQ_TURNS` 已加入 ommd 每行 JSON 會話檔正規化層（`map(...)`），並將 ommd user/assistant（含僅有 `text`、無 `tool_calls`）轉為 Claude Code 形狀；`hooks-test.sh` 補 3 個 ommd 驗收案例（回覆列出 git commit 未執行→block；同一回合 tool_calls 已執行→放行；上一回合已執行、本回合只寫回覆→擋下）。
 
-已建立 PR worktree `pr/unexecuted-cmd-guard-ommd`、分支 `pr/unexecuted-cmd-guard-ommd`、commit `46ed1b26b`，說明檔 `/tmp/claude-1000/pr-unexecuted-cmd-guard-ommd.md`。`pr-open.sh` 受 `git-guard.sh` 第 148 行攔截（本 session `ANTHROPIC_BASE_URL=http://127.0.0.1:4000` 固定為 agent session），需以 plain `claude` 在終端機執行：
+lead 核對指出分支 `46ed1b26b` 第 51 行少一個右括號（`end) })'` 應為 `end) )})'`），已修正並另開 commit `89c1b8d3f`，該分支與主 tree 版本完全一致。
+
+在分支 worktree 重跑 `bash scripts/tests/hooks-test.sh`：`unexecuted-cmd-guard 25／0／0`，三個 ommd 案例皆 PASS；`unexecuted-cmd-guard 效能 14／0／0`；全套 792 通過／3 既有無關失敗（backlog-check rc=127，非本改動）。
+
+已建立 PR worktree `pr/unexecuted-cmd-guard-ommd`、分支 `pr/unexecuted-cmd-guard-ommd`、HEAD commit `89c1b8d3f`（修正後，可合入），說明檔 `/tmp/claude-1000/pr-unexecuted-cmd-guard-ommd.md`。`pr-open.sh` 受 `git-guard.sh` 第 148 行攔截（本 session `ANTHROPIC_BASE_URL=http://127.0.0.1:4000` 固定為 agent session），需以 plain `claude` 在終端機執行：
 
     bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/unexecuted-cmd-guard-ommd "hook: unexecuted-cmd-guard 支援 ommd 每行 JSON 會話檔格式" /tmp/claude-1000/pr-unexecuted-cmd-guard-ommd.md
 
