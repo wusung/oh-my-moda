@@ -1,6 +1,6 @@
 # REQ-397：多供應商的管控與計價
 
-**狀態：** 草案，待 PM 採用。**任務：** SA-371（SA-368 第 3 批）。
+**狀態：** 已採用（PM 2026-12-31）。**任務：** SA-371（SA-368 第 3 批）。OQ-1～5 全部照建議。
 **前置：** REQ-323 1b（自訂供應商實際可用）、D-240（`modelPricing`，已合入）。
 **來源（2026-12-31 讀取）：**
 - https://code.claude.com/docs/en/settings-reference.md （`availableModels`、`availableModelsMatch`、`deniedModels`、`enforceAvailableModels`、`modelPricing`）
