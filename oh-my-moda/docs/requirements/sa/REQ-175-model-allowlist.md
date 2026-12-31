@@ -223,3 +223,14 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - 2026-12-23：PM 採用 eaf3e91af，裁決 OQ-8、OQ-9；修訂 FR-175-11、AC-175-11。
 
 > 2026-12-31（sa，SA-425）：新增 FR-175-17、18、AC-175-19、20、OQ-10。實測 CC 2.1.358：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-425/out/cc-2.1.358.txt`。ommd 現況：`crates/oh-my-moda-agent/src/tool/agent/child_model.rs:3` 的順序沒有環境變數這一層。
+
+## CC 2.1.358 實測：managed 模型清單型別錯誤（sa 2027-01-01）
+
+bwrap 內假的 managed 檔，`-p`，`docs/architecture/SA-165/`。型別錯誤一律**不中止啟動**，印「Managed settings contain invalid entries…」。
+
+| 鍵 | 整欄型別錯 | 清單內非字串 |
+|---|---|---|
+| `availableModels` | 字串、數字、布林、物件、**`null`** → 當作空清單，只剩預設模型可用（fail-closed）；`[]` 同 | 忽略該項 |
+| `deniedModels` | 字串、數字、布林、物件、`null` → **整欄忽略，不擋任何模型**（fail-open） | 忽略該項，其餘照擋 |
+
+被限制的模型改用允許的模型並印「Model "x" is restricted by your organization's settings. Using … instead.」，exit 0。`deniedModels:["opus"]` 時預設模型改為 sonnet。目前暫定的中止啟動與 CC 不同，待 pm 裁決。

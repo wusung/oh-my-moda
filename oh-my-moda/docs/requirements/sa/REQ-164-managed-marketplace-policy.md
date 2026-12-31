@@ -156,3 +156,14 @@
 # 里程碑（PM 裁決 SA-164）
 M3（外掛政策面；backlog `SA-164`，M3／Medium／lead；與 REQ-063 同批或其後）。`disableSideloadFlags`（FR-164-16）可獨立先行，不依賴政策比對引擎。派工前置：本裁決修訂合入 main（Lead 排程）；未合入前不得派工實作。
 
+## CC 2.1.358 實測：市集清單型別錯誤（sa 2027-01-01）
+
+bwrap 內假的 managed 檔，`-p`，`docs/architecture/SA-165/`。型別錯誤一律**不中止啟動**，印「Managed settings contain invalid entries…」。
+
+| 鍵 | 整欄型別錯（字串、數字、布林、物件） | `null` | 清單內壞項目 |
+|---|---|---|---|
+| `strictKnownMarketplaces` | **空白名單**：任何市集都不准（fail-closed） | 視為未設 | 忽略該項；全部壞 → 空白名單 |
+| `blockedMarketplaces` | **整欄丟棄**，不擋任何市集（fail-open） | 視為未設 | 忽略該項 |
+| `extraKnownMarketplaces` | 整欄忽略（含 `null`） | 忽略並警告 | 忽略該項 |
+
+判定方式：`plugin marketplace add <本機目錄>` 的成敗。與 FR-164-10「解析失敗整體 fail-closed」及目前暫定的中止啟動不同；是否比 CC 嚴待 pm 裁決。
