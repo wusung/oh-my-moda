@@ -2,9 +2,9 @@
 **PR:** #1061 https://github.com/wusung/oh-my-moda/pull/1061
 **分支：** D-046-swe-20262724
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-046-swe-20262724
-**Head：** 7a7aa34c25ee5f66c22f08c1f99ec48222e31145
+**Head：** 72092391c0b373386a91ae1899830fd57ee26181
 **標題：** 被拒絕的 --session-id 不再標記為最近使用
-**開立：** task_pr.py 2026-12-31 11:07:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 11:08:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-046
