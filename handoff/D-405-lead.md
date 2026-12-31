@@ -58,3 +58,9 @@ C1 先單獨開 PR 止血，由 lead 安排；C2 用同一個 worktree 接著做
 - 放行：請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d405/run.sh > /tmp/lead-fix2/405.out 2>&1`。執行期間不要動 `D-405-swe-20262796` 這個 worktree。
 - **C2 改在新的 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-405-c2-swe-20262796`**（已從 C1 分出），內容照前一節。
 - C2 另注意：`"if": null` 目前被 `Option<Value>` 解析成沒有設定，核准仍有效。條文中非字串（含 null）要略過該 hook 並警告，反序列化要能分辨「沒寫」與「寫了 null」，並加測試。
+
+### Lead 審查 `348b8fcb4`（C2，2027-01-01）：通過
+
+- 比對照條文；命中與「可核准」分開判斷，部分命中的複合命令只執行 hook、不核准，正是需要的安全行為。測試表涵蓋條文每一列，且都有對照。
+- 補一個單元測試案例即可（不必另外送審）：`Read(a.txt)` 對 `/work/project/src/../a.txt` 要命中；`Read(src/**)` 對 `/work/project/src/../a.txt` 不命中。若不通過，表示路徑沒有正規化，停下回報。
+- PR 等 C1 的 PR 合入 main 後再開；屆時 lead 會給放行指令。現在請接 D-413。

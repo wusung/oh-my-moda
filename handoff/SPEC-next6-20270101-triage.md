@@ -922,7 +922,8 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 | `allowManagedPermissionRulesOnly`、`allowManagedHooksOnly`、`allowManagedMcpServersOnly`、`disableSkillShellExecution`、`permissions.block*OutsideWorkingDirectories`、`enforceAvailableModels` | `true`（`"true"` 亦然）；`null`＝未設。後三個鍵 sa 未測，比照鎖定類 |
 | `permissions.disableBypassPermissionsMode` | 視為 `"disable"` |
 | `disableAllHooks` | 忽略該欄 |
-| `deniedModels`、`availableModels`（**sa 未測，草案**） | 字串＝單項清單；其他型別中止。不可視同未設 |
+| `availableModels`（**pm 已裁決**） | 型別錯誤、`null` 或 `[]` → **只剩預設模型**。ommd 現把空清單當未設，需另做「空清單＝限預設」的表示；清單內非字串忽略該項 |
+| `deniedModels`（**pm 已裁決**，REQ-164 FR-164-10、REQ-175） | 字串＝單項清單並警告；數字／布林／物件**中止**；`null`＝未設；清單內非字串忽略該項。市集兩鍵不在本單 |
 | `permissions.deny` 等權限、`sandbox` | **維持現行 fail-closed**（比 CC 嚴；CC 是忽略該欄），pm 確認 |
 
 **現行需改正：** `allowManagedHooksOnly`／`disableAllHooks` 在 `load_settings` 路徑會中止（`settings/hook_policy.rs:172`、`cli/setup/endpoint_trust.rs:51`）→ 改照上表；`allowManagedMcpServersOnly` 非 `true` 靜默當 false（`denied_mcp/allowed.rs:36`）→ true；block 兩鍵非布林被忽略（`block.rs:72`）→ true；模型四鍵視同未設（`settings/policy_layers.rs:49-206`）。
@@ -931,10 +932,10 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 - 錯誤訊息：`ommd: 未啟動：managed 設定 <路徑>：<鍵或行列>`，只寫 stderr，**不含檔案值**（`denied_mcp.rs` 的 `got {value}` 不可沿用）。
 **各模式：** `--version`／`--help`／`update`／`install`／`doctor`（列路徑與鍵，exit 0）可執行；`-p`、互動、`--bg`、respawn、worker、遠端控制啟動、其他子命令（含 `mcp add/remove`）中止；`--safe-mode`、`--bare` 不豁免。
 **Commit：** ① `managed_policy`＋單元測試 ② 閘門、doctor、端對端、舊測試、`usage.md` ③ 讀取端改讀快照。三者同一 PR。
-**測試**（`cli/tests/it/d414_managed_abort.rs`，修前須失敗；斷言模型請求 0、hook 與 MCP 標記 0、輸出無哨兵字串）：截斷 JSON／完整；頂層 `[]`／`{}`；目錄、000、斷連結／正常連結；`allowManagedHooksOnly:"yes"` 使用者 hook 不跑且會話照常／`false` 會跑；`deniedModels:"m1"` 擋 `m1`／`["m2"]` 放行；`disableAllHooks:"true"` hook 照跑／`true` 不跑；壞檔下 `doctor`、`--version` 可執行；`--bg` 不留紀錄。
+**測試**（`cli/tests/it/d414_managed_abort.rs`，修前須失敗；斷言模型請求 0、hook 與 MCP 標記 0、輸出無哨兵字串）：截斷 JSON／完整；頂層 `[]`／`{}`；目錄、000、斷連結／正常連結；`allowManagedHooksOnly:"yes"` 使用者 hook 不跑且會話照常／`false` 會跑；`deniedModels:"m1"` 擋 `m1`／`["m2"]` 放行；`deniedModels:5` 非 0 結束／`null` 照常；`availableModels` 為 `[]`、`null`、字串各一例只剩預設（指定清單外模型被擋）／拿掉該鍵可用；`disableAllHooks:"true"` hook 照跑／`true` 不跑；壞檔下 `doctor`、`--version` 可執行；`--bg` 不留紀錄。
 **既有測試要改：** `d179_broken_settings_mcp.rs:61-196`、`sa359_mcp_http.rs:90-112`（清單靠搜尋，可能不全）。
 **衝突：** D-412 新增的 managed 讀取端，後合者改讀快照；PR #1108 改 `main.rs`；D-409 僅 `tests/it/main.rs`。
-**pm 裁決（預設）：** ① backlog D-414 驗收「`deniedModels` 寫成字串 → 非 0」與更正衝突，需改 ② 0 位元組：CC 視為未設定，預設**中止**（FR-115-13）③ FR-175-01／15、AC-175-13、AC-115-12／15／16 由 sa 修訂 ④ managed `hooks` 壞條目維持現行，另立。
+**pm 裁決（預設）：** ① backlog D-414 驗收改為「`deniedModels` 寫成字串＝擋該模型（不中止）；寫成數字等＝非 0」 ② 0 位元組：CC 視為未設定，預設**中止**（FR-115-13）③ FR-175-01／15、AC-175-13、AC-115-12／15／16 由 sa 修訂 ④ managed `hooks` 壞條目維持現行，另立。
 **要 sa 補：** `deniedModels`／`availableModels`／`availableModelsMatch`／`deniedMcpServers` 型別錯誤與 `null`；哪些子命令仍可執行；熱重載。
 
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）

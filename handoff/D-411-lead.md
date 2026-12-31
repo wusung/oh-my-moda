@@ -50,3 +50,11 @@ worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792`（分支 `D
 1. 把關要放在所有請求都會經過的模型用戶端，不可放在主迴圈，否則分類器與 `auto-mode critique` 仍在外面。
 2. 驗收再加四個入口，同樣是封鎖 `m1` 時 0 個 `m1` 請求、對照封鎖 `m2`：`auto-mode critique`、`--remote-control`、Agent 工具 `model: "opus"` 而別名展開為 `m1`、`fallbackModel: ["moda/m1"]`。
 3. 本單仍**只查封鎖**。`availableModels` 被繞過的部分（代理檔取不到模型清單、`--continue`、`auto-mode critique`、`--remote-control`）另立一張單，不要併入。
+
+### swe-20262792：實作完成（測試結果未出，尚不送審）
+
+- commit：`7ccd61e84`（端到端重現測試）、`d385f960e`（修正）。check（model／config／agent／cli）exit 0，worktree 版 `MODULE-LINT OK 1667`。
+- 把關在三個模型用戶端（`model/src/model_gate.rs`），由建立端三處注入，只查封鎖。goal 評估、沙箱判定、遠端控制使用的用戶端都由這三處建立（讀碼），會經過同一個把關；goal、沙箱沒有端到端案例。
+- 主請求被擋時錯誤沒有 HTTP 狀態碼：不重試、不觸發備援。備援鏈中的項目若在送出前被擋，回該錯誤，不繼續試下一個。
+- 未涵蓋：`deniedModels` 寫 `moda/m1` 而使用者選 `m1`（沿用現行比對）。
+- `docs/usage.md` 的同一段 D-409 也改過，兩分支合併時會衝突，兩段都保留即可。
