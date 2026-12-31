@@ -18,33 +18,21 @@ use serde_json::{json, Value};
 const TOOLS_FIXTURE: &str =
     include_str!("../../oh-my-moda-model/tests/fixtures/sa365/tools.jsonl");
 
-/// SSE 回覆類型。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Turn {
-    /// 完整工具對話（去掉 output_index 為 2 的事件，保留推理、文字與 completed）。
-    Text,
-    /// 只有文字（去掉 output_index 為 0 與 2 的事件）。
-    Plain,
-}
-
-/// SSE stub：依 `turn` 回覆同一種 SSE，並記錄每個 POST 的請求本文。
+/// SSE stub：每個 POST 都回同一種 SSE，並記錄每個 POST 的請求本文。
 /// GET /models 回 `{"data":[{"id":"m1"},{"id":"m2"}]}`。
 struct SseStub {
     port: u16,
-    turn: Turn,
     log: Arc<Mutex<Vec<(String, Value)>>>,
 }
 
 impl SseStub {
-    fn start(turn: Turn) -> Self {
+    fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let turn = turn;
         let log = Arc::new(Mutex::new(Vec::new()));
         let log2 = Arc::clone(&log);
         thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
-                let turn = turn;
                 let log = Arc::clone(&log2);
                 thread::spawn(move || {
                     let Some((first_line, body)) = read_request(&mut stream) else { return };
@@ -60,7 +48,7 @@ impl SseStub {
                             payload
                         );
                     } else {
-                        let sse = build_sse(turn, is_compact);
+                        let sse = build_sse(is_compact);
                         let _ = write!(
                             stream,
                             "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{}",
@@ -71,7 +59,7 @@ impl SseStub {
                 });
             }
         });
-        Self { port, turn, log }
+        Self { port, log }
     }
 
     /// 依收到順序的 POST 請求本文（不含 GET /models）。
@@ -117,10 +105,12 @@ fn acme_responses(sse: &SseStub) -> Value {
     })
 }
 
-/// 從 fixtures 篩選事件並編碼為 SSE。
-/// `compact` 為真時（請求本文含 `<summary>`），把文字事件的內容換成 `<summary>S365</summary>`。
-fn build_sse(turn: Turn, compact: bool) -> String {
+/// 從 fixtures 編碼為 SSE。
+/// `compact` 為真時（請求本文含 `<summary>`），把第一段 `response.output_text.delta`
+/// 換成 `<summary>S365</summary>`，其餘清空；`output_item.done` 的 message content text 同樣換。
+fn build_sse(compact: bool) -> String {
     let mut out = String::new();
+    let mut replaced = false;
     for line in TOOLS_FIXTURE.lines() {
         let line = line.trim();
         if line.is_empty() {
@@ -130,19 +120,14 @@ fn build_sse(turn: Turn, compact: bool) -> String {
             Ok(v) => v,
             Err(_) => continue,
         };
-        let oi = event.get("output_index").and_then(Value::as_i64);
-        let skip = match turn {
-            Turn::Text => oi == Some(2),
-            Turn::Plain => oi == Some(0) || oi == Some(2),
-        };
-        if skip {
-            continue;
-        }
         if compact {
-            if let Some(delta) = event.get_mut("delta") {
-                if let Some(text) = delta.get_mut("text") {
-                    *text = json!("<summary>S365</summary>");
-                }
+            if event["type"] == "response.output_text.delta" {
+                event["delta"] = json!(if replaced { "" } else { "<summary>S365</summary>" });
+                replaced = true;
+            } else if event["type"] == "response.output_item.done"
+                && event["item"]["type"] == "message"
+            {
+                event["item"]["content"][0]["text"] = json!("<summary>S365</summary>");
             }
         }
         let t = event["type"].as_str().unwrap_or("");
@@ -151,7 +136,7 @@ fn build_sse(turn: Turn, compact: bool) -> String {
     out
 }
 
-/// 第一回合：`--model acme/m1 -p "hi"`（Turn::Text），回傳 (env, out)。
+/// 第一回合：`--model acme/m1 -p "hi"`（acme Responses），回傳 (env, out)。
 fn first_round(sse: &SseStub) -> (Env, Out) {
     let env = Env::with_acme(pong, acme_responses(sse));
     let out = env.run(
@@ -164,15 +149,43 @@ fn first_round(sse: &SseStub) -> (Env, Out) {
     (env, out)
 }
 
+/// 接續同一會話再問一次（每個後續回合都要 `-p`、`--continue` 與提示文字）。
+#[track_caller]
+fn next_round(env: &Env, model: &str, prompt: &str) -> Out {
+    let out = env.run(
+        &["-p", "--continue", "--model", model, prompt],
+        &[("MAX_THINKING_TOKENS", Some("2048"))],
+        "",
+    );
+    assert_eq!(out.code, Some(0), "{model}：{}", out.all);
+    out
+}
+
 /// stream-json 輸出中每行的 (type, subtype)。
 fn stream_json_pairs(all: &str) -> Vec<(String, String)> {
     all.lines()
         .filter(|l| !l.trim().is_empty())
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter_map(|v| {
-            let t = v["type"].as_str()?.to_string();
-            let s = v["subtype"].as_str()?.to_string();
-            Some((t, s))
+        .map(|v| {
+            let t = v["type"].as_str().unwrap_or("").to_string();
+            let s = v["subtype"].as_str().unwrap_or("").to_string();
+            (t, s)
+        })
+        .collect()
+}
+
+/// 從請求本文取出 `input` 陣列中各項目的型別（先 `role`，沒有才取 `type`）。
+fn input_kinds(body: &Value) -> Vec<String> {
+    body["input"]
+        .as_array()
+        .unwrap_or(&Vec::new())
+        .iter()
+        .map(|v| {
+            v["role"]
+                .as_str()
+                .or(v["type"].as_str())
+                .unwrap_or("")
+                .to_string()
         })
         .collect()
 }
@@ -181,54 +194,38 @@ fn stream_json_pairs(all: &str) -> Vec<(String, String)> {
 // 對照：換模型／換供應商／壓縮後不含。
 #[test]
 fn sa365_resume_sends_the_reasoning_back() {
-    let sse = SseStub::start(Turn::Text);
+    let sse = SseStub::start();
     let (env, _out) = first_round(&sse);
     // 第二回合：--continue --model acme/m1（原模型，續接同一會話）。
-    let out2 = env.run(
-        &["--continue", "--model", "acme/m1"],
-        &[("MAX_THINKING_TOKENS", Some("2048"))],
-        "",
-    );
-    assert_eq!(out2.code, Some(0), "{}", out2.all);
+    next_round(&env, "acme/m1", "again");
     let posts = sse.posts();
-    assert!(posts.len() >= 2, "應有至少 2 個請求：{}", out2.all);
+    assert!(posts.len() >= 2, "應有至少 2 個請求");
     let second = posts[1].to_string();
     assert!(
         second.contains("ENC-SENTINEL-1"),
         "第二個請求應含舊推理：{second}"
     );
-    let input = posts[1]["input"].as_array().expect("input 應為陣列");
-    let types: Vec<&str> = input.iter().map(|v| v["type"].as_str().unwrap_or("")).collect();
+    let kinds = input_kinds(&posts[1]);
     assert_eq!(
-        types,
-        vec!["user", "reasoning", "message", "user"],
-        "input 順序應為 user、reasoning、message、user：{types:?}"
+        kinds,
+        vec!["user", "reasoning", "assistant", "user"],
+        "input 順序應為 user、reasoning、message、user：{kinds:?}"
     );
 }
 
 // AC-323-34：換到另一個模型後，請求不含舊推理；換回原模型又含。
 #[test]
 fn sa365_another_model_gets_no_reasoning() {
-    let sse = SseStub::start(Turn::Text);
+    let sse = SseStub::start();
     let (env, _out) = first_round(&sse);
     // 第二回合：換到 acme/m2（新會話，不含舊推理）。
-    let out2 = env.run(
-        &["--model", "acme/m2", "-p", "next"],
-        &[("MAX_THINKING_TOKENS", Some("2048"))],
-        "",
-    );
-    assert_eq!(out2.code, Some(0), "{}", out2.all);
+    next_round(&env, "acme/m2", "next");
     let posts = sse.posts();
     let second = posts[1].to_string();
     assert!(!second.contains("ENC-SENTINEL-1"), "換模型不應含舊推理：{second}");
     assert!(second.contains("我先查天氣"), "文字應仍在：{second}");
     // 第三回合：換回 acme/m1（續接，舊推理回來）。
-    let out3 = env.run(
-        &["--continue", "--model", "acme/m1"],
-        &[("MAX_THINKING_TOKENS", Some("2048"))],
-        "",
-    );
-    assert_eq!(out3.code, Some(0), "{}", out3.all);
+    next_round(&env, "acme/m1", "back");
     let third = posts[2].to_string();
     assert!(third.contains("ENC-SENTINEL-1"), "換回原模型應又含推理：{third}");
 }
@@ -236,49 +233,38 @@ fn sa365_another_model_gets_no_reasoning() {
 // AC-323-35：切到 moda 之後，moda 收到的請求不含 provider_items 與 encrypted_content。
 #[test]
 fn sa365_moda_gets_no_provider_items() {
-    let sse = SseStub::start(Turn::Text);
+    let sse = SseStub::start();
     let (env, _out) = first_round(&sse);
-    // 對照：第一個請求（acme）含舊推理。
-    let first = sse.posts()[0].to_string();
-    assert!(first.contains("ENC-SENTINEL-1"), "原模型請求應含推理：{first}");
     // 第二回合：切到 moda/stub。
-    let out2 = env.run(
-        &["--continue", "--model", "moda/stub"],
-        &[],
-        "",
-    );
-    assert_eq!(out2.code, Some(0), "{}", out2.all);
+    next_round(&env, "moda/stub", "bye");
     let moda_posts: Vec<String> = env.moda.posts().iter().map(|b| b.to_string()).collect();
     let joined = moda_posts.join("\n");
     assert_eq!(moda_posts.len(), 1, "moda 應恰收到 1 個請求：{joined}");
     assert!(joined.contains("我先查天氣"), "moda 請求應含文字：{joined}");
     assert!(!joined.contains("ENC-SENTINEL-1"), "moda 請求不應含 ENC-SENTINEL-1：{joined}");
     assert!(!joined.contains("provider_items"), "moda 請求不應含 provider_items：{joined}");
+    // 對照：再回 acme/m1，舊推理回來。
+    next_round(&env, "acme/m1", "again");
+    let posts = sse.posts();
+    let last = posts.last().unwrap().to_string();
+    assert!(last.contains("ENC-SENTINEL-1"), "回 acme/m1 應又含推理：{last}");
 }
 
 // AC-323-34：壓縮之後，舊推理不會被帶回。
 #[test]
 fn sa365_compaction_drops_the_reasoning() {
-    let sse = SseStub::start(Turn::Text);
+    let sse = SseStub::start();
     let (env, _out) = first_round(&sse);
-    // 對照：第一個請求含舊推理。
-    let first = sse.posts()[0].to_string();
-    assert!(first.contains("ENC-SENTINEL-1"), "原模型請求應含推理：{first}");
+    // 壓縮前先問一次，確認舊推理會被帶回。
+    next_round(&env, "acme/m1", "again");
+    let posts = sse.posts();
+    let before = posts.last().unwrap().to_string();
+    assert!(before.contains("ENC-SENTINEL-1"), "壓縮前應含推理：{before}");
     // 第二回合：-p --continue --model acme/m1 "/compact"（請求本文含 <summary>）。
-    let out2 = env.run(
-        &["-p", "--continue", "--model", "acme/m1", "/compact"],
-        &[("MAX_THINKING_TOKENS", Some("2048"))],
-        "",
-    );
-    assert_eq!(out2.code, Some(0), "{}", out2.all);
+    next_round(&env, "acme/m1", "/compact");
     // 第三回合：--continue --model acme/m1。
-    let out3 = env.run(
-        &["--continue", "--model", "acme/m1"],
-        &[("MAX_THINKING_TOKENS", Some("2048"))],
-        "",
-    );
-    assert_eq!(out3.code, Some(0), "{}", out3.all);
-    let last = sse.posts().last().unwrap().to_string();
+    next_round(&env, "acme/m1", "after");
+    let last = posts.last().unwrap().to_string();
     assert!(last.contains("S365"), "最後一個請求應含 S365：{last}");
     assert!(!last.contains("ENC-SENTINEL-1"), "最後一個請求不應含舊推理：{last}");
 }
@@ -286,8 +272,8 @@ fn sa365_compaction_drops_the_reasoning() {
 // AC-323-35：stream-json 的事件類型與順序，和同一段對話用 Chat Completions 時相同。
 #[test]
 fn sa365_stream_json_matches_chat_completions() {
-    // Responses 環境：Turn::Plain（只有文字）。
-    let sse = SseStub::start(Turn::Plain);
+    // Responses 環境（只有文字）。
+    let sse = SseStub::start();
     let env = Env::with_acme(pong, acme_responses(&sse));
     let out = env.run(
         &[
@@ -300,6 +286,10 @@ fn sa365_stream_json_matches_chat_completions() {
     assert_eq!(out.code, Some(0), "{}", out.all);
     let responses_lines = stream_json_pairs(&out.all);
     assert!(!responses_lines.is_empty(), "Responses stream-json 不應為空：{}", out.all);
+    assert!(
+        responses_lines.contains(&("assistant".to_string(), String::new())),
+        "Responses 應含 assistant 訊息：{responses_lines:?}"
+    );
 
     // Chat Completions 環境（相同文字）。
     let cenv = Env::new(pong, json!({}));
@@ -314,6 +304,10 @@ fn sa365_stream_json_matches_chat_completions() {
     assert_eq!(out2.code, Some(0), "{}", out2.all);
     let cc_lines = stream_json_pairs(&out2.all);
     assert!(!cc_lines.is_empty(), "Chat Completions stream-json 不應為空：{}", out2.all);
+    assert!(
+        cc_lines.contains(&("assistant".to_string(), String::new())),
+        "Chat Completions 應含 assistant 訊息：{cc_lines:?}"
+    );
 
     assert_eq!(
         responses_lines, cc_lines,
@@ -324,7 +318,7 @@ fn sa365_stream_json_matches_chat_completions() {
 // AC-323-35：輸出不洩漏 provider_items 與 encrypted_content；會話檔保存 ENC-SENTINEL-1。
 #[test]
 fn sa365_output_hides_provider_items() {
-    let sse = SseStub::start(Turn::Text);
+    let sse = SseStub::start();
     let env = Env::with_acme(pong, acme_responses(&sse));
     let out = env.run(
         &[
@@ -338,7 +332,7 @@ fn sa365_output_hides_provider_items() {
     assert!(out.all.contains("First part"), "輸出應含推理：{}", out.all);
     assert!(!out.all.contains("ENC-SENTINEL-1"), "輸出不應含 ENC-SENTINEL-1：{}", out.all);
     assert!(!out.all.contains("provider_items"), "輸出不應含 provider_items：{}", out.all);
-    let transcript = std::fs::read_to_string(env.sb.transcript()).unwrap_or_default();
+    let transcript = std::fs::read_to_string(env.sb.transcript()).unwrap();
     assert!(
         transcript.contains("ENC-SENTINEL-1"),
         "會話檔應保存 ENC-SENTINEL-1"
@@ -349,7 +343,7 @@ fn sa365_output_hides_provider_items() {
 #[test]
 fn sa365_summary_follows_max_thinking_tokens() {
     // 2048 → summary = "auto"。
-    let sse = SseStub::start(Turn::Text);
+    let sse = SseStub::start();
     let env = Env::with_acme(pong, acme_responses(&sse));
     let out = env.run(
         &["--model", "acme/m1", "-p", "hi"],
@@ -365,7 +359,7 @@ fn sa365_summary_follows_max_thinking_tokens() {
     );
 
     // 0 → summary = null（不送 reasoning）。
-    let sse2 = SseStub::start(Turn::Text);
+    let sse2 = SseStub::start();
     let env2 = Env::with_acme(pong, acme_responses(&sse2));
     let out2 = env2.run(
         &["--model", "acme/m1", "-p", "hi"],
