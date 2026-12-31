@@ -136,12 +136,12 @@ fn messages_file(root: &std::path::Path) -> Option<std::path::PathBuf> {
 
 pub(crate) struct Env {
     home: TempDir,
-    project: TempDir,
+    pub(crate) project: TempDir,
 }
 
 pub(crate) struct Run {
-    out: Output,
-    requests: Vec<Value>,
+    pub(crate) out: Output,
+    pub(crate) requests: Vec<Value>,
 }
 
 impl Env {
@@ -183,7 +183,7 @@ impl Env {
         run
     }
 
-    pub(crate) fn session_text(&self) -> String {
+    fn session_text(&self) -> String {
         let path = messages_file(self.home.path()).expect("session record");
         std::fs::read_to_string(path).unwrap()
     }

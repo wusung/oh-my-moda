@@ -3241,7 +3241,7 @@ ommd install 2.1.352  # 安裝指定版本號
   - 已載入的技能內文，每個最多約 5,000 token，超過時截斷；合計最多約 25,000 token，視窗較小時為視窗的五分之一，放不下的技能不附。技能的內嵌命令不會重新執行。
   - 待辦清單（還有未完成的項目時）與本次會話最新的計畫檔路徑。
   - 仍在執行的背景命令與子代理，並提醒模型不要重複啟動。
-- 尚未包含：`PreCompact`／`SessionStart` hook。自動壓縮見下節 `/autocompact`。
+- 壓縮前可用 hook 檢查或擋下，見「壓縮前的檢查：`PreCompact`」。尚未包含：`SessionStart` hook。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -3530,6 +3530,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 
 | 事件 | 觸發時機 |
 |---|---|
+| `PreCompact` | 壓縮對話之前，可擋下壓縮或加入摘要指示（v0.12.0 起，尚未出版） |
 | `PreToolUse` | 執行工具之前，可擋下工具 |
 | `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
@@ -3619,6 +3620,31 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 - `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
 
 （對應 SA-346）
+
+### 壓縮前的檢查：`PreCompact`（v0.12.0 起，尚未出版）
+
+壓縮對話之前執行，手動 `/compact` 與自動壓縮都適用，包括子代理自己的壓縮。沒有對話可壓縮時不執行。`matcher` 比對觸發方式：`manual`（`/compact`）或 `auto`（達到門檻，或請求太長而重送）。
+
+```json
+{"hooks": {"PreCompact": [{"matcher": "auto", "hooks": [
+  {"type": "command", "command": "./before-compact.sh"}
+]}]}}
+```
+
+hook 從 stdin 收到 `trigger` 與 `custom_instructions`（`/compact` 後面的文字，沒有時是 `null`），以及 `session_id`、`transcript_path`、`cwd`、`permission_mode`；子代理另有 `agent_id`、`agent_type`。
+
+| 寫法 | 結果 |
+|---|---|
+| `"decision": "block"`，或 exit 2（理由取 stderr） | 不壓縮，顯示理由 |
+| stdout 印出純文字 | 加入摘要的指示，排在 `/compact` 的指示之後；每個 hook 最多 10,000 個字元 |
+| 失敗或逾時 | 顯示原因，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
+
+- stdout 是 JSON 物件時，只看 `decision` 與 `reason`；`additionalContext`、`continue`、`systemMessage` 沒有作用。
+- 擋下 `/compact`：不送請求，對話不變。
+- 擋下自動壓縮：以完整的對話照常送出，下次達到門檻時再執行一次 hook。
+- 請求太長時擋下壓縮：該回合失敗，顯示 `Prompt is too long`；`-p` 的結束碼是 1。
+
+（對應 SA-347）
 
 ### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
 
@@ -3871,6 +3897,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `PostToolUse`、`PostToolUseFailure` | 600 秒 | 不影響對話，互動模式顯示逾時；設 `"onFailure": "block"` 時把逾時說明送給模型 |
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `SubagentStop` | 600 秒 | 印警告，允許結束 |
+| `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
