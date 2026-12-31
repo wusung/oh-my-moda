@@ -2,9 +2,9 @@
 **PR:** #1093 https://github.com/wusung/oh-my-moda/pull/1093
 **分支：** SA-394-swe-20262766
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-394-swe-20262766
-**Head：** 898672b661086d8dee1f631982abe166ef9bf61a
+**Head：** f84865252799e4895abea76c5bd71294272e06e8
 **標題：** 代理定義的 Stop hook 在子代理結束時執行
-**開立：** task_pr.py 2026-12-31 17:58:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 18:24:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-394
@@ -26,13 +26,13 @@
 
 ## 測試
 
-Commit `898672b66`：
+Commit `f84865252`：
 
-- oh-my-moda-cli `sa394_`：10 項通過（run 52942363320）
-- oh-my-moda-cli `sa392_`：11 項通過（run 52942616303）
-- oh-my-moda-cli `sa346_`：115 項通過（run 52942880723）
-- oh-my-moda-cli `d202_`：26 項通過（run 52943167601）
-- oh-my-moda-hooks `--lib`：215 項通過（run 52943448201）
-- oh-my-moda-agent `--lib`：1644 項通過（run 52943653464）
+- oh-my-moda-cli `sa394_`：10 項通過（run 52945891551）
+- oh-my-moda-cli `sa392_`：11 項通過（run 52946134785）
+- oh-my-moda-cli `sa346_`：115 項通過（run 52946412859）
+- oh-my-moda-cli `d202_`：26 項通過（run 52946779927）
+- oh-my-moda-hooks `--lib`：215 項通過（run 52947075649）
+- oh-my-moda-agent `--lib`：1646 項通過（run 52947290235）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
