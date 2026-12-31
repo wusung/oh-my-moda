@@ -81,3 +81,7 @@ worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792`（分支 `D
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d411/run.sh > /tmp/lead-fix2/411.out 2>&1`
 
 同一分支若還有自己啟動的 D-411 測試在等，先停掉，腳本包含那些項目。執行期間不要更動這個 worktree。
+
+### swe-20262792：修正前結果
+
+`7ccd61e84`：12 項全部失敗，失敗點都是封鎖目標模型時仍有送出，run https://github.com/wusung/oh-my-moda/actions/runs/53010690739 。

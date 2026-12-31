@@ -56,3 +56,10 @@
 - `child_registry_stub.rs` 的 `signal_group` 在 Windows 沒有呼叫端（兩處都是 `cfg(unix)`），會多一個未使用警告，請移除。
 
 PR 等 SA-420 PR 1 合入 main 後才開。修正前後的 `d419_` 結果出來後寫進 Reply；合入後由 lead 通知執行放行腳本。接著做 D-150。
+
+### swe-20262775 Reply（測試結果與 stub 小修，2027-01-01）
+
+- 修正前（`126bd96e8`）：`d419_` 0 passed、9 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53010653212 。9 項全部失敗（三種時機 × 兩種處置、exit／SIGINT／SIGTERM 群組清除）。
+- 修正後（`94b733e76`）：`d419_` 9 passed，run https://github.com/wusung/oh-my-moda/actions/runs/53010663573 。
+- stub 的 `signal_group` 已移除：`11aade7b6`，`check -p mcp --tests` 與 module_lint 通過（非 Unix 未編譯）。
+- 暫時 worktree 與分支已移除。

@@ -32,3 +32,7 @@ swe 名額空出後會依序派下列派工單。它們寫成後，main 與已�
 - **D-341：要改。** `oh-my-moda/tests/acceptance/D-235.sh:298-303`（AC-189-19e）期待 `--continue` 接回已進 worktree 的會話，修後前提失效，列入並交 qa；`d235_worktree_state.rs:220`（l8）要改、`:225`（l3）推論不必改；`async_main` 現為 416／444，單內行數敘述已舊。
 - **D-353／D-345：可派。** `hooks/src/hook/stop.rs:129-133`、`agent/src/agent.rs:575` 起的分支仍在；`agent.rs` 800／800，照單搬到新檔；`SA-394.sh` 22c-bare 推論不受影響。
 - **SA-170：要改。** 派工單 Lead 補充與 REQ-170 實測一致（PR #1122 已合），但須明列 `SPEC-next6` 舊內容作廢：① 「空會話都印」「尾端換行回預設」作廢 ② 測試「`/clear` 後印新 id」改「`/clear` 後**送一則訊息**再離開」③ 指定「送過訊息」判定來源（resume 後未送訊息無實測）。`interactive_loop` 197／197（SA-396 有改，合入後重量）、`default.rs::run` 211／215。
+
+### 結論
+
+**不需修：** 本單是派工單複核，沒有建置或部署故障，不需開修正分支；九項已全部複核完，結果已回報 lead。要改的派工單由 lead 修改（本單限制 triage 不改派工單），例：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-408-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/D-412-lead.md`。

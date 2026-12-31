@@ -60,3 +60,7 @@
 - `permissions_settings.rs` 的 `remote` 少了 `#[serde(skip)]`：目前會成為設定檔可寫的鍵，型別寫錯時可能讓整個 `permissions` 區段（含 deny 規則）解析失敗。請比照 `headless` 加上。
 - 補一個斷言：`only_ask` 執行後 `permissions.remote` 為真（放在 `host_tools` 既有的單元測試）。
 - 放行腳本還在等 GitHub 額度（約 01:42 恢復），請在那之前 commit；不需要停掉腳本，它啟動時才讀取 HEAD。若已啟動，停掉自己啟動的那支再重跑。
+
+### swe-20262775 Reply（修正前輸出，2027-01-01）
+
+`0a18587e4`（只有測試）的 `d406_`：0 passed、5 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53010737676 。失敗項：`print_refuses_under_bypass`、`print_refuses_despite_an_allow_rule`、`print_refuses_only_the_deferred_call_of_a_batch`、`print_refuses_inside_a_subagent`、`interactive_ignores_defer_with_a_warning`。管線輸入的測試是之後才加的，不在這次內。修正後的結果由放行腳本提供。
