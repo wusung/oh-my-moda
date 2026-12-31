@@ -218,5 +218,5 @@ Permission relay 線上格式：
 - meta 的 `source` 鍵**任何大小寫**都丟棄（比 CC 嚴，防冒充來源）。
 - 回合後投遞也附不可信警語（比 CC 嚴，防注入）。
 - 其餘照 CC：非字串 meta／content 整則丟棄（debug log）；capability 非物件視為連線失敗；`-p`／stream-json 不投遞；事件觸發 `UserPromptSubmit` hook；跳脫規則含全形與零寬變形，`</channel-x>` 不動。
-- 工具執行中插入的訊息角色：照 CC 用 `system`；端點不支援時的做法由 lead 定。
+- **安全偏離（lead 提出，PM 核准）：** 工具執行中到達的訊息不照 CC 在回合中以 `system` 角色插入，一律回合後送出（`user` 角色，附不可信警語）。理由：外部伺服器的內容不應取得 `system` 角色。
 
