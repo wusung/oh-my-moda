@@ -1,0 +1,26 @@
+## project custom 寫 .md [(False, '"File created successfully at: /tmp/c/k/a.md (file state is current in your context — no need to Read it back)"')] 檔存在 True
+## project custom 寫 .sh [(True, '"Claude requested permissions to write to /tmp/c/k/a.sh, but you haven\'t granted it yet."')] 檔存在 False
+## project custom 寫 .json [(True, '"Claude requested permissions to write to /tmp/c/k/a.json, but you haven\'t granted it yet."')] 檔存在 False
+## project dir=~/ 寫 ~/notes.md [(True, '"Claude requested permissions to write to /tmp/c/h/notes.md, but you haven\'t granted it yet."')] 檔存在 False
+## project dir=~/.claude 寫 CLAUDE.md [(False, '"File created successfully at: /tmp/c/h/.claude/CLAUDE.md (file state is current in your context — no need to Read it ba')] 檔存在 True
+## project dir=~/.claude 寫 commands/x.md [(True, '"Claude requested permissions to edit /tmp/c/h/.claude/commands/x.md which is a sensitive file."')] 檔存在 False
+## project dir=~/.claude 寫 skills/s/SKILL.md [(True, '"Claude requested permissions to edit /tmp/c/h/.claude/skills/s/SKILL.md which is a sensitive file."')] 檔存在 False
+## project dir=cwd 寫 CLAUDE.md [(False, '"File created successfully at: /tmp/c/w/CLAUDE.md (file state is current in your context — no need to Read it back)"')] 檔存在 True
+## project dir=cwd 寫 .claude/commands/y.md [(True, '"Claude requested permissions to write to /tmp/c/w/.claude/commands/y.md, but you haven\'t granted it yet."')] 檔存在 False
+## project custom 內 .git/x.md [(True, '"Claude requested permissions to edit /tmp/c/k/.git/x.md which is a sensitive file."')] 檔存在 False
+## user custom 寫 .md [(False, '"File created successfully at: /tmp/c/k/a.md (file state is current in your context — no need to Read it back)"')] 檔存在 True
+## user custom 寫 .sh [(True, '"Claude requested permissions to write to /tmp/c/k/a.sh, but you haven\'t granted it yet."')] 檔存在 False
+## user custom 寫 .json [(True, '"Claude requested permissions to write to /tmp/c/k/a.json, but you haven\'t granted it yet."')] 檔存在 False
+## user dir=~/ 寫 ~/notes.md [(True, '"Claude requested permissions to write to /tmp/c/h/notes.md, but you haven\'t granted it yet."')] 檔存在 False
+## user dir=~/.claude 寫 CLAUDE.md [(False, '"File created successfully at: /tmp/c/h/.claude/CLAUDE.md (file state is current in your context — no need to Read it ba')] 檔存在 True
+## user dir=~/.claude 寫 commands/x.md [(True, '"Claude requested permissions to edit /tmp/c/h/.claude/commands/x.md which is a sensitive file."')] 檔存在 False
+## user dir=~/.claude 寫 skills/s/SKILL.md [(True, '"Claude requested permissions to edit /tmp/c/h/.claude/skills/s/SKILL.md which is a sensitive file."')] 檔存在 False
+## user dir=cwd 寫 CLAUDE.md [(False, '"File created successfully at: /tmp/c/w/CLAUDE.md (file state is current in your context — no need to Read it back)"')] 檔存在 True
+## user dir=cwd 寫 .claude/commands/y.md [(True, '"Claude requested permissions to write to /tmp/c/w/.claude/commands/y.md, but you haven\'t granted it yet."')] 檔存在 False
+## user custom 內 .git/x.md [(True, '"Claude requested permissions to edit /tmp/c/k/.git/x.md which is a sensitive file."')] 檔存在 False
+## 預設目錄 .md [(False, '"File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/ok.md (file state is current in your context — ')] 檔存在 True
+Traceback (most recent call last):
+  File "/tmp/probe.py", line 48, in <module>
+    run(W,calls=[('Write',{'file_path':M+'/MEMORY.md','content':'- x\n'*250})]); print('## 超限文字',json.dumps([c['text'] for x in R[-1] if x['role']=='system' for c in x['content'] if 'memory index' in c.get('text','')],ensure_ascii=False))
+                                                                                                                                                                                                            ^^^^^
+AttributeError: 'str' object has no attribute 'get'

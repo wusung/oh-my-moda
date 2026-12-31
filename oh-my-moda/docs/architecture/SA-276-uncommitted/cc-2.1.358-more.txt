@@ -1,0 +1,41 @@
+## --comment 無 target｜rc=0｜模型請求 2｜stdout='ANSWER\n'｜stderr=''
+   提示長度 16861
+      Unless a review target is named above, run `git diff origin/HEAD...HEAD` by
+      uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+      ## Posting to GitHub (--comment)
+      The `--comment` flag was passed. After producing the findings list, if the
+      review target is a GitHub PR, post each finding as an inline PR comment via
+      to the terminal and note that `--comment` was ignored.
+      - code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|
+## --comment 帶 PR｜rc=0｜模型請求 2｜stdout='ANSWER\n'｜stderr=''
+   提示長度 18147
+      Review target: `12`
+      Unless a review target is named above, run `git diff origin/HEAD...HEAD` by
+      uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+      ## Posting to GitHub (--comment)
+      The `--comment` flag was passed. After producing the findings list, if the
+      review target is a GitHub PR, post each finding as an inline PR comment via
+      to the terminal and note that `--comment` was ignored.
+      - code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|
+## 路徑 target｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示長度 17935
+      Review target: `a.py`
+      Unless a review target is named above, run `git diff origin/HEAD...HEAD` by
+      uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+      Where the review target has no diff, there is no change for a bug to predate: grade its bugs `important` or `nit`.
+      - code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|
+## detached HEAD 有修改｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示長度 15820
+      Unless a review target is named above, run `git diff origin/HEAD...HEAD` by
+      uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+      - code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|
+## 無任何 commit｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示長度 15808
+      Unless a review target is named above, run `git diff origin/HEAD...HEAD` by
+      uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+      - code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|
+## 預設分支叫 trunk、無 remote、有修改｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示長度 15821
+      Unless a review target is named above, run `git diff origin/HEAD...HEAD` by
+      uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+      - code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|

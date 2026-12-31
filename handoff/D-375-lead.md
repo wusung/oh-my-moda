@@ -177,3 +177,50 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 - 命令沒有啟動時，失敗訊息帶 stub 收到的 `t1` tool_result。
 - check exit 0；worktree 版 `module_lint.py`：`MODULE-LINT OK 1665`。
 - 前一輪放行腳本是我停掉的（改檔前），以新 commit 重跑。
+
+### Lead 裁決（2027-01-01）：`d375_` 剩 1 項失敗，是測試用錯範圍
+
+- run 53014422878：4 passed、1 failed。`user_mcp_config_stays_read_only_after_mcp_add` 在 `d375_in_place.rs:175` 失敗。
+- 原因：`mcp add --scope user` 寫 `~/.claude.json`（`commands/mcp/config.rs` 約 112～121 行），測試檢查的 `~/.ommd.json` 是 **local** 範圍的檔案。上一輪命令沒有啟動，所以現在才走到這裡。
+- 改法：該測試的 `--scope user` 改為 `--scope local`，測試名稱改為 `local_mcp_config_stays_read_only_after_mcp_add`。斷言全部保留。
+- 不要改成檢查 `~/.claude.json`：沙箱目前沒有保護它，這是另一個缺口，另開單處理，不在本單修。
+- check 與 module_lint 通過後另加 commit，直接以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d375`，不必再等審查。
+
+### swe-20262792：已改並重跑（`a6bdd62d1`）
+
+改用 `--scope local`，測試改名 `local_mcp_config_stays_read_only_after_mcp_add`，斷言未動。check（cli）exit 0、`MODULE-LINT OK 1669`。`restart.sh d375` 已在背景執行。`~/.claude.json` 缺口由 D-429 處理。
+
+### Lead（2027-01-01）：開 PR 前退回，原地覆寫與沙箱佔位的鎖衝突
+
+triage 讀碼提出、lead 核對成立：沙箱佔位檔在命令執行期間持有 `flock` 共享鎖（`sandbox/placeholder.rs` 的 `create`、`join`），`file_update/in_place.rs` 的 `overwrite` 要取排他鎖。命令執行中，若 `.claude/` 存在但沒有 `settings.local.json`，使用者選「不再詢問」時會等到逾時後失敗；改用 D-375 之前的改名寫入則會成功。這是退步，修好前不開 PR（放行腳本已由 lead 停止）。
+
+**修法（lead 定）：把「寫入者互斥」與「佔位持有」分成兩種鎖。**
+
+1. `overwrite` 開檔後先取 `flock` **共享**鎖（有逾時）：與佔位持有者並存，同時讓 `Placeholder::release` 的排他鎖取不到，不會在寫入途中刪檔。
+2. 取得後重新核對路徑仍指向同一個 inode；已被刪除或換掉就關檔重來，仍受同一個逾時限制，不存在則回 `false`。
+3. 寫入者之間以 Linux 的 OFD 記錄鎖（`fcntl` `F_OFD_SETLK`，整個檔案的寫入鎖，有逾時）互斥。它與 `flock` 互不影響，且隨檔案描述子釋放。其他平台沒有佔位，維持現行的排他鎖。檔案系統不支援時的行為維持現狀。
+4. 核對所有對同一檔案用 `flock`／`try_lock` 的其他位置（`file_update.rs` 的鎖檔、`auth/store.rs`、外掛狀態），不得有一方用舊鎖、一方用新鎖而失去互斥，列在 Reply。
+
+**測試（前綴 `d375_`；先取得修正前失敗結果）：**
+- 單元：佔位持有中，`overwrite` 在 1 秒內成功，內容正確、inode 不變；佔位釋放後檔案與內容仍在。對照：沒有寫入時佔位被刪除。
+- 單元：另一個寫入者持有寫入鎖時，`overwrite` 等待，逾時回 `TimedOut`；多個執行緒同時寫入，結果是其中一份完整內容。
+- 單元：取得共享鎖前檔案被刪除 → 回 `false`，不寫到已刪除的檔。
+- 端到端（真 `bwrap`）：命令執行中儲存權限規則到原本不存在的 `settings.local.json` → 成功，且該命令仍不能寫入該檔。
+
+完成後送審，優先於 D-438。D-439 第 1 段在它之後，見 `/home/ubuntu/Workspace/oh-my-moda/handoff/SANDBOX-rename-part1-lead.md`。
+
+### Lead 補充（2027-01-01）：與合併順序文件 A.2 的修法不同時，以本單為準
+
+architect 獨立得出同樣結論，並用拋棄式檔案確認共享鎖會擋住排他鎖。它建議「內容是佔位時不持鎖直接寫」；本單改用「共享鎖加寫入者之間的記錄鎖」，因為不持鎖時，兩個 ommd 同時寫同一個佔位檔會交錯，釋放佔位的一方也可能在寫入途中刪檔。
+
+A.2 指出的兩點要納入：
+- 既有測試 `a_new_settings_local_stays_read_only` 沒有先建立 `.claude`，佔位的是目錄，抓不到這個問題。端到端測試必須先建立 `.claude`。
+- D-433 合入後再加一例：命令執行中執行 `auth login`，憑證寫入成功且命令讀不到。先記在筆記，由後合入者補。
+
+### Lead 審查 31d4b9638、e9459c4ea（2027-01-01）：通過，放行
+
+- 共享鎖擋住佔位釋放、記錄鎖讓寫入者互斥、取得後核對 inode，三者都正確；逾時共用同一個期限。
+- 第 4 點由 lead 查過：同一個檔的寫入者都經 `in_place::overwrite`；其他排他 `flock` 的對象是上層目錄（`file_update.rs`）、行內設定暫存檔與 rm-guard，不是同一個檔，互斥沒有破口。
+- `file_update::lock` 對上層目錄取鎖會被目錄佔位擋到逾時：既有問題，請在 D-439 第 1 段一併處理或說明為何不影響。
+
+先停掉這個 worktree 裡你自己的測試，再以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d375`。接著做 `/home/ubuntu/Workspace/oh-my-moda/handoff/SANDBOX-rename-part1-lead.md`（D-439 第 1 段，High），之後才是 D-438。

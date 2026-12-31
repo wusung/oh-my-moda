@@ -1,0 +1,2 @@
+   輸入列 ['❯\xa0/echo [Pasted text #1 +9 lines]']
+## 斜線命令參數 reqs 1 ['"<command-message>echo</command-message>\\n<command-name>/echo</command-name>\\n<command-args>L0\\nL1\\nL2\\nL3\\nL4\\nL5\\nL6\\nL7\\nL8\\nL9</command-args>\\n"', '"ARGS=[L0\\nL1\\nL2\\nL3\\nL4\\nL5\\nL6\\nL7\\nL8\\nL9]\\n"']
