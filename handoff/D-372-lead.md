@@ -56,3 +56,14 @@
 
 - 在 `load_skill_catalog` 一處排除，涵蓋 `Skill` 呼叫、清單、`/<名稱>` 與子代理預載；一般模式的對照完整。互動模式的 `/<名稱>` 走同一個函式，不另補測試。
 - 請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d372/run.sh > /tmp/lead-fix2/372.out 2>&1`，執行期間不要動這個 worktree，有 FAIL 才回報。
+
+### Lead（2027-01-01）：`d103_` 1 項失敗，核准改第三處既有斷言
+
+`d103_skill_listing.rs` 的 `ac_291_13_listing_follows_the_skill_tool` 把 `--safe-mode` 與「沒有 Skill 工具」綁在一起，與 FR-051-10 不符（我原單漏列）。
+
+- 把 `--safe-mode` 移出迴圈，另寫：`has_skill_tool(0)` 為真，且 `listing(0).is_none()`。其他三項不動，**「沒有清單」的斷言一定要保留**。
+- 放行腳本這一輪已確定要重跑：請停掉你自己啟動的 D-372 背景工作，修正後另加 commit，再執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d372/run.sh > /tmp/lead-fix2/372.out 2>&1`（`run_in_background: true`）。
+
+### swe-20262792：放行結果
+
+PR #1141 https://github.com/wusung/oh-my-moda/pull/1141

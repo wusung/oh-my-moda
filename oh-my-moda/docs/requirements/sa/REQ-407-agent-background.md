@@ -86,7 +86,7 @@ Do NOT Read or tail this file via the shell tool — it is the full subagent JSO
 - FR-407-13（詢問時機與通知 hook）：背景子代理的權限詢問在發生時立即顯示，即使主回合的工具仍在執行；回答不影響主工具。通知回合執行 `UserPromptSubmit`（REQ-406 FR-406-12）。
 - FR-407-14（詢問中的按鍵；CC 2.1.358 實測）：背景子代理的詢問顯示時，`Esc`、選 `No` 只拒絕該次呼叫（子代理收到 `The user declined it` 並繼續；主回合正在執行的工具不中斷）；**單按一次 `Ctrl+C` 無任何效果**（詢問仍在、不拒絕、不中斷主回合、不退出）；連按兩次（間隔 0.3 秒）等同拒絕，程式不退出。
 - FR-407-15（多個詢問的順序）：依提出先後顯示，不分主對話或背景子代理；後到者排隊、不搶走顯示中的詢問，有兩個以上時標 `1 of 2`。
-- FR-407-16（詢問中切換模式）：選項 `Yes, and switch to auto mode` 核准該次呼叫並把**整個會話（含主對話）**切為 auto；選一般 `Yes` 不改模式。詢問中 `Shift+Tab` 不切模式（第 1 項改為 `Yes, and tell Claude what to do next`）。
+- FR-407-16（詢問中切換模式）：選項 `Yes, and switch to auto mode` 核准該次呼叫並把**整個會話（含主對話）**切為 auto；選一般 `Yes` 不改模式。詢問中 `Shift+Tab` 不切模式（第 1 項改為 `Yes, and tell Claude what to do next`）。主對話的 Bash 詢問相同（SA-441 實測，CC 2.1.358）：游標在第 1 項時 `Shift+Tab` 與 `Tab` 等效，輸入文字後按 `Enter` → 命令執行，文字在 tool_result 之後以使用者訊息送出；游標在第 2 項時 `Shift+Tab` 無作用。檔案編輯詢問不同：`Shift+Tab` 直接選「切換 accept edits」。
   - **PM 裁決（2027-01-01）：** 照 CC 立即顯示，取代 SA-420 合併設計第 8 節第 5 項的預設（工具結束後）；PR 5 的逐檔設計依此寫。
 
 # 驗收條件
@@ -140,3 +140,4 @@ stub 子代理延遲 8 秒。
 - 2027-01-01：FR-407-09 依實測更正（`--max-turns` 不會結束等待）（sa）。
 - 2027-01-01：實測詢問時機與通知 hook，新增 FR-407-13、AC-407-11（sa）。
 - 2027-01-01：實測詢問中 `Ctrl+C`／`Esc`、多詢問順序、切 auto（`docs/architecture/SA-420/probes-pr5b/`），新增 FR-407-14～16、AC-407-12～14（sa）。未測：主回合執行工具中連按兩次 `Ctrl+C`。
+- 2027-01-01：SA-441 主對話詢問的 `Shift+Tab`（`docs/architecture/SA-441/`）（sa）。

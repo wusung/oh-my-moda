@@ -58,3 +58,25 @@ Claude Code 2.1.319（2026-11-06）changelog，Added 節，逐字原文：
 
 # 建議里程碑
 M2 — 依賴 MCP 客戶端成熟度（REQ-005）；建議在 MCP task 的 spec 細節確認後再排程實作。
+
+# CC 2.1.358 實測（SA-139；sa 2027-01-01，`docs/architecture/SA-139/`）
+
+stdio fixture、協定 2026-07-28、bwrap 斷網。
+
+**何時宣告** `extensions["io.modelcontextprotocol/tasks"]`（每個請求的 `_meta`）：互動 TUI；`-p --input-format stream-json` 且 `CLAUDE_AUTO_BACKGROUND_TASKS=1`。一般 `-p`（含該變數）與 `CLAUDE_CODE_DISABLE_MCP_TASKS=1` 不宣告。未宣告時伺服器仍回 `resultType:"task"` → 工具錯誤「Unsupported result type 'task' for tools/call」，不輪詢。
+
+| 情境 | 結果 |
+|---|---|
+| 收到 task | 立即回模型：「MCP tool "srv/job" started server-side task TASK1. It was moved to the background as task <id> and keeps running on the server; you'll receive a notification with the result when it completes, and you can keep working in the meantime. To stop it, use TaskStop with task_id "<id>"; the result arrives as a task notification.」 |
+| 輪詢 | `tasks/get`，依 `pollIntervalMs`；頁尾「1 MCP task」 |
+| 完成／失敗／取消 | task-notification，`status` `completed`／`failed`／`cancelled`；`result` 分別為工具文字、「Task failed: <message>」、「Task cancelled: Task was cancelled by the server」 |
+| `/tasks` | 顯示 Status（含 `statusMessage`）、Runtime、checks every、Task、Server task；`x` 停止 → 送 `tasks/cancel` |
+| `input_required` | 開 elicitation 對話框（「esc to answer later」）；接受 → `tasks/update` `{"k1":{"action":"accept","content":{}}}`，繼續輪詢 |
+| `DISABLE_MCP_TASK_BACKGROUND=1` | 前景等待（顯示 statusMessage），`Esc` → `tasks/cancel`、顯示 Interrupted |
+| 執行中 `/exit` | 確認框「Background work is running」：Exit and stop tasks／Move to background and exit／Stay |
+| stream-json | `system` 事件 `task_started`（`task_type:"mcp_task"`）、`task_progress`、`task_updated`、`task_notification`、`background_tasks_changed` |
+| 輪詢中 stdio 伺服器結束 | 15 秒內無通知，仍顯示 1 MCP task（之後行為未測） |
+
+- 與條文不一致時以本表為準；REQ 漏列 `CLAUDE_CODE_DISABLE_MCP_TASKS`，本節補上。
+- 未測：HTTP 傳輸、`-p` 等待背景 task 的上限、resume 後接續輪詢、子代理呼叫、`Exit and stop tasks` 是否送 `tasks/cancel`。
+

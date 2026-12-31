@@ -22,7 +22,7 @@
 
 - 開工前確認規格列的函式仍在原位；A1 是三種協定的共用改動，單獨送審。
 - 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
-- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-model -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-363:` 開頭。
+- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-model -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-363:` 開頭。
 - 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>`，項數要大於 0。一律用隔離 HOME、假金鑰與本機假伺服器。
 - 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/SA-363.md`。
 - 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
@@ -33,3 +33,7 @@
 ### Lead（2027-01-01）：暫緩派出
 
 端點實測（`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-363/README.md`）：目前沒有任何模型確認能看圖，做完也無法驗收。改排在補派清單最後；有可用的模型後再派。另外，剝除圖片重送的條件不能只看 400、413：實測端點不支援時回 500、503。改為「帶圖的請求失敗，且去掉圖片後成功」才停用本會話的圖片；重送最多一次，401、402、403、429 不重送。
+
+### Lead 裁決（2027-01-01）：啟動外部轉檔程式時清除憑證
+
+`Read` 直接啟動 `pdftoppm` 時，環境要清掉憑證類變數，沿用專案既有的子程序環境處理，不把 API 金鑰交給處理外部檔案的程式。比 CC 嚴格；理由是該程式只需要檔案與 `PATH`，拿到金鑰沒有用途。測試：假金鑰不出現在 stub 轉檔程式收到的環境中，對照為 `PATH` 仍在。本單維持暫緩（沒有可用的看圖模型）。

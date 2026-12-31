@@ -19,6 +19,7 @@ class Quick(unittest.TestCase):
         self.branch, self.dirty, self.concl, self.remote = "SA-1-swe-1", "", "success", SHA
         self.log = "quick\t執行\t2026-12-28T10:00:00.0Z test result: ok. 3 passed; 0 failed"
         self.calls, self.pushok, self.local = [], "PUSH OK x", (75, "", "")   # 預設本機名額已滿
+        self.limits = []   # 依序回給 gh api -i 的限流標頭
 
     def fake(self, cmd, **kw):
         self.calls.append((cmd, kw))
@@ -37,10 +38,13 @@ class Quick(unittest.TestCase):
             return 0, f"{self.remote}\trefs/heads/pr/quick-sa-1-swe-1\n", ""
         if "push-remote.sh" in s:
             return (0 if self.pushok.startswith("PUSH OK") else 1), self.pushok, ""
-        if "run list" in s:
+        if cmd[:3] == ["gh", "api", "-i"]:
+            if self.limits:
+                return 1, f"HTTP/2.0 403 Forbidden\r\n{self.limits.pop(0)}\r\n\r\n" + '{"message":"API rate limit exceeded"}', ""
             n = next(x for c, _ in self.calls for x in c if x.startswith("nonce="))[6:]
-            return 0, json.dumps([{"databaseId": 1, "displayTitle": "quick-test other", "status": "completed", "conclusion": "failure", "url": "u0"},
-                                  {"databaseId": 7, "displayTitle": f"quick-test {n}", "status": "completed", "conclusion": self.concl, "url": "u7"}]), ""
+            run = {"id": 7, "display_title": f"quick-test {n}", "status": "completed", "conclusion": self.concl, "html_url": "u7"}
+            body = run if cmd[3].endswith("/runs/7") else {"workflow_runs": [{**run, "id": 1, "display_title": "quick-test other"}, run]}
+            return 0, "HTTP/2.0 200 OK\r\n\r\n" + json.dumps(body), ""
         if "run view" in s:
             return 0, self.log, ""
         return 0, "", ""
@@ -114,6 +118,17 @@ class Quick(unittest.TestCase):
         rc, line = self.go("test", "oh-my-moda-agent", "typo_")
         self.assertEqual(rc, 1)
         self.assertIn("沒有執行到任何測試", line)
+
+    def test_rate_limit_waits_then_passes(self):
+        self.limits = ["x-ratelimit-remaining: 0\r\nx-ratelimit-reset: 0"]
+        self.assertEqual(self.go("check", "oh-my-moda-agent"), (0, "QUICK PASS u7"))
+
+    def test_rate_limit_beyond_wait_is_not_fail(self):
+        self.limits = ["x-ratelimit-remaining: 0\r\nx-ratelimit-reset: 9999999999"]
+        rc, line = self.go("check", "oh-my-moda-agent")
+        self.assertEqual(rc, 75)
+        self.assertTrue(line.startswith("QUICK LIMIT "), line)
+        self.assertTrue(self.did("DELETE"))
 
     def test_refuse_before_push(self):
         for k, v in (("branch", "main"), ("branch", "pr/x"), ("dirty", " M a.rs\n")):

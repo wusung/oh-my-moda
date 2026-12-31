@@ -1,0 +1,47 @@
+情境 leave，0.0.0-main.gb696c428b (oh my jet)
+## /exit（120x40，捲出 0 列，marker=[]，請求 1，行程 結束 0）
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | ❯ /exit
+  | Goodbye!
+行程不在
+## Ctrl+C 兩次（120x40，捲出 0 列，marker=[]，請求 2，行程 結束 0）
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | Press Ctrl-C again to exit
+  | Goodbye!
+行程不在
+## Ctrl+D 兩次（120x40，捲出 0 列，marker=[]，請求 3，行程 結束 0）
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | Press Ctrl-D again to exit
+  | Goodbye!
+行程不在
+## Ctrl+Z（120x40，捲出 0 列，marker=[]，請求 4，行程 執行中）
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+狀態  T 

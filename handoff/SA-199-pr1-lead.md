@@ -18,9 +18,15 @@
 
 - 依設計的 commit 順序做，每個 commit 後停下等 lead 審查。
 - 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑；開工前核對設計標的行號，與設計不符時寫進 Reply 通知 lead。
-- commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit；訊息以 `SA-199:` 開頭，只加明確檔案。
+- commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit；訊息以 `SA-199:` 開頭，只加明確檔案。
 - 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>`，項數要大於 0。會寫入或還原檔案的測試只用暫存目錄，並先斷言目標在暫存目錄內。
 - 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
 - 每個 commit 的 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead。
 
 ## Reply
+
+### Lead 補充（2027-01-01，已對原始碼確認）
+
+裁決 3 的會話目錄要在 `Policy` 的 `marks` 指定為目錄（`Mark::Dir`）。沒指定時，`tool/sandbox/mounts.rs` 的 `read_only` 對不存在的路徑預設建立 JSON **檔案**佔位，會讓會話目錄建不起來。
+
+測試：`allowWrite` 含 `~/.moda`、`sessions` 不存在 → 沙箱命令執行期間與結束後，ommd 都能建立會話目錄並存檔；沙箱內仍不能寫入。在 `policy/tests.rs` 加種類的斷言。

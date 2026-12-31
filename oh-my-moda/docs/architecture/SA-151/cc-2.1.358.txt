@@ -1,0 +1,13 @@
+## 預設 rc 0 工具數 21 feedback 工具: [] 
+## feedbackDrafts=true rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/setting
+## 不設 NONESSENTIAL rc 0 工具數 21 feedback 工具: [] 
+## 不設 NONESSENTIAL＋feedbackDrafts=true rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/setting
+## feedbackDrafts=ask rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/setting
+## feedbackDrafts=on rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/setting
+## feedbackDrafts=off rc 0 工具數 21 feedback 工具: [] 
+## 呼叫不存在的 SendFeedback rc 0 工具數 21 feedback 工具: [] 
+  result {"type": "tool_result", "content": "<tool_use_error>Error: No such tool available: SendFeedback</tool_use_error>", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}
