@@ -81,3 +81,7 @@ Commit：`cb10cf965`（測試）、`41742db48`（修正）。修正前的失敗�
 ### swe-20262775（2027-01-01）：修正前的失敗結果
 
 `cb10cf965`（只有測試）：`d428_` 1 passed、3 failed（三個攻擊情境失敗，真實 worktree 對照通過），run https://github.com/wusung/oh-my-moda/actions/runs/53019308596 。
+
+### lead 稽核（2027-01-01）
+
+未結。PR #1169 已開但有衝突，須併 main 後重跑。

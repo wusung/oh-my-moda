@@ -2,9 +2,9 @@
 **PR:** #1171 https://github.com/wusung/oh-my-moda/pull/1171
 **分支：** SA-187-seg2-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-187-seg2-swe-20262775
-**Head：** e077363c6a46917db7eaaa9a9a9193100ef11c2f
+**Head：** 2b3aa5eb4ac897f6e3e7f5cf0887aaefee5cac4b
 **標題：** 提問作答後在畫面留下摘要
-**開立：** task_pr.py 2027-01-01 03:30:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 06:50:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-187
@@ -22,5 +22,7 @@ Commit `e077363c6`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-agent `--lib`：1734 項通過（run 53019459091）
 - oh-my-moda-cli `sa187_`：13 項通過（run 53020313619）
 - oh-my-moda-cli `d023_`：10 項通過（run 53024017913）
+
+之後併入最新 main（只解測試清單的相鄰行衝突，並加入共用的分隔行註解），由本 PR 的 CI 重新驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
