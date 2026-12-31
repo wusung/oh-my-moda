@@ -10,6 +10,7 @@ use oh_my_moda_model::traits::Model;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
 use std::any::Any;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -48,6 +49,9 @@ pub struct AgentTool {
     /// 於子代理建立時從 `AgenticLoop.session_id` 設定，供 `run_subagent` 寫入
     /// `tool_progress` 事件的 `session_id` 欄位。
     parent_session_id: Arc<Mutex<Option<String>>>,
+    /// 父代理的紀錄檔路徑，由 `tag_agent_tool_call` 於標記 Agent tool_use 時設定；
+    /// 子代理的對話寫在與父檔相關的 `subagents` 目錄內（REQ-310 FR-310-30）。
+    parent_transcript: Mutex<Option<PathBuf>>,
     /// D-285：主 session 互動模式時為 true；子代理的工具呼叫與結果以同一路徑顯示於主 TUI。
     render_events: Arc<std::sync::atomic::AtomicBool>,
     /// 父 agent 的外掛：subagent 一律沿用（外掛 hook 不依賴 `Skill` 工具，SA-348 裁決 1）。
@@ -87,6 +91,7 @@ impl AgentTool {
             parent_plan_mode: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
+            parent_transcript: Mutex::new(None),
         }
     }
 
@@ -129,6 +134,7 @@ impl AgentTool {
             parent_plan_mode: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
+            parent_transcript: Mutex::new(None),
         }
     }
 
@@ -157,6 +163,12 @@ impl AgentTool {
     /// `tool_progress` 事件使用。
     pub(crate) fn set_parent_session_id(&self, id: String) {
         *self.parent_session_id.lock().unwrap() = Some(id);
+    }
+
+    /// REQ-310 FR-310-30：父代理的紀錄檔路徑，由 `tag_agent_tool_call` 設定，
+    /// 供子代理紀錄檔放在與父檔相關的 `subagents` 目錄內。
+    pub(crate) fn set_parent_transcript(&self, path: Option<PathBuf>) {
+        *self.parent_transcript.lock().unwrap() = path;
     }
 
     /// D-285：由主迴圈在呼叫前設定，與互動模式的工具顯示一致。
@@ -391,7 +403,7 @@ impl Tool for AgentTool {
             }
             let queued_prompt = &messages[0];
 
-            let mut exec_agent = transcript::recorded(self.build_exec_subagent(&subagent_type, args.get("model").and_then(Value::as_str))?);
+            let mut exec_agent = transcript::recorded(self.build_exec_subagent(&subagent_type, args.get("model").and_then(Value::as_str))?, self.parent_transcript.lock().unwrap().as_deref(), &subagent_id);
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,

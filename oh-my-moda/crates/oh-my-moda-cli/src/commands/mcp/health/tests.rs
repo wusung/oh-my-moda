@@ -167,9 +167,9 @@ async fn check_does_not_mutate_config() {
     assert_eq!(cfg, before, "健檢不得異動 McpServerConfig");
 }
 
-/// D-087：ws 傳輸健檢直接回傳「WebSocket MCP transport not yet supported」（stub，不建立連線）。
+/// D-087：ws 傳輸連不上時為不可達，原因寫明是 WebSocket 連線失敗。
 #[tokio::test]
-async fn ws_transport_health_is_unreachable_stub() {
+async fn ws_transport_health_reports_a_failed_connection() {
     let cfg = McpServerConfig {
         transport: "ws".to_string(),
         url: Some("ws://127.0.0.1:1/mcp".to_string()),
@@ -187,7 +187,7 @@ async fn ws_transport_health_is_unreachable_stub() {
     };
     match super::check("ws1", &cfg, "test").await {
         HealthStatus::Unreachable(reason) => {
-            assert!(reason.contains("WebSocket"), "實際：{reason}");
+            assert!(reason.contains("WebSocket connection failed"), "實際：{reason}");
         }
         other => panic!("期待 Unreachable，實際：{other:?}"),
     }

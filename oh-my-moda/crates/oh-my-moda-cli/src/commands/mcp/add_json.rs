@@ -1,4 +1,4 @@
-use super::config::{add_server, parse_transport, scope_location, McpServerConfig, Scope};
+use super::config::{add_server, scope_location, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
 use oh_my_moda_config::mcp_transport::McpTransport;
 use serde::Deserialize;
@@ -45,6 +45,7 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
         serde_json::from_str(&definition).context("invalid MCP server JSON")?;
     // JSON 未帶 type 時：有 command 為 stdio（AC-066-04），否則為遠端（D-207）。
     let transport = resolve_transport(&name, McpTransport::resolve(&parsed.kind, parsed.command.is_some()).as_str())?;
+
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let location = scope_location(scope, &cwd);
     let transport_for_print = transport.clone();
@@ -68,19 +69,17 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
     Ok(())
 }
 
-/// 解析 add-json 的 `type` 欄位（D-087）：stdio／sse／http／ws／websocket 皆接受，
-/// `streamable-http` 為 http 別名（與 Claude Code 一致）。`websocket` 寫入為 `ws`。
-/// 未知 `type` 以 CC 同義訊息拒絕（列出 stdio、sse、http、ws）。
+/// 解析 add-json 的 `type` 欄位（REQ-066、D-087），與 Claude Code 相同：接受 stdio、sse、http、ws，
+/// `streamable-http` 為 http 別名；其他值（含 `websocket`）拒絕並列出可用值。
 /// 錯誤訊息一律含伺服器名稱（NFR-066-04）。
 fn resolve_transport(name: &str, kind: &str) -> Result<String> {
     let transport = McpTransport::resolve(kind, false);
-    match transport {
-        McpTransport::Unsupported(_) => bail!(
+    if matches!(transport, McpTransport::Unsupported(_)) {
+        bail!(
             "MCP server '{name}': Invalid configuration: unknown \"type\" ('{kind}'). Use \"stdio\", \"sse\", \"http\" (or \"streamable-http\") or \"ws\"."
-        ),
-        _ => parse_transport(transport.as_str())
-            .map_err(|e| anyhow::anyhow!("MCP server '{name}': {e}")),
+        );
     }
+    Ok(transport.as_str().to_string())
 }
 
 #[cfg(test)]

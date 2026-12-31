@@ -10,8 +10,7 @@ pub enum McpTransport {
     Stdio,
     Http,
     Sse,
-    /// WebSocket（ws://／wss://）。設定層接受 `type: ws`／`websocket`，但連線尚未實作（D-087 stub）：
-    /// 健檢與啟動皆回傳「WebSocket MCP transport not yet supported」。
+    /// WebSocket（`type: "ws"`，網址為 ws:// 或 wss://；D-087）。
     Ws,
     /// 不認得的 `type`（原文）：不啟動也不連線。
     Unsupported(String),

@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1067-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** eddb3e8e29e919a903f9703d7176a9d037a6a74b
+**Review：** PASS
+
+本 PR 將子代理對話從純記憶體寫成 `<會話>/<id>/subagents/agent-<uuid>.jsonl`，並與 `tool-results` 一起納入保留期清理與 `ommd purge`；對應 REQ-310 FR-310-30 與 REQ-069 FR-069-17／REQ-294 FR-294-07。17 個檔案（+688／-66）全與任務相關：子代理紀錄檔位置與權限（transcript.rs、loop_forward.rs、agent.rs、tool/agent.rs）、有連結／他人所有防護的清理邏輯（store.rs、purge.rs）、CLI purge 與保留期 sweep（commands/purge、session/retention），以及 docs/usage.md、docs/notes/swe/SA-347.md。
+
+逐項核對：紀錄檔寫在與父檔相關的 `subagents` 目錄，巢狀子代理共用同一目錄不建立第二層；`--no-session-persistence`、非 `.messages.jsonl` 父檔、目錄是符號連結或他人所有、建立失敗時降為 `in_memory()`，子代理照常執行；目錄 0700、紀錄檔 0600；`-c`／`--resume` 不載入子代理紀錄；清理只刪 ommd 建立的檔與自有符號連結，認不得的檔案保留並列出位置，`subagents` 為連結時不進入，一個目錄有他人檔時另一個仍清理，兩個皆空才移除 `<id>`。
+
+未發現缺陷：無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞），未刪除既有行為，無與任務無關的改動，未改 scripts／hooks／.claude／.github／AGENTS.md，無 crates/ 以外的 .rs，無巢狀重複目錄，無備份／暫存檔，無衝突標記，無憑證。CI 於同一 head 已顯示 PASS（agent --lib 1520、cli --lib 308；sa347_ 82、sa344_ 18、sa314_ 17、sa089_ 11、sa381_ 28、sa390_ 13、d111_ 5 重跑後全通過；sa344 項目數更正已在 0ac7041d3 併入），故不以「測試會失敗」列為 FAIL。
+
+**備註：**
+- FR-310-08a（`/goal` 超限判為無法恢復、AC-310-25）標註「可同 PR」，本批次 diff 未動 `goal/errors.rs`，非本批次必做，不列為缺陷。
+- `AgentTool.parent_transcript` 用 `Mutex` 序列化；現行子代理呼叫在迴圈中逐一 `await`，未見競合，若未來改為併發派發則「設定路徑後隨即 `recorded`」非原子，可視需求調整。

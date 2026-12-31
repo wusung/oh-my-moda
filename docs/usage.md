@@ -1151,7 +1151,8 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 | `http`（別名 `streamable-http`）、`sse` | 遠端 | `url`、`headers` |
 | 沒有寫或空字串，有 `command` | stdio | `command`、`args`、`env` |
 | 沒有寫或空字串，沒有 `command` | 遠端（`http`） | `url`、`headers` |
-| 其他值，例如 `ws` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
+| `ws`（v0.12.0 起，尚未出版） | WebSocket | `url`、`headers` |
+| 其他值，例如 `websocket` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
 
 - 同時寫了 `command` 與 `url` 時，只使用該類型的欄位：遠端伺服器不會啟動 `command`，stdio 伺服器不會連線到 `url`。設定檔中沒有使用的欄位會保留。
 - 會話、`ommd mcp list`、`get`、`login`、健康檢查、`add-json`、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同。
@@ -1379,6 +1380,19 @@ MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo
 ```
 
 （對應 D-036 / REQ-005）
+
+#### WebSocket MCP 伺服器（v0.12.0 起，尚未出版；D-087）
+
+`type` 為 `ws` 的伺服器以 WebSocket 連線，網址用 `ws://` 或 `wss://`：
+
+```bash
+ommd mcp add-json events '{"type":"ws","url":"wss://mcp.example.com/socket","headers":{"Authorization":"Bearer ${EVENTS_TOKEN}"}}'
+```
+
+- 也可以寫在 `.mcp.json` 或 `--mcp-config` 檔案。`ommd mcp add --transport` 不接受 `ws`，與 Claude Code 相同。
+- 設定的 `headers` 只在建立連線時送出。代理、`NO_PROXY`、憑證與重新導向的規則與 HTTP 伺服器相同。
+- 連線、升級與 `initialize` 合計受 `MCP_TIMEOUT` 限制；單次工具呼叫受伺服器的 `timeout` 或 `MCP_TOOL_TIMEOUT` 限制。`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` 不適用。
+- 斷線後不會自動重連。進行中的呼叫立即失敗，並提醒工具可能已經執行；之後的呼叫回報連線已關閉，要重新啟動 ommd 才會再連線。
 
 ### subagent 沿用主對話模型並正常執行工具（D-037）
 
@@ -2595,7 +2609,7 @@ v0.12.0 起（尚未出版；SA-344）：
 - 也會移除 `~/.ommd.json` 中該專案的條目，包括 local MCP 伺服器與 `.mcp.json` 伺服器的核准紀錄。只移除路徑相同的條目，子目錄的條目會保留並列出數量；`--all` 移除全部條目，其他設定不變。
 - 修改 `~/.ommd.json` 前會備份到 `~/.ommd.json.purge.bak`。**備份仍含已移除的條目，可能有金鑰**，不需要時請自行刪除。檔案格式錯誤時不刪除任何資料，並以結束碼 1 結束。
 - 也會移除 `~/.config/ommd/trusted-folders` 中該專案的那一行，之後 ommd 會重新詢問是否信任。上層資料夾仍在清單內時，專案仍受信任，輸出會說明。`--all` 移除全部資料夾，註解保留。
-- 會話的工具輸出存檔（`~/.moda/sessions/<session-id>/tool-results/`）與會話一起刪除。存檔目錄內的符號連結只刪連結本身；你自己放的檔案會保留並列出位置。
+- 會話的工具輸出存檔（`~/.moda/sessions/<session-id>/tool-results/` 和 `subagents/` 子代理紀錄檔）與會話一起刪除。存檔目錄內的符號連結只刪連結本身；你自己放的檔案會保留並列出位置。
 - 專案目錄已經刪除時，仍可用原本的路徑執行 `ommd purge <路徑>`。找不到該路徑的任何資料時，以結束碼 1 結束。
 - 對 git worktree 執行時，只移除該 worktree 自己的條目。信任記在主 checkout，要一併移除請對主 checkout 執行。
 - 可以在其他 ommd 執行時使用，不會蓋掉對方對 `~/.ommd.json` 與信任清單的更新。同時執行的 ommd 也必須是 v0.12.0 以上。
@@ -3259,6 +3273,10 @@ ommd --autocompact 0
 - 回合開始的估算不含 `@路徑` 附件。
 
 （對應 SA-347 / REQ-310 批次 2a、2b）
+
+**子代理**（v0.12.0 起，尚未出版）
+
+子代理依自己的用量與模型窗口壓縮，主對話不變，畫面與 stream-json 不另外顯示；超限時同樣壓縮後重送；無法恢復時以工具錯誤回報給主對話。對話存在 `~/.moda/sessions/<session-id>/subagents/agent-<id>.jsonl`，可能含有機密，超過 `cleanupPeriodDays` 或執行 `ommd purge` 時與會話一起刪除；`--no-session-persistence` 時不寫檔。
 
 ### /recap Session recap（對應 SA-111 / REQ-092）
 
@@ -4687,7 +4705,7 @@ ommd mcp remove my-db    # 未指定 scope 時依 local、project、user 順序�
 - 設定欄位寫入時一律用 `type`（例：`"type": "http"`）；舊的 `"transport": "http"` 仍可讀取。
 - 升級注意：之前以 local scope 加在 `./.mcp.json` 的伺服器，升級後會顯示為 project scope，設定不會遺失。
 - `ommd mcp reset-project-choices` 只處理 project scope（`./.mcp.json`），不影響 local 伺服器。
-- 不支援 WebSocket：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。
+- `mcp add` 不接受 WebSocket，與 Claude Code 相同：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。WebSocket 伺服器請用 `mcp add-json` 加入（見「WebSocket MCP 伺服器」）。
 
 `ommd mcp login <server>`：
 

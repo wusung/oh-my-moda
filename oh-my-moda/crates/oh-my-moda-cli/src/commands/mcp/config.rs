@@ -18,7 +18,7 @@ pub(crate) use entry_edit::{add_entries, remove_entry, remove_old_user_entry};
 /// 舊檔 ~/.claude/mcp.json 僅保留讀取相容，不寫入、不自動遷移）。
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct McpServerConfig {
-    /// 傳輸方式：stdio|sse|http|websocket。寫入欄位名為 `type`（與 Claude Code 相同）；
+    /// 傳輸方式：stdio|sse|http|ws。寫入欄位名為 `type`（與 Claude Code 相同）；
     /// 讀取時 `type` 優先，沒有才讀舊版 `transport`（見 `config/compat.rs`，D-053）。
     /// 這是設定原文，可能為空；實際類型用 `raw().transport()`（D-207）。
     #[serde(default, rename = "type")]
@@ -29,7 +29,7 @@ pub struct McpServerConfig {
     /// 命令參數
     #[serde(default)]
     pub args: Vec<String>,
-    /// 遠端伺服器 URL（http/sse/websocket）
+    /// 遠端伺服器 URL（http/sse/ws）
     #[serde(default)]
     pub url: Option<String>,
     /// 環境變數
@@ -262,15 +262,14 @@ pub fn list_all(cwd: &Path) -> Result<Listing> {
     Ok(Listing { servers: out, broken_files: denied.broken_files().to_vec() })
 }
 
-/// 解析傳輸方式字串（D-087：stdio／sse／http／ws 均接受；`websocket` 與 `wss`
-/// 作為型別名稱維持拒絕，`wss://` 是網址而非型別）。
+/// 解析 `mcp add --transport` 的值，與 Claude Code 相同：stdio、sse、http。
+/// WebSocket 只能用 `add-json` 或設定檔的 `"type": "ws"`（D-087）。
 pub fn parse_transport(s: &str) -> Result<String> {
     let t = s.to_lowercase();
     match t.as_str() {
         "stdio" | "sse" | "http" => Ok(t),
-        "ws" => Ok("ws".to_string()),
         _ => bail!(
-            "invalid transport '{}': expected one of stdio, sse, http, ws",
+            "invalid transport '{}': expected one of stdio, sse, http",
             s
         ),
     }
