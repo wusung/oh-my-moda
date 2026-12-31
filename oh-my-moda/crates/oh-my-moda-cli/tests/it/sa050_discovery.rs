@@ -233,3 +233,45 @@ fn sa050_trusted_folder_fsmonitor_does_not_run() {
         assert_eq!(sb.mark("fsmonitor").exists(), !restricted, "restricted={restricted}");
     }
 }
+
+/// 工作目錄內一支建立標記檔的程式，並以 `ommd accept-program` 受理。
+fn accepted_program(env: &Env) -> String {
+    let path = env.at_work("prog.sh");
+    env.put("prog.sh", &program("ran-program"));
+    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let path = path.display().to_string();
+    env.command(&["accept-program", &path], json!({}), vec![]);
+    path
+}
+
+fn program(marker: &str) -> String {
+    format!("#!/bin/sh\ntouch {marker}\n")
+}
+
+#[test]
+fn sa050_accepted_program_is_not_allowed_in_restricted_mode() {
+    for restricted in [true, false] {
+        let env = Env::new();
+        let path = accepted_program(&env);
+        let args: &[&str] = if restricted { &["--restricted", "--tools", "default"] } else { &[] };
+        let run = env.print(args, json!({}), vec![vec![call("bash", json!({"command": path}))]]);
+        assert_eq!(env.get("ran-program").is_some(), !restricted, "restricted={restricted}: {}", run.result(0).0);
+    }
+}
+
+/// allow 規則由 `--settings` 給：程式沒改時會執行，受理後改過就仍由受理清單拒絕。
+#[test]
+fn sa050_changed_accepted_program_is_still_denied_in_restricted_mode() {
+    for changed in [true, false] {
+        let env = Env::new();
+        let path = accepted_program(&env);
+        if changed {
+            env.put("prog.sh", &format!("{}# changed\n", program("ran-program")));
+        }
+        env.put("extra.json", &json!({"permissions": {"allow": ["Bash"]}}).to_string());
+        let extra = env.at_work("extra.json").display().to_string();
+        let args = ["--restricted", "--tools", "default", "--settings", extra.as_str()];
+        let run = env.print(&args, json!({}), vec![vec![call("bash", json!({"command": path}))]]);
+        assert_eq!(env.get("ran-program").is_some(), !changed, "changed={changed}: {}", run.result(0).0);
+    }
+}
