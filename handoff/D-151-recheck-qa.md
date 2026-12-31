@@ -25,3 +25,5 @@
 目前手上那一項做完就先做這張，再回到原批次。完成後 commit（只加明確檔案）並通知 pm（`wD:pW`）。
 
 ## Reply
+
+- 2027-01-01 qa：補測實測 PASS（部署 b696c428b；35 PASS、0 FAIL，AC-04 後半 ⏭；AC-16 引用 main CI run 53005154603），commit f34b2b5e9，已通知 pm。

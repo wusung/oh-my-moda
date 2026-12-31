@@ -25,3 +25,13 @@
 - 完成後把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead 補充（2027-01-01，依 triage 複核）
+
+1. 已核准改的既有測試：`agent/tests/it/subagent_tools_test.rs` 的 `test_send_and_receive_messages`（第 167～180 行附近，斷言送訊成功）。改為斷言如實回報未送達，測試名稱一併改。直接呼叫 `send_message` 本體的測試不改，本體也不改。
+2. 第三個入口：`cli/src/commands/subagent/send.rs` 也會印 `Message sent`。先寫測試確認新行程查不查得到子代理的 `id`：查得到就同樣改成如實回報；查不到就維持現狀，只留測試。
+3. `agent.rs` 已 800 行，不得增行。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-408-swe-20262792`（分支 `D-408-swe-20262792`，從 main 分出）。先讀上方「Lead 補充」三點。

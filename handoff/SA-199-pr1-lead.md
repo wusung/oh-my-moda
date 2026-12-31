@@ -24,3 +24,9 @@
 - 每個 commit 的 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead。
 
 ## Reply
+
+### Lead 補充（2027-01-01，已對原始碼確認）
+
+裁決 3 的會話目錄要在 `Policy` 的 `marks` 指定為目錄（`Mark::Dir`）。沒指定時，`tool/sandbox/mounts.rs` 的 `read_only` 對不存在的路徑預設建立 JSON **檔案**佔位，會讓會話目錄建不起來。
+
+測試：`allowWrite` 含 `~/.moda`、`sessions` 不存在 → 沙箱命令執行期間與結束後，ommd 都能建立會話目錄並存檔；沙箱內仍不能寫入。在 `policy/tests.rs` 加種類的斷言。
