@@ -531,9 +531,9 @@ impl AgentTool {
         // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
         let _guard = SubagentRunGuard::new(*subagent_id);
         // SA-393：啟動代理定義的內嵌 MCP 伺服器，把工具加進 exec_agent.tools；
-        // 結束後（成功、錯誤、取消）由 finish() 關閉伺服器行程。
+        // 成功或失敗都由 finish() 關閉；取消時 `McpSession` 釋放，行程隨之結束。
         let parent = self.parent_mcp.lock().unwrap().clone();
-        let _inline_mcp = mcp_run::start(exec_agent, parent).await?;
+        let inline_mcp = mcp_run::start(exec_agent, parent).await?;
         let child = Box::pin(crate::subagent::preload::run_delegated(
             exec_agent,
             queued_prompt.to_string(),
@@ -542,9 +542,9 @@ impl AgentTool {
             retry_ctx.clone(),
             child,
         )));
-        let agent_output_result = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
-        _inline_mcp.finish().await;
-        let agent_output = agent_output_result?;
+        let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
+        inline_mcp.finish().await;
+        let agent_output = ended?;
 
         Ok(serde_json::json!({
             "output": agent_output,

@@ -179,6 +179,7 @@ impl McpSession {
             }
         }
         drop(catalog);
+        tools.retain(|t| !builtin_fully_denied(&self.settings, &t.name()));
         tools.extend(self.server_tools());
         tools
     }

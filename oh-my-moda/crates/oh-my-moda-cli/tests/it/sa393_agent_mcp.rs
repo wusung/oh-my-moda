@@ -1,467 +1,372 @@
-//! SA-393 第 3 個 commit：代理定義的內嵌 MCP 伺服器—子代理執行期間啟動，結束後關閉。
-//! 假伺服器：tests/fixtures/sa305_mcp_server.py，STUB_PAGES=[["ping"]]。
-//! STUB_* 環境變數由 ommd 進程設定，MCP 子行程繼承。以 STUB_LOG 判斷有無 `tools/call`，
-//! 以 STUB_PID_FILE 與 /proc 判斷行程生死。每個「沒有啟動」的斷言都有只差一個條件的對照。
+//! SA-393：代理定義的內嵌 MCP 伺服器在子代理執行期間啟動，結束後關閉（REQ-332 第 3 段）。
+//!
+//! 每次啟動都會在伺服器自己的目錄留下行程編號（`pids`）、環境變數（`env`）與收到的請求（`log`）。
+//! 每個「沒有啟動」都有只差一個條件、會啟動的對照。
+#![cfg(target_os = "linux")]
 
-use crate::sa381_agent_files::{agent_call, dirs, is_sub, project_agent, sub_count, text, tool_names, Run, tool_use};
+use crate::d217_support::stub::{message_start, result, text, Reply, Stub};
+use crate::d217_support::{Sandbox, Tui, BAR, ESC};
+use crate::sa381_agent_files::{agent_file, is_sub, tool_names, write_file, SENTINEL};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tempfile::TempDir;
 
 const STUB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sa305_mcp_server.py");
-const Q: &str = "q";
+const PING: &str = "mcp__q__ping";
+/// 伺服器設定中的假金鑰，任何警告都不可印出。
+const SECRET: &str = "S393-SECRET-VALUE";
 
-/// 代理檔 frontmatter：內嵌 MCP 伺服器 `q`（無 env，STUB_* 由 ommd 進程環境繼承）。
-fn agent_with_q(extra: &str, work: &Path, name: &str) {
-    let mcp = format!(
-        "mcpServers:\n  q:\n    command: python3\n    args:\n      - -I\n      - \"{stub}\"\n",
-        stub = STUB
-    );
-    project_agent(work, name, &format!("{extra}{mcp}"));
-}
+/// 一個假伺服器的紀錄目錄。
+struct Server(PathBuf);
 
-/// 找出唯一的子代理請求（系統提示含 SENTINEL）。
-fn sub_request(run: &Run) -> &Value {
-    run.requests
-        .iter()
-        .find(|q| is_sub(q))
-        .unwrap_or_else(|| panic!("應有子代理請求；stderr={}", run.stderr))
-}
-
-/// 讀取 STUB_LOG，回傳所有 JSON-RPC requests。
-fn stub_log(work: &Path) -> Vec<Value> {
-    let path = work.join("q.log");
-    std::fs::read_to_string(&path)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .collect()
-}
-
-/// STUB_LOG 中是否有 tools/call。
-fn has_tools_call(work: &Path) -> bool {
-    stub_log(work).iter().any(|r| r.get("method").and_then(|v| v.as_str()) == Some("tools/call"))
-}
-
-/// 讀取 STUB_PID_FILE 的行程號。
-fn stub_pid(work: &Path) -> Option<u32> {
-    std::fs::read_to_string(work.join("q.pid"))
-        .ok()
-        .and_then(|s| s.trim().parse::<u32>().ok())
-}
-
-/// 行程是否存在（/proc/<pid>）。
-fn pid_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
-}
-
-/// 執行 `ommd -p go`：HTTP model stub + 代理檔內嵌 MCP `q`。
-/// `extra_args`：額外 CLI 引數（如 `--allowed-tools mcp__q__ping`）。
-/// `extra_env`：額外環境變數（會被 MCP 子行程繼承，如 OMMD_API_KEY、STUB_*）。
-fn run_q(
-    script: Vec<Value>,
-    extra_args: &[&str],
-    extra_env: &[(&str, &str)],
-    home: &Path,
-    work: &Path,
-    settings: &Value,
-) -> Run {
-    let settings_file = home.join("settings.json");
-    std::fs::write(&settings_file, settings.to_string()).unwrap();
-    let (port, requests) = start_stub(script);
-    let mut cmd = Command::new(crate::sa381_agent_files::BIN);
-    cmd.args(["-p", "go", "--output-format", "stream-json"])
-        .args(extra_args)
-        .env("HOME", home)
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("OMMD_MODEL", "moda")
-        .env("OMMD_SETTINGS_FILE", &settings_file)
-        .env_remove("OMMD_API_KEY")
-        .env("STUB_PAGES", "[[\"ping\"]]")
-        .env("STUB_LOG", work.join("q.log"))
-        .env("STUB_PID_FILE", work.join("q.pid"))
-        .current_dir(work)
-        .stdin(Stdio::null());
-    for (k, v) in extra_env {
-        cmd.env(k, v);
+impl Server {
+    fn new(sb: &Sandbox, dir: &str) -> Self {
+        let dir = sb.path(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
     }
-    let out = cmd.output().expect("spawn ommd -p");
-    Run {
-        requests: requests.lock().unwrap().clone(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        success: out.status.success(),
+
+    fn entry(&self) -> Value {
+        let script = r#"echo $$ >> "$Q_DIR/pids"; env > "$Q_DIR/env"; exec python3 -I "$Q_STUB""#;
+        json!({"command": "sh", "args": ["-c", script], "env": {
+            "Q_DIR": self.0, "Q_STUB": STUB, "Q_SECRET": SECRET,
+            "STUB_PAGES": "[[\"ping\"]]", "STUB_LOG": self.0.join("log"),
+        }})
+    }
+
+    fn read(&self, file: &str) -> String {
+        std::fs::read_to_string(self.0.join(file)).unwrap_or_default()
+    }
+
+    /// 每次啟動的行程編號。
+    fn pids(&self) -> Vec<u32> {
+        self.read("pids").lines().map(|l| l.trim().parse().unwrap()).collect()
+    }
+
+    fn calls(&self) -> usize {
+        self.read("log").matches("\"tools/call\"").count()
     }
 }
 
-/// 模擬 model 的 HTTP stub：依序回覆 script，記錄每個 POST body。
-fn start_stub(script: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().unwrap().port();
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let sink = Arc::clone(&requests);
-    std::thread::spawn(move || {
-        let mut script = script.into_iter();
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { break };
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-            let mut buf = Vec::new();
-            let mut tmp = [0u8; 8192];
-            let req = loop {
-                match stream.read(&mut tmp) {
-                    Ok(0) | Err(_) => break None,
-                    Ok(n) => {
-                        buf.extend_from_slice(&tmp[..n]);
-                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                            if buf.starts_with(b"GET ") {
-                                break None;
-                            }
-                            let head = String::from_utf8_lossy(&buf[..pos]).to_ascii_lowercase();
-                            let len: usize = head
-                                .lines()
-                                .find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse().ok()))
-                                .unwrap_or(0);
-                            if buf.len() >= pos + 4 + len {
-                                break serde_json::from_slice(&buf[pos + 4..]).ok();
-                            }
-                        }
-                    }
-                }
-            };
-            let Some(req) = req else {
-                let _ = write!(stream, "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
-                let _ = stream.flush();
-                continue;
-            };
-            sink.lock().unwrap().push(req);
-            let body = script.next().unwrap_or_else(|| text("(script exhausted)")).to_string();
-            let body = body.to_string();
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let _ = stream.flush();
+/// 行程是否還在執行；已結束但還沒被回收的不算。
+fn alive(pid: u32) -> bool {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    stat.rsplit(')').next().is_some_and(|rest| !rest.trim().is_empty() && !rest.trim_start().starts_with('Z'))
+}
+
+/// 代理定義放在哪裡。
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    Project,
+    User,
+    AddDir,
+    Flag,
+}
+
+struct Case {
+    sb: Sandbox,
+    q: Server,
+}
+
+struct Out {
+    ok: bool,
+    stderr: String,
+    requests: Vec<Value>,
+}
+
+impl Out {
+    fn subs(&self) -> Vec<&Value> {
+        self.requests.iter().filter(|r| is_sub(r)).collect()
+    }
+}
+
+impl Case {
+    fn new() -> Self {
+        let sb = Sandbox::new();
+        let q = Server::new(&sb, "q");
+        Self { sb, q }
+    }
+
+    /// 代理檔的 `mcpServers`：內嵌一個伺服器 `q`。
+    fn field(&self) -> String {
+        format!("mcpServers:\n  - q: {}\n", self.q.entry())
+    }
+
+    fn project_agent(&self, extra: &str) {
+        write_file(&self.sb.path("proj/.claude/agents/zt.md"), &agent_file("zt", "Zt test agent", extra));
+    }
+
+    /// 把內嵌 `q` 的代理放在 `place`，回傳需要的參數。
+    fn place(&self, place: Place) -> Vec<String> {
+        let file = agent_file("zt", "Zt test agent", &self.field());
+        let write = |dir: &str| write_file(&self.sb.path(dir).join(".claude/agents/zt.md"), &file);
+        match place {
+            Place::Project => write("proj"),
+            Place::User => write("home"),
+            Place::AddDir => {
+                std::fs::create_dir_all(self.sb.path("extra")).unwrap();
+                write("extra");
+                return vec!["--add-dir".into(), self.sb.path("extra").to_str().unwrap().into()];
+            }
+            Place::Flag => {
+                let agents = json!({"zt": {"description": "d", "prompt": SENTINEL, "mcpServers": [{"q": self.q.entry()}]}});
+                return vec!["--agents".into(), agents.to_string()];
+            }
         }
+        Vec::new()
+    }
+
+    fn trust(&self, dir: &Path) {
+        write_file(&self.sb.path("home/.config/ommd/trusted-folders"), &format!("{}\n", dir.display()));
+    }
+
+    fn command(&self, port: u16, args: &[String]) -> Command {
+        let mut cmd = self.sb.command(port, &["-p", "go"]);
+        cmd.args(args).stdin(Stdio::null());
+        cmd
+    }
+
+    /// `ommd -p`；`setup` 可調整環境變數。
+    fn run_with(&self, args: &[String], replies: Vec<Reply>, setup: impl FnOnce(&mut Command)) -> Out {
+        let (stub, port) = Stub::start(replies);
+        let mut cmd = self.command(port, args);
+        setup(&mut cmd);
+        let out = cmd.output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(!stderr.contains(SECRET), "警告不可印出設定內容：{stderr}");
+        let requests = (1..=stub.received()).map(|n| stub.request(n)).collect();
+        Out { ok: out.status.success(), stderr, requests }
+    }
+
+    fn run(&self, args: &[String], replies: Vec<Reply>) -> Out {
+        self.run_with(args, replies, |_| {})
+    }
+}
+
+fn args(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+fn tool(id: &str, name: &str, input: Value) -> Reply {
+    Reply::Json(vec![json!({"type": "tool_use", "id": id, "name": name, "input": input})])
+}
+
+fn delegate(id: &str) -> Reply {
+    tool(id, "Agent", json!({"description": id, "prompt": format!("task {id}"), "subagent_type": "zt"}))
+}
+
+fn say(t: &str) -> Reply {
+    Reply::Json(vec![text(t)])
+}
+
+/// 委派一次，子代理直接回答。
+fn once() -> Vec<Reply> {
+    vec![delegate("a1"), say("SUB"), say("end")]
+}
+
+/// 委派一次，子代理呼叫 `q` 的工具。
+fn once_with_ping() -> Vec<Reply> {
+    vec![delegate("a1"), tool("t1", PING, json!({"text": "x"})), say("SUB"), say("end")]
+}
+
+/// P1：工具只給子代理；呼叫仍須核准。
+#[test]
+fn tools_go_to_the_agent_only_and_need_approval() {
+    for allowed in [false, true] {
+        let c = Case::new();
+        c.project_agent(&c.field());
+        let flags = if allowed { args(&["--allowed-tools", PING]) } else { Vec::new() };
+        let out = c.run(&flags, once_with_ping());
+        assert!(out.ok && out.requests.len() == 4, "{}", out.stderr);
+        for request in &out.requests {
+            let offered = tool_names(request).contains(&PING.to_string());
+            assert_eq!(offered, is_sub(request), "只有子代理有 {PING}：{}", out.stderr);
+        }
+        assert_eq!(out.subs().len(), 2, "{}", out.stderr);
+        assert_eq!(c.q.calls(), usize::from(allowed), "核准={allowed}：{}", out.stderr);
+        assert_eq!(result(&out.requests[2], "t1").contains("called ping"), allowed, "{:#}", out.requests[2]);
+    }
+}
+
+/// P2：內嵌伺服器的工具不受 `tools` 限制，但 `disallowedTools` 有效。
+#[test]
+fn tools_field_does_not_limit_but_disallowed_does() {
+    let rows: [(&str, &[&str]); 4] = [
+        ("tools: Read\n", &[PING, "read"]),
+        ("tools: Read\ndisallowedTools: mcp__other\n", &[PING, "read"]),
+        ("tools: Read\ndisallowedTools: mcp__q\n", &["read"]),
+        ("tools: Read\ndisallowedTools: mcp__q__ping\n", &["read"]),
+    ];
+    for (extra, expected) in rows {
+        let c = Case::new();
+        c.project_agent(&format!("{extra}{}", c.field()));
+        let out = c.run(&[], once());
+        assert!(out.ok && out.subs().len() == 1, "{extra}：{}", out.stderr);
+        assert_eq!(tool_names(out.subs()[0]), expected, "{extra}：{}", out.stderr);
+        assert_eq!(c.q.pids().len(), 1, "{extra}：{}", out.stderr);
+    }
+}
+
+/// 全部工具都被禁用：不執行代理，已啟動的伺服器也關閉。對照：留下 `ping` 就會執行。
+#[test]
+fn zero_tools_is_refused() {
+    for (disallowed, runs) in [("Read, mcp__q", false), ("Read", true)] {
+        let c = Case::new();
+        c.project_agent(&format!("tools: Read\ndisallowedTools: {disallowed}\n{}", c.field()));
+        let out = c.run(&[], once());
+        assert_eq!(out.subs().len(), usize::from(runs), "{disallowed}：{}", out.stderr);
+        assert_eq!(result(&out.requests[if runs { 2 } else { 1 }], "a1").contains("zero tools"), !runs, "{disallowed}");
+        assert!(c.q.pids().len() == 1 && !alive(c.q.pids()[0]), "{disallowed}：{:?}", c.q.pids());
+    }
+}
+
+/// 代理成功或失敗，主會話繼續之前伺服器都已關閉；每次委派啟動新的行程。
+#[test]
+fn server_is_closed_before_the_main_session_continues() {
+    for first in [say("SUB"), Reply::Refused] {
+        let refused = matches!(first, Reply::Refused);
+        let c = Case::new();
+        c.project_agent(&c.field());
+        let replies = vec![delegate("a1"), first, delegate("a2"), say("SUB"), Reply::Stall(vec![message_start()])];
+        let (stub, port) = Stub::start(replies);
+        let mut child = c.command(port, &[]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        // 第 5 個請求沒有回覆，ommd 仍在執行，行程不會是因為 ommd 結束才消失。
+        let last = stub.request(5);
+        let pids = c.q.pids();
+        let closed = pids.iter().all(|p| !alive(*p));
+        let running = child.try_wait().unwrap().is_none();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(running, "ommd 應仍在等回覆");
+        assert!(pids.len() == 2 && pids[0] != pids[1], "失敗={refused}：{pids:?}");
+        assert!(closed, "失敗={refused}：{pids:?}");
+        assert_eq!(result(&last, "a1").contains("SUB"), !refused, "{last:#}");
+        assert!(result(&last, "a2").contains("SUB"), "{last:#}");
+    }
+}
+
+/// 使用者按 Esc 中斷子代理：伺服器結束，會話仍在。
+#[test]
+fn interrupting_the_agent_stops_the_server() {
+    let c = Case::new();
+    c.project_agent(&c.field());
+    let (stub, port) = Stub::start(vec![delegate("a1"), Reply::Stall(vec![message_start()])]);
+    let mut tui = Tui::start(&c.sb, port, BAR, &[]);
+    tui.send("go\r");
+    assert!(is_sub(&stub.request(2)));
+    let pids = c.q.pids();
+    assert!(pids.len() == 1 && alive(pids[0]), "代理執行中，伺服器應在執行：{pids:?}");
+    tui.send(ESC);
+    tui.wait("伺服器結束", || !alive(pids[0]));
+    assert!(tui.child.try_wait().unwrap().is_none(), "會話不可結束");
+}
+
+/// P4：與主會話的伺服器同名時使用主會話的。
+#[test]
+fn main_session_server_wins_on_the_same_name() {
+    for name in ["q", "other"] {
+        let c = Case::new();
+        c.project_agent(&c.field());
+        let main = Server::new(&c.sb, "main");
+        let config = c.sb.path("mcp.json");
+        std::fs::write(&config, json!({"mcpServers": {name: main.entry()}}).to_string()).unwrap();
+        let out = c.run(&args(&["--mcp-config", config.to_str().unwrap(), "--allowed-tools", PING]), once_with_ping());
+        let same = name == "q";
+        assert!(out.ok && main.pids().len() == 1, "{name}：{}", out.stderr);
+        assert_eq!(c.q.pids().len(), usize::from(!same), "{name}：{}", out.stderr);
+        assert_eq!((main.calls(), c.q.calls()), if same { (1, 0) } else { (0, 1) }, "{name}：{}", out.stderr);
+        assert_eq!(out.stderr.matches("與主會話的伺服器同名").count(), usize::from(same), "{name}：{}", out.stderr);
+    }
+}
+
+/// H5、H6：專案與 `--add-dir` 的代理檔要資料夾本身受信任；使用者層與 `--agents` 不用。
+#[test]
+fn project_servers_need_an_exactly_trusted_folder() {
+    let rows = [
+        (Place::Project, "", false),
+        (Place::Project, ".", false),
+        (Place::Project, "proj", true),
+        (Place::AddDir, "proj", false),
+        (Place::AddDir, "extra", true),
+        (Place::User, "", true),
+        (Place::Flag, "", true),
+    ];
+    for (place, trusted, starts) in rows {
+        let c = Case::new();
+        let flags = c.place(place);
+        match trusted {
+            "" => {}
+            "." => c.trust(c.sb.path("proj").parent().unwrap()),
+            dir => c.trust(&c.sb.path(dir)),
+        }
+        let out = c.run_with(&flags, once(), |cmd| {
+            cmd.env_remove("OMMD_TRUST_WORKSPACE");
+        });
+        let case = format!("{place:?}、信任 {trusted:?}：{}", out.stderr);
+        assert!(out.ok && out.subs().len() == 1, "{case}");
+        assert_eq!(c.q.pids().len(), usize::from(starts), "{case}");
+        assert_eq!(out.stderr.matches("的內嵌 MCP 伺服器 q 已略過").count(), usize::from(!starts), "{case}");
+    }
+}
+
+/// 會話的限制：擋下時警告並寫出原因，代理照常完成。
+#[test]
+fn session_policy_blocks_inline_servers() {
+    let rows: [(Place, &[&str], &str, Option<&str>); 7] = [
+        (Place::User, &[], "", None),
+        (Place::User, &["--strict-mcp-config"], "", Some("--strict-mcp-config")),
+        (Place::Flag, &["--strict-mcp-config"], "", None),
+        (Place::Flag, &[], "q", Some("MCP 政策")),
+        (Place::Flag, &[], "other", None),
+        (Place::Flag, &["--bare"], "", Some("--bare")),
+        (Place::Flag, &[], "", None),
+    ];
+    for (place, extra, denied, blocked) in rows {
+        let c = Case::new();
+        if !denied.is_empty() {
+            c.sb.settings(json!({"deniedMcpServers": [{"serverName": denied}]}));
+        }
+        let out = c.run(&[c.place(place), args(extra)].concat(), once());
+        let case = format!("{place:?} {extra:?} 拒絕 {denied:?}：{}", out.stderr);
+        assert!(out.ok && out.subs().len() == 1, "{case}");
+        assert_eq!(c.q.pids().len(), usize::from(blocked.is_none()), "{case}");
+        let warning = format!("的內嵌 MCP 伺服器 q 不會啟動：{}", blocked.unwrap_or_default());
+        assert_eq!(out.stderr.contains(&warning), blocked.is_some(), "{case}");
+    }
+}
+
+/// P7：寫錯的項目只警告，代理照常完成。最後一列是正確寫法，沒有任何警告。
+#[test]
+fn broken_entries_only_warn() {
+    const WARNINGS: [&str; 3] = ["MCP 伺服器 nosuch：主會話沒有設定", "MCP server 'q'", "mcpServers 必須是陣列"];
+    let c = Case::new();
+    let missing = json!({"command": "/nonexistent/sa393", "env": {"K": SECRET}});
+    let rows = [
+        ("mcpServers:\n  - nosuch\n".to_string(), Some(0)),
+        (format!("mcpServers:\n  - q: {missing}\n"), Some(1)),
+        (format!("mcpServers:\n  q: {}\n", c.q.entry()), Some(2)),
+        (c.field(), None),
+    ];
+    for (field, warning) in rows {
+        c.project_agent(&field);
+        let out = c.run(&[], once());
+        assert!(out.ok && out.subs().len() == 1, "{field}：{}", out.stderr);
+        for (i, text) in WARNINGS.iter().enumerate() {
+            assert_eq!(out.stderr.contains(text), warning == Some(i), "{field}：{text}：{}", out.stderr);
+        }
+        assert_eq!(c.q.pids().len(), usize::from(warning.is_none()), "{field}：{}", out.stderr);
+    }
+}
+
+/// 伺服器繼承一般環境變數，但收不到 ommd 的金鑰。
+#[test]
+fn keys_are_not_passed_to_the_server() {
+    let c = Case::new();
+    c.project_agent(&c.field());
+    let out = c.run_with(&[], once(), |cmd| {
+        cmd.env("OMMD_API_KEY", "fake-key-1234567890").env("SA393_PLAIN", "visible");
     });
-    (port, requests)
-}
-
-/// 代理檔無任何 `tools` 限制，內嵌 `q`：子代理請求有 `mcp__q__ping`，主會話所有請求都沒有。
-#[test]
-fn p1_inline_q_subagent_has_ping() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    assert_eq!(sub_count(&r), 1, "子代理請求應恰好一次；stderr={}", r.stderr);
-    assert!(
-        tool_names(sub_request(&r)).contains(&format!("mcp__{Q}__ping")),
-        "子代理應有 mcp__{Q}__ping；stderr={}",
-        r.stderr
-    );
-    for req in &r.requests {
-        if !is_sub(req) {
-            assert!(
-                !tool_names(req).contains(&format!("mcp__{Q}__ping")),
-                "主會話不應有 mcp__{Q}__ping；stderr={}",
-                r.stderr
-            );
-        }
-    }
-    // 伺服器應已啟動（有 q.log）。
-    assert!(work.path().join("q.log").exists(), "q 應啟動並寫入 STUB_LOG；stderr={}", r.stderr);
-}
-
-/// `--allowed-tools mcp__q__ping`：呼叫成功，STUB_LOG 有 tools/call。
-#[test]
-fn p1_allowed_tools_call_succeeds() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![
-            agent_call("zt"),
-            tool_use(format!("mcp__{Q}__ping").as_str(), json!({"text": "x"})),
-            text("pong"),
-            text("end"),
-        ],
-        &["--allowed-tools", &format!("mcp__{Q}__ping")],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    assert!(has_tools_call(work.path()), "STUB_LOG 應有 tools/call；stderr={}", r.stderr);
-}
-
-/// 未給 `--allowed-tools mcp__q__ping`（只允許 read）：呼叫被拒絕，STUB_LOG 無 tools/call。
-#[test]
-fn p1_without_allowed_tools_call_rejected() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![
-            agent_call("zt"),
-            tool_use(format!("mcp__{Q}__ping").as_str(), json!({"text": "x"})),
-            text("pong"),
-            text("end"),
-        ],
-        &["--allowed-tools", "read"],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    assert!(!has_tools_call(work.path()), "未核准時不應有 tools/call；stderr={}", r.stderr);
-}
-
-/// `tools: Read` ＋ 內嵌 `q`：子代理有 `read` 與 `mcp__q__ping`，沒有 `bash`。
-#[test]
-fn p2_tools_read_plus_q() {
-    let (home, work) = dirs();
-    agent_with_q("tools: Read\n", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    let names = tool_names(sub_request(&r));
-    assert!(names.iter().any(|n| n == "read"), "應有 read；stderr={}", r.stderr);
-    assert!(
-        names.iter().any(|n| n == &format!("mcp__{Q}__ping")),
-        "應有 mcp__{Q}__ping；stderr={}",
-        r.stderr
-    );
-    assert!(!names.iter().any(|n| n == "bash"), "不應有 bash；stderr={}", r.stderr);
-}
-
-/// `disallowedTools: mcp__q`：沒有 `mcp__q__ping`。
-#[test]
-fn p2_disallowed_mcp_q_removes_ping() {
-    let (home, work) = dirs();
-    agent_with_q("disallowedTools: mcp__q\n", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    let names = tool_names(sub_request(&r));
-    assert!(
-        !names.iter().any(|n| n == &format!("mcp__{Q}__ping")),
-        "disallowedTools: mcp__q 時不應有 mcp__{Q}__ping；stderr={}",
-        r.stderr
-    );
-}
-
-/// 關閉：主會話收到子代理結果後，STUB_PID_FILE 的行程已不存在。
-#[test]
-fn shutdown_pid_gone_after_subagent() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    let pid = stub_pid(work.path()).unwrap_or_else(|| panic!("q.pid 應存在，代表伺服器曾啟動；stderr={}", r.stderr));
-    assert!(!pid_alive(pid), "子代理結束後行程應已關閉；pid={pid}；stderr={}", r.stderr);
-}
-
-/// 同一會話委派兩次：兩個不同的行程編號。
-#[test]
-fn shutdown_two_delegations_different_pids() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![
-            agent_call("zt"),
-            text("SUB-OK-1"),
-            agent_call("zt"),
-            text("SUB-OK-2"),
-            text("end"),
-        ],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    assert_eq!(sub_count(&r), 2, "應有兩次子代理；stderr={}", r.stderr);
-    let pid_content = std::fs::read_to_string(work.path().join("q.pid")).unwrap_or_default();
-    let pids: Vec<u32> = pid_content
-        .lines()
-        .filter_map(|l| l.trim().parse::<u32>().ok())
-        .collect();
-    assert!(pids.len() >= 2, "應有兩個不同行程號，實際：{pids:?}；stderr={}", r.stderr);
-    assert!(pids.windows(2).all(|w| w[0] != w[1]), "兩次委派行程號應不同；stderr={}", r.stderr);
-}
-
-/// P4：與主會話同名 → 內嵌的沒有 STUB_LOG，有警告，呼叫到主會話的伺服器。
-#[test]
-fn p4_same_name_as_main_session() {
-    let (home, work) = dirs();
-    // 主會話以 --mcp-config 設定 `q`（提供 ping），代理檔也內嵌 `q`。
-    let config = work.path().join("mcp.json");
-    let env = json!({"STUB_PAGES": "[[\"ping\"]]"});
-    std::fs::write(
-        &config,
-        json!({"mcpServers": {"q": crate::sa305_support::stub(env)}}).to_string(),
-    )
-    .unwrap();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &["--mcp-config", config.to_str().unwrap()],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    // 內嵌的 q 不應有自己的 STUB_LOG（被略過）。
-    assert!(!work.path().join("q.log").exists(), "內嵌 q 與主會話同名時不應啟動；stderr={}", r.stderr);
-    // 主會話的 q 應有 log（由 sa305_support::stub 設定 STUB_LOG）。
-    assert!(work.path().join("q.log").exists(), "主會話 q 應啟動；stderr={}", r.stderr);
-    // stderr 應有「重複」警告。
-    assert!(
-        r.stderr.contains("重複") || r.stderr.contains("duplicate"),
-        "應有同名略過警告；stderr={}",
-        r.stderr
-    );
-}
-
-/// 信任 H5：專案代理檔在未信任資料夾時不啟動、有警告、代理完成工作。
-#[test]
-fn trust_untrusted_folder_not_started() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    // 不寫 trusted-folders：專案資料夾未信任。
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    // 子代理應完成工作（success），但 q 不應啟動。
-    assert!(!work.path().join("q.log").exists(), "未信任資料夾時 q 不應啟動；stderr={}", r.stderr);
-}
-
-/// 信任 H6：確切信任時啟動。
-#[test]
-fn trust_exact_folder_started() {
-    let (home, work) = dirs();
-    // 信任工作資料夾。
-    std::fs::create_dir_all(home.path().join(".config/ommd")).unwrap();
-    std::fs::write(
-        home.path().join(".config/ommd/trusted-folders"),
-        format!("{}\n", work.path().display()),
-    )
-    .unwrap();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    assert!(work.path().join("q.log").exists(), "確切信任時 q 應啟動；stderr={}", r.stderr);
-}
-
-/// 政策：`--strict-mcp-config` 時代理檔的內嵌不啟動、`--agents` 的啟動。
-#[test]
-fn policy_strict_mcp_config_agent_not_started() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &["--strict-mcp-config"],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    // 代理定義的內嵌伺服器在 --strict-mcp-config 下不啟動。
-    assert!(!work.path().join("q.log").exists(), "--strict-mcp-config 時代理檔內嵌 q 不應啟動；stderr={}", r.stderr);
-}
-
-/// P7：引用不存在的名稱 → 有警告，代理完成工作。
-#[test]
-fn p7_reference_missing_name_warning_agent_completes() {
-    let (home, work) = dirs();
-    let extra = "mcpServers:\n  q:\n    command: python3\n    args: [\"-I\", \"nonexistent.py\"]\n";
-    agent_with_q(extra, work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "命令不存在時代理仍應完成；stderr={}", r.stderr);
-    // stderr 應有警告（不含設定內容）。
-    assert!(
-        !r.stderr.is_empty(),
-        "應有警告訊息；stderr={}",
-        r.stderr
-    );
-}
-
-/// 金鑰：環境有 OMMD_API_KEY 時，伺服器收不到該值。
-#[test]
-fn secrets_ommd_api_key_not_received() {
-    let (home, work) = dirs();
-    agent_with_q("", work.path(), "zt");
-    let r = run_q(
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-        &[],
-        &[("OMMD_API_KEY", "fake-key-1234567890")],
-        home.path(),
-        work.path(),
-        &json!({}),
-    );
-    assert!(r.success, "stderr={}", r.stderr);
-    // STUB_LOG 中不應出現 OMMD_API_KEY 的假值。
-    let log = stub_log(work.path());
-    let log_str = serde_json::to_string(&log).unwrap_or_default();
-    assert!(
-        !log_str.contains("fake-key-1234567890"),
-        "MCP 伺服器不應收到 OMMD_API_KEY；stderr={}",
-        r.stderr
-    );
+    let env = c.q.read("env");
+    assert!(out.ok && env.contains("SA393_PLAIN=visible"), "{}", out.stderr);
+    assert!(!env.contains("fake-key-1234567890") && !env.contains("test-fake-token"), "金鑰傳給了伺服器");
 }
