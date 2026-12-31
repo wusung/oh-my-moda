@@ -175,6 +175,10 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 目標會話沒有狀態，而目前會話是「進入的會話」→ 切回目前狀態記錄的原目錄（已不存在時為主工作樹），解除隔離；目前會話的 worktree 與狀態檔不動。
   - 目標會話的狀態不能用 → 先依上一點離開目前的 worktree，再依 FR-189-28 提示。
   - 目前會話是手動在 worktree 目錄啟動的（沒有狀態）→ 目標沒有狀態時不切換。
+- **FR-189-30（`--continue` 依會話目前所在目錄挑選，D-341）：** 會話歸屬於它結束時所在的目錄，不是建立時的目錄。停在 worktree 內結束的會話，只有在該 worktree 內 `--continue` 找得到；`exit`（`keep` 或 `remove`）後結束的會話歸回原目錄。worktree 狀態驗證不過（AC-189-20 的情形）時，歸屬退回建立目錄。`--resume <id>` 不受影響。互動模式與 `-p` 相同。
+  - 依據：CC 2.1.358 `-p` 實測（`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/d341.txt`、`d341-exit.txt`）：在 worktree 內結束 → 主樹 `--continue` 開新會話、worktree 內恢復；同一行程 `EnterWorktree` 後 `ExitWorktree` → 主樹恢復、worktree 內開新會話。互動模式未測。
+- AC-189-38（FR-189-30）：主樹啟動、進入 w1 後結束 → 在主樹 `--continue -p` 送出的請求不含原會話的提示，在 w1 內則含。
+- AC-189-39（FR-189-30，對照）：同一會話進入 w1 後以 `keep` 離開才結束 → 結果相反：主樹含，w1 內不含。
 
 # 非功能需求
 
@@ -216,7 +220,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - AC-189-19（多個會話與 resume）：
   - 會話甲進入 aa，會話乙進入 bb，甲先離開 → 只移除 aa；乙的目錄與檔案不受影響，之後乙可以正常離開。
   - `--session-id X` 進入後結束，`--resume X` 執行 `ExitWorktreeTool` → 移除並回到原目錄；`--worktree` 啟動的會話相同。
-  - 以 `name` 進入後結束，`--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同（現行即可，不得退步）。`--continue` 沒有載入先前的會話時，視為全新的會話。
+  - 以 `name` 進入後結束，在**該 worktree 內** `--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同。在主工作樹 `--continue` 不載入它（FR-189-30）。`--continue` 沒有載入先前的會話時，視為全新的會話。
   - 不帶 resume 的新會話、fork 的會話執行 `ExitWorktreeTool` → 錯誤，worktree 還在。
   - 從主工作樹 resume 進入過 w 的會話 → 寫入 w2 被拒絕。
 - AC-189-20（狀態檔不可信，單元或整合測試）：使用者層的狀態檔改成符號連結、損毀的 JSON、相對路徑，或指向主工作樹、已取消登記的 worktree、另一個庫 → 都不採用，隔離依目前目錄判斷，`ExitWorktreeTool` 不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
@@ -438,3 +442,4 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 - 2026-12-23：FR-189-16 補父層連結（lead 追加，PM 採用，從嚴）：`.claude`／`.claude/worktrees` 本身為連結時，解析後的 `.claude/worktrees` 須在 git toplevel 內，否則視為外部、`-p` 拒絕；建立新 worktree 同判。新增 AC-189-14。#716 建置實測兩種父層連結都繞過現行判定。
 - 2026-12-23：FR-189-16 再補情況 C（`name` 建立遇預置外部連結）、D（`--worktree`／REQ-055 的 `.ommd-worktrees` 外部連結、狀態檔不得寫專案外）（lead 再追加，PM ed6629f1c 採用）：建立前以解析後完整目標判斷、不在 toplevel 內直接拒絕、專案外不產生任何內容也不留新分支；共用同一判斷函式。新增 AC-189-15、16（16 與 REQ-055 交叉）。
 - 2026-12-23：依 PM 審查更正 `.worktreeinclude`（D-171）。初版誤寫為「允許存取的額外路徑清單」，CC 的用途是把被忽略的檔案複製到新 worktree。修訂 CC 行為要點、FR-189-08、AC-189-07、OQ-4，新增 AC-189-12；FR-189-08 (a)、AC-189-07 涵蓋 `--worktree` 與子代理的 worktree。PM 實測三版：內容為 `/` 或絕對路徑時，現行程式會關閉 worktree 寫入隔離。
+- 2026-12-31：D-341。新增 FR-189-30、AC-189-38、39，修改 AC-189-19（CC 2.1.358 實測）。

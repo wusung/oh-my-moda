@@ -34,3 +34,15 @@ M2 - 這是一個 terminal 整合特性，建議在基礎功能穩定後添加
 - 系統應該如何具體整合到 tmux？是創建新會話、連接現有會話還是其他方式？
 - 是否應該允許指定 tmux 會話名稱或其他參數？
 - 系統應該如何處理 tmux 和其他 terminal 多工器的衝突？
+
+# 2026-12-31 D-356 處置：依 CC 實作（取代 FR-054-01～04、AC-054-01～03）
+
+- 來源：https://code.claude.com/docs/en/cli-reference （「Create a tmux session for the worktree. Requires `--worktree`」，`--tmux=classic` 用傳統 tmux）；CC 2.1.358 實測（`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d-356/out/tmux_noworktree.txt`、`tmux.txt`、`tmux2.txt`）。
+- ommd 現況（讀碼）：`cli/src/app.rs` 只執行 `tmux new-session -A -s ommd-session` 開一個空 shell，結束後在原終端繼續跑；沒有 tmux 時只警告。
+- FR-054-05：`--tmux` 沒有 `--worktree` → `Error: --tmux requires --worktree`，非 0。
+- FR-054-06：建立（或沿用）worktree 後，在 tmux 會話 `<repo 目錄名>_worktree-<name>` 內、以 worktree 為目前目錄執行 ommd，其餘旗標沿用；同名會話存在時接上，不另開（`new-session -A`）。
+- FR-054-07：沒有安裝 tmux → 結束碼 1，訊息指出安裝方式，不建立 worktree。（CC 實測訊息 `Error: tmux is not installed. Install tmux with: sudo apt install tmux`；該次 worktree 名稱 z 未建立。）
+- FR-054-08（ommd 自訂，待 PM）：不是終端機時（含 `-p`、管線）→ 非 0 並說明，不建立 worktree。CC 2.1.358 實測會先建立 worktree，印 `open terminal failed: not a terminal`，結束碼 0；SA 認為屬缺陷，不建議照抄。
+- `--tmux=classic`：接受；ommd 只支援傳統 tmux，不做 iTerm2 原生分頁。
+- AC-054-04：PTY 中 `ommd -w x --tmux` → `tmux list-panes -a` 有會話 `<repo>_worktree-x`，目前目錄是 `.claude/worktrees/x` 對應的 ommd worktree；再跑一次沒有多出會話。
+- AC-054-05：`ommd --tmux` → FR-054-05 訊息。PATH 沒有 tmux 時 `ommd -w z --tmux` → 非 0 且沒有 worktree z。對照：拿掉 `--tmux` → worktree z 建立。

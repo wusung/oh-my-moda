@@ -74,6 +74,9 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
   - 不擷取、不寫入、不讀取自動記憶。
   - `mcp list`／`get`／`login` 不啟動也不連線任何非 `--mcp-config` 帶入的伺服器，並註明未檢查；`mcp`、`plugin` 中會改寫使用者、專案、local 設定或外掛登錄的子命令以結束碼 1 拒絕。
   - lead 2026-12-31 定案：`OMMD_SETTINGS_FILE` 指定的檔視同 `--settings`，照常讀取；git 狀態照常帶入，但以受限寫法取得；專案慣例取樣不帶入。
+  - 第 1 點（`OMMD_SETTINGS_FILE`，ommd 自訂，CC 無對應變數）：**啟動行程環境**中的 `OMMD_SETTINGS_FILE` 與 `--settings` 同等，內容照常生效。使用者、專案、local 設定檔 `env` 區塊設的同名變數不生效（FR-050-06）。見 AC-050-15。
+  - 第 6 點（git 狀態）：受限模式照常帶入分支、狀態（含未追蹤檔）與最近提交訊息；取得方式不得執行 repo 或使用者 git 設定指定的程式（`core.fsmonitor`、hooks、外部 diff／filter 等）。專案慣例取樣不帶入。CC 2.1.358 實測一致：`--restricted -p` 的請求含 git 狀態，`core.fsmonitor` 指向的腳本沒有執行（不加 `--restricted` 時也沒有執行）；`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/p-git-r.txt`、`p-git.txt`。見 AC-050-16。
+  - 第 2 點實測差異（待 PM）：CC 2.1.358 在 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時，`--restricted` 仍載入 `--add-dir` 的 `CLAUDE.md` 與 `.claude/rules`，不載入其 skills（`p-add-addenv-r.txt`）。
   - 對照 AC：受限模式啟動後，原本逾期的逐字稿仍在；`--add-dir` 目錄的 `AGENTS.md` 標記不在請求中（啟動環境設 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時在請求中；改由使用者設定的 `env` 設定時不在）；`mcp list` 沒有伺服器啟動紀錄。
 
 ### 第 3 批：檔案範圍
@@ -112,6 +115,8 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 **第 3 批**
 - AC-050-10：對工作目錄外的檔案執行 `read`、`write`、`edit`、`glob`、`grep`，再經專案內的連結各做一次 → 全部拒絕且沒有詢問；加上 allow 規則與會核准一切的 `--permission-prompt-tool` 仍拒絕。`--add-dir` 的目錄可讀寫。
 - AC-050-11：acceptEdits 加上 allow 規則與回傳 `allow` 的 PreToolUse hook，寫 `.claude/settings.json`、`.git/hooks/pre-commit`、`.mcp.json` → 都沒有寫入；改用 `--permission-prompt-tool` 核准 → 寫入。
+- AC-050-15（第 1 點）：環境變數 `OMMD_SETTINGS_FILE` 指向的檔含 `deny: ["Read(./secret)"]`，`--restricted` 下讀 `secret` 被拒。對照：同一內容只寫在使用者層 `env.OMMD_SETTINGS_FILE` 指向的檔 → 可讀。
+- AC-050-16（第 6 點）：repo 設 `core.fsmonitor` 為寫標記檔的腳本，並有一個未追蹤檔與一筆提交訊息 `MARK-C` → `--restricted -p` 的請求含該檔名與 `MARK-C`，標記檔不存在。
 
 ## 相依
 - REQ-016-tools（SA-017）：`--tools` 與工具登記。
@@ -131,3 +136,4 @@ High。第 1 批在 SA-017 派工前定稿；第 2、3 批為開放線，不擋�
 - 初版：依 `claude --help` 建立，沒有列出移除的工具；AC 無法判定。PM 於 2026-12-24 改判 FAIL。
 - 2026-12-24：依 CC 2.1.357 的 `--help`、CLI reference 與實測 R1～R13 全文重寫，分三批（SA）。
 - 2026-12-24：PM 採用，OQ-1、OQ-2 裁決寫入；新增 FR-050-13、AC-050-12。
+- 2026-12-31：裁決第 1、6 點的條文與 AC-050-15、16；第 6 點經 CC 2.1.358 實測一致；第 2 點差異待 PM。
