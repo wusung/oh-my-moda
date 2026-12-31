@@ -63,7 +63,7 @@ fn write_then_read_round_trip() {
 
 #[test]
 fn change_error_leaves_file_unchanged() {
-    let (dir, store) = new_store();
+    let (_dir, store) = new_store();
     store.update(|saved| {
         saved.sign_in(account("cid-1", "sub-1"));
         Ok(())
@@ -79,7 +79,7 @@ fn change_error_leaves_file_unchanged() {
 
 #[test]
 fn bad_json_is_error_and_file_unchanged() {
-    let (dir, store) = new_store();
+    let (_dir, store) = new_store();
     std::fs::write(store.file_path(), "{ not valid json").expect("寫入壞 JSON");
     let before = std::fs::read(store.file_path()).expect("讀取檔案內容");
     assert!(store.load().is_err(), "壞 JSON load 應回錯誤");
@@ -181,7 +181,7 @@ fn host_id_is_stable_uuid() {
     assert_eq!(id1, id2, "host_id 兩次應相同");
     assert!(id1.starts_with("urn:uuid:"), "host_id 應為 urn:uuid:{id1}");
     let uuid = uuid::Uuid::parse_str(&id1["urn:uuid:".len()..]).expect("解析 UUID");
-    assert_eq!(uuid.get_version(), Some(uuid::Version::V4), "應為 UUID v4");
+    assert_eq!(uuid.get_version_num(), 4, "應為 UUID v4");
 }
 
 #[test]

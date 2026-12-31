@@ -1,335 +1,147 @@
-//! ChatGPT 權杖更新（REQ-324 FR-324-14）。
+//! 取得可用的 access token，快到期時先更新（REQ-324 FR-324-14）。
 //!
-//! 使用 refresh_token 換取新的 access_token。更新時取得新 refresh_token（輪替）、
-//! 保留舊 id_token（換取回覆沒有 nonce，無法驗證）、保留舊 scope（若回覆未送）。
-//! 任何步驟失敗時，已保存的內容逐位元不變。
+//! 每次更新都會換發新的 refresh token，舊的隨即失效。因此同一時間只能有一個程序更新，
+//! 而且伺服器換發之後一定要存檔：整段在獨立的工作中執行，呼叫端被取消也會做完。
 
-use crate::auth::chatgpt::accounts::{Account, Saved, Store, Tokens};
-use crate::auth::chatgpt::endpoints::{post_form, Endpoints, Reply};
-use crate::auth::chatgpt::RESOURCE;
-use serde_json::Value;
+use super::accounts::{Account, Store, Tokens};
+use super::endpoints::{post_form, Endpoints};
+use super::RESOURCE;
 use std::fmt;
-use std::fs;
-use std::os::fd::AsRawFd as _;
-use std::os::unix::fs::PermissionsExt;
+use std::fs::File;
 use std::time::Duration;
-use tokio::time::sleep;
 
-const SESSION_LOCK_FILE_NAME: &str = ".chatgpt-session.lock";
-const SESSION_LOCK_MODE: u32 = 0o600;
-const SESSION_LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(100);
-const SESSION_LOCK_MAX_WAIT: Duration = Duration::from_secs(60);
+/// 剩餘時間不超過這個秒數就更新。
+const MARGIN: i64 = 300;
+const LOCK_FILE: &str = ".chatgpt-session.lock";
+const LOCK_RETRY: Duration = Duration::from_millis(100);
+const LOCK_ATTEMPTS: u32 = 600;
+/// 代表 refresh token 不能再用的代碼（官方文件 Errors and recovery）。
+const UNUSABLE: [&str; 6] = [
+    "invalid_grant",
+    "invalid_refresh_token",
+    "refresh_token_expired",
+    "refresh_token_invalidated",
+    "refresh_token_reused",
+    "token_expired",
+];
 
-/// 刷新失敗的原因。
 #[derive(Debug)]
 pub enum RefreshError {
-    /// 沒有使用中的帳號或沒有權杖。
     NotSignedIn,
-    /// Refresh token 已失效，必須重新登入。
     SignInAgain,
-    /// 暫時失敗（連線錯誤、5xx、invalid_client），權杖暫時保留。
+    /// 暫時無法更新；保存的 token 不變。
     Temporary(String),
-    /// 儲存失敗。
     Storage(String),
 }
 
-/// 嘗試取得可用的權杖。若 access_token 未過期，直接回傳；否則以 refresh_token
-/// 換取新的。必須在 `tokio::spawn` 中呼叫。
-pub async fn usable(store: &Store, endpoints: &Endpoints, now: i64) -> Result<Tokens, RefreshError> {
-    let saved = store.load().map_err(|e| RefreshError::Storage(e.to_string()))?;
-    let Some(active) = saved.active() else {
-        return Err(RefreshError::NotSignedIn);
-    };
-    let Some(tokens) = &active.tokens else {
-        return Err(RefreshError::NotSignedIn);
-    };
-
-    // access_token 尚未過期，直接回傳。
-    if now < tokens.expires_at {
-        return Ok(tokens.clone());
+/// 使用中帳號的可用 token；快到期時先更新。回傳的帳號一定有 `tokens`。
+pub async fn usable(store: &Store, endpoints: &Endpoints, now: i64) -> Result<Account, RefreshError> {
+    let saved = store.load().map_err(storage)?;
+    let account = saved.active().ok_or(RefreshError::NotSignedIn)?;
+    if !due(tokens(account)?, now) {
+        return Ok(account.clone());
     }
-
-    // 尚未到 earliest_refresh_at，仍回舊權杖，不換新。
-    if let Some(earliest) = tokens.earliest_refresh_at {
-        if now < earliest {
-            return Ok(tokens.clone());
-        }
-    }
-
-    let active = active.clone();
-    let tokens = tokens.clone();
-    refresh_tokens(store, endpoints, active, tokens, now).await
+    let work = renew(store.clone(), endpoints.clone(), account.client_id.clone(), account.subject.clone(), now);
+    let stopped = |_| Err(RefreshError::Temporary("更新工作沒有完成".to_string()));
+    tokio::spawn(work).await.unwrap_or_else(stopped)
 }
 
-/// 執行 refresh token 換取（以迴圈取代遞迴，避免 async fn 需要 boxing）。
-async fn refresh_tokens(
-    store: &Store,
-    endpoints: &Endpoints,
-    mut active: Account,
-    mut old_tokens: Tokens,
-    now: i64,
-) -> Result<Tokens, RefreshError> {
-    loop {
-        let client_id = &active.client_id;
-        let subject = &active.subject;
-        let refresh_token = &old_tokens.refresh_token;
+fn tokens(account: &Account) -> Result<&Tokens, RefreshError> {
+    account.tokens.as_ref().ok_or(RefreshError::NotSignedIn)
+}
 
-        // 取得跨行程更新鎖。
-        let _lock = session_lock(store).await.map_err(|e| RefreshError::Storage(e.to_string()))?;
+fn due(tokens: &Tokens, now: i64) -> bool {
+    tokens.expires_at - MARGIN <= now && tokens.earliest_refresh_at.is_none_or(|at| at <= now)
+}
 
-        // 取鎖後重新讀檔：另一行程可能已經換過。
-        let saved = store.load().map_err(|e| RefreshError::Storage(e.to_string()))?;
-        let Some(active2) = saved.active() else {
-            return Err(RefreshError::NotSignedIn);
-        };
-        let Some(tokens2) = &active2.tokens else {
-            return Err(RefreshError::NotSignedIn);
-        };
+fn storage(e: anyhow::Error) -> RefreshError {
+    RefreshError::Storage(format!("{e:#}"))
+}
 
-        // 若 refresh_token 已被另一行程換掉，用新的權杖再試一次。
-        if tokens2.refresh_token != refresh_token.as_str() {
-            if now < tokens2.expires_at {
-                return Ok(tokens2.clone());
+async fn renew(store: Store, endpoints: Endpoints, client_id: String, subject: String, now: i64) -> Result<Account, RefreshError> {
+    let _lock = session_lock(&store).await.map_err(RefreshError::Storage)?;
+    // 等待期間其他程序可能已經更新、登出或切換帳號。
+    let saved = store.load().map_err(storage)?;
+    let same = |a: &&Account| a.client_id == client_id && a.subject == subject;
+    let account = saved.accounts().iter().find(same).ok_or(RefreshError::NotSignedIn)?;
+    let old = tokens(account)?;
+    if !due(old, now) {
+        return Ok(account.clone());
+    }
+    let sent = old.refresh_token.as_str();
+    let form = [("grant_type", "refresh_token"), ("client_id", &client_id), ("refresh_token", sent), ("resource", RESOURCE)];
+    let problem = match post_form(&endpoints.token, &form).await {
+        Err(why) => why,
+        Ok(reply) => {
+            let code = reply.error_code();
+            if let Some(new) = reply.tokens(Some(old), now).filter(|_| reply.status == 200) {
+                return replace(&store, account, sent, Some(new))?.ok_or(RefreshError::NotSignedIn);
             }
-            active = active2.clone();
-            old_tokens = tokens2.clone();
-            continue;
-        }
-
-        return execute_refresh(
-            store,
-            endpoints,
-            client_id,
-            subject,
-            refresh_token,
-            &old_tokens,
-            active.email.clone(),
-            now,
-        )
-        .await;
-    }
-}
-
-/// POST refresh 表單、解析回覆、儲存新權杖。
-async fn execute_refresh(
-    store: &Store,
-    endpoints: &Endpoints,
-    client_id: &str,
-    subject: &str,
-    refresh_token: &str,
-    old_tokens: &Tokens,
-    email: Option<String>,
-    now: i64,
-) -> Result<Tokens, RefreshError> {
-    let form = [
-        ("grant_type", "refresh_token"),
-        ("refresh_token", refresh_token),
-        ("client_id", client_id),
-        ("resource", RESOURCE),
-    ];
-    let reply = match post_form(&endpoints.token, &form).await {
-        Ok(r) => r,
-        Err(e) => {
-            // 連線錯誤：保留舊權杖。
-            return if now < old_tokens.expires_at {
-                Ok(old_tokens.clone())
-            } else {
-                Err(RefreshError::Temporary(e))
-            };
+            if (400..500).contains(&reply.status) && code.as_deref().is_some_and(|c| UNUSABLE.contains(&c)) {
+                // 期間重新登入過就用新的 token。
+                return replace(&store, account, sent, None)?.ok_or(RefreshError::SignInAgain);
+            }
+            code.map_or_else(|| format!("HTTP {}", reply.status), |code| format!("HTTP {}，{code}", reply.status))
         }
     };
-
-    // 非 200 → 分類錯誤。
-    if reply.status != 200 {
-        return handle_refresh_error(
-            store,
-            client_id,
-            subject,
-            reply.status,
-            reply.error_code(),
-            old_tokens,
-            now,
-        );
-    }
-
-    // 200 但沒有 access_token：保留舊權杖。
-    let access_token = reply
-        .body
-        .get("access_token")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    if access_token.is_empty() {
-        return if now < old_tokens.expires_at {
-            Ok(old_tokens.clone())
-        } else {
-            Err(RefreshError::Temporary(
-                "權杖端點回覆 200 但沒有 access_token".to_string(),
-            ))
-        };
-    }
-
-    let new_tokens = build_refreshed_tokens(reply, old_tokens, refresh_token, now)?;
-
-    // 保存新權杖（同一組 client_id/subject 取代）。
-    store
-        .update(|saved| {
-            saved.sign_in(Account {
-                client_id: client_id.to_string(),
-                subject: subject.to_string(),
-                email,
-                tokens: Some(new_tokens.clone()),
-            });
-            Ok(())
-        })
-        .map_err(|e| RefreshError::Storage(e.to_string()))?;
-
-    Ok(new_tokens)
+    if old.expires_at > now { Ok(account.clone()) } else { Err(RefreshError::Temporary(problem)) }
 }
 
-/// 從 refresh 回覆建構新權杖。
-fn build_refreshed_tokens(
-    reply: Reply,
-    old_tokens: &Tokens,
-    refresh_token: &str,
-    now: i64,
-) -> Result<Tokens, RefreshError> {
-    let access_token = reply
-        .body
-        .get("access_token")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    // 新 refresh_token 輪替；缺少時保留舊的。
-    let new_refresh_token = reply
-        .body
-        .get("refresh_token")
-        .and_then(Value::as_str)
-        .unwrap_or(refresh_token)
-        .to_string();
-    // id_token 永遠保留舊的（換取回覆沒有 nonce，無法驗證）。
-    let id_token = old_tokens.id_token.clone();
-    // scope 缺少時保留舊的。
-    let scopes: Vec<String> = reply
-        .body
-        .get("scope")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .split_whitespace()
-        .map(|s| s.to_string())
-        .collect();
-    let scopes = if scopes.is_empty() {
-        old_tokens.scopes.clone()
-    } else {
-        scopes
-    };
-    let expires_in = reply
-        .body
-        .get("expires_in")
-        .and_then(Value::as_i64)
-        .filter(|&v| v > 0)
-        .unwrap_or(3600);
-    let expires_at = now + expires_in;
-    let earliest_refresh_at = Saved::earliest_refresh_at(
-        reply.body.get("earliest_refresh_at"),
-        expires_at,
-    );
-
-    Ok(Tokens {
-        access_token,
-        refresh_token: new_refresh_token,
-        id_token,
-        scopes,
-        expires_at,
-        earliest_refresh_at,
-    })
+/// 保存的 refresh token 仍是送出的那一個時才換掉。回傳目前保存的帳號；沒有 token 時為 `None`。
+fn replace(store: &Store, account: &Account, sent: &str, new: Option<Tokens>) -> Result<Option<Account>, RefreshError> {
+    let stored = store.update(|saved| Ok(saved.replace_tokens(&account.client_id, &account.subject, sent, new).cloned()));
+    Ok(stored.map_err(storage)?.filter(|a| a.tokens.is_some()))
 }
 
-/// 處理 refresh 失敗的錯誤分類。
-fn handle_refresh_error(
-    store: &Store,
-    client_id: &str,
-    subject: &str,
-    status: u16,
-    code: Option<String>,
-    old_tokens: &Tokens,
-    now: i64,
-) -> Result<Tokens, RefreshError> {
-    const INVALID_CODES: &[&str] = &[
-        "invalid_grant",
-        "invalid_request",
-        "unauthorized_client",
-        "unsupported_grant_type",
-        "invalid_token",
-        "invalid_scope",
-    ];
-
-    // 6 個失效代碼：清除 token，要求重新登入。
-    if let Some(code) = &code {
-        if INVALID_CODES.iter().any(|&c| c == code.as_str()) {
-            store
-                .update(|saved| {
-                    saved.clear_tokens(client_id, subject);
-                    Ok(())
-                })
-                .map_err(|e| RefreshError::Storage(e.to_string()))?;
-            return Err(RefreshError::SignInAgain);
-        }
-    }
-
-    // 503 / invalid_client / 其他非失效錯誤：保留舊權杖。
-    if now < old_tokens.expires_at {
-        Ok(old_tokens.clone())
-    } else {
-        Err(RefreshError::Temporary(format!(
-            "刷新權杖失敗（HTTP {status}）"
-        )))
-    }
-}
-
-/// 取得跨行程更新鎖（`.chatgpt-session.lock`）。非阻塞重試，最多等 60 秒。
-async fn session_lock(store: &Store) -> Result<fs::File, String> {
-    let lock_path = store.dir().join(SESSION_LOCK_FILE_NAME);
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .open(&lock_path)
-        .map_err(|e| format!("開啟 session lock: {e}"))?;
-
+/// 更新與登出共用的跨程序鎖，隨回傳的檔案關閉而釋放。與 `Store` 的鎖不同檔，持有期間可以呼叫 `Store::update`。
+/// 等待時不阻塞執行緒。
+pub(super) async fn session_lock(store: &Store) -> Result<File, String> {
+    let path = store.dir().join(LOCK_FILE);
+    let failed = |e: std::io::Error| format!("無法鎖定 {}：{e}", path.display());
+    let mut options = File::options();
+    options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
-    {
-        let _ = fs::set_permissions(&lock_path, fs::Permissions::from_mode(SESSION_LOCK_MODE));
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(&path).map_err(failed)?;
+    for _ in 0..LOCK_ATTEMPTS {
+        if try_lock(&file).map_err(failed)? {
+            return Ok(file);
+        }
+        tokio::time::sleep(LOCK_RETRY).await;
+    }
+    Err("另一個 ommd 正在更新或登出 ChatGPT 帳號，等待逾時".to_string())
+}
 
-        let start = std::time::Instant::now();
-        loop {
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                return Ok(file);
-            }
-            let e = std::io::Error::last_os_error();
-            if e.kind() != std::io::ErrorKind::WouldBlock {
-                return Err(format!("flock: {e}"));
-            }
-            if start.elapsed() >= SESSION_LOCK_MAX_WAIT {
-                return Err("取得 session lock 逾時".to_string());
-            }
-            sleep(SESSION_LOCK_RETRY_INTERVAL).await;
+#[cfg(unix)]
+fn try_lock(file: &File) -> std::io::Result<bool> {
+    use std::io::{Error, ErrorKind};
+    use std::os::fd::AsRawFd as _;
+    loop {
+        // SAFETY: fd 在 `file` 存活期間有效。
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            return Ok(true);
+        }
+        let e = Error::last_os_error();
+        match e.kind() {
+            ErrorKind::Interrupted => {}
+            ErrorKind::WouldBlock => return Ok(false),
+            _ => return Err(e),
         }
     }
-    #[cfg(not(unix))]
-    {
-        Ok(file)
-    }
+}
+
+#[cfg(not(unix))]
+fn try_lock(_: &File) -> std::io::Result<bool> {
+    Ok(true)
 }
 
 impl fmt::Display for RefreshError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RefreshError::NotSignedIn => write!(f, "尚未登入，請先執行 auth login。"),
-            RefreshError::SignInAgain => {
-                write!(f, "登入憑證已失效，請重新執行 auth login。")
-            }
-            RefreshError::Temporary(e) => write!(f, "暫時無法更新權杖：{e}"),
-            RefreshError::Storage(e) => write!(f, "儲存權杖失敗：{e}"),
+            Self::NotSignedIn => write!(f, "尚未以 ChatGPT 登入。"),
+            Self::SignInAgain => write!(f, "ChatGPT 登入已失效，請執行 `ommd auth login --provider chatgpt` 重新登入。"),
+            Self::Temporary(why) => write!(f, "暫時無法更新 ChatGPT 登入：{why}"),
+            Self::Storage(why) => write!(f, "無法讀寫 ChatGPT 帳號：{why}"),
         }
     }
 }

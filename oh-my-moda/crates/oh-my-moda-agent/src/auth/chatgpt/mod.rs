@@ -5,13 +5,13 @@
 pub mod accounts;
 pub mod authorize;
 pub mod callback;
-pub mod endpoints;
-pub use endpoints::Endpoints;
+mod endpoints;
 pub mod id_token;
 pub mod refresh;
 pub mod sign_in;
 pub mod sign_out;
 
+pub use endpoints::Endpoints;
 pub use accounts::{Account, Saved, Store, Tokens};
 pub use authorize::{Attempt, CallbackError, Grant, Returning};
 pub use id_token::{verify, Identity, IdTokenError};
@@ -30,4 +30,4 @@ pub const SCOPE: &str = "openid profile email offline_access resource.invoke cha
 pub const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
 
 #[cfg(test)]
-pub(crate) mod test_server;
+mod test_server;

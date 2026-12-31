@@ -1,175 +1,130 @@
-//! 假 HTTP 伺服器（Commit 2 測試共用）。
-//!
-//! 在 127.0.0.1:0 以 tokio::net::TcpListener 執行。建立時給每個路徑一串
-//! 回覆 (狀態, JSON 內容)，依序使用，用完後重複最後一個；記錄每個請求
-//! 的方法、路徑與解析後的表單欄位。可指定回覆前等待的時間。每個回覆
-//! 帶 Content-Length 與 Connection: close。
+//! 測試用的假伺服器：每個路徑依序回覆準備好的內容，用完後重複最後一個，並記錄收到的請求。
 
+use super::accounts::{Account, Store, Tokens};
+use super::endpoints::Endpoints;
 use serde_json::Value;
-use std::net::SocketAddr;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::Mutex;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use url::form_urlencoded;
 
-/// 已記錄的請求。
-#[derive(Clone, Debug)]
-pub struct RecordedRequest {
-    pub method: String,
-    pub path: String,
+pub(super) const NOW: i64 = 1_790_000_000;
+pub(super) const CLIENT: &str = "oaiapp_test";
+pub(super) const SUBJECT: &str = "user-test-1";
+pub(super) const ACCESS: &str = "OLD-ACCESS-5f1c0a7e";
+pub(super) const REFRESH: &str = "OLD-REFRESH-93bd21c4";
+
+/// 一個到期時間為 `expires_at` 的已登入帳號。
+pub(super) fn account(expires_at: i64) -> Account {
+    let tokens = Tokens {
+        access_token: ACCESS.to_string(),
+        refresh_token: REFRESH.to_string(),
+        id_token: "OLD-ID-77aa".to_string(),
+        scopes: vec!["old.scope".to_string()],
+        expires_at,
+        earliest_refresh_at: None,
+    };
+    Account { client_id: CLIENT.to_string(), subject: SUBJECT.to_string(), email: None, tokens: Some(tokens) }
+}
+
+/// 暫存目錄中的帳號檔，已登入 `account`。
+pub(super) fn signed_in(account: Account) -> (tempfile::TempDir, Store) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::at(dir.path());
+    store.update(|saved| Ok(saved.sign_in(account))).unwrap();
+    (dir, store)
+}
+
+/// 帳號檔的原始內容。
+pub(super) fn file(dir: &tempfile::TempDir) -> String {
+    std::fs::read_to_string(dir.path().join(".chatgpt.json")).unwrap()
+}
+
+/// 收到的請求；`form` 依欄位名稱排序。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Request {
+    pub line: String,
     pub form: Vec<(String, String)>,
 }
 
-struct Inner {
-    /// 待送的回覆，依序使用；用完後重複最後一個。
-    responses: Vec<(u16, Value)>,
-    /// 下一個要送的索引（>= 長度時重複最後一個）。
-    next: usize,
-    delay: Option<Duration>,
-    requests: Vec<RecordedRequest>,
+struct State {
+    replies: HashMap<String, Vec<(u16, Value)>>,
+    requests: Vec<Request>,
+    delay: Duration,
 }
 
-pub struct TestServer {
-    addr: SocketAddr,
-    inner: Arc<Mutex<Inner>>,
-    handle: Option<tokio::task::JoinHandle<()>>,
+pub(super) struct TestServer {
+    base: String,
+    state: Arc<Mutex<State>>,
 }
 
 impl TestServer {
-    /// 綁定 127.0.0.1:0，啟動接受迴路。
-    pub async fn new(responses: Vec<(u16, Value)>) -> std::io::Result<Self> {
-        Self::new_with_delay(responses, None::<Duration>).await
+    pub async fn start(replies: &[(&str, &[(u16, Value)])]) -> Self {
+        Self::delayed(replies, Duration::ZERO).await
     }
 
-    /// 同 `new`，但每則回覆前先等待 `delay`。
-    pub async fn new_with_delay(responses: Vec<(u16, Value)>, delay: Option<Duration>) -> std::io::Result<Self> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let addr = listener.local_addr()?;
-        let inner = Arc::new(Mutex::new(Inner {
-            responses,
-            next: 0,
-            delay,
-            requests: Vec::new(),
-        }));
-        let handle = tokio::spawn(accept_loop(listener, Arc::clone(&inner)));
-        Ok(Self { addr, inner, handle: Some(handle) })
-    }
-
-    /// 監聽位址（供用戶端連線）。
-    pub fn addr(&self) -> SocketAddr {
-        self.addr
-    }
-
-    /// 已記錄的請求（複本）。
-    pub async fn requests(&self) -> Vec<RecordedRequest> {
-        self.inner.lock().await.requests.clone()
-    }
-
-    /// 最後一個請求的表單欄位。
-    pub async fn last_form(&self) -> Option<Vec<(String, String)>> {
-        self.inner
-            .lock()
-            .await
-                        .requests
-            .last()
-            .map(|r| r.form.clone())
-    }
-
-    /// 回覆數量。
-    pub async fn response_count(&self) -> usize {
-        self.inner.lock().await.responses.len()
-    }
-}
-
-impl Drop for TestServer {
-    fn drop(&mut self) {
-        if let Some(handle) = self.handle.take() {
-            handle.abort();
-        }
-    }
-}
-
-async fn accept_loop(listener: TcpListener, inner: Arc<Mutex<Inner>>) {
-    loop {
-        match listener.accept().await {
-            Ok((stream, _)) => {
-                let inner = Arc::clone(&inner);
-                tokio::spawn(async move {
-                    if let Err(_e) = handle_connection(stream, inner).await {
-                        // 連線錯誤時靜默關閉，繼續等下一個。
-                    }
-                });
+    /// 收到請求後等 `delay` 才回覆。
+    pub async fn delayed(replies: &[(&str, &[(u16, Value)])], delay: Duration) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let replies = replies.iter().map(|(path, list)| (path.to_string(), list.to_vec())).collect();
+        let state = Arc::new(Mutex::new(State { replies, requests: Vec::new(), delay }));
+        let shared = state.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(answer(stream, shared.clone()));
             }
-            Err(_e) => return,
+        });
+        Self { base, state }
+    }
+
+    pub fn endpoints(&self) -> Endpoints {
+        Endpoints::at(&self.base)
+    }
+
+    pub fn requests(&self) -> Vec<Request> {
+        self.state.lock().unwrap().requests.clone()
+    }
+
+    /// 等到收到第 `n` 個請求。
+    pub async fn received(&self, n: usize) {
+        while self.requests().len() < n {
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
 }
 
-/// 讀取一個 HTTP 連線，送回一則回覆，然後關閉。
-async fn handle_connection(mut stream: TcpStream, inner: Arc<Mutex<Inner>>) -> std::io::Result<()> {
-    let mut buf = Vec::new();
-    let mut read_deadline = std::time::Instant::now();
-    loop {
-        if buf.len() > 16 * 1024 {
-            return Ok(());
+async fn answer(mut stream: TcpStream, state: Arc<Mutex<State>>) {
+    let (mut data, mut chunk) = (Vec::new(), [0; 4096]);
+    let (head, body) = loop {
+        let read = stream.read(&mut chunk).await.unwrap_or(0);
+        if read == 0 {
+            return;
         }
-        if read_deadline.elapsed() > Duration::from_secs(10) {
-            return Ok(());
+        data.extend_from_slice(&chunk[..read]);
+        let text = String::from_utf8_lossy(&data).into_owned();
+        let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
+        let length = head.to_ascii_lowercase().lines().find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok());
+        if body.len() >= length.unwrap_or(0) {
+            break (head.to_string(), body.to_string());
         }
-        let mut chunk = [0u8; 1024];
-        match tokio::time::timeout(Duration::from_millis(100), stream.read(&mut chunk)).await {
-            Ok(Ok(0)) => break,
-            Ok(Ok(n)) => {
-                buf.extend_from_slice(&chunk[..n]);
-                if buf.windows(4).any(|w| w == b"\r\n\r\n") {
-                    break;
-                }
-            }
-            Ok(Err(_)) => return Ok(()),
-            Err(_) => return Ok(()),
-        }
-    }
-
-    let text = String::from_utf8_lossy(&buf);
-    let mut lines = text.lines();
-    let first = lines.next().unwrap_or("");
-    let parts: Vec<&str> = first.split_whitespace().collect();
-    let method = parts.first().copied().unwrap_or("").to_string();
-    let path = parts.get(1).copied().unwrap_or("").to_string();
-
-    // 解析表單：POST body 在 \r\n\r\n 之後；GET query 在路徑之後。
-    let mut form = Vec::new();
-    if let Some((_path, query)) = path.split_once('?') {
-        form.extend(form_urlencoded::parse(query.as_bytes()).into_owned());
-    }
-    if let Some(rest) = text.split_once("\r\n\r\n") {
-        form.extend(form_urlencoded::parse(rest.1.as_bytes()).into_owned());
-    }
-
-    let (status, body) = {
-        let mut inner = inner.lock().await;
-        inner.requests.push(RecordedRequest { method, path: path.clone(), form });
-        let idx = inner.next.min(inner.responses.len().saturating_sub(1));
-        let reply = inner.responses[idx].clone();
-        if inner.next < inner.responses.len() {
-            inner.next += 1;
-        }
-        if let Some(delay) = inner.delay {
-            // 在鎖持有期間睡眠，串行化連線，避免兩連線取到同一則回覆。
-            tokio::time::sleep(delay).await;
-        }
-        (reply.0, reply.1)
-    }; // 鎖在此處釋放
-
-    let body_text = serde_json::to_string(&body).unwrap_or_default();
-    let response = format!(
-        "HTTP/1.1 {status} OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        body_text.len(),
-        body_text
-    );
-    let _ = stream.write_all(response.as_bytes()).await;
-    let _ = stream.shutdown().await;
-    Ok(())
+    };
+    let line = head.lines().next().unwrap().trim_end_matches(" HTTP/1.1").to_string();
+    let mut form: Vec<(String, String)> = form_urlencoded::parse(body.as_bytes()).into_owned().collect();
+    form.sort();
+    let path = line.split(' ').nth(1).unwrap().to_string();
+    let ((status, body), delay) = {
+        let mut state = state.lock().unwrap();
+        state.requests.push(Request { line, form });
+        let list = state.replies.get_mut(&path).unwrap_or_else(|| panic!("沒有準備 {path} 的回覆"));
+        let reply = if list.len() > 1 { list.remove(0) } else { list[0].clone() };
+        (reply, state.delay)
+    };
+    tokio::time::sleep(delay).await;
+    let location = body["location"].as_str().map(|to| format!("Location: {to}\r\n")).unwrap_or_default();
+    let body = body.to_string();
+    let reply = format!("HTTP/1.1 {status} Test\r\n{location}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    let _ = stream.write_all(reply.as_bytes()).await;
 }

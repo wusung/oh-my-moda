@@ -1,20 +1,19 @@
 use super::*;
-use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::Value;
 
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/sa366/id_tokens.json");
 
-pub(crate) fn fx() -> Value {
+fn fx() -> Value {
     serde_json::from_str(FIXTURE).expect("測試夾具必須是合法 JSON")
 }
 
-pub(crate) fn jwks() -> Value {
+pub(in crate::auth::chatgpt) fn jwks() -> Value {
     fx()["jwks"].clone()
 }
 
 /// 夾具把 token 分三段存放，避免憑證掃描誤判。
-pub(crate) fn token(name: &str) -> String {
+pub(in crate::auth::chatgpt) fn token(name: &str) -> String {
     let segments: Vec<String> = serde_json::from_value(fx()[name].clone()).expect(name);
     segments.join(".")
 }

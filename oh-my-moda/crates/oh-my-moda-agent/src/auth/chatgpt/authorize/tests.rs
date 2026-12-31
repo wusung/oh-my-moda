@@ -1,5 +1,4 @@
 use super::*;
-use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::digest;
 use url::Url;
@@ -23,7 +22,7 @@ fn query_pairs(url: &Url) -> Vec<(String, String)> {
     url.query_pairs().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 
-fn pair_value(pairs: &[(String, String)], key: &str) -> &str {
+fn pair_value<'a>(pairs: &'a [(String, String)], key: &str) -> &'a str {
     pairs
         .iter()
         .find(|(k, _)| k == key)

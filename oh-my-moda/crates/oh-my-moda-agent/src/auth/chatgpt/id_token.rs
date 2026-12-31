@@ -135,3 +135,6 @@ impl fmt::Display for IdTokenError {
         }
     }
 }
+
+#[cfg(test)]
+pub(super) mod tests;

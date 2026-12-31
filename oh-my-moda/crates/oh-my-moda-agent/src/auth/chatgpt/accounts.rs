@@ -7,7 +7,6 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::fs;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -133,7 +132,7 @@ impl Store {
         })
     }
 
-    /// 儲存目錄（供 session_lock 建立 `.chatgpt-session.lock`）。
+    /// 儲存目錄；更新與登出的鎖放在同一處。
     pub(super) fn dir(&self) -> &Path {
         &self.dir
     }
@@ -246,7 +245,7 @@ impl Saved {
         self.active = Some(key);
     }
 
-    /// 沒有同一組 (client_id, subject) 時才附加，不動 `active`。
+    /// 記住身分供下次登入沿用 client ID：沒有同一組時才附加，不改變使用中的帳號。
     pub fn remember(&mut self, account: Account) {
         if self
             .accounts
@@ -258,15 +257,14 @@ impl Saved {
         self.accounts.push(account);
     }
 
-    /// 解析 `earliest_refresh_at`：整數當 Unix 秒；字串以 RFC 3339 解析；其他為 None。
-    /// 保存前取 min(值, expires_at)。
-    pub(crate) fn earliest_refresh_at(raw: Option<&Value>, expires_at: i64) -> Option<i64> {
-        let value = match raw {
-            Some(Value::Number(n)) => n.as_i64()?,
-            Some(Value::String(s)) => chrono::DateTime::parse_from_rfc3339(s).ok()?.timestamp(),
-            _ => return None,
-        };
-        Some(value.min(expires_at))
+    /// 這組帳號目前的 refresh token 仍是 `sent` 時才換成 `tokens`（`None` 為清除）。
+    /// 等待伺服器期間可能已登出或重新登入，那時不可覆寫。回傳處理後的帳號。
+    pub(super) fn replace_tokens(&mut self, client_id: &str, subject: &str, sent: &str, tokens: Option<Tokens>) -> Option<&Account> {
+        let account = self.accounts.iter_mut().find(|a| a.client_id == client_id && a.subject == subject)?;
+        if account.tokens.as_ref().is_some_and(|t| t.refresh_token == sent) {
+            account.tokens = tokens;
+        }
+        Some(account)
     }
 
     /// 只清 token，保留 client_id 與身分；找不到該帳號回傳 false。
@@ -308,3 +306,6 @@ impl fmt::Debug for Account {
             .finish()
     }
 }
+
+#[cfg(test)]
+mod tests;
