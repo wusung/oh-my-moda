@@ -81,15 +81,22 @@ fn admit(full: &str, gate: &mut PretypeGate) -> String {
     input.trim().to_string()
 }
 
-/// 要送出的一則（FR-201-06）。`full` 有值時直接用它。否則由 `raw` 展開佔位符；快取遺失時，`/` 命令與 `!` 命令不得執行：原文留在輸入列，回傳 `None`。
-/// 一般文字照常送出（佔位符已移除）。
+/// 要送出的一則（FR-201-06）。`full` 有值時直接用它。否則由 `raw` 展開佔位符；快取遺失時，`/` 命令與 `!` 命令不得執行，
+/// 回傳 `None`：有固定底部區時原文留在輸入列；整行模式留不住，改印原文。一般文字照常送出（佔位符已移除）。
 pub(super) fn submit(unit: &Unit, paste: &PasteState, gate: &mut PretypeGate) -> Option<String> {
     let raw = unit.raw.as_str();
     if unit.full.is_none() && has_lost_placeholder(paste, raw) {
         let text = strip_zero_width(&expand_placeholders(paste, raw)).trim().to_string();
         if text.starts_with('/') || text.starts_with('!') {
-            bottom_bar::note("ommd: 貼上內容的快取已遺失，命令未執行，原文保留在輸入列");
-            oh_my_moda_ui::stdin_gate::push_pending(raw.as_bytes());
+            // 結尾換行一併放回會被當成 Enter 重送；整行模式下會無限重複。
+            let draft = raw.trim_end_matches(['\r', '\n']);
+            if bottom_bar::active() {
+                bottom_bar::note("ommd: 貼上內容的快取已遺失，命令未執行，原文保留在輸入列");
+                oh_my_moda_ui::stdin_gate::push_pending(draft.as_bytes());
+            } else {
+                let shown = oh_my_moda_agent::terminal_text::strip_terminal_controls(draft);
+                bottom_bar::note(&format!("ommd: 貼上內容的快取已遺失，命令未執行\n{shown}"));
+            }
             return None;
         }
     }

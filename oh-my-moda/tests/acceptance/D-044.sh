@@ -57,7 +57,8 @@ class H(http.server.BaseHTTPRequestHandler):
         self.close_connection = True
 s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
 PY
-timeout 300 python3 -I "$ROOT/stub.py" "$ROOT/port" "$LOG" "$ROOT/proj/w.txt" & SP=$!
+# REQ-289 FR-289-05 e：工作目錄內的 write 在 auto 直接放行、不送分類器；#6 的寫入目標放在專案外
+timeout 300 python3 -I "$ROOT/stub.py" "$ROOT/port" "$LOG" "$ROOT/out/w.txt" & SP=$!
 trap 'kill $SP 2>/dev/null' EXIT
 for _ in $(seq 1 30); do [ -s "$ROOT/port" ] && break; sleep 0.2; done
 export OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/port")"
@@ -108,25 +109,37 @@ else ng 3b "負向對照 -p 啟動未出現警告"; fi
 # 4 輸出一律字串陣列：auto-mode defaults（四分類皆字串陣列）、--label 對字串過濾；config（含舊格式輸入）亦為字串
 echo '{}' > "$SETTINGS"
 DF=$(timeout 30 "$BIN" auto-mode defaults </dev/null 2>&1 | head -200)
-DL=$(timeout 30 "$BIN" auto-mode defaults --label rm </dev/null 2>&1 | head -200)
+# REQ-067 AC-067-03（D-099、732684d96）：--label 是不分大小寫的前綴比對；「允許閱讀」恰 1 條，對照「禁止」四類全空
+DL=$(timeout 30 "$BIN" auto-mode defaults --label "security discussion: 允許閱讀" </dev/null 2>&1 | head -200)
+DN=$(timeout 30 "$BIN" auto-mode defaults --label "security discussion: 禁止" </dev/null 2>&1 | head -200)
 NL=$(jq '[.[]|length]|add' <<<"$DL" 2>/dev/null); NALL=$(jq '[.[]|length]|add' <<<"$DF" 2>/dev/null)
-MISS=$(jq '[.[][] | select(test("rm";"i")|not)] | length' <<<"$DL" 2>/dev/null)
+NN=$(jq '[.[]|length]|add' <<<"$DN" 2>/dev/null)
+HIT=$(jq '[.allow[] | select(startswith("Security Discussion: 允許閱讀"))] | length' <<<"$DL" 2>/dev/null)
 cfg c4 '{"autoMode":{"allow":[{"label":"x","tool":"read"}]}}'
-if allstr "$DF" && allstr "$DL" && allstr "$OUT" && [ "${NL:-0}" -ge 1 ] && [ "$MISS" = 0 ] && [ "$NL" -lt "$NALL" ]; then
-  ok 4 "defaults 四分類皆字串陣列（共 $NALL 條）；--label rm 剩 $NL 條且皆含 rm；config 舊格式輸入輸出為字串：$(jq -c .allow <<<"$OUT")"
-else ng 4 "輸出格式：defaults=$(tr -d ' \n' <<<"$DF" | cut -c1-200) label=$(tr -d ' \n' <<<"$DL" | cut -c1-200)"; fi
+if allstr "$DF" && allstr "$DL" && allstr "$DN" && allstr "$OUT" && [ "${NL:-0}" = 1 ] && [ "$HIT" = 1 ] && [ "${NN:-x}" = 0 ] && [ "$NL" -lt "$NALL" ]; then
+  ok 4 "defaults 四分類皆字串陣列（共 $NALL 條）；--label「security discussion: 允許閱讀」恰 1 條、「禁止」0 條；config 舊格式輸入輸出為字串：$(jq -c .allow <<<"$OUT")"
+else ng 4 "輸出格式：defaults=$(tr -d ' \n' <<<"$DF" | cut -c1-200) label=$(tr -d ' \n' <<<"$DL" | cut -c1-200) 對照=$(tr -d ' \n' <<<"$DN" | cut -c1-100)"; fi
 
 # 5 下游 critique：送模型的提示含使用者字串規則（非 struct）
 printf '%s\n' '{"autoMode":{"soft_deny":["D044-UNIQUE-SOFTDENY-RULE"]}}' > "$SETTINGS"; : > "$LOG"
 CR=$(timeout 60 "$BIN" auto-mode critique </dev/null 2>&1 | head -200)
 CB=$(jq -r 'select(.body|contains("D044-UNIQUE-SOFTDENY-RULE")) | .body' "$LOG" 2>/dev/null | head -1)
-if grep -q 'D044-CRITIQUE-OK' <<<"$CR" && grep -q '\\"soft_deny\\": \[\\n *\\"D044-UNIQUE-SOFTDENY-RULE\\"' <<<"$CB"; then
-  ok 5 "critique 請求內含字串規則 \"soft_deny\": [\"D044-UNIQUE-SOFTDENY-RULE\"]，輸出 D044-CRITIQUE-OK"
-else ng 5 "critique：輸出=$(head -3 <<<"$CR" | cut -c1-200)；請求含規則=$([ -n "$CB" ] && echo 是 || echo 否)"; fi
+# REQ-067 FR-067-11（D-192）：請求逐類別列 Custom:（字串規則）與取代／加入內建；沒有自訂規則的類別不列
+CT=$(jq -r '.messages[].content | if type=="string" then . else (map(.text // "")|join("\n")) end' <<<"$CB" 2>/dev/null)
+printf '%s\n' "$CT" > "$ROOT/out/critique-request.txt"
+# 對照：拿掉自訂規則（[]）→ 不送請求
+printf '%s\n' '{"autoMode":{"soft_deny":[]}}' > "$SETTINGS"; : > "$LOG"
+CR0=$(timeout 60 "$BIN" auto-mode critique </dev/null 2>&1 | head -200); N0=$(grep -c . "$LOG")
+BLK=$(sed -n '/^```json$/,/^```$/p' <<<"$CT" | sed '1d;$d')
+if grep -q 'D044-CRITIQUE-OK' <<<"$CR" \
+   && jq -e 'length==1 and .[0].category=="soft_deny" and .[0].custom==["D044-UNIQUE-SOFTDENY-RULE"] and (.[0].builtin|length>0) and (.[0].relation|contains("取代"))' >/dev/null 2>&1 <<<"$BLK" \
+   && [ "$N0" = 0 ] && ! grep -q 'D044-CRITIQUE-OK' <<<"$CR0"; then
+  ok 5 "critique 請求只列有自訂規則的 soft_deny：custom＝字串規則、附內建規則、標明取代；對照 [] 不送請求；輸出 D044-CRITIQUE-OK"
+else ng 5 "critique：輸出=$(head -3 <<<"$CR" | cut -c1-200)；請求含規則=$([ -n "$CB" ] && echo 是 || echo 否)；對照請求 $N0 筆；內容=$(tr '\n' ' ' <<<"$CT" | cut -c1-300)"; fi
 
 # 6 規則在 auto mode 執行期生效：--permission-mode auto 下分類器請求是否帶入使用者 autoMode 規則
 printf '%s\n' '{"autoMode":{"environment":["D044-ENV-RULE-trusted"],"allow":["D044-ALLOW-RULE"],"soft_deny":["D044-SOFT-RULE"],"hard_deny":["D044-HARD-RULE"]}}' > "$SETTINGS"
-: > "$LOG"; rm -f "$ROOT/proj/w.txt"
+: > "$LOG"; rm -f "$ROOT/out/w.txt"
 AU=$(timeout 60 "$BIN" -p --permission-mode auto --max-turns 3 "write the file" </dev/null 2>&1 | head -200)
 NCL=$(jq -r 'select(.body|contains("You are a permission classifier")) | .path' "$LOG" 2>/dev/null | wc -l)
 NRULE=$(jq -r 'select(.body|contains("You are a permission classifier")) | select(.body|test("D044-(ENV|ALLOW|SOFT|HARD)-RULE")) | .path' "$LOG" 2>/dev/null | wc -l)

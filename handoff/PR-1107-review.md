@@ -27,3 +27,5 @@
 備註：
 - 合併單「暫緩合併」係 lead 放行測試（含 d247_ 互動測試）尚未跑完之內部註記；patrol.log 尚無該 head 的測試結果紀錄，非 diff 缺陷，不列為 FAIL；若 CI 或 lead 放行測試回報編譯/測試失敗，應退回該分支修正後重推。
 - print_above 持有底部區時才取進度列鎖，最多等 50ms 後直接輸出，已在 D-247.md 說明鎖順避免互相等待，屬設計取捨，非缺陷。
+
+**沿用判定：** 舊 head b5b095028d1518e064c5a4d57639e47343438161 的 PASS 沿用於新 head d8d1c87301b25072ff7404eb211ca07fd6c3ef7a（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

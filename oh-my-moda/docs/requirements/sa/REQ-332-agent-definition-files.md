@@ -16,7 +16,7 @@
 # 現況與 Claude Code 行為
 輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/patrol-1224c/out/`：`p7.txt`、`p8.txt`、`p9.txt`；測試程式為上一層的同名 `.py`。第 3、4 批與 `dontAsk`、`manual` 的結果在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-381/out/`：`a1.txt`～`a4.txt`、`hkfields.txt`。標「文件」者未實測。
 
-**ommd：** 使用者與專案的代理檔都不載入，沒有任何提示。呼叫時回 `Invalid subagent_type: za`；`--agent za` 找不到時照常執行（後者屬 REQ-035）。`.claude/commands/` 則會載入。
+**ommd（2026-12-24 實測，已過時）：** 當時使用者與專案的代理檔都不載入。第 1～3a 批其後已合入，現行差距見文末「現況」節。
 
 **CC 的載入：**
 
@@ -126,7 +126,7 @@
   - 代理設 `auto` 而 `auto` 無法使用（設定停用、模型不支援，或 managed 停用，REQ-173）時，沿用主會話。無效的值忽略並警告一次。
 - **FR-332-13 未受信任的資料夾（ommd 自訂，OQ-1）：** 專案或 `--add-dir` 的代理檔只有在資料夾確切受信任（REQ-293）時，才套用 `acceptEdits`、`auto`。否則沿用主會話的模式並警告一次；主會話為 `dontAsk` 時也不得放寬。`-p` 相同。`default`、`manual`、`plan`、`dontAsk` 照常套用。
   - 信任以**代理檔所在的資料夾**判定，不看工作目錄。repo 外的 `--add-dir` 必須自己受信任。
-- **FR-332-14 `hooks` 與內嵌 `mcpServers` 的信任：** 專案與 `--add-dir` 的只在代理檔所在的資料夾確切受信任後生效；上層受信任與 `-p` 都不算。使用者、`--agents`、managed 的不受限。被略過時代理照常啟動，stderr 警告一次，指出檔案、被略過的項目與信任方法（CC 只寫 debug log，ommd 自訂：把關用的 hook 不得無聲失效）。
+- **FR-332-14 `hooks` 與內嵌 `mcpServers` 的信任：** 專案與 `--add-dir` 的只在代理檔所在的資料夾確切受信任後生效；上層受信任與 `-p` 都不算（「確切受信任」與「上層」依 REQ-293 的信任單位：git repo 內以 repo 根目錄為單位）。使用者、`--agents`、managed 的不受限。被略過時代理照常啟動，stderr 警告一次，指出檔案、被略過的項目與信任方法（CC 只寫 debug log，ommd 自訂：把關用的 hook 不得無聲失效）。
 
 ## 第 3 批：啟動內容與隔離
 - **FR-332-15 `skills`：** 依 C1～C3、C5，取前 32 個不重複的名稱，名稱解析與 `Skill` 工具相同（REQ-291）。型別錯誤時忽略該欄位；空值視為沒有設定；同一技能只送一份；找不到、`disable-model-invocation`、已停用或被 `Skill` deny 規則擋下的技能略過並警告一次，代理照常啟動（ommd 自訂）。
@@ -144,7 +144,7 @@
 ## 第 4 批：`hooks` 與 `mcpServers`
 - **FR-332-20 hook 的範圍：** 依 H1、H4，只在該代理執行期間有效，同時執行的其他代理與主會話不受影響。巢狀子代理的呼叫不觸發外層代理的 hook（未測，ommd 自訂）。
 - **FR-332-21 hook 的執行：** 事件、輸入、判定、逾時、環境與失敗處理沿用 REQ-004、REQ-309，不另寫一套；另加 H2 的欄位。與設定檔的 hook 合併判定，任一擋下即擋下。
-  - `Stop` 依 H3 轉為 `SubagentStop`。連續擋下的次數上限與主會話的 `Stop` 相同。
+  - `Stop` 依 H3 轉為 `SubagentStop`。代理的 `Stop` 不看 matcher，寫了也一律執行（https://code.claude.com/docs/en/hooks：`Stop` "no matcher support"、"always fires on every occurrence"）。連續擋下的次數上限與主會話的 `Stop` 相同。
   - ommd 尚未支援的事件依 D-201 警告。`hooks` 的結構無效時，整個代理不載入（H8），並依 FR-332-03 列出。
   - `disableAllHooks`、`allowManagedHooksOnly`、REQ-165 的 hooks 鎖定都適用。
 - **FR-332-22 內嵌伺服器：** 格式與 `.mcp.json` 的項目相同，依 P1、P2、P8。最後一個使用它的代理結束後斷線並結束行程。變數依 REQ-299，環境依 D-116 移除金鑰。
@@ -155,7 +155,7 @@
 ## 巢狀委派（子代理再委派，D-331 驗證補充；以 Claude Code 為目標）
 - **FR-332-25 巢狀可見代理：** 子代理再委派時，可用的代理與主會話相同（內建、使用者 `~/.claude/agents`、專案 `.claude/agents`、`--agents`、managed、外掛 `agents/`），被 deny 的代理除外；同名代理依 scopes 優先序取高優先的一個（managed > `--agents` > 專案 > 使用者 > 外掛）。
   來源：官方文件 https://code.claude.com/docs/en/subagents.md，「Define a nested subagent in the same scopes as a top-level one」與 scopes priority table（managed 1，`--agents` 2，專案 3，使用者 4，外掛 5）；「By default, a subagent can spawn subagents of its own」（CC 原文）。
-- **FR-332-26 巢狀深度上限：** 預設子代理可再委派，最多達主對話下三層；上限由 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 環境變數調整（接受數字字串；設定 `1` 關閉巢狀；例如 `2` 限兩層，第二層不能再委派）。到達上限時，`Agent` 工具從子代理收回（fork 除外；fork 保留 `Agent` 在其繼承的工具清單，但呼叫回錯誤而不建立子代理）。
+- **FR-332-26 巢狀深度上限：** 預設子代理可再委派，最多達主對話下三層；上限由 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 環境變數調整（只接受正整數的純數字；`0` 與其他無效值忽略，用預設 3，見 https://code.claude.com/docs/en/env-vars："Accepts a positive whole number in plain digits; anything else is ignored"；設定 `1` 關閉巢狀；例如 `2` 限兩層，第二層不能再委派）。到達上限時，`Agent` 工具從子代理收回（fork 除外；fork 保留 `Agent` 在其繼承的工具清單，但呼叫回錯誤而不建立子代理）。
   來源：官方文件「By default, a subagent can spawn subagents of its own, up to three layers below the main conversation」；「To change the limit, set CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH ... Set 1 to turn nesting off」；「At the depth limit, Claude Code withholds the Agent tool from every subagent except a fork ... A fork at the limit keeps Agent in its inherited tool list, but the tool returns an error instead of spawning.」（CC 原文）。
 - **FR-332-27 `Agent(名稱)` 允許清單：** 允許清單只對以 `claude --agent` 執行的主執行緒生效；子代理定義內列 `Agent` 讓該子代理在深度允許下自行 spawn，但括弧內的類型清單被忽略；`Agent` 無括弧＝可 spawn 任何類型；從 `tools` 完全省略 `Agent`＝不能 spawn 任何子代理；或在 `disallowedTools` 加入 `Agent` 阻擋。
   來源：官方文件「The Agent(agent_type) allowlist syntax applies only to an agent running as the main thread with claude --agent. In a subagent definition, listing Agent in tools lets that subagent spawn subagents of its own while the depth limit allows it, but any type list inside the parentheses is ignored.」；「If you omit Agent from the tools list entirely, the agent can't spawn any subagents with the Agent tool.」；「omit Agent from its tools list or add it to disallowedTools」（CC 原文）。
@@ -202,17 +202,15 @@
 - AC-332-26（FR-24）：P6、P7 → 沒有啟動紀錄（P7 的引用除外）、有警告、代理完成工作。
 
 ## 巢狀委派（D-331 驗證補充；以 Claude Code 為目標）
-- AC-332-27（FR-25）：主會話委派使用者層 `other` → 子代理建立（`other` 在主會話清單）；同一條件但由子代理 `zt` 再委派 `subagent_type: "other"` → 依 CC 行為應建立（同層級自訂代理可用），未建立為 ommd 現況缺口（見「現況」）。實測：/tmp/lead-392b/nest/out.txt，stderr `Invalid subagent_type: other. Expected one of [claude-code-guide, code-review, default, explorer, general-purpose, plan]`。
-- AC-332-28（FR-26）：主→子（深度 1）→孫（深度 2）三層可建立（深度上限 3，主對話不計入一層）；同一條件但孫再呼叫 `Agent` → 依 CC 行為，到達上限時 `Agent` 被收回（fork 除外；fork 呼叫回錯誤），不建立子代理。ommd 對 fork 的行為：未查到。
-- AC-332-29（FR-27）：子代理定義 `tools: Agent(other)`（括弧清單）→ 依 CC 行為，括弧內清單被忽略，仍可 spawn（深度允許）；同一條件但 `tools: Read, Bash` 完全省略 `Agent` → 不能 spawn 任何子代理。上述兩項 ommd 的實作行為：未查到。
+- AC-332-27（FR-25）：主會話委派使用者層 `other` → 子代理建立（`other` 在主會話清單）；同一條件但由子代理 `zt` 再委派 `subagent_type: "other"` → 依 CC 行為應建立（同層級自訂代理可用），改前實測（已修，D-331）：/tmp/lead-392b/nest/out.txt，stderr `Invalid subagent_type: other. Expected one of [claude-code-guide, code-review, default, explorer, general-purpose, plan]`。
+- AC-332-28（FR-26）：主對話下三層（深度 1～3）可建立（主對話不計入一層；PM 2026-12-31 依 FR-332-26 更正）；深度 3 的子代理再呼叫 `Agent` → 依 CC 行為，到達上限時 `Agent` 被收回（fork 除外；fork 呼叫回錯誤），不建立子代理。ommd 沒有 fork 型子代理，fork 例外不適用。對照：`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=0` 時結果與未設定相同。
+- AC-332-29（FR-27）：子代理定義 `tools: Agent(other)`（括弧清單）→ 依 CC 行為，括弧內清單被忽略，仍可 spawn（深度允許）；同一條件但 `tools: Read, Bash` 完全省略 `Agent` → 不能 spawn 任何子代理。ommd：見 `handoff/D-331-swe-20262754.md`；本次未逐項實跑。
 - AC-332-30（FR-28）：巢狀子代理的 `subagent_type` 被 `Agent(zt)` deny 規則擋下時不列於該層清單（與主會話一致）；`tools` 解析後無可用工具依 B3 拒絕，不送子代理請求。
 
-## 現況（ommd 自評；非需求條文）
-ommd 目前與上述 CC 目標有缺口（D-331 實測）：
-- 巢狀子代理的 `Agent` 僅列出內建 6 種（claude-code-guide、code-review、default、explorer、general-purpose、plan），不列使用者／專案／managed／--agents 自訂代理；`zt` 再委派 `other` 回 `Invalid subagent_type: other`（/tmp/lead-392b/nest/t.py，輸出 /tmp/lead-392b/nest/out.txt）。
-- 巢狀深度上限為常數 2（主會話不計入），第 2 層子代理再呼叫 `Agent` 回「巢狀深度超過上限（2），已拒絕 spawn。」（crates/oh-my-moda-agent/src/tool/agent/depth.rs `MAX_NESTED_DEPTH = 2`），不接受 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`。
-- `AgentType` 無 `Agent(名稱)` 允許清單欄位；巢狀可見清單固定為內建，與 `tools` 欄位無關（crates/oh-my-moda-agent/src/subagent.rs `AgentType`；crates/oh-my-moda-agent/src/tool/agent/listing.rs `visible`）。
-以上缺口屬 ommd 現況，不列入 FR/AC 需求條文；修正以 CC 目標為準，另立實作單。
+## 現況（ommd 自評；非需求條文；2026-12-31 讀 main）
+- D-331 已合入：層數上限預設 3，可由 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 調整，到上限時收回 `Agent`（`crates/oh-my-moda-agent/src/tool/agent/depth.rs:19,49-70`、`tool/agent.rs:508-511`）；子代理沿用主會話的代理類型（`tool/agent.rs` 的 `share_subagent_types`）。
+- ommd 沒有 fork 型子代理。
+- 與 CC 的差距：`parse_limit` 會去空白並接受 `+2`（`depth.rs:49-62`），CC 只接受純數字。
 
 # 已裁決（PM 2026-12-24，照建議）
 | 編號 | 問題 | 裁決 |
@@ -220,12 +218,13 @@ ommd 目前與上述 CC 目標有缺口（D-331 實測）：
 | OQ-1 | CC 在未受信任的資料夾仍套用專案代理的 `acceptEdits`，陌生 repo 可藉此讓子代理不經核准就改檔。是否比 CC 嚴格？ | 是，採 FR-332-13（安全例外） |
 | OQ-2 | 是否等 SA-035 完成 | 是。共用欄位解析與註冊 |
 | OQ-3 | managed 代理目錄的位置 | `/etc/oh-my-moda/.claude/agents/`。測試以專用路徑代替，不寫真實 `/etc` |
+| OQ-5 | 內嵌伺服器與主會話同名時，CC 會啟動一個沒有作用的行程（P4）。是否照做？ | 不照做，採 FR-332-22（不啟動內嵌的並警告；main 已如此實作） |
 
 # 開放問題（第 3、4 批，待 PM 裁決）
 | 編號 | 問題 | 建議 |
 |---|---|---|
-| OQ-4 | deny 規則 `Skill(s1)` 存在時，CC 仍預先載入 `s1`（C4）。是否照做？ | 不照做，採 FR-332-15（安全例外）：使用者拒絕的技能不應由代理檔繞過，而且技能可能含內嵌命令 |
-| OQ-5 | 內嵌伺服器與主會話同名時，CC 會啟動一個沒有作用的行程（P4）。是否照做？ | 不照做，採 FR-332-22：工具呼叫的結果與 CC 相同，只省去多餘的行程並加上警告 |
+
+**OQ-4（已定案）：** deny 規則 `Skill(<名稱>)` 擋下的技能不預先載入（安全例外），見 FR-332-15；第 3a 批已合入。
 
 # 相依與建議
 | 批次 | 內容 | 前置 | 建議 |
@@ -240,3 +239,7 @@ ommd 目前與上述 CC 目標有缺口（D-331 實測）：
 - `background` 要等 `Agent` 工具支援背景執行，需另立 REQ。`memory`、`color`、`autoCompactWindow`、`experimental` 尚無條文，維持 FR-332-07 的警告。
 - 各批完成時移除 FR-332-07 對應欄位的警告。
 - `.claude/agents/` 是 Claude Code 專案常見的設定，現在會無聲失效，所以第 1 批為 P1。
+
+# 變更紀錄
+- 2026-12-31：更正過時的「現況與 Claude Code 行為」開頭；OQ-4 自待裁決移除（lead 指示）。
+- 2026-12-31：依 main 回寫（SA）：深度 `0`／無效值用預設 3（FR-332-26、AC-332-28）、ommd 沒有 fork 型子代理、代理的 `Stop` 不看 matcher（FR-332-21）、OQ-5 移至已裁決、更新「現況」與 AC-332-27、29 的過時註記。

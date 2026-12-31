@@ -87,12 +87,12 @@ impl AgenticLoop {
         }
         let limit = cap(|name| std::env::var(name).ok());
         if state.blocks >= limit {
-            eprintln!(
+            oh_my_moda_config::terminal_output::print(|| eprintln!(
                 "warning: {event} hook blocked the stop {} times in a row (limit {limit}); forcing stop. \
                  Let the hook allow the stop when `stop_hook_active` is true in its input, or change the limit with {}.",
                 state.blocks + 1,
                 CAP_ENV[1]
-            );
+            ));
             return Some(answer);
         }
         state.blocks += 1;
@@ -131,7 +131,7 @@ impl AgenticLoop {
         if outcome.reasons.is_empty() || state.streamed || self.is_subagent {
             return format!("{}{}", state.kept, generation.text);
         }
-        eprintln!("ommd: a {event} hook ended the turn, so the answer was not printed{detail}");
+        oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: a {event} hook ended the turn, so the answer was not printed{detail}"));
         String::new()
     }
 

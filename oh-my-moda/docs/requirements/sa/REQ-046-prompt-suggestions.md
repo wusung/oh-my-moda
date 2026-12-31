@@ -47,3 +47,14 @@ M2（已交付、部署中；本次為範圍修訂，不新增實作）。
 # 變更紀錄
 - 2026-12-05：初版。
 - 2026-12-05：依 PM 裁決（commit 8920aa3）縮小範圍：移除 FR-02（print/SDK 上下文建議）；FR-03（上下文感知）、FR-04（Tab 接受）、原 NFR-02 移入新 REQ（互動輸入層 prompt suggestions）；AC 重寫為 v1 可測試條目；v1 與 CC 行為差異明列於上。驗收仍以 `docs/acceptance/SA-046.md` 判定；本修訂使 AC-01（print 不輸出之規格化）、AC-02、靜態清單三項成為可通過項。
+
+# 2026-12-31 D-356 處置：實作 CC 的 `-p` 語意（取代 FR-046-01～03、AC-046-01～04）
+
+- CC：`--prompt-suggestions [value]`，值為 true/false/1/0/yes/no/on/off；print 模式在每回合後送 `prompt_suggestion` 訊息，需要 `--print`、`--output-format stream-json`、`--verbose`（https://code.claude.com/docs/en/cli-reference ）。訊息欄位 `type`、`suggestion`、`uuid`、`session_id`（https://code.claude.com/docs/en/agent-sdk/typescript ）。（CC 2.1.358 實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d-356/out/suggest_text.txt`、`suggest_bad.txt`）。
+- ommd 現況（讀碼）：旗標只設定欄位，沒有任何輸出端；`true`／`false` 無差異，FR-046-02 的靜態清單不存在。
+- FR-046-04：可省略值（省略＝true）；接受上列八個值，其他值解析失敗。
+- FR-046-05：值為真且不是 `-p` 搭配 stream-json → stderr `Error: --prompt-suggestions requires --print and --output-format=stream-json ...`、非 0、不發請求。
+- FR-046-06：值為真且條件齊備時，回合結束後以同一模型另發一次請求產生建議，送出一行 `prompt_suggestion`；沒有建議可給時不送，產生失敗不影響結束碼。
+- FR-046-07：不帶旗標時不發額外請求、不輸出。互動模式的灰字建議屬 REQ-198，不在此。
+- AC-046-05：`-p x --output-format stream-json --verbose --prompt-suggestions`，stub 回傳建議 `MARK-S` → 輸出含一行 `type:"prompt_suggestion"`、`suggestion` 含 `MARK-S`。對照：拿掉旗標 → 沒有該行，模型請求少 1 次。
+- AC-046-06：`-p x --prompt-suggestions true`（text 格式）→ 非 0、stderr 含 `requires`、模型請求 0 次。對照：值改 `false` → 正常回覆。

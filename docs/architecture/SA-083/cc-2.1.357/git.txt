@@ -1,0 +1,234 @@
+clone 
+$ claude plugin marketplace add o/r
+exit 0
+Adding marketplace…SSH not configured, cloning via HTTPS: https://github.com/o/r.git
+Refreshing marketplace cache (timeout: 120s)…
+Cloning repository (timeout: 120s): https://github.com/o/r.git
+Clone complete, validating marketplace…
+Cleaning up old marketplace cache…
+✔ Successfully added marketplace: gm (declared in user settings)
+$ claude plugin install good@gm
+exit 0
+Installing plugin "good@gm"...✔ Successfully installed plugin: good@gm (scope: user)
+$ claude plugin install nov@gm
+exit 0
+Installing plugin "nov@gm"...✔ Successfully installed plugin: nov@gm (scope: user)
+$ claude plugin install esc@gm
+exit 1
+Installing plugin "esc@gm"...
+✘ Failed to install plugin "esc@gm": Source path does not exist: /work/home/.claude/plugins/marketplaces/gm/p/esc
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@gm
+    Version: 1.0
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ nov@gm
+    Version: 4b63397de523
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+--- ~/.claude/settings.json
+{
+  "enabledPlugins": {
+    "good@gm": true,
+    "nov@gm": true
+  },
+  "extraKnownMarketplaces": {
+    "gm": {
+      "source": {
+        "source": "github",
+        "repo": "o/r"
+      }
+    }
+  }
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{
+  "gm": {
+    "source": {
+      "source": "github",
+      "repo": "o/r"
+    },
+    "installLocation": "/work/home/.claude/plugins/marketplaces/gm",
+    "lastUpdated": "TIME"
+  }
+}
+--- ~/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {
+    "good@gm": [
+      {
+        "scope": "user",
+        "installPath": "/work/home/.claude/plugins/cache/gm/good/1.0",
+        "version": "1.0",
+        "installedAt": "TIME",
+        "lastUpdated": "TIME",
+        "gitCommitSha": "4b63397de5237dbf48fda54608035e77d450fe8e",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./p/good"
+        }
+      }
+    ],
+    "nov@gm": [
+      {
+        "scope": "user",
+        "installPath": "/work/home/.claude/plugins/cache/gm/nov/4b63397de523",
+        "version": "4b63397de523",
+        "installedAt": "TIME",
+        "lastUpdated": "TIME",
+        "gitCommitSha": "4b63397de5237dbf48fda54608035e77d450fe8e",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./p/nov"
+        }
+      }
+    ]
+  }
+}
+--- 目錄
+  . ['.last_inuse_sweep', 'installed_plugins.json', 'known_marketplaces.json'] []
+  cache [] []
+  cache/gm [] []
+  cache/gm/nov [] []
+  cache/gm/nov/4b63397de523 ['.mcp.json'] []
+  cache/gm/nov/4b63397de523/.in_use [] []
+  cache/gm/nov/4b63397de523/.claude-plugin ['plugin.json'] []
+  cache/gm/nov/4b63397de523/hooks ['hooks.json'] []
+  cache/gm/nov/4b63397de523/skills [] []
+  cache/gm/nov/4b63397de523/skills/hello ['SKILL.md'] []
+  cache/gm/good [] []
+  cache/gm/good/1.0 ['.mcp.json'] []
+  cache/gm/good/1.0/.in_use [] []
+  cache/gm/good/1.0/.claude-plugin ['plugin.json'] []
+  cache/gm/good/1.0/hooks ['hooks.json'] []
+  cache/gm/good/1.0/skills [] []
+  cache/gm/good/1.0/skills/hello ['SKILL.md', 'in.md'] []
+  marketplaces [] []
+  marketplaces/gm [] []
+  marketplaces/gm/p [] []
+  marketplaces/gm/p/nov ['.mcp.json'] []
+  marketplaces/gm/p/nov/skills [] []
+  marketplaces/gm/p/nov/skills/hello ['SKILL.md'] []
+  marketplaces/gm/p/nov/hooks ['hooks.json'] []
+  marketplaces/gm/p/nov/.claude-plugin ['plugin.json'] []
+  marketplaces/gm/p/good ['.mcp.json'] []
+  marketplaces/gm/p/good/skills [] []
+  marketplaces/gm/p/good/skills/hello ['SKILL.md', 'in.md'] []
+  marketplaces/gm/p/good/hooks ['hooks.json'] []
+  marketplaces/gm/p/good/.claude-plugin ['plugin.json'] []
+  marketplaces/gm/.claude-plugin ['marketplace.json'] []
+--- 會話：技能 ['good:hello'] hook root=/work/home/.claude/plugins/cache/gm/good/1.0 data=/work/home/.claude/plugins/data/good-gm
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+=== git 伺服器停用
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@gm
+    Version: 1.0
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ nov@gm
+    Version: 4b63397de523
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+--- 會話：技能 ['good:hello'] hook root=/work/home/.claude/plugins/cache/gm/good/1.0 data=/work/home/.claude/plugins/data/good-gm
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+$ claude plugin marketplace remove gm
+exit 0
+✔ Successfully removed marketplace: gm
+Also uninstalled 2 plugins from this marketplace:
+  good@gm
+  nov@gm
+The removal also deletes their saved options, secrets and data where it can.
+To use a plugin again, add the marketplace back and reinstall the plugin.
+--- ~/.claude/settings.json
+{
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": {}
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{}
+--- ~/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {}
+}
+--- 目錄
+  . ['.last_inuse_sweep', 'installed_plugins.json', 'known_marketplaces.json'] []
+  store ['cc-plugin-agents-md_builtin-b049b47b3618.json'] []
+  data [] []
+  cache [] []
+  cache/gm [] []
+  cache/gm/nov [] []
+  cache/gm/nov/4b63397de523 ['.mcp.json', '.orphaned_at'] []
+  cache/gm/nov/4b63397de523/.in_use [] []
+  cache/gm/nov/4b63397de523/.claude-plugin ['plugin.json'] []
+  cache/gm/nov/4b63397de523/hooks ['hooks.json'] []
+  cache/gm/nov/4b63397de523/skills [] []
+  cache/gm/nov/4b63397de523/skills/hello ['SKILL.md'] []
+  cache/gm/good [] []
+  cache/gm/good/1.0 ['.mcp.json', '.orphaned_at'] []
+  cache/gm/good/1.0/.in_use [] []
+  cache/gm/good/1.0/.claude-plugin ['plugin.json'] []
+  cache/gm/good/1.0/hooks ['hooks.json'] []
+  cache/gm/good/1.0/skills [] []
+  cache/gm/good/1.0/skills/hello ['SKILL.md', 'in.md'] []
+  marketplaces [] []
+完成

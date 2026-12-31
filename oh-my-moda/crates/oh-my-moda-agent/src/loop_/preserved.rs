@@ -92,7 +92,7 @@ impl AgenticLoop {
     pub(super) fn show_preserved_notice(&self, notice: Option<&'static str>, tool_events_visible: bool) {
         if let Some(notice) = notice {
             if tool_events_visible {
-                eprintln!("{notice}");
+                oh_my_moda_config::terminal_output::print(|| eprintln!("{notice}"));
             }
         }
     }

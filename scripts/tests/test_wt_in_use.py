@@ -6,6 +6,8 @@
   3. swe-ommd 在別的 worktree，無 pane 指向本 wt → 可用（rc 1）
   4. 狀態檔不存在，無 pane → 可用（rc 1）
   5. 一般 swe pane cwd 在 wt 之下且有 agent 執行 → SKIP（rc 0，擋一般 swe 重複）
+  6. wt 為空字串，swe-ommd 分頁在但 session task 是別的 ID，有其他 pane 的 agent 在執行 → 可用（rc 1，修正前會誤判 rc 0）
+  7. wt 為空字串，swe-ommd 分頁在且 session task 與 taskid 相同 → SKIP（rc 0，條件 1 的 task 比對仍生效）
 
 執行：python3 -I -m unittest scripts.tests.test_wt_in_use（或從 scripts/ 以 python3 -I -m unittest discover）
 """
@@ -116,6 +118,25 @@ class WtInUseTest(unittest.TestCase):
         panes = [{"pane_id": "wD:p1", "tab_id": "wD:t1", "cwd": str(self.wt), "foreground_cwd": str(self.wt)}]
         agents = {"wD:p1": {"result": {"agent": {"agent": "moda"}}}}
         code = self.run_main(make_runner(tabs, panes, agents))
+        self.assertEqual(code, 0)
+
+    def test_empty_wt_other_task_proceed(self):
+        # 情況 6：wt 為空字串，swe-ommd 分頁在但 session task 是別的 ID，有其他 pane 的 agent 在執行 → rc 1
+        self.wt = ""
+        self.write_session([f"session=abc", f"cwd={self.root}/oh-my-moda-wt/other", "perm=auto", "bin=xxx", "task=D-999-swe-20269999"])
+        tabs = [{"tab_id": "wD:tOM", "label": "swe-ommd"}]
+        panes = [{"pane_id": "wD:p1", "tab_id": "wD:t1", "cwd": str(self.root), "foreground_cwd": str(self.root)}]
+        agents = {"wD:p1": {"result": {"agent": {"agent": "moda"}}}}
+        code = self.run_main(make_runner(tabs, panes, agents))
+        self.assertEqual(code, 1)
+
+    def test_empty_wt_task_match_skip(self):
+        # 情況 7：wt 為空字串，swe-ommd 分頁在且 session task 與 taskid 相同 → rc 0（條件 1 的 task 比對仍生效）
+        self.wt = ""
+        self.write_session([f"session=abc", f"cwd={self.root}/oh-my-moda-wt/other", "perm=auto", "bin=xxx", f"task={self.taskid}"])
+        tabs = [{"tab_id": "wD:tOM", "label": "swe-ommd"}]
+        panes = []
+        code = self.run_main(make_runner(tabs, panes, {}))
         self.assertEqual(code, 0)
 
 

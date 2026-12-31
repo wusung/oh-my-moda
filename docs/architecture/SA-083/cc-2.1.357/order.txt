@@ -1,0 +1,152 @@
+$ claude plugin marketplace add /work/zz
+exit 0
+Adding marketplace…✔ Successfully added marketplace: zz (declared in user settings)
+$ claude plugin marketplace add /work/aa
+exit 0
+Adding marketplace…✔ Successfully added marketplace: aa (declared in user settings)
+$ claude plugin install good
+exit 0
+Installing plugin "good"...✔ Successfully installed plugin: good@zz (scope: user)
+$ claude plugin install good@aa
+exit 0
+Installing plugin "good@aa"...✔ Successfully installed plugin: good@aa (scope: user)
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@aa
+    Version: 1
+    Read from: /work/aa/p/good
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ good@zz
+    Version: 1
+    Read from: /work/zz/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+--- 會話：技能 ['good:hello'] hook root=/work/zz/p/good data=/work/home/.claude/plugins/data/good-zz
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+$ claude plugin disable good
+exit 0
+✔ Successfully disabled plugin: good (scope: user)
+--- ~/.claude/settings.json
+{
+  "enabledPlugins": {
+    "good@zz": false,
+    "good@aa": true
+  },
+  "extraKnownMarketplaces": {
+    "zz": {
+      "source": {
+        "source": "directory",
+        "path": "/work/zz"
+      }
+    },
+    "aa": {
+      "source": {
+        "source": "directory",
+        "path": "/work/aa"
+      }
+    }
+  }
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{
+  "zz": {
+    "source": {
+      "source": "directory",
+      "path": "/work/zz"
+    },
+    "installLocation": "/work/zz",
+    "lastUpdated": "TIME"
+  },
+  "aa": {
+    "source": {
+      "source": "directory",
+      "path": "/work/aa"
+    },
+    "installLocation": "/work/aa",
+    "lastUpdated": "TIME"
+  }
+}
+--- ~/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {
+    "good@zz": [
+      {
+        "scope": "user",
+        "installPath": "/work/home/.claude/plugins/cache/zz/good/1",
+        "version": "1",
+        "installedAt": "TIME",
+        "lastUpdated": "TIME",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./p/good"
+        }
+      }
+    ],
+    "good@aa": [
+      {
+        "scope": "user",
+        "installPath": "/work/home/.claude/plugins/cache/aa/good/1",
+        "version": "1",
+        "installedAt": "TIME",
+        "lastUpdated": "TIME",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./p/good"
+        }
+      }
+    ]
+  }
+}
+--- 目錄
+  . ['installed_plugins.json', 'known_marketplaces.json'] []
+  store ['cc-plugin-agents-md_builtin-b049b47b3618.json'] []
+  data [] []
+  data/good-zz [] []
+  data/good-aa [] []
+  cache [] []
+  cache/aa [] []
+  cache/aa/good [] []
+  cache/aa/good/1 ['.mcp.json'] []
+  cache/aa/good/1/.claude-plugin ['plugin.json'] []
+  cache/aa/good/1/skills [] []
+  cache/aa/good/1/skills/hello ['SKILL.md'] []
+  cache/aa/good/1/hooks ['hooks.json'] []
+  cache/zz [] []
+  cache/zz/good [] []
+  cache/zz/good/1 ['.mcp.json'] []
+  cache/zz/good/1/.claude-plugin ['plugin.json'] []
+  cache/zz/good/1/skills [] []
+  cache/zz/good/1/skills/hello ['SKILL.md'] []
+  cache/zz/good/1/hooks ['hooks.json'] []
+  marketplaces [] []
+完成

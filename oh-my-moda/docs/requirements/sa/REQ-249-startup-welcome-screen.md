@@ -25,7 +25,7 @@ FR-249-01：ommd 互動模式在歡迎框之前印出純文字的啟動資訊與
 FR-249-02：歡迎框標題應使用 ommd 自己的產品名稱，不得顯示「Welcome to Claude Code!」。
 FR-249-03：歡迎框右邊框不得錯位（寬度計算需正確，邊框對齊）。
 FR-249-04：啟動時不得在輸入框外印出建議清單，不論位置、有無編號。建議的呈現方式依 REQ-207 FR-207-07。（2026-12-22 PM 裁決修訂；原文允許在歡迎框下方列出編號建議。）
-FR-249-05：輸入列與 footer 不得擠在同一行；閒置時「esc to interrupt N agents」應於狀態列獨立顯示，不與輸入列重疊。
+FR-249-05：輸入列與 footer 不得擠在同一行。模式列文字以 REQ-315 FR-315-10 為準：`· esc to interrupt` 只在工作中顯示，` · N agents` 只在執行中的 agent 大於 0 時顯示。
 FR-249-06：`--permission-prompts` 旗標行為應與 `--permission-mode` 對齊（詳見 REQ-152，本 REQ不重複定義，僅註記關聯）。
 
 ## 非功能需求 (NFR)
@@ -49,7 +49,7 @@ AC-249-01：以 PTY 啟動互動模式，檢查歡迎框之前的每一行。三
 AC-249-02：歡迎框標題不得包含「Claude Code」，應為 ommd 相關名稱。
 AC-249-03：歡迎框右邊框與左邊框寬度一致，不得出現邊框錯位（寬度計算正確）。
 AC-249-04：以 PTY 啟動互動模式，等到輸入列出現、尚未輸入時擷取畫面與捲動緩衝區 → 沒有 `Suggestions` 標題，也沒有 `1. /help` 等建議項目；直接按 Enter 後仍然沒有。FR-249-01 的 `Type /help for available commands` 不算建議清單。
-AC-249-05：輸入列與 footer 分列不同行；閒置狀態下「esc to interrupt 0 agents」顯示於狀態列，不與輸入列重疊。
+AC-249-05：輸入列與 footer 分列不同行。閒置且沒有執行中的 agent → 模式列沒有 `esc to interrupt`，也沒有 `agents`。對照：回合進行中 → 模式列含 `esc to interrupt`。
 
 ## 相依
 - REQ-153-permission-model.md（權限模型，提供 --permission-prompts / --permission-mode 基礎；關於 FR-249-06）
@@ -76,6 +76,7 @@ graph TD
 - OQ-3：「esc to interrupt N agents」中的 agents 計數如何取得（與 subagent 系統整合時需更新）？
 
 ## 變更紀錄
+- 2026-12-31：FR-249-05、AC-249-05 改以 REQ-315 FR-315-10 為準（PM 裁決 SA-255）。
 - 2026-12-12：新建，根據 SA-206-swe-ommd worktree 啟動畫面擷圖與 `ommd --help` 觀察，定義啟動畫面／歡迎框對齊需求；標註歡迎框 UI 規格為「未證實」；FR-249-06 關聯 REQ-152，不重複定義。
 - 2026-12-22（SA；PM 裁決，見 docs/acceptance/SA-210.md）：FR-249-04、AC-249-04 改為啟動時不印建議清單，解決與 REQ-207 FR-207-07 的衝突；更新現況；OQ-2 關閉。
 - 2026-12-23（SA；PM 派工 /home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 12 項）：AC-249-01 範例的 `--session-id` 改為 UUID。

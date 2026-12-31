@@ -10,9 +10,9 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
-ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
-def pick(c, a):   # n＝數字 2 = No（不送 Enter；選 No 會中斷回合）；y＝Enter = 游標所在的 Yes
-    if a == "n": c.tm("send-keys", "-t", c.tag, "-l", "2")
+ASK = r"1\. Yes\b(?:(?!1\. Yes\b)[\s\S]){0,300}?\d\. No\b"    # SA-355：核准選單；項數依工具而異（REQ-316 FR-316-08）
+def pick(c, a):   # n＝畫面上 No 的編號（不送 Enter；選 No 會中斷回合）；y＝Enter = 游標所在的 Yes
+    if a == "n": c.tm("send-keys", "-t", c.tag, "-l", re.findall(r"(\d)\. No\b", c.screen())[-1])
     else: c.tm("send-keys", "-t", c.tag, "Enter")
 # qa_lib 的 stub 只會回文字或工具；特殊 content 以記號代替，送出前換掉，並計數確認真的換過
 SPECIAL = {"@@THINKING": [{"type": "thinking", "thinking": "I should decide whether to allow this.", "signature": "qa"}], "@@NOCONTENT": []}
@@ -57,9 +57,10 @@ class T:
             with LOCK: return s.todo.pop(0) if s.todo and r["tools"] else {"text": "STUB-DONE"}
         s.c = Case("%s-%s-%s" % (kind, slug, tool), answer=model)
     def arm(s):
-        s.n += 1; s.p = "%s/mark-%d.txt" % (s.c.proj, s.n)
+        # REQ-289 FR-289-05 e：工作目錄內的 write／edit／touch 直接放行、不送分類器；目標放在專案外，bash 用 sh -c
+        s.n += 1; s.p = "%s-outside/mark-%d.txt" % (s.c.proj, s.n); os.makedirs(os.path.dirname(s.p), exist_ok=True)
         if s.tool == "edit": put(s.p, "BEFORE\n")
-        s.todo.append({"tool": s.tool, "input": {"bash": {"command": "touch " + s.p}, "write": {"path": s.p, "content": "x"}, "edit": {"path": s.p, "old_string": "BEFORE", "new_string": "AFTER"}}[s.tool]})
+        s.todo.append({"tool": s.tool, "input": {"bash": {"command": "sh -c 'touch %s'" % s.p},"write": {"path": s.p, "content": "x"}, "edit": {"path": s.p, "old_string": "BEFORE", "new_string": "AFTER"}}[s.tool]})
     def ran(s): return "AFTER" in open(s.p).read() if s.tool == "edit" else os.path.exists(s.p)
     def ncls(s): return len([r for r in s.c.reqs if is_cls(r)])
     def sent(s): return s.reply not in SPECIAL or SWAPPED.get(s.c.tag, 0) == s.ncls()   # 特殊 content 確實送出

@@ -83,8 +83,9 @@
 - AC-069-01：建立含假資料的測試專案後執行 `ommd purge <path> --dry-run`，輸出列出 transcripts/tasks/file history/`~/.claude.json` 項目，且 `~/.claude.json` 內容與執行前逐位元組一致。
 - AC-069-02：執行 `ommd purge <path> -y` 後，該專案的 transcripts/tasks/file history 目錄不存在，`~/.claude.json` 不含該專案條目，其他專案條目不受影響。
 - AC-069-03：`ommd purge --all --dry-run` 列出所有專案項目；實際 `--all -y` 後 `~/.claude.json` 不含任何專案條目。
+- PM 裁決（2027-01-01）：`--all` 全無資料時維持 exit 0（FR-069-06 的 exit 1 只適用指定路徑）；資料目錄為 `HOME` 下的 `.claude`；保留 `Not deleted` 與 `Kept` 說明；非 TTY 且沒有 `-y` 維持拒絕。
 - AC-069-04：非互動環境（stdin 非 TTY）執行 `ommd purge <path>`（無 -y/--dry-run）必須以非零退出且不刪除任何檔案。
-- AC-069-05：`ommd purge /nonexistent -y` 以非零退出並輸出「No ... project data found ...」明確錯誤（無對應 project data，非因路徑本身不存在）；`ommd purge --all <path> -y` 以非零退出並說明互斥。
+- AC-069-05：`ommd purge /nonexistent -y`、以及對存在但沒有任何 project data 的目錄執行 `purge <dir> -y`／`--dry-run` → 結束碼 1，訊息 `No ommd project data found for <絕對路徑> under <資料目錄>.`（照 CC 的 `No Claude Code project data found for …`，只換產品名；理由是沒有資料，不是路徑不存在）。`ommd purge --all <path> -y` 非零退出並說明互斥（CC：`Use either a path or --all, not both.`，結束碼 1）。
 - AC-069-19（專案目錄已刪除仍清除）：`ommd purge <已刪除資料夾路徑> -y`，該路徑在 `~/.claude.json` 有 project entry → exit 0，條目與 transcripts 被清除；不因路徑不存在而報錯。
 - AC-069-06（其他鍵不變）：`~/.claude.json` 含 `mcpServers`、`numStartups`、一個自訂鍵與兩個專案。`purge <path> -y` 後，除該條目外解析結果與執行前相同；`--all -y` 後只有 `projects` 變成 `{}`。
 - AC-069-07（專案檔案）：專案根目錄有使用者的 `tasks/main.yml`、`transcripts/x`、`file-history/x`：`--dry-run` 不列出，`-y` 與 `--all -y` 後內容不變。
@@ -122,3 +123,5 @@ M2 — 資料清除屬於隱私/合規面，應在正式對外發佈前完成；
 - 2026-12-23：PM 採用（78b610c0a），FR-069-12 (d)(e) 自訂值核准；OQ-1、OQ-2 改為已裁決，修訂 FR-069-10、NFR-069-03、AC-069-08，新增 FR-069-14、AC-069-13。
 - 2026-12-23：依 PM 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-344-spec-sa.md）新增 FR-069-15～18、AC-069-14～18 與 CC 2.1.357 實測，FR-069-14 (c) 補 insights 使用資料。CC 的 purge 不處理背景工作的紀錄，執行中的工作依 PM 預設保留並提示 `ommd stop`；另補 `~/.ommd.json`、`trusted-folders`、`tool-results` 三個漏項（SA）。
 - 2026-12-30：依 lead Claude Code 2.1.358 實測（cc_purge.out、cc_purge2.out）修訂 FR-069-06 與 AC-069-05，新增 AC-069-19：專案目錄已不存在時仍以原路徑清除 project entry 與 transcripts，不因此報錯；只有找不到 project data 才以結束碼 1 結束。
+- 2026-12-31（sa，回覆 SA-069 的本意）：FR-069-06 的「找不到任何 project data 才以結束碼 1」包含路徑存在但沒有資料、路徑不存在兩種，訊息相同。CC 2.1.358 實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-069b/out/cc-2.1.358.txt`。ommd 現況不符：`commands/purge.rs:162-168` 對不存在的路徑印 `path does not exist`，對存在但無資料的目錄印 `No purgeable data found` 並以 0 結束。例外：只有執行中的背景工作被保留時（FR-069 的 ommd 自訂）維持不影響結束碼。
+- 2027-01-01（sa）：上述「No … project data found」訊息 CC 2.1.358 印在 stderr，stdout 為空（`sa-tmp/sa-069b/out/cc-streams.txt`）；ommd 照做。AC-069-05 一併核對串流。

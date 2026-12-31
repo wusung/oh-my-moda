@@ -77,7 +77,8 @@ fn serve(stub: Arc<Stub>) -> u16 {
                 let reply = if is_summary {
                     "<summary>SUMMARY-I</summary>".to_string()
                 } else {
-                    format!("A{}", stub.main_replies.fetch_add(1, Ordering::SeqCst) + 1)
+                    // `-` 不會出現在暫存目錄名，所以不會誤中路徑。
+                    format!("REPLY-{}", stub.main_replies.fetch_add(1, Ordering::SeqCst) + 1)
                 };
                 let body = text_message(&reply, is_summary).to_string();
                 let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
@@ -213,18 +214,19 @@ fn compact_then_next_request_has_summary_reloads_instructions_and_screen_hides_s
     std::fs::write(env.path("proj/AGENTS.md"), "RULE-OLD").unwrap();
     let (_child, out, mut master) = env.spawn();
     type_line(&mut master, "first-turn-question");
-    wait_screen(&out, "A1");
+    wait_screen(&out, "REPLY-1");
     let first = env.stub.requests.lock().unwrap()[0].to_string();
     assert!(first.contains("RULE-OLD"), "the project instruction file must be sent before compaction");
     std::fs::write(env.path("proj/AGENTS.md"), "RULE-NEW").unwrap();
     type_line(&mut master, "/compact");
     wait_screen(&out, "Compacted");
     type_line(&mut master, "next-question");
-    wait_screen(&out, "A2");
+    wait_screen(&out, "REPLY-2");
+    wait_until("post-compaction request", || env.stub.requests.lock().unwrap().len() >= 3);
     assert!(!screen(&out).contains("SUMMARY-I"), "summary text must not be shown on screen");
     let requests = env.stub.requests.lock().unwrap().clone();
     let last = requests.last().unwrap().to_string();
-    assert!(last.contains("SUMMARY-I"), "summary must be sent");
+    assert!(last.contains("SUMMARY-I"), "summary must be sent; {} requests, last: {last}", requests.len());
     assert!(!last.contains("first-turn-question"), "original first turn must not be sent");
     assert!(last.contains("RULE-NEW") && !last.contains("RULE-OLD"), "instructions must be reloaded");
 }
@@ -236,8 +238,8 @@ fn ctrl_c_during_summary_request_keeps_history_and_skips_interrupt_hook() {
     let env = Env::new(Some(&marker));
     let (mut child, out, mut master) = env.spawn();
     type_line(&mut master, "first-turn-question");
-    wait_screen(&out, "A1");
-    wait_until("A1 recorded", || env.messages_file().is_some_and(|f| std::fs::read_to_string(f).unwrap_or_default().contains("A1")));
+    wait_screen(&out, "REPLY-1");
+    wait_until("REPLY-1 recorded", || env.messages_file().is_some_and(|f| std::fs::read_to_string(f).unwrap_or_default().contains("REPLY-1")));
     let before = std::fs::read(env.messages_file().unwrap()).unwrap();
 
     env.stub.hang_summary.store(true, Ordering::SeqCst);
@@ -251,7 +253,7 @@ fn ctrl_c_during_summary_request_keeps_history_and_skips_interrupt_hook() {
     env.stub.hang_summary.store(false, Ordering::SeqCst);
     // 中斷後命令放回輸入列（FR-310-25）：先以 Ctrl+U 清除。
     type_line(&mut master, "\x15next-question");
-    wait_screen(&out, "A2");
+    wait_screen(&out, "REPLY-2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
     assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));
     // 「沒有發生」的斷言放在下一回合結束之後。
@@ -289,8 +291,8 @@ fn sigint_disposition_is_unchanged_by_compaction() {
     {
         let (_child, out, mut master) = env.spawn();
         type_line(&mut master, "first-turn-question");
-        wait_screen(&out, "A1");
-        wait_file_contains(&env, "A1");
+        wait_screen(&out, "REPLY-1");
+        wait_file_contains(&env, "REPLY-1");
     }
     // 第二個行程以 --resume 啟動，等到出現輸入提示且尚無任何回合時取基準。
     let (mut child, out, mut master) = env.spawn_with(&["--resume", SESSION], None, &[]);
@@ -316,13 +318,13 @@ fn copy_after_compaction_copies_the_last_reply_from_before_it() {
     let clip = env.path("clip.txt");
     let (_child, out, mut master) = env.spawn_with(&["--session-id", SESSION], Some(&bin), &[("CLIP_FILE", clip.to_str().unwrap())]);
     type_line(&mut master, "first-turn-question");
-    wait_screen(&out, "A1");
+    wait_screen(&out, "REPLY-1");
     type_line(&mut master, "/compact");
     wait_screen(&out, "Compacted");
     type_line(&mut master, "/copy");
     wait_screen(&out, "剪貼簿");
     let copied = std::fs::read_to_string(&clip).unwrap();
-    assert!(copied.contains("A1"), "the last reply before compaction must be copied: {copied:?}");
+    assert!(copied.contains("REPLY-1"), "the last reply before compaction must be copied: {copied:?}");
     assert!(!copied.contains("SUMMARY-I"));
 }
 
@@ -331,7 +333,7 @@ fn cost_after_compaction_includes_the_summary_request_usage() {
     let env = Env::new(None);
     let (_child, out, mut master) = env.spawn();
     type_line(&mut master, "first-turn-question");
-    wait_screen(&out, "A1");
+    wait_screen(&out, "REPLY-1");
     type_line(&mut master, "/cost");
     wait_screen(&out, "總輸入 tokens：111");
     type_line(&mut master, "/compact");
@@ -347,8 +349,8 @@ fn resume_after_compaction_sends_summary_and_not_the_first_turn() {
     {
         let (_child, out, mut master) = env.spawn();
         type_line(&mut master, "first-turn-question");
-        wait_screen(&out, "A1");
-        wait_file_contains(&env, "A1");
+        wait_screen(&out, "REPLY-1");
+        wait_file_contains(&env, "REPLY-1");
         type_line(&mut master, "/compact");
         wait_screen(&out, "Compacted");
         wait_file_contains(&env, "compact_summary");
@@ -363,7 +365,7 @@ fn resume_after_compaction_sends_summary_and_not_the_first_turn() {
     type_line(&mut master, "/resume sa347-resume");
     wait_screen(&out, &format!("Session: {SESSION} (loaded)"));
     type_line(&mut master, "next-question");
-    wait_screen(&out, "A2");
+    wait_screen(&out, "REPLY-2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
     assert!(last.contains("SUMMARY-I"), "resumed request must carry the summary");
     assert!(!last.contains("first-turn-question"), "resumed request must not carry the first turn");
@@ -374,8 +376,8 @@ fn esc_during_summary_request_interrupts_and_keeps_history() {
     let env = Env::new(None);
     let (mut child, out, mut master) = env.spawn();
     type_line(&mut master, "first-turn-question");
-    wait_screen(&out, "A1");
-    wait_until("A1 recorded", || env.messages_file().is_some_and(|f| std::fs::read_to_string(f).unwrap_or_default().contains("A1")));
+    wait_screen(&out, "REPLY-1");
+    wait_until("REPLY-1 recorded", || env.messages_file().is_some_and(|f| std::fs::read_to_string(f).unwrap_or_default().contains("REPLY-1")));
     let before = std::fs::read(env.messages_file().unwrap()).unwrap();
     env.stub.hang_summary.store(true, Ordering::SeqCst);
     type_line(&mut master, "/compact");
@@ -387,7 +389,7 @@ fn esc_during_summary_request_interrupts_and_keeps_history() {
     env.stub.hang_summary.store(false, Ordering::SeqCst);
     // 中斷後命令放回輸入列（FR-310-25）：先以 Ctrl+U 清除。
     type_line(&mut master, "\x15next-question");
-    wait_screen(&out, "A2");
+    wait_screen(&out, "REPLY-2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
     assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));
     let after = std::fs::read(env.messages_file().unwrap()).unwrap();
