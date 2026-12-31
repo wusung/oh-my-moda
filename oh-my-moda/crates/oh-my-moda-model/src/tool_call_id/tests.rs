@@ -37,8 +37,8 @@ fn plain_id_is_unchanged() {
         ])),
     ];
     make_portable(&mut messages);
-    assert_eq!(messages[1]["content"][0]["id"], "toolu_01-A");
-    assert_eq!(messages[2]["content"][0]["tool_use_id"], "toolu_01-A");
+    assert_eq!(messages[0]["content"][0]["id"], "toolu_01-A");
+    assert_eq!(messages[1]["content"][0]["tool_use_id"], "toolu_01-A");
 }
 
 #[test]
