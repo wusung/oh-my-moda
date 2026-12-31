@@ -157,3 +157,18 @@ stub 子代理延遲 8 秒。
 核准工具不出現在主會話與子代理的工具清單。未測：巢狀子代理、未設 `MCP_TOOL_TIMEOUT` 時的逾時長度、背景子代理的逾時與中斷。
 
 **PM 裁決（2027-01-01，D-440）：照 CC。** 核准工具只收 `tool_name`、`input`、`tool_use_id`，不加子代理識別欄位；逾時或伺服器中斷時命令不執行、該呼叫回錯誤、會話不中止。
+
+## CC 2.1.358 實測：`Bash` 詢問的 `Shift+Tab`（sa 2027-01-01，`docs/architecture/SA-441/`）
+
+四個選項：`Yes`／`always allow access…` 或 `don’t ask again…`／`switch to auto mode`／`No`。
+
+| 游標位置 | 主會話與背景子代理 |
+|---|---|
+| `Yes` | 變成 `Yes, and tell Claude what to do next`（與 `Tab` 同）；打字後 Enter → 命令執行、文字送出 |
+| 第 2、3 項 | 無作用 |
+| `No` | 變成 `No, and tell Claude what to do differently`；打字後 Enter → 命令不執行（`Not run · rejected`） |
+
+「Bash 詢問同時有 accept edits 項」未能重現：`mkdir`、`echo x > f`、`python3 -c` 的詢問框都沒有該選項。
+
+**與現行敘述的差異（請 pm 裁決）：** 「非第 1 項無作用」不含 `No`；`No` 上的 `Shift+Tab` 有作用。
+
