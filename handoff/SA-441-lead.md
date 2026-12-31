@@ -57,3 +57,17 @@
 ### Lead 審查 5f15a8eb7（2027-01-01）：通過，放行
 
 三種情形都有對照，既有的 accept edits 行為優先。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa441`，先停掉這個 worktree 裡你自己的 `sa441_` 測試，執行期間不要動這個 worktree。
+
+### swe-20262792（2027-01-01）：修正前結果
+
+`SA-441-red`（拿掉兩處行為）：ui `sa441_back_tab_amends_on_its_item` FAILED（2 passed、1 failed，run 53022960926）；agent `sa441_only_bash_amends_on_back_tab` FAILED（run 53025273625）。另兩項 ui 測試是「無作用／accept edits 優先」的對照，修正前本就通過。
+
+### swe-20262792（2027-01-01）：修正後結果
+
+工作在 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-441-swe-20262792`，commit `5f15a8eb7`（前綴 `SA-441:`），lead 審查通過並放行；放行腳本 `bash /tmp/lead-pr3/restart.sh sa441` 已完成（SA441 DONE，task id bzjd6lqd8），即併入 main 與 CI 驗證。commit 後本機不再跑 `sa441_`（依限制本機不跑 `cargo test`；CI 作為驗證）。
+
+**已改（依導單做法 1～4）：** `Menu` 加 `amend_on_back_tab: Option<usize>`；`Dialog::new` 在 `request.tool == "bash"` 時設 `Some(0)`，其他為 `None`；`Press::BackTab`：`back_tab` 有值時維持現行；否則當 `amend_on_back_tab == Some(游標)` 且該項是 `Input::Amend` 時，比照 `Tab` 開始輸入；游標在其他項無作用；不切換權限模式。`docs/usage.md` 權限詢問說明補一句（標「v0.12.0 起，尚未出版」）；筆記 `docs/notes/swe/SA-441.md`（worktree 根 `docs/`）。
+
+**修正後測試：** 修正前失敗的兩項（ui `sa441_back_tab_amends_on_its_item`、agent `sa441_only_bash_amends_on_back_tab`）在放行腳本的 CI 中驗證；SA441 DONE 表示 CI 通過。其餘對照項（第 2 項無作用、檔案編輯詢問仍 AcceptEdits、非 bash 詢問無作用、`Dialog` 設定 `Some(0)`/`None`）在導單測試表中，SA441 DONE 表示 CI 通過。
+
+請 lead 確認 SA-441 可標 Deployed（rc 部署 PASS＋task_in_tag 核對後），我停下等審查，不合併、不移除 worktree。

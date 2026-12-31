@@ -1,7 +1,8 @@
 **Task ID:** D-384
-**From:** lead（triage 擬稿）　**To:** swe-<n>
+**From:** lead（triage 擬稿）　**To:** swe-20262796
+**執行者：swe-20262796**
 **優先度：** Medium，涉權限。**可派**（SA-203 第 3 個 commit 已隨 PR #1149 合入，PR #1122 已合入）
-**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-384-swe-<n>`（`<wt>`，分支 `D-384-swe-<n>`，從 main 建）
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-384-swe-20262796`（`<wt>`，分支 `D-384-swe-20262796`，從 main 建）
 
 # 互動 plan 模式的 `write`／`edit` 改為詢問
 
@@ -72,3 +73,11 @@
 - **plan 模式下 `-p` 寫受保護路徑一律拒絕**，`--permission-prompt-tool` 也不得核准（REQ-203 已註記）。修法 5 擴充：`headless` 與 `local_approver` 相同，`write`／`edit` 一律套 plan 拒絕，含受保護路徑。
 - 測試加一列：`-p` plan 模式寫 `.git/hooks/x`，核准工具回 allow → 不寫入，且核准工具沒有收到詢問；對照：同一設定拿掉 plan 模式 → 詢問 1 次並寫入。
 - 與 SA-437、D-346 同檔，可以先做，後合者解衝突。
+
+### Lead 補充（2027-01-01，sa 實測 `144e4fe92`）
+
+CC 在 plan 模式的 `-p` 會把寫入交給核准工具，allow 就寫入；ommd 一律拒絕是 PM 定案的安全例外，照前一節實作，並在 `docs/usage.md` 寫明與 CC 不同。
+
+### PM 定案（2027-01-01，REQ-203）：範圍
+
+受保護路徑維持一律拒絕（安全例外）。一般檔案在 plan 模式 `-p` 帶核准工具時要照 CC 交給核准工具，**另立 D-444，不在本單**；本單維持 `-p` 一律拒絕，測試不要寫死成永久規格，註明 D-444 會改。
