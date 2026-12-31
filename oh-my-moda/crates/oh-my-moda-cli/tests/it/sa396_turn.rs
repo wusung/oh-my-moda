@@ -4,6 +4,7 @@
 use crate::d214_support::stub::{Reply, Step, Stub};
 use crate::d214_support::Term;
 use crate::d217_support::Sandbox;
+use crate::sa346_prompt_support::{block, hook_on_marker, install};
 use crate::sa396_support::{input, sent, wait_input, LEFT, UP};
 use std::sync::Arc;
 use std::time::Duration;
@@ -83,19 +84,17 @@ fn no_marker_leaks_in_line_mode() {
     assert!(!screen.iter().any(|l| l.contains("[?") || l.contains("^[")), "{screen:#?}");
 }
 
-/// D-377 的確認：含換行的草稿放回輸入列時，內部換行不送出。
+/// D-377 的確認：含換行的草稿放回輸入列（hook 擋下）時，內部換行不送出。
 #[test]
 fn a_restored_multiline_draft_is_not_submitted() {
     let sb = Sandbox::new();
-    let (stub, port) = Stub::start(vec![Reply::Stream(vec![Step::Gate])]);
+    install(&sb, &[hook_on_marker(&sb, &block("WHY"))]);
+    let (stub, port) = Stub::start(Vec::new());
     let mut term = Term::start(&sb, port, SIZE, &[]);
-    term.send("\x1b[200~aa\nbb\x1b[201~\r");
-    sent(&term, &stub, 1);
-    term.send("\x1b");
-    wait_input(&term, &["aa", "bb"]);
+    term.send("\x1b[200~BLOCK-ME\nbb\x1b[201~\r");
+    wait_input(&term, &["BLOCK-ME", "bb"]);
     std::thread::sleep(CYCLES);
-    assert_eq!(stub.requests().len(), 1);
-    term.send("\r");
-    assert!(sent(&term, &stub, 2).contains("aa\nbb"));
-    stub.release();
+    assert!(stub.requests().is_empty());
+    let hooked = std::fs::read_to_string(sb.path("inputs")).unwrap();
+    assert_eq!(hooked.lines().filter(|l| !l.is_empty()).count(), 1, "{hooked}");
 }

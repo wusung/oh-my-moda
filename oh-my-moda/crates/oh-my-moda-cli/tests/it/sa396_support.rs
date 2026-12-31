@@ -22,6 +22,17 @@ pub fn wait_input(term: &Term, rows: &[&str]) {
     term.wait(&format!("輸入列 {rows:?}"), |s| input(s) == rows);
 }
 
+/// 等第 `n` 個回合完成且回到閒置：輸入列上方的進度列是空的。`d214_support::idle` 看第一條分隔線，
+/// 窄終端上折行的歡迎框會被當成分隔線。
+pub fn wait_done(term: &Term, n: usize) {
+    term.wait(&format!("第 {n} 個回合完成"), |s| {
+        let lines = s.lines();
+        let dividers: Vec<usize> = (0..lines.len()).filter(|&i| is_divider(&lines[i])).collect();
+        let idle = matches!(dividers[..], [.., top, _] if top > 0 && lines[top - 1].is_empty());
+        s.all().iter().filter(|l| l.contains(" · done ")).count() >= n && idle
+    });
+}
+
 /// 第 `n` 個請求最後一個文字區塊。
 pub fn sent(term: &Term, stub: &Stub, n: usize) -> String {
     term.wait(&format!("第 {n} 個請求"), |_| stub.requests().len() >= n);

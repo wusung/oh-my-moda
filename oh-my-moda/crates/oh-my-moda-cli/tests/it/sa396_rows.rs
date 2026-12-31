@@ -4,7 +4,7 @@
 use crate::d214_support::stub::Stub;
 use crate::d214_support::{is_divider, Term};
 use crate::d217_support::Sandbox;
-use crate::sa396_support::{input, sent, wait_input, DOWN, LEFT, UP};
+use crate::sa396_support::{input, sent, wait_done, wait_input, DOWN, LEFT, UP};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -28,7 +28,7 @@ fn check(size: (u16, u16), rows: &[&str], cases: &[(&str, &str)]) {
         wait_input(&term, rows);
         term.send(&format!("{keys}X\r"));
         assert_eq!(sent(&term, &stub, n + 1), *want, "{keys:?}");
-        term.wait_done(n + 1);
+        wait_done(&term, n + 1);
     }
 }
 
@@ -62,7 +62,7 @@ fn up_and_down_keep_the_column() {
         wait_input(&term, &[&a, "bbbb", &c]);
         term.send(&format!("{keys}X\r"));
         assert_eq!(sent(&term, &stub, n + 1), want);
-        term.wait_done(n + 1);
+        wait_done(&term, n + 1);
     }
 }
 
@@ -107,7 +107,7 @@ fn rows_break_at_the_edge() {
         wait_input(&term, &rows.iter().map(String::as_str).collect::<Vec<_>>());
         term.send("\x1b[HX\r");
         assert_eq!(sent(&term, &stub, n + 1), want);
-        term.wait_done(n + 1);
+        wait_done(&term, n + 1);
     }
 }
 
@@ -130,7 +130,7 @@ fn resize_keeps_the_caret() {
         }
         term.send("X\r");
         assert_eq!(sent(&term, &stub, n + 1), "aaaa bbbb cccc dddd eeXee ffff gggg");
-        term.wait_done(n + 1);
+        wait_done(&term, n + 1);
     }
 }
 
