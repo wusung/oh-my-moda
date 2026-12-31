@@ -25,3 +25,5 @@ D-098 第 2 張 PR：MCP 事件訂閱的傳輸層（REQ-261 FR-261-07）。只�
 - oh-my-moda-cli `d098_` 5 項通過（run 52883123819）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1066 45dfb7e8c3c30ea616041aa8631ba6fd8b584ab4（pr_merge.py）

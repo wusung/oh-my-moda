@@ -47,3 +47,5 @@ PR #1059 讓子代理能壓縮自己的對話，但紀錄只在記憶體。本 P
 摘要備援模型（FR-310-14）、壓縮 hook（FR-310-21、22）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1067 b60509c210f4086777ec0da13a7ec836624416b8（pr_merge.py）

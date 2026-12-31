@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1058-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3839ab8c1107ec27bf69a2ccb479ae530aac7f60
+**Review：** PASS
+
+**審查範圍：** 全部 30 檔已逐讀（diff 兩部分完整讀畢），僅 SA-346 一項任務，無與任務無關的改動，未動到 scripts／hooks／.claude／.github／AGENTS.md 或資源／策略路徑（plugin/hooks/load.rs 為 hooks crate 原始碼，非 scripts/hooks），無巢狀重複目錄、備份／暫存檔、衝突標記或憑證。
+
+**對 REQ-309（FR-309-13／14／16）與 AC-309-09 的核對：** `PermissionRequest` 已從不支援清單移除、註冊進 matcher 與 SUPPORTED 清單；守門事件格式錯誤使整個外掛不載入（GUARD_EVENTS 已含 PermissionRequest）。`-p` 無人回答時先等 hook，無決策才照原方式拒絕；互動模式下與詢問畫面並行、先決定者生效；任一 `deny` 立即拒絕並捨棄其餘 hook，否則全部完成後採設定順序最後一個 `allow`／`updatedInput`。`allow` 等同使用者對這一次呼叫答「是」，但 `may_approve` 禁止 hook 核准關鍵路徑刪除與 `always_ask` 損失（`AlwaysAsk`、`CriticalRemoval` 回 false，`ProtectedWrite` 回 true），違者 `allow` 無效並警告，仍由使用者回答（`-p` 拒絕）。`updatedInput` 改寫後重跑閘門與 schema，命中 deny 規則就拒絕，命中 ask 規則改由使用者回答（`-p` 拒絕），不合 schema 拒絕並說明。結束碼：0／1／2 配 `allow` 皆生效；非 0／2 且 `onFailure: "block"` 拒絕；exit 2 且無決策不算失敗；逾時＋block 拒絕。`interrupt: true` 結束回合，`-p` 結束碼 1。輸入中的工具名稱經 `claude_tool_name` 換成 Claude Code 名稱，無 `tool_use_id`。設定檔損毀（fail-closed）不執行 hook 且拒絕；`updatedPermissions` 警告後忽略，`allow` 仍有效；deny 規則／`dontAsk`／PreToolUse `ask`／安全模式／`--bare`／managed-only 時不觸發 hook。單元測試覆蓋 `may_approve` 的關鍵路徑與受保護路徑界線。
+
+**CI：** head `3839ab8c1` 於本 PR 內的跑已全部綠：agent `subagent` 52 項、`d293_` 1 項、`d292_` 2 項、cli `sa346_` 100 項；先前的 17 項 matcher 失敗（commit `655b12941`）與 5 項子代理堆疊溢位（commit `3839ab8c1`）已在本 PR 內修正。CI 已顯示 PASS 的測試不作為 FAIL 理由；CI 亦無尚未跑完的項目。
+
+**備註：**
+- `ask_permission` 用 `Box::pin` 將大的 async 狀態放堆上緩解子代理堆疊溢位；docs/notes/swe/SA-346.md 自註「暫存仍會留在呼叫端的堆疊框」，d292_／d293_／subagent CI 已綠，後續若再出現溢位才處理，不列入本次 FAIL。
+- 使用者先回答時 hook future 被 drop；相關互動測試已驗證子行程終止，依賴既有 hook 執行體在 drop 時終止子行程的行為。
+- `updatedPermissions`（FR-309-15）本批次不支援、警告並忽略，與 PR 說明一致，留待下一張 PR。
+- 互動模式中使用者先答時不列印 hook 決定訊息（`by_hook` 為 false），符合「先決定者生效」。
