@@ -315,6 +315,7 @@ mod sa043_permission_prompts;
 mod sa047_remote_control_reply;
 mod sa049_replay;
 mod sa050_restricted;
+mod sa050_sources;
 mod sa060_ultrareview;
 mod sa064_login_cancel;
 mod sa073_max_tokens_invalid;

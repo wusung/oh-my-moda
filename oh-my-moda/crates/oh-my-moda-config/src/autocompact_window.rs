@@ -142,6 +142,9 @@ pub fn settings_candidates() -> Vec<PathBuf> {
     if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
         out.push(PathBuf::from(f));
     }
+    if crate::restricted::active() {
+        return out; // REQ-050 FR-050-06
+    }
     for f in [".claude/settings.local.json", ".claude/settings.json", "ommd.json"] {
         out.push(PathBuf::from(f));
     }

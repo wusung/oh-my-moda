@@ -473,8 +473,6 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
 /// 印出原因並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
     oh_my_moda_config::rm_guard::clean_up(); // D-256
-    // SA-017／REQ-050 FR-050-01：受限模式的環境變數在設定檔載入之前讀一次；設定檔的 env 不能啟用或關閉。
-    args.restricted |= env_enables("OMMD_RESTRICTED") || env_enables("CLAUDE_CODE_RESTRICTED");
     if let Some(path) = args.config.as_deref() {
         match config_file::load(path) {
             Ok(overrides) => overrides.apply(args),
@@ -494,11 +492,6 @@ pub(crate) fn apply_config(args: &mut Args) {
         eprintln!("{warning}");
     }
     register_protected_paths(args);
-}
-
-/// 行程環境變數是否為 `1`（只讀行程環境，不讀設定檔的 env 區塊）。
-fn env_enables(name: &str) -> bool {
-    std::env::var(name).is_ok_and(|v| v == "1")
 }
 
 /// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。

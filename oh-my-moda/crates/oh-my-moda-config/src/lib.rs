@@ -40,6 +40,7 @@ pub mod plans_dir;
 pub mod price_table;
 pub mod printable;
 pub mod removed_tools;
+pub mod restricted;
 pub mod retention;
 pub mod rm_guard;
 pub mod run_cost;

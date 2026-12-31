@@ -32,6 +32,10 @@ pub(crate) fn candidate_paths(custom: Option<PathBuf>, sources: Option<&str>) ->
     if let Some(file) = custom {
         out.push(("custom".to_string(), file));
     }
+    // REQ-050 FR-050-06：受限模式只讀 `--settings`（managed 另外載入）；`--setting-sources` 不能加回。
+    if crate::restricted::active() {
+        return out;
+    }
     // Parse setting sources filter
     let allowed_sources = if let Some(sources) = sources {
         sources

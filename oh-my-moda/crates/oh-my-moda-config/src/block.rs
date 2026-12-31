@@ -41,6 +41,9 @@ fn settings_layer_paths() -> Vec<(String, PathBuf)> {
     if let Some(f) = load_env("OMMD_SETTINGS_FILE").or_else(|| load_env("OMD_SETTINGS_FILE")) {
         out.push(("custom".to_string(), PathBuf::from(f)));
     }
+    if crate::restricted::active() {
+        return out; // REQ-050 FR-050-06：managed 由 `all_setting_layers` 另外加入
+    }
     if std::env::var("OMMD_SETTING_SOURCES").is_ok() {
         // 當使用者限定來源時，此模組仍以預設全部來源掃描 block 鍵（any-true-wins），
         // 不因設定來源過濾而漏掸任一層的 block 啟用。

@@ -24,6 +24,10 @@ const AUTOMODE_KEY: &str = "autoMode";
 /// 寫入：暫存檔放在實際檔案的同一目錄，建立時即鎖定與原檔相同權限（不先寫入再改權限）；
 /// 符號連結寫到連結指向的檔，連結本身保留。
 pub(crate) fn run(args: ResetArgs) -> Result<()> {
+    // REQ-050 FR-050-06：受限模式不讀也不改寫使用者設定檔。
+    if oh_my_moda_config::restricted::active() {
+        bail!("受限模式（--restricted）不改寫使用者設定檔（未改任何檔案）");
+    }
     let files = user_settings_files();
     if files.is_empty() {
         println!("使用者設定檔不存在（~/.ommd/settings.*、~/.claude/settings.*），無 autoMode 區段可移除。");
