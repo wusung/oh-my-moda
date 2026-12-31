@@ -4843,13 +4843,15 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 ```json
 {
   "pluginRedirects": {
-    "legacy-plugin": "legacy-plugin@corp-marketplace"
+    "legacy-plugin": "corp-plugin"
   }
 }
 ```
 
 - 只讀受管理層；使用者層（`ommd.json`）或專案層寫的 `pluginRedirects` 一律忽略。
-- 執行 `ommd plugin` 子命令時套用：registry 中出現目標副本，沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
+- **目標要先安裝**（v0.12.0 起，尚未出版）。目標沒有安裝紀錄或安裝目錄不存在時不套用：原外掛維持原狀，stderr 印一行警告。`外掛@marketplace` 形式的目標目前無法安裝，要等 SA-083。
+- 舊版在目標未安裝時停用過的外掛不會自動啟用，請依警告執行 `ommd plugin enable <名稱>`。
+- 執行 `ommd plugin` 子命令時套用：目標副本沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
 - 重複執行不會重複套用；使用者手動重新啟用來源後，下次執行會再導向一次。
 - 未列入對應的外掛不受影響。
 

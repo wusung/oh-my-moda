@@ -77,7 +77,11 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     let autocompact = args.autocompact.as_deref();
     let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, false);
     if let Ok(reg) = load_registry() {
-        let redirected = apply_plugin_redirects(&reg, &settings.plugin_redirects);
+        let (redirected, warnings) =
+            apply_plugin_redirects(&reg, &settings.plugin_redirects, &|dir| dir.is_dir());
+        for warning in warnings {
+            eprintln!("Warning: {warning}");
+        }
         if redirected != reg {
             let _ = save_registry(&redirected);
         }
