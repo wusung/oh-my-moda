@@ -47,6 +47,7 @@ pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LI
 mod safety_gate;
 mod skill_call;
 mod skill_shell;
+mod session_start;
 mod stop_hook;
 mod streaming;
 mod terminal_prompt;
@@ -60,6 +61,8 @@ mod user_messages;
 pub(crate) use user_messages::MID_TURN_NOTE;
 pub use user_messages::{InboxFuture, MidTurnInbox};
 pub use prompt_hook::{PromptHooks, PromptInputs, UserMessage};
+pub use session_start::SessionStartHooks;
+pub(crate) use session_start::keep_latest;
 use oh_my_moda_config::settings::Settings;
 use crate::history::HistoryEntry;
 #[cfg(test)] use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts}; // 供測試模組的 `use super::*`
