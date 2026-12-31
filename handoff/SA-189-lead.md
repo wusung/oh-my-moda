@@ -104,3 +104,9 @@ CC 是否複製 `.claude/` 下被忽略檔；起點未忽略或來源是連結�
 6. 先於 SA-391 合入，不與 D-261 同時派。
 
 **拆成兩張 PR：** PR 1 是共用建立函式、位置、名稱驗證與舊測試改路徑；PR 2 是 `.worktreeinclude` 複製與過濾。PR 1 只等 D-432；PR 2 等 PR 1 與 SA-050 第 2 批。`setup.rs` 在設定載入前取得 S5 所需規則的做法，屬 PR 2，動手前先在 Reply 寫明並等 lead 同意。
+
+### triage：sa 實測對照（`12f655a3d`，REQ-189 末節；PR 2 派工前看）
+
+- **定案第 2 點的放寬條件已成立：** CC 會複製 `.worktreeinclude` 明列的 `.claude/settings.local.json`。PR 2 的 S6 改為：`.claude/` 下只複製明列到的 `settings.local.json`，其餘照略過；測試表「`.claude/settings.local.json` 不複製」改為「明列則複製」，對照「未明列不複製」。`.mcp.json` 是否放寬本次結果未列，維持略過。
+- **定案第 4 點與 CC 不同：** CC 在 `--restricted` 下照複製。現行定案是不複製（比 CC 嚴），要改請 lead／pm 決定。
+- 與單內一致：`--worktree` 套用 `baseRef`、同名沿用且不重新複製、linked worktree 內建在主 repo 根、symlink 與未忽略檔不複製、未信任 `-p` 照複製、無上限。

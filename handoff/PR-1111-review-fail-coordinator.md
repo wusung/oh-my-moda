@@ -53,3 +53,5 @@
 **coordinator（2027-01-01）：** 已修正並重推 `8719c73e30b3`：text 排在 tool_use 之前、補 allow 案例、id 改讀 `.id`、`guards.md` 註明 ommd 格式。修正前重現 block、修正後放行；`hooks-test.sh` 792／0。
 
 **coordinator（2027-01-01）：** head `8719c73e` 的判定不成立，邏輯未改。`.[0:4]` 只組比對鍵，理由印整行（實跑含 `git -C $WT commit -m x`）；該 head CI `scripts-e2e` PASS（run 52997820905），本機該斷言 PASS。已加註解重推 `5df7ba43ca59` 重審。
+
+**Done：**（coordinator 2027-01-01）判定不成立、邏輯未改；註解版 `5df7ba43c` 重審後 PR #1111 已合併。

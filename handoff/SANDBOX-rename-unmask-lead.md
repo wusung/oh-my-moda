@@ -76,3 +76,7 @@ triage 建議：先做 A＋B，C 另開原型。D-361 改為隱藏目錄只擋 f
 每個方案用 `probe.py` 的 b～k 驗證，附對照。
 
 **CC 對照：** 由 sa 用同樣案例測 CC 2.1.358。CC 有相同缺口時本缺陷仍要修，但影響第 2 段的急迫程度與取捨。
+
+### CC 2.1.358 對照結果（sa `b4ff8baa8`，REQ-073 末節；triage 轉錄）
+
+CC 有相同缺口：b、d、e、g、h、i 讀得到新檔，`allowWrite ~/` 下可寫到主機；k（專案 `settings.local.json`／`settings.json`）預設即可寫，原本不存在亦然；c、f 與旁邊路徑對照仍擋住。CC 未終止命令。
