@@ -479,6 +479,7 @@ mod sa390_agent_startup;
 mod sa392_agent_hooks;
 mod sa393_agent_mcp;
 mod sa393_agent_mcp_tools;
+mod sa394_agent_stop_hook;
 mod sa393_session_mcp;
 mod sa395_remote_conversation;
 mod sa395_remote_reconnect;

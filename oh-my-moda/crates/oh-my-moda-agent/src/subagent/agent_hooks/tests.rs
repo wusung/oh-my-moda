@@ -48,17 +48,16 @@ fn parse_unknown_event_skipped_but_other_kept() {
 }
 
 #[test]
-fn parse_stop_has_warning_and_is_not_kept() {
+fn parse_keeps_stop() {
     let value = obj(&[
         ("Stop", json!([{"hooks": [{"type": "command", "command": "echo stop"}]}])),
         ("PreToolUse", json!([{"hooks": [{"type": "command", "command": "echo hi"}]}])),
     ]);
     let parsed = AgentHooks::parse(&value, "agent.md").unwrap();
-    assert_eq!(parsed.groups.len(), 1);
-    assert_eq!(parsed.groups[0].0, "PreToolUse");
-    assert!(parsed.warnings.iter().any(|w| w.contains("hooks.Stop 目前不會執行")), "{:?}", parsed.warnings);
-    // 警告不含命令內容。
-    assert!(!parsed.warnings.iter().any(|w| w.contains("echo stop")), "{:?}", parsed.warnings);
+    let mut events: Vec<_> = parsed.groups.iter().map(|(event, _)| event.as_str()).collect();
+    events.sort_unstable();
+    assert_eq!(events, ["PreToolUse", "Stop"]);
+    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
 }
 
 #[test]
