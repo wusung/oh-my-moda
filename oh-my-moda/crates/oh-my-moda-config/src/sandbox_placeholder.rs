@@ -39,3 +39,6 @@ pub fn is_placeholder(path: &Path) -> bool {
     let Ok(text) = link_registry::read_to_string(path) else { return false };
     MARKS.iter().any(|m| text.as_bytes() == *m)
 }
+
+#[cfg(test)]
+mod tests;
