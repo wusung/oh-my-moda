@@ -445,7 +445,7 @@ impl Agent {
             let queued_prompt = &messages[0];
 
             // Create a temporary agent to execute the subagent's prompt
-            let mut exec_agent = crate::subagent::transcript::recorded(self.build_exec_agent(subagent_type));
+            let mut exec_agent = crate::subagent::transcript::recorded(self.build_exec_agent(subagent_type), self.history_recorder.as_ref().and_then(|r| r.transcript_path()).as_deref(), &subagent_id);
 
             // REQ-039/071：sink 一律安裝（不再以 parent_tool_use_id 為門檻），
             // 無 id 時訊息的 parent_tool_use_id 輸出為 null（AC-039-02）。
