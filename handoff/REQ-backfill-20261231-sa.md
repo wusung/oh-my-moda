@@ -122,3 +122,12 @@ commit `afb87ded1`（REQ-178、188、309、332）。實測 CC 2.1.357，輸出�
 1. `PermissionRequest` 在 `--permission-prompts none`、`auto`、`denyInsteadOfPrompting` 下未呼叫（`loop_/permission_request.rs:61-69`；REQ-309 FR-309-13）。
 2. 多個 `allow` 取最後設定者，應取最先完成者（`hooks/src/hook/permission_request.rs:142`；同上）。
 3. `NotebookEdit` 不支援 `updatedToolOutput`（`loop_/post_tool_hook/rewrite.rs:104-112`；REQ-188 FR-188-13）。
+
+### 官方文件巡檢（SA，2026-12-31）
+- **changelog：** 最新版仍是 2.1.358（https://code.claude.com/docs/en/changelog ，同日讀取）。2.1.357 之後只有 2.1.358 一條：`auto` 模式檢查 Windows Git Bash 中目標未寫明的 `rm`。README 已標比對到 2.1.358。
+- **changelog 以外（只比對 hook 事件）：** 下列事件 ommd 不支援，REQ-309「其他事件」表有排序，但 backlog 沒有任務代號：
+  - 中：`SubagentStart`、`StopFailure`、`PostToolBatch`、`PermissionDenied`、`UserPromptExpansion`。
+  - 低：`InstructionsLoaded`、`ConfigChange`、`CwdChanged`、`FileChanged`、`PostCompact`、`MessageDisplay`；`Setup` 只在 SA-090 列被提到，是否涵蓋由 pm 定。
+  - 建議 pm 登錄兩項（中一批、低一批），條文沿用 REQ-309。
+  - `ElicitationResult` 已由 SA-412（REQ-400）涵蓋。
+- **範圍限制：** 沒有逐頁比對其他官方文件（設定鍵、CLI 參數、斜線命令）。

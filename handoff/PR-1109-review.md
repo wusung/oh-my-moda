@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1109-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 693ef1e18d97475496ce60819193cde806776bb4
+**Review：** PASS
+
+**審查依據：**
+1. commit 目的「hook: wD 內的 Claude 工作階段也套用防護」已達成：`lib-hook.sh` `hook_is_agent_session` 新增 `HERDR_WORKSPACE_ID=wD` 且 `HERDR_PANE_ID` 非空且不等 `wD:p12` 即視為 agent 工作階段，與 `guards.md` 說明一致；coordinator pane（wD:p12）仍不受限，wD 以外工作階段不受影響。
+2. `herdr-prompt-guard.sh`：swe 用 `claude --model sonnet` 啟動時，`~/.local/state/oh-my-moda/agent-model` 為 `claude-*` 才放行，且採嚴格全段比對（`cd <路徑> &&` 選用、`--dangerously-skip-permissions` 與 `--resume <id>` 選用且順序固定）；`env` 前綴、`--settings`、`--bare` 等仍擋；`swe_nim` 僅在未放行時才判。`【chat 派工】` 至 wD:p12 僅在訊息來源 pane 所屬 tab 為 chat 時放行，否則仍擋（符合 chat 分頁單向規則）。
+3. `hooks-test.sh` 新增 25 行斷言，預期與上述行為一致：wD Claude 工作階段 prompt 仍擋（自派）、git-guard 生效、p12 放行、w7 放行；無旗標擋 `claude --model sonnet`，有 `claude-*` 旗標允許，`claude`／`--model opus`／重複 `--model`／`--bare`／`env -u HERDR_PANE_ID`／`&& claude`／`--settings x`／`moda-opus` 皆仍擋；chat 派工允許／非 chat 分頁冒用擋。逐條對過語法與邏輯，無明顯錯誤。
+4. `guards.md` 僅一行文件，為同 commit 的 reference 檔，與程式碼行為相符（流程改動有同步更新 reference）。
+5. `checks.md`：無衝突標記、無備份／暫存檔、無 crates/ 程式碼、無資源／策略面路徑；列出的 `moda-master-key` 為文件／註記中既有字眼，本 PR 未新增憑證或憑證路徑外洩。
+
+**備註：**
+- `&&`／`||` 為 bash 左結合等優先：env 標記命中時直接 `return 0`，第二行 wD 判斷不執行；p12 僅在未設 `ANTHROPIC_BASE_URL`／`OMMD_BASE_URL` 時才放行，與既有行為相同，非本 PR 退化，不列為 FAIL。
+- `swe_sonnet_ok` 的 `s=${s%% enter }`、`s=${s%'\n'}` 為無害修飾（命令置換已去除尾行），不影響比對結果。
+- 未以「測試會失敗」作為 FAIL 理由：本環境無法查同一 head CI 結果；所有可靜態判斷的斷言已與程式碼逐條對照一致。
+
+判定：PASS → platform 以 merge commit 自動合併（review PASS＋CI；未動 `.claude/settings*.json`，非 user-merge）。

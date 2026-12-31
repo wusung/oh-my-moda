@@ -1,0 +1,19 @@
+$ claude -p hi
+exit=1
+stdout: API Error: You are not signed in to your organization's gateway. Run /login in Claude Code, or run claude auth login --organization-gateway in a terminal.
+stderr: 
+$ claude auth status
+exit=1
+stdout: {
+  "loggedIn": false,
+  "authMethod": "none",
+  "apiProvider": "gateway",
+  "analyticsDisabled": true,
+  "projectsDirectory": "/work/home/.claude/projects",
+  "configDirectory": "/work/home/.claude",
+  "loginExpiresAt": null,
+  "gatewaySignInOffered": true,
+  "consoleProfileSignInOffered": true,
+  "email": null
+}
+stderr: 

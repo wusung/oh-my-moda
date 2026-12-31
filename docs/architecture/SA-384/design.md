@@ -16,7 +16,7 @@
 
 ## 2. CC 2.1.357 實測
 
-REQ-333 引用的探針輸出已不在磁碟，這裡重測邊界。`probe.py`、`run.sh` 在 bwrap 內斷網執行，40 個情境，39 個輸出在 `cc-2.1.357/`；`env-api-key` 的輸出檔因檔名符合憑證檔規則而沒有提交，可執行 `run.sh <claude> <輸出目錄> env-api-key` 重現。
+REQ-333 引用的探針輸出已不在磁碟，這裡重測邊界。`probe.py`、`run.sh` 在 bwrap 內斷網執行，44 個情境，43 個輸出在 `cc-2.1.357/`；`env-api-key` 的輸出檔因檔名符合憑證檔規則而沒有提交，可執行 `run.sh <claude> <輸出目錄> env-api-key` 重現。
 
 | 條件 | 結果 | 輸出檔 |
 |---|---|---|
@@ -27,8 +27,8 @@ REQ-333 引用的探針輸出已不在磁碟，這裡重測邊界。`probe.py`�
 | 陣列中同名 | 後面的優先；都優先於 `.mcp.json` | `array-order` |
 | manifest 路徑不存在、不是 JSON、是 `.mcpb` | 略過該來源，其他照常 | `path-missing`、`path-bad-json`、`mcpb-missing` |
 | manifest 路徑沒有 `./`、含 `..`、型別錯誤 | 整個外掛不載入 | `path-no-dot`、`path-outside`、`type-number`、`array-mixed-bad` |
-| manifest 行內某個伺服器無效 | 整個外掛不載入 | `bad-entries-manifest` |
-| `.mcp.json` 某個伺服器無效 | 只略過該項 | `bad-entries` |
+| manifest 行內（含陣列中的物件）某個伺服器無效 | 整個外掛不載入，技能也沒有 | `bad-entries-manifest`、`inline-no-command`、`inline-unknown-type`、`inline-array-bad` |
+| `.mcp.json`，或 manifest 以路徑指向的檔案，某個伺服器無效 | 只略過該項 | `bad-entries`、`path-bad-entries` |
 | manifest 路徑是指向外部的符號連結 | 載入（FR-333-04 較嚴，照 FR） | `path-symlink-outside` |
 | `.mcp.json` 本身是指向外部的符號連結 | 載入 | `default-symlink-outside` |
 | 與其他來源的命令、參數相同，`env` 不同 | 只啟動其他來源的 | `dup-user`、`dup-user-env-differs` |
@@ -52,7 +52,7 @@ pub struct PluginServer { pub key: String, pub entry: McpServerEntry, pub source
 /// `unsupported`：設定本身有效，但 ommd 還不支援（.mcpb、.dxt、${user_config.*}）。
 pub struct Problem { pub file: String, pub server: Option<String>, pub reason: String, pub unsupported: bool }
 pub struct Loaded { pub servers: Vec<PluginServer>, pub problems: Vec<Problem> }
-pub fn load(root: &Path) -> Result<Loaded, Problem>;          // Err＝整個外掛不載入
+pub fn load(root: &Path) -> Result<Loaded, Problem>;          // Err＝整個外掛不載入（含 M7b：行內伺服器無效）
 pub(super) fn present(root: &Path) -> bool;                    // .mcp.json 存在或 manifest 有 mcpServers 鍵；內容損壞也算
 ```
 
@@ -62,7 +62,10 @@ pub(super) fn present(root: &Path) -> bool;                    // .mcp.json 存�
 2. 檔案內容有 `mcpServers` 鍵就取它，否則整個物件就是伺服器表。
 3. manifest 的值：字串、物件，或兩者的陣列；其他型別回 `Err`。
 4. 字串先看副檔名：`.mcpb`、`.dxt` 記為 `unsupported`。其餘須以 `./` 開頭且沒有 `..`，否則回 `Err`；檔案不存在時略過；`canonicalize` 後不在外掛內回 `Err`。不要用 `hooks::manifest_file`：它分不出「不存在」與「在外面」。
-5. 每個伺服器：無法轉成 `McpServerEntry`、沒有 `command` 也沒有 `url`、類型為 `McpTransport::Unsupported`，都略過該項。任一欄位含 `${user_config.` 記為 `unsupported` 並略過（與 hook 相同，REQ-334 才支援）。
+5. 每個伺服器：無法轉成 `McpServerEntry`、沒有 `command` 也沒有 `url`、類型為 `McpTransport::Unsupported`，都算無效。處理方式看它寫在哪裡（M7、M7b）：
+   - 在 `.mcp.json` 或 manifest 以路徑指向的檔案：記為 `Problem`，只略過該項。
+   - **在 manifest 行內（包含陣列中的物件）：回 `Err`，整個外掛（含技能）不載入。** `Problem.file` 為 manifest 路徑，`server` 為伺服器名稱。
+   - 任一欄位含 `${user_config.` 不算無效：不論寫在哪裡都記為 `unsupported` 並略過該項（與 hook 相同，REQ-334 才支援）。
 6. `reason` 只寫位置與型別，不寫 `env`、`headers`、`args` 的內容。
 
 接上既有程式：
@@ -179,7 +182,7 @@ Warning: 外掛 'demo' 附有 MCP 伺服器，ommd 現在會啟動它們。停�
 
 ### Commit B2：`plugin validate`
 
-- 新檔 `cli/src/commands/plugin/validate/mcp.rs`（仿 `validate/hooks.rs`）：`check_dir`、`check_file`，都呼叫 A1 的規則，不另寫一套。`unsupported` 的問題為警告，其餘與 `Err` 為錯誤 `Error: PLG_VALIDATE_MCP <檔案>：<項目>：<原因>`。
+- 新檔 `cli/src/commands/plugin/validate/mcp.rs`（仿 `validate/hooks.rs`）：`check_dir`、`check_file`，都呼叫 A1 的規則，不另寫一套。`unsupported` 的問題為警告，其餘與 `Err`（含 M7b）為錯誤 `Error: PLG_VALIDATE_MCP <檔案>：<項目>：<原因>`。
 - 相對路徑的 `command`（含 `/` 但不是絕對路徑，也不以 `${` 開頭）→ 警告，建議改用 `${CLAUDE_PLUGIN_ROOT}/…`。
 - 由 `validate.rs:22` 與 `:47` 呼叫；`:48` 的條件加上「有 MCP」。
 - `Found N skill(s)` 改為列出數量不是 0 的種類，例如 `Found 1 skill(s), 2 MCP server(s)`；全部為 0 時維持 `Found 0 skill(s)`。只有技能的外掛輸出不變，`d131_plugin_entrypoints.rs:203`、`d267_plugin_init.rs:69` 不用改。
@@ -222,7 +225,7 @@ Warning: 外掛 'demo' 附有 MCP 伺服器，ommd 現在會啟動它們。停�
 
 | # | AC | 內容 | 對照 |
 |---|---|---|---|
-| T1 | 03 | `.mcp.json` 有無外層、manifest 物件／路徑／陣列、同名取後者；無效項目略過且 stderr 有名稱與原因、沒有假金鑰 | 同檔的有效項目啟動 |
+| T1 | 03 | `.mcp.json` 有無外層、manifest 物件／路徑／陣列、同名取後者；`.mcp.json` 的無效項目略過；同一項目改寫在 manifest 行內 → 外掛的技能與有效伺服器都沒有載入（M7b）。兩者 stderr 都有檔案、名稱與原因，沒有假金鑰 | `.mcp.json` 與路徑指向的檔案中，同檔的有效項目啟動、技能照常 |
 | T2 | 03 | 路徑為 `../x`、沒有 `./`、符號連結指到外面 → `--plugin-dir` exit 1、技能也沒有 | 符號連結指到外掛內 → 啟動 |
 | T3 | 04 | 參數含空白、`;`、`$(id)` 原樣；值含 `${CLAUDE_PLUGIN_ROOT}` 不再展開；`${NOPE}` 保留 | — |
 | T4 | 04 | 三個變數、工作目錄、資料目錄存在且為 0700；`OMMD_API_KEY=fake-key` 收不到 | 一般變數 `T_X` 收得到 |
@@ -240,7 +243,7 @@ Warning: 外掛 'demo' 附有 MCP 伺服器，ommd 現在會啟動它們。停�
 | T16 | — | 使用者層伺服器列在 `disabledMcpServers` → 不啟動 | 沒列的啟動 |
 | T17 | 09 | `mcp list`、`get` 顯示 `plugin:demo:s1` 與來源，顯示 `${T_X}` 而非值；名稱含跳脫字元時已移除。`mcp remove` → exit 1，外掛檔、`~/.ommd.json`、`~/.claude.json`、`.mcp.json` 逐位元組不變 | 一般伺服器仍可移除 |
 | T18 | OQ-1 | 未告知的外掛執行 `mcp list` → 告知在前，伺服器啟動時登錄檔已標記 | 已告知 → 不再顯示 |
-| T19 | 12 | 無效項目、`../x` → `plugin validate` exit 1 並指出檔案與項目；`.mcpb` → 警告、exit 0 | 有效外掛 → exit 0、`1 MCP server(s)` |
+| T19 | 12 | `.mcp.json` 無效項目、manifest 行內無效項目、`../x` → `plugin validate` exit 1 並指出檔案與項目；`.mcpb` → 警告、exit 0 | 有效外掛 → exit 0、`1 MCP server(s)` |
 | T20 | 13 | 安裝輸出含名稱與命令；`--json` 為單一物件、有三個欄位；安裝後第一次會話不再告知 | 沒有 MCP 的外掛不輸出 MCP 告知 |
 
 D-179 延後的 14ctl-srcg、14a-srcg 由 qa 在 PR-A 合入後重跑，對照須先啟動。
@@ -260,7 +263,7 @@ D-179 延後的 14ctl-srcg、14a-srcg 由 qa 在 PR-A 合入後重跑，對照�
 |---|---|
 | 在 `resolve_mcp_config` 讀登錄檔合併 | `--plugin-url` 還沒下載；同一外掛要解析兩次，同名規則也得寫兩套 |
 | 外掛載入後另開一個 `McpSession` | 工具名稱衝突、prompt tool、子代理都只認一個會話 |
-| 用 `McpConfig::from_str` 解析 | 一項無效就整份失敗，不符 M7；錯誤也不分位置 |
+| 用 `McpConfig::from_str` 解析 | `.mcp.json` 一項無效就整份失敗，不符 M7；錯誤也不分位置 |
 | 在 `connection.rs` 補三個環境變數 | 健康檢查與會話要各補一次，而且會蓋掉外掛自己的 `env` |
 | `Scope` 加 `Plugin` | `Scope` 決定寫入哪個檔案，外掛沒有可寫的檔案 |
 | 外掛伺服器比照 `--mcp-config` 等到逾時 | 違反 NFR-333-02；CC 也不等 |
@@ -274,7 +277,7 @@ D-179 延後的 14ctl-srcg、14a-srcg 由 qa 在 PR-A 合入後重跑，對照�
 沒有回覆就照預設。
 
 1. **去重是否看 `env`**：FR-333-08 只寫命令與參數。預設照 CC：外掛之間 `env` 也要相同才算重複。需要 sa 補條文。
-2. **manifest 行內某個伺服器無效**：CC 不載入整個外掛，REQ 的 M7 寫「略過該項」。預設照 M7，使用者不會因升級失去原本可用的技能。這與 CC 不同，需要 pm 同意。
+2. **manifest 行內某個伺服器無效**：已裁決（PM 2026-12-31），照 CC，整個外掛不載入（REQ-333 M7b）。見 A1 規則 5。
 3. **相對路徑的 `command`**：CC 會執行會話目錄中的同名檔。預設照 CC，`plugin validate` 警告。若要因安全改為一律不啟動，是 CC 的例外，需要 pm 核准。
 4. **`disabledMcpServers` 對所有來源生效**：FR-333-09 要求「與其他來源相同的判定」，但 ommd 目前完全沒有這個鍵。預設一起做，約 15 行。
 5. **告知中列出憑證類變數名稱**：REQ 沒有要求。預設列出。

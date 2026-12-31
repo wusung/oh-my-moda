@@ -1,0 +1,7 @@
+$ python3 -I catalog_probe.py api.json approved.draft.json   # https://models.dev/api.json，2026-12-31 下載，SHA-256 d6340bc823d554cabcebdae6e281bbe6884ff8a6ae9e44d82254b4fde617b601
+未核准 []
+供應商 285 {'responses': 8, 'chat-completions': 277}
+模型 7927
+略過 {'deprecated': 449, 'no-tool': 728, 'other-api': 345, 'other-path': 39, 'other-host': 22, 'no-text': 29}
+沒有模型而不列入 ['anthropic', 'minimax-coding-plan', 'freemodel', 'minimax', 'minimax-cn', 'minimax-cn-coding-plan', 'rayline', 'subconscious', 'subq', 'thinkingmachines', 'xxapi']
+原始 1318131 bytes，gzip -9 157476 bytes

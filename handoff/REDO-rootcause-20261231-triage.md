@@ -324,3 +324,50 @@ AC 外殘留：輸出 1 MB 時讀端提早關閉（`| head -c 100`），帶旗�
 - 根因：`cli/src/interactive.rs:500` `teleport_origin = agent.teleport_current`，一般啟動時為 `None`。修法：`handle_teleport_to` 在沒有 `teleport_current` 時取 `ctx.current` 的會話 id；測試 `cli/tests/it/sa053_teleport_return.rs`。大小：實作約 5 行、測試約 50 行。
 - 同區另一缺陷（不在 AC）：`echo x | ommd -p --teleport <A>` rc=0、無輸出、不送請求；`app.rs:655-659` 的提早結束沒排除 `args.print`（修法未驗證）。
 - **pm 裁決點：** REQ-026（2026-12-20）寫明重核 REQ-053 時套用「依賴託管服務且無原生實作者以固定訊息 exit 1」。CC 的 `--teleport` 推測是接回網頁會話（未查官方文件）。要裁定本機會話切換算不算原生實作。
+
+### D-218
+
+**結論：已修好**，建議依 D-283 結案（pm 的 BLOCKED-audit 也如此列）。修復：D-283 PR #800（`7f7edef09`，`stdin_gate/answer.rs` 去除控制序列）；選單由 SA-355 PR #839（`89ca765f3`）提供。
+
+當時 FAIL：AC-316-04。實測（部署版、本機 stub）：↑、↓、Alt+x、分段 `ESC`＋`[A` 之後，選單選 `2` 中斷、選 `1` 執行；`TERM=dumb` 回 `y` 執行、無 `Please enter`；PTY 分段 10／20 ms 共 32 次無誤中斷。
+限制：文字詢問回 `n` 的拒絕沒有有效實測（tmux 版一次提早中斷，推測是送鍵延遲超過 30 ms 判定窗，PTY 重測未重現）；AC-316-06 未重跑；文字詢問仍回顯 `^[[A`，不影響答案。拒絕會中斷回合是規格變更（FR-316-23、AC-316-24）。
+
+### SA-201
+
+**結論：仍有問題。** 原三項（AC-201-03、04、06）在一般終端已修好（`b038ade01`、`5ec0c2b80`，PR #961 `1ca1405f4`），但整行模式有新缺陷。
+- **缺陷：** `TERM` 未設／`dumb`／8x18 終端，送出含遺失快取佔位符的 `/help` 後，取消通知無限重複（3 秒約 440～500 次）。`/exit` 能否離開，兩次探針不一致。
+- 根因：`cli/src/interactive/queued.rs:63` `push_pending(raw)`，整行模式的 `raw` 帶換行，`line_input.rs:35` `take_pending_line` 立刻取回同一行。
+- 改法：`queued::submit` 在 `!bottom_bar::active()` 時不推回，改印「命令未執行」與原文。整行模式無法「保留在輸入列」，與 FR-201-06 的出入由 pm 裁決。
+- 測試：`sa201_paste_collapse.rs` 加整行模式案例，斷言通知恰好 1 次、下一行 `/exit` 正常結束（現有測試只用 `contains`，所以沒抓到）。大小：實作 5～10 行、測試約 30 行。
+- 另：一般終端按一次 Enter，通知兩行各出現 2 次，原因未查。AC-201-01、02、05、07、08、10 未重驗。
+
+### 總表
+
+| 結論 | High（8） | Medium 與其他（16） |
+|---|---|---|
+| 已修好 | D-218、D-177、SA-253、CC-ALLTOOLS | D-081、SA-039、SA-049、SA-066、SA-082、SA-086、SA-118、SA-173、D-053 |
+| 仍有問題 | SA-050（第 2、3 批）、SA-201（整行模式）、SA-213（只剩 AC-189-07，SA-189）、SA-258 | SA-053、SA-063（修正中）、SA-083、SA-087、SA-134（SA-304）、SA-220 |
+| 需求已變 | — | SA-255 |
+
+- **派工優先（建議）：** SA-201（無限迴圈，小）、SA-258（小）、SA-053（小，待 pm 裁決）、SA-220（中）、SA-050 第 2 批（中，`--restricted` 目前仍執行 hooks、可讀寫工作目錄外）。
+- **qa 重驗前要改腳本：** SA-253（3b2）、SA-118、SA-173（auto 對照）。
+- **pm 要裁決：** `D-081-ext` 與 REQ-034 衝突、SA-087 的 AC 前綴、SA-053 是否算原生實作、SA-255 改 REQ-249、CC-ALLTOOLS 的 AC-250-R03 修訂、SA-258 的 FR-184-09 例外。
+- 結論依部署版實測與讀碼；未跑 `cargo test`，各項未重跑的 AC 見該段。
+
+### PM 裁決（2026-12-31）
+
+- **D-081-ext：** 結案（Rejected）。REQ-034 已定 `-p` 不乘 1.1、`/usage` 乘 1.1，差 10% 是既定行為。`D-081-ext.sh` 的 X2 期待值需由 qa 改掉，改前不得據它擋部署。
+- **SA-087：** 採 A。AC-067-03 的前綴改中文（沿用 D-104「說明文字由 ommd 自撰」），由 sa 改 REQ，不改碼。
+- **SA-053：** 本機會話切換算原生實作，不套用「固定訊息 exit 1」。要修：AC-053-04 返回；`-p --teleport` 靜默結束一併修。
+- **SA-255：** sa 改 FR-249-05、AC-249-05 以 REQ-315 FR-315-10 為準，改完再重驗。
+- **CC-ALLTOOLS：** sa 依 REQ-016 OQ-3 修訂 AC-250-R03，不開發。
+- **SA-258：** FR-184-09 加例外，限縮為：`Device`（IdP）token，且 `inferenceIdpOidc` 與模型端點都來自 managed 設定時才可送出；專案、local 層與啟動環境變數指定的端點一律不送。IdP token 送往其他端點（含 managed 頂層鍵被忽略後的預設端點）視為缺陷，一併修。由 sa 寫條文。
+- **SA-201：** 整行模式做不到「保留在輸入列」，改印「命令未執行」與原文、不再推回。無限迴圈須修。
+- **SA-253：** 互動選 No 中斷回合可接受。
+- **已修好但尚無 qa 證據**（D-081、SA-049、SA-086、SA-118、D-053、D-177、SA-253、SA-173、CC-ALLTOOLS）：不以 triage 實測判定，等 qa。
+
+### 裁決（triage，2026-12-31，推進器重推時補記）
+
+**不需修：** 本單是查因單，不是缺陷單。24 項查因已完成（見上方總表），lead 已採用，pm 已裁決；要修的項目各有自己的 backlog 代號與派工，triage 不另派。
+
+backlog 現況（2026-12-31 查詢）：`Redo` 剩 SA-083、SA-134、SA-213、SA-220；SA-050、SA-063、SA-201 等 `In Progress`；SA-258、D-261 `Pending`。後續規格在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next-20261231-triage.md` 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next2-20261231-triage.md`。
