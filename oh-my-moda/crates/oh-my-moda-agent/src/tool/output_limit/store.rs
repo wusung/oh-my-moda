@@ -4,6 +4,7 @@
 //! 目錄 0700、檔案 0600；不覆寫既有檔案，也不經由符號連結寫入。
 
 use super::cleanup;
+use crate::checkpoint::store::{DIR_NAME as CHECKPOINTS_DIR_NAME, is_own_checkpoint_file};
 use crate::scratchpad::is_own_dir;
 use crate::subagent::transcript::is_own_subagent_file;
 use oh_my_moda_config::permission::resolve::resolve_path;
@@ -124,7 +125,7 @@ pub(crate) fn create_own_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// `session_dir` 與其中的 `tool-results` 或 `subagents` 是自己的目錄，且都不是連結。
+/// `session_dir` 與其中的 `tool-results`、`subagents` 或 `checkpoints` 是自己的目錄，且都不是連結。
 pub fn has_own_data(session_dir: &Path) -> bool {
     is_own_dir(session_dir) && OWN_DIRS.iter().any(|(name, _)| is_own_dir(&session_dir.join(name)))
 }
@@ -149,7 +150,8 @@ pub fn remove_session_results(sessions_dir: &Path, id: &str) -> io::Result<bool>
 type IsOwn = fn(&fs::DirEntry) -> io::Result<bool>;
 
 /// `<id>` 下 ommd 建立的目錄，以及判斷其中哪些檔案是 ommd 建立的。
-const OWN_DIRS: [(&str, IsOwn); 2] = [(DIR_NAME, is_own_file), (SUBAGENTS_DIR_NAME, is_own_subagent_file)];
+const OWN_DIRS: [(&str, IsOwn); 3] =
+    [(DIR_NAME, is_own_file), (SUBAGENTS_DIR_NAME, is_own_subagent_file), (CHECKPOINTS_DIR_NAME, is_own_checkpoint_file)];
 
 /// [`ToolResults::save`] 建立的一般檔案。
 fn is_own_file(entry: &fs::DirEntry) -> io::Result<bool> {

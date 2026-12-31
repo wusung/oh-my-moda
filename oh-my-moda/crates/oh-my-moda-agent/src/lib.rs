@@ -2,6 +2,7 @@ pub mod agent;
 pub mod api_error;
 mod approval_prompt;
 pub mod auth;
+pub mod checkpoint;
 mod auto_memory;
 pub mod cli_session_store;
 pub mod claude_md;

@@ -288,6 +288,9 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, implic
     out.extend(ctx.home.iter().map(|h| crate::tool::worktree_access::state::dir_in(h)));
     // `--settings` 的行內 JSON：會話中會重新讀取（D-268）。
     out.extend(ctx.home.iter().map(|h| oh_my_moda_config::inline_settings::dir_in(h)));
+    // 檔案快照清單決定還原時寫哪些路徑與內容：沙箱內改得到，就能藉使用者的一次還原改寫任何檔案（SA-199）。
+    let custom = oh_my_moda_config::env::lookup_env("OMMD_SESSIONS_DIR").map(PathBuf::from);
+    git_marks.extend(session_dirs(ctx.home, ctx.cwd, custom).into_iter().map(|dir| (dir, Mark::Dir)));
     // 巢狀 repo 與子模組工作目錄的 `.git`（SA-353 裁決 5）：每個命令只保護清單中仍存在的；不存在的不建立佔位。
     for entry in ctx.session.nested(ctx.cwd, git::scan_nested).iter().filter(|p| p.symlink_metadata().is_ok()) {
         if is_real_dir(entry) {
@@ -297,6 +300,12 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, implic
         }
     }
     (out, git_marks)
+}
+
+/// 會話目錄：預設位置，以及 `OMMD_SESSIONS_DIR` 指到的位置。後者包含工作目錄時不保護，否則整個專案變成唯讀。
+fn session_dirs(home: Option<&Path>, cwd: &Path, custom: Option<PathBuf>) -> Vec<PathBuf> {
+    let custom = custom.filter(|dir| dir.is_absolute() && !cwd.starts_with(dir));
+    home.map(|h| h.join(".moda/sessions")).into_iter().chain(custom).collect()
 }
 
 #[cfg(test)]

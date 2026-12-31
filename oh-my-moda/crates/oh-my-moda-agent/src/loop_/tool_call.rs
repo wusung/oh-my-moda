@@ -146,6 +146,7 @@ impl AgenticLoop {
         render_tool_events: bool,
     ) -> Result<(String, bool), anyhow::Error> {
         self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
+        self.checkpoint_before_edit(&tool_call.name, target);
         // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）。
         // 只對 write/edit 捕獲預覽（含 `-p` 非終端）以算增刪行數；其它工具不讀檔。
         let captured = matches!(tool_call.name.as_str(), "write" | "edit" | "NotebookEdit").then(|| {

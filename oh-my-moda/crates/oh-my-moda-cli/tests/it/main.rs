@@ -359,6 +359,7 @@ mod sa191_seg1_gaps;
 mod sa191_seg2_sandbox;
 mod sa191_seg2_tasks_menu;
 mod sa197_scratchpad_lifecycle;
+mod sa199_sandbox;
 mod sa201_paste_collapse;
 mod sa202;
 mod sa202_interactive_tools;

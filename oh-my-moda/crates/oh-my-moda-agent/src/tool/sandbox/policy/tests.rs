@@ -451,3 +451,17 @@ fn implicit_submodules_skip_settings_but_listed_ones_keep_them() {
     let listed = d.policy(&SandboxFilesystem { allow_write: list(&["~/w/.git/modules/t"]), ..Default::default() });
     assert!(listed.read_only.contains(&t.join("config")) && listed.read_only.contains(&t.join(".mcp.json")));
 }
+
+/// SA-199：會話目錄固定唯讀，佔位是目錄；`OMMD_SESSIONS_DIR` 包含工作目錄時不加。
+#[test]
+fn the_sessions_directory_is_read_only_and_marked_as_a_directory() {
+    let d = Dirs::new(&["home/w", "home/.moda", "tmp"]);
+    let fs = SandboxFilesystem { allow_write: vec!["~/.moda".into()], ..Default::default() };
+    let policy = d.policy(&fs);
+    let sessions = d.at("home/.moda/sessions");
+    assert!(policy.read_only.contains(&sessions), "{:?}", policy.read_only);
+    assert!(policy.marks.iter().any(|(path, mark)| *path == sessions && matches!(mark, Mark::Dir)), "{:?}", policy.marks);
+    let (home, cwd) = (d.at("home"), d.at("home/w"));
+    let listed = |custom: &str| session_dirs(Some(&home), &cwd, Some(d.at(custom))).len();
+    assert_eq!((listed("elsewhere"), listed("home"), listed("home/w")), (2, 1, 1));
+}
