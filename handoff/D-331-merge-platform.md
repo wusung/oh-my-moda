@@ -2,9 +2,9 @@
 **PR:** #1082 https://github.com/wusung/oh-my-moda/pull/1082
 **分支：** D-331-swe-20262754
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-331-swe-20262754
-**Head：** 42025e2a4bb78d2ff0884fdcf9c68a3497bbc1d0
+**Head：** 2a3bb44154251ab33e995f1cb1a64e46134f5735
 **標題：** 子代理可再委派自訂代理，巢狀層數可調整
-**開立：** task_pr.py 2026-12-31 15:48:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 16:39:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-331
@@ -28,14 +28,15 @@
 
 ## 測試
 
-Commit `42025e2a4`：
+Commit `2a3bb4415`：
 
-- oh-my-moda-agent `d293_`：2 項通過（run 52924770973）
-- oh-my-moda-agent `d292_`：2 項通過（run 52925021029）
-- oh-my-moda-agent `subagent`：52 項通過（run 52925212541）
-- oh-my-moda-agent `--lib`：1636 項通過（run 52925447404）
-- oh-my-moda-cli `d331_`：8 項通過（run 52925737520）
-- oh-my-moda-cli `sa381_`：28 項通過（run 52925954647）
+- oh-my-moda-agent `d293_`：2 項通過（run 52931201937）
+- oh-my-moda-agent `d292_`：2 項通過（run 52931457887）
+- oh-my-moda-agent `subagent`：52 項通過（run 52931687821）
+- oh-my-moda-agent `--lib`：1641 項通過（run 52931976366）
+- oh-my-moda-cli `d331_`：8 項通過（run 52932285155）
+- oh-my-moda-cli `sa381_`：28 項通過（run 52932543442）
+- oh-my-moda-cli `d166_`：7 項通過（run 52932800211）
 
 `d293_` 含一項把上限設為 12、實際遞迴 12 層的測試。
 
