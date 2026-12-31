@@ -69,12 +69,8 @@ impl fmt::Debug for ModelSettings {
 /// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
 /// or an object (`{"name": ..., "endpoint": ..., "api_key": ...}`).
 /// A string maps to `ModelSettings { name, ..Default::default() }`.
-/// The object form keeps the pre-existing required-fields behaviour
-/// (`name` / `endpoint` / `api_key` all required); anything else (e.g. a number)
-/// is a hard error. Implemented as Deserialize on `ModelSettings` itself so that
-/// BOTH paths honour it: the whole-`Settings` derive (tests) and the SA-153
-/// per-section parser (`section!("model", ModelSettings)`), which is the
-/// production path.
+/// The object form requires `name`; `endpoint`/`api_key` are optional and default
+/// to empty (i.e. use the default endpoint / read key from environment).
 impl<'de> Deserialize<'de> for ModelSettings {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -86,7 +82,9 @@ impl<'de> Deserialize<'de> for ModelSettings {
             String(String),
             Object {
                 name: String,
+                #[serde(default)]
                 endpoint: String,
+                #[serde(default)]
                 api_key: String,
             },
         }
