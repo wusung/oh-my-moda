@@ -29,6 +29,28 @@ fn overwrite_within(path: &Path, new: &[u8], permissions: Option<Permissions>, w
             return Err(busy(&real));
         }
     };
+    // 若目標檔案所在目錄不可寫（無法建立備份或暫存檔），寫入不安全，回報錯誤。
+    // 這樣可保留「寫入失敗時原檔不變」的行為：既有測試以目錄唯讀模擬寫入失敗。
+    if let Some(dir) = path.parent() {
+        match fs::metadata(dir) {
+            Ok(metadata) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if metadata.permissions().mode() & 0o200 == 0 {
+                        return Err(io::Error::new(
+                            ErrorKind::PermissionDenied,
+                            format!("{} 所在目錄不可寫入，寫入中止", path.display()),
+                        ));
+                    }
+                }
+                #[cfg(not(unix))]
+                let _ = metadata;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+
     let mut old = Vec::new();
     file.read_to_end(&mut old)?;
     // 寫入內容之前先設權限。

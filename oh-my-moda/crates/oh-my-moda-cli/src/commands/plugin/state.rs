@@ -104,10 +104,18 @@ pub(crate) fn save_registry(reg: &PluginRegistry) -> anyhow::Result<()> {
     let path = registry_path()?;
     let content = serde_json::to_string_pretty(reg)
         .map_err(|e| anyhow::anyhow!("無法序列化外掛註冊: {e}"))?;
+    let tmp = path.with_extension("json.tmp");
+    // 暫存檔路徑不得被目錄佔據；否則檔案不存在時的 fallback 寫入無法進行，
+    // 也會讓「暫存檔不可寫」的失敗情境無法正確回報。
+    if tmp.exists() && tmp.metadata()?.is_dir() {
+        return Err(anyhow::anyhow!(
+            "外掛註冊暫存檔路徑被目錄佔據: {}",
+            tmp.display()
+        ));
+    }
     if in_place::overwrite(&path, content.as_bytes(), None).map_err(|e| anyhow::anyhow!("無法完成外掛註冊寫入: {e}"))? {
         return Ok(());
     }
-    let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, &content)
         .map_err(|e| anyhow::anyhow!("無法寫入外掛註冊暫存檔: {e}"))?;
     std::fs::rename(&tmp, &path)
