@@ -1,204 +1,96 @@
-//! D-154：互動模式開頭不應因設定檔 `defaultMode: auto` 而誤印 auto 權限說明；
-//! `--permission-mode bypassPermissions` 時必須不印。實際權限模式以旗標為準，
-//! 只有提示文字受影響（非安全問題）。
+//! D-154：auto 模式的說明依「套用旗標之後」的權限模式決定，互動模式與 `-p` 相同。
 //!
-//! 說明文字 `ommd: note: auto permission mode` 印到 stderr，以原始 PTY 輸出判定。
-//! 互動模式以 `d214_support::Term`（PTY）執行，HOME 隔離，模型走本機 stub。
-//! `--file` 走同一 `load_cli_settings` → `apply_mode_with_notice` 路徑；`-p` 以行程
-//! 直接呼叫並擷取 stderr。
+//! 說明印到 stderr；互動模式以 PTY 的原始輸出計算次數。每個「不印」的案例都先確認
+//! 輸入列或回覆已經出現。
 #![cfg(target_os = "linux")]
 
 use crate::d214_support::Term;
 use crate::d217_support::Sandbox;
 use serde_json::json;
-use std::env;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::thread;
+use std::net::TcpListener;
+use std::process::Stdio;
 use std::time::Duration;
 
-const NEEDLE: &str = "ommd: note: auto permission mode";
-const SIZE: (u16, u16) = (100, 40);
+const NOTICE: &str = "ommd: note: auto permission mode";
+const BYPASS: &[&str] = &["--permission-mode", "bypassPermissions"];
+const FILE: &[&str] = &["--file", "file_abc:./d154-file.txt"];
 
-/// 本機 stub：GET /v1/models → 404；GET /v1/files/<id>/content → 200（供 --file）；
-/// POST /v1/messages → end_turn 文字回覆。
-fn start_stub() -> u16 {
+/// 檔案下載端點；其他路徑一律 404。
+fn file_server() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    thread::spawn(move || {
-        for stream in listener.incoming().take(64) {
-            let Ok(mut stream) = stream else { break };
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-            let mut buf = Vec::new();
-            let mut tmp = [0u8; 8192];
-            loop {
-                match stream.read(&mut tmp) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        buf.extend_from_slice(&tmp[..n]);
-                        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
-                            break;
-                        }
-                    }
-                }
+            let (mut head, mut byte) = (Vec::new(), [0u8; 1]);
+            while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                head.push(byte[0]);
             }
-            let head = String::from_utf8_lossy(&buf);
-            let request_line = head.lines().next().unwrap_or("");
-            let mut parts = request_line.split_whitespace();
-            let method = parts.next().unwrap_or("");
-            let path = parts.next().unwrap_or("");
-            let (status, ctype, body): (&str, &str, String) = if path == "/v1/models" {
-                ("404 Not Found", "application/json", "{}".to_string())
-            } else if path.starts_with("/files/") && path.ends_with("/content") {
-                ("200 OK", "application/octet-stream", "stub-file-content".to_string())
-            } else if method == "POST" && path == "/v1/messages" {
-                let json = serde_json::json!({
-                    "id": "msg_stub",
-                    "type": "message",
-                    "role": "assistant",
-                    "model": "stub",
-                    "content": [{"type": "text", "text": "pong"}],
-                    "stop_reason": "end_turn",
-                    "usage": {"input_tokens": 1, "output_tokens": 1}
-                });
-                ("200 OK", "application/json", serde_json::to_string(&json).unwrap())
-            } else {
-                ("404 Not Found", "application/json", r#"{"error":"not found"}"#.to_string())
+            let head = String::from_utf8_lossy(&head);
+            let path = head.split(' ').nth(1).unwrap_or("");
+            let (status, body) = match path.ends_with("/files/file_abc/content") {
+                true => ("200 OK", "stub-file-content"),
+                false => ("404 Not Found", "{}"),
             };
-            let resp = format!(
-                "HTTP/1.1 {status}\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = stream.write_all(resp.as_bytes());
+            let len = body.len();
+            let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-length: {len}\r\nconnection: close\r\n\r\n{body}");
         }
     });
     port
 }
 
-/// 以互動模式啟動 ommd，等輸入列出現，回傳開頭說明出現次數。
-fn interactive_notice_count(sb: &Sandbox, extra_args: &[&str]) -> usize {
-    let port = start_stub();
-    let mut term = Term::start(&sb, port, SIZE, extra_args);
-    let raw = String::from_utf8_lossy(&term.raw()).into_owned();
-    raw.matches(NEEDLE).count()
-}
-
-/// 以 `-p` 執行，回傳 stderr 中說明出現次數。
-fn print_notice_count(settings_json: String, extra_args: &[&str]) -> usize {
-    let home = tempfile::Builder::new()
-        .prefix("ommd-d154-print-home-")
-        .tempdir()
-        .unwrap();
-    let proj = tempfile::Builder::new()
-        .prefix("ommd-d154-print-proj-")
-        .tempdir()
-        .unwrap();
-    let proj_path = proj.path().canonicalize().unwrap();
-    std::fs::create_dir_all(home.path().join(".ommd")).unwrap();
-    std::fs::write(home.path().join(".ommd/settings.json"), settings_json).unwrap();
-    let port = start_stub();
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
-    cmd.current_dir(&proj_path)
-        .env("HOME", home.path())
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("OMMD_MODEL", "stub")
-        .env("OMMD_TRUST_WORKSPACE", "1")
-        .arg("-p")
-        .arg("hi")
-        .args(extra_args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    let out = cmd.output().expect("spawn ommd");
-    String::from_utf8_lossy(&out.stderr).matches(NEEDLE).count()
-}
-
-#[test]
-fn d154_interactive_auto_default_prints_once() {
-    // settings defaultMode = auto，無旗標 → 印 1 次
+fn sandbox(default_mode: &str) -> Sandbox {
     let sb = Sandbox::new();
-    sb.settings(json!({"permissions": {"defaultMode": "auto"}}));
-    assert_eq!(interactive_notice_count(&sb, &[]), 1);
+    sb.settings(json!({"permissions": {"defaultMode": default_mode}}));
+    sb
+}
+
+/// 啟動互動模式，等輸入列出現後回傳說明的次數。
+fn interactive(default_mode: &str, args: &[&str]) -> usize {
+    let sb = sandbox(default_mode);
+    let term = Term::start(&sb, file_server(), (100, 40), args);
+    if args.contains(&"--file") {
+        let saved = std::fs::read_to_string(sb.path("proj/d154-file.txt")).unwrap();
+        assert_eq!(saved, "stub-file-content");
+    }
+    String::from_utf8_lossy(&term.raw()).matches(NOTICE).count()
+}
+
+/// 以 `-p` 執行，確認有回覆後回傳說明的次數。
+fn print(default_mode: &str, args: &[&str]) -> usize {
+    let sb = sandbox(default_mode);
+    let (_stub, port) = crate::d217_support::stub::Stub::start(vec![]);
+    let args = [&["-p", "hi"], args].concat();
+    let out = sb.command(port, &args).stdin(Stdio::null()).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(out.status.success(), "{stderr}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("END"), "沒有回覆：{stderr}");
+    stderr.matches(NOTICE).count()
 }
 
 #[test]
-fn d154_interactive_auto_bypass_permissions_prints_zero() {
-    // settings defaultMode = auto，--permission-mode bypassPermissions → 不印
-    let sb = Sandbox::new();
-    sb.settings(json!({"permissions": {"defaultMode": "auto"}}));
-    assert_eq!(
-        interactive_notice_count(&sb, &["--permission-mode", "bypassPermissions"]),
-        0
-    );
+fn d154_interactive_flag_replaces_configured_auto() {
+    assert_eq!(interactive("auto", &[]), 1);
+    assert_eq!(interactive("auto", BYPASS), 0);
 }
 
 #[test]
-fn d154_interactive_bypass_permissions_default_prints_zero() {
-    // settings defaultMode = bypassPermissions，無旗標 → 不印
-    let sb = Sandbox::new();
-    sb.settings(json!({"permissions": {"defaultMode": "bypassPermissions"}}));
-    assert_eq!(interactive_notice_count(&sb, &[]), 0);
+fn d154_interactive_auto_flag_prints_once() {
+    assert_eq!(interactive("default", &["--permission-mode", "auto"]), 1);
+    assert_eq!(interactive("default", BYPASS), 0);
+    assert_eq!(interactive("bypassPermissions", &["--permission-mode", "default"]), 0);
+}
+
+/// `--file` 會先載入一次設定；印的條件與不加 `--file` 相同。
+#[test]
+fn d154_interactive_with_file_follows_the_flag() {
+    assert_eq!(interactive("auto", FILE), 1);
+    assert_eq!(interactive("auto", &[FILE, BYPASS].concat()), 0);
 }
 
 #[test]
-fn d154_interactive_default_default_prints_zero() {
-    // settings 未設 defaultMode（manual），無旗標 → 不印
-    let sb = Sandbox::new();
-    assert_eq!(interactive_notice_count(&sb, &[]), 0);
-}
-
-#[test]
-fn d154_interactive_default_auto_flag_prints_once() {
-    // settings manual，--permission-mode auto → 印 1 次
-    let sb = Sandbox::new();
-    assert_eq!(interactive_notice_count(&sb, &["--permission-mode", "auto"]), 1);
-}
-
-#[test]
-fn d154_interactive_auto_default_with_file_prints_once() {
-    // settings auto，無旗標，--file → 次數不變（1）
-    let sb = Sandbox::new();
-    sb.settings(json!({"permissions": {"defaultMode": "auto"}}));
-    assert_eq!(
-        interactive_notice_count(&sb, &["--file", "file_abc:./d154-file.txt"]),
-        1
-    );
-}
-
-#[test]
-fn d154_interactive_auto_bypass_with_file_prints_zero() {
-    // settings auto，--permission-mode bypassPermissions，--file → 次數不變（0）
-    let sb = Sandbox::new();
-    sb.settings(json!({"permissions": {"defaultMode": "auto"}}));
-    assert_eq!(
-        interactive_notice_count(
-            &sb,
-            &["--permission-mode", "bypassPermissions", "--file", "file_abc:./d154-file.txt"]
-        ),
-        0
-    );
-}
-
-#[test]
-fn d154_print_auto_default_prints_once() {
-    // -p，settings auto，無旗標 → 1 次
-    assert_eq!(
-        print_notice_count(json!({"permissions": {"defaultMode": "auto"}}).to_string(), &[]),
-        1
-    );
-}
-
-#[test]
-fn d154_print_auto_bypass_permissions_prints_zero() {
-    // -p，settings auto，--permission-mode bypassPermissions → 0 次
-    assert_eq!(
-        print_notice_count(
-            json!({"permissions": {"defaultMode": "auto"}}).to_string(),
-            &["--permission-mode", "bypassPermissions"]
-        ),
-        0
-    );
+fn d154_print_flag_replaces_configured_auto() {
+    assert_eq!(print("auto", &[]), 1);
+    assert_eq!(print("auto", BYPASS), 0);
 }
