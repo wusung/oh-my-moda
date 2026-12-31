@@ -1,4 +1,5 @@
 **Task ID:** SA-178
+**暫緩合併：** 只含 Commit 1；等端到端測試 sa178_auto_memory 與 usage 文件（Commit 2）加入並審過後由 lead 解除
 **PR:** #1102 https://github.com/wusung/oh-my-moda/pull/1102
 **分支：** SA-178-swe-20262781
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-178-swe-20262781

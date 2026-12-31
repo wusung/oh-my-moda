@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1102-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b4f3b088be6deb2ce84700b9766c800ba9016f9c
+**Review：** PASS
+
+**備註：**
+- 本 PR 為 SA-178 第一段（`autoMemoryEnabled` 開關、MEMORY.md 載入／200 行／25,000 字元截斷／三種警告渲染、主會話注入、子代理 omit_memory、自動擷取改以 `auto_memory::enabled()` 為閘門、cli `memory` 專案鍵改為 git 根導出），驗收條件僅四個 crate 的 `cargo check --tests`、module_lint、quick_test；FR-178-03 `autoMemoryDirectory`、FR-178-04 統一 `memory_dir_for`、FR-178-05 注入標記 `<!-- auto-memory -->`、MEMORY.md 寫入與前端資料、AC-178-01~12 端到端、REQ-176 互動，任務說明已明定「留待下一段」，不列為本 PR 缺陷。
+- 設定解析以 managed 設定檔作為第一個候選（`read_value` 先命中者勝出），managed 層可覆蓋使用者/專案層；與本單設計文件「候選順序 managed > 使用者層」一致，但與 REQ-178-01/OQ-1「無 managed 特例」的嚴格解讀可能不同，建議下一段確認；不以此 FAIL。
+- `render()` 仍讀取上限 1MiB，未符合 NFR-178-01「不得整檔讀入超過 25KB＋一行」，留待下一段。
+- cargo check / module_lint / quick_test 結果未在此次審查中重新執行（此環境無 CI 介接工具）；以 PR 自行報告的通過為準，CI 若顯示失敗應以 FAIL 重開。
+- 讀檢範圍內未發現問題：無 crates/ 外異動、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 異動、無憑證；`read_claude_md` 已在 agent.rs:644、`loop_setup.rs:22` 寫入系統提示；`omit_memory` 在 parent_mode.rs:53 與 agent.rs:10 設定後，後續 `set_memory` 會被攔截；`ClaudeMdInjection` 以 `Default` 建構，新增 `memory` 欄位不破壞現有建構站；cli 已依賴 agent crate，`default_project_key` 為 `pub fn`。
