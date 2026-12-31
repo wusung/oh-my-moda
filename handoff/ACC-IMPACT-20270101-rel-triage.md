@@ -102,3 +102,7 @@
 | 序 | ID | 安全／優先度 | 為何要驗 | 腳本 | 注意 |
 |---|---|---|---|---|---|
 | 排在 SA-063 之後 | D-275（In Progress，PR #1116 合入 main） | 安全（worktree 寫入隔離：Bash 與 git）／Medium | 新部署 | **沒有** `tests/acceptance/D-275.sh`，也沒有 `docs/acceptance/D-275.md`，需 qa 撰寫 | 整合測試 `tests/it/d275_worktree_bash_isolation.rs` 只能當參考，不取代對部署版的實測 |
+
+### Lead（2027-01-01）：SA-063 第 5 段不在本機執行
+
+不放行在本機執行 `ommd plugin uninstall`，假 HOME 也一樣；這項限制是為了避免資料遺失。qa 照順序驗收 SA-063 的其他各段，第 5 段改以 GitHub 上含 PR #1117 的 main 測試結果為證：列出 `sa063_` 各項名稱、結果與 run 連結，並註明是自動測試，不是部署版實測。是否足以判定由 pm 決定。

@@ -92,3 +92,10 @@
 
 - lead：深度 8、總數 32 採用。政策案例若 083a 階段寫不出來，延到 `check_source` 有拒絕邏輯的那一張，不寫假的案例。
 - PM：格式錯誤時整欄忽略（FR-135-04、AC-135-05 已改）；`list --json` 另登 SA-446，AC-135-06 改為 `list` 可查；`prune` 實際移除相依，FR-331-20 已註明由 REQ-135 取代。
+
+### PM 定案（2027-01-01，REQ-135 末節實測）：取代本單的預設
+
+- `update`／`enable` 會**帶入新宣告的相依**，取代「只提示」；跨 marketplace 限制照舊。曾解除的相依不帶回，列為 `left out`。
+- `list` 不標示自動帶入（撤 FR-135-06），只在紀錄寫 `auto: true`。
+- `prune`：非 TTY 須 `-y`，TTY 問 `[y/N]`，一併刪除資料目錄；停用中的相依仍算需要。
+- `validate`、`defaultEnabled: false`、`--plugin-dir`、同名異來源：照 REQ-135 末節。

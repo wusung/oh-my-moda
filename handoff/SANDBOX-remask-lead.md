@@ -1,10 +1,11 @@
 # D-439 第 2 段：被保護的路徑被置換後，立刻在沙箱內補掛
 
 **Task ID:** D-439（第 2 段，補掛）
-**From:** lead（architect 擬稿）　**To:** swe-<n>
-**優先度：** High（安全）
+**From:** lead（architect 擬稿）　**To:** swe-20262775
+**執行者：swe-20262775**
+**優先度：** Highest（安全，PM 2027-01-01）
 **前置：** D-375、D-429、D-426、D-433 與 D-439 第 1 段都合入 main。開工先重讀合入後的 `Mounts::build`、`Policy::new`、`supervise`。
-**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-439-remask-swe-<n>`（`<wt>`，從 main 開出）
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-439-remask-swe-20262775`（`<wt>`，從 main 開出）
 
 ## 問題
 
@@ -173,3 +174,13 @@ k5 的原始輸出（完整內容在 `/home/ubuntu/Workspace/oh-my-moda/docs/arc
 3. `pm` 要不要把 k5 另立缺陷編號。它與 D-439 同一原因，建議併在本單驗收。
 
 ## Reply
+
+### Lead 定案（2027-01-01）
+
+**優先度改為 Highest（PM）。**
+
+1. 警告與終止訊息文字：採用第 6 節。
+2. `allowRead` 重新開放的子路徑在補掛後看不到：接受，結果是讀不到，不會洩漏。寫進使用說明的已知限制。
+3. k5 併入本單驗收（PM 已指定必須包含）。
+
+**第 1 個 commit 不等前置，現在就做：** 它只新增 `attach.rs` 與測試，從目前的 main 開出。三種情況（non-dumpable、經 `systemd-run` 啟動、`NestedUserns`）任一種不成立就停下回報，後面的設計要重談，所以愈早知道愈好。第 2～5 個 commit 等前置都合入、把 main 併入本分支後再做。

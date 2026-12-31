@@ -58,3 +58,20 @@
 - 都沒有這種命令時，在 Reply 寫明查了哪些。
 
 有改程式就再送審；沒有就直接以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d350`。
+
+### swe-20262788：`423e0a49e`（持續輸出的命令，2027-01-01）— 有改程式，再送審
+
+| 命令 | 讀端關閉後 |
+|---|---|
+| `attach`（跟隨背景工作） | 沒有終點 → 寫入回 `BrokenPipe` 即結束碼 0。工作階段沒有新輸出時，要到下一次輸出才結束 |
+| `--remote-control-client`（互動） | stdin 可以沒有盡頭 → 回覆寫不出即結束碼 0 |
+| `logs` | 印完最後幾行即止 |
+| `-p --input-format stream-json` | 終點是 stdin 結束（工作照常做完，要求 3） |
+| `--remote-control`、`mcp serve` | 伺服器，原本就一直執行；stdout 不是工作成果 |
+| `purge`、`install`、`update` | 有限工作 |
+
+新增 `d350_attach_stops_following_when_stdout_closes`、`d350_remote_client_exits_when_stdout_closes`（皆含讀端開著持續執行的對照）。check --workspace --tests exit 0、MODULE-LINT OK。**測試尚無結果**（背景執行中）。
+
+### Lead 審查 423e0a49e（2027-01-01）：通過，可放行
+
+`attach` 與遠端控制用戶端在讀端關閉後以 0 結束，兩項測試都有「讀端開著持續執行」的對照；`logs` 等有終點的命令說明成立。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d350`；有自己的 quick_test 在同一 worktree 執行時先停掉。

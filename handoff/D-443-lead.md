@@ -3,7 +3,7 @@
 **執行者：swe-20262788**
 **優先度：** High（PM 2027-01-01）
 **前置：無。** 分兩個 commit，見末節定案；第 1 個不等 SA-441
-**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-443-swe-20262788`（`<wt>`，分支 `D-443-swe-20262788`，從含 SA-441 的 main 建）
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-443-swe-20262788`（`<wt>`，分支 `D-443-swe-20262788`，已從 main 建好；現在只做末節的 PR 1）
 
 # 權限詢問游標在 `No` 時按 `Shift+Tab`
 
