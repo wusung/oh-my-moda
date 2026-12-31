@@ -1,0 +1,51 @@
+{
+ "model": "qwen3.5-9b",
+ "requests": 5,
+ "rows": [
+  {
+   "case": "messages_user_red",
+   "path": "/v1/messages",
+   "status": 500,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.InternalServerError: InternalServerError: Hosted_vllmException - {\\\"error\\\":{\\\"code\\\":500,\\\"message\\\":\\\"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj\\\",\\\"type\\\":\\\"server_error\\\"}}\\n\\nLiteLLM: model group 'qwen3.5-9b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_user_blue",
+   "path": "/v1/messages",
+   "status": 500,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.InternalServerError: InternalServerError: Hosted_vllmException - {\\\"error\\\":{\\\"code\\\":500,\\\"message\\\":\\\"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj\\\",\\\"type\\\":\\\"server_error\\\"}}\\n\\nLiteLLM: model group 'qwen3.5-9b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_tool_result_blue",
+   "path": "/v1/messages",
+   "status": 500,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.InternalServerError: InternalServerError: Hosted_vllmException - {\\\"error\\\":{\\\"code\\\":500,\\\"message\\\":\\\"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj\\\",\\\"type\\\":\\\"server_error\\\"}}\\n\\nLiteLLM: model group 'qwen3.5-9b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "chat_user_red",
+   "path": "/v1/chat/completions",
+   "status": 500,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"error\":{\"message\":\"litellm.InternalServerError: InternalServerError: Hosted_vllmException - {\\\"error\\\":{\\\"code\\\":500,\\\"message\\\":\\\"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj\\\",\\\"type\\\":\\\"server_error\\\"}}\\n\\nLiteLLM: model group 'qwen3.5-9b' failed with the error above. No fallback was attempted.\",\"type\":\"internal_server_error\",\"param\":null,\"code\":\"500\"}}"
+  },
+  {
+   "case": "messages_no_image",
+   "path": "/v1/messages",
+   "status": 200,
+   "expected": null,
+   "answer": "",
+   "correct": false,
+   "error": null
+  }
+ ]
+}

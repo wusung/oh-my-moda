@@ -1,0 +1,36 @@
+## 預設 --worktree｜rc=0 stderr=''
+   HEAD= c1 branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'tracked.txt']
+## baseRef=head｜rc=0 stderr=''
+   HEAD= c2-local branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'tracked.txt']
+## baseRef=fresh｜rc=0 stderr=''
+   HEAD= c1 branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'tracked.txt']
+## 未信任 -p｜rc=0 stderr=''
+   HEAD= c1 branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'tracked.txt']
+## --restricted｜rc=0 stderr=''
+   HEAD= c1 branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'tracked.txt']
+## 大量 300MB＋3000 檔｜rc=0 stderr=''
+   HEAD= c1 branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'data/big.bin', 'data/n0', 'tracked.txt']
+   data 檔數 3002 big 314572800
+## 同名再開（worktree 有未提交檔）｜rc=0 stderr=''
+   HEAD= c1 branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'keep.txt', 'tracked.txt']
+   keep.txt True .env CHANGED
+## 目錄已刪、分支與登記仍在｜rc=0 stderr=''
+   HEAD= c1 branch= worktree-w1
+   內容 ['.claude/settings.local.json', '.claude/sub/y', '.claude/x.local', '.env', '.gitignore', '.mcp.json', '.worktreeinclude', 'data/a.txt', 'tracked.txt']
+## linked worktree 內 EnterWorktree n1｜rc 0 ['Created worktree at “/tmp/c/linked/w/.claude/worktrees/n1” on branch “worktree-n1”. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.']
+/tmp/c/linked/w                      7f6d814 [main]
+/tmp/c/linked/lw                     7f6d814 [feat]
+/tmp/c/linked/w/.claude/worktrees/n1 9f3be54 [worktree-n1] locked
+   位置 /tmp/c/linked/w/.claude/worktrees/n1 HEAD= c1 .env= E
+## linked worktree 內 --worktree n2｜rc 0 
+/tmp/c/linked/w                      7f6d814 [main]
+/tmp/c/linked/lw                     7f6d814 [feat]
+/tmp/c/linked/w/.claude/worktrees/n1 9f3be54 [worktree-n1] locked
+/tmp/c/linked/w/.claude/worktrees/n2 9f3be54 [worktree-n2] locked
