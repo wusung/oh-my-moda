@@ -42,6 +42,8 @@ pub struct UltraReport {
     pub reviewers: Vec<Reviewer>,
     pub findings: Vec<ReviewFinding>,
     pub failed: Vec<FailedAgent>,
+    /// 全部模型呼叫的累計 token 數（input＋output；端點未回報時為 0）。
+    pub tokens: u64,
 }
 
 /// ultrareview 錯誤；都應非零結束。
@@ -144,12 +146,14 @@ pub async fn run(
         reviewers: plan.reviewers.clone(),
         findings: Vec::new(),
         failed: Vec::new(),
+        tokens: 0,
     };
     if diff.diff.trim().is_empty() {
         return Ok(report);
     }
     let work = async {
-        let (outcomes, _tokens) = engine::run_reviewers(&model, &plan, &diff.diff, rules, None).await;
+        let (outcomes, tokens) = engine::run_reviewers(&model, &plan, &diff.diff, rules, None).await;
+        report.tokens += tokens;
         let mut all = Vec::new();
         let mut ok = 0;
         for (reviewer, result) in outcomes {
@@ -168,7 +172,9 @@ pub async fn run(
         if findings.is_empty() {
             return Ok(findings);
         }
-        Ok(engine::verify_findings(&model, &diff.diff, findings, None).await.0)
+        let (kept, tokens) = engine::verify_findings(&model, &diff.diff, findings, None).await;
+        report.tokens += tokens;
+        Ok(kept)
     };
     let findings = tokio::time::timeout(timeout, work).await.map_err(|_| UltraError::Timeout(timeout))??;
     report.findings = format::select(findings, true, true, None).findings;

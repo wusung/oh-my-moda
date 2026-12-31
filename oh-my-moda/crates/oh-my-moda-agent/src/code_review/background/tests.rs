@@ -91,4 +91,13 @@ async fn running_review_is_visible_until_it_finishes() {
     assert_eq!(reviews.running_count(), 1);
     assert_eq!(reviews.running_command().as_deref(), Some("code-review"));
     assert!(reviews.running_elapsed().is_some());
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !reviews.has_ready() {
+        assert!(Instant::now() < deadline, "審查沒有結束");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(reviews.running_count(), 0);
+    assert!(reviews.running_command().is_none());
+    assert!(reviews.running_elapsed().is_none());
 }

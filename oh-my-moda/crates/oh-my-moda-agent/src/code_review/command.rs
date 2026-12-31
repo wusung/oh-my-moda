@@ -84,7 +84,7 @@ async fn run_ultra(ctx: &Context<'_>, args: &ReviewArgs) -> anyhow::Result<(Stri
     let report = ultra::run(ctx.model.clone(), &ctx.env, args.target.as_deref(), rules.as_deref(), timeout)
         .await
     .map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok((ultra::render_text(&report), 0))
+    Ok((ultra::render_text(&report), report.tokens))
 }
 
 /// `--comment`／`--fix` 後續動作；結果附加在輸出尾端。
