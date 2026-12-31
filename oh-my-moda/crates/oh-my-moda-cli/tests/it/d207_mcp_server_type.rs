@@ -283,12 +283,12 @@ fn n5_list_get_and_health_match_what_starts() {
 fn unknown_type_neither_starts_nor_connects() {
     let remote = Remote::start();
     let sb = sandbox();
-    sb.user(json!({"odd": both("odd", Some("ws"), &remote)}));
+    sb.user(json!({"odd": both("odd", Some("carrier"), &remote)}));
     let (run, _) = sb.print(&[], &[]);
-    assert!(run.stderr.contains("'odd'") && run.stderr.contains("unsupported type 'ws'"), "{}", run.stderr);
+    assert!(run.stderr.contains("'odd'") && run.stderr.contains("unsupported type 'carrier'"), "{}", run.stderr);
     let run = sb.list();
-    assert_eq!(listed_type(&run, "odd"), "ws");
-    assert!(run.stdout.contains("不支援的傳輸方式 'ws'"), "{}", run.stdout);
+    assert_eq!(listed_type(&run, "odd"), "carrier");
+    assert!(run.stdout.contains("不支援的傳輸方式 'carrier'"), "{}", run.stdout);
     assert!(!sb.run(&["mcp", "login", "--no-browser", "odd"]).ok);
     assert!(!sb.started("odd") && remote.take().is_empty());
 }

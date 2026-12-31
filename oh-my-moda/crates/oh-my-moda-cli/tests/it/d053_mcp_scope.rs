@@ -312,26 +312,15 @@ fn h_add_json_websocket_rejected() {
     assert!(!e.project.join(".mcp.json").exists());
 }
 
-/// (i) `mcp add-json` 型別 `ws` 暫時拒絕，stderr 註明 D-087，exit≠0。
+/// (i) `mcp add-json` 接受型別 `ws`，寫入 type=ws（D-087）。
 #[test]
-fn i_add_json_ws_rejected() {
+fn i_add_json_accepts_ws() {
     let e = env();
-    ommd(
-        &e,
-        &[
-            "mcp",
-            "add-json",
-            "--scope",
-            "project",
-            "w4",
-            r#"{"type":"ws","url":"ws://127.0.0.1:9/x"}"#,
-        ],
-    )
-    .assert()
-    .failure()
-    .stderr(predicate::str::contains("尚未支援 WebSocket（ws）傳輸（D-087）"))
-    .stderr(predicate::str::contains("w4"));
-    assert!(!e.project.join(".mcp.json").exists());
+    let entry = r#"{"type":"ws","url":"ws://127.0.0.1:9/x"}"#;
+    ommd(&e, &["mcp", "add-json", "--scope", "project", "w4", entry]).assert().success();
+    let file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(e.project.join(".mcp.json")).unwrap()).unwrap();
+    assert_eq!(file["mcpServers"]["w4"]["type"], "ws", "{file}");
+    assert_eq!(file["mcpServers"]["w4"]["url"], "ws://127.0.0.1:9/x", "{file}");
 }
 
 /// (j) `mcp add-json` 接受 `streamable-http` 作為 http 別名，寫入 type=http，不寫 transport。

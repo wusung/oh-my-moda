@@ -96,7 +96,7 @@ impl McpClient {
     }
 
     /// 啟動推送串流背景工作（HTTP 連線成功後由 pool.client 呼叫）。
-    /// stdio 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
+    /// stdio 與 WebSocket 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
     /// `delays` 是會話中斷線後各次重連前的等待（FR-319-23）。
     pub(crate) fn start_background(&self, delays: ReconnectDelays) {
         if let Transport::Http(conn) = &self.conn {
@@ -176,7 +176,7 @@ impl McpClient {
     pub(crate) fn stdio_connection(&self) -> Option<Arc<StdioConnection>> {
         match &self.conn {
             Transport::Stdio(conn) => Some(conn.clone()),
-            Transport::Http(_) => None,
+            Transport::Http(_) | Transport::Ws(_) => None,
         }
     }
 
@@ -184,7 +184,7 @@ impl McpClient {
     pub(crate) fn http_connection(&self) -> Option<Arc<HttpConnection>> {
         match &self.conn {
             Transport::Http(conn) => Some(conn.clone()),
-            Transport::Stdio(_) => None,
+            Transport::Stdio(_) | Transport::Ws(_) => None,
         }
     }
 

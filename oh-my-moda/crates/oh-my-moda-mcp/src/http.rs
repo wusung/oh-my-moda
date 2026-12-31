@@ -3,9 +3,9 @@
 
 mod cancel;
 mod era;
-mod error;
+pub(crate) mod error;
 pub(crate) mod event_stream;
-mod headers;
+pub(crate) mod headers;
 mod idle;
 mod mirror;
 mod param_headers;

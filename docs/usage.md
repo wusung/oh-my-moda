@@ -1151,7 +1151,8 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 | `http`（別名 `streamable-http`）、`sse` | 遠端 | `url`、`headers` |
 | 沒有寫或空字串，有 `command` | stdio | `command`、`args`、`env` |
 | 沒有寫或空字串，沒有 `command` | 遠端（`http`） | `url`、`headers` |
-| 其他值，例如 `ws` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
+| `ws`（v0.12.0 起，尚未出版） | WebSocket | `url`、`headers` |
+| 其他值，例如 `websocket` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
 
 - 同時寫了 `command` 與 `url` 時，只使用該類型的欄位：遠端伺服器不會啟動 `command`，stdio 伺服器不會連線到 `url`。設定檔中沒有使用的欄位會保留。
 - 會話、`ommd mcp list`、`get`、`login`、健康檢查、`add-json`、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同。
@@ -1379,6 +1380,19 @@ MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo
 ```
 
 （對應 D-036 / REQ-005）
+
+#### WebSocket MCP 伺服器（v0.12.0 起，尚未出版；D-087）
+
+`type` 為 `ws` 的伺服器以 WebSocket 連線，網址用 `ws://` 或 `wss://`：
+
+```bash
+ommd mcp add-json events '{"type":"ws","url":"wss://mcp.example.com/socket","headers":{"Authorization":"Bearer ${EVENTS_TOKEN}"}}'
+```
+
+- 也可以寫在 `.mcp.json` 或 `--mcp-config` 檔案。`ommd mcp add --transport` 不接受 `ws`，與 Claude Code 相同。
+- 設定的 `headers` 只在建立連線時送出。代理、`NO_PROXY`、憑證與重新導向的規則與 HTTP 伺服器相同。
+- 連線、升級與 `initialize` 合計受 `MCP_TIMEOUT` 限制；單次工具呼叫受伺服器的 `timeout` 或 `MCP_TOOL_TIMEOUT` 限制。`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` 不適用。
+- 斷線後不會自動重連。進行中的呼叫立即失敗，並提醒工具可能已經執行；之後的呼叫回報連線已關閉，要重新啟動 ommd 才會再連線。
 
 ### subagent 沿用主對話模型並正常執行工具（D-037）
 
@@ -3777,6 +3791,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - 整個 stdout 必須是一個 JSON 物件，前後只能有空白；欄位型別錯誤時整份輸出無效，並在 stderr 警告。結束碼不是 0 或 2 時，合法的 JSON 照樣採用。
 - **`block` 前後夾雜其他文字時不再採用**，每個 hook 每個會話警告一次。hook 有其他輸出時，請改寫到 stderr，或改用 exit 2。
 - hook 的輸入有 `stop_hook_active`（本回合已因 Stop hook 繼續過）與 `last_assistant_message`（模型剛才的回答）。每次都要求繼續的 hook，請在 `stop_hook_active` 為 `true` 時放行。
+- hook 的輸入也有 `transcript_path`（會話檔的絕對路徑），`PreToolUse` 相同；不保存會話時省略。執行 Stop hook 時，模型剛才的回答還沒寫入這個檔案，請用 `last_assistant_message`。會話檔的格式與 Claude Code 不同。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
@@ -4742,7 +4757,7 @@ ommd mcp remove my-db    # 未指定 scope 時依 local、project、user 順序�
 - 設定欄位寫入時一律用 `type`（例：`"type": "http"`）；舊的 `"transport": "http"` 仍可讀取。
 - 升級注意：之前以 local scope 加在 `./.mcp.json` 的伺服器，升級後會顯示為 project scope，設定不會遺失。
 - `ommd mcp reset-project-choices` 只處理 project scope（`./.mcp.json`），不影響 local 伺服器。
-- 不支援 WebSocket：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。
+- `mcp add` 不接受 WebSocket，與 Claude Code 相同：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。WebSocket 伺服器請用 `mcp add-json` 加入（見「WebSocket MCP 伺服器」）。
 
 `ommd mcp login <server>`：
 
