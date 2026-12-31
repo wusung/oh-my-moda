@@ -37,7 +37,7 @@ pub(super) async fn expand(
         TurnOutcome::Completed(Ok(text)) => return Ok(Some(text)),
         TurnOutcome::Completed(Err(message)) => eprintln!("{}", for_stderr(&message)),
         TurnOutcome::Interrupted(source) => {
-            println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
+            dialogue::show_interrupted(&turn_interrupt::describe(&source));
         }
     }
     Err(Stopped)

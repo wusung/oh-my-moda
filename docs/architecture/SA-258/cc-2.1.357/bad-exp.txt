@@ -1,0 +1,21 @@
+$ claude auth login（PTY）
+IDP GET /.well-known/openid-configuration
+AUTHORIZE https://localhost:PORT/authorize {"response_type": "code", "client_id": "cid-1", "redirect_uri": "http://127.0.0.1:PORT/gateway-sign-in/callback", "state": "<43 \u5b57>", "code_challenge": "<43 \u5b57>", "code_challenge_method": "S256", "scope": "openid profile email offline_access"}
+CALLBACK 200 'Return to Claude Code  Close this tab. Claude Code finishes the sign-in.   setTimeout(function(){try{window.close()}catch(e){}},1500)'
+IDP POST /token auth=None {"grant_type": "authorization_code", "code": "c1", "redirect_uri": "http://127.0.0.1:PORT/gateway-sign-in/callback", "client_id": "cid-1", "code_verifier": "<43 \u5b57>"}
+exit=1
+輸出：Reading your organization's settings…
+Your organization's gateway uses your organization's identity provider to sign you in.
+Sign-in page: localhost:PORT
+Gateway: localhost:PORT
+enter to open the sign-in page in your browser · ctrl+c to cancel
+ 
+Waiting for you to sign in with your browser. If your browser did not open, go to: https://localhost:PORT/authorize?response_type=code&client_id=cid-1&redirect_uri=http%3A%2F%2F127.0.0.1%3A38195%2Fgateway-sign-in%2Fcallback&state=<隨機>&code_challenge=<隨機>&code_challenge_method=S256&scope=openid+profile+email+offline_access
+The page after sign-in loads only if your browser can reach port 38195 on this computer. To load it over SSH, first run this where your browser is: ssh -N -L 38195:127.0.0.1:PORT <this computer>
+If the sign-in page says the redirect address isn't registered, ask your administrator to add the address ending in /gateway-sign-in/callback at your organization's identity provider.
+Don't paste anything here. If your browser can't reach this computer, press Ctrl+C, start Claude Code, and run /login. Sign in again there, then paste the address of the page that won't load.
+By this computer's clock, the token from your organization's identity provider has expired or is about to expire. Check the date and time on this computer. Then sign in again.
+$ claude -p hi
+exit=1
+stdout: API Error: You are not signed in to your organization's gateway. Run /login in Claude Code, or run claude auth login --organization-gateway in a terminal.
+stderr: 

@@ -39,7 +39,7 @@ impl Endpoint {
     }
 
     /// 只含主機名稱，已跳脫控制字元；不含使用者資訊、路徑與查詢字串。
-    fn display_host(&self) -> String {
+    pub fn display_host(&self) -> String {
         let url = url::Url::parse(&self.url).ok();
         printable(url.as_ref().and_then(|u| u.host_str()).unwrap_or("(invalid URL)"))
     }

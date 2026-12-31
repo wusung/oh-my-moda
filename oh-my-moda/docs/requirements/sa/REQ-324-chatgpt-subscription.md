@@ -17,15 +17,15 @@
 # 功能需求
 
 ## 一、供應商
-- **FR-324-01 id：** 內建供應商 `chatgpt`，模型寫成 `chatgpt/<slug>`。它與使用者自訂的 `openai`（API key）是兩個供應商，憑證與計費不互通，也不自動互換。
+- **FR-324-01 id：** 內建供應商 `chatgpt`，模型寫成 `chatgpt/<slug>`。它與使用者自訂的 `openai`（API key）是兩個供應商，憑證與計費不互通，也不自動互換。自訂供應商的判斷（`has_custom_provider`）與自訂供應商 id 清單不含 `chatgpt`：只寫 `providers.chatgpt` 不改變 `moda` 模型名稱的解讀。
 - **FR-324-02 端點固定：** 只連下列主機，任何設定或環境變數都不能更改。測試以程式內注入的方式替換，正式執行檔不提供開關。
   - 登入與更新：`https://auth.openai.com`。
   - 模型：`https://api.openai.com/v1/models`、`https://api.openai.com/v1/responses`。不得使用 ChatGPT 的 `backend-api`。
-- **FR-324-03 可用的設定：** `providers.chatgpt` 只接受 `models.<slug>` 的 `limit.context`、`capabilities`，層級限制同 FR-323-03。其他鍵忽略並警告。不接受 API key。
+- **FR-324-03 可用的設定：** `providers.chatgpt` 只接受 `models.<slug>` 的 `limit.context`、`capabilities`，層級限制同 FR-323-03。其他鍵忽略並警告。不接受 API key。context 上限只用 `providers.chatgpt.models.<slug>.limit.context`；沒有設定就視為未知，不向 `/v1/models` 查。專案設定不得選用 `chatgpt`：repo 內設定的 `model`、`fallbackModel`、子代理 `model` 若會從其他供應商改到 `chatgpt/…`，忽略並警告（FR-323-09），沒有任何自訂供應商時也一樣。
 - **FR-324-04 client ID：** 首次登入以 `dynamic_agent_client` 註冊，使用 OpenAI 發給的 client ID。不得使用 Codex 或其他產品的 client ID，也不讀取其他產品的憑證檔（例如 `~/.codex/auth.json`）。
 
 ## 二、登入
-- **FR-324-05 入口：** `ommd auth login --provider chatgpt` 與互動 `/login`。選項文字為「Continue with ChatGPT」。
+- **FR-324-05 入口：** `ommd auth login --provider chatgpt` 與互動 `/login`。選項文字為「Continue with ChatGPT」。會話內登入取消、逾時或失敗只印訊息，會話繼續，帳號不變。
 - **FR-324-06 主機識別：** 首次登入前產生 UUIDv4，以 `urn:uuid:…` 保存（0600），之後固定使用。不得由主機名稱、machine-id、帳號或電子郵件推算。
 - **FR-324-07 授權請求：** 以系統瀏覽器開啟 `/api/accounts/authorize`，參數依官方 `/sign-in`：
   - PKCE S256；每次重新產生 `state`、`nonce`、verifier。
@@ -43,14 +43,14 @@
 - **FR-324-12 首次說明：** 登入成功後顯示一次：符合條件的請求會使用 ChatGPT 訂閱額度，對話內容會送到 OpenAI，用量在 https://chatgpt.com/settings/usage 管理。
 
 ## 三、憑證
-- **FR-324-13 保存：** 存於 REQ-221 的憑證庫。每組 client ID 與身分各一筆，包含 token、scope、到期時間。同一個電子郵件可能有多筆，不得合併或覆蓋。
+- **FR-324-13 保存：** 帳號存於 `~/.ommd/.chatgpt.json`，與 `.credentials.json` 分開（舊版 ommd 改寫後者會丟掉不認得的欄位，並可能蓋掉剛更新的 refresh token）。每組 client ID 與身分各一筆，包含 token、scope、到期時間。同一個電子郵件可能有多筆，不得合併或覆蓋。
 - **FR-324-14 多帳號：** 已有帳號時，`auth login --provider chatgpt` 可選擇既有帳號或新增帳號。同時只有一個使用中的帳號，新帳號驗證完成後才切換。`auth status` 列出全部並標示使用中者。
 - **FR-324-15 更新 token：**
-  - access token 有效 1 小時，refresh token 30 天且每次更新都會換新。到期前更新，不早於 `earliest_refresh_at`。
+  - access token 有效 1 小時，refresh token 30 天且每次更新都會換新。到期前更新。`earliest_refresh_at` 未到時不更新，沿用現有 access token；端點以 401 拒絕該 token 時也不更新，顯示原錯誤並提示重新登入。
   - 多個 ommd 程序同時執行時，以檔案鎖確保只有一個更新；取得鎖後先重讀憑證，已更新就直接使用。
   - 新的 access token、refresh token、到期時間與 scope 一次寫入，不得只寫一部分。
   - `invalid_grant`、`refresh_token_expired`、`refresh_token_reused` 等官方列為無法使用的錯誤：清除 token、保留 client ID，提示重新登入。網路錯誤與 5xx 保留憑證。
-- **FR-324-16 登出：** 先向官方 `revocation_endpoint` 撤銷，再清除本機 token。撤銷重試後仍失敗時照樣清除，並說明「遠端撤銷未確認，可在 ChatGPT 設定中斷開」。保留 client ID 對應與主機識別，供下次登入。
+- **FR-324-16 登出：** 先向官方 `revocation_endpoint` 撤銷，再清除本機 token。撤銷重試後仍失敗時照樣清除，並說明「遠端撤銷未確認，可在 ChatGPT 設定中斷開」。保留 client ID 對應與主機識別，供下次登入。`ommd auth logout --provider chatgpt` 與 `/logout chatgpt` 登出全部 ChatGPT 帳號；不帶 provider 的登出也包含。
 - **FR-324-17 不外洩：** NFR-221-01 適用於全部 token、授權碼與含 `id_token_hint` 的網址。token 不放入環境變數，不傳給子程序。
 
 ## 四、模型與請求
@@ -111,6 +111,10 @@
 | 17 | 11 | 沒有瀏覽器時登入 → 先列 `ssh -L`（含實際 port），再列貼上，並有「不是 OpenAI 記載的做法」的說明。貼上正確網址 → 登入成功；貼上 `state` 錯誤的網址 → 拒絕，憑證不變 |
 | 16 | 全部 | **真實帳號（PM 上報使用者後執行）：** 登入 → 列出模型 → 執行一次 Read 與 Bash → 等 token 到期後再送一次 → 登出後送出失敗。另以貼上回呼網址登入一次；OpenAI 不接受就移除 FR-324-11 的備用做法 |
 
+# 現況（2026-12-31）
+- main（`30f701c36`）只把 `chatgpt` 列為保留 id；本 REQ 的功能尚未合入。
+- 以上行為在未合入分支 `SA-366-swe-20262787`（`009b09627`）核對，未跑測試，未以真實帳號驗證。
+
 # 裁決紀錄（PM 2026-12-24）
 | OQ | 項目 | 說明與裁決 |
 |---|---|---|
@@ -122,6 +126,7 @@
 API key（REQ-323）、Codex app-server、WebSocket 傳輸、網頁搜尋等供應商代管工具、憑證搬移命令、付費或遠端代管的情境。
 
 # 變更紀錄
+- 2026-12-31：回填 SA-366 裁決（依分支 `009b09627` 核對）：FR-324-01／03／05／13／15／16 補帳號檔位置、`has_custom_provider`、`earliest_refresh_at`、context 上限、專案設定限制、會話內失敗、登出全部帳號；新增「現況」節。
 - 2026-12-24：FR-324-03 的鍵名隨 REQ-323 改為 `capabilities`。
 - 2026-12-24：PM 採用；FR-324-11 改為 `ssh -L` 為主、貼上為備用，新增 AC-17。
 - 2026-12-24：初版（SA-366）。

@@ -1,0 +1,30 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- '\x1b[200~abcdefgh\nab\nabcdefgh\x1b[201~'  cursor=(2,10) hidden=True
+❯ abcdefgh
+  ab
+  abcdefgh   <反白欄 [10]>
+--- '\x1b[D'  cursor=(2,9) hidden=True
+❯ abcdefgh
+  ab
+  abcdefgh   <反白欄 [9]>
+--- '\x1b[D'  cursor=(2,8) hidden=True
+❯ abcdefgh
+  ab
+  abcdefgh   <反白欄 [8]>
+--- '\x1b[A'  cursor=(1,4) hidden=True
+❯ abcdefgh
+  ab   <反白欄 [4]>
+  abcdefgh
+--- '\x1b[A'  cursor=(0,8) hidden=True
+❯ abcdefgh   <反白欄 [8]>
+  ab
+  abcdefgh
+--- '\x1b[B'  cursor=(1,4) hidden=True
+❯ abcdefgh
+  ab   <反白欄 [4]>
+  abcdefgh
+--- '\x1b[B'  cursor=(2,8) hidden=True
+❯ abcdefgh
+  ab
+  abcdefgh   <反白欄 [8]>

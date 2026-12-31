@@ -1,6 +1,7 @@
 pub mod accepted_programs;
 pub mod add_dir;
 pub mod always_thinking;
+pub mod auto_memory;
 pub mod auto_mode;
 pub mod autocompact_window;
 pub mod bash_script;

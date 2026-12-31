@@ -652,6 +652,7 @@ impl SkillManager {
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
         help.push_str("  /statusline <描述> - 設定狀態列腳本並寫入 statusLine（REQ-076）\n");
         help.push_str("  /stats - 顯示 session 用量統計（與 /usage 相同，REQ-081）\n");
+        help.push_str("  /status - 顯示版本、模型、帳號與連線狀態\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
         help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
         help.push_str("  /usage - 顯示 session 用量與預估花費（REQ-081）\n");

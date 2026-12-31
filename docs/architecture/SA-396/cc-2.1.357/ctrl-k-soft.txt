@@ -1,0 +1,17 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'  cursor=(2,12) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz
+  0123456789ABCDEFGHIJKLMNOP
+  QRSTUVWXYZ   <反白欄 [12]>
+--- '\x01'  cursor=(0,2) hidden=True
+❯ abcdefghijklmnopqrstuvwxyz   <反白欄 [2]>
+  0123456789ABCDEFGHIJKLMNOP
+  QRSTUVWXYZ
+--- '\x0b'  cursor=(0,2) hidden=True
+❯ 0123456789ABCDEFGHIJKLMNOP   <反白欄 [2]>
+  QRSTUVWXYZ
+--- '\x0b'  cursor=(0,2) hidden=True
+❯ QRSTUVWXYZ   <反白欄 [2]>
+--- '\x0b'  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>

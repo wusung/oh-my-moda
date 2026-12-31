@@ -1,5 +1,6 @@
 //! 互動模式的使用者訊息：送出前執行 `UserPromptSubmit` hook（SA-346 第 3 批；REQ-309）。
 
+use super::session_start;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::prompt_hook::{self, Checked, Notice};
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterruptConfig};
@@ -38,6 +39,14 @@ impl Submission {
     fn put_back(&self, messages: &[String]) -> bool {
         matches!(self.origin, Origin::Typed) && !messages.is_empty() && restore_input::put_back(&messages.join("\n"))
     }
+
+    /// 被中斷：使用者按的就把內容放回輸入列；放不回去或其他原因則印出說明。
+    fn interrupted(&self, source: &InterruptSource, messages: &[String]) -> Stopped {
+        if !(matches!(source, InterruptSource::Person { .. }) && self.put_back(messages)) {
+            dialogue::show_interrupted(&turn_interrupt::describe(source));
+        }
+        Stopped
+    }
 }
 
 /// 訊息沒有送出，原因已顯示；回到輸入。
@@ -45,6 +54,10 @@ pub(super) struct Stopped;
 
 /// 依序檢查 `sub.earlier` 與 `prompt`。`earlier` 中被擋下的移除，其餘照送；`prompt` 被擋下時整次都不送出。
 pub(super) async fn check(prompt: &str, sub: &mut Submission, agent: &Arc<Mutex<Agent>>, session: Option<Uuid>) -> Result<(), Stopped> {
+    if let Err(source) = session_start::finish(session).await {
+        let messages: Vec<String> = std::mem::take(&mut sub.earlier).into_iter().chain([prompt.to_string()]).collect();
+        return Err(sub.interrupted(&source, &messages));
+    }
     if matches!(sub.origin, Origin::Notice | Origin::Checked) {
         return Ok(());
     }
@@ -80,7 +93,7 @@ pub(super) async fn check(prompt: &str, sub: &mut Submission, agent: &Arc<Mutex<
                 passed.extend_from_slice(&messages[at..]);
                 let by_user = matches!(source, InterruptSource::Person { .. });
                 if !(by_user && sub.put_back(&passed)) {
-                    println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
+                    dialogue::show_interrupted(&turn_interrupt::describe(&source));
                 }
                 return Err(Stopped);
             }

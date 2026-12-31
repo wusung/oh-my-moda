@@ -59,6 +59,11 @@ pub(super) fn trim(line: &str) -> &str {
     &line[..line.bytes().rposition(|b| b != b' ' && b != b'\t').map_or(0, |i| i + 1)]
 }
 
+/// 去掉結尾的空白與 Tab。
+pub(super) fn trim_end(line: &str) -> &str {
+    line.trim_end_matches([' ', '\t'])
+}
+
 pub(super) fn is_blank(line: &str) -> bool {
     line.bytes().all(|b| b == b' ' || b == b'\t')
 }

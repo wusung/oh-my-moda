@@ -1,0 +1,25 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- 'hello '  cursor=(0,8) hidden=True
+❯ hello   <反白欄 [8]>
+--- '\x1b[200~line0\nline1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\nline11\x1b[201~'  cursor=(1,8) hidden=True
+❯ hello [Pasted text #1 +11
+  lines]   <反白欄 [8]>
+--- ' tail'  cursor=(1,13) hidden=True
+❯ hello [Pasted text #1 +11
+  lines] tail   <反白欄 [13]>
+--- '\x1b[D\x1b[D\x1b[D\x1b[D\x1b[D'  cursor=(1,8) hidden=True
+❯ hello [Pasted text #1 +11
+  lines] tail   <反白欄 [8]>
+--- '\x1b[D'  cursor=(0,8) hidden=True
+❯ hello [Pasted text #1 +11   <反白欄 [8]>
+  lines] tail
+--- 'X'  cursor=(0,9) hidden=True
+❯ hello X[Pasted text #1 +11   <反白欄 [9]>
+  lines] tail
+--- '\x1b[H'  cursor=(0,2) hidden=True
+❯ hello X[Pasted text #1 +11   <反白欄 [2]>
+  lines] tail
+--- '\x1b[F'  cursor=(1,2) hidden=True
+❯ hello X[Pasted text #1 +11
+  lines] tail   <反白欄 [2]>
