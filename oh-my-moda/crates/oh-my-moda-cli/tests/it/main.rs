@@ -348,6 +348,7 @@ mod sa178_auto_memory;
 mod sa180_classifier_model;
 mod sa182_rules;
 mod sa182_rules_batch2;
+mod sa187_ask_user_question;
 mod sa188_notebook_edit;
 mod sa184_ommd_naming;
 mod sa191_seg1_gaps;

@@ -93,6 +93,7 @@ fn plan_mode_is_shared_by_build_exec_agent() {
     parent.plan_mode.set(PermissionMode::Manual);
     assert_eq!(exec.plan_mode.get(), PermissionMode::Manual, "父會話切換後，exec 代理應立即讀到");
 
+    assert!(!exec.tools.contains_key("AskUserQuestion") && parent.tools.contains_key("AskUserQuestion"), "只有父會話能提問");
     assert!(!exec.tools.contains_key("EnterPlanMode"), "exec 代理不應有 EnterPlanMode");
     assert!(!exec.tools.contains_key("ExitPlanMode"), "exec 代理不應有 ExitPlanMode");
     assert!(parent.tools.contains_key("EnterPlanMode") && parent.tools.contains_key("ExitPlanMode"), "對照：父會話應有計畫模式工具");
