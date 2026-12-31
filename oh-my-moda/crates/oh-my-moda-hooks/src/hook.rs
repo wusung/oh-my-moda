@@ -100,6 +100,24 @@ pub fn claude_tool_name(name: &str) -> String {
     }
 }
 
+/// 隨 hook 輸入送出的路徑；沒有的欄位省略。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HookPaths<'a> {
+    pub scratchpad_dir: Option<&'a std::path::Path>,
+    /// 會話檔；不保存會話時沒有。
+    pub transcript_path: Option<&'a std::path::Path>,
+}
+
+impl HookPaths<'_> {
+    pub(crate) fn add_to(self, context: &mut Value) {
+        for (key, path) in [("scratchpad_dir", self.scratchpad_dir), ("transcript_path", self.transcript_path)] {
+            if let Some(path) = path {
+                context[key] = json!(path.to_string_lossy());
+            }
+        }
+    }
+}
+
 /// Result of running all matching `PreToolUse` hooks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreToolUseOutcome {
@@ -201,7 +219,7 @@ impl Hooks {
         tool_input: &Value,
         session_id: &str,
         cwd: &str,
-        scratchpad_dir: Option<&std::path::Path>,
+        paths: HookPaths<'_>,
     ) -> PreToolUseOutcome {
         let mapped = claude_tool_name(tool_name);
         let mut context = json!({
@@ -211,10 +229,7 @@ impl Hooks {
             "session_id": session_id,
             "cwd": cwd,
         });
-        // REQ-197-06(a)：共通欄位加入 `scratchpad_dir`（對齊 CC common input 欄位）。
-        if let Some(dir) = scratchpad_dir {
-            context["scratchpad_dir"] = json!(dir.to_string_lossy());
-        }
+        paths.add_to(&mut context);
         let (mut verdicts, mut failures, mut warnings, mut contexts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for matched in self.matching_hooks("PreToolUse", &mapped) {
             let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
