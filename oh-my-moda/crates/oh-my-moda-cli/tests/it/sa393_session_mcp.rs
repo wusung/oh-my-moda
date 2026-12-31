@@ -368,7 +368,7 @@ fn a_resumed_session_starts_them_again() {
     assert!(out.ok, "{}", out.stderr);
     assert_eq!(c.q.pids().len(), 2, "{}", out.stderr);
     let second = c.q.pids().last().copied();
-    assert!(second.is_some_and(|p| !alive(p) && p != first));
+    assert!(second.is_some_and(|p| !alive(p) && p != first.unwrap()));
 
     // 對照：第一次不給 --agent，兩次都是 0 個
     let c = Case::new();
