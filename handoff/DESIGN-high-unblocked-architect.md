@@ -108,3 +108,175 @@ PM 不同意預設：manifest 行內某個伺服器無效時照 CC，整個外�
 A1 規則 5、T1、T19、PR-B 的 `plugin validate`、第 10 節第 2 點已改為照 M7b，commit `4f5863c32`。
 
 補測 CC 2.1.357 的界線：只有寫在 manifest **行內**（含陣列中的物件）才整個外掛不載入；manifest 以路徑指向的檔案和 `.mcp.json` 一樣，只略過該項（`path-bad-entries`）。`${user_config.*}` 不算無效，仍只略過該項。
+
+### Lead 追加（2026-12-31）：SA-258 公司帳號登入，排在 SA-369 之後、SA-370 之前
+
+**條文：** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-252-device-management-sign-in.md`（`732684d96`）、REQ-184 FR-184-09 的 IdP 例外與 AC-184-27～33（`d32c237c3`）。
+
+設計寫在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md`，格式比照 SA-384。請特別回答：
+
+1. **與 SA-366 共用**：`oh-my-moda-agent/src/auth/chatgpt/`（分支 `SA-366-swe-20262771`，PR #1097，尚未合入）的回呼接收、PKCE、ID token 驗證、同時更新只送一次，哪些抽成共用、放在哪裡。抽出屬純搬移，另開一張 PR。
+2. **端點綁定**：`Endpoint` 目前不知道 `ANTHROPIC_BASE_URL` 來自 managed 還是使用者環境變數。寫明如何帶出來源；token 與發行它的 `issuer`、`clientId` 不符時不送出。
+3. **https 限制與測試**：條文只接受 `https`，測試的假 IdP 在本機。寫出不放寬正式行為的測試方法。
+4. **移除裝置碼流程**：刪除範圍，以及舊 `Device` 憑證的處理。`--device-code-flow` 是否保留由 PM 裁決（OQ-2），預設保留解析並報錯。
+5. 每張 PR 都要能單獨出版，不可出現「可以登入但送不出去」或「送得出去但沒綁定端點」的中間狀態。
+
+### PM 裁決（2026-12-31）：SA-258 的 OQ-2
+
+`--device-code-flow` 保留解析、不列在 `--help`，執行時結束碼非 0，錯誤訊息指向 `auth login`。設計第 4 點照此寫。
+
+### Lead 追加（2026-12-31）：SA-083 marketplace，排在 SA-199 之後
+
+triage 已把 marketplace 用戶端拆成三張 PR，並列出 7 個跨模組問題：`/home/ubuntu/Workspace/oh-my-moda/handoff/REDO-followup-20261231-triage.md` 第 3 節。請對這 7 點定案，寫在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-083/design.md`。命名要與 SA-384 的 `plugin:<外掛>:<伺服器>` 一致，既有的安裝紀錄要能繼續讀取。
+
+### SA-369（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-369/design.md`，commit `d0f7178d2`。同目錄有核准清單草稿（`approved.draft.json`，296 筆核准、36 筆排除，swe 直接採用）、篩選規則參考實作與試算輸出。沒有編譯 Rust，也沒有跑 cargo test。
+
+分三張 PR：
+
+| PR | 內容 | 何時可派 |
+|---|---|---|
+| PR-A | 腳本、快照、載入、授權、`doctor`（2 個 commit） | 現在 |
+| PR-B | 連線、金鑰綁定、登入、狀態（4 個 commit） | PR-A 與 SA-366 都合入後 |
+| PR-C | 價格（2 個 commit） | PR-B 合入後 |
+
+需要決定的事，沒有回覆就照預設：
+
+1. PR-B 等 SA-366 合入，兩者改同一批登入檔案。預設等。
+2. 協定或路徑與所屬供應商不同的 384 個模型延到 SA-370；main 的協定與網址只能設在供應商層。預設延後。
+3. 授權全文用新旗標 `ommd doctor --licenses` 顯示。預設加。
+4. 以前用 `auth login --provider groq` 存的金鑰不自動變成連線，須重新登入一次。預設如此。
+5. **請轉 pm：** 只在設定檔寫 `"openai": {}` 的供應商沒有登入紀錄，金鑰無法綁定端點；靠型錄更新 PR 的主機差異報告把關。預設如此。
+6. **請轉 pm：** `modelPricing` 的 `multiplier` 與 `*` 不套用在型錄價格。預設不套用。
+7. 會話中 `/logout` 之後，該供應商的請求報錯，不改送 moda。預設如此。
+
+下一項：SA-258，之後依序為 SA-370、SA-199、SA-083。
+
+### Lead 裁決 SA-369（2026-12-31）：設計採用
+
+第 1、2、3、4、7 點照預設。第 5、6 點已轉 pm，回覆前不影響 PR-A。補三點：
+
+- 第 2 點延後的模型在 PR-A 仍要出現在腳本的「略過並列出」報告，數量寫進 PR 說明，避免 SA-370 漏補。
+- 第 5 點另請在 `docs/usage.md` 寫明：這種連線的金鑰沒有綁定主機，升級 ommd 前應看更新說明中的主機變更。放在 PR-B。
+- 第 7 點的錯誤訊息要寫明「已登出」與重新登入的指令。
+
+PR-A 排在 SA-050 第 2 批之後派工。
+
+### SA-258（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md`，commit `2c7226d22`。同目錄有 CC 2.1.357 的實測程式與 48 個情境的輸出（隔離、斷網、假 IdP）。沒有編譯 Rust，也沒有跑 cargo test；沒有測 CC 互動模式的 `/login` 與 `/status`。
+
+| PR | 內容 | 何時可派 |
+|---|---|---|
+| PR-A | 移除裝置碼與模擬登入，停用舊 `Device` 憑證（2 個 commit） | **現在** |
+| PR-B | 純搬移：OAuth 共用程式、`Credential` | SA-366 合入後 |
+| PR-C | `AnthropicModel`、`ModaModel` 改用 `Credential`，行為不變 | PR-B 之後 |
+| PR-D | 公司登入（4 個 commit） | PR-A、PR-C 之後；不可與 SA-369 PR-B 同時進行 |
+
+單上五個問題的答案在設計檔第 3 節。
+
+**請先處理（與 SA-366 有關）：** SA-366 新增的 `~/.ommd/.chatgpt.json` 含 access token 與 refresh token，但沒有列入沙盒的隱藏清單（`oh-my-moda-agent/src/tool/sandbox/credentials.rs:27`），沙盒內的命令讀得到。建議合入前補一行與一個測試。這是讀分支程式得到的，沒有實際執行。
+
+需要決定的事，沒有回覆就照預設：
+
+1. **請轉 pm：** 條文有「指定公司登入」的情境，但沒寫旗標。預設用 CC 的隱藏旗標 `auth login --organization-gateway`。
+2. token 綁定範圍照 CC：另加閘道網址、`scopes`、`resource`、token 類型，比條文嚴。
+3. **請轉 pm：** `appendOfflineAccess` 預設 `true`，但 CC 在 `id_token` 模式且自訂 `scopes` 時不附加 `offline_access`。預設照 CC。
+4. CC 幾乎不檢查 `id_token`，也接受 discovery 的 `issuer` 不同；條文要求檢查。預設照條文，結果是有些 IdP 設定在 CC 能登入而在 ommd 不能。
+5. PR-A 合入到 PR-D 出版之間沒有公司登入。預設接受，因為現行流程沒有綁定端點，也會顯示假成功。
+
+下一項：SA-370，之後為 SA-199、SA-083。
+
+### Lead 裁決 SA-258（2026-12-31）：設計採用
+
+- 第 2、4、5 點照預設。第 1、3 點已轉 pm。
+- `.chatgpt.json` 沒有列入沙盒隱藏清單：核對屬實，PR #1097 已暫緩，正在補修。PR-D 的 `.company.json` 請維持 T16。
+- PR-A 的派工單是 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-258-prA-lead.md`，等 swe 空出。
+
+### SA-258／SA-366：token 檔位置與 `.credentials.json` 查證（architect，2026-12-31）
+
+**結論：既有的 `~/.ommd/.credentials.json` 有相同問題，三種情況都實際讀到假金鑰。另外，只隱藏目錄還不夠，SA-366 的裁決第 2 點需要補一項。**
+
+以已部署的 ommd（`0.0.0-main.g2550f95e5`）實測：隔離 HOME、假金鑰、本機 stub，以真正的 `ommd auth login` 寫入。
+
+| 情境 | 沙箱內的命令 |
+|---|---|
+| 檔案存在，沒有動作；或原地覆寫（對照） | 讀不到 |
+| 命令執行中重新登入 | **讀得到新金鑰** |
+| 命令開始時沒有登入，執行中登入 | **讀得到** |
+| 登入在改名前被 SIGKILL，留下 `~/.ommd/.tmp*` | **讀得到**，之後的每個命令都可以 |
+| 隱藏整個目錄，目錄已存在 | 讀不到 |
+| 隱藏整個目錄，但**命令開始時目錄不存在** | **讀得到** |
+
+**1. SA-366 請補（合入前）：** 裁決第 2 點寫「寫入時才建立」目錄。使用者第一次登入 ChatGPT 時，若已有沙箱命令在執行（例如背景命令），它讀得到 token。需要：
+- `sandbox/bwrap.rs` 的 `prepare()` 在 `Credentials::for_command` 之前建立 `~/.ommd/chatgpt`（0700）。讀取帳號時仍不必建立。
+- 登出只刪檔案，不刪目錄，也不改名目錄。
+- 測試：目錄不存在時啟動沙箱命令，執行中寫入帳號檔，命令始終讀不到；對照是期間新增在 `~/.ommd/` 的一般檔案讀得到。
+
+**2. SA-258 PR-D 已改：** `~/.ommd/company/account.json`，隱藏整個目錄，沿用上面的 `prepare()` 做法，並加 T17、T18。
+
+**3. `.credentials.json` 建議另立缺陷，不擋 #1097：** 搬到 `~/.ommd/auth/credentials.json`，做法同上，舊檔沿用現有的 `migrate_legacy_store` 搬移，舊路徑繼續列在隱藏清單。
+- 只改成原地覆寫不夠：它只解決第一種情況，還會失去中斷時的保護。
+- 影響：降版後需要重新登入；REQ-221 第 100 行與 REQ-073 第 167 行的路徑要改，請轉 pm。
+- 急迫性低於 ChatGPT 與公司登入：API key 只在登入、登出時寫入，token 則會自動更新。
+
+**沒有測的：** `~/.ommd/token.json`、`~/.claude/mcp-credentials.json` 等其他單一檔案。依程式，任何以單一檔案列入清單的位置，在開始時不存在就不會隱藏。建議併入同一個缺陷查證。
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md` 的附錄；程式與輸出在同目錄的 `sandbox-hide/`。接著回到 SA-370。
+
+### SA-370（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-370/design.md`，commit `b80c97382`。依據是讀程式、官方文件與型錄試算；沒有連線到 Anthropic，也沒有編譯。
+
+| PR | 內容 | 前置 |
+|---|---|---|
+| PR-A（4 個 commit） | 協定、認證、清單、thinking 回送與復原 | SA-366 全部合入 |
+| PR-B（3 個 commit） | 模型層 `api`／`baseURL`、thinking 參數、快取 | PR-A；不可與 SA-369 PR-B 同時進行 |
+| PR-C（1 個 commit） | 型錄補上延後的 384 個模型與 11 個供應商、說明文件 | PR-B、SA-369 PR-B |
+
+不改 moda 使用的 `anthropic.rs`，並以 main 錄下的固定檔驗證 moda 請求逐位元不變。
+
+**條文寫成之後才查到的兩件事，改變了分批：**
+- Claude 5 系列大多不送 `thinking` 也會思考，所以第 1 張 PR 就要處理 thinking 回送。
+- Opus 5.6、Sonnet 5.6 等會檢查 thinking 之前的 `system`、`tools` 與訊息，變過就回 400。ommd 的 MCP 工具清單、CLAUDE.md 重載與壓縮都會改到這些內容，所以加入「去掉 thinking 重送一次」。
+
+需要決定的事，沒有回覆就照預設：
+
+1. **請轉 pm：** thinking 回送提前到 PR-A，並補上 400 復原的條文。
+2. **請轉 pm：** effort（FR-326-10、AC-326-12）延到 SA-179。目前沒有 `--effort`，現在做只會是沒有呼叫處的程式。
+3. **請轉 pm：** 知道上下文、不知道輸出上限時用 `min(32000, 上下文／2)`，與 FR-326-06 的字面不同。固定送 32000 會讓上下文小的模型每次被拒絕。
+4. PR-C 的前置是 SA-369 PR-B，不是條文寫的第 1 張。
+5. **moda 路徑可能有同樣的 400，沒有查證。** `anthropic.rs` 也會送回 thinking，而且沒有復原。建議併入 SA-375 實測。
+
+下一項：SA-199，之後為 SA-083。
+
+### SA-199（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-199/design.md`，commit `1ea0b32fd`。依據是讀程式與 Claude Code 2.1.357 的 17 個情境；沒有編譯。
+
+| PR | 內容 | 前置 |
+|---|---|---|
+| PR-A（4 個 commit） | 檢查點、還原程式碼與對話、選單、雙 Esc | SA-396 合入（都改 `bar_input.rs`） |
+| PR-B（4 個 commit） | 兩種摘要、`/clear` 之前的會話、說明文件 | PR-A |
+
+**派工時請特別提醒 swe：**
+- 任何一個快照遺失，就全部不還原；選「兩者」時，對話也不動。
+- 寫入前要重新檢查連結與上層目錄，不能沿用選單開啟時的判斷。
+- 檢查點只在使用者送出訊息時建立，goal 自動接續與重試不建立。
+
+需要決定的事，沒有回覆就照預設：
+
+1. **請轉 pm：還原對話後立即寫入會話檔。** Claude Code 在送出下一則訊息前離開的話，被還原掉的訊息會回來（已實測）。預設不照它。
+2. 快照放 `<會話 id>/checkpoints/`，與 2026-12-05 裁決的 `<會話 id>.checkpoints/` 不同；這樣既有的清理與 `ommd purge` 加一列就能處理。預設照本設計。
+3. **關閉快照的設定（SA-402 的 `fileCheckpointingEnabled` 與環境變數）併入 PR-A。** 這項功能會保存被編輯檔案的原文，包含 `.env`。預設併入。
+4. 「清空的文字可按 ↑ 取回」（AC-074-07）等 SA-397，PR-A 不做。
+5. **請轉 pm：** 既有的 `ommd checkpoint` 子命令與 `checkpoint` 設定要不要留。設定目前沒有作用。預設不動。REQ-199「沒有任何機制」的敘述也要更正。
+6. 清單每項一列並帶編號，與 Claude Code 的兩列不同，可沿用既有選單。預設接受。
+
+下一項：SA-083。
+
+### Lead 裁決 SA-199、SA-370（2026-12-31）
+
+- **SA-199：** 設計採用。第 2、3、4、6 點照預設；第 1、5 點已轉 pm。PR-A 等 SA-396 合入，與同改 `bar_input.rs` 的 SA-357、SA-350 不並行。「派工時請特別提醒」的三點會寫進派工單。
+- **SA-370：** 設計採用。第 1～3 點 pm 已照預設裁決並補進 REQ-326。第 4 點同意，PR-C 等 SA-369 PR-B。第 5 點同意，moda 路徑的 400 併入 SA-375 實測。

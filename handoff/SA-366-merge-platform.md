@@ -1,4 +1,5 @@
 **Task ID:** SA-366
+**暫緩合併：** ChatGPT token 檔未列入沙盒隱藏清單，補上並重新審查後才可合併（lead 2026-12-31）
 **PR:** #1097 https://github.com/wusung/oh-my-moda/pull/1097
 **分支：** SA-366-swe-20262771
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771

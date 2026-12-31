@@ -75,3 +75,52 @@ SA-116、SA-127、D-210、SA-394、D-206、SA-022、SA-188、D-168、D-190、D-2
 - 要先改驗收腳本再驗：`D-081-ext.sh` 的 X2（REQ-034 已定 `-p` 不乘 1.1，差 10% 是既定行為）、SA-253（3b2；互動選 No 中斷回合可接受）、SA-118、SA-173（auto 對照）。
 - 仍缺 qa 證據：D-081、SA-049、SA-086、SA-118、D-053、D-177、SA-253、SA-173、CC-ALLTOOLS。
 - 先不驗：SA-201、SA-258、SA-087、SA-053、SA-255。
+
+### Lead 追加（2026-12-31，之四）：SA-087、SA-255、CC-ALLTOOLS 可以驗了
+
+條文已改（`732684d96`），取代上一節「先不驗」中的 SA-087 與 SA-255。SA-201、SA-258、SA-053 仍不驗。三項接在目前清單後面，先依新條文改 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<ID>.sh`，再對已部署的 ommd 實測：
+
+- **SA-087**：REQ-067 AC-067-03，前綴 `"security discussion: 允許閱讀"` 恰 1 條；對照 `"security discussion: 禁止"` 四類都是 `[]`。剩餘條件 #3a、#3b。
+- **SA-255**：REQ-249 AC-249-05。閒置且沒有執行中的 agent 時，模式列沒有 `esc to interrupt` 與 `agents`；對照：回合進行中含 `esc to interrupt`。
+- **CC-ALLTOOLS**：REQ-250 AC-250-R03（不給 `--tools` 與 `--tools default` 的清單完全相同；對照 `--tools "Bash"` 只有 Bash）、AC-250-R04 新條文，並補 #5、#6。
+
+每項寫進驗收檔、commit，直接通知 pm 判定。
+
+### Lead 追加（2026-12-31，之五）：D-107 補測
+
+pm 判定 D-107 證據不足，請在目前這一項做完後補：
+
+- 修 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-107.sh` 第 1 項：`sa012_json_error_unreachable_endpoint` 在 `crates/oh-my-moda-cli/tests/it/sa012_output_format.rs`（約第 589 行），不是 `remote_control_client.rs`。驗收檔第 1 列一併更正。
+- 補驗 `CLAUDE_CODE_MAX_RETRIES=1`。
+- 補 sa012 全檔測試通過的實跑輸出。本機不跑 `cargo test`，請引用 GitHub Actions 上實際執行該檔的 run：附連結、commit，以及輸出中這些測試的通過行。只改文件的 run 會略過測試，不能引用。
+- 其他已交出的驗收檔，也核對一次引用的檔案是否真的含有該測試。
+
+### Lead 追加（2026-12-31，之六）：條文更新後的補驗（`27fa45626`）
+
+排在現有清單最後，對已部署版實測，隔離 HOME、假金鑰：
+
+- **D-339**：REQ-296 AC-296-11。設定含假的 `model.api_key`、HTTP hook 標頭值、帶帳密的端點網址，互動輸入 `/config` → 三個值都不出現；對照：模型名稱照常顯示。
+- **SA-182**：REQ-182 AC-182-08（`paths: [unclosed` 不在啟動時注入；對照 `- **/*.ts` 使 frontmatter 失效 → 注入）與 AC-182-11 (c)（使用者層外部連結的規則直接載入；對照：同一目標由專案規則連結 → 不載入）。
+- **SA-022** 不用重測，只在驗收檔補一張新舊 AC 對照表，指向既有證據：AC-022-01、02 → 原 AC-022-01、usage-1；AC-022-03 → usage-2、usage-3；AC-022-04、05 → 原編號。
+
+- qa 進度：D-232 FAIL（待 PM 判定，dfede69b4，已通知 pm）。部署版已更新為 2550f95e5。D-190 被刪除確認否決後擱置，lead 已解除，D-107 插單後補寫。下一項 D-107。
+
+- qa 進度：D-107 重驗 PASS（待 PM 判定，81dbef8ca，已通知 pm）。下一項 D-190 補寫。
+
+- qa 進度：D-190 未完成（50 次連跑未執行，341bddd9a，待 PM 裁決，已通知 pm）。下一項 D-154。
+
+- qa 進度：D-154 PASS（待 PM 判定，dcbb693da，已通知 pm）。下一項 D-331。
+
+- qa 進度：D-331 FAIL（待 PM 判定，999cdc37b，已通知 pm）。下一項 SA-393。
+
+- qa 進度：SA-393（第 1、2 張）FAIL（待 PM 判定，77836aa12，已通知 pm、triage）。下一項 SA-376。
+
+### Lead 追加（2026-12-31）：SA-021 驗收腳本要關掉自己的 stub（請先做，工作量小）
+
+`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-021.sh` 每次執行會留下 3 個 `stub.py`（`ppid=1`，不會自己結束）。它們佔住沙盒目錄，使自動回收判定「使用中」，因此累積了 23 個舊沙盒、約 500G。
+
+1. 腳本結束時（正常、失敗、逾時、被中斷）都要終止自己啟動的 stub，以記下的 PID 終止，不用 `pkill`。
+2. 驗證：執行前後各列一次 `ppid=1` 且命令列含該沙盒的行程，執行後為 0；再以 `timeout` 中途中斷一次，同樣為 0。
+3. 用同樣方法檢查 `tests/acceptance/` 其他會啟動 stub 的腳本，有相同問題的一起修，列出清單。
+
+- qa 進度：SA-376（第 1、2 批）PASS（待 PM 判定，99225fcb3，已通知 pm）。下一步：之六的補驗（SA-022 對照表、D-339、SA-182）。

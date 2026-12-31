@@ -23,7 +23,7 @@ CC 行為要點：
 - **FR-198-03（接受）**：`Tab` 或 `→` 將建議文字填入輸入緩衝（不送出）；使用者按其他鍵開始輸入即關閉建議顯示；`Enter` 依現行邏輯送出當前緩衝（建議不自動送出）。
 - **FR-198-04（關閉管道）**：設定鍵 `promptSuggestionEnabled`（ommd config，預設 true）可關閉；環境變數 `OMMD_ENABLE_PROMPT_SUGGESTION=false` 強制關閉且優先於設定（依 REQ-184 命名前綴）；`/config` TUI 切換（若 ommd TUI 有 /config，否則以 config 檔為準）。關閉時行為退回 REQ-046 v1 的靜態清單（見 OQ-2）。
 - **FR-198-05（略過條件）**：以下情況不產生建議：(a) 上一輪回應以錯誤結束；(b) plan 模式中；（冷 cache／用量上限之成本保護為可選項，見 OQ-3）。
-- **FR-198-06（print 模式）**：`-p` 預設不產生；`--prompt-suggestions -p --output-format stream-json --verbose` 時，每個可產生的回合後輸出一則 `prompt_suggestion` 訊息（欄位名對齊 CC：`type: "prompt_suggestion"` 與建議文字）；無建議時不輸出該訊息。
+- **FR-198-06（print 模式）**：`-p` 預設不產生；`--prompt-suggestions -p --output-format stream-json --verbose` 時，每個可產生的回合後輸出一則 `prompt_suggestion` 訊息（欄位名對齊 CC：`type: "prompt_suggestion"` 與建議文字）；無建議時不輸出該訊息。**（PM 2026-12-31：本項由 D-356 PR-2 依 REQ-046 FR-046-04～07 實作與驗收；SA-198 只剩互動部分。事件放在 `result` 之後，用量不計入該 `result`；CC 行為未實測。）**
 - **FR-198-07（取代靜態清單）**：上下文建議啟用時，不顯示 REQ-046 的靜態清單；關閉時退回靜態清單行為。
 
 # 非功能需求
