@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use crate::tool::bash::sandbox_status;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
@@ -142,11 +142,7 @@ pub(crate) fn get_ommd_default_tools(
     };
     tools.push(Arc::new(bash_tool));
     // File system tools
-    tools.push(Arc::new(ReadTool::new()));
-    tools.push(Arc::new(WriteTool::new()));
-    tools.push(Arc::new(EditTool::new()));
-    tools.push(Arc::new(GlobTool::new()));
-    tools.push(Arc::new(GrepTool::new()));
+    tools.extend(file_tools());
     tools.push(Arc::new(WebFetchTool::new()));
     tools.push(Arc::new(TodoWrite::new()));
     tools.push(Arc::new(SkillTool::new()));
@@ -193,6 +189,7 @@ fn get_tools_by_names(
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
+            "notebookedit" => Some(Arc::new(NotebookEditTool)),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
             "exitworktree" => Some(Arc::new(ExitWorktreeTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use super::resolve::resolve_path as resolve;
 use super::{lexical_normalize, path_within, Decision, ToolClass};
+use crate::tool_names::path_key;
 
 /// 路徑是否位於工作目錄內（cwd＋`permissions.additionalDirectories`）。
 pub fn within_working_directories(path: &Path, cwd: &Path) -> bool {
@@ -30,11 +31,15 @@ pub fn within_dirs(path: &Path, cwd: &Path, dirs: &[PathBuf]) -> bool {
 
 /// write／edit 的分類：工具參數 `path`（相容 `file_path`）在工作目錄外時回
 /// `FileEditOutsideWorkingDirs`，無法解析時回 `UnresolvablePath`，其餘（含未帶路徑）回 `FileEdit`。
-pub fn classify_file_edit(args: &serde_json::Value, cwd: &Path) -> ToolClass {
-    let raw = args
-        .get("path")
-        .or_else(|| args.get("file_path"))
-        .and_then(serde_json::Value::as_str);
+pub fn classify_file_edit(tool_name: &str, args: &serde_json::Value, cwd: &Path) -> ToolClass {
+    let key = path_key(tool_name);
+    let raw = match key {
+        "notebook_path" => args.get("notebook_path").and_then(serde_json::Value::as_str),
+        _ => args
+            .get("path")
+            .or_else(|| args.get("file_path"))
+            .and_then(serde_json::Value::as_str),
+    };
     let Some(p) = raw else { return ToolClass::FileEdit };
     match resolve(Path::new(p), cwd) {
         None => ToolClass::UnresolvablePath(cwd.join(p)),

@@ -320,6 +320,9 @@ pub fn tool_description(tool_name: &str, tool_args: &Value) -> String {
         "edit" => tool_args.get("path").and_then(Value::as_str)
             .map(|path| format!("Edit file: {path}"))
             .unwrap_or_else(|| "Edit file".to_string()),
+        "NotebookEdit" => tool_args.get("notebook_path").and_then(Value::as_str)
+            .map(|path| format!("Edit notebook: {path}"))
+            .unwrap_or_else(|| "Edit notebook".to_string()),
         _ => format!("Execute tool: {tool_name}"),
     }
 }

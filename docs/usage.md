@@ -1696,7 +1696,7 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - `--name <名稱>` 建立新具名 session 時，使用獨立 UUID（`Uuid::new_v4()`），不再共用佔位 UUID；具名 session 不再互相覆寫 name／cwd／last_used_unix，transcript 亦分開。
 - 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
 - `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
-- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。名稱中的控制字元與看不見的字元會換成空白。
 - 顯示位置（v0.11.0 起；D-195）：互動模式的會話名稱顯示在輸入列上方分隔線的右端，輸入列只有 `❯ `。名稱過長時截斷並以 `…` 結尾，只影響顯示；沒有名稱，或終端太小而不使用固定底部區時不顯示。v0.10.x 以前顯示為 `[名稱] ❯ `。
 
   ```
@@ -3282,7 +3282,7 @@ ommd install 2.1.352  # 安裝指定版本號
   - 已載入的技能內文，每個最多約 5,000 token，超過時截斷；合計最多約 25,000 token，視窗較小時為視窗的五分之一，放不下的技能不附。技能的內嵌命令不會重新執行。
   - 待辦清單（還有未完成的項目時）與本次會話最新的計畫檔路徑。
   - 仍在執行的背景命令與子代理，並提醒模型不要重複啟動。
-- 尚未包含：`PreCompact`／`SessionStart` hook。自動壓縮見下節 `/autocompact`。
+- 壓縮前可用 hook 檢查或擋下，見「壓縮前的檢查：`PreCompact`」。尚未包含：`SessionStart` hook。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -3571,6 +3571,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 
 | 事件 | 觸發時機 |
 |---|---|
+| `PreCompact` | 壓縮對話之前，可擋下壓縮或加入摘要指示（v0.12.0 起，尚未出版） |
 | `PreToolUse` | 執行工具之前，可擋下工具 |
 | `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
@@ -3660,6 +3661,31 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 - `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
 
 （對應 SA-346）
+
+### 壓縮前的檢查：`PreCompact`（v0.12.0 起，尚未出版）
+
+壓縮對話之前執行，手動 `/compact` 與自動壓縮都適用，包括子代理自己的壓縮。沒有對話可壓縮時不執行。`matcher` 比對觸發方式：`manual`（`/compact`）或 `auto`（達到門檻，或請求太長而重送）。
+
+```json
+{"hooks": {"PreCompact": [{"matcher": "auto", "hooks": [
+  {"type": "command", "command": "./before-compact.sh"}
+]}]}}
+```
+
+hook 從 stdin 收到 `trigger` 與 `custom_instructions`（`/compact` 後面的文字，沒有時是 `null`），以及 `session_id`、`transcript_path`、`cwd`、`permission_mode`；子代理另有 `agent_id`、`agent_type`。
+
+| 寫法 | 結果 |
+|---|---|
+| `"decision": "block"`，或 exit 2（理由取 stderr） | 不壓縮，顯示理由 |
+| stdout 印出純文字 | 加入摘要的指示，排在 `/compact` 的指示之後；每個 hook 最多 10,000 個字元 |
+| 失敗或逾時 | 顯示原因，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
+
+- stdout 是 JSON 物件時，只看 `decision` 與 `reason`；`additionalContext`、`continue`、`systemMessage` 沒有作用。
+- 擋下 `/compact`：不送請求，對話不變。
+- 擋下自動壓縮：以完整的對話照常送出，下次達到門檻時再執行一次 hook。
+- 請求太長時擋下壓縮：該回合失敗，顯示 `Prompt is too long`；`-p` 的結束碼是 1。
+
+（對應 SA-347）
 
 ### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
 
@@ -3912,6 +3938,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `PostToolUse`、`PostToolUseFailure` | 600 秒 | 不影響對話，互動模式顯示逾時；設 `"onFailure": "block"` 時把逾時說明送給模型 |
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `SubagentStop` | 600 秒 | 印警告，允許結束 |
+| `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
@@ -4178,6 +4205,23 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-335）
 
+### NotebookEdit 工具：修改 Jupyter notebook 的儲格（SA-188，v0.12.0 起，尚未出版）
+
+模型可以用 `NotebookEdit` 修改 `.ipynb` 檔案中的一個儲格，不必改寫整份 JSON。
+
+| 參數 | 說明 |
+|---|---|
+| `notebook_path` | notebook 的路徑 |
+| `edit_mode` | `replace`（預設）、`insert`、`delete` |
+| `cell_id` | 要修改的儲格。沒有 id 的儲格寫 `cell-N`，N 從 0 起算。`insert` 時插在這個儲格之後，省略則插在開頭 |
+| `new_source` | 新內容；`delete` 不需要 |
+| `cell_type` | `code` 或 `markdown`；`insert` 必填 |
+
+- 取代程式碼儲格時，會清除它的輸出與執行次數。
+- 權限與 Edit 相同：`acceptEdits` 模式直接修改工作目錄內的檔案，其他情況先詢問，核准畫面顯示儲格的前後差異。
+- 指定路徑的規則請寫 `Edit(路徑)`，例如 `"deny": ["Edit(reports/**)"]`。要停用整個工具，`deny` 寫 `NotebookEdit`。
+- hook 的 `matcher` 請寫 `NotebookEdit`；`Edit` 不會觸發。輸入的 `notebook_path` 是絕對路徑。
+
 ### Edit 工具處理 BOM／CRLF 檔案（SA-209-swe-ommd-edit-failure-defect）
 
 Edit 可直接編輯帶 UTF-8 BOM 或使用 CRLF（Windows）換行的檔案，不需要先轉檔：
@@ -4289,6 +4333,28 @@ ommd -p "hi"
 - 這個變數會傳給 Bash、hook 等子程序。值含有憑證時請留意。
 
 （對應 SA-332）
+
+### `--betas` 與 `OMMD_BETAS`（SA-022）
+
+適用於 v0.12.0 起（尚未出版）。
+
+把 `anthropic-beta` 標頭加到送往 Anthropic Messages 端點（`POST …/v1/messages`）的請求，含子代理與壓縮的摘要請求。模型清單、OpenAI 相容協定、檔案下載、MCP 都不送。
+
+```bash
+ommd -p "hi" --betas context-1m-2025-08-07
+export OMMD_BETAS=context-1m-2025-08-07
+ommd -p "hi"
+```
+
+- `--betas` 只在 `-p` 生效；沒有 `-p` 時印一行警告後忽略，照常啟動。`OMMD_BETAS` 在 `-p` 與互動模式都生效。
+- 兩者都設時合併：旗標在前、環境變數在後，重複的值去掉。值以逗號或空白切分。
+- 合法字元是英數、`-`、`_`、`.`。不合法的值印警告後略過，其餘照送，不影響結束碼。
+- 舊名 `ANTHROPIC_BETAS` 為後備，同時設時以 `OMMD_BETAS` 為準，並印出一次棄用警告。
+- 合併成一個 `anthropic-beta` 標頭。`OMMD_CUSTOM_HEADERS` 也設了 `anthropic-beta` 時，以自訂標頭為準。
+- ommd 不檢查名稱是否為真實存在的 beta；端點拒絕時照現有的 HTTP 錯誤顯示。
+- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 還沒實作，完成後再顯示。
+
+（對應 SA-022）
 
 ### 模型端點重新導向到其他主機時不跟隨（D-115）
 
@@ -5420,7 +5486,7 @@ Bash 規則不核准寫入的檔案。`make > build.log` 除了 `Bash(make *)`�
 | 規則 | 適用 |
 |---|---|
 | `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令，但不擋只寫入的指令 |
-| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
+| `Edit(路徑)` | Write、Edit、NotebookEdit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
 | `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。

@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1091-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8b464469a52e93ea785eb09382abd20b151dad04
+**Review：** PASS
+
+**摘要：** SA-188（PR #1091）新增內建 NotebookEdit 工具（REQ-188）：replace/insert/delete 三種模式修改單一 `.ipynb` 儲格；參數以 `notebook_path` 為準，模型多帶的 `path`/`file_path` 欄位在權限、hook、預覽中皆忽略；hook matcher 為 `NotebookEdit`，輸入經絕對路徑化並移除 `path`/`file_path`；寫入先寫暫存檔再改名，保留檔案權限與符號連結；核准畫面與結果預覽共用純邏輯 `plan()`，FIFO 路徑在核准前不阻塞（`read_regular` 先以 `metadata().is_file()` 判類型）。config 層（`tool_names`、`tool_matcher`、`permission/scope`、`protected`、`auto_scope`、`block`、`permission.rs` 的 `classify_file_edit`）均已以 `path_key` 分工具名稱取路徑欄位；`agent.rs`、`file_change.rs`、`classifier.rs`、`tool_render`、`carry`/`offers`/`prompt_answer`/`rule_files`/`tool_call` 已接入。cli 端新增 `sa188_notebook_edit` 端到端測試並註冊到 `main.rs`，`sa017`/`d084` 預設工具清單已加入 `NotebookEdit`。
+
+**核對結果：** 與 REQ-188 及 SA-188-merge-platform.md 驗收條件逐項對應（AC-188-01～13 皆有對應測試：plan 模式拒絕、不存在 cell_id 回 "cell not found"、非 UTF-8 回 "invalid UTF-8"、非 `.ipynb` 回 "Not a .ipynb file"、deny `NotebookEdit` 整體停用、`Edit(**)` 允許、worktree/受保護/工作目錄外路徑與 `Edit` 一致）。無 scripts／hooks／.claude／.github／AGENTS.md 變動、無巢狀重複目錄、無備份暫存檔、無衝突標記、無憑證。Head 8b464469a 對應 commit 的回報 CI：agent --lib 1656、cli sa188 9／d084 11／sa017 24／d095 16／sa355 59、config --lib 1284、hooks --lib 217 全通過。
+
+**備註：**
+- `tool/mod.rs` 檔案結尾缺少換行（rustfmt 會補），屬格式小錯，不列為缺陷。
+- REQ-188-08 的 TUI 標題寫法（`● NotebookEditTool(<operation>)`）與實作顯示（`NotebookEdit(a.ipynb)`）不完全一致，屬呈現措辭差異；e2e 測試已以實際呈現斷言，不列為缺陷。
+- REQ-188-13 說明的 hook matcher 為 `NotebookEditTool`，實作與文件使用 `NotebookEdit`（與工具名稱一致），不列為缺陷。

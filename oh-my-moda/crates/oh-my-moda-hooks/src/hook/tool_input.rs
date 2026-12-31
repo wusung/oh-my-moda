@@ -5,6 +5,7 @@
 //! 工具收到的參數不變。`path` 只為相容既有腳本保留一版。
 
 use oh_my_moda_config::path_rules::normalize;
+use oh_my_moda_config::tool_names::canonical;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -38,6 +39,16 @@ fn absolute(path: &str, cwd: &Path, home: Option<&Path>) -> String {
 
 fn to_claude_input_at(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> Value {
     let mut input = args.clone();
+    // 決策 9：hook 的 tool_input.notebook_path 是絕對路徑，不加 file_path。
+    // 工具本身不看 path / file_path，模型多帶的假路徑要移除，避免檢查 hook 看錯檔案。
+    if canonical(tool_name) == "notebookedit" {
+        if let (Some(path), Some(fields)) = (args.get("notebook_path").and_then(Value::as_str), input.as_object_mut()) {
+            fields.insert("notebook_path".to_string(), json!(absolute(path, cwd, home)));
+            fields.remove("file_path");
+            fields.remove("path");
+        }
+        return input;
+    }
     if !is_file_tool(tool_name) {
         return input;
     }

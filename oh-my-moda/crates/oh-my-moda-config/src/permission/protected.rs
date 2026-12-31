@@ -56,7 +56,7 @@ pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, ses
     let text = |keys: &[&str]| keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str));
     match tool_name.to_ascii_lowercase().as_str() {
         "write" | "edit" => checker.edit(text(&["path", "file_path"])?),
-        "notebookedit" => checker.edit(text(&["notebook_path", "path", "file_path"])?),
+        "notebookedit" => checker.edit(text(&["notebook_path"])?),
         "bash" => command::check(text(&["command"])?, &checker),
         _ => None,
     }
