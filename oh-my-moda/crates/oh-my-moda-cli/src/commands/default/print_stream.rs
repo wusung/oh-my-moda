@@ -7,8 +7,6 @@ use super::structured_output::{run_turns, StructuredOutput};
 use super::{compaction_usage, print_code_review, print_compact, print_local, print_unavailable, turn_report, PrintStats};
 use super::{make_print_result, setup_print_event_sink, stream_json_init};
 use crate::args::Args;
-use crate::session_end;
-use crate::turn_interrupt::TurnInterruptConfig;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::compact::CompactError;
 use oh_my_moda_agent::terminal_text::for_stderr;
@@ -20,7 +18,6 @@ use oh_my_moda_cli::turn_interrupt::{Between, TurnInterrupted};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_hooks::InterruptSource;
 use serde_json::Value;
-use std::io::Write;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -123,12 +120,9 @@ async fn reject(reason: &str, session_id: &str) -> ! {
     exit(true, session_id).await
 }
 
-/// 結束 stream-json 會話：flush stdout、執行 SessionEnd hook（失敗訊息印 stderr），結束碼不變。
+/// 執行 `SessionEnd` hook 後結束。
 async fn exit(failed: bool, session_id: &str) -> ! {
-    let _ = std::io::stdout().flush();
-    let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
-    cfg.print = true;
-    session_end::finish_to_stderr("other", &cfg).await;
+    oh_my_moda_cli::session_end::finish_print(session_id).await;
     std::process::exit(i32::from(failed))
 }
 
@@ -177,11 +171,14 @@ impl Stream<'_> {
             result = run_turns(agent, prompts, self.session, !self.args.disable_slash_commands && !self.args.safe_mode, structured, sink, self.args.fork_session) => Ok(result),
             reason = self.input.invalid() => Err(reason),
         };
-        let result = result.unwrap_or_else(|reason| {
-            // 回合已中止：補齊會話紀錄，之後才能接回
-            agent.history_recorder.iter().for_each(|r| r.finish_interrupted());
-            reject(&reason)
-        });
+        let result = match result {
+            Ok(result) => result,
+            Err(reason) => {
+                // 回合已中止：補齊會話紀錄，之後才能接回
+                agent.history_recorder.iter().for_each(|r| r.finish_interrupted());
+                reject(&reason, self.session_id).await
+            }
+        };
         let between = Between::begin();
         compaction_usage::add_since(agent, mark, &stats);
         let stop = result.as_ref().is_err_and(by_user);

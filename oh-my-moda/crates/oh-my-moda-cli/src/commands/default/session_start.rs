@@ -25,6 +25,7 @@ pub(super) async fn run_session_start(
     if RUN_SESSION_START.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    session_end::begin(agent, session_id.to_string());
     let Some(hooks) = agent.session_start_hooks(session_id.to_string(), source, None) else { return Ok(()) };
     let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
     cfg.print = true;

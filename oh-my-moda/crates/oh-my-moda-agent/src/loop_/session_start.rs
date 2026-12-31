@@ -30,7 +30,7 @@ impl Agent {
         let hooks = agent_hooks(self);
         hooks.has_session_start(source).then(|| SessionStartHooks {
             hooks,
-            session_id: self.event_session_id.clone().or_else(|| self.session_id.map(|id| id.to_string())).unwrap_or(session_id),
+            session_id: hook_session_id(self, session_id),
             scratchpad_dir: self.scratchpad_dir.clone(),
             recorder: self.history_recorder.clone(),
             source,
@@ -46,10 +46,15 @@ impl Agent {
 }
 
 /// 給 `SessionStart` 與 `SessionEnd` 共用：從 agent 取得設定、外掛與代理定義的 hook。
-pub(crate) fn agent_hooks(agent: &Agent) -> Hooks {
+pub(super) fn agent_hooks(agent: &Agent) -> Hooks {
     Hooks::new(agent.settings.as_ref().clone())
         .with_plugins(agent.plugin_hooks())
         .with_agent(agent.agent_hooks())
+}
+
+/// hook 收到的會話 ID；agent 沒有會話時用 `fallback`。
+pub(super) fn hook_session_id(agent: &Agent, fallback: String) -> String {
+    agent.event_session_id.clone().or_else(|| agent.session_id.map(|id| id.to_string())).unwrap_or(fallback)
 }
 
 impl SessionStartHooks {

@@ -1,7 +1,4 @@
-//! `SessionEnd` hook 的結果轉成 CLI 的通知（`-p` 與互動模式共用）。
-//!
-//! 最多登記一份；取出後就不會再執行第二次。失敗訊息經 `strip_terminal_controls`
-//! 後印到 stderr；結束碼不變。
+//! 登記與執行目前會話的 `SessionEnd` hook（`-p` 與互動模式共用）。結束碼不變。
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::SessionEndHooks;
@@ -9,6 +6,7 @@ use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use crate::turn_interrupt::{self, TurnInterruptConfig};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_hooks::Hooks;
+use std::io::Write;
 use std::sync::Mutex;
 
 /// 目前會話結束時要執行的 hook，最多一份；取出後就不會再執行第二次。
@@ -22,6 +20,7 @@ pub fn begin(agent: &Agent, session_id: String) {
 /// 取出並執行，回傳已去除控制碼的失敗訊息。沒有登記時立刻回空清單。
 pub async fn finish(reason: &str, cfg: &TurnInterruptConfig) -> Vec<String> {
     let Some(hooks) = CURRENT.lock().unwrap().take() else { return Vec::new() };
+    // 中斷時終止 hook，會話照常結束；不觸發 `Interrupt` hook。
     match turn_interrupt::run(hooks.run(reason), &Hooks::new(Settings::default()), cfg).await {
         turn_interrupt::TurnOutcome::Completed(messages) => messages
             .into_iter()
@@ -38,7 +37,15 @@ pub async fn finish_to_stderr(reason: &str, cfg: &TurnInterruptConfig) {
     }
 }
 
-/// 是否有登記但尚未執行的 hook（互動模式用來決定要不要閃動畫面）。
+/// `-p` 結束前呼叫：先送出 stdout，再執行 hook。
+pub async fn finish_print(session_id: &str) {
+    let _ = std::io::stdout().flush();
+    let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
+    cfg.print = true;
+    finish_to_stderr("other", &cfg).await;
+}
+
+/// 是否有登記但尚未執行的 hook；沒有時互動模式不需要顯示進度。
 pub fn pending() -> bool {
     CURRENT.lock().unwrap().is_some()
 }

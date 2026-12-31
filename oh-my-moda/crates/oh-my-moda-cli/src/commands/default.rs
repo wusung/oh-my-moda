@@ -1,7 +1,5 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
-use crate::session_end;
-use crate::turn_interrupt::TurnInterruptConfig;
 use oh_my_moda_agent::denials::Denials;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_agent::tool::{BashTool, Tool};
@@ -265,10 +263,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         if answered {
             tasks::wait_main_background_tasks().await; // SA-191：等 Main 的背景任務結束或到期；失敗時由 atexit 停止
         }
-        let _ = std::io::stdout().flush();
-        let mut cfg = TurnInterruptConfig::for_session(session_id_out.clone(), false);
-        cfg.print = true;
-        session_end::finish_to_stderr("other", &cfg).await;
+        oh_my_moda_cli::session_end::finish_print(&session_id_out).await;
         std::process::exit(i32::from(failed));
     } else {
         // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters

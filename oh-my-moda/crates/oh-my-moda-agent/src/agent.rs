@@ -18,8 +18,6 @@ use std::sync::Arc;
 use std::path::PathBuf;
 use std::env;
 
-pub use crate::loop_::SessionEndHooks;
-
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
     /// The model that the agent uses to generate responses.
