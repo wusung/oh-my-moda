@@ -137,7 +137,7 @@ impl super::Tool for ExitPlanMode {
     }
 
     fn description(&self) -> String {
-        "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode.".to_string()
+        "Exit plan mode: submit your plan for approval. After approval, the session will switch to the selected permission mode. Submitting the plan already asks the user for approval; do not ask separately.".to_string()
     }
 
     fn input_schema(&self) -> Value {

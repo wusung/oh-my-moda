@@ -38,3 +38,65 @@ fn core_system_prompt_requires_confirmation_before_destructive_change() {
     assert!(prompt.contains("orthogonal to the permission mode"));
     assert!(prompt.contains("never skipped"));
 }
+
+#[test]
+fn core_system_prompt_acts_once_enough_is_known() {
+    let prompt = core_system_prompt();
+    assert!(prompt.contains(
+        "Once you know enough to act, act. Do not work out again what the conversation has already established, or reopen a decision the user has made."
+    ));
+}
+
+#[test]
+fn core_system_prompt_recommends_one_option() {
+    let prompt = core_system_prompt();
+    assert!(prompt.contains(
+        "When comparing options, recommend one instead of listing every possibility."
+    ));
+}
+
+#[test]
+fn core_system_prompt_looks_before_delete_or_overwrite() {
+    let prompt = core_system_prompt();
+    assert!(prompt.contains("Before you delete or overwrite something, look at what is there."));
+}
+
+#[test]
+fn core_system_prompt_warns_external_content_is_published() {
+    let prompt = core_system_prompt();
+    assert!(prompt.contains(
+        "Content sent to an external service is published; it may stay cached or indexed even after it is deleted."
+    ));
+}
+
+#[test]
+fn core_system_prompt_reports_outcomes_accurately() {
+    let prompt = core_system_prompt();
+    assert!(prompt.contains(
+        "Report outcomes accurately. If a test failed, say so and include the output. If you skipped a step, say which one. When something is done and verified, say so plainly."
+    ));
+}
+
+#[test]
+fn core_system_prompt_points_to_code_with_file_path_line_number() {
+    let prompt = core_system_prompt();
+    assert!(prompt.contains("write it as `file_path:line_number`"));
+}
+
+#[test]
+fn core_system_prompt_no_todo_auto_suggestion_point() {
+    let prompt = core_system_prompt();
+    assert!(!prompt.contains("proactively suggest marking"));
+    assert!(!prompt.contains("(REQ-241)"));
+}
+
+#[test]
+fn every_title_is_on_its_own_line() {
+    let prompt = core_system_prompt();
+    for title in ["Tone:", "Length and format:", "Proactivity:", "Working on a task:"] {
+        assert!(
+            prompt.contains(&format!("\n{title}\n- ")),
+            "標題 {title} 應獨佔一行：{prompt}"
+        );
+    }
+}

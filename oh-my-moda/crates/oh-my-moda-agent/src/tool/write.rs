@@ -21,7 +21,7 @@ impl Tool for WriteTool {
     }
 
     fn description(&self) -> String {
-        "Create or overwrite a file with the given content. Prefer over bash redirection/tee for file writing.".to_string()
+        "Create or overwrite a file with the given content. Prefer over bash redirection/tee for file writing. Use it for new files or full replacement; use edit to change part of a file.".to_string()
     }
 
     fn input_schema(&self) -> Value {
