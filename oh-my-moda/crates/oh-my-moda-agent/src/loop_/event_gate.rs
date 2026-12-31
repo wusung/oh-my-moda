@@ -14,8 +14,7 @@ impl AgenticLoop {
     /// `McpEvents` 帶 `event` 時的「一律拒絕」檢查。
     /// 回傳 `Some(訊息)` 表示直接拒絕；`None` 表示交給一般核准流程。
     pub(super) fn mcp_event_subscription_denial(&self, tool_name: &str, args: &Value, mode: PermissionMode) -> Option<String> {
-        let tty = std::io::stdin().is_terminal();
-        self.mcp_event_subscription_denial_with_tty(tool_name, args, mode, tty)
+        self.mcp_event_subscription_denial_with_tty(tool_name, args, mode, stdin_is_terminal())
     }
 
     /// 同 [`Self::mcp_event_subscription_denial`]，但 `tty` 由呼叫者傳入（測試用）。
@@ -48,8 +47,7 @@ impl AgenticLoop {
         {
             return Some("Only a person can approve an MCP event subscription, and nobody can be asked in this session.".to_string());
         }
-        // 4. 權限 deny 規則擋下該伺服器（`mcp__<伺服器>`、`mcp__<伺服器>__*`）。
-        //    完整等於 `mcp__<伺服器>__events` 的規則只是禁一個叫 `events` 的工具，不算擋下伺服器，排除。
+        // 4. 權限 deny 規則擋下該伺服器。
         if let Some(server) = args.get("server").and_then(Value::as_str) {
             if server_is_denied(server, &self.settings.permissions.deny) {
                 return Some("A permission rule blocks the MCP server".to_string());
@@ -59,13 +57,20 @@ impl AgenticLoop {
     }
 }
 
-/// 伺服器是否被 deny 規則擋下（`mcp__<伺服器>`、`mcp__<伺服器>__*`、與 `*`）。
-/// `mcp__<伺服器>__events` 只是禁一個叫 `events` 的工具，不算擋下伺服器。
+/// 整個伺服器是否被 deny 規則擋下（`mcp__<伺服器>`、`mcp__<伺服器>__*`、`*`）。
+/// 規則要同時擋下兩個不同的工具名稱才算；只擋某個工具的規則（包括名稱剛好相同的）不算。
 fn server_is_denied(server: &str, deny: &[String]) -> bool {
-    let full = mcp_full_tool_name(server, "events");
-    deny.iter().any(|r| {
-        r.as_str() != full.as_str() && mcp_fully_denied(r, &full)
-    })
+    let names = ["events", "a"].map(|tool| mcp_full_tool_name(server, tool));
+    deny.iter().any(|rule| names.iter().all(|name| mcp_fully_denied(rule, name)))
+}
+
+/// stdin 是否為終端。單元測試在 CI 上沒有終端，以 `tests::TTY` 指定。
+fn stdin_is_terminal() -> bool {
+    #[cfg(test)]
+    if let Some(tty) = tests::TTY.get() {
+        return tty;
+    }
+    std::io::stdin().is_terminal()
 }
 
 #[cfg(test)]

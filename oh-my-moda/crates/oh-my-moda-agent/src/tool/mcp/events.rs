@@ -3,9 +3,9 @@
 //! 不帶 `event` 列出；帶 `event`（非 null）進入訂閱流程，必須經使用者核准後才送 `events/stream`。
 //! 訂閱的登記表與背景工作在 `subscriptions`；核准前的一律拒絕在 `loop_/event_gate`。
 
-use super::{McpSession, subscriptions};
+use super::subscriptions::{self, one_line, SUBSCRIPTIONS};
+use super::McpSession;
 use crate::tool::{Loss, Tool};
-use crate::terminal_text::strip_terminal_controls;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use oh_my_moda_config::debug;
@@ -80,8 +80,9 @@ fn parse_subscribe(args: &Value) -> Result<SubParams, String> {
     }
     let timeout_ms = match args.get(TIMEOUT_MS_ARG) {
         None | Some(Value::Null) => None,
-        Some(Value::Number(n)) => n.as_u64().filter(|&ms| ms > 0).ok_or("timeout_ms must be a positive integer")?,
-        Some(_) => return Err("timeout_ms must be a positive integer".to_string()),
+        Some(value) => {
+            Some(value.as_u64().filter(|ms| *ms > 0).ok_or_else(|| "timeout_ms must be a positive integer".to_string())?)
+        }
     };
     Ok(SubParams {
         server: server.to_string(),
@@ -93,15 +94,14 @@ fn parse_subscribe(args: &Value) -> Result<SubParams, String> {
 }
 
 /// 訂閱時的核准損失：`text` 給畫面顯示，`detail` 為參數的完整 JSON，`always_ask` 為 true。
-/// 四個欄位都去除終端控制碼，並把換行／縮排換成空格，避免偽造核准畫面。
+/// 每個欄位都是一行、不含終端控制碼，避免偽造核准畫面。
 fn subscribe_loss(params: &SubParams) -> Loss {
-    let one_line = |s: &str| strip_terminal_controls(s).replace(['\n', '\r', '\t'], " ");
     let text = format!(
         "Claude wants to subscribe to {}\nServer: {}\nDescription: {}\nArguments: {}",
         one_line(&params.event),
         one_line(&params.server),
         one_line(&params.description),
-        serde_json::to_string(&params.arguments).unwrap_or_default(),
+        one_line(&params.arguments.to_string()),
     );
     let detail = serde_json::to_string(&json!({
         "server": params.server,
@@ -186,8 +186,7 @@ impl Tool for McpEventsTool {
         json!({
             "type": "object",
             "properties": {
-                "server": {"type": "string", "description": "MCP server name; required to subscribe, optional to list"}
-                ,
+                "server": {"type": "string", "description": "MCP server name; required to subscribe, optional to list"},
                 "event": {"type": "string", "description": "Event type name to subscribe to; omit to list all events"},
                 "arguments": {"type": "object", "description": "Subscription arguments matching the event's inputSchema"},
                 "description": {"type": "string", "description": "User-visible description of the subscription; required to subscribe"},
@@ -222,14 +221,9 @@ impl Tool for McpEventsTool {
     /// 列出時直接執行；訂閱只能在核准後經 `invoke_approved` 送出，`invoke` 收到訂閱參數時拒絕。
     async fn invoke(&self, args: Value) -> Result<Value> {
         if args.get(EVENT_ARG).is_some_and(|v| !v.is_null()) {
-            // 參數不合規時回 parse_subscribe 的錯誤；合規則表示未核准的訂閱，直接拒絕。
-            if let Ok(_) = parse_subscribe(&args) {
-                return Err(anyhow!("subscribing to an event needs user approval"));
-            }
-            return Err(anyhow!(
-                "{}",
-                parse_subscribe(&args).unwrap_err()
-            ));
+            // 參數不合規時回該錯誤；合規表示沒有經過核准。
+            parse_subscribe(&args).map_err(|e| anyhow!(e))?;
+            return Err(anyhow!("subscribing to an event needs user approval"));
         }
         let server = args.get(SERVER_ARG).and_then(Value::as_str);
         self.0.events(server).await
@@ -241,8 +235,7 @@ impl Tool for McpEventsTool {
         if !args.get(EVENT_ARG).is_some_and(|v| !v.is_null()) {
             return self.invoke(args).await;
         }
-        let params = parse_subscribe(&args)
-            .map_err(|e| anyhow!("{e}"))?;
+        let params = parse_subscribe(&args).map_err(|e| anyhow!(e))?;
         let loss = subscribe_loss(&params);
         let approved = approved.ok_or_else(|| anyhow!("subscribing to an event needs user approval"))?;
         if approved != &loss {
@@ -257,22 +250,11 @@ impl Tool for McpEventsTool {
                 params.server
             ));
         }
-        let event_value = json!({"name": params.event});
         let id = format!("evt_{}", Uuid::new_v4());
-        if !subscriptions::SUBSCRIPTIONS.register(&id, &params.server, &params.event, &params.description) {
-            return Err(anyhow!("subscription id already exists"));
-        }
-        let task = tokio::spawn(subscriptions::run_subscription(
-            id.clone(),
-            client,
-            event_value,
-            params.arguments,
-            params.timeout_ms,
-        ));
-        let abort = task.abort_handle();
-        if !subscriptions::SUBSCRIPTIONS.set_abort(&id, abort) {
-            return Err(anyhow!("subscription already stopped"));
-        }
+        SUBSCRIPTIONS.register(&id, &params.server, &params.event, &params.description);
+        let task = tokio::spawn(subscriptions::run(id.clone(), client, params.event, params.arguments, params.timeout_ms));
+        // 工作可能已經結束（例如伺服器沒有這個事件）；原因由通知告知，這裡一律回傳 id。
+        SUBSCRIPTIONS.set_abort(&id, task.abort_handle());
         Ok(json!({"id": id, "status": "subscribing"}))
     }
 

@@ -46,7 +46,6 @@ mod skill_call;
 mod skill_shell;
 mod stop_hook;
 mod streaming;
-mod subscriptions;
 mod terminal_prompt;
 mod tool_call;
 mod tool_error;

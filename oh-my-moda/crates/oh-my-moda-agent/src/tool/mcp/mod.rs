@@ -16,12 +16,12 @@
 mod catalog;
 mod events;
 mod instructions;
-mod subscriptions;
 mod naming;
 mod resources;
 mod result_limit;
 mod server_tool;
 mod startup;
+mod subscriptions;
 
 pub use startup::StartMode;
 pub(crate) use instructions::{fill_section, SECTION_SLOT};
