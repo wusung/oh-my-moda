@@ -3,6 +3,7 @@
 
 use crate::d114_support::pty::Pty;
 use crate::d114_support::*;
+use std::time::{Duration, Instant};
 
 fn sandbox() -> Sandbox {
     let mut sb = Sandbox::new();
@@ -26,6 +27,28 @@ fn same_as_top_level(sb: &Sandbox, args: &[&str]) -> Run {
     session
 }
 
+/// 歡迎框的下緣（`Model:` 之後的框線）已經印出。
+fn welcome_drawn(logs: &str) -> bool {
+    logs.split_once("Model: ").is_some_and(|(_, rest)| rest.lines().skip(1).any(|l| l.starts_with(['+', '╰', '└'])))
+}
+
+/// 等背景工作階段印完歡迎畫面：`logs` 含歡迎框下緣，且相隔 200 毫秒的兩次內容相同。
+/// 否則先後兩個命令可能讀到不同長度的輸出。
+#[track_caller]
+fn wait_logs_settled(sb: &Sandbox, id: &str) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut last = String::new();
+    loop {
+        let now = sb.run(&["logs", id]).stdout;
+        if welcome_drawn(&now) && now == last {
+            return;
+        }
+        assert!(Instant::now() < deadline, "logs 沒有穩定：{now}");
+        last = now;
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 #[test]
 fn ac01_list_shows_background_then_stored_sessions() {
     let sb = sandbox();
@@ -43,6 +66,7 @@ fn ac01_list_shows_background_then_stored_sessions() {
 fn ac02_attach_shows_the_same_as_top_level() {
     let sb = sandbox();
     let id = sb.background(&[SLOW]);
+    wait_logs_settled(&sb, &id);
     let attach = |args: &[&str]| {
         let mut pty = Pty::start(&sb, args);
         pty.wait_text("(Ctrl-C detaches)");
@@ -55,6 +79,7 @@ fn ac02_attach_shows_the_same_as_top_level() {
 fn ac03_logs_matches_and_keeps_the_session_running() {
     let sb = sandbox();
     let id = sb.background(&[SLOW]);
+    wait_logs_settled(&sb, &id);
     let r = same_as_top_level(&sb, &["logs", &id]);
     assert_eq!(r.code, Some(0), "{}", r.stderr);
     assert!(alive(sb.pid(&id)));
