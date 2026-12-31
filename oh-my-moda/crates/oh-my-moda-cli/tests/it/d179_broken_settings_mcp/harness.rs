@@ -246,7 +246,7 @@ impl Tui {
             let before = bodies.lock().unwrap().len();
             self.master.write_all(b"go\r").unwrap();
             // `screen()` 是累積的輸出，早已含提示字元，只能以請求數判斷這一輪是否送出。
-            self.wait("對話請求", |_| bodies.lock().unwrap().len() > before);
+            self.wait("對話請求", |_| bodies.lock().unwrap().iter().skip(before).any(|b| b["tools"].is_array()));
             let found = expected_server
                 .is_none_or(|name| bodies.lock().unwrap().iter().skip(before).any(|b| has_server(b, name)));
             if found {
