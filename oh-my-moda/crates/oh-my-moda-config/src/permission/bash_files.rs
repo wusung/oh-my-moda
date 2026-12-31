@@ -213,7 +213,7 @@ impl Collector<'_> {
 }
 
 /// 終端機、標準輸入輸出與 `/dev/null`：不是檔案，規則不適用，否則 `Edit(//**)` 會擋下 `2>/dev/null`。
-pub(super) fn is_stream(path: &Path) -> bool {
+fn is_stream(path: &Path) -> bool {
     path.starts_with("/dev/fd") || ["/dev/null", "/dev/stderr", "/dev/stdin", "/dev/stdout", "/dev/tty"].iter().any(|p| path == Path::new(p))
 }
 

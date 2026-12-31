@@ -13,6 +13,7 @@ use super::protected::later;
 use crate::bash_script::{readings, ShellKind};
 
 mod commands;
+mod programs;
 mod structure;
 mod words;
 
@@ -38,7 +39,10 @@ pub enum Construct {
     Nested,
     Quoted,
     Variable,
-    Source,
+    /// `source`、`.`、`eval`；內容為命令名稱。
+    Runs(String),
+    /// `find` 的 `-exec`、`-ok`。
+    FindExec,
     /// 行內程式；內容為程式名稱。
     Inline(String),
     MultipleCd,
@@ -46,7 +50,7 @@ pub enum Construct {
     Wildcard,
     /// 同一命令建立連結又讀檔。
     LinkThenRead,
-    /// 要讀的檔案執行時才決定（`find -exec`、`xargs`、`--files0-from`、`env -S`）。
+    /// 要讀的檔案執行時才決定（`xargs`、`--files0-from`、`env -S`）。
     Indirect,
 }
 
@@ -76,7 +80,10 @@ impl fmt::Display for Construct {
             Construct::Inline(program) => {
                 return write!(f, "{program} runs inline code, which cannot be checked against the read block")
             }
-            Construct::Source => return f.write_str("'source' can run other commands, which can't be checked before it runs"),
+            Construct::Runs(command) => return write!(f, "'{command}' can run other commands, which can't be checked before it runs"),
+            Construct::FindExec => {
+                return f.write_str("find with '-exec' can run commands or change or delete files, so a general rule for find doesn't cover it")
+            }
             Construct::Unparsed => "Part of this command",
             Construct::Group => "A group in braces or double parentheses in this command",
             Construct::Nested => "A nested command in this command",

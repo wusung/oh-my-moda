@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use super::commands as extra;
+use super::programs::{self, Program};
 use super::{Construct, Why};
 use crate::bash_script::{Ch, ShellWord, Simple};
 use crate::permission::bash_files::commands::{self as listed, Operands};
-use crate::permission::bash_files::is_stream;
 use crate::permission::protected::command::{base_name, copy_operands, sed_files};
 use crate::permission::protected::expand::{braces, globs, tilde};
 use crate::permission::protected::options::{parse, Parsed, Spec};
@@ -85,10 +85,8 @@ impl<'a> Judge<'a> {
         if word.text() == "-" {
             return;
         }
+        // `/dev/null`、`/dev/stdin` 等裝置沒有例外
         for path in self.paths(word, at) {
-            if is_stream(&path) {
-                continue;
-            }
             self.reads = true;
             if !(self.inside)(&path) {
                 self.found.get_or_insert(Why::Outside(path));
@@ -96,23 +94,31 @@ impl<'a> Judge<'a> {
         }
     }
 
-    /// 不認得的程式：只看命令列上寫出的路徑。
+    /// 不認得的程式：命令列上的路徑，以及執行時所在的目錄。
     fn named(&mut self, program: &str, args: &[ShellWord], at: Place) {
-        for arg in args {
-            let text = arg.text();
-            let Some(value) = extra::path_argument(&text) else { continue };
-            let word = arg.from(text.chars().count() - value.chars().count());
-            // 含變數的引數不一定是路徑，只有讀檔命令才因此詢問
-            if word.is_unknown() {
-                continue;
+        for dir in at.state.places(at.chdir) {
+            match dir {
+                Some(dir) => self.name(program, dir.real, true),
+                None => self.stop(Construct::UnknownDirectory),
             }
-            let written = value.starts_with(['/', '~']) || value.contains('/') || value == "..";
-            for path in self.paths(&word, at) {
-                // 單一名稱只有實際存在（例如指向外面的連結）才算
-                if !is_stream(&path) && (written || path.symlink_metadata().is_ok()) && !(self.inside)(&path) {
-                    self.found.get_or_insert_with(|| Why::Named { program: program.to_string(), path });
+        }
+        for arg in args {
+            for arg in self.expand(arg, at.state) {
+                let text = arg.text();
+                let Some(value) = extra::path_argument(&text) else { continue };
+                let word = arg.from(text.chars().count() - value.chars().count());
+                let written = value.starts_with(['/', '~']) || value.contains('/') || value == "..";
+                for path in self.paths(&word, at) {
+                    self.name(program, path, written);
                 }
             }
+        }
+    }
+
+    /// 單一名稱只有實際存在（例如指向外面的連結）才算路徑。
+    fn name(&mut self, program: &str, path: PathBuf, written: bool) {
+        if (written || path.symlink_metadata().is_ok()) && !(self.inside)(&path) {
+            self.found.get_or_insert_with(|| Why::Named { program: program.to_string(), path });
         }
     }
 
@@ -126,7 +132,6 @@ impl<'a> Judge<'a> {
         self.values(&p, row.reads, at);
         self.values(&p, extra::extra_reads(name), at);
         match row.operands {
-            Operands::Write => return,
             Operands::Script { given_by } if p.value(given_by).is_none() && !p.operands.is_empty() => {
                 p.operands.remove(0);
             }
@@ -162,7 +167,7 @@ impl<'a> Judge<'a> {
         for pair in rest.windows(2) {
             match pair[0].text().as_str() {
                 "-newer" | "-anewer" | "-cnewer" | "-samefile" => self.read(pair[1], at),
-                "-exec" | "-execdir" | "-ok" | "-okdir" if reads_files(&base_name(&pair[1].text())) => self.stop(Construct::Indirect),
+                "-exec" | "-execdir" | "-ok" | "-okdir" => self.stop(Construct::FindExec),
                 _ => {}
             }
         }
@@ -177,10 +182,11 @@ impl<'a> Judge<'a> {
         self.values(&p, &["a", "arg-file"], at);
         let command = &args[args.len() - p.rest..];
         let Some((name, rest)) = command.split_first() else { return };
-        if reads_files(&base_name(&name.text())) {
+        let program = base_name(&name.text());
+        if reads_files(&program) || extra::is_interpreter(&program) {
             self.stop(Construct::Indirect);
         } else {
-            self.named(&base_name(&name.text()), rest, at);
+            self.named(&program, rest, at);
         }
     }
 
@@ -198,26 +204,36 @@ fn reads_files(name: &str) -> bool {
     listed::find(name).is_some_and(|row| row.operands != Operands::Write)
         || extra::find(name).is_some()
         || extra::is_shell(name)
+        || matches!(name, "parallel" | "watch")
         || matches!(name, "." | "cp" | "dd" | "mv" | "sed" | "source")
 }
 
 impl Visitor for Judge<'_> {
     fn redirects(&mut self, cmd: &Simple, state: &State) {
+        // 只看輸入重導向；`</dev/null` 與其他檔案相同（REQ-172 重導向實測）
         cmd.reads.iter().for_each(|w| self.read(w, Place { state, chdir: None }));
     }
 
     fn command(&mut self, name: &str, args: &[ShellWord], state: &State, chdir: Option<&ShellWord>) {
         let at = Place { state, chdir };
         let texts: Vec<_> = args.iter().map(ShellWord::text).collect();
-        if extra::runs_inline_code(name, texts.iter().map(String::as_str)) {
+        let texts = || texts.iter().map(String::as_str);
+        if extra::runs_inline_code(name, texts()) || extra::runs_command_string(name, texts()) {
             return self.stop(Construct::Inline(name.to_string()));
         }
-        if texts.iter().any(|t| t.starts_with("--files0-from")) {
+        if matches!(name, "awk" | "gawk" | "mawk" | "nawk" | "sed") {
+            match programs::check(name, args) {
+                Program::Safe => {}
+                Program::Risky => return self.stop(Construct::Inline(name.to_string())),
+                Program::Unknown => return self.stop(Construct::Variable),
+            }
+        }
+        if texts().any(|t| t.starts_with("--files0-from")) {
             return self.stop(Construct::Indirect);
         }
         match name {
-            "." | "source" => self.stop(Construct::Source),
-            "eval" => self.stop(Construct::Inline(name.to_string())),
+            "." => self.stop(Construct::Runs("source".into())),
+            "eval" | "source" => self.stop(Construct::Runs(name.to_string())),
             "builtin" | "busybox" | "setsid" => self.carried(args, "", at),
             "stdbuf" => self.carried(args, "ioe", at),
             "xargs" => self.xargs(args, at),
@@ -237,11 +253,12 @@ impl Visitor for Judge<'_> {
             }
             _ if name.contains('\0') => self.stop(Construct::Variable),
             _ => {
-                if let Some(row) = listed::find(name) {
+                if extra::reads_nothing(name) {
+                } else if let Some(row) = listed::find(name).filter(|row| row.operands != Operands::Write) {
                     self.listed(name, row, args, at);
                 } else if let Some(row) = extra::find(name) {
                     self.other(row, args, at);
-                } else if !extra::reads_nothing(name) {
+                } else {
                     self.named(name, args, at);
                 }
             }

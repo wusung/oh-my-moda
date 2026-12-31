@@ -49,7 +49,8 @@ pub(super) fn extra_reads(name: &str) -> &'static [&'static str] {
     }
 }
 
-/// 不讀取引數所指檔案的命令；寫入另由寫入的限制管理。
+/// 不讀取引數所指檔案內容的命令；寫入另由寫入的限制管理。
+/// `echo`、`test`、`[`、`mkdir` 有 Claude Code 實測，其餘依內容不外洩認定。
 pub(super) fn reads_nothing(name: &str) -> bool {
     matches!(
         name,
@@ -62,51 +63,90 @@ pub(super) fn is_shell(name: &str) -> bool {
     matches!(name, "bash" | "dash" | "sh" | "zsh")
 }
 
-/// 引數要求直譯器執行寫在命令列上的程式。`node`、`perl`、`ruby` 尚未實測，比照辦理。
-pub(super) fn runs_inline_code<'a>(name: &str, mut args: impl Iterator<Item = &'a str>) -> bool {
-    let base = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    // （執行程式的短選項, 之後的部分是值的短選項, 整個引數是值的選項）
-    let (run, valued, long): (&[char], &str, &[&str]) = match base {
-        _ if is_shell(name) => (&['c'], "oO", &[]),
-        "python" => (&['c'], "mWX", &[]),
-        "node" | "nodejs" => (&['e', 'p'], "r", &["--eval", "--print"]),
-        "perl" => (&['e', 'E'], "IMm", &[]),
-        "ruby" => (&['e'], "Ir", &[]),
-        _ => return false,
-    };
+struct Interpreter {
+    /// 表示程式寫在命令列或由標準輸入讀入的短選項。
+    run: &'static str,
+    /// 之後的部分是值的短選項。
+    valued: &'static str,
+    long: &'static [&'static str],
+    /// 只印出資訊、不執行任何程式的引數。
+    info: &'static [&'static str],
+}
+
+fn interpreter(name: &str) -> Option<Interpreter> {
+    let new = |run, valued, long, info| Some(Interpreter { run, valued, long, info });
+    match name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.') {
+        _ if is_shell(name) => new("cs", "oO", &[], &["--version", "--help"]),
+        "python" => new("c", "mWX", &[], &["--version", "-V", "-VV", "--help", "-h"]),
+        "node" | "nodejs" => new("ep", "r", &["--eval", "--print"], &["--version", "-v", "--help", "-h"]),
+        "perl" => new("eE", "IMm", &[], &["--version", "-v", "--help", "-h"]),
+        "ruby" => new("e", "Ir", &[], &["--version", "-v", "--help", "-h"]),
+        _ => None,
+    }
+}
+
+pub(super) fn is_interpreter(name: &str) -> bool {
+    interpreter(name).is_some()
+}
+
+/// 直譯器執行的不是腳本檔：程式寫在命令列上，或沒有腳本引數而由標準輸入讀入。
+/// `node`、`perl`、`ruby` 尚未實測，比照辦理。
+pub(super) fn runs_inline_code<'a>(name: &str, args: impl Iterator<Item = &'a str>) -> bool {
+    let Some(spec) = interpreter(name) else { return false };
+    let args: Vec<_> = args.collect();
+    if !args.is_empty() && args.iter().all(|a| spec.info.contains(a)) {
+        return false;
+    }
+    let mut args = args.into_iter();
     while let Some(arg) = args.next() {
-        if long.iter().any(|l| arg == *l || arg.strip_prefix(l).is_some_and(|rest| rest.starts_with('='))) {
+        if spec.long.iter().any(|l| arg == *l || arg.strip_prefix(l).is_some_and(|rest| rest.starts_with('='))) || arg == "-" {
             return true;
         }
-        let Some(flags) = arg.strip_prefix('-').filter(|f| !f.is_empty() && !f.starts_with('-')) else {
-            if arg.starts_with("--") && arg.len() > 2 {
-                continue;
-            }
+        if arg == "--" {
+            return args.next().is_none_or(|script| script == "-");
+        }
+        if arg.starts_with("--") {
+            continue;
+        }
+        let Some(flags) = arg.strip_prefix('-') else {
             return false; // 第一個引數是腳本；之後的選項交給腳本
         };
         for (i, c) in flags.char_indices() {
-            if run.contains(&c) {
+            if spec.run.contains(c) {
                 return true;
             }
-            if valued.contains(c) {
+            if spec.valued.contains(c) {
+                if c == 'm' && name.starts_with("python") {
+                    return false; // 之後的引數交給模組
+                }
                 if i + 1 == flags.len() {
-                    if base == "python" && c == 'm' {
-                        return false; // 之後的引數交給模組
-                    }
                     args.next();
                 }
                 break;
             }
         }
     }
-    false
+    true
 }
 
-/// 不認得的程式：引數中哪一段是路徑。選項只看 `=` 之後；`@檔案` 去掉 `@`；網址不算。
+/// 把引數當成命令字串執行的程式。
+pub(super) fn runs_command_string<'a>(name: &str, mut args: impl Iterator<Item = &'a str>) -> bool {
+    match name {
+        "parallel" | "watch" => true,
+        "flock" | "script" | "su" => {
+            args.any(|a| a.starts_with("--command") || (a.starts_with('-') && !a.starts_with("--") && a.contains('c')))
+        }
+        _ => false,
+    }
+}
+
+/// 不認得的程式：引數中哪一段是路徑。長選項看 `=` 之後，短選項看緊接的值（`-I/usr/include`）；
+/// `@檔案` 去掉 `@`；網址不算。
 pub(super) fn path_argument(arg: &str) -> Option<&str> {
     let value = match arg.split_once('=') {
         Some((key, value)) if !key.contains('/') => value,
-        _ if arg.starts_with('-') => return None,
+        _ if arg.starts_with("--") => return None,
+        _ if arg.starts_with('-') => arg.get(2..)?,
         _ => arg,
     };
     let value = value.strip_prefix('@').unwrap_or(value);
