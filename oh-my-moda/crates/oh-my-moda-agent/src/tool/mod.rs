@@ -46,6 +46,7 @@ pub use skill::SkillTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
 pub use todo::{TodoContext, TodoWrite};
 pub use agent::AgentTool;
+pub use ask_user_question::AskUserQuestion;
 pub use enter_plan_mode::EnterPlanMode;
 pub use enter_worktree_tool::EnterWorktreeTool;
 pub use exit_plan_mode::ExitPlanMode;

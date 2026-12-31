@@ -8,7 +8,7 @@ use oh_my_moda_ui::question_card::Card;
 
 const PLACEHOLDER: &str = "Type something else";
 const NOT_ANSWERED: &str = "Not answered";
-/// 審閱頁標題欄的上限。
+/// 審閱頁標題欄的上限；窄終端時另以寬度的三分之一為限。
 const MAX_HEADER: usize = 24;
 /// 留給提問以外內容（底部區）的列數，以及提問至少要有的列數。
 const RESERVED: usize = 8;
@@ -135,7 +135,7 @@ fn other_rows(prefix: &str, text: &str, caret: Option<usize>, width: usize) -> V
 
 /// 審閱頁：每題的答案，以及送出與取消。
 fn review(input: &Input, card: &Card, width: usize) -> Body {
-    let headers: Vec<String> = input.questions.iter().map(|q| format!("{}:", clip(&inline(&q.header), MAX_HEADER))).collect();
+    let headers: Vec<String> = input.questions.iter().map(|q| format!("{}:", clip(&inline(&q.header), MAX_HEADER.min(width / 3)))).collect();
     let widest = headers.iter().map(|h| columns(h)).max().unwrap_or(0);
     let mut body = Body::default();
     for (i, (asked, header)) in input.questions.iter().zip(&headers).enumerate() {
@@ -145,7 +145,7 @@ fn review(input: &Input, card: &Card, width: usize) -> Body {
     }
     for (i, label) in ["Submit answers", "Cancel"].iter().enumerate() {
         let focused = card.review_cursor == i;
-        body.item(focused, [format!("{}{label}", prefix(focused, i, None))]);
+        body.item(focused, [clip(&format!("{}{label}", prefix(focused, i, None)), width)]);
     }
     body
 }

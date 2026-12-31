@@ -107,7 +107,7 @@ fn own_text_shows_the_caret() {
 fn the_caret_is_found_on_a_folded_row() {
     let rows = show(&[db()], &typed("3abcdefghijklmnopqrstuvwxyz"), (20, 40));
     let other: Vec<&String> = rows.iter().rev().skip(1).take(3).collect();
-    assert_eq!(other, ["       uvwxyz\x1b[7m \x1b[27m", "       klmnopqrst", "  ❯ 3. abcdefghi"]);
+    assert_eq!(other, ["       tuvwxyz\x1b[7m \x1b[27m", "       jklmnopqrs", "  ❯ 3. abcdefghi"]);
 }
 
 /// 模型的文字不能送出控制碼，也不能多出看似選項或提示的列。
