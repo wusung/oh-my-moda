@@ -295,7 +295,13 @@ pub fn agent_interrupt_config(agent: &Agent, session_id: String, watch_keyboard:
     let mut cfg = TurnInterruptConfig::for_session(session_id, watch_keyboard);
     cfg.scratchpad_dir = agent.scratchpad_dir.clone();
     // SA-348：與 AgenticLoop 用同一函式取得外掛 hook（Stop／Interrupt 也執行外掛 hook）。
-    (Hooks::new(agent.settings.as_ref().clone()).with_plugins(agent.plugin_hooks()), cfg)
+    // SA-392：代理定義的 hooks 與設定檔／外掛 hook 同一執行端。
+    (
+        Hooks::new(agent.settings.as_ref().clone())
+            .with_plugins(agent.plugin_hooks())
+            .with_agent(agent.agent_hooks()),
+        cfg,
+    )
 }
 
 /// 中斷要求所用的 session 識別：有持久化 session 用其 UUID，否則用本行程固定的 UUID。

@@ -64,7 +64,7 @@ pub(super) struct HookSession {
     transcript: Option<PathBuf>,
     mode: String,
     /// 子代理的 id 與類型。
-    agent: Option<(String, String)>,
+    pub(crate) agent: Option<(String, String)>,
 }
 
 impl HookSession {

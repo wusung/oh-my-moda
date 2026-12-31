@@ -68,9 +68,7 @@ struct Verdict {
 impl Hooks {
     /// 是否有 hook 要執行；沒有時呼叫端不必準備輸入（NFR-309-01）。
     pub fn has_user_prompt(&self) -> bool {
-        let configured = self.settings.hooks.hooks.contains_key(EVENT)
-            || self.plugins.iter().any(|p| p.groups.iter().any(|(event, _)| event == EVENT));
-        configured && !self.matching_hooks(EVENT, "").is_empty()
+        self.configured(EVENT) && !self.matching_hooks(EVENT, "").is_empty()
     }
 
     /// 執行全部 hook 並合併結果；不套用 matcher。

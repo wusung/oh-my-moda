@@ -50,6 +50,7 @@ fn agent_with_type(tools: &[&str], settings: Settings) -> (Agent, Arc<RecordingM
         is_builtin: false,
         from_repo: false,
         mcp: Default::default(),
+        hooks: Default::default(),
         effort: None,
         max_turns: None,
         permission_mode: None,

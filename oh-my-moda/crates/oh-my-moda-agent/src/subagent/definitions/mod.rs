@@ -10,6 +10,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use super::AgentType;
+use crate::subagent::agent_hooks::AgentHooks;
 use super::mcp_servers::AgentMcp;
 
 mod convert;
@@ -223,7 +224,20 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
 /// `convert_items` 加上 `mcpServers`（代理檔另外處理這個欄位）。
 fn convert_with_servers(raw_items: Vec<(String, Value)>, is_deprecated: bool) -> Result<Vec<AgentType>, Vec<String>> {
     let servers: Vec<AgentMcp> = raw_items.iter().map(|(name, def)| AgentMcp::from_flag(name, def)).collect();
+    // `--agents` 的 `hooks`：convert_items 會移動 `raw_items`，故先解析每個定義的 hooks（SA-392）。
+    // 解析失敗時給預設值，不中斷其他欄位；錯誤已由 `validate_hooks` 在定義驗證階段回報。
+    let hooks: Vec<AgentHooks> = raw_items
+        .iter()
+        .map(|(name, def)| {
+            def.get("hooks")
+                .and_then(|v| AgentHooks::parse(v, &format!("代理 {name}")).ok())
+                .unwrap_or_default()
+        })
+        .collect();
     let mut agents = convert::convert_items(raw_items, is_deprecated)?;
+    for (agent, parsed) in agents.iter_mut().zip(hooks) {
+        agent.hooks = parsed;
+    }
     // 成功時，每個定義依原順序各產生一個代理。
     for (agent, mcp) in agents.iter_mut().zip(servers) {
         agent.mcp = mcp;
