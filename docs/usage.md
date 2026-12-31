@@ -2195,6 +2195,8 @@ ommd 會印出授權網址並開啟瀏覽器，在瀏覽器完成授權後回到
 
 帳號存在 `~/.ommd/.chatgpt.json`（權限 0600），與 `.credentials.json` 分開。`--method`、`--sso`、`--console` 不能與 `--provider chatgpt` 一起使用。
 
+**互動模式**：`/login` 的清單第 2 項是 `Continue with ChatGPT`，也可以直接輸入 `/login chatgpt`。取消、逾時或失敗時只印訊息，會話繼續。`/logout chatgpt` 登出全部 ChatGPT 帳號。在終端機執行 `ommd auth login` 而不給 `--provider` 時，也會列出同一份清單。
+
 （對應 SA-366／REQ-324）
 
 認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。v0.11.0 起，`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_API_KEY` 只在符合下節條件時使用，排在 `OMMD_API_KEY` 之後、`MODA_API_KEY` 之前（D-242）。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
@@ -2264,8 +2266,8 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
-- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰。v0.11.0 起，選擇與金鑰都不顯示，等待上限 5 分鐘，按 Ctrl-C 只取消登入，會話繼續；v0.10.0 以前太早貼上時金鑰可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
-- `/logout [provider]`：未給 provider 刪除全部憑證；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
+- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰。v0.11.0 起，選擇與金鑰都不顯示，等待上限 5 分鐘，按 Ctrl-C 只取消登入，會話繼續；v0.10.0 以前太早貼上時金鑰可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。v0.12.0 起（尚未出版）可選 ChatGPT，見「ChatGPT 帳號登入」。
+- `/logout [provider]`：未給 provider 刪除全部憑證，v0.12.0 起（尚未出版）也登出全部 ChatGPT 帳號；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
 
 未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
 

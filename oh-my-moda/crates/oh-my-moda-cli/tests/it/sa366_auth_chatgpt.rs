@@ -97,18 +97,18 @@ impl Drop for Login {
     }
 }
 
-fn url_in(text: &str) -> String {
+pub(crate) fn url_in(text: &str) -> String {
     text.lines().map(str::trim).find(|line| line.starts_with("https://")).expect(text).to_string()
 }
 
 /// 查詢參數的原始值（未解碼）。
-fn param<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn param<'a>(url: &'a str, name: &str) -> Option<&'a str> {
     let query = url.split_once('?')?.1;
     query.split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
 }
 
 /// `redirect_uri` 的連接埠。
-fn port(url: &str) -> u16 {
+pub(crate) fn port(url: &str) -> u16 {
     let redirect = param(url, "redirect_uri").unwrap();
     let rest = redirect.strip_prefix("http%3A%2F%2F127.0.0.1%3A").expect(redirect);
     rest.split('%').next().unwrap().parse().unwrap()
