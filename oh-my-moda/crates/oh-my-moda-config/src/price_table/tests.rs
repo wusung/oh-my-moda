@@ -144,7 +144,8 @@ fn sa365_custom_provider_rates_adopted() {
             input: 3.0,
             output: 15.0,
             cache_read: 0.3,
-            cache_write: 3.75,
+            cache_write_5m: 3.75,
+            cache_write_1h: 3.75,
         }),
     );
     let (price, _factor, managed) = effective_price("acme/claude-opus-5", &pricing).unwrap();
@@ -169,4 +170,62 @@ fn sa365_custom_provider_undefined_same_as_before() {
         effective_price("claude-opus-5", &pricing)
     );
     assert!(effective_price("anthropic/claude-opus-5", &pricing).is_some());
+}
+
+#[test]
+fn cc_overrides_applies_multiplier_to_rates() {
+    // AC-081-06：overrides 單價乘上全域 multiplier。
+    let pricing = ModelPricing::from_value(&json!({
+        "multiplier": 0.85,
+        "overrides": {
+            "claude-sonnet-4-6": {
+                "input": 2.4, "output": 12, "cacheRead": 0.24, "cacheWrite5m": 3, "cacheWrite1h": 4.8
+            }
+        }
+    }))
+    .0;
+    let (price, factor, managed) = effective_price("claude-sonnet-4-6", &pricing).unwrap();
+    assert!(managed);
+    assert!((factor - 0.85).abs() < 1e-9);
+    assert!((price.input_per_million - 2.4).abs() < 1e-9);
+    assert!((price.output_per_million - 12.0).abs() < 1e-9);
+    assert!((price.cache_read_per_million - 0.24).abs() < 1e-9);
+    assert!((price.cache_write_per_million - 3.0).abs() < 1e-9);
+    assert!((price.cache_write_1h_per_million - 4.8).abs() < 1e-9);
+}
+
+#[test]
+fn cc_multiplier_only_applies_to_list_price() {
+    // AC-081-07：只有 multiplier → 有 list price 的模型費率變半，標記為組織費率。
+    let (pricing, w) = ModelPricing::from_value(&json!(0.5));
+    assert!(w.is_empty(), "{w:?}");
+    let (price, factor, managed) = effective_price("claude-opus-4-5", &pricing).unwrap();
+    assert!(managed);
+    assert!((factor - 0.5).abs() < 1e-9);
+    assert!((price.input_per_million - 5.0).abs() < 1e-9);
+}
+
+#[test]
+fn cc_invalid_multiplier_ignored() {
+    // AC-081-07：multiplier 為 0／-1／11／"x" → 警告並忽略，維持 list price。
+    for mult in [json!(0), json!(-1), json!(11), json!("x")] {
+        let (pricing, w) = ModelPricing::from_value(&json!({"multiplier": mult}));
+        assert_eq!(w.len(), 1, "{mult}: {w:?}");
+        let (price, factor, managed) = effective_price("claude-opus-4-5", &pricing).unwrap();
+        assert!(!managed, "{mult} 不應標記為組織費率");
+        assert!((factor - 1.0).abs() < 1e-9, "{mult}: {factor}");
+        assert!((price.input_per_million - 5.0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn cc_legacy_cache_write_single_fills_both_in_cost() {
+    // AC-081-11：只有 cacheWrite 的費率物件，兩種寫入同價。
+    let (pricing, w) = ModelPricing::from_value(&json!({"moda-opus": {"input": 1, "output": 1, "cacheWrite": 3}}));
+    assert!(w.is_empty(), "{w:?}");
+    let (price, factor, managed) = effective_price("moda-opus", &pricing).unwrap();
+    assert!(managed);
+    assert!((factor - 1.0).abs() < 1e-9);
+    assert!((price.cache_write_per_million - 3.0).abs() < 1e-9);
+    assert!((price.cache_write_1h_per_million - 3.0).abs() < 1e-9);
 }

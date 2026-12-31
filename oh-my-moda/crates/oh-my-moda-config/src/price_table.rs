@@ -173,8 +173,8 @@ pub fn effective_price(model: &str, pricing: &ModelPricing) -> Option<(ModelPric
                         input_per_million: r.input,
                         output_per_million: r.output,
                         cache_read_per_million: r.cache_read,
-                        cache_write_per_million: r.cache_write,
-                        cache_write_1h_per_million: r.cache_write,
+                        cache_write_per_million: r.cache_write_5m,
+                        cache_write_1h_per_million: r.cache_write_1h,
                         long_prompt: None,
                     },
                     1.0,
@@ -187,20 +187,22 @@ pub fn effective_price(model: &str, pricing: &ModelPricing) -> Option<(ModelPric
     }
 
     let list = model_price(model);
+    let cc_multiplier = pricing.multiplier;
+    let factor_mult = cc_multiplier.unwrap_or(1.0);
     match pricing.rule_for(model) {
-        Some(PriceRule::Multiplier(f)) => list.map(|p| (p, f, true)),
+        Some(PriceRule::Multiplier(f)) => list.map(|p| (p, f * factor_mult, true)),
         Some(PriceRule::Rates(r)) => {
             let p = ModelPrice {
                 input_per_million: r.input,
                 output_per_million: r.output,
                 cache_read_per_million: r.cache_read,
-                cache_write_per_million: r.cache_write,
-                cache_write_1h_per_million: r.cache_write,
+                cache_write_per_million: r.cache_write_5m,
+                cache_write_1h_per_million: r.cache_write_1h,
                 long_prompt: None,
             };
-            Some((p, 1.0, true))
+            Some((p, factor_mult, true))
         }
-        None => list.map(|p| (p, 1.0, false)),
+        None => list.map(|p| (p, factor_mult, cc_multiplier.is_some())),
     }
 }
 
