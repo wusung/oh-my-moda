@@ -2,9 +2,9 @@
 **PR:** #1139 https://github.com/wusung/oh-my-moda/pull/1139
 **分支：** SA-220-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-220-swe-20262796
-**Head：** 6f085ec528900d0a884aa94ea4db2585fc4ec6ee
-**標題：** SA-220: ommd session 子命令與頂層命令一致
-**開立：** task_pr.py 2027-01-01 01:49:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 670d03a4e47c1a5e99853c5bbc40f8110e26211e
+**標題：** ommd session 子命令與頂層命令一致
+**開立：** task_pr.py 2027-01-01 01:57:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-220
@@ -21,7 +21,7 @@
 - 測試改為由一個行程建立、另一個行程操作。
 
 ## 測試
-Commit `6f085ec52`：
+Commit `6f085ec52`（之後只併入 main，修正 main 帶來的 lint 錯誤；完整測試以本 PR 的 CI 為準）：
 
 - oh-my-moda-agent `全部`：287 項通過（run 53002978868）
 - oh-my-moda-cli `--lib`：318 項通過（run 53003733360）

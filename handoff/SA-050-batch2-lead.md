@@ -241,3 +241,7 @@ FR-050-04、AC-050-02 規定 `--tools default` 不恢復 `bash`，改用 `--tool
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa0502/run.sh > /tmp/lead-fix2/0502.out 2>&1`
 
 第 1 項若改用分支後仍沒有請求，停下回報 stdout 與 stderr，不要改產品。
+
+### Lead 審查 `447b51d80`（2027-01-01）：通過
+
+斷言沒有放寬。`sa050_` 全部通過後重跑 0502 放行腳本。

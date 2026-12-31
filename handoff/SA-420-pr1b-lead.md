@@ -28,3 +28,15 @@
 步驟與限制同 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-pr1-lead.md` 的「共同要求」。不開 PR，由 lead 放行。
 
 ## Reply
+
+### swe-20262775 Reply（2027-01-01）
+
+- commit `af070377e`（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-420-pr1b-swe-20262775`）。`check -p mcp -p agent -p cli --tests` exit=0、`MODULE-LINT OK 1670`。mcp 全套測試在 Actions 上跑，結果另補。
+- `tools/call` 只有 `McpClient::call_tool` 一條路徑（含標頭不符的重送）；其他請求仍用 `request`。
+- HTTP 的 `tools/call` 有閒置上限（送出、回應內容、SSE 續傳都套用，預設 300 秒）；只有 `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0` 會停用，此時總時限即 100,000,000 毫秒。
+- 既有測試有改前置設定：原本以縮短 `request` 限制 `tools/call` 的測試，同步設定 `tool_call`；斷言未改。測試 stub 增加：`logging_mcp_server.py` 不回應 `resources/list`、WebSocket stub 增加 `progress` 工具。
+
+### Lead 審查 `af070377e`（2027-01-01）：通過
+
+- 只有 `call_tool` 使用長時限；stdio、HTTP、WebSocket 都有閒置上限與測試。既有測試只改前置設定，同意。
+- 放行腳本已備好：`/tmp/lead-pr3/sa420b/run.sh`。**等 SA-420 第 1 張 PR 合入後由 lead 通知執行**，現在不要跑，同一個 Task ID 不能同時開兩張 PR。
