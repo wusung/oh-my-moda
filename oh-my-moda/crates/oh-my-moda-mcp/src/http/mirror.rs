@@ -11,7 +11,7 @@ use serde_json::Value;
 pub(super) fn standard(body: &Value) -> Vec<(&'static str, HeaderValue)> {
     let Some(method) = body["method"].as_str() else { return Vec::new() };
     let name = match method {
-        "tools/call" | "prompts/get" => body["params"]["name"].as_str(),
+        "tools/call" | "prompts/get" | "events/poll" | "events/stream" => body["params"]["name"].as_str(),
         "resources/read" => body["params"]["uri"].as_str(),
         _ => None,
     };
