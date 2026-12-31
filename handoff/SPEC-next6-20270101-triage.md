@@ -806,7 +806,7 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 | SA-158 agent teams | 不可派 | SA-195 的任務工具、SA-035 驗收、OQ-3～10、與 SA-149 分界（pm／lead）；sa 重核 CC |
 | SA-159 deep links | **可派** | pm 裁決已寫進 REQ-159。lead 先定 `Exec=` 的 argv 形式、逐行模式的預填行為 |
 | SA-160 workflows | 不可派 | SA-035、SA-158、QuickJS／boa 選型；sa 重核 REQ |
-| SA-161 channels | 等條文 | NFR-161-04／FR-161-06（`<`、`>` 原樣）與 AC-161-12（`</channel>` 不破壞結構）矛盾（注入安全）；2026-07-28 伺服器無 `initialize`，capability 來源未定；相依狀態過期 |
+| SA-161 channels | **條文已解（sa `44ad6dcf4`），第一批可寫規格** | 只跳脫 `</channel` 結束標籤變形；2026-07-28 連線無投遞路徑、不註冊並顯示原因。待 pm：meta 的 `source` 可蓋出第二個 `source` 屬性，是否丟棄（triage 建議丟棄，來源標示不可偽造）。未測：`-p`、忙碌併批、permission relay |
 | SA-162 OTel | 不可派 | 屬性對照表、Prometheus 路徑與埠、單價表來源（sa）；排程、新相依核可（lead） |
 | SA-163 螢幕閱讀器 | **第一批可派**（lead 認可切批） | FR-163-01～05、21 |
 | SA-165 managed-only 規則 | 不可派 | REQ-164 先行；pm：是否拆 `allowManagedPermissionRulesOnly`、AC-165-01／07 的 managed MCP 無對象；sa：實測、更新現況、AC-165-14 打錯型別的鎖定鍵行為 |
@@ -908,7 +908,7 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 **既有測試：** 刪 `agent/skills/tests.rs:55,74,96,114,130,142,154`、改寫 `:13`；`agent/tests/it/skills_test.rs:47,63` 改「不執行、回內文」；`cli/tests/it/d320_slash_skills.rs:123`；`d256_positions.rs:78` 去掉腳本段、保留 statusLine 斷言。
 **Commit：** 行為＋測試（舊測試同 commit）→ `docs/skills.md:13,36-37,48-49,70-101`、`usage.md`、changelog。
 **衝突：** PR #1097、`D-230` 分支也改 `slash_commands.rs`（776／800，本單應淨減）；SA-424、434 之後改 `top_level_skill.rs`，本單先合。
-**要 sa 補（不擋派工）：** CC 對空內文技能、未知欄位的實際行為；REQ-007 原 FR-007-01～04、AC-007-01～03、NFR-007-03 加註或改寫。
+**sa 實測已回（`ea9f5a8c4`，REQ-007）：** CC 對空內文只送「Base directory for this skill: …」、未知欄位忽略、皆不報錯 → 上述預設成立；ommd 的「腳本不再自動執行」stderr 提示是自訂的遷移提示，保留。壞 YAML 在 CC 照常列出載入，ommd 現行行為未查（不屬本單）。**仍要 sa 補：** REQ-007 原 FR-007-01～04、AC-007-01～03、NFR-007-03 加註或改寫。
 **另報 pm：** frontmatter `install` 在 `plugin install` 時以 `sh -c` 執行（`commands/plugin/install.rs:289-323`），建議另行稽核。
 
 ### D-414 定稿：managed 檔損毀中止啟動、型別錯誤取最嚴格值（可派；產品約 350、測試約 450 行；一 PR 三 commit）
@@ -937,6 +937,116 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 **衝突：** D-412 新增的 managed 讀取端，後合者改讀快照；PR #1108 改 `main.rs`；D-409 僅 `tests/it/main.rs`。
 **pm 裁決（預設）：** ① backlog D-414 驗收改為「`deniedModels` 寫成字串＝擋該模型（不中止）；寫成數字等＝非 0」 ② 0 位元組：CC 視為未設定，預設**中止**（FR-115-13）③ FR-175-01／15、AC-175-13、AC-115-12／15／16 由 sa 修訂 ④ managed `hooks` 壞條目維持現行，另立。
 **要 sa 補：** `deniedModels`／`availableModels`／`availableModelsMatch`／`deniedMcpServers` 型別錯誤與 `null`；哪些子命令仍可執行；熱重載。
+
+### SA-346 驗收缺陷：`SessionStart` hook 超長輸出沒有存檔（可派；編號待 pm；產品約 20、測試約 80 行；一 PR 一 commit）
+
+依 qa `docs/acceptance/SA-346.md`（FR-309-05 ❌，實測）；根因為 triage 讀碼，未重跑。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`。
+**根因：** `agent/loop_/session_start.rs:83-89` `record()` 由 CLI 在回合開始**之前**呼叫（`commands/default/session_start.rs:40`、`interactive/session_start.rs:59`）；`loop_/stop_hook.rs:165-177` `shorten` 靠 task-local `output_limit::current()`，它只在 `agent.rs:699` 的回合內有值 → `no session directory`。同一函式的其他呼叫端都在回合內。
+**改法：** `SessionStartHooks` 建立時（`session_start_hooks(&self, …)`）記下 `OutputContext { settings, results: agent.tool_results }`；`stop_hook` 加 `shorten_with(context, Option<&OutputContext>)`，`shorten` 傳 `current()`，`record` 傳自己記下的。
+**要確認：** `session_start_hooks` 須在 `bind_session` 之後建立（否則存到 `ToolResults::private()`）；`-p`、互動啟動、`/clear`、`--resume` 各核對檔案落點。
+**測試**（`cli/tests/it/`，每例只改一項；修前須失敗）：`-p` 輸出 10001 字元（純文字、`additionalContext` 各一）→ 請求含 `Full content saved to:`、檔案在該會話 `tool-results/` 且內容完整／10000 字元 → 原文照送、無檔案；互動啟動同樣；`/clear` 後的檔案在**新**會話目錄。
+**文件：** `usage.md` 的 `systemMessage` 適用清單補 `SessionStart`（qa 旁見）。
+**衝突：** SA-150 第二 commit 與 SA-346 後續批次同改 `session_start.rs`。
+
+### SA-139 改寫（依 sa 實測 `fd9cc3de8`；**取代前面「缺 CC 實測」**；整體暫不可派，commit 0 可派）
+
+**相依：** SA-420 PR 1～3（註冊表、通知、`/tasks`、`TaskStop`、`-p` drain）；PR 1 在分支 `SA-420-pr1-swe-20262775`，未合。
+**commit 0（可派，單獨 PR，約產品 10／測試 60 行）：** `mcp/modern.rs:62-68` 只擋 `input_required`；未宣告的 `resultType:"task"` 被當**成功結果**交給模型（讀碼，未重現）。改回工具錯誤 `Unsupported result type 'task' for tools/call`，不送 `tasks/get`。對照：`complete` 成功。
+**行為（照 CC）：** 宣告 `_meta` 能力 `io.modelcontextprotocol/tasks`，只在 TUI，或 `-p` stream-json 加 `CLAUDE_AUTO_BACKGROUND_TASKS=1`；`CLAUDE_CODE_DISABLE_MCP_TASKS=1` 不宣告。`tools/call` 回 task → 立即回轉背景文字（成功結果）；依 `pollIntervalMs` 送 `tasks/get`；完成／失敗／取消各一則通知；`/tasks` 按 `x` 送 `tasks/cancel`、不觸發回合；`CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1` 前景輪詢、Esc 取消。
+**不可信伺服器：** 本地 id 由 ommd 產生；`taskId` 非字串、空或超 256 字元視為失敗，不得用於路徑；訊息一律 `contain()`、終端跳脫控制字元、`statusMessage` 截 200；輪詢間隔限 1～60 秒（缺值 5）；總時限沿用 `tool_call`，不信 `ttlMs`；結果套用既有大小限制與遮蔽；權限與 hook 仍在呼叫前，`tasks/*` 只對本次回傳的 task、同一連線。
+**Commit：** 0 → 協定層 `mcp/tasks.rs` → 宣告＋轉背景＋通知（**同一 commit**）→ 前景模式 → stream-json 與文件。新檔 `agent/tool/mcp/server_task.rs`；估產品 500～700、測試 600 行。
+**測試：** 未宣告回 task 報錯／`complete` 成功；有宣告／各停用變數不宣告；轉背景後一則通知／前景模式直接得結果；`x` 送一次 cancel／不停有通知回合；伺服器中途結束 → failed／存活 completed；`pollIntervalMs:0` 不短於 1 秒；偽造通知標籤與 `@檔案` 無效；deny 時伺服器收不到 `tools/call`。
+**裁決（預設）：** pm：AC-130-01／02 用 `-p` 驗收與「`-p` 不宣告」矛盾，改用 TUI 與 stream-json；SA-412 前遇 `input_required` 送 cancel、通知 failed；斷線立即或連續查詢失敗 3 次 → failed。lead：子代理不宣告；停用背景時仍宣告但前景等待；變數只認 `1`。
+**要 sa 補：** `tasks/get|cancel|update` 完整 params、HTTP 標頭；HTTP 與舊協定行為；`-p` 等待上限與 stdin 關閉；離開與 resume；子代理、`TaskStop` 回傳；查詢錯誤、異常 `pollIntervalMs`／`taskId`、超大結果；`isError`、Decline／Esc；`PostToolUse` 時點。
+
+### SA-161 第一批規格：channels（可派，排 High 缺陷與 SA-139 之後；L，產品約 700、測試約 600 行）
+
+依 REQ-161（`44ad6dcf4`）。讀碼，未執行；行號未逐一覆核。路徑根 `oh-my-moda/crates/oh-my-moda-*`。**第一批** FR-161-01～09、15～18、20；AC-01～05、10～12、15。第二批 10～14、21；`/mcp` 面板（19）另排。
+**安全不變量（驗收必查）：**
+- 事件不走使用者輸入路徑（不經 `handle_input_line`、`input_queue`、mid-turn inbox）；歷史記 `HistoryEntry::Injected`，auto 分類器不得視為使用者同意。
+- 不觸發 slash、`!`、`@` 展開、`network_consent`、`UserPromptSubmit`（CC 未測）；純 channel 回合不寫自動記憶；只給主會話，子代理不註冊。
+- 只認 CLI 旗標，settings 檔不能啟用。
+- content 只跳脫 `</channel` 變形（`/` 前後可空白、不分大小寫、其後非英數）；屬性值與 `source` 跳脫 `"<>`；meta 丟棄非 `[A-Za-z0-9_]` 鍵、空鍵、非字串值、任何大小寫的 `source`（pm 已裁決）。終端顯示走 `for_stdout`。
+- 文件載明：body 內偽造標籤原樣送出；bypass 模式下事件可觸發任意工具。
+**Commit：**
+1. 接收與渲染：`mcp/src/events.rs:20-75` 加 `Channel`；`pool.rs` sink 只給列名 server（`client.rs:61` 資源訂閱旗標須拆開）；新 `mcp/src/channel.rs`（佇列 100、丟最舊、批次 20；條件 stdio、舊版協定、`experimental["claude/channel"]` 為物件）；新 `config/src/channels.rs`（`server:` 解析、`plugin:` 報錯、managed、跳脫）。
+2. 旗標與註冊：`cli/src/args.rs:288-296`、`tools.rs:41-62`、`agent/src/tool/mcp/{mod,catalog}.rs`；背景連線失敗於連上後另印原因。
+3. 注入與喚醒：新 `agent/src/loop_/channel.rs`（不得推入空 `User`）、`cli/src/interactive/channel_turn.rs`；`-p` 掛 `loop_/background_notice.rs`；按鍵優先於事件喚醒。
+4. 歷史邊界：`history.rs:165,219`、`compact/shrink.rs:10-14` 只認 `User` 為回合起點，需納入 `<channel ` 開頭的 `Injected`；`goal.rs:244` 標示來源；`--help` 與文件。
+**限制與衝突：** `agent.rs` 800／800、`interactive_loop`／`async_main`／`default::run` 在 baseline，不得增行。PR #1131、#1097、#1108 重疊；SA-159、SA-163 不並行。
+**測試**（每對只改一個條件，斷言模型請求；`-p` mock 在回 `tools/list` 前送通知）：有／無旗標；宣告 `{}`／`false`；舊版／2026-07-28（顯示原因）；`channelsEnabled:false` 全擋；`</CHANNEL >` 跳脫／`</channels>` 原樣；`severity` 保留／`source`、`a-b` 丟棄；100／101；20／21；大小上限／超 1 byte；channel 內的 `@檔案`、`/clear`、`!touch` 無效；分類器脈絡不含事件；`plugin:x@m` 報錯且不影響 `server:`；忙碌併批、reply tool 各一。
+**裁決（預設）：**
+- pm：CC 不開發旗標時 `--channels server:x` 不註冊，REQ 要求可註冊 → 照 REQ、記偏離；開發旗標互動出確認框、非 TTY 忽略並警告；沒給旗標時靜默，給了但未列名才顯示原因；content＋meta 超 100 KB 整則丟棄（REQ 無上限且禁截斷）；`-p` 不為等事件延長行程；managed 載入失敗照 FR-18 視為未設定（**D-414 合入後改依其規則**：整檔壞會中止），`channelsEnabled` 型別錯視為 `false`；SA-209 與 SA-161 指向同一 REQ，請併。
+- lead：meta 順序接受字母序（不開 `preserve_order`）；每次閒置喚醒只送一批、使用者優先、不另限速；忙碌中事件於回合後送。
+**要 sa 補：** `-p`／stream-json 投遞；忙碌併批與插入點；是否觸發 hook；屬性值 `&`／換行、非字串 meta、`SOURCE`；`</channel-x`、`< / channel`；capability 非物件、非 stdio；大量與超大事件；不存在的 server、中途結束；只有事件的會話之 resume／標題／rewind／摘要歸屬；permission relay、外掛、組織政策。
+
+### SA-161 第一批：pm 裁決已回（REQ-161 末節）
+
+pm 照 triage 預設：`server:` 不需開發旗標（偏離 CC）、超 100 KB 整則丟棄、`channelsEnabled` 型別錯視為 false、managed 依 D-414、SA-209 併入。無待裁項。
+
+### SA-441：主對話 `Bash` 詢問的 `Shift+Tab`（可派；產品約 15、測試約 50 行）
+
+**現況（讀碼）：** `ui/src/stdin_gate/menu.rs:174` 只認 `menu.back_tab`（`agent/approval_prompt/dialog.rs:92`＝accept edits 項），Bash 詢問多半沒有 → 無反應。
+**改法（REQ-407 FR-407-16，CC 實測）：** `Menu` 加 `amend_on_back_tab: Option<usize>`，`tool == "bash"` 時設 `Some(0)`；`back_tab` 為 `None` 且游標在該項時，比照 `Tab` 開始輸入附加說明。游標在其他項無作用；編輯詢問維持切 accept edits；不切任何模式。
+**測試**（`menu/tests.rs`）：第 1 項按 `Shift+Tab`、打字、Enter → 核准＋附加說明／游標移到第 2 項 → 無作用；編輯詢問 → 仍回 AcceptEdits；非 bash → 無作用。
+**要 sa 補（不擋派工）：** Bash 詢問同時有 accept edits 項、游標在 `No`、背景詢問。預設維持現行行為。
+
+### D-417：managed 未實作鍵警告（可派，**排 D-414 合入後**；產品約 50、測試約 70 行）
+
+**改法：** D-414 的 `config/managed_policy.rs` 閘門內，對 managed 檔的頂層鍵與 `permissions.*`、`sandbox.*` 第一層比對「**ommd 會從 managed 讀取的鍵**」表（一行一筆、字母序），不在表內者各警告一次：`managed 設定的 <鍵> 未實作，不會生效`。走 stderr，不中止，`$schema` 忽略，只印鍵名（控制字元跳脫）。
+**注意：** 只在其他層讀取、managed 不讀的鍵（例：市集兩鍵）也要警告。表須由實作者逐鍵核對讀取端（triage 未列舉）；Reply 附鍵→讀取端對照。新增 managed 讀取端時同步加行。D-412 合入後納入其鍵。
+**測試：** 未知鍵一則警告（`-p` stdout 不變、exit 0）／已實作鍵無警告；同鍵在子代理、重載不重複；`permissions.nosuch` 警告／`permissions.deny` 不警告。
+
+### SA-159、SA-163 第一批：受 D-410／D-414／D-418 影響核對
+
+| 項目 | D-410 | D-414 | D-418 |
+|---|---|---|---|
+| SA-159 | `seen-clones.json` 同原則：解析失敗**不可當空檔覆寫**（保留原檔、警告、本次不寫）；加一例測試。`.desktop` 為整檔自有，可覆寫 | `disableDeepLinkRegistration` 的 managed 值（FR-159-10）**改讀快照**；鍵入 D-417 表；型別錯（非 `"disable"`）未測，預設視為 `"disable"` 並警告 | 無 |
+| SA-163 第一批 | 第一批不寫設定檔，無影響 | `axScreenReader` 若由 managed 提供，讀快照、入 D-417 表 | 無 |
+
+結論：兩單規格仍可派，各加上表要求；相互不並行不變。`main.rs` 行數以 D-414 合入後為準（197→198，餘 2 行）。
+
+### SA-120：缺口已補（`252db51a8`，REQ-120）→ 可寫規格，待 lead 排序
+
+協定欄位與 CC 行為已有條文，但**僅依官方文件與 SEP-2640，未實測**（CC 在離線沙盒不啟用）。取代前面「協定欄位未知」。寫規格前待 pm：① 不照抄 CC「直連 Anthropic」啟用條件（triage 同意 sa：照抄則 ommd 永遠關閉，屬 moda 平台例外）；② `-p` 照 CC 不支援。安全要點：只讀清單內檔案、逐檔驗大小與 SHA-256、不支援 `allowed-tools` 與 `!`、deny `Skill(mcp__<srv>__*)` 含手打。SA-149 仍缺。
+
+### SA-120 規格：MCP skills（實作排 D-413 合入 → SA-161 第一批之後；L，產品約 650、測試約 650 行）
+
+依 **`REQ-111-mcp-skills.md`** 末節（`c9db08368`；前節「SA-120 缺口已補」寫的 REQ-120 是錯檔）。讀碼，未執行。**CC 行為全部僅依文件與 SEP-2640。** 標記：【未實測】文件依據；【預設】triage 自訂；【pm】已裁決。路徑根 `oh-my-moda/crates/oh-my-moda-*`，行號以 D-413 worktree 為準。
+
+**啟用與連線**
+- 不照抄「直連 Anthropic」等條件、預設開、`-p` 不支援（不送 `skills/list`）【pm】。只在互動會話；`--bare`、技能關閉、`Skill` 整個 deny 時不查詢【預設】。
+- 條件：modern 連線且宣告 `resources` 與 `extensions["io.modelcontextprotocol/skills"]`【未實測】；stdio、HTTP 皆支援；client `_meta` 能力維持 `{}`【預設】。
+- 未核准／disabled／managed 拒絕的 server 本來就不連線（`cli/src/setup.rs:119-181`），故不載入；專案層不能自行核准。user、local、`--mcp-config` 的 server 視為已核准（lead 已確認）；managed 封鎖優先。
+- 探索背景進行、受 `MCP_TIMEOUT`；失敗只記 log，不影響 tools。
+
+**協定與驗證**（新 `mcp/src/skills.rs`）
+- `skills/list`（`nextCursor`）、`skills/get`、`resources/read`（另開不訂閱的方法，現行 `client.rs:145` 會 subscribe）【未實測】。
+- 不預先抓檔；逐檔驗 size、SHA-256，比對 frontmatter，不符即不載入【未實測】。`resources:"dynamic"` 整個略過【預設】。
+- URI 只接受 manifest 內完全相同且在 skill 根下者；拒 `..`、`%2e`、`%2f`、反斜線、控制字元、重複；不落磁碟。`ReadMcpResourceTool`（`resources.rs:118`）讀 skill 根下 URI 走同一驗證【預設】。
+- `ttlMs` 到期、重連、移除時下一回合重查；`list_changed` 延後【預設】。
+
+**上限**【預設】：`SKILL.md` 100 KB（超過不載入、不截斷）；附屬檔 1 MiB；每 skill 512 檔／16 MiB【未實測下限】；每 server 100、全部 200 個；清單最多 50 頁／4 MiB；描述沿用 `max_desc_chars`，清單預算本機優先。
+
+**命名**
+- `server:skill`【未實測】；server 名經 `mcp_names::normalize`，skill 名 `[a-z0-9-]{1,64}`。新 `SkillSource::Mcp`（`skill_catalog/mod.rs:21`）排最後。
+- 與本機、外掛、命令、內建的本名／別名／短名／slash command 相撞 → 丟棄 MCP 項並警告（不能只靠排序）；同 server 同名全丟；無別名、短名【預設】。
+
+**載入與權限**
+- 模型路徑 `loop_/skill_shell.rs:30`、手打 `top_level_skill.rs:46-70,164` 同一函式。
+- **不執行 `!` 命令、不套 `allowed-tools`**【未實測】，原文保留（lead 已確認）。不代入 `$ARGUMENTS`／`${CLAUDE_*}`，參數附文末【預設】。
+- 內文與描述：去控制與不可見字元、跳脫 `system-reminder`／`command-name`／`channel` 偽造標籤、標明來源【預設】。
+- MCP 來源不套「無 allowed-tools 即允許」；manual、acceptEdits 詢問【未實測】。`Skill(server:skill)` 沿用；`Skill(mcp__srv__*)`（放進 deny／ask 的 `other_names`）、deny `mcp__srv`（整批排除）【未實測】。deny 也擋手打（top-level 路徑現未評估，需補）。要擋一般 resource 讀取須 deny `ReadMcpResourceTool`【未實測】。
+- managed `disableDirectMcpSkills` 關閉全部【未實測】；其他層 `true` 也生效、型別錯視為 `true`；鍵入 D-417 表【預設】。
+
+**壓縮、子代理**【預設】：resume 重放歷史不重抓；壓縮附回（`compact/carry.rs:160`）不帶 MCP 內文只列名；子代理只見可用 server 的 skill；`skills:` 預載（`subagent/preload.rs:51`）第一批略過並警告。
+
+**Commit：** ① `mcp/` 協定與驗證（加 `sha2`、base64）② 探索、目錄、命名、清單 ③ 載入、權限、`/name`、附屬檔、壓縮 ④ managed 鍵、文件。
+**限制／衝突：** `agent.rs` 800／800 不得增行、`slash_commands.rs` 776；新檔 `tool/mcp/skills.rs`、`tool/skill/mcp.rs`。與 D-413、SA-161（`client.rs`、`tool/mcp/*`、`cli/src/tools.rs`）、PR #1097／#1131／#1133、D-414／D-417、frontmatter 布林缺陷重疊。
+**測試**（假 server，每組只改一個條件）：extension 有／無；modern／legacy；互動／`-p`；專案 server 核准／未核准；digest、size（超 1 byte）、frontmatter、清單內外 URI、`..`；100 KB／+1；100／101；分頁／重複 cursor；同名本機有／無；兩 server 同名；`` !`touch ran` `` 不產生檔案（bypass 下，對照本機 skill 會執行）；各詢問模式與三種 deny、managed 鍵，含手打；偽造標籤與 ANSI；壓縮後無 canary；子代理排除。
+**lead 已定案（併入）：** ① `!` 命令一律不執行、`allowed-tools` 一律不套用；命令原文保留給模型看，**不可默默刪除** ② user、local、`--mcp-config` 的 server 視為已核准；專案 `.mcp.json` 未核准不載入；managed `deniedMcpServers`／`allowedMcpServers` 封鎖**優先於以上** ③ 驗收加兩項：未核准專案 server → 清單無其技能，核准後出現；與本機技能同名 → 用本機的。另加對照：managed 封鎖 user 層 server → 無其技能／不封鎖 → 有。
+**pm 已定案：** 本單只做手打與模型清單；`/` 選單列出併入 SA-135，FR-111-07 待 `/skills` 實作。可派（仍排 D-413 合入與 SA-161 第一批之後）。
+**要 sa 補測：** client 是否須宣告、`list`／`get` 欄位、legacy；`-p`、子代理、`/` 選單；同名、特殊字元、`disable-model-invocation`、`user-invocable`；`!`、`allowed-tools` 原文或拒載、`$ARGUMENTS`；各模式詢問與 deny 是否擋手打；digest 不符、`dynamic`、超大檔訊息；刷新時機；壓縮／resume；`disableDirectMcpSkills` 層級與型別錯。
 
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
@@ -1202,3 +1312,15 @@ sa 補測在 REQ-314「CC 2.1.358 補測」一節（`1401561d2`）。lead 意見
 - `deniedModels`、`availableModels` 等清單類的鍵型別錯誤：先看 sa 的實測有沒有涵蓋；沒有就請 sa 補一項。在有實測前，草案是寫成字串時視為只有一個項目的清單，其他型別中止啟動；不可像現在一樣視同未設。
 
 REQ-164 FR-164-10 與 REQ-167 OQ-1 的「型別錯誤也中止」由 pm 同步修訂。
+
+### Lead（2027-01-01）：SA-161 第一批採用；SA-139 commit 0 已寫派工單
+
+- SA-161 三項 lead 預設都採用：meta 依字母序；每次閒置喚醒只送一批、使用者輸入優先；忙碌中的事件在回合結束後送。
+- SA-161 派工前先等 #1097、#1108 合入，且 SA-159、SA-163 不同時進行。D-414 先合時，managed 載入規則依 D-414。
+- SA-139 commit 0：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-139-pr1-lead.md`，要求先重現。
+
+### Lead（2027-01-01）：SA-120 採用
+
+1. 同意 MCP skill 的 `!` 命令一律不執行、`allowed-tools` 一律不套用。內容由遠端控制，不該取得執行或免詢問的能力，取代我先前「走 D-413 流程」的要求。命令原文保留給模型看，不可默默刪除。
+2. 同意 user、local、`--mcp-config` 的 server 視為已核准：都由使用者自己加入。專案 `.mcp.json` 的 server 未核准時不載入；managed 封鎖（`deniedMcpServers`、`allowedMcpServers`）優先於以上規則。
+3. 驗收加兩項：未核准的專案 server → 清單中沒有它的技能，對照核准後出現；與本機技能同名 → 用本機的。

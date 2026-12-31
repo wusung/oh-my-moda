@@ -709,7 +709,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 不執行外掛 hook 的情況：`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode`（包括 `--plugin-dir` 指定的外掛）。ommd 尚未支援 managed 設定強制啟用外掛。
   - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
 - 告知：`plugin install`、`update` 列出 hook 的事件與數量，並說明會以使用者權限執行；`install --json` 增加 `hooks` 欄位（事件 → 數量）。升級後第一次啟動，已啟用、含 hook 的外掛在 stderr 顯示一次告知，之後登錄檔記錄為已告知。`ommd hooks` 列出已啟用外掛的 hook；`plugin details` 列出事件、matcher、命令（http hook 只列網址）。
-- `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
+- `ommd plugin uninstall <name>`：移除外掛註冊與資料目錄 `~/.ommd/plugins/data/<id>/`。`~/.claude/skills/<name>/` 是你自己的內容，不會刪除；`--purge` 也一樣（v0.12.0 起，尚未出版；先前版本會刪除該技能目錄）。安裝時不接受 `.`、`..` 作為外掛名稱；純名稱與 `名稱@marketplace` 也不接受含 `/` 或 `\` 的名稱（`PLG_INSTALL_NAME`）。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。v0.12.0 起（尚未出版）兩欄固定為 false。
 - v0.12.0 起（尚未出版；D-418）：外掛 SKILL.md 的 `install:` 命令**不再執行**。`plugin install` 與 `plugin update` 會在 stderr 印「不會執行外掛宣告的 install 命令：<命令>」，需要的話請確認內容後自行執行。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。

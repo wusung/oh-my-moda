@@ -1,0 +1,6 @@
+## 清單＋模型呼叫 reqs=2 rpc=['server/discover', 'resources/list', 'tools/list']
+   畫面 ['▐▛███▛█   Claude Code v2.1.358', '▝▜██████▀  Opus 5.6 · API Usage Billing', '▝▝   ▝▝   /tmp/c/w', '⚠ Remote managed settings failed to load (unexpected error) · no remote policy applied · /status for details', '▎ Debug mode enabled · logging to /tmp/c/dbg', '❯ go', '● Skill(srv:greet)', '⎿ \xa0Error: Unknown skill: srv:greet', '● ANSWER', '✻ Cogitated for 0s · done 1:42 AM', '❯', '⏸ manual mode on · ? for shortcuts']
+  按 Enter → ['▝▝   ▝▝   /tmp/c/w', '⚠ Remote managed settings failed to load (unexpected error) · no remote policy applied · /status for details', '▎ Debug mode enabled · logging to /tmp/c/dbg', '❯ go', '● Skill(srv:greet)', '⎿ \xa0Error: Unknown skill: srv:greet', '● ANSWER', '✻ Cogitated for 0s · done 1:42 AM', '❯', '⏸ manual mode on · ? for shortcuts']
+   清單 無 DESC1
+   → user "<tool_use_error>Unknown skill: srv:greet</tool_use_error>"
+   bang 檔 False

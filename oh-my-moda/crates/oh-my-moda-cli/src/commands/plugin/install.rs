@@ -1,6 +1,6 @@
 use crate::*;
 use oh_my_moda_agent::tool::bash::sandbox_status;
-use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
+use super::state::{dir_name, save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use super::hook_notice;
 use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::{printable, printable_json};
@@ -80,12 +80,9 @@ pub(crate) async fn run(
         None => parse_plugin_spec(&plugin),
     };
 
-    // 本地路徑安裝時，以目錄名稱為外掛名稱（較易於後續 enable/disable/uninstall 指稱）。
-    let display_name = if plugin_path.is_dir() {
-        plugin_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.clone())
-    } else {
-        name.clone()
-    };
+    let display_name = display_name(plugin_path, &name);
+    let plain = git.is_none() && !plugin_path.exists() && Archive::parse(&plugin).is_none();
+    reject_bad_name(&display_name, plain);
 
     // 取得外掛之前先確認安裝紀錄可讀；損壞時停止，還沒有 clone、下載或搬檔（D-329）。
     if let Err(e) = load_registry() {
@@ -152,6 +149,23 @@ pub(crate) async fn run(
         &version,
         &hooks,
     );
+}
+
+/// 本地路徑安裝時，以目錄名稱為外掛名稱（較易於後續 enable/disable/uninstall 指稱）；其他用 `name`。
+fn display_name(path: &Path, name: &str) -> String {
+    if !path.is_dir() {
+        return name.to_string();
+    }
+    dir_name(path).unwrap_or_else(|| name.to_string())
+}
+
+/// 名稱會用在路徑與指稱外掛：拒絕空字串、`.`、`..`，以結束碼 1 結束。
+/// `plain`（純名稱或 `名稱@marketplace`）另外拒絕路徑分隔字元。
+fn reject_bad_name(name: &str, plain: bool) {
+    if matches!(name, "" | "." | "..") || (plain && name.contains(['/', '\\'])) {
+        eprintln!("Error: PLG_INSTALL_NAME 外掛名稱不能使用：{}", printable(name));
+        std::process::exit(1);
+    }
 }
 
 /// 新會話自動載入用的安裝路徑：git、`.zip` 的安裝目錄或本機路徑，取絕對路徑（D-092）。
@@ -271,7 +285,12 @@ async fn install_from_path(plugin: &str, json: bool) -> Fetched {
 /// 判斷是否為 git 位址；形狀像 git 位址但無法解析時印錯誤並以退出碼 2 結束（不發網路請求）。
 fn resolve_git_source(plugin: &str, path_exists: bool) -> Option<git_source::GitSource> {
     git_source::classify(plugin, path_exists).unwrap_or_else(|e| {
-        eprintln!("{e}");
+        // 明顯是本機路徑的寫法：指出路徑不存在，而不是 git 位址格式錯誤。
+        if ["./", "../", "/", "~/"].iter().any(|prefix| plugin.starts_with(prefix)) {
+            eprintln!("Error: PLG_INSTALL_PATH_NOT_FOUND 本機路徑不存在：{}", printable(plugin));
+        } else {
+            eprintln!("{e}");
+        }
         std::process::exit(2);
     })
 }

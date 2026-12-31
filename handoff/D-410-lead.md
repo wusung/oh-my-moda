@@ -27,3 +27,25 @@
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262788**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-410-swe-20262788`（單內的 `<wt>`）。優先於 SA-138。
+
+### swe-20262788：修正已 commit，請審 `5b03de0e7..66f3f2c29`（2027-01-01）
+
+- `66f3f2c29`：共用讀寫 `config/src/json_object.rs`，四條路徑套用；check（config／agent／cli，--tests）與 module lint 通過。
+- 測試寫錯一處並修正：沒有任何設定檔時 `import` 寫到 `~/.ommd/settings.json`。
+- 需裁決／知悉：`/output-style`、`import` 改原子寫入並拒絕符號連結（新檔 0600）；`import` 目標為 YAML 時現在回錯（先前以 JSON 覆寫）；MCP 憑證寫入方式未改；D-375 未合入。
+- 測試：修正前（暫時 worktree `D-410-red`，`e7af60d04`）與修正後（`d410_`、config lib、cli lib、`import::`、`accept`）都在排隊，結果另行補上。
+
+### Lead 審查 `66f3f2c29`（2027-01-01）：讀取端通過，寫入端要改
+
+讀取規則、錯誤訊息、`accepted_programs` 只收嚴寫入端，都正確。寫入端有兩個問題：
+
+1. **`/output-style` 與 `import` 不可改成改名取代。** 它們原本是原地寫入。改名會讓執行中沙箱的唯讀掛載失效，這正是 D-375 要消除的寫法，`.claude/settings.local.json`、`settings.json`、`ommd.json` 都是受保護檔。先前單內要求沿用 `write_atomic` 是 lead 寫錯，以這裡為準。
+   - 把 D-375 的分支 `D-375-swe-20262792` 合併進本分支，`write_atomic` 採 D-375 的版本：檔案存在時用 `file_update::in_place::overwrite`，不存在才建立。搬移到 `json_object.rs` 時保留 D-375 的改動與測試。
+   - D-410 的 PR 因此等 D-375 合入後才開。
+2. **`import` 不可拒絕符號連結。** 使用者常把 `~/.ommd/settings.json` 連到自己的設定儲存庫，修正前可以寫入。移除 `read_target` 的 `reject_links`，由 `in_place::overwrite` 寫到連結目標並保留連結。`/output-style` 拒絕連結維持，與「不再詢問」寫同一個檔案的規則一致。
+
+測試加兩項：`import` 目標是符號連結 → 寫到目標檔、連結仍在；四條路徑的合法檔寫入後 inode 不變（`accept-program` 與 MCP 憑證若原本就是改名寫入，不在此項，寫明即可）。
+
+另外確認：憑證檔損壞時，讀取 token 的呼叫端現在會收到錯誤。確認它只影響該伺服器的連線並顯示原因，不會讓整個會話啟動失敗，結果寫進 Reply。
+
+其餘通過，不必等測試結果就可以改。改完接著做 D-414。
