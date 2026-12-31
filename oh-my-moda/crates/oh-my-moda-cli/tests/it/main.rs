@@ -264,6 +264,7 @@ mod d334_transcript_time;
 mod d335_edit_replace_all;
 mod d337_background_notice;
 mod d339_config_secrets;
+mod d345_bare_agent;
 mod d353_stop_warning_once;
 mod doctor;
 mod fork_session;

@@ -10,7 +10,6 @@ use crate::subagent::ForwardTarget;
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
 use crate::plan_mode::{PlanModeState, PlanSeq};
-use chrono::Local;
 use uuid::Uuid;
 use anyhow::Error;
 use std::collections::HashMap;
@@ -572,22 +571,8 @@ impl Agent {
         if let Some(text) = &self.system_prompt_replace {
             return system_prompt_override::parts(self, text, skill_listing);
         }
-        // FR-021-08：裸模式系統提示只含身分句、CWD、Date，再疊加 --append-system-prompt；
-        // 不加 scratchpad、輸出風格、工具使用指引、環境區塊等其他段落。
         if self.bare {
-            let cwd = std::env::current_dir()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|_| ".".to_string());
-            let date = Local::now().format("%Y-%m-%d").to_string();
-            // FR-021-04／REQ-015：自動探索的 CLAUDE.md／AGENTS.md 不載入；指示檔位於 before 與 after 之間，
-            // 只疊加 --add-dir 明確指定的指令檔內容。
-            let before = vec![
-                "You are ommd, an AI assistant running in the terminal.".to_string(),
-                format!("CWD: {}", cwd),
-                format!("Date: {}", date),
-            ];
-            let after = self.system_prompt_append.iter().cloned().collect();
-            return SystemPromptParts { before, after, reminder: None };
+            return system_prompt_bare::parts(self);
         }
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(prompt) = self.replacement_prompt() {
@@ -793,6 +778,7 @@ mod history_injection;
 mod loop_setup;
 mod session_prompt;
 mod skill_prompt;
+mod system_prompt_bare;
 mod system_prompt_override;
 pub(crate) mod system_prompt_parts;
 use system_prompt_parts::SystemPromptParts;
