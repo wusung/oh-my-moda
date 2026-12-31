@@ -141,3 +141,17 @@ stub 子代理延遲 8 秒。
 - 2027-01-01：實測詢問時機與通知 hook，新增 FR-407-13、AC-407-11（sa）。
 - 2027-01-01：實測詢問中 `Ctrl+C`／`Esc`、多詢問順序、切 auto（`docs/architecture/SA-420/probes-pr5b/`），新增 FR-407-14～16、AC-407-12～14（sa）。未測：主回合執行工具中連按兩次 `Ctrl+C`。
 - 2027-01-01：SA-441 主對話詢問的 `Shift+Tab`（`docs/architecture/SA-441/`）（sa）。
+
+## CC 2.1.358 實測：子代理呼叫經 `--permission-prompt-tool`（sa 2027-01-01，D-440，`docs/architecture/D-440/`）
+
+`-p --permission-mode default`，核准工具為 stdio MCP。
+
+| 項目 | 結果（前景子代理與主會話相同；背景子代理只測 `allow`） |
+|---|---|
+| 核准工具收到的參數 | `tool_name`、`input`、`tool_use_id`；`_meta` 只有 `claudecode/toolUseId`、`progressToken`。**沒有子代理識別欄位** |
+| 回 `allow` | 子代理的命令執行 |
+| 核准工具逾時（`MCP_TOOL_TIMEOUT=4000`） | 命令不執行；該呼叫回錯誤 `Error calling tool (Bash): MCP server "perm" tool "approve" timed out after 4s` |
+| 伺服器中斷（行程結束） | 命令不執行；回錯誤 `Error calling tool (Bash): Connection closed` |
+| 會話 | 兩種失敗都不中止，`rc=0` |
+
+核准工具不出現在主會話與子代理的工具清單。未測：巢狀子代理、未設 `MCP_TOOL_TIMEOUT` 時的逾時長度、背景子代理的逾時與中斷。

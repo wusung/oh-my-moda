@@ -79,3 +79,6 @@
 
 對 FR-412-01 的影響：CC 另給 statusLine（兩個）與 stdio MCP（僅 `CLAUDECODE`），建議併入 SA-444 或下一批（pm）。
 
+## CC 2.1.358 實測：stdio MCP 伺服器自己的 `env`（sa 2027-01-01，`docs/architecture/D-440/`）
+
+伺服器設定的 `env` 把 `CLAUDECODE`、`CLAUDE_CODE_CHILD_SESSION` 設為 `other` → 伺服器看到 `other`（伺服器 `env` 優先）。未設定時為 `CLAUDECODE=1`、CHILD 未設。
