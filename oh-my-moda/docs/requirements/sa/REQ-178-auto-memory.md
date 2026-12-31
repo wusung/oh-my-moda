@@ -48,7 +48,7 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 - FR-178-06：SA-046 自動擷取路徑改走統一解析：`autoMemoryEnabled=false` 或 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` → 不擷取；否則寫入 FR-178-04/03 解析出的目錄；`OMD_MEMORY_DIR` 保留為測試覆寫的隱藏開關（PM 裁決 2026-12-05；優先級：`OMD_MEMORY_DIR` > `autoMemoryDirectory` > 預設導出；僅測試用途）；**移除** `DEFAULT_MEMORY_DIR` 寫死路徑。寫入 frontmatter：`type` 預設 `project`（沿用現行；PM 裁決 2026-12-05：自動擷取觸發不升級，summary 抽取＋type=project 保留，見 OQ-4）、`metadata.node_type: memory`；新增 `modified: <UTC ISO 8601 `YYYY-MM-DDTHH:MM:SSZ`>`（PM 裁決 2026-12-05，見 OQ-6）。失敗僅警告、不影響 run（沿用 SA-046 語意）。
 - FR-178-07：寫入 MEMORY.md 後若超過 200 行或 25KB：寫入仍成功；對呼叫方（agent／`ommd memory write`）回傳 error，訊息要求重寫索引（一行一筆、細節移至 topic 檔）；不自動改寫索引內容（照 CC；PM 裁決 2026-12-05，見 OQ-3）。此 error 於 agent 路徑走 `warning:` 前綴（不影響 run 成敗）。
 - FR-178-08：與 REQ-176 互動：`cleanupPeriodDays` retention sweep 實作時（REQ-176 落地）必須排除 FR-178-04 解析出的 memory 目錄（含 `autoMemoryDirectory` 覆寫值）；MEMORY.md／topic 檔不受 sweep 影響。
-- FR-178-09：索引維護一致：`ommd memory write/delete` 與自動擷取皆以同一 `update_memory_index` 路徑維護 MEMORY.md（一行一筆 `- [name](name.md) — desc`；排序、去重語意不變）；刪除記憶檔同步從 MEMORY.md 移除該行。
+- FR-178-09：索引維護一致：`ommd memory write/delete` 與自動擷取皆以同一 `update_memory_index` 路徑維護 MEMORY.md（一行一筆 `- [標題](name.md) — desc`，標題可為 name 或人讀標題，同 CC；去重以檔名為準，排序語意不變。PM 2027-01-01）；刪除記憶檔同步從 MEMORY.md 移除該行。
 - FR-178-10：診斷：`ommd memory path` 印出解析後的 memory 目錄絕對路徑（一行）；`ommd memory list` 輸出首行註記 `(auto memory: on|off)`（stderr，不污染 stdout 的索引內容）。
 - FR-178-11：注入失敗（權限、編碼、非 UTF-8）→ 警告一行（不含檔案內容）、會話照常啟動（fail-open），與 REQ-008 FR-008-05 同級。
 
