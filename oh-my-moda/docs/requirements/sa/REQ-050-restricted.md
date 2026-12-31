@@ -72,6 +72,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
   - 受限模式暫停依 `cleanupPeriodDays` 的逐字稿清理（讀不到使用者值時用預設值會刪掉原本保留較久的資料）。
   - 不擷取、不寫入、不讀取自動記憶。
   - `mcp list`／`get`／`login` 不啟動也不連線任何非 `--mcp-config` 帶入的伺服器，並註明未檢查；`mcp`、`plugin` 中會改寫使用者、專案、local 設定或外掛登錄的子命令以結束碼 1 拒絕。
+  - lead 2026-12-31 定案：`OMMD_SETTINGS_FILE` 指定的檔視同 `--settings`，照常讀取；git 狀態照常帶入，但以受限寫法取得；專案慣例取樣不帶入。
   - 對照 AC：受限模式啟動後，原本逾期的逐字稿仍在；`--add-dir` 目錄的 `AGENTS.md` 標記不在請求中；`mcp list` 沒有伺服器啟動紀錄。
 
 ### 第 3 批：檔案範圍
