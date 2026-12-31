@@ -8,12 +8,10 @@ use crate::d217_support::{BAR, CTRL_C, STEP, Sandbox, Tui};
 use crate::d217_support::stub::{Reply, Stub, text};
 use crate::sa366_auth_chatgpt::{save, saved, TOKEN, EMAIL, DENIED, WRONG_STATE};
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::process::{Command, Stdio};
 use std::time::Duration;
-
-const SIZE: (u16, u16) = (120, 40);
 
 fn ommd(sb: &Sandbox, port: u16, args: &[&str]) -> Command {
     sb.command(port, args)
@@ -49,7 +47,7 @@ fn model_replies() -> Vec<Reply> {
 /// 啟動互動 ommd（綁定 stub 連接埠），等輸出提示列，回傳 (tui, stub, port)。
 fn start_tui(sb: &Sandbox, replies: Vec<Reply>) -> (Tui, Stub, u16) {
     let (stub, port) = Stub::start(replies);
-    let tui = Tui::spawn(ommd(sb, port, &["--interactive"]), SIZE);
+    let tui = Tui::spawn(ommd(sb, port, &["--interactive"]), BAR);
     tui.wait_count("❯ ", 1);
     (tui, stub, port)
 }
@@ -216,7 +214,7 @@ fn auth_login_offers_the_same_list() {
     let sb = Sandbox::new();
     let (stub, port) = Stub::start(model_replies());
     let mut cmd = ommd(&sb, port, &["auth", "login"]);
-    let mut tui = Tui::spawn(cmd, SIZE);
+    let mut tui = Tui::spawn(cmd, BAR);
     tui.wait_count("Continue with ChatGPT", 1);
     tui.send("2\r");
     let url = url_in(&tui.raw());
@@ -230,7 +228,7 @@ fn auth_login_offers_the_same_list() {
     let sb = Sandbox::new();
     let (stub, port) = Stub::start(model_replies());
     let mut cmd = ommd(&sb, port, &["auth", "login", "--sso"]);
-    let mut tui = Tui::spawn(cmd, SIZE);
+    let mut tui = Tui::spawn(cmd, BAR);
     tui.wait_count("Continue with ChatGPT", 1);
     tui.send("2\r");
     tui.wait_exit();
