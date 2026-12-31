@@ -24,12 +24,12 @@
   - 沒有對應伺服器：`No LSP server available for file type: .txt`（非錯誤）。檔案不存在：`<tool_use_error>File does not exist: <路徑></tool_use_error>`。
 - **FR-186-04 設定**：**只來自外掛**（`.lsp.json` 或 manifest 的 `lspServers`）。`settings.json` 的 `lspServers` 與專案 `.lsp.json` 不生效。欄位 `command`、`args`、`env`、`extensionToLanguage`、`transport`、`requestTimeout`（預設 60 秒）、`restartOnCrash`、`maxRestarts`。`args`、`env` 展開 `${VAR}`。v1 只支援 `stdio`，其他值略過該伺服器並警告。
 - **FR-186-05 啟動與文件同步**：第一次 `LSP` 呼叫或第一次編輯對應檔案時才啟動；`LSP` 呼叫等待啟動完成，編輯不等。工作目錄與根目錄為會話目錄。超過 10 MB 的檔案不處理。
-- **FR-186-06 診斷**：伺服器推送的診斷在**之後的請求**以一段提醒附給模型（不放進工具結果），開頭 `The following new diagnostic issues were detected:`，逐檔列 `✘|⚠|★ [Line L:C] <訊息> [代碼] (來源)`。每檔最多 10 項。子代理編輯造成的診斷交給主會話。畫面顯示一行 `Found N new diagnostic issues in M files`（此行文字取自文件，未實測）。deny `Read` 的檔案不附（ommd 較嚴格）。
+- **FR-186-06 診斷**：伺服器推送的診斷在**之後的請求**以一段提醒附給模型（不放進工具結果），開頭 `The following new diagnostic issues were detected:`，逐檔列 `✘|⚠|★ [Line L:C] <訊息> [代碼] (來源)`。每檔最多 10 項、整次最多 30 項（其餘寫 `… +N more`），每項訊息上限 500 字元。子代理編輯造成的診斷交給主會話。畫面顯示一行 `Found N new diagnostic issues in M files`（此行文字取自文件，未實測）。deny `Read` 的檔案不附（ommd 較嚴格）。
 - **FR-186-07 權限**：讀取類，目錄內不詢問；目錄外要詢問；deny `Read` 命中 → `Permission to read <路徑> has been denied.`。plan 模式可用。`PreToolUse`／`PostToolUse` matcher 比 `LSP`。
 - **FR-186-08 錯誤與重啟**：伺服器當掉 → 該次回錯誤，下一次呼叫立即重啟（不退避）；連續 `maxRestarts`（預設 3）次沒有成功回答即停用到會話結束；`restartOnCrash:false` 不重啟。逾時 → 錯誤。`-p` 在未受信任資料夾照常啟動。
 
-### ommd 與 CC 的差異（設計建議，待 lead／pm 定案）
-- 沙箱啟用時伺服器在同一沙箱內執行。
+### ommd 與 CC 的差異（ommd 自訂；PM 2027-01-01 採用 SA-186 設計）
+- 沙箱啟用時語言伺服器也在沙箱內執行（比 CC 嚴）。理由：否則寫入建置腳本再觸發伺服器，即可在沙箱外執行程式。
 - 不把 ommd 的金鑰傳給伺服器（CC 會傳 `ANTHROPIC_API_KEY`）；外掛設定明列的 `env` 照給。
 - `LSP` 呼叫前重讀檔案、內容不同先同步（CC 在 `Bash` 改檔後用舊內容）。
 - 結束時 `shutdown` 後仍存活者送 SIGTERM／SIGKILL（CC 會留下）。
@@ -51,6 +51,13 @@
 - AC-186-08：`requestTimeout` 500、伺服器延遲 1000 ms → 逾時錯誤、回合繼續。對照：延遲 100 ms → 成功。
 - AC-186-09：伺服器每次當掉 → 第 4 次呼叫起回停用錯誤、不再啟動。
 - AC-186-10：`--bare` → 沒有 `LSP` 工具。
+
+## PM 裁決（2027-01-01，依 `docs/architecture/SA-186/design.md` §3）
+1. `workspaceSymbol` 不設 100 筆上限，用現有工具輸出上限。
+2. 診斷另附提醒、不放進工具結果；畫面仍顯示一行 `Found N new diagnostic issues in M files`。
+3. v1 只做 stdio，其他 `transport` 略過該伺服器並警告。
+
+已採用的設計（lead）：沙箱啟用時伺服器進沙箱；`lspServers` 只來自外掛。2026-12-05 裁決中與本節衝突者（前 10 條內嵌工具結果、上限 100）作廢。
 
 ## 非目標
 安裝語言伺服器；rename 等改碼操作；`tcp`／`ws`。
