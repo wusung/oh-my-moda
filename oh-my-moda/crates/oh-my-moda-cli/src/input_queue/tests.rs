@@ -21,7 +21,7 @@ impl Session {
     fn input(&self) -> String {
         let mut editor = Editor::default();
         assert_eq!(editor.feed(&self.draft), Fed::Pending, "草稿不得含 Enter");
-        editor.display()
+        editor.display().text
     }
 
     fn batch(&mut self) -> Vec<String> {

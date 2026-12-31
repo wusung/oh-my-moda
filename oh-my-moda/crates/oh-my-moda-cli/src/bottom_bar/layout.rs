@@ -1,9 +1,12 @@
 //! 底部區各列的內容（純函式，不碰終端）。
 
+use super::edit::Shown;
 use super::{divider, menu, question, queue};
 use crate::dialogue;
 use console::{measure_text_width, strip_ansi_codes, truncate_str};
+use oh_my_moda_ui::line_editor::rows as input_line;
 use oh_my_moda_ui::theme::{Color, ColorDepth};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// 對話區至少保留的列數。
 const MIN_CONTENT_ROWS: u16 = 4;
@@ -22,7 +25,7 @@ pub(super) struct Content {
     pub label: String,
     /// 會話名稱（原文），顯示在上分隔線右端。
     pub name: Option<String>,
-    pub input: String,
+    pub input: Shown,
     /// 排隊中的訊息（D-198）。
     pub queue: Vec<String>,
     /// 佇列已滿，剛才的 Enter 沒有排入。
@@ -77,12 +80,12 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     let question = c.question.as_ref().filter(|_| menu.is_none()).map(|q| question::rows(q, width, room, c.depth));
     let (question, asked) = question.unwrap_or_default();
     max_input = max_input.saturating_sub(question.len()).max(1);
-    let (input, caret) = if c.input.is_empty() && !c.queue.is_empty() {
+    let (input, caret) = if c.input.text.is_empty() && !c.queue.is_empty() {
         let indent = measure_text_width(&c.label);
         let hint = queue::hint(width.saturating_sub(indent + 1), c.draw_caret, c.depth);
         (vec![format!("{label}{hint}")], (0, indent as u16))
     } else {
-        input_rows(&label, &c.input, width, max_input, c.draw_caret)
+        input_rows(&label, &c.input, width, max_input.min(input_limit(rows)), c.draw_caret)
     };
     // 排隊區用輸入列與狀態列以外的空間；佇列已滿的提示優先，沒有空間時暫代進度列。
     let mut room = max_input - input.len();
@@ -164,26 +167,57 @@ pub(super) fn input_width(label: &str, cols: u16) -> usize {
     (cols as usize).saturating_sub(measure_text_width(label) + 1).max(2)
 }
 
-/// 輸入文字折成多列：第一列接提示符，其餘縮排對齊；超過 `max` 列時只留最後幾列。
-fn input_rows(label: &str, text: &str, width: usize, max: usize, draw_caret: bool) -> (Vec<String>, (u16, u16)) {
+/// 輸入列最多顯示幾列：終端列數的一半減 5，最少 3（FR-335-11）。
+fn input_limit(rows: u16) -> usize {
+    (usize::from(rows) / 2).saturating_sub(5).max(3)
+}
+
+/// 輸入文字折成多列：第一列接提示符，其餘縮排對齊；超過 `max` 列時捲動到游標列盡量居中。
+fn input_rows(label: &str, input: &Shown, width: usize, max: usize, draw_caret: bool) -> (Vec<String>, (u16, u16)) {
     let indent = measure_text_width(label);
     let avail = width.saturating_sub(indent + 1).max(2);
-    let (mut lines, used) = wrap(text, avail);
-    if draw_caret {
-        if let Some(line) = lines.last_mut() {
-            line.push_str("\x1b[7m \x1b[0m");
-        }
-    }
-    let skip = lines.len().saturating_sub(max.max(1));
+    let lines = input_line::wrap(&input.text, avail);
+    let (row, column) = input_line::locate(&input.text, &lines, input.caret, avail);
+    let shown = lines.len().min(max.max(1));
+    let top = row.saturating_sub(shown / 2).min(lines.len() - shown);
     let pad = " ".repeat(indent);
     let rows: Vec<String> = lines
         .iter()
         .enumerate()
-        .skip(skip)
-        .map(|(i, l)| format!("{}{l}", if i == skip { label } else { pad.as_str() }))
+        .skip(top)
+        .take(shown)
+        .map(|(i, line)| {
+            let mut text = clip(&input_line::visible(&input.text, line), avail);
+            if draw_caret && i == row {
+                text = with_caret(&text, column);
+            }
+            format!("{}{text}", if i == top { label } else { pad.as_str() })
+        })
         .collect();
-    let caret = (rows.len() as u16 - 1, (indent + used) as u16);
-    (rows, caret)
+    (rows, ((row - top) as u16, (indent + column) as u16))
+}
+
+/// 折行處放不下的空白不顯示。
+fn clip(text: &str, avail: usize) -> String {
+    let mut used = 0;
+    let fits = |cluster: &&str| {
+        used += input_line::cells(cluster);
+        used <= avail
+    };
+    text.graphemes(true).take_while(fits).collect()
+}
+
+/// 第 `column` 欄的字反白；游標在文字之後時反白一個空白。
+fn with_caret(text: &str, column: usize) -> String {
+    let mut used = 0;
+    for (at, cluster) in text.grapheme_indices(true) {
+        if used >= column {
+            let end = at + cluster.len();
+            return format!("{}\x1b[7m{cluster}\x1b[27m{}", &text[..at], &text[end..]);
+        }
+        used += input_line::cells(cluster);
+    }
+    format!("{text}\x1b[7m \x1b[0m")
 }
 
 /// 終端縮放後（會重排過長列），輸入游標到底部區第一列的列距。

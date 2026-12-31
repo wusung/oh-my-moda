@@ -1,11 +1,12 @@
 //! 詢問的排版：完整顯示，或完全不顯示主機名稱。
 
+use super::super::edit::Shown;
 use super::super::layout::{compose, Content};
 
 fn content(host: &str) -> Content {
     Content {
         label: "❯ ".into(),
-        input: "draft".into(),
+        input: Shown { text: "draft".into(), caret: 5 },
         status: vec!["s".into(); 9],
         mode: "mode".into(),
         question: Some((format!("Allow {host} in the sandbox?"), "ctrl+x o this session · ctrl+x d deny".into())),

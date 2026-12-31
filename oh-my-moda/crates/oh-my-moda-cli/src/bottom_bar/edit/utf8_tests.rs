@@ -45,7 +45,7 @@ fn invalid_byte_marks_line_and_is_shown_as_replacement() {
     let mut e = Editor::default();
     assert_eq!(e.feed(b"\xff"), Fed::Pending);
     e.feed("中文測試".as_bytes());
-    assert_eq!(e.display(), "�中文測試");
+    assert_eq!(e.display().text, "�中文測試");
     let l = line(&mut e, b"\n");
     assert!(l.invalid);
     assert!(e.is_empty());
@@ -63,7 +63,7 @@ fn incomplete_sequence_followed_by_ascii_keeps_ascii() {
     let mut e = Editor::default();
     e.feed(b"\xe4\xb8");
     e.feed(b"ok");
-    assert_eq!(e.display(), "�ok");
+    assert_eq!(e.display().text, "�ok");
     let l = line(&mut e, b"\n");
     assert!(l.invalid);
     assert_eq!(l.text, "�ok\n");
@@ -132,5 +132,5 @@ fn bytes_after_invalid_are_not_lost() {
     let mut e = Editor::default();
     e.feed(b"\xff");
     assert_eq!(e.feed("中".as_bytes()), Fed::Pending);
-    assert_eq!(e.display(), "�中");
+    assert_eq!(e.display().text, "�中");
 }

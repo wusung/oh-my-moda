@@ -12,9 +12,9 @@ fn edits_and_submits() {
     let mut e = Editor::default();
     assert_eq!(e.feed("ab字".as_bytes()), Fed::Pending);
     e.feed(b"\x7f");
-    assert_eq!(e.display(), "ab");
+    assert_eq!(e.display().text, "ab");
     e.feed(b" cd\x17");
-    assert_eq!(e.display(), "ab ");
+    assert_eq!(e.display().text, "ab ");
     let l = line(&mut e, b"x\nrest");
     assert_eq!((l.text.as_str(), l.rest.as_slice()), ("ab x\n", &b"rest"[..]));
     assert!(e.is_empty());
@@ -30,7 +30,7 @@ fn split_utf8_and_escape_sequences() {
     e.feed(b"\x1b[");
     e.feed(b"Aa\x1b");
     e.feed(b"b\x1bOC");
-    assert_eq!(e.display(), "字ab");
+    assert_eq!(e.display().text, "字ab");
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn paste_is_one_item_and_survives_round_trip() {
     let mut e = Editor::default();
     e.feed(b"x \x1b[200~1\n2\n3\n4\x1b[20");
     e.feed(b"1~ y");
-    let shown = e.display();
+    let shown = e.display().text;
     assert!(shown.starts_with("x [Pasted text #") && shown.ends_with("+4 lines] y"), "{shown}");
     // 重播位元組保留同一編號（NFR-201-03：重繪不得重新配號）。
     let mut again = Editor::default();
@@ -48,7 +48,7 @@ fn paste_is_one_item_and_survives_round_trip() {
     let text = line(&mut e, b"\n").text;
     assert!(text.starts_with("x \x1b[200;") && text.ends_with("\x1b[201~ y5\n6\n"), "{text:?}");
     again.feed(b"\x7f\x7f\x7f");
-    assert_eq!(again.display(), "x ");
+    assert_eq!(again.display().text, "x ");
 }
 
 /// AC-285-09：Tab、方向鍵與單獨 Esc 不成為文字；序列分次到達也一樣；貼上內的 Tab 保留。
@@ -56,7 +56,7 @@ fn paste_is_one_item_and_survives_round_trip() {
 fn unsupported_keys_are_dropped_not_inserted() {
     let mut e = Editor::default();
     e.feed(b"ab\x1b[A\tc");
-    assert_eq!(e.display(), "abc");
+    assert_eq!(e.display().text, "abc");
     let mut split = Editor::default();
     split.feed(b"x\x1b");
     split.feed(b"[");
@@ -76,6 +76,6 @@ fn unsupported_keys_are_dropped_not_inserted() {
 
 #[test]
 fn replay_shows_queued_lines_and_draft() {
-    assert_eq!(Editor::replay(b"on\x7fe\n\x04tw\x15two"), "oe\ntwo");
-    assert_eq!(Editor::replay(b""), "");
+    assert_eq!(Editor::replay(b"on\x7fe\n\x04tw\x15two", 80).text, "oe\ntwo");
+    assert_eq!(Editor::replay(b"", 80).text, "");
 }

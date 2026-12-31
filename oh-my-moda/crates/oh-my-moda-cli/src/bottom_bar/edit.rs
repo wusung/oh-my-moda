@@ -67,6 +67,14 @@ pub enum Fed {
     Eof(Vec<u8>),
 }
 
+/// 輸入列要畫出的文字與游標。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub text: String,
+    /// 游標在 `text` 的位元組位置。
+    pub caret: usize,
+}
+
 #[derive(Debug, Default)]
 pub struct Editor {
     items: Vec<Item>,
@@ -158,7 +166,7 @@ impl Editor {
                 b'\n' | b'\r' => {
                     self.flush_partial();
                     let invalid = self.items.iter().any(|i| matches!(i, Item::Invalid(_)));
-                    let (text, shown) = (self.submit_text(), self.display());
+                    let (text, shown) = (self.submit_text(), shown_text(&self.items));
                     let line = Line {
                         text,
                         shown,
@@ -288,13 +296,15 @@ impl Editor {
         out
     }
 
-    /// 顯示用文字，見 [`shown_text`]。
-    pub fn display(&self) -> String {
-        shown_text(&self.items)
+    /// 顯示用文字（見 [`shown_text`]）與游標。
+    pub fn display(&self) -> Shown {
+        let text = shown_text(&self.items);
+        Shown { caret: text.len(), text }
     }
 
     /// 重播 pending：已按 Enter 的行（排隊中）與打到一半的行，各佔一行。
-    pub fn replay(bytes: &[u8]) -> String {
+    /// `_width`：一個畫面列的欄數，游標移動（下一步）依它折行。
+    pub fn replay(bytes: &[u8], _width: usize) -> Shown {
         let mut editor = Self::default();
         // Ctrl+D 只在閒置的空行有意義。
         let mut rest: Vec<u8> = bytes.iter().copied().filter(|&b| b != 0x04).collect();
@@ -304,7 +314,10 @@ impl Editor {
             out.push('\n');
             rest = line.rest;
         }
-        out + &editor.display()
+        let draft = editor.display();
+        let caret = out.len() + draft.caret;
+        out.push_str(&draft.text);
+        Shown { text: out, caret }
     }
 }
 

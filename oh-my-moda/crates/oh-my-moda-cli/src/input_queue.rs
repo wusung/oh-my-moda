@@ -150,7 +150,7 @@ impl Queue {
                 }
                 Fed::Up(after) => {
                     rest = after;
-                    if one_row(&editor.display()) {
+                    if one_row(&editor.display().text) {
                         let recalled = self.recall(editor.is_empty());
                         editor.prepend(recalled);
                     }

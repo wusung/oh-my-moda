@@ -84,7 +84,7 @@ impl Bar {
         if BUSY.load(Ordering::SeqCst) {
             if !self.content.asking {
                 // 已鍵入的字改留在對話區；之後的字由終端回顯（`sync_echo`）。
-                emit(&self.content.input);
+                emit(&self.content.input.text);
             }
             self.echoed_at = terminal_output::count();
         }
@@ -123,7 +123,7 @@ impl Bar {
     /// 等待輸入中放不下底部區：改印逐行提示框。
     pub(super) fn fall_back(&mut self) {
         term::set_echo(true); // SA-303 A.6：改為逐行輸入，終端須回顯
-        let cols = legacy::print_prompt(&format!("{}{}", self.content.label, self.content.input));
+        let cols = legacy::print_prompt(&format!("{}{}", self.content.label, self.content.input.text));
         self.lines = Some(Lines { status: self.content.mode.clone(), cols });
     }
 
@@ -209,7 +209,7 @@ pub fn leave_lines() {
     let (Some(lines), Some((cols, _))) = (b.lines.take(), term::size()) else { return };
     b.load_input();
     // 提示框由上到下：狀態列（有設定才印）、兩列空白、分隔線、輸入列。
-    let input = rows(&format!("{}{}", b.content.label, b.content.input), cols);
+    let input = rows(&format!("{}{}", b.content.label, b.content.input.text), cols);
     let divider = lines.cols.div_ceil(cols.max(1) as usize);
     emit(&clear_from(input - 1 + divider + 2 + above));
 }
