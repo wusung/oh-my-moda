@@ -30,10 +30,11 @@ fn sandbox(trust: Trust, file: &str) -> Sandbox {
     sb
 }
 
-/// `-p /s`；回傳（結束碼, 標記檔是否建立, 模型請求數）。
+/// `-p /s`；回傳（結束碼, 標記檔是否建立, 模型請求數）。啟動時的 `GET`（模型清單）不是模型請求。
 fn print(sb: &Sandbox) -> (Option<i32>, bool, usize) {
     let run = sb.run(&["-p", "/s"]);
-    (run.code, sb.mark("ran").exists(), sb.requests().len())
+    let asked = sb.requests().iter().filter(|r| r.starts_with("POST ")).count();
+    (run.code, sb.mark("ran").exists(), asked)
 }
 
 fn assert_refused(sb: &Sandbox) {
