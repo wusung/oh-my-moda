@@ -33,7 +33,7 @@ fn every_loaded_source_warns_with_its_path() {
     let env = Env::new();
     let user = env.user(&hooks("Setup", 2));
     let project = env.project(&hooks("SessionEnd", 1));
-    let local = env.put("work/.claude/settings.local.json", &hooks("PermissionRequest", 1));
+    let local = env.put("work/.claude/settings.local.json", &hooks("Notification", 1));
     let custom = env.put("custom.json", &hooks("SessionStart", 1));
     let managed = env.put("managed.json", &hooks("PreCompact", 1));
     let check = |args: &[&str], mut want: Vec<String>| {
@@ -49,7 +49,7 @@ fn every_loaded_source_warns_with_its_path() {
     check(&[], vec![
         from_user.clone(),
         unsupported(&project, "SessionEnd", 1),
-        unsupported(&local, "PermissionRequest", 1),
+        unsupported(&local, "Notification", 1),
         from_custom.clone(),
         from_managed.clone(),
     ]);
@@ -124,7 +124,7 @@ fn unknown_names_are_reported_safely() {
 fn supported_or_empty_events_do_not_warn() {
     let env = Env::new();
     let mut settings = json!({"hooks": {"SessionEnd": [], "Typo": [{"matcher": "x", "hooks": []}]}});
-    for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "Interrupt", "UserPromptSubmit"] {
+    for event in ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "UserPromptSubmit"] {
         settings["hooks"][event] = json!([{"hooks": [{"type": "command", "command": "true"}]}]);
     }
     env.user(&settings);
@@ -217,5 +217,9 @@ fn hooks_command_lists_supported_events() {
         .take_while(|l| !l.is_empty())
         .map(|l| l.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(names, ["Interrupt", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "UserPromptSubmit"], "{text}");
+    assert_eq!(
+        names,
+        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "UserPromptSubmit"],
+        "{text}"
+    );
 }

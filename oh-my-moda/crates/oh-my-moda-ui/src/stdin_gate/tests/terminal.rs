@@ -5,6 +5,7 @@
 //! 答案在 `show`（印出詢問）內送出。
 
 use super::*;
+use super::cancel;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::FromRawFd;
@@ -226,6 +227,7 @@ fn child() {
             assert!(!prompt_waiting());
             assert_eq!(kb.ask("y\n"), "y\n", "取消只影響當次詢問");
         }
+        Ok(name) if name.starts_with("cancel-token-") => cancel_token_case(name),
         Ok("menu") => {
             let mut kb = Keyboard::attach();
             let options = ["a", "b", "c"].map(String::from);
@@ -248,6 +250,54 @@ fn child() {
             assert_eq!(ask_line(|| Ok(()), &mut answer).unwrap(), 0, "EOF");
         }
         other => panic!("未知情境：{other:?}"),
+    }
+}
+
+/// `cancel-token-*` 情境：從 `child` 分出，避免單一函式過長。
+fn cancel_token_case(name: &str) {
+    match name {
+        "cancel-token-before" => {
+            let token = cancel::CancelToken::default();
+            token.cancel();
+            let result = cancel::with_token(Some(token), || {
+                let mut input = String::new();
+                ask_line(|| Ok(()), &mut input)
+            });
+            assert!(result.is_err(), "詢問開始前取消應立即失敗");
+            assert!(!prompt_waiting());
+        }
+        "cancel-token-during" => {
+            let mut kb = Keyboard::attach();
+            let token = cancel::CancelToken::default();
+            let slow = token.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                slow.cancel();
+            });
+            let mut input = String::new();
+            let result = cancel::with_token(Some(token), || {
+                ask_line(|| Ok(()), &mut input)
+            });
+            assert!(result.is_err(), "詢問中取消應失敗");
+            let _ = kb;
+        }
+        "cancel-token-other-unaffected" => {
+            let mut kb = Keyboard::attach();
+            let a = cancel::CancelToken::default();
+            a.cancel();
+            let b = cancel::CancelToken::default();
+            let ra = cancel::with_token(Some(a.clone()), || {
+                let mut input = String::new();
+                ask_line(|| Ok(()), &mut input)
+            });
+            assert!(ra.is_err(), "A 的取消不得等待輸入");
+            let rb = cancel::with_token(Some(b.clone()), || {
+                let mut input = String::new();
+                ask_line(|| Ok(kb.send("y\n")), &mut input)
+            });
+            assert_eq!(rb.unwrap(), 2, "取消 A 的 token 不得影響使用 B 的詢問");
+        }
+        _ => panic!("未知情境：{name:?}"),
     }
 }
 
@@ -291,6 +341,21 @@ fn escape_during_the_prompt_interrupts_and_sequences_do_not() {
 #[test]
 fn cancelled_prompt_returns_an_error() {
     run_child("cancel", Stdio::null());
+}
+
+#[test]
+fn cancel_token_before_prompt_fails_immediately() {
+    run_child("cancel-token-before", Stdio::null());
+}
+
+#[test]
+fn cancel_token_during_prompt_fails() {
+    run_child("cancel-token-during", Stdio::null());
+}
+
+#[test]
+fn cancel_token_does_not_affect_other_prompt() {
+    run_child("cancel-token-other-unaffected", Stdio::null());
 }
 
 #[test]
