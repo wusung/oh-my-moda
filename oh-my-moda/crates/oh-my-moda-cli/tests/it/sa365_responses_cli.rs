@@ -16,7 +16,7 @@ use crate::d330_support::{pong, Env, Out};
 use serde_json::{json, Value};
 
 const TOOLS_FIXTURE: &str =
-    include_str!("../../oh-my-moda-model/tests/fixtures/sa365/tools.jsonl");
+    include_str!("../../../oh-my-moda-model/tests/fixtures/sa365/tools.jsonl");
 
 /// SSE 回覆類型。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +31,6 @@ enum Turn {
 /// GET /models 回 `{"data":[{"id":"m1"},{"id":"m2"}]}`。
 struct SseStub {
     port: u16,
-    turn: Turn,
     log: Arc<Mutex<Vec<(String, Value)>>>,
 }
 
@@ -39,13 +38,11 @@ impl SseStub {
     fn start(turn: Turn) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let turn = turn;
         let log = Arc::new(Mutex::new(Vec::new()));
         let log2 = Arc::clone(&log);
         thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
-                let turn = turn;
-                let log = Arc::clone(&log2);
+                        let log = Arc::clone(&log2);
                 thread::spawn(move || {
                     let Some((first_line, body)) = read_request(&mut stream) else { return };
                     let is_get = first_line.starts_with("GET ");
@@ -71,7 +68,7 @@ impl SseStub {
                 });
             }
         });
-        Self { port, turn, log }
+        Self { port, log }
     }
 
     /// 依收到順序的 POST 請求本文（不含 GET /models）。
