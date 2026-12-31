@@ -24,6 +24,7 @@ fn zt() -> AgentType {
         instructions: Default::default(),
         from_repo: false,
         mcp: Default::default(),
+        hooks: Default::default(),
     }
 }
 

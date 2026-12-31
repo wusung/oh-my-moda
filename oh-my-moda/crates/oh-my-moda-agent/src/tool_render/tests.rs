@@ -278,3 +278,43 @@ fn diff_colors_follow_the_depth() {
     assert_eq!(rows(ColorDepth::Ansi16)[1..], ["\x1b[31m 1 -\x1b[0ma", "\x1b[32m 1 +\x1b[0mb"]);
     assert_eq!(rows(ColorDepth::None)[1..], [" 1 -a", " 1 +b"]);
 }
+
+/// D-090：`line_counts` 與 `summary` 共用同一段 diff 計算（不送模型）。
+#[test]
+fn line_counts_created_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("new.txt");
+    let args = json!({"path": path.to_str().unwrap(), "content": "a\nb\nc\n"});
+    let fp = FilePreview::capture("write", &args).unwrap();
+    assert_eq!(fp.line_counts(), Some((3, 0)));
+}
+
+#[test]
+fn line_counts_overwrite_write_one_line_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("exist.txt");
+    std::fs::write(&path, "line1\nline2\n").unwrap();
+    let args = json!({"path": path.to_str().unwrap(), "content": "line1\nx\n"});
+    let fp = FilePreview::capture("write", &args).unwrap();
+    assert_eq!(fp.line_counts(), Some((1, 1)));
+}
+
+#[test]
+fn line_counts_edit_replace_all_two_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("edit.txt");
+    std::fs::write(&path, "foo\nfoo\n").unwrap();
+    let args = json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar", "replace_all": true});
+    let fp = FilePreview::capture("edit", &args).unwrap();
+    assert_eq!(fp.line_counts(), Some((2, 2)));
+}
+
+#[test]
+fn line_counts_overwrite_non_utf8_is_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bad.txt");
+    std::fs::write(&path, b"\xff\xfe\xfa").unwrap();
+    let args = json!({"path": path.to_str().unwrap(), "content": "a\n"});
+    let fp = FilePreview::capture("write", &args).unwrap();
+    assert_eq!(fp.line_counts(), None);
+}

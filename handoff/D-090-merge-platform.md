@@ -32,3 +32,5 @@ Commit `39831cd38`：
 `d090_` 在兩次執行間以 `--continue` 接回會話，確認狀態列命令收到的累計值。`statusline/payload/tests.rs` 屬 CLI 執行檔的單元測試，由本 PR 的完整 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1070 f5fba58059fb6fc2b2983cecdf0aa3056b87f0b4（pr_merge.py）

@@ -2,7 +2,7 @@
 
 use crate::args::Args;
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::slash_commands::is_user_defined;
+use oh_my_moda_agent::slash_commands::{is_user_defined, skill_refusal};
 use oh_my_moda_agent::slash_commands::registry::{self, unsupported, PrintKind};
 use serde_json::Value;
 use std::io::Write;
@@ -22,7 +22,11 @@ pub(super) fn answer(prompt: &str, disabled: bool, safe_mode: bool, agent: &Agen
             listed && (safe_mode || !is_user_defined(agent, name.trim_start_matches('/')))
         }
     };
-    unavailable.then(|| format!("{name} isn't available in this environment."))
+    if unavailable {
+        return Some(format!("{name} isn't available in this environment."));
+    }
+    // `user-invocable: false`：只有模型能使用（FR-296-04）。
+    (!disabled && !safe_mode).then(|| skill_refusal(agent, prompt)).flatten()
 }
 
 /// prompt 是不可用的指令時輸出說明並結束行程（結束碼 0）；否則直接返回。

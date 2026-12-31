@@ -19,6 +19,7 @@ mod print_failure;
 mod print_local;
 mod print_output_style;
 mod print_prompts;
+mod print_skill;
 mod print_stream;
 mod print_unavailable;
 mod structured_output;
@@ -254,7 +255,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
-        let turn_result = structured_output::run_turns(&mut print_agent, vec![prompt_text], active_session, &structured, |agent| setup_print_event_sink(agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages)).await;
+        let turn_result = structured_output::run_turns(&mut print_agent, vec![prompt_text], active_session, !args.disable_slash_commands && !args.safe_mode, &structured, |agent| setup_print_event_sink(agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages)).await;
         compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
         let answered = turn_result.is_ok();
         let failed = turn_report::print(turn_result, output_format, &print_settings, &structured, &make_result);

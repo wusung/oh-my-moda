@@ -699,6 +699,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的 `version`，並取代安裝時以 `--version` 指定的值；新版沒有標示 `version` 時不顯示版本。
   - 外掛的 install 命令失敗或逾時時，stderr 會列出該命令（D-266）。更新已經完成，不會還原，結束碼仍為 0，與 `plugin install` 相同。v0.12.0 起 `plugin install` 也以相同寫法在 stderr 列出失敗的命令（D-276）；`--json` 的欄位不變。
 - 外掛版本（v0.11.0 起，D-266）：`ommd plugin install` 會記錄 `plugin.json` 的 `version`，以 `--version` 指定時用指定的值；兩者都沒有時，`ommd plugin list` 不顯示版本。更早版本安裝的外掛要重新安裝或更新後才會顯示。
+- plugin.json 的說明性欄位（`$schema`、`author`、`description`、`displayName`、`homepage`、`keywords`、`license`、`repository`、`version`）格式錯誤時，外掛照常載入，`ommd plugin list` 會列出被忽略的欄位、檔案與原因（v0.12.0 起，尚未出版，SA-148）；完整檢查用 `ommd plugin validate`。
 - 控制字元（v0.11.0 起，D-266）：`ommd plugin` 印出名稱、版本、說明、作者、來源等內容時，把控制字元（含換行）與改變文字方向的字元顯示成 `\u{1b}`、`\n` 之類的寫法。安裝紀錄與 `--json` 解析後的值不變。
 - **行為變更（v0.11.0 起）：** 上述五個命令與部分 `update` 由結束碼 0 改為 1，`validate` 指定目錄時會擋下損壞的 `plugin.json`，原本通過的 CI 腳本可能因此失敗。
 - 已知限制（v0.8.0～v0.10.0）：
@@ -778,8 +779,9 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 - Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
 - `--output-format json` 與 `stream-json` 的 `result` 欄位是同一句說明，`is_error` 為 `false`。
 - 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
+- 技能與自訂命令在 `-p` 會展開成本文（或執行內嵌命令後的輸出）再送給模型，與互動模式相同（v0.12.0 起，尚未出版）。`user-invocable: false` 的技能不送模型，只印「This skill can only be invoked by Claude, not directly by users.」說明，結束碼 0。內嵌命令沒有獲准時以結束碼 1 結束，不送模型。
 
-**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。
+**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。開頭的技能或自訂命令之前是原文送給模型，現在會展開後送出。
 
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
 
@@ -1451,8 +1453,24 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能含內嵌命令（`` !`命令` ``）而命令沒有獲准或執行失敗時，代理不啟動，`Agent` 工具回傳原因。代理的 `tools` 沒有 `Bash` 時也是如此。
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
-> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。其中開頭的技能或自訂命令會展開，互動模式與 `-p` 相同。
+> - `hooks`（v0.12.0 起，尚未出版）：只在這個代理執行時生效的 hook，寫法與設定檔的 `hooks` 相同：
+>   ```yaml
+>   hooks:
+>     PreToolUse:
+>       - matcher: Bash
+>         hooks:
+>           - type: command
+>             command: ./check-command.sh
+>   ```
+>   - 只對這個代理自己的工具呼叫生效，不影響主會話、其他代理與它再委派的代理。以 `--agent` 作為主會話時也會執行。
+>   - 與設定檔、外掛的 hook 都會執行，依設定檔、代理、外掛的順序；任一個擋下就擋下。
+>   - 作為子代理執行時，hook 的輸入有 `agent_id` 與 `agent_type`。
+>   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才執行；否則略過 hook 並警告，代理照常執行。使用者層的代理檔與 `--agents` 不需要。
+>   - `disableAllHooks`、managed 的 `allowManagedHooksOnly` 與 `--bare` 也會停用代理的 hook。
+>   - 事件與設定檔相同（見「支援的 hook 事件」），但 `Stop` 尚未支援，設定時會警告。
+>   - 格式錯誤時略過整個代理檔，原因列在 `ommd doctor`；`--agents` 則直接報錯。
+> - 尚未支援，忽略並警告一次：`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 > - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
 >   ```yaml
 >   mcpServers:
@@ -1481,7 +1499,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔的 `hooks` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 代理檔 `hooks` 的 `Stop` 與 REQ-165 的 agents 鎖定尚未支援。
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 >
 > **子代理可再委派自訂代理（D-331，v0.12.0 起，尚未出版）：** 子代理與主會話共用同一份代理清單，因此子代理也能委派 `.claude/agents/*.md` 與 `--agents` 登記的自訂代理。
@@ -3278,6 +3296,10 @@ ommd install 2.1.352  # 安裝指定版本號
 - 超限後每次重送丟到不大於前一次的一半（只對歷史部分）；至少保留最後一個回合。沒有可丟的回合或 3 次都超限 → `Compaction failed · conversation could not be reduced below the context limit`。
 - 有丟棄時 stderr 印一行，寫明有幾則較舊的訊息沒有納入摘要；原文仍在會話紀錄中。
 
+**摘要請求的備援模型**（v0.12.0 起，尚未出版）
+
+- 設有 `fallbackModel` 時，摘要請求也會在主要模型回 5xx 時改用備援模型，但略過窗口比目前模型小的條目；沒有回報窗口的模型以 128,000 計算。全部被略過時，與沒有設定備援模型相同。
+
 **stream-json 與 `-p`**
 
 - 自動壓縮送出與 `/compact` 相同的四個事件，`trigger` 為 `auto`。摘要請求的用量計入 `result` 的 usage 與花費。
@@ -4629,30 +4651,45 @@ export NODE_EXTRA_CA_CERTS=/path/to/ca.pem
 
 ### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）
 
-開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，開啟方式如下。環境變數的開法適用於 v0.12.0 起。
+此功能預設關閉，開啟方式如下。環境變數的開法適用於 v0.12.0 起。
 
 1. 行程環境變數 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`（去除前後空白後等於 `1` 才開啟；空白視為未設定；其他值視為有設定但關閉，不再讀舊鍵）。這是與 Claude Code 相同的開關。專案層與本機層 settings 的 `env` 一律忽略。
 2. 使用者層或 managed 層 settings 的 `env` 區塊設 `"CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS": "1"` 也會開啟（ommd 啟動時已寫進行程環境）。
 3. 舊設定鍵 `mcpEventSubscriptions` 已棄用：環境變數未設時才讀此鍵，設為 `true` 開啟，並在 stderr 印一次棄用警告（整個行程只印一次），之後的版本會移除此鍵；警告會點名舊鍵與 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`。同時存在時以環境變數為準。
 
-範例：
-```bash
-CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 ommd -p "啟用 MCP 事件訂閱"
-```
-
 - 設定層（舊鍵）：一般設定層由第一個含此鍵的層決定；managed 設定優先於使用者與專案設定。非布林值視為未設定（關閉）。
-- 顯示的事件：
-  - `notifications/message`：stderr 印一行 `MCP <server>: [<level>] <內容>`。
-  - `notifications/resources/updated`：stderr 印一行 `MCP <server>: resource updated <uri>`。
-- 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
-- 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
-- 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+v0.12.0 起，伺服器推送的事件不再自動顯示在畫面上。開啟開關的互動會話中，模型先以 `McpEvents({})` 列出已連線伺服器提供的事件，再以 `McpEvents` 帶 `server`、`event`、`arguments`、`description` 訂閱單一事件。每次訂閱都要由使用者核准，`permissions.allow` 規則、hook 與 auto 模式都不能代替。核准後，伺服器推送的事件會送回主對話，由模型自動回應；畫面只顯示一行摘要，不含事件內容。送給模型的通知會註明事件是 MCP 伺服器的資料，不是指示。
 
 #### 列出事件（v0.12.0 起，尚未出版）
 
-開啟開關的互動會話中，模型可用 `McpEvents({})` 列出已連線伺服器提供的事件。條件：`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、互動會話、且至少一台伺服器支援 MCP 2026-07-28 並宣告事件擴充（`capabilities.extensions["io.modelcontextprotocol/events"]` 為物件，空物件也算）。舊版連線或未宣告事件的伺服器不列出，不送任何 `events/*` 請求。`-p` 與外掛命令不提供這個工具。
+互動會話中，模型可用 `McpEvents({})` 列出已連線伺服器提供的事件。條件：`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、互動會話、且至少一台伺服器支援 MCP 2026-07-28 並宣告事件擴充（`capabilities.extensions["io.modelcontextprotocol/events"]` 為物件，空物件也算）。舊版連線或未宣告事件的伺服器不列出，不送任何 `events/*` 請求。`-p` 與外掛命令不提供這個工具。
 
-每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。目前只能列出，訂閱、核准與事件通知屬之後的版本（未出版）。列出時不詢問；不想提供這個工具時，在 `permissions.deny` 加 `"McpEvents"`。
+每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。列出時不詢問；不想提供這個工具時，在 `permissions.deny` 加 `"McpEvents"`。
+
+#### 訂閱事件（v0.12.0 起，尚未出版）
+
+模型呼叫 `McpEvents` 時帶 `event` 就是訂閱。參數：
+
+- `server`（字串，必填）：要訂閱的 MCP 伺服器名稱。
+- `event`（字串，必填，非空白）：要訂閱的事件型別名稱。
+- `arguments`（物件，選填，預設 `{}`）：訂閱參數，應符合該事件的 `inputSchema`。
+- `description`（字串，必填，非空白）：使用者可見的訂閱說明。
+- `timeout_ms`（正整數，選填）：訂閱時限（毫秒），逾期自動停止；不給則無時限。
+
+模型呼叫後會出現核准畫面，顯示事件、伺服器、說明與 arguments 的完整 JSON；使用者選「Yes」才訂閱，選「No」則拒絕，不送 `events/stream` 請求。以下情況一律拒絕，不出現核准畫面：
+- 子代理的會話。
+- `bypassPermissions` 模式。
+- 沒有人可以回答：`dontAsk` 模式、`--permission-prompts none`，或 stdin 不是終端。
+- `permissions.deny` 擋下整個伺服器，例如 `mcp__<伺服器>` 或 `mcp__<伺服器>__*`。只擋單一工具的規則不影響訂閱。
+
+核准後立刻回傳訂閱 id 與狀態 `subscribing`，不等伺服器。之後伺服器推送的事件自動以通知送回主對話，模型回應一次。畫面上只顯示一行摘要，例如 `MCP event "build.finished" from server "ev": 1 event`；事件內容、錯誤、停止原因都包含在送給模型的 `<task-notification>` 裡，不直接印在畫面上。
+
+上限：每則通知最多 50 個事件，超過時丟最舊的並註明丟棄數；單一事件超過 10,000 字元會截斷。訂閱停止時，模型會收到含原因的最後一則通知。
+
+訂閱在這些情況結束：伺服器結束訂閱或連線無法恢復、`timeout_ms` 到期、切換到別的會話（例如 `/clear`），或離開 ommd。
+
+已知限制：會話中改變權限模式或規則不會停止既有的訂閱；`/tasks` 目前也不能停止訂閱。
 
 ### Bash 工具逾時終止整個行程群組（D-051）
 
@@ -6239,7 +6276,9 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 ## 自訂模型供應商：`providers`（v0.12.0 起，尚未出版）
 
-除了 moda，也可以在設定檔定義其他相容 OpenAI Chat Completions 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+除了 moda，也可以在設定檔定義其他相容 OpenAI 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+
+`api` 欄位選擇協定：`chat-completions` 送 `POST {baseURL}/chat/completions`；`responses` 送 `POST {baseURL}/responses`（OpenAI Responses API）。未寫 `api` 時，由主機決定：`api.openai.com` 用 `responses`，其他主機用 `chat-completions`。有寫 `api` 時不看主機。Responses 協定不使用伺服器端保存（`store: false`），且 OpenAI 端點尚未實測。
 
 可用 `--model`、`/model`、`OMMD_MODEL`、設定檔的 `model`、子代理的 `model`、`CLAUDE_CODE_AUTO_MODE_MODEL` 與 `OMMD_DEFAULT_HAIKU_MODEL` 選用；`fallbackModel` 也可跨供應商。使用自訂供應商時，對話不需要 moda 的金鑰，也不會改送 moda。
 
@@ -6260,6 +6299,8 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - `availableModels` 有設定時，自訂供應商的模型要寫完整名稱（`<供應商>/<模型>`）才會被允許；沒有前綴的條目（含 `opus` 等家族別名）不算。
 - `deniedModels` 寫完整名稱或模型名稱都會封鎖；封鎖優先於允許。
 - 價格只採用 `modelPricing` 中以完整名稱設定的費率；沒有設定時，`/usage` 顯示未計價，`total_cost_usd` 與 `--max-budget-usd` 以預設價估算，並會在啟動時提醒。
+- Responses 回報的快取寫入：保留 12 小時的部分（`ttl_12h_tokens`）與其餘的快取寫入，皆以 `modelPricing` 中的 `cacheWrite` 單價（每 1M tokens）計算（FR-323-38）。
+- `reasoning.supported` 為 `true` 且使用者開啟 thinking 時，會要求推理摘要；加密的推理內容保存在會話檔，只送回同一供應商的同一模型。
 
 ### 設定範例
 
@@ -6291,6 +6332,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 | `apiKey` | 直接寫金鑰。不支援 `${變數}`，要用環境變數時請寫 `env` |
 | `models` | 補充模型的資料，例如 context 長度。不是允許清單 |
 | `compatibility.maxTokensField` | 輸出上限的欄位名稱：`max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者；也可寫在 `models` 的個別模型內 |
+| `api` | 協定：`chat-completions`（預設）或 `responses`。未設時由主機決定，`api.openai.com` 用 `responses`，其他用 `chat-completions` |
 | `headers` | 每個請求額外附上的 HTTP 標頭，只送給這個供應商。不能設定 `Authorization`、`Content-Type`、`User-Agent` 等由 ommd 管理的標頭 |
 
 - 供應商的 id 只能使用小寫英文字母、數字、`-`、`_`、`.`，以英文字母或數字開頭。`moda` 是內建的供應商，在這裡只接受 `apiKey`；`chatgpt` 與 `github-copilot` 是保留名稱，不能使用。

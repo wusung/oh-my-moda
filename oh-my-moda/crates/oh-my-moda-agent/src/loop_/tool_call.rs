@@ -146,8 +146,12 @@ impl AgenticLoop {
         render_tool_events: bool,
     ) -> Result<(String, bool), anyhow::Error> {
         self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
-        // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）
-        let file = crate::tool_render::FilePreview::read(render_tool_events, &tool_call.name, &merged_args, target);
+        // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）。
+        // 只對 write/edit 捕獲預覽（含 `-p` 非終端）以算增刪行數；其它工具不讀檔。
+        let captured = matches!(tool_call.name.as_str(), "write" | "edit").then(|| {
+            let args = target.map_or_else(|| merged_args.clone(), |t| t.opened_args(&merged_args));
+            crate::tool_render::FilePreview::capture(&tool_call.name, &args)
+        }).flatten();
         // D-285：子代理不畫動畫列，避免與主 session 的 Agent 動畫列互相覆寫。
         let tool_spinner = crate::tool_render::Spinner::start(
             render_tool_events && !self.suppress_spinner,
@@ -165,6 +169,12 @@ impl AgenticLoop {
             Err(e) if e.is::<AttemptsExhausted>() => return Err(e), // 只發生在 `-p`，沒有動畫列要停（SA-310）
             Err(e) => (json!({"error": format!("{:#}", e)}), true),
         };
+        // 成功時累計增刪行數（寫會話紀錄檔；`-p` 與子代理皆計入）。
+        if !is_error {
+            if let Some((added, removed)) = captured.as_ref().and_then(|f| f.line_counts()) {
+                run_budget::record_lines(added, removed);
+            }
+        }
         let finished = watched.and_then(|w| w.finish(&tool_call.name, &result, is_error));
         if let Some(spinner) = tool_spinner {
             spinner.stop().await;
@@ -173,6 +183,7 @@ impl AgenticLoop {
         self.touch_command(command.as_deref(), &result);
         // Add tool result as a tool message
         let mut result_string = self.tool_result_text(&tool_call.name, result);
+        let file = if render_tool_events { captured } else { None };
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
         // 畫面顯示原本的結果；模型訊息、會話紀錄、事件與進度摘要用 hook 改寫後的（SA-346）。
         if let Some(finished) = finished {

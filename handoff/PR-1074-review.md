@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1074-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 01e3ee5b4f411f2ecd7a3bce51db2a85f21a8589
+**Review：** PASS
+
+備註：
+- 靜態審查未發現缺陷。以 Grep 逐一核計：所有受簽名變更影響的呼叫端（`command::run`：background.rs 內部任務、command.rs ultra 分支、print_code_review.rs `-p`；`engine::run_review/run_reviewers/verify_findings`：command.rs、`ultra.rs`；`mode_line::track`：goal_command.rs；`repl_bottom_prompt`：interactive.rs）皆已同步更新；新欄位建構點（`Notification`、`UltraReport`，各含實作與測試建構子）皆已補 `tokens`；`Usage.total_input_tokens()`/`output_tokens` 與 `Generation.usage` 均存在於 oh-my-moda-model/src/traits.rs；`background/tests.rs` 新測試所用 `Instant`/`Duration` 透過 `use super::*` 可見；`State` 有 `#[derive(Default)]`，新增兩個 `Option` 欄位安全；`BackgroundReviews: Clone` 可支援 `track()` 的 `.clone()`。
+- 行為符合 PR 說明與 REQ-276 FR-276-11：背景審查期間模式列顯示 ` · <命令> 已耗秒數`（多筆審查時顯示第一個，全部完成後消失，與已知行為一致）；`<task-notification><usage>` 補 `<tokens>`（失敗時為 0）；`-p` 輸出不變；d088 端對端測試新增覆閒置秒數增長、完成後消失、一般審查 token > 0、`ultra` 等於 10（stub 5 次呼叫 ×2）。
+- 本審查限為只讀靜態審查（未在本機執行 cargo test）；PR 聲稱的 CI 運行（d088_ 4 項、--lib 1549 項、review 37 項、d214_ 8 項）未於本地複驗。若此 head 的 CI 顯示失敗，應以 CI 結果為準、退回原分支修正後重推。

@@ -2,45 +2,42 @@
 **PR:** #1077 https://github.com/wusung/oh-my-moda/pull/1077
 **分支：** D-143-swe-20262750
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-143-swe-20262750
-**Head：** 8d66f471e17cb449c0866d8ec43b981d3069f0e4
+**Head：** 6afb69795896232e73be4c972c348ad8f5e47142
 **標題：** ommd update 被中斷時清理自己的暫存檔
-**開立：** task_pr.py 2026-12-31 14:02:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 14:25:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-143
 **分支:** D-143-swe-20262750
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-143-swe-20262750
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-143-swe-20262750.md
 
-`git log --oneline main..HEAD`:
-8d66f471e D-143: ommd update 被中斷時清理自己的暫存檔
+## 問題
 
-改了哪些檔與原因：
-- `oh-my-moda/crates/oh-my-moda-cli/src/commands/update/replace.rs`：加入 SIGINT 處理器（下載中 Ctrl+C 刪除自己的 `.ommd-update-<pid>.new.tmp` 並以非零 2 結束）、`CURRENT_TEMP` 註冊/解除、透過 `/proc/<pid>` 檢查 PID 是否仍在執行、`clear_stale_temps` 清除 PID 已不存在的舊暫存檔（不動非本格式檔案與仍在執行的另一個更新）。
-- `oh-my-moda/crates/oh-my-moda-cli/src/commands/update.rs`：`run()` 安裝 SIGINT 處理器；`apply_update()` 先執行 `clear_stale_temps`，下載期間註冊 `CURRENT_TEMP`，替換成功後解除。
-- `oh-my-moda/crates/oh-my-moda-cli/src/commands/update/replace/tests.rs`：新增 4 個 `clear_stale_temps` 單元測試（清除 dead PID、保留 own PID、保留 `.prev.tmp`/其他檔、忽略 malformed 名）。
-- `oh-my-moda/crates/oh-my-moda-cli/tests/it/d143_update_cleanup.rs`：新增 3 個整合測試（SIGINT 後無暫存檔；SIGKILL 後下次更新清掉；並行更新互不刪暫存檔），已註冊於 `tests/it/main.rs`。
-- `docs/notes/swe/D-143.md`：做法與測試結果。
+`ommd update` 下載中按 Ctrl+C 或被強制結束時，會在執行檔旁留下 `.ommd-update-<pid>.new.tmp`（最多約 28 MB），之後的更新也不會清掉。
 
-驗收條件（逐項皆有測試證明）：
-- 下載中送 SIGINT 後沒有暫存檔；子行程非零結束；舊檔仍可執行。（sigint_during_download_removes_temp_file）
-- 送 SIGKILL 後下一次更新會清掉殘留的暫存檔。（sigkill_then_next_update_cleans_temp）
-- 另一個更新執行中時不刪它的暫存檔。（concurrent_updates_dont_delete_each_other_temp）
-- 三種情況舊檔都可執行。（三個整合測試皆斷言）
+## 改動
 
-測試結果：
-```
-cargo test -p oh-my-moda-cli --test it d143_update_cleanup
-test d143_update_cleanup::sigint_during_download_removes_temp_file ... ok
-test d143_update_cleanup::concurrent_updates_dont_delete_each_other_temp ... ok
-test d143_update_cleanup::sigkill_then_next_update_cleans_temp ... ok
-test result: ok. 3 passed; 0 failed
-cargo test -p oh-my-moda-cli --lib
-test result: ok. 308 passed; 0 failed
-```
-`module_lint.py`：`MODULE-LINT OK 1588`，無新違規，baseline 未調高。
+- 下載中收到 SIGINT：刪除自己的暫存檔，以結束碼 2 結束。處理器只呼叫 `unlink` 與 `_exit`。
+- 更新開始時：刪除同目錄中 `.ommd-update-<pid>.new.tmp` 且該 PID 已不存在的檔案。
+  - Linux 與 macOS 以 `kill(pid, 0)` 回傳 `ESRCH` 判定不存在；其他結果（含無權限、PID 無效）一律保留檔案。
+  - Windows 沒有加入檢查方式，因此不清理殘留檔。
+  - 讀不到目錄或刪不掉時略過，更新照常進行。
+- 不處理 `.prev.tmp`（備份現行檔的暫存檔）。
 
-PR 內不含 handoff/；不改 backlog／changelog；不合併 PR。
-TASKPR OPEN
+## 審查後的修正
 
-**暫緩合併：** `pid_alive` 在 macOS 與 Windows 永遠回傳「不存在」，會刪掉另一個執行中更新的暫存檔，違反驗收「另一個更新執行中時不刪它的暫存檔」；清理失敗也會讓更新中止。lead 提供修正檔，套用並測試通過後由 lead 刪除本行。
+第一版只看 `/proc/<pid>`，在 macOS 與 Windows 會把執行中的另一個更新當成已結束而刪掉它的暫存檔；清理失敗也會中止更新。兩者都已修正。並行測試改為等第一個更新的暫存檔出現後才啟動第二個，確保第二個的清理真的看得到它。
+
+## 測試
+
+Commit `6afb69795`：
+
+- oh-my-moda-cli `d143_`：3 項通過（run 52914870981）
+- oh-my-moda-cli `update`：48 項通過（run 52915155897）
+- oh-my-moda-cli `--lib`：308 項通過（run 52915417027）
+
+`replace/tests.rs` 的單元測試（含新增的「別的行程執行中保留、結束後清除」「無法確定的 PID 保留」「讀不到目錄不中止」）屬於執行檔內的測試，快速測試跑不到，由本 PR 的完整 CI 執行。macOS 與 Windows 沒有實機測試。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+
+**已合入：** PR #1077 780b4388850b4b3deddc4ba1a068614ab0f61e52（pr_merge.py）
