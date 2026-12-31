@@ -2,9 +2,9 @@
 **PR:** #1101 https://github.com/wusung/oh-my-moda/pull/1101
 **分支：** D-232-swe-20262779
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-232-swe-20262779
-**Head：** 48c15e310af4447732150e8940360cecdf17229d
+**Head：** 0a88c5e6f41e5a7bd47d8ccf9ea131cf12154707
 **標題：** markdown 與 Claude Code 對齊的細節（項目 1～10）
-**開立：** task_pr.py 2026-12-31 19:59:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 20:06:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-232
@@ -13,6 +13,8 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-232-swe-20262779
 派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-232-swe-20262779.md
 
 git log --oneline main..HEAD:
+0a88c5e6f Merge branch 'main' into D-232-swe-20262779
+1257e96b0 D-232: Tab 與行首空白的舊期望值改為 Claude Code 的結果
 48c15e310 D-232: 中斷列測試改看畫面，補正使用說明
 6d9d79b73 D-232: 中斷列空列的端到端測試與文件
 0b4cddf80 D-232: markdown 的空白、Tab、連結、清單與折行對齊 Claude Code
@@ -36,9 +38,8 @@ git log --oneline main..HEAD:
 - docs/notes/swe/D-232.md：任務筆記（決定、檔案位置、測試）
 
 驗收條件：
-- module_lint OK 1619；baseline 不得調高（未調高）
+- module_lint OK 1619；baseline 未調高（未調高）
 - quick_test check oh-my-moda-cli：QUICK PASS local
 - 單元測試 aligned（項目 1～10）已加入 markdown/tests/aligned.rs；e2e d232_interrupted_gap 已加入
-- Step 5 --lib：QUICK FAIL，2 個舊測試因項目 7 行為改變而失敗（a_tab_after_the_list_marker、tabs_in_cells_keep_the_borders_aligned），left/right 已貼在 Reply，未改期望值，待 lead 判斷
-- 其餘 d213_、d224_、d200_、d217_、d236_、d188_、sa210_ 尚未跑
+- Step 5 --lib：先前 2 項舊測試因項目 7 行為改變失敗（a_tab_after_the_list_marker、tabs_in_cells_keep_the_borders_aligned），已在 commit 1257e96b0 將舊期望值改為 Claude Code 2.1.357 的實測結果（lead 判斷）；其餘 d232_、d213_、d224_、d200_、d217_、d236_、d188_、sa210_ 待 Step 5 後半續跑
 TASKPR OPEN
