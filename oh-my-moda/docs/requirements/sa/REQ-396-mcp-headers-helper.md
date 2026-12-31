@@ -1,6 +1,6 @@
 # REQ-396：MCP 伺服器的 `headersHelper`
 
-**狀態：** 草案，待 PM 採用。**任務：** SA-361。
+**狀態：** 已採用（PM 2026-12-31）。**任務：** SA-361。OQ-1～6 全部照建議；OQ-1、3、4、6 與 Claude Code 不同，屬安全例外（OQ-1 與 D-116 一致），OQ-2 的警告為 ommd 自訂。
 **來源（2026-12-31）：**
 - 官方 https://code.claude.com/docs/en/mcp.md 「Use dynamic headers for custom authentication」
 - 官方 https://code.claude.com/docs/en/errors.md 「headersHelper not run」
