@@ -43,6 +43,8 @@ pub struct PermissionsSettings {
     /// REQ-043：`--print` 執行（無終端回答者；`host` 只由 `prompt_tool` 回答）。僅 CLI 設定。
     #[serde(skip)]
     pub headless: bool,
+    /// 遠端控制的工作階段：本機即使有終端機，回合也不是由坐在終端機前的人驅動（D-406）。
+    pub remote: bool,
     /// REQ-043 FR-043-04：`--permission-prompt-tool mcp__<server>__<tool>`。僅 CLI 設定。
     #[serde(skip)]
     pub prompt_tool: Option<String>,
@@ -68,6 +70,7 @@ impl Default for PermissionsSettings {
             plans_directory: default_plans_directory(),
             block_writes_outside_working_directories: false,
             headless: false,
+            remote: false,
             prompt_tool: None,
             unclear_read_rule: false,
             sources: RuleSources::default(),

@@ -4,6 +4,8 @@
 use crate::d217_support::stub::{bash, result, text, Reply, Stub};
 use crate::d217_support::{Sandbox, Tui, BAR};
 use serde_json::{json, Value};
+use std::io::Write;
+use std::process::Stdio;
 
 const DEFERRED: &str = "Hook deferred tool bash: deferred tool calls are not supported yet";
 const WARNING: &str = "\"defer\" is not supported in interactive mode";
@@ -83,6 +85,24 @@ fn d406_print_refuses_inside_a_subagent() {
         assert_eq!(sb.ran("ran"), ran, "{decision:?}");
         let child = result(&stub.request(3), "t1");
         assert_eq!(child.contains(DEFERRED), !ran, "{child}");
+    }
+}
+
+/// 沒寫 `-p`、提示從管線送入：沒有終端機，同樣拒絕。
+#[test]
+fn d406_piped_input_without_print_refuses() {
+    for (decision, ran) in [(Some("defer"), false), (None, true)] {
+        let sb = sandbox(decision, "touch", &[]);
+        let (stub, port) = Stub::start(vec![Reply::Sse(vec![bash("t1", "touch ran")]), Reply::Sse(vec![text("done")])]);
+        let mut cmd = sb.command(port, &[BYPASS, "--interactive"]);
+        cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+        let mut child = cmd.spawn().unwrap();
+        child.stdin.take().unwrap().write_all(b"go\n").unwrap();
+        let result = result(&stub.request(2), "t1");
+        assert_eq!(result.contains(DEFERRED), !ran, "{result}");
+        assert_eq!(sb.ran("ran"), ran, "{decision:?}");
+        let _ = child.kill();
+        let _ = child.wait();
     }
 }
 

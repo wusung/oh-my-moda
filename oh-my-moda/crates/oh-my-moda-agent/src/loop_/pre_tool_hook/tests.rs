@@ -148,3 +148,11 @@ async fn repeating_the_same_invalid_arguments_stops_the_run() {
     assert!(error.contains("no progress"), "{error}");
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
+
+/// D-406：`(headless, tty)` 只有「非 headless 且有終端機」可以忽略 `defer`。
+#[test]
+fn defer_is_ignored_only_with_a_person_at_the_terminal() {
+    for (headless, tty, ignored) in [(false, true, true), (false, false, false), (true, true, false), (true, false, false)] {
+        assert_eq!(super::can_ignore_defer(headless, tty), ignored, "headless={headless} tty={tty}");
+    }
+}

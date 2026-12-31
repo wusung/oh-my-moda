@@ -72,6 +72,7 @@ fn only_ask(settings: &mut Settings) {
     let permissions = &mut settings.permissions;
     permissions.allow.clear();
     permissions.headless = false;
+    permissions.remote = true;
     permissions.prompt_tool = None;
     permissions.mode = match permissions.mode {
         PermissionMode::Plan => PermissionMode::Plan,
