@@ -745,5 +745,3 @@ fn sandbox_network_access_rule_validation() {
         assert!(!err.is_empty(), "{bad}");
     }
 }
-
-

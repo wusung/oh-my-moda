@@ -22,7 +22,7 @@ fn git_comment_mark_is_placeholder() {
 fn normal_json_is_not_placeholder() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ommd.json");
-    std::fs::write(&path, r#"{"permissions":{"allow":["Read(*)"]}}"#).unwrap());
+    std::fs::write(&path, r#"{"permissions":{"allow":["Read(*)"]}}"#).unwrap();
     assert!(!is_placeholder(&path));
     assert!(settings_exists(&path));
 }

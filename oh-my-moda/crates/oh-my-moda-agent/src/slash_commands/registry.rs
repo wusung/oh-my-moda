@@ -59,7 +59,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/new", Local),
     cmd("/output-style", Local),
     cmd("/permission-mode", Unavailable),
-    cmd("/permissions", Unavailable),
+    cmd("/permissions", Local),
     cmd("/plan", Unavailable),
     cmd("/quit", Unavailable),
     cmd("/recap", Local),

@@ -3,11 +3,10 @@ use crate::code_review::background::BackgroundReviews;
 use crate::code_review::git::ReviewEnv;
 use crate::skills::{self, SkillDefinition};
 use crate::subagent::{IsolationMode, SubagentManager};
-use oh_my_moda_config::permission_rules::destination;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
 use oh_my_moda_config::settings::statusline;
 use oh_my_moda_config::output_style::DEFAULT_STYLE;
-use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
+use oh_my_moda_config::permission_rules::{self, destination, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
 use std::fmt::Write;
@@ -398,40 +397,10 @@ impl SkillManager {
                         "請提供規則，例：/permissions add deny Bash(rm -rf *)".to_string(),
                     ));
                 }
-                let target = destination::permission_destination();
-                if adding {
-                    // 先驗證再寫入；無效規則一律拒絕（FR-116-01/04）。
-                    match permission_rules::add_rule_to_file(&target, list, &rule) {
-                        Ok(AddOutcome::Added) => Ok(Some(format!(
-                            "已新增 {} 規則 '{}' 至 {}（下次啟動生效）",
-                            list,
-                            rule,
-                            target.display()
-                        ))),
-                        Ok(AddOutcome::AlreadyPresent) => Ok(Some(format!(
-                            "規則 '{}' 已存在於 {}，未重複新增",
-                            rule,
-                            target.display()
-                        ))),
-                        Err(e) => Ok(Some(format!("拒絕：{e}\n未寫入任何 settings 檔案。"))),
-                    }
-                } else {
-                    // 允許移除無效規則（使用者需要清理過時設定）。
-                    match permission_rules::remove_rule_from_file(&target, list, &rule) {
-                        Ok(true) => Ok(Some(format!(
-                            "已從 {} 移除 {} 規則 '{}'",
-                            target.display(),
-                            list,
-                            rule
-                        ))),
-                        Ok(false) => Ok(Some(format!(
-                            "{} 的 {} 清單中找不到規則 '{}'",
-                            target.display(),
-                            list,
-                            rule
-                        ))),
-                        Err(e) => Ok(Some(format!("移除失敗：{e}"))),
-                    }
+                // 寫入目標與 add/remove 邏輯與 `-p` 共用（destination：專案本機層 .claude/settings.local.json）。
+                match permission_rules::permission_add_remove(adding, list, &rule) {
+                    Ok(msg) => Ok(Some(msg)),
+                    Err(msg) => Ok(Some(msg)),
                 }
             }
             Some("help") | Some("-h") | Some("--help") => Ok(Some(
