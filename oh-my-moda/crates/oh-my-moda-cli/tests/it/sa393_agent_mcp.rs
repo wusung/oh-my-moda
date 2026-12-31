@@ -12,21 +12,21 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const STUB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sa305_mcp_server.py");
-const PING: &str = "mcp__q__ping";
+pub(crate) const PING: &str = "mcp__q__ping";
 /// 伺服器設定中的假金鑰，任何警告都不可印出。
 const SECRET: &str = "S393-SECRET-VALUE";
 
 /// 一個假伺服器的紀錄目錄。
-struct Server(PathBuf);
+pub(crate) struct Server(PathBuf);
 
 impl Server {
-    fn new(sb: &Sandbox, dir: &str) -> Self {
+    pub(crate) fn new(sb: &Sandbox, dir: &str) -> Self {
         let dir = sb.path(dir);
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }
 
-    fn entry(&self) -> Value {
+    pub(crate) fn entry(&self) -> Value {
         let script = r#"echo $$ >> "$Q_DIR/pids"; env > "$Q_DIR/env"; exec python3 -I "$Q_STUB""#;
         json!({"command": "sh", "args": ["-c", script], "env": {
             "Q_DIR": self.0, "Q_STUB": STUB, "Q_SECRET": SECRET,
@@ -34,70 +34,70 @@ impl Server {
         }})
     }
 
-    fn read(&self, file: &str) -> String {
+    pub(crate) fn read(&self, file: &str) -> String {
         std::fs::read_to_string(self.0.join(file)).unwrap_or_default()
     }
 
     /// 每次啟動的行程編號。
-    fn pids(&self) -> Vec<u32> {
+    pub(crate) fn pids(&self) -> Vec<u32> {
         self.read("pids").lines().map(|l| l.trim().parse().unwrap()).collect()
     }
 
-    fn calls(&self) -> usize {
+    pub(crate) fn calls(&self) -> usize {
         self.read("log").matches("\"tools/call\"").count()
     }
 }
 
 /// 行程是否還在執行；已結束但還沒被回收的不算。
-fn alive(pid: u32) -> bool {
+pub(crate) fn alive(pid: u32) -> bool {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     stat.rsplit(')').next().is_some_and(|rest| !rest.trim().is_empty() && !rest.trim_start().starts_with('Z'))
 }
 
 /// 代理定義放在哪裡。
 #[derive(Clone, Copy, Debug)]
-enum Place {
+pub(crate) enum Place {
     Project,
     User,
     AddDir,
     Flag,
 }
 
-struct Case {
-    sb: Sandbox,
-    q: Server,
+pub(crate) struct Case {
+    pub(crate) sb: Sandbox,
+    pub(crate) q: Server,
 }
 
-struct Out {
-    ok: bool,
-    stderr: String,
-    requests: Vec<Value>,
+pub(crate) struct Out {
+    pub(crate) ok: bool,
+    pub(crate) stderr: String,
+    pub(crate) requests: Vec<Value>,
 }
 
 impl Out {
-    fn subs(&self) -> Vec<&Value> {
+    pub(crate) fn subs(&self) -> Vec<&Value> {
         self.requests.iter().filter(|r| is_sub(r)).collect()
     }
 }
 
 impl Case {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let sb = Sandbox::new();
         let q = Server::new(&sb, "q");
         Self { sb, q }
     }
 
     /// 代理檔的 `mcpServers`：內嵌一個伺服器 `q`。
-    fn field(&self) -> String {
+    pub(crate) fn field(&self) -> String {
         format!("mcpServers:\n  - q: {}\n", self.q.entry())
     }
 
-    fn project_agent(&self, extra: &str) {
+    pub(crate) fn project_agent(&self, extra: &str) {
         write_file(&self.sb.path("proj/.claude/agents/zt.md"), &agent_file("zt", "Zt test agent", extra));
     }
 
     /// 把內嵌 `q` 的代理放在 `place`，回傳需要的參數。
-    fn place(&self, place: Place) -> Vec<String> {
+    pub(crate) fn place(&self, place: Place) -> Vec<String> {
         let file = agent_file("zt", "Zt test agent", &self.field());
         let write = |dir: &str| write_file(&self.sb.path(dir).join(".claude/agents/zt.md"), &file);
         match place {
@@ -116,18 +116,18 @@ impl Case {
         Vec::new()
     }
 
-    fn trust(&self, dir: &Path) {
+    pub(crate) fn trust(&self, dir: &Path) {
         write_file(&self.sb.path("home/.config/ommd/trusted-folders"), &format!("{}\n", dir.display()));
     }
 
-    fn command(&self, port: u16, args: &[String]) -> Command {
+    pub(crate) fn command(&self, port: u16, args: &[String]) -> Command {
         let mut cmd = self.sb.command(port, &["-p", "go"]);
         cmd.args(args).stdin(Stdio::null());
         cmd
     }
 
     /// `ommd -p`；`setup` 可調整環境變數。
-    fn run_with(&self, args: &[String], replies: Vec<Reply>, setup: impl FnOnce(&mut Command)) -> Out {
+    pub(crate) fn run_with(&self, args: &[String], replies: Vec<Reply>, setup: impl FnOnce(&mut Command)) -> Out {
         let (stub, port) = Stub::start(replies);
         let mut cmd = self.command(port, args);
         setup(&mut cmd);
@@ -138,34 +138,34 @@ impl Case {
         Out { ok: out.status.success(), stderr, requests }
     }
 
-    fn run(&self, args: &[String], replies: Vec<Reply>) -> Out {
+    pub(crate) fn run(&self, args: &[String], replies: Vec<Reply>) -> Out {
         self.run_with(args, replies, |_| {})
     }
 }
 
-fn args(list: &[&str]) -> Vec<String> {
+pub(crate) fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
-fn tool(id: &str, name: &str, input: Value) -> Reply {
+pub(crate) fn tool(id: &str, name: &str, input: Value) -> Reply {
     Reply::Json(vec![json!({"type": "tool_use", "id": id, "name": name, "input": input})])
 }
 
-fn delegate(id: &str) -> Reply {
+pub(crate) fn delegate(id: &str) -> Reply {
     tool(id, "Agent", json!({"description": id, "prompt": format!("task {id}"), "subagent_type": "zt"}))
 }
 
-fn say(t: &str) -> Reply {
+pub(crate) fn say(t: &str) -> Reply {
     Reply::Json(vec![text(t)])
 }
 
 /// 委派一次，子代理直接回答。
-fn once() -> Vec<Reply> {
+pub(crate) fn once() -> Vec<Reply> {
     vec![delegate("a1"), say("SUB"), say("end")]
 }
 
 /// 委派一次，子代理呼叫 `q` 的工具。
-fn once_with_ping() -> Vec<Reply> {
+pub(crate) fn once_with_ping() -> Vec<Reply> {
     vec![delegate("a1"), tool("t1", PING, json!({"text": "x"})), say("SUB"), say("end")]
 }
 

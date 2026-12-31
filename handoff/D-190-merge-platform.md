@@ -31,3 +31,5 @@ Lead 審查 8ba149a57：`device_code_flow` 3 項通過。成因是共用的 `HOM
 
 Commit：4a6e363f5（含 8ba149a57）。
 TASKPR OPEN
+
+**已合入：** PR #1090 210bfe5dbdd367d2ece372353cc0825409aea4c9（pr_merge.py）
