@@ -280,3 +280,30 @@ PR-A 排在 SA-050 第 2 批之後派工。
 
 - **SA-199：** 設計採用。第 2、3、4、6 點照預設；第 1、5 點已轉 pm。PR-A 等 SA-396 合入，與同改 `bar_input.rs` 的 SA-357、SA-350 不並行。「派工時請特別提醒」的三點會寫進派工單。
 - **SA-370：** 設計採用。第 1～3 點 pm 已照預設裁決並補進 REQ-326。第 4 點同意，PR-C 等 SA-369 PR-B。第 5 點同意，moda 路徑的 400 併入 SA-375 實測。
+
+### SA-083（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-083/design.md`，commit `1382b8270`。依據是讀程式與 Claude Code 2.1.357 的 12 個情境；沒有編譯。
+
+沿用 triage 的三張 PR。共同前置多一項：SA-063、D-312 之外，**SA-384 PR-A 也要先合入**（同樣改 `state.rs`、`install.rs`、`loading.rs`）。
+
+| # | 問題 | 定案 |
+|---|---|---|
+| 1 | 安裝紀錄 | 加 `marketplace` 欄位，記錄名稱與安裝當時的來源；舊紀錄照常讀取 |
+| 2 | 命名 | 技能與 MCP 名稱不含 marketplace，與 SA-384 的 `plugin:<外掛>:<伺服器>` 一致；只有資料目錄含（`good-mk`） |
+| 3 | 目錄 | `marketplaces/<名稱>` 放 clone，`cache/<marketplace>/<外掛>/<內容 id>` 放複本；本機來源原地載入 |
+| 4 | 註冊 | 設定檔決定有哪些；另存 `marketplaces.json` 記錄加入順序，因為 ommd 寫設定時會依字母排序 |
+| 5 | 檢查點 | `config` crate 的 `check_source`；載入端只在 `load_from_registry` 呼叫一次 |
+| 6 | `pluginRedirects` | 鍵與目標都是 `外掛@marketplace`；A 階段不改，留給 B 階段與 SA-164 |
+| 7 | 專案層 | 讀取註冊的函式回報，`plugin` 命令警告一次；使用者層含 `~/.ommd`、`~/.claude` 與 `$OMMD_SETTINGS_FILE` |
+
+需要決定的事，沒有回覆就照預設：
+
+1. **請轉 pm：** AC-063-10 的「不註冊」預設解讀為「不登記該外掛」，marketplace 仍可加入。Claude Code 相同（已實測）；否則一個 `npm` 條目就會擋住整個 marketplace。
+2. **請轉 pm，疑似現有缺陷：** `pluginRedirects`（SA-273，Done）會停用原外掛，但目標沒有安裝路徑，不會載入。這是讀程式的結論，沒有執行；建議另立缺陷查證。
+3. **請轉 pm：** 同名 marketplace 改指向新來源時，已安裝的外掛不自動切換，只提示重新安裝。Claude Code 會立即切換；這裡避免 hook 與 MCP 在沒有告知的情況下換掉。
+4. **請轉 pm：** 拒絕含帳號密碼的網址，與 REQ-125 相同。Claude Code 會明文寫入設定。
+5. 讀取 `~/.claude/settings.json` 的註冊，但不寫入。
+6. 沒有 `plugin.json` 的本機外掛改用複本，修改後要重新安裝。
+
+這張單的項目都已完成。

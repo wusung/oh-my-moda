@@ -3,7 +3,12 @@
 # FR-332-14（MCP 部分）、FR-332-22～24、AC-332-21（內嵌伺服器）、AC-332-23～26、P1～P8；docs/usage.md 代理定義檔的 mcpServers）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。MCP 伺服器為沙盒內假 stdio 程式（啟動即寫紀錄）；模型為 127.0.0.1 stub。約 40 秒。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }; HERE=$(cd "$(dirname "$0")" && pwd); cd "$SB" || exit 2
-SHELL=/bin/bash exec timeout 280 python3 -I - "$SB" "$BIN" "$HERE" SA-393 <<'PY'
+# 資料夾信任情境必須在任何 git repo 之外（REQ-293：repo 內以 repo 根目錄為信任單位，上層清單項目會算確切受信任）。
+# 沙盒本身在 git repo 內時（boot-sandbox 的沙盒就是），情境改放 /tmp 下的新目錄；本腳本不刪任何檔案。
+WORK=$SB
+if git -C "$WORK" rev-parse --git-dir >/dev/null 2>&1; then WORK=$(mktemp -d /tmp/acc-sa393-XXXXXX) || exit 2; fi
+if git -C "$WORK" rev-parse --git-dir >/dev/null 2>&1; then echo "中止：情境目錄 $WORK 在 git repo 內"; exit 2; fi
+SHELL=/bin/bash exec timeout 280 python3 -I - "$WORK" "$BIN" "$HERE" SA-393 <<'PY'
 import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
@@ -258,9 +263,21 @@ for tag, kw, label in (("h5t", {"listed": "proj"}, "專案代理、資料夾確�
                        ("h5at", {"where": "add", "listed": "add"}, "--add-dir 資料夾受信任"), ("h6u", {"where": "user"}, "使用者代理、資料夾未受信任")):
     c = trust_case(tag, **kw)
     check("21-" + tag, len(starts(c, "q")) == 1 and c.done, "%s → 啟動：啟動=%d 完成=%s" % (label, len(starts(c, "q")), c.done))
-for tag, kw in (("h5g", {"listed": "grand"}), ("h5ab", {"where": "add", "listed": "both"})):
-    c = trust_case(tag, **kw)
-    info("21-" + tag, "%s：啟動=%d" % ({"h5g": "只信任上上層", "h5ab": "--add-dir 資料夾與工作目錄都列入"}[tag], len(starts(c, "q"))))
+c = trust_case("h5g", listed="grand")
+check("21-h5g", not starts(c, "q") and c.done and len(warns(c)) >= 1, "只信任上上層 → 不啟動、有警告：啟動=%d 警告=%s" % (len(starts(c, "q")), warns(c)))
+c = trust_case("h5ab", where="add", listed="both")
+check("21-h5ab", len(starts(c, "q")) == 1 and c.done, "--add-dir 資料夾與工作目錄都列入 → 啟動：%d" % len(starts(c, "q")))
+# repo 內（REQ-293「確切受信任」）：<情境>/ 為 git repo 根目錄，工作目錄是其下的 proj
+for tag, line, want in (("repo-root", "parent", 1), ("repo-outer", "grand", 0)):
+    c = new(tag, trust=False)
+    subprocess.run(["git", "init", "-q", c.d], check=True)
+    agent_md(c, c.P, "zt", inline=[("q", "q")])
+    put(c.home + "/.config/ommd/trusted-folders", {"parent": c.d, "grand": os.path.dirname(c.d)}[line] + "\n")
+    plan(c, {"main": [AGENT("zt")]})
+    c.run("-p", "go", *BYPASS)
+    done = "DONE-zt" in got(c, "main")
+    check("21-" + tag, len(starts(c, "q")) == want and done, "git repo 內、清單列%s → %s：啟動=%d 完成=%s 警告=%s" % (
+        {"parent": " repo 根目錄（工作目錄的上層）", "grand": " repo 之外的上層"}[line], "啟動" if want else "不啟動", len(starts(c, "q")), done, warns(c)))
 c = new("h6c", trust=False)
 plan(c, {"main": [AGENT("zt")]})
 c.run("-p", "go", "--agents", json.dumps({"zt": {"description": "qa", "prompt": "QAMARK[zt] x", "mcpServers": [{"q": srv(c, "q")}]}}), *BYPASS)

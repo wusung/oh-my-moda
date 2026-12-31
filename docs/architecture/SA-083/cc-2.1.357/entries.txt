@@ -1,0 +1,101 @@
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install good@mk
+exit 0
+Installing plugin "good@mk"...✔ Successfully installed plugin: good@mk (scope: user)
+$ claude plugin install gone@mk
+exit 1
+Installing plugin "gone@mk"...
+✘ Failed to install plugin "gone@mk": Source path does not exist: /work/mk/p/gone
+$ claude plugin install npm@mk
+exit 1
+Installing plugin "npm@mk"...
+✘ Failed to install plugin "npm@mk": Could not resolve x@latest from the npm registry: npm exited with an error
+$ claude plugin install comp@mk
+exit 0
+Installing plugin "comp@mk"...✔ Successfully installed plugin: comp@mk (scope: user)
+--- 會話：技能 ['comp:hello', 'good:hello'] hook root=/work/mk/p/good data=/work/home/.claude/plugins/data/good-mk
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+Also uninstalled 2 plugins from this marketplace:
+  good@mk
+  comp@mk
+The removal also deletes their saved options, secrets and data where it can.
+To use a plugin again, add the marketplace back and reinstall the plugin.
+## 多一個條目 {'name': 'out', 'source': '../outside'}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install out@mk
+exit 1
+Installing plugin "out@mk"...
+✘ Failed to install plugin "out@mk": This plugin's marketplace entry is invalid: source: Invalid string: must start with "./"
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+## 多一個條目 {'name': 'in', 'source': './p/../p/good'}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install in@mk
+exit 1
+Installing plugin "in@mk"...
+✘ Failed to install plugin "in@mk": Cannot install in@mk: its marketplace entry path does not stay inside the marketplace directory (an absolute, climbing, network-shaped, backslash-containing or link-traversing entry, an entry of a fetched marketplace that resolves or opens outside its tree — or a relative entry in a url-catalog marketplace, which has no local directory)
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+## 多一個條目 {'name': 'bare', 'source': 'p/good'}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install bare@mk
+exit 1
+Installing plugin "bare@mk"...
+✘ Failed to install plugin "bare@mk": This plugin's marketplace entry is invalid: source: Invalid string: must start with "./"
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+## 多一個條目 {'name': 'bad name', 'source': './p/good'}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install bad name@mk
+exit 1
+Installing plugin "bad name@mk"...
+✘ Failed to install plugin "bad name@mk": Plugin "bad name" not found in marketplace "mk". Your local copy may be out of date — try `claude plugin marketplace update mk`.
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+## 多一個條目 {'name': 'good', 'source': './p/good'}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install good@mk
+exit 0
+Installing plugin "good@mk"...✔ Successfully installed plugin: good@mk (scope: user)
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+Also uninstalled 1 plugin from this marketplace:
+  good@mk
+The removal also deletes their saved options, secrets and data where it can.
+To use a plugin again, add the marketplace back and reinstall the plugin.
+## 多一個條目 {'name': 'x'}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install x@mk
+exit 1
+Installing plugin "x@mk"...
+✘ Failed to install plugin "x@mk": This plugin's marketplace entry is invalid: source: Invalid input
+$ claude plugin marketplace remove mk
+exit 0
+✔ Successfully removed marketplace: mk
+完成

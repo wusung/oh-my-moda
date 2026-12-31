@@ -54,3 +54,11 @@
 - `permission_rules.rs`（715 行）與 `agent.rs`（798 行）接近上限，邏輯放新檔。
 
 ## Reply
+
+### Lead 派工（2026-12-31）
+
+執行者：swe-20262796
+
+- worktree 已建好：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-415-swe-20262796`，分支 `SA-415-swe-20262796`，從目前的 main 開出。程式碼一律用這個 worktree 的絕對路徑修改。
+- 先完整讀本單，核對行號後做第一個 commit。每個 commit 完成後停下，把 commit 與實際輸出寫在本節之後（`###` 標題），再通知 lead 審查。
+- 不執行 `task_pr.py`；本機不跑 `cargo test`／`cargo build`。
