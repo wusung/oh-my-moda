@@ -4,6 +4,7 @@
 //! 型別與值域檢查一律經 `definitions::definition_to_agent`。
 
 use super::clean;
+use crate::subagent::agent_hooks::AgentHooks;
 use crate::subagent::definitions::definition_to_agent;
 use crate::subagent::{AgentType, startup::Instructions};
 use crate::subagent::mcp_servers::parse as parse_mcp_servers;
@@ -20,10 +21,9 @@ const MAX_NAME_CHARS: usize = 256;
 /// `maxTurns` 已套用到子代理上限（SA-381 裁決 7）；`permissionMode` 已由 parse_file 分別處理
 ///（有效則套用，無效則警告並忽略，不略過整檔）。
 /// `skills`、`omitClaudeMd`、`initialPrompt` 已由 parse_file 分別解析（不在此列）。
-/// 其餘忽略。`hooks` 另加「不會執行」。
+/// 其餘忽略。
 const UNSUPPORTED: &[&str] = &[
     "effort",
-    "hooks",
     "memory",
     "background",
     "isolation",
@@ -77,6 +77,10 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
             def.insert(key.to_string(), v.clone());
         }
     }
+    // `hooks: null` 視為沒有設定；否則放進 `def` 交給共用驗證（`validate_hooks`）。
+    if let Some(v) = front.get("hooks").filter(|v| !v.is_null()) {
+        def.insert("hooks".to_string(), v.clone());
+    }
     for key in ["tools", "disallowedTools"] {
         let Some(v) = front.get(key) else { continue };
         let names = names_value(v);
@@ -95,6 +99,17 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
         Err(problems) => return Outcome::Skipped(problems.join("; ")),
     };
     let mut warnings: Vec<String> = unsupported_warning(path, &front).into_iter().collect();
+    // 代理 `hooks`：解析警告（Stop 等）併入 warnings，不因警告略過整檔。
+    if let Some(v) = front.get("hooks").filter(|v| !v.is_null()) {
+        match AgentHooks::parse(v, &format!("代理檔 {}", path.display())) {
+            Ok(parsed) => {
+                let AgentHooks { groups, warnings: parsed_warnings } = parsed;
+                agent.hooks = AgentHooks { groups, warnings: Vec::new() };
+                warnings.extend(parsed_warnings);
+            }
+            Err(e) => return Outcome::Skipped(e),
+        }
+    }
     // 不放進 `def`：共用的驗證遇到無效值會略過整個檔，這裡只忽略該欄（FR-332-12）。
     match permission_mode(&front) {
         Ok(mode) => agent.permission_mode = mode,
@@ -232,7 +247,6 @@ fn unsupported_warning(path: &Path, front: &Map<String, Value>) -> Option<String
         .iter()
         .filter(|k| front.contains_key(**k))
         .map(|k| match *k {
-            "hooks" => format!("{k}（不會執行）"),
             "effort" => format!("{k}（已保存，目前不會套用）"),
             _ => (*k).to_string(),
         })

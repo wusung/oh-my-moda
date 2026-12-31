@@ -72,9 +72,7 @@ struct Parsed {
 impl Hooks {
     /// 是否有符合 `tool` 的 PermissionRequest hook 要執行。
     pub fn has_permission_request(&self, tool: &str) -> bool {
-        let configured = self.settings.hooks.hooks.contains_key(EVENT)
-            || self.plugins.iter().any(|p| p.groups.iter().any(|(event, _)| event == EVENT));
-        configured && !self.matching_hooks(EVENT, &claude_tool_name(tool)).is_empty()
+        self.configured(EVENT) && !self.matching_hooks(EVENT, &claude_tool_name(tool)).is_empty()
     }
 
     /// 執行全部符合的 hook 並合併；一收到 `deny` 就立即拒絕。

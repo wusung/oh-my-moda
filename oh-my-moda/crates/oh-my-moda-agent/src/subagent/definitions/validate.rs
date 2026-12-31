@@ -5,6 +5,7 @@
 //! background、omitClaudeMd、isolation。
 //! 不認得的欄位靜默忽略。
 
+use crate::subagent::agent_hooks::AgentHooks;
 use serde_json::{Map, Value};
 
 /// 最多保留 `MAX_PROBLEM_LINES` 行，超過則以 `…and N more` 結尾。
@@ -230,7 +231,7 @@ fn validate_mcp_servers(def: &Map<String, Value>, problems: &mut Vec<String>, na
     }
 }
 
-/// `hooks`：物件（expected record）。
+/// `hooks`：物件（expected record），並經代理定義的共用解析（與 `--agents` 相同規則）。
 fn validate_hooks(def: &Map<String, Value>, problems: &mut Vec<String>, name: &str) {
     if let Some(v) = def.get("hooks") {
         if !v.is_object() {
@@ -238,6 +239,8 @@ fn validate_hooks(def: &Map<String, Value>, problems: &mut Vec<String>, name: &s
                 "{name}.hooks: Invalid input: expected record, received {}",
                 type_name(v)
             ));
+        } else if let Err(e) = AgentHooks::parse(v, name) {
+            problems.push(e);
         }
     }
 }

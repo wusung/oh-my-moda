@@ -55,6 +55,7 @@ impl AgenticLoop {
             paths: HookPaths {
                 scratchpad_dir: self.scratchpad_dir.as_deref(),
                 transcript_path: transcript.as_deref(),
+                agent: None,
             },
             active: state.active,
             last_message: &generation.text,

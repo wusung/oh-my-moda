@@ -1453,7 +1453,23 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
 > - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - `hooks`（v0.12.0 起，尚未出版）：只在這個代理執行時生效的 hook，寫法與設定檔的 `hooks` 相同：
+>   ```yaml
+>   hooks:
+>     PreToolUse:
+>       - matcher: Bash
+>         hooks:
+>           - type: command
+>             command: ./check-command.sh
+>   ```
+>   - 只對這個代理自己的工具呼叫生效，不影響主會話、其他代理與它再委派的代理。以 `--agent` 作為主會話時也會執行。
+>   - 與設定檔、外掛的 hook 都會執行，依設定檔、代理、外掛的順序；任一個擋下就擋下。
+>   - 作為子代理執行時，hook 的輸入有 `agent_id` 與 `agent_type`。
+>   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才執行；否則略過 hook 並警告，代理照常執行。使用者層的代理檔與 `--agents` 不需要。
+>   - `disableAllHooks`、managed 的 `allowManagedHooksOnly` 與 `--bare` 也會停用代理的 hook。
+>   - 事件與設定檔相同（見「支援的 hook 事件」），但 `Stop` 尚未支援，設定時會警告。
+>   - 格式錯誤時略過整個代理檔，原因列在 `ommd doctor`；`--agents` 則直接報錯。
+> - 尚未支援，忽略並警告一次：`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 > - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
 >   ```yaml
 >   mcpServers:
@@ -1482,7 +1498,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔的 `hooks` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 代理檔 `hooks` 的 `Stop` 與 REQ-165 的 agents 鎖定尚未支援。
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 
 ```bash
@@ -4625,30 +4641,45 @@ export NODE_EXTRA_CA_CERTS=/path/to/ca.pem
 
 ### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）
 
-開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，開啟方式如下。環境變數的開法適用於 v0.12.0 起。
+此功能預設關閉，開啟方式如下。環境變數的開法適用於 v0.12.0 起。
 
 1. 行程環境變數 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`（去除前後空白後等於 `1` 才開啟；空白視為未設定；其他值視為有設定但關閉，不再讀舊鍵）。這是與 Claude Code 相同的開關。專案層與本機層 settings 的 `env` 一律忽略。
 2. 使用者層或 managed 層 settings 的 `env` 區塊設 `"CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS": "1"` 也會開啟（ommd 啟動時已寫進行程環境）。
 3. 舊設定鍵 `mcpEventSubscriptions` 已棄用：環境變數未設時才讀此鍵，設為 `true` 開啟，並在 stderr 印一次棄用警告（整個行程只印一次），之後的版本會移除此鍵；警告會點名舊鍵與 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`。同時存在時以環境變數為準。
 
-範例：
-```bash
-CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 ommd -p "啟用 MCP 事件訂閱"
-```
-
 - 設定層（舊鍵）：一般設定層由第一個含此鍵的層決定；managed 設定優先於使用者與專案設定。非布林值視為未設定（關閉）。
-- 顯示的事件：
-  - `notifications/message`：stderr 印一行 `MCP <server>: [<level>] <內容>`。
-  - `notifications/resources/updated`：stderr 印一行 `MCP <server>: resource updated <uri>`。
-- 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
-- 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
-- 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+v0.12.0 起，伺服器推送的事件不再自動顯示在畫面上。開啟開關的互動會話中，模型先以 `McpEvents({})` 列出已連線伺服器提供的事件，再以 `McpEvents` 帶 `server`、`event`、`arguments`、`description` 訂閱單一事件。每次訂閱都要由使用者核准，`permissions.allow` 規則、hook 與 auto 模式都不能代替。核准後，伺服器推送的事件會送回主對話，由模型自動回應；畫面只顯示一行摘要，不含事件內容。送給模型的通知會註明事件是 MCP 伺服器的資料，不是指示。
 
 #### 列出事件（v0.12.0 起，尚未出版）
 
-開啟開關的互動會話中，模型可用 `McpEvents({})` 列出已連線伺服器提供的事件。條件：`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、互動會話、且至少一台伺服器支援 MCP 2026-07-28 並宣告事件擴充（`capabilities.extensions["io.modelcontextprotocol/events"]` 為物件，空物件也算）。舊版連線或未宣告事件的伺服器不列出，不送任何 `events/*` 請求。`-p` 與外掛命令不提供這個工具。
+互動會話中，模型可用 `McpEvents({})` 列出已連線伺服器提供的事件。條件：`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、互動會話、且至少一台伺服器支援 MCP 2026-07-28 並宣告事件擴充（`capabilities.extensions["io.modelcontextprotocol/events"]` 為物件，空物件也算）。舊版連線或未宣告事件的伺服器不列出，不送任何 `events/*` 請求。`-p` 與外掛命令不提供這個工具。
 
-每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。目前只能列出，訂閱、核准與事件通知屬之後的版本（未出版）。列出時不詢問；不想提供這個工具時，在 `permissions.deny` 加 `"McpEvents"`。
+每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。列出時不詢問；不想提供這個工具時，在 `permissions.deny` 加 `"McpEvents"`。
+
+#### 訂閱事件（v0.12.0 起，尚未出版）
+
+模型呼叫 `McpEvents` 時帶 `event` 就是訂閱。參數：
+
+- `server`（字串，必填）：要訂閱的 MCP 伺服器名稱。
+- `event`（字串，必填，非空白）：要訂閱的事件型別名稱。
+- `arguments`（物件，選填，預設 `{}`）：訂閱參數，應符合該事件的 `inputSchema`。
+- `description`（字串，必填，非空白）：使用者可見的訂閱說明。
+- `timeout_ms`（正整數，選填）：訂閱時限（毫秒），逾期自動停止；不給則無時限。
+
+模型呼叫後會出現核准畫面，顯示事件、伺服器、說明與 arguments 的完整 JSON；使用者選「Yes」才訂閱，選「No」則拒絕，不送 `events/stream` 請求。以下情況一律拒絕，不出現核准畫面：
+- 子代理的會話。
+- `bypassPermissions` 模式。
+- 沒有人可以回答：`dontAsk` 模式、`--permission-prompts none`，或 stdin 不是終端。
+- `permissions.deny` 擋下整個伺服器，例如 `mcp__<伺服器>` 或 `mcp__<伺服器>__*`。只擋單一工具的規則不影響訂閱。
+
+核准後立刻回傳訂閱 id 與狀態 `subscribing`，不等伺服器。之後伺服器推送的事件自動以通知送回主對話，模型回應一次。畫面上只顯示一行摘要，例如 `MCP event "build.finished" from server "ev": 1 event`；事件內容、錯誤、停止原因都包含在送給模型的 `<task-notification>` 裡，不直接印在畫面上。
+
+上限：每則通知最多 50 個事件，超過時丟最舊的並註明丟棄數；單一事件超過 10,000 字元會截斷。訂閱停止時，模型會收到含原因的最後一則通知。
+
+訂閱在這些情況結束：伺服器結束訂閱或連線無法恢復、`timeout_ms` 到期、切換到別的會話（例如 `/clear`），或離開 ommd。
+
+已知限制：會話中改變權限模式或規則不會停止既有的訂閱；`/tasks` 目前也不能停止訂閱。
 
 ### Bash 工具逾時終止整個行程群組（D-051）
 
