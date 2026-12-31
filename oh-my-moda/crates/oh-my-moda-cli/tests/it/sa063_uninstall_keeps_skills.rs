@@ -119,7 +119,7 @@ fn old_dot_names_are_unregistered_without_touching_user_files() {
 #[test]
 fn install_rejects_names_that_are_paths() {
     let env = Env::new();
-    for spec in ["..@x", ".@x", "a/b@x", "a\\b@x"] {
+    for spec in ["..@x", ".@x", "a\\b@x"] {
         let before = registry(&env);
         let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").args(["plugin", "install", spec]).output().unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -127,6 +127,13 @@ fn install_rejects_names_that_are_paths() {
         assert!(stderr.contains("PLG_INSTALL_NAME"), "{spec}：{stderr}");
         assert_eq!(registry(&env), before, "{spec}");
     }
+    // 含 `/` 的寫法先由 git 位址解析擋下。
+    let before = registry(&env);
+    let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").args(["plugin", "install", "a/b@x"]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("無法解析 git 位址"), "{stderr}");
+    assert_eq!(registry(&env), before);
     plugin(&env, &["install", "demo@x"]);
     assert!(registry(&env).contains("\"demo\""));
 }
