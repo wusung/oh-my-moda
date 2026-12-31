@@ -11,7 +11,7 @@ fn read_only_messages() {
 /// D-257：`--info-fd` 內容不完整（read_pid 失敗）時，supervise 應設 refused、不放行命令。
 #[test]
 fn supervise_refuses_when_info_fd_incomplete() {
-    let (info_reader, info_writer) = std::io::pipe().unwrap();
+    let (info_reader, mut info_writer) = std::io::pipe().unwrap();
     let (gate_reader, gate_writer) = std::io::pipe().unwrap();
     // 寫入不完整的 JSON，然後關閉寫入端，讓 read_pid 讀到 UnexpectedEof
     info_writer.write_all(b"{"child-pid":").unwrap();

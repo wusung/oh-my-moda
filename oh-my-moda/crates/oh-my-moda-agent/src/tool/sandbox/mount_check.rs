@@ -236,7 +236,7 @@ pub(super) fn has_exited(pidfd: i32, timeout_ms: libc::c_int) -> bool {
         let remaining = deadline
             .saturating_duration_since(start.elapsed())
             .as_millis()
-            .as_i64()
+            .clamp(0, i64::MAX as u128) as i64
             .max(0) as libc::c_int;
         // SAFETY: 只傳入一個有效的 pollfd。
         match unsafe { libc::poll(&mut poll, 1, remaining) } {
