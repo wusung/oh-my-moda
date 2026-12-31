@@ -1,7 +1,7 @@
 //! 專案指示檔的載入（REQ-008、REQ-015、REQ-021、REQ-312）：Agent 建構、`--bare`、壓縮後重新載入與 `/context` 共用。
 
 use super::system_prompt_parts::{write_claude_md, ClaudeMdCell};
-use crate::claude_md::{load_add_dirs, load_managed, load_with_imports, ClaudeMdInjection};
+use crate::claude_md::{load_add_dirs, load_managed, load_with_imports, ClaudeMdInjection, LoadedFile};
 use crate::subagent::startup::Instructions;
 use oh_my_moda_config::settings::Settings;
 use std::collections::HashSet;
@@ -21,6 +21,7 @@ pub(crate) fn load_into(cell: &ClaudeMdCell, bare: bool, settings: &Settings) {
     }
     write_claude_md(cell, loaded.block);
     cell.set_scoped(loaded.scoped);
+    cell.set_memory(loaded.memory);
 }
 
 /// 縮小子代理的指示檔範圍並重新載入（REQ-332 FR-332-16）。範圍留在 `cell`，壓縮後重新載入時沿用。
@@ -57,5 +58,11 @@ fn load_scoped(scope: Instructions, bare: bool, settings: &Settings) -> ClaudeMd
         load_managed(&mut out);
         return out;
     }
-    load_with_imports(&cwd, &home, settings)
+    let mut out = load_with_imports(&cwd, &home, settings);
+    // SA-178：主會話開始時帶入 MEMORY.md（bare / ManagedOnly / None / 測試 HOME 已在上面提早回傳）。
+    crate::auto_memory::load(&cwd, Some(&home), &mut out.warnings).map(|loaded| {
+        out.files.push(LoadedFile::new("auto-memory", &loaded.path, &loaded.text));
+        out.memory = Some(loaded.text);
+    });
+    out
 }
