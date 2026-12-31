@@ -424,6 +424,8 @@ fn t8_subagent_writes_own_transcript_file() {
     #[cfg(unix)]
     {
         let mode = |p: &std::path::Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let id_dir = sub.parent().expect("<id> 目錄");
+        assert_eq!(mode(&id_dir), 0o700, "<id> 目錄應為 0700");
         assert_eq!(mode(&sub), 0o700, "subagents 目錄應為 0700");
         assert_eq!(mode(&files[0].path()), 0o600, "紀錄檔應為 0600");
     }
@@ -442,7 +444,10 @@ fn t9_resume_does_not_leak_subagent_dialogue() {
     let r = &run2.requests[0].to_string();
     assert!(r.contains("follow up"), "續寫請求應含新訊息：{r}");
     assert!(!r.contains("SUB-SUMMARY"), "續寫請求不得含子代理摘要：{r}");
-    assert!(!r.contains("SUB-GO"), "續寫請求不得含子代理提示詞：{r}");
+    assert_eq!(r.matches("SUB-GO").count(), 1, "歷史中應仍有原本的 Agent 呼叫參數：{r}");
+    assert!(r.contains("main question"), "續寫請求應接續原始會話：{r}");
+    let out = stdout(&run2);
+    assert!(out.contains("FOLLOW-DONE"), "stdout: {out}");
 }
 
 /// 巢狀子代理：子代理再呼叫 Agent，兩個子代理共用同一個 subagents 目錄，
@@ -498,7 +503,7 @@ fn t11_no_session_persistence_no_subagent_files() {
 
 fn subagents_dir(env: &Env) -> std::path::PathBuf {
     let record = messages_file(env.home.path()).expect("session record");
-    record.parent().expect("session dir").join("subagents")
+    record.with_file_name(SESSION).join("subagents")
 }
 
 fn count_agent_files(dir: &std::path::Path) -> u64 {

@@ -17,32 +17,32 @@ use uuid::Uuid;
 /// 符號連結或屬於他人回錯誤）。任何錯誤降為 `in_memory()`，子代理照常執行。
 /// 紀錄檔以 `HistoryRecorder::open` 開啟，檔案 0600。
 pub(crate) fn recorded(mut agent: Agent, parent: Option<&Path>, id: &Uuid) -> Agent {
-    let path = match parent {
-        // 子代理再啟動子代理：與父檔案放在同一個 `subagents` 目錄。
-        Some(p) if p.parent().is_some_and(|d| d.file_name().is_some_and(|n| n == "subagents")) => {
-            Some(p.with_file_name(format!("agent-{}.jsonl", id)))
+    let path = match parent.and_then(|p| {
+        // 巢狀子代理：父檔已在 `subagents` 目錄內 → 同一個目錄，不建立第二層。
+        if p.parent().is_some_and(|d| d.file_name().is_some_and(|n| n == "subagents")) {
+            return p.parent().map(|d| d.join(format!("agent-{id}.jsonl")));
         }
-        // 主會話紀錄檔：放在與主檔同一層的 `subagents` 目錄內。
-        Some(p) if p
-            .file_name()
-            .is_some_and(|n| n.to_string_lossy().ends_with(".messages.jsonl")) =>
-        {
-            p.parent().map(|d| d.join("subagents").join(format!("agent-{}.jsonl", id)))
+        // 主會話紀錄檔 `<會話目錄>/<id>.messages.jsonl` →
+        // `<會話目錄>/<id>/subagents/agent-<子代理 uuid>.jsonl`。
+        let stem = p.file_name()?.to_str()?.strip_suffix(".messages.jsonl")?;
+        if stem.is_empty() {
+            return None;
         }
-        _ => None,
-    };
-    let Some(path) = path else {
-        return in_memory(agent);
+        p.parent().map(|d| d.join(stem).join("subagents").join(format!("agent-{id}.jsonl")))
+    }) {
+        Some(path) => path,
+        None => return in_memory(agent),
     };
     let subagents_dir = match path.parent() {
         Some(d) => d,
         None => return in_memory(agent),
     };
-    let session_dir = match subagents_dir.parent() {
+    let id_dir = match subagents_dir.parent() {
         Some(d) => d,
         None => return in_memory(agent),
     };
-    if create_own_dir(session_dir).is_err() || create_own_dir(subagents_dir).is_err() {
+    // 只建立 `<id>` 與 `subagents` 兩層，不可對會話目錄本身呼叫。
+    if create_own_dir(id_dir).is_err() || create_own_dir(subagents_dir).is_err() {
         return in_memory(agent);
     }
     agent.history_recorder = Some(HistoryRecorder::open(path, Vec::new()));

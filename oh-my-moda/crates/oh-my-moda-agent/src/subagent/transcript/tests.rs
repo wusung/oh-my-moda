@@ -8,8 +8,8 @@ use oh_my_moda_model::traits::{Generation, Model};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::sync::Arc;
 use std::pin::Pin;
+use std::sync::Arc;
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -58,68 +58,65 @@ fn parent_non_messages_jsonl_uses_memory() {
 #[test]
 fn parent_messages_jsonl_goes_to_subagents() {
     let home = TempDir::new().unwrap();
-    let session = home.path().join("sess");
-    fs::create_dir_all(&session).unwrap();
-    let parent = session.join("sess.messages.jsonl");
+    let parent = home.path().join("sess.messages.jsonl");
     fs::write(&parent, "{}").unwrap();
     let rec = recorder(agent(), Some(Path::new(&parent)));
-    let expected = session.join("subagents").join(format!("agent-{}.jsonl", subagent_id()));
+    let expected = home.path().join("sess").join("subagents").join(format!("agent-{}.jsonl", subagent_id()));
     assert_eq!(rec.transcript_path().as_deref(), Some(Path::new(&expected)));
-    // 目錄 0700、檔案 0600
+    // `sess`（<id>）與 `subagents` 都是 0700、檔案 0600；`<暫存>/subagents` 不存在。
     let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(&session.join("subagents")), 0o700, "subagents 目錄應為 0700");
+    assert_eq!(mode(&home.path().join("sess")), 0o700, "<id> 目錄應為 0700");
+    assert_eq!(mode(&home.path().join("sess").join("subagents")), 0o700, "subagents 目錄應為 0700");
     assert_eq!(mode(&expected), 0o600, "紀錄檔應為 0600");
+    assert!(!home.path().join("subagents").exists());
 }
 
 #[test]
 fn parent_in_subagents_stays_in_same_dir() {
     let home = TempDir::new().unwrap();
-    let session = home.path().join("sess");
-    let sub = session.join("subagents");
+    let sub = home.path().join("sess").join("subagents");
     fs::create_dir_all(&sub).unwrap();
-    let parent = sub.join("parent.messages.jsonl");
+    let parent = sub.join(format!("agent-11111111-1111-1111-1111-111111111111.jsonl"));
     fs::write(&parent, "{}").unwrap();
     let rec = recorder(agent(), Some(Path::new(&parent)));
     let expected = sub.join(format!("agent-{}.jsonl", subagent_id()));
     assert_eq!(rec.transcript_path().as_deref(), Some(Path::new(&expected)));
-    // 沒有第二層 subagents：同一個目錄內直接放第二個檔案
-    assert!(!expected.join("subagents").exists());
+    // 巢狀子代理不建立第二層 subagents：同一個目錄內直接放第二個檔案
+    assert!(!sub.join("subagents").exists());
 }
 
 #[test]
 fn symlink_session_dir_uses_memory_and_writes_nothing() {
     let home = TempDir::new().unwrap();
     let real = home.path().join("real");
-    fs::create_dir_all(real.join("subagents")).unwrap();
+    fs::create_dir_all(real.join("sess").join("subagents")).unwrap();
     let link = home.path().join("link");
     std::os::unix::fs::symlink(&real, &link).unwrap();
     let parent = link.join("sess.messages.jsonl");
     fs::write(&parent, "{}").unwrap();
-    let before = fs::read_dir(real.join("subagents")).unwrap().count();
+    let before = fs::read_dir(real.join("sess").join("subagents")).unwrap().count();
     assert_eq!(recorder(agent(), Some(Path::new(&parent))).transcript_path(), None);
     assert_eq!(
-        fs::read_dir(real.join("subagents")).unwrap().count(),
+        fs::read_dir(real.join("sess").join("subagents")).unwrap().count(),
         before,
-        "連結目標目錄內不得有新檔案"
+        "連結的 <id> 目標內不得有新檔案"
     );
 }
 
 #[test]
 fn symlink_subagents_uses_memory_and_writes_nothing() {
     let home = TempDir::new().unwrap();
-    let session = home.path().join("sess");
-    fs::create_dir_all(&session).unwrap();
-    let parent = session.join("sess.messages.jsonl");
+    let parent = home.path().join("sess.messages.jsonl");
     fs::write(&parent, "{}").unwrap();
     let target = home.path().join("target");
     fs::create_dir_all(&target).unwrap();
-    let link = session.join("subagents");
+    let link = home.path().join("sess");
     std::os::unix::fs::symlink(&target, &link).unwrap();
     let before = fs::read_dir(&target).unwrap().count();
     assert_eq!(recorder(agent(), Some(Path::new(&parent))).transcript_path(), None);
     assert_eq!(
         fs::read_dir(&target).unwrap().count(),
         before,
-        "連結的 subagents 目標內不得有新檔案"
+        "連結的 <id> 目標內不得有新檔案"
     );
 }
