@@ -8,7 +8,7 @@
 ## 問題（POLICY-ENTRY-AUDIT B6 已重現；本次讀碼，未執行）
 
 `config/src/settings/hook_policy.rs` 的 `apply`（約 156 行，迴圈 186 行）只清 `hooks`，不清 `statusline`。
-驗收：REQ-167 FR-167-11（狀態列閘門那一條，約 107 行）、AC-167-15。
+驗收：REQ-167 FR-167-14（狀態列閘門，原誤編 FR-167-11）、AC-167-15。
 
 ## 裁決
 
