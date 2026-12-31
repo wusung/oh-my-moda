@@ -19,6 +19,7 @@ pub mod memory;
 pub mod notebook_edit;
 pub mod output_limit;
 pub mod agent;
+pub mod ask_user_question;
 pub mod enter_plan_mode;
 pub mod enter_worktree_tool;
 pub mod exit_plan_mode;
