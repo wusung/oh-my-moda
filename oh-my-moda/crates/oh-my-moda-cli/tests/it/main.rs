@@ -265,6 +265,7 @@ mod d335_edit_replace_all;
 mod d337_background_notice;
 mod d339_config_secrets;
 mod d378_plans_dir_scope;
+mod d445_plugin_install_dotdot;
 mod doctor;
 mod fork_session;
 mod from_pr;
