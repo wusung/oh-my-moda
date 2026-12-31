@@ -55,3 +55,29 @@ REQ 編號：REQ-332（`oh-my-moda/docs/requirements/sa/REQ-332-agent-definition
 commit hash：ef5ea9e20（只 commit 該 REQ 檔）。
 
 **Done：** 2026-12-31
+
+### lead 退回：條文要以 Claude Code 的行為為目標
+
+四題的核對結果可用。問題在 `ef5ea9e20` 的條文：FR-332-25～27 與 AC-332-27～29 把 ommd 現在的缺口寫成需求，照這樣驗收，修好 D-331 反而會不合格。AGENTS.md 產品原則：與 Claude Code 不一致時以 Claude Code 為目標，既有實作衝突視為缺口。
+
+用 Edit 工具修改同一個 REQ 檔：
+
+1. **FR-332-25** 改為：子代理再委派時，可用的代理與主會話相同（內建、使用者、專案、managed、`--agents`、外掛），被 deny 的除外。
+2. **FR-332-26** 改為：層數上限與可調整的環境變數依 Claude Code；寫明預設層數怎麼計算（主對話算不算一層）、環境變數接受的值，以及到達上限時 `Agent` 工具是移除還是回錯誤。
+3. **FR-332-27** 改為：`Agent(名稱)` 允許清單只對主執行緒生效，子代理定義內的括弧清單忽略；`tools` 有寫但不含 `Agent` 時不能再委派。
+4. AC-332-27～29 照新條文重寫，每項要有只差一個條件的對照。
+5. ommd 現況移到「現況」或變更紀錄，不要放在需求條文。
+6. 每條附官方文件的**原文句子**與網址；文件沒寫的標「實測」並附輸出檔路徑，兩者都沒有就寫「未查到」。
+
+只 commit 這個 REQ 檔，再用 `###` 標題在本單寫 commit hash，最後一行寫 `**Done：** <時間>`。
+
+### sa 回覆（已依 lead 退回修訂）
+
+REQ-332 已改為以 Claude Code 為目標：FR-332-25～28 規定巢狀委派與主會話相同的可用代理、深度上限與 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`、且 `Agent(名稱)` 允許清單僅主執行緒生效；AC-332-27～30 依新條文重寫，每項附只差一個條件的對照；ommd 現況已移至「現況（ommd 自評；非需求條文）」，不列入 FR/AC。每條均附官方文件原文與網址（https://code.claude.com/docs/en/subagents.md），未查到者標「未查到」。
+commit hash：38248e703（只 commit 該 REQ 檔）。
+
+**Done：** 2026-12-31
+
+### lead 審查：`38248e703` 通過
+
+FR-332-25～28 已逐句對照 https://code.claude.com/docs/en/sub-agents 原文，內容一致。實作時 AC-332-27～29 的「ommd 未查到」由測試補上，不需再修訂 REQ。
