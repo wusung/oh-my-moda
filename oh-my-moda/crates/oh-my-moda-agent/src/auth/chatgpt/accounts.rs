@@ -58,6 +58,7 @@ pub struct Saved {
     host_id: Option<String>,
     active: Option<(String, String)>,
     accounts: Vec<Account>,
+    notice_shown: bool,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -66,6 +67,9 @@ struct SavedFile {
     host_id: Option<String>,
     active: Option<(String, String)>,
     accounts: Vec<Account>,
+    /// 訂閱額度與資料去向的說明是否已顯示過；登出不清除。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    notice_shown: bool,
 }
 
 impl Store {
@@ -95,6 +99,7 @@ impl Store {
             host_id: file.host_id,
             active: file.active,
             accounts: file.accounts,
+            notice_shown: file.notice_shown,
         })
     }
 
@@ -121,6 +126,11 @@ impl Store {
             self.save(&saved)?;
             Ok(result)
         }
+    }
+
+    /// 第一次呼叫回傳 `true` 並記下，之後一律 `false`。登入成功時用來決定要不要顯示說明（FR-324-11）。
+    pub fn take_notice(&self) -> Result<bool> {
+        self.update(|saved| Ok(!std::mem::replace(&mut saved.notice_shown, true)))
     }
 
     /// 主機識別：已有就回傳；沒有就在 `update` 內產生 `urn:uuid:<UUIDv4>` 並保存，
@@ -218,6 +228,7 @@ impl Store {
             host_id: saved.host_id.clone(),
             active: saved.active.clone(),
             accounts: saved.accounts.clone(),
+            notice_shown: saved.notice_shown,
         };
         serde_json::to_writer_pretty(&mut temp, &file)?;
         #[cfg(unix)]
@@ -249,6 +260,7 @@ impl Saved {
             host_id: None,
             active: None,
             accounts: Vec::new(),
+            notice_shown: false,
         }
     }
 

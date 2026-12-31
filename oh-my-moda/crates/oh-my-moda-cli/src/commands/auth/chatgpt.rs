@@ -66,7 +66,8 @@ pub(crate) async fn login(email: Option<&str>) -> Result<Finished> {
         None => return Ok(Finished::Interrupted),
     };
     println!("已登入 ChatGPT 帳號 {}", label(&account));
-    if saved.accounts().is_empty() {
+    // 不能以帳號清單是否為空判斷：沒有授權方案的登入也會記住身分。
+    if store.take_notice()? {
         eprintln!("符合條件的請求會使用你的 ChatGPT 訂閱額度，對話內容會送到 OpenAI。用量在 https://chatgpt.com/settings/usage 管理。");
     }
     Ok(Finished::Done)

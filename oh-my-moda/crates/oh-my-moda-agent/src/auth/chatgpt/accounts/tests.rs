@@ -291,3 +291,18 @@ fn reading_does_not_create_the_directory() {
     assert!(store.load().unwrap().accounts().is_empty());
     assert!(!dir.path().join(SUBDIR).exists());
 }
+
+/// 說明只給一次：先前只記住身分（沒有 token）不算看過；登出不清除。
+#[test]
+fn the_notice_is_taken_once_and_survives_sign_out() {
+    let (dir, store) = new_store();
+    let identity = Account { tokens: None, ..account("cid-1", "sub-1") };
+    store.update(|saved| Ok(saved.remember(identity))).expect("只記住身分");
+    store.update(|saved| Ok(saved.sign_in(account("cid-1", "sub-1")))).expect("登入");
+    assert!(store.take_notice().unwrap());
+    store.update(|saved| Ok(saved.clear_tokens("cid-1", "sub-1"))).expect("登出");
+    let file = std::fs::read_to_string(dir.path().join(SUBDIR).join(FILE_NAME)).unwrap();
+    assert!(!file.contains(SECRET_ACCESS) && !file.contains(SECRET_REFRESH) && !file.contains(SECRET_ID), "{file}");
+    store.update(|saved| Ok(saved.sign_in(account("cid-1", "sub-1")))).expect("再次登入");
+    assert!(!store.take_notice().unwrap());
+}
