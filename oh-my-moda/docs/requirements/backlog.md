@@ -636,8 +636,8 @@
 | SA-433 | sa | `Ctrl+B` 把執行中的子代理移到背景，及 `CLAUDE_AUTO_BACKGROUND_TASKS` 自動移入（REQ-407 OQ-2） | Blocked | Low | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好；排在 SA-428 之後。 |
 | D-376 | defect | `ommd purge` 不處理專案的自動記憶（`~/.claude/projects/<key>/memory/`）；Claude Code 文件寫會刪除 | Pending | Medium | lead | 2027-01-01 PM 依 triage、lead 登錄。驗收：列入計畫與 `--dry-run`，`-y`／`--all` 後刪除；其他專案的記憶不動。派工前核對 CC 文件並同步 REQ-069。 |
 | D-377 | defect | 貼上快取遺失時，固定底部區把含換行的草稿放回輸入列，內部換行可能被當成 Enter 送出（`crates/oh-my-moda-cli/src/interactive/queued.rs:66`，違反 FR-201-06） | Blocked | Medium | lead | 2027-01-01 PM 依 lead 登錄（讀碼，未實測）。解除條件：SA-396 合入後先驗證，重現才派工，否則結案。 |
-| D-378 | defect | 安全：專案層設定的 `plansDirectory` 指向 repo 外絕對路徑時，可免詢問在該處新增 `.md`（REQ-203 FR-203-08） | Pending | High | lead | 2027-01-01 PM 依 lead 登錄（讀碼，未實測）。與 SA-203 的符號連結漏洞同處修。驗收：專案層與 local 層指到 repo 外時忽略並警告，檔案不在該處建立；使用者層照舊。 |
-| D-379 | defect | 安全：plan 檔豁免使受保護路徑的寫入跳過 plan 模式拒絕（違反 AC-203-01-c／e） | Pending | High | lead | 2027-01-01 PM 依 lead 登錄（讀碼，未實測）。驗收：plans 目錄落在受保護路徑時，plan 模式的 Write／Edit 仍被拒絕。 |
+| D-378 | defect | 安全：專案層設定的 `plansDirectory` 指向 repo 外絕對路徑時，可免詢問在該處新增 `.md`（REQ-203 FR-203-08） | In Progress | High | swe-20262788 | **2027-01-01 併入 SA-203 派工。** 2027-01-01 PM 依 lead 登錄（讀碼，未實測）。與 SA-203 的符號連結漏洞同處修。驗收：專案層與 local 層指到 repo 外時忽略並警告，檔案不在該處建立；使用者層照舊。 |
+| D-379 | defect | 安全：plan 檔豁免使受保護路徑的寫入跳過 plan 模式的檢查 | In Progress | High | swe-20262788 | **2027-01-01 併入 SA-203 派工。** 2027-01-01 PM 依 lead 登錄（讀碼，未實測）。驗收只看計畫檔豁免：預設目錄與非受保護的自訂目錄豁免；自訂目錄在受保護路徑內時不豁免（依 REQ-153 AC-153-13 處理）。 |
 | D-380 | defect | `--bare` 仍執行 statusline（REQ-021 原未寫） | Blocked | Low | sa | 2027-01-01 PM 依 lead 登錄。解除條件：sa 實測 CC；測不到時預設不執行。 |
 | SA-434 | sa | 技能 frontmatter 在回合內生效：`allowed-tools` 暫時授權、`disallowed-tools`、`model`、`effort`（現只作用於內嵌命令；REQ-291 列為未支援） | Pending | Medium | lead | **2027-01-01 PM 採用 REQ-410（00b661a18），FR-410-03 安全例外核准（未受信任資料夾不授權，含 `-p`），OQ-410-1～3 照預設。可派。** 2027-01-01 PM 依 triage 登錄。 |
 | SA-435 | sa | 子代理仍在等自己的背景項目時送暫時通知（照 CC；SA-420 合併設計第 4 點） | Blocked | Low | lead | 2027-01-01 PM 登錄。解除條件：SA-428 合入。 |
