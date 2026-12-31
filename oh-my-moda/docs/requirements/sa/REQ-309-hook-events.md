@@ -279,6 +279,44 @@
 
 未實測：互動模式、子代理恢復與 teammate、`mcp_prompt`、`command_source` 的其他值、分類器有判定時的 `reason` 與 `retry`。
 
+# 第三批事件（SA-414，含 `--maintenance`）
+
+適用共通規則。來源：https://code.claude.com/docs/en/hooks ；CC 2.1.358 `-p` 實測 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-414/out/cc.txt`。ommd 現況：七個事件沒有觸發點；沒有 `--init`、`--init-only`、`--maintenance` 旗標（讀碼）。
+
+| 事件 | 觸發時機 | matcher | 輸入（共通欄位以外） | 可做的事 | 前置 |
+|---|---|---|---|---|---|
+| `Setup` | `--init-only`，或 `-p` 搭配 `--init`／`--maintenance` | `init`、`maintenance` | `trigger` | 只能做副作用；輸出欄位丟棄 | 三個旗標 |
+| `InstructionsLoaded` | 指示檔或規則檔載入上下文 | `load_reason` | `file_path`、`memory_type`、`load_reason`；另依情況 `globs`、`trigger_file_path`、`parent_file_path` | 只供觀察 | 延遲載入的兩種原因需 ommd 有對應載入 |
+| `ConfigChange` | 會話中設定或 skill／命令／代理檔改變 | `user_settings`、`project_settings`、`local_settings`、`policy_settings`、`skills` | `source`、`file_path`（有才帶） | 擋下重新載入 | 檔案監看與熱重載 |
+| `CwdChanged` | 主對話的 shell 命令改變目前目錄 | 無 | `old_cwd`、`new_cwd` | `watchPaths` | 無 |
+| `FileChanged` | 監看中的檔案改變 | 檔名清單（`\|` 分隔） | `file_path`、`event`（`change`／`add`／`unlink`） | `watchPaths` | 檔案監看（CLI 已有 `notify` 相依） |
+| `PostCompact` | 壓縮完成後 | `manual`、`auto` | `trigger`、`compact_summary` | 只供觀察 | 摘要式壓縮（REQ-310，已有） |
+| `MessageDisplay` | 助理訊息顯示中 | 無 | `turn_id`、`message_id`、`index`、`final`、`delta` | `displayContent` 取代畫面文字 | 無 |
+
+## 功能需求
+
+- **FR-309-27 `Setup` 與旗標：** `--init-only` 執行 `Setup`（`trigger: init`）再執行 `SessionStart`（`startup`）後結束，不發模型請求、成功時無輸出、結束碼 0。`-p --init`、`-p --maintenance` 先執行 `Setup` 再照常會話；沒有 `-p` 時這兩個旗標不觸發。只執行 `command` 類 hook。結束碼與 JSON 輸出都不影響流程；stdout、stderr、結束碼只出現在 `stream-json --verbose` 的 `hook_response`。提供 `CLAUDE_ENV_FILE`。
+- **FR-309-28 `InstructionsLoaded`：** 每個載入的檔案一次，`load_reason` 為 `session_start`、`include`（帶 `parent_file_path`）、`nested_traversal`（帶 `trigger_file_path`）、`path_glob_match`（帶 `globs`、`trigger_file_path`）、`compact`。`memory_type` 為 `User`、`Project`、`Local`、`Managed`。非同步執行，不延遲會話；不能阻擋，輸出丟棄。
+- **FR-309-29 `ConfigChange`：** `decision:"block"` 或結束碼 2 → 這次不重新載入，不向使用者或模型顯示訊息，只寫 debug log。`policy_settings` 不可阻擋。同一會話內由 ommd 自己的 `/permissions`、`/model`、「不再詢問」寫入的改變不觸發。多個 skill 檔同時改變可合併成一次。
+- **FR-309-30 `CwdChanged`：** 目前目錄實際改變時觸發一次，之後的共通欄位 `cwd` 為新目錄。提供 `CLAUDE_ENV_FILE`，寫入的變數保留到下一次 `CwdChanged`。`watchPaths`（絕對路徑）取代動態監看清單，空陣列清空。子代理改變目錄不觸發。
+- **FR-309-31 `FileChanged`：** 監看清單＝matcher 的字面檔名（相對工作目錄）加 `watchPaths`；清單為空時不啟動監看。外部行程的改動也要偵測。回傳的 `watchPaths` 取代動態清單。提供 `CLAUDE_ENV_FILE`。不能阻擋。
+- **FR-309-32 `PostCompact`：** 手動、自動、閒置壓縮成功後觸發一次；`compact_summary` 是產生的摘要。順序：`PreCompact` → `SessionStart`（`compact`）→ `PostCompact`。壓縮失敗或被 `PreCompact` 擋下不觸發。`systemMessage`、`continue` 丟棄。
+- **FR-309-33 `MessageDisplay`：** 只有文字的助理訊息觸發。互動模式每批完整行一次，等 hook 回覆後顯示；`-p` 每則訊息一次（`index: 0`、`final: true`、`delta` 為全文）。`displayContent` 只改畫面；逐字稿、送給模型的內容、verbose 模式保留原文。預設逾時 10 秒；失敗或逾時顯示原文。
+
+## 驗收條件
+
+`-p`、stub，hook 把 stdin 寫到紀錄檔。
+
+- AC-309-25（FR-309-27）：`--init-only` → `Setup`（`init`）在 `SessionStart` 之前、模型請求 0 次、無輸出；`-p --maintenance` → `trigger: maintenance`、照常回覆。對照：`-p` 不帶旗標沒有 `Setup`。hook `exit 2` 不影響結束碼。
+- AC-309-26（FR-309-28）：`CLAUDE.md` 含 `@inc.md`，另有 `sub/CLAUDE.md` 與 `paths: ["*.txt"]` 規則，模型讀 `sub/f.txt` → 紀錄依序含 `session_start`、`include`、`nested_traversal`、`path_glob_match` 四種與各自欄位。（ommd 尚無某種延遲載入時，該項隨載入功能驗收。）
+- AC-309-27（FR-309-29）：會話中由 Bash 改 `.claude/settings.json` → `ConfigChange` `project_settings` 與 `file_path`。hook 回 `block` 後新的 `deny` 規則在本會話不生效；不擋則生效。
+- AC-309-28（FR-309-30）：Bash `cd sub` → `CwdChanged`，`old_cwd`／`new_cwd` 正確。對照：`pwd` 不觸發。
+- AC-309-29（FR-309-31）：matcher `.envrc|watched.txt`，Bash 依序改、建、刪 → `change`、`add`、`unlink` 各一次。改清單外的檔不觸發。
+- AC-309-30（FR-309-32）：`-p --continue "/compact"` → `PostCompact` 一次，`trigger: manual`、`compact_summary` 等於 stub 回的摘要。
+- AC-309-31（FR-309-33）：hook 回 `displayContent: MARK-R` → 互動畫面顯示 `MARK-R`；下一個請求與逐字稿含原文、不含 `MARK-R`。hook 失敗 → 顯示原文。
+
+未實測：互動模式的分批、`ConfigChange` 的阻擋與 `skills` 來源、`load_reason: compact`、`watchPaths`。
+
 # 不做
 - `async`、`asyncRewake`、`once`、`if`、`terminalSequence`（屬 SA-185）與 `classifierContext`：不在本 REQ。
 - 技能與子代理 frontmatter 的 hook：另行處理。
@@ -301,3 +339,4 @@
 - 2026-12-31：FR-309-13 刪除「採用設定順序中最後一個 `updatedInput`」，只保留「最先完成者」（lead 指示，D-348）。
 - 2026-12-31：回填 lead／pm 裁決（handoff/REQ-backfill-20261231-sa.md B 段）：`SessionStart` 紀錄、時機與通知；`SessionEnd` 預算與輸出；`PermissionRequest` 一律詢問類、多個 `updatedInput`、不觸發範圍（與 CC 文件不同處在條文註明）；`PreCompact` 反覆壓縮與重複訊息。修訂現況、FR-309-13、14、17、18、20 與 AC-309-09、12、13、15。
 - 2026-12-31：SA-413 第二批五個事件的條文與 AC（FR-309-22～26、AC-309-18～24）。
+- 2026-12-31：SA-414 第三批七個事件與 `--maintenance`（FR-309-27～33、AC-309-25～31）。
