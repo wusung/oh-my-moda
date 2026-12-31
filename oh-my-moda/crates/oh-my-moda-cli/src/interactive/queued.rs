@@ -1,7 +1,7 @@
 //! 主迴圈處理的輸入單元，與排隊項目的送出（D-198／REQ-308 FR-308-04）。
 
 use super::submission::{self, Origin, Submission};
-use crate::paste::{expand_placeholders, has_lost_placeholder, strip_zero_width, PasteState};
+use crate::paste::{has_lost_placeholder, mark, PasteState};
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::input_queue::checks::{self, Check};
 use oh_my_moda_cli::render::PretypeGate;
@@ -47,11 +47,11 @@ impl Unit {
 }
 
 /// 還原貼上內容並整理成要送出的文字。單行上限只套在打字的那一行（佔位符還原前），
-/// 貼上的內容不截斷（D-423）。
+/// 貼上的內容不截斷（D-423）；折疊的貼上加標記（D-425）。
 pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> String {
     let mut typed = raw.to_string();
     gate.admit(&mut typed);
-    strip_zero_width(&expand_placeholders(paste, &typed)).trim().to_string()
+    mark::compose(paste, &typed)
 }
 
 /// 要送出的一則（FR-201-06）。快取遺失時，`/` 命令與 `!` 命令不得執行，回傳 `None`：有固定底部區時
@@ -81,6 +81,7 @@ pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> O
 pub(super) fn install_checks(agent: &Arc<Mutex<Agent>>, session: Option<Uuid>) {
     let hooks = agent.lock().unwrap_or_else(|e| e.into_inner()).prompt_hooks(turn_interrupt::session_key(session));
     checks::install(hooks);
+    mark::set_session(&turn_interrupt::session_key(session)); // D-425：貼上標籤的 id 隨會話
 }
 
 /// 等佇列第一則檢查完成。中斷時排隊的內容放回輸入列，不送出。

@@ -8,7 +8,7 @@
 
 use crate::bottom_bar;
 use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key, PasteItem};
-use crate::paste::{fold_paste, strip_zero_width, PasteState};
+use crate::paste::{fold_paste, is_oversized, mark, PasteState};
 use crate::render::PRETYPE_BUFFER_MAX;
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_agent::{InboxFuture, UserMessage};
@@ -58,7 +58,12 @@ pub struct Item {
 impl Item {
     /// 只有空白時為 `None`。
     fn new(keys: Vec<Key>, alone: bool) -> Option<Self> {
-        let text = strip_zero_width(&plain_text(&keys)).trim().to_string();
+        // 貼上在這裡就標記（D-425）：回合中送出與 UserPromptSubmit 檢查都直接用 `text`。
+        let segment = |k: &Key| match k {
+            Key::Paste(p) if is_oversized(&p.text) => (true, p.text.clone()),
+            other => (false, plain_text(std::slice::from_ref(other))),
+        };
+        let text = mark::render(keys.iter().map(segment).collect());
         let kind = match text.as_str() {
             "" => return None,
             "exit" | "quit" => Kind::Slash,

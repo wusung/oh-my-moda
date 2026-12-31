@@ -12,6 +12,8 @@
 //!
 //! 此模組只負責純邏輯與快取；終端偵測與輸入迴圈整合由 `interactive.rs` 負責。
 
+pub mod mark;
+
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -189,7 +191,13 @@ pub fn placeholder(id: usize, lines: usize) -> String {
 /// 快取已遺失的佔位符：移除佔位符、將其餘文字保留、並印出一行通知（FR-201-06 一般提示語路徑）。
 /// 佔位符本身永不出現在回傳內容中（FR-201-03）。
 pub fn expand_placeholders(state: &PasteState, input: &str) -> String {
+    segments(state, input).into_iter().map(|(_, text)| text).collect()
+}
+
+/// 同 [`expand_placeholders`]，但分出哪些段落來自折疊的貼上（D-425）。
+pub fn segments(state: &PasteState, input: &str) -> Vec<mark::Segment> {
     let mut out = String::with_capacity(input.len());
+    let mut done = Vec::new();
     let mut i = 0;
     let bytes = input.as_bytes();
     while i < bytes.len() {
@@ -209,7 +217,10 @@ pub fn expand_placeholders(state: &PasteState, input: &str) -> String {
                     let id = inner.split_whitespace().next().and_then(|t| t.trim_start_matches('#').parse::<usize>().ok());
                     if let Some(id) = id {
                         match state.text_for(id) {
-                            Some(full) => out.push_str(&full),
+                            Some(full) => {
+                                done.push((false, std::mem::take(&mut out)));
+                                done.push((true, full));
+                            }
                             None => {
                                 eprintln!(
                                     "ommd: notice: paste cache lost for [Pasted text #{id}]; placeholder removed"
@@ -227,7 +238,8 @@ pub fn expand_placeholders(state: &PasteState, input: &str) -> String {
             }
         }
     }
-    out
+    done.push((false, out));
+    done
 }
 
 /// 輸入中是否含快取已遺失的佔位符（FR-201-06 的判斷依據）。
