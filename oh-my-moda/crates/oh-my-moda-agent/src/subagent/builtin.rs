@@ -27,6 +27,7 @@ fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> Agent
         disallowed_tools: None,
         is_builtin: true,
         from_repo: false,
+        mcp: Default::default(),
         effort: None,
         max_turns: None,
         permission_mode: None,
