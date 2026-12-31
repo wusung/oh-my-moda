@@ -1167,6 +1167,20 @@ pm 照 triage 預設：`server:` 不需開發旗標（偏離 CC）、超 100 KB 
 
 **仍未測：** 非 stdio、permission relay、外掛 channel（含 headless）、組織政策。
 
+### 「兩次 Ctrl+C 時 SessionEnd hook 不執行」（SA-346 4b 重驗）：根因在驗收環境
+
+**結論：** `tests/acceptance/qa_lib.py:188` 以 `timeout 120 ommd` 啟動；本機 `timeout`（uutils 0.10.0）把一次 Ctrl+C 放大成多個 SIGINT。ommd 逐一計數，第 3 個走 `ForceExit`（`cli/src/prompt_sigint.rs` `on_sigint`，`_exit(0)`），不跑 `SessionEnd`。結束碼 130 是 `timeout` 的。
+
+**實測（不含 ommd，PTY 送一次 `\x03`、各 40 次）：** 直接執行收到 1 個：40/40。經 `timeout`：1 個 18、2 個 21、3 個 1，結束碼全是 130。連按兩次時最多累積到 6 個，故重現率更高（此段為推論，未用 ommd 重跑）。
+
+**處置**
+1. 必做（驗收工具，非產品）：`qa_lib.py:188` 互動啟動拿掉 `timeout 120`，以 tmux server 清理；`--foreground` 不夠。之後重驗 SA-346 4b。預期：有 hook、dead status 0。
+2. 選做（產品強化，需另開單，Low）：parent 轉送的 SIGINT 不重複計數（`prompt_sigint.rs` 用 `SA_SIGINFO` 判 `si_pid == getppid()`）。triage 建議**不做**：會改變刻意送的 `kill -INT` 語意，且直接在終端執行不受影響。
+
+**不需改產品程式**（除非 pm／lead 要第 2 項）。
+
+**更新：** D-430 作廢，PM 已撤回（qa 通知，根因與上述一致）；原 13/80、9/20 數據不可引用。qa 修正驅動後重驗中。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。

@@ -24,6 +24,7 @@ mod model_string;
 pub mod project_allow;
 mod project_auto_mode;
 mod project_mode_guard;
+mod project_plans_dir;
 mod sandbox;
 mod sections;
 pub(crate) use disallowed::merge_disallowed;
@@ -416,6 +417,7 @@ fn merge_candidates(
             LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
                 project_auto_mode::strip(&guard, &layer, &path, &mut obj); // D-191
+                warnings.extend(project_plans_dir::strip(&guard, &layer, &path, &mut obj)); // D-378
                 if safe_mode {
                     super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
                 }
