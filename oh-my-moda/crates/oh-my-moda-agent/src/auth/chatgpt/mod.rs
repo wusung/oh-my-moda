@@ -4,7 +4,13 @@
 
 pub mod accounts;
 pub mod authorize;
+pub mod callback;
+pub mod endpoints;
+pub use endpoints::Endpoints;
 pub mod id_token;
+pub mod refresh;
+pub mod sign_in;
+pub mod sign_out;
 
 pub use accounts::{Account, Saved, Store, Tokens};
 pub use authorize::{Attempt, CallbackError, Grant, Returning};
@@ -22,3 +28,6 @@ pub const REGISTRATION_CLIENT: &str = "dynamic_agent_client";
 pub const SCOPE: &str = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 /// ChatGPT 訂閱使用權限 scope（FR-324-10）。
 pub const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
+
+#[cfg(test)]
+pub(crate) mod test_server;
