@@ -3,22 +3,22 @@
 //! 對照：`edit` 的 `old_string` 不存在時不寫 `line_changes` 行。
 
 use crate::d217_support::{stub::Reply, stub::Stub, Sandbox};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::fs;
 
 fn new_txt(sb: &Sandbox) -> String {
     sb.path("proj/new.txt").to_str().unwrap().to_string()
 }
 
-fn write_block(id: &str, path: &str, content: &str) -> json::Value {
+fn write_block(id: &str, path: &str, content: &str) -> Value {
     json!({"type":"tool_use","id":id,"name":"write","input":{"path":path,"content":content}})
 }
 
-fn edit_block(id: &str, path: &str, old_string: &str, new_string: &str) -> json::Value {
+fn edit_block(id: &str, path: &str, old_string: &str, new_string: &str) -> Value {
     json!({"type":"tool_use","id":id,"name":"edit","input":{"path":path,"old_string":old_string,"new_string":new_string}})
 }
 
-fn text_block(t: &str) -> json::Value {
+fn text_block(t: &str) -> Value {
     json!({"type":"text","text":t})
 }
 
