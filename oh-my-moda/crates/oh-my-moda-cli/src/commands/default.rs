@@ -198,14 +198,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
         let session_agent::ApplyResult { agent: sa, model_name, initial_prompt } =
-            crate::session_agent::apply_cli_session_agent(
-                &mut print_agent,
-                &print_settings,
-                &args,
-                &active_session,
-                false,
-            )
-            .await;
+            crate::session_agent::apply_cli_session_agent(&mut print_agent, &print_settings, &args, &active_session, false).await;
         // initialPrompt 前置於使用者 prompt；--resume 時不再送（OQ-6 point 9）。
         // 保存原文：後面的 LocalSession 指令判斷要用原文，不能用接上 initialPrompt 後的 prompt_text。
         let raw_prompt = prompt_text.clone();
