@@ -164,7 +164,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   | AWS、Google Cloud、Azure、Okta | `~/.aws`、`~/.config/gcloud`、`~/.azure`、`~/.okta` |
   | Vault、Terraform、GnuPG | `~/.vault-token`；`~/.terraform.d/credentials.tfrc.json`、`~/.terraformrc`；`~/.gnupg` |
   | Claude Code | `~/.claude/.credentials.json`、`~/.claude/.device-keys.json` |
-  | ommd（自訂） | `~/.ommd/.credentials.json`、`~/.ommd/token.json`、`~/.moda/auth.json`、`~/.claude/mcp-credentials.json`、`~/.config/ommd/remote-authorized-keys` |
+  | ommd（自訂） | `~/.ommd/auth/`（整個目錄，D-361，PM 2026-12-31；命令開始時目錄不存在也要擋）、`~/.ommd/.credentials.json`（舊路徑）、`~/.ommd/token.json`、`~/.moda/auth.json`、`~/.claude/mcp-credentials.json`、`~/.config/ommd/remote-authorized-keys` |
 
   - **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀（照 CC），使用者可自行加入 `denyRead` 或 `credentials.files`。環境變數也不受影響。
   - **符號連結：** 以解析後的實際位置隱藏，從任何路徑都讀不到。
