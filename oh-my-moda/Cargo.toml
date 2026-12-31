@@ -44,5 +44,3 @@ rand = "0.8"
 assert_cmd = "2.0"
 predicates = "3.0"
 chrono = "0.4"
-# SA-376（REQ-327 FR-327-05）：測試用產生加密 PKCS#8 私鑰（oh-my-moda-model dev-dependency）
-pkcs5 = { version = "0.7", default-features = false, features = ["pbes2"] }

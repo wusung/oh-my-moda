@@ -4622,21 +4622,28 @@ export NODE_EXTRA_CA_CERTS=/path/to/ca.pem
 - 自訂的 CA 憑證同樣要符合下一節的規定，例如必須標示為 CA。
 - 不支援 `NODE_TLS_REJECT_UNAUTHORIZED=0`：啟動時警告，憑證照常驗證。
 - 採用了哪些來源、檔案與憑證張數，寫在 debug log（`--debug=network`）。
+- 尚未支援：在 `/status` 顯示代理與憑證設定。
 
-**用戶端憑證（mTLS）。** 端點要求用戶端憑證時，ommd 會送出 `CLAUDE_CODE_CLIENT_CERT` 與 `CLAUDE_CODE_CLIENT_KEY` 指向的 PEM 憑證與私鑰。兩個都沒設時，行為與現在完全相同；只設一個時照常啟動、寫 debug log，連線失敗時錯誤訊息附上原因與變數名稱。
+**用戶端憑證（mTLS）。** 端點要求用戶端憑證時，設定 PEM 憑證與私鑰的路徑：
 
-私鑰接受 PKCS#8、PKCS#1、SEC1；PKCS#8 加密（`BEGIN ENCRYPTED PRIVATE KEY`）以 `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` 解密。私鑰沒有加密時忽略密碼。密碼不傳給子程序；任何輸出與 log 都不含私鑰內容與密碼。
-
-模型請求因連線層錯誤失敗、而且允許重試時，會重新讀兩個檔；內容改變而且可用就換成新憑證再重試。新檔不能用時保留原憑證。`CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` 為 `1` 或 `true` 時不重新讀。
+```bash
+export CLAUDE_CODE_CLIENT_CERT=/path/to/client.pem
+export CLAUDE_CODE_CLIENT_KEY=/path/to/client.key
+```
 
 | 變數 | 說明 |
 |---|---|
-| `CLAUDE_CODE_CLIENT_CERT` | PEM 憑證檔案路徑（可含中繼憑證）；與 `CLAUDE_CODE_CLIENT_KEY` 都設且可用時，端點要求用戶端憑證就送出 |
-| `CLAUDE_CODE_CLIENT_KEY` | PEM 私鑰檔案路徑，接受 PKCS#8／PKCS#1／SEC1；加密私鑰需配合 `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` |
-| `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | 私鑰解密密碼；不傳給子程序，不進任何輸出或 log |
-| `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` | 設為 `1` 或 `true` 時，連線失敗不重新讀憑證檔 |
+| `CLAUDE_CODE_CLIENT_CERT` | 用戶端憑證；後面可接中繼憑證 |
+| `CLAUDE_CODE_CLIENT_KEY` | 私鑰，格式為 PKCS#8、PKCS#1 或 SEC1；可與憑證放在同一個檔案 |
+| `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | 加密私鑰（`BEGIN ENCRYPTED PRIVATE KEY`）的密碼；私鑰沒有加密時忽略 |
+| `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` | 設為 `1` 或 `true` 時，連線失敗後不重新讀取憑證 |
 
-- 尚未支援：在 `/status` 顯示代理與憑證設定。
+- 適用於所有 HTTPS 連線，包括模型端點、MCP 與 HTTP hook；對方要求時才送出憑證。
+- 也可以寫在使用者設定檔的 `env`。專案設定檔的 `env` 不能指定。
+- 只設一個、檔案無法使用或密碼錯誤時，ommd 照常啟動；連線失敗時，錯誤訊息會說明原因。`--debug=network` 可看到載入結果。
+- 憑證輪替：模型請求因連線問題重試之前，會重新讀取這兩個檔案，不必重新啟動。新檔案無法使用時，沿用原本的憑證。
+- 密碼不會傳給 ommd 執行的命令，也不會出現在輸出與 debug log。
+- 標頭含 `Proc-Type: 4,ENCRYPTED` 的舊式加密私鑰不支援，請先轉換：`openssl pkcs8 -topk8 -in old.key -out client.key`。
 
 ### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
 

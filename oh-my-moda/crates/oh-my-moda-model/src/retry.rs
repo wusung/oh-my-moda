@@ -19,7 +19,7 @@ pub use timer::{RetryTimer, SystemTimer};
 
 use async_trait::async_trait;
 use budget::Budget;
-use classify::{category, classify, FailureKind, header_timeout, reason, retry_after_secs};
+use classify::{FailureKind, category, classify, header_timeout, reason, retry_after_secs};
 use std::sync::Arc;
 use std::time::Instant;
 use crate::traits::Generation;
@@ -143,6 +143,7 @@ impl Retrier {
                 return Err(give_up(error, budget.used(), None, preserved));
             };
             if kind == FailureKind::Connection {
+                // SA-376（FR-327-06）：可能是用戶端憑證已輪替。
                 crate::tls::reload_client_identity();
             }
             attempt.on_retry();

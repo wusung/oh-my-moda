@@ -1,703 +1,206 @@
-use std::path::Path;
-use std::sync::Arc;
-
-use pkcs5::pbes2::Parameters;
-use rcgen::{Certificate, CertificateParams, IsCa, KeyPair, KeyUsagePurpose};
-use rustls::client::ResolvesClientCert;
-use rustls::pki_types::PrivateKeyDer;
-use rustls::sign::CertifiedKey;
+//! SA-376 用戶端憑證的單元測試。憑證與私鑰都在執行時產生，不放進 repo。
 
 use super::*;
+use pkcs5::pbes2::Parameters;
+use rcgen::{CertificateParams, KeyPair};
+use rustls::client::ResolvesClientCert;
+use std::collections::HashMap;
 
-fn make_cert_and_key() -> (Certificate, KeyPair) {
-    let mut params = CertificateParams::new(vec!["localhost".to_string()]).unwrap();
-    params.is_ca = IsCa::NoCa;
-    params.key_usages = vec![KeyUsagePurpose::DigitalSignature, KeyUsagePurpose::KeyEncipherment];
+const CERT: &str = "/id/cert.pem";
+const KEY: &str = "/id/key.pem";
+const PASSPHRASE: &str = "sa376-unit-passphrase-5b1c";
+const BOTH: &[(&str, &str)] = &[(CERT_ENV, CERT), (KEY_ENV, KEY)];
+const WITH_PASSPHRASE: &[(&str, &str)] = &[(CERT_ENV, CERT), (KEY_ENV, KEY), (PASSPHRASE_ENV, PASSPHRASE)];
+
+/// 一對相符的憑證與私鑰（PEM）。
+struct Pair {
+    cert: String,
+    key: String,
+    encrypted: String,
+}
+
+fn pair() -> Pair {
     let key = KeyPair::generate().unwrap();
-    let cert = params.self_signed(&key).unwrap();
-    (cert, key)
+    let cert = CertificateParams::new(vec!["client".to_string()]).unwrap().self_signed(&key).unwrap();
+    Pair { cert: cert.pem(), key: key.serialize_pem(), encrypted: encrypt(&key.serialize_der()) }
 }
 
-fn cert_pem(cert: &Certificate) -> Vec<u8> {
-    cert.pem().as_bytes().to_vec()
+/// 與 `openssl pkcs8 -topk8` 的預設相同：PBKDF2-SHA256 加 AES-256-CBC。
+fn encrypt(der: &[u8]) -> String {
+    let params = Parameters::pbkdf2_sha256_aes256cbc(2048, b"saltysalt", &[7u8; 16]).unwrap();
+    let info = pkcs8::PrivateKeyInfo::try_from(der).unwrap();
+    let document = info.encrypt_with_params(params, PASSPHRASE).unwrap();
+    document.to_pem("ENCRYPTED PRIVATE KEY", pkcs8::LineEnding::LF).unwrap().to_string()
 }
 
-fn key_pem_unencrypted(key: &KeyPair) -> Vec<u8> {
-    key.serialize_pem().as_bytes().to_vec()
+fn files(cert: &str, key: &str) -> HashMap<PathBuf, String> {
+    HashMap::from([(CERT.into(), cert.to_string()), (KEY.into(), key.to_string())])
 }
 
-fn env_none() -> impl Fn(&str) -> Option<std::ffi::OsString> {
-    |_| None
+fn reader(files: HashMap<PathBuf, String>) -> impl Fn(&Path) -> io::Result<Vec<u8>> {
+    move |path| {
+        files.get(path).map(|text| text.clone().into_bytes()).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "gone"))
+    }
 }
 
-fn loaded_cert(identity: &ClientIdentity) -> Arc<CertifiedKey> {
-    identity.state.read().unwrap().current.as_ref().unwrap().key.clone()
+fn load(env: &[(&str, &str)], files: HashMap<PathBuf, String>) -> Option<ClientIdentity> {
+    let env: HashMap<String, OsString> = env.iter().map(|(k, v)| (k.to_string(), OsString::from(v))).collect();
+    ClientIdentity::load(|name| env.get(name).cloned(), reader(files))
+}
+
+#[track_caller]
+fn usable(env: &[(&str, &str)], files: HashMap<PathBuf, String>) -> ClientIdentity {
+    let identity = load(env, files).unwrap();
+    assert_eq!(identity.problem(), None);
+    assert!(identity.has_certs());
+    assert!(identity.resolve(&[], &[]).is_some());
+    identity
+}
+
+/// 不能使用，問題文字逐字相同。
+#[track_caller]
+fn unusable(env: &[(&str, &str)], files: HashMap<PathBuf, String>, problem: &str) {
+    let identity = load(env, files).unwrap();
+    assert_eq!(identity.problem().as_deref(), Some(problem));
+    assert!(!identity.has_certs());
+    assert!(identity.resolve(&[], &[]).is_none());
+}
+
+fn current(identity: &ClientIdentity) -> Arc<CertifiedKey> {
+    identity.resolve(&[], &[]).unwrap()
 }
 
 #[test]
-fn no_env_returns_none() {
-    let id = ClientIdentity::load(env_none(), |_| Ok(Vec::new()));
-    assert!(id.is_none());
+fn unset_or_blank_paths_mean_no_identity() {
+    assert!(load(&[], files("", "")).is_none());
+    assert!(load(&[(CERT_ENV, "  "), (KEY_ENV, ""), (PASSPHRASE_ENV, "x")], files("", "")).is_none());
 }
 
 #[test]
-fn both_blank_returns_none() {
-    let env = |name: &str| {
-        if name == CERT_ENV || name == KEY_ENV {
-            Some(std::ffi::OsString::from("   "))
-        } else {
-            None
-        }
-    };
-    let id = ClientIdentity::load(env, |_| Ok(Vec::new()));
-    assert!(id.is_none());
+fn plain_key_is_usable_with_or_without_a_passphrase() {
+    let p = pair();
+    usable(BOTH, files(&p.cert, &p.key));
+    usable(WITH_PASSPHRASE, files(&p.cert, &p.key));
+    usable(&[(CERT_ENV, " /id/cert.pem "), (KEY_ENV, KEY)], files(&p.cert, &p.key));
 }
 
 #[test]
-fn cert_and_unencrypted_key_usable() {
-    let (cert, key) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(key_pem_unencrypted(&key))
-            }
-        },
+fn both_can_be_in_one_file() {
+    let p = pair();
+    let one = format!("{}{}", p.key, p.cert);
+    usable(&[(CERT_ENV, CERT), (KEY_ENV, CERT)], files(&one, ""));
+}
+
+#[test]
+fn intermediate_certificates_keep_their_order() {
+    let (p, other) = (pair(), pair());
+    let chain = format!("{}{}", p.cert, other.cert);
+    let certs = current(&usable(BOTH, files(&chain, &p.key))).cert.clone();
+    let expected: Vec<_> = CertificateDer::pem_slice_iter(chain.as_bytes()).map(Result::unwrap).collect();
+    assert_eq!(certs, expected);
+    assert_eq!(certs.len(), 2);
+}
+
+#[test]
+fn encrypted_key_is_decrypted() {
+    let p = pair();
+    usable(WITH_PASSPHRASE, files(&p.cert, &p.encrypted));
+    let bag = format!("Bag Attributes\n    localKeyID: 01\n{}trailing text\n", p.encrypted);
+    usable(WITH_PASSPHRASE, files(&p.cert, &bag));
+}
+
+#[test]
+fn one_path_alone_is_a_problem() {
+    let p = pair();
+    let all = || files(&p.cert, &p.key);
+    unusable(&[(CERT_ENV, CERT)], all(), "CLAUDE_CODE_CLIENT_CERT is set but CLAUDE_CODE_CLIENT_KEY is not; set both");
+    unusable(&[(KEY_ENV, KEY)], all(), "CLAUDE_CODE_CLIENT_KEY is set but CLAUDE_CODE_CLIENT_CERT is not; set both");
+}
+
+#[test]
+fn unreadable_files_are_reported() {
+    let p = pair();
+    let mut no_cert = files(&p.cert, &p.key);
+    no_cert.remove(Path::new(CERT));
+    unusable(BOTH, no_cert, "CLAUDE_CODE_CLIENT_CERT: could not read /id/cert.pem: gone");
+    let mut no_key = files(&p.cert, &p.key);
+    no_key.remove(Path::new(KEY));
+    unusable(BOTH, no_key, "CLAUDE_CODE_CLIENT_KEY: could not read /id/key.pem: gone");
+}
+
+#[test]
+fn unusable_content_is_reported() {
+    let (p, other) = (pair(), pair());
+    let broken = format!("{}-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n", p.cert);
+    unusable(BOTH, files("text", &p.key), "CLAUDE_CODE_CLIENT_CERT: no PEM certificate in /id/cert.pem");
+    unusable(BOTH, files(&broken, &p.key), "CLAUDE_CODE_CLIENT_CERT: unreadable PEM certificate in /id/cert.pem");
+    unusable(BOTH, files(&p.cert, "text"), "CLAUDE_CODE_CLIENT_KEY: no usable PEM private key in /id/key.pem");
+    unusable(BOTH, files(&p.cert, &other.key), "CLAUDE_CODE_CLIENT_CERT and CLAUDE_CODE_CLIENT_KEY do not match");
+}
+
+#[test]
+fn encryption_problems_are_reported() {
+    let p = pair();
+    let encrypted = || files(&p.cert, &p.encrypted);
+    let missing = "CLAUDE_CODE_CLIENT_KEY: /id/key.pem is encrypted; set CLAUDE_CODE_CLIENT_KEY_PASSPHRASE";
+    unusable(BOTH, encrypted(), missing);
+    unusable(&[(CERT_ENV, CERT), (KEY_ENV, KEY), (PASSPHRASE_ENV, "")], encrypted(), missing);
+    unusable(
+        &[(CERT_ENV, CERT), (KEY_ENV, KEY), (PASSPHRASE_ENV, "wrong")],
+        encrypted(),
+        "CLAUDE_CODE_CLIENT_KEY: could not decrypt /id/key.pem; check CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
     );
-    let id = id.unwrap();
-    assert!(id.problem().is_none());
-    assert!(id.has_certs());
-    assert!(loaded_cert(&id).keys_match().is_ok());
+    unusable(
+        WITH_PASSPHRASE,
+        files(&p.cert, "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,00\n"),
+        "CLAUDE_CODE_CLIENT_KEY: /id/key.pem uses an unsupported encryption format; convert it with `openssl pkcs8 -topk8`",
+    );
 }
 
 #[test]
-fn cert_and_unencrypted_key_with_passphrase_usable() {
-    let (cert, key) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else if name == PASSPHRASE_ENV {
-                Some(std::ffi::OsString::from("some-passphrase"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(key_pem_unencrypted(&key))
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert!(id.problem().is_none());
-    assert!(id.has_certs());
+fn reload_replaces_only_a_changed_usable_pair() {
+    let (old, new) = (pair(), pair());
+    let identity = usable(BOTH, files(&old.cert, &old.key));
+    let first = current(&identity);
+
+    assert_eq!(identity.reload(reader(files(&old.cert, &old.key))), Ok(false));
+    assert!(Arc::ptr_eq(&first, &current(&identity)));
+
+    let mismatch = identity.reload(reader(files(&new.cert, &old.key)));
+    assert_eq!(mismatch, Err("CLAUDE_CODE_CLIENT_CERT and CLAUDE_CODE_CLIENT_KEY do not match".to_string()));
+    assert!(identity.reload(reader(HashMap::new())).is_err());
+    assert!(Arc::ptr_eq(&first, &current(&identity)), "新檔不能用時保留原憑證");
+    assert_eq!(identity.problem(), None);
+
+    assert_eq!(identity.reload(reader(files(&new.cert, &new.key))), Ok(true));
+    let expected = CertificateDer::from_pem_slice(new.cert.as_bytes()).unwrap();
+    assert_eq!(current(&identity).cert, [expected]);
 }
 
 #[test]
-fn cert_and_key_in_same_file_usable() {
-    let (cert, key) = make_cert_and_key();
-    let mut combined = cert_pem(&cert);
-    combined.extend_from_slice(&key_pem_unencrypted(&key));
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV || name == KEY_ENV {
-                Some(std::ffi::OsString::from("/combined.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/combined.pem") {
-                Ok(combined.clone())
-            } else {
-                Ok(Vec::new())
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert!(id.problem().is_none());
-    assert!(id.has_certs());
+fn reload_clears_an_earlier_problem() {
+    let p = pair();
+    let identity = load(BOTH, files("text", &p.key)).unwrap();
+    assert!(identity.problem().is_some());
+    assert_eq!(identity.reload(reader(files(&p.cert, &p.key))), Ok(true));
+    assert_eq!(identity.problem(), None);
+    assert!(identity.has_certs());
 }
 
 #[test]
-fn encrypted_key_with_correct_password_usable() {
-    let (cert, key) = make_cert_and_key();
-    let der = key.serialize_der();
-    let encrypted_pem = encrypt_pkcs8_pem(&der, "correct-password");
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else if name == PASSPHRASE_ENV {
-                Some(std::ffi::OsString::from("correct-password"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(encrypted_pem.clone())
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert!(id.problem().is_none());
-    assert!(id.has_certs());
-}
-
-#[test]
-fn encrypted_key_with_bag_attributes_and_password_usable() {
-    let (cert, key) = make_cert_and_key();
-    let der = key.serialize_der();
-    let encrypted_pem = encrypt_pkcs8_pem(&der, "correct-password");
-    let mut pem_with_bag = b"Bag Attributes\n    localKeyName: test\n".to_vec();
-    pem_with_bag.extend_from_slice(&encrypted_pem);
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else if name == PASSPHRASE_ENV {
-                Some(std::ffi::OsString::from("correct-password"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(pem_with_bag.clone())
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert!(id.problem().is_none());
-    assert!(id.has_certs());
-}
-
-#[test]
-fn only_cert_set() {
-    let (cert, _) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else {
-                None
-            }
-        },
-        |_| Ok(cert_pem(&cert)),
-    );
-    assert!(id.is_none());
-}
-
-#[test]
-fn only_key_set() {
-    let (_, key) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |_| Ok(key_pem_unencrypted(&key)),
-    );
-    assert!(id.is_none());
-}
-
-#[test]
-fn cert_file_unreadable() {
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no such file"))
-            } else {
-                Ok(Vec::new())
-            }
-        },
-    );
-    let id = id.unwrap();
+fn debug_and_summary_have_paths_but_no_secrets() {
+    let p = pair();
+    let good = usable(WITH_PASSPHRASE, files(&p.cert, &p.encrypted));
     assert_eq!(
-        id.problem(),
-        Some("CLAUDE_CODE_CLIENT_CERT: could not read /cert.pem: no such file".to_string())
+        good.summary(),
+        ["CLAUDE_CODE_CLIENT_CERT: /id/cert.pem (loaded: true)", "CLAUDE_CODE_CLIENT_KEY: /id/key.pem (loaded: true)"]
     );
-    assert!(!id.has_certs());
-    assert!(problem_contains_no_secret(&id, ""));
-}
-
-#[test]
-fn no_pem_certificate_in_cert_file() {
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(b"not a certificate".to_vec())
-            } else {
-                Ok(Vec::new())
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert_eq!(
-        id.problem(),
-        Some("CLAUDE_CODE_CLIENT_CERT: no PEM certificate in /cert.pem".to_string())
-    );
-    assert!(!id.has_certs());
-    assert!(problem_contains_no_secret(&id, ""));
-}
-
-#[test]
-fn no_usable_private_key_in_key_file() {
-    let (cert, _) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(b"not a key".to_vec())
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert_eq!(
-        id.problem(),
-        Some("CLAUDE_CODE_CLIENT_KEY: no usable PEM private key in /key.pem".to_string())
-    );
-    assert!(!id.has_certs());
-    assert!(problem_contains_no_secret(&id, ""));
-}
-
-#[test]
-fn encrypted_key_without_passphrase() {
-    let (cert, key) = make_cert_and_key();
-    let der = key.serialize_der();
-    let encrypted_pem = encrypt_pkcs8_pem(&der, "secret");
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(encrypted_pem.clone())
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert_eq!(
-        id.problem(),
-        Some(format!("CLAUDE_CODE_CLIENT_KEY: /key.pem is encrypted; set {PASSPHRASE_ENV}"))
-    );
-    assert!(!id.has_certs());
-    assert!(problem_contains_no_secret(&id, "secret"));
-}
-
-#[test]
-fn encrypted_key_wrong_passphrase() {
-    let (cert, key) = make_cert_and_key();
-    let der = key.serialize_der();
-    let encrypted_pem = encrypt_pkcs8_pem(&der, "correct-password");
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else if name == PASSPHRASE_ENV {
-                Some(std::ffi::OsString::from("wrong-password"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(encrypted_pem.clone())
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert_eq!(
-        id.problem(),
-        Some(format!(
-            "CLAUDE_CODE_CLIENT_KEY: could not decrypt /key.pem; check {PASSPHRASE_ENV}"
-        ))
-    );
-    assert!(!id.has_certs());
-    let problem = id.problem().unwrap();
-    assert!(!problem.contains("correct-password"));
-    assert!(!problem.contains("wrong-password"));
-    assert!(problem_contains_no_secret(&id, "wrong-password"));
-}
-
-#[test]
-fn cert_and_key_do_not_match() {
-    let (cert1, key1) = make_cert_and_key();
-    let (_, key2) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert1))
-            } else {
-                Ok(key_pem_unencrypted(&key2))
-            }
-        },
-    );
-    let id = id.unwrap();
-    assert_eq!(
-        id.problem(),
-        Some("CLAUDE_CODE_CLIENT_CERT and CLAUDE_CODE_CLIENT_KEY do not match".to_string())
-    );
-    assert!(!id.has_certs());
-}
-
-#[test]
-fn reload_same_content_no_change() {
-    let (cert, key) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(key_pem_unencrypted(&key))
-            }
-        },
-    )
-    .unwrap();
-    let before = loaded_cert(&id);
-    assert!(!id.reload(|path| {
-        if path == Path::new("/cert.pem") {
-            Ok(cert_pem(&cert))
-        } else {
-            Ok(key_pem_unencrypted(&key))
-        }
-    }));
-    assert!(Arc::ptr_eq(&before, &loaded_cert(&id)));
-    assert!(id.problem().is_none());
-}
-
-#[test]
-fn reload_new_keypair_changes() {
-    let (cert1, key1) = make_cert_and_key();
-    let (cert2, key2) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert1))
-            } else {
-                Ok(key_pem_unencrypted(&key1))
-            }
-        },
-    )
-    .unwrap();
-    let before = loaded_cert(&id);
-    assert!(id.reload(|path| {
-        if path == Path::new("/cert.pem") {
-            Ok(cert_pem(&cert2))
-        } else {
-            Ok(key_pem_unencrypted(&key2))
-        }
-    }));
-    let after = loaded_cert(&id);
-    assert!(!Arc::ptr_eq(&before, &after));
-    assert!(id.problem().is_none());
-}
-
-#[test]
-fn reload_only_cert_changes_no_change() {
-    let (cert1, key) = make_cert_and_key();
-    let cert2 = CertificateParams::new(vec!["localhost".to_string()]).unwrap();
-    let cert2 = cert2.self_signed(&KeyPair::generate().unwrap()).unwrap();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert1))
-            } else {
-                Ok(key_pem_unencrypted(&key))
-            }
-        },
-    )
-    .unwrap();
-    let before = loaded_cert(&id);
-    assert!(!id.reload(|path| {
-        if path == Path::new("/cert.pem") {
-            Ok(cert_pem(&cert2))
-        } else {
-            Ok(key_pem_unencrypted(&key))
-        }
-    }));
-    assert!(Arc::ptr_eq(&before, &loaded_cert(&id)));
-    assert!(id.problem().is_none());
-}
-
-#[test]
-fn reload_file_gone_keeps_original() {
-    let (cert, key) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(key_pem_unencrypted(&key))
-            }
-        },
-    )
-    .unwrap();
-    let before = loaded_cert(&id);
-    assert!(!id.reload(|_| {
-        Err(std::io::Error::new(std::io::ErrorKind::NotFound, "gone"))
-    }));
-    assert!(Arc::ptr_eq(&before, &loaded_cert(&id)));
-    assert!(id.problem().is_none());
-}
-
-#[test]
-fn reload_fixes_problem() {
-    let (cert, key) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(b"not a cert".to_vec())
-            } else {
-                Ok(key_pem_unencrypted(&key))
-            }
-        },
-    )
-    .unwrap();
-    assert!(id.problem().is_some());
-    assert!(!id.has_certs());
-
-    assert!(id.reload(|path| {
-        if path == Path::new("/cert.pem") {
-            Ok(cert_pem(&cert))
-        } else {
-            Ok(key_pem_unencrypted(&key))
-        }
-    }));
-    assert!(id.problem().is_none());
-    assert!(id.has_certs());
-}
-
-#[test]
-fn debug_and_summary_do_not_leak_secret() {
-    let (cert, key) = make_cert_and_key();
-    let der = key.serialize_der();
-    let encrypted_pem = encrypt_pkcs8_pem(&der, "super-secret-password");
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else if name == PASSPHRASE_ENV {
-                Some(std::ffi::OsString::from("super-secret-password"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(encrypted_pem.clone())
-            }
-        },
-    )
-    .unwrap();
-
-    let debug_str = format!("{id:?}");
-    assert!(!debug_str.contains("super-secret-password"));
-    assert!(!debug_str.contains(String::from_utf8_lossy(&encrypted_pem).as_ref()));
-
-    let summary = client_identity_summary();
-    let summary_text = summary.join("\n");
-    assert!(!summary_text.contains("super-secret-password"));
-    assert!(!summary_text.contains(String::from_utf8_lossy(&encrypted_pem).as_ref()));
-    assert!(summary_text.contains("/cert.pem"));
-    assert!(summary_text.contains("/key.pem"));
-}
-
-#[test]
-fn encrypted_key_problem_contains_no_secret() {
-    let (cert, key) = make_cert_and_key();
-    let der = key.serialize_der();
-    let encrypted_pem = encrypt_pkcs8_pem(&der, "not-for-repo-9f3a");
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(encrypted_pem.clone())
-            }
-        },
-    )
-    .unwrap();
-    assert!(problem_contains_no_secret(&id, "not-for-repo-9f3a"));
-}
-
-fn problem_contains_no_secret(identity: &ClientIdentity, password: &str) -> bool {
-    let problem = identity.problem().unwrap_or_default();
-    password.is_empty() || !problem.contains(password)
-}
-
-/// 以 PKCS#8 PBKDF2-SHA256 + AES-256-CBC 加密私鑰 DER，回傳 PEM bytes（與 `openssl pkcs8 -topk8` 預設相同）。
-fn encrypt_pkcs8_pem(key_der: &[u8], password: &str) -> Vec<u8> {
-    let pki = pkcs8::PrivateKeyInfo::try_from(key_der).expect("PKCS#8 DER should parse");
-    let params = Parameters::pbkdf2_sha256_aes256cbc(10000, b"saltysalt", &[0u8; 16])
-        .expect("pbkdf2 params should build");
-    let encrypted = pki
-        .encrypt_with_params(params, password.as_bytes())
-        .expect("encryption should work");
-    let pem = encrypted
-        .to_pem("ENCRYPTED PRIVATE KEY", Default::default())
-        .expect("pem encoding should work");
-    pem.as_bytes().to_vec()
-}
-
-#[test]
-fn resolve_returns_current() {
-    let (cert, key) = make_cert_and_key();
-    let id = ClientIdentity::load(
-        |name| {
-            if name == CERT_ENV {
-                Some(std::ffi::OsString::from("/cert.pem"))
-            } else if name == KEY_ENV {
-                Some(std::ffi::OsString::from("/key.pem"))
-            } else {
-                None
-            }
-        },
-        |path| {
-            if path == Path::new("/cert.pem") {
-                Ok(cert_pem(&cert))
-            } else {
-                Ok(key_pem_unencrypted(&key))
-            }
-        },
-    )
-    .unwrap();
-    let resolved = id.resolve(&[], &[]);
-    assert!(resolved.is_some());
-    assert!(Arc::ptr_eq(&resolved.unwrap(), &loaded_cert(&id)));
-    assert!(id.has_certs());
+    let bad = load(WITH_PASSPHRASE, files("text", &p.encrypted)).unwrap();
+    assert_eq!(bad.summary()[2], "client certificate not used: CLAUDE_CODE_CLIENT_CERT: no PEM certificate in /id/cert.pem");
+    let secret_line = p.encrypted.lines().nth(1).unwrap();
+    for identity in [good, bad] {
+        let text = format!("{identity:?}{}", identity.summary().join("\n"));
+        assert!(text.contains(KEY), "{text}");
+        assert!(!text.contains(PASSPHRASE) && !text.contains(secret_line), "{text}");
+    }
 }

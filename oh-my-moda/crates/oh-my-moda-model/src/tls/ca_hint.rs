@@ -14,10 +14,10 @@ pub(super) fn error_chain<'a>(
     error: &'a (dyn StdError + 'static),
 ) -> impl Iterator<Item = &'a (dyn StdError + 'static)> {
     std::iter::successors(Some(error), |&current| {
-        if let Some(io_err) = current.downcast_ref::<io::Error>() {
-            io_err.get_ref().map(|e| e as &(dyn StdError + 'static))
-        } else {
-            current.source()
+        // io::Error 的 source() 會跳過它包住的錯誤，須先用 get_ref() 往內找。
+        match current.downcast_ref::<io::Error>().and_then(|e| e.get_ref()) {
+            Some(inner) => Some(inner as &(dyn StdError + 'static)),
+            None => current.source(),
         }
     })
 }
