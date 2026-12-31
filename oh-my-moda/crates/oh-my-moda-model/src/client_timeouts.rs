@@ -112,11 +112,11 @@ impl ClientTimeouts {
     /// 讀完非串流回應本體並解析 JSON。讀取失敗（逾時、中斷）沿用 [`Self::describe`]（可重試）；
     /// 本體完整但不是合法 JSON 屬解析錯誤（不重試，D-106）。
     pub(crate) async fn read_json(&self, host: &str, mut response: reqwest::Response) -> Result<Value, anyhow::Error> {
-        let mut body = Vec::new();
+        let mut body = crate::bounded::Body::default();
         while let Some(chunk) = self.idle("response read from", host, response.chunk()).await? {
-            body.extend_from_slice(&chunk);
+            body.push(&chunk)?;
         }
-        serde_json::from_slice(&body).map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))
+        serde_json::from_slice(&body.0).map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))
     }
 
     /// 送出請求到收到回應標頭之間的失敗：同 [`Self::describe`]，讀取逾時另記下設定值（D-110）。

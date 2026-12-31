@@ -372,7 +372,7 @@ impl AnthropicModel {
 
         let status = response.status();
         if !status.is_success() {
-            let body = self.timeouts.idle("model list read from", &host, response.text()).await.unwrap_or_default();
+            let body = self.timeouts.idle("model list read from", &host, crate::bounded::error_text(response)).await.unwrap_or_default();
             let snippet: String = body.chars().take(200).collect();
             return Err(anyhow::anyhow!(
                 "model endpoint {} returned HTTP {} for /v1/models: {}",
@@ -382,11 +382,9 @@ impl AnthropicModel {
             ));
         }
 
-        let json: Value = self
-            .timeouts
-            .idle("model list read from", &host, response.json())
-            .await
-            .map_err(|e| anyhow::anyhow!("failed to parse model list from {}: {}", host, e))?;
+        let failed = |e: &dyn std::fmt::Display| anyhow::anyhow!("failed to parse model list from {}: {}", host, e);
+        let body = self.timeouts.idle("model list read from", &host, crate::bounded::body(response)).await.map_err(|e| failed(&e))??;
+        let json: Value = serde_json::from_slice(&body).map_err(|e| failed(&e))?;
         match json.get("data").and_then(Value::as_array) {
             Some(items) => Ok(items
                 .iter()

@@ -83,7 +83,7 @@ impl HttpStatusError {
     pub(crate) async fn from_response(host: String, response: reqwest::Response, timeouts: &ClientTimeouts) -> Self {
         let status = response.status().as_u16();
         let headers = response.headers().clone();
-        let body = timeouts.idle("response read from", &host, response.text()).await.unwrap_or_default();
+        let body = timeouts.idle("response read from", &host, crate::bounded::error_text(response)).await.unwrap_or_default();
         Self {
             host,
             status,

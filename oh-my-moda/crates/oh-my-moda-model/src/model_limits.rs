@@ -116,7 +116,7 @@ async fn fetch_list(client: &Client, url: &str, api_key: Option<&str>) -> Option
     if !response.status().is_success() {
         return None;
     }
-    response.json::<Value>().await.ok()
+    serde_json::from_slice(&crate::bounded::body(response).await.ok()?.ok()?).ok()
 }
 
 #[cfg(test)]
