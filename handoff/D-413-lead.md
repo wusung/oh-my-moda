@@ -68,3 +68,13 @@ commit 後排修正後測試，再做文件。文件 commit 送審時一起看�
 - 提示訊息三項已照審查改好，三個案例在 `only_scripts_that_used_to_run_are_mentioned`、`a_declared_script_is_named_in_the_warning`。
 - 使用說明的遷移寫法有端對端案例 `the_documented_replacement_runs_with_allowed_tools`。
 - **修正後測試排隊中**，結果另附。暫時 worktree `D-413-red` 與它的分支已移除（`quick_test.py` 不接受 detached HEAD，所以當時開了臨時分支）。
+
+### Lead 審查 `e0e1f8aef`、`e46338210`（2027-01-01）：通過
+
+一處要改：`docs/changelog.md` 由 rel-pm 統一維護，另加一個 commit 還原該檔的改動；條目 lead 會轉給 rel-pm。
+
+還原後停掉自己啟動的 D-413 修正後測試，以 Bash 背景執行放行腳本：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d413/run.sh > /tmp/lead-fix2/413.out 2>&1`
+
+接著做 D-420。
