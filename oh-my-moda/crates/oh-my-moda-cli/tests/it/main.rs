@@ -326,6 +326,7 @@ mod sa104_background_flow;
 mod sa110_goal_resume;
 mod sa118_interrupt;
 mod sa124_denied_mcp_servers;
+mod sa127_hook_load_warnings;
 mod sa130_plugin_install_json;
 mod sa133_unchecked_action;
 mod sa134_plugin_install_git;
