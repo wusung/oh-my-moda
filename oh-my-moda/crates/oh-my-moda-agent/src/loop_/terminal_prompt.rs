@@ -6,10 +6,13 @@ use oh_my_moda_config::permission_rules::bash::typed_rule;
 use oh_my_moda_ui::stdin_gate::{self, cancel, menu};
 use std::io::Write;
 
-/// 本詢問的 `CancelToken`；由 `ask_permission` 透過 `scope` 設定，
-/// 供 `spawn_blocking` 內的 `ask_line`/`ask_menu` 以 `cancel::with_token` 取消。
 tokio::task_local! {
-    pub(super) static CANCEL: Option<cancel::CancelToken>;
+    /// 取消這一次詢問的權杖（SA-346）。task-local 不會帶進 `spawn_blocking`，要先取出再傳進去。
+    pub(super) static CANCEL: cancel::CancelToken;
+}
+
+fn cancel_token() -> Option<cancel::CancelToken> {
+    CANCEL.try_with(Clone::clone).ok()
 }
 
 /// 回傳選定的意義與附帶的文字。Esc 與 `No`（無文字）會中斷回合；EOF 或讀取錯誤視為 `No`。
@@ -28,10 +31,8 @@ pub(super) async fn ask(label: &str, request: &Request<'_>, offers: &Offers) -> 
         let menu = dialog.menu.clone();
         let show = move || crate::loop_helpers::show_question(&content);
         let check = |text: &str| typed_rule(text).map(drop);
-        match tokio::task::spawn_blocking(move || {
-            let token = CANCEL.try_with(Clone::clone).unwrap_or_default();
-            cancel::with_token(token, || menu::ask_menu(&menu, show, &check))
-        }).await? {
+        let token = cancel_token();
+        match tokio::task::spawn_blocking(move || cancel::with_token(token, || menu::ask_menu(&menu, show, &check))).await? {
             Ok(Some(chosen)) => {
                 let (answer, text) = dialog.resolve(chosen);
                 if answer == Answer::No && text.is_none() {
@@ -61,8 +62,8 @@ async fn refuse() -> bool {
 async fn ask_line(question: impl Fn() -> String) -> Result<bool, anyhow::Error> {
     loop {
         let question = question();
+        let token = cancel_token();
         let read_result = tokio::task::spawn_blocking(move || {
-            let token = CANCEL.try_with(Clone::clone).unwrap_or_default();
             cancel::with_token(token, || -> std::io::Result<(usize, String)> {
                 let mut input = String::new();
                 let n = stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;

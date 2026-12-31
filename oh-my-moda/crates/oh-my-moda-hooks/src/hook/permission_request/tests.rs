@@ -164,6 +164,28 @@ fn exit_3_allows_denied_with_block() {
     assert!(verdict.failure.is_none());
 }
 
+/// `onFailure: "block"` 只擋失敗：exit 1 是失敗，exit 2 不是。
+#[test]
+fn block_applies_to_exit_1_but_not_exit_2() {
+    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
+    assert!(matches!(one(exited(1, allow), true).answer, Some(PermissionAnswer::Deny { .. })));
+    assert_eq!(one(exited(2, allow), true).answer, Some(PermissionAnswer::Allow { updated_input: None }));
+}
+
+/// 呼叫端傳 ommd 的工具名稱；matcher 與輸入用 Claude Code 的名稱。
+#[tokio::test]
+async fn tool_names_are_converted_for_the_matcher_and_the_input() {
+    let command = r#"input=$(cat); case "$input" in *'"tool_name":"Bash"'*) printf '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}';; esac"#;
+    let mut settings = Settings::default();
+    let group = HookMatcher { matcher: "Bash".into(), hooks: vec![hook(command, false)], ..Default::default() };
+    settings.hooks.hooks.insert(EVENT.to_string(), vec![group]);
+    let hooks = Hooks::new(settings);
+    assert!(hooks.has_permission_request("bash") && !hooks.has_permission_request("read"));
+    let call = PermissionRequestInput { tool: "bash", input: &json!({"command": "touch m1"}) };
+    let out = hooks.run_permission_request(session(), call).await;
+    assert_eq!(out.answer, Some(PermissionAnswer::Allow { updated_input: None }), "{:?}", out.failures);
+}
+
 #[test]
 fn exit_3_deny_still_denies() {
     let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"blocked"}}}"#;

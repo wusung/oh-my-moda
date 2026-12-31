@@ -62,6 +62,11 @@ impl Prepared {
 }
 
 impl HookGate {
+    /// 沒有 PreToolUse 決策的閘門：參數改寫後重新判定時使用。
+    pub(super) fn with_loss(loss: Option<Loss>) -> Self {
+        Self { loss, ..Self::default() }
+    }
+
     /// hook 的 `allow`、`ask` 不能略過 worktree 隔離（FR-004-07 第 4 步）。
     /// Write、Edit 一律在詢問之前拒絕（FR-189-23）；Bash 沒有 hook 決策時由執行前的檢查處理。
     pub(super) fn worktree_denial(&self, tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
@@ -150,7 +155,7 @@ impl AgenticLoop {
             prepared.hook_end = Some(post_tool_hook::HookStop::new(source, reason));
         }
         if let Some(updated) = outcome.updated_input {
-            match updated_input::apply(tool.as_ref(), &call.name, &sent, updated, &cwd) {
+            match updated_input::apply("PreToolUse", tool.as_ref(), &call.name, &sent, updated, &cwd) {
                 Ok(args) => prepared.call.args = args,
                 Err(message) => prepared.denied = Some(message),
             }

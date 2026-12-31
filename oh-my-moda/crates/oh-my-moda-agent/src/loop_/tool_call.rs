@@ -3,12 +3,9 @@
 use std::sync::Arc;
 
 use super::loop_guard::LoopGuard;
+use super::max_turns::HookInterrupt;
 use super::tool_permission::ToolPermission;
 use super::{auto_gate, merge_args, post_tool_hook, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
-use super::max_turns::HookInterrupt;
-use super::permission_request::{Asked, may_approve};
-use super::prompt_answer::PromptAnswer;
-use super::updated_input;
 use crate::tool::{Loss, Tool};
 use crate::run_budget;
 use crate::tool::file_access::FileTarget;
@@ -59,138 +56,14 @@ impl AgenticLoop {
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
         // REQ-047：有本機核准者時，閘門的放行與詢問都改由它決定；拒絕不變。
         let local = if matches!(permission, ToolPermission::Deny(_)) { None } else { self.ask_local_approver(call, arguments, &permission).await };
-        let source = self.denial_source(&permission, &prepared.hook, local.is_some()); // `permission` 會被 match 移走
+        // `permission` 會被 match 移走，先取得來源。
+        let (mut source, mut interrupt) = (self.denial_source(&permission, &prepared.hook, local.is_some()), false);
         let answer = match permission {
             ToolPermission::Deny(msg) => {
                 return Ok(self.refuse(tool_call, source, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
             _ if local.is_some() => local.unwrap_or_else(|| prompt_answer::PromptAnswer::Deny(String::new())),
             ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
-            // 需要詢問的分支（NeedsPrompt/AutoAsk/HookAsk）：與 PermissionRequest hook 並行執行，
-            // 先決定者生效（SA-346）。
-            permission @ (ToolPermission::NeedsPrompt(..) | ToolPermission::AutoAsk(..) | ToolPermission::HookAsk(..)) => {
-                let asked = self.ask_permission(call, arguments, permission, &mut approved, &prepared.hook).await?;
-                match asked.answer {
-                    PromptAnswer::Deny(msg) => {
-                        // hook 來源的拒絕記為 Source::Hook（SA-346 第 6 點）。
-                        let src = if asked.by_hook { Source::Hook } else { source };
-                        let outcome = format!("denied: {msg}");
-                        // 先照一般拒絕呼叫 refuse（記錄拒絕、顯示、寫入 tool_result）。
-                        let _ = self.refuse(tool_call, src, &outcome, msg.clone(), guard, tool_results, show_denial);
-                        if asked.interrupt {
-                            // PermissionRequest hook 結束回合：不可再送請求（SA-346 第 6 點）。
-                            return Err(HookInterrupt(format!("PermissionRequest hook ended the turn: {msg}")).into());
-                        }
-                        return Ok((msg, true));
-                    }
-                    PromptAnswer::Allow(updated_input) => {
-                        // hook allow + updatedInput：套用決策，更新輸入並重新判定（SA-346 lead 裁決 6）。
-                        let tool = self.tools.get(&call.name);
-                        let cwd = crate::exec_cwd::current().unwrap_or_default();
-                        let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
-                        let applied = match updated_input {
-                            Some(updated) => {
-                                let applied = updated_input::apply(tool.map(|t| t.as_ref()).ok_or_else(|| anyhow::anyhow!("tool not found: {}", call.name))?, &call.name, &sent, updated, &cwd)
-                                    .map_err(|msg| anyhow::anyhow!("{msg}"))?;
-                                Some(applied)
-                            }
-                            None => None,
-                        };
-
-                        // updatedInput 後重新判定：以新參數、沒有 PreToolUse 決策的 HookGate 重新跑閘門。
-                        if let Some(applied_args) = &applied {
-                            // 以新參數重新計算 loss，在 Allow 分支寫回 approved。
-                            let new_loss = tool.as_ref().and_then(|t| t.loss(applied_args));
-
-                            let empty_hook = pre_tool_hook::HookGate::default();
-                            let target = self.file_target(&call.name, applied_args);
-                            let re_permission = self.gate_target(&call.name, applied_args, target.as_ref(), &empty_hook).await;
-
-                            match re_permission {
-                                ToolPermission::Deny(msg) => {
-                                    return Ok(self.refuse(tool_call, Source::Gate, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
-                                }
-                                ToolPermission::NeedsPrompt(reason, offers) => {
-                                    // 命中 ask 規則：由使用者回答，不再執行 hook（-p 模式自動拒絕）。
-                                    let answer = self.answer_prompt(call, arguments, &reason, offers).await?;
-                                    match answer {
-                                        PromptAnswer::Deny(msg) => {
-                                            let _ = self.refuse(tool_call, source, &format!("denied: {msg}"), msg.clone(), guard, tool_results, show_denial);
-                                            return Ok((msg, true));
-                                        }
-                                        PromptAnswer::Allow(applied2) => {
-                                            self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-                                            PromptAnswer::Allow(applied2)
-                                        }
-                                    }
-                                }
-                                ToolPermission::AutoAsk(asked) => {
-                                    let answer = self.answer_always_ask(call, arguments, &asked.text).await?;
-                                    approved = Some(asked.clone());
-                                    match answer {
-                                        PromptAnswer::Deny(msg) => {
-                                            let _ = self.refuse(tool_call, source, &format!("denied: {msg}"), msg.clone(), guard, tool_results, show_denial);
-                                            return Ok((msg, true));
-                                        }
-                                        PromptAnswer::Allow(applied2) => {
-                                            self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-                                            PromptAnswer::Allow(applied2)
-                                        }
-                                    }
-                                }
-                                ToolPermission::HookAsk(ask) => {
-                                    let answer = self.answer_hook_ask(call, arguments, &ask).await?;
-                                    match answer {
-                                        PromptAnswer::Deny(msg) => {
-                                            let _ = self.refuse(tool_call, source, &format!("denied: {msg}"), msg.clone(), guard, tool_results, show_denial);
-                                            return Ok((msg, true));
-                                        }
-                                        PromptAnswer::Allow(applied2) => {
-                                            self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-                                            PromptAnswer::Allow(applied2)
-                                        }
-                                    }
-                                }
-                                ToolPermission::ClassifierFailed(msg) => {
-                                    match self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await? {
-                                        Some(m) => return Ok((m, true)),
-                                        None => prompt_answer::PromptAnswer::Allow(None),
-                                    }
-                                }
-                                ToolPermission::Allow => {
-                                    let class = self.classify_for(self.plan_mode.get(), &call.name, applied_args, &cwd, None, new_loss.as_ref());
-                                    approved = new_loss;
-                                    if !may_approve(&class, approved.as_ref()) {
-                                        // may_approve 為假：由使用者回答，不再執行 hook（-p 模式自動拒絕）。
-                                        let reason = format!("hook allow requires user confirmation for {}", call.name);
-                                        let answer = self.answer_prompt(call, arguments, &reason, crate::approval_prompt::dialog::Offers::default()).await?;
-                                        match answer {
-                                            PromptAnswer::Deny(msg) => {
-                                                let _ = self.refuse(tool_call, source, &format!("denied: {msg}"), msg.clone(), guard, tool_results, show_denial);
-                                                return Ok((msg, true));
-                                            }
-                                            PromptAnswer::Allow(applied2) => {
-                                                self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-                                                PromptAnswer::Allow(applied2)
-                                            }
-                                        }
-                                    } else {
-                                        self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-                                        PromptAnswer::Allow(applied)
-                                    }
-                                }
-                                _ => {
-                                    self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-                                    PromptAnswer::Allow(applied)
-                                }
-                            }
-                        } else {
-                            self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-                            PromptAnswer::Allow(applied)
-                        }
-                    }
-                }
-            }
             ToolPermission::ClassifierFailed(msg) => match self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await? {
                 Some(msg) => {
                     self.report_denial(source, tool_call, &msg); // 用模型原本的參數，不是 hook 改寫後的
@@ -198,8 +71,14 @@ impl AgenticLoop {
                 }
                 None => prompt_answer::PromptAnswer::Allow(None),
             },
+            asking => {
+                let asked = self.ask_permission(call, arguments, asking, &mut approved, &prepared.hook).await?;
+                self.show_permission_hook(&asked, &call.name, render_tool_events);
+                (source, interrupt) = (if asked.by_hook { Source::Hook } else { source }, asked.interrupt);
+                asked.answer
+            }
         };
-        // REQ-043：`updated` 是 prompt tool 的 updatedInput；不重跑 hook。
+        // REQ-043：`updated` 是 prompt tool 或 PermissionRequest hook 改寫的參數；不重跑 PreToolUse hook。
         let updated = match answer {
             prompt_answer::PromptAnswer::Allow(updated) => {
                 // `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
@@ -207,7 +86,8 @@ impl AgenticLoop {
                 updated
             }
             prompt_answer::PromptAnswer::Deny(msg) => {
-                return Ok(self.refuse(tool_call, source, &msg.clone(), msg, guard, tool_results, show_denial));
+                let refused = self.refuse(tool_call, source, &msg.clone(), msg, guard, tool_results, show_denial);
+                return if interrupt { Err(HookInterrupt(refused.0).into()) } else { Ok(refused) };
             }
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);

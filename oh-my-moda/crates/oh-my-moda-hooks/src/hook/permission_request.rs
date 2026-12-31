@@ -10,7 +10,7 @@ use crate::PostToolSession;
 use super::decision::parse_stdout_json;
 use super::failure::{display_name, HookFailure};
 use super::stop::first_time;
-use super::{HookOutcome, Hooks, tool_input};
+use super::{claude_tool_name, tool_input, HookOutcome, Hooks};
 use oh_my_moda_config::settings::{HookCommand, HookOnFailure};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -18,7 +18,7 @@ use futures::stream::{FuturesUnordered, StreamExt};
 
 const EVENT: &str = "PermissionRequest";
 
-/// hook 收到的內容；與 `post_tool.rs` 的 payload 相同，但沒有 `tool_use_id`、`duration_ms`。
+/// hook 收到的內容，`tool` 是 ommd 的工具名稱（比對與輸入都換成 Claude Code 的名稱）；與 `post_tool.rs` 的 payload 相同，但沒有 `tool_use_id`、`duration_ms`。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PermissionRequestInput<'a> {
     pub tool: &'a str,
@@ -74,7 +74,7 @@ impl Hooks {
     pub fn has_permission_request(&self, tool: &str) -> bool {
         let configured = self.settings.hooks.hooks.contains_key(EVENT)
             || self.plugins.iter().any(|p| p.groups.iter().any(|(event, _)| event == EVENT));
-        configured && !self.matching_hooks(EVENT, tool).is_empty()
+        configured && !self.matching_hooks(EVENT, &claude_tool_name(tool)).is_empty()
     }
 
     /// 執行全部符合的 hook 並合併；一收到 `deny` 就立即拒絕。
@@ -83,7 +83,7 @@ impl Hooks {
         session: PostToolSession<'_>,
         call: PermissionRequestInput<'_>,
     ) -> PermissionRequestOutcome {
-        let matched = self.matching_hooks(EVENT, call.tool);
+        let matched = self.matching_hooks(EVENT, &claude_tool_name(call.tool));
         if matched.is_empty() {
             return PermissionRequestOutcome::default();
         }
@@ -164,7 +164,8 @@ fn judge(hook: &HookCommand, outcome: HookOutcome) -> HookVerdict {
         Some(Decision::Deny { message, interrupt }) => {
             HookVerdict { answer: Some(PermissionAnswer::Deny { message, interrupt }), ..Default::default() }
         }
-        Some(Decision::Allow { .. }) if !(0..=2).contains(&code) && hook.on_failure == HookOnFailure::Block => {
+        // exit 2 不算失敗；其他非 0 結束碼是失敗，設了 `onFailure: "block"` 就不採用它的 `allow`。
+        Some(Decision::Allow { .. }) if !matches!(code, 0 | 2) && hook.on_failure == HookOnFailure::Block => {
             failure_verdict_block(hook, HookFailure::Failed { code: Some(code), stderr })
         }
         Some(Decision::Allow { updated_input, updated_permissions_warning }) => HookVerdict {
@@ -316,7 +317,7 @@ fn parse_decision(stdout: &str) -> Result<Parsed, String> {
 fn payload(session: &PostToolSession<'_>, call: PermissionRequestInput<'_>) -> Value {
     let mut out = json!({
         "hook_event_name": EVENT,
-        "tool_name": call.tool,
+        "tool_name": claude_tool_name(call.tool),
         "tool_input": tool_input::to_claude_input(call.tool, call.input, Path::new(session.cwd)),
         "session_id": session.session_id,
         "cwd": session.cwd,
@@ -327,6 +328,10 @@ fn payload(session: &PostToolSession<'_>, call: PermissionRequestInput<'_>) -> V
     }
     if let Some(path) = session.transcript_path {
         out["transcript_path"] = json!(path.to_string_lossy());
+    }
+    if let Some((id, kind)) = session.agent {
+        out["agent_id"] = json!(id);
+        out["agent_type"] = json!(kind);
     }
     out
 }

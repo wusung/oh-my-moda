@@ -1,137 +1,153 @@
-//! SA-346 第 2 個 commit：互動模式中 `PermissionRequest` hook 的決策（REQ-309，測試 16～19）。
-//! 在 PTY 上執行真正的 ommd，參照 `d196_hook_ask_prompt.rs`。
+//! SA-346：互動模式中 `PermissionRequest` hook 與詢問同時進行，先決定者生效（REQ-309 FR-309-13）。
+//! 在 PTY 上執行真正的 ommd：前半是逐行詢問（`TERM=dumb`），後半是固定底部區的選單。
 #![cfg(target_os = "linux")]
 
-use crate::d184_support::{Sandbox, Tui, tool, tool_result};
-use serde_json::{Value, json};
+use crate::d184_support::{self, tool, tool_result, Tui};
+use crate::d214_support::Term;
+use crate::d217_support::stub::{assert_complete, bash, result, Reply, Stub};
+use crate::d217_support;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-const ALLOWED_BY: &str = "Allowed by PermissionRequest hook";
-const DENIED_BY: &str = "Denied by PermissionRequest hook";
+const ALLOWED: &str = "Allowed by PermissionRequest hook";
+const DENIED: &str = "Denied by PermissionRequest hook";
 const ASK: &str = "Allow this action? [y/n]: ";
+const PROCEED: &str = " Do you want to proceed?";
+const LIMIT: Duration = Duration::from_secs(20);
 
-/// `touch <marker>` 呼叫 Bash。
-fn touch(marker: &str) -> Value {
-    json!({"command": format!("touch {marker}")})
+/// 設定檔內容：hook 把行程編號寫到 `pid`，等 `delay` 秒後印出 `decision`（`null` 為沒有輸出）。
+fn settings(pid: &Path, delay: u32, decision: Value) -> Value {
+    let output = match decision {
+        Value::Null => String::new(),
+        decision => json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}).to_string(),
+    };
+    let command = format!("echo $$ > '{}'; sleep {delay}; printf '%s' '{output}'", pid.display());
+    let handler = json!({"type": "command", "command": command, "timeout": 120});
+    json!({"hooks": {"PermissionRequest": [{"matcher": "Bash", "hooks": [handler]}]}})
 }
 
-/// PermissionRequest hook 輸出：`{"behavior": "allow"}`，寫入 `out.json`。
-fn allow_handler(sb: &Sandbox) {
-    let output = json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}});
-    std::fs::write(sb.path("out.json"), output.to_string()).unwrap();
-    let command = format!("echo run >> '{}'; cat '{}'", sb.path("count").display(), sb.path("out.json").display());
-    let hooks = json!({"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]});
+fn until(what: &str, ok: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !ok() {
+        assert!(start.elapsed() < LIMIT, "等不到{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// hook 已開始執行；回傳它的行程編號。
+fn started(pid: &Path) -> u32 {
+    let read = || std::fs::read_to_string(pid).ok()?.trim().parse().ok();
+    until("hook 開始", || read().is_some());
+    read().unwrap()
+}
+
+/// 逐行詢問：送出 `go`，模型要執行 `touch m1`。
+fn line_turn(delay: u32, decision: Value) -> (d184_support::Sandbox, Tui, Arc<d184_support::Stub>) {
+    let sb = d184_support::Sandbox::new();
     std::fs::create_dir_all(sb.path("home/.claude")).unwrap();
-    std::fs::write(sb.path("home/.claude/settings.json"), json!({"hooks": hooks, "permissions": json!({})}).to_string()).unwrap();
+    let config = settings(&sb.path("pid"), delay, decision);
+    std::fs::write(sb.path("home/.claude/settings.json"), config.to_string()).unwrap();
+    let (tui, stub) = sb.turn(&[], vec![tool("bash", json!({"command": "touch m1"}))]);
+    (sb, tui, stub)
 }
 
-/// PermissionRequest hook 輸出：`{"behavior": "deny"}`，寫入 `out.json`。
-fn deny_handler(sb: &Sandbox) {
-    let output = json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny"}}});
-    std::fs::write(sb.path("out.json"), output.to_string()).unwrap();
-    let command = format!("echo run >> '{}'; cat '{}'", sb.path("count").display(), sb.path("out.json").display());
-    let hooks = json!({"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]});
-    std::fs::create_dir_all(sb.path("home/.claude")).unwrap();
-    std::fs::write(sb.path("home/.claude/settings.json"), json!({"hooks": hooks, "permissions": json!({})}).to_string()).unwrap();
+/// 詢問畫面關閉後鍵盤仍正常：下一則訊息送得到模型。
+fn next_message_works(tui: &mut Tui, stub: &d184_support::Stub) {
+    tui.wait_for("END");
+    tui.send("next-message\r");
+    assert!(stub.request(3).to_string().contains("next-message"));
 }
 
-/// PermissionRequest hook 輸出：延遲 3 秒後 `{"behavior": "allow"}`。
-fn allow_delayed_handler(sb: &Sandbox, delay_secs: u64) {
-    let output = json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}});
-    std::fs::write(sb.path("out.json"), output.to_string()).unwrap();
-    let command = format!("sleep {delay_secs}; echo run >> '{}'; cat '{}'", sb.path("count").display(), sb.path("out.json").display());
-    let hooks = json!({"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]});
-    std::fs::create_dir_all(sb.path("home/.claude")).unwrap();
-    std::fs::write(sb.path("home/.claude/settings.json"), json!({"hooks": hooks, "permissions": json!({})}).to_string()).unwrap();
-}
-
-/// 等到詢問畫面，送出 `answer`，回傳詢問前的輸出。
-fn answer(tui: &mut Tui, answer: &str) -> String {
-    tui.wait_for(ASK);
-    let raw = tui.raw();
-    tui.send(answer);
-    raw[..raw.find(ASK).unwrap()].to_string()
-}
-
-/// Test 16：hook 延遲 3 秒回 `allow` → 先出現詢問畫面，之後出現 `Allowed by PermissionRequest hook`，命令執行，接著還能輸入下一則訊息。
 #[test]
-fn sa346_permission_request_interactive_16_hook_delay_then_allow() {
-    let sb = Sandbox::new();
-    allow_delayed_handler(&sb, 3);
-    let (mut tui, _stub) = sb.turn(&[], vec![tool("bash", touch("m1"))]);
-    // 先出現詢問畫面
-    let before = answer(&mut tui, "\x04"); // EOF 先拒絕這一次，為了測試畫面出現
-    assert!(before.contains(ASK), "應先出現詢問畫面：{before:?}");
-
-    // 重新啟動，這次等 hook 的 allow
-    let sb = Sandbox::new();
-    allow_delayed_handler(&sb, 3);
-    let (mut tui, _stub) = sb.turn(&[], vec![tool("bash", touch("m1"))]);
+fn a_late_allow_closes_the_question() {
+    let (sb, mut tui, stub) = line_turn(3, json!({"behavior": "allow"}));
     tui.wait_for(ASK);
-    // hook 延遲 3 秒，此時應該還在詢問畫面
-    let raw_before = tui.raw();
-    assert!(raw_before.contains(ASK), "hook 尚未回應時應在詢問畫面：{raw_before:?}");
-    // 等待 hook 完成
-    std::thread::sleep(std::time::Duration::from_secs(4));
-    let raw_after = tui.raw();
-    assert!(raw_after.contains(ALLOWED_BY), "應出現 Allowed by PermissionRequest hook：{raw_after:?}");
-    assert!(sb.path("proj/m1").exists(), "命令應執行：{}", raw_after);
-    // 接著還能輸入下一則訊息
-    tui.send("exit\r");
+    assert!(!sb.path("proj/m1").exists() && !tui.raw().contains(ALLOWED), "hook 還沒決定：{:?}", tui.raw());
+    let answer = tool_result(&stub.request(2));
+    assert!(!answer.contains("\"is_error\":true"), "{answer}");
+    assert!(sb.path("proj/m1").exists());
+    assert!(tui.raw().contains(ALLOWED), "{:?}", tui.raw());
+    next_message_works(&mut tui, &stub);
 }
 
-/// Test 17：hook 延遲 4 秒回 `deny`，使用者先答是 → 執行一次，沒有 `Denied by`。
+/// 使用者先回答：以使用者為準，hook 被終止。
 #[test]
-fn sa346_permission_request_interactive_17_user_answers_before_hook_deny() {
-    let sb = Sandbox::new();
-    allow_delayed_handler(&sb, 4); // 使用 deny handler 但延遲，讓使用者先回答
-    // 實際上用 deny 內容，但延遲 4 秒
-    let output = json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny"}}});
-    std::fs::write(sb.path("out.json"), output.to_string()).unwrap();
-    let command = format!("sleep 4; echo run >> '{}'; cat '{}'", sb.path("count").display(), sb.path("out.json").display());
-    let hooks = json!({"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]});
-    std::fs::create_dir_all(sb.path("home/.claude")).unwrap();
-    std::fs::write(sb.path("home/.claude/settings.json"), json!({"hooks": hooks, "permissions": json!({})}).to_string()).unwrap();
-    let (mut tui, _stub) = sb.turn(&[], vec![tool("bash", touch("m1"))]);
+fn the_user_can_answer_first() {
+    let (sb, mut tui, stub) = line_turn(90, json!({"behavior": "deny"}));
     tui.wait_for(ASK);
-    // 使用者先答 y（在 hook 回應之前）
+    let pid = started(&sb.path("pid"));
+    assert!(Path::new(&format!("/proc/{pid}")).exists(), "hook 還在執行");
     tui.send("y\r");
-    // hook 4 秒後回 deny，但使用者已先回答，應以使用者的決定為準
-    std::thread::sleep(std::time::Duration::from_secs(5));
-    let raw = tui.raw();
-    assert!(sb.path("proj/m1").exists(), "使用者先答是，應執行：{raw:?}");
-    assert!(!raw.contains(DENIED_BY), "使用者先回答時不應顯示 Denied by：{raw:?}");
+    let answer = tool_result(&stub.request(2));
+    assert!(!answer.contains("\"is_error\":true"), "{answer}");
+    assert!(sb.path("proj/m1").exists());
+    until("hook 被終止", || !Path::new(&format!("/proc/{pid}")).exists());
+    next_message_works(&mut tui, &stub);
+    assert!(!tui.raw().contains(DENIED), "{:?}", tui.raw());
 }
 
-/// Test 18：hook 立即回 `deny` → 沒執行，顯示 `Denied by PermissionRequest hook`，不會卡在詢問畫面。
 #[test]
-fn sa346_permission_request_interactive_18_hook_immediate_deny() {
-    let sb = Sandbox::new();
-    deny_handler(&sb);
-    let (mut tui, _stub) = sb.turn(&[], vec![tool("bash", touch("m1"))]);
-    // 應該直接顯示 Denied by，不會卡在詢問畫面
-    tui.wait_for(DENIED_BY);
-    let raw = tui.raw();
-    assert!(!sb.path("proj/m1").exists(), "deny 時不得執行：{raw:?}");
-    assert!(raw.contains(DENIED_BY), "應顯示 Denied by PermissionRequest hook：{raw:?}");
-    // 不應卡在詢問畫面（不應再出現 ASK）
-    assert!(!raw.contains(ASK), "不應再顯示詢問畫面：{raw:?}");
+fn a_deny_is_shown_and_sent_to_the_model() {
+    let (sb, mut tui, stub) = line_turn(0, json!({"behavior": "deny", "message": "WHY-HOOK"}));
+    let answer = tool_result(&stub.request(2));
+    assert!(answer.contains("WHY-HOOK") && answer.contains("\"is_error\":true"), "{answer}");
+    assert!(!sb.path("proj/m1").exists());
+    assert!(tui.raw().contains(DENIED), "{:?}", tui.raw());
+    next_message_works(&mut tui, &stub);
 }
 
-/// Test 19：hook 沒有決策 → 詢問畫面照常，答是後執行。
+/// 沒有決策：照常等使用者回答。
 #[test]
-fn sa346_permission_request_interactive_19_hook_no_decision() {
-    let sb = Sandbox::new();
-    // hook 輸出沒有有效決策（例如沒有 hookEventName）
-    let output = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "decision": {"behavior": "allow"}}});
-    std::fs::write(sb.path("out.json"), output.to_string()).unwrap();
-    let command = format!("echo run >> '{}'; cat '{}'", sb.path("count").display(), sb.path("out.json").display());
-    let hooks = json!({"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]});
-    std::fs::create_dir_all(sb.path("home/.claude")).unwrap();
-    std::fs::write(sb.path("home/.claude/settings.json"), json!({"hooks": hooks, "permissions": json!({})}).to_string()).unwrap();
-    let (mut tui, _stub) = sb.turn(&[], vec![tool("bash", touch("m1"))]);
-    // 應該出現詢問畫面（hook 沒有決策）
-    let before = answer(&mut tui, "y\r");
-    assert!(before.contains(ASK), "hook 無決策時應出現詢問畫面：{before:?}");
-    // 答是後應執行
-    assert!(sb.path("proj/m1").exists(), "答是後應執行：{}", tui.raw());
+fn without_a_decision_the_user_answers() {
+    let (sb, mut tui, stub) = line_turn(0, Value::Null);
+    tui.wait_for(ASK);
+    let pid = started(&sb.path("pid"));
+    until("hook 結束", || !Path::new(&format!("/proc/{pid}")).exists());
+    assert!(!sb.path("proj/m1").exists());
+    tui.send("y\r");
+    let answer = tool_result(&stub.request(2));
+    assert!(!answer.contains("\"is_error\":true"), "{answer}");
+    assert!(sb.path("proj/m1").exists());
+    assert!(!tui.raw().contains(ALLOWED), "{:?}", tui.raw());
+}
+
+/// 固定底部區的選單：送出 `go`，等選單出現。
+fn menu_turn(delay: u32, decision: Value) -> (d217_support::Sandbox, Term, Arc<Stub>) {
+    let sb = d217_support::Sandbox::new();
+    sb.settings(settings(&sb.path("pid"), delay, decision));
+    let (stub, port) = Stub::start(vec![Reply::Json(vec![bash("c1", "touch m1"), bash("c2", "touch m2")])]);
+    let mut term = Term::start(&sb, port, (100, 30), &[]);
+    term.send("go\r");
+    term.wait("選單", |s| s.lines().iter().any(|l| l == PROCEED));
+    (sb, term, stub)
+}
+
+#[test]
+fn a_late_allow_closes_the_menu() {
+    let (sb, mut term, stub) = menu_turn(2, json!({"behavior": "allow"}));
+    let request = stub.request(2);
+    assert_complete(&request);
+    assert!(!result(&request, "c1").contains("denied") && sb.ran("m1") && sb.ran("m2"), "{request:#}");
+    term.wait_done(1);
+    let all = term.screen().all();
+    assert!(!all.iter().any(|l| l == PROCEED), "選單已移除：{}", all.join("\n"));
+    assert_eq!(all.iter().filter(|l| l.contains(ALLOWED)).count(), 2, "{}", all.join("\n"));
+    term.send("next-message\r");
+    assert!(stub.request(3).to_string().contains("next-message"));
+}
+
+/// `interrupt` 結束回合，會話仍可繼續，且每個工具呼叫都有結果。
+#[test]
+fn an_interrupt_ends_the_turn_and_the_session_continues() {
+    let (sb, mut term, stub) = menu_turn(2, json!({"behavior": "deny", "message": "STOP-NOW", "interrupt": true}));
+    term.wait("回合結束", |s| s.all().iter().any(|l| l.contains("STOP-NOW")) && crate::d214_support::idle(s));
+    assert_eq!(stub.received(), 1);
+    term.send("next-message\r");
+    let request = stub.request(2);
+    assert_complete(&request);
+    assert!(result(&request, "c1").contains("STOP-NOW"), "{request:#}");
+    assert!(result(&request, "c2").contains("not executed"), "{request:#}");
+    assert!(!sb.ran("m1") && !sb.ran("m2"));
 }
