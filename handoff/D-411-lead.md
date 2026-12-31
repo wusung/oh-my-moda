@@ -58,3 +58,12 @@ worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792`（分支 `D
 - 主請求被擋時錯誤沒有 HTTP 狀態碼：不重試、不觸發備援。備援鏈中的項目若在送出前被擋，回該錯誤，不繼續試下一個。
 - 未涵蓋：`deniedModels` 寫 `moda/m1` 而使用者選 `m1`（沿用現行比對）。
 - `docs/usage.md` 的同一段 D-409 也改過，兩分支合併時會衝突，兩段都保留即可。
+
+### Lead 審查 `d385f960e`（2027-01-01）：方向正確，補兩點後放行
+
+把關放在三個模型用戶端，複製出的用戶端也保留；每個入口都有只改封鎖名稱的對照。請另加一個 commit：
+
+1. **`moda/` 前綴兩個方向都要擋**：`moda/m1` 與 `m1` 是同一個模型，管理者寫 `deniedModels: ["moda/m1"]`、使用者選 `m1` 時現在會送出。內建端點的兩個用戶端（`AnthropicModel`、`ModaModel`）比對時加上「`moda/`＋名稱」；自訂供應商**不加**，`acme/m1` 不可因 `moda/m1` 被擋。測試：封鎖 `moda/m1` 選 `m1` → 0 個請求；對照封鎖 `moda/m2` → 有請求；對照封鎖 `moda/m1` 選 `acme/m1` → 有請求。
+2. **`crates/oh-my-moda-cli/src/commands/setup_token.rs` 第 107 行**直接建立 `AnthropicModel`，沒有經過把關。它若能取得設定就套用同一個把關並加測試；取不到就在 Reply 寫明它送出哪個模型、為什麼取不到，由 lead 決定。同時確認 `crates/oh-my-moda-cli/src/setup.rs` 第 360 行附近的請求走哪個用戶端。
+
+修正前後的測試結果出來後寫進 Reply。接著做 D-418（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-418-lead.md`），D-407 延到它之後。

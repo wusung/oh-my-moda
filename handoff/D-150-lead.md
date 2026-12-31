@@ -34,3 +34,7 @@
 ### Lead 核對（2027-01-01）：排隊中，尚未派出
 
 swe 名額 4/4 已滿，排在 High 項目之後。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262775**，排在 D-419 之後。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-150-swe-20262775`（分支 `D-150-swe-20262775`，從 main 分出）。
