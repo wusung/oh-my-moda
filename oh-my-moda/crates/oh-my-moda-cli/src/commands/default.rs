@@ -563,26 +563,33 @@ async fn background_run(
 
     bg_ipc_arc.status("idle", None);
 
-    // 若有初始 prompt（--bg "<prompt>"），先執行一次，回合結束後再進 idle 等待 IPC 輸入（FR-036-11）。
+    // 若有初始 prompt（--bg "<prompt>"），先執行一次，回合結束後退出（session 視為 finished，exited）。
+    // 無初始 prompt（--bg 純 idle）則進常駐迴圈，從 IPC 讀取後續輸入（FR-036-11）。
     let initial_prompt: Option<String> = {
         let joined = args.prompt.join(" ");
         let trimmed = joined.trim();
         if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
     };
-    if let Some(prompt) = initial_prompt {
-        bg_ipc_arc.status("running", None);
-        let result = agent.run(prompt, None).await;
-        match result {
-            Ok(answer) => {
-                bg_ipc_arc.output(&format!("{answer}\n"));
-                bg_ipc_arc.end(true);
+    match initial_prompt {
+        Some(prompt) => {
+            bg_ipc_arc.status("running", None);
+            let result = agent.run(prompt, None).await;
+            match result {
+                Ok(answer) => {
+                    bg_ipc_arc.output(&format!("{answer}\n"));
+                    bg_ipc_arc.end(true);
+                }
+                Err(e) => {
+                    bg_ipc_arc.output(&format!("Error: {e:#}\n"));
+                    bg_ipc_arc.end(false);
+                }
             }
-            Err(e) => {
-                bg_ipc_arc.output(&format!("Error: {e:#}\n"));
-                bg_ipc_arc.end(false);
-            }
+            bg_ipc_arc.status("idle", None);
+            return;
         }
-        bg_ipc_arc.status("idle", None);
+        None => {
+            // 常駐等待 IPC 輸入（idle mode）。
+        }
     }
 
     // 循環：從 IPC 讀取 prompt，運行 agent，回合結束後回到 idle。
