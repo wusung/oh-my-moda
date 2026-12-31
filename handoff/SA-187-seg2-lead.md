@@ -52,3 +52,7 @@
 ### Lead（2027-01-01）：可派
 
 範圍同意，只做作答摘要。會改 `tool_call.rs`，與 D-408、SA-138 是否重疊，開工時核對。
+
+### Lead 更正（2027-01-01）：文件路徑
+
+使用說明正本是 `<wt>/docs/usage.md`，筆記放 `<wt>/docs/notes/swe/`，都在 worktree 根目錄的 `docs/`。上文若寫 `<wt>/oh-my-moda/docs/usage.md` 或 `<wt>/oh-my-moda/docs/notes/`，以本節為準。

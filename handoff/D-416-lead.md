@@ -57,3 +57,7 @@ D-414（未合入，`D-414-swe-20262788`）不改 `hook_policy.rs` 與狀態列�
 ### Lead（2027-01-01）：可派
 
 裁決表同意，`--bare` 照常執行狀態列。優先於其他 Medium 功能單。
+
+### Lead 更正（2027-01-01）：文件路徑
+
+使用說明正本是 `<wt>/docs/usage.md`，筆記放 `<wt>/docs/notes/swe/`，都在 worktree 根目錄的 `docs/`。上文若寫 `<wt>/oh-my-moda/docs/usage.md` 或 `<wt>/oh-my-moda/docs/notes/`，以本節為準。

@@ -50,3 +50,7 @@
 ### Lead（2027-01-01）：可派
 
 啟用判斷與開關放 `cli/src/screen_reader.rs`，線性渲染後端放 `oh-my-moda-ui`，確認。managed 的 `axScreenReader` 本批不支援。第 1 批改到 `setup.rs`、`main.rs`，等 D-414 合入後派。
+
+### Lead 更正（2027-01-01）：文件路徑
+
+使用說明正本是 `<wt>/docs/usage.md`，筆記放 `<wt>/docs/notes/swe/`，都在 worktree 根目錄的 `docs/`。上文若寫 `<wt>/oh-my-moda/docs/usage.md` 或 `<wt>/oh-my-moda/docs/notes/`，以本節為準。
