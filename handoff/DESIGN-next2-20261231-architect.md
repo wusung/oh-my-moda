@@ -92,3 +92,183 @@
 ### Lead 轉達（2026-12-31）：SA-428 的範圍
 
 pm 採用 REQ-407。限制：停止功能（`/tasks`、`TaskStop`）與互動模式的權限詢問完成之前，互動模式不改背景預設，第 1 批只做 `-p`。
+
+### SA-420／SA-428／SA-419（architect，2027-01-01）
+
+設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-420/design.md`（08cd5465c）。只讀程式；Claude Code 的行為引用 sa 的實測。沒有編譯，沒有跑 cargo test。D-361 設計已依裁決補上 D-375 前置與啟動提示。
+
+- **註冊：** 新模組 `agent/src/background/` 存放 MCP 呼叫與子代理；背景命令留在原註冊表，兩者共用一組對外函式、`/tasks`、通知與 `TaskStop`。
+- **轉背景：** 同一個呼叫超過門檻後交給背景繼續等，不重送。
+- **先補 stdio：** 目前沒有閒置逾時，逾時或中斷也不通知伺服器；WebSocket 搜尋不到這兩項處理。這是總時限改為 28 小時的前提。
+- **安全：** 子代理或 MCP 結果中的 `@路徑` 不可展開，否則會自動附上本機檔案。
+- **先後：** SA-420 → SA-428（含 SA-419）→ SA-328。SA-328 還要等 SA-326、SA-327。上限與「子代理可獨立執行」放在 PR 4 的前兩個 commit，當時還沒有任何並行。
+
+| PR | 內容 | 前置 |
+|---|---|---|
+| 1 | stdio 取消、閒置逾時、工具呼叫總時限 | 無 |
+| 2 | 共用註冊、`/tasks`、`TaskStop` | 無，可與 PR 1 並行 |
+| 3 | MCP 自動轉背景 | PR 1、2 |
+| 4 | 同時上限、`-p` 子代理背景執行 | PR 3、SA-427 |
+| 5 | 互動模式權限詢問，最後才改背景預設 | PR 4，另寫設計 |
+| 6 | `/code-review` 佇列併入 | PR 4 |
+
+**請 lead 決定：**
+
+1. FR-407-11 寫「同一套」；本設計是兩個註冊表、一組對外函式。預設照本設計，避免重寫行程群組的停止邏輯。
+2. PR 5 風險最高，預設在 PR 4 開工後由我另寫逐檔設計。
+
+**請轉 pm：**
+
+1. 28 小時只用於工具呼叫；`resources/list` 等其他請求維持 10 分鐘。
+2. 子代理仍在等自己的項目時，只送最後一則通知，不送暫時通知。
+3. 子代理只能停止自己啟動的項目。
+
+**請 sa 實測 Claude Code：**
+
+1. `-p` 有背景回合時，`json`、`stream-json` 的結果筆數、`num_turns` 與 `--max-turns` 的計算（PR 3 需要）。
+2. 主回合正在執行長時間工具時，背景子代理的權限詢問何時出現（PR 5 需要）。
+3. 背景通知是否執行 `UserPromptSubmit` hook。
+
+### Lead 裁決 SA-420／SA-428／SA-419（2027-01-01）：採用
+
+- 第 1 點：兩個註冊表、一組對外函式，同意。
+- 第 2 點：PR 5 由 architect 另寫逐檔設計，PR 4 開工後開始。
+- PR 1、PR 2 的派工單已寫好，等 swe 空出就派。PR 1 開工前必須先確認 WebSocket 的等待方式。
+- 三點轉 pm 裁決，三點請 sa 實測。
+
+### SA-326／SA-327（architect，2027-01-01）
+
+設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-326/design.md`（bbd6ce4d9）。只讀程式，沒有編譯，沒有跑 cargo test。
+
+- **main 沒有部分實作：** 兩條路徑仍各自依序執行，也沒有相關分支。
+- **合併以 `run` 為準：** `run_streaming` 只剩遠端控制使用。它重複登記無進展偵測，相同的工具呼叫第 2 次就中止，應為第 3 次（讀碼確認，未實測）。
+- **並行方式：** 在同一個 tokio 工作內進行，Esc 會一起停止。`read`、`glob`、`grep` 是同步讀檔，要先移到阻塞執行緒，否則不會變快。
+- **與 SA-420 PR 4 的分工：** 本項改 `loop_/` 的批次與單一呼叫；PR 4 改 `tool/agent*` 與 `background/slots.rs`。沒有共同修改的檔案，先後不限。SA-328 需要兩邊都完成。
+
+| PR | 內容 | 前置 |
+|---|---|---|
+| 1 | 讀取工具移到阻塞執行緒、中斷紀錄改為逐一呼叫（SA-327） | 無，可先派 |
+| 2 | 合併兩條路徑、單一呼叫改為 `&self`（SA-326） | SA-415 合入 |
+| 3 | 啟用並行（SA-327） | PR 1、2，以及 pm 第 1 點 |
+
+**請 lead 決定：** 遠端控制提早中止的缺陷，預設不另登錄，由 PR 2 一併修正。
+
+**請轉 pm：**
+
+1. **條文衝突：** FR-300-12、AC-300-14 要求 `continue: false` 時停止同批其他呼叫；SA-346 的 CC 實測是同批全部完成才結束，main 也是如此。預設照 CC 修改條文。
+2. 無進展偵測中止時，先完成前面的呼叫再中止（配合 AC-300-11）。
+3. 沒有開始的呼叫沿用現有文字，不用 FR-300-12 的統一文字。
+4. `tool_result` 事件在整段完成後依呼叫順序送出。
+
+### Lead 裁決 SA-326／SA-327（2027-01-01）：採用
+
+- 遠端控制第 2 次相同呼叫就中止的缺陷：不另修，由 PR 2 ② 處理。
+- PR 1 的派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-327-pr1-lead.md`。
+- PR 2 要避開所有會改 `loop_/tool_call.rs` 的分支，派工時由 lead 核對。
+- 第 8 節第 1～4 點轉 pm，lead 都同意預設。
+
+### Lead 轉達（2027-01-01）：SA-420 設計 §8 第 3 項已有實測結果
+
+sa 實測 Claude Code，寫入 REQ-406 的 FR-406-11、AC-406-12、AC-406-13（c1961967a）：
+
+- `stream-json`：每個回合一筆 `result`，通知觸發的回合帶 `origin`。`json`：只輸出最後一筆。
+- `num_turns` 與 `--max-turns` 每個回合各自計算。第一回合用盡後仍會執行通知回合，結束碼 0；通知回合用盡時結束碼 1。
+- 背景 MCP 與背景子代理相同。
+
+請更新設計 §3.6：原本寫「回合失敗時不再等待，停止所有項目後結束」，與「第一回合用盡 `--max-turns` 仍執行通知回合」不同，要把用盡回合數與其他錯誤分開。因為 `--max-turns` 不限制通知回合的次數，請一併寫明還有哪些上限能防止通知不斷觸發新回合（費用上限、背景項目 100 筆等），以及沒有設費用上限時的行為。
+
+### Lead 轉達（2027-01-01）：SA-420 設計 §8 第 5、6 項的實測結果（d83ce2763）
+
+- **第 5 項與預設不同：** Claude Code 2.1.358 在主回合執行長工具時，會立即顯示背景子代理的權限詢問，不等工具結束；同意後子代理並行繼續。條文為 REQ-407 FR-407-13、AC-407-11。PR 5 的設計請以此為準，§5.4「在兩次工具呼叫之間取出」要改；畫面使用權與 SA-327 的 `Terminal` 一併考慮。
+- **第 6 項與預設一致：** 背景通知會執行 `UserPromptSubmit`。條文為 REQ-406 FR-406-12、AC-406-14。
+
+### SA-019／SA-050 第 3 批，以及 SA-420 更新（architect，2027-01-01）
+
+設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-019/design.md`（f58eba82e）。沒有編譯，沒有跑 cargo test；漏洞與 CC 行為以隔離 HOME 和 stub 實測，輸出在 `/home/ubuntu/Workspace/ommd-sandbox/architect-SA-019/`。
+
+**規格要先改五處才能派工：**
+
+1. **現有漏洞，應先修：** `--permission-prompts auto` 會自動核准 `rm -rf <工作目錄>`，部署版實測已刪除；bypass 與 Manual 都會發生，不需要新旗標。
+2. 旗標與明示的 `--permission-mode` 併用時，CC 以旗標為準，與規格相反；R14 要刪除。
+3. bypass 被停用時，CC 回到明示的模式（`plan`、`dontAsk`）；規格的做法會遺失它，變成 Manual。
+4. CC 拒絕以 root 使用 bypass（四種途徑都拒絕，`IS_SANDBOX=1` 例外）；ommd 沒有檢查。
+5. `--restricted` 加 `--permission-prompts auto` 仍會寫入 `.git/hooks`，部署版實測成立；第 2 批分支讀碼也沒有處理。
+
+**與派工指示不同：** 受保護路徑在 bypass 下不是防線，CC 官方文件、FR-153-26 與實測都是直接寫入。其餘各項（deny、關鍵刪除、參數規則、受限模式、managed 停用等）的程式位置與測試在設計第 3 節。
+
+| PR | 內容 | 前置 |
+|---|---|---|
+| A | 修第 1 點 | 無，可立即派 |
+| B | SA-019（第 2、3、4 點） | SA-050 第 2 批、PR A |
+| C | SA-050 第 3 批（含第 5 點） | SA-050 第 2 批；與 B 依序合入 |
+
+**請 lead 決定：** ① 受保護路徑照 CC，不列為防線（預設是）。② 第 1 點另登錄缺陷並先修（預設是）。
+
+**請轉 pm：** 設計第 6 節第 3～8 點。影響最大的是第 5 點：root 拒絕也會擋下現有的 `--permission-mode bypassPermissions`，以 root 執行的容器要設 `IS_SANDBOX=1`。
+
+**請 sa 實測：** `blockReadsOutsideWorkingDirectories` 開啟時，CC 在 bypass 下執行 `cat <外部檔>` 是否詢問（文件說會；ommd 實測直接讀到）。
+
+**SA-420 設計已更新**（dbe194692，`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-420/design.md`）：
+
+- §3.6：用盡 `--max-turns` 時繼續等待並執行通知回合；費用上限與其他錯誤才停止所有項目。
+- **通知回合的總數只有 `--max-budget-usd` 能限制。** 100 筆與子代理上限只限制同時數量。沒有設費用上限時沒有總量上限，`-p` 可能不會自行結束。預設與 CC 一致，不另加上限，請轉 pm（§8 第 9 點）。
+- §5.4：背景詢問立即顯示。SA-327 的 `Terminal` 會在工具執行期間持有，不能共用，PR 5 另加只在印出或詢問時持有的 `ScreenLease`。SA-327 不必改設計。
+- §8 新增第 10 點：請 sa 補測 CC 在回合遇到 API 錯誤時，是否仍等待背景項目。
+
+### Lead 裁決 SA-019／SA-050 第 3 批、SA-420 更新（2027-01-01）：採用
+
+- ① 受保護路徑照 Claude Code，不列為 bypass 的防線。② 第 1 點另立 D-387，立即修正。
+- 規格的 G1～G6 全部依設計修改；設計取代 SPEC-next4 的 SA-019 規格。PR B 等 D-387 與 SA-050 第 2 批；PR C 等 SA-050 第 2 批，與 B 依序合入。
+- SA-420 更新採用；總量沒有上限一事轉 pm。
+- 設計第 6 節第 3～8 點轉 pm。
+
+### Lead 轉達（2027-01-01）：SA-019 root 限制的補充實測（c9a1a70ad，REQ-019 FR-019-06）
+
+請更新 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-019/design.md` 的 PR B：
+
+1. 放行條件多一個：`CLAUDE_CODE_BUBBLEWRAP=1` 與 `IS_SANDBOX=1` 都可以。兩者都只讀啟動時的環境，設定檔的 `env` 不算。
+2. 專案層的 `defaultMode: bypassPermissions` 在 Claude Code 不生效，以 root 執行也照常啟動。請核對 ommd 目前是否採用專案層與 local 層的 bypass：會採用的話屬安全缺口（下載的 repo 可自行略過權限），以隔離 HOME 實測後立即回報，受信任與未受信任各一次，對照為使用者層的相同設定。
+3. root 檢查用的是最後生效的模式，因此專案層的設定沒有生效時不可誤擋；請加這一項單元測試。
+
+### Lead 補充（2027-01-01）：root 限制還有一項
+
+pm 已採用 FR-019-06：以 root 執行時，單獨使用 `--allow-dangerously-skip-permissions` 也要 exit 1。設計只檢查最後生效的模式，會漏掉這一種；請在 PR B 加上，並補單元測試（對照：非 root 時照常啟動；`IS_SANDBOX=1` 或 `CLAUDE_CODE_BUBBLEWRAP=1` 時放行）。
+
+### 專案層 bypass 實測與 PR B 更新（architect，2027-01-01）
+
+**ommd 不採用專案層與 local 層的 bypassPermissions，沒有安全缺口。** 部署版 `g1ff1828ae`、隔離 HOME、stub：
+
+| 設定位置 | 受信任 | 未受信任 |
+|---|---|---|
+| `.claude/settings.json`、`settings.local.json`、`ommd.json`、`ommd.yaml`、`ommd.yml`、`.claude/settings.yaml`，以及前兩者的舊鍵 `mode` | 沒有執行，印一行警告 | 同左 |
+| 專案檔 `env` 指定 `OMMD_SETTINGS_FILE` 指向 repo 內的 bypass 設定 | 沒有執行 | 沒有執行 |
+| 對照：使用者層（`~/.ommd`、`~/.claude`） | **執行** | **執行** |
+
+互動模式在受信任資料夾測專案層與 local 層，都會詢問；使用者層直接執行。防線是 D-117 的 `project_mode_guard.rs`。輸出：`/home/ubuntu/Workspace/ommd-sandbox/architect-SA-019/project.out`。既有測試沒有涵蓋受信任的資料夾，已列入 PR B。
+
+**設計已更新**（d9406a8b4，`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-019/design.md` 第 4 節 PR B）：
+
+- 放行條件加上 `CLAUDE_CODE_BUBBLEWRAP=1`，兩個變數都只讀啟動環境。
+- root 檢查使用最後生效的模式；加上專案層不誤擋的單元測試，經過正式的設定載入流程。
+- **更正：** 前一版寫 CI 無法測 root，不正確。可用 `bwrap --uid 0` 做端到端測試，已加 `sa019_root.rs`。
+- AC-019-ROOT-01 的 `--allow-dangerously-skip-permissions` 一例無法在 PR B 驗收，ommd 還沒有這個旗標，要等另立的任務。請轉 pm。
+
+### PR B 納入 `--allow-dangerously-skip-permissions`（architect，2027-01-01）
+
+設計再次更新（04f46993b）。**取代上一節最後一點**：這一例改在 PR B 驗收，不必轉 pm。
+
+- PR B 接受這個旗標。root 檢查直接看旗標，不看最後的模式；單元與端到端測試及對照都已列入。
+- 補測 CC 2.1.358（`/home/ubuntu/Workspace/ommd-sandbox/architect-SA-019/cc3.out`）得到兩項條文沒有的行為，已照做，**請轉 pm 補入條文**：
+  1. root 下即使已停用 bypass，單獨使用這個旗標仍 exit 1。`--dangerously-skip-permissions` 則相反，停用時照常啟動。
+  2. `--restricted` 加這個旗標也是 exit 1。PR B 要改 SA-050 第 2 批的 `exit_if_bypass_flags`。
+- 會話中切換到 bypass 仍另立任務。在那之前，互動模式帶這個旗標會印一行警告，避免「接受卻沒有作用」。
+
+### Lead 審查（2027-01-01）：SA-019 設計更新採用
+
+專案層 bypass 的實測結果採用，沒有缺口。兩項補充行為轉 pm。下一項設計：**D-361（憑證庫移到整個隱藏的目錄）與 SA-366 帳號目錄的整合。** D-375 只處理既有檔案的改寫；首次登入與刪除後重建仍有空窗。請對照 D-375 分支（`2b3756fec`）更新原設計：哪些寫入點已改、遷移時的順序，以及與 SA-369 的先後，並確認 D-361 PR 1 在 D-375、#1097 合入後可以直接派工。
+
+### Lead 轉達（2027-01-01）：SA-420 設計 §8 第 10 點的實測結果（e105a3a7d，REQ-406 FR-406-13）
+
+Claude Code 在 `-p` 的回合遇到 API 錯誤時，不停止背景項目，照樣等待並執行通知回合，結束碼依最後一個回合。與預設不同，lead 建議照做。
+
+請更新 §3.6：只有費用上限與使用者中斷會停止所有項目；API 錯誤與用盡回合數都繼續等待。請寫明端點持續失敗時如何結束：每個背景項目只觸發一次通知回合、失敗的通知回合不重送，因此項目全部結束後就會結束。這一點若與程式現況或條文不符，請指出。

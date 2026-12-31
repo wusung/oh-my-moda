@@ -31,3 +31,11 @@
 ### Lead 補充（2026-12-31）：與 SA-413 的分工
 
 `api_error/category.rs` 只負責本單的分類。SA-413 的 `StopFailure` 對應表不同（例如串流中的 `error` 事件對應 `unknown`），之後另寫一個函式，不要為了共用而更改本單的分類結果。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262796**
+
+- `<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-427-swe-20262796`，分支 `SA-427-swe-20262796`，從目前的 main 開出。
+- SA-415 也改了 `tool/agent.rs` 的 `build_exec_subagent`，尚未合入；本單避免重整那一段，之後合併時兩邊都保留。
+- 錯誤與已產生的文字先以結構回傳，最後才組成字串：SA-420 的 PR 4 需要分開使用兩者。

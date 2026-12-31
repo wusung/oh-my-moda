@@ -207,3 +207,16 @@ D 列 14 項與裁決都有處理，對照完整。「受理程式清單」是�
 4. 以 Bash（run_in_background: true）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa0502/run.sh > /tmp/lead-fix2/0502.out 2>&1`，會自動測試並開 PR。執行期間不要改這個 worktree，有 FAIL 才回報。
 
 自動記憶「不寫入」、`doctor`、ultrareview 沒有測試，可以接受，列入驗收時實測。
+
+### Lead（2027-01-01）：與 main 的使用說明有一處衝突
+
+main 的 8318c2f96 改了 `docs/usage.md` 的 beta 清單那一行。放行腳本跑完並開好 PR 之後，再併入 main：該行採用 main 的版本，其餘保留本分支的內容；然後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-050` 更新 PR，不必重跑整份腳本，由 CI 驗證。腳本執行期間不要動這個 worktree。
+
+### Lead（2027-01-01）：`sa050_` 有三項失敗
+
+log：`/tmp/lead-pr3/sa0502/test-oh-my-moda-cli_sa050_.log`，27 項通過，3 項失敗：
+
+- `sa050_changed_accepted_program_is_still_denied_in_restricted_mode`：`--restricted --tools default` 時 `bash` 不可用。條文要求 `--tools default` 恢復哪些工具？依條文判斷是產品錯誤，還是測試要改成 `--tools bash`。注意相鄰的測試也用 `--tools default` 並斷言沒有執行；若 `bash` 本來就不可用，那個測試沒有鑑別力，要一起修。
+- `sa050_code_review_reads_no_repo_rules`、`sa050_restricted_sandbox_still_protects_settings_files`：對照組不成立，請看完整訊息查原因。可能與併入 main 的改動有關。
+
+條文與產品不同就改產品；測試寫錯才改測試，並寫明依據。不可放寬「受限時不執行」的斷言。改好後與使用說明的衝突一起處理，再重跑放行腳本。

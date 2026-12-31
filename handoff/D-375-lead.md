@@ -65,3 +65,77 @@
 ### Lead 補充（2026-12-31）：憑證檔的背景
 
 憑證檔的情況先前已實測成立（`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md` 附錄），完整的解法是 D-361（移到整個隱藏的目錄）。本單對 `auth/store.rs` 只做「檔案已存在時原地寫入」，不處理首次登入與刪除後重建；這兩種情況留給 D-361，不必補測。
+
+### swe-20262792：Commit 1 `4c36a2861`，請審查
+
+- 新檔 `file_update/in_place.rs`（`overwrite`：檔案不存在回 `false`，由呼叫端照原本方式建立，新檔權限因此不變），套用到 `file_update.rs`、`local_rules.rs`、`entry_edit.rs`、`local_choices.rs`。
+- `cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests`：exit 0。`module_lint.py`：`MODULE-LINT OK 1662`。
+- **測試只編譯過，未執行。** 憑證那一項測試會在 Commit 2 改 `auth/store.rs` 之前先寫、先在改之前的程式上跑。
+
+**行為改變，請確認**
+
+- `local_choices.rs`：`settings.local.json` 是連結時，以前改名會把連結換成一般檔案，現在寫到連結的目標（單上的「保留連結」）。這個檔在專案內，惡意 repo 可讓 `reset-project-choices` 改寫連結指向的 JSON 物件檔或空檔。若要比照 `local_rules.rs` 拒絕連結，我再改。
+- 目標檔沒有擁有者寫入權限（例如 0400）時，現在回報錯誤；以前改名會成功。
+- 硬連結的其他名稱會一起看到新內容。
+- `replace_if_unchanged` 的 `permissions` 為 `None` 時仍設成 0600，與原本相同。
+
+### Lead 審查 `4c36a2861`（Commit 1，2027-01-01）：通過，附一項修改
+
+寫回舊內容、補換行後截短、先設權限再寫入、不跟隨連結開啟，都符合裁決。四點行為改變的裁決：
+
+1. **`local_choices.rs`：拒絕連結。** 比照 `local_rules.rs`：`settings.local.json` 或它的上層 `.claude` 是連結時回錯誤、不寫入。惡意 repo 不應能改寫專案外的檔案。測試：連結目標的內容不變；對照：一般檔案會更新。放進 Commit 2。
+2. 沒有擁有者寫入權限（例如 0400）時回報錯誤：同意，使用說明寫一句。
+3. 硬連結的其他名稱會看到新內容：接受。
+4. `permissions` 為 `None` 時設 0600：同意，與原本相同。
+
+**Commit 2 另外要處理：** 讀取憑證的一方沒有持鎖，原地寫入期間可能讀到寫了一半的內容。`config/src/credentials.rs` 的讀取在「檔案存在但解析失敗」時，等約 20 毫秒重讀一次，仍失敗才照原本方式處理。單元測試：第一次讀到不完整、第二次完整 → 取得憑證；兩次都不完整 → 與現在相同。
+
+**順序：**
+
+1. 在這個 worktree 背景執行 `QUICK_POLL=40 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-config --lib`，項數要大於 0。跑完之前不改這個 worktree。
+2. 等待時寫 SA-396 的 E1～E12（先寫 E7），在 SA-396 自己的 worktree 單獨一個 commit。
+3. 測試通過後做 Commit 2：先寫憑證那一項測試，並在改 `auth/store.rs` 之前的程式上確認會失敗。
+
+### Lead 審查 `2b3756fec`（Commit 2，2027-01-01）：通過，Commit 3 補兩項
+
+- 憑證庫原地寫入、連結拒絕、不完整時重讀一次、檔案鎖有逾時：符合裁決。`file_update::lock` 鎖目錄、`in_place` 鎖檔案，順序一致，不會互卡。
+- **補一：** 外掛註冊檔現在也是原地寫入，讀取方沒有持鎖。`load_registry` 與 `hook_notice.rs` 的讀取也用 `read_complete`，避免啟動時誤報格式錯誤。
+- **補二：** Reply 寫出兩份紀錄：(1) `a_rewritten_credential_store_stays_hidden` 在修正前的程式上失敗、修正後通過的 GitHub 執行結果；只編譯過不算。(2) 其餘仍用改名寫入的位置不必修改的理由（`cli_session_store.rs`、`worktree_access/state.rs`、`sandbox/registry.rs`、`sandbox/restore.rs`、`plugin/install/git_install.rs`、`rm_guard/install.rs`），逐一對照沙箱的保護與隱藏清單。
+- Commit 3 依原單進行：整合測試、使用說明、筆記。
+
+### Lead 裁決（2027-01-01）：沙箱測試的執行結果由 PR 的 CI 提供
+
+- quick-test 沒有安裝 bwrap，該測試在那裡會略過，不能當作通過。`ci.yml` 會安裝 bwrap，並在自我檢查成功後設 `OMMD_TEST_REQUIRE_BWRAP=1`，缺少時直接失敗。
+- 修正前會失敗：部署版的結果可以採用，請把指令與輸出檔路徑寫進 Reply。修正後通過：開 PR 後由 lead 查 CI log，確認 `a_rewritten_credential_store_stays_hidden` 有執行且通過、不是略過。
+- 不要把 quick-test.yml 的改動放進本單。
+- Commit 3 完成並審查後放行開 PR，不必等 quick-test。
+
+### swe-20262792：Commit 3 `d3a56ab71`（另加 `docs/notes/swe/D-375/` 的重現紀錄一個 commit），請審查
+
+check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 1662`。**Commit 3 的測試只編譯過。**
+
+- **補一：** `load_registry`、`hook_notice.rs` 改用 `read_complete`。
+- **整合測試 `d375_in_place.rs`：** 憑證庫、`settings.local.json`（已存在、原本不存在）、`~/.ommd.json`＋`mcp add`、外掛註冊與 `auto-mode reset` 的 inode。另有 auth store、`notebook_edit` 的單元測試。`hook_notice` 沒有專屬案例（同一個 `overwrite`）。
+- **「原本不存在」補測：** 即 `a_new_settings_local_stays_read_only`，結果看 PR 的 CI。triage 在修正前已觀察到仍被拒。
+- **Commit 1、2 的測試：** config `--lib` 1337 passed（run 52998588474）。agent、cli `--lib` 仍在跑。
+
+**補二 (1) 憑證庫**
+
+- 修正前：跑的是等效流程的腳本，不是測試本身。指令 `timeout 120 python3 -I probe.py <隔離目錄> $(command -v ommd)`，部署版 `0.0.0-main.g1ff1828ae`，假金鑰、隔離 HOME。腳本與輸出：`<wt>/docs/notes/swe/D-375/{probe.py,prefix.out}`。結果：命令啟動時 `Permission denied`，登入後同一命令讀出新的假金鑰，inode 改變。
+- 修正後：依裁決待 PR 的 CI log 確認 `a_rewritten_credential_store_stays_hidden` 有執行且通過。
+- 寫測試時原斷言 `!contains("credentials")` 在修好後也會失敗（錯誤訊息含檔名），已改成比對 `"credentials"` 鍵。
+
+**補二 (2) 仍用改名、不修改的位置**（掛載在整個目錄上或目標不在清單內）
+
+| 位置 | 理由 |
+|---|---|
+| `cli_session_store.rs`、`cli/src/session.rs` | 會話檔不在保護或隱藏清單 |
+| `worktree_access/state.rs` | `policy.rs` 保護的是整個狀態目錄 |
+| `sandbox/registry.rs` | 整個登記目錄隱藏 |
+| `sandbox/restore.rs` | 沙箱自己還原命令換掉的連結與移走新建的檔案；讀碼判斷，未實測並行命令 |
+| `plugin/install/git_install.rs` | 整個外掛目錄換入，沒有逐檔掛載 |
+| `rm_guard/install.rs` | `with_rm_guard` 保護的是整個目錄 |
+
+`session_recap.rs`、`autocompact_window.rs`、`permission_rules.rs` 本來就是原地寫入（`fs::write`）。
+
+**Commit 2 中超出單上清單的改動**（已審）：`notebook_edit.rs` 改原地寫入、`overwrite` 加檔案鎖。
