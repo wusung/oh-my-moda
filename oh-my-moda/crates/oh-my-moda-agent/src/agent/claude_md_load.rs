@@ -60,9 +60,9 @@ fn load_scoped(scope: Instructions, bare: bool, settings: &Settings) -> ClaudeMd
     }
     let mut out = load_with_imports(&cwd, &home, settings);
     // SA-178：主會話開始時帶入 MEMORY.md（bare / ManagedOnly / None / 測試 HOME 已在上面提早回傳）。
-    crate::auto_memory::load(&cwd, Some(&home), &mut out.warnings).map(|loaded| {
-        out.files.push(LoadedFile::new("auto-memory", &loaded.path, &loaded.text));
-        out.memory = Some(loaded.text);
-    });
+    if let Some(memory) = crate::auto_memory::load(&cwd, Some(&home), &mut out.warnings) {
+        out.files.push(LoadedFile::new("auto-memory", &memory.path, &memory.text));
+        out.memory = Some(memory.text);
+    }
     out
 }

@@ -1,158 +1,122 @@
-//! 會話開始時帶入 `MEMORY.md` 的內容載入與截斷（SA-178）。
-
-use std::fs::File;
-use std::io::Read;
-use std::path::{Path, PathBuf};
+//! 會話開始時帶入 `MEMORY.md`（SA-178）。排版、上限與警告文字取自 Claude Code 2.1.357 實測。
 
 use crate::tool::memory::MemoryTool;
+use std::fs::File;
+use std::io::{self, ErrorKind, Read};
+use std::path::{Path, PathBuf};
 
-/// 主會話要帶入的記憶索引；關閉、檔案不存在或只有空白時為 `None`。
+const MAX_LINES: usize = 200;
+const MAX_CHARS: usize = 25_000;
+/// 警告裡的字元上限；固定文字，等於 `MAX_CHARS / 1024`。
+const MAX_CHARS_SHOWN: &str = "24.4KB";
+/// 最多讀取的位元組數；遠大於 `MAX_CHARS`，只用來避免讀進巨大的檔案。
+const MAX_READ: u64 = 1 << 20;
+/// 警告引用被截掉的第一行時，最多顯示的字元數。
+const MAX_QUOTE: usize = 60;
+
 pub(crate) struct Loaded {
     pub path: PathBuf,
     pub text: String,
 }
 
-/// 讀取上限：最多 200 列。
-const LINE_LIMIT: usize = 200;
-/// 讀取上限：最多 25,000 個字元（每列包含 `> ` 前綴）。
-const CHAR_LIMIT: usize = 25_000;
-/// 最多讀取 1 MiB。
-const MAX_READ: u64 = 1_048_576;
-/// 字元上限警告中固定顯示的 KB。
-const CHAR_LIMIT_KB: f64 = 24.4;
-/// 截斷標記最多保留的字元數。
-const CUT_LINE_MAX: usize = 60;
-
-/// 讀取並排版 `MEMORY.md`；`enabled` 為關閉、檔案不存在或只有空白時回 `None`。
+/// 主會話要帶入的記憶索引；關閉、檔案不存在或只有空白時為 `None`。
 pub(crate) fn load(cwd: &Path, home: Option<&Path>, warnings: &mut Vec<String>) -> Option<Loaded> {
     if !oh_my_moda_config::auto_memory::enabled() {
         return None;
     }
-    let dir = MemoryTool::dir_from_env(cwd, home)?;
-    let path = dir.join("MEMORY.md");
-    let metadata = match path.metadata() {
-        Ok(m) if m.is_file() => m,
-        _ => return None,
-    };
-    let mut file = match File::open(&path) {
-        Ok(f) => f,
+    load_file(MemoryTool::dir_from_env(cwd, home)?.join("MEMORY.md"), warnings)
+}
+
+/// 讀不到時加一行警告（不含檔案內容），會話照常開始。
+fn load_file(path: PathBuf, warnings: &mut Vec<String>) -> Option<Loaded> {
+    match read(&path) {
+        Ok(Some((content, bytes))) if !content.trim().is_empty() => Some(Loaded { text: render(&path, &content, bytes), path }),
+        Ok(_) => None,
         Err(e) => {
-            warnings.push(format!(
-                "ommd: warning: cannot read MEMORY.md '{}': {}",
-                path.display(),
-                e
-            ));
-            return None;
+            warnings.push(format!("ommd: warning: cannot read {}: {e}", path.display()));
+            None
         }
+    }
+}
+
+/// 回傳內容與檔案大小。不存在或不是一般檔案（目錄、FIFO 等）時為 `None`。
+fn read(path: &Path) -> io::Result<Option<(String, u64)>> {
+    let size = match std::fs::metadata(path) {
+        Ok(meta) if meta.is_file() => meta.len(),
+        Ok(_) => return Ok(None),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return Ok(None),
+        Err(e) => return Err(e),
     };
-    let mut buf = Vec::new();
-    let _ = file.take(MAX_READ).read_to_end(&mut buf);
-    let is_truncated = buf.len() < metadata.len() as usize;
-    let content = match std::str::from_utf8(&buf) {
-        Ok(s) => s.to_string(),
-        Err(e) if is_truncated => {
-            // 1 MiB 讀取上限可能切在字元中間：退到上一個合法字元邊界。
-            String::from_utf8_lossy(&buf[..e.valid_up_to()]).into_owned()
+    let mut bytes = Vec::new();
+    File::open(path)?.take(MAX_READ).read_to_end(&mut bytes)?;
+    if let Err(e) = std::str::from_utf8(&bytes) {
+        // 只有讀到上限、最後一個字元被切開時才捨棄結尾。
+        if e.error_len().is_some() || (bytes.len() as u64) < MAX_READ {
+            return Err(io::Error::new(ErrorKind::InvalidData, "not valid UTF-8"));
         }
-        Err(e) => {
-            warnings.push(format!(
-                "ommd: warning: MEMORY.md '{}' is not UTF-8 ({e})",
-                path.display()
-            ));
-            return None;
-        }
+        bytes.truncate(e.valid_up_to());
+    }
+    let size = size.max(bytes.len() as u64);
+    Ok(String::from_utf8(bytes).ok().map(|content| (content, size)))
+}
+
+/// 排版並截斷；`bytes` 是檔案大小。結尾沒有換行。
+fn render(path: &Path, content: &str, bytes: u64) -> String {
+    let lines: Vec<&str> = content.lines().collect();
+    let kept = kept_lines(&lines);
+    let mut rows: Vec<String> = lines[..kept].iter().map(|line| format!("> {line}")).collect();
+    if kept == 0 {
+        rows.push(format!("> {}", lines[0].chars().take(MAX_CHARS).collect::<String>()));
+    }
+    if let Some(warning) = warning(&lines, kept, bytes) {
+        rows.push("> ".to_string());
+        rows.push(format!("> WARNING: {warning}"));
+    }
+    format!(
+        "Auto-memory is shown below.\n\n\
+         Contents of {} (user's auto-memory, persists across conversations):\n\n\
+         Each line's leading \"> \" was added here: leave it out of edits to the file.\n\n{}",
+        path.display(),
+        rows.join("\n")
+    )
+}
+
+/// 兩個上限之內的完整行數；第一行就超過字元上限時為 0。字元數包含行與行之間的換行。
+fn kept_lines(lines: &[&str]) -> usize {
+    let mut used = 0;
+    let fits = |(i, line): &(usize, &&str)| {
+        used += line.chars().count() + usize::from(*i > 0);
+        used <= MAX_CHARS
     };
-    if content.trim().is_empty() {
+    lines.iter().enumerate().take(MAX_LINES).take_while(fits).count()
+}
+
+fn warning(lines: &[&str], kept: usize, bytes: u64) -> Option<String> {
+    let total = lines.len();
+    if kept == total {
         return None;
     }
-    let rendered = render(&path, &content);
-    Some(Loaded { path, text: rendered })
-}
-
-/// 純函式：排版與截斷（逐字比對用）。
-fn render(path: &Path, content: &str) -> String {
-    // 檔尾的換行不算一列。
-    let body = content.strip_suffix('\n').unwrap_or(content);
-    let all_lines: Vec<&str> = body.split('\n').collect();
-    let total_lines = all_lines.len();
-
-    // 先取前 200 列。
-    let candidates: Vec<&str> = all_lines.iter().copied().take(LINE_LIMIT).collect();
-    let line_limited = total_lines > LINE_LIMIT;
-
-    // 再以 25,000 字元截斷（每列包含 "> " 前綴；第一列本身超過時才切中間）。
-    let mut kept: Vec<String> = Vec::new();
-    let mut char_count: usize = 0;
-    let mut char_limited = false;
-    let mut first_line_cut = false;
-
-    for (i, line) in candidates.iter().enumerate() {
-        let rendered = format!("> {line}");
-        let rendered_len = rendered.chars().count();
-        if i == 0 && rendered_len > CHAR_LIMIT {
-            kept.push(rendered.chars().take(CHAR_LIMIT).collect());
-            first_line_cut = true;
-            char_limited = true;
-            break;
-        }
-        if char_count + rendered_len > CHAR_LIMIT {
-            char_limited = true;
-            break;
-        }
-        char_count += rendered_len;
-        kept.push(rendered);
-    }
-
-    let file_kb = path
-        .metadata()
-        .map(|m| m.len() as f64 / 1024.0)
-        .unwrap_or(0.0);
-
-    let mut out = String::new();
-    out.push_str("Auto-memory is shown below.\n\n");
-    out.push_str(&format!(
-        "Contents of {} (user's auto-memory, persists across conversations):\n\n",
-        path.display()
-    ));
-    out.push_str("Each line's leading \"> \" was added here: leave it out of edits to the file.\n\n");
-    for line in &kept {
-        out.push_str(line);
-        out.push('\n');
-    }
-
-    if char_limited || line_limited {
-        let kept_lines = kept.len();
-        let cut_lines = total_lines.saturating_sub(kept_lines);
-        let start_line = kept_lines + 1;
-        let first_cut = all_lines
-            .get(kept_lines)
-            .map(|s| truncate_line(s, CUT_LINE_MAX))
-            .unwrap_or_default();
-        if first_line_cut {
-            out.push_str(&format!(
-                "> WARNING: MEMORY.md is {file_kb:.1}KB (limit: {CHAR_LIMIT_KB}) — index entries are too long. Only part of it was loaded: everything after the first {CHAR_LIMIT} characters of line 1 was cut off. Keep index entries to one line under ~200 chars; move detail into topic files.\n"
-            ));
-        } else if char_limited {
-            out.push_str(&format!(
-                "> WARNING: MEMORY.md is {file_kb:.1}KB (limit: {CHAR_LIMIT_KB}) — index entries are too long. Only part of it was loaded: {cut_lines} of {total_lines} lines were cut off, starting at line {start_line} (\"{first_cut}\"). Keep index entries to one line under ~200 chars; move detail into topic files.\n"
-            ));
-        } else {
-            out.push_str(&format!(
-                "> WARNING: MEMORY.md is {total_lines} lines (limit: {LINE_LIMIT}). Only part of it was loaded: {cut_lines} of {total_lines} lines were cut off, starting at line {start_line} (\"{first_cut}\"). Keep index entries to one line under ~200 chars; move detail into topic files.\n"
-            ));
-        }
-    }
-
-    out
-}
-
-/// 最多保留 `max` 個字元，更長時加 `…`。
-fn truncate_line(s: &str, max: usize) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    if chars.len() <= max {
-        s.to_string()
+    let limit = if kept == MAX_LINES {
+        format!("{total} lines (limit: {MAX_LINES}).")
     } else {
-        format!("{}{}", chars.into_iter().take(max).collect::<String>(), "…")
+        format!("{:.1}KB (limit: {MAX_CHARS_SHOWN}) — index entries are too long.", bytes as f64 / 1024.0)
+    };
+    let cut = if kept == 0 {
+        format!("everything after the first {MAX_CHARS} characters of line 1 was cut off")
+    } else {
+        let quote = quote(lines[kept]);
+        format!("{} of {total} lines were cut off, starting at line {} (\"{quote}\")", total - kept, kept + 1)
+    };
+    Some(format!(
+        "MEMORY.md is {limit} Only part of it was loaded: {cut}. \
+         Keep index entries to one line under ~200 chars; move detail into topic files."
+    ))
+}
+
+fn quote(line: &str) -> String {
+    match line.char_indices().nth(MAX_QUOTE) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line.to_string(),
     }
 }
 
