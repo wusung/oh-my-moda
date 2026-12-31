@@ -5,6 +5,7 @@ mod attach;
 pub(crate) mod conflict;
 pub(crate) mod daemon;
 mod identity;
+pub(crate) mod ipc;
 mod kill;
 mod list;
 mod logs;

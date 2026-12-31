@@ -158,6 +158,26 @@ pub struct AgenticLoop {
     pub max_turns: Option<u32>,
     /// 設定後，每次工具呼叫都要由它核准，閘門只能拒絕（REQ-047 FR-047-11）。子代理不沿用，因此不要同時提供 Agent 工具。
     pub local_approver: Option<Arc<dyn crate::local_approval::LocalApprover>>,
+    /// 背景工作階段的 IPC 端點（`--bg` 常駐行程用）：透過 Unix Domain Socket 與
+    /// `attach` 客戶端交握核准請求與 prompt（REQ-036 FR-036-12、20）。
+    pub bg_ipc: Option<Arc<dyn BackgroundIpc + Send + Sync>>,
+}
+
+/// 背景工作階段與 `attach` 之間的 IPC 抽象（由 cli crate 實作，避免 agent crate 依賴 cli）。
+#[async_trait::async_trait]
+pub trait BackgroundIpc: Send + Sync {
+    /// 廣播核准請求給所有連線的客戶端。
+    fn approval_request(&self, tool: &str, shown: &str, tool_use_id: &str);
+    /// 等待客戶端針對 `tool_use_id` 的核准／拒絕回答。回傳 true＝核准，false＝拒絕。
+    async fn wait_for_answer(&self, tool_use_id: &str) -> Result<bool, anyhow::Error>;
+    /// 送出終端輸出給所有客戶端。
+    fn output(&self, text: &str);
+    /// 送出狀態變更給所有客戶端。
+    fn status(&self, status: &str, waiting_for: Option<&str>);
+    /// 送出回合結束給所有客戶端。
+    fn end(&self, ok: bool);
+    /// 是否為背景工作階段行程。
+    fn is_background(&self) -> bool;
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -216,6 +236,7 @@ impl AgenticLoop {
             touched_files: Default::default(),
             max_turns: None,
             local_approver: None,
+            bg_ipc: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。

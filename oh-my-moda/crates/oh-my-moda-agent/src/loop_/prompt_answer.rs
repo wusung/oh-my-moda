@@ -136,7 +136,24 @@ impl AgenticLoop {
         }
         let denied = || PromptAnswer::Deny(format!("Permission denied (deny) for tool {tool_name}: {description}"));
         // FR-153-02：非互動（stdin 不是 TTY）時首次需要權限的呼叫即以明確錯誤拒絕——不阻塞、不 EOF 迴圈。
+        // 背景工作階段（--bg）除外：需等待使用者透過 `attach` 核准（REQ-036 FR-036-12），不得自動拒絕。
         if !std::io::stdin().is_terminal() {
+            if let Some(ipc) = &self.bg_ipc {
+                if ipc.is_background() {
+                    ipc.approval_request(tool_name, &description, &call.id);
+                    match ipc.wait_for_answer(&call.id).await {
+                        Ok(true) => return Ok(PromptAnswer::Allow(None)),
+                        Ok(false) => {
+                            let msg = format!("Permission denied (deny) for tool {tool_name}: {description}");
+                            return Ok(PromptAnswer::Deny(msg));
+                        }
+                        Err(e) => {
+                            let msg = format!("Permission denied (deny) for tool {tool_name}: IPC error: {e}");
+                            return Ok(PromptAnswer::Deny(msg));
+                        }
+                    }
+                }
+            }
             oh_my_moda_config::terminal_output::print(|| eprintln!(
                 "--permission-prompts host but stdin is not an interactive terminal; refusing the tool call that requires permission (fail-fast): {description}"
             ));

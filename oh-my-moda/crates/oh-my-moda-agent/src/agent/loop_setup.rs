@@ -54,6 +54,7 @@ impl Agent {
         loop_.is_subagent = self.is_subagent;
         loop_.agent_type = self.default_agent_type.clone();
         loop_.max_turns = self.max_turns; // SA-381 裁決 7：代理定義的 maxTurns
+        loop_.bg_ipc = self.bg_ipc.clone();
         loop_
     }
 }

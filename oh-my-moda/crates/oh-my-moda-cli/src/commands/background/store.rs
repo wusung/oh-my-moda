@@ -33,6 +33,10 @@ pub struct BackgroundSessionRecord {
     /// File receiving the session's terminal output (`logs` prints it).
     #[serde(default)]
     pub log_path: Option<String>,
+    /// Unix Domain Socket endpoint for `attach` to connect to this session
+    /// (REQ-036 FR-036-20: user directory, 0600, no network port).
+    #[serde(default)]
+    pub ipc_path: Option<String>,
     /// Conversation (session store) UUID the worker persists to; `attach` resumes it.
     #[serde(default)]
     pub conversation_id: Option<String>,
@@ -64,6 +68,11 @@ impl BackgroundSessionRecord {
     pub fn is_alive(&self) -> bool {
         self.pid
             .map_or(false, |pid| super::identity::same_process(pid, self.pid_start))
+    }
+
+    /// True when the session is waiting for user input (idle or waiting for permission).
+    pub fn is_waiting_input(&self) -> bool {
+        matches!(self.status.as_str(), "idle" | "waiting")
     }
 }
 

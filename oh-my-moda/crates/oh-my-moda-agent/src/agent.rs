@@ -108,6 +108,8 @@ pub struct Agent {
     pub goal: Option<crate::goal::GoalState>,
     /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
     pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
+    /// 背景工作階段的 IPC 端點（`--bg` 常駐行程用，REQ-036 FR-036-12、20）。
+    pub bg_ipc: Option<Arc<dyn crate::loop_::BackgroundIpc + Send + Sync>>,
 }
 
 /// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
@@ -330,6 +332,7 @@ impl Agent {
             teleport_current: None,
             goal: None,
             tool_results: Arc::new(crate::tool::output_limit::store::ToolResults::private()),
+            bg_ipc: None,
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效

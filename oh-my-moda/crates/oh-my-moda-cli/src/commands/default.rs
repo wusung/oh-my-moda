@@ -1,5 +1,7 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
+use crate::commands::background::ipc::{BgIpc, IpcClient, IpcMsg, IpcServer};
+use crate::commands::background::BackgroundSessionStore;
 use oh_my_moda_agent::denials::Denials;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_agent::tool::{BashTool, Tool};
@@ -288,8 +290,15 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
             let trimmed = joined.trim();
             if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
         };
-        if initial_prompt.is_none() && idle_or_exit(&args) {
-            return;
+        if initial_prompt.is_none() {
+            if args.background {
+                // 背景工作階段（--bg）：無 prompt 時進入常駐等待，從 IPC 讀取後續輸入（FR-036-11、25）。
+                background_run(args, mcp_config, mcp_refusals, resolved_session).await;
+                return;
+            }
+            if idle_or_exit(&args) {
+                return;
+            }
         }
         // Interactive mode with slash-command support (REQ-003/REQ-007).
         // Only touch the session store when --name is given (REQ-056):
@@ -501,4 +510,86 @@ fn resume_without_prompt(args: &mut Args, resolved_session: Option<Uuid>) {
     println!("Continue it with: ommd --resume {id} --print \"<prompt>\"");
     let _ = io::stdout().flush();
     std::process::exit(0);
+}
+
+/// 背景工作階段常駐模式（--bg，FR-036-11）：建立 agent 與 IPC 伺服器，
+/// 從 `attach` 客戶端讀取 prompt 並運行 agent 循環，直到 stdin 關閉。
+/// 需要核准時透過 IPC 發送 approval_request 並等待客戶端回答（FR-036-12）。
+async fn background_run(
+    args: Args,
+    mcp_config: McpConfig,
+    mcp_refusals: McpRefusals,
+    resolved_session: Option<Uuid>,
+) {
+    let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
+    note_worker_conversation(active_session);
+
+    // 背景行程的記錄 id 由啟動方透過 OMMD_BG_WORKER 環境變數傳遞。
+    let record_id = match std::env::var("OMMD_BG_WORKER") {
+        Ok(id) => id,
+        Err(_) => {
+            eprintln!("Error: background session launched without OMMD_BG_WORKER");
+            std::process::exit(1);
+        }
+    };
+
+    // 建立設定與模型（與 --print 相同，但輸出透過 IPC 而非 stdout）。
+    let settings = load_cli_settings(&args, args.permission_prompts);
+    let print_settings = print_prompts::apply(settings, args.permission_prompt_tool.as_deref(), &mcp_config);
+    let mut print_settings = crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools);
+    crate::tools::apply_tool_selection(&mut print_settings, &args);
+    let print_settings = std::sync::Arc::new(print_settings);
+    oh_my_moda_agent::run_budget::set_providers(&print_settings);
+
+    let model_name = args.model.as_deref().unwrap_or("");
+    let model = build_model(&print_settings, Some(model_name));
+
+    // 建立 agent，綁定 IPC 端點（讓 agent loop 在需核准時透過 IPC 等待）。
+    let mut agent = Agent::new(model, print_settings.clone()).with_bare(args.bare);
+    if let Some(id) = active_session {
+        agent.init_scratchpad(&id);
+    }
+
+    let (bg_ipc, cmd_tx, evt_tx) = BgIpc::new();
+    let bg_ipc_arc = Arc::new(bg_ipc);
+    agent.bg_ipc = Some(bg_ipc_arc.clone());
+
+    // 綁定 Unix Domain Socket 並寫入記錄（供 attach 連線）。
+    let store = BackgroundSessionStore::with_default_dir();
+    let server = IpcServer::bind(&store, &record_id, cmd_tx, evt_tx.subscribe()).expect("bind ipc");
+    let ipc_path = server.path().to_string_lossy().into_owned();
+    if let Some(mut rec) = store.find(&record_id) {
+        rec.ipc_path = Some(ipc_path.clone());
+        let _ = store.save(&rec);
+    }
+    let server_arc = Arc::new(server);
+    tokio::spawn(IpcServer::serve(server_arc, evt_tx));
+
+    bg_ipc_arc.status("idle", None);
+
+    // 循環：從 IPC 讀取 prompt，運行 agent，回合結束後回到 idle。
+    loop {
+        let prompt = {
+            let mut rx = bg_ipc_arc.rx.lock().await;
+            match rx.recv().await {
+                Some(IpcMsg::Prompt { text }) => text,
+                Some(_) => continue,
+                None => break,
+            }
+        };
+
+        bg_ipc_arc.status("running", None);
+        let result = agent.run(prompt, None).await;
+        match result {
+            Ok(answer) => {
+                bg_ipc_arc.output(&format!("{answer}\n"));
+                bg_ipc_arc.end(true);
+            }
+            Err(e) => {
+                bg_ipc_arc.output(&format!("Error: {e:#}\n"));
+                bg_ipc_arc.end(false);
+            }
+        }
+        bg_ipc_arc.status("idle", None);
+    }
 }
