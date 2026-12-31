@@ -80,13 +80,20 @@ fn l1_worktree_flag_removes_its_branch() {
     }
 }
 
+/// 在原工作目錄合併 `B1`。worktree 內的會話不能直接對原工作目錄執行 git（FR-189-25），
+/// 這裡以外部腳本代表使用者在別處合併。
+fn merge_in_original(r: &Repos) -> Call {
+    r.write("merge.sh", &format!("cd '{}' && git merge -q {B1}\n", r.str("proj")));
+    bash(&format!("sh '{}'", r.str("merge.sh")))
+}
+
 /// commit 已經併入原分支：不會遺失，不算變更。
 #[test]
 fn l1_merged_commits_are_not_changes() {
     let r = Repos::new();
-    let merge = format!("cd '{}' && git merge -q {B1}", r.str("proj"));
-    let out = in_n1(&r, &[], vec![bash(COMMIT), exit(), bash(&merge), exit(), pwd()]);
+    let out = in_n1(&r, &[], vec![bash(COMMIT), exit(), merge_in_original(&r), exit(), pwd()]);
     assert!(out.err(1).contains("1 commit"), "{:?}", out.results);
+    out.ok(2);
     out.ok(3);
     out.at(4, &r, "proj");
     assert_gone(&r, "已併入");
@@ -149,17 +156,17 @@ fn l1_untracked_files_count_even_when_status_hides_them() {
 fn l1_undetermined_counts_as_changes() {
     let r = Repos::new();
     let add = format!(
-        "git -c protocol.file.allow=always submodule --quiet add '{}' sub && git add -A && {COMMIT} && cd '{}' && git merge -q {B1}",
-        r.str("other"),
-        r.str("proj")
+        "git -c protocol.file.allow=always submodule --quiet add '{}' sub && git add -A && {COMMIT}",
+        r.str("other")
     );
-    let out = in_n1(&r, &[], vec![bash(&add), exit(), pwd(), discard(), pwd()]);
+    let out = in_n1(&r, &[], vec![bash(&add), merge_in_original(&r), exit(), pwd(), discard(), pwd()]);
     out.ok(0);
-    let error = out.err(1);
+    out.ok(1);
+    let error = out.err(2);
     assert!(error.contains("submodule") && error.contains(UNCHANGED), "{error}");
-    out.at(2, &r, N1);
-    out.ok(3);
-    out.at(4, &r, "proj");
+    out.at(3, &r, N1);
+    out.ok(4);
+    out.at(5, &r, "proj");
     assert_gone(&r, "submodule");
 }
 

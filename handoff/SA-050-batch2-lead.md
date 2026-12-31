@@ -228,3 +228,20 @@ FR-050-04、AC-050-02 規定 `--tools default` 不恢復 `bash`，改用 `--tool
 ### Lead（2027-01-01）：放行腳本停在合併衝突
 
 只有 `docs/usage.md` 一處衝突。在 worktree 執行 `git merge main`，衝突處以 main 的內容為準，再把本單新增的說明加回去；完成後以 `git diff main -- docs/usage.md` 確認只剩本單的內容，commit 合併，再重跑原本的放行腳本。
+
+### Lead 裁決（2027-01-01）：重跑後剩兩項失敗，只改測試
+
+**執行者：swe-20262775**。放行腳本其餘項目目前都通過；它跑完也不會開 PR，不必等，先停掉自己啟動的 0502 腳本再改。
+
+1. `sa050_code_review_reads_no_repo_rules`：對照組沒有送出任何請求。repo 只有 `main`、改動未提交。推測 `/code-review` 沒有可比較的分支差異，所以沒有內容可審。改用 `d242_key_endpoint/request_paths.rs` 的 `git_repo` 寫法：`main` 提交一版，再開 `review` 分支提交改動。`AGENTS.md`、`REVIEW.md` 在 `main` 就要提交。另外讓對照組失敗時印出 stdout 與 stderr，之後不必再猜。
+2. `sa050_restricted_sandbox_still_protects_settings_files`：命令直接寫 `.claude/settings.json`，被權限層的受保護路徑判斷先擋下，沒有執行，所以驗不到沙箱。改為先由測試寫好 `w.sh`（內容是原本兩個寫入），命令改成 `bash w.sh`。斷言不變：`ok.txt` 存在，設定檔仍是 `{}`。
+
+兩項斷言都不可放寬。改完 check 與 module_lint 通過後 commit，先只跑 `quick_test.py test oh-my-moda-cli sa050_`，全部通過再以 Bash 背景重跑：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa0502/run.sh > /tmp/lead-fix2/0502.out 2>&1`
+
+第 1 項若改用分支後仍沒有請求，停下回報 stdout 與 stderr，不要改產品。
+
+### Lead 審查 `447b51d80`（2027-01-01）：通過
+
+斷言沒有放寬。`sa050_` 全部通過後重跑 0502 放行腳本。

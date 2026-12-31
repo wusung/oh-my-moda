@@ -154,3 +154,14 @@ graph LR
 - 2026-12-20：初版（依 PM backlog 87e8638a5；依據 D-036.md PM 判定 #5 疑點）。
 - 2026-12-20：PM 採用（backlog 758baa7c7，SA-305）；OQ-1 裁決：AC-287-10 改只用 `--disallowedTools` 驗證；CC 實測結果寫入 REQ-266。
 - 2026-12-31：SA-417 新增 schema 相容（FR-287-12～15、AC-287-14～17、OQ-4、OQ-5），FR-287-03 加例外（sa，CC 2.1.358 實測）。
+
+## CC 2.1.358 實測：`mcp__<server>` deny 與 resource 工具 （sa 2027-01-01，`docs/architecture/SA-3SHORT/`，bwrap 斷網、假 HOME 與假 managed 檔）
+
+| deny | `mcp__srv__*` 工具 | `ListMcpResourcesTool`／`ReadMcpResourceTool` 讀 `srv` |
+|---|---|---|
+| `mcp__srv`、`mcp__srv__*`（user settings）、`--disallowedTools mcp__srv`、managed `mcp__srv` | 移除 | **仍可列出與讀取內容** |
+| `ReadMcpResourceTool` | 保留 | 列出可、讀取回「No such tool available…disabled for this session」 |
+
+ommd 是否比 CC 嚴格（deny 伺服器時一併擋 resource）待 pm 裁決。
+
+**PM 裁決（2027-01-01）：照 CC，不擋 resource**（與 SA-352「deny 不擋 prompt」一致；要整台封鎖用 `deniedMcpServers`，寫入 `docs/usage.md`）。

@@ -48,3 +48,16 @@ review 的意見成立。在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-3
 3. 登出（單一帳號與全部）保留這個欄位；帳號檔若會被刪除，改成留下空清單與欄位。登出後檔案不得殘留 token，既有斷言不變。
 4. 測試：先只有 `remember` 寫入、沒有 token 的身分，成功登入後說明出現一次；同一帳號登出再登入，不再出現；`auth login` 與 `/login` 各測一次。
 5. check、lint 通過後停下，通知 lead 審查。不要自行執行 `task_pr.py`。
+
+### swe-20262775 Reply（SA-366 說明旗標，2027-01-01）
+
+- commit `ff6baf16e`（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771`）。`check -p agent -p cli --tests` exit=0、`MODULE-LINT OK 1686`。Actions 測試未跑，未執行 `task_pr.py`。
+- `accounts.json` 加 `notice_shown`（`serde(default)`；為否時不寫出，既有檔案內容不變）；`Store::take_notice()` 在 `update` 內檢查並設定；`login` 不再看帳號清單是否為空。登出兩種路徑本來就只清 token、不刪檔，旗標保留。
+- **與指示第 4 點不同**：沒有 `auth login`、`/login` 各一個成功登入測試。執行檔端點固定是 OpenAI，CLI 測試不能走到換取 token。改測儲存層（`accounts/tests.rs`：只記住身分 → 登入取得一次 → 登出後檔案無 token → 再登入不再取得）；兩個入口都呼叫同一個 `chatgpt::login`。若需要端到端測試，要另加端點注入點，請裁決。
+- 升級影響：已登入、檔案沒有旗標的使用者，下次登入會再看到一次說明。
+
+### Lead 審查 `ff6baf16e`（2027-01-01）：通過，補一處後放行
+
+- 接受儲存層的替代測試，不加端點注入點：正式執行檔不應有可改登入端點的開關。
+- 補一處：`login` 中 `store.take_notice()?` 在登入已成功、讀寫旗標失敗時會讓整個登入回報失敗。改為 `store.take_notice().unwrap_or(true)`：無法確認時就顯示說明。
+- 然後背景執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，更新 PR #1097。

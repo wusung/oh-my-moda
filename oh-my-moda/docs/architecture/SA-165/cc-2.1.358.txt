@@ -1,0 +1,109 @@
+基準：managed 只有 deny                                         rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+基準：無 managed                                               rc=0 請求=3 user_allow生效=True managed_deny生效=False user_hook=True user_mcp=True
+allowManagedPermissionRulesOnly=true                       rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+allowManagedPermissionRulesOnly=false                      rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+allowManagedPermissionRulesOnly="true"                     rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedPermissionRulesOnly): "allowManagedPermissionRulesOnly" holds the string "true" where a boolean belongs; reading it as true. Write it without quotes.
+allowManagedPermissionRulesOnly="yes"                      rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedPermissionRulesOnly): "allowManagedPermissionRulesOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedPermissionRulesOnly=1                          rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedPermissionRulesOnly): "allowManagedPermissionRulesOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedPermissionRulesOnly=0                          rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedPermissionRulesOnly): "allowManagedPermissionRulesOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedPermissionRulesOnly=null                       rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+allowManagedPermissionRulesOnly=[]                         rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedPermissionRulesOnly): "allowManagedPermissionRulesOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedPermissionRulesOnly={}                         rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedPermissionRulesOnly): "allowManagedPermissionRulesOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedHooksOnly=true                                 rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+allowManagedHooksOnly=false                                rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+allowManagedHooksOnly="true"                               rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedHooksOnly): "allowManagedHooksOnly" holds the string "true" where a boolean belongs; reading it as true. Write it without quotes.
+allowManagedHooksOnly="yes"                                rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedHooksOnly): "allowManagedHooksOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedHooksOnly=1                                    rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedHooksOnly): "allowManagedHooksOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedHooksOnly=0                                    rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedHooksOnly): "allowManagedHooksOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedHooksOnly=null                                 rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+allowManagedHooksOnly=[]                                   rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedHooksOnly): "allowManagedHooksOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedHooksOnly={}                                   rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedHooksOnly): "allowManagedHooksOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedMcpServersOnly=true                            rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+allowManagedMcpServersOnly=false                           rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+allowManagedMcpServersOnly="true"                          rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedMcpServersOnly): "allowManagedMcpServersOnly" holds the string "true" where a boolean belongs; reading it as true. Write it without quotes.
+allowManagedMcpServersOnly="yes"                           rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedMcpServersOnly): "allowManagedMcpServersOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedMcpServersOnly=1                               rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedMcpServersOnly): "allowManagedMcpServersOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedMcpServersOnly=0                               rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedMcpServersOnly): "allowManagedMcpServersOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedMcpServersOnly=null                            rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+allowManagedMcpServersOnly=[]                              rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedMcpServersOnly): "allowManagedMcpServersOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+allowManagedMcpServersOnly={}                              rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (allowManagedMcpServersOnly): "allowManagedMcpServersOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+strictPluginOnlyCustomization=true                         rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=False
+strictPluginOnlyCustomization=false                        rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+strictPluginOnlyCustomization="true"                       rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=False
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" was present but invalid; treating it as true (skills, agents, hooks and MCP servers load from managed settings and plugins only) until it 
+strictPluginOnlyCustomization="yes"                        rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=False
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" was present but invalid; treating it as true (skills, agents, hooks and MCP servers load from managed settings and plugins only) until it 
+strictPluginOnlyCustomization=1                            rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=False
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" was present but invalid; treating it as true (skills, agents, hooks and MCP servers load from managed settings and plugins only) until it 
+strictPluginOnlyCustomization=0                            rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=False
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" was present but invalid; treating it as true (skills, agents, hooks and MCP servers load from managed settings and plugins only) until it 
+strictPluginOnlyCustomization=null                         rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+strictPluginOnlyCustomization=[]                           rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+strictPluginOnlyCustomization={}                           rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=False
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" was present but invalid; treating it as true (skills, agents, hooks and MCP servers load from managed settings and plugins only) until it 
+disableSkillShellExecution=true                            rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+disableSkillShellExecution=false                           rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+disableSkillShellExecution="true"                          rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableSkillShellExecution): "disableSkillShellExecution" holds the string "true" where a boolean belongs; reading it as true. Write it without quotes.
+disableSkillShellExecution="yes"                           rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableSkillShellExecution): "disableSkillShellExecution" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+disableSkillShellExecution=1                               rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableSkillShellExecution): "disableSkillShellExecution" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+disableSkillShellExecution=0                               rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableSkillShellExecution): "disableSkillShellExecution" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+disableSkillShellExecution=null                            rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+disableSkillShellExecution=[]                              rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableSkillShellExecution): "disableSkillShellExecution" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+disableSkillShellExecution={}                              rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableSkillShellExecution): "disableSkillShellExecution" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+disableAllHooks=true                                       rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+disableAllHooks=false                                      rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+disableAllHooks="true"                                     rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableAllHooks): Failed schema validation. This field was ignored.
+disableAllHooks="yes"                                      rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableAllHooks): Failed schema validation. This field was ignored.
+disableAllHooks=1                                          rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableAllHooks): Failed schema validation. This field was ignored.
+disableAllHooks=0                                          rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableAllHooks): Failed schema validation. This field was ignored.
+disableAllHooks=null                                       rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableAllHooks): Failed schema validation. This field was ignored.
+disableAllHooks=[]                                         rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableAllHooks): Failed schema validation. This field was ignored.
+disableAllHooks={}                                         rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (disableAllHooks): Failed schema validation. This field was ignored.
+strictPluginOnlyCustomization=["hooks"]                    rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+strictPluginOnlyCustomization=["mcp"]                      rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=False
+strictPluginOnlyCustomization=["nosuch"]                   rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" lists 1 entry this version does not recognize as a surface (known: skills, agents, hooks, mcp); an unrecognized entry locks nothing, so ch
+strictPluginOnlyCustomization=["hooks", 5]                 rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" lists 1 entry this version does not recognize as a surface (known: skills, agents, hooks, mcp); an unrecognized entry locks nothing, so ch
+strictPluginOnlyCustomization="hooks"                      rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=False user_mcp=False
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (strictPluginOnlyCustomization): "strictPluginOnlyCustomization" was present but invalid; treating it as true (skills, agents, hooks and MCP servers load from managed settings and plugins only) until it 
+permissions.disableBypassPermissionsMode="disable"         rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+permissions.disableBypassPermissionsMode="yes"             rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (permissions.disableBypassPermissionsMode): "disableBypassPermissionsMode" was present but invalid (expected "disable"); treating it as "disable", its restrictive value, until it is fixed.
+permissions.disableBypassPermissionsMode=true              rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (permissions.disableBypassPermissionsMode): "disableBypassPermissionsMode" was present but invalid (expected "disable"); treating it as "disable", its restrictive value, until it is fixed.
+permissions.disableBypassPermissionsMode="x"               rc=0 請求=3 user_allow生效=True managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (permissions.disableBypassPermissionsMode): "disableBypassPermissionsMode" was present but invalid (expected "disable"); treating it as "disable", its restrictive value, until it is fixed.
+permissions.deny=字串                                        rc=0 請求=3 user_allow生效=False managed_deny生效=True user_hook=True user_mcp=True
+      stderr: Managed settings contain invalid entries (remaining valid policies are still enforced): /etc/claude-code/managed-settings.json (permissions.deny): "deny" was present but invalid (expected array) and was ignored; it cannot take effect until it is fixed.

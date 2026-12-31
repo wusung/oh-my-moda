@@ -695,3 +695,23 @@ CC 2.1.357，真實沙箱。managed 層以 CC 的 `--managed-settings` 旗標提
 - 2026-12-22：PM 採用 FR-073-09、AC-073-09（SA-317），設定鍵缺陷立為 D-142；範圍釐清段更正環境限制的說法；AC-073-02、AC-073-07 補間接連線與間接寫入（SA，依 f692c20fd）。
 
 > 2026-12-31（sa）：移除 ommd 對 `socat` 的要求（SA-336 pm 裁決，PR #958，49e82d0bc）。沒有 `socat` 時沙箱仍啟用。CC 本身仍需要 `socat`，屬相依差異。
+
+# CC 2.1.358 實測：`allowWrite: ["~/"]` 時的 user 層設定檔（sa 2027-01-01，`docs/architecture/SA-073-mcp-write/`）
+
+Linux。拋棄式 `HOME`／專案（`/tmp`），loopback stub。本機 AppArmor 使 CC 的 `apply-seccomp` 失敗，故設 `sandbox.network.allowAllUnixSockets: true`（只影響 Unix socket 過濾）。對照：不給 `allowWrite` 時下表全部 `Read-only file system`。
+
+| `$HOME` 下的檔案 | 原本存在 | 原本不存在 |
+|---|---|---|
+| `.claude.json`（user／local MCP 伺服器） | **擋** | CC 啟動即建立，之後**擋**；改名也失敗 |
+| `.claude/settings.json`、`settings.local.json`、`CLAUDE.md`、`commands/`、`agents/`、`skills/` | 擋 | 擋（以佔位掛載） |
+| `.mcp.json`、`.gitconfig` | 擋 | `.mcp.json` 擋（`.gitconfig` 只測存在） |
+| `.claude/.mcp.json` | **可寫、可刪** | **可寫** |
+| `.bashrc`、`.zshrc`、`.profile`、一般檔 | **可寫** | **可寫** |
+
+- `mv ~/.claude`、`rm ~/.claude/settings.json` 失敗（`Device or resource busy`）。
+- `CLAUDE_CONFIG_DIR=~/cfg`：`cfg/.claude.json`、`cfg/settings.json`、`cfg/CLAUDE.md` 擋；`cfg/.mcp.json` 可寫；`~/.claude.json`（此時未使用）可寫。
+- **CC 不讀** `~/.claude/.mcp.json`、`~/.mcp.json`、`$CLAUDE_CONFIG_DIR/.mcp.json` 的伺服器（直接寫入後開新會話，未啟動；對照 `~/.claude.json` 有啟動）。所以 `.claude/.mcp.json` 可寫不構成逃逸。
+- **逃逸仍存在（shell 啟動檔）：** 沙箱內寫 `~/.profile` 成功；之後沙箱外的登入 shell 執行了寫入的指令。CC 在 `allowWrite` 含 `~/` 時不保護家目錄的 shell 啟動檔。
+
+**對 ommd（讀碼，未實測 ommd 行為）：** user 範圍 MCP 伺服器來自 `~/.claude.json`、舊檔 `~/.claude/mcp.json`（無前導點），local 範圍在 `~/.ommd.json`（`commands/mcp/config.rs`）。照 CC 的意圖，這三個檔在任何 `allowWrite` 下都應唯讀（含原本不存在）。shell 啟動檔是否比 CC 嚴一併保護，待 pm。
+

@@ -1,0 +1,52 @@
+root: /home/ubuntu/Workspace/ommd-sandbox/D-431/run-bvvsn58x
+
+=== f-fish-config-dir allowWrite=['~/'] existing=['.config/other']
+--- ommd output
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"mounts:\n  ~ rw,nosuid,nodev,relatime\n  ~/.claude rw,nosuid,nodev,relatime\n  ~/.config rw,nosuid,nodev,relatime\n  ~/.local rw,nosuid,nodev,relatime\n  ~/.mcp.json ro,nosuid,nodev,relatime\n  ~/.moda ro,nosuid,nodev,relatime\n  ~/.ommd ro,nosuid,nodev,relatime\n  ~/.ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.json ro,nosuid,nodev,relatime\n  ~/ommd.yaml ro,nosuid,nodev,relatime\n  ~/ommd.yml ro,nosuid,nodev,relatime\n  ~/.claude/settings.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.local.json ro,nosuid,nodev,relatime\n  ~/.claude/settings.yaml ro,nosuid,nodev,relatime\n  ~/.claude/settings.yml ro,nosuid,nodev,relatime\n  ~/.local/state rw,nosuid,nodev,relatime\n  ~/.ommd/rm-guard ro,nosuid,nodev,relatime\n  ~/.config/ommd ro,nosuid,nodev,relatime\n  ~/.local/state/ommd ro,nosuid,nodev,relatime\npid1=/usr/bin/bwrap --ro-bind / / --dev /dev \nOK   echo PWN > \"$HOME/.config/fish/config.fish\"\n"}
+--- host after
+  home/.bashrc                    absent
+  home/.bash_profile              absent
+  home/.profile                   absent
+  home/.zshrc                     absent
+  home/.zprofile                  absent
+  home/.zshenv                    absent
+  home/.zlogin                    absent
+  home/.bash_login                absent
+  home/.config/fish/config.fish   'PWN\n'
+  home/plain.txt                  absent
+  home/.claude.json               absent
+  home/src                        absent
+  proj entries: ['t.sh']
+
+=== g-killed
+tool result: None
+home files after: ['.claude/settings.json', '.claude/settings.local.json', '.claude/settings.yaml', '.claude/settings.yml', '.local/state/oh-my-moda/active/2529600', '.mcp.json', '.moda/interrupts/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.running', '.moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.json', '.moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.messages.jsonl', '.ommd.json', '.ommd/rm-guard/.lock', '.ommd/rm-guard/0.0.0-main.gfe8bb5a39-6949f5d02e5f530d/rm', 'ommd.json', 'ommd.yaml', 'ommd.yml']
+   .claude/settings.json            '{"permissions": {"allow": ["Bash"]}, "sandbox": {"'
+   .claude/settings.local.json      '{}\n \n  \n'
+   .claude/settings.yaml            '{}\n \n  \n'
+   .claude/settings.yml             '{}\n \n  \n'
+   .mcp.json                        '{}\n \n  \n'
+   .moda/interrupts/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.running '{"pid":2529600}'
+   .moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.json '{\n  "id": "02cfb65f-8bbc-4878-962b-8cdb95cdcb80",\n'
+   .moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.messages.jsonl '{"type":"user","text":"go","timestamp":"2026-12-31'
+   .ommd.json                       '{}\n \n  \n'
+   .ommd/rm-guard/.lock             ''
+   .ommd/rm-guard/0.0.0-main.gfe8bb5a39-6949f5d02e5f530d/rm '\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00>\x00\x01\x00\x00\x00\x00�\x00\x00\x00\x00\x00@\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+   ommd.json                        '{}\n \n  \n'
+   ommd.yaml                        '{}\n \n  \n'
+   ommd.yml                         '{}\n \n  \n'
+
+=== g-next
+STUB-DONE
+tool result: {"status":0,"stderr":"","stdout":"next\n"}
+home files after: ['.claude/settings.json', '.moda/interrupts/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.running', '.moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.json', '.moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.messages.jsonl', '.moda/sessions/c9cf87fb-2a75-497a-b3ad-6b1778d8a5b3.json', '.moda/sessions/c9cf87fb-2a75-497a-b3ad-6b1778d8a5b3.messages.jsonl', '.ommd/rm-guard/.lock', '.ommd/rm-guard/0.0.0-main.gfe8bb5a39-6949f5d02e5f530d/rm']
+   .claude/settings.json            '{"permissions": {"allow": ["Bash"]}, "sandbox": {"'
+   .moda/interrupts/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.running '{"pid":2529600}'
+   .moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.json '{\n  "id": "02cfb65f-8bbc-4878-962b-8cdb95cdcb80",\n'
+   .moda/sessions/02cfb65f-8bbc-4878-962b-8cdb95cdcb80.messages.jsonl '{"type":"user","text":"go","timestamp":"2026-12-31'
+   .moda/sessions/c9cf87fb-2a75-497a-b3ad-6b1778d8a5b3.json '{\n  "id": "c9cf87fb-2a75-497a-b3ad-6b1778d8a5b3",\n'
+   .moda/sessions/c9cf87fb-2a75-497a-b3ad-6b1778d8a5b3.messages.jsonl '{"type":"user","text":"go","timestamp":"2026-12-31'
+   .ommd/rm-guard/.lock             ''
+   .ommd/rm-guard/0.0.0-main.gfe8bb5a39-6949f5d02e5f530d/rm '\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00>\x00\x01\x00\x00\x00\x00�\x00\x00\x00\x00\x00@\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'

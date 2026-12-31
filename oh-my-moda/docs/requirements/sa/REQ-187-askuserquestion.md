@@ -25,9 +25,9 @@ ommd 現況：`permission_rules.rs` 的 `KNOWN_TOOLS` 已保留 `askuserquestion
 - FR-187-01（工具定義）：新增內建 `AskUserQuestion` 工具（`crates/oh-my-moda-agent/src/tool/askuserquestion.rs`）。輸入 schema（對齊 CC 可觀察行為；確切欄位名見 OQ-1）：`questions`（1..N 題），每題：`question`（題幹）、`header`（短標籤，建議 ≤12 字元）、`options`（2–4 個；各 `label`＋`description`）、`multiSelect`（bool，預設 false）。單次呼叫可含多題，全部回答後一次回傳。
 - FR-187-02（TUI 呈現）：問題卡顯示：header 標籤、題幹、選項清單（編號＋label＋description）、multiSelect 模式的已選標記、`Other`（自填）列、optional notes 欄位。鍵盤操作：↑/↓ 移動、數字鍵直選、Space 切換（multiSelect）、Enter 確認；任意鍵重設逾時倒數（見 FR-187-05）。
 - FR-187-03（結果格式）：`tool_result` 為純文字，不是 JSON，格式照 CC 2.1.357 實測（`docs/architecture/SA-187/cc-2.1.357-screens.txt`）：`Your questions have been answered: "<題目>"="<答案>", …. You can now continue with these answers in mind.`；有自填文字時為 `The user answered: …. Read the answers carefully — …`；沒有任何答案時為 `The user did not answer the questions.`。多選依選項順序以 `, ` 連接，自填在最後；沒作答的題目不列出。
-- FR-187-04（Other／notes）：每題固定提供 `Other` 入口；選擇後進入自由輸入；notes 欄位可附加說明並隨結果回傳。
-- FR-187-05（逾時自動繼續）：未設定 `askUserQuestionTimeout` → 永久等待。設定且為 `60s`／`5m`／`10m` → 自題目出現起計時；最後 20 秒顯示倒數；任意鍵重設；終端聚焦時倒數暫停（偵測不支援則僅顯示倒數不暫停並 log）；逾時 → 以已勾選選項自動提交，結果附 `timed_out: true` 與「使用者可能不在鍵盤前」語意註記，模型可自行判斷繼續、稍後再問。
-- FR-187-06（scope）：`askUserQuestionTimeout` 僅接受 user 層（ommd 對應的 user settings 檔）與 managed 層；project／local 層出現此鍵 → 忽略並 log 一筆；值不在白名單 → 忽略並 log（見 OQ-6）。
+- FR-187-04（Other／notes）：每題固定提供 `Other` 入口；選擇後進入自由輸入。notes 只在有選項 preview 時出現（CC 2.1.358 實測）；本 REQ 不做 preview，故不提供 notes（PM 2027-01-01）。
+- FR-187-05（逾時自動繼續）：未設定 `askUserQuestionTimeout` → 永久等待。設定且為 `60s`／`5m`／`10m` → 自題目出現起計時；最後 20 秒顯示倒數；任意鍵重設；終端聚焦時倒數暫停（依終端送出的焦點事件；收不到事件就照常倒數，不需偵測支援與否、不另寫 log，PM 2027-01-01）；逾時 → 以已勾選選項自動提交，結果為純文字、`is_error: false`，無 `timed_out` 欄位：`No response after <時間> — the user may be away from keyboard. Proceed using your best judgment …`；有已選項時另起段 `Before going idle the user had selected: "<題>"="<選項>".`（照 CC 2.1.358，全文見末節）。
+- FR-187-06（scope）：`askUserQuestionTimeout` 僅接受 user 層（ommd 對應的 user settings 檔）、`--settings` 與 managed 層（優先序 managed＞`--settings`＞user；值 `60s`／`5m`／`10m`／`never`）；project／local 層出現此鍵 → 忽略並 log 一筆；值不在白名單 → 忽略並 log（見 OQ-6）。
 - FR-187-07（例外情境）：background session／screen reader mode／Remote Control（ommd 未支援者）→ 逾時不生效、問題永久等待；ommd v1 無此模式時以 TUI 單一路徑實作 FR-187-05。
 - FR-187-08（非互動模式）：`-p` 沒有權限詢問承接者（permission host，如 `--permission-prompt-tool`）時不提供此工具；模型硬呼叫時回 `No such tool available`。有承接者時 CC 會提供（https://code.claude.com/docs/en/hooks ，2026-12-31 讀取），ommd 尚未支援。`--interactive` 但 stdin 或 stdout 不是終端時，工具回錯誤 `AskUserQuestion requires an interactive terminal`。
 - FR-187-09（權限）：`AskUserQuestion` 免權限提示（read 類語意）；`KNOWN_TOOLS` 既有 `askuserquestion` 保留；`deny` 規則可整體停用（REQ-116／REQ-153 語意一致）。
@@ -55,7 +55,7 @@ ommd 現況：`permission_rules.rs` 的 `KNOWN_TOOLS` 已保留 `askuserquestion
 
 - AC-187-01：模型呼叫 `AskUserQuestion`（2 題，其一 multiSelect 3 選項）→ TUI 顯示問題卡；以鍵盤完成作答 → 模型收到 FR-187-03 的純文字，含兩題題目與所選 label，多選題的多個 label 以 `, ` 連接。
 - AC-187-02：未設定 `askUserQuestionTimeout` → 等待 ≥120 秒問題仍存在且未自動作答。
-- AC-187-03：user 層設 `"askUserQuestionTimeout": "60s"` → 20 秒倒數於最後 20 秒顯示；按任意鍵重設倒數；60 秒無輸入 → 以「已勾選項」自動提交，tool_result 含 `timed_out: true` 與對應語意註記；回合繼續（模型收到結果）。
+- AC-187-03：user 層設 `"askUserQuestionTimeout": "60s"` → 20 秒倒數於最後 20 秒顯示；按任意鍵重設倒數；60 秒無輸入 → 以「已勾選項」自動提交，tool_result 為 FR-187-05 的純文字（有已選時含 `had selected` 段）；回合繼續（模型收到結果）。`--settings` 設定同樣生效。
 - AC-187-04：project 層設 `askUserQuestionTimeout` → 設定被忽略並寫入 debug log；行為同未設定（永久等待）。
 - AC-187-05：無效值（`"askUserQuestionTimeout": "7x"`）→ 忽略＋log；行為同未設定。
 - AC-187-06：`-p`（無 `--permission-prompt-tool`）→ 請求的 `tools` 不含 `AskUserQuestion`（對照：互動模式含有）；模型硬呼叫 → `No such tool available`，30 秒內結束、無 panic。
@@ -90,3 +90,36 @@ ommd 現況：`permission_rules.rs` 的 `KNOWN_TOOLS` 已保留 `askuserquestion
 
 - 2026-12-05：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（AskUserQuestion 節：AskUserQuestion 工具存在、`Permission required: No`、選項回答／Other 列／notes、`askUserQuestionTimeout` 60s/5m/10m、20 秒倒數任意鍵重設、終端聚焦暫停、background session／screen reader／Remote Control 不逾時）與 /docs/en/settings-reference（`askUserQuestionTimeout` scope＝User or managed；anchor #askuserquestiontimeout；2026-12-05 讀取）。ommd 現況：`KNOWN_TOOLS` 已含 `askuserquestion`，無工具實作、無 TUI 問題卡、無逾時機制。
 - 2026-12-31：回填 lead 裁決（handoff/REQ-backfill-20261231-sa.md B 段）：純文字結果、`-p` 與子代理不提供、空白 `header`／`description` 接受、`multiSelect` 型別錯誤。修訂 FR-187-03、08、10，新增 FR-187-13、AC-187-12，改寫 AC-187-01、06、08、09，結清 OQ-1、OQ-4。
+
+# CC 2.1.358 實測：逾時與 notes（sa 2027-01-01，`docs/architecture/SA-187/`）
+
+互動 TUI、60s 設定、兩題單選／一題多選。
+
+**結果文字**（`is_error: false`，純文字，**沒有** `timed_out` 欄位）
+- 完全沒作答：`No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.`
+- 有已答題或已勾未確認：同上，另起段 `Before going idle the user had selected: "Q1 pick?"="Alpha".`
+
+**畫面**
+- 倒數 `auto-continue in 13s · any key to stay` 接在按鍵提示下，只在最後 20 秒顯示。
+- 結束後：`● Claude asked:`（有答案時列 `· <題> → <答>`，否則 `· <題> (選項 / 選項)`）＋`● No response after 1m · continued without an answer`（或 `… with the answers selected so far`）。
+- 任意鍵重設（40 秒按 Down → 約 100 秒才結束）。
+- 終端送 focus-in（`ESC [ I`）後不倒數、不逾時；focus-out 照常逾時。
+
+**設定來源**（值 `60s`）
+| 來源 | 生效 |
+|---|---|
+| user settings、`--settings` | 是 |
+| project、local | 否（忽略） |
+| user `60s` ＋ project `never` | 60s |
+| 無效值 `"7s"`、數字 `60` | 視同未設定，畫面無警告 |
+
+managed、`5m`／`10m`／`never` 實際計時未測。
+
+**notes**
+- 沒有 preview 時**沒有 notes 入口**：按 `n` 只是在自填列（`Type something else`）打字；按鍵提示沒有 notes。
+
+**與本 REQ 不符**
+- FR-187-05、AC-187-03 的 `timed_out: true`：CC 沒有此欄位，應改為上列文字（也與 FR-187-03 純文字一致）。
+- FR-187-06：`--settings` 也生效，條文只列 user／managed。
+- FR-187-02／04 的 notes：無 preview 時不提供。
+

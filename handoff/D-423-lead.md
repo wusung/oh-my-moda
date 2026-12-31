@@ -1,0 +1,37 @@
+**Task ID:** D-423（High，資料遺失）、D-424（Low）
+
+# 貼上超過 64 KiB 被無聲截斷；快取遺失時通知印兩行
+
+**執行者：swe-20262796**，排在 D-413 之後、D-420 之前。worktree（以下簡稱 `<wt>`）：`/home/ubuntu/Workspace/oh-my-moda-wt/D-423-swe-20262796`。
+
+- 規格：`/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「SA-201 驗收缺陷」一節（根因、改法、測試）。
+- 實測紀錄：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-201.md`。
+
+一張 PR、兩個 commit：先 D-423，再 D-424。
+
+## 裁決
+
+1. 64 KiB 上限只套使用者鍵入的原始行，展開後的全文不經上限。
+2. 鍵入行真的超過上限時，截斷的警告必須看得到：改用 `terminal_output::print`，並有互動測試驗證警告出現在畫面上。
+3. 回合進行中的貼上走 `input_queue.rs`，總量上限也是 64 KiB，同樣不得無聲丟資料。超過時交回輸入列並提示；若現況會遺失，一併修。
+4. `queued.rs` 另一個呼叫 `resolve` 的地方也要有測試。
+5. D-425（貼上內容加標記）不在本單。
+
+## 必過測試
+
+規格列出的全部，修正前要失敗的先取得失敗結果。1 MiB 案例要比對模型收到的全文長度與結尾，不只檢查開頭。
+
+## 步驟與限制
+
+- 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
+- commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。訊息以 `D-423:`、`D-424:` 開頭，只加明確檔案。
+- 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli <篩選字>`，項數要大於 0。
+- 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/D-423.md`。不改 `docs/changelog.md`。
+- 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
+- hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
+
+## Reply
+
+### Lead 審查 `3e6390614`、`ed019b321`（2027-01-01）：通過
+
+放行腳本：`bash /tmp/lead-pr3/restart.sh d423`（以 Bash 背景執行）。修正前的失敗結果請補記在 Reply。
