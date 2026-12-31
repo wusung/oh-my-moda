@@ -107,6 +107,7 @@ def cleanup(ctx, tmp, sha):
 
 def api(ctx, path):
     """gh api -i → (JSON 或 None, 限流重置 epoch 或 None)。Actions 的額度不出現在 `gh api rate_limit`，只能讀回應標頭。"""
+    # path 內的 {owner}／{repo} 由 gh api 依 cwd 的 repo 代換（`gh api --help` 的 Placeholder values），不是漏掉的 f-string 變數。
     _, o, e = L.run(["gh", "api", "-i", path], timeout=60, cwd=str(ctx.root))
     head, _, body = o.replace("\r\n", "\n").partition("\n\n")
     status = (head.split() + ["", ""])[1]
