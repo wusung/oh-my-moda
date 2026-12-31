@@ -117,3 +117,47 @@ fn permission_failure_is_reported() {
     let f = fixture();
     prepare_new_binary(&f.exe, &f.dir.path().join("missing")).unwrap_err();
 }
+
+/// D-143：更新開始時清除 PID 已不存在的舊暫存檔，不動本身 PID 與非本格式的檔案。
+#[test]
+fn clear_stale_temps_removes_dead_pid() {
+    let f = fixture();
+    let dead = f.dir.path().join(".ommd-update-999999.new.tmp");
+    fs::write(&dead, b"stale").unwrap();
+    clear_stale_temps(f.dir.path()).unwrap();
+    assert!(!dead.exists(), "PID 不存在的舊暫存檔應被清除");
+    assert_eq!(names(f.dir.path()), ["new.bin", "ommd"], "不得動到其他檔案");
+}
+
+/// 自己的 PID 應保留，不誤刪正在進行的本次更新。
+#[test]
+fn clear_stale_temps_keeps_own_pid() {
+    let f = fixture();
+    let own = f.dir.path().join(format!(".ommd-update-{}.new.tmp", std::process::id()));
+    fs::write(&own, b"mine").unwrap();
+    clear_stale_temps(f.dir.path()).unwrap();
+    assert!(own.exists(), "本身 PID 的暫存檔不應被清除");
+}
+
+/// 非 `.new.tmp` 結尾的同類前綴檔不應動到。
+#[test]
+fn clear_stale_temps_keeps_prev_and_other_files() {
+    let f = fixture();
+    let prev = f.dir.path().join(".ommd-update-999999.prev.tmp");
+    let other = f.dir.path().join("random.txt");
+    fs::write(&prev, b"x").unwrap();
+    fs::write(&other, b"y").unwrap();
+    clear_stale_temps(f.dir.path()).unwrap();
+    assert!(prev.exists(), ".prev 暫存檔不屬於新檔格式，不動");
+    assert!(other.exists(), "非暫存檔不動");
+}
+
+/// 檔名解析失敗（非數字 PID）的檔案不動。
+#[test]
+fn clear_stale_temps_ignores_malformed_name() {
+    let f = fixture();
+    let bad = f.dir.path().join(".ommd-update-abc.new.tmp");
+    fs::write(&bad, b"x").unwrap();
+    clear_stale_temps(f.dir.path()).unwrap();
+    assert!(bad.exists(), "無法解析 PID 的檔名不動");
+}

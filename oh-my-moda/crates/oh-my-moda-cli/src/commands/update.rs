@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 mod replace;
 pub(crate) mod version;
 
-use replace::{TempFile, atomic_replace_with_backup, prepare_new_binary};
+use replace::{TempFile, atomic_replace_with_backup, clear_stale_temps, clear_current_temp, install_sigint_handler, prepare_new_binary, set_current_temp};
 use version::version_lt;
 
 /// 舊版執行檔備份副檔名。
@@ -113,6 +113,8 @@ impl From<reqwest::Error> for UpdateError {
 
 /// `ommd update` / `ommd upgrade` 進入點（別名）。
 pub(crate) async fn run() {
+    install_sigint_handler();
+
     if let InstallMethod::PackageManager { hint } = detect_install_method() {
         println!("{hint}");
         return;
@@ -226,15 +228,22 @@ async fn fetch_latest(endpoint: &str, timeouts: &Timeouts) -> Result<LatestRelea
 
 /// 執行更新：下載、SHA-256 驗證、設定權限、原子替換並保留 `.prev` 備份。
 async fn apply_update(exe: &Path, latest: &LatestRelease, timeouts: &Timeouts) -> Result<(), UpdateError> {
+    let dir = exe.parent().unwrap_or(Path::new("."));
+    // 更新開始時清除同目錄中 PID 已不存在的舊暫存檔；不動正在執行的另一個更新。
+    clear_stale_temps(dir)?;
+
     let mut prev = exe.as_os_str().to_owned();
     prev.push(PREV_BACKUP_SUFFIX);
 
     // 暫存檔與執行檔同目錄（同一檔案系統，rename 才具原子性）；失敗時由 TempFile 刪除。
     let temp = TempFile::beside(exe, "new");
+    set_current_temp(temp.path());
     download_to_file(&latest.url, temp.path(), timeouts).await?;
     verify_sha256(temp.path(), &latest.sha256)?;
     prepare_new_binary(exe, temp.path())?;
     atomic_replace_with_backup(exe, temp.path(), Path::new(&prev))?;
+    // 暫存檔已被 rename 消耗，解除註冊。
+    clear_current_temp();
     Ok(())
 }
 

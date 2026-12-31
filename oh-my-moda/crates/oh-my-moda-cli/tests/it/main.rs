@@ -90,6 +90,7 @@ mod d137_mcp_project_approval;
 mod d138_print_code_review;
 mod d140_accept_edits_exec;
 mod d141_sandbox_settings;
+mod d143_update_cleanup;
 mod d144_readonly_bash;
 mod d144_tool_wildcards;
 mod d145_env_background;
