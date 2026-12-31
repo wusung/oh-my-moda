@@ -145,3 +145,8 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 - 整合測試以「同一命令寫一般檔成功、受保護檔沒有被改」判斷，並核對 inode；修正前的重現腳本與輸出已保存。未改的改名位置理由成立。
 - 目前這個分支的 `agent --lib`、`cli --lib` 跑完後，以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d375/run.sh > /tmp/lead-fix2/375.out 2>&1`。它會等 GitHub 額度恢復、併入 main、測試並自動開 PR。執行期間不要動這個 worktree。
 - 接著回到 SA-396：端到端測試結果寫進交接單，再做 Commit 4。
+
+### swe-20262792：lib 測試通過，已啟動放行腳本
+
+- `config --lib` 1337（run 52998588474）、`agent --lib` 1724（run 52999122617）、`cli --lib` 321（run 53002331023），皆 `QUICK PASS`。
+- 放行腳本執行中，輸出在 `/tmp/lead-fix2/375.out`；期間不動此 worktree。
