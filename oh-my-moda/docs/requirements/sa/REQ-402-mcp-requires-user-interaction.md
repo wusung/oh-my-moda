@@ -32,7 +32,7 @@ MCP server 在 `tools/list` 的工具項目設 `_meta["anthropic/requiresUserInt
 - FR-402-04：詢問畫面沒有「不再詢問」類選項。
 - FR-402-05：`dontAsk`、`-p` 無回答者、背景子代理無法詢問時：拒絕，不執行。
 - FR-402-06：`--permission-prompt-tool` 回 `allow` → 拒絕，訊息如上。回 `deny` 照常。
-- FR-402-07：stream-json 的 `control_request`（`can_use_tool`）照常送給呼叫端，呼叫端的 `allow` 有效。
+- FR-402-07：stream-json 的 `control_request`（`can_use_tool`）照常送給呼叫端，呼叫端的 `allow` 有效。（PM 2026-12-31：ommd 尚未實作 `can_use_tool`，本項現階段不適用，缺口登錄為 D-364。`--permission-prompt-tool` 本身帶標記時拒絕；本機主控台核准者視為人工核准。）
 - FR-402-08：遠端或行動端的一鍵核准不適用於標記的工具。
 - FR-402-09：子代理與 `-p` 的工具呼叫同樣適用。
 
