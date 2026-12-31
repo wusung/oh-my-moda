@@ -4,6 +4,7 @@
 //! `resolve_max_tokens`、不呼叫 `model_limits::limits_for`。金鑰由
 //! `key_resolver` 在每次 `generate_with_events` 開頭解析一次。
 
+use crate::model_gate::ModelGate;
 use crate::anthropic::KeyResolver;
 use crate::anthropic::json_body::is_json_response;
 use crate::anthropic::sse::SseAccumulator;
@@ -29,6 +30,7 @@ use std::sync::Arc;
 pub struct ChatCompletionsModel {
     client: Client,
     config: super::config::ChatConfig,
+    gate: ModelGate,
     key_resolver: Option<KeyResolver>,
     timeouts: ClientTimeouts,
     retry: Retrier,
@@ -51,11 +53,18 @@ impl ChatCompletionsModel {
         Self {
             client: timeouts.build_client(),
             config,
+            gate: ModelGate::default(),
             key_resolver,
             timeouts,
             retry: Retrier::from_env(),
             context_window: Arc::new(tokio::sync::OnceCell::new()),
         }
+    }
+
+    /// 送出前的封鎖判斷（D-411）。
+    pub fn with_model_gate(mut self, gate: ModelGate) -> Self {
+        self.gate = gate;
+        self
     }
 
     /// 指定重試策略（測試以 0 延遲注入）。
@@ -133,6 +142,8 @@ impl Model for ChatCompletionsModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
+        let full = format!("{}/{}", self.config.provider_id, self.config.model);
+        self.gate.check(&full, &self.config.model)?;
         // 金鑰只在開頭解析一次：無解析器或 Ok(None) → 不帶 Authorization；
         // Err → 直接回錯，不送請求。
         let api_key = self

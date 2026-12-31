@@ -1,5 +1,6 @@
 use crate::client_timeouts::ClientTimeouts;
 use crate::max_tokens::{fixed_default_max_tokens, resolve_max_tokens};
+use crate::model_gate::ModelGate;
 use crate::model_overrides::ModelOverrides;
 use crate::retry::{Retrier, RetryPolicy, RetryTimer};
 use crate::traits::{Generation, GenerationChunk, Model};
@@ -220,6 +221,7 @@ pub struct AnthropicModel {
     key_resolver: Option<KeyResolver>,
     model: String,
     overrides: ModelOverrides,
+    gate: ModelGate,
     timeouts: ClientTimeouts,
     retry: Retrier,
     /// `Some(n)`：固定預設（只認 `OMMD_MAX_TOKENS`，否則 n）；`None`：主迴圈解析（D-060）。
@@ -263,6 +265,7 @@ impl AnthropicModel {
             key_resolver: None,
             model,
             overrides: ModelOverrides::default(),
+            gate: ModelGate::default(),
             timeouts,
             retry: Retrier::from_env(),
             fixed_max_tokens: None,
@@ -290,6 +293,12 @@ impl AnthropicModel {
     /// 模型名稱與送出 ID 的對應（REQ-177）；[`Model::model_name`] 仍回傳原名稱。
     pub fn with_model_overrides(mut self, overrides: ModelOverrides) -> Self {
         self.overrides = overrides;
+        self
+    }
+
+    /// 送出前的封鎖判斷（D-411）。
+    pub fn with_model_gate(mut self, gate: ModelGate) -> Self {
+        self.gate = gate;
         self
     }
 
@@ -426,6 +435,7 @@ impl Model for AnthropicModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
+        self.gate.check(&self.model, self.overrides.wire(&self.model))?;
         let api_key = self.get_api_key()?;
 
         let wire_model = self.overrides.wire_for_request(&self.model);

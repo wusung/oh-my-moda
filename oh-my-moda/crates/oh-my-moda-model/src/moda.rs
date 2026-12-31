@@ -2,6 +2,7 @@ use crate::anthropic::KeyResolver;
 use crate::client_timeouts::ClientTimeouts;
 use crate::error::{HttpStatusError, endpoint_host};
 use crate::max_tokens::resolve_max_tokens;
+use crate::model_gate::ModelGate;
 use crate::model_overrides::ModelOverrides;
 use crate::retry::{Attempt, AttemptError, Retrier, RetryPolicy, RetryTimer};
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
@@ -64,6 +65,7 @@ pub struct ModaModel {
     /// D-064：未設定時為 `None`（不再寫死 `"moda"`）；送請求前回錯。
     model: Option<String>,
     overrides: ModelOverrides,
+    gate: ModelGate,
     timeouts: ClientTimeouts,
     retry: Retrier,
 }
@@ -90,6 +92,7 @@ impl ModaModel {
             key_resolver: None,
             model: None,
             overrides: ModelOverrides::default(),
+            gate: ModelGate::default(),
             timeouts,
             retry: Retrier::from_env(),
         }
@@ -116,6 +119,12 @@ impl ModaModel {
     /// 模型名稱與送出 ID 的對應（REQ-177），同 `AnthropicModel::with_model_overrides`。
     pub fn with_model_overrides(mut self, overrides: ModelOverrides) -> Self {
         self.overrides = overrides;
+        self
+    }
+
+    /// 送出前的封鎖判斷（D-411）。
+    pub fn with_model_gate(mut self, gate: ModelGate) -> Self {
+        self.gate = gate;
         self
     }
 
@@ -181,6 +190,7 @@ impl Model for ModaModel {
         let model = self.model.as_deref().ok_or_else(|| {
             anyhow::anyhow!("no model configured: set OMMD_MODEL, settings \"model\": \"<模型名稱>\", or --model")
         })?;
+        self.gate.check(model, self.overrides.wire(model))?;
         let model = self.overrides.wire_for_request(model);
 
         let messages = messages::prompt_messages(prompt);

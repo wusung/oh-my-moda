@@ -7,6 +7,7 @@ pub mod custom_headers;
 pub mod error;
 pub mod max_tokens;
 pub mod moda;
+pub mod model_gate;
 pub mod model_limits;
 pub mod model_overrides;
 pub mod retry;
