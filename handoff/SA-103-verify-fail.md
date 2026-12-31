@@ -1,4 +1,5 @@
 **Task ID:** SA-103
+**暫停：** lead 撤回（2026-12-31）：f6b02cfa8 重跑未重現產品缺陷，見 docs/qa/REGRESS-summary-20261231.md；不開修正 swe。
 **來源：** 任務分支 `SA-103-swe-20261819` 的 PR #383 CI FAIL（run 50460434175）（head 972df9745d89e090671b687016812377c7ddeee5），PR https://github.com/wusung/oh-my-moda/pull/383
 **失敗項目**：CI FAIL（run 50460434175）（合入 main 前擋下，PR 未合併）
 
