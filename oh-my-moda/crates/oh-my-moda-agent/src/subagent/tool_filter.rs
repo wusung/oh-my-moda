@@ -85,7 +85,7 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
     let is_mcp_configured = |name: &str| {
         mcp.is_some_and(|m| m.is_configured_tool_name(name) || m.is_configured_server_prefix(name))
     };
-    let filter = ToolFilter::new(Some(&agent_type.tools), agent_type.disallowed_tools.as_deref());
+    let filter = ToolFilter::new(Some(&agent_type.tools), agent_type.disallowed_tools.as_deref()).keeping(&agent.tool_filter);
     for name in unknown_names(&listed, &registered, is_mcp_configured) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
