@@ -118,7 +118,6 @@
   - `--permission-prompts none` 與 `permissions.denyInsteadOfPrompting`：hook 照常執行並可核准；沒有 hook 核准才拒絕。實測 CC 2.1.357：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/ppnone_allow.txt`、`ppnone_nohook.txt`、`denyinstead.txt`。
   - `auto` 模式：有詢問時（例：命中 ask 規則）照常觸發，`allow` 可核准，併用 `--permission-prompts none` 時相同；沒有詢問就不觸發。實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-rulings/out/auto_ask.txt`、`auto_ask_nohook.txt`、`auto_ask_ppnone.txt`、`auto_noask.txt`。分類器擋下的呼叫未實測。
   - 一律詢問類的損失不可由 hook 核准（不變）。
-  - 多個 `allow` 帶 `updatedInput` 時，採用設定順序中最後一個 `updatedInput`（lead 裁決；與 FR-309-03 一致，ommd 自訂）。
   - 不觸發：已被 deny 規則、REQ-248、工作目錄圍欄或沙箱拒絕；`dontAsk`；`-p` 中由 PreToolUse 的 `ask` 造成的詢問。
   - 與詢問畫面、`--permission-prompt-tool` 同時進行，先決定者生效。使用者已回答時，之後的 hook 結果無效。
   - 多個 hook 時等全部完成，`deny` 優先於 `allow`（**ommd 自訂**，見 OQ-2）；某個 hook 已回 `deny` 時可立即拒絕。
@@ -265,4 +264,5 @@
 - 2026-12-23：PM 採用；裁決 OQ-1、OQ-2，補 FR-309-02 的 matcher 說明、FR-309-12 與 AC-309-07 的預期結果。
 - 2026-12-30：依 SA-346 第 2 批 UserPromptSubmit 的 pm 裁決（handoff/SA-346-userpromptsubmit-pm.md Reply）：D1 `continue: false` 擋下時不保留原文，與 `block` 相同；D4 `/goal <條件>` 被擋下時目標不生效；D5 工作中排隊的 `/技能`、`/goal` 取出時才觸發，修訂 FR-309-09；D3 AC-309-04 的「非法 JSON」改為「欄位型別錯誤」，並補一例語法錯誤 → 1 個請求。
 - 2026-12-31：依 lead 審查補三處：AC-309-05 改「工作中排入兩則一般訊息在排入時觸發，/技能與 /goal 在取出時才觸發」；FR-309-09 只說 /技能與 /goal 在取出時觸發，一般訊息仍在排入時觸發；FR-309-10 補 sessionTitle 空值與 300 字元上限（loop_/prompt_hook.rs:19 MAX_TITLE），超過忽略並警告，被擋下不改名。
+- 2026-12-31：FR-309-13 刪除「採用設定順序中最後一個 `updatedInput`」，只保留「最先完成者」（lead 指示，D-348）。
 - 2026-12-31：回填 lead／pm 裁決（handoff/REQ-backfill-20261231-sa.md B 段）：`SessionStart` 紀錄、時機與通知；`SessionEnd` 預算與輸出；`PermissionRequest` 一律詢問類、多個 `updatedInput`、不觸發範圍（與 CC 文件不同處在條文註明）；`PreCompact` 反覆壓縮與重複訊息。修訂現況、FR-309-13、14、17、18、20 與 AC-309-09、12、13、15。
