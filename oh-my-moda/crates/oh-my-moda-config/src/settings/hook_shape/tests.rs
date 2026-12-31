@@ -1,5 +1,10 @@
 use super::*;
 use serde_json::json;
+use std::path::Path;
+use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use tempfile::tempdir;
 
 const SENTINEL: &str = "SENTINEL-127-VALUE";
 
@@ -65,4 +70,64 @@ fn hook_error_shape() {
     assert_eq!(got.0, "");
     assert!(got.1.contains("必須是物件"), "{got:?}");
     assert!(!got.1.contains(SENTINEL), "{got:?}");
+}
+
+/// 不存在、沒有執行權限、目錄皆警告；可執行不警告；訊息不含執行檔路徑與參數。
+#[test]
+fn missing_programs_reports_missing_and_non_executable() {
+    let dir = tempdir().unwrap();
+    let missing = dir.path().join("no/such/x");
+    let no_exec = dir.path().join("no_exec");
+    fs::write(&no_exec, "x").unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(&no_exec, PermissionsExt::from_mode(0o644)).unwrap();
+    let is_dir = dir.path().join("subdir");
+    fs::create_dir(&is_dir).unwrap();
+    let exec_file = dir.path().join("exec");
+    fs::write(&exec_file, "#!/bin/sh\nexit 0\n").unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(&exec_file, PermissionsExt::from_mode(0o755)).unwrap();
+
+    let hooks: HooksSettings = serde_json::from_value(json!({
+        "PreToolUse": [
+            {"hooks": [{"command": missing.to_string_lossy()}]},
+            {"hooks": [{"command": no_exec.to_string_lossy()}]},
+            {"hooks": [{"command": is_dir.to_string_lossy()}]},
+            {"hooks": [{"command": exec_file.to_string_lossy()}]}
+        ]
+    }))
+    .unwrap();
+
+    let got = missing_programs(dir.path(), &hooks);
+    assert_eq!(got.len(), 3, "{got:?}");
+    assert!(got.iter().any(|l| l.contains("找不到執行檔")), "{got:?}");
+    assert_eq!(
+        got.iter().filter(|l| l.contains("不是可執行的檔案")).count(),
+        2,
+        "{got:?}"
+    );
+    for line in &got {
+        assert!(!line.contains(missing.to_string_lossy().as_ref()), "{line}");
+        assert!(!line.contains(no_exec.to_string_lossy().as_ref()), "{line}");
+        assert!(!line.contains(is_dir.to_string_lossy().as_ref()), "{line}");
+        assert!(!line.contains(exec_file.to_string_lossy().as_ref()), "{line}");
+    }
+}
+
+/// 有引號、`$`、`|`、`;`、`~`、相對路徑與純字串命令都不檢查。
+#[test]
+fn missing_programs_skips_unsafe_and_relative_commands() {
+    let hooks: HooksSettings = serde_json::from_value(json!({
+        "PreToolUse": [
+            {"hooks": [{"command": "\"/no/such/x\" --flag"}]},
+            {"hooks": [{"command": "cd /tmp && /no/such/x"}]},
+            {"hooks": [{"command": "$HOME/x"}]},
+            {"hooks": [{"command": "relative/x"}]},
+            {"hooks": [{"command": "echo hi"}]}
+        ]
+    }))
+    .unwrap();
+
+    let got = missing_programs(Path::new("/x/settings.json"), &hooks);
+    assert!(got.is_empty(), "{got:?}");
 }
