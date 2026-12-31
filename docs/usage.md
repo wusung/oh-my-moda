@@ -4249,6 +4249,28 @@ ommd -p "hi"
 
 （對應 SA-332）
 
+### `--betas` 與 `OMMD_BETAS`（SA-022）
+
+適用於 v0.12.0 起（尚未出版）。
+
+把 `anthropic-beta` 標頭加到送往 Anthropic Messages 端點（`POST …/v1/messages`）的請求，含子代理與壓縮的摘要請求。模型清單、OpenAI 相容協定、檔案下載、MCP 都不送。
+
+```bash
+ommd -p "hi" --betas context-1m-2025-08-07
+export OMMD_BETAS=context-1m-2025-08-07
+ommd -p "hi"
+```
+
+- `--betas` 只在 `-p` 生效；沒有 `-p` 時印一行警告後忽略，照常啟動。`OMMD_BETAS` 在 `-p` 與互動模式都生效。
+- 兩者都設時合併：旗標在前、環境變數在後，重複的值去掉。值以逗號或空白切分。
+- 合法字元是英數、`-`、`_`、`.`。不合法的值印警告後略過，其餘照送，不影響結束碼。
+- 舊名 `ANTHROPIC_BETAS` 為後備，同時設時以 `OMMD_BETAS` 為準，並印出一次棄用警告。
+- 合併成一個 `anthropic-beta` 標頭。`OMMD_CUSTOM_HEADERS` 也設了 `anthropic-beta` 時，以自訂標頭為準。
+- ommd 不檢查名稱是否為真實存在的 beta；端點拒絕時照現有的 HTTP 錯誤顯示。
+- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 還沒實作，完成後再顯示。
+
+（對應 SA-022）
+
 ### 模型端點重新導向到其他主機時不跟隨（D-115）
 
 適用於 v0.11.0 起。
