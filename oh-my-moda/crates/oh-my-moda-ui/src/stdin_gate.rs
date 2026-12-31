@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 mod answer;
+pub mod cancel;
 #[cfg(unix)]
 mod esc_key;
 pub mod menu;

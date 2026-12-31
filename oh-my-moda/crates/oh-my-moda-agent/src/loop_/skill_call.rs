@@ -43,10 +43,12 @@ impl AgenticLoop {
         );
         let interactive = std::io::stdin().is_terminal();
         let answerable = prompt_answer::decide_interactive(settings, interactive);
+        // PermissionRequest hook 可以代替使用者回答，`-p` 也要走到詢問（SA-346）。
+        let asks_hook = self.asks_hook(SKILL_TOOL_NAME, hook.vote);
         let decision = decide_with_hook(
             mode,
             prompts,
-            answerable,
+            answerable || asks_hook,
             ToolClass::Other,
             &rule,
             hook.vote,
@@ -63,7 +65,10 @@ impl AgenticLoop {
             Decision::Allow | Decision::HookAllow | Decision::ReadOnlyAllow => ToolPermission::Allow,
             // `-p` 沒有人能回答時直接回報如何允許。
             Decision::Prompt { .. }
-                if permissions.headless && permissions.prompt_tool.is_none() && prompts == PermissionPrompts::User =>
+                if permissions.headless
+                    && permissions.prompt_tool.is_none()
+                    && prompts == PermissionPrompts::User
+                    && !asks_hook =>
             {
                 ToolPermission::Deny(skill::needs_approval(name))
             }
@@ -75,6 +80,16 @@ impl AgenticLoop {
                 &skill::needs_approval(name),
             ),
         }
+    }
+
+    /// 這次 `Skill` 呼叫是否命中 ask 規則。
+    pub(super) fn skill_asks_by_rule(&self, tool_args: &Value) -> bool {
+        let tool = self.tools.get(SKILL_TOOL_NAME).and_then(|t| t.as_any().downcast_ref::<SkillTool>());
+        tool.and_then(|t| t.resolve_call(tool_args).ok()).is_some_and(|call| {
+            let names = call.skill.other_names();
+            let target = SkillRuleTarget { name: &call.skill.name, invoked: &call.invoked, other_names: &names, args: &call.args };
+            matches!(evaluate(&self.settings.permissions, &target), RuleDecision::Ask(_))
+        })
     }
 
     /// Auto 模式放行前的分類器判定（REQ-180）；明示 `--permission-prompts auto` 不走分類器（D-070）。

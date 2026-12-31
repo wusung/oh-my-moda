@@ -30,6 +30,7 @@ mod mcp_refresh;
 mod mention_files;
 mod merge_args;
 mod preserved;
+mod permission_request;
 mod plan_gate;
 mod post_tool_hook;
 mod pre_tool_hook;
