@@ -280,6 +280,18 @@ impl Saved {
             false
         }
     }
+
+    /// 切換使用中的帳號；不存在或沒有 token 時不變並回 `false`。
+    pub fn activate(&mut self, client_id: &str, subject: &str) -> bool {
+        let usable = self
+            .accounts
+            .iter()
+            .any(|a| a.client_id == client_id && a.subject == subject && a.tokens.is_some());
+        if usable {
+            self.active = Some((client_id.to_string(), subject.to_string()));
+        }
+        usable
+    }
 }
 
 // Tokens、Account 含 access_token／refresh_token／id_token，Debug 必須不印出實值。

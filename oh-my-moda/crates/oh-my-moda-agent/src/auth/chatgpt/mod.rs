@@ -7,6 +7,7 @@ pub mod authorize;
 pub mod callback;
 mod endpoints;
 pub mod id_token;
+pub mod login;
 pub mod refresh;
 pub mod sign_in;
 pub mod sign_out;
