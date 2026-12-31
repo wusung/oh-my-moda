@@ -1288,6 +1288,8 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 
 本次會載入的任一設定檔（managed、使用者、專案、local、`OMMD_SETTINGS_FILE`／`--settings`）存在但無法讀取或解析時，ommd 無法得知其中禁止了哪些伺服器，因此全部不啟動。0 位元組的檔案、頂層不是物件的檔案也算損毀。檔案不存在或內容為 `{}` 時不受影響；`--setting-sources` 沒有選取的檔案不算，managed 檔一律算。
 
+v0.12.0 起（尚未出版），managed 檔損毀時不只停用 MCP 伺服器，整個 ommd 不啟動（見「組織設定」一節；D-414）。
+
 | 情況 | 行為 |
 |---|---|
 | 會話（互動、`-p`、`--safe-mode`） | 不啟動也不連線任何 MCP 伺服器（含 `.mcp.json` 與 `--mcp-config`），不詢問 `.mcp.json` 核准；stderr 印一行警告，列出所有損毀檔的絕對路徑 |
@@ -5232,7 +5234,22 @@ ommd -p --safe-mode "<訊息>"
 
 > **安全提醒：v0.11.0 之前的版本，組織管理層（managed）的限制也可能被本機使用者以環境變數繞過。** 不要在這些版本把這些限制當成強制管控。v0.11.0 起修正（D-174）。
 
-管理者可在 `/etc/oh-my-moda/managed-settings.json` 強制組織設定。這個檔案存在時一律以它為準，讀不到或損毀時需要權限的呼叫一律拒絕；v0.11.0 起，以環境變數指定的其他檔案只在它不存在時採用，否則忽略並警告（D-174）。實際採用的檔案可用 `ommd doctor` 查看。managed 有寫的鍵以 managed 為準，沒寫的鍵才取使用者、專案等設定檔的值；明確寫成預設值也算有寫。
+管理者可在 `/etc/oh-my-moda/managed-settings.json` 強制組織設定。這個檔案存在時一律以它為準，讀不到或損毀時需要權限的呼叫一律拒絕（v0.12.0 起改為不啟動，見下方）；v0.11.0 起，以環境變數指定的其他檔案只在它不存在時採用，否則忽略並警告（D-174）。實際採用的檔案可用 `ommd doctor` 查看。managed 有寫的鍵以 managed 為準，沒寫的鍵才取使用者、專案等設定檔的值；明確寫成預設值也算有寫。
+
+v0.12.0 起（尚未出版；D-414）：
+
+- **不啟動（結束碼 1）：** managed 檔讀不到（權限、不是 UTF-8、是目錄或其他非一般檔、斷掉或循環的連結）、不是合法的 JSON（含 0 位元組）、頂層不是物件，或 `deniedModels` 是數字、布林、物件。stderr 印出路徑與鍵名或行列，不含檔案內容。`--safe-mode`、`--bare` 也一樣。`--version`、`--help`、`update`、`install`、`doctor` 可以執行。
+- **照常啟動並警告：** 下列鍵型別錯誤時取最嚴格的值。
+
+| 鍵 | 型別錯誤時 |
+|---|---|
+| `allowManagedPermissionRulesOnly`、`allowManagedHooksOnly`、`allowManagedMcpServersOnly`、`disableSkillShellExecution`、`enforceAvailableModels`、`permissions.blockReadsOutsideWorkingDirectories`、`permissions.blockWritesOutsideWorkingDirectories` | `true`（`null` 視為未設） |
+| `permissions.disableBypassPermissionsMode` | `"disable"` |
+| `disableAllHooks` | 忽略該鍵 |
+| `availableModels` | 只剩預設模型（`null`、`[]`、只含保留字的清單相同） |
+| `deniedModels` 寫成字串 | 視為只有一項的清單（`null` 視為未設） |
+
+「預設模型」是 managed 的 `model.name` 或 `env.OMMD_MODEL`。修改 managed 檔後要重新啟動才生效。
 
 ```json
 {

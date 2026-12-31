@@ -118,7 +118,7 @@ fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336：�
         std::process::exit(0);
     }
     args::input_format::check(&mut args);
-    setup::version_gate::exit_if_not_allowed(&args); // REQ-036 FR-036-03：`--bg` 與 `-p`/`--print` 不能併用（結束碼 1），早於信任判定與 worktree。
+    setup::managed_gate::exit_if_broken(&args); setup::version_gate::exit_if_not_allowed(&args); // REQ-036 FR-036-03：`--bg` 與 `-p`/`--print` 不能併用（結束碼 1），早於信任判定與 worktree。
     commands::background::conflict::exit_on_bg_print_conflict(&args);
     oh_my_moda_cli::proc_privacy::register_cwd(); // D-187：--help 已由 clap 結束，--version 已於上方結束，兩者都不登記
     // Set environment variables from command line arguments

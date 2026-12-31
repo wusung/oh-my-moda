@@ -71,7 +71,7 @@ pub(crate) async fn doctor_report() -> String {
     // D-177 Redo：doctor 也輸出設定載入警告（managed 非布林鍵等），但不中止，且警告不計入
     // issues（rc 維持 0，REQ-167 AC-167-07）。
     let (invalid, other) = report.invalid_and_other_warnings();
-    for w in other {
+    for w in other.into_iter().cloned().chain(crate::setup::managed_gate::doctor_warnings()) {
         writeln!(out, "- warning: {w}").unwrap();
     }
     if !invalid.is_empty() {

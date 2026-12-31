@@ -28,7 +28,7 @@ pub(crate) fn maximum() -> Option<String> {
 }
 
 /// 不受限制的指令（FR-340-03、04）：用來檢查與更新安裝。
-fn can_recover(command: Option<&Commands>) -> bool {
+pub(super) fn can_recover(command: Option<&Commands>) -> bool {
     matches!(command, Some(Commands::Update | Commands::Install(_) | Commands::Doctor))
 }
 

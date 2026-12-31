@@ -43,6 +43,15 @@ fn assert_started(s: &Sandbox, r: &Run, bad_runs: bool, case: &str, safe_mode: b
     assert!(!r.stderr.contains(NOT_STARTED), "{case}\n{}", r.stderr);
 }
 
+/// D-414：managed 檔損毀時整個啟動中止，不只不啟動 MCP 伺服器。
+fn assert_aborted(s: &Sandbox, args: &[&str], case: &str) {
+    let out = s.cli(args);
+    let shown = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{case}\n{shown}");
+    assert!(shown.contains("未啟動：managed 設定") && shown.contains(&s.path("managed.json")), "{case}\n{shown}");
+    assert_eq!([s.took("bad"), s.took("ok")], [false, false], "{case}");
+}
+
 // ---- AC-115-12、17：會話 ----
 
 #[test]
@@ -63,7 +72,7 @@ fn ac12_broken_managed_file_starts_nothing_in_print() {
     let middle = r#"{"deniedMcpServers":[{"serverName" "bad"}],"env":{}}"#;
     for text in [TRUNCATED, "not json at all", middle, "", "[]"] {
         s.put("managed.json", text);
-        assert_blocked(&s, &s.session(Ui::Print, &[]), &["managed.json"], text, false);
+        assert_aborted(&s, &["-p", "go"], text);
     }
 }
 
@@ -75,7 +84,7 @@ fn ac12_unreadable_managed_file_starts_nothing() {
     if std::fs::read(&path).is_ok() {
         return; // root 不受權限限制
     }
-    assert_blocked(&s, &s.session(Ui::Print, &[]), &["managed.json"], "權限 000", false);
+    assert_aborted(&s, &["-p", "go"], "權限 000");
 }
 
 /// 同時驗證 AC-115-17：修好後恢復。
@@ -86,7 +95,8 @@ fn ac12_ac17_all_modes_then_repaired() {
         let case = format!("{ui:?} {args:?}");
         let safe_mode = args.contains(&"--safe-mode");
         s.put("managed.json", TRUNCATED);
-        assert_blocked(&s, &s.session(ui, args), &["managed.json"], &case, safe_mode);
+        let run: &[&str] = if matches!(ui, Ui::Print) { &["-p", "go"] } else { &["--interactive"] };
+        assert_aborted(&s, &[args, run].concat(), &case);
         s.put("managed.json", DENY_BAD);
         assert_started(&s, &s.session(ui, args), false, &format!("修復後 {case}"), safe_mode);
     }
@@ -123,7 +133,7 @@ fn ac13_unselected_layer_is_ignored_but_managed_is_not() {
     let args = ["--setting-sources", "user"];
     assert_started(&s, &s.session(Ui::Print, &args), false, "專案層未選取", false);
     s.put("managed.json", TRUNCATED);
-    assert_blocked(&s, &s.session(Ui::Print, &args), &["managed.json"], "managed", false);
+    assert_aborted(&s, &[&args[..], &["-p", "go"]].concat(), "managed");
 }
 
 // ---- AC-115-14：伺服器來源 ----
@@ -135,7 +145,7 @@ fn ac14_project_flag_and_plugin_servers() {
     s.put("home/.ommd/settings.json", r#"{"enabledMcpjsonServers":["ok"]}"#);
     assert_started(&s, &s.session(Ui::Print, &[]), false, "對照 .mcp.json", false);
     s.put("managed.json", TRUNCATED);
-    assert_blocked(&s, &s.session(Ui::Print, &[]), &["managed.json"], ".mcp.json", false);
+    assert_aborted(&s, &["-p", "go"], ".mcp.json");
 
     let s = Sandbox::without_servers();
     s.put("flag.json", ok_server(&s));
@@ -144,7 +154,7 @@ fn ac14_project_flag_and_plugin_servers() {
         s.put("managed.json", DENY_BAD);
         assert_started(&s, &s.session(Ui::Print, args), false, "對照 --mcp-config", false);
         s.put("managed.json", TRUNCATED);
-        assert_blocked(&s, &s.session(Ui::Print, args), &["managed.json"], "--mcp-config", false);
+        assert_aborted(&s, &[args, &["-p", "go"]].concat(), "--mcp-config");
     }
 
     // ommd 目前不載入外掛的 mcpServers，沒有「會啟動」的對照組；此案例防止日後加入時繞過。
@@ -154,7 +164,7 @@ fn ac14_project_flag_and_plugin_servers() {
     s.put("plugin/sk/SKILL.md", "---\nname: sk\ndescription: d179\n---\nbody\n");
     s.put("managed.json", TRUNCATED);
     let plugin = s.path("plugin");
-    assert_blocked(&s, &s.session(Ui::Print, &["--plugin-dir", &plugin]), &["managed.json"], "外掛", false);
+    assert_aborted(&s, &["--plugin-dir", &plugin, "-p", "go"], "外掛");
 }
 
 fn ok_server(s: &Sandbox) -> Value {
@@ -167,9 +177,9 @@ fn broken_file_skips_project_approval() {
     let s = Sandbox::without_servers();
     s.put("proj/.mcp.json", ok_server(&s));
     s.put("managed.json", TRUNCATED);
-    let r = s.session(Ui::Tui, &[]);
-    assert_blocked(&s, &r, &["managed.json"], "待核准", false);
-    assert!(!r.stderr.contains("[y/a/N]"), "不得詢問\n{}", r.stderr);
+    let out = s.cli(&["--interactive"]);
+    assert_aborted(&s, &["--interactive"], "待核准");
+    assert!(!text(&out).contains("[y/a/N]"), "不得詢問\n{}", text(&out));
     let state = std::fs::read_to_string(s.root.join("home/.ommd.json")).unwrap_or_default();
     assert!(!state.contains("McpjsonServers"), "不得寫入選擇：{state}");
 }
@@ -179,10 +189,10 @@ fn broken_file_skips_project_approval() {
 #[test]
 fn ac15_one_warning_lists_every_file_and_stdout_stays_json() {
     let s = Sandbox::new();
-    s.put("managed.json", TRUNCATED);
+    s.put("home/.ommd/settings.json", TRUNCATED);
     s.put("proj/.claude/settings.json", "");
     let r = s.session(Ui::Print, &["--output-format", "json"]);
-    assert_blocked(&s, &r, &["managed.json", "proj/.claude/settings.json"], "兩個檔", false);
+    assert_blocked(&s, &r, &["home/.ommd/settings.json", "proj/.claude/settings.json"], "兩個檔", false);
     serde_json::from_str::<Value>(&r.stdout).unwrap_or_else(|e| panic!("stdout 應為 JSON：{e}\n{}", r.stdout));
 }
 
@@ -192,9 +202,31 @@ fn text(out: &Output) -> String {
     format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
 }
 
+/// 非 managed 的檔損毀：查詢指令照常結束並註明未檢查，寫入指令照常。
+fn assert_user_file_broken(s: &Sandbox, file: &str) {
+    for args in [&["mcp", "list"][..], &["mcp", "get", "bad"][..], &["mcp", "get", "remote"][..]] {
+        let out = s.cli(args);
+        let shown = text(&out);
+        assert_eq!(out.status.code(), Some(0), "{file} {args:?}\n{shown}");
+        assert!(shown.contains("未檢查") && shown.contains(&s.path(file)), "{file} {args:?}\n{shown}");
+    }
+    let login = s.cli(&["mcp", "login", "remote", "--no-browser"]);
+    assert_eq!(login.status.code(), Some(1), "{}", text(&login));
+    assert!(String::from_utf8_lossy(&login.stderr).contains(&s.path(file)), "{}", text(&login));
+
+    let add = s.cli(&["mcp", "add", "-s", "project", "new", "--", "true"]);
+    assert!(add.status.success(), "{}", text(&add));
+    let saved = || std::fs::read_to_string(s.root.join("proj/.mcp.json")).unwrap();
+    assert!(saved().contains("\"new\""));
+    let remove = s.cli(&["mcp", "remove", "new"]);
+    assert!(remove.status.success(), "{}", text(&remove));
+    assert!(!saved().contains("\"new\""));
+}
+
 #[test]
 fn ac16_subcommands_do_not_connect() {
     for file in ["managed.json", "home/.ommd/settings.json"] {
+        let managed = file == "managed.json";
         let s = Sandbox::without_servers();
         let (port, hits) = start_stub();
         // 健康檢查不帶設定的 env，因此不用 `s.server`。
@@ -210,23 +242,16 @@ fn ac16_subcommands_do_not_connect() {
 
         s.put(file, TRUNCATED);
         let before = hit_count();
-        for args in [&["mcp", "list"][..], &["mcp", "get", "bad"][..], &["mcp", "get", "remote"][..]] {
-            let out = s.cli(args);
-            let shown = text(&out);
-            assert_eq!(out.status.code(), Some(0), "{file} {args:?}\n{shown}");
-            assert!(shown.contains("未檢查") && shown.contains(&s.path(file)), "{file} {args:?}\n{shown}");
+        if managed {
+            for args in [&["mcp", "list"][..], &["mcp", "get", "bad"], &["mcp", "login", "remote", "--no-browser"], &["mcp", "add", "-s", "project", "new", "--", "true"]] {
+                let out = s.cli(args);
+                assert_eq!(out.status.code(), Some(1), "{args:?}\n{}", text(&out));
+                assert!(text(&out).contains(&s.path(file)), "{args:?}\n{}", text(&out));
+            }
+            assert!(!s.root.join("proj/.mcp.json").exists());
+        } else {
+            assert_user_file_broken(&s, file);
         }
-        let login = s.cli(&["mcp", "login", "remote", "--no-browser"]);
-        assert_eq!(login.status.code(), Some(1), "{}", text(&login));
-        assert!(String::from_utf8_lossy(&login.stderr).contains(&s.path(file)), "{}", text(&login));
-
-        let add = s.cli(&["mcp", "add", "-s", "project", "new", "--", "true"]);
-        assert!(add.status.success(), "{}", text(&add));
-        let saved = || std::fs::read_to_string(s.root.join("proj/.mcp.json")).unwrap();
-        assert!(saved().contains("\"new\""));
-        let remove = s.cli(&["mcp", "remove", "new"]);
-        assert!(remove.status.success(), "{}", text(&remove));
-        assert!(!saved().contains("\"new\""));
 
         assert_eq!((hit_count(), s.took("bad")), (before, false), "{file}：不得連線或啟動程式");
     }
