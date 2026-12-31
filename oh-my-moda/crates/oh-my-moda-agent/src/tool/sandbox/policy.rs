@@ -245,7 +245,7 @@ fn implicit_modules(ctx: &Context, fs: &SandboxFilesystem, modules: &[PathBuf]) 
     modules.iter().filter(|module| !explicit.iter().any(|e| same(module, e))).map(real).collect()
 }
 
-/// 沙箱內一律不可寫的位置：路徑，與需要特定佔位種類的 git 位置（後者另回傳）。
+/// 沙箱內一律不可寫的位置：路徑，與需要特定佔位種類的位置（git 位置與狀態目錄，後者另回傳）。
 fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, implicit: &[PathBuf], ctx: &Context) -> (Vec<PathBuf>, Vec<(PathBuf, Mark)>) {
     let mut out = ctx.other_settings.to_vec();
     let mut git_marks = Vec::new();
@@ -284,10 +284,11 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, implic
     }
     // 資料夾信任清單，以及 MCP 伺服器與其核准紀錄：改寫後，專案的 hooks 或伺服器會在沙箱外執行。
     out.extend(ctx.home.iter().flat_map(|h| [oh_my_moda_config::trust::list_path(h), h.join(".ommd.json")]));
+    // 兩者都是目錄：佔位若用預設的 JSON 檔，執行期間主機端寫不進去（D-426）。
     // worktree 狀態決定離開時切換到哪裡、移除哪個目錄（REQ-189 FR-189-17）。
-    out.extend(ctx.home.iter().map(|h| crate::tool::worktree_access::state::dir_in(h)));
+    git_marks.extend(ctx.home.iter().map(|h| (crate::tool::worktree_access::state::dir_in(h), Mark::Dir)));
     // `--settings` 的行內 JSON：會話中會重新讀取（D-268）。
-    out.extend(ctx.home.iter().map(|h| oh_my_moda_config::inline_settings::dir_in(h)));
+    git_marks.extend(ctx.home.iter().map(|h| (oh_my_moda_config::inline_settings::dir_in(h), Mark::Dir)));
     // 巢狀 repo 與子模組工作目錄的 `.git`（SA-353 裁決 5）：每個命令只保護清單中仍存在的；不存在的不建立佔位。
     for entry in ctx.session.nested(ctx.cwd, git::scan_nested).iter().filter(|p| p.symlink_metadata().is_ok()) {
         if is_real_dir(entry) {
