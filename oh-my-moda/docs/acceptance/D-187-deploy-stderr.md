@@ -33,3 +33,19 @@ QA 實測：PASS（待 PM 判定）
 PASS 8／FAIL 0，寫入失敗仍有 Warning 的對照已補。
 
 ACCEPTANCE PASS
+
+## 重驗（部署 ommd @ 562a095f3；qa 實測 2027-01-01；腳本 oh-my-moda/tests/acceptance/D-187-deploy-stderr.sh）
+
+腳本從 `~/.local/state/oh-my-moda/deployed.json` 自動讀取預期版號（`0.0.0-main.g562a095f3`），無須修改。指令：`bash tests/acceptance/D-187-deploy-stderr.sh <沙盒> ommd`。rc=0，PASS 8／FAIL 0。
+
+| # | 驗收條件 | 驗證指令 | 真實輸出摘要 | 實測結果 |
+|---|---|---|---|---|
+| 1 | 無 HOME `--version`：stderr 空、stdout 一行版號、exit 0 | `env -u HOME ommd --version` | stdout=`0.0.0-main.g562a095f3 (oh my jet)`；stderr 空；exit 0 | ✅ |
+| 2a | 有 HOME `--version`：stderr 空、exit 0 | `ommd --version` | stdout 一行版號；stderr 空；exit 0 | ✅ |
+| 2b | 有 HOME `--help`：stderr 空、exit 0 | `ommd --help` | stdout 含 `Usage:`；stderr 空；exit 0 | ✅ |
+| 3 | bwrap 合併輸出只剩一行版號 | 部署同條件 bwrap | 一行 `0.0.0-main.g562a095f3 (oh my jet)` | ✅ |
+| 4a／4b | 對照：錯版號判定不通過；錯旗標 stderr 抓得到 | 錯版號、`--no-such-flag-d187` | 判定擋下；stderr 抓得到 | ✅ |
+| 5 | 有 HOME 寫入失敗仍有 Warning | `~/.local` 為一般檔案時 `ommd mcp list` | `Warning: could not register …` | ✅ |
+| 5c | 對照：可寫 HOME 不印 Warning | 可寫 HOME `ommd mcp list` | 無 Warning 行 | ✅ |
+
+QA 實測：PASS（待 PM 判定）
