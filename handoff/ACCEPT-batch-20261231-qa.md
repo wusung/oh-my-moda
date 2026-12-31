@@ -85,3 +85,12 @@ SA-116、SA-127、D-210、SA-394、D-206、SA-022、SA-188、D-168、D-190、D-2
 - **CC-ALLTOOLS**：REQ-250 AC-250-R03（不給 `--tools` 與 `--tools default` 的清單完全相同；對照 `--tools "Bash"` 只有 Bash）、AC-250-R04 新條文，並補 #5、#6。
 
 每項寫進驗收檔、commit，直接通知 pm 判定。
+
+### Lead 追加（2026-12-31，之五）：D-107 補測
+
+pm 判定 D-107 證據不足，請在目前這一項做完後補：
+
+- 修 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-107.sh` 第 1 項：`sa012_json_error_unreachable_endpoint` 在 `crates/oh-my-moda-cli/tests/it/sa012_output_format.rs`（約第 589 行），不是 `remote_control_client.rs`。驗收檔第 1 列一併更正。
+- 補驗 `CLAUDE_CODE_MAX_RETRIES=1`。
+- 補 sa012 全檔測試通過的實跑輸出。本機不跑 `cargo test`，請引用 GitHub Actions 上實際執行該檔的 run：附連結、commit，以及輸出中這些測試的通過行。只改文件的 run 會略過測試，不能引用。
+- 其他已交出的驗收檔，也核對一次引用的檔案是否真的含有該測試。
