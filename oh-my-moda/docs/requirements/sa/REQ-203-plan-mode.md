@@ -130,5 +130,19 @@ CC 2.1.358，隔離 HOME、loopback stub、`permissions.disableAutoMode`，畫�
 
 - 結論：**AC-153-13（互動詢問、`-p` 拒絕）與 CC 一致。** AC-203-01-c、e「檔案未被修改、`allow` 不能略過」只在 `-p` 成立；D-314 的實測是 `-p`。
 - 建議改法（預設）：c、e 限定 `-p`；另加互動條：plan 下 `Write`／`Edit` 一律詢問（有 allow 規則仍詢問），允許後寫入、拒絕則不寫。`-p` 受保護路徑的訊息是權限訊息，不是 plan 訊息。
-- 未測：`Edit` 互動、auto mode 可用時的 plan（本次停用）、`bypassPermissions` 起始的 plan。
+- 未測：`bypassPermissions` 起始的 plan。
+
+### 補測：Edit、子代理、auto 可用時（同版本；`cc4.txt`、`cc7.txt`、`cc8.txt`）
+
+| 情境 | 結果 |
+|---|---|
+| 互動 plan `Edit`（一般檔、`.git/hooks`） | 詢問 `Do you want to make this edit to …?`，`Yes` 後修改成功 |
+| `-p` plan `Edit` | `Cannot write to <路徑> while in plan mode.` |
+| 互動 plan，子代理 `Write`（一般檔、受保護） | 詢問，標示 `from the general-purpose agent`，`Yes` 後寫入 |
+| `-p` plan，子代理 `Write` | 不寫：`Permission to use Write has been denied…` |
+| auto 可用的 plan，一般檔 | 與停用 auto 相同：互動詢問、`-p` 回 plan 訊息；分類器未被呼叫 |
+| auto 可用的 plan，`.git/hooks`（互動與 `-p`） | **不詢問，交給分類器**：放行 → **寫入成功**；阻擋 → `Permission for this action was denied by the Claude Code auto mode classifier. Reason: …` |
+
+- auto 需在沙盒中不設 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 才可用（設了則回 `Auto mode is unavailable…`，互動改為詢問、預設 `No`）。互動首次呼叫分類器前會出現一次性的計費公告。分類器回應由 stub 給定。
+- **待 PM 裁決：** auto＋plan 下受保護路徑可被分類器放行寫入。預設照 CC；ommd 若要 plan 一律不寫受保護路徑，屬較嚴格的自訂。
 
