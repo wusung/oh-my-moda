@@ -41,3 +41,5 @@ Commit `2a3bb4415`：
 `d293_` 含一項把上限設為 12、實際遞迴 12 層的測試。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1082 1661c653b1ae721370923cb9e9c4c87beaf1a5a8（pr_merge.py）
