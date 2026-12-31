@@ -106,6 +106,19 @@ class ProviderCatalogTest(unittest.TestCase):
         local = {"api": "http://127.0.0.1:1/v1"}
         self.assertEqual(self.run_.build({"acme": provider(**local)})[0], 0)
 
+    def test_p3_hidden_characters_and_unsafe_doc_urls_fail(self):
+        for change in (
+            {"name": "Ac\u202eme"},
+            {"name": "Ac\u2028me"},
+            {"name": "Ac\u2029me"},
+            {"doc": "http://acme.test/docs"},
+            {"doc": "https://user:pw@acme.test/docs"},
+            {"doc": "https://acme.test/a b"},
+        ):
+            with self.subTest(change=change):
+                self.assertEqual(self.run_.build({"acme": provider(**change)})[0], 1)
+                self.assertFalse(self.run_.out.exists())
+
     def test_p4_output_is_reproducible_and_reports_host_changes(self):
         raw = {"acme": provider()}
         self.run_.build(raw)

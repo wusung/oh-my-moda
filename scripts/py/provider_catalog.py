@@ -56,9 +56,19 @@ def protocol(npm, shape):
 
 
 def clean(value, what):
-    if not isinstance(value, str) or any(unicodedata.category(c) == "Cc" for c in value):
+    """名稱會印在終端機：擋控制、格式（含反向文字）與換行／分段字元。"""
+    if not isinstance(value, str) or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in value):
         raise Fail(f"{what} 不是字串或含控制字元：{value!r}")
     return value
+
+
+def check_doc_url(url, who):
+    """文件網址會顯示給使用者：須為 https，不含帳密與空白。"""
+    clean(url, f"{who} 的文件網址")
+    parts = urllib.parse.urlsplit(url)
+    if any(c.isspace() for c in url) or parts.scheme != "https" or not parts.hostname or "@" in parts.netloc:
+        raise Fail(f"{who} 的文件網址須為 https，且不含帳密與空白：{url!r}")
+    return url
 
 
 def check_base_url(url, who):
@@ -172,7 +182,7 @@ def entry(row, raw, skipped):
         "verified": row["verified"],
         "baseURL": base,
         "api": kind,
-        "doc": clean(row.get("doc") or source.get("doc"), f"{who} 的文件網址"),
+        "doc": check_doc_url(row.get("doc") or source.get("doc"), who),
         "env": row["env"],
         "models": models,
     }
