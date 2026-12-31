@@ -190,7 +190,7 @@ impl Model for ModaModel {
         let model = self.model.as_deref().ok_or_else(|| {
             anyhow::anyhow!("no model configured: set OMMD_MODEL, settings \"model\": \"<模型名稱>\", or --model")
         })?;
-        self.gate.check(model, self.overrides.wire(model))?;
+        self.gate.check_builtin(model, self.overrides.wire(model))?;
         let model = self.overrides.wire_for_request(model);
 
         let messages = messages::prompt_messages(prompt);

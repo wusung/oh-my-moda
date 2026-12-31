@@ -11,13 +11,21 @@ impl ModelGate {
         Self(Some(Arc::new(denied)))
     }
 
-    /// `model` 是用戶端的模型名稱，`wire` 是實際送出的 ID；兩者與去掉 `moda/` 後的名稱
-    /// 任一被封鎖就回錯。
+    /// 自訂供應商的用戶端：`model` 是 `<id>/<名稱>`，`wire` 是供應商後的名稱，任一被封鎖就回錯。
     pub fn check(&self, model: &str, wire: &str) -> anyhow::Result<()> {
+        self.reject(&[model, wire])
+    }
+
+    /// 內建端點的用戶端：`m1` 與 `moda/m1` 是同一個模型，兩種寫法都比對。
+    pub fn check_builtin(&self, model: &str, wire: &str) -> anyhow::Result<()> {
+        let bare = [model, wire].map(|name| name.strip_prefix("moda/").unwrap_or(name));
+        let full = bare.map(|name| format!("moda/{name}"));
+        self.reject(&[model, wire, bare[0], bare[1], &full[0], &full[1]])
+    }
+
+    fn reject(&self, names: &[&str]) -> anyhow::Result<()> {
         let Some(denied) = &self.0 else { return Ok(()) };
-        let names = [model, wire];
-        let bare = names.iter().filter_map(|name| name.strip_prefix("moda/"));
-        match names.iter().copied().chain(bare).find(|name| denied(name)) {
+        match names.iter().find(|name| denied(name)) {
             Some(name) => Err(anyhow::anyhow!("模型 '{name}' 被 deniedModels 封鎖，請求未送出。")),
             None => Ok(()),
         }

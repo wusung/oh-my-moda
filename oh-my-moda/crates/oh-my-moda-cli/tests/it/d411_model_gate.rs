@@ -244,3 +244,13 @@ fn d411_remote_control() {
         assert_eq!(w.moda.models().contains(&"m1".to_string()), denied == "m2", "{:?}", w.moda.models());
     }
 }
+
+/// `moda/m1` 與 `m1` 是同一個模型；自訂供應商的 `acme/m1` 不是。
+#[test]
+fn d411_a_denied_moda_name_covers_the_bare_name() {
+    for (denied, model, sent) in [("moda/m1", "m1", false), ("moda/m2", "m1", true), ("moda/m1", "acme/m1", true)] {
+        let w = World::new(pong, json!({}), denied);
+        let stderr = w.run(&["-p", "hi"], &[("OMMD_MODEL", Some(model))]);
+        assert_eq!(w.sent().contains(&"m1".to_string()), sent, "封鎖 {denied}、選 {model}：{:?}\n{stderr}", w.sent());
+    }
+}

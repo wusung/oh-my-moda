@@ -435,7 +435,7 @@ impl Model for AnthropicModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
-        self.gate.check(&self.model, self.overrides.wire(&self.model))?;
+        self.gate.check_builtin(&self.model, self.overrides.wire(&self.model))?;
         let api_key = self.get_api_key()?;
 
         let wire_model = self.overrides.wire_for_request(&self.model);
