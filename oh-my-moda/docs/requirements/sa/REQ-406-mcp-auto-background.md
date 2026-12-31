@@ -105,6 +105,7 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 | 結束碼 | 依最後一個回合 |
 
 - FR-406-11：`-p` 有背景回合時的輸出、`num_turns`、`--max-turns` 與結束碼照上表（`Agent` 背景與本項同一套）。
+- **不相容改動（PM 2027-01-01，寫入 changelog）：** 背景 `Bash` 同樣適用（FR-406-13）。`-p` 啟動背景 `Bash` 命令時，命令結束後多執行一個模型回合（多一次請求與費用），`json` 改在全部結束後才輸出。
 - AC-406-12（FR-406-11）：背景呼叫、主回合各 2 個請求 → `stream-json` 兩筆 `result`（各 `num_turns: 2`，第二筆有 `origin`），`json` 一個物件且為第二筆。對照：不轉背景 → 一筆、沒有 `origin`。
 - AC-406-13（FR-406-11）：通知回合需要 3 個請求：`--max-turns 2` → 第二筆 `error_max_turns`、結束碼 1；只改成 `3` → 兩筆 success、結束碼 0。`--max-turns 1` 且第一回合超限、通知回合 1 個請求 → 結束碼 0。
 

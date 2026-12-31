@@ -651,6 +651,7 @@
 | D-387 | defect | 安全：`--permission-prompts auto` 自動核准刪除工作目錄（Manual 或 bypass；部署版 1ff1828ae 實測檔案已刪除） | In Progress | Highest | swe-20262796 | **2027-01-01 lead 已派（handoff/D-387-lead.md），先於 SA-427、SA-220。** 驗收：關鍵路徑刪除不得被 `auto` 核准。 |
 | D-388 | defect | 安全：`--permission-prompts auto` 仍核准目標無法判定的刪除（`rm -rf "$DIR"`，變數可能展開成工作目錄或家目錄） | Blocked | High | sa | 2027-01-01 PM 依 lead（D-387 範圍外）登錄。解除條件：sa 實測 CC 在 bypass 與 auto 下對此類命令是否詢問（相關：D-193 的變數寫法），PM 再裁決。 |
 | D-389 | defect | `-p` 用 `--permission-prompts auto` 且沒有 `--permission-prompt-tool` 時，拒絕訊息寫成 `--permission-prompts host` | Pending | Low | lead | 2027-01-01 PM 依 lead 登錄。驗收：訊息寫出實際使用的值。排在 D-387 之後。 |
+| D-390 | defect | `-p` 遇 API 錯誤的 `result` 事件 `subtype` 是 `error_during_execution`，CC 是 `success` 加 `is_error: true` | Pending | Medium | lead | 2027-01-01 PM 依 lead 登錄（REQ-406 末節實測，e105a3a7d）。驗收：API 錯誤時 `json`、`stream-json` 為 `success`＋`is_error: true`、結束碼不變；其他錯誤（`error_max_turns` 等）的 subtype 不變。不相容改動，寫入 changelog。不併入 SA-420。 |
 | SA-437 | sa | `sandbox` `blockReads` 開啟時，bypass 的讀檔命令是否詢問（SA-019 G7） | Pending | Medium | lead | 2027-01-01 PM 登錄；同日裁決照 CC：詢問、`-p` 拒絕、allow 不放行（REQ-172 末節、AC-437-01，e105a3a7d）。ommd 現況會直接讀到。可派。 |
 | SA-438 | sa | bypass 首次使用的責任確認與 `--bg` 限制（SA-019 G8） | Blocked | Low | sa | 2027-01-01 PM 登錄。解除條件：REQ 寫好。 |
 | D-364 | defect | stream-json 的 `control_request`（`can_use_tool`）未實作，呼叫端無法回答權限詢問（`cli/src/stream_input.rs`） | Pending | Low | lead | 2026-12-31 PM 依 triage 登錄（SPEC-next2 插隊 1 裁決 O1，讀碼）。派工前查 REQ 是否已涵蓋。 |
