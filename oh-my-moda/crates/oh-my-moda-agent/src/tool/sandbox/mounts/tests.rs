@@ -372,12 +372,15 @@ fn d254_three_mounts_six_end_orders() {
                     order,
                     idx
                 );
-                assert!(
-                    base.join(".claude/settings.json").is_file(),
-                    "order {:?} 釋放 #{}：settings.json 佔位檔仍有人使用，應保留",
-                    order,
-                    idx
-                );
+                // 索引 0 的 Mounts 開始時 `.claude` 不存在，它只持有 `.claude` 目錄；
+                // 只剩索引 0 時，settings.json 已被索引 1/2 刪除是正確行為。
+                if mounts[1].is_some() || mounts[2].is_some() {
+                    assert!(
+                        base.join(".claude/settings.json").is_file(),
+                        "order {:?}：settings.json 佔位檔仍有人使用，應保留",
+                        order
+                    );
+                }
             }
         }
         assert!(
