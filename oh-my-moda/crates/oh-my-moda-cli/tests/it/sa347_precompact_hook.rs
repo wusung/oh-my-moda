@@ -207,15 +207,20 @@ fn overflow_block_fails_the_turn() {
 fn repeated_blocks_do_not_count_as_thrashing() {
     let start = || {
         let env = Env::new();
-        let path = env.project.path().join("AGENTS.md").to_string_lossy().into_owned();
+        // 每次讀不同的檔案：連續相同的呼叫會被判定為沒有進展。
+        let read = |i: usize| {
+            let path = env.project.path().join(format!("file-{i}.txt"));
+            std::fs::write(&path, "x").unwrap();
+            read_call(&path.to_string_lossy(), 168_000)
+        };
+        let reads: Vec<Value> = (0..5).map(read).collect();
         env.print("first-turn-question", &[], &[], vec![text_usage("A1", 100, 1)]);
-        (env, read_call(&path, 168_000))
+        (env, reads)
     };
     let args = ["-p", "second-turn-question", "--session-id", SESSION];
 
-    let (env, read) = start();
+    let (env, mut script) = start();
     hook(&env, None, "exit 2", None);
-    let mut script = vec![read; 5];
     script.push(text("A2"));
     let run = env.run(&args, &[], Stub::new(script));
     let err = stderr(&run);
@@ -226,8 +231,8 @@ fn repeated_blocks_do_not_count_as_thrashing() {
     assert!(!err.contains(THRASHING), "{err}");
 
     // 對照：沒有 hook，每次壓縮後又立刻達到門檻 → 判定為反覆壓縮。
-    let (env, read) = start();
-    let script = (0..5).flat_map(|_| [read.clone(), summary()]).collect();
+    let (env, reads) = start();
+    let script = reads.into_iter().flat_map(|read| [read, summary()]).collect();
     let run = env.run(&args, &[], Stub::new(script));
     assert!(!run.out.status.success());
     assert!(stderr(&run).contains(THRASHING), "{}", stderr(&run));

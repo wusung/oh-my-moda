@@ -30,7 +30,10 @@ impl Agent {
         let window = self.model.context_window().await.map_or(ASSUMED_CONTEXT_WINDOW, u64::from);
         let base = loop_.compaction_base_tokens();
         let budget = SummaryBudget::new(window, base, auto::measure(&entries, 0, base).scale());
+        // 只供 hook 取得會話檔路徑；摘要請求不經過紀錄器。
+        loop_.history_recorder = Some(recorder.clone());
         let extra = loop_.pre_compact("manual", instructions).await.map_err(CompactError::Blocked)?;
+        loop_.history_recorder = None;
         let instructions = [instructions.map(str::to_string), extra].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
         let instructions = (!instructions.is_empty()).then_some(instructions);
         let summary = compact::summarize(entries, instructions.as_deref(), &budget, &mut loop_).await?;

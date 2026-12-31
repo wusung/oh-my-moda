@@ -124,7 +124,7 @@ fn unknown_names_are_reported_safely() {
 fn supported_or_empty_events_do_not_warn() {
     let env = Env::new();
     let mut settings = json!({"hooks": {"SessionEnd": [], "Typo": [{"matcher": "x", "hooks": []}]}});
-    for event in ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] {
+    for event in ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"] {
         settings["hooks"][event] = json!([{"hooks": [{"type": "command", "command": "true"}]}]);
     }
     env.user(&settings);
@@ -219,7 +219,7 @@ fn hooks_command_lists_supported_events() {
         .collect();
     assert_eq!(
         names,
-        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"],
+        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit"],
         "{text}"
     );
 }
