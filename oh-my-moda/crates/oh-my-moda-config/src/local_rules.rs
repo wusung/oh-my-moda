@@ -9,6 +9,7 @@ mod tests;
 
 pub use ignore::{after_create, global_ignore_path, PATTERN as IGNORE_PATTERN};
 
+use crate::file_update::in_place;
 use crate::permission_rules::{check_rule_in, RuleList};
 use serde_json::{json, Map, Value};
 use std::fmt;
@@ -82,7 +83,7 @@ pub fn add_allows(path: &Path, rules: &[String]) -> Result<SaveOutcome, SaveErro
     if !added {
         return Ok(SaveOutcome::AlreadyPresent);
     }
-    write_atomic(dir, path, &root)?;
+    write_file(dir, path, &root)?;
     Ok(SaveOutcome::Added { created: !existed })
 }
 
@@ -118,17 +119,17 @@ fn allow_list(root: &mut Map<String, Value>) -> Result<&mut Vec<Value>, SaveErro
         .ok_or_else(|| SaveError::Invalid("permissions.allow 必須是陣列".to_string()))
 }
 
-/// 同目錄暫存檔寫入後改名（原子替換）；既有檔案的權限沿用。
-fn write_atomic(dir: &Path, path: &Path, root: &Map<String, Value>) -> Result<(), SaveError> {
+/// 既有檔案原地寫入（權限不變）；不存在時以同目錄暫存檔寫入後改名。
+fn write_file(dir: &Path, path: &Path, root: &Map<String, Value>) -> Result<(), SaveError> {
     let io = |e: std::io::Error| SaveError::Io(format!("無法寫入 {}：{e}", path.display()));
     std::fs::create_dir_all(dir).map_err(io)?;
     let mut text = serde_json::to_string_pretty(root).map_err(|e| SaveError::Io(format!("無法序列化設定：{e}")))?;
     text.push('\n');
+    if in_place::overwrite(path, text.as_bytes(), None).map_err(io)? {
+        return Ok(());
+    }
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
     tmp.write_all(text.as_bytes()).map_err(io)?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        std::fs::set_permissions(tmp.path(), meta.permissions()).map_err(io)?;
-    }
     tmp.persist(path).map_err(|e| io(e.error))?;
     Ok(())
 }
