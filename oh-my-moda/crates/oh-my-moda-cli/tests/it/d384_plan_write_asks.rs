@@ -12,7 +12,8 @@ const DONE: &str = "main-done";
 const PLAN: &[&str] = &["--permission-mode", "plan"];
 const SESSION: &str = "d3840000-0000-4000-8000-000000000384";
 const YES: &str = "y\r";
-const NO: &str = "n\r\r";
+/// 參照 d314：在確認提示下 Ctrl+D（EOF）表示拒絕，按 `n` 會被 ommd 視為中斷而非正常拒絕。
+const NO: &str = "\x04";
 
 fn say(text: &str) -> Value {
     json!({"type": "text", "text": text})
