@@ -149,12 +149,11 @@ fn filter_by_label_unmatched_yields_empty_categories() {
     assert_eq!(filtered.hard_deny.as_ref().map(|v| v.len()), Some(0));
 }
 
-/// reset 環境變數互斥鎖：HOME 為程序全域，與同 binary 其他測試並行時需串列化。
-static RESET_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::tests::HOME_LOCK;
 
 /// 以暫存目錄當 HOME，使 `dirs::home_dir()` 指向測試專用的使用者設定檔位置。
 fn fake_home() -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
-    let guard = RESET_ENV_LOCK.lock().unwrap();
+    let guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let home = tempfile::tempdir().unwrap();
     unsafe { std::env::set_var("HOME", home.path()) };
     (guard, home)

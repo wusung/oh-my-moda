@@ -264,6 +264,7 @@ impl Case {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+        let code = child.wait().unwrap().code();
         let read = |name: &str| std::fs::read_to_string(self.path(name)).unwrap();
         let (stdout, stderr) = (read("stdout"), read("stderr"));
         let (classifier, requests): (Vec<Value>, Vec<Value>) =
@@ -283,7 +284,7 @@ impl Case {
             );
             String::new()
         });
-        Run { result, stdout, stderr, code: child.wait().unwrap().code(), classified: classifier.len(), requests }
+        Run { result, stdout, stderr, code, classified: classifier.len(), requests }
     }
 
     /// 執行，並核對 `m1`～`m3` 中只有 `want` 存在。

@@ -5,8 +5,9 @@
 #![cfg(unix)]
 
 use serde_json::Value;
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
@@ -109,9 +110,9 @@ fn respond(stream: &mut TcpStream, status: u16, content_type: &str, body: &str) 
     );
 }
 
-/// 執行 ommd 並回傳 (exit_code, stdout, stderr)。設 `OMMD_TOOL_HEARTBEAT_MS=200`
-/// 讓心跳間隔短到可在測試中觀察，不必等 30 秒。
-fn run(url: &str, extra: &[&str]) -> (i32, String, String) {
+/// 執行 ommd 並逐行讀 stdout，直到讀到兩則心跳事件或 EOF。
+/// 回傳 (exit_code, 事件清單, 耗時)。
+fn run_until_two_heartbeats(url: &str, flag: &Path) -> (i32, Vec<Value>, Duration) {
     let home = TempDir::new().unwrap();
     let mut cmd = Command::new(BIN);
     cmd.env("HOME", home.path())
@@ -125,79 +126,7 @@ fn run(url: &str, extra: &[&str]) -> (i32, String, String) {
         .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .arg("-p")
-        .arg("run a slow command")
-        .arg("--output-format")
-        .arg("stream-json")
-        .arg("--permission-prompts")
-        .arg("auto")
-        .arg("--tools")
-        .arg("default");
-    for a in extra {
-        cmd.arg(a);
-    }
-    let out = cmd.output().expect("spawn ommd");
-    (
-        out.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&out.stdout).to_string(),
-        String::from_utf8_lossy(&out.stderr).to_string(),
-    )
-}
-
-/// 解析 stdout 的 JSON 行（忽略空行）。
-fn events(stdout: &str) -> Vec<Value> {
-    stdout
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| serde_json::from_str(l).expect(format!("invalid JSON line: {l}").as_str()))
-        .collect()
-}
-
-/// AC-012-14：長時間工具執行期間送出編號心跳，`parent_tool_use_id` 指回工具呼叫，
-/// 工具結束後不再送心跳，text 輸出不變，事件不含工具命令。
-#[test]
-fn ac14_heartbeat_during_slow_tool() {
-    crate::isolated::isolated!();
-    let tool_use_id = "toolu_slow_1";
-    let script = vec![
-        tool_use_response(tool_use_id, "bash", serde_json::json!({"command": "sleep 0.5"})),
-        text_response("done"),
-    ];
-    let port = start(script);
-    let url = format!("http://127.0.0.1:{port}");
-    let (code, stdout, stderr) = run(&url, &[]);
-    assert_eq!(code, 0, "stderr: {stderr}\nstdout: {stdout}");
-
-    let evs = events(&stdout);
-    let types: Vec<&str> = evs.iter().map(|e| e["type"].as_str().unwrap()).collect();
-
-    assert!(types.contains(&"system"), "{types:?}");
-    assert!(evs.iter().any(|e| e["subtype"] == "init"), "system/init event: {types:?}");
-    assert!(types.contains(&"tool_progress"), "{types:?}");
-    assert!(types.contains(&"result"), "{types:?}");
-
-    let flag = TempDir::new().unwrap().path().join("tool_done");
-    let script = vec![
-        tool_use_response(tool_use_id, "bash", serde_json::json!({"command": format!("sh -c 'while [ ! -e {} ]; do sleep 0.02; done'", flag.display())})),
-        text_response("done"),
-    ];
-    let port = start(script);
-    let url = format!("http://127.0.0.1:{port}");
-
-    let mut cmd = Command::new(BIN);
-    cmd.env("HOME", TempDir::new().unwrap().path())
-        .env("OMMD_BASE_URL", &url)
-        .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("OMMD_MODEL", "moda")
-        .env("OMMD_TOOL_HEARTBEAT_MS", "200")
-        .env("OMMD_TRUST_WORKSPACE", "1")
-        .env_remove("OMMD_API_KEY")
-        .env_remove("MODA_API_KEY")
-        .env_remove("OMMD_SETTINGS_FILE")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .arg("-p")
         .arg("run a slow command")
         .arg("--output-format")
@@ -215,7 +144,6 @@ fn ac14_heartbeat_during_slow_tool() {
     let mut evs = Vec::new();
     let mut heartbeat_count = 0;
     let mut flag_created = false;
-    let flag_path = flag.to_string_lossy().to_string();
 
     loop {
         line.clear();
@@ -233,7 +161,7 @@ fn ac14_heartbeat_during_slow_tool() {
                 if is_hb {
                     heartbeat_count += 1;
                     if heartbeat_count == 2 && !flag_created {
-                        std::fs::write(&flag, "").unwrap();
+                        let _ = std::fs::write(flag, "");
                         flag_created = true;
                     }
                 }
@@ -244,10 +172,28 @@ fn ac14_heartbeat_during_slow_tool() {
 
     let code = child.wait().expect("wait ommd").code().unwrap_or(-1);
     let elapsed = start.elapsed();
-    assert_eq!(code, 0, "stderr:");
+    (code, evs, elapsed)
+}
 
-    let evs_str = evs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("
-");
+/// AC-012-14：長時間工具執行期間送出編號心跳，`parent_tool_use_id` 指回工具呼叫，
+/// 工具結束後不再送心跳，text 輸出不變，事件不含工具命令。
+#[test]
+fn ac14_heartbeat_during_slow_tool() {
+    crate::isolated::isolated!();
+    let tool_use_id = "toolu_slow_1";
+    let flag_dir = TempDir::new().unwrap();
+    let flag = flag_dir.path().join("tool_done");
+    let script = vec![
+        tool_use_response(tool_use_id, "bash", serde_json::json!({"command": format!("sh -c 'while [ ! -e {} ]; do sleep 0.02; done'", flag.display())})),
+        text_response("done"),
+    ];
+    let port = start(script);
+    let url = format!("http://127.0.0.1:{port}");
+
+    let (code, evs, elapsed) = run_until_two_heartbeats(&url, &flag);
+    assert_eq!(code, 0);
+
+    let evs_str = evs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n");
     let types: Vec<&str> = evs.iter().map(|e| e["type"].as_str().unwrap()).collect();
 
     assert!(types.contains(&"system"), "{types:?}");

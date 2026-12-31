@@ -61,6 +61,12 @@ pub fn start_stub() -> (u16, Bodies) {
                 );
             });
         }
+/// 檢查請求中的 tools 是否包含 mcp__<name>__ 工具。
+fn has_server(body: &Value, name: &str) -> bool {
+    let Some(tools) = body["tools"].as_array() else { return false };
+    tools.iter().any(|t| t["name"].as_str().is_some_and(|n| n.starts_with(&format!("mcp__{name}__"))))
+}
+
     });
     (port, bodies)
 }
@@ -168,16 +174,15 @@ impl Sandbox {
         };
         let bodies = bodies.lock().unwrap();
         let tools = bodies.iter().find_map(|b| {
-            let Some(tools) = b["tools"].as_array() else { return None };
             match expected_server {
                 Some(name) => {
-                    if tools.iter().any(|t| t["name"].as_str() == Some(&format!("mcp__{name}__"))) {
-                        Some(tools.clone())
+                    if has_server(b, name) {
+                        Some(b["tools"].as_array().unwrap().clone())
                     } else {
                         None
                     }
                 }
-                None => Some(tools.clone()),
+                None => b["tools"].as_array().cloned(),
             }
         }).expect("對話請求應含工具清單");
         let names = tools.iter().filter_map(|t| t["name"].as_str());
@@ -236,29 +241,34 @@ impl Tui {
     /// 當 `expected_server` 為 `Some(name)` 時，重複送 `go` 直到某個請求的 `tools` 含 `mcp__<name>__`。
     fn one_turn(&mut self, bodies: &Bodies, expected_server: Option<&str>) -> String {
         self.wait("提示字元", |s| s.contains("❯ "));
+        let start = Instant::now();
         loop {
+            let before = bodies.lock().unwrap().len();
+            drop(bodies.lock().unwrap());
             self.master.write_all(b"go\r").unwrap();
-            let match_fn = move |s: &str| {
+            // 等請求數增加
+            self.wait("對話請求", |s| {
                 let bs = bodies.lock().unwrap();
-                bs.iter().any(|b| {
-                    let Some(tools) = b["tools"].as_array() else { return false };
-                    match expected_server {
-                        Some(name) => tools.iter().any(|t| t["name"].as_str() == Some(&format!("mcp__{name}__"))),
-                        None => true,
-                    }
+                let has_more = bs.len() > before;
+                drop(bs);
+                has_more || s.contains("❯ ")
+            });
+            // 檢查是否有該伺服器的請求
+            let found = {
+                let bs = bodies.lock().unwrap();
+                bs.iter().skip(before).any(|b| match expected_server {
+                    Some(name) => has_server(b, name),
+                    None => true,
                 })
             };
-            self.wait("對話請求", match_fn);
-            if expected_server.is_none() {
+            if found || expected_server.is_none() {
                 break;
             }
-            let bs = bodies.lock().unwrap();
-            if bs.iter().any(|b| {
-                let Some(tools) = b["tools"].as_array() else { return false };
-                tools.iter().any(|t| t["name"].as_str() == Some(&format!("mcp__{}__", expected_server.unwrap())))
-            }) {
-                break;
+            // 還沒有，等回到提示字元再送
+            if start.elapsed() >= STEP {
+                panic!("one_turn 逾時：未收到 {expected_server:?} 伺服器\n{}", self.screen());
             }
+            self.wait("提示字元", |s| s.contains("❯ "));
         }
         self.screen()
     }
