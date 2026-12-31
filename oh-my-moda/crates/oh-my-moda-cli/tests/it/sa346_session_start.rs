@@ -16,7 +16,7 @@ const GO: &[&str] = &["-p", PROMPT];
 fn once(stdout: &str, code: i32, args: &[&str]) -> (Out, Vec<Value>) {
     let sb = Sandbox::new();
     install_session_start(&sb, &[session_start_hook(&sb, stdout, code)], None);
-    let (stub, port) = Stub::start(vec![]);
+    let (_stub, port) = Stub::start(vec![]);
     let out = run(&sb, port, args);
     assert_eq!(inputs(&sb).len(), 1, "hook 執行一次：{}", out.stderr);
     (out, (1..=stub.received()).map(|n| stub.request(n)).collect())
@@ -75,7 +75,7 @@ fn cannot_block_session() {
     let sb = Sandbox::new();
     let hook = json!({"type": "command", "command": "sleep 5; echo CTX"});
     install_session_start(&sb, &[hook], None);
-    let (stub, port) = Stub::start(vec![]);
+    let (_stub, port) = Stub::start(vec![]);
     let mut cmd = sb.command(port, &["-p", PROMPT]);
     cmd.env("OMMD_TURN_TIMEOUT_SECS", "1");
     let out = assert_cmd::Command::from_std(cmd).timeout(std::time::Duration::from_secs(30)).output().unwrap();
@@ -93,7 +93,7 @@ fn source_matcher_and_input() {
     {
         let sb = Sandbox::new();
         install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], Some("startup"));
-        let (stub, port) = Stub::start(vec![]);
+        let (_stub, port) = Stub::start(vec![]);
         let out = run(&sb, port, GO);
         assert_eq!(inputs(&sb).len(), 1, "startup matcher：-p 應觸發：{}", out.stderr);
         let input = session_start_inputs(&sb).remove(0);
@@ -103,7 +103,7 @@ fn source_matcher_and_input() {
     {
         let sb = Sandbox::new();
         install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], Some("startup"));
-        let (stub, port) = Stub::start(vec![]);
+        let (_stub, port) = Stub::start(vec![]);
         run(&sb, port, GO); // 建立會話
         let out = run(&sb, port, &["-c", "-p", "M2"]);
         assert_eq!(inputs(&sb).len(), 0, "startup matcher：-c 不應觸發：{}", out.stderr);
@@ -112,7 +112,7 @@ fn source_matcher_and_input() {
     {
         let sb = Sandbox::new();
         install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], Some("resume"));
-        let (stub, port) = Stub::start(vec![]);
+        let (_stub, port) = Stub::start(vec![]);
         let out = run(&sb, port, GO);
         assert_eq!(inputs(&sb).len(), 0, "resume matcher：-p 不應觸發：{}", out.stderr);
         run(&sb, port, &["-c", "-p", "M2"]);
@@ -130,7 +130,7 @@ fn resume_keeps_only_latest() {
     // hook 印出計數：第一次 FIRST，之後 SECOND。
     let hook = json!({"type": "command", "command": format!("c='{}/count'; n=$([[ -f \"$c\" ]] && cat \"$c\" || echo 0); n=$((n+1)); echo \"$n\" > \"$c\"; if [ \"$n\" -eq 1 ]; then echo FIRST; else echo SECOND; fi", root.display())});
     install_session_start(&sb, &[hook], None);
-    let (stub, port) = Stub::start(vec![]);
+    let (_stub, port) = Stub::start(vec![]);
     run(&sb, port, GO); // 第一次：FIRST
     run(&sb, port, &["-c", "-p", "M2"]); // 第二次：SECOND（resume）
     // -c 的請求只含第二次的文字，不含第一次。
@@ -146,12 +146,12 @@ fn resume_keeps_only_latest() {
 fn stream_json_runs_once() {
     let sb = Sandbox::new();
     install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], None);
-    let (stub, port) = Stub::start(vec![]);
+    let (_stub, port) = Stub::start(vec![]);
     let mut cmd = sb.command(port, &["-p", "--input-format", "stream-json", "--output-format", "stream-json"]);
     cmd.stdin(Stdio::piped());
     let mut child = cmd.spawn().unwrap();
     {
-        let stdin = child.stdin.take().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
         writeln!(stdin, "{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"M1\"}}}}").unwrap();
         writeln!(stdin, "{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"M2\"}}}}").unwrap();
     }
@@ -168,14 +168,14 @@ fn policy_flags() {
     // --bare：不執行。
     let sb = Sandbox::new();
     install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], None);
-    let (stub, port) = Stub::start(vec![]);
+    let (_stub, port) = Stub::start(vec![]);
     let out = run(&sb, port, &[GO, &["--bare"]].concat());
     assert_eq!(inputs(&sb).len(), 0, "--bare 不應執行 hook：{}", out.stderr);
 
     // --safe-mode：不執行。
     let sb = Sandbox::new();
     install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], None);
-    let (stub, port) = Stub::start(vec![]);
+    let (_stub, port) = Stub::start(vec![]);
     let out = run(&sb, port, &[GO, &["--safe-mode"]].concat());
     assert_eq!(inputs(&sb).len(), 0, "--safe-mode 不應執行 hook：{}", out.stderr);
 
@@ -191,7 +191,7 @@ fn policy_flags() {
         json!({"hooks": {"SessionStart": [{"hooks": [session_start_hook(&sb, "CTX", 0)]}]}}),
     )
     .unwrap();
-    let (stub, port) = Stub::start(vec![]);
+    let (_stub, port) = Stub::start(vec![]);
     let out = run(&sb, port, GO);
     assert_eq!(inputs(&sb).len(), 1, "managed 應執行 hook：{}", out.stderr);
 }
