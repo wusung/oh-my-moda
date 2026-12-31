@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1131-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6f4aeb91a328795389e16bb9308a0c5f6a9ed408
+**Review：** FAIL
+- D-120｜實作缺陷｜Windows `cargo build --workspace` 編譯失敗：`oh-my-moda/crates/oh-my-moda-cli/src/commands/background/ipc.rs:346` `use tokio::net::unix::OwnedWriteHalf;` 與 `:347` `use tokio::net::UnixListener;` 未以 `#[cfg(unix)]` 保護，而 `oh-my-moda/crates/oh-my-moda-cli/src/commands/background/mod.rs` 以 `pub(crate) mod ipc;` 無條件註冊該模組；在 windows-latest 上執行 `cargo build --workspace`（`.github/workflows/ci.yml:664-666`）會以 unresolved import（E0432）中斷編譯。輸入：windows-latest 上 `cargo build --workspace`；錯誤結果：`tokio::net::unix` / `UnixListener` 找不到，編譯中斷（ipc.rs:346-347）。與提交訊息宣稱「加 cfg(unix) 讓 Windows 編譯」不符；`#[cfg(test)]` 中的 `ipc_socket_path_is_under_store_dir` 同樣引用僅 unix 存在的 `IpcServer`，Windows `cargo test` 也會編譯失敗。
+
+**備註：**
+- 本 diff 已修正先前退回的缺陷（以 Read 到的 diff 為準，非依 D-120.md 陳述）：IpcServer `bind`/`serve` 複用同一 listener（不再重複 bind）；`attach` 以 `is_alive()` 門檻後才嘗試 IPC，否則退化 `--resume`（attach.rs）；`--bg` 無論有無 prompt 皆進入 `background_run`，含 prompt 時執行完即退出、純 idle 才常駐（default.rs `run` 中以 `args.background` 優先分支；background_run 於 default.rs:843 起，初始 prompt 退出分支於 default.rs:897-914）；`BgIpc::new()` 與 `background_run` 以 `trust::link(LinkKind::Worker)` 判定背景行程，不再讀已被 `take_link()` 移除的 `OMMD_BG_WORKER`（launch_paths.rs:21 在啟動時已讀入 LINK）；`attach` 僅在建立 IPC 連線時才檢查終端機，不再 `follow_log` 阻塞；單元測試以 `ends_with(IPC_SUFFIX)` 斷言；`PermissionsExt` 已加 `#[cfg(unix)]`。D-120.md「2027-01-01 swe-20262823 重驗仍 FAIL」段落描述的是前一版狀態，不反映本 head。
+- 合併單驗收條件（AC-036-13～25）以本單為準：初始 prompt 結束後行程退出並記為 `exited`（default.rs:897-914），僅純 idle（無 prompt）常駐等待 IPC（AC-036-25）；此與 REQ-036 AC-036-13「`--bg "hello"` 回覆後行程仍駐留為 idle、第二個 prompt pid 不變」在初始 prompt 情形上相牴，若 lead 採 REQ-036 細條，需再改 default.rs 初始 prompt 分支。
+- `default.rs` 新增匯入 `IpcClient`、`IpcMsg` 未用；`ipc.rs` pub(crate) `exchange` 未用：僅為編譯警告，CI 未設 `-D warnings`，不阻礙建議，建議重推時移除。
+- `attach.rs` `resume_conversation` 不再透過 `link_child` 傳遞 `ATTACH_ENV`/`STORE_ENV`、safe-mode 與信任旗標，--resume 子行程將走一般信任判定；行為收斂，未列於驗收條件，備註於此。

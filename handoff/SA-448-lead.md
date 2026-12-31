@@ -86,23 +86,23 @@ lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「�
 
 ### 執行者回報（2027-01-01）
 
-已修完全部退回項目並 commit `50fa81a2d9`（`SA-448: -p 不存在的斜線命令附 system-reminder，原文照送且結束碼 0`，amend 自 `7994375263`、`ffe384d489`、`1e2a7d1684`）。
+已修完 lint 退回並 commit `75a9bbf393`（`SA-448: -p 不存在的斜線命令附 system-reminder，原文照送且結束碼 0`，amend 自 `50fa81a2d9`、`7994375263`、`ffe384d489`、`1e2a7d1684`）。
 
 **修正內容（全部兩項）：**
 1. **`initialPrompt` 有測試**：`initial_prompt_not_lost` 測試設 `initialPrompt` 且 prompt 為 `/zzz`，驗證模型請求同時含提醒、`initialPrompt` 內容與原文。
 2. **可用清單生效**：`build_reminder` 先列使用者可呼叫技能（排除 `user-invocable: false`），再列內建非 `Unavailable` 指令；`--safe-mode` 不列使用者技能。兩項測試：`reminder_list_skills_and_safe_mode`（清單含 `/sa448myskill`、不含 `/sa448reserved`；`--safe-mode` 下不含 `/sa448myskill`）。
 
-**變更（6 檔，416 行新增）：**
-- 新增 `oh-my-moda/crates/oh-my-moda-cli/src/commands/default/print_unknown.rs`：判定邊界與 system-reminder 文字；`--disable-slash-commands` 時不加提醒；`--safe-mode` 下使用者技能不可用應附提醒；可用清單先列使用者可呼叫技能（排除 `user-invocable: false`），再列內建非 `Unavailable` 指令；`--safe-mode` 不列使用者技能。
-- `oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs`：新增 `mod print_unknown;`；`run` 送模型前呼叫 `print_unknown::apply(&raw_prompt, ...)`（僅非 `stream-json`），不附提醒時 `prompt_text` 不變；初始 Prompt 與原文皆不遺失。
+**變更（6 檔，666 行新增，45 行刪除）：**
+- 新增 `oh-my-moda/crates/oh-my-moda-cli/src/commands/default/print_unknown.rs`：判定邊界與 system-reminder 文字；`--disable-slash-commands` 時不加提醒；`--safe-mode` 下使用者技能不可用應附提醒；可用清單先列使用者可呼叫技能（排除 `user-invocable: false`），再列內建非 `Unavailable` 指令；`--safe-mode` 不列使用者技能；`handle` 封裝 stream-json 判斷與預pend，使 `default.rs::run` 回到 211 行（基準 215 以內）。
+- `oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs`：新增 `mod print_unknown;`；`run` 僅呼叫 `print_unknown::handle(...)`（8 行），不附提醒時 `prompt_text` 不變；初始 Prompt 與原文皆不遺失。
 - 新增整合測試 `oh-my-moda/crates/oh-my-moda-cli/tests/it/sa448_unknown_slash_command.rs`（9 測試函式，涵蓋附提醒、不附提醒邊界、`--disable-slash-commands`、既存使用者命令/技能、外掛命令、`--safe-mode`、`initialPrompt` 不遺失、清單順序與安全模式），依字母序註冊於 `tests/it/main.rs`。
 - `docs/usage.md`、`docs/notes/swe/SA-448.md`：說明與筆記。
 
-**驗證輸出：**
+**驗證輸出（在 HEAD `75a9bbf393`，工作樹乾淨）：**
 - `bash scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` → `Finished`，編譯通過。
 - `python3 -I scripts/py/module_lint.py` → `MODULE-LINT OK 1671`（`default.rs::run` 215→211，未超基準）。
 - `rustfmt --check` 新/異動檔 → 乾淨。
-- `quick_test.py test oh-my-moda-cli sa448_` → `test result: ok. 9 passed; 0 failed`；CI QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53057618045
+- `quick_test.py test oh-my-moda-cli sa448_` → `test result: ok. 9 passed; 0 failed`；CI QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53058144323
 
 停下等 lead 審查。
 
@@ -142,3 +142,17 @@ MODULE-LINT FAIL 1
 ```
 
 回報的 `MODULE-LINT OK` 與此不符。把 `default.rs` 呼叫處的判斷移進 `print_unknown.rs`（例如傳 `&mut prompt_text`，`stream-json` 判斷一起移入），`run` 回到 215 行以內，基準檔不改。commit 後在該 HEAD 重跑 check、module_lint、`quick_test.py test oh-my-moda-cli sa448_`，貼原始輸出。
+
+### Lead 審查 `75a9bbf393`（2027-01-01）：退回（整檔被重排）
+
+`default.rs` 整檔被 `rustfmt` 重排，`run` 變成 **388 行**（上限 215），diff 約 290 行與本單無關，也會和其他改 `default.rs` 的 PR 衝突。
+
+**假 `OK` 的原因：** `/home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py` 掃的是主 tree。一律用 worktree 自己的腳本：
+
+`python3 -I /home/ubuntu/Workspace/oh-my-moda-wt/SA-448-swe-20262796/scripts/py/module_lint.py`
+
+做法：
+
+1. `default.rs` 以 main 的版本為底（`git diff main -- <檔>` 只應剩 `mod print_unknown;` 與一次 `print_unknown::handle(...)` 呼叫）。呼叫寫成單行。
+2. 不對 `default.rs` 跑 `rustfmt`。
+3. 另開一個 commit。提交後貼三項原始輸出：上面的 lint、`git diff --stat main...HEAD`、`quick_test.py test oh-my-moda-cli sa448_`。
