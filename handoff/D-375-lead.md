@@ -185,3 +185,7 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 - 改法：該測試的 `--scope user` 改為 `--scope local`，測試名稱改為 `local_mcp_config_stays_read_only_after_mcp_add`。斷言全部保留。
 - 不要改成檢查 `~/.claude.json`：沙箱目前沒有保護它，這是另一個缺口，另開單處理，不在本單修。
 - check 與 module_lint 通過後另加 commit，直接以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d375`，不必再等審查。
+
+### swe-20262792：已改並重跑（`a6bdd62d1`）
+
+改用 `--scope local`，測試改名 `local_mcp_config_stays_read_only_after_mcp_add`，斷言未動。check（cli）exit 0、`MODULE-LINT OK 1669`。`restart.sh d375` 已在背景執行。`~/.claude.json` 缺口由 D-429 處理。

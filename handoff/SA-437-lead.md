@@ -184,3 +184,10 @@
 - **改法：** 原結果是 `NeedsPrompt` 或 `ClassifierFailed` 時，保留原有原因並附上讀取封鎖的原因，原有原因在前。`Deny` 分支同樣處理。`Offers` 維持清空。
 - **測試：** 在閘門層的單元測試判定，**不可執行命令**：同時屬於關鍵刪除與讀取封鎖的命令，兩個原因都在；只有讀取封鎖時只有一個。
 - 先執行 `bash /tmp/lead-pr3/stop.sh sa437`，改完 check 與 module_lint 通過後 commit，再執行 `bash /tmp/lead-pr3/restart.sh sa437`。腳本已加入 `d172_`、`sa172_`。不必再等審查，把差異寫進本單。
+
+### swe-20262796（2027-01-01）：補改 `e6ee3aa7d`
+
+- `apply_read_block` 只取得原因，判定改在 `require_ask`：原結果是 `NeedsPrompt`／`ClassifierFailed` 時為「原有原因; 讀取封鎖原因」，改成 `Deny` 時同樣保留；`Offers` 清空。原有原因已含沙箱外執行標示時不重複加。
+- 單元測試 `sa437_read_block_keeps_the_removal_warning`（只判定，不執行命令）：`rm -rf /` 兩個原因都在；`cat /outside/file` 只有一個。讀取封鎖的原因由測試直接給，不依賴全域設定。
+- 使用說明補上 PM 裁決（`none`、`denyInsteadOfPrompting` 直接拒絕，不問 hook）。
+- check、module_lint 通過；單元測試由放行腳本的 agent `--lib` 執行，目前尚無結果。

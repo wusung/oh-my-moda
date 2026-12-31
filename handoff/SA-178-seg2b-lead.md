@@ -1,7 +1,7 @@
 **Task ID:** SA-178（第 2 段 B）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，含安全裁決
-**前置：(1) A 段合入 main (2) pm 核准裁決 3 的保護（比 CC 嚴）。兩者都滿足才能派。**
+**前置：A 段合入 main。**（保護比 CC 嚴，pm 已核准：FR-178-03 安全例外。）
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-178-swe-<n>`（`<wt>`，分支 `SA-178-swe-<n>`，從 main 建）
 
 # `autoMemoryDirectory` 與保護規則
@@ -15,14 +15,11 @@
 3. 受保護路徑的 `.md` 例外（`config/src/permission/protected/session.rs:39`）**不套用**到 project／local 指定的目錄，避免指向 `~/.claude` 後免詢問改 `CLAUDE.md`。
 4. A 段的連結規則（不跟隨連出記憶目錄的連結）同樣套用於此目錄。
 5. 新增的 managed 鍵納入 D-417 的鍵清單（D-417 已合入時）。
-
-## 要問 sa（不擋派工，結果不同再改）
-
-CC 對記憶目錄內寫入是否免詢問；project 指定目錄時是否相同。
+6. 免詢問照 CC（REQ-178 末節）：預設目錄與 user／`--settings`／managed 指定目錄內的 `.md`，在 default、`plan`、`dontAsk` 免詢問；`autoMemoryEnabled: false` 時仍免詢問。非 `.md`、`.git/` 內要詢問；`permissions.deny` 的 `Edit` 規則優先；指向目錄外的 symlink 拒絕寫入。**project／local 指定的目錄一律詢問**。不另加「指示檔永不免詢問」規則（pm）。
 
 ## 測試（先寫，確認修正前失敗；`cli/tests/it/sa178_seg2b_setting.rs`，依字母序登記，前綴 `sa178_`）
 
-每組只改一個條件：user／project／local／`--settings`／managed 各層與優先序；相對路徑被忽略且警告一次；專案未信任／已信任；`blockReadsOutsideWorkingDirectories` 開／關；project 指定目錄時寫 `.md` 仍需詢問、user 指定時照現行；project 指向 `~/.claude` 時 `CLAUDE.md` 不被免詢問改寫。
+每組只改一個條件：user／project／local／`--settings`／managed 各層與優先序；相對路徑被忽略且警告一次；專案未信任／已信任；`blockReadsOutsideWorkingDirectories` 開／關；project 指定目錄時寫 `.md` 仍需詢問、user 指定時照現行；project 指向 `~/.claude` 或專案根目錄時 `CLAUDE.md` 不被免詢問改寫。另測裁決 6：`plan`、`dontAsk`、非 `.md`、`.git/`、deny `Edit`、`autoMemoryEnabled: false` 各一組。
 
 ## 限制與步驟
 
