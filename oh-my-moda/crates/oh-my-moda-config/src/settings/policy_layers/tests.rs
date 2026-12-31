@@ -1,10 +1,10 @@
 //! D-168：managed 層存在但未設 `enforceAvailableModels` 時，應回退 file 層（AC-175-16）。
 use super::super::tests::load_policy_isolated;
 
-fn enforce_warnings(warnings: &[String]) -> usize {
+fn ignore_warnings(warnings: &[String]) -> usize {
     warnings
         .iter()
-        .filter(|w| w.contains("enforceAvailableModels"))
+        .filter(|w| w.contains("enforceAvailableModels") && w.contains("已忽略"))
         .count()
 }
 
@@ -17,7 +17,7 @@ fn d168_managed_with_other_keys_ignores_file() {
     );
     assert!(!report.settings.model_policy.enforce);
     assert_eq!(
-        enforce_warnings(&report.warnings),
+        ignore_warnings(&report.warnings),
         1,
         "warnings: {:?}",
         report.warnings
@@ -38,7 +38,7 @@ fn d168_managed_empty_object_reads_file() {
     );
     assert!(report.settings.model_policy.enforce);
     assert_eq!(
-        enforce_warnings(&report.warnings),
+        ignore_warnings(&report.warnings),
         0,
         "warnings: {:?}",
         report.warnings
@@ -55,7 +55,7 @@ fn d168_managed_absent_reads_file() {
     );
     assert!(report.settings.model_policy.enforce);
     assert_eq!(
-        enforce_warnings(&report.warnings),
+        ignore_warnings(&report.warnings),
         0,
         "warnings: {:?}",
         report.warnings
@@ -72,7 +72,7 @@ fn d168_managed_sets_enforce_wins_over_file() {
     );
     assert!(report.settings.model_policy.enforce);
     assert_eq!(
-        enforce_warnings(&report.warnings),
+        ignore_warnings(&report.warnings),
         1,
         "warnings: {:?}",
         report.warnings
@@ -97,8 +97,15 @@ fn d168_managed_enforce_only_file_list_oq9() {
         Some(&["haiku".to_string()][..])
     );
     assert_eq!(
-        enforce_warnings(&report.warnings),
+        ignore_warnings(&report.warnings),
         0,
+        "warnings: {:?}",
+        report.warnings
+    );
+    assert!(report
+        .warnings
+        .iter()
+        .any(|w| w.contains("已改解析為 'haiku'")),
         "warnings: {:?}",
         report.warnings
     );
