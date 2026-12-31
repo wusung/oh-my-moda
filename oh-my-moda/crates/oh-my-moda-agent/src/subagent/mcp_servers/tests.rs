@@ -109,23 +109,15 @@ fn gated(policy: Policy) -> (bool, bool, Vec<String>) {
     (kept("file"), kept("flag"), warnings)
 }
 
-/// `--agents` 的定義含 `hooks.Stop` 時，`gate` 回傳該警告（SA-392，與 mcp.warnings 並列）。
+/// `gate` 回傳代理 `hooks` 解析時的警告（SA-392，與 mcp.warnings 並列）。
 #[test]
-fn gate_returns_hooks_stop_warning() {
-    let json = json!({"zt": {"description": "d", "prompt": "p", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo x"}]}]}}});
-    let agent = from_flag(json);
-    assert!(
-        agent.hooks.warnings.iter().any(|w| w.contains("hooks.Stop 目前不會執行")),
-        "{:?}",
-        agent.hooks.warnings
-    );
+fn gate_returns_hook_warnings() {
+    let mut agent = from_flag(json!({"zt": {"description": "d", "prompt": "p"}}));
+    agent.hooks.warnings.push("warning: HOOK-394".to_string());
     let manager = SubagentManager::new(Settings::default());
     manager.register_agent_type(agent);
     let warnings = gate(&manager, &policy());
-    assert!(
-        warnings.iter().any(|w| w.contains("hooks.Stop 目前不會執行")),
-        "{warnings:?}"
-    );
+    assert!(warnings.iter().any(|w| w.contains("HOOK-394")), "{warnings:?}");
 }
 
 /// `--agents` 的 `hooks.Stop: []` 不應產生任何警告（SA-392）。

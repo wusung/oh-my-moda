@@ -185,7 +185,7 @@ impl AgenticLoop {
         let merged = merge_global_args(&call.args, arguments);
         // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
         match self.file_target(&call.name, &merged) {
-            Some(target) if matches!(call.name.as_str(), "write" | "edit") => target.opened_args(&merged),
+            Some(target) if matches!(call.name.as_str(), "write" | "edit" | "NotebookEdit") => target.opened_args(&merged),
             Some(target) => target.gate_args(&merged),
             None => merged,
         }

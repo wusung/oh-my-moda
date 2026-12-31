@@ -26,7 +26,7 @@ fn subagent_stop(matcher: &str, command: &str) -> Value {
 }
 
 /// 記錄輸入到 `home/name`；第 1 次執行 `first`，之後回 `{}`。
-fn record_then(case: &Case, name: &str, first: &str) -> String {
+pub(crate) fn record_then(case: &Case, name: &str, first: &str) -> String {
     let ran = case.home.path().join(format!("{name}-ran"));
     let ran = ran.display();
     case.record(name, &format!("; if [ -e {ran} ]; then echo {{}}; else touch {ran}; {first}; fi"))

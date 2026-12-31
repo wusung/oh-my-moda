@@ -30,8 +30,13 @@ pub fn refine(class: ToolClass, tool_name: &str, args: &Value, cwd: &Path, home:
     let text = |keys: &[&str]| keys.iter().find_map(|key| args.get(*key).and_then(Value::as_str));
     let scope = Scope { cwd, dirs: crate::block::writable_directories(cwd) };
     match tool_name.to_ascii_lowercase().as_str() {
-        "write" | "edit" | "notebookedit" => {
-            let Some(raw) = text(&["notebook_path", "path", "file_path"]) else { return class };
+        "write" | "edit" => {
+            let Some(raw) = text(&["path", "file_path"]) else { return class };
+            let path = if raw.starts_with('~') { normalize_path(raw, cwd, home) } else { cwd.join(raw) };
+            scope.check(&path, Worktrees::Exempt).unwrap_or(class)
+        }
+        "notebookedit" => {
+            let Some(raw) = text(&["notebook_path"]) else { return class };
             let path = if raw.starts_with('~') { normalize_path(raw, cwd, home) } else { cwd.join(raw) };
             scope.check(&path, Worktrees::Exempt).unwrap_or(class)
         }

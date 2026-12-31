@@ -35,6 +35,7 @@ mod preserved;
 mod permission_request;
 mod plan_gate;
 mod post_tool_hook;
+mod pre_compact_hook;
 mod pre_tool_hook;
 mod prompt_answer;
 mod prompt_hook;

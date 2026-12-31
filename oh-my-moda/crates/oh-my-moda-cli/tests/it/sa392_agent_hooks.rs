@@ -1,4 +1,4 @@
-//! SA-392（REQ-332）：代理定義的 `hooks`，不含 Stop（SA-394）。
+//! SA-392（REQ-332）：代理定義的 `hooks`；`Stop` 見 `sa394_agent_stop_hook.rs`。
 //!
 //! hook 把收到的輸入附加到檔案，以輸入的份數與內容判斷有沒有執行。
 //! 每個「沒有執行」都有只差一個條件、會執行的對照。
@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use tempfile::TempDir;
 
 /// 子代理要讀的檔案內容；出現在請求中表示 Read 執行了。
-const CONTENT: &str = "INPUT-392";
+pub(crate) const CONTENT: &str = "INPUT-392";
 const REASON: &str = "BLOCKED-392";
 
 /// 一份代理定義的 `hooks` 事件：（事件, 命令）。
@@ -22,9 +22,9 @@ pub(crate) struct Case {
     pub(crate) home: TempDir,
     _root: TempDir,
     /// `<root>/parent/proj`。
-    work: PathBuf,
+    pub(crate) work: PathBuf,
     pub(crate) settings: Value,
-    managed: Value,
+    pub(crate) managed: Value,
 }
 
 impl Case {
@@ -99,7 +99,7 @@ pub(crate) fn hooks_field(events: Events) -> String {
     out
 }
 
-fn hooks_json(event: &str, command: &str) -> Value {
+pub(crate) fn hooks_json(event: &str, command: &str) -> Value {
     json!({event: [{"matcher": "Read", "hooks": [{"type": "command", "command": command}]}]})
 }
 
@@ -278,13 +278,4 @@ fn sa392_a_malformed_hooks_field_skips_the_whole_agent() {
     let report = String::from_utf8_lossy(&out.stdout);
     let line = report.lines().find(|l| l.contains("zt.md")).unwrap_or_else(|| panic!("doctor 沒有列出 zt.md：{report}"));
     assert!(line.contains("hooks"), "{line}");
-}
-
-#[test]
-fn sa392_stop_hooks_only_warn() {
-    let case = Case::new();
-    case.user_agent("zt", &hooks_field(&[("PreToolUse", &case.record("pre", "")), ("Stop", &case.record("stop", ""))]));
-    let run = case.run(&[], one_read());
-    assert_eq!((case.inputs("pre").len(), case.inputs("stop").len()), (1, 0), "stderr={}", run.stderr);
-    assert_eq!(run.stderr.matches("hooks.Stop 目前不會執行").count(), 1, "stderr={}", run.stderr);
 }

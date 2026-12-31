@@ -1,40 +1,57 @@
 **Task ID:** SA-366
-**PR:** #1087 https://github.com/wusung/oh-my-moda/pull/1087
-**分支：** SA-366-swe-20262757
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262757
-**Head：** 21cff803fb2433c63b97c1dee4b0ad9ce2759829
-**標題：** ChatGPT 登入的協定與憑證保存（第 1 張，尚無使用者入口）
-**開立：** task_pr.py 2026-12-31 17:20:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1097 https://github.com/wusung/oh-my-moda/pull/1097
+**分支：** SA-366-swe-20262771
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771
+**Head：** bc373ee530d48deb97e10a1667ec93bc0937e6ff
+**標題：** 以 ChatGPT 帳號登入：ommd auth 與會話內 /login
+**開立：** task_pr.py 2026-12-31 19:07:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-366
-**分支:** SA-366-swe-20262757
+**分支:** SA-366-swe-20262771
 
-SA-366 第 1 張：ChatGPT 登入的協定與憑證保存。只有程式庫與測試，使用者還看不到任何變化；第 2 張才加登入指令。
+可以用 ChatGPT 帳號登入、切換、查看與登出（REQ-324 第 1、2 張）。還不能用 ChatGPT 訂閱執行模型，那是第 3 張。
+
+這張已包含 #1087 的全部內容，合入這張就不需要另外合入 #1087。
 
 ## 改動
 
-都在 `oh-my-moda-agent/src/auth/chatgpt/`：
+登入程式庫（`oh-my-moda-agent/src/auth/chatgpt/`）：
 
-- 產生授權網址（state、nonce、PKCE），並檢查瀏覽器導回的結果。只監聽 127.0.0.1。
-- 換取 token，並以 OpenAI 公開的 JWKS 驗證 ID token 的簽章、發行者、受眾、期限與 nonce。
-- token 剩 300 秒以內時更新。refresh token 每次更新都會換新，因此以檔案鎖確保同時只有一個程序更新，且呼叫端被取消時仍會存檔。
+- 產生授權網址（state、nonce、PKCE），只在 127.0.0.1 等瀏覽器導回，並以 OpenAI 公開的 JWKS 驗證 ID token。
+- token 剩 300 秒以內時更新；以檔案鎖確保同時只有一個程序更新。
 - 登出時撤銷 token 並清除本機資料；伺服器沒有確認時會回報。
 - 帳號存在 `~/.ommd/.chatgpt.json`，不放進 `.credentials.json`，因為舊版 ommd 改寫後者時會丟掉不認得的欄位。
 
-端點是常數，沒有設定或環境變數可以改。token、授權碼與 verifier 不會出現在 `Debug` 或錯誤訊息。
+指令：
 
-## 相依套件
+- `ommd auth login --provider chatgpt`：印出授權網址並開啟瀏覽器，期限 5 分鐘。SSH 連線或沒有圖形環境時改印 `ssh -L` 的做法；stdin 是終端時，也可以貼上瀏覽器最後停留的網址，輸入不回顯。
+- 已有帳號時先列選單；選還在登入狀態的其他帳號會直接切換。
+- `ommd auth status` 列出 ChatGPT 帳號（JSON 欄位 `chatgptAccounts`）；沒有帳號時輸出不變。
+- `ommd auth logout` 一併登出 ChatGPT 帳號；`--provider chatgpt` 只登出 ChatGPT。
 
-`oh-my-moda-agent` 直接使用 `ring`、`base64`、`url`。三者原本就在相依樹內。
+會話內：
+
+- `/login` 的清單第 2 項是 `Continue with ChatGPT`，也可以輸入 `/login chatgpt`。`moda` 仍是第 1 項與預設。
+- 取消、逾時或失敗時只印訊息，會話繼續，帳號不變。
+- `/logout chatgpt` 登出全部 ChatGPT 帳號；`/logout` 先清除憑證庫，再登出 ChatGPT，其中一項失敗時兩項的結果都會說明。
+
+## 安全
+
+- 端點是常數，沒有設定或環境變數可以改。
+- token、授權碼與 verifier 不會出現在 `Debug` 或錯誤訊息。
+- `oh-my-moda-agent` 新增直接相依 `ring`、`base64`、`url`；三者原本就在相依樹內。
 
 ## 測試
 
-Commit `21cff803f`：
+Commit `bc373ee53`：
 
-- oh-my-moda-agent `--lib`：67 項通過（run 52938054556）
-- oh-my-moda-agent `--lib`：1711 項通過（run 52938316547）
+- oh-my-moda-cli `sa366_`：18 項通過（run 52949461557）
+- oh-my-moda-cli `d258_`：20 項通過（run 52952316683）
+- oh-my-moda-cli `sa064_`：5 項通過（run 52952610117）
+- oh-my-moda-cli `d242_`：36 項通過（run 52952876488）
+- oh-my-moda-agent `--lib`：1723 項通過（run 52953213583）
 
-測試只用假 token 與本機假伺服器，沒有連線到 OpenAI。以真實帳號登入尚未驗證，要等第 2 張有登入指令之後。
+執行檔的測試不走到換取或撤銷 token；這兩步由程式庫測試以本機假伺服器涵蓋。測試只用假 token，沒有連線到 OpenAI。以真實帳號登入尚未驗證，Windows 上的貼上輸入也尚未實測。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

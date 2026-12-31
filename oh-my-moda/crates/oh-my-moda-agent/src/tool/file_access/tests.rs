@@ -29,7 +29,7 @@ fn every_builtin_tool_with_a_path_argument_declares_its_file_use() {
         }
     }
     declared.sort();
-    assert_eq!(declared, ["edit", "glob", "grep", "read", "write"]);
+    assert_eq!(declared, ["NotebookEdit", "edit", "glob", "grep", "read", "write"]);
 }
 
 #[test]

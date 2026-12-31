@@ -1,42 +1,37 @@
 **Task ID:** SA-347
-**PR:** #1079 https://github.com/wusung/oh-my-moda/pull/1079
-**分支：** SA-347-swe-20262751
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-347-swe-20262751
-**Head：** d18541b3a910b3af3ae55978995df7fd9a1c37bd
-**標題：** 摘要請求的備援模型略過窗口較小的條目
-**開立：** task_pr.py 2026-12-31 14:56:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1098 https://github.com/wusung/oh-my-moda/pull/1098
+**分支：** SA-347-swe-20262770
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-347-swe-20262770
+**Head：** f9e6e03b23c8f0f49a9729d37fb9e09e7f53aafb
+**標題：** 壓縮對話之前執行 PreCompact hook
+**開立：** task_pr.py 2026-12-31 19:12:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-347
-**分支:** SA-347-swe-20262751
-
-批次 5c（REQ-310 FR-310-14、AC-310-24）。
-
-## 問題
-
-設有 `fallbackModel` 時，壓縮的摘要請求也會改用備援模型。備援模型的窗口若比目前模型小，摘要請求的內容放不進去，必定失敗。
+**分支:** SA-347-swe-20262770
 
 ## 改動
 
-- 摘要請求從備援清單中略過窗口比目前模型小的條目：不送請求，也不列為失敗。窗口相同或較大的保留，順序不變。
-- 沒有回報窗口的模型以 128,000 計算，與自動壓縮相同。
-- 全部略過時，等同沒有設定備援模型。
-- 一般請求的備援行為不變。
-- 說明見 `docs/usage.md`「摘要請求的備援模型」。
+批次 6：支援 `PreCompact` hook（REQ-309 FR-309-20、REQ-310 FR-310-12）。手動 `/compact`、自動壓縮、請求太長後的重送與子代理的壓縮都會執行。
+
+- `matcher` 比對 `manual`／`auto`。
+- `decision: "block"`、exit 2，或失敗且設了 `onFailure: "block"` 時不壓縮。擋下手動壓縮不送請求；擋下自動壓縮照常送出完整對話，不計入反覆壓縮的判斷；擋下重送時回合以 `Prompt is too long` 結束。
+- stdout 的純文字加入摘要的指示，每個 hook 最多 10,000 個字元。
+- 同一回合相同的訊息只顯示一次；子代理只寫除錯紀錄。
+
+`sa347_autocompact.rs` 只把共用工具改成 `pub(crate)`，測試內容不變。`d201_hook_events.rs` 的支援事件清單加上 `PreCompact`。
 
 ## 測試
 
-Commit `d18541b3a`：
+Commit `f9e6e03b2`：
 
-- oh-my-moda-cli `sa347_compact_fallback`：4 項通過（run 52917942852）
-- oh-my-moda-agent `--lib`：1627 項通過（run 52918217002）
-- oh-my-moda-cli `sa347_`：86 項通過（run 52918479699）
-- oh-my-moda-cli `d330_`：27 項通過（run 52918731017）
-- oh-my-moda-cli `d106_`：6 項通過（run 52918995220）
-- oh-my-moda-cli `subagent`：101 項通過（run 52919239268）
-
-`sa347_compact_fallback` 的每項都有只差一個條件的對照：一般請求仍由較小的模型回答、沒有觸發壓縮時的花費、沒有設定備援模型、兩個模型都沒有回報窗口。
+- oh-my-moda-cli `sa347_`：97 項通過（run 52948547590）
+- oh-my-moda-cli `d201_`：9 項通過（run 52948908617）
+- oh-my-moda-cli `sa346_`：115 項通過（run 52949178738）
+- oh-my-moda-hooks `--lib`：224 項通過（run 52953289029）
+- oh-my-moda-config `--lib`：1278 項通過（run 52953505219）
+- oh-my-moda-agent `--lib`：1646 項通過（run 52953822147）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**已合入：** PR #1079 2cc2e942631ea4dc15165def0ed47491a32db944（pr_merge.py）
+**已合入：** PR #1098 e674c5740a37fcf75645b3bd862fc56c029ca8ae（pr_merge.py）

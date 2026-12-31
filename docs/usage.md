@@ -1469,7 +1469,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 作為子代理執行時，hook 的輸入有 `agent_id` 與 `agent_type`。
 >   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才執行；否則略過 hook 並警告，代理照常執行。使用者層的代理檔與 `--agents` 不需要。
 >   - `disableAllHooks`、managed 的 `allowManagedHooksOnly` 與 `--bare` 也會停用代理的 hook。
->   - 事件與設定檔相同（見「支援的 hook 事件」），但 `Stop` 尚未支援，設定時會警告。
+>   - 事件與設定檔相同（見「支援的 hook 事件」），`Stop` 的行為不同：在子代理結束時以 `SubagentStop` 執行，可讓子代理繼續（連續上限 8 次），不看 `matcher`；以 `--agent` 作為主會話時維持 `Stop`。
 >   - 格式錯誤時略過整個代理檔，原因列在 `ommd doctor`；`--agents` 則直接報錯。
 > - 尚未支援，忽略並警告一次：`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 > - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
@@ -1482,8 +1482,8 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >           LEVEL: info
 >     - github
 >   ```
->   - 只在以 `Agent` 工具委派時啟動。以 `--agent` 作為主會話、`ommd agent-prompt`、`ommd subagent create` 都不啟動。
->   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。不提供 MCP 資源工具。
+>   - 以 `Agent` 工具委派時，在代理執行期間啟動。以 `--agent` 或設定 `agent` 作為主會話時，會話開始時啟動、結束時關閉。`ommd agent-prompt`、`ommd subagent create` 不啟動。
+>   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。以 `Agent` 工具委派時不提供 MCP 資源工具。
 >   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才啟動。使用者層的代理檔與 `--agents` 不需要。
 >   - `--strict-mcp-config` 擋下代理檔的伺服器，不影響 `--agents`；`--bare` 與 `deniedMcpServers`、`allowedMcpServers` 政策對兩者都有效。
 >   - 與主會話的伺服器同名時，使用主會話的，內嵌的不啟動。
@@ -1500,7 +1500,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔 `hooks` 的 `Stop` 與 REQ-165 的 agents 鎖定尚未支援。
+> - REQ-165 的 agents 鎖定尚未支援。
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 >
 > **子代理可再委派自訂代理（D-331，v0.12.0 起，尚未出版）：** 子代理與主會話共用同一份代理清單，因此子代理也能委派 `.claude/agents/*.md` 與 `--agents` 登記的自訂代理。
@@ -1696,7 +1696,7 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - `--name <名稱>` 建立新具名 session 時，使用獨立 UUID（`Uuid::new_v4()`），不再共用佔位 UUID；具名 session 不再互相覆寫 name／cwd／last_used_unix，transcript 亦分開。
 - 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
 - `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
-- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。名稱中的控制字元與看不見的字元會換成空白。
 - 顯示位置（v0.11.0 起；D-195）：互動模式的會話名稱顯示在輸入列上方分隔線的右端，輸入列只有 `❯ `。名稱過長時截斷並以 `…` 結尾，只影響顯示；沒有名稱，或終端太小而不使用固定底部區時不顯示。v0.10.x 以前顯示為 `[名稱] ❯ `。
 
   ```
@@ -2749,6 +2749,17 @@ warning: permission-mode-gate key=permissions.disableBypassPermissionsMode sourc
 
 （對應 SA-175）
 
+v0.12.0 起（尚未出版）：`enforceAvailableModels` 的層級裁決（AC-175-16、FR-175-02）：
+
+| managed 設定檔 | `enforceAvailableModels` 的來源 | 警告 |
+|---|---|---|
+| 不存在，或內容是 `{}` | file 層 | 沒有忽略警告 |
+| 至少有一個鍵（任何鍵），有設 enforce | managed 的值 | file 層也有設時恰一條，沿用現有文字 |
+| 至少有一個鍵，沒設 enforce | 視為 `false` | file 層有設時恰一條：`managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定` |
+
+- `availableModels` 的合併規則不變（OQ-9）：managed 只設 `enforceAvailableModels`、清單在 file 層時，仍以 file 的清單改道。
+- managed 層「存在」指 managed 設定檔載入且至少有一個鍵；`{}` 與不存在皆視為不存在，於是讀 file 層。
+
 ### session scratchpad 目錄（對應 SA-197）
 
 > **安全提醒：使用 v0.8.0-rc.19、v0.9.0-rc.8、v0.10.0-rc.3 以前（含）的候選版時，啟動前請設定環境變數 `OMMD_TMPDIR=/dev/null`。** 這些版本在預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 已修正，不需要再設定（D-164）。
@@ -3268,7 +3279,7 @@ ommd install 2.1.352  # 安裝指定版本號
   - 已載入的技能內文，每個最多約 5,000 token，超過時截斷；合計最多約 25,000 token，視窗較小時為視窗的五分之一，放不下的技能不附。技能的內嵌命令不會重新執行。
   - 待辦清單（還有未完成的項目時）與本次會話最新的計畫檔路徑。
   - 仍在執行的背景命令與子代理，並提醒模型不要重複啟動。
-- 尚未包含：`PreCompact`／`SessionStart` hook。自動壓縮見下節 `/autocompact`。
+- 壓縮前可用 hook 檢查或擋下，見「壓縮前的檢查：`PreCompact`」。尚未包含：`SessionStart` hook。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -3557,6 +3568,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 
 | 事件 | 觸發時機 |
 |---|---|
+| `PreCompact` | 壓縮對話之前，可擋下壓縮或加入摘要指示（v0.12.0 起，尚未出版） |
 | `PreToolUse` | 執行工具之前，可擋下工具 |
 | `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
@@ -3646,6 +3658,31 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 - `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
 
 （對應 SA-346）
+
+### 壓縮前的檢查：`PreCompact`（v0.12.0 起，尚未出版）
+
+壓縮對話之前執行，手動 `/compact` 與自動壓縮都適用，包括子代理自己的壓縮。沒有對話可壓縮時不執行。`matcher` 比對觸發方式：`manual`（`/compact`）或 `auto`（達到門檻，或請求太長而重送）。
+
+```json
+{"hooks": {"PreCompact": [{"matcher": "auto", "hooks": [
+  {"type": "command", "command": "./before-compact.sh"}
+]}]}}
+```
+
+hook 從 stdin 收到 `trigger` 與 `custom_instructions`（`/compact` 後面的文字，沒有時是 `null`），以及 `session_id`、`transcript_path`、`cwd`、`permission_mode`；子代理另有 `agent_id`、`agent_type`。
+
+| 寫法 | 結果 |
+|---|---|
+| `"decision": "block"`，或 exit 2（理由取 stderr） | 不壓縮，顯示理由 |
+| stdout 印出純文字 | 加入摘要的指示，排在 `/compact` 的指示之後；每個 hook 最多 10,000 個字元 |
+| 失敗或逾時 | 顯示原因，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
+
+- stdout 是 JSON 物件時，只看 `decision` 與 `reason`；`additionalContext`、`continue`、`systemMessage` 沒有作用。
+- 擋下 `/compact`：不送請求，對話不變。
+- 擋下自動壓縮：以完整的對話照常送出，下次達到門檻時再執行一次 hook。
+- 請求太長時擋下壓縮：該回合失敗，顯示 `Prompt is too long`；`-p` 的結束碼是 1。
+
+（對應 SA-347）
 
 ### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
 
@@ -3851,7 +3888,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - `SubagentStop` 的輸入多 `agent_id`、`agent_type` 與 `agent_transcript_path`（子代理的紀錄檔），`transcript_path` 則是主會話的檔案。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
 
-**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。舊設定的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。
+**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。設定檔的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。代理定義內的 `Stop` 例外，會在該子代理結束時以 `SubagentStop` 執行。
 
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
@@ -3898,6 +3935,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `PostToolUse`、`PostToolUseFailure` | 600 秒 | 不影響對話，互動模式顯示逾時；設 `"onFailure": "block"` 時把逾時說明送給模型 |
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `SubagentStop` | 600 秒 | 印警告，允許結束 |
+| `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
@@ -4164,6 +4202,23 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-335）
 
+### NotebookEdit 工具：修改 Jupyter notebook 的儲格（SA-188，v0.12.0 起，尚未出版）
+
+模型可以用 `NotebookEdit` 修改 `.ipynb` 檔案中的一個儲格，不必改寫整份 JSON。
+
+| 參數 | 說明 |
+|---|---|
+| `notebook_path` | notebook 的路徑 |
+| `edit_mode` | `replace`（預設）、`insert`、`delete` |
+| `cell_id` | 要修改的儲格。沒有 id 的儲格寫 `cell-N`，N 從 0 起算。`insert` 時插在這個儲格之後，省略則插在開頭 |
+| `new_source` | 新內容；`delete` 不需要 |
+| `cell_type` | `code` 或 `markdown`；`insert` 必填 |
+
+- 取代程式碼儲格時，會清除它的輸出與執行次數。
+- 權限與 Edit 相同：`acceptEdits` 模式直接修改工作目錄內的檔案，其他情況先詢問，核准畫面顯示儲格的前後差異。
+- 指定路徑的規則請寫 `Edit(路徑)`，例如 `"deny": ["Edit(reports/**)"]`。要停用整個工具，`deny` 寫 `NotebookEdit`。
+- hook 的 `matcher` 請寫 `NotebookEdit`；`Edit` 不會觸發。輸入的 `notebook_path` 是絕對路徑。
+
 ### Edit 工具處理 BOM／CRLF 檔案（SA-209-swe-ommd-edit-failure-defect）
 
 Edit 可直接編輯帶 UTF-8 BOM 或使用 CRLF（Windows）換行的檔案，不需要先轉檔：
@@ -4275,6 +4330,28 @@ ommd -p "hi"
 - 這個變數會傳給 Bash、hook 等子程序。值含有憑證時請留意。
 
 （對應 SA-332）
+
+### `--betas` 與 `OMMD_BETAS`（SA-022）
+
+適用於 v0.12.0 起（尚未出版）。
+
+把 `anthropic-beta` 標頭加到送往 Anthropic Messages 端點（`POST …/v1/messages`）的請求，含子代理與壓縮的摘要請求。模型清單、OpenAI 相容協定、檔案下載、MCP 都不送。
+
+```bash
+ommd -p "hi" --betas context-1m-2025-08-07
+export OMMD_BETAS=context-1m-2025-08-07
+ommd -p "hi"
+```
+
+- `--betas` 只在 `-p` 生效；沒有 `-p` 時印一行警告後忽略，照常啟動。`OMMD_BETAS` 在 `-p` 與互動模式都生效。
+- 兩者都設時合併：旗標在前、環境變數在後，重複的值去掉。值以逗號或空白切分。
+- 合法字元是英數、`-`、`_`、`.`。不合法的值印警告後略過，其餘照送，不影響結束碼。
+- 舊名 `ANTHROPIC_BETAS` 為後備，同時設時以 `OMMD_BETAS` 為準，並印出一次棄用警告。
+- 合併成一個 `anthropic-beta` 標頭。`OMMD_CUSTOM_HEADERS` 也設了 `anthropic-beta` 時，以自訂標頭為準。
+- ommd 不檢查名稱是否為真實存在的 beta；端點拒絕時照現有的 HTTP 錯誤顯示。
+- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 還沒實作，完成後再顯示。
+
+（對應 SA-022）
 
 ### 模型端點重新導向到其他主機時不跟隨（D-115）
 
@@ -4661,7 +4738,28 @@ export NODE_EXTRA_CA_CERTS=/path/to/ca.pem
 - 自訂的 CA 憑證同樣要符合下一節的規定，例如必須標示為 CA。
 - 不支援 `NODE_TLS_REJECT_UNAUTHORIZED=0`：啟動時警告，憑證照常驗證。
 - 採用了哪些來源、檔案與憑證張數，寫在 debug log（`--debug=network`）。
-- 尚未支援：用戶端憑證（mTLS）、在 `/status` 顯示代理與憑證設定。
+- 尚未支援：在 `/status` 顯示代理與憑證設定。
+
+**用戶端憑證（mTLS）。** 端點要求用戶端憑證時，設定 PEM 憑證與私鑰的路徑：
+
+```bash
+export CLAUDE_CODE_CLIENT_CERT=/path/to/client.pem
+export CLAUDE_CODE_CLIENT_KEY=/path/to/client.key
+```
+
+| 變數 | 說明 |
+|---|---|
+| `CLAUDE_CODE_CLIENT_CERT` | 用戶端憑證；後面可接中繼憑證 |
+| `CLAUDE_CODE_CLIENT_KEY` | 私鑰，格式為 PKCS#8、PKCS#1 或 SEC1；可與憑證放在同一個檔案 |
+| `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | 加密私鑰（`BEGIN ENCRYPTED PRIVATE KEY`）的密碼；私鑰沒有加密時忽略 |
+| `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` | 設為 `1` 或 `true` 時，連線失敗後不重新讀取憑證 |
+
+- 適用於所有 HTTPS 連線，包括模型端點、MCP 與 HTTP hook；對方要求時才送出憑證。
+- 也可以寫在使用者設定檔的 `env`。專案設定檔的 `env` 不能指定。
+- 只設一個、檔案無法使用或密碼錯誤時，ommd 照常啟動；連線失敗時，錯誤訊息會說明原因。`--debug=network` 可看到載入結果。
+- 憑證輪替：模型請求因連線問題重試之前，會重新讀取這兩個檔案，不必重新啟動。新檔案無法使用時，沿用原本的憑證。
+- 密碼不會傳給 ommd 執行的命令，也不會出現在輸出與 debug log。
+- 標頭含 `Proc-Type: 4,ENCRYPTED` 的舊式加密私鑰不支援，請先轉換：`openssl pkcs8 -topk8 -in old.key -out client.key`。
 
 ### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
 
@@ -5385,7 +5483,7 @@ Bash 規則不核准寫入的檔案。`make > build.log` 除了 `Bash(make *)`�
 | 規則 | 適用 |
 |---|---|
 | `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令，但不擋只寫入的指令 |
-| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
+| `Edit(路徑)` | Write、Edit、NotebookEdit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
 | `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。

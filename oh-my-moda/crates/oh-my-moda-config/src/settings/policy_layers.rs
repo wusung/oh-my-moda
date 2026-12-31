@@ -11,6 +11,8 @@ pub struct PolicyRaw {
     pub denied_models: Option<Result<Vec<String>, ()>>,
     pub available_models_match: Option<Result<String, ()>>,
     pub enforce_available_models: Option<Result<bool, ()>>,
+    /// 該層是否載入了至少一個頂層鍵；`{}` 或不存在均為 false，供 `resolve_enforce` 判定「managed 層存在」。
+    pub has_keys: bool,
 }
 /// 從 settings 檔頂層 JSON object 抽出 policy 四鍵（未知鍵照舊忽略）。
 /// 型別錯誤不造成該層整體失敗（FR-175-15），僅就該鍵視同未設。
@@ -27,6 +29,7 @@ pub(super) fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>)
         denied_models: get(obj, "deniedModels"),
         available_models_match: get(obj, "availableModelsMatch"),
         enforce_available_models: get(obj, "enforceAvailableModels"),
+        has_keys: !obj.is_empty(),
     }
 }
 
@@ -61,20 +64,34 @@ pub(super) fn resolve_managed_only_string_array(
     }
 }
 
-/// enforceAvailableModels：managed 存在（含無效值）則僅讀 managed，否則讀 file；
-/// 型別錯誤 → false＋警告。file 出現且 managed 生效時忽略 file＋一條警告（OQ-1）。
+/// enforceAvailableModels：managed 層存在（設定檔載入且含至少一個鍵）則僅讀 managed，
+/// 否則讀 file；managed 未設該鍵視為 `false`；型別錯誤 → `false`＋警告。
+/// file 出現且 managed 生效時忽略 file＋一條警告（OQ-1）。
+/// `managed` 已由呼叫端依 `has_keys` 判定是否存在；`{}` 與不存在皆視為不存在，於是讀 file 層。
+/// 警告文字（AC-175-16）：
+/// - managed 有出現 enforceAvailableModels 鍵（含型別錯誤）且 file 也有設 → 「enforceAvailableModels 已由 managed settings 設定，已忽略 {src} 的設定」
+/// - managed 存在但未出現 enforceAvailableModels 鍵且 file 也有設 → 「managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定」
 pub(super) fn resolve_enforce(
     managed: PolicyLayerRef<'_, bool>,
     file: PolicyLayerRef<'_, bool>,
     warnings: &mut Vec<String>,
 ) -> bool {
-    let managed_present = managed.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false);
+    let managed_present = managed.is_some();
     let file_present = file.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false);
     if managed_present && file_present {
         let src = file.as_ref().map(|(s, _)| s.as_str()).unwrap_or("file settings");
-        warnings.push(format!(
-            "enforceAvailableModels 已由 managed settings 設定，已忽略 {src} 的設定"
-        ));
+        match managed {
+            Some((_, Some(_))) => {
+                warnings.push(format!(
+                    "enforceAvailableModels 已由 managed settings 設定，已忽略 {src} 的設定"
+                ));
+            }
+            _ => {
+                warnings.push(format!(
+                    "managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定"
+                ));
+            }
+        }
     }
     let chosen = if managed_present { managed } else { file };
     match chosen {
@@ -87,6 +104,20 @@ pub(super) fn resolve_enforce(
         }
         _ => false,
     }
+}
+
+/// 從 managed 層取出 enforce_available_models 的引用；`has_keys` 為 false（`{}` 或不存在）時回 `None`，
+/// 否則等同 `layer_ref(layer, |r| &r.enforce_available_models)`。
+pub(super) fn managed_enforce(
+    layer: Option<&(String, PathBuf, Settings, FallbackParse)>,
+) -> PolicyLayerRef<'_, bool> {
+    let Some((_, _, s, _)) = layer else {
+        return None;
+    };
+    if !s.model_policy_raw.has_keys {
+        return None;
+    }
+    layer_ref(layer, |r| &r.enforce_available_models)
 }
 
 /// availableModels：managed 存在（含無效值）時 managed 勝出、file 同鍵忽略＋一條警告；
@@ -196,3 +227,6 @@ pub(super) fn filter_reserved_denied(denied: Vec<String>, warnings: &mut Vec<Str
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

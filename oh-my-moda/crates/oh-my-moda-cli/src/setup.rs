@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod betas;
 pub(crate) mod config_file; // REQ-022：`--config`
 pub(crate) mod custom_headers;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
@@ -320,8 +321,6 @@ pub(crate) fn load_settings(
 ) -> Settings {
     let (settings, mut warnings) =
         collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact, bare);
-    // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
-    warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     for line in &warnings {
         eprintln!("{line}");
     }

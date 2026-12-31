@@ -57,6 +57,7 @@ mod missing_script;
 mod permission_request;
 mod plugin;
 pub mod post_tool;
+mod pre_compact;
 mod process_tree;
 mod spawn;
 mod stop;
@@ -67,6 +68,7 @@ mod user_prompt;
 pub use decision::{HookSource, PreToolUseDecision};
 pub use permission_request::{PermissionAnswer, PermissionRequestInput, PermissionRequestOutcome};
 pub use plugin::PluginHooks;
+pub use pre_compact::{PreCompactInput, PreCompactOutcome};
 pub use stop::{StopInput, StopOutcome};
 pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};
 pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
@@ -313,7 +315,9 @@ impl Hooks {
             // 代理自己的 hook：代理內去重，與設定檔／外掛不去重；`Matched.plugin` 為 `None`。
             let mut hooks = Vec::new();
             for (group_event, group) in &self.agent {
-                if group_event != event || !matcher::applies(event, &group.matcher, target) {
+                // 代理定義的 `Stop` 在子代理結束時以 `SubagentStop` 執行；matcher 依寫下的事件判斷，`Stop` 不看 matcher。
+                let same = group_event == event || (event == "SubagentStop" && group_event == "Stop");
+                if !same || !matcher::applies(group_event, &group.matcher, target) {
                     continue;
                 }
                 hooks.extend(group.hooks.iter().cloned());
