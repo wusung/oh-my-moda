@@ -38,3 +38,24 @@
 1. **`skills.paths`、外掛與 `/skill load` 的技能要走與 `.claude/skills` 相同的展開流程**：代換 `${CLAUDE_SKILL_DIR}` 與 `$ARGUMENTS`，內嵌命令經過權限、沙箱與 managed 判斷後執行。否則建議的遷移寫法對它們無效。這取代規格中「Registered 分支用 `.literal()`」；`--bare`、`--safe-mode` 等既有的停用條件不變。
 2. 加一組測試：`skills.paths` 的技能內文寫 `` !`bash ${CLAUDE_SKILL_DIR}/run.sh` ``，有 `Bash` allow 時執行；對照只拿掉 allow，不執行。
 3. 使用說明的修改位置與建議文字見 `/home/ubuntu/Workspace/oh-my-moda/docs/notes/changelog-drafts/v012-20270101.md` 末節；其中未實測的敘述要先確認再寫。
+
+### swe-20262796（2027-01-01）：實作完成、尚未 commit，一項清單外測試改動請同意
+
+- **清單外的既有測試**：`oh-my-moda/crates/oh-my-moda-cli/src/commands/plugin/install/tests.rs`。移除 `SkillDefinition` 的 `script_path`、`timeout` 兩欄後，該檔 `test_skill()` 的字面值編譯失敗（E0560）。改動只有刪掉這兩行與隨之未用的 `use std::time::Duration;`，沒有動任何斷言。
+- 狀態：`check -p oh-my-moda-agent -p oh-my-moda-cli --tests` rc=0；`MODULE-LINT OK 1666`；12 檔 +140／−413。修正前測試在暫時 worktree `D-413-red`（分支 `D-413-red-swe-20262796`，因 `quick_test.py` 不接受 detached HEAD）排隊中。
+- 同意後：commit 行為改動、排修正後測試、再做文件 commit。
+
+### Lead 審查未提交的實作（2027-01-01）：同意，修提示後 commit
+
+- **清單外的測試改動同意**：`plugin/install/tests.rs` 只刪兩個欄位與未用的 `use`。D-418 會刪掉整個檔，合併時若出現「一邊修改、一邊刪除」，採刪除。
+- 已登記的技能走相同的展開流程，未信任資料夾、`--bare`、停用技能時保留原文，正確。
+
+提示訊息 `warn_ignored` 要改：
+
+1. **不可對 `.claude/skills` 的技能提示 `run.sh`。** 這些技能的腳本原本就不會自動執行，附 `run.sh` 又在內文自己呼叫它是 Claude Code 常見的寫法，現在每次叫用都會誤報。隱含的 `run.sh` 只在 `skills.paths`、外掛、`/skill load` 的技能提示，而且內文已提到 `run.sh` 時不提示。frontmatter 明確寫了 `script` 或 `timeout_secs` 的，所有來源都提示。
+2. 建議的寫法用實際檔名：有 `script: x.py` 時不要叫使用者寫 `run.sh`。
+3. 技能名稱與檔名印出前要處理控制字元（用既有的 `printable`）。
+
+測試各加一項：`.claude/skills` 附 `run.sh` → 沒有提示；對照 `skills.paths` 附 `run.sh` → 有提示；`script: x.py` → 提示含 `x.py`。
+
+commit 後排修正後測試，再做文件。文件 commit 送審時一起看。
