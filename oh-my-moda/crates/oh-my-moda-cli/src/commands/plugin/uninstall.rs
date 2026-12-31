@@ -54,7 +54,9 @@ pub(crate) fn run(plugin: String, _purge: bool) {
     // 是使用者自己的內容，一律不刪。
     println!("已移除外掛 '{}'", printable(&plugin));
     // 不跟隨連結：指向不存在目標的連結也算使用者的內容。
-    let skills_dir = dirs::home_dir().map(|home| home.join(".claude").join("skills").join(&removed.name));
+    // 舊紀錄可能有 `.`、`..` 或含分隔字元的名稱：這種名稱指不到單一技能目錄。
+    let plain = !matches!(removed.name.as_str(), "" | "." | "..") && !removed.name.contains(['/', '\\']);
+    let skills_dir = dirs::home_dir().filter(|_| plain).map(|home| home.join(".claude").join("skills").join(&removed.name));
     if skills_dir.is_some_and(|dir| std::fs::symlink_metadata(dir).is_ok()) {
         println!("~/.claude/skills/{} 是你自己的內容，沒有刪除", printable(&removed.name));
     }

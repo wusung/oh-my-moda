@@ -81,12 +81,9 @@ pub(crate) async fn run(
         None => parse_plugin_spec(&plugin),
     };
 
-    // 本地路徑安裝時，以目錄名稱為外掛名稱（較易於後續 enable/disable/uninstall 指稱）。
-    let display_name = if plugin_path.is_dir() {
-        plugin_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.clone())
-    } else {
-        name.clone()
-    };
+    let display_name = display_name(plugin_path, &name);
+    let plain = git.is_none() && !plugin_path.exists() && Archive::parse(&plugin).is_none();
+    reject_bad_name(&display_name, plain);
 
     // 取得外掛之前先確認安裝紀錄可讀；損壞時停止，還沒有 clone、下載、搬檔或執行 install 命令（D-329）。
     if let Err(e) = load_registry() {
@@ -160,6 +157,26 @@ pub(crate) async fn run(
         command_failed,
         &hooks,
     );
+}
+
+/// 本地路徑安裝時，以目錄名稱為外掛名稱（較易於後續 enable/disable/uninstall 指稱）；其他用 `name`。
+fn display_name(path: &Path, name: &str) -> String {
+    if !path.is_dir() {
+        return name.to_string();
+    }
+    // `.`、`..`、`foo/..` 沒有 `file_name`，改取實際目錄的名稱。
+    let own = path.file_name().map(|n| n.to_os_string());
+    let own = own.or_else(|| path.canonicalize().ok()?.file_name().map(|n| n.to_os_string()));
+    own.map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// 名稱會用在路徑與指稱外掛：拒絕空字串、`.`、`..`，以結束碼 1 結束。
+/// `plain`（純名稱或 `名稱@marketplace`）另外拒絕路徑分隔字元。
+fn reject_bad_name(name: &str, plain: bool) {
+    if matches!(name, "" | "." | "..") || (plain && name.contains(['/', '\\'])) {
+        eprintln!("Error: PLG_INSTALL_NAME 外掛名稱不能使用：{}", printable(name));
+        std::process::exit(1);
+    }
 }
 
 /// 新會話自動載入用的安裝路徑：git、`.zip` 的安裝目錄或本機路徑，取絕對路徑（D-092）。

@@ -85,3 +85,63 @@ fn says_nothing_about_a_missing_skill_directory() {
     assert!(!env.path("home/.ommd/plugins/data/demo").exists(), "資料目錄應刪除");
     assert!(source.is_dir(), "安裝來源仍在");
 }
+
+fn registry(env: &Env) -> String {
+    std::fs::read_to_string(env.path("home/.ommd/plugins/registry.json")).unwrap_or_default()
+}
+
+/// 舊版接受過的名稱 `..`、`.`：解除註冊時使用者的檔案逐位元組不變。
+#[test]
+fn old_dot_names_are_unregistered_without_touching_user_files() {
+    for (name, flags) in [("..", &[][..]), ("..", &["--purge"]), (".", &[]), (".", &["--purge"])] {
+        let env = Env::new();
+        let entry = serde_json::json!({"name": name, "version": "", "enabled": true, "source": "x", "installed_at": "0"});
+        std::fs::create_dir_all(env.path("home/.ommd/plugins")).unwrap();
+        env.put("home/.ommd/plugins/registry.json", &serde_json::json!({"plugins": [entry]}));
+        let (settings, skill) = (env.path("home/.claude/settings.json"), env.path("home/.claude/skills/own/SKILL.md"));
+        std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+        std::fs::write(&settings, "{\n  \"model\": \"mine\"\n}\n").unwrap();
+        std::fs::write(&skill, "MY-SKILL").unwrap();
+        let before = [&settings, &skill].map(|path| std::fs::read(path).unwrap());
+
+        let out = plugin(&env, &[&["uninstall", name], flags].concat());
+
+        let after = [&settings, &skill].map(|path| std::fs::read(path).ok());
+        assert_eq!(after, before.map(Some), "{name} {flags:?}：{out}");
+        assert!(!out.contains(KEPT), "{out}");
+        let left: serde_json::Value = serde_json::from_str(&registry(&env)).unwrap();
+        assert_eq!(left["plugins"], serde_json::json!([]), "{name} {flags:?}");
+    }
+}
+
+/// 安裝端拒絕不能當名稱的寫法，紀錄不變；對照：`demo@x` 成功。
+#[test]
+fn install_rejects_names_that_are_paths() {
+    let env = Env::new();
+    for spec in ["..@x", ".@x", "a/b@x", "a\\b@x"] {
+        let before = registry(&env);
+        let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").args(["plugin", "install", spec]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{spec}：{stderr}");
+        assert!(stderr.contains("PLG_INSTALL_NAME"), "{spec}：{stderr}");
+        assert_eq!(registry(&env), before, "{spec}");
+    }
+    plugin(&env, &["install", "demo@x"]);
+    assert!(registry(&env).contains("\"demo\""));
+}
+
+/// 在外掛目錄內 `install .`：以目錄名稱登記。
+#[test]
+fn installing_the_current_directory_uses_its_name() {
+    let env = Env::new();
+    let source = env.path("here-plugin");
+    std::fs::create_dir_all(source.join(".claude-plugin")).unwrap();
+    std::fs::write(source.join(".claude-plugin/plugin.json"), r#"{"name":"here-plugin"}"#).unwrap();
+    std::fs::create_dir_all(source.join("skills/s")).unwrap();
+    std::fs::write(source.join("skills/s/SKILL.md"), "---\nname: s\ndescription: d\n---\nbody\n").unwrap();
+    let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").current_dir(&source).args(["plugin", "install", "."]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(registry(&env).contains("\"here-plugin\""), "{}", registry(&env));
+    plugin(&env, &["uninstall", "here-plugin"]);
+    assert!(source.join(".claude-plugin/plugin.json").is_file(), "外掛目錄仍在");
+}
