@@ -13,7 +13,7 @@ use super::args::{self, ReviewArgs};
 use super::git::ReviewEnv;
 use super::session::SessionState;
 use super::target::{self, Target};
-use super::{comment, engine, fix, format, review_rules, ultra};
+use super::{comment, engine, fix, format, review_rules, scope, ultra};
 
 /// `/code-review ultra` 不支援的旗標訊息（`--post` 請改用 `ommd ultrareview <PR> --post`）。
 pub const ULTRA_FLAGS_UNSUPPORTED: &str =
@@ -52,13 +52,15 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<(String, 
     }
     let resolved = ctx.state.lock().expect("code-review session lock").resolve(&args);
     let target = target::classify(&ctx.env, args.target.as_deref()).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let diff = target::collect(&ctx.env, &target).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let diff = target::collect_for_review(&ctx.env, &target).map_err(|e| anyhow::anyhow!("{e}"))?;
     let rules = review_rules::collect(&ctx.env, &diff.diff);
     let review_md = rules.prompt();
+    // 無 target 且沒有已追蹤改動：照樣送審查請求（REQ-276 FR-276-03）。
+    let nothing = matches!(target, Target::DefaultBranch) && diff.diff.trim().is_empty();
     let (mut findings, total_tokens) = engine::run_review(
         ctx.model.clone(),
         &resolved.plan,
-        &diff.diff,
+        if nothing { scope::NO_TRACKED_CHANGES } else { &diff.diff },
         ctx.claude_md.as_deref(),
         review_md.as_deref(),
     )
@@ -70,6 +72,13 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<(String, 
     let shown = format::select(findings, resolved.show_nits, resolved.show_pre_existing, resolved.max_findings);
     let header = format!("Code review ({} effort) of {}:", resolved.level.as_str(), diff.description);
     let mut out = format::render(&header, &shown);
+    if nothing && shown.findings.is_empty() {
+        out = scope::NOTHING_TO_REVIEW.to_string();
+    }
+    let notes = [nothing.then(|| scope::untracked_note(&ctx.env)).flatten(), scope::truncation_note(&diff.diff)];
+    for note in notes.into_iter().flatten() {
+        out.push_str(&format!("\n\n{note}"));
+    }
     if let Some(summary) = rules.summary() {
         out.push_str(&format!("\n\n{summary}"));
     }
@@ -97,18 +106,13 @@ async fn finish(
     out: &mut String,
 ) -> anyhow::Result<()> {
     if args.comment {
-        let pr = comment::resolve_pr(&ctx.env, target, diff.pr.as_ref()).map_err(|e| anyhow::anyhow!("{out}\n\n{e}"))?;
-        let report = comment::post(&ctx.env, &pr, findings).map_err(|e| anyhow::anyhow!("{out}\n\n--comment: {e}"))?;
-        out.push_str(&format!(
-            "\n\n--comment: posted {} comment(s) to {}{}.",
-            report.posted,
-            pr.id,
-            if report.skipped_duplicates > 0 {
-                format!(" ({} already posted, skipped)", report.skipped_duplicates)
-            } else {
-                String::new()
+        match comment::resolve_pr(&ctx.env, target, diff.pr.as_ref()) {
+            Ok(pr) => {
+                let report = scope::publish(&ctx.env, &pr, findings).map_err(|e| anyhow::anyhow!("{out}\n\n--comment: {e}"))?;
+                out.push_str(&format!("\n\n{report}"));
             }
-        ));
+            Err(_) => out.push_str("\n\n--comment 已忽略：這個 target 沒有對應的 PR／MR。"),
+        }
     }
     if args.fix {
         match fix::apply(ctx.model.clone(), &ctx.env, &diff.diff, findings).await {

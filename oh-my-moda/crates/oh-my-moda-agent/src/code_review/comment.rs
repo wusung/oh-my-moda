@@ -19,6 +19,8 @@ const LEDGER: &str = "ommd-code-review-posted";
 pub struct CommentReport {
     pub posted: usize,
     pub skipped_duplicates: usize,
+    /// 發布失敗的 finding 與原因。
+    pub failed: Vec<(ReviewFinding, String)>,
 }
 
 /// 穩定的 finding 鍵（FNV-1a 64，跨版本一致）。
@@ -126,7 +128,7 @@ fn post_one(env: &ReviewEnv, pr: &PrRef, head_sha: &str, f: &ReviewFinding, body
     }
 }
 
-/// 對每個 finding 各發一則；已發布者略過。
+/// 對每個 finding 各發一則；已發布者略過。單筆失敗記下後繼續。
 pub fn post(env: &ReviewEnv, pr: &PrRef, findings: &[ReviewFinding]) -> Result<CommentReport, String> {
     let head_sha = match pr.host {
         Host::GitHub => run_ok(env, "gh", &["pr", "view", &pr.id, "--json", "headRefOid", "--jq", ".headRefOid"])?
@@ -145,7 +147,10 @@ pub fn post(env: &ReviewEnv, pr: &PrRef, findings: &[ReviewFinding]) -> Result<C
         }
         let (head, fix) = finding_text(f);
         let body = format!("{head}\n\n{fix}\n\n<!-- ommd-code-review:{key} -->");
-        post_one(env, pr, &head_sha, f, &body)?;
+        if let Err(why) = post_one(env, pr, &head_sha, f, &body) {
+            report.failed.push((f.clone(), why));
+            continue;
+        }
         append_ledger(env, &entry);
         report.posted += 1;
     }

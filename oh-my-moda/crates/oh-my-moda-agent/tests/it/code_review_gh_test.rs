@@ -84,14 +84,14 @@ async fn ac08_comment_posts_inline_once_per_finding() {
     assert_eq!(calls(&log).iter().filter(|c| c[0] == "api").count(), 2, "重試不得重複發布");
 }
 
-// FR-276-08：target 沒有對應 PR 時明確報錯，不靜默略過。
+// FR-276-08：target 沒有對應 PR 時照常審查，說明 `--comment` 已忽略。
 #[tokio::test]
-async fn comment_without_pr_errors() {
+async fn comment_without_pr_is_ignored_with_a_note() {
     let (dir, m, state) = (feature_repo(), Arc::new(ReviewMock::default()), Mutex::new(SessionState::default()));
     let (log, path) = fake_gh(dir.path());
     let mut c = ctx(&m, dir.path(), &state);
     c.env.path_env = Some(path);
-    let err = run(&c, &["--comment"]).await.map(|(o, _)| o).unwrap_err().to_string();
-    assert!(err.contains("no pull request / merge request found"), "{err}");
+    let out = run(&c, &["--comment"]).await.map(|(o, _)| o).unwrap();
+    assert!(out.contains("BUG one") && out.contains("--comment 已忽略"), "{out}");
     assert_eq!(calls(&log).iter().filter(|c| c[0] == "api").count(), 0);
 }

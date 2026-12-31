@@ -1,9 +1,9 @@
 //! `/code-review` target 解析與 diff 取得（REQ-276 FR-276-03／04、NFR-276-01／02）。
 //!
-//! - 無 target：當前分支相對預設分支的已提交變更（merge-base..HEAD），不含未提交變更。
+//! - 無 target 與路徑：`/code-review` 比到工作樹（含未提交的已追蹤改動，[`collect_for_review`]）；
+//!   ultrareview 只看已提交變更（[`collect`]）。
 //! - PR／MR（`123`、`#123`、URL）：`gh pr diff`／`glab mr diff`；失敗即停止，不改審當前分支。
 //! - git 範圍（`a...b`／`a..b`），可加 `plus uncommitted changes`。
-//! - 路徑：只審該路徑內的變更。
 //! - 分支名：該分支相對預設分支的已提交變更（只讀 git 物件，不 checkout）。
 
 use super::git::ReviewEnv;
@@ -157,7 +157,7 @@ pub fn merge_base(env: &ReviewEnv, a: &str, b: &str) -> Result<String, TargetErr
 }
 
 fn git_diff(env: &ReviewEnv, args: &[&str]) -> Result<String, TargetError> {
-    let mut full = vec!["diff", "--no-color", "--no-ext-diff"];
+    let mut full = vec!["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
     full.extend_from_slice(args);
     env.git(&full).map_err(TargetError::Git)
 }
@@ -167,13 +167,13 @@ fn untracked_diff(env: &ReviewEnv) -> Result<String, TargetError> {
     let list = env.git(&["ls-files", "--others", "--exclude-standard", "-z"]).map_err(TargetError::Git)?;
     let mut out = String::new();
     for file in list.split('\0').filter(|f| !f.is_empty()) {
-        let r = env.run("git", &["diff", "--no-color", "--no-index", "--", "/dev/null", file]).map_err(TargetError::Git)?;
+        let r = env.run("git", &["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--", "/dev/null", file]).map_err(TargetError::Git)?;
         out.push_str(&r.stdout);
     }
     Ok(out)
 }
 
-fn read_pr(env: &ReviewEnv, pr: &PrRef) -> Result<String, TargetError> {
+pub(super) fn read_pr(env: &ReviewEnv, pr: &PrRef) -> Result<String, TargetError> {
     let (program, args) = match pr.host {
         Host::GitHub => ("gh", ["pr", "diff", pr.id.as_str()]),
         Host::GitLab => ("glab", ["mr", "diff", pr.id.as_str()]),
@@ -211,6 +211,28 @@ fn range_with_uncommitted(env: &ReviewEnv, range: &str) -> Result<(String, Strin
     let mut diff = git_diff(env, &[&point])?;
     diff.push_str(&untracked_diff(env)?);
     Ok((format!("{range} plus uncommitted changes"), diff))
+}
+
+/// `/code-review` 的審查範圍：無 target 與路徑 target 用 `git diff <merge-base>`（比到工作樹），
+/// 其他同 [`collect`]。受限的 repo 由 `repo_git` 拒絕，錯誤往上傳，不退回只審已提交。
+pub fn collect_for_review(env: &ReviewEnv, target: &Target) -> Result<ReviewDiff, TargetError> {
+    let path = match target {
+        Target::DefaultBranch => None,
+        Target::Path(p) => Some(p.clone()),
+        _ => return collect(env, target),
+    };
+    let base = default_base(env)?;
+    let mb = merge_base(env, &base, "HEAD")?;
+    let mut args = vec![mb.as_str()];
+    if let Some(p) = &path {
+        args.extend(["--", p]);
+    }
+    let diff = git_diff(env, &args)?;
+    let mut description = format!("HEAD vs {base} (changes since {}, including uncommitted)", &mb[..mb.len().min(12)]);
+    if let Some(p) = &path {
+        description = format!("{p} in {description}");
+    }
+    Ok(ReviewDiff { description, diff, pr: None, path_filter: path })
 }
 
 /// 依 target 取得 diff。

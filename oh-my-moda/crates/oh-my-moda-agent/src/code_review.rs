@@ -20,6 +20,7 @@ pub mod format;
 pub mod git;
 pub mod level;
 pub mod review_rules;
+mod scope;
 pub mod session;
 pub mod target;
 pub mod ultra;

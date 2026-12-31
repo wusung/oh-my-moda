@@ -23,6 +23,22 @@ fn clip(diff: &str) -> String {
     format!("{head}\n[diff truncated after {MAX_DIFF_CHARS} characters]\n")
 }
 
+/// 超過上限時，沒有完整送出的檔案（依 `diff --git` 段落）。
+pub fn unreviewed_files(diff: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    let (mut end, mut name) = (0, None);
+    for line in diff.split_inclusive('\n') {
+        if let Some(header) = line.strip_prefix("diff --git ") {
+            name = header.trim_end().rsplit_once(" b/").map(|(_, b)| b.to_string());
+        }
+        end += line.chars().count();
+        if end > MAX_DIFF_CHARS {
+            files.extend(name.take());
+        }
+    }
+    files
+}
+
 /// REVIEW.md 規則段（REQ-110）；只給負責規範的審查代理，沒有規則時為空字串。
 fn review_md_section(reviewer: Reviewer, review_md: Option<&str>) -> String {
     match (reviewer, review_md) {
