@@ -250,7 +250,8 @@ impl AgenticLoop {
         approved: &mut Option<Loss>,
     ) -> Result<PromptAnswer, anyhow::Error> {
         match permission {
-            ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => {
+            // D-387：`auto` 與 hook 的界線相同，關鍵刪除與一律詢問的操作只有使用者或核准工具能回答。
+            ToolPermission::NeedsPrompt(reason, _) if !self.hook_may_approve(call, approved.as_ref()) => {
                 self.answer_always_ask(call, arguments, reason).await
             }
             ToolPermission::NeedsPrompt(reason, offers) => self.answer_prompt(call, arguments, reason, offers.clone()).await,

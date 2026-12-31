@@ -114,7 +114,7 @@ Edit file
 - 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
   - `● Bash(ls -l)` 表示即將執行 Bash 工具，參數為 `ls -l`。
   - `⎿ file.txt` 表示工具執行結果的摘要。
-- `--permission-prompts auto`（已淘汰）會自動核准原本需要詢問的呼叫，不限於 `--allowed-tools` 清單；deny 規則仍生效，少數一律詢問的操作仍會詢問。請改用 `--permission-mode bypassPermissions`。
+- `--permission-prompts auto`（已淘汰）會自動核准原本需要詢問的呼叫，不限於 `--allowed-tools` 清單；deny 規則仍生效，少數一律詢問的操作仍會詢問。刪除關鍵路徑（例如工作目錄本身、家目錄）不由 `auto` 核准（v0.12.0 起，尚未出版）：互動模式詢問使用者；`-p` 由 `--permission-prompt-tool` 決定，沒有核准工具時拒絕。v0.11.0 以前（含）會直接刪除。請改用 `--permission-mode bypassPermissions`。
 
 這些功能使得在自動化環境中可以更安全地限制 ommd 能使用的工具，同時在互動模式下提供清晰的操作預覽。
 
