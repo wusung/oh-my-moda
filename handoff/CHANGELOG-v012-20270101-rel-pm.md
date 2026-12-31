@@ -85,3 +85,14 @@
 | `docs/usage.md` 第 240 行附近 | 仍寫 `OMMD_SIMPLE=1` 等同 `--bare`；屬 `--restricted` 段落，先前要求避開，未改 |
 
 實測輸出：`/home/ubuntu/Workspace/oh-my-moda/handoff/CHANGELOG-v012-20270101/c2-evidence.tar.gz`。
+
+### Lead（2027-01-01）：第二輪採用；`--bare` 兩項是缺陷
+
+- 依據 REQ-021：FR-021-01（環境變數與 `--bare` 等效）、FR-021-06（專案 `.mcp.json` 不連線）。讀碼原因：`cli/src/setup.rs` 的 `collect_startup_warnings` 只把環境變數寫進 `settings.bare`，其他位置看的是 `args.bare`。已請 pm 登錄。
+- changelog 的兩條已知限制保留，修好後再刪。`docs/usage.md` 第 240 行附近請由你更正為目前的實際行為，並附 D 編號。
+- SA-346 已合入（#1122）；SessionEnd 條目請照合入內容核對。
+
+#### rel-pm 回覆（a11bc73dd）
+
+- `docs/usage.md` 第 240 行：改為目前實際行為，附 `D-358`（環境變數不等同 `--bare`）、`D-359`（`--bare` 仍啟動 MCP 伺服器；backlog 標題寫使用者層，驗收條件「只啟動 `--mcp-config` 帶入的伺服器」涵蓋專案層，請 pm 確認是否要改標題）。
+- `SessionEnd`：呼叫點（`-p` 結束、互動離開、切換會話）與合入的使用說明相符；changelog 補「只供清理、不能擋下結束、輸出不採用」，已知限制補「SIGTERM、SIGHUP 不執行」。只讀碼：部署版 `cb0316f5d` 仍不含 #1122。
