@@ -19,3 +19,24 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1097-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5473029ef718a6d8b2eb460549f43397ea031c0e
+**Review：** PASS
+
+SA-366 PR #1097（head 5473029ef…）實作 REQ-324 第 1、2 張：ChatGPT 帳號的登入、切換、查看、登出與 token 更新。全部 diff 已讀完（4 份部分、46 個檔），並與 REQ-324 驗收標準 AC-01～15、17 及合併單說明對檢。
+
+判定依據：
+- 授權請求：client_id=dynamic_agent_client、PKCE S256、state/nonce/verifier 每次重新產生、redirect_uri 固定 127.0.0.1 並先監聽後開瀏覽器、首次 agent_name_hint=ommd、再次登入使用保存的 client_id 且不送 agent_name_hint（authorize.rs）。
+- 回呼檢查：順序固定為 state → error → code → client_id；access_denied 不換取；首次無 client_id 或與再次登入保存的不同皆拒絕（authorize.rs accept）。
+- 身分驗證：JWKS RS256 簽章驗證後再解析 claims；檢查 iss、aud（字串或單元素陣列等於 client_id）、exp（+60 秒容差）、nonce、非空 sub；任何不符不寫入憑證，且失敗路徑不觸及 store.update，既有內容逐位元不變（id_token.rs、sign_in.rs）。
+- 憑證保存：~/.ommd/.chatgpt.json（檔案 0600、目錄 0700）、與 .credentials.json 分離、同一 (client_id, subject) 取代、相同電子郵件的多個身分並存、flock 跨行程獨占、change 回錯誤時檔案不變（accounts.rs）。
+- 登入入口：ommd auth login --provider chatgpt 與互動 /login（清單第 2 項 Continue with ChatGPT）、/logout chatgpt、不帶 --provider 的 /logout 也包含 ChatGPT、auth status 輸出 chatgptAccounts（沒有帳號時該欄位不輸出）（cli commands、slash_commands、interactive/auth_command、status）。
+- 更新/登出：剩餘 300 秒內更新、每次換發新 refresh token、檔案鎖＋獨立 tokio 工作（呼叫端取消後仍存檔/清除）、invalid_grant 等清除 token 並保留 client_id 與提示重新登入、503/網路錯誤保留憑證、撤銷失敗仍清除本機並回報未確認（refresh.rs、sign_out.rs）。
+- 無瀏覽器/遠端主機：先印授權網址與含實際 port 的 ssh -L 做法，再列貼上回呼網址的備用做法，並註明並非 OpenAI 記載；貼上網址經完整 FR-324-08／09 檢查，state 錯誤拒絕且憑證不變（chatgpt.rs、login.rs accept_pasted、paste.rs）。
+- 測試：sa366_auth_chatgpt 10 項＋sa366_session_login 8 項共 18 項以本機假伺服器與假 token 執行，不連線 OpenAI；合併單列出的 CI 結果（sa366_ 18、d258_ 20、sa064_ 5、d242_ 36、agent --lib 1735）已在同一 head 通過。AC-16 真實帳號驗收由 PM 排程，OQ-3 裁決：AC-01～15 與 17 通過即可合入，docs/usage.md 已標「尚未以真實帳號驗證」。
+
+流程核對：無 scripts／hooks／.claude／.github／AGENTS.md 變更；無巢狀重複目錄、備份／暫存檔、衝突標記；crates/ 外無 .rs；旗標列出的「憑證」項皆為測試夾具（sk-fake-sa366-…、FAKE-CHATGPT-TOKEN、JWT 拆三段儲存的 id_tokens.json），非真實憑證；docs/usage.md:4754 為既存內容，不在本 diff 範圍。
+
+備註：
+- 貼上回呼網址為 OQ-2 已裁決保留的備用做法，非 OpenAI 官方記載，文件已註明。
+- Windows 貼上輸入與真實帳號登入（AC-16）尚未實測；已以「未實測」標示，不阻合入。
+- 第 3 張（模型清單、Responses 協定差異、訂閱額度執行）不在本 PR 範圍，未實作，與文件／SWE 筆記「尚未做」一致。

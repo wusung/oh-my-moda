@@ -19,3 +19,23 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1100-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1b2b4f07a43d2b4b18e93b2ced266e302aa1f98d
+**Review：** PASS
+
+SA-116（PR #1100，分支 SA-116-swe-20262778，head 1b2b4f07a43d2b4b18e93b2ced266e302aa1f98d）實作互動模式 `/status`（REQ-097 第 1 段）。合併單已明確將 FR-097-02（背景會話 Session kind：background job · attached/unattended）與 FR-097-03（回應進行中立即執行）標記「還沒做」留至第 2 段，故審查範圍限定在第 1 段的互動會話。
+
+判定 PASS。逐條核對如下：
+AC-097-01 已達成：顯示版本（ommd_version() 與 `ommd --version` 一致）、目前模型（未設定則顯示 "not set"）、帳號識別（moda 授權來源；自訂供應商顯示 key configured／no key；Route::Unavailable 則顯示 not logged in）與連線狀態（OK／failed(錯誤訊息首行，最多 200 字元)／逾時顯示 "unknown (no response within 5s)"）。端點連不上顯示 failed(...) 而非成功；連線檢查以 5 秒 timeout 外包，符合 NFR-097-02 的 ≤5 秒上限與逾時不卡 UI。
+無金鑰外洩：Endpoint::display_host 僅顯示主機名稱（已由私有改為 pub），網址中的帳號、密碼與查詢字串不出現在 Provider 欄；所有顯示文字經 for_stdout 過濾終端控制字元；Account 欄不印憑證值。e2e 測試 secrets_are_not_shown 已驗證 URL 帳號密碼、查詢字串與測試 token 皆不出現在畫面原始輸出。
+`-p` 模式：registry 註冊 `/status` 為 Unavailable，`ommd -p "/status"` 輸出 `/status isn't available in this environment.`，結束碼 0，且不向端點發任何請求（stub.received() == 0）。
+連線檢查置於非 Connection 列印出並 flush 之後執行，Connection 欄為 render 的最後一列，畫面不會因連線等待而停住。
+註冊完整：slash_commands.rs /help 新增 `/status` 一行；registry COMMANDS 在 /stats 與 /statusline 之間加入 cmd("/status", Unavailable)，並從 unsupported.rs 移除 "/status"；registry 單元測試 unavailable_commands_are_exactly_these 清單已同步更新。
+互動主迴圈在 `/model` 分支之後、session_switch 之前以 status_view::command 分派 `/status`；只比對完整指令名稱，參數忽略，`/statusline` 不受影響（e2e 測試 statusline_is_a_different_command）。
+既有測試遷移正確：d185_queue_invalid、d198_queue、d198_queue_edges 已將 `/status` 改用 `/stickers`，斷言不變；sa116_status.rs 已登記於 tests/it/main.rs。
+測試覆蓋：單元測試 3 項（render 欄位對齊、省略 Session name、控制字元移除）與端到端測試 6 項（正常顯示並隨 `/model` 切換更新、端點連不上顯示 failed、靜默端點 5 秒逾時顯示 unknown、不洩漏密鑰、/statusline 獨立、-p 不可用），與合併單宣稱的 sa116_ 6 項通過一致；同 head 的 d198_、d185_、sa318_、agent --lib 與 config --lib 測試亦已回報綠燈，不以測試未通過為由 FAIL。CI 的 build／test／lint 與 merge-guard 由腳本另判。
+
+備註：
+- interactive.rs 中 `/model` 分支的 `await; continue;` 改為同一行，純排版調整，無行為改動。
+- docs/usage.md:4757 的「私密金鑰」自動檢查命中是既有內容（企業 CA 憑證重簽說明中的「簽發」字），不在本批新增區段（新增約第 3156–3185 行的 /status 小節），非本 PR 引入，無須處理。
+- 本段 Session kind 固定為 "interactive"；背景會話的 `background job · attached/unattended` 與回應中立即執行已列於「還沒做」，不列為本審缺陷。
