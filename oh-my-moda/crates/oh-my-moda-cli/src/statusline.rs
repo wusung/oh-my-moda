@@ -112,6 +112,10 @@ pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value 
         snap.compacted_at = rec.compacted_at();
         // 累計用全部原文；最近一次回應只看壓縮後的有效歷史（REQ-310 裁決 6）。
         snap.count_history(&rec.full_snapshot());
+        // 本會話 Edit/Write 累計的增刪行數（會話檔 `line_changes` 行，不送模型）。
+        let (lines_added, lines_removed) = rec.line_changes();
+        snap.total_lines_added = lines_added;
+        snap.total_lines_removed = lines_removed;
         snap.last_reply = payload::last_reply(&rec.snapshot(), snap.compacted_at);
         snap.add_compaction_usage(&rec.compaction_state().usages);
     }
