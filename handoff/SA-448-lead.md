@@ -86,7 +86,7 @@ lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「�
 
 ### 執行者回報（2027-01-01）
 
-已修完所有退回項目並 commit `ffe384d489`（`SA-448: -p 不存在的斜線命令附 system-reminder，原文照送且結束碼 0`，amend 自 `1e2a7d1684`）。
+已修完所有退回項目並 commit `7994375263`（`SA-448: -p 不存在的斜線命令附 system-reminder，原文照送且結束碼 0`，amend 自 `ffe384d489`、`1e2a7d1684`）。
 
 **修正內容：**
 1. **`initialPrompt` 不再遺失**：`default.rs` 判定用 `raw_prompt`（未接 initialPrompt），提醒預pend 到 `prompt_text`（已接 initialPrompt），格式 `{reminder}\n\n{prompt_text}`。
@@ -105,7 +105,7 @@ lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「�
 - `bash scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` → `Finished`，編譯通過。
 - `python3 -I scripts/py/module_lint.py` → `MODULE-LINT OK 1671`（`default.rs::run` 215→211，未超基準）。
 - `rustfmt --check` 新/異動檔 → 乾淨。
-- `quick_test.py test oh-my-moda-cli sa448_` → `test result: ok. 6 passed; 0 failed`；CI QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53055953429
+- `quick_test.py test oh-my-moda-cli sa448_` → `test result: ok. 7 passed; 0 failed`；CI QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53057083897
 
 停下等 lead 審查。
 
@@ -127,3 +127,10 @@ lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「�
 5. `--safe-mode` 下使用者技能不可用，應附提醒（比照 `print_unavailable.rs` 的 `safe_mode` 處理）。
 
 修完貼指令實際輸出與 run 網址。
+
+### Lead 審查 `7994375263`（2027-01-01）：退回（剩兩項）
+
+第 2、3、5 項通過。
+
+1. **第 1 項缺測試。** 程式已改對，但沒有任何測試設 `initialPrompt`。補一項：有 `initialPrompt` 且 prompt 是 `/zzz`，模型請求同時含提醒、`initialPrompt` 內容與原文。
+2. **第 4 項未生效。** `build_reminder` 把技能接在內建指令之後，再 `take(5)`，清單永遠不含技能。改為使用者技能與自訂命令排在前面，內建在後，上限與「and N more」照舊。`--safe-mode` 下不可列出使用者技能與自訂命令。補兩項測試：清單含使用者技能且不含 `user-invocable: false` 的技能；`--safe-mode` 下清單不含使用者技能。
