@@ -322,28 +322,28 @@ fn replace_all_lines(count: usize) -> (Vec<String>, Option<Duration>) {
     (0..5).map(|_| run()).min_by_key(|(_, took)| *took).unwrap()
 }
 
-/// FIFO 不會在核准前阻塞讀取：名稱是 `.ipynb` 的 FIFO，`FileChange::read` 立即回 `None`。
+/// FIFO 與一般 notebook 用同一份帶 edit_mode/cell_type/new_source 的參數：一般 notebook → Some，FIFO → None（不會在核准前阻塞讀取）。
 #[cfg(unix)]
 #[test]
-fn fifo_notebook_path_reads_none_immediately() {
+fn a_fifo_notebook_is_not_read() {
     use std::ffi::CString;
     let dir = Dir::new();
-    let fifo = dir.path("a.ipynb");
-    let cpath = CString::new(fifo.to_str().unwrap()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o644) }, 0, "mkfifo");
-    let args = json!({"notebook_path": fifo.to_str().unwrap()});
-    assert!(FileChange::read("NotebookEdit", &args).is_none(), "FIFO must not block");
-}
+    let base = json!({"notebook_path": "placeholder.ipynb", "edit_mode": "insert", "cell_type": "code", "new_source": "x"});
 
-/// 對照：同名的一般 notebook → read 回有內容（不回 None）。
-#[cfg(unix)]
-#[test]
-fn ordinary_notebook_reads_content() {
-    let dir = Dir::new();
+    // 一般 notebook → Some
     let nb = dir.path("a.ipynb");
     std::fs::write(&nb, r#"{"cells":[],"metadata":{},"nbformat":4,"nbformat_minor":5}"#).unwrap();
-    let args = json!({"notebook_path": nb.to_str().unwrap()});
-    assert!(FileChange::read("NotebookEdit", &args).is_some(), "ordinary notebook must be readable");
+    let mut a = base.clone();
+    a.as_object_mut().unwrap().insert("notebook_path".to_string(), json!(nb.to_str().unwrap()));
+    assert!(FileChange::read("NotebookEdit", &a).is_some(), "ordinary notebook must be readable");
+
+    // FIFO → None（不會在核准前阻塞讀取）
+    let fifo = dir.path("b.ipynb");
+    let cpath = CString::new(fifo.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o644) }, 0, "mkfifo");
+    let mut f = base.clone();
+    f.as_object_mut().unwrap().insert("notebook_path".to_string(), json!(fifo.to_str().unwrap()));
+    assert!(FileChange::read("NotebookEdit", &f).is_none(), "FIFO must not block");
 }
 
 /// C6／NFR-307-01：5,000 行不超過 1 秒，且時間不隨行數的平方成長。
