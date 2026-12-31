@@ -5,6 +5,7 @@
 
 use crate::d217_support::stub::*;
 use crate::d217_support::*;
+use crate::sa353_sandbox_git::{available, probe_sandbox};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -66,6 +67,20 @@ fn sa444_bash_and_hooks_get_both_variables() {
     assert!(result(&stub.request(2), "t1").contains("vars=1/1"));
     assert_eq!(read(&sb, "proj/bg.env"), "vars=1/1\n");
     assert_eq!(read(&sb, "proj/hook.env"), "vars=1/1\n");
+}
+
+#[test]
+fn sa444_sandboxed_bash_gets_both_variables() {
+    if !available("sa444_sandboxed_bash_gets_both_variables", probe_sandbox()) {
+        return;
+    }
+    let sb = Sandbox::new();
+    sb.settings(json!({"sandbox": {"enabled": true}}));
+    // 工作目錄的上一層在沙箱內不可寫：主機上沒有出現 `escaped` 才表示命令在沙箱內執行。
+    let stub = run(&sb, vec![bash("t1", &format!("touch ../escaped; {VARS}"))], &[], &[]);
+    let got = result(&stub.request(2), "t1");
+    assert!(got.contains("vars=1/1"), "{got}");
+    assert!(!sb.path("escaped").exists(), "命令沒有在沙箱內執行：{got}");
 }
 
 #[test]
