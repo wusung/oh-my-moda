@@ -13,15 +13,10 @@ const MEMORY_DIR_ENV: &str = "OMMD_MEMORY_DIR";
 /// derivation shared by FR-178-04/06).
 ///
 /// Rules:
-/// 1. Walk up from `cwd` to the nearest directory containing `.git`:
-///    - `.git` is a directory → that directory is the root;
-///    - `.git` is a file → parse its `gitdir: <path>` line (a relative path
-///      resolves against the directory holding the `.git` file), then read
-///      `<gitdir>/commondir` (a relative path resolves against `<gitdir>`)
-///      to obtain the common dir; root = the common dir's parent. Any
-///      failure in this chain → the directory holding the `.git` file is
-///      the root (never an error, never a fallback elsewhere);
-///    - no `.git` found on the walk → root = `cwd`.
+/// 1. root = `oh_my_moda_config::trust::trust_unit(cwd)`: the nearest directory
+///    containing `.git`; a linked worktree resolves to the main checkout only
+///    when the main checkout's `.git/worktrees/<name>/gitdir` points back to
+///    it (a `.git` file is folder content and can be forged); no `.git` → `cwd`.
 /// 2. key = the root's absolute path string with every char outside
 ///    `[A-Za-z0-9]` replaced by `-`. Identical rule to `project_key_for` in
 ///    `oh-my-moda-cli/src/memory.rs`; duplicated here because crates must not
@@ -59,70 +54,9 @@ pub fn default_project_key(cwd: &Path) -> String {
     project_key_for(&memory_root(cwd))
 }
 
-/// Nearest ancestor of `cwd` containing `.git`, with worktree resolution.
+/// Repo 根目錄；linked worktree 用主 checkout，且須主 checkout 有登記它（D-428，與信任單位同一判定）。
 fn memory_root(cwd: &Path) -> PathBuf {
-    let start = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
-    let mut cur = start.as_path();
-    loop {
-        let dot_git = cur.join(".git");
-        if dot_git.is_dir() {
-            return cur.to_path_buf();
-        }
-        if dot_git.is_file() {
-            return worktree_root_from_gitfile(cur, &dot_git);
-        }
-        match cur.parent() {
-            Some(parent) => cur = parent,
-            None => return start,
-        }
-    }
-}
-
-/// `.git` is a file: parse `gitdir:` then `<gitdir>/commondir`.
-/// Any failure resolves to the directory holding the `.git` file (spec §2a).
-fn worktree_root_from_gitfile(holder: &Path, gitfile: &Path) -> PathBuf {
-    let holder_owned = || holder.to_path_buf();
-
-    let content = match fs::read_to_string(gitfile) {
-        Ok(c) => c,
-        Err(_) => return holder_owned(),
-    };
-    let gitdir_raw = match content
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("gitdir:"))
-        .map(str::trim)
-    {
-        Some(s) if !s.is_empty() => s.to_string(),
-        _ => return holder_owned(),
-    };
-    let gitdir_path = {
-        let p = PathBuf::from(gitdir_raw);
-        if p.is_absolute() { p } else { holder.join(p) }
-    };
-    let gitdir = gitdir_path.canonicalize().unwrap_or(gitdir_path);
-
-    let common_raw = match fs::read_to_string(gitdir.join("commondir")) {
-        Ok(c) => {
-            let trimmed = c.trim().to_string();
-            if trimmed.is_empty() {
-                return holder_owned();
-            }
-            trimmed
-        }
-        Err(_) => return holder_owned(),
-    };
-    let common_path = {
-        let p = PathBuf::from(common_raw);
-        if p.is_absolute() { p } else { gitdir.join(p) }
-    };
-    let common = match common_path.canonicalize() {
-        Ok(c) => c,
-        Err(_) => return holder_owned(),
-    };
-    match common.parent() {
-        Some(parent) => parent.to_path_buf(),
-        None => holder_owned(),
-    }
+    oh_my_moda_config::trust::trust_unit(cwd)
 }
 
 /// Captures key decisions from an agent conversation and persists them as a

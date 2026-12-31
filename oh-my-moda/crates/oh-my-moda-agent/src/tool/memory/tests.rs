@@ -46,6 +46,7 @@ fn linked_worktree_shares_main_repo_memory_dir() {
     // commondir is relative to the worktree gitdir: resolves to main/.git
     fs::write(gitdir.join("commondir"), "../..\n").unwrap();
     fs::create_dir_all(&worktree).unwrap();
+    fs::write(gitdir.join("gitdir"), format!("{}\n", worktree.join(".git").display())).unwrap();
     fs::write(
         worktree.join(".git"),
         format!("gitdir: {}\n", gitdir.display()),
@@ -69,15 +70,15 @@ fn linked_worktree_shares_main_repo_memory_dir() {
 fn worktree_gitfile_with_relative_paths_resolves_to_main_repo() {
     let base = tempdir("wt-rel");
     let main_repo = base.path().join("repo");
-    let gitdir = base.path().join("gitdirs").join("linked");
+    let gitdir = main_repo.join(".git").join("worktrees").join("linked");
     let worktree = base.path().join("wt-rel");
     fs::create_dir_all(main_repo.join(".git")).unwrap();
     fs::create_dir_all(&gitdir).unwrap();
     fs::create_dir_all(&worktree).unwrap();
-    // commondir relative to the gitdir: <base>/gitdirs/linked -> <base>/repo/.git
-    fs::write(gitdir.join("commondir"), "../../repo/.git\n").unwrap();
-    // gitdir relative to the directory holding the .git file
-    fs::write(worktree.join(".git"), "gitdir: ../gitdirs/linked\n").unwrap();
+    fs::write(gitdir.join("commondir"), "../..\n").unwrap();
+    // 兩個指標都用相對路徑
+    fs::write(gitdir.join("gitdir"), "../../../../wt-rel/.git\n").unwrap();
+    fs::write(worktree.join(".git"), "gitdir: ../repo/.git/worktrees/linked\n").unwrap();
     let home = home_fixture(base.path());
 
     assert_eq!(

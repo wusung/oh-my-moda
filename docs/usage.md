@@ -5112,6 +5112,8 @@ ommd --project my-project memory delete marker
 
 `ommd memory` 不帶 `--project` 時，改以 git 根目錄決定專案。先前在子目錄寫入的記憶要用 `--project <舊的專案名稱>` 讀取，名稱是 `~/.claude/projects/` 下的目錄名。
 
+`git worktree` 只有在主 checkout 的 `.git/worktrees/<名稱>/gitdir` 指回它時，才和主 checkout 共用記憶；資料夾自帶的 `.git` 檔不能指到別的專案（v0.12.0 起，尚未出版）。bare repo 的 worktree，以及用 `--separate-git-dir` 建立的 repo，改以自己的資料夾決定專案，不再共用。原有的記憶檔沒有刪除，仍在舊位置，用 `ommd memory --project <舊的專案名稱> list` 找回，名稱是 `~/.claude/projects/` 下的目錄名。
+
 （對應 SA-178）
 
 ### 模型名稱對應到端點的模型 ID：modelOverrides（SA-177）
