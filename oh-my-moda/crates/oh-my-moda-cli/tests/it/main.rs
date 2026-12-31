@@ -38,6 +38,7 @@ mod d084_subagent_tools;
 mod d087_mcp_ws;
 mod d088_background_review;
 mod d089_thinking;
+mod d090_line_counts;
 mod d092_session_plugins;
 mod d093_plugin_install_marketplace;
 mod d093_plugin_install_marketplace_found;

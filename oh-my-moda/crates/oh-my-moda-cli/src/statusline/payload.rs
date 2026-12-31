@@ -66,6 +66,10 @@ pub struct Snapshot {
     pub total_cost_usd: f64,
     /// API 耗時（ms）；transcript 不記錄，此處保留 0。
     pub total_api_duration_ms: u64,
+    /// 本會話內 Edit/Write 工具累計的新增行數（payload cost.total_lines_added）。
+    pub total_lines_added: u64,
+    /// 本會話內 Edit/Write 工具累計的刪除行數（payload cost.total_lines_removed）。
+    pub total_lines_removed: u64,
     /// 附加目錄的實際位置（`--add-dir` 與 `permissions.additionalDirectories`）。
     pub added_dirs: Vec<String>,
     /// 請求是否帶 `thinking`。
@@ -144,8 +148,8 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
             "total_cost_usd": total_cost_usd,
             "total_duration_ms": info.started.elapsed().as_millis() as u64,
             "total_api_duration_ms": snap.total_api_duration_ms,
-            "total_lines_added": 0,
-            "total_lines_removed": 0,
+            "total_lines_added": snap.total_lines_added,
+            "total_lines_removed": snap.total_lines_removed,
         },
         "context_window": {
             "total_input_tokens": total_input,
