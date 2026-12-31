@@ -597,7 +597,10 @@ async fn background_run(
             match rx.recv().await {
                 Some(IpcMsg::Prompt { text }) => text,
                 Some(_) => continue,
-                None => break,
+                None => {
+                    eprintln!("DEBUG background_run: IPC channel closed, exiting");
+                    break;
+                }
             }
         };
 
