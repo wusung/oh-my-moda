@@ -1,0 +1,45 @@
+$ claude plugin marketplace add /work/mk
+exit 1
+Adding marketplace…
+✘ Failed to add marketplace: Marketplace file not found at /work/mk/.claude-plugin/marketplace.json
+$ claude plugin marketplace add /work/mk/marketplace.json
+exit 0
+Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+$ claude plugin install good@mk
+exit 1
+Installing plugin "good@mk"...
+✘ Failed to install plugin "good@mk": Source path does not exist: /work/p/good
+--- 會話：技能 [] hook None
+$ claude mcp list
+exit 0
+No MCP servers configured. Use `claude mcp add` to add a server.
+--- ~/.claude/settings.json
+{
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": {
+    "mk": {
+      "source": {
+        "source": "file",
+        "path": "/work/mk/marketplace.json"
+      }
+    }
+  }
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{
+  "mk": {
+    "source": {
+      "source": "file",
+      "path": "/work/mk/marketplace.json"
+    },
+    "installLocation": "/work",
+    "lastUpdated": "TIME"
+  }
+}
+--- 目錄
+  . ['known_marketplaces.json'] []
+  store ['cc-plugin-agents-md_builtin-b049b47b3618.json'] []
+  cache [] []
+  marketplaces [] []
+完成
