@@ -128,3 +128,27 @@ A1 規則 5、T1、T19、PR-B 的 `plugin validate`、第 10 節第 2 點已改�
 ### Lead 追加（2026-12-31）：SA-083 marketplace，排在 SA-199 之後
 
 triage 已把 marketplace 用戶端拆成三張 PR，並列出 7 個跨模組問題：`/home/ubuntu/Workspace/oh-my-moda/handoff/REDO-followup-20261231-triage.md` 第 3 節。請對這 7 點定案，寫在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-083/design.md`。命名要與 SA-384 的 `plugin:<外掛>:<伺服器>` 一致，既有的安裝紀錄要能繼續讀取。
+
+### SA-369（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-369/design.md`，commit `d0f7178d2`。同目錄有核准清單草稿（`approved.draft.json`，296 筆核准、36 筆排除，swe 直接採用）、篩選規則參考實作與試算輸出。沒有編譯 Rust，也沒有跑 cargo test。
+
+分三張 PR：
+
+| PR | 內容 | 何時可派 |
+|---|---|---|
+| PR-A | 腳本、快照、載入、授權、`doctor`（2 個 commit） | 現在 |
+| PR-B | 連線、金鑰綁定、登入、狀態（4 個 commit） | PR-A 與 SA-366 都合入後 |
+| PR-C | 價格（2 個 commit） | PR-B 合入後 |
+
+需要決定的事，沒有回覆就照預設：
+
+1. PR-B 等 SA-366 合入，兩者改同一批登入檔案。預設等。
+2. 協定或路徑與所屬供應商不同的 384 個模型延到 SA-370；main 的協定與網址只能設在供應商層。預設延後。
+3. 授權全文用新旗標 `ommd doctor --licenses` 顯示。預設加。
+4. 以前用 `auth login --provider groq` 存的金鑰不自動變成連線，須重新登入一次。預設如此。
+5. **請轉 pm：** 只在設定檔寫 `"openai": {}` 的供應商沒有登入紀錄，金鑰無法綁定端點；靠型錄更新 PR 的主機差異報告把關。預設如此。
+6. **請轉 pm：** `modelPricing` 的 `multiplier` 與 `*` 不套用在型錄價格。預設不套用。
+7. 會話中 `/logout` 之後，該供應商的請求報錯，不改送 moda。預設如此。
+
+下一項：SA-258，之後依序為 SA-370、SA-199、SA-083。
