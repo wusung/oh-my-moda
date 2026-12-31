@@ -65,3 +65,43 @@ QA 實測：PASS（待 PM 判定）
 - 工具名大小寫歸 D-069，不擋本項。
 
 暫緩判定（待 R06）
+
+## 重驗（AC-250-R06 補測；部署 ommd @ 1ff1828ae，版本 0.0.0-main.g1ff1828ae；qa 實測 2027-01-01）
+
+- 命令：`bash /home/ubuntu/Workspace/ommd-sandbox/qa-run.sh CC-ALLTOOLS /home/ubuntu/.cargo/bin/ommd ""`。
+- log：`/home/ubuntu/Workspace/ommd-sandbox/q/fkYY/log`。全支結果 PASS 26、FAIL 11、SKIP 2（R03～R05 仍全部通過；SKIP 為 R01、R02，PM 已核對）。
+- 方法：依 REQ-250 §5.1～5.6 的 19 條 AC 逐條實跑，未引用其他驗收檔。`-p --permission-mode bypassPermissions`，本機 stub 模型（非 Claude 模型名 `moda`）呼叫工具，以 tool_result 與磁碟內容判定。
+- 送給模型的參數（init 之外的實際 schema）：read `path, offset, limit`；write `path, content`；edit `path, old_string, new_string, replace_all`；bash `command, timeout, run_in_background`；glob `pattern`；grep `pattern, path`。AC 中不在 schema 的參數（`path`、`limit`、`head_limit`、`-i`、`description`）仍由 stub 傳入，看實際行為。
+
+| AC | 情境 | 真實輸出摘要 | 實測結果 |
+|---|---|---|---|
+| AC-250-01-01 | read `offset=5, limit=10` | 恰回第 5～14 行，行號 5～14 | ✅ |
+| AC-250-01-02 | read 不存在的檔 | is_error，「File does not exist: no-such.txt」，迴圈繼續 | ✅ |
+| AC-250-01-03 | `--tools ""`／`--tools Read` | init `[]`／`['read']` | ✅ |
+| AC-250-02-01 | 沒讀過就覆寫既有檔 | `{"success":true}`，內容被覆寫。對照：先 read 再寫成功 | ❌ |
+| AC-250-02-02 | 寫新檔（含中文、tab、無結尾換行） | 內容逐字相同 | ✅ |
+| AC-250-02-03 | 父目錄不存在 | `{"success":true}`，目錄與檔案被建立，沒有錯誤 | ❌ |
+| AC-250-03-01 | 唯一 `old_string` | 只改該處 | ✅ |
+| AC-250-03-02 | `replace_all=true` | 三處全部替換 | ✅ |
+| AC-250-03-03 | `old_string` 不存在 | is_error，內容不變 | ✅ |
+| AC-250-03-04 | 沒讀過就 edit；`cat 檔 \| head` 後 edit | 兩者都 `{"success":true}`、內容已改。對照：先 read、先 `cat` 成功 | ❌ |
+| AC-250-04-01 | `timeout=5` 跑 `sleep 60` | 30.3 秒才結束，「Command timed out after 30s (limit set by OMMD_BASH_TIMEOUT_SECS)」。對照 `sleep 1` 正常 | ❌ |
+| AC-250-04-02 | `run_in_background=true` 跑 `sleep 8` | 0.1 秒回傳。對照不帶參數 8.1 秒 | ✅ |
+| AC-250-04-03 | 帶 `description` | 互動執行畫面、權限詢問畫面、debug log 都沒有該字串（只寫入假 HOME 的會話紀錄） | ❌ |
+| AC-250-05-01 | glob `*.rs`、`path="src"` | 回 `["top.rs"]`，`path` 被忽略，應為 src/a.rs | ❌ |
+| AC-250-05-02 | git repo 內 `.gitignore` 列 `ignored.rs` | 回 `["ignored.rs","kept.rs"]` | ❌ |
+| AC-250-05-03 | `limit=5`，共 8 檔 | 回 8 個 | ❌ |
+| AC-250-06-01 | grep `head_limit=10`，共 15 筆 | 回 15 筆（皆帶行號） | ❌ |
+| AC-250-06-02 | grep `-i` 搜 `todo`（檔內為 `TODO`） | 0 筆，`-i` 被忽略 | ❌ |
+| AC-250-06-03 | 無匹配 | `{"matches":[]}`，無 panic | ✅ |
+
+### 不符合與歸因
+
+小計：19 條 AC，✅ 9、❌ 10。
+
+- AC-250-02-01、03-04：產品未實作先讀後改；已登錄 D-338（backlog Pending）。
+- AC-250-04-01：前景 `timeout` 參數不生效。usage.md「Bash 背景執行」寫 `timeout` 僅在 `run_in_background` 時有效、前景由 `OMMD_BASH_TIMEOUT_SECS` 決定，與 FR-250-04-01 衝突，請 PM 認定以何者為準。
+- AC-250-02-03、04-03、05-01～03、06-01、06-02：產品行為與 §5 條文不符；本次未在 backlog 查到對應的缺陷列。
+- 另記：read／write／edit 的路徑參數名為 `path`，AC-250-01-01 寫 `file_path`（本次以 schema 的 `path` 呼叫；`file_path` 呼叫未測）。
+
+QA 實測：FAIL（待 PM 判定）
