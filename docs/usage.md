@@ -237,7 +237,7 @@ ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、W
 
 > **已知限制（v0.8.0～v0.11.x，v0.12.0 起修正，尚未出版）：`--tools` 與 `--restricted` 不能限制工具。** 設定檔的 `tools` 只在 `-p` 有效，互動模式仍可使用 Bash、Write、Edit 等工具。v0.12.0 起工具限制在互動模式、`-p` 與子代理都生效；`--restricted` 只部分實作，仍不要當成安全限制使用（SA-017、SA-050）。
 
-v0.12.0 起（尚未出版），也可在啟動 ommd 的環境設 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用受限模式（等同 `--restricted`）；預設未啟用，只認 `1`，設定檔的 `env` 不能啟用或關閉。`OMMD_SIMPLE=1` 或 `CLAUDE_CODE_SIMPLE=1` 等同 `--bare`（裸模式：不自動載入指示檔，內建工具最多為 Bash、Read、Edit），預設未啟用。
+v0.12.0 起（尚未出版），也可在啟動 ommd 的環境設 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用受限模式（等同 `--restricted`）；預設未啟用，只認 `1`，設定檔的 `env` 不能啟用或關閉。`--bare` 是裸模式：不自動載入指示檔，內建工具最多為 Bash、Read、Edit；目前仍會啟動專案 `.mcp.json` 中已核准的伺服器（D-359）。`OMMD_SIMPLE=1` 或 `CLAUDE_CODE_SIMPLE=1` 目前不等同 `--bare`（D-358）：不自動載入指示檔，但工具清單不縮減，技能仍列出；需要裸模式請直接用 `--bare`。
 
 工具清單（v0.12.0 起，尚未出版）：
 
