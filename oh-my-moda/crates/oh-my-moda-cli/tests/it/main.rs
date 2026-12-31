@@ -328,6 +328,7 @@ mod sa130_plugin_install_json;
 mod sa133_unchecked_action;
 mod sa134_plugin_install_git;
 mod sa142_plugin_validate_bin;
+mod sa148_plugin_manifest_notes;
 mod sa154_interactive_rendering;
 mod sa171_permission_denials;
 mod sa172_outside_block;
