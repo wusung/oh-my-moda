@@ -46,6 +46,9 @@ fn interrupts(key: &str, in_feedback: bool) {
         tui.send("next\r");
         let next = stub.request(2)["messages"].as_array().unwrap().last().unwrap().to_string();
         assert!(next.contains("next") && !next.contains("half"), "{size:?}：{next}");
+        // D-384：plan mode 下 write 改為詢問，需回答詢問（拒絕）才能讓 ommd 回傳工具結果並繼續
+        tui.wait_count(ASK, 1);
+        tui.send("\x04"); // Ctrl+D：拒絕 write
         stub.request(3);
         assert!(!sb.ran("written"), "{size:?}：仍是 plan 模式");
     }
