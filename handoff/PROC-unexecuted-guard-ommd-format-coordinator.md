@@ -34,3 +34,11 @@ Claude Code 格式的判斷維持不變。
 兩部分沒有先後順序，可以各自合入。
 
 ## Reply
+
+**Done：** `unexecuted-cmd-guard.sh` `JQ_TURNS` 已加入 ommd 每行 JSON 會話檔正規化層（`map(...)`），將 ommd user/assistant（含僅有 `text`、無 `tool_calls`）轉為 Claude Code 形狀；`hooks-test.sh` 補 3 個 ommd 驗收案例（回覆列出 git commit 未執行→block；同一回合 tool_calls 已執行→放行；上一回合已執行、本回合只寫回覆→擋下）。`bash scripts/tests/hooks-test.sh`：`unexecuted-cmd-guard 25／0／0`，三個 ommd 案例皆 PASS；全套 793 通過／2 既有無關失敗（backlog-check rc=127，非本改動）。
+
+已建立 PR worktree `pr/unexecuted-cmd-guard-ommd`、分支 `pr/unexecuted-cmd-guard-ommd`、commit `46ed1b26b`，說明檔 `/tmp/claude-1000/pr-unexecuted-cmd-guard-ommd.md`。`pr-open.sh` 受 `git-guard.sh` 第 148 行攔截（本 session `ANTHROPIC_BASE_URL=http://127.0.0.1:4000` 固定為 agent session），需以 plain `claude` 在終端機執行：
+
+    bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/unexecuted-cmd-guard-ommd "hook: unexecuted-cmd-guard 支援 ommd 每行 JSON 會話檔格式" /tmp/claude-1000/pr-unexecuted-cmd-guard-ommd.md
+
+產品端（`transcript_path` 傳入）由 lead 派 swe 修，不在此 PR。
