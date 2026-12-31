@@ -1469,7 +1469,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 作為子代理執行時，hook 的輸入有 `agent_id` 與 `agent_type`。
 >   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才執行；否則略過 hook 並警告，代理照常執行。使用者層的代理檔與 `--agents` 不需要。
 >   - `disableAllHooks`、managed 的 `allowManagedHooksOnly` 與 `--bare` 也會停用代理的 hook。
->   - 事件與設定檔相同（見「支援的 hook 事件」），但 `Stop` 尚未支援，設定時會警告。
+>   - 事件與設定檔相同（見「支援的 hook 事件」），`Stop` 的行為不同：在子代理結束時以 `SubagentStop` 執行，可讓子代理繼續（連續上限 8 次），不看 `matcher`；以 `--agent` 作為主會話時維持 `Stop`。
 >   - 格式錯誤時略過整個代理檔，原因列在 `ommd doctor`；`--agents` 則直接報錯。
 > - 尚未支援，忽略並警告一次：`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 > - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
@@ -1500,7 +1500,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔 `hooks` 的 `Stop` 與 REQ-165 的 agents 鎖定尚未支援。
+> - REQ-165 的 agents 鎖定尚未支援。
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 >
 > **子代理可再委派自訂代理（D-331，v0.12.0 起，尚未出版）：** 子代理與主會話共用同一份代理清單，因此子代理也能委派 `.claude/agents/*.md` 與 `--agents` 登記的自訂代理。
@@ -1696,7 +1696,7 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - `--name <名稱>` 建立新具名 session 時，使用獨立 UUID（`Uuid::new_v4()`），不再共用佔位 UUID；具名 session 不再互相覆寫 name／cwd／last_used_unix，transcript 亦分開。
 - 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
 - `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
-- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。名稱中的控制字元與看不見的字元會換成空白。
 - 顯示位置（v0.11.0 起；D-195）：互動模式的會話名稱顯示在輸入列上方分隔線的右端，輸入列只有 `❯ `。名稱過長時截斷並以 `…` 結尾，只影響顯示；沒有名稱，或終端太小而不使用固定底部區時不顯示。v0.10.x 以前顯示為 `[名稱] ❯ `。
 
   ```
@@ -3835,7 +3835,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - `SubagentStop` 的輸入多 `agent_id`、`agent_type` 與 `agent_transcript_path`（子代理的紀錄檔），`transcript_path` 則是主會話的檔案。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
 
-**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。舊設定的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。
+**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。設定檔的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。代理定義內的 `Stop` 例外，會在該子代理結束時以 `SubagentStop` 執行。
 
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
