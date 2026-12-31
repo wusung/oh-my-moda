@@ -74,6 +74,7 @@
 - **FR-396-06 先決檢查：** REQ-319 FR-319-08 的全部檢查（`.mcp.json` 核准、允許與拒絕清單、`--strict-mcp-config`、設定檔損毀）通過後才執行 helper。被擋下的伺服器不得執行。`-p` 遇到未核准的 `.mcp.json` 不連線，因此也不執行（與 H3 不同，沿用 REQ-319 OQ-3）。
 - **FR-396-07 資料夾信任：** `.mcp.json` 與 local 來源，宣告它的資料夾須確切受信任（`TrustLevel::Exact`）。只信任上層、`-p` 都不算。`--trust-workspace`、`OMMD_TRUST_WORKSPACE=1` 與互動模式家目錄的本次 Yes 視為確切受信任（使用者明確表示，ommd 自訂）。user、managed、`--mcp-config`、`--agents` 來源不受此限。代理檔內嵌伺服器沿用 REQ-332 FR-332-14。
 - **FR-396-08 未執行時：** 只用靜態 `headers` 連線。`-p` 與 `mcp list`／`get` 在 stderr 每個伺服器印一次，寫出原因與信任方法（REQ-293 的方式）；互動模式寫 debug log。信任對話框選 Yes 之後才連線的伺服器照常執行 helper。
+- **FR-396-17 核准畫面（PM 2026-12-31）：** `.mcp.json` 伺服器有 `headersHelper` 時，核准畫面顯示命令原文（移除控制字元）。FR-396-10 的「不得印命令內容」只適用失敗訊息。對照：沒有 `headersHelper` 的伺服器畫面不變。
 
 ## 失敗與逾時
 - **FR-396-09 逾時：** 10 秒。到時終止整個行程群組。helper 結束後，不因其子行程仍握著 stdout 而繼續等待。
@@ -86,7 +87,7 @@
   - 所有來源都移除 `SENSITIVE_ENV_VARS` 與供應商的金鑰變數（D-116，與 stdio 伺服器一致；見 OQ-1）。
   - `.mcp.json`、外掛、專案與 `--add-dir` 代理檔來源另外移除：名稱含 `TOKEN`、`SECRET`、`PASSWORD`、`KEY`、`AUTH`（不分大小寫，`GIT_CONFIG_KEY_<n>` 除外）的變數，以及 `mcp_expand/credential_names.rs` 清單中的變數。
   - 同一批來源的 `CLAUDE_CODE_MCP_SERVER_URL` 中，上述變數的展開值換成 `REDACTED`。
-- **FR-396-14 遮蔽：** helper 回傳的所有標頭值視為秘密，加入該伺服器的遮蔽清單：畫面、stderr、模型、debug log、transcript 都不得出現。伺服器回應把值送回來時同樣遮蔽。網址依 REQ-319 FR-319-12（不比照 H20）。值不寫入任何檔案。
+- **FR-396-14 遮蔽：** helper 回傳的所有標頭值視為秘密，加入該伺服器的遮蔽清單：畫面、stderr、模型、debug log、transcript 都不得出現。伺服器回應把值送回來時同樣遮蔽，成功結果與 `isError` 結果都要（PM 2026-12-31）。網址依 REQ-319 FR-319-12（不比照 H20）。值不寫入任何檔案。
 - **FR-396-15 重新導向：** helper 的標頭與靜態標頭同受 REQ-319 FR-319-07 限制。
 - **FR-396-16 停用：** `--safe-mode` 不載入伺服器，所以不執行。`disableAllHooks`、`--bare` 不影響明確提供的伺服器（與 CC 相同）。
 

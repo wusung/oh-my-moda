@@ -2,9 +2,9 @@
 **PR:** #1107 https://github.com/wusung/oh-my-moda/pull/1107
 **分支：** D-247-swe-20262786
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-247-swe-20262786
-**Head：** b5b095028d1518e064c5a4d57639e47343438161
+**Head：** d8d1c87301b25072ff7404eb211ca07fd6c3ef7a
 **標題：** 執行期間的警告不再接在工具進度列後面
-**開立：** task_pr.py 2026-12-31 22:07:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 22:46:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-247
@@ -25,16 +25,15 @@
 
 `d247_` 在 PTY 上執行 ommd，讓子代理的 hook 在 `Agent` 進度列顯示期間印出警告，並檢查警告自成一列、只出現一次，輸入中的草稿保留。改動前這一項失敗（GitHub run 52972467582）。
 
-Commit `b5b095028`：
+Commit `d8d1c8730`：
 
-- oh-my-moda-ui `--lib`：86 項通過（run 52976361414）
-- oh-my-moda-hooks `--lib`：238 項通過（run 52976602841）
-- oh-my-moda-agent `--lib`：1668 項通過（run 52976840798）
-- oh-my-moda-cli `d247_`：2 項通過（run 52977137581）
-- oh-my-moda-cli `d163_`：7 項通過（run 52977367420）
-- oh-my-moda-cli `d215_`：9 項通過（run 52977688979）
-- oh-my-moda-cli `d236_`：8 項通過（run 52978061847）
-- oh-my-moda-cli `d252_`：9 項通過（run 52978371722）
+- oh-my-moda-ui `--lib`：86 項通過（run 52981516473）
+- oh-my-moda-hooks `--lib`：238 項通過（run 52981651792）
+- oh-my-moda-agent `--lib`：1668 項通過（run 52981842149）
+- oh-my-moda-cli `d247_`：2 項通過（run 52982174928）
+- oh-my-moda-cli `d163_`：7 項通過（run 52982493099）
+- oh-my-moda-cli `d215_`：9 項通過（run 52982874737）
+- oh-my-moda-cli `d236_`：8 項通過（run 52983209630）
+- oh-my-moda-cli `d252_`：9 項通過（run 52983994130）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-

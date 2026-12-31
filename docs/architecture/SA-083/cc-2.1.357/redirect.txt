@@ -1,0 +1,302 @@
+$ claude plugin marketplace add /work/aa
+exit 0
+Adding marketplace…✔ Successfully added marketplace: aa (declared in user settings)
+$ claude plugin marketplace add /work/bb
+exit 0
+Adding marketplace…✔ Successfully added marketplace: bb (declared in user settings)
+$ claude plugin install good@aa
+exit 0
+Installing plugin "good@aa"...✔ Successfully installed plugin: good@aa (scope: user)
+$ claude plugin disable good@aa
+exit 0
+✔ Successfully disabled plugin: good (scope: user)
+$ claude plugin enable good@aa
+exit 0
+✔ Successfully enabled plugin: good (scope: user)
+## pluginRedirects {'good': 'good@bb'}
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@aa
+    Version: aa
+    Read from: /work/aa/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-sec-default@builtin
+    Status: ✔ enabled · required by your org
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+--- 會話：技能 ['good:hello'] hook root=/work/aa/p/good data=/work/home/.claude/plugins/data/good-aa
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@aa
+    Version: aa
+    Read from: /work/aa/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-sec-default@builtin
+    Status: ✔ enabled · required by your org
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+## pluginRedirects {'good@aa': 'good'}
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@aa
+    Version: aa
+    Read from: /work/aa/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-sec-default@builtin
+    Status: ✔ enabled · required by your org
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+--- 會話：技能 ['good:hello'] hook root=/work/aa/p/good data=/work/home/.claude/plugins/data/good-aa
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@aa
+    Version: aa
+    Read from: /work/aa/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-sec-default@builtin
+    Status: ✔ enabled · required by your org
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+## pluginRedirects {'good@aa': 'good@bb'}
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@aa
+    Version: aa
+    Read from: /work/aa/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-sec-default@builtin
+    Status: ✔ enabled · required by your org
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+--- 會話：技能 ['good:hello'] hook root=/work/aa/p/good data=/work/home/.claude/plugins/data/good-aa
+$ claude mcp list
+exit 0
+Checking MCP server health…
+
+plugin:good:s1: /bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+$ claude plugin list
+exit 0
+Installed plugins:
+
+  ❯ good@aa
+    Version: aa
+    Read from: /work/aa/p/good
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-sec-default@builtin
+    Status: ✔ enabled · required by your org
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+--- ~/.claude/settings.json
+{
+  "enabledPlugins": {
+    "good@aa": true
+  },
+  "extraKnownMarketplaces": {
+    "aa": {
+      "source": {
+        "source": "directory",
+        "path": "/work/aa"
+      }
+    },
+    "bb": {
+      "source": {
+        "source": "directory",
+        "path": "/work/bb"
+      }
+    }
+  }
+}
+
+--- ~/.claude/plugins/known_marketplaces.json
+{
+  "aa": {
+    "source": {
+      "source": "directory",
+      "path": "/work/aa"
+    },
+    "installLocation": "/work/aa",
+    "lastUpdated": "TIME"
+  },
+  "bb": {
+    "source": {
+      "source": "directory",
+      "path": "/work/bb"
+    },
+    "installLocation": "/work/bb",
+    "lastUpdated": "TIME"
+  }
+}
+--- ~/.claude/plugins/installed_plugins.json
+{
+  "version": 2,
+  "plugins": {
+    "good@aa": [
+      {
+        "scope": "user",
+        "installPath": "/work/home/.claude/plugins/cache/aa/good/aa",
+        "version": "aa",
+        "installedAt": "TIME",
+        "lastUpdated": "TIME",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./p/good"
+        }
+      }
+    ]
+  }
+}
+--- 目錄
+  . ['installed_plugins.json', 'known_marketplaces.json'] []
+  store ['cc-plugin-agents-md_builtin-b049b47b3618.json'] []
+  data [] []
+  data/good-aa [] []
+  cache [] []
+  cache/aa [] []
+  cache/aa/good [] []
+  cache/aa/good/aa ['.mcp.json'] []
+  cache/aa/good/aa/.claude-plugin ['plugin.json'] []
+  cache/aa/good/aa/skills [] []
+  cache/aa/good/aa/skills/hello ['SKILL.md'] []
+  cache/aa/good/aa/hooks ['hooks.json'] []
+  marketplaces [] []
+完成

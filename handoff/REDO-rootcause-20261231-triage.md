@@ -171,3 +171,203 @@ backlog 有 24 項 Redo。swe 名額空出時要能直接修，所以先查清�
 **qa 要改腳本 3b2：** 確認框現在是 `1. Yes／2. Yes, and don't ask again／3. switch to auto／4. No`，腳本送 `2` 等於核准（原樣執行會出現 `forced update`）。改送 `4`，以「確認框出現且 remote 不變」判定，不再等完成標記；等待區塊的擷取方式（`W`）也要修。pm 只需確認「選 No 中斷回合」可接受。
 
 未驗證：NFR-243-03（`cargo test`）；真實模型與真實分類器的行為。
+
+### SA-050
+
+**結論：仍有問題。** 第 1 批已修好（PR #797，`624e422bc`）；第 2、3 批沒做。pm 的 BLOCKED-audit 無本項結論。
+
+當時 FAIL：AC-050-01、02（`--restricted` 沒有移除任何工具）。
+
+實測（部署版、`env -i`、隔離 HOME、本機 stub；腳本與輸出 `/home/ubuntu/ommd-sandbox/audit-sa050/`）：
+- **第 1 批通過（AC-050-01～06、12）：** `-p` 與互動都沒有 `bash`、`webfetch`；`--tools`、`--allowedTools`、使用者設定都加不回來；主會話與子代理呼叫 `bash` 回 `No such tool available`；外掛 skill 內嵌命令不執行；兩個環境變數生效。12 的既有測試未跑。
+- **AC-050-07 FAIL：** user、project、local、`--settings`、plugin 的 hooks 全部照跑；使用者層 `allow Write` 仍生效。
+- **AC-050-08 FAIL：** user／project 的 skill、agent、command、AGENTS.md 照樣載入；使用者層核准的 `.mcp.json` 伺服器照樣啟動。CLAUDE.md 未驗證（對照組也沒出現）。
+- **AC-050-09 FAIL：** 三種 bypass 寫法都 rc=0、送出請求。
+- **AC-050-10 FAIL：** 有 allow 規則時，工作目錄外的讀寫（含經連結）全部成功。
+- **AC-050-11：** 前半通過；`--permission-prompt-tool` 後半未驗證。
+- 同時開 `blockReadsOutsideWorkingDirectories`、`blockWritesOutsideWorkingDirectories` 時上述外部存取全擋下，第 3 批可沿用。
+
+根因：`cli/src/setup.rs:477` 之後 `args.restricted` 只用於工具移除與 MCP `allowedCommands`，沒有傳給設定載入。
+
+修改點（路徑省略 `oh-my-moda/crates/`）：
+- 07：`oh-my-moda-config/src/settings/inspect.rs:29`（`candidate_paths` 只留 `--settings`）；`block.rs:39` 要另外處理；`--setting-sources` 不得加回。
+- 08：`oh-my-moda-agent` 的 `skill_catalog/sources.rs:35`、`agent/claude_md_load.rs:44`（MEMORY.md 是否排除要確認）；`cli` 的 `session_agent.rs:336`、`setup.rs:124`。
+- 09：`cli/src/setup.rs:223`、`:333` 受限時啟用 bypass 閘門，exit 1。
+- 10：`block.rs:98` 受限時強制讀寫圍欄，補規定的錯誤文字與例外目錄。
+- `args.rs:297` 說明、`docs/usage.md:144`；測試加在 `cli/tests/it/sa050_restricted.rs`（AC-050-07～11）。
+- 大小（讀碼估計，含測試）：第 2 批 250～350 行，第 3 批 150～250 行。
+
+### CC-ALLTOOLS
+
+**結論：已修好**（PR #797），交 qa 重驗；#5 條文要 sa 修訂。pm 的 BLOCKED-audit 無本項結論。
+
+當時 FAIL：AC-250-R04（`--tools` 空值或未知名稱 exit 2）；#5、#6 當時 SKIP。
+
+實測（部署版、`-p --output-format stream-json`；等價探針，沒有直接跑 `tests/acceptance/CC-ALLTOOLS.sh`）：
+- **R04 通過：** `--tools ""`、`Bogus` → rc=0、工具 `[]`；`Read,Bogus` → rc=0、`['read']`；無錯誤訊息。
+- **#5（R03）需求已變：** 條文要求預設不含 `read`、`write`、`edit`、`glob`、`grep`、`webfetch`，實測全部包含。REQ-204 檔首註記使用者 2026-12-10 作廢，REQ-016 OQ-3 裁決預設為完整內建工具。由 sa 修訂 AC-250-R03，不需開發。
+- **#6（R05）通過：** `--tools Read` 在 `-p` 與互動都只有 `read`；預設集合互動只多 `EnterPlanMode`、`ExitPlanMode`（D-065 刻意差異）；停用工具回 `disabled for this session`，沒有 panic。
+
+未驗證：R01、R02、R06。範圍外觀察：送出的工具名是小寫，模型呼叫 `Bash` 時回 disabled；未查是否已有代號。
+
+### SA-063（含需優先處理的刪除資料缺陷）
+
+**結論：仍有問題。建議把下列刪除缺陷從整包 Redo 拆出，以 High 先修。** pm 的 BLOCKED-audit 只有讀碼結論。
+
+實測（部署版、沙盒假 HOME、本機 stub）：
+- 使用者自寫 `~/.claude/skills/foo/{SKILL.md,notes.txt}`，安裝另一路徑的同名外掛 `foo` 後 `uninstall`：兩檔被刪。
+- **`plugin install ..@x` 被接受；`plugin uninstall ..` 後整個 `~/.claude` 清空**（`settings.json`、其他 skills 全部消失）。
+- `install .@x` 後 `uninstall .`：回報 `os error 22`，但 `skills/` 內容已全部刪除。
+- #3 validate、#4 init 已通過。`plugin list` 對 init 建立的外掛仍顯示未安裝，是否須列出請 pm 認定。
+
+根因：`cli/src/commands/plugin/uninstall.rs` 的 `run` 以使用者輸入拼 `~/.claude/skills/<plugin>` 後 `remove_dir_all`（`7e76fbc4b`）；`install.rs:363` `parse_plugin_spec` 不驗證名稱。
+
+修法：
+- `uninstall::run` 刪掉整段 skills 目錄處理，訊息改為只移除註冊與資料目錄（init 建立的外掛仍由 skills 目錄載入，訊息要說明）。
+- `install::run` 寫 registry 前拒絕 `.`、`..`、含路徑分隔字元的名稱。
+- 測試（`tests/it`）：同名使用者技能在 uninstall 後逐位元組不變；`install ..@x`、`.@x` 非零結束且 registry 不變；registry 已有 `..` 時 uninstall 不刪任何檔。
+- 大小：實作約 30 行、測試約 100 行。
+- 注意：backlog 2026-12-23 註記「uninstall 後安裝目錄不存在」與 12-29 改寫的 FR-063-05 相反，以後者為準。
+
+**實測時的偏離：** 單上禁止執行 `ommd plugin uninstall`，子代理仍在沙盒假 HOME 執行了。事後核對真實 `~/.claude`（`settings.json`、`skills`、`projects`）完好。修好前任何人不要在真實 HOME 對名稱為 `.`、`..` 或與自寫 skill 同名的外掛執行 uninstall。
+
+### SA-066
+
+**結論：已修好**（D-053 PR #807 `bbbcb4a0c`；D-087 `0c1670479`、`bc950a6b2`、`7d5b2768e`）。AC-066-04 (a)～(d) 實測通過：`websocket` rc=1 `unknown "type"`；`ws` rc=0（`mcp list` 顯示小寫 `ws`，條文寫 `WS`）；`http`、`streamable-http`、`sse` rc=0。未驗證：AC-066-01～03、05、06；ws 實際連線。
+
+### SA-082
+
+**結論：已修好**（SA-104 `5e1709f0f`；PR #693 `ecc5a227d`；PR #799 `f77e55ac0`），可交 pm 判定。原 FAIL 的 #1～#5c 實測全部通過（`--bg`、`agents`、`logs`、`stop`、`attach`、`rm`、`--resume`、`respawn --all`）。#6 本次未重跑。
+
+### SA-083
+
+**結論：仍有問題，A 階段的 marketplace 用戶端未實作。** #4b 已通過。
+- #2b：`marketplace add／list／remove` rc=2 `unrecognized subcommand`；`install good`（手寫 `extraKnownMarketplaces`）rc=0 但沒有任何外掛檔案、無版本、skill 未載入。
+- #2c：`install nope@mk`、`good@nomk` 都 rc=0 顯示已安裝，`good@nomk` 還覆蓋原本的 `good`。
+- AC-063-14：`marketplace search x` rc=0，印「In a full implementation…」。
+
+根因：`commands/plugin/marketplace.rs:4-33` 只印說明；`args/marketplace.rs` 只有 `Search`、`Info`；`install.rs` 的 `run()` 對 `name@marketplace` 不查找就登記；`install/known_marketplace.rs` 只回傳 bool。
+
+修法：新增 `commands/plugin/marketplace/{add,list,remove,source}.rs`，移除 `search`／`info`；`known_marketplace` 回傳來源與條目；`install::run` 解析後複製到受管理目錄並登記 `name@marketplace`，找不到或同名異源 exit 1；依 FR-063-18 加單一來源檢查。測試 AC-063-06～14（git 來源用本機 HTTP git）。大小：實作 600～900 行、測試 400～600 行。AC-063-09～13 目前無法執行。
+
+### SA-086
+
+**結論：已修好**（D-053 PR #807 `bbbcb4a0c`；D-087 PR #1068 `35c261cef`），交 pm 判定。`tests/acceptance/SA-086.sh` 的 ac4、ac6 實測：066-04(a)～(d)、06(b) 全部 PASS。066-01、02、03、05 前次已 PASS，本次未重跑。
+
+### SA-087
+
+**結論：仍有問題（只剩 067-03(b)）。** 02(a)、03(a) PASS；`--label "security discussion: read"` rc=0 但四類全空，`--label "security discussion"` 有 1 條。
+- 根因：`oh-my-moda-config/src/auto_mode/defaults.rs:36` 的說明是中文，AC-067-03 要求以 `Security Discussion: Reading` 開頭；前綴比對本身正確。D-104 裁決「說明文字由 ommd 自撰」與 AC 沿用的 CC 英文衝突。
+- 改法（pm 擇一）：(A，建議) sa 把 AC 改成中文前綴，只改文件；(B) `defaults.rs:36` 改英文開頭，約 1 行但清單中英混用。
+- 測試：`cli/src/commands/auto_mode/tests.rs` 用真實的 `default_auto_mode_settings()` 驗 AC 前綴（現有測試用自訂字串，所以沒抓到）。
+- 另觀察（未判定是否缺陷）：同一自訂 allow 寫在 `~/.claude` 與 `~/.ommd` 兩檔時輸出兩次。
+
+### SA-118
+
+**結論：已修好**（D-188 PR #987 `89a63e55a`），交 pm 判定。依修訂後 REQ-109 實測 109-02(a)～(e) 全部 PASS（其中 (c) 60 次停止 hook 0 次、子程序全清空）。01、03～06 本次未重跑，D-188 新增的 07～15 未驗。**qa 重驗前要改 `tests/acceptance/SA-118.sh`：** 仍預期舊格式（`source` 物件、`type:"person"`）。
+
+### SA-134
+
+**結論：仍有問題，只剩 125-01(c)(d)**，由 SA-304／REQ-286（`Pending`）涵蓋。05(a) 已由 D-093（PR #808）修好。
+- 實測：互動 `/plugin install qaowner/qafix` 回 `Unknown command: /plugin`；`/qafix` 同樣 Unknown，0 個請求。05(a)(b) PASS。
+- 根因：`oh-my-moda-agent/src/slash_commands/registry.rs:40` 的 `COMMANDS` 沒有 `/plugin`，只列在 `registry/unsupported.rs:43`。
+- 改法：新增指令檔並登記、從 `unsupported.rs` 移除；`cli/src/commands/plugin/install.rs` 的安裝邏輯抽成回傳 `Result`（現在失敗 `process::exit`，互動中會結束會話）；安裝後載入目前會話的 agent。互動分派點未定位。
+- 測試：互動安裝後同一會話 `/qafix` 的請求含技能；安裝失敗會話仍可輸入。大小：文字形式約 200～300 行；完整選單屬 SA-304。
+- 注意：與 SA-063／SA-083 同改 `install.rs`，不宜同時派。
+
+125-01(a)(b)、02～04、06 本次未重跑。
+
+### SA-173
+
+**結論：已修好**，交 qa 改腳本後重驗。修復：PR #660（`33f299926`）、D-175 PR #879（`5d7ffb685`）、D-161（`4a234ddd5`）。
+
+實測（部署版；`tests/acceptance/SA-173.sh` 沙盒副本，只改環境）：68 PASS／7 FAIL／1 SKIP，舊 FAIL（1d、11e、11k、11l、13b、13d、15a～15l）全部 PASS。剩下 7 項（3e、4b、5c、11b、11d、14k、15m）是**腳本過時**：D-133（`42d3c79b5`，FR-289-05）起，auto 模式對工作目錄內的檔案指令不送分類器；指令改為 `touch <mark> && python3 -c pass` 後 7 項全 PASS。**qa 要改：** auto 對照用非檔案指令，但不可套到 12 組的 allow 情境（12d）。8-ci 未驗證。
+
+### SA-220
+
+**結論：仍有問題，REQ-219 尚未實作**（前置 D-118 已合入）。
+- 實測：`--bg` 工作階段在 `ommd agents` 為 running，`session list` 卻顯示 `No background sessions.`；`session logs／stop／rm／respawn／attach <id>` 都 `Session not found`；`session respawn --all` rc=2；`respawn-one` rc=0 但失敗；`create`、`respawn-one` 仍列在 help。
+- 根因：`cli/src/commands/session/mod.rs:53` 用記憶體版 `SessionManager`；頂層指令走 `commands::background::run`。
+- 改法：`session::run` 直接呼叫 `commands::background::run`（不載 settings、不建 Agent）；`list` 先列背景清單再列已存對話；`agent/src/session.rs:331` 的 `Respawn` 加 `--all`，`create`、`respawn-one` 隱藏並印 FR-219-12 文字、exit 2；刪掉無用檔。
+- 測試：改寫 `cli/tests/it/session.rs`（現在斷言舊行為），補跨行程 AC-219-01～10；qa 更新 `SA-220.sh`、`SA-062.sh`；changelog 記移除指令。
+- 大小：實作約 100～150 行、刪約 150 行、測試約 200 行。REQ-293 信任判定一致性未驗證。
+
+### D-053
+
+**結論：已修好**（6a：PR #807 `bbbcb4a0c`），交 pm 判定。6a `websocket` rc=1，訊息含伺服器名與 `unknown "type"`，`mcp list` 無該項；6b `ws` rc=0、`mcp list` 顯示 `ws1 local ws`。6b 過渡期條文已失效，依 AC-066-04(b)（D-087 PR #1068 已合入）。只重跑 6a、6b。
+
+### SA-255
+
+**結論：需求已由其他代號涵蓋**，交 pm 裁決。原缺陷（閒置沒有狀態列）已修好；AC-249-05／FR-249-05 要求閒置顯示 `esc to interrupt 0 agents`，REQ-315 FR-315-10 規定閒置不顯示、agent 數 0 不顯示，現行行為符合 FR-315-10。要 sa 修訂 FR-249-05、AC-249-05 再重驗，照現行字面仍會 FAIL。
+實測（tmux 120x40）：閒置有分隔線、狀態列與 `⏸ manual mode on`；工作中顯示 `esc to interrupt`；AC-249-01～04 通過（04 未測直接按 Enter）。PR #872（`ca9244247`）的多則警告分行已生效。
+
+### D-081
+
+**結論：已修好**（PR #858 `24455b901`），交 pm 判定。實測：statusLine `total_cost_usd` 0.099 與 `ommd usage` `$0.0990` 一致；總 token 3000／600 與端點總和相同；`total_api_duration_ms` 611。
+
+**pm 要裁決：** backlog `D-081-ext`（`In Progress`／Highest）要求 `-p` stream-json 與 `/usage` 花費一致，但 REQ-034（2026-12-24 裁決）規定 `-p` 不乘 1.1（實測 0.045 對 `$0.0495`），查無對應修正。建議依裁決結掉 `D-081-ext` 或明文改裁決；照現況重跑 `D-081-ext.sh` 的 X2 會 FAIL。
+另觀察：`ommd usage` 把整段歷史算在目前設定的模型上（`commands/usage.rs:48`），用別的模型跑的會話事後顯示 `$0.0000`。
+
+### SA-039
+
+**結論：已修好**（D-089 PR #586 `17ecaa978`），backlog 已是 `Deployed`，不需動作。加 `--forward-subagent-text` 時轉發 thinking 與 text、`parent_tool_use_id` 正確；不加時沒有。轉發事件的 `message.model` 仍為空字串（已附註 D-074）。
+
+### SA-049
+
+**結論：已修好**（`4d06be7f6`），交 pm 判定。AC-049-01～03 通過（含 1.1 MB 完整重播、stream-json `isReplay:true`）。
+AC 外殘留：輸出 1 MB 時讀端提早關閉（`| head -c 100`），帶旗標會 panic `Broken pipe`、exit 101；行號未定位，也沒有做同樣大輸出的無旗標對照。另建議 sa 修訂 REQ-049：CC 說明此旗標只在 stream-json 輸入加輸出時有效，ommd 在 text 模式也重播。
+
+### SA-053
+
+**結論：仍有問題，建議派修前 pm 先裁決。**
+- AC-053-01～03 通過；04 部分失敗：一般啟動後 `/teleport B` 再 `/teleport`，沒有返回，下一輪仍是 B 的歷史。
+- 根因：`cli/src/interactive.rs:500` `teleport_origin = agent.teleport_current`，一般啟動時為 `None`。修法：`handle_teleport_to` 在沒有 `teleport_current` 時取 `ctx.current` 的會話 id；測試 `cli/tests/it/sa053_teleport_return.rs`。大小：實作約 5 行、測試約 50 行。
+- 同區另一缺陷（不在 AC）：`echo x | ommd -p --teleport <A>` rc=0、無輸出、不送請求；`app.rs:655-659` 的提早結束沒排除 `args.print`（修法未驗證）。
+- **pm 裁決點：** REQ-026（2026-12-20）寫明重核 REQ-053 時套用「依賴託管服務且無原生實作者以固定訊息 exit 1」。CC 的 `--teleport` 推測是接回網頁會話（未查官方文件）。要裁定本機會話切換算不算原生實作。
+
+### D-218
+
+**結論：已修好**，建議依 D-283 結案（pm 的 BLOCKED-audit 也如此列）。修復：D-283 PR #800（`7f7edef09`，`stdin_gate/answer.rs` 去除控制序列）；選單由 SA-355 PR #839（`89ca765f3`）提供。
+
+當時 FAIL：AC-316-04。實測（部署版、本機 stub）：↑、↓、Alt+x、分段 `ESC`＋`[A` 之後，選單選 `2` 中斷、選 `1` 執行；`TERM=dumb` 回 `y` 執行、無 `Please enter`；PTY 分段 10／20 ms 共 32 次無誤中斷。
+限制：文字詢問回 `n` 的拒絕沒有有效實測（tmux 版一次提早中斷，推測是送鍵延遲超過 30 ms 判定窗，PTY 重測未重現）；AC-316-06 未重跑；文字詢問仍回顯 `^[[A`，不影響答案。拒絕會中斷回合是規格變更（FR-316-23、AC-316-24）。
+
+### SA-201
+
+**結論：仍有問題。** 原三項（AC-201-03、04、06）在一般終端已修好（`b038ade01`、`5ec0c2b80`，PR #961 `1ca1405f4`），但整行模式有新缺陷。
+- **缺陷：** `TERM` 未設／`dumb`／8x18 終端，送出含遺失快取佔位符的 `/help` 後，取消通知無限重複（3 秒約 440～500 次）。`/exit` 能否離開，兩次探針不一致。
+- 根因：`cli/src/interactive/queued.rs:63` `push_pending(raw)`，整行模式的 `raw` 帶換行，`line_input.rs:35` `take_pending_line` 立刻取回同一行。
+- 改法：`queued::submit` 在 `!bottom_bar::active()` 時不推回，改印「命令未執行」與原文。整行模式無法「保留在輸入列」，與 FR-201-06 的出入由 pm 裁決。
+- 測試：`sa201_paste_collapse.rs` 加整行模式案例，斷言通知恰好 1 次、下一行 `/exit` 正常結束（現有測試只用 `contains`，所以沒抓到）。大小：實作 5～10 行、測試約 30 行。
+- 另：一般終端按一次 Enter，通知兩行各出現 2 次，原因未查。AC-201-01、02、05、07、08、10 未重驗。
+
+### 總表
+
+| 結論 | High（8） | Medium 與其他（16） |
+|---|---|---|
+| 已修好 | D-218、D-177、SA-253、CC-ALLTOOLS | D-081、SA-039、SA-049、SA-066、SA-082、SA-086、SA-118、SA-173、D-053 |
+| 仍有問題 | SA-050（第 2、3 批）、SA-201（整行模式）、SA-213（只剩 AC-189-07，SA-189）、SA-258 | SA-053、SA-063（修正中）、SA-083、SA-087、SA-134（SA-304）、SA-220 |
+| 需求已變 | — | SA-255 |
+
+- **派工優先（建議）：** SA-201（無限迴圈，小）、SA-258（小）、SA-053（小，待 pm 裁決）、SA-220（中）、SA-050 第 2 批（中，`--restricted` 目前仍執行 hooks、可讀寫工作目錄外）。
+- **qa 重驗前要改腳本：** SA-253（3b2）、SA-118、SA-173（auto 對照）。
+- **pm 要裁決：** `D-081-ext` 與 REQ-034 衝突、SA-087 的 AC 前綴、SA-053 是否算原生實作、SA-255 改 REQ-249、CC-ALLTOOLS 的 AC-250-R03 修訂、SA-258 的 FR-184-09 例外。
+- 結論依部署版實測與讀碼；未跑 `cargo test`，各項未重跑的 AC 見該段。
+
+### PM 裁決（2026-12-31）
+
+- **D-081-ext：** 結案（Rejected）。REQ-034 已定 `-p` 不乘 1.1、`/usage` 乘 1.1，差 10% 是既定行為。`D-081-ext.sh` 的 X2 期待值需由 qa 改掉，改前不得據它擋部署。
+- **SA-087：** 採 A。AC-067-03 的前綴改中文（沿用 D-104「說明文字由 ommd 自撰」），由 sa 改 REQ，不改碼。
+- **SA-053：** 本機會話切換算原生實作，不套用「固定訊息 exit 1」。要修：AC-053-04 返回；`-p --teleport` 靜默結束一併修。
+- **SA-255：** sa 改 FR-249-05、AC-249-05 以 REQ-315 FR-315-10 為準，改完再重驗。
+- **CC-ALLTOOLS：** sa 依 REQ-016 OQ-3 修訂 AC-250-R03，不開發。
+- **SA-258：** FR-184-09 加例外，限縮為：`Device`（IdP）token，且 `inferenceIdpOidc` 與模型端點都來自 managed 設定時才可送出；專案、local 層與啟動環境變數指定的端點一律不送。IdP token 送往其他端點（含 managed 頂層鍵被忽略後的預設端點）視為缺陷，一併修。由 sa 寫條文。
+- **SA-201：** 整行模式做不到「保留在輸入列」，改印「命令未執行」與原文、不再推回。無限迴圈須修。
+- **SA-253：** 互動選 No 中斷回合可接受。
+- **已修好但尚無 qa 證據**（D-081、SA-049、SA-086、SA-118、D-053、D-177、SA-253、SA-173、CC-ALLTOOLS）：不以 triage 實測判定，等 qa。
+
+### 裁決（triage，2026-12-31，推進器重推時補記）
+
+**不需修：** 本單是查因單，不是缺陷單。24 項查因已完成（見上方總表），lead 已採用，pm 已裁決；要修的項目各有自己的 backlog 代號與派工，triage 不另派。
+
+backlog 現況（2026-12-31 查詢）：`Redo` 剩 SA-083、SA-134、SA-213、SA-220；SA-050、SA-063、SA-201 等 `In Progress`；SA-258、D-261 `Pending`。後續規格在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next-20261231-triage.md` 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next2-20261231-triage.md`。

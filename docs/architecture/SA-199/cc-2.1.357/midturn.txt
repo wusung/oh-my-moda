@@ -1,0 +1,89 @@
+情境 midturn，Claude Code 2.1.357
+REQUEST OTHER n=1
+REQUEST MAIN n=2
+REQUEST MAIN n=4
+REQUEST MAIN n=6
+REQUEST MAIN n=8
+REQUEST MAIN n=10
+!! 等不到 done\ say\ queued
+
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}],["B
+  ash",{"command":"sleep 4","description":"x"}],["Bash",{"command":"sleep 1","description":"x"}]]
+
+  Read 1 file
+
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+
+  Ran 1 shell command
+
+❯ say queued
+
+  Ran 1 shell command
+
+● done p1
+
+✻ Brewed for 7s · done 3:29 PM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+--- 畫面：清單（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}],["B
+  ash",{"command":"sleep 4","description":"x"}],["Bash",{"command":"sleep 1","description":"x"}]]
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+  Ran 1 shell command
+❯ say queued
+  Ran 1 shell command
+● done p1
+✻ Brewed for 7s · done 3:29 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the code and/or conversation to the point before…
+    p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A…
+    a.txt +1 -1
+    say queued
+    ⚠ No code restore
+  ❯ (current)
+  ↑/↓ to navigate · enter to continue · esc to cancel
+--- 畫面：動作（最後 26 列）
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}],["B
+  ash",{"command":"sleep 4","description":"x"}],["Bash",{"command":"sleep 1","description":"x"}]]
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+  Ran 1 shell command
+❯ say queued
+  Ran 1 shell command
+● done p1
+✻ Brewed for 7s · done 3:29 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the conversation to the point before you sent this message:
+  │ say queued
+  │ (25s ago)
+  The conversation goes back to before this message.
+  The code will be unchanged.
+  ❯ 1. Restore conversation
+    2. Summarize from here
+    3. Summarize up to here
+    4. Never mind
+  enter to confirm · esc to go back
