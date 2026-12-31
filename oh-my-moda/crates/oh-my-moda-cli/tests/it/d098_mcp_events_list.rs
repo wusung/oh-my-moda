@@ -170,7 +170,7 @@ fn d098_bad_calls_are_errors() {
     for (input, expected) in [
         (json!({"server": "nope"}), "MCP server 'nope' is not configured"),
         (json!({"server": "plain"}), "MCP server 'plain' does not offer events"),
-        (json!({"server": "ev", "event": "build.finished"}), "subscribing to MCP events is not available yet"),
+        (json!({"server": "ev", "event": "build.finished"}), "subscribing to an event needs server and description"),
     ] {
         let mut s = session(Sandbox::new(), &[("ev", "webhook"), ("plain", "no_ext")], true, Some(input.clone()));
         let (output, error) = s.result();

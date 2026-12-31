@@ -8,6 +8,7 @@ use super::submission::{Origin, Submission};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::terminal_text::for_stdout;
+use oh_my_moda_agent::tool::mcp::SUBSCRIPTIONS;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_agent::tool::bash::tasks;
 use std::sync::{Arc, Mutex};
@@ -29,12 +30,12 @@ pub(crate) enum Wake {
 
 /// 有審查完成，或有背景命令結束而要喚醒閒置的對話。
 pub(crate) fn ready(reviews: &BackgroundReviews) -> bool {
-    reviews.has_ready() || tasks::wakes_main()
+    reviews.has_ready() || tasks::wakes_main() || SUBSCRIPTIONS.wakes_main()
 }
 
 /// 有審查或背景命令還在執行。
 pub(crate) fn pending(reviews: &BackgroundReviews) -> bool {
-    reviews.is_running() || tasks::running_main()
+    reviews.is_running() || tasks::running_main() || SUBSCRIPTIONS.running_main()
 }
 
 /// 交付所有已完成的審查：顯示結果並各觸發一次主模型回應。
@@ -59,6 +60,31 @@ pub(crate) async fn deliver(
     }
 
     deliver_commands(handler, agent, active_session, recap).await;
+    deliver_events(handler, agent, active_session, recap).await;
+}
+
+/// 顯示已結束的 MCP 事件訂閱通知，並把通知合成一個回合送給主模型（REQ-261）。
+async fn deliver_events(
+    handler: &SlashCommandHandler,
+    agent: &Arc<Mutex<Agent>>,
+    active_session: Option<Uuid>,
+    recap: &mut AutoRecap,
+) {
+    if !SUBSCRIPTIONS.wakes_main() {
+        return;
+    }
+    let mut prompts = Vec::new();
+    for notice in SUBSCRIPTIONS.take_for_main() {
+        if oh_my_moda_cli::render::interactive() {
+            print!("\r\x1b[2K"); // 蓋掉等待中的提示列
+        }
+        println!("{}", for_stdout(&notice.summary));
+        prompts.push(notice.prompt);
+    }
+    if !prompts.is_empty() {
+        let sub = Submission::new(Origin::Background, Vec::new());
+        super::handle_input_line(&prompts.join("\n"), sub, handler, agent, active_session, recap, &mut false).await;
+    }
 }
 
 /// 顯示已結束的背景命令，並把通知合成一個回合送給主模型（REQ-191 FR-191-13）。
