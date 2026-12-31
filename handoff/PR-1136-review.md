@@ -2,30 +2,30 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 D-383 的 PR #1136（swe 分支 `D-383-swe-20262775`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** baf753e7102bb2144817e64e8b1898a1927d5dc5
+**PR head：** 9d6623bc8e31cc310e987d4fa8fbc8bb22f2d375
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1136/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| D-383 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-383-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1136/PR.diff | 105／3 |
+| D-383 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-383-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1136/PR.diff | 229／3 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1136/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1136/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `baf753e7102bb2144817e64e8b1898a1927d5dc5`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `9d6623bc8e31cc310e987d4fa8fbc8bb22f2d375`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1136-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
 
-**Head：** baf753e7102bb2144817e64e8b1898a1927d5dc5
+**Head：** 9d6623bc8e31cc310e987d4fa8fbc8bb22f2d375
 **Review：** PASS
 
-D-383：`judge_shell` 只在 `skill_allow_applies`（非專案來源，或資料夾確切受信任）成立時併入技能的 `allowed-tools`，符合 REQ-410 FR-410-03 與派工單 D-383-lead 的改法。`.claude/commands` 的專案命令檔在 `skill_catalog/sources.rs:53` 標為 `from_project`，同受限制。派工單必過測試表的各列在 `d383_skill_allow_trust.rs` 都有對應斷言。本次為讀碼審查，未執行測試。
+判定摘要：D-383 單一任務，PR #1136 head 9d6623bc8e31cc310e987d4fa8fbc8bb22f2d375。diff 共 5 檔（docs/notes/swe/D-383.md 新增任務筆記；docs/usage.md 權限說明；skill_shell.rs 核心判定；d383_skill_allow_trust.rs 新測試；main.rs 註冊模組與預留標記），皆與任務相關；無 scripts/hooks/.claude/.github/AGENTS.md 變更，無備份暫存檔，無巢狀重複目錄，無 crates 外 .rs，無憑證（docs/usage.md:4845 僅為 CLAUDE_CODE_CLIENT_KEY_PASSPHRASE 環境變數說明，非實際金鑰，且為 pre-existing）。
+
+與 REQ-410 FR-410-03／AC-410-03 對齊：`skill_allow_applies()` 僅在 `!from_project || project_allow_applies()`（即資料夾本身 TrustLevel::Exact）時併入專案技能的 `allowed-tools`；未受信任或僅上層受信任時規則為空並寫 debug log；使用者技能、內建技能與使用者層 allow 規則不受影響。測試覆蓋 None/Parent/Exact、命令檔同等、使用者技能不受影響、使用者 allow 規則仍生效、互動式 parent trust 不放行；同 head CI `d383_` 5 項已通過（run 53041496523），不以「測試會失敗」為 FAIL 理由。
 
 **備註：**
-- 外掛技能的 `from_project` 為 false，本 PR 不限制其 `allowed-tools`。REQ-410 的 PM 裁決（SPEC-next5 R7-4）寫「專案與外掛技能只在 Exact 時授權」；D-383 派工單範圍只含專案來源。建議在 SA-434 處理，並確認未受信任資料夾能否自行帶入外掛（本次未查證）。
-- 設定 `skills.paths` 的技能在 `skill_catalog/sources.rs:43-44` 一律歸為專案來源，因此使用者自行設定的路徑現在也需要資料夾確切受信任。結果偏嚴格；`docs/usage.md` 的新句子未提到這類路徑。
-- `checks.md` 的 `docs/usage.md:4833`（private-key）是誤報：該行是 `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` 的說明文字，沒有金鑰內容，也不在本 PR 的 diff 內。
+- docs/notes/swe/D-383.md 同時補記 2027-01-01 swe-20262807 衝突退回與重推經過，屬任務筆記，不影響判定。

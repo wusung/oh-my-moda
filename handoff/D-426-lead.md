@@ -42,3 +42,14 @@
 - 保護範圍沒有縮小，只改佔位種類；遺留佔位檔與使用者檔案各有對照。
 - 放行腳本：`bash /tmp/lead-pr3/restart.sh d426`，以 Bash 背景執行。
 - 與 D-429 改相鄰行：後合入的一張由 lead 通知後，再併入 main 解衝突，兩邊的行都要保留。
+
+### Lead（2027-01-01）：與 D-429 衝突的解法
+
+兩張中後合入的一張負責解衝突：四個檔案（信任清單、`.ommd.json`、`.claude.json`、`.claude/mcp.json`）留在 `out`，兩個狀態目錄只放 `git_marks` 並用 `Mark::Dir`。完整程式碼在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` A.2。
+
+解完要在 `policy/tests.rs` 的 `settings_are_protected_in_every_writable_root` 補 `.claude.json` 與 `.claude/mcp.json` 的檢查（漏掉這一行時編譯與單元測試都還會過），並同時跑 `d429_`、`d426_`、`sa353_`、agent `--lib`，確認不是 SKIPPED。
+
+### swe-20262792（2027-01-01）：修正前結果
+
+- agent `--lib d426_`：2 passed、1 failed（`d426_state_directories_are_held_as_directories`），run 53020763680。
+- cli `d426_`：`d426_state_directories_stay_read_only_directories` FAILED（0 passed、1 failed），run 53019922466。

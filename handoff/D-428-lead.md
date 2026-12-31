@@ -77,3 +77,7 @@ Commit：`cb10cf965`（測試）、`41742db48`（修正）。修正前的失敗�
 沙箱的 `agent/src/tool/sandbox/policy/git.rs` 也讀 `.git` 檔，用途是決定保護哪些路徑、不是專案鍵，且自帶反向指標檢查。`claude_md.rs`、`skill_catalog/sources.rs`、`permission/readonly/git/reads.rs` 只看 `.git` 是否存在。清單中沒有發現同樣問題。
 
 與舊行為的差異：`.git` 檔的反向指標不成立時改以自己的資料夾為鍵（bare repo 的 worktree、`--separate-git-dir`、submodule 底下的 linked worktree）；斷掉的 `.git` 符號連結視為 repo 根目錄。
+
+### swe-20262775（2027-01-01）：修正前的失敗結果
+
+`cb10cf965`（只有測試）：`d428_` 1 passed、3 failed（三個攻擊情境失敗，真實 worktree 對照通過），run https://github.com/wusung/oh-my-moda/actions/runs/53019308596 。

@@ -266,6 +266,7 @@ mod d337_background_notice;
 mod d339_config_secrets;
 mod d345_bare_agent;
 mod d353_stop_warning_once;
+mod d378_plans_dir_scope;
 mod doctor;
 mod fork_session;
 mod from_pr;

@@ -1,0 +1,58 @@
+## main 無 remote，工作樹修改｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示含 MARKER: False ｜長度 15820
+ attribution lines this reminder leaves out):
+- End git commit messages with:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+- End pull request descriptions with:
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+</system-reminder>
+
+`high effort → 4 inline angles (bugs + conventions) → dedup (no verify) → ≤10 findings`
+
+You are reviewing for **recall** at high effort: catch every real bug a careful
+reviewer would catch in one sitting. At this level, catching real bugs matters
+more than avoiding false positives. Err on the side of surfacing.
+
+## Phase 0 — Gather the diff
+
+Unless a review target is named above, run `git diff origin/HEAD...HEAD` by
+itself, exactly as written, to get the unified diff under review: the whole branch
+against the default branch. Only if that fails, or it and `git diff HEAD` both
+print nothing, run `git diff main...HEAD`, with the default branch's name in place
+of `main` if it has another (`git branch -a` lists the branches), or
+`git diff HEAD~1` if you can't tell the base. Three forms need permission, so
+never write them: `@{upstream}` or `@{u}` next to `..` or `...`, commands
+grouped in parentheses, and shell variables such as `$?`. If there are
+uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+include the working-tree changes in scope — the review often runs before the
+commit. If a PR number, branch name, or file path was passed as an argument,
+review that target instead. Treat this diff as the review scope.
+
+## Phase 1 — Find candidates (3 correctness angles + 1 conventions angle, up to 6 each)
+
+Run **4 independent finder angles** in sequence yourself, in THIS context — do NOT spawn subagents for them. Each
+surfaces **up to 6 candidate findings** with `file`, `line`, a short
+`summary`, and a concrete `failure_scenario`.
+
+### Angle A — line-by-line diff scan
+
+Read every hunk in the diff, line by line. Then Read the enclosing function for
+each hunk — bugs in unchanged lines of a touched function are in scope (the PR
+re-exposes or fails to fix them). For every line ask: what input, state, timing,
+or platform makes this line wrong? Look for inverted/wrong conditions,
+off-by-one, null/undefined deref, missing `await`, falsy-zero checks,
+wrong-variable copy-paste, error swallowed in catch, unescaped regex metachars.
+
+### Angle B — removed-behavior auditor
+
+For every line the diff DELETES or replaces, name the invariant or behavior it
+enforced, then search the new code for where that invariant is re-established.
+If you can't find it, that's a candidate: a removed guard, a dropped err
+## main 無 remote，已 stage｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示含 MARKER: False ｜長度 15820
+## main 無 remote，僅未追蹤檔｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示含 MARKER: False ｜長度 15822
+## main 有 origin/main 且同步，工作樹修改｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示含 MARKER: False ｜長度 15820
+## main 無 remote，乾淨｜rc=0｜模型請求 1｜stdout='ANSWER\n'｜stderr=''
+   提示含 MARKER: False ｜長度 15820
