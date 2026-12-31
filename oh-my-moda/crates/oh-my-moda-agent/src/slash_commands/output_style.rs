@@ -32,6 +32,6 @@ pub fn write_output_style_local_settings(value: &str) -> anyhow::Result<()> {
     json_object::reject_links(dir, &path)?;
     let mut root = json_object::read_object_or_empty(&path)?;
     root.insert("outputStyle".to_string(), Value::String(value.to_string()));
-    json_object::write_atomic(dir, &path, &root)?;
+    json_object::write_file(dir, &path, &root)?;
     Ok(())
 }

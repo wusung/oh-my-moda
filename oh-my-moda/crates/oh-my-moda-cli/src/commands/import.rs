@@ -270,9 +270,8 @@ fn plan_target(items: &[ImportItem]) -> PathBuf {
     items.first().map(|i| i.target_path.clone()).unwrap_or_else(writable_settings_path)
 }
 
-/// 目標是符號連結、或不是可解讀的 JSON 物件時回錯，整批不寫（D-410）。
+/// 目標不是可解讀的 JSON 物件時回錯，整批不寫（D-410）。
 fn read_target(target: &Path) -> io::Result<Map<String, Value>> {
-    json_object::reject_links(target, target).map_err(io::Error::other)?;
     json_object::read_object_or_empty(target).map_err(io::Error::other)
 }
 
@@ -298,7 +297,7 @@ pub(crate) fn apply_plan(items: &[ImportItem], dry_run: bool) -> io::Result<Summ
         imported += 1;
     }
     if !dry_run && imported > 0 {
-        json_object::write_atomic(dir, &target, &existing).map_err(io::Error::other)?;
+        json_object::write_file(dir, &target, &existing).map_err(io::Error::other)?;
     }
     Ok(Summary { imported, skipped, manual })
 }

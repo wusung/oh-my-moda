@@ -1,6 +1,7 @@
 //! 「讀出 JSON 物件、改完寫回」的共用讀寫（D-410）：無法安全解讀的既有檔案一律回錯，不當成空檔覆寫。
 //! 錯誤訊息只含路徑與行列，不含檔案內容（憑證檔也走這裡）。
 
+use crate::file_update::in_place;
 use serde_json::{Map, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -74,18 +75,23 @@ fn parse(path: &Path, text: &str) -> Result<Map<String, Value>, JsonError> {
     }
 }
 
-/// 同目錄暫存檔寫入後改名（原子替換）；既有檔案的權限沿用，新檔為 0600。
-pub fn write_atomic(dir: &Path, path: &Path, root: &Map<String, Value>) -> Result<(), JsonError> {
+/// 既有檔案原地寫入（inode 與權限不變、符號連結保留）；不存在時以同目錄暫存檔寫入後改名，權限 0600。
+/// 不可一律改名取代：執行中沙箱對受保護檔案的唯讀掛載會因此失效（D-375）。
+pub fn write_file(dir: &Path, path: &Path, root: &Map<String, Value>) -> Result<(), JsonError> {
     let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
     let io = |e: std::io::Error| JsonError::Io(format!("無法寫入 {}：{e}", path.display()));
     std::fs::create_dir_all(dir).map_err(io)?;
     let mut text = serde_json::to_string_pretty(root).map_err(|e| JsonError::Io(format!("無法序列化設定：{e}")))?;
     text.push('\n');
+    if in_place::overwrite(path, text.as_bytes(), None).map_err(io)? {
+        return Ok(());
+    }
+    // 指向尚不存在檔案的連結：寫到目標，不用改名蓋掉連結。
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return std::fs::write(path, text).map_err(io);
+    }
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
     tmp.write_all(text.as_bytes()).map_err(io)?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        std::fs::set_permissions(tmp.path(), meta.permissions()).map_err(io)?;
-    }
     tmp.persist(path).map_err(|e| io(e.error))?;
     Ok(())
 }

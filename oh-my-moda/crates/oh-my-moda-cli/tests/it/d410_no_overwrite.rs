@@ -168,3 +168,36 @@ fn output_style_does_not_write_through_a_link() {
     assert!(!out.status.success(), "{}", shown(&out));
     assert_eq!(std::fs::read_to_string(sb.path("proj/victim.json")).unwrap(), "{}");
 }
+
+#[test]
+fn import_writes_through_a_link_and_keeps_it() {
+    let sb = Sandbox::new();
+    let (link, real) = (sb.path(Case::Import.target()), sb.path("proj/dotfiles.json"));
+    std::fs::write(&real, Case::Import.valid()).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let args = Case::Import.args(&sb);
+    // `args` 取 digest 時不寫入，連結與內容照舊。
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = sb.run(&args);
+    assert!(out.status.success(), "{}", shown(&out));
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    let after = std::fs::read_to_string(&real).unwrap();
+    assert!(after.contains(MARK) && after.contains("stub"), "{after}");
+}
+
+/// 原地寫入：inode 不變。`accept-program` 原本就是改名寫入，不在此項。
+#[test]
+fn existing_files_are_written_in_place() {
+    use std::os::unix::fs::MetadataExt;
+    for case in [Case::OutputStyle, Case::Import, Case::McpLogout] {
+        let sb = Sandbox::new();
+        let target = sb.path(case.target());
+        std::fs::write(&target, case.valid()).unwrap();
+        let args = case.args(&sb);
+        let inode = std::fs::metadata(&target).unwrap().ino();
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = sb.run(&args);
+        assert!(out.status.success(), "{case:?}: {}", shown(&out));
+        assert_eq!(std::fs::metadata(&target).unwrap().ino(), inode, "{case:?}");
+    }
+}

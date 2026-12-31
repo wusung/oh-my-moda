@@ -799,7 +799,7 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 ```
 
 - 以下指令在本機執行並輸出結果，不送給模型，結束碼為 0（v0.12.0 起，尚未出版）：`/autocompact`、`/clear`、`/context`、`/cost`、`/debug`、`/goal`（不帶條件）、`/mcp`、`/new`、`/output-style`、`/recap`、`/reset`、`/stats`、`/usage`。`json` 與 `stream-json` 的結果多一個欄位 `local_command`，值是不含 `/` 的指令名稱。
-- v0.12.0 起（尚未出版）：`/output-style`、`ommd import`（含 `--dry-run`）、`ommd accept-program`、`ommd mcp logout` 要改寫的檔案若不是合法的 JSON 物件（含 YAML 設定檔），以非零結束並保留原內容；先前會覆寫。檔案不存在或只有空白時照常建立。`/output-style` 與 `ommd import` 的目標是符號連結時也不寫入。修正或移走該檔後再執行（D-410）。
+- v0.12.0 起（尚未出版）：`/output-style`、`ommd import`（含 `--dry-run`）、`ommd accept-program`、`ommd mcp logout` 要改寫的檔案若不是合法的 JSON 物件（含 YAML 設定檔），以非零結束並保留原內容；先前會覆寫。檔案不存在或只有空白時照常建立。`/output-style` 的目標是符號連結時也不寫入；`ommd import` 寫到連結目標並保留連結。修正或移走該檔後再執行（D-410）。
 - `/context` 計算目前的對話，加上 `--resume` 或 `--continue` 時是續接的那一段。`/context` 與 `/mcp` 會先連線設定的 MCP 伺服器；兩者都不需要設定模型。
 - 以下內建指令在 `-p` 不可用：`/agent`、`/config`、`/copy`、`/exit`、`/help`、`/keybindings`、`/login`、`/logout`、`/model`、`/permission-mode`、`/permissions`、`/plan`、`/quit`、`/resume`、`/run`、`/skill`、`/skill-doctor`、`/statusline`、`/tasks`、`/teleport`、`/usage-credits`。有同名的自訂命令時仍以內建為準。
 - Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
@@ -1931,6 +1931,8 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
   - 因權限而無法還原的連結會印在 stderr；恢復權限後，由下一個沙箱命令或下次啟動的 ommd 還原。
   - 請不要在沙箱命令執行期間自行修改這些連結，結束時會被改回原狀。
   - 登記資料存在 `~/.local/state/ommd/sandbox/`，沙箱內看不到。其中的 `links.json` 損毀時，沙箱內的命令一律不執行，錯誤訊息會說明處理方式。`~/.local` 等途中的目錄若缺少擁有者的權限，使 ommd 讀不到登記，ommd 會自動補回。工作目錄位於家目錄，且 `~/.local` 等途中的目錄是符號連結時，命令也不執行。
+- v0.12.0 起（尚未出版），ommd 改寫受保護或隱藏的檔案（設定檔、`~/.ommd.json`、信任清單、憑證庫、外掛註冊檔）時直接寫入原檔，執行中沙箱命令的限制不會消失。**其他程式以改名取代這些檔案時（編輯器的原子存檔、`git config`、`npm login` 等），執行中沙箱命令對該檔的保護或隱藏會失效**；請不要在沙箱命令執行期間改它們。
+- v0.12.0 起（尚未出版），上述檔案沒有擁有者寫入權限（例如 0400）時，ommd 回報錯誤，不會取代檔案。
 - 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。v0.12.0 起（尚未出版），多個沙箱命令重疊執行時也不再留下空的 `.claude` 目錄；檔案系統不支援擴充屬性（xattr）時仍可能留下。
 
 #### 憑證位置

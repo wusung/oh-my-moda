@@ -9,7 +9,7 @@ mod tests;
 
 pub use ignore::{after_create, global_ignore_path, PATTERN as IGNORE_PATTERN};
 
-use crate::json_object::{read_object, reject_links, write_atomic, JsonError};
+use crate::json_object::{read_object, reject_links, write_file, JsonError};
 use crate::permission_rules::{check_rule_in, RuleList};
 use serde_json::{json, Map, Value};
 use std::fmt;
@@ -92,7 +92,7 @@ pub fn add_allows(path: &Path, rules: &[String]) -> Result<SaveOutcome, SaveErro
     if !added {
         return Ok(SaveOutcome::AlreadyPresent);
     }
-    write_atomic(dir, path, &root)?;
+    write_file(dir, path, &root)?;
     Ok(SaveOutcome::Added { created: !existed })
 }
 

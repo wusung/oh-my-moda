@@ -127,3 +127,12 @@ fn undefined_provider_env_keys_are_not_used() {
     let decision = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap();
     assert_eq!(decision.key, None);
 }
+
+#[test]
+fn a_half_written_store_is_read_again() {
+    for (reads, want) in [(["{\"a\"", "{\"a\":1}"], "{\"a\":1}"), (["{\"a\"", "{\"b\""], "{\"b\""), (["{}", "{\"x\":1}"], "{}")] {
+        let mut reads = reads.into_iter();
+        let got = read_complete(|| Ok(reads.next().expect("最多讀兩次").to_string())).unwrap();
+        assert_eq!(got, want);
+    }
+}
