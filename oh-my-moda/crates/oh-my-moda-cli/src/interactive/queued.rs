@@ -46,11 +46,12 @@ impl Unit {
     }
 }
 
-/// 還原貼上內容並整理成要送出的文字。
+/// 還原貼上內容並整理成要送出的文字。單行上限只套在打字的那一行（佔位符還原前），
+/// 貼上的內容不截斷（D-423）。
 pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> String {
-    let mut input = strip_zero_width(&expand_placeholders(paste, raw)).trim().to_string();
-    gate.admit(&mut input);
-    input.trim().to_string()
+    let mut typed = raw.to_string();
+    gate.admit(&mut typed);
+    strip_zero_width(&expand_placeholders(paste, &typed)).trim().to_string()
 }
 
 /// 要送出的一則（FR-201-06）。快取遺失時，`/` 命令與 `!` 命令不得執行，回傳 `None`：有固定底部區時
@@ -145,10 +146,16 @@ pub(super) async fn take(paste: &mut PasteState, gate: &mut PretypeGate, session
             continue;
         }
         bottom_bar::echo_queued(&raws);
-        let raw = raws.pop()?;
-        let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
+        let (raw, earlier) = split_batch(raws, paste, gate)?;
         return Some(vec![Unit { raw, earlier, contexts, checked, queued: true }]);
     }
+}
+
+/// 一批分成主迴圈處理的最後一則（原樣）與排在它之前、還原後可直接送出的訊息。
+fn split_batch(mut raws: Vec<String>, paste: &PasteState, gate: &mut PretypeGate) -> Option<(String, Vec<String>)> {
+    let raw = raws.pop()?;
+    let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
+    Some((raw, earlier))
 }
 
 /// 離開會話時說明還有幾則沒有送出。
@@ -159,3 +166,6 @@ pub(super) fn report_unsent() {
         n => println!("{n} queued messages were not sent."),
     }
 }
+
+#[cfg(test)]
+mod tests;
