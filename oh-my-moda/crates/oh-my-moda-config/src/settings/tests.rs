@@ -675,7 +675,7 @@ use crate::model_policy::{MatchMode, ModelPolicy};
 /// 隔離環境載入：可同時提供 managed 層與 file 層；OMMD_MODEL 與
 /// ANTHROPIC_DEFAULT_*_MODEL 於 load 期間清除（避免外部環境別名相等污染判定）。
 /// 注意：還原後斷言階段看得到外部環境，斷言不得依賴這些變數的值。
-fn load_policy_isolated(
+pub(super) fn load_policy_isolated(
     file_content: Option<&str>,
     managed_content: Option<&str>,
 ) -> (SettingsReport, PathBuf) {

@@ -1,0 +1,106 @@
+//! D-168：managed 層存在但未設 `enforceAvailableModels` 時，應回退 file 層（AC-175-16）。
+use super::super::tests::load_policy_isolated;
+
+fn enforce_warnings(warnings: &[String]) -> usize {
+    warnings
+        .iter()
+        .filter(|w| w.contains("enforceAvailableModels"))
+        .count()
+}
+
+#[test]
+fn d168_managed_has_other_key_falls_back_to_file() {
+    // managed 有其他鍵、未設 enforce → 視為 false，讀 file；恰一條忽略警告
+    let (report, base) = load_policy_isolated(
+        Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#),
+        Some(r#"{"cleanupPeriodDays": 30}"#),
+    );
+    assert!(!report.settings.model_policy.enforce);
+    assert_eq!(
+        enforce_warnings(&report.warnings),
+        1,
+        "warnings: {:?}",
+        report.warnings
+    );
+    assert!(report
+        .warnings
+        .iter()
+        .any(|w| w.contains("managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略")));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn d168_managed_empty_object_reads_file() {
+    // managed 為 {} → 不存在，讀 file；無忽略警告
+    let (report, base) = load_policy_isolated(
+        Some(r#"{"enforceAvailableModels": true}"#),
+        Some(r#"{}"#),
+    );
+    assert!(report.settings.model_policy.enforce);
+    assert_eq!(
+        enforce_warnings(&report.warnings),
+        0,
+        "warnings: {:?}",
+        report.warnings
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn d168_managed_absent_reads_file() {
+    // managed 不存在 → 讀 file；無忽略警告
+    let (report, base) = load_policy_isolated(
+        Some(r#"{"enforceAvailableModels": true}"#),
+        None,
+    );
+    assert!(report.settings.model_policy.enforce);
+    assert_eq!(
+        enforce_warnings(&report.warnings),
+        0,
+        "warnings: {:?}",
+        report.warnings
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn d168_managed_sets_enforce_wins_over_file() {
+    // managed 有設 enforce → managed 勝出；file 也有設時恰一條沿用舊文字
+    let (report, base) = load_policy_isolated(
+        Some(r#"{"enforceAvailableModels": false}"#),
+        Some(r#"{"enforceAvailableModels": true}"#),
+    );
+    assert!(report.settings.model_policy.enforce);
+    assert_eq!(
+        enforce_warnings(&report.warnings),
+        1,
+        "warnings: {:?}",
+        report.warnings
+    );
+    assert!(report
+        .warnings
+        .iter()
+        .any(|w| w.contains("enforceAvailableModels 已由 managed settings 設定，已忽略")));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn d168_managed_enforce_only_file_list_oq9() {
+    // managed 只設 enforce、清單在 file 層（OQ-9）→ managed 的 enforce 勝出；恰一條警告
+    let (report, base) = load_policy_isolated(
+        Some(r#"{"availableModels": ["haiku"], "enforceAvailableModels": true}"#),
+        Some(r#"{"enforceAvailableModels": true}"#),
+    );
+    assert!(report.settings.model_policy.enforce);
+    assert_eq!(
+        enforce_warnings(&report.warnings),
+        1,
+        "warnings: {:?}",
+        report.warnings
+    );
+    assert!(report
+        .warnings
+        .iter()
+        .any(|w| w.contains("enforceAvailableModels 已由 managed settings 設定，已忽略")));
+    let _ = std::fs::remove_dir_all(&base);
+}
