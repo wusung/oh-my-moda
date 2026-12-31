@@ -501,6 +501,23 @@ fn t11_no_session_persistence_no_subagent_files() {
     );
 }
 
+/// 批次 6：子代理壓縮前執行 `PreCompact` hook，輸入有子代理的欄位。
+#[test]
+fn t12_pre_compact_hook_gets_the_agent_fields() {
+    let env = Env::new();
+    let record = env.project.path().join("payload.json");
+    fs::create_dir_all(env.project.path().join(".claude")).unwrap();
+    let hook = json!({"type": "command", "command": format!("cat > '{}'", record.display())});
+    let settings = json!({"hooks": {"PreCompact": [{"hooks": [hook]}]}});
+    fs::write(env.project.path().join(".claude/settings.json"), settings.to_string()).unwrap();
+    let run = env.print("main question", &[], &[], script_ac310_23());
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    assert!(is_summary_request(&run.requests[2]), "子代理照常壓縮");
+    let input: Value = serde_json::from_str(&fs::read_to_string(&record).unwrap()).unwrap();
+    assert_eq!((&input["trigger"], &input["agent_type"]), (&json!("auto"), &json!("general-purpose")));
+    assert!(input["agent_id"].as_str().is_some_and(|id| !id.is_empty()), "{input}");
+}
+
 fn subagents_dir(env: &Env) -> std::path::PathBuf {
     let record = messages_file(env.home.path()).expect("session record");
     record.with_file_name(SESSION).join("subagents")
