@@ -2841,6 +2841,7 @@ v0.11.0 起，`EnterWorktree` 以 `name` 建立，或以 `path` 進入 `.claude/
 
 - `EnterWorktree` 的 `path` 必須是 `git worktree list` 列出的 linked worktree。一般目錄、worktree 的子目錄、主工作樹與其他 repo 都會拒絕。
 - 以 `--resume`、`--continue` 或 `/resume` 恢復會話後，仍可離開該會話先前進入的 worktree。恢復時不會自動回到 worktree。
+- `--continue` 依會話結束時所在的目錄挑選（v0.12.0 起，尚未出版）：停在 worktree 內結束的會話，只有在該 worktree 內找得到；以 `ExitWorktree` 離開（`keep` 或 `remove`）後結束的歸回原目錄。`--resume <id>` 不受影響。
 - 在 worktree 中執行 `/clear`（別名 `/reset`、`/new`）後，新會話仍在同一個 worktree，寫入隔離不變，也可以用 `ExitWorktree` 離開；之後以 `--resume` 恢復新會話或原會話，也都可以離開（D-251）。其中一個會話已移除 worktree 時，另一個會話離開會回報錯誤。
 - 另外啟動的新會話與 `--fork-session` 不能離開其他會話的 worktree。不再需要時，請執行 `git worktree remove <路徑>`。升級前進入、尚未離開的 worktree 也一樣。
 - repo 內舊的 `.claude/worktrees/.enter_worktree_state.json` 不再使用，可以刪除。

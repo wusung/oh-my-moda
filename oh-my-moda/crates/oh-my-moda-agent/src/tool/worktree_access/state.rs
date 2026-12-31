@@ -7,6 +7,7 @@
 
 use super::location::quoted;
 use super::repo::{head_branch, head_commit, Repo, Worktrees};
+use crate::cli_session_store::SessionStore;
 use crate::exec_cwd;
 use oh_my_moda_config::env::ensure_dir_700;
 use serde::{Deserialize, Serialize};
@@ -143,11 +144,29 @@ pub fn verify_at(state: &WorktreeState) -> Result<(), String> {
     verify(state, &repo).map(drop)
 }
 
-/// 已離開 worktree。
-pub fn clear() {
-    if UNIT_STATE.try_with(|unit| *unit_lock(unit) = None).is_err() {
-        session().clear(dir().as_deref());
+/// 已離開 worktree。主 session 的紀錄若建在這個 worktree（`--worktree` 啟動），改記原目錄，
+/// `--continue` 才找得到（FR-189-30）。回傳要顯示給使用者的警告。
+pub fn clear() -> Option<String> {
+    if UNIT_STATE.try_with(|unit| *unit_lock(unit) = None).is_ok() {
+        return None;
     }
+    let left = {
+        let mut session = session();
+        let left = session.id.zip(session.state.clone());
+        session.clear(dir().as_deref());
+        left
+    };
+    let (id, state) = left?;
+    let error = SessionStore::with_default_dir().rehome(&id, &state.worktree, &state.original_dir).err()?;
+    Some(format!(
+        "the session record was not updated ({error}). `--continue` in {} may not find this session.",
+        quoted(&state.original_dir)
+    ))
+}
+
+/// 會話 `id` 結束時停在的 worktree；沒有狀態檔或驗證不過時為 `None`。只讀，不改行程狀態。
+pub fn peek(id: Uuid) -> Option<WorktreeState> {
+    load(&file_in(&dir()?, id)).filter(|state| verify_at(state).is_ok())
 }
 
 /// 使用狀態前的驗證，寫入隔離與 `ExitWorktree` 共用：目前目錄屬於同一個庫，而且記錄的 worktree 存在，

@@ -215,10 +215,63 @@ fn l3_resumed_session_can_leave() {
     assert_resumed_exit(&first, vec![pwd()], "proj/.ommd-worktrees/side", &["--resume", X]);
 }
 
-/// L8（AC-189-19 補充）：`--continue` 恢復同一個會話 id。
+/// L8（AC-189-19 補充）：在 worktree 內 `--continue` 恢復同一個會話 id，離開後移除並回到原目錄。
 #[test]
 fn l8_continued_session_can_leave() {
-    assert_resumed_exit(&["--session-id", X], vec![enter("n1")], N1, &["--continue"]);
+    let r = Repos::new();
+    r.session("proj", &["--session-id", X], vec![enter("n1")]).ok(0);
+    let out = r.session(N1, &["--continue"], vec![pwd(), exit(), pwd()]);
+    assert_loaded(&out);
+    out.at(0, &r, N1);
+    out.ok(1);
+    out.at(2, &r, "proj");
+    assert!(!r.exists(N1) && r.state_files().is_empty());
+}
+
+// ---- D-341（FR-189-30）：`--continue` 依會話結束時所在的目錄挑選 ----
+
+#[track_caller]
+fn assert_loaded(out: &Out) {
+    assert!(out.stderr.contains(&format!("Session: {X} (loaded)")), "{}", out.stderr);
+}
+
+/// `cwd` 沒有可續接的會話。
+#[track_caller]
+fn assert_nothing_to_continue(r: &Repos, cwd: &str) {
+    let out = r.try_session(cwd, &["--continue"], vec![]);
+    assert_eq!(out.code, Some(1), "{cwd}: {}", out.stderr);
+    assert!(out.stderr.contains("no recent session to continue"), "{cwd}: {}", out.stderr);
+}
+
+/// AC-189-38：停在 worktree 內結束的會話只在該 worktree 內找得到；`--resume` 不受影響。
+#[test]
+fn d341_session_ended_in_a_worktree_belongs_to_it() {
+    let r = Repos::new();
+    r.session("proj", &["--session-id", X], vec![enter("n1")]).ok(0);
+    assert_nothing_to_continue(&r, "proj");
+    assert_loaded(&r.session(N1, &["--continue"], vec![]));
+    assert_loaded(&r.session("proj", &["--resume", X], vec![]));
+}
+
+/// AC-189-39：以 `keep` 離開後結束的會話歸回原目錄。
+#[test]
+fn d341_session_that_left_the_worktree_returns_to_the_original_directory() {
+    let r = Repos::new();
+    let calls = vec![enter("n1"), exit_with(json!({"action": "keep"}))];
+    r.session("proj", &["--session-id", X], calls).ok(1);
+    assert_nothing_to_continue(&r, N1);
+    assert_loaded(&r.session("proj", &["--continue"], vec![]));
+}
+
+/// `--worktree` 啟動的會話紀錄建在 worktree；`remove` 或 `keep` 離開後改記原目錄。
+#[test]
+fn d341_worktree_flag_session_returns_after_leaving() {
+    for action in ["remove", "keep"] {
+        let r = Repos::new();
+        let calls = vec![exit_with(json!({"action": action}))];
+        r.session("proj", &["--session-id", X, "--worktree", "side"], calls).ok(0);
+        assert_loaded(&r.session("proj", &["--continue"], vec![]));
+    }
 }
 
 #[test]

@@ -492,10 +492,10 @@ pub(crate) async fn async_main(mut args: Args) {
             }
         }
     } else if args.continue_session {
-        // FR-010-10: most recently used session created in the current directory.
+        // FR-010-10, FR-189-30: most recently used session that ended in the current directory.
         let cwd = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let store = SessionStore::with_default_dir();
-        match store.most_recent_for_cwd(&cwd) {
+        match oh_my_moda_cli::session_continue::most_recent(&store, &cwd) {
             Some(record) => {
                 match Uuid::parse_str(&record.id) {
                     Ok(id) => {

@@ -73,8 +73,8 @@ impl Current {
         let worktree = &self.state.worktree;
         let branch = head_branch(worktree).map_or_else(|| "not on a branch, or git could not tell".to_string(), |b| format!("on branch {b}"));
         let returned = self.go_back()?;
-        state::clear();
-        Ok(result(&self.state, None, format!("{returned}; kept worktree: {} ({branch})", worktree.display())))
+        let warning = left();
+        Ok(result(&self.state, None, format!("{returned}; kept worktree: {} ({branch}){warning}", worktree.display())))
     }
 
     /// `approved` 是使用者核准捨棄的內容；`auto` 模式沒有 `discard` 也會詢問，核准後同樣可以移除。
@@ -103,13 +103,13 @@ impl Current {
         if let Err(reason) = remove_worktree(&self.main, worktree, approved.is_some()) {
             return Err(self.removal_failed(&reason, current.or(created).as_deref()));
         }
-        state::clear();
+        let warning = left();
         let branch = branch::delete(&self.main, &self.state.common_dir, created.as_deref(), current.as_deref(), changes.head());
         let deleted = branch.is_ok().then_some(created);
         let note = branch.unwrap_or_else(|kept| kept);
         let removed = format!("removed worktree: {}; {note}", worktree.display());
         let returned = self.go_back().map_err(|e| anyhow!("{e:#}; {removed}"))?;
-        let mut result = result(&self.state, Some(worktree), format!("{returned}; {removed}"));
+        let mut result = result(&self.state, Some(worktree), format!("{returned}; {removed}{warning}"));
         result["deleted_branch"] = json!(deleted);
         Ok(result)
     }
@@ -126,10 +126,7 @@ impl Current {
             );
         }
         let place = match self.go_back() {
-            Ok(returned) => {
-                state::clear();
-                returned
-            }
+            Ok(returned) => format!("{returned}{}", left()),
             Err(e) => format!("{e:#}"),
         };
         let left = if self.state.worktree.symlink_metadata().is_ok() {
@@ -139,6 +136,11 @@ impl Current {
         };
         anyhow!("Failed to remove worktree {worktree} completely: {reason}. {left}{branch} {place}.")
     }
+}
+
+/// 清除狀態；有警告時回傳附在結果訊息後的文字。
+fn left() -> String {
+    state::clear().map(|warning| format!("\nWarning: {warning}")).unwrap_or_default()
 }
 
 /// 在主工作樹執行 `git worktree remove`，不依賴原目錄。
@@ -206,9 +208,9 @@ impl ExitWorktreeTool {
         }
         let main = Worktrees::list(&state.common_dir).map_or_else(|_| state.common_dir.clone(), |list| list.main);
         let returned = go_back(state, &main)?;
-        state::clear();
+        let warning = left();
         let note = format!("the worktree {} had already been deleted, so nothing was removed", quoted(&state.worktree));
-        Ok(result(state, None, format!("{returned}; {note}")))
+        Ok(result(state, None, format!("{returned}; {note}{warning}")))
     }
 
     /// 只有 `remove` 加 `discard_changes: true` 會捨棄變更；其他呼叫不是保留，就是在有變更時拒絕。
