@@ -1,3 +1,125 @@
+## oh my jet v0.12.0（尚未出版，以 main 最新版提供測試）
+
+以下是 v0.11.0-rc.3 之後已合入 main 的部分變更，尚未完成驗收。**升級前請先看「不相容與行為變更」。** 進行中、尚未合入的功能不列。
+
+### 不相容與行為變更
+
+**權限、信任與沙箱**
+
+- SA-322: 單一斜線開頭的檔案權限規則，起點改依所在設定檔決定。
+  - 原本的 allow `Edit(/home/u/p/**)` 不再放行該絕對路徑，請改用 `Edit(//home/u/p/**)`。
+  - 專案內有同名目錄時（例如 `etc/`），專案層與 local 層的 deny `Read(/etc/**)` 只擋專案內的目錄，也不警告。要擋系統目錄請改用 `Read(//etc/**)`。managed 與命令列的 deny、ask 兩邊都擋，並警告。
+  - `Read(!x)` 以前不生效並警告，現在會重新開放檔案。
+- SA-336: 沙箱內的命令改為網路隔離，只能經 ommd 的代理對外連線。直接開 socket 或不讀 proxy 環境變數的程式連不到外部；Unix socket（含 `docker.sock`）預設擋下；`git` over ssh 不能用。
+- D-229: 設定 `failIfUnavailable: true` 而主機無法使用沙箱時，`--remote-control` 拒絕啟動。
+- D-237: 設定中途經符號連結的可寫路徑（例如 `/var/run` 下的路徑）不再可寫，請改填實際路徑。沙箱啟用時，不開放的附加目錄對 Write、Edit 也不算工作目錄，寫入需要核准；讀取不變。
+- D-272: macOS 上 `base64`、`diff`、`ps`、`md5sum` 等未列入唯讀清單的命令，以及 `--color` 等長選項，改為詢問。
+- SA-307: `--permission-mode` 值無效時結束碼由 2 改為 1。設定檔的模式寫錯時改以 `default` 模式執行，不再拒絕所有呼叫；原本想寫的若是 `plan`、`dontAsk` 等較嚴格的模式，實際會以較寬鬆的 `default` 執行，請檢查 `ommd doctor`。
+
+**代理與網路**
+
+- SA-376:
+  - `http` 與 `https` 端點使用同一個代理：`HTTPS_PROXY` 也用於 `http://` 端點；`https://` 端點只設 `HTTP_PROXY` 時也經過代理。
+  - 本機端點（`localhost`、`127.0.0.1`）設了代理時也經過代理，要直接連線須列入 `NO_PROXY`。
+  - 只支援 `http://`、`https://` 代理。`HTTPS_PROXY`、`HTTP_PROXY` 用其他協定時請求失敗，不改為直接連線；`ALL_PROXY` 用其他協定時警告並忽略。
+
+**Hook、技能與代理定義**
+
+- SA-346: **不相容變更：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；設定檔的 `hooks.Stop` 對子代理結束不再生效，請改設 `hooks.SubagentStop`。代理定義內的 `Stop` 例外，會以 `SubagentStop` 執行。主會話（含 `--agent`）繼續執行 `Stop`。
+- SA-346: `PreToolUse` 的 `matcher` 改用 Claude Code 規則：`Edit` 不再涵蓋 `NotebookEdit`；`mcp__github` 不再涵蓋該伺服器的所有工具，請寫 `mcp__github__.*`。
+- SA-346: 既有設定與外掛裡的 `PostToolUse`、`PostToolUseFailure`、`UserPromptSubmit` hook 升級後會開始執行。
+- D-188: `Interrupt` hook 的 `source` 由物件改為字串（`user`／`session`／`system`），不提供舊格式開關；`matcher` 可篩選來源。結束中與停止背景工作時不再執行這個 hook。
+- SA-331: 技能內文原本就有具名參數、`${CLAUDE_SKILL_DIR}` 或 `` !`命令` `` 寫法的，現在會代換或執行該命令；命令沒有放行時技能不再送出。
+- SA-393: 代理定義的 `disallowedTools` 對子代理生效，以前會被忽略。
+- SA-390: 內建的 `explorer`、`plan` 子代理不再載入指示檔。
+
+**指示檔與規則**
+
+- SA-349: 既有指示檔中的 `@路徑` 會開始帶入檔案內容，token 用量增加；`/context` 的記憶檔用量改為全部載入的指示檔與匯入檔。
+- SA-182: 已有 `.claude/rules/` 的專案，規則會開始送給模型（以 Bash 讀取檔案也會載入），token 用量增加。
+
+**`-p`、腳本與輸出**
+
+- SA-031: 有位置參數時，stdin 內容會一併送出；不需要時（含 `while read` 迴圈內）請加 `< /dev/null`。很慢才輸出的命令以管線接給沒有位置參數的 `ommd -p`，會變成結束碼 1，請先存成檔案再以 `< 檔案` 傳入。`--output-format` 無效值的結束碼由 2 改為 1，沒有 `-p` 時不再報錯。
+- SA-310: `--json-schema` 改收 JSON 字串（檔案路徑寫法仍可用但警告，下一個 minor 移除）。不再以 schema 檢查提示文字與模型最終文字；沒有結構化結果時結束碼 0，腳本請檢查 `structured_output`。`-p "/code-review"` 的結果不再以 schema 檢查。
+- SA-034: 花費估算改變：沒有單價的模型以預設價估算（以前是 0）、計入快取 token 與子代理、不再乘 1.1。會話紀錄檔 `*.messages.jsonl` 多了 `"type":"request_usage"` 行，自行解析的程式請略過不認得的 `type`。
+- D-324: 用量 breakdown 的占比與舊版不同。
+- SA-377: 狀態列 JSON 中沒有值的 `session_name`、`session_id`、`transcript_path`、`agent` 整個省略，不再送 `null`，也不再送 `hook_event_name`。
+- SA-030: `--append-system-prompt`、`--append-system-prompt-file` 重複指定時採用最後一個，以前會報錯。
+
+**其他**
+
+- D-276: 網址含帳密或查詢字串時，外掛登錄名稱改變，解除安裝請用 `plugin list` 顯示的名稱。安裝紀錄檔損壞時，安裝 `.zip` 以結束碼 1 停止，不再覆寫該檔。
+- D-329: 安裝紀錄檔損壞時，任何來源的 `ommd plugin install` 都以結束碼 1 停止。
+- SA-344: `ommd purge` 之後，該專案的 local MCP 伺服器需重新加入，資料夾會重新詢問是否信任。路徑不存在但仍有資料時改為清除，不再報錯。
+- SA-335: 恢復會話時畫面會顯示先前的對話，`/resume` 會清除畫面。
+- SA-395: 遠端控制同一連線的後續訊息帶上先前對話，輸入 token 隨對話增加，要重新開始請用 `/clear`。兩端約 30 秒沒有回應即視為斷線。
+- D-087: `ommd mcp add-json` 的 `ws` 由拒絕改為接受。
+- D-090: `/statusline` 後的多字內容整段當成描述，例如 `/statusline delete foo`。
+- D-335: Edit 工具的 `old_string` 與 `new_string` 相同時直接回報錯誤。
+
+### 功能與修正
+
+- SA-031: `ommd -p` 同時送出命令列提示與 stdin 內容；新增 `--input-format stream-json`，可用同一個行程進行多輪對話。
+- SA-030: 新增 `--system-prompt`、`--system-prompt-file`（取代整個系統提示）與 `--append-system-prompt-file`。
+- SA-034: `-p` 支援 `--max-budget-usd`，花費達上限即停止；接回會話時 `total_cost_usd` 包含先前花費。
+- SA-310: `-p` 的 `--json-schema` 結果放在 `structured_output`，不符 schema 時模型會重試。
+- SA-182: 支援 `.claude/rules/` 規則檔與 `claudeMdExcludes`；設定 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 後載入 `--add-dir` 目錄的指示檔。
+- SA-349: `AGENTS.md` 等指示檔的 `@路徑` 會匯入該檔案；專案外的檔案需列在使用者層或 managed 的 `trustedExternalRules`。
+- SA-322: 檔案權限規則的起點與 Claude Code 相同，支援 `!` 例外；疑似寫成絕對路徑的規則啟動時警告。
+- SA-307: 權限模式支援 Claude Code 的正式寫法，舊寫法仍可用但警告；`ommd doctor` 列出無效設定。
+- SA-336: 沙箱可用允許與拒絕清單及權限規則控管網域；互動模式連到未列入的主機時，回合結束後詢問是否允許，允許後需重新執行命令。
+- SA-376: 改善代理選擇與自訂 CA 憑證支援；新增用戶端憑證（mTLS）與憑證輪替。大寫 `SOCKS5://` 不再無提示地直接連線。
+- D-229: 沙箱已啟用但無法使用時，`--remote-control` 啟動會印出警告。
+- D-237: `allowWrite` 或附加目錄有路徑無法解析時只停用該路徑並警告，其他沙箱命令照常執行。
+- D-272: macOS 使用另一份唯讀命令清單。清單依手冊整理，尚未在 macOS 實機核對。
+- SA-346: 新增 `PostToolUse`、`PostToolUseFailure`、`UserPromptSubmit`、`PermissionRequest`、`SessionStart`、`SubagentStop` hook，支援結束回合、改寫工具結果與顯示 `systemMessage`。
+- BOOT-3: `PreToolUse` 與 `Stop` hook 的輸入新增 `transcript_path`。
+- SA-331: 技能與自訂命令支援具名參數、`${CLAUDE_SKILL_DIR}` 等變數與 `` !`命令` `` 內嵌命令；可用 `disableSkillShellExecution` 停用命令執行。
+- SA-390: 代理定義的 `skills`、`omitClaudeMd`、`initialPrompt` 生效。
+- SA-393: 代理定義可用 `mcpServers` 帶自己的 MCP 伺服器，執行期間啟動，結束時關閉。
+- SA-335: 互動模式恢復會話時重播先前對話，最多 200 筆訊息。
+- SA-395: 遠端控制同一連線的訊息屬於同一段對話，互動用戶端斷線後自動重連；主機使用者可開放 Bash、Edit、Glob、Grep、Read、Write 並逐次核准。
+- SA-377: 狀態列 JSON 新增思考模式、代理名稱、附加目錄、git repo 與 worktree 等欄位。
+- D-090: `/statusline` 後的多字描述完整採用；狀態列的新增／刪除行數改為實際值。
+- D-324: 端點沒有回報用量時，`/usage`、`/cost`、`/stats` 與狀態列以文字估算並標示，不再顯示 0；breakdown 不再重複計算。
+- SA-344: `ommd purge` 也清除該專案已結束的背景工作階段、`~/.ommd.json` 的專案條目、資料夾信任紀錄與工具輸出存檔。
+- D-330: 可在使用者層或 managed 層設定自訂模型供應商，以 `<供應商>/<模型>` 選用，請求直接送到該供應商。
+- D-333: 支援 MCP 2026-07-28 的 HTTP 伺服器，新舊版協定自動判斷。
+- D-087: MCP 支援 WebSocket 伺服器（`"type": "ws"`）。
+- D-080: 模型呼叫未載入的 MCP 伺服器時，訊息區分尚未核准、已停用、被政策擋下與未設定。
+- D-326: MCP 伺服器一啟動就結束時，錯誤訊息包含伺服器印出的原因。
+- D-276: 以網址或本機路徑安裝的 `.zip` 外掛，下一個會話可正常載入，安裝後可刪除原 zip 檔。
+- D-335: Edit 工具支援 `replace_all`；找不到或不唯一時，錯誤訊息附行號。
+- SA-403: managed 設定可用 `requiredMinimumVersion`、`requiredMaximumVersion` 限制可啟動的版本，用 `claudeMd` 提供組織指示，用 `companyAnnouncements` 顯示啟動公告。
+- D-241: managed 的 `skills`、`context`、`checkpoint` 只寫部分鍵時，保留下層設定的其他鍵。
+- D-108: 可用 `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS`、`CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` 調整 529／overloaded 重試的退避時間。
+- D-132: 未設定模型時的錯誤訊息改為建議 `"model": "<模型名稱>"`；`model` 寫成物件時可省略 `endpoint`、`api_key`。
+- D-154: 以旗標改用其他權限模式時，不再誤印 auto 模式說明。
+- D-046: `--session-id`、`--continue`、`--resume` 被拒絕的其他目錄會話，不再記為最近使用。
+
+### 已知限制
+
+- D-188: hook 執行期間仍不能送出下一句。
+- SA-031: 不支援控制協定（Agent SDK 不能驅動 ommd），也不送出圖片等非文字內容。
+- SA-034: `-p "/code-review"` 的花費不計入、不受上限限制；互動模式接受 `--max-budget-usd` 但不生效。
+- SA-331: `-p "/<技能>"` 仍當一般文字；`${CLAUDE_EFFORT}` 不代換。
+- SA-182: Bash 只辨認列舉的讀取寫法，含管線、變數或萬用字元的命令不觸發規則。
+- SA-322: `Read(secrets/**)` 加 `!` 例外時，Grep、Glob 仍略過整個目錄；`/permissions` 新增的 deny、ask 下次啟動才生效。
+- SA-336: 不支援 SOCKS 與 `git` over ssh。
+- SA-376: 只有 `ALL_PROXY` 使用不支援的協定（例如 SOCKS）時，警告後直接連線；`/status` 尚未顯示代理與憑證。
+- SA-344: `ommd purge` 不清除 checkpoints、貼上快取等資料；備份檔 `~/.ommd.json.purge.bak` 仍含已移除的條目。
+- SA-346: `SessionEnd`、`updatedPermissions` 與 `SessionStart` 的 `compact` 來源尚未支援；`SessionStart` 只支援 `command` hook。
+- SA-395: 斷線時等待中的回覆不補送；重開用戶端或伺服器後無法接回；`-p` 用戶端不能使用工具。
+- SA-335: `Write`、`Edit` 不顯示差異；`/teleport` 不重播。
+- SA-390: 被 `Skill` deny 規則擋下的技能不預載入，與 Claude Code 不同。
+- SA-393: 子代理再委派的代理拿不到上一層的內嵌 MCP 伺服器；`ommd agent-prompt`、`ommd subagent create` 不啟動內嵌伺服器。
+- D-087: WebSocket 斷線後不自動重連；`ommd mcp add --transport` 不接受 `ws`。
+- D-276: `plugin uninstall` 不刪除已解壓縮的外掛內容。
+- D-241: 其他 managed 設定區段（例如 `keybindings`、`statusLine`）仍整段取代下層。
+- D-330: 專案設定不能定義自訂供應商，也不能切換到另一個供應商。
+- SA-377: `fast_mode` 固定 `false`；`prompt_id`、`effort`、`vim`、`prompt_cache`、`pr` 尚未提供。
+
 ## oh my jet v0.11.0-rc.3（2026-12-25，BATCH-20261209-2218，部署 00c66170a）
 **注意：本版未經書面同意即自動啟動（違反出版的 rc 書面同意規則），不是 v0.11.0 候選，不得用於正式版出版判定。** 部署版本維持不變，以此段為準。
 與 v0.11.0-rc.2 相比，本版只新增一項修正：cherry-pick bbbcb4a（D-053，PR #807）。D-053 的驗收尚未完成，列於「未通過驗收，待重做」。下列清單是 rc.3 的全部任務，包含 rc.2 已有的功能。
