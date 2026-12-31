@@ -336,3 +336,13 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 **這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
 
 **注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。
+
+## 互動模式 `/login`、`/logout` 支援 ChatGPT（v0.12.0 起，尚未出版）
+
+互動模式的 `/login`、`/logout` 從 v0.12.0 起支援 ChatGPT 訂閱：
+
+- `/login`：列出提供者清單，`moda` 排第一且為預設，第二項為 `Continue with ChatGPT`。也可直接輸入 `/login chatgpt`。選擇 ChatGPT 後，先還原終端，再由 `ommd auth login --provider chatgpt` 開啟瀏覽器 OAuth 流程（或貼上回呼網址）。會話內取消、逾時、失敗都只印訊息，會話繼續，帳號檔不變。
+- `/logout chatgpt`：登出全部 ChatGPT 帳號。`/logout` 不帶參數時，先清除憑證庫，再登出 ChatGPT。
+- 終端機上的 `ommd auth login`（不給 `--provider`）與 `/login` 共用同一份提供者清單；`moda` 仍是第 1 項與預設。`--provider chatgpt` 不支援 `--method`、`--sso`、`--console`。
+
+ChatGPT 登入的帳號存在 `~/.ommd/.chatgpt.json`，與 `.credentials.json` 分開，端點固定是 OpenAI，沒有開關可改。互動模式用 `/login`，登入後本 session 立即生效。還不能選用模型（模型清單與模型請求在第 3 張）。
