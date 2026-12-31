@@ -60,7 +60,7 @@ fn agent(mode: PermissionMode, base: &Path) -> AgenticLoop {
     let mut settings = Settings::default();
     settings.permissions.mode = mode;
     settings.permissions.allow = vec!["Write".to_string()];
-    settings.permissions.plans_directory = base.join(".moda/plans").to_string_lossy().into_owned();
+    settings.permissions.plans_directory = base.join("plans").to_string_lossy().into_owned();
     let settings = Arc::new(settings);
     let plan = ExitPlanMode::new(settings.clone(), PlanModeState::new(mode), "s1".into(), PlanSeq::default());
     let tools: HashMap<String, Arc<dyn Tool>> =
@@ -73,7 +73,7 @@ fn agent(mode: PermissionMode, base: &Path) -> AgenticLoop {
 fn base() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().canonicalize().unwrap();
-    for dir in [".moda/plans", ".moda/s1/scratchpad", ".git/hooks"] {
+    for dir in ["plans", ".moda/s1/scratchpad", ".git/hooks"] {
         std::fs::create_dir_all(base.join(dir)).unwrap();
     }
     (tmp, base)
@@ -88,10 +88,10 @@ async fn plan_file_and_scratchpad_are_exempt() {
     let (_tmp, base) = base();
     for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits, PermissionMode::DontAsk] {
         let agent = agent(mode, &base);
-        for path in [".moda/plans/s1-1.md", ".moda/s1/scratchpad/.git/x"] {
+        for path in ["plans/s1-1.md", ".moda/s1/scratchpad/.git/x"] {
             assert!(matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
         }
-        for path in [".moda/plans/s2-1.md", ".git/hooks/p"] {
+        for path in ["plans/s2-1.md", ".git/hooks/p"] {
             assert!(!matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
         }
     }
