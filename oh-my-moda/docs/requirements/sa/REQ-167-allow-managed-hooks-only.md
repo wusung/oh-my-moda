@@ -69,7 +69,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 # 功能需求 (FR)
 
 ## A. 解析與範圍
-- FR-167-01：僅 managed settings 之 `allowManagedHooksOnly` 生效；user／project／local settings 之同名鍵**忽略**並於 `--debug` 記錄警告（含來源檔案路徑）。型別非 `true`／`false` → managed settings 整體解析失敗，依 REQ-164 FR-164-10 fail-closed 處理（啟動中止、錯誤訊息指名 managed settings 檔案與鍵名）。
+- FR-167-01：僅 managed settings 之 `allowManagedHooksOnly` 生效；user／project／local settings 之同名鍵**忽略**並於 `--debug` 記錄警告（含來源檔案路徑）。型別非 `true`／`false` → 照 REQ-164 FR-164-10／REQ-165（PM 2027-01-01）：啟動照常、警告、視為 `true`（`"false"` 等字串的讀法依 REQ-165 實測表）；managed `disableAllHooks` 型別錯誤忽略該欄並警告；整檔非 JSON 物件才中止。
 - FR-167-02：值為 `false` 或未設定 → 現況行為不變（所有 scope 與外掛之 hooks 依一般規則執行）。
 - FR-167-03：本鍵為**執行面**政策；不改變 hooks 的宣告解析（仍照常解析、供診斷列出），只決定是否執行。
 
@@ -104,6 +104,8 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 ## E. 不新增等效鍵
 - FR-167-13：本 REQ 不新增任何使用者可寫的等效政策鍵；政策唯一來源為 managed settings。不提供 CLI 旗標覆寫（對齊 CC：無旗標可開啟被此鍵關閉的 hooks）。
 
+- FR-167-11（狀態列閘門，PM 2027-01-01 補；OQ-3 的前提「ommd 實作 `statusLine`」已成立，D-416）：managed `disableAllHooks: true` → 狀態列命令完全不執行。`allowManagedHooksOnly` 生效、非 managed `disableAllHooks` 合併後為 `true`、或 `--safe-mode` → 只執行 managed 的 `statusLine`；managed 未設則停用且不警告。`fileSuggestion` 若已實作，同樣適用。AC-167-15：上述各情形下，使用者 `statusLine` 命令寫的標記檔不存在；managed `statusLine` 在收窄情形下照常執行。
+
 # 非功能需求
 - NFR-167-01：判定邏輯於記憶體內完成，不新增檔案系統 I/O；啟動時間增量 < 10 ms（不含外掛載入）。
 - NFR-167-02：被擋下 hooks 之 debug 列舉上限 100 筆／工作階段（超出以計數總結），避免洗版；不含 hook 命令全文（NFR 對齊 REQ-118）。
@@ -118,7 +120,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - AC-167-04：managed `allowManagedHooksOnly: true` ＋ managed `enabledPlugins: {"hello@acme": true}` ＋（測試替身）force-enabled 集合含 `hello@acme` → `hello@acme` 之 hooks 執行；同名不同市集 `hello@evil` 之 hooks 不執行（full `plugin@marketplace` 比對）。（OQ-2 分階段驗收，2026-12-05 PM 裁決）本 AC 以單元測試直接驗證過濾函式；驗收報告須明載分階段事實：哪些 AC 以單元測試驗證、哪些延至 plugins 落地；不得將單元測試通過表述為完整外掛鏈驗收。完整端到端（實際 plugins 載入、monitors、mods）待 REQ-063／REQ-164 plugins 落地後另行驗收。
 - AC-167-05：managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 亦不執行。非 managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 仍執行。
 - AC-167-06：managed hooks 宣告但腳本不存在 → 啟動不中止；依 REQ-118 產生警告（不被 allowManagedHooksOnly 抑制）；user hooks 不執行且無警告（僅 `--debug` 列舉）。
-- AC-167-07：`allowManagedHooksOnly: "yes"`（非布林）→ 啟動失敗、錯誤指名 managed settings 路徑與鍵名（fail-closed，沿用 REQ-164 FR-164-10 路徑）。另：`ommd doctor` 等啟動時不檢查 hooks 的指令，遇 managed `allowManagedHooksOnly` 非布林只**警告並視為 `true`**（收緊方向，不中止該指令）。
+- AC-167-07（PM 2027-01-01 修訂）：`allowManagedHooksOnly: "yes"`（非布林）→ 啟動照常、警告指名路徑與鍵名、使用者 hook 不執行。另：`ommd doctor` 等啟動時不檢查 hooks 的指令，遇 managed `allowManagedHooksOnly` 非布林只**警告並視為 `true`**（收緊方向，不中止該指令）。
 - AC-167-08：skills frontmatter 含 `hooks:`（待 ommd frontmatter hooks 落地後驗收；若落地前即驗收，以單元測試 mock frontmatter hooks 驗證過濾）→ 不執行；未設本鍵時照常執行。
 - AC-167-09：`--debug` 輸出中被擋 hooks 列舉不含命令全文（抽查）；列舉超過 100 筆時僅計數。
 - AC-167-10：互斥求值真值檢查（單元測試）：`disableAllHooks(managed|non-managed|unset)` × `allowManagedHooksOnly(true|false|unset)` 共 9 組合之執行集合與 FR-167-08 一致。

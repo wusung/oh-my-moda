@@ -68,7 +68,7 @@
 - FR-164-07：`github`／`git` 比對語意：`repo`／`url`、`ref`、`path` 三者皆須全等或雙方皆缺；entry 無 `ref` 不涵蓋帶 `ref` 的 source；`github` 與 `git` 條目不互相通用；trailing slash、`.git` 後綴、`ssh://` vs `https://` 視為不同值。
 - FR-164-08：檢查時機：(a) 新增市集；(b) install／update／refresh／auto-update 之前；(c) session 啟動時對已安裝外掛重新檢查。session 啟動檢查失敗之外掛不載入。
 - FR-164-09：allowlist 存在且無 `skills-dir` 條目時，`~/.claude/skills/*/` 與專案 `.claude/skills/*/` 中含 `.claude-plugin/plugin.json` 者不載入；無 manifest 之 plain skills 不受影響。
-- FR-164-10（PM 2027-01-01 修訂，照 CC 2.1.358 實測，見 REQ-165）：managed 檔**整檔不是合法 JSON 物件** → 啟動中止、非 0 結束、不送模型、不執行 hook。**單一欄位型別錯誤**不中止：鎖定鍵以最嚴格的值生效並警告；`disableAllHooks` 型別錯誤忽略該欄並警告；其他鍵照常生效。例外（CC 未實測，暫維持中止，安全理由）：市集清單的非法 source 物件／非法 regex，以及模型政策清單（`deniedModels`、`availableModels`）型別錯誤。
+- FR-164-10（PM 2027-01-01 修訂，照 CC 2.1.358 實測，見 REQ-165）：managed 檔**整檔不是合法 JSON 物件**（含 0 位元組，照 FR-115-13；CC 視為沒有設定，ommd 較嚴，理由安全）→ 啟動中止、非 0 結束、不送模型、不執行 hook。**單一欄位型別錯誤**不中止：鎖定鍵以最嚴格的值生效並警告；`disableAllHooks` 型別錯誤忽略該欄並警告；其他鍵照常生效。例外（CC 未實測，暫維持中止，安全理由）：市集清單的非法 source 物件／非法 regex。模型政策清單（`deniedModels`、`availableModels`）型別錯誤的行為**待 sa 實測後定**。
 
 ## C. 封鎖清單 `blockedMarketplaces`
 - FR-164-11：`blockedMarketplaces` 先於 allowlist 檢查；兩清單皆命中即封鎖。比對較 allowlist 寬鬆：git URL 正規化（`git@`↔`https://`、`.git` 後綴、結尾斜線）；`github` 條目阻擋等效 `git` URL，反之亦然；`owner/*` 之 owner 比對不分大小寫；無 `ref`／`path` 之條目阻擋該 repo 全部 ref／path；`url` 條目亦適用於使用者直接以 `https://` repo URL 新增之情形（忽略 `.git` 後綴與 `#ref`）。
