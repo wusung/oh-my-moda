@@ -42,6 +42,8 @@ fn d210_url_without_type_rejected() {
 #[test]
 fn d210_empty_type_with_url_rejected() {
     let sb = Sandbox::new();
+    // home/.claude.json 要先存在：被拒絕時不會建立設定檔。
+    sb.user(json!({"keep": {"type": "stdio", "command": "echo"}}));
     let run = sb.run(&[
         "mcp",
         "add-json",
