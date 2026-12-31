@@ -57,3 +57,4 @@
 清單中列為「本次不需 qa 處理」的腳本不要改，對應的 PR 還沒部署。
 
 - 2027-01-01 qa：D-201 重驗實測 PASS（部署 fe8bb5a39），commit d2b751a80，已通知 pm。
+- 2027-01-01 qa：SA-346 批次 4b（PR #1122）實測 FAIL（兩次 Ctrl+C 時 SessionEnd 間歇不執行），commit b1be22122，已通知 pm、triage。
