@@ -80,7 +80,7 @@ fn unavailable_commands_are_exactly_these() {
         [
             "/agent", "/config", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout", "/model",
             "/permission-mode", "/permissions", "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor",
-            "/statusline", "/tasks", "/teleport", "/usage-credits",
+            "/status", "/statusline", "/tasks", "/teleport", "/usage-credits",
         ]
     );
 }

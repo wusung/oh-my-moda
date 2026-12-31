@@ -2,6 +2,7 @@ pub mod agent;
 pub mod api_error;
 mod approval_prompt;
 pub mod auth;
+mod auto_memory;
 pub mod cli_session_store;
 pub mod claude_md;
 pub mod code_conventions;
@@ -57,7 +58,7 @@ pub mod unchecked_action;
 
 pub use agent::Agent;
 pub use interrupted_output::InterruptedOutput;
-pub use loop_::{AgenticLoop, InboxFuture, MidTurnInbox, PromptHooks, PromptInputs, UserMessage};
+pub use loop_::{AgenticLoop, InboxFuture, MidTurnInbox, PromptHooks, PromptInputs, SessionStartHooks, UserMessage};
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
 pub use tool_render::{bullet_glyph, replay_assistant_text, replay_tool_call, set_assistant_renderer, set_marker_repaint, set_model_progress_in_ui, set_user_echo, user_message_shown, user_echo};

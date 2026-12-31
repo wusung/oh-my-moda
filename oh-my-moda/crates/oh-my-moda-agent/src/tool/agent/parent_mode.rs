@@ -28,7 +28,7 @@ impl AgentTool {
         if let Some(mode) = self.parent_plan_mode.lock().unwrap().clone() {
             exec_agent.plan_mode = mode;
         }
-        exec_agent.strip_main_session_tools();
+        exec_agent.strip_main_session_tools(); exec_agent.claude_md.omit_memory(); // SA-178：子代理不帶入 MEMORY.md
         exec_agent
     }
 }

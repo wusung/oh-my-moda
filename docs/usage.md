@@ -3175,6 +3175,36 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 
 （對應 SA-098 / REQ-078）
 
+### 互動模式的 `/status` 指令（SA-116 / REQ-097，v0.12.0 起，尚未出版）
+
+互動模式輸入 `/status`，印出目前會話的版本、模型、帳號與連線狀態，每列一項、欄位名稱左對齊：
+
+```
+Version:       0.12.0 (oh my jet)
+Session name:  my-session
+Session ID:    1e0f64b7-1765-4f62-8874-7cd5c5f3d71f
+Directory:     /home/me/project
+Session kind:  interactive
+Model:         glm-5
+Provider:      moda (example.com)
+Account:       env:OMMD_API_KEY
+Connection:    OK
+```
+
+- `Version`：與 `ommd --version` 相同。
+- `Session name`：會話名稱；沒有名稱時省略這一列。
+- `Session ID`：不保存的會話（`--no-session-persistence`）顯示 `not saved`。
+- `Directory`：目前目錄的完整路徑。
+- `Session kind`：目前固定為 `interactive`。
+- `Model`：會話目前的模型（含 `/model` 切換後的）；沒有設定時顯示 `not set`。
+- `Provider`：`moda (<主機>)`；端點只顯示主機名稱，不含帳號密碼與查詢字串。自訂供應商只顯示供應商 id。
+- `Account`：`moda` 時顯示授權來源（設定檔／憑證庫／環境變數）；沒有憑證時顯示 `not logged in`。自訂供應商顯示 `key configured` 或 `no key`。
+- `Connection`：即時檢查，最多等 5 秒。成功顯示 `OK`；失敗顯示 `failed (<錯誤的第一行>)`（最多 200 字元）；逾時顯示 `unknown (no response within 5s)`；供應商停用時顯示 `failed (<停用原因>)`，不送請求。
+- 連線檢查在其他列印出來之後才進行，畫面不會停住沒有反應。
+- 不會印出金鑰、標頭值、網址中的帳號密碼與查詢字串。
+- `-p` 不可用：`ommd -p "/status"` 回 `/status isn't available in this environment.`，結束碼 0。
+- 回應進行中輸入的 `/status` 會排隊，回合結束後才執行。
+
 ### /usage /cost /stats 用量與花費斜線命令（對應 SA-100 / REQ-081）
 
 `/usage` 顯示目前會話的 token 用量與預估花費、訂閱方案的用量上限與剩餘額度、以及各項資源的用量歸因與優化建議。`/cost` 與 `/stats` 為 `/usage` 別名；`/usage-credits` 用於管理超額用量額度。
@@ -3274,7 +3304,7 @@ ommd install 2.1.352  # 安裝指定版本號
   - 已載入的技能內文，每個最多約 5,000 token，超過時截斷；合計最多約 25,000 token，視窗較小時為視窗的五分之一，放不下的技能不附。技能的內嵌命令不會重新執行。
   - 待辦清單（還有未完成的項目時）與本次會話最新的計畫檔路徑。
   - 仍在執行的背景命令與子代理，並提醒模型不要重複啟動。
-- 壓縮前可用 hook 檢查或擋下，見「壓縮前的檢查：`PreCompact`」。尚未包含：`SessionStart` hook。自動壓縮見下節 `/autocompact`。
+- 壓縮前可用 hook 檢查或擋下，見「壓縮前的檢查：`PreCompact`」。壓縮之後不執行 `SessionStart` hook。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -3570,6 +3600,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 
 | 事件 | 觸發時機 |
 |---|---|
+| `SessionStart` | 會話開始、恢復或 `/clear` 之後，可附加內容（v0.12.0 起，尚未出版） |
 | `PreCompact` | 壓縮對話之前，可擋下壓縮或加入摘要指示（v0.12.0 起，尚未出版） |
 | `PreToolUse` | 執行工具之前，可擋下工具 |
 | `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
@@ -3658,6 +3689,35 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 - **逾時或失敗預設會放行。** 用來把關的 hook 要設 `"onFailure": "block"`。預設逾時是 30 秒，可用 `timeout` 調整。
 - stdout 是語法錯誤的 JSON 時，會當成純文字附加給模型，不會擋下。請先以 `jq` 確認輸出。
 - `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
+
+（對應 SA-346）
+
+### 會話開始時附加內容：`SessionStart`（v0.12.0 起，尚未出版）
+
+會話開始時執行，把輸出加入對話，排在使用者的第一則訊息之前。適合提供目前的分支、待辦事項等資訊。`matcher` 比對 `source`：
+
+| `source` | 時機 |
+|---|---|
+| `startup` | 新的會話 |
+| `resume` | `--continue`、`--resume` 或 `/resume` 恢復會話 |
+| `clear` | `/clear` 之後的新會話 |
+| `fork` | 由既有會話分出新會話 |
+
+```json
+{"hooks": {"SessionStart": [{"matcher": "startup|resume", "hooks": [
+  {"type": "command", "command": "git status --short --branch"}
+]}]}}
+```
+
+hook 從 stdin 收到 `source`、`session_id`、`transcript_path`、`cwd`；會話有名稱時另有 `session_title`，互動模式另有 `model`。
+
+- 附加內容：stdout 印出純文字，或 JSON 的 `hookSpecificOutput.additionalContext`。每個 hook 最多 10,000 個字元。
+- 恢復會話時會再執行一次，模型只收到最近一次的內容。
+- 這個事件不能擋下會話。`decision`、`continue` 沒有作用；exit 2、失敗與逾時只在互動模式顯示原因，`-p` 不顯示。
+- 互動模式在背景執行，不影響輸入；第一則訊息會等 hook 完成才送出。等待時按 Esc 會終止 hook，訊息放回輸入列。
+- `-p` 每次執行只觸發一次，stream-json 輸入多則訊息時也相同。
+- 只支援 `command` hook；其他類型不執行，並印出警告。
+- 尚未支援：壓縮之後的觸發（`source` 為 `compact`）、`sessionTitle`、`initialUserMessage`、`watchPaths`、`reloadSkills` 與 `CLAUDE_ENV_FILE`。
 
 （對應 SA-346）
 
@@ -3938,6 +3998,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `SubagentStop` | 600 秒 | 印警告，允許結束 |
 | `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
+| `SessionStart` | 600 秒 | 顯示逾時，會話照常開始；`onFailure` 沒有作用 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
@@ -5011,7 +5072,7 @@ ommd mcp list
 
 ### memory write 一定更新 MEMORY.md 索引（D-055）
 
-`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
+`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。v0.12.0 起（尚未出版），在 git repo 內預設以根目錄決定專案，見下一節。
 
 ```bash
 ommd --project my-project memory write marker -c "部署前先跑 smoke test"
@@ -5028,6 +5089,20 @@ ommd --project my-project memory delete marker
 - 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
 
 （對應 D-055）
+
+### 會話開始時帶入 `MEMORY.md`（v0.12.0 起，尚未出版）
+
+會話開始時，ommd 讀取專案的 `MEMORY.md` 索引，連同檔案位置放進系統提示，排在 `AGENTS.md` 之後，格式與 Claude Code 相同。個別記憶檔不會自動載入，模型需要時再讀取。
+
+- **位置：** `~/.claude/projects/<專案>/memory/MEMORY.md`，與 Claude Code 共用。專案以 git 根目錄決定，子目錄與 `git worktree` 都用同一份；不在 repo 內時用目前目錄。設了 `OMMD_MEMORY_DIR` 時改用該目錄。
+- **上限：** 前 200 行，且最多 25,000 個字元。超過的部分不帶入，並在內容最後註明少了哪些行。
+- **關閉：** 設定 `"autoMemoryEnabled": false`，或環境變數 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。關閉後，執行結束時也不自動寫入新的記憶；`ommd memory` 不受影響。managed 設定優先於其他層。
+- **不帶入：** 子代理、`--bare`、`--safe-mode`。
+- `/context` 會列出這個檔案。使用 `--system-prompt` 時，內容改放在第一則使用者訊息。
+
+`ommd memory` 不帶 `--project` 時，改以 git 根目錄決定專案。先前在子目錄寫入的記憶要用 `--project <舊的專案名稱>` 讀取，名稱是 `~/.claude/projects/` 下的目錄名。
+
+（對應 SA-178）
 
 ### 模型名稱對應到端點的模型 ID：modelOverrides（SA-177）
 

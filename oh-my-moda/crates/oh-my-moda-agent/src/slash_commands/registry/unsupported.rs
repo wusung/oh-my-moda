@@ -60,7 +60,6 @@ pub const COMMANDS: &[&str] = &[
     "/setup-bedrock",
     "/setup-vertex",
     "/skills",
-    "/status",
     "/stickers",
     "/stop",
     "/subtask",
