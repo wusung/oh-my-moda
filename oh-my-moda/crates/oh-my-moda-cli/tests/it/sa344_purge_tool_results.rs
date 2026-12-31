@@ -111,7 +111,7 @@ fn subagents_and_tool_results_are_purged_together() {
     assert!(!dry.contains(session_dir(&sb, &other).join("tool-results").to_str().unwrap()), "{dry}");
 
     let out = sb.purge(&[&app, "-y"]);
-    assert!(out.contains("2/2 item(s) deleted"), "{out}");
+    assert!(out.contains("1/1 item(s) deleted"), "與會話同屬一個項目：{out}");
     assert!(!session_dir(&sb, &a).exists(), "{out}");
     assert!(!has_record(&sb, &a));
     // other project unchanged
