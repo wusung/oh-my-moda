@@ -68,9 +68,9 @@ SA-357 改同一層，不要同時派。
 
 設計完成，可以派工。三個前置（SA-383、D-092、D-151）都在 main，程式也確認存在。
 
-- 設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-384/design.md`，commit ``。
+- 設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-384/design.md`，commit `7c874dade`。
 - **拆成兩張 PR**：PR-A 載入、執行與首次告知（4 個 commit）；PR-B 管理命令、`plugin validate` 與安裝時告知（3 個 commit）。PR-A 可以單獨出版，第一次啟動伺服器之前一定會告知。
-- 依據：CC 2.1.357 實測 40 個情境（bwrap 斷網），輸出在同目錄 `cc-2.1.357/`。REQ-333 引用的舊探針輸出已不在磁碟。
+- 依據：CC 2.1.357 實測 40 個情境（bwrap 斷網），39 個輸出在同目錄 `cc-2.1.357/`；另一個的檔名被憑證檔規則擋下，沒有提交，可重跑。REQ-333 引用的舊探針輸出已不在磁碟。
 - 沒有做的事：沒有編譯，設計中的 Rust 簽章未經編譯器檢查。
 
 派工時請提醒 swe 三個容易漏的地方：
