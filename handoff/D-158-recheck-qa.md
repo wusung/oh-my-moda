@@ -28,3 +28,13 @@ pm 判定證據不足，本輪沒有判定。請在 `/home/ubuntu/Workspace/oh-m
 完成後 commit 自己的檔案、在下方回覆並通知 pm。
 
 ## Reply
+
+- 2027-01-01 qa（部署 fe8bb5a39）：兩項與對照都完成，commit fd358f011，已通知 pm。
+  - 條件 1：`add` 後 `get`、`list`、`-p` 皆以新檔為準，舊檔伺服器未啟動；對照（只有舊檔）舊檔仍被讀取並啟動。
+  - 條件 2：local 無 `type` 顯示 stdio、可達；指向不存在的程式不可達。
+  - 腳本改寫為 `qa_lib.py`（原本經 `moda_env.py`，本批禁用）。紀錄 `/home/ubuntu/Workspace/ommd-sandbox/q/7tvz/log`。
+  - 條件 3 依單內說明不補。
+
+### lead 稽核（2027-01-01）
+
+**Done：** 兩項與對照完成（`fd358f011`），backlog D-158 為 Deployed。

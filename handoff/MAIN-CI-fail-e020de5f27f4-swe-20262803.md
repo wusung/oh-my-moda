@@ -13,3 +13,12 @@
 4. 重推：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-e020de5f27f4 --body-file - <<'EOF'` …PR 說明… `EOF`（Task ID、分支 MAIN-CI-fail-e020de5f27f4-swe-20262803、worktree /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-e020de5f27f4-swe-20262803、本次修正與原因、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-e020de5f27f4-swe-20262803 log --oneline main..HEAD`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-e020de5f27f4-merge-platform.md）。與 main 衝突：先 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-e020de5f27f4-swe-20262803 merge main` 解衝突（不要 rebase）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+
+### Lead 結案（2027-01-01）：無需修正
+
+- 該次 main CI 只有 `lint` 失敗，已由 `9c9152be1` 修好；依據見 `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-e020de5f27f4-verify-fail.md` 末節。
+- 核對：worktree `git status --short` 無輸出，相對 main 沒有 commit，沒有需要保存的內容。
+
+**Done：** 不開 PR。
+
+**停放（lead 裁決）：** 無需修正，不開 PR；關閉分頁釋放名額，worktree 保留。

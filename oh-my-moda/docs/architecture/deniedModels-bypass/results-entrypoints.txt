@@ -1,0 +1,56 @@
+ommd 0.0.0-main.gb696c428b (oh my jet) sha256 48156767933ca8dc
+system managed file exists: False
+
+## moda-prefix: --model moda/m1（已定義自訂供應商）
+  deny=m1 rc=0 moda=['m1'] acme=[]
+    | pong
+  deny=m2 rc=0 moda=['m1'] acme=[]
+    | pong
+
+## moda-bare: --model m1（對照入口）
+  deny=m1 rc=1 moda=[] acme=[]
+    | ommd: 模型 'm1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：（未設 availableModels，僅受 deniedModels 限制）；deniedModels：m1
+  deny=m2 rc=0 moda=['m1'] acme=[]
+    | pong
+
+## overrides: 使用者 modelOverrides ok→m1，--model ok
+  deny=m1 rc=0 moda=['m1'] acme=[]
+    | pong
+  deny=m2 rc=0 moda=['m1'] acme=[]
+    | pong
+
+## suffix: --model m1[1m]
+  deny=m1 rc=1 moda=[] acme=[]
+    | ommd: model 'm1[1m]' is not available at this endpoint. Available models:
+    |   stub
+    |   m1
+    |   ok
+  deny=m2 rc=1 moda=[] acme=[]
+    | ommd: model 'm1[1m]' is not available at this endpoint. Available models:
+    |   stub
+    |   m1
+    |   ok
+
+## upper: --model M1
+  deny=m1 rc=1 moda=[] acme=[]
+    | ommd: model 'M1' is not available at this endpoint. Available models:
+    |   stub
+    |   m1
+    |   ok
+  deny=m2 rc=1 moda=[] acme=[]
+    | ommd: model 'M1' is not available at this endpoint. Available models:
+    |   stub
+    |   m1
+    |   ok
+
+## classifier: CLAUDE_CODE_AUTO_MODE_MODEL=m1，auto 模式
+  deny=m1 rc=1 moda=['stub', 'm1', 'stub'] acme=[]
+    | ommd: note: auto permission mode: tool calls that need approval (writes, shell commands) are decided by the permission classifier; denied or unverifiable calls are refused with the reason. Override: --permission-mode bypassPermissions or acceptEdits, or --permission-prompts auto to approve all
+    | classifier failed and stdin is not an interactive terminal; denying the tool call: Execute bash command: curl -s http://127.0.0.1:1/x > out.txt: 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl -s http://127.0.0.1:1/x > out.txt)。錯誤：resp
+    | ommd: auto mode could not verify action bash(curl -s http://127.0.0.1:1/x > out.txt): 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl -s http://127.0.0.1:1/x > out.txt)。錯誤：response could not be parsed
+    | pong
+  deny=m2 rc=1 moda=['stub', 'm1', 'stub'] acme=[]
+    | ommd: note: auto permission mode: tool calls that need approval (writes, shell commands) are decided by the permission classifier; denied or unverifiable calls are refused with the reason. Override: --permission-mode bypassPermissions or acceptEdits, or --permission-prompts auto to approve all
+    | classifier failed and stdin is not an interactive terminal; denying the tool call: Execute bash command: curl -s http://127.0.0.1:1/x > out.txt: 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl -s http://127.0.0.1:1/x > out.txt)。錯誤：resp
+    | ommd: auto mode could not verify action bash(curl -s http://127.0.0.1:1/x > out.txt): 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl -s http://127.0.0.1:1/x > out.txt)。錯誤：response could not be parsed
+    | pong

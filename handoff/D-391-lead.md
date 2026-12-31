@@ -30,3 +30,7 @@
 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。開 PR 由 lead 放行。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-415（PR #1142）合入。

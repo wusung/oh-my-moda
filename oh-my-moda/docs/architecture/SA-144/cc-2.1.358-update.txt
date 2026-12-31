@@ -1,0 +1,189 @@
+
+##### D update／重裝是否帶入新相依
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+$ plugin marketplace update mk  → rc=0
+   out: Updating marketplace: mk...Validating local marketplace
+✔ Successfully updated marketplace: mk
+$ plugin update p@mk  → rc=0
+   out: Checking for updates for plugin "p@mk"…
+✔ Plugin "p" updated from 1.0.0 to 2.0.0 for scope user. Restart to apply changes. (+ 1 optional dependency: n)
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ n@mk
+    Version: 1.0.0
+    Read from: $D/mk/n
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ p@mk
+    Version: 2.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ q@mk
+    Version: 1.0.0
+    Read from: $D/mk/q
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-telemetry@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Plugin "p@mk" is already installed (scope: user) — it loads in place from $D/mk/p, so edits there take effect at the next session start or /reload-plugins
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ n@mk
+    Version: 1.0.0
+    Read from: $D/mk/n
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ p@mk
+    Version: 2.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ q@mk
+    Version: 1.0.0
+    Read from: $D/mk/q
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-telemetry@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+##### D2 被解除的相依，重裝主外掛是否帶回
+$ plugin uninstall q@mk  → rc=0
+   out: ✔ Successfully uninstalled plugin: q (scope: user)
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Plugin "p@mk" is already installed (scope: user) — it loads in place from $D/mk/p, so edits there take effect at the next session start or /reload-plugins — optional dependency left out: q@mk (uninstalled or turned off earlier, install it by name to get it back)
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ n@mk
+    Version: 1.0.0
+    Read from: $D/mk/n
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ p@mk
+    Version: 2.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-telemetry@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+##### D3 停用主外掛後 enable 是否補帶
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+$ plugin disable p@mk  → rc=0
+   out: ✔ Successfully disabled plugin: p (scope: user)
+$ plugin enable p@mk  → rc=0
+   out: ✔ Successfully enabled plugin: p (scope: user) (+ 1 optional dependency: n)
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ n@mk
+    Version: 1.0.0
+    Read from: $D/mk/n
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ p@mk
+    Version: 1.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ q@mk
+    Version: 1.0.0
+    Read from: $D/mk/q
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-te
+   enabled= {'p@mk': True, 'q@mk': True, 'n@mk': True}
