@@ -60,11 +60,17 @@ fn matcher_level_field_is_not_validated() {
     assert_eq!(drop_from(input.clone()), (input, Vec::new()));
 }
 
+/// `hooks` 本身不是物件時由解析器回報；事件之下的結構錯誤逐項回報並移除（SA-127）。
 #[test]
 fn malformed_hooks_section_is_left_to_the_parser() {
-    for hooks in [json!("x"), json!({"PreToolUse": 1}), json!({"PreToolUse": [1, {"hooks": 2}, {"hooks": [3]}]})] {
-        let input = json!({"hooks": hooks});
-        assert_eq!(drop_from(input.clone()), (input, Vec::new()));
+    let input = json!({"hooks": "x"});
+    assert_eq!(drop_from(input.clone()), (input, Vec::new()));
+
+    let (v, failures) = drop_from(json!({"hooks": {"PreToolUse": [1, {"hooks": 2}, {"hooks": [3]}]}}));
+    assert_eq!(v, json!({"hooks": {"PreToolUse": [{"hooks": []}]}}));
+    assert_eq!(failures.len(), 3, "{failures:?}");
+    for (failure, place) in failures.iter().zip(["0：", "1：", "2.hooks.0："]) {
+        assert!(failure.starts_with(&format!("hooks.PreToolUse.{place}")), "{failures:?}");
     }
 }
 
