@@ -243,3 +243,18 @@
 # 變更紀錄
 - 2026-12-31：更正過時的「現況與 Claude Code 行為」開頭；OQ-4 自待裁決移除（lead 指示）。
 - 2026-12-31：依 main 回寫（SA）：深度 `0`／無效值用預設 3（FR-332-26、AC-332-28）、ommd 沒有 fork 型子代理、代理的 `Stop` 不看 matcher（FR-332-21）、OQ-5 移至已裁決、更新「現況」與 AC-332-27、29 的過時註記。
+
+# CC 2.1.358 實測：`isolation: worktree` 起點（SA-391 第 1 點；sa 2027-01-01，`docs/architecture/SA-391/`）
+
+| 情境 | 未設定／`fresh` | `head` |
+|---|---|---|
+| 無遠端、功能分支領先 `main` | **HEAD**（功能分支） | HEAD |
+| 無遠端、在 `main` | HEAD | HEAD |
+| 無遠端、detached HEAD | HEAD（detached commit） | HEAD |
+| 有遠端、本機 `main` 領先 `origin/main`、人在 `main` | **`origin/main`**（不含本機領先的 commit） | HEAD |
+| 有遠端、人在功能分支 | **`origin/main`** | HEAD |
+| 有遠端但無 `origin/HEAD`、功能分支 | `origin/main` | HEAD |
+
+`EnterWorktree` 與代理 `isolation: worktree` 六種情境結果相同；未提交的檔案都不帶入。
+
+C9 成立。AC-332-18 在無遠端功能分支上應以 HEAD 為起點；依 REQ-189 現行 `fresh`（本機 `main`）實作會不符 CC。

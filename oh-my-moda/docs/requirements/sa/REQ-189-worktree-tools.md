@@ -444,3 +444,18 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 - 2026-12-23：依 PM 審查更正 `.worktreeinclude`（D-171）。初版誤寫為「允許存取的額外路徑清單」，CC 的用途是把被忽略的檔案複製到新 worktree。修訂 CC 行為要點、FR-189-08、AC-189-07、OQ-4，新增 AC-189-12；FR-189-08 (a)、AC-189-07 涵蓋 `--worktree` 與子代理的 worktree。PM 實測三版：內容為 `/` 或絕對路徑時，現行程式會關閉 worktree 寫入隔離。
 - 2026-12-31：D-341。新增 FR-189-30、AC-189-38、39，修改 AC-189-19（CC 2.1.358 實測）。
 - 2027-01-01（sa，lead 派工）：位置統一為 `<repo>/.claude/worktrees/<name>`、分支 `worktree-<name>`，`--worktree` 與 `EnterWorktree` 共用（lead 2026-12-23 裁決；SPEC-next5 第 1 節）。修訂 FR-189-02、FR-189-16、AC-189-15、16（AC-189-01 原文已是此命名）。舊目錄 `.ommd-worktrees/` 不搬不刪、同名沿用並提示。
+
+# CC 2.1.358 實測：worktree 起點 `baseRef`（sa 2027-01-01，`docs/architecture/SA-391/`）
+
+| 情境 | 未設定／`fresh` | `head` |
+|---|---|---|
+| 無遠端、功能分支領先 `main` | **HEAD**（功能分支） | HEAD |
+| 無遠端、在 `main` | HEAD | HEAD |
+| 無遠端、detached HEAD | HEAD（detached commit） | HEAD |
+| 有遠端、本機 `main` 領先 `origin/main`、人在 `main` | **`origin/main`**（不含本機領先的 commit） | HEAD |
+| 有遠端、人在功能分支 | **`origin/main`** | HEAD |
+| 有遠端但無 `origin/HEAD`、功能分支 | `origin/main` | HEAD |
+
+`EnterWorktree` 與代理 `isolation: worktree` 六種情境結果相同；未提交的檔案都不帶入。
+
+**與 FR-189-02 不符（兩處）：** `fresh` 寫的是「目前主分支（如 `main`）的最新提交」。CC：(1) 有遠端時取**遠端追蹤分支** `origin/<預設分支>`，不是本機 `main`；(2) 沒有遠端時取 **HEAD**，不是本機 `main`／`master`。REQ-332 C9 與 CC 一致。是否改 FR-189-02 待 pm。未測：遠端可連線時是否先 fetch、預設分支非 `main`。
