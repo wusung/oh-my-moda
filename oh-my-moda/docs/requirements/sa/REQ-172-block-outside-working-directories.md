@@ -217,7 +217,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 
 ## `bypassPermissions` 下的讀檔命令（sa 2027-01-01，CC 2.1.358 實測；SA-019 design.md G7）
 
-**PM 裁決（2027-01-01）：照 CC，採下列「建議」為規格（SA-437）。** `deny` 仍優先。AC-437-01：bypass＋`blockReads`，`cat <外部檔>`（含 allow `Bash(cat:*)`）→ 互動詢問、`-p` 拒絕且內容不出現在請求；`(cat in.txt)` 同樣處理。對照：只關 `blockReads` → 執行不詢問；`cat <工作目錄內檔>` → 執行。**PM 2027-01-01 補裁決：** `python` 等直譯器與不認得的程式不分析、照常放行，使用說明寫明此限制；`PermissionRequest` hook 與 `--permission-prompt-tool` 可以核准。
+**PM 裁決（2027-01-01）：照 CC，採下列「建議」為規格（SA-437）。** `deny` 仍優先。AC-437-01：bypass＋`blockReads`，`cat <外部檔>`（含 allow `Bash(cat:*)`）→ 互動詢問、`-p` 拒絕且內容不出現在請求；`(cat in.txt)` 同樣處理。對照：只關 `blockReads` → 執行不詢問；`cat <工作目錄內檔>` → 執行。**PM 2027-01-01 重裁（依 12d0aa19d 實測，取代「直譯器一律不分析放行」）：** 照 CC，以下節「其他命令與寫法」表為規格：只有腳本檔內容不分析（使用說明寫明此限制）；行內程式（`-c`）、命令列上寫出的外部路徑、無法檢查的寫法（群組、引號內命令替換、變數、`source`）一律詢問，`-p` 拒絕。不認得的程式本身照常放行，但命令列上寫出外部路徑仍詢問（後半句依表推定，未逐一實測）。另`PermissionRequest` hook 與 `--permission-prompt-tool` 可以核准。
 
 `--permission-mode bypassPermissions`，只差表中一個條件。腳本與輸出在 repo `docs/architecture/SA-437/`（`probe*.py`、`out/`）；本表輸出 `out/cc-2.1.358.txt`。
 
