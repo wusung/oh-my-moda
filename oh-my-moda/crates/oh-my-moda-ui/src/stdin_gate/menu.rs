@@ -38,6 +38,8 @@ pub struct Menu {
     pub options: Vec<String>,
     /// Shift+Tab（`ESC [ Z`）選定的項目；`None` 表示沒有對應選項，Shift+Tab 不作用（REQ-316 FR-316-10）。
     pub back_tab: Option<usize>,
+    /// 拒絕的項目；游標在此時 Shift+Tab 不選定任何項目（D-443）。
+    pub deny_item: Option<usize>,
     /// 各選項可以輸入的文字，順序同 `options`；沒有列出的不能輸入。
     pub inputs: Vec<Input>,
     /// 規則無效的原因，由 [`ask_menu`] 寫入；呼叫端留空。
@@ -172,7 +174,7 @@ impl Asking {
             Press::Enter => return Ok(self.choose(self.cursor, menu, check)),
             Press::Number(n) if n < menu.options.len() => return Ok(self.choose(n, menu, check)),
             Press::BackTab => {
-                if let Some(chosen) = menu.back_tab {
+                if let Some(chosen) = menu.back_tab.filter(|_| menu.deny_item != Some(self.cursor)) {
                     return Ok(self.choose(chosen, menu, check));
                 }
             }
@@ -263,7 +265,7 @@ enum Press {
     Enter,
     /// 數字鍵，由 0 起算。
     Number(usize),
-    /// Shift+Tab：選定 [`Menu::back_tab`]。
+    /// Shift+Tab：選定 [`Menu::back_tab`]；游標在 [`Menu::deny_item`] 時不作用。
     BackTab,
     Eof,
     /// 沒有作用的單一按鍵。
