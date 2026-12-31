@@ -10,3 +10,7 @@
 - 產出：同目錄 `SA-370-pr1-lead.md`，以及 PR 2、3 的範圍與前置（寫在同一檔即可）。
 
 ## Reply
+
+### triage（2027-01-01）：完成
+
+派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-370-pr1-lead.md`。第 1 張可立即派（只在 `chat_completions/anthropic/` 加新檔與一行 `mod`，協定仍不可達）；PR 2、3 的範圍、前置、安全要求與分支重疊寫在同檔。

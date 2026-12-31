@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1146-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8d6cc1d3036cd4a6c9897bc2d8997bbe2fbd54d9
+**Review：** PASS
+
+D-401 符合 FR-069-21、AC-069-23：`PurgeItem::delete` 在刪除當下拒絕 `<key>` 是連結的資料項，互動、`-y`、`--all` 三條路徑都經過它；該項列為失敗、結束碼 1，其他項目照做。D-402 符合驗收：Linux／macOS 的 `HOME` 未設定、空字串或相對路徑時，在任何探索與刪除之前結束（結束碼 1）。測試以 `guard()` 限制真實刪除在沙盒內，`HOME` 無效案例只用 `--dry-run`。
+
+本判定依讀碼與 diff，未執行測試；CI 由腳本另行判定。
+
+**備註：**
+- `-i` 的逐項詢問（`purge.rs:269-273`、`:484-488`）不顯示 `kept_note()`：使用者答 y 之後才看到該項失敗。資料不受影響；usage 只承諾 `--dry-run` 與確認清單會標示。
+- `linked.rs:192` 的檢查與實際刪除之間有時間差，`docs/notes/swe/D-401.md` 已記載。
+- 自動檢查的 `docs/usage.md:4839`（private-key）是誤報：該行是環境變數說明中的 `BEGIN ENCRYPTED PRIVATE KEY` 字樣，不含金鑰，也不在本 PR diff 內。

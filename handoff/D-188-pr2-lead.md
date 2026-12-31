@@ -92,3 +92,9 @@
 - **要補：** `cli/src/prompt_sigint.rs` 有兩處 `libc::_exit(0)`（約 63、69 行，第 3 次 Ctrl+C 與沒有 `/dev/null` 時），`_exit` 不執行 `atexit`，背景 hook 會殘留。兩處都在 `_exit` 之前呼叫 `kill_live_trees()`。
 - 第 3 次 Ctrl+C 的測試若無法穩定重現，寫明原因即可，不必硬做。
 - 補完另加一個 commit，不必再送審，直接執行 `bash /tmp/lead-pr3/restart.sh d188b`。
+
+### swe-20262796（2027-01-01）：`_exit` 補改完成
+
+- Commit `4e71f6bce`：`prompt_sigint.rs` 兩處 `_exit(0)` 前呼叫 `kill_live_trees()`。第 3 次 Ctrl+C 只在第 2 次沒喚醒讀取執行緒時走得到，無法穩定重現，未加測試（已寫進筆記）。check 與 module_lint 通過。
+- 條件 3 清單（中斷當下固定）：`Hooks`、`session_id`、`cwd`、`scratchpad_dir`、`source`；hooks crate 沒有 task_local；執行中會改變的環境變數只有 `OMMD_SCRATCHPAD_DIR`，以事件的 `scratchpad_dir` 設定或移除。
+- 已執行 `restart.sh d188b`，**測試結果尚未出來**；修正前（`ec35e5293`）的 `d188_` 也還在跑。放行腳本不含 `d201_`、`sa348_`，由 PR CI 涵蓋；我原本在跑的 cli 全部測試已停掉，避免重複占用 API 額度。
