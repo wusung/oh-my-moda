@@ -19,3 +19,27 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1193-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2ff5d69563e1ae69db7bf297f3f4194133fe6ef5
+**Review：** PASS
+
+判定摘要：PR #1193（head 2ff5d69563e1ae69db7bf297f3f4194133fe6ef5，13 檔 +374/-20，3 commit）依 REQ-203 FR-203-01／AC-203-01-c、e（PM 2027-01-01 裁決：互動 plan 模式下 Write/Edit 一律詢問使用者，`-p` 與遠端控制一律拒絕，`allow` 規則與 PreToolUse `allow` 不能略過，`deny` 規則優先；子代理寫主會話計畫檔要詢問；受保護路徑互動詢問、`-p` 拒絕）逐項符合。
+
+程式碼審查：
+- `loop_/plan_gate.rs` 新增 `plan_write()`／`can_ask()`：`-p`（headless）或 `local_approver`（遠端）→ `Refuse`；可詢問（非 headless、stdin TTY、非遠端、prompts ≠ Deny）→ `Ask`；其餘→`Other`。
+- `loop_/tool_permission.rs`：`Ask` 不進入 plan 拒絕分支，落入 `decide_with_hook` 的 `HookAllow\|Allow if plan_write == Ask` 分支，經 `d009_manual_reason::on_prompt_permission` 轉為 `NeedsPrompt` 供 TUI 詢問；`Refuse` 直接 `Deny("Cannot write to <路徑> while in plan mode.")`；`Other` 維既有 `plan_guarded` 守則；主會話自有計畫檔豁免，並新增 `!self.is_subagent` 使子代理計畫檔寫入改為詢問。
+- `plan_denial()` 訊息格式保留 `Cannot write to … while in plan mode.` / `Cannot call … while in plan mode.`。
+
+測試與文件：
+- 新增 `tests/it/d384_plan_write_asks.rs` 12 項（詢問／允許／拒絕、二次寫入、deny 規則不詢問、子代理詢問、主會話計畫檔免詢問、受保護路徑互動詢問、permission-prompts none/auto、遠端不詢問不寫入、-p 帶核准工具仍拒絕、-p 允許規則與 hook allow 不寫入、互動 hook allow 仍詢問）。
+- `d313_`、`d314_`、`sa203_` 已依新語意調整（拒絕鍵參照 d314 的 Ctrl+D；`-p` 固定 headless 保持既往 sa203 退回行為）；`tests/it/main.rs` 字母序註冊 `d384_plan_write_asks`。
+- `docs/usage.md`、`args/help.rs` 說明已同步更新；`tests/fixtures/sa305_mcp_server.py` 僅增選擇性 `STUB_REPLY`，預設行為不變，與 D-384 無直接關係。
+
+自動檢查：無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無資源類／策略面路徑、無 crates/ 外的 .rs、無新增憑證（docs/usage.md:4845 旗標非本 diff 變更範圍，現檔亦無此字串）。併單所載 CI 記錄：d384_ 12 項、d313_ 7 項、d314_ 18 項、sa203_ 4 項、oh-my-moda-agent --lib 1736 項皆 PASS（build／test／lint 由腳本另判，不在此單裁決）。
+
+無列入 FAIL 的缺陷：無可重現的正確性 bug（未找到輸入／狀態→錯誤結果的 file:line）、無未達成驗收條件、無安全或資料遺失問題、無產品原則違反、無會讓流程腳本讀錯的文件內容。
+
+**備註：**
+- docs/notes/swe/D-384.md 所言三項（互動核准、子代理寫主會話計畫檔、遠端 plan 寫受保護路徑）未在本機終端機實測，CI 僅以 `quick_test.py` stub 驗證，本單文件與測試未標「已實測」；如需補驗，另立實測任務。
+- `-p` 一般檔案交核准工具（allow 則寫入）由 D-444 另立，不在本單；本單維持 `-p` 下 write/edit 全面拒絕，含 `--permission-prompt-tool` 回 allow。
+- `sa305_mcp_server.py` 的 `STUB_REPLY` 改動與 D-384 無直接關係，屬測試夾帶的小改動，預設行為不變，不阻礙合入。
