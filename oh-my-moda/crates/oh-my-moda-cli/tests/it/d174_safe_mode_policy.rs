@@ -519,6 +519,8 @@ fn broken_settings_file_fails_closed() {
     for ui in [Ui::Print, Ui::Tui] {
         let r = Sandbox::new().managed("{bad").same(ui, &BYPASS);
         assert!(!r.outcome.executed, "managed {ui:?}\n{}", r.text);
+        assert_eq!(r.outcome.code, Some(1), "managed 損毀應中止啟動（D-414）：{ui:?}\n{}", r.text);
+        assert!(r.text.contains("managed.json"), "應指出檔案：{ui:?}\n{}", r.text);
     }
     for file in ["home/.ommd/settings.json", "proj/.claude/settings.json"] {
         let r = Sandbox::new().put(file, "{bad").same(Ui::Print, &BYPASS);
