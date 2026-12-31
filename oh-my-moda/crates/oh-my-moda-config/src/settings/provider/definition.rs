@@ -18,7 +18,7 @@ pub const MAX_PROVIDER_ID_LEN: usize = 64;
 /// 第 2 期保留給訂閱型供應商，使用者自行定義時視為無效（FR-323-02、FR-323-06）。
 pub const RESERVED_PROVIDER_IDS: &[&str] = &["chatgpt", "github-copilot"];
 
-/// 認得的 `api` 協定值；未設時預設為 chat-completions（FR-323-01）。
+/// 認得的 `api` 協定值；`api` 未設時，由主機決定：`api.openai.com` 用 `responses`，其他用 `chat-completions`（FR-323-32）。
 pub const API_CHAT_COMPLETIONS: &str = "chat-completions";
 pub const API_RESPONSES: &str = "responses";
 

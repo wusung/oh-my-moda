@@ -199,9 +199,7 @@ fn value_env(key: &str, value: &Value) -> Result<Vec<String>, String> {
 fn value_api(key: &str, value: &Value) -> Result<String, String> {
     let api = value_string(key, value)?;
     if api != definition::API_CHAT_COMPLETIONS && api != definition::API_RESPONSES {
-        return Err(format!(
-            "{key}：未認得的協定值 `{api}`，可用值：chat-completions、responses"
-        ));
+        return Err(format!("{key}：未認得的協定值，可用值：chat-completions、responses"));
     }
     Ok(api)
 }

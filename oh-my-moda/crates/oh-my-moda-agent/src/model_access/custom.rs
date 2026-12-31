@@ -4,11 +4,11 @@
 
 use oh_my_moda_config::always_thinking;
 use oh_my_moda_config::credentials::KeySource;
-use oh_my_moda_config::settings::provider::definition;
-use oh_my_moda_config::settings::{ProviderMaxTokensField, ProviderRef, ProviderSettings, Settings};
+use oh_my_moda_config::settings::{API_CHAT_COMPLETIONS, API_RESPONSES, ProviderMaxTokensField, ProviderRef, ProviderSettings, Settings};
 use oh_my_moda_model::anthropic::KeyResolver;
 use oh_my_moda_model::chat_completions::config::MaxTokensField;
-use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders, Protocol};
+use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders};
+use oh_my_moda_model::chat_completions::protocol::Protocol;
 use std::sync::Arc;
 
 /// 建立 `target` 的用戶端；設定不能使用時回原因（不含金鑰與標頭值）。
@@ -41,40 +41,42 @@ fn config(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef
 }
 
 /// FR-323-39：主機判斷只放在這裡，協定實作內不得有。
-/// 有寫 `api` 就用它；沒寫時，主機是 `api.openai.com` 用 `Responses`，其他用 `ChatCompletions`。
+/// 有寫 `api` 就用它；只有 `None` 才看主機（`api.openai.com` 用 `Responses`，其他用 `ChatCompletions`）。
 fn protocol(provider: &ProviderSettings, base_url: &str) -> Protocol {
     match provider.api.as_deref() {
-        Some(definition::API_RESPONSES) => Protocol::Responses,
-        Some(definition::API_CHAT_COMPLETIONS) | None => {
-            if oh_my_moda_model::error::endpoint_host(base_url) == "api.openai.com" {
-                Protocol::Responses
-            } else {
-                Protocol::ChatCompletions
-            }
+        Some(API_RESPONSES) => Protocol::Responses,
+        Some(_) => Protocol::ChatCompletions,
+        None if oh_my_moda_model::error::endpoint_host(base_url) == "api.openai.com" => {
+            Protocol::Responses
         }
-        Some(_) => Protocol::ChatCompletions, // parse 已驗證，不會達到
+        None => Protocol::ChatCompletions,
     }
 }
 
-/// `reasoning_summary`：模型層優先，否則供應商層；且使用者須開啟 thinking。
+/// 模型層優先，否則供應商層；都沒寫則 `false`（純函式，不讀環境）。
+fn reasoning_supported(provider: &ProviderSettings, model: &str) -> bool {
+    [
+        provider
+            .models
+            .get(model)
+            .and_then(|m| m.capabilities.as_ref())
+            .and_then(|c| c.reasoning.as_ref()),
+        provider.capabilities.as_ref().and_then(|c| c.reasoning.as_ref()),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(|r| Some(r.supported))
+    .unwrap_or(false)
+}
+
+/// `reasoning_summary`：模型層優先，否則供應商層；且使用者須開啟 thinking（MAX_THINKING_TOKENS
+/// 優先於 alwaysThinkingEnabled，設 0 關閉、設正數開啟）。
 fn reasoning_summary(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef) -> bool {
-    if !always_thinking::enabled() {
+    if !reasoning_supported(provider, &target.model) {
         return false;
     }
-    let model_supported = provider
-        .models
-        .get(&target.model)
-        .and_then(|m| m.capabilities.as_ref())
-        .and_then(|c| c.reasoning.as_ref())
-        .map(|r| r.supported)
-        .unwrap_or(false);
-    let provider_supported = provider
-        .capabilities
-        .as_ref()
-        .and_then(|c| c.reasoning.as_ref())
-        .map(|r| r.supported)
-        .unwrap_or(false);
-    model_supported || provider_supported
+    let default = always_thinking::enabled().then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS);
+    oh_my_moda_model::thinking::configured_budget(default).is_some()
 }
 
 /// 以 `ExtraHeaders` 驗證單一供應商的額外標頭；錯誤文字只含名稱與原因，不含值。

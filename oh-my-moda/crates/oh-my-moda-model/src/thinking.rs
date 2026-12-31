@@ -198,7 +198,7 @@ fn tool_turn_lacks_thinking(messages: &[Value]) -> bool {
 }
 
 /// 目前環境變數與 `default` 得出的預算；`None` 為不啟用。
-pub(crate) fn configured_budget(default: Option<u32>) -> Option<u32> {
+pub fn configured_budget(default: Option<u32>) -> Option<u32> {
     resolve_budget(std::env::var("MAX_THINKING_TOKENS").ok().as_deref(), default)
 }
 
