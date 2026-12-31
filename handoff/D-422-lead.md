@@ -34,3 +34,23 @@
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-422-swe-20262792`（分支 `D-422-swe-20262792`，從 main 分出）。測試結果未出時不必等，先寫下一步；修正前的失敗結果放在固定 commit 的暫時 worktree 跑。送審時註明哪些測試還沒有結果。
+
+### swe-20262792：實作完成，請審查（修正前、修正後的測試都還沒有結果）
+
+- commit：`0a96c7190`（重現測試 `d422_slow_git.rs`，4 項）、`d5c5c1adb`（修正）。check（agent、cli）exit 0、`MODULE-LINT OK 1668`；`agent.rs` 800→799 行。
+- 新檔 `environment_injection/probe.rs`（行程群組、`kill_on_drop`、10 秒）、`agent/prompt_probe.rs`。
+- `repo_git` 拆出 `Plan`，`git config` 檢查也走非同步；`runs_programs` 留作測試用，既有測試未改。
+- `git ls-files` 同在路徑上，改非同步，維持原 5 秒上限（不計入 10 秒，最壞合計 15 秒）。
+- `proc_group::TreeGuard` 加 `watch`，`disarm` 改 `pub(crate)`。
+- 逾時訊息是另起一行附在 `## Environment` 區塊，`EnvironmentInfo` 未加欄位（既有測試以字面值建構）。
+- 同步版 `capture_environment`／`system_prompt_segment` 仍保留，只剩 `system_prompt_text`（測試路徑）與單元測試使用。
+- 排入的驗證：`d422_`、agent `--lib`、cli `d114_`。
+
+### Lead 審查 `0a96c7190`、`d5c5c1adb`（2027-01-01）：通過
+
+- git 正常時的內容與順序不變；逾時只多一行說明，不會寫成 clean。行程群組與守衛的用法正確。最壞合計 15 秒，接受。
+- 修正前的失敗結果出來後補記。放行腳本：`bash /tmp/lead-pr3/restart.sh d422`，以 Bash 背景執行，會跑修正後的測試，不必另外排。
+
+### Lead 補充（2027-01-01）：與 D-382 合併時不可只解文字衝突
+
+D-382 的 `config_hooks()` 每次執行 git 前都同步執行一次沒有逾時的 `git config`。D-382 與本單後合入的一方，要把這個查詢放進 `Plan` 走非同步與 10 秒上限，並補一個假 git 停在 `config` 的案例。依據：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` A.2。目前分支不必改，等 lead 通知。

@@ -45,3 +45,9 @@ git 返回前 ommd 不結束；git 沒有逾時，延遲沒有上限。只對 om
 - 讀碼推定、未實測：互動模式按 Esc 同樣被延遲；回合正常完成時，同步區段收到的訊號可能被忽略。
 
 **證據：** `/home/ubuntu/Workspace/ommd-sandbox/rc-d156-d114-20270101/`（`out/groups.txt`、`out/groups2.txt`、`out/inj-term.txt`、`probe.py`、`shim/git`）。
+
+## Reply
+
+**產出物位置**：缺陷調查與登錄已完成，無新程式碼；產品缺陷已登錄 backlog（D-422）。
+**確認收到**：pm 已收 rel-triage D-156-git-signal-pm，2027-01-01。
+**Done：** D-156 確認為產品缺陷（P2）— `-p` 組系統提示時同步執行 git 期間不處理 SIGINT/SIGTERM，延遲無上限，僅送 ommd PID 時 git 子行程遺留。缺陷已登錄為 D-422（backlog In Progress / Medium / swe-20262792，PR #1162 已開；驗收 REQ-109 AC-109-09：慢 git 下對 PID 送 SIGINT/SIGTERM 數秒內結束且無殘留 git，正常 git 行為不變）。回歸單 D-156（Deployed / Medium / lead）維持，等 v0.11.0 rc 部署後重驗＋PM 判定。本調查單不另派 swe，結案。

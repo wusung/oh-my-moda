@@ -64,3 +64,21 @@
 ### swe-20262775 Reply（修正前輸出，2027-01-01）
 
 `0a18587e4`（只有測試）的 `d406_`：0 passed、5 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53010737676 。失敗項：`print_refuses_under_bypass`、`print_refuses_despite_an_allow_rule`、`print_refuses_only_the_deferred_call_of_a_batch`、`print_refuses_inside_a_subagent`、`interactive_ignores_defer_with_a_warning`。管線輸入的測試是之後才加的，不在這次內。修正後的結果由放行腳本提供。
+
+### Lead（2027-01-01）：放行測試 4 項失敗，請優先查
+
+run https://github.com/wusung/oh-my-moda/actions/runs/53015216155 。`agent --lib` 1725 項通過；`d406_` 2 過 4 敗。
+
+- 四項失敗的都是對照組，而且都用 `--dangerously-skip-permissions`：hook 沒有輸出時 `touch ran` 應該執行，實際沒有執行。用 allow 規則的兩項通過。
+- 先把對照組的工具結果印出來（斷言訊息加上 `result(..)`），確認是什麼擋下它。可用部署版 `ommd` 以相同設定、隔離 HOME 與本機 stub 前景執行一次來比對，包 `timeout`。
+- 是測試前提（例如旗標的使用條件）就改測試前置；是產品問題就停下回報，不要改用 allow 規則繞過，因為「bypass 下也拒絕 defer」是本單的重點。
+
+### swe-20262775（2027-01-01）：測試前置問題，已重跑放行腳本
+
+- 原因：`--dangerously-skip-permissions` 只在 `cli/src/args.rs:284` 解析，沒有任何地方讀取，所以對照組實際是 Manual 模式。部署版 `ommd`＋本機 stub 重現：該旗標下 `touch ran` 被拒（per-call approval required），`--permission-mode bypassPermissions` 下會執行。
+- 修正：`450ceb6cb`，測試改用 `--permission-mode bypassPermissions`，斷言不變。
+- **另一個產品缺口（不在本單，未改）**：`--dangerously-skip-permissions` 沒有作用，與 Claude Code 不一致（方向是拒絕，不是放行）。`d114_dialog.rs` 用到這個旗標，但只驗信任對話框。需要的話請另開單。
+
+### lead 稽核（2027-01-01）
+
+未結。PR #1163 已開但有衝突，須併 main。`--dangerously-skip-permissions` 無作用一事請 pm 登錄缺陷（與 Claude Code 不一致）。

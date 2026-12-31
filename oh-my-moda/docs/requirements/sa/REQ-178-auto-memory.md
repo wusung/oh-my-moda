@@ -43,6 +43,7 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 - FR-178-01：新增設定鍵 `autoMemoryEnabled`（boolean，Any file，預設 `true`）。任一層設 `false` → 停用自動寫入（SA-046 擷取路徑不執行）與 MEMORY.md 注入；手動 `ommd memory` 讀寫不受影響。層級語意依 REQ-011 一般鍵規則（Any file＝各層皆可設、較高優先層勝出）；managed 最高是一般規則，沒有本鍵專屬的特例：managed 有設定時以它為準；managed 沒有設定時，project 層可以關閉（PM 裁決 2026-12-05；lead 2026-12-31 釐清）。
 - FR-178-02：環境變數 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`（與 CC 同名同義）→ 無條件停用（覆寫任何層的 `autoMemoryEnabled: true`）。`=0` 或未設 → 不影響設定。
 - FR-178-03：新增設定鍵 `autoMemoryDirectory`（string，Any file，預設 unset）。值必須為絕對路徑或 `~/` 開頭；否則啟動時印一行警告並忽略（退回預設目錄）。於 project／local 層（`.claude/settings.json`／`.claude/settings.local.json`）設置時，比照 hooks 套用 workspace trust：未信任 → 忽略並警告。`permissions.blockReadsOutsideWorkingDirectories: true` 時，**由 repo 提供的設定層**（project/local）所指定的目錄完全不載入、不寫入（user／managed 層指定不受此限）。未設時用 FR-178-04 預設路徑。
+  - **安全例外（PM 2027-01-01）：** 由 project／local 層指定的記憶目錄，`.md` 寫入仍要詢問（受保護路徑的記憶例外不套用），比 CC 嚴；理由：repo 可把目錄指向 `~/.claude`，免詢問改寫 `CLAUDE.md`。
 - FR-178-04：記憶目錄預設路徑統一為 `<config-dir>/projects/<key>/memory/`，`<key>` 由 **git repo root**（最近含 `.git` 的祖先目錄；worktree 的 `.git` 檔案亦計；reuse `claude_md.rs::find_project_root` 邏輯）以 CC 編碼（非 `[A-Za-z0-9]` → `-`）導出；非 git repo 以 cwd 為根。`ommd memory`（`--project` 未顯式指定時）、MemoryTool、MEMORY.md 注入三處必須使用同一導出函式（新建 `memory_dir_for(cwd, home, settings) -> PathBuf`，取代現行的 cwd 字元替換）。顯式 `--project <name>` 行為不變（向後相容），僅文件註記其不再對應 CC 語意。
 - FR-178-05：主會話啟動（含互動、`-p`、`--resume`／`--continue`；注入時機與 REQ-008 FR-008-07 相同）與壓縮後重新載入指示檔時，若 auto memory 啟用且 MEMORY.md 有非空白內容，帶入於 CLAUDE.md 區塊之後、對話歷史之前。上限：**先取前 200 行，再以 25,000 字元截斷**（字元數含換行），只保留完整的行；第一行就超過時切在該行中間。排版與警告照 Claude Code 2.1.357 實測（`docs/architecture/SA-178/cc-2.1.357-memory.txt`）：開頭 `Auto-memory is shown below.`，接 `Contents of <絕對路徑> (user's auto-memory, persists across conversations):`，接 `Each line's leading "> " was added here: leave it out of edits to the file.`，每行加 `> `。超限時在同一區塊末尾加 `> WARNING: MEMORY.md is …`：行數超限寫 `<總行數> lines (limit: 200).`，字元超限寫 `<檔案大小>KB (limit: 24.4KB) — index entries are too long.`，並說明截掉的行數與起始行。不存在或只有空白 → 靜默跳過。topic 檔不帶入；subagent 不帶入（fork 語意另議）。
 - FR-178-06：SA-046 自動擷取路徑改走統一解析：`autoMemoryEnabled=false` 或 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` → 不擷取；否則寫入 FR-178-04/03 解析出的目錄；`OMD_MEMORY_DIR` 保留為測試覆寫的隱藏開關（PM 裁決 2026-12-05；優先級：`OMD_MEMORY_DIR` > `autoMemoryDirectory` > 預設導出；僅測試用途）；**移除** `DEFAULT_MEMORY_DIR` 寫死路徑。寫入 frontmatter：`type` 預設 `project`（沿用現行；PM 裁決 2026-12-05：自動擷取觸發不升級，summary 抽取＋type=project 保留，見 OQ-4）、`metadata.node_type: memory`；新增 `modified: <UTC ISO 8601 `YYYY-MM-DDTHH:MM:SSZ`>`（PM 裁決 2026-12-05，見 OQ-6）。失敗僅警告、不影響 run（沿用 SA-046 語意）。
@@ -111,3 +112,42 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 - 2026-12-05：初版（SA 巡檢新增；來源：https://code.claude.com/docs/en/memory（2026-12-05 讀取）；ommd 現況：`tool/memory.rs` 寫死 `DEFAULT_MEMORY_DIR`、SA-046 自動擷取、`ommd memory` 以 cwd 字元替換導出、MEMORY.md 未注入、無 `autoMemoryEnabled`／`autoMemoryDirectory`；與 REQ-008（CLAUDE.md 注入）、REQ-176（cleanupPeriodDays）分工）。
 - 2026-12-05：PM 裁決同步（backlog a1685bb）：OQ-1～OQ-8 全數裁決（見「開放問題」節）；里程碑由「待裁決（建議 M3）」改為 M4；FR-178-01/05/06/07 依裁決定案。
 - 2026-12-31：回填裁決並核對 main：FR-178-05、NFR-178-01、AC-178-01／08 改為 25,000 字元上限與 CC 2.1.357 的排版、警告（取代 25KB、HTML 註解標記、stderr 警告）；OQ-4 併入第 2 段；新增「現況」節。
+
+# CC 2.1.358 實測：記憶寫入、長路徑 key、免詢問範圍（SA-178 C 段；sa 2027-01-01，`docs/architecture/SA-178/`）
+
+bwrap 斷網、loopback stub、`-p`。
+
+## 專案 key 超過 200 字元
+- `slug` ＝ 路徑中每個非 `[A-Za-z0-9]` 字元換成 `-`。長度 ≤200 原樣；>200 取前 200 ＋ `-` ＋ `base36(|h|)`。
+- `h` ＝ Java 字串雜湊：`h = (h*31 + c) as i32`，初值 0，`c` 是**原始路徑**（非 slug）的 UTF-16 code unit。
+- 四組長路徑（含中文）全部吻合；200 字元不加尾碼、201 加。非 BMP 字元未測（依 UTF-16 推定為兩個 `-`）。
+
+## `modified`
+- 用 Write／Edit 寫記憶目錄內、**有 frontmatter** 的 `.md`（含 `MEMORY.md`、子目錄）時，CC 改寫 `metadata`：`node_type: memory`、`originSessionId`、`modified`（UTC，含毫秒）。沒有 `metadata` 就新增；自帶的舊 `modified` 被覆蓋。
+- 沒有 frontmatter 的檔案不加。
+
+## `MEMORY.md` 超限
+- **寫入成功、`tool_result` 不是錯誤**；另附一則 `system` 訊息 `PostToolUse:Write|Edit hook additional context: …`（CC 內建，非使用者 hook）。
+- 超過 200 行或 24.4KB（25,000 字元）：`Error: this write left the memory index at MEMORY.md at 250 lines, over its 200-line read limit. The write succeeded, but everything past the limit is silently dropped …  Rewrite it to under 140 lines now: …`
+- 160 行或 20,000 字元起（80%）：`The memory index at MEMORY.md is 161 lines, approaching the 200-line read limit. Compact it to under 140 lines now: …`（字元版目標 17.1KB）。159 行／19,999 字元未測。
+- 行數不計 frontmatter；大小按字元（9,000 個中文字無提示）。只檢查 `MEMORY.md`；Bash 寫入不檢查。
+- 與 FR-178-07 的差異：CC 是附加訊息、含接近上限的預警。
+
+## 免詢問範圍
+| 情境 | 結果 |
+|---|---|
+| 記憶目錄內 `.md`（default、`plan`、`dontAsk`） | 免詢問 |
+| 記憶目錄內非 `.md`（`.sh`、`.json`）、`.git/` 內 | 要詢問 |
+| 目錄內指向外部的 symlink | 拒絕寫入 |
+| `permissions.deny` 的 `Edit` 規則 | 優先，拒絕 |
+| `autoMemoryEnabled: false` | 系統提示無記憶段，但寫該目錄**仍免詢問**且蓋 `modified` |
+| `autoMemoryDirectory`（user、project、local、`--settings`） | 相同規則：目錄內 `.md` 免詢問 |
+| 未信任工作區的 project 設定 | 不生效（要詢問） |
+
+**安全（待 pm）：** 已信任工作區的 project 設定把 `autoMemoryDirectory` 指到 `~/.claude`，模型可**免詢問寫 `~/.claude/CLAUDE.md`**（影響之後所有專案）；指到專案根目錄可免詢問寫 `CLAUDE.md`。`commands/`、`skills/`、`~/.bashrc` 仍要詢問。建議 ommd 比 CC 嚴：指示檔（`CLAUDE.md`、`AGENTS.md` 等）永不因記憶目錄免詢問，project 層指定的目錄不得涵蓋 `~/.moda`、`~/.claude`。
+
+**PM 裁決（2027-01-01）：**
+- 安全：沿用 FR-178-03 安全例外（project／local 指定的目錄寫入仍詢問），不另加規則。
+- 長 key 雜湊、Write／Edit 補 `metadata`、記憶目錄內指向外部的符號連結拒絕寫入：照 CC。
+- 超限（取代 FR-178-07 對 agent 工具路徑的描述）：照 CC，寫入成功、附提示訊息，含 160 行／20,000 字元起的預警；提示不以 `system` 角色承載外部內容。`ommd memory write` 維持超限回非 0（ommd 自有 CLI，AC-178-10 不變）。
+
