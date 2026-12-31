@@ -5,6 +5,7 @@ use crate::stdin_gate;
 use crossterm::event::{poll, read, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode, is_raw_mode_enabled};
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// 丟棄輸入時，安靜這麼久才算貼上的內容已全部到達。
@@ -29,16 +30,20 @@ impl SecretPrompt {
         Ok(Self { deadline: Instant::now() + timeout, closed: false })
     }
 
-    fn read_line(&mut self) -> io::Result<Answer> {
+    /// 每 100 毫秒檢查一次 `stop`；變成 true 時回 `Ok(None)`，不再讀取輸入。
+    fn read_line_inner(&mut self, stop: &AtomicBool) -> io::Result<Option<Answer>> {
         let mut line = String::new();
         loop {
-            if !poll(self.deadline.saturating_duration_since(Instant::now()))? {
-                return Ok(Answer::TimedOut);
+            if stop.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+            if !poll(Duration::from_millis(100))? {
+                continue;
             }
             match read()? {
                 Event::Key(k) if k.kind != KeyEventKind::Release => match k.code {
-                    KeyCode::Enter => return Ok(decode(line.into_bytes())),
-                    KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return Ok(Answer::Interrupted),
+                    KeyCode::Enter => return Ok(Some(decode(line.into_bytes()))),
+                    KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return Ok(Some(Answer::Interrupted)),
                     KeyCode::Char(c) => line.push(c),
                     KeyCode::Backspace => {
                         line.pop();
@@ -49,6 +54,16 @@ impl SecretPrompt {
                 _ => {}
             }
         }
+    }
+
+    fn read_line(&mut self) -> io::Result<Answer> {
+        self.read_line_inner(&AtomicBool::new(false)).map(|o| o.unwrap_or(Answer::Closed))
+    }
+
+    /// 同 `ask`，但 `stop` 變成 true 時回 `None`。
+    pub fn ask_until(&mut self, out: &mut dyn Write, prompt: &str, stop: &AtomicBool) -> Option<Answer> {
+        let _ = show(out, prompt);
+        self.read_line_inner(stop).ok().flatten()
     }
 }
 

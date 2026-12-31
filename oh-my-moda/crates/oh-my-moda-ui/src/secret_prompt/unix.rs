@@ -6,6 +6,7 @@ use super::{decode, show, Answer, Ask, PASTE_END, PASTE_START};
 use crate::stdin_gate;
 use std::io::{self, BufRead, StdinLock, Write};
 use std::os::fd::RawFd;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// 訊號可能送到其他執行緒而不會中斷 `poll`，所以每隔這段時間主動檢查旗標。
@@ -104,35 +105,51 @@ impl SecretPrompt {
         let _ = apply(self.fd, &raw);
     }
 
-    fn read_line(&mut self) -> Answer {
+    const NEVER_STOP: AtomicBool = AtomicBool::new(false);
+
+    /// 每 `POLL_INTERVAL` 檢查一次 `stop`；變成 true 時回 `None`，不再讀取輸入。
+    fn read_line_inner(&mut self, stop: &AtomicBool) -> Option<Answer> {
         loop {
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
             // 先看 Ctrl+C：取消優先於已讀到的整行。
             if signals::interrupted() {
-                return Answer::Interrupted;
+                return Some(Answer::Interrupted);
             }
             if let Some(end) = self.unread.iter().position(|&b| b == b'\n') {
                 let line = self.unread.drain(..=end).collect();
-                return self.finish_line(line);
+                return Some(self.finish_line(line));
             }
             let remaining = self.deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                return Answer::TimedOut;
+                return Some(Answer::TimedOut);
             }
             match poll(self.fd, remaining.min(POLL_INTERVAL)) {
                 Ok(0) => continue,
                 Ok(_) => {}
-                Err(_) => return Answer::Closed,
+                Err(_) => return Some(Answer::Closed),
             }
             match self.fill() {
                 Ok(true) => {}
-                Ok(false) if self.unread.is_empty() => return Answer::Closed,
+                Ok(false) if self.unread.is_empty() => return Some(Answer::Closed),
                 Ok(false) => {
                     let line = std::mem::take(&mut self.unread);
-                    return self.finish_line(line);
+                    return Some(self.finish_line(line));
                 }
-                Err(_) => return Answer::Closed,
+                Err(_) => return Some(Answer::Closed),
             }
         }
+    }
+
+    fn read_line(&mut self) -> Answer {
+        self.read_line_inner(&Self::NEVER_STOP).expect("NEVER_STOP 永不為 true")
+    }
+
+    /// 同 `ask`，但 `stop` 變成 true 時回 `None`。
+    pub fn ask_until(&mut self, out: &mut dyn Write, prompt: &str, stop: &AtomicBool) -> Option<Answer> {
+        show(out, prompt);
+        self.read_line_inner(stop)
     }
 
     fn finish_line(&mut self, line: Vec<u8>) -> Answer {

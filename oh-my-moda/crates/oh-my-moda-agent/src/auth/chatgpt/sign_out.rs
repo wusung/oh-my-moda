@@ -22,6 +22,25 @@ pub async fn sign_out(store: &Store, endpoints: &Endpoints, client_id: &str, sub
     tokio::spawn(work).await.map_err(|_| anyhow!("登出工作沒有完成"))?
 }
 
+/// 登出全部有 token 的帳號，保留 client ID 與身分。逐一撤銷，一個失敗不影響其他。
+pub async fn sign_out_all(store: &Store, endpoints: &Endpoints) -> Vec<SignOut> {
+    let saved = match store.load() {
+        Ok(saved) => saved,
+        Err(_) => return Vec::new(),
+    };
+    let mut results = Vec::new();
+    for account in saved.accounts() {
+        if account.tokens.is_none() {
+            continue;
+        }
+        match sign_out(store, endpoints, &account.client_id, &account.subject).await {
+            Ok(result) => results.push(result),
+            Err(_) => results.push(SignOut::Unconfirmed),
+        }
+    }
+    results
+}
+
 async fn revoke_and_clear(store: Store, endpoints: Endpoints, client_id: String, subject: String) -> anyhow::Result<SignOut> {
     let find = |store: &Store| -> anyhow::Result<Option<String>> {
         let saved = store.load()?;

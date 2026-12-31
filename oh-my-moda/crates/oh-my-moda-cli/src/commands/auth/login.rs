@@ -1,4 +1,5 @@
 use crate::*;
+use super::chatgpt;
 use oh_my_moda_agent::auth::{AuthManager, Credential, CredentialMethod};
 use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
 use oh_my_moda_agent::slash_commands::login::PROVIDERS;
@@ -33,6 +34,19 @@ pub(crate) async fn run(
     sso: bool,
     console: bool,
 ) {
+    // 裁決 10：--method／--sso／--console 與 --provider chatgpt 同時使用 → 結束碼 1，不發請求。
+    if provider == Some("chatgpt") && (method.is_some() || sso || console) {
+        eprintln!("Error: --method／--sso／--console 不支援 --provider chatgpt，請只用 'ommd auth login --provider chatgpt'。");
+        process::exit(1);
+    }
+    if provider == Some("chatgpt") {
+        if let Err(e) = chatgpt::login(email).await {
+            eprintln!("Error: {e}");
+            process::exit(1);
+        }
+        return;
+    }
+
     let method = resolve_login_method(method);
 
     // REQ-252：IdP 設備碼登入（company sign-in via device management）。
