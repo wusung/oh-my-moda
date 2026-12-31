@@ -772,6 +772,70 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 **衝突：** D-405 C1 必須先合；SA-122 同改 `hook_events.rs`，排其後；基底須含已合入的 PR #1122。
 **裁決（預設）：** lead：Ctrl-C 取消切換、無 TTY 遇 `ask` 不切換、子代理不觸發。pm：resume 欄位拆獨立 PR；**Anthropic 路徑未見送 `cache_control`**，re-cache 估計照欄位輸出並標「估計」。
 
+### SA-150 定稿（REQ-141 實測 `7a1332653`；**取代上文草案**；可派，排 D-257 後；約產品 500、測試 650 行）
+
+| 項目 | 行為 |
+|---|---|
+| 觸發 | `/model <名>`：Pre＋Post（`source: command`）。resume 還原模型：**只有 Post**（`resume`）。啟動 `--model`、fallback、切到同一模型（含別名解析後相同）、子代理：不觸發 |
+| payload | `from_model`、`to_model`、`requested_model`（原字串）、`source`、`context_tokens`、`prompt_cache_warm`、`cache_ttl`、`estimated_cache_write_usd`、`pricing` |
+| matcher | 比對 `to_model`（全名或 regex）；空字串、`*` 命中；帶非空 `if` 的 hook **永不執行** |
+| Pre 阻擋 | exit 2、`deny`、`decision:"block"`、**逾時（不論 onFailure）**；訊息 `Model switch to X was blocked by a PreModelSwitch hook: <理由>` |
+| `ask` | TUI 對話框（`Yes, switch to X` 預設／`No, go back`；Esc 保留原模型）；`-p` 阻擋並附 `(run /model interactively to confirm)`，exit 0 |
+| Pre 放行 | `allow`、`continue:false`、exit 1、壞 JSON、純文字；`updatedInput` 不生效；`onFailure:"block"` 時失敗改為阻擋 |
+| 輸出 | `systemMessage` 顯示通知；Pre 的 `additionalContext` 不送模型；Post 的送下一請求，通知格式 `PostModelSwitch:<模型> says: …` |
+| 合併／取消 | deny > ask > allow；執行中顯示 `Running PreModelSwitch hooks… (esc to cancel)`，Esc／Ctrl+C → `Model switch cancelled` |
+| Post | 任何結果都不回滾 |
+| SessionStart | `resume`／`fork` 附 `seconds_since_last_response`、`context_tokens`、`prompt_cache_likely_expired`、`estimated_cache_write_usd`；`startup` 不帶 |
+
+**不變量：** 模型政策與供應商檢查在 Pre 之前，`allow` 不能略過；確認後、套用前重查政策與目前模型。
+**ommd 對應：** 沒有 stream-json `set_model`，故無 `sdk` 來源。resume 只有還原代理模型一條（`cli/session_agent.rs:12-19`），該值與啟動預設不同時發 Post；一般會話是否還原模型、fork 的 SessionStart 接點未查證，實作時確認，缺者記缺口不補功能。價格未知 → 省略成本欄（未測，預設）。
+**檔案、模組上限**同草案；`/model` 接點 `interactive/model_command.rs:145-170`。
+**Commit：** ① 事件登記＋`/model` Pre／Post ② resume Post＋SessionStart 四欄。
+**測試**（`cli/tests/it/sa150_model_switch.rs`，每例只改一項）：上表每列一例；要點對照：Pre exit 2 不切換／exit 0 切換；逾時無 `onFailure` 仍不切換／即時回應切換；`ask` 在 `-p` 不切換／`allow` 切換；matcher 寫 `to_model` 命中／寫別名不命中；帶 `if` 不執行／拿掉執行；`allow`＋`deniedModels` 不切換；fallback 時 hook 無紀錄檔。
+**衝突：** D-405（`if`）先合；SA-122 同改 `hook_events.rs`。
+**另報 pm（不在本單）：** CC 快取仍熱時 `/model` 有內建「Switch model?」確認，與 hook 無關，ommd 是否要做另登。
+
+### SA-169 定稿（pm：三項照 CC）
+
+「第七批 2」即定稿，無待裁決：恢復無決定走一般權限；子代理直接結束；換目錄後在新目錄執行；多工具忽略 `defer`。恢復時以目前設定與目錄重跑全部權限檢查。changelog 註明多工具情形比 D-406 寬。
+
+### 第七批 4（一）：SA-158～163、165、166、247（讀碼，未執行）
+
+| 項目 | 判定 | 缺什麼／要點 |
+|---|---|---|
+| SA-158 agent teams | 不可派 | SA-195 的任務工具、SA-035 驗收、OQ-3～10、與 SA-149 分界（pm／lead）；sa 重核 CC |
+| SA-159 deep links | **可派** | pm 裁決已寫進 REQ-159。lead 先定 `Exec=` 的 argv 形式、逐行模式的預填行為 |
+| SA-160 workflows | 不可派 | SA-035、SA-158、QuickJS／boa 選型；sa 重核 REQ |
+| SA-161 channels | 等條文 | NFR-161-04／FR-161-06（`<`、`>` 原樣）與 AC-161-12（`</channel>` 不破壞結構）矛盾（注入安全）；2026-07-28 伺服器無 `initialize`，capability 來源未定；相依狀態過期 |
+| SA-162 OTel | 不可派 | 屬性對照表、Prometheus 路徑與埠、單價表來源（sa）；排程、新相依核可（lead） |
+| SA-163 螢幕閱讀器 | **第一批可派**（lead 認可切批） | FR-163-01～05、21 |
+| SA-165 managed-only 規則 | 不可派 | REQ-164 先行；pm：是否拆 `allowManagedPermissionRulesOnly`、AC-165-01／07 的 managed MCP 無對象；sa：實測、更新現況、AC-165-14 打錯型別的鎖定鍵行為 |
+| SA-166 plugin seed dir | 不可派 | REQ-164；REQ 未依 pm 裁決修訂；seed 版面實測 |
+| SA-247 Bedrock／Vertex 警告 | 建議 Blocked | ommd 無原生 provider（相依 SA-373） |
+
+**SA-159 規格要點：** 新 `cli/src/deep_link/{parse,register,launch,seen_clones}`；cwd 必須在 `workspace_trust::at_startup`（`main.rs:91`）**之前**切好；預填 `restore_input::put_back`，送出前零模型請求；`q` 控制字元不得觸發按鍵；`main.rs` 197／200 只放分派。測試對照：`cwd` 多 `..`、`q` 5000／5001、信任／未信任目錄、有無桌面變數。兩個 PR。
+**SA-163 第一批要點：** 新 `cli/src/screen_reader.rs`；啟用優先序、忽略 project 設定、確認行、`/status`、停固定底部列與顏色（`bottom_bar.rs:281` `supported()`）、靜態進度。`-p` 輸出開關前後逐位元組相同。派工單更正：UI 在 cli crate，非 `oh-my-moda-ui`。
+**SA-159 與 SA-163 同改 `interactive`、`bottom_bar`，不並行**（`interactive.rs` 700／800）。
+**附帶（已有單）：** main 的 `plugin uninstall` 仍以輸入參數組路徑後 `remove_dir_all`（`cli/commands/plugin/uninstall.rs:56-62`）；修正在 SA-063（PR #1117）未合，建議優先合。
+
+### 第七批 4（二）：D-188、SA-371、SA-372（讀碼，未執行）
+
+| 項目 | 判定 |
+|---|---|
+| D-188 第 2 PR（FR-109-13） | **可派**（S～M）；lead 先定訊號處理 |
+| SA-371 第 1 批（FR-397-01～06） | **可派**（M）；排四項 High 之後是排序 |
+| SA-371 第 2 批（07～13） | 暫不派：型錄價格層等 SA-369 PR 3；lead 可裁決先做第 1、2、4 層 |
+| SA-372 第 1 批（FR-398-01～07） | **可派**，排 SA-371 後 |
+| SA-372 第 2 批（08、09） | 可派，接第 1 批 |
+| SA-372 第 3 批（10～14） | 暫不派：等 SA-371 第 2 批、SA-369 型錄 |
+
+**D-188 要點：** `cli/turn_interrupt.rs:187-224` 互動主回合與 goal 評估改背景跑 hook，`-p` 不變。lead 定：`SignalTrap`（`turn_interrupt/signals.rs:23-60`）背景 task 不可持有；提示列收 SIGTERM／SIGHUP 仍要殺 hook 子行程樹；執行中 Ctrl+C、`/exit` 條文未寫。測試：AC-109-12（對照 `sleep 0`）、送 SIGTERM 無殘留／不送則跑完。
+**SA-371-1 要點：** `config/model_policy.rs:165-240`（`<id>/*`、`first_available` 跳過、`resolve_default` 認自訂供應商，`moda/*` 不得放行自訂模型）、`settings/merge.rs:75-86` 不支援寫法警告。現況 managed 寫 `acme/*` 不封鎖也無警告。測試照 AC-397-01～06，加 `moda/*` 不放行 `acme/m1`。
+**SA-372-1 要點：** `model/anthropic/response.rs:26-34` 會話標頭須在 `custom_headers::apply` 之後；`chat_completions/client.rs:258`、`models.rs:37`；`config/settings/provider/definition.rs`（與 SA-369、370 不並派）。lead：moda 路徑是否送、子代理隨機 id 來源。
+
+**缺陷（建議請 pm 登錄 High 或併 SA-371-1；triage 讀碼核對，未重現）：** managed `deniedModels: ["m1"]`（裸名）可用 `OMMD_MODEL=acme/m1` 繞過。啟動守門 `settings/model_settings.rs:162-175` 走 `resolve_default`，`model_policy.rs` 該處只 `is_denied("acme/m1")`；`is_allowed_custom` 才同時比裸名（FR-323-27）。`--model`、`/model`、子代理不受影響。
+**最小修法：** `resolve_default` 對 `<供應商>/<名>` 走 `is_allowed_custom`。**測試：** 上述組合啟動失敗、零請求／deny 改為 `m2` 可啟動；`--model` 路徑照舊。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。
@@ -841,6 +905,34 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 - `slash_commands.rs:505`：同一訊息，不印 `Message sent`。
 **測試**（`agent/tests/it/`，編號到手後命名）：已建立的子代理送訊 → Err 且 `drain_messages` 為空／不存在的 id → `Subagent not found`；schema 含兩個 required 欄位；`/agent send` 輸出不含 `Message sent`／不存在 id 照舊。既有斷言成功的測試要一併改（實作時以 `rg 'Message sent' ` 找）。
 **文件：** changelog 標行為變更。**衝突：** SA-428 之後恢復送達。
+
+### D-257：沙箱啟動失敗立即回錯（可派，排 D-408 後；產品約 80、測試約 180 行；一 PR 兩 commit）
+
+讀碼 main `2c2e328f2`，未執行；症狀依 `handoff/USAGE-unverified-20270101-qa.md` 第 2 項。路徑 `agent/src/tool/sandbox*`。
+**原因：** `bwrap.rs:395-430` `supervise()` 的 `pidfd_open`／`--info-fd` 錯誤記 `Process::Unknown`、不設 `refused`，`bwrap` 停在 `--block-fd`，之後被當成長時間命令移入背景。
+
+**修法 A（涵蓋實測情境）：啟動前探測。** `bwrap::prepare` 開頭（`build_mounts`、`links.register` **之前**）呼叫 `open_pidfd(自身 pid)`，失敗即 `bail!("無法建立沙箱，命令未執行：pidfd_open 不可用（<errno>）")`。不起行程、不建佔位檔、不登記，前景與背景都立即回錯。
+- **不可放進 `availability`**：`failIfUnavailable: false` 時「不可用」可能走無沙箱執行，修正會變成放寬隔離。`dangerouslyDisableSandbox` 與排除命令的現行行為不變。
+
+**修法 B（`--info-fd` 失敗，pid 未知）：** 新檔 `sandbox/bwrap/abort.rs`。`pre_exec` 由子行程把 `getpid()` 寫進一條管線（systemd-run `--scope` 是 exec，pid 不變）；出錯時依序：① 讀 `/proc/<外層>/task/<外層>/children`，對沙箱 1 號行程開 pidfd、`SIGKILL`、確認結束 ② 終止外層 ③ 設 `refused`，程序記 `Gone`（命令從未放行，佔位檔與登記可立即清除）。
+- **安全紅線：** 沙箱行程未確認結束前，**不得關閉 `--block-fd` 寫入端**（關閉＝直接執行命令）。取不到子行程或等待逾時 → `mem::forget` 寫入端、終止外層、佔位檔與登記照現行保留。不依賴 `--die-with-parent`（它在 `--block-fd` 等待前是否生效未驗證）。
+
+**EINTR（backlog 併入項）：** `mount_check.rs:230` `has_exited` 遇 `EINTR` 以剩餘時間續等。
+**Commit：** A＋EINTR → B。`bwrap.rs` 452 行，B 的邏輯放新檔。
+**測試**（修前須失敗；Linux、有 bwrap 才跑，略過要印原因）
+
+| 斷言 | 對照 |
+|---|---|
+| seccomp 讓 `pidfd_open` 回 `EPERM`：`touch ran` 無、2 秒內回錯含原因 | 過濾器只擋無關系統呼叫：`ran` 有 |
+| 同上回 `ENOSYS` | 同上 |
+| 同上且 `failIfUnavailable: false`：**仍不執行** | 沙箱停用：執行 |
+| 同上 `run_in_background: true`：回錯、無 task | 不封鎖：有 task |
+| 同上：專案目錄無佔位檔、登記目錄無殘留 | 不封鎖亦無 |
+| `--info-fd` 內容不完整（`supervise` 層單元測試，假子行程樹）：子行程未寫出檔案、2 秒內結束、無殘留行程 | 完整內容：放行後寫出 |
+| `has_exited` 等待中送訊號，行程隨後結束 → `true` | 不送訊號 |
+
+**文件：** `docs/usage.md:2126` 改為「命令不執行並回報原因」（舊核心仍標未實測）；changelog。
+**衝突：** D-237、D-254 同改沙箱模組。
 
 ### 第七批 2：SA-169 完整版改寫（sa 實測 `8c81bf2ce`；**取代上文完整版設計**；pm 裁決下列三項後定稿；約產品 550、測試 750 行）
 
@@ -950,3 +1042,26 @@ SA-106、120、139、149、151 維持不可派，缺口轉 sa／pm。第七批�
 2. **SA-169 完整版**：sa 已補測（8c81bf2ce，REQ-169）。請依實測改寫；lead 建議一律照 CC，但恢復時必須以目前的設定、目錄重跑全部權限檢查，pm 裁決後定稿。
 3. **D-407**：等 sa 測出 CC 接受的布林寫法。
 4. 讀碼判斷可不可派，缺實測的只列清單：SA-158～163、SA-165、SA-166、SA-247、SA-371、SA-372、D-188。
+
+### Lead（2027-01-01）：D-408 採用；SA-150 可以定稿
+
+- D-408 派工單已寫（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-408-lead.md`）。
+- SA-150：sa 補測完成（7a1332653，REQ-141 末節），pm 已採用。請依實測定稿，排在 D-257 之後。與草案不同：matcher 比對 `to_model`；fallback 不觸發；resume 還原只觸發 Post；**Pre 逾時一律阻擋**；`ask` 在 `-p` 等於阻擋。
+- SA-169 的三項待裁決，pm 已定調照 CC（含多工具忽略 `defer`、換目錄後在新目錄執行），恢復時以目前設定與目錄重跑權限。據此定稿即可。
+
+### Lead（2027-01-01）：第七批採用；下一步
+
+- SA-150、SA-169、SA-159、SA-163 第一批（同意切批）、D-188 第 2 PR、SA-371 第 1 批、SA-372 第 1、2 批的規格採用。SA-159 與 SA-163 不並行。
+- `deniedModels` 裸名繞過：lead 讀碼核對成立（`model_policy.rs:212` 的 `resolve_default` 只呼叫 `is_denied(base)`），單獨立案，不併入 SA-371。編號由 pm 給。
+- 請接著做：
+  1. 以部署版實際重現這個缺陷：隔離 HOME、127.0.0.1 stub 供應商、假金鑰、拋棄式的 managed 設定（不可寫入真實的 `/etc`；沒有可隔離的做法就改用使用者層設定，並寫明差異）。對照只改一項：`deniedModels` 改為 `m2`。另測 `enforceAvailableModels` 開啟時、`settings` 的 `model.name`、`--model`、`--fallback-model`、`--resume` 還原的模型，各記錄是否擋下與 stub 收到的請求數。腳本與輸出存到 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/deniedModels-bypass/`。
+  2. 依實測結果補修法範圍：所有會決定模型的入口都要經過同一個判斷。
+
+### Lead（2027-01-01）：SA-352 可以定稿（排在 D-409 重現之後）
+
+sa 補測在 REQ-314「CC 2.1.358 補測」一節（`1401561d2`）。lead 意見，與 CC 不同之處由 pm 核准：
+
+- 逾時、`deny` 不擋 prompt、自行輸入 `/s:p` 不執行：照 CC。
+- 控制字元：送給模型的內容照 CC 原樣；**顯示在終端機時必須跳脫**，避免伺服器控制畫面。
+- 內容大小：CC 沒有上限；ommd 沿用 MCP 工具結果的既有上限，防止單一 prompt 塞滿對話。
+- 同名衝突：維持 REQ 的兩者都不提供。
