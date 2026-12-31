@@ -120,7 +120,7 @@ pub(crate) fn resolve_client_secret(
     }
     if io::stdin().is_terminal() {
         print!("請輸入 MCP 伺服器 '{name}' 的 OAuth client secret：");
-        io::stdout().flush()?;
+        oh_my_moda_out::ignore_broken_pipe(io::stdout().flush())?;
         let mut buf = String::new();
         io::stdin()
             .read_line(&mut buf)

@@ -808,6 +808,8 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 
 **不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。開頭的技能或自訂命令之前是原文送給模型，現在會展開後送出。
 
+讀端提早關閉（例如 `ommd -p … | head -c 100`）時，ommd 不再中止：工作照常做完（hook 與會話儲存照跑），結束碼與讀端沒有關閉時相同（D-350，v0.12.0 起，尚未出版）。
+
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
 
 `ommd -p` 把位置參數與 stdin 一起送給模型，與 Claude Code 相同：位置參數在前，換行後接 stdin 原文。

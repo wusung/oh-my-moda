@@ -1,3 +1,4 @@
+#[cfg(not(test))] #[macro_use] extern crate oh_my_moda_out; // D-350
 pub mod anthropic;
 pub mod betas;
 pub mod chat_completions;

@@ -9,6 +9,7 @@ autotests = false
 test-registry-root = []
 
 [dependencies]
+oh-my-moda-out = { path = "../oh-my-moda-out" }
 serde = { workspace = true }
 serde_yaml = { workspace = true }
 serde_json = { workspace = true }

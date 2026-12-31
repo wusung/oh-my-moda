@@ -87,7 +87,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     for w in &warnings { eprintln!("{w}"); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
-    io::stdout().flush().unwrap();
+    oh_my_moda_out::ignore_broken_pipe(io::stdout().flush()).unwrap();
     let current_dir = current_dir_display();
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013
     crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次

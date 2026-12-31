@@ -9,6 +9,7 @@ name = "ommd"
 path = "src/main.rs"
 
 [dependencies]
+oh-my-moda-out = { path = "../oh-my-moda-out" }
 regex = { workspace = true }
 oh-my-moda-config = { path = "../oh-my-moda-config" }
 oh-my-moda-model  = { path = "../oh-my-moda-model" }

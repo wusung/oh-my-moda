@@ -224,7 +224,7 @@ impl Link {
             match protocol::read_frame(&mut self.reader).await.unwrap_or(Frame::Disconnected) {
                 Frame::Text(line) => {
                     println!("{line}");
-                    std::io::stdout().flush()?;
+                    oh_my_moda_out::ignore_broken_pipe(std::io::stdout().flush())?;
                 }
                 Frame::End { ok } => return Ok(if ok { Reply::Done } else { Reply::Error }),
                 Frame::TakenOver => return Ok(Reply::TakenOver),
