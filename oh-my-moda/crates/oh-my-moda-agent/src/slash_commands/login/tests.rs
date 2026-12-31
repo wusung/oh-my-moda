@@ -55,11 +55,27 @@ fn login_selects_chatgpt_from_menu_returns_chatgpt() {
 }
 
 #[test]
-fn login_chatgpt_list_contains_continue_with_chatgpt() {
+fn login_accepts_the_chatgpt_name() {
     // 直接輸入 provider id chatgpt 也回 ChatGpt。
     let (msg, saved, _out) = run_with(None, "chatgpt\n");
     assert_eq!(msg, Outcome::ChatGpt);
     assert!(saved.is_none());
+}
+
+#[test]
+fn login_run_hidden_chatgpt_does_not_open_prompt() {
+    // provider_arg == Some(CHATGPT) 時不開 SecretPrompt，也不儲存。
+    let mut saved = None;
+    let mut out = Vec::new();
+    let msg = run_hidden(
+        Some(CHATGPT),
+        || panic!("不可開啟提示"),
+        &mut out,
+        |_| panic!("不可儲存"),
+    );
+    assert_eq!(msg, Outcome::ChatGpt);
+    assert!(saved.is_none());
+    assert!(out.is_empty());
 }
 
 #[test]

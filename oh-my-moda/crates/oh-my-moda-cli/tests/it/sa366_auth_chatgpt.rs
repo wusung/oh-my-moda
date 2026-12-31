@@ -13,17 +13,17 @@ use std::process::{Child, ChildStderr, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 const LOGIN: [&str; 4] = ["auth", "login", "--provider", "chatgpt"];
-const TOKEN: &str = "FAKE-CHATGPT-TOKEN";
-const EMAIL: &str = "same@example.test";
-const DENIED: &str = "使用者拒絕了 ChatGPT 授權";
-const WRONG_STATE: &str = "授權回呼的 state 不正確";
+pub(crate) const TOKEN: &str = "FAKE-CHATGPT-TOKEN";
+pub(crate) const EMAIL: &str = "same@example.test";
+pub(crate) const DENIED: &str = "使用者拒絕了 ChatGPT 授權";
+pub(crate) const WRONG_STATE: &str = "授權回呼的 state 不正確";
 
 fn ommd(sb: &Sandbox, args: &[&str]) -> Command {
     sb.command(9, args)
 }
 
 /// 寫入帳號檔。每個帳號是（subject, 是否有 token），第一個是使用中的帳號。
-fn save(sb: &Sandbox, accounts: &[(&str, bool)]) {
+pub(crate) fn save(sb: &Sandbox, accounts: &[(&str, bool)]) {
     let account = |(subject, signed_in): &(&str, bool)| {
         let tokens = json!({"access_token": TOKEN, "refresh_token": TOKEN, "id_token": TOKEN,
             "scopes": [], "expires_at": 4_000_000_000_i64, "earliest_refresh_at": null});
@@ -37,7 +37,7 @@ fn save(sb: &Sandbox, accounts: &[(&str, bool)]) {
     std::fs::write(sb.path("home/.ommd/.chatgpt.json"), file.to_string()).unwrap();
 }
 
-fn saved(sb: &Sandbox) -> Value {
+pub(crate) fn saved(sb: &Sandbox) -> Value {
     serde_json::from_slice(&std::fs::read(sb.path("home/.ommd/.chatgpt.json")).unwrap()).unwrap()
 }
 

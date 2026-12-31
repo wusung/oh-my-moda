@@ -9,7 +9,7 @@ use crate::auth::{AuthManager, Credential, CredentialMethod, DEFAULT_PROVIDER};
 use oh_my_moda_ui::secret_prompt::{Answer, Ask, PipedLines, SecretPrompt, TIMEOUT};
 use std::io::{self, IsTerminal, Write};
 
-/// 第二階段 provider：ChatGPT，由 `ommd auth login --provider chatgpt` 共用。
+/// ChatGPT 訂閱登入；帳號不在憑證庫，由 CLI 處理。
 pub const CHATGPT: &str = "chatgpt";
 
 /// 可登入的提供者清單（`moda` 排第一且為預設，其次是 ChatGPT）。
@@ -78,12 +78,11 @@ pub fn run(
         Some(p) => return Outcome::Done(unknown_provider(p)),
         None => select_provider(input, out),
     };
-    match provider {
+    let provider = match provider {
         Ok(CHATGPT) => return Outcome::ChatGpt,
-        Ok(_) => {}
+        Ok(provider) => provider,
         Err(stop) => return Outcome::Done(cancelled(stop)),
     };
-    let provider = provider.unwrap();
     let prompt = format!("貼上 {provider} 的 API 金鑰（輸入不會顯示，Enter 送出）：");
     let value = match read_key(input, out, &prompt) {
         Ok(value) => value,
