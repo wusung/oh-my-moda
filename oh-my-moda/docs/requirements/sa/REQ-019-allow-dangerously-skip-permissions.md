@@ -46,6 +46,9 @@ CC 2.1.358 實測（user namespace 內 uid 0，隔離 HOME、loopback stub）：
 - FR-019-06：ommd 照上表；訊息照原文（旗標名相同）。非 root 行為不變。
 - AC-019-ROOT-01：uid 0 下四種方式各一例 → 結束碼 1、訊息如上、假端點沒有請求。對照：非 root 同指令照常執行。
 - AC-019-ROOT-02：uid 0 加 `IS_SANDBOX=1`（或 `CLAUDE_CODE_BUBBLEWRAP=1`）→ 略過權限執行；專案層 `defaultMode` → 啟動且非唯讀 `Bash` 不執行。
+- FR-019-07（PM 2027-01-01，照 CC）：root 下即使 bypass 已停用（`disableBypassPermissionsMode: "disable"`），單獨給 `--allow-dangerously-skip-permissions` 仍結束碼 1（root 訊息）；`--dangerously-skip-permissions`、`--permission-mode bypassPermissions` 在停用時照常啟動、不生效。非 root 停用時三者皆照常啟動、不生效。
+- FR-019-08（PM 2027-01-01，照 CC）：`--restricted` 併用 `--allow-dangerously-skip-permissions`、`--dangerously-skip-permissions` 或 `--permission-mode bypassPermissions` → 結束碼 1、不送請求，訊息 `Error: bypassPermissions not supported in restricted mode`。**不限 root**（uid 0 與 1000 相同）。單獨 `--restricted` 照常啟動。
+- 輸出（FR-019-07、08）：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-019/out/cc-disabled-restricted.txt`（CC 2.1.358，停用設定放使用者層）。
 - 未測：`sudo` 由一般使用者啟動（依 uid 0 推定）、managed 層的 `defaultMode`。
 
 # 相依

@@ -550,6 +550,31 @@ set_tabs "${DEFTABS[@]}"
 chk "herdr 擋下紀錄寫到假 repo 的 unexecuted-cmd.log" [ "$(lines)" -gt "$n0" ]
 gate $HP "$(bj 'herdr agent prompt wD:pT "Read handoff/ZT-902-lead.md"')"
 
+# wD 的 Claude 工作階段（沒有 moda 標記）也套用防護；coordinator pane 與 wD 以外不受限（2026-12-31）
+CC=(HERDR_WORKSPACE_ID=wD HERDR_PANE_ID=wD:p50 HERDR_TAB_ID=wD:t5); sv=("${BASE[@]}"); BASE=()
+expect deny "wD Claude 工作階段：prompt 自己仍擋" $HP "$(bj 'herdr agent prompt wD:p50 hi')" "${CC[@]}"
+expect deny "wD Claude 工作階段：git-guard 生效" $GH "$(bj 'git stash' "$WT")" "${CC[@]}"
+expect allow "coordinator pane 不受限" $GH "$(bj 'git stash' "$WT")" HERDR_WORKSPACE_ID=wD HERDR_PANE_ID=wD:p12
+expect allow "wD 以外的 workspace 不受限" $GH "$(bj 'git stash' "$WT")" HERDR_WORKSPACE_ID=w7 HERDR_PANE_ID=w7:p1
+BASE=("${sv[@]}")
+# agent-model 旗標：放行嚴格格式的 claude --model sonnet 啟動 swe
+AM=$HOME/.local/state/oh-my-moda/agent-model
+swe_run() { bj "herdr pane run wD:p50 \"$1\""; }
+expect deny "沒有 agent-model 旗標：claude --model sonnet 啟動 swe" $HP "$(swe_run 'claude --model sonnet')" $ME
+echo claude-sonnet-5-6 > "$AM"
+expect allow "有旗標：claude --model sonnet" $HP "$(swe_run 'claude --model sonnet')" $ME
+expect allow "有旗標：cd && claude --model sonnet --resume" $HP "$(swe_run 'cd /tmp/x && claude --model sonnet --resume ab12-cd')" $ME
+for k in 'claude' 'claude --model opus' 'claude --model sonnet --model opus' 'claude --model sonnet --bare' 'env -u HERDR_PANE_ID claude --model sonnet' \
+         'claude --model sonnet && claude' 'claude --model sonnet --settings x' 'moda-opus'; do
+  expect deny "有旗標仍擋：$k" $HP "$(swe_run "$k")" $ME
+done
+rm -f "$AM"
+# chat 分頁派工給 coordinator
+set_tabs wD:t1=lead wD:t5=chat
+expect allow "chat 分頁：【chat 派工】送 coordinator" $HP "$(bj 'herdr agent prompt wD:p12 "【chat 派工】查狀態"')" $ME
+set_tabs "${DEFTABS[@]}"
+expect deny "非 chat 分頁冒用【chat 派工】" $HP "$(bj 'herdr agent prompt wD:p12 "【chat 派工】查狀態"')" $ME
+
 # ════════════════════════════════════════════════════════════════════════
 sec ommd-run-guard
 n0=$(logn 'DENY ommd-run')

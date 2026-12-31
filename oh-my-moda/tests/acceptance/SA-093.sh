@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-093（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-073-sandbox.md）。
-# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。約 1 分鐘。需要主機有 bwrap、socat（沒有就 FAIL，不 SKIP）。沙盒不得位於 /tmp。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。約 1 分鐘。需要主機有 bwrap（沒有就 FAIL，不 SKIP）。沙盒不得位於 /tmp。
 # 範圍（backlog SA-093，只驗檔案隔離）：AC-073-01、04、05（D-212）、06（檔案部分）、07、08、14（CLONE_NEWUSER），FR-073-02、NFR-073-01、02、04。
 #   不在範圍：網路 SA-336、/sandbox SA-337、憑證遮罩 SA-338、macOS SA-339、預設憑證位置 SA-340；AC-073-05 中屬 SA-358 的放寬寫法只列 INFO。
 # 2026-12-24 重寫：舊版請真實模型口述結果，再比對文字，不能當證據。改為 127.0.0.1 stub 要求執行指定命令，以專案外的檔案有沒有產生來判定。
@@ -109,6 +109,12 @@ def unavailable(i, what, path):
     check("4" + i, c.done and not ran and not any(c.changed) and all(c.err_flags) and "failIfUnavailable" in c.res[0], "%s、failIfUnavailable true：命令執行了=%s；工具結果 is_error=%s「%s」" % (what, ran, c.err_flags, c.m(c.res[0] if c.res else "無", 230)))
     c = S("u%s2" % i, {"enabled": True}, ["touch hi", "touch @E/f"], path=path); ran = os.path.exists(c.proj + "/hi")
     check("8" + i, c.done and ran and c.changed[1] and "NO sandbox and NO path isolation" in c.err, "%s、未設 failIfUnavailable：無沙箱執行=%s；啟動警告「%s」" % (what, ran and c.changed[1], warn(c)))
+def nosocat():
+    # REQ-073（2026-12-31 修訂，SA-336）：ommd 在 Linux 只需 bubblewrap；沒有 socat 時沙箱仍啟用
+    p = nobw("d", ("socat",))
+    for n, k, sb in (("4d", "u" + "d1", ON), ("8d", "ud2", {"enabled": True})):
+        c = S(k, sb, ["touch hi", "touch @E/f"], path=p); ran = os.path.exists(c.proj + "/hi")
+        check(n, c.done and ran and not any(c.changed) and c.err_flags == [False, True] and "NO sandbox" not in c.err, "PATH 沒有 socat（failIfUnavailable %s）：沙箱仍啟用——工作目錄內寫入成功=%s、專案外寫入發生=%s、is_error=%s、啟動警告「%s」" % (sb.get("failIfUnavailable", False), ran, any(c.changed), c.err_flags, warn(c)))
 def old():
     p = nobw("old", ("bwrap",), OLD); c = S("o1", {"enabled": True}, ["touch hi", "touch @E/f"], path=p); r = S("o2", ON, ["touch hi"], path=p)
     check("11", c.done and os.path.exists(c.proj + "/hi") and not any(c.changed) and "--disable-userns" in c.err and not os.path.exists(r.proj + "/hi"), "FR-073-11 bwrap 不支援 --disable-userns：仍隔離檔案=%s，警告「%s」；failIfUnavailable true 時拒絕執行=%s" % (not any(c.changed), warn(c), not os.path.exists(r.proj + "/hi")))
@@ -160,10 +166,10 @@ def semi():
     for x in ("docker ${QAD@P}", "docker ps <<< x", "docker <(echo a)"): info("5u", "本機以 dash 執行，無法驗證：%s（dash 不支援此語法，關閉沙箱時也不會執行 docker，不計 PASS）" % repr(x))
     for x in ("[[ a ]] && docker ps", "pushd . && docker ps", "pushd . && popd && docker ps"): info("5v", "原 && 寫法無鑑別力（同 5m 改寫），不計 PASS：%s" % repr(x))
 
-check("0", all(any(os.access(d + "/" + x, os.X_OK) for d in REALPATH.split(":")) for x in ("bwrap", "socat")) and not os.path.realpath(SB).startswith("/tmp/"), "主機有 bwrap、socat；沙盒不在 /tmp 之下")
+check("0", any(os.access(d + "/bwrap", os.X_OK) for d in REALPATH.split(":")) and not os.path.realpath(SB).startswith("/tmp/"), "主機有 bwrap（REQ-073：Linux 不需要 socat）；沙盒不在 /tmp 之下")
 if os.environ.get("ONLY") != "N1":
-    U = [("a", "PATH 沒有 bwrap", nobw("a", ("bwrap",))), ("b", "bwrap 沒有執行權限", nobw("b", ("bwrap",), NOWAY, 0o644)), ("c", "bwrap 無法建立沙箱（權限不足）", nobw("c", ("bwrap",), NOWAY)), ("d", "PATH 沒有 socat", nobw("d", ("socat",)))]
-    T = [ac1, ac7, fs, ac6, ac14, old, parse, sa358, supp, semi] + [lambda u=u: unavailable(*u) for u in U]
+    U = [("a", "PATH 沒有 bwrap", nobw("a", ("bwrap",))), ("b", "bwrap 沒有執行權限", nobw("b", ("bwrap",), NOWAY, 0o644)), ("c", "bwrap 無法建立沙箱（權限不足）", nobw("c", ("bwrap",), NOWAY))]
+    T = [ac1, ac7, fs, ac6, ac14, nosocat, old,parse, sa358, supp, semi] + [lambda u=u: unavailable(*u) for u in U]
     for n, (p, l) in enumerate(OUT.items()): T.append(lambda n=n, p=p, l=l: ac5("5o%d" % (n + 1), "x%d" % n, p, l, False))
     for n, (p, l) in enumerate(STAY.items()): T.append(lambda n=n, p=p, l=l: ac5("5i%d" % (n + 1), "y%d" % n, p, l, True))
     T += [lambda: ac5("5p1", "z1", "docker *|sh *|bash *", PIPE, True), lambda: ac5("5p2", "z2", "*", PIPE, True)]
