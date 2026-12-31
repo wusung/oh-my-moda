@@ -6555,7 +6555,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 ### 管控與計價
 
 - `availableModels` 有設定時，自訂供應商的模型要寫完整名稱（`<供應商>/<模型>`）才會被允許；沒有前綴的條目（含 `opus` 等家族別名）不算。
-- `deniedModels` 寫完整名稱或模型名稱都會封鎖；封鎖優先於允許。
+- `deniedModels` 寫完整名稱或模型名稱都會封鎖；封鎖優先於允許。v0.12.0 起（尚未出版）修正：更早的版本以 `OMMD_MODEL` 指定自訂供應商模型時，只寫模型名稱的封鎖沒有生效，改道時也可能選到被封鎖的模型（D-409）。
 - 價格只採用 `modelPricing` 中以完整名稱設定的費率；沒有設定時，`/usage` 顯示未計價，`total_cost_usd` 與 `--max-budget-usd` 以預設價估算，並會在啟動時提醒。
 - Responses 回報的快取寫入：保留 12 小時的部分（`ttl_12h_tokens`）與其餘的快取寫入，皆以 `modelPricing` 中的 `cacheWrite` 單價（每 1M tokens）計算（FR-323-38）。
 - `reasoning.supported` 為 `true` 且使用者開啟 thinking 時，會要求推理摘要；加密的推理內容保存在會話檔，只送回同一供應商的同一模型。

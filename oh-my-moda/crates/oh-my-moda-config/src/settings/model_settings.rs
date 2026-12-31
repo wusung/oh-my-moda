@@ -129,7 +129,7 @@ impl Settings {
             return Some(resolve_model_alias(&self.model));
         }
         let base = resolve_model();
-        match self.model_policy.resolve_default(base.as_deref().unwrap_or_default()) {
+        match self.resolve_default(base.as_deref().unwrap_or_default()) {
             DefaultResolution::Rerouted { to, .. } => Some(to),
             _ => base,
         }
@@ -167,7 +167,7 @@ impl Settings {
             });
         }
         let base = resolve_model().unwrap_or_default();
-        match self.model_policy.resolve_default(&base) {
+        match self.resolve_default(&base) {
             DefaultResolution::Blocked => Some(format!(
                 "Default 模型 '{base}' 不被允許，且 availableModels 中沒有任何可用條目。{}",
                 self.policy_detail()
