@@ -52,9 +52,10 @@ Received（triage）。
 
 **新測試** `d338_read_before_edit.rs`：AC-250-02-01、03-04（`cat` 可、`cat | head` 不可）；PARTIAL；write 後 edit；外部修改；`--continue`、壓縮、`--fork-session`；子代理不繼承；模型豁免與不豁免；deny 優先且不出現核准畫面；`updatedInput` 換路徑。
 
-**裁決（建議值）**
+**裁決（已定，2026-12-31；取代原建議值）**
 - lead：壓縮保留尾段的讀取仍算。
-- pm：`cat a && cat b` 算；超過上限的大檔給明確 offset／limit 即算「完整」（照字面會永遠改不了，`NotebookEdit` 是否同套）；Sonnet 4.x 與 `moda-*` 別名要求先讀；`@檔案`、自動載入的指示檔第一版不算。
+- pm（REQ-250 `:111`）：`cat a && cat b` 算兩檔；大檔給明確 offset／limit 算完整（`NotebookEdit` 同）；Sonnet 4.x 與 `moda-*` 要求先讀；**`@檔案` 附帶的內容算讀過**（截斷時依完整性標準），自動載入的指示檔不算。
+- **實作補充：** `@` 附件不是 `tool_use`，上述「以 `tool_use_id` 判有效」涵蓋不到。`agent/loop_/mention_files.rs:29` 要另寫紀錄，有效性改看附件所在的訊息是否仍在 `snapshot()`。測試加 `@t.txt` 後直接 `Edit` 成功、壓縮掉後失效、`CLAUDE.md` 自動載入後仍被拒。
 
 ### 2. SA-050 第 3 批（大小 M～L；產品約 180～280、測試約 400～550 行，估；排在第 2 批合入後）
 
@@ -197,6 +198,83 @@ Received（triage）。
 3. **D-356**：依同一份 D 段的處置寫規格，每個旗標一小段。能合成一張 PR 的就合併。
 4. **D-342、D-350、D-351、D-352、D-347**：上一批已有規格，只需核對 main 前進後行號與互斥是否仍正確。
 
+### 第二輪 2：D-358＋D-359 派工規格（S，一單一 PR，**可派**）
+
+產品約 12 檔、60 行內，測試 250～350 行（估）。只讀碼；重現結果引用 SA 的 D 段。`cli/`＝`oh-my-moda/crates/oh-my-moda-cli/src/`，`agent/`、`config/` 同理。
+**根因**
+- D-358：`cli/setup.rs:232-234` 把環境變數併進**區域變數** `bare`，只影響 `Settings.bare`；`args.bare` 仍 false，所以代理檔、外掛照載，工具不縮減，壓縮後重讀走非 bare。
+- D-359：`cli/setup.rs:124-180` `resolve_mcp_config` 不看 bare，只有 `:172` 的 `blocked || strict_mcp_config` 跳過各層。
+- 同源（未實測）：使用者層或 `--settings` 的 `env` 設 `CLAUDE_CODE_SIMPLE=1` 不啟用 bare（只用 `launch_var`），違反 FR-021-01／AC-021-13。
+
+**只看 `--bare` 旗標、不認環境變數的位置**
+- `args.bare`：`cli/interactive.rs:104,132`、`cli/commands/default.rs:186,193,197`、`cli/session_agent.rs:325,337`、`cli/remote_control/host_tools.rs:41,47,62`（`:47` 只用環境變數時 hooks 會執行）。
+- `cli/commands/` 子命令傳 `false` 且不呼叫 `with_bare`（連 `--bare` 旗標都不認）：`agent_prompt.rs:18`、`forward_subagent.rs:10`、`session/mod.rs:20`、`subagent/mod.rs:11`、`plugin/mod.rs:78`、`plugin/install.rs:51`、`ultrareview.rs:87`、`setup_token.rs:20`。
+- 完全不看：`resolve_mcp_config`、`agent/context_command.rs:483-484`（`ommd context`）、`cli/remote_control/session.rs:94`。
+- 讀 `Settings.bare`／`Agent.bare` 的下游不用改。`host_tools.rs:61` 的 `Settings{bare:true}` 另有用途，勿動。
+
+**設計：啟動時判定一次，寫回 `args.bare`**
+1. `config/settings_env.rs` 新增 `bare_requested()`：任一變數 `launch_var == "1"`，或 `source(n)` 有值且行程值 `"1"`（專案、local 層天然排除）。
+2. `cli/setup/settings_env.rs` `apply` 末尾比照 `apply_safe_mode_env`：成立則 `args.bare = true` 並把兩變數寫成 `1`。
+3. `cli/setup.rs:232-234` 刪環境判斷。
+4. `cli/setup.rs:172` 加 `|| args.bare`；`--mcp-config` 照常。
+5. 子命令改傳 `args.bare`、接 `.with_bare`；`plugin/install.rs` 要在 `register_tool` 之後套用限制。
+6. `handle_context_command` 加 `bare` 參數。
+7. `commands/background/trust.rs` 加 `keep_bare`（比照 `:152`），`daemon.rs` 寫紀錄時呼叫。
+
+不動 `main.rs`、`default.rs`、`interactive.rs`、`agent.rs`。
+**測試**（`main.rs` 在 `d339_config_secrets` 後登記；環境變數設在子行程上）
+- `d358_bare_env.rs`：`--bare`、兩個環境變數三者對照工具清單、system prompt、代理檔、外掛 skill、hooks；AC-021-13 四層來源；壓縮後不載回；一個子命令帶 `--bare`；`--bg` 紀錄含 `--bare`。
+- `d359_bare_mcp.rs`：使用者層與已核准專案層 stub 不啟動，`--mcp-config` 啟動，附非 bare 對照。
+- `agent/context_command/tests.rs:263` 跟著改簽名。
+
+**與 SA-050 第 2 批：建議本單先合。** `restricted::init` 在 `settings_env::apply` 之前、bare 判定在之後，順序不衝突；實際衝突點是 `setup.rs:172`（兩條件都保留：`|| args.bare || args.restricted`）。SA-050 的 worktree 目前有未提交的 `setup.rs`，合併後在其交接單註記要合 main。
+**其他互斥：** open PR 未改本單的主要檔案（`context_command.rs` 未查）。
+**裁決（lead，建議值）：** managed 的 `env` 可啟用 bare；子命令與 `ommd context` 併入本單；背景紀錄保留 `--bare`。
+**未驗：** bare 下 statusline 是否照跑、stream-json init 是否符合 FR-021-12。
+
+### 第二輪 3：D-356 派工規格（3 個 PR，順序 1 → 2 → 3）
+
+只讀碼；`crates/` 在 `ffd01869e`～`5c7dca2ef` 無變動。路徑省略 `oh-my-moda/crates/oh-my-moda-cli/`。
+
+#### PR-1：移除 `--dry-run`、`--startup-download`，加 `--chrome`（S，**可派**，一點要 pm 先改條文）
+- **`--dry-run`：** 刪 `src/args.rs:309-311`（無讀取端；`import`、`purge` 的同名旗標保留）。
+  - **條文衝突：** REQ-050 FR-050-13（`:49`）、AC-050-12（`:108`）仍要求 `--restricted --dry-run` 併用。pm／sa 要先改；`tests/it/sa050_restricted.rs:148-155` 改為斷言 exit 2（`allowedCommands` 那半保留）。
+- **`--startup-download`：** 刪 `args.rs:62-64`、`commands/default.rs:146-147,482`（下一分支改為首分支）、`workspace_trust.rs:98`、`setup/endpoint_trust.rs:33`、`setup/proxy_check.rs:66`、`startup.rs:10,109-180`、`main.rs:50` 的 `use`；刪 `tests/it/startup_test.rs` 與 `tests/it/main.rs:510`。`--file` 保留。
+  - `tests/acceptance/SA-078.sh` 整支失效（qa）；backlog SA-078 加註；changelog 寫明移除。舊背景紀錄 argv 含這兩個旗標時 `respawn` 會解析失敗（未驗）。
+- **`--chrome`（REQ-024 FR-024-03～05）：** 改 `args.rs:222-230` 說明；刪死碼 `chrome_enabled()`（`:358-362`）；`debug::init` 成功後記 `--chrome ignored: …`（帶 `--chrome` 才記，不放 `main.rs`）。測試擴充 `tests/it/no_chrome.rs`；AC-024-05 指令過期（應為 `--test it no_chrome`）；SA-024 一併結案。
+
+#### PR-2：`--prompt-suggestions` 的 `-p` 語意（M，PR-1 後派）
+- **現況：** `args.rs:239-241`，值只寫進 `agent.rs:64,312`，沒有讀取端。
+- **設計：** 改 `Option<bool>`（可省略值，接受 true/false/1/0/yes/no/on/off），**預設改關閉**；條件檢查與錯誤訊息照 CC（`ommd-sandbox/sa-tmp/d-356/out/suggest_text.txt`），送請求前結束。新檔 `commands/default/prompt_suggestion.rs`，在 `default.rs:262`、`default/print_stream.rs:182` 的 `turn_report::print` 後、僅回合成功時呼叫；請求比照 `agent/src/loop_/compact_request.rs:23-50`（暫除 recorder、sink），用量記 `run_budget::record`，預算用盡不發；失敗靜默。事件 `prompt_suggestion{suggestion,uuid,session_id}`。`default.rs::run` 只能下修。互動傳 `false` 仍合法。
+- **測試：** `tests/it/d356_prompt_suggestions.rs`：AC-046-05、06 含對照；不帶旗標請求數不變；非法值 exit 2。
+- **裁決：** 與 SA-198（FR-198-06 同一事件）重疊，做完後 SA-198 只剩互動部分（lead／pm）；事件放 `result` 之後、用量不計入該 `result`（建議，CC 未實測）。
+- **派前確認：** worktree `SA-346-swe-20262788` 對 `default.rs`、`print_stream.rs` 有 commit，是否已合入未驗。
+
+#### PR-3：`--tmux`（M，**先裁決再派**）
+- **現況：** `src/app.rs:666-708` 只開固定名的空 shell，缺 tmux 只警告。
+- **設計：** 新檔 `commands/tmux.rs`，刪 `app.rs` 舊段並下修 baseline；`Option<String>`（只接受 `classic`，`require_equals`）；在 `main.rs:147` 信任判定後、`:151` 建 worktree 前依序檢查 `-w`、TTY、tmux 存在；父行程不建 worktree，`tmux new-session -A -s <repo>_worktree-<name>` 執行自身（去掉 `--tmux`、加 `--worktree=<name>`），名稱中 `.`、`:` 要換掉；已在 tmux 內用 `new-session -d`＋`switch-client`（CC 未實測）。worktree 沿用目前不存在（`setup.rs:56-120` 一律 `add -b`），AC-054-04 需要新增。
+- **裁決（lead）：**
+  - **R1 擋派工：** `sensitive_command` 會清掉金鑰（D-280），且已有 tmux server 時新會話取 server 的環境，子 ommd 可能無法認證；`-e KEY=值` 會讓金鑰出現在 argv，**不可用**。選項：專用 socket `-L`（AC-054-04 的指令要跟改），或只支援檔案／helper 認證並寫明。
+  - R2：worktree 沿用建議只限 `--tmux`。
+- **測試：** `tests/it/d356_tmux.rs`（獨立 `TMUX_TMPDIR`）。`tests/acceptance/D-280.sh:295-301` 用裸 `--tmux` 會失敗（qa）。FR-054-08 已核准，不是待決。
+
+**互斥：** PR-1 與 SA-050 第 2 批同改 `args.rs`、`main.rs`、`sa050_restricted.rs`；SA-050 禁止刪既有斷言，AC-050-12 由 PR-1 處理後通知該 swe 合 main。PR #1097、#1106～1108 只有登記行與 `usage.md`。
+
+### 第二輪 4：D-342、D-347、D-350、D-351、D-352 核對（main `ffd01869e`）
+
+**行號全部仍正確：** `66a02d27a` 之後 main 的 `oh-my-moda/crates` 沒有任何 commit。五張在 backlog 都是 `Pending`、沒有 worktree。
+**互斥更新**（比對 open PR #1097、#1106～1108、#1114 與 worktree `SA-050-swe-20262787`、`D-346`、`D-340`、`D-312`）：
+
+| 單 | 結果 |
+|---|---|
+| D-342 | 無重疊，可派 |
+| D-347 | 只有 `tests/it/main.rs`、`docs/usage.md` 登記行（#1108、D-346、D-312 等），可派 |
+| D-350 | 新增：SA-050 第 2 批也改 `config/src/lib.rs`；`out_macros` 那一行必須維持在所有 `mod` 之前，解衝突時要看。`launch_paths.rs` 不在 D-350 範圍。#1108 的 `cli/src/main.rs` 仍是 197 行，餘裕不變 |
+| D-351 | `events.rs` 沒有進行中的改動（上一批「未比對」已補核對），可派 |
+| D-352 | d202、ac08、boot1 的檔案沒有進行中的改動，可派 |
+
+**另需注意：** `D-346` worktree 正在改 `loop_/permission_request.rs`、`tool_permission.rs`、`skill_call.rs`（含未提交），與 SA-050 第 3 批、D-338 重疊，兩者都要排在 D-346 之後。
+
 ### 第二輪 1：D-341 派工規格（S，**可派**；取代上一批 4b）
 
 條文 REQ-189 FR-189-30、AC-189-19（第 3 點）、38、39（`a5e5d44cd`）。main `ffd01869e`。路徑省略 `oh-my-moda/crates/oh-my-moda-`。
@@ -212,3 +290,34 @@ Received（triage）。
 **測試（`cli/tests/it/d235_worktree_state.rs`）：** 改 `l8_continued_session_can_leave`（`:220`，改在 worktree 內執行）；新增 AC-189-38、39 各一、`--worktree` 啟動後 `remove` 再 `--continue` 一例；`l3_new_and_forked_sessions_cannot_leave`（`:225`）的 `--continue --fork-session` 一例要調整；互動與 `-p` 同函式，測 `-p` 即可。
 **大小：** 程式約 50、測試約 90 行。
 **互斥：** SA-364（`Pending`，main 未實作；同改 `app.rs`、`state.rs`、REQ-189，建議併給同一 swe 先後做）；SA-384（`In Progress`，是否改 `app.rs` 未確認）。開啟中的 PR 沒有改 `state.rs`。
+
+### Lead 補記（2026-12-31）：D-338 條文更新
+
+pm 重裁：`@檔案` 帶入的內容**算**讀過（CC 2.1.358 實測），自動載入的指示檔仍不算。第 6 項規格中「`@檔案` 第一版不算」作廢，以 REQ-250 為準。
+
+### Lead 裁決（2026-12-31，第二輪第 3 項 D-356）
+
+- **PR-1**：採用。等 pm 改完 AC-050-12，且 SA-050 第 2 批合入後再派，避免 `args.rs`、`main.rs` 衝突。
+- **PR-2**：採用。事件放在 `result` 之後，用量不計入該 `result`。SA-198 只留互動部分，請 pm 註記。
+- **PR-3 R1**：使用預設的 tmux socket，**不傳遞金鑰**（不用 `-e`、不寫檔、不改 tmux 的全域環境）。在建立 worktree 之前判斷認證來源：憑證庫、設定檔、`apiKeyHelper` 可以用；只有環境變數時結束碼 1，說明 tmux 內讀不到，並指向 `ommd auth login`。錯誤訊息只寫變數名稱，不寫值。
+- **PR-3 R2**：沿用既有 worktree 只限 `--tmux`。
+- 順序 PR-1 → PR-2 → PR-3；PR-3 排在 Low。
+
+### 第三輪（2026-12-31，格式同前）
+
+依序補到可以直接派工，每完成一項就通知 lead：
+
+1. **SA-426**（`--continue` 別名，Low）：確認是否能併入 D-341 同一張 PR。
+2. **SA-350 與 D-354**（`!` 命令；`/run` 不再執行命令）：pm 指定同批合入。與輸入層任務 SA-396、SA-357、SA-098、SA-304 的先後要寫明。
+3. **SA-304**：它是 SA-135、143、356、330、134 的前置，請拆成可獨立出版的小批次。
+4. **SA-412 第 2 批**（第 1 批等 SA-360）。
+5. **SA-364**：規則與 D-341 同檔，寫明由同一位 swe 先後做的順序。
+
+### 插隊（2026-12-31，最優先，先於第三輪）
+
+SA-415（REQ-401，依參數比對的權限規則）與 SA-416（REQ-402，MCP `requiresUserInteraction`）是部署版現行漏洞，pm 列為下一批最優先。請各寫一份可直接派工的規格，SA-416 先交：
+
+- **共通**：所有權限入口的清單（一般工具、檔案工具、`Skill`、子代理、MCP、`updatedInput` 改寫後、背景子代理、stream-json、remote control），逐一寫明要改的位置。漏一處就是漏洞。
+- **SA-416**：能否沿用既有「只有使用者能核准」的機制（`always_ask`，`permission_request::may_approve`）；標記從 `oh-my-moda-mcp` 傳到閘門的路徑；重新列出工具後如何更新。
+- **SA-415**：判定不出參數值時 deny 視為命中；CC 工具名稱與參數名稱對應到 ommd 的工具與欄位；確認既有的 `Bash(git:*)` 等前綴寫法完全不變，列出要新增的對照測試。
+- 與 D-346（`3d1c1fbcc`，`loop_/permission_request.rs`、`tool_permission.rs`、`skill_call.rs`）及 SA-384 的衝突點，寫明應以哪個分支為底。

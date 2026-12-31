@@ -49,3 +49,46 @@
 - 測試一律隔離 HOME 與假金鑰。不放寬或刪除既有斷言。不加 `--restricted` 時，行為必須完全不變。
 
 ## Reply
+
+### swe 回報：Commit 1 完成，待 lead 審查
+
+Commit `f7e949cb9`（分支 `SA-050-swe-20262787`，12 檔，+177／−8）。
+
+check（`cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests`）與 lint：
+
+```
+exit=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4m 43s
+MODULE-LINT OK 1648
+```
+
+新增測試**未執行**：`restricted/tests.rs`（旗標與環境變數）、`tests/it/sa050_sources.rs`（AC-050-07 含 `--setting-sources`、使用者 allow 規則、使用者 `env`、沙箱仍禁止寫設定檔；前三項各有不加 `--restricted` 的對照）。
+
+#### 清單處理結果
+
+- **啟動順序與狀態：** 新增 `config/src/restricted.rs`（`AtomicBool`）。在 `args/launch_paths.rs::apply` 開頭決定，早於 `settings_env::apply`；`setup.rs` 原本的判定與 `env_enables` 移除。`main.rs` 未改。沒有像 `safe_mode` 那樣寫回環境變數，避免被 `env` 覆寫；代價是旗標啟用時，外掛 hook 啟動的子 `ommd` 不繼承受限。
+- **A（經 CP）：** `candidate_paths` 受限時只回 custom，整段涵蓋。`project_allow::find` 另 push 的也是 custom；`with_main_local` 在沒有 local 項目時不插入。`Preview::new` 目前沿用本行程狀態，紀錄中的旗標在 Commit 2 處理。
+- **B `block.rs:39,98`：** `settings_layer_paths` 受限時只留 custom（managed 照舊另加）。沒有改由 CP 產生，原因是非受限時的順序與範圍（不受 `--setting-sources` 影響）與 CP 不同。
+- **B `block.rs:144,172`、`fixed_dirs.rs`：** 來源同上，已涵蓋。
+- **B `autocompact_window.rs:140`：** `settings_candidates` 受限時只留 custom；各使用端一併涵蓋。同樣沒有改由 CP 產生。
+- **B `known_marketplace.rs:15`：** 受限時回 `false`。
+- **B `auto_mode/reset.rs`：** 受限時 exit 1、不改檔。**沒有整合測試**，建議併入 Commit 2 的寫入端測試。
+- **保護用途與保留：** `block.rs::settings_files`、`tool/sandbox*`、信任清單、憑證、`--config`、`--settings` 未改。
+- **C：** 未改，屬 Commit 2（含 `autocompact_window.rs::default_write_path`）。
+- **D：** 未改，屬 Commit 3。
+- **行號：** 只核對了本次改到的位置；C、D 的行號在各自 commit 時核對。
+
+#### 清單沒列到、後續要處理
+
+- `cli/commands/mcp/reset_project_choices.rs`（`mcp/session_load/local_choices.rs`）會改寫 `.claude/settings.local.json`。依裁決 5，受限時應 exit 1，併入 Commit 2。
+
+### Lead 審查 Commit 1 `f7e949cb9`（2026-12-31）：通過
+
+清單 A、B 的處理都同意，包含 `block.rs` 與 `autocompact_window.rs` 不改用 CP 的理由。`mcp reset-project-choices` 併入 Commit 2，受限時 exit 1。
+
+**Commit 2 追加兩點：**
+
+1. 受限狀態不寫回環境變數可以接受，但要盤點 ommd **自己啟動另一個 ommd** 的位置（以 `rg 'current_exe'` 為起點：背景工作階段、背景審查、worktree、遠端控制等），逐一確認子行程帶有 `--restricted`，結果寫進 Reply。漏掉一處，限制就會在子行程消失。使用者的外掛 hook 自行啟動 `ommd` 不在此限。
+2. `auto-mode reset` 在受限時 exit 1、檔案不變的測試，與其他寫入端測試放在一起。
+
+請接著做 Commit 2，完成後停下通知 lead。

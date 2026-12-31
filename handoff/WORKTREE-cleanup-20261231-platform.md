@@ -47,3 +47,13 @@
 - 保留名單（worktree 與 `target`）加上 `SA-053-swe-20262775`、`SA-201-swe-20262775`，兩者正在開 PR。
 - 可用空間 30G。每次有 PR 合入，就重查一次合格的 `target`，仍以 `cargo clean` 處理。
 - 目錄量測完成後，請列出最近一小時成長最多的位置。低於 10G 時立即通知 lead。
+
+### Lead 裁決（2026-12-31 23:25）：放寬 `target` 清理範圍
+
+磁碟下降的主因是回歸腳本在 `/home/ubuntu/ommd-sandbox` 建立的沙盒，已請 rel-triage 清理並限制同時 2 支。platform 請做：
+
+1. 下列 worktree 的測試都已完成、PR 已開，**`target` 從保留名單移除**，worktree 本身仍保留：SA-063-swe-20262788、SA-116-swe-20262790、SA-127-swe-20262775、SA-187-swe-20262780、SA-201-swe-20262775、D-247-swe-20262786、D-254-swe-20262791、D-275-swe-20262719、D-327-swe-20262775。逐一確認沒有行程使用後，以 `cargo clean` 清除。
+2. 之後每當 `task_pr.py` 開出新 PR，且該 worktree 沒有行程使用，就可以清它的 `target`，不必再問。
+3. `/home/ubuntu/ommd-sandbox` 與 `/home/ubuntu/Workspace/ommd-sandbox`：只照既有的閒置清理規則執行，不手動擴大範圍。沒有依規則清掉的舊目錄，查明原因並列出。`sa-tmp`、`pmbin`、`ommd-watch-tools` 不可刪。
+4. 其他專案的資料不動，由 lead 告知使用者。
+5. 到 12G 仍在下降時立即通知 lead，由 lead 暫停本機建置。
