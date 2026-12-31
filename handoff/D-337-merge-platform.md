@@ -32,3 +32,5 @@ D-337（REQ-191 FR-191-13）：背景命令與背景工作結束時，自動把�
 - 前一個 commit `a6e362a4f` 的 `d337_` 有 1 項失敗（run 52829750454）：測試用的模擬終端不支援清除整個畫面的控制序列，已改為檢查原始輸出，產品碼沒有改。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1055 afd6708be7fc61991a4056da0b109642eedcdd8f（pr_merge.py）

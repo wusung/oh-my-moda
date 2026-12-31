@@ -12,7 +12,7 @@ use uuid::Uuid;
 pub(super) enum Origin {
     /// 使用者在提示框輸入。
     Typed,
-    /// 背景審查的結果：執行 hook，但不放回輸入列。
+    /// 背景審查與背景命令的結果：執行 hook，但不放回輸入列。
     Background,
     /// 網路同意等系統訊息：不執行 hook。
     Notice,
