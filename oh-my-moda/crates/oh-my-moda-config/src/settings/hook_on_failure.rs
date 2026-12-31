@@ -2,7 +2,7 @@
 //!
 //! 非法值要在逐檔解析時、各層合併之前處理：只有這時才知道 hook 來自哪個檔，
 //! 也才能只略過同一個檔的 `permissions`。matcher 群組層的同名欄位不看也不驗證。
-use super::{hook_events, hook_policy, hook_types, http_hook};
+use super::{hook_events, hook_policy, hook_shape, hook_types, http_hook};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -30,25 +30,17 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
     let mut failures = Vec::from_iter(hook_policy::drop_unusable(obj, GUARD_EVENT));
     let mut guard = None;
     if let Some(Value::Object(events)) = obj.get_mut("hooks") {
-        for (event, groups) in events {
-            for (g, group) in groups.as_array_mut().into_iter().flatten().enumerate() {
-                let Some(Value::Array(hooks)) = group.get_mut("hooks") else { continue };
-                let mut index = 0..;
-                hooks.retain(|hook| {
-                    let h: usize = index.next().unwrap_or_default();
-                    let errors = hook_errors(hook);
-                    for (field, reason) in &errors {
-                        let path = format!("hooks.{}.{g}.hooks.{h}.{field}", hook_events::display_name(event));
-                        failures.push(format!("{path}：{reason}，此 hook 不載入"));
-                        if event == GUARD_EVENT {
-                            guard.get_or_insert(path);
-                        }
-                    }
-                    errors.is_empty()
-                });
+        events.retain(|event, groups| {
+            let mut found = Vec::new();
+            let keep = clean_event(event, groups, &mut found);
+            if event == GUARD_EVENT && let Some((path, _)) = found.first() {
+                guard = Some(path.clone());
             }
-        }
+            failures.extend(found.into_iter().map(|(path, reason)| format!("{path}：{reason}")));
+            keep
+        });
     }
+    // 以下 guard 與 permissions 的處理維持原樣
     if let Some(path) = guard
         && obj.get("permissions").is_some_and(has_content)
     {
@@ -56,6 +48,39 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
         failures.push(format!("permissions：{path} 不合法，同檔的 permissions 不套用"));
     }
     failures
+}
+
+/// 移除一個事件中有錯的群組與 hook，把（位置, 原因）加入 `found`。回傳是否保留這個事件。
+fn clean_event(event: &str, groups: &mut Value, found: &mut Vec<(String, String)>) -> bool {
+    let base = format!("hooks.{}", hook_events::display_name(event));
+    if let Some(reason) = hook_shape::event_error(groups) {
+        found.push((base, format!("{reason}，此事件的 hook 不載入")));
+        return false;
+    }
+    let mut index = 0..;
+    groups.as_array_mut().into_iter().for_each(|groups| groups.retain_mut(|group| {
+        let g: usize = index.next().unwrap_or_default();
+        if let Some(reason) = hook_shape::group_error(group) {
+            found.push((format!("{base}.{g}"), format!("{reason}，此群組的 hook 不載入")));
+            return false;
+        }
+        let Some(Value::Array(hooks)) = group.get_mut("hooks") else { return true };
+        let mut index = 0..;
+        hooks.retain(|hook| {
+            let h: usize = index.next().unwrap_or_default();
+            let mut errors = hook_errors(hook);
+            if errors.is_empty() {
+                errors.extend(hook_shape::hook_error(hook));
+            }
+            for (field, reason) in &errors {
+                let dot = if field.is_empty() { "" } else { "." };
+                found.push((format!("{base}.{g}.hooks.{h}{dot}{field}"), format!("{reason}，此 hook 不載入")));
+            }
+            errors.is_empty()
+        });
+        true
+    }));
+    true
 }
 
 /// 單一 hook 的 `type`、`onFailure` 與 HTTP 欄位錯誤，依此順序：`(欄位, 原因)`。空清單表示合法。

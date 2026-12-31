@@ -126,3 +126,59 @@ fn managed_file_is_validated_too() {
     assert_eq!(parsed.failures.len(), 2, "{:?}", parsed.failures);
     assert!(parsed.settings.hooks.hooks["PreToolUse"][0].hooks.is_empty());
 }
+
+/// 群組壞掉不影響同事件的其他群組。
+#[test]
+fn bad_group_does_not_affect_other_groups_in_same_event() {
+    let input = json!({"hooks": {"PreToolUse": [
+        {"matcher": "Bash", "hooks": [{"command": "keep"}]},
+        {"hooks": 5},
+        {"matcher": "Write", "hooks": [{"command": "keep2"}]}
+    ]}});
+    let (v, failures) = drop_from(input);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].starts_with("hooks.PreToolUse.1：hooks 必須是陣列"), "{failures:?}");
+    let groups = &v["hooks"]["PreToolUse"];
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["hooks"][0]["command"], "keep");
+    assert_eq!(groups[1]["hooks"][0]["command"], "keep2");
+}
+
+/// 事件的值壞掉不影響其他事件。
+#[test]
+fn bad_event_value_does_not_affect_other_events() {
+    let input = json!({"hooks": {
+        "PreToolUse": "x",
+        "Stop": [{"hooks": [{"command": "keep"}]}]
+    }});
+    let (v, failures) = drop_from(input);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].starts_with("hooks.PreToolUse：必須是陣列"), "{failures:?}");
+    assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], "keep");
+}
+
+/// 索引以原本的位置計算。
+#[test]
+fn hook_index_uses_original_position() {
+    let input = json!({"hooks": {"PreToolUse": [
+        {"hooks": [{"command": "a"}, {"command": 5}, {"command": "c"}]}
+    ]}});
+    let (v, failures) = drop_from(input);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].starts_with("hooks.PreToolUse.0.hooks.1.command：必須是字串"), "{failures:?}");
+    let hooks = &v["hooks"]["PreToolUse"][0]["hooks"];
+    assert_eq!(hooks.len(), 2);
+    assert_eq!(hooks[0]["command"], "a");
+    assert_eq!(hooks[1]["command"], "c");
+}
+
+/// 對清理過的物件再呼叫一次沒有失敗。
+#[test]
+fn cleaned_object_has_no_failure_on_second_call() {
+    let input = json!({"hooks": {"PreToolUse": [
+        {"hooks": [{"command": 5}]}
+    ]}});
+    let (v, failures) = drop_from(input);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(drop_from(v).1.is_empty());
+}
