@@ -27,3 +27,9 @@ QA 實測：PASS（待 PM 判定）
 ### 不符合與疑點
 - 無。`--version`／`--help` 本版完全不登記工作目錄，第 5 條因此改用 `mcp list`。
 QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2027-01-01，部署版 9004fe5a0）
+
+PASS 8／FAIL 0，寫入失敗仍有 Warning 的對照已補。
+
+ACCEPTANCE PASS
