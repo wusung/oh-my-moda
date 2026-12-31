@@ -1,7 +1,7 @@
 //! ommd's own sessions and their plan files (REQ-069 FR-069-12, FR-069-14).
 //!
 //! A session is `<uuid>.messages.jsonl` plus the record `<uuid>.json`, and may have saved
-//! tool output in `<uuid>/tool-results/` (FR-069-17). Only the record
+//! tool output in `<uuid>/tool-results/` and subagent transcripts in `<uuid>/subagents/` (FR-069-17). Only the record
 //! says which project it belongs to. A session whose project cannot be determined is never
 //! guessed: `purge <path>` keeps and counts it.
 
@@ -69,7 +69,7 @@ pub(super) fn find(dir: &Path, plans_dir: &Path, scope: Scope) -> Result<Found, 
     let mut ids: BTreeSet<&str> = names.iter().filter_map(|name| session_id(name)).collect();
     for name in names.iter().filter(|name| is_id(name)) {
         // Output left by a session without any other file.
-        if !ids.contains(name.as_str()) && tool_results::inspect(dir, name)?.removable.is_some() {
+        if !ids.contains(name.as_str()) && !tool_results::inspect(dir, name)?.removable.is_empty() {
             ids.insert(name);
         }
     }

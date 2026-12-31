@@ -3,6 +3,8 @@ use std::io::Write;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use tempfile::TempDir;
 
+const AGENT_FILE: &str = "agent-00000000-0000-4000-8000-000000000000.jsonl";
+
 const ID: &str = "s1";
 
 fn save(results: &ToolResults) -> io::Result<PathBuf> {
@@ -134,4 +136,67 @@ fn removal_does_not_leave_the_sessions_directory() {
     symlink(sessions.join(ID), sessions.join("s2")).unwrap();
     assert!(!remove_session_results(&sessions, "s2").unwrap());
     assert!(path.exists());
+}
+
+/// 只有 `subagents` 有資料：刪除 subagents 檔與目錄，`<id>` 空了也移除。
+#[test]
+fn removal_removes_subagents_only() {
+    let (tmp, _) = setup();
+    let sessions = tmp.path().join("sessions");
+    let subagents = sessions.join(ID).join(SUBAGENTS_DIR_NAME);
+    fs::create_dir_all(&subagents).unwrap();
+    fs::write(subagents.join(AGENT_FILE), "x").unwrap();
+    assert!(remove_session_results(&sessions, ID).unwrap());
+    assert!(!subagents.exists());
+    assert!(!sessions.join(ID).exists());
+}
+
+/// 兩個目錄都有資料：兩者都清，`<id>` 空了也移除。
+#[test]
+fn removal_removes_both_dirs() {
+    let (tmp, results) = setup();
+    let sessions = tmp.path().join("sessions");
+    let id_dir = sessions.join(ID);
+    let path = save(&results).unwrap();
+    let subagents = id_dir.join(SUBAGENTS_DIR_NAME);
+    fs::create_dir_all(&subagents).unwrap();
+    fs::write(subagents.join(AGENT_FILE), "x").unwrap();
+    assert!(remove_session_results(&sessions, ID).unwrap());
+    assert!(!path.exists());
+    assert!(!subagents.exists());
+    assert!(!id_dir.exists());
+}
+
+/// `subagents` 內有他人檔與自己檔：自己檔刪，他人檔保留，目錄不空所以不移除；`tool-results` 仍清掉。
+#[test]
+fn removal_keeps_unknown_in_subagents() {
+    let (tmp, results) = setup();
+    let sessions = tmp.path().join("sessions");
+    let id_dir = sessions.join(ID);
+    let path = save(&results).unwrap();
+    let subagents = id_dir.join(SUBAGENTS_DIR_NAME);
+    fs::create_dir_all(&subagents).unwrap();
+    fs::write(subagents.join("notes.jsonl"), "mine").unwrap();
+    fs::write(subagents.join(AGENT_FILE), "x").unwrap();
+    assert!(remove_session_results(&sessions, ID).unwrap());
+    assert!(!path.exists());
+    assert!(subagents.join("notes.jsonl").exists());
+    assert!(!subagents.join(AGENT_FILE).exists());
+}
+
+/// `subagents` 是符號連結：不進入，也不刪除。
+#[test]
+fn removal_skips_subagents_symlink() {
+    let (tmp, results) = setup();
+    let sessions = tmp.path().join("sessions");
+    let id_dir = sessions.join(ID);
+    let path = save(&results).unwrap();
+    let target = tmp.path().join("target");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join(AGENT_FILE), "x").unwrap();
+    symlink(&target, id_dir.join(SUBAGENTS_DIR_NAME)).unwrap();
+    assert!(remove_session_results(&sessions, ID).unwrap());
+    assert!(!path.exists());
+    assert_eq!(fs::read(target.join(AGENT_FILE)).unwrap(), b"x");
+    assert!(fs::symlink_metadata(id_dir.join(SUBAGENTS_DIR_NAME)).unwrap().is_symlink());
 }

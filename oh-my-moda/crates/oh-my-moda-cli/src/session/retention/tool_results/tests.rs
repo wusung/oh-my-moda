@@ -1,6 +1,6 @@
 //! AC-294-12 與 K6。
 use crate::session::retention::{sweep, SweepStats};
-use oh_my_moda_agent::tool::output_limit::store::ToolResults;
+use oh_my_moda_agent::tool::output_limit::store::{SUBAGENTS_DIR_NAME, ToolResults};
 use serde_json::json;
 use std::fs;
 use std::io::Write;
@@ -9,9 +9,18 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const DAY: Duration = Duration::from_secs(86_400);
+const AGENT_FILE: &str = "agent-00000000-0000-4000-8000-000000000000.jsonl";
 
 fn save(sessions: &Path, id: &str) -> PathBuf {
     ToolResults::for_session(sessions, id).save("bash", |f| f.write_all(b"x")).unwrap()
+}
+
+fn save_subagent(sessions: &Path, id: &str) -> PathBuf {
+    let dir = sessions.join(id).join(SUBAGENTS_DIR_NAME);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(AGENT_FILE);
+    fs::write(&path, "x").unwrap();
+    path
 }
 
 fn record(sessions: &Path, id: &str, days_ago: u32) {
@@ -87,4 +96,49 @@ fn unknown_files_are_kept() {
     run(tmp.path(), SystemTime::now());
     assert!(!path.exists());
     assert!(unknown.iter().all(|f| f.exists()));
+}
+
+/// 過期會話的 `tool-results` 與 `subagents` 一起刪除。
+#[test]
+fn expired_session_removes_tool_results_and_subagents() {
+    let tmp = tempfile::tempdir().unwrap();
+    let old_path = save(tmp.path(), "old");
+    let old_sub = save_subagent(tmp.path(), "old");
+    record(tmp.path(), "old", 40);
+    let stats = run(tmp.path(), SystemTime::now());
+    assert!(!old_path.exists());
+    assert!(!old_sub.exists());
+    assert!(!tmp.path().join("old").exists());
+    assert_eq!(stats.deleted, 2);
+}
+
+/// 未過期的會話：`tool-results` 與 `subagents` 都保留。
+#[test]
+fn unexpired_session_keeps_tool_results_and_subagents() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fresh_path = save(tmp.path(), "fresh");
+    let fresh_sub = save_subagent(tmp.path(), "fresh");
+    record(tmp.path(), "fresh", 10);
+    let stats = run(tmp.path(), SystemTime::now());
+    assert!(fresh_path.exists());
+    assert!(fresh_sub.exists());
+    assert_eq!(stats.deleted, 0);
+}
+
+/// 只有 `subagents` 有資料，過期時也刪除；未過期時保留。
+#[test]
+fn subagents_only_follows_expiry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sub = save_subagent(tmp.path(), "orphan");
+    record(tmp.path(), "orphan", 40);
+    run(tmp.path(), SystemTime::now());
+    assert!(!sub.exists());
+    assert!(!tmp.path().join("orphan").exists());
+
+    let tmp2 = tempfile::tempdir().unwrap();
+    let sub2 = save_subagent(tmp2.path(), "kept");
+    record(tmp2.path(), "kept", 10);
+    run(tmp2.path(), SystemTime::now());
+    assert!(sub2.exists());
+    assert!(tmp2.path().join("kept").exists());
 }
