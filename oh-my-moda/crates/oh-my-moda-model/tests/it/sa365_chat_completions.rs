@@ -89,6 +89,7 @@ fn config(base_url: &str) -> ChatConfig {
         effort_levels: Vec::new(),
         key_source: Some("env".into()),
         protocol: Protocol::default(),
+        reasoning_summary: false,
     }
 }
 

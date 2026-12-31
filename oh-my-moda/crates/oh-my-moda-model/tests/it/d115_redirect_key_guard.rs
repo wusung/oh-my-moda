@@ -202,6 +202,7 @@ fn chat(base: &str) -> ChatCompletionsModel {
         effort_levels: Vec::new(),
         key_source: None,
         protocol: Protocol::default(),
+        reasoning_summary: false,
     };
     ChatCompletionsModel::new(config, Some(resolver))
 }

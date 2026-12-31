@@ -388,7 +388,7 @@ fn build_usage(u: &Value) -> Value {
 }
 
 /// 依 code / type 分類錯誤類型。code 可能是數字或字串。
-fn classify_error(code: &Value, etype: &str) -> String {
+pub(crate) fn classify_error(code: &Value, etype: &str) -> String {
     let code_num: Option<u16> = code
         .as_str()
         .and_then(|s| s.parse().ok())

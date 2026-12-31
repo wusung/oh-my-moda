@@ -18,6 +18,7 @@ fn base_config() -> ChatConfig {
         effort_levels: Vec::new(),
         key_source: None,
         protocol: Protocol::default(),
+        reasoning_summary: false,
     }
 }
 

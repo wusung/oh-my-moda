@@ -10,6 +10,7 @@ pub mod headers;
 pub mod models;
 pub mod protocol;
 pub mod request;
+pub mod responses;
 
 pub use client::ChatCompletionsModel;
 pub use config::ChatConfig;

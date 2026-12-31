@@ -12,6 +12,7 @@ use crate::chat_completions::protocol::Decoder;
 use crate::client_timeouts::ClientTimeouts;
 use crate::error::{endpoint_host, provider_http_error};
 use crate::retry::{Attempt, AttemptError, Output, Retrier};
+use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, Model};
 use async_trait::async_trait;
 use anyhow::Context as _;
@@ -185,7 +186,12 @@ impl<'a, 's> Attempt for ChatAttempt<'a, 's> {
             .request(self.api_key, self.prompt, self.tools)
             .await
             .map_err(|e| self.model.with_provider(e))?;
-        let mut chat: Box<dyn Decoder> = self.model.config.protocol.decoder();
+        let origin = format!(
+            "{}/{}",
+            &self.model.config.provider_id,
+            &self.model.config.model
+        );
+        let mut chat: Box<dyn Decoder> = self.model.config.protocol.decoder(&origin);
         let mut acc = SseAccumulator::default();
         let read = if is_json_response(&response) {
             self.model
@@ -205,7 +211,7 @@ impl<'a, 's> Attempt for ChatAttempt<'a, 's> {
         let output = acc.output();
         self.last_output = output;
         let partial = (output == Output::Started).then(|| acc.partial());
-        read.and_then(|()| self.model.finish(acc, &*chat, max_tokens))
+        read.and_then(|()| self.model.finish(acc, &mut *chat, max_tokens))
             .map_err(|error| {
                 let preserved = partial.filter(|_| is_interruption(&error));
                 AttemptError {
@@ -351,10 +357,13 @@ impl ChatCompletionsModel {
 
     /// 規則 13：請求有帶上限 → `acc.finish(上限)`；沒帶上限而停止原因是
     /// `length` → 回「供應商輸出上限」錯誤，不可重試。
+    ///
+    /// Responses 協定：`finish` 成功後，把 `chat.items()` 非空的供應商輸出項目
+    /// 掛到 `generation.thinking` 最後；中斷時不加。
     fn finish(
         &self,
         acc: SseAccumulator,
-        chat: &dyn Decoder,
+        chat: &mut dyn Decoder,
         max_tokens: u64,
     ) -> Result<Generation, anyhow::Error> {
         if max_tokens == 0 && chat.hit_length_limit() {
@@ -362,7 +371,13 @@ impl ChatCompletionsModel {
                 "the response stopped at the provider's output token limit (finish_reason=length); set OMMD_MAX_TOKENS or the model's limit.output"
             ));
         }
-        acc.finish(max_tokens)
+        let mut generation = acc.finish(max_tokens)?;
+        for value in chat.items() {
+            if let Ok(block) = serde_json::from_value::<ThinkingBlock>(value) {
+                generation.thinking.push(block);
+            }
+        }
+        Ok(generation)
     }
 
     /// 用 `error.context(…)` 加上供應商 id；HTTP 錯誤只附本文摘要（避免

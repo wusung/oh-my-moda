@@ -52,6 +52,8 @@ pub struct ChatConfig {
     pub key_source: Option<String>,
     /// 供應商使用的協定，決定請求路徑、本體與串流解碼。
     pub protocol: Protocol,
+    /// 是否請求供應商回傳推理摘要（Responses `reasoning.summary: "auto"`）。
+    pub reasoning_summary: bool,
 }
 
 impl std::fmt::Debug for ChatConfig {
@@ -69,6 +71,7 @@ impl std::fmt::Debug for ChatConfig {
             .field("effort_levels", &self.effort_levels)
             .field("key_source", &self.key_source)
             .field("protocol", &self.protocol)
+            .field("reasoning_summary", &self.reasoning_summary)
             .finish()
     }
 }
