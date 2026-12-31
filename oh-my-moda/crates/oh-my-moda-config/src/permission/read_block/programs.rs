@@ -17,7 +17,7 @@ pub(super) fn check(name: &str, args: &[ShellWord]) -> Program {
     let spec = if sed {
         Spec { short: "efl", attached: "i", long: &["expression", "file", "line-length"] }
     } else {
-        Spec { short: "Fefilv", attached: "", long: &["assign", "field-separator", "file", "include", "source"] }
+        awk_spec()
     };
     let p = parse(args, &spec, false);
     // 腳本檔由標準輸入讀入
@@ -25,7 +25,7 @@ pub(super) fn check(name: &str, args: &[ShellWord]) -> Program {
         return Program::Risky;
     }
     let mut programs: Vec<_> = p.values_of(&["e", "expression", "source"]).collect();
-    if programs.is_empty() && p.value(&["f", "file"]).is_none() {
+    if programs.is_empty() && p.value(&["f", "file", "E", "exec"]).is_none() {
         programs.extend(p.operands.first());
     }
     if programs.iter().any(|w| w.is_unknown()) {
@@ -33,6 +33,11 @@ pub(super) fn check(name: &str, args: &[ShellWord]) -> Program {
     }
     let safe = |w: &&ShellWord| if sed { sed_is_safe(&w.text()) } else { awk_is_safe(&w.text()) };
     if programs.iter().all(safe) { Program::Safe } else { Program::Risky }
+}
+
+/// 含 `gawk` 的 `-E`、`--exec`。
+pub(super) fn awk_spec() -> Spec {
+    Spec { short: "EFefilv", attached: "", long: &["assign", "exec", "field-separator", "file", "include", "source"] }
 }
 
 /// `@` 涵蓋 `@include`、`@load` 與間接呼叫；改寫 `ARGV` 可讀任意檔案。

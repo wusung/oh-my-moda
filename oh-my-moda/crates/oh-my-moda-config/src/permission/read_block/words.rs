@@ -102,17 +102,43 @@ impl<'a> Judge<'a> {
                 None => self.stop(Construct::UnknownDirectory),
             }
         }
+        self.behind(args);
         for arg in args {
             for arg in self.expand(arg, at.state) {
                 let text = arg.text();
-                let Some(value) = extra::path_argument(&text) else { continue };
-                let word = arg.from(text.chars().count() - value.chars().count());
-                let written = value.starts_with(['/', '~']) || value.contains('/') || value == "..";
-                for path in self.paths(&word, at) {
-                    self.name(program, path, written);
+                for value in extra::path_arguments(&text) {
+                    // 路徑一定是引數的結尾
+                    let word = arg.from(text.chars().count() - value.chars().count());
+                    let written = value.starts_with(['/', '~']) || value.contains('/') || value == "..";
+                    for path in self.paths(&word, at) {
+                        self.name(program, path, written);
+                    }
                 }
             }
         }
+    }
+
+    /// `strace sh -c …`、`uv run python3 -c …`：引數中的直譯器照直接執行時判斷。
+    fn behind(&mut self, args: &[ShellWord]) {
+        let texts: Vec<_> = args.iter().map(ShellWord::text).collect();
+        for (at, text) in texts.iter().enumerate() {
+            let (name, rest) = (base_name(text), &texts[at + 1..]);
+            // 後面沒有引數時可能只是名稱（`git log -- python3`）
+            if !rest.is_empty() && extra::runs_inline_code(&name, rest.iter().map(String::as_str)) {
+                self.stop(Construct::Inline(name));
+            }
+        }
+    }
+
+    /// `awk -E 檔案`：之後的引數都是資料檔。
+    fn awk_exec(&mut self, args: &[ShellWord], at: Place) -> bool {
+        let p = parse(args, &programs::awk_spec(), false);
+        if p.value(&["E", "exec"]).is_none() {
+            return false;
+        }
+        self.values(&p, &["E", "exec", "f", "file"], at);
+        p.operands.iter().for_each(|w| self.read(w, at));
+        true
     }
 
     /// 單一名稱只有實際存在（例如指向外面的連結）才算路徑。
@@ -226,6 +252,9 @@ impl Visitor for Judge<'_> {
                 Program::Safe => {}
                 Program::Risky => return self.stop(Construct::Inline(name.to_string())),
                 Program::Unknown => return self.stop(Construct::Variable),
+            }
+            if name != "sed" && self.awk_exec(args, at) {
+                return;
             }
         }
         if texts().any(|t| t.starts_with("--files0-from")) {
