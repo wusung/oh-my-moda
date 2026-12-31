@@ -27,3 +27,30 @@ ACCEPTANCE FAIL
 - 請 qa 在 SA-017 合入後依新條文改寫腳本，並補 #5、#6 的實測。
 
 ACCEPTANCE FAIL
+
+## 重驗（部署 ommd @ 1ff1828ae，版本 0.0.0-main.g1ff1828ae；qa 實測 2027-01-01）
+
+- 命令：`bash /home/ubuntu/Workspace/ommd-sandbox/qa-run.sh CC-ALLTOOLS /home/ubuntu/.cargo/bin/ommd ""`（清空環境、假 HOME、127.0.0.1 stub；`-p` stream-json 與 tmux 互動）。
+- log：`/home/ubuntu/Workspace/ommd-sandbox/q/TgQi/log`。結果 **PASS 13、FAIL 0、SKIP 3**（rc=0）。
+- 合入核對：SA-017 PR #797（624e422bc）在 1ff1828ae 內。
+- 腳本改寫（tests/acceptance/CC-ALLTOOLS.sh）：新增 AC-250-R03（2026-12-31 修訂）與 AC-250-R05 的實跑；工具名比對不分大小寫（usage.md `--tools`）；`-p` 與互動的預設清單只容許 `EnterPlanMode`、`ExitPlanMode` 的差異（usage.md「`-p` 不提供」，D-065）。
+
+| # | 驗收條件 | 情境 | 真實輸出摘要 | 實測結果 |
+|---|---|---|---|---|
+| 1、2 | AC-250-R04 | `--tools ""`、`"Bogus"`、`"Read,Bogus"` | 結束碼皆 0；init 與送模型的工具依序為 `[]`、`[]`、`['read']`；無錯誤輸出 | ✅ |
+| 5 | AC-250-R03 預設含 Read、Write、Edit、Glob、Grep、Bash、WebFetch | 不給 `--tools` | init 18 個工具，七項皆在（實際字串為小寫） | ✅ |
+| 5 | AC-250-R03 `--tools default` 與不給相同 | 兩次 `-p` | init 清單逐項相同、送模型清單相同 | ✅ |
+| 5 | AC-250-R03 對照 | `--tools "Bash"` | init 與送模型皆為 `['bash']` | ✅ |
+| 6 | AC-250-R05 互動與 `-p` 一致 | 不給／`Read`／`Bash` | 不給時互動 20 個、`-p` 18 個，差異只有 `EnterPlanMode`、`ExitPlanMode`；`Read`、`Bash` 兩邊相同 | ✅ |
+| 6 | AC-250-R05 停用工具回明確錯誤、迴圈繼續、不 panic | `--tools Read`，stub 呼叫 `bash`（`-p` 與互動） | 未執行、is_error=True、「No such tool available: bash. bash is disabled for this session, in subagents as well as here.」、之後到達 STUB-DONE、無 panic | ✅ |
+| 6 | 對照 | 同一呼叫改 `--tools Bash`（`-p` 與互動） | 實際執行、is_error=False | ✅ |
+| 3、4 | AC-250-R01、R02（文件條件） | - | 本輪未驗 | ⏭ |
+| 7 | AC-250-R06 六件套行為對齊 | - | 本輪未驗 | ⏭ |
+
+### 疑點（不計入上表結果，請 PM 認定）
+
+1. 工具名對外為小寫（init、送模型皆為 `bash`、`read` 等）。REQ-250、REQ-016 FR-016-09 寫的是 CC 寫法。此項屬 D-069（backlog Pending）。
+2. `--tools Bash` 啟用時，模型以 `Bash`（CC 寫法）呼叫會被拒絕，訊息卻是「Bash is disabled for this session」，與實際啟用狀態不符。同屬 D-069 後果 (3) 的範圍（該列記載的舊訊息為 `Tool <名稱> not found`）。
+3. 互動模式的預設清單比 `-p` 多兩個 plan mode 工具；本次依 D-065 與 usage.md 視為刻意差異。
+
+QA 實測：PASS（待 PM 判定）
