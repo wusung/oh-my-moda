@@ -120,6 +120,10 @@ impl StdioConnection {
     }
 
     /// Redact every string in `value`.
+    pub(crate) fn redact_text(&self, text: &str) -> String {
+        self.redactor.redact(text)
+    }
+
     pub(crate) fn redact_value(&self, value: &mut Value) {
         match value {
             Value::String(s) => *s = self.redactor.redact(s),
@@ -168,7 +172,7 @@ impl StdioConnection {
             Ok(result) => {
                 // 新版連線：結果若要求額外輸入（input_required）→ 回 AC-8 錯誤，不當成成功（AC-8）。
                 if self.modern {
-                    check_result_type(&self.server, method, &result)?;
+                    check_result_type(&self.server, method, &result, |t| self.redactor.redact(t))?;
                 }
                 Ok(result)
             }

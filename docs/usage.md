@@ -1386,6 +1386,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 - 新版伺服器宣告會通知工具清單變動時，ommd 會自動訂閱，變動後模型就能使用新的清單。
 - 伺服器只支援 ommd 不支援的版本時，連線失敗，錯誤訊息列出雙方支援的版本。
 - 新版伺服器要求補充輸入時，該次呼叫失敗，訊息為 `MCP server '<名稱>' requires additional input to complete '<方法>', which ommd does not support yet`。
+- v0.12.0 起（尚未出版；SA-139）：ommd 不支援 MCP tasks。伺服器回 `resultType` 為 `task` 或其他不認得的值時，該次呼叫失敗，訊息為 `Unsupported result type '<值>' for <方法>`；先前版本把它當成功結果交給模型。
 - 尚未支援：新版伺服器的資源變動通知。
 
 使用新版協定的 HTTP 伺服器另有以下行為：
