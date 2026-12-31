@@ -44,3 +44,14 @@
 - 2027-01-01 qa：SA-053 重驗實測 PASS（部署 fe8bb5a39），commit c23ee910a，已通知 pm。
 - 2027-01-01 qa：SA-187（第 1 段）實測 PASS（部署 fe8bb5a39），commit 3c35eabaf，已通知 pm。
 - 2027-01-01 qa：SA-178（第 1 段）實測 PASS（部署 fe8bb5a39），commit e8d3c4481，已通知 pm。
+
+### Lead 追加（2027-01-01）：部署版 `fe8bb5a39` 新增兩項
+
+在 D-155、D-156 補測之後做。詳細說明與腳本要改的地方在 `/home/ubuntu/Workspace/oh-my-moda/handoff/ACC-IMPACT-20270101-rel-triage.md` 最後兩節。
+
+| 順序 | Task ID | 重點 |
+|---|---|---|
+| 11 | D-201 | 安全，重驗；腳本先照清單修改 |
+| 12 | SA-346 批次 4b | 需新寫腳本，只驗 PR #1122 的範圍 |
+
+清單中列為「本次不需 qa 處理」的腳本不要改，對應的 PR 還沒部署。

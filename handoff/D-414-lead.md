@@ -108,3 +108,13 @@ architect 的 D-415 設計把「預設模型」限定為 managed 設定的 `env.
 ### Lead 審查 `20f7c987f`（2027-01-01）：通過
 
 直接讀取端的清單已核對，`sandbox/bwrap.rs` 與 `safe_mode_notice.rs` 只取路徑，無誤。PR 可含這個 commit。
+
+### Lead 補充（2027-01-01）：兩項既有測試也會受影響，放行前要改
+
+architect 讀碼發現，損毀的 managed 檔改為中止啟動後：
+
+1. `d174_safe_mode_policy.rs` 的 `broken_settings_file_fails_closed`：managed 那一段改為斷言結束碼 1、錯誤含 `managed.json`、工具沒有執行。使用者層與專案層的斷言不改。
+2. `sa359_mcp_http.rs` 的 `ac08_refused_servers_are_never_connected`：損毀那一段現在通過的原因是「沒有啟動」。保留零連線的斷言，再加結束碼 1 的斷言。「有啟動但被禁止」已由同一測試的 `deniedMcpServers` 段涵蓋，不必另加。
+3. `d174_` 的 `model_from_settings_file_is_used` 用 `{"model": "from-settings"}` 的 managed 檔，請確認仍通過。
+
+放行腳本已加跑 `d174_`、`sa359_`。改完 commit 後以 Bash 背景重跑 `bash /tmp/lead-pr3/restart.sh d414`，不必再等審查；斷言若需要改得比上面更多，停下回報。

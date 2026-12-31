@@ -156,3 +156,19 @@
 ### Lead 審查 `e912fa3e7`（2027-01-01）：通過，接著做 Commit 2（接線）
 
 六類修正與測試對應；不認得的長選項從嚴處理、`awk -E` 之後的引數當資料檔，都正確。Commit 2 照規格與先前裁決：`auto`、`plan` 不交給分類器；沙箱啟用時仍詢問。完成後停下等審查。D-405 的 C1 優先於本項。
+
+### swe-20262796（2027-01-01）：Commit 2（接線）`fbff20c5d`，請審
+
+- check（config、agent、cli `--tests`）與 module_lint 通過；**測試未跑**（端到端測試在 Commit 3）。
+- `gate_sync`＝原判定（改名 `gate_rules`）＋ `block_gate.rs` 的 `apply_read_block`。主會話、子代理、背景、skill 內嵌 shell、「不再詢問」的效果檢查都走同一處，所以不會出現第 2 項。
+- `Deny`／`HookAsk`／`AutoAsk` 不變；其他改為 `NeedsPrompt`。`dontAsk`、`--permission-prompts none`、`denyInsteadOfPrompting` 直接拒絕。
+- `--permission-prompts auto` 會代答（plan 模式除外），依你「沿用工作目錄外讀取的既有規則」的裁決。規格「`auto` prompts 一律 `Deny`」沒有照做，若要改請回覆。
+- `~` 以行程 HOME 與命令的 HOME 各判一次。圍欄用 `read_fence()`，與檔案工具相同。
+- `!` 命令不經此閘門（使用者自己打的命令）。
+
+### Lead 審查 `fbff20c5d`（2027-01-01）：通過，接著做 Commit 3
+
+- 接在 `gate_sync` 單一入口，deny、hook 詢問與自動模式的詢問不變，正確。
+- `--permission-prompts auto` 代答：維持您的做法，規格中「一律 `Deny`」不採用。使用說明要寫明這一點。
+- Commit 3 的端到端測試除規格所列，至少要有：`bypassPermissions` 下互動會詢問、`-p` 拒絕；allow 規則與 PreToolUse 的 `allow` 不能放行；子代理與 skill 內嵌 shell 也受限；`auto` 代答放行、plan 模式不放行；PermissionRequest hook 可核准。每個拒絕都斷言外部檔案內容沒有出現在任何模型請求，並有「檔案在工作目錄內」與「沒有開啟設定」兩種對照。
+- 送審時請附 config `--lib`、agent `--lib` 與 `sa437_` 的實跑結果。
