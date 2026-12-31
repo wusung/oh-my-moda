@@ -33,3 +33,5 @@ D-047 補 session／task 對應失敗閉鎖（fail-closed）的自動化測試�
 - `docs/notes/swe/D-047.md`（新）
 
 最後一行：TASKPR OPEN
+
+**已合入：** PR #1062 ab57a9f78a80a8743891b49da3491b75b5ee459b（pr_merge.py）
