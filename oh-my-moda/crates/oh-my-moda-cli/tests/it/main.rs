@@ -343,6 +343,7 @@ mod sa134_plugin_install_git;
 mod sa142_plugin_validate_bin;
 mod sa148_plugin_manifest_notes;
 mod sa154_interactive_rendering;
+mod sa170_resume_hint;
 mod sa171_permission_denials;
 mod sa172_outside_block;
 mod sa173_gate_warning;
