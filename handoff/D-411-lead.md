@@ -23,6 +23,16 @@
 
 規格表中每個入口各一例：封鎖 `m1` 時 stub 收到 0 個 `m1` 請求；對照只改為封鎖 `m2`，有收到請求。另加：分類器模型被封鎖時工具沒有執行；`with_model` 之後仍有效。
 
+### 驗收追加（triage 2027-01-01 實測，README 同上）
+
+以下三條也會送出被封鎖的模型，各加一例測試（封鎖 `m1` 時 0 個 `m1` 請求；對照封鎖 `m2`）：
+
+1. safeguard 替代模型。
+2. 代理取模型清單失敗時。
+3. `--continue` 時原本的代理定義已刪除。
+
+goal 評估與沙箱判定未重現，遠端控制未測；這三項在 Reply 寫明是否經過同一個把關。
+
 ## 步驟與限制
 
 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-409-lead.md` 相同；check 另加 `-p oh-my-moda-model`。worktree 由 lead 建立並通知。D-409 只改 `resolve_default` 與 `first_available`，不要把本單的內容併進去。

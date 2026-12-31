@@ -37,3 +37,7 @@ REQ-129 末節是正本，與規格不同處以它為準：
 - `UserPromptSubmit` 的進度訊息可以早於 `system/init`；不需要 `--include-hook-events`。
 - 欄位形狀照該節。沒有測過的事件（例如 `PreCompact`）不送。
 - PR #1122 已合入，第 2 個 commit 的前置已滿足。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788`（單內的 `<wt>`）。兩個 commit 都可以做，條文以 REQ-129 的實測為準。
