@@ -1,34 +1,30 @@
-//! D-331：子代理在父代理的堆疊上執行，必要時擴充執行緒堆疊，避免深層巢狀溢位。
+//! D-331：子代理在父代理的堆疊上執行，堆疊不足時先擴充，避免深層巢狀溢位。
 //!
-//! 包住 `Pin<Box<F>>` 的 Future，`poll` 內以 `stacker::maybe_grow(1024 * 1024,
-//! 4 * 1024 * 1024, ...)` 執行，讓巢狀子代理可在父代理的執行緒上遞迴而不耗盡
-//! 預設 2 MB 堆疊。不可改用 `tokio::spawn`：task-local（深度、worktree 狀態、重試標記）會遺失。
+//! 不可改用 `tokio::spawn`：task-local（深度、worktree 狀態、重試標記）會遺失。
+//! 內層以 `BoxFuture` 抹去型別，外層的 `invoke` 才不必展開整個子代理流程來判斷 `Send`。
 
+use futures::future::BoxFuture;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-/// 包住 `Pin<Box<F>>` 的 Future，`poll` 內以 `stacker::maybe_grow` 執行（D-331）。
-pub struct DeepStack<F: Future> {
-    inner: Pin<Box<F>>,
+/// 剩餘堆疊低於這個大小時擴充。
+const RED_ZONE: usize = 1024 * 1024;
+/// 每次擴充的大小。
+const GROWTH: usize = 4 * 1024 * 1024;
+
+/// 每次 `poll` 前確認堆疊足夠的 Future。
+pub(super) struct DeepStack<'a, T>(BoxFuture<'a, T>);
+
+/// 包住子代理的執行單元。
+pub(super) fn deep_stack<'a, T>(inner: impl Future<Output = T> + Send + 'a) -> DeepStack<'a, T> {
+    DeepStack(Box::pin(inner))
 }
 
-impl<F: Future> DeepStack<F> {
-    pub fn new(inner: F) -> Self {
-        Self { inner: Box::pin(inner) }
-    }
-}
+impl<T> Future for DeepStack<'_, T> {
+    type Output = T;
 
-impl<F: Future> Future for DeepStack<F> {
-    type Output = F::Output;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        stacker::maybe_grow(1024 * 1024, 4 * 1024 * 1024, || {
-            // `inner` 是 `Pin<Box<F>>`，穩定不會 move；取 `Pin<&mut F>` 後 poll。
-            unsafe {
-                let p: &mut Pin<Box<F>> = &mut self.get_unchecked_mut().inner;
-                Pin::new_unchecked(p).as_mut().poll(cx)
-            }
-        })
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
+        stacker::maybe_grow(RED_ZONE, GROWTH, || self.0.as_mut().poll(cx))
     }
 }

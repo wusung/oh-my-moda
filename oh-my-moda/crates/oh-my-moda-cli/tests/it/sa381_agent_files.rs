@@ -109,7 +109,7 @@ pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, scr
     run_env(args, home, work, settings, script, &[])
 }
 
-/// 同上，額外只在子行程設定環境變數（不影響父行程，供深度上限測試使用）。
+/// 同上，另在 `ommd` 行程設定環境變數。
 pub(crate) fn run_env(
     args: &[&str],
     home: &Path,
@@ -121,7 +121,7 @@ pub(crate) fn run_env(
     let settings_file = home.join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
     let (port, requests) = start_stub(script);
-    let mut cmd = Command::new(BIN)
+    let out = Command::new(BIN)
         .args(["-p", "go", "--output-format", "stream-json"])
         .args(args)
         .env("HOME", home)
@@ -131,11 +131,10 @@ pub(crate) fn run_env(
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env_remove("OMMD_API_KEY")
         .current_dir(work)
-        .stdin(Stdio::null());
-    for (k, v) in extra_env {
-        cmd = cmd.env(k, v);
-    }
-    let out = cmd.output().expect("spawn ommd -p");
+        .envs(extra_env.iter().copied())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
     Run {
         requests: requests.lock().unwrap().clone(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),

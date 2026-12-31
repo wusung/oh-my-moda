@@ -552,7 +552,8 @@ impl AgentTool {
         // 成功或失敗都由 finish() 關閉；取消時 `McpSession` 釋放，行程隨之結束。
         let parent = self.parent_mcp.lock().unwrap().clone();
         let inline_mcp = mcp_run::start(exec_agent, parent).await?;
-        let child = Box::pin(crate::subagent::preload::run_delegated(
+        // D-331：層數上限可由使用者調高，因此每層執行前確認堆疊足夠。
+        let child = deep_stack::deep_stack(crate::subagent::preload::run_delegated(
             exec_agent,
             queued_prompt.to_string(),
         ));
@@ -560,9 +561,6 @@ impl AgentTool {
             retry_ctx.clone(),
             child,
         )));
-        // D-331：以 DeepStack 包住子代理執行單元，在父代理的執行緒上擴充堆疊，
-        // 避免深層巢狀溢位（upper limit 現在可由使用者調高）。
-        let run = crate::tool::agent::deep_stack::DeepStack::new(run);
         let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
         inline_mcp.finish().await;
         let agent_output = ended?;

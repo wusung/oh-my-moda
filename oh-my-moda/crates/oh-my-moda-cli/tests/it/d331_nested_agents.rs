@@ -180,13 +180,10 @@ fn disallowed_tools_agent_removed_in_subagent() {
     );
 }
 
-/// 單一請求中 `Agent` 工具定義的描述文字（可見代理清單）。
-fn agent_desc_of_request(req: &Value) -> String {
-    req["tools"]
-        .as_array()
-        .and_then(|tools| tools.iter().find(|t| t["name"] == "Agent"))
-        .map(|t| t.to_string())
-        .unwrap_or_default()
+/// 系統提示含 `sentinel` 的每個請求中有沒有 `Agent` 工具，依送出順序。
+fn agent_tool_in(run: &Run, sentinel: &str) -> Vec<bool> {
+    let sent = run.requests.iter().filter(|q| q.to_string().contains(sentinel));
+    sent.map(|q| tool_names(q).contains(&"Agent".to_string())).collect()
 }
 
 // ---------- 深度上限：到達上限後移除子代理的 `Agent` 工具 ----------
@@ -210,25 +207,10 @@ fn default_limit_keeps_agent_in_first_two_layers_only() {
             text("end"),
         ],
     );
-    assert_eq!(sub_count(&r), 3, "預設上限 3：應建立 3 層子代理；stderr={}", r.stderr);
-    let others: Vec<&Value> = r
-        .requests
-        .iter()
-        .filter(|q| q.to_string().contains(SENTINEL_OTHER))
-        .collect();
-    assert_eq!(others.len(), 2, "other 應有第 2、3 層兩個請求；stderr={}", r.stderr);
-    // 第 2 層：Agent 工具存在，列出 other
-    let desc2 = agent_desc_of_request(others[0]);
-    assert!(
-        desc2.contains("- other:"),
-        "第 2 層 other 應有 Agent 工具；desc={desc2}"
-    );
-    // 第 3 層：Agent 工具被移除
-    let desc3 = agent_desc_of_request(others[1]);
-    assert!(
-        !desc3.contains("- other:") && !desc3.contains("\"name\": \"Agent\""),
-        "第 3 層 other Agent 工具應被移除；desc={desc3}"
-    );
+    // zt（第 1 層）：委派、收到結果各一次。
+    assert_eq!(agent_tool_in(&r, SENTINEL), [true, true], "stderr={}", r.stderr);
+    // other：第 2 層委派、第 3 層回答、第 2 層收到結果。
+    assert_eq!(agent_tool_in(&r, SENTINEL_OTHER), [true, false, true], "stderr={}", r.stderr);
 }
 
 /// 上限 1：第 1 層就沒有 `Agent`。
@@ -244,12 +226,7 @@ fn limit_one_removes_agent_in_first_layer() {
         vec![agent_call("zt"), text("ZT-DONE"), text("end")],
         &[("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "1")],
     );
-    let sub = sub_by_sentinel(&r, SENTINEL).expect("zt 應有子代理請求");
-    let names = tool_names(sub);
-    assert!(
-        !names.contains(&"Agent".to_string()),
-        "上限 1 時第 1 層不應有 Agent；names={names:?}"
-    );
+    assert_eq!(agent_tool_in(&r, SENTINEL), [false], "stderr={}", r.stderr);
 }
 
 /// 上限 2：第 1 層有 `Agent`、第 2 層沒有。
@@ -271,17 +248,6 @@ fn limit_two_keeps_agent_in_first_layer_only() {
         ],
         &[("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "2")],
     );
-    assert_eq!(sub_count(&r), 2, "上限 2：應建立 2 層子代理；stderr={}", r.stderr);
-    let zt = sub_by_sentinel(&r, SENTINEL).expect("zt");
-    let zt_names = tool_names(zt);
-    assert!(
-        zt_names.contains(&"Agent".to_string()),
-        "上限 2 時第 1 層應有 Agent；names={zt_names:?}"
-    );
-    let other = sub_by_sentinel(&r, SENTINEL_OTHER).expect("other");
-    let other_names = tool_names(other);
-    assert!(
-        !other_names.contains(&"Agent".to_string()),
-        "上限 2 時第 2 層不應有 Agent；names={other_names:?}"
-    );
+    assert_eq!(agent_tool_in(&r, SENTINEL), [true, true], "stderr={}", r.stderr);
+    assert_eq!(agent_tool_in(&r, SENTINEL_OTHER), [false], "stderr={}", r.stderr);
 }

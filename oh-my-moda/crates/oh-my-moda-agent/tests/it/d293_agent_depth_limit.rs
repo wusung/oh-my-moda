@@ -25,7 +25,6 @@ const CALL_CAP: usize = 50;
 struct RecurseModel {
     calls: AtomicUsize,
     main_calls: Mutex<usize>,
-    saw_depth_error: Mutex<bool>,
 }
 
 /// 從 prompt 取第一個 `level=N`；主 agent（無標記）為 0。
@@ -68,9 +67,8 @@ impl Model for RecurseModel {
             *n += 1;
             return Ok(if *n == 1 { agent_call("toolu_main", 0) } else { text("MAIN_DONE") });
         }
-        // 子代理收到深度錯誤後停止遞迴（模型的正常收尾）。
-        if prompt.contains("巢狀深度") {
-            *self.saw_depth_error.lock().unwrap() = true;
+        // 子代理收到工具結果（下一層的回答或未知工具錯誤）後結束，因此 `calls` 等於啟動的層數。
+        if prompt.contains(r#""role":"tool""#) {
             return Ok(text("STOP"));
         }
         let n = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
@@ -118,7 +116,6 @@ async fn recursive_agent_calls_stop_at_depth_limit() {
     let model = Arc::new(RecurseModel {
         calls: AtomicUsize::new(0),
         main_calls: Mutex::new(0),
-        saw_depth_error: Mutex::new(false),
     });
     let agent = Agent::new(model.clone(), Arc::new(settings));
     let out = agent
@@ -128,7 +125,7 @@ async fn recursive_agent_calls_stop_at_depth_limit() {
 
     // D-331：到達上限後子代理的 `Agent` 工具被移除，模型硬呼叫 `Agent` 回
     // 未知工具錯誤；實際執行的子代理層數等於上限（預設 3），主回合正常結束。
-    assert_eq!(model.calls.load(Ordering::SeqCst), 3, "應執行 3 層子代理；stderr={}", out);
+    assert_eq!(model.calls.load(Ordering::SeqCst), 3, "應執行 3 層子代理；out={}", out);
     assert!(!out.is_empty(), "主回合應有輸出");
 }
 
@@ -137,14 +134,14 @@ async fn twelve_layers_complete_when_limit_is_twelve() {
     crate::isolated::isolated!();
     let (_dir, lock) = sandbox();
     let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
-    std::env::set_var("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "12");
+    // SAFETY: isolated! 讓這個測試獨占一個行程。
+    unsafe { std::env::set_var("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "12") };
     let mut settings = Settings::default();
     settings.permissions.prompts = PermissionPrompts::Auto;
 
     let model = Arc::new(RecurseModel {
         calls: AtomicUsize::new(0),
         main_calls: Mutex::new(0),
-        saw_depth_error: Mutex::new(false),
     });
     let agent = Agent::new(model.clone(), Arc::new(settings));
     let out = agent
