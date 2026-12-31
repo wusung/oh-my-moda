@@ -30,3 +30,7 @@
 5. hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-407-swe-20262792`（分支 `D-407-swe-20262792`，從 main 分出）。

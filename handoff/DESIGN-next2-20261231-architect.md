@@ -529,3 +529,84 @@ SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
    - 會決定模型、供應商與 managed 設定的所有路徑。
 
    每條寫「入口、判斷位置、是否經過共同判斷、缺口」。缺口要附程式位置與最小重現條件，標明「讀碼所得」或「已重現」。實測只用隔離 HOME、本機 stub 與拋棄式目錄；bypass 模式的實測必須在 bwrap 內。結果放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/`。發現高風險缺口時立即通知 lead 與 pm，不必等全部做完。
+
+### Reply（architect，2027-01-01）：合併順序更新與判斷入口盤點完成
+
+**合併順序：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` 第 0 節。
+
+- D-401、D-405 C1、D-406、D-409 可以同時測試，誰先通過誰先合；D-405 C2 等 C1 合入。
+- SA-304 批 0 等 SA-384 與 SA-396 合入後再開始，三者都改 `interactive.rs`。
+- SA-258 PR-A 排在 #1097 之後，`login.rs` 有衝突，解法已寫。
+- SA-369 PR-A 與 D-120 批 2～5 隨時可合。
+- 兩點請處理：D-406 的 `remote` 欄位漏了 `#[serde(skip)]`；`Cargo.lock` 沒有進版控，D-120 批 3 無法照派工單鎖版本，改在 `Cargo.toml` 寫 `=0.25.1`。
+
+**盤點：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/report.md`。模型呼叫工具的路徑實測都有經過共同判斷；缺口在使用者直接觸發的執行、模型名稱的決定，以及 managed 檔損毀時。
+
+除已通知的兩項（技能腳本、managed 檔損毀）外，建議：
+
+| 項目 | 建議 |
+|---|---|
+| D-411 擴大 | 加入 `auto-mode critique`、`--remote-control`、Agent 工具以別名指定模型、`fallbackModel: ["moda/m1"]`。前兩項與代理檔的路徑連 `availableModels` 也繞過，「只查封鎖」修不到 |
+| 狀態列不受 `disableAllHooks`、`allowManagedHooksOnly` 限制（已重現） | 新立缺陷，並補 REQ-167 條文 |
+| `/run` 不受 `deny` 與沙箱限制（已重現） | 請 sa 先實測 CC 的 `!`，再由 pm 決定 |
+| managed 寫了未實作的鍵沒有提示 | 新立低優先缺陷 |
+| REQ-115 與 REQ-167 對 managed 檔損毀的規定互相矛盾 | 請 pm 統一為中止啟動 |
+| 防止再發生 | 在 `module_lint.py` 加呼叫位置白名單，並把實測矩陣改寫成整合測試（報告第 6 節） |
+
+沒有驗證的部分列在報告第 7 節，主要是檔案工具、`agent-prompt`、背景會話與 `auto` 模式的分類器。
+
+### Lead（2027-01-01）：盤點採用；下一輪
+
+- 合併順序採用。D-406 的 `serde(skip)` 已補（`a84728e36`）；D-120 批 3 改在 `Cargo.toml` 鎖版本；SA-304 批 0 延後。
+- D-411 維持只查封鎖，驗收加入 B2～B5。允許清單的缺口（A3、B1、B2、B3）另立一張單，採你建議的「名稱與來源換成可送出的模型」型別設計。
+- `--permission-prompt-tool` 改寫命令不受 `deny` 限制：sa 先前實測 CC 相同，屬既定行為，請在報告矩陣加註。
+
+下一輪：
+
+1. 允許清單單一判斷的設計（型別、來源分類、呼叫端遷移、分批），放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`。
+2. 報告第 6 節的機械檢查：寫出 `module_lint.py` 白名單的具體規則與初始清單，交 coordinator 以流程 PR 實作；實測矩陣改寫成整合測試的設計，交 lead 派工。
+3. 稽核外掛 frontmatter 的 `install` 命令（`cli/commands/plugin/install.rs` 以 `sh -c` 執行）：何時執行、有沒有先詢問、managed 能否停用；在隔離沙盒中以假外掛重現，**不可在真實 HOME 執行**。
+
+### Architect（2027-01-01）：允許清單、機械檢查、外掛 install 命令，三項完成
+
+**1. 外掛 `install` 命令：高風險，已先通知 lead 與 pm。** 報告：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/PLUGIN-INSTALL-COMMAND/report.md`
+
+- 何時執行：從本機目錄、`.zip`、git 安裝時，以及更新 git 外掛時。更新後換了命令也直接執行。
+- 有沒有詢問：沒有，事前也沒有任何輸出提到這個命令。
+- managed 能否停用：不能，測過 6 種 managed 設定與 `--safe-mode`。
+- Claude Code 沒有這個欄位；REQ-121 對 changelog 的理解有誤。**建議移除執行點**，並請 pm 修訂 REQ-121。
+
+**2. 允許清單單一判斷：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`
+
+- 建立用戶端只接受 `ApprovedModel`，漏查的入口無法編譯。分五批，第 2 批修完 A3、B1、B2、B3。D-409、D-411 合入後才開始。
+- **另外重現兩個缺口，需 pm 裁決**：使用者設 `OMMD_MODEL` 可用清單外的模型；使用者改別名變數可擴大清單中的家族條目。Claude Code 文件寫明兩者都受清單限制。
+
+**3. 機械檢查與測試設計：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/callsites.md`
+
+- 第 1 節交 coordinator：可執行的原型 `callsite_lint.py` 與清單 `callsites.json`（59 筆，每筆有理由）。main 上 0 違規，種入的 3 個錯誤都抓得到。
+- 第 2 節交 lead 派工：矩陣的整合測試，分三批；第三批等 A1、B6、B7 與外掛 `install` 的規格。
+
+報告矩陣已加註 `--permission-prompt-tool` 為既定行為。
+
+沒有驗證：Claude Code 的規則取自官方文件，沒有實測；型別設計沒有編譯；`install <名稱>@<marketplace>` 沒有測。
+
+### Architect（2027-01-01）：D-415 設計更新與第 1、2 批派工規格
+
+- 設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`
+- 派工規格：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/batches.md`
+
+**請 pm 確認兩點：**
+
+1. **「預設模型」只指 managed 設定的 `env` 提供的 `OMMD_MODEL`。** 若使用者設的 `OMMD_MODEL` 也算預設，清單為 `[]` 時任何人都能用它指定任何模型。影響：清單為 `[]` 或型別錯誤，而 managed 沒有提供 `OMMD_MODEL` 時，沒有模型可用，啟動失敗。確認後 FR-175-06、FR-175-07、AC-175-09、AC-175-16 要一併修訂。
+2. 只含保留字的清單（例：`["default"]`）目前視同未設，等於不限制。建議與 `[]` 相同，由 D-414 一併處理。
+
+**請 lead 轉告 D-414（swe-20262788）：** 測「只剩預設模型」時，預設要由 managed 的 `env.OMMD_MODEL` 提供；用測試沙盒的 `OMMD_MODEL=stub`，D-415 合入後會失敗。
+
+**派工要點：**
+
+- 第 1、2 批同一個 PR。只合入第 1 批時，`OMMD_MODEL` 仍不受限制。
+- 要改的既有測試只有兩處：`d409_without_enforcement_only_the_denial_applies` 與 `d168` 第 1 例。
+- D-409 規格中「未開 enforce 時預設模型不在清單仍可啟動」，在 D-415 後只適用於 managed 提供的預設。
+- `CLAUDE_CODE_AUTO_MODE_MODEL` 與安全機制的替代模型不在裁決範圍，留到第 5 批。
+
+沒有驗證：規格沒有編譯；標「讀碼」的測試沒有實測過修正前的結果。

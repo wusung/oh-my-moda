@@ -1,0 +1,70 @@
+**Task ID:** D-414
+**From:** lead　**To:** swe-20262788（`wD:p42Y`）
+**執行者：swe-20262788**
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-414-swe-20262788`（以下簡稱 `<wt>`）
+**優先度：** High，安全；D-410 送審後接著做，優先於 SA-138
+
+# managed 設定檔損毀時中止啟動，型別錯誤取最嚴格值
+
+## 正本
+
+- 規格：`/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「D-414 定稿」一節（中止條件、鍵表、設計、各模式、測試、受影響的既有測試）。
+- 條文：REQ-165 末節的實測、REQ-164 FR-164-10（pm 2027-01-01 修訂）。
+- 重現：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/model/out-broken.txt`。
+
+## 裁決
+
+1. 規格的鍵表與「各模式」採用。`permissions.deny` 與 `sandbox` 型別錯誤維持現行的從嚴處理。
+2. 鍵表一行一筆，依字母序；新增 managed 鍵時只加一行。
+3. `deniedModels`、`availableModels` 型別錯誤的行為等 sa 實測，這幾列放在第 1 個 commit 的最後，lead 會在本單補上結果；其他部分先做。
+4. 所有 managed 讀取端都要改讀快照。第 3 個 commit 的 Reply 附 `rg` 結果，證明沒有其他地方直接讀 managed 檔。
+5. 錯誤與警告不含檔案內容或值。
+6. 規格列出的既有測試可以改；清單以外的先寫進 Reply 並停下回報。
+
+## 步驟與限制
+
+- 三個 commit 依規格順序，每個 commit 後停下等審查；先寫測試並確認修正前失敗。
+- 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。訊息以 `D-414:` 開頭，只加明確檔案。
+- managed 檔一律以 `OMMD_MANAGED_SETTINGS_FILE` 指到暫存目錄，不寫入真實的 `/etc`；隔離 HOME。
+- 本機不跑 `cargo test`、`cargo build`；測試用 `quick_test.py test oh-my-moda-cli d414_`，項數要大於 0。不執行 `task_pr.py`、不合併；不用 `git add -A`、`git stash`、`git reset --hard`。
+- 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/D-414.md`。hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead。
+
+## Reply
+
+### Lead 補充（2027-01-01）：清單鍵型別錯誤的行為（sa 實測 `9a4ccb0aa`）
+
+CC 對清單鍵型別錯誤一律不中止。本單照此實作，取代規格表中「字串＝單項清單；其他型別中止」那一列：
+
+| 鍵 | 型別錯誤時 |
+|---|---|
+| `availableModels`（含 `null`） | 只剩預設模型可用，並警告。注意這與「寫成空陣列＝未設」不同，不可用空清單表示 |
+| `deniedModels` 寫成字串 | 視為只有一個項目的清單，並警告（比 CC 嚴，等 pm 核准） |
+| `deniedModels` 其他型別 | 忽略該鍵，並警告（照 CC） |
+
+ommd 尚未實作的市集清單鍵不在本單。測試各加一例，對照為正確的陣列。
+
+### Lead 更正（2027-01-01）：清單鍵依 pm 裁決，取代上一節的表
+
+依據 REQ-164 FR-164-10、REQ-175，以及 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的 D-414 定稿。上一節「全部不中止」與「空陣列＝未設」作廢。
+
+| 鍵 | 值 | 行為 |
+|---|---|---|
+| `availableModels` | 型別錯誤、`null`、`[]` | 只剩預設模型可用；型別錯誤時警告 |
+| `deniedModels` | 字串 | 視為單一項目的清單，並警告 |
+| `deniedModels` | 數字、布林、物件 | 中止啟動 |
+| `deniedModels` | `null` | 視為未設 |
+
+ommd 現在把 `availableModels: []` 當成未設，要一併改。市集兩鍵不在本單。每列各一個測試，對照為正確的陣列。
+
+### Lead 補充（2027-01-01）：測「只剩預設模型」時預設的來源
+
+architect 的 D-415 設計把「預設模型」限定為 managed 設定的 `env.OMMD_MODEL`，使用者自己設的不算（pm 確認中）。
+
+- 測試的預設模型一律由沙盒 managed 檔的 `env.OMMD_MODEL` 提供，不要用沙盒的環境變數 `OMMD_MODEL=stub`，否則 D-415 合入後會失敗。
+- 只含保留字的清單（例如 `["default"]`）與 `[]` 相同處理，在本單一併做；pm 有不同意見再通知。
+- 使用者自設 `OMMD_MODEL` 仍可繞過的缺口由 D-415 修，本單不處理。
+
+### Lead 補充（2027-01-01）：pm 已核准，預設模型另含 managed 的 `model.name`
+
+- 管理者提供的預設模型有兩種寫法：managed 設定的 `env.OMMD_MODEL`，以及 managed 設定的 `model.name`。兩者都算「預設模型」，測試可用任一種。
+- 只含保留字的清單與 `[]` 相同處理，由本單做，已核准。
