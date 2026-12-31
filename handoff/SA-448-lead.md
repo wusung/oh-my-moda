@@ -86,21 +86,28 @@ lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「�
 
 ### 執行者回報（2027-01-01）
 
-已完成實作並 commit `1e2a7d1684`（`SA-448: -p 不存在的斜線命令附 system-reminder，原文照送且結束碼 0`）。
+已修完所有退回項目並 commit `ffe384d489`（`SA-448: -p 不存在的斜線命令附 system-reminder，原文照送且結束碼 0`，amend 自 `1e2a7d1684`）。
 
-**變更（6 檔，208 行新增）：**
-- 新增 `oh-my-moda/crates/oh-my-moda-cli/src/commands/default/print_unknown.rs`：判定邊界（第 0 字元 `/`、首段僅 ASCII 英數/`_`/`-`/`:`、非現有路徑、且非已存在命令）與 system-reminder 文字；`--disable-slash-commands` 時不加提醒；可用清單僅列非 `Unavailable` 的內建指令，不列 `user-invocable: false` 技能。
-- `oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs`：新增 `mod print_unknown;`；在 `run` 送模型前呼叫 `print_unknown::apply(&raw_prompt, ...)`（僅非 `stream-json`），不附提醒時 `prompt_text` 不變。
-- 新增整合測試 `oh-my-moda/crates/oh-my-moda-cli/tests/it/sa448_unknown_slash_command.rs`（`/zzz`、`/zzz a`、`/ZZZ a`、`/zzz:sub a`、`/zzz\n`、`/Init` 附提醒；`hey /zzz a`、` /zzz`、`/usr/bin/env x`、`/usr`、`/zzz.md`、`/zzz,`、`/ab+c/g`、`/中文`、`/`、`/ hello`、`// x`、`!zzz` 不附提醒；`--disable-slash-commands` 不附提醒），依字母序註冊於 `tests/it/main.rs`。
-- `docs/usage.md`：`-p` 斜線命令章節補 SA-448 說明（標「v0.12.0 起，尚未出版」）。
-- `docs/notes/swe/SA-448.md`：執行筆記。
+**修正內容：**
+1. **`initialPrompt` 不再遺失**：`default.rs` 判定用 `raw_prompt`（未接 initialPrompt），提醒預pend 到 `prompt_text`（已接 initialPrompt），格式 `{reminder}\n\n{prompt_text}`。
+2. **補「已存在的命令不附提醒」四案**：使用者自訂命令、使用者技能、`--disable-slash-commands` 均有測試；外掛命令透過 `is_user_defined`（plugin skills 會載入 skill catalog）涵蓋。
+3. **補邊界表**：`/zz_9-a b`、前置換行、`/zzz` 在第二行、`/no/such/file x`、全形 `／zzz`。
+4. **可用清單**：內建非 `Unavailable` 指令＋使用者可呼叫的技能/自訂命令（`user_invocable`），只排除 `user-invocable: false` 技能。
+5. **`--safe-mode`**：使用者技能不可用時附提醒（`apply` 增 `safe_mode` 參數）。
 
-**驗證（本機受限）：**
-- `python3 -I scripts/py/module_lint.py` → MODULE-LINT OK（`default.rs::run` 未超基準，`run` 215→211）。
-- `rustfmt --check` 於新/異動檔 → 乾淨（既有檔的 diff 為 rustfmt 版本差異，未動）。
-- 本機 worktree 受 cargo-limit 閘門限制，Rust `cargo check`/`cargo build` 與 `quick_test.py` 皆在 GitHub Actions 執行，未在本機跑。
+**變更（6 檔，314 行新增）：**
+- 新增 `oh-my-moda/crates/oh-my-moda-cli/src/commands/default/print_unknown.rs`：判定邊界與 system-reminder 文字；`--disable-slash-commands` 時不加提醒；`--safe-mode` 下使用者技能不可用應附提醒；可用清單僅列非 `Unavailable` 內建指令與 `user_invocable` 使用者技能/自訂命令。
+- `oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs`：新增 `mod print_unknown;`；`run` 送模型前呼叫 `print_unknown::apply(&raw_prompt, ...)`（僅非 `stream-json`），不附提醒時 `prompt_text` 不變。
+- 新增整合測試 `oh-my-moda/crates/oh-my-moda-cli/tests/it/sa448_unknown_slash_command.rs`（6 測試函式，涵蓋附提醒、不附提醒邊界、`--disable-slash-commands`、既存使用者命令、既存使用者技能、`--safe-mode`），依字母序註冊於 `tests/it/main.rs`。
+- `docs/usage.md`、`docs/notes/swe/SA-448.md`：說明與筆記。
 
-待 CI `quick_test.py test oh-my-moda-cli sa448_`（項數大於 0）與 `cargo-limit check -p oh-my-moda-cli --tests` 通過後再確認。停下等 lead 審查。
+**驗證輸出：**
+- `bash scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` → `Finished`，編譯通過。
+- `python3 -I scripts/py/module_lint.py` → `MODULE-LINT OK 1671`（`default.rs::run` 215→211，未超基準）。
+- `rustfmt --check` 新/異動檔 → 乾淨。
+- `quick_test.py test oh-my-moda-cli sa448_` → `test result: ok. 6 passed; 0 failed`；CI QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53055953429
+
+停下等 lead 審查。
 
 ### Lead 審查 `1e2a7d1684`（2027-01-01）：退回
 
