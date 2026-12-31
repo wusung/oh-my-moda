@@ -191,6 +191,7 @@ impl McpSession {
         drop(catalog);
         tools.retain(|t| !builtin_fully_denied(&self.settings, &t.name()));
         tools.extend(self.server_tools());
+        self.withhold_prompt_tool(&mut tools); // D-440
         tools
     }
 

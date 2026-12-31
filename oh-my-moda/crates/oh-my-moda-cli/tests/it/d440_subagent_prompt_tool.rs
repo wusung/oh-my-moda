@@ -52,11 +52,11 @@ fn run(env: &Env, config: &str, depth: usize, inner: (String, Value)) -> Run {
     })
 }
 
-/// 各子代理請求提供的工具名稱。
-fn subagent_tools(run: &Run) -> Vec<Vec<String>> {
-    let children = run.requests.iter().filter(|r| r["messages"][0]["content"].to_string().contains("level-"));
+/// 各請求提供的工具名稱，以及它是否屬於子代理。
+fn request_tools(run: &Run) -> Vec<(bool, Vec<String>)> {
     let names = |r: &Value| r["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
-    children.map(names).collect()
+    let child = |r: &Value| r["messages"][0]["content"].to_string().contains("level-");
+    run.requests.iter().map(|r| (child(r), names(r))).collect()
 }
 
 #[test]
@@ -86,17 +86,29 @@ fn d440_deny_rules_come_before_the_prompt_tool() {
     assert_eq!(asked(&env, "mcp__srv__plain"), 0, "{}", run.stderr);
 }
 
-/// 子代理拿不到核准工具，直接呼叫也到不了它。
+/// 主對話與子代理都拿不到核准工具，直接呼叫也到不了它；不帶旗標時兩者都有。
 #[test]
-fn d440_the_prompt_tool_is_not_offered_to_a_subagent() {
-    let (env, config) = setup(json!({"mode": "default"}), "allow");
-    let run = run(&env, &config, 1, call(APPROVE, json!({"tool_name": "x"})));
-    let offered = subagent_tools(&run);
-    assert!(!offered.is_empty(), "{}", run.stderr);
-    for tools in offered {
-        assert!(tools.iter().any(|t| t == "mcp__srv__plain") && !tools.iter().any(|t| t == APPROVE), "{tools:?}");
+fn d440_the_prompt_tool_is_offered_to_no_conversation() {
+    for flag in [true, false] {
+        let (env, config) = setup(json!({"mode": "default"}), "allow");
+        let mut args = vec!["--mcp-config", config.as_str(), "--allowed-tools", "Agent"];
+        if flag {
+            args.extend(["--permission-prompt-tool", APPROVE]);
+        }
+        let run = env.print_by_conversation(&args, |first, turn, _| {
+            let next = if first.contains("level-1") { call(APPROVE, json!({"tool_name": "x"})) } else { delegate("level-1") };
+            (turn == 0).then_some(next)
+        });
+        let offered = request_tools(&run);
+        assert!(offered.iter().any(|(child, _)| *child) && offered.iter().any(|(child, _)| !*child), "{}", run.stderr);
+        for (child, tools) in offered {
+            assert!(tools.iter().any(|t| t == "mcp__srv__plain"), "{flag} {child} {tools:?}");
+            assert_eq!(tools.iter().any(|t| t == APPROVE), !flag, "{flag} {child} {tools:?}");
+        }
+        if flag {
+            assert_eq!(asked(&env, "x"), 0, "{}", run.stderr);
+        }
     }
-    assert_eq!(asked(&env, "x"), 0, "{}", run.stderr);
 }
 
 /// 子代理收到的工具結果（是否錯誤、內容）。

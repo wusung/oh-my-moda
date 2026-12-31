@@ -1,14 +1,13 @@
 //! D-440：子代理使用父會話的 `--permission-prompt-tool`。
 //!
 //! 子代理刻意不設定 `agent.mcp`（見 `tool/agent.rs`），核准工具所在的會話另外借給它。
-//! 這個參照只供 `ask_prompt_tool` 使用，不影響子代理的工具清單；核准工具本身也不提供給子代理。
+//! 這個參照只供 `ask_prompt_tool` 使用，不影響子代理的工具清單。核准工具本身不提供給主對話與子代理。
 
 use super::{McpServerTool, McpSession};
 use crate::agent::Agent;
 use crate::session_rules::SessionRules;
 use crate::tool::Tool;
 use oh_my_moda_config::mcp_names::{normalize, split_configured};
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 /// 隨 [`SessionRules`] 由父代理傳給各層子代理。只持弱參照，不延長會話的生命期。
@@ -36,14 +35,13 @@ impl Agent {
 }
 
 impl McpSession {
-    /// 同 [`Self::offer_in`]，但不提供 `--permission-prompt-tool` 指定的工具。
-    pub(crate) fn offer_to_subagent(self: &Arc<Self>, offered: &mut HashMap<String, Arc<dyn Tool>>) {
-        self.offer_in(offered);
+    /// `--permission-prompt-tool` 指定的工具只供核准用，不提供給任何對話的模型。
+    pub(super) fn withhold_prompt_tool(&self, tools: &mut Vec<Arc<dyn Tool>>) {
         let prompt_tool = self.settings.permissions.prompt_tool.as_deref();
         let Some((server, name)) = prompt_tool.and_then(|t| split_configured(t, &self.config)) else {
             return;
         };
-        offered.retain(|_, tool| {
+        tools.retain(|tool| {
             let tool = tool.as_any().downcast_ref::<McpServerTool>();
             !tool.is_some_and(|t| t.server() == server && normalize(t.original_name()) == normalize(name))
         });
