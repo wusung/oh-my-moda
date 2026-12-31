@@ -103,6 +103,7 @@ fn deny_applies_to_nested_agent() {
         r.stderr
     );
     let desc = agent_desc_of(&r, SENTINEL);
+    assert!(desc.contains("- zt:"), "{desc}");
     assert!(
         !desc.contains("- other:"),
         "zt 的 Agent 工具說明不得列出 other；desc={desc}"

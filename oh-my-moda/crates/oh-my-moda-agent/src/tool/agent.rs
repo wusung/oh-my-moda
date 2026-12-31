@@ -22,9 +22,9 @@ use anyhow::{Error, Result};
 mod child_model;
 mod depth;
 mod listing;
-mod shared_types;
 mod parent_mode;
 mod parent_model;
+mod shared_types;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {

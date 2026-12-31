@@ -137,8 +137,9 @@ pub(crate) fn no_usable_tools(
     if tools.is_empty() {
         return false;
     }
-    let filter = ToolFilter::new(Some(&without_agent_types(tools)), disallowed);
-    !replace_fs(tools).iter().any(|n| filter.allows(n) && usable(n))
+    let tools = without_agent_types(tools);
+    let filter = ToolFilter::new(Some(&tools), disallowed);
+    !replace_fs(&tools).iter().any(|n| filter.allows(n) && usable(n))
 }
 
 /// 子代理中忽略括弧清單：把去空白、不分大小寫以 `agent(` 或 `task(` 開頭且以
