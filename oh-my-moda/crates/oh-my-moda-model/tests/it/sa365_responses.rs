@@ -319,16 +319,22 @@ async fn reasoning_round_trip() {
         .await
         .unwrap();
     assert_eq!(generated.text, "我先查天氣");
-    // provider_items 含 reasoning / message / function_call 三項，origin = acme/m1
-    assert_eq!(generated.thinking.len(), 1);
-    let block = &generated.thinking[0];
-    assert!(
-        matches!(block, ThinkingBlock::ProviderItems { origin, items } if origin.as_str() == "acme/m1" && items.len() == 3),
-        "provider_items 應含三項：{:?}",
-        block
-    );
+    // thinking：一個 Thinking（推理摘要）加一個 ProviderItems
+    assert_eq!(generated.thinking.len(), 2);
+    let provider_items = generated
+        .thinking
+        .iter()
+        .find_map(|b| match b {
+            ThinkingBlock::ProviderItems { origin, items }
+                if origin.as_str() == "acme/m1" && items.len() == 3 =>
+            {
+                Some(items.clone())
+            }
+            _ => None,
+        })
+        .expect("provider_items 應含三項");
     // Debug 不得印出項目內容（含 encrypted_content）
-    let s = format!("{:?}", block);
+    let s = format!("{:?}", provider_items);
     assert!(!s.contains("ENC-SENTINEL-1"), "Debug 不得印出項目內容：{s}");
 }
 
@@ -353,17 +359,20 @@ async fn usage_and_phase() {
     assert_eq!(usage.cache_creation.ephemeral_1h_input_tokens, 5);
     assert_eq!(usage.cache_creation.ephemeral_5m_input_tokens, 15);
     assert_eq!(usage.output_tokens, 40);
-    // message 帶 phase=commentary，在 provider_items 中
-    assert_eq!(generated.thinking.len(), 1);
-    match &generated.thinking[0] {
-        ThinkingBlock::ProviderItems { items, .. } => {
-            let msg = &items[1];
-            assert_eq!(msg.get("type").and_then(Value::as_str), Some("message"));
-            assert_eq!(msg.get("phase").and_then(Value::as_str), Some("commentary"));
-            assert_eq!(msg.get("bytes").and_then(Value::as_u64), Some(15));
-        }
-        _ => panic!("應為 ProviderItems：{:?}", generated.thinking),
-    }
+    // message 帶 phase=commentary，在 provider_items 中（thinking：Thinking + ProviderItems）
+    assert_eq!(generated.thinking.len(), 2);
+    let items = generated
+        .thinking
+        .iter()
+        .find_map(|b| match b {
+            ThinkingBlock::ProviderItems { items, .. } if !items.is_empty() => Some(items.clone()),
+            _ => None,
+        })
+        .expect("應有 ProviderItems");
+    let msg = &items[1];
+    assert_eq!(msg.get("type").and_then(Value::as_str), Some("message"));
+    assert_eq!(msg.get("phase").and_then(Value::as_str), Some("commentary"));
+    assert_eq!(msg.get("bytes").and_then(Value::as_u64), Some(15));
 }
 
 #[tokio::test]
@@ -408,37 +417,38 @@ async fn second_request_sends_provider_items() {
     let body: Value = serde_json::from_str(&stub2.records()[0].body).unwrap();
     let input = body["input"].as_array().unwrap();
 
-    // input[0] = user，input[1] = assistant（重建後），input[2] = tool 結果
-    let assistant_input = &input[1];
-    let content = assistant_input.get("content").and_then(Value::as_array).unwrap();
-    // reasoning 與範例的 item 完全相同（含 encrypted_content）
+    // Responses 的 input 是平的清單，長度恰為 5：user, reasoning, message, function_call, function_call_output
+    assert_eq!(input.len(), 5);
+    // input[0] = user
+    assert_eq!(input[0].get("role").and_then(Value::as_str), Some("user"));
+    // input[1] = reasoning（與範例的 item 相同，含 encrypted_content）
     let reasoning_item = serde_json::from_str::<Value>(
         TOOLS_FIXTURE.lines().find(|l| l.contains("\"type\":\"reasoning\"")).unwrap(),
     )
     .unwrap();
-    let item0 = content[0].clone();
     assert_eq!(
-        item0,
+        input[1],
         reasoning_item.get("item").unwrap().clone()
     );
-    // message：我先查天氣，phase=commentary
-    assert_eq!(content[1].get("type").and_then(Value::as_str), Some("message"));
+    // input[2] = message：我先查天氣，phase=commentary
+    assert_eq!(input[2].get("type").and_then(Value::as_str), Some("message"));
+    assert_eq!(input[2].get("role").and_then(Value::as_str), Some("assistant"));
     assert_eq!(
-        content[1].get("content").and_then(Value::as_array).unwrap()[0]
+        input[2].get("content").and_then(Value::as_array).unwrap()[0]
             .get("text")
             .and_then(Value::as_str),
         Some("我先查天氣")
     );
-    assert_eq!(content[1].get("phase").and_then(Value::as_str), Some("commentary"));
-    // function_call：call_id=call_1（用 call_id 而非 id fc_1），name=get_weather，參數不重複引號
-    assert_eq!(content[2].get("type").and_then(Value::as_str), Some("function_call"));
-    assert_eq!(content[2].get("call_id").and_then(Value::as_str), Some("call_1"));
-    assert_eq!(content[2].get("name").and_then(Value::as_str), Some("get_weather"));
-    assert_eq!(content[2].get("arguments").and_then(Value::as_str), Some("{\"city\":\"Paris\"}"));
-    // function_call_output（工具結果）
-    assert_eq!(input[2].get("type").and_then(Value::as_str), Some("function_call_output"));
-    assert_eq!(input[2].get("call_id").and_then(Value::as_str), Some("call_1"));
-    assert_eq!(input[2].get("output").and_then(Value::as_str), Some("晴朗"));
+    assert_eq!(input[2].get("phase").and_then(Value::as_str), Some("commentary"));
+    // input[3] = function_call：call_id=call_1，name=get_weather，參數不重複引號
+    assert_eq!(input[3].get("type").and_then(Value::as_str), Some("function_call"));
+    assert_eq!(input[3].get("call_id").and_then(Value::as_str), Some("call_1"));
+    assert_eq!(input[3].get("name").and_then(Value::as_str), Some("get_weather"));
+    assert_eq!(input[3].get("arguments").and_then(Value::as_str), Some("{\"city\":\"Paris\"}"));
+    // input[4] = function_call_output（工具結果）
+    assert_eq!(input[4].get("type").and_then(Value::as_str), Some("function_call_output"));
+    assert_eq!(input[4].get("call_id").and_then(Value::as_str), Some("call_1"));
+    assert_eq!(input[4].get("output").and_then(Value::as_str), Some("晴朗"));
 }
 
 #[tokio::test]
@@ -455,7 +465,7 @@ async fn origin_mismatch_no_reasoning_in_request() {
         .await
         .unwrap();
 
-    // 換 model → origin 變成 acme/m2，與 provider_items 的 acme/m1 不符。
+    // 組裝第二輪的 assistant 訊息（換 model → origin 變成 acme/m2，與 provider_items 的 acme/m1 不符）。
     let mut assistant = serde_json::Map::new();
     assistant.insert("role".into(), json!("assistant"));
     assistant.insert("content".into(), json!("我先查天氣"));
@@ -477,8 +487,10 @@ async fn origin_mismatch_no_reasoning_in_request() {
     ])
     .to_string();
 
+    // 先啟動 stub，再用 stub.url() 建立設定。
+    let stub2 = start_stub(vec![Act::Http(200, Vec::new(), "{}".to_string())]).await;
     // 換 model 為 m2
-    let mut cfg = config("http://unused");
+    let mut cfg = config(&stub2.url());
     cfg.model = "m2".into();
     let model2 = ChatCompletionsModel::new(
         cfg,
@@ -486,23 +498,23 @@ async fn origin_mismatch_no_reasoning_in_request() {
     )
     .with_retry_timer(Arc::new(NoWait));
 
-    let stub2 = start_stub(vec![Act::Http(200, Vec::new(), "{}".to_string())]).await;
     let _ = model2.generate(&prompt2, None).await;
     let body_str = stub2.records()[0].body.clone();
-    // 文字與工具仍在（plain 路徑），但無 reasoning 欄位，也不漏 ENC-SENTINEL-1
+    // 文字與工具仍在（plain 路徑），但不漏 ENC-SENTINEL-1
     assert!(body_str.contains("我先查天氣"));
     assert!(!body_str.contains("ENC-SENTINEL-1"), "來源不符不得洩漏加密內容：{body_str}");
     let body: Value = serde_json::from_str(&body_str).unwrap();
     let input = body["input"].as_array().unwrap();
-    let assistant_input = &input[1];
-    let content = assistant_input.get("content").and_then(Value::as_array).unwrap();
-    // plain 路徑：output_text + function_call，沒有 reasoning
-    assert_eq!(content[0].get("type").and_then(Value::as_str), Some("message"));
+
+    // Responses 的 input 是平的清單，沒有任何 reasoning 類型的項目
     assert!(
-        content
+        input
             .iter()
-            .all(|c| c.get("type").and_then(Value::as_str) != Some("reasoning"))
+            .all(|c| c.get("type").and_then(Value::as_str) != Some("reasoning")),
+        "來源不符不得包含 reasoning：{input:?}"
     );
+    // 文字與 call_1 仍在
+    assert!(body_str.contains("call_1"));
 }
 
 #[tokio::test]
@@ -517,10 +529,11 @@ async fn four_end_types() {
     let generated = model(&stub.url()).generate(&json!([{"role": "user", "content": "hi"}]).to_string(), None).await.unwrap();
     assert_eq!(generated.text, "我先查天氣");
     assert_eq!(generated.tool_calls.len(), 1);
-    assert_eq!(generated.thinking.len(), 1); // ProviderItems
+    // thinking：一個 Thinking（推理摘要）加一個 ProviderItems
+    assert_eq!(generated.thinking.len(), 2);
 
     // incomplete（max_output_tokens）：長度上限錯誤，不送工具。
-    let created = json!({"type": "response.created", "id": "resp_1", "object": "response", "status": "in_progress", "model": "m1", "output": [], "usage": null});
+    let created = json!({"type": "response.created", "response": {"id": "resp_1", "object": "response", "status": "in_progress", "model": "m1", "output": [], "usage": null}});
     let inc_max: Vec<Value> = vec![
         created.clone(),
         serde_json::from_str(ENDINGS_FIXTURE.lines().next().unwrap()).unwrap(),
@@ -548,36 +561,40 @@ async fn four_end_types() {
     let err = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap_err();
     assert!(err.to_string().contains("api_error"), "失敗應轉 api_error：{err}");
 
-    // 沒有結束事件就斷線：不視為完成，不送工具、不回傳 ProviderItems。
+    // 沒有結束事件就斷線：上層會回錯誤。
     let stub = start_stub(vec![Act::Sse(vec![created.clone()])]).await;
-    let generated = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap();
-    assert_eq!(generated.tool_calls.len(), 0);
-    assert!(generated.thinking.is_empty());
+    let err = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap_err();
+    assert!(
+        err.to_string().contains("stream ended before message_stop"),
+        "斷線錯誤：{err}"
+    );
 }
 
 #[tokio::test]
 async fn done_only_and_delta_done_no_dup() {
     // 只有 done、沒有 delta 的項目仍有文字。
     let stub = start_stub(vec![Act::Sse(vec![
-        json!({"type": "response.created", "id": "r1", "model": "m1"}),
+        json!({"type": "response.created", "response": {"id": "r1", "model": "m1", "status": "in_progress", "output": [], "usage": null}}),
         json!({
             "type": "response.output_item.done",
+            "output_index": 0,
             "item": {"type": "message", "content": [{"type": "output_text", "text": "hello"}]}
         }),
-        json!({"type": "response.completed", "status": "completed"}),
+        json!({"type": "response.completed", "response": {"id": "r1", "model": "m1", "status": "completed", "output": [], "usage": null}}),
     ])]).await;
     let generated = model(&stub.url()).generate(&json!([{"role": "user", "content": "hi"}]).to_string(), None).await.unwrap();
     assert_eq!(generated.text, "hello");
 
     // 兩者都有時文字不重複：delta "a"，done 給 "ab" → 只送 "a"。
     let stub = start_stub(vec![Act::Sse(vec![
-        json!({"type": "response.created", "id": "r1", "model": "m1"}),
+        json!({"type": "response.created", "response": {"id": "r1", "model": "m1", "status": "in_progress", "output": [], "usage": null}}),
         json!({"type": "response.output_text.delta", "output_index": 0, "delta": "a"}),
         json!({
             "type": "response.output_item.done",
+            "output_index": 0,
             "item": {"type": "message", "content": [{"type": "output_text", "text": "ab"}]}
         }),
-        json!({"type": "response.completed", "status": "completed"}),
+        json!({"type": "response.completed", "response": {"id": "r1", "model": "m1", "status": "completed", "output": [], "usage": null}}),
     ])]).await;
     let generated = model(&stub.url()).generate(&json!([{"role": "user", "content": "hi"}]).to_string(), None).await.unwrap();
     assert_eq!(generated.text, "a");
@@ -644,7 +661,7 @@ async fn request_image() {
 #[tokio::test]
 async fn request_only_reasoning_summary() {
     let stub = start_stub(vec![Act::Http(200, Vec::new(), "{}".to_string())]).await;
-    let cfg = config_with("http://unused", true, None);
+    let cfg = config_with(&stub.url(), true, None);
     let m = ChatCompletionsModel::new(
         cfg,
         Some(Arc::new(move || Ok(Some(FAKE_KEY.to_string())))),
@@ -659,7 +676,7 @@ async fn request_only_reasoning_summary() {
 #[tokio::test]
 async fn request_only_effort() {
     let stub = start_stub(vec![Act::Http(200, Vec::new(), "{}".to_string())]).await;
-    let cfg = config_with("http://unused", false, Some("medium"));
+    let cfg = config_with(&stub.url(), false, Some("medium"));
     let m = ChatCompletionsModel::new(
         cfg,
         Some(Arc::new(move || Ok(Some(FAKE_KEY.to_string())))),
@@ -683,8 +700,8 @@ async fn request_tool_without_description() {
 
 #[tokio::test]
 async fn completed_with_full_output_no_duplicate_tools() {
-    // C.2：response.completed 帶完整 output（含 output_item.done 的所有 item），
-    // 工具不得重複登記。對 0dd8674fa 的寫法會失敗（讀 output 會重複），修好後通過。
+    // C.2：依序送 TOOLS_FIXTURE 的全部事件，只把最後一個 response.completed 的
+    // response.output 換成 done_items，確認工具不會重複登記（對 0dd8674fa 的寫法會失敗）。
     let done_items: Vec<Value> = TOOLS_FIXTURE
         .lines()
         .filter(|l| !l.trim().is_empty())
@@ -693,18 +710,19 @@ async fn completed_with_full_output_no_duplicate_tools() {
         .filter_map(|ev| ev.get("item").cloned())
         .collect();
 
-    let completed = json!({
-        "type": "response.completed",
-        "response": {
-            "id": "resp_1",
-            "object": "response",
-            "status": "completed",
-            "output": done_items,
-            "usage": {"input_tokens": 100, "output_tokens": 40}
+    let mut events: Vec<Value> = TOOLS_FIXTURE
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .collect();
+    // 把最後一個 response.completed 的 response.output 換成 done_items
+    if let Some(last) = events.last_mut() {
+        if let Some(resp) = last.get_mut("response") {
+            resp["output"] = json!(done_items);
         }
-    });
+    }
 
-    let stub = start_stub(vec![Act::Sse(vec![completed])]).await;
+    let stub = start_stub(vec![Act::Sse(events)]).await;
     let generated = model(&stub.url())
         .generate(&json!([{"role": "user", "content": "hi"}]).to_string(), None)
         .await
@@ -713,13 +731,17 @@ async fn completed_with_full_output_no_duplicate_tools() {
     assert_eq!(generated.tool_calls.len(), 1);
     assert_eq!(generated.tool_calls[0].id, "call_1");
     assert_eq!(generated.tool_calls[0].args, json!({"city": "Paris"}));
-    assert_eq!(generated.thinking.len(), 1);
-    match &generated.thinking[0] {
-        ThinkingBlock::ProviderItems { items, .. } => {
-            assert_eq!(items.len(), 3, "provider_items 應恰好 3 項：{items:?}");
-        }
-        _ => panic!("應為 ProviderItems：{:?}", generated.thinking),
-    }
+    // thinking：一個 Thinking 加一個 ProviderItems
+    assert_eq!(generated.thinking.len(), 2);
+    let provider_items = generated
+        .thinking
+        .iter()
+        .find_map(|b| match b {
+            ThinkingBlock::ProviderItems { items, .. } if !items.is_empty() => Some(items.clone()),
+            _ => None,
+        })
+        .expect("應有 ProviderItems");
+    assert_eq!(provider_items.len(), 3, "provider_items 應恰好 3 項：{provider_items:?}");
 }
 
 #[tokio::test]
@@ -727,7 +749,7 @@ async fn two_tools_first_args_empty_not_leaked() {
     // C.5：兩個工具，第一個參數為空字串、第二個有參數；
     // 第一個不得帶到第二個的參數。
     let events: Vec<Value> = vec![
-        json!({"type": "response.created", "id": "r1", "model": "m1"}),
+        json!({"type": "response.created", "response": {"id": "r1", "model": "m1", "status": "in_progress", "output": [], "usage": null}}),
         json!({
             "type": "response.output_item.added",
             "output_index": 0,
@@ -795,19 +817,21 @@ async fn request_corrupted_bytes_not_usable() {
     let _ = model(&stub.url()).generate(&prompt, None).await;
     let body: Value = serde_json::from_str(&stub.records()[0].body).unwrap();
     let input = body["input"].as_array().unwrap();
-    let assistant_input = &input[1];
-    let content = assistant_input.get("content").and_then(Value::as_array).unwrap();
-    // plain 路徑：output_text，沒有 reasoning
-    assert_eq!(content[0].get("type").and_then(Value::as_str), Some("message"));
+    // input 是平的清單：input[0] = user，input[1] = assistant（plain 路徑），沒有 reasoning
+    assert_eq!(input[0].get("type").and_then(Value::as_str), Some("message"));
+    assert_eq!(input[0].get("role").and_then(Value::as_str), Some("user"));
+    assert_eq!(input[1].get("type").and_then(Value::as_str), Some("message"));
+    assert_eq!(input[1].get("role").and_then(Value::as_str), Some("assistant"));
     assert_eq!(
-        content[0].get("content").and_then(Value::as_array).unwrap()[0]
+        input[1].get("content").and_then(Value::as_array).unwrap()[0]
             .get("text")
             .and_then(Value::as_str),
         Some("你好世界")
     );
     assert!(
-        content
+        input
             .iter()
-            .all(|c| c.get("type").and_then(Value::as_str) != Some("reasoning"))
+            .all(|c| c.get("type").and_then(Value::as_str) != Some("reasoning")),
+        "損壞 bytes 不得包含 reasoning：{input:?}"
     );
 }

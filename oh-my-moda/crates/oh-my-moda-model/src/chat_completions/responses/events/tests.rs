@@ -159,13 +159,25 @@ fn output_item_done_message_records_provider_items_with_bytes() {
             "content": [{"type": "output_text", "text": "hello world"}]
         }
     }));
-    // 只有 provider_items 記錄，沒有文字 delta（因為沒有前面的 delta）
-    // 但 done 會補送文字
-    assert!(events.len() >= 3); // message_start + content_block_start + content_block_delta
-    // provider_items 應有 message 項目，bytes = 11 ("hello world".len())
-    // 透過 items() 或檢查內部 state 不太容易，這裡只檢查 events
-    let has_text_delta = events.iter().any(|e| e["type"] == "content_block_delta" && e["delta"]["text"] == "hello world");
-    assert!(has_text_delta);
+    // done 會補送文字 delta
+    assert!(events.iter().any(|e| e["type"] == "content_block_delta" && e["delta"]["text"] == "hello world"));
+
+    s.feed(&json!({
+        "type": "response.completed",
+        "response": {"id": "resp_1", "model": "m1", "status": "completed", "output": [], "usage": null}
+    }));
+    let items = s.items();
+    assert_eq!(items.len(), 1);
+    let provider_items = &items[0];
+    let pi_items = provider_items
+        .get("items")
+        .and_then(Value::as_array)
+        .unwrap();
+    assert_eq!(pi_items.len(), 1);
+    assert_eq!(
+        pi_items[0],
+        json!({"type": "message", "phase": "commentary", "bytes": 11})
+    );
 }
 
 #[test]
@@ -199,8 +211,28 @@ fn output_item_done_reasoning_records_original_item() {
         "output_index": 0,
         "item": item
     }));
-    // reasoning done 會補送 summary 文字作為 thinking
-    assert!(!events.is_empty());
+    // reasoning done 沒有 delta：以 summary[].text 以 \n\n 連接補送 thinking
+    assert_eq!(events.len(), 3); // message_start + content_block_start + content_block_delta
+    assert_eq!(events[2]["delta"]["thinking"], "First part\n\nSecond part");
+
+    // provider_items 項目與輸入完全相同（含 encrypted_content）
+    s.feed(&json!({
+        "type": "response.completed",
+        "response": {"id": "resp_1", "model": "m1", "status": "completed", "output": [], "usage": null}
+    }));
+    let items = s.items();
+    assert_eq!(items.len(), 1);
+    let provider_items = &items[0];
+    let pi_items = provider_items
+        .get("items")
+        .and_then(Value::as_array)
+        .unwrap();
+    assert_eq!(pi_items.len(), 1);
+    assert_eq!(pi_items[0], json!({
+        "type": "reasoning",
+        "summary": [{"type": "summary_text", "text": "First part"}, {"type": "summary_text", "text": "Second part"}],
+        "encrypted_content": "ENC-SENTINEL-1"
+    }));
 }
 
 #[test]
@@ -303,4 +335,155 @@ fn items_returns_provider_items_when_completed_with_reasoning() {
     assert_eq!(items[0]["type"], "provider_items");
     assert_eq!(items[0]["origin"], "acme/m1");
     assert_eq!(items[0]["items"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn reasoning_delta_then_done_only_once() {
+    let mut s = stream();
+    let e1 = s.feed(&json!({
+        "type": "response.reasoning_summary_text.delta",
+        "output_index": 0,
+        "summary_index": 0,
+        "delta": "First part"
+    }));
+    assert_eq!(e1.len(), 3); // message_start + content_block_start + content_block_delta
+    assert_eq!(e1[2]["delta"]["thinking"], "First part");
+
+    let e2 = s.feed(&json!({
+        "type": "response.output_item.done",
+        "output_index": 0,
+        "item": {"type": "reasoning", "summary": [{"type": "summary_text", "text": "First part"}], "encrypted_content": "ENC"}
+    }));
+    // done 已由 delta 送過，不應重複補送
+    assert!(!e2.iter().any(|e| e["type"] == "content_block_delta"));
+
+    s.feed(&json!({
+        "type": "response.completed",
+        "response": {"id": "resp_1", "model": "m1", "status": "completed", "output": [], "usage": null}
+    }));
+    let finish_events = s.finish();
+    assert!(finish_events.iter().any(|e| e["type"] == "content_block_stop"));
+}
+
+#[test]
+fn reasoning_text_delta_content_index_change_adds_newline() {
+    let mut s = stream();
+    s.feed(&json!({
+        "type": "response.reasoning_text.delta",
+        "output_index": 0,
+        "content_index": 0,
+        "delta": "First part"
+    }));
+    let e2 = s.feed(&json!({
+        "type": "response.reasoning_text.delta",
+        "output_index": 0,
+        "content_index": 1,
+        "delta": "Second part"
+    }));
+    assert_eq!(e2[0]["delta"]["thinking"], "\n\nSecond part");
+}
+
+#[test]
+fn refusal_done_only() {
+    let mut s = stream();
+    let events = s.feed(&json!({
+        "type": "response.output_item.done",
+        "output_index": 0,
+        "item": {
+            "type": "message",
+            "content": [{"type": "refusal", "refusal": "I cannot help with that"}]
+        }
+    }));
+    // done 有 refusal 文字，會補送
+    assert!(events.iter().any(|e| e["delta"]["text"] == "I cannot help with that"));
+
+    s.feed(&json!({
+        "type": "response.completed",
+        "response": {"id": "resp_1", "model": "m1", "status": "completed", "output": [], "usage": null}
+    }));
+    let finish_events = s.finish();
+    let md = finish_events.iter().find(|e| e["type"] == "message_delta").unwrap();
+    assert_eq!(md["delta"]["stop_reason"], "refusal");
+}
+
+#[test]
+fn refusal_delta_and_done_no_duplicate() {
+    let mut s = stream();
+    s.feed(&json!({
+        "type": "response.refusal.delta",
+        "output_index": 0,
+        "delta": "I cannot"
+    }));
+    let e2 = s.feed(&json!({
+        "type": "response.output_item.done",
+        "output_index": 0,
+        "item": {
+            "type": "message",
+            "content": [{"type": "refusal", "refusal": "I cannot help with that"}]
+        }
+    }));
+    // done 的文字與 delta 重疊，sent > 0，不應重複送
+    assert!(!e2.iter().any(|e| e["type"] == "content_block_delta"), "拒絕 delta 與 done 不應重複送文字：{e2:?}");
+
+    s.feed(&json!({
+        "type": "response.completed",
+        "response": {"id": "resp_1", "model": "m1", "status": "completed", "output": [], "usage": null}
+    }));
+    let finish_events = s.finish();
+    let md = finish_events.iter().find(|e| e["type"] == "message_delta").unwrap();
+    assert_eq!(md["delta"]["stop_reason"], "refusal");
+}
+
+#[test]
+fn tools_only_first_event_is_message_start() {
+    let mut s = stream();
+    let events = s.feed(&json!({
+        "type": "response.output_item.done",
+        "output_index": 0,
+        "item": {
+            "type": "function_call",
+            "id": "fc_1",
+            "call_id": "call_1",
+            "name": "tool_a",
+            "arguments": "{}",
+            "status": "completed"
+        }
+    }));
+    // function_call 不開區塊，feed 應回空
+    assert!(events.is_empty());
+
+    s.feed(&json!({
+        "type": "response.completed",
+        "response": {"id": "resp_1", "model": "m1", "status": "completed", "output": [], "usage": null}
+    }));
+    let finish_events = s.finish();
+    // 第一個事件是 message_start
+    assert_eq!(finish_events[0]["type"], "message_start");
+    assert!(finish_events.iter().any(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use"));
+}
+
+#[test]
+fn incomplete_content_filter_stop_reason_refusal_with_usage() {
+    let mut s = stream();
+    s.feed(&json!({
+        "type": "response.incomplete",
+        "response": {"id": "resp_1", "model": "m1", "status": "incomplete", "incomplete_details": {"reason": "content_filter"}, "output": [], "usage": {"input_tokens": 10, "output_tokens": 5}}
+    }));
+    let finish_events = s.finish();
+    let md = finish_events.iter().find(|e| e["type"] == "message_delta").unwrap();
+    assert_eq!(md["delta"]["stop_reason"], "refusal");
+    assert!(md.get("usage").is_some(), "incomplete 應帶 usage");
+}
+
+#[test]
+fn incomplete_max_output_tokens_with_usage() {
+    let mut s = stream();
+    s.feed(&json!({
+        "type": "response.incomplete",
+        "response": {"id": "resp_1", "model": "m1", "status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": [], "usage": {"input_tokens": 10, "output_tokens": 5}}
+    }));
+    let finish_events = s.finish();
+    let md = finish_events.iter().find(|e| e["type"] == "message_delta").unwrap();
+    assert_eq!(md["delta"]["stop_reason"], "max_tokens");
+    assert!(md.get("usage").is_some(), "incomplete 應帶 usage");
 }
