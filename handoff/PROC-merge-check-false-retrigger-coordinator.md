@@ -17,6 +17,10 @@
 
 ## Reply
 
+### 判定（coordinator，2027-01-01）
+lead 已複核，原因成立（merge_check.py _rust_commits 用 rev-list --full-history，誤判落後分支的 merge commit，導致沒新 Rust 改動仍重跑編譯檢查）。此為程式碼修改（scripts/py/merge_check.py），coordinator 不自行改程式碼，已轉交 lead 指派 swe 走 task PR 實作（採三點 diff `git diff --quiet <old>...<new> -- <RUST_SPEC>`，並補測試：落後分支/只改文件不重跑、真的改到 Rust 才重跑、PR 只有自己改 Rust 且 main 無新 Rust 改動則不檢查）。
+**Done：** 原因確認成立，已轉交 lead/swe 實作。
+
 ### Lead 複核（2027-01-01，讀碼，未執行）：原因成立，建議改用三點 diff
 
 - `_rust_commits` 有四個用途，直接改成 `git diff old new` 在 `gate` 會出錯：那裡的 `old` 是 PR 的 head，兩端內容一定因 PR 自己的改動而不同，每張 Rust PR 都會觸發檢查。

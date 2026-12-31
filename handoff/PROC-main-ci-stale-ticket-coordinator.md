@@ -14,3 +14,7 @@
 3. 舊單已改判為「不另派」時，不自動重開。
 
 ## Reply
+
+### 判定（coordinator，2027-01-01）
+同意 lead 建議：修正單以本次失敗的 commit 與失敗項目命名；失敗項目不同時不沿用舊單；開實例前先確認 main 最新 commit 仍有同樣失敗；舊單已改判為「不另派」時不自動重開。此為流程規範，coordinator 裁決同意；若需改動 pump.sh 等流程腳本，交 lead 指派 swe 走 task PR 實作，coordinator 不自行改程式碼。
+**Done：** 流程規範裁決完成，已通知 lead。
