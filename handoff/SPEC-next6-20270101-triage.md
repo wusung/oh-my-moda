@@ -1048,6 +1048,16 @@ pm 照 triage 預設：`server:` 不需開發旗標（偏離 CC）、超 100 KB 
 **pm 已定案：** 本單只做手打與模型清單；`/` 選單列出併入 SA-135，FR-111-07 待 `/skills` 實作。可派（仍排 D-413 合入與 SA-161 第一批之後）。
 **要 sa 補測：** client 是否須宣告、`list`／`get` 欄位、legacy；`-p`、子代理、`/` 選單；同名、特殊字元、`disable-model-invocation`、`user-invocable`；`!`、`allowed-tools` 原文或拒載、`$ARGUMENTS`；各模式詢問與 deny 是否擋手打；digest 不符、`dynamic`、超大檔訊息；刷新時機；壓縮／resume；`disableDirectMcpSkills` 層級與型別錯。
 
+### D-423（High，貼上截斷）＋D-424（Low，通知兩行）：SA-201 驗收缺陷（可派，同一 PR；產品約 15、測試約 80 行；一 PR 兩 commit）
+
+依 qa `docs/acceptance/SA-201.md`（實測）；根因 triage 讀碼，未重跑。`cli/`＝`oh-my-moda/crates/oh-my-moda-cli/src/`。
+**根因 ①：** `cli/interactive/queued.rs:50-54` `resolve` 先展開貼上佔位符，再把**展開後全文**交給 `PretypeGate::admit`（`render.rs:209-224`，上限 64 KiB，超過即截斷）。警告只印一次、走 `eprintln!`（qa 畫面上看不到，推測被重繪蓋掉，未查）。違反 NFR-201-02（1 MiB 送全文）。
+**改法：** 上限只套使用者鍵入的原始行：`resolve` 先 `admit(raw 複本)` 再展開，展開內容不經上限。`PretypeGate` 本體與 `render.rs` 既有測試不動。
+**根因 ②：** `queued.rs:59-66` `submit` 在快取遺失時先呼叫一次 `expand_placeholders`（`paste.rs:215` 印通知），一般文字往下又經 `resolve` 展開一次 → 兩行。**改法：** 只展開一次，結果重用（`/`、`!` 路徑維持一行）。
+**要一併查：** 回合進行中貼大段走 `input_queue.rs:170`（排隊總量 64 KiB，超過交回輸入列）——確認不遺失、送出後全文；`queued.rs:149` 也呼叫 `resolve`。
+**測試**（`cli/tests/it/sa201_paste_collapse.rs` 或同目錄新檔；修前須失敗）：貼 70,000 位元組＋鍵入尾字 → 請求含全文與尾字／60,000 同樣（對照）；1 MiB；多位元組字元跨 65,536；鍵入超過 64 KiB 的單行仍截斷（不變）；回合中貼 70,000；快取遺失一般文字 → 通知恰一行／`/` 命令恰一行且不執行。
+**未知：** CC 對超大貼上的上限未實測（不擋派工，REQ 已要求全文）。`/`、`!` 開頭且含大段貼上：改後同樣不截斷。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。

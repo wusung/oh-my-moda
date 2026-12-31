@@ -21,3 +21,14 @@ swe 名額空出後會依序派下列派工單。它們寫成後，main 與已�
 - **D-408：要改。** 缺陷仍在 main，函式與位置有效；與 SA-415、D-413 未改到同一處。補三點：① `agent/tests/it/subagent_tools_test.rs:167-180` `test_send_and_receive_messages` 斷言 tool 送訊成功，修後必敗，先列入清單（同檔 241-299 與 `subagent/active/tests.rs:23` 直接呼叫 `send_message` 本體，本體不改就不受影響）② 第三個入口 `cli/src/commands/subagent/send.rs` 也印 `Message sent`，單內只列兩個；新行程能否查到 id 未查，請 swe 確認，查得到就同樣改 ③ `agent.rs` 800／800 不得增行。
 - **D-412：要改。** 缺陷位置仍在，已審分支與 D-410 未改到。① **規格漏讀取端**：`cli/src/commands/autocompact.rs:137-160` `effective_window` 只讀單一可寫設定檔（`run` 用 `writable_settings_path()`），`/autocompact` 顯示值因此看不到 managed；須納入改點，順序為環境變數 > managed > 該設定檔 ② D-414（進行中，分支尚無產品改動）會讓 managed 讀取端改讀快照：後合入的一方要改；D-414 先合時 `read_candidates()` 不得再直接讀磁碟。
 - **SA-139-pr1：可派。** `mcp/src/modern.rs:62-68` 與 main 相同；呼叫端 `connection.rs:171`、`http.rs:241`、`transport.rs:138`。SA-420 PR 1、D-419、SA-416 改到後三檔或 `client.rs`，未改 `check_result_type`；行號合入後會移動。既有測試只見 `input_required` 與 `complete`，前提不受影響。提醒：`check_result_type` 對所有方法生效，改後 `tools/list` 等回未知值也會報錯，符合單內「其他未知值走同一錯誤」。
+
+### 第二批（main `84c3859a0`；子代理讀碼，triage 未逐點覆核；六項任務在 main 皆未完成）
+
+路徑省略 `oh-my-moda/crates/oh-my-moda-`。
+
+- **SA-304-b1：要改（小）。** ① REQ-286 FR-286-02 的 `Ctrl+P`／`Ctrl+N` 在 `design.md` §4.2 與單內測試清單缺漏，補上 ② 中文寬度需改 `ui/Cargo.toml`，「只新增檔案與模組宣告」放寬；SA-396 同檔加 `unicode-width = "0.2"` 並改 `ui/src/lib.rs`，寫法一致、會有文字衝突。
+- **SA-199-pr1：要改。** 裁決 3 指定佔位種類為目錄（`Mark::Dir`），`agent/src/tool/sandbox/mounts.rs:159` 對不存在路徑預設建 JSON **檔案**；照 `policy.rs:286` 同組寫法，`allowWrite ~/.moda` 且 `sessions` 不存在時會擋會話目錄建立（推論，未實測）；`policy/tests.rs:92` 旁加斷言。
+- **SA-186-pr1：要改（加前置）。** 等 D-419 合入（大改 `mcp/src/child_registry.rs` 與 stub）；搬移後 `pub(crate)` 項目改跨 crate 可見；`oh-my-moda/Cargo.toml` members 加新 crate。
+- **D-341：要改。** `oh-my-moda/tests/acceptance/D-235.sh:298-303`（AC-189-19e）期待 `--continue` 接回已進 worktree 的會話，修後前提失效，列入並交 qa；`d235_worktree_state.rs:220`（l8）要改、`:225`（l3）推論不必改；`async_main` 現為 416／444，單內行數敘述已舊。
+- **D-353／D-345：可派。** `hooks/src/hook/stop.rs:129-133`、`agent/src/agent.rs:575` 起的分支仍在；`agent.rs` 800／800，照單搬到新檔；`SA-394.sh` 22c-bare 推論不受影響。
+- **SA-170：要改。** 派工單 Lead 補充與 REQ-170 實測一致（PR #1122 已合），但須明列 `SPEC-next6` 舊內容作廢：① 「空會話都印」「尾端換行回預設」作廢 ② 測試「`/clear` 後印新 id」改「`/clear` 後**送一則訊息**再離開」③ 指定「送過訊息」判定來源（resume 後未送訊息無實測）。`interactive_loop` 197／197（SA-396 有改，合入後重量）、`default.rs::run` 211／215。
