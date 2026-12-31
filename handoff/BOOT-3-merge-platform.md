@@ -49,3 +49,5 @@ Commit `173a16dcd`：
 編譯檢查（hooks、agent、cli，含測試）與 `module_lint` 通過。全套測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1073 f48d2969d56233e37c1fda7fefe4dff5d7d55e36（pr_merge.py）

@@ -43,3 +43,5 @@
 3. ✅ 補測試：只有 `name` 的物件可解析且模型生效（5 測試通過）
 
 TASKPR OPEN
+
+**已合入：** PR #1072 1deb10578d884b5c744cecb73b83ee7f102dc0d4（pr_merge.py）
