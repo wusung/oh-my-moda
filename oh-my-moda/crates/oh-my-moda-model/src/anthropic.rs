@@ -428,7 +428,7 @@ impl Model for AnthropicModel {
     ) -> Result<Generation, anyhow::Error> {
         let api_key = self.get_api_key()?;
 
-        let wire_model = self.overrides.wire(&self.model);
+        let wire_model = self.overrides.wire_for_request(&self.model);
         let max_tokens = match self.fixed_max_tokens {
             Some(default) => fixed_default_max_tokens(default),
             None => resolve_max_tokens(&self.client, &self.endpoint, Some(&api_key), wire_model).await,

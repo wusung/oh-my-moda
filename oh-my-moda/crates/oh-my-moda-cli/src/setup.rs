@@ -407,6 +407,15 @@ pub(crate) fn defined_providers_line(settings: &Settings) -> Option<String> {
     Some(format!("Defined providers: {}", ids.join(", ")))
 }
 
+/// 模型不在端點清單時，說明 `modelOverrides` 把它換成哪個 ID；沒有對應時不印。
+pub(crate) fn print_override_note(settings: &Settings, name: &str) {
+    use oh_my_moda_agent::terminal_text::for_stderr;
+    let wire = settings.wire_model(name);
+    if wire != name {
+        eprintln!("note: '{}' is overridden to '{}' by modelOverrides", for_stderr(name), for_stderr(wire));
+    }
+}
+
 /// Fail-fast validation for an explicit `--model` flag: the requested model
 /// must appear in the endpoint's `/v1/models` list. Exits with code 1 and a
 /// stderr message (including the available list, or the fetch failure reason)
@@ -430,10 +439,10 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
     };
     endpoint_trust::exit_if_blocked(settings);
     let probe = model_access::anthropic_or_setup_token(settings, name.clone());
-    let wire = settings.wire_model(requested);
+    let wire = settings.wire_model(&name);
     match probe.list_models().await {
         Ok(models) => {
-            if !models.iter().any(|m| m == &wire) {
+            if !models.iter().any(|m| m == wire) {
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
                     oh_my_moda_agent::terminal_text::for_stderr(requested)
@@ -450,9 +459,7 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
                         eprintln!("{}", line);
                     }
                 }
-                if wire != requested {
-                    eprintln!("note: '{requested}' is overridden to '{wire}' by modelOverrides");
-                }
+                print_override_note(settings, &name);
                 std::process::exit(1);
             }
         }

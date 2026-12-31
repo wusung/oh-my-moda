@@ -6,7 +6,9 @@ use oh_my_moda_agent::model_access::{models, destination_notice, Route};
 use oh_my_moda_agent::terminal_text::{for_stdout, for_stderr};
 use oh_my_moda_config::settings::{ProviderRef, Settings};
 use std::sync::Arc;
-use crate::setup::build_model;
+use crate::setup::{build_model, print_override_note};
+
+mod overrides;
 
 /// `/model`：列出端點模型（標示目前者），或切換工作階段模型（REQ-175，BOOT-1b）。
 /// 策略拒絕或端點上找不到時維持 current_model、印出訊息，會話繼續。
@@ -51,20 +53,17 @@ pub(super) async fn run(
                 if models.is_empty() {
                     println!("The endpoint returned an empty model list.");
                 } else {
-                    let visible: Vec<&String> = models
-                        .iter()
-                        .filter(|m| settings.model_allowed(m))
-                        .collect();
+                    let visible = moda_names(settings, models);
                     if visible.is_empty() {
                         println!(
                             "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
                         );
                     } else {
                         println!("Available models (* = current):");
-                        print_models(&visible.iter().map(|m| m.as_str().to_string()).collect::<Vec<_>>(), current_model);
+                        print_models(settings, &visible, current_model);
                     }
                 }
-            } else if models.iter().any(|m| *m == name) {
+            } else if overrides::usable(settings, &models, &name) {
                 apply(requested, settings, current_model, agent);
             } else {
                 // requested passed the policy gate above, so the
@@ -84,6 +83,7 @@ pub(super) async fn run(
                         eprintln!("  {}", for_stderr(m));
                     }
                 }
+                print_override_note(settings, &name);
             }
         }
         Err(e) => eprintln!("ommd: {}", for_stderr(&e.to_string())),
@@ -97,7 +97,7 @@ async fn list_all(settings: &Settings, current: &str) {
     match settings.model_access() {
         Ok(access) if access.api_key.is_some() => {
             match model_access::anthropic(settings, String::new()).list_models().await {
-                Ok(models) => all.extend(models),
+                Ok(models) => all.extend(moda_names(settings, models)),
                 Err(e) => eprintln!("ommd: moda: {}", for_stderr(&e.to_string())),
             }
         }
@@ -119,17 +119,24 @@ async fn list_all(settings: &Settings, current: &str) {
         );
     } else {
         println!("Available models (* = current):");
-        print_models(&visible, current);
+        print_models(settings, &visible, current);
     }
 }
 
+/// moda 可選的名稱：端點清單，再加上 `modelOverrides` 的名稱；都依模型政策過濾。
+fn moda_names(settings: &Settings, models: Vec<String>) -> Vec<String> {
+    let mapped = overrides::selectable(settings, &models);
+    let listed = models.iter().filter(|m| settings.model_allowed(m) && overrides::usable(settings, &models, m));
+    listed.cloned().chain(mapped).collect()
+}
+
 /// 列出模型清單，目前者前面印 `* `，其餘印兩個空白。
-fn print_models(models: &[String], current: &str) {
+fn print_models(settings: &Settings, models: &[String], current: &str) {
     for m in models {
         if m.as_str() == current {
-            println!("* {}", for_stdout(m));
+            println!("* {}", overrides::label(settings, m));
         } else {
-            println!("  {}", for_stdout(m));
+            println!("  {}", overrides::label(settings, m));
         }
     }
 }
@@ -160,7 +167,7 @@ fn apply(
     let notice = destination_notice(settings, current_model, name);
     agent.lock().unwrap().model = build_model(settings, Some(name));
     *current_model = name.to_string();
-    println!("Model switched to {}", for_stdout(name));
+    println!("Model switched to {}", overrides::label(settings, name));
     if let Some(notice) = notice {
         println!("{}", for_stdout(&notice));
     }

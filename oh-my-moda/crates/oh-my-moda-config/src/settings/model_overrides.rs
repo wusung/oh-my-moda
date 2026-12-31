@@ -11,7 +11,8 @@ const KEY: &str = "modelOverrides";
 const MAX_ENTRIES: usize = 256;
 
 impl Settings {
-    /// `model` 送往端點時使用的 ID；沒有對應時為原名稱。
+    /// `model` 送往 moda 端點時使用的 ID；沒有對應時為原名稱。
+    /// `model` 須已展開別名並去掉 `moda/` 前綴；自訂供應商的模型不適用。
     pub fn wire_model<'a>(&'a self, model: &'a str) -> &'a str {
         self.model_overrides.get(model).map_or(model, String::as_str)
     }

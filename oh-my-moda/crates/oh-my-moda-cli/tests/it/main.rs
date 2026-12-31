@@ -332,6 +332,7 @@ mod sa154_interactive_rendering;
 mod sa171_permission_denials;
 mod sa172_outside_block;
 mod sa173_gate_warning;
+mod sa177_model_overrides;
 mod sa180_classifier_model;
 mod sa182_rules;
 mod sa182_rules_batch2;

@@ -4876,16 +4876,18 @@ ommd --project my-project memory delete marker
 
 ### 模型名稱對應到端點的模型 ID：modelOverrides（SA-177）
 
-適用於 v0.11.0 起（尚未出版）。
+適用於 v0.12.0 起（尚未出版）。
 
 端點的模型 ID 與你習慣的名稱不同時，在 `settings.json` 用 `modelOverrides` 對應，例如 `{"modelOverrides": {"claude-opus-5": "moda/opus-5-2026"}}`。之後仍以 `claude-opus-5` 指定模型，請求送出的是 `moda/opus-5-2026`。
 
-- 適用於 `--model`、`OMMD_MODEL`、設定檔的模型名稱與 `fallbackModel`。畫面與 `availableModels`、`deniedModels` 仍以原名稱為準。
+- 適用於所有送到 moda 端點的模型：`--model`、`OMMD_MODEL`、設定檔的模型名稱、`fallbackModel`、子代理與權限分類器。自訂供應商（`providers`）的模型不適用。畫面與 `availableModels`、`deniedModels` 仍以原名稱為準。
+- 先展開 `opus` 等別名、去掉 `moda/` 前綴，再查對應；只查一次，不會連續對應。
 - `--model` 會檢查對應後的 ID 是否在端點的模型清單；其他方式指定的模型不檢查，ID 錯誤時由端點回報。
 - 條目的名稱或 ID 不是非空字串時，略過該條目並警告；最多 256 個條目。
 - 使用者、專案等各層逐條目合併。managed 設定檔有 `modelOverrides` 時，只採用 managed 的內容。
 - **注意：** managed 的 `modelOverrides` 可以把任何模型名稱導向任何後端模型，只應由受信任的管理者設定。
-- 目前 `/model` 的清單還不會列出對應的名稱。
+- `/model` 會列出對應的名稱，例如 `claude-opus-5  (→ moda/opus-5-2026)`，也可以用該名稱切換。ID 不在端點清單時只顯示警告，不能切換。
+- 加上 `--debug` 時，每次改用其他 ID 的請求都會記錄 `model=<ID> (logical=<名稱>)`。
 
 （對應 SA-177）
 
