@@ -40,3 +40,4 @@
 - 2027-01-01 qa：D-247 實測記 FAIL（背景子代理情境無法製造，其餘通過），commit 4a979a961，已通知 pm。
 - 2027-01-01 qa：D-327 實測記 FAIL（測試本身未執行，無缺陷），commit e60b73bbd，已通知 pm。
 - 2027-01-01 qa：SA-346（PR #1105）實測 FAIL（超過 10,000 字元未存檔），commit 450bb83de，已通知 pm、triage。
+- 2027-01-01 qa：SA-201 重驗實測 FAIL（超過 64 KiB 貼上截斷、通知重複），commit 37d61441d，已通知 pm、triage。
