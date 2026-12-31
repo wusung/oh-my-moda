@@ -166,6 +166,7 @@ mod d201_hook_events;
 mod d202_pre_tool_context;
 mod d202_stop_hooks;
 mod d203_http_hook_null;
+mod d206_terminal_title;
 mod d207_mcp_server_type;
 mod d209_hook_args;
 mod d211_idle_resize;

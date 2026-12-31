@@ -258,9 +258,7 @@ fn apply_name_and_pr(
             record.name = Some(name.clone());
             modified = true;
         }
-        // Set terminal title to session name
-        print!("\x1b]0;{}\x1b\\", name);
-        let _ = io::stdout().flush();
+        oh_my_moda_cli::terminal_title::set(name);
     }
     if let Some(pr_raw) = args.pr.as_deref() {
         match SessionStore::normalize_pr(pr_raw) {
