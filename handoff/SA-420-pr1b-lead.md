@@ -40,3 +40,4 @@
 
 - 只有 `call_tool` 使用長時限；stdio、HTTP、WebSocket 都有閒置上限與測試。既有測試只改前置設定，同意。
 - 放行腳本已備好：`/tmp/lead-pr3/sa420b/run.sh`。**等 SA-420 第 1 張 PR 合入後由 lead 通知執行**，現在不要跑，同一個 Task ID 不能同時開兩張 PR。
+- mcp 全套測試（`af070377e`）：216 passed、0 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53012824952 。agent、cli 未跑，由 PR 的 CI 執行。

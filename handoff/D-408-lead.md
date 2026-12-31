@@ -49,3 +49,7 @@
 停掉自己啟動的 D-408 修正後測試，以 Bash 背景執行放行腳本：
 
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d408/run.sh > /tmp/lead-fix2/408.out 2>&1`
+
+### swe-20262792：修正前結果（`4591e480c`）
+
+`quick_test.py test oh-my-moda-agent d408_`：3 項全部 FAILED（0 passed、3 failed），run https://github.com/wusung/oh-my-moda/actions/runs/53013029313 。

@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1136-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** baf753e7102bb2144817e64e8b1898a1927d5dc5
+**Review：** PASS
+
+D-383：`judge_shell` 只在 `skill_allow_applies`（非專案來源，或資料夾確切受信任）成立時併入技能的 `allowed-tools`，符合 REQ-410 FR-410-03 與派工單 D-383-lead 的改法。`.claude/commands` 的專案命令檔在 `skill_catalog/sources.rs:53` 標為 `from_project`，同受限制。派工單必過測試表的各列在 `d383_skill_allow_trust.rs` 都有對應斷言。本次為讀碼審查，未執行測試。
+
+**備註：**
+- 外掛技能的 `from_project` 為 false，本 PR 不限制其 `allowed-tools`。REQ-410 的 PM 裁決（SPEC-next5 R7-4）寫「專案與外掛技能只在 Exact 時授權」；D-383 派工單範圍只含專案來源。建議在 SA-434 處理，並確認未受信任資料夾能否自行帶入外掛（本次未查證）。
+- 設定 `skills.paths` 的技能在 `skill_catalog/sources.rs:43-44` 一律歸為專案來源，因此使用者自行設定的路徑現在也需要資料夾確切受信任。結果偏嚴格；`docs/usage.md` 的新句子未提到這類路徑。
+- `checks.md` 的 `docs/usage.md:4833`（private-key）是誤報：該行是 `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` 的說明文字，沒有金鑰內容，也不在本 PR 的 diff 內。

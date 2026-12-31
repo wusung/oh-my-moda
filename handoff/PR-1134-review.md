@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1134-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 20eb2d45d1881f70df103fe9bf85259b5e15838e
+**Review：** PASS
+
+改動達成 commit 宣稱的目的：`wait()` 改由 `shared_runs()` 讀共用清單；查詢在 `flock` 內進行，TTL 30 秒，限流重置時間寫入快取供各行程共用。reference 的 scripts.md 已同步；新增測試涵蓋共用查詢。無無關改動、繞過防護或憑證問題。以上為靜態審查，本輪未執行測試，也未查 CI 結果。
+
+**備註：**
+- `shared_runs` docstring 的起因日期寫 2026-01-01，依 scripts.md 與當前日期應為 2027-01-01。
+- 找到 run 後不再以 run id 單獨查詢；若該 run 被擠出最新 100 筆，會沿用舊狀態直到逾時（推測性風險，需 `QUICK_WAIT` 內再觸發超過 100 次）。
+- `gh_retry` 的限流探測與 `gh run view --log` 不經共用節流；「每 30 秒一次」僅限 run 清單查詢。
+- 快取目錄不可寫時，結果為 `QUICK FAIL`（OSError），沒有退回各自查詢的路徑。
