@@ -129,8 +129,7 @@ fn text_delta_sent_incrementally() {
         "output_index": 0,
         "delta": "我先查"
     }));
-    assert_eq!(e1.len(), 2); // message_start + content_block_start + content_block_delta = 3?
-    // Actually: ensure_block -> ensure_started (message_start) + content_block_start + content_block_delta
+    assert_eq!(e1.len(), 3); // message_start + content_block_start + content_block_delta
     let e2 = s.feed(&json!({
         "type": "response.output_text.delta",
         "output_index": 0,
@@ -254,7 +253,7 @@ fn output_item_done_reasoning_records_original_item() {
         "item": item
     }));
     // reasoning done 沒有 delta：以 summary[].text 以 \n\n 連接補送 thinking
-    assert_eq!(events.len(), 3); // message_start + content_block_start + content_block_delta
+    assert_eq!(events.len(), 4); // message_start + content_block_start + content_block_delta + content_block_stop
     assert_eq!(events[2]["delta"]["thinking"], "First part\n\nSecond part");
 
     // provider_items 項目與輸入完全相同（含 encrypted_content）
@@ -399,12 +398,15 @@ fn reasoning_delta_then_done_only_once() {
     // done 已由 delta 送過，不應重複補送
     assert!(!e2.iter().any(|e| e["type"] == "content_block_delta"));
 
+    // done 時關閉區塊（content_block_stop 在 e2 中，不在 finish 中）
+    assert!(e2.iter().any(|e| e["type"] == "content_block_stop"));
+
     s.feed(&json!({
         "type": "response.completed",
         "response": {"id": "resp_1", "model": "m1", "status": "completed", "output": [], "usage": null}
     }));
     let finish_events = s.finish();
-    assert!(finish_events.iter().any(|e| e["type"] == "content_block_stop"));
+    assert!(finish_events.iter().any(|e| e["type"] == "message_stop"));
 }
 
 #[test]

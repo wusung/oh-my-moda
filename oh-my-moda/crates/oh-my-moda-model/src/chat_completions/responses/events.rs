@@ -492,6 +492,9 @@ impl Decoder for ResponsesStream {
 
         self.close_current_block(&mut events);
 
+        // message_start 必須在任何 content_block_start 之前（含工具）。
+        self.ensure_started(&mut events);
+
         if matches!(self.outcome, Some(Outcome::Completed)) {
             // 工具呼叫，依到達順序送出（不排序）。
             for (tool_pos, tool) in self.tools.iter().enumerate() {
