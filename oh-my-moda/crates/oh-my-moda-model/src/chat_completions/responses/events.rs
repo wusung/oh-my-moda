@@ -13,7 +13,6 @@ use serde_json::{Map, Value, json};
 enum ItemKind {
     Message,
     Reasoning,
-    Other, // function_call 等不開內容區塊，於 finish() 送出
 }
 
 struct Item {
@@ -254,30 +253,6 @@ impl ResponsesStream {
         };
         json!({"type": "error", "error": {"type": t, "message": message}})
     }
-}
-
-impl Decoder for ResponsesStream {
-    fn feed(&mut self, event: &Value) -> Vec<Value> {
-        let mut events: Vec<Value> = Vec::new();
-
-        // 最上層錯誤事件（code、message 在事件最上層）。
-        if let Some(err) = event.get("error").filter(|e| !e.is_null()) {
-            events.push(self.error_event(err));
-            return events;
-        }
-
-        if self.finished {
-            return events;
-        }
-
-        // 帶 `response` 包裝的事件；或端點忽略 stream: true 回的整份 JSON。
-        if self.feed_response_wrapper(event, &mut events) {
-            return events;
-        }
-
-        self.feed_stream_event(event, &mut events);
-        events
-    }
 
     /// 處理帶 `response` 包裝的事件（欄位皆在 response 裡），或端點忽略
     /// `stream: true` 回的整份 JSON（最上層 `"object":"response"`）。
@@ -356,7 +331,7 @@ impl Decoder for ResponsesStream {
         let kind = match item.get("type").and_then(Value::as_str).unwrap_or("") {
             "reasoning" => ItemKind::Reasoning,
             "message" => ItemKind::Message,
-            _ => ItemKind::Other,
+            _ => return, // function_call 等不開內容區塊，於 finish() 送出
         };
         if self.current.as_ref().map(|c| c.output_index != output_index).unwrap_or(true)
             || self.current.as_ref().map(|c| c.kind != kind).unwrap_or(false)
@@ -364,9 +339,7 @@ impl Decoder for ResponsesStream {
             self.close_block(&mut events);
             self.current = None;
         }
-        if matches!(kind, ItemKind::Message | ItemKind::Reasoning) {
-            self.ensure_block(&mut events, output_index, kind);
-        }
+        self.ensure_block(&mut events, output_index, kind);
     }
 
     fn feed_text_delta(&mut self, event: &Value, events: &mut Vec<Value>) {
@@ -475,6 +448,30 @@ impl Decoder for ResponsesStream {
                 events.push(self.error_event(err));
             }
         }
+    }
+}
+
+impl Decoder for ResponsesStream {
+    fn feed(&mut self, event: &Value) -> Vec<Value> {
+        let mut events: Vec<Value> = Vec::new();
+
+        // 最上層錯誤事件（code、message 在事件最上層）。
+        if let Some(err) = event.get("error").filter(|e| !e.is_null()) {
+            events.push(self.error_event(err));
+            return events;
+        }
+
+        if self.finished {
+            return events;
+        }
+
+        // 帶 `response` 包裝的事件；或端點忽略 stream: true 回的整份 JSON。
+        if self.feed_response_wrapper(event, &mut events) {
+            return events;
+        }
+
+        self.feed_stream_event(event, &mut events);
+        events
     }
 
     /// 串流結束時呼叫一次。未收到結束事件（斷線）回空陣列；
