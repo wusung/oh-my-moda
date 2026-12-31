@@ -282,5 +282,20 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 
 規則：輸出重導向到裝置不觸發；輸入重導向 `<` 視為讀檔，目標在工作目錄外（含 `/dev/null`）即問／拒。
 
-- 未測：沙盒啟用時、`auto`／`plan` 模式。
+### `auto`／`plan` 模式與沙箱（sa 2027-01-01，CC 2.1.358；`blockReads` 開，只差模式／沙箱；`probe6.py`、`out/{auto,plan,planfull,sandbox}-{p,i}.txt`）
+
+| 設定 | `cat <外部檔>` | `{ cat <內部檔>; }`、`python3 -c "open(外部檔)"` | `cat <內部檔>` |
+|---|---|---|---|
+| `auto`（分類器假端點回允許或拒絕） | 問／拒；**分類器未被呼叫** | 問／拒；分類器未被呼叫 | 執行 |
+| `plan`（分類器可用、不可用各測） | 問／拒 | 問／拒 | 執行 |
+| `bypassPermissions`＋`sandbox.enabled` | 問／拒 | **不問**，交沙箱執行 | 不問，交沙箱執行 |
+| `default`＋`sandbox.enabled` | 問／拒 | 問／拒 | 不問，交沙箱執行 |
+
+- 對照：`auto`、`plan`（分類器可用）關掉 `blockReads` 後，由分類器決定（允許 → 讀得到；拒絕 → `denied by the Claude Code auto mode classifier`）。
+- `sandbox.enableWeakerNestedSandbox: true` 的結果相同。
+- 限制 1：測試沙盒內無法再建 namespace（`bwrap: No permissions to create a new namespace`），「交沙箱執行」者只確認未先詢問；**沙箱本身是否擋住外部讀取未測**。
+- 限制 2：端點是 loopback，CC 視為非直接 Anthropic API（互動 `auto` 會先顯示分類器計費提示框，按 Enter 後繼續）。settings-reference 所述「直接 Anthropic API 上，`auto`／`plan` 的分類器可代審原本要詢問的 shell 命令」**未測**。
+- ommd 建議（待 PM 裁決）：`blockReads` 的詢問不交給分類器；沙箱啟用且能擋讀時，bypass 下無法解析的命令可交沙箱。
+
+- 未測：沙箱實際擋讀行為、直接 Anthropic API 的分類器代審。
 
