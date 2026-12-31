@@ -28,4 +28,34 @@ D-004 D-031 D-033 D-036 D-048 D-058 D-070 D-082 D-092 D-095 D-125 D-128 D-212 D-
 
 ### lead 稽核（2027-01-01）
 
-未結。qa 尚未回覆；本單排在驗收批次之後。下一步（qa）：依 Steps 第一批逐支更新。
+未結。qa 已於 2027-01-01 開始處理第一批（25 支 + SA-099 #4）。
+
+進度（待逐支填入，未標記者尚未開始）：
+- [ ] D-004 (R-s-path)
+- [ ] D-031 (R-s-liveenv)
+- [ ] D-033 (R-ma-4)
+- [ ] D-036 (R-s-http)
+- [ ] D-048 (R-ma-2)
+- [ ] D-058 (R-perm-1、R-perm-3)
+- [ ] D-070 (R-perm-1)
+- [ ] D-082 (R-perm-1、R-perm-5)
+- [ ] D-092 (R-plugin-msg)
+- [ ] D-095 (R-menu)
+- [ ] D-125 (R-perm-1)
+- [ ] D-128 (R-perm-1)
+- [ ] D-212 (R-perm-10，轉跑 SA-093)
+- [ ] D-244 (R-mb-4)
+- [ ] MAIN-CI-fail-cd682be20296 (R-tag)
+- [ ] SA-013 (R-mb-6)
+- [ ] SA-058 (R-s-bare)
+- [ ] SA-093 (R-perm-10)
+- [ ] SA-100 (R-mb-6)
+- [ ] SA-113 (R-mb-10)
+- [ ] SA-131 (R-mb-11)
+- [ ] SA-175 (R-mb-12)
+- [ ] SA-212 (R-remote)
+- [ ] SA-215 (R-s-agents)
+- [ ] SA-242 (R-mb-13)
+- [ ] SA-099 #4 (R-mb-1，不改 #5)
+
+部署版：562a095f3 (oh my jet)，bin /home/ubuntu/.cargo/bin/ommd，CI run 53024575576。

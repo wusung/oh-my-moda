@@ -77,4 +77,4 @@
 
 ### lead 稽核（2027-01-01）
 
-未結。PR #1171 已開，`lint` 失敗（run 53025681726；log 尾端為 `could not lock config file /dev/null`，根因未確認）。下一步（lead）：查因後重跑。
+未結。PR #1171 已開，`lint` 失敗（run 53025681726）：shellcheck 步驟在 `tests/acceptance/D-049.sh`～`D-051.sh` 等檔的警告後結束碼 1。下一步（lead）：確認 main 是否已修，併 main 後重跑。
