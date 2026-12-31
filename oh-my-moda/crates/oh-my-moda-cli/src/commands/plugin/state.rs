@@ -99,6 +99,7 @@ pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
 
 /// 寫回註冊檔（原子式：先寫暫存檔再更名，避免半寫入狀態）。
 pub(crate) fn save_registry(reg: &PluginRegistry) -> anyhow::Result<()> {
+    oh_my_moda_config::restricted::check_write().map_err(anyhow::Error::msg)?;
     let path = registry_path()?;
     let content = serde_json::to_string_pretty(reg)
         .map_err(|e| anyhow::anyhow!("無法序列化外掛註冊: {e}"))?;

@@ -27,13 +27,16 @@ pub(crate) fn start(args: &Args) {
 
 /// Record for this launch: the respawned one or a new one.
 fn prepare_record(store: &BackgroundSessionStore, args: &Args) -> Result<BackgroundSessionRecord, String> {
-    if let Some(record) = super::worktree::own_record() {
+    let restricted = oh_my_moda_config::restricted::active();
+    if let Some(mut record) = super::worktree::own_record() {
+        super::trust::keep_restricted(&mut record.argv, restricted);
         return Ok(record);
     }
     let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
     super::trust::forget(&mut argv); // 信任記在紀錄的 trust 欄位（D-114）
     super::trust::keep_safe_mode(&mut argv, args.safe_mode);
+    super::trust::keep_restricted(&mut argv, restricted);
     let mut record = store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)?;
     record.trust = super::trust::for_new_record();
     record.worktree = oh_my_moda_agent::tool::worktree_access::state::current(); // 此時只可能來自 `--worktree`
@@ -109,8 +112,10 @@ mod unix {
         let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
         let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
         super::super::trust::link_child(&mut cmd, super::super::trust::WORKER_ENV, &record.id, store);
+        let mut argv: Vec<String> = std::env::args().skip(1).collect();
+        super::super::trust::keep_restricted(&mut argv, oh_my_moda_config::restricted::active());
         let spawned = cmd
-            .args(std::env::args().skip(1))
+            .args(argv)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

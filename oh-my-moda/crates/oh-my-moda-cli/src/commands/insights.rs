@@ -68,7 +68,8 @@ pub(crate) fn run(_args: InsightsArgs) {
     let settings = loaded.settings;
     let dir = usage_data_dir();
     let _ = fs::create_dir_all(&dir);
-    if let Some(days) = cleanup_days {
+    // REQ-050：受限模式暫停清理，理由同逐字稿。
+    if let Some(days) = cleanup_days.filter(|_| !oh_my_moda_config::restricted::active()) {
         let _ = cleanup_old_reports(&dir, days);
     }
 

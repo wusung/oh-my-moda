@@ -25,6 +25,7 @@ pub fn resolve_output_style(styles: &OutputStyleSet, requested: &str) -> Result<
 
 /// 將 `outputStyle` 寫入目前目錄的 `.claude/settings.local.json`，保留其他欄位（AC-075-01）。
 pub fn write_output_style_local_settings(value: &str) -> anyhow::Result<()> {
+    oh_my_moda_config::restricted::check_write().map_err(anyhow::Error::msg)?;
     let path = PathBuf::from(".claude/settings.local.json");
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {

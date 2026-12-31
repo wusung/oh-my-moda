@@ -57,6 +57,8 @@ pub struct Scope<'a> {
     pub sources: Option<&'a str>,
     /// `--settings` 指定的檔：算使用者層，即使它就是專案檔。
     pub custom: Option<&'a Path>,
+    /// 紀錄中的 `--restricted`：專案層不讀，因此沒有可忽略的規則（REQ-050）。
+    pub restricted: bool,
 }
 
 /// `folder` 的專案層設定檔中有哪些 allow 規則。只讀檔案。
@@ -65,7 +67,7 @@ pub fn find(folder: &Path, scope: &Scope) -> Vec<ProjectAllow> {
     // 相對路徑的候選都以 `folder` 為準；絕對路徑（使用者層）join 後不變。
     let mut files: Vec<(String, PathBuf)> = candidate_settings_paths()
         .into_iter()
-        .filter(|(layer, _)| layer == "custom" || listed(layer))
+        .filter(|(layer, _)| layer == "custom" || (!scope.restricted && listed(layer)))
         .collect();
     files.extend(scope.custom.map(|p| ("custom".to_string(), p.to_path_buf())));
     files = super::super::local_main::with_main_local(files, folder); // SA-355 B2a：主 checkout 的 local 檔

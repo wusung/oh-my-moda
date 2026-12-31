@@ -64,6 +64,7 @@ pub fn add_allow(path: &Path, rule: &str) -> Result<SaveOutcome, SaveError> {
 /// 把 `rules` 一次加入 `path` 的 `permissions.allow`（SA-355 B2b）。全部先驗證，只寫入一次：要嘛全部存入，要嘛都沒存。
 /// 已存在的規則不重複；全部都已存在時檔案不改動。
 pub fn add_allows(path: &Path, rules: &[String]) -> Result<SaveOutcome, SaveError> {
+    crate::restricted::check_write().map_err(|reason| SaveError::Io(reason.to_string()))?;
     for rule in rules {
         check_rule_in(rule, RuleList::Allow).map_err(SaveError::Rule)?;
     }

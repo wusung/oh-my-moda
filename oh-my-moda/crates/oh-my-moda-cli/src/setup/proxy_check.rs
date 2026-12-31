@@ -40,7 +40,7 @@ pub(crate) fn check_recorded(args: &Args, base: &Path) -> Result<(), String> {
         Some(json) => Custom::Json(json),
         None => Custom::File(base.join(value)),
     });
-    let env = Preview::new(custom, args.setting_sources.as_deref());
+    let env = Preview::new(custom, args.setting_sources.as_deref(), args.restricted);
     problem(|name| env.var(name), |name| env.source(name)).map_or(Ok(()), Err)
 }
 

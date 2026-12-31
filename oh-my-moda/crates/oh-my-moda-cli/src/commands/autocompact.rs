@@ -34,6 +34,9 @@ enum Window {
 
 /// `ommd autocompact [VALUE]` 進入點。`None`＝僅顯示目前值，不變更。
 pub(crate) fn run(value: Option<String>) {
+    if value.is_some() {
+        crate::setup::restricted_mode::exit_if_write_refused("autocompact");
+    }
     match run_with_path(&writable_settings_path(), value.as_deref()) {
         Ok(text) => print!("{text}"),
         Err(e) => {
@@ -68,12 +71,16 @@ pub fn handle(input: &str, agent: &Arc<std::sync::Mutex<Agent>>) -> bool {
         _ => None,
     };
     let path = writable_settings_path();
-    match run_with_path(&path, value.as_deref()) {
+    let session_only = value.is_some() && oh_my_moda_config::restricted::active();
+    match run_with_path(&path, value.as_deref().filter(|_| !session_only)) {
         Ok(text) => print!("{text}"),
         Err(e) => {
             eprintln!("{e}");
             return true;
         }
+    }
+    if session_only {
+        println!("{}；新的設定只在本次會話生效。", oh_my_moda_config::restricted::WRITE_REFUSED);
     }
     // 即時生效：覆寫 live agent 的 settings.context.autocompact，使本會話下一次
     // compaction 即採用新視窗（優先序：/autocompact ＞ flag ＞ env ＞ settings ＞ 預設）。
@@ -213,6 +220,7 @@ fn set_window(path: &Path, value: &str) -> Result<String, String> {
 
 /// 寫回 settings 檔（保留其他鍵，建立缺失的母目錄）。
 fn write_settings_object(path: &Path, root: &Map<String, Value>) -> Result<(), String> {
+    oh_my_moda_config::restricted::check_write()?;
     let content = serde_json::to_string_pretty(&Value::Object(root.clone()))
         .map_err(|e| format!("無法序列化 settings：{e}"))?;
     if let Some(parent) = path.parent() {

@@ -9,6 +9,14 @@ const VARS: [&str; 2] = ["OMMD_RESTRICTED", "CLAUDE_CODE_RESTRICTED"];
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
+/// 受限時拒絕寫入設定檔的說明。
+pub const WRITE_REFUSED: &str = "受限模式（--restricted）不寫入設定檔";
+
+/// 寫入使用者、專案、local 設定或外掛登錄之前呼叫（REQ-050 FR-050-06）。
+pub fn check_write() -> Result<(), &'static str> {
+    if active() { Err(WRITE_REFUSED) } else { Ok(()) }
+}
+
 /// 依旗標與啟動環境決定，回傳結果。旗標優先，環境設為 `0` 不能關閉旗標。
 pub fn init(flag: bool) -> bool {
     let value = requested(flag, |name| std::env::var(name).ok());

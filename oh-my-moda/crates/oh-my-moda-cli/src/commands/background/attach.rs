@@ -42,6 +42,9 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     if trust::recorded_args(&latest.argv).is_some_and(|args| args.safe_mode) {
         cmd.arg(trust::SAFE_MODE_FLAG); // REQ-051 FR-051-09
     }
+    if oh_my_moda_config::restricted::active() || trust::recorded_args(&latest.argv).is_some_and(|args| args.restricted) {
+        cmd.arg(trust::RESTRICTED_FLAG); // REQ-050
+    }
     if oh_my_moda_config::trust::run_requested() {
         cmd.arg(trust::FLAG);
     }

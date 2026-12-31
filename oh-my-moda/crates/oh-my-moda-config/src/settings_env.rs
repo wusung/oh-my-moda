@@ -144,7 +144,8 @@ pub enum Custom<'a> {
 
 impl Preview {
     /// 沒有指定的旗標沿用目前行程的設定，與它啟動的行程相同。
-    pub fn new(custom: Option<Custom>, sources: Option<&str>) -> Self {
+    /// `restricted`：那個工作階段紀錄中的 `--restricted`；目前行程受限時一律視為受限（REQ-050）。
+    pub fn new(custom: Option<Custom>, sources: Option<&str>, restricted: bool) -> Self {
         let inherited = |name| crate::env::lookup_env(name);
         let sources = sources.map(str::to_string).or_else(|| inherited("OMMD_SETTING_SOURCES"));
         let mut merged = Merged::from_files(resolve_managed_settings());
@@ -158,7 +159,8 @@ impl Preview {
             Some(Custom::File(file)) => Some(file),
             None => inherited("OMMD_SETTINGS_FILE").map(PathBuf::from),
         };
-        merged.add_files(candidate_paths(file, sources.as_deref()));
+        let layers = candidate_paths(file, sources.as_deref());
+        merged.add_files(layers.into_iter().filter(|(layer, _)| !restricted || layer == "custom"));
         Self(merged)
     }
 

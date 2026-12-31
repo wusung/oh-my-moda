@@ -26,6 +26,7 @@ const STORE_ENV: &str = "OMMD_BG_STORE";
 
 pub(super) const FLAG: &str = "--trust-workspace";
 pub(super) const SAFE_MODE_FLAG: &str = "--safe-mode";
+pub(super) const RESTRICTED_FLAG: &str = "--restricted";
 
 /// 工作階段紀錄中的信任結果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,11 +156,19 @@ pub(super) fn keep_safe_mode(argv: &mut Vec<String>, safe_mode: bool) {
     }
 }
 
+/// REQ-050：受限狀態寫進命令，之後由不受限的 shell `respawn`、`attach` 仍然受限。
+pub(super) fn keep_restricted(argv: &mut Vec<String>, restricted: bool) {
+    if restricted && !recorded_args(argv).is_some_and(|args| args.restricted) {
+        argv.insert(0, RESTRICTED_FLAG.to_string());
+    }
+}
+
 /// 重啟後會被忽略的專案 allow 規則，由 `respawn` 印出。
 pub(super) fn print_ignored(folder: &Path, args: Option<&Args>) {
     let scope = Scope {
         sources: args.and_then(|a| a.setting_sources.as_deref()),
         custom: args.and_then(|a| a.settings.as_deref()),
+        restricted: args.is_some_and(|a| a.restricted),
     };
     for allow in project_allow::find(folder, &scope) {
         eprintln!("{}", allow.ignored_line());

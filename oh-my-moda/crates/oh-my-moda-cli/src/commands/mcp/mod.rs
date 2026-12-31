@@ -135,7 +135,21 @@ pub(crate) enum McpCommands {
 }
 
 /// `ommd mcp` 子命令群組的分發入口。
+/// 會改寫 MCP 設定的子命令；受限模式拒絕（REQ-050）。
+fn exit_if_write_refused(mcp_cmd: &McpCommands) {
+    let name = match mcp_cmd {
+        McpCommands::Add { .. } => "mcp add",
+        McpCommands::AddJson { .. } => "mcp add-json",
+        McpCommands::AddFromClaudeDesktop { .. } => "mcp add-from-claude-desktop",
+        McpCommands::Remove { .. } => "mcp remove",
+        McpCommands::ResetProjectChoices => "mcp reset-project-choices",
+        _ => return,
+    };
+    crate::setup::restricted_mode::exit_if_write_refused(name);
+}
+
 pub(crate) async fn run(mcp_cmd: McpCommands, _args: Args, _mcp_config: McpConfig) {
+    exit_if_write_refused(&mcp_cmd);
     let result = match mcp_cmd {
         McpCommands::Add {
             name,

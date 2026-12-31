@@ -22,6 +22,7 @@ pub(crate) struct StatusLineArgs {
 
 /// 執行 `ommd statusline` 子命令。
 pub(crate) fn run(args: StatusLineArgs) {
+    crate::setup::restricted_mode::exit_if_write_refused("statusline");
     let description = match args.description.as_deref() {
         Some("delete") | Some("clear") | Some("remove") | None => {
             match statusline::remove_status_line(&writable_settings_path()) {

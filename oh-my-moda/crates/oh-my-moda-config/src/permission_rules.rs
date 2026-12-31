@@ -461,6 +461,7 @@ fn read_json_object(path: &Path) -> Result<serde_json::Map<String, serde_json::V
 /// 拒絕無效規則（FR-116-04：無效規則不得寫入任何 settings 層）。
 /// 其他鍵值原樣保留（JSON 物件 round-trip；鍵順序可能依字典序重排）。
 pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOutcome, String> {
+    crate::restricted::check_write()?;
     check_rule_in(rule, list).map_err(|reason| format!("拒絕：{reason}"))?;
     if is_yaml_path(path) {
         return Err(format!(
@@ -504,6 +505,7 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
 
 /// 自 settings 檔移除完全符合的規則（允許移除無效規則）。回傳是否有移除。
 pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<bool, String> {
+    crate::restricted::check_write()?;
     if !crate::link_registry::exists(path) {
         return Ok(false);
     }

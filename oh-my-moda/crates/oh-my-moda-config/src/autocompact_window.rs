@@ -203,6 +203,7 @@ pub fn read_auto_compact_enabled(candidates: &[PathBuf]) -> Option<bool> {
 
 /// 把視窗寫回 settings（FR-094-06）：保留檔內其他鍵，只改 `autoCompactWindow`。
 pub fn persist_window(path: &Path, window: AutocompactWindow) -> anyhow::Result<()> {
+    crate::restricted::check_write().map_err(anyhow::Error::msg)?;
     let is_yaml = matches!(path.extension().and_then(|e| e.to_str()), Some("yaml" | "yml"));
     if is_yaml {
         anyhow::bail!("不支援寫回 YAML 設定檔：{}", path.display());

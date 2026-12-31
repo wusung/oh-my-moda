@@ -19,6 +19,7 @@ pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 pub(crate) mod network_notice; // SA-376：啟動時的代理與 TLS 提示
 pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出任何請求前結束
+pub(crate) mod restricted_mode; // SA-050
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
 pub(crate) mod settings_env; // D-145：套用設定檔的 env
@@ -237,6 +238,7 @@ pub(crate) fn collect_startup_warnings(
     warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
+    restricted_mode::exit_if_bypass(settings.permissions.mode); // `--settings`、managed 指定
     // REQ-323 FR-323-40：每個供應商的額外標頭在啟動時就以 ExtraHeaders 驗證，
     // 無效的標頭會讓該供應商停用（於 stderr 警告，不含標頭值）。
     warnings.extend(oh_my_moda_agent::model_access::header_validation_warnings(&settings));
@@ -473,6 +475,7 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
 /// 印出原因並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
     oh_my_moda_config::rm_guard::clean_up(); // D-256
+    restricted_mode::exit_if_bypass_flags(args);
     if let Some(path) = args.config.as_deref() {
         match config_file::load(path) {
             Ok(overrides) => overrides.apply(args),

@@ -61,6 +61,11 @@ impl Sandbox {
         self.envs.push((key.into(), value.into()));
     }
 
+    /// 之後啟動的行程不再帶 `key`。
+    pub fn unenv(&mut self, key: &str) {
+        self.envs.retain(|(k, _)| k != key);
+    }
+
     pub fn write(&self, rel: &str, content: &str) {
         let path = self.path(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

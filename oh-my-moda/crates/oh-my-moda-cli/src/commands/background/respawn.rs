@@ -107,6 +107,7 @@ fn restart(store: &BackgroundSessionStore, session: &BackgroundSessionRecord, fo
     super::process::terminate(session);
     let mut argv = session.argv.clone();
     trust::forget(&mut argv); // 舊版把旗標記在命令裡；信任以紀錄為準
+    trust::keep_restricted(&mut argv, oh_my_moda_config::restricted::active());
     let picks_session = argv.iter().any(|a| SESSION_FLAGS.contains(&a.as_str()));
     if let (Some(conv), false) = (session.conversation_id.as_ref(), picks_session) {
         argv.splice(0..0, ["--resume".to_string(), conv.clone()]);

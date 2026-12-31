@@ -36,8 +36,8 @@ fn finds_project_files_only() {
         find(dir.path(), scope).into_iter().map(|a| a.file.display().to_string()).collect()
     };
     assert_eq!(files(&Scope::default()), [".claude/settings.local.json", "ommd.json"]);
-    assert_eq!(files(&Scope { sources: Some("user, project"), custom: None }), ["ommd.json"]);
-    assert_eq!(files(&Scope { sources: None, custom: Some(Path::new("ommd.json")) }), [".claude/settings.local.json"]);
+    assert_eq!(files(&Scope { sources: Some("user, project"), custom: None, restricted: false }), ["ommd.json"]);
+    assert_eq!(files(&Scope { sources: None, custom: Some(Path::new("ommd.json")), restricted: false }), [".claude/settings.local.json"]);
 }
 
 #[test]
