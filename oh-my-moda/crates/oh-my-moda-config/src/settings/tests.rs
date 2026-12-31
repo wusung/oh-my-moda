@@ -1120,8 +1120,9 @@ fn req175_enforce_reroutes_default_and_warns() {
 fn req175_enforce_all_denied_blocks_startup() {
     // AC-175-15／FR-175-05(d)／FR-175-07：清單全部被 deny → 啟動失敗訊息（含清單與被 deny 者）
     let (report, base) = load_policy_isolated(
-        Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#),
-        Some(r#"{"deniedModels": ["haiku"]}"#),
+        Some(r#"{"availableModels": ["haiku"]}"#),
+        // D-168：managed 層有其他鍵時，enforce 只看 managed 層。
+        Some(r#"{"enforceAvailableModels": true, "deniedModels": ["haiku"]}"#),
     );
     let err = report
         .settings
