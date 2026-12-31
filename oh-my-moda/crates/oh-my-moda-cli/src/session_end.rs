@@ -45,6 +45,12 @@ pub async fn finish_print(session_id: &str) {
     finish_to_stderr("other", &cfg).await;
 }
 
+/// 互動模式離開時呼叫；底部區已還原，不再監看鍵盤。
+pub async fn finish_exit(session_id: &str) {
+    let cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
+    finish_to_stderr("prompt_input_exit", &cfg).await;
+}
+
 /// 是否有登記但尚未執行的 hook；沒有時互動模式不需要顯示進度。
 pub fn pending() -> bool {
     CURRENT.lock().unwrap().is_some()
