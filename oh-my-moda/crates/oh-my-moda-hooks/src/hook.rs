@@ -71,7 +71,7 @@ pub use decision::{HookSource, PreToolUseDecision};
 pub use permission_request::{PermissionAnswer, PermissionRequestInput, PermissionRequestOutcome};
 pub use plugin::PluginHooks;
 pub use pre_compact::{PreCompactInput, PreCompactOutcome};
-pub use session_end::{SessionEndInput};
+pub use session_end::SessionEndInput;
 pub use session_start::{SessionStartInput, SessionStartOutcome};
 pub use stop::{StopInput, StopOutcome};
 pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};

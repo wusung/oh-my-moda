@@ -1,5 +1,5 @@
 use super::*;
-use crate::Hooks;
+use crate::{Hooks, PluginHooks};
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, HookTimeout, Settings};
 use std::time::Duration;
 
@@ -50,7 +50,10 @@ fn budget_cap_60s() {
 
 #[test]
 fn budget_env() {
-    assert_eq!(budget([].into_iter(), Some(Duration::from_secs(10))), Duration::from_secs(10));
+    let secs = Duration::from_secs;
+    assert_eq!(budget([].into_iter(), Some(secs(10))), secs(10));
+    assert_eq!(budget([secs(5)].into_iter(), Some(secs(2))), secs(2), "環境變數取代設定，即使比較小");
+    assert_eq!(budget([].into_iter(), Some(secs(90))), secs(90), "環境變數不受 60 秒上限限制");
 }
 
 /// limit：自己的 timeout、環境變數、預設、不超過 budget。
@@ -111,7 +114,7 @@ fn payload_contains_provided_fields() {
 /// exit 0 加 systemMessage → 沒有訊息。
 #[tokio::test]
 async fn exit_zero_no_failure() {
-    let got = run(vec![hook("printf '{\"systemMessage\":\"x\"}' >&2; exit 0")], "other").await;
+    let got = run(vec![hook("printf '{\"systemMessage\":\"x\"}'")], "other").await;
     assert!(got.is_empty(), "{got:?}");
 }
 
@@ -138,4 +141,28 @@ async fn timeout_failure() {
     settings.hooks.hooks.insert(EVENT.to_string(), vec![HookMatcher { matcher: String::new(), hooks: vec![h], ..Default::default() }]);
     let got = Hooks::new(settings).run_session_end(input("other")).await;
     assert_eq!(got, [failed("sleep 1", "hook failed: hook timed out after 0.2s")]);
+}
+
+/// 外掛的 hook 會執行，但它的 `timeout` 不提高預算。
+#[tokio::test]
+async fn plugin_hooks_run_within_the_default_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("data")).unwrap();
+    let ran = dir.path().join("ran");
+    for (seconds, failures) in [(0, 0), (4, 1)] {
+        let command = format!("touch '{}'; sleep {seconds}", ran.display());
+        let group = json!({"hooks": [{"type": "command", "command": command, "timeout": 30}]});
+        let plugin = PluginHooks {
+            name: "p".into(),
+            root: dir.path().to_path_buf(),
+            data_dir: Some(dir.path().join("data")),
+            groups: vec![(EVENT.to_string(), serde_json::from_value(group).unwrap())],
+            keep_alive: std::sync::Arc::new(()),
+        };
+        let got = Hooks::new(Settings::default()).with_plugins(vec![plugin]).run_session_end(input("other")).await;
+        assert!(ran.exists(), "外掛的 hook 沒有執行");
+        std::fs::remove_file(&ran).unwrap();
+        assert_eq!(got.len(), failures, "{got:?}");
+        assert!(got.iter().all(|f| f.ends_with("timed out after 1.5s")), "{got:?}");
+    }
 }

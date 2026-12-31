@@ -3,7 +3,7 @@
 //! 會話結束時執行，每個會話恰好一次。hook 不能擋下結束，也不改變結束碼；全部輸出捨棄。
 //! 失敗只回傳訊息，不影響呼叫端。`onFailure` 沒有作用。
 use super::failure::{HookFailure, display_name};
-use super::{HookOutcome, Hooks};
+use super::{HookOutcome, Hooks, Matched};
 use oh_my_moda_config::env::lookup_env;
 use oh_my_moda_config::settings::HookTimeout;
 use serde_json::{Value, json};
@@ -38,27 +38,12 @@ impl Hooks {
     /// 執行全部符合的 hook，回傳失敗訊息。
     pub async fn run_session_end(&self, input: SessionEndInput<'_>) -> Vec<String> {
         let env = env_ms();
-        let mut matched: Vec<_> = self
-            .matching_hooks(EVENT, input.reason)
-            .into_iter()
-            .filter(|m| m.plugin.is_none())
-            .collect();
+        let mut matched = self.matching_hooks(EVENT, input.reason);
         let context = payload(&input);
-        let timeouts: Vec<Duration> = matched
-            .iter()
-            .filter_map(|m| match m.hook.timeout {
-                HookTimeout::After(d) => Some(d),
-                _ => None,
-            })
-            .collect();
-        let budget = budget(timeouts.into_iter(), env);
+        // 外掛的 `timeout` 不提高預算，但外掛的 hook 照樣執行。
+        let budget = budget(matched.iter().filter(|m| m.plugin.is_none()).filter_map(own_timeout), env);
         for m in &mut matched {
-            let own = match m.hook.timeout {
-                HookTimeout::After(d) => Some(d),
-                _ => None,
-            };
-            let lim = limit(own, env, budget);
-            m.hook.timeout = HookTimeout::After(lim);
+            m.hook.timeout = HookTimeout::After(limit(own_timeout(m), env, budget));
         }
         let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context, false));
         let mut failures = Vec::new();
@@ -77,21 +62,25 @@ impl Hooks {
     }
 }
 
+/// hook 自己設定的 `timeout`；沒有設定或無效時為 `None`。
+fn own_timeout(m: &Matched) -> Option<Duration> {
+    match m.hook.timeout {
+        HookTimeout::After(d) => Some(d),
+        _ => None,
+    }
+}
+
 fn env_ms() -> Option<Duration> {
-    lookup_env(ENV_VAR)
-        .map(|v| v.trim().parse::<u64>().ok())
-        .flatten()
-        .filter(|&ms| ms > 0)
-        .map(Duration::from_millis)
+    let ms = lookup_env(ENV_VAR)?.trim().parse().ok().filter(|&ms: &u64| ms > 0)?;
+    Some(Duration::from_millis(ms))
 }
 
-/// 整體預算：env 有值就用 env；否則 max(DEFAULT, 清單最大值)，上限 MAX。
+/// 整體預算：`env` 有值就直接使用；否則是 `DEFAULT` 與 `settings` 中最大的，上限 `MAX`。
 fn budget(settings: impl Iterator<Item = Duration>, env: Option<Duration>) -> Duration {
-    let max_setting = settings.fold(Duration::ZERO, |acc, d| acc.max(d));
-    env.unwrap_or(DEFAULT.max(max_setting)).min(MAX)
+    env.unwrap_or_else(|| settings.fold(DEFAULT, Duration::max).min(MAX))
 }
 
-/// 單一 hook 逾時：own.unwrap_or(env.unwrap_or(DEFAULT)).min(budget)。
+/// 單一 hook 的逾時：自己的 `timeout`，其次 `env`，其次 `DEFAULT`；不超過整體預算。
 fn limit(own: Option<Duration>, env: Option<Duration>, budget: Duration) -> Duration {
     own.unwrap_or(env.unwrap_or(DEFAULT)).min(budget)
 }
