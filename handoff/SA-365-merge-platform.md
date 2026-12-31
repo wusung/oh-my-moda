@@ -27,3 +27,5 @@ SA-365（REQ-323 第 1b 批）：對話可以使用設定檔定義的 Chat Compl
 併入 main 之後只跑 `check` 與 module_lint，完整測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1060 f4d9bc5ede8be7920a9b4fea7cf4cb638d733354（pr_merge.py）
