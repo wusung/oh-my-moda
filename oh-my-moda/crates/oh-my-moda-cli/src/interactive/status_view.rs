@@ -5,7 +5,7 @@
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::auth::{self, AuthManager};
 use oh_my_moda_agent::model_access::{self, Route};
-use oh_my_moda_agent::terminal_text::for_stdout;
+use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_config::settings::Settings;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -125,20 +125,20 @@ fn account_for_moda(settings: &Settings) -> String {
 }
 
 /// 排版：依序回傳各列（不含換行），`Connection` 為最後一列。
-/// 所有顯示文字皆經 `for_stdout` 過濾終端控制字元。
+/// 所有顯示文字皆經 `strip_terminal_controls` 過濾終端控制字元。
 pub(super) fn render(status: &Status) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    lines.push(format!("Version:       {}", for_stdout(&status.version)));
+    lines.push(format!("Version:       {}", strip_terminal_controls(&status.version)));
     if let Some(name) = &status.session_name {
-        lines.push(format!("Session name:  {}", for_stdout(name)));
+        lines.push(format!("Session name:  {}", strip_terminal_controls(name)));
     }
-    lines.push(format!("Session ID:    {}", for_stdout(&status.session_id)));
-    lines.push(format!("Directory:     {}", for_stdout(&status.directory)));
-    lines.push(format!("Session kind:  {}", for_stdout(&status.session_kind)));
-    lines.push(format!("Model:         {}", for_stdout(&status.model)));
-    lines.push(format!("Provider:      {}", for_stdout(&status.provider)));
-    lines.push(format!("Account:       {}", for_stdout(&status.account)));
-    lines.push(format!("Connection:    {}", for_stdout(&status.connection)));
+    lines.push(format!("Session ID:    {}", strip_terminal_controls(&status.session_id)));
+    lines.push(format!("Directory:     {}", strip_terminal_controls(&status.directory)));
+    lines.push(format!("Session kind:  {}", strip_terminal_controls(&status.session_kind)));
+    lines.push(format!("Model:         {}", strip_terminal_controls(&status.model)));
+    lines.push(format!("Provider:      {}", strip_terminal_controls(&status.provider)));
+    lines.push(format!("Account:       {}", strip_terminal_controls(&status.account)));
+    lines.push(format!("Connection:    {}", strip_terminal_controls(&status.connection)));
     lines
 }
 
@@ -166,7 +166,7 @@ async fn check_connection(settings: &Settings, model: &str) -> String {
 /// 錯誤訊息只取第一行，最多 200 字元。
 fn failed(error: &str) -> String {
     let line: String = error.lines().next().unwrap_or_default().trim_end().chars().take(200).collect();
-    format!("failed ({})", for_stdout(&line))
+    format!("failed ({})", strip_terminal_controls(&line))
 }
 
 #[cfg(test)]
