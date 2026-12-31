@@ -629,7 +629,7 @@
 | SA-430 | sa | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`：設 1 時從 Bash、hook、stdio MCP 移除金鑰與自訂標頭（D-368 分出） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
 | SA-431 | sa | settings 的 `env` 在會話中更新（只影響子程序；現用 `set_var`，`config/src/settings_env.rs:40`） | Blocked | Low | sa | 2026-12-31 PM 登錄（SA-414 D4）。解除條件：REQ 寫好。 |
 | SA-432 | sa | `Bash` 工具在呼叫之間保留 `cd` 後的目錄（照 CC）；完成後驗 AC-309-28 `CwdChanged` | Blocked | Low | sa | 2026-12-31 PM 登錄（SA-414 第 5 點）。解除條件：REQ 寫好。 |
-| D-372 | defect | safe mode 少了 `Skill` 工具（REQ-051 AC-051-13） | Blocked | Medium | sa | 2026-12-31 PM 依回歸彙整登錄。解除條件：sa 查 CC safe mode 是否保留 `Skill`；CC 也移除就改修 REQ。 |
+| D-372 | defect | safe mode 少了 `Skill` 工具（REQ-051 AC-051-13） | Pending | Medium | lead | **2027-01-01 PM 採用 REQ-051 FR-051-10、AC-051-19（348638f20）：CC 保留 `Skill` 與內建技能，是 ommd 缺陷。可派。** 2026-12-31 PM 依回歸彙整登錄。原解除條件：sa 查 CC safe mode 是否保留 `Skill`；CC 也移除就改修 REQ。 |
 | D-373 | defect | `/skill available` 不列 `~/.claude/skills` 的技能（REQ-063） | Pending | Low | lead | 2026-12-31 PM 依回歸彙整登錄（docs/qa/REGRESS-summary-20261231.md，R-skill-list）。 |
 | D-374 | defect | `/context all` 列表模式長路徑不換行（REQ-080 AC-080-05） | Pending | Low | lead | 2026-12-31 PM 依回歸彙整登錄（同上）。D-042 未涵蓋列表模式。 |
 | D-375 | defect | 安全：沙箱命令執行中，主機端以改名寫入受保護設定檔（提示選 `don't ask again`、另一行程 `ommd mcp add`）會使唯讀保護失效，命令可改寫 `settings.local.json`、`~/.ommd.json` | In Progress | High | swe-20262792 | **2026-12-31 lead 已派 swe-20262792；範圍加 `~/.ommd/.credentials.json`（改名寫回，沙箱命令可能讀到內容；讀碼推定，由測試證實）。** **2026-12-31 PM 依 triage 登錄（部署版 9e9f5210c 實測成立）。可派，不必等 D-230／SA-050。** 修法與必過測試見 handoff/SPEC-next4-20261231-triage.md「沙箱掛載失效」節：受保護檔改原地寫入、寫前備份；D-230 沿用同一函式。外部程式改名無法涵蓋，寫進 `docs/usage.md`。 |
@@ -650,7 +650,7 @@
 | SA-421 | sa | `/cd` 與 `Cd(<path>)` 權限規則（doc-gaps G7） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-408（78c2aa4f2），OQ-408-1、2 照預設；allow 清單以真實路徑比對。可派。** 2026-12-31 PM 登錄。 |
 | SA-422 | sa | `/background [prompt]` 把目前會話轉到背景（doc-gaps G8） | Blocked | Low | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。 |
 | SA-423 | sa | `--append-subagent-system-prompt[-file]`（doc-gaps G9，REQ-030 OQ-5） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-030 FR-030-10～13、AC-030-23～25（ac10ee218），OQ-6 照預設。可派。** 2026-12-31 PM 登錄。 |
-| SA-424 | sa | 一則訊息疊加多個技能（doc-gaps G10） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-007 FR-007-STACK-01～04（b3d18fac7）；`allowed-tools` 改取交集，權限不得寬於任一技能。SA-396、SA-357 之後派。** 2026-12-31 PM 登錄。 |
+| SA-424 | sa | 一則訊息疊加多個技能（doc-gaps G10） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-007 FR-007-STACK-01～04（b3d18fac7）；SA-396、SA-357 之後派。** **2027-01-01 重裁：CC 實測為聯集，`allowed-tools` 照 CC 取聯集（撤回交集）。** 2026-12-31 PM 登錄。 |
 | SA-425 | sa | `CLAUDE_CODE_SUBAGENT_MODEL` 與 `_FORCE`（doc-gaps G11） | Pending | Low | lead | **2026-12-31 PM 採用 REQ-175 FR-175-17／18、AC-175-19／20（ac10ee218），OQ-10 照預設。可派。** 2026-12-31 PM 登錄。 |
 | D-360 | defect | `context` 的 MODE 必填，Claude Code 的 `/context [all]` 為選填 | Pending | Low | lead | 2026-12-31 PM 自 D-357 分出（行為改動）。改 `mode: Option<String>`（handoff/USAGE-merge-20261231/spec-d355-d357.md）。在 D-357 之後做（同一行說明文字）。 |
 | SA-426 | sa | `/continue`（Claude Code 的 `/resume` 別名）未註冊 | Pending | Low | lead | 2026-12-31 PM 登錄（doc-gaps「不適用」清單中不同意的一項）。驗收：`/continue` 行為與 `/resume` 相同。 |
