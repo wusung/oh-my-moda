@@ -22,3 +22,7 @@
 完成後寫 Reply 並通知 lead（`wD:pT`）。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-426-swe-20262792`（分支 `D-426-swe-20262792`，從 main 分出）。測試結果未出時不必等，先寫下一步；修正前的失敗結果放在固定 commit 的暫時 worktree 跑。送審時註明哪些測試還沒有結果。

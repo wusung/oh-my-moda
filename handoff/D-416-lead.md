@@ -61,3 +61,7 @@ D-414（未合入，`D-414-swe-20262788`）不改 `hook_policy.rs` 與狀態列�
 ### Lead 更正（2027-01-01）：文件路徑
 
 使用說明正本是 `<wt>/docs/usage.md`，筆記放 `<wt>/docs/notes/swe/`，都在 worktree 根目錄的 `docs/`。上文若寫 `<wt>/oh-my-moda/docs/usage.md` 或 `<wt>/oh-my-moda/docs/notes/`，以本節為準。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262796**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-416-swe-20262796`（分支 `D-416-swe-20262796`，從 main 分出）。測試結果未出時不必等，先寫下一步；修正前的失敗結果放在固定 commit 的暫時 worktree 跑。送審時註明哪些測試還沒有結果。

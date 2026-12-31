@@ -1145,6 +1145,28 @@ pm 照 triage 預設：`server:` 不需開發旗標（偏離 CC）、超 100 KB 
 **預設（lead）：** exe inode 檢查採；`switching`＋送出鎖採。
 **要 sa 補：** 單次 `-p` 收寄、子代理；速率／去重窗；`dialogExpiry` 無效值；「所有會話」分支；plan／auto 入站判定；`/config` 畫面；macOS peer credential。
 
+### SA-161 第一批修訂（依 sa 補測 `6e045298d`，REQ-161 末節；**與前節衝突以本節為準**）
+
+**照 CC 改**
+- 跳脫：`<`（含全形 `＜`，正規化為 ASCII）、空白、`/`、空白、`channel`，不分大小寫，比對時忽略穿插的零寬字元（字元保留）；涵蓋 `</channel/`、`< / channel`、`<\t/channel`。後一字元是英數、`_`、`-` 則不動（**修正前節「非英數即跳脫」**）。
+- meta：鍵須 `[A-Za-z_][A-Za-z0-9_]*`（`1a`、`é` 丟棄）；值跳脫 `& < > " '`，換行與 Tab 原樣。**任一值非字串、`meta: null`、`content` 非字串 → 整則丟棄**（只記 debug log），連線續用。
+- capability `claude/channel` 非物件 → **整個 MCP server 連線失敗**（原為只不註冊）。
+- **`-p`、stream-json 不投遞**：刪除 `loop_/background_notice.rs` 掛接與相關測試；改測 `-p` 下請求不含事件。
+- 事件**觸發 `UserPromptSubmit`**，`prompt` 為整個區塊（**修正前節不變量**；忙碌情境實測，閒置未測，比照）。hook 擋下則不送。
+- 只有事件的會話：標題不取事件文字（CC 顯示 `(session)`），事件不是 rewind 點。
+**與 CC 不同（待 lead／pm）**
+
+| 項目 | CC | triage 建議 |
+|---|---|---|
+| 工具執行中到達 | 工具結果後插 `system` role 訊息＋不可信警語 | 維持 lead 定案「回合後送」 |
+| 回合後投遞 | user role、無警語 | **加不可信警語（pm 已裁決採）**；測試：回合後投遞含警語 |
+| ANSI 控制碼 | 原樣進模型 | **pm 裁決不剝除**：送模型照 CC 原樣，終端顯示必須跳脫（`for_stdout`）；測試：請求保留 ESC、畫面不含原始 ESC |
+| meta `source` 任何大小寫 | 重複屬性 | 丟棄（pm 已裁決） |
+| 一批上限 | 30 則併一請求 | 維持 20（佇列 100 不變） |
+| 單則大小 | 2 MB 照收 | 維持 100 KB 整則丟棄（pm 已裁決） |
+
+**仍未測：** 非 stdio、permission relay、外掛 channel（含 headless）、組織政策。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。
@@ -1462,3 +1484,7 @@ pm 的規則是「無法驗證就 held」。若沒有驗證方法，預設下同
 | rel-triage | SA-169-full-lead | 註明等 D-406 合入 |
 
 SA-149 補一條：恢復會話、分支會話與壓縮後 `tainted` 要保留，只有 `/clear` 解除。
+
+### Lead 裁決：SA-161（2027-01-01）
+
+工具執行中到達的訊息維持**回合後送出**，不照 CC 在回合中以 system 角色插入：外部伺服器的內容不應取得 system 角色。這是安全偏離，請 pm 記入 REQ-161。其餘照 pm 裁決，規格定案。

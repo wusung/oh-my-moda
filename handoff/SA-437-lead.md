@@ -172,3 +172,8 @@
 - `--permission-prompts auto` 代答：維持您的做法，規格中「一律 `Deny`」不採用。使用說明要寫明這一點。
 - Commit 3 的端到端測試除規格所列，至少要有：`bypassPermissions` 下互動會詢問、`-p` 拒絕；allow 規則與 PreToolUse 的 `allow` 不能放行；子代理與 skill 內嵌 shell 也受限；`auto` 代答放行、plan 模式不放行；PermissionRequest hook 可核准。每個拒絕都斷言外部檔案內容沒有出現在任何模型請求，並有「檔案在工作目錄內」與「沒有開啟設定」兩種對照。
 - 送審時請附 config `--lib`、agent `--lib` 與 `sa437_` 的實跑結果。
+
+### Lead 審查 `884a9f69a`（Commit 3，2027-01-01）：通過
+
+- 各拒絕案例都有只差一個條件的放行對照，並檢查外部內容沒有出現在任何請求。
+- 放行腳本：`bash /tmp/lead-pr3/restart.sh sa437`，以 Bash 背景執行。`sa437_` 若有失敗，先回報再改。
