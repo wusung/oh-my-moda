@@ -124,6 +124,15 @@
 - AC-291-16：使用者與專案有同名技能 → 清單一筆，描述為使用者版本；專案技能與自訂命令同名 → 清單一筆，描述為技能版本；外掛有同名技能 → 另列一筆 `外掛:名稱`。
 - AC-291-16b（D-396；sa 2027-01-01，CC 2.1.358 實測，`docs/architecture/D-396/`）：外掛 `alpha`、`beta` 各有技能 `dup` → 清單兩筆 `alpha:dup`、`beta:dup`；`Skill` 工具與 `/alpha:dup`、`/beta:dup` 各載入自己的內容。`Skill` 工具給裸名 `dup` → 錯誤 `Unknown skill: dup. Several skills match that name: alpha:dup, beta:dup — invoke one by its full name.`。使用者打 `/dup` → 載入 `--plugin-dir` 順序在前者。
   - ommd 部署版現況（`ommd.txt`）：第二個被略過（`plugin "beta": skill 'dup' is already loaded, skipped`），`beta:dup` 用不了；`Skill` 裸名載入第一個（不符）。另 `--plugin-dir` 不可重複給（CC 可以）。
+- AC-291-16c（D-396 補測；CC 2.1.358，`-p`，`docs/architecture/D-396/cc2-2.1.358.txt`）：
+  - `--plugin-dir` 順序反轉 → 歧義訊息名稱序跟著反轉（`beta:dup, alpha:dup`）。
+  - 使用者輸入 `/dup`、`/alpha:dup` **不受** `Skill(…)` deny 限制，照常載入（`Skill` 工具受限）。ommd 同樣不擋，不需另登缺陷。
+  - 第二個技能 `disable-model-invocation: true` → `Skill("dup")` 不算歧義、載第一個；第一個才有該鍵 → 回該鍵的錯誤，不改載第二個。
+  - 子代理 `skills: [dup]` → 預載第一個（不因歧義略過）。
+  - 使用者技能 `dup` 與兩外掛並存 → `/dup`、`Skill("dup")` 都取使用者技能。
+  - 第一個 `user-invocable: false` → `/dup` 回 `This skill can only be invoked by Claude, not directly by users. …`；只有第二個有該鍵 → 載第一個。
+  - `PreToolUse` 的 `tool_input.skill` 是模型給的原字串（`dup` 或 `alpha:dup`），不改成全名。
+  - `--bare`：`/beta:dup` 載 beta、`/dup` 載第一個。
 - AC-291-17：一個 SKILL.md 的 frontmatter 損壞 → 其他技能照列，exit 0。
 - AC-291-18：`Agent` 工具啟動的 subagent 請求含 `Skill` 與清單。
 - AC-291-19：連續兩輪、技能未變 → 兩次請求的清單文字逐位元相同。

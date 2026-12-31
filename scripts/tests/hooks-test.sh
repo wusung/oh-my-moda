@@ -746,6 +746,10 @@ u()   { jq -cn --arg t "$1" '{type:"user",message:{role:"user",content:$t}}'; }
 ures(){ jq -cn '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"x",content:"ok"}]}}'; }
 at()  { jq -cn --arg t "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$t}]}}'; }
 ab()  { jq -cn --arg c "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",id:"x",name:"Bash",input:{command:$c}}]}}'; }
+# ommd 每行一個 JSON 會話檔格式
+ou()  { jq -cn --arg t "$1" '{type:"user",text:$t}'; }
+oa()  { jq -cn --arg t "$1" '{type:"assistant",text:$t}'; }
+oat() { jq -cn --arg t "$1" --arg c "$2" '{type:"assistant",text:$t,tool_calls:[{id:"x",arguments:{command:$c}}]}'; }
 tr_() { local f=$TR/$1.jsonl; shift; printf '%s\n' "$@" > "$f"; echo "$f"; }
 sj()  { jq -cn --arg p "$1" --arg l "${2:-}" --argjson a "${3:-false}" '{session_id:"s",hook_event_name:"Stop",transcript_path:$p,stop_hook_active:$a,last_assistant_message:$l,cwd:"/tmp"}'; }
 n0=$(lines)
@@ -777,6 +781,17 @@ expect allow "transcript_path 不存在" $UC "$(sj "$TR/none.jsonl")"
 expect allow "transcript 全是非 JSON 行（逐行略過，視為沒有內容）" $UC "$(sj "$(tr_ bad 'not json {')")"
 f=$(tr_ partial "$(u 做)" "$(at 'git push')" '{"type":"assistant","mess')
 expect deny "最後一行寫到一半：略過該行、照常檢查前面的輪次" $UC "$(sj "$f")"
+# ommd 格式會話檔（每行一個 JSON；驗收要求三個案例）
+f=$(tr_ o1 "$(ou 執行)" "$(oa '請執行：git -C $WT commit -m x')")
+expect deny "ommd 回覆列出 git commit 但未呼叫工具 → block" $UC "$(sj "$f")"
+# 理由印的是整行指令（含 commit -m x）；hook 內的 .[0:4] 只用來組比對鍵，不截斷理由
+why "ommd 未執行理由列出指令" "commit -m"
+f=$(tr_ o2 "$(ou 執行)" "$(oat '已執行 git -C $WT commit -m x' 'git -C $WT commit -m x')")
+expect allow "ommd 同一回合 tool_calls 已執行該指令 → 放行" $UC "$(sj "$f")"
+f=$(tr_ o3 "$(ou 一)" "$(oat '已執行 git -C $WT commit -m x' 'git -C $WT commit -m x')" "$(ou 二)" "$(oa '再執行：git -C $WT commit -m x')")
+expect deny "ommd 指令上一回合已執行、本回合只寫在回覆裡 → 擋下" $UC "$(sj "$f")"
+f=$(tr_ o4 "$(ou 看狀態)" "$(oat '先確認狀態，再決定要不要 git push' 'git status')" "$(oa '目前乾淨。')")
+expect allow "ommd 呼叫工具前的說明文字不當成最終回覆 → 放行" $UC "$(sj "$f")"
 OUT=$(bash "$H/$UC.sh" --audit "$TR/a.jsonl" "$TR/b.jsonl" 2>&1); RC=$?
 chk "稽核模式 --audit 列出未執行指令的輪次（只列 a）" eval '[ $RC -eq 0 ] && grep -q "^a.jsonl turn#0: " <<<"$OUT" && ! grep -q "^b.jsonl" <<<"$OUT"'
 chk "未執行指令寫到假 repo 的 unexecuted-cmd.log" [ "$(lines)" -gt "$n0" ]
@@ -1050,6 +1065,99 @@ echo y > "$PC/oh-my-moda/docs/notes/swe/NEW.md"
 chk "PC7 新增內層 notes → 拒絕並列外層路徑" eval '! pc deny7 && grep -q "docs/notes/swe/NEW.md → 請改放 docs/notes/swe/NEW.md" "$T/pc.out"'
 git -C "$PC" reset -q; rm "$PC/oh-my-moda/docs/notes/swe/NEW.md"; echo z >> "$PC/oh-my-moda/docs/notes/swe/OLD.md"; echo y > "$PC/docs/notes/swe/NEW.md"
 chk "PC8 改既有內層檔＋外層新檔 → 允許" pc ok8
+
+# ════════════════════════════════════════════════════════════════════════
+# backlog-check.sh --staged 合併列數誤擋修法（HOOK-backlog-check-merge-coordinator）
+sec "backlog-check 合併列數"
+BC=$T/backlog-check; BC_BIN=$T/bc-bin
+mkdir -p "$BC/oh-my-moda/docs/requirements" "$BC_BIN"
+git -C "$BC" init -q -b main
+mkbacklog() { { printf '| ID | 狀態 |\n|---|---|\n'; for i in $(seq 1 "$1"); do printf '| SA-%03d | Pending |\n' "$i"; done; } }
+mkbacklog 20 > "$BC/oh-my-moda/docs/requirements/backlog.md"
+printf 'x\n' > "$BC/oh-my-moda/a.txt"
+git -C "$BC" add -A && git -C "$BC" commit -qm base
+# 腳本放 repo 外（$BC_BIN），避免被 git add -A 提交後切換分支/merge-abort 刪除
+sed "s#$REAL#$BC#g" "$SRC/scripts/backlog-check.sh" > "$BC_BIN/backlog-check.sh"
+chmod +x "$BC_BIN/backlog-check.sh"
+bc_run() { OUT=$(bash "$BC_BIN/backlog-check.sh" --staged 2>&1); RC=$?; }
+bc_assert() { # <期望 ok|fail> <名稱>
+  if [ "$1" = ok ]; then
+    [ "$RC" -eq 0 ] && grep -q '^BACKLOG OK' <<<"$OUT" && pass "$2" || fail "$2（rc=$RC：$OUT）"
+  else
+    [ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "$2" || fail "$2（rc=$RC：$OUT）"
+  fi
+}
+
+# ── 情境 1：一般 commit 刪 10 列（無 MERGE_HEAD）→ 擋 ──
+mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
+git -C "$BC" add oh-my-moda/docs/requirements/backlog.md
+bc_run; bc_assert fail "情境1 一般刪10列擋"
+git -C "$BC" reset -q
+
+# ── 情境 2：合併，index＝MERGE_HEAD，比 HEAD 少 10 列 → 放行 ──
+git -C "$BC" checkout -q -b side
+mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
+git -C "$BC" add -A && git -C "$BC" commit -qm side
+git -C "$BC" checkout -q main
+printf 'main-only\n' >> "$BC/oh-my-moda/a.txt"
+git -C "$BC" add -A && git -C "$BC" commit -qm main-extra   # 讓 main 與 side 分歧（非 fast-forward）
+git -C "$BC" merge --no-ff --no-commit -q side               # 非 ff 合併，產生 MERGE_HEAD，index＝side 版 backlog（10 列）
+[ -n "$(git -C "$BC" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境2 未產生 MERGE_HEAD"
+bc_run; bc_assert ok "情境2 合併 index＝MERGE_HEAD 放行"
+# 情境 2b：移除合併偵測行後，情境 2 必須失敗（base 仍為 HEAD=20，rows=10，少超過 3）
+sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$BC_BIN/backlog-check.sh" > "$BC_BIN/backlog-check-nomerge.sh"
+chmod +x "$BC_BIN/backlog-check-nomerge.sh"
+OUT=$(bash "$BC_BIN/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
+[ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境2b 無合併偵測行則擋下" || fail "情境2b 應擋下（rc=$RC：$OUT）"
+git -C "$BC" merge --abort 2>/dev/null || true
+git -C "$BC" reset -q
+
+# ── 情境 3：合併，index 比 MERGE_HEAD 又刪，比 HEAD 少超過 3 → 擋 ──
+git -C "$BC" checkout -q -b side2
+mkbacklog 17 > "$BC/oh-my-moda/docs/requirements/backlog.md"
+git -C "$BC" add -A && git -C "$BC" commit -qm side2
+git -C "$BC" checkout -q main
+git -C "$BC" merge --no-ff --no-commit -q side2              # MERGE_HEAD＝side2（17 列），index＝17 列
+[ -n "$(git -C "$BC" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境3 未產生 MERGE_HEAD"
+mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
+git -C "$BC" add oh-my-moda/docs/requirements/backlog.md     # index 進一步刪到 10 列
+bc_run; bc_assert fail "情境3 合併 index 進一步刪列擋"
+git -C "$BC" merge --abort 2>/dev/null || true
+git -C "$BC" reset -q
+
+# ── 情境 4：linked worktree 內執行合併，讀到 MERGE_HEAD → 放行 ──
+WT4=$BC-wt4
+git -C "$BC" worktree add -q --detach "$WT4"                 # detached at main（20 列），不與 main 分支衝突
+git -C "$BC" checkout -q -b wt4side                          # 建 10 列分支（共用 git 目錄，WT4 可見）
+mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
+git -C "$BC" add -A && git -C "$BC" commit -qm wt4side
+git -C "$BC" checkout -q main                                # 回 main（20 列）
+git -C "$WT4" merge --no-ff --no-commit -q wt4side           # WT4 內合併，產生 MERGE_HEAD，index＝10 列
+[ -n "$(git -C "$WT4" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境4 未產生 MERGE_HEAD"
+WT4_GIT_DIR=$(git -C "$WT4" rev-parse --absolute-git-dir)
+WT4_INDEX_FILE="$WT4_GIT_DIR/index"
+# 腳本用 $BC 做路徑替換（不含主 tree 路徑），執行時以 GIT_DIR/GIT_INDEX_FILE 指向 WT4 的暫存區與合併狀態
+OUT=$(GIT_DIR="$WT4_GIT_DIR" GIT_INDEX_FILE="$WT4_INDEX_FILE" bash "$BC_BIN/backlog-check.sh" --staged 2>&1); RC=$?
+[ "$RC" -eq 0 ] && grep -q '^BACKLOG OK' <<<"$OUT" && pass "情境4 worktree 合併 MERGE_HEAD 放行" || fail "情境4 應放行（rc=$RC：$OUT）"
+# 情境 4b：對照組，同一 worktree 無合併、直接暫存 10 列 → 擋（base＝HEAD=20，rows=10，無 MERGE_HEAD）
+git -C "$WT4" merge --abort 2>/dev/null || true
+mkbacklog 10 > "$WT4/oh-my-moda/docs/requirements/backlog.md"
+git -C "$WT4" add oh-my-moda/docs/requirements/backlog.md
+OUT=$(GIT_DIR="$WT4_GIT_DIR" GIT_INDEX_FILE="$WT4_INDEX_FILE" bash "$BC_BIN/backlog-check.sh" --staged 2>&1); RC=$?
+[ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境4b 對照組：無合併刪10列擋下" || fail "情境4b 應擋下（rc=$RC：$OUT）"
+# 把 working tree 的 backlog.md 恢復到 HEAD（20 列），否則下一次 merge 會因 local changes 失敗
+git -C "$WT4" checkout HEAD -- oh-my-moda/docs/requirements/backlog.md
+git -C "$WT4" reset -q
+# 情境 4c：移除合併偵測行後，情境 4 必須失敗（重新合併產生 MERGE_HEAD，但 base 不為 0）
+git -C "$WT4" merge --no-ff --no-commit -q wt4side
+[ -n "$(git -C "$WT4" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境4c 未產生 MERGE_HEAD"
+sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$BC_BIN/backlog-check.sh" > "$BC_BIN/backlog-check-nomerge.sh"
+chmod +x "$BC_BIN/backlog-check-nomerge.sh"
+OUT=$(GIT_DIR="$WT4_GIT_DIR" GIT_INDEX_FILE="$WT4_INDEX_FILE" bash "$BC_BIN/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
+[ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境4c 無合併偵測行則擋下" || fail "情境4c 應擋下（rc=$RC：$OUT）"
+git -C "$WT4" merge --abort 2>/dev/null || true
+git -C "$BC" worktree remove --force "$WT4" 2>/dev/null || true
+git -C "$BC" branch -D -q wt4side side side2 2>/dev/null || true
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具

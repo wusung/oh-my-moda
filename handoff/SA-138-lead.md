@@ -20,10 +20,24 @@
 
 - 開工前確認規格列的函式仍在原位，行號可能已移動。
 - 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
-- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-hooks -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-138:` 開頭。
+- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-hooks -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-138:` 開頭。
 - 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>`，項數要大於 0。一律用隔離 HOME 與假憑證。
 - 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/SA-138.md`。
 - 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
 - 每個 commit 後把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead（2027-01-01）：CC 實測已補，兩個 commit 都可派
+
+REQ-129 末節是正本，與規格不同處以它為準：
+
+- 送：`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop`、`UserPromptSubmit`。
+- 不送：`PermissionRequest`、`SessionStart`、`SubagentStart`、`SubagentStop`、子代理內的事件、`async: true` 的 hook。每一項都要有測試，並有會送的對照。
+- `UserPromptSubmit` 的進度訊息可以早於 `system/init`；不需要 `--include-hook-events`。
+- 欄位形狀照該節。沒有測過的事件（例如 `PreCompact`）不送。
+- PR #1122 已合入，第 2 個 commit 的前置已滿足。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788`（單內的 `<wt>`）。兩個 commit 都可以做，條文以 REQ-129 的實測為準。
