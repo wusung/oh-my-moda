@@ -188,24 +188,34 @@ fn d254_overlapping_mounts_claude_dir_cleanup() {
 /// 只剩一個 `Mounts` 還在使用時，`.claude` 與它的佔位檔必須保留。
 #[test]
 fn d254_claude_remains_while_one_mounts_uses() {
-    let temp = tempfile::tempdir().unwrap();
-    let base = temp.path().canonicalize().unwrap();
-    let policy_a = Policy {
-        writable: vec![base.clone()],
-        read_only: vec![base.join(".claude/settings.json")],
-        ..Default::default()
-    };
-    let policy_b = Policy {
-        writable: vec![base.clone()],
-        read_only: vec![base.join(".claude/settings.json")],
-        ..Default::default()
-    };
-    let a = Mounts::build(&policy_a).unwrap(); // A 建立並持有 .claude 目錄
-    let b = Mounts::build(&policy_b).unwrap(); // B 在 .claude 內建立 settings.json
-    drop(b); // B 先結束：刪 settings.json，.claude 仍由 A 持有
-    assert!(base.join(".claude").is_dir(), "只剩一個還在使用時 .claude 應保留");
-    drop(a);
-    assert!(!base.join(".claude").exists());
+    for a_first in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let policy_a = Policy {
+            writable: vec![base.clone()],
+            read_only: vec![base.join(".claude/settings.json")],
+            ..Default::default()
+        };
+        let policy_b = Policy {
+            writable: vec![base.clone()],
+            read_only: vec![base.join(".claude/settings.json")],
+            ..Default::default()
+        };
+        let a = Mounts::build(&policy_a).unwrap(); // A 建立並持有 .claude 目錄
+        let b = Mounts::build(&policy_b).unwrap(); // B 持有 .claude 與 settings.json
+        if a_first {
+            drop(a); // A 先結束：.claude 非空（有 settings.json），取得不到獨佔鎖，標記保留，.claude 必須保留
+            assert!(base.join(".claude").is_dir(), "A 先結束、B 仍在使用：.claude 應保留");
+            assert!(base.join(".claude/settings.json").is_file(), "settings.json 佔位檔應保留");
+            drop(b);
+            assert!(!base.join(".claude").exists(), "B 最後離開：.claude 應被清除");
+        } else {
+            drop(b); // B 先結束：刪 settings.json，.claude 仍由 A 持有
+            assert!(base.join(".claude").is_dir(), "B 先結束、A 仍在使用：.claude 應保留");
+            drop(a);
+            assert!(!base.join(".claude").exists(), "A 最後離開：.claude 應被清除");
+        }
+    }
 }
 
 /// 使用者原有的空 `.claude`（無 ommd 標記）兩種順序結束後仍在，不得被刪除。
@@ -242,7 +252,36 @@ fn d254_users_existing_empty_claude_is_kept() {
     }
 }
 
+/// 使用者原有的空 `.claude`，兩個 `Mounts` 都用 `read_only: [.claude/settings.json]`（不加 marks），
+/// 這才是實際的使用情形：結束後 .claude 仍在，不得被刪除。
+#[test]
+fn d254_users_existing_empty_claude_is_kept_no_marks() {
+    for drop_a_first in [true, false] {
+        for _ in 0..20 {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            std::fs::create_dir(base.join(".claude")).unwrap(); // 使用者原有的空目錄
+            let policy = Policy {
+                writable: vec![base.clone()],
+                read_only: vec![base.join(".claude/settings.json")],
+                ..Default::default()
+            };
+            let a = Mounts::build(&policy).unwrap();
+            let b = Mounts::build(&policy).unwrap();
+            if drop_a_first {
+                drop(a);
+                drop(b);
+            } else {
+                drop(b);
+                drop(a);
+            }
+            assert!(base.join(".claude").is_dir(), "使用者的空 .claude 不得被刪除（無 marks）");
+        }
+    }
+}
+
 /// 期間在 `.claude` 內寫入檔案，結束後目錄與檔案都在；不得因非空而誤刪。
+/// 後半：檔案留下後，再建立一次 `Mounts` 並結束，刪掉該檔案，再建立並結束一次，`.claude` 仍在（標記已移除）。
 #[test]
 fn d254_claude_with_written_file_is_not_removed() {
     let temp = tempfile::tempdir().unwrap();
@@ -259,6 +298,18 @@ fn d254_claude_with_written_file_is_not_removed() {
     drop(m); // .claude 非空，remove_dir 應失敗，目錄與檔案留下
     assert!(claude.is_dir());
     assert!(claude.join("x").is_file());
+
+    // 再建立一次並結束：.claude 非空，不得被刪除。
+    let m2 = Mounts::build(&policy).unwrap();
+    drop(m2);
+    assert!(claude.is_dir());
+    assert!(claude.join("x").is_file());
+
+    // 刪掉使用者檔案，再建立並結束一次：.claude 空，標記已被移除，不得再當 ommd 目錄刪除。
+    std::fs::remove_file(claude.join("x")).unwrap();
+    let m3 = Mounts::build(&policy).unwrap();
+    drop(m3);
+    assert!(claude.is_dir(), "使用者刪除檔案後 .claude 仍在（非 ommd 目錄，不得刪除）");
 }
 
 /// 執行期間 `.claude` 被改名並換上另一個空目錄：兩者都不刪除（same_node 保護）。
@@ -279,4 +330,60 @@ fn d254_renamed_claude_is_not_followed() {
     drop(m); // 須不刪除新 .claude，也不刪除舊 .claude.old
     assert!(base.join(".claude").is_dir(), "新的 .claude 不得被刪除");
     assert!(base.join(".claude.old").exists(), "舊的 .claude 不得被刪除");
+}
+
+/// 三個 `Mounts` 依序開始（A、B、C），六種結束順序各跑一次。
+/// 最後 `.claude` 不存在；任一個還在使用時，`.claude` 與佔位檔都在。
+#[test]
+fn d254_three_mounts_six_end_orders() {
+    let orders: [[usize; 3]; 6] = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    for order in orders {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let policy = Policy {
+            writable: vec![base.clone()],
+            read_only: vec![base.join(".claude/settings.json")],
+            ..Default::default()
+        };
+        let mut mounts: Vec<Option<Mounts>> = vec![
+            Some(Mounts::build(&policy).unwrap()),
+            Some(Mounts::build(&policy).unwrap()),
+            Some(Mounts::build(&policy).unwrap()),
+        ];
+        assert!(base.join(".claude").is_dir(), "order {:?}: .claude 應被建立", order);
+        assert!(
+            base.join(".claude/settings.json").is_file(),
+            "order {:?}: settings.json 佔位檔應存在",
+            order
+        );
+        for (idx, &i) in order.iter().enumerate() {
+            mounts[i] = None; // 釋放該 Mounts
+            if idx < 2 {
+                assert!(
+                    base.join(".claude").is_dir(),
+                    "order {:?} 釋放 #{}：.claude 仍有人使用，應保留",
+                    order,
+                    idx
+                );
+            }
+        }
+        assert!(
+            !base.join(".claude").exists(),
+            "order {:?}: 最後一個離開，.claude 應被清除",
+            order
+        );
+        assert_eq!(
+            std::fs::read_dir(base).unwrap().count(),
+            0,
+            "order {:?}: 專案目錄應為空",
+            order
+        );
+    }
 }

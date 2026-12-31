@@ -81,27 +81,16 @@ fn leftovers_are_adopted_under_concurrent_subprocesses() {
         }
     });
 
-    let mut result = Ok(());
     for i in 0..50 {
         drop(Placeholder::create(&path, Mark::Json).unwrap());
         assert!(path.exists(), "第 {i} 次：佔位檔應存在");
-        match Placeholder::join(&path) {
-            Ok(Some(p)) => p.release(),
-            Ok(None) => {
-                result = Err("join 失敗".into());
-                break;
-            }
-            Err(e) => {
-                result = Err(format!("join 錯誤: {e}").into());
-                break;
-            }
-        }
+        let p = Placeholder::join(&path).unwrap().expect("join 應認得佔位檔");
+        p.release();
         assert!(!path.exists(), "第 {i} 次後仍有殘留");
     }
 
     stop.store(true, Ordering::Relaxed);
     let _ = bg.join();
-    result.expect("concurrent subprocesses 應不留殘留");
 }
 
 /// 測試環境必須支援 xattr；不支援時明確失敗，不可略過。

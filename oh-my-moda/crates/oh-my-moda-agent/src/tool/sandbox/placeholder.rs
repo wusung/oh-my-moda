@@ -3,9 +3,11 @@
 //! 刪除主機上的檔案或目錄會讓其他沙箱在該處的掛載失效，所以每個持有者都取共享鎖（檔案與目錄皆然），
 //! 能取得獨佔鎖的最後一個才刪除；同時執行的多個 ommd 也適用。
 //! 檔案的內容是合法的空設定（JSON 與 YAML 皆是），或 git 能忽略的內容；異常結束而留下時，下一個沙箱命令會認出它並清除。
-//! 目錄只有建立者會在最後離開時刪除；加入者（不論種類、不論是不是使用者自己的空目錄）只持鎖，永不刪除：寧可留下空目錄，也不刪別人的目錄。
+//! 目錄只有建立者在最後離開時刪除；加入者若目錄有 ommd 標記（由建立者設定）且是最後離開，也可刪除。
+//! 使用者自己的空目錄無標記，永不刪除：寧可留下空目錄，也不刪別人的目錄。
 
 use super::mount_check::open_real;
+use std::ffi::CStr;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
@@ -21,9 +23,9 @@ pub(super) enum Mark {
     GitComment,
     /// git 的 `commondir`：`.` 加換行，git 會去掉結尾換行。沙箱內自身唯讀。
     GitCommonDir,
-    /// git 的目錄（`hooks`、`worktrees`、`modules`）：空目錄。建立者在最後離開時刪除；加入者（含使用者自己的空目錄）永不刪除。
+    /// git 的目錄（`hooks`、`worktrees`、`modules`）：空目錄。建立者在最後離開時刪除；加入者若目錄有 ommd 標記且是最後離開，也可刪除。
     GitDir,
-    /// 其他目錄（上層目錄）：只有建立者在最後離開時刪除。
+    /// 其他目錄（上層目錄）：只有建立者在最後離開時刪除；加入者若目錄有 ommd 標記且是最後離開，也可刪除。
     Dir,
 }
 
@@ -32,7 +34,7 @@ const MARKS: [&[u8]; 3] = [b"{}\n \n  \n", b"# ommd sandbox placeholder (safe to
 /// 任一種佔位內容的最大長度。
 const MAX_MARK: u64 = 64;
 /// 在建立者建立的目錄 fd 上設定的 xattr：標記此目錄由 ommd 建立，可在最後離開時刪除。
-const XATTR_NAME: &[u8] = b"user.ommd.sandbox\0";
+const XATTR_NAME: &CStr = c"user.ommd.sandbox";
 const XATTR_VALUE: &[u8] = b"1\0";
 
 impl Mark {
@@ -81,7 +83,7 @@ fn set_mark(file: &File) {
     let _ = unsafe {
         libc::fsetxattr(
             file.as_raw_fd(),
-            XATTR_NAME.as_ptr() as *const i8,
+            XATTR_NAME.as_ptr(),
             XATTR_VALUE.as_ptr() as *const libc::c_void,
             XATTR_VALUE.len(),
             0,
@@ -95,7 +97,7 @@ fn has_mark(file: &File) -> bool {
     unsafe {
         libc::fgetxattr(
             file.as_raw_fd(),
-            XATTR_NAME.as_ptr() as *const i8,
+            XATTR_NAME.as_ptr(),
             buf.as_mut_ptr() as *mut libc::c_void,
             buf.len(),
         ) >= 0
@@ -107,7 +109,7 @@ fn remove_mark(file: &File) {
     let _ = unsafe {
         libc::fremovexattr(
             file.as_raw_fd(),
-            XATTR_NAME.as_ptr() as *const i8,
+            XATTR_NAME.as_ptr(),
         )
     };
 }
@@ -201,20 +203,36 @@ impl Placeholder {
         Ok(Some(Self { path, _parent: anchored, lock: file, is_dir: false, creator: true }))
     }
 
-    /// `path` 是空目錄時一起持有（任何沙箱建立的或使用者自己的）。有東西、不是目錄、不存在時回 `None`。
-    /// 加入者只持鎖，可在最後離開且目錄有 ommd 標記時刪除（使用者自己的空目錄無標記，永不刪）。
-    pub fn join_dir(path: &Path) -> io::Result<Option<Self>> {
-        let (anchored, path) = anchor(path)?;
-        if empty_dir(&path) != Some(true) {
+    /// `path` 是目錄時一起持有。`wanted` 決定是否持有：不符合、不是目錄或沒有權限時回 `None`。
+    /// 上鎖後再檢查 `same_node` 與 `wanted`，不符時回 `Interrupted`（呼叫端已有重試）。
+    fn hold_dir(path: &Path, wanted: fn(&File, &Path) -> bool) -> io::Result<Option<Self>> {
+        let (anchored, path) = match anchor(path) {
+            Ok(r) => r,
+            Err(e) if e.kind() == ErrorKind::InvalidInput => return Ok(None), // 到了根目錄，不再往上
+            Err(e) => return Err(e),
+        };
+        if !path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
             return Ok(None);
         }
-        let lock = File::open(&path).map_err(|_| io::Error::from(ErrorKind::Interrupted))?;
+        let lock = match File::open(&path) {
+            Ok(lock) => lock,
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => return Ok(None),
+            Err(_) => return Err(ErrorKind::Interrupted.into()),
+        };
+        if !wanted(&lock, &path) {
+            return Ok(None);
+        }
         flock(&lock, libc::LOCK_SH)?;
-        // 等鎖的期間可能已被刪除、換掉或放入東西。
-        if !same_node(&lock, &path) || empty_dir(&path) != Some(true) {
+        if !same_node(&lock, &path) || !wanted(&lock, &path) {
             return Err(ErrorKind::Interrupted.into());
         }
         Ok(Some(Self { path, _parent: anchored, lock, is_dir: true, creator: false }))
+    }
+
+    /// `path` 是空目錄時一起持有（任何沙箱建立的或使用者自己的）。有東西、不是目錄、不存在時回 `None`。
+    /// 加入者只持鎖，可在最後離開且目錄有 ommd 標記時刪除（使用者自己的空目錄無標記，永不刪）。
+    pub fn join_dir(path: &Path) -> io::Result<Option<Self>> {
+        Self::hold_dir(path, |_, path| empty_dir(path) == Some(true))
     }
 
     pub fn is_dir(&self) -> bool {
@@ -238,9 +256,7 @@ impl Placeholder {
             }
             match std::fs::remove_dir(&self.path) {
                 Ok(()) => return,
-                Err(e)
-                    if e.kind() == ErrorKind::NotEmpty || e.kind() == ErrorKind::DirectoryNotEmpty =>
-                {
+                Err(e) if e.kind() == ErrorKind::DirectoryNotEmpty => {
                     remove_mark(&self.lock); // 有使用者內容，移除標記，不再當 ommd 目錄
                     return;
                 }
@@ -262,30 +278,17 @@ impl Placeholder {
     /// 遇到第一個不符合的就停。回傳順序由外到內。上鎖後再檢查 `same_node`。
     /// 沒有權限開啟時停止往上，不可讓命令失敗。
     pub fn hold_parents(path: &Path) -> io::Result<Vec<Self>> {
-        let mut out: Vec<Self> = Vec::new();
-        let mut cur = path.parent();
-        while let Some(parent) = cur {
-            let Ok(meta) = parent.symlink_metadata() else { break };
-            if !meta.is_dir() {
-                break;
+        let mut held = Vec::new();
+        for parent in path.ancestors().skip(1) {
+            match Self::hold_dir(parent, |dir, path| has_mark(dir) || empty_dir(path) == Some(true)) {
+                Ok(Some(placeholder)) => held.push(placeholder),
+                Err(e) if e.kind() == ErrorKind::Interrupted => return Err(e),
+                // 不符合、到了根目錄或沒有權限：不再往上，命令照常執行。
+                Ok(None) | Err(_) => break,
             }
-            let marked = File::open(parent)
-                .ok()
-                .is_some_and(|f| has_mark(&f));
-            let empty = empty_dir(parent) == Some(true);
-            if !marked && !empty {
-                break;
-            }
-            match Self::join_dir(parent) {
-                Ok(Some(p)) => out.push(p),
-                Ok(None) => break,
-                Err(e) if e.kind() == ErrorKind::PermissionDenied => break,
-                Err(e) => return Err(e),
-            }
-            cur = parent.parent();
         }
-        out.reverse();
-        Ok(out)
+        held.reverse();
+        Ok(held)
     }
 }
 
