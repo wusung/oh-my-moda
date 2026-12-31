@@ -16,11 +16,12 @@
 
 ## Reply
 
-### rel-pm（2027-01-01）：Done：草稿備妥，等 PR 合入
+### rel-pm（2027-01-01）：Done：草稿備妥，等 PR 合入（#1149 已合入並套用）
 
 - 草稿：`/home/ubuntu/Workspace/oh-my-moda/docs/notes/changelog-drafts/usage-review-notes-20270101.md`（原文與改文；另含先前 D-409、SA-203 `plansDirectory` 兩項待辦）。
-- PR 合入狀態（依本機 main）：#1149（SA-203）已合入（merge ec22e5b099）；其餘 #1140（D-346）、#1147（D-387）、#1139（SA-220）、#1136（D-383）、#1150（D-409）尚未合入，`docs/usage.md` 未套用。
+- PR 合入狀態（依本機 main）：#1149（SA-203）已合入（merge ec22e5b099），其 usage.md 修改已套用；草稿狀態表已將 #1149 改為「已合入 ec22e5b099」。其餘 #1140（D-346）、#1147（D-387）、#1139（SA-220）、#1136（D-383）、#1150（D-409）尚未合入，`docs/usage.md` 對應部分未套用。
 - 與審查意見的差異（#1140）：`--permission-prompts none` 不是單純刪除。PreToolUse hook 要求詢問而沒有人能回答時（含 `none`），PermissionRequest hook 仍不執行（分支 `permission_request.rs` 的 `asks_hook`），改文併入該項。
+- 與審查意見的差異（#1149 SA-203 第 5(a) 項）：草稿建議「（符號連結、硬連結不算）」改為「（符號連結、硬連結不算；硬連結只在 Linux 與 macOS 檢查）」，但 PR 實際合入的 `docs/usage.md` 僅保留「（符號連結、硬連結不算）」，未加 Linux/macOS 註記。依「以程式為準」原則，以 PR 實際內容為準；若需補 Linux/macOS 註記，另立項處理。
 - 另見（不在本單範圍、未改）：`docs/usage.md` 約 5895、5927 行仍寫「plan 模式不要同時使用 `--permission-prompts auto`，命令與寫檔會直接執行」，沒標版本；同檔約 586 行寫 v0.12.0 起已修正（D-162）。
 - 後續：待其餘 PR 合入後，重新派 rel-pm，依草稿狀態表逐項套用至 `docs/usage.md`，並在「狀態」欄填 commit。
-Done：草稿備妥，等 PR 合入；合入後依草稿狀態表套用至 docs/usage.md。
+Done：草稿備妥，等 PR 合入；#1149 已合入並套用；其餘 PR 合入後依草稿狀態表套用至 docs/usage.md。

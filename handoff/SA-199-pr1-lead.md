@@ -81,3 +81,7 @@
 ### Lead（2027-01-01）：放行測試被取消的原因
 
 `agent --lib`（run 53021393626）是 cancelled，不是測試失敗。同一個 worktree 裡，你自己的 `--lib sessions_directory` 與放行腳本同時跑，兩者會互相取消。請停掉你在 `SA-199-pr1-swe-20262788` 這個 worktree 裡的其他測試（只停這個 worktree 的），再執行一次 `bash /tmp/lead-pr3/restart.sh sa199a`；`--lib` 已包含 `sessions_directory`。
+
+### lead 稽核（2027-01-01）
+
+未結。PR #1174 已開但有衝突。下一步（lead）：併 main、解衝突後重跑測試。

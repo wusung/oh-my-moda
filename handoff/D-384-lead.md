@@ -81,3 +81,43 @@ CC 在 plan 模式的 `-p` 會把寫入交給核准工具，allow 就寫入；om
 ### PM 定案（2027-01-01，REQ-203）：範圍
 
 受保護路徑維持一律拒絕（安全例外）。一般檔案在 plan 模式 `-p` 帶核准工具時要照 CC 交給核准工具，**另立 D-444，不在本單**；本單維持 `-p` 一律拒絕，測試不要寫死成永久規格，註明 D-444 會改。
+
+### 執行者（2027-01-01）：swe-20262796 接手
+
+lead 派工審查結果（2027-01-01）：D-384 目前沒有 swe 在做，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-384-swe-20262796` 有未 commit 改動（9 檔，84 insertions / 16 deletions，含新檔 `tests/it/d384_plan_write_asks.rs`），分支 `D-384-swe-20262796`。由 swe-20262796 接手同一 worktree，**不重置、不丟棄既有改動**，繼續依 D-384-lead.md 執行（測試 → 修正 → help.rs/usage.md 文件 → 筆記），commit 訊息以 `D-384:` 開頭。執行前先以 `git status --short` 確認既有改動仍在，不執行 `git stash`/`git reset --hard`。
+
+### swe-20262796 執行結果（2027-01-01）
+
+D-384 已完成，全部變更已 commit（HEAD `cb6d4b9895`：主要變更 `6725ba69fc` 13 檔 372 insertions / 19 deletions；測試按鍵修正 `cb6d4b9895` 1 檔）。工作樹乾淨，未執行 `task_pr.py`、未合併、未移除 worktree。
+
+驗證輸出：
+- `bash scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` → `Finished dev profile [unoptimized + debuginfo] target(s) in 41.97s`，exit 0（僅既有 unused-import 警告）。
+- `python3 -I scripts/py/module_lint.py` → `MODULE-LINT OK`，exit 0。
+- `quick_test.py test oh-my-moda-cli d384_` → 12 passed, 0 failed（QUICK PASS run 53048353428）。
+- `quick_test.py test oh-my-moda-cli d313_` → 7 passed, 0 failed（QUICK PASS run 53048869966）。
+- `quick_test.py test oh-my-moda-cli d314_` → 18 passed, 0 failed（QUICK PASS run 53049396111）。
+- `quick_test.py test oh-my-moda-cli sa203_` → 4 passed, 0 failed（QUICK PASS run 53049738320）。
+- `quick_test.py test oh-my-moda-agent --lib` → 1736 passed, 0 failed（QUICK PASS run 53050091004）。
+
+以上皆在主 tree `/home/ubuntu/Workspace/oh-my-moda/handoff/D-384-lead.md` 的交接單步驟內完成；等候 lead 審查。
+
+### swe-20262796 執行結果（2027-01-01，文件補充；lead 審查 6725ba69fc、cb6d4b9895 回覆）
+
+lead 審查指出 `docs/usage.md` 缺一項，已補完並 commit（`2ff5d69563`，只改文件，1 檔 2 insertions / 2 deletions）：
+- 計畫模式標題不再說「互動、`-p` 與子代理相同」，改為「互動 session 詢問使用者、`-p` 與遠端控制一律拒絕」。
+- 補寫：`-p` 與遠端控制的 `write`／`edit`，含受保護路徑，即使 `--permission-prompt-tool` 回 allow 也不寫入；這一點與 Claude Code 不同。v0.12.0 起，尚未出版。
+
+不需重跑測試；等候 lead 最終審查。
+
+### Lead 審查 `6725ba69fc`、`cb6d4b9895`（2027-01-01）：程式與測試通過，文件缺一項
+
+`<wt>/docs/usage.md` 約 596-600 行，只改文件，一個 commit（`D-384:`）：
+
+1. 補寫 `-p` 與遠端控制的 `write`／`edit` 一律拒絕，**含受保護路徑**，即使 `--permission-prompt-tool` 回 allow 也不寫入；這一點**與 Claude Code 不同**（前面「Lead 補充」要求寫明）。
+2. 上一層標題「互動、`-p` 與子代理相同」已不成立，改掉。
+
+commit 後通知 lead，不需重跑測試。
+
+### Lead（2027-01-01）：放行
+
+**Done：** 文件補充 `2ff5d69563` 已核對，task PR #1193 已開（https://github.com/wusung/oh-my-moda/pull/1193），等 review、CI 與合併。D-444 等本 PR 合入後派。

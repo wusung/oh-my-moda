@@ -125,3 +125,7 @@
 - `list` 不標示自動帶入（撤 FR-135-06），只在紀錄寫 `auto: true`。
 - `prune`：非 TTY 須 `-y`，TTY 問 `[y/N]`，一併刪除資料目錄；停用中的相依仍算需要。
 - `validate`、`defaultEnabled: false`、`--plugin-dir`、同名異來源：照 REQ-135 末節。
+
+### lead 稽核（2027-01-01）
+
+未派。裁決已定，swe 名額空出後依本單前置派工。

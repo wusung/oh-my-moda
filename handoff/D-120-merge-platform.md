@@ -2,9 +2,9 @@
 **PR:** #1131 https://github.com/wusung/oh-my-moda/pull/1131
 **分支：** D-120-swe-20262799
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-120-swe-20262799
-**Head：** e075a9f794c176c50a2ced614acde5ba0fe7ec4e
+**Head：** 6f4aeb91a328795389e16bb9308a0c5f6a9ed408
 **標題：** D-120: 修正接回功能（IpcServer 不重複 bind，attach 已結束則 --resume，--bg 常駐執行初始 prompt）
-**開立：** task_pr.py 2027-01-01 04:58:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 07:24:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-120

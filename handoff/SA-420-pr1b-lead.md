@@ -45,3 +45,7 @@
 ### Lead 更正（2027-01-01）：第 1 張 PR 與補件合成一張
 
 補件分支已含第 1 張 PR 的全部 commit，只開補件這一張，少排一輪 CI。原分支 `SA-420-pr1-swe-20262775` 不開 PR。放行指令：`bash /tmp/lead-pr3/stop.sh sa420`，再以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa420b`。合入後才做 D-419。
+
+### lead 稽核（2027-01-01）
+
+**Done：** 合併後的一張 PR #1157 已開（MERGEABLE、檢查無失敗），後續由 PR 審查與合併追蹤。D-419 仍等其合入。
