@@ -1,5 +1,5 @@
 //! D-378：專案層、local 層的 `plansDirectory` 不得指到專案外（寫入與保留期清理）。
-//! D-379、D-135：計畫檔豁免只適用預設目錄與不受保護的目錄，且要求目標是只有一個名稱的一般檔。
+//! D-379：計畫檔豁免只適用預設目錄與不受保護的目錄。D-135 的案例在 `d314_plan_mode_tui.rs`（`-p` 沒有該豁免）。
 //! `-p` 端到端；HOME 與 cwd 都是測試自己的目錄。每個「不寫」都有只差一個條件的「寫入」對照。
 #![cfg(target_os = "linux")]
 
@@ -131,19 +131,4 @@ fn d379_protected_plan_directories_are_not_exempt() {
     }
     let sb = sandbox(&["home/.moda/plans"]);
     assert!(write(&sb, "plan", &format!("home/.moda/plans/{}", file_name(SESSION))).0, "預設目錄");
-}
-
-/// 預設目錄在受保護的 `.moda` 內：只有本會話、單一名稱的計畫檔能讓 allow 規則生效。
-#[test]
-fn d135_default_plan_file_exemption_in_accept_edits() {
-    for (session, linked, expected) in [(SESSION, false, true), (OTHER, false, false), (SESSION, true, false)] {
-        let sb = sandbox(&["home/.moda/plans"]);
-        put_settings(&sb, Layer::User, json!({"allow": ["Write"]}));
-        let rel = format!("home/.moda/plans/{}", file_name(session));
-        if linked {
-            std::fs::write(sb.path("proj/victim.txt"), "old").unwrap();
-            std::fs::hard_link(sb.path("proj/victim.txt"), sb.path(&rel)).unwrap();
-        }
-        assert_eq!(write(&sb, "acceptEdits", &rel).0, expected, "session={session} linked={linked}");
-    }
 }
