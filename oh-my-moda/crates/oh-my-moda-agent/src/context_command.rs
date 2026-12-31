@@ -473,7 +473,7 @@ mod tests;
 pub fn known_context_window(agent: &Agent) -> Option<u64> {
     let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
     let endpoint = agent.model.endpoint()?;
-    oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window.map(u64::from)
+    oh_my_moda_model::model_limits::cached_limits(endpoint, agent.settings.wire_model(&model_id)).context_window.map(u64::from)
 }
 
 /// `ommd context` (REQ-080): visualize context window usage of the most recent

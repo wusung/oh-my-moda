@@ -106,6 +106,18 @@ pub(crate) struct Run {
 
 /// `ommd -p go --output-format stream-json <args>`；HOME 與 settings 隔離，cwd 為 `work`。
 pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
+    run_env(args, home, work, settings, script, &[])
+}
+
+/// 同上，另在 `ommd` 行程設定環境變數。
+pub(crate) fn run_env(
+    args: &[&str],
+    home: &Path,
+    work: &Path,
+    settings: &Value,
+    script: Vec<Value>,
+    extra_env: &[(&str, &str)],
+) -> Run {
     let settings_file = home.join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
     let (port, requests) = start_stub(script);
@@ -119,6 +131,7 @@ pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, scr
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env_remove("OMMD_API_KEY")
         .current_dir(work)
+        .envs(extra_env.iter().copied())
         .stdin(Stdio::null())
         .output()
         .expect("spawn ommd -p");

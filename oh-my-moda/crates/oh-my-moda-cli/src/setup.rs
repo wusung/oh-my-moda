@@ -407,6 +407,15 @@ pub(crate) fn defined_providers_line(settings: &Settings) -> Option<String> {
     Some(format!("Defined providers: {}", ids.join(", ")))
 }
 
+/// 模型不在端點清單時，說明 `modelOverrides` 把它換成哪個 ID；沒有對應時不印。
+pub(crate) fn print_override_note(settings: &Settings, name: &str) {
+    use oh_my_moda_agent::terminal_text::for_stderr;
+    let wire = settings.wire_model(name);
+    if wire != name {
+        eprintln!("note: '{}' is overridden to '{}' by modelOverrides", for_stderr(name), for_stderr(wire));
+    }
+}
+
 /// Fail-fast validation for an explicit `--model` flag: the requested model
 /// must appear in the endpoint's `/v1/models` list. Exits with code 1 and a
 /// stderr message (including the available list, or the fetch failure reason)
@@ -430,9 +439,10 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
     };
     endpoint_trust::exit_if_blocked(settings);
     let probe = model_access::anthropic_or_setup_token(settings, name.clone());
+    let wire = settings.wire_model(&name);
     match probe.list_models().await {
         Ok(models) => {
-            if !models.iter().any(|m| m == &name) {
+            if !models.iter().any(|m| m == wire) {
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
                     oh_my_moda_agent::terminal_text::for_stderr(requested)
@@ -449,6 +459,7 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
                         eprintln!("{}", line);
                     }
                 }
+                print_override_note(settings, &name);
                 std::process::exit(1);
             }
         }
@@ -474,6 +485,8 @@ pub(crate) fn apply_config(args: &mut Args) {
             }
         }
     }
+    // SA-177：`opus` 等別名先展開，之後的政策、驗證與 modelOverrides 都用展開後的名稱。
+    args.model = args.model.take().map(|name| oh_my_moda_config::model_policy::resolve_alias_str(&name));
     apply_debug(args);
     oh_my_moda_config::settings_env::log_applied();
     oh_my_moda_config::path_rules::set_session_root(); // D-148：相對規則的起點

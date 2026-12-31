@@ -167,3 +167,59 @@ async fn a_subscription_stops_at_its_time_limit() {
     until_stopped(&table, "evt_1", None, async { "closed".to_string() }).await;
     assert!(take_one(&table).prompt.contains("[Subscription stopped: closed]"));
 }
+
+/// 使用者停止：不喚醒，通知附帶事件與停止原因，取走後清空；重複停止與不存在的 id 都回 false。
+#[test]
+fn stop_by_user_puts_stop_notice_on_next_request_only() {
+    let table = one("主分支的建置");
+    event(&table, json!({"id": 1}));
+    assert!(table.stop_by_user("evt_1"));
+    assert!(!table.wakes_main(), "使用者停止不得自行喚醒");
+    assert!(table.active().is_empty());
+    let notice = take_one(&table);
+    assert!(notice.prompt.contains("{\"id\":1}"), "{}", notice.prompt);
+    assert!(
+        notice.prompt.contains("[Subscription stopped: the user stopped it]"),
+        "{}",
+        notice.prompt
+    );
+    assert!(table.take_for_main().is_empty(), "取走後不得再出現");
+    assert!(!table.stop_by_user("evt_1"), "同一 id 再停一次應回 false");
+    assert!(!table.stop_by_user("does-not-exist"), "不存在的 id 應回 false");
+}
+
+/// stop_active 只標記仍有效的訂閱，已由伺服器停止的保留原本原因；仍有效的會喚醒。
+#[test]
+fn stop_active_keeps_other_subscriptions_reason() {
+    let table = Subscriptions::new();
+    table.register("a", "ci", "build.finished", "a");
+    table.register("b", "ci", "deploy.finished", "b");
+    table.push("a", EventUpdate::Stopped("server revoked".to_string()));
+    table.stop_active("X");
+    assert!(table.wakes_main(), "仍有效的訂閱需喚醒主對話");
+    let notices: Vec<String> = table
+        .take_for_main()
+        .into_iter()
+        .map(|n| n.prompt)
+        .collect();
+    assert_eq!(notices.len(), 2, "{notices:?}");
+    assert!(
+        notices.iter().any(|p| p.contains("[Subscription stopped: server revoked]")),
+        "{notices:?}"
+    );
+    assert!(
+        notices.iter().any(|p| p.contains("[Subscription stopped: X]")),
+        "{notices:?}"
+    );
+    assert!(table.take_for_main().is_empty());
+}
+
+/// 使用者停止會中止已記下的背景工作。
+#[tokio::test]
+async fn stop_by_user_aborts_background_work() {
+    let table = one("x");
+    let work = tokio::spawn(std::future::pending::<()>());
+    table.set_abort("evt_1", work.abort_handle());
+    assert!(table.stop_by_user("evt_1"));
+    assert!(work.await.unwrap_err().is_cancelled(), "背景工作應被中止");
+}

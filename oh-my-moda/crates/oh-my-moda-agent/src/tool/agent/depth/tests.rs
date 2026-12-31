@@ -45,7 +45,20 @@ async fn limit_reached_at_max_depth() {
             scope_child(descend(n - 1)).await
         })
     }
-    // 深度 MAX_NESTED_DEPTH 時已達上限；未達上限的層數不觸發。
-    assert!(descend(MAX_NESTED_DEPTH).await);
-    assert!(!descend(MAX_NESTED_DEPTH - 1).await);
+    // 深度 limit() 時已達上限；未達上限的層數不觸發。
+    assert!(descend(limit()).await);
+    assert!(!descend(limit() - 1).await);
+}
+
+#[tokio::test]
+async fn parse_limit_invalid_inputs_use_default() {
+    assert_eq!(parse_limit(None), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("")), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("   ")), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("0")), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("-1")), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("abc")), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("1")), 1);
+    assert_eq!(parse_limit(Some("3")), DEFAULT_LIMIT);
+    assert_eq!(parse_limit(Some("  12  ")), 12);
 }

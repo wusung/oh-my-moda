@@ -133,6 +133,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         checkpoint: "checkpoint",
         context: "context",
         keybindings: "keybindings",
+        model_overrides: "modelOverrides",
         output_style: "outputStyle",
         skills: "skills",
         statusline: "statusLine",
@@ -445,6 +446,7 @@ fn merge_candidates(
         let is_project = guard.is_project_file(&layer, &path);
         sandbox::collect_layer(&mut trusted, is_project, sandbox_locked, &obj, &parsed.settings.permissions); // 解析失敗已先移除
         super::http_hook::drop_null_limits(&mut obj); // D-203
+        super::model_overrides::drop_invalid(&mut obj); // SA-177：無效條目不覆蓋低層的值
         obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);
         pending.push((obj, Origin { layer: layer.clone(), path: origins.workspace.join(&path), project: is_project }));
