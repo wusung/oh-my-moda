@@ -138,18 +138,50 @@ fn install_rejects_names_that_are_paths() {
     assert!(registry(&env).contains("\"demo\""));
 }
 
-/// 在外掛目錄內 `install .`：以目錄名稱登記。
+/// 在 `dir` 內執行 `ommd plugin …`；回傳（結束碼，stderr）。
+fn run_in(env: &Env, dir: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").current_dir(dir).arg("plugin").args(args).output().unwrap();
+    (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+/// 在外掛目錄內 `install .` 以目錄名稱登記，之後同樣用 `.` 指稱；對照：別的目錄找不到。
 #[test]
-fn installing_the_current_directory_uses_its_name() {
+fn the_current_directory_names_the_installed_plugin() {
     let env = Env::new();
     let source = env.path("here-plugin");
     std::fs::create_dir_all(source.join(".claude-plugin")).unwrap();
-    std::fs::write(source.join(".claude-plugin/plugin.json"), r#"{"name":"here-plugin"}"#).unwrap();
     std::fs::create_dir_all(source.join("skills/s")).unwrap();
-    std::fs::write(source.join("skills/s/SKILL.md"), "---\nname: s\ndescription: d\n---\nbody\n").unwrap();
-    let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").current_dir(&source).args(["plugin", "install", "."]).output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let files = [source.join(".claude-plugin/plugin.json"), source.join("skills/s/SKILL.md")];
+    std::fs::write(&files[0], r#"{"name":"here-plugin"}"#).unwrap();
+    std::fs::write(&files[1], "---\nname: s\ndescription: d\n---\nbody\n").unwrap();
+    let before = files.clone().map(|f| std::fs::read(f).unwrap());
+
+    let (code, stderr) = run_in(&env, &source, &["install", "."]);
+    assert_eq!(code, Some(0), "{stderr}");
     assert!(registry(&env).contains("\"here-plugin\""), "{}", registry(&env));
-    plugin(&env, &["uninstall", "here-plugin"]);
-    assert!(source.join(".claude-plugin/plugin.json").is_file(), "外掛目錄仍在");
+
+    let installed = registry(&env);
+    let (code, stderr) = run_in(&env, &env.path("work"), &["uninstall", "."]);
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(stderr.contains("PLG_UNINSTALL_NOT_FOUND"), "{stderr}");
+    assert_eq!(registry(&env), installed);
+
+    for command in ["disable", "enable", "uninstall"] {
+        let (code, stderr) = run_in(&env, &source, &[command, "."]);
+        assert_eq!(code, Some(0), "{command}：{stderr}");
+    }
+    assert!(!registry(&env).contains("here-plugin"), "{}", registry(&env));
+    assert_eq!(files.map(|f| std::fs::read(f).ok()), before.map(Some), "外掛目錄內容不變");
+}
+
+/// 本機路徑寫法但不存在：指出路徑不存在，紀錄不變。
+#[test]
+fn a_missing_local_path_is_reported_as_missing() {
+    let env = Env::new();
+    for spec in ["./nope", "../nope", "/nonexistent/nope"] {
+        let (code, stderr) = run_in(&env, &env.path("work"), &["install", spec]);
+        assert_eq!(code, Some(2), "{spec}：{stderr}");
+        assert!(stderr.contains("本機路徑不存在") && stderr.contains(spec), "{spec}：{stderr}");
+        assert!(registry(&env).is_empty(), "{spec}");
+    }
 }

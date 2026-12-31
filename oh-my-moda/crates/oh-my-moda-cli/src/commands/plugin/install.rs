@@ -1,6 +1,6 @@
 use crate::*;
 use oh_my_moda_agent::tool::bash::sandbox_status;
-use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
+use super::state::{dir_name, save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use super::hook_notice;
 use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::{printable, printable_json};
@@ -164,10 +164,7 @@ fn display_name(path: &Path, name: &str) -> String {
     if !path.is_dir() {
         return name.to_string();
     }
-    // `.`、`..`、`foo/..` 沒有 `file_name`，改取實際目錄的名稱。
-    let own = path.file_name().map(|n| n.to_os_string());
-    let own = own.or_else(|| path.canonicalize().ok()?.file_name().map(|n| n.to_os_string()));
-    own.map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned())
+    dir_name(path).unwrap_or_else(|| name.to_string())
 }
 
 /// 名稱會用在路徑與指稱外掛：拒絕空字串、`.`、`..`，以結束碼 1 結束。
@@ -372,7 +369,12 @@ async fn run_install_command(command: &str, timeout: Duration) -> (bool, bool) {
 /// 判斷是否為 git 位址；形狀像 git 位址但無法解析時印錯誤並以退出碼 2 結束（不發網路請求）。
 fn resolve_git_source(plugin: &str, path_exists: bool) -> Option<git_source::GitSource> {
     git_source::classify(plugin, path_exists).unwrap_or_else(|e| {
-        eprintln!("{e}");
+        // 明顯是本機路徑的寫法：指出路徑不存在，而不是 git 位址格式錯誤。
+        if ["./", "../", "/", "~/"].iter().any(|prefix| plugin.starts_with(prefix)) {
+            eprintln!("Error: PLG_INSTALL_PATH_NOT_FOUND 本機路徑不存在：{}", printable(plugin));
+        } else {
+            eprintln!("{e}");
+        }
         std::process::exit(2);
     })
 }
