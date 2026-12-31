@@ -36,7 +36,7 @@ pub struct TrustRecord {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LinkKind {
+pub(crate) enum LinkKind {
     Worker,
     Respawn,
     Attach,
@@ -79,7 +79,7 @@ pub(super) fn link_child(cmd: &mut Command, var: &str, id: &str, store: &Backgro
 }
 
 /// 本行程以 `kind` 身分所屬的紀錄識別碼。
-pub(super) fn link(kind: LinkKind) -> Option<&'static str> {
+pub(crate) fn link(kind: LinkKind) -> Option<&'static str> {
     LINK.get()?.as_ref().filter(|(k, _)| *k == kind).map(|(_, id)| id.as_str())
 }
 

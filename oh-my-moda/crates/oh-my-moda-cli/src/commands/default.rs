@@ -2,6 +2,7 @@ use crate::*;
 use crate::commands::background::note_worker_conversation;
 use crate::commands::background::ipc::{BgIpc, IpcClient, IpcMsg, IpcServer};
 use crate::commands::background::BackgroundSessionStore;
+use crate::commands::background::trust::{self, LinkKind};
 use oh_my_moda_agent::denials::Denials;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_agent::tool::{BashTool, Tool};
@@ -525,14 +526,8 @@ async fn background_run(
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     note_worker_conversation(active_session);
 
-    // 背景行程的記錄 id 由啟動方透過 OMMD_BG_WORKER 環境變數傳遞。
-    let record_id = match std::env::var("OMMD_BG_WORKER") {
-        Ok(id) => id,
-        Err(_) => {
-            eprintln!("Error: background session launched without OMMD_BG_WORKER");
-            std::process::exit(1);
-        }
-    };
+    // 背景行程的記錄 id 由啟動方透過 OMMD_BG_WORKER 環境變數傳遞（已由 take_link 讀入 LINK，環境變數已移除）。
+    let record_id = trust::link(LinkKind::Worker).expect("background session launched without OMMD_BG_WORKER");
 
     // 建立設定與模型（與 --print 相同，但輸出透過 IPC 而非 stdout）。
     let settings = load_cli_settings(&args, args.permission_prompts);
