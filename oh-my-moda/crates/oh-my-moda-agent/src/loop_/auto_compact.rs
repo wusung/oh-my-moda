@@ -89,9 +89,6 @@ impl AgenticLoop {
         if measured.actual < auto::threshold(eff) {
             return Ok(());
         }
-        if self.auto_turn.thrash.on_threshold() == Verdict::Thrashing {
-            anyhow::bail!("{}", auto::THRASH_MESSAGE);
-        }
 
         let budget = SummaryBudget::new(window, base, measured.scale());
         // 手動與既有自動壓縮都不保留尾端（keep = 0），行為不變。
@@ -117,7 +114,7 @@ impl AgenticLoop {
                 return Ok(());
             }
         }
-        if self.auto_turn.thrash.on_threshold() == Verdict::Thrashing {
+        if self.auto_turn.thrashing() {
             anyhow::bail!(auto::THRASH_MESSAGE);
         }
         // 手動與既有自動壓縮都不保留尾端（keep = 0），行為不變。
