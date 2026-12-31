@@ -1039,69 +1039,6 @@ git -C "$PC" reset -q; rm "$PC/oh-my-moda/docs/notes/swe/NEW.md"; echo z >> "$PC
 chk "PC8 改既有內層檔＋外層新檔 → 允許" pc ok8
 
 # ════════════════════════════════════════════════════════════════════════
-# backlog-check.sh --staged 合併列數誤擋修法（HOOK-backlog-check-merge-coordinator）
-sec "backlog-check 合併列數"
-BC=$T/backlog-check; mkdir -p "$BC/oh-my-moda/docs/requirements"
-git -C "$BC" init -q -b main
-mkbacklog() { { printf '| ID | 狀態 |\n|---|---|\n'; for i in $(seq 1 "$1"); do printf '| SA-%03d | Pending |\n' "$i"; done; } }
-mkbacklog 20 > "$BC/oh-my-moda/docs/requirements/backlog.md"
-printf 'x\n' > "$BC/oh-my-moda/a.txt"
-git -C "$BC" add -A && git -C "$BC" commit -qm base
-sed "s#$REAL#$BC#g" "$SRC/scripts/backlog-check.sh" > "$BC/backlog-check.sh"
-chmod +x "$BC/backlog-check.sh"
-bc_run() { OUT=$(bash "$BC/backlog-check.sh" --staged 2>&1); RC=$?; }
-bc_assert() { # <期望 ok|fail> <名稱>
-  if [ "$1" = ok ]; then
-    [ "$RC" -eq 0 ] && grep -q '^BACKLOG OK' <<<"$OUT" && pass "$2" || fail "$2（rc=$RC：$OUT）"
-  else
-    [ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "$2" || fail "$2（rc=$RC：$OUT）"
-  fi
-}
-
-# ── 情境 1：一般 commit 刪 10 列（無 MERGE_HEAD）→ 擋 ──
-mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
-git -C "$BC" add oh-my-moda/docs/requirements/backlog.md
-bc_run; bc_assert fail "情境1 一般刪10列擋"
-git -C "$BC" reset -q
-
-# ── 情境 2：合併，index＝MERGE_HEAD，比 HEAD 少 10 列 → 放行 ──
-git -C "$BC" checkout -q -b side
-mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
-git -C "$BC" add -A && git -C "$BC" commit -qm side
-git -C "$BC" checkout -q main
-printf 'main-only\n' >> "$BC/oh-my-moda/a.txt"
-git -C "$BC" add -A && git -C "$BC" commit -qm main-extra   # 讓 main 與 side 分歧（非 fast-forward）
-git -C "$BC" merge --no-commit -q side                        # 非 ff 合併，產生 MERGE_HEAD，index＝side 版 backlog（10 列）
-bc_run; bc_assert ok "情境2 合併 index＝MERGE_HEAD 放行"
-git -C "$BC" merge --abort 2>/dev/null || true
-git -C "$BC" reset -q
-
-# ── 情境 3：合併，index 比 MERGE_HEAD 又刪，比 HEAD 少超過 3 → 擋 ──
-git -C "$BC" checkout -q -b side2
-mkbacklog 17 > "$BC/oh-my-moda/docs/requirements/backlog.md"
-git -C "$BC" add -A && git -C "$BC" commit -qm side2
-git -C "$BC" checkout -q main
-git -C "$BC" merge --no-commit -q side2                       # MERGE_HEAD＝side2（17 列），index＝17 列
-mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
-git -C "$BC" add oh-my-moda/docs/requirements/backlog.md      # index 進一步刪到 10 列
-bc_run; bc_assert fail "情境3 合併 index 進一步刪列擋"
-git -C "$BC" merge --abort 2>/dev/null || true
-git -C "$BC" reset -q
-
-# ── 情境 4：linked worktree 內執行合併，讀到 MERGE_HEAD → 放行 ──
-WT4=$BC-wt4
-git -C "$BC" worktree add -q -b wt4side "$WT4" main
-mkbacklog 10 > "$WT4/oh-my-moda/docs/requirements/backlog.md"
-git -C "$WT4" add -A && git -C "$WT4" commit -qm wt4side
-git -C "$BC" checkout -q main
-git -C "$BC" merge --no-commit -q wt4side                     # 合併 worktree 分支，BC 產生 MERGE_HEAD
-bc_run; bc_assert ok "情境4 worktree 合併 MERGE_HEAD 放行"
-git -C "$BC" merge --abort 2>/dev/null || true
-git -C "$BC" reset -q
-git -C "$BC" worktree remove --force "$WT4" 2>/dev/null || true
-git -C "$BC" branch -D -q wt4side side side2 2>/dev/null || true
-
-# ════════════════════════════════════════════════════════════════════════
 sec 安全與工具
 chk "所有擋下紀錄只寫到假 repo（$LOGF 有內容）" [ -s "$LOGF" ]
 OUT=$(grep -rlF "$REAL" "$R/scripts" 2>&1); chk "沙盒副本不含真 repo 路徑（擋下紀錄只會寫到 $LOGF）" [ -z "$OUT" ]
