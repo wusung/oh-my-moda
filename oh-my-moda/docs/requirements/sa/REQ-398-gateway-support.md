@@ -31,7 +31,7 @@
   - 會話 id：ommd 的會話 UUID。不保存會話時用本次行程的隨機 UUID。
   - 子代理 id、上層子代理 id：隨機識別碼。
   - **不得**含或衍生自使用者名稱、電子郵件、帳號、主機名稱、作業系統、工作目錄、repo 或分支名稱、會話名稱、任務標題、`--from-pr`、檔案內容、提示文字、金鑰。不得以上述資料雜湊產生。
-- **FR-398-02 Anthropic Messages 端點（moda 與 REQ-326 供應商）：** 照 CC，預設送 `x-claude-code-session-id`，子代理加 `x-claude-code-agent-id`、`x-claude-code-parent-agent-id`。主回合與輔助請求（壓縮、標題、分類器）都送。
+- **FR-398-02 Anthropic Messages 端點（moda 與 REQ-326 供應商）：** 照 CC，預設送 `x-claude-code-session-id`，子代理加 `x-claude-code-agent-id`、`x-claude-code-parent-agent-id`。主回合與輔助請求（壓縮、標題、分類器、`count_tokens`）都送；清單請求（`GET /v1/models`）不送（PM 2027-01-01，照 CC 2.1.358）。
 - **FR-398-03 Chat Completions 與 Responses 供應商：** `providers.<id>.sessionHeader` 是標頭名稱；設了才送，值是會話 id，子代理相同。型錄的 `opencode-go` 預設 `x-opencode-session`。
 - **FR-398-04 穩定：** 同一會話、resume、`/model` 切換後值不變；`/clear` 與 fork 是新會話，值改變。
 - **FR-398-05 不可改寫：** `headers`、`ANTHROPIC_CUSTOM_HEADERS`、`OMMD_CUSTOM_HEADERS` 的同名值不覆蓋它。只送給該端點，重新導向到其他來源時不帶。
@@ -99,3 +99,15 @@
 
 # 變更紀錄
 - 2026-12-31：初版（SA-372）。
+
+# CC 2.1.358 實測：非 Messages 請求的會話標頭（SA-372；sa 2027-01-01，`docs/architecture/SA-372/`）
+
+| 請求 | `X-Claude-Code-Session-Id` | `x-app` |
+|---|---|---|
+| `POST /v1/messages` | 帶 | 帶 |
+| `POST /v1/messages/count_tokens` | 帶 | 帶 |
+| `GET /v1/models`（`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`） | **不帶** | 不帶 |
+| `HEAD /api/hello` | 不帶 | 不帶 |
+
+`ANTHROPIC_CUSTOM_HEADERS` 的自訂標頭：`/v1/messages`、`count_tokens`、`/v1/models` 都帶。同一互動會話的值與 `/status` 的 Session ID 相同。派工取值「清單請求不送會話標頭」與 CC 一致。
+

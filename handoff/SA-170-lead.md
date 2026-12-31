@@ -48,3 +48,20 @@ REQ-170 末節是正本，與規格不同處以它為準：
 3. 「送過訊息」以本次執行期間是否送出使用者訊息判斷。恢復會話後沒送訊息就離開的情形，REQ-170 沒有實測，先照條文字面處理並在 Reply 註明。
 
 `interactive_loop` 在 197 行的上限，SA-396 也會改它；開工前重新量測，不得增加。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262775**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-170-swe-20262775`（分支 `SA-170-swe-20262775`，從 main 分出）。測試結果未出時不必等，先寫下一步；修正前的失敗結果放在固定 commit 的暫時 worktree 跑。送審時註明哪些測試還沒有結果。
+
+### Lead 審查 `ea8cc1598`、`02fe08a30`、`a67b9cd4e`（2027-01-01）：通過
+
+- 「恢復後沒送訊息不印」的做法接受。`sa170_` 全部通過後即可放行。
+- 請先以 `rg` 找出比對結尾輸出（例如 `Goodbye!`）的既有測試，確認不受新增兩行影響，結果寫進 Reply。
+- 放行腳本：`bash /tmp/lead-pr3/restart.sh sa170`，以 Bash 背景執行。
+
+### Lead（2027-01-01）：放行測試 1 項失敗，改測試
+
+`sa170_resume_hint::every_way_out_prints_it_unless_the_session_is_not_kept`（run 53019254733）停在 `\x03\x03`：畫面已出現 `Press Ctrl-C again to exit`，但程式沒有結束。Ctrl+C 由 SIGINT 處理，兩個位元組同時寫入時核心會把兩個訊號合併成一個，屬測試寫法問題。
+
+- 改為送第一個 `\x03`，等畫面出現 `Press Ctrl-C again to exit`，再送第二個。同檔其他地方若也一次送兩個 `\x03`，一併改。`\x04\x04` 由讀取端處理，不受影響，不要改。
+- 斷言不變，不必再審；commit 後以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa170`。

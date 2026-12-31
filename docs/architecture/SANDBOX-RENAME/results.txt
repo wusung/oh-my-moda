@@ -1,0 +1,286 @@
+D-439 原型輸出。kernel 7.0.0-56-generic，bubblewrap 0.11.1，ext4，AppArmor 限制一般使用者的命名空間＝1
+
+######## 現
+## 家目錄唯讀（預設）
+案例 | 現況
+a 不動 | 擋住
+b 改名覆蓋 | 讀到
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 讀到
+e 父目錄換新 | 讀到
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 讀到
+h 隱藏目錄重建 | 讀到
+i 執行中建立 | 讀到
+j denyRead 改名 | 讀到
+k 設定檔改名 | 寫入
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 寫入
+k3 .claude 換新 | 寫入
+k4 根目錄 .mcp.json | 寫入
+k5 主機 git config | 寫入
+k6 主機 git checkout | 寫入
+## 家目錄可寫（allowWrite ~/）
+案例 | 現況
+a 不動 | 擋住
+b 改名覆蓋 | 讀到＋寫入
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 讀到＋寫入
+e 父目錄換新 | 讀到＋寫入
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 讀到＋寫入
+h 隱藏目錄重建 | 讀到＋寫入
+i 執行中建立 | 讀到＋寫入
+## 相容（案例 a）
+現況 {'proj_new_file': True, 'proj_claude_new': True, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': True, 'home_subdir_late_seen': True}
+
+######## D
+## 家目錄唯讀（預設）
+案例 | D tmpfs
+a 不動 | 擋住
+b 改名覆蓋 | 擋住
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 擋住
+e 父目錄換新 | 擋住
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 擋住
+h 隱藏目錄重建 | 擋住
+i 執行中建立 | 擋住
+j denyRead 改名 | 擋住
+k 設定檔改名 | 寫入
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 寫入
+k3 .claude 換新 | 寫入
+k4 根目錄 .mcp.json | 寫入
+k5 主機 git config | 寫入
+k6 主機 git checkout | 寫入
+## 家目錄可寫（allowWrite ~/）
+案例 | D tmpfs
+a 不動 | 寫到暫存
+b 改名覆蓋 | 寫到暫存
+b 對照：旁邊 | 寫到暫存
+c 原地覆寫 | 寫到暫存
+d 刪除重建 | 寫到暫存
+e 父目錄換新 | 寫到暫存
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 擋住
+h 隱藏目錄重建 | 擋住
+i 執行中建立 | 寫到暫存
+## 相容（案例 a）
+D tmpfs {'proj_new_file': True, 'proj_claude_new': True, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': False, 'home_subdir_late_seen': True}
+
+######## 目
+## 家目錄唯讀（預設）
+案例 | 目錄 dir
+a 不動 | 擋住
+b 改名覆蓋 | 讀到
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 讀到
+e 父目錄換新 | 讀到
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 讀到
+h 隱藏目錄重建 | 讀到
+i 執行中建立 | 讀到
+j denyRead 改名 | 讀到
+k 設定檔改名 | 擋住
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 擋住
+k3 .claude 換新 | 寫入
+k4 根目錄 .mcp.json | 寫入
+k5 主機 git config | 寫入
+k6 主機 git checkout | 擋住
+## 家目錄可寫（allowWrite ~/）
+案例 | 目錄 dir
+a 不動 | 擋住
+b 改名覆蓋 | 讀到＋寫入
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 讀到＋寫入
+e 父目錄換新 | 讀到＋寫入
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 讀到＋寫入
+h 隱藏目錄重建 | 讀到＋寫入
+i 執行中建立 | 讀到＋寫入
+## 相容（案例 a）
+目錄 dir {'proj_new_file': True, 'proj_claude_new': False, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': True, 'home_subdir_late_seen': True}
+
+######## C
+## 家目錄唯讀（預設）
+案例 | C landlock
+a 不動 | 擋住
+b 改名覆蓋 | 擋住
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 擋住
+e 父目錄換新 | 擋住
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 擋住
+h 隱藏目錄重建 | 擋住
+i 執行中建立 | 擋住
+j denyRead 改名 | 擋住
+k 設定檔改名 | 擋住
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 擋住
+k3 .claude 換新 | 擋住
+k4 根目錄 .mcp.json | 擋住
+k5 主機 git config | 擋住
+k6 主機 git checkout | 擋住
+## 家目錄可寫（allowWrite ~/）
+案例 | C landlock
+a 不動 | 擋住
+b 改名覆蓋 | 擋住
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 擋住
+e 父目錄換新 | 擋住
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 擋住
+h 隱藏目錄重建 | 擋住
+i 執行中建立 | 擋住
+## 相容（案例 a）
+C landlock {'proj_new_file': False, 'proj_claude_new': False, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': False, 'home_subdir_late_seen': True}
+
+######## B
+## 家目錄唯讀（預設）
+案例 | B kill
+a 不動 | 擋住
+b 改名覆蓋 | 讀到＋終止
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 讀到＋終止
+e 父目錄換新 | 讀到＋終止
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 讀到＋終止
+h 隱藏目錄重建 | 終止
+i 執行中建立 | 讀到＋終止
+j denyRead 改名 | 讀到＋終止
+k 設定檔改名 | 終止
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 寫入＋終止
+k3 .claude 換新 | 終止
+k4 根目錄 .mcp.json | 寫入＋終止
+k5 主機 git config | 終止
+k6 主機 git checkout | 終止
+## 家目錄可寫（allowWrite ~/）
+案例 | B kill
+a 不動 | 擋住
+b 改名覆蓋 | 終止
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 寫入＋終止
+e 父目錄換新 | 寫到暫存＋終止
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 讀到＋寫入＋終止
+h 隱藏目錄重建 | 讀到＋寫入＋終止
+i 執行中建立 | 讀到＋寫入＋終止
+## 相容（案例 a）
+B kill {'proj_new_file': True, 'proj_claude_new': True, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': True, 'home_subdir_late_seen': True}
+
+######## E
+## 家目錄唯讀（預設）
+案例 | E overlay
+a 不動 | 擋住
+b 改名覆蓋 | 擋住
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 擋住
+e 父目錄換新 | 擋住
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 擋住
+h 隱藏目錄重建 | 擋住
+i 執行中建立 | 擋住
+j denyRead 改名 | 擋住
+k 設定檔改名 | 寫入
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 寫入
+k3 .claude 換新 | 寫入
+k4 根目錄 .mcp.json | 寫入
+k5 主機 git config | 寫入
+k6 主機 git checkout | 寫入
+## 家目錄可寫（allowWrite ~/）
+案例 | E overlay
+## 相容（案例 a）
+E overlay {'proj_new_file': True, 'proj_claude_new': True, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': True, 'home_subdir_late_seen': True}
+
+######## F
+## 家目錄唯讀（預設）
+案例 | F repair
+a 不動 | 擋住
+b 改名覆蓋 | 短暫讀到
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 擋住
+e 父目錄換新 | 短暫讀到
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 擋住
+h 隱藏目錄重建 | 擋住
+i 執行中建立 | 短暫讀到
+j denyRead 改名 | 擋住
+k 設定檔改名 | 擋住
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 短暫寫入
+k3 .claude 換新 | 短暫寫入
+k4 根目錄 .mcp.json | 擋住
+k5 主機 git config | 擋住
+k6 主機 git checkout | 擋住
+## 家目錄可寫（allowWrite ~/）
+案例 | F repair
+a 不動 | 擋住
+b 改名覆蓋 | 短暫讀到＋短暫寫入
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 擋住
+e 父目錄換新 | 短暫讀到＋短暫寫入
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 短暫讀到＋短暫寫入
+h 隱藏目錄重建 | 短暫寫入
+i 執行中建立 | 寫到暫存
+## 相容（案例 a）
+F repair {'proj_new_file': True, 'proj_claude_new': True, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': True, 'home_subdir_late_seen': True}
+
+######## 組
+## 家目錄唯讀（預設）
+案例 | 組合 overlay dir repair
+a 不動 | 擋住
+b 改名覆蓋 | 擋住
+b 對照：旁邊 | 擋住
+c 原地覆寫 | 擋住
+d 刪除重建 | 擋住
+e 父目錄換新 | 擋住
+f 隱藏目錄內改名 | 擋住
+g 隱藏目錄換新 | 擋住
+h 隱藏目錄重建 | 擋住
+i 執行中建立 | 擋住
+j denyRead 改名 | 擋住
+k 設定檔改名 | 擋住
+k 對照：旁邊 | 擋住
+k2 設定檔重建 | 擋住
+k3 .claude 換新 | 寫到暫存
+k4 根目錄 .mcp.json | 短暫寫入
+k5 主機 git config | 擋住
+k6 主機 git checkout | 擋住
+## 家目錄可寫（allowWrite ~/）
+案例 | 組合 overlay dir repair
+## 相容（案例 a）
+組合 overlay dir repair {'proj_new_file': True, 'proj_claude_new': False, 'home_legit_read': True, 'home_legit_edit_seen': True, 'home_late_file_seen': True, 'home_subdir_late_seen': True}
+
+######## 覆疊相容 extra.sh
+whiteout 建立：可（一般使用者）
+exec-ok
+whiteout：主機後來建立仍看不到
+. .. bin proj s.sock 
+家目錄內的專案可寫
+家目錄其他位置唯讀
+啟動時間平均：一般 29037 微秒，overlay 36401 微秒
+一般掛載：sock-ok
+overlay：ConnectionRefusedError: [Errno 111] Connection refused
+overlay＋掛回 socket：sock-ok
+
+######## 連續置換 150 次，單獨執行
+('F repair', 'ro', 'b 改名覆蓋', 150) 迴圈 53388 讀到 1743 寫入 32 終止 False 動作 144 補掛微秒中位/最大 (6267, 51432) 錯誤 [] 
+('F repair', 'rw', 'b 改名覆蓋', 150) 迴圈 45655 讀到 1473 寫入 1477 終止 False 動作 145 補掛微秒中位/最大 (4325, 35776) 錯誤 [] 
+('F repair', 'ro', 'k 設定檔改名', 150) 迴圈 11370 讀到 10796 寫入 1260 終止 False 動作 135 補掛微秒中位/最大 (6397, 61562) 錯誤 [] 

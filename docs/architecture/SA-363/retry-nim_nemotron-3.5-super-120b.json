@@ -1,0 +1,19 @@
+{
+ "model": "nim/nemotron-3.5-super-120b",
+ "rows": [
+  {
+   "case": "retry_messages_user_red",
+   "status": 503,
+   "at": "2026-12-31T17:02:40Z",
+   "answer": "",
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.ServiceUnavailableError: ServiceUnavailableError: Nvidia_nimException - content safety screening is temporarily unavailable\\n\\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "retry_messages_no_image",
+   "status": 200,
+   "at": "2026-12-31T17:02:46Z",
+   "answer": "",
+   "error": null
+  }
+ ]
+}
