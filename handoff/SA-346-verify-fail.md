@@ -76,3 +76,14 @@ PR #1058 這次 CI 失敗（run 52881110759）是 main 的測試編譯失敗（`
 
 - 最後一行是 `TASKPR OPEN`：貼 `tail -12 /tmp/lead-346g/run.log`，結束。
 - 出現 `STOP` 或 `SA346 HAS FAILURES`：貼最後 30 行，通知 lead，停下。
+
+## 重驗：PR #1058 CI FAIL（run 52894166193）（head 3839ab8c1107ec27bf69a2ccb479ae530aac7f60）
+**來源：** 任務分支 `SA-346-swe-20262717` 的 PR #1058 CI FAIL（run 52894166193）（head 3839ab8c1107ec27bf69a2ccb479ae530aac7f60），PR https://github.com/wusung/oh-my-moda/pull/1058
+**失敗項目**：CI FAIL（run 52894166193）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d144_readonly_bash::read_rules_restrict_commands_under_any_name run=52894166193 base=52866116178
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-346` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

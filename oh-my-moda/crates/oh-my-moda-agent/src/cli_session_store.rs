@@ -328,3 +328,6 @@ pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), Sessio
     fs::rename(&tmp, path).map_err(SessionError::Io)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

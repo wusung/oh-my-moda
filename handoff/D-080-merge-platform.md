@@ -46,3 +46,5 @@ Commit `544934474`：
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #1065 431f71c073bd2496dfe3d7f67e7d34f62632ae7d（pr_merge.py）
