@@ -96,5 +96,6 @@ fn a_restored_multiline_draft_is_not_submitted() {
     std::thread::sleep(CYCLES);
     assert!(stub.requests().is_empty());
     let hooked = std::fs::read_to_string(sb.path("inputs")).unwrap();
-    assert_eq!(hooked.lines().filter(|l| !l.is_empty()).count(), 1, "{hooked}");
+    // hook 的 `echo` 會把 JSON 裡的 `\n` 轉成換行，不能用行數算呼叫次數。
+    assert_eq!(hooked.matches("hook_event_name").count(), 1, "{hooked}");
 }
