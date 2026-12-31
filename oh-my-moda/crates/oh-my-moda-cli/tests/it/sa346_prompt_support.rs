@@ -17,36 +17,21 @@ pub fn hook(sb: &Sandbox, name: &str, stdout: &str, code: i32) -> Value {
     json!({"type": "command", "command": format!("cat >> '{root}/inputs'; echo >> '{root}/inputs'; cat '{root}/out-{name}'; {stderr}exit {code}")})
 }
 
-/// 安裝 `SessionStart` hook（matcher 為 source；`None`＝`*` 全部來源）。
-pub fn install_session_start(sb: &Sandbox, hooks: &[Value], matcher: Option<&str>) {
-    let group = match matcher {
-        Some(m) => json!({"matcher": m, "hooks": hooks}),
-        None => json!({"hooks": hooks}),
-    };
-    sb.settings(json!({"hooks": {"SessionStart": [group]}}));
+/// `SessionStart` 的設定；`matcher` 比對 `source`。
+pub fn on_start(matcher: &str, hooks: &[Value]) -> Value {
+    json!({"hooks": {"SessionStart": [{"matcher": matcher, "hooks": hooks}]}})
 }
 
-/// `SessionStart` command hook：記一次執行、保存輸入、印出 `stdout`，以 `code` 結束。
-pub fn session_start_hook(sb: &Sandbox, stdout: &str, code: i32) -> Value {
-    std::fs::write(sb.path("").join("out-session-start"), stdout).unwrap();
-    let (root, stderr) = (sb.path(""), if code == 0 { "" } else { "echo WHY-STDERR >&2; " });
-    let root = root.display();
-    json!({"type": "command", "command": format!("cat >> '{root}/inputs'; echo >> '{root}/inputs'; cat '{root}/out-session-start'; {stderr}exit {code}")})
+/// 請求中 `SessionStart` 的內容，依序。
+pub fn start_texts(body: &Value) -> Vec<String> {
+    user_texts(body).into_iter().filter(|t| t.contains("SessionStart:")).collect()
 }
 
-/// `hookSpecificOutput.additionalContext` 給 `SessionStart`。
-pub fn session_start_context(text: &str) -> String {
-    json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}).to_string()
-}
-
-/// `systemMessage` 給 `SessionStart`。
-pub fn session_start_system_message(text: &str) -> String {
-    json!({"systemMessage": text}).to_string()
-}
-
-/// `SessionStart` hook 輸入欄位斷言用的 helper：讀取所有 hook 輸入。
-pub fn session_start_inputs(sb: &Sandbox) -> Vec<Value> {
-    inputs(sb)
+/// 把 hook 自己的 PID 寫入 `<沙盒>/hook-pid` 之後不結束。
+pub fn endless(sb: &Sandbox) -> Value {
+    let path = sb.path("hook-pid");
+    let path = path.display();
+    json!({"type": "command", "command": format!("echo $$ > '{path}.new'; mv '{path}.new' '{path}'; exec sleep 300")})
 }
 
 /// 只在輸入含 `BLOCK-ME` 時輸出 `stdout`，其他訊息輸出 `{}`。

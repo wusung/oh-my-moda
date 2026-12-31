@@ -1,222 +1,193 @@
-//! SA-346 批次 4 第 1 段（REQ-309 FR-309-01～08、17、21；AC-309-12、16、17）：`-p` 的 `SessionStart` hook。
-//! 是否送出以模型 stub 收到的請求數判定；每個「沒有送出」都有只差一個條件的對照。
+//! SA-346 批次 4 第 1 段（REQ-309 FR-309-17、21；AC-309-12、16、17）：`-p` 的 `SessionStart` hook。
+//! 內容是否送達以模型 stub 收到的請求判定；每個「沒有發生」都有只差一個條件的對照。
 #![cfg(target_os = "linux")]
 
+use crate::d187_support::d114_support::{alive, wait_for};
 use crate::d217_support::stub::Stub;
 use crate::d217_support::Sandbox;
-use crate::d235_support::read_request;
+use crate::sa031_support::{user, Host};
 use crate::sa346_prompt_support::*;
 use serde_json::{json, Value};
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 const GO: &[&str] = &["-p", PROMPT];
+const RESUME: &[&str] = &["-c", "-p", "M2"];
 
-/// 執行一次 `-p`，安裝單一 SessionStart hook，回傳輸出與所有請求。
-fn once(stdout: &str, code: i32, args: &[&str]) -> (Out, Vec<Value>) {
+fn start_context(text: &str) -> String {
+    json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}).to_string()
+}
+
+fn sources(sb: &Sandbox) -> Vec<String> {
+    inputs(sb).iter().map(|input| input["source"].as_str().unwrap().to_string()).collect()
+}
+
+/// 以一個 hook 執行一次，回傳輸出與唯一的請求。
+fn once(handler: impl Fn(&Sandbox) -> Value) -> (Out, Value) {
     let sb = Sandbox::new();
-    install_session_start(&sb, &[session_start_hook(&sb, stdout, code)], None);
+    sb.settings(on_start("*", &[handler(&sb)]));
     let (stub, port) = Stub::start(vec![]);
-    let out = run(&sb, port, args);
-    assert_eq!(inputs(&sb).len(), 1, "hook 執行一次：{}", out.stderr);
-    (out, (1..=stub.received()).map(|n| stub.request(n)).collect())
+    let out = run(&sb, port, GO);
+    assert_eq!((out.code, stub.received()), (Some(0), 1), "{}", out.stderr);
+    (out, stub.request(1))
 }
 
-/// SessionStart 內容在第一則請求中，且排在使用者訊息之前。
-fn assert_session_start_before_prompt(requests: &[Value], source: &str, kind: &str, text: &str) {
-    let body = &requests[0];
-    let texts = user_texts(body);
-    let prompt = texts.iter().position(|t| *t == PROMPT).expect("使用者訊息");
-    let expected = format!("<system-reminder>\nSessionStart:{source} hook {kind}: {text}\n</system-reminder>");
-    assert_eq!(texts.get(prompt - 1), Some(&expected), "{texts:#?}");
-}
-
-/// 沒有 SessionStart 內容送給模型。
-fn assert_no_session_start(requests: &[Value]) {
-    for body in requests {
-        let texts = user_texts(body);
-        assert!(!texts.iter().any(|t| t.contains("SessionStart")), "不應有 SessionStart 內容：{texts:#?}");
-    }
-}
-
-/// 第 1 列：純文字與 additionalContext（exit 0、exit 1）→ 第一個請求含內容，排在使用者訊息之前。
+/// 內容排在使用者訊息之前。對照：hook 沒有輸出就沒有內容。
 #[test]
-fn content_is_delivered_before_prompt() {
-    for (stdout, kind, text, code) in [
-        ("CTX", "success", "CTX", 0),
-        (&session_start_context("CTX"), "additional context", "CTX", 0),
-        (&session_start_context("CTX"), "additional context", "CTX", 1),
+fn content_comes_before_the_message() {
+    for (stdout, code, kind) in [
+        ("CTX".to_string(), 0, Some("success")),
+        (start_context("CTX"), 0, Some("additional context")),
+        (start_context("CTX"), 1, Some("additional context")),
+        (String::new(), 0, None),
     ] {
-        let (out, requests) = once(stdout, code, GO);
-        assert_eq!((out.code, requests.len()), (Some(0), 1), "{}", out.stderr);
-        assert_session_start_before_prompt(&requests, "startup", kind, text);
+        let (_, request) = once(|sb| hook(sb, "one", &stdout, code));
+        let texts = user_texts(&request);
+        let prompt = texts.iter().position(|t| t == PROMPT).expect("使用者訊息");
+        let expected = kind.map(|kind| format!("<system-reminder>\nSessionStart:startup hook {kind}: CTX\n</system-reminder>"));
+        assert_eq!(start_texts(&request).len(), usize::from(kind.is_some()), "{texts:#?}");
+        if let Some(expected) = expected {
+            assert_eq!(texts[prompt - 1], expected, "{texts:#?}");
+        }
     }
 }
 
-/// 第 2 列：exit 2、decision: "block"、continue: false、timeout + sleep → 回合照常完成，請求數為 1，不含 hook 文字。
+/// 不能擋下會話：回合照常完成，理由不送給模型；exit 2 的理由顯示給使用者。
 #[test]
-fn cannot_block_session() {
-    // exit 2：理由來自 stderr，不擋下。
-    let (out, requests) = once("", 2, GO);
-    assert_eq!((out.code, requests.len()), (Some(0), 1), "{}", out.stderr);
-    assert_no_session_start(&requests);
+fn the_session_cannot_be_refused() {
+    for (stdout, code) in [(String::new(), 2), (block("WHY-JSON"), 0), (json!({"continue": false, "stopReason": "WHY-JSON"}).to_string(), 0)] {
+        let (out, request) = once(|sb| hook(sb, "one", &stdout, code));
+        assert_eq!(out.stdout.trim_end(), "END", "{stdout}");
+        assert!(!request.to_string().contains("WHY-"), "{stdout}：{request}");
+        assert_eq!(out.stderr.contains("WHY-STDERR"), code == 2, "{}", out.stderr);
+    }
+}
 
-    // decision: "block"：SessionStart 不擋下會話。
-    let (out, requests) = once(&json!({"decision": "block", "reason": "WHY"}).to_string(), 0, GO);
-    assert_eq!((out.code, requests.len()), (Some(0), 1), "{}", out.stderr);
-    assert_no_session_start(&requests);
+/// 逾時的 hook 沒有內容，回合照常完成。對照：同一個 hook 沒有逾時。
+#[test]
+fn a_timed_out_hook_adds_nothing() {
+    for (delay, delivered) in [(60, false), (0, true)] {
+        let handler = json!({"type": "command", "command": format!("sleep {delay}; echo CTX"), "timeout": if delay > 0 { 1 } else { 30 }});
+        let (_, request) = once(|_| handler.clone());
+        assert_eq!(start_texts(&request).len(), usize::from(delivered), "{delay}");
+    }
+}
 
-    // continue: false：SessionStart 不擋下會話。
-    let (out, requests) = once(&json!({"continue": false}).to_string(), 0, GO);
-    assert_eq!((out.code, requests.len()), (Some(0), 1), "{}", out.stderr);
-    assert_no_session_start(&requests);
+/// matcher 比對 `source`：新會話為 `startup`，`-c` 為 `resume`。
+#[test]
+fn matcher_selects_the_source() {
+    for (matcher, expected) in [("startup", vec!["startup"]), ("resume", vec!["resume"]), ("startup|resume", vec!["startup", "resume"])] {
+        let sb = Sandbox::new();
+        sb.settings(on_start(matcher, &[hook(&sb, "one", "CTX", 0)]));
+        let (stub, port) = Stub::start(vec![]);
+        for args in [GO, RESUME] {
+            let out = run(&sb, port, args);
+            assert_eq!(out.code, Some(0), "{matcher} {args:?}：{}", out.stderr);
+        }
+        assert_eq!((sources(&sb), stub.received()), (expected.iter().map(|s| s.to_string()).collect(), 2), "{matcher}");
+    }
+}
 
-    // timeout: 1 秒 + sleep 5：逾時不擋下，回合照常完成。
+/// 恢復會話時只送最近一次的內容，先前的訊息仍在。
+#[test]
+fn only_the_latest_content_is_sent() {
     let sb = Sandbox::new();
-    let hook = json!({"type": "command", "command": "sleep 5; echo CTX"});
-    install_session_start(&sb, &[hook], None);
+    let count = sb.path("count");
+    let command = format!("echo x >> '{0}'; echo RUN-$(grep -c x '{0}')-END", count.display());
+    sb.settings(on_start("*", &[json!({"type": "command", "command": command})]));
     let (stub, port) = Stub::start(vec![]);
-    let mut cmd = sb.command(port, &["-p", PROMPT]);
-    cmd.env("OMMD_TURN_TIMEOUT_SECS", "1");
-    let out = assert_cmd::Command::from_std(cmd).timeout(std::time::Duration::from_secs(30)).output().unwrap();
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-    let out = Out { code: out.status.code(), stdout: text(&out.stdout), stderr: text(&out.stderr) };
-    let requests = (1..=stub.received()).map(|n| stub.request(n)).collect::<Vec<_>>();
-    assert_eq!((out.code, requests.len()), (Some(0), 1), "{}", out.stderr);
-    assert_no_session_start(&requests);
+    for args in [GO, RESUME, RESUME] {
+        let out = run(&sb, port, args);
+        assert_eq!(out.code, Some(0), "{args:?}：{}", out.stderr);
+    }
+    for n in 1..=3 {
+        let request = stub.request(n);
+        let texts = start_texts(&request);
+        assert!(texts.len() == 1 && texts[0].contains(&format!("RUN-{n}-END")), "第 {n} 次：{texts:?}");
+        assert!(user_texts(&request).iter().any(|t| t == PROMPT));
+    }
 }
 
-/// 第 3 列：matcher 限定 source，且 hook 收到的 source 正確。
+/// stream-json 送兩則訊息：hook 只執行一次，內容在兩個請求中各出現一次。
 #[test]
-fn source_matcher_and_input() {
-    // matcher "startup"：-p 觸發，-c 不觸發。
-    {
+fn several_messages_run_the_hook_once() {
+    let host = Host::new(vec![]);
+    host.sandbox.settings(on_start("*", &[hook(&host.sandbox, "one", "CTX", 0)]));
+    let done = host.run(&[], &(user("M1") + &user("M2")));
+    let requests = host.requests();
+    assert_eq!((done.code, requests.len()), (Some(0), 2), "{}", done.stderr);
+    assert_eq!(inputs(&host.sandbox).len(), 1);
+    assert_eq!(requests.iter().map(|r| start_texts(r).len()).collect::<Vec<_>>(), [1, 1]);
+}
+
+/// `--bare`、`--safe-mode` 不執行使用者的 hook；對照：不加旗標、managed 設定都會執行。
+#[test]
+fn restricted_modes_run_only_managed_hooks() {
+    for (flags, managed, runs) in [
+        (&[][..], false, 1),
+        (&["--bare"], false, 0),
+        (&["--safe-mode"], false, 0),
+        (&["--bare"], true, 1),
+        (&["--safe-mode"], true, 1),
+    ] {
         let sb = Sandbox::new();
-        install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], Some("startup"));
-        let (_stub, port) = Stub::start(vec![]);
-        let out = run(&sb, port, GO);
-        assert_eq!(inputs(&sb).len(), 1, "startup matcher：-p 應觸發：{}", out.stderr);
-        let input = session_start_inputs(&sb).remove(0);
-        assert_eq!(input["source"], json!("startup"), "{input}");
-    }
-    // matcher "startup"：-c（resume）不觸發。
-    {
-        let sb = Sandbox::new();
-        install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], Some("startup"));
-        let (_stub, port) = Stub::start(vec![]);
-        run(&sb, port, GO); // 建立會話
-        let out = run(&sb, port, &["-c", "-p", "M2"]);
-        assert_eq!(inputs(&sb).len(), 0, "startup matcher：-c 不應觸發：{}", out.stderr);
-    }
-    // matcher "resume"：-p 不觸發，-c 觸發。
-    {
-        let sb = Sandbox::new();
-        install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], Some("resume"));
-        let (_stub, port) = Stub::start(vec![]);
-        let out = run(&sb, port, GO);
-        assert_eq!(inputs(&sb).len(), 0, "resume matcher：-p 不應觸發：{}", out.stderr);
-        run(&sb, port, &["-c", "-p", "M2"]);
-        assert_eq!(inputs(&sb).len(), 1, "resume matcher：-c 應觸發：{}", out.stderr);
-        let input = session_start_inputs(&sb).remove(0);
-        assert_eq!(input["source"], json!("resume"), "{input}");
+        let settings = on_start("*", &[hook(&sb, "one", "CTX", 0)]);
+        if managed {
+            std::fs::write(sb.path("managed.json"), settings.to_string()).unwrap();
+        } else {
+            sb.settings(settings);
+        }
+        let (stub, port) = Stub::start(vec![]);
+        let out = run(&sb, port, &[GO, flags].concat());
+        assert_eq!((out.code, stub.received()), (Some(0), 1), "{flags:?}：{}", out.stderr);
+        assert_eq!((inputs(&sb).len(), start_texts(&stub.request(1)).len()), (runs, runs), "{flags:?} managed={managed}：{}", out.stderr);
     }
 }
 
-/// 第 4 列：恢復會話時只保留最後一次的內容。
+/// HTTP hook 不執行，並印出警告；同一組的 command hook 照常執行。
 #[test]
-fn resume_keeps_only_latest() {
-    let sb = Sandbox::new();
-    let root = sb.path("");
-    // hook 印出計數：第一次 FIRST，之後 SECOND。
-    let hook = json!({"type": "command", "command": format!("c='{}/count'; n=$([[ -f \"$c\" ]] && cat \"$c\" || echo 0); n=$((n+1)); echo \"$n\" > \"$c\"; if [ \"$n\" -eq 1 ]; then echo FIRST; else echo SECOND; fi", root.display())});
-    install_session_start(&sb, &[hook], None);
-    let (stub, port) = Stub::start(vec![]);
-    run(&sb, port, GO); // 第一次：FIRST
-    run(&sb, port, &["-c", "-p", "M2"]); // 第二次：SECOND（resume）
-    // -c 的請求只含第二次的文字，不含第一次。
-    let requests = stub.received();
-    let body = &stub.request(requests);
-    let texts = user_texts(body);
-    assert!(texts.iter().any(|t| t.contains("SECOND")), "應含第二次內容：{texts:#?}");
-    assert!(!texts.iter().any(|t| t.contains("FIRST")), "不應含第一次內容：{texts:#?}");
-}
-
-/// 第 5 列：stream-json 送兩則訊息，hook 只執行 1 次。
-#[test]
-fn stream_json_runs_once() {
-    let sb = Sandbox::new();
-    install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], None);
-    let (_stub, port) = Stub::start(vec![]);
-    let mut cmd = sb.command(port, &["-p", "--input-format", "stream-json", "--output-format", "stream-json"]);
-    cmd.stdin(Stdio::piped());
-    let mut child = cmd.spawn().unwrap();
-    {
-        let mut stdin = child.stdin.take().unwrap();
-        writeln!(stdin, "{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"M1\"}}}}").unwrap();
-        writeln!(stdin, "{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"M2\"}}}}").unwrap();
-    }
-    let out = child.wait_with_output().unwrap();
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-    let out = Out { code: out.status.code(), stdout: text(&out.stdout), stderr: text(&out.stderr) };
-    assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert_eq!(inputs(&sb).len(), 1, "stream-json 兩則訊息，hook 應只執行 1 次：{}", out.stderr);
-}
-
-/// 第 6 列：--bare 與 --safe-mode 不執行使用者 hook；不加旗標執行；managed 照常執行。
-#[test]
-fn policy_flags() {
-    // --bare：不執行。
-    let sb = Sandbox::new();
-    install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], None);
-    let (_stub, port) = Stub::start(vec![]);
-    let out = run(&sb, port, &[GO, &["--bare"]].concat());
-    assert_eq!(inputs(&sb).len(), 0, "--bare 不應執行 hook：{}", out.stderr);
-
-    // --safe-mode：不執行。
-    let sb = Sandbox::new();
-    install_session_start(&sb, &[session_start_hook(&sb, "CTX", 0)], None);
-    let (_stub, port) = Stub::start(vec![]);
-    let out = run(&sb, port, &[GO, &["--safe-mode"]].concat());
-    assert_eq!(inputs(&sb).len(), 0, "--safe-mode 不應執行 hook：{}", out.stderr);
-
-    // 不加旗標：執行。
-    let (out, requests) = once(&session_start_context("CTX"), 0, GO);
-    assert_eq!((out.code, requests.len()), (Some(0), 1), "{}", out.stderr);
-    assert_session_start_before_prompt(&requests, "startup", "additional context", "CTX");
-
-    // managed：照常執行（hook 寫入 managed.json）。
-    let sb = Sandbox::new();
-    std::fs::write(
-        sb.path("managed.json"),
-        json!({"hooks": {"SessionStart": [{"hooks": [session_start_hook(&sb, "CTX", 0)]}]}})
-        .to_string(),
-    )
-    .unwrap();
-    let (_stub, port) = Stub::start(vec![]);
-    let out = run(&sb, port, GO);
-    assert_eq!(inputs(&sb).len(), 1, "managed 應執行 hook：{}", out.stderr);
-}
-
-/// 第 7 列：HTTP hook 不送出請求，stderr 有說明。
-#[test]
-fn http_hook_warns_and_skips() {
+fn http_hooks_are_not_supported() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://127.0.0.1:{}/hook", listener.local_addr().unwrap().port());
-    let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let _input = read_request(&mut stream).unwrap();
-        let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}");
-    });
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://{}/hook", listener.local_addr().unwrap());
     let sb = Sandbox::new();
-    install_session_start(
-        &sb,
-        &[json!({"type": "http", "url": url, "timeout": 10})],
-        None,
-    );
+    sb.settings(on_start("*", &[json!({"type": "http", "url": url, "timeout": 10}), hook(&sb, "one", "CTX", 0)]));
+    let (stub, port) = Stub::start(vec![]);
+    let out = run(&sb, port, GO);
+    assert_eq!((out.code, stub.received(), inputs(&sb).len()), (Some(0), 1, 1), "{}", out.stderr);
+    assert!(out.stderr.contains("this event supports only command hooks; it will not run"), "{}", out.stderr);
+    assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock, "不應連線到 HTTP hook");
+}
+
+/// hook 執行期間收到 SIGINT：不送出請求，hook 的行程不留下。
+#[test]
+fn an_interrupt_stops_the_hook() {
+    let sb = Sandbox::new();
+    sb.settings(on_start("*", &[endless(&sb)]));
+    let (stub, port) = Stub::start(vec![]);
+    let mut child = sb.command(port, GO).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    wait_for("hook 開始", || sb.path("hook-pid").exists());
+    let pid: i64 = std::fs::read_to_string(sb.path("hook-pid")).unwrap().trim().parse().unwrap();
+    assert!(alive(pid), "對照：hook 執行中");
+    // SAFETY: 只對本測試啟動、尚未回收的行程送訊號。
+    assert_eq!(unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) }, 0);
+    wait_for("ommd 結束", || child.try_wait().unwrap().is_some());
+    assert!(!child.wait().unwrap().success());
+    wait_for("hook 結束", || !alive(pid));
+    assert_eq!(stub.received(), 0);
+}
+
+/// hook 收到的欄位；`-p` 沒有 `model`。
+#[test]
+fn hook_input_fields() {
+    let sb = Sandbox::new();
+    sb.settings(on_start("*", &[hook(&sb, "one", "", 0)]));
     let (_stub, port) = Stub::start(vec![]);
     let out = run(&sb, port, GO);
     assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert!(out.stderr.contains("supports only command hooks"), "stderr 應有 HTTP hook 警告：{}", out.stderr);
-    // 伺服器不應收到任何請求。
-    let _ = server.join().unwrap();
+    let (input, transcript) = (inputs(&sb).remove(0), sb.transcript());
+    let id = input["session_id"].as_str().unwrap();
+    assert_eq!((&input["hook_event_name"], &input["source"]), (&json!("SessionStart"), &json!("startup")));
+    assert_eq!((&input["cwd"], &input["transcript_path"]), (&json!(sb.path("proj")), &json!(transcript)));
+    assert_eq!(transcript.file_name().unwrap().to_str(), Some(format!("{id}.messages.jsonl").as_str()));
+    assert!(input.get("model").is_none() && !input.to_string().contains("test-fake-token"), "{input}");
 }
