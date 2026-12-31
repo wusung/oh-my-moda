@@ -59,3 +59,12 @@
 測試各加一項：`.claude/skills` 附 `run.sh` → 沒有提示；對照 `skills.paths` 附 `run.sh` → 有提示；`script: x.py` → 提示含 `x.py`。
 
 commit 後排修正後測試，再做文件。文件 commit 送審時一起看。
+
+### swe-20262796（2027-01-01）：兩個 commit 送審
+
+- `e0e1f8aef` 行為＋測試；`e46338210` 文件（`usage.md`、`skills.md`、`changelog.md`、筆記）。`7aaafddb5` 是修正前測試。
+- `check -p oh-my-moda-agent -p oh-my-moda-cli --tests` rc=0；`MODULE-LINT OK 1666`。
+- 修正前（`7aaafddb5`，run 53010794115）：`d413_` 1 passed; 7 failed。通過的是正向對照 `an_explicitly_loaded_skill_runs_inline_commands`（舊版直接執行腳本也會產生標記檔）。
+- 提示訊息三項已照審查改好，三個案例在 `only_scripts_that_used_to_run_are_mentioned`、`a_declared_script_is_named_in_the_warning`。
+- 使用說明的遷移寫法有端對端案例 `the_documented_replacement_runs_with_allowed_tools`。
+- **修正後測試排隊中**，結果另附。暫時 worktree `D-413-red` 與它的分支已移除（`quick_test.py` 不接受 detached HEAD，所以當時開了臨時分支）。
