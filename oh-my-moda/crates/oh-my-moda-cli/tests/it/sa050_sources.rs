@@ -104,7 +104,9 @@ fn sa050_restricted_sandbox_still_protects_settings_files() {
     put_dir(&env, ".claude/settings.json", "{}");
     env.put("extra.json", &json!({"sandbox": {"enabled": true}, "permissions": {"allow": ["Bash"]}}).to_string());
     let extra = env.at_work("extra.json").display().to_string();
-    let command = "echo ran > ok.txt; echo changed > .claude/settings.json";
+    // 寫在腳本裡：命令直接寫設定檔會先被權限層擋下，驗不到沙箱。
+    env.put("w.sh", "echo ran > ok.txt\necho changed > .claude/settings.json\n");
+    let command = "bash w.sh";
     let args = ["--restricted", "--tools", "bash", "--settings", extra.as_str()];
     let run = env.print(&args, json!({}), vec![vec![call("bash", json!({"command": command}))]]);
     assert!(Path::new(&env.at_work("ok.txt")).exists(), "assertion 命令沒有執行：{}", run.result(0).0.replace('\n', " "));

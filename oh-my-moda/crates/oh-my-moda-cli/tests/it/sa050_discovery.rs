@@ -139,8 +139,16 @@ fn sa050_code_review_reads_no_repo_rules() {
         git(&["init", "-q", "-b", "main"]);
         git(&["add", "-A"]);
         git(&["commit", "-q", "-m", "init"]);
+        // 審查範圍是分支相對 main 的差異。
+        git(&["checkout", "-q", "-b", "review"]);
         put(&env, "a.txt", "two\n");
-        sent(&env.command(&with_flag(&["-p", "/code-review"], restricted), json!({}), vec![]))
+        git(&["commit", "-q", "-a", "-m", "change"]);
+        let run = env.command(&with_flag(&["-p", "/code-review"], restricted), json!({}), vec![]);
+        let text = sent(&run);
+        if !restricted && !(text.contains("MARK-REVIEW-AGENTS") && text.contains("MARK-REVIEW-RULES")) {
+            eprintln!("stdout: {}\nstderr: {}", one_line(&run.stdout), one_line(&run.stderr));
+        }
+        text
     });
 }
 
