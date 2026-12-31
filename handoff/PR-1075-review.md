@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1075-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 089ba7d63ed5af70df70deec27d26f5995426635
+**Review：** PASS
+
+本單（D-098，PR #1075，head 089ba7d63）實作 McpEvents 訂閱與核准，並刪除啟動時自動將事件印到 stderr 的舊 sink。逐項核對 REQ-261（FR-261-04～06、08；AC-261-02～04）：開關（d097_）、列出與訂閱（d098_mcp_events_list、d098_mcp_events_subscribe）、核准閘門（loop_/event_gate 及其單元測試）、事件通知送回主對話（subscriptions.rs、background_review.rs 的 deliver_events、會話切換時 SUBSCRIPTIONS.stop_all），皆有對應測試；CLI d097_ 5 項、d252_ 9 項、d098_ 12 項、agent --lib 1597 項、agent subagent 52 項、mcp d087_ 11 項皆以 PR 說明所列 run 號回報通過。未發現可複現的正確性缺陷（無使用者輸入上的 panic/unwrap、無吞掉的錯誤、無刪除既有行為、無與任務無關的改動、無備份／暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs、無憑證）。
+
+**備註：**
+- AC-261-04 兩條（`/tasks` 可見並按 x 停止訂閱；切換到 bypassPermissions 後停止現有訂閱）已在本單「已知限制」註明延至下一張 PR，不列為本次 FAIL；其餘驗收條件均有測試覆蓋。
+- CI 結果以 PR 說明所列 run 號為準；本 tab 僅審查、不重跑 CI，未發現需以「測試會失敗」為由判 FAIL 的可複現缺陷。
