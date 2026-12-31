@@ -1,0 +1,4 @@
+cached manifests ['/tmp/h/.claude/plugins/cache/mk/p/1.0.0/.claude-plugin/plugin.json']
+## git 已安裝改超範圍 rc=0 reqs=1 skill_loaded=False ok | Plugin "p" not loaded: needs Claude Code >=99.0.0, this is 2.1.358. Run `claude update`
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Scope: user |     Status: ⚠ not loaded |     Error: Plugin "p" not loaded: needs Claude Code >=99.0.0, this is 2.1.358. Run `claude update` | 
+  details p 1.0.0 |   Description: d |   Source: p@mk | Component inventory |   Skills (1)  sk |   Agents (0) |   Hooks (0) |   MCP servers (0) |   LSP servers (0) | Projected token cost |   Always-on:   ~3 tok   added to every session | Per-component (rounded) |   component  always-on  on-invoke |   sk              < 20       < 20 |   On-invoke cost is paid each time a skill or agent fires. |   Token count

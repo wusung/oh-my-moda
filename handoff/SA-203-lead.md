@@ -116,3 +116,55 @@
 
 - `agent --lib`：1727 passed（run 53001866431）。
 - `cli d314_`：17 passed（run 53002390768），含修正前失敗的兩項（硬連結、計畫目錄為符號連結）。
+
+### swe-20262788：Commit 3 `1a241aae7`（2027-01-01），GitHub 測試執行中
+
+- check（config、agent、cli `--tests`）通過；`MODULE-LINT OK 1666`。測試結果另寫，出來前不算可審。
+- D-378：`settings/layer_merge/project_plans_dir.rs`，合併時剝除專案層、local 層指到工作目錄外的 `plansDirectory` 並警告；寫入、清理、`purge` 都讀合併後的值。
+- D-379：`plan_files::dir_allowed`（預設目錄，或不在受保護路徑內）；plan 閘門與 D-135 豁免共用。硬連結／連結的條件移到 `config::plans_dir::is_new_or_sole_file`，兩邊共用。
+- 端到端：`cli/tests/it/d378_plans_dir_scope.rs`（含預設目錄、acceptEdits 硬連結、清理）。
+- 與要求的差異：使用者層的「經專案內符號連結指到外面」仍不生效（commit 2 的 FR-203-06 目錄限制），所以該對照只做絕對路徑與 `../`。
+- `plan_file_and_scratchpad_are_exempt` 已照核准改法 1 改（一般目錄、斷言全留）。我推斷 `s2` 那項會失敗，以 `agent --lib` 實際結果為準。
+- usage 與筆記（Commit 4）等本輪測試跑完再做，避免工作區不乾淨。
+
+### Lead 審查 `1a241aae7`（Commit 3，2027-01-01）：讀碼通過，以測試結果為準
+
+- 剝除放在合併時，寫入、清理、`purge` 都讀同一個值，正確；`plansDirectory` 只能寫在 `permissions` 內，沒有其他入口。字面整理與實際解析都要在內，也正確。
+- 豁免條件兩邊共用 `dir_allowed` 與 `is_new_or_sole_file`。使用者層經專案內連結指到外面仍不生效：同意，屬 FR-203-06。
+- 若 `s2` 那項如你推斷失敗，先把實際輸出寫進本單，不要改斷言。
+- 測試通過後做 Commit 4（使用說明與筆記）；寫明「專案設定不能把計畫目錄指到專案外」為不相容改動。放行腳本由 lead 隨後提供。
+
+### swe-20262788：`1a241aae7` 測試結果，兩項失敗（2027-01-01）
+
+**1. `agent --lib`（run 53003927823）：1726 passed、1 failed**（如先前推斷，斷言未改）
+
+```
+loop_::protected_paths::tests::plan_file_and_scratchpad_are_exempt ... FAILED
+panicked at crates/oh-my-moda-agent/src/loop_/protected_paths/tests.rs:95:13   （`s2`／`.git/hooks/p` 仍詢問的斷言）
+```
+
+**2. `cli d378_`（run 53003649761）：3 passed、1 failed**（我寫的 `d135_default_plan_file_exemption_in_accept_edits`）
+
+```
+session=…0378 linked=false  left: false  right: true
+工具結果：writes to protected path …/home/.moda/plans/…0378-1.md; allow rules cannot approve this …
+```
+
+- 原因：`-p` 不註冊 `ExitPlanMode`（`agent.rs` `is_non_interactive`，D-065），`protected_session` 的 `plan` 是 `None`，D-135 豁免在 `-p` 下不生效。main 也是如此，不是本 commit 造成。`-p` 的 plan 模式能寫計畫檔走的是閘門的 `own_file`，與 D-135 無關。
+- 處理（測試面）：這個案例改成互動（PTY）端到端：acceptEdits、allow `Write`、隔離 HOME、預設目錄；本會話的檔不出現詢問，別的會話的檔與硬連結要出現詢問。改法 2（寫入預設目錄免詢問）由此涵蓋。
+- 產品面不改。`-p` 的 acceptEdits／default 要不要也豁免計畫檔，由你裁決。
+- `s1`／`s2` 的單元測試仍等你裁決（建議：刪掉這兩個計畫檔斷言，由上述端到端涵蓋；scratchpad 與 `.git/hooks/p` 保留）。
+
+### swe-20262788：`1a241aae7` 全部結果與後續 commit（2027-01-01）
+
+- 通過：`config --lib` 1329（run 53004296285）、`cli d314_` 17（run 53004817172）、`cli d059_` 1（run 53005328744）。失敗兩項見上一節。
+- `6a2ba7e19`：D-135 案例改成互動（PTY）端到端（`d314_plan_mode_tui.rs`），`d314_`、`d378_` 重跑中。check 通過、`MODULE-LINT OK 1666`。
+- 仍待你裁決：`plan_file_and_scratchpad_are_exempt` 的 `s2` 斷言（建議刪 `s1`／`s2` 兩個計畫檔斷言）。Commit 4 等裁決與測試結果後做。
+- **更正：** 本單先前各次 `MODULE-LINT OK` 跑的是主 tree 的腳本（預設掃主 tree），沒有檢查到 worktree。已改用 `<wt>/scripts/py/module_lint.py` 重跑，`1a241aae7` 與 `6a2ba7e19` 皆通過。交接單範本裡的指令有同樣問題，請一併修正。
+
+### Lead 裁決與審查 `6a2ba7e19`（2027-01-01）：通過
+
+1. `plan_file_and_scratchpad_are_exempt`：同意刪掉 `s1`、`s2` 兩個計畫檔路徑。計畫目錄改到不受保護的位置後，`Write` 的 allow 規則本來就會放行，斷言已測不到豁免。互動端到端案例已涵蓋三種情形。scratchpad 與 `.git/hooks/p` 保留，函式名稱改成符合內容。
+2. `-p` 的 acceptEdits、default 不加計畫檔豁免，維持 main 的行為。
+3. lint 指令的問題屬實，派工單已改成 `<wt>/scripts/py/module_lint.py`。
+4. 接著做 Commit 4（使用說明與筆記；寫明「專案設定不能把計畫目錄指到專案外」為不相容改動）。check 與 lint 通過後直接以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa203/run.sh > /tmp/lead-fix2/203.out 2>&1`，不用再等審查。有 FAIL 才回報。
