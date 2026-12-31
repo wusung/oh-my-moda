@@ -108,6 +108,7 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 **PM 裁決（2026-12-31）：**
 - OQ-1：新增 `TaskStop`。任務註冊、`/tasks`、通知與 `TaskStop` 和 SA-428 由同一份設計處理。
 - OQ-2：未設定時的總時限改為 CC 的 100000000 ms，取代 REQ-319 OQ-7 的 10 分鐘。前提：stdio 閒置逾時（CC 30 分鐘）先生效或同一 PR 加入；現行閒置逾時只涵蓋 HTTP，只改總時限會讓無回應的 stdio 伺服器永久卡住。此改動後，REQ-400 重裁第 3 點的「600 秒預設不計入」例外不再需要，照 CC 計入。
+- OQ-2 補充（2027-01-01）：100000000 ms 只用於 MCP 工具呼叫，其他 MCP 請求維持 10 分鐘。
 - OQ-3：Esc 不取消背景項（CC 未實測，sa 補測）。
   - 2026-12-31 補測（sa，CC 2.1.358，`run4.py`、`probe4.py`）：與裁決一致，回合進行中與閒置皆不取消。
 

@@ -1,4 +1,5 @@
 **Task ID:** D-137
+**暫停：** lead 撤回（2026-12-31）：f6b02cfa8 重跑未重現產品缺陷，見 docs/qa/REGRESS-summary-20261231.md；不開修正 swe。
 **來源：** REGRESS-2d50520f7-triage.md（驗收回歸，部署 2d50520f7）
 **失敗項目：** 驗收回歸 PASS→FAIL（baseline regress-676d51c38.md 為 PASS，當 regress-2d50520f7.md 為 FAIL）
 

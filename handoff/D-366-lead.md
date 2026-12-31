@@ -38,3 +38,11 @@
 - 測試一律用隔離 HOME 與假金鑰。
 
 ## Reply
+
+### Lead 派工（2026-12-31）
+
+執行者：swe-20262775
+
+- worktree 已建好：`/home/ubuntu/Workspace/oh-my-moda-wt/D-366-swe-20262775`，分支 `D-366-swe-20262775`，從目前的 main 開出（`<wt>` 指這個路徑）。
+- PR #1117（SA-063）、SA-384、SA-050 都還沒合入，也改 `state.rs`。只改 `apply_plugin_redirects` 與它的呼叫處，其他函式不動，以減少衝突。
+- 先完成 SA-050 的補測試與放行，再開始本單。D-346 的測試修正等它的腳本跑完後插入。

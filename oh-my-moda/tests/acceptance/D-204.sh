@@ -4,6 +4,11 @@
 # 驗證重點：使用者看得到的提示與 docs/usage.md 不再要求執行不存在的 /compact；
 # 所提示的指令（/autocompact、/clear）在互動模式實際可用。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/D-204-home"; mkdir -p "$HOME"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -30,6 +35,7 @@ open(ready,"w").write(str(srv.server_address[1]))
 threading.Event().wait()
 PY
 python3 -I "$STUB" "$HOME/ready" >"$HOME/stub.log" 2>&1 &
+QA_PIDS+=($!)
 spid=$!
 for _ in $(seq 200); do [ -s "$HOME/ready" ] && break; sleep 0.05; done
 port=$(cat "$HOME/ready")

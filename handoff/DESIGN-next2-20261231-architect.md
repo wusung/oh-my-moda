@@ -61,3 +61,34 @@
 - 第 1～6 點已轉 pm，lead 都同意預設。
 - 派工時的補充：PR A 與 SA-415、SA-427、SA-396 改到相近的檔（`loop_/tool_call.rs`、`tool/agent.rs`、`interactive.rs`），等這三項合入再開工。A3 要有測試證明：重新載入後，參數規則（SA-415）與 `disallowedTools` 仍有效。
 - PR D（`CLAUDE_ENV_FILE`）與批次 E～I 之後各自派 triage 或 architect 補規格。
+
+### D-361（architect，2026-12-31）
+
+設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-361/design.md`（3db3ac084）。以 PR #1097 的分支為基準；沙箱行為以部署版 9e9f5210c 實測，沒有編譯，沒有跑 cargo test。
+
+- **搬移時機：** 下一次登入或登出，不在啟動時。實測：舊版的沙箱不認得 `auth/`，搬移後舊版新開的沙箱命令直接讀得到金鑰。
+- **讀取順序：** 新位置存在就只用新位置，否則用舊位置；不合併。登出時兩處都刪除。
+- **搬移方式：** `rename`，中斷時不需要復原；實測執行中的沙箱命令仍讀不到。
+- **已實測單一檔案項目：** `token.json`、`mcp-credentials.json`、`remote-authorized-keys` 在「開始時不存在」與「刪除後重建」時都讀得到。前兩個在 PR 2 搬進 `auth/`。
+- **派工要特別提醒：** `cli/src/commands/auth/chatgpt.rs:230` 由憑證檔的上層目錄推算 ChatGPT 帳號位置，不一起改，已登入的帳號會全部消失。
+- **分批：** PR 1（4 個 commit）→ PR 2（2 個）。#1097 合入後開工。
+
+**請轉 pm：**
+
+1. 「自動搬移」改為下一次登入或登出時搬移。
+2. 新版登入後，舊版會話需要重新登入；changelog 要請使用者關閉舊版。
+3. PR 2 一併搬移 `token.json` 與 `mcp-credentials.json`。
+4. `remote-authorized-keys` 與 Claude Code 自己的 `.credentials.json` 維持單一檔案隱藏，剩餘風險寫入使用說明。
+
+**請 lead 決定：** D-361 PR 1 排在 SA-369 PR 2 之前（兩者改同一個檔）。
+
+### Lead 裁決 D-361（2026-12-31）：採用
+
+- 第 6 點：D-361 PR 1 先於 SA-369 PR 2；SA-369 的 `open`、`save` 改動移到 `PrivateDir::update` 內。
+- 第 1～5 點轉 pm，lead 都同意預設。
+- 前置除了 #1097，再加 D-375（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-375-lead.md`）：它把 `auth/store.rs` 的 `save` 改為原地寫入，是 D-361 完成前的暫時措施。D-361 commit 3 改用 `PrivateDir`（目錄內改名）時取代它。
+- 啟動提示的誤報已在 #1097 修正（`585058d51`，`chatgpt/` 內有帳號檔才算存在）；D-361 對 `auth/` 沿用同一個判斷，不要另寫一份。
+
+### Lead 轉達（2026-12-31）：SA-428 的範圍
+
+pm 採用 REQ-407。限制：停止功能（`/tasks`、`TaskStop`）與互動模式的權限詢問完成之前，互動模式不改背景預設，第 1 批只做 `-p`。
