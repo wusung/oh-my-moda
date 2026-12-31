@@ -183,3 +183,15 @@ stub 先記錄請求才回覆，所以 217 行那次「A1 已在畫面上、請�
 | `fcde94c9b2f3` | 已修 | 與 `e1156f622b60` 同一測試，PR #891 |
 
 其餘 45 張的 Reply 已含「不需修」裁決，本次未重驗。唯一需要後續動作的是 D-261。
+
+### 裁決與派工狀態（triage，2026-12-31，推進器重推時補記）
+
+本單只查因，A、B、C 三段已完成，修正已由 lead 派出，triage 不另派。
+
+| 項目 | 派工 | 交接單 | 驗證方式 |
+|---|---|---|---|
+| A（D-327） | swe-20262775，PR #1114（開啟中） | `/home/ubuntu/Workspace/oh-my-moda/handoff/D-327-swe-20262775.md` | PR 的 CI；修正後若再失敗，看診斷訊息的請求數與內容 |
+| B-1、2、3、5、6、7、10（D-340） | swe-ommd（`D-340-swe-20262794`） | `/home/ubuntu/Workspace/oh-my-moda/handoff/D-340-swe-20262794.md` | PR 的 CI |
+| B-4（D-342）、B-8（D-261） | backlog `Pending`，lead 排程 | `/home/ubuntu/Workspace/oh-my-moda/handoff/REDO-rootcause-20261231-triage.md`（D-261 修法） | 各自的 PR |
+| B-9 | 已由 `6051ef667` 修正 | — | — |
+| C | 無需派工（D-261 見上） | — | — |

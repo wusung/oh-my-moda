@@ -38,3 +38,9 @@ M1 - 這是一個核心功能，應該在實作的最初階段就完成。
 - --startup-download 選項應該如何處理下載失敗時的回退機制？
 - 是否應該提供選項來指定下載的超時時間？
 - --startup-download 選項應該如何與 existing --settings 或 --plugin-dir 選項互動？
+
+# 2026-12-31 D-356 處置：移除（取代本文 FR、AC）
+
+- CC 沒有 `--startup-download`（CC 2.1.358 實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d-356/out/startup.txt`：unknown option，rc=1）。「Files to download at startup」是 CC `--file <specs...>` 的說明文字，ommd 已有 `--file`。
+- ommd 現況：只下載一張 logo 後結束（`cli/src/startup.rs` `run_startup_download`）。
+- 移除旗標與 `run_startup_download`、相關代理檢查條件。AC：`ommd --startup-download` → 未知參數、非 0；`--file` 行為不變。

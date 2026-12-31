@@ -1,0 +1,9 @@
+未核准 []
+供應商 296 {'responses': 8, 'anthropic-messages': 9, 'chat-completions': 279}
+模型 8311
+略過 {'deprecated': 449, 'no-tool': 728, 'other-host': 22, 'no-text': 29}
+模型層 {'thinking adaptive（有 effort）': 159, 'thinking budget': 27, 'chat-completions -> anthropic-messages': 117, '另一路徑': 94, 'chat-completions -> responses': 116, 'responses -> anthropic-messages': 25, 'thinking adaptive（型錄沒有 effort 或預算）': 30, 'responses -> chat-completions': 13}
+有模型層設定的供應商 20 ['302ai', 'agentrouter', 'aigrow', 'aixy', 'commandcode', 'concentrate', 'dothoosh', 'ofox', 'opencode', 'ruapi', 'sakana', 'sandbase', 'saygm', 'subq', 'teamorouter', 'teapot-router', 'vercel', 'vivgrid', 'xxapi', 'zenmux']
+Anthropic 供應商 ['anthropic', 'minimax-coding-plan', 'freemodel', 'minimax', 'minimax-cn', 'minimax-cn-coding-plan', 'rayline', 'subconscious', 'thinkingmachines']
+沒有模型而不列入 []
+原始 1397298 bytes，gzip -9 164058 bytes

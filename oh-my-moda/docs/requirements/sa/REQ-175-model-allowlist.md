@@ -145,10 +145,16 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - FR-175-16（subagent 模型的優先序；供 D-166）：依序取第一個有值者，選出的模型必須實際用於子代理的每次請求：
   1. Agent 工具呼叫的 `model` 參數。只接受別名；`inherit` 或其他值 → 參數錯誤，不啟動（照 CC）。
   2. agent 定義的 `model` 欄位。值域依 REQ-035 OQ-2 裁決；`inherit` 表示直接採用第 4 項，不再看第 3 項。
-  3. 子代理模型環境變數。ommd 目前沒有對應變數，保留此順位，不在 D-166 範圍。
+  3. 子代理模型環境變數（FR-175-17，SA-425）。不在 D-166 範圍。
   4. 啟動它的會話的模型；巢狀子代理為上一層子代理的模型。
 
   fork 子代理一律使用啟動它的會話的模型。別名解析與主會話相同；CC「同家族別名沿用主會話版本」的規則不納入。
+- FR-175-17（SA-425，`CLAUDE_CODE_SUBAGENT_MODEL`）：值為別名或完整模型名；`inherit` 或空值視同未設。只在 Agent 工具未給 `model` 且定義沒有 `model`（含 `inherit`）時生效。內建 `Explore`、`Plan` 不受此變數單獨影響。選出的模型仍受 FR-175-11 (a) 檢查。
+- FR-175-18（SA-425，`CLAUDE_CODE_SUBAGENT_MODEL_FORCE`）：值為 `1` 或 `true` 時啟用（`0` 不啟用）。啟用後：
+  - 忽略定義的 `model`（含 `inherit`）；`Agent` 工具的 schema 不提供 `model` 參數。
+  - 所有非 fork 子代理（含 `Explore`）用 `CLAUDE_CODE_SUBAGENT_MODEL`；未設或 `inherit` 時用啟動它的會話的模型。
+  - fork 與 `model: inherit` 的 fork 型 skill 仍用啟動它的會話的模型〔文，未實測〕。
+  - ommd 自訂（須 PM 核准）：變數名沿用 `CLAUDE_CODE_*`；是否另收 `OMMD_*` 見 OQ-10。
 
 # 非功能需求
 - NFR-175-01：清單比對為純記憶體運算，啟動路徑增加 < 1ms。
@@ -175,6 +181,8 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - AC-175-16（managed 存在但未設 enforce）：file 層 `availableModels: ["haiku"]`、`enforceAvailableModels: true`，Default 為 moda。managed 為 `{"cleanupPeriodDays":30}` → 送出 moda，恰一條忽略警告；managed 為 `{}` 或不存在 → 送出 haiku，沒有該警告。
 - AC-175-17（subagent 模型優先序）：以 stub 核對子代理請求的 `model`：參數 A＋定義 B → A；只有定義 B → B；定義 `inherit` → 主會話模型；都沒有 → 主會話模型；參數 `inherit` → 錯誤且沒有送出子代理請求；由模型 B 的子代理再啟動未指定模型的子代理 → B。主會話後續請求的模型不變。
 - AC-175-18（檢查實際模型）：清單不含定義的 `model` 時，未帶參數 → 依 FR-175-11 處理；帶清單內的參數 → 成功並使用該參數。
+- AC-175-19（FR-175-17）：只設 `CLAUDE_CODE_SUBAGENT_MODEL=B`：`general-purpose` → 子代理請求為 B；定義 `model: C` → C；定義 `inherit` → 主會話模型；`Explore`、`Plan` → 主會話模型。主會話請求不變。B 不在 `availableModels` → 改用主會話模型。
+- AC-175-20（FR-175-18）：另設 `_FORCE=1`：參數給 C、定義給 C 或 `inherit`、`Explore` 三種都送 B，且請求中的 `Agent` schema 沒有 `model`。對照：`_FORCE=0` 且定義 `model: C` → C。只設 `_FORCE=1` → 主會話模型。
 
 # 開放問題（2026-12-05 PM 裁決，見 handoff/SA-172-175-pm-ruling.md）
 - OQ-1【已裁決】：`deniedModels`／`availableModelsMatch`＝**managed-only**；`enforceAvailableModels`＝managed 存在時以 managed 為準、無 managed 則讀 file；`availableModels`＝**managed 設定時勝出**（file 同鍵忽略＋警告）。接受此偏離 ommd file-wins 的決定（政策鍵語意，對齊 CC）。
@@ -186,6 +194,7 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - OQ-7【已裁決】：REQ-174 連動確認——兩件同批 M3、同時派工；FR-174-13 ↔ FR-175-10 互相標註；僅收其一時兩份 REQ 均須註明相互依賴（本批兩件皆收錄）。
 - OQ-8【已裁決，PM 2026-12-23】：照 CC。清單外的 subagent 模型不拒絕啟動，改用上層會話的模型，stderr 警告一次並指出原模型與替代模型。落點 FR-175-11 (a)、AC-175-11，由 D-166 實作。
 - OQ-9【已裁決，PM 2026-12-23】：維持 ommd 現行行為。managed 只設 `enforceAvailableModels: true`、清單在 file 層時，ommd 以 file 層清單改道（docs/acceptance/SA-175.md #8a）；CC 在此情況沒有生效。登記為刻意差異，理由是結果較嚴格，且符合設定者的意圖。
+- OQ-10【待 PM】：是否另提供 `OMMD_SUBAGENT_MODEL`／`_FORCE`。預設：比照 ommd 既有 `CLAUDE_CODE_*`／`OMMD_*` 慣例兩者都收，`OMMD_*` 優先。**PM 2026-12-31：照預設，FR-175-18 的變數名核准。**
 
 # 相依
 - REQ-013-model-selection.md（`--model` 與模型解析；本 REQ 對其加上政策閘門）
@@ -211,3 +220,5 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - 2026-12-05：落地 PM SA-177 OQ-3 裁決（handoff/SA-177-pm-ruling.md）：FR-175-06 加註 allow/deny/denylist 判定以使用者所選邏輯模型名為準（modelOverrides 映射前）；與 REQ-177 FR-177-07 互相標註，兩 REQ 同批派工、交叉驗收。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 5、6 項）：FR-175-02 定義「managed 層存在」；新增 FR-175-16、AC-175-16～18、來源五（CC 2.1.356 實測）、OQ-8、OQ-9。
 - 2026-12-23：PM 採用 eaf3e91af，裁決 OQ-8、OQ-9；修訂 FR-175-11、AC-175-11。
+
+> 2026-12-31（sa，SA-425）：新增 FR-175-17、18、AC-175-19、20、OQ-10。實測 CC 2.1.358：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-425/out/cc-2.1.358.txt`。ommd 現況：`crates/oh-my-moda-agent/src/tool/agent/child_model.rs:3` 的順序沒有環境變數這一層。

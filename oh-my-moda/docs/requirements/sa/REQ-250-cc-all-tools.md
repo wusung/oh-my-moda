@@ -83,11 +83,11 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 
 ### 5.2 Write — 寫入前讀取檢查（對齊 TOOLS-PARITY #3）
 
-**FR-250-02-01**：Write 寫入既有檔案前，執行 read-before-overwrite 檢查（除非顯式繞過）；新模型可安全覆寫未讀過的檔案，但 ommd 預設提示。
+**FR-250-02-01**（D-338）：Write 覆寫既有檔案前，本會話須讀過該檔（規則同 FR-250-03-04）；不符時回錯誤、檔案不變。建立新檔不受限。Jupyter notebook 與只讀到 `PARTIAL view` 的檔案，任何模型都須先完整讀取。
 **FR-250-02-02**：Write 支援建立新檔與覆寫既有檔；父目錄不存在時回傳明確錯誤。
 **FR-250-02-03**：Write 行為與 Claude Code 一致：內容原樣寫入，不自動轉換編碼（UTF-8 預設）。
 
-**AC-250-02-01**：寫入既有且未先 Read 的檔案 → 回傳 read-before-overraise 提示（或依設定允許強制覆寫）。
+**AC-250-02-01**：覆寫本會話沒讀過的既有檔案（依 FR-250-03-04 須先讀的模型）→ 錯誤、內容不變。對照：先 `Read` 再寫 → 成功。
 **AC-250-02-02**：寫入新檔成功，`cat` 內容與寫入一致。
 **AC-250-02-03**：父目錄不存在 → 明確錯誤，不 panic。
 
@@ -96,10 +96,20 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 **FR-250-03-01**：Edit 支援 `replace_all` 旗標（預設 false），true 時替換所有符合 `old_string` 的出現。
 **FR-250-03-02**：Edit 執行前執行 read-before-edit 安全檢查：`old_string` 必須在目前檔案內容中存在且唯一（replace_all=false 時），否則回傳錯誤，不誤寫。
 **FR-250-03-03**：Edit 錯誤處理：`old_string` 不存在、出現多次（replace_all=false）、檔案不存在 → 明確錯誤，不 panic。
+**FR-250-03-04**（D-338，先讀後改；https://code.claude.com/docs/en/tools-reference 「Edit tool behavior」「Write tool behavior」，2026-12-31 讀取，未實測）：
+- 本會話讀過才能修改既有檔案；被 `PARTIAL view` 截斷的讀取不算。以 `cat`、`nl`、`bat`、`batcat`、`head`、`tail`、`sed -n 'X,Yp'`、`grep`、`egrep`、`fgrep`、`rg` 對單一檔案（無管線、重導向）且印出檔案內容，視同讀過。
+- Claude Opus 4.6、Haiku 4.5 與更舊的模型一律要求。較新的 Claude 模型在「讀該檔不會跳權限詢問且有 `Read` 工具」時，可直接改未讀過的檔案。非 Claude 模型一律要求（ommd 自訂，見 OQ-D338）。
+- 讀過後磁碟上又改變：`old_string` 在目前內容精確且唯一、讀檔不需詢問時仍可改，結果註明檔案另有變更；否則須重讀。
+- 壓縮後重新計算（REQ-310 FR-310-18）。
+- ommd 現況：main 的 `edit`、`write` 沒有這項檢查。
 
 **AC-250-03-01**：`replace_all=false` 且 `old_string` 唯一時，替換成功且 `git diff` 只包含該處變更。
 **AC-250-03-02**：`replace_all=true` 時，所有出現皆被替換。
 **AC-250-03-03**：`old_string` 不存在 → 明確錯誤，檔案內容不變。
+**AC-250-03-04**（D-338）：模型直接 `Edit` 沒讀過的既有檔案（須先讀的模型）→ 錯誤、內容不變。對照：先 `Read`，或先以 Bash `cat <檔>` 看過 → 成功；`cat <檔> | head` → 仍是錯誤。
+**OQ-D338（PM）**：非 Claude 模型是否一律要求先讀？建議要求：官方只放寬「較新」的 Claude 模型，其他模型沒有依據。**PM 裁決（2026-12-31）：** 照建議，非 Claude 模型一律要求先讀。
+**D-338 補充裁決（PM 2026-12-31）：** (1) `cat a && cat b` 算讀過兩檔（仍不含管線與重導向）。(2) 超過讀取上限的大檔，給明確 `offset`／`limit` 的讀取算完整，`NotebookEdit` 同。(3) Sonnet 4.x 與 `moda-*` 別名要求先讀。(4) `@檔案` 附帶的內容算讀過，與 CC 一致（PM 2026-12-31 依 sa 實測 105ad9db5 重裁）；內容被截斷時依 (2) 的完整性標準。自動載入的指示檔不算讀過。驗收：`@t.txt` 後直接 `Edit` 成功；`CLAUDE.md` 自動載入後直接 `Edit` 被拒。
+  - 查證（sa，CC 2.1.358、claude-sonnet-4-5、`-p`，`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/revise-d/out/read.txt`）：`CLAUDE.md` 自動載入後直接 `Edit`／`Write` 被拒（`File has not been read yet`），與裁決一致。**`@t.txt` 後直接 `Edit`、`Write` 成功，與第 (4) 點「`@檔案` 不算讀過」不同，已重裁，見上一段第 (4) 點。** 互動模式與其他模型未測。
 
 ### 5.4 Bash — timeout／run_in_background／description（對齊 TOOLS-PARITY #4）
 
@@ -214,4 +224,5 @@ M2（與 REQ-202／SA-202 同批；實作由 lead 派 moda swe；swe-ommd 不得
 - 2026-12-22：更正 FR-250-01-01 與 AC-250-01-01：`offset` 從 1 起算，`offset=5, limit=10` 回傳第 5～14 行（PM 以 CC Read 實測）；輸出上限改引用 REQ-294 FR-294-06。
 
 ## 變更紀錄
+- 2026-12-31：D-338：Edit／Write 先讀後改的條文（FR-250-02-01、03-04，AC-250-02-01、03-04）。
 - 2026-12-31：AC-250-R03 依 REQ-016 OQ-3 修訂（PM 裁決 CC-ALLTOOLS）。

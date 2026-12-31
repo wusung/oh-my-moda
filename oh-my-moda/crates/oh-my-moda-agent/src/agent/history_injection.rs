@@ -41,7 +41,7 @@ impl Agent {
                     if self.render_tool_events {
                         println!("{notice}");
                     } else {
-                        eprintln!("{notice}");
+                        oh_my_moda_config::terminal_output::print(|| eprintln!("{notice}"));
                     }
                 }
             } else {
@@ -55,21 +55,21 @@ impl Agent {
                     budget.to_string()
                 };
                 if outcome.truncated {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "ommd: history: injected {} message(s) (~{} tokens); truncated {} earlier message(s) (~{} tokens) [budget: {}]",
                         outcome.kept.len(),
                         kept_tokens,
                         outcome.dropped_messages,
                         outcome.dropped_tokens,
                         budget_label
-                    );
+                    ));
                 } else {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "ommd: history: injected {} message(s) (~{} tokens) [budget: {}]",
                         outcome.kept.len(),
                         kept_tokens,
                         budget_label
-                    );
+                    ));
                 }
             }
             loop_.history = injected;

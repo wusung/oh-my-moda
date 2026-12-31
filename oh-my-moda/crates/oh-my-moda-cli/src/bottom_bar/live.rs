@@ -103,5 +103,6 @@ pub(super) fn print_above(write: &mut dyn FnMut()) {
         }
         b.step_aside();
     }
-    write();
+    // 工具的進度列與輸出在同一列，先清掉（D-247）。
+    oh_my_moda_ui::progress_line::print_above(write);
 }

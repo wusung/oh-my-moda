@@ -74,7 +74,7 @@ async fn ask_line(question: impl Fn() -> String) -> Result<bool, anyhow::Error> 
         let input = match read_result {
             // EOF on stdin (non-interactive environments) defaults to deny.
             Ok((0, _)) => {
-                eprintln!("stdin closed; denying permission by default");
+                oh_my_moda_config::terminal_output::print(|| eprintln!("stdin closed; denying permission by default"));
                 return Ok(false);
             }
             Ok((_, input)) => {

@@ -262,10 +262,10 @@ pub fn resolve_history_budget() -> u64 {
                 Ok(0) => u64::MAX,
                 Ok(n) => n,
                 Err(_) => {
-                    eprintln!(
+                    oh_my_moda_config::terminal_output::print(|| eprintln!(
                         "ommd: OMMD_HISTORY_BUDGET='{}' 不是有效的整數；不限制歷史",
                         raw
-                    );
+                    ));
                     u64::MAX
                 }
             }

@@ -36,7 +36,7 @@ omd 現況：Bash 工具僅有前景逾時（`bash_timeout_secs()`，env 可調�
 - FR-191-10（記憶體上限）：`CLAUDE_CODE_TOOL_MEMORY_LIMIT`（bytes 或 K/M/G/T 後綴；`0`/`off`/`false`/`no`/`none` 關閉；其餘無法解析值忽略）對 Bash＋Monitor（REQ-190）指令以 cgroup（Linux/WSL）套用 session 級共用上限；cgroup 建立失敗 → 不限制＋debug log；行程首次啟動後設定即固定；核心 OOM kill 不在結果中標示。僅 Linux/WSL；其他平台忽略此變數。
 - FR-191-11（排除清單）：`CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE`：逗號分隔種類（`mcp`/`lsp`/`hooks`/`plugin`/`helper`/`agent`）；`none`＝全納入；`all-new`＝僅 Bash/Monitor；未知名稱忽略；未設定時採內建預設集合；權限閘門 hook 及其 MCP server 永遠排除。
 - FR-191-12（輸出落檔）：背景指令 stdout/stderr 寫入 session 暫存檔（路徑隨啟動結果回傳），供 `/tasks` 檢視與除錯；session 結束清理（或依 `CLAUDE_CODE_SESSION_RETENTION`，見 REQ-176）。
-- FR-191-13（背景命令完成通知）：背景指令結束（Exited／Stopped）時，模型在下一次請求（回合進行中即為同一回合的下一個請求；互動會話閒置時自成一回合）收到一則 `<task-notification>` 通知；每則含 `<task-id>`、`<output-file>`、`<status>`（completed／failed／killed）與 `<summary>`。`summary` 結尾：Exited 碼 0 → `completed (exit code 0)`；Exited 碼 n → `failed with exit code n`；無結束碼 → `was terminated by a signal`；Stopped → 沿用 `StopReason::message` 現有文字。描述取命令第一行，換行換空白，`<`、`>`、`&` 轉為 `&lt;`、`&gt;`、`&amp;`；不放輸出內容，只給檔案路徑。每個命令只通知一次，並寫入會話紀錄，之後的請求仍看得到。只通知主對話；子代理啟動的項目不出現在主對話。使用者主動停止的（User）不喚醒閒置的會話，等下一次請求時一起送。會話切換後（例如 `/clear`）已脫離的項目只在畫面顯示摘要，不送給模型。因離開（Leave）或子代理結束（SubagentEnd）而停止的不通知。`-p` 模式只在回合進行中通知，回答印出後不再多送。
+- FR-191-13（背景命令完成通知）：背景指令結束（Exited／Stopped）時，模型在下一次請求（回合進行中即為同一回合的下一個請求；互動會話閒置時自成一回合）收到一則 `<task-notification>` 通知；每則含 `<task-id>`、`<output-file>`、`<status>`（completed／failed／killed）與 `<summary>`。`summary` 結尾：Exited 碼 0 → `completed (exit code 0)`；Exited 碼 n → `failed with exit code n`；無結束碼 → `was terminated by a signal`；Stopped → 沿用 `StopReason::message` 現有文字。描述取命令第一行，換行換空白，`<`、`>`、`&` 轉為 `&lt;`、`&gt;`、`&amp;`；不放輸出內容，只給檔案路徑。每個命令只通知一次，並寫入會話紀錄，之後的請求仍看得到。通知送給啟動命令的一方：主對話啟動的送主對話；子代理啟動的送該子代理自己，不出現在主對話。描述中的 `@` 轉為 `&#64;`，避免被當成檔案引用。互動會話閒置時自成一回合的通知，與背景審查同樣執行 `UserPromptSubmit` hook（REQ-309 FR-309-09）；附在既有請求中的通知不執行。使用者主動停止的（User）不喚醒閒置的會話，等下一次請求時一起送。會話切換後（例如 `/clear`）已脫離的項目只在畫面顯示摘要，不送給模型。因離開（Leave）或子代理結束（SubagentEnd）而停止的不通知。`-p` 模式只在回合進行中通知，回答印出後不再多送。
 
 # 非功能需求
 
@@ -70,7 +70,9 @@ omd 現況：Bash 工具僅有前景逾時（`bash_timeout_secs()`，env 可調�
 - AC-191-13：背景命令失敗（exit code n）→ `status=failed`，`summary` 為 `failed with exit code n`。
 - AC-191-14：信號終止（無結束碼）→ `status=failed`，`summary` 為 `was terminated by a signal`。
 - AC-191-15：Stopped（被停止）→ `status=killed`，`summary` 為 `StopReason::message`。
-- AC-191-16：子代理啟動的背景命令不出現在主對話通知；因 Leave、SubagentEnd 停止的不通知；`-p` 回答印出後才結束的命令不觸發新的請求，結束碼不變。
+- AC-191-16：子代理啟動的背景命令，通知出現在該子代理的請求，不出現在主對話；因 Leave、SubagentEnd 停止的不通知；`-p` 回答印出後才結束的命令不觸發新的請求，結束碼不變。
+- AC-191-20：背景命令第一行含 `@secret.txt` → 通知文字為 `&#64;secret.txt`，請求不附上該檔內容。
+- AC-191-21：閒置時的通知回合 → `UserPromptSubmit` hook 執行一次。對照：回合進行中附上的通知 → 不執行。
 - AC-191-17：同一命令的通知只有一則；之後的回合，請求中仍看得到該則且沒有重複。
 - AC-191-18：互動會話閒置時命令結束 → 自動送出一個含通知的請求，畫面有一行摘要；輸入列打到一半的文字保留。使用者主動停止的命令 → 不自動送出請求，下一則訊息的請求才含通知。
 - AC-191-19：啟動背景命令後 `/clear`，命令結束 → 畫面有摘要，不送請求；之後的請求不含該通知。
@@ -96,3 +98,4 @@ omd 現況：Bash 工具僅有前景逾時（`bash_timeout_secs()`，env 可調�
 
 - 2026-12-05：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（Background commands 節：run_in_background、/tasks、subagent 歸屬、-p 語義、時限 30 分／2 小時／-p 文字 10 分、v2.1.285/v2.1.288、BASH_DEFAULT_TIMEOUT_MS／BASH_MAX_TIMEOUT_MS、前景逾時自動移入背景與 sleep 例外、CLAUDE_CODE_DISABLE_BACKGROUND_TASKS、bare mode、cwd 不延續訊息、CLAUDE_CODE_TOOL_MEMORY_LIMIT（v2.1.233+）與 CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE（v2.1.246+、種類清單、權限閘門 hook 永遠排除）、2026-12-05 讀取）。ommd 現況：bash.rs 僅前景逾時；無背景任務註冊表；無 cgroup 上限；REQ-036 為 --background daemon（不同語義）；REQ-158 僅涉及 subagent 背景限制。
 - 2026-12-31：依 D-337 交接單「lead 補充：範圍、設計與測試」補充 FR-191-13（背景命令完成通知）與 AC-191-12～19，取代 OQ-5「v1 不主動打斷」建議，對齊 Claude Code 完成即通知。
+- 2026-12-31：依 D-337 交接單與 `docs/notes/swe/D-337.md`，FR-191-13 改為通知啟動者（含子代理）、跳脫 `@`、閒置通知執行 `UserPromptSubmit`；修訂 AC-191-16，新增 AC-191-20、21。

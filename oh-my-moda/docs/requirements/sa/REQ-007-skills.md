@@ -13,6 +13,31 @@ FR-007-02: 系統必須提供機制來定義和儲存 skill 腳本
 FR-007-03: 系統必須允許 skill 腳本接受參數並產生結果
 FR-007-04: 系統必須適當處理 skill 執行錯誤並提供有意義的錯誤訊息
 
+## 一則訊息疊加多個技能（SA-424；sa 2026-12-31）
+
+依據：https://code.claude.com/docs/en/skills#stack-several-skills-in-one-message 。實測 CC 2.1.358（TUI 與 `-p`，loopback stub）：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-424/out/cc.txt`。ommd 現況：只處理開頭一個 `/<名>`（`crates/oh-my-moda-agent/src/slash_commands/top_level_skill.rs:37`）。
+
+| 輸入（互動） | 展開 | 每個技能的 `$ARGUMENTS` |
+|---|---|---|
+| `/s1 /s2 123` | s1、s2 | `123` |
+| `/s1 … /s7 z` | s1～s6（第一個加最多 5 個） | `/s7 z` |
+| `/s1 /nosuch /s2 x` | s1 | `/nosuch /s2 x` |
+| 中間是 `context: fork`、`user-invocable: false` 技能或內建命令 | 到前一個為止 | 該 token 起的全部 |
+| `/s1 word /s2` | s1 | `word /s2` |
+| `/s1 /s1 q` | s1 兩次 | `q` |
+| `/s1 /s2`＋換行＋`more` | s1、s2 | `more` |
+| `/fk /s1 x`（第一個是 fork 技能） | fk | `/s1 x` |
+
+- FR-007-STACK-01：互動輸入開頭連續的 `/<名>` 依上表展開，依出現順序各成一段（各帶名稱與引數）；第一個之後只接受可由使用者叫用、非 fork 的技能，最多再 5 個。
+- FR-007-STACK-02：沒有 `$ARGUMENTS` 佔位的技能，引數照既有規則附在其後（`ARGUMENTS: <引數>`）。
+- FR-007-STACK-03：`-p`／SDK 只載入第一個技能，其餘整串為引數。
+- FR-007-STACK-04：`/loop` 這類引數以另一個命令開頭的技能，展開在它之前停止〔文，未實測〕。
+- AC-007-STACK-01：上表各列以假端點核對送出的技能段落、順序與引數。
+- AC-007-STACK-02：同一行 `/s1 /s2 123`，互動送出兩段、`-p` 只送 s1 且引數為 `/s2 123`。
+- 待決：疊加的各技能 `allowed-tools`／`model` 等 frontmatter 如何合併，CC 未實測；預設：`allowed-tools` 聯集，`model`／`effort` 取第一個。
+- **PM 裁決（2026-12-31，取代上列預設的 `allowed-tools` 部分）：** 疊加後的權限不得比任一技能單獨執行時更寬。免詢問只適用於每個疊加技能的 `allowed-tools` 都涵蓋的呼叫（交集，未列視為空）；`disallowed-tools` 取聯集；`model`／`effort` 取第一個。sa 補測 CC，若不同再裁。
+  - **sa 補測（CC 2.1.358，互動、`--permission-mode default`）：CC 是聯集，與本裁決（交集）不同，待 PM 再裁。** 技能 `at` 只列 `Bash(touch:*)`、`mk` 只列 `Bash(mkdir:*)`、`none` 未列。`/at /none`、`/none /at` 的 `touch` 免詢問；`/at /mk`、`/mk /at` 的 `touch` 與 `mkdir` 都免詢問。對照：無技能、`/none`、`/mk`（跑 `touch`）都詢問。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-424/out/cc-allowed.txt`（探針 `probe-allowed.py`）。
+
 # 非功能需求
 NFR-007-01: skill 載入和執行不應該顯著增加延遲
 NFR-007-02: 系統應該提供清晰的文檔說明如何創建和使用 skills
@@ -42,3 +67,5 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
 - 是否應該允許 skills 相互依賴？
 - 應該如何處理 skill 的版本控制和更新？
 - 是否應該提供官方的 skill 庫或市場？
+
+> 2026-12-31（sa）：新增 SA-424 多技能疊加段落。

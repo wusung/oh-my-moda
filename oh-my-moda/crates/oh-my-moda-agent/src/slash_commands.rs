@@ -340,7 +340,7 @@ impl SkillManager {
         };
         agent.set_output_style(Some(name.clone()));
         if let Err(e) = output_style::write_output_style_local_settings(&name) {
-            eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}"));
         }
         Ok(Some(format!(
             "Output style switched to {}. Takes effect on the next message.",
