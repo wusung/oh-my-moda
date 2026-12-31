@@ -71,8 +71,7 @@ impl AgenticLoop {
         if !(skill.from_project && interactive && session_level() == TrustLevel::Untrusted) {
             return None;
         }
-        eprintln!("Skill {}: shell commands were not run because this folder is not trusted.", skill.name);
-        oh_my_moda_config::terminal_output::note();
+        oh_my_moda_config::terminal_output::print(|| eprintln!("Skill {}: shell commands were not run because this folder is not trusted.", skill.name));
         Some(UNTRUSTED)
     }
 
@@ -149,7 +148,7 @@ fn output_of(command: &str, result: &Value) -> Result<String, String> {
 fn debug(skill: &SkillEntry, command: &ShellCommand, outcome: &str, started: Option<Instant>) {
     if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
         let took = started.map(|at| format!(" ({} ms)", at.elapsed().as_millis())).unwrap_or_default();
-        eprintln!("[debug] skill shell: {}: {:?} → {outcome}{took}", skill.name, command.command);
+        oh_my_moda_config::terminal_output::print(|| eprintln!("[debug] skill shell: {}: {:?} → {outcome}{took}", skill.name, command.command));
     }
 }
 

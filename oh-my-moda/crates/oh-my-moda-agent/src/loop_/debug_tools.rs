@@ -10,7 +10,7 @@ use serde_json::Value;
 /// 印出（若開啟 debug）後原樣回傳工具定義，供呼叫端直接送出。
 pub(super) fn announce(defs: Vec<Value>) -> Vec<Value> {
     if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").is_some_and(|v| !v.is_empty()) {
-        eprintln!("{}", format_line(&defs));
+        oh_my_moda_config::terminal_output::print(|| eprintln!("{}", format_line(&defs)));
     }
     defs
 }

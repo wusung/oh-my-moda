@@ -62,7 +62,7 @@ async fn start_servers(agent: &mut Agent, parent: Option<Arc<McpSession>>) -> an
         let max_name = agent.model.max_tool_name_len();
         let session = McpSession::new(agent.settings.clone(), config, false, def.mcp.restricted, max_name, McpRefusals::new());
         for warning in session.missing_variable_warnings() {
-            eprintln!("{warning}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }
         session.start_and_wait(None).await;
         let session = Arc::new(session);
@@ -85,7 +85,7 @@ async fn start_servers(agent: &mut Agent, parent: Option<Arc<McpSession>>) -> an
 fn warn_once(agent: &str, server: &str, why: &str) {
     let text = clean(&format!("warning: 代理 {agent} 的 MCP 伺服器 {server}：{why}"));
     if WARNED.lock().map_or(true, |mut warned| warned.insert(text.clone())) {
-        eprintln!("{text}");
+        oh_my_moda_config::terminal_output::print(|| eprintln!("{text}"));
     }
 }
 

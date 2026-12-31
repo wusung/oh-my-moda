@@ -125,6 +125,21 @@
   - ommd 現行把 `--append-system-prompt` 套進 subagent 命令（`commands/subagent/mod.rs:17`）：`ommd subagent` 是 ommd 自有子命令，維持現狀，不在本 REQ 改。
 - **FR-030-09 `--help`**：`ommd --help` 列出 `--system-prompt` 與 `--append-system-prompt`。兩個 `-file` 形式與 CC 一樣不列於清單，但須可用；`--bare` 說明文字提及 `--system-prompt[-file]`、`--append-system-prompt[-file]`。
 
+## `--append-subagent-system-prompt[-file]`（SA-423，OQ-5 另案併入；sa 2026-12-31）
+
+依據：https://code.claude.com/docs/en/cli-reference#cli-flags 、sub-agents。實測 CC 2.1.358（`-p`）：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-425/out/cc-2.1.358.txt`。ommd 現況：沒有這兩個旗標（`crates/` 搜尋 `append_subagent` 無結果）。
+
+- FR-030-10：文字接在每個子代理 system prompt 的**最後**（自訂代理、`Explore`、巢狀子代理皆同）；主會話 system prompt 不加。fork 沿用會話自己的提示，不另加〔文，未實測；巢狀亦依文件〕。
+- FR-030-11：`-file` 讀檔內容使用。兩個旗標同時給 → 結束碼 1：`Error: Cannot use both --append-subagent-system-prompt and --append-subagent-system-prompt-file. Please use only one.`；檔案不存在 → 結束碼 1：`Error: Append subagent system prompt file not found: <路徑>`；兩者都不送出請求。
+- FR-030-12：空字串視同未給；同一旗標重複取最後一個。
+- FR-030-13：文件寫只適用 `-p`。互動模式給此旗標的 CC 行為未實測；預設：忽略並在 stderr 輸出一行（OQ-6）。
+
+- AC-030-23（FR-030-10）：`-p` 加旗標啟動 `general-purpose`、`Explore`、自訂代理 → 各子代理請求的 system 以該文字結尾；主會話請求不含。對照：不加旗標 → 子代理不含。
+- AC-030-24（FR-030-11）：兩旗標併用、檔案不存在 → 結束碼 1、訊息如上、假端點沒有收到請求。只給 `-file` 且檔案存在 → 同 AC-030-23。
+- AC-030-25（FR-030-12）：`--append-subagent-system-prompt ""` → 子代理 system 與不加旗標相同。
+
+- OQ-6（PM）：互動模式給此旗標。預設：忽略並警告。**PM 2026-12-31：照預設。**
+
 ## 非功能需求（NFR）
 - NFR-030-01：檔案讀取在第一個 API 請求前完成；讀檔失敗不得產生任何網路請求或 session 檔。
 - NFR-030-02：system prompt 內容不寫入 stderr／log（`--debug` 除外），避免使用者放入的私有指示外洩。
@@ -241,3 +256,4 @@ graph LR
 - 2026-12-20：PM 採用（d5db65cdf），OQ-3～5 裁決寫入；檔名改為 REQ-030-system-prompt-flags.md。
 - 2026-12-24：寫入 Lead 對 OQ-1、OQ-2 的裁決；FR-030-01 補程式碼慣例與身分句，FR-030-07 改寫，新增 AC-030-13～18 與 CC 2.1.357 實測 S15、S16（輸出：`ommd-sandbox/sa-tmp/sa-oq/p30.txt`）。
 - 2026-12-30：依 CC 2.1.358 實渋（`/tmp/lead-030b/cc/out.txt`）修訂 FR-030-01 與 FR-030-07：輸出風格段改放使用者訊息的提醒內；`--system-prompt[-file]` 優先於 `--agent` 的提示；`--bare` 併用時 system 只有取代文字，無 `CWD:`/`Date:`，使用者訊息不送 CLAUDE.md／技能清單／環境資訊；全空白或空檔案等同取代成空。新增 AC-030-19～22。
+- 2026-12-31：新增 SA-423 `--append-subagent-system-prompt[-file]`（FR-030-10～13、AC-030-23～25、OQ-6）（sa）。

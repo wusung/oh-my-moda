@@ -322,3 +322,75 @@
   FAIL C2 對照（給檔案路徑但不加 --agents-file）：當成 JSON 字串而失敗，rc=0、[]
   FAIL C3 對照（JSON 字串加 --agents-file）：當成路徑而失敗，rc=1、['Error: --agents file not found: /home/ubuntu/Workspace/ommd-sandbox/20261231-222712/acc-SA-215-3495397/g/proj/[{"name": "direct", "description": "dire
 ```
+
+### 沙盒清理清單（交 platform 統一處理）
+
+已於 23:26 前由本任務刪除（在收到「先不要刪」之前）：`/home/ubuntu/Workspace/ommd-sandbox/20261231-{222706,222712,222717}`、`/home/ubuntu/ommd-sandbox/{cls-pmc,cls-tui}`、`/home/ubuntu/ommd-sandbox/perm-*`（修改版腳本副本已打包於 scratchpad）。之後不再刪除。
+
+待清理（雜項甲組子代理仍在使用，其完成後才可清）：
+
+- `/home/ubuntu/ommd-sandbox/D-114-cases-729621642`
+- `/home/ubuntu/ommd-sandbox/misc_a_156`
+- `/home/ubuntu/ommd-sandbox/misc_a_156b`
+- `/home/ubuntu/ommd-sandbox/misc_a_156c`
+- `/home/ubuntu/ommd-sandbox/misc_a_184p`
+- `/home/ubuntu/ommd-sandbox/misc_a_217p`
+- `/home/ubuntu/ommd-sandbox/misc_a_217q`
+- `/home/ubuntu/ommd-sandbox/misc_a_217r`
+- `/home/ubuntu/ommd-sandbox/misc_a_293`
+- `/home/ubuntu/ommd-sandbox/misc_a_D-033_p`
+- `/home/ubuntu/ommd-sandbox/misc_a_D-048_p`
+- `/home/ubuntu/ommd-sandbox/misc_a-D-106-3590234`
+- `/home/ubuntu/ommd-sandbox/misc_a-D-114-3590223`
+- `/home/ubuntu/ommd-sandbox/misc_a-D-156-3590233`
+- `/home/ubuntu/ommd-sandbox/misc_a-D-184-3816688`
+- `/home/ubuntu/ommd-sandbox/misc_a_d205`
+- `/home/ubuntu/ommd-sandbox/misc_a_d205b`
+- `/home/ubuntu/ommd-sandbox/misc_a-D-217-3590221`
+- `/home/ubuntu/ommd-sandbox/misc_a_D-221`
+- `/home/ubuntu/ommd-sandbox/misc_a_D-231`
+- `/home/ubuntu/ommd-sandbox/misc_a_D-233`
+- `/home/ubuntu/ommd-sandbox/misc_a_sub`
+
+### 結果
+
+表格：`/home/ubuntu/Workspace/oh-my-moda/docs/qa/REGRESS-summary-20261231.md`（受測版 f6b02cfa8）。
+
+116 支至少一次非 PASS，7 支固定 SKIP，分類 109 支：
+
+| 分類 | 支數 |
+|---|---|
+| 產品缺陷 | 8 |
+| 腳本過時 | 78 |
+| 環境 | 17 |
+| 不穩定 | 6 |
+
+### 產品缺陷清單（8 支、10 項；交 pm 登錄，D-371 起為建議代號）
+
+| 代號 | 標題 | 優先度 |
+|---|---|---|
+| SA-083 | `plugin marketplace add` 不存在；安裝不存在的外掛仍成功 | P1 |
+| D-371 | `/code-review --stack` 回 Unknown flag（SA-271 標 Deployed） | P1 |
+| SA-304／SA-134 | 互動模式沒有 `/plugin` | P1 |
+| SA-203 | 本會話計畫檔寫入被 plan 模式擋下 | P1 |
+| SA-220 | `session list` 不列背景會話 | P1 |
+| SA-189 | worktree 未依 `.worktreeinclude` 複製忽略檔（SA-213） | P1 |
+| D-372 | safe mode 少 `Skill` 工具（CC 行為未證實） | P2 |
+| D-373 | `/skill available` 不列 `~/.claude/skills` 技能 | P2 |
+| D-374 | `/context all` 列表模式長路徑不換行 | P2 |
+| SA-203 | `docs/usage.md` 缺 REQ-203 連結 | P2 |
+
+### 限制與偏離
+
+- `marketplace add`、安裝不存在外掛、`--stack` 由本人重現；其餘缺陷依子代理重現，未由本人複核。
+- BOOT-3、D-005、MAIN-CI-fail-cd682be20296 未重跑。
+- 回歸腳本重跑的沙箱建在 `/home/ubuntu/Workspace/ommd-sandbox`（同回歸），不在本單指定的 `/home/ubuntu/ommd-sandbox`。
+- 部分磁碟清理在收到「先不要刪」之前已執行（見上方清單）。
+- 8c259dad7 單的背景清單實列 34 項（本單寫 33），表中以「8c259 列新失敗」欄逐項標示。
+- 未改程式、驗收腳本，未派 swe。
+
+### 後續狀態（全部步驟完成）
+
+- 腳本過時交 qa：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-8862177ef-scripts-qa.md`（第一批 25 支＋SA-099 第 4 項，第二批為表中其餘「腳本過時」），已通知 qa。
+- pm 登錄（依 backlog）：`--stack` 併入 SA-271（改 Redo），不另開 D-371；D-372（Blocked，sa 查 CC 行為）、D-373、D-374（Pending）。
+- lead 已通知一次，不重送。
