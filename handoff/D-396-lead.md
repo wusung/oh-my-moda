@@ -20,7 +20,7 @@
 
 - 開工前確認規格列的函式仍在原位；行號以規格寫的 main commit 為準，可能已移動。
 - 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
-- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 Task ID 開頭。
+- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 Task ID 開頭。
 - 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>`，項數要大於 0。一律用隔離 HOME 與假憑證。
 - 每個「沒發生」的斷言都要有只差一個條件的對照。
 - 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/`。

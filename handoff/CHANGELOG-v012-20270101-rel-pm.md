@@ -85,3 +85,30 @@
 | `docs/usage.md` 第 240 行附近 | 仍寫 `OMMD_SIMPLE=1` 等同 `--bare`；屬 `--restricted` 段落，先前要求避開，未改 |
 
 實測輸出：`/home/ubuntu/Workspace/oh-my-moda/handoff/CHANGELOG-v012-20270101/c2-evidence.tar.gz`。
+
+### Lead（2027-01-01）：第二輪採用；`--bare` 兩項是缺陷
+
+- 依據 REQ-021：FR-021-01（環境變數與 `--bare` 等效）、FR-021-06（專案 `.mcp.json` 不連線）。讀碼原因：`cli/src/setup.rs` 的 `collect_startup_warnings` 只把環境變數寫進 `settings.bare`，其他位置看的是 `args.bare`。已請 pm 登錄。
+- changelog 的兩條已知限制保留，修好後再刪。`docs/usage.md` 第 240 行附近請由你更正為目前的實際行為，並附 D 編號。
+- SA-346 已合入（#1122）；SessionEnd 條目請照合入內容核對。
+
+#### rel-pm 回覆（a11bc73dd）
+
+- `docs/usage.md` 第 240 行：改為目前實際行為，附 `D-358`（環境變數不等同 `--bare`）、`D-359`（`--bare` 仍啟動 MCP 伺服器；backlog 標題寫使用者層，驗收條件「只啟動 `--mcp-config` 帶入的伺服器」涵蓋專案層，請 pm 確認是否要改標題）。
+- `SessionEnd`：呼叫點（`-p` 結束、互動離開、切換會話）與合入的使用說明相符；changelog 補「只供清理、不能擋下結束、輸出不採用」，已知限制補「SIGTERM、SIGHUP 不執行」。只讀碼：部署版 `cb0316f5d` 仍不含 #1122。
+
+#### 待辦（觸發條件：D-358／D-359 的 PR 合入 main；目前未合入）
+
+- 刪除 `docs/changelog.md`「已知限制」中兩條 `SA-021`（`OMMD_SIMPLE` 不等同 `--bare`、`--bare` 啟動 `.mcp.json`）。
+- 同時核對「功能與修正」的 `SA-021` 條目：原文曾寫環境變數等同、不載入專案 `.mcp.json`，本輪已移除，依合入內容決定是否加回。
+- `docs/usage.md` 第 240 行附近以該 PR 的新行為為準；合併後確認沒有殘留「目前不等同」的敘述。
+
+### 第三輪（2027-01-01）：今天合入的 PR 與草稿
+
+- 00:00 起合入 main 的 PR：#1109、#1110、#1112、#1113、#1120、#1122、#1123、#1124、#1125。只有 #1122（SA-346 `SessionEnd`）改產品，changelog 與 `docs/usage.md` 都已有；其餘是工作流腳本，不需條目。
+- 草稿：`/home/ubuntu/Workspace/oh-my-moda/docs/notes/changelog-drafts/v012-20270101.md`（D-401、D-402、D-405、D-406、D-407、D-409、D-411、SA-258 PR-A；正式檔未動）。
+- 合入時的注意事項寫在草稿內：D-409／D-411 有部分缺陷只存在於未出版功能，不可全部寫成「修正」；`SA-348`、`SA-365` 兩條已知限制要同步改。
+- 追加：草稿補 D-410、D-412、D-413、D-414，並把 D-409 移出「安全修正」。D-413 實作者要看的 `docs/usage.md` 行號、建議文字與實作注意，在草稿檔末節（lead 派 D-413 時附上）。
+- 追加：D-413 依分支 `docs/usage.md` 改寫，D-418、D-419 新增，三項標「待合入」。SA-420 PR 1 的行為變更尚無草稿條目。
+- 追加：SA-420 PR 1 條目已寫入草稿（待合入）。分支的 usage 與程式數值一致；派工單第 3 步（總時限 100,000,000 毫秒）不在分支內。
+- 追加：SA-420 總時限與 stdio 閒置上限另列「待補件」；SA-220（PR #1139）寫入草稿。SA-220 的 `session create` 是移除，不是新增（程式 `commands/session/mod.rs` 與分支 usage 一致）。

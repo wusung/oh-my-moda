@@ -179,7 +179,7 @@
 - SA-376: 改善代理選擇與自訂 CA 憑證支援；新增用戶端憑證（mTLS）與憑證輪替。大寫 `SOCKS5://` 不再無提示地直接連線。
 - D-237: `allowWrite` 或附加目錄有路徑無法解析或經過符號連結時只停用該路徑並警告，其他沙箱命令照常執行。
 - D-272: macOS 使用另一份唯讀命令清單。清單依手冊整理，尚未在 macOS 實機核對。
-- SA-346: 新增 `PostToolUse`、`PostToolUseFailure`、`UserPromptSubmit`、`PermissionRequest`、`SessionStart`、`SessionEnd`、`SubagentStop` hook，支援結束回合、改寫工具結果與顯示 `systemMessage`。
+- SA-346: 新增 `PostToolUse`、`PostToolUseFailure`、`UserPromptSubmit`、`PermissionRequest`、`SessionStart`、`SessionEnd`、`SubagentStop` hook，支援結束回合、改寫工具結果與顯示 `systemMessage`。`SessionEnd` 在會話結束時執行，只供清理，不能擋下結束、輸出不採用。
 - BOOT-3: `PreToolUse` 與 `Stop` hook 的輸入新增 `transcript_path`。
 - SA-331: 技能與自訂命令支援具名參數、`${CLAUDE_SKILL_DIR}` 等變數與 `` !`命令` `` 內嵌命令；可用 `disableSkillShellExecution` 停用命令執行。
 - SA-390: 代理定義的 `skills`、`omitClaudeMd`、`initialPrompt` 生效。
@@ -334,6 +334,7 @@
 - SA-376: 只有 `ALL_PROXY` 使用不支援的協定（例如 SOCKS）時，警告後直接連線；`/status` 尚未顯示代理與憑證。
 - SA-344: `ommd purge` 不清除 checkpoints、貼上快取等資料；備份檔 `~/.ommd.json.purge.bak` 仍含已移除的條目。
 - SA-346: `updatedPermissions` 與 `SessionStart` 的 `compact` 來源尚未支援；`SessionStart` 只支援 `command` hook。
+- SA-346: 以 SIGTERM、SIGHUP 結束時不執行 `SessionEnd`。
 - SA-395: 斷線時等待中的回覆不補送；重開用戶端或伺服器後無法接回；`-p` 用戶端不能使用工具。
 - SA-335: 重播先前對話時 `Write`、`Edit` 不顯示差異；`/teleport` 不重播。
 - SA-390: 被 `Skill` deny 規則擋下的技能不預載入，與 Claude Code 不同。

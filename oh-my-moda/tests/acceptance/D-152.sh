@@ -1,58 +1,117 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-152（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-189-worktree-tools.md FR-189-02、FR-189-07；條件來源：backlog D-152＋handoff/D-152-swe-20262249.md 驗收）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
+# 2026-12-25 版以真實模型呼叫工具；2027-01-01 改為 127.0.0.1 stub 模型（假 HOME、假金鑰、暫存 repo，不需金鑰、不連外），
+# 原 1～6 的情境與斷言不變，新增 7～9（origin/HEAD、無 remote、~/.claude/settings.json）。
+set -u; SB=$(cd "${1:?沙盒}" && pwd -P) || exit 2; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
+# 本腳本只在沙盒內建立 repo；沙盒本身不得位於任何 git repo 之內。不做任何遞迴刪除（每次用新目錄）。
+case "$SB" in */ommd-sandbox/*|/tmp/*) ;; *) echo "拒絕執行：沙盒 $SB 不在 ommd-sandbox 或 /tmp 之下" >&2; exit 2 ;; esac
+git -C "$SB" rev-parse --git-dir >/dev/null 2>&1 && { echo "拒絕執行：沙盒位於 git repo 之內" >&2; exit 2; }
+export GIT_CONFIG_NOSYSTEM=1
+for v in $(env | sed -n 's/^\(GIT_DIR\|GIT_WORK_TREE\|GIT_INDEX_FILE\)=.*/\1/p'); do unset "$v"; done
+exec python3 -I - "$SB" "$BIN" "$HERE" D-152 <<'PY'
+import sys
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
 
-# 隔離 HOME（INCIDENT-claude-json-purge）：使用者層設定 ~/.ommd/settings.json 落在沙盒。
-# 金鑰已由 moda_env.py 注入環境（OMMD_AUTH_TOKEN），本腳本不讀金鑰檔。
-export HOME="$SB/D-152-home"; mkdir -p "$HOME"
-ROOT="$SB/D-152-work"; rm -rf "$ROOT"; mkdir -p "$ROOT"
 
-# 建立測試 repo：main 位於 M1；feat 分支多一個 commit F2 並為目前 HEAD。
-# fresh 的基礎應為 main（M1），head 的基礎應為 HEAD（F2）。
-mk_repo() {
-  rm -rf "$1"; mkdir -p "$1"; cd "$1" || exit 2
-  git init -q -b main
-  git config user.email qa-d152@example.com; git config user.name qa-d152
-  echo m1 > f.txt; git add f.txt; git commit -qm m1
-  git checkout -qb feat; echo f2 >> f.txt; git commit -qam f2
-  cd "$SB" || exit 2
-}
+def git(c, d, *a):
+    return subprocess.run(["git", "-C", d, "-c", "user.name=qa", "-c", "user.email=qa@sandbox.invalid", "-c", "commit.gpgsign=false", *a],
+                          env=c.env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode().strip()
 
-# run_case <編號> <說明> <設定檔內容，NONE 表示不建立檔案> <預期基礎：main|feat>
-run_case() {
-  local id=$1 desc=$2 settings=$3 want=$4 d="$ROOT/case$1" name="d152-$1"
-  mk_repo "$d"
-  rm -rf "$HOME/.ommd"; mkdir -p "$HOME/.ommd"
-  if [ "$settings" != NONE ]; then printf '%s\n' "$settings" > "$HOME/.ommd/settings.json"; fi
-  out=$(cd "$d" && timeout 120 "$BIN" --permission-mode bypassPermissions -p "請呼叫 EnterWorktree 工具，name 填 $name，完成後只回報工具回傳的 message 原文" </dev/null 2>&1); code=$?
-  wt="$d/.claude/worktrees/worktree-$name"
-  if [ ! -d "$wt" ]; then
-    ng "$id" "$desc：未建立 worktree（rc=$code）"; echo "$out" | tail -8; return
-  fi
-  got=$(git -C "$wt" rev-parse HEAD); main_sha=$(git -C "$d" rev-parse main); feat_sha=$(git -C "$d" rev-parse feat)
-  if [ "$want" = main ]; then exp=$main_sha; else exp=$feat_sha; fi
-  if [ "$got" = "$exp" ]; then
-    ok "$id" "$desc：建立成功，分支基礎為 $want（HEAD=${got:0:9}）"
-  else
-    ng "$id" "$desc：建立成功但基礎錯誤（HEAD=${got:0:9}，main=${main_sha:0:9}，feat=${feat_sha:0:9}）"
-  fi
-}
 
-# 1 無設定檔：預設 fresh（main）
-run_case 1 "無設定檔" NONE main
-# 2 設定檔沒有 worktree 區段：預設 fresh（main）
-run_case 2 "設定檔沒有 worktree 區段" '{}' main
-# 3 "worktree": {}：預設 fresh（main）
-run_case 3 "worktree 區段為空物件" '{"worktree":{}}' main
-# 4 baseRef fresh：main
-run_case 4 "baseRef=fresh" '{"worktree":{"baseRef":"fresh"}}' main
-# 5 baseRef head：HEAD（feat）
-run_case 5 "baseRef=head" '{"worktree":{"baseRef":"head"}}' feat
-# 6 baseRef 空字串：視為未設，預設 fresh（main）
-run_case 6 "baseRef=空字串" '{"worktree":{"baseRef":""}}' main
+def commit(c, d, name):
+    put(d + "/" + name, name + "\n")
+    git(c, d, "add", name)
+    git(c, d, "commit", "-qm", name)
+    return git(c, d, "rev-parse", "HEAD")
 
-exit $fail
+
+def mk(tag, **layers):
+    name = "d152-" + tag
+    def answer(r):    # 工具名取自請求的工具清單
+        if r["results"]:
+            return {"text": "STUB-DONE"}
+        tool = next((t for t in r["tools"] if t.lower().startswith("enterworktree")), None)
+        return {"tool": tool, "input": {"name": name}} if tool else {"text": "NO-ENTERWORKTREE-TOOL " + ",".join(r["tools"])}
+    c = Case(tag, answer=answer, env={"OMMD_TRUST_WORKSPACE": "1"}, **layers)
+    c.wt = name
+    return c
+
+
+def enter(c):
+    """執行一次，回傳 worktree 的 HEAD（沒建立則 None）。"""
+    c.run("--permission-mode", "bypassPermissions", "-p", "go", t=120)
+    wt = "%s/.claude/worktrees/%s" % (c.proj, c.wt)
+    if not os.path.isdir(wt):
+        wt = "%s/.claude/worktrees/worktree-%s" % (c.proj, c.wt)
+    if not os.path.isdir(wt):
+        info(c.tag, "rc=%s 工具結果=%s stderr=%s" % (c.rc, one(c.results, 300), one(c.err, 200)))
+        return None
+    return git(c, wt, "rev-parse", "HEAD")
+
+
+def feature_repo(c):
+    git(c, c.proj, "init", "-q", "-b", "main")
+    m1 = commit(c, c.proj, "m1")
+    git(c, c.proj, "checkout", "-qb", "feat")
+    return m1, commit(c, c.proj, "f2")
+
+
+def judge(i, label, got, want, names):
+    who = [k for k, v in names.items() if v == got]
+    check(i, got is not None and got == want, "%s：worktree HEAD=%s（%s），預期 %s" % (label, got and got[:9], "／".join(who) or "無", want[:9]))
+
+
+# ---------- 1～6 原情境 ----------
+for i, label, settings, want in [("1", "無設定檔", None, "main"), ("2", "設定檔沒有 worktree 區段", {}, "main"), ("3", "worktree 為空物件", {"worktree": {}}, "main"),
+                                 ("4", "baseRef=fresh", {"worktree": {"baseRef": "fresh"}}, "main"), ("5", "baseRef=head", {"worktree": {"baseRef": "head"}}, "feat"),
+                                 ("6", "baseRef=空字串", {"worktree": {"baseRef": ""}}, "main")]:
+    c = mk("c" + i, **({} if settings is None else {"user": settings}))
+    m1, f2 = feature_repo(c)
+    s = {"main": m1, "feat": f2}
+    judge(i, label, enter(c), s[want], s)
+
+# ---------- 7 origin/HEAD：origin 與本機 main 各有對方沒有的 commit ----------
+for tag, base in (("7a", "fresh"), ("7b", "head")):
+    c = mk("c" + tag, user={"worktree": {"baseRef": base}})
+    bare, other = c.d + "/remote.git", c.d + "/other"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", bare], env=c.env, check=True)
+    git(c, c.proj, "init", "-q", "-b", "main")
+    m1 = commit(c, c.proj, "m1")
+    git(c, c.proj, "remote", "add", "origin", bare)
+    git(c, c.proj, "push", "-q", "origin", "main")
+    subprocess.run(["git", "clone", "-q", bare, other], env=c.env, check=True)
+    o2 = commit(c, other, "o2")
+    git(c, other, "push", "-q", "origin", "main")
+    git(c, c.proj, "fetch", "-q", "origin")
+    git(c, c.proj, "remote", "set-head", "origin", "main")
+    l2 = commit(c, c.proj, "l2")
+    refs = (git(c, c.proj, "symbolic-ref", "refs/remotes/origin/HEAD"), git(c, c.proj, "rev-parse", "origin/main"), git(c, c.proj, "rev-parse", "main"))
+    assert refs == ("refs/remotes/origin/main", o2, l2) and o2 != l2
+    s = {"共同祖先": m1, "origin/main": o2, "本機 HEAD": l2}
+    judge(tag, "origin/HEAD 存在、baseRef=%s" % base, enter(c), o2 if base == "fresh" else l2, s)
+
+# ---------- 8 沒有 remote、分支不叫 main／master ----------
+for tag, with_main in (("8a", False), ("8b", True)):
+    c = mk("c" + tag, user={"worktree": {"baseRef": "fresh"}})
+    git(c, c.proj, "init", "-q", "-b", "trunk")
+    t1 = commit(c, c.proj, "t1")
+    t2 = commit(c, c.proj, "t2")
+    if with_main:
+        git(c, c.proj, "branch", "main", t1)
+    s = {"main／t1": t1, "HEAD(trunk)": t2}
+    judge(tag, "無 remote、分支 trunk、fresh%s" % ("，另有 main 指向另一個 commit" if with_main else ""), enter(c), t1 if with_main else t2, s)
+
+# ---------- 9 baseRef 只寫在 ~/.claude/settings.json ----------
+HEAD_ = {"worktree": {"baseRef": "head"}}
+for tag, label, layers, want in (("9a", "只寫在 ~/.claude/settings.json", {"claude_user": HEAD_}, "feat"),
+                                 ("9b", "同一內容寫在 ~/.ommd/settings.json", {"user": HEAD_}, "feat"),
+                                 ("9c", "~/.claude/settings.json 移除該鍵", {"claude_user": {"worktree": {}}}, "main")):
+    c = mk("c" + tag, **layers)
+    m1, f2 = feature_repo(c)
+    s = {"main": m1, "feat": f2}
+    judge(tag, label, enter(c), s[want], s)
+finish()
+PY
