@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1064-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 00ab79f1a94d850502a8d08af9699da78ee9f232
+**Review：** PASS
+
+**審查摘要：** D-054（PR #1064）僅新增 `docs/notes/swe/D-054.md` 42 行，純文件，不動產品碼與測試碼；PR 說明已標「純文件：是」，merge-guard 前一輪退回原因（缺純文件標記）已修正。D-129（58e547eb7）TEST_CWD_MUTEX 鎖已併入本分支；`tests.rs` 8 個啟動 `sh` 的測試皆持 `lock_cwd()`，兩個不啟動子行程的測試無需持鎖；`run_install_command()` 以 `sh -c` 帶 timeout 為既有設計；`install.rs:226` 引用應為 `install.rs:309`（行號誤植）。本機驗證：install 模組 25 輪×10 零失敗、全 bin 目標 417 passed／4 failed（失敗為 `auto_mode::tests::reset_*`，與本任務無關）。無 REQ 編號，不適用 REQ 核對；無 crates/、scripts/hooks/.claude/.github/AGENTS.md、備份暫存檔、巢狀目錄、衝突標記、憑證。
+
+**備註：**
+- `docs/notes/swe/D-054.md` 寫 "`install.rs:226` `run_install_command()`"，實際定義於 `crates/oh-my-moda-cli/src/commands/plugin/install.rs:309`（line 226 為 `InstalledPlugin` 建構結尾），建議下一版筆記更正行號，不影響本判定。
+- 4 個 `commands::auto_mode::tests::reset_*` 失敗為既存、與 D-054 無關，筆記已標「不在本任務範圍，原因未查」，不列為本 PR 缺陷。
