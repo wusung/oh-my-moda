@@ -139,7 +139,7 @@ fn bad_group_does_not_affect_other_groups_in_same_event() {
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].starts_with("hooks.PreToolUse.1：hooks 必須是陣列"), "{failures:?}");
     let groups = &v["hooks"]["PreToolUse"];
-    assert_eq!(groups.len(), 2);
+    assert_eq!(groups.as_array().unwrap().len(), 2);
     assert_eq!(groups[0]["hooks"][0]["command"], "keep");
     assert_eq!(groups[1]["hooks"][0]["command"], "keep2");
 }
@@ -167,9 +167,23 @@ fn hook_index_uses_original_position() {
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].starts_with("hooks.PreToolUse.0.hooks.1.command：必須是字串"), "{failures:?}");
     let hooks = &v["hooks"]["PreToolUse"][0]["hooks"];
-    assert_eq!(hooks.len(), 2);
+    assert_eq!(hooks.as_array().unwrap().len(), 2);
     assert_eq!(hooks[0]["command"], "a");
     assert_eq!(hooks[1]["command"], "c");
+}
+
+/// 同一個檔有 permissions 與壞掉的 hook：PreToolUse 移除 permissions；Stop 保留。
+#[test]
+fn bad_hook_drops_permissions_only_for_pre_tool_use() {
+    let pre = json!({"permissions": {"deny": ["Read"]}, "hooks": {"PreToolUse": [{"hooks": [{"command": 5}]}]}});
+    let (v, failures) = drop_from(pre);
+    assert!(v.get("permissions").is_none());
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures.iter().any(|f| f.starts_with("permissions：")), "{failures:?}");
+    let stop = json!({"permissions": {"deny": ["Read"]}, "hooks": {"Stop": [{"hooks": [{"command": 5}]}]}});
+    let (v, failures) = drop_from(stop);
+    assert_eq!(v["permissions"], json!({"deny": ["Read"]}));
+    assert_eq!(failures.len(), 1, "{failures:?}");
 }
 
 /// 對清理過的物件再呼叫一次沒有失敗。

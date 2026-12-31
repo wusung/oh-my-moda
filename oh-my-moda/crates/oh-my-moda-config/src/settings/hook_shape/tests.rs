@@ -11,8 +11,12 @@ fn event_error_array_only() {
         let got = event_error(&bad).unwrap();
         assert!(got.contains("必須是陣列"), "{bad}: {got}");
         assert!(!got.contains(SENTINEL), "{bad}: {got}");
-        assert!(!got.contains(bad.to_string()), "{bad}: {got}");
+        assert!(!got.contains(&bad.to_string()), "{bad}: {got}");
     }
+    assert_eq!(
+        event_error(&json!(SENTINEL)),
+        Some("必須是陣列（得到 string）".to_string())
+    );
 }
 
 /// 群組必須是物件，`hooks` 若存在必須是陣列；沒有 `hooks` 鍵也合法。

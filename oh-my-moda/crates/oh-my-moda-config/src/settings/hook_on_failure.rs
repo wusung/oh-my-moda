@@ -20,7 +20,7 @@ pub enum HookOnFailure {
 /// 失敗時可能放行工具呼叫的事件：這類 hook 無法載入時，同檔 `permissions` 一併不套用。
 const GUARD_EVENT: &str = "PreToolUse";
 
-/// 從單一設定檔的頂層物件移除 `onFailure`、`type` 或 HTTP 欄位（SA-341）不合法的 hook，回傳解析失敗清單（`"欄位路徑：原因"`）。
+/// 從單一設定檔的頂層物件移除無法載入的 hook、群組與事件，回傳解析失敗清單（`"欄位路徑：原因"`）。
 ///
 /// 移除的 hook 屬於 PreToolUse 且該檔有 `permissions` 時，連同 `permissions` 移除並回報
 /// `permissions：…`，由既有流程標記 fail-closed：同檔的 deny／ask 也讀不到，不可視為放行。
@@ -40,7 +40,6 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
             keep
         });
     }
-    // 以下 guard 與 permissions 的處理維持原樣
     if let Some(path) = guard
         && obj.get("permissions").is_some_and(has_content)
     {
