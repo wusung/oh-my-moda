@@ -204,6 +204,9 @@
 - **FR-035-09 可見性**：
   - `-p` stream-json `system/init` 的 `model`、`tools` 反映 FR-035-06 套用後的值。
   - 互動模式啟動 header 顯示 `@<name>`（文件依據，未實測，見 OQ-5）。
+- **FR-035-10 `--bare`（D-345）**：`--bare` 不影響本次命令列給的 `--agents`、`--agent`：代理照常套用，系統提示含代理內文，工具取代理的 `tools`（仍受 `--bare` 可用工具限制）。名稱不存在照 FR-035-05 報錯，不得靜默忽略。代理定義檔依 REQ-332 FR-332-04 不載入。
+  - 實測 CC 2.1.357：`--agents` 定義 `tools:["Read"]` 加 `--agent`，有無 `--bare` 請求都含代理內文、工具只有 `Read`（`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-d344/out/bare_on.txt`、`bare_off.txt`）。`tools` 含 `--bare` 以外工具時的行為未實測。
+  - ommd 現況：`--bare` 下代理內文與工具限制都沒有套用，也沒有訊息（`docs/acceptance/SA-394.md`，部署版 `f6b02cfa8`）。
 
 ## 非功能需求（NFR）
 - NFR-035-01：`--agents` 解析與驗證為純本地運算，不發網路請求；驗證失敗時不得送出任何模型請求。
@@ -234,6 +237,7 @@
 - AC-035-18（互動拒絕檔案）：互動模式 `ommd --agents ./agents.json` → 非零結束，stderr 含 `--agents takes a JSON object, or a file path only with --print (-p)`。
 - AC-035-19（safe mode）：`--safe-mode --agents '{bad'` → exit 0，init `agents` 無自訂代理。
 - AC-035-20（未選代理）：不給 `--agent` 與設定 → 系統提示不含 `You are running as agent type` 字樣。
+- AC-035-21（`--bare`，D-345）：`--bare --agents '{"zt":{"description":"d","prompt":"ZT-PROMPT","tools":["Read"]}}' --agent zt` → 請求的系統提示含 `ZT-PROMPT`、tools 只有 `read`。對照：拿掉 `--agent zt` → 系統提示不含 `ZT-PROMPT`。
 
 ## 相依
 - REQ-332：代理檔載入（`.claude/agents/`、`~/.claude/agents/`），與本 REQ 共用欄位解析及註冊；本 REQ 先完成。
@@ -287,6 +291,7 @@ graph LR
   - `--agents` 指向的檔案無效：exit 1，不送請求。
 
 ## 變更紀錄
+- 2026-12-31：D-345 查證後新增 FR-035-10、AC-035-21（`--bare` 仍套用 `--agents`／`--agent`）。
 - （原版，日期未記）初版：`--agent`／`--agents` 基本 FR、AC 以 `Agent type: demo` placeholder 判定。
 - 2026-12-20：依 CC 2.1.353 重核改寫（SA；PM DONE-NOEVID 核對 23f8095e6）。合併 REQ-014（SA-014）為本 REQ 正本；黑箱實測 A～C（`/tmp/cc-sa014/out/`）；改寫 FR／AC 對標 CC 的 record 格式、逐欄驗證錯誤、`-p` 檔案路徑、`--agent` 不存在 exit 1、主會話取代系統提示／限制工具／換模型、設定鍵 `agent`；移除 `Agent type: …` placeholder AC 與 `default` 代理 fallback；`--agents-file` 列為非 CC 選項（OQ-1）。
 - 2026-12-20：PM 裁決 OQ-1＝B（舊格式與 --agents-file 別名一版＋deprecation）、OQ-2 核准 moda 例外（moda 端點 id＋ommd 別名＋inherit）、OQ-5 採 SA 建議（/agents 另立 REQ）；OQ-3／4／6 待 Lead。
