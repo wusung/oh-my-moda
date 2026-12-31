@@ -1158,9 +1158,9 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 | 其他值，例如 `websocket` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
 
 - 同時寫了 `command` 與 `url` 時，只使用該類型的欄位：遠端伺服器不會啟動 `command`，stdio 伺服器不會連線到 `url`。設定檔中沒有使用的欄位會保留。
-- 會話、`ommd mcp list`、`get`、`login`、健康檢查、`add-json`、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同。
+- 會話、`ommd mcp list`、`get`、`login`、健康檢查、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同；`add-json` 是例外，見下方 D-210 說明。
 - `.mcp.json` 的核准畫面顯示類型，並在不會使用的欄位名稱後標示「（不會使用）」。
-- `ommd mcp add-json` 的 JSON 只有 `url`、沒有 `type` 時，註冊為 `http`；先前會註冊成無法使用的 `stdio`。
+- `ommd mcp add-json` 的 JSON 只有 `url`、沒有 `type` 時報錯，結束碼 1，不寫入設定檔（v0.12.0 起，尚未出版；D-210）。先前會註冊成 `http`。
 
 （對應 D-207）
 
@@ -3536,6 +3536,13 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 | 其他設定檔的 `disableAllHooks` | 警告，同檔的 hooks 不載入，其他設定（如 `permissions`）照常採用。其中有 PreToolUse hook 時，修正前工具呼叫不放行：`-p` 直接拒絕，互動模式逐次詢問，回答 `y` 才執行 |
 
 （對應 D-177）
+
+### 無法載入的 hook（v0.12.0 起，尚未出版；SA-127 / REQ-118）
+
+設定檔中 `hooks` 的項目若型別不符（例如事件的值不是陣列、群組不是物件、`command` 不是字串或缺失、空白的 `command` 且沒有 `args`），只有寫錯的那一項不載入；同事件的其他群組、同群組的其他 hook、其他事件的 hook 都照常執行。啟動時在 stderr 印出一行警告，每個錯誤一行，訊息含設定檔完整路徑與錯誤位置（例如 `hooks.UserPromptSubmit.0.hooks.1.command`），不含命令、參數或環境變數值。
+
+- `PreToolUse` 的 hook 無法載入且同檔有 `permissions` 時，同檔的 `permissions` 不套用並標記 fail-closed（見「各層 hook 的合併與停用」）。
+- 找不到執行檔或沒有執行權限時，只在啟動時警告，hook 本身仍載入，執行時的處理不變（PreToolUse 失敗預設放行，設 `"onFailure": "block"` 時阻擋）。
 
 ### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
 

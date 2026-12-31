@@ -315,7 +315,6 @@ fn add_json_and_remove_keep_both_fields() {
     let url = remote.base();
     for (name, server, kind) in [
         ("a", json!({"command": "true", "url": url}), "stdio"),
-        ("b", json!({"url": url}), "http"),
         ("c", json!({"type": "HTTP", "command": "true", "url": url}), "http"),
     ] {
         assert!(sb.run(&["mcp", "add-json", "-s", "user", name, &server.to_string()]).ok, "{name}");
@@ -324,6 +323,23 @@ fn add_json_and_remove_keep_both_fields() {
         let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
         assert_eq!(file["mcpServers"][name], want);
     }
+    // D-210：只有 `url`、沒有 `type`，add-json 現在拒絕（結束碼 1、不寫入）。
+    let run_b = sb.run(&[
+        "mcp",
+        "add-json",
+        "-s",
+        "user",
+        "b",
+        &json!({"url": url}).to_string(),
+    ]);
+    assert!(!run_b.ok, "只有 url 應被拒絕：{}", run_b.all());
+    assert!(
+        run_b.stderr.contains(r#"it has a "url" but no "type""#),
+        "stderr={}",
+        run_b.stderr
+    );
+    let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
+    assert!(file["mcpServers"].get("b").is_none(), "b 不應寫入：{file}");
     assert!(sb.run(&["mcp", "remove", "-s", "user", "gone"]).ok);
     let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
     assert_eq!(file["mcpServers"]["old"], untouched);
