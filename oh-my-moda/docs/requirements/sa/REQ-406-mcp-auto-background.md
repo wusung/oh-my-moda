@@ -153,3 +153,4 @@ MCP tasks 擴充（伺服器端任務、`McpTaskCheck`）、claude.ai connectors
 - 2026-12-31：補測 Esc（OQ-3），新增 FR-406-10、AC-406-10、11（sa）。
 - 2027-01-01：實測 `-p` 背景回合的 `result`／`num_turns`／`--max-turns`，新增 FR-406-11、AC-406-12、13（sa）。
 - 2027-01-01：新增 FR-406-12、AC-406-14（通知執行 `UserPromptSubmit`）（sa）。
+- 2027-01-01（PM）：未設 `--max-budget-usd` 時，通知觸發的回合沒有總量上限（照 CC），寫入使用說明。
