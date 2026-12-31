@@ -63,3 +63,27 @@ architect（wD:p3BK），2026-12-31。AGENTS.md 46 行，repo HEAD `c0450131f`�
 6. 回合中輸入法候選字的位置不正確，列為已知限制。FR-335-11 的這一點只在閒置時成立。需要 pm 同意。
 
 SA-357 改同一層，不要同時派。
+
+### SA-384
+
+設計完成，可以派工。三個前置（SA-383、D-092、D-151）都在 main，程式也確認存在。
+
+- 設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-384/design.md`，commit ``。
+- **拆成兩張 PR**：PR-A 載入、執行與首次告知（4 個 commit）；PR-B 管理命令、`plugin validate` 與安裝時告知（3 個 commit）。PR-A 可以單獨出版，第一次啟動伺服器之前一定會告知。
+- 依據：CC 2.1.357 實測 40 個情境（bwrap 斷網），輸出在同目錄 `cc-2.1.357/`。REQ-333 引用的舊探針輸出已不在磁碟。
+- 沒有做的事：沒有編譯，設計中的 Rust 簽章未經編譯器檢查。
+
+派工時請提醒 swe 三個容易漏的地方：
+
+1. 互動模式現在先登記 MCP、後載入外掛。順序沒改的話 `-p` 測試全過，互動模式卻沒有外掛伺服器（T13 檢查）。
+2. 三個 `CLAUDE_` 變數不可進遮蔽清單，否則工具結果中的專案路徑會被改成 `${CLAUDE_PROJECT_DIR}`（T6 檢查）。
+3. `ommd mcp list` 會真的啟動伺服器，也要先告知（T18 檢查）。
+
+需要 lead 決定，沒有回覆就照預設（理由在設計檔第 10 節）：
+
+1. 去重：外掛之間 `env` 也相同才算重複，與 CC 相同。FR-333-08 沒寫，需要 sa 補條文。
+2. manifest 行內某個伺服器無效時只略過該項（REQ 的 M7）；CC 是整個外掛不載入。需要 pm 同意這個差異。
+3. 相對路徑的 `command` 照 CC，以會話目錄解析，**會執行專案中的同名檔**；`plugin validate` 警告。若要改為一律不啟動，需要 pm 核准例外。
+4. `~/.ommd.json` 的 `disabledMcpServers` 對所有來源生效，與 CC 相同；ommd 目前沒有這個鍵。
+5. 告知中列出伺服器會取得的憑證類變數名稱（REQ 沒有要求）。
+6. `plugin install --json` 的 `mcpServers` 為物件陣列，`agents`、`commands` 為數量。
