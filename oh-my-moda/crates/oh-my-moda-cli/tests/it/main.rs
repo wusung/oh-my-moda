@@ -121,6 +121,7 @@ mod d161_permission_mode;
 mod d163_prompt_spinner;
 mod d166_subagent_model;
 mod d167_print_invalid_utf8;
+mod d168_managed_enforce;
 mod d169_subagent_instructions;
 mod d171_worktree_include;
 mod d172_readonly_bash;
