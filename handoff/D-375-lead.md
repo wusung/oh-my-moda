@@ -177,3 +177,11 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 - 命令沒有啟動時，失敗訊息帶 stub 收到的 `t1` tool_result。
 - check exit 0；worktree 版 `module_lint.py`：`MODULE-LINT OK 1665`。
 - 前一輪放行腳本是我停掉的（改檔前），以新 commit 重跑。
+
+### Lead 裁決（2027-01-01）：`d375_` 剩 1 項失敗，是測試用錯範圍
+
+- run 53014422878：4 passed、1 failed。`user_mcp_config_stays_read_only_after_mcp_add` 在 `d375_in_place.rs:175` 失敗。
+- 原因：`mcp add --scope user` 寫 `~/.claude.json`（`commands/mcp/config.rs` 約 112～121 行），測試檢查的 `~/.ommd.json` 是 **local** 範圍的檔案。上一輪命令沒有啟動，所以現在才走到這裡。
+- 改法：該測試的 `--scope user` 改為 `--scope local`，測試名稱改為 `local_mcp_config_stays_read_only_after_mcp_add`。斷言全部保留。
+- 不要改成檢查 `~/.claude.json`：沙箱目前沒有保護它，這是另一個缺口，另開單處理，不在本單修。
+- check 與 module_lint 通過後另加 commit，直接以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d375`，不必再等審查。
