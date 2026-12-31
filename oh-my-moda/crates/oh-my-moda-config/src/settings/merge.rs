@@ -101,8 +101,7 @@ pub(super) fn merge_and_validate(
     );
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
-        let (kept, removed) =
-            crate::model_policy::filter_fallback_chain(&chain, &settings.model_policy);
+        let (kept, removed) = settings.filter_fallbacks(&chain);
         if removed > 0 {
             policy_warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
         }

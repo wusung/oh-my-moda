@@ -19,7 +19,7 @@ use oh_my_moda_model::Model;
 
 pub mod login;
 pub mod logout;
-mod mcp;
+pub mod mcp;
 pub mod output_style;
 pub mod permission_mode;
 pub mod registry;

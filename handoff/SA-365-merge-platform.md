@@ -1,42 +1,31 @@
 **Task ID:** SA-365
-**PR:** #1033 https://github.com/wusung/oh-my-moda/pull/1033
-**分支：** SA-365-swe-20262685
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262685
-**Head：** ccf2f407caa05f80e803e6e112fb23217f5b685c
-**標題：** 新增 Chat Completions 模型用戶端（串流、重試與錯誤處理）
-**開立：** task_pr.py 2026-12-30 14:54:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1060 https://github.com/wusung/oh-my-moda/pull/1060
+**分支：** SA-365-swe-20262710
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262710
+**Head：** eb3d1c722183fc242a5224790639f26056253f36
+**標題：** 會話中可換自訂供應商，並檢查模型、管控與計價
+**開立：** task_pr.py 2026-12-31 09:01:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-365
-分支: SA-365-swe-20262685
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262685
-交接單與審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262685.md 、 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262694.md
+SA-365（REQ-323 第 1b 批）：對話可以使用設定檔定義的 Chat Completions 供應商，並能在會話中換供應商。
 
-## 範圍
+**改動**
+- 模型檢查與清單：使用前確認模型存在（先看設定的 `models`，沒有寫才查供應商的 `/models`）；`ommd --list-models` 與互動 `/model` 列出 moda 與各供應商的模型。
+- 換供應商：`/model <供應商>/<模型>` 可在會話中切換，失敗時維持原模型；`fallbackModel` 可以跨供應商，送出前說明新的去向。換到其他供應商時不送出 moda 的思考簽章；換回 moda 時整理工具呼叫 id，會話檔保留原值。
+- 恢復會話：以 `--agent` 執行的會話，代理與供應商都已移除時報錯並提示 `--model`，不再把該模型名稱送往 moda。會話紀錄新增選填欄位 `agent_provider`，舊紀錄可照常讀取。
+- 管控與計價：`availableModels`、`deniedModels` 對自訂供應商以完整名稱判定；價格只採用 `modelPricing` 中以完整名稱設定的費率，沒有設定時提醒。
+- `docs/usage.md` 更新供應商一節。
 
-REQ-323 第 1b 批的第一段：在 `oh-my-moda-model` 新增 Chat Completions 用戶端模組。**還沒有接到 CLI**，使用者不能選用，現有行為不變。接到設定與選用流程、以及第 2 批（Responses）由後續 PR 完成，所以合入後 SA-365 維持 In Progress。
+沒有定義自訂供應商時行為不變。思考程度（effort）移到 SA-179；Responses API（第 2 批）尚未做，合入後 SA-365 維持 In Progress。
 
-## 改動（`oh-my-moda-model/src/chat_completions/`）
+**測試**（GitHub Actions `quick_test.py`，在 `47b404a06` 上執行；之後只有文件、併入 main，以及 `default.rs` 一處呼叫改寫成一行）
+- `oh-my-moda-cli`：`sa365_` 14 項（run 52872446700）、`d330_` 27 項（run 52872731877）、`sa035_` 55 項（run 52872997759）、`fork_session` 6 項（run 52873302210）、`d124_` 16 項（run 52873569474），全部通過
+- `oh-my-moda-agent --lib`：1416 項通過（run 52873861716）
 
-- `config.rs`、`headers.rs`：供應商設定與自訂標頭；`Debug` 不印標頭值。`User-Agent` 固定為 `ommd/<版本>`。
-- `request.rs`：把 ommd 的對話與工具轉成 Chat Completions 請求。
-- `events.rs`：把串流片段轉成 ommd 既有的事件格式，含工具呼叫累積、推理文字、用量與錯誤分類。
-- `client.rs`：送出請求、讀取 SSE 或 JSON 回覆、重試。收到 `[DONE]` 就結束讀取；停止原因之後才斷線時視為完整回覆；不跟隨重新導向。
-- `models.rs`：`GET {baseURL}/models`，不自動補 `/v1`。
-- `src/error.rs`：新增 `provider_http_error`。供應商錯誤訊息含供應商 id、主機與狀態碼；只有 401 列出金鑰來源，不含金鑰與標頭值。
-- `anthropic.rs` 與 `anthropic/` 的三個檔只放寬可見性，供共用，行為不變。
+`oh-my-moda-model` 的測試在較早的 commit 上執行：`--lib` 158 項（run 52870684014）、整合 123 項（run 52870875974），全部通過。
 
-## 測試（GitHub Actions）
-
-| 測試 | commit | 結果 |
-|---|---|---|
-| `oh-my-moda-model` 整合測試（全部） | `ccf2f407c` | 120 過，0 失敗（run 52697915718） |
-| `oh-my-moda-model --lib`（全部） | `ccf2f407c` | 140 過，0 失敗（run 52698120769） |
-| `oh-my-moda-model` 整合測試（全部） | `790646e61` | 119 過，1 失敗（run 52696296450）：`custom_headers_not_sent_by_chat_completions` 的對照段沒有設定模型名稱，已在 `ccf2f407c` 修正 |
-| 整合測試，過濾 `sa365_chat_completions` | `286957a4c` | 5 過，17 失敗（run 52693414601）：假伺服器丟掉與標頭同時到達的本文，已在 `790646e61` 修正 |
-
-整合測試以本機假伺服器執行，沒有連到真實供應商。`2bbb9acda` 的整合測試檔曾編譯失敗（run 52685815865），已修正。
+併入 main 之後只跑 `check` 與 module_lint，完整測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**已合入：** PR #1033 d4f1a58fadc286d2f3aa9676e86ced6b743266fb（pr_merge.py）
+**已合入：** PR #1060 f4d9bc5ede8be7920a9b4fea7cf4cb638d733354（pr_merge.py）

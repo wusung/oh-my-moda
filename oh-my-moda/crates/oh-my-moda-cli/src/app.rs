@@ -90,6 +90,7 @@ fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&
         agent: original_record.as_ref().and_then(|r| r.agent.clone()),
         agent_prompt: original_record.as_ref().and_then(|r| r.agent_prompt.clone()),
         agent_model: original_record.as_ref().and_then(|r| r.agent_model.clone()),
+        agent_provider: original_record.as_ref().and_then(|r| r.agent_provider.clone()),
         todos: None,
     };
     let serialized = serde_json::to_string_pretty(&new_record)
@@ -305,19 +306,7 @@ pub(crate) async fn async_main(mut args: Args) {
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_cli_settings(&args, args.permission_prompts); // D-057
-        endpoint_trust::exit_if_blocked(&settings); let client = model_access::anthropic_or_setup_token(&settings, settings.model_name());
-        match client.list_models().await {
-            Ok(models) => {
-                for m in models {
-                    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&m));
-                }
-                std::process::exit(0);
-            }
-            Err(e) => {
-                eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string()));
-                std::process::exit(1);
-            }
-        }
+        commands::list_models::run(&settings).await;
     }
     // BOOT-1b: an explicit --model must exist in the endpoint's model list.
     if let Some(requested) = args.model.as_deref() {

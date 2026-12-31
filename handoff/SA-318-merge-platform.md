@@ -30,3 +30,5 @@ SA-318（REQ-296 FR-296-01、02、05，第 2 批）：`ommd -p` 的本機斜線�
 `sa095_`、`sa100_`、`d330_`、proxy、goal 只在較早的 commit 上通過，沒有在 `832e537a9` 重跑。併入 main 之後只跑 `check` 與 module_lint，其餘測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1057 2a33168542850f10e820580048dc7f46ae46a268（pr_merge.py）
