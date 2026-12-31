@@ -54,6 +54,8 @@ fn invalid() -> Vec<Value> {
         json!({"command": "", "args": [SECRET]}),
         json!({"command": "x", "args": SECRET}),
         json!({"url": "https://h", "type": "nope", "headers": {"A": SECRET}}),
+        json!({"type": "stdio", "url": "https://h", "headers": {"A": SECRET}}),
+        json!({"type": "http", "command": "x", "args": [SECRET]}),
         json!([SECRET]),
         json!(SECRET),
     ]

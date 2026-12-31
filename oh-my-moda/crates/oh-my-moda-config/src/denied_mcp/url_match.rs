@@ -134,6 +134,15 @@ pub(super) fn url_allows(rule: &str, server: &str) -> bool {
     matches_with(rule, server, path_allows)
 }
 
+/// 兩個伺服器網址正規化後是否相同（沒有路徑等於 `/`；不做 `*` 比對）。任一邊不是 `scheme://…` 時比原字串。
+pub(crate) fn same_url(a: &str, b: &str) -> bool {
+    let (Some(x), Some(y)) = (UrlParts::parse(a), UrlParts::parse(b)) else {
+        return a.trim() == b.trim();
+    };
+    let path = |p: &UrlParts| p.path.clone().unwrap_or_else(|| "/".to_string());
+    x.scheme == y.scheme && x.host == y.host && x.port == y.port && path(&x) == path(&y) && x.query == y.query
+}
+
 /// 任一邊不是 `scheme://…` 時，以原字串比對。
 fn matches_with(rule: &str, server: &str, path_ok: fn(&UrlParts, &UrlParts) -> bool) -> bool {
     let (Some(r), Some(s)) = (UrlParts::parse(rule), UrlParts::parse(server)) else {

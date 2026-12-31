@@ -6,6 +6,9 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+mod plugin;
+pub use plugin::PluginDirs;
+
 /// A single MCP server entry from an `--mcp-config` JSON file, as written:
 /// `${VAR}` references are not expanded here (see [`McpServer::expanded`]).
 ///
@@ -67,6 +70,8 @@ pub struct McpServer {
     origin: String,
     /// 來自 `--mcp-config` 檔（`McpConfig::from_file`）。`-p` 與外掛命令等到這類伺服器連上（REQ-319 FR-319-18）。
     flag: bool,
+    /// 提供此伺服器的外掛名稱；其他來源為 `None`。
+    plugin: Option<String>,
 }
 
 impl McpServer {
@@ -86,7 +91,7 @@ impl McpServer {
             headers: &entry.headers,
         };
         let expanded = raw.expand(vars);
-        Self { entry, expanded, origin, flag: false }
+        Self { entry, expanded, origin, flag: false, plugin: None }
     }
 
     /// 是否來自 `--mcp-config`；同名伺服器合併後以實際採用的那一筆為準。

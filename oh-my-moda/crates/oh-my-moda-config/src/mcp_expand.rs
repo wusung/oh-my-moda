@@ -83,7 +83,9 @@ fn expand_noting(s: &str, field: Field, vars: &dyn VarSource, notes: &mut Notes)
         let value = set.or_else(|| var.default.map(str::to_string)).or_else(|| vars.fallback(var.name));
         match value {
             Some(value) => {
-                notes.redactor.add(&value, var.name);
+                if !vars.is_public(var.name) {
+                    notes.redactor.add(&value, var.name);
+                }
                 out.push_str(&value);
             }
             None => {
@@ -206,6 +208,11 @@ impl ExpandedServer {
 
     pub fn env(&self) -> &BTreeMap<String, String> {
         &self.env
+    }
+
+    /// 設定沒有給這個變數時補上。
+    pub(crate) fn default_env(&mut self, name: &str, value: &str) {
+        self.env.entry(name.to_string()).or_insert_with(|| value.to_string());
     }
 
     /// 要連線的網址；類型不是遠端時為 None，即使設定裡有 `url`（D-207）。

@@ -174,10 +174,12 @@ fn parse(server: &Value) -> Result<McpServerEntry, (&'static str, bool)> {
         return Err(("缺少 command 或 url", false));
     }
     let kind = entry.kind.as_deref().or(entry.legacy_kind.as_deref()).unwrap_or_default();
-    if matches!(McpTransport::resolve(kind, entry.command.is_some()), McpTransport::Unsupported(_)) {
-        return Err(("type 不支援", false));
+    match McpTransport::resolve(kind, entry.command.is_some()) {
+        McpTransport::Unsupported(_) => Err(("type 不支援", false)),
+        McpTransport::Stdio if !filled(&entry.command) => Err(("本機類型缺少 command", false)),
+        transport if transport.is_remote() && !filled(&entry.url) => Err(("遠端類型缺少 url", false)),
+        _ => Ok(entry),
     }
-    Ok(entry)
 }
 
 fn uses_user_config(value: &Value) -> bool {
