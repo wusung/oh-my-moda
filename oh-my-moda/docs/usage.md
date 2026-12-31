@@ -69,6 +69,7 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 - **「寫出」以原始設定為準**：managed 明寫 `failIfUnavailable: false` 會覆寫使用者的 `true`；蛇形鍵名（如 `allow_unsandboxed_commands`）與 camelCase 結果相同。
 - **專案層放寬的鎖定**：專案層（`.claude/settings.json`、`.claude/settings.local.json`、`ommd.*`）預設可以放寬。當有效的 `sandbox.enabled` 為 `true`，且 managed 或 `--settings` 明確寫出 `allowUnsandboxedCommands: false` 時，專案層的下列內容會被忽略：`enabled`、`failIfUnavailable: false`、`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains`、`network.proxy`、`allowAllUnixSockets: true`，以及 `permissions.allow` 中的 `SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)`。專案層的 `denyRead`、`denyWrite` 照常生效。只寫在使用者設定檔的 `allowUnsandboxedCommands: false` 不會鎖定。
 - **`disallowedTools` 各層聯集**：任一層禁用，該工具就禁用；managed 寫 `[]` 不會解除使用者或專案的禁用。
+- **`skills`、`context`、`checkpoint` 逐鍵合併（v0.12.0 起，尚未出版）**：managed 只覆寫它寫出的單一鍵，下層同一段的其他鍵保留。`skills.auto_load`、`context.autocompact`、`context.autoCompactWindow`、`context.summary_length`、`context.preserve_remember`、`checkpoint.enabled`、`checkpoint.max_checkpoints`、`checkpoint.cleanup_period_days` 以 managed 為準；`skills.paths` 各層聯集去重，managed 寫空陣列不會清除下層。managed 明寫預設值也會蓋過下層；未寫出的鍵與 `null` 鍵皆不覆寫。
 - 以上不是安全邊界：沙箱只涵蓋 Bash 命令，本節所述的合併規則只決定設定如何疊加。
 
 ### `auto-mode reset`：只動使用者層設定檔
