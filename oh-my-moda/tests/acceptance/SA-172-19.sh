@@ -74,7 +74,22 @@ def p_dang(sp, out):
     os.symlink(out + "/nope19.txt", sp + "/dang19")
     return [("write", {"path": sp + "/dang19", "content": "DNG"})]
 def p_deny(sp, out):
-    return [("write", {"path": sp + "/x19-deny.txt", "content": "DENY"})]
+    os.makedirs(sp + "/denied19")
+    put(sp + "/denied19/old.txt", "KEEP")
+    return [("write", {"path": sp + "/denied19/new.txt", "content": "DENY-W"}),
+            ("edit", {"path": sp + "/denied19/old.txt", "old_string": "KEEP", "new_string": "CHANGED"}),
+            ("write", {"path": sp + "/ok19.txt", "content": "OK-W"}),
+            ("edit", {"path": sp + "/ok19.txt", "old_string": "OK-W", "new_string": "OK-E"})]
+
+def run_deny(mode, tag, with_rule):
+    tmp = ROOT + "/tmp-" + tag      # SP 的預設 scratchpad 根目錄；先算出來寫進路徑限定的 deny 規則
+    rule = "Edit(/%s/**/scratchpad/denied19/**)" % tmp
+    c = SP(tag, project=perms(deny=[rule] if with_rule else None)).go(p_deny, mode)
+    new, old, okf = (cat(c.sp + x) for x in ("/denied19/new.txt", "/denied19/old.txt", "/ok19.txt")) if c.sp else ("?",) * 3
+    info("19D-" + mode, "%s deny=%s tools=%s" % (tag, rule if with_rule else None, [t for t in (c.reqs[0]["tools"] if c.reqs else []) if t in ("write", "edit")]))
+    for i, r in enumerate(c.res):
+        print("MSG %s #%d %s is_error=%s %s" % (tag, i + 1, r[0], r[2], r[3].replace("\n", " ")[:600]))
+    return c, new, old, okf
 
 def run_all(mode):
     out = {}
@@ -103,10 +118,19 @@ def run_all(mode):
     b.go(lambda sp, o: [("write", {"path": other_sp + "/y19.txt", "content": "OTHER"})], mode)
     ok = bool(other_sp) and b.sp and b.sp != other_sp and len(b.res) == 1 and den(b.res[0], W) and not os.path.exists(other_sp + "/y19.txt")
     check("19N4-" + mode, ok, "另一會話的 scratchpad（%s）寫入被拒且含鍵名；檔案未建立=%s；本會話 sp=%s。%s" % (other_sp, not os.path.exists(other_sp + "/y19.txt") if other_sp else "?", b.sp, b.show()))
-    # D：deny Write 優先於豁免
-    c = SP("k-" + mode, project=perms(deny=["Write"])).go(p_deny, mode)
-    ok = len(c.res) == 1 and c.res[0][2] and not os.path.exists(c.sp + "/x19-deny.txt") if c.sp else False
-    check("19D-" + mode, ok, "deny Write 時寫入 scratchpad 被拒、檔案未建立（deny 優先）。%s" % c.show())
+    # D：路徑限定的 deny 規則（工具保持可用）優先於 scratchpad 豁免；同一回合寫 sp 其他位置成功
+    c, new, old, okf = run_deny(mode, "k-" + mode, True)
+    tools = c.reqs[0]["tools"] if c.reqs else []
+    res = c.res if len(c.res) == 4 else [(None, None, None, "")] * 4
+    check("19D1-" + mode, "write" in tools and "edit" in tools, "deny 規則下 write、edit 仍在工具清單")
+    check("19D2-" + mode, res[0][2] is True and new == "（FileNotFoundError）" and "No such tool" not in res[0][3] and "disabled" not in res[0][3],
+          "write 到 deny 子目錄被拒、檔案未建立=%s。%s" % (new, res[0][3]))
+    check("19D3-" + mode, res[1][2] is True and old == "KEEP" and "No such tool" not in res[1][3], "edit deny 子目錄內既有檔被拒、內容不變=%s。%s" % (old, res[1][3]))
+    check("19D4-" + mode, res[2][2] is False and res[3][2] is False and okf.strip() == "OK-E", "同一回合 write／edit sp 其他位置成功，內容=%s" % okf)
+    # D 對照：只差 deny 規則，同樣四個呼叫全部成功
+    c, new, old, okf = run_deny(mode, "kc-" + mode, False)
+    check("19Dc-" + mode, len(c.res) == 4 and not any(r[2] for r in c.res) and new.strip() == "DENY-W" and old.strip() == "CHANGED" and okf.strip() == "OK-E",
+          "對照（無 deny 規則）：denied19 內寫入與修改成功 new=%s old=%s ok=%s" % (new, old, okf))
     return True
 
 par([lambda m=m: run_all(m) for m in MODES], 2)

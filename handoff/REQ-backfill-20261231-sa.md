@@ -44,3 +44,18 @@ A 每完成一項就通知 pm 採用。整段完成後在本檔 `## Reply` 之�
 - 不讀真實憑證與 `~/.codex/auth.json`。
 
 ## Reply
+
+### A-1 SA-361（完成，已通知 pm）
+- REQ：`REQ-396-mcp-headers-helper.md`，commit `b262997d7`。
+- 實測：CC 2.1.357（bwrap 斷網、假金鑰），輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-361/out/`。該目錄閒置會被清掉，PM 核對要趁早。
+- 開放問題（均附建議）：OQ-1 helper 是否拿得到 ommd 金鑰（建議否）；OQ-2 失敗是否警告（建議是）；OQ-3 是否可覆寫 `Host`（建議否）；OQ-4 大小寫不同的同名標頭（建議覆寫）；OQ-5 輸出上限（64 KB，CC 未查到）；OQ-6 `-p` 未核准 `.mcp.json`（建議不執行）。
+- 差異：backlog SA-361 列寫「遇到此欄位警告一行」，main 沒有這個警告，欄位被靜默忽略。
+- README 總表未加列（本單限制只改 REQ 檔與本檔）。
+
+### A-2 SA-364（完成，已通知 pm）
+- REQ：`REQ-189-worktree-tools.md` FR-189-27～29、AC-189-34～37，commit `5cc91a0e8`。
+- 實測：CC 2.1.357 共 15 個 resume 情境，`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-364/`。
+- 開放問題：OQ-10 主工作樹的 `--continue` 是否改成找不到 worktree 會話（建議本項不改，另記缺口）；OQ-11 `-p` 驗證不過是否中止（建議照 CC 中止）。
+- 未實測：啟動目錄屬另一個庫、git 執行失敗；互動 `/resume` 沿用 12-24 實測表（該批腳本已被沙盒清除）。
+- 另見：CC 的 `--worktree <既有名稱>` 會重用（文件）；ommd `setup.rs::setup_worktree` 以 `git worktree add -b` 建在 `.ommd-worktrees/`，名稱已存在時失敗。屬 REQ-055 範圍，本項未改。
+
