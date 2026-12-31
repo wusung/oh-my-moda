@@ -244,7 +244,8 @@ impl ModelPolicy {
     pub fn allowed_display(&self) -> String {
         match &self.available {
             Some(list) if !list.is_empty() => list.join(", "),
-            _ => "（未設 availableModels，僅受 deniedModels 限制）".to_string(),
+            Some(_) => "（空清單，只允許預設模型）".to_string(),
+            None => "（未設 availableModels，僅受 deniedModels 限制）".to_string(),
         }
     }
 

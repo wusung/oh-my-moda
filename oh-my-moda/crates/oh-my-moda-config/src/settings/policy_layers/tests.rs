@@ -136,3 +136,24 @@ fn d168_managed_invalid_enforce_is_not_reported_as_unset() {
         .any(|w| w.contains("存在但未設 enforceAvailableModels")));
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn d414_managed_empty_list_leaves_only_the_admin_default() {
+    for list in [r#"[]"#, r#"["default"]"#] {
+        for default in [r#""model": {"name": "m-default"}"#, r#""env": {"OMMD_MODEL": "m-default"}"#] {
+            let managed = format!(r#"{{"availableModels": {list}, {default}}}"#);
+            let (report, base) = load_policy_isolated(Some(&managed), None);
+            assert_eq!(report.settings.model_policy.available.as_deref(), Some(&[][..]), "{managed}");
+            assert!(report.settings.model_allowed("m-default"), "{managed}");
+            assert!(!report.settings.model_allowed("m-other"), "{managed}");
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+}
+
+#[test]
+fn d414_file_layer_empty_list_is_still_unset() {
+    let (report, base) = load_policy_isolated(None, Some(r#"{"availableModels": []}"#));
+    assert!(report.settings.model_policy.available.is_none());
+    let _ = std::fs::remove_dir_all(&base);
+}

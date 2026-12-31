@@ -11,6 +11,8 @@ pub struct PolicyRaw {
     pub denied_models: Option<Result<Vec<String>, ()>>,
     pub available_models_match: Option<Result<String, ()>>,
     pub enforce_available_models: Option<Result<bool, ()>>,
+    /// `env.OMMD_MODEL`；只有 managed 層的值算管理者提供的預設模型（D-414）。
+    pub env_model: Option<String>,
     /// 該層是否載入了至少一個頂層鍵；`{}` 或不存在均為 false，供 `resolve_enforce` 判定「managed 層存在」。
     pub has_keys: bool,
 }
@@ -29,8 +31,20 @@ pub(super) fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>)
         denied_models: get(obj, "deniedModels"),
         available_models_match: get(obj, "availableModelsMatch"),
         enforce_available_models: get(obj, "enforceAvailableModels"),
+        env_model: obj.get("env").and_then(|env| env.get("OMMD_MODEL")).and_then(|v| v.as_str()).map(String::from),
         has_keys: !obj.is_empty(),
     }
+}
+
+/// managed 指定的預設模型（`model.name`、`env.OMMD_MODEL`），別名已展開（D-414）。
+pub(super) fn admin_default_models(managed: Option<&(String, PathBuf, Settings, FallbackParse)>) -> Vec<String> {
+    managed
+        .iter()
+        .flat_map(|(_, _, m, _)| [Some(m.model.name.clone()), m.model_policy_raw.env_model.clone()])
+        .flatten()
+        .filter(|name| !name.is_empty())
+        .map(|name| crate::model_policy::resolve_alias_str(&name))
+        .collect()
 }
 
 /// policy 鍵的單層解析結果（`src` = 非機密來源路徑描述；值引用自 PolicyRaw）。
@@ -141,6 +155,11 @@ pub(super) fn resolve_available(
         Some((_, Some(Ok(v)))) => {
             if v.is_empty() {
                 let src = chosen_src.unwrap_or_default();
+                // D-414：managed 的空清單是「只剩預設模型」，不是未設。
+                if managed_present {
+                    warnings.push(format!("availableModels 為空陣列，只允許預設模型：{src}"));
+                    return Some(Vec::new());
+                }
                 warnings.push(format!("availableModels 為空陣列，視同未設：{src}"));
                 return None;
             }
@@ -160,6 +179,10 @@ pub(super) fn resolve_available(
             }
             if kept.is_empty() {
                 let src = chosen_src.unwrap_or_default();
+                if managed_present {
+                    warnings.push(format!("availableModels 過濾保留字後為空，只允許預設模型：{src}"));
+                    return Some(Vec::new());
+                }
                 warnings.push(format!(
                     "availableModels 過濾保留字後為空，視同未設：{src}"
                 ));

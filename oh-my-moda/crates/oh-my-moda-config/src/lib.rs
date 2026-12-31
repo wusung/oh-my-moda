@@ -20,6 +20,7 @@ pub mod inline_settings;
 pub mod link_registry;
 pub mod local_rules;
 pub mod managed_claude_md;
+pub mod managed_policy;
 pub mod managed_path;
 pub mod mcp;
 pub mod mcp_events;

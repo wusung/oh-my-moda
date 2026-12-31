@@ -15,6 +15,13 @@ impl Settings {
     /// 屬於自訂供應商時呼叫 `self.model_policy.is_allowed_custom(完整名稱, 供應商後的名稱)`。
     pub fn model_allowed(&self, model: &str) -> bool {
         let expanded = resolve_alias_str(model);
+        // D-414：允許清單為空時只剩管理者提供的預設模型；deny 仍優先。
+        if self.model_policy.available.as_ref().is_some_and(Vec::is_empty)
+            && !self.model_policy.is_denied(&expanded)
+            && self.admin_default_models.contains(&expanded)
+        {
+            return true;
+        }
         match resolve_provider(self, &expanded) {
             Ok(ProviderRef { provider, model: name, .. }) if provider != DEFAULT_PROVIDER => {
                 self.model_policy.is_allowed_custom(&expanded, &name)

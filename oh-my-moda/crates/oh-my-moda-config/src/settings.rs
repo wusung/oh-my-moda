@@ -139,6 +139,9 @@ pub struct Settings {
     /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
     #[serde(skip)]
     pub model_policy: ModelPolicy,
+    /// managed 的 `model.name` 與 `env.OMMD_MODEL`：允許清單為空時仍可用（D-414）。
+    #[serde(skip)]
+    pub admin_default_models: Vec<String>,
     /// 解析後的 `fallbackModel` 鏈（REQ-174）。`None`＝未設／全無效；元素已去重、上限 3、
     /// `"default"` 已依 `model_name()` 展開。不寫回磁碟。
     #[serde(skip)]
@@ -212,6 +215,7 @@ impl Default for Settings {
                 layer_keys: Default::default(),
                 model_origins: Default::default(),
                 model_policy: ModelPolicy::default(),
+                admin_default_models: Vec::new(),
                 fallback_model: None,
                 model_overrides: Default::default(),
                 tools: None,
