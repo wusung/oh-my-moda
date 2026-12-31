@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1069-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0338696cc4d1372c88c6ec6c67bf4b5c87c879ff
+**Review：** PASS
+
+SA-393（PR #1069）：判定 PASS。代理定義的 `mcpServers` 與子代理 `disallowedTools`/`mcp__<伺服器>` 已按 FR-332-14／22～24 與驗收條件（AC-332-23、24 等）實現：每次委派啟動獨立伺服器行程，結束／失敗／中斷時關閉；工具只給該代理，呼叫仍須核准；`disallowedTools` 現在對子代理生效，且 `tools`/`disallowedTools` 支援 `mcp__<伺服器>`；與主會話同名時使用主會話；`--strict-mcp-config`、`--bare`、拒絕／允許清單擋下時僅警告並讓代理照常執行；專案與 `--add-dir` 代理檔僅在資料夾本身受信任時啟動內嵌伺服器，使用者層與 `--agents` 不受此限。未納本 PR 的兩項（以 `--agent` 為主會話時啟動、巢狀子代理繼承）文件已說明。
+
+CI：head `0338696cc4d1372c88c6ec6c67bf4b5c87c879ff` 的 quick-test 已顯示 sa393_ 16 項、agent `--lib` 1539 項、`subagent` 52 項、`d080_` 5 項、`sa305_` 17 項通過，編譯與 `module_lint` 通過。自動檢查：無 `crates/` 外 `.rs`、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 `scripts`／`hooks`／`.claude`／`.github`／`AGENTS.md` 變動、無資源／策略路徑、無憑證。
+
+**備註：**
+- `mcp_run.rs` 模組註記稱僅在 `run_subagent` 呼叫，實際呼叫點在 `tool/agent.rs` 的 `AgentTool` 委派路徑；文件與實作略不符，不影響行為。
+- `mcp_servers.rs` `Policy::blocks` 在 `denied: None`（設定載入失敗）時以「設定檔無法解析」擋下所有內嵌伺服器；屬安全失敗設計，且已有對應單元測試，非缺陷。
+- `ommd agent-prompt` 與 `--agent` 主會話不啟動內嵌伺服器，與使用說明一致（僅 `Agent` 工具委派時啟動）。
