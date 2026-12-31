@@ -123,20 +123,24 @@ pub fn classify(env: &ReviewEnv, raw: Option<&str>) -> Result<Target, TargetErro
 
 /// 預設分支的比較基準（優先 `origin/HEAD` 所指，其次 origin/main、origin/master、main、master）。
 pub fn default_base(env: &ReviewEnv) -> Result<String, TargetError> {
+    remote_default_base(env)
+        .or_else(|| ["main", "master"].into_iter().find(|c| env.rev_exists(c)).map(str::to_string))
+        .ok_or_else(|| {
+            TargetError::NotFound(
+                "cannot determine the default branch (no origin/HEAD, main or master); pass an explicit range such as `<base>...HEAD`".into(),
+            )
+        })
+}
+
+/// 遠端的預設分支：`origin/HEAD` 所指，其次 `origin/main`、`origin/master`；沒有時為 `None`。
+pub(crate) fn remote_default_base(env: &ReviewEnv) -> Option<String> {
     if let Ok(r) = env.git(&["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]) {
         let r = r.trim().trim_start_matches("refs/remotes/").to_string();
         if !r.is_empty() && env.rev_exists(&r) {
-            return Ok(r);
+            return Some(r);
         }
     }
-    for cand in ["origin/main", "origin/master", "main", "master"] {
-        if env.rev_exists(cand) {
-            return Ok(cand.to_string());
-        }
-    }
-    Err(TargetError::NotFound(
-        "cannot determine the default branch (no origin/HEAD, main or master); pass an explicit range such as `<base>...HEAD`".into(),
-    ))
+    ["origin/main", "origin/master"].into_iter().find(|c| env.rev_exists(c)).map(str::to_string)
 }
 
 /// merge-base；無法解析時說明 shallow clone 的處理（NFR-276-01）。

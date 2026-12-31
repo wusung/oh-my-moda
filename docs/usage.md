@@ -2860,7 +2860,7 @@ v0.11.0 起，新 worktree 的分支基礎由設定檔的 `worktree.baseRef` 決
 
 | 值 | 分支基礎 |
 |---|---|
-| `fresh`（預設；未設定、空字串或只有空白也相同） | 預設分支的 commit，依序取 `origin/HEAD` 所指、`origin/main`、`origin/master`、`main`、`master`；都沒有時用目前 HEAD |
+| `fresh`（預設；未設定、空字串或只有空白也相同） | 遠端預設分支的 commit，依序取 `origin/HEAD` 所指、`origin/main`、`origin/master`；沒有遠端時用目前 HEAD（v0.12.0 起，尚未出版；先前會改用本機的 `main`／`master`） |
 | `head` | 目前 HEAD |
 | 其他字串 | 原樣當作 git 修訂版本（分支、tag、commit） |
 
