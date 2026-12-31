@@ -5,6 +5,9 @@
 
 use crate::agent::Agent;
 use crate::subagent::{AgentType, SubagentManager};
+use crate::subagent::mcp_run;
+use oh_my_moda_config::mcp::McpConfig;
+use oh_my_moda_config::mcp_names::normalize;
 use oh_my_moda_config::tool_names::canonical;
 
 /// 已解析的主會話代理，供 CLI 層（`-p` 與互動模式）套用到 `Agent` 上。
@@ -56,6 +59,15 @@ pub fn agent_system_prompt(at: &AgentType) -> Option<String> {
     }
 }
 
+/// 主會話代理的內嵌 MCP 伺服器併入 `config`（REQ-332 P8）。要在建立 `McpSession` 之前呼叫；
+/// 沒有主會話代理時不做任何事。
+pub fn join_mcp_servers(agent: &mut Agent, config: &mut McpConfig) {
+    let Some(def) = agent.default_agent_type().and_then(|n| agent.subagent_manager.get_agent_type(n)) else { return };
+    let own = mcp_run::select(&def, |name| config.servers.keys().any(|s| normalize(s) == normalize(name)));
+    agent.tool_filter.exempt_servers(own.servers.keys());
+    config.servers.extend(own.servers);
+}
+
 /// 解析主會話代理：`--agent` 優先於設定 `agent`。
 ///
 /// - `--agent` 指定的名稱不存在 → `Err(...)`（呼叫方以 1 結束，不送請求）。
@@ -104,7 +116,7 @@ pub fn apply_to_agent(agent: &mut Agent, sa: &SessionAgent) {
         agent.tools.retain(|name, _| !cd.contains(&canonical(name)));
     }
     // SA-035 P2：同一條件也要套用到之後才加入的 MCP 工具（每次請求前 offer_in 會重新加入）。
-    agent.tool_filter = crate::subagent::tool_filter::ToolFilter::new(sa.tools.as_deref(), sa.disallowed_tools.as_deref());
+    agent.tool_filter = crate::subagent::tool_filter::ToolFilter::new(sa.tools.as_deref(), sa.disallowed_tools.as_deref()).keeping(&agent.tool_filter);
 }
 
 #[cfg(test)]

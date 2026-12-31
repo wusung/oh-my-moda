@@ -103,6 +103,8 @@ pub(crate) struct ToolFilter {
     /// `None` 不限制；`Some` 只允許此集合（`mcp__<伺服器>` 代表該伺服器全部工具，canonical 比對）。
     allow: Option<Names>,
     deny: Names,
+    /// 主會話代理自己的內嵌 MCP 伺服器：不受 `allow` 限制，仍受 `deny` 限制（FR-332-22）。
+    exempt: Names,
 }
 
 impl ToolFilter {
@@ -111,14 +113,25 @@ impl ToolFilter {
     pub(crate) fn new(tools: Option<&[String]>, disallowed: Option<&[String]>) -> Self {
         let allow = tools.filter(|t| !t.is_empty()).map(|t| Names::from_list(t));
         let deny = Names::from_list(disallowed.unwrap_or_default());
-        Self { allow, deny }
+        Self { allow, deny, exempt: Names::default() }
+    }
+
+    /// 登記不受 `tools` 限制的 MCP 伺服器。
+    pub(crate) fn exempt_servers<'a>(&mut self, names: impl Iterator<Item = &'a String>) {
+        self.exempt.servers = names.map(|n| format!("mcp__{}__", normalize(n).to_ascii_lowercase())).collect();
+    }
+
+    /// 沿用 `other` 登記的伺服器。
+    pub(crate) fn keeping(mut self, other: &ToolFilter) -> Self {
+        self.exempt = other.exempt.clone();
+        self
     }
 
     pub(crate) fn allows(&self, name: &str) -> bool {
         if name == crate::tool::structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
             return true; // `--json-schema` 的結果出口，不是代理的能力（REQ-019 FR-019-03）
         }
-        self.allow.as_ref().map_or(true, |a| a.contains(name)) && !self.deny.contains(name)
+        self.allow.as_ref().map_or(true, |a| a.contains(name) || self.exempt.contains(name)) && !self.deny.contains(name)
     }
 
     /// 移除 `tools` 中不被允許的項目（內建與 MCP 皆適用）。

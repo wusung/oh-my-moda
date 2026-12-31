@@ -223,3 +223,25 @@ fn listed_tools_are_the_only_ones_left() {
     names.sort();
     assert_eq!(names, ["mcp__ses__ping", "read"]);
 }
+
+/// `exempt_servers` 登記的主會話內嵌 MCP 伺服器不受 `tools` 限制，仍受 `disallowedTools` 限制（FR-332-22）。
+#[test]
+fn exempt_mcp_servers_ignore_tools_but_not_disallowed() {
+    let mut filter = ToolFilter::new(Some(&["Read".to_string()]), None);
+    filter.exempt_servers(["q".to_string()].iter());
+    assert!(filter.allows("mcp__q__ping"));
+    assert!(!filter.allows("mcp__qq__ping"));
+    assert!(!filter.allows("mcp__other__x"));
+    let mut denied = ToolFilter::new(Some(&["Read".to_string()]), Some(&["mcp__q".to_string()]));
+    denied.exempt_servers(["q".to_string()].iter());
+    assert!(!denied.allows("mcp__q__ping"));
+}
+
+/// 伺服器名稱正規化後命中：`My.Srv` 對應 `mcp__My_Srv__x`。
+#[test]
+fn exempt_mcp_server_name_is_normalized() {
+    let mut filter = ToolFilter::new(None, None);
+    filter.exempt_servers(["My.Srv".to_string()].iter());
+    assert!(filter.allows("mcp__My_Srv__x"));
+    assert!(!filter.allows("mcp__other__x"));
+}
