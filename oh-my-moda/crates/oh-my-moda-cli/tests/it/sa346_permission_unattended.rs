@@ -46,15 +46,25 @@ fn the_hook_approves_and_otherwise_the_call_is_still_refused() {
         let refused = check(case(), &format!("{label}、沒有 hook"), &[], 0);
         check(case().hook(&allow()), &format!("{label}、核准"), &["m1"], 1);
         let undecided = check(case().hook_with("", 0, json!({})), &format!("{label}、不作決定"), &[], 1);
-        // `none` 命中 ask 規則時，有 hook 的拒絕文字是 `none` 的固定訊息。
-        // `denyInsteadOfPrompting` 命中 ask 規則時同理：沒有 hook 由 ask 規則拒絕，有 hook 由該設定拒絕。
-        if label == "denyInsteadOfPrompting＋ask 規則" {
-            let result = &undecided.result;
-            assert!(result.contains("\"is_error\":true") && result.contains("denyInsteadOfPrompting"), "{label}：{result}");
-        } else if !label.starts_with("none＋") && !label.ends_with("＋none") {
-            assert_eq!(undecided.result, refused.result, "{label}");
+        // FR-309-13 只要求沒有核准時拒絕。命中 ask 規則的三種情況，有無 hook 走不同的拒絕路徑，文字不同。
+        match label {
+            // `none` 有 hook 時是固定訊息，拒絕與否已由 `check` 驗證。
+            "none＋ask 規則" | "auto＋ask 規則＋none" => {}
+            "denyInsteadOfPrompting＋ask 規則" => {
+                refused_with(&refused, label, "Bash(touch *)");
+                refused_with(&undecided, label, "denyInsteadOfPrompting");
+            }
+            "auto＋ask 規則" => {
+                refused_with(&refused, label, "Bash(touch *)");
+                refused_with(&undecided, label, "Bash(touch *)");
+            }
+            _ => assert_eq!(undecided.result, refused.result, "{label}"),
         }
     }
+}
+
+fn refused_with(run: &Run, label: &str, reason: &str) {
+    assert!(run.result.contains("\"is_error\":true") && run.result.contains(reason), "{label}：{}", run.result);
 }
 
 /// 關鍵路徑刪除不能由 hook 核准。目標是本測試的暫存工作目錄。
