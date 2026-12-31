@@ -58,3 +58,10 @@ REQ-170 末節是正本，與規格不同處以它為準：
 - 「恢復後沒送訊息不印」的做法接受。`sa170_` 全部通過後即可放行。
 - 請先以 `rg` 找出比對結尾輸出（例如 `Goodbye!`）的既有測試，確認不受新增兩行影響，結果寫進 Reply。
 - 放行腳本：`bash /tmp/lead-pr3/restart.sh sa170`，以 Bash 背景執行。
+
+### Lead（2027-01-01）：放行測試 1 項失敗，改測試
+
+`sa170_resume_hint::every_way_out_prints_it_unless_the_session_is_not_kept`（run 53019254733）停在 `\x03\x03`：畫面已出現 `Press Ctrl-C again to exit`，但程式沒有結束。Ctrl+C 由 SIGINT 處理，兩個位元組同時寫入時核心會把兩個訊號合併成一個，屬測試寫法問題。
+
+- 改為送第一個 `\x03`，等畫面出現 `Press Ctrl-C again to exit`，再送第二個。同檔其他地方若也一次送兩個 `\x03`，一併改。`\x04\x04` 由讀取端處理，不受影響，不要改。
+- 斷言不變，不必再審；commit 後以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa170`。

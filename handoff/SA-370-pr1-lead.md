@@ -111,3 +111,10 @@
 4. 設計已過時處：行號（`custom.rs` `config`／`protocol` 在 main 是 22、45）、`Credential`／`ModelListFormat` 在 main 尚不存在、未納入 D-411 `ModelGate` 與回應大小限制。
 
 ## Reply
+
+### Lead 定案（2027-01-01）：可派，排給下一個空出的 swe
+
+1. 1024 個區塊、8 MiB 採用。PR 2 的上限：SSE 單行 8 MiB、整份 JSON 本文 32 MiB。
+2. 現有 `read_sse` 沒有上限，另請 pm 登錄缺陷，不併入本單。
+3. 同意拆成四張。
+4. 第一張只加新檔，審查時以 diff 沒有動到「不可碰」清單為準。

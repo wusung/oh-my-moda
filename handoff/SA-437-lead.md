@@ -195,3 +195,11 @@
 ### Lead 審查 e6ee3aa7d（2027-01-01）：通過
 
 兩個原因都保留，usage.md 已補。執行放行腳本即可，不必再審。
+
+### Lead 追加（2027-01-01，PM 補 AC）：補一項測試
+
+REQ-172 新增 AC：`blockReadsOutsideWorkingDirectories` 擋下的目錄外 `Read` 不觸發 `PermissionRequest` hook，hook 也無法放行，照 CC。D-346（#1140）已定稿，因此併入本單。
+
+- 加端對端測試：鍵開啟、`PermissionRequest` hook 回 allow → 目錄外 `Read` 仍被擋，hook 執行 0 次；對照只差鍵關閉 → hook 執行 1 次並放行。
+- D-346 尚未在本分支：先在本分支確認通過，再核對 D-346 分支（`D-346-swe-20262775`）的改動不會讓它觸發，結論寫進 Reply。測試不過就是產品缺陷，停下回報。
+- 只加測試時不必再審，commit 後執行 `bash /tmp/lead-pr3/restart.sh sa437`。
