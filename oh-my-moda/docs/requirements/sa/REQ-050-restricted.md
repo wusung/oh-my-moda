@@ -64,7 +64,7 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
     | `--settings` 的 `statusLine` | 照常執行 | `tui-r-flag.txt` |
     | managed 的指示檔（`/etc/claude-code/CLAUDE.md`） | 照常載入 | `p-r.txt` |
 
-    輸出目錄：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-050/out/`。未實測：managed 的 `enabledPlugins` 與 `statusLine`（依 `--help`「managed settings and --settings still apply」照常）；受限模式下是否仍寫入自動記憶。ommd 在受限模式不自動擷取、不寫入自動記憶（ommd 自訂，安全：不信任的專案內容不得寫進之後會話會讀的檔案）。
+    輸出目錄：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-050/out/`。未實測：managed 的 `enabledPlugins` 與 `statusLine`（依 `--help`「managed settings and --settings still apply」照常）；受限模式下是否仍寫入自動記憶。ommd 在受限模式不自動擷取、不寫入自動記憶（ommd 自訂，安全：不信任的專案內容不得寫進之後會話會讀的檔案）。PM 2026-12-31 同意；之後實測到 CC 行為不同時回報重裁。
 - **FR-050-08 拒絕 bypassPermissions：** 由旗標、`--settings` 或 managed 指定時，exit 1、不發請求，stderr 為 `Error: bypassPermissions not supported in restricted mode`。互動中不能切換到該模式，子代理定義指定時也不採用。
 
 ### 第 3 批：檔案範圍
