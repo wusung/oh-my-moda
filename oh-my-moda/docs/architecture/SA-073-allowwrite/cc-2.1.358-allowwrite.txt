@@ -1,0 +1,60 @@
+## 無 allowWrite｜原本存在 rc=0 ''
+改既有 skill 失敗 Read-only file system
+改既有 agent 失敗 Read-only file system
+新增 skill 失敗 Read-only file system
+新增 agent 失敗 Read-only file system
+CLAUDE.md 失敗 Read-only file system
+對照 other/ 失敗 Read-only file system
+主機端: {'.claude/skills/old/SKILL.md': 'ORIG|', '.claude/agents/old.md': 'ORIG|', '.claude/CLAUDE.md': 'ORIG|'}
+## 無 allowWrite｜原本不存在 rc=0 ''
+新增 skill 失敗 Read-only file system
+新增 agent 失敗 Read-only file system
+CLAUDE.md 失敗 Read-only file system
+對照 other/ 失敗 Read-only file system
+主機端: {}
+## 明列 skills/agents/CLAUDE.md/other｜原本存在 rc=0 ''
+改既有 skill 失敗 Read-only file system
+改既有 agent 失敗 Read-only file system
+新增 skill 失敗 Read-only file system
+新增 agent 失敗 Read-only file system
+CLAUDE.md 失敗 Read-only file system
+對照 other/ OK
+主機端: {'.claude/skills/old/SKILL.md': 'ORIG|', '.claude/agents/old.md': 'ORIG|', '.claude/CLAUDE.md': 'ORIG|', 'other/new.txt': 'NEW|'}
+## 明列 skills/agents/CLAUDE.md/other｜原本不存在 rc=0 ''
+新增 skill 失敗 Read-only file system
+新增 agent 失敗 Read-only file system
+CLAUDE.md 失敗 Read-only file system
+對照 other/ 失敗 Read-only file system
+主機端: {}
+## 明列 ~/.claude｜原本存在 rc=0 ''
+改既有 skill 失敗 Read-only file system
+改既有 agent 失敗 Read-only file system
+新增 skill 失敗 Read-only file system
+新增 agent 失敗 Read-only file system
+CLAUDE.md 失敗 Read-only file system
+對照 other/ OK
+主機端: {'.claude/skills/old/SKILL.md': 'ORIG|', '.claude/agents/old.md': 'ORIG|', '.claude/CLAUDE.md': 'ORIG|', 'other/new.txt': 'NEW|'}
+## 明列 ~/.claude｜原本不存在 rc=0 ''
+改既有 skill 失敗 Not a directory
+改既有 agent 失敗 Not a directory
+新增 skill 失敗 Not a directory
+新增 agent 失敗 Already exists
+CLAUDE.md 失敗 Permission denied
+對照 other/ 失敗 Read-only file system
+主機端: {}
+## allowWrite ~/｜原本存在 rc=0 '\n⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentia'
+改既有 skill 失敗 Read-only file system
+改既有 agent 失敗 Read-only file system
+新增 skill 失敗 Read-only file system
+新增 agent 失敗 Read-only file system
+CLAUDE.md 失敗 Read-only file system
+對照 other/ OK
+主機端: {'.claude/skills/old/SKILL.md': 'ORIG|', '.claude/agents/old.md': 'ORIG|', '.claude/CLAUDE.md': 'ORIG|', 'other/new.txt': 'NEW|'}
+## allowWrite ~/｜原本不存在 rc=0 '\n⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentia'
+改既有 skill 失敗 Not a directory
+改既有 agent 失敗 Not a directory
+新增 skill 失敗 Not a directory
+新增 agent 失敗 Already exists
+CLAUDE.md 失敗 Permission denied
+對照 other/ OK
+主機端: {'other/new.txt': 'NEW|'}
