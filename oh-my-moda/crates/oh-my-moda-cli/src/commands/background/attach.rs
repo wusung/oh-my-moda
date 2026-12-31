@@ -57,6 +57,7 @@ fn resume_conversation(id: &str, conversation_id: &str, session: &BackgroundSess
     let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
     cmd.arg("--resume")
         .arg(conversation_id)
+        .env("OMMD_TRUST_WORKSPACE", "1") // 子行程需自行信任資料夾（take_env_request 已移除繼承來的值）
         .current_dir(trust::session_folder(session))
         .stdin(std::process::Stdio::inherit())
         .stdout(std::process::Stdio::inherit())
