@@ -30,7 +30,7 @@
 
 ## 功能需求
 
-- FR-412-01：Bash（含背景）與 command hook 的子行程設 `CLAUDECODE=1`、`CLAUDE_CODE_CHILD_SESSION=1`。
+- FR-412-01：Bash（含背景）、`!` 命令、技能內嵌命令、command hook、statusLine 命令的子行程設 `CLAUDECODE=1`、`CLAUDE_CODE_CHILD_SESSION=1`；stdio MCP 伺服器只設 `CLAUDECODE=1`。設定或啟動環境給 `0` 不覆蓋。（PM 2027-01-01，照 CC 2.1.358）
 - FR-412-02：Bash 工具結果中，去除前後空白後整行為 `<claude-code-hint … />` 的行一律移除，再交給模型、畫面與會話紀錄；行中內嵌者原樣。背景輸出同樣處理。
 - FR-412-03：互動主會話中，提示為 `v=1`、`type=plugin`，且外掛存在於已加入的官方市集、未安裝、未被政策阻擋時，顯示一次安裝詢問；選項與 30 秒逾時照 CC。回答與「不再顯示」持久保存。
 - FR-412-04：`-p`、子代理、hook 輸出只移除不詢問。
