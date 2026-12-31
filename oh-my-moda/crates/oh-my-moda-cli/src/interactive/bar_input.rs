@@ -10,7 +10,7 @@ use super::{network_consent, usage_view};
 use crate::commands::usage::Window;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::Agent;
-use oh_my_moda_cli::bottom_bar::{self, edit::{Editor, Fed}, BUSY};
+use oh_my_moda_cli::bottom_bar::{self, edit::{Editor, Fed, Item}, BUSY};
 use oh_my_moda_ui::stdin_gate;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -23,8 +23,10 @@ pub(super) enum Read {
     /// 沒有輸入，但要回到迴圈開頭（recap 已顯示，或背景審查完成）。
     Wake,
     Eof,
-    /// 一個輸入單元（含結尾 `\n`）。
+    /// 沒有標記的突發輸入與快捷鍵產生的文字（含結尾 `\n`）：依內容判斷是否為貼上。
     Raw(String),
+    /// 輸入列送出的一則。
+    Typed(Vec<Item>),
 }
 
 /// 顯示提示框前呼叫：此時已到達的輸入（啟動前預打，或上一輪結束前後打的）先存入 pending，
@@ -281,7 +283,7 @@ impl Waiter<'_> {
                 }
                 Fed::Line(line) => {
                     stdin_gate::push_pending(&line.rest);
-                    Some(Read::Raw(line.text))
+                    Some(Read::Typed(line.items))
                 }
             };
         }

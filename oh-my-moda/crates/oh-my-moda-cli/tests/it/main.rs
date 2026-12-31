@@ -499,6 +499,7 @@ mod sa395_remote_tools;
 mod sa395_tools_support;
 mod sa396_field;
 mod sa396_keys;
+mod sa396_paste;
 mod sa396_rows;
 mod sa396_support;
 mod sa396_turn;

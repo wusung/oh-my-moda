@@ -72,7 +72,7 @@ fn unsupported_keys_are_dropped_not_inserted() {
     }));
     let mut paste = Editor::default();
     let l = line(&mut paste, b"\x1b[200~a\tb\x1b[201~\n");
-    assert!(l.text.starts_with("\x1b[200;") && l.text.ends_with("a\tb\x1b[201~\n"), "{:?}", l.text);
+    assert_eq!(l.text, "a\tb\n"); // 短貼上是一般字元
 }
 
 #[test]
@@ -140,4 +140,27 @@ fn lone_escape_does_not_become_alt() {
     e.settle();
     e.feed(b"b");
     assert_eq!(e.display().text, "foo b");
+}
+
+/// U6：刪掉短貼上中的字湊成貼上結束標記後，重播仍是草稿，後面的換行不會變成 Enter。
+#[test]
+fn edited_paste_never_submits_on_replay() {
+    let mut e = Editor::default();
+    e.feed(b"\x1b[200~\x1b[20X1~\n/exit\n\x1b[201~");
+    e.feed(&b"\x1b[D".repeat(9));
+    assert_eq!(e.feed(b"\x7f"), Fed::Pending);
+    assert_eq!(e.display().text, "\x1b[201~\n/exit\n");
+    let mut again = Editor::default();
+    assert_eq!(again.feed(&e.to_bytes()), Fed::Pending);
+    assert_eq!(again.display(), e.display());
+}
+
+/// 交給逐行輸出時只改最後一行的草稿；貼上標記內的換行不算行尾。
+#[test]
+fn line_draft_keeps_wrapped_newlines_together() {
+    let mut e = Editor::default();
+    e.feed(b"\x1b[200~a\nb\x1b[201~");
+    let out = Editor::line_draft(&[&b"one\n"[..], &e.to_bytes()].concat());
+    let rest = String::from_utf8(out.strip_prefix(b"one\n").unwrap().to_vec()).unwrap();
+    assert!(rest.starts_with("a\x1b[200;") && rest.ends_with("~\n\x1b[201~b"), "{rest:?}");
 }

@@ -1,7 +1,8 @@
 //! 主迴圈處理的輸入單元，與排隊項目的送出（D-198／REQ-308 FR-308-04）。
 
 use super::submission::{self, Origin, Submission};
-use crate::paste::{expand_placeholders, has_lost_placeholder, strip_zero_width, PasteState};
+use crate::paste::{expand_placeholders, fold_paste, has_lost_placeholder, strip_zero_width, PasteState};
+use oh_my_moda_cli::bottom_bar::edit::{plain_text, Item};
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::input_queue::checks::{self, Check};
 use oh_my_moda_cli::render::PretypeGate;
@@ -17,6 +18,8 @@ use uuid::Uuid;
 pub(super) struct Unit {
     /// 送出的一則；長貼上為 `[Pasted text #N +M lines]`。
     pub(super) raw: String,
+    /// `raw` 的完整內容；有值時送出不再以文字比對展開佔位符。
+    full: Option<String>,
     /// 同一回合中排在 `raw` 之前的訊息，已可直接送出。
     pub(super) earlier: Vec<String>,
     /// 排隊階段已完成檢查的 hook 內容，順序與 `earlier` ＋ `raw` 相同。
@@ -29,7 +32,25 @@ pub(super) struct Unit {
 impl Unit {
     /// 閒置時輸入的一則。
     pub(super) fn typed(raw: String) -> Self {
-        Self { raw, earlier: Vec::new(), contexts: Vec::new(), checked: false, queued: false }
+        Self { raw, full: None, earlier: Vec::new(), contexts: Vec::new(), checked: false, queued: false }
+    }
+
+    /// 輸入列送出的一則：長貼上寫入快取（會話恢復才找得到），畫面顯示佔位符。
+    /// 逐行輸出模式留下草稿時，併成文字走 [`Unit::typed`]。
+    pub(super) fn composed(items: &[Item], paste: &mut PasteState) -> Self {
+        let mut raw = String::new();
+        for item in items {
+            match item {
+                Item::Char(c) => raw.push(*c),
+                Item::Paste(p) => raw.push_str(&fold_paste(paste, p.id, &p.text)),
+                Item::Invalid(_) => raw.push('\u{FFFD}'),
+            }
+        }
+        raw.push('\n');
+        match super::paste_draft::resume(&raw) {
+            Some(joined) => Self::typed(joined),
+            None => Self { full: Some(plain_text(items)), ..Self::typed(raw) },
+        }
     }
 
     /// 印到對話區；佇列的項目在 [`take`] 已印過。
@@ -53,10 +74,18 @@ pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> 
     input.trim().to_string()
 }
 
-/// 要送出的一則（FR-201-06）。快取遺失時，`/` 命令與 `!` 命令不得執行：原文留在輸入列，回傳 `None`。
+/// 完整內容整理成要送出的文字。
+fn admit(full: &str, gate: &mut PretypeGate) -> String {
+    let mut input = strip_zero_width(full).trim().to_string();
+    gate.admit(&mut input);
+    input.trim().to_string()
+}
+
+/// 要送出的一則（FR-201-06）。`full` 有值時直接用它。否則由 `raw` 展開佔位符；快取遺失時，`/` 命令與 `!` 命令不得執行：原文留在輸入列，回傳 `None`。
 /// 一般文字照常送出（佔位符已移除）。
-pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> Option<String> {
-    if has_lost_placeholder(paste, raw) {
+pub(super) fn submit(unit: &Unit, paste: &PasteState, gate: &mut PretypeGate) -> Option<String> {
+    let raw = unit.raw.as_str();
+    if unit.full.is_none() && has_lost_placeholder(paste, raw) {
         let text = strip_zero_width(&expand_placeholders(paste, raw)).trim().to_string();
         if text.starts_with('/') || text.starts_with('!') {
             bottom_bar::note("ommd: 貼上內容的快取已遺失，命令未執行，原文保留在輸入列");
@@ -64,7 +93,10 @@ pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> O
             return None;
         }
     }
-    let input = resolve(raw, paste, gate);
+    let input = match &unit.full {
+        Some(full) => admit(full, gate),
+        None => resolve(raw, paste, gate),
+    };
     if input.starts_with('/') || input.starts_with('!') {
         bottom_bar::command_echo(); // SA-303 A.6：命令可能讀整行或啟動子程序，回顯須開啟
     }
@@ -113,7 +145,7 @@ pub(super) async fn take(paste: &mut PasteState, gate: &mut PretypeGate, session
         }
         // D-185：含不合法 UTF-8 的項目警告並丟棄，其後的項目照常送出。整批都不合法時不回傳，
         // 改取下一批，避免後面的 `/` 命令留在佇列、主迴圈改去等鍵盤。
-        let (mut raws, mut contexts, mut checked) = (Vec::new(), Vec::new(), false);
+        let (mut raws, mut fulls, mut contexts, mut checked) = (Vec::new(), Vec::new(), Vec::new(), false);
         for item in batch {
             if item.is_invalid() {
                 bottom_bar::note(&oh_my_moda_cli::line_input::invalid_utf8_warning(item.shown()));
@@ -132,6 +164,7 @@ pub(super) async fn take(paste: &mut PasteState, gate: &mut PretypeGate, session
                 checked = true; // 同一批的項目同樣有檢查或同樣沒有
             }
             raws.push(item.folded(paste));
+            fulls.push(item.full().to_string());
         }
         bottom_bar::refresh_queue();
         if raws.is_empty() {
@@ -139,8 +172,9 @@ pub(super) async fn take(paste: &mut PasteState, gate: &mut PretypeGate, session
         }
         bottom_bar::echo_queued(&raws);
         let raw = raws.pop()?;
-        let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
-        return Some(vec![Unit { raw, earlier, contexts, checked, queued: true }]);
+        let full = fulls.pop();
+        let earlier = fulls.iter().map(|full| admit(full, gate)).collect();
+        return Some(vec![Unit { raw, full, earlier, contexts, checked, queued: true }]);
     }
 }
 

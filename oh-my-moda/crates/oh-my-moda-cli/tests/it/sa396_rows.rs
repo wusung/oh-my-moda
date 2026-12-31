@@ -47,6 +47,19 @@ fn home_end_and_kill_work_on_screen_rows() {
     check(WIDE, &[TEXT], &[("\x15", "X")]);
 }
 
+/// AC-335-04：三個邏輯列連按 Ctrl+U：清一列、併掉換行、再清一列。
+#[test]
+fn ctrl_u_walks_up_logical_lines() {
+    let sb = Sandbox::new();
+    let (mut term, stub) = start(&sb, NARROW);
+    term.send("\x1b[200~one\ntwo\nthree\x1b[201~");
+    wait_input(&term, &["one", "two", "three"]);
+    term.send("\x15\x15\x15");
+    wait_input(&term, &["one", ""]);
+    term.send("X\r");
+    assert_eq!(sent(&term, &stub, 1), "one\nX");
+}
+
 /// AC-335-06：經過較短的列之後回到原欄位。
 #[test]
 fn up_and_down_keep_the_column() {

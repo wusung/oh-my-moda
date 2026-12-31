@@ -7,8 +7,8 @@
 //! 監看執行緒（回合中）、`Agent`（工具批次結束時取件）與主迴圈（回合之間）都會修改佇列，由 `QUEUE` 的鎖互斥。
 
 use crate::bottom_bar;
-use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key, PasteItem};
-use crate::paste::{fold_paste, strip_zero_width, PasteState};
+use crate::bottom_bar::edit::{pasted, plain_text, shown_text, Editor, Fed, Item as Key};
+use crate::paste::{fold_paste, strip_zero_width, PasteState, next_paste_n};
 use crate::render::PRETYPE_BUFFER_MAX;
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_agent::{InboxFuture, UserMessage};
@@ -74,6 +74,11 @@ impl Item {
     /// 排隊區顯示的文字（不合法位元組顯示為 `�`）。
     pub fn shown(&self) -> &str {
         &self.shown
+    }
+
+    /// 要送出的完整內容：使用者打出的佔位符是一般文字，不得再以文字比對展開（FR-335-10）。
+    pub fn full(&self) -> &str {
+        &self.text
     }
 
     /// 含不合法 UTF-8，取出時應警告並丟棄（D-185）。
@@ -184,14 +189,14 @@ impl Queue {
     /// 同一批到達的多行：一則；含 `/` 命令時逐行（與閒置時相同）。放不下的部分交回。
     fn push_burst(&mut self, whole: &str) -> Vec<Key> {
         if !whole.lines().any(|l| l.trim_start().starts_with('/')) {
-            return self.push(vec![Key::Paste(PasteItem::new(whole.to_string()))], Source::Turn);
+            return self.push(pasted(next_paste_n(), whole.to_string()), Source::Turn);
         }
         let mut lines = whole.lines();
         while let Some(line) = lines.next() {
             let left = self.push(line.chars().map(Key::Char).collect(), Source::Turn);
             if !left.is_empty() {
                 let more = lines.collect::<Vec<_>>().join("\n");
-                return if more.is_empty() { left } else { vec![Key::Paste(PasteItem::new(format!("{line}\n{more}")))] };
+                return if more.is_empty() { left } else { pasted(next_paste_n(), format!("{line}\n{more}")) };
             }
         }
         Vec::new()
@@ -207,18 +212,16 @@ impl Queue {
         let (taken, kept) = std::mem::take(&mut self.items).into_iter().partition(|i| only_bang || i.kind != Kind::Bang);
         self.items = kept;
         self.full = false;
-        // 換行以一段貼上表示，才不會被當成 Enter；Backspace 可刪除。
-        let line_break = || Key::Paste(PasteItem::new("\n".to_string()));
         let taken: Vec<Item> = taken;
         let mut keys = Vec::new();
         for (i, item) in taken.into_iter().enumerate() {
             if i > 0 {
-                keys.push(line_break());
+                keys.push(Key::Char('\n'));
             }
             keys.extend(item.keys);
         }
         if !input_empty {
-            keys.push(line_break());
+            keys.push(Key::Char('\n'));
         }
         keys
     }

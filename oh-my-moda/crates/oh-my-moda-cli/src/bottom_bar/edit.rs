@@ -118,6 +118,16 @@ impl Default for Editor {
     }
 }
 
+/// 一段貼上成為的內容（設計 3.4）：超過折疊門檻的維持一整塊，其他逐字，可以一般方式編輯。
+/// 編號 0 是草稿序列化時包住控制字元用的，一律逐字。
+pub fn pasted(id: usize, text: String) -> Vec<Item> {
+    if id != 0 && is_oversized(&text) {
+        vec![Item::Paste(PasteItem { id, text })]
+    } else {
+        text.chars().map(Item::Char).collect()
+    }
+}
+
 /// 完整內容（貼上展開，不含標記）。
 pub fn plain_text(items: &[Item]) -> String {
     let mut out = String::new();
@@ -295,19 +305,18 @@ impl Editor {
                 return;
             }
             // 貼上含不合法位元組：整段成為一個不合法項目（D-185 做法 5）。
-            let item = match String::from_utf8(raw) {
-                Ok(text) => Item::Paste(PasteItem { id, text: text.replace("\r\n", "\n").replace('\r', "\n") }),
-                Err(e) => Item::Invalid(e.into_bytes()),
+            let items = match String::from_utf8(raw) {
+                Ok(text) => pasted(id, text.replace("\r\n", "\n").replace('\r', "\n")),
+                Err(e) => vec![Item::Invalid(e.into_bytes())],
             };
-            self.buffer.insert(vec![item]);
+            self.buffer.insert(items);
         }
     }
 
-    /// 送出的一行。貼上處理一行只認一組標記：給第一段要折疊的貼上，其餘以純文字併入。
+    /// 沒有標記的突發輸入要併回文字時用的一行。貼上處理一行只認一組標記：給第一段要折疊的貼上。
     fn submit_text(&self) -> String {
         let items = self.buffer.items();
-        let paste = |long: bool| items.iter().position(|i| matches!(i, Item::Paste(p) if !long || is_oversized(&p.text)));
-        let marked = paste(true).or_else(|| paste(false));
+        let marked = items.iter().position(|i| matches!(i, Item::Paste(_)));
         let mut out = String::new();
         for (i, item) in items.iter().enumerate() {
             match item {
