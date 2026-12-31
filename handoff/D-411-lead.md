@@ -38,3 +38,7 @@ goal 評估與沙箱判定未重現，遠端控制未測；這三項在 Reply �
 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-409-lead.md` 相同；check 另加 `-p oh-my-moda-model`。worktree 由 lead 建立並通知。D-409 只改 `resolve_default` 與 `first_available`，不要把本單的內容併進去。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792`（分支 `D-411-swe-20262792`，從 main 分出）。D-409 尚未合入，兩者改的檔案不同；測試不要依賴 D-409 的行為。

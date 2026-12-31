@@ -23,3 +23,7 @@
 - hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-410-swe-20262788`（單內的 `<wt>`）。優先於 SA-138。
