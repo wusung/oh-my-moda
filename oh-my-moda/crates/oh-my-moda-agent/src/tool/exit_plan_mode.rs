@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
+use crate::plan_files;
 use crate::plan_mode::{PlanModeState, PlanSeq};
 use crate::prompt_text::{prompt_text, INDENT};
 #[cfg(unix)]
@@ -65,15 +66,23 @@ impl ExitPlanMode {
     }
 
     /// Write the plan file as `<session-id>-<seq>.md`, created with mode 0600 (FR-203-03, NFR-203-01).
+    /// 只建立新檔：已存在的檔名（含符號連結、硬連結）換下一個序號。
     fn write_plan_file(&self, plans_dir: &str, plan: &str) -> anyhow::Result<String> {
-        let seq = self.seq.next();
-        let filepath = format!("{}/{}-{}.md", plans_dir, self.session_id, seq);
         let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create_new(true);
         #[cfg(unix)]
         options.mode(0o600);
-        options.open(&filepath)?.write_all(plan.as_bytes())?;
-        Ok(filepath)
+        loop {
+            let filepath = format!("{}/{}-{}.md", plans_dir, self.session_id, self.seq.next());
+            match options.open(&filepath) {
+                Ok(mut file) => {
+                    file.write_all(plan.as_bytes())?;
+                    return Ok(filepath);
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
     }
 
     /// Menu labels in display order; the bypass variant only when bypass is the session's base mode.
@@ -165,12 +174,13 @@ impl super::Tool for ExitPlanMode {
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'plan' argument"))?;
 
         // Plans directory: shared resolver with session retention (D-059); empty = ~/.moda/plans.
-        let plans_dir = resolve_plans_dir(&self.settings.permissions.plans_directory)?
-            .to_string_lossy()
-            .into_owned();
+        let dir = plan_files::plans_dir(&self.settings.permissions.plans_directory)?;
+        plan_files::check_contained(&dir)?; // 建立目錄之前先擋，避免經由連結建到工作目錄外
+        let plans_dir = dir.to_string_lossy().into_owned();
 
         // Create directory (0700) before writing the plan file (FR-203-03).
         self.ensure_plans_dir(&plans_dir)?;
+        plan_files::check_contained(&dir)?;
 
         // Hook matcher `ExitPlanMode` runs before the plan file write (OQ-3).
         // The loop invokes hooks prior to tool.invoke; here we proceed to write.
@@ -227,3 +237,6 @@ impl super::Tool for ExitPlanMode {
         self
     }
 }
+
+#[cfg(test)]
+mod tests;

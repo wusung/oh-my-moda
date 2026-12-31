@@ -78,3 +78,19 @@ fn d314_the_returned_plan_file_is_writable_until_the_session_changes() {
     tui.wait_for("second-done");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "revised", "換會話後不得再寫舊的計畫檔");
 }
+
+/// SA-203：工作目錄內的計畫目錄連到外面時，`ExitPlanMode` 回錯誤且外面不多出檔案。
+#[test]
+fn d314_exit_plan_mode_refuses_a_directory_linked_outside() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.path("outside")).unwrap();
+    std::os::unix::fs::symlink(sb.path("outside"), sb.path("proj/plans")).unwrap();
+    std::fs::create_dir_all(sb.path("home/.ommd")).unwrap();
+    std::fs::write(sb.path("home/.ommd/settings.json"), r#"{"permissions":{"plansDirectory":"plans"}}"#).unwrap();
+    let call = tool("ExitPlanMode", json!({"plan": "draft"}));
+    let (tui, stub) = sb.turn(&["--permission-mode", "plan"], vec![call, say(DONE)]);
+    tui.wait_for(DONE);
+    let result = tool_result(&stub.request(2));
+    assert!(result.contains("\"is_error\":true") && result.contains("outside the working directory"), "{result}");
+    assert_eq!(std::fs::read_dir(sb.path("outside")).unwrap().count(), 0);
+}

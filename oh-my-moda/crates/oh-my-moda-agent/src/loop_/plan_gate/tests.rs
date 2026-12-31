@@ -55,3 +55,24 @@ fn the_plan_tool_id_wins_over_the_turn_id() {
         assert_eq!(own(&agent, &plans.join("turn-id-1.md")), !with_tool);
     }
 }
+
+/// 只有主會話的 `write`／`edit` 有例外；子代理與其他寫入工具沒有。
+#[test]
+fn the_exception_is_for_write_and_edit_of_the_main_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plans = tmp.path().canonicalize().unwrap();
+    let mut settings = Settings::default();
+    settings.permissions.plans_directory = plans.to_string_lossy().into_owned();
+    let tools: HashMap<String, Arc<dyn Tool>> = HashMap::from([
+        ("write".to_string(), Arc::new(WriteTool) as _),
+        ("other".to_string(), Arc::new(WriteTool) as _),
+    ]);
+    let mut agent = AgenticLoop::new(Arc::new(NoModel), tools, Arc::new(settings));
+    agent.set_session_id("sid".to_string());
+    let path = plans.join("sid-1.md");
+    let target = FileTarget::resolve(&WriteTool, &json!({"path": path}), &plans, None).unwrap();
+    assert_eq!(agent.plan_denial("write", Some(&target)), None);
+    assert!(agent.plan_denial("other", Some(&target)).is_some());
+    agent.is_subagent = true;
+    assert!(agent.plan_denial("write", Some(&target)).is_some());
+}

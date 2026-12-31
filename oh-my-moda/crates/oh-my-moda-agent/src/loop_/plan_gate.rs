@@ -6,7 +6,6 @@ use super::tool_permission::is_readonly_tool;
 use super::AgenticLoop;
 use crate::tool::file_access::FileTarget;
 use crate::tool::ExitPlanMode;
-use oh_my_moda_config::plans_dir::resolve_plans_dir;
 
 impl AgenticLoop {
     /// plan 模式下不執行這個工具的原因；`None` 表示照一般權限規則處理。
@@ -20,13 +19,15 @@ impl AgenticLoop {
             return None;
         }
         match target {
-            Some(target) if self.is_own_plan_file(target) => None,
+            // 計畫檔例外只給主會話的 `write`／`edit`。
+            Some(target) if matches!(tool_name, "write" | "edit") && !self.is_subagent && self.is_own_plan_file(target) => None,
             Some(target) => Some(format!("Cannot write to {} while in plan mode.", target.path().display())),
             None => Some(format!("Cannot call {tool_name} while in plan mode.")),
         }
     }
 
-    /// 本會話的計畫檔：計畫目錄下的 `<ID>-<數字>.md`，ID 取 `ExitPlanMode`（沒有該工具時為會話 ID）。符號連結不算；目錄以解析後的路徑比對。
+    /// 本會話的計畫檔：計畫目錄下的 `<ID>-<數字>.md`，ID 取 `ExitPlanMode`（沒有該工具時為會話 ID）。
+    /// 連結與目錄的條件見 [`crate::plan_files::writable_in`]。
     pub(super) fn is_own_plan_file(&self, target: &FileTarget) -> bool {
         let path = target.path();
         let plan_tool = self.tools.get("ExitPlanMode").and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>());
@@ -36,12 +37,7 @@ impl AgenticLoop {
             .and_then(|name| name.to_str())
             .and_then(|name| name.strip_prefix(&id)?.strip_prefix('-')?.strip_suffix(".md"))
             .is_some_and(|seq| !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit()));
-        if !numbered || path.is_symlink() {
-            return false;
-        }
-        let Ok(dir) = resolve_plans_dir(&self.settings.permissions.plans_directory) else { return false };
-        let parent = path.parent().and_then(|p| p.canonicalize().ok());
-        parent.is_some() && parent == dir.canonicalize().ok()
+        numbered && crate::plan_files::writable_in(&self.settings.permissions.plans_directory, path)
     }
 }
 
