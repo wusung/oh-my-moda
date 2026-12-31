@@ -107,7 +107,7 @@ fn contain(untrusted: &str) -> String;
 - **跳脫：** 結果、錯誤、描述都是不可信內容。`contain` 把其中與通知格式同名的標籤（`task-notification`、`task-id`、`tool-use-id`、`output-file`、`status`、`summary`、`note`、`result`、`usage`、`system-reminder`，不分大小寫、含結尾標籤）的 `<` 換成 `&lt;`。其他 `<` 不變，程式碼才不會走樣。
 - **`@` 引用：** 送出通知的回合以 `expand_mentions = false` 執行。`agent/src/agent.rs:661` 已有這個參數，說明寫的就是「用於模型產生的提示」；`Origin::Background` 的回合要一路傳到那裡。背景命令目前以 `&#64;` 取代 `@`，只適合短描述，用在結果全文會改變程式碼內容。忙碌時附上的通知本來就不展開。
 - **長度與遮蔽：** 沿用前景的處理。MCP 為 `McpServerTool::limit` 與 `redact_value`；子代理為 REQ-404 的掃描，SA-418 尚未合入時沿用現行上限。
-- **不執行 `UserPromptSubmit` hook 是另一件事：** 目前背景命令的通知會執行該 hook。本設計不改，見 §8 第 6 點。
+- **`UserPromptSubmit` hook：** 通知回合照一般提示執行，`prompt` 為通知全文（FR-406-12，CC 實測）。背景命令的通知現在就會執行，不必改。
 
 ### 3.3 執行範圍：`context.rs`
 
@@ -143,9 +143,43 @@ pub(super) async fn drain(agent: &mut Agent, …) -> anyhow::Result<Option<Strin
 ```
 
 - 只處理 `jobs`。只有背景命令時維持現行行為：先印結果、再等待、不送模型。改變它不在本項範圍。
-- text 輸出：每個回合的文字依序印出，中間空一行（CC 實測）。`json`、`stream-json` 的結果筆數與內容沒有實測，見 §8 第 3 點。
-- 每一輪之前執行 `run_budget::check()`，超過費用上限時停止所有項目並以既有的錯誤結束。
-- 回合失敗時不再等待，停止所有項目後結束。
+- 輸出（FR-406-11，CC 實測；背景 MCP 與背景子代理相同）：
+
+| 格式 | 行為 |
+|---|---|
+| `text` | 每個回合的文字依序印出，中間空一行 |
+| `stream-json` | 每個回合各一組 `system/init` 與 `result`；通知回合的 `result` 帶 `origin: {"kind":"task-notification",…}`，第一筆沒有 |
+| `json` | 只輸出最後一個回合的 `result`。每個回合的結果先保留，全部結束後才印 |
+
+- `num_turns` 只計該回合。`--max-turns` 每個回合重新起算；`LoopGuard` 本來就是每個回合新建，不必改。
+- 回合進行中到達的通知併入該回合，不另起回合，也沒有另一筆 `result`。
+- **回合結束的處理：**
+
+| 回合結果 | 之後 |
+|---|---|
+| 成功 | 繼續等待 |
+| **用盡 `--max-turns`** | 輸出該回合的 `error_max_turns`，**不停止背景項目，繼續等待並執行通知回合** |
+| 費用上限 | 停止所有項目，以既有的錯誤結束，結束碼 1 |
+| 其他錯誤（API 錯誤、無進展中止、hook 中斷等） | 停止所有項目後結束，結束碼 1。CC 沒有實測，為本設計的預設 |
+
+- 結束碼依最後一個回合：第一回合用盡、通知回合成功為 0；通知回合用盡為 1。
+- 判斷「用盡回合數」不可比對文字。`print_failure.rs` 目前以訊息是否含 `maximum iterations` 判斷，其他錯誤引用相同文字就會誤判成可以繼續。`max_turns.rs` 的 `max_turns_error` 改為回傳具名的錯誤型別（文字不變），`drain` 與 `print_failure` 都以 `downcast_ref` 判斷。
+- 每一輪之前執行 `run_budget::check()`。
+
+**防止通知不斷觸發新回合：**
+
+| 上限 | 能否限制通知回合的總數 |
+|---|---|
+| `--max-budget-usd` | **能，也是唯一的總量上限。** 主對話、子代理與壓縮合併計算，每次請求之前檢查。模型沒有設定價格時以預設價格估算並警告，數字可能不準 |
+| `--max-turns` | 不能，每個回合重新起算 |
+| 執行中項目 100 筆、子代理同時 64 個（記憶體 4 GB 以下為 32 個） | 不能。只限制**同時**執行的數量，結束後名額就釋放 |
+| 無進展偵測 | 不能，只看同一個回合內的連續相同呼叫 |
+| MCP 總時限、閒置逾時 | 不能，只限制單一項目的時間 |
+
+- **沒有設費用上限時，沒有總量上限。** 只要模型在每個通知回合都再啟動背景工作，`-p` 就不會自行結束，要由外部的 `timeout` 或 SIGINT 停止。
+- 模型不再啟動新項目就會結束；每個項目只送一次通知，通知本身不會重複觸發。
+- 沒有設 `--max-turns` 時，`-p` 的單一回合本來就沒有上限（`max_turns.rs` `resolve_with`），風險相同。**設了 `--max-turns` 的使用者會以為總量有上限，這是新的落差**，使用說明與 `--help` 要寫明「每個回合各自計算；要限制總量請用 `--max-budget-usd`」。
+- 預設不另加 ommd 自訂的次數上限，與 CC 一致，見 §8 第 9 點。
 - 呼叫處：`default.rs:264`、`print_stream.rs:94`。`default.rs::run` 已達行數上限，要取代既有的行，不可增加。
 
 ## 4. SA-420：MCP 自動轉背景
@@ -243,14 +277,35 @@ pub(crate) fn limit() -> usize;
 
 ### 5.4 互動模式的權限詢問（PR 5）
 
-主對話閒置時，輸入列正在讀取鍵盤；背景子代理不可自行開啟詢問畫面，兩者會搶按鍵。
+**條文（FR-407-13、AC-407-11，CC 實測）：** 詢問發生時立即顯示，即使主回合的工具仍在執行；回答不影響主工具，同意後子代理並行繼續。
 
-**新檔 `agent/src/background/questions.rs`：** 背景子代理把詢問（代理類型、內容、選項）放入佇列並等待回覆，不碰終端。
+背景子代理不可自行開啟詢問畫面：閒置時輸入列在讀鍵盤，回合進行中則是 Esc 監看器在讀，都會搶按鍵。
 
-- 閒置：`background_review.rs` `ready` 多檢查佇列；取出後由主執行緒以既有的 `Dialog` 顯示。輸入列的草稿要保留。
-- 主回合進行中：由主迴圈在兩次工具呼叫之間取出並顯示。長時間的工具執行期間要等它結束，見 §8 第 5 點。
-- 同時只顯示一個。`Esc` 只拒絕該次呼叫；目前的 Esc 處理會中斷整個回合（`terminal_prompt.rs:41` `refuse`），這條路徑必須分開。
-- 子代理被停止時，佇列中的詢問一併移除；已顯示的畫面關閉。
+**新檔 `agent/src/background/questions.rs`：** 背景子代理把詢問（代理類型、內容、選項）放入佇列並等待回覆，不碰終端。由一個常駐的顯示工作取出並顯示，不依賴主迴圈走到哪一步。
+
+| 主對話狀態 | 顯示方式 |
+|---|---|
+| 閒置 | 暫停輸入列並保留草稿，顯示既有的 `Dialog`，結束後還原 |
+| 工具執行中 | **立即顯示**；主工具繼續執行，它的輸出與動畫延後到詢問關閉才印 |
+| 模型正在串流文字 | 立即顯示；文字先緩衝，關閉後補印 |
+| 主對話自己正在詢問 | 排在它之後 |
+
+**與 SA-327 `Terminal` 的關係：** 不能直接共用。SA-326 設計 §5.4 中，需要詢問的呼叫從詢問到執行結束都持有 `Terminal`；背景詢問若等它，就會等到工具結束，違反 FR-407-13。因此分成兩層：
+
+| 鎖 | 範圍 | 用途 | 持有時間 |
+|---|---|---|---|
+| `Terminal`（SA-327） | 一個迴圈的一批呼叫 | 決定標頭、詢問、結果的先後 | 可以跨越工具執行 |
+| `ScreenLease`（PR 5 新增） | 整個行程 | 實際寫畫面或讀鍵盤 | 只在印出一段內容或一次詢問期間，**不可跨越工具執行** |
+
+- 取得順序固定為先 `Terminal`、後 `ScreenLease`；背景詢問只取 `ScreenLease`，兩者不會互相等待。
+- SA-327 PR 3 不必改設計，但印出的程式要集中在 `tool_batch/display.rs`，PR 5 才能在同一處加上 `ScreenLease`。
+
+**按鍵與中斷：**
+
+- `Esc` 只拒絕該次呼叫，主回合與主工具都不受影響。現有的 `terminal_prompt.rs` `refuse` 會呼叫 `report_esc()` 中斷回合，這條路徑必須分開。
+- 不可沿用 `stdin_gate::permission::Asking`：`turn_interrupt.rs:90` 以它判斷「中斷等於拒絕這次操作」，背景詢問會使主回合的中斷原因記錯。
+- 詢問期間主回合結束時，畫面保留；輸入列等詢問關閉後才開始讀取。
+- 子代理被停止時，佇列中的詢問一併移除，已顯示的畫面關閉。
 - 沙箱網路同意、MCP 對話框也會詢問使用者，要經過同一個佇列。
 
 **這是整份設計中風險最高的部分。** 開工前需要另外一份逐檔設計，本文只定出邊界。
@@ -298,6 +353,13 @@ pub(crate) fn limit() -> usize;
 | `agent_failure`：AC-407-04 | `failed`、含 `MARK-PARTIAL` | 沒有錯誤時為 `completed` |
 | `task_stop`：AC-407-05、10 | 三種項目各自可停；子代理停止後沒有後續請求；使用者停止子代理有一個新的模型請求 | 使用者停止 MCP 沒有新的模型請求 |
 | `a_subagent_cannot_stop_others` | 子代理對主對話的項目呼叫 `TaskStop` → 錯誤，項目繼續 | 主對話呼叫 → 停止 |
+| `print_reports_each_turn`：AC-406-12 | `stream-json` 兩筆 `result`、各自的 `num_turns`、第二筆有 `origin`；`json` 只有第二筆 | 不轉背景 → 一筆、沒有 `origin` |
+| `turn_limit_does_not_stop_the_wait`：AC-406-13 | `--max-turns 1` 且第一回合用盡 → 背景項目沒有被取消，通知回合執行，結束碼 0 | 第一回合改為 API 錯誤 → 項目被停止，結束碼 1 |
+| `a_notice_turn_can_reach_the_limit`：AC-406-13 | `--max-turns 2`、通知回合需 3 個請求 → 第二筆 `error_max_turns`，結束碼 1 | 改為 `3` → 結束碼 0 |
+| `budget_stops_chained_notices` | stub 在每個通知回合都再啟動一個背景項目；達到費用上限時結束，結束碼 1 | stub 第三次不再啟動 → 自行結束，結束碼 0 |
+| `notices_run_the_prompt_hook`：AC-406-14 | 記錄型 hook 有兩筆 | 不轉背景 → 一筆 |
+| `questions_do_not_wait_for_the_main_tool`（PR 5）：AC-407-11 | 主工具執行 25 秒時，詢問在它結束前出現；同意後子代理的下一個請求早於主工具結束 | allow 規則已核准 → 沒有詢問 |
+| `escape_refuses_only_the_background_call`（PR 5） | 主工具執行中按 `Esc` → 該次呼叫被拒，主工具完成且結果送出 | 沒有詢問時按 `Esc` → 主回合中斷 |
 | `budget_ends_the_wait` | 等待期間超過費用上限 → 結束，伺服器收到取消 | 未超過時等到完成 |
 
 建議另跑（`cargo test -p oh-my-moda-cli --test it <過濾字串>`）：`sa191_`、`d337_background_notice`、`d124_`、`d138_print_code_review`、`d331_nested_agents`、`sa381_`、`sa392_`、`sa393_`、`sa394_`；另跑 `cargo test -p oh-my-moda-mcp` 與 `-p oh-my-moda-agent`。
@@ -315,12 +377,14 @@ pub(crate) fn limit() -> usize;
 |---|---|---|---|
 | 1 | FR-407-11 寫「同一套」。本設計是兩個註冊表、一組對外函式 | 照本設計 | lead |
 | 2 | 工具呼叫以外的 MCP 請求維持 10 分鐘 | 維持 | pm |
-| 3 | `-p` 有背景回合時，`json`、`stream-json` 的結果筆數、`num_turns` 與 `--max-turns` 的計算 | 請 sa 實測；PR 3 commit ② 之前需要 | pm |
+| 3 | `-p` 有背景回合時，`json`、`stream-json` 的結果筆數、`num_turns` 與 `--max-turns` 的計算 | **已定案**：sa 實測，FR-406-11，見 §3.6 | — |
 | 4 | 子代理仍在等自己的項目時，不送暫時通知，只送最後一則 | 照本設計 | pm |
-| 5 | 主回合正在執行長時間的工具時，背景子代理的詢問何時出現 | 工具結束後；請 sa 實測 CC | pm |
-| 6 | 背景通知是否執行 `UserPromptSubmit` hook | 維持現行（執行）；請 sa 實測 CC | pm |
+| 5 | 主回合正在執行長時間的工具時，背景子代理的詢問何時出現 | **已定案**：立即顯示，FR-407-13，見 §5.4 | — |
+| 6 | 背景通知是否執行 `UserPromptSubmit` hook | **已定案**：執行，FR-406-12 | — |
 | 7 | 子代理只能停止自己啟動的項目 | 照本設計 | pm |
 | 8 | PR 5 另寫逐檔設計 | PR 4 開工後由 architect 進行 | lead |
+| 9 | `-p` 沒有設費用上限時，通知回合的總數沒有上限 | 與 CC 一致，不另加上限，寫入使用說明 | pm |
+| 10 | 通知回合或第一回合遇到 `--max-turns` 以外的錯誤時，停止所有項目並結束 | 照本設計；請 sa 補測 CC 的 API 錯誤情形 | pm |
 
 ## 9. 排除的方案
 
