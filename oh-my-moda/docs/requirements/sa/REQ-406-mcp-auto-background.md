@@ -110,6 +110,15 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 
 未實測：`usage`、`duration_ms`、費用欄位是否跨回合累加；`--max-budget-usd` 在通知回合的行為。
 
+## 通知與 `UserPromptSubmit`（sa 2027-01-01，CC 2.1.358；design.md 第 8 節第 6 項）
+
+背景通知（MCP 與 `Agent`，`-p` 與互動都測）**會執行** `UserPromptSubmit` hook，`prompt` 是 `<task-notification>…` 全文；使用者輸入照常執行。對照：不轉背景時只有使用者輸入那一次。輸出：`sa-tmp/sa-428/out/turns3.txt`。
+
+- FR-406-12：通知回合開始前照一般提示執行 `UserPromptSubmit`。
+- AC-406-14（FR-406-12）：記錄型 hook，背景呼叫完成後有兩筆（使用者提示、`<task-notification>`）。對照：不轉背景 → 一筆。
+
+未實測：hook 阻擋通知時的結果；通知併入進行中回合時是否執行。
+
 # 與其他項目的關係
 
 | 項目 | 關係 |
@@ -143,3 +152,4 @@ MCP tasks 擴充（伺服器端任務、`McpTaskCheck`）、claude.ai connectors
 - 2026-12-31：初版（sa，CC 2.1.358 實測）。
 - 2026-12-31：補測 Esc（OQ-3），新增 FR-406-10、AC-406-10、11（sa）。
 - 2027-01-01：實測 `-p` 背景回合的 `result`／`num_turns`／`--max-turns`，新增 FR-406-11、AC-406-12、13（sa）。
+- 2027-01-01：新增 FR-406-12、AC-406-14（通知執行 `UserPromptSubmit`）（sa）。
