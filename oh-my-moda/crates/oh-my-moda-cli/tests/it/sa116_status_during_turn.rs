@@ -5,7 +5,9 @@ use crate::d214_support::{flat, is_divider, is_mode_row, stub::{Reply, Step, Stu
 use crate::d217_support::Sandbox;
 use crate::d236_live_position::{pieces, text};
 use std::sync::Arc;
-use std::time::Duration;
+
+/// 經 `flat` 比對，所以不含空白。
+const RESULT: &str = "Unknowncommand:/stickers";
 
 /// 啟動互動 ommd，送出 `go`，模型回覆 `Gate → pieces(0,6) → Gate → pieces(6,12) → Gate`，
 /// 僅放行一次後停在第 05 段（回合進行中）。
@@ -76,20 +78,18 @@ fn stickers_queued_during_turn() {
     let (mut term, stub, _sb) = start_turn();
 
     term.send("/stickers\r");
-    std::thread::sleep(Duration::from_millis(500));
-    let lines = term.screen().lines();
-    assert!(!lines.iter().any(|l| l.contains("Session kind:")), "回合進行中不應立即執行 /stickers\n{}", lines.join("\n"));
+    term.wait("排隊提示", |s| {
+        let lines = s.lines();
+        lines.iter().any(|l| l.contains("⎿  Queued")) && lines.iter().any(|l| l.contains("❯ /stickers"))
+    });
+    let during = flat(&term.screen().all());
+    assert!(!during.contains(RESULT), "回合進行中不應執行 /stickers\n{during}");
 
     stub.release();
     term.wait("第11段", |s| flat(&s.lines()).contains("第11段"));
     stub.release();
     term.wait_done(1);
-
-    // 回合結束後回到提示框（排隊項目已處理）。
-    term.wait("提示框", |s| {
-        let (row, _) = s.cursor();
-        s.lines()[row].starts_with('❯')
-    });
+    term.wait("/stickers 的結果", |s| flat(&s.all()).contains(RESULT));
 }
 
 /// 第 3 點：回合進行中輸入列有草稿，先送 `/status\r` 再打草稿，回合結束後草稿仍在輸入列。
@@ -128,8 +128,11 @@ fn status_after_turn() {
     term.wait_done(1);
 
     term.send("/status\r");
-    wait_status(&term);
+    term.wait("第二次 status 輸出", |s| {
+        let lines = s.all();
+        ["Session kind:", "Connection:"].iter().all(|key| lines.iter().filter(|l| l.contains(key)).count() >= 2)
+    });
 
-    let all = flat(&term.screen().all());
-    assert_eq!(all.matches("Session kind:").count(), 2, "應顯示兩次 Session kind:\n{}", all);
+    let lines = term.screen().all();
+    assert_eq!(lines.iter().filter(|l| l.contains("Session kind:")).count(), 2, "應顯示兩次\n{}", lines.join("\n"));
 }

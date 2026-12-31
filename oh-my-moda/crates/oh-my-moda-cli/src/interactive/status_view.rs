@@ -55,16 +55,18 @@ pub(super) struct Snapshot {
 pub(super) async fn command(
     input: &str,
     session: Option<Uuid>,
-    _current_name: Option<&str>,
+    current_name: Option<&str>,
     agent: &Arc<Mutex<Agent>>,
 ) -> bool {
     if input.split_whitespace().next() != Some("/status") {
         return false;
     }
-    let snapshot = {
+    let mut snapshot = {
         let a = agent.lock().unwrap_or_else(|e| e.into_inner());
         snapshot_inner(session, &a)
     };
+    // 逐行輸出模式不會呼叫 `set_name`，閒置時以傳入的名稱為準。
+    snapshot.name = current_name.map(String::from);
     let status = describe(&snapshot);
     let (settings, model) = (Arc::clone(&snapshot.settings), status.model.clone());
     // 除了 Connection 以外的列先印出並 flush。

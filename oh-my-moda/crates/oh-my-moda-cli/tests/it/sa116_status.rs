@@ -125,6 +125,27 @@ fn statusline_is_a_different_command() {
     no_chat(&seen);
 }
 
+/// 不是終端的互動模式（逐行輸出）也顯示會話名稱。
+#[test]
+fn line_output_mode_shows_the_session_name() {
+    let (seen, port) = endpoint(true);
+    let sb = Sandbox::new();
+    let mut child = sb
+        .command(port, &["--interactive", "--name", "line-name"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"/status\n/exit\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let shown = String::from_utf8_lossy(&out.stdout);
+    let named = shown.lines().filter_map(|l| l.split_once("Session name:")).any(|(_, name)| name.trim() == "line-name");
+    assert!(named, "{shown}");
+    no_chat(&seen);
+}
+
 #[test]
 fn print_mode_does_not_support_it() {
     let (stub, port) = Stub::start(vec![]);
