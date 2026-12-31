@@ -80,6 +80,7 @@ fn change_error_leaves_file_unchanged() {
 #[test]
 fn bad_json_is_error_and_file_unchanged() {
     let (_dir, store) = new_store();
+    std::fs::create_dir_all(store.dir()).expect("建立目錄");
     std::fs::write(store.file_path(), "{ not valid json").expect("寫入壞 JSON");
     let before = std::fs::read(store.file_path()).expect("讀取檔案內容");
     assert!(store.load().is_err(), "壞 JSON load 應回錯誤");
@@ -150,6 +151,7 @@ fn load_error_does_not_contain_the_content() {
     let (_dir, store) = new_store();
     let content = serde_json::json!({"version": 1, "host_id": null, "active": null,
         "accounts": [{"client_id": "c", "subject": "s", "email": null, "tokens": SECRET_ACCESS}]});
+    std::fs::create_dir_all(store.dir()).expect("建立目錄");
     std::fs::write(store.file_path(), content.to_string()).unwrap();
     let error = format!("{:#}", store.load().err().expect("應回錯誤"));
     assert!(error.contains("is not valid (line 1") && !error.contains("0123456789"), "{error}");
