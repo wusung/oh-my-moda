@@ -3,6 +3,8 @@ use crate::hook::HookOutcome;
 use crate::{HookPaths, Hooks, StopInput, StopOutcome};
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, HttpHookFields, Settings};
 use serde_json::{Value, json};
+use std::fs;
+use tempfile::TempDir;
 
 const BLOCK: &str = r#"echo '{"decision":"block","reason":"RB"}'"#;
 const END: &str = r#"echo '{"continue":false,"stopReason":"SR"}'"#;
@@ -23,7 +25,7 @@ async fn run(commands: &[&str]) -> StopOutcome {
 }
 
 fn judged(stdout: impl ToString) -> Verdict {
-    judge(HookOutcome::Success { stdout: stdout.to_string() }, false)
+    judge("Stop", HookOutcome::Success { stdout: stdout.to_string() }, false)
 }
 
 fn context(event: Value, text: Value) -> Value {
@@ -132,9 +134,9 @@ fn malformed_fields_are_ignored_with_a_warning() {
     for output in outputs {
         let verdict = judged(&output);
         assert_eq!(verdict.outcome, StopOutcome::default(), "{output}");
-        assert!(warnings("malformed", &hook("x"), &verdict)[0].contains("(invalid output)"), "{output}");
+        assert!(warnings("malformed", "Stop", &hook("x"), &verdict)[0].contains("(invalid output)"), "{output}");
     }
-    assert!(warnings("valid", &hook("x"), &judged(json!({"decision": "block"}))).is_empty());
+    assert!(warnings("valid", "Stop", &hook("x"), &judged(json!({"decision": "block"}))).is_empty());
 }
 
 /// OQ-2：前後夾雜文字的 `block` 不採用，每個 hook 每個會話警告一次；只有空白時照常採用。
@@ -144,11 +146,98 @@ fn block_mixed_with_text_warns_once() {
     for (session, stdout) in [("before", format!("done {block}")), ("after", format!("{block} done")), ("lines", format!("done\n{block}"))] {
         let verdict = judged(stdout);
         assert_eq!(verdict.outcome, StopOutcome::default(), "{session}");
-        assert_eq!(warnings(session, &hook("x"), &verdict).len(), 1, "{session}");
-        assert!(warnings(session, &hook("x"), &verdict).is_empty(), "{session}");
-        assert_eq!(warnings(session, &hook("y"), &verdict).len(), 1, "{session}");
+        assert_eq!(warnings(session, "Stop", &hook("x"), &verdict).len(), 1, "{session}");
+        assert!(warnings(session, "Stop", &hook("x"), &verdict).is_empty(), "{session}");
+        assert_eq!(warnings(session, "Stop", &hook("y"), &verdict).len(), 1, "{session}");
     }
     let verdict = judged(format!("\n  {block}\n\n"));
     assert_eq!(verdict.outcome.reasons, ["RB"]);
-    assert!(warnings("blank", &hook("x"), &verdict).is_empty());
+    assert!(warnings("blank", "Stop", &hook("x"), &verdict).is_empty());
 }
+
+/// `SubagentStop` 的輸入寫入 `agent_transcript_path`，並帶 `agent_id`／`agent_type`；
+/// 主會話的 `Stop` 則省略這些欄位。
+#[tokio::test]
+async fn subagent_stop_writes_agent_transcript_path() {
+    let dir = TempDir::new().unwrap();
+    let out = dir.path().join("input.json");
+    let agent_dir = dir.path().join("subagents");
+    fs::create_dir_all(&agent_dir).unwrap();
+    let agent_path = agent_dir.join("agent-5a347b34-7b34-4b34-8b34-000000000349.jsonl");
+    fs::write(&agent_path, "{}").unwrap();
+    let save = format!("cat > '{}'", out.display());
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert(
+        "SubagentStop".to_string(),
+        vec![HookMatcher { hooks: vec![hook(&save)], ..Default::default() }],
+    );
+    let input = StopInput {
+        session_id: "s",
+        cwd: "/w",
+        paths: HookPaths {
+            scratchpad_dir: None,
+            transcript_path: None,
+            agent: Some(("aid", "zt")),
+        },
+        active: false,
+        last_message: "ANSWER",
+        agent_transcript: Some(&agent_path),
+    };
+    Hooks::new(settings).run_stop(input).await;
+    let got: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(got["hook_event_name"], "SubagentStop");
+    assert_eq!(got["agent_id"], "aid");
+    assert_eq!(got["agent_type"], "zt");
+    assert_eq!(
+        got["agent_transcript_path"],
+        Value::String(agent_path.to_string_lossy().to_string())
+    );
+    assert_eq!(got["transcript_path"], Value::Null);
+}
+
+#[tokio::test]
+async fn main_session_omits_agent_fields() {
+    let dir = TempDir::new().unwrap();
+    let out = dir.path().join("input.json");
+    let save = format!("cat > '{}'", out.display());
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert(
+        "Stop".to_string(),
+        vec![HookMatcher { hooks: vec![hook(&save)], ..Default::default() }],
+    );
+    let input = StopInput {
+        session_id: "s",
+        cwd: "/w",
+        paths: HookPaths::default(),
+        active: false,
+        last_message: "ANSWER",
+        agent_transcript: None,
+    };
+    Hooks::new(settings).run_stop(input).await;
+    let got: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(got["hook_event_name"], "Stop");
+    assert!(got.get("agent_transcript_path").is_none());
+    assert!(got.get("agent_id").is_none());
+    assert!(got.get("agent_type").is_none());
+}
+
+/// 失敗訊息與 `exit 2` 的預設理由帶事件名稱。
+#[test]
+fn event_name_in_failure_messages() {
+    let stdout = r#"{"decision":"block","reason":"RB"}"#;
+    let sub = judge("SubagentStop", HookOutcome::Exit2 { stdout: stdout.to_string(), stderr: String::new() }, false);
+    assert_eq!(sub.outcome.reasons, ["RB"]);
+    let stopped = judge(
+        "Stop",
+        HookOutcome::Exit2 { stdout: String::new(), stderr: "boom".to_string() },
+        false,
+    );
+    assert!(stopped.failure.unwrap().contains("Stop"));
+    let sub_stopped = judge(
+        "SubagentStop",
+        HookOutcome::Exit2 { stdout: String::new(), stderr: "boom".to_string() },
+        false,
+    );
+    assert!(sub_stopped.failure.unwrap().contains("SubagentStop"));
+}
+

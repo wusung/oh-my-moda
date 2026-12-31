@@ -3523,6 +3523,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
 | `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
+| `SubagentStop` | 子代理結束回答時，可要求子代理繼續或結束（v0.12.0 起，尚未出版） |
 | `Interrupt` | 執行中的回合被中斷時 |
 | `UserPromptSubmit` | 使用者的訊息送給模型之前，可擋下或附加內容（v0.12.0 起，尚未出版） |
 
@@ -3808,7 +3809,11 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - **`block` 前後夾雜其他文字時不再採用**，每個 hook 每個會話警告一次。hook 有其他輸出時，請改寫到 stderr，或改用 exit 2。
 - hook 的輸入有 `stop_hook_active`（本回合已因 Stop hook 繼續過）與 `last_assistant_message`（模型剛才的回答）。每次都要求繼續的 hook，請在 `stop_hook_active` 為 `true` 時放行。
 - hook 的輸入也有 `transcript_path`（會話檔的絕對路徑），`PreToolUse` 相同；不保存會話時省略。執行 Stop hook 時，模型剛才的回答還沒寫入這個檔案，請用 `last_assistant_message`。會話檔的格式與 Claude Code 不同。
+- `SubagentStop` 的輸入多 `agent_id`、`agent_type` 與 `agent_transcript_path`（子代理的紀錄檔），`transcript_path` 則是主會話的檔案。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
+
+**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。舊設定的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。
+
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
 
@@ -3853,6 +3858,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `PreToolUse` | 600 秒 | 預設不阻擋，工具照常走權限流程，互動模式顯示 `hook timed out after <秒數>s`；設 `"onFailure": "block"` 時阻擋（見下節） |
 | `PostToolUse`、`PostToolUseFailure` | 600 秒 | 不影響對話，互動模式顯示逾時；設 `"onFailure": "block"` 時把逾時說明送給模型 |
 | `Stop` | 600 秒 | 印警告，允許結束 |
+| `SubagentStop` | 600 秒 | 印警告，允許結束 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
@@ -3880,7 +3886,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 - exit 2 是阻擋決定，不是失敗，設 `"continue"` 也照樣阻擋。exit 0 搭配純文字輸出不算失敗。
 - 欄位要寫在每個 hook 上；寫在 `matcher` 那一層無效，也沒有全域預設值。
 - 對 `PostToolUse`、`PostToolUseFailure` hook，`"block"` 只把失敗說明送給模型，不會撤銷工具。
-- 對 `Stop`、`Interrupt` hook 無效。
+- 對 `Stop`、`Interrupt`、`SubagentStop` hook 無效。
 - 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
 
 （對應 SA-311）

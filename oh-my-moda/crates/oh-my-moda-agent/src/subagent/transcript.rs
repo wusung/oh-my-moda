@@ -5,7 +5,7 @@ use crate::history::HistoryRecorder;
 use crate::tool::output_limit::store::create_own_dir;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 /// 給剛建立、還沒執行的子代理一個新的紀錄器。
@@ -66,6 +66,24 @@ fn is_own_subagent_name(name: &str) -> bool {
     let Some(stem) = name.strip_suffix(".jsonl") else { return false };
     let Some(uuid_str) = stem.strip_prefix("agent-") else { return false };
     uuid_str.len() == uuid::fmt::Hyphenated::LENGTH && Uuid::try_parse(uuid_str).is_ok()
+}
+
+/// `recorded` 的反向：子代理紀錄檔 `<目錄>/<id>/subagents/agent-<uuid>.jsonl`
+/// → 主會話紀錄檔 `<目錄>/<id>.messages.jsonl`；不是這個結構時回 `None`。
+pub(crate) fn main_session(path: &Path) -> Option<PathBuf> {
+    let subagents = path.parent()?;
+    if subagents.file_name()? != "subagents" {
+        return None;
+    }
+    let id_dir = subagents.parent()?;
+    let id = id_dir.file_name()?.to_str()?;
+    let name = path.file_name()?.to_str()?;
+    let uuid_str = name.strip_prefix("agent-")?.strip_suffix(".jsonl")?;
+    if Uuid::try_parse(uuid_str).is_err() {
+        return None;
+    }
+    // `id_dir` 是 `<目錄>/<id>`，主會話檔在其旁邊：`<目錄>/<id>.messages.jsonl`。
+    id_dir.parent().map(|d| d.join(format!("{id}.messages.jsonl")))
 }
 
 #[cfg(all(test, unix))]
