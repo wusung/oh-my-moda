@@ -252,6 +252,9 @@ pub fn read(path: &Path) -> io::Result<Vec<u8>> {
 
 /// 同 [`std::fs::read_to_string`]，但不經過被沙箱命令換掉的連結。
 pub fn read_to_string(path: &Path) -> io::Result<String> {
+    if let Some(snapshot) = crate::managed_policy::snapshot_text(path) {
+        return Ok(snapshot.to_string()); // D-414：managed 檔讀啟動時的快照
+    }
     stable(path, |p| std::fs::read_to_string(p))
 }
 
@@ -271,7 +274,7 @@ pub fn locate(path: &Path) -> PathBuf {
 
 /// 同 [`Path::exists`]，但不經過被沙箱命令換掉的連結。
 pub fn exists(path: &Path) -> bool {
-    locate(path).exists()
+    crate::managed_policy::snapshot_text(path).is_some() || locate(path).exists()
 }
 
 /// 解析 `path`；不存在的部分照字面接上。無法解析時回 `None`。

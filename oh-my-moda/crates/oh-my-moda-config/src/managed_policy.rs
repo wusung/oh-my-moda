@@ -65,20 +65,31 @@ pub struct Snapshot {
     pub warnings: Vec<String>,
 }
 
-static SNAPSHOT: OnceLock<Option<Snapshot>> = OnceLock::new();
+/// 已安裝的快照：來源檔的絕對路徑與改寫後的 JSON。
+static SNAPSHOT: OnceLock<Option<(PathBuf, String, Snapshot)>> = OnceLock::new();
 
-/// 讀一次實際採用的 managed 檔並存成快照；沒有 managed 檔時快照為空。只有 CLI 呼叫。
+/// 讀一次實際採用的 managed 檔並存成快照；沒有 managed 檔時沒有快照。只有 CLI 呼叫。
 pub fn install() -> Result<Option<&'static Snapshot>, Abort> {
     let loaded = match crate::managed_path::managed_settings_path() {
         Some(path) => load(&path)?,
         None => None,
     };
-    Ok(SNAPSHOT.get_or_init(|| loaded).as_ref())
+    let entry = loaded.map(|snapshot| {
+        let json = Value::Object(snapshot.settings.clone()).to_string();
+        (absolute(&snapshot.path), json, snapshot)
+    });
+    Ok(SNAPSHOT.get_or_init(|| entry).as_ref().map(|(_, _, snapshot)| snapshot))
 }
 
-/// 已安裝的快照；外層 `None` 表示這個行程沒有安裝（讀取端照舊讀檔）。
-pub fn installed() -> Option<Option<&'static Snapshot>> {
-    SNAPSHOT.get().map(Option::as_ref)
+/// `path` 是已安裝快照的來源檔時回改寫後的內容。[`crate::link_registry`] 的讀取一律先問這裡，
+/// 所以各讀取端不必個別處理，執行中改檔或刪檔也不影響。
+pub(crate) fn snapshot_text(path: &Path) -> Option<&'static str> {
+    let (source, json, _) = SNAPSHOT.get()?.as_ref()?;
+    (path == source || absolute(path) == *source).then_some(json.as_str())
+}
+
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// 檢查 `path`；不存在回 `Ok(None)`。
