@@ -143,9 +143,9 @@ fn ac14_project_flag_and_plugin_servers() {
     let flag = s.path("flag.json");
     for args in [&["--mcp-config", &flag][..], &["--strict-mcp-config", "--mcp-config", &flag][..]] {
         s.put("managed.json", DENY_BAD);
-        assert_started(&s, &s.session(Ui::Print, args), false, "對照 --mcp-config", false);
+        assert_started(&s, &s.session(Ui::Print, args, None), false, "對照 --mcp-config", false);
         s.put("managed.json", TRUNCATED);
-        assert_blocked(&s, &s.session(Ui::Print, args), &["managed.json"], "--mcp-config", false);
+        assert_blocked(&s, &s.session(Ui::Print, args, None), &["managed.json"], "--mcp-config", false);
     }
 
     // ommd 目前不載入外掛的 mcpServers，沒有「會啟動」的對照組；此案例防止日後加入時繞過。
