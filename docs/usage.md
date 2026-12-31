@@ -91,6 +91,48 @@ Tool use
 
 參數值的第二行起縮排較深，因此 `鍵: 值` 那一欄的文字一定是真正的參數。`About:` 是伺服器自己寫的，不代表 ommd 驗證過。
 
+### PermissionRequest Hook（v0.12.0 起，尚未出版）
+
+PermissionRequest hook 在 ommd 即將詢問使用者核准工具呼叫，或在 `-p` 因無人能回答而即將拒絕時觸發。hook 可核准、拒絕，或改寫工具參數（`updatedInput`）。
+
+**觸發時機：**
+- 互動模式：即將顯示核准詢問選單時
+- `-p` 模式：即將因無人能回答而拒絕時
+
+**不觸發：** deny 規則與各種直接拒絕、`dontAsk`、`--permission-prompts none`、`auto` 模式、`denyInsteadOfPrompting`、設定檔解析失敗（`permissions_fail_closed`）、有本機核准者（`local_approver`）、`auto` 模式的 `AutoAsk` 與 `ClassifierFailed`、`-p` 中 PreToolUse 的 `ask`。互動模式中 PreToolUse 的 `ask` 會觸發。
+
+**決策欄位：** hook 回傳 `hookSpecificOutput.decision`，物件格式：
+
+| 欄位 | 說明 |
+|---|---|
+| `behavior` | `"allow"` 或 `"deny"` |
+| `message` | 拒絕訊息（空白時用 `Permission denied by hook`） |
+| `interrupt` | `true` 時結束回合，`-p` 結束碼 1 |
+| `updatedInput` | 改寫後的工具參數 |
+| `updatedPermissions` | 尚未支援，每次出現都警告並忽略，該次 `allow` 仍有效 |
+
+**hook 的 `allow` 不能核准：** `ToolClass::AlwaysAsk(_)`、`ToolClass::Guarded { hit: CriticalRemoval }`、`loss.always_ask`。這些時 `allow` 當成沒有決策，仍由使用者回答，`-p` 拒絕；`deny` 照樣生效。其他（ask 規則、受保護路徑）可以核准。
+
+**多個 hook：** 任一個 `deny` 就立即拒絕，不等其他 hook；沒有 `deny` 時等全部完成，有 `allow` 就核准。多個 `updatedInput` 採用設定順序的最後一個。
+
+**顯示：** 互動模式下，hook 決定後顯示 `Allowed by PermissionRequest hook` 或 `Denied by PermissionRequest hook`；`failures` 用提示顯示，`warnings` 印到 stderr，`system_messages` 以 `hook says:` 格式顯示。使用者先回答時不印 hook 決定。
+
+**設定範例：**
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "Bash",
+        "command": "ommd-hook-permission-request",
+        "timeout": 5000
+      }
+    ]
+  }
+}
+```
+
 Write 與 Edit 的內容附行號，`-` 是刪除的行，`+` 是新增的行：
 
 ```

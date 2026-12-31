@@ -92,6 +92,18 @@ fn resolve_with(flag: u32, print: bool) -> (Option<u32>, LimitSource) {
 #[derive(Debug)]
 pub(super) struct NoProgressAbort(pub(super) String);
 
+/// `PermissionRequest` hook 回 `interrupt`：結束回合，不可再送請求。
+#[derive(Debug)]
+pub(super) struct HookInterrupt(pub(super) String);
+
+impl std::fmt::Display for HookInterrupt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for HookInterrupt {}
+
 impl std::fmt::Display for NoProgressAbort {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -173,6 +185,15 @@ impl AgenticLoop {
         guard: &LoopGuard,
         turn: u32,
     ) -> anyhow::Error {
+        if err.is::<HookInterrupt>() {
+            // PermissionRequest hook 結束回合：目前這個 tool_call 用 hook 訊息，其餘未執行的標記。
+            let msg = err.to_string();
+            self.record_tool_result(current_tool_call_id, &msg, true);
+            for id in &self.pending_tool_call_ids {
+                self.record_tool_result(id, "not executed: the turn was ended by a PermissionRequest hook", true);
+            }
+            return err;
+        }
         if err.is::<BudgetExceeded>() {
             for id in std::iter::once(current_tool_call_id).chain(self.pending_tool_call_ids.iter().map(String::as_str)) {
                 self.record_tool_result(id, run_budget::STOPPED, true);

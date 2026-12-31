@@ -43,10 +43,12 @@ impl AgenticLoop {
         );
         let interactive = std::io::stdin().is_terminal();
         let answerable = prompt_answer::decide_interactive(settings, interactive);
+        // `decide_with_hook` 的 interactive 傳 `answerable || asks_hook`（SA-346）。
+        let hook_interactive = answerable || self.asks_hook(SKILL_TOOL_NAME, settings, mode, prompts, hook.vote);
         let decision = decide_with_hook(
             mode,
             prompts,
-            answerable,
+            hook_interactive,
             ToolClass::Other,
             &rule,
             hook.vote,
@@ -63,7 +65,10 @@ impl AgenticLoop {
             Decision::Allow | Decision::HookAllow | Decision::ReadOnlyAllow => ToolPermission::Allow,
             // `-p` 沒有人能回答時直接回報如何允許。
             Decision::Prompt { .. }
-                if permissions.headless && permissions.prompt_tool.is_none() && prompts == PermissionPrompts::User =>
+                if permissions.headless
+                    && permissions.prompt_tool.is_none()
+                    && prompts == PermissionPrompts::User
+                    && !self.asks_hook(SKILL_TOOL_NAME, settings, mode, prompts, hook.vote) =>
             {
                 ToolPermission::Deny(skill::needs_approval(name))
             }
