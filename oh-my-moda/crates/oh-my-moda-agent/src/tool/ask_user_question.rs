@@ -5,6 +5,7 @@
 
 mod answer;
 mod input;
+mod summary;
 mod view;
 
 use crate::loop_helpers::wait_if_escaped;
@@ -32,8 +33,16 @@ fn ask(input: &Input) -> io::Result<String> {
         view::rows(input, card, crate::tool_render::terminal_width(), height)
     };
     match question_card::ask(questions.collect(), &render)? {
-        Some(card) => Ok(answer::text(input, &card)),
+        Some(card) => {
+            let arrow = if crate::tool_render::cached_utf8_locale() { "→" } else { "->" };
+            let rows = summary::answered(input, &card, arrow);
+            if !rows.is_empty() {
+                crate::tool_render::render_question_summary("Answered Claude's questions:", &rows, false);
+            }
+            Ok(answer::text(input, &card))
+        }
         None => {
+            crate::tool_render::render_question_summary("Declined to answer Claude's questions:", &summary::declined(input), true);
             stdin_gate::report_esc();
             Err(io::Error::other("prompt cancelled"))
         }

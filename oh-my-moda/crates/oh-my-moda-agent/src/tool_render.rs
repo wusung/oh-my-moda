@@ -14,6 +14,7 @@
 mod file_preview;
 mod header;
 mod marker;
+mod question;
 mod replay;
 mod result;
 mod text;
@@ -26,10 +27,11 @@ use std::time::{Duration, Instant};
 
 pub(crate) use file_preview::FilePreview;
 pub(crate) use header::{display_name, render_tool_call, truncate_chars};
+pub(crate) use question::{render_outcome, render_question_summary};
 pub use marker::{set_marker_repaint, set_user_echo, user_message_shown, user_echo};
 pub(crate) use marker::turn;
 pub use replay::{replay_assistant_text, replay_tool_call};
-pub(crate) use result::{render_notice, render_refusal, render_tool_result};
+pub(crate) use result::{render_notice, render_refusal};
 
 const ELLIPSIS_UTF8: &str = "…";
 const ELLIPSIS_ASCII: &str = "...";
@@ -247,7 +249,7 @@ impl Drop for Spinner {
 
 /// Cached version of utf8_locale() to avoid repeated computation in tight loops.
 /// Returns the same value as utf8_locale() but caches the result.
-fn cached_utf8_locale() -> bool {
+pub(crate) fn cached_utf8_locale() -> bool {
     utf8_locale()
 }
 
