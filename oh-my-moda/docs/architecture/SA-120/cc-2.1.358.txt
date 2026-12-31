@@ -1,0 +1,9 @@
+## shape A rc=0 reqs=1 rpc=[('server/discover', ''), ('resources/list', ''), ('tools/list', '')]
+   清單 無 DESC1 工具 ['Skill']
+   bang 檔 False stdout ANSWER 
+## shape B rc=0 reqs=1 rpc=[('server/discover', ''), ('resources/list', ''), ('tools/list', '')]
+   清單 無 DESC1 工具 ['Skill']
+   bang 檔 False stdout ANSWER 
+## shape C rc=0 reqs=1 rpc=[('server/discover', ''), ('resources/list', ''), ('tools/list', '')]
+   清單 無 DESC1 工具 ['Skill']
+   bang 檔 False stdout ANSWER 

@@ -1,8 +1,259 @@
 # 進行中分支的合併順序（2027-01-01）
 
-作者：architect。基準：第一輪 main `8b049d5aa`，第二輪 main `e94d3d10d`。之後 main 只多了文件 commit，但部分分支的 HEAD 已因放行腳本併入 main 而改變。
+作者：architect。**本輪（第六輪）只看 A 節**，它已取代第四、五輪。 後面的第 0～4 節是前三輪的紀錄，與 A 節不同時以 A 節為準。
+
+## A. 第六輪：加入 D-429、D-433（預看）、D-432、SA-187 第 2 段、SA-304 B1、D-188 第 2 張
+
+**方法：** 以 `git merge-tree` 兩兩比對，再依 A.1 的順序模擬逐一合併，物件寫在暫存目錄。沒有併任何分支，沒有編譯，也沒有跑測試。基準 main `3babe1bc0`（自第五輪起沒有新的程式改動）。`running.map` 新增的 SA-138 也一起比對。
+
+**四個重點：**
+
+1. **沒有任何分支與 main 衝突。** 分支之間有 23 組衝突（不含 `tests/it/main.rs`），本輪新增 4 組：D-429 × D-426、SA-138 × D-405 C1、SA-138 × D-405 C2、SA-396 × SA-304 B1。解法見 A.2。
+2. **D-429 × D-426：兩邊都要，但不能把兩段原樣並列。** 正確結果見 A.2 下方。解錯而丟掉 D-429 那一行時，編譯與單元測試都會通過，只有真 `bwrap` 的 `d429_` 測得到。
+3. **D-433 × SA-366 沒有文字衝突也會出錯。** 照 D-433 派工單的字面做，`~/.ommd/chatgpt` 這個目錄會被佔位成 JSON 檔，重現 D-426 的缺陷。見 A.2 下方。
+4. **測試通過不代表組合通過。** 放行腳本只要沒有文字衝突就不併入 main；合併閘門只補做編譯檢查。A.3 的組合必須由後合者先執行 `git merge main` 再測。#1131（D-120）仍不要合，原因見 A.4。
+
+`agent/src/agent.rs` 在 D-422 合入後為 799 行（上限 800），本輪的分支都沒有改它。
+
+### A.1 建議順序
+
+同一組可以同時測試。箭頭表示先後，其餘誰先通過誰先合。
+
+| 組 | 分支 | 說明 |
+|---|---|---|
+| 0 工具 | **#1128** → #1134、#1135、#1137 | #1128 讓 `tests/it/main.rs` 自動取聯集。380 對分支只在這個檔衝突，先合它可省下大部分解衝突 |
+| **1 安全** | D-418 → D-413；#1136（D-383）；D-409 → D-411；D-405 C1 → D-405 C2；D-406；**D-428**；D-416；**D-429 → D-426 → D-433**；SA-437；#1147（D-387）；#1146（D-401）；D-375；SA-203、D-382 → D-422 | D-405 C2 已包含 C1 的 commit。其餘彼此只有 `main.rs` 相鄰行 |
+| **1 安全，較晚就緒** | D-414 | 測試還沒通過。**不要讓別的分支等它**；誰後合誰照 A.2 解 |
+| 2 權限與技能 | #1140（D-346）、SA-416、#1142（SA-415）、#1141（D-372）、D-407、D-400、D-408、D-405 C2 → SA-138 | D-346 排在 D-387、D-405 C1 之後；C2 還沒好時不必等，由 C2 解衝突。D-407 排在 D-413 之後 |
+| 3 MCP | SA-416 → SA-139 → SA-420 PR 1 → SA-420 PR 1b | PR 1b 已包含 PR 1 的全部 commit。PR 1 若還沒開，可以只開 PR 1b |
+| 4 外掛與啟動 | #1127（D-366）→ D-358 → #1145（D-340）→ #1139（SA-220）→ SA-384 → SA-050 | SA-050 與四個分支衝突，放最後只解一次 |
+| 5 互動 | #1108（SA-116）、SA-170、D-188 第 2 張、SA-187 第 2 段、#1144（SA-396）→ D-423、SA-304 B1 | D-423 與 SA-396 改同一段；SA-304 B1 與 SA-396 誰先合都可以，衝突很小 |
+| 隨時 | #1143（SA-369）、#1138（D-390）、#1097（SA-366）、#1133（D-230）、#1126（D-331）、D-420、D-432、#1148（D-150，只加測試） | #1133 的 CI 失敗、#1127 的 `build-test` 失敗，要先修 |
+| 最後 | #1131（D-120） | 排在 SA-050 之後，先處理 A.4 |
+
+**D-422 若先就緒，可以先合**，改由 D-382、SA-203、SA-050 各自解衝突，解法相同。
+
+依此順序模擬到 D-120 之前，`module_lint` 為 `MODULE-LINT OK 1769`。D-433 只納入目前的測試 commit；SA-187 第 3 段與 D-120 沒有納入。
+
+### A.2 文字衝突：後合者要改的地方
+
+| 後合者 | 對象 | 檔案 | 解法 |
+|---|---|---|---|
+| D-413 | D-418 | `cli/src/commands/plugin/install/tests.rs` | D-418 刪除整個檔。**採刪除**；D-413 只是移除其中的舊欄位 |
+| D-407 | D-413 | `docs/usage.md` | 保留 D-407 的新增項；`run.sh` 那一條用 D-413 的，不可留下「`.claude/skills` 內的…」舊句 |
+| D-411 | D-409 | `docs/usage.md` | 第一條用 D-409 的，再加 D-411 的第二條 |
+| SA-420 PR 1b | SA-416 | `mcp/src/client.rs` `send_tool_call` | 簽章與 `conn.tool_call(…, renewed)` 用 SA-416 的；預設時限由 `timeouts.request` 改成 **`timeouts.tool_call`**。漏改時不會有編譯錯誤，但工具呼叫會沿用一般請求的時限 |
+| SA-139 × SA-420 PR 1、PR 1b、SA-416 | — | 沒有衝突 | `check_result_type` 多一個遮蔽參數；三個呼叫處在模擬結果中都已更新，由編譯檢查確認 |
+| D-340 | D-414 | `cli/tests/it/d179_broken_settings_mcp.rs`（9 處） | managed 檔損毀的案例一律用 D-414 的 `assert_aborted`。「兩個檔」那一例用 D-414 的檔名，呼叫補上 D-340 的第三個參數 `None` |
+| SA-384 | D-414 | 同上，「外掛」一段 | 保留 SA-384 的對照（`DENY_BAD` 時外掛伺服器會啟動），最後一行改成 `assert_aborted` |
+| SA-384 | D-340 | 同上 | SA-384 段落中的 `session` 呼叫都補第三個參數 |
+| SA-369 | D-414 | `cli/src/setup/version_gate.rs` | `pub(super) fn can_recover`，內容用 `Commands::Doctor { .. }`；只取一邊會編譯失敗 |
+| SA-384 | D-366 | `cli/src/commands/plugin/state.rs` | 採 D-366，刪掉建立新 `InstalledPlugin` 的 `else` 分支 |
+| SA-220 | D-358 | `cli/src/commands/session/mod.rs` | 採 SA-220，刪掉舊實作；確認 `--bare` 會傳到頂層命令的路徑 |
+| SA-050 | D-382 | `agent/src/repo_git.rs` `command_at` | 受限模式與一般模式兩條路徑都要停用 hook 與 `core.fsmonitor` |
+| SA-050 | D-358 | `cli/src/setup.rs`、`background/daemon.rs`、`background/trust.rs` | 條件取聯集：`blocked`、`strict_mcp_config`、`bare`、受限模式；`keep_bare` 與 `keep_restricted` 都保留 |
+| SA-050 | SA-384 | `cli/src/commands/plugin/hook_notice.rs` | 簽章用 SA-384 的 `(names, field)`，第一行保留 SA-050 的 `check_write()` |
+| D-423 | SA-396 | `cli/src/interactive/queued.rs`、`queued/tests.rs` | 以 SA-396 的結構為準，重做兩個行為：單行上限只套用在打字內容；快取遺失的通知只印一次 |
+| D-120 | SA-050 | `cli/src/commands/background/attach.rs` | D-120 移除了 `--resume` 行程；受限模式要在背景行程本身維持，不能只刪掉 SA-050 的旗標 |
+
+| **D-422** | D-382 | `agent/src/repo_git.rs` | 見下方，不能只取兩邊文字 |
+| D-422 | SA-203 | `agent/src/agent/loop_setup.rs` | `let mut tools`，先 `bind_plan_files(&mut tools)`，再取 `skill_listing`，最後呼叫三個參數的 `system_prompt_parts` |
+| SA-050 | D-422 | `agent/src/repo_git.rs` | 採 D-422 的 `plan_at` 結構；`plan_at` 的條件改為 `level != Untrusted && !restricted::active()`。只改 `command_at` 會漏掉非同步路徑 |
+| D-405 C2 | D-346 | `hooks/src/hook/permission_request.rs` | 保留 D-346 的 `let mut first_allow`；迴圈用 C2 的四個欄位與 `judge(&hook, outcome).limited(approves)`。`limited` 必須在記錄 `first_allow` 之前，否則範圍外的核准會生效 |
+
+| **D-426** | D-429 | `agent/src/tool/sandbox/policy.rs` `protected` | 見下方 |
+| SA-138 | D-405 C1、C2 | `config/src/settings/hook_command.rs` | `condition` 與 `background` 兩個欄位都留，`Default` 也各補一行。C2 時 `condition` 保留 `deserialize_with = "present"` |
+| SA-138 | D-405 C2 | `hooks/src/hook.rs`、`hook/post_tool.rs`、`hook/permission_request.rs` | 保留 C2 的 `condition::applies` 判斷，`run_handler` 用 SA-138 的三個參數。`permission_request.rs` 回傳的四個欄位（含 `approves`）不可少，否則範圍外的核准會生效 |
+| SA-304 B1 | SA-396 | `ui/Cargo.toml`、`ui/src/lib.rs` | 兩個模組宣告都留。`unicode-segmentation` 與 `unicode-width` 各留**一行**；`unicode-width` 重複會讓整個 workspace 無法解析 |
+
+先後對調時，由實際的後合者照同一欄處理。
+
+**D-429 × D-426 的正確結果**（SA-353 的巢狀 repo 那一段不變）：
+
+```rust
+    // 資料夾信任清單，以及 MCP 伺服器與其核准紀錄：改寫後，專案的 hooks 或伺服器會在沙箱外執行。
+    // user 範圍的伺服器在 `.claude.json`；舊檔 `.claude/mcp.json` 仍會讀取（D-429）。
+    out.extend(ctx.home.iter().flat_map(|h| [oh_my_moda_config::trust::list_path(h), h.join(".ommd.json"), h.join(".claude.json"), h.join(".claude/mcp.json")]));
+    // 兩者都是目錄：佔位若用預設的 JSON 檔，執行期間主機端寫不進去（D-426）。
+    // worktree 狀態決定離開時切換到哪裡、移除哪個目錄（REQ-189 FR-189-17）。
+    git_marks.extend(ctx.home.iter().map(|h| (crate::tool::worktree_access::state::dir_in(h), Mark::Dir)));
+    // `--settings` 的行內 JSON：會話中會重新讀取（D-268）。
+    git_marks.extend(ctx.home.iter().map(|h| (oh_my_moda_config::inline_settings::dir_in(h), Mark::Dir)));
+```
+
+- **兩類不可混用。** 四個檔案留在 `out`（預設佔位是 JSON 檔）；兩個狀態目錄只放進 `git_marks`，不可同時留在 `out`。放進 `git_marks` 的項目會自動併回唯讀清單，保護不會少。
+- `out.extend` 只留 D-429 的四項版本。D-426 那一側的兩項版本是舊行，兩行都留不會出錯，但屬於重複。
+- **只解文字衝突會漏掉的事：**
+  1. 丟掉 D-429 的兩個檔案時，D-426 的測試與所有單元測試仍會通過。請在 `policy/tests.rs` 的 `settings_are_protected_in_every_writable_root` 加 `has("home/.claude.json")` 與 `has("home/.claude/mcp.json")`，不需要 `bwrap` 就能擋下。
+  2. `d429_` 與 `cli` 的 `d426_` 在沒有 `bwrap` 時會印 `SKIPPED` 並算通過。後合者要確認 log 有 `bwrap self-check: PASS`，不能只看通過項數。
+  3. 後合者要同時跑 `d429_`、`d426_`、`sa353_` 與 agent `--lib`；兩張各自的放行腳本都沒有包含對方。
+
+**D-433 接在後面時：**
+
+- `read_only` 只從 `Policy.marks` 查佔位種類，查不到就用 JSON 檔。D-433 新增的位置都要自己登記種類：`~/.ssh` 用 `Mark::Dir`，`remote-authorized-keys` 用註解檔。
+- **SA-366 在同一組清單加了 `.ommd/chatgpt`，它是目錄。** D-433 要「`ommd` 那一組的全部檔案」都佔位，沒有另外指定就會變成 JSON 檔。SA-366 會預先建立這個目錄，但只處理真正的 HOME；設定檔改了命令的 `HOME` 時，另一份不會建立。後合者要登記為 `Mark::Dir`，並加一個「命令的 `HOME` 不同」的案例。
+- `~/.ssh` 要 0700，但 `Mark::Dir` 目前以預設權限建立，並且也用在 `~/.config`、`~/.claude` 等上層目錄。只對 `~/.ssh` 設定 0700；全部改成 0700 時，主機端寫入後保留下來的目錄權限也會跟著改變。
+- D-230 在 `config/src/sandbox_placeholder.rs` 另有一份佔位內容清單。D-433 若新增佔位內容，兩份要一起改。
+
+**D-422 × D-382 的做法：**
+
+- D-382 的 `config_hooks()` 直接呼叫 `.output()`，受信任與未受信任的路徑都會經過。`plan_at` 內保留它，D-422 的 10 秒上限與中斷都管不到這一步。
+- 把查詢與解析拆開：查詢命令放進 `Plan`，讓同步的 `command_at` 直接執行，非同步的呼叫端以 `run(…, deadline)` 執行。讀不到設定時仍不執行 git。
+- `code_conventions/prompt.rs` 的 `sample_async` 呼叫同步的 `repo_git::command`，合併後也會先跑這個查詢，要一起改。
+- `d422_slow_git.rs` 的假 git 只停在 `status`。**補一個停在 `config` 的案例**，否則這個問題會通過測試。
+
+### A.3 沒有文字衝突，但必須重跑的組合
+
+「加跑」是後合者除自己的測試外要加的篩選字；沒有註明 crate 的都在 `oh-my-moda-cli`。篩選字都已確認有對應的測試；對方還沒合入時會是 0 項，腳本會判失敗，所以要先併入含對方的 main。
+
+| 組合 | 互相影響的地方 | 加跑 |
+|---|---|---|
+| **D-414 × 既有測試** | 損毀的 managed 檔由「照常啟動、從嚴處理」改為中止啟動。`d174_safe_mode_policy.rs:520` 與 `sa359_mcp_http.rs:110` 都寫入損毀的 managed 檔，`777ff89b2` 已改斷言，腳本也已加入這兩組 | `d174_`、`sa359_` |
+| **D-422 × D-382 × SA-050** | 都改 `repo_git.rs`：非同步執行、停用設定式 hook、受限模式 | `d422_`、`d114_`、`d382_`、`d385_`、`sa050_`、`sa377_`、agent `--lib` |
+| **SA-437 × D-346** | D-346 讓 `--permission-prompts none` 與 `denyInsteadOfPrompting` 下的詢問先交給 `PermissionRequest` hook；SA-437 在這兩種情況直接拒絕，hook 不會執行。結果較嚴，不是繞過；要不要一致由 pm 決定，並寫進使用說明 | `sa437_`、`sa346_`、`d387_`、agent `--lib` |
+| SA-437 × D-387 | 合併後仍以命令本身判斷能否由 hook 或 `auto` 核准，SA-437 改寫原因不會放寬關鍵刪除 | `sa437_`、`d387_`、`d183_` |
+| SA-437 × D-383、D-413、D-372 | 技能的內嵌命令走同一個權限判定 | `sa437_`、`d383_`、`d413_`、`d320_` |
+| SA-437 × D-428 | 讀取範圍包含專案記憶目錄，D-428 改變它的位置 | `sa437_`、`sa172_`、`sa178_`、`d428_` |
+| D-405 C2 × SA-415 | C2 的比對共用 `permission_rules`；SA-415 沒有改 C2 用到的函式簽章 | `d405_`、`sa415_`、config `--lib` |
+| D-405 C2 × D-406、D-346 | `if` 不相符時整個 hook 不執行，`defer` 與核准都不會發生 | `d405_`、`d406_`、`sa346_`、hooks 全部 |
+| SA-170 × SA-116、SA-396 | 都改互動回合的入口；提示只在本次送過訊息時才印 | `sa170_`、`sa116_`、`sa396_`、`d124_`、`sa110_` |
+| D-420 × SA-346 既有 hook 測試 | SessionStart 的過長內容改為存檔 | `d420_`、`d202_`、`sa346_` |
+| **D-429 × D-426 × D-433** | 都改沙箱保護清單與佔位種類 | `d429_`、`d426_`、`d433_`、`sa353_`、`sa093_`、`d268_`、agent `--lib` |
+| **D-433 × SA-366、D-230** | 見 A.2：目錄的佔位種類、佔位內容清單 | `d433_`、`sa366_`、`d230_`、agent `--lib`、config `--lib` |
+| D-429 × D-375 | 主機端 `mcp add` 改寫 `~/.claude.json`；原地寫入後，執行中命令的保護不會失效 | `d429_`、`d375_` |
+| SA-138 × D-405 C2 × D-346 | 三張都改 `PermissionRequest` 的迴圈 | `sa138_`、`d405_`、`d406_`、`sa346_`、hooks 全部、config `--lib` |
+| D-188 × SA-138、D-405 C2 | 都改 hook 的執行流程；`Interrupt` 改在背景執行，輸出等待也改寫 | `d188_`、`sa138_`、`d405_`、`sa118_`、`sa348_`、hooks 全部 |
+| D-188 × SA-170、SA-116 | 都改 `turn_interrupt` 或互動模式的結束流程 | `d188_`、`sa170_`、`sa116_`、`d217_`、`d218_` |
+| D-188 × D-422 | D-422 讓組系統提示時也能中斷，因此多一個會觸發 `Interrupt` hook 的時機 | `d188_`、`d422_`、`sa348_` |
+| D-432 × D-382、D-422、SA-050 | 預設分支的判斷會執行 git | `d432_`、`d152_`、`d114_`、`d249_`、agent `--lib` |
+| SA-187 × D-346、SA-415 | 提問工具的標頭與結果改由工具印出，hook 核准或拒絕時走另一條顯示路徑 | `sa187_`、`sa346_`、`sa415_`、`d023_` |
+| D-414 × D-409 × D-411 | 同一個鍵 `deniedModels`，同一個檔 `provider/policy.rs`。D-414 把字串改寫成單項清單，另兩者判斷封鎖 | `d409_`、`d411_`、`d414_`、config `--lib` |
+| D-413 × D-383 | D-413 把 `skills.paths` 與 `/skill load` 的技能視為專案技能；D-383 要求資料夾本身受信任，`allowed-tools` 才有效。合起來後，使用者自己設定的技能在只由上層取得信任的資料夾中也不能靠 `allowed-tools` 放行 | `d413_`、`d383_`；後合者在使用說明的遷移寫法註明這個前提 |
+| D-413 × D-372 | 都改 `tool/skill/binding.rs`。D-372 只清空技能目錄；`skills.paths` 的技能走另一條路，safe mode 下 `/<名稱>` 仍會把內文送給模型 | `d413_`、`d103_`、`d174_`（D-372 沒有 `d372_` 開頭的測試）；處理方式見 A.4 |
+| D-413 × D-407 | D-413 新的讀取路徑共用 D-407 改過的布林判斷 | `d413_`、`d407_`、`d320_` |
+| D-346 × D-387 | 同一個檔 `permission_request.rs`。`auto` 不得核准關鍵刪除；D-346 讓更多情況先問 hook。讀合併結果，兩者共用 `hook_may_approve`，方向一致 | `d387_`、`d183_`、`sa346_`、agent `--lib` |
+| D-346 × D-405 | 帶 `if` 的 hook 不算核准；D-346 改採最先完成的核准。帶 `if` 的先完成時不可佔掉名額 | `d405_`、`sa346_`、hooks 全部 |
+| D-405 × D-406 | 同一個 `PreToolUse` 流程：`if` 取消核准，`defer` 仍要拒絕 | `d405_`、`d406_` |
+| SA-416 × D-346、D-387 | 標記的工具只能由人核准；hook 與 `auto` 都不行 | `sa416_`、`sa346_`、`d387_` |
+| SA-415 × D-346 | 都改 `skill_call.rs`；ask 規則命中後由 hook 回答 | `sa415_`、`sa346_`、`sa354_` |
+| SA-415 × D-408 | `sendmessage` 的參數表與新加的輸入結構，欄位名稱相同 | `sa415_`、`d408_` |
+| D-418 × D-382、SA-384、D-358 | 都改安裝與更新流程，同時涉及 git 複製、`InstalledPlugin` 欄位、裸模式的代理 | `d418_`、`d382_`、`d385_`、`d266_`、`sa384_`、`d358_` |
+| D-366 × SA-384 | SA-384 新增欄位 `mcp_notified`；D-366 的測試以 `..test_plugin()` 補齊，靠編譯檢查確認 | `d366_`、`d263_`、`sa384_`、cli `--lib` |
+| D-375 × SA-050、D-230、D-414 | 都改設定檔的讀寫：原地寫入、受限模式禁寫、寫入位置、managed 快照 | `d375_`、`sa050_`、`d230_`、`d414_`、config `--lib` |
+| SA-203 × D-346 | plan 檔案豁免與 `ExitPlanMode` 的核准流程 | `sa203_`、`d314_`、`d135_`、`sa346_` |
+| D-372 × SA-384 | 都改 `cli/src/tools.rs`；safe mode 保留 `Skill`，但不可載入外掛的 MCP | `d174_`、`d103_`、`sa384_` |
+| SA-416 × SA-420 PR 1、PR 1b | 都改送出與重試 | mcp 全部、`sa416_`、`sa420_`、`sa359_` |
+| D-390 × D-411 | 都改 `chat_completions/client.rs`；封鎖錯誤要維持原本的分類 | `d390_`、`d411_`、`d216_`、model `--lib` |
+| SA-396 × SA-116 | 都改 `input_queue.rs` | `sa396_`、`sa116_`、`sa201_`、`d236_` |
+| SA-369 × SA-415 × D-414 | 都改 `doctor` 的輸出 | `doctor`、`sa369_`、`sa415_`、`d414_` |
+
+其他新分支的測試沒有使用 D-390 移除的 `error_during_execution`，也沒有依賴 D-418 的 `install` 命令。
+
+**合入後會失效的既有測試：**
+
+| 分支 | 結果 |
+|---|---|
+| SA-437 | 讀過其他開啟讀取封鎖的測試（`d172_`、`d148_`、`sa172_`、`sa314_`、`sa329_`）：沒有找到會失效的。`d172_` 是唯一以 Bash 讀外部檔案的，預期仍是拒絕。放行腳本沒有跑它們，請加跑 `d172_`、`sa172_` |
+| D-428 | 前提失效的是 `memory/tests.rs` 的兩個假 worktree，`41742db48` 已改成合法結構。`d250_`、`d235_` 用到 `--separate-git-dir` 與 bare repo，但不檢查記憶 |
+| SA-170 | 沒有找到要求互動模式最後一行是特定內容的測試。`req285_ac14_` 比的是終端控制碼，不受多印兩行影響 |
+| D-422 | 沒有找到失效的；`d114_` 檢查未受信任資料夾的 git 行為，必須重跑（腳本已有） |
+| D-405 C2 | C1 的「帶 `if` 的 hook 不能核准」被 C2 取代，C2 已更新同一組測試 |
+| D-420、D-150 | 沒有找到 |
+| D-429、D-426 | 沒有找到。`settings_are_protected_in_every_writable_root` 對兩個狀態目錄的檢查在合併後仍成立 |
+| D-432 | `d152_` 的 fresh 案例前提失效，`eaf3cfcee` 已改；其他 worktree 測試的 HEAD 都在主分支，不受影響 |
+| D-188 | 讀 hook 輸出檔的測試不能再假設回合結束時 hook 已跑完。`d188_`、`d217_`、`d218_` 已改。讀過 `sa348_interrupt`（使用 `-p`，仍等 hook 結束）與 `sa347_compact_interactive`（會等標記檔出現），前提都還成立；兩者不在放行腳本內，由 PR 的 CI 涵蓋 |
+| SA-187 | 只有 `sa187_` 使用提問工具，放行腳本已有 |
+| SA-304 B1 | 只新增元件，沒有接到任何命令 |
+
+### A.4 掃描時看到的問題
+
+1. **D-120（#1131）：**
+   - `attach.rs` 以 `if !std::env::current_dir().is_ok()` 包住終端機檢查，所以只有目前資料夾不存在時才會檢查；一般情況下沒有終端機也會繼續連線。
+   - CI 的 `build-test`、`lint`、`windows-build` 都失敗（第四輪查詢時）。
+   - 在模擬結果中有 3 項 `module_lint` 違規：`agent.rs` 802 行（上限 800）、`default.rs::run` 220 行（基準 215）、`background/ipc.rs` 檔內測試 33 行（上限 30）。
+2. **safe mode 仍會送出 `skills.paths` 的技能內文**（讀碼，沒有實測）。`resolve_skill` 不看 safe mode。這是 main 的既有行為，D-413 與 D-372 都沒有處理，但不符合 FR-051-10「自訂技能視為不存在」。建議另立缺陷，不擋這兩張 PR。
+3. **D-414 的 `admin_default_models` 比 D-415 的裁決寬**（讀碼）：managed 的 `model.name` 與 `env.OMMD_MODEL` 同時存在時兩者都放行，而且用使用者的別名變數展開。只影響清單為空的情況。D-415 要移除這個欄位，改用 `default_model()`，不可兩套並存。
+
+4. SA-437 蓋掉關鍵刪除警告文字的問題，lead 已要求改為兩個原因都列出。SA-437 改完後要重新比對。
+5. **D-428 的使用說明有一處不準。** 用 `--separate-git-dir` 建立的 repo 本身沒有 `commondir`，原本就以自己的資料夾為鍵，行為不變；改變的只有它的 linked worktree。
+
+### A.5 預看
+
+| 分支 | 狀態 | 文字衝突 | 注意事項 |
+|---|---|---|---|
+| D-433 | `56aa4fdab`，只有測試 | 目前沒有。產品改動預計會動 `mounts.rs`、`policy.rs`、`credentials.rs` | 在 D-429、D-426 之後開 PR；完成後要對 SA-366 重新比對 |
+| SA-199 第 1 張 | `511ee2beb` | 與 D-426 衝突：`policy.rs`、`policy/tests.rs` | 插入在兩個狀態目錄之間。三段都留，SA-199 的 `session_dirs` 已使用 `Mark::Dir`；測試兩邊都留。排在 D-426 之後 |
+| SA-187 第 3 段 | 還有未提交的改動 | 已含第 2 段的 commit | 第 2 段先合；完成後再比對 |
+
+### A.6 限度
+
+- 衝突以掃描當時的分支 HEAD 為準。D-414、D-422、SA-437、D-433 還在改，合併前要再比對一次。
+- 模擬遇到衝突時帶著衝突標記繼續，之後的步驟是近似結果；行數檢查也是。
+- A.3 與「會失效的既有測試」由讀碼得出，不保證找到全部。每組合完後，仍要看 main 的 CI 測試結果，再合下一組。
+- 第 0～3 節提到的 SA-258、SA-063、SA-427、SA-304、SA-366（`-swe-20262787`）與 D-120 其他批次不在這次範圍，沒有重新比對。
+
+---
+
+# 前三輪紀錄
+
+第 0 節為第三輪（main `c62c30036`），與第 1～4 節不同時以第 0 節為準。 第 1～4 節的基準為第一輪 main `8b049d5aa`、第二輪 main `e94d3d10d`。
 
 **方法與限度：** 以 `git merge-tree` 做兩兩比對，再依建議順序模擬逐一合併（只寫暫存物件庫，沒有動任何 worktree）。沒有編譯，也沒有跑測試。模擬遇到衝突時帶著衝突標記繼續，所以衝突之後的步驟是近似結果。第一輪的合併樹跑過 `module_lint.py`，結果 `MODULE-LINT OK 1724`；`default.rs::run` 為 211 行（基準 215），`interactive_loop` 為 196 行（基準 197）。
+
+## 0. 第三輪更新：加入新工作
+
+方法與前兩輪相同。第二輪之後，main 只多了一項產品改動（SA-346，#1122）；第 0 組的工具 PR 也都已合入。
+
+### 0.1 順序
+
+| 組 | 分支 | 限制 |
+|---|---|---|
+| **1a 安全，新增** | D-401（含 D-402）、D-405 C1、D-406、D-409 | 四者彼此只有 `tests/it/main.rs` 的相鄰行衝突，誰先通過測試誰先合 |
+| 1b 安全，原有 | D-387、D-383、D-375、SA-203、D-382 | 與 1a 沒有其他文字衝突，不必等 1a |
+| 2 權限判定 | SA-416、SA-415、D-346 | 排在 D-405、D-406 之後；D-346 要補測試（0.3） |
+| 2 之後 | **D-405 C2** | 分支疊在 C1 上，C1 合入後才開 PR |
+| 3～5 | 照第 1 節；SA-346 已合入 | SA-384、D-358 現在就與 main 有衝突，可以先解 |
+| 5 之前 | **SA-304 批 0** | 要搬動 `interactive.rs`，SA-384、SA-396、SA-366 也都改這個檔。**等 SA-384 與 SA-396 合入後再開始**，否則三個分支都要重解 |
+| 6 ChatGPT | SA-366（#1097）→ **SA-258 PR-A** → SA-366（`-swe-20262787`） | SA-258 維持 lead 已定的順序 |
+| 隨時 | **SA-369 PR-A** | 與其他新分支沒有文字衝突 |
+| 隨時 | **D-120 批 2～5** | 新檔為主；彼此會在 `background/mod.rs` 的 `mod` 清單與 `Cargo.toml` 相鄰行衝突，兩行都留 |
+
+SA-304 批 0 若已有人開始，改為先合入，再由 SA-384、SA-396 解衝突；兩種都可行，只是不要同時進行。
+
+### 0.2 新的文字衝突
+
+| 後合者 | 對象 | 檔案 | 解法 |
+|---|---|---|---|
+| SA-384 | main（SA-346） | `hooks/src/lib.rs` | 匯出清單取聯集：`create_data_dir` 與 `SessionEndInput` 都保留 |
+| D-358 | main | `docs/usage.md` | 兩邊的文字都保留 |
+| SA-258 | SA-366（#1097） | `cli/src/commands/auth/login.rs` 開頭的 `use` | 保留 #1097 的 `CHATGPT`、`PROVIDERS`、`Finished`；刪掉 `DeviceCodeFlowHandler`。`Settings` 是否仍使用以編譯檢查為準 |
+| SA-258 | SA-366（#1097） | `docs/usage.md` | 保留 ChatGPT 帳號登入一節，並採用 SA-258 對裝置碼登入的刪改 |
+
+第 2 節的其他衝突在這次模擬中仍然存在，解法不變。
+
+### 0.3 沒有文字衝突但要重跑
+
+| 組合 | 原因 | 後合者要有的篩選字 |
+|---|---|---|
+| D-405 × D-346 | 都改 `hooks/src/hook/permission_request.rs`。D-346 讓更多模式執行 hook，帶 `if` 的 hook 仍不可核准 | `d405_`、`sa346_` |
+| D-405 × D-406 | 同一個 hook 可能同時帶 `if` 並回 `defer`；C1 只取消核准，`defer` 仍應拒絕 | `d405_`、`d406_` |
+| D-406 × D-346、SA-416 | `PreToolUse` 的決策處理與標記工具 | `d406_`、`sa416_`、`sa346_` |
+| D-409 × SA-258、SA-366（`-swe-20262787`） | 都改 `config/src/settings.rs` | `d409_`、`sa258_` 或 `sa366_`、config `--lib` |
+| SA-258 × D-375 | 都改 `auth/store.rs`、`credentials.rs` | `d375_`、`sa258_` |
+| SA-258 × SA-050 | `args.rs`、`proxy_check.rs`、config 的 `lib.rs` | `sa258_`、`sa050_`、`d245_` |
+| SA-369 × SA-050、SA-220、D-358 | `args.rs`、`dispatch.rs`、`proxy_check.rs` | `sa369_`、`d245_` |
+| D-120 批 5 × D-401 | 都屬 `purge` | `d401_`、`d402_`、`d120_` |
+
+### 0.4 審查時看到的兩點
+
+1. **D-406 的 `PermissionsSettings::remote` 沒有 `#[serde(skip)]`**，相鄰的 `headless`、`prompt_tool` 都有。設定檔因此可以寫 `permissions.remote`。目前寫 `true` 只會更嚴格，但它不該成為公開的鍵，請補上。
+2. **`Cargo.lock` 被 `oh-my-moda/.gitignore` 忽略，沒有進版控。** D-120 批 3 的派工單要求「版本鎖定在 `Cargo.lock`」，無法照做；該批請改在 `Cargo.toml` 寫 `=0.25.1`。執行檔專案通常應提交 `Cargo.lock`，否則每次建置的間接相依可能不同；是否改變由 lead 決定。
+
+### 0.5 限度
+
+- D-409 模擬時還沒有 commit，重疊依工作目錄中已修改的檔案判斷。SA-304 批 0 與 D-120 批 2～5 也還沒有程式，依設計的檔案清單判斷。
+- 部分分支的 HEAD 會因放行腳本併入 main 而改變，不影響上述衝突。
+- 沒有編譯，也沒有跑測試。
 
 ## 1. 建議順序
 

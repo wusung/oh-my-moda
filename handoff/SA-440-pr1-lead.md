@@ -21,7 +21,7 @@
 
 - 開工前確認規格列的函式仍在原位；D-375、SA-203、D-346 可能已改動同一區域。
 - 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
-- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-440:` 開頭。
+- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-440:` 開頭。
 - 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>`，項數要大於 0。
 - 隔離 HOME；「外部檔案」也放在測試自己的暫存目錄。每個「拒絕」都要斷言外部檔案內容不變，而且輸出不含它的內容，並有只差「沒有換檔」的對照。
 - 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/SA-440.md`。

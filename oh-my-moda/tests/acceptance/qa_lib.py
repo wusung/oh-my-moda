@@ -184,11 +184,32 @@ class Case:
         return subprocess.run(["tmux", "-u", "-S", ROOT + "/t.sock", "-f", "/dev/null", *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
 
     def tui(self, *a):
-        """以 env -i 啟動，環境只含 self.env，不受 tmux 伺服器環境影響。"""
-        cmd = shlex.join(["env", "-i", *("%s=%s" % kv for kv in self.env.items() if kv[0] != "TERM"), "TERM=xterm-256color", "timeout", "120", BIN, *a])
+        """以 env -i 啟動，環境只含 self.env，不受 tmux 伺服器環境影響。
+        不以 timeout 包裝：uutils timeout 會再轉送 SIGINT，一次 Ctrl+C 變成多次。時限改由本函式負責：
+        單一會話 TUI_LIMIT 秒後終止 pane 行程（畫面保留）；tmux 伺服器端另排 TUI_TOTAL 秒後 kill-server（驅動器被 SIGKILL 仍有效）。
+        輸出量上限為 tmux history-limit。"""
+        cmd = shlex.join(["env", "-i", *("%s=%s" % kv for kv in self.env.items() if kv[0] != "TERM"), "TERM=xterm-256color", BIN, *a])
         with LOCK:
-            self.tm("new-session", "-d", "-s", self.tag, "-x", "120", "-y", "40", "-c", self.proj, cmd, ";", "set-option", "-g", "remain-on-exit", "on")
+            pid = self.tm("start-server", ";", "set-option", "-g", "history-limit", str(TUI_HISTORY), ";",
+                          "new-session", "-d", "-P", "-F", "#{pane_pid}", "-s", self.tag, "-x", "120", "-y", "40", "-c", self.proj, cmd, ";",
+                          "set-option", "-g", "remain-on-exit", "on").strip()
+            self.tm("run-shell", "-b", "-d", str(TUI_TOTAL), shlex.join(["tmux", "-S", ROOT + "/t.sock", "kill-server"]))
+        if pid.isdigit():
+            timer = threading.Timer(TUI_LIMIT, self._expire, (int(pid),))
+            timer.daemon = True
+            timer.start()
         return self
+
+    def _expire(self, pid):
+        """只在本會話的 pane 仍是當初啟動的那個行程時終止它。"""
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            if self.tm("display-message", "-p", "-t", self.tag, "#{pane_dead} #{pane_pid}").strip() != "0 %d" % pid:
+                return
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError:
+                return
+            time.sleep(5)
 
     def screen(self):
         s = self.tm("capture-pane", "-p", "-J", "-S", "-", "-t", self.tag)
@@ -210,6 +231,7 @@ class Case:
 
 
 PROMPT = r"^\s*[>❯]"
+TUI_LIMIT, TUI_TOTAL, TUI_HISTORY = 120, 1800, 2000   # 互動單一會話秒數、整支秒數、保留的捲動列數
 
 
 def par(fns, n=6):

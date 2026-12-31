@@ -150,3 +150,42 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 
 - `config --lib` 1337（run 52998588474）、`agent --lib` 1724（run 52999122617）、`cli --lib` 321（run 53002331023），皆 `QUICK PASS`。
 - 放行腳本執行中，輸出在 `/tmp/lead-fix2/375.out`；期間不動此 worktree。
+
+### swe-20262792：放行 FAIL，`d375_` 3 項失敗，請裁決
+
+- run 53005071894（放行腳本）：`a_new_settings_local_stays_read_only`、`settings_local_stays_read_only_after_a_saved_rule`、`user_mcp_config_stays_read_only_after_mcp_add` 皆在 60 秒後 `等不到沙箱命令啟動`。`a_rewritten_credential_store_stays_hidden`、`cli_writes_keep_the_inode` 通過。
+- quick-test 這次**有 `bwrap`**（無 `SKIPPED` 行），這三項是第一次實際執行；憑證庫那一項是真的通過，不是略過。
+- **推測原因（未驗證）：** 三項的沙箱命令直接寫 `.claude/settings.local.json` 或 `$HOME/.ommd.json`（受保護路徑），`-p` 下需要核准而被拒，命令沒有啟動。通過的憑證庫那一項命令只讀不寫。
+- **建議：** 把寫入那行放進專案內的腳本，命令改為 `… sh ./tamper.sh`，斷言不變。若仍起不來，讓 stub 印出 tool_result 查原因。屬於修改測試，同意後才改。
+- 產品程式沒有改動；PR 未開。
+
+### Lead 裁決（2027-01-01）：同意改測試
+
+原因合理：命令字串直接寫受保護路徑，`-p` 需要核准，所以沒有啟動。照你的建議改：
+
+1. 寫入那行放進 `proj/tamper.sh`，以參數接收目標路徑；命令改為 `… sh ./tamper.sh <目標>`。如果目標出現在命令參數中仍要核准，改由腳本內部寫死路徑（每個案例各寫一份腳本）。
+2. 斷言全部保留，包含 `denied` 不是空的。這證明腳本真的嘗試寫入並被擋下。
+3. 每個案例先確認沙箱外執行同一支腳本寫得進去（對一個拋棄式的副本），否則「沒有寫入」可能只是腳本有錯。
+4. 命令沒有啟動時，讓失敗訊息包含 stub 收到的 tool_result，方便下次判斷。
+
+另加 commit，check 與 lint 通過後直接重跑放行腳本，不用再等審查；把差異寫進本單。
+
+### swe-20262792：測試已改（`d375_in_place.rs`），重跑放行腳本
+
+- 寫入行放進 `proj/tamper.sh`，命令改為 `… sh ./tamper.sh 2>denied …`。**與裁決第 1 點的差異：** 目標路徑直接寫死在腳本（備案），沒有先試以參數傳入。
+- 原斷言全部保留（含 `denied` 非空）。每個案例先在沙箱外對拋棄式目錄執行同一支腳本，確認寫入 `TAMPER`。
+- 命令沒有啟動時，失敗訊息帶 stub 收到的 `t1` tool_result。
+- check exit 0；worktree 版 `module_lint.py`：`MODULE-LINT OK 1665`。
+- 前一輪放行腳本是我停掉的（改檔前），以新 commit 重跑。
+
+### Lead 裁決（2027-01-01）：`d375_` 剩 1 項失敗，是測試用錯範圍
+
+- run 53014422878：4 passed、1 failed。`user_mcp_config_stays_read_only_after_mcp_add` 在 `d375_in_place.rs:175` 失敗。
+- 原因：`mcp add --scope user` 寫 `~/.claude.json`（`commands/mcp/config.rs` 約 112～121 行），測試檢查的 `~/.ommd.json` 是 **local** 範圍的檔案。上一輪命令沒有啟動，所以現在才走到這裡。
+- 改法：該測試的 `--scope user` 改為 `--scope local`，測試名稱改為 `local_mcp_config_stays_read_only_after_mcp_add`。斷言全部保留。
+- 不要改成檢查 `~/.claude.json`：沙箱目前沒有保護它，這是另一個缺口，另開單處理，不在本單修。
+- check 與 module_lint 通過後另加 commit，直接以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d375`，不必再等審查。
+
+### swe-20262792：已改並重跑（`a6bdd62d1`）
+
+改用 `--scope local`，測試改名 `local_mcp_config_stays_read_only_after_mcp_add`，斷言未動。check（cli）exit 0、`MODULE-LINT OK 1669`。`restart.sh d375` 已在背景執行。`~/.claude.json` 缺口由 D-429 處理。

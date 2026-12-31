@@ -71,15 +71,32 @@ echo "    目錄樹："; tree
 if [ $R -eq 0 ] && [ $F1 = yes ] && [ $LI = yes ]; then ok 1 "--project my-project 使用 my-project/memory，memory list 可驗證"
 else ng 1 "--print rc=$R、--print 後目錄存在=$D1、memory 落在 my-project/memory=$F1、memory list 可見=$LI"; fi
 
-# 2 AC-211-02：未指定 --project → memory 目錄依當前目錄編碼產生（例 oh-my-moda → oh-my-moda）
+# 2 AC-211-02：未指定 --project 時的預設記憶目錄。
+# REQ-178 FR-178-04（PR #1102）：git repo 內以 repo 根導出（AC-178-03）；非 git 目錄以 cwd 導出（AC-178-12）。
+# REQ-211 AC-211-02 原文仍寫「依當前目錄」，待 sa 修訂。兩種情境都自建，不依賴沙盒本身是否在 git repo。
 echo "# AC-211-02"
-run memory write --content "default content" default-name >/dev/null
-ENC=$(pwd | sed 's/[^A-Za-z0-9]/-/g'); echo "    cwd=$PWD → Claude Code 編碼（全路徑）=$ENC"
-DD=$(cd "$P" && find . -path '*/memory/default-name.md' | sed 's|^\./||; s|/memory/default-name.md$||')
-echo "    default-name.md 實際所在 slug=$DD"
-RD=$(run memory read default-name)
-if [ "$DD" = "$ENC" ] && grep -q 'default content' <<<"$RD"; then ok 2 "未指定 --project 時 slug=cwd 全路徑 Claude Code 編碼（結尾為 oh-my-moda），可讀回"
-else ng 2 "預設 slug=$DD（預期 $ENC）"; fi
+enc() { printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g'; }
+slug_of() { (cd "$P" && find . -path "*/memory/$1.md" | sed "s|^\./||; s|/memory/$1.md\$||"); }
+# 2a git repo 的子目錄：cwd 與 repo 根的編碼不同，可分辨採用哪一個
+G="$ROOT/gitcase/oh-my-moda"; mkdir -p "$G/sub" && git init -q "$G" || exit 2
+G=$(cd "$G" && pwd -P); cd "$G/sub" || exit 2
+run memory write --content "git content" git-name >/dev/null
+GE=$(enc "$G"); GD=$(slug_of git-name); GR=$(run memory read git-name)
+echo "    [git] cwd=$PWD；repo 根=$G → 預期 slug=$GE；實際=$GD（cwd 編碼=$(enc "$PWD")）"
+A=no; [ "$GD" = "$GE" ] && grep -q 'git content' <<<"$GR" && A=yes
+# 2b 非 git 目錄（對照）：放在 /tmp 的新目錄，並確認所有上層都沒有 .git
+NG=$(mktemp -d /tmp/sa211-nogit.XXXXXX) || exit 2
+trap 'kill $SP 2>/dev/null; rm -rf -- "${NG:?}"' EXIT
+mkdir -p "$NG/oh-my-moda/sub" && cd "$NG/oh-my-moda/sub" || exit 2
+W=$(pwd -P); UP=$W; HASGIT=no
+while [ "$UP" != / ]; do [ -e "$UP/.git" ] && HASGIT=yes; UP=$(dirname "$UP"); done
+run memory write --content "plain content" plain-name >/dev/null
+PE=$(enc "$W"); PD=$(slug_of plain-name); PR=$(run memory read plain-name)
+echo "    [非 git] cwd=$W；上層有 .git=$HASGIT → 預期 slug=$PE；實際=$PD"
+B=no; [ $HASGIT = no ] && [ "$PD" = "$PE" ] && grep -q 'plain content' <<<"$PR" && B=yes
+cd "$ROOT/oh-my-moda" || exit 2
+if [ $A = yes ] && [ $B = yes ]; then ok 2 "未指定 --project：git repo 內 slug=repo 根編碼、非 git 目錄 slug=cwd 編碼，皆可讀回"
+else ng 2 "git 情境=$A（slug=$GD，預期 $GE）；非 git 情境=$B（slug=$PD，預期 $PE）"; fi
 
 # 3 AC-211-03：--project 'my project@test' → slug=my-project-test，memory 路徑正確
 echo "# AC-211-03"

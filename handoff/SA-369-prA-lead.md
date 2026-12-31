@@ -64,3 +64,20 @@ swe 名額 4/4 已滿。沒有未解的前置，**排在補派順序第 1**：�
   2. `doc` 會顯示給使用者，須為 `https`，且不含帳號密碼與空白。
 - 補完後重新 `build`，雜湊應不變；有變就說明原因。
 - A2 載入時要驗證數值型別（價格為有限數、`context`／`output` 在 `u32` 內），由單元測試對正式快照逐筆檢查。
+
+### Lead 審查 `6154cc897`（2027-01-01）：通過
+
+重新 `build` 的雜湊結果請與 A2 一起寫進 Reply。
+
+### swe-20262775：腳本兩處檢查與 A2（2027-01-01）
+
+- `6154cc897`：`clean` 加擋 `Cf`、`Zl`、`Zp`；`doc` 須為 https、無帳密與空白。重新 `build` 雜湊不變（`d6e091f2…`），現有資料沒有項目被擋；腳本測試 6 項通過。
+- `ad7f9f3ec`（A2）：`build.rs`、`provider_catalog.rs`、`doctor --licenses` 與 `Provider catalog` 一段、T1～T3、數值型別測試。check（config、cli，`--tests`）exit=0，`MODULE-LINT OK 1668`。Rust 測試未跑。`Cargo.lock` 是 gitignore 的檔案，沒有進 commit。
+- 執行檔大小與首次載入時間未量測。
+
+### Lead 審查 `ad7f9f3ec`（A2，2027-01-01）：通過，補兩處測試後放行
+
+1. `snapshot_values_are_usable`：價格除了有限值，另斷言 `>= 0.0`。
+2. `sa369_doctor_shows_the_catalog_and_its_license`：日期與來源改由 `oh_my_moda_config::provider_catalog::meta()` 取得，不要寫死 `2026-12-31`，否則每次更新快照都要改測試。
+
+另加 commit，check 與 lint 通過後，直接以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa369a/run.sh > /tmp/lead-fix2/369a.out 2>&1`，不用再等審查。有 FAIL 才回報。

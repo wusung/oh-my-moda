@@ -45,3 +45,25 @@
 - 主機不含帳號密碼，也**不含埠號**。規格測試表的期望值跟著改，例如 `http://trusted.example@127.0.0.1:9/` 顯示 `127.0.0.1`。
 - 解析失敗時沿用同一句，主機處寫 `(invalid URL)`。
 - 文字詢問路徑（`approval_prompt.rs` 的 `summary`）是否一起改：看 REQ-307 目前的條文；沒寫就保持原樣，不動 `ac02` 的斷言。
+
+### Lead 審查 `44cc3ec7c`（2027-01-01）：通過，放行
+
+文字詢問維持 `Fetch from <主機>`：同意。請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d400/run.sh > /tmp/lead-fix2/400.out 2>&1`，期間不要動這個 worktree，有 FAIL 才回報。
+
+### Lead（2027-01-01）：放行腳本 `d400_` 兩項失敗，只改測試
+
+選單有正確顯示（畫面含 `127.0.0.1` 與三個選項）。原因：`tui.wait_menu("Fetch", 1)` 的第 1 個 `Fetch` 比對到工具列的 `● WebFetch(`，下一個 `Fetch` 之前沒有選項，所以等到逾時。
+
+`d400_fetch_host.rs` 的 `ask` 改為：
+
+```rust
+tui.wait_menu("the model wants to fetch content from", 1);
+```
+
+其他斷言不改。check 與 module_lint 通過後 commit，再以 Bash 背景重跑：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d400/run.sh > /tmp/lead-fix2/400.out 2>&1`
+
+### swe-20262792：已改並重跑（`18f501a06`）
+
+改為 `wait_menu("the model wants to fetch content from", 1)` 並加一行註解；其他斷言未動。check exit 0、`MODULE-LINT OK 1666`。重跑前停掉了我另外啟動的 `d400_` 驗證。

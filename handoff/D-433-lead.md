@@ -1,0 +1,44 @@
+**Task ID:** D-433
+**From:** lead　**To:** swe-20262792
+**執行者：swe-20262792**
+**優先度：** High，安全。排在 D-353、D-345 之前
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-433-swe-20262792`（`<wt>`，已從 main 建好）
+
+# 家目錄可寫時，沙箱命令可以建立原本不存在的憑證與授權檔
+
+## 問題（你在 D-429 的讀碼結果，尚未實測）
+
+`tool/sandbox/mounts.rs` 的 `Kind::Hidden` 對不存在的路徑直接略過（「沒有內容可遮」）。`allowWrite` 含家目錄時，沙箱命令可以建立 `~/.config/ommd/remote-authorized-keys`，等於自行加入遠端控制金鑰。
+
+## 做法（路徑根 `<wt>/oh-my-moda/crates/oh-my-moda-agent/src/tool/sandbox/`）
+
+1. 先寫重現測試並單獨 commit。重現不了就停下回報，不改產品。
+2. 以下位置不存在、且位於可寫範圍內時，改用唯讀佔位擋住建立（沿用 `read_only` 與 `placeholder` 機制）；已存在時維持現行的隱藏：
+   - `credentials.rs` `CATEGORIES` 中 `ommd` 與 `Claude Code` 兩組的全部檔案；
+   - `~/.ssh`（目錄，`Mark::Dir`）：可以建立 `authorized_keys` 就能取得登入權。
+3. 佔位內容要對主機端無害：`remote-authorized-keys` 用註解佔位（該檔接受 `#` 註解），JSON 檔用 JSON 佔位。逐一核對每個檔的讀取端遇到佔位內容時，行為與「檔案不存在」相同；不同的列在 Reply，並改用合適的內容或種類。`~/.ssh` 佔位的權限要是 0700。
+4. 主機端同時執行登入、`mcp add` 或自行建立 `~/.ssh` 內容時，寫入要成功，命令結束後不可刪除使用者的內容。
+5. 信任來源的 `allowWrite` 明確列出該位置時照舊可寫（`Credentials::writable`），不加佔位。注意 `accepted` 要求路徑存在：不存在而明確列出時也要能建立。
+6. 使用者自己的 `denyRead` 不在本單範圍，行為不變。其他服務（`.aws`、`.gnupg`、`.terraformrc` 等）不加，列在 Reply 供 pm 裁決。
+
+## 必過測試（前綴 `d433_`）
+
+- 真 `bwrap`：家目錄可寫，上述位置不存在 → 建立失敗，命令結束後不存在；同一命令寫 `~/plain.txt` 成功（對照）。`~/.config/ommd`、`~/.claude`、`~/.ommd` 本身也不存在時，先 `mkdir -p` 再寫，同樣擋下。
+- 已存在 → 仍然讀不到內容，也不能改寫。
+- 明確列在使用者層 `allowWrite` → 可建立。專案層列出 → 仍擋下。
+- 命令執行期間主機端寫入 → 成功，結束後內容仍在。
+- 家目錄不可寫 → 家目錄沒有多出佔位。
+
+## 步驟與限制
+
+- 一律隔離 HOME 與暫存目錄，先斷言目標在暫存目錄內；不讀取、不碰真實的 `~/.ssh`、`~/.claude`、`~/.config`、`~/.ommd`。金鑰一律假值。
+- 本機只跑 `check`（`-p oh-my-moda-agent -p oh-my-moda-cli --tests`）與 `<wt>/scripts/py/module_lint.py`，通過才 commit（`D-433:`，只加明確檔案）。測試走 `quick_test.py`，項數大於 0。
+- `<wt>/docs/usage.md` 補說明（標「v0.12.0 起，尚未出版」），做法記在 `<wt>/docs/notes/swe/D-433.md`。
+- 不執行 `task_pr.py`、不合併、不移除 worktree。完成後寫 Reply，通知 lead。
+
+## Reply
+
+### Lead 審查 56aa4fdab（重現測試，2027-01-01）：通過，接著改產品
+
+- 八個位置、父目錄存在與不存在、已存在、使用者層與專案層明列、命令執行期間主機端寫入、家目錄不可寫都有涵蓋，對照只差一個條件。
+- 送審時附上修正前失敗的實際輸出，以及各檔讀取端遇到佔位內容時的行為核對表。
