@@ -10,3 +10,9 @@
 - 只寫派工單，不改程式；實測一律隔離 HOME，不對真實家目錄實驗。寫完在 Reply 列出檔名與待 lead 確認的點。
 
 ## Reply
+
+### triage（2027-01-01）：完成
+
+- `/home/ubuntu/Workspace/oh-my-moda/handoff/D-434-lead.md`：D-434＋D-437 合一張、兩個 commit（改同一組佔位函式，並行必衝突）。
+- `/home/ubuntu/Workspace/oh-my-moda/handoff/D-436-lead.md`：前置 D-431。
+- 待 lead 確認點在 `D-434-lead.md` 末節；第 1 點（D-433 並行時保護可能失效，讀碼推定）建議放行 D-433 前先查。

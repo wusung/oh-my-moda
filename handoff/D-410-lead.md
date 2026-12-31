@@ -73,3 +73,19 @@
 ### Lead 審查 `f6d180973`（2027-01-01）：通過
 
 測試通過後把結果寫進 Reply 即可。PR 等 D-375 合入，由 lead 產生放行腳本。接著做 D-414。
+
+### swe-20262788：放行前 3 項失敗的原因（2027-01-01，改動前）
+
+| 測試 | 斷言 | 實際值 | 原因 |
+|---|---|---|---|
+| `broken_files_are_not_overwritten`（OutputStyle，壞 JSON） | `!status.success()`（`d410_no_overwrite.rs:120`） | 結束碼 0；stdout 有「failed to persist…不是合法的 JSON…未覆寫」 | 產品行為 |
+| `output_style_does_not_write_through_a_link` | `!status.success()`（:168） | 結束碼 0；「路徑經過符號連結，不寫入」 | 產品行為 |
+| `d375_in_place::user_mcp_config_stays_read_only_after_mcp_add` | `target` 含 `probe`（`d375_in_place.rs:175`） | 不含 | 測試前提：D-375 的 `a6bdd62d1`（改 local 範圍）晚於本分支併入點 |
+
+- 前兩項與寫入方式（原地寫入）無關：SA-318（`e7d6afce6`，`print_local.rs:46-49`）把 `/output-style` 的 `Err` 併成一般回覆文字，結束碼 0。檔案沒有被覆寫。
+- 兩份規格在此相交：D-410 單「寫入失敗 → 結束碼非零」；REQ-296 只寫「參數錯誤（`/output-style nosuch`）結束碼 0」。做法：**只有寫入失敗**改為非零，參數錯誤維持 0。
+- 第三項：併入 `D-375-swe-20262792` 最新版，不改斷言。
+
+### Lead 審查 783c6f409（2027-01-01）：通過
+
+只有設定檔寫不進去時結束碼非零，參數錯誤維持 0，與 REQ-296 不衝突；`json`／`stream-json` 的 `is_error` 一致。筆記與使用說明若還沒寫這一點，請補一行（標「v0.12.0 起，尚未出版」）。第三項併入 D-375 最新版即可。測試結果出來後寫進 Reply，PR 等 D-375 合入。

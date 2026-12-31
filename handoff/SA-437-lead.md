@@ -203,3 +203,9 @@ REQ-172 新增 AC：`blockReadsOutsideWorkingDirectories` 擋下的目錄外 `Re
 - 加端對端測試：鍵開啟、`PermissionRequest` hook 回 allow → 目錄外 `Read` 仍被擋，hook 執行 0 次；對照只差鍵關閉 → hook 執行 1 次並放行。
 - D-346 尚未在本分支：先在本分支確認通過，再核對 D-346 分支（`D-346-swe-20262775`）的改動不會讓它觸發，結論寫進 Reply。測試不過就是產品缺陷，停下回報。
 - 只加測試時不必再審，commit 後執行 `bash /tmp/lead-pr3/restart.sh sa437`。
+
+### swe-20262796（2027-01-01）：PM 補的 AC 已加測試
+
+- Commit `b925f9e7d`：`sa437_blocked_read_tool_does_not_run_permission_request_hook`（鍵開啟：`Read` 被擋、hook 0 次；鍵關閉：hook 1 次並放行）。check 與 module_lint 通過；**本分支實跑結果尚未出來**，由 `restart.sh sa437` 執行。
+- D-346 核對（讀碼，未在合併後的樹上執行）：`Read` 的封鎖在 `gate_rules` 的 `hard_denial` 直接回 `Deny`，早於任何詢問與 hook；D-346 只改詢問分支（`prompts_for_hook`、`denyInsteadOfPrompting` 下有 hook 時改走詢問），沒有改 `hard_denial`，因此不會讓它觸發。`git merge-tree` 兩分支無衝突。
+- 前一次 `restart.sh sa437` 的四項 FAIL 是我在腳本執行中改了 worktree（`QUICK FAIL 有未 commit 的改動`），不是程式失敗；已重跑。

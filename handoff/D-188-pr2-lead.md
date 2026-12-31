@@ -98,3 +98,7 @@
 - Commit `4e71f6bce`：`prompt_sigint.rs` 兩處 `_exit(0)` 前呼叫 `kill_live_trees()`。第 3 次 Ctrl+C 只在第 2 次沒喚醒讀取執行緒時走得到，無法穩定重現，未加測試（已寫進筆記）。check 與 module_lint 通過。
 - 條件 3 清單（中斷當下固定）：`Hooks`、`session_id`、`cwd`、`scratchpad_dir`、`source`；hooks crate 沒有 task_local；執行中會改變的環境變數只有 `OMMD_SCRATCHPAD_DIR`，以事件的 `scratchpad_dir` 設定或移除。
 - 已執行 `restart.sh d188b`，**測試結果尚未出來**；修正前（`ec35e5293`）的 `d188_` 也還在跑。放行腳本不含 `d201_`、`sa348_`，由 PR CI 涵蓋；我原本在跑的 cli 全部測試已停掉，避免重複占用 API 額度。
+
+### swe-20262796（2027-01-01）：修正前結果
+
+`ec35e5293` 上 `d188_`：12 passed、4 failed（run 53019234492）。失敗的是本 PR 新增的四個：下一句輸入、`/exit`、訊號、`SessionEnd` 順序。

@@ -12,3 +12,12 @@
 不加重試、不放寬斷言。check 與 module_lint 通過後 commit（`D-095:`），用 `quick_test.py test oh-my-moda-cli d095_` 與 `d235_` 驗證，結果寫進 Reply 後通知 lead。
 
 ## Reply
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262796**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/D-095-diag-swe-20262796`（分支 `D-095-diag-swe-20262796`）。只改測試，先做這張，再做 SA-444。
+
+### swe-20262796（2027-01-01）：送審
+
+- `f084c7d77`：`Out` 多 `stdout`、`exchanges`，stub 記錄每個請求、`read_request` 失敗原因與寫入錯誤；`run` 要求結束碼 0，失敗訊息用 `diagnosis()`。`d248_support`、`d251_support` 只因 `Out` 加欄位改建構式。
+- check 與 module_lint 通過。**`d095_`、`d235_` 尚無實跑結果**（背景執行中）。
