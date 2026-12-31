@@ -436,3 +436,14 @@ D-023 D-033 D-044 D-057 D-058 D-070 D-071 D-082 D-095 D-105 D-125 D-128 D-164 D-
 **需 PM／SA：** REQ-071 FR-071-03（非零退出）與 AC-071-04（可忽略）不一致，SA-091 依 FR；REQ-094 本文仍寫預設 50%，與 REQ-310 FR-310-07 不一致。
 
 **未涵蓋：** SA-113 未驗窗口填滿時的提示；SA-051 AC-051-14 無非 safe mode 的背景對照；D-231／D-233／D-234 的 `git log --grep` 檢查鑑別力弱，未改。
+
+### 批 5 完成（rel-triage，6 支）
+
+- commit `2f6b3324e`（未 push）；受測版 `0.0.0-main.g1ff1828ae`。
+- 輸出：`/home/ubuntu/Workspace/ommd-sandbox/qa-stale-20270101/b5/out/`
+- D-204 7/7、D-244 6/6、SA-201 16/16 PASS。D-204 移除「不得提示 `/compact`」兩項（`/compact` 已實作，REQ-310 FR-310-01、10），改驗提示指令可用。
+- D-092：副本 13 PASS；committed 版未整支原樣實跑（2c 含 `plugin uninstall`）。
+- SA-184：24 PASS、1 FAIL（第 7 項）、1 SKIP。第 7 項需 PM／SA 裁決 AC-184-07 與 FR-184-08／09 的衝突及掃描範圍。
+- SA-118：未改（qa `92d544692`），54 PASS、1 FAIL（第 12 項，產品缺陷，D-188 追蹤 FR-109-13）。需 590 秒，超過回歸預設 300 秒，`scripts/py/regress_timeout.py` 未加時限前回歸會報 TIMEOUT。
+
+**偏離限制：** 改前基線實跑 D-092 時，腳本的 2c 執行了一次 `ommd plugin uninstall`。作用對象是測試自建的假 HOME（`D-092.sh` 第 76 行），未碰真實設定。本單禁止此指令，日後實跑 D-092 前須先取得同意或略過 2c。
