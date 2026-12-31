@@ -633,8 +633,9 @@
 | D-373 | defect | `/skill available` 不列 `~/.claude/skills` 的技能（REQ-063） | Pending | Low | lead | 2026-12-31 PM 依回歸彙整登錄（docs/qa/REGRESS-summary-20261231.md，R-skill-list）。 |
 | D-374 | defect | `/context all` 列表模式長路徑不換行（REQ-080 AC-080-05） | Pending | Low | lead | 2026-12-31 PM 依回歸彙整登錄（同上）。D-042 未涵蓋列表模式。 |
 | D-375 | defect | 安全：沙箱命令執行中，主機端以改名寫入受保護設定檔（提示選 `don't ask again`、另一行程 `ommd mcp add`）會使唯讀保護失效，命令可改寫 `settings.local.json`、`~/.ommd.json` | Pending | High | lead | **2026-12-31 PM 依 triage 登錄（部署版 9e9f5210c 實測成立）。可派，不必等 D-230／SA-050。** 修法與必過測試見 handoff/SPEC-next4-20261231-triage.md「沙箱掛載失效」節：受保護檔改原地寫入、寫前備份；D-230 沿用同一函式。外部程式改名無法涵蓋，寫進 `docs/usage.md`。 |
+| SA-433 | sa | `Ctrl+B` 把執行中的子代理移到背景，及 `CLAUDE_AUTO_BACKGROUND_TASKS` 自動移入（REQ-407 OQ-2） | Blocked | Low | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好；排在 SA-428 之後。 |
 | D-364 | defect | stream-json 的 `control_request`（`can_use_tool`）未實作，呼叫端無法回答權限詢問（`cli/src/stream_input.rs`） | Pending | Low | lead | 2026-12-31 PM 依 triage 登錄（SPEC-next2 插隊 1 裁決 O1，讀碼）。派工前查 REQ 是否已涵蓋。 |
-| SA-428 | sa | `Agent` 工具背景執行：子代理可在背景跑，完成時通知主會話；背景子代理遇 API 錯誤時通知含錯誤與最後輸出（REQ-403 FR-403-04、AC-403-04） | Blocked | Medium | sa | 2026-12-31 PM 登錄。解除條件：REQ 寫好。先查既有 backlog 是否已有涵蓋項。 |
+| SA-428 | sa | `Agent` 工具背景執行：子代理可在背景跑，完成時通知主會話；背景子代理遇 API 錯誤時通知含錯誤與最後輸出（REQ-403 FR-403-04、AC-403-04） | Pending | Medium | lead | **2026-12-31 PM 採用 REQ-407（4be42da1b），OQ-1～4 照預設。可派；任務註冊與 `TaskStop` 和 SA-420、SA-419 同一份設計。互動模式等停止與詢問批次完成才改背景預設。** 2026-12-31 PM 登錄。 |
 | SA-429 | sa | 只支援 kitty 鍵盤協定的終端可用 Shift+Enter 換行（含 CSI-u 解碼；REQ-318 FR-318-06） | Pending | Low | lead | 2026-12-31 PM 依 SA-357 裁決登錄。SA-357 合入後派；啟用協定後 Ctrl+C 仍須中斷。 |
 | D-367 | defect | 子代理串流中途出錯（`InterruptedOutput`）沒有錯誤類型與狀態，已產生的部分輸出遺失 | Pending | Low | lead | 2026-12-31 PM 依 SA-427 規格登錄（讀碼，未實測）。SA-427 合入後做。 |
 | SA-427 | sa | 子代理遇 429／529 且已產生文字時，回部分輸出並註記未完成；沒有文字時回 `Agent terminated early due to an API error`（doc-gaps G13） | Pending | Medium | lead | **2026-12-31 PM 採用 REQ-403（56efe263f，FR-403-01～06、AC-403-01～05）。可派；背景部分（FR-403-04）未實測 CC，依官方文件。** 2026-12-31 PM 登錄。sa 實測 CC 2.1.358 與部署版（`ommd-sandbox/sa-tmp/g13/out/`）：ommd 一律回原始錯誤，已產生文字遺失。解除條件：REQ 寫好。 |
