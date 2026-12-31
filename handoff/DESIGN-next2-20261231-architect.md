@@ -529,3 +529,40 @@ SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
    - 會決定模型、供應商與 managed 設定的所有路徑。
 
    每條寫「入口、判斷位置、是否經過共同判斷、缺口」。缺口要附程式位置與最小重現條件，標明「讀碼所得」或「已重現」。實測只用隔離 HOME、本機 stub 與拋棄式目錄；bypass 模式的實測必須在 bwrap 內。結果放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/`。發現高風險缺口時立即通知 lead 與 pm，不必等全部做完。
+
+### Reply（architect，2027-01-01）：合併順序更新與判斷入口盤點完成
+
+**合併順序：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` 第 0 節。
+
+- D-401、D-405 C1、D-406、D-409 可以同時測試，誰先通過誰先合；D-405 C2 等 C1 合入。
+- SA-304 批 0 等 SA-384 與 SA-396 合入後再開始，三者都改 `interactive.rs`。
+- SA-258 PR-A 排在 #1097 之後，`login.rs` 有衝突，解法已寫。
+- SA-369 PR-A 與 D-120 批 2～5 隨時可合。
+- 兩點請處理：D-406 的 `remote` 欄位漏了 `#[serde(skip)]`；`Cargo.lock` 沒有進版控，D-120 批 3 無法照派工單鎖版本，改在 `Cargo.toml` 寫 `=0.25.1`。
+
+**盤點：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/report.md`。模型呼叫工具的路徑實測都有經過共同判斷；缺口在使用者直接觸發的執行、模型名稱的決定，以及 managed 檔損毀時。
+
+除已通知的兩項（技能腳本、managed 檔損毀）外，建議：
+
+| 項目 | 建議 |
+|---|---|
+| D-411 擴大 | 加入 `auto-mode critique`、`--remote-control`、Agent 工具以別名指定模型、`fallbackModel: ["moda/m1"]`。前兩項與代理檔的路徑連 `availableModels` 也繞過，「只查封鎖」修不到 |
+| 狀態列不受 `disableAllHooks`、`allowManagedHooksOnly` 限制（已重現） | 新立缺陷，並補 REQ-167 條文 |
+| `/run` 不受 `deny` 與沙箱限制（已重現） | 請 sa 先實測 CC 的 `!`，再由 pm 決定 |
+| managed 寫了未實作的鍵沒有提示 | 新立低優先缺陷 |
+| REQ-115 與 REQ-167 對 managed 檔損毀的規定互相矛盾 | 請 pm 統一為中止啟動 |
+| 防止再發生 | 在 `module_lint.py` 加呼叫位置白名單，並把實測矩陣改寫成整合測試（報告第 6 節） |
+
+沒有驗證的部分列在報告第 7 節，主要是檔案工具、`agent-prompt`、背景會話與 `auto` 模式的分類器。
+
+### Lead（2027-01-01）：盤點採用；下一輪
+
+- 合併順序採用。D-406 的 `serde(skip)` 已補（`a84728e36`）；D-120 批 3 改在 `Cargo.toml` 鎖版本；SA-304 批 0 延後。
+- D-411 維持只查封鎖，驗收加入 B2～B5。允許清單的缺口（A3、B1、B2、B3）另立一張單，採你建議的「名稱與來源換成可送出的模型」型別設計。
+- `--permission-prompt-tool` 改寫命令不受 `deny` 限制：sa 先前實測 CC 相同，屬既定行為，請在報告矩陣加註。
+
+下一輪：
+
+1. 允許清單單一判斷的設計（型別、來源分類、呼叫端遷移、分批），放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`。
+2. 報告第 6 節的機械檢查：寫出 `module_lint.py` 白名單的具體規則與初始清單，交 coordinator 以流程 PR 實作；實測矩陣改寫成整合測試的設計，交 lead 派工。
+3. 稽核外掛 frontmatter 的 `install` 命令（`cli/commands/plugin/install.rs` 以 `sh -c` 執行）：何時執行、有沒有先詢問、managed 能否停用；在隔離沙盒中以假外掛重現，**不可在真實 HOME 執行**。

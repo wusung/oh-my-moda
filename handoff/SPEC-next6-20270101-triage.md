@@ -884,6 +884,59 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 **測試**（`cli/tests/it/d410_no_overwrite.rs`，每例只改一項）：四路徑 × {尾逗號, 頂層陣列} → 非零、位元組不變／改成合法檔 → 寫入且其他鍵保留；檔案不存在與空白檔照常建立；`/output-style` 目標為連結 → 不寫；憑證壞檔含 canary → stdout／stderr 無 canary。修前須失敗。
 **文件：** changelog 標行為變更。**衝突：** managed `autoCompactWindow` 單不同檔；SA-063／SA-067 的 import 相關改動未查。
 
+### D-413 定稿：使用者叫用技能不再執行腳本（可派；產品約 +60／−170、測試 +220／−150、文件約 60 行；一 PR 兩 commit）
+
+依據 REQ-007「附腳本的技能不直接執行」節（`REQ-007-skills.md:75-80`）。讀碼，未執行。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`、`cli/`＝`…/oh-my-moda-cli/`。
+**範圍：** 唯一執行點 `agent/skills.rs:270` `execute_skill`，呼叫端 `slash_commands.rs:168`、`slash_commands/top_level_skill.rs:105`。受影響：互動 `/<名>`、`/skill <名>`、`-p` 三種格式的 `/<名>`、外掛與 `skills.paths`（`--safe-mode`、`--bare`、`auto_load=false` 下也執行）。`Skill` 工具、子代理 preload、遠端控制不執行。
+**改法：**
+- 刪 `execute_skill`、`retry_on_etxtbsy`、`resolve_script`、逾時常數；`script_path`／`timeout` 改記「已忽略欄位」（`script`、`run.sh`、`timeout_secs`；沒有 `timeout` 欄位）。
+- `/<名>` 回內文＋`Base directory for this skill:`、代換 `$ARGUMENTS`／`${CLAUDE_SKILL_DIR}`；Registered 分支用 `.literal()`（內嵌命令不執行）。
+- `top_level_skill.rs:61-64` 刪附腳本分支，一律走 Catalog（內嵌命令才受權限、沙箱、managed 管制）。
+- 顯示文字：`slash_commands.rs:290,310,586-588`、`cli/src/commands/plugin/details.rs:60-61`。
+**預設（lead）：** 只有腳本、內文空白 → 只送目錄標頭與引數，stderr 提示腳本不再自動執行；警告僅使用者叫用時一行（指名技能、欄位、遷移寫法）；`script` 指向不存在或目錄外 → 忽略並警告，不讓載入失敗；`/skill <名>` 維持印到畫面。
+**遷移寫法：** `` !`bash ${CLAUDE_SKILL_DIR}/run.sh` ``（`--bare`、`--safe-mode`、`auto_load=false` 下內嵌命令不執行；未信任資料夾另受 D-383 限制）。
+**測試**（`cli/tests/it/d413_skill_script.rs`，`run.sh` 建標記檔，每例只改一項；修前須失敗）
+
+| 斷言：標記不存在 | 對照：標記存在 |
+|---|---|
+| `-p /sc`、無 allow，stub 回 `Bash` 執行腳本 | 只加 `Bash` allow |
+| 內嵌命令＋allow＋managed `disableSkillShellExecution` | 拿掉該鍵 |
+| 同上 fixture＋deny `Bash` | 拿掉 deny |
+| 同上＋`sandbox.failIfUnavailable` 且沙箱不可用 | 拿掉該鍵 |
+
+第一列另覆蓋互動、stream-json 輸入、`--plugin-dir`、`/skill sc`、`--safe-mode`／`--bare`／`auto_load=false`（後三者對照只能用「模型呼叫 `Bash`＋allow」）。deny `Skill` 只斷言不直接執行（它本來就不擋使用者的內嵌命令）。
+**既有測試：** 刪 `agent/skills/tests.rs:55,74,96,114,130,142,154`、改寫 `:13`；`agent/tests/it/skills_test.rs:47,63` 改「不執行、回內文」；`cli/tests/it/d320_slash_skills.rs:123`；`d256_positions.rs:78` 去掉腳本段、保留 statusLine 斷言。
+**Commit：** 行為＋測試（舊測試同 commit）→ `docs/skills.md:13,36-37,48-49,70-101`、`usage.md`、changelog。
+**衝突：** PR #1097、`D-230` 分支也改 `slash_commands.rs`（776／800，本單應淨減）；SA-424、434 之後改 `top_level_skill.rs`，本單先合。
+**要 sa 補（不擋派工）：** CC 對空內文技能、未知欄位的實際行為；REQ-007 原 FR-007-01～04、AC-007-01～03、NFR-007-03 加註或改寫。
+**另報 pm：** frontmatter `install` 在 `plugin install` 時以 `sh -c` 執行（`commands/plugin/install.rs:289-323`），建議另行稽核。
+
+### D-414 定稿：managed 檔損毀中止啟動、型別錯誤取最嚴格值（可派；產品約 350、測試約 450 行；一 PR 三 commit）
+
+依 lead 更正與 sa 實測 `1e34756df`（REQ-165 末節）。讀碼，未執行。`config/`＝`oh-my-moda/crates/oh-my-moda-config/src/`、`cli/`＝`…/oh-my-moda-cli/src/`。
+**中止（exit 1）只限：** 讀不到（權限、非 UTF-8、目錄／非一般檔、斷掉或循環連結）、不是合法 JSON、頂層非物件。檔案不存在照常；正常連結照常。
+**不中止，警告 `Managed settings contain invalid entries (remaining valid policies are still enforced)`：**
+
+| 鍵（型別錯誤） | 生效值 |
+|---|---|
+| `allowManagedPermissionRulesOnly`、`allowManagedHooksOnly`、`allowManagedMcpServersOnly`、`disableSkillShellExecution`、`permissions.block*OutsideWorkingDirectories`、`enforceAvailableModels` | `true`（`"true"` 亦然）；`null`＝未設。後三個鍵 sa 未測，比照鎖定類 |
+| `permissions.disableBypassPermissionsMode` | 視為 `"disable"` |
+| `disableAllHooks` | 忽略該欄 |
+| `deniedModels`、`availableModels`（**sa 未測，草案**） | 字串＝單項清單；其他型別中止。不可視同未設 |
+| `permissions.deny` 等權限、`sandbox` | **維持現行 fail-closed**（比 CC 嚴；CC 是忽略該欄），pm 確認 |
+
+**現行需改正：** `allowManagedHooksOnly`／`disableAllHooks` 在 `load_settings` 路徑會中止（`settings/hook_policy.rs:172`、`cli/setup/endpoint_trust.rs:51`）→ 改照上表；`allowManagedMcpServersOnly` 非 `true` 靜默當 false（`denied_mcp/allowed.rs:36`）→ true；block 兩鍵非布林被忽略（`block.rs:72`）→ true；模型四鍵視同未設（`settings/policy_layers.rs:49-206`）。
+**設計：** 新 `config/managed_policy.rs`（讀一次、檢查、改寫成最嚴格值、存快照 `OnceLock`，鍵表一行一筆）＋`cli/setup/managed_gate.rs`；`main.rs` 在 `--version` 之後、`version_gate` 之前加一行（197／200）。
+- **所有 managed 讀取端必須改讀快照**，否則改寫值不生效：`layer_merge.rs:323`、`broken_files.rs`、`read_layer_file` 各用戶、`block.rs:72,144`、`settings_env/merge.rs:36`、`shell/project_env.rs:19`、`mcpjson_choices.rs:132`、`mcp_events.rs:110`、`model_pricing.rs:107`、`auto_memory.rs:21`、`retention.rs:43`、`version_gate.rs:36`、`denied_mcp*.rs`。只有 CLI 裝快照；變更需重啟。
+- 錯誤訊息：`ommd: 未啟動：managed 設定 <路徑>：<鍵或行列>`，只寫 stderr，**不含檔案值**（`denied_mcp.rs` 的 `got {value}` 不可沿用）。
+**各模式：** `--version`／`--help`／`update`／`install`／`doctor`（列路徑與鍵，exit 0）可執行；`-p`、互動、`--bg`、respawn、worker、遠端控制啟動、其他子命令（含 `mcp add/remove`）中止；`--safe-mode`、`--bare` 不豁免。
+**Commit：** ① `managed_policy`＋單元測試 ② 閘門、doctor、端對端、舊測試、`usage.md` ③ 讀取端改讀快照。三者同一 PR。
+**測試**（`cli/tests/it/d414_managed_abort.rs`，修前須失敗；斷言模型請求 0、hook 與 MCP 標記 0、輸出無哨兵字串）：截斷 JSON／完整；頂層 `[]`／`{}`；目錄、000、斷連結／正常連結；`allowManagedHooksOnly:"yes"` 使用者 hook 不跑且會話照常／`false` 會跑；`deniedModels:"m1"` 擋 `m1`／`["m2"]` 放行；`disableAllHooks:"true"` hook 照跑／`true` 不跑；壞檔下 `doctor`、`--version` 可執行；`--bg` 不留紀錄。
+**既有測試要改：** `d179_broken_settings_mcp.rs:61-196`、`sa359_mcp_http.rs:90-112`（清單靠搜尋，可能不全）。
+**衝突：** D-412 新增的 managed 讀取端，後合者改讀快照；PR #1108 改 `main.rs`；D-409 僅 `tests/it/main.rs`。
+**pm 裁決（預設）：** ① backlog D-414 驗收「`deniedModels` 寫成字串 → 非 0」與更正衝突，需改 ② 0 位元組：CC 視為未設定，預設**中止**（FR-115-13）③ FR-175-01／15、AC-175-13、AC-115-12／15／16 由 sa 修訂 ④ managed `hooks` 壞條目維持現行，另立。
+**要 sa 補：** `deniedModels`／`availableModels`／`availableModelsMatch`／`deniedMcpServers` 型別錯誤與 `null`；哪些子命令仍可執行；熱重載。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。
@@ -1137,3 +1190,14 @@ sa 補測在 REQ-314「CC 2.1.358 補測」一節（`1401561d2`）。lead 意見
 
 - 附腳本的技能不經權限判斷＝**D-413**；managed 檔損毀照常啟動＝**D-414**。D-414 條文已明確，請先寫；D-413 等 pm 對「照 CC 移除直接執行」的裁決。
 - 之後：SA-139 可依 sa 實測改寫（`fd9cc3de8`，REQ-130）。
+
+### Lead（2027-01-01）：D-414 範圍更正（依 sa 實測 `1e34756df`，REQ-165；取代前面「政策鍵型別錯誤也中止」）
+
+照 CC 2.1.358：
+
+- **只有整個檔案無法讀取、不是合法 JSON，或頂層不是物件時才中止啟動**，結束碼 1。
+- 鎖定類的鍵型別錯誤：以最嚴格的值生效並警告，不中止。
+- `disableAllHooks` 型別錯誤：忽略該欄並警告。
+- `deniedModels`、`availableModels` 等清單類的鍵型別錯誤：先看 sa 的實測有沒有涵蓋；沒有就請 sa 補一項。在有實測前，草案是寫成字串時視為只有一個項目的清單，其他型別中止啟動；不可像現在一樣視同未設。
+
+REQ-164 FR-164-10 與 REQ-167 OQ-1 的「型別錯誤也中止」由 pm 同步修訂。

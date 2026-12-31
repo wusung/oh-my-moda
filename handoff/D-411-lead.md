@@ -42,3 +42,11 @@ goal 評估與沙箱判定未重現，遠端控制未測；這三項在 Reply �
 ### Lead 派工（2027-01-01）
 
 worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792`（分支 `D-411-swe-20262792`，從 main 分出）。D-409 尚未合入，兩者改的檔案不同；測試不要依賴 D-409 的行為。
+
+### Lead 補充（2027-01-01，依判斷入口盤點）
+
+盤點報告：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/report.md` 第 3 節與第 5 節 A3、B1～B5。
+
+1. 把關要放在所有請求都會經過的模型用戶端，不可放在主迴圈，否則分類器與 `auto-mode critique` 仍在外面。
+2. 驗收再加四個入口，同樣是封鎖 `m1` 時 0 個 `m1` 請求、對照封鎖 `m2`：`auto-mode critique`、`--remote-control`、Agent 工具 `model: "opus"` 而別名展開為 `m1`、`fallbackModel: ["moda/m1"]`。
+3. 本單仍**只查封鎖**。`availableModels` 被繞過的部分（代理檔取不到模型清單、`--continue`、`auto-mode critique`、`--remote-control`）另立一張單，不要併入。
