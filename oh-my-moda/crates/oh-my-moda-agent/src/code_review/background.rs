@@ -22,6 +22,8 @@ pub struct Notification {
     /// `Ok`＝findings 輸出；`Err`＝錯誤說明。
     pub result: Result<String, String>,
     pub elapsed: Duration,
+    /// 審查模型呼叫的累計 token 數（input＋output；端點未回報時為 0）。
+    pub tokens: u64,
     /// D-124：審查開始後對話已切換（`/clear`、`/resume`）；只顯示，不送模型。
     pub detached: bool,
 }
@@ -49,12 +51,13 @@ impl Notification {
         format!(
             "<task-notification>\n<task-id>{id}</task-id>\n<status>{status}</status>\n\
              <summary>{summary}</summary>\n<result>\n{result}\n</result>\n\
-             <usage><duration_ms>{ms}</duration_ms></usage>\n</task-notification>",
+             <usage><duration_ms>{ms}</duration_ms><tokens>{tokens}</tokens></usage>\n</task-notification>",
             id = self.task_id,
             status = if self.result.is_ok() { "completed" } else { "failed" },
             summary = self.summary(),
             result = self.body(),
             ms = self.elapsed.as_millis(),
+            tokens = self.tokens,
         )
     }
 }
@@ -70,8 +73,12 @@ fn format_elapsed(elapsed: Duration) -> String {
 struct State {
     started: usize,
     running: usize,
+    /// 執行中審查的開始時間（無執行中者為 None）；用於底部狀態列顯示已耗時間。
+    started_at: Option<Instant>,
     /// 對話切換次數；審查開始與完成時不同，表示已換過對話。
     conversation: usize,
+    /// 執行中審查的命令名（`code-review`／`review`，無時為 None）。
+    running_command: Option<String>,
     ready: Vec<Notification>,
 }
 
@@ -90,14 +97,20 @@ impl BackgroundReviews {
         command::validate(tokens)?;
         let command = name.to_string();
         let tokens: Vec<String> = tokens.iter().map(|s| s.to_string()).collect();
+        let begun = Instant::now();
+        let short = command.trim_start_matches('/').to_string();
         let (task_id, conversation) = {
             let mut state = self.lock();
+            let was_idle = state.running == 0;
             state.started += 1;
             state.running += 1;
-            (format!("{}-{}", command.trim_start_matches('/'), state.started), state.conversation)
+            if was_idle {
+                state.started_at = Some(begun);
+                state.running_command = Some(short.clone());
+            }
+            (format!("{short}-{}", state.started), state.conversation)
         };
-        let message = format!("Running in the background as @{}", command.trim_start_matches('/'));
-        let begun = Instant::now();
+        let message = format!("Running in the background as @{}", short);
         let review = tokio::spawn(async move {
             let claude_md = command::load_claude_md(&env);
             let ctx = Context { model, env, state: session::global(), claude_md };
@@ -107,11 +120,15 @@ impl BackgroundReviews {
         let queue = self.clone();
         tokio::spawn(async move {
             // 審查 task panic 時也要回報，否則等待者永遠等不到通知。
-            let result = match review.await {
-                Ok(outcome) => outcome.map_err(|e| e.to_string()),
-                Err(e) => Err(format!("review task aborted: {e}")),
+            let review = review.await;
+            let (result, tokens) = match review {
+                Ok(outcome) => match outcome.map_err(|e| e.to_string()) {
+                    Ok((out, n)) => (Ok(out), n),
+                    Err(e) => (Err(e), 0),
+                },
+                Err(e) => (Err(format!("review task aborted: {e}")), 0),
             };
-            let note = Notification { task_id, command, result, elapsed: begun.elapsed(), detached: false };
+            let note = Notification { task_id, command, result, elapsed: begun.elapsed(), detached: false, tokens };
             queue.finish(note, conversation);
         });
         Ok(message)
@@ -120,6 +137,10 @@ impl BackgroundReviews {
     fn finish(&self, mut notification: Notification, conversation: usize) {
         let mut state = self.lock();
         state.running -= 1;
+        if state.running == 0 {
+            state.started_at = None;
+            state.running_command = None;
+        }
         notification.detached = state.conversation != conversation;
         state.ready.push(notification);
         self.inner.1.notify_all();
@@ -135,6 +156,21 @@ impl BackgroundReviews {
     /// 是否有審查仍在執行。
     pub fn is_running(&self) -> bool {
         self.lock().running > 0
+    }
+
+    /// 執行中的審查數量。
+    pub fn running_count(&self) -> usize {
+        self.lock().running
+    }
+
+    /// 執行中審查的已耗時間；無執行中者回 None。
+    pub fn running_elapsed(&self) -> Option<Duration> {
+        self.lock().started_at.map(|s| s.elapsed())
+    }
+
+    /// 執行中審查的命令名（`code-review` 或 `review`）；無時回 None。
+    pub fn running_command(&self) -> Option<String> {
+        self.lock().running_command.clone()
     }
 
     /// 是否有尚未取出的完成通知。

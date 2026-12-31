@@ -53,7 +53,7 @@ async fn ac04_unreadable_pr_stops_without_fallback() {
     let mut c = ctx(&m, dir.path(), &state);
     c.env.path_env = Some(path);
     for target in ["404", "#404"] {
-        let err = run(&c, &[target]).await.unwrap_err().to_string();
+        let err = run(&c, &[target]).await.map(|(o, _)| o).unwrap_err().to_string();
         assert!(err.contains("cannot read 404") && err.contains("gh pr diff 404"), "{err}");
         assert!(err.contains("not reviewed") && err.contains("Could not resolve"), "{err}");
     }
@@ -68,7 +68,7 @@ async fn ac08_comment_posts_inline_once_per_finding() {
     let (log, path) = fake_gh(dir.path());
     let mut c = ctx(&m, dir.path(), &state);
     c.env.path_env = Some(path);
-    let out = run(&c, &["--comment", "7"]).await.unwrap();
+    let out = run(&c, &["--comment", "7"]).await.map(|(o, _)| o).unwrap();
     assert!(out.contains("BUG pr one") && out.contains("posted 2 comment(s) to 7"), "{out}");
     let posts: Vec<Vec<String>> = calls(&log).into_iter().filter(|c| c[0] == "api").collect();
     assert_eq!(posts.len(), 2, "{posts:?}");
@@ -79,7 +79,7 @@ async fn ac08_comment_posts_inline_once_per_finding() {
         lines.extend(p.iter().filter(|a| a.starts_with("line=")).cloned());
     }
     assert_eq!(lines, vec!["line=2".to_string(), "line=4".to_string()]);
-    let out = run(&c, &["--comment", "7"]).await.unwrap();
+    let out = run(&c, &["--comment", "7"]).await.map(|(o, _)| o).unwrap();
     assert!(out.contains("posted 0 comment(s)") && out.contains("2 already posted"), "{out}");
     assert_eq!(calls(&log).iter().filter(|c| c[0] == "api").count(), 2, "重試不得重複發布");
 }
@@ -91,7 +91,7 @@ async fn comment_without_pr_errors() {
     let (log, path) = fake_gh(dir.path());
     let mut c = ctx(&m, dir.path(), &state);
     c.env.path_env = Some(path);
-    let err = run(&c, &["--comment"]).await.unwrap_err().to_string();
+    let err = run(&c, &["--comment"]).await.map(|(o, _)| o).unwrap_err().to_string();
     assert!(err.contains("no pull request / merge request found"), "{err}");
     assert_eq!(calls(&log).iter().filter(|c| c[0] == "api").count(), 0);
 }
