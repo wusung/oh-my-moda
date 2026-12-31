@@ -126,9 +126,21 @@ impl AgenticLoop {
         }
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
+        let session = self.hook_session();
+        let agent = session
+            .agent
+            .as_ref()
+            .map(|(id, typ)| (id.as_str(), typ.as_str()));
         let outcome = self
             .hooks
-            .run_pre_tool_use(&call.name, &sent, &self.session_id, &cwd.to_string_lossy(), self.scratchpad_dir.as_deref())
+            .run_pre_tool_use_as(
+                &call.name,
+                &sent,
+                &self.session_id,
+                &cwd.to_string_lossy(),
+                self.scratchpad_dir.as_deref(),
+                agent,
+            )
             .await;
         for warning in &outcome.warnings {
             eprintln!("{warning}");

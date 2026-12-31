@@ -1,7 +1,7 @@
 use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
 use crate::tool::bash::sandbox_status;
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{HookMatcher, Settings};
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
 use crate::AgenticLoop;
@@ -380,6 +380,19 @@ impl Agent {
                 "default".to_string()
             }
         });
+    }
+
+    /// 目前 `default_agent_type` 對應代理定義的 hook 群組；沒有時為空（SA-392）。
+    pub fn agent_hooks(&self) -> Vec<(String, HookMatcher)> {
+        let Some(name) = self.default_agent_type.as_deref() else {
+            return Vec::new();
+        };
+        self.subagent_manager
+            .list_agent_types()
+            .into_iter()
+            .find(|t| t.name == name)
+            .map(|t| t.hooks.groups.clone())
+            .unwrap_or_default()
     }
 
     /// Forward a prompt to a subagent and return the result.

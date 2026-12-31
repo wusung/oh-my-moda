@@ -65,6 +65,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 #[cfg(test)] use serde_json::Value; // 同上
+use oh_my_moda_config::settings::HookMatcher;
 use oh_my_moda_hooks::{Hooks, PromptContext};
 use generate::TurnFallback;
 #[cfg(test)] use generate::format_fallback_notice;
@@ -94,6 +95,8 @@ pub struct AgenticLoop {
     pub is_subagent: bool,
     /// Hooks manager
     hooks: Hooks,
+    /// 目前代理定義的 hook 群組（SA-392），由 `Agent::agent_hooks()` 填入。
+    agent_hook_groups: Vec<(String, HookMatcher)>,
     /// 這一批工具的 PostToolUse hook 要求結束回合（SA-346）。
     hook_stop: Option<post_tool_hook::HookStop>,
     /// Optional system prompt to be sent as the first message with role="system"
@@ -190,6 +193,7 @@ impl AgenticLoop {
             system_prompt_source: None,
             auto_turn: Default::default(),
             session_id: uuid::Uuid::new_v4().to_string(),
+            agent_hook_groups: Vec::new(),
             history: Vec::new(),
             history_recorder: None,
             earlier_prompts: Vec::new(),
@@ -218,6 +222,12 @@ impl AgenticLoop {
     /// 設定本回合可執行的外掛 hook（SA-348）；與設定檔 hook 共用 `Hooks` 的執行端。
     pub fn set_plugin_hooks(&mut self, plugins: Vec<oh_my_moda_hooks::PluginHooks>) {
         self.hooks.set_plugins(plugins);
+    }
+
+    /// 設定目前代理定義的 hook 群組（SA-392）；與設定檔／外掛 hook 共用 `Hooks` 的執行端。
+    pub fn set_agent_hooks(&mut self, groups: Vec<(String, HookMatcher)>) {
+        self.hooks.set_agent(groups.clone());
+        self.agent_hook_groups = groups;
     }
 
     /// Override the session id (e.g. CLI-provided id for output events).

@@ -4,7 +4,8 @@
 use super::parse::{parse_file, Outcome};
 use super::scan::{collect, read_capped, MAX_FILE_BYTES};
 use super::*;
-use oh_my_moda_config::settings::PermissionMode;
+use crate::subagent::agent_hooks::AgentHooks;
+use oh_my_moda_config::settings::{HookMatcher, PermissionMode};
 use std::fs;
 use std::path::Path;
 
@@ -591,6 +592,40 @@ fn only_exactly_trusted_projects_keep_inline_servers() {
         assert_eq!(run(Layer::Managed, level), (true, None));
     }
     assert_eq!(run(Layer::Project, TrustLevel::Exact), (true, None));
+}
+
+/// 專案層的代理 `hooks` 只在資料夾本身受信任時保留；未受信任時清空 `groups`，
+/// 代理照常載入。使用者層與 managed 不受限（SA-392）。
+#[test]
+fn only_exactly_trusted_projects_keep_agent_hooks() {
+    let run = |layer: Layer, level: TrustLevel| {
+        let (mut agent, _) = parse_ok("---\nname: a\ndescription: d\n---\nx");
+        agent.hooks = AgentHooks {
+            groups: vec![("PreToolUse".to_string(), HookMatcher { matcher: "*".to_string(), hooks: vec![] })],
+            warnings: vec![],
+        };
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer, path, folder, agent };
+        let warning = restrict_hooks(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        (winner.agent.hooks.groups.len(), warning)
+    };
+    for level in [TrustLevel::Untrusted, TrustLevel::Parent] {
+        let (left, warning) = run(Layer::Project, level);
+        let warning = warning.unwrap();
+        assert_eq!(left, 0, "{level:?}");
+        assert!(
+            ["/p/.claude/agents/a.md", "PreToolUse", "trusted-folders"]
+                .iter()
+                .all(|part| warning.contains(part)),
+            "{warning}"
+        );
+    }
+    assert_eq!(run(Layer::User, TrustLevel::Untrusted), (0, None));
+    assert_eq!(run(Layer::Managed, TrustLevel::Untrusted), (0, None));
+    assert_eq!(run(Layer::Project, TrustLevel::Exact), (1, None));
 }
 
 #[test]
