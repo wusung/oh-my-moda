@@ -1,190 +1,251 @@
 use super::*;
-use crate::question_card::keys::Key;
 
-fn single(qs: &[(&str, bool)]) -> Card {
-    let questions = qs.iter().map(|(_, multi)| Question { options: 3, multi: *multi }).collect();
-    Card::new(questions)
+const SINGLE: Question = Question { options: 3, multi: false };
+const MULTI: Question = Question { options: 3, multi: true };
+const OTHER: usize = 3;
+const SUBMIT: usize = 4;
+
+fn card(questions: &[Question]) -> Card {
+    Card::new(questions.to_vec())
+}
+
+fn typed(card: &mut Card, text: &str) -> Outcome {
+    text.chars().map(|c| card.press(Key::Char(c))).last().unwrap()
+}
+
+fn press(card: &mut Card, keys: &[Key]) -> Outcome {
+    keys.iter().map(|k| card.press(k.clone())).last().unwrap()
+}
+
+fn answer(options: &[usize], text: Option<&str>) -> Chosen {
+    Chosen { options: options.to_vec(), text: text.map(str::to_string) }
 }
 
 #[test]
-fn single_number_chooses_and_submits() {
-    let mut card = single(&[("db", false)]);
-    assert_eq!(card.press(Key::Char('2')), Outcome::Continue); // 非自填列 Char 不選
-    assert_eq!(card.press(Key::Digit(2)), Outcome::Submit);
-    let c = card.chosen(0);
-    assert_eq!(c.options, vec![1]);
-    assert_eq!(c.text, None);
-}
-
-#[test]
-fn single_enter_chooses_cursor_item() {
-    let mut card = single(&[("db", false)]);
-    card.press(Key::Down); // cursor -> 1 (SQLite)
-    assert_eq!(card.press(Key::Enter), Outcome::Submit);
-    assert_eq!(card.chosen(0).options, vec![1]);
-}
-
-#[test]
-fn single_digit_out_of_range_ignored() {
-    let mut card = single(&[("db", false)]);
-    assert_eq!(card.press(Key::Digit(9)), Outcome::Continue);
-    assert_eq!(card.chosen(0).options, Vec::<usize>::new());
-}
-
-#[test]
-fn single_custom_fill_then_enter_submits() {
-    let mut card = single(&[("db", false)]);
-    card.press(Key::Digit(4)); // 移到自填列 (第4列)
-    for c in "Postgres".chars() {
-        card.press(Key::Char(c));
+fn up_and_down_wrap_around() {
+    for (question, last) in [(SINGLE, OTHER), (MULTI, SUBMIT)] {
+        let mut c = card(&[question]);
+        press(&mut c, &[Key::Up]);
+        assert_eq!(c.entries[0].cursor, last);
+        press(&mut c, &[Key::Down]);
+        assert_eq!(c.entries[0].cursor, 0);
     }
-    assert_eq!(card.press(Key::Enter), Outcome::Submit);
-    assert_eq!(card.chosen(0).text, Some("Postgres".to_string()));
 }
 
 #[test]
-fn single_custom_fill_empty_enter_noop() {
-    let mut card = single(&[("db", false)]);
-    card.press(Key::Digit(4));
-    assert_eq!(card.press(Key::Enter), Outcome::Continue);
-    assert_eq!(card.chosen(0).text, None);
+fn single_enter_or_digit_picks_and_submits() {
+    let mut c = card(&[SINGLE]);
+    assert_eq!(press(&mut c, &[Key::Down, Key::Enter]), Outcome::Submit);
+    assert_eq!(c.chosen(0), answer(&[1], None));
+    let mut c = card(&[SINGLE]);
+    assert_eq!(typed(&mut c, "3"), Outcome::Submit);
+    assert_eq!(c.chosen(0), answer(&[2], None));
 }
 
 #[test]
-fn single_custom_fill_backspace_clears() {
-    let mut card = single(&[("db", false)]);
-    card.press(Key::Digit(4));
-    card.press(Key::Char('a'));
-    card.press(Key::Backspace);
-    assert_eq!(card.chosen(0).text, None);
+fn single_other_digit_only_moves_there() {
+    let mut c = card(&[SINGLE]);
+    assert_eq!(typed(&mut c, "4"), Outcome::Continue);
+    assert_eq!((c.entries[0].cursor, c.entries[0].text.as_str()), (OTHER, ""));
+    // 已在自填列時，數字是文字。
+    typed(&mut c, "42");
+    assert_eq!(c.entries[0].text, "42");
 }
 
 #[test]
-fn multi_digit_toggles_cursor_stays() {
-    let mut card = single(&[("feat", true)]);
-    card.press(Key::Digit(1));
-    assert!(card.entries[0].picked[0]);
-    assert_eq!(card.entries[0].cursor, 0);
-    card.press(Key::Digit(1));
-    assert!(!card.entries[0].picked[0]);
+fn single_other_needs_text() {
+    let mut c = card(&[SINGLE]);
+    typed(&mut c, "4 ");
+    assert_eq!(press(&mut c, &[Key::Enter]), Outcome::Continue);
+    assert_eq!(c.chosen(0), answer(&[], None));
+    typed(&mut c, "自填 ");
+    assert_eq!(press(&mut c, &[Key::Enter]), Outcome::Submit);
+    assert_eq!(c.chosen(0), answer(&[], Some("自填")));
 }
 
 #[test]
-fn multi_space_toggles_cursor_item() {
-    let mut card = single(&[("feat", true)]);
-    card.press(Key::Down); // cursor 1
-    assert_eq!(card.press(Key::Char(' ')), Outcome::Continue);
-    assert!(card.entries[0].picked[1]);
+fn single_answers_replace_each_other() {
+    let mut c = card(&[SINGLE, SINGLE]);
+    typed(&mut c, "x");
+    press(&mut c, &[Key::Enter]);
+    c.tab = 0;
+    press(&mut c, &[Key::Up, Key::Enter]);
+    assert_eq!(c.chosen(0), answer(&[2], None));
+    c.tab = 0;
+    typed(&mut c, "y");
+    // 還沒按 Enter，答案不變。
+    assert_eq!(c.chosen(0), answer(&[2], None));
+    press(&mut c, &[Key::Enter]);
+    assert_eq!(c.chosen(0), answer(&[], Some("y")));
 }
 
 #[test]
-fn multi_enter_toggles_cursor_item() {
-    let mut card = single(&[("feat", true)]);
-    assert_eq!(card.press(Key::Enter), Outcome::Continue);
-    assert!(card.entries[0].picked[0]);
+fn multi_digits_toggle_without_moving() {
+    let mut c = card(&[MULTI]);
+    assert_eq!(typed(&mut c, "134"), Outcome::Continue);
+    assert_eq!(c.entries[0].picked, [true, false, true, true]);
+    assert_eq!(c.entries[0].cursor, 0);
+    typed(&mut c, "14");
+    assert_eq!(c.entries[0].picked, [false, false, true, false]);
 }
 
 #[test]
-fn multi_custom_fill_marks_fill_and_toggles() {
-    let mut card = single(&[("feat", true)]);
-    card.press(Key::Char('x'));
-    assert!(card.entries[0].picked[3]); // 自填列被勾選
-    assert_eq!(card.entries[0].cursor, 3);
-    assert_eq!(card.entries[0].text, "x");
+fn multi_space_and_enter_toggle_the_current_option() {
+    for key in [Key::Char(' '), Key::Enter] {
+        let mut c = card(&[MULTI]);
+        assert_eq!(press(&mut c, &[Key::Down, key.clone()]), Outcome::Continue);
+        assert_eq!(c.entries[0].picked, [false, true, false, false]);
+        press(&mut c, &[key]);
+        assert_eq!(c.entries[0].picked, [false; 4]);
+    }
 }
 
 #[test]
-fn multi_submit_then_finishes() {
-    let mut card = single(&[("feat", true)]);
-    card.press(Key::Digit(1));
-    card.press(Key::Digit(4)); // 移到自填列
-    card.press(Key::Enter); // 移到 Submit 列
-    card.press(Key::Enter); // 完成
-    assert_eq!(card.press(Key::Enter), Outcome::Submit);
-    let c = card.chosen(0);
-    assert_eq!(c.options, vec![0]);
-    assert_eq!(c.text, None);
+fn multi_other_then_submit() {
+    let mut c = card(&[MULTI]);
+    typed(&mut c, "2自 填");
+    assert_eq!((c.entries[0].cursor, c.entries[0].picked[OTHER]), (OTHER, true));
+    assert_eq!(press(&mut c, &[Key::Enter]), Outcome::Continue);
+    assert_eq!(c.entries[0].cursor, SUBMIT);
+    assert_eq!(press(&mut c, &[Key::Enter]), Outcome::Submit);
+    assert_eq!(c.chosen(0), answer(&[1], Some("自 填")));
 }
 
 #[test]
-fn two_questions_second_after_first() {
-    let mut card = Card::new(vec![
-        Question { options: 3, multi: false },
-        Question { options: 3, multi: true },
-    ]);
-    assert_eq!(card.press(Key::Digit(2)), Outcome::Continue);
-    assert_eq!(card.tab, 1);
-    assert_eq!(card.press(Key::Digit(3)), Outcome::Continue);
-    assert!(card.entries[1].picked[2]);
+fn multi_unchecked_or_blank_other_is_not_an_answer() {
+    let mut c = card(&[MULTI]);
+    typed(&mut c, "x");
+    press(&mut c, &[Key::Up]);
+    typed(&mut c, "4");
+    assert_eq!(c.chosen(0), answer(&[], None));
+    typed(&mut c, "4");
+    assert_eq!(c.chosen(0), answer(&[], Some("x")));
+    let mut c = card(&[MULTI]);
+    typed(&mut c, "4");
+    assert_eq!(c.chosen(0), answer(&[], None));
 }
 
 #[test]
-fn review_page_one_and_two() {
-    let mut card = Card::new(vec![
-        Question { options: 3, multi: false },
-        Question { options: 3, multi: false },
-    ]);
-    card.press(Key::Digit(1)); // q0 完成 -> q1
-    assert_eq!(card.tab, 1);
-    card.press(Key::Digit(1)); // q1 完成 -> 審閱頁
-    assert!(card.on_review());
-    assert_eq!(card.press(Key::Digit(1)), Outcome::Submit);
+fn typing_or_pasting_elsewhere_goes_to_other() {
+    for question in [SINGLE, MULTI] {
+        for key in [Key::Char('字'), Key::Paste("字".to_string())] {
+            let mut c = card(&[question]);
+            assert_eq!(press(&mut c, &[key]), Outcome::Continue);
+            let entry = &c.entries[0];
+            assert_eq!((entry.cursor, entry.text.as_str(), entry.picked[OTHER]), (OTHER, "字", question.multi));
+        }
+    }
 }
 
 #[test]
-fn review_page_cancel() {
-    let mut card = Card::new(vec![
-        Question { options: 3, multi: false },
-        Question { options: 3, multi: false },
-    ]);
-    card.press(Key::Digit(1));
-    card.press(Key::Digit(1));
-    assert!(card.on_review());
-    assert_eq!(card.press(Key::Digit(2)), Outcome::Cancel);
+fn text_is_edited_at_the_caret() {
+    let mut c = card(&[SINGLE]);
+    typed(&mut c, "4甲乙丙");
+    press(&mut c, &[Key::Left, Key::Char('1'), Key::Paste("貼上".to_string())]);
+    assert_eq!(c.entries[0].text, "甲乙1貼上丙");
+    press(&mut c, &[Key::Backspace, Key::Backspace, Key::Backspace, Key::Backspace]);
+    assert_eq!((c.entries[0].text.as_str(), c.entries[0].caret), ("甲丙", 1));
+    press(&mut c, &[Key::Left, Key::Left, Key::Backspace]);
+    assert_eq!((c.entries[0].text.as_str(), c.entries[0].caret), ("甲丙", 0));
+    press(&mut c, &[Key::Right, Key::Right, Key::Right]);
+    assert_eq!(c.entries[0].caret, 2);
 }
 
 #[test]
-fn review_page_enter_submits() {
-    let mut card = Card::new(vec![
-        Question { options: 3, multi: false },
-        Question { options: 3, multi: false },
-    ]);
-    card.press(Key::Digit(1));
-    card.press(Key::Digit(1));
-    assert_eq!(card.press(Key::Enter), Outcome::Submit);
+fn backspace_outside_other_keeps_the_text() {
+    let mut c = card(&[SINGLE]);
+    typed(&mut c, "ab");
+    press(&mut c, &[Key::Up, Key::Backspace]);
+    assert_eq!(c.entries[0].text, "ab");
+    press(&mut c, &[Key::Down, Key::Backspace]);
+    assert_eq!(c.entries[0].text, "a");
 }
 
 #[test]
-fn esc_cancels_anywhere() {
-    let mut card = single(&[("db", false)]);
-    assert_eq!(card.press(Key::Cancel), Outcome::Cancel);
+fn left_and_right_switch_tabs_and_stop_at_the_ends() {
+    let mut c = card(&[SINGLE, MULTI]);
+    press(&mut c, &[Key::Left]);
+    assert_eq!(c.tab, 0);
+    press(&mut c, &[Key::Right]);
+    assert_eq!(c.tab, 1);
+    press(&mut c, &[Key::Right, Key::Right]);
+    assert_eq!((c.tab, c.on_review()), (2, true));
+    press(&mut c, &[Key::Left]);
+    assert_eq!(c.tab, 1);
 }
 
 #[test]
-fn review_left_returns_to_last_question() {
-    let mut card = Card::new(vec![
-        Question { options: 3, multi: false },
-        Question { options: 3, multi: false },
-    ]);
-    card.press(Key::Digit(1));
-    card.press(Key::Digit(1));
-    assert!(card.on_review());
-    card.press(Key::Left);
-    assert_eq!(card.tab, 1);
-    assert!(!card.on_review());
+fn other_row_switches_tabs_only_while_empty() {
+    let mut c = card(&[SINGLE, SINGLE]);
+    typed(&mut c, "4");
+    press(&mut c, &[Key::Right]);
+    assert_eq!(c.tab, 1);
+    let mut c = card(&[SINGLE, SINGLE]);
+    typed(&mut c, "4x");
+    press(&mut c, &[Key::Right]);
+    assert_eq!(c.tab, 0);
 }
 
 #[test]
-fn single_multi_right_goes_to_submit() {
-    let mut card = single(&[("feat", true)]);
-    card.press(Key::Right);
-    assert_eq!(card.entries[0].cursor, 4); // options+1 = 4 (Submit 列)
+fn right_reaches_submit_only_for_a_lone_multi_question() {
+    let mut c = card(&[MULTI]);
+    press(&mut c, &[Key::Left]);
+    assert_eq!(c.entries[0].cursor, 0);
+    press(&mut c, &[Key::Right]);
+    assert_eq!(c.entries[0].cursor, SUBMIT);
+    let mut c = card(&[SINGLE]);
+    press(&mut c, &[Key::Right]);
+    assert_eq!((c.tab, c.entries[0].cursor), (0, 0));
 }
 
 #[test]
-fn single_multi_right_does_not_apply_to_single() {
-    let mut card = single(&[("db", false)]);
-    let before = card.entries[0].cursor;
-    card.press(Key::Right);
-    assert_eq!(card.entries[0].cursor, before);
+fn every_question_leads_to_the_review_page() {
+    let mut c = card(&[SINGLE, MULTI]);
+    assert_eq!(typed(&mut c, "2"), Outcome::Continue);
+    assert_eq!(c.tab, 1);
+    typed(&mut c, "1");
+    // Next 列：最後一題之後是審閱頁，不直接送出。
+    assert_eq!(press(&mut c, &[Key::Up, Key::Enter]), Outcome::Continue);
+    assert!(c.on_review());
+    assert_eq!(press(&mut c, &[Key::Enter]), Outcome::Submit);
+    assert_eq!((c.chosen(0), c.chosen(1)), (answer(&[1], None), answer(&[0], None)));
+}
+
+#[test]
+fn going_back_shows_and_changes_the_answer() {
+    let mut c = card(&[SINGLE, SINGLE]);
+    typed(&mut c, "2");
+    press(&mut c, &[Key::Left]);
+    assert_eq!((c.tab, c.entries[0].cursor), (0, 1));
+    typed(&mut c, "1");
+    assert_eq!((c.tab, c.chosen(0)), (1, answer(&[0], None)));
+}
+
+#[test]
+fn review_page_submits_or_cancels() {
+    for (keys, expected) in [
+        (vec![Key::Char('1')], Outcome::Submit),
+        (vec![Key::Char('2')], Outcome::Cancel),
+        (vec![Key::Enter], Outcome::Submit),
+        (vec![Key::Down, Key::Enter], Outcome::Cancel),
+        (vec![Key::Up, Key::Enter], Outcome::Cancel),
+        (vec![Key::Down, Key::Down, Key::Enter], Outcome::Submit),
+        (vec![Key::Char('3')], Outcome::Continue),
+    ] {
+        let mut c = card(&[SINGLE, SINGLE]);
+        press(&mut c, &[Key::Right, Key::Right]);
+        assert_eq!(press(&mut c, &keys), expected, "{keys:?}");
+    }
+}
+
+#[test]
+fn cancel_works_everywhere_and_other_keys_do_nothing() {
+    for tab in 0..3 {
+        let mut c = card(&[SINGLE, MULTI]);
+        c.tab = tab;
+        let before = c.clone();
+        assert_eq!(c.press(Key::Other), Outcome::Continue);
+        assert_eq!(c, before);
+        assert_eq!(c.press(Key::Cancel), Outcome::Cancel);
+    }
 }

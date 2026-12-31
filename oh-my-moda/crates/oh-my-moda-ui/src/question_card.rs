@@ -1,69 +1,81 @@
-//! 提問卡互動迴圈：`Prompt::open()` → 畫出 → `enable_raw_mode` → 讀鍵、重畫 →
-//! 還原 raw mode → 換行。比照 `select_menu::select_with_key`。
+//! 提問卡：一次問一到多題，以鍵盤作答（SA-187）。畫面文字由呼叫端的 `render` 提供。
+//!
+//! 讀鍵經 [`crate::stdin_gate`] 的 `Prompt`，提問顯示之前的輸入不會成為答案。
 
-use std::io::{self, Read, Write};
-use std::time::Duration;
+use crate::stdin_gate::Prompt;
+use std::io::{self, Write};
 
-mod state;
 mod keys;
+mod state;
 
-use state::{Card, Outcome, Question};
-use keys::Key;
-use crate::select_menu::Timed;
+pub use keys::Key;
+pub use state::{Card, Chosen, Entry, Outcome, Question};
 
-/// 跑完一次提問：`None` 是取消或 EOF，`Some(card)` 是使用者送出。
-pub fn ask(
-    questions: Vec<Question>,
-    render: &dyn Fn(&Card) -> Vec<String>,
-) -> io::Result<Option<Card>> {
+/// 顯示提問並讀鍵，直到送出或取消。`None` 是取消或 EOF。
+///
+/// `render` 回傳的每一列都不可超過終端寬度，否則自動換行會使重畫錯位。
+pub fn ask(questions: Vec<Question>, render: &dyn Fn(&Card) -> Vec<String>) -> io::Result<Option<Card>> {
+    let mut prompt = Prompt::open()?;
     let mut card = Card::new(questions);
     let mut out = io::stdout();
-    let mut prev_rows: usize = 0;
-
-    let mut show = |card: &Card| -> io::Result<()> {
-        let rows = render(card);
-        if rows.len() < prev_rows {
-            // prev_rows 是外層 mut，這裡無法改；改用呼叫端處理。
-            let _ = rows;
-        }
-        for row in &rows {
-            write!(out, "\r\x1b[2K{}\r\n", row)?;
-        }
-        out.flush()
-    };
-
-    show(&card)?;
-    let raw = crossterm::terminal::enable_raw_mode().is_ok();
-    let result = (|| -> io::Result<Option<Card>> {
-        let stdin = io::stdin();
-        let mut stdin = stdin.lock();
-        let mut next = move |_wait: Option<Duration>| -> io::Result<Timed> {
-            let mut buf = [0u8; 1];
-            match stdin.read(&mut buf)? {
-                0 => Ok(Timed::Eof),
-                _ => Ok(Timed::Byte(buf[0])),
-            }
-        };
-        loop {
-            let Some(key) = keys::read(&mut next)? else {
-                // EOF：視為取消。
-                return Ok(None);
-            };
-            match card.press(key) {
-                Outcome::Continue => {
-                    show(&card)?;
-                }
-                Outcome::Submit => break,
-                Outcome::Cancel => return Ok(None),
-            }
-        }
-        Ok(Some(card))
-    })();
-
-    if raw {
-        let _ = crossterm::terminal::disable_raw_mode();
-    }
+    let mut drawn = 0;
+    draw(&mut out, &render(&card), &mut drawn)?;
+    let raw = RawMode::enable();
+    let submitted = run(&mut prompt, &mut out, &mut card, render, &mut drawn);
+    drop(raw);
     writeln!(out)?;
     out.flush()?;
-    result
+    Ok(submitted?.then_some(card))
 }
+
+/// 回傳是否送出。
+fn run(
+    prompt: &mut Prompt,
+    out: &mut io::Stdout,
+    card: &mut Card,
+    render: &dyn Fn(&Card) -> Vec<String>,
+    drawn: &mut usize,
+) -> io::Result<bool> {
+    let mut next = |wait| prompt.read_timed(wait);
+    loop {
+        let Some(key) = keys::read(&mut next)? else { return Ok(false) };
+        match card.press(key) {
+            Outcome::Continue => draw(out, &render(card), drawn)?,
+            Outcome::Submit => return Ok(true),
+            Outcome::Cancel => return Ok(false),
+        }
+    }
+}
+
+/// 存在期間為 raw mode；任何離開方式都會還原。
+struct RawMode(bool);
+
+impl RawMode {
+    fn enable() -> Self {
+        Self(crossterm::terminal::enable_raw_mode().is_ok())
+    }
+}
+
+impl Drop for RawMode {
+    fn drop(&mut self) {
+        if self.0 {
+            let _ = crossterm::terminal::disable_raw_mode();
+        }
+    }
+}
+
+/// 蓋掉上次畫的 `drawn` 列。列數變少時以空白列補足；不用 `\x1b[J`，會清掉固定底部區。
+fn draw(out: &mut impl Write, rows: &[String], drawn: &mut usize) -> io::Result<()> {
+    if *drawn > 0 {
+        write!(out, "\x1b[{drawn}A")?;
+    }
+    let total = rows.len().max(*drawn);
+    for i in 0..total {
+        write!(out, "\r\x1b[2K{}\r\n", rows.get(i).map_or("", String::as_str))?;
+    }
+    *drawn = total;
+    out.flush()
+}
+
+#[cfg(test)]
+mod tests;
