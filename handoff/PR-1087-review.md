@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1087-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 21cff803fb2433c63b97c1dee4b0ad9ce2759829
+**Review：** PASS
+
+**備註：**
+- FR-324-13 寫庫：實作存於 `~/.ommd/.chatgpt.json`，不寫 `.credentials.json`；理由已在 PR 說明與 accounts.rs 文件說明（舊版 ommd 重寫 `.credentials.json` 會丟不認的欄位，導致 refresh token 被覆蓋），每組 (client_id, subject) 一筆、同一電子郵件可多筆、不合併不覆蓋，核心語義未變，屬設計取捨，非缺陷。
+- `tests/fixtures/sa366/id_tokens.json`：分三段儲存的假 JWT 測試夾具，非真實憑證；checks.md 已將其列為憑證相關檔名，PASS 後是否自動合併由 platform／使用者依 pr_policy 判定，不影響本審查 PASS。
+- AC-01～15 與 17 以假 OAuth／假伺服器驗證；AC-16 需真實帳號，屬第 2 張後由 PM 上報，不在第 1 張範圍內。本審查未以「測試會失敗」作為 FAIL 理由。
