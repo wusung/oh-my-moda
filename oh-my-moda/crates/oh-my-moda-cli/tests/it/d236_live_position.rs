@@ -199,7 +199,8 @@ fn tools_prompts_queue_and_drafts_keep_the_position() {
     term.wait("多列草稿", |s| flat(&s.lines()).contains(&draft));
     let after = place(&term.screen(), "❯ go");
     assert_eq!((after.first, after.above), (before.first, 1), "底部區變高\n{}", dump(&term.screen()));
-    term.send("\x15");
+    // Ctrl+U 只刪一個畫面列（FR-335-03）；草稿三列。
+    term.send(&"\x15".repeat(3));
     term.wait("清掉草稿", |s| !flat(&s.lines()).contains("草稿"));
     assert_eq!(place(&term.screen(), "❯ go").first, before.first);
     stub.release();

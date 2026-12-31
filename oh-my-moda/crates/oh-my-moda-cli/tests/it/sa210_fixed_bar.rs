@@ -319,7 +319,8 @@ fn long_input_grows_upwards() {
     let rows = screen.wait("長高為兩列", |r| r[35].starts_with("❯ 字") && r[36].starts_with("  字"));
     assert_eq!((rows[34].as_str(), rows[37].as_str()), ("─".repeat(120).as_str(), "─".repeat(120).as_str()));
     assert_eq!(rows[39], MODE_LINE);
-    screen.keys(&["C-u"]);
+    // Ctrl+U 只刪一個畫面列（FR-335-03）；草稿兩列。
+    screen.keys(&["C-u", "C-u"]);
     screen.wait_bar("縮回一列", 120, "");
 }
 
