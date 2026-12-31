@@ -54,7 +54,7 @@ pub fn is_user_defined(agent: &Agent, name: &str) -> bool {
 }
 
 /// 依名稱找頂層技能；呼叫端須先持有 agent 的鎖，鎖不得跨 `await` 持有。
-pub fn find(agent: &Agent, name: &str) -> Option<Found> {
+fn find(agent: &Agent, name: &str) -> Option<Found> {
     let (registered, entry) = lookup(agent, name);
     let Some(entry) = entry else { return registered.map(Found::Registered) };
     let same_dir = |d: &SkillDefinition| d.dir.canonicalize().is_ok_and(|dir| dir == entry.dir);
@@ -111,12 +111,6 @@ async fn expand(found: Found, name: &str, args: &str) -> SkillPrompt {
 }
 
 impl SlashCommandHandler {
-    fn find_top_level(&self, name: &str) -> Option<Found> {
-        // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
-        let agent = self.agent.lock().expect("Failed to lock agent");
-        find(&agent, name)
-    }
-
     /// 技能設定 `user-invocable: false` 時，回傳要顯示給使用者的說明；不送模型。
     pub fn top_level_skill_refusal(&self, input: &str) -> Option<String> {
         let agent = self.agent.lock().expect("Failed to lock agent");

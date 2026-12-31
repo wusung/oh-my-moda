@@ -9,10 +9,6 @@ use serde_json::{json, Value};
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
-fn unavailable(name: &str) -> String {
-    format!("{name} isn't available in this environment.")
-}
-
 /// 在 `proj/.claude/` 寫入檔案。
 fn define(sb: &Sandbox, file: &str, text: &str) {
     let path = sb.path("proj/.claude").join(file);
@@ -61,14 +57,6 @@ fn assert_unchanged(sb: &Sandbox, args: &[&str], stdin: &str, original: &str, bo
     let last = last_user(&requests[0]);
     assert_eq!(last, original, "{args:?}: {last}");
     assert!(!last.contains(body), "{args:?}: {last}");
-}
-
-/// 不可用：只印說明，沒有請求，結束碼 0。
-#[track_caller]
-fn assert_unavailable(sb: &Sandbox, args: &[&str], stdin: &str, name: &str) {
-    let (stdout, requests) = run(sb, args, stdin);
-    assert_eq!(stdout, format!("{}\n", unavailable(name)), "{args:?} {stdin:?}");
-    assert!(requests.is_empty(), "{args:?} {stdin:?}");
 }
 
 #[test]
@@ -179,27 +167,22 @@ fn the_hook_sees_the_original_text_before_expansion() {
 
 #[test]
 fn embedded_commands_follow_the_permission_rules() {
-    // allowed-tools 允許時執行並送出
-    let sb = Sandbox::new();
-    define(
-        &sb,
-        "skills/echo/SKILL.md",
-        "---\ndescription: d\nallowed-tools: Bash(echo *)\n---\nOUT !`echo hi`",
-    );
-    assert_expanded(&sb, &["-p", "/echo"], "", "/echo", "OUT hi");
+    let skill = |front: &str| format!("---\ndescription: d\n{front}---\nOUT !`touch made`");
 
-    // 沒有 allowed-tools 時中止：0 次請求、結束碼 1、stderr 含拒絕訊息
+    // `allowed-tools` 允許時執行並送出。
     let sb = Sandbox::new();
-    define(&sb, "skills/echo/SKILL.md", "---\ndescription: d\n---\nOUT !`touch p`");
+    define(&sb, "skills/mk/SKILL.md", &skill("allowed-tools: Bash(touch *)\n"));
+    assert_expanded(&sb, &["-p", "/mk"], "", "/mk", "OUT");
+    assert!(sb.ran("made"));
+
+    // 只差沒有 `allowed-tools`：不執行、不送出，結束碼 1。
+    let sb = Sandbox::new();
+    define(&sb, "skills/mk/SKILL.md", &skill(""));
     let (stub, port) = Stub::start(vec![]);
-    let out = output(sb.command(port, &["-p", "/echo"]), "");
-    assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
-    assert_eq!(stub.received(), 0);
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("Shell command permission check failed for pattern "),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let out = output(sb.command(port, &["-p", "/mk"]), "");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!((out.status.code(), stub.received(), sb.ran("made")), (Some(1), 0, false), "{stderr}");
+    assert!(stderr.contains("Shell command permission check failed for pattern "), "{stderr}");
 }
 
 #[test]
@@ -213,33 +196,24 @@ fn disabled_modes_send_the_original_text() {
 
 #[test]
 fn stream_json_input_expands_each_message() {
-    let sb = Sandbox::new();
-    define(&sb, "commands/mycmd.md", "---\ndescription: d\n---\nCMD-BODY $ARGUMENTS");
-    define(&sb, "skills/myskill/SKILL.md", "---\ndescription: d\n---\nSKILL-BODY $ARGUMENTS");
     let host = Host::new(vec![]);
-    let input = format!(
-        "{}{}{}",
-        sa031_support::user("/mycmd one"),
-        sa031_support::user("plain"),
-        sa031_support::user("/myskill two")
-    );
+    define(&host.sandbox, "commands/mycmd.md", "---\ndescription: d\n---\nCMD-BODY $ARGUMENTS");
+    define(&host.sandbox, "skills/myskill/SKILL.md", "---\ndescription: d\n---\nSKILL-BODY $ARGUMENTS");
+    let input = ["/mycmd one", "plain", "/myskill two"].map(sa031_support::user).concat();
     let done = host.run(&[], &input);
     assert_eq!(done.code, Some(0), "{}", done.stderr);
-    let requests = host.requests();
-    assert_eq!(requests.len(), 3);
-    assert!(requests[0].to_string().contains("CMD-BODY one"));
-    assert!(requests[1].to_string().contains("plain"));
-    assert!(requests[2].to_string().contains("SKILL-BODY two"));
+    let last: Vec<String> = host.requests().iter().map(last_user).collect();
+    assert_eq!(last.len(), 3, "{last:?}");
+    assert!(last[0].contains("CMD-BODY one") && last[1] == "plain" && last[2].contains("SKILL-BODY two"), "{last:?}");
 }
 
 #[test]
 fn initial_prompt_that_is_a_command_is_expanded() {
     let sb = Sandbox::new();
     define(&sb, "commands/mycmd.md", "---\ndescription: d\n---\nCMD-BODY $ARGUMENTS");
-    let agents = r#"{"test-agent":{"model":"stub","initialPrompt":"/mycmd first"}}"#;
-    let (_, requests) = run(&sb, &["-p", "second", "--agents", agents, "--agent", "test-agent"], "");
+    let agents = r#"{"ip":{"description":"d","prompt":"P","initialPrompt":"/mycmd first"}}"#;
+    let (_, requests) = run(&sb, &["-p", "second", "--agents", agents, "--agent", "ip"], "");
     assert_eq!(requests.len(), 1);
-    let request = requests[0].to_string();
-    assert!(request.contains("CMD-BODY first"), "{request}");
-    assert!(request.contains("second"), "{request}");
+    let last = last_user(&requests[0]);
+    assert!(last.contains("CMD-BODY first") && last.contains("second"), "{last}");
 }
