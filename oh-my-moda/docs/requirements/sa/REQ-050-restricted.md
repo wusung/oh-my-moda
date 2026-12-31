@@ -68,12 +68,13 @@ CLI reference 另註明：hooks、外掛、MCP 伺服器以旗標帶入時仍可
 - **FR-050-08 拒絕 bypassPermissions：** 由旗標、`--settings` 或 managed 指定時，exit 1、不發請求，stderr 為 `Error: bypassPermissions not supported in restricted mode`。互動中不能切換到該模式，子代理定義指定時也不採用。
 
 - **第 2 批補充（PM 2026-12-31；CC 行為未實測，實測到不同時回報重裁）：**
-  - `--add-dir` 目錄的指示檔與規則不載入，與其 skills 一致。
+  - `--add-dir` 目錄的指示檔與規則：`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時照常載入，否則不載入；該變數只認啟動環境、`--settings`、managed 的 `env`，不認使用者與專案設定。skills 一律不載入（sa 實測 CC 2.1.358；PM 2026-12-31 改裁）。
+  - ommd 尚無 `enabledPlugins`：受限模式下登錄檔的外掛全部不載入，AC-050-14 的外掛部分延後；AC-050-13、14 的外掛 MCP 等 SA-384 合入後再驗。
   - 受限模式暫停依 `cleanupPeriodDays` 的逐字稿清理（讀不到使用者值時用預設值會刪掉原本保留較久的資料）。
   - 不擷取、不寫入、不讀取自動記憶。
   - `mcp list`／`get`／`login` 不啟動也不連線任何非 `--mcp-config` 帶入的伺服器，並註明未檢查；`mcp`、`plugin` 中會改寫使用者、專案、local 設定或外掛登錄的子命令以結束碼 1 拒絕。
   - lead 2026-12-31 定案：`OMMD_SETTINGS_FILE` 指定的檔視同 `--settings`，照常讀取；git 狀態照常帶入，但以受限寫法取得；專案慣例取樣不帶入。
-  - 對照 AC：受限模式啟動後，原本逾期的逐字稿仍在；`--add-dir` 目錄的 `AGENTS.md` 標記不在請求中；`mcp list` 沒有伺服器啟動紀錄。
+  - 對照 AC：受限模式啟動後，原本逾期的逐字稿仍在；`--add-dir` 目錄的 `AGENTS.md` 標記不在請求中（啟動環境設 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時在請求中；改由使用者設定的 `env` 設定時不在）；`mcp list` 沒有伺服器啟動紀錄。
 
 ### 第 3 批：檔案範圍
 - **FR-050-09 檔案工具限制在工作目錄：** 範圍為工作目錄與 `--add-dir`。路徑先解析連結再判斷；範圍外一律拒絕，不詢問，任何規則、hook 或權限處理程式都不能放行。
