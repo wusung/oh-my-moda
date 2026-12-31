@@ -9,5 +9,6 @@
 2. **推進器催 `task_pr.py open` 與交接單衝突：** 交接單寫「commit 後停下等 lead 審查」時仍被催。lead 建議：交接單含「開 PR 由 lead 的腳本執行」時改催「停下等審查」。
 3. **本機 `cargo test` 未被 cargo-gate 擋下：** `timeout N cargo …` 與 `cd … && timeout N cargo …` 都要能擋。
 4. **工作歸屬稽核誤報 ORPHAN：** D-340 單上 `To: swe-ommd`，檔名為 `swe-20262794`；推測稽核以檔名找分頁（未讀 `work_audit.py` 確認）。
+5. **限流被報成「gh 未登入」：** `scripts/ci-result.sh:69` 以 `gh auth status` 失敗判定未登入。2026-12-31 23:34 實測 `gh auth status` 回 `HTTP 403: API rate limit exceeded`（同時刻 `rate_limit` 顯示 core 剩 4491、graphql 剩 4876，推測是次級限流）。`patrol.log` 累計 57 筆「gh 未登入」（未逐筆確認成因）。修法：失敗輸出含 `rate limit` 時回報限流並退避；並查推進器與各分頁的 `gh` 呼叫量。
 
 ## Reply

@@ -1,0 +1,35 @@
+情境 clear，Claude Code 2.1.357
+REQUEST OTHER n=1
+REQUEST MAIN n=2
+REQUEST MAIN n=4
+REQUEST MAIN n=6
+REQUEST MAIN n=8
+REQUEST MAIN n=10
+REQUEST MAIN n=12
+REQUEST MAIN n=14
+REQUEST MAIN n=16
+--- 畫面：清除後的清單（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the code and/or conversation to the point before…
+    /resume 1ca2b27d-8d3b-43e5-86c8-0186d0c43bf1 (previous session)
+    /clear
+    No code changes
+  ❯ (current)
+  ↑/↓ to navigate · enter to continue · esc to cancel
+--- 畫面：選取（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.357
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+=== 之後送出 say after
+REQUEST MAIN n=2
+    u: <local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>⏎ | <command-name>/clear</command-name>⏎            <command-message>clear</command-message>⏎            <command-args></command-args>⏎ | <local-command-stdout></local-command-stdout>⏎ | say after
+    s: 
+--- 檔案：最後: a.txt='A2' mode=640; b.txt='shell' mode=664; new.txt='N1' mode=664; u.txt='U1' mode=664
