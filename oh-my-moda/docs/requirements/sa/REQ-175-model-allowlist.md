@@ -194,7 +194,7 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 - OQ-7【已裁決】：REQ-174 連動確認——兩件同批 M3、同時派工；FR-174-13 ↔ FR-175-10 互相標註；僅收其一時兩份 REQ 均須註明相互依賴（本批兩件皆收錄）。
 - OQ-8【已裁決，PM 2026-12-23】：照 CC。清單外的 subagent 模型不拒絕啟動，改用上層會話的模型，stderr 警告一次並指出原模型與替代模型。落點 FR-175-11 (a)、AC-175-11，由 D-166 實作。
 - OQ-9【已裁決，PM 2026-12-23】：維持 ommd 現行行為。managed 只設 `enforceAvailableModels: true`、清單在 file 層時，ommd 以 file 層清單改道（docs/acceptance/SA-175.md #8a）；CC 在此情況沒有生效。登記為刻意差異，理由是結果較嚴格，且符合設定者的意圖。
-- OQ-10【待 PM】：是否另提供 `OMMD_SUBAGENT_MODEL`／`_FORCE`。預設：比照 ommd 既有 `CLAUDE_CODE_*`／`OMMD_*` 慣例兩者都收，`OMMD_*` 優先。
+- OQ-10【待 PM】：是否另提供 `OMMD_SUBAGENT_MODEL`／`_FORCE`。預設：比照 ommd 既有 `CLAUDE_CODE_*`／`OMMD_*` 慣例兩者都收，`OMMD_*` 優先。**PM 2026-12-31：照預設，FR-175-18 的變數名核准。**
 
 # 相依
 - REQ-013-model-selection.md（`--model` 與模型解析；本 REQ 對其加上政策閘門）
