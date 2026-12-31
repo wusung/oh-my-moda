@@ -70,7 +70,7 @@ Do NOT Read or tail this file via the shell tool — it is the full subagent JSO
 
 # 功能需求
 
-- FR-407-01（啟動方式）：互動模式中主對話啟動的子代理一律背景執行，schema 不含 `run_in_background`。`-p` 的 schema 含該參數，省略或 `true` 為背景，`false` 為前景。
+- FR-407-01（啟動方式）：互動模式中主對話啟動的子代理一律背景執行，schema 不含 `run_in_background`。`-p` 的 schema 含該參數，省略或 `true` 為背景，`false` 為前景。**例外（PM 2027-01-01）：** 互動模式沒有固定底部區（例如 `TERM=dumb`）時，子代理維持前景，否則權限詢問永遠等不到回答。
 - FR-407-02（停用與定義）：`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 時一律前景、不提供參數。代理定義 `background: true` 時即使傳 `false` 也在背景（REQ-332 C14；本項取代 FR-332-19 的忽略與警告）。
 - FR-407-03（啟動結果）：`tool_use` 立即得到啟動結果（id、不得預測結果、不得重做其工作）。只提 ommd 實際有的工具與檔案：沒有 `SendMessage` 時不寫續接句；沒有可讀的 transcript 時不寫 `output_file`。
 - FR-407-04（通知）：子代理結束時送一則通知給主對話，格式與狀態如上；外層帶「非使用者輸入、不構成同意」聲明。主對話閒置時觸發模型回應；忙碌時排隊，不插斷進行中的工具；同時待送的多則併入同一請求。子代理輸出先經 REQ-404（SA-418）掃描與既有遮蔽。

@@ -113,7 +113,7 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 
 ### 5.4 Bash — timeout／run_in_background／description（對齊 TOOLS-PARITY #4）
 
-**FR-250-04-01**：Bash 的 `timeout` 單位為**毫秒**（照 CC）：前景預設 120000、上限 600000；`BASH_DEFAULT_TIMEOUT_MS`、`BASH_MAX_TIMEOUT_MS` 可改，超過上限的值壓到上限、不報錯。前景到時**移入背景**並回報 `Command did not complete within its <n>s timeout and was moved to the background (ID: …)`；`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 時改為終止（`Exit code 143`、`Command timed out after <n>s`）。`run_in_background: true` 時 `timeout` 是背景執行上限（預設 600000、最大 7200000）。
+**FR-250-04-01**：Bash 的 `timeout` 單位為**毫秒**（照 CC）：前景預設 120000、上限 600000；`BASH_DEFAULT_TIMEOUT_MS`、`BASH_MAX_TIMEOUT_MS` 可改，超過上限的值壓到上限、不報錯。前景到時**移入背景**並回報 `Command did not complete within its <n>s timeout and was moved to the background (ID: …)`；`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 時改為終止（`Exit code 143`、`Command timed out after <n>s`）。`run_in_background: true` 時 `timeout` 是背景執行上限；預設與最大值依 REQ-191 FR-191-04（PM 2027-01-01：實測的 600000 是純文字 `-p` 的預設，兩份不衝突）。
 **FR-250-04-02**：Bash 支援 `run_in_background` 參數，長執行指令不阻塞會話。
 **FR-250-04-03**：Bash 支援 `description` 參數，供日誌與顯示用。
 **FR-250-04-04**：Bash 權限分類為 shell:exec，子權限 read/write/exec/network 依 `--disallowedTools`／`permissions.deny` matcher（如 `Bash(git *)`）再縮減（見 REQ-204 FR-204-09；REQ-013／070 未實作時不阻塞本 REQ）。
@@ -154,7 +154,7 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 **FR-250-06-02**：Grep 結果顯示行號，與 Claude Code 一致。
 **FR-250-06-03**：Grep 支援正規表達式模式；無匹配時回傳空結果而非錯誤。
 
-**AC-250-06-01**：`Grep("TODO", path="src", head_limit=10)` 最多回傳 10 筆且每筆含行號。
+**AC-250-06-01**：`Grep("TODO", path="src", output_mode="content", head_limit=10)` 最多回傳 10 筆且每筆含行號。
 **AC-250-06-02**：`-i` 模式不區分大小寫匹配。
 **AC-250-06-03**：無匹配 → 空結果，不 panic。
 
