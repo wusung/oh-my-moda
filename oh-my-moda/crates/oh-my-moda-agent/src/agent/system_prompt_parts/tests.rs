@@ -98,3 +98,15 @@ fn cell_is_shared_and_updatable_through_shared_reference() {
     write_claude_md(&other, Some("v2".into()));
     assert_eq!(read_claude_md(&cell).as_deref(), Some("v2"));
 }
+
+#[test]
+fn omit_memory_then_reload_keeps_no_memory() {
+    let cell = new_claude_md_cell(Some("block".into()));
+    cell.set_memory(Some("mem".into()));
+    assert_eq!(read_claude_md(&cell).as_deref(), Some("block\n\nmem"));
+    cell.omit_memory();
+    assert_eq!(read_claude_md(&cell).as_deref(), Some("block"));
+    // 子代理：omit_memory 之後，再載入記憶仍不寫入
+    cell.set_memory(Some("mem2".into()));
+    assert_eq!(read_claude_md(&cell).as_deref(), Some("block"));
+}

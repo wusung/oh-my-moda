@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1106-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f193b418d27b1747db7df5cf03a64848235c3446
+**Review：** PASS
+
+SA-187：新增 AskUserQuestion 工具（提問卡、參數檢查、畫面、端到端測試與文件）。兩份 diff 全部讀完；編譯層面識別符號與可見性確認無誤（crate::tool_render::terminal_width、loop_helpers::wait_if_escaped、stdin_gate::Prompt/report_esc、prompt_text 的 advance/columns/fold_rows/visible_inline 均為 pub(crate)、同一 crate 可見；strip_plan_mode_tools／PLAN_MODE_TOOLS 重新命名涵蓋全部出現點；mod 與 pub use 依字母序）。CI 的 build／test／lint 由腳本另判，此處不代判。
+
+未發現可重現的正確性缺陷，亦未發現刪除既有行為、與任務無關的改動、對 scripts／hooks 的變更、備份暫存檔、巢狀重複目錄、crates/ 外的 .rs，或憑證寫入。docs/usage.md:4756 的 private-key 標記為預先存在的路徑佔例（/path/to/client.key），且不在本 diff 變更範圍（622–646、1580–1586），不列為本 PR 問題。
+
+**備註：**
+- 故意與 REQ-187（REQ-187-askuserquestion.md）偏差，皆已在 docs/notes/swe/SA-187.md 文件化：工具結果為純文字而非結構化 JSON；`-p` 不提供該工具（硬呼叫回 "No such tool available: AskUserQuestion"，不含 interactive 字樣的 error result）；未實作 askUserQuestionTimeout 逾時；subagent 經 MAIN_SESSION_TOOLS 移除不登記；程式碼採 ask_user_question/ 模組，非 REQ-187 FR-187-01 列的單一 tool/askuserquestion.rs 檔。上述為設計取捨，非缺陷，故判 PASS。

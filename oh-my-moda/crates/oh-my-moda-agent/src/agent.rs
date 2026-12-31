@@ -532,7 +532,7 @@ impl Agent {
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.plan_mode = self.plan_mode.clone(); // D-313：與父會話共用權限模式
-        exec_agent.strip_plan_mode_tools(); // D-313：subagent 不得改變父會話的模式
+        exec_agent.strip_plan_mode_tools(); exec_agent.claude_md.omit_memory(); // D-313：subagent 不得改變父會話的模式；SA-178：子代理不帶入 MEMORY.md
         exec_agent.share_subagent_types(&self.subagent_manager); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
@@ -696,8 +696,9 @@ impl Agent {
         loop_.expand_mentions = expand_mentions;
         let result = self.with_output_context(crate::tool_render::turn(self.render_tool_events, loop_.run(last, arguments))).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
-        // Failures here must never fail the run itself. Safe mode turns it off (REQ-051 D10).
-        if !oh_my_moda_config::safe_mode::active() {
+        // Failures here must never fail the run itself. `auto_memory::enabled` already
+        // accounts for safe mode and the auto-memory switch (SA-178).
+        if oh_my_moda_config::auto_memory::enabled() {
             let conversation = format!(
                 "{}\n\n---\nFinal result:\n{}",
                 said,

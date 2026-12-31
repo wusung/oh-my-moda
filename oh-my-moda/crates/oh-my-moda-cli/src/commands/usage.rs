@@ -100,12 +100,9 @@ pub(crate) async fn run(args: UsageArgs, session_flag: Option<String>) {
 /// CLI 子命令、互動斜線指令與 `-p "/usage"` 都用這一份。
 pub(crate) async fn report(session_id: Option<uuid::Uuid>, model: &str, window: Option<Window>) -> String {
     let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
-    let (mut pricing, warnings) =
-        oh_my_moda_config::model_pricing::load_managed();
-    pricing = pricing.with_providers(&settings);
-    for w in &warnings {
-        eprintln!("ommd usage：{w}");
-    }
+    let (pricing, warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let pricing = pricing.with_providers(&settings);
+    oh_my_moda_config::model_pricing::print_warnings(&warnings);
     let store = SessionStore::with_default_dir();
     let stats = session_id.as_ref().and_then(|id| session_stats(&store, id, model));
 

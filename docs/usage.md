@@ -3210,7 +3210,7 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
   - Breakdown 的總量含快取讀寫；各資源的 token 是估算值，share 最多 100%。
 - **已知限制（v0.11.x，v0.12.0 起修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
 - Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
-- `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
+- `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：設定組織的單價，用於 `/usage`、狀態列、`-p` 的 `total_cost_usd` 與 `--max-budget-usd`。寫法見下方「`modelPricing` 的寫法」。
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
 - Breakdown：`--detail` 顯示；`--window d|w`（或 `24h|7d`）切換視窗並隱含 `--detail`。資料來源為 session 目錄內修改時間落在視窗內的 `*.messages.jsonl`。
 
@@ -3219,10 +3219,35 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - 顯示後不必按 Enter：`d` 切到 24h、`w` 切到 7d、`r` 重試用量端點（保留目前視窗）。按 Esc 或開始輸入其他文字即結束。快捷鍵後 0.25 秒內又有輸入時視為一般打字；打字較慢且第一個字是 `d`、`w`、`r` 時，請先按 Esc。
 - `-p "/usage"`、`-p "/cost"`、`-p "/stats"`（文字輸出）在本機處理，不送模型請求。
 
+**`modelPricing` 的寫法**
+
+單價為每 1M tokens 的美元。物件含 `multiplier` 或 `overrides` 時以 Claude Code 格式讀取，否則以既有格式讀取。
+
+Claude Code 格式（v0.12.0 起，尚未出版）：
+
+```json
+{"modelPricing": {"multiplier": 0.85, "overrides": {"claude-sonnet-4-6": {
+  "input": 2.4, "output": 12, "cacheRead": 0.24, "cacheWrite5m": 3, "cacheWrite1h": 4.8}}}}
+```
+
+- `multiplier`：大於 0、不超過 10，乘在所有算得出的費用上，包括 `overrides` 的模型。
+- `overrides`：五項單價都要寫，範圍 0～10000。`cacheWrite` 可代替沒有寫的 `cacheWrite5m` 或 `cacheWrite1h`。單價照寫的值計算，不加計 `/usage` 的 1.1 倍。
+- 鍵是內建模型的 ID 時，也適用該模型帶日期與雲端供應商的 ID；完全相同的鍵優先。其他名稱與自訂供應商的 `<供應商>/<模型>` 只適用完全相同的 ID。
+- `claude-haiku-5-5` 可另寫 `longPrompt`，內容為 `"abovePromptTokens": 100000` 與五項單價，用於提示超過 100,000 tokens 的請求。
+
+既有格式：
+
+- 數字：所有模型 list price 的倍率，例如 `0.5`。
+- 物件：各模型的倍率或單價，`*` 為其餘模型，例如 `{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`。沒有寫的單價以 0 計，並印出警告。v0.12.0 起也接受 `cacheWrite5m`、`cacheWrite1h`。
+
+無效或無法辨識的內容會忽略，並在 stderr 警告一次，寫出鍵的路徑與原因；其餘設定照用。狀態列不顯示這些警告。
+
+（對應 D-240）
+
 目前尚未支援（上方部分項目為 REQ-081 目標）：
 - API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
 - moda／LiteLLM 沒有 plan usage 端點：未設定 `OMMD_USAGE_ENDPOINT` 時不顯示方案用量。
-- `modelPricing` 的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
+- `modelPricing` 既有格式的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
 
 使用範例：
 ```bash
@@ -3282,7 +3307,7 @@ ommd install 2.1.352  # 安裝指定版本號
   - 已載入的技能內文，每個最多約 5,000 token，超過時截斷；合計最多約 25,000 token，視窗較小時為視窗的五分之一，放不下的技能不附。技能的內嵌命令不會重新執行。
   - 待辦清單（還有未完成的項目時）與本次會話最新的計畫檔路徑。
   - 仍在執行的背景命令與子代理，並提醒模型不要重複啟動。
-- 壓縮前可用 hook 檢查或擋下，見「壓縮前的檢查：`PreCompact`」。尚未包含：`SessionStart` hook。自動壓縮見下節 `/autocompact`。
+- 壓縮前可用 hook 檢查或擋下，見「壓縮前的檢查：`PreCompact`」。壓縮之後不執行 `SessionStart` hook。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -3578,6 +3603,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 
 | 事件 | 觸發時機 |
 |---|---|
+| `SessionStart` | 會話開始、恢復或 `/clear` 之後，可附加內容（v0.12.0 起，尚未出版） |
 | `PreCompact` | 壓縮對話之前，可擋下壓縮或加入摘要指示（v0.12.0 起，尚未出版） |
 | `PreToolUse` | 執行工具之前，可擋下工具 |
 | `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
@@ -3666,6 +3692,35 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 - **逾時或失敗預設會放行。** 用來把關的 hook 要設 `"onFailure": "block"`。預設逾時是 30 秒，可用 `timeout` 調整。
 - stdout 是語法錯誤的 JSON 時，會當成純文字附加給模型，不會擋下。請先以 `jq` 確認輸出。
 - `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
+
+（對應 SA-346）
+
+### 會話開始時附加內容：`SessionStart`（v0.12.0 起，尚未出版）
+
+會話開始時執行，把輸出加入對話，排在使用者的第一則訊息之前。適合提供目前的分支、待辦事項等資訊。`matcher` 比對 `source`：
+
+| `source` | 時機 |
+|---|---|
+| `startup` | 新的會話 |
+| `resume` | `--continue`、`--resume` 或 `/resume` 恢復會話 |
+| `clear` | `/clear` 之後的新會話 |
+| `fork` | 由既有會話分出新會話 |
+
+```json
+{"hooks": {"SessionStart": [{"matcher": "startup|resume", "hooks": [
+  {"type": "command", "command": "git status --short --branch"}
+]}]}}
+```
+
+hook 從 stdin 收到 `source`、`session_id`、`transcript_path`、`cwd`；會話有名稱時另有 `session_title`，互動模式另有 `model`。
+
+- 附加內容：stdout 印出純文字，或 JSON 的 `hookSpecificOutput.additionalContext`。每個 hook 最多 10,000 個字元。
+- 恢復會話時會再執行一次，模型只收到最近一次的內容。
+- 這個事件不能擋下會話。`decision`、`continue` 沒有作用；exit 2、失敗與逾時只在互動模式顯示原因，`-p` 不顯示。
+- 互動模式在背景執行，不影響輸入；第一則訊息會等 hook 完成才送出。等待時按 Esc 會終止 hook，訊息放回輸入列。
+- `-p` 每次執行只觸發一次，stream-json 輸入多則訊息時也相同。
+- 只支援 `command` hook；其他類型不執行，並印出警告。
+- 尚未支援：壓縮之後的觸發（`source` 為 `compact`）、`sessionTitle`、`initialUserMessage`、`watchPaths`、`reloadSkills` 與 `CLAUDE_ENV_FILE`。
 
 （對應 SA-346）
 
@@ -3946,6 +4001,7 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `SubagentStop` | 600 秒 | 印警告，允許結束 |
 | `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
+| `SessionStart` | 600 秒 | 顯示逾時，會話照常開始；`onFailure` 沒有作用 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
@@ -5019,7 +5075,7 @@ ommd mcp list
 
 ### memory write 一定更新 MEMORY.md 索引（D-055）
 
-`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
+`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。v0.12.0 起（尚未出版），在 git repo 內預設以根目錄決定專案，見下一節。
 
 ```bash
 ommd --project my-project memory write marker -c "部署前先跑 smoke test"
@@ -5036,6 +5092,20 @@ ommd --project my-project memory delete marker
 - 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
 
 （對應 D-055）
+
+### 會話開始時帶入 `MEMORY.md`（v0.12.0 起，尚未出版）
+
+會話開始時，ommd 讀取專案的 `MEMORY.md` 索引，連同檔案位置放進系統提示，排在 `AGENTS.md` 之後，格式與 Claude Code 相同。個別記憶檔不會自動載入，模型需要時再讀取。
+
+- **位置：** `~/.claude/projects/<專案>/memory/MEMORY.md`，與 Claude Code 共用。專案以 git 根目錄決定，子目錄與 `git worktree` 都用同一份；不在 repo 內時用目前目錄。設了 `OMMD_MEMORY_DIR` 時改用該目錄。
+- **上限：** 前 200 行，且最多 25,000 個字元。超過的部分不帶入，並在內容最後註明少了哪些行。
+- **關閉：** 設定 `"autoMemoryEnabled": false`，或環境變數 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。關閉後，執行結束時也不自動寫入新的記憶；`ommd memory` 不受影響。managed 設定優先於其他層。
+- **不帶入：** 子代理、`--bare`、`--safe-mode`。
+- `/context` 會列出這個檔案。使用 `--system-prompt` 時，內容改放在第一則使用者訊息。
+
+`ommd memory` 不帶 `--project` 時，改以 git 根目錄決定專案。先前在子目錄寫入的記憶要用 `--project <舊的專案名稱>` 讀取，名稱是 `~/.claude/projects/` 下的目錄名。
+
+（對應 SA-178）
 
 ### 模型名稱對應到端點的模型 ID：modelOverrides（SA-177）
 
@@ -5164,8 +5234,9 @@ ommd -p --safe-mode "<訊息>"
 - managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
 - `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
 - `hooks`：v0.11.0 起合併各層並全部執行，見「各層 hook 的合併與停用」（D-177）；v0.10.0 是 managed 有寫就整段取代。
-- `sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
-- **已知限制（v0.10.0 起，目標 v0.12.0 修正）：managed 的 `sandbox` 須寫出完整設定。** 只寫其中一個鍵，也會取代使用者與專案的整段 `sandbox`；沙箱可能因此停用，`denyRead` 也會失效（SA-317）。
+- v0.12.0 起（尚未出版），`sandbox`（SA-317）與 `skills`、`context`、`checkpoint` 逐鍵合併，沒有寫的鍵保留下層的值，`skills.paths` 取各層聯集（D-241）。`providers` 依供應商逐筆取代，同一個供應商的金鑰與端點不會來自不同層。
+- 其他區段（例如 `keybindings`、`statusLine`）不逐鍵合併：managed 有寫就整段取代。
+- **已知限制（v0.10.0～v0.11.x，v0.12.0 起修正）：managed 的 `sandbox` 須寫出完整設定。** 只寫其中一個鍵，也會取代使用者與專案的整段 `sandbox`；沙箱可能因此停用，`denyRead` 也會失效（SA-317）。
 - `null`、空物件與無法解析的值不算有寫。
 
 已知限制：managed 只寫 `model.api_key`，而其他設定檔有 `providers.moda.apiKey` 時，實際使用的是後者；要強制組織金鑰，請寫在 managed 的 `providers.moda.apiKey`。

@@ -11,16 +11,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// 這個 output 用量花費 2 美元。
-const TWO_USD: u64 = 100_000;
+pub const TWO_USD: u64 = 100_000;
 const TEXT: &str = "SA034-MODEL-TEXT";
 
-type Requests = Arc<Mutex<Vec<String>>>;
+pub type Requests = Arc<Mutex<Vec<String>>>;
 
-fn output(tokens: u64) -> Value {
+pub fn output(tokens: u64) -> Value {
     json!({"input_tokens": 0, "output_tokens": tokens})
 }
 
-fn say(usage: Value) -> Value {
+pub fn say(usage: Value) -> Value {
     json!({"content": [{"type": "text", "text": TEXT}], "stop_reason": "end_turn", "usage": usage})
 }
 
@@ -75,7 +75,7 @@ fn stub(sb: &mut Sandbox, replies: Vec<Value>) -> Requests {
     requests
 }
 
-fn sandbox(replies: Vec<Value>) -> (Sandbox, Requests) {
+pub fn sandbox(replies: Vec<Value>) -> (Sandbox, Requests) {
     let mut sb = Sandbox::new();
     let requests = stub(&mut sb, replies);
     (sb, requests)
@@ -86,13 +86,13 @@ fn count(requests: &Requests) -> usize {
 }
 
 #[track_caller]
-fn result(r: &Run) -> Value {
+pub fn result(r: &Run) -> Value {
     let last = r.stdout.lines().last().unwrap_or_else(|| panic!("沒有輸出：{}", r.stderr));
     serde_json::from_str(last).unwrap_or_else(|e| panic!("{e}：{}", r.stdout))
 }
 
 #[track_caller]
-fn assert_cost(result: &Value, expected: f64) {
+pub fn assert_cost(result: &Value, expected: f64) {
     let cost = result["total_cost_usd"].as_f64().unwrap();
     assert!((cost - expected).abs() < 1e-9, "預期 {expected}：{result}");
 }
