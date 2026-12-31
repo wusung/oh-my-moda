@@ -84,8 +84,9 @@ fn remote_duplicates_compare_the_normalized_url_only() {
 
 #[test]
 fn lists_credential_variables_of_stdio_fields() {
-    let server = from_plugin("demo", json!({"command": "c", "args": ["${GITHUB_TOKEN}", "${CLAUDE_PLUGIN_ROOT}", "${PATH}"]}));
-    assert_eq!(server.credential_names(), ["GITHUB_TOKEN"]);
-    let remote = from_plugin("demo", json!({"url": "https://h", "headers": {"A": "${GITHUB_TOKEN}"}}));
+    let server = from_plugin("demo", json!({"command": "c", "args": ["${NPM_TOKEN}", "${GITHUB_TOKEN}", "${CLAUDE_PLUGIN_ROOT}", "${PATH}"]}));
+    // 憑證類依 FR-299-05 的清單；`GITHUB_TOKEN` 不在清單內。
+    assert_eq!(server.credential_names(), ["NPM_TOKEN"]);
+    let remote = from_plugin("demo", json!({"url": "https://h", "headers": {"A": "${NPM_TOKEN}"}}));
     assert!(remote.credential_names().is_empty());
 }
