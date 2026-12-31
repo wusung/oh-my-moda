@@ -71,12 +71,12 @@ The following MCP servers have provided instructions for how to use their tools 
 |---|---|---|
 | 標記格式 | 一則 user 訊息：`<command-message>mcp__s__p</command-message>`、`<command-name>/mcp__s__p</command-name>`、`<command-args>…</command-args>` 各一行（無參數時省略最後一行），其後每則 prompt 內容各一個文字區塊。transcript 把內容另存為 `isMeta:true` | 照 CC |
 | 內容中的 `<system-reminder>`、`<command-*>`、`@`、`!` | 原文送出，不跳脫、不展開 | 不展開照 CC；跳脫比 CC 嚴（安全） |
-| 控制字元 | 內容的 ESC、BEL、U+202E 原樣進模型請求；選單說明的 ESC 失效但 `[31m` 殘留 | 移除，比 CC 嚴（安全） |
+| 控制字元 | 內容的 ESC、BEL、U+202E 原樣進模型請求；選單說明的 ESC 失效但 `[31m` 殘留 | 送模型照 CC 原樣；終端機顯示時跳脫 |
 | deny `mcp__s`、`mcp__s__*` | 不擋 prompt | 照 CC |
 | `--restricted`、`--bare` | 可執行，hook 不觸發 | 照 CC |
 | `--safe-mode` | 不提供（`-p` 當一般文字） | 照 CC |
 | hook | `UserPromptSubmit` 與 `UserPromptExpansion`（`expansion_type: mcp_prompt`、`command_source: mcp`）只收到原始命令字串，收不到內容。任一以 exit 2 阻擋 → 沒有 `prompts/get` | 照 CC |
-| 內容上限 | 300,000 字元全數送出，沒有截斷或錯誤 | 25,000 tokens（PM 裁決預設，比 CC 嚴） |
+| 內容上限 | 300,000 字元全數送出，沒有截斷或錯誤 | 沿用 MCP 工具結果的既有上限（比 CC 嚴） |
 | 說明上限 | 9,000 字元的說明照列於選單；不放進對話請求。互動模式的產生標題請求會帶「命令＋說明」 | 4,096 字元 |
 | 引號未閉合 `"x y z` | 整段含引號當第一個參數 | 照 CC |
 | `messages` 為空 | 仍送模型，只有命令標記 | 照 CC |
@@ -90,7 +90,7 @@ The following MCP servers have provided instructions for how to use their tools 
 | 互動 Esc（等待中） | 中止，沒有模型請求 | 照 CC |
 | 未核准的 `.mcp.json`（`-p`） | 照常啟動並執行；`disabledMcpjsonServers` 列出者不啟動 | 依 REQ-293／295 |
 
-- **PM 裁決（2027-01-01）：** 上表「ommd 採用」欄照准，控制字元一列改為：送給模型的內容照 CC 原樣，**顯示在終端機時必須跳脫**（依 lead 建議）。比 CC 嚴的理由：跳脫標記（伺服器內容不可信，防冒充系統訊息）；內容大小沿用 MCP 工具結果的既有上限（防單一 prompt 塞滿對話）；同名衝突兩者都不提供並警告（防一個伺服器靜默頂替另一個）。自訂命令 `commands/mcp__<伺服器>__<prompt>.md` 照 CC 優先於 MCP。逾時照 CC 固定 60 秒。
+- **PM 裁決（2027-01-01）：** 上表「ommd 採用」欄照准。prompt 內容的控制字元：送給模型照 CC 原樣，**顯示在終端機時必須跳脫**（依 lead 建議）；FR-314-03 的「移除控制字元」只適用使用說明。比 CC 嚴的理由：跳脫標記（伺服器內容不可信，防冒充系統訊息）；內容大小沿用 MCP 工具結果的既有上限（防單一 prompt 塞滿對話）；同名衝突兩者都不提供並警告（防一個伺服器靜默頂替另一個）。自訂命令 `commands/mcp__<伺服器>__<prompt>.md` 照 CC 優先於 MCP。逾時照 CC 固定 60 秒。
 
 未測：HTTP 傳輸、遠端控制、子代理與背景來源。
 
