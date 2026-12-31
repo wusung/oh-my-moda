@@ -806,7 +806,7 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 | SA-158 agent teams | 不可派 | SA-195 的任務工具、SA-035 驗收、OQ-3～10、與 SA-149 分界（pm／lead）；sa 重核 CC |
 | SA-159 deep links | **可派** | pm 裁決已寫進 REQ-159。lead 先定 `Exec=` 的 argv 形式、逐行模式的預填行為 |
 | SA-160 workflows | 不可派 | SA-035、SA-158、QuickJS／boa 選型；sa 重核 REQ |
-| SA-161 channels | 等條文 | NFR-161-04／FR-161-06（`<`、`>` 原樣）與 AC-161-12（`</channel>` 不破壞結構）矛盾（注入安全）；2026-07-28 伺服器無 `initialize`，capability 來源未定；相依狀態過期 |
+| SA-161 channels | **條文已解（sa `44ad6dcf4`），第一批可寫規格** | 只跳脫 `</channel` 結束標籤變形；2026-07-28 連線無投遞路徑、不註冊並顯示原因。待 pm：meta 的 `source` 可蓋出第二個 `source` 屬性，是否丟棄（triage 建議丟棄，來源標示不可偽造）。未測：`-p`、忙碌併批、permission relay |
 | SA-162 OTel | 不可派 | 屬性對照表、Prometheus 路徑與埠、單價表來源（sa）；排程、新相依核可（lead） |
 | SA-163 螢幕閱讀器 | **第一批可派**（lead 認可切批） | FR-163-01～05、21 |
 | SA-165 managed-only 規則 | 不可派 | REQ-164 先行；pm：是否拆 `allowManagedPermissionRulesOnly`、AC-165-01／07 的 managed MCP 無對象；sa：實測、更新現況、AC-165-14 打錯型別的鎖定鍵行為 |
@@ -908,7 +908,7 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 **既有測試：** 刪 `agent/skills/tests.rs:55,74,96,114,130,142,154`、改寫 `:13`；`agent/tests/it/skills_test.rs:47,63` 改「不執行、回內文」；`cli/tests/it/d320_slash_skills.rs:123`；`d256_positions.rs:78` 去掉腳本段、保留 statusLine 斷言。
 **Commit：** 行為＋測試（舊測試同 commit）→ `docs/skills.md:13,36-37,48-49,70-101`、`usage.md`、changelog。
 **衝突：** PR #1097、`D-230` 分支也改 `slash_commands.rs`（776／800，本單應淨減）；SA-424、434 之後改 `top_level_skill.rs`，本單先合。
-**要 sa 補（不擋派工）：** CC 對空內文技能、未知欄位的實際行為；REQ-007 原 FR-007-01～04、AC-007-01～03、NFR-007-03 加註或改寫。
+**sa 實測已回（`ea9f5a8c4`，REQ-007）：** CC 對空內文只送「Base directory for this skill: …」、未知欄位忽略、皆不報錯 → 上述預設成立；ommd 的「腳本不再自動執行」stderr 提示是自訂的遷移提示，保留。壞 YAML 在 CC 照常列出載入，ommd 現行行為未查（不屬本單）。**仍要 sa 補：** REQ-007 原 FR-007-01～04、AC-007-01～03、NFR-007-03 加註或改寫。
 **另報 pm：** frontmatter `install` 在 `plugin install` 時以 `sh -c` 執行（`commands/plugin/install.rs:289-323`），建議另行稽核。
 
 ### D-414 定稿：managed 檔損毀中止啟動、型別錯誤取最嚴格值（可派；產品約 350、測試約 450 行；一 PR 三 commit）
@@ -937,6 +937,27 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 **衝突：** D-412 新增的 managed 讀取端，後合者改讀快照；PR #1108 改 `main.rs`；D-409 僅 `tests/it/main.rs`。
 **pm 裁決（預設）：** ① backlog D-414 驗收改為「`deniedModels` 寫成字串＝擋該模型（不中止）；寫成數字等＝非 0」 ② 0 位元組：CC 視為未設定，預設**中止**（FR-115-13）③ FR-175-01／15、AC-175-13、AC-115-12／15／16 由 sa 修訂 ④ managed `hooks` 壞條目維持現行，另立。
 **要 sa 補：** `deniedModels`／`availableModels`／`availableModelsMatch`／`deniedMcpServers` 型別錯誤與 `null`；哪些子命令仍可執行；熱重載。
+
+### SA-346 驗收缺陷：`SessionStart` hook 超長輸出沒有存檔（可派；編號待 pm；產品約 20、測試約 80 行；一 PR 一 commit）
+
+依 qa `docs/acceptance/SA-346.md`（FR-309-05 ❌，實測）；根因為 triage 讀碼，未重跑。`agent/`＝`oh-my-moda/crates/oh-my-moda-agent/src/`。
+**根因：** `agent/loop_/session_start.rs:83-89` `record()` 由 CLI 在回合開始**之前**呼叫（`commands/default/session_start.rs:40`、`interactive/session_start.rs:59`）；`loop_/stop_hook.rs:165-177` `shorten` 靠 task-local `output_limit::current()`，它只在 `agent.rs:699` 的回合內有值 → `no session directory`。同一函式的其他呼叫端都在回合內。
+**改法：** `SessionStartHooks` 建立時（`session_start_hooks(&self, …)`）記下 `OutputContext { settings, results: agent.tool_results }`；`stop_hook` 加 `shorten_with(context, Option<&OutputContext>)`，`shorten` 傳 `current()`，`record` 傳自己記下的。
+**要確認：** `session_start_hooks` 須在 `bind_session` 之後建立（否則存到 `ToolResults::private()`）；`-p`、互動啟動、`/clear`、`--resume` 各核對檔案落點。
+**測試**（`cli/tests/it/`，每例只改一項；修前須失敗）：`-p` 輸出 10001 字元（純文字、`additionalContext` 各一）→ 請求含 `Full content saved to:`、檔案在該會話 `tool-results/` 且內容完整／10000 字元 → 原文照送、無檔案；互動啟動同樣；`/clear` 後的檔案在**新**會話目錄。
+**文件：** `usage.md` 的 `systemMessage` 適用清單補 `SessionStart`（qa 旁見）。
+**衝突：** SA-150 第二 commit 與 SA-346 後續批次同改 `session_start.rs`。
+
+### SA-139 改寫（依 sa 實測 `fd9cc3de8`；**取代前面「缺 CC 實測」**；整體暫不可派，commit 0 可派）
+
+**相依：** SA-420 PR 1～3（註冊表、通知、`/tasks`、`TaskStop`、`-p` drain）；PR 1 在分支 `SA-420-pr1-swe-20262775`，未合。
+**commit 0（可派，單獨 PR，約產品 10／測試 60 行）：** `mcp/modern.rs:62-68` 只擋 `input_required`；未宣告的 `resultType:"task"` 被當**成功結果**交給模型（讀碼，未重現）。改回工具錯誤 `Unsupported result type 'task' for tools/call`，不送 `tasks/get`。對照：`complete` 成功。
+**行為（照 CC）：** 宣告 `_meta` 能力 `io.modelcontextprotocol/tasks`，只在 TUI，或 `-p` stream-json 加 `CLAUDE_AUTO_BACKGROUND_TASKS=1`；`CLAUDE_CODE_DISABLE_MCP_TASKS=1` 不宣告。`tools/call` 回 task → 立即回轉背景文字（成功結果）；依 `pollIntervalMs` 送 `tasks/get`；完成／失敗／取消各一則通知；`/tasks` 按 `x` 送 `tasks/cancel`、不觸發回合；`CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1` 前景輪詢、Esc 取消。
+**不可信伺服器：** 本地 id 由 ommd 產生；`taskId` 非字串、空或超 256 字元視為失敗，不得用於路徑；訊息一律 `contain()`、終端跳脫控制字元、`statusMessage` 截 200；輪詢間隔限 1～60 秒（缺值 5）；總時限沿用 `tool_call`，不信 `ttlMs`；結果套用既有大小限制與遮蔽；權限與 hook 仍在呼叫前，`tasks/*` 只對本次回傳的 task、同一連線。
+**Commit：** 0 → 協定層 `mcp/tasks.rs` → 宣告＋轉背景＋通知（**同一 commit**）→ 前景模式 → stream-json 與文件。新檔 `agent/tool/mcp/server_task.rs`；估產品 500～700、測試 600 行。
+**測試：** 未宣告回 task 報錯／`complete` 成功；有宣告／各停用變數不宣告；轉背景後一則通知／前景模式直接得結果；`x` 送一次 cancel／不停有通知回合；伺服器中途結束 → failed／存活 completed；`pollIntervalMs:0` 不短於 1 秒；偽造通知標籤與 `@檔案` 無效；deny 時伺服器收不到 `tools/call`。
+**裁決（預設）：** pm：AC-130-01／02 用 `-p` 驗收與「`-p` 不宣告」矛盾，改用 TUI 與 stream-json；SA-412 前遇 `input_required` 送 cancel、通知 failed；斷線立即或連續查詢失敗 3 次 → failed。lead：子代理不宣告；停用背景時仍宣告但前景等待；變數只認 `1`。
+**要 sa 補：** `tasks/get|cancel|update` 完整 params、HTTP 標頭；HTTP 與舊協定行為；`-p` 等待上限與 stdin 關閉；離開與 resume；子代理、`TaskStop` 回傳；查詢錯誤、異常 `pollIntervalMs`／`taskId`、超大結果；`isError`、Decline／Esc；`PostToolUse` 時點。
 
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 

@@ -566,3 +566,26 @@ SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
 1. 允許清單單一判斷的設計（型別、來源分類、呼叫端遷移、分批），放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`。
 2. 報告第 6 節的機械檢查：寫出 `module_lint.py` 白名單的具體規則與初始清單，交 coordinator 以流程 PR 實作；實測矩陣改寫成整合測試的設計，交 lead 派工。
 3. 稽核外掛 frontmatter 的 `install` 命令（`cli/commands/plugin/install.rs` 以 `sh -c` 執行）：何時執行、有沒有先詢問、managed 能否停用；在隔離沙盒中以假外掛重現，**不可在真實 HOME 執行**。
+
+### Architect（2027-01-01）：允許清單、機械檢查、外掛 install 命令，三項完成
+
+**1. 外掛 `install` 命令：高風險，已先通知 lead 與 pm。** 報告：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/PLUGIN-INSTALL-COMMAND/report.md`
+
+- 何時執行：從本機目錄、`.zip`、git 安裝時，以及更新 git 外掛時。更新後換了命令也直接執行。
+- 有沒有詢問：沒有，事前也沒有任何輸出提到這個命令。
+- managed 能否停用：不能，測過 6 種 managed 設定與 `--safe-mode`。
+- Claude Code 沒有這個欄位；REQ-121 對 changelog 的理解有誤。**建議移除執行點**，並請 pm 修訂 REQ-121。
+
+**2. 允許清單單一判斷：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`
+
+- 建立用戶端只接受 `ApprovedModel`，漏查的入口無法編譯。分五批，第 2 批修完 A3、B1、B2、B3。D-409、D-411 合入後才開始。
+- **另外重現兩個缺口，需 pm 裁決**：使用者設 `OMMD_MODEL` 可用清單外的模型；使用者改別名變數可擴大清單中的家族條目。Claude Code 文件寫明兩者都受清單限制。
+
+**3. 機械檢查與測試設計：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/callsites.md`
+
+- 第 1 節交 coordinator：可執行的原型 `callsite_lint.py` 與清單 `callsites.json`（59 筆，每筆有理由）。main 上 0 違規，種入的 3 個錯誤都抓得到。
+- 第 2 節交 lead 派工：矩陣的整合測試，分三批；第三批等 A1、B6、B7 與外掛 `install` 的規格。
+
+報告矩陣已加註 `--permission-prompt-tool` 為既定行為。
+
+沒有驗證：Claude Code 的規則取自官方文件，沒有實測；型別設計沒有編譯；`install <名稱>@<marketplace>` 沒有測。
