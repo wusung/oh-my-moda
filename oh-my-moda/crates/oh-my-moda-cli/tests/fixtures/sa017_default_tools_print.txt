@@ -1,6 +1,7 @@
 Agent
 EnterWorktreeTool
 ExitWorktreeTool
+NotebookEdit
 Skill
 bash
 create_subagent

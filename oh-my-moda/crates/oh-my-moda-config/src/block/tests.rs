@@ -97,6 +97,32 @@ fn write_outside_denied() {
     assert!(m.contains("/tmp/evil.txt"));
 }
 
+/// NotebookEdit 走 `notebook_path`，且受 blockWrites 限制（FR-172）。
+#[test]
+fn notebookedit_blocked_outside_allowed_inside() {
+    let cwd = tmp_cwd();
+    let denied = block_decision_with_config(
+        cfg(false, true),
+        "NotebookEdit",
+        &json!({ "notebook_path": "/tmp/evil.ipynb" }),
+        cwd.path(),
+        None,
+        None,
+    );
+    let Some(m) = denied else { panic!("expected deny"); };
+    assert!(m.contains("blockWritesOutsideWorkingDirectories"));
+    assert!(m.contains("/tmp/evil.ipynb"));
+    let allowed = block_decision_with_config(
+        cfg(false, true),
+        "NotebookEdit",
+        &json!({ "notebook_path": "main.ipynb" }),
+        cwd.path(),
+        None,
+        None,
+    );
+    assert_eq!(allowed, None);
+}
+
 /// blockWrites 放行 cwd 內寫入（非 settings 檔）。
 #[test]
 fn write_inside_allowed() {

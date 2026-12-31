@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::link_registry;
 use crate::managed_path::{is_absent, managed_settings_path};
 use crate::permission::resolve::resolve_path;
+use crate::tool_names::path_key;
 
 mod fence;
 mod fixed_dirs;
@@ -254,12 +255,14 @@ enum Access {
 
 fn access_of(tool_name: &str, args: &Value, ctx: &BlockContext) -> Option<Access> {
     let text = |key: &str| args.get(key).and_then(Value::as_str);
-    let path = || text("path").map(PathBuf::from);
     match tool_name {
-        "read" | "grep" => path().map(Access::Read),
+        "read" | "grep" => text("path").map(PathBuf::from).map(Access::Read),
         "glob" => text("pattern").map(|p| Access::Read(PathBuf::from(p))),
         "memory" => ctx.memory_dir.map(|d| Access::Read(d.to_path_buf())),
-        "write" | "edit" => path().map(Access::Write),
+        "write" | "edit" | "NotebookEdit" => {
+            let key = path_key(tool_name);
+            text(key).map(PathBuf::from).map(Access::Write)
+        }
         _ => None,
     }
 }

@@ -47,7 +47,17 @@ fn known_names() {
     for name in ["exitreeworktree", "InvalidTool", "tool", "_", ""] {
         assert!(!is_known(name), "{name}");
     }
-    assert!(is_known("NotebookEdit") && !is_builtin("NotebookEdit"));
+    assert!(is_known("NotebookEdit") && is_builtin("NotebookEdit"));
+}
+
+#[test]
+fn path_key_depends_on_tool() {
+    assert_eq!(path_key("NotebookEdit"), "notebook_path");
+    assert_eq!(path_key("notebookedit"), "notebook_path");
+    assert_eq!(path_key("write"), "path");
+    assert_eq!(path_key("edit"), "path");
+    assert_eq!(path_key("READ"), "path");
+    assert_eq!(path_key("bash"), "path");
 }
 
 #[test]

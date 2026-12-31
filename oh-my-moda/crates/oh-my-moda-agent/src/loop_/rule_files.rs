@@ -16,7 +16,7 @@ impl AgenticLoop {
     pub(super) fn touch_file(&self, tool: &str, target: Option<&FileTarget>, failed: bool) {
         let counts = match canonical(tool).as_str() {
             "read" => true,
-            "write" | "edit" => !failed,
+            "write" | "edit" | "notebookedit" => !failed,
             _ => false,
         };
         if let Some(target) = target.filter(|_| counts) {

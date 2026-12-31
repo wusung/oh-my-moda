@@ -4148,6 +4148,23 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-335）
 
+### NotebookEdit 工具：修改 Jupyter notebook 的儲格（SA-188，v0.12.0 起，尚未出版）
+
+模型可以用 `NotebookEdit` 修改 `.ipynb` 檔案中的一個儲格，不必改寫整份 JSON。
+
+| 參數 | 說明 |
+|---|---|
+| `notebook_path` | notebook 的路徑 |
+| `edit_mode` | `replace`（預設）、`insert`、`delete` |
+| `cell_id` | 要修改的儲格。沒有 id 的儲格寫 `cell-N`，N 從 0 起算。`insert` 時插在這個儲格之後，省略則插在開頭 |
+| `new_source` | 新內容；`delete` 不需要 |
+| `cell_type` | `code` 或 `markdown`；`insert` 必填 |
+
+- 取代程式碼儲格時，會清除它的輸出與執行次數。
+- 權限與 Edit 相同：`acceptEdits` 模式直接修改工作目錄內的檔案，其他情況先詢問，核准畫面顯示儲格的前後差異。
+- 指定路徑的規則請寫 `Edit(路徑)`，例如 `"deny": ["Edit(reports/**)"]`。要停用整個工具，`deny` 寫 `NotebookEdit`。
+- hook 的 `matcher` 請寫 `NotebookEdit`；`Edit` 不會觸發。輸入的 `notebook_path` 是絕對路徑。
+
 ### Edit 工具處理 BOM／CRLF 檔案（SA-209-swe-ommd-edit-failure-defect）
 
 Edit 可直接編輯帶 UTF-8 BOM 或使用 CRLF（Windows）換行的檔案，不需要先轉檔：
@@ -5412,7 +5429,7 @@ Bash 規則不核准寫入的檔案。`make > build.log` 除了 `Bash(make *)`�
 | 規則 | 適用 |
 |---|---|
 | `Read(路徑)` | Read、Grep、Glob；在 `deny` 中另外擋 Write、Edit。`deny`、`ask` 也適用 Bash 讀取檔案的指令，但不擋只寫入的指令 |
-| `Edit(路徑)` | Write、Edit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
+| `Edit(路徑)` | Write、Edit、NotebookEdit。`deny`、`ask` 也適用 Bash 寫入檔案的指令，以及 `cp`、`mv` 的來源 |
 | `Read`、`Edit`、`Write`（只寫工具名） | 該工具。`deny` 的 `Read` 也擋寫入 |
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
