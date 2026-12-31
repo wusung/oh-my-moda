@@ -50,6 +50,27 @@ pub struct SkillManager {
     pub background_reviews: BackgroundReviews,
 }
 
+/// `/statusline` 參數解析（純函數，不觸及檔案系統）：
+/// - 無參數 → `Show`（顯示目前設定）
+/// - 單一的 delete/clear/remove → `Remove`（移除 statusLine）
+/// - 其餘 → `Set(描述)`，描述為 `parts[1..]` 以空白連接的完整文字（多字描述皆寫入）
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum StatusLineAction {
+    Show,
+    Remove,
+    Set(String),
+}
+
+fn parse_statusline_args(parts: &[&str]) -> StatusLineAction {
+    match parts.get(1).copied() {
+        None => StatusLineAction::Show,
+        Some(desc) if matches!(desc, "delete" | "clear" | "remove") && parts.len() == 2 => {
+            StatusLineAction::Remove
+        }
+        _ => StatusLineAction::Set(parts[1..].join(" ")),
+    }
+}
+
 impl SkillManager {
     /// Create a new SkillManager with the given configuration.
     pub fn new(config: oh_my_moda_config::settings::SkillsSettings) -> Self {
@@ -578,20 +599,20 @@ impl SkillManager {
     /// 不帶參數時顯示目前設定。
     async fn handle_statusline(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
         let path = writable_settings_path();
-        let response = match parts.get(1).copied() {
-            None => match statusline::read_settings_object(&path) {
+        let response = match parse_statusline_args(&parts) {
+            StatusLineAction::Show => match statusline::read_settings_object(&path) {
                 Ok(root) => match root.get("statusLine") {
                     Some(sl) => format!("statusLine：{}", serde_json::to_string(sl)?),
                     None => "目前未設定 statusLine。".to_string(),
                 },
                 Err(e) => format!("讀取 settings 失敗：{e}"),
             },
-            Some("delete") | Some("clear") | Some("remove") => match statusline::remove_status_line(&path) {
+            StatusLineAction::Remove => match statusline::remove_status_line(&path) {
                 Ok(true) => "statusLine 已從設定中移除。".to_string(),
                 Ok(false) => "設定中原本無 statusLine，無須移除。".to_string(),
                 Err(e) => format!("移除 statusLine 失敗：{e}"),
             },
-            Some(desc) => match statusline::write_status_line(&path, desc) {
+            StatusLineAction::Set(desc) => match statusline::write_status_line(&path, &desc) {
                 Ok(_) => format!("statusLine 已設定：{desc}"),
                 Err(e) => format!("寫入 statusLine 失敗：{e}"),
             },
@@ -749,3 +770,6 @@ impl SlashCommandHandler {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

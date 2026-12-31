@@ -6,6 +6,7 @@
 
 use super::repair::fill_missing_results;
 use super::request_usage::{self, SessionUsage};
+use super::line_changes;
 use super::{read_lines_lossy, HistoryEntry, HistoryRecorder};
 use crate::request_cost;
 use oh_my_moda_model::traits::Usage;
@@ -56,6 +57,8 @@ pub struct ActiveHistory {
     pub compaction: CompactionState,
     /// 每次請求記下的用量，含子代理等不在 `entries` 的請求（SA-034）。
     pub requests: SessionUsage,
+    /// 本會話內 Edit/Write 累計的增刪行數（會話檔 `line_changes` 行）。
+    pub lines: (u64, u64),
 }
 
 impl HistoryRecorder {
@@ -159,6 +162,13 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
             out.requests.entry(model).or_default().add_request(&request_cost::request_usage(&usage));
             continue;
         }
+        if let Some(v) = &value {
+            if let Some((added, removed)) = line_changes::parse(v) {
+                out.lines.0 += added;
+                out.lines.1 += removed;
+                continue;
+            }
+        }
         if let Ok(entry) = serde_json::from_str::<HistoryEntry>(trimmed) {
             out.entries.push(entry);
         }
@@ -181,6 +191,7 @@ pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
                     (v["type"] == "system" && v["subtype"] == "compact_boundary")
                         || (v["type"] == "compact_summary" && v["isCompactSummary"] == true)
                         || request_usage::parse(&v).is_some()
+                        || line_changes::parse(&v).is_some()
                 })
                 .unwrap_or(false);
         if keep {

@@ -13,6 +13,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
+use crate::d214_support::{is_mode_row, screen::Screen, Term};
 #[path = "common/pty.rs"]
 mod pty;
 
@@ -184,7 +185,21 @@ impl Pty {
     }
 }
 
-fn background_flow(command: &str) {
+/// 主對話請求中 task notification 的 token 數。
+fn notified_tokens(request: &str) -> u64 {
+    let rest = request.split("<tokens>").nth(1).unwrap_or_else(|| panic!("沒有 <tokens>：{request}"));
+    rest.split("</tokens>").next().unwrap().parse().unwrap()
+}
+
+/// 模式列顯示的審查已耗秒數。
+fn shown_seconds(screen: &Screen) -> Option<u64> {
+    let lines = screen.lines();
+    let row = lines.iter().find(|l| is_mode_row(l))?;
+    row.split(" · code-review ").nth(1)?.split('s').next()?.parse().ok()
+}
+
+/// `tokens`：stub 每次回應 input 1＋output 1，`None`＝只要求大於 0。
+fn background_flow(command: &str, tokens: Option<u64>) {
     let root = tempfile::tempdir().unwrap();
     let (port, stub) = start_stub();
     let mut pty = Pty::spawn(ommd(root.path(), port));
@@ -210,18 +225,44 @@ fn background_flow(command: &str) {
     assert!(!requests[0].contains("<task-notification>"), "{}", requests[0]);
     assert!(requests[1].contains("<status>completed</status>") && requests[1].contains("D088-FINDING"), "{}", requests[1]);
 
+    let notified = notified_tokens(&requests[1]);
+    assert!(tokens.map_or(notified > 0, |n| notified == n), "tokens={notified}");
+
     pty.send("/exit\n");
     pty.wait_for("Goodbye!");
 }
 
 #[test]
 fn code_review_does_not_block_and_notifies_main_chat() {
-    background_flow("/code-review");
+    background_flow("/code-review", None);
 }
 
 #[test]
 fn ultra_does_not_block_and_notifies_main_chat() {
-    background_flow("/code-review ultra");
+    background_flow("/code-review ultra", Some(10)); // 4 個審查代理＋1 次驗證
+}
+
+/// D-139：審查期間沒有任何按鍵，模式列的已耗秒數仍持續增加；完成後消失。
+#[test]
+fn elapsed_time_grows_while_idle_and_disappears_when_done() {
+    let root = tempfile::tempdir().unwrap();
+    let (port, stub) = start_stub();
+    let mut cmd = ommd(root.path(), port);
+    cmd.env("TERM", "xterm-256color");
+    let mut term = Term::spawn(cmd, (100, 30));
+    assert_eq!(shown_seconds(&term.screen()), None);
+    term.send("/code-review\r");
+    term.wait("審查秒數", |s| shown_seconds(s).is_some());
+    let first = shown_seconds(&term.screen()).unwrap();
+    term.wait("秒數增加", |s| shown_seconds(s).is_some_and(|n| n >= first + 2));
+    assert!(stub.main_requests.lock().unwrap().is_empty());
+
+    stub.release();
+    term.wait("審查結果與閒置的模式列", |s| {
+        s.all().iter().any(|l| l.contains("REPLY-TO-NOTIFICATION"))
+            && s.lines().iter().any(|l| is_mode_row(l))
+            && shown_seconds(s).is_none()
+    });
 }
 
 /// 管線輸入在審查完成前就 EOF：結果仍交付後才結束。
