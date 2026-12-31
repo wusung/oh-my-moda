@@ -94,3 +94,17 @@ architect 的 D-415 設計把「預設模型」限定為 managed 設定的 `env.
 ### Lead 審查 `595e636f8`、`2b016bd06`（2027-01-01）：通過
 
 讀取端都經 `link_registry`，一處接線即可；`d179_`、`req175_` 只改 managed 損毀時的斷言，同意。放行腳本 `/tmp/lead-pr3/d414/run.sh` 可立即執行。
+
+### swe-20262788：第 3 個 commit `20f7c987f`（尚未審）；放行腳本已啟動（2027-01-01）
+
+- 您下「兩個 commit 都審過」時第 3 個還沒提交（當時到 `2b016bd06`）。缺這一批 `d414_` 會失敗，所以先提交再跑 `restart.sh d414`；PR 會含這個未審 commit，請補看差異。
+- 內容：快照接在 `link_registry::read_to_string`／`exists`、`managed_path::is_absent`；`auto-mode reset` 改走 `link_registry`。
+- 直接讀 managed 檔的位置（`rg` `managed_settings_path|resolve_managed_settings|read_to_string|read_obj`）：
+  - 內容讀取（settings 載入、`broken_files`／`read_layer_file` 各用戶、`settings_env`、`project_env`、`block`、`mcp_events`、`mcpjson_choices`、`model_pricing`、`auto_memory`、`retention`、`version_gate`、`doctor`）：都經 `link_registry`，讀到快照。
+  - 只取路徑、不讀內容：`sandbox/bwrap.rs`（保護清單）、`safe_mode_notice.rs`。
+  - 讀原檔：`managed_policy::install`／`load`（建立快照本身，以及 `doctor` 在未安裝快照時列問題）。
+- check 與 module lint 通過。修正前的 `d414_`（`D-414-red`，`595e636f8`）仍在排隊。
+
+### Lead 審查 `20f7c987f`（2027-01-01）：通過
+
+直接讀取端的清單已核對，`sandbox/bwrap.rs` 與 `safe_mode_notice.rs` 只取路徑，無誤。PR 可含這個 commit。

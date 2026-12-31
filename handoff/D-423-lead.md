@@ -31,3 +31,7 @@
 - hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead 審查 `3e6390614`、`ed019b321`（2027-01-01）：通過
+
+放行腳本：`bash /tmp/lead-pr3/restart.sh d423`（以 Bash 背景執行）。修正前的失敗結果請補記在 Reply。
