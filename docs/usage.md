@@ -1452,7 +1452,23 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
 > - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - `hooks`（v0.12.0 起，尚未出版）：只在這個代理執行時生效的 hook，寫法與設定檔的 `hooks` 相同：
+>   ```yaml
+>   hooks:
+>     PreToolUse:
+>       - matcher: Bash
+>         hooks:
+>           - type: command
+>             command: ./check-command.sh
+>   ```
+>   - 只對這個代理自己的工具呼叫生效，不影響主會話、其他代理與它再委派的代理。以 `--agent` 作為主會話時也會執行。
+>   - 與設定檔、外掛的 hook 都會執行，依設定檔、代理、外掛的順序；任一個擋下就擋下。
+>   - 作為子代理執行時，hook 的輸入有 `agent_id` 與 `agent_type`。
+>   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才執行；否則略過 hook 並警告，代理照常執行。使用者層的代理檔與 `--agents` 不需要。
+>   - `disableAllHooks`、managed 的 `allowManagedHooksOnly` 與 `--bare` 也會停用代理的 hook。
+>   - 事件與設定檔相同（見「支援的 hook 事件」），但 `Stop` 尚未支援，設定時會警告。
+>   - 格式錯誤時略過整個代理檔，原因列在 `ommd doctor`；`--agents` 則直接報錯。
+> - 尚未支援，忽略並警告一次：`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 > - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
 >   ```yaml
 >   mcpServers:
@@ -1481,7 +1497,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔的 `hooks` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 代理檔 `hooks` 的 `Stop` 與 REQ-165 的 agents 鎖定尚未支援。
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 
 ```bash

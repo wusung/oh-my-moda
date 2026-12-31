@@ -461,6 +461,7 @@ mod sa381_permission_mode;
 mod sa383_unsupported_components;
 mod sa390_agent_skills;
 mod sa390_agent_startup;
+mod sa392_agent_hooks;
 mod sa393_agent_mcp;
 mod sa393_agent_mcp_tools;
 mod sa395_remote_conversation;

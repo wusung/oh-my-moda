@@ -54,7 +54,9 @@ pub struct PromptHooks {
 impl Agent {
     /// 沒有設定這個 hook 時為 `None`。`session_id` 只在 agent 自己沒有會話代號時使用，與其他 hook 的值一致。
     pub fn prompt_hooks(&self, session_id: String) -> Option<PromptHooks> {
-        let hooks = Hooks::new(self.settings.as_ref().clone()).with_plugins(self.plugin_hooks());
+        let hooks = Hooks::new(self.settings.as_ref().clone())
+            .with_plugins(self.plugin_hooks())
+            .with_agent(self.agent_hooks()); // SA-392：代理定義的 hooks 與設定檔／外掛 hook 同一執行端
         hooks.has_user_prompt().then(|| PromptHooks {
             hooks,
             session_id: self.event_session_id.clone().or_else(|| self.session_id.map(|id| id.to_string())).unwrap_or(session_id),
