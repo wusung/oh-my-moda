@@ -13,6 +13,7 @@ info() { echo "INFO $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 command -v python3 >/dev/null || { echo "需要 python3"; exit 2; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+export OMMD_TRUST_WORKSPACE=1   # 沒有信任資料夾時，互動模式停在信任詢問，不會連線 MCP
 export OMMD_MODEL=moda   # D-064 起未設模型不送請求；stub /v1/models 回 moda
 export HOME="$SB/SA-267-home"; mkdir -p "$HOME" || exit 2
 ROOT="$SB/acc-sa267-$(date +%H%M%S)-$$"; mkdir -p "$ROOT/tools" || exit 2
@@ -38,17 +39,23 @@ newcase() {
   [ $# -gt 0 ] && export "$@"
 }
 
-runpty() { (cd "$C/proj" && STEPS="$1" timeout 70 python3 -I "$ROOT/tools/pty.py" 50 "$BIN" --permission-prompts auto --mcp-config "$C/mcp.json" | head -c 1000000 > "$C/screen.txt"); }
+# runpty <步驟> [ommd 參數…]
+runpty() { local steps=$1; shift; (cd "$C/proj" && STEPS="$steps" timeout 110 python3 -I "$ROOT/tools/pty.py" 100 "$BIN" --interactive "$@" --mcp-config "$C/mcp.json" | head -c 1000000 > "$C/screen.txt"); }
 
-TR() { jq -r 'select(.n=='"${2:-1}"') | .last_tool_result[]? | (.content|if type=="string" then . else tostring end)' "$C/stub.log" 2>/dev/null | head -1 | tr '\n' ' ' | cut -c1-200; }
 SUB() { grep -c '"events/stream"' "$C/rx.log" 2>/dev/null; }
 RESUB() { grep -c '"resources/subscribe"' "$C/rx.log" 2>/dev/null; }
 EVS() { grep -h 'MCP ev267:' "$C/stderr" "$C/stdout" "$C/screen.txt" 2>/dev/null | head -6 | paste -sd'|'; }
-MCP_EVENTS() { grep -c 'McpEvents' "$C/stub.log" 2>/dev/null; }
+# 工具清單含 McpEvents 的請求數
+MCP_EVENTS() { jq -r 'select(.tools|index("McpEvents")) | .n' "$C/stub.log" 2>/dev/null | wc -l; }
+LISTED() { grep -c '"tools/list"' "$C/rx.log" 2>/dev/null; }
+# McpEvents 的工具結果
+RESULT() { jq -r '.tool_result[]?' "$C/stub.log" 2>/dev/null | head -1 | tr '\n' ' ' | cut -c1-300; }
+DELIVERED() { jq -r 'select(.event) | .n' "$C/stub.log" 2>/dev/null | wc -l; }
+ASKED() { grep -c 'Claude wants to subscribe to build.finished' "$C/screen.txt" 2>/dev/null; }
+MISSED() { grep -c 'MISS' "$C/screen.txt" 2>/dev/null; }
 
-# ==== Anthropic 模型 stub：記錄每輪請求；第 0 輪回 McpEvents({}) 工具（列出事件），
-# 第 1 輪回 McpEvents({server,event,arguments,description}) 工具（訂閱），之後回文字。
-# ommd 自行執行 McpEvents 與 d098 伺服器互動，stub 只導向模型呼叫工具。 ====
+# ==== Anthropic 模型 stub：最後一則使用者訊息含 SUBSCRIBE-NOW 時呼叫 McpEvents 訂閱，其餘回文字。
+# 記錄每個請求的工具清單、McpEvents 的結果，以及有沒有送來的事件（EVENT-SENTINEL）。 ====
 cat > "$ROOT/tools/stub.py" <<'PY'
 import json, sys, http.server
 PORTF, LOG = sys.argv[1], sys.argv[2]
@@ -82,22 +89,13 @@ class H(http.server.BaseHTTPRequestHandler):
         n = CNT[0]; CNT[0] += 1
         msgs = req.get("messages") or []
         last = msgs[-1].get("content") if msgs else None
-        user_text = ""
-        if isinstance(last, list):
-            user_text = " ".join(c.get("text", "") for c in last if isinstance(c, dict) and c.get("type") == "text")
-        tr = [c for c in last if isinstance(c, dict) and c.get("type") == "tool_result"] if isinstance(last, list) else []
+        blocks = last if isinstance(last, list) else [{"type": "text", "text": last or ""}]
+        texts = " ".join(c.get("text", "") for c in blocks if c.get("type") == "text")
+        results = [json.dumps(c.get("content"), ensure_ascii=False) for c in blocks if c.get("type") == "tool_result"]
         with open(LOG, "a") as f:
-            f.write(json.dumps({"n": n, "model": req.get("model"),
-                "tools": [x.get("name") for x in req.get("tools") or []],
-                "stream": req.get("stream"),
-                "last_role": msgs[-1].get("role") if msgs else None,
-                "user_text": user_text,
-                "tool_calls": [{"name": c.get("name"), "input": c.get("input")} for c in last
-                               if isinstance(c, dict) and c.get("type") == "tool_use"],
-                "tool_result": [t.get("name") for t in tr]}, ensure_ascii=False) + "\n")
-        if n == 0:
-            blk = {"type": "tool_use", "id": "ev0", "name": "McpEvents", "input": {}}; stop = "tool_use"
-        elif n == 1:
+            f.write(json.dumps({"n": n, "tools": [x.get("name") for x in req.get("tools") or []],
+                                "tool_result": results, "event": "EVENT-SENTINEL" in json.dumps(msgs)}, ensure_ascii=False) + "\n")
+        if "SUBSCRIBE-NOW" in texts and not results:
             blk = {"type": "tool_use", "id": "ev1", "name": "McpEvents",
                    "input": {"server": "ev", "event": "build.finished",
                              "arguments": {"branch_filter": "main"},
@@ -154,6 +152,13 @@ for st in json.loads(os.environ["STEPS"]):
             if not pump(0.3): break
             if re.search(st["wait"], clean(bytes(out[start:]))): hit = True; break
         out.extend(("\n<<WAIT %r %s>>\n" % (st["wait"], "HIT" if hit else "MISS")).encode())
+    elif "file" in st:  # 等檔案出現符合的內容；期間照常讀畫面
+        end = time.time() + st.get("t", 30); hit = False
+        while time.time() < end and not hit:
+            if not pump(0.2): break
+            hit = os.path.exists(st["file"]) and re.search(st["has"], open(st["file"]).read()) is not None
+        out.extend(("\n<<FILE %r %s>>\n" % (st["has"], "HIT" if hit else "MISS")).encode())
+    elif "touch" in st: open(st["touch"], "w").close()
     elif "yn" in st:
         pos = 0; end = time.time() + st.get("t", 20); hit = False; asked = 0
         while time.time() < end:
@@ -171,15 +176,13 @@ except Exception:
 sys.stdout.write(clean(bytes(out[:CAP]))); print("\n<<RC %s>>" % p.returncode)
 PY
 
-BYP='{"permissions":{"mode":"BypassPermissions"}}'
-
 echo "  ROOT=$ROOT；$(timeout 60 "$BIN" --version </dev/null 2>&1 | head -200 | head -1)"
 
 # ===== 1 AC-261-01：開關。未開啟時沒有事件、不訂閱、工具正常（保留舊案例）=====
 newcase off-default '{"permissions":{"mode":"Manual"}}' ""
 (cd "$C/proj" && timeout 60 "$BIN" -p --mcp-config "$C/mcp.json" "read the ev resource" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc")
 echo "  [off-default] rc=$(cat "$C/rc") mcpEvents=$(MCP_EVENTS) events/stream=$(SUB) resources/subscribe=$(RESUB) 事件=$(EVS)"
-if [ "$(MCP_EVENTS)" = 0 ] && [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ]; then
+if [ "$(MCP_EVENTS)" = 0 ] && [ "$(LISTED)" -ge 1 ] && [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ]; then
   ok 1a "未設定開關（預設）：工具清單無 McpEvents、伺服器未收 events/stream 與 resources/subscribe、無 MCP ev267: 輸出"
 else
   ng 1a "預設應關閉：mcpEvents=$(MCP_EVENTS) events/stream=$(SUB) resources/subscribe=$(RESUB) 事件=[$(EVS)]"
@@ -188,65 +191,55 @@ fi
 newcase off-false '{"permissions":{"mode":"Manual"},"mcpEventSubscriptions":false}' ""
 (cd "$C/proj" && timeout 60 "$BIN" -p --mcp-config "$C/mcp.json" "read the ev resource" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc")
 echo "  [off-false] rc=$(cat "$C/rc") mcpEvents=$(MCP_EVENTS) events/stream=$(SUB) resources/subscribe=$(RESUB)"
-if [ "$(MCP_EVENTS)" = 0 ] && [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ]; then
+if [ "$(MCP_EVENTS)" = 0 ] && [ "$(LISTED)" -ge 1 ] && [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ]; then
   ok 1b "mcpEventSubscriptions=false：不訂閱、無事件（與 off-default 只差開關值）"
 else
   ng 1b "false 仍開啟：mcpEvents=$(MCP_EVENTS) events/stream=$(SUB) resources/subscribe=$(RESUB) 事件=[$(EVS)]"
 fi
 
-# ===== 2 AC-261-03／02：開啟後模型訂閱，伺服器收 events/stream，推送事件出現在後續模型請求 =====
-# 開啟（環境變數，互動）：模型列出並訂閱，使用者核准；伺服器收 events/stream；不自動印事件、不送 resources/subscribe。
-START='{"wait":"[>❯] ","t":25},{"sleep":1}'
-ASK='{"send":"列出 ev 的 MCP 事件，並訂閱 build.finished（說明：builds of main，branch_filter=main）\r"},{"sleep":1.5}'
-APPROVE='{"yn":"1","until":"events/stream","t":30}'
-IDLE='{"mark":"IDLE"},{"sleep":1.5}'
-QUIT='{"send":"/exit\r"},{"sleep":1}'
-STEPS="[$START,$ASK,$APPROVE,$IDLE,$QUIT]"
+# ===== 2 AC-261-03／02：開啟後模型訂閱，使用者核准，事件送回主對話 =====
+# 先送一則暖身訊息並等伺服器連上，再送會觸發訂閱的訊息；每一步等確定會發生的事件，不等固定時間。
+newcase_on() { newcase "$1" '' "" CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1; }
+steps() { # <核准選單的回答；空字串表示不會詢問>
+  local ask='' push='' result='{"file":"'$C'/stub.log","has":"\"tool_result\": \\[\""},'
+  if [ -n "$1" ]; then ask='{"wait":"Claude wants to subscribe to build.finished","t":30},{"sleep":0.5},{"send":"'$1'"},'; fi
+  if [ "$1" = 1 ]; then push='{"file":"'$C'/rx.log","has":"events/stream"},{"touch":"'$C'/rx.log.push"},{"file":"'$C'/stub.log","has":"\"event\": true"},'; fi
+  # 拒絕會結束回合，不再送請求；另送一則訊息，確認之後的請求也沒有事件。
+  if [ "$1" = 2 ]; then result='{"sleep":1},{"send":"after\r"},{"file":"'$C'/stub.log","has":"\"n\": 2"},'; fi
+  echo '[{"wait":"[>❯] ","t":25},{"file":"'$C'/rx.log","has":"tools/list"},{"send":"warm\r"},{"file":"'$C'/stub.log","has":"\"n\": 0"},{"sleep":1},{"send":"SUBSCRIBE-NOW\r"},'"$ask$result$push"'{"sleep":1},{"send":"/exit\r"},{"sleep":1}]'
+}
+show() { echo "  [$1] 詢問=$(ASKED) events/stream=$(SUB) resources/subscribe=$(RESUB) 事件送達=$(DELIVERED) mcpEvents=$(MCP_EVENTS) 未等到=$(MISSED) 結果=$(RESULT)"; }
 
-newcase on-env '{"permissions":{"mode":"Manual"}}' "" CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1
-touch "$C/rx.log.push"   # d098_subscribe_server.py：訂閱後收到 .push 就推送一事件（LOG=$C/rx.log）
-runpty "$STEPS"
-S=$C/screen.txt
-echo "  [on-env] events/stream=$(SUB) resources/subscribe=$(RESUB) 事件=$(EVS) mcpEvents=$(MCP_EVENTS)"
-echo "  [on-env] screen: $(grep -E 'McpEvents|subscribing|build.finished|WAIT|YN' "$S" | head -6 | paste -sd'|' | cut -c1-400)"
-if [ "$(SUB)" -ge 1 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ] && grep -q 'subscribing' "$S"; then
-  ok 2a "CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1：模型透過 McpEvents 訂閱（events/stream $(SUB) 次）、未送 resources/subscribe、無 MCP ev267: 自動輸出"
+newcase_on on-env; runpty "$(steps 1)"; show on-env
+if [ "$(ASKED)" -ge 1 ] && [ "$(SUB)" = 1 ] && [ "$(DELIVERED)" -ge 1 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ] && [ "$(MISSED)" = 0 ]; then
+  ok 2a "開啟訂閱：詢問後核准，伺服器收到 events/stream，推送的事件出現在後續模型請求；沒有 resources/subscribe 與自動輸出"
 else
-  ng 2a "開啟訂閱未達成：events/stream=$(SUB) resources/subscribe=$(RESUB) 事件=[$(EVS)] mcpEvents=$(MCP_EVENTS)"
+  ng 2a "開啟訂閱未達成，見 $C"
 fi
 
-# 對照：同樣開啟，但使用者拒絕核准 → 不得送 events/stream（與 2a 只差核准結果）。
-APPROVE_NO='{"yn":"2","until":"Claude wants to subscribe|1\\. Yes|2\\. No","t":30}'
-STEPS_NO="[$START,$ASK,$APPROVE_NO,$QUIT]"
-newcase on-env-decline '{"permissions":{"mode":"Manual"}}' "" CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1
-STEPS="$STEPS_NO"; runpty "$STEPS"
-S=$C/screen.txt
-echo "  [on-env-decline] events/stream=$(SUB) resources/subscribe=$(RESUB)"
-if [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ]; then
-  ok 2b "開啟但使用者拒絕：不送 events/stream、不訂閱（與 2a 只差核准結果）"
+# 對照：只差核准結果。
+newcase_on on-env-decline; runpty "$(steps 2)"; show on-env-decline
+if [ "$(ASKED)" -ge 1 ] && [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ] && [ "$(DELIVERED)" = 0 ] && [ "$(MISSED)" = 0 ]; then
+  ok 2b "使用者拒絕：不送 events/stream、沒有事件"
 else
-  ng 2b "拒絕後仍訂閱：events/stream=$(SUB) resources/subscribe=$(RESUB)"
+  ng 2b "拒絕後的結果不符，見 $C"
 fi
 
-# 對照：開啟但 -p 單次執行（不提供 McpEvents）→ 不訂閱。
-newcase on-env-print '{"permissions":{"mode":"Manual"}}' "" CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1
-(cd "$C/proj" && timeout 60 "$BIN" -p --mcp-config "$C/mcp.json" "訂閱 build.finished" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc")
-echo "  [on-env-print] rc=$(cat "$C/rc") events/stream=$(SUB) resources/subscribe=$(RESUB) 事件=$(EVS)"
-if [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ]; then
-  ok 2c "開啟但 -p 單次執行：不提供 McpEvents、不訂閱、無事件（與互動 2a 只差 -p／互動）"
+# 對照：只差 -p。伺服器照樣連線，但工具清單沒有 McpEvents。
+newcase_on on-env-print
+(cd "$C/proj" && timeout 60 "$BIN" -p --mcp-config "$C/mcp.json" "SUBSCRIBE-NOW" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc"); show on-env-print
+if [ "$(LISTED)" -ge 1 ] && [ "$(MCP_EVENTS)" = 0 ] && [ "$(SUB)" = 0 ] && [ "$(RESUB)" = 0 ] && [ -z "$(EVS)" ]; then
+  ok 2c "-p 單次執行：沒有 McpEvents、不訂閱"
 else
-  ng 2c "-p 仍訂閱：events/stream=$(SUB) resources/subscribe=$(RESUB) 事件=[$(EVS)]"
+  ng 2c "-p 的結果不符，見 $C"
 fi
 
-# 對照：開啟但 bypassPermissions → 訂閱被直接拒絕，不送 events/stream。
-newcase on-env-bypass '{"permissions":{"mode":"BypassPermissions"}}' "" CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1
-STEPS="[$START,$ASK,$APPROVE,$IDLE,$QUIT]"; runpty "$STEPS"
-S=$C/screen.txt
-echo "  [on-env-bypass] events/stream=$(SUB) 畫面：$(grep -E 'cannot subscribe|bypass|WAIT|YN' "$S" | head -4 | paste -sd'|' | cut -c1-300)"
-if [ "$(SUB)" = 0 ]; then
-  ok 2d "bypassPermissions 下開啟：訂閱被拒絕、不送 events/stream（與 2a 只差權限模式）"
+# 對照：只差權限模式。
+newcase_on on-env-bypass; runpty "$(steps '')" --permission-mode bypassPermissions; show on-env-bypass
+if RESULT | grep -q 'cannot subscribe to MCP events in bypassPermissions mode' && [ "$(ASKED)" = 0 ] && [ "$(SUB)" = 0 ] && [ "$(MISSED)" = 0 ]; then
+  ok 2d "bypassPermissions：訂閱被拒絕，不詢問、不送 events/stream"
 else
-  ng 2d "bypassPermissions 仍訂閱：events/stream=$(SUB)"
+  ng 2d "bypassPermissions 的結果不符，見 $C"
 fi
 
 exit $fail
