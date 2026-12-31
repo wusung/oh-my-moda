@@ -202,6 +202,17 @@ impl McpClient {
     ) -> Result<Value> {
         self.conn.request(method, params, limit, limit_var).await
     }
+
+    /// 送出請求並回傳伺服器層級的結果（供訂閱使用）。
+    pub(crate) async fn request_reply_raw(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        timeout_var: &str,
+    ) -> Result<Result<Value, (Option<i64>, String)>> {
+        self.conn.request_reply(method, params, timeout, timeout_var).await
+    }
 }
 
 /// 伺服器回 `HeaderMismatch`（`-32020`）；規格規定以 HTTP 400 回覆，兩種形式都接受。

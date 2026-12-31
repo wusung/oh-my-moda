@@ -484,7 +484,7 @@ impl HttpConnection {
         Some((code, truncate(&self.clean.clean(message), SHOWN_CHARS)))
     }
 
-    fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
+    pub(crate) fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
         anyhow::Error::new(McpServerError::RpcError {
             server: self.server.clone(),

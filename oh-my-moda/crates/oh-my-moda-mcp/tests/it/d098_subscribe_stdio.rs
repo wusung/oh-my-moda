@@ -1,0 +1,234 @@
+//! D-098（REQ-261 FR-261-07）：`McpClient::subscribe_event` 的 `events/poll` 輪詢。
+//!
+//! 假伺服器 `d098_stream_server.py` 的 argv[1] 決定行為，argv[2] 是紀錄檔。
+//! 每個情境用自己的 tempdir，紀錄才不會混在一起。
+
+use oh_my_moda_config::mcp::McpConfig;
+use oh_my_moda_mcp::{McpClient, EventUpdate, McpTimeouts};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d098_stream_server.py");
+
+fn timeouts() -> McpTimeouts {
+    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None }
+}
+
+async fn connect(entry: Value) -> McpClient {
+    let config = McpConfig::from_str(&json!({"mcpServers": {"ev": entry}}).to_string()).unwrap();
+    McpClient::connect("ev", config.server("ev").unwrap(), timeouts(), None).await.expect("連線")
+}
+
+async fn stdio(mode: &str, log: &Path) -> McpClient {
+    connect(json!({"command": "python3", "args": ["-I", SERVER, mode, log.to_str().unwrap()], "env": {}})).await
+}
+
+/// 伺服器收到的 `events/poll` 請求。
+fn poll_requests(log: &Path) -> Vec<Value> {
+    let lines = std::fs::read_to_string(log).expect("伺服器的紀錄檔");
+    let all: Vec<Value> = lines.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    assert!(!all.is_empty(), "伺服器沒有收到任何請求");
+    all.into_iter().filter(|r| r["method"] == "events/poll").collect()
+}
+
+/// 伺服器收到的全部 `events/` 請求。
+fn event_requests(log: &Path) -> Vec<Value> {
+    let lines = std::fs::read_to_string(log).expect("伺服器的紀錄檔");
+    let all: Vec<Value> = lines.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    assert!(!all.is_empty(), "伺服器沒有收到任何請求");
+    all.into_iter().filter(|r| r["method"].as_str().is_some_and(|m| m.starts_with("events/"))).collect()
+}
+
+/// 收到的 `at` 時間戳（秒）。
+fn at_times(requests: &[Value]) -> Vec<f64> {
+    requests.iter().map(|r| r["at"].as_f64().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn poll() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("訂閱確認");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("a").expect("事件 a");
+    assert!(matches!(u2, EventUpdate::Event(ref e) if e["eventId"] == "a"), "{u2:?}");
+
+    let u3 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Gap").expect("Gap");
+    assert!(matches!(u3, EventUpdate::Gap), "{u3:?}");
+
+    let u4 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("b").expect("事件 b");
+    assert!(matches!(u4, EventUpdate::Event(ref e) if e["eventId"] == "b"), "{u4:?}");
+
+    // 重複的 a 不出現：前四個 update 的 eventId
+    let ids: Vec<&str> = [&u1, &u2, &u3, &u4]
+        .iter()
+        .filter_map(|u| match u {
+            EventUpdate::Event(e) => e["eventId"].as_str(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ids, ["a", "b"], "重複的 a 不應出現：{ids:?}");
+
+    // 前四次請求的 cursor 依序是 null、p1、p2、p3
+    let requests = poll_requests(&log);
+    assert!(requests.len() >= 4, "{requests:?}");
+    for i in 0..4 {
+        assert_eq!(requests[i]["params"]["name"], "build.finished", "第 {i} 次 name");
+        assert_eq!(requests[i]["params"]["arguments"], json!({}), "第 {i} 次 arguments");
+    }
+    assert!(requests[0]["params"]["cursor"].is_null(), "第 1 次 cursor");
+    assert_eq!(requests[1]["params"]["cursor"], "p1", "第 2 次 cursor");
+    assert_eq!(requests[2]["params"]["cursor"], "p2", "第 3 次 cursor");
+    assert_eq!(requests[3]["params"]["cursor"], "p3", "第 4 次 cursor");
+
+    let at = at_times(&requests);
+    assert!(at[1] - at[0] >= 0.9, "第 1 與第 2 次相差至少 0.9 秒：{at:?}");
+    assert!(at[2] - at[1] < 1.0, "第 2 與第 3 次相差小於 1 秒：{at:?}");
+}
+
+/// `poll_reject`：第 2 次 poll 回 -32024 → Stopped("Access revoked")，之後不再請求。
+#[tokio::test]
+async fn poll_reject() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll_reject", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Stopped").expect("Stopped");
+    match &u2 {
+        EventUpdate::Stopped(msg) => assert!(msg.contains("Access revoked"), "{msg}"),
+        other => panic!("期待 Stopped，得到 {other:?}"),
+    }
+
+    // 之後 channel 已關閉
+    let result = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
+    assert!(result.is_ok(), "recv 應該立刻回傳 None");
+    assert!(result.unwrap().is_none(), "channel 應已關閉");
+
+    // 等 2.5 秒，紀錄中仍只有 2 次 events/poll
+    tokio::time::sleep(Duration::from_secs_f64(2.5)).await;
+    let requests = poll_requests(&log);
+    assert_eq!(requests.len(), 2, "{requests:?}");
+}
+
+/// `poll_flaky`：前兩次錯誤重試，第三次成功，第四次有事件。中間沒有 Error 或 Stopped。
+#[tokio::test]
+async fn poll_flaky() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll_flaky", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    let u2 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("a").expect("事件 a");
+    assert!(matches!(u2, EventUpdate::Event(ref e) if e["eventId"] == "a"), "{u2:?}");
+
+    // 中間沒有 Error 或 Stopped
+    let result = tokio::time::timeout(Duration::from_secs(3), rx.recv()).await;
+    assert!(result.is_err() || result.unwrap().is_none(), "不應有更多訊息");
+}
+
+/// `poll_down`：每次都回 -32603，連續 5 次後 Stopped，紀錄剛好 5 次。
+#[tokio::test]
+async fn poll_down() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll_down", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u = tokio::time::timeout(Duration::from_secs(40), rx.recv()).await.expect("Stopped").expect("Stopped");
+    match &u {
+        EventUpdate::Stopped(msg) => assert!(msg.contains("UpstreamError") || msg.contains("failed"), "{msg}"),
+        other => panic!("期待 Stopped，得到 {other:?}"),
+    }
+
+    let requests = poll_requests(&log);
+    assert_eq!(requests.len(), 5, "{requests:?}");
+}
+
+/// 丟棄 Receiver：收到 Active 後 drop，輪詢應停止。
+#[tokio::test]
+async fn drop_receiver_stops_polling() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll", &log).await);
+    let event = json!({"name": "build.finished", "delivery": ["poll"]});
+    let mut rx = client.subscribe_event(&event, json!({}));
+
+    let u1 = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Active").expect("Active");
+    assert!(matches!(u1, EventUpdate::Active), "{u1:?}");
+
+    drop(rx);
+
+    // 等 2.5 秒，記下次數
+    tokio::time::sleep(Duration::from_secs_f64(2.5)).await;
+    let count1 = poll_requests(&log).len();
+
+    // 再等 2.5 秒，次數不變
+    tokio::time::sleep(Duration::from_secs_f64(2.5)).await;
+    let count2 = poll_requests(&log).len();
+    assert_eq!(count1, count2, "drop 後不應繼續輪詢：{count1} vs {count2}");
+}
+
+/// `delivery` 只有 `webhook` 或沒有 `delivery`：只收到 Stopped，不送任何 events/ 請求。
+#[tokio::test]
+async fn no_poll_delivery() {
+    for delivery in [json!(["webhook"]), Value::Null] {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log");
+        let client = Arc::new(stdio("poll", &log).await);
+        let mut event = json!({"name": "build.finished"});
+        if delivery != Value::Null {
+            event.as_object_mut().unwrap().insert("delivery".to_string(), delivery);
+        }
+        let mut rx = client.subscribe_event(&event, json!({}));
+
+        let u = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await.expect("Stopped").expect("Stopped");
+        match &u {
+            EventUpdate::Stopped(msg) => assert!(msg.contains("neither push nor poll delivery"), "{msg}"),
+            other => panic!("期待 Stopped，得到 {other:?}"),
+        }
+
+        // 不應有任何 events/ 請求
+        let requests = event_requests(&log);
+        assert!(requests.is_empty(), "不應有 events/ 請求：{requests:?}");
+    }
+}
+
+/// 訂閱不妨礙連線釋放：drop client 後 weak 應在 5 秒內失效。
+#[tokio::test]
+async fn subscription_does_not_keep_client_alive() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = Arc::new(stdio("poll", &log).await);
+    let weak = Arc::downgrade(&client);
+    let event = json!({"name": "build.finished", "delivery": ["poll"]});
+    let _rx = client.subscribe_event(&event, json!({}));
+
+    drop(client);
+
+    // 5 秒內 weak.upgrade() 應為 None
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        if weak.upgrade().is_none() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("weak.upgrade() 應在 5 秒內回傳 None");
+}

@@ -256,7 +256,7 @@ impl StdioConnection {
         rx.await.map_err(|_| stdout_closed())
     }
 
-    fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
+    pub(crate) fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
         let message = self.redactor.redact(message);
         let code = err.get("code").map(Value::to_string).unwrap_or_else(|| "?".into());
