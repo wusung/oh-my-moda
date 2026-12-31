@@ -107,7 +107,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
         match parsed {
             Ok(parsed) => {
                 for f in &parsed.failures {
-                    warnings.push(format!("settings 區段無法解析：{}：{}", path.display(), f));
+                    warnings.push(format!("settings 區段無法解析：{}：{}", layer_merge::shown_path(&path), f));
                 }
                 push_inspected(&mut rules, &parsed.settings, &layer, &path);
             }
