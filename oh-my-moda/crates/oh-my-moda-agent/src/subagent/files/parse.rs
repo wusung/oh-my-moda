@@ -21,7 +21,7 @@ const MAX_NAME_CHARS: usize = 256;
 /// `maxTurns` 已套用到子代理上限（SA-381 裁決 7）；`permissionMode` 已由 parse_file 分別處理
 ///（有效則套用，無效則警告並忽略，不略過整檔）。
 /// `skills`、`omitClaudeMd`、`initialPrompt` 已由 parse_file 分別解析（不在此列）。
-/// 其餘忽略。`hooks` 另加「不會執行」。
+/// 其餘忽略。
 const UNSUPPORTED: &[&str] = &[
     "effort",
     "memory",
@@ -247,7 +247,6 @@ fn unsupported_warning(path: &Path, front: &Map<String, Value>) -> Option<String
         .iter()
         .filter(|k| front.contains_key(**k))
         .map(|k| match *k {
-            "hooks" => format!("{k}（不會執行）"),
             "effort" => format!("{k}（已保存，目前不會套用）"),
             _ => (*k).to_string(),
         })

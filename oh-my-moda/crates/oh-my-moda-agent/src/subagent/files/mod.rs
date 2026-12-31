@@ -141,7 +141,9 @@ fn restrict_hooks(winner: &mut Winner, level: impl Fn(&Path) -> TrustLevel) -> O
     {
         return None;
     }
-    let skipped: Vec<String> = std::mem::take(&mut winner.agent.hooks.groups).into_iter().map(|(e, _)| e).collect();
+    let mut skipped: Vec<String> = std::mem::take(&mut winner.agent.hooks.groups).into_iter().map(|(e, _)| e).collect();
+    skipped.sort();
+    skipped.dedup();
     Some(clean(&format!(
         "warning: 代理檔 {} 的 hook 事件 {} 已略過：資料夾 {} 未受信任（要套用，請把該路徑加入 ~/.config/ommd/trusted-folders）",
         winner.path.display(),

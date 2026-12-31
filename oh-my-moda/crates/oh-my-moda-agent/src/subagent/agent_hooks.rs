@@ -36,17 +36,20 @@ impl AgentHooks {
             .into_iter()
             .map(|h| (h.event, h.group))
             .collect();
-        // `Stop` 不保留；底下有 hook 時加一則警告。
-        if table.contains_key("Stop") {
-            groups.retain(|(event, _)| event != "Stop");
+        // `Stop` 不保留；底下有 hook 時才加一則警告（`Stop: []` 不警告）。
+        let stop_has_hooks = table
+            .get("Stop")
+            .and_then(|v| v.as_array())
+            .is_some_and(|arr| !arr.is_empty());
+        groups.retain(|(event, _)| event != "Stop");
+        if stop_has_hooks {
             warnings.push(clean(&format!(
                 "warning: {origin} 的 hooks.Stop 目前不會執行"
             )));
-        } else {
-            groups.retain(|(event, _)| event != "Stop");
         }
+        // `Problem` 轉成警告：`warning: <origin>: <reason>`。
         for problem in loaded.problems {
-            warnings.push(clean(&format!("{origin}: {}", problem.reason)));
+            warnings.push(clean(&format!("warning: {origin}: {}", problem.reason)));
         }
         Ok(Self { groups, warnings })
     }

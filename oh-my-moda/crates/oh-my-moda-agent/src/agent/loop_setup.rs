@@ -4,8 +4,17 @@
 use super::system_prompt_parts::{read_claude_md, SystemPromptSource};
 use super::{Agent, AgenticLoop};
 use crate::scratchpad::Scratchpad;
+use oh_my_moda_config::settings::HookMatcher;
 
 impl Agent {
+    /// 目前 `default_agent_type` 對應代理定義的 hook 群組；沒有時為空（SA-392）。
+    pub fn agent_hooks(&self) -> Vec<(String, HookMatcher)> {
+        self.default_agent_type()
+            .and_then(|name| self.subagent_manager.get_agent_type(name))
+            .map(|t| t.hooks.groups.clone())
+            .unwrap_or_default()
+    }
+
     pub(crate) async fn new_loop(&self, session_id: &str, scratchpad: &Scratchpad) -> AgenticLoop {
         let tools = self.tools_for_run();
         let parts = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);

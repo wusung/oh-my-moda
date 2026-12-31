@@ -203,16 +203,24 @@ fn parse_keeps_unresolvable_tool_names_for_call_time_refusal() {
 // ---------- parse：忽略與警告 ----------
 
 #[test]
-fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
-    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\nhooks: hello\nskills: [s1]\n---\nx";
+fn parse_warns_once_for_unsupported_fields() {
+    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\ncolor: red\nskills: [s1]\n---\nx";
     let (agent, warnings) = parse_ok(text);
-    assert_eq!(agent.name, "w", "hooks 非物件也不影響載入（1a 忽略）");
+    assert_eq!(agent.name, "w", "color 非物件也不影響載入（1a 忽略）");
     assert_eq!(warnings.len(), 1, "每檔一則：{warnings:?}");
     let w = &warnings[0];
     assert!(w.contains("/t/a.md"));
-    assert!(w.contains("hooks（不會執行）"), "{w}");
+    assert!(w.contains("color"), "{w}");
     assert!(!w.contains("permissionMode"), "已支援的欄位不列入：{w}");
     assert!(!w.contains("skills"), "已支援的欄位不列入：{w}");
+}
+
+/// H8：代理檔的 `hooks` 格式錯誤時整個代理不載入（`Outcome::Skipped`，`ommd doctor` 會列出）。
+#[test]
+fn parse_skips_when_hooks_is_not_an_object() {
+    let text = "---\nname: w\ndescription: d\nhooks: hello\n---\nx";
+    let reason = parse_skipped(text);
+    assert!(reason.contains("hooks"), "{reason}");
 }
 
 #[test]
@@ -482,7 +490,7 @@ fn control_characters_in_file_names_never_reach_warnings() {
     let agents = repo.join(".claude/agents");
     fs::create_dir_all(repo.join(".git")).unwrap();
     let evil = format!("e\u{1b}]0;evil\u{7}.md");
-    let text = "---\nname: ev\ndescription: d\nhooks: x\n---\nx";
+    let text = "---\nname: ev\ndescription: d\ncolor: x\n---\nx";
     write(&agents.join(&evil), text);
     write(&agents.join("dup.md"), &agent_text("dup2", "a"));
     write(&agents.join("dup2.md"), &agent_text("dup2", "b"));
@@ -623,8 +631,8 @@ fn only_exactly_trusted_projects_keep_agent_hooks() {
             "{warning}"
         );
     }
-    assert_eq!(run(Layer::User, TrustLevel::Untrusted), (0, None));
-    assert_eq!(run(Layer::Managed, TrustLevel::Untrusted), (0, None));
+    assert_eq!(run(Layer::User, TrustLevel::Untrusted), (1, None));
+    assert_eq!(run(Layer::Managed, TrustLevel::Untrusted), (1, None));
     assert_eq!(run(Layer::Project, TrustLevel::Exact), (1, None));
 }
 
