@@ -43,6 +43,11 @@ impl Catalog {
         self.servers.get(server).into_iter().flatten().map(|d| original_name(d).to_string()).collect()
     }
 
+    /// Last successful `tools/list` of `server`; empty when not connected.
+    pub(super) fn listing(&self, server: &str) -> &[Value] {
+        self.servers.get(server).map_or(&[], Vec::as_slice)
+    }
+
     /// Set the listing of one server and recompute the names. Names come from
     /// the whole map in name order, so the result does not depend on which
     /// server answered first. Returns the naming problems seen for the first

@@ -1,9 +1,10 @@
 //! One tool of one MCP server, offered as `mcp__<server>__<tool>`.
 
+use super::interaction;
 use super::naming::NamedTool;
 use super::result_limit::{error_text, limit_success};
 use super::McpSession;
-use crate::tool::Tool;
+use crate::tool::{Loss, Tool};
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -30,6 +31,11 @@ impl McpServerTool {
     pub(crate) fn limit(&self, result: Value) -> Value {
         limit_success(&self.tool.name, &self.tool.definition, result)
     }
+
+    /// 伺服器標明每次呼叫都要由人核准（SA-416）。
+    pub(crate) fn requires_user_interaction(&self) -> bool {
+        self.session.requires_user_interaction(&self.tool.server, self.tool.original())
+    }
 }
 
 #[async_trait]
@@ -50,6 +56,16 @@ impl Tool for McpServerTool {
     /// `annotations.readOnlyHint`；沒有宣告或不是布林值時視為會改變內容。
     fn read_only_hint(&self) -> bool {
         self.tool.definition.pointer("/annotations/readOnlyHint").and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// 標記的工具每次呼叫都詢問（FR-402-02）。
+    fn loss(&self, _args: &Value) -> Option<Loss> {
+        self.requires_user_interaction().then(|| interaction::loss(&self.tool.server, self.tool.original()))
+    }
+
+    /// `auto` 模式也由本機使用者核准，不送分類器。
+    fn auto_ask(&self, args: &Value) -> Option<Loss> {
+        self.loss(args)
     }
 
     async fn invoke(&self, args: Value) -> Result<Value> {

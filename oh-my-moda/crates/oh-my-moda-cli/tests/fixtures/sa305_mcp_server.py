@@ -13,6 +13,7 @@ STUB_DELAY=<secs>   delay before answering initialize
 STUB_ABOUT=<text>   description of every tool (default: "desc of <name>")
 STUB_READONLY=<json>  tool name -> value of its annotations.readOnlyHint
 STUB_INSTRUCTIONS=<json>  `instructions` of the initialize result
+STUB_INTERACTION=<json>  tool name -> value of its _meta["anthropic/requiresUserInteraction"]
 STUB_PID_FILE=<path>  write the process id there at start
 STUB_WAIT_FILE=<path>  answer initialize only once this file exists
 STUB_HOLD=<path>    tools/list after STUB_CHANGE creates <path>.started and is
@@ -40,6 +41,9 @@ def tool(name):
     hints = json.loads(ENV.get("STUB_READONLY", "{}"))
     if name in hints:
         result["annotations"] = {"readOnlyHint": hints[name]}
+    marks = json.loads(ENV.get("STUB_INTERACTION", "{}"))
+    if name in marks:
+        result["_meta"] = {"anthropic/requiresUserInteraction": marks[name]}
     return result
 
 
