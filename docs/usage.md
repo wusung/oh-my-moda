@@ -3210,7 +3210,7 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
   - Breakdown 的總量含快取讀寫；各資源的 token 是估算值，share 最多 100%。
 - **已知限制（v0.11.x，v0.12.0 起修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
 - Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
-- `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
+- `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：設定組織的單價，用於 `/usage`、狀態列、`-p` 的 `total_cost_usd` 與 `--max-budget-usd`。寫法見下方「`modelPricing` 的寫法」。
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
 - Breakdown：`--detail` 顯示；`--window d|w`（或 `24h|7d`）切換視窗並隱含 `--detail`。資料來源為 session 目錄內修改時間落在視窗內的 `*.messages.jsonl`。
 
@@ -3219,10 +3219,35 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - 顯示後不必按 Enter：`d` 切到 24h、`w` 切到 7d、`r` 重試用量端點（保留目前視窗）。按 Esc 或開始輸入其他文字即結束。快捷鍵後 0.25 秒內又有輸入時視為一般打字；打字較慢且第一個字是 `d`、`w`、`r` 時，請先按 Esc。
 - `-p "/usage"`、`-p "/cost"`、`-p "/stats"`（文字輸出）在本機處理，不送模型請求。
 
+**`modelPricing` 的寫法**
+
+單價為每 1M tokens 的美元。物件含 `multiplier` 或 `overrides` 時以 Claude Code 格式讀取，否則以既有格式讀取。
+
+Claude Code 格式（v0.12.0 起，尚未出版）：
+
+```json
+{"modelPricing": {"multiplier": 0.85, "overrides": {"claude-sonnet-4-6": {
+  "input": 2.4, "output": 12, "cacheRead": 0.24, "cacheWrite5m": 3, "cacheWrite1h": 4.8}}}}
+```
+
+- `multiplier`：大於 0、不超過 10，乘在所有算得出的費用上，包括 `overrides` 的模型。
+- `overrides`：五項單價都要寫，範圍 0～10000。`cacheWrite` 可代替沒有寫的 `cacheWrite5m` 或 `cacheWrite1h`。單價照寫的值計算，不加計 `/usage` 的 1.1 倍。
+- 鍵是內建模型的 ID 時，也適用該模型帶日期與雲端供應商的 ID；完全相同的鍵優先。其他名稱與自訂供應商的 `<供應商>/<模型>` 只適用完全相同的 ID。
+- `claude-haiku-5-5` 可另寫 `longPrompt`，內容為 `"abovePromptTokens": 100000` 與五項單價，用於提示超過 100,000 tokens 的請求。
+
+既有格式：
+
+- 數字：所有模型 list price 的倍率，例如 `0.5`。
+- 物件：各模型的倍率或單價，`*` 為其餘模型，例如 `{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`。沒有寫的單價以 0 計，並印出警告。v0.12.0 起也接受 `cacheWrite5m`、`cacheWrite1h`。
+
+無效或無法辨識的內容會忽略，並在 stderr 警告一次，寫出鍵的路徑與原因；其餘設定照用。狀態列不顯示這些警告。
+
+（對應 D-240）
+
 目前尚未支援（上方部分項目為 REQ-081 目標）：
 - API／牆鐘時長、Prompt cache 細項：會話歷史檔沒有這些資料，目前不顯示。
 - moda／LiteLLM 沒有 plan usage 端點：未設定 `OMMD_USAGE_ENDPOINT` 時不顯示方案用量。
-- `modelPricing` 的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
+- `modelPricing` 既有格式的單一模型鍵以模型原名精確比對；帶 `anthropic/` 前綴或寫成 `-4-5` 的模型名對不到單一模型鍵，只會套用 `*`。
 
 使用範例：
 ```bash
@@ -5209,8 +5234,9 @@ ommd -p --safe-mode "<訊息>"
 - managed 給了金鑰（`model.api_key` 或 `providers.moda.apiKey`）時，端點只看 managed，不沿用其他設定檔的 `endpoint`，避免專案設定把組織金鑰送往別處。managed 沒寫端點就用內建預設，所以使用自訂端點時，請把金鑰與 `endpoint` 一起寫在 managed。
 - `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間的已知限制見 SA-173 一節（D-175）。
 - `hooks`：v0.11.0 起合併各層並全部執行，見「各層 hook 的合併與停用」（D-177）；v0.10.0 是 managed 有寫就整段取代。
-- `sandbox`、`providers` 等其他區段不逐鍵合併：managed 有寫就整段取代。
-- **已知限制（v0.10.0 起，目標 v0.12.0 修正）：managed 的 `sandbox` 須寫出完整設定。** 只寫其中一個鍵，也會取代使用者與專案的整段 `sandbox`；沙箱可能因此停用，`denyRead` 也會失效（SA-317）。
+- v0.12.0 起（尚未出版），`sandbox`（SA-317）與 `skills`、`context`、`checkpoint` 逐鍵合併，沒有寫的鍵保留下層的值，`skills.paths` 取各層聯集（D-241）。`providers` 依供應商逐筆取代，同一個供應商的金鑰與端點不會來自不同層。
+- 其他區段（例如 `keybindings`、`statusLine`）不逐鍵合併：managed 有寫就整段取代。
+- **已知限制（v0.10.0～v0.11.x，v0.12.0 起修正）：managed 的 `sandbox` 須寫出完整設定。** 只寫其中一個鍵，也會取代使用者與專案的整段 `sandbox`；沙箱可能因此停用，`denyRead` 也會失效（SA-317）。
 - `null`、空物件與無法解析的值不算有寫。
 
 已知限制：managed 只寫 `model.api_key`，而其他設定檔有 `providers.moda.apiKey` 時，實際使用的是後者；要強制組織金鑰，請寫在 managed 的 `providers.moda.apiKey`。

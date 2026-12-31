@@ -28,3 +28,5 @@ Commit `49d7b77c1`：
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #1104 cdb94e9fe518c8be69373b633f80535101ed82d2（pr_merge.py）

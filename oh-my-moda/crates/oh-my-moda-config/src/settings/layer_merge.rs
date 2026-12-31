@@ -25,6 +25,7 @@ pub mod project_allow;
 mod project_auto_mode;
 mod project_mode_guard;
 mod sandbox;
+mod sections;
 pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
 pub(crate) use model_origins::Origin;
@@ -104,6 +105,14 @@ impl LayerKeys {
                 }
             }
         }
+        // D-241：skills.<子鍵>、context.<子鍵>、checkpoint.<子鍵>（鍵名照各 struct 的 serde 名稱；null 不算有設定）。
+        for section in ["skills", "context", "checkpoint"] {
+            if let Some(Value::Object(sec)) = obj.get(section) {
+                for (k, v) in sec.iter().filter(|(_, v)| is_set(v)) {
+                    keys.insert(format!("{section}.{k}"));
+                }
+            }
+        }
         Self(keys)
     }
 
@@ -114,8 +123,8 @@ impl LayerKeys {
 
 /// 以 file 層為底、managed 層逐鍵優先，回傳合併結果（D-100）。
 /// 「managed 有沒有設定」看原始鍵是否存在（[`LayerKeys`]），故明確設成預設值也以 managed 為準。
-/// 各區段維持整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
-/// 例外：`sandbox` 由 [`sandbox::overlay`] 逐鍵合併（SA-317，FR-073-09）。
+/// 其餘區段整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
+/// 逐鍵合併的有 `sandbox`（[`sandbox::overlay`]，SA-317，FR-073-09）與 `skills`、`context`、`checkpoint`（[`sections::overlay`]，D-241）。
 /// tools 3 組、pluginRedirects、policy 四鍵、fallbackModel、inferenceIdpOidc 由 `merge_and_validate` 單獨合併。
 pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     let mut base = file.clone();
@@ -130,12 +139,9 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay! {
         agent: "agent",
         bash_output_max_chars: "bashOutputMaxChars",
-        checkpoint: "checkpoint",
-        context: "context",
         keybindings: "keybindings",
         model_overrides: "modelOverrides",
         output_style: "outputStyle",
-        skills: "skills",
         statusline: "statusLine",
         vim: "vim",
         worktree: "worktree",
@@ -148,6 +154,8 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     {
         overlay_custom(&mut base, managed);
     }
+    // D-241：skills、context、checkpoint 逐鍵合併，保留下層其他鍵（見 sections::overlay）。
+    sections::overlay(&mut base, managed);
     sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
     sandbox::collect_network_rules(&mut base.sandbox.trusted, &managed.permissions, true); // SA-336
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);

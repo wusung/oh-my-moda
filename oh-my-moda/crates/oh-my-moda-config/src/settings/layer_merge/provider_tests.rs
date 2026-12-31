@@ -281,3 +281,22 @@ fn t11_managed_acme_file_beta_and_moda_all_present() {
     assert!(s.providers.contains_key("moda"));
     assert_eq!(s.providers["moda"].api_key, "mk");
 }
+
+/// D-241：同一個供應商整筆取自 managed，下層的金鑰不會配上 managed 的端點，反之亦然。
+#[test]
+fn a_provider_is_never_mixed_across_layers() {
+    let url = |host: &str| format!("https://{host}.example.com/v1");
+    let dir = tempfile::tempdir().unwrap();
+    for (org, expected_key) in [
+        (json!({"apiKey": "sk-org", "baseURL": url("org")}), "sk-org"),
+        (json!({"baseURL": url("org")}), ""),
+    ] {
+        let user = json!({"providers": {"acme": {"apiKey": "sk-user", "baseURL": url("user")}}});
+        let (f, _, _) = merge(&[("project", "p.json", json!({})), ("user", "u.json", user)]);
+        assert_eq!(f.2.providers["acme"].api_key, "sk-user", "對照：下層有設定");
+        let m = managed(dir.path(), json!({"providers": {"acme": org}}));
+        let (s, _, _) = super::super::merge_and_validate(Some(m), Some(f));
+        assert_eq!(s.providers["acme"].api_key, expected_key);
+        assert_ne!(s.providers["acme"].base_url, url("user"));
+    }
+}

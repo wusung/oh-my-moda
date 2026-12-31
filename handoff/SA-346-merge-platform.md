@@ -39,3 +39,5 @@ Commit `0bef150b2`：
 - oh-my-moda-cli `d201_`：9 項通過（run 52969672874）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1105 5ac189e94306a62478aacb61b08819203ad8f634（pr_merge.py）
