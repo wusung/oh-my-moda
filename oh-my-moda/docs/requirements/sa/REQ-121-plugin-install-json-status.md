@@ -12,6 +12,13 @@
 作為在 CI 中安裝 Claude Code 外掛的維運人員，我希望 `--json` 輸出直接告訴我外掛的 install 命令是否失敗、是否有輸出到 stderr，以便機器判斷要不要中止流程、要不要顯示警告，而不必解析人類可讀的 stderr。
 
 # 功能需求 (FR)
+
+**PM 修訂（2027-01-01，D-418；取代下列衝突條文）：**
+- Claude Code 的「install 命令」是 marketplace 項目的 `source: "command"`，執行前要使用者同意；技能 frontmatter 沒有 `install` 欄位。原條文理解有誤。
+- ommd **不得執行**外掛 `SKILL.md` 宣告的 `install` 命令（安裝與更新皆同）。有該欄位時 stderr 印一行「不會執行外掛宣告的 install 命令：…」（命令文字跳脫控制字元），安裝照常完成、結束碼不變。
+- `--json` 的 `commandPrinted`、`commandFailed` 保留，固定 `false`。AC-121-01、03、04 移至日後支援 marketplace `command` 來源的需求。
+- 驗收：依 `docs/architecture/PLUGIN-INSTALL-COMMAND/report.md` 第 1、5 節，命令為建立標記檔；斷言標記檔不存在、stderr 有提示、結束碼 0；更新例由無命令版升到有命令版。
+
 - FR-121-01：`ommd plugin install <plugin>[@marketplace] --json` 的輸出 JSON 必須包含 `commandPrinted` 與 `commandFailed` 兩個布林欄位。
 - FR-121-02：`commandPrinted` 為 `true`，若且唯若外掛的 install 命令在本次安裝期間向 stderr 寫入了至少一個位元組。
 - FR-121-03：`commandFailed` 為 `true`，若且唯若外掛的 install 命令：以非零退出碼結束，或被訊號終止（含 timeout 逾時後的 kill）。

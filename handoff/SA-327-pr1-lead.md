@@ -26,7 +26,7 @@
 ## 共同要求
 
 - 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
-- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-327:` 開頭。
+- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `SA-327:` 開頭。
 - 測試以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test …` 在 GitHub Actions 執行，項數要大於 0；本機不跑 `cargo test`、`cargo build`。一律用隔離 HOME 與假憑證。
 - SA-050 第 2 批也改 `read_fence` 附近；派工時若它還沒合入，先向 lead 確認。
 - 做法記在 `<wt>/docs/notes/swe/SA-327.md`。

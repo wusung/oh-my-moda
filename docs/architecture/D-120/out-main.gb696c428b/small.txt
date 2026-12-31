@@ -1,0 +1,45 @@
+情境 small，0.0.0-main.gb696c428b (oh my jet)
+## 縮到 30x9（30x9，捲出 39 列，marker=[]，請求 1，行程 執行中）
+  | Permission required for: Creat
+  |       e file: /work/proj/marke
+  |       r1: Manual mode: per-cal
+  |       l approval required
+  |     1 + x
+  |     \ No newline at end of fil
+  | e
+  | Allow this action? [y/n]:
+## 放大回 120x40（120x40，捲出 39 列，marker=[]，請求 1，行程 執行中）
+  | Permission required for: Creat
+  |       e file: /work/proj/marke
+  |       r1: Manual mode: per-cal
+  |       l approval required
+  |     1 + x
+  |     \ No newline at end of fil
+  | e
+  | Allow this action? [y/n]:
+  | · Gliding… (6s · ↓ 1 tokens)
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle)
+## 按 Enter（120x40，捲出 39 列，marker=[]，請求 1，行程 執行中）
+  | Permission required for: Creat
+  |       e file: /work/proj/marke
+  |       r1: Manual mode: per-cal
+  |       l approval required
+  |     1 + x
+  |     \ No newline at end of fil
+  | e
+  | Allow this action? [y/n]:
+  | Please enter 'y' for yes or 'n' for no.
+  | Permission required for: Create file: /work/proj/marker1: Manual mode: per-call approval required
+  |     1 + x
+  |     \ No newline at end of file
+  | Allow this action? [y/n]:
+  | · Gliding… (6s · ↓ 1 tokens)
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle)

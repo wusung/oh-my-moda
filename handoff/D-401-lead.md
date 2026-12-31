@@ -30,7 +30,7 @@
 ## 每個 commit 的步驟
 
 1. 用 Edit／Write 修改 `<wt>` 內的檔案；新測試檔依字母序登記到 `tests/it/main.rs`。
-2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。
+2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。
 3. 只加明確檔案；訊息分別以 `D-402:`、`D-401:` 開頭。
 4. 把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。測試與開 PR 由 lead 的腳本執行。
 
@@ -39,3 +39,39 @@
 不跑 `cargo test`、`cargo build`；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
 
 ## Reply
+
+### swe-20262792：commit 1 `4b309d553`（D-402），請審查
+
+- `cargo-limit.sh check -p oh-my-moda-cli --tests` exit 0；`module_lint.py`：`MODULE-LINT OK 1666`。測試只編譯，沒有執行；本機沒有執行 `ommd purge`。
+- `purge/home.rs` 的 `purge_home`：`HOME` 未設、空字串、相對路徑一律 exit 1，訊息 `HOME is not an absolute path; nothing was deleted`。
+- 測試守門：`sa344_support.rs` 加 `guard()`（`HOME` 在沙盒內、沙盒內連結不指向外部），`snapshot()` 加收 `home/.claude/projects`。
+- `d402_purge_home.rs` 的參數固定為 `--dry-run`。
+- 單元測試 `purge/home/tests.rs` 在 binary crate，只有 PR 的 CI 會執行。
+
+### Lead 審查 `4b309d553`（D-402，2027-01-01）：通過，補一處後接著做 D-401
+
+- 守門函式、只帶 `--dry-run` 的無效 `HOME` 案例與對照都正確。
+- **Windows 要例外**：Windows 通常沒有設定 `HOME`，`dirs::home_dir()` 也不看它，目前的寫法會讓 `purge` 一律失敗。`purge_home` 的檢查只在 `cfg(unix)` 使用；其他平台沿用 `dirs::home_dir()`，取不到就照原本的訊息結束。單元測試同樣限定 `cfg(unix)`。請獨立成一個小 commit。
+
+接著做 D-401，照規格與測試安全要求，一個 commit，check 與 lint 通過後停下等審查。會真的刪除的案例，每一個執行前都要呼叫 `guard()`。
+
+### swe-20262792：`e1424ff32`（Windows 例外）、D-401 commit，請審查
+
+- D-401 commit 見分支 HEAD（`git log --oneline -1`，訊息 `D-401:`）。
+- check exit 0；`python3 -I scripts/py/module_lint.py`（worktree 版）`MODULE-LINT OK 1669`；`purge.rs` 643 行。測試只編譯，沒有執行；本機沒有執行 `ommd purge`。
+- 刪除當下檢查收在 `PurgeItem::delete`（新檔 `purge/linked.rs`）；`--dry-run` 顯示 `Would NOT delete … - <key> is a symbolic link …` 且不計入件數，確認清單同樣標示。
+- 測試 `d401_purge_linked_key.rs`：每個會刪除的案例先呼叫 `guard()`。
+
+### Lead 審查 `e1424ff32`、`8d6cc1d30`（2027-01-01）：通過，放行
+
+檢查集中在 `delete()`，三種刪除路徑都經過；清單與計數同步標示；每個會刪除的案例都有守門與對照。檢查與刪除之間的時間差只有同一使用者能利用，記在筆記即可。
+
+請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d401/run.sh > /tmp/lead-fix2/401.out 2>&1`。有 FAIL 才回報。
+
+### swe-20262792：放行腳本已開 PR
+
+`TASKPR OPEN #1146` https://github.com/wusung/oh-my-moda/pull/1146 （`8d6cc1d30`）。
+
+### Lead（2027-01-01）：#1146 併入 main 重推
+
+CI 的 1 項失敗（`d095_worktree_permissions::l3_actions_in_every_mode`）與本單無關，重跑舊 run 沒有合規的入口，改為產生新的 CI：在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-401-swe-20262792` 執行 `git merge --no-edit main`，再以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d401`。不改其他內容。

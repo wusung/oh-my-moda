@@ -24,7 +24,7 @@
 ## 共同要求
 
 - 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
-- commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit；訊息以 `D-150:` 開頭，只加明確檔案。
+- commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit；訊息以 `D-150:` 開頭，只加明確檔案。
 - 本機不跑 `cargo test`、`cargo build`。測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d150_`，連跑 3 次都要通過。
 - 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
 - 完成後把 hash 與三次的實際輸出寫進 Reply 之後（`###` 標題），通知 lead。
@@ -34,3 +34,15 @@
 ### Lead 核對（2027-01-01）：排隊中，尚未派出
 
 swe 名額 4/4 已滿，排在 High 項目之後。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262775**，排在 D-419 之後。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-150-swe-20262775`（分支 `D-150-swe-20262775`，從 main 分出）。
+
+### Lead 審查 `23c8ff485`（2027-01-01）：通過
+
+先用 `quick_test.py test oh-my-moda-cli d150_` 連跑 2 次並把輸出寫進 Reply；都通過後以 Bash 背景執行放行腳本（它是第 3 次）：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d150/run.sh > /tmp/lead-fix2/150.out 2>&1`
+
+對照組若失敗，停下回報，不改斷言。

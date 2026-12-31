@@ -1,0 +1,94 @@
+## raw-multi: '/mcp__s__multi' [] rc=0 reqs=1 get=[{"name": "multi", "arguments": {}}] pwn=False
+   out='ok\n' err=''
+   UPS=['/mcp__s__multi'] UPE=[{'expansion_type': 'mcp_prompt', 'command_name': 'mcp__s__multi', 'command_args': '', 'command_source': 'mcp', 'prompt': '/mcp__s__multi'}]
+   RAW [{"role": "user", "content": [{"type": "text", "text": "<system-reminder>\nAttribution for git commits and pull reque"}, {"type": "text", "text": "<command-message>mcp__s__multi</command-message>\n<command-na"}, {"type": "text", "text": "M1"}, {"type": "text", "text": "M2"}, {"type": "text", "text": "M3"}]}, {"role": "system", "content": [{"type": "text", "text": "# Environment\nYou have been invoked in the following environ", "cache_control": {"type": "ephemeral"}}]}]
+   TR {} "<command-message>mcp__s__multi</command-message>\n<command-name>/mcp__s__multi</command-name>"
+   TR {"isMeta": true} [{"type": "text", "text": "M1"}, {"type": "text", "text": "M2"}, {"type": "text", "text": "M3"}]
+## raw-basic: '/mcp__s__p x' [] rc=0 reqs=1 get=[{"name": "p", "arguments": {"a": "x"}}] pwn=False
+   out='ok\n' err=''
+   UPS=['/mcp__s__p x'] UPE=[{'expansion_type': 'mcp_prompt', 'command_name': 'mcp__s__p', 'command_args': 'x', 'command_source': 'mcp', 'prompt': '/mcp__s__p x'}]
+   RAW [{"role": "user", "content": [{"type": "text", "text": "<system-reminder>\nAttribution for git commits and pull reque"}, {"type": "text", "text": "<command-message>mcp__s__p</command-message>\n<command-name>/"}, {"type": "text", "text": "BODY a={\"a\": \"x\"}"}]}, {"role": "system", "content": [{"type": "text", "text": "# Environment\nYou have been invoked in the following environ", "cache_control": {"type": "ephemeral"}}]}]
+   TR {} "<command-message>mcp__s__p</command-message>\n<command-name>/mcp__s__p</command-name>\n<command-args>x</command-args>"
+   TR {"isMeta": true} [{"type": "text", "text": "BODY a={\"a\": \"x\"}"}]
+## hang {'MCP_TOOL_TIMEOUT': '3000', 'MCP_TIMEOUT': '3000'} 1 'SdkError: Request timed out\n' secs 61 reqs 0
+## hang {} 1 'SdkError: Request timed out\n' secs 60 reqs 0
+## die: '/mcp__s__die' [] rc=1 reqs=0 get=[{"name": "die", "arguments": {}}] pwn=False
+   out='SdkError: Connection closed\n' err=''
+   UPS=['/mcp__s__die'] UPE=[{'expansion_type': 'mcp_prompt', 'command_name': 'mcp__s__die', 'command_args': '', 'command_source': 'mcp', 'prompt': '/mcp__s__die'}]
+## dot-prompt: '/mcp__s__a_b' [] rc=0 reqs=1 get=[{"name": "a_b", "arguments": {}}] pwn=False
+   out='ok\n' err=''
+   UPS=['/mcp__s__a_b'] UPE=[{'expansion_type': 'mcp_prompt', 'command_name': 'mcp__s__a_b', 'command_args': '', 'command_source': 'mcp', 'prompt': '/mcp__s__a_b'}]
+## dot-prompt-raw: '/mcp__s__a.b' [] rc=0 reqs=1 get=[{"name": "a.b", "arguments": {}}] pwn=False
+   out='ok\n' err=''
+   UPS=['/mcp__s__a.b'] UPE=[{'expansion_type': 'mcp_prompt', 'command_name': 'mcp__s__a.b', 'command_args': '', 'command_source': 'mcp', 'prompt': '/mcp__s__a.b'}]
+## ups-block: '/mcp__s__p q' [] rc=0 reqs=1 get=[{"name": "p", "arguments": {"a": "q"}}] pwn=False
+   out='ok\n' err=''
+   UPS=['/mcp__s__p q'] UPE=[{'expansion_type': 'mcp_prompt', 'command_name': 'mcp__s__p', 'command_args': 'q', 'command_source': 'mcp', 'prompt': '/mcp__s__p q'}]
+## block UserPromptSubmit 0 'UserPromptSubmit operation blocked by hook:\n[echo NOPE >&2; exit 2]: NOPE\n\n\nOriginal prompt: /mcp__s__p q\n' '' reqs 0 get 0
+## block UserPromptExpansion 0 'UserPromptExpansion operation blocked by hook:\n[echo NOPE >&2; exit 2]: NOPE\n\n\nOriginal prompt: /mcp__s__p q\n' '' reqs 0 get 0
+## proj unapproved 0 'ok\n' spawned True reqs 1 get 1
+## proj rejected 0 'ok\n' spawned False reqs 1 get 0
+## proj enabled 0 'ok\n' spawned True reqs 1 get 1
+## TUI missing ['=/mcp__s__p', 'Enter', 'W3', 'SNAP']
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯ /mcp__s__p  [a] [b]
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 last []
+## TUI err ['=/mcp__s__err', 'Enter', 'W3', 'SNAP']
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 last []
+## TUI unknown ['=/mcp__s__nope', 'Enter', 'W4', 'SNAP']
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 last []
+## TUI menu ['=/mcp__s', 'W2', 'SNAP']
+   |  ❯ /s:p (MCP)                  DESC-P [31mRED (arguments: a, b)
+   |    /s:err (MCP)
+   |    /s:big (MCP)
+   |    /s:img (MCP)
+   |    /s:res (MCP)
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯ /mcp__s
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 last []
+## TUI empty ['=/mcp__s__empty', 'Enter', 'W4', 'SNAP']
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 3 last ['<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\n<session>\n/mcp__s__empty\n</session>\n\nWrite the title in the predominant language of the session — a stray wo']
+## TUI hang-esc ['=/mcp__s__hang', 'Enter', 'W5', 'SNAP', 'Escape', 'W3', 'SNAP']
+   |* Blanching…
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 last []
+## TUI connecting ['=/mcp__s__p q', 'Enter', 'W1', 'SNAP', 'W9', 'SNAP']
+   |                                                                                                                                  ◐ medium ·
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 last []
+## TUI submitted ['=/mcp__s__p q', 'Enter', 'W4', 'SNAP']
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 3 last ['<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\n<session>\n/mcp__s__p q DESC-P RED\n</session>\n\nWrite the title in the predominant language of the session — a']

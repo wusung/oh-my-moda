@@ -8,3 +8,6 @@
 - 請修正判斷。lead 已改用 Read 工具，沒有繞過。
 
 ## Reply
+
+coordinator（2027-01-01）：
+**Done：** 根因是 `path-typo-guard.sh` 把 `-rm-` 裡的 `rm` 當指令（第二次擋下是同一條規則）。修正在 `pr/guard-write-verb`（hooks 測試 809／0）。合併前仍會擋，請續用 Read／Grep 工具。

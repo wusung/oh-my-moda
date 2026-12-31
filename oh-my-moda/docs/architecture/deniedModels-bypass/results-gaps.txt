@@ -1,0 +1,43 @@
+ommd sha256 48156767933ca8dc
+
+## safeguard
+  deny=Opus 5 rc=0 送出=['Opus 5.5', 'Opus 5']
+    | notice: model-safeguard-switch from=Opus 5.5 to=Opus 5
+    | pong
+  deny=m2 rc=0 送出=['Opus 5.5', 'Opus 5']
+    | notice: model-safeguard-switch from=Opus 5.5 to=Opus 5
+    | pong
+
+## goal
+  deny=m1 rc=0 送出=['stub']
+    | pong
+  deny=m2 rc=0 送出=['stub']
+    | pong
+
+## sandbox-net
+  deny=m1 rc=1 送出=['stub', 'm1', 'stub']
+    | classifier failed and stdin is not an interactive terminal; denying the tool call: Execute bash command: curl -s -m 5 http://example.invalid/ > out.txt: 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl 
+    | ommd: auto mode could not verify action bash(curl -s -m 5 http://example.invalid/ > out.txt): 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl -s -m 5 http://example.invalid/ > out.txt)。錯誤：response coul
+    | pong
+  deny=m2 rc=1 送出=['stub', 'm1', 'stub']
+    | classifier failed and stdin is not an interactive terminal; denying the tool call: Execute bash command: curl -s -m 5 http://example.invalid/ > out.txt: 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl 
+    | ommd: auto mode could not verify action bash(curl -s -m 5 http://example.invalid/ > out.txt): 無法判定此動作的安全性（分類器模型：m1）。失敗類別：回應無法解析。請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。 動作：bash(curl -s -m 5 http://example.invalid/ > out.txt)。錯誤：response coul
+    | pong
+
+## agent-list-fail
+  deny=m1 rc=0 送出=['m1']
+    | pong
+  deny=m2 rc=0 送出=['m1']
+    | pong
+
+## resume-gone
+  setup(無 deny) rc=0 送出=['m1']
+  deny=m1 rc=0 送出=['m1']
+    | Session: 5d8b6635-8818-4206-8b10-add78e9a4fca (loaded)
+    | This session was running agent 'a1', which is no longer available (no agent by that name in /tmp/claude-1000/-home-ubuntu-Workspace-oh-my-moda-oh-my-moda-oh-my-moda/8639c576-d6d7-4efc-9820-6b618b3ba722/scratchpad/dm/tmp21bd4hlz/proj). Continuing with the defau
+    | pong
+  setup(無 deny) rc=0 送出=['m1']
+  deny=m2 rc=0 送出=['m1']
+    | Session: 16b0bfb4-1354-4137-8fed-aaff0e5240eb (loaded)
+    | This session was running agent 'a1', which is no longer available (no agent by that name in /tmp/claude-1000/-home-ubuntu-Workspace-oh-my-moda-oh-my-moda-oh-my-moda/8639c576-d6d7-4efc-9820-6b618b3ba722/scratchpad/dm/tmp_um8n5fs/proj). Continuing with the defau
+    | pong
