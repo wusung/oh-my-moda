@@ -90,7 +90,6 @@ impl Card {
         let multi = self.questions[q_index].multi;
         let has_review = self.has_review();
         let qlen = self.questions.len();
-        let is_last = self.is_last();
 
         match key {
             super::Key::Up | super::Key::Down => {
@@ -127,7 +126,7 @@ impl Card {
                     Self::enter_press(entry, on_fill, on_submit, multi, options)
                 };
                 if done {
-                    if is_last {
+                    if self.questions.len() == 1 {
                         Outcome::Submit
                     } else {
                         self.tab += 1;
@@ -149,6 +148,9 @@ impl Card {
                 let entry = &mut self.entries[q_index];
                 if entry.cursor == options {
                     Self::insert_char(entry, c);
+                } else if multi && c == ' ' {
+                    // 多選選項：Space 切換游標所在的項目（與 Enter 相同）。
+                    entry.picked[entry.cursor] = !entry.picked[entry.cursor];
                 } else if multi {
                     entry.picked[options] = true;
                     entry.cursor = options;
@@ -173,13 +175,17 @@ impl Card {
                         if idx < options {
                             Self::choose_single(entry, options, idx);
                             true
+                        } else if idx == options {
+                            // 單選的自填列：該列的數字鍵只移到自填列。
+                            entry.cursor = options;
+                            false
                         } else {
                             false
                         }
                     }
                 };
                 if done {
-                    if is_last {
+                    if self.questions.len() == 1 {
                         Outcome::Submit
                     } else {
                         self.tab += 1;
