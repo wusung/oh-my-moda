@@ -675,7 +675,7 @@ use crate::model_policy::{MatchMode, ModelPolicy};
 /// 隔離環境載入：可同時提供 managed 層與 file 層；OMMD_MODEL 與
 /// ANTHROPIC_DEFAULT_*_MODEL 於 load 期間清除（避免外部環境別名相等污染判定）。
 /// 注意：還原後斷言階段看得到外部環境，斷言不得依賴這些變數的值。
-fn load_policy_isolated(
+pub(super) fn load_policy_isolated(
     file_content: Option<&str>,
     managed_content: Option<&str>,
 ) -> (SettingsReport, PathBuf) {
@@ -1120,8 +1120,9 @@ fn req175_enforce_reroutes_default_and_warns() {
 fn req175_enforce_all_denied_blocks_startup() {
     // AC-175-15／FR-175-05(d)／FR-175-07：清單全部被 deny → 啟動失敗訊息（含清單與被 deny 者）
     let (report, base) = load_policy_isolated(
-        Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#),
-        Some(r#"{"deniedModels": ["haiku"]}"#),
+        Some(r#"{"availableModels": ["haiku"]}"#),
+        // D-168：managed 層有其他鍵時，enforce 只看 managed 層。
+        Some(r#"{"enforceAvailableModels": true, "deniedModels": ["haiku"]}"#),
     );
     let err = report
         .settings

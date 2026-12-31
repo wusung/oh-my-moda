@@ -1,5 +1,6 @@
 //! `DeviceCodeFlowHandler` 單元測試：以本機 mock IdP 驗證真實設備碼流程（REQ-252）。
 use super::*;
+use crate::agent::tests::{HOME_LOCK, isolated_home, set_home};
 use oh_my_moda_config::credentials::{store_key_from_json, store_path};
 use oh_my_moda_config::settings::Settings;
 use serde_json::json;
@@ -140,8 +141,11 @@ async fn start_mock(phase: Phase) -> (u16, Arc<MockIdp>) {
 
 #[tokio::test]
 async fn device_code_flow_end_to_end() {
-    let tmp = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("HOME", tmp.path()) };
+    // HOME 會被改為測試專用的臨時目錄，須與其他改 HOME 的測試共用鎖，
+    // 避免並行測試互擾（見 D-190；store_path()/dirs::home_dir() 讀取程序級 HOME）。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let home = isolated_home();
+    set_home(home.path());
     let (port, idp) = start_mock(Phase::PendingThenToken).await;
     let mut settings = Settings::default();
     settings.inference_idp_oidc = Some(format!("http://127.0.0.1:{port}"));
@@ -173,8 +177,10 @@ async fn device_code_flow_end_to_end() {
 
 #[tokio::test]
 async fn device_code_flow_expired() {
-    let tmp = tempfile::tempdir().unwrap();
-    unsafe { std::env::set_var("HOME", tmp.path()) };
+    // 同上：改 HOME 時與其他測試共用 HOME_LOCK。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let home = isolated_home();
+    set_home(home.path());
     let (port, _idp) = start_mock(Phase::AlwaysExpired).await;
     let mut settings = Settings::default();
     settings.inference_idp_oidc = Some(format!("http://127.0.0.1:{port}"));
