@@ -336,6 +336,7 @@ mod sa173_gate_warning;
 mod sa180_classifier_model;
 mod sa182_rules;
 mod sa182_rules_batch2;
+mod sa188_notebook_edit;
 mod sa184_ommd_naming;
 mod sa191_seg1_gaps;
 mod sa191_seg2_sandbox;
