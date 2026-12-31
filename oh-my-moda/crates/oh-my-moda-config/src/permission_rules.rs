@@ -20,6 +20,7 @@ use crate::sandbox_placeholder::settings_exists;
 use crate::tool_names;
 
 pub mod bash;
+pub mod d230_write_location;
 pub mod destination;
 pub mod web_fetch;
 mod mcp;
