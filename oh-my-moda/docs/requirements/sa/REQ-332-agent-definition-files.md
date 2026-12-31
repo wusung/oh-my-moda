@@ -272,3 +272,5 @@ C9 成立。AC-332-18 在無遠端功能分支上應以 HEAD 為起點；依 REQ
 | 5. 內嵌 MCP 行程 | cwd 與 `CLAUDE_PROJECT_DIR` 都是主工作樹，不是 worktree |
 
 第 5 點與派工「沿用主會話」一致。
+
+**PM 裁決（2027-01-01）：** 只有 ignored 檔／目錄時**保留** worktree（偏離 CC，避免刪除檔案）。其餘照 CC：建在主 repo 根、子代理 cwd 為 worktree 根、plan 模式仍建立、`--agent` 主會話不套用、指示檔與內嵌 MCP 沿用主會話與主工作樹。
