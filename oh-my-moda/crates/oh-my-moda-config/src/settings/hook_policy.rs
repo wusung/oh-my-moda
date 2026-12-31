@@ -177,6 +177,8 @@ impl HookLayers {
         for f in self.0.iter().filter(|f| scope.runs(&f.layer)) {
             warnings.extend(hook_events::unsupported_warnings(&f.path, &f.hooks)); // D-201
             warnings.extend(hook_shape::missing_programs(&f.path, &f.hooks)); // SA-127
+            let shown = super::layer_merge::shown_path(&f.path); // SA-127：timeout 警告逐檔附路徑
+            warnings.extend(super::hook_command::timeout_warnings(&f.hooks).into_iter().map(|w| format!("{shown}：{w}")));
             warnings.extend(hook_types::unsupported_warnings(&f.path, &f.hooks)); // SA-341
             warnings.extend(interrupt_matcher::unknown_source_warnings(&f.path, &f.hooks)); // D-188
             warnings.extend(tool_matcher::unknown_tool_warnings(&f.path, &f.hooks)); // SA-346

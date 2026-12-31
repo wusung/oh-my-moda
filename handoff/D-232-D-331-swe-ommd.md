@@ -30,3 +30,15 @@
 - 不改既有測試的預期值。既有測試失敗時停下回報。
 
 ## Reply
+
+### Lead 審查 D-331 `c087aa65f`（2026-12-31）：通過，放行
+
+內容與修補檔相同。測試與開 PR 由 swe-20262788 代跑腳本，swe-ommd 接著做 D-232。
+
+### Lead 審查 D-232 `b9df82e96`（2026-12-31）：程式通過，筆記要還原
+
+程式與測試和修補檔相同。筆記檔要的是在檔尾加一節，但這個 commit 把原有內容刪掉了。在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-232-swe-20262797` 執行：
+
+1. `git apply /tmp/lead-fix2/d232-notes.patch`
+2. `git add docs/notes/swe/D-232.md`，再 `git commit -m "D-232: 還原筆記原有內容"`
+3. 完成 check 與 module_lint，把實際輸出寫進本檔，停下。

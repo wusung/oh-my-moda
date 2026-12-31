@@ -64,7 +64,7 @@ pub(super) fn child_model(parameter: Option<&str>, defined: Defined, session: Ar
         Choice::Refused(refused) => (refused, "is not allowed by availableModels or deniedModels"),
         Choice::OtherProvider(refused) => (refused, "belongs to another provider"),
     };
-    eprintln!("{}", warning(&refused, reason, name.as_deref()));
+    oh_my_moda_config::terminal_output::print(|| eprintln!("{}", warning(&refused, reason, name.as_deref())));
     session
 }
 

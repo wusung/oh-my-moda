@@ -279,6 +279,14 @@
 
 未實測：互動模式、子代理恢復與 teammate、`mcp_prompt`、`command_source` 的其他值、分類器有判定時的 `reason` 與 `retry`。
 
+**PM 裁決（2026-12-31，SA-413 派工）：**
+1. 無人可答的分類器失敗算 `PermissionDenied`，忽略 `retry`。
+2. 非 HTTP／串流 API 錯誤、子代理的 API 錯誤不觸發 `StopFailure`；串流中斷且保留部分輸出仍觸發 `Stop`。CC 未實測，sa 補測，不同再改。
+3. `PostToolUse` 已回 `continue:false` 時 `PostToolBatch` 仍執行，`additionalContext` 只寫入歷史一次。
+4. `command_source` 為 `user`／`project`／`plugin`／`builtin`，`command_name` 用正式名（CC 值未實測）。
+5. 第二批事件中 `onFailure:"block"` 只對 `UserPromptExpansion`、`PostToolBatch` 有效。
+6. `retry` 訊息用 ommd 自訂英文。
+
 # 第三批事件（SA-414，含 `--maintenance`）
 
 適用共通規則。來源：https://code.claude.com/docs/en/hooks ；CC 2.1.358 `-p` 實測 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-414/out/cc.txt`。ommd 現況：七個事件沒有觸發點；沒有 `--init`、`--init-only`、`--maintenance` 旗標（讀碼）。
@@ -310,7 +318,7 @@
 - AC-309-25（FR-309-27）：`--init-only` → `Setup`（`init`）在 `SessionStart` 之前、模型請求 0 次、無輸出；`-p --maintenance` → `trigger: maintenance`、照常回覆。對照：`-p` 不帶旗標沒有 `Setup`。hook `exit 2` 不影響結束碼。
 - AC-309-26（FR-309-28）：`CLAUDE.md` 含 `@inc.md`，另有 `sub/CLAUDE.md` 與 `paths: ["*.txt"]` 規則，模型讀 `sub/f.txt` → 紀錄依序含 `session_start`、`include`、`nested_traversal`、`path_glob_match` 四種與各自欄位。（ommd 尚無某種延遲載入時，該項隨載入功能驗收。）
 - AC-309-27（FR-309-29）：會話中由 Bash 改 `.claude/settings.json` → `ConfigChange` `project_settings` 與 `file_path`。hook 回 `block` 後新的 `deny` 規則在本會話不生效；不擋則生效。
-- AC-309-28（FR-309-30）：Bash `cd sub` → `CwdChanged`，`old_cwd`／`new_cwd` 正確。對照：`pwd` 不觸發。
+- AC-309-28（FR-309-30）：Bash `cd sub` → `CwdChanged`，`old_cwd`／`new_cwd` 正確。對照：`pwd` 不觸發。（PM 2026-12-31：移到 SA-432 之後驗收。）
 - AC-309-29（FR-309-31）：matcher `.envrc|watched.txt`，Bash 依序改、建、刪 → `change`、`add`、`unlink` 各一次。改清單外的檔不觸發。
 - AC-309-30（FR-309-32）：`-p --continue "/compact"` → `PostCompact` 一次，`trigger: manual`、`compact_summary` 等於 stub 回的摘要。
 - AC-309-31（FR-309-33）：hook 回 `displayContent: MARK-R` → 互動畫面顯示 `MARK-R`；下一個請求與逐字稿含原文、不含 `MARK-R`。hook 失敗 → 顯示原文。

@@ -167,7 +167,7 @@ pub async fn summarize<R: SummaryRequest>(
         let dropped = total - entries.len();
         if dropped > reported_dropped {
             reported_dropped = dropped;
-            eprintln!("ommd: compact: {dropped} older message(s) left out of the summary request; the session record is unchanged");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: compact: {dropped} older message(s) left out of the summary request; the session record is unchanged"));
         }
         let history = budget.history_size(&entries);
         sends += 1;

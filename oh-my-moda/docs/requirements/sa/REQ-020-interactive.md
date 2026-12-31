@@ -18,7 +18,8 @@
 
 # 驗收條件（可測試）
 - AC-020-01: 執行 `ommd --interactive`（不帶 `-p`），系統進入互動提示符，輸入 `exit` 後以 0 結束。`--interactive` 與 `-p` 併用時，以 `-p` 為準，不進入互動提示符（例如 `ommd --interactive --print "test"` 會將 `test` 送給模型並輸出模型的回覆，不顯示提示符）。
-- AC-020-02: 未提供 `--interactive` 時，CLI 不會進入互動模式，直接執行單一指令。
+- AC-020-02: 未提供 `--interactive` 也沒有 `-p`、且 stdin／stdout 是終端時，`ommd` 與 `ommd "<提示詞>"` 進入互動模式（預設行為）；`ommd -p "<提示詞>"` 只輸出回覆、以 0 結束，不顯示互動提示符。對照：兩者只差 `-p`。（`claude --help`：「starts an interactive session by default, use -p/--print for non-interactive output」。非終端且沒有 `-p` 的情形不由本條規定。）
 
 # 變更紀錄
 - 2026-12-30：AC-020-01 依 Claude Code `-p` 語意修訂。`-p` 是非互動模式且優先於已棄用的 `--interactive`，所以 `--interactive --print` 不會進入互動提示符；改為 `ommd --interactive`（不帶 `-p`）進入提示符、輸入 `exit` 以 0 結束，並說明兩者併用時以 `-p` 為準。
+- 2026-12-31：AC-020-02 原文與預設互動衝突，改為照 CC 的預設行為（sa，PM 指示）。

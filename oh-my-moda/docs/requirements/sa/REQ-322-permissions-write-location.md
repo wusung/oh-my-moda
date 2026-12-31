@@ -44,6 +44,8 @@
 - AC-322-06（FR-02）：`OMMD_SETTINGS_FILE=<某檔>` → 寫入該檔（使用者 opt-out），不改預設。
 - AC-322-07（FR-06）：寫入後下次啟動規則生效（REQ-153）；`remove` 從 `.claude/settings.local.json` 移除；`ommd.json` 內既有規則不被本命令刪改。
 
+> **PM 裁決（2026-12-31，D-230）：** 與 REQ-316（FR-316-15、17、OQ-5）衝突處依 REQ-316，以下覆蓋上列條文：AC-322-04 改為使用全域忽略，不改專案 `.gitignore`；AC-322-05 改為非 git 時寫 cwd 的本機層；不要求原子改名（既有檔與沙箱佔位檔原地寫入）。`remove` 找不到舊 `ommd.json` 的規則時，提示查 `/permissions list`。
+
 # 與 Claude Code 的差異（待 PM 裁決）
 | OQ | 項目 | 說明與建議 |
 |---|---|---|
