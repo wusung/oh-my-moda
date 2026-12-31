@@ -16,8 +16,8 @@ use std::os::fd::AsRawFd as _;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-const SUBDIR: &str = "chatgpt";
-const FILE_NAME: &str = "accounts.json";
+pub(crate) const SUBDIR: &str = "chatgpt";
+pub(crate) const FILE_NAME: &str = "accounts.json";
 const LOCK_FILE_NAME: &str = "accounts.lock";
 const TEMP_PREFIX: &str = ".tmp-";
 /// `tempfile` 在前綴後附加的隨機英數字元數。

@@ -250,6 +250,15 @@ fn startup_hint_lists_only_existing_hidden_services() {
 }
 
 #[test]
+fn startup_hint_ignores_an_empty_chatgpt_directory() {
+    let dir = PathBuf::from("/home/u/.ommd/chatgpt");
+    let c = Credentials { locations: vec![dir.clone()], services: vec![("ommd", dir.clone())], ..Default::default() };
+    assert!(c.startup_hint(&|p| p == dir).is_none());
+    let text = c.startup_hint(&|p| p == dir || p == dir.join("accounts.json")).unwrap();
+    assert!(text.contains("your ommd credentials"), "{text}");
+}
+
+#[test]
 fn startup_hint_skips_locations_reopened_as_a_whole() {
     let c = Credentials {
         locations: pb(&[AWS]),
