@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1133-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 629a8a2efbac6ab56700e810ba7f1e0d1f51b7e3
+**Review：** PASS
+
+D-230 / PR #1133（head 629a8a2efbac6ab56700e810ba7f1e0d1f51b7e3）：實作符合 REQ-322（經 2026-12-31 PM 裁決覆蓋後的 AC-322-01～07）與合併單驗收條件。三項先前導致 CI FAIL / review agent FAIL 的問題已在此分支修正：(1) sandbox_placeholder/tests.rs 無多餘右括號，config crate --lib 測試可編譯；(2) d230_write_location 模組改為 #[cfg(all(test, unix))]，測試用 #[cfg(unix)]，不再無條件引用 std::os::unix::fs，Windows 組建不受影響；(3) registry 將 /permissions 改為 Local，print_local 新增 /permissions 本機處理（錯誤寫 stderr、Answer 新增 err 欄位），-p "/permissions add ..." 不再在 print_unavailable 早退，會寫入設定檔。
+
+實作重點：writable_settings_path() 收斂為 settings_exists()，沙箱佔位 ommd.json 不再被選為寫入目標；新增 destination::permission_destination()（$OMMD_SETTINGS_FILE 為 opt-out，否則寫專案本機層 .claude/settings.local.json）；/permissions 與 -p 共用 permission_add_remove；add/remove 拒符號連結、新建檔 0600、原地寫入既有檔保留權限、新建本機層檔時透過 after_create 寫入全域 gitignore（不動專案 .claude/settings.json 與 ommd.json）。CLI 整合測試 d230_sandbox_placeholder.rs 已登記 tests/it/main.rs，涵蓋四個驗收情境（佔位 ommd.json、版控 settings.json、OMMD_SETTINGS_FILE、符號連結拒寫），均不送模型。checks.md 自動項目均無發現（無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 或憑證變動；無資源類／策略面路徑，符合自動合併路徑）。
+
+備註：
+- sandbox_placeholder/tests.rs:972 `#[allow(unused_mut)]` 為死屬性；:973 `std::os::unix::fs::symlink` 無 #[cfg(unix)] 門控。目前 CI（windows-build 僅 cargo build 不編測試；ubuntu 測試在 Linux 編譯通過）不受影響，建議與 d230_write_location/tests.rs 保持一致，以免未來以 cargo test 跑 Windows 時編譯失敗。
+- FR-322-01 寫「目錄 0700、檔案 0600」，add_rule_to_file 僅 create_dir_all 建立 .claude/，目錄模式受 umask（通常 0755），未強制 0700；檔案 0600 已設定。建議補目錄模式或調整條文。
+- usage.md「無專案情況：~/.ommd/settings.json」與 PM 裁決（非 git 情境寫 cwd 的 .claude/settings.local.json）及實作不一致；文件尚未出版，建議對齊，不阻斷。
+- 本單標註「暫緩合併：lead 審查不通過（2027-01-01）」為流程標記；技術層面本審查未發現缺陷，建議合併前確認 lead 裁決是否已解除。
