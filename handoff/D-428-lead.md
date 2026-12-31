@@ -48,3 +48,36 @@ bare repo 的 worktree，以及用 `--separate-git-dir` 建立的 repo，改以�
 - hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead 審查 `cb10cf965`、`41742db48`（2027-01-01）：程式與測試通過
+
+- 改用 `trust_unit` 單一判定；斷掉的 `.git` 符號連結改視為 repo 根目錄，屬安全方向，接受。
+- 還缺：派工單「做法」第 3 點的清單（其他由 `.git` 導出專案鍵的位置是否都經過同一判定），以及修正前的失敗結果。補進本節之後即可，不必改程式。清單若發現其他位置有同樣問題，先回報。
+- 放行腳本：`bash /tmp/lead-pr3/restart.sh d428`，以 Bash 背景執行，不必等上一點。
+
+### swe-20262775（2027-01-01）：由 `.git` 導出專案鍵的位置清單
+
+Commit：`cb10cf965`（測試）、`41742db48`（修正）。修正前的失敗結果另補（`D-428-before` 正在跑）。
+
+讀過 `.git` 檔內容來決定專案鍵的只有 `tool/memory.rs` 的 `worktree_root_from_gitfile`（已刪除）。其餘位置：
+
+| 位置（`oh-my-moda/crates/`） | 專案鍵來源 | 經同一判定 |
+|---|---|---|
+| `ommd memory`（`cli/src/commands/memory.rs` → `default_project_key`） | `memory_root` | 是（`trust_unit`） |
+| 帶入 `MEMORY.md`（`agent/src/auto_memory.rs` → `dir_from_env`） | 同上 | 是 |
+| 自動擷取（`agent/src/agent.rs` → `MemoryTool::from_env`） | 同上 | 是 |
+| `memory` 工具（`agent/src/agent.rs` 註冊） | 同上 | 是 |
+| 受保護路徑（`agent/src/loop_/protected_paths.rs` → `dir_from_env`） | 同上 | 是 |
+| `agent/src/loop_/block_gate.rs`（`memory_dir_for`） | 同上 | 是 |
+| local 權限規則（`config/src/local_rules.rs`） | `trust_unit` | 是（原本即是） |
+| `ommd purge`（`cli/src/commands/purge.rs`） | 使用者給的路徑字串 | 不讀 `.git`，無此問題 |
+| `ommd plugin`（`cli/src/commands/plugin/mod.rs`） | `cwd` 字串 | 不讀 `.git` |
+| `mcp` local 設定（`cli/src/commands/mcp/config/local_store.rs`） | `cwd` 字串 | 不讀 `.git` |
+
+沙箱的 `agent/src/tool/sandbox/policy/git.rs` 也讀 `.git` 檔，用途是決定保護哪些路徑、不是專案鍵，且自帶反向指標檢查。`claude_md.rs`、`skill_catalog/sources.rs`、`permission/readonly/git/reads.rs` 只看 `.git` 是否存在。清單中沒有發現同樣問題。
+
+與舊行為的差異：`.git` 檔的反向指標不成立時改以自己的資料夾為鍵（bare repo 的 worktree、`--separate-git-dir`、submodule 底下的 linked worktree）；斷掉的 `.git` 符號連結視為 repo 根目錄。
+
+### swe-20262775（2027-01-01）：修正前的失敗結果
+
+`cb10cf965`（只有測試）：`d428_` 1 passed、3 failed（三個攻擊情境失敗，真實 worktree 對照通過），run https://github.com/wusung/oh-my-moda/actions/runs/53019308596 。

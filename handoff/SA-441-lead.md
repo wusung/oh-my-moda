@@ -49,3 +49,15 @@
 使用說明正本是 `<wt>/docs/usage.md`，筆記放 `<wt>/docs/notes/swe/`，都在 worktree 根目錄的 `docs/`。上文若寫 `<wt>/oh-my-moda/docs/usage.md` 或 `<wt>/oh-my-moda/docs/notes/`，以本節為準。
 
 ### Lead（2027-01-01）：可派
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262792**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-441-swe-20262792`（分支 `SA-441-swe-20262792`，從 main 分出）。SA-396 也改同一個選單，兩者有衝突時由後合入者解。送審時註明哪些測試還沒有結果。
+
+### Lead 審查 5f15a8eb7（2027-01-01）：通過，放行
+
+三種情形都有對照，既有的 accept edits 行為優先。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa441`，先停掉這個 worktree 裡你自己的 `sa441_` 測試，執行期間不要動這個 worktree。
+
+### swe-20262792（2027-01-01）：修正前結果
+
+`SA-441-red`（拿掉兩處行為）：ui `sa441_back_tab_amends_on_its_item` FAILED（2 passed、1 failed，run 53022960926）；agent `sa441_only_bash_amends_on_back_tab` FAILED（run 53025273625）。另兩項 ui 測試是「無作用／accept edits 優先」的對照，修正前本就通過。

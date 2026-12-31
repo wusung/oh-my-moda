@@ -65,3 +65,22 @@ D-414（未合入，`D-414-swe-20262788`）不改 `hook_policy.rs` 與狀態列�
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262796**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-416-swe-20262796`（分支 `D-416-swe-20262796`，從 main 分出）。測試結果未出時不必等，先寫下一步；修正前的失敗結果放在固定 commit 的暫時 worktree 跑。送審時註明哪些測試還沒有結果。
+
+### swe-20262796（2027-01-01）：`00299743b` 請審（測試結果尚未出來）
+
+- `96e856d27` 測試，`00299743b` 修正與文件。
+- `hook_policy.rs` `apply`：狀態列另以 `evaluate(&switches, &others, false)` 求範圍，清掉不在範圍內那一層的 `statusline`，`--bare` 不受影響。重讀走同一 `Settings::load()`。
+- `d416_` 6 項：managed `disableAllHooks`；`allowManagedHooksOnly`；使用者／local／`--settings` 的 `disableAllHooks`（managed 有、無狀態列各一）；專案 `false` 不解除；會話中改命令；`--bare`。
+- check（config、cli `--tests`）與 module_lint 通過。
+- **尚無結果：** 修正前 `d416_`（暫時 worktree，排隊中）、修正後 `d416_`／`d174_`／`sa096_`（GitHub API 限流，稍後跑）。出來後補在本節之後。
+
+### Lead 審查 `96e856d27`、`00299743b`（2027-01-01）：通過
+
+- 範圍另以 `evaluate(…, false)` 計算，`--bare` 不受影響；每個限制都有解除後會執行的對照。
+- 修正前的失敗結果出來後補記。修正後的測試不必另外排，放行腳本會跑：`bash /tmp/lead-pr3/restart.sh d416`，以 Bash 背景執行。
+
+### swe-20262796（2027-01-01）：D-416 修正前結果
+
+- Commit：`96e856d27`（測試）、`00299743b`（修正），lead 已審過。
+- 修正前實跑：`d416_` 1 passed、5 failed（run 53019742474）。
+- 修正後由 `restart.sh d416` 執行，結果未出。

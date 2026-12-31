@@ -50,3 +50,7 @@
 
 - git 正常時的內容與順序不變；逾時只多一行說明，不會寫成 clean。行程群組與守衛的用法正確。最壞合計 15 秒，接受。
 - 修正前的失敗結果出來後補記。放行腳本：`bash /tmp/lead-pr3/restart.sh d422`，以 Bash 背景執行，會跑修正後的測試，不必另外排。
+
+### Lead 補充（2027-01-01）：與 D-382 合併時不可只解文字衝突
+
+D-382 的 `config_hooks()` 每次執行 git 前都同步執行一次沒有逾時的 `git config`。D-382 與本單後合入的一方，要把這個查詢放進 `Plan` 走非同步與 10 秒上限，並補一個假 git 停在 `config` 的案例。依據：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` A.2。目前分支不必改，等 lead 通知。

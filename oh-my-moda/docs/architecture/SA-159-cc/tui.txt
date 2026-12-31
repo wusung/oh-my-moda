@@ -1,0 +1,157 @@
+##### plain
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ PF hello
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+   打字 X 後:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ PF helloX
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+      模型請求=0 最後含=[] marker=False
+   刪一字後:
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ PF hell
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+      模型請求=0 最後含=[] marker=False
+   Enter 後:
+      ❯ PF hell
+      ● ANSWER
+      ✻ Cogitated for 0s · done 3:46 AM
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⏸ manual mode on · ? for shortcuts
+      模型請求=1 最後含=["PF hell"] marker=False
+##### slash
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ /clear
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+   Enter 後:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⏸ manual mode on · ? for shortcuts · ← for agents
+      模型請求=0 最後含=[] marker=False
+##### slashsp
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ /init PF
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+##### bang
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ !touch MARKRAN
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+   Enter 後:
+      ❯ !touch MARKRAN
+      ● ANSWER
+      ✻ Baked for 0s · done 3:45 AM
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⏸ manual mode on · ? for shortcuts
+      模型請求=1 最後含=["!touch MARKRAN"] marker=False
+##### at
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ PF look @secret.txt end
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+   Enter 後:
+      ❯ PF look @secret.txt end
+        ⎿  Read secret.txt (1 line)
+      ● ANSWER
+      ✻ Worked for 0s · done 3:45 AM
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⏸ manual mode on · ? for shortcuts
+      模型請求=1 最後含=["<system-reminder>\nResult of calling the Read tool:\n1\tSECRETFILE-CONTENT\n2\t\n</system-reminder>", "PF look @secret.txt end"] marker=False
+##### attail
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ PF look @secret.txt
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+   Enter 一次:
+      ❯ PF look @secret.txt
+        ⎿  Read secret.txt (1 line)
+      ● ANSWER
+      ✻ Worked for 0s · done 3:45 AM
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⏸ manual mode on · ? for shortcuts
+      模型請求=1 最後含=["<system-reminder>\nResult of calling the Read tool:\n1\tSECRETFILE-CONTENT\n2\t\n</system-reminder>", "PF look @secret.txt"] marker=False
+##### long
+   開啟畫面:
+      ❯ PF word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+        word word word word word word word word word word word
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link (1,503 chars) · scroll to review it all before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+##### multi
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ PF l1
+        l2
+        l3
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+##### nocwd
+   開啟畫面:
+                                                                                                                                        ◐ medium · /effort
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ❯ PF x
+      ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+        ⚠ Prompt from an external link · review before pressing Enter
+        ⏸ manual mode on
+   送出前模型請求=0
+##### disable
+   reg-then-disable settings={} 送出後檔案=['.local/share/applications/claude-code-url-handler.desktop'] 畫面警告=[]
+      改為 {'disableDeepLinkRegistration': 'disable'} 再送出後檔案=['.local/share/applications/claude-code-url-handler.desktop']
+   typo-bool settings={'disableDeepLinkRegistration': True} 送出後檔案=[] 畫面警告=[]
+   disabled settings={'disableDeepLinkRegistration': 'disable'} 送出後檔案=[] 畫面警告=[]
+   typo-str settings={'disableDeepLinkRegistration': 'off'} 送出後檔案=['.local/share/applications/claude-code-url-handler.desktop'] 畫面警告=['  - Settings (/tmp/c/typo-str/h/.claude/settings.json › disableDeepLinkRegistration): Invalid value. Expected one of: "disable"']
