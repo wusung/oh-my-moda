@@ -6,6 +6,7 @@
 use super::clean;
 use crate::subagent::definitions::definition_to_agent;
 use crate::subagent::{AgentType, startup::Instructions};
+use crate::subagent::mcp_servers::parse as parse_mcp_servers;
 use oh_my_moda_config::printable::is_unprintable;
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::tool_rules::split_tool_list;
@@ -19,11 +20,10 @@ const MAX_NAME_CHARS: usize = 256;
 /// `maxTurns` 已套用到子代理上限（SA-381 裁決 7）；`permissionMode` 已由 parse_file 分別處理
 ///（有效則套用，無效則警告並忽略，不略過整檔）。
 /// `skills`、`omitClaudeMd`、`initialPrompt` 已由 parse_file 分別解析（不在此列）。
-/// 其餘忽略。`hooks`、`mcpServers` 另加「不會執行」。
+/// 其餘忽略。`hooks` 另加「不會執行」。
 const UNSUPPORTED: &[&str] = &[
     "effort",
     "hooks",
-    "mcpServers",
     "memory",
     "background",
     "isolation",
@@ -131,6 +131,13 @@ fn startup_fields(path: &Path, front: &Map<String, Value>, agent: &mut AgentType
         None => {}
         Some(_) => invalid("initialPrompt", "字串"),
     }
+    // `mcpServers`：解析後交給 `gate` 做信任與政策判斷（不在此啟動伺服器）。
+    if let Some(value) = field("mcpServers") {
+        let (parsed, mw) = parse_mcp_servers(value, &path.display().to_string());
+        agent.mcp.refs = parsed.refs;
+        agent.mcp.inline = parsed.inline;
+        warnings.extend(mw);
+    }
 }
 
 /// `permissionMode` 的值；沒有設定或為 `bypassPermissions`（一律忽略）時為 `None`，無效時回傳原值。
@@ -227,7 +234,7 @@ fn unsupported_warning(path: &Path, front: &Map<String, Value>) -> Option<String
         .iter()
         .filter(|k| front.contains_key(**k))
         .map(|k| match *k {
-            "hooks" | "mcpServers" => format!("{k}（不會執行）"),
+            "hooks" => format!("{k}（不會執行）"),
             "effort" => format!("{k}（已保存，目前不會套用）"),
             _ => (*k).to_string(),
         })

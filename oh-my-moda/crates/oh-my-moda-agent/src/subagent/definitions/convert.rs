@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use crate::subagent::mcp_servers::parse as parse_mcp_servers;
 use oh_my_moda_config::settings::PermissionMode;
 use super::super::{AgentType, startup::Instructions};
 
@@ -20,7 +21,7 @@ pub fn convert_items(
         if is_deprecated {
             // 舊格式：保留 default_isolation 等透過 serde 反序列化，name 以 raw_items 為準。
             // 反序列化失敗時回報錯誤，不靜默產生空代理。
-            let at: AgentType = match serde_json::from_value(val.clone()) {
+            let mut at: AgentType = match serde_json::from_value(val.clone()) {
                 Ok(at) => at,
                 Err(e) => {
                     problems.push(format!(
@@ -29,11 +30,18 @@ pub fn convert_items(
                     continue;
                 }
             };
+            // `--agents` 定義：mcpServers 視為 from_flag=true
+            if let Some(v) = def.get("mcpServers") {
+                let (parsed, _w) = parse_mcp_servers(v, &format!("--agents/{name}"));
+                at.mcp.refs = parsed.refs;
+                at.mcp.inline = parsed.inline;
+                at.mcp.from_flag = true;
+            }
             out.push(at);
         } else {
             // 新格式：不收 default_isolation 欄位。
-            out.push(AgentType {
-                name,
+            let mut at = AgentType {
+                name: name.clone(),
                 description: def
                     .get("description")
                     .and_then(|v| v.as_str())
@@ -89,7 +97,16 @@ pub fn convert_items(
                 },
                 is_builtin: false,
                 from_repo: false,
-            });
+                mcp: Default::default(),
+            };
+            // `--agents` 定義：mcpServers 視為 from_flag=true
+            if let Some(v) = def.get("mcpServers") {
+                let (parsed, _w) = parse_mcp_servers(v, &format!("--agents/{name}"));
+                at.mcp.refs = parsed.refs;
+                at.mcp.inline = parsed.inline;
+                at.mcp.from_flag = true;
+            }
+            out.push(at);
         }
     }
     if !problems.is_empty() {

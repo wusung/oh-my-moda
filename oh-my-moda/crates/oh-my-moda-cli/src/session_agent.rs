@@ -12,7 +12,9 @@ use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
 use oh_my_moda_agent::subagent::definitions;
 use oh_my_moda_agent::subagent::files::{self, AgentDirs};
+use oh_my_moda_agent::subagent::mcp_servers::{gate, Policy};
 use oh_my_moda_agent::subagent::session_agent;
+use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::settings::Settings;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -219,6 +221,16 @@ pub async fn apply_cli_session_agent(
         std::process::exit(1);
     }
     register_agent_files(agent, agent_file_dirs(args));
+    // MCP 政策：判斷哪些內嵌伺服器可啟動（strict / bare / 拒絕清單），警告印到 stderr。
+    let policy = Policy {
+        strict: args.strict_mcp_config,
+        bare: args.bare,
+        restricted: args.restricted,
+        denied: DeniedMcpServers::load().ok(),
+    };
+    for w in gate(&*agent.subagent_manager, &policy) {
+        eprintln!("{w}");
+    }
     // OQ-6：--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
     let (stored_agent, stored_agent_prompt, stored_agent_model) = if args.agent.is_some() {
         (None, None, None)

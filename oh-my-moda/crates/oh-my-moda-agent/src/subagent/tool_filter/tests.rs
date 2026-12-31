@@ -49,6 +49,7 @@ fn agent_with_type(tools: &[&str], settings: Settings) -> (Agent, Arc<RecordingM
         disallowed_tools: None,
         is_builtin: false,
         from_repo: false,
+        mcp: Default::default(),
         effort: None,
         max_turns: None,
         permission_mode: None,

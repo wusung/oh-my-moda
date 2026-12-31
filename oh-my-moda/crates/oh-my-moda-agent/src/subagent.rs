@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use rand::Rng;
 use uuid::Uuid;
 use anyhow::{Result, Error};
+use crate::subagent::mcp_servers::AgentMcp;
 use crate::subagent::startup::Instructions;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
@@ -13,6 +14,7 @@ mod active;
 pub(crate) mod builtin;
 pub mod definitions;
 pub mod files;
+pub mod mcp_servers;
 pub(crate) mod agent_mode;
 pub(crate) mod preload;
 pub mod session_agent;
@@ -89,6 +91,10 @@ pub struct AgentType {
     /// 由 repo 內的代理檔定義（專案層，含 `--add-dir`）；`model` 不能更換供應商（FR-323-09）。
     #[serde(skip)]
     pub from_repo: bool,
+    /// 代理定義的 `mcpServers`：解析後的引用、內嵌伺服器與信任狀態。
+    /// `#[serde(skip)]`：代理檔由 files/parse.rs 另行解析，不經此欄反序列化。
+    #[serde(skip)]
+    pub mcp: AgentMcp,
 }
 
 /// Status of a subagent.

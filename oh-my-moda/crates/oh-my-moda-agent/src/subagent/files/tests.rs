@@ -4,9 +4,10 @@
 use super::parse::{parse_file, Outcome};
 use super::scan::{collect, read_capped, MAX_FILE_BYTES};
 use super::*;
+use oh_my_moda_config::mcp::{McpServer, McpServerEntry};
 use oh_my_moda_config::settings::PermissionMode;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn write(path: &Path, content: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -203,16 +204,57 @@ fn parse_keeps_unresolvable_tool_names_for_call_time_refusal() {
 
 #[test]
 fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
-    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\nhooks: hello\nmcpServers:\n  - x\nskills: [s1]\n---\nx";
+    let text = "---\nname: w\ndescription: d\npermissionMode: acceptEdits\nhooks: hello\nskills: [s1]\n---\nx";
     let (agent, warnings) = parse_ok(text);
     assert_eq!(agent.name, "w", "hooks 非物件也不影響載入（1a 忽略）");
     assert_eq!(warnings.len(), 1, "每檔一則：{warnings:?}");
     let w = &warnings[0];
     assert!(w.contains("/t/a.md"));
     assert!(w.contains("hooks（不會執行）"), "{w}");
-    assert!(w.contains("mcpServers（不會執行）"), "{w}");
     assert!(!w.contains("permissionMode"), "已支援的欄位不列入：{w}");
     assert!(!w.contains("skills"), "已支援的欄位不列入：{w}");
+}
+
+#[test]
+fn parse_mcp_servers_string_refs_become_refs() {
+    let text = "---\nname: w\ndescription: d\nmcpServers:\n  - foo\n  - bar\n---\nx";
+    let (agent, warnings) = parse_ok(text);
+    assert_eq!(agent.mcp.refs, vec!["foo".to_string(), "bar".to_string()]);
+    assert!(agent.mcp.inline.servers.is_empty());
+    assert!(warnings.is_empty());
+}
+
+#[test]
+fn parse_mcp_servers_inline_object_with_command() {
+    let text = "---\nname: w\ndescription: d\nmcpServers:\n  - fs:\n      command: npx\n      args: [-y, \"@modelcontextprotocol/server-filesystem\"]\n---\nx";
+    let (agent, warnings) = parse_ok(text);
+    assert!(agent.mcp.refs.is_empty());
+    assert!(agent.mcp.inline.servers.contains_key("fs"));
+    let s = agent.mcp.inline.servers.get("fs").unwrap();
+    assert_eq!(s.entry().command.as_deref(), Some("npx"));
+    assert!(warnings.is_empty());
+}
+
+#[test]
+fn parse_mcp_servers_invalid_entries_skipped_with_warning() {
+    let text = "---\nname: w\ndescription: d\nmcpServers:\n  - bad:\n      description: no command or url\n  - 42\n---\nx";
+    let (agent, warnings) = parse_ok(text);
+    assert!(agent.mcp.refs.is_empty());
+    assert!(agent.mcp.inline.servers.is_empty());
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    let has_server_warning = warnings.iter().any(|w| w.contains("伺服器 'bad'"));
+    let has_type_warning = warnings.iter().any(|w| w.contains("元素型別不支援"));
+    assert!(has_server_warning, "{warnings:?}");
+    assert!(has_type_warning, "{warnings:?}");
+}
+
+#[test]
+fn parse_mcp_servers_non_array_warns() {
+    let text = "---\nname: w\ndescription: d\nmcpServers: just-a-string\n---\nx";
+    let (agent, warnings) = parse_ok(text);
+    assert!(agent.mcp.refs.is_empty());
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("必須是陣列"), "{:?}", warnings[0]);
 }
 
 #[test]
@@ -226,6 +268,80 @@ fn parse_strips_control_characters_from_description() {
 fn parse_rejects_control_character_in_name() {
     let text = "---\nname: \"a\\u0007b\"\ndescription: d\n---\nx";
     assert!(parse_skipped(text).contains("控制字元"));
+}
+
+// ---------- restrict_mcp ----------
+
+fn entry_with_command() -> McpServerEntry {
+    McpServerEntry { kind: None, legacy_kind: None, command: Some("npx".to_string()), args: vec![], env: Default::default(), url: None, headers: Default::default(), allowed_commands: vec![], timeout: None }
+}
+
+fn parent_level(_: &Path) -> TrustLevel {
+    TrustLevel::Parent
+}
+
+fn exact_level(_: &Path) -> TrustLevel {
+    TrustLevel::Exact
+}
+
+fn winner_with_inline(layer: Layer, inline_name: &str) -> Winner {
+    let mut at = AgentType {
+        name: inline_name.to_string(),
+        description: "d".into(),
+        prompt: "p".into(),
+        tools: vec![],
+        model: None,
+        default_isolation: None,
+        initial_prompt: None,
+        disallowed_tools: None,
+        is_builtin: false,
+        from_repo: false,
+        mcp: Default::default(),
+        effort: None,
+        max_turns: None,
+        permission_mode: None,
+        skills: Default::default(),
+        instructions: Default::default(),
+    };
+    let server = McpServer::inline(inline_name, entry_with_command(), "test");
+    at.mcp.inline.servers.insert(inline_name.to_string(), server);
+    Winner { layer, path: PathBuf::from("/a/b/c.md"), folder: PathBuf::from("/a/b"), agent: at }
+}
+
+#[test]
+fn restrict_mcp_project_untrusted_clears_inline() {
+    let mut w = winner_with_inline(Layer::Project, "fs");
+    let r = restrict_mcp(&mut w, &parent_level);
+    assert!(r.is_some(), "{r:?}");
+    assert!(w.agent.mcp.inline.servers.is_empty());
+    let text = r.unwrap();
+    assert!(text.contains("fs"), "{text}");
+    assert!(text.contains("未受信任"), "{text}");
+    assert!(text.contains("trusted-folders"), "{text}");
+}
+
+#[test]
+fn restrict_mcp_project_exact_keeps_inline() {
+    let mut w = winner_with_inline(Layer::Project, "fs");
+    let r = restrict_mcp(&mut w, &exact_level);
+    assert!(r.is_none());
+    assert_eq!(w.agent.mcp.inline.servers.len(), 1);
+}
+
+#[test]
+fn restrict_mcp_non_project_keeps_inline() {
+    let mut w = winner_with_inline(Layer::User, "fs");
+    let r = restrict_mcp(&mut w, &parent_level);
+    assert!(r.is_none());
+    assert_eq!(w.agent.mcp.inline.servers.len(), 1);
+}
+
+#[test]
+fn restrict_mcp_no_inline_is_silent() {
+    let mut w = winner_with_inline(Layer::Project, "fs");
+    w.agent.mcp.inline.servers.clear();
+    let r = restrict_mcp(&mut w, &parent_level);
+    assert!(r.is_none());
 }
 
 // ---------- load：優先序與同目錄規則 ----------

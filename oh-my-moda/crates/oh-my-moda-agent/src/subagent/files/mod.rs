@@ -107,6 +107,7 @@ pub fn register_into(manager: &SubagentManager, dirs: &AgentDirs) -> Vec<String>
     let mut warnings = loaded.warnings.clone();
     for mut winner in select(&loaded, &agents_names) {
         warnings.extend(restrict_mode(&mut winner, trust::level));
+        warnings.extend(restrict_mcp(&mut winner, trust::level));
         winner.agent.from_repo = winner.layer == Layer::Project;
         manager.register_agent_type(winner.agent);
     }
@@ -126,6 +127,28 @@ fn restrict_mode(winner: &mut Winner, level: impl Fn(&Path) -> TrustLevel) -> Op
     Some(clean(&format!(
         "warning: 代理檔 {} 的 permissionMode: {name} 未套用，沿用主會話的權限模式：資料夾 {} 未受信任（要套用，請把該路徑加入 ~/.config/ommd/trusted-folders）",
         winner.path.display(),
+        winner.folder.display()
+    )))
+}
+
+/// 專案層（含 `--add-dir`）的代理檔只有在所屬資料夾確切受信任時，才能啟用內嵌 MCP 伺服器（FR-332-13）。
+/// refs（引用主會話伺服器）保留；inline 伺服器在未受信任時清空。回傳要印的警告。
+fn restrict_mcp(winner: &mut Winner, level: impl Fn(&Path) -> TrustLevel) -> Option<String> {
+    if winner.layer != Layer::Project {
+        return None;
+    }
+    if level(&winner.folder) == TrustLevel::Exact {
+        return None;
+    }
+    let skipped: Vec<String> = winner.agent.mcp.inline.servers.keys().cloned().collect();
+    if skipped.is_empty() {
+        return None;
+    }
+    winner.agent.mcp.inline.servers.clear();
+    Some(clean(&format!(
+        "warning: 代理檔 {} 的內嵌 MCP 伺服器 {} 已略過：資料夾 {} 未受信任（要啟用，請把該路徑加入 ~/.config/ommd/trusted-folders）",
+        winner.path.display(),
+        skipped.join("、"),
         winner.folder.display()
     )))
 }
