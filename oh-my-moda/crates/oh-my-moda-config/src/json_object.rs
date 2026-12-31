@@ -88,10 +88,22 @@ pub fn write_file(dir: &Path, path: &Path, root: &Map<String, Value>) -> Result<
     }
     // 指向尚不存在檔案的連結：寫到目標，不用改名蓋掉連結。
     if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
-        return std::fs::write(path, text).map_err(io);
+        return create_through_link(path, text.as_bytes()).map_err(io);
     }
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
     tmp.write_all(text.as_bytes()).map_err(io)?;
     tmp.persist(path).map_err(|e| io(e.error))?;
     Ok(())
 }
+
+/// 建立連結指向的檔案；Unix 上權限 0600，不隨 umask。
+fn create_through_link(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(content)
+}
+
+#[cfg(test)]
+mod tests;

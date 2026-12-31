@@ -185,11 +185,11 @@ fn import_writes_through_a_link_and_keeps_it() {
     assert!(after.contains(MARK) && after.contains("stub"), "{after}");
 }
 
-/// 原地寫入：inode 不變。`accept-program` 原本就是改名寫入，不在此項。
+/// 原地寫入：inode 不變（D-375）。
 #[test]
 fn existing_files_are_written_in_place() {
     use std::os::unix::fs::MetadataExt;
-    for case in [Case::OutputStyle, Case::Import, Case::McpLogout] {
+    for case in CASES {
         let sb = Sandbox::new();
         let target = sb.path(case.target());
         std::fs::write(&target, case.valid()).unwrap();

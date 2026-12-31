@@ -15,6 +15,7 @@ use oh_my_moda_config::accepted_programs::{
     data_file, hash_file, load as load_programs, load_for_update, AcceptedProgram,
 };
 use oh_my_moda_config::env::ensure_dir_700;
+use oh_my_moda_config::file_update::in_place;
 use std::path::{Path, PathBuf};
 use std::process;
 
@@ -66,8 +67,7 @@ fn accept_program(path: &Path, data_file: &Path) -> Result<String, String> {
     if let Some(parent) = data_file.parent() {
         ensure_dir_700(parent).map_err(|e| format!("無法建立資料目錄: {e}"))?;
     }
-    atomic_write(data_file, &json)
-        .map_err(|e| format!("寫入允許清單失敗: {e}"))?;
+    write_list(data_file, &json).map_err(|e| format!("寫入允許清單失敗: {e}"))?;
     Ok(format!(
         "已受理程式：{}\n  雜湊（SHA-256）：{}\n  大小：{} 位元組\n  允許清單：{}\n",
         path.display(),
@@ -75,6 +75,14 @@ fn accept_program(path: &Path, data_file: &Path) -> Result<String, String> {
         metadata.len(),
         data_file.display()
     ))
+}
+
+/// 清單在受沙箱保護的 `~/.moda` 下，既有檔原地寫入（D-375）。
+fn write_list(data_file: &Path, json: &str) -> std::io::Result<()> {
+    if !in_place::overwrite(data_file, json.as_bytes(), in_place::mode(0o600))? {
+        atomic_write(data_file, json).map_err(std::io::Error::other)?;
+    }
+    Ok(())
 }
 
 fn list_programs(data_file: &Path) -> Result<String, String> {
