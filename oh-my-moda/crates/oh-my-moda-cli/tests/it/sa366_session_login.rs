@@ -9,6 +9,7 @@ use crate::d217_support::stub::{Reply, Stub, text};
 use crate::sa366_auth_chatgpt::{save, saved, TOKEN, EMAIL, DENIED, WRONG_STATE};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
+use std::sync::Arc;
 use std::net::TcpStream;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -45,7 +46,7 @@ fn model_replies() -> Vec<Reply> {
 }
 
 /// 啟動互動 ommd（綁定 stub 連接埠），等輸出提示列，回傳 (tui, stub, port)。
-fn start_tui(sb: &Sandbox, replies: Vec<Reply>) -> (Tui, Stub, u16) {
+fn start_tui(sb: &Sandbox, replies: Vec<Reply>) -> (Tui, Arc<Stub>, u16) {
     let (stub, port) = Stub::start(replies);
     let tui = Tui::spawn(ommd(sb, port, &["--interactive"]), BAR);
     tui.wait_count("❯ ", 1);
