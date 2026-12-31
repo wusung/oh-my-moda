@@ -70,7 +70,11 @@ impl Tool for EditTool {
         let mut bytes = plan.bom.unwrap_or_default();
         bytes.extend_from_slice(plan.after.as_bytes());
         fs::write(path, bytes)?;
-        Ok(json!({ "success": true }))
+        Ok(json!({
+            "success": true,
+            "lines_added": count_lines(new_string),
+            "lines_removed": count_lines(old_string),
+        }))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -186,6 +190,15 @@ fn strip_bom(bytes: &[u8]) -> Vec<u8> {
         return bytes[2..].to_vec();
     }
     bytes.to_vec()
+}
+
+/// 計算字串的行數：空字串為 0，否則以換行分隔（尾端換行不額外計一行）。
+fn count_lines(s: &str) -> u64 {
+    if s.is_empty() {
+        0
+    } else {
+        s.lines().count() as u64
+    }
 }
 
 mod locate;

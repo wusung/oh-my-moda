@@ -262,6 +262,23 @@ async fn replace_all_invalid_type_is_error() {
     );
 }
 
+#[tokio::test]
+async fn edit_result_returns_line_counts() {
+    let (_dir, path) = write_tmp("lines.txt", "line1\nline2\nline3\n");
+    let tool = EditTool::new();
+    let out = tool
+        .invoke(json!({
+            "path": path.to_str().unwrap(),
+            "old_string": "line2\n",
+            "new_string": "replaced\nline\n",
+        }))
+        .await
+        .unwrap();
+    assert_eq!(out["success"], true);
+    assert_eq!(out["lines_removed"], 1);
+    assert_eq!(out["lines_added"], 2);
+}
+
 fn write_txt(name: &str, content: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::Builder::new()
         .prefix("ommd-edit-replace-test-")
