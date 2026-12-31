@@ -186,11 +186,12 @@ impl Model for ModaModel {
         prompt: &str,
         tools: Option<Vec<Value>>,
     ) -> Result<Generation, anyhow::Error> {
-        let api_key = self.get_api_key()?;
         let model = self.model.as_deref().ok_or_else(|| {
             anyhow::anyhow!("no model configured: set OMMD_MODEL, settings \"model\": \"<模型名稱>\", or --model")
         })?;
+        // 封鎖判斷先於取金鑰：沒有金鑰時也要回報封鎖（D-411）。
         self.gate.check_builtin(model, self.overrides.wire(model))?;
+        let api_key = self.get_api_key()?;
         let model = self.overrides.wire_for_request(model);
 
         let messages = messages::prompt_messages(prompt);
