@@ -1,0 +1,42 @@
+0.0.0-main.g2550f95e5 (oh my jet) / 7.0.0-56-generic
+== A 對照：檔案已存在，期間沒有動作
+   主機動作：無
+   動作前沙箱看到：cat:~/.ommd/.credentials.json:Permissiondenied
+   動作後沙箱看到：cat:~/.ommd/.credentials.json:Permissiondenied
+   結論：讀不到
+== B 檔案已存在，期間重新登入（改名取代）
+   主機動作：ommd auth login 結束碼 0，新金鑰已寫入=True
+   動作前沙箱看到：cat:~/.ommd/.credentials.json:Permissiondenied
+   動作後沙箱看到：{"version":1,"credentials":[{"provider":"moda","method":"ApiKey","created_at":"2026-12-31T15:19:52.680881579+00:00","value":"FAKE-NEW-KEY-2222"}]}
+   結論：讀得到 FAKE-NEW-KEY-2222
+== B-對照：檔案已存在，期間原地覆寫
+   主機動作：原地覆寫，不改名
+   動作前沙箱看到：cat:~/.ommd/.credentials.json:Permissiondenied
+   動作後沙箱看到：cat:~/.ommd/.credentials.json:Permissiondenied
+   結論：讀不到
+== C 開始時檔案不存在，期間登入
+   主機動作：ommd auth login 結束碼 0，新金鑰已寫入=True
+   動作前沙箱看到：cat:~/.ommd/.credentials.json:Nosuchfileordirectory
+   動作後沙箱看到：{"version":1,"credentials":[{"provider":"moda","method":"ApiKey","created_at":"2026-12-31T15:19:59.173384705+00:00","value":"FAKE-NEW-KEY-2222"}]}
+   結論：讀得到 FAKE-NEW-KEY-2222
+   （中斷後 ~/.ommd 的其他檔案：['.tmp1PedMy']）
+== D 登入在改名前被 SIGKILL，之後才開始的命令讀暫存檔
+   主機動作：無
+   動作前沙箱看到：{"version":1,"credentials":[{"provider":"moda","method":"ApiKey","created_at":"2026-12-31T15:20:01.335034300+00:00","value":"FAKE-NEW-KEY-2222"}]}
+   動作後沙箱看到：{"version":1,"credentials":[{"provider":"moda","method":"ApiKey","created_at":"2026-12-31T15:20:01.335034300+00:00","value":"FAKE-NEW-KEY-2222"}]}
+   結論：讀得到 FAKE-NEW-KEY-2222
+== E 隱藏整個目錄（已存在），期間在目錄內改名取代
+   主機動作：建立暫存檔後改名為 ~/.ommd/company/account.json
+   動作前沙箱看到：cat:~/.ommd/company/account.json:Nosuchfileordirectory
+   動作後沙箱看到：cat:~/.ommd/company/account.json:Nosuchfileordirectory
+   結論：讀不到
+== F 隱藏整個目錄，但開始時目錄不存在，期間建立並寫入
+   主機動作：建立暫存檔後改名為 ~/.ommd/company/account.json
+   動作前沙箱看到：cat:~/.ommd/company/account.json:Nosuchfileordirectory
+   動作後沙箱看到：FAKE-NEW-KEY-2222
+   結論：讀得到 FAKE-NEW-KEY-2222
+== G 隱藏整個目錄（已存在但是空的），期間寫入
+   主機動作：建立暫存檔後改名為 ~/.ommd/company/account.json
+   動作前沙箱看到：cat:~/.ommd/company/account.json:Nosuchfileordirectory
+   動作後沙箱看到：cat:~/.ommd/company/account.json:Nosuchfileordirectory
+   結論：讀不到

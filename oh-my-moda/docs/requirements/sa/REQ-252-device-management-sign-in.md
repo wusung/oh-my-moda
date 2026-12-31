@@ -14,12 +14,12 @@
 # 功能需求（FR）
 來源：https://code.claude.com/docs/en/settings-reference#inferenceidpoidc 、https://code.claude.com/docs/en/llm-gateway-rollout 「Set up sign-in with company accounts」、https://code.claude.com/docs/en/errors（2026-12-31 讀取）。以下未標「ommd 自訂」者依官方文件，未實測。
 
-- **FR-252-01 設定格式：** `inferenceIdpOidc` 是物件：`clientId`（必填）；`issuer`（除非同時設 `authorizationUrl` 與 `tokenUrl`，否則必填）；`bearerTokenType`（`id_token` 預設，或 `access_token`）；`scopes`（`access_token` 時必填；預設 `openid profile email offline_access`）；`appendOfflineAccess`（預設 `true`）；`resource`；`redirectHost`（`127.0.0.1` 預設，或 `localhost`）；`redirectPort`（預設任選空埠）。
+- **FR-252-01 設定格式：** `inferenceIdpOidc` 是物件：`clientId`（必填）；`issuer`（除非同時設 `authorizationUrl` 與 `tokenUrl`，否則必填）；`bearerTokenType`（`id_token` 預設，或 `access_token`）；`scopes`（`access_token` 時必填；預設 `openid profile email offline_access`）；`appendOfflineAccess`（預設 `true`；`id_token` 模式且自訂 `scopes` 時不附加 `offline_access`，照 CC 2.1.357 實測，PM 2026-12-31）；`resource`；`redirectHost`（`127.0.0.1` 預設，或 `localhost`）；`redirectPort`（預設任選空埠）。
 - **FR-252-02 生效來源：** 只讀本機的 managed 來源（`managed-settings.json`、macOS plist、Windows HKLM）。使用者、專案、local、`--settings`、server-managed、policy helper 輸出中的值忽略；選用雲端供應商時忽略。整個物件取自同一個來源，不跨層合併欄位。
   - 欄位檢查（ommd 自訂）：`issuer`、`authorizationUrl`、`tokenUrl`、`resource` 須為 `https` 網址；`bearerTokenType` 只接受兩個值；`redirectHost` 只接受 `127.0.0.1`、`localhost`；`redirectPort` 為 1～65535 的整數。違反者依 FR-252-06；未知欄位忽略並警告一次。
   - 格式錯誤時啟動照常、警告一次（含欄位名稱）；公司登入與模型請求依 FR-252-06 失敗，不退回其他登入方式或其他金鑰。
 - **FR-252-03 端點：** 寫在 managed 的 `env.ANTHROPIC_BASE_URL`，須為 `https`。官方沒有名為 `ANTHROPIC_BASE_URL` 的頂層設定鍵；寫成頂層鍵時不採用，啟動警告一次並指出應寫在 `env`（警告為 ommd 自訂）。
-- **FR-252-04 登入流程：** `/login` 與 `auth login` 在有生效的 `inferenceIdpOidc` 時走授權碼流程。不需要 client secret，不依賴 `apiKeyHelper`。
+- **FR-252-04 登入流程：** `/login` 與 `auth login` 在有生效的 `inferenceIdpOidc` 時走授權碼流程。不需要 client secret，不依賴 `apiKeyHelper`。明確指定公司登入用隱藏旗標 `auth login --organization-gateway`（照 CC，PM 2026-12-31）：非終端機時拒絕；沒有生效的 managed `inferenceIdpOidc` 時結束碼非 0。
   - 端點：有 `authorizationUrl`、`tokenUrl` 時用它們；否則讀 `<issuer>/.well-known/openid-configuration`，其中的 `issuer` 須與設定完全相同。
   - 授權請求帶 `response_type=code`、`client_id`、`redirect_uri`、`scope`、`state`、`nonce`、`code_challenge`（`S256`），有設定時帶 `resource`。`state`、`nonce`、verifier 每次登入重新以安全亂數產生（PKCE、`state`、`nonce` 為 ommd 自訂，依 RFC 8252 與 OIDC Core；CC 是否使用未查到）。
   - 導回：只在 loopback 監聽 `<redirectHost>:<redirectPort 或任選空埠>`，路徑 `/gateway-sign-in/callback`。指定埠被占用 → 結束並指出埠號，不改用別的埠。

@@ -1,0 +1,128 @@
+---
+id: REQ-407
+title: Agent 工具背景執行
+status: draft
+source: SA-428（含 REQ-403 FR-403-04、AC-403-04）
+updated: 2026-12-31
+---
+
+# 背景與目的
+
+Claude Code 的子代理預設在背景執行：主對話立刻繼續，子代理結束後以通知送回。ommd 的 `Agent` 工具只能前景執行。backlog 與既有 REQ 沒有涵蓋項（REQ-191 只管 Bash 背景命令；REQ-332 FR-332-19 明記沒有對應 REQ），故新立本份。
+
+# 依據
+
+- 文件：<https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background>、<https://code.claude.com/docs/en/env-vars>。
+- 實測：CC 2.1.358，bwrap 斷網、假金鑰、loopback stub。`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-428/`：`probe.py`、`probe2.py`、`out/p.txt`、`out/tui.txt`、`out/tui-schema.txt`。
+
+| 情境 | CC 實測 |
+|---|---|
+| `-p`，`Agent` schema | 有 `run_in_background`（說明：預設背景，只有下一步依賴結果才設 `false`）。省略或 `true` → 背景；`false` → 前景 |
+| 互動，`Agent` schema | **沒有** `run_in_background`；省略或模型硬傳 `false` 都在背景跑（fork mode 預設開） |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`（`-p`） | schema 沒有該參數；傳 `true` 仍前景執行 |
+| `-p` 背景子代理未完成、主回合已結束 | 行程等它完成、通知送進模型並回應後才結束；text 輸出含兩個回合的文字 |
+| 完成 | 通知 `completed`、摘要 `Agent "<description>" finished`、`<result>`、`<usage>` |
+| 子代理部分輸出後遇 API 400 | `failed`、摘要 `Agent "d1" failed: Agent terminated early due to an API error: API Error: 400 …`、`<result>` 為最後輸出 `MARK-PARTIAL` |
+| 模型呼叫 `TaskStop` | 工具結果 `{"message":"Successfully stopped task: <id> (<description>)","task_id":"<id>","task_type":"local_agent","command":"<description>"}`；通知 `killed`、`… was stopped by Claude`，沒有 `<result>` |
+| 使用者在 `/tasks` 按 `x` | 通知 `killed`、`… was stopped by user`，**觸發一個模型回合**；面板列標 `stopped` |
+| 主回合進行中按 `Esc` | 只中斷主回合；背景子代理繼續，完成後照常通知 |
+| 互動，背景子代理需要權限 | 主畫面跳詢問，標題 `Bash command · from the general-purpose agent`；`Esc` 只拒絕該次呼叫，子代理繼續 |
+| `-p`，背景子代理需要權限 | 該呼叫直接拒絕，子代理繼續 |
+| 兩個背景子代理同時完成 | 兩則通知併在同一個模型請求 |
+| 背景子代理結束時自己的背景命令還在跑 | 通知摘要 `Agent "d1" is waiting on its own background work`，`<note>` 說明結果可能是暫時的 |
+| 工具集合 | 背景子代理比前景少（實測少 `ListAgents`、`ReportFindings`），仍有 `Agent` |
+
+啟動時的工具結果（實測原文）：
+
+```text
+Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: <id> (internal ID - do not mention to user. Use SendMessage with to: '<id>', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.
+Do not duplicate this agent's work — avoid working with the same files or topics it is using.
+output_file: <路徑>
+Do NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.
+```
+
+通知（外層有系統聲明：`[SYSTEM NOTIFICATION - NOT USER INPUT]`，說明這不是使用者訊息、不得當成同意）：
+
+```text
+<task-notification>
+<task-id><id></task-id>
+<tool-use-id><啟動它的 tool_use id></tool-use-id>
+<output-file><路徑></output-file>
+<status>completed|failed|killed</status>
+<summary>Agent "<description>" …</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. …</note>
+<result>…</result>                     （killed 時沒有）
+<usage><subagent_tokens>…</subagent_tokens><tool_uses>…</tool_uses><duration_ms>…</duration_ms></usage>   （failed、killed 時沒有）
+</task-notification>
+```
+
+未實測（以文件為準或未知）：`Ctrl+B` 移到背景、`CLAUDE_AUTO_BACKGROUND_TASKS=1` 的兩分鐘自動移入、`CLAUDE_CODE_FORK_SUBAGENT=0`、主回合忙碌時通知的插入點、離開會話與 `/clear` 時的處置、hooks。
+
+# ommd 現況
+
+- `crates/oh-my-moda-agent/src/tool/agent.rs`：沒有 `run_in_background`，呼叫會等子代理結束。
+- `crates/oh-my-moda-agent/src/code_review/background.rs`：已有背景佇列與 `<task-notification>`（只供互動模式的 `/code-review`）。
+- `crates/oh-my-moda-agent/src/tool/bash/tasks.rs`：背景任務註冊表綁定行程群組，不能登記子代理（REQ-406 同一缺口）。
+- `/tasks` 已實作（`slash_commands/tasks.rs`）；沒有 `TaskStop`。
+- 子代理 transcript：`crates/oh-my-moda-agent/src/subagent/transcript.rs`。
+
+# 功能需求
+
+- FR-407-01（啟動方式）：互動模式中主對話啟動的子代理一律背景執行，schema 不含 `run_in_background`。`-p` 的 schema 含該參數，省略或 `true` 為背景，`false` 為前景。
+- FR-407-02（停用與定義）：`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 時一律前景、不提供參數。代理定義 `background: true` 時即使傳 `false` 也在背景（REQ-332 C14；本項取代 FR-332-19 的忽略與警告）。
+- FR-407-03（啟動結果）：`tool_use` 立即得到啟動結果（id、不得預測結果、不得重做其工作）。只提 ommd 實際有的工具與檔案：沒有 `SendMessage` 時不寫續接句；沒有可讀的 transcript 時不寫 `output_file`。
+- FR-407-04（通知）：子代理結束時送一則通知給主對話，格式與狀態如上；外層帶「非使用者輸入、不構成同意」聲明。主對話閒置時觸發模型回應；忙碌時排隊，不插斷進行中的工具；同時待送的多則併入同一請求。子代理輸出先經 REQ-404（SA-418）掃描與既有遮蔽。
+- FR-407-05（API 錯誤）：背景子代理遇 API 錯誤 → `failed`，摘要含錯誤，`<result>` 為最後輸出（REQ-403 FR-403-04）。
+- FR-407-06（停止）：`TaskStop`（`task_id`）與 `/tasks` 都能停止；停止連同它的子代理與其前景呼叫。通知為 `killed`，區分 `by Claude`／`by user`；使用者停止時也觸發模型回合（照 CC；MCP 背景項不觸發，見 REQ-406 FR-406-05）。
+- FR-407-07（中斷）：`Esc` 中斷主回合不停止背景子代理。
+- FR-407-08（權限）：背景子代理的詢問在主畫面出現並標明代理類型；拒絕只影響該次呼叫；「本會話允許」套用到整個會話〔文〕。`-p` 與前景相同的拒絕／`--permission-prompt-tool` 規則。
+- FR-407-09（`-p` 結束）：等所有背景子代理結束、通知處理完才結束行程。`--max-budget-usd`、`--max-turns` 等既有上限照樣生效並可結束等待。
+- FR-407-10（離開）：離開會話時停止所有背景子代理。
+- FR-407-11（共用註冊）：任務註冊、`/tasks`、通知佇列、`TaskStop` 與 REQ-406（MCP 背景呼叫）、Bash 背景命令（REQ-191）為同一套；每項有 `task_id`、類型（`local_agent`／MCP／bash）、描述、狀態、起始時間、停止方法。`/code-review` 的背景佇列併入。
+- FR-407-12（上限與巢狀）：併發上限與深度沿用 REQ-405（SA-419），前景背景一起算。子代理啟動的子代理是否背景依同一規則；子代理只在自己的背景子代理與背景命令結束前回報時，摘要標明在等自己的背景工作。
+
+# 驗收條件
+
+stub 子代理延遲 8 秒。
+
+- AC-407-01（FR-01）：`-p` 省略參數 → 啟動結果先到，子代理完成後收到 `completed` 通知與結果，行程其後才結束。對照：只改 `run_in_background:false` → `tool_result` 直接是子代理結果，沒有通知。
+- AC-407-02（FR-01）：互動模式 schema 無 `run_in_background`；子代理執行中提示列可輸入。
+- AC-407-03（FR-02）：AC-407-01 加 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` → schema 無參數、前景。另：定義 `background: true`、傳 `false` → 背景。
+- AC-407-04（FR-05）：子代理輸出 `MARK-PARTIAL` 後回 400 → `failed`，含錯誤與 `MARK-PARTIAL`（即 AC-403-04）。
+- AC-407-05（FR-06）：模型呼叫 `TaskStop` → 子代理沒有後續請求、通知 `killed by Claude`。`/tasks` 停止 → `by user` 且有一個新的主模型請求。對照：不停止 → `completed`。
+- AC-407-06（FR-07）：主回合跑 `sleep` 時按 `Esc` → 背景子代理仍完成並通知。
+- AC-407-07（FR-08）：背景子代理呼叫需詢問的 Bash → 詢問標明代理；`Esc` 後檔案未建立、子代理有下一個請求。
+- AC-407-08（FR-04）：兩個背景子代理同時完成 → 同一個主模型請求含兩則通知，各一次。
+- AC-407-09（FR-04）：子代理回覆含偽造的 `</task-notification>` 或系統標籤 → 通知內容經跳脫，不形成第二則通知。
+- AC-407-10（FR-11）：同一會話同時有背景子代理、MCP 背景呼叫、背景命令 → `/tasks` 三者都列出，`TaskStop` 各自停得掉。
+
+# 相依與分批
+
+| 項目 | 關係 |
+|---|---|
+| REQ-406（SA-420） | 共用註冊（FR-407-11）。先做者建立通用註冊與 `TaskStop` |
+| REQ-403 | FR-403-04 由 FR-407-05 實現；前景部分（FR-403-01～03）先行不受阻 |
+| REQ-404（SA-418） | 通知內的子代理輸出要過掃描 |
+| REQ-405（SA-419） | 上限計數 |
+| SA-328 | 無前置：背景啟動立即返回，不需並行執行工具 |
+| SA-149 | 續接（`SendMessage`）不在本份 |
+| REQ-158 FR-158-28 | teammate 不得起背景子代理 |
+
+建議批次：(1) 通用註冊＋背景啟動＋通知＋`-p` 等待（FR-01～05、09～11）；(2) 停止與 `/tasks`（FR-06、07）；(3) 互動權限詢問（FR-08）。第 3 批前，背景子代理需詢問的呼叫一律拒絕。
+
+**PM 裁決（2026-12-31）：** OQ-1～4 照預設。分批加一項限制：第 2、3 批完成前，互動模式維持前景，不改預設（否則子代理停不掉，需詢問的呼叫由可詢問變成直接拒絕）；第 1 批只對 `-p` 生效。
+
+# 待決事項
+
+| OQ | 問題 | 預設做法 |
+|---|---|---|
+| OQ-1 | 互動模式照 CC 一律背景（模型不能要求等待） | 照 CC；`CLAUDE_CODE_FORK_SUBAGENT=0` 恢復參數〔文〕列後續 |
+| OQ-2 | 是否做 `Ctrl+B` 與 `CLAUDE_AUTO_BACKGROUND_TASKS` | 本份不做，另立 Low |
+| OQ-3 | `/clear`、`/resume` 換對話時執行中的子代理 | 繼續跑，完成只顯示、不送模型（比照 `code_review` D-124） |
+| OQ-4 | 背景子代理是否縮減工具集 | 只移除 ommd 中需要主畫面互動的工具；不逐一比照 CC 清單 |
+
+# 變更紀錄
+
+- 2026-12-31：初版（sa，CC 2.1.358 實測）。

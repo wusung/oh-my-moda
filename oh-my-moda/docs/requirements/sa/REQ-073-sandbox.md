@@ -9,7 +9,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - 網路：一律經 proxy；依 `network.allowedDomains` 放行網域；未放行則連線失敗；localhost 需 `allowLocalBinding`（macOS）或排除指令（Linux/WSL2）。{: .doc}
 - 憑證遮罩：可將憑證（如 `~/.aws/credentials`）以每會話 sentinel 佔位符遮罩，proxy 於出站請求時代換為真值。{: .doc}
 - 模式：auto-allow（沙箱內命令免提示）與 regular permissions（仍走權限流程）。{: .doc}
-- 平台：macOS（Seatbelt）、Linux、WSL2（bubblewrap + socat）；原生 Windows 不支援。{: .doc}
+- 平台：macOS（Seatbelt）、Linux、WSL2（bubblewrap + socat）；原生 Windows 不支援。{: .doc}（此為 CC 的相依；ommd 的 Linux／WSL2 只需 bubblewrap，不需要 `socat`。）
 - 排除：`excludedCommands` 可讓特定指令不進沙箱；`failIfUnavailable: true` 可在沙箱不可用時直接失敗退出；`allowUnsandboxedCommands: false` 可禁止沙箱失敗後重試於沙箱外。{: .doc}
 - 限制：沙箱只涵蓋 shell 命令；Claude 的檔案編輯工具、MCP 伺服器、hooks 於沙箱外執行；不支援遵循 proxy 變數的工具以外的網路存取（如 UDP/ping）。{: .doc}
 
@@ -113,7 +113,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - **Config 分頁：** 唯讀，列出目前生效的排除命令、讀寫範圍與網域。
   - **立即生效：** 下一個 Bash 命令就依新設定執行，不必重啟；因為已存檔，重啟後仍有效。
   - **鎖定：** managed 或 `--settings` 設了 `enabled`、`autoAllowBashIfSandboxed`、`allowUnsandboxedCommands` 任一鍵，不論值為何，就不開面板，顯示 `Sandbox settings can't be changed here. Higher-priority settings override them.`，不改任何檔案。FR-073-09 的鎖定必定符合這個條件，所以無法用 `/sandbox` 關閉。`allowUnsandboxedCommands: false` 只寫在使用者檔時不算鎖定。
-  - **缺少相依程式：** 沒有 `bwrap` 或 `socat` 時只顯示 Dependencies 分頁，列出各程式是否已安裝與安裝指令。
+  - **缺少相依程式：** 沒有 `bwrap` 時只顯示 Dependencies 分頁，列出各程式是否已安裝與安裝指令。
   - **寫檔失敗：** 顯示 `Sandbox settings not changed` 與原因，現有狀態不變，不得顯示已切換。
   - **`/sandbox exclude "<pattern>"`：** 把 pattern 加入同一個檔案的 `excludedCommands`，顯示 `Added "<pattern>" to excluded commands in .claude/settings.local.json`，立即生效。沒給 pattern 時顯示 `Nothing excluded.` 與用法。FR-073-09 鎖定時不寫檔，說明是哪一層的設定使專案的排除項目無效。
 - FR-073-13（`sandbox.autoAllowBashIfSandboxed`，2026-12-23 新增，任務 SA-337）：布林，預設 `false`，任何層都能設。`true` 時，實際在沙箱內執行的 Bash 命令不詢問；`false` 時照一般權限流程。下列情況即使為 `true` 仍照一般流程：在沙箱外執行的命令、符合 deny 規則或 `Bash(git push *)` 這類有內容的 ask 規則、plan 與 auto 模式、對重要路徑的 `rm`／`rmdir`。沙箱不可用而降級時不得自動允許。
@@ -164,7 +164,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   | AWS、Google Cloud、Azure、Okta | `~/.aws`、`~/.config/gcloud`、`~/.azure`、`~/.okta` |
   | Vault、Terraform、GnuPG | `~/.vault-token`；`~/.terraform.d/credentials.tfrc.json`、`~/.terraformrc`；`~/.gnupg` |
   | Claude Code | `~/.claude/.credentials.json`、`~/.claude/.device-keys.json` |
-  | ommd（自訂） | `~/.ommd/.credentials.json`、`~/.ommd/token.json`、`~/.moda/auth.json`、`~/.claude/mcp-credentials.json`、`~/.config/ommd/remote-authorized-keys` |
+  | ommd（自訂） | `~/.ommd/auth/`（整個目錄，D-361，PM 2026-12-31；命令開始時目錄不存在也要擋）、`~/.ommd/.credentials.json`（舊路徑）、`~/.ommd/token.json`、`~/.moda/auth.json`、`~/.claude/mcp-credentials.json`、`~/.config/ommd/remote-authorized-keys` |
 
   - **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀（照 CC），使用者可自行加入 `denyRead` 或 `credentials.files`。環境變數也不受影響。
   - **符號連結：** 以解析後的實際位置隱藏，從任何路徑都讀不到。
@@ -571,13 +571,13 @@ M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交�
 - 測試機有 `bwrap` 與 `socat`，後文「環境限制」的說法不成立。SA-093 是實作缺陷：ommd 只檢查兩者是否存在，從未用 `bwrap` 啟動命令，限制只靠比對命令文字，間接寫入與間接連線都能繞過（PM 實測 v0.8.0-rc.17、v0.9.0-rc.5、v0.10.0-rc.1）。
 - AC-073-01～07 照原文驗收，不得以 AC-073-08 的降級行為或單元測試代替。
 - FR-073-02、FR-073-03 的限制必須由作業系統層執行（Linux／WSL2 為 bubblewrap）。比對命令文字只能用來改善錯誤訊息，不能當成隔離。
-- 後文的降級策略與 `failIfUnavailable` 預設值仍有效，只適用於真的沒有 `bwrap`／`socat` 或平台不支援的情況。
+- 後文的降級策略與 `failIfUnavailable` 預設值仍有效，只適用於真的沒有 `bwrap` 或平台不支援的情況。
 
 PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟動訊息為 "NO sandbox and NO path isolation"，AC-073-01/02/05/06/07 全因沙箱未啟用而判 ❌；分類為「需求待釐清」，無法判斷 dev 應如何修改 ommd，需先釐清無沙箱環境下的降級策略與 `failIfUnavailable` 預設值。
 
 裁決（由 SA 釐清，2026-12-19）：
 
-**降級策略**：當沙箱不可用（無 bubblewrap/socat，或平台不支援，如原生 Windows）時，ommd **預設採行「警告後無沙箱運行」**：啟動時輸出 `"NO sandbox and NO path isolation"` 警告，shell 命令在無沙箱隔離環境下執行，不拒絕執行；FR-073-08 / AC-073-08 已涵蓋此情形。
+**降級策略**：當沙箱不可用（無 bubblewrap，或平台不支援，如原生 Windows）時，ommd **預設採行「警告後無沙箱運行」**：啟動時輸出 `"NO sandbox and NO path isolation"` 警告，shell 命令在無沙箱隔離環境下執行，不拒絕執行；FR-073-08 / AC-073-08 已涵蓋此情形。
 
 **`failIfUnavailable` 預設值**：**`false`**（降級但警告）。可由使用者設定 `sandbox.failIfUnavailable: true`，使沙箱初始化失敗時拒絕執行所有 shell 命令並輸出明確錯誤（FR-073-05 / AC-073-04）。
 
@@ -693,3 +693,5 @@ CC 2.1.357，真實沙箱。managed 層以 CC 的 `--managed-settings` 旗標提
 - 2026-12-23：新增 FR-073-10、FR-073-11、AC-073-10～14 與 Unix socket 實測表，FR-073-09 鎖定清單加入 `allowAllUnixSockets`（SA-336）；開放問題補未列入網域的處理。
 - 2026-12-22：新增 FR-073-09、AC-073-09 與實測表（SA，依 PM c65bd5b20；陣列寫法由 D-141 處理，不在此條）。
 - 2026-12-22：PM 採用 FR-073-09、AC-073-09（SA-317），設定鍵缺陷立為 D-142；範圍釐清段更正環境限制的說法；AC-073-02、AC-073-07 補間接連線與間接寫入（SA，依 f692c20fd）。
+
+> 2026-12-31（sa）：移除 ommd 對 `socat` 的要求（SA-336 pm 裁決，PR #958，49e82d0bc）。沒有 `socat` 時沙箱仍啟用。CC 本身仍需要 `socat`，屬相依差異。

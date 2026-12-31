@@ -1,0 +1,11 @@
+PASS 21-h5a 專案代理、資料夾未受信任 → 不啟動、有警告、代理完成：啟動=0 完成=True 警告=['warning: 代理檔 <沙盒>/acc-SA-393-582615/h5a/proj/.claude/agents/zt.md 的內嵌 MCP 伺服器 q 已略過：資料夾 <沙盒>/acc-SA-393-582615/h5a/proj 未受信任（要啟用，請把該路徑加入 ~/.config/ommd/trusted-folders）']
+PASS 21-h5b 只信任上層 → 不啟動、有警告、代理完成：啟動=0 完成=True 警告=['warning: 代理檔 <沙盒>/acc-SA-393-582615/h5b/proj/.claude/agents/zt.md 的內嵌 MCP 伺服器 q 已略過：資料夾 <沙盒>/acc-SA-393-582615/h5b/proj 未受信任（要啟用，請把該路徑加入 ~/.config/ommd/trusted-folders）']
+PASS 21-h5c --add-dir 資料夾未受信任 → 不啟動、有警告、代理完成：啟動=0 完成=True 警告=['warning: 代理檔 <沙盒>/acc-SA-393-582615/h5c/add/.claude/agents/zt.md 的內嵌 MCP 伺服器 q 已略過：資料夾 <沙盒>/acc-SA-393-582615/h5c/add 未受信任（要啟用，請把該路徑加入 ~/.config/ommd/trusted-folders）']
+PASS 21-h5d --agent 專案代理、未受信任 → 不啟動、有警告、代理完成：啟動=0 完成=True 警告=['warning: 代理檔 <沙盒>/acc-SA-393-582615/h5d/proj/.claude/agents/zt.md 的內嵌 MCP 伺服器 q 已略過：資料夾 <沙盒>/acc-SA-393-582615/h5d/proj 未受信任（要啟用，請把該路徑加入 ~/.config/ommd/trusted-folders）']
+PASS 21-h5t 專案代理、資料夾確切受信任 → 啟動：啟動=1 完成=True
+PASS 21-h5f --trust-workspace → 啟動：啟動=1 完成=True
+PASS 21-h5at --add-dir 資料夾受信任 → 啟動：啟動=1 完成=True
+PASS 21-h6u 使用者代理、資料夾未受信任 → 啟動：啟動=1 完成=True
+INFO 21-h5g 只信任上上層：啟動=0
+INFO 21-h5ab --add-dir 資料夾與工作目錄都列入：啟動=1
+PASS 21-h6c --agents、資料夾未受信任 → 啟動：1

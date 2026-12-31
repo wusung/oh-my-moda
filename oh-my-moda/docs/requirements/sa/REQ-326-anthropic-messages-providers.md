@@ -60,7 +60,7 @@ CC 可用 `ANTHROPIC_BASE_URL` 換掉整個端點，但不能同時使用多個�
 
 ## 二、請求與回應
 - **FR-326-05 沿用：** 系統提示、訊息、工具、`tool_result`（含 `is_error`）、圖片、串流事件、停止原因、重試與錯誤處理沿用現有 Anthropic 路徑。FR-323-15～18、21～25、40、41 適用。只送 `messages`、`system`、`tools`、`max_tokens`、`stream` 與本節列出的欄位，不送使用者或帳號識別資料。
-- **FR-326-06 輸出上限：** `max_tokens` 為必填，依序為：使用者明確設定 → `limit.output` → 模型清單的 `max_tokens` → 32000。
+- **FR-326-06 輸出上限：** `max_tokens` 為必填，依序為：使用者明確設定 → `limit.output` → 模型清單的 `max_tokens` → 32000。最後一項在已知上下文長度時改用 `min(32000, 上下文／2)`（PM 2026-12-31：固定 32000 會讓小上下文模型每次被拒）。
 - **FR-326-07 上下文：** `limit.context` → 模型清單的 `max_input_tokens` → 現行假設值並警告一次。清單的值為 0 或 `null` 時視為沒有。
 - **FR-326-08 thinking：** 使用者開啟 thinking，且 `capabilities.reasoning.supported` 為 `true` 時才送。形式由 `capabilities.reasoning.type` 決定：
 
@@ -72,7 +72,8 @@ CC 可用 `ANTHROPIC_BASE_URL` 換掉整個端點，但不能同時使用多個�
   - 使用 `adaptive` 而使用者設了 `MAX_THINKING_TOKENS` 等預算時，說明一次預算不適用。
   - `compatibility.thinkingDisplay` 為 `true` 時，`adaptive` 另送 `display: "summarized"`。主機為 `api.anthropic.com` 時預設 `true`，否則預設 `false`。Anthropic 預設不回傳思考文字，沒有此欄位時畫面看不到內容。
 - **FR-326-09 thinking 的回送：** `thinking`（含 `signature`）與 `redacted_thinking` 區塊原樣送回，只送給產生它的同一供應商與同一模型。換模型、換供應商或壓縮後不送。沒有 `signature` 的區塊不送回。
-- **FR-326-10 effort：** `capabilities.reasoning.effort` 包含所選等級時送 `output_config.effort`，否則不送並說明（FR-323-25）。
+  - **400 復原（PM 2026-12-31）：** 回應為 HTTP 400、錯誤全文含 `The block is bound to a different conversation`，且該次請求含回送的 thinking 區塊 → 去掉此前的區塊重送一次，使用者不看到錯誤；之後新產生的區塊照常回送。其他 400 不重送。第 1 批即包含回送與復原。
+- **FR-326-10 effort（PM 2026-12-31：延到 SA-179 有 effort 設定入口時實作，AC-326-12 一併延後）：** `capabilities.reasoning.effort` 包含所選等級時送 `output_config.effort`，否則不送並說明（FR-323-25）。
 - **FR-326-11 快取：** `compatibility.cacheControl` 為 `true` 時，在請求最上層送一個 `cache_control: {"type": "ephemeral"}`，由 Anthropic 自動決定快取位置。
   - 主機為 `api.anthropic.com` 時預設 `true`，其他預設 `false`，因為相容端點可能忽略或拒絕這個欄位。
   - 使用 5 分鐘的預設時限。

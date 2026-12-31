@@ -86,7 +86,7 @@ impl Hooks {
             let outcome = self.run_handler(event, &matched, &context, self.heartbeat_enabled).await;
             let verdict = judge(event, outcome, matched.plugin.is_some());
             for warning in warnings(input.session_id, event, &matched.hook, &verdict) {
-                eprintln!("{warning}");
+                oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
             }
             let StopOutcome { end, stop_reason, reasons, contexts, system_messages } = verdict.outcome;
             merged.end |= end;

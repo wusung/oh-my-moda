@@ -172,7 +172,7 @@ impl MemoryTool {
     /// Creates a MemoryTool with auto-capture disabled. Emits a one-line
     /// stderr warning; writes nothing.
     fn disabled(reason: &str) -> Self {
-        eprintln!("ommd: warning: auto memory capture disabled ({reason})");
+        oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: warning: auto memory capture disabled ({reason})"));
         Self { memory_dir: None }
     }
 
