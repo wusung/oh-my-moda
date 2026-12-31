@@ -1469,7 +1469,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 作為子代理執行時，hook 的輸入有 `agent_id` 與 `agent_type`。
 >   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才執行；否則略過 hook 並警告，代理照常執行。使用者層的代理檔與 `--agents` 不需要。
 >   - `disableAllHooks`、managed 的 `allowManagedHooksOnly` 與 `--bare` 也會停用代理的 hook。
->   - 事件與設定檔相同（見「支援的 hook 事件」），但 `Stop` 尚未支援，設定時會警告。
+>   - 事件與設定檔相同（見「支援的 hook 事件」），`Stop` 的行為不同：在子代理結束時以 `SubagentStop` 執行，可讓子代理繼續（連續上限 8 次），不看 `matcher`；以 `--agent` 作為主會話時維持 `Stop`。
 >   - 格式錯誤時略過整個代理檔，原因列在 `ommd doctor`；`--agents` 則直接報錯。
 > - 尚未支援，忽略並警告一次：`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 > - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
@@ -1500,7 +1500,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔 `hooks` 的 `Stop` 與 REQ-165 的 agents 鎖定尚未支援。
+> - REQ-165 的 agents 鎖定尚未支援。
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 
 ```bash
@@ -3819,7 +3819,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - `SubagentStop` 的輸入多 `agent_id`、`agent_type` 與 `agent_transcript_path`（子代理的紀錄檔），`transcript_path` 則是主會話的檔案。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
 
-**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。舊設定的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。
+**不相容變更（v0.12.0）：** 子代理結束回答時執行 `SubagentStop`，不再執行該子代理的 `Stop` hook；主會話（含以 `--agent` 執行的主會話）繼續執行 `Stop`，不執行 `SubagentStop`。設定檔的 `hooks.Stop` 不再對子代理結束生效，請改設 `hooks.SubagentStop`。代理定義內的 `Stop` 例外，會在該子代理結束時以 `SubagentStop` 執行。
 
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
