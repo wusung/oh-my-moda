@@ -248,5 +248,5 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 
 `claude plugin install x@y --version 1.0.0` → `error: unknown option '--version'`；`install --help` 無版本旗標。版本由 marketplace 清單決定。
 
-建議（待 pm 裁決）：`name@marketplace` 形式帶 `--version` → 非零結束、不安裝、不改寫任何檔案；其他來源的 `--version` 不在本項。
+**PM 裁決（2027-01-01，lead 同意）：** `name@marketplace` 形式帶 `--version` → 非零結束、不安裝、不改寫任何檔案，訊息說明版本由 marketplace 決定。其他來源的 `--version` 維持現狀。
 
