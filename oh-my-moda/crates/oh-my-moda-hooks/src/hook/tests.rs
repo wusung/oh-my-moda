@@ -436,3 +436,22 @@ fn agent_hooks_pass_the_checks_that_skip_unused_events() {
     assert_eq!(checks("UserPromptSubmit"), (false, false, true));
     assert_eq!(checks("PreToolUse"), (false, false, false));
 }
+
+/// SA-394：代理定義的 `Stop` 在子代理結束時以 `SubagentStop` 執行；`Stop` 的 matcher 不看。
+#[test]
+fn agent_stop_hooks_run_as_subagent_stop() {
+    let mut settings = Settings::default();
+    settings.hooks.hooks.insert("PreToolUse".to_string(), vec![hook_matcher("Read", "echo settings")]);
+    let mut hooks = Hooks::new(settings);
+    hooks.set_agent(vec![("Stop".to_string(), hook_matcher("Read", "echo agent-stop"))]);
+    let matched = hooks.matching_hooks("SubagentStop", "zt");
+    assert_eq!(matched.len(), 1, "{matched:?}");
+    assert_eq!(matched[0].hook.command, "echo agent-stop");
+    let stopped = hooks.matching_hooks("Stop", "");
+    assert_eq!(stopped.len(), 1, "{stopped:?}");
+    // 同樣的 `Stop` 改放設定檔：`SubagentStop` 不匹配設定檔的事件，為 0 個。
+    let mut hooks2 = Hooks::new(settings);
+    hooks2.settings.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo settings-stop")]);
+    let matched2 = hooks2.matching_hooks("SubagentStop", "zt");
+    assert_eq!(matched2.len(), 0, "{matched2:?}");
+}

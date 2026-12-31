@@ -109,23 +109,14 @@ fn gated(policy: Policy) -> (bool, bool, Vec<String>) {
     (kept("file"), kept("flag"), warnings)
 }
 
-/// `--agents` 的定義含 `hooks.Stop` 時，`gate` 回傳該警告（SA-392，與 mcp.warnings 並列）。
+/// `--agents` 的 `hooks.PostToolUse` 不是陣列時，載入失敗並把「必須是陣列」列出（SA-394：`Stop` 不再警告，原該測試的警告有印出目的不變）。
 #[test]
-fn gate_returns_hooks_stop_warning() {
-    let json = json!({"zt": {"description": "d", "prompt": "p", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo x"}]}]}}});
-    let agent = from_flag(json);
-    assert!(
-        agent.hooks.warnings.iter().any(|w| w.contains("hooks.Stop 目前不會執行")),
-        "{:?}",
-        agent.hooks.warnings
-    );
-    let manager = SubagentManager::new(Settings::default());
-    manager.register_agent_type(agent);
-    let warnings = gate(&manager, &policy());
-    assert!(
-        warnings.iter().any(|w| w.contains("hooks.Stop 目前不會執行")),
-        "{warnings:?}"
-    );
+fn gate_agents_hooks_post_tool_use_must_be_array() {
+    let json = json!({"zt": {"description": "d", "prompt": "p", "hooks": {"PostToolUse": "not an array"}}});
+    match load_agents(&json.to_string(), false, false) {
+        AgentsLoad::Failed(e) => assert!(e.render().contains("必須是陣列"), "{:?}", e.render()),
+        other => panic!("expected AgentsLoad::Failed, got {other:?}"),
+    }
 }
 
 /// `--agents` 的 `hooks.Stop: []` 不應產生任何警告（SA-392）。
