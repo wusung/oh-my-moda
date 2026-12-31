@@ -176,3 +176,4 @@ pm 判定 D-107 證據不足，請在目前這一項做完後補：
 - qa 進度（重驗批次）：SA-118 補驗 AC-109-07、08、12、14、15，FAIL（僅 AC-109-12，FR-109-13 未合入；待 PM 判定，92d544692，已通知 pm、rel-triage，部署 1ff1828ae）。下一項 SA-253。
 - qa 進度（重驗批次）：SA-253 重驗 PASS（待 PM 判定，1129fa5d0，已通知 pm，部署 1ff1828ae）。下一項 SA-173。
 - qa 進度（Lead 追加）：SA-021 stub 清理完成（dbf8bb1d6、ffe5a4d54）；D-149 重驗 PASS（待 PM 判定，選單 AskUserQuestion 未部署未測、訊息位置有疑點，d2a891538，已通知 pm，部署 1ff1828ae）。
+- qa 進度（重驗批次）：SA-173 重驗 PASS（待 PM 判定，6b1606ad1，已通知 pm，部署 1ff1828ae）。下一項 CC-ALLTOOLS。
