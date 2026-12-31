@@ -23,9 +23,9 @@ pub(super) async fn run(
         }
         return;
     }
-    // 沒有參數且有自訂供應商：列出全部供應商的模型，不查 moda（FR-323-10）。
+    // 沒有參數且有自訂供應商：列出 moda 與各供應商的模型（FR-323-10）。
     if requested.is_empty() && settings.has_custom_provider() {
-        list_all(settings).await;
+        list_all(settings, current_model).await;
         return;
     }
     // 自訂供應商或名稱錯誤時不查 moda 的清單，維持原模型（FR-323-10）。
@@ -61,7 +61,7 @@ pub(super) async fn run(
                         );
                     } else {
                         println!("Available models (* = current):");
-                        print_models(&visible.iter().map(|m| m.as_str().to_string()).collect::<Vec<_>>(), &settings.model_name());
+                        print_models(&visible.iter().map(|m| m.as_str().to_string()).collect::<Vec<_>>(), current_model);
                     }
                 }
             } else if models.iter().any(|m| *m == name) {
@@ -91,24 +91,24 @@ pub(super) async fn run(
 }
 
 /// 列出所有供應商（moda 與自訂）的模型；有自訂供應商時由 `run` 呼叫。
-async fn list_all(settings: &Settings) {
+async fn list_all(settings: &Settings, current: &str) {
     let mut all: Vec<String> = Vec::new();
     // moda：有金鑰時才查詢 /models（名稱不加前綴，與 `--model` 列出的同樣）。
     match settings.model_access() {
         Ok(access) if access.api_key.is_some() => {
             match model_access::anthropic(settings, String::new()).list_models().await {
                 Ok(models) => all.extend(models),
-                Err(e) => eprintln!("ommd: moda: {e}"),
+                Err(e) => eprintln!("ommd: moda: {}", for_stderr(&e.to_string())),
             }
         }
         Ok(_) => eprintln!("ommd: moda: no API key configured"),
-        Err(e) => eprintln!("ommd: moda: {e}"),
+        Err(e) => eprintln!("ommd: moda: {}", for_stderr(&e.to_string())),
     }
     // 各自訂供應商。
     for id in settings.custom_provider_ids() {
         let (list, reason) = models(settings, &id).await;
         if let Some(reason) = reason {
-            eprintln!("ommd: {id}: {reason}");
+            eprintln!("ommd: {id}: {}", for_stderr(&reason.to_string()));
         }
         all.extend(list);
     }
@@ -119,7 +119,7 @@ async fn list_all(settings: &Settings) {
         );
     } else {
         println!("Available models (* = current):");
-        print_models(&visible, &settings.model_name());
+        print_models(&visible, current);
     }
 }
 

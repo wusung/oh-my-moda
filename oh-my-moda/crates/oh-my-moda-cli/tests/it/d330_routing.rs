@@ -114,6 +114,10 @@ fn slash_model_switches_provider() {
     term.send("/model acme/m1\r");
     term.wait("切換訊息", |s| s.all().iter().any(|l| l.contains("Model switched to acme/m1")));
     term.wait("去向 notice", |s| s.all().iter().any(|l| l.contains(TO_ACME)));
+    term.send("/model\r");
+    term.wait("目前模型標在 acme/m1", |s| {
+        s.all().iter().any(|l| l.trim_end() == "* acme/m1") && s.all().iter().any(|l| l.trim_end() == "  stub")
+    });
     term.send("hello\r");
     term.wait_done(1);
     assert_eq!(env.acme.models(), ["m1"]);
@@ -325,4 +329,3 @@ fn the_moda_prefix_is_removed() {
         }
     }
 }
-
