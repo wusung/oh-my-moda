@@ -2,9 +2,9 @@
 **PR:** #1088 https://github.com/wusung/oh-my-moda/pull/1088
 **分支：** SA-393-swe-20262761
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-393-swe-20262761
-**Head：** a703d9e28cbdc9ee5bfc44be72d90b145c2f3a8c
+**Head：** a7faa3b13a503f156e8f2732e39900905ee2d215
 **標題：** 代理作為主會話時啟動它的內嵌 MCP 伺服器
-**開立：** task_pr.py 2026-12-31 16:44:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 17:27:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-393
@@ -30,12 +30,12 @@ SA-393 第 2 張。第 1 張讓代理定義的內嵌 MCP 伺服器在以 `Agent`
 
 ## 測試
 
-Commit `a703d9e28`：
+Commit `ecca46ab5`：
 
-- oh-my-moda-cli `sa393_`：26 項通過（run 52932463044）
-- oh-my-moda-cli `sa035_`：55 項通過（run 52932696621）
-- oh-my-moda-cli `sa305_`：17 項通過（run 52932968326）
-- oh-my-moda-cli `sa381_`：28 項通過（run 52933222914）
-- oh-my-moda-agent `--lib`：1645 項通過（run 52933450870）
+- oh-my-moda-cli `sa393_`：26 項通過（run 52938072628）
+- oh-my-moda-cli `sa035_`：55 項通過（run 52938362531）
+- oh-my-moda-cli `sa305_`：17 項通過（run 52938636859）
+- oh-my-moda-cli `sa381_`：28 項通過（run 52938916180）
+- oh-my-moda-agent `--lib`：1646 項通過（run 52939238905）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

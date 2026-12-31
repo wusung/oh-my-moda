@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1089-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 81104b367e521798d756f2f5a145e1618b1808b7
+**Review：** PASS
+
+D-168 單一任務，PR #1089 head 與本單記錄一致。已全部讀完 PR.diff（8 檔，+400/−10）與 REQ-175（FR-175-02、AC-175-16、OQ-9），並逐條核對實作：
+
+- `policy_layers.rs`：新增 `PolicyRaw.has_keys`，`take_policy_keys` 填 `!obj.is_empty()`；新增 `managed_enforce(layer)`，`has_keys` 為 false（`{}` 或不存在）時回 `None`，否則回 enforce 引用；`resolve_enforce` 改以 `managed.is_some()` 判定 `managed_present`：managed 存在但未設 enforce → 視為 false、file 層有設時恰一條「managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定」並忽略 file；managed 有設 enforce（含型別錯誤）→ managed 勝出、沿用「已由 managed settings 設定，已忽略」；`{}`／不存在 → 讀 file、無忽略警告。與 FR-175-02／AC-175-16 行為表完全一致。
+- `merge.rs`：`resolve_enforce` 第一引數改為 `managed_enforce(managed.as_ref())`，`merge_and_validate` 行數與 main 相同，無其他改動。
+- `settings/tests.rs`：`load_policy_isolated` 改 `pub(super)` 供 `policy_layers/tests.rs` 複用，無行為改動。
+- 新增 `settings/policy_layers/tests.rs` 6 項 `d168_*` 單元測試與 `cli/tests/it/d168_managed_enforce.rs` 3 項端到端測試，`tests/it/main.rs` 依字母序登記；警告計數同時要求含「enforceAvailableModels」且「已忽略」，不會將「已改解析為」的 Default 改道警告誤計為忽略警告，與 sweep 回報的 6 passed／3 passed 邏輯一致。
+- `docs/usage.md`、`docs/notes/swe/D-168.md` 僅為文件筆記；`checks.md` 自動檢查：無 crates/ 外可編譯 .rs、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無備份暫存檔、無巢狀重複目錄、無憑證。
+
+判定：PASS。未發現可重現的缺陷；AC-175-16、FR-175-02、OQ-9 皆已達成且有測試證據。
+
+**備註：**
+- `docs/notes/swe/D-168.md` commit 紀錄列 `36e33a142` 訊息含「回退 file 層」，與 lead 審查第 4 點（不寫「回退 file 層」）及該筆記第 41 行註記略有出入，僅為文件小錯，不影響程式碼，PASS 不受影響。
+- PR 併入 merge main 帶進的 D-331 清理（`docs/qa/D-331.md`、`docs/test-reports/D-331.md`、幾個 `handoff/` 檔刪除，`backlog.md` D-331 行更新），屬主幹內容而非 D-168 本身改動，無需處理。
+- 測試通過結果（module_lint `MODULE-LINT OK 1612`、quick_test `check` `QUICK PASS`、6 項／3 項 passed）來自 sweep 完成回報，本 review 僅做靜態邏輯核對，未獨立執行 `cargo test`。
