@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
+use super::super::redacted;
 
 /// 預設供應商 id（與 `credentials::DEFAULT_PROVIDER` 相同）。
 pub const DEFAULT_PROVIDER: &str = "moda";
@@ -140,7 +141,7 @@ impl fmt::Debug for ProviderSettings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ProviderSettings")
             .field("api_key", &"<secret>")
-            .field("base_url", &self.base_url)
+            .field("base_url", &redacted::url(&self.base_url))
             .field("name", &self.name)
             .field("env", &self.env)
             .field("api", &self.api)

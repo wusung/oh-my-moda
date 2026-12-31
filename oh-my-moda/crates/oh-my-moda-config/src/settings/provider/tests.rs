@@ -125,6 +125,14 @@ fn resolve_provider_custom_model_hash_is_error() {
 }
 
 #[test]
+fn debug_hides_base_url_query() {
+    let settings = ProviderSettings { base_url: "https://acme.example.com/v1?token=D339-FAKE-PROVIDER-QUERY-0005".to_string(), ..Default::default() };
+    let rep = format!("{:?}", &settings);
+    assert!(!rep.contains("D339-FAKE-PROVIDER-QUERY-0005"), "{rep}");
+    assert!(rep.contains("acme.example.com"), "{rep}");
+}
+
+#[test]
 fn resolve_provider_disabled_custom_model_hash_is_error() {
     let mut s = Settings::default();
     s.providers_disabled.insert("acme".to_string(), "test".to_string());

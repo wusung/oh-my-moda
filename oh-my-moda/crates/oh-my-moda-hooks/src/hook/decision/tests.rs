@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use super::*;
 use PreToolUseDecision::{Allow, Ask, Defer, Deny, Unset};
-use oh_my_moda_config::settings::HookOnFailure;
+use oh_my_moda_config::settings::{HookCommand, HttpHookFields, HookOnFailure};
 use serde_json::json;
 
 fn specific(fields: Value) -> String {
@@ -168,6 +170,24 @@ fn system_message_is_kept_for_every_exit_code_but_is_not_a_decision() {
     assert!(judge("Bash", &go, exited(Some(1)), None).failure.is_some());
     let blocked = judge("Bash", &block, exited(Some(1)), None);
     assert!(matches!(blocked.decision, Deny(_)) && blocked.system_message.as_deref() == Some("M"));
+}
+
+/// loose_warning 以 HookCommand 相等比對：網址相同、標頭值不同的兩個
+/// hook 是不同的鍵；同一 hook 第二次不是；換會話又是第一次。
+#[test]
+fn loose_warning_keeps_distinct_hooks() {
+    let hook = |value: &str| HookCommand {
+        http: HttpHookFields {
+            url: "http://127.0.0.1:9/hook".to_string(),
+            headers: BTreeMap::from([("X-D339-Header".to_string(), value.to_string())]),
+            allowed_env_vars: Vec::new(),
+        },
+        ..Default::default()
+    };
+    assert!(loose_warning("d339-dec-s1", &hook("one"), "p").is_some());
+    assert_eq!(loose_warning("d339-dec-s1", &hook("one"), "p"), None);
+    assert!(loose_warning("d339-dec-s1", &hook("two"), "p").is_some());
+    assert!(loose_warning("d339-dec-s2", &hook("one"), "p").is_some());
 }
 
 /// 型別錯誤時輸出無效，但有效的 deny 仍然擋下。

@@ -3,12 +3,11 @@
 //! 整個 stdout 是一個 JSON 物件時嚴格解析。`deny` 例外：保留寬鬆寫法並附上警告（OQ-1），
 //! 否則目前擋得住的把關 hook 會無聲失效。
 use super::failure::{HookFailure, display_name};
-use super::stop::{additional_context, text};
+use super::stop::{additional_context, insert_new, text};
 use super::{HookOutcome, non_empty};
 use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::HookCommand;
 use serde_json::{Map, Value};
-use std::collections::HashSet;
 use std::fmt;
 use std::sync::Mutex;
 
@@ -319,9 +318,9 @@ fn invalid_decision(decision: &Value) -> String {
 
 /// 寬鬆採用 `deny` 的警告；每個 hook 每個會話只回傳一次（OQ-1）。
 pub(super) fn loose_warning(session_id: &str, hook: &HookCommand, problem: &str) -> Option<String> {
-    static WARNED: Mutex<Option<HashSet<(String, String)>>> = Mutex::new(None);
+    static WARNED: Mutex<Option<Vec<(String, HookCommand)>>> = Mutex::new(None);
     let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
-    let first = warned.get_or_insert_with(HashSet::new).insert((session_id.to_string(), format!("{hook:?}")));
+    let first = insert_new(warned.get_or_insert_with(Vec::new), (session_id.to_string(), hook.clone()));
     first.then(|| {
         format!(
             "warning: PreToolUse hook [{}]: {problem}; the call is denied, but Claude Code would ignore this deny",

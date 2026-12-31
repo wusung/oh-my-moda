@@ -246,6 +246,7 @@ mod d333_mcp_http;
 mod d334_transcript_time;
 mod d335_edit_replace_all;
 mod d337_background_notice;
+mod d339_config_secrets;
 mod doctor;
 mod fork_session;
 mod from_pr;
