@@ -221,14 +221,14 @@ pub async fn apply_cli_session_agent(
         std::process::exit(1);
     }
     register_agent_files(agent, agent_file_dirs(args));
-    // MCP 政策：判斷哪些內嵌伺服器可啟動（strict / bare / 拒絕清單），警告印到 stderr。
+    // 代理定義內嵌的 MCP 伺服器：移除這個會話不能啟動的。
     let policy = Policy {
         strict: args.strict_mcp_config,
         bare: args.bare,
         restricted: args.restricted,
         denied: DeniedMcpServers::load().ok(),
     };
-    for w in gate(&*agent.subagent_manager, &policy) {
+    for w in gate(&agent.subagent_manager, &policy) {
         eprintln!("{w}");
     }
     // OQ-6：--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。

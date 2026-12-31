@@ -131,20 +131,14 @@ fn restrict_mode(winner: &mut Winner, level: impl Fn(&Path) -> TrustLevel) -> Op
     )))
 }
 
-/// 專案層（含 `--add-dir`）的代理檔只有在所屬資料夾確切受信任時，才能啟用內嵌 MCP 伺服器（FR-332-13）。
-/// refs（引用主會話伺服器）保留；inline 伺服器在未受信任時清空。回傳要印的警告。
+/// 專案層（含 `--add-dir`）代理檔的內嵌 MCP 伺服器，只有所屬資料夾本身受信任時才保留（FR-332-14）。
+/// 以名稱引用的伺服器不受影響。回傳要印的警告。
 fn restrict_mcp(winner: &mut Winner, level: impl Fn(&Path) -> TrustLevel) -> Option<String> {
-    if winner.layer != Layer::Project {
+    let inline = &mut winner.agent.mcp.inline.servers;
+    if winner.layer != Layer::Project || inline.is_empty() || level(&winner.folder) == TrustLevel::Exact {
         return None;
     }
-    if level(&winner.folder) == TrustLevel::Exact {
-        return None;
-    }
-    let skipped: Vec<String> = winner.agent.mcp.inline.servers.keys().cloned().collect();
-    if skipped.is_empty() {
-        return None;
-    }
-    winner.agent.mcp.inline.servers.clear();
+    let skipped: Vec<String> = std::mem::take(inline).into_keys().collect();
     Some(clean(&format!(
         "warning: 代理檔 {} 的內嵌 MCP 伺服器 {} 已略過：資料夾 {} 未受信任（要啟用，請把該路徑加入 ~/.config/ommd/trusted-folders）",
         winner.path.display(),

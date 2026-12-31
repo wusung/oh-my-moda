@@ -131,12 +131,10 @@ fn startup_fields(path: &Path, front: &Map<String, Value>, agent: &mut AgentType
         None => {}
         Some(_) => invalid("initialPrompt", "字串"),
     }
-    // `mcpServers`：解析後交給 `gate` 做信任與政策判斷（不在此啟動伺服器）。
     if let Some(value) = field("mcpServers") {
-        let (parsed, mw) = parse_mcp_servers(value, &path.display().to_string());
-        agent.mcp.refs = parsed.refs;
-        agent.mcp.inline = parsed.inline;
-        warnings.extend(mw);
+        let (mcp, problems) = parse_mcp_servers(value, &format!("代理檔 {}", path.display()));
+        agent.mcp = mcp;
+        warnings.extend(problems);
     }
 }
 
