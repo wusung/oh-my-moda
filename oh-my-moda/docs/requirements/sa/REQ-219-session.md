@@ -70,7 +70,8 @@
 
 - 使用 `session create`、`session respawn-one` 的腳本會失敗，並看到替代命令。
 - 找不到對象時，結束碼由部分情況的 0 改為 1，與頂層命令一致。
-- 需要更新的既有驗收腳本：`tests/acceptance/SA-220.sh`（使用 `create`、`respawn-one`）、`SA-062.sh`（使用 `session respawn --all`）。`D-008.sh`、`SA-176.sh` 使用的 `session list` 行為保留。
+- 需要更新的既有驗收腳本：`oh-my-moda/tests/acceptance/SA-220.sh`（仍使用 `session create`、`respawn-one`，改用 `ommd --bg` 與 AC-219-07、08）。同目錄的 `SA-062.sh` 已在 2026-12-23 改用頂層命令，不需再改。`D-008.sh`、`SA-176.sh` 使用的 `session list` 行為保留。
+- `crates/oh-my-moda-cli/tests/it/session.rs` 斷言舊行為，實作時一併改寫。
 
 # 相依
 
@@ -88,5 +89,6 @@ M2，在 D-114、D-118 之後。
 
 # 變更紀錄
 
+- 2026-12-31：「相容性」依現行腳本更新（lead 指示，SA-220 派工前）。
 - 初版（SA-220）。
 - 2026-12-22（SA；PM 裁決）：改為相容入口，與頂層命令共用實作與儲存；FR-219-08、FR-219-09 作廢，AC-219-07、08 改為驗證移除後的行為；AC 全部改為跨行程情境；新增 FR-219-10～12、AC-219-09、10。
