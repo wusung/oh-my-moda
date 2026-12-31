@@ -1,40 +1,41 @@
 **Task ID:** SA-346
-**PR:** #1085 https://github.com/wusung/oh-my-moda/pull/1085
-**分支：** SA-346-swe-20262755
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262755
-**Head：** 273768e8c2f4397c7210fde8fd25727ba7d38f53
-**標題：** 子代理結束時執行 SubagentStop hook
-**開立：** task_pr.py 2026-12-31 15:56:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1105 https://github.com/wusung/oh-my-moda/pull/1105
+**分支：** SA-346-swe-20262777
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262777
+**Head：** 0bef150b2ce8aa049253a01168e594ec8ff0b811
+**標題：** 新增 SessionStart hook，會話開始時附加內容
+**開立：** task_pr.py 2026-12-31 21:09:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-346
-**分支:** SA-346-swe-20262755
+**分支:** SA-346-swe-20262777
 
-## 改動
+## 內容
 
-子代理結束時執行 `SubagentStop` hook（REQ-309 FR-309-19）。
+新增 `SessionStart` hook（REQ-309 FR-309-17，批次 4 第 1 段）。會話啟動、恢復、`/clear` 或分出時執行，把輸出加入對話，排在使用者的第一則訊息之前。
 
-- 輸入除了一般欄位，還有 `agent_id`、`agent_type`、`agent_transcript_path`、`last_assistant_message`、`stop_hook_active`。
-- `matcher` 比對代理類型，規則與工具事件相同。
-- `decision: "block"`、結束碼 2 或 `additionalContext` 會讓子代理繼續；連續阻擋達上限後放行並警告。`continue: false` 直接結束子代理，主會話照常進行。
-- 子代理的請求失敗時不執行。
+- `matcher` 比對 `source`：`startup`、`resume`、`clear`、`fork`。
+- 恢復會話時再執行一次，模型只收到最近一次的內容。
+- 不能擋下會話；exit 2、失敗與逾時只在互動模式顯示原因。
+- 互動模式在背景執行，第一則訊息等它完成才送出；等待時按 Esc 會終止 hook，訊息放回輸入列。
+- `-p` 每次執行只觸發一次，執行期間可用 SIGINT 中斷。
+- 只支援 `command` hook。
 
-## 不相容變更
+`every_loaded_source_warns_with_its_path` 等既有測試原本用 `SessionStart` 當「不支援的事件」，改用其他事件，斷言不變。
 
-子代理結束時不再執行 `Stop`。原本用 `Stop` 處理子代理的設定要改用 `SubagentStop`；主會話的 `Stop` 不變。
+## 還沒做
+
+`SessionEnd`；壓縮之後的觸發（`compact`）；`sessionTitle`、`initialUserMessage`、`watchPaths`、`reloadSkills`、`CLAUDE_ENV_FILE`。
 
 ## 測試
 
-Commit `273768e8c`：
+Commit `0bef150b2`：
 
-- oh-my-moda-cli `sa346_`：115 項通過（run 52925424015）
-- oh-my-moda-cli `sa392_`：12 項通過（run 52925730969）
-- oh-my-moda-cli `d202_`：26 項通過（run 52925971941）
-- oh-my-moda-cli `d201_`：9 項通過（run 52926233699）
-- oh-my-moda-hooks `--lib`：214 項通過（run 52926471296）
-- oh-my-moda-config `--lib`：1269 項通過（run 52926660433）
-- oh-my-moda-agent `--lib`：1638 項通過（run 52926969610）
+- oh-my-moda-hooks `--lib`：238 項通過（run 52968298980）
+- oh-my-moda-config `--lib`：1299 項通過（run 52970002104）
+- oh-my-moda-agent `--lib`：1658 項通過（run 52968758280）
+- oh-my-moda-cli `sa346_`：130 項通過（run 52969002662）
+- oh-my-moda-cli `d124_`：16 項通過（run 52969374825）
+- oh-my-moda-cli `d201_`：9 項通過（run 52969672874）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1085 961b15258b4f02d8a4c1a3540945300ff6113911（pr_merge.py）
