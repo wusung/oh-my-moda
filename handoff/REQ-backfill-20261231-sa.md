@@ -59,3 +59,20 @@ A 每完成一項就通知 pm 採用。整段完成後在本檔 `## Reply` 之�
 - 未實測：啟動目錄屬另一個庫、git 執行失敗；互動 `/resume` 沿用 12-24 實測表（該批腳本已被沙盒清除）。
 - 另見：CC 的 `--worktree <既有名稱>` 會重用（文件）；ommd `setup.rs::setup_worktree` 以 `git worktree add -b` 建在 `.ommd-worktrees/`，名稱已存在時失敗。屬 REQ-055 範圍，本項未改。
 
+
+### A-3 SA-371（完成，已通知 pm）
+- REQ：`REQ-397-multi-provider-policy-pricing.md`（FR-397-01～13、AC-397-01～12），commit `29311b71f`。
+- 依據：CC 官方文件與 main 原始碼；新增部分是 ommd 自訂，未做 CC 實測。
+- 開放問題（附建議）：OQ-1 是否支援 `acme/sub/*`（否）；OQ-2 指名條目是否收窄 `acme/*`（是）；OQ-3 缺快取單價（以 input 計）；OQ-4 分級價格（隨 REQ-325）；OQ-5 managed 只設 `multiplier` 時使用者低價（不算放寬）。
+
+### A-4 SA-372（完成，已通知 pm）
+- REQ：`REQ-398-gateway-support.md`（FR-398-01～14、AC-398-01～11），commit `d4ad1dd19`。
+- 會話識別標頭只送隨機識別碼（會話 UUID、子代理 id），FR-398-01 列出禁止內容。
+- 實測：CC 2.1.357 請求標頭，`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-372/`。
+- 開放問題（附建議）：OQ-1 moda 端點補送 `x-claude-code-session-id`（納入第 1 批）；OQ-2 Chat Completions 供應商是否預設送（否）；OQ-3 快取標記位置，LiteLLM 未實測；OQ-4 採信閘道價格（接受）。
+- 差異：main 目前沒有任何會話識別標頭。
+
+### A-5 SA-360（完成，已通知 pm）
+- **現況差異：** backlog SA-360「連線時先送 `server/discover`」已由 D-307（stdio）與 D-333（HTTP，PR #1045）合入，本單只寫剩餘缺口。
+- REQ：`REQ-399-mcp-2026-07-28-gaps.md`（FR-399-01～04、AC-399-01～04），另改 `REQ-319` 過時的 FR-319-01、AC-319-01、OQ-2；commit `bb9402eaa`。
+- 開放問題（附建議）：OQ-1 elicitation 另立一項（backlog 目前沒有）；OQ-2 不做 7 天略過探測；OQ-3 多回合重送上限 10 次。

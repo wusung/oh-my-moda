@@ -63,3 +63,39 @@ D-188、D-229、D-237、SA-377、D-324、SA-349、SA-034、SA-331、SA-335、SA-
 - 子代理回報 `docs/usage.md` 仍寫狀態列行數欄位「固定為 0」，與 D-090 矛盾（rel-pm 未複核，本單只改 changelog）。
 
 **完成：** 2026-12-31 rel-pm
+
+### 第二輪：lead 裁決 (1)～(4) 完成（2026-12-31）
+
+- changelog：`f54e8a889`（`docs/changelog.md` +243／-1，併入 main）。
+- usage.md 狀態列行數欄位：`c0450131f`（訊息含 D-090，只改一句，起始版本 v0.12.0）。
+
+### 比對範圍與數量
+
+基準是 `v0.11.0-rc.3` 與 main 的 merge-base `37f7cf48f`（v0.11.x 沒有不帶 `-rc` 的正式版 tag）。扣掉 changelog 已有條目、已隨 rc.3 出版、`pr/*` 流程分支後，待判讀 146 個代號：寫入 126 個（含 SA-365），不寫 20 個。另用 `gh pr list` 交叉核對，merge 提交沒涵蓋到的只有 #910（流程工具）。
+
+SA-365 寫入 #1033、#1060、#1078 的使用者可見行為；並改寫 D-330 原本「不能切換到另一個供應商」那條已知限制。
+
+### 不寫的代號與理由
+
+- 純測試：D-047、D-107、D-190、D-286、D-298、D-306、FLAKY-d226-repeated-swaps、MAIN-CI-fail-12a727893512、MAIN-CI-fail-39782aaff0a6
+- 純搬移：D-305
+- 純文件：D-054、SA-184
+- 流程／開發工具：D-304、D-334-work-time
+- 已還原：D-044（#901 由 #902 撤回）
+- 已被取代：D-204（由 SA-347 取代）
+- 只修尚未出版功能的合入回歸：D-187-fix-version-stderr、D-301、REGRESS-46185a534
+- 已在 v0.11.0-rc.3 段落：D-053
+- `pr/*` 流程分支 53 個（沒有產品 `.rs` 改動）：architect-role-2、audit-ruled-queued、cargo-limit-2、cargo-limit-3、ci-cancel-cache、ci-diff-base、close-marker-bullet、d125-verdict、deploy-contains-reverted、done-audit-rename-path、flow-tools-v2、handoff-msg-ommd-exempt、hook-redo-next-empty-cache、hook-tab-create-timeout、lead-opus、main-direct-merge、msg-channel、no-release、ommd-live-2、ommd-read-timeout、ommd-status-shell-2、park-busy-d187、park-no-redispatch、park-scan-fix、pkill-guard、proc-hidden、pump-120s、quick-check-local、quick-test、quick-test-dispatch、rc-consent-gate、rc-consent-policy、readme-jet、redo-clarify、regress-reap、repeat-d197、review-bar-model、review-bind-isolation、review-nim、review-parallel3、review-reuse、skill-exception-rust-build-hygiene、swe-cap-auto、swe-cap-queue、swe-fix-ommd-worktree、swe-hold、swe-ommd-reload-v2、team-decides、tla、watch-files-throttle、watch-guard、work-time、work-time-15m
+
+### 引句抽查
+
+- 本輪子代理的 82 條引句，用腳本比對全部出現在所引 PR 的說明中（忽略空白、反引號、星號）。這只證明引句存在，不證明摘要正確。
+- 對照程式（只搜尋原始碼與測試，未執行）11 項相符：D-118、D-175、D-191、D-238、D-281、D-314、D-331、SA-318、SA-347、SA-354、SA-365。
+- 引句偏弱、屬判讀：SA-303、SA-316（白名單）、SA-359（背景連線）、SA-381、D-292。
+- 第一輪（39 個）的引句沒有做這項腳本比對。
+
+### 另發現（未改）
+
+子代理回報 `docs/usage.md` 另有過期段落，rel-pm 未複核：MCP「尚未支援推送串流與重試」（約 1347 行）、SA-383 外掛「沒有提示、無法安裝」、D-292「子代理沒有 MCP 工具」。請 lead 裁決是否派文件單。
+
+**完成：** 2026-12-31 rel-pm（第二輪）
