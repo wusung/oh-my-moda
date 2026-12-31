@@ -602,6 +602,36 @@ fn only_exactly_trusted_projects_keep_inline_servers() {
     assert_eq!(run(Layer::Project, TrustLevel::Exact), (true, None));
 }
 
+/// 專案層同一事件的兩個群組，未受信任時警告只列一次事件名稱（SA-392）。
+#[test]
+fn restrict_hooks_dedupes_event_names_in_warning() {
+    let run = |level: TrustLevel| {
+        let (mut agent, _) = parse_ok("---\nname: a\ndescription: d\n---\nx");
+        agent.hooks = AgentHooks {
+            groups: vec![
+                ("PreToolUse".to_string(), HookMatcher { matcher: "*".to_string(), hooks: vec![] }),
+                ("PreToolUse".to_string(), HookMatcher { matcher: "Read".to_string(), hooks: vec![] }),
+            ],
+            warnings: vec![],
+        };
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer: Layer::Project, path, folder, agent };
+        let warning = restrict_hooks(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        (winner.agent.hooks.groups.len(), warning)
+    };
+    let (left, warning) = run(TrustLevel::Untrusted);
+    let warning = warning.unwrap();
+    assert_eq!(left, 0);
+    // 事件名稱只出現一次（dedup 後）。
+    assert_eq!(warning.matches("PreToolUse").count(), 1, "{warning}");
+    assert!(warning.contains("/p/.claude/agents/a.md"), "{warning}");
+    assert!(warning.contains("trusted-folders"), "{warning}");
+    assert_eq!(run(TrustLevel::Exact), (2, None));
+}
+
 /// 專案層的代理 `hooks` 只在資料夾本身受信任時保留；未受信任時清空 `groups`，
 /// 代理照常載入。使用者層與 managed 不受限（SA-392）。
 #[test]

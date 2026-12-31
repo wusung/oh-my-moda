@@ -109,6 +109,51 @@ fn gated(policy: Policy) -> (bool, bool, Vec<String>) {
     (kept("file"), kept("flag"), warnings)
 }
 
+/// `--agents` 的定義含 `hooks.Stop` 時，`gate` 回傳該警告（SA-392，與 mcp.warnings 並列）。
+#[test]
+fn gate_returns_hooks_stop_warning() {
+    let json = json!({"zt": {"description": "d", "prompt": "p", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo x"}]}]}}});
+    let agent = from_flag(json);
+    assert!(
+        agent.hooks.warnings.iter().any(|w| w.contains("hooks.Stop 目前不會執行")),
+        "{:?}",
+        agent.hooks.warnings
+    );
+    let manager = SubagentManager::new(Settings::default());
+    manager.register_agent_type(agent);
+    let warnings = gate(&manager, &policy());
+    assert!(
+        warnings.iter().any(|w| w.contains("hooks.Stop 目前不會執行")),
+        "{warnings:?}"
+    );
+}
+
+/// `--agents` 的 `hooks.Stop: []` 不應產生任何警告（SA-392）。
+#[test]
+fn gate_agents_stop_empty_no_warning() {
+    let json = json!({"zt": {"description": "d", "prompt": "p", "hooks": {"Stop": []}}});
+    let agent = from_flag(json);
+    assert!(agent.hooks.warnings.is_empty(), "{:?}", agent.hooks.warnings);
+    let manager = SubagentManager::new(Settings::default());
+    manager.register_agent_type(agent);
+    let warnings = gate(&manager, &policy());
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+/// `--agents` 同時有 hook 錯誤與另一欄位錯誤時，兩個都列出（SA-392，validate_hooks 與欄位檢查並存）。
+#[test]
+fn agents_hook_error_and_field_error_both_listed() {
+    let json = json!({"zt": {"description": "d", "prompt": "p", "hooks": "not-an-object", "tools": [1]}});
+    match load_agents(&json.to_string(), false, false) {
+        AgentsLoad::Failed(e) => {
+            let rendered = e.render();
+            assert!(rendered.contains("hooks"), "{rendered}");
+            assert!(rendered.contains("tools"), "{rendered}");
+        }
+        other => panic!("expected failed"),
+    }
+}
+
 #[test]
 fn policies_remove_servers() {
     assert_eq!(gated(policy()), (true, true, vec![]));

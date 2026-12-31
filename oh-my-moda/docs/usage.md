@@ -329,3 +329,43 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 **這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
 
 **注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。
+
+## 代理定義檔的 hooks（v0.12.0 起，尚未出版）
+
+代理定義檔（`.claude/agents/*.md` 與 `--agents`）可設定 `hooks` 欄位，在該代理執行期間觸發 hook，行為與設定檔的 hooks 完全相同。hooks 只在該代理的子代理會話中有效，主會話的工具呼叫不會觸發代理 hooks。
+
+### 支援的事件
+
+- `PreToolUse`：工具呼叫前觸發（守門事件，格式錯誤使整份代理不可用）。
+- `PostToolUse`：工具呼叫後觸發。
+- `Notification`：通知。
+- `PermissionRequest`：權限請求（守門事件）。
+- `Stop`：**尚未支援**。代理檔或 `--agents` 設定 `hooks.Stop` 時只會印出警告，不執行 Stop hook；`Stop: []`（空陣列）不產生警告。
+
+### 信任條件
+
+- **專案層**（`.claude/agents/*.md`、`--add-dir`）：只有所屬資料夾本身受信任（`TrustLevel::Exact`）時，代理 hooks 才保留並執行。未受信任時清空 hook 群組，代理照常載入，stderr 印一則警告（列出事件名稱、檔案、資料夾、與信任方式）。
+- **使用者層**（`~/.claude/agents/*.md`）：不受資料夾信任限制，hooks 照常執行。
+- **`--agents`**：不受資料夾信任限制，hooks 照常執行。
+- **managed**：不受資料夾信任限制。
+
+### 執行順序
+
+同一事件的 hooks 依來源順序執行：設定檔 → 代理 → 外掛。代理內的多個群組依定義順序執行，同一事件的重複名稱在警告中只列一次。
+
+### 範例
+
+```yaml
+---
+name: review-agent
+description: 程式碼審查代理
+hooks:
+  PreToolUse:
+    - matcher: Edit
+      hooks:
+        - type: command
+          command: echo "edit by review-agent"
+---
+```
+
+相關規格：[REQ-332](../docs/requirements/sa/REQ-332.md)。

@@ -377,10 +377,10 @@ fn permission_mode_is_applied_not_just_warned() {
     assert!(work2.path().join("out.txt").exists(), "對照：bypassPermissions 主會話應能寫入；stderr={}", bypass.stderr);
 }
 
-/// `hooks` 不執行：代理檔內的 PreToolUse 不會因子代理的 `read` 呼叫而觸發（標記檔不存在），警告寫明「不會執行」。
+/// 代理檔的 `hooks` 需資料夾受信任才執行：未受信任時 PreToolUse 被略過並寫警告，代理仍可委派；標記檔不存在。
 /// 對照：同一段 hooks 放在 settings.json 時，子代理的 `read` 會觸發並建立標記檔。
 #[test]
-fn agent_file_hooks_do_not_run_and_settings_hooks_do() {
+fn agent_file_hooks_need_a_trusted_folder_and_settings_hooks_run() {
     let hooks_for = |marker: &Path| {
         json!({"PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": format!("touch {}", marker.display())}]}]})
     };
@@ -392,7 +392,8 @@ fn agent_file_hooks_do_not_run_and_settings_hooks_do() {
     let agent_hooks = format!("tools: read\nhooks:\n  PreToolUse:\n    - matcher: Read\n      hooks:\n        - type: command\n          command: touch {}\n", marker.display());
     project_agent(work.path(), "zt", &agent_hooks);
     let r = run(&[], home.path(), work.path(), &json!({}), script());
-    assert!(r.stderr.contains("hooks（不會執行）"), "應警告：stderr={}", r.stderr);
+    assert!(r.stderr.contains("PreToolUse 已略過"), "應警告略過：stderr={}", r.stderr);
+    assert!(r.stderr.contains("未受信任"), "應說明未受信任：stderr={}", r.stderr);
     assert!(sub_count(&r) >= 1, "代理仍應可委派");
     assert!(!marker.exists(), "代理檔的 hooks 不得執行");
 

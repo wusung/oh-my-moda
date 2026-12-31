@@ -72,3 +72,11 @@ fn parse_problem_warning_contains_no_command_content() {
     assert!(parsed.warnings.iter().any(|w| w.contains("必須是陣列")), "{:?}", parsed.warnings);
     assert!(!parsed.warnings.iter().any(|w| w.contains("not an array")), "{:?}", parsed.warnings);
 }
+
+#[test]
+fn parse_stop_empty_has_no_warning() {
+    let value = obj(&[("Stop", json!([]))]);
+    let parsed = AgentHooks::parse(&value, "agent.md").unwrap();
+    assert!(parsed.groups.is_empty());
+    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+}
