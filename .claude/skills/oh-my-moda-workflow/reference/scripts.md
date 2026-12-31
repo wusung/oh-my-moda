@@ -24,6 +24,7 @@
   - 允許：刪除、純註解／空行、呼叫 `python3 -I …scripts/py/…` 的行、行尾 `# bash-ok: <理由>` 的行（理由不可空，空理由仍違規；輸出 `BASH-OK` 行列出供 review／merge-guard 審查，濫用視為缺陷）。
   - 豁免路徑：`scripts/hooks/*`、`scripts/git-hooks/*`（進入點，見上一條例外）、`scripts/tests/*`（既有 bash e2e 測試**暫時豁免**；新測試仍應寫 `unittest`）。
   - 測試：`scripts/tests/test_bash_lint.py`（CI scripts-e2e：`python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'`）；merge-guard 案例在 `tests/release-e2e.sh` RH 段。
+- **lint：`scripts/py/callsite_lint.py`**（2027-01-01；CI `lint` job 每次都跑）：清單 `scripts/callsites.json` 列出的受管呼叫（啟動外部命令等）每個檔的次數必須相符，多了是新入口（寫理由、審查時 lead 確認）、少了下修清單。最後一行 `CALLSITE-LINT OK|FAIL <數量>`。設計：`docs/architecture/POLICY-ENTRY-AUDIT/callsites.md`。
 - **lint：`scripts/py/module_lint.py`**（2026-12-10 起；CI `lint` job 每次都跑；規範正本 AGENTS.md「程式碼結構：模組化」）：
   - 量 `oh-my-moda/crates/*/src/**/*.rs`：檔案行數（`main.rs`／`lib.rs` ≤ 200、其他 ≤ 800）、函式行數（≤ 100，rustfmt 縮排判定）、檔內 `#[cfg(test)] mod tests { }`（≤ 30）。
   - 棘輪：既有超標列在 `scripts/module-baseline.json`；新違規或基準內變大 → FAIL；`--base <ref>` 另檢查基準檔只能下修（CI 用 merge-base）：既有項目調高 FAIL；新增項目只在該類別超出總量不增加時允許（印 `BUDGET`，供拆函式／拆檔把額度轉給拆出的項目）。變小後 `--write-baseline` 下修並一起 commit。函式鍵為 `<路徑>::<名>`；函式換檔時，基準內有同名且已消失的舊鍵、數值不超過舊值 → 印 `MOVED`（視為搬移，不算新違規）。
