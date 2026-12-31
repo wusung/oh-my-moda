@@ -55,3 +55,8 @@ D-423 合入後行號會變，以當時的 main 為準。
 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d425_`（項數要大於 0），一律用隔離 HOME、127.0.0.1 stub 與假金鑰；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
 
 ## Reply
+
+### Lead 補充（2027-01-01）：規格已定案，等 D-423、D-424 合入後派工
+
+- sa 補測完成（`78b393c46`，REQ-201 末節）：存檔存標記版、恢復與清單標題去標籤，都與本單一致，上文「CC 未測」不再適用。
+- 折疊貼上以 `!` 開頭時**不執行**，pm 已核准這項與 CC 不同之處。手打 `!` 之後再貼上，照常執行。兩者各要有一項測試。

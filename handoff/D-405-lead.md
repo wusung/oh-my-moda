@@ -102,3 +102,7 @@ C2 完成，等 C1 合入後由 lead 給放行指令。
 check 與 module_lint 通過後 commit。hooks `--lib`、cli `sa348_`、agent `--lib plugin::hooks` 都要有實跑通過的結果，再把輸出寫進 Reply。C1 合入後由 lead 給放行指令。
 
 另外，送審時請標明「測試未跑」，我上次審查通過時沒有注意到這一點。
+
+### Lead 審查 `facb162ed`（2027-01-01）：通過
+
+符號連結案例的對照只差 `src` 的種類，寫法正確。補上實跑結果後等 C1 合入。

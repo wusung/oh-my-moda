@@ -90,3 +90,7 @@ architect 的 D-415 設計把「預設模型」限定為 managed 設定的 `env.
 1. 啟動時若別名變數由使用者設定，`env.OMMD_MODEL: "opus"` 展開後可能變成使用者指定的模型。這個缺口由 D-415 處理，請在筆記註明，不要在本單另做。
 2. `availableModels: []` 與 `enforceAvailableModels: true` 並用時，不可因清單沒有第一項而 panic 或放行；加端對端測試。
 3. 所有讀取端改讀快照後，用 `rg` 列出仍直接讀 managed 檔的位置，寫進 Reply 並逐一說明。
+
+### Lead 審查 `595e636f8`、`2b016bd06`（2027-01-01）：通過
+
+讀取端都經 `link_registry`，一處接線即可；`d179_`、`req175_` 只改 managed 損毀時的斷言，同意。放行腳本 `/tmp/lead-pr3/d414/run.sh` 可立即執行。
