@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1101-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ee22d2f0c4f8586ca24160971ab134bd5f9f2583
+**Review：** PASS
+
+摘要：D-232（PR #1101，head ee22d2f0c）的 10 項 markdown 與 Claude Code 對齊細節（行首空白、Tab 欄位、連結顯示一次、引用後不空列、由 0 開始編號、&#+160; 原樣、外層符號後 Tab 欄位、表格全形空白、中斷列空一列、空白處換行）均已在對應檔案實作（block/inline/line/number/table/wrap.rs、dialogue.rs 與四個 interactive 檔），並新增單元測試 markdown/tests/aligned.rs（項目 1～10）與端到端測試 tests/it/d232_interrupted_gap.rs，並在 tests.rs、tests/it/main.rs 登記；docs/usage.md 兩處補 v0.12.0 說明，docs/notes/swe/D-232.md 記錄決定與檔案。舊期望值已在 1257e96b0／680dce87a 更新為 Claude Code 2.1.357 實測結果。無與任務無關的改動、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 crates/ 外 .rs、無憑證問題。無 REQ 編號，以 D-232 merge-platform 驗收條件與任務筆記 10 項決定為審查依據。
+
+備註：
+- CI（module_lint 1619、quick_test check oh-my-moda-cli）由合併腳本另行判定，本 tab 未執行測試；未以「測試可能失敗」作為 FAIL 理由。
+- checks.md 旗標的 docs/usage.md:4734（私鑰環境變數說明）為既有文件，並非本 diff 所動（本 PR 於同一檔第 4863 附近增段），非憑證外洩，不列為問題。
