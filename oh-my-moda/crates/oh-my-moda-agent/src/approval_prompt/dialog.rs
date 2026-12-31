@@ -6,7 +6,7 @@
 use crate::tool::sandbox::unsandboxed;
 use super::body::{Body, CONTINUATION};
 use super::{finish, FileChange, Request, Screen};
-use crate::prompt_text::{fold_rows, visible_inline, INDENT};
+use crate::prompt_text::{fold_rows, visible_inline, Row, INDENT};
 use oh_my_moda_config::permission_rules::bash::typed_rule;
 use oh_my_moda_ui::stdin_gate::menu::{Chosen, Input, Menu};
 use serde_json::Value;
@@ -125,6 +125,11 @@ impl Dialog {
     fn render(&self, label: &str, request: &Request, screen: Screen) -> (String, bool) {
         let mut body = Body::new(screen.width);
         body.lines.push(self.title.to_string());
+        // D-400（FR-307-02）：折行而不省略，主機的尾段一定看得到。
+        let fetch = request.tool == "webfetch";
+        if fetch {
+            body.push(host_rows(request.args, screen.width));
+        }
         if let Some(change) = request.change {
             body.push(fold_rows(INDENT, change.path(), CONTINUATION, screen.width));
             change.show(&mut body);
@@ -141,12 +146,23 @@ impl Dialog {
         }
         // 標題已說明要核准什麼；只留下由來（分類器、hook）。
         let origin = label.strip_suffix("Permission required for: ").unwrap_or(label);
-        body.push(fold_rows(&format!(" {origin}"), request.reason, CONTINUATION, screen.width));
+        let why = fold_rows(&format!(" {origin}"), request.reason, CONTINUATION, screen.width);
         // 結尾的換行另佔一列，與選單隔開。
         let screen = Screen { height: screen.height.saturating_sub(1), ..screen };
+        // 超過畫面高度時標題下的主機行會捲出畫面，原因列之前再印一次。
+        if fetch && body.lines.len() + why.len() > screen.height {
+            body.push(host_rows(request.args, screen.width));
+        }
+        body.push(why);
         let omitted = body.omitted;
         (finish(body, self.title, None, screen) + "\n", omitted)
     }
+}
+
+/// `webfetch` 的主機行（D-400）：折行而不省略，主機的尾段一定看得到。
+fn host_rows(args: &Value, width: usize) -> Vec<Row> {
+    let line = format!("the model wants to fetch content from {}", super::fetch_host(args));
+    fold_rows(INDENT, &line, CONTINUATION, width)
 }
 
 const TOOL_USE: &str = "Tool use";

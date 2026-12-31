@@ -151,3 +151,47 @@ fn an_edited_rule_replaces_the_offered_one() {
     assert_eq!(dialog.resolve(chosen(0, Some("also z"))), (Answer::Yes, Some("also z".to_string())));
     assert_eq!(dialog.resolve(chosen(2, Some("use y"))), (Answer::No, Some("use y".to_string())));
 }
+
+const HOST_LINE: &str = "    the model wants to fetch content from ";
+
+fn fetch(url: &str, screen: Screen) -> Vec<String> {
+    shown("webfetch", json!({"url": url}), "why", screen).1
+}
+
+/// D-400：標題下一列是實際連往的主機，不含帳號與埠。
+#[test]
+fn webfetch_shows_the_real_host_under_the_title() {
+    for url in ["http://trusted.example@127.0.0.1:9/", "http://127.0.0.1:9/"] {
+        assert_eq!(fetch(url, SCREEN)[1], format!("{HOST_LINE}127.0.0.1"), "{url}");
+    }
+    assert_eq!(fetch("https://trusted.example@evil.example/", SCREEN)[1], format!("{HOST_LINE}evil.example"));
+    let broken = fetch("not a url", SCREEN);
+    assert_eq!(broken[1], format!("{HOST_LINE}(invalid URL)"));
+    assert!(broken.iter().any(|line| line.ends_with("not a url")), "{broken:?}");
+    let (_, read) = shown("read", json!({"path": "/etc/hosts"}), "why", SCREEN);
+    assert!(!read.concat().contains("wants to fetch"), "{read:?}");
+}
+
+/// 窄畫面折行，主機完整；寬畫面單列。
+#[test]
+fn a_long_host_is_folded_not_cut() {
+    let host = format!("{}.evil.example", "a".repeat(63));
+    let url = format!("http://{host}/");
+    let narrow = fetch(&url, Screen { width: 20, height: 40 });
+    let title_block: String = narrow[1..].iter().take_while(|line| !line.contains("url:")).map(|line| line.trim()).collect();
+    assert!(title_block.replace(' ', "").ends_with(&host), "{narrow:?}");
+    assert!(!narrow.concat().contains("not shown"), "{narrow:?}");
+    assert_eq!(fetch(&url, Screen { width: 200, height: 40 })[1], format!("{HOST_LINE}{host}"));
+}
+
+/// 超過畫面高度時在原因列前再印一次；剛好放得下時只印一次。
+#[test]
+fn a_tall_prompt_repeats_the_host() {
+    let url = format!("http://h.example/{}", "x".repeat(300));
+    let count = |height| {
+        let lines = fetch(&url, Screen { width: 80, height });
+        lines.iter().filter(|line| line.ends_with("h.example") && line.contains("wants to fetch")).count()
+    };
+    let fits = fetch(&url, SCREEN).len() + 1; // 結尾空白列
+    assert_eq!((count(fits), count(fits - 1)), (1, 2));
+}
