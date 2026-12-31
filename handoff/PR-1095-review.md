@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1095-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9c1d263acd8bb2197f4d6d05d863c2b1d2829e29
+**Review：** PASS
+
+SA-127：PR #1095（head 9c1d263acd8bb2197f4d6d05d863c2b1d2829e29，521 新增／21 刪除，10 檔）符合合併單驗收條件與 REQ-118（managed settings hooks 載入失敗警告）：
+- `drop_invalid` 改為逐事件 `clean_event`，只移除無法載入的群組／hook，同事件的其他群組與其他事件的 hook 不受影響（AC-118-01／03、FR-118-01／06）。
+- 錯誤以 `hooks.<事件>.<群組>.hooks.<索引>.<欄位>` 格式逐行回報，並由 managed 設定載入流程加上設定檔完整路徑；訊息不帶命令、參數或環境變數值（AC-118-02／04、NFR-153-06；單元測試以哨兵字串驗證不洩漏）。
+- PreToolUse 失敗時移除同檔 `permissions` 並標記 fail-closed（`-p` 拒絕工具呼叫）；Stop 與其他事件不影響 `permissions`（`drop_invalid` guard 與 `hook_on_failure` 單元測試 `bad_hook_drops_permissions_only_for_pre_tool_use`）。
+- 找不到執行檔／不可執行僅於啟動時經 `hook_shape::missing_programs` 警告，hook 照常載入，不改變執行時行為（e2e `a_missing_program_is_reported_at_startup`；警告不中止啟動，符合 FR-118-06）。
+- 端到端測試 `sa127_hook_load_warnings.rs` 已登記於 `tests/it/main.rs`（`sa124` 與 `sa130` 之間），覆蓋 managed 與 user 層，並驗證互動模式警告只出現一次。
+- 文件：`docs/usage.md` 增「無法載入的 hook」一節；`docs/notes/swe/SA-127.md` 新增 swe 筆記。
+
+備註：
+- 本審查僅讀；`cargo build`／`test`／`lint` 的 PASS/FAIL 由 CI 腳本於相同 head 另行判定，本單不替代。靜態檢視未見新編譯風險：`std::path::absolute`、`let` chain、`is_none_or` 均為既有程式碼已用語法。
+- 自動檢查列出 `docs/usage.md:4668` 的「私密鑰匙」規則命中，係既存內容，且不在本 PR 改動 hunks（本改動於 3507-3513），非本任務缺陷，不列為 FAIL。
+- `docs/notes/swe/SA-127.md` 為 swe 筆記，不記錄測試結果，符合合併單說明。
