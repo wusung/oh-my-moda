@@ -43,6 +43,11 @@ pub fn enable() {
     ENABLED.store(true, Ordering::SeqCst);
 }
 
+/// 是否在輸出 stream-json 事件。
+pub(crate) fn enabled() -> bool {
+    ENABLED.load(Ordering::SeqCst)
+}
+
 /// 執行一次模型請求；`session` 為主對話的 session id，subagent 傳 `None`。
 pub(crate) async fn main_request<F: Future>(session: Option<String>, request: F) -> F::Output {
     MAIN_SESSION.scope(session, request).await

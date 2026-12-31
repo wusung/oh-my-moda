@@ -125,7 +125,10 @@ impl AgenticLoop {
         let Finished { input, duration, result, kept } = finished;
         let result = result.as_ref().map_err(String::as_str);
         let done = FinishedTool { name: &call.name, input: &input, id: &call.id, duration, result };
-        let outcome = self.hooks.run_post_tool(session.input(), done).await;
+        let event = event_name(result.is_err());
+        let show = !self.is_subagent && self.hooks.reports_progress(event, Some(&call.name));
+        let run = self.hooks.run_post_tool(session.input(), done);
+        let outcome = super::tool_progress::hook(event, &call.id, &self.session_id, show, run).await;
         let (accepted, refused) = rewrite::select(&call.name, outcome.rewrites);
         for warning in outcome.warnings.iter().chain(&refused) {
             oh_my_moda_config::terminal_output::print(|| eprintln!("{}", strip_terminal_controls(warning)));

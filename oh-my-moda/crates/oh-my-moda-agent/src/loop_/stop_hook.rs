@@ -74,7 +74,9 @@ impl AgenticLoop {
             last_message: &generation.text,
             agent_transcript: agent_transcript.as_deref(),
         };
-        let outcome = self.hooks.run_stop(input).await;
+        let show = !self.is_subagent && self.hooks.reports_progress("Stop", None);
+        let parent = uuid::Uuid::new_v4().to_string();
+        let outcome = super::tool_progress::hook("Stop", &parent, self.session_id(), show, self.hooks.run_stop(input)).await;
         self.record_assistant(generation);
         // systemMessage：互動模式顯示，stream-json 送出事件，-p 純文字不輸出。
         self.show_system_messages(&outcome.system_messages, event, self.tool_events_visible());

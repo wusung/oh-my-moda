@@ -279,6 +279,12 @@ impl Hooks {
         PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts, stop, system_messages }
     }
 
+    /// 這次觸發要不要送進度訊息（SA-138）：有符合且不是 `async: true` 的 hook。`tool` 是工具類事件的 ommd 工具名。
+    pub fn reports_progress(&self, event: &str, tool: Option<&str>) -> bool {
+        let target = tool.map(claude_tool_name).unwrap_or_default();
+        self.configured(event) && self.matching_hooks(event, &target).iter().any(|m| m.hook.background != Value::Bool(true))
+    }
+
     /// Run one hook with the executor for its type.
     pub(crate) async fn run_handler(
         &self,

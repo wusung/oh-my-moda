@@ -133,16 +133,10 @@ impl AgenticLoop {
             transcript_path: transcript.as_deref(),
             agent: session.agent.as_ref().map(|(id, kind)| (id.as_str(), kind.as_str())),
         };
-        let outcome = self
-            .hooks
-            .run_pre_tool_use(
-                &call.name,
-                &sent,
-                &self.session_id,
-                &cwd.to_string_lossy(),
-                paths,
-            )
-            .await;
+        let cwd_text = cwd.to_string_lossy();
+        let run = self.hooks.run_pre_tool_use(&call.name, &sent, &self.session_id, &cwd_text, paths);
+        let show = !self.is_subagent && self.hooks.reports_progress("PreToolUse", Some(&call.name));
+        let outcome = super::tool_progress::hook("PreToolUse", &call.id, &self.session_id, show, run).await;
         for warning in &outcome.warnings {
             oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }

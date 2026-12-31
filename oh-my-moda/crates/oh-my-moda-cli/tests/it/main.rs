@@ -339,6 +339,7 @@ mod sa127_hook_load_warnings;
 mod sa130_plugin_install_json;
 mod sa133_unchecked_action;
 mod sa134_plugin_install_git;
+mod sa138_hook_heartbeat;
 mod sa142_plugin_validate_bin;
 mod sa148_plugin_manifest_notes;
 mod sa154_interactive_rendering;

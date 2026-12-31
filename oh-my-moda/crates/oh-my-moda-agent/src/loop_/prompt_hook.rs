@@ -121,7 +121,9 @@ impl PromptHooks {
             session_title: session_title.as_deref(),
             prompt,
         };
-        self.hooks.run_user_prompt(input).await
+        let show = self.hooks.reports_progress("UserPromptSubmit", None);
+        let parent = Uuid::new_v4().to_string();
+        super::tool_progress::hook("UserPromptSubmit", &parent, &self.session_id, show, self.hooks.run_user_prompt(input)).await
     }
 }
 
