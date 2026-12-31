@@ -28,3 +28,5 @@
 > **沿用判定：** 舊 head 2db89b03900e8fa236dfbb279a0beaf74d578a40 的 PASS 沿用於新 head 43e5501ddb96d84ba0b2f77a5b7cdc2e18c212cb（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
 
 ## Reply
+
+**Done：**（coordinator 2027-01-01）#1137 是我主動關閉的：`bash_lint` 依 commit 累計淨增行，原分支無法以追加 commit 通過。改由 PR #1168（`pr/pump-qa-left`，同功能、邏輯在 `scripts/py/qa_left.py`）取代；本單不需其他處理。
