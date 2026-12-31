@@ -143,7 +143,7 @@ Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.clau
 | Glob | `pattern`* string；`path` string | `path`＝cwd |
 | Grep | `pattern`* string；`path`、`glob`、`type` string；`output_mode` enum（`content`／`files_with_matches`／`count`）；`-A`、`-B`、`-C`、`context`、`head_limit`、`offset` number；`-n`、`-i`、`-o`、`multiline` boolean | `output_mode`＝`files_with_matches`；`-n`＝true；`head_limit`＝250（0＝不限），截斷附 `[Showing results with pagination = limit: 250]`；`offset`＝0 |
 
-- CC 預設工具清單（`-p` 與互動相同）**不含** `Glob`、`Grep`（實測；`cc4-default-tools.txt`、`cc5-tui-tools.txt`）。原因（文件 tools-reference「Glob tool behavior」，未實測替代指令本身）：macOS／Linux／WSL 改由 `Bash` 的 `find`、`grep`（內嵌 `bfs`、`ugrep`）搜尋，權限與 hook 看到的是 `Bash` 呼叫；Windows 仍預設提供。以 `--tools`／`--allowedTools` 指名、移除 `Bash`（`-p --disallowedTools Bash` 實測兩者回來）、或子代理只列它們時恢復。ommd 依 PM 裁決仍預設保留（AC-250-R03）。**PM 裁決（2027-01-01）：ommd 不照做，AC-250-R03 維持（預設含 Glob、Grep）。** 理由：ommd 的 Bash 沒有替代的內建搜尋，移除會讓模型只剩系統指令；CC 移除的原因由 sa 查證，查證結果不同再重裁。
+- CC 預設工具清單（`-p` 與互動相同）**不含** `Glob`、`Grep`（實測；`cc4-default-tools.txt`、`cc5-tui-tools.txt`）。原因（文件 tools-reference「Glob tool behavior」，未實測替代指令本身）：macOS／Linux／WSL 改由 `Bash` 的 `find`、`grep`（內嵌 `bfs`、`ugrep`）搜尋，權限與 hook 看到的是 `Bash` 呼叫；Windows 仍預設提供。以 `--tools`／`--allowedTools` 指名、移除 `Bash`（`-p --disallowedTools Bash` 實測兩者回來）、或子代理只列它們時恢復。ommd 依 PM 裁決仍預設保留（AC-250-R03）。**PM 裁決（2027-01-01）：ommd 不照做，AC-250-R03 維持（預設含 Glob、Grep）。** 理由：ommd 的 Bash 沒有替代的內建搜尋，移除會讓模型只剩系統指令；sa 查證相符（433b9f348），裁決確定。
 - 文件稱 `CLAUDE_CODE_GLOB_NO_IGNORE=false` 可讓 Glob 遵照 `.gitignore`；本次實測（`false`／`0`／`true`）結果相同、仍列出，**不列需求**。
 - ommd 現況（讀碼）：`bash.rs:96` 前景時限由環境變數以秒設定；`bash.rs:248` `timeout`（毫秒）只對背景有效；`write.rs:31` 參數名為 `path`（CC 為 `file_path`），`write.rs:59` 已自動建父目錄。
 - 未測：前景上限 600000 本身（只以 `BASH_MAX_TIMEOUT_MS` 縮小驗證）、互動模式。

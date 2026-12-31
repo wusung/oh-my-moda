@@ -641,7 +641,7 @@
 | D-380 | defect | `--bare` 仍執行 statusline（REQ-021 原未寫） | 作廢 | Low | sa | **2027-01-01 sa 實測 CC 在 `--bare` 下照常執行 statusline（c5a859a02），非缺陷。** 2027-01-01 PM 依 lead 登錄。 |
 | SA-434 | sa | 技能 frontmatter 在回合內生效：`allowed-tools` 暫時授權、`disallowed-tools`、`model`、`effort`（現只作用於內嵌命令；REQ-291 列為未支援） | Blocked | Medium | lead | **2027-01-01 lead 採用規格，拆兩張 PR，`effort` 另拆 SA-436；解除條件：D-383、SA-415、D-346 合入。** **2027-01-01 PM 採用 REQ-410（00b661a18），FR-410-03 安全例外核准（未受信任資料夾不授權，含 `-p`），OQ-410-1～3 照預設。可派。** 2027-01-01 PM 依 triage 登錄。 |
 | SA-435 | sa | 子代理仍在等自己的背景項目時送暫時通知（照 CC；SA-420 合併設計第 4 點） | Blocked | Low | lead | 2027-01-01 PM 登錄。解除條件：SA-428 合入。 |
-| D-381 | defect | `--plugin-dir` 只能給一次；Claude Code 可重複給多個目錄（REQ-044） | Pending | Low | lead | 2027-01-01 PM 依 lead 登錄（未實測）。驗收：重複給兩個目錄時兩個外掛都載入。 |
+| D-381 | defect | `--plugin-dir` 只能給一次；Claude Code 可重複給多個目錄（REQ-044） | Pending | Low | lead | 2027-01-01 PM 依 lead 登錄（未實測）。驗收：重複給兩個目錄時兩個外掛都載入。**2027-01-01 規格完成，SA-384 之後派。裁決：同名外掛以命令列先給者優先；不支援 `--plugin-dir A B` 一次多值。** |
 | D-382 | defect | 安全：已信任 repo 設了 `core.fsmonitor` 時，ommd 內部執行 git 會讓該程式拿到憑證環境變數；CC 內部呼叫一律停用 fsmonitor | In Progress | Medium | swe-20262775 | **2027-01-01 lead 已派（handoff/D-382-lead.md）。** **2027-01-01 triage 實測成立（僅受信任資料夾；部署版 1ff1828ae）。可派，不必等 SA-430。驗收（取代下句）：內部 git 不執行 `core.fsmonitor`。** 2027-01-01 PM 依 lead 登錄。見 handoff/SPEC-next5-20261231-triage.md 最後一節。 |
 | D-385 | defect | 安全：受信任 repo 的 git hooks（含 `core.hooksPath`）由 ommd 內部 git 觸發時拿到憑證環境變數；CC 內部呼叫一律停用 hooks | Pending | Medium | lead | **2027-01-01 triage 實測成立（僅受信任資料夾）。可派，併入或接在 D-382 後。驗收：受信任下一般啟動與 `--worktree` 的內部 git 不執行任何 hook（含 git 2.54 以上的設定式 hook）；worktree 仍建立成功；`Bash` 工具內的 git 照常跑 hook；usage 寫明內部建 worktree 不跑 `post-checkout`。** 2027-01-01 PM 依 triage 登錄。 |
 | D-383 | defect | 安全：未受信任資料夾的 `ommd -p /技能`，專案技能以自身 `allowed-tools` 放行內嵌命令（違反 REQ-410 FR-410-03） | In Progress | High | swe-20262775 | **2027-01-01 lead 已派（handoff/D-383-lead.md）。** 2027-01-01 PM 依 triage 登錄（部署版 1ff1828ae 實測建立了檔案；`loop_/skill_shell.rs:70-73` 只擋互動）。先單獨修，不等 SA-434。驗收：未受信任 `-p` 不建立檔案；受信任或同內容放使用者層照常建立。見 handoff/SPEC-next5-20261231-triage.md R7-4。 |
@@ -658,6 +658,8 @@
 | D-394 | defect | `Glob` 的 `*.txt` 不遞迴，CC 會遞迴比對子目錄 | Pending | Medium | lead | 2027-01-01 PM 依 lead 登錄。驗收：子目錄的符合檔也列出。**lead：併入 D-392 同一張 PR，單獨一個 commit。** |
 | SA-439 | sa | `ctrl+x ctrl+k` 停止背景子代理 | Pending | Low | lead | 2027-01-01 PM 依 lead 自 SA-420 PR 5 分出。 |
 | SA-440 | sa | 安全：權限詢問停留期間目標檔被主對話改掉時，核准到的內容與畫面不同 | Blocked | Medium | sa | 2027-01-01 PM 依 lead 登錄。解除條件：sa 查 CC 是否在核准後重新檢查並寫條文。 |
+| D-395 | defect | `--plugin-url` 只能給一次，應可重複給定 | Pending | Low | lead | 2027-01-01 PM 依 lead（D-381 規格）登錄。驗收：給兩個網址時兩個外掛都載入。 |
+| D-396 | defect | 不同外掛有同名技能時，後者連 `外掛:名稱` 寫法也無法使用（疑不符 AC-291-16） | Blocked | Medium | sa | 2027-01-01 PM 依 lead 登錄（未實測）。解除條件：sa 核對 REQ-291 條文與 CC。 |
 | SA-437 | sa | `permissions.blockReadsOutsideWorkingDirectories` 開啟時，bypass 的讀檔命令要詢問（SA-019 G7） | Pending | Medium | lead | 2027-01-01 PM 登錄；同日裁決照 CC：詢問、`-p` 拒絕、allow 不放行（REQ-172 末節、AC-437-01，e105a3a7d）。ommd 現況會直接讀到。直譯器與不認得的程式不分析（使用說明寫明）；hook 與 `--permission-prompt-tool` 可核准。可派。 |
 | SA-438 | sa | bypass 首次使用的責任確認與 `--bg` 限制（SA-019 G8） | Blocked | Low | sa | 2027-01-01 PM 登錄。解除條件：REQ 寫好。 |
 | D-364 | defect | stream-json 的 `control_request`（`can_use_tool`）未實作，呼叫端無法回答權限詢問（`cli/src/stream_input.rs`） | Pending | Low | lead | 2026-12-31 PM 依 triage 登錄（SPEC-next2 插隊 1 裁決 O1，讀碼）。派工前查 REQ 是否已涵蓋。 |
