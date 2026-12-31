@@ -288,6 +288,12 @@ impl Hooks {
         }
     }
 
+    /// 設定檔、代理或外掛有沒有設定這個事件；不看 matcher 與政策，只用來略過不必要的準備。
+    pub(crate) fn configured(&self, event: &str) -> bool {
+        let has = |groups: &[(String, HookMatcher)]| groups.iter().any(|(name, _)| name == event);
+        self.settings.hooks.hooks.contains_key(event) || has(&self.agent) || self.plugins.iter().any(|p| has(&p.groups))
+    }
+
     /// Collect the hooks matching `event`: 設定檔在前（同層去重），外掛依載入順序在後（只在同一外掛內去重，
     /// 設定檔與外掛、外掛與外掛之間不去重）。`target` 是 matcher 比對的對象，見 [`matcher::applies`]。
     /// 外掛 hook 只在 [`HookScope::All`] 時執行（FR-311-19）。

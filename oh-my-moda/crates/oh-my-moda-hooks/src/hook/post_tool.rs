@@ -80,11 +80,7 @@ impl Hooks {
     /// 工具執行完後是否可能有 hook 要執行；沒有時呼叫端不必準備輸入（NFR-309-01）。
     pub fn has_post_tool(&self, tool: &str) -> bool {
         let tool = claude_tool_name(tool);
-        let configured = |event: &str| {
-            self.settings.hooks.hooks.contains_key(event)
-                || self.plugins.iter().any(|p| p.groups.iter().any(|(group_event, _)| group_event == event))
-        };
-        [SUCCESS, FAILURE].iter().any(|event| configured(event) && !self.matching_hooks(event, &tool).is_empty())
+        [SUCCESS, FAILURE].iter().any(|event| self.configured(event) && !self.matching_hooks(event, &tool).is_empty())
     }
 
     /// 執行符合的 hook 並合併結果。

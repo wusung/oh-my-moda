@@ -179,17 +179,19 @@ fn sa392_another_agent_does_not_trigger_the_hook() {
     assert_eq!(kinds, ["zt"], "stderr={}", run.stderr);
 }
 
+/// 巢狀的子代理只能用內建代理，內文沒有 `SENTINEL`。
 #[test]
 fn sa392_a_nested_subagent_does_not_trigger_the_outer_hook() {
     let case = Case::new();
     case.user_agent("zt", &hooks_field(&[("PreToolUse", &case.record("pre", ""))]));
-    case.user_agent("other", "");
     let script = vec![
-        delegate("a1", "zt"), read("r1"), delegate("a2", "other"), read("r2"),
+        delegate("a1", "zt"), read("r1"), delegate("a2", "general-purpose"), read("r2"),
         text("nested-end"), text("sub-end"), text("end"),
     ];
     let run = case.run(&[], script);
-    assert!(sub_saw(&run, "zt", CONTENT) && sub_saw(&run, "other", CONTENT), "stderr={}", run.stderr);
+    assert!(sub_saw(&run, "zt", CONTENT), "stderr={}", run.stderr);
+    let nested_read = run.requests.iter().any(|r| !is_sub(r) && r.to_string().contains(CONTENT));
+    assert!(nested_read, "巢狀的子代理也要呼叫過 Read；stderr={}", run.stderr);
     let kinds: Vec<Value> = case.inputs("pre").iter().map(|i| i["agent_type"].clone()).collect();
     assert_eq!(kinds, ["zt"], "stderr={}", run.stderr);
 }

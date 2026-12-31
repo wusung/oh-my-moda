@@ -421,3 +421,18 @@ async fn pre_tool_use_without_agent_has_no_agent_fields() {
     assert!(!obj.contains_key("agent_id"));
     assert!(!obj.contains_key("agent_type"));
 }
+
+/// SA-392：只有代理設定 hook 時，各事件的預先檢查也要成立。
+#[test]
+fn agent_hooks_pass_the_checks_that_skip_unused_events() {
+    let checks = |event: &str| {
+        let mut hooks = Hooks::new(Settings::default());
+        hooks.set_agent(vec![(event.to_string(), hook_matcher("*", "echo agent"))]);
+        (hooks.has_post_tool("bash"), hooks.has_permission_request("bash"), hooks.has_user_prompt())
+    };
+    assert_eq!(checks("PostToolUse"), (true, false, false));
+    assert_eq!(checks("PostToolUseFailure"), (true, false, false));
+    assert_eq!(checks("PermissionRequest"), (false, true, false));
+    assert_eq!(checks("UserPromptSubmit"), (false, false, true));
+    assert_eq!(checks("PreToolUse"), (false, false, false));
+}
