@@ -37,6 +37,7 @@ FR-007-04: 系統必須適當處理 skill 執行錯誤並提供有意義的錯�
 - 待決：疊加的各技能 `allowed-tools`／`model` 等 frontmatter 如何合併，CC 未實測；預設：`allowed-tools` 聯集，`model`／`effort` 取第一個。
 - **PM 裁決（2026-12-31，取代上列預設的 `allowed-tools` 部分）：** 疊加後的權限不得比任一技能單獨執行時更寬。免詢問只適用於每個疊加技能的 `allowed-tools` 都涵蓋的呼叫（交集，未列視為空）；`disallowed-tools` 取聯集；`model`／`effort` 取第一個。sa 補測 CC，若不同再裁。
 - **PM 重裁（2027-01-01，取代上一條的交集）：** 照 CC，`allowed-tools` 取聯集。理由：每個技能本來就能自行宣告任意 `allowed-tools`，且只有使用者明確打出的技能會疊加，交集擋不到額外風險。`disallowed-tools`、`model`／`effort` 不變；專案技能的信任要求照舊。
+- **PM 裁決（2027-01-01，SA-424 範圍）：** 本項的聯集只及於技能內嵌命令（ommd 現行唯一的 `allowed-tools` 作用點）；未受信任的專案技能規則不得併入。回合內的暫時授權、`disallowed-tools`、`model`、`effort` 另立 SA-434。
   - **sa 補測（CC 2.1.358，互動、`--permission-mode default`）：CC 是聯集，與本裁決（交集）不同，待 PM 再裁。** 技能 `at` 只列 `Bash(touch:*)`、`mk` 只列 `Bash(mkdir:*)`、`none` 未列。`/at /none`、`/none /at` 的 `touch` 免詢問；`/at /mk`、`/mk /at` 的 `touch` 與 `mkdir` 都免詢問。對照：無技能、`/none`、`/mk`（跑 `touch`）都詢問。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-424/out/cc-allowed.txt`（探針 `probe-allowed.py`）。
 
 # 非功能需求
