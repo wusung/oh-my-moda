@@ -260,7 +260,7 @@
 ## 功能需求
 
 - **FR-309-22 `SubagentStart`：** 每次啟動或恢復子代理觸發一次。`hookSpecificOutput.additionalContext` 加在子代理第一個提示之前；同一子代理再次觸發時，上下文裡已有同一份就不重複加入。結束碼 2 只把 stderr 顯示給使用者，子代理照常啟動。
-- **FR-309-23 `StopFailure`：** API 錯誤結束回合時觸發，不觸發 `Stop`。`last_assistant_message` 是畫面顯示的錯誤文字。`error` 對應：429 → `rate_limit`、529 與其他伺服器錯誤 → `server_error`、401 → `authentication_failed`、模型不存在 → `model_not_found`〔四項實測〕；其他依官方清單（`billing_error`、`invalid_request`、`max_output_tokens` 等），判定不出用 `unknown`（實測 400 回 `unknown`）。結束碼與輸出不影響結果。
+- **FR-309-23 `StopFailure`：** API 錯誤結束回合時觸發，不觸發 `Stop`。涵蓋 HTTP 錯誤、非 HTTP 錯誤（連線被拒、未回應即斷線、請求逾時）、串流中途錯誤（SSE `error` 事件、沒有事件即斷線、部分輸出後斷線或停滯，含保留部分輸出者）與子代理的 API 錯誤。子代理失敗時輸入帶 `agent_id`、`agent_type`，該子代理不觸發 `SubagentStop`，主回合照常觸發 `Stop`。`last_assistant_message` 是畫面顯示的錯誤文字，不含部分輸出。`error` 對應：429 → `rate_limit`、529 與其他伺服器錯誤、非 HTTP 錯誤、部分輸出後中斷 → `server_error`、401 → `authentication_failed`、模型不存在 → `model_not_found`、SSE `error` 事件（`overloaded_error` 實測）與沒有事件即斷線 → `unknown`；其他依官方清單（`billing_error`、`invalid_request`、`max_output_tokens` 等），判定不出用 `unknown`（實測 400 回 `unknown`）。結束碼與輸出不影響結果。`-p` 主回合失敗時須等 hook 執行完（受 hook 逾時限制）才結束行程（PM 重裁，不比照 CC 的遺漏）。
 - **FR-309-24 `PostToolBatch`：** 在該批所有 `PostToolUse`／`PostToolUseFailure` 之後觸發一次；被拒絕的呼叫也列入，`tool_response` 是拒絕訊息。`tool_response` 是模型收到的 `tool_result` 內容（字串或區塊陣列），與 `PostToolUse` 的結構化物件不同。`additionalContext` 只注入下一個模型請求一次。`decision:"block"`、`continue:false`、結束碼 2 → 不發下一個模型請求，訊息顯示為警告並留在對話；`-p` 結束碼 0。
 - **FR-309-25 `PermissionDenied`：** 只在 auto 模式的分類器拒絕時觸發；權限詢問被使用者拒絕、`PreToolUse` 阻擋、`deny` 規則命中都不觸發。`hookSpecificOutput.retry: true` 加一則訊息告訴模型可再試；分類器沒有判定（回應無法解析、另一道安全檢查拒絕分類請求）時忽略。結束碼與 stderr 忽略。
 - **FR-309-26 `UserPromptExpansion`：** 使用者直接輸入 skill、自訂命令（`slash_command`）或 MCP prompt（`mcp_prompt`）時觸發；內建命令、一般文字、模型透過 `Skill` 工具呼叫不觸發。`prompt` 是輸入原文，`command_args` 保留原空白。`decision:"block"` 或結束碼 2 → 不展開、不發模型請求，向使用者顯示 `UserPromptExpansion operation blocked by hook:`、理由與原輸入；`-p` 結束碼 0。`additionalContext` 隨展開後的提示送出。
@@ -276,6 +276,12 @@
 - AC-309-22（FR-309-25）：auto 模式、stub 分類器拒絕 → `PermissionDenied` 含 `tool_name`、`tool_input`、`tool_use_id`、`reason`；有判定的拒絕且 hook 回 `retry:true` → 下一個請求多一則可再試的訊息；分類器回無法解析的內容 → 沒有該訊息。對照：`--disallowedTools` 命中同一呼叫 → 沒有 `PermissionDenied`。
 - AC-309-23（FR-309-26）：專案命令 `mycmd`，`-p "/mycmd x  y"` → 紀錄依序為 `UserPromptSubmit`、`UserPromptExpansion`（`command_name: mycmd`、`command_args: "x  y"`）。對照：`-p go` 沒有 `UserPromptExpansion`。
 - AC-309-24（FR-309-26）：hook 回 `decision:"block"` 或 `exit 2` → 模型請求 0 次、輸出含理由與原輸入、結束碼 0；回 `additionalContext` → 請求同時含展開內容與該文字。
+- AC-309-32（FR-309-23，非 HTTP）：base URL 指向沒有監聽的埠、stub 收到請求後直接斷線、stub 不回應直到請求逾時，各一次 → `StopFailure` 一次、`error: server_error`、沒有 `Stop` 紀錄。對照：同一設定改為正常回覆 → 只有 `Stop`。
+- AC-309-33（FR-309-23，串流中途）：stub 送出部分文字後（a）送 SSE `error` 事件 → `error: unknown`；（b）不送 `message_stop` 即斷線 → `error: server_error`。兩者各觸發 `StopFailure` 一次、沒有 `Stop`，`last_assistant_message` 不含部分文字。對照：同樣的部分文字後送完 `message_stop` → 只有 `Stop`。
+- AC-309-34（FR-309-23，子代理）：子代理的請求回 500、主代理的請求正常 → 依序有 `SubagentStart`、帶同一 `agent_id` 與 `agent_type` 的 `StopFailure`、主回合的 `Stop`；沒有 `SubagentStop`。對照：子代理請求改為正常回覆 → `SubagentStart`、`SubagentStop`、`Stop`，沒有 `StopFailure`。
+- AC-309-35（FR-309-23，`-p` 等待 hook）：`StopFailure` hook 先睡 3 秒再寫紀錄，`-p` 主回合收到 500 → 行程結束時紀錄已完整。
+
+AC-309-32～35 用 ommd `-p` 執行，依賴 AC-309-35 的等待行為；AC-309-35 未過時，前三項的「沒有紀錄」不能判定為未觸發。與 CC 對照時，主回合情境用互動模式（CC `-p` 主回合可能在 hook 寫完前結束，見下方補測）。
 
 未實測：互動模式、子代理恢復與 teammate、`mcp_prompt`、`command_source` 的其他值、分類器有判定時的 `reason` 與 `retry`。
 
@@ -370,3 +376,4 @@
 - 2026-12-31：回填 lead／pm 裁決（handoff/REQ-backfill-20261231-sa.md B 段）：`SessionStart` 紀錄、時機與通知；`SessionEnd` 預算與輸出；`PermissionRequest` 一律詢問類、多個 `updatedInput`、不觸發範圍（與 CC 文件不同處在條文註明）；`PreCompact` 反覆壓縮與重複訊息。修訂現況、FR-309-13、14、17、18、20 與 AC-309-09、12、13、15。
 - 2026-12-31：SA-413 第二批五個事件的條文與 AC（FR-309-22～26、AC-309-18～24）。
 - 2026-12-31：SA-414 第三批七個事件與 `--maintenance`（FR-309-27～33、AC-309-25～31）。
+- 2026-12-31：依 PM 重裁（StopFailure 照 CC）同步 FR-309-23，新增 AC-309-32～35。
