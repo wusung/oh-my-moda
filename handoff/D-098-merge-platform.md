@@ -1,4 +1,3 @@
-**暫緩合併：** 第 2 張 PR（訂閱的傳輸層）第 3 個 commit 尚未完成，lead 正在做修正檔；審查通過後由 lead 刪除本行。
 **Task ID:** D-098
 **PR:** #1051 https://github.com/wusung/oh-my-moda/pull/1051
 **分支：** D-098-swe-20262712
