@@ -118,15 +118,29 @@ if [ "$R4" = 0 ] && [ -n "$W4" ] && grep -q SA013-DONE "$ROOT/out/a4.txt" && [ "
   ok 4 "stderr 警告「$W4」，仍送出請求並輸出回覆，rc=0"
 else ng 4 "rc=$R4 警告=${W4:-無} 回覆=$(grep -c SA013-DONE "$ROOT/out/a4.txt")"; fi
 
-# 5 AC-013-05：提供指令顯示目前允許／拒絕清單（-p "/permissions"，本地處理）
+# 5 AC-013-05（REQ-013 FR-013-05；REQ-296 FR-296-03）：清單由互動模式 /permissions 顯示；-p "/permissions" 印不可用、不送模型、結束碼 0
 : > "$LOG"
 O5=$(set -o pipefail; timeout 30 "$BIN" -p --allowed-tools "Bash(git *) Edit" --disallowed-tools "Write" "/permissions" </dev/null 2>&1 | head -200); R5=$?
 N5=$(grep -c . "$LOG")
-L5=$(grep -E '工具(允許|拒絕)清單' <<<"$O5" | paste -sd'|')
-echo "  #5 rc=$R5 nreq=$N5 out=$L5"
-if grep -q '允許清單.*Bash(git \*), Edit' <<<"$O5" && grep -q '拒絕清單.*Write' <<<"$O5" && [ "$N5" = 0 ]; then
-  ok 5 "/permissions 顯示允許「Bash(git *), Edit」與拒絕「Write」，未送模型請求"
-else ng 5 "輸出：$(head -5 <<<"$O5" | paste -sd'|')"; fi
+echo "  #5 rc=$R5 nreq=$N5 out=$(head -3 <<<"$O5" | paste -sd'|')"
+if [ "$R5" = 0 ] && grep -qF "/permissions isn't available in this environment." <<<"$O5" && [ "$N5" = 0 ]; then
+  ok 5 "-p /permissions 印不可用訊息，rc=0，未送模型請求"
+else ng 5 "rc=$R5 nreq=$N5 輸出：$(head -5 <<<"$O5" | paste -sd'|')"; fi
+# 5i 互動 /permissions（tmux）：<tag> [旗標…] → 畫面存 $ROOT/out/<tag>.screen
+command -v tmux >/dev/null || { echo "需要 tmux"; exit 2; }
+screen() { local tag=$1 sock="sa013-$$-$1"; shift
+  tmux -L "$sock" new-session -d -s s -x 160 -y 50 -c "$P" "$(printf '%q ' env OMMD_TRUST_WORKSPACE=1 OMMD_SESSIONS_DIR="$ROOT/sessions" timeout 60 "$(command -v "$BIN")" "$@")"
+  sleep 4; tmux -L "$sock" send-keys -t s -l "/permissions"; sleep 1; tmux -L "$sock" send-keys -t s Enter; sleep 3
+  tmux -L "$sock" capture-pane -p -t s -S -200 > "$ROOT/out/$tag.screen" 2>&1; tmux -L "$sock" kill-server 2>/dev/null; }
+: > "$LOG"
+screen i5 --allowed-tools "Bash(git *) Edit" --disallowed-tools "Write"
+screen i5c   # 對照：不給旗標時畫面不得出現 Bash(git *)
+N5i=$(grep -c . "$LOG")
+sed 's/^/  | /' "$ROOT/out/i5.screen" | grep -v '^  | *$' | tail -15
+if grep -qF 'Bash(git *)' "$ROOT/out/i5.screen" && grep -q '允許.*Bash(git \*)' "$ROOT/out/i5.screen" && grep -q '拒絕.*Write' "$ROOT/out/i5.screen" \
+   && ! grep -qF 'Bash(git *)' "$ROOT/out/i5c.screen" && grep -q '/permissions\|允許\|拒絕' "$ROOT/out/i5c.screen" && [ "$N5i" = 0 ]; then
+  ok 5i "互動 /permissions 顯示允許 Bash(git *) 與拒絕 Write；不給旗標時沒有 Bash(git *)；未送模型請求"
+else ng 5i "nreq=$N5i；畫面見 $ROOT/out/i5.screen、i5c.screen"; fi
 
 # 6（PM 2026-12-20 Redo 範圍）settings 檔 allowedTools／disallowedTools 在執行路徑生效
 printf '{"allowedTools":["Bash(touch *)"],"disallowedTools":["Write"]}\n' > "$HOME/.ommd/settings.json"

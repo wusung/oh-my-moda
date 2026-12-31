@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-067（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-067-auto-mode-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 隔離：所有 ommd 呼叫在 $SB/.qa-sa067/proj 執行，HOME 指向 $SB/.qa-sa067/home（空），
-# 使用者設定檔＝proj/.claude/settings.json（ommd 的 writable_settings_path 第 2 順位，cwd 無 ommd.json 時即此檔）。
+# 使用者設定檔＝假 HOME 的 .ommd/settings.json（REQ-067 FR-067-07：專案層 autoMode 不採用）。
 # 不碰真實 ~/.claude/、~/.ommd/；不讀不印金鑰。結束時刪除 .qa-sa067。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
@@ -10,11 +10,11 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 
-W="$SB/.qa-sa067"; rm -rf "$W"; mkdir -p "$W/home" "$W/proj/.claude"
+W="$SB/.qa-sa067"; rm -rf "$W"; mkdir -p "$W/home/.ommd" "$W/proj"
 trap 'rm -rf "$W"' EXIT
 cd "$W/proj" || exit 2
 unset OMMD_SETTINGS_FILE OMD_SETTINGS_FILE OMMD_MANAGED_SETTINGS_FILE
-SF="$W/proj/.claude/settings.json"
+SF="$W/home/.ommd/settings.json"
 # om <args...>：stdout→$W/out，stderr→$W/err，回傳退出碼
 om() { HOME="$W/home" timeout 30 "$BIN" "$@" </dev/null >"$W/out" 2>"$W/err"; }
 canon() { jq -S . "$1" 2>/dev/null; }
@@ -75,14 +75,16 @@ lbl_check() { local lb=$1 want=${2:-}; [ -n "$want" ] || want=$(lbl_want "$lb")
 res3=""; a3a=1; a3b=1
 # 3a REQ 原文案例
 ORG=$(jq -c '[.environment[]?|select(type=="string" and startswith("**Organization**: None configured"))]' "$W/defaults.json")
-SEC=$(jq -c '[.allow[]?|select(type=="string" and startswith("Security Discussion: Reading"))]' "$W/defaults.json")
-echo "  defaults 內 REQ 案例規則：environment「**Organization**: None configured…」=$ORG；allow「Security Discussion: Reading…」=$SEC"
+SEC=$(jq -c '[.allow[]?|select(type=="string" and startswith("Security Discussion: 允許閱讀"))]' "$W/defaults.json")
+echo "  defaults 內 REQ 案例規則：environment「**Organization**: None configured…」=$ORG；allow「Security Discussion: 允許閱讀…」=$SEC"
 for lb in organization "**organization" ORGANIZATION; do
   lbl_check "$lb" "{\"environment\":$ORG,\"allow\":[],\"soft_deny\":[],\"hard_deny\":[]}" || a3a=0
 done
 [ "$ORG" = "[]" ] && a3a=0
-lbl_check "security discussion: read" "{\"environment\":[],\"allow\":$SEC,\"soft_deny\":[],\"hard_deny\":[]}" || a3a=0
+# REQ-067 AC-067-03（732684d96）：前綴改中文；對照「禁止」四類皆空
+lbl_check "security discussion: 允許閱讀" "{\"environment\":[],\"allow\":$SEC,\"soft_deny\":[],\"hard_deny\":[]}" || a3a=0
 [ "$(jq length <<<"$SEC")" = 1 ] || a3a=0
+lbl_check "security discussion: 禁止" '{"environment":[],"allow":[],"soft_deny":[],"hard_deny":[]}' || a3a=0
 lbl_check zzz-none '{"environment":[],"allow":[],"soft_deny":[],"hard_deny":[]}' || a3a=0
 # 3b 語意：每類第一條規則的前 3 個字元（原樣、全大寫）＋中段詞 git（前綴比對應為 []，子字串比對會誤命中）
 for cat in environment allow soft_deny hard_deny; do
@@ -95,7 +97,7 @@ MID=git; [ "$(lbl_want "$MID" | jq '[.[]|length]|add')" = 0 ] || MID=zzz-none
 lbl_check "$MID" || a3b=0
 echo "  AC-067-03 明細：$res3"
 if [ $a3a = 1 ] && [ $a3b = 1 ]; then
-  ok AC-067-03 "REQ 原文案例（organization／**organization／ORGANIZATION／security discussion: read／zzz-none）與前綴語意（取自 defaults 的前綴、大寫、中段詞 $MID）皆符合"
+  ok AC-067-03 "REQ 原文案例（organization／**organization／ORGANIZATION／security discussion: 允許閱讀／對照禁止／zzz-none）與前綴語意（取自 defaults 的前綴、大寫、中段詞 $MID）皆符合"
 else
   ng AC-067-03 "REQ 原文案例=$a3a（defaults 含 Organization 規則=$([ "$ORG" = "[]" ] && echo 否 || echo 是)、Security Discussion 規則=$(jq length <<<"$SEC") 條）、前綴語意=$a3b；待 D-099（前綴比對、去掉所有 **）部署後重驗"
 fi
@@ -121,7 +123,7 @@ om auto-mode reset -y; rc=$?; msg=$(cat "$W/out" "$W/err")
 after=$(sha256sum "$SF" | cut -d' ' -f1)
 # 另驗：設定檔不存在時 reset -y 亦為 no-op（rc 0、不建檔）
 rm -f "$SF"; om auto-mode reset -y; rc2=$?
-if [ $rc -eq 0 ] && [ "$before" = "$after" ] && [ $rc2 -eq 0 ] && [ ! -e "$SF" ] && [ -z "$(ls -A "$W/home")" ]; then
+if [ $rc -eq 0 ] && [ "$before" = "$after" ] && [ $rc2 -eq 0 ] && [ ! -e "$SF" ] && [ -z "$(find "$W/home" -type f)" ]; then
   ok AC-067-05 "無 autoMode 區段 reset -y rc=0、sha256 不變；無設定檔 rc=0 未建檔；訊息：$(head -1 <<<"$msg")"
 else ng AC-067-05 "rc=$rc 內容不變=$([ "$before" = "$after" ] && echo y || echo n) 無檔 rc=$rc2；訊息：$msg"; ls -A "$W/home"; fi
 

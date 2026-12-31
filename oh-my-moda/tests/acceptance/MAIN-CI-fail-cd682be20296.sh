@@ -13,9 +13,15 @@ command -v gh >/dev/null || { ng 0 "gh 不存在"; exit 1; }
 ver=$(HOME="$SB" timeout 30 "$BIN" --version </dev/null 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?' | head -1)
 [ -n "$ver" ] || { ng 1 "取不到執行檔版本：$BIN --version"; exit 1; }
 tag=v$ver
-sha=$(git -C "$GITDIR" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) || sha=
-[ -n "$sha" ] || sha=$(timeout 60 gh api "repos/$REPO/commits/$tag" --jq .sha 2>/dev/null | grep -E '^[0-9a-f]{40}$')
-[ -n "$sha" ] || { ng 1 "版本 $ver 找不到 tag $tag（本機與 GitHub 都沒有），無法對應 CI run"; exit 1; }
+# main 部署不打版號 tag（55881222f），版本形如 0.0.0-main.g<sha>：commit 直接取自版本字串；其他版本照舊由 tag 找
+resolve() { local v=$1 s=
+  if [[ $v =~ -main\.g([0-9a-f]{7,40})$ ]]; then s=$(git -C "$GITDIR" rev-parse -q --verify "${BASH_REMATCH[1]}^{commit}" 2>/dev/null)
+  else s=$(git -C "$GITDIR" rev-parse -q --verify "refs/tags/v$v^{commit}" 2>/dev/null) || s=
+    [ -n "$s" ] || s=$(timeout 60 gh api "repos/$REPO/commits/v$v" --jq .sha 2>/dev/null | grep -E '^[0-9a-f]{40}$'); fi
+  printf '%s' "$s"; }
+sha=$(resolve "$ver")
+[ -n "$sha" ] || { ng 1 "版本 $ver 對不到 commit（main 版本取 g<sha>，其他版本取 tag $tag），無法對應 CI run"; exit 1; }
+[ -z "$(resolve 0.0.0-main.g0000000000)" ] && ok 1c "對照：不存在的 sha 版本解析不出 commit" || ng 1c "對照失效：不存在的 sha 版本解析出 commit"
 runs=$(timeout 60 gh run list --repo "$REPO" --commit "$sha" --limit 50 --json databaseId,headSha,headBranch,status,conclusion,workflowName,createdAt 2>&1) || { ng 1 "查詢 $tag（${sha:0:9}）的 run 失敗：$runs"; exit 1; }
 run=$(jq -c --arg s "$sha" '[.[]|select(.workflowName=="ci" and .headSha==$s)]|sort_by(.createdAt)|last // empty' <<<"$runs" 2>/dev/null)
 [ -n "$run" ] || { ng 1 "$tag（${sha:0:9}）沒有 ci workflow 的 run；該 commit 的 run：$(jq -c '[.[]|"\(.workflowName)=\(.conclusion)"]' <<<"$runs")"; exit 1; }

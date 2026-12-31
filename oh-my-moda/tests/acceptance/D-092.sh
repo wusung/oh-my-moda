@@ -9,6 +9,8 @@ export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不�
 unset TMUX SSL_CERT_FILE SSL_CERT_DIR HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 export HOME="$SB/D-092-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-D-092-$$"; mkdir -p "$ROOT" || exit 2
+# 中斷／逾時／提早結束也關掉本次私有 socket 的 tmux server（remain-on-exit 會讓它永久存活）
+trap 'tmux -S "$ROOT/t.sock" kill-server 2>/dev/null' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 cat > "$ROOT/t.py" <<'PY'
 # ---- 共用：127.0.0.1 stub（base URL 路徑 /<tag> 分情境）、非互動執行、tmux 120x40 真 TTY 互動 ----
 import http.server, json, os, re, subprocess, sys, threading, time
@@ -143,7 +145,12 @@ for k, f in (("safe", "--safe-mode"), ("bare", "--bare")): c = T[k]; check("3-" 
 c = T["broken"]; check("4a", alive(c) and re.search(r"^Warning: .*外掛", c.err, re.M), "registry 壞檔只警告、會話照常：" + st(c))
 c = T["gone"]; check("4b", alive(c) and re.search(r"^Warning: .*qagone", c.err, re.M) and loaded(c.err), "外掛目錄不見只警告，其餘外掛仍載入：" + st(c))
 c = T["nopath"]; check("4c", alive(c) and re.search(r"^Warning: .*未記錄安裝路徑", c.err, re.M) and "已自動載入" not in c.err, "舊 registry 無 path：警告並提示重新 install：" + st(c))
-c = T["conf"]; w = c.scr.replace("\n", ""); check("5", re.search(r"Warning: 外掛 '[^']*' 的技能 'qaplug' 已由其他外掛載入", w) and "已自動載入" not in w and "STUB-DONE" in w, "--plugin-dir 與 registry 技能撞名：明確指定者優先、registry 者略過並警告：" + dbg(c.scr), "畫面：" + one(c.scr, 600))
+# REQ-311 FR-311-03（AC-311-04）：技能同名只略過衝突的技能，不得略過整個外掛（SA-348 起）；故 registry 外掛仍列為已載入但技能元件數為 0。
+# 明確指定者（--plugin-dir）優先沿用 D-092 lead 裁決。
+SKIPW = r"Warning: plugin \"qaplug\": skill 'qaplug' is already loaded, skipped"
+c = T["conf"]; w = c.scr.replace("\n", ""); put(ROOT + "/conf.screen", c.scr); check("5", re.search(SKIPW, w) and re.search(r"已自動載入 '[^']*qaplug'（0 個元件", w) and not re.search(r"已自動載入 '[^']*qaplug'（[1-9]", w) and "STUB-DONE" in w, "--plugin-dir 與 registry 技能撞名：明確指定者優先、registry 者的同名技能略過並警告：" + dbg(c.scr), "畫面：" + one(c.scr, 600))
+# 對照：同一個 registry 外掛、不帶 --plugin-dir（1b 會話）→ 不得有略過警告，元件數為 1
+w = T["tui"].scr.replace("\n", ""); check("5-ctl", not re.search(SKIPW, w) and re.search(r"已自動載入 '[^']*qaplug'（1 個元件", w), "對照（無 --plugin-dir）：無撞名警告、技能載入 1 個元件：" + dbg(T["tui"].scr), "畫面：" + one(T["tui"].scr, 600))
 finish()
 PY
 timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$BIN" </dev/null; rc=$?

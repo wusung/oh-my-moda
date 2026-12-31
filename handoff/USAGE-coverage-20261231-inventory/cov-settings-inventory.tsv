@@ -1,0 +1,166 @@
+鍵	檔案:行號	usage.md 行號	備註
+model（字串或物件）	oh-my-moda/crates/oh-my-moda-config/src/settings/model_settings.rs:81	5228	預設空（由 OMMD_MODEL 等決定）
+model.name	oh-my-moda/crates/oh-my-moda-config/src/settings/model_settings.rs:84	3207	預設空
+model.endpoint	oh-my-moda/crates/oh-my-moda-config/src/settings/model_settings.rs:47	5223	預設 http://127.0.0.1:4000
+model.api_key	oh-my-moda/crates/oh-my-moda-config/src/settings/model_settings.rs:49	2172	預設空
+permissions.defaultMode	oh-my-moda/crates/oh-my-moda-config/src/permission_mode.rs:104	597	預設 default
+permissions.mode（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:15	5725	舊鍵
+permissions.prompts	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:18	5227	
+permissions.allow	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:21	121	預設 []
+permissions.deny	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:24	5227	預設 []
+permissions.ask	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:27	5227	預設 []
+permissions.denyInsteadOfPrompting	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:29	1402	預設 false
+permissions.disableBypassPermissionsMode	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:32	2702	預設未啟用
+permissions.disableAutoMode	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:35	2702	預設未啟用
+disableAutoMode（頂層）	oh-my-moda/crates/oh-my-moda-config/src/settings.rs:128	2702	預設未啟用
+permissions.plansDirectory	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:38	609	
+permissions.plans_directory（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:8	609	舊鍵
+permissions.additionalDirectories	oh-my-moda/crates/oh-my-moda-config/src/block.rs:158	1596	預設 []
+permissions.blockReadsOutsideWorkingDirectories	oh-my-moda/crates/oh-my-moda-config/src/block.rs:83	290	預設 false
+permissions.blockWritesOutsideWorkingDirectories	oh-my-moda/crates/oh-my-moda-config/src/block.rs:84	2682	預設 false
+permissions.block_writes_outside_working_directories	oh-my-moda/crates/oh-my-moda-config/src/settings/permissions_settings.rs:42	5227	已解析但無作用；見 (B)
+keybindings.bindings	oh-my-moda/crates/oh-my-moda-config/src/settings/keybindings_settings.rs:9	5199	已解析但無作用（實際快捷鍵檔為 ~/.claude/keybindings.json，亦未生效）
+hooks.<事件>[]	oh-my-moda/crates/oh-my-moda-config/src/settings/hooks_settings.rs:15	3479	預設 {}
+hooks.<事件>[].matcher	oh-my-moda/crates/oh-my-moda-config/src/settings/hooks_settings.rs:27	3479	
+hooks.<事件>[].hooks[]	oh-my-moda/crates/oh-my-moda-config/src/settings/hooks_settings.rs:30	3479	
+…hooks[].type	oh-my-moda/crates/oh-my-moda-config/src/settings/hook_command.rs:21	4032	預設 command
+…hooks[].command	oh-my-moda/crates/oh-my-moda-config/src/settings/hook_command.rs:26	3567	
+…hooks[].args	oh-my-moda/crates/oh-my-moda-config/src/settings/hook_command.rs:29	3567	
+…hooks[].timeout	oh-my-moda/crates/oh-my-moda-config/src/settings/hook_command.rs:32	3982	
+…hooks[].onFailure	oh-my-moda/crates/oh-my-moda-config/src/settings/hook_command.rs:34	4008	預設 continue
+…hooks[].url	oh-my-moda/crates/oh-my-moda-config/src/settings/http_hook.rs:28	4062	
+…hooks[].headers	oh-my-moda/crates/oh-my-moda-config/src/settings/http_hook.rs:29	4071	
+…hooks[].allowedEnvVars	oh-my-moda/crates/oh-my-moda-config/src/settings/http_hook.rs:30	4072	
+disableAllHooks	oh-my-moda/crates/oh-my-moda-config/src/settings/hook_policy.rs:10	683	
+allowManagedHooksOnly	oh-my-moda/crates/oh-my-moda-config/src/settings/hook_policy.rs:11	683	
+disableSkillShellExecution	oh-my-moda/crates/oh-my-moda-config/src/settings/skill_shell.rs:7	5395	
+allowedHttpHookUrls	oh-my-moda/crates/oh-my-moda-config/src/settings/http_hook.rs:9	4076	
+httpHookAllowedEnvVars	oh-my-moda/crates/oh-my-moda-config/src/settings/http_hook.rs:10	4077	
+skills.paths	oh-my-moda/crates/oh-my-moda-config/src/settings/skills.rs:15	缺（僅 5232 提合併規則）	預設 []；每個目錄下放 <名稱>/SKILL.md
+skills.auto_load	oh-my-moda/crates/oh-my-moda-config/src/settings/skills.rs:18	缺	預設 true；false 時忽略 skills.paths
+skillOverrides.<名稱>	oh-my-moda/crates/oh-my-moda-config/src/settings/from_file.rs:134	5425	
+skillListingMaxDescChars	oh-my-moda/crates/oh-my-moda-config/src/settings/skills/listing.rs:7	5435	預設 1536
+skillListingBudgetFraction	oh-my-moda/crates/oh-my-moda-config/src/settings/skills/listing.rs:8	5436	預設 0.01
+pluginRedirects	oh-my-moda/crates/oh-my-moda-config/src/settings.rs:96	4750	
+context.autocompact	oh-my-moda/crates/oh-my-moda-config/src/settings/context.rs:8	缺	舊鍵；優先序最低；預設空（等同 auto）
+context.autoCompactWindow	oh-my-moda/crates/oh-my-moda-config/src/settings/context.rs:13	3410	舊鍵
+context.summary_length	oh-my-moda/crates/oh-my-moda-config/src/settings/context.rs:18	缺	已解析但無作用（預設 30）
+context.preserve_remember	oh-my-moda/crates/oh-my-moda-config/src/settings/context.rs:21	缺	已解析但無作用（預設 true）
+autoCompactWindow	oh-my-moda/crates/oh-my-moda-config/src/autocompact_window.rs:20	3334	預設 auto
+autoCompactEnabled	oh-my-moda/crates/oh-my-moda-config/src/autocompact_window.rs:197	3335	預設開啟
+worktree.baseRef	oh-my-moda/crates/oh-my-moda-config/src/settings/worktree.rs:4	2842	預設 fresh
+worktree.base_ref（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/worktree.rs:5	2855	舊鍵
+sandbox.enabled	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:41	2065	預設 false
+sandbox.filesystem.allowWrite	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:72	1853	預設 []
+sandbox.filesystem.denyWrite	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:75	1853	預設 []
+sandbox.filesystem.denyRead	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:78	1853	預設 []
+sandbox.filesystem.allowRead	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:81	1907	預設 []
+sandbox.network.allowedDomains	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:151	1854	預設 []／false
+sandbox.network.deniedDomains	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:154	1965	預設 []／false
+sandbox.network.allowAllUnixSockets	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:157	1972	預設 []／false
+sandbox.network.strictAllowlist	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:160	1963	預設 []／false
+sandbox.network.allowManagedDomainsOnly	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:163	1967	預設 []／false
+sandbox.network.proxy	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:149	1970	預設未設
+sandbox.excludedCommands	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:49	1855	預設 []
+sandbox.excluded_commands（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:49	1861	舊鍵
+sandbox.failIfUnavailable	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:52	1856	預設 false
+sandbox.fail_if_unavailable（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:52	1861	舊鍵
+sandbox.allowUnsandboxedCommands	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:55	2013	預設 true
+sandbox.allow_unsandboxed_commands（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:55	1861	舊鍵
+sandbox.certificateMasking.paths	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:172	2067	已解析但無作用（僅 sandbox 狀態顯示；usage 已註明未實作）
+sandbox.certificate_masking（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:58	1861	舊鍵；已解析但無作用
+sandbox.credentials.preset	oh-my-moda/crates/oh-my-moda-config/src/settings/sandbox.rs:119	1910	standard／none
+vim.editorMode	oh-my-moda/crates/oh-my-moda-config/src/settings/vim.rs:18	4609	已解析但無作用（僅 ommd vim 顯示）；預設 default
+vim.vimInsertModeRemaps	oh-my-moda/crates/oh-my-moda-config/src/settings/vim.rs:21	缺	已解析但無作用（僅 ommd vim 顯示）
+checkpoint.enabled	oh-my-moda/crates/oh-my-moda-config/src/settings/checkpoint.rs:11	2304	已解析但無作用（預設 false）；見 (B)
+checkpoint.max_checkpoints	oh-my-moda/crates/oh-my-moda-config/src/settings/checkpoint.rs:14	2304	已解析但無作用（預設 100）；見 (B)
+checkpoint.cleanup_period_days	oh-my-moda/crates/oh-my-moda-config/src/settings/checkpoint.rs:17	2304	已解析但無作用（預設 30）；見 (B)
+statusLine.type	oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs:18	3049	已解析但無作用（不檢查值）
+statusLine.command	oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs:21	3050	預設空
+statusLine.padding	oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs:24	3051	預設 0
+statusLine.refreshInterval	oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs:27	3052	預設 0（不定時）
+statusLine.hideVimModeIndicator	oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs:30	3053	已解析但無作用；見 (B)
+outputStyle	oh-my-moda/crates/oh-my-moda-config/src/settings.rs:170	4236	預設 Default
+agent	oh-my-moda/crates/oh-my-moda-config/src/settings.rs:174	6450	
+modelOverrides	oh-my-moda/crates/oh-my-moda-config/src/settings.rs:147	5109	預設 {}
+fallbackModel	oh-my-moda/crates/oh-my-moda-config/src/settings/from_file.rs:144	5182	
+tools	oh-my-moda/crates/oh-my-moda-config/src/settings/from_file.rs:178	5157	預設內建集合
+allowedTools	oh-my-moda/crates/oh-my-moda-config/src/settings/from_file.rs:182	122	
+allowed_tools（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/from_file.rs:182	5159	
+disallowedTools	oh-my-moda/crates/oh-my-moda-config/src/settings/from_file.rs:183	122	
+disallowed_tools（別名）	oh-my-moda/crates/oh-my-moda-config/src/settings/from_file.rs:183	5159	
+autoMode.environment	oh-my-moda/crates/oh-my-moda-config/src/auto_mode.rs:18	2597	預設用內建
+autoMode.allow	oh-my-moda/crates/oh-my-moda-config/src/auto_mode.rs:20	2597	預設用內建
+autoMode.soft_deny	oh-my-moda/crates/oh-my-moda-config/src/auto_mode.rs:22	2597	預設用內建
+autoMode.hard_deny	oh-my-moda/crates/oh-my-moda-config/src/auto_mode.rs:24	2597	預設用內建
+autoMode.<類>[].{label,description,tool,pattern}	oh-my-moda/crates/oh-my-moda-config/src/auto_mode/entry.rs:7	2609	舊格式，只供讀入
+bashOutputMaxChars	oh-my-moda/crates/oh-my-moda-config/src/settings.rs:176	380	4000～128000
+providers.<id>.apiKey	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:46	6568	
+providers.<id>.baseURL	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:49	6566	
+providers.<id>.name	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:53	缺	已解析但無作用（顯示名稱未被使用）
+providers.<id>.env	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:56	6567	
+providers.<id>.api	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:59	6571	
+providers.<id>.headers	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:66	6572	
+providers.<id>.compatibility.maxTokensField	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:84	6570	
+providers.<id>.models.<模型>	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/definition.rs:69	6569	
+providers.<id>.models.<模型>.compatibility.maxTokensField	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:36	6570	
+providers.<id>.models.<模型>.name	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:30	缺	已解析但無作用
+providers.<id>.models.<模型>.limit.context	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:33	6556	僅在範例
+providers.<id>.models.<模型>.limit.output	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:33	6556	僅在範例
+providers.<id>[.models.<模型>].capabilities.reasoning.supported	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:42	6539	預設 false
+providers.<id>[.models.<模型>].capabilities.reasoning.effort	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:42	缺	已解析但無作用
+providers.<id>[.models.<模型>].capabilities.input	oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:39	缺	已解析但無作用
+inferenceIdpOidc	oh-my-moda/crates/oh-my-moda-config/src/settings.rs:186	402	僅 managed；預設未設（走模擬流程）
+availableModels	oh-my-moda/crates/oh-my-moda-config/src/settings/policy_layers.rs:28	2716	
+deniedModels	oh-my-moda/crates/oh-my-moda-config/src/settings/policy_layers.rs:29	2716	
+availableModelsMatch	oh-my-moda/crates/oh-my-moda-config/src/settings/policy_layers.rs:30	2716	
+enforceAvailableModels	oh-my-moda/crates/oh-my-moda-config/src/settings/policy_layers.rs:31	2722	
+showTurnDuration	oh-my-moda/crates/oh-my-moda-config/src/show_turn_duration.rs:10	934	
+autoMemoryEnabled	oh-my-moda/crates/oh-my-moda-config/src/auto_memory.rs:10	5097	
+alwaysThinkingEnabled	oh-my-moda/crates/oh-my-moda-config/src/always_thinking.rs:11	5941	
+sessionRecap	oh-my-moda/crates/oh-my-moda-config/src/session_recap.rs:12	3394	
+cleanupPeriodDays	oh-my-moda/crates/oh-my-moda-config/src/retention.rs:12	395	
+claudeMdExcludes	oh-my-moda/crates/oh-my-moda-config/src/claude_md_excludes.rs:10	4596	
+claudeMd	oh-my-moda/crates/oh-my-moda-config/src/managed_claude_md.rs:11	1821	
+trustedExternalRules	oh-my-moda/crates/oh-my-moda-config/src/trusted_rules.rs:9	4542	
+mcpEventSubscriptions	oh-my-moda/crates/oh-my-moda-config/src/mcp_events.rs:20	4851	
+companyAnnouncements	oh-my-moda/crates/oh-my-moda-config/src/company_announcements.rs:28	1822	
+deniedMcpServers	oh-my-moda/crates/oh-my-moda-config/src/denied_mcp.rs:39	1158	
+deniedMcpServers／allowedMcpServers[].serverName	oh-my-moda/crates/oh-my-moda-config/src/denied_mcp.rs:107	1225	
+deniedMcpServers／allowedMcpServers[].serverUrl	oh-my-moda/crates/oh-my-moda-config/src/denied_mcp.rs:113	1226	
+deniedMcpServers／allowedMcpServers[].serverCommand	oh-my-moda/crates/oh-my-moda-config/src/denied_mcp.rs:120	1228	
+allowedMcpServers	oh-my-moda/crates/oh-my-moda-config/src/denied_mcp/allowed.rs:12	1265	
+allowManagedMcpServersOnly	oh-my-moda/crates/oh-my-moda-config/src/denied_mcp/allowed.rs:13	1292	
+enableAllProjectMcpServers	oh-my-moda/crates/oh-my-moda-config/src/mcpjson_choices.rs:18	1129	
+enabledMcpjsonServers	oh-my-moda/crates/oh-my-moda-config/src/mcpjson_choices.rs:19	1128	
+disabledMcpjsonServers	oh-my-moda/crates/oh-my-moda-config/src/mcpjson_choices.rs:20	1130	
+env	oh-my-moda/crates/oh-my-moda-config/src/settings_env/merge.rs:48	479	
+modelPricing	oh-my-moda/crates/oh-my-moda-config/src/model_pricing.rs:118	3208	
+modelPricing.multiplier	oh-my-moda/crates/oh-my-moda-config/src/model_pricing/parse.rs:25	3219	
+modelPricing.overrides	oh-my-moda/crates/oh-my-moda-config/src/model_pricing/parse.rs:25	3219	
+modelPricing…input	oh-my-moda/crates/oh-my-moda-config/src/model_pricing.rs:5	3225	
+modelPricing…output	oh-my-moda/crates/oh-my-moda-config/src/model_pricing.rs:5	3225	
+modelPricing…cacheRead	oh-my-moda/crates/oh-my-moda-config/src/model_pricing.rs:5	3225	
+modelPricing…cacheWrite5m	oh-my-moda/crates/oh-my-moda-config/src/model_pricing.rs:6	3225	
+modelPricing…cacheWrite1h	oh-my-moda/crates/oh-my-moda-config/src/model_pricing.rs:6	3225	
+modelPricing…cacheWrite	oh-my-moda/crates/oh-my-moda-config/src/model_pricing/parse.rs:11	3229	
+modelPricing…{input,output,cacheRead,cacheWrite}PerMillion（別名）	oh-my-moda/crates/oh-my-moda-config/src/model_pricing/parse.rs:61	缺	既有格式別名
+modelPricing…longPrompt	oh-my-moda/crates/oh-my-moda-config/src/model_pricing/parse.rs:12	3231	
+modelPricing…longPrompt.abovePromptTokens	oh-my-moda/crates/oh-my-moda-config/src/model_pricing/parse.rs:13	3231	
+requiredMinimumVersion	oh-my-moda/crates/oh-my-moda-cli/src/setup/version_gate.rs:11	1801	僅 managed
+requiredMaximumVersion	oh-my-moda/crates/oh-my-moda-cli/src/setup/version_gate.rs:12	1802	僅 managed
+autoUpdates	oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor/checks.rs:112	2377	只影響 ommd doctor 顯示
+autoUpdatesChannel	oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor/checks.rs:123	2377	預設 latest；只影響 doctor 顯示
+extraKnownMarketplaces.<名>.source.{source,path}	oh-my-moda/crates/oh-my-moda-cli/src/commands/plugin/install/known_marketplace.rs:28	缺	只讀 ~/.ommd/settings.json
+mcpServers（--mcp-config／~/.claude.json／~/.ommd.json）	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:140	1172	
+projects.<cwd>.mcpServers（~/.ommd.json）	oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/config/local_store.rs:29	4991	
+projects.<cwd>.{enabled,disabled}McpjsonServers（~/.ommd.json）	oh-my-moda/crates/oh-my-moda-cli/src/commands/mcp/session_load/user_choices.rs:22	1112	內部（由核准畫面寫入）
+mcpServers.<名>.type	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:22	1148	
+mcpServers.<名>.transport（別名）	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:24	5002	
+mcpServers.<名>.command	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:28	1150	
+mcpServers.<名>.args	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:31	1150	
+mcpServers.<名>.env	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:34	1176	
+mcpServers.<名>.url	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:37	1151	
+mcpServers.<名>.headers	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:40	1181	
+mcpServers.<名>.timeout	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:46	1368	
+mcpServers.<名>.allowedCommands	oh-my-moda/crates/oh-my-moda-config/src/mcp.rs:42	缺	僅 --mcp-config 檔＋--restricted 有效
