@@ -4,6 +4,11 @@
 # 範圍外：外掛的 args（ommd 不執行外掛 hook，見 D-201）；docs/usage.md 說明（原始碼／文件條件，驗收檔以 rg 核對，本腳本 SKIP）；
 #         L4 後半「大量 stdin 不卡住」（本腳本未設計大型 payload 觸發，驗收檔註明未驗）。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/D-209-home"; mkdir -p "$HOME/cases"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -101,6 +106,7 @@ start_stub() {
   local c=$1 mode=$2
   rm -f "$c/ready" "$c/tool-ran"
   "$PY" "$STUB" "$c/ready" "$c/tool-ran" "$mode" >"$c/stub.log" 2>&1 &
+  QA_PIDS+=($!)
   SPID=$!
   for _ in $(seq 200); do [ -s "$c/ready" ] && break; sleep 0.05; done
 }
