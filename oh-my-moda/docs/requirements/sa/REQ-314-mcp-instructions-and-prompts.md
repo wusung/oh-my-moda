@@ -175,3 +175,16 @@ v0.12.0；批次 1 改動小，可提前。
 
 > The user's message starts with the slash command /X, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /…, and N more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
 
+## CC 2.1.358 實測：`-p` 未知斜線命令提醒的邊界（sa 2027-01-01，SA-448，`docs/architecture/SA-448/`）
+
+| 輸入 | 附提醒 |
+|---|---|
+| `/zzz`、`/zzz a`、`/ZZZ a`、`/zzz:sub a`、`/zz_9-a b`、`/zzz` 後接換行、`/Init` | 是 |
+| `hey /zzz a`、前置空白、前置換行、`/zzz` 在第二行 | 否 |
+| `/usr/bin/env …`、`/no/such/file …`（首段含第二個 `/`） | 否 |
+| `/usr …`（單段且路徑存在） | 否 |
+| `/zzz.md`、`/zzz,`、`/ab+c/g`、`/中文`、`／zzz` | 否 |
+| `/`、`/ hello`、`// …`、`/* … */`、`!zzz` | 否 |
+
+由上推得的規則（黑箱推論）：第 0 個字元是 `/`，首段（到空白為止）非空且只含 ASCII 英數、`_`、`-`、`:`，且該字串不是檔案系統上存在的路徑。所有情形原文照送、結束碼 0。`stream-json` 輸入與互動模式未測。
+

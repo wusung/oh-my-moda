@@ -2,9 +2,9 @@
 **PR:** #1165 https://github.com/wusung/oh-my-moda/pull/1165
 **分支：** D-405-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-405-swe-20262796
-**Head：** 4233784777d3fcf33d709e19d433622da6223857
+**Head：** c70f4c3ddd81a3f390c119b20aa7e8dce5b844da
 **標題：** 帶 if 的 hook 不能核准工具呼叫
-**開立：** task_pr.py 2027-01-01 03:22:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 06:02:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-405
@@ -25,5 +25,7 @@ Commit `423378477`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-config `--lib`：1329 項通過（run 53011913767）
 - oh-my-moda-agent `--lib`：1724 項通過（run 53020736395）
 - oh-my-moda-cli `d405_`：10 項通過（run 53019130824）
+
+之後併入最新 main（只解測試清單的相鄰行衝突，並加入共用的分隔行註解），由本 PR 的 CI 重新驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

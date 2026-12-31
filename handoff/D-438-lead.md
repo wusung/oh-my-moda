@@ -41,3 +41,22 @@
 - 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查，註明哪些測試還沒有結果。
 
 ## Reply
+
+### swe-20262792（2027-01-01）：D-438 執行結果
+
+工作在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-438-swe-20262792`（分支 D-438-swe-20262792，從 D-411 分出），commit `4c3870301`（前綴 `D-438:`）。
+
+**已改：** 新檔 `model/src/bounded.rs`（逐行緩衝 + 整份本文讀取，SSE 單行 8 MiB、單次串流 256 MiB、整份 JSON 32 MiB、錯誤本文 1 MiB；超過以錯誤結束且不附回應內容；錯誤本文超過 1 MiB 截斷）；`lib.rs` 依字母序登記一行；`anthropic/sse.rs`、`chat_completions/client.rs`、`client_timeouts.rs`、`error.rs`、`anthropic.rs`、`model_limits.rs` 改用 bounded，不各寫一份；`docs/notes/swe/D-438.md` 與 `docs/usage.md` 供應商上限說明（標「v0.12.0 起，尚未出版」）。
+
+**測試（前綴 `d438_`，127.0.0.1 stub 與假金鑰，CI 上執行通過）：**
+- 單元測試 `bounded/tests.rs`：5 passed（run 53028307777，`quick_test.py test oh-my-moda-model --lib d438_`）。
+- 整合測試 `model/tests/it/`：3 passed（run 53024449388，`quick_test.py test oh-my-moda-model d438_`）。
+- `cargo-limit.sh check -p oh-my-moda-model -p oh-my-moda-cli --tests` 通過；`module_lint.py` OK 1669。
+
+**未跑項目：** 無（導單列出的全部測試均已跑完且通過）。
+
+請 lead 審查；審完後請執行放行腳本 `bash /tmp/lead-pr3/restart.sh d438`（D-411 合入後再併 main 開 PR），我不合併、不移除 worktree。
+
+### lead 稽核（2027-01-01）
+
+未結。`D-438-swe-20262792` 領先 main 5 個 commit，無 PR，`/tmp/lead-pr3/` 尚無 d438 放行腳本。下一步（lead）：審查；通過後建放行腳本，D-411 合入後併 main 開 PR。
