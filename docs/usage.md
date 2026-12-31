@@ -3507,6 +3507,13 @@ OMMD_SESSION_ID=my-session ommd stop <id>
 
 （對應 D-177）
 
+### 無法載入的 hook（v0.12.0 起，尚未出版；SA-127 / REQ-118）
+
+設定檔中 `hooks` 的項目若型別不符（例如事件的值不是陣列、群組不是物件、`command` 不是字串或缺失、空白的 `command` 且沒有 `args`），只有寫錯的那一項不載入；同事件的其他群組、同群組的其他 hook、其他事件的 hook 都照常執行。啟動時在 stderr 印出一行警告，每個錯誤一行，訊息含設定檔完整路徑與錯誤位置（例如 `hooks.UserPromptSubmit.0.hooks.1.command`），不含命令、參數或環境變數值。
+
+- `PreToolUse` 的 hook 無法載入且同檔有 `permissions` 時，同檔的 `permissions` 不套用並標記 fail-closed（見「各層 hook 的合併與停用」）。
+- 找不到執行檔或沒有執行權限時，只在啟動時警告，hook 本身仍載入，執行時的處理不變（PreToolUse 失敗預設放行，設 `"onFailure": "block"` 時阻擋）。
+
 ### Hook 參數（`args` 欄位，對應 D-209 / REQ-311 FR-311-08）
 
 適用於 v0.11.0 起。**v0.10.0 與更早的版本會忽略 `args`**，參數請直接寫在 `command`。
