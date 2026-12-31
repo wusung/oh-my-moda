@@ -32,10 +32,10 @@ fn claude_code_tool_names_match_the_ommd_tool() {
 /// SA-346：`SubagentStop` 比對子代理類型（完全相符、區分大小寫；`""`／`*` 全符合；其他為正規表示式）。
 #[test]
 fn subagent_stop_matches_agent_type() {
-    for matcher in ["", "*", "zt", "z.*", "^zt$"] {
+    for matcher in ["", "*", "zt", "z.*", "^zt$", "t$"] {
         assert!(applies("SubagentStop", matcher, "zt"), "{matcher}");
     }
-    for matcher in ["other", "ZT", "Zt", "t$", "["] {
+    for matcher in ["other", "ZT", "Zt", "t", "^t", "["] {
         assert!(!applies("SubagentStop", matcher, "zt"), "{matcher}");
     }
     // 主會話沒有代理類型：空目標只在空字串與 `*` 時相符
