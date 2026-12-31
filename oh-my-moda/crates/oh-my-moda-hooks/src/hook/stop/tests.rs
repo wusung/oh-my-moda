@@ -227,17 +227,29 @@ fn event_name_in_failure_messages() {
     let stdout = r#"{"decision":"block","reason":"RB"}"#;
     let sub = judge("SubagentStop", HookOutcome::Exit2 { stdout: stdout.to_string(), stderr: String::new() }, false);
     assert_eq!(sub.outcome.reasons, ["RB"]);
+    // exit 2 與空 stderr：預設理由放進 reasons，failure 為 None
     let stopped = judge(
         "Stop",
-        HookOutcome::Exit2 { stdout: String::new(), stderr: "boom".to_string() },
+        HookOutcome::Exit2 { stdout: String::new(), stderr: String::new() },
         false,
     );
-    assert!(stopped.failure.unwrap().contains("Stop"));
+    assert_eq!(stopped.outcome.reasons, ["blocked by Stop hook (exit 2)"]);
+    assert!(stopped.failure.is_none());
     let sub_stopped = judge(
         "SubagentStop",
-        HookOutcome::Exit2 { stdout: String::new(), stderr: "boom".to_string() },
+        HookOutcome::Exit2 { stdout: String::new(), stderr: String::new() },
         false,
     );
-    assert!(sub_stopped.failure.unwrap().contains("SubagentStop"));
+    assert_eq!(sub_stopped.outcome.reasons, ["blocked by SubagentStop hook (exit 2)"]);
+    assert!(sub_stopped.failure.is_none());
+    // Failed：warnings 第一則以 `warning: SubagentStop hook failed` 開頭
+    let verdict = judge(
+        "SubagentStop",
+        HookOutcome::Failed { code: Some(1), stderr: "boom".to_string() },
+        false,
+    );
+    let ws = super::warnings("ev", "SubagentStop", &hook("x"), &verdict);
+    assert!(!ws.is_empty());
+    assert!(ws[0].starts_with("warning: SubagentStop hook failed"));
 }
 

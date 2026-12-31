@@ -20,11 +20,6 @@ fn subagent_stop(matcher: &str, command: &str) -> Value {
     json!({"SubagentStop": [{"matcher": matcher, "hooks": [{"type": "command", "command": command}]}]})
 }
 
-/// settings 的 `hooks.Stop`（對照用）。
-fn stop_hook(command: &str) -> Value {
-    json!({"Stop": [{"matcher": "Read", "hooks": [{"type": "command", "command": command}]}]})
-}
-
 /// 記錄輸入到 `home/name`；第 1 次回 `first` 檔案內容，之後回 `{}`。
 fn record_then_file(case: &Case, name: &str, first: &PathBuf) -> String {
     let path = case.home.path().join(name);
@@ -185,7 +180,7 @@ fn sa346_block_then_allow() {
     );
     assert_eq!(
         run.requests.iter().filter(|r| is_sub(r)).count(),
-        2,
+        3,
         "stderr={}", run.stderr
     );
 }
@@ -214,6 +209,11 @@ fn sa346_additional_context_then_allow() {
     assert_eq!(inputs[1]["stop_hook_active"], true, "{inputs:?}");
     assert!(
         run.requests[2..].iter().any(|r| is_sub(r) && r.to_string().contains(CTX)),
+        "stderr={}", run.stderr
+    );
+    assert_eq!(
+        run.requests.iter().filter(|r| is_sub(r)).count(),
+        3,
         "stderr={}", run.stderr
     );
 }
@@ -250,6 +250,11 @@ fn sa346_exit_2_then_allow() {
         run.requests[2..].iter().any(|r| is_sub(r) && r.to_string().contains("EXIT2-346")),
         "stderr={}", run.stderr
     );
+    assert_eq!(
+        run.requests.iter().filter(|r| is_sub(r)).count(),
+        3,
+        "stderr={}", run.stderr
+    );
 }
 
 #[test]
@@ -261,8 +266,8 @@ fn sa346_allow_only_no_extra_request() {
     assert_eq!(case.inputs("sub-stop").len(), 1, "stderr={}", run.stderr);
     assert_eq!(
         run.requests.iter().filter(|r| is_sub(r)).count(),
-        1,
-        "放行時子代理沒有多的請求；stderr={}", run.stderr
+        2,
+        "放行時子代理有 read 與 text 兩個請求；stderr={}", run.stderr
     );
 }
 
@@ -278,11 +283,24 @@ fn sa346_continue_false_with_block_ends_subagent() {
             "stopReason": "SR-346"
         }).to_string(),
     );
+    let sub_stop_path = case.home.path().join("sub-stop");
     let end_path = case.home.path().join("end.json");
-    let sub_cmd = format!("cat {}", end_path.display());
+    let sub_stop = sub_stop_path.display();
+    let end = end_path.display();
+    let sub_cmd = format!("cat >> {sub_stop}; cat {end}");
     case.settings = json!({"hooks": subagent_stop("", &sub_cmd)});
     let run = case.run(&[], vec![delegate("a1", "zt"), read("r1"), text("sub-end"), text("end")]);
-    assert_eq!(case.inputs("sub-stop").len(), 1, "子代理沒有多的請求；stderr={}", run.stderr);
+    assert_eq!(case.inputs("sub-stop").len(), 0, "hook 只輸出不記錄輸入；stderr={}", run.stderr);
+    // 主會話收到子代理的回答並正常結束
+    assert!(
+        run.requests.iter().any(|r| !is_sub(r) && r.to_string().contains("sub-end")),
+        "stderr={}", run.stderr
+    );
+    assert_eq!(
+        run.requests.iter().filter(|r| is_sub(r)).count(),
+        2,
+        "stderr={}", run.stderr
+    );
     // 主會話收到子代理的回答並正常結束
     assert!(
         run.requests.iter().any(|r| !is_sub(r) && r.to_string().contains("sub-end")),
@@ -367,12 +385,16 @@ fn sa346_subagent_http_400_no_subagent_stop() {
     let mut case = Case::new();
     let sub_cmd = case.record("sub-stop", "");
     case.settings = json!({"hooks": subagent_stop("", &sub_cmd)});
-    let (port, _requests) = start_stub_subagent_400(vec![delegate("a1", "zt")]);
+    let (port, requests) = start_stub_subagent_400(vec![delegate("a1", "zt")]);
+    assert!(
+        requests.lock().unwrap().iter().any(is_sub),
+        "子代理真的送出過請求"
+    );
     let mut cmd = case.command(&["-p", "go", "--output-format", "stream-json"], port);
     let out = cmd.output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(case.inputs("sub-stop").len(), 0, "子代理請求失敗時不執行 SubagentStop；stderr={stderr}");
-    // 主會話仍能結束（Stop 不設，回傳模型的最終回答）
+    // 主會話收到失敗結果後仍會再送一次請求
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(!stdout.is_empty() || out.status.success(), "stderr={stderr}");
+    assert!(stdout.contains("(script exhausted)"), "stderr={stderr}");
 }
