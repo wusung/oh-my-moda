@@ -2,9 +2,9 @@
 **PR:** #1138 https://github.com/wusung/oh-my-moda/pull/1138
 **分支：** D-390-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-390-swe-20262788
-**Head：** 7c72d95d9dadeaea9ae22a9254de53efeb3111ab
+**Head：** f3f7026e6f4ce84567cbfeda87ee101a2fc5f765
 **標題：** API 錯誤的 result.subtype 改為 success
-**開立：** task_pr.py 2027-01-01 01:49:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 01:57:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-390
@@ -19,7 +19,7 @@
 
 ## 測試
 
-Commit `7c72d95d9`：
+Commit `7c72d95d9`（之後只併入 main，修正 main 帶來的 lint 錯誤；完整測試以本 PR 的 CI 為準）：
 
 - oh-my-moda-model `--lib`：214 項通過（run 53003900796）
 - oh-my-moda-agent `--lib`：1726 項通過（run 53004209590）

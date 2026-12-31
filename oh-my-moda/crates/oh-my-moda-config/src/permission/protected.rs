@@ -40,6 +40,11 @@ mod wrapper;
 
 pub use session::{register_startup, startup, startup_paths, Session};
 
+/// `path` 是否在受保護路徑內；`cwd` 所在的 `.claude/worktrees/<名>` 視為一般路徑。
+pub fn is_protected_path(path: &std::path::Path, cwd: &std::path::Path) -> bool {
+    names::is_protected(path, names::Worktrees::Containing(cwd))
+}
+
 /// 判定結果；內容為命中的路徑（含展開時是命令中的寫法），供訊息顯示。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hit {
