@@ -2,9 +2,9 @@
 **PR:** #1136 https://github.com/wusung/oh-my-moda/pull/1136
 **分支：** D-383-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-383-swe-20262775
-**Head：** 1ce362730b8ba94a9661677dbdec1d8255ca7df3
+**Head：** baf753e7102bb2144817e64e8b1898a1927d5dc5
 **標題：** 未受信任資料夾的專案技能不得自行放行命令
-**開立：** task_pr.py 2027-01-01 01:48:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 01:57:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-383
@@ -19,7 +19,7 @@
 
 ## 測試
 
-Commit `1ce362730`：
+Commit `1ce362730`（之後只併入 main，修正 main 帶來的 lint 錯誤；完整測試以本 PR 的 CI 為準）：
 
 - oh-my-moda-agent `--lib`：1724 項通過（run 53004930630）
 - oh-my-moda-cli `d383_`：5 項通過（run 53005399063）

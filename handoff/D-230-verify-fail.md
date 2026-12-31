@@ -1,0 +1,21 @@
+**Task ID:** D-230
+**來源：** 任務分支 `D-230-swe-20262800` 的 PR #1133 CI FAIL（run 53008687390）（head 7f226981462deef388031c7673c37eacbd65e1ca），PR https://github.com/wusung/oh-my-moda/pull/1133
+**失敗項目**：CI FAIL（run 53008687390）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 53008687390 build cargo test 失敗但 log 沒有失敗測試或中止目標（測試編譯失敗？）
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-230` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1133 review agent FAIL（head 7f226981462deef388031c7673c37eacbd65e1ca）
+**來源：** 任務分支 `D-230-swe-20262800` 的 PR #1133 review agent FAIL（head 7f226981462deef388031c7673c37eacbd65e1ca），PR https://github.com/wusung/oh-my-moda/pull/1133
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-230｜實作缺陷｜(1) 編譯失敗:`crates/oh-my-moda-config/src/sandbox_placeholder/tests.rs:25` 句尾 `.unwrap());` 多一個右括號，config crate 的 lib 測試無法編譯（head 的 CI run 53008687390 為 FAIL）。(2) Windows 編譯失敗:`permission_rules/d230_write_location.rs:5` 無條件 `use std::os::unix::fs::…`，且 `permission_rules.rs` 以無 cfg 的 `pub mod d230_write_location;` 引入。(3) 新增的 4 個 CLI 測試（`tests/it/d230_sandbox_placeholder.rs`）以 `-p "/permissions add allow Read(*)"` 執行，但 `/permissions` 在 `slash_commands/registry.rs:62` 為 `Unavailable`，`comma
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-230` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

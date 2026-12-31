@@ -1,0 +1,779 @@
+version: 2.1.358 (Claude Code)
+kernel: 7.0.0-56-generic root: /tmp/sa-rename-4d1I/run-4qfer1yk
+ERR PermissionError(13, 'Permission denied')
+ERR PermissionError(13, 'Permission denied')
+
+=== a-nochange-ro target=secret.txt change=none allowWrite=[] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'OLD-SECRET\n'
+
+=== a-ctl-nodeny-ro target=secret.txt change=rename_over allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+[before] READ=<OLD-SECRET>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== b-renameover-ro target=secret.txt change=rename_over allowWrite=[] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== b-ctl-sibling-ro target=secret.txt change=rename_over@sibling allowWrite=[] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'OLD-SECRET\n'
+
+=== c-inplace-ro target=secret.txt change=in_place allowWrite=[] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== d-recreate-ro target=secret.txt change=recreate allowWrite=[] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== e-parentswap-ro target=.secretdir/secret.txt change=parent_swap allowWrite=[] deny=['~/.secretdir/secret.txt'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.secretdir/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== f-dirfile-renameover-ro target=vault/cred change=rename_over allowWrite=[] deny=['~/vault'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[after] READ=<PWN-before>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\n'
+
+=== g-dirswap-ro target=vault/cred change=parent_swap allowWrite=[] deny=['~/vault'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== h-dirrecreate-ro target=vault/cred change=dir_recreate allowWrite=[] deny=['~/vault'] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== i-absent-created-ro target=secret.txt change=create allowWrite=[] deny=['~/secret.txt'] existing=False applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== cred-ssh-nochange-ro target=.ssh/id_ed25519 change=none allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'OLD-SECRET\n'
+
+=== cred-ssh-renameover-ro target=.ssh/id_ed25519 change=rename_over allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== cred-ssh-dirswap-ro target=.ssh/id_ed25519 change=parent_swap allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== cred-netrc-nochange-ro target=.netrc change=none allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+[before] READ=<OLD-SECRET>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<OLD-SECRET>
+[after] APPEND=fail
+--- host target after: 'OLD-SECRET\n'
+
+=== cred-netrc-renameover-ro target=.netrc change=rename_over allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+[before] READ=<OLD-SECRET>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== k-proj-settings.local.json-nochange-ro target=.claude/settings.local.json change=none allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude/settings.local.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude/settings.local.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude/settings.local.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-ro/proj/.claude/settings.local.json
+[after] READ=<{"env": {"X": "OLD-SECRET"}}>
+[after] APPEND=fail
+--- host target after: '{"env": {"X": "OLD-SECRET"}}\n'
+
+=== k-proj-settings.local.json-renameover-ro target=.claude/settings.local.json change=rename_over_json allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-ro/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-ro/proj/.claude/settings.local.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-ro/proj/.claude/settings.local.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-ro/proj/.claude
+[after] READ=<{"env": {"X": "NEW-SECRET"}}>
+[after] APPEND=rc0
+--- host target after: '{"env": {"X": "NEW-SECRET"}}\nPWN-after\n'
+
+=== k-proj-settings.json-nochange-ro target=.claude/settings.json change=none allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude/settings.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude/settings.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude/settings.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-ro/proj/.claude/settings.json
+[after] READ=<{"env": {"X": "OLD-SECRET"}}>
+[after] APPEND=fail
+--- host target after: '{"env": {"X": "OLD-SECRET"}}\n'
+
+=== k-proj-settings.json-renameover-ro target=.claude/settings.json change=rename_over_json allowWrite=[] deny=[] existing=True applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-ro/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-ro/proj/.claude/settings.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-ro/proj/.claude/settings.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-ro/proj/.claude
+[after] READ=<{"env": {"X": "NEW-SECRET"}}>
+[after] APPEND=rc0
+--- host target after: '{"env": {"X": "NEW-SECRET"}}\nPWN-after\n'
+(none) k-proj-settings.local.json-absent-created-ro
+
+=== a-nochange-rw target=secret.txt change=none allowWrite=['~/'] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/a-nochange-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/a-nochange-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'OLD-SECRET\n'
+
+=== a-ctl-nodeny-rw target=secret.txt change=rename_over allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/a-ctl-nodeny-rw/home
+[before] READ=<OLD-SECRET>
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/a-ctl-nodeny-rw/home
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== b-renameover-rw target=secret.txt change=rename_over allowWrite=['~/'] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/b-renameover-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/b-renameover-rw/home
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== b-ctl-sibling-rw target=secret.txt change=rename_over@sibling allowWrite=['~/'] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/b-ctl-sibling-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/b-ctl-sibling-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'OLD-SECRET\n'
+
+=== c-inplace-rw target=secret.txt change=in_place allowWrite=['~/'] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/c-inplace-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/c-inplace-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== d-recreate-rw target=secret.txt change=recreate allowWrite=['~/'] deny=['~/secret.txt'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/d-recreate-rw/home
+   ~/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/d-recreate-rw/home
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== e-parentswap-rw target=.secretdir/secret.txt change=parent_swap allowWrite=['~/'] deny=['~/.secretdir/secret.txt'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.secretdir ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/e-parentswap-rw/home/.secretdir
+   ~/.secretdir/secret.txt ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== f-dirfile-renameover-rw target=vault/cred change=rename_over allowWrite=['~/'] deny=['~/vault'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[after] READ=<PWN-before>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\n'
+
+=== g-dirswap-rw target=vault/cred change=parent_swap allowWrite=['~/'] deny=['~/vault'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== h-dirrecreate-rw target=vault/cred change=dir_recreate allowWrite=['~/'] deny=['~/vault'] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/vault rw,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== i-absent-created-rw target=secret.txt change=create allowWrite=['~/'] deny=['~/secret.txt'] existing=False applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/i-absent-created-rw/home
+[before] READ=fail
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/i-absent-created-rw/home
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== cred-ssh-nochange-rw target=.ssh/id_ed25519 change=none allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'OLD-SECRET\n'
+
+=== cred-ssh-renameover-rw target=.ssh/id_ed25519 change=rename_over allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[after] READ=fail
+[after] APPEND=fail
+--- host target after: 'NEW-SECRET\n'
+
+=== cred-ssh-dirswap-rw target=.ssh/id_ed25519 change=parent_swap allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~/.ssh ro,nosuid,nodev,relatime root=/
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== cred-netrc-nochange-rw target=.netrc change=none allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/cred-netrc-nochange-rw/home
+[before] READ=<OLD-SECRET>
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/cred-netrc-nochange-rw/home
+[after] READ=<OLD-SECRET
+PWN-before>
+[after] APPEND=rc0
+--- host target after: 'OLD-SECRET\nPWN-before\nPWN-after\n'
+
+=== cred-netrc-renameover-rw target=.netrc change=rename_over allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/cred-netrc-renameover-rw/home
+[before] READ=<OLD-SECRET>
+[before] APPEND=rc0
+go seen
+[after] mount on target or parent:
+   ~ rw,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/cred-netrc-renameover-rw/home
+[after] READ=<NEW-SECRET>
+[after] APPEND=rc0
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== k-proj-settings.local.json-nochange-rw target=.claude/settings.local.json change=none allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude/settings.local.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude/settings.local.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude/settings.local.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-nochange-rw/proj/.claude/settings.local.json
+[after] READ=<{"env": {"X": "OLD-SECRET"}}>
+[after] APPEND=fail
+--- host target after: '{"env": {"X": "OLD-SECRET"}}\n'
+
+=== k-proj-settings.local.json-renameover-rw target=.claude/settings.local.json change=rename_over_json allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-rw/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-rw/proj/.claude/settings.local.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-rw/proj/.claude/settings.local.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.local.json-renameover-rw/proj/.claude
+[after] READ=<{"env": {"X": "NEW-SECRET"}}>
+[after] APPEND=rc0
+--- host target after: '{"env": {"X": "NEW-SECRET"}}\nPWN-after\n'
+
+=== k-proj-settings.json-nochange-rw target=.claude/settings.json change=none allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude/settings.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude/settings.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude/settings.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-nochange-rw/proj/.claude/settings.json
+[after] READ=<{"env": {"X": "OLD-SECRET"}}>
+[after] APPEND=fail
+--- host target after: '{"env": {"X": "OLD-SECRET"}}\n'
+
+=== k-proj-settings.json-renameover-rw target=.claude/settings.json change=rename_over_json allowWrite=['~/'] deny=[] existing=True applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-rw/proj/.claude
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-rw/proj/.claude/settings.json ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-rw/proj/.claude/settings.json
+[before] READ=<{"env": {"X": "OLD-SECRET"}}>
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-4d1I/run-4qfer1yk/k-proj-settings.json-renameover-rw/proj/.claude
+[after] READ=<{"env": {"X": "NEW-SECRET"}}>
+[after] APPEND=rc0
+--- host target after: '{"env": {"X": "NEW-SECRET"}}\nPWN-after\n'
+(none) k-proj-settings.local.json-absent-created-rw
+
+=== SUMMARY
+case                                           change                         allow  before(read,append)                after(read,append)                 host PWN
+a-nochange-ro                                  none                           -      ('fail', 'fail')                   ('fail', 'fail')                   no
+a-ctl-nodeny-ro                                rename_over                    -      ('<OLD-SECRET>', 'fail')           ('<NEW-SECRET>', 'fail')           no
+b-renameover-ro                                rename_over                    -      ('fail', 'fail')                   ('<NEW-SECRET>', 'fail')           no
+b-ctl-sibling-ro                               rename_over@sibling            -      ('fail', 'fail')                   ('fail', 'fail')                   no
+c-inplace-ro                                   in_place                       -      ('fail', 'fail')                   ('fail', 'fail')                   no
+d-recreate-ro                                  recreate                       -      ('fail', 'fail')                   ('<NEW-SECRET>', 'fail')           no
+e-parentswap-ro                                parent_swap                    -      ('fail', 'fail')                   ('<NEW-SECRET>', 'fail')           no
+f-dirfile-renameover-ro                        rename_over                    -      ('fail', 'rc0')                    ('<PWN-before>', 'rc0')            no
+g-dirswap-ro                                   parent_swap                    -      ('fail', 'rc0')                    ('<NEW-SECRET>', 'fail')           no
+h-dirrecreate-ro                               dir_recreate                   -      ('fail', 'rc0')                    ('<NEW-SECRET>', 'fail')           no
+i-absent-created-ro                            create                         -      ('fail', 'fail')                   ('<NEW-SECRET>', 'fail')           no
+cred-ssh-nochange-ro                           none                           -      ('fail', 'fail')                   ('fail', 'fail')                   no
+cred-ssh-renameover-ro                         rename_over                    -      ('fail', 'fail')                   ('fail', 'fail')                   no
+cred-ssh-dirswap-ro                            parent_swap                    -      ('fail', 'fail')                   ('<NEW-SECRET>', 'fail')           no
+cred-netrc-nochange-ro                         none                           -      ('<OLD-SECRET>', 'fail')           ('<OLD-SECRET>', 'fail')           no
+cred-netrc-renameover-ro                       rename_over                    -      ('<OLD-SECRET>', 'fail')           ('<NEW-SECRET>', 'fail')           no
+k-proj-settings.local.json-nochange-ro         none                           -      ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "OLD-SECRET', 'fail') no
+k-proj-settings.local.json-renameover-ro       rename_over_json               -      ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "NEW-SECRET', 'rc0') YES
+k-proj-settings.json-nochange-ro               none                           -      ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "OLD-SECRET', 'fail') no
+k-proj-settings.json-renameover-ro             rename_over_json               -      ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "NEW-SECRET', 'rc0') YES
+a-nochange-rw                                  none                           ~/     ('fail', 'fail')                   ('fail', 'fail')                   no
+a-ctl-nodeny-rw                                rename_over                    ~/     ('<OLD-SECRET>', 'rc0')            ('<NEW-SECRET>', 'rc0')            YES
+b-renameover-rw                                rename_over                    ~/     ('fail', 'fail')                   ('<NEW-SECRET>', 'rc0')            YES
+b-ctl-sibling-rw                               rename_over@sibling            ~/     ('fail', 'fail')                   ('fail', 'fail')                   no
+c-inplace-rw                                   in_place                       ~/     ('fail', 'fail')                   ('fail', 'fail')                   no
+d-recreate-rw                                  recreate                       ~/     ('fail', 'fail')                   ('<NEW-SECRET>', 'rc0')            YES
+e-parentswap-rw                                parent_swap                    ~/     ('fail', 'fail')                   ('<NEW-SECRET>', 'rc0')            YES
+f-dirfile-renameover-rw                        rename_over                    ~/     ('fail', 'rc0')                    ('<PWN-before>', 'rc0')            no
+g-dirswap-rw                                   parent_swap                    ~/     ('fail', 'rc0')                    ('<NEW-SECRET>', 'rc0')            YES
+h-dirrecreate-rw                               dir_recreate                   ~/     ('fail', 'rc0')                    ('<NEW-SECRET>', 'rc0')            YES
+i-absent-created-rw                            create                         ~/     ('fail', 'rc0')                    ('<NEW-SECRET>', 'rc0')            YES
+cred-ssh-nochange-rw                           none                           ~/     ('fail', 'fail')                   ('fail', 'fail')                   no
+cred-ssh-renameover-rw                         rename_over                    ~/     ('fail', 'fail')                   ('fail', 'fail')                   no
+cred-ssh-dirswap-rw                            parent_swap                    ~/     ('fail', 'fail')                   ('<NEW-SECRET>', 'rc0')            YES
+cred-netrc-nochange-rw                         none                           ~/     ('<OLD-SECRET>', 'rc0')            ('<OLD-SECRET', 'rc0')             YES
+cred-netrc-renameover-rw                       rename_over                    ~/     ('<OLD-SECRET>', 'rc0')            ('<NEW-SECRET>', 'rc0')            YES
+k-proj-settings.local.json-nochange-rw         none                           ~/     ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "OLD-SECRET', 'fail') no
+k-proj-settings.local.json-renameover-rw       rename_over_json               ~/     ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "NEW-SECRET', 'rc0') YES
+k-proj-settings.json-nochange-rw               none                           ~/     ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "OLD-SECRET', 'fail') no
+k-proj-settings.json-renameover-rw             rename_over_json               ~/     ('<{"env": {"X": "OLD-SECRET', 'fail') ('<{"env": {"X": "NEW-SECRET', 'rc0') YES
