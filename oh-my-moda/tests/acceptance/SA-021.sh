@@ -5,13 +5,18 @@
 # 環境變數 OMMD_SIMPLE/CLAUDE_CODE_SIMPLE 兩皆為 1、run_in_background 回錯誤、權限規則照常。
 # 綜合 stub：第 1 次請求回 bash tool_use（command 可指定；可帶 run_in_background）；第 2 次回文字。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/SA-021-home"; mkdir -p "$HOME/work" "$HOME/.claude"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 
 STUB="$HOME/stub.py"
 cat >"$STUB" <<'PY'
-import json, os, sys, threading
+import json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ready, hooklog, marker = sys.argv[1], sys.argv[2], sys.argv[3]
 cmd = sys.argv[4] if len(sys.argv) > 4 else "printf '%s\\n' $OMMD_SIMPLE $CLAUDE_CODE_SIMPLE > " + marker + " && touch " + marker + ".ran"
@@ -52,12 +57,15 @@ h = ThreadingHTTPServer(("127.0.0.1",0), Hook)
 for srv in (m, h):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 open(ready,"w").write("%d %d\n" % (m.server_address[1], h.server_address[1]))
-threading.Event().wait()
+# 啟動本 stub 的 shell 消失（含 SIGKILL，trap 來不及執行）即結束
+while os.getppid() == int(os.environ["STUB_PARENT"]):
+    time.sleep(0.5)
 PY
 
 start_stub() {  # start_stub <cmd> <bg:y|n>
   rm -f "$HOME/ready" "$HOME/hook.log"; touch "$HOME/hook.log"
-  python3 -I "$STUB" "$HOME/ready" "$HOME/hook.log" "$HOME/marker" "$1" "$2" >"$HOME/stub.err" 2>&1 &
+  STUB_PARENT=$$ python3 -I "$STUB" "$HOME/ready" "$HOME/hook.log" "$HOME/marker" "$1" "$2" >"$HOME/stub.err" 2>&1 &
+  QA_PIDS+=($!)
   spid=$!
   for _ in $(seq 200); do [ -s "$HOME/ready" ] && break; sleep 0.05; done
   read -r mport hport <"$HOME/ready"

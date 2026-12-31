@@ -1,0 +1,31 @@
+**Task ID:** SA-170
+**From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
+**優先度：** Medium，小單；**等 PR #1122（SA-346）合入後才派**
+
+# 結束時印出接續會話的提示
+
+## 正本
+
+- 規格：`/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「SA-170」一節（改法、測試表、衝突）。
+- 條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/` 內的 REQ-170；其中的現況描述已過期，以規格為準。
+
+## 裁決
+
+1. 命令名稱只收 ASCII 白名單，不合格就用預設的 `ommd`，不報錯、不改結束碼。
+2. 不印會話名稱，只印 UUID。
+3. 提示必須是最後一行，在 SessionEnd hook 與背景任務收尾之後。
+4. `interactive_loop` 的行數不可超過基準；SA-384、SA-346 都改過它，開工時重新量測。
+5. 規格末段「要 sa 補證據」的項目，開工前先看 REQ-170 是否已更新；沒有更新就照括號內的預設。
+
+## 共同要求
+
+- 開工前確認規格列的函式仍在原位；行號以規格寫的 main commit 為準，可能已移動。
+- 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
+- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 Task ID 開頭。
+- 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>`，項數要大於 0。一律用隔離 HOME 與假憑證。
+- 每個「沒發生」的斷言都要有只差一個條件的對照。
+- 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/`。
+- 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
+- 每個 commit 後把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
+
+## Reply

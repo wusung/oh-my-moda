@@ -277,6 +277,9 @@ enve["OMMD_BASE_URL"]=BTUB
 rbg = subprocess.run(["timeout","40",BIN,"--background","hi"],cwd=eroot+"/home",env=enve,stdin=subprocess.DEVNULL,capture_output=True,text=True)
 m = re.search(r"\b([0-9a-f]{8,})\b", rbg.stdout)
 short_id = m.group(1) if m else ""
+# --background 立即返回（REQ-293 AC-293-22 的背景啟動方式，PR #945 起不併 -p）：等背景行程送出第 1 回合請求再計數
+t_bg = time.time()
+while not bg_requests and time.time() - t_bg < 30: time.sleep(0.2)
 n1 = len(bg_requests)
 key1 = any("fake-OMMD_AUTH_TOKEN" in h.get("x-api-key","") for h in bg_requests)
 rec("E-bgwork-roundtrip", rbg.returncode==0 and short_id and n1>=1 and key1,
@@ -284,7 +287,8 @@ rec("E-bgwork-roundtrip", rbg.returncode==0 and short_id and n1>=1 and key1,
 # respawn 重新執行同一會話，請求數必須增加且新請求帶假金鑰
 time.sleep(1.0)
 rrs = subprocess.run(["timeout","30",BIN,"background","respawn",short_id],cwd=eroot+"/home",env=enve,stdin=subprocess.DEVNULL,capture_output=True,text=True)
-time.sleep(1.0)
+t_rs = time.time()   # respawn 同樣立即返回：等新請求（至多 30 秒）
+while len(bg_requests) <= n1 and time.time() - t_rs < 30: time.sleep(0.2)
 n2 = len(bg_requests)
 key2 = any("fake-OMMD_AUTH_TOKEN" in h.get("x-api-key","") for h in bg_requests[n1:])
 rec("E-bgwork-respawn", rrs.returncode==0 and n2>n1 and key2,

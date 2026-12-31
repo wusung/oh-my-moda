@@ -39,7 +39,7 @@ ommd 沒有這個開關。金鑰類 `SENSITIVE_ENV_VARS`（`crates/oh-my-moda-co
 - AC-409-02：上表每一類各取一例核對移除／保留／改寫；`FOO_TOKENS` 保留與 `FOO_TOKEN` 移除成對。
 - AC-409-03：MCP 設定 `env` 指定的 `X_TOKEN` 該 server 看得到；同名變數只在 shell 時看不到。
 - AC-409-04：啟用並帶 bypass 旗標 → 警告一行，需核准的命令在 `-p` 不執行。對照：不啟用 → 執行。
-- AC-409-05：啟用時 `Bash` 內看不到 ommd 行程的 `/proc/<pid>/environ`；對照：不啟用。
+- AC-409-05：啟用時，`Bash` 內看不到 ommd 行程的 `/proc/<pid>` 目錄（`test -d /proc/<ommd pid>` 失敗）；對照：同一環境不設旗標（且沒有另外啟用沙盒）時該目錄存在。不以 `environ` 可否讀取判定：ommd 已設 `PR_SET_DUMPABLE=0`（`cli/src/proc_privacy.rs:15`），不設旗標時本來就讀不到。
 
 ## 待決事項
 - OQ-409-1（PM）：是否照 CC 一併做 FR-409-04、05，或只清環境。預設：照 CC 全做。
@@ -47,3 +47,5 @@ ommd 沒有這個開關。金鑰類 `SENSITIVE_ENV_VARS`（`crates/oh-my-moda-co
 
 ## 相依與規模
 REQ-303（D-368）、REQ-073（沙盒）、REQ-297（settings `env`）。M；Medium。
+
+> 2027-01-01（sa，lead 指正）：AC-409-05 的對照改為 `/proc/<pid>` 目錄是否存在。

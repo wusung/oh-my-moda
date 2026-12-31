@@ -221,6 +221,7 @@ ommd 現況：`crates/oh-my-moda-agent/src/tool/bash.rs:295` 以 `exec_cwd::curr
 - FR-320-CD-04：`CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`：主會話每次命令後回專案目錄。
 - FR-320-CD-05：子代理不延續自己的 `cd`。
 - FR-320-CD-06：保留的目錄同時是 hook 共通欄位 `cwd`、權限判定解析相對路徑的基準、沙箱與背景命令的起始目錄。不改主要工作目錄（指示檔、設定層、專案根不變；那是 `/cd`，REQ-408）。
+  - **PM 2027-01-01：** 「沙箱的起始目錄」只指命令的 chdir；沙箱可寫範圍與設定保護不跟著 `cd` 改變（安全）。`!` 命令不保留目錄。
 - AC-320-CD-01：`cd sub` 後 `pwd` 為 `sub`；對照：`(cd sub)` 後為專案目錄。
 - AC-320-CD-02：`cd sub && false` 後為原目錄；對照：`cd sub && true`。
 - AC-320-CD-03：`cd /tmp` → 結果含重設訊息、下一次為專案目錄；加 `--add-dir /tmp` → 保留且無訊息。專案內指向外部的符號連結 → 重設。

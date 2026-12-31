@@ -389,3 +389,32 @@ OQ-404-1／2 照預設（backlog `:644` pm 已裁）。讀碼未執行；讀取�
 - **pm（預設）：** 自有標籤只加 `reviewed_diff`；方括號標記不中和；`/code-review` 背景 `<result>` 未見跳脫 → 另登錄。
 - **lead（預設）：** 模型端 `Agent` 結果由 JSON 改純文字（`stream-json` 跟著變）→ 改。
 - 未驗：CC 的標籤邊界、縮排行首 `[harness:`、空回報框架樣式。
+
+### SA-069 小規格（purge 查無資料一律 exit 1；可派，S，單一 PR）
+
+只讀碼，未執行任何 `ommd purge`。路徑相對 `oh-my-moda/`。
+**訊息（已有紀錄）：** AC-069-05（REQ-069 `:87`）：`No ommd project data found for <絕對路徑> under <資料目錄>.`；CC 2.1.358 實測 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-069b/out/cc-2.1.358.txt`。
+
+**根因：** `crates/oh-my-moda-cli/src/commands/purge.rs:162-169` 依「路徑是否存在」分支：不存在印 `path does not exist`（exit 1、理由錯），存在印 `No purgeable data found`（exit 0）。
+**改法（產品約 25 行）：** 該處改呼叫新的 `Notes::report_nothing(home, project)`（`commands/purge/notes.rs`）：沒有執行中背景工作 → `eprintln!` AC 訊息（路徑經 `prompt_text`，D-180；現 `:167` 直接印）、`print_remaining()`、`exit(1)`；有背景工作 → 維持現行 exit 0（REQ 例外）。AC-069-19 行為已具備（`target.rs`＋`has_project`），只缺測試。
+
+**要改的既有斷言：** `tests/it/purge.rs:197`、`sa344_purge_entries.rs:63,201`、`sa089_purge_sessions.rs:213,386-389`（`all=true` 維持 0）、`sa344_purge_background.rs:179`、`sa344_purge_tool_results.rs:72-80`（均 `code(1)`，保留 `Kept N` 檢查）、`tests/acceptance/SA-089.sh:79`。
+
+**新測試 `tests/it/sa069_purge_no_data.rs`**（`main.rs` 插在 `sa064_login_cancel` 後；用 `sa344_support::Sandbox`，「不發生」以 `snapshot()` 前後相等）
+| exit 1、完整訊息、檔案不變 | 對照（只差一項，exit 0） |
+|---|---|
+| 目錄存在無資料（`-y`、`--dry-run`、`-i`） | `.claude.json` 有該路徑條目 |
+| 路徑不存在（AC-05） | 有該條目 |
+| AC-19：目錄刪掉後 purge 別的鍵 `gone-2` 上的資料 | 掛在 `gone`：兩者皆刪 |
+| 無背景工作 | 一筆 `running`、無 pid 的紀錄 |
+| 會話紀錄無 `cwd`（含 `Kept 1`） | 加上 `cwd` |
+
+**測試安全：** 只經 `Sandbox::command`（`env_clear()`、暫存 HOME、斷言在 temp 下）。**同 PR 修既有缺口：** `tests/it/purge.rs` 的 `purge_cmd` 沒有 `env_clear()`，開發者環境若有 `OMMD_BACKGROUND_SESSIONS_DIR`，`--all -y` 測試會刪到真實背景工作紀錄。
+
+**衝突：** 進行中分支沒有改 `purge*`；`tests/it/main.rs` 各加一行。`purge.rs` 637 行，基準檔不動。
+**待裁決（預設）：** pm：`--all` 全無資料維持 exit 0（「一律」只指 `purge <path>`）；資料目錄＝`<HOME>/.claude`；保留 `Not deleted`／`Kept` 說明；非 TTY 無 `-y` 維持拒絕訊息。sa：CC 印 stdout 或 stderr（預設 stderr）。
+**範圍外（建議登錄）：** ommd 自動記憶在 `~/.claude/projects/<key>/memory/`（`cli/src/memory.rs:84-97`），purge 不處理；本改動後只有記憶的專案會回報查無資料、記憶仍留著。REQ 引用的 CC 文件稱 purge 會刪記憶。
+
+### 裁決
+
+**不需修：** 本單是規格交付，triage 不改程式。已交付：D-153、D-230、舊 Pending 清查、SA-385／386、SA-417、沙箱掛載失效（實測成立）、SA-019、SA-418、SA-069；SA-413 的 StopFailure 更新在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next3-20261231-triage.md` 第 4 節。

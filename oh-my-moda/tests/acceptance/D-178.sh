@@ -5,6 +5,11 @@
 #   未帶 --no-browser：應以 xdg-open 呼叫授權 URL（marker 內容須含 /mcp/oauth/authorize?）
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 
@@ -38,6 +43,7 @@ s=http.server.ThreadingHTTPServer(("127.0.0.1",0),H)
 open(sys.argv[1],"w").write(str(s.server_address[1])); s.serve_forever()
 PY
   python3 "$TD/stub.py" "$TD/port" & SPPID=$!
+  QA_PIDS+=($!)
   for _ in $(seq 1 20); do [ -s "$TD/port" ] && break; sleep 0.2; done
   STUB=http://127.0.0.1:$(cat "$TD/port")
 

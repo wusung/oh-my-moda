@@ -422,6 +422,8 @@ mod sa346_prompt_queue;
 mod sa346_prompt_remote;
 mod sa346_prompt_stream;
 mod sa346_prompt_support;
+mod sa346_session_end;
+mod sa346_session_end_interactive;
 mod sa346_session_start;
 mod sa346_session_start_interactive;
 mod sa346_system_message;
