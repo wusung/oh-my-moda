@@ -51,14 +51,14 @@ fn content_comes_before_the_message() {
     }
 }
 
-/// 不能擋下會話：回合照常完成，理由不送給模型；exit 2 的理由顯示給使用者。
+/// 不能擋下會話：回合照常完成，理由不送給模型。`-p` 不顯示 hook 的失敗（互動模式會顯示）。
 #[test]
 fn the_session_cannot_be_refused() {
     for (stdout, code) in [(String::new(), 2), (block("WHY-JSON"), 0), (json!({"continue": false, "stopReason": "WHY-JSON"}).to_string(), 0)] {
         let (out, request) = once(|sb| hook(sb, "one", &stdout, code));
         assert_eq!(out.stdout.trim_end(), "END", "{stdout}");
         assert!(!request.to_string().contains("WHY-"), "{stdout}：{request}");
-        assert_eq!(out.stderr.contains("WHY-STDERR"), code == 2, "{}", out.stderr);
+        assert!(!out.stderr.contains("WHY-"), "{}", out.stderr);
     }
 }
 

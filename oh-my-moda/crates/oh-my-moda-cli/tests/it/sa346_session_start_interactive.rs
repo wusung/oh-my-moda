@@ -4,10 +4,11 @@
 use crate::d187_support::d114_support::{alive, wait_for};
 use crate::d214_support::Term;
 use crate::d217_support::stub::Stub;
-use crate::d217_support::{Sandbox, ESC};
-use crate::sa346_prompt_interactive::{input_row, start, wait_input};
+use crate::d217_support::{Sandbox, ESC, STEP};
+use crate::sa346_prompt_interactive::{input_row, start, wait_input, wait_text};
 use crate::sa346_prompt_support::{endless, hook, inputs, on_start, start_texts, user_texts};
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 const CTRL_U: &str = "\x15";
 
@@ -24,6 +25,20 @@ fn request_with(stub: &Stub, text: &str) -> Value {
         found.is_some()
     });
     found.unwrap()
+}
+
+/// 等到行程結束；已結束但還沒回收的也算。
+fn wait_ended(term: &Term, pid: i64) {
+    let begun = Instant::now();
+    loop {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        let state = stat.rsplit(") ").next().and_then(|rest| rest.chars().next());
+        if matches!(state, None | Some('Z')) {
+            return;
+        }
+        assert!(begun.elapsed() < STEP, "hook 還在執行（{state:?}）；畫面：\n{}", term.screen().lines().join("\n"));
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// 不必送出訊息，啟動後就執行；內容排在第一則訊息之前。
@@ -90,10 +105,23 @@ fn esc_stops_the_hook_and_returns_the_message() {
     wait_submitted(&term, "hello");
     assert!(alive(pid), "對照：hook 執行中");
     term.send(ESC);
-    wait_for("hook 結束", || !alive(pid));
+    wait_ended(&term, pid);
     wait_input(&term, "hello");
     assert_eq!(stub.received(), 0);
     term.send(CTRL_U);
     term.send("normal\r");
     assert!(start_texts(&request_with(&stub, "normal")).is_empty());
+}
+
+/// exit 2 不擋下會話，理由顯示在畫面上，不送給模型。
+#[test]
+fn the_reason_of_a_failed_hook_is_shown() {
+    let sb = Sandbox::new();
+    sb.settings(on_start("*", &[hook(&sb, "one", "", 2)]));
+    let (stub, mut term) = start(&sb);
+    term.send("hello\r");
+    let request = request_with(&stub, "hello");
+    assert!(!request.to_string().contains("WHY-STDERR"), "{request}");
+    wait_text(&term, "SessionStart hook failed");
+    wait_text(&term, "WHY-STDERR");
 }

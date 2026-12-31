@@ -3654,7 +3654,7 @@ hook 從 stdin 收到 `source`、`session_id`、`transcript_path`、`cwd`；會�
 
 - 附加內容：stdout 印出純文字，或 JSON 的 `hookSpecificOutput.additionalContext`。每個 hook 最多 10,000 個字元。
 - 恢復會話時會再執行一次，模型只收到最近一次的內容。
-- 這個事件不能擋下會話。`decision`、`continue` 沒有作用；exit 2、失敗與逾時只顯示原因。
+- 這個事件不能擋下會話。`decision`、`continue` 沒有作用；exit 2、失敗與逾時只在互動模式顯示原因，`-p` 不顯示。
 - 互動模式在背景執行，不影響輸入；第一則訊息會等 hook 完成才送出。等待時按 Esc 會終止 hook，訊息放回輸入列。
 - `-p` 每次執行只觸發一次，stream-json 輸入多則訊息時也相同。
 - 只支援 `command` hook；其他類型不執行，並印出警告。
