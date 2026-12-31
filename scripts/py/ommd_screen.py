@@ -62,7 +62,7 @@ _PRE = r"^ {0,2}(?:⏵⏵|⏸)(?: [^()]*)? \(shift\+tab to cycle\)"
 OLD_MODE_RE = re.compile(_PRE + r" esc to interrupt \d+ agents(?:\s|$)")
 NEW_MODE_RE = re.compile(
     _PRE
-    + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?: · (?P<review>code-review \d+s|review \d+s))?(?:\s\s.*)?$"
+    + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?: · (?:code-)?review \d+s)?(?:\s\s.*)?$"
 )
 ASK_RE = re.compile(r"^Allow this action\? \[y/n\]:$")   # 第 0 欄起、整列（D-214：回覆中的同一句不算）
 ASK_W = len("Allow this action? [y/n]:")   # 25 欄；欄寬更窄時終端把詢問列折成兩列
@@ -81,7 +81,8 @@ _LABELS_NEW = _LABELS_OLD + ("⏸ manual mode on",)
 MODE_LINES = (
     ["⏵⏵ (shift+tab to cycle) esc to interrupt N agents"]
     + [f"{lb} · (shift+tab to cycle) esc to interrupt N agents" for lb in _LABELS_OLD]
-    + [f"  {lb} (shift+tab to cycle){esc} · N agents" for lb in _LABELS_NEW for esc in ("", " · esc to interrupt")]
+    + [f"  {lb} (shift+tab to cycle){esc}{ag}{rv}" for lb in _LABELS_NEW for esc in ("", " · esc to interrupt")
+       for ag in ("", " · N agents") for rv in ("", " · code-review Ns", " · review Ns")]   # D-139：背景審查不算 working
 )
 
 
@@ -96,17 +97,17 @@ def width(s):
 
 
 def mode_line(line):
-    """模式列判讀 → (是否為模式列, 新格式且含 `esc to interrupt`, 背景審查執行中)。"""
+    """模式列判讀 → (是否為模式列, 新格式且含 `esc to interrupt`)。"""
     m = NEW_MODE_RE.match(line)
     if m:
-        return True, bool(m.group("esc")), bool(m.group("review"))
+        return True, bool(m.group("esc"))
     if OLD_MODE_RE.match(line):
-        return True, False, False
+        return True, False
     if line.endswith("…"):
         head = re.sub(r"\d+", "N", line[:-1]).rstrip()   # 截在空白處時 `…` 前面是空白
         if width(head.strip()) >= MIN_TRUNC and any(full.startswith(head) for full in MODE_LINES):
-            return True, ESC_CUT in head, "code-review Ns" in head or "review Ns" in head
-    return False, False, False
+            return True, ESC_CUT in head
+    return False, False
 
 
 def _is_full_divider(line):
@@ -169,7 +170,7 @@ def classify(text):
     """→ (是否為固定底部區, 狀態)。狀態：idle｜working｜blocked｜legacy。"""
     lines = [ANSI_RE.sub("", ln).rstrip() for ln in text.split("\n")]
     end = _last_nonblank(lines)
-    is_mode, esc, review = mode_line(lines[end]) if end >= 0 else (False, False, False)
+    is_mode, esc = mode_line(lines[end]) if end >= 0 else (False, False)
     if not is_mode:
         return False, "blocked" if _legacy_ask(lines) else "legacy"
     bottom = next((i for i in range(end - 1, -1, -1) if _is_full_divider(lines[i])), -1)

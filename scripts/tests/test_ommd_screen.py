@@ -104,6 +104,7 @@ class Extra(unittest.TestCase):
             "review 40s，無進度列、無 esc": (["", DIV, "[x] ❯", DIV, "~/w", MODE_REVIEW_SHORT], "idle"),
             "code-review 40s + 進度列（working 來自進度列，非 review）": (["out", "✻ Thinking…", DIV, "[x] ❯", DIV, "~/w", MODE_REVIEW], "working"),
         }
+        cases["截斷在審查後綴中間"] = (["", DIV, "[x] ❯", DIV, "~/w", "  ⏵⏵ accept edits on (shift+tab to cycle) · code-rev…"], "idle")
         for name, (lines, want) in cases.items():
             with self.subTest(name=name):
                 self.assertEqual(S.status("\n".join(lines)), want)
