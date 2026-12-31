@@ -71,3 +71,18 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
 - 是否應該提供官方的 skill 庫或市場？
 
 > 2026-12-31（sa）：新增 SA-424 多技能疊加段落。
+
+## frontmatter 布林值（CC 2.1.358 實測；sa 2027-01-01，`docs/architecture/REQ-143/`）
+
+| 寫法（`disable-model-invocation`、`user-invocable` 相同） | 判定 |
+|---|---|
+| `true`／`yes`／`on`／`1`，不分大小寫（`tRue`、`yEs`）、帶引號（`"yes"`、`" true "`）、行尾註解 | 真 |
+| `false`／`no`／`off`／`0`（同上各寫法） | 假 |
+| `maybe`、`y`、`n`、`2`、`[true]`、空值、`null`、`~` | **非真** |
+
+- 只有「欄位不存在」套預設值。欄位存在但非真時：`disable-model-invocation` 視為 `false`（模型可呼叫）；**`user-invocable` 視為 `false`（使用者不可呼叫，`/名稱` 回「This skill can only be invoked by Claude…」）**，空值亦同。
+- CC 對無法辨識的值沒有警告。
+- **需求：** ommd 照此解析兩欄位。triage SA-152 附帶缺陷草案「空值維持預設」對 `user-invocable` 與 CC 不符。
+- AC-007-BOOL-01：`disable-model-invocation: yes` → 模型呼叫被拒且不在清單；只改 `no` → 可呼叫。
+- AC-007-BOOL-02：`user-invocable:`（空值）→ `/名稱` 被拒；刪掉該行 → 可執行。
+
