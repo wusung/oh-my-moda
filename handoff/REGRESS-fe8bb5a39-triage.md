@@ -6,3 +6,27 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
 
 ## Reply
+
+**AGENTS.md 已讀**（hash `172d602bfe`，46 行）。部署版執行時為 `fe8bb5a39`（固定副本），結束時已換成 `562a095f3`。本回歸用開始時固定的 `fe8bb5a39` 二進制。
+
+### 裁決（9 項新失敗）
+
+| 項目 | 根因 | 歸屬 | 處置 |
+|---|---|---|---|
+| D-076 | CI run 50612565003 取得 HTTP 403（GitHub API 速率限制），非產品碼變更 | 環境/腳本 | 不適用（API 限制，非產品缺陷） |
+| D-152 | 「拒絕執行：沙盒位於 git repo 之內」，回歸沙盒本身是 main 的 clone | 環境 | 不適用（沙盒環境限制，非產品缺陷） |
+| D-241 | 產品缺陷：managed `context.autoCompactWindow` 由 `4ed6b55ee3` 寫入 `base.context.auto_compact_window`，但 `ommd autocompact` 顯示與執行期壓縮開關皆不消費該欄位（仍讀 legacy `context.autocompact`） | D-241（`4ed6b55ee3`，已在 fe8bb5a39 內） | 產品缺陷，請 rel-pm 登錄 defect，派 rel-swe 從 main 修，分支 `REGRESS-fe8bb5a39-D-241` |
+| D-268 | 產品缺陷：`--settings` 行內 JSON 與 `--worktree` 合併時工具結果數量不為 1（`3.c.inline`）。核心程式碼（`inline_settings.rs`、`launch_paths.rs`、`path_rules.rs`）在 `2550f95e5..fe8bb5a39` 無變更；最可疑為 `ad6123664f`（行內 JSON 儲存位置）與 `b4ed2cd290`（path_rules 重寫），但兩者皆已在 PASS binary 中包含 | 未定案（需 `git bisect`） | 產品缺陷，請 rel-pm 登錄 defect，先以 `git bisect` 定位 root commit 再派 rel-swe |
+| D-327 | 腳本問題：`e60b73bbd3`（D-327 驗收腳本）不在 fe8bb5a39 內，是新腳本；腳本把 AGENTS.md 寫在子目錄 `c.proj`，但 `find_project_root` 向上找 `.git` 鎖定沙盒根，`reload_claude_md` 讀取沙盒根/AGENTS.md（不存在），`new=False` | 腳本 | 不適用（腳本把 AGENTS.md 寫錯位置，非產品缺陷），交 qa 改腳本 |
+| SA-099 | 已登錄缺陷（D-374，`/context all` 長路徑不換行，行寬 97>60）；舊版腳本 `2d8dc4be6` 亦 FAIL | D-374 | 不適用（已登錄，不派 rel-swe） |
+| SA-202 | 產品缺陷：max_turns / no-progress 行為重寫，root commit `87c520a905`（SA-196，2026-12-20，已在 fe8bb5a39 內）；腳本未在部署後改動 | SA-196（`87c520a905`） | 產品缺陷，請 rel-pm 登錄 defect，派 rel-swe 從 main 修，分支 `REGRESS-fe8bb5a39-SA-202` |
+| SA-239 | 產品缺陷：非 repo 環境 qa-omit 主會話只載入 1 個標記（預期 3 個）；可疑 commit `2a5df3c5b6`（SA-187 新增 AskUserQuestion，`strip_plan_mode_tools()`→`strip_main_session_tools()`），未找到與 CLAUDE.md 載入的直接因果 | SA-187（可疑 `2a5df3c5b6`） | 產品缺陷，請 rel-pm 登錄 defect，派 rel-swe 從 main 修，分支 `REGRESS-fe8bb5a39-SA-239` |
+| SA-346 | 產品缺陷：SA-346 在 `2550f95e5..fe8bb5a39` 之間的後續變更（`2324be49db`、`726206a127`、`cf347852d4` 等，PR #1122）引入 SessionEnd hook 與 `-p` 結束前 `finish_to_stderr`；regress 段僅顯示 tail -20，無法確定具體哪 3 個 check 失敗 | SA-346（`2324be49db` 等） | 產品缺陷，請 rel-pm 登錄 defect，先補足 regress 段輸出確定失敗項，再派 rel-swe 從 main 修，分支 `REGRESS-fe8bb5a39-SA-346` |
+
+### 產品缺陷清單（請 rel-pm 登錄 defect）
+
+D-241、D-268、SA-202、SA-239、SA-346 共 5 項產品缺陷。D-268 需先 `git bisect` 定位 root commit；SA-346 需先補足 regress 輸出確定失敗 check。其餘 3 項（D-076、D-152、D-327）為環境/腳本問題，交 qa 處理腳本；SA-099 已由 D-374 追蹤。
+
+### 重現方式（僅供參考，未在本輪重跑）
+
+`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`
