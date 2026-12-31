@@ -11,6 +11,7 @@ use crate::tool_names::{self, canonical};
 /// 各工具可用參數規則比對的欄位（工具名稱為 [`canonical`] 的形式，不含主要內容欄位）。
 const FIELDS: &[(&str, &[&str])] = &[
     ("agent", &["description", "prompt", "subagent_type", "model", "effort", "isolation"]),
+    ("askuserquestion", &["questions", "answers", "annotations", "metadata"]),
     ("bash", &["run_in_background", "timeout", "dangerouslyDisableSandbox"]),
     ("createsubagent", &["agent_type", "isolation"]),
     ("edit", &["old_string", "new_string", "replace_all"]),
