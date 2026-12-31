@@ -155,7 +155,15 @@ fn evidence(env: &Env, run: &Run) -> String {
             format!("[first={} used={used:?}]", first.chars().rev().take(40).collect::<String>().chars().rev().collect::<String>())
         })
         .collect();
-    format!("assertion-evidence server={server:?} model={model:?}").replace('\n', " ")
+    // 子代理最後一個請求帶有它收到的每個工具結果。
+    let child = run.requests.iter().filter(|r| !first_text(r).ends_with("go")).last();
+    let messages = child.and_then(|r| r["messages"].as_array()).cloned().unwrap_or_default();
+    let blocks = messages.iter().filter_map(|m| m["content"].as_array()).flatten();
+    let results: Vec<String> = blocks
+        .filter(|b| b["type"] == "tool_result")
+        .map(|b| format!("is_error={} {}", b["is_error"], b["content"]))
+        .collect();
+    format!("assertion-evidence server={server:?} model={model:?} child_results={results:?}").replace('\n', " ")
 }
 
 /// 主對話只委派一次；子代理依序呼叫標記與未標記的工具：前者的結果是錯誤，後者不是。
