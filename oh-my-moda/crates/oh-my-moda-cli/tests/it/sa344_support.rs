@@ -67,6 +67,13 @@ impl Sandbox {
         cmd
     }
 
+    /// 會真的刪除的案例執行前呼叫：`HOME` 是沙盒內的絕對路徑，沙盒內的連結都不指向沙盒外。
+    pub(crate) fn guard(&self) {
+        let home = self.path("home");
+        assert!(home.is_absolute() && home.canonicalize().unwrap().starts_with(&self.root), "{}", home.display());
+        assert_links_inside(&self.root, &self.root);
+    }
+
     /// 執行 `ommd purge`；檢查輸出不含假金鑰。
     pub(crate) fn run(&self, args: &[&str]) -> Output {
         let out = self.command(".", &[&["purge"], args].concat()).output().unwrap();
@@ -116,10 +123,23 @@ impl Sandbox {
     /// purge 會動到的所有檔案（相對路徑 → 內容；連結以目標表示）。
     pub(crate) fn snapshot(&self) -> BTreeMap<String, Vec<u8>> {
         let mut files = BTreeMap::new();
-        for rel in [STATE, "home/.claude.json", "home/.config/ommd", "home/.moda/sessions", "home/.moda/background-sessions", "work"] {
+        for rel in [STATE, "home/.claude.json", "home/.claude/projects", "home/.config/ommd", "home/.moda/sessions", "home/.moda/background-sessions", "work"] {
             collect(&self.path(rel), &self.root, &mut files);
         }
         files
+    }
+}
+
+fn assert_links_inside(dir: &Path, root: &Path) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let meta = fs::symlink_metadata(&path).unwrap();
+        if meta.is_symlink() {
+            let target = path.canonicalize().unwrap();
+            assert!(target.starts_with(root), "連結指向沙盒外：{} → {}", path.display(), target.display());
+        } else if meta.is_dir() {
+            assert_links_inside(&path, root);
+        }
     }
 }
 
