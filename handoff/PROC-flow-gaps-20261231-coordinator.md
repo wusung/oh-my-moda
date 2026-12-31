@@ -29,3 +29,10 @@
 
 **coordinator（2027-01-01，續）：** #1134 已合併（0aa41ed1f99b）。第 6 項（quick_test.py 加 --bins、與 quick-test.yml 一起送流程 PR）涉及程式碼修改，coordinator 不自行改，交 lead 指派 swe 走 task PR。第 2 項（推進器催 PR 訊息與 task_pr.py 衝突）與第 4 項（work_audit 依檔名找分頁）同屬程式碼修改，亦交 lead 裁決與 swe 實作。
 **Done：** 第 1、5、8 項已完成；第 6 項等 #1134 合併後已轉交；第 2、4 項轉交 lead/swe。
+
+### Lead 裁決（2027-01-01）
+第 2 項（推進器催 PR 訊息與 task_pr.py 衝突）與第 4 項（work_audit 依檔名找分頁）為程式碼修改，由 lead 裁決後交 swe 走 task PR 實作：
+- 第 2 項：交接單含「開 PR 由 lead 的腳本執行」或「commit 後停下等 lead 審查」時，推進器改催「停下等審查」，不再催 `task_pr.py open`；pump.sh 相應調整。
+- 第 4 項：work_audit 依檔名找分頁誤報 ORPHAN（例 D-340 單上 `To: swe-ommd`，檔名為 `swe-20262794`），改為先讀 `work_audit.py` 的歸屬邏輯，以派工單內容或 `To:` 欄位為準，不僅依檔名。
+指派：等有 idle 的 swe-N 或 swe-ommd 時，由 triage 建立 pane 派工；swe 以 task_pr.py 走 task PR。
+**Done：** lead 裁決完成，已轉交 swe 走 task PR 實作（等 triage 建立 pane 派工）。
