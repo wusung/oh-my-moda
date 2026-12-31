@@ -158,8 +158,18 @@ impl AgenticLoop {
                 prepared.hook.vote = HookVote::Ask;
                 prepared.hook.ask = HookAsk { reason, source: outcome.source.to_string() };
             }
-            // `defer` 尚未支援（REQ-169），照沒有決策處理。
-            PreToolUseDecision::Unset | PreToolUseDecision::Defer => {}
+            PreToolUseDecision::Unset => {}
+            // `defer` 尚未支援（D-406）。`-p` 一律拒絕，不讓 allow 規則或 bypass 執行要求暫停的工具。
+            // 同一回合多個呼叫時 FR-169-03 與 CC 是忽略；SA-169 完整實作前先拒絕。訊息不含理由與參數。
+            PreToolUseDecision::Defer if self.settings.permissions.headless => {
+                prepared.denied = Some(format!("Hook deferred tool {}: deferred tool calls are not supported yet", call.name));
+            }
+            // 互動模式忽略並告知使用者（FR-169-02），照一般權限流程。
+            PreToolUseDecision::Defer => prepared.notices.push(format!(
+                "\"defer\" is not supported in interactive mode: PreToolUse:{} hook {}; the tool follows the normal permission flow",
+                claude_tool_name(&call.name),
+                outcome.source
+            )),
         }
         // SA-346 批次 1c：`{"continue": false}` 要求結束回合，理由預設「Execution stopped by PreToolUse hook」。
         // `ask` 需使用者先回答，登記遞延到核准後（見 tool_call.rs）；其餘決策在此先登記。
