@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use super::fallback::{effective_chain, expand_fallback_defaults};
 use super::policy_layers::{
-    filter_reserved_denied, layer_ref, resolve_available, resolve_enforce, resolve_managed_only_string_array,
-    resolve_match_mode,
+    filter_reserved_denied, layer_ref, managed_enforce, resolve_available, resolve_enforce,
+    resolve_managed_only_string_array, resolve_match_mode,
 };
 use super::{layer_merge, FallbackParse, Settings};
 use crate::model_policy::ModelPolicy;
@@ -69,7 +69,7 @@ pub(super) fn merge_and_validate(
         &mut policy_warnings,
     );
     let enforce = resolve_enforce(
-        layer_ref(managed.as_ref(), |r| &r.enforce_available_models),
+        managed_enforce(managed.as_ref()),
         layer_ref(file_layer.as_ref(), |r| &r.enforce_available_models),
         &mut policy_warnings,
     );

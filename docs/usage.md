@@ -1482,8 +1482,8 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >           LEVEL: info
 >     - github
 >   ```
->   - 只在以 `Agent` 工具委派時啟動。以 `--agent` 作為主會話、`ommd agent-prompt`、`ommd subagent create` 都不啟動。
->   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。不提供 MCP 資源工具。
+>   - 以 `Agent` 工具委派時，在代理執行期間啟動。以 `--agent` 或設定 `agent` 作為主會話時，會話開始時啟動、結束時關閉。`ommd agent-prompt`、`ommd subagent create` 不啟動。
+>   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。以 `Agent` 工具委派時不提供 MCP 資源工具。
 >   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才啟動。使用者層的代理檔與 `--agents` 不需要。
 >   - `--strict-mcp-config` 擋下代理檔的伺服器，不影響 `--agents`；`--bare` 與 `deniedMcpServers`、`allowedMcpServers` 政策對兩者都有效。
 >   - 與主會話的伺服器同名時，使用主會話的，內嵌的不啟動。
@@ -2721,6 +2721,17 @@ warning: permission-mode-gate key=permissions.disableBypassPermissionsMode sourc
 `availableModels`、`availableModelsMatch` 與 `deniedModels` 設定模型閘門，限制可使用的模型清單與匹配規則，拒絕未授權模型。
 
 （對應 SA-175）
+
+v0.12.0 起（尚未出版）：`enforceAvailableModels` 的層級裁決（AC-175-16、FR-175-02）：
+
+| managed 設定檔 | `enforceAvailableModels` 的來源 | 警告 |
+|---|---|---|
+| 不存在，或內容是 `{}` | file 層 | 沒有忽略警告 |
+| 至少有一個鍵（任何鍵），有設 enforce | managed 的值 | file 層也有設時恰一條，沿用現有文字 |
+| 至少有一個鍵，沒設 enforce | 視為 `false` | file 層有設時恰一條：`managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定` |
+
+- `availableModels` 的合併規則不變（OQ-9）：managed 只設 `enforceAvailableModels`、清單在 file 層時，仍以 file 的清單改道。
+- managed 層「存在」指 managed 設定檔載入且至少有一個鍵；`{}` 與不存在皆視為不存在，於是讀 file 層。
 
 ### session scratchpad 目錄（對應 SA-197）
 
