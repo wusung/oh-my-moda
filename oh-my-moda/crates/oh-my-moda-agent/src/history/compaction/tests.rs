@@ -7,7 +7,7 @@ fn user(t: &str) -> HistoryEntry {
 }
 
 fn usage(n: u64) -> Usage {
-    Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, api_duration_ms: 0, stop_reason: None }
+    Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, ..Usage::default() }
 }
 
 fn temp_path(_name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
@@ -22,7 +22,7 @@ fn commit_keeps_full_history_and_sends_summary_plus_tail() {
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("first 中文"));
     rec.record(user("second"));
-    rec.commit_compaction("SUM".into(), boundary_line(100, 10, 5, Some(usage(7)))).unwrap();
+    rec.commit_compaction("SUM".into(), boundary_line(100, 10, 5, Some(usage(7)), "manual", 0), 0).unwrap();
     rec.record(user("after"));
     assert_eq!(rec.full_snapshot().len(), 3);
     let sent = rec.snapshot();
@@ -37,7 +37,7 @@ fn file_keeps_original_lines_and_appends_two() {
     let (_dir, path) = temp_path("file");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("u1"));
-    rec.commit_compaction("S".into(), boundary_line(1, 2, 3, None)).unwrap();
+    rec.commit_compaction("S".into(), boundary_line(1, 2, 3, None, "manual", 0), 0).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 3);
@@ -50,9 +50,9 @@ fn restore_reads_last_complete_group_and_sums_usage() {
     let (_dir, path) = temp_path("restore");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("a"));
-    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, Some(usage(10)))).unwrap();
+    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, Some(usage(10)), "manual", 0), 0).unwrap();
     rec.record(user("b"));
-    rec.commit_compaction("S2".into(), boundary_line(1, 1, 1, Some(usage(20)))).unwrap();
+    rec.commit_compaction("S2".into(), boundary_line(1, 1, 1, Some(usage(20)), "manual", 0), 0).unwrap();
     rec.record(user("c"));
     let active = read_active_history(&path).unwrap();
     assert_eq!(active.entries.len(), 3);
@@ -70,12 +70,12 @@ fn truncated_second_group_falls_back_to_previous() {
     let (_dir, path) = temp_path("trunc");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("a"));
-    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, Some(usage(10)))).unwrap();
+    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, Some(usage(10)), "manual", 0), 0).unwrap();
     rec.record(user("b"));
     // 模擬寫到一半：只有 boundary 行，summary 行被截斷。
     let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
     use std::io::Write;
-    writeln!(f, "{}", boundary_line(1, 1, 1, Some(usage(99)))).unwrap();
+    writeln!(f, "{}", boundary_line(1, 1, 1, Some(usage(99)), "manual", 0)).unwrap();
     write!(f, "{{\"type\":\"compact_summary\",\"isCompactSummary\":tr").unwrap();
     let active = read_active_history(&path).unwrap();
     assert_eq!(active.compaction.summary.as_deref(), Some("S1"));
@@ -100,7 +100,7 @@ fn write_failure_leaves_memory_unchanged() {
     // 讓目標檔變成目錄，寫入必定失敗。
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
-    assert!(rec.commit_compaction("S".into(), boundary_line(1, 1, 1, None)).is_err());
+    assert!(rec.commit_compaction("S".into(), boundary_line(1, 1, 1, None, "manual", 0), 0).is_err());
     assert_eq!(rec.snapshot().len(), 1);
     assert_eq!(rec.compaction_state(), CompactionState::default());
 }
@@ -110,7 +110,7 @@ fn truncated_group_then_new_message_is_readable() {
     let (_dir, path) = temp_path("halfline");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("a"));
-    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, None)).unwrap();
+    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, None, "manual", 0), 0).unwrap();
     use std::io::Write;
     let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
     write!(f, "{{\"type\":\"compact_summary\",\"isCompactSummary\":tr").unwrap();
@@ -125,7 +125,7 @@ fn truncated_group_then_new_message_is_readable() {
 fn restore_fills_missing_result_before_recording_start() {
     let (_dir, path) = temp_path("fill");
     let call = serde_json::json!({"type":"assistant","text":"","tool_calls":[{"id":"t1","name":"Bash","arguments":{}}]});
-    let summary_group = format!("{}\n{}\n", boundary_line(1, 1, 1, None), serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}));
+    let summary_group = format!("{}\n{}\n", boundary_line(1, 1, 1, None, "manual", 0), serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}));
     let after = serde_json::json!({"type":"user","text":"after"});
     std::fs::write(&path, format!("{call}\n{summary_group}{after}\n")).unwrap();
     let active = read_active_history(&path).unwrap();
@@ -144,7 +144,7 @@ fn fork_copy_keeps_conversation_and_compact_lines_only() {
     let original = format!(
         "{}\n{goal}\n{}\n{}\n",
         serde_json::json!({"type":"user","text":"old"}),
-        boundary_line(1, 1, 1, None),
+        boundary_line(1, 1, 1, None, "manual", 0),
         serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}),
     );
     std::fs::write(&src, &original).unwrap();
@@ -185,10 +185,10 @@ fn half_multibyte_char_in_trailing_line_keeps_earlier_history() {
     let (_dir, path) = temp_path("utf8");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("第一則中文"));
-    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, None)).unwrap();
+    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, None, "manual", 0), 0).unwrap();
     rec.record(user("第二則中文"));
     // 寫到一半：第二組的 summary 行停在「中」字的第 1 個位元組。
-    let mut bytes = boundary_line(1, 1, 1, None).to_string().into_bytes();
+    let mut bytes = boundary_line(1, 1, 1, None, "manual", 0).to_string().into_bytes();
     bytes.push(b'\n');
     bytes.extend_from_slice(b"{\"type\":\"compact_summary\",\"isCompactSummary\":true,\"text\":\"");
     bytes.extend_from_slice(&"中".as_bytes()[..1]);
@@ -207,4 +207,87 @@ fn zero_pinned_matches_plain_truncation() {
     let entries = vec![user("aaaa"), assistant("bbbb"), user("cccc"), assistant("dddd")];
     let budget = entry_tokens(&entries[2]) + entry_tokens(&entries[3]);
     assert_eq!(truncate_to_budget_pinned(&entries, 0, budget), truncate_to_budget(&entries, budget));
+}
+
+#[test]
+fn commit_compaction_keep_zero_does_not_preserve() {
+    let (_dir, path) = temp_path("keep0");
+    let rec = HistoryRecorder::open(path.clone(), Vec::new());
+    rec.record(user("a"));
+    rec.record(user("b"));
+    rec.record(user("c"));
+    rec.commit_compaction("S".into(), boundary_line(3, 1, 1, None, "auto", 0), 0).unwrap();
+    // keep = 0 → 有效起點等於紀錄筆數（全部送入摘要後，沒有尾端保留）
+    assert_eq!(rec.compaction_state().start, 3);
+    assert_eq!(rec.compaction_state().summary, Some("S".to_string()));
+}
+
+#[test]
+fn commit_compaction_keep_one_preserves_last_entry() {
+    let (_dir, path) = temp_path("keep1");
+    let rec = HistoryRecorder::open(path.clone(), Vec::new());
+    rec.record(user("a"));
+    rec.record(user("b"));
+    rec.record(user("c"));
+    rec.commit_compaction("S".into(), boundary_line(3, 1, 1, None, "auto", 1), 1).unwrap();
+    // keep = 1 → 有效起點 = 3 - 1 = 2，最後一筆被保留
+    assert_eq!(rec.compaction_state().start, 2);
+    assert_eq!(rec.compaction_state().summary, Some("S".to_string()));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\"preserved\":1"), "boundary 應寫入 preserved 欄位: {text}");
+}
+
+#[test]
+fn read_active_history_with_preserved_starts_after_preserved() {
+    let (_dir, path) = temp_path("preserved");
+    std::fs::write(&path, format!(
+        "{}\n{}\n{}\n",
+        serde_json::json!({"type":"user","text":"old"}),
+        boundary_line(3, 1, 1, None, "auto", 1),
+        serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}),
+    )).unwrap();
+    let active = read_active_history(&path).unwrap();
+    assert_eq!(active.compaction.summary.as_deref(), Some("S"));
+    // 1 筆 entries，preserved=1 → start = 1 - 1 = 0
+    assert_eq!(active.entries.len(), 1);
+    assert_eq!(active.compaction.start, 0);
+}
+
+#[test]
+fn read_active_history_without_preserved_defaults_zero() {
+    let (_dir, path) = temp_path("nopreserved");
+    std::fs::write(&path, format!(
+        "{}\n{}\n{}\n",
+        serde_json::json!({"type":"user","text":"old"}),
+        boundary_line(1, 1, 1, None, "manual", 0),
+        serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}),
+    )).unwrap();
+    let active = read_active_history(&path).unwrap();
+    assert_eq!(active.compaction.summary.as_deref(), Some("S"));
+    // 沒有 preserved 欄位 → start = entries.len()
+    assert_eq!(active.entries.len(), 1);
+    assert_eq!(active.compaction.start, 1);
+}
+
+#[test]
+fn read_active_history_preserved_with_missing_tool_result() {
+    let (_dir, path) = temp_path("missing");
+    let call = serde_json::json!({"type":"assistant","text":"","tool_calls":[{"id":"t1","name":"Bash","arguments":{}}]});
+    let after = serde_json::json!({"type":"user","text":"after"});
+    std::fs::write(&path, format!(
+        "{}\n{}\n{}\n{}\n",
+        call,
+        after,
+        boundary_line(3, 1, 1, None, "auto", 1),
+        serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}),
+    )).unwrap();
+    let active = read_active_history(&path).unwrap();
+    // 缺結果的工具呼叫、使用者訊息、boundary（preserved 1）、摘要
+    // fill_missing_results 補上工具結果 → entries = [assistant, tool_result, user] = 3 筆
+    assert_eq!(active.entries.len(), 3);
+    // preserved=1 → start = 3 - 1 = 2
+    assert_eq!(active.compaction.start, 2);
+    // entries[2] 是那則使用者訊息
+    assert!(matches!(&active.entries[2], HistoryEntry::User { text } if text == "after"));
+    assert_eq!(active.compaction.summary.as_deref(), Some("S"));
 }

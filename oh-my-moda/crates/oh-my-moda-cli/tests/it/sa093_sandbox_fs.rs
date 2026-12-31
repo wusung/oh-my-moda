@@ -1,7 +1,7 @@
 //! SA-093（REQ-073）端到端驗收：Bash 命令在 bubblewrap 內執行，檔案存取由作業系統限制。
 //!
 //! 以 127.0.0.1 模型 stub 觸發 Bash，直接看磁碟結果。HOME、工作目錄與暫存目錄都在同一個暫存目錄下，
-//! 不碰真實家目錄。需要真實沙箱的測試在 `bwrap` 無法使用或缺少 `socat` 時印出 `SKIPPED` 與原因，不代表通過；
+//! 不碰真實家目錄。需要真實沙箱的測試在 `bwrap` 無法使用時印出 `SKIPPED` 與原因，不代表通過；
 //! 設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
 #![cfg(target_os = "linux")]
 
@@ -31,10 +31,9 @@ fn probe_bwrap() -> Result<(), String> {
     }
 }
 
-/// 與產品的 `availability.rs` 條件相同：`bwrap` 可用，而且找得到 `socat`。
+/// 與產品的 `availability.rs` 條件相同：`bwrap` 可用（網路隔離不需要 `socat`，SA-336）。
 fn probe_sandbox() -> Result<(), String> {
-    probe_bwrap()?;
-    find("socat").map(|_| ()).ok_or_else(|| "找不到 socat".to_string())
+    probe_bwrap()
 }
 
 fn available(test: &str, probe: Result<(), String>) -> bool {
@@ -317,8 +316,8 @@ fn commands_cannot_widen_the_writable_paths() {
     std::fs::create_dir(env_ab.at("home/b")).unwrap();
     blocked(&env_ab, &[], "mv a z; ln -s \"$HOME\" a", "b/esc");
 
-    // 使用者自己建的連結：原本的目標一直可寫，換掉後不會跟過去。
-    let linked = allow(json!(["build"]));
+    // 使用者自己建的連結：只有另外列出的目標可寫（D-237），換掉後不會跟過去。
+    let linked = allow(json!(["build", "../ext"]));
     std::fs::create_dir(linked.at("ext")).unwrap();
     symlink("../ext", linked.at("work/build")).unwrap();
     let steps = ["touch build/first", "rm build && ln -s \"$HOME\" build", "touch \"$HOME/esc\"", "touch ../ext/last"];
@@ -331,8 +330,8 @@ fn commands_cannot_widen_the_writable_paths() {
     let settings = enabled();
     std::fs::create_dir(settings.at("ext")).unwrap();
     symlink("../ext", settings.at("work/extra")).unwrap();
-    let extra = settings.at("work/extra");
-    let settings = settings.setting("permissions", json!({"allow": ["Bash"], "additionalDirectories": [extra]}));
+    let extra = [settings.at("work/extra"), settings.at("ext")];
+    let settings = settings.setting("permissions", json!({"allow": ["Bash"], "additionalDirectories": extra}));
     blocked(&settings, &[], "touch extra/ok && rm extra && ln -s \"$HOME\" extra", "esc");
     assert!(settings.at("ext/ok").exists());
 
@@ -592,10 +591,11 @@ fn unavailable_sandbox_warns_or_refuses() {
     assert!(!strict.at("home/a").exists() && !strict.at("work/ok").exists());
 }
 
-/// 缺 `socat` 視為不可用。`PATH` 自行組成，不需要機器上有 `socat`。
+/// 沒有 `socat` 不影響沙箱（SA-336，pm 裁決）：沙箱仍生效，寫入 $HOME 被擋，也不出現無沙箱警告。
+/// `PATH` 自行組成，不需要機器上有 `socat`。
 #[test]
-fn missing_socat_is_unavailable() {
-    if !available("missing_socat_is_unavailable", probe_bwrap()) {
+fn missing_socat_does_not_disable_the_sandbox() {
+    if !available("missing_socat_does_not_disable_the_sandbox", probe_bwrap()) {
         return;
     }
     let env = enabled();
@@ -606,8 +606,8 @@ fn missing_socat_is_unavailable() {
     }
     let env = env.var("PATH", bin.to_str().unwrap());
     let out = run(&env, &["touch $HOME/a"]);
-    assert_ok(&out, 0);
-    assert!(out.stderr.contains(NOTICE) && out.stderr.contains("socat"), "{}", out.stderr);
+    assert_failed(&out, 0);
+    assert!(!out.stderr.contains(NOTICE), "{}", out.stderr);
 }
 
 /// 警告在互動模式與 `--background` 也看得到。
@@ -759,11 +759,13 @@ fn subagents_are_sandboxed() {
     assert!(!env.at("esc").exists());
 }
 
-/// 網路仍是文字檢查（SA-336 取代前不得變弱）。
+/// SA-336：命令文字中的網址不再在執行前判定（舊的文字檢查已移除；網路由 bwrap 的命名空間與 proxy 判斷，
+/// 見 sa336_sandbox_net.rs）。`curl` 在舊碼會被 `is_network_command` 擋下，所以用它證明文字檢查已移除；
+/// 假 bwrap 直接 `exit 0`，不會連線。
 #[test]
-fn network_text_check_is_kept() {
+fn url_in_command_text_is_not_refused_before_running() {
     let env = with_fake_bwrap(enabled(), "#!/bin/sh\nexit 0\n");
-    let run = run(&env, &["curl https://example.com"]);
-    assert_failed(&run, 0);
-    assert!(run.result(0).0.contains("sandbox.network.allowedDomains"), "{}", run.result(0).0);
+    let run = run(&env, &["curl https://evil.test/x"]);
+    assert_ok(&run, 0);
+    assert!(!run.result(0).0.contains("allowedDomains"), "{}", run.result(0).0);
 }

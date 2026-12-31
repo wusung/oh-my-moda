@@ -16,6 +16,7 @@ use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::{bottom_bar, dialogue, input_queue, render, turn_status};
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted, TurnOutcome};
+use super::submission::{self, Origin, Submission};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -63,12 +64,14 @@ enum Next {
 }
 
 /// 開始使用者送出的一個回合，以可中斷方式執行（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
-pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, active: Option<Uuid>) -> anyhow::Result<String> {
+/// `original` 為使用者在輸入列打的內容，開始前就中斷時放回輸入列（FR-310-25）。
+pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, original: &str, active: Option<Uuid>) -> anyhow::Result<String> {
     if active.is_some() {
         *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = active;
     }
     turn_status::begin();
-    turn(agent, prompts, true).await
+    let guard = agent.lock().unwrap();
+    turn_interrupt::run_restorable_turn(&guard, prompts, true, session_key(), render::interactive(), Some(original)).await
 }
 
 /// `typed` 為否表示提示由評估模型產生，不展開其中的 `@路徑`（FR-301-09）。
@@ -83,7 +86,15 @@ fn session_key() -> String {
 
 /// `/goal` 指令：處理設定／查詢／清除；設定成功時立即開始第一回合（FR-091-01）。
 pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
+    let mut sub = Submission::new(Origin::Typed, Vec::new());
+    if super::goal_command::sets_goal(input, agent) {
+        let session = *SESSION.lock().unwrap_or_else(|e| e.into_inner());
+        if submission::check(input, &mut sub, agent, session).await.is_err() {
+            return true; // SA-346：hook 擋下時不設定目標
+        }
+    }
     if let Some(prompt) = super::goal_command::handle_goal_command(input, agent) {
+        agent.lock().unwrap().hold_prompt_contexts(sub.contexts);
         turn_status::begin();
         let result = turn(agent, vec![prompt.clone()], true).await;
         drive(agent, vec![prompt], result).await;
@@ -126,7 +137,8 @@ async fn settle(agent: &Arc<Mutex<Agent>>, prompts: &[String], result: anyhow::R
         }
         // SA-118：中斷不是失敗：顯示中斷來源，交還控制，不重試也不續行 goal。
         Err(e) if e.is::<TurnInterrupted>() => {
-            println!("{}", dialogue::interrupted(&e.to_string(), dialogue::depth()));
+            super::network_consent::close(agent); // SA-336：中斷等同拒絕
+            dialogue::show_interrupted(&e.to_string());
             Next::Stopped
         }
         Err(e) => {
@@ -189,9 +201,10 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         None => (format!("使用者：{input}\n助手：{answer}\n"), None),
     };
     let model = guard.model.clone();
+    let settings = guard.settings.clone();
     // D-106：評估請求也會等待重試，須與回合一樣可中斷（中斷時 goal 保留）。
     let (hooks, cfg) = turn_interrupt::agent_interrupt_config(&guard, session_key(), render::interactive());
-    let evaluation = goal::evaluate(&mut guard.goal, &conversation, &model);
+    let evaluation = goal::evaluate(&mut guard.goal, &conversation, &settings, &model);
     let bar = if render::interactive() { bottom_bar::begin_turn() } else { None }; // 評估期間進度列保留
     let outcome = turn_interrupt::run(evaluation, &hooks, &cfg).await;
     drop(bar);
@@ -199,7 +212,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         TurnOutcome::Completed(Some(msg)) => msg,
         TurnOutcome::Completed(None) => return Next::Done,
         TurnOutcome::Interrupted(source) => {
-            println!("{}", dialogue::interrupted(&turn_interrupt::describe(&source), dialogue::depth()));
+            dialogue::show_interrupted(&turn_interrupt::describe(&source));
             return Next::Stopped;
         }
     };

@@ -15,11 +15,15 @@ use std::time::{Duration, Instant};
 const DEADLINE: Duration = Duration::from_secs(40);
 const REVIEW_MARK: &str = "You are a code review subagent";
 const CLEAR: &str = "\x1b[2J";
+/// 壓縮摘要請求的固定標記（與 SA-347 的測試相同）。
+pub const SUMMARY_MARK: &str = "CRITICAL: Respond with TEXT ONLY";
 pub const OLD_ID: &str = "d1240000-0000-4000-8000-000000000001";
 
 /// 主對話請求 body；審查請求卡住直到 `release_reviews`。
 #[derive(Default)]
 struct Stub {
+    /// `/v1/models` 回報的（模型, 視窗）；空的時候回 404。
+    windows: Vec<(&'static str, u64)>,
     requests: Mutex<Vec<String>>,
     review_seen: Mutex<bool>,
     released: (Mutex<bool>, Condvar),
@@ -54,10 +58,24 @@ fn reply(stub: &Stub, body: String) -> serde_json::Value {
     }
     let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
     let last = parsed["messages"].as_array().and_then(|m| m.last()).map(|m| m.to_string()).unwrap_or_default();
+    let is_summary = body.contains(SUMMARY_MARK);
     let mut requests = stub.requests.lock().unwrap();
-    requests.push(body);
+    requests.push(body.clone());
+    if is_summary {
+        return serde_json::json!([{"type": "text", "text": "<summary>D316-SUMMARY</summary>"}]);
+    }
+    // `two-calls`：第一次工具結果之後再要求第二次工具呼叫（同一回合多次工具呼叫）。
+    if last.contains("tool_result") && body.contains("two-calls") && body.contains("\"toolu_1\"") && !body.contains("\"toolu_2\"") {
+        return serde_json::json!([{"type": "tool_use", "id": "toolu_2", "name": "bash",
+            "input": {"command": "echo \"$OMMD_SESSION_ID\" >> tool-ids.log"}}]);
+    }
     if last.contains("run-env") && !last.contains("tool_result") {
-        let command = "echo \"$OMMD_SESSION_ID\" >> tool-ids.log";
+        // `slow-tool`：工具先建立 started.flag 再睡眠，供 Esc 中斷測試使用。
+        let command = if last.contains("slow-tool") {
+            "touch started.flag; sleep 30"
+        } else {
+            "echo \"$OMMD_SESSION_ID\" >> tool-ids.log"
+        };
         return serde_json::json!([{"type": "tool_use", "id": format!("toolu_{}", requests.len()),
             "name": "bash", "input": {"command": command}}]);
     }
@@ -66,14 +84,21 @@ fn reply(stub: &Stub, body: String) -> serde_json::Value {
 
 fn serve(stub: &Stub, mut stream: TcpStream) {
     let (head, body) = read_body(&mut stream);
-    let (status, out) = if head.starts_with("get ") {
+    let (status, out) = if head.starts_with("get ") && !stub.windows.is_empty() {
+        let list: Vec<_> = stub.windows.iter().map(|(id, w)| serde_json::json!({"id": id, "context_window": w})).collect();
+        ("200 OK", serde_json::json!({"data": list}).to_string())
+    } else if head.starts_with("get ") {
         ("404 Not Found", "{}".to_string())
     } else {
+        // 請求含 `big-usage` 時回報大的輸入用量（觸發自動壓縮門檻，窗口採預設 128,000）。
+        // `two-calls` 時只有第一次工具結果之後的回應才回報大用量，門檻因此在第二次工具呼叫之後才達到。
+        let big = body.contains("big-usage") && (!body.contains("two-calls") || body.matches("tool_use_id").count() >= 1);
+        let input = if big { 120_000 } else { 1000 };
         let content = reply(stub, body);
         let stop = if content[0]["type"] == "tool_use" { "tool_use" } else { "end_turn" };
         let msg = serde_json::json!({
             "id": "msg_stub", "type": "message", "role": "assistant", "model": "stub",
-            "content": content, "stop_reason": stop, "usage": {"input_tokens": 1000, "output_tokens": 1000}
+            "content": content, "stop_reason": stop, "usage": {"input_tokens": input, "output_tokens": 1000}
         });
         ("200 OK", msg.to_string())
     };
@@ -93,6 +118,11 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
+        Self::with_windows(&[])
+    }
+
+    /// 端點回報 `windows` 各模型的視窗大小。
+    pub fn with_windows(windows: &[(&'static str, u64)]) -> Self {
         let root = tempfile::Builder::new().prefix("ommd-d124-").tempdir().unwrap();
         for dir in ["home/.claude", "work", "tmp"] {
             std::fs::create_dir_all(root.path().join(dir)).unwrap();
@@ -100,13 +130,13 @@ impl Env {
         let hook = format!("cat >> '{0}'; echo >> '{0}'", root.path().join("hooks.log").display());
         let settings = serde_json::json!({
             "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": hook}]}]},
-            "statusLine": {"type": "command", "command": format!("cat > '{}'", root.path().join("status.json").display())}
+            "statusLine": {"type": "command", "command": format!("cat > '{0}.new' && mv '{0}.new' '{0}'", root.path().join("status.json").display())}
         });
         std::fs::write(root.path().join("home/.claude/settings.json"), settings.to_string()).unwrap();
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let stub = Arc::new(Stub::default());
+        let stub = Arc::new(Stub { windows: windows.to_vec(), ..Stub::default() });
         let shared = Arc::clone(&stub);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -148,6 +178,29 @@ impl Env {
 
     /// `size`＝（列, 欄）；放得下時使用固定底部區（SA-210）。
     pub fn start_sized(&self, args: &[&str], size: (u16, u16)) -> Pty {
+        self.start_custom(args, size, None, &[])
+    }
+
+    /// `path`：若有，PATH 只含該目錄（假的剪貼簿工具等）；`extra`：額外環境變數。
+    pub fn start_custom(&self, args: &[&str], size: (u16, u16), path: Option<&std::path::Path>, extra: &[(&str, &str)]) -> Pty {
+        let pty = Pty::spawn(self.command(args, path, extra), Arc::clone(&self.stub), size);
+        pty.wait_for("❯ ");
+        pty
+    }
+
+    /// `-p`（`--print`）單次執行，等行程結束回傳輸出。
+    pub fn print(&self, args: &[&str]) -> std::process::Output {
+        let mut cmd = self.command(args, None, &[]);
+        cmd.stdin(Stdio::null());
+        cmd.output().unwrap()
+    }
+
+    /// 送到端點的全部請求（含壓縮摘要請求），依送出順序。
+    pub fn requests(&self) -> Vec<String> {
+        self.stub.requests.lock().unwrap().clone()
+    }
+
+    fn command(&self, args: &[&str], path: Option<&std::path::Path>, extra: &[(&str, &str)]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.args(["--permission-mode", "bypassPermissions"])
             .args(args)
@@ -163,15 +216,17 @@ impl Env {
             .env("LC_ALL", "C.UTF-8")
             .env("NO_COLOR", "1");
         cmd.env("TERM", "xterm-256color");
+        if let Some(path) = path {
+            cmd.env("PATH", path);
+        }
+        cmd.envs(extra.iter().copied());
         for key in [
             "OMMD_API_KEY", "MODA_API_KEY", "OMMD_SETTINGS_FILE", "OMMD_SESSION_ID", "OMMD_SCRATCHPAD_DIR", "OMMD_TMPDIR",
             "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL",
         ] {
             cmd.env_remove(key);
         }
-        let pty = Pty::spawn(cmd, Arc::clone(&self.stub), size);
-        pty.wait_for("❯ ");
-        pty
+        cmd
     }
 
     pub fn last_request(&self) -> String {

@@ -16,7 +16,7 @@
 //! - A4: real `scripts/hooks/git-guard.sh` (with OMMD_BASE_URL pointed at
 //!   the real proxy 127.0.0.1:4000 *inside the hook command only*) denies
 //!   `git stash`; ommd blocks the tool and feeds 已攔截 back to the model.
-//! - A5: Stop hook exit 2 → reason fed back as a user message; third
+//! - A5: Stop hook exit 2 → reason fed back as a user message; with the cap set to 2 the third
 //!   consecutive block → forced stop + stderr warning.
 //! - A7: `permissions.deny` rules block matching tool calls (Bash(git stash)
 //!   exact, Bash(**) glob, Write(**) blocks Write but not Bash), deny wins
@@ -472,14 +472,14 @@ fn a3_stdout_json_deny_feeds_reason_to_model() {
     );
 }
 
-/// A4: hook denies `git stash` with an 已攔截 reason; ommd blocks the tool
-/// and feeds the reason back as tool_result.
+/// A4: 以測試自備的 hook 腳本拒絕 `git stash`；真正的 git-guard 由驗收腳本
+/// `tests/acceptance/BOOT-3.sh` 驗證。
 ///
 /// The hook is a self-contained fixture written into the test's temp HOME,
 /// so the test does not depend on scripts/hooks/git-guard.sh, lib-hook.sh,
 /// /usr/bin/perl, or any local ~/.claude settings on the runner.
 #[test]
-fn a4_real_git_guard_blocks_git_stash() {
+fn a4_hook_deny_blocks_git_stash() {
     let (_root, home, work) = setup("a4");
     let repo = work.join("repo");
     init_dirty_repo(&repo);
@@ -565,14 +565,15 @@ exit 0
     );
 }
 
-/// A5: Stop hook exit 2 → reason fed back as a user message; after the 2nd
-/// consecutive block the 3rd stop is forced with a stderr warning.
+/// A5: Stop hook exit 2 → reason fed back as a user message; with the cap set to 2
+/// (default 8, D-202) the 3rd stop is forced with a stderr warning.
 #[test]
 fn a5_stop_hook_blocks_twice_then_forced_stop() {
     let (_root, home, work) = setup("a5");
     write_settings(
         &home,
         serde_json::json!({
+            "env": {"CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "2"},
             "hooks": {
                 "Stop": [
                     {

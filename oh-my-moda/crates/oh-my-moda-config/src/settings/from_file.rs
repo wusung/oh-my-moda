@@ -5,10 +5,10 @@ use serde::Deserialize;
 use std::path::Path;
 use super::policy_layers::take_policy_keys;
 use super::{
-    hook_on_failure, hook_policy, layer_merge, parse_fallback_value, sandbox, skills, statusline, worktree,
-    BashOutputMaxChars, CheckpointSettings, ContextSettings, FallbackParse, HooksSettings, HttpHookLimits,
-    KeybindingsSettings, ModelSettings, PermissionsSettings, PluginRedirectsSettings, Settings,
-    SkillListingSettings, SkillsSettings, VimSettings, WorktreeSettings,
+    hook_on_failure, hook_policy, layer_merge, parse_fallback_value, provider, sandbox, skill_shell, skills, statusline,
+    worktree, BashOutputMaxChars, CheckpointSettings, ContextSettings, FallbackParse, HooksSettings, HttpHookLimits,
+    KeybindingsSettings, ModelSettings, PermissionsSettings, PluginRedirectsSettings, ProvidersSettings, Settings, SkillListingSettings,
+    SkillsSettings, VimSettings, WorktreeSettings,
 };
 
 pub(super) fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -41,6 +41,8 @@ pub struct ParsedSettings {
     pub fail_closed: bool,
     /// `fallbackModel` 頂層鍵的解析結果（REQ-174）。
     pub fallback: FallbackParse,
+    /// `providers` 區段的逐層解析警告（僅供呼叫者決定是否顯示，不傳給 `strip_failed`）。
+    pub notices: Vec<String>,
 }
 
 /// 解析單一層 settings 的 `tools` 原始值（`None` = 該鍵缺席）。
@@ -102,9 +104,14 @@ impl Settings {
     }
 
     /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
-    pub(super) fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
+    pub(super) fn from_obj(
+        obj: serde_json::Map<String, serde_json::Value>,
+        path: &Path,
+    ) -> ParsedSettings {
         let mut obj = worktree::normalize_keys(sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))); // D-058：permissions.defaultMode；D-142：sandbox 鍵名；D-152：worktree.baseRef
         let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
+        failures.extend(crate::permission_mode::invalid_value::reset(&mut obj)); // SA-307
+        failures.extend(super::model_overrides::drop_invalid(&mut obj)); // SA-177：同上
         macro_rules! section {
             ($key:literal, $ty:ty) => {{
                 match obj.get($key) {
@@ -138,11 +145,17 @@ impl Settings {
         let fail_closed_source = hook_policy::fail_closed_source(&failures, path);
         let fail_closed = fail_closed_source.is_some();
 
+        let providers_parse = provider::parse::parse_providers_section(obj.get("providers"));
+        let providers = providers_parse.providers;
+        let providers_disabled = providers_parse.disabled;
+        let notices = providers_parse.notices;
+
         let settings = Settings {
             model,
             permissions,
             keybindings,
             hooks, hook_switches: hook_policy::HookSwitches::parse(&obj),
+            skill_shell: skill_shell::parse(&obj),
             skills,
             skill_overrides,
             skill_listing: SkillListingSettings::parse(&obj, &mut failures), http_hooks: HttpHookLimits::parse(&obj, &mut failures),
@@ -161,8 +174,10 @@ impl Settings {
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
+            model_overrides: section!("modelOverrides", std::collections::BTreeMap<String, String>),
             tools: parse_tools_value(obj.get("tools")),
-            providers: section!("providers", crate::credentials::ProvidersSettings),
+            providers,
+            providers_disabled,
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
@@ -170,7 +185,7 @@ impl Settings {
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };
-        ParsedSettings { settings, failures, fail_closed, fallback }
+        ParsedSettings { settings, failures, fail_closed, fallback, notices }
     }
 }
 

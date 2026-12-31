@@ -52,11 +52,11 @@ pub(crate) async fn run(name: String) -> Result<()> {
     if !broken_files.is_empty() {
         println!("  健康檢查：{NOT_CHECKED}");
     } else if cfg.approved {
-        let health = check(&server.expanded).await;
+        let health = check(&name, cfg, &server.origin(*scope, &cwd)).await;
         let (mark, server_message) = render_health(&health);
         println!("  健康檢查：{mark}");
         if let Some(msg) = server_message {
-            println!("  Server message（來源：遠端伺服器）：{msg}");
+            println!("  Server message（來源：遠端伺服器）：{}", oh_my_moda_agent::terminal_text::for_stdout(&msg));
         }
     } else {
         println!("  健康檢查：未執行（未核准，fail-closed）");

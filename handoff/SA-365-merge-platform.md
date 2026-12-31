@@ -1,38 +1,43 @@
 **Task ID:** SA-365
-**PR:** #878 https://github.com/wusung/oh-my-moda/pull/878
-**分支：** SA-365-swe-20262497
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262497
-**Head：** 5d4bf372bd6a1f580d9caa5eb058815349f461ee
-**標題：** SA-365 第 1a 批：供應商定義、名稱解析與金鑰隔離
-**開立：** task_pr.py 2026-12-27 05:23:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1078 https://github.com/wusung/oh-my-moda/pull/1078
+**分支：** SA-365-swe-20262738
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262738
+**Head：** 83ec3fb56db39901344550e4e765a5148f81728d
+**標題：** 自訂供應商支援 OpenAI Responses API
+**開立：** task_pr.py 2026-12-31 14:10:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-365
-分支: SA-365-swe-20262497
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262497/oh-my-moda
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262503.md
-退回檔: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-verify-fail.md
+自訂供應商可以使用 OpenAI Responses API：在 `providers.<id>` 設定 `"api": "responses"`。
 
-本次修正與原因：
-- 退回項目：is_valid_provider_id 拒絕供應商 id 包含 `.`（如 wafer.ai 回 false），違反 REQ-323 FR-323-02 與 AC-41（SA-365-verify-fail.md 原文）。
-- provider.rs 已放行非首字元的 `.`（f870002ef），使 wafer.ai/... 能正確解析；僅首字元不符（.acme、Acme）仍停用，符合 FR-323-02 與 AC-41。
-- 本輪補上 wafer.ai / .acme 的驗證斷言（provider/tests.rs）與退回項目／根因／教訓筆記（docs/notes/swe/SA-365.md）。只修本任務的問題，不擴及其他模組。
+依據：REQ-323 第 2 批（FR-323-32～39、AC-323-34／35）。
 
-git log --oneline main..HEAD:
-5d4bf372b SA-365: 補上供應商 id 放行 `.`（wafer.ai）的驗證測試與筆記
-f870002ef SA-365: 供應商 id 允許非首字元圓點（FR-323-02，AC-41）
-d88897f02 SA-365: 供應商定義、名稱解析與金鑰隔離（第 1a 批）
+## 行為
 
-驗收條件（AC-323-39~41）：
-1. 供應商定義可正確解析 provider/model 格式，並對應到正確的端點與認證方式。
-2. 名稱解析對自訂 OpenAI 相容端點、閘道、本機模型皆正確；未知供應商名稱報錯並說明。
-3. 金鑰隔離：各供應商 API key 互不洩漏，僅在該供應商的請求中送出；環境只有 OPENAI_API_KEY、沒有定義 openai 時，openai/x 照現行方式送 moda，且請求不含該金鑰。
+- `api` 可用值是 `chat-completions` 與 `responses`；其他值會停用該供應商並說明可用值，訊息不印出使用者寫的內容。
+- 沒有寫 `api` 時，主機是 `api.openai.com` 用 `responses`，其他用 `chat-completions`。
+- 請求固定帶 `store: false`，不使用 `previous_response_id`，每次送出完整對話。
+- 端點回傳的加密推理內容存在會話紀錄，只送回給產生它的同一個供應商與模型；換模型、換供應商或壓縮之後不再送出，輸出與 stream-json 也不會出現。
+- 模型標明支援推理，而且使用者開啟 thinking 時，才要求推理摘要；`MAX_THINKING_TOKENS=0` 會關閉。
+- 工具呼叫在回應完成後才執行；回應因長度上限中止時不執行。
 
-本機驗證：
-- cargo test -p oh-my-moda-config --lib：920 passed；0 failed（含新增的 wafer.ai / .acme 斷言）
-- cargo check --workspace --tests：通過（exit 0，僅既有 warnings）
-- cargo test --workspace --no-fail-fast：先前全通過（CI 仍為最終判定）
+## 升級影響
 
-TASKPR OPEN
+`baseURL` 指向 `api.openai.com` 且沒有寫 `api` 的供應商，會從 Chat Completions 改為 Responses。要維持原本的協定，設定 `"api": "chat-completions"`。
 
-**已合入：** PR #878 2287fbde6f39269d2a0305c6843b83510a0a03cc（pr_merge.py）
+## 測試
+
+Commit `83ec3fb56`：
+
+- oh-my-moda-cli `sa365_`：21 項通過（run 52912118721）
+- oh-my-moda-cli `d330_`：27 項通過（run 52912361349）
+- oh-my-moda-config `--lib`：1269 項通過（run 52912631095）
+- oh-my-moda-model `--lib`：198 項通過（run 52912906901）
+- oh-my-moda-model `sa365_`：42 項通過（run 52913067720）
+- oh-my-moda-agent `--lib`：1550 項通過（run 52913231421）
+- oh-my-moda-agent `subagent`：52 項通過（run 52913503952）
+
+測試資料取自 OpenAI 官方文件的範例事件，以本機假伺服器回放。沒有對真正的 OpenAI 端點實測。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1078 b34ebb721294100111fef063eebe466006da395e（pr_merge.py）

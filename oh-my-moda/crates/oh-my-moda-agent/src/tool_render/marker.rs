@@ -38,9 +38,18 @@ fn painted(color: Color, depth: ColorDepth) -> String {
 
 /// 印出一列標頭；`text` 接在標記之後。
 pub(super) fn print_header(text: &str, repaintable: bool) {
+    print(text, Color::Muted, repaintable);
+}
+
+/// 印出已結束的呼叫的標頭（重播）；`failed` 為 `None` 表示沒有結果。
+pub(super) fn print_finished(text: &str, failed: Option<bool>) {
+    print(text, failed.map_or(Color::Muted, |failed| if failed { Color::Error } else { Color::Success }), false);
+}
+
+fn print(text: &str, marker: Color, repaintable: bool) {
     let mut state = state();
     let gap = if state.after_tool { "\n" } else { "" };
-    println!("{gap}{} {text}", painted(Color::Muted, ColorDepth::for_stdout()));
+    println!("{gap}{} {text}", painted(marker, ColorDepth::for_stdout()));
     let printed = terminal_output::note();
     *state = State { running: repaintable.then_some(printed), after_tool: true };
 }
@@ -66,6 +75,21 @@ pub(super) fn other_block() {
 pub fn user_message_shown() {
     *state() = State { running: None, after_tool: true };
     terminal_output::note();
+}
+
+/// 登記在對話區顯示使用者訊息的函式；沒有登記時不做事。只有第一次有效。
+static USER_ECHO: OnceLock<fn(&str)> = OnceLock::new();
+
+/// 登記對話區使用者訊息顯示函式（CLI 的 [`bottom_bar::echo_user`]）；沒有登記時 `user_echo` 不做事。
+pub fn set_user_echo(echo: fn(&str)) {
+    let _ = USER_ECHO.set(echo);
+}
+
+/// 在對話區顯示使用者訊息；沒有登記時不做事（SA-355 commit 2 補正）。
+pub fn user_echo(text: &str) {
+    if let Some(echo) = USER_ECHO.get() {
+        echo(text);
+    }
 }
 
 /// 執行一個回合。結束、失敗或中斷（future 被丟棄）時都重設：之後印出的是最終回覆或使用者訊息，

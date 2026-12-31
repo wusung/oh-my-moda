@@ -12,8 +12,9 @@ pub(crate) use breakdown::Window;
 use breakdown::plan_breakdown;
 use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_cli::pricing::{DATA_RESIDENCY_FACTOR, ModelPrice, ModelUsage, estimated_cost_usd, model_cost, model_price, model_price_table, normalize_model};
-use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
+use oh_my_moda_agent::request_cost::{history_requests, request_usage};
+use oh_my_moda_config::price_table::{ModelUsage, model_cost};
+use oh_my_moda_agent::history::HistoryEntry;
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -30,60 +31,26 @@ struct SessionStats {
     estimated: bool,
 }
 
+impl SessionStats {
+    /// 計入一次請求；沒有任何 token 時不列出模型。
+    fn add_request(&mut self, model: &str, request: &ModelUsage) {
+        if request.is_empty() {
+            return;
+        }
+        self.total_input_tokens += request.input_tokens;
+        self.total_output_tokens += request.output_tokens;
+        self.total_cache_read_tokens += request.cache_read_tokens;
+        self.total_cache_write_tokens += request.cache_write_tokens;
+        self.models.entry(model.to_string()).or_default().add_request(request);
+    }
+}
+
 /// 從 history entries 統計用量（純函式；全部歸入目前模型 `model`）。
-///
-/// FR-081-11：助手回覆有端點 `usage` 時，該次請求的輸入 token 只採端點數字，不再
-/// 加上使用者輸入、注入內容或工具結果的估算；僅會話結尾未被任何助手回覆吸收的
-/// 輸入（請求中斷）才退回估算並標示 `estimated`。
 fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
     let mut stats = SessionStats::default();
-    /// 尚未被助手端點 usage 吸收的輸入估算（使用者／注入／工具結果）。
-    let mut pending_input_estimate: u64 = 0;
-    for entry in entries {
-        match entry {
-            HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
-                pending_input_estimate += estimate_tokens(text);
-            }
-            HistoryEntry::ToolResult { content, .. } => {
-                pending_input_estimate += estimate_tokens(content);
-            }
-            HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
-                match usage {
-                    Some(u) => {
-                        stats.total_input_tokens += u.input_tokens;
-                        stats.total_output_tokens += u.output_tokens;
-                        stats.total_cache_read_tokens += u.cache_read_input_tokens;
-                        stats.total_cache_write_tokens += u.cache_creation_input_tokens;
-                        // 端點已回報該請求的全部輸入，pending 估算不重複計入。
-                        pending_input_estimate = 0;
-                    }
-                    None => {
-                        stats.estimated = true;
-                        stats.total_input_tokens += pending_input_estimate;
-                        stats.total_output_tokens += estimate_tokens(text);
-                        for call in tool_calls {
-                            stats.total_output_tokens += estimate_tokens(&call.arguments.to_string());
-                        }
-                        pending_input_estimate = 0;
-                    }
-                }
-            }
-        }
-    }
-    // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
-    if pending_input_estimate > 0 {
-        stats.estimated = true;
-        stats.total_input_tokens += pending_input_estimate;
-    }
-    if stats.total_input_tokens > 0 || stats.total_output_tokens > 0 {
-        stats.models.insert(
-            model.to_string(),
-            ModelUsage {
-                input_tokens: stats.total_input_tokens,
-                output_tokens: stats.total_output_tokens,
-                ..Default::default()
-            },
-        );
+    for request in history_requests(entries) {
+        stats.estimated |= request.estimated;
+        stats.add_request(model, &request.usage);
     }
     stats
 }
@@ -94,15 +61,7 @@ fn session_stats(store: &SessionStore, session_id: &uuid::Uuid, model: &str) -> 
     let active = oh_my_moda_agent::history::read_active_history(&store.messages_path(session_id)).ok()?;
     let mut stats = stats_from_history(&active.entries, model);
     for u in &active.compaction.usages {
-        stats.total_input_tokens += u.input_tokens;
-        stats.total_output_tokens += u.output_tokens;
-        stats.total_cache_read_tokens += u.cache_read_input_tokens;
-        stats.total_cache_write_tokens += u.cache_creation_input_tokens;
-        let m = stats.models.entry(model.to_string()).or_default();
-        m.input_tokens += u.input_tokens;
-        m.output_tokens += u.output_tokens;
-        m.cache_read_tokens += u.cache_read_input_tokens;
-        m.cache_write_tokens += u.cache_creation_input_tokens;
+        stats.add_request(model, &request_usage(u));
     }
     Some(stats)
 }
@@ -140,10 +99,10 @@ pub(crate) async fn run(args: UsageArgs, session_flag: Option<String>) {
 /// 組成完整輸出：Session、Plan usage，以及 `window` 有值時的 breakdown。
 /// CLI 子命令、互動斜線指令與 `-p "/usage"` 都用這一份。
 pub(crate) async fn report(session_id: Option<uuid::Uuid>, model: &str, window: Option<Window>) -> String {
+    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
     let (pricing, warnings) = oh_my_moda_config::model_pricing::load_managed();
-    for w in &warnings {
-        eprintln!("ommd usage：{w}");
-    }
+    let pricing = pricing.with_providers(&settings);
+    oh_my_moda_config::model_pricing::print_warnings(&warnings);
     let store = SessionStore::with_default_dir();
     let stats = session_id.as_ref().and_then(|id| session_stats(&store, id, model));
 
@@ -247,17 +206,13 @@ fn build_usage_output(stats: Option<&SessionStats>, pricing: &ModelPricing) -> S
 
 /// `ommd usage-credits` — 管理超額用量額度（REQ-081 FR-081-06）。
 ///
-/// 非互動模式（`-p` / `--print`）下不發任何網路請求，僅印出提示並結束。
-pub(crate) fn run_usage_credits(is_print_mode: bool) {
-    print!("{}", usage_credits_output(is_print_mode));
+/// 不發任何網路請求，只印出說明。`-p` 的 `/usage-credits` 是不可用的指令，不會到這裡。
+pub(crate) fn run_usage_credits() {
+    print!("{}", usage_credits_output());
 }
 
 /// 建構 `usage-credits` 輸出文字（純函式，方便單元測試；不發任何網路請求）。
-pub(crate) fn usage_credits_output(is_print_mode: bool) -> String {
-    if is_print_mode {
-        // FR-081-06：非互動模式下不送出請求，印出提示即止。
-        return "Usage credits：非互動模式（-p）下不發送任何網路請求，僅列印提示。\n請在互動模式下執行 /usage-credits 以查看或申請超額用量額度。\n".to_string();
-    }
+pub(crate) fn usage_credits_output() -> String {
     "Usage credits：管理超額用量額度。\n本指令於非互動模式下不發送任何網路請求。\n請在互動模式下使用 /usage-credits 查看或申請額度。\n".to_string()
 }
 

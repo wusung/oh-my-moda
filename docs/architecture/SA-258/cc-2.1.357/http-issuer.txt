@@ -1,0 +1,9 @@
+$ claude auth login（PTY）
+exit=1
+輸出：Reading your organization's settings…
+Your organization's gateway uses your organization's identity provider to sign you in.
+Your organization's identity provider does not use an https address. Ask your administrator.
+$ claude -p hi
+exit=1
+stdout: API Error: You are not signed in to your organization's gateway. Run /login in Claude Code, or run claude auth login --organization-gateway in a terminal.
+stderr: 

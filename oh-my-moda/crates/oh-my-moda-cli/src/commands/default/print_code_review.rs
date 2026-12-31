@@ -18,23 +18,31 @@ pub(super) struct Output<'a> {
     /// `text`、`json` 或 `stream-json`。
     pub format: &'a str,
     pub session_id: &'a str,
-    pub schema: Option<&'a jsonschema::Validator>,
     /// 參數依序為 `is_error`、`subtype`、`result`。
     pub make_result: &'a dyn Fn(bool, &str, &str) -> Value,
 }
 
 /// prompt 是審查指令時執行審查並結束行程；否則（或 `disabled`：`--disable-slash-commands`）直接返回。
 pub(super) async fn handle(prompt: &str, disabled: bool, agent: &Agent, out: Output<'_>) {
-    let is_review = registry::from_prompt(prompt).is_some_and(|c| c.print == PrintKind::ForegroundReview);
-    if disabled || !is_review {
+    if disabled {
         return;
     }
+    match run(prompt, agent, &out).await {
+        Some(Ok(findings)) => out.succeed(&findings),
+        Some(Err(reason)) => out.fail(&reason),
+        None => {}
+    }
+}
+
+/// prompt 是審查指令時執行審查，回傳 findings 或失敗原因；否則回傳 `None`。
+pub(super) async fn run(prompt: &str, agent: &Agent, out: &Output<'_>) -> Option<Result<String, String>> {
+    registry::from_prompt(prompt).filter(|c| c.print == PrintKind::ForegroundReview)?;
     let mut words = prompt.split_whitespace();
     let name = words.next().unwrap_or_default();
     let tokens: Vec<&str> = words.collect();
     // 參數錯誤時審查沒有開始，不輸出 task 事件。
     if let Err(e) = command::validate(&tokens) {
-        out.fail(&e.to_string());
+        return Some(Err(e.to_string()));
     }
 
     let task_id = Uuid::new_v4().to_string();
@@ -52,8 +60,8 @@ pub(super) async fn handle(prompt: &str, disabled: bool, agent: &Agent, out: Out
     let env = ReviewEnv::from_cwd();
     let claude_md = command::load_claude_md(&env);
     let ctx = Context { model: agent.model.clone(), env, state: session::global(), claude_md };
-    let result = command::run(&ctx, &tokens).await;
-    let (status, verb) = if result.is_ok() { ("completed", "finished") } else { ("failed", "failed") };
+    let outcome = command::run(&ctx, &tokens).await;
+    let (status, verb) = if outcome.is_ok() { ("completed", "finished") } else { ("failed", "failed") };
     out.event(json!({
         "type": "system",
         "subtype": "task_notification",
@@ -62,10 +70,8 @@ pub(super) async fn handle(prompt: &str, disabled: bool, agent: &Agent, out: Out
         "summary": format!("Agent \"{name}\" {verb}"),
         "session_id": out.session_id,
     }));
-    match result {
-        Ok(findings) => out.succeed(&findings),
-        Err(e) => out.fail(&e.to_string()),
-    }
+    let result = outcome.map(|(o, _)| o).map_err(|e| e.to_string());
+    Some(result)
 }
 
 impl Output<'_> {
@@ -78,10 +84,9 @@ impl Output<'_> {
     }
 
     fn succeed(&self, findings: &str) -> ! {
-        oh_my_moda_cli::json_schema::validate_output(self.schema, findings);
         match self.format {
             "json" | "stream-json" => println!("{}", (self.make_result)(false, "success", findings)),
-            _ => println!("{findings}"),
+            _ => println!("{}", oh_my_moda_agent::terminal_text::for_stdout(findings)),
         }
         exit(0)
     }
@@ -90,7 +95,7 @@ impl Output<'_> {
         if matches!(self.format, "json" | "stream-json") {
             println!("{}", (self.make_result)(true, "error_during_execution", reason));
         }
-        eprintln!("ommd: {reason}");
+        eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(reason));
         exit(1)
     }
 }

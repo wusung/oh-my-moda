@@ -1,0 +1,4 @@
+$ claude auth login --organization-gateway
+exit=1
+stdout: 
+stderr: This sign-in waits for you to press Enter, then opens your browser. Run this command yourself in a terminal, without piping or redirecting it, or run /login inside Claude Code.

@@ -1,0 +1,5 @@
+   BG ['- `timeout` is in milliseconds: default 120000, max 600000 for a foreground command.', '- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. To wait on a condition, use Monitor with an until-loop, not a long foreground `sleep`.'] Set to true to run this command in the background.
+tui-default    Glob=False Grep=False n=25 shell=None
+   BG ['- `timeout` is in milliseconds: default 120000, max 600000 for a foreground command.', '- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. To wait on a condition, use Monitor with an until-loop, not a long foreground `sleep`.'] Set to true to run this command in the background.
+tui-embedded0  Glob=False Grep=False n=25 shell=None
+   BG [] None

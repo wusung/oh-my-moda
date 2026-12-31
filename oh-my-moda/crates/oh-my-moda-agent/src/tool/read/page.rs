@@ -5,6 +5,7 @@
 //! - 單行就超過上限一律報錯，不截斷。
 
 use crate::history::tokens_for_chars;
+use crate::tool::output_limit;
 use anyhow::{anyhow, bail, Context, Result};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
@@ -106,12 +107,30 @@ fn read_range(reader: impl BufRead, range: Range, max_tokens: u64) -> Result<Out
 }
 
 fn past_end(offset: u64, total: u64) -> Output {
-    let content = if total == 0 {
-        "The file exists but is empty (0 lines).".to_string()
-    } else {
-        format!("No content at offset {offset}: the file has only {total} lines.")
-    };
-    Output { content, notice: None }
+    Output { content: no_content(offset, Some(total)), notice: None }
+}
+
+/// 沒有任何一行可回傳時的說明；`total` 是檔案的行數，不知道時為 `None`。
+pub(crate) fn no_content(offset: u64, total: Option<u64>) -> String {
+    match total {
+        Some(0) => "The file exists but is empty (0 lines).".to_string(),
+        Some(total) => format!("No content at offset {offset}: the file has only {total} lines."),
+        None => format!("No content at offset {offset}."),
+    }
+}
+
+/// hook 改寫後的內容（SA-346）：加上行號，超過 token 上限時存檔。
+pub(crate) fn number_lines(content: &str, start: u64) -> String {
+    let rows = content.split('\n').zip(start..).map(|(line, number)| format!("{number}\t{line}"));
+    let text = rows.collect::<Vec<_>>().join("\n");
+    let max_tokens = parse_max_tokens(std::env::var(MAX_TOKENS_ENV).ok().as_deref());
+    match output_limit::current() {
+        Some(context) if tokens_for_chars(text.chars().count() as u64) > max_tokens => {
+            let max_chars = usize::try_from(max_tokens.saturating_mul(4)).unwrap_or(usize::MAX);
+            output_limit::save_excerpt(&context.results, "read", &text, max_chars)
+        }
+        _ => text,
+    }
 }
 
 fn line_too_long(line: u64, max_tokens: u64) -> anyhow::Error {

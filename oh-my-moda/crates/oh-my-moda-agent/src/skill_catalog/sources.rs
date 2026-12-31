@@ -13,6 +13,8 @@ pub struct PluginSkills {
     pub plugin: String,
     /// 外掛根目錄；根目錄本身就是技能時，技能名取 frontmatter `name` 或外掛名。
     pub root: PathBuf,
+    /// 資料目錄；沒有家目錄時為 `None`。
+    pub data_dir: Option<PathBuf>,
     pub skill_dirs: Vec<PathBuf>,
 }
 
@@ -24,6 +26,8 @@ pub struct SkillRoots {
     /// 設定 `skills.paths`。
     pub configured: Vec<PathBuf>,
     pub plugins: Vec<PluginSkills>,
+    /// 所有技能共用的變數（專案目錄、會話 id）。
+    pub variables: Vec<(&'static str, String)>,
 }
 
 /// 依優先序收集所有來源（未去重）。ommd 目前沒有內建技能；新增時在此以
@@ -39,9 +43,14 @@ pub(super) fn collect(roots: &SkillRoots, warnings: &mut Vec<String>) -> Vec<Ski
     for base in projects.iter().map(|p| p.join("skills")).chain(roots.configured.iter().cloned()) {
         scan_skills(&locate(&base), SkillSource::Project, &mut out, warnings);
     }
-    for base in user.iter().chain(&projects) {
+    if let Some(user) = &user {
+        scan_commands(&locate(&user.join("commands")), "", 0, &mut out, warnings);
+    }
+    let first = out.len();
+    for base in &projects {
         scan_commands(&locate(&base.join("commands")), "", 0, &mut out, warnings);
     }
+    out[first..].iter_mut().for_each(|e| e.from_project = true);
     for plugin in &roots.plugins {
         scan_plugin(plugin, &mut out, warnings);
     }
@@ -49,7 +58,7 @@ pub(super) fn collect(roots: &SkillRoots, warnings: &mut Vec<String>) -> Vec<Ski
 }
 
 /// 起始目錄往上到 repo 根（含 `.git` 者），近的在前；不在 repo 內時只有起始目錄。
-fn project_dirs(cwd: &Path) -> Vec<PathBuf> {
+pub(crate) fn project_dirs(cwd: &Path) -> Vec<PathBuf> {
     let up: Vec<PathBuf> = cwd.ancestors().map(Path::to_path_buf).collect();
     let end = up.iter().position(|d| d.join(".git").exists()).unwrap_or(0);
     up.into_iter().take(end + 1).collect()
@@ -90,6 +99,9 @@ fn scan_commands(base: &Path, prefix: &str, depth: usize, out: &mut Vec<SkillEnt
 }
 
 fn scan_plugin(plugin: &PluginSkills, out: &mut Vec<SkillEntry>, warnings: &mut Vec<String>) {
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let mut variables = vec![("CLAUDE_PLUGIN_ROOT", text(&plugin.root))];
+    variables.extend(plugin.data_dir.as_deref().map(|dir| ("CLAUDE_PLUGIN_DATA", text(dir))));
     for dir in &plugin.skill_dirs {
         let file = dir.join("SKILL.md");
         let entry = load(&file, SkillSource::Plugin, |declared| {
@@ -100,7 +112,10 @@ fn scan_plugin(plugin: &PluginSkills, out: &mut Vec<SkillEntry>, warnings: &mut 
             }
         });
         let qualify = |n: String| format!("{}:{n}", plugin.plugin);
-        let entry = entry.map(|e| SkillEntry { name: qualify(e.name), alias: e.alias.map(qualify), ..e });
+        let entry = entry.map(|mut e| {
+            e.variables.extend(variables.iter().cloned());
+            SkillEntry { name: qualify(e.name), alias: e.alias.map(qualify), ..e }
+        });
         push(entry, &file, out, warnings);
     }
 }
@@ -117,17 +132,21 @@ fn load(file: &Path, source: SkillSource, name: impl FnOnce(Option<&str>) -> Str
         anyhow::bail!("invalid skill name {name:?}");
     }
     let dir = file.parent().unwrap_or(file);
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     Ok(SkillEntry {
         alias: parsed.name.filter(|n| *n != name),
         name,
         source,
+        from_project: source == SkillSource::Project,
         description: parsed.description,
         when_to_use: parsed.when_to_use,
         disable_model_invocation: parsed.disable_model_invocation,
         user_invocable: parsed.user_invocable,
         allowed_tools: parsed.allowed_tools,
         skill_override: Default::default(),
-        dir: dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf()),
+        arguments: parsed.arguments,
+        variables: vec![("CLAUDE_SKILL_DIR", dir.to_string_lossy().into_owned())],
+        dir,
         body: parsed.body,
     })
 }

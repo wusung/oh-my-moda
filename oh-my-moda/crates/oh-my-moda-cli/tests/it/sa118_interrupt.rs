@@ -2,10 +2,10 @@
 //!
 //! 以實際 `ommd --print` 二進位對 127.0.0.1 的 stub 端點執行；stub 第一次回
 //! Bash tool_use（`sleep 3 && touch marker`），之後的請求一律掛住不回，
-//! 使 turn 停在進行中，再分別以逾時、`ommd stop <id>`、SIGINT 中斷。
-//! - AC-109-01：SIGINT → source=person、channel=signal
-//! - AC-109-02：另一個行程 `ommd stop <id>` → source=session、source_session=要求方
-//! - AC-109-03：`OMMD_TURN_TIMEOUT_SECS` → source=system、reason=timeout
+//! 使 turn 停在進行中，再分別以逾時、`ommd stop <id>`、SIGINT 中斷。`-p` 收到 SIGINT 不執行 hook（D-188）。
+//! - AC-109-01：SIGINT → source=user、via=terminal
+//! - AC-109-02：另一個行程 `ommd stop <id>` → source=session、ommd_source_session=要求方
+//! - AC-109-03：`OMMD_TURN_TIMEOUT_SECS` → source=system、ommd_reason=timeout
 //! - AC-109-04：正常完成的 turn 不觸發
 //! - AC-109-05：hook exit 1 時 turn 仍中斷，進行中的 Bash 子程序被終止（marker 不出現）
 
@@ -192,12 +192,30 @@ fn timeout_interrupt_fires_system_hook_and_kills_tool() {
     assert!(!out.status.success(), "interrupted -p run must not report success");
     let p = payload(&fx);
     assert_eq!(p["hook_event_name"], "Interrupt");
-    assert_eq!(p["source"]["type"], "system");
-    assert_eq!(p["source"]["reason"], "timeout");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("Interrupt hook failed"), "hook failure is logged: {stderr}");
+    assert_eq!(p["source"], "system");
+    assert_eq!(p["reason"], "other");
+    assert_eq!(p["ommd_reason"], "timeout");
     std::thread::sleep(Duration::from_secs(3));
     assert!(!marker.exists(), "interrupted Bash process group must be terminated");
+}
+
+/// FR-109-07：hook 失敗只出現在偵錯日誌，不顯示在畫面。
+#[test]
+fn failed_hook_is_reported_only_in_the_debug_log() {
+    for debug in [false, true] {
+        let fx = fixture("; echo hook-broke >&2; exit 1");
+        let mut cmd = ommd(&fx, start_stub(None));
+        cmd.env("OMMD_TURN_TIMEOUT_SECS", "1");
+        cmd.args(["--permission-prompts", "auto", "--print", "hello"]);
+        if debug {
+            cmd.arg("--debug");
+        }
+        let out = wait_exit(cmd.spawn().expect("spawn ommd"), Duration::from_secs(20));
+        assert_eq!(payload(&fx)["source"], "system", "hook 應執行");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(stderr.contains("Interrupt hook failed"), debug, "{stderr}");
+        assert_eq!(stderr.contains("hook-broke"), debug, "{stderr}");
+    }
 }
 
 /// AC-109-02：另一個行程以 `ommd stop <id>` 停止進行中的 turn。
@@ -218,14 +236,14 @@ fn stop_from_other_session_fires_session_hook() {
     assert!(!out.status.success());
     let p = payload(&fx);
     assert_eq!(p["session_id"], id.as_str());
-    assert_eq!(p["source"]["type"], "session");
-    assert_eq!(p["source"]["source_session"], "requester-session");
+    assert_eq!(p["source"], "session");
+    assert_eq!(p["ommd_source_session"], "requester-session");
 }
 
-/// AC-109-01（訊號管道）：SIGINT 中斷 turn，source=person、channel=signal。
+/// AC-109-09：`-p` 收到 SIGINT 時結束，不執行 hook。
 #[cfg(unix)]
 #[test]
-fn sigint_fires_person_hook() {
+fn print_sigint_ends_without_the_hook() {
     let fx = fixture("");
     let port = start_stub(None);
     let child = spawn_print(&fx, port, None);
@@ -234,9 +252,7 @@ fn sigint_fires_person_hook() {
     unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
     let out = wait_exit(child, Duration::from_secs(20));
     assert!(!out.status.success());
-    let p = payload(&fx);
-    assert_eq!(p["source"]["type"], "person");
-    assert_eq!(p["source"]["channel"], "signal");
+    assert!(!fx.payload.exists(), "Interrupt hook must not run");
 }
 
 /// D-112：hook 的子程序把 pid 寫入 `pid_file` 後 `sleep 5`。
@@ -291,11 +307,11 @@ fn sigint_during_pre_tool_hook_kills_hook_tree() {
     let out = wait_exit(child, Duration::from_secs(4));
     assert!(!out.status.success());
     assert_gone(&pid);
-    assert_eq!(payload(&fx)["source"]["channel"], "signal");
+    assert!(!fx.payload.exists(), "Interrupt hook must not run");
     assert!(!marker.exists(), "tool must not run after the turn was interrupted");
 }
 
-/// Interrupt hook 執行中送第二個訊號 `second`：ommd 須被該訊號結束，hook 子程序不殘留。
+/// Interrupt hook 執行中送訊號 `second`：ommd 須被該訊號結束，hook 子程序不殘留。
 /// `ignored`：ommd 啟動時該訊號的處置為忽略，等同在非互動 shell 以 `ommd … &` 啟動。
 #[cfg(unix)]
 fn assert_second_signal_ends_process(second: libc::c_int, ignored: bool) {
@@ -305,6 +321,7 @@ fn assert_second_signal_ends_process(second: libc::c_int, ignored: bool) {
     let fx = fixture(&format!("; {}", sleeping_hook(&pid_file)));
     let port = start_stub(None);
     let mut cmd = ommd(&fx, port);
+    cmd.env("OMMD_TURN_TIMEOUT_SECS", "1"); // 以逾時觸發 hook；`-p` 的 SIGINT 不會觸發
     cmd.args(["--permission-prompts", "auto", "--print", "run the command"]);
     if ignored {
         // SAFETY: fork 後、exec 前只呼叫 async-signal-safe 的 signal。
@@ -316,9 +333,6 @@ fn assert_second_signal_ends_process(second: libc::c_int, ignored: bool) {
         }
     }
     let child = cmd.spawn().expect("spawn ommd");
-    wait_running(&fx.interrupt_dir);
-    std::thread::sleep(Duration::from_millis(300));
-    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
     let pid = wait_pid(&pid_file);
     unsafe { libc::kill(child.id() as libc::pid_t, second) };
     let out = wait_exit(child, Duration::from_secs(3));

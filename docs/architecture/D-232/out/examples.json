@@ -1,0 +1,40 @@
+{
+"paras": {
+"fill": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyy zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz qqqqqqq",
+"short1": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyy zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz qqqqqqq",
+"over1": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyy zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz qqqqqqq",
+"list": "- xxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyy zzzzzzzzzzzzzzzzzzzzzzzzzzzz qqqqqqq",
+"quote": "> xxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyy zzzzzzzzzzzzzzzzzzzzzzzzzzzz qqqqqqq"
+},
+"screens": {
+"40|fill|once": [
+"● xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyy",
+"  zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+"  qqqqqqq",
+""
+],
+"40|short1|once": [
+"● xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyy",
+"  zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz qqqqqqq",
+""
+],
+"40|over1|once": [
+"● xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"  yyyyyyyy",
+"  zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz qqqqqqq",
+""
+],
+"40|list|once": [
+"● - xxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyy",
+"    zzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+"    qqqqqqq",
+""
+],
+"40|quote|once": [
+"● ▎ xxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyy",
+"  ▎ zzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+"  ▎ qqqqqqq",
+""
+]
+}
+}

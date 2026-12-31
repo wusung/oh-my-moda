@@ -14,7 +14,7 @@ use std::path::Path;
 const KNOWN: &[&str] = &["command", "http", "prompt", "agent", "mcp_tool"];
 /// ommd 會執行的類型；支援新類型時加在這裡，警告就會消失。
 const SUPPORTED: &[&str] = &["command", "http"];
-/// `onFailure: "block"` 唯一有作用的事件（REQ-145）。
+/// `onFailure: "block"` 會擋下動作的事件（REQ-145）；工具執行後的事件只把失敗說明送給模型（SA-346）。
 const BLOCKING_EVENT: &str = "PreToolUse";
 
 /// Claude Code 的 hook 類型（ommd 支援與不支援的都算）；不認得的類型是不明類型。

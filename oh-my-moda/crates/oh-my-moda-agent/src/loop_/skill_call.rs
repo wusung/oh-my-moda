@@ -7,10 +7,11 @@
 use super::pre_tool_hook::HookGate;
 use super::{auto_gate, d009_manual_reason, prompt_answer, AgenticLoop, ToolPermission};
 use crate::history::HistoryEntry;
+use crate::tool::{ask_user_question, structured_output};
 use crate::tool::skill::{self, SkillLaunch, SkillTool, SKILL_TOOL_NAME};
 use oh_my_moda_config::permission::{decide_with_hook, Decision, ToolClass};
 use oh_my_moda_config::permission_rules::RuleDecision;
-use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
+use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_config::skill_rules::{evaluate, SkillRuleTarget};
 use oh_my_moda_model::traits::Generation;
 use serde_json::Value;
@@ -42,10 +43,12 @@ impl AgenticLoop {
         );
         let interactive = std::io::stdin().is_terminal();
         let answerable = prompt_answer::decide_interactive(settings, interactive);
+        // PermissionRequest hook 可以代替使用者回答，`-p` 也要走到詢問（SA-346）。
+        let asks_hook = self.asks_hook(SKILL_TOOL_NAME, hook.vote);
         let decision = decide_with_hook(
             mode,
             prompts,
-            answerable,
+            answerable || asks_hook,
             ToolClass::Other,
             &rule,
             hook.vote,
@@ -56,13 +59,16 @@ impl AgenticLoop {
         match decision {
             Decision::Deny { reason } => ToolPermission::Deny(reason),
             Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
-            Decision::Allow if mode == PermissionMode::Auto && rule == RuleDecision::Unmatched => {
+            Decision::Classifier => {
                 self.classifier_permission(prompts, interactive, SKILL_TOOL_NAME, tool_args).await
             }
             Decision::Allow | Decision::HookAllow | Decision::ReadOnlyAllow => ToolPermission::Allow,
             // `-p` 沒有人能回答時直接回報如何允許。
             Decision::Prompt { .. }
-                if permissions.headless && permissions.prompt_tool.is_none() && prompts == PermissionPrompts::User =>
+                if permissions.headless
+                    && permissions.prompt_tool.is_none()
+                    && prompts == PermissionPrompts::User
+                    && !asks_hook =>
             {
                 ToolPermission::Deny(skill::needs_approval(name))
             }
@@ -76,6 +82,16 @@ impl AgenticLoop {
         }
     }
 
+    /// 這次 `Skill` 呼叫是否命中 ask 規則。
+    pub(super) fn skill_asks_by_rule(&self, tool_args: &Value) -> bool {
+        let tool = self.tools.get(SKILL_TOOL_NAME).and_then(|t| t.as_any().downcast_ref::<SkillTool>());
+        tool.and_then(|t| t.resolve_call(tool_args).ok()).is_some_and(|call| {
+            let names = call.skill.other_names();
+            let target = SkillRuleTarget { name: &call.skill.name, invoked: &call.invoked, other_names: &names, args: &call.args };
+            matches!(evaluate(&self.settings.permissions, &target), RuleDecision::Ask(_))
+        })
+    }
+
     /// Auto 模式放行前的分類器判定（REQ-180）；明示 `--permission-prompts auto` 不走分類器（D-070）。
     pub(super) async fn classifier_permission(
         &self,
@@ -86,6 +102,8 @@ impl AgenticLoop {
     ) -> ToolPermission {
         // FR-180-02：未指定時用本 loop 實際使用的主模型（含 --model），不可只看 settings。
         let model = crate::classifier::resolve_model(&self.primary_model_name());
+        // D-119：最近最多 5 則使用者訊息（資料非指令）與生效的 autoMode 規則。
+        let recent_context = self.recent_user_context();
         let classify = crate::classifier::classifier_gate(
             &self.settings,
             &model,
@@ -93,12 +111,20 @@ impl AgenticLoop {
             tool_args,
             &self.session_id,
             interactive,
+            &recent_context,
+            &self.settings.auto_mode,
         );
         auto_gate::gate(prompts, interactive, classify).await
     }
 
-    /// 工具結果的文字。`Skill` 為純文字並暫存後續內容；其他工具為 JSON。
+    /// 工具結果的文字。`Skill` 為純文字並暫存後續內容；`StructuredOutput` 與 `AskUserQuestion` 為純文字；其他工具為 JSON。
     pub(super) fn tool_result_text(&mut self, tool_name: &str, result: Value) -> String {
+        if tool_name == structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
+            return structured_output::result_text(&result);
+        }
+        if let (ask_user_question::NAME, Value::String(text)) = (tool_name, &result) {
+            return text.clone();
+        }
         if tool_name != SKILL_TOOL_NAME {
             return result.to_string();
         }
@@ -115,6 +141,14 @@ impl AgenticLoop {
 
     /// 組下一個請求；先送出暫存的技能內容。
     pub(super) fn next_request(&mut self, messages: &mut Vec<Generation>) -> String {
+        self.auto_turn.main_request_sent(); // REQ-310 裁決 8：主請求計數
+        self.refresh_system_message(messages); // MCP instructions of servers connected since the last request
+        self.push_skill_contents(messages);
+        self.format_messages_for_openai(messages)
+    }
+
+    /// 送出暫存的技能內容並寫入會話紀錄；hook 在這一批之後結束回合時也要呼叫，否則內容會遺失。
+    pub(super) fn push_skill_contents(&mut self, messages: &mut Vec<Generation>) {
         for launch in std::mem::take(&mut self.skill_launches) {
             let text = follow_up(&launch, messages);
             self.record_history(HistoryEntry::Injected { text: text.clone() });
@@ -123,7 +157,6 @@ impl AgenticLoop {
         if let Some(recorder) = &self.history_recorder {
             recorder.skills_sent();
         }
-        self.format_messages_for_openai(messages)
     }
 }
 

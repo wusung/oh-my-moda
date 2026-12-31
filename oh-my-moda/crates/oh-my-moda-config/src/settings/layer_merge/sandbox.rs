@@ -9,8 +9,10 @@
 use super::super::broken_files::{read_layer_file, LayerFile};
 use super::super::sandbox::normalize_keys;
 use super::super::sandbox::{CredentialsPreset, SandboxTrusted};
-use super::super::{Settings, SandboxSettings};
+use super::super::{PermissionsSettings, SandboxSettings, Settings};
 use super::{disallowed::union_into, LayerKeys};
+use crate::permission_rules::{check_rule, parse_rule_parts, web_fetch};
+use crate::tool_names;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 
@@ -33,6 +35,10 @@ pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, key
     union_into(&mut base.filesystem.deny_write, &managed.filesystem.deny_write);
     union_into(&mut base.filesystem.deny_read, &managed.filesystem.deny_read);
     union_into(&mut base.network.allowed_domains, &managed.network.allowed_domains);
+    union_into(&mut base.network.denied_domains, &managed.network.denied_domains);
+    if keys.has("sandbox.network.allowAllUnixSockets") {
+        base.network.allow_all_unix_sockets = managed.network.allow_all_unix_sockets;
+    }
     union_into(&mut base.certificate_masking.paths, &managed.certificate_masking.paths);
     union_into(&mut base.filesystem.allow_read, &managed.filesystem.allow_read);
     // SA-340：managed 的信任清單與 preset（managed 寫了才覆寫，與 base 的 preset 同步）。
@@ -46,7 +52,7 @@ pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, key
 
 /// 收集可信任來源（使用者層、`--settings`）的 `allowRead`、`allowWrite` 與 `credentials.preset`（SA-340）。
 /// 專案層不收集。`obj` 須已 [`normalize_keys`]。
-pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, is_project: bool, obj: &Map<String, Value>) {
+fn collect_trusted(trusted: &mut SandboxTrusted, is_project: bool, obj: &Map<String, Value>) {
     let Some(Value::Object(sb)) = obj.get("sandbox").filter(|_| !is_project) else { return };
     let strings = |v: Option<&Value>| -> Vec<String> {
         v.and_then(Value::as_array).into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect()
@@ -62,12 +68,50 @@ pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, is_project: bool, ob
     }
 }
 
+/// 收集一個非 managed 層的信任清單（SA-340）與沙箱網域規則（SA-336）。
+/// allow 規則在 `allowManagedDomainsOnly` 生效時沒有作用；鎖定或 `strictAllowlist` 生效時，專案層的沒有作用。
+pub(super) fn collect_layer(
+    trusted: &mut SandboxTrusted,
+    is_project: bool,
+    locked: bool,
+    obj: &Map<String, Value>,
+    rules: &PermissionsSettings,
+) {
+    collect_trusted(trusted, is_project, obj);
+    let with_allow = !trusted.managed_domains_only && !(is_project && (locked || trusted.strict_allowlist));
+    collect_network_rules(trusted, rules, with_allow);
+}
+
+/// 收集一層的沙箱網域規則（SA-336，FR-073-03）：`SandboxNetworkAccess(domain:…)` 與 `WebFetch(domain:…)`。
+/// deny 一律收集；`with_allow` 為 false 時不收集 allow。
+pub(super) fn collect_network_rules(trusted: &mut SandboxTrusted, rules: &PermissionsSettings, with_allow: bool) {
+    let domains = |rules: &[String]| -> Vec<String> { rules.iter().filter_map(|r| network_domain(r)).collect() };
+    union_into(&mut trusted.network_deny, &domains(&rules.deny));
+    if with_allow {
+        union_into(&mut trusted.network_allow, &domains(&rules.allow));
+    }
+}
+
+/// 規則的網域樣式；不是網域規則，或規則無效而不會套用時為 `None`。
+fn network_domain(rule: &str) -> Option<String> {
+    check_rule(rule).ok()?;
+    let (tool, pattern) = parse_rule_parts(rule)?;
+    let pattern = pattern?;
+    if tool_names::matches(&tool, "WebFetch") {
+        return web_fetch::domain_pattern(&pattern); // 國際化網域轉為 punycode
+    }
+    tool_names::matches(&tool, "SandboxNetworkAccess").then(|| pattern.strip_prefix("domain:").map(String::from))?
+}
+
 /// managed 層自己的信任清單（SA-340）：managed 寫了 `preset` 才採用，清單直接取其值。
 pub(super) fn managed_trusted(sb: &SandboxSettings, keys: &LayerKeys) -> SandboxTrusted {
     SandboxTrusted {
         allow_read: sb.filesystem.allow_read.clone(),
         allow_write: sb.filesystem.allow_write.clone(),
         preset: keys.has("sandbox.credentials.preset").then(|| sb.credentials.preset).flatten(),
+        strict_allowlist: sb.network.strict_allow_list,
+        managed_domains_only: sb.network.allow_managed_domains_only,
+        ..SandboxTrusted::default()
     }
 }
 
@@ -79,6 +123,49 @@ pub(super) fn strip_project_preset(obj: &mut Map<String, Value>, is_project: boo
     if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
         if let Some(Value::Object(cr)) = sb.get_mut("credentials") {
             cr.remove("preset");
+        }
+    }
+}
+
+/// 專案層在合併前的沙箱處理，順序固定：鎖定時移除放寬項目（FR-073-09，此時仍知道來源層）、
+/// 移除不得作用的允許清單（SA-336）、移除專案層的 `credentials.preset`（SA-340）。`obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_project_sandbox(obj: &mut Map<String, Value>, is_project: bool, locked: bool, allowlist: (bool, bool)) {
+    if locked && is_project {
+        strip_locked_project(obj);
+    }
+    strip_policy_allowlist(obj, is_project, allowlist);
+    strip_project_preset(obj, is_project);
+}
+
+/// 允許清單的生效旗標（SA-336，FR-073-03）：`(strictAllowlist, allowManagedDomainsOnly)`。
+/// `strictAllowlist` 只採用 managed、使用者層與 `--settings`（任一為 true 即生效）；
+/// `allowManagedDomainsOnly` 只採用 managed。專案層的同名鍵不進入。`candidates` 為高→低。
+pub(super) fn allowlist_flags(managed: Option<&Settings>, candidates: &[(String, PathBuf)]) -> (bool, bool) {
+    let managed_only = managed.is_some_and(|m| m.sandbox.network.allow_managed_domains_only);
+    let mut strict = managed.is_some_and(|m| m.sandbox.network.strict_allow_list);
+    for (layer, path) in candidates {
+        if layer != "user" && layer != "custom" {
+            continue;
+        }
+        if let LayerFile::Object(obj) = read_layer_file(layer, path) {
+            let parsed = Settings::from_obj(normalize_keys(obj), path).settings;
+            strict |= parsed.sandbox.network.strict_allow_list;
+        }
+    }
+    (strict, managed_only)
+}
+
+/// 生效的允許清單旗標下，移除不得作用的 `network.allowedDomains`（SA-336，FR-073-03）。
+/// `allowManagedDomainsOnly` 生效時移除所有非 managed 層的項目；`strictAllowlist` 生效時只移除專案層的項目。
+/// managed 的項目由 [`overlay`] 合併，不經過這裡。`obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_policy_allowlist(obj: &mut Map<String, Value>, is_project: bool, flags: (bool, bool)) {
+    let (strict, managed_only) = flags;
+    if !(managed_only || (strict && is_project)) {
+        return;
+    }
+    if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
+        if let Some(Value::Object(net)) = sb.get_mut("network") {
+            net.remove("allowedDomains");
         }
     }
 }
@@ -131,16 +218,42 @@ pub(super) fn strip_locked_project(obj: &mut Map<String, Value>) {
             }
         }
     }
-    if let Some(Value::Object(perms)) = obj.get_mut("permissions") {
-        if let Some(Value::Array(allow)) = perms.get_mut("allow") {
-            allow.retain(|rule| !rule.as_str().is_some_and(is_sandbox_network_rule));
-        }
-    }
+    // FR-073-03：鎖定時專案層的 WebFetch(domain:…) / SandboxNetworkAccess(domain:) allow 規則
+    // 不得作用於沙箱網域，這由 collect_trusted 的 exclusions 控制；此處不刪除規則，
+    // 避免連 WebFetch 工具本身的允許一併失效。
 }
 
-/// `SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)` allow 規則會改變沙箱網域清單（FR-073-03）。
-fn is_sandbox_network_rule(rule: &str) -> bool {
-    rule.starts_with("SandboxNetworkAccess(") || rule.starts_with("WebFetch(domain:")
+/// 使用者層或 `--settings`（custom）明確寫出 `allowUnsandboxedCommands: false` 時，回傳 true：
+/// 專案層的 `allowUnsandboxedCommands: true` 不得作為放寬，應由呼叫處在合併前移除。
+/// 只看最高層寫出的 user/custom 層；managed 照既有 `overlay` 以 managed 為準，
+/// 不在此函式判斷（見 `lock_active` 與 `overlay`）。`candidates` 為高→低順序。
+pub(super) fn admin_disallows_unsandboxed(candidates: &[(String, PathBuf)]) -> bool {
+    for (layer, path) in candidates {
+        if layer != "user" && layer != "custom" {
+            continue;
+        }
+        if let LayerFile::Object(obj) = read_layer_file(layer, path) {
+            let parsed = Settings::from_obj(normalize_keys(obj), path);
+            if parsed.settings.layer_keys.has("sandbox.allowUnsandboxedCommands") {
+                return !parsed.settings.sandbox.allow_unsandboxed_commands;
+            }
+        }
+    }
+    false
+}
+
+/// 使用者層或 `--settings`（custom）明確寫出 `allowUnsandboxedCommands: false` 時，
+/// 專案層的 `allowUnsandboxedCommands: true` 不得作為放寬，合併前移除之。
+/// `obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_project_unsandboxed(obj: &mut Map<String, Value>, is_project: bool, admin_disallows: bool) {
+    if !is_project || !admin_disallows {
+        return;
+    }
+    if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
+        if sb.get("allowUnsandboxedCommands") == Some(&Value::Bool(true)) {
+            sb.remove("allowUnsandboxedCommands");
+        }
+    }
 }
 
 #[cfg(test)]

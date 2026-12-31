@@ -1,0 +1,30 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- '\x1b[200~abc\ndef\nghi\x1b[201~'  cursor=(2,5) hidden=True
+❯ abc
+  def
+  ghi   <反白欄 [5]>
+--- '\x1b[H'  cursor=(2,2) hidden=True
+❯ abc
+  def
+  ghi   <反白欄 [2]>
+--- '\x1b[H'  cursor=(1,2) hidden=True
+❯ abc
+  def   <反白欄 [2]>
+  ghi
+--- '\x1b[H'  cursor=(0,2) hidden=True
+❯ abc   <反白欄 [2]>
+  def
+  ghi
+--- '\x1b[F'  cursor=(0,5) hidden=True
+❯ abc   <反白欄 [5]>
+  def
+  ghi
+--- '\x1b[F'  cursor=(1,5) hidden=True
+❯ abc
+  def   <反白欄 [5]>
+  ghi
+--- '\x1b[F'  cursor=(2,5) hidden=True
+❯ abc
+  def
+  ghi   <反白欄 [5]>

@@ -1,0 +1,43 @@
+情境 print，Claude Code 2.1.357
+-p /rewind rc=0 out="/rewind isn't available in this environment.\n" err=''
+REQUEST MAIN n=2
+REQUEST MAIN n=4
+-p rc=0 out='done p1\n'
+jsonl: {"type": "api-request-route"}
+jsonl: {"type": "queue-operation"}
+jsonl: {"type": "queue-operation"}
+jsonl: {"type": "user", "message": "p1 [[\"Write\", {\"file_path\": \"/work/proj/x.txt\", \"content\": \"X\\n\"}]]"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "atis-latch"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "api-request-shape"}
+jsonl: {"type": "api-request-blob", "message": "[{'type': 'text', 'text': \"<system-reminder>\\nAttribution for git comm"}
+jsonl: {"type": "api-request-blob", "message": "[{'type': 'text', 'text': '# Environment\\nYou have been invoked in the"}
+jsonl: {"type": "api-request"}
+jsonl: {"type": "call-started"}
+jsonl: {"type": "tools-used"}
+jsonl: {"message": "[{'type': 'tool_use', 'id': 'toolu_p1090191', 'name': 'Write', 'input'", "type": "assistant"}
+jsonl: {"type": "last-prompt", "leafUuid": "a2f87252-ffb2-4468-8571-d95977630879"}
+jsonl: {"type": "atis-latch"}
+jsonl: {"type": "api-request-route"}
+jsonl: {"type": "user", "message": "[{'tool_use_id': 'toolu_p1090191', 'type': 'tool_result', 'content': '"}
+jsonl: {"type": "attachment"}
+jsonl: {"type": "api-request"}
+jsonl: {"message": "[{'type': 'text', 'text': 'done p1'}]", "type": "assistant"}
+jsonl: {"type": "last-prompt", "leafUuid": "1fd3f96d-b5be-431f-8921-d8dcfd5dca31"}
+jsonl: {"type": "atis-latch"}
+jsonl: {"type": "api-request-route"}
+jsonl: {"type": "cost-state"}
+jsonl: {"type": "queue-operation"}
+jsonl: {"type": "queue-operation"}
+jsonl: {"type": "system", "subtype": "local_command"}
+jsonl: {"type": "system", "subtype": "local_command"}
+jsonl: {"type": "last-prompt", "leafUuid": "2f7790e2-6947-43c5-8052-308094c620dc"}
+jsonl: {"type": "cost-state"}

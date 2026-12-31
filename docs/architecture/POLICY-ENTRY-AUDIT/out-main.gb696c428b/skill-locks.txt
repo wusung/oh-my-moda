@@ -1,0 +1,11 @@
+情境 skill-locks，0.0.0-main.gb696c428b (oh my jet)
+managed 沒有限制，附腳本的技能：已執行；結束碼 0，stderr ''；送出 '[{"content": [{"text": "SCRIPT\\n", "type": "text"}], "role": "user"}]'
+managed 沒有限制，內嵌命令的技能（對照）：已執行；結束碼 0，stderr ''；送出 '[{"content": [{"text": "Base directory for this skill: /work/proj/.claude/skills/il\\n\\nBODY (Bash completed with no output)", "type": "text"}], "role": "user"}]'
+managed disableSkillShellExecution，附腳本的技能：已執行；結束碼 0，stderr ''；送出 '[{"content": [{"text": "SCRIPT\\n", "type": "text"}], "role": "user"}]'
+managed disableSkillShellExecution，內嵌命令的技能（對照）：沒有執行；結束碼 0，stderr ''；送出 '[{"text": "Base directory for this skill: /work/proj/.claude/skills/il\\n\\nBODY [shell command execution disabled by policy]", "type": "text"}], "role": "user"}]'
+managed deny Bash，附腳本的技能：已執行；結束碼 0，stderr ''；送出 '[{"content": [{"text": "SCRIPT\\n", "type": "text"}], "role": "user"}]'
+managed deny Bash，內嵌命令的技能（對照）：沒有執行；結束碼 1，stderr 'ommd: Shell command permission check failed for pattern "!`touch ran`": No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.'；送出 ''
+managed deny Skill，附腳本的技能：已執行；結束碼 0，stderr ''；送出 '[{"content": [{"text": "SCRIPT\\n", "type": "text"}], "role": "user"}]'
+managed deny Skill，內嵌命令的技能（對照）：已執行；結束碼 0，stderr ''；送出 '[{"content": [{"text": "Base directory for this skill: /work/proj/.claude/skills/il\\n\\nBODY (Bash completed with no output)", "type": "text"}], "role": "user"}]'
+managed 沙箱必須可用，附腳本的技能：已執行；結束碼 0，stderr 'le — ommd has NO sandbox and NO path isolation — Bash 命令將在沒有沙箱的情況下執行：/usr/bin/bwrap 無法建立沙箱：bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.'；送出 '[{"content": [{"text": "SCRIPT\\n", "type": "text"}], "role": "user"}]'
+managed 沙箱必須可用，內嵌命令的技能（對照）：沒有執行；結束碼 1，stderr 'by settings: sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕執行 Bash 命令：/usr/bin/bwrap 無法建立沙箱：bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.'；送出 ''

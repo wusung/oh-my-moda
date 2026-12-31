@@ -24,7 +24,7 @@ fn draw(_: &Menu, shown: Shown) -> bool {
         match shown {
             // 等到回顯才返回：之後的清除一定看得到。
             Shown::Opening => s.kb.type_early(s.early),
-            Shown::Cursor(_) if !s.drawn.contains(&shown) => s.kb.send(s.answer),
+            Shown::Cursor { .. } if !s.drawn.contains(&shown) => s.kb.send(s.answer),
             _ => {}
         }
         s.drawn.push(shown);
@@ -42,20 +42,21 @@ pub(super) fn answers_only_after_the_cursor() {
     *SCRIPT.lock().unwrap() =
         Some(Script { kb: Keyboard::attach(), early: "", answer: "", drawn: Vec::new(), absorbed: Vec::new() });
     set_icanon(false); // 底部區使用中的終端模式
-    let menu = Menu { question: "Proceed?".into(), options: ["Yes", "No"].map(String::from).to_vec() };
+    // Shift+Tab 選第 2 項（FR-316-10）；詢問出現前送達的 ESC [ Z 只是草稿（early）。
+    let menu = Menu { question: "Proceed?".into(), options: ["Yes", "Accept", "No"].map(String::from).to_vec(), back_tab: Some(1), ..Menu::default() };
     // 每個 `early` 若被當成回答，結果都會與 `answer` 不同，或留下沒用到的按鍵。
-    for early in ["", "1", "2", "\r", "\x04"] {
-        for (answer, want) in [("\r", Some(0)), ("1", Some(0)), ("2", Some(1)), ("\x04", None)] {
+    for early in ["", "1", "2", "\r", "\x04", "\x1b[Z"] {
+        for (answer, want) in [("\r", Some(0)), ("1", Some(0)), ("2", Some(1)), ("\x1b[Z", Some(1)), ("\x04", None)] {
             with(|s| {
                 (s.early, s.answer) = (early, answer);
                 s.drawn.clear();
                 s.absorbed.clear();
             });
-            let chosen = ask_menu(&menu, || Ok(())).map_or(None, |chosen| chosen);
+            let chosen = ask_menu(&menu, || Ok(()), &|_| Ok(())).ok().flatten().map(|chosen| chosen.item);
             let case = format!("{early:?} {answer:?}");
             assert_eq!(chosen, want, "{case}");
             with(|s| {
-                assert_eq!(s.drawn, [Shown::Opening, Shown::Cursor(0)], "{case}");
+                assert_eq!(s.drawn, [Shown::Opening, Shown::Cursor { index: 0, editing: false }], "{case}");
                 // Enter 由終端轉成換行；Ctrl+D 不進草稿。
                 assert_eq!(s.absorbed, early.replace('\r', "\n").replace('\x04', "").as_bytes(), "{case}");
                 let echo = answer.len() + usize::from(answer.as_bytes()[0] < 0x20);

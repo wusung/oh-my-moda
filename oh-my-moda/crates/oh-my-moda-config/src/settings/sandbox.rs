@@ -28,6 +28,11 @@ const LEGACY_KEYS: [(&str, &str); 4] = [
     ("fail_if_unavailable", "failIfUnavailable"),
 ];
 
+/// 沒寫 `allowUnsandboxedCommands` 時的值；`sandbox` 區段寫了其他鍵時也適用。
+fn allowed_by_default() -> bool {
+    true
+}
+
 /// `sandbox` 設定區段頂層。
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SandboxSettings {
@@ -46,8 +51,8 @@ pub struct SandboxSettings {
     /// 沙箱初始化失敗時直接失敗，不靜默降級（failIfUnavailable）。
     #[serde(rename = "failIfUnavailable", alias = "fail_if_unavailable", default)]
     pub fail_if_unavailable: bool,
-    /// 沙箱失敗後是否允許於沙箱外重試（allowUnsandboxedCommands，預設 false）。
-    #[serde(rename = "allowUnsandboxedCommands", alias = "allow_unsandboxed_commands", default)]
+    /// 沙箱失敗後是否允許於沙箱外重試（allowUnsandboxedCommands，預設 true）。
+    #[serde(rename = "allowUnsandboxedCommands", alias = "allow_unsandboxed_commands", default = "allowed_by_default")]
     pub allow_unsandboxed_commands: bool,
     /// 憑證遮罩（每會話 sentinel 佔位符，白名單網域代換為真值）。
     #[serde(rename = "certificateMasking", alias = "certificate_masking", default)]
@@ -124,6 +129,16 @@ pub struct SandboxTrusted {
     pub allow_write: Vec<String>,
     /// 可信任來源的 `credentials.preset`（managed 優先）。
     pub preset: Option<CredentialsPreset>,
+    /// 生效的 `network.strictAllowlist`：使用者層、`--settings`、managed 任一為 true（SA-336）。
+    pub strict_allowlist: bool,
+    /// 生效的 `network.allowManagedDomainsOnly`：只看 managed（SA-336）。
+    pub managed_domains_only: bool,
+    /// 沙箱網域允許清單：由各層 `permissions.allow` 的 `SandboxNetworkAccess(domain:…)` /
+    /// `WebFetch(domain:…)` 規則在合併時收集（SA-336 B-5）。
+    pub network_allow: Vec<String>,
+    /// 沙箱網域拒絕清單：各層 `permissions.deny` 的 `SandboxNetworkAccess(domain:…)` /
+    /// `WebFetch(domain:…)` 規則（SA-336 B-4），等同 `deniedDomains`，優先於允許。
+    pub network_deny: Vec<String>,
 }
 
 /// `sandbox.network`：網路限制。
@@ -135,6 +150,18 @@ pub struct SandboxNetwork {
     /// 允許連線的網域清單；未列入者拒絕（allowedDomains）。
     #[serde(rename = "allowedDomains", default)]
     pub allowed_domains: Vec<String>,
+    /// 拒絕連線的網域清單；優先於允許清單（deniedDomains，SA-336）。
+    #[serde(rename = "deniedDomains", default)]
+    pub denied_domains: Vec<String>,
+    /// 不套用 Unix socket 過濾（allowAllUnixSockets，SA-336 FR-073-10）。
+    #[serde(rename = "allowAllUnixSockets", default)]
+    pub allow_all_unix_sockets: bool,
+    /// 只採用使用者層、managed、`--settings` 的 `true`（strictAllowlist，SA-336）；原始值，生效與否見 [`SandboxTrusted`]。
+    #[serde(rename = "strictAllowlist", default)]
+    pub strict_allow_list: bool,
+    /// managed 的 `true` 表示只承認 managed 的允許項目（allowManagedDomainsOnly，SA-336）；原始值。
+    #[serde(rename = "allowManagedDomainsOnly", default)]
+    pub allow_managed_domains_only: bool,
 }
 
 /// `sandbox.certificateMasking`：憑證遮罩。
@@ -153,7 +180,7 @@ impl Default for SandboxSettings {
             network: Default::default(),
             excluded_commands: vec![],
             fail_if_unavailable: false,
-            allow_unsandboxed_commands: false,
+            allow_unsandboxed_commands: true,
             certificate_masking: Default::default(),
             credentials: Default::default(),
             trusted: Default::default(),

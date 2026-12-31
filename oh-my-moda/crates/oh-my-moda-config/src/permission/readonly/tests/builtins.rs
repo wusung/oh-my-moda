@@ -37,7 +37,8 @@ fn printf_formats() {
 fn wildcards_with_an_unclear_read_rule() {
     let sweeping = ["cat *.txt", "head *", "grep L1 *", "wc -l a*", "ls && cat *.txt"];
     Fx::new().read_only(&sweeping);
-    for rule in ["Read(!x)", "Read(secret.txt"] {
+    Fx::new().deny("Read(!x)").read_only(&sweeping); // 只有例外：不擋任何檔案（SA-322）
+    for rule in ["Read(!../x)", "Read(secret.txt"] {
         let fx = Fx::new().deny(rule);
         fx.asks(&sweeping);
         fx.read_only(&["ls *", "stat *", "cat a.txt", "ls | head -3"]);

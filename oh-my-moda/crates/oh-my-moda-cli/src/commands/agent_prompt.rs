@@ -10,6 +10,7 @@ use oh_my_moda_agent::subagent::AgentType;
 /// session conversation history (FR-217-04 / AC-217-03).
 pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_config: McpConfig) {
     // Extract needed args fields before calling load_settings to avoid moving parts of args
+    let agent_dirs = crate::session_agent::agent_file_dirs(&args); // 在 args 的欄位被移走之前取得
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
@@ -20,11 +21,12 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
     crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次
     let settings = Arc::new(settings);
-    let model = Arc::new(model_access::moda(&settings));
+    let model = model_access::moda_session(&*settings);
     let mut agent = Agent::new(model, settings.clone());
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
+    agent.system_prompt_replace = args.system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
 
     // Load custom agent types from --agents（REQ-035：safe mode 忽略；載入失敗時不提前
@@ -55,6 +57,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
             }
         }
     }
+    crate::session_agent::register_agent_files(&agent, agent_dirs);
 
     if agent_prompt_args.json { run_agent_prompt_json(&agent); return; }
     let target = required_or_exit(agent_prompt_args.agent.as_deref(), "<AGENT>");

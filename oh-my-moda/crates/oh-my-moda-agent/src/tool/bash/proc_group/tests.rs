@@ -27,3 +27,6 @@ fn can_signal_group_rejects_zero_and_one() {
     assert!(can_signal_group(2));
     assert!(can_signal_group(12345));
 }
+
+#[cfg(target_os = "linux")]
+mod descendants;

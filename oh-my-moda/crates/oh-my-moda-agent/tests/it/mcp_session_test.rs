@@ -2,6 +2,7 @@
 //! `--strict-mcp-config` enforcement (REQ-052).
 
 use oh_my_moda_agent::tool::{McpSession, Tool};
+use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_mcp::McpTimeouts;
 use serde_json::{json, Value};
@@ -13,8 +14,8 @@ const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests
 
 async fn session(servers: Value, strict: bool, restricted: bool) -> Arc<McpSession> {
     let config = McpConfig::from_str(&json!({"mcpServers": servers}).to_string()).unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(20), request: Duration::from_secs(20) };
-    let session = Arc::new(McpSession::with_timeouts(Arc::default(), config, strict, restricted, 128, timeouts));
+    let timeouts = McpTimeouts { startup: Duration::from_secs(20), request: Duration::from_secs(20), ..McpTimeouts::default() };
+    let session = Arc::new(McpSession::with_timeouts(Arc::default(), config, strict, restricted, 128, timeouts, McpRefusals::new()));
     session.discover().await;
     session
 }
@@ -92,4 +93,71 @@ async fn only_configured_servers_are_admitted() {
             assert_eq!(err.contains("strict-mcp-config"), strict, "{err}");
         }
     }
+}
+
+// D-080：check_server 依拒絕原因給出不同的 tool_result 訊息。
+fn read_resource(server: &str) -> Value {
+    json!({"server": server, "uri": "mem://x"})
+}
+
+async fn session_with_refusals(
+    servers: Value,
+    refusals: McpRefusals,
+    strict: bool,
+    restricted: bool,
+) -> Arc<McpSession> {
+    let config =
+        McpConfig::from_str(&json!({"mcpServers": servers}).to_string()).unwrap();
+    let timeouts = McpTimeouts {
+        startup: Duration::from_secs(20),
+        request: Duration::from_secs(20),
+        ..McpTimeouts::default()
+    };
+    let session = Arc::new(McpSession::with_timeouts(
+        Arc::default(),
+        config,
+        strict,
+        restricted,
+        128,
+        timeouts,
+        refusals,
+    ));
+    session.discover().await;
+    session
+}
+
+#[tokio::test]
+async fn check_server_distinguishes_refusal_reasons() {
+    let mut refusals = McpRefusals::new();
+    refusals.insert("denied-srv".to_string(), RefusalReason::Denied);
+    refusals.insert("off-srv".to_string(), RefusalReason::Disabled);
+    refusals.insert("pend-srv".to_string(), RefusalReason::Unapproved);
+    let s = session_with_refusals(json!({"real": fake()}), refusals, false, false).await;
+    let tool = find(&s, "ReadMcpResourceTool");
+
+    // 被政策拒絕。
+    let err = format!("{:#}", tool.invoke(read_resource("denied-srv")).await.unwrap_err());
+    assert!(err.contains("blocked by policy") && err.contains("deniedMcpServers"), "{err}");
+
+    // 被停用。
+    let err = format!("{:#}", tool.invoke(read_resource("off-srv")).await.unwrap_err());
+    assert!(err.contains("disabled") && err.contains("disabledMcpjsonServers"), "{err}");
+
+    // 未核准。
+    let err = format!("{:#}", tool.invoke(read_resource("pend-srv")).await.unwrap_err());
+    assert!(
+        err.contains("not approved") && err.contains("/mcp") && err.contains("enabledMcpjsonServers"),
+        "{err}"
+    );
+
+    // 真的未設定：保留 --mcp-config 提示，不泄漏其他原因。
+    let err = format!(
+        "{:#}",
+        tool.invoke(read_resource("never-heard-of")).await.unwrap_err()
+    );
+    assert!(err.contains("not configured") && err.contains("--mcp-config"), "{err}");
+    assert!(
+        !err.contains("blocked by policy") && !err.contains("disabled") && !err.contains("not approved"),
+        "{err}"
+    );
 }

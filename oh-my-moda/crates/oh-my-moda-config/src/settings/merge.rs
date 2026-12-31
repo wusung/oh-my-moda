@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use super::fallback::{effective_chain, expand_fallback_defaults};
 use super::policy_layers::{
-    filter_reserved_denied, layer_ref, resolve_available, resolve_enforce, resolve_managed_only_string_array,
-    resolve_match_mode,
+    filter_reserved_denied, layer_ref, managed_enforce, resolve_available, resolve_enforce,
+    resolve_managed_only_string_array, resolve_match_mode,
 };
 use super::{layer_merge, FallbackParse, Settings};
 use crate::model_policy::ModelPolicy;
@@ -34,6 +34,7 @@ pub(super) fn merge_and_validate(
         .or_else(|| file_layer.as_ref().and_then(|f| effective_chain(&f.3)))
         .map(|chain| expand_fallback_defaults(chain, &settings.model_name()));
     settings.fallback_model = effective;
+    if managed.as_ref().is_some_and(|m| effective_chain(&m.3).is_some()) { settings.model_origins.fallback = None; } // 由 managed 提供
     let mut issues = Vec::new();
     let mut valid_allow = Vec::new();
     let mut valid_deny = Vec::new();
@@ -68,7 +69,7 @@ pub(super) fn merge_and_validate(
         &mut policy_warnings,
     );
     let enforce = resolve_enforce(
-        layer_ref(managed.as_ref(), |r| &r.enforce_available_models),
+        managed_enforce(managed.as_ref()),
         layer_ref(file_layer.as_ref(), |r| &r.enforce_available_models),
         &mut policy_warnings,
     );
@@ -100,8 +101,7 @@ pub(super) fn merge_and_validate(
     );
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
-        let (kept, removed) =
-            crate::model_policy::filter_fallback_chain(&chain, &settings.model_policy);
+        let (kept, removed) = settings.filter_fallbacks(&chain);
         if removed > 0 {
             policy_warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
         }

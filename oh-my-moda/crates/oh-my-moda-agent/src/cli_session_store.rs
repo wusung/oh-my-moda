@@ -44,6 +44,9 @@ pub struct SessionRecord {
     /// 代理指定的模型（OQ-6：原代理不在時沿用該會話原本的模型）。
     #[serde(default)]
     pub agent_model: Option<String>,
+    /// `agent_model` 所屬的自訂供應商 id；moda 的模型為 None（REQ-323 FR-323-28）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_provider: Option<String>,
     /// 該會話的待辦事項清單（REQ-241，NFR-241-01：儲存在會話狀態，非外部服務）。
     /// `None` 表示尚無待辦或清單為空；舊記錄讀取時缺欄位視為 None。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -142,6 +145,19 @@ impl SessionStore {
         Ok(Some(record))
     }
 
+    /// D-022: store `name` on the existing session record `id` (no-op when unchanged).
+    pub fn set_name(&self, id: &Uuid, name: &str) -> Result<(), SessionError> {
+        let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
+        let path = self.record_path(id);
+        let raw = std::fs::read_to_string(&path).map_err(SessionError::Io)?;
+        let mut record: SessionRecord = serde_json::from_str(&raw).map_err(invalid)?;
+        if record.name.as_deref() == Some(name) {
+            return Ok(());
+        }
+        record.name = Some(name.to_string());
+        atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
+    }
+
     /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
     pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
         env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
@@ -198,6 +214,7 @@ impl SessionStore {
                 agent: None,
                 agent_prompt: None,
                 agent_model: None,
+                agent_provider: None,
                 todos: None,
             };
             let serialized = serde_json::to_string_pretty(&record)
@@ -311,3 +328,6 @@ pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), Sessio
     fs::rename(&tmp, path).map_err(SessionError::Io)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

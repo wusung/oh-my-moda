@@ -18,6 +18,11 @@ use crate::command_path::runs_outside_dirs;
 /// acceptEdits 自動放行的 fs 指令集（FR-153-05，PM 裁決 6）。
 const FS_COMMANDS: &[&str] = &["mkdir", "touch", "mv", "cp", "rm", "rmdir", "sed", "ln"];
 
+/// `name`（去掉目錄的小寫名稱）是否為清單中的檔案指令。
+pub(super) fn is_listed(name: &str) -> bool {
+    FS_COMMANDS.contains(&name)
+}
+
 /// 判斷結果；依嚴格程度排序，多個引數取最嚴格者。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Verdict {
@@ -267,6 +272,8 @@ fn classify_with_env(words: &[Word], cwd: &Path, home: Option<&Path>, path: Opti
     }
     let args: Vec<Arg> = args.iter().map(Arg::new).collect();
     let args: Vec<Piece> = args.iter().map(Arg::piece).collect();
+    // 上面的程式位置檢查涵蓋所有工作目錄；寫入的目標只能在可寫的工作目錄內（D-237）
+    let dirs = crate::block::writable_directories(cwd);
     match verdict(&name, &args, &Checker { cwd, home, dirs: &dirs }) {
         Verdict::Within => ToolClass::FsCommandInCwd,
         Verdict::NeedsApproval => ToolClass::Other,

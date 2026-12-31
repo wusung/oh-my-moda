@@ -82,10 +82,10 @@ fn ac08_paste_is_one_item() {
     screen.go(&stub);
     screen.typed("see ");
     screen.paste("p1\np2\np3\np4\np5");
-    let rows = screen.wait_input("see [Pasted text +5 lines]");
+    let rows = screen.wait_input("see [Pasted text #1 +5 lines]");
     assert!(Bar::parse(&rows).unwrap().queue.is_empty());
     screen.key("Enter");
-    screen.wait_queue(&["❯ see [Pasted text +5 lines]"]);
+    screen.wait_queue(&["❯ see [Pasted text #1 +5 lines]"]);
     stub.release(2);
     assert_eq!(last_user(&stub.request(2, &screen)), ["see p1\np2\np3\np4\np5"]);
     screen.wait_idle("");
@@ -100,15 +100,15 @@ fn long_paste_sent_mid_turn_is_folded_on_screen() {
     screen.go(&stub);
     screen.typed("see ");
     screen.paste("p1\np2\np3\np4\np5");
-    screen.wait_input("see [Pasted text +5 lines]");
+    screen.wait_input("see [Pasted text #1 +5 lines]");
     screen.key("Enter");
-    screen.wait_queue(&["❯ see [Pasted text +5 lines]"]);
+    screen.wait_queue(&["❯ see [Pasted text #1 +5 lines]"]);
     stub.release(1);
     assert_eq!(last_user(&stub.request(2, &screen)), [format!("{NOTE}\nsee p1\np2\np3\np4\np5")]);
     screen.wait_queue(&[]);
     screen.paste("q1\nq2\nq3\nq4");
     screen.key("Enter");
-    screen.wait_queue(&["❯ [Pasted text +4 lines]"]);
+    screen.wait_queue(&["❯ [Pasted text #2 +4 lines]"]);
     stub.release(3);
     assert_eq!(last_user(&stub.request(3, &screen)), ["q1\nq2\nq3\nq4"]);
     screen.wait_idle("");
@@ -143,9 +143,9 @@ fn unmarked_burst_is_one_item() {
     screen.tmux(&["set-buffer", "b1\nb1\nb2\n"]);
     screen.tmux(&["paste-buffer", "-r"]);
     screen.wait_queue(&["❯ b1", "  b1", "  b2"]);
-    screen.tmux(&["set-buffer", "c1\n/status\n"]);
+    screen.tmux(&["set-buffer", "c1\n/stickers\n"]);
     screen.tmux(&["paste-buffer", "-r"]);
-    screen.wait_queue(&["❯ b1", "  b1", "  b2", "❯ c1", "❯ /status"]);
+    screen.wait_queue(&["❯ b1", "  b1", "  b2", "❯ c1", "❯ /stickers"]);
     stub.release(2);
     assert_eq!(last_user(&stub.request(2, &screen)), ["b1\nb1\nb2", "c1"]);
     screen.wait_idle("");
@@ -220,13 +220,18 @@ fn shrinking_below_the_threshold_keeps_everything() {
     screen.typed("aft"); // 縮小後到下一個監看週期才恢復回顯，不等回顯
     screen.key("Enter");
     stub.release(1);
-    assert_eq!(last_user(&stub.request(2, &screen)), ["q1"]);
-    stub.release(2);
-    assert_eq!(all_user(&stub.request(3, &screen)), ["go", "q1", "draft"]);
+    // 回合結束前就讀到 `draft` 時與 `q1` 一起送出，否則成為下一回合；兩種都沒有遺失或重複。
+    let last = if last_user(&stub.request(2, &screen)) == ["q1"] {
+        stub.release(2);
+        3
+    } else {
+        2
+    };
+    assert_eq!(all_user(&stub.request(last, &screen)), ["go", "q1", "draft"]);
     screen.resize(100, 30); // 回合中放大，下一次提示框恢復底部區
-    stub.release(3);
+    stub.release(last);
     screen.wait_idle_after_fallback("");
-    assert_eq!(stub.count(), 3);
+    assert_eq!(stub.count(), last);
 }
 
 /// FR-308-09：回合中由放不下放大到放得下。
@@ -255,17 +260,19 @@ fn over_the_limit_stays_in_the_input_row() {
     let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
     screen.go(&stub);
     let big = "0123456789\n".repeat(3600); // 約 39 KB，兩份超過 64 KB
-    let folded = "[Pasted text +3600 lines]";
+    // NFR-201-03：每次貼上各自唯一編號，同內容的第二次貼上是 #2（不共用 #1）。
+    let folded = "[Pasted text #1 +3600 lines]";
+    let folded2 = "[Pasted text #2 +3600 lines]";
     screen.paste(&big);
     screen.wait_input(folded);
     screen.key("Enter");
     screen.wait_queue(&[&format!("❯ {folded}")]);
     screen.paste(&big);
-    screen.wait_input(folded);
+    screen.wait_input(folded2);
     screen.key("Enter");
     let rows = screen.wait("提示", |r| r.iter().any(|l| l.contains("Message queue is full")));
     let bar = Bar::parse(&rows).unwrap();
-    assert_eq!((bar.queue, bar.input), (vec![format!("❯ {folded}")], vec![folded.to_string()]));
+    assert_eq!((bar.queue, bar.input), (vec![format!("❯ {folded}")], vec![folded2.to_string()]));
     screen.key("BSpace");
     screen.wait_input(HINT);
     assert!(!screen.rows().iter().any(|l| l.contains("Message queue is full")), "繼續輸入後提示消失");

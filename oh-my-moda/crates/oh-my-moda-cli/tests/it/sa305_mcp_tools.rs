@@ -77,7 +77,7 @@ fn ac05_ac06_failing_servers_are_skipped() {
 fn ac07_tools_list_is_bounded_by_mcp_timeout() {
     let r = run_timeout(&[("t", stub(json!({"STUB_LIST": "hang"})))], &[], &[], json!({}), 2_000);
     assert!(r.ok && r.elapsed < Duration::from_secs(30), "{:?}", r.elapsed);
-    assert_eq!(r.mcp_tools(0), with_resources(&[]));
+    assert_eq!(r.mcp_tools(0), Vec::<String>::new());
     assert!(r.stderr.contains("'t'") && r.stderr.contains("timed out"), "{}", r.stderr);
 }
 

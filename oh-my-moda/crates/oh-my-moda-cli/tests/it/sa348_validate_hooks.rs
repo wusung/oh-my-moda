@@ -127,9 +127,9 @@ fn sa348_event_and_wrapper_rules() {
     expect_hook_error(validate(&s, &dir, &[]), "hooks.hooks");
 
     let s = Sandbox::new();
-    let dir = plugin_with(&s, &[("hooks/hooks.json", r#"{"hooks":{"PostToolUse":[]}}"#)]);
+    let dir = plugin_with(&s, &[("hooks/hooks.json", r#"{"hooks":{"Notification":[]}}"#)]);
     let run = validate(&s, &dir, &[]).code(0);
-    assert!(run.stderr.contains("PostToolUse"), "{}", run.stderr);
+    assert!(run.stderr.contains("Notification"), "{}", run.stderr);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn sa348_secret_is_never_printed() {
     assert!(!run.all().contains(SECRET), "{}", run.all());
 
     let s = Sandbox::new();
-    let warn = json!({"hooks": {"PostToolUse": [{"hooks": [
+    let warn = json!({"hooks": {"SessionStart": [{"hooks": [
         {"type": "command", "command": format!("{SECRET} ${{CLAUDE_PLUGIN_ROOT}}/x")},
     ]}]}});
     let dir = plugin_with(&s, &[("hooks/hooks.json", &warn.to_string())]);

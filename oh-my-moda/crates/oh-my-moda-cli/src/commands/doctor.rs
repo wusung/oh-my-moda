@@ -6,7 +6,9 @@
 //! status words instead of yes/no, a closing summary sentence. All probes are
 //! read-only and fast (NFR-065-01: well under 5 s).
 
+mod agent_files;
 mod checks;
+mod providers;
 
 use crate::*;
 
@@ -68,13 +70,33 @@ pub(crate) async fn doctor_report() -> String {
 
     // D-177 Redo：doctor 也輸出設定載入警告（managed 非布林鍵等），但不中止，且警告不計入
     // issues（rc 維持 0，REQ-167 AC-167-07）。
-    for w in &report.warnings {
+    let (invalid, other) = report.invalid_and_other_warnings();
+    for w in other {
         writeln!(out, "- warning: {w}").unwrap();
+    }
+    if !invalid.is_empty() {
+        writeln!(out, "\nInvalid settings").unwrap();
+    }
+    for w in invalid {
+        writeln!(out, "- {w}").unwrap();
+    }
+
+    // REQ-332 FR-332-03：代理定義檔的略過清單與警告。
+    writeln!(out, "\nAgent files").unwrap();
+    for line in agent_files::lines() {
+        writeln!(out, "{line}").unwrap();
     }
 
     // FR-065-03 / FR-065-06: API connectivity (not tested when traffic is disabled).
     writeln!(out, "\nAPI connectivity").unwrap();
     writeln!(out, "{}", api_connectivity_line(&report.settings)).unwrap();
+
+    // REQ-323 FR-323-40：自訂供應商的主機與金鑰來源（不列標頭值與金鑰，也不連線）。
+    let providers = providers::providers_section(&report.settings);
+    if !providers.is_empty() {
+        writeln!(out, "\nCustom Providers").unwrap();
+        write!(out, "{providers}").unwrap();
+    }
 
     // FR-065-04 / FR-065-05: remote control & subscription verification.
     writeln!(out, "\nRemote Control").unwrap();

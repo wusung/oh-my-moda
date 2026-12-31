@@ -69,7 +69,7 @@ async fn auto_ask_is_answered_by_user_without_classifier() {
 async fn auto_ask_does_not_apply_outside_auto_mode() {
     let loop_ = loop_with_tool(PermissionMode::Manual, AutoAskTool(Some("worktree change")));
     let gate = loop_.permission_gate("FakeWorktree", &json!({})).await;
-    assert!(matches!(gate, ToolPermission::NeedsPrompt(_)), "{gate:?}");
+    assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
 }
 
 #[tokio::test]
@@ -77,4 +77,43 @@ async fn no_auto_ask_keeps_auto_classifier_path() {
     let loop_ = loop_with_tool(PermissionMode::Auto, AutoAskTool(None));
     let gate = loop_.permission_gate("FakeWorktree", &json!({})).await;
     assert!(matches!(gate, ToolPermission::ClassifierFailed(_)), "{gate:?}");
+}
+
+/// 以 `settings` 判定一次 Bash 呼叫；分類器端點關閉。
+pub(in crate::loop_) async fn gate_with(mut settings: Settings, args: Value) -> ToolPermission {
+    settings.model.endpoint = "http://127.0.0.1:9".to_string();
+    AgenticLoop::new(Arc::new(NoModel), HashMap::new(), Arc::new(settings)).permission_gate("bash", &args).await
+}
+
+/// 分類器端點關閉：`ClassifierFailed` 表示送了分類器，`Allow` 表示沒有送。
+async fn bash_gate(mode: PermissionMode, allow: &[&str], command: &str) -> ToolPermission {
+    let mut settings = Settings::default();
+    settings.permissions.mode = mode;
+    settings.permissions.allow = allow.iter().map(|rule| rule.to_string()).collect();
+    gate_with(settings, json!({ "command": command })).await
+}
+
+/// FR-289-05 b：過寬的規則視為不存在。複合命令只要有一段靠過寬的規則，就要送分類器。
+#[tokio::test]
+async fn broad_rules_do_not_count_in_auto_mode() {
+    let compound = "git gc && python3 x.py";
+    let sent: [(&[&str], &str); 4] = [
+        (&["Bash"], "python3 x.py"),
+        (&["Bash(python3 *)"], "python3 x.py"),
+        (&["Bash(git *)", "Bash(python3 *)"], compound),
+        (&["Bash(python3 *)", "Bash(git *)"], compound),
+    ];
+    for (allow, command) in sent {
+        let gate = bash_gate(PermissionMode::Auto, allow, command).await;
+        assert!(matches!(gate, ToolPermission::ClassifierFailed(_)), "{allow:?} {command}: {gate:?}");
+        // 對照：同一組規則在 Manual 模式放行
+        let gate = bash_gate(PermissionMode::Manual, allow, command).await;
+        assert!(matches!(gate, ToolPermission::Allow), "manual {allow:?} {command}: {gate:?}");
+    }
+    let runs: [(&[&str], &str); 3] =
+        [(&["Bash", "Bash(git *)"], "git gc"), (&["Bash(git *)", "Bash(python3 x.py *)"], compound), (&[], "mkdir d133-new")];
+    for (allow, command) in runs {
+        let gate = bash_gate(PermissionMode::Auto, allow, command).await;
+        assert!(matches!(gate, ToolPermission::Allow), "{allow:?} {command}: {gate:?}");
+    }
 }

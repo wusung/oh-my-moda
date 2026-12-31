@@ -7,8 +7,8 @@
 #   每個請求 body 存檔，判定以請求存檔與輸出為準。
 #   U1 互動（PTY 160x40，同 SA-100 驅動）：送出 D089MODA 一則，等待回覆，擷取畫面，grep moda-reason-d089。
 #   U2 -p 文字模式：stdout／stderr grep moda-reason-d089。
-#   U3 -p --output-format stream-json：事件中是否出現 thinking 類內容。
-#   結論只陳述觀察，不判定。ok／ng 僅表示「有無看到 moda-reason-d089」。
+#   U3／U3c 自訂供應商 acme/m1（/chat/completions）：stream-json 含 thinking block（REQ-323 FR-323-19、20）；對照無 reasoning_content 時不得有。
+#   U1、U2、U4、U5 為 moda 顯示出口觀察（不在 D-089 範圍，backlog D-089 裁決 (5)），只印 INFO。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
@@ -141,21 +141,30 @@ reqs_clear
 P2OUT=$(timeout 90 "$BIN" -p "D089MODA hi" </dev/null 2>"$ROOT/u2.err"); RC2=$?
 echo "  U2 -p 文字（預設）：rc=$RC2；請求路徑 $(paths)；stdout：$(head -c 200 <<<"$P2OUT" | tr '\n' '|')"
 echo "  U2 moda-reason 出現：stdout $(grep -c 'moda-reason-d089' <<<"$P2OUT")、stderr $(grep -c 'moda-reason-d089' "$ROOT/u2.err")"
-if grep -q 'moda-reason-d089' <<<"$P2OUT$(cat "$ROOT/u2.err")"; then ok U2 "-p 文字輸出含 moda-reason-d089"; else ng U2 "-p 文字（預設路徑）stdout／stderr 無 moda-reason-d089；請求路徑 $(paths)"; fi
+info U2 "-p 文字（預設路徑走 /v1/messages）含 moda-reason-d089：$(grep -c 'moda-reason-d089' <<<"$P2OUT$(cat "$ROOT/u2.err")")（moda 顯示出口不在 D-089 範圍，backlog D-089 裁決 (5)；只記錄）"
 
-# ===== U3：-p --output-format stream-json（預設路徑）=====
+# ===== U3：OpenAI 相容供應商（/chat/completions）的 reasoning_content 出現在 stream-json =====
+# 依據：REQ-323 FR-323-20 thinking 列（讀取 reasoning_content 照常顯示）、FR-323-19（轉成 Anthropic 格式事件，stream-json 不分供應商）。
+# 主對話的 moda 走 /v1/messages（REQ-323「現況」），因此以自訂供應商 acme/m1 走 /chat/completions。
+# 對照 U3c：同一設定、stub 不回 reasoning_content → 不得有 thinking block。
+jq -n --arg u "$OMMD_BASE_URL/v1" '{providers:{acme:{baseURL:$u,models:{m1:{}}}}}' > "$HOME/.ommd/settings.json"
+thinking_of() { jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="thinking") | .thinking' <<<"$1" 2>/dev/null; }
 reqs_clear
-P3OUT=$(timeout 90 "$BIN" -p --output-format stream-json --verbose "D089MODA hi" </dev/null 2>"$ROOT/u3.err"); RC3=$?
-echo "  U3 stream-json（預設）：rc=$RC3；請求路徑 $(paths)；事件 type：$(jq -r '.type' <<<"$P3OUT" 2>/dev/null | sort | uniq -c | tr -s ' ' | tr '\n' ',')"
-echo "  U3 moda-reason 出現：$(grep -c 'moda-reason-d089' <<<"$P3OUT")；thinking 事件：$(grep -c '"type":"thinking"' <<<"$P3OUT")"
-if grep -q 'moda-reason-d089' <<<"$P3OUT"; then ok U3 "stream-json 事件含 moda-reason-d089"; else ng U3 "stream-json（預設路徑）事件無 moda-reason-d089；請求路徑 $(paths)"; fi
+P3OUT=$(timeout 60 "$BIN" -p --model acme/m1 --output-format stream-json --verbose "D089MODA hi" </dev/null 2>"$ROOT/u3.err"); RC3=$?
+N3=$(reqs_moda); T3=$(thinking_of "$P3OUT")
+if [ "$RC3" = 0 ] && [ "$N3" -ge 1 ] && [ "$T3" = moda-reason-d089 ]; then ok U3 "acme/m1 stream-json 含 thinking block moda-reason-d089（REQ-323 FR-323-20）；$(paths)"; else ng U3 "acme/m1 stream-json：rc=$RC3；$(paths)；thinking=${T3:-無}；stderr：$(tail -2 "$ROOT/u3.err" | tr '\n' '|' | cut -c1-200)"; fi
+reqs_clear
+P3C=$(timeout 60 "$BIN" -p --model acme/m1 --output-format stream-json --verbose "D089CTRL hi" </dev/null 2>"$ROOT/u3c.err"); RC3C=$?
+N3C=$(reqs_moda); T3C=$(thinking_of "$P3C")
+if [ "$RC3C" = 0 ] && [ "$N3C" -ge 1 ] && grep -q 'ok-plain' <<<"$P3C" && [ -z "$T3C" ]; then ok U3c "對照：無 reasoning_content → 回覆 ok-plain、無 thinking block"; else ng U3c "對照：rc=$RC3C；$(paths)；thinking=${T3C:-無}"; fi
+rm -f "$HOME/.ommd/settings.json"
 
 # ===== U4：agent-prompt（moda 協定、非互動）=====
 reqs_clear
 P4OUT=$(timeout 90 "$BIN" agent-prompt claude "D089MODA hi" </dev/null 2>"$ROOT/u4.err"); RC4=$?
 echo "  U4 agent-prompt（moda 協定）：rc=$RC4；請求路徑 $(paths)；stdout：$(head -c 200 <<<"$P4OUT" | tr '\n' '|')"
 echo "  U4 moda-reason 出現：stdout $(grep -c 'moda-reason-d089' <<<"$P4OUT")、stderr $(grep -c 'moda-reason-d089' "$ROOT/u4.err")"
-if grep -q 'moda-reason-d089' <<<"$P4OUT$(cat "$ROOT/u4.err")"; then ok U4 "agent-prompt（moda 協定）輸出含 moda-reason-d089"; else ng U4 "agent-prompt（moda 協定）stdout／stderr 無 moda-reason-d089（最終文字 ok-d089 出現 $(grep -c 'ok-d089' <<<"$P4OUT") 次）"; fi
+info U4 "agent-prompt（moda 協定）含 moda-reason-d089：$(grep -c 'moda-reason-d089' <<<"$P4OUT$(cat "$ROOT/u4.err")")；最終文字 ok-d089 出現 $(grep -c 'ok-d089' <<<"$P4OUT") 次（不在 D-089 範圍，裁決 (5)；只記錄）"
 
 # ===== U1：互動 TUI（PTY）：送一則 D089MODA，等待回覆，擷取畫面 =====
 reqs_clear
@@ -166,7 +175,7 @@ SCR="$ROOT/out-u1.txt"
 echo "  U1 互動 TUI：請求路徑 $(paths)；畫面含 ok-d089-anthropic：$(grep -c 'ok-d089-anthropic' "$SCR")；含 moda-reason-d089：$(grep -c 'moda-reason-d089' "$SCR")；含 thinking 字樣：$(grep -ci 'thinking' "$SCR")"
 echo "  U1 畫面（末 25 行，去空行）："
 grep -v '^\s*$' "$SCR" | grep -v '^<<' | tail -25 | sed 's/^/    | /' | cut -c1-200
-if grep -q 'moda-reason-d089' "$SCR"; then ok U1 "互動 TUI 畫面含 moda-reason-d089"; else ng U1 "互動 TUI 畫面無 moda-reason-d089；請求路徑 $(paths)"; fi
+info U1 "互動 TUI 畫面含 moda-reason-d089：$(grep -c 'moda-reason-d089' "$SCR")（互動畫面不在 D-089 範圍，裁決 (5)；只記錄）"
 
 # ===== U5：subagent（moda 協定）create → send → status：觀察是否有模型請求與任何 thinking 出口（記錄）=====
 reqs_clear

@@ -21,7 +21,7 @@ fn config(mode: &str, spawn_log: Option<&std::path::Path>) -> McpConfig {
 }
 
 fn timeouts(startup_ms: u64, request_ms: u64) -> McpTimeouts {
-    McpTimeouts { startup: Duration::from_millis(startup_ms), request: Duration::from_millis(request_ms) }
+    McpTimeouts { startup: Duration::from_millis(startup_ms), request: Duration::from_millis(request_ms), ..McpTimeouts::default() }
 }
 
 fn pool(mode: &str) -> McpClientPool {
@@ -126,7 +126,7 @@ async fn same_server_is_spawned_once_and_lazily() {
 #[tokio::test]
 async fn url_only_server_connects_over_http_and_reports_refusal() {
     let err = format!("{:#}", pool("normal").client("web").await.err().unwrap());
-    assert!(err.contains("'web'") && err.contains("'initialize'"), "{err}");
+    assert!(err.contains("'web'") && err.contains("'server/discover'"), "{err}");
     assert!(!err.contains("not yet supported") && !err.contains("127.0.0.1:9"), "{err}");
 }
 

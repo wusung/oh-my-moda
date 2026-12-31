@@ -8,6 +8,8 @@ mod frontmatter;
 mod sources;
 
 pub use sources::{PluginSkills, SkillRoots};
+/// 工作目錄往上到 repo 根的目錄（近者在前）；代理定義檔（REQ-332）共用。
+pub(crate) use sources::project_dirs;
 
 use oh_my_moda_config::settings::{SkillOverride, SkillOverrides};
 use std::collections::HashSet;
@@ -36,6 +38,8 @@ pub struct SkillEntry {
     /// frontmatter `name` 與目錄名不同時的另一個可呼叫名稱（外掛技能含前綴）。
     pub alias: Option<String>,
     pub source: SkillSource,
+    /// 來自專案的技能或命令；資料夾未受信任時不執行其內嵌命令（FR-302-10）。
+    pub from_project: bool,
     /// frontmatter `description` 原文（未截斷、未轉義）。
     pub description: Option<String>,
     pub when_to_use: Option<String>,
@@ -43,6 +47,10 @@ pub struct SkillEntry {
     pub user_invocable: bool,
     /// frontmatter `allowed-tools`；空＝未宣告。
     pub allowed_tools: Vec<String>,
+    /// frontmatter `arguments`：具名參數，依序對應（FR-302-09）。
+    pub arguments: Vec<String>,
+    /// 內文可用的 `${名稱}` 與它的值（FR-302-08）。
+    pub variables: Vec<(&'static str, String)>,
     /// `skillOverrides` 的效果；外掛技能一律為 `On`。
     pub skill_override: SkillOverride,
     /// 技能目錄（命令檔為其所在目錄）。
@@ -93,6 +101,7 @@ impl SkillCatalog {
         let mut entries = sources::collect(roots, &mut warnings);
         // 穩定排序：同來源同名時保留 collect 的先後（近的專案目錄優先）。
         entries.sort_by(|a, b| (a.source, &a.name).cmp(&(b.source, &b.name)));
+        entries.iter_mut().for_each(|e| e.variables.extend(roots.variables.iter().cloned()));
         let mut seen = HashSet::new();
         entries.retain(|e| seen.insert(e.name.clone()));
         for e in entries.iter_mut().filter(|e| e.source != SkillSource::Plugin) {

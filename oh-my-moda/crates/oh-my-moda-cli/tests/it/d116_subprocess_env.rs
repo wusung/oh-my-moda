@@ -24,7 +24,7 @@ const CUSTOM: &str = "d116 custom value";
 const EXPLICIT: &str = "explicit-from-mcp-config";
 
 /// 預期清單；與產品清單分開寫，清單少了任何一個都會失敗。
-const KEYS: [&str; 11] = [
+const KEYS: [&str; 12] = [
     "OMMD_AUTH_TOKEN",
     "ANTHROPIC_AUTH_TOKEN",
     "OMMD_API_KEY",
@@ -35,6 +35,7 @@ const KEYS: [&str; 11] = [
     "OMD_REMOTE_KEY",
     "OMD_REMOTE_KEYS",
     "MCP_CLIENT_SECRET", // D-151（REQ-299 FR-299-12）
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", // SA-376（REQ-327）：私鑰密碼
     "OMMD_TRUST_WORKSPACE", // D-113：單次信任，不是金鑰，但同樣不得傳入子程序
 ];
 
@@ -116,6 +117,7 @@ impl Fixture {
             .envs(self.plain_env())
             .envs(keys.iter().map(|k| (*k, fake(k))))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+            .env("NO_PROXY", "127.0.0.1") // `HTTPS_PROXY` 也用於 http 端點（REQ-327 FR-327-07）
             .env("OMMD_MODEL", "moda")
             .env("OMMD_MEMORY_DIR", self.root.path().join("memory"))
             .env("OMMD_SESSIONS_DIR", self.root.path().join("sessions"))
@@ -320,7 +322,10 @@ fn stdio_mcp_server_receives_key_set_in_its_env() {
 
 /// 以 `ommd mcp get` 觸發健康檢查，回傳 stdout。`tail` 接在探測腳本之後。
 fn run_health_check(fx: &Fixture, env: Value, tail: &str) -> String {
-    let start = format!("{}{tail}", fx.command_line());
+    // 探針腳本執行後（tail 為額外條件），以 exec 換成會完成交握的 stdio stub（REQ-319 FR-319-13：可達需完成 initialize）。
+    let stub = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
+    // tail 是 exec 前的閘門（例如金鑰判斷）；閘門失敗時不 exec，伺服器不會完成交握。
+    let start = format!("{}; {tail}exec python3 -I '{stub}' normal", fx.command_line());
     let server = json!({"type": "stdio", "command": "sh", "args": ["-c", start], "env": env, "approved": true});
     let config = json!({"mcpServers": {"t": server}});
     std::fs::write(fx.home().join(".claude.json"), config.to_string()).unwrap();
@@ -340,7 +345,7 @@ fn mcp_health_check_does_not_inherit_keys() {
 #[test]
 fn mcp_health_check_receives_key_set_in_its_env() {
     let fx = Fixture::new();
-    let tail = format!("; [ \"$ANTHROPIC_API_KEY\" = '{EXPLICIT}' ]");
+    let tail = format!("[ \"$ANTHROPIC_API_KEY\" = '{EXPLICIT}' ] && ");
     let stdout = run_health_check(&fx, json!({"ANTHROPIC_API_KEY": EXPLICIT}), &tail);
     fx.assert_only_explicit();
     assert!(stdout.contains("健康檢查：可達"), "{stdout}");

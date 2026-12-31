@@ -5,11 +5,13 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use std::collections::BTreeMap;
 
 /// ommd 自己決定、設定不得覆寫的標頭（小寫）。設定中的同名項目忽略。
-const RESERVED: [&str; 8] = [
+const RESERVED: [&str; 10] = [
     "accept",
     "content-type",
     "mcp-session-id",
     "mcp-protocol-version",
+    "mcp-method",
+    "mcp-name",
     "host",
     "content-length",
     "transfer-encoding",
@@ -20,7 +22,8 @@ const RESERVED: [&str; 8] = [
 pub(crate) fn build(headers: &BTreeMap<String, String>) -> Result<HeaderMap, String> {
     let mut map = HeaderMap::new();
     for (name, value) in headers {
-        if RESERVED.contains(&name.to_ascii_lowercase().as_str()) {
+        let lower = name.to_ascii_lowercase();
+        if RESERVED.contains(&lower.as_str()) || lower.starts_with("mcp-param-") {
             continue;
         }
         let header = HeaderName::from_bytes(name.as_bytes())

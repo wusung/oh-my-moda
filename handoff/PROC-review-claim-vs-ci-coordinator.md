@@ -66,3 +66,7 @@ review agent 以「測試會失敗」作為 FAIL 理由時，送提示前先查�
 三個檔（`review_start.py`、`lifecycle.md`、`test_review_start.py`）已提交至 `pr/review-claim-vs-ci` (commit `566a80243`)，與 `quick-test.yml`、`swe-fix-start.sh`（`pr/quick-test-socat`，`784963580`）及兩個 PR-BODY（`swe-ommd-redo-hold`，`25c367672`；`regress-dedup-ticket`，`87ef85307`）同為第二個 PR 的內容。`scripts/pr-open.sh` 被 PreToolUse hook 攔阻（coordinator 必須以 plain `claude` 權限執行，待 lead 向使用者上報後解除），暫時無法由 coordinator 推送。推送後由 推進器 10b-pr 開 review tab，PASS+auto 才合入 main。
 
 **本案（PR #937 / SA-348）：** 等待 lead 按上述重審方式處理（以新 head 重審，不需清除舊狀態）。
+
+**當前狀態（2026-12-29，持續）：** coordinator 端已無可執行動作。三個檔（`review_start.py`、`lifecycle.md`、`test_review_start.py`）已提交至 `pr/review-claim-vs-ci`（commit `566a80243`），但 `scripts/pr-open.sh` 被 PreToolUse hook 攔阻（需 plain `claude` 權限，先前已上報使用者），暫時無法由 coordinator 推送。等待 lead 向使用者上報後解除 plain `claude` 權限，或在 main session 手動執行 `pr-open.sh` 開 PR。
+
+**結案：** review CI 先查規則與誤判重審方式已完成；三個檔已提交至 pr/review-claim-vs-ci，開 PR 受阻於 pr-open.sh 權限。

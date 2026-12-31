@@ -1,7 +1,7 @@
 //! SA-191 第 2 段 U7（AC-191-06）：沙箱啟用時，逾時移入背景的命令仍不可寫沙箱外。
 //!
 //! 以 `ommd -p` 端到端執行；`-p` 會等待背景命令結束後才離開，所以結束後即可檢查結果。
-//! 環境不支援 bwrap／socat 時照實寫略過（不算通過）。
+//! 環境不支援 bwrap 時照實寫略過（不算通過）。
 
 #![cfg(unix)]
 
@@ -64,19 +64,15 @@ fn run_u7() {
     );
 }
 
-/// 檢查 bwrap + socat 是否可用（與 sa093_sandbox_fs、sa191_seg1_gaps 相同的條件）。
+/// 檢查 bwrap 是否可用（與 sa093_sandbox_fs、sa191_seg1_gaps 相同的條件；網路隔離不需要 socat，SA-336）。
 fn probe_sandbox() -> Result<(), String> {
     const PROBE: [&str; 11] = [
         "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
         "--unshare-user", "--disable-userns", "--unshare-pid", "true",
     ];
     match Command::new("bwrap").args(PROBE).output() {
-        Ok(out) if out.status.success() => {}
-        Ok(out) => return Err(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
-        Err(e) => return Err(format!("bwrap 無法使用：{e}")),
-    }
-    match Command::new("socat").output() {
-        Ok(_) => Ok(()),
-        Err(e) => Err(format!("找不到 socat：{e}")),
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
+        Err(e) => Err(format!("bwrap 無法使用：{e}")),
     }
 }

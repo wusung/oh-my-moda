@@ -9,6 +9,7 @@ use crate::permission_rules::glob_match;
 /// ommd 提供的工具（登記的名稱，小寫），以及為舊設定保留的名稱。
 const BUILTIN: &[&str] = &[
     "agent",
+    "askuserquestion",
     "bash",
     "create_subagent",
     "edit",
@@ -23,9 +24,12 @@ const BUILTIN: &[&str] = &[
     "list_subagents",
     "listmcpresourcestool",
     "mcp", // 已移除的通用工具；deny、ask 仍涵蓋全部 MCP 工具
+    "mcpevents",
     "memory",
+    "notebookedit",
     "read",
     "readmcpresourcetool",
+    "sandboxnetworkaccess", // SA-336：網域權限規則名稱，不送給模型的工具清單
     "sendmessage",
     "skill",
     "terminate_subagent",
@@ -36,7 +40,6 @@ const BUILTIN: &[&str] = &[
 
 /// Claude Code 有、ommd 沒有提供的工具：規則可以寫，不警告。
 const CLAUDE_CODE_ONLY: &[&str] = &[
-    "askuserquestion",
     "bashoutput",
     "croncreate",
     "crondelete",
@@ -45,7 +48,6 @@ const CLAUDE_CODE_ONLY: &[&str] = &[
     "ls",
     "monitor",
     "multiedit",
-    "notebookedit",
     "notebookread",
     "remotetrigger",
     "slashcommand",
@@ -70,6 +72,11 @@ pub fn canonical(name: &str) -> String {
     ALIASES.iter().find(|(alias, _)| *alias == base).map_or(base, |(_, name)| name).to_string()
 }
 
+/// 單一檔案工具的路徑參數名稱。
+pub fn path_key(tool: &str) -> &'static str {
+    if canonical(tool) == "notebookedit" { "notebook_path" } else { "path" }
+}
+
 fn is_listed(list: &[&str], name: &str) -> bool {
     let name = canonical(name);
     list.iter().any(|known| canonical(known) == name)
@@ -80,9 +87,14 @@ pub fn is_builtin(name: &str) -> bool {
     is_listed(BUILTIN, name)
 }
 
+/// Claude Code 有、ommd 沒有提供的工具。
+pub(crate) fn is_claude_code_only(name: &str) -> bool {
+    is_listed(CLAUDE_CODE_ONLY, name)
+}
+
 /// 規則可以寫的工具名稱（不含 MCP 工具）。
 pub(crate) fn is_known(name: &str) -> bool {
-    is_builtin(name) || is_listed(CLAUDE_CODE_ONLY, name)
+    is_builtin(name) || is_claude_code_only(name)
 }
 
 /// 警告中列出的名稱。
@@ -96,7 +108,7 @@ pub(crate) fn is_open_glob(rule: &str) -> bool {
 }
 
 /// 規則的工具名是否指 `tool`。含 `*` 時比對完整名稱，符合任何一個名稱或別名即可。
-pub(crate) fn matches(rule: &str, tool: &str) -> bool {
+pub fn matches(rule: &str, tool: &str) -> bool {
     let rule = canonical(rule);
     if !rule.contains('*') {
         return rule == canonical(tool);

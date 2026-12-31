@@ -21,10 +21,12 @@ echo '{}' > "$SB/.claude/settings.json"
 # 1 AC-094-01：/autocompact 無參數 → 顯示對話框含目前百分比與 token 數；Enter 後不變更。
 out=$(timeout 20 "$BIN" autocompact </dev/null 2>&1); code=$?
 echo "$out" | head -20
-if echo "$out" | grep -qE "50%.*100000|100000.*50%"; then
-  ok 1 "無參數顯示目前值 50%（約 100000 tokens，200K 視窗；預設 50%），exit $code"
+# 預設值：REQ-310 FR-310-07「沒有設定時為模型窗口」（OQ-1；取代 REQ-094 原 50%）。對照見 2a：設 50% 後同一判定不成立
+is_default() { [ "$2" -eq 0 ] && grep -qE 'auto|整個' <<<"$1" && ! grep -q '50%' <<<"$1"; }
+if is_default "$out" "$code"; then
+  ok 1 "無設定時顯示預設為整個窗口（auto），exit $code"
 else
-  ng 1 "無參數未顯示目前百分比與 token 數（exit $code）：$out"
+  ng 1 "無設定時未顯示整個窗口／auto（exit $code）：$out"
 fi
 
 # 2 AC-094-02：/autocompact 50% 於 200K 模型 → 下次 compaction 保留 100K；/autocompact 600000 → 保留整個 200K。
@@ -35,6 +37,8 @@ if echo "$out" | grep -q "50%.*100000"; then
 else
   ng 2a "設 50% 未達預期（exit $code）：$out"
 fi
+q=$(timeout 20 "$BIN" autocompact </dev/null 2>&1); qc=$?
+is_default "$q" "$qc" && ng 1c "對照失效：已設 50% 仍判為預設值" || ok 1c "對照：設 50% 後查詢不再判為預設值"
 out=$(timeout 20 "$BIN" autocompact 600000 </dev/null 2>&1); code=$?
 echo "$out" | head -20
 if echo "$out" | grep -q "600000"; then
@@ -46,10 +50,12 @@ fi
 # 3 AC-094-03：/autocompact 0 → 自動壓縮停用；上下文塞滿時出現明確提示而非靜默失敗。
 out=$(timeout 20 "$BIN" autocompact 0 </dev/null 2>&1); code=$?
 echo "$out" | head -20
-if echo "$out" | grep -qi "已關閉" && echo "$out" | grep -qi "/compact"; then
-  ok 3 "設 0 → 已關閉並提示手動 /compact，exit $code"
+# AC-094-03 要求停用，提示是「對話填滿窗口時」（NFR-094-03），不是設定當下；填滿時的提示本腳本不驗
+q=$(timeout 20 "$BIN" autocompact </dev/null 2>&1)
+if [ "$code" -eq 0 ] && grep -q "已關閉" <<<"$out" && grep -q "已關閉" <<<"$q"; then
+  ok 3 "設 0 → 已關閉，再查詢仍為已關閉，exit $code"
 else
-  ng 3 "設 0 未顯示關閉與 /compact 提示（exit $code）：$out"
+  ng 3 "設 0 未顯示關閉（exit $code）：$out ｜再查：$q"
 fi
 
 # 4 AC-094-04：CLAUDE_CODE_AUTOCOMPACT_WINDOW=25% → 新 session 以 25% 生效；對話框顯示 25%。
@@ -72,7 +78,7 @@ echo "$out" | head -20
 if echo "$out" | grep -q "30%"; then
   ok 5a "settings autoCompactWindow 30% → 新 session 顯示 30%，exit $code"
 else
-  ng 5a "settings 30% 未生效，顯示預設 50%（exit $code）：$out"
+  ng 5a "settings 30% 未生效（exit $code）：$out"
 fi
 out=$(timeout 20 "$BIN" autocompact 80% </dev/null 2>&1); code=$?
 echo "$out" | head -20

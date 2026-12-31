@@ -3,7 +3,7 @@
 //! 唯一的求值處是 [`evaluate`]。載入設定時在合併各層之前套用，`Settings::hooks` 只留下會執行的
 //! hook，執行點不必再判斷；`/goal` 與載入警告也用同一個結果。
 use super::layer_merge::FileLayer;
-use super::{HooksSettings, ParsedSettings, Settings, hook_events, hook_types};
+use super::{HooksSettings, ParsedSettings, Settings, hook_events, hook_shape, hook_types, interrupt_matcher, tool_matcher};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -127,9 +127,10 @@ struct HookFile {
     path: PathBuf,
     switches: HookSwitches,
     hooks: HooksSettings,
+    skill_shell: super::skill_shell::Switch,
 }
 
-/// 本次載入的設定檔中與 hook 有關的內容；加入順序為 managed，再來是其他層低→高。
+/// 本次載入的設定檔中與 hook、技能內嵌命令有關的內容；加入順序為 managed，再來是其他層低→高。
 #[derive(Default)]
 pub(super) struct HookLayers(Vec<HookFile>);
 
@@ -140,7 +141,14 @@ impl HookLayers {
             path: path.to_path_buf(),
             switches: settings.hook_switches.clone(),
             hooks: settings.hooks.clone(),
+            skill_shell: settings.skill_shell,
         });
+    }
+
+    /// 技能的內嵌命令是否停用（SA-331）。
+    pub(super) fn skill_shell_disabled(&self, warnings: &mut Vec<String>) -> bool {
+        let layers: Vec<_> = self.0.iter().map(|f| (f.layer.as_str(), f.path.as_path(), f.skill_shell)).collect();
+        super::skill_shell::disabled(&layers, warnings)
     }
 
     /// 求值，並從合併前的兩層移除不會執行的 hook。警告只針對會執行的層：
@@ -168,7 +176,12 @@ impl HookLayers {
         warnings.extend(startup_error.clone());
         for f in self.0.iter().filter(|f| scope.runs(&f.layer)) {
             warnings.extend(hook_events::unsupported_warnings(&f.path, &f.hooks)); // D-201
+            warnings.extend(hook_shape::missing_programs(&f.path, &f.hooks)); // SA-127
+            let shown = super::layer_merge::shown_path(&f.path); // SA-127：timeout 警告逐檔附路徑
+            warnings.extend(super::hook_command::timeout_warnings(&f.hooks).into_iter().map(|w| format!("{shown}：{w}")));
             warnings.extend(hook_types::unsupported_warnings(&f.path, &f.hooks)); // SA-341
+            warnings.extend(interrupt_matcher::unknown_source_warnings(&f.path, &f.hooks)); // D-188
+            warnings.extend(tool_matcher::unknown_tool_warnings(&f.path, &f.hooks)); // SA-346
         }
         for (layer, slot) in [("managed", managed), ("file", file)] {
             if let Some((_, _, settings, _)) = slot.as_mut().filter(|_| !scope.runs(layer)) {

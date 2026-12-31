@@ -1,7 +1,7 @@
 //! D-217：讓回合被中斷後仍能補齊歷史的紀錄點。收尾本身在 `history::live_turn`。
 
 use super::AgenticLoop;
-use crate::live_reply;
+use crate::{live_reply, run_budget};
 use oh_my_moda_model::traits::{Generation, Model};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -16,6 +16,7 @@ impl AgenticLoop {
         formatted_prompt: &str,
         tool_definitions: &[Value],
     ) -> Result<Generation, anyhow::Error> {
+        run_budget::check()?; // 已達 `--max-budget-usd` 時不再送出請求（SA-034）
         let recorder = self.history_recorder.clone();
         // D-285：子代理的回覆不進主 TUI，與 `tool_events_visible` 一致。
         let live = self.tool_events_visible();
@@ -62,6 +63,8 @@ impl AgenticLoop {
                     ..Default::default()
                 });
             }
+            let name = model.model_name().unwrap_or_else(|| self.settings.model_name());
+            run_budget::record(&name, generation.usage.as_ref());
         }
         if let Some(recorder) = &recorder {
             recorder.reply_finished(result.as_ref().ok());

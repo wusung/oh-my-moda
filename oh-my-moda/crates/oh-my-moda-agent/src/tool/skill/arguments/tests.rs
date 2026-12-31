@@ -1,4 +1,35 @@
-use super::expand;
+use super::{Expander, Names};
+
+fn expand_with(body: &str, args: &str, names: Names) -> String {
+    let mut expander = Expander::new(args, names);
+    let text = expander.expand(body);
+    text + &expander.unused_arguments().unwrap_or_default()
+}
+
+fn expand(body: &str, args: &str) -> String {
+    expand_with(body, args, Names::default())
+}
+
+/// AC-302-10（S15、S16）：具名參數與變數。
+#[test]
+fn named_arguments_and_variables() {
+    let arguments = ["issue", "a", "a-b", ""].map(String::from);
+    let names = Names { arguments: &arguments, variables: &[("CLAUDE_SKILL_DIR", "/s/$0".to_string())] };
+    let cases = [
+        ("$issue/$a/$a-b", "12 dev x", "12/dev/x"),
+        ("$issue-$a.", "12 dev", "12-dev."),
+        ("$issues $issue_ $a $0", "12", "$issues $issue_ $a 12"),
+        ("${CLAUDE_SKILL_DIR}/r $0", "12", "/s/$0/r 12"),
+        ("\\${CLAUDE_SKILL_DIR} $0", "12", "${CLAUDE_SKILL_DIR} 12"),
+        ("$HOME ${HOME} ${issue} ${ $issue", "12", "$HOME ${HOME} ${issue} ${ 12"),
+        ("$issue", "'$a' b", "$a"),
+    ];
+    for (body, args, want) in cases {
+        assert_eq!(expand_with(body, args, names), want, "{body} / {args}");
+    }
+    let appended = expand_with("${CLAUDE_SKILL_DIR}", "x", names);
+    assert_eq!(appended, "/s/$0\n\nARGUMENTS: x", "變數不算收到參數");
+}
 
 #[test]
 fn placeholders() {

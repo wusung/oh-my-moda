@@ -39,6 +39,7 @@ impl RecordKeeper {
             agent: None,
             agent_prompt: None,
             agent_model: None,
+            agent_provider: None,
             todos: None,
         };
         Self { path, record }

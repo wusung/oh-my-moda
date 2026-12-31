@@ -142,7 +142,8 @@ fn still_strict() {
     unknown(&fx, &["cd $X && rm -rf /srv/a/$D"]);
 }
 
-/// 無法判斷的目標在每種模式都與沒有 D-135 時（`ToolClass::Other`）相同；關鍵路徑不能由 allow 核准。
+/// 無法判斷的目標在每種模式都與沒有 D-135 時（`ToolClass::Other`）相同，但 auto 模式的 allow 規則不能核准，
+/// 照沒有規則處理（AC-289-07 f2）；關鍵路徑不能由 allow 核准。
 #[test]
 fn unknown_targets_follow_the_ordinary_rules() {
     let fx = Fx::new();
@@ -156,10 +157,12 @@ fn unknown_targets_follow_the_ordinary_rules() {
             for rule in &rules {
                 for (interactive, fail_closed) in [(true, false), (false, false), (true, true), (false, true)] {
                     let got = run(mode, interactive, &class, rule, fail_closed);
-                    assert_eq!(got, run(mode, interactive, &ToolClass::Other, rule, fail_closed), "{mode:?} {rule:?} {command}");
+                    let ordinary = if mode == Auto && *rule == allow { &RuleDecision::Unmatched } else { rule };
+                    assert_eq!(got, run(mode, interactive, &ToolClass::Other, ordinary, fail_closed), "{mode:?} {rule:?} {command}");
                 }
             }
-            assert_eq!(run(mode, false, &class, &allow, false), Decision::Allow, "{mode:?} {command}");
+            let approved = if mode == Auto { Decision::Classifier } else { Decision::Allow };
+            assert_eq!(run(mode, false, &class, &allow, false), approved, "{mode:?} {command}");
         }
         for mode in [Manual, Accept, AcceptEdits] {
             assert!(matches!(run(mode, true, &class, &RuleDecision::Unmatched, false), Decision::Prompt { .. }), "{mode:?} {command}");

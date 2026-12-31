@@ -18,10 +18,14 @@ pub(super) fn interpret(body: &[u8], secrets: &Secrets) -> Result<String, String
         let shown = secrets.clean(&String::from_utf8_lossy(body), SNIPPET_CHARS);
         return Err(format!("HTTP hook must return JSON, but got non-JSON response body: {shown}"));
     };
-    for pointer in ["/reason", "/hookSpecificOutput/permissionDecisionReason"] {
+    for pointer in ["/reason", "/stopReason", "/hookSpecificOutput/permissionDecisionReason"] {
         if let Some(Value::String(reason)) = value.pointer_mut(pointer) {
             *reason = secrets.clean(reason, REASON_CHARS);
         }
+    }
+    // 過長的內容由接收端存檔，這裡不截斷。
+    if let Some(Value::String(context)) = value.pointer_mut("/hookSpecificOutput/additionalContext") {
+        *context = secrets.clean(context, usize::MAX);
     }
     let output = value.to_string();
     match schema_problem(&value, &output) {

@@ -9,6 +9,7 @@ use super::broken_files::{read_layer_file, LayerFile};
 use super::hook_policy::HookLayers;
 use super::sandbox::SandboxTrusted;
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
+use super::provider::layers::{apply_custom, keep_default, overlay_custom, strip_project};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
@@ -19,23 +20,26 @@ use std::path::{Path, PathBuf};
 
 mod disallowed;
 mod model_origins;
+mod model_string;
 pub mod project_allow;
 mod project_auto_mode;
 mod project_mode_guard;
 mod sandbox;
+mod sections;
 pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
-pub(super) use model_origins::Origin;
+pub(crate) use model_origins::Origin;
 
 /// 只有 managed 層時的結果（SA-340）：與 [`overlay_managed`] 的信任清單規則相同，但不需要 file 層。
 pub(super) fn managed_only(managed: &Settings) -> Settings {
     let mut out = managed.clone();
     out.sandbox.trusted = sandbox::managed_trusted(&managed.sandbox, &managed.layer_keys);
+    sandbox::collect_network_rules(&mut out.sandbox.trusted, &managed.permissions, true);
     out
 }
 
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
-pub(super) type FileLayer = (String, PathBuf, Settings, FallbackParse);
+pub(crate) type FileLayer = (String, PathBuf, Settings, FallbackParse);
 
 /// 頂層鍵中整體取代、不串接的陣列鍵。
 const REPLACE_KEYS: &[&str] = &["fallbackModel"];
@@ -101,6 +105,14 @@ impl LayerKeys {
                 }
             }
         }
+        // D-241：skills.<子鍵>、context.<子鍵>、checkpoint.<子鍵>（鍵名照各 struct 的 serde 名稱；null 不算有設定）。
+        for section in ["skills", "context", "checkpoint"] {
+            if let Some(Value::Object(sec)) = obj.get(section) {
+                for (k, v) in sec.iter().filter(|(_, v)| is_set(v)) {
+                    keys.insert(format!("{section}.{k}"));
+                }
+            }
+        }
         Self(keys)
     }
 
@@ -111,8 +123,8 @@ impl LayerKeys {
 
 /// 以 file 層為底、managed 層逐鍵優先，回傳合併結果（D-100）。
 /// 「managed 有沒有設定」看原始鍵是否存在（[`LayerKeys`]），故明確設成預設值也以 managed 為準。
-/// 各區段維持整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
-/// 例外：`sandbox` 由 [`sandbox::overlay`] 逐鍵合併（SA-317，FR-073-09）。
+/// 其餘區段整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
+/// 逐鍵合併的有 `sandbox`（[`sandbox::overlay`]，SA-317，FR-073-09）與 `skills`、`context`、`checkpoint`（[`sections::overlay`]，D-241）。
 /// tools 3 組、pluginRedirects、policy 四鍵、fallbackModel、inferenceIdpOidc 由 `merge_and_validate` 單獨合併。
 pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     let mut base = file.clone();
@@ -127,20 +139,28 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     overlay! {
         agent: "agent",
         bash_output_max_chars: "bashOutputMaxChars",
-        checkpoint: "checkpoint",
-        context: "context",
         keybindings: "keybindings",
+        model_overrides: "modelOverrides",
         output_style: "outputStyle",
-        providers: "providers",
-        skills: "skills",
         statusline: "statusLine",
         vim: "vim",
         worktree: "worktree",
     }
+    // providers：依 id 逐筆取代（FR-323-03/04），不整段取代。managed 有設定時，
+    // 其各 id 覆蓋同 id 的 file 層值；file 層獨有的 id 保留。providers_disabled 同樣依 id 合併。
+    if managed.layer_keys.has("providers")
+        || managed.providers != def.providers
+        || !managed.providers_disabled.is_empty()
+    {
+        overlay_custom(&mut base, managed);
+    }
+    // D-241：skills、context、checkpoint 逐鍵合併，保留下層其他鍵（見 sections::overlay）。
+    sections::overlay(&mut base, managed);
     sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
+    sandbox::collect_network_rules(&mut base.sandbox.trusted, &managed.permissions, true); // SA-336
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
     base.auto_mode.append(&managed.auto_mode); // D-192：串接，不取代
-    if managed.layer_keys.has("providers") || managed.providers != def.providers {
+    if managed.providers.contains_key("moda") {
         base.model_origins.provider_key = managed.model_origins.provider_key.clone();
     }
     base.hooks = super::hook_policy::merge(&base.hooks, &managed.hooks); // D-177
@@ -307,6 +327,7 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
         super::safe_mode::strip_disabled("managed", &mut obj);
     }
     warnings.extend(super::sandbox::legacy_key_warnings(path, &obj));
+    warnings.extend(crate::permission_mode::settings_deprecation(path, &obj)); // SA-307
     warnings.extend(tools_key_warning("managed", path, &obj)); // REQ-016 OQ-5
     if let Some(Value::Object(model)) = obj.get_mut("model")
         && FIELDS.iter().any(|k| model.contains_key(*k))
@@ -337,7 +358,9 @@ pub(super) fn load_file_layers(
     hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let project_allow = crate::trust::project_allow_applies();
-    let (layer, fail, file_layers) = merge_candidates(super::candidate_settings_paths(), managed, safe_mode, project_allow, warnings, sources, hook_layers);
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let candidates = super::local_main::with_main_local(super::candidate_settings_paths(), &cwd); // SA-355 B2a
+    let (layer, fail, file_layers) = merge_candidates(candidates, managed, safe_mode, project_allow, warnings, sources, hook_layers);
     (layer, fail, file_layers)
 }
 
@@ -365,7 +388,7 @@ fn merge_candidates(
     sources: &mut Vec<SettingsSource>,
     hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
-    let mut merged = Map::new();
+    let mut pending: Vec<(Map<String, Value>, Origin)> = Vec::new(); // 低→高，尚未合併
     let mut top: Option<(String, PathBuf)> = None;
     let mut fail_src: Option<String> = None;
     let mut auto_mode = super::AutoModeSettings::default();
@@ -373,17 +396,22 @@ fn merge_candidates(
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
-    let mut trusted = SandboxTrusted::default(); // SA-340：可信任來源的重新開放清單
+    let (strict_allowlist, managed_domains_only) = sandbox::allowlist_flags(managed, &candidates); // SA-336
+    let admin_disallows_unsandboxed = sandbox::admin_disallows_unsandboxed(&candidates); // user/custom 寫 false → 專案層放寬不生效
+    let mut trusted = SandboxTrusted { strict_allowlist, managed_domains_only, ..SandboxTrusted::default() }; // SA-340：可信任來源的重新開放清單
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
-        let file = read_layer_file(&layer, &path);
+        let file = match read_layer_file(&layer, &path) {
+            LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path, &std::env::current_dir().unwrap_or_default()) => LayerFile::Object(super::local_main::reduce(obj)),
+            file => file,
+        };
         if matches!(file, LayerFile::Absent) {
             continue;
         }
         if super::is_user_claude_settings(&path) {
             crate::env::warn_claude_settings_once();
         }
-        let obj = match file {
+        let mut obj = match file {
             LayerFile::Absent => continue,
             LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
@@ -394,14 +422,12 @@ fn merge_candidates(
                 if !project_allow && guard.is_project_file(&layer, &path) {
                     project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
                 }
-                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
+                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj).into_iter().chain(crate::permission_mode::settings_deprecation(&path, &obj))); // D-142、SA-307
                 warnings.extend(tools_key_warning(&layer, &path, &obj)); // REQ-016 OQ-5
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
                 let mut obj = super::worktree::normalize_keys(obj); // D-152
-                if sandbox_locked && guard.is_project_file(&layer, &path) {
-                    sandbox::strip_locked_project(&mut obj); // FR-073-09：合併前移除專案層放寬，此時仍知道來源層
-                }
-                sandbox::strip_project_preset(&mut obj, guard.is_project_file(&layer, &path)); // SA-340
+                sandbox::strip_project_sandbox(&mut obj, guard.is_project_file(&layer, &path), sandbox_locked, (strict_allowlist, managed_domains_only));
+                sandbox::strip_project_unsandboxed(&mut obj, guard.is_project_file(&layer, &path), admin_disallows_unsandboxed);
                 obj
             }
             LayerFile::Broken(e) => {
@@ -413,48 +439,83 @@ fn merge_candidates(
                 continue;
             }
         };
-        let parsed = Settings::from_obj(obj.clone(), &path);
-        for f in &parsed.failures {
-            warnings.push(format!(
-                "settings 區段無法解析（fail-closed: {}）：{}：{}",
-                if parsed.fail_closed { "是" } else { "否" },
-                path.display(),
-                f
-            ));
+        if guard.is_project_file(&layer, &path) {
+            warnings.extend(strip_project(&mut obj, &path));
         }
+        let parsed = Settings::from_obj(obj.clone(), &path);
+        push_parse_warnings(&path, &parsed, warnings);
         hook_layers.add(&layer, &path, &parsed.settings); // D-177
         if parsed.fail_closed {
             fail_src = parsed.settings.fail_closed_source.clone();
         }
-        let mut obj = obj;
-        super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
+        super::hook_on_failure::drop_invalid(&mut obj); crate::permission_mode::invalid_value::reset(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
-        sandbox::collect_trusted(&mut trusted, guard.is_project_file(&layer, &path), &obj); // SA-340：解析失敗已先移除
+        keep_default(&mut obj); // providers 只剩 moda，自訂供應商不經過跨層深合併
+        let is_project = guard.is_project_file(&layer, &path);
+        sandbox::collect_layer(&mut trusted, is_project, sandbox_locked, &obj, &parsed.settings.permissions); // 解析失敗已先移除
         super::http_hook::drop_null_limits(&mut obj); // D-203
+        super::model_overrides::drop_invalid(&mut obj); // SA-177：無效條目不覆蓋低層的值
         obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);
-        origins.record(&obj, &Origin {
-            layer: layer.clone(),
-            path: origins.workspace.join(&path),
-            project: guard.is_project_file(&layer, &path),
-        });
-        merge_layer(&mut merged, obj);
-        origins.retain_present(&merged);
+        pending.push((obj, Origin { layer: layer.clone(), path: origins.workspace.join(&path), project: is_project }));
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
         file_layers.push((layer.clone(), path.clone(), parsed.settings, parsed.fallback));
         top = Some((layer, path));
     }
+    super::provider::repo_model::strip_models(&mut pending, &file_layers, managed, warnings); // FR-323-09
+    let (merged, bare_model) = merge_pending(pending, &mut origins);
     let layer = top.map(|(layer, path)| {
         let mut parsed = Settings::from_obj(merged, &path);
+        bare_model.restore(&mut parsed.settings.model);
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
-        parsed.settings.sandbox.trusted = trusted; // 專案層的 preset 已於合併前移除，與 merged 值一致
+        apply_custom(&mut parsed.settings, &file_layers); // 各層自訂供應商依 id 整筆取代（高層覆蓋低層）
+        parsed.settings.sandbox.trusted = trusted;
+        parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)
 }
 
+/// 由低至高合併各層，並記錄模型相關設定的來源。
+fn merge_pending(pending: Vec<(Map<String, Value>, Origin)>, origins: &mut ModelOrigins) -> (Map<String, Value>, model_string::BareModel) {
+    let mut merged = Map::new();
+    let mut bare_model = model_string::BareModel::default(); // D-146
+    for (mut obj, origin) in pending {
+        bare_model.prepare(&merged, &mut obj);
+        origins.record(&obj, &origin);
+        merge_layer(&mut merged, obj);
+        origins.retain_present(&merged);
+    }
+    (merged, bare_model)
+}
+
+/// 警告裡顯示的設定檔路徑：補成完整路徑（SA-127），不解析符號連結；只用於顯示。
+pub(super) fn shown_path(path: &Path) -> String {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()).display().to_string()
+}
+
+/// 顯示單一設定檔的解析失敗與 providers 警告；每則一次。
+/// notices 前面加檔案路徑，方便看出是哪個檔案。
+fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<String>) {
+    for f in &parsed.failures {
+        warnings.push(format!(
+            "settings 區段無法解析（fail-closed: {}）：{}：{}",
+            if parsed.fail_closed { "是" } else { "否" },
+            shown_path(path),
+            f
+        ));
+    }
+    for n in &parsed.notices {
+        warnings.push(format!("{}：{}", shown_path(path), n));
+    }
+}
+
+#[cfg(test)]
+mod invalid_mode_tests;
 #[cfg(test)]
 mod managed_tests;
+#[cfg(test)]
+mod provider_tests;
 #[cfg(test)]
 mod tests;

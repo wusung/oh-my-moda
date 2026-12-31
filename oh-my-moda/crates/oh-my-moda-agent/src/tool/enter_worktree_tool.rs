@@ -157,7 +157,7 @@ impl Tool for EnterWorktreeTool {
     }
 
     fn description(&self) -> String {
-        "Enter or create a git worktree. Provide `name` to create a new worktree under `.claude/worktrees/`, or `path` to switch to an existing worktree.".to_string()
+        "Enter or create a git worktree. Provide `name` to create a new worktree under `.claude/worktrees/`, or `path` to switch to an existing worktree. Use it only when the user or the project instructions ask for a worktree. To create or switch branches, use git.".to_string()
     }
 
     fn input_schema(&self) -> Value {

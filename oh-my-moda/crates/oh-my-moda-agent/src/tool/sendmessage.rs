@@ -27,7 +27,7 @@ impl Tool for SendMessageTool {
     }
 
     fn description(&self) -> String {
-        "Send a message to a subagent".to_string()
+        "Send a message to a subagent. A subagent does not see the text you write in your reply; use this tool to reach it.".to_string()
     }
 
     /// 對模組／子代理發訊息的工具，Manual 模式免逐次權限詢問（D-095，對標 Claude Code AskUserQuestion／SendMessage／ListAgents）。

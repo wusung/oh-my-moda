@@ -3,7 +3,7 @@
 //! - AC-073-09：專案層放寬在未鎖定時生效、鎖定後無效；使用者單獨 `false` 不鎖定；未信任資料夾同規則。
 //!
 //! `-p`、Bash 工具、隔離 HOME、127.0.0.1 stub。寫入以磁碟上是否出現檔案判定；
-//! 讀取以模型收到的工具結果是否含密文判定。bwrap 或 socat 無法使用時印出 `SKIPPED` 與原因，不代表通過；
+//! 讀取以模型收到的工具結果是否含密文判定。bwrap 無法使用時印出 `SKIPPED` 與原因，不代表通過；
 //! 設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
 #![cfg(target_os = "linux")]
 
@@ -19,13 +19,10 @@ const KINDS: [&str; 3] = ["enabled", "excluded", "allowWrite"];
 const BWRAP_PROBE: [&str; 11] =
     ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--disable-userns", "--unshare-pid", "true"];
 
-/// bwrap 與 socat 皆可用才回 true；否則印出 SKIPPED（未驗證）。
+/// bwrap 可用才回 true；否則印出 SKIPPED（未驗證）。網路隔離不需要 socat（SA-336）。
 fn available(test: &str) -> bool {
     let reason = match Command::new("bwrap").args(BWRAP_PROBE).output() {
-        Ok(out) if out.status.success() => match Command::new("socat").arg("-V").output() {
-            Ok(_) => return true,
-            Err(e) => format!("找不到 socat：{e}"),
-        },
+        Ok(out) if out.status.success() => return true,
         Ok(out) => format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim()),
         Err(e) => format!("bwrap 無法使用：{e}"),
     };

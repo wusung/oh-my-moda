@@ -37,7 +37,7 @@ impl AgenticLoop {
                 self.report_skipped(&format!("@{} was not attached: {reason}", path.display()));
             }
             if found.total > MAX_MENTIONS {
-                eprintln!("warning: only the first {MAX_MENTIONS} of {} @ references were processed", found.total);
+                oh_my_moda_config::terminal_output::print(|| eprintln!("warning: only the first {MAX_MENTIONS} of {} @ references were processed", found.total));
             }
         }
         // FR-301-07：附上檔案之後，載入各子目錄的記憶檔；同一會話只載入一次。
@@ -64,7 +64,7 @@ impl AgenticLoop {
     fn report_skipped(&self, line: &str) {
         let line = line.replace(char::is_control, "?");
         if self.render_tool_events {
-            eprintln!("{line}");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("{line}"));
         } else {
             debug::log("mentions", line);
         }

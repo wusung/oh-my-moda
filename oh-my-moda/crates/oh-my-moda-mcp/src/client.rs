@@ -1,22 +1,31 @@
+use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
+use crate::http::{push, HttpConnection, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
+use crate::retry;
+use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
 use anyhow::Result;
 use oh_my_moda_config::mcp::McpServer;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// MCP protocol revision sent in `initialize`.
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 /// `clientInfo.name` sent in `initialize`.
 pub const CLIENT_NAME: &str = "ommd";
+/// MCP 事件擴充的能力識別碼（io.modelcontextprotocol/events）。
+pub const EVENTS_EXTENSION: &str = "io.modelcontextprotocol/events";
 
 /// A connected (handshaken) MCP server.
 pub struct McpClient {
     name: String,
     conn: Transport,
     timeouts: McpTimeouts,
+    /// 伺服器設定的 `timeout`，只套用於 `tools/call`（FR-319-09）。
+    tool_timeout: Option<Duration>,
     initialize_result: Value,
     /// Event subscriptions enabled for this session (SA-267).
     events: bool,
@@ -35,9 +44,29 @@ impl McpClient {
         timeouts: McpTimeouts,
         sink: Option<McpEventSink>,
     ) -> Result<Self> {
+        // 健康檢查等單次連線不重試（FR-319-19）；重試由 pool 呼叫 `attempt` 處理。
+        Self::attempt(name, server, timeouts, sink).await.map_err(retry::strip)
+    }
+
+    /// 同 [`Self::connect`]，但暫時性失敗保留可重試標記（給 pool 的重試迴圈用）。
+    pub(crate) async fn attempt(
+        name: &str,
+        server: &McpServer,
+        timeouts: McpTimeouts,
+        sink: Option<McpEventSink>,
+    ) -> Result<Self> {
         let events = sink.is_some();
         let (conn, initialize_result) = Transport::connect(name, server, timeouts, sink).await?;
-        Ok(Self { name: name.to_string(), conn, timeouts, initialize_result, events, subscribed: Mutex::default() })
+        let tool_timeout = server.tool_timeout();
+        Ok(Self {
+            name: name.to_string(),
+            conn,
+            timeouts,
+            tool_timeout,
+            initialize_result,
+            events,
+            subscribed: Mutex::default(),
+        })
     }
 
     /// Server name as listed in `--mcp-config`.
@@ -66,6 +95,16 @@ impl McpClient {
         self.conn.take_tools_changed()
     }
 
+    /// 啟動推送串流背景工作（HTTP 連線成功後由 pool.client 呼叫）。
+    /// stdio 與 WebSocket 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
+    /// `delays` 是會話中斷線後各次重連前的等待（FR-319-23）。
+    pub(crate) fn start_background(&self, delays: ReconnectDelays) {
+        if let Transport::Http(conn) = &self.conn {
+            conn.watch_link(delays);
+            push::start(conn);
+        }
+    }
+
     pub(crate) fn timeouts(&self) -> McpTimeouts {
         self.timeouts
     }
@@ -74,11 +113,29 @@ impl McpClient {
     /// result, expanded configuration values are replaced by their `${VAR}`.
     pub async fn call_tool(&self, tool: &str, arguments: Value) -> Result<Value> {
         let arguments = if arguments.is_null() { json!({}) } else { arguments };
-        let mut result = self.request("tools/call", json!({"name": tool, "arguments": arguments})).await?;
+        let params = json!({"name": tool, "arguments": arguments});
+        // 伺服器設定的 `timeout` 優先於 MCP_TOOL_TIMEOUT（FR-319-09）。
+        let mut result = match self.send_tool_call(params.clone()).await {
+            // 工具的標頭標註已改變，伺服器沒有執行這次呼叫：重新列出工具後再送一次（只有一次）。
+            Err(error) if self.conn.is_modern() && is_header_mismatch(&error) => {
+                if self.list_tools().await.is_err() {
+                    return Err(error);
+                }
+                self.send_tool_call(params).await?
+            }
+            other => other?,
+        };
         if result["isError"].as_bool() == Some(true) {
             self.conn.redact_value(&mut result);
         }
         Ok(result)
+    }
+
+    async fn send_tool_call(&self, params: Value) -> Result<Value> {
+        match self.tool_timeout {
+            Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await,
+            None => self.request("tools/call", params).await,
+        }
     }
 
     /// `resources/read` result (`{"contents": [...]}`). With event
@@ -99,8 +156,36 @@ impl McpClient {
     }
 
     /// Whether the server declared `capabilities.resources.subscribe: true`.
+    /// 新版連線不送 `resources/subscribe`，視為沒有訂閱。
     pub fn supports_subscribe(&self) -> bool {
+        if self.conn.is_modern() {
+            return false;
+        }
         self.initialize_result["capabilities"]["resources"]["subscribe"].as_bool() == Some(true)
+    }
+
+    /// Whether the server offers MCP events: a modern (2026-07-28) connection
+    /// whose `capabilities.extensions["io.modelcontextprotocol/events"]` is an
+    /// object (an empty object also counts). Old connections never offer events.
+    pub fn offers_events(&self) -> bool {
+        self.conn.is_modern()
+            && self.initialize_result["capabilities"]["extensions"][EVENTS_EXTENSION].is_object()
+    }
+
+    /// 訂閱串流用：stdio 連線的 `Arc`（HTTP 連線時為 None）。
+    pub(crate) fn stdio_connection(&self) -> Option<Arc<StdioConnection>> {
+        match &self.conn {
+            Transport::Stdio(conn) => Some(conn.clone()),
+            Transport::Http(_) | Transport::Ws(_) => None,
+        }
+    }
+
+    /// 訂閱串流用：HTTP 連線的 `Arc`（stdio 連線時為 None）。
+    pub(crate) fn http_connection(&self) -> Option<Arc<HttpConnection>> {
+        match &self.conn {
+            Transport::Http(conn) => Some(conn.clone()),
+            Transport::Stdio(_) | Transport::Ws(_) => None,
+        }
     }
 
     /// Close the server's stdin, wait the grace period, kill it if still
@@ -121,6 +206,36 @@ impl McpClient {
         limit: std::time::Duration,
         limit_var: &str,
     ) -> Result<Value> {
+        self.request_within_raw(method, params, limit, limit_var).await.map_err(retry::strip)
+    }
+
+    /// 同 `request_within`，但保留可重試標記（探索重試用，見 `paging.rs`）。
+    pub(crate) async fn request_within_raw(
+        &self,
+        method: &str,
+        params: Value,
+        limit: std::time::Duration,
+        limit_var: &str,
+    ) -> Result<Value> {
         self.conn.request(method, params, limit, limit_var).await
     }
+
+    /// 送出請求並回傳伺服器層級的結果（供訂閱使用）。
+    pub(crate) async fn request_reply_raw(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        timeout_var: &str,
+    ) -> Result<Result<Value, crate::transport::ReplyError>> {
+        self.conn.request_reply(method, params, timeout, timeout_var).await
+    }
+}
+
+/// 伺服器回 `HeaderMismatch`（`-32020`）；規格規定以 HTTP 400 回覆，兩種形式都接受。
+fn is_header_mismatch(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<McpServerError>(),
+        Some(McpServerError::RpcError { code: Some(-32020), .. } | McpServerError::HttpStatus { code: Some(-32020), .. })
+    )
 }

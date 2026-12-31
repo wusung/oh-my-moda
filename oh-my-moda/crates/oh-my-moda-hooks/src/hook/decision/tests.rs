@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use super::*;
 use PreToolUseDecision::{Allow, Ask, Defer, Deny, Unset};
-use oh_my_moda_config::settings::HookOnFailure;
+use oh_my_moda_config::settings::{HookCommand, HttpHookFields, HookOnFailure};
 use serde_json::json;
 
 fn specific(fields: Value) -> String {
@@ -98,10 +100,106 @@ fn loose_warning_once_per_hook_and_session() {
 #[test]
 fn plugin_exit2_names_the_hook_and_plugin_and_settings_stay_plain() {
     let hook: HookCommand = serde_json::from_value(json!({"command": "guard.sh"})).unwrap();
-    let outcome = || HookOutcome::Exit2 { stderr: "no rm\n".to_string() };
+    let outcome = || HookOutcome::Exit2 {
+        stdout: String::new(),
+        stderr: "no rm\n".to_string(),
+    };
     assert_eq!(
         judge("Bash", &hook, outcome(), Some("g")).decision,
         Deny("PreToolUse:Bash hook error: [guard.sh]: no rm\n\nThis hook comes from the g plugin.".into())
     );
     assert_eq!(judge("Bash", &hook, outcome(), None).decision, Deny("no rm".into()));
+}
+
+/// D-202 第 2 部分：每種決策、exit 2 與其他結束碼都保留 `additionalContext`。
+#[test]
+fn additional_context_is_kept_with_every_decision() {
+    let hook = |on_failure| HookCommand { command: "x".into(), on_failure, ..Default::default() };
+    let (go, block) = (hook(HookOnFailure::Continue), hook(HookOnFailure::Block));
+    let mut outputs: Vec<String> = ["allow", "ask", "defer", "deny"]
+        .map(|d| specific(json!({"permissionDecision": d, "additionalContext": "CTXA"})))
+        .to_vec();
+    let only = specific(json!({"additionalContext": "CTXA"}));
+    let mut top: Value = serde_json::from_str(&only).unwrap();
+    top["decision"] = json!("block");
+    outputs.extend([only.clone(), top.to_string()]);
+    for stdout in outputs {
+        let context = |hook, outcome| judge("Bash", hook, outcome, None).context;
+        let (stderr, want) = (String::new(), Some("CTXA".to_string()));
+        assert_eq!(context(&go, HookOutcome::Success { stdout: stdout.clone() }), want, "{stdout}");
+        assert_eq!(context(&go, HookOutcome::Exit2 { stdout: stdout.clone(), stderr: stderr.clone() }), want, "{stdout}");
+        for hook in [&go, &block] {
+            let outcome = HookOutcome::Exited { code: Some(1), stdout: stdout.clone(), stderr: stderr.clone() };
+            assert_eq!(context(hook, outcome), want, "{stdout}");
+        }
+        assert_eq!(context(&go, HookOutcome::Exited { code: None, stdout: stdout.clone(), stderr }), None, "{stdout}");
+    }
+    // 只有內容時沒有決策，也不算失敗。
+    let verdict = judge("Bash", &go, HookOutcome::Exited { code: Some(1), stdout: only, stderr: String::new() }, None);
+    assert_eq!((verdict.decision, verdict.failure), (Unset, None));
+}
+
+#[test]
+fn invalid_additional_context() {
+    for output in [
+        r#"{"hookSpecificOutput":{"additionalContext":"C"}}"#,
+        r#"{"hookSpecificOutput":{"hookEventName":"Stop","additionalContext":"C"}}"#,
+        r#"{"additionalContext":"C"}"#,
+        r#"log {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"C"}}"#,
+    ] {
+        assert_eq!(parse(output).unwrap().context, None, "{output}");
+    }
+    assert!(parse(&specific(json!({"additionalContext": 1}))).is_err());
+    assert!(parse(&specific(json!({"permissionDecision": "ask", "additionalContext": 1}))).is_err());
+    let deny = parse(&specific(json!({"permissionDecision": "deny", "additionalContext": 1}))).unwrap();
+    assert!(matches!(deny.decision, Deny(_)) && deny.context.is_none());
+}
+
+#[test]
+fn system_message_is_kept_for_every_exit_code_but_is_not_a_decision() {
+    let hook = |on_failure| HookCommand { command: "x".into(), on_failure, ..Default::default() };
+    let (go, block) = (hook(HookOnFailure::Continue), hook(HookOnFailure::Block));
+    let stdout = r#"{"systemMessage":"M"}"#.to_string();
+    let exited = |code| HookOutcome::Exited { code, stdout: stdout.clone(), stderr: String::new() };
+    let message = |hook, outcome| judge("Bash", hook, outcome, None).system_message;
+    assert_eq!(message(&go, HookOutcome::Success { stdout: stdout.clone() }).as_deref(), Some("M"));
+    assert_eq!(message(&go, HookOutcome::Exit2 { stdout: stdout.clone(), stderr: String::new() }).as_deref(), Some("M"));
+    assert_eq!(message(&go, exited(Some(1))).as_deref(), Some("M"));
+    assert_eq!(message(&go, exited(None)), None);
+    // 仍算失敗：`onFailure: "block"` 照樣擋下。
+    assert!(judge("Bash", &go, exited(Some(1)), None).failure.is_some());
+    let blocked = judge("Bash", &block, exited(Some(1)), None);
+    assert!(matches!(blocked.decision, Deny(_)) && blocked.system_message.as_deref() == Some("M"));
+}
+
+/// loose_warning 以 HookCommand 相等比對：網址相同、標頭值不同的兩個
+/// hook 是不同的鍵；同一 hook 第二次不是；換會話又是第一次。
+#[test]
+fn loose_warning_keeps_distinct_hooks() {
+    let hook = |value: &str| HookCommand {
+        http: HttpHookFields {
+            url: "http://127.0.0.1:9/hook".to_string(),
+            headers: BTreeMap::from([("X-D339-Header".to_string(), value.to_string())]),
+            allowed_env_vars: Vec::new(),
+        },
+        ..Default::default()
+    };
+    assert!(loose_warning("d339-dec-s1", &hook("one"), "p").is_some());
+    assert_eq!(loose_warning("d339-dec-s1", &hook("one"), "p"), None);
+    assert!(loose_warning("d339-dec-s1", &hook("two"), "p").is_some());
+    assert!(loose_warning("d339-dec-s2", &hook("one"), "p").is_some());
+}
+
+/// 型別錯誤時輸出無效，但有效的 deny 仍然擋下。
+#[test]
+fn invalid_system_message() {
+    assert_eq!(parse(r#"{"systemMessage":"  "}"#).unwrap().system_message, None);
+    assert!(parse(r#"{"systemMessage":42}"#).unwrap_err().contains("systemMessage"));
+    assert!(parse(r#"{"systemMessage":42,"decision":"approve"}"#).is_err());
+    let mut nested: Value = serde_json::from_str(&specific(json!({"permissionDecision": "deny"}))).unwrap();
+    nested["systemMessage"] = json!(42);
+    for output in [nested.to_string(), r#"{"systemMessage":42,"decision":"block"}"#.to_string()] {
+        let verdict = parse(&output).unwrap();
+        assert!(matches!(verdict.decision, Deny(_)) && verdict.system_message.is_none(), "{output}");
+    }
 }

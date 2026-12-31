@@ -1,5 +1,6 @@
 use crate::client_timeouts::ClientTimeouts;
 use crate::max_tokens::{fixed_default_max_tokens, resolve_max_tokens};
+use crate::model_overrides::ModelOverrides;
 use crate::retry::{Retrier, RetryPolicy, RetryTimer};
 use crate::traits::{Generation, GenerationChunk, Model};
 use async_trait::async_trait;
@@ -11,10 +12,10 @@ use std::pin::Pin;
 use std::time::Duration;
 use tokio::time::timeout;
 
-mod json_body;
+pub(crate) mod json_body;
 mod response;
-mod sse;
-mod sse_end;
+pub(crate) mod sse;
+pub(crate) mod sse_end;
 pub mod sse_error;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat
@@ -218,6 +219,7 @@ pub struct AnthropicModel {
     /// REQ-221：每次請求重新解析金鑰（設定檔 > 憑證庫 > env），登入／登出同一 session 立即生效。
     key_resolver: Option<KeyResolver>,
     model: String,
+    overrides: ModelOverrides,
     timeouts: ClientTimeouts,
     retry: Retrier,
     /// `Some(n)`：固定預設（只認 `OMMD_MAX_TOKENS`，否則 n）；`None`：主迴圈解析（D-060）。
@@ -226,6 +228,8 @@ pub struct AnthropicModel {
     default_thinking_budget: Option<u32>,
     /// D-105：一律不送 `thinking`，也不看 `MAX_THINKING_TOKENS`（權限分類器）。
     omit_thinking: bool,
+    /// 歷史可能來自其他供應商，送出前整理工具呼叫 id（REQ-323）。
+    portable_tool_ids: bool,
 }
 
 /// 每次請求呼叫的金鑰解析器（回傳機密值，呼叫端不得記錄）。
@@ -258,11 +262,13 @@ impl AnthropicModel {
             api_key,
             key_resolver: None,
             model,
+            overrides: ModelOverrides::default(),
             timeouts,
             retry: Retrier::from_env(),
             fixed_max_tokens: None,
             default_thinking_budget: None,
             omit_thinking: false,
+            portable_tool_ids: false,
         }
     }
 
@@ -270,6 +276,20 @@ impl AnthropicModel {
     /// 解析器回錯時請求失敗，不改用其他金鑰（D-113）。
     pub fn with_key_resolver(mut self, resolver: KeyResolver) -> Self {
         self.key_resolver = Some(resolver);
+        self
+    }
+
+    /// REQ-323：為 `true` 時，送出請求前把訊息中 `tool_use.id` 與
+    /// `tool_result.tool_use_id` 換成只含英數、`_`、`-` 的寫法，讓歷史
+    /// 可安全送回 moda。
+    pub fn with_portable_tool_ids(mut self, on: bool) -> Self {
+        self.portable_tool_ids = on;
+        self
+    }
+
+    /// 模型名稱與送出 ID 的對應（REQ-177）；[`Model::model_name`] 仍回傳原名稱。
+    pub fn with_model_overrides(mut self, overrides: ModelOverrides) -> Self {
+        self.overrides = overrides;
         self
     }
 
@@ -331,16 +351,11 @@ impl AnthropicModel {
         let api_key = self.get_api_key()?;
         let url = self.models_url();
         let host = self.host();
-        let response = timeout(
-            Duration::from_secs(10),
-            self.client
-                .get(&url)
-                .header("x-api-key", &api_key)
-                .header("anthropic-version", "2023-06-01")
-                .send(),
-        )
-        .await
-        .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
+        let request = self.client.get(&url).header("x-api-key", &api_key).header("anthropic-version", "2023-06-01");
+        let request = crate::custom_headers::apply(request)?;
+        let response = timeout(Duration::from_secs(10), request.send())
+            .await
+            .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
         .map_err(|e| match crate::tls::redirect_refused(&e) {
             Some(refused) => anyhow::Error::new(refused),
             None => anyhow::anyhow!("failed to fetch model list from {}: {}", host, crate::tls::describe_error(&e)),
@@ -348,7 +363,7 @@ impl AnthropicModel {
 
         let status = response.status();
         if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
+            let body = self.timeouts.idle("model list read from", &host, response.text()).await.unwrap_or_default();
             let snippet: String = body.chars().take(200).collect();
             return Err(anyhow::anyhow!(
                 "model endpoint {} returned HTTP {} for /v1/models: {}",
@@ -358,8 +373,9 @@ impl AnthropicModel {
             ));
         }
 
-        let json: Value = response
-            .json()
+        let json: Value = self
+            .timeouts
+            .idle("model list read from", &host, response.json())
             .await
             .map_err(|e| anyhow::anyhow!("failed to parse model list from {}: {}", host, e))?;
         match json.get("data").and_then(Value::as_array) {
@@ -390,6 +406,10 @@ impl Model for AnthropicModel {
         crate::traits::tool_name_limit::ANTHROPIC_MESSAGES
     }
 
+    fn thinking_enabled(&self) -> bool {
+        !self.omit_thinking && crate::thinking::configured_budget(self.default_thinking_budget).is_some()
+    }
+
     /// D-049：一律以串流請求累積完整結果（丟棄事件），長生成不會在等回應標頭時
     /// 觸發閒置讀取逾時；錯誤處理與 [`Model::generate_with_events`] 相同（D-048）。
     async fn generate(
@@ -408,13 +428,17 @@ impl Model for AnthropicModel {
     ) -> Result<Generation, anyhow::Error> {
         let api_key = self.get_api_key()?;
 
+        let wire_model = self.overrides.wire_for_request(&self.model);
         let max_tokens = match self.fixed_max_tokens {
             Some(default) => fixed_default_max_tokens(default),
-            None => resolve_max_tokens(&self.client, &self.endpoint, Some(&api_key), &self.model).await,
+            None => resolve_max_tokens(&self.client, &self.endpoint, Some(&api_key), wire_model).await,
         };
-        let (system, messages) = translate_prompt(prompt);
+        let (system, mut messages) = translate_prompt(prompt);
+        if self.portable_tool_ids {
+            crate::tool_call_id::make_portable(&mut messages);
+        }
         let mut payload = serde_json::json!({
-            "model": self.model,
+            "model": wire_model,
             "max_tokens": max_tokens,
             "messages": messages,
             "stream": true,
@@ -475,7 +499,7 @@ impl Model for AnthropicModel {
 
     async fn context_window(&self) -> Option<u32> {
         let key = self.get_api_key().ok()?; // endpoint 未受信任時不送請求（D-113），由主請求回報
-        crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), &self.model).await.context_window
+        crate::model_limits::limits_for(&self.client, &self.endpoint, Some(&key), self.overrides.wire(&self.model)).await.context_window
     }
 }
 

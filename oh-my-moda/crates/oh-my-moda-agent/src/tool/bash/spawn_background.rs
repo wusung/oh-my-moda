@@ -28,6 +28,7 @@ use tokio::process::Child;
 /// 不從模型參數讀，避免模型自行調高繞過上限。
 pub(crate) async fn spawn_background(
     command: String,
+    unsandboxed: bool,
     tasks_dir: Option<PathBuf>,
     task_id: String,
     limit: BackgroundTimeLimit,
@@ -63,6 +64,7 @@ pub(crate) async fn spawn_background(
         cwd,
         starter,
         notified: false,
+        detached: false,
     };
     let entry_cwd = entry.cwd.clone();
     if let Err(e) = tasks::register(entry) {
@@ -70,7 +72,7 @@ pub(crate) async fn spawn_background(
         return Err(anyhow::anyhow!("{e}"));
     }
 
-    let (mut child, sandbox, pgid) = match spawn_child_with_group(&command, &entry_cwd, session_id) {
+    let (mut child, sandbox, pgid) = match spawn_child_with_group(&command, &entry_cwd, session_id, unsandboxed) {
         Ok((child, sandbox, pgid)) => (child, sandbox, pgid),
         Err(e) => {
             tasks::remove_entry(&task_id);
@@ -84,7 +86,7 @@ pub(crate) async fn spawn_background(
     Ok(json!({
         "task_id": task_id,
         "output_file": output_file.to_string_lossy(),
-        "message": format!("Background command started. Read output file {} for progress.", output_file.to_string_lossy()),
+        "message": format!("Background command started. Its output is written to {}. You are notified when it finishes, so do not poll the file or sleep to wait for it.", output_file.to_string_lossy()),
     }))
 }
 
@@ -139,8 +141,9 @@ fn spawn_child_with_group(
     command: &str,
     cwd: &std::path::Path,
     session_id: Option<&str>,
+    unsandboxed: bool,
 ) -> anyhow::Result<(Child, Option<SandboxRun>, u32)> {
-    let (mut child, sandbox) = spawn_child(command, cwd, session_id)?;
+    let (mut child, sandbox) = spawn_child(command, cwd, session_id, unsandboxed)?;
     let pgid = child.id().unwrap_or(0);
     Ok((child, sandbox, pgid))
 }
@@ -150,8 +153,9 @@ fn spawn_child(
     command: &str,
     cwd: &std::path::Path,
     session_id: Option<&str>,
+    unsandboxed: bool,
 ) -> anyhow::Result<(Child, Option<SandboxRun>)> {
-    let (mut cmd, sandbox) = crate::tool::sandbox::shell_command(command)?;
+    let (mut cmd, sandbox) = crate::tool::sandbox::without_asking(|| crate::tool::sandbox::shell_command(command, unsandboxed))?;
     cmd.current_dir(cwd);
     let mut cmd = tokio::process::Command::from(cmd);
     // SA-333：唯讀的 git 不搶索引鎖（FR-304-13）

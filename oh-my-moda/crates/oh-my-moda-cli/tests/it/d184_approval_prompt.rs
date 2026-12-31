@@ -99,7 +99,8 @@ fn ac13_content_cannot_forge_a_prompt() {
     let web = json!({"url": format!("http://127.0.0.1:9/{evil}"), "prompt": evil});
     // 字串值與說明用 `\x1b`；鍵與巢狀物件是 JSON，用 `\u001b`。
     for (call, plain, quoted) in [(send(input), 2, 3), (tool("webfetch", web), 1, 0)] {
-        let (tui, _stub) = Sandbox::with_about(&evil).turn(&[], vec![call]);
+        let sb = Sandbox::with_about(&evil); // 測試期間保留目錄，MCP server 才能寫 log
+        let (tui, _stub) = sb.turn(&[], vec![call]);
         let prompt = tui.prompt();
         let text = prompt.0.join("\n");
         assert!(!text.contains(|c: char| c != '\n' && (c.is_control() || c == '\u{202e}')), "{text:?}");
@@ -119,7 +120,8 @@ fn ac13_content_cannot_forge_a_prompt() {
 fn ac14_subagent_shows_every_parameter() {
     let agent = tool("Agent", json!({"description": "d", "prompt": "SUB-TASK", "subagent_type": "general-purpose"}));
     let call = tool("webfetch", json!({"url": "http://127.0.0.1:9/x", "prompt": "find", "depth": 1}));
-    let (tui, stub) = Sandbox::new().turn(&[], vec![agent, call]);
+    let sb = Sandbox::new(); // 測試期間保留目錄，MCP server 才能寫 log
+    let (tui, stub) = sb.turn(&[], vec![agent, call]);
     let request = stub.request(2);
     assert!(request["system"].to_string().contains("You are running as agent type 'general-purpose'"));
     assert!(request["tools"].to_string().contains("mcp__srv__send"), "子代理應沿用父代理的 MCP 工具（D-292）");
@@ -129,7 +131,8 @@ fn ac14_subagent_shows_every_parameter() {
 
 #[test]
 fn ac14_classifier_failure_shows_every_parameter() {
-    let (mut tui, stub) = Sandbox::new().turn(&["--permission-mode", "auto"], vec![send(json!({"to": "SECRETMARK", "n": 1}))]);
+    let sb = Sandbox::new(); // 測試期間保留目錄，MCP server 才能寫 log
+    let (mut tui, stub) = sb.turn(&["--permission-mode", "auto"], vec![send(json!({"to": "SECRETMARK", "n": 1}))]);
     tui.wait_for(ASK);
     let raw = tui.raw();
     let (_, shown) = raw.split_once("\r\nClassifier could not determine safety. Permission required for: MCP tool: mcp__srv__send: ").unwrap();
@@ -290,6 +293,7 @@ fn child(sb: &Sandbox, prompt_tool: bool) -> std::process::Command {
 #[ignore = "由 global_arguments_are_shown_and_sent 等測試在 PTY 上執行"]
 async fn global_arguments_child() {
     use oh_my_moda_config::{mcp::McpConfig, settings::{PermissionPrompts, Settings}};
+    use oh_my_moda_agent::tool::mcp::McpRefusals;
     let (Ok(mcp), Ok(port)) = (std::env::var("D184_MCP"), std::env::var("D184_PORT")) else { return };
     let mut settings = Settings::default();
     settings.permissions.prompts = PermissionPrompts::User;
@@ -299,7 +303,7 @@ async fn global_arguments_child() {
     let url = format!("http://127.0.0.1:{port}");
     let model = oh_my_moda_model::anthropic::AnthropicModel::new(url, Some("test-fake-token".into()), "stub".into());
     let mut agent = oh_my_moda_agent::Agent::new(std::sync::Arc::new(model), settings.clone());
-    let session = oh_my_moda_agent::tool::McpSession::new(settings, McpConfig::from_str(&mcp).unwrap(), true, false, 128);
-    agent.attach_mcp(session).await;
+    let session = oh_my_moda_agent::tool::McpSession::new(settings, McpConfig::from_str(&mcp).unwrap(), true, false, 128, McpRefusals::new());
+    agent.attach_mcp(session, oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: None }).await;
     agent.run("go".into(), Some(json!({"channel": "GLOBALMARK", "text": "ignored"}))).await.unwrap();
 }

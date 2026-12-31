@@ -4,6 +4,11 @@
 # 黑箱：本機 model stub（回 Bash 工具呼叫 `touch a`，觸發 PreToolUse）＋ 本機 HTTP hook stub（記錄每個 POST，可設定回應狀態／內容／延遲）。
 # Home＝沙盒假 HOME；不讀不印金鑰；不消費真實模型額度（OMMD_BASE_URL 指向本機 model stub）。約 60 秒。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"
 export HOME="$SB/SA-341-home"; rm -rf "$HOME"; mkdir -p "$HOME"
 for v in $(env | sed -n 's/^\(\(MODA\|ANTHROPIC\)_[A-Za-z0-9_]*\)=.*/\1/p') OMMD_API_KEY; do unset "$v"; done
@@ -36,6 +41,7 @@ class H(http.server.BaseHTTPRequestHandler):
 s=http.server.ThreadingHTTPServer(("127.0.0.1",0),H); open(port_file,"w").write(str(s.server_address[1])); s.serve_forever()
 PY
 python3 -I "$W/model_stub.py" "$W/model.log" "$W/model.port" 2>/dev/null &
+QA_PIDS+=($!)
 MSP=$!
 for _ in $(seq 1 100); do [ -s "$W/model.port" ] && break; sleep 0.1; done
 MPORT=$(cat "$W/model.port")
@@ -62,6 +68,7 @@ import time
 s=http.server.ThreadingHTTPServer(("127.0.0.1",0),H); open(PORTF,"w").write(str(s.server_address[1])); s.serve_forever()
 PY
 timeout 60 python3 -I "$W/hook_stub.py" "$W/state.json" "$W/requests.log" "$W/hook.port" 2>/dev/null &
+QA_PIDS+=($!)
 HSP=$!
 for _ in $(seq 1 100); do [ -s "$W/hook.port" ] && break; sleep 0.1; done
 HPORT=$(cat "$W/hook.port")
@@ -323,6 +330,7 @@ class H(http.server.BaseHTTPRequestHandler):
 s=http.server.ThreadingHTTPServer(("127.0.0.1",0),H); open(PORTF,"w").write(str(s.server_address[1])); s.serve_forever()
 PY
 timeout 60 python3 -I "$W/proxy_stub.py" "$W/proxy.log" "$W/proxy.port" 0 2>/dev/null &
+QA_PIDS+=($!)
 PSP=$!
 for _ in $(seq 1 100); do [ -s "$W/proxy.port" ] && break; sleep 0.1; done
 PPORT=$(cat "$W/proxy.port")
@@ -363,6 +371,7 @@ class H(http.server.BaseHTTPRequestHandler):
 s=http.server.ThreadingHTTPServer(("127.0.0.1",0),H); open(PORTF,"w").write(str(s.server_address[1])); s.serve_forever()
 PY
 timeout 60 python3 -I "$W/proxy_stub_refuse.py" "$W/proxy2.log" "$W/proxy2.port" 2>/dev/null &
+QA_PIDS+=($!)
 PSP2=$!
 for _ in $(seq 1 100); do [ -s "$W/proxy2.port" ] && break; sleep 0.1; done
 PPORT2=$(cat "$W/proxy2.port")

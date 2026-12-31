@@ -130,3 +130,22 @@ fn managed_layer_merges_like_other_arrays() {
     assert_eq!(merged(json!({"allowedHttpHookUrls": ["a"]}), json!({})).urls, list(&["a"]));
     assert_eq!(merged(json!({}), json!({})), HttpHookLimits::default());
 }
+
+#[test]
+fn debug_hides_header_values_and_url_password() {
+    let hook: HookCommand = serde_json::from_value(serde_json::json!({
+        "type": "http",
+        "url": "http://user:D339-FAKE-URL-PASSWORD@127.0.0.1:9/hook?t=D339-FAKE-QUERY-0003",
+        "headers": { "X-D339-Header": "D339-FAKE-HEADER-0002" },
+        "allowedEnvVars": [ "D339-FAKE-ENV-0004" ],
+    }))
+    .unwrap();
+    let rep = format!("{:?}", &hook.http);
+    assert!(!rep.contains("D339-FAKE-URL-PASSWORD"), "{rep}");
+    assert!(!rep.contains("t=D339-FAKE-QUERY-0003"), "{rep}");
+    assert!(!rep.contains("D339-FAKE-HEADER-0002"), "{rep}");
+    // allowed_env_vars 是變數名稱，不是金鑰值，照列。
+    assert!(rep.contains("D339-FAKE-ENV-0004"), "{rep}");
+    assert!(rep.contains("X-D339-Header"), "{rep}");
+    assert!(rep.contains("127.0.0.1"), "{rep}");
+}

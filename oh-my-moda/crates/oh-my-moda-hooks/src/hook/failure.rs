@@ -3,7 +3,7 @@ use super::{format_hook_failure, non_empty};
 use oh_my_moda_config::settings::{HookCommand, HookOnFailure};
 use std::time::Duration;
 
-/// 一次 PreToolUse hook 失敗。
+/// 一次工具事件 hook 失敗。
 pub(super) enum HookFailure {
     /// 無法啟動，或 exit code 不是 0／2。
     Failed { code: Option<i32>, stderr: String },
@@ -22,9 +22,14 @@ impl HookFailure {
         }
     }
 
-    /// 此 hook 設了 `"block"` 時的拒絕理由，否則 `None`。
-    /// 第一行格式同 Claude Code，第二行起為細節；逾時沒有細節行。
+    /// 此 hook 設了 `"block"` 時的 PreToolUse 拒絕理由，否則 `None`。
     pub(super) fn block_reason(&self, tool: &str, hook: &HookCommand) -> Option<String> {
+        self.blocking_detail(hook).map(|detail| format!("PreToolUse:{tool} hook error: {detail}"))
+    }
+
+    /// 此 hook 設了 `"block"` 時給模型的說明，否則 `None`。
+    /// 第一行格式同 Claude Code，第二行起為細節；逾時沒有細節行。
+    pub(super) fn blocking_detail(&self, hook: &HookCommand) -> Option<String> {
         if hook.on_failure != HookOnFailure::Block {
             return None;
         }
@@ -40,8 +45,7 @@ impl HookFailure {
             Self::TimedOut(_) => ("timed out", None),
         };
         let command = display_name(hook);
-        let mut reason =
-            format!("PreToolUse:{tool} hook error: [{command}]: {what}; blocking because onFailure is \"block\"");
+        let mut reason = format!("[{command}]: {what}; blocking because onFailure is \"block\"");
         if let Some(detail) = detail {
             reason.push('\n');
             reason.push_str(&detail);

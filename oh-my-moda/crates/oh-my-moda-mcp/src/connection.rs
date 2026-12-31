@@ -1,6 +1,7 @@
 use crate::child_registry;
 use crate::events::McpEventSink;
-use crate::reader::{self, Pending, Reply};
+use crate::modern::{check_result_type, with_meta};
+use crate::reader::{self, Pending, Reply, StreamFrame};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
 use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
@@ -12,8 +13,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::{oneshot, Mutex};
+use tokio::process::{Child, ChildStdin};
+use tokio::sync::{mpsc, oneshot, Mutex};
 use tokio::task::JoinHandle;
 
 /// The server's stdin, shared with the reader task; `None` once
@@ -40,6 +41,8 @@ pub(crate) struct StdioConnection {
     stderr: StderrTail,
     /// Replaces expanded `${VAR}` values in text the server sent (REQ-299).
     redactor: Redactor,
+    /// 已協商為新版 MCP 2026-07-28：所有請求都帶 `_meta` 三欄（D-307 第 2 批，AC-2）。
+    modern: bool,
     reader: JoinHandle<()>,
 }
 
@@ -106,8 +109,14 @@ impl StdioConnection {
             tools_changed,
             stderr,
             redactor: expanded.redactor().clone(),
+            modern: false,
             reader,
         })
+    }
+
+    /// Server name（供 transport.rs 的 `request_reply` 用）。
+    pub(crate) fn server(&self) -> &str {
+        &self.server
     }
 
     /// Redact every string in `value`.
@@ -118,6 +127,24 @@ impl StdioConnection {
             Value::Object(map) => map.values_mut().for_each(|v| self.redact_value(v)),
             _ => {}
         }
+    }
+
+    /// 標記這條連線為新版 MCP 2026-07-28，之後所有請求都帶 `_meta` 三欄（AC-2）。
+    pub(crate) fn set_modern(&mut self) {
+        self.modern = true;
+    }
+
+    pub(crate) fn is_modern(&self) -> bool {
+        self.modern
+    }
+
+    /// 送出 `subscriptions/listen`（不登記等待者、不等回應），因此不受 `MCP_TOOL_TIMEOUT` 限制。
+    /// 每條連線只有一個訂閱，不需要用 `subscriptionId` 分辨。
+    pub(crate) async fn listen_for_tool_changes(&self) {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let params = with_meta(json!({"notifications": {"toolsListChanged": true}}));
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": "subscriptions/listen", "params": params});
+        let _ = write_line(&self.stdin, &msg).await;
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -137,24 +164,56 @@ impl StdioConnection {
         timeout: Duration,
         timeout_var: &str,
     ) -> Result<Value> {
+        match self.request_raw(method, params, timeout, timeout_var).await? {
+            Ok(result) => {
+                // 新版連線：結果若要求額外輸入（input_required）→ 回 AC-8 錯誤，不當成成功（AC-8）。
+                if self.modern {
+                    check_result_type(&self.server, method, &result)?;
+                }
+                Ok(result)
+            }
+            Err(rpc_error) => Err(self.rpc_error(method, &rpc_error)),
+        }
+    }
+
+    /// 像 [`Self::request`]，但回傳原始 JSON-RPC 回應（`Result<Value, Value>`），
+    /// 讓呼叫端能檢視 RPC 錯誤碼（例如 `server/discover` 的 `-32601`／`-32022`）。
+    pub(crate) async fn request_raw(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        timeout_var: &str,
+    ) -> Result<Reply> {
         if self.is_closed() {
             bail!("MCP server '{}' is not running (its process exited earlier); cannot send '{}'", self.server, method);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        // 新版連線：所有請求都帶 `_meta` 三欄（AC-2）。
+        let params = if self.modern {
+            with_meta(params)
+        } else {
+            params
+        };
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         let outcome = tokio::time::timeout(timeout, self.exchange(id, &msg)).await;
         self.pending.lock().unwrap().waiters.remove(&id);
         match outcome {
-            Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(rpc_error))) => Err(self.rpc_error(method, &rpc_error)),
+            Ok(Ok(reply)) => Ok(reply),
             Ok(Err(io_error)) => Err(self.exited(method, io_error).await),
-            Err(_) => bail!(
-                "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
-                self.server,
-                timeout.as_millis(),
-                method,
-                timeout_var
-            ),
+            Err(_) => {
+                // 結果不明的說明與 HTTP 相同（FR-319-10）：逾時後伺服器可能已執行工具。
+                bail!(crate::outcome::with_outcome(
+                    format!(
+                        "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
+                        self.server,
+                        timeout.as_millis(),
+                        method,
+                        timeout_var
+                    ),
+                    method
+                ))
+            }
         }
     }
 
@@ -186,6 +245,44 @@ impl StdioConnection {
         child_registry::unregister(self.pid);
     }
 
+    /// 開啟 `events/stream` 訂閱串流：先登記 `id` 再送出請求，不等回應；
+    /// 回應與後續通知透過 reader task 的 `streams` 通道送回。沒有逾時（規格：
+    /// 不套用一般請求的上限）。`eof` 時回錯誤。
+    pub(crate) async fn open_stream(&self, params: Value) -> std::io::Result<(u64, mpsc::Receiver<StreamFrame>)> {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel(256);
+        {
+            let mut pending = self.pending.lock().unwrap();
+            if pending.eof {
+                return Err(stdout_closed());
+            }
+            pending.streams.insert(id, tx);
+        }
+        let params = with_meta(params);
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": "events/stream", "params": params});
+        if let Err(e) = write_line(&self.stdin, &msg).await {
+            self.pending.lock().unwrap().streams.remove(&id);
+            return Err(e);
+        }
+        Ok((id, rx))
+    }
+
+    /// 結束 `id` 的訂閱：移除登記並送 `notifications/cancelled`；連線已結束時不送。
+    /// 登記可能已因內容來不及讀而移除，伺服器仍在送，所以不以登記是否存在決定要不要送。
+    pub(crate) async fn close_stream(&self, id: u64) {
+        self.pending.lock().unwrap().streams.remove(&id);
+        if self.at_eof() {
+            return;
+        }
+        let msg = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id}});
+        let _ = write_line(&self.stdin, &msg).await;
+    }
+
+    /// 伺服器的 stdout 是否已結束。
+    pub(crate) fn at_eof(&self) -> bool {
+        self.pending.lock().unwrap().eof
+    }
+
     /// Register a waiter for `id`, write the request and wait for the reader
     /// task to deliver the matching response. Outer error: transport failure
     /// (EOF／broken pipe). Inner error: the JSON-RPC `error` object.
@@ -202,7 +299,7 @@ impl StdioConnection {
         rx.await.map_err(|_| stdout_closed())
     }
 
-    fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
+    pub(crate) fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
         let message = self.redactor.redact(message);
         let code = err.get("code").map(Value::to_string).unwrap_or_else(|| "?".into());
@@ -217,6 +314,7 @@ impl StdioConnection {
         let status = match tokio::time::timeout(Duration::from_millis(500), child.wait()).await {
             Ok(Ok(s)) => {
                 child_registry::unregister(self.pid);
+                self.stderr.drained().await;
                 format!(" ({})", s)
             }
             _ => String::new(),

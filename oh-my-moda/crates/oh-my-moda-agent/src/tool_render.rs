@@ -14,6 +14,7 @@
 mod file_preview;
 mod header;
 mod marker;
+mod replay;
 mod result;
 mod text;
 
@@ -25,8 +26,9 @@ use std::time::{Duration, Instant};
 
 pub(crate) use file_preview::FilePreview;
 pub(crate) use header::{display_name, render_tool_call, truncate_chars};
-pub use marker::{set_marker_repaint, user_message_shown};
+pub use marker::{set_marker_repaint, set_user_echo, user_message_shown, user_echo};
 pub(crate) use marker::turn;
+pub use replay::{replay_assistant_text, replay_tool_call};
 pub(crate) use result::{render_notice, render_refusal, render_tool_result};
 
 const ELLIPSIS_UTF8: &str = "…";
@@ -115,6 +117,12 @@ pub(crate) fn render_assistant_text(text: &str) {
     marker::other_block();
 }
 
+/// Stop hook 的訊息：移除終端控制字元後顯示，後面空一行。
+pub(crate) fn render_hook_note(text: &str) {
+    println!("{}\n", crate::terminal_text::for_stdout(text));
+    marker::other_block();
+}
+
 /// How the UI renders model text, prefix included (REQ-315: markdown). It must
 /// remove terminal control sequences itself (D-181).
 static ASSISTANT_RENDERER: OnceLock<fn(&str) -> String> = OnceLock::new();
@@ -136,10 +144,17 @@ pub(crate) fn format_elapsed(secs: u64) -> String {
 
 /// Label of the spinner shown while waiting for the model.
 pub(crate) const THINKING_LABEL: &str = "Thinking";
+/// REQ-310 畫面：自動或手動壓縮進行中的 spinner 標籤（`Compacting conversation…`）。
+pub(crate) const COMPACTING_LABEL: &str = "Compacting conversation";
 
 /// The UI shows model progress elsewhere (SA-210: the fixed bottom bar's
-/// progress row), so the inline [`THINKING_LABEL`] spinner is not printed.
+/// progress row), so the inline spinners of [`shown_by_ui`] are not printed.
 static MODEL_PROGRESS_IN_UI: AtomicBool = AtomicBool::new(false);
+
+/// Labels whose progress the UI shows itself while it has a progress row.
+fn shown_by_ui(label: &str) -> bool {
+    label == THINKING_LABEL || label == COMPACTING_LABEL
+}
 
 /// Declare whether the UI currently shows model progress itself.
 pub fn set_model_progress_in_ui(on: bool) {
@@ -164,13 +179,13 @@ impl Spinner {
         if !enabled || !interactive_tty() {
             return None;
         }
-        if label == THINKING_LABEL && MODEL_PROGRESS_IN_UI.load(Ordering::Relaxed) {
+        if shown_by_ui(label) && MODEL_PROGRESS_IN_UI.load(Ordering::Relaxed) {
             return None;
         }
         tokio::runtime::Handle::try_current().ok()?;
         let stop = Arc::new(AtomicBool::new(false));
         let stop_task = Arc::clone(&stop);
-        let model = label == THINKING_LABEL;
+        let model = shown_by_ui(label);
         let label = label.to_string();
         let handle = tokio::spawn(async move {
             // Brief delay to avoid showing spinner for very fast operations

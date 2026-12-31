@@ -10,6 +10,8 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use super::AgentType;
+use crate::subagent::agent_hooks::AgentHooks;
+use super::mcp_servers::AgentMcp;
 
 mod convert;
 mod validate;
@@ -203,7 +205,7 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         });
     }
 
-    let defs = match convert::convert_items(raw_items, is_deprecated) {
+    let defs = match convert_with_servers(raw_items, is_deprecated) {
         Ok(defs) => defs,
         Err(problems) => {
             return AgentsLoad::Failed(AgentsError::Schema {
@@ -217,6 +219,30 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
     } else {
         AgentsLoad::Loaded(defs)
     }
+}
+
+/// `convert_items` 加上 `mcpServers`（代理檔另外處理這個欄位）。
+fn convert_with_servers(raw_items: Vec<(String, Value)>, is_deprecated: bool) -> Result<Vec<AgentType>, Vec<String>> {
+    let servers: Vec<AgentMcp> = raw_items.iter().map(|(name, def)| AgentMcp::from_flag(name, def)).collect();
+    // `--agents` 的 `hooks`：convert_items 會移動 `raw_items`，故先解析每個定義的 hooks（SA-392）。
+    // 解析失敗時給預設值，不中斷其他欄位；錯誤已由 `validate_hooks` 在定義驗證階段回報。
+    let hooks: Vec<AgentHooks> = raw_items
+        .iter()
+        .map(|(name, def)| {
+            def.get("hooks")
+                .and_then(|v| AgentHooks::parse(v, &format!("代理 {name}")).ok())
+                .unwrap_or_default()
+        })
+        .collect();
+    let mut agents = convert::convert_items(raw_items, is_deprecated)?;
+    for (agent, parsed) in agents.iter_mut().zip(hooks) {
+        agent.hooks = parsed;
+    }
+    // 成功時，每個定義依原順序各產生一個代理。
+    for (agent, mcp) in agents.iter_mut().zip(servers) {
+        agent.mcp = mcp;
+    }
+    Ok(agents)
 }
 
 impl AgentsError {
@@ -247,6 +273,20 @@ impl AgentsError {
             }
         }
     }
+}
+
+/// 單一代理定義（JSON 物件）→ `AgentType`：與 `--agents` 新格式共用同一份欄位驗證與轉換
+/// （REQ-332 FR-332-06，不複製規則）。失敗時回傳問題列表，由呼叫方決定略過與否。
+pub(crate) fn definition_to_agent(
+    name: &str,
+    def: &Map<String, Value>,
+) -> Result<AgentType, Vec<String>> {
+    let problems = validate::validate_definition(name, def);
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    let mut defs = convert::convert_items(vec![(name.to_string(), Value::Object(def.clone()))], false)?;
+    defs.pop().ok_or_else(|| vec![format!("{name}: 轉換失敗")])
 }
 
 /// 將使用者輸入的路徑轉為絕對路徑（cwd 解析相對路徑）。

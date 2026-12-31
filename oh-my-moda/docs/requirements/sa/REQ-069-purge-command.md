@@ -42,7 +42,7 @@
 - FR-069-03：系統必須實作 `--dry-run`：輸出將刪除的項目清單（路徑與類別），不刪除任何檔案，不修改 `~/.claude.json`。
 - FR-069-04：系統必須實作 `-i, --interactive`：逐項詢問（y/N），預設不刪除。
 - FR-069-05：系統必須實作 `-y, --yes`：跳過所有確認；未給 `-y` 且非 `--dry-run` 時必須顯示摘要並要求確認，非互動環境下拒絕執行（不得靜默刪除）。
-- FR-069-06：刪除前必須解析 `[path]` 為絕對路徑並正規化（符號連結、尾隨斜線），以確保比對到正確的專案條目；路徑不存在時報錯而非建立。
+- FR-069-06：刪除前必須解析 `[path]` 為絕對路徑並正規化（符號連結、尾隨斜線），以確保比對到正確的專案條目。專案目錄已不存在時，仍以原路徑清除對應的 project entry 與 transcripts，不因此報錯；只有找不到任何對應的 project data（無條目可清除）時，才以結束碼 1 結束。
 - FR-069-07：操作完成必須輸出刪除摘要（刪除項目數、釋放空間估計、失敗項目與原因）。
 - FR-069-08（`~/.claude.json` 只移除條目；D-165）：這個檔案與 Claude Code 共用。`purge <path>` 只移除 `projects` 中該專案的條目，`--all` 只清空 `projects`；其他頂層鍵與其他專案條目的內容必須原樣保留，包含 ommd 不認得的鍵。寫入須為原子操作並保留檔案權限；該檔是符號連結時更新連結目標，不取代連結。
 - FR-069-09（不刪專案目錄內的檔案；D-165）：purge 不得刪除專案目錄內的任何檔案，也不得在計畫或 `--dry-run` 列出。專案內的 `tasks/`、`transcripts/`、`file-history/` 是使用者的檔案。`~/.claude/projects/` 下只處理 `<key>/` 內的上述資料。
@@ -73,6 +73,50 @@
 - FR-069-17（工具輸出存檔；SA-344）：刪除會話時一併刪除 `<sessions 目錄>/<id>/tool-results/`（REQ-294 FR-294-07），照 CC。不跟隨符號連結；`<id>/` 內有不認得的內容時保留該內容。它與會話同屬一個計畫項目，並在會話紀錄檔之前刪除。
 - FR-069-18（沒有對應檔案的類別）：ommd 目前沒有提示歷史檔，也沒有預設的 debug log；`--debug-file` 指定的檔案由使用者管理，purge 不刪。`~/.moda/interrupts/` 只有 PID 與會話 id，不處理。日後新增這類檔案時，須同時納入 purge。
 
+## 自動記憶（D-376；sa 2027-01-01）
+
+**CC 2.1.358 實測**（bwrap 斷網、假 HOME；`docs/architecture/D-376/`。`cc-2.1.358.txt` 尾端的 Traceback 是探針錯誤，該段由 `cc2-2.1.358.txt` 補跑）：
+
+| 情境 | 結果 |
+|---|---|
+| 記憶位置：git 庫根、子目錄、外部 linked worktree、庫內 `.claude/worktrees/`、經符號連結進入 | 同一個 `~/.claude/projects/<庫根 key>/memory/` |
+| 非 git 目錄與其子目錄 | 各自一個 key |
+| key | 非英數字元換 `-`（`專案`、`筆記` 撞成同一 key）；超過 200 字元時截斷並接短雜湊 |
+| `autoMemoryDirectory`（user、project、local、`--settings`） | 絕對路徑或 `~/` 生效；相對路徑不生效、不報錯 |
+| `purge <庫根>` | 刪整個 `<key>/`（含 `memory/` 內所有檔案，非 `.md` 也刪）與子目錄、庫內 worktree 的逐字稿。外部 worktree 仍有會話時保留其逐字稿並列出，**記憶照刪** |
+| `purge <子目錄>`、`purge <worktree>`（庫內、庫外） | 只刪自己的逐字稿；記憶保留：`Memory stays in <dir>` ＋ `It belongs to <庫根>, whose subfolders and worktrees share it.` |
+| `purge <另一專案>` | 本專案記憶不動 |
+| `purge --all` | 刪整個 `projects/`，含只有記憶的孤兒 key |
+| 指定路徑只剩記憶（無逐字稿） | 照樣列入並刪除 |
+| `memory` 本身是連結 | 只刪連結，目標不動：`Memory may stay in <目標>`／`<連結> is only a link to it. Check what's there before you delete it.` |
+| `memory/` 內的檔案或目錄連結 | 只刪連結，目標不動，逐一印同樣說明 |
+| `<key>` 是連結 | 不穿過連結：連結與目標都保留，結束碼 1（`--all` 印 `… is a link`，其餘項目照刪） |
+| 設了 `autoMemoryDirectory` | 自訂目錄不刪（含 `--all`）：`Memory stays in <dir>` ＋ `autoMemoryDirectory in user settings sets this folder. Other projects may share it.`（`--all`：`Check what's there before you delete it.`） |
+| 兩路徑撞 key | 逐字稿只刪指定路徑的那份；`memory/` 保留：`These stay, because they may belong to <另一路徑>:` |
+
+計畫中記憶與逐字稿同列一項：`project transcripts (.jsonl) and memory/`。`--dry-run` 不改任何檔案。
+
+**功能需求**（ommd 的記憶目錄與 CC 共用同一路徑）
+
+- FR-069-19（刪除範圍）：`purge <path>` 在 `<path>` 是記憶歸屬的根（git 庫根，或非 git 的該目錄）時，刪除 `~/.claude/projects/<key>/memory/`，計畫與 `--dry-run` 列出；`--all` 刪所有 `memory/`，含孤兒 key 與 `ommd memory --project` 建立者。
+- FR-069-20（共用保留）：`<path>` 是子目錄或 worktree 時不刪記憶，印上表的 `Memory stays in` 兩行。撞 key（已知專案中另有路徑編碼相同）時保留記憶並印另一路徑。
+- FR-069-21（連結）：`memory` 或其內部的連結只刪連結、印說明；`<key>` 是連結時不穿過、該項列失敗、結束碼 1，其他項目照做。
+- FR-069-22（自訂位置）：`autoMemoryDirectory`、`OMMD_MEMORY_DIR` 指定的目錄不刪，只印說明；刪除目標只由 `HOME` 與指定路徑組成。
+- FR-069-23（共用警告；ommd 自訂，PM 預設）：刪除記憶的計畫須註明該記憶與 Claude Code 共用。
+
+**驗收**（每例只差一項；`HOME` 必須是暫存目錄內的絕對路徑）
+
+- AC-069-20：`purge app -y` → `app` 的 `memory/` 刪除、`app-2` 的保留；對照 `purge app/sub -y`、`purge app-wt -y` → 記憶保留並印兩行說明。
+- AC-069-21：`--all -y` 刪除只有 `memory/` 的孤兒 key；`--all --dry-run` 不變任何檔案。
+- AC-069-22：`memory` 是指向外部目錄的連結 → 連結消失、外部檔案不變；對照真目錄 → 全刪。
+- AC-069-23：`<key>` 是連結 → 目標內檔案全在、結束碼 1。
+- AC-069-24：`~/.claude/settings.json` 設 `autoMemoryDirectory` → 該目錄不變並印說明。
+- AC-069-25：`專案`、`筆記` 撞 key，`purge 專案 -y` → `memory/` 保留。
+
+**ommd 現況（讀碼）：** `purge.rs:96-100` 只處理 `transcripts`／`tasks`／`file-history`，不處理記憶。記憶路徑 `agent/src/tool/memory.rs:34-100`：庫根推導與 CC 一致；key 不截斷（超長路徑與 CC 不同）；不讀 `autoMemoryDirectory`。
+
+**未測：** `-i` 對記憶項的提示、非 git 父目錄 purge 時子目錄的記憶、`CLAUDE_CONFIG_DIR`。另：CC 省略 `path` 時需要終端機挑選專案（非 TTY 結束碼 1），與 FR-069-01「預設 cwd」不同，不在 D-376 範圍。
+
 # 非功能需求 (NFR)
 - NFR-069-01：本命令只刪除本機資料，絕不發起網路請求。
 - NFR-069-02：刪除 `~/.claude.json` 時必須先備份（FR-069-11），失敗時還原，避免 JSON 損毀導致所有專案設定遺失。
@@ -83,8 +127,10 @@
 - AC-069-01：建立含假資料的測試專案後執行 `ommd purge <path> --dry-run`，輸出列出 transcripts/tasks/file history/`~/.claude.json` 項目，且 `~/.claude.json` 內容與執行前逐位元組一致。
 - AC-069-02：執行 `ommd purge <path> -y` 後，該專案的 transcripts/tasks/file history 目錄不存在，`~/.claude.json` 不含該專案條目，其他專案條目不受影響。
 - AC-069-03：`ommd purge --all --dry-run` 列出所有專案項目；實際 `--all -y` 後 `~/.claude.json` 不含任何專案條目。
+- PM 裁決（2027-01-01）：`--all` 全無資料時維持 exit 0（FR-069-06 的 exit 1 只適用指定路徑）；資料目錄為 `HOME` 下的 `.claude`；保留 `Not deleted` 與 `Kept` 說明；非 TTY 且沒有 `-y` 維持拒絕。
 - AC-069-04：非互動環境（stdin 非 TTY）執行 `ommd purge <path>`（無 -y/--dry-run）必須以非零退出且不刪除任何檔案。
-- AC-069-05：`ommd purge /nonexistent -y` 以非零退出並輸出明確錯誤；`ommd purge --all <path> -y` 以非零退出並說明互斥。
+- AC-069-05：`ommd purge /nonexistent -y`、以及對存在但沒有任何 project data 的目錄執行 `purge <dir> -y`／`--dry-run` → 結束碼 1，訊息 `No ommd project data found for <絕對路徑> under <資料目錄>.`（照 CC 的 `No Claude Code project data found for …`，只換產品名；理由是沒有資料，不是路徑不存在）。`ommd purge --all <path> -y` 非零退出並說明互斥（CC：`Use either a path or --all, not both.`，結束碼 1）。
+- AC-069-19（專案目錄已刪除仍清除）：`ommd purge <已刪除資料夾路徑> -y`，該路徑在 `~/.claude.json` 有 project entry → exit 0，條目與 transcripts 被清除；不因路徑不存在而報錯。
 - AC-069-06（其他鍵不變）：`~/.claude.json` 含 `mcpServers`、`numStartups`、一個自訂鍵與兩個專案。`purge <path> -y` 後，除該條目外解析結果與執行前相同；`--all -y` 後只有 `projects` 變成 `{}`。
 - AC-069-07（專案檔案）：專案根目錄有使用者的 `tasks/main.yml`、`transcripts/x`、`file-history/x`：`--dry-run` 不列出，`-y` 與 `--all -y` 後內容不變。
 - AC-069-08（無效 JSON）：`~/.claude.json` 內容為 `{ bad`、`[]`、`{"projects":[]}` 各測一次 → 結束碼非零，該檔逐位元組不變，stderr 含檔案路徑；該專案的 `~/.claude/projects/<key>/` 資料與 ommd 會話檔也都還在。
@@ -120,3 +166,7 @@ M2 — 資料清除屬於隱私/合規面，應在正式對外發佈前完成；
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 3、11 項）新增 FR-069-08～13、AC-069-06～12、OQ-1、OQ-2 與 CC 2.1.356 實測。執行中的會話照 CC 一併刪除。
 - 2026-12-23：PM 採用（78b610c0a），FR-069-12 (d)(e) 自訂值核准；OQ-1、OQ-2 改為已裁決，修訂 FR-069-10、NFR-069-03、AC-069-08，新增 FR-069-14、AC-069-13。
 - 2026-12-23：依 PM 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-344-spec-sa.md）新增 FR-069-15～18、AC-069-14～18 與 CC 2.1.357 實測，FR-069-14 (c) 補 insights 使用資料。CC 的 purge 不處理背景工作的紀錄，執行中的工作依 PM 預設保留並提示 `ommd stop`；另補 `~/.ommd.json`、`trusted-folders`、`tool-results` 三個漏項（SA）。
+- 2026-12-30：依 lead Claude Code 2.1.358 實測（cc_purge.out、cc_purge2.out）修訂 FR-069-06 與 AC-069-05，新增 AC-069-19：專案目錄已不存在時仍以原路徑清除 project entry 與 transcripts，不因此報錯；只有找不到 project data 才以結束碼 1 結束。
+- 2026-12-31（sa，回覆 SA-069 的本意）：FR-069-06 的「找不到任何 project data 才以結束碼 1」包含路徑存在但沒有資料、路徑不存在兩種，訊息相同。CC 2.1.358 實測：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-069b/out/cc-2.1.358.txt`。ommd 現況不符：`commands/purge.rs:162-168` 對不存在的路徑印 `path does not exist`，對存在但無資料的目錄印 `No purgeable data found` 並以 0 結束。例外：只有執行中的背景工作被保留時（FR-069 的 ommd 自訂）維持不影響結束碼。
+- 2027-01-01（sa）：上述「No … project data found」訊息 CC 2.1.358 印在 stderr，stdout 為空（`sa-tmp/sa-069b/out/cc-streams.txt`）；ommd 照做。AC-069-05 一併核對串流。
+- 2027-01-01（sa，D-376）：新增自動記憶的 CC 2.1.358 實測、FR-069-19～23、AC-069-20～25。

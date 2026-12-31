@@ -10,6 +10,7 @@ use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod subprocess;
+pub mod supplier;
 
 static LEGACY_ENV_WARNED: AtomicBool = AtomicBool::new(false);
 static CLAUDE_SETTINGS_WARNED: AtomicBool = AtomicBool::new(false);
@@ -19,6 +20,8 @@ static IGNORED_KEY_WARNED: AtomicBool = AtomicBool::new(false);
 /// `ANTHROPIC_*` 的金鑰變數不在這裡：能否使用取決於端點，只由 `key_policy` 判斷（D-242）。
 pub const LEGACY_NAMES: &[(&str, &[&str])] = &[
     ("OMMD_BASE_URL", &["ANTHROPIC_BASE_URL"]),
+    ("OMMD_BETAS", &["ANTHROPIC_BETAS"]),
+    ("OMMD_CUSTOM_HEADERS", &["ANTHROPIC_CUSTOM_HEADERS"]),
     ("OMMD_MODEL", &["ANTHROPIC_MODEL"]),
     ("OMMD_DEFAULT_OPUS_MODEL", &["ANTHROPIC_DEFAULT_OPUS_MODEL"]),
     (
@@ -121,6 +124,7 @@ pub const SENSITIVE_ENV_VARS: &[&str] = &[
     "OMD_REMOTE_KEY",
     "OMD_REMOTE_KEYS",
     "MCP_CLIENT_SECRET",
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
     crate::trust::TRUST_ENV, // D-113：單次信任只屬於本行程（不是憑證）
 ];
 

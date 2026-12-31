@@ -31,7 +31,6 @@ mod d293_agent_depth_limit;
 mod forward_subagent_test;
 #[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
 mod isolated;
-mod mcp_events_sink_test;
 mod mcp_session_test;
 mod memory_tool_test;
 mod plugin_url_test;
@@ -44,6 +43,9 @@ mod sa203_redo_plan_toggle;
 mod sa313_read_paging;
 mod sa329_total_limit;
 mod sa329_typed_only;
+mod sa331_skill_shell_trust;
+mod sa346_streaming_stop;
+mod sa347_autocompact_loop;
 mod session_manager;
 mod skills_test;
 mod subagent_tool_exec_test;

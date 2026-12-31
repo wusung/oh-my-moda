@@ -3,9 +3,10 @@
 use super::events::tool_result_message;
 use super::generate::TurnFallback;
 use super::loop_guard::LoopGuard;
+use super::stop_hook::StopState;
 use super::tool_permission::{should_show_permission_notification, ToolPermission};
-use super::{debug_tools, empty_response, prompt_answer, AgenticLoop};
-use oh_my_moda_hooks::StopDecision;
+use super::{empty_response, prompt_answer, AgenticLoop};
+use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_model::traits::Generation;
 use std::future::Future;
 use std::pin::Pin;
@@ -23,10 +24,9 @@ impl AgenticLoop {
         let mut messages = Vec::new();
 
         // Insert system prompt as the first message if present
-        if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt.clone(), tool_calls: Vec::new() });
+        if let Some(system_prompt) = self.system_text() {
+            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt, tool_calls: Vec::new() });
         }
-        self.autocompact_history();
         // REQ-010: inject resumed history between the system prompt and the
         // current user input. The marker (if any) rides along as a system-role
         // generation (see format_messages_for_openai).
@@ -34,33 +34,26 @@ impl AgenticLoop {
             messages.extend(std::mem::take(&mut self.history));
         }
 
+        self.compact_turn_start(&mut messages, &prompt).await?;
         self.start_user_turn(&mut messages, prompt.clone()).await?;
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
-        let mut guard = LoopGuard::new();
+        let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
-        // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
-        let mut stop_blocks: u32 = 0;
+        let mut stop = StopState::streamed();
         // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
         loop {
             // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
             turn += 1;
+            self.discard_pending();
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
-            // Format messages for the model API
-            let formatted_prompt = self.next_request(&mut messages);
-
-            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
-            let gen_result = self.generate_with_spinner(
-                self.tool_events_visible(),
-                &formatted_prompt,
-                &tool_definitions,
-                &mut turn_fallback,
-            ).await;
-            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            self.push_background_notices(&mut messages);
+            self.push_subscription_notices(&mut messages);
+            let (generation, notice) = self.request_generation(&mut messages, self.tool_events_visible(), &mut turn_fallback).await?;
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
             }
@@ -83,6 +76,7 @@ impl AgenticLoop {
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
+                stop.tool_called();
                 // D-111：重置本 turn 的 agent_group_id，讓平行子代理共用同一個 tool_use_id。
                 self.reset_agent_group_id();
                 // Add the assistant's message with tool calls
@@ -99,12 +93,15 @@ impl AgenticLoop {
                         return Err(self.stop_after_tool_error(err, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await);
                     }
                     // hook 只在這裡執行一次；process_tool_call() 沿用同一份結果與生效參數（D-196）。
-                    let prepared = self.prepare_call(&tool_call).await;
+                    let mut prepared = self.prepare_call(&tool_call).await;
                     let permission = self.prepared_gate(&prepared).await;
-                    let hook_asks = matches!(permission, ToolPermission::HookAsk(_));
+                    // 拒絕的分支不會進 process_tool_call()，所以在這裡登記結束回合；ask 仍等核准後（SA-346）。
+                    if prepared.hook.vote != HookVote::Ask {
+                        self.hold_hook_stop(prepared.hook_end.take(), &tool_call_id);
+                    }
                     match permission {
                         ToolPermission::Deny(msg) => {
-                            prepared.show_notices(self.render_tool_events);
+                            self.show_hook_output(&prepared, self.render_tool_events);
                             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
                             self.record_tool_result(&tool_call_id, &msg, true);
@@ -112,13 +109,14 @@ impl AgenticLoop {
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-                        ToolPermission::NeedsPrompt(reason) => {
+                        ToolPermission::NeedsPrompt(reason, _) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.plan_mode.get(), &self.settings.permissions.prompts) {
                                 // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
                                 // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {
                                 // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
+                                self.show_hook_output(&prepared, self.render_tool_events);
                                 let denied_msg = prompt_answer::auto_denied_message(self.settings.permissions.prompts, &tool_call.name, &prepared.call.args, &reason);
                                 guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
@@ -134,6 +132,7 @@ impl AgenticLoop {
                             if let Some(denied_msg) = self.classifier_failed_denied(
                                 &prepared.call, arguments.as_ref(), &msg, &mut guard, &mut tool_results, self.render_tool_events,
                             ).await? {
+                                self.show_hook_output(&prepared, self.render_tool_events);
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
                                 self.record_tool_result(&tool_call_id, &denied_msg, true);
                                 tool_results.push(denied_msg.clone());
@@ -141,16 +140,6 @@ impl AgenticLoop {
                                 continue;
                             }
                         }
-                    }
-
-                    if self.skipped_in_plan_mode(&tool_call.name) && !hook_asks {
-                        let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
-                        self.record_tool_result(&tool_call_id, &plan_msg, false);
-                        tool_results.push(plan_msg.clone());
-                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
-                        continue;
                     }
 
                     let (result_string, is_error) = match self.process_tool_call(
@@ -169,28 +158,13 @@ impl AgenticLoop {
                     self.record_tool_result(&tool_call_id.clone(), &result_string, is_error);
                     callback(format!("{}{}\n{}", prefix, tool_call_id.clone(), result_string)).await;
                 }
-                self.push_mid_turn_messages(&mut messages);
+                if let Some(answer) = self.finish_tool_batch(&mut messages, &generation.text, &stop).await? {
+                    return Ok(format!("{prompt}\n{answer}"));
+                }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let full_output = format!("{prompt}\n{}", generation.text);
-                match self.hooks.run_stop(&self.session_id, &crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(), self.scratchpad_dir.as_deref()).await {
-                    StopDecision::Block(reason) => {
-                        if stop_blocks >= 2 {
-                            eprintln!(
-                                "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
-                                stop_blocks + 1
-                            );
-                            self.record_assistant(&generation);
-                            return Ok(full_output);
-                        }
-                        stop_blocks += 1;
-                        messages.push(Generation { thinking: Vec::new(), usage: None, text: reason, tool_calls: Vec::new() });
-                        continue;
-                    }
-                    StopDecision::Allow => {
-                        self.record_assistant(&generation);
-                        return Ok(full_output);
-                    }
+                if let Some(answer) = self.finish_turn(&generation, &mut messages, &mut stop).await {
+                    return Ok(format!("{prompt}\n{answer}"));
                 }
             }
         }

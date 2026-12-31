@@ -1,16 +1,21 @@
 //! `ommd purge` — delete local project data (REQ-069).
 //!
 //! Deletes a project's transcripts, tasks, file history, its ommd sessions with
-//! their plan files, and its entry in `~/.claude.json`. Supports `--all`,
+//! their plan files and saved tool output, its finished background sessions, its entries in
+//! `~/.claude.json` and `~/.ommd.json`, and its line in the trusted folders list. Supports `--all`,
 //! `--dry-run`, `-i/--interactive`, `-y/--yes`.
 
+mod background;
 mod claude_json;
 mod entries;
 mod notes;
 mod sessions;
+mod stores;
+mod target;
+mod tool_results;
 
-use claude_json::ClaudeJson;
-use notes::Notes;
+use crate::commands::background::BackgroundSessionStore;
+use notes::{EntryNotes, Notes};
 use oh_my_moda_agent::prompt_text::prompt_text;
 use oh_my_moda_cli::session::SessionStore;
 use oh_my_moda_config::plans_dir::resolve_plans_dir;
@@ -19,6 +24,7 @@ use sessions::Scope;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use stores::{Backup, Kind, Store, Which};
 
 /// Subcommand arguments for `purge`.
 #[derive(Debug, clap::Args)]
@@ -58,8 +64,13 @@ impl PurgeItem {
         Self { category, path, files: Vec::new() }
     }
 
-    fn delete(&self) -> Result<(), String> {
-        if self.files.is_empty() { delete_path(&self.path) } else { sessions::delete(&self.files) }
+    /// Returns false if the item had to be kept (a background session that is running again).
+    fn delete(&self) -> Result<bool, String> {
+        if self.category == background::CATEGORY {
+            return background::delete(&self.files);
+        }
+        let result = if self.files.is_empty() { delete_path(&self.path) } else { sessions::delete(&self.files) };
+        result.map(|()| true)
     }
 
     /// Print the files of a session, one per line.
@@ -85,7 +96,6 @@ const PROJECTS_DIR_NAME: &str = "projects";
 const TRANSCRIPTS_DIR: &str = "transcripts";
 const TASKS_DIR: &str = "tasks";
 const FILE_HISTORY_DIR: &str = "file-history";
-const ENTRY_CATEGORY: &str = "~/.claude.json entry";
 
 const DATA_SUBDIRS: [&str; 3] = [TRANSCRIPTS_DIR, TASKS_DIR, FILE_HISTORY_DIR];
 
@@ -121,17 +131,13 @@ pub(crate) fn run(args: PurgeArgs) {
 
 /// Purge a single project path.
 fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, yes: bool) {
-    // FR-069-06: resolve to absolute, normalized path; error if it does not exist.
-    let abs = match std::fs::canonicalize(path) {
-        Ok(p) => p,
-        Err(_) => {
-            eprintln!("Error: path does not exist: {}", path.display());
-            std::process::exit(1);
-        }
-    };
+    // FR-069-06: resolve to absolute, normalized path. The directory may be gone.
+    let abs = target::resolve(path).unwrap_or_else(|e| {
+        eprintln!("Error: {e}; nothing was deleted");
+        std::process::exit(1);
+    });
 
     let project_key = project_key_for(&abs);
-    let claude_json_path = home.join(CLAUDE_JSON_NAME);
 
     // Collect deletable data-directory items. Only ommd's own project data dir
     // (~/.claude/projects/<key>/) is considered: same-named directories in the
@@ -145,17 +151,19 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
         }
     }
 
-    // Determine whether ~/.claude.json has an entry for this project.
-    let has_claude_entry = load_claude_json_or_exit(&claude_json_path).has_project(&abs);
-
+    let stores = load_stores_or_exit(home);
     let mut all_items: Vec<PurgeItem> = data_items;
-    let (session_groups, notes) = find_sessions_or_exit(Scope::Project(&abs));
+    let (session_groups, mut notes) = find_sessions_or_exit(Scope::Project(&abs));
+    notes.entries = EntryNotes::new(home, &stores, Scope::Project(&abs));
     all_items.extend(session_groups.into_iter().flat_map(|(_, items)| items));
-    if has_claude_entry {
-        all_items.push(PurgeItem::new(ENTRY_CATEGORY, claude_json_path.clone()));
-    }
+    let with_entry = stores.iter().filter(|store| store.has_project(&abs));
+    all_items.extend(with_entry.map(|store| PurgeItem::new(store.kind.category(), store.path.clone())));
 
     if all_items.is_empty() {
+        if !abs.exists() && notes.background_running.is_empty() {
+            eprintln!("Error: path does not exist: {} (and no data was found for it)", abs.display());
+            std::process::exit(1);
+        }
         println!("No purgeable data found for {}", abs.display());
         notes.print_remaining();
         return;
@@ -179,9 +187,9 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
     }
 
     // Delete data directories one at a time; continue on failure (NFR-069-03).
-    let (results, backup) = delete_single_items(&all_items, &abs, interactive, &claude_json_path);
+    let (results, backups) = delete_single_items(&all_items, &abs, interactive, &stores);
 
-    print_summary(&results, backup.as_deref());
+    print_summary(&results, &backups);
     notes.print_remaining();
     if results.iter().any(|r| !r.deleted && r.error.is_some()) {
         std::process::exit(1);
@@ -206,21 +214,32 @@ fn print_dry_run_items(items: &[PurgeItem]) {
     }
 }
 
-/// Find ommd's own sessions, or exit before anything has been deleted.
-/// Also changes the working directory to the project, whose settings apply.
+/// Find ommd's own sessions and background sessions, or exit before anything has been deleted.
+/// Also changes the working directory to the project, whose settings apply (`/` if it is gone).
 fn find_sessions_or_exit(scope: Scope) -> (Vec<(String, Vec<PurgeItem>)>, Notes) {
     let find = || {
         // Resolve before leaving the directory a relative path refers to.
         let dir = std::path::absolute(SessionStore::default_dir()).map_err(|e| e.to_string())?;
         let plans_dir = resolve_plans_dir("").map_err(|e| e.to_string())?;
-        let found = sessions::find(&dir, &plans_dir, scope)?;
+        let mut found = sessions::find(&dir, &plans_dir, scope)?;
+        let has_sessions = !found.groups.is_empty();
+        let background = background::find(&BackgroundSessionStore::default_dir(), scope)?;
+        for (cwd, items) in background.groups {
+            found.groups.entry(cwd).or_default().extend(items);
+        }
         if let Scope::Project(project) = scope {
+            let project = if project.exists() { project } else { Path::new("/") };
             std::env::set_current_dir(project).map_err(|e| format!("failed to open {}: {e}", project.display()))?;
         }
         let notes = Notes {
             kept: found.kept,
-            has_sessions: !found.groups.is_empty(),
+            has_sessions,
             custom_plans_dir: notes::custom_plans_dir(&plans_dir),
+            background_kept: background.kept,
+            background_running: background.running,
+            other_logs: background.other_logs,
+            other_files: found.other_files,
+            entries: EntryNotes::default(),
         };
         Ok((found.groups.into_iter().collect(), notes))
     };
@@ -230,16 +249,15 @@ fn find_sessions_or_exit(scope: Scope) -> (Vec<(String, Vec<PurgeItem>)>, Notes)
     })
 }
 
-/// Delete items for a single project path. Returns per-item results and the
-/// `~/.claude.json` backup, if one was made.
+/// Delete items for a single project path. Returns per-item results and the backups made.
 fn delete_single_items(
     all_items: &[PurgeItem],
     abs: &Path,
     interactive: bool,
-    claude_json_path: &Path,
-) -> (Vec<PurgeResult>, Option<PathBuf>) {
+    stores: &[Store],
+) -> (Vec<PurgeResult>, Vec<Backup>) {
     let mut results: Vec<PurgeResult> = Vec::new();
-    let mut backup = None;
+    let mut backups = Vec::new();
     for item in all_items {
         if interactive {
             item.show_files("  ");
@@ -259,8 +277,8 @@ fn delete_single_items(
             continue;
         }
 
-        if item.category == ENTRY_CATEGORY {
-            let result = claude_json::remove_project(claude_json_path, abs).map(|b| backup = b);
+        if let Some(store) = stores.iter().find(|store| store.kind.category() == item.category) {
+            let result = store.remove(Which::Project(abs)).map(|backup| backups.extend(backup));
             results.push(PurgeResult {
                 category: item.category,
                 path: item.path.clone(),
@@ -272,24 +290,24 @@ fn delete_single_items(
             results.push(PurgeResult {
                 category: item.category,
                 path: item.path.clone(),
-                deleted: result.is_ok(),
+                deleted: matches!(result, Ok(true)),
                 error: result.err().map(|e| e.to_string()),
             });
         }
     }
-    (results, backup)
+    (results, backups)
 }
 
 /// Purge all projects.
 fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
     let projects_dir = home.join(CLAUDE_DIR_NAME).join(PROJECTS_DIR_NAME);
-    let claude_json_path = home.join(CLAUDE_JSON_NAME);
 
     // Discover all projects and their data.
-    let (project_paths, mut project_data_items, orphaned_data_items, claude_entry_keys) =
-        discover_all_projects(home, projects_dir, &claude_json_path);
-    let claude_entry_count = claude_entry_keys.len();
-    let (session_groups, notes) = find_sessions_or_exit(Scope::All);
+    let stores = load_stores_or_exit(home);
+    let (mut project_data_items, orphaned_data_items) = discover_all_projects(home, projects_dir, &stores);
+    let entry_count: usize = stores.iter().map(|store| store.keys.len()).sum();
+    let (session_groups, mut notes) = find_sessions_or_exit(Scope::All);
+    notes.entries = EntryNotes::new(home, &stores, Scope::All);
     project_data_items.extend(session_groups);
 
     let total_data_items: usize = project_data_items
@@ -298,7 +316,7 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
         .sum::<usize>()
         + orphaned_data_items.iter().map(|(_, i)| i.len()).sum::<usize>();
 
-    if total_data_items == 0 && claude_entry_count == 0 {
+    if total_data_items == 0 && entry_count == 0 {
         println!("No purgeable data found for any project.");
         notes.print_remaining();
         return;
@@ -311,7 +329,7 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
         if !confirm_all_purge(
             &project_data_items,
             &orphaned_data_items,
-            claude_entry_count,
+            &stores,
         ) {
             println!("Purge cancelled.");
             return;
@@ -319,9 +337,9 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
     }
 
     if dry_run {
-        print_dry_run_all(&project_data_items, &orphaned_data_items, &project_paths);
+        print_dry_run_all(&project_data_items, &orphaned_data_items, &stores);
         notes.print_remaining();
-        let total = total_data_items + claude_entry_count;
+        let total = total_data_items + entry_count;
         println!("\nDry-run: {} item(s) would be deleted.", total);
         return;
     }
@@ -331,23 +349,25 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
     // 1. Delete data directories (NFR-069-03: continue on failure).
     let mut results = delete_all_data_items(&project_data_items, &orphaned_data_items, interactive);
 
-    // 2. Remove the project entries from ~/.claude.json (backup once, write once).
-    let mut backup = None;
-    if interactive {
-        let (entry_results, entry_backup) = entries::purge_interactively(&claude_json_path, &claude_entry_keys);
-        results.extend(entry_results);
-        backup = entry_backup;
-    } else if claude_entry_count > 0 {
-        let result = claude_json::clear_projects(&claude_json_path).map(|b| backup = b);
-        results.push(PurgeResult {
-            category: ENTRY_CATEGORY,
-            path: claude_json_path.clone(),
-            deleted: result.is_ok(),
-            error: result.err().map(|e| e.to_string()),
-        });
+    // 2. Remove the project entries from each file (backup once, write once).
+    let mut backups = Vec::new();
+    for store in stores.iter().filter(|store| !store.keys.is_empty()) {
+        if interactive {
+            let (entry_results, backup) = entries::purge_interactively(store);
+            results.extend(entry_results);
+            backups.extend(backup);
+        } else {
+            let result = store.remove(Which::All).map(|backup| backups.extend(backup));
+            results.push(PurgeResult {
+                category: store.kind.category(),
+                path: store.path.clone(),
+                deleted: result.is_ok(),
+                error: result.err(),
+            });
+        }
     }
 
-    print_summary(&results, backup.as_deref());
+    print_summary(&results, &backups);
     notes.print_remaining();
     if results.iter().any(|r| !r.deleted && r.error.is_some()) {
         std::process::exit(1);
@@ -355,21 +375,17 @@ fn run_purge_all(home: &Path, dry_run: bool, interactive: bool, yes: bool) {
 }
 
 /// Discover all projects: paths from ~/.claude.json, data items, orphaned dirs.
-/// Returns (project_paths, project_data_items, orphaned_data_items, claude_entry_keys);
-/// the keys are as stored, one per project path.
+/// Returns (project_data_items, orphaned_data_items).
 fn discover_all_projects(
     home: &Path,
     projects_dir: PathBuf,
-    claude_json_path: &Path,
+    stores: &[Store],
 ) -> (
-    Vec<PathBuf>,
     Vec<(String, Vec<PurgeItem>)>,
     Vec<(String, Vec<PurgeItem>)>,
-    Vec<String>,
 ) {
-    let claude_json = load_claude_json_or_exit(claude_json_path);
     let mut project_paths: Vec<PathBuf> = Vec::new();
-    for key in claude_json.project_keys() {
+    for key in stores.iter().filter(|store| store.kind == Kind::ClaudeJson).flat_map(|store| &store.keys) {
         if let Ok(p) = std::fs::canonicalize(Path::new(key)) {
             project_paths.push(p);
         } else {
@@ -425,20 +441,14 @@ fn discover_all_projects(
         orphaned_data_items.push((label, items));
     }
 
-    let claude_entry_keys = claude_json.project_keys().cloned().collect();
-    (
-        project_paths,
-        project_data_items,
-        orphaned_data_items,
-        claude_entry_keys,
-    )
+    (project_data_items, orphaned_data_items)
 }
 
 /// Print dry-run listing for --all purge.
 fn print_dry_run_all(
     project_data_items: &[(String, Vec<PurgeItem>)],
     orphaned_data_items: &[(String, Vec<PurgeItem>)],
-    project_paths: &[PathBuf],
+    stores: &[Store],
 ) {
     for (label, items) in project_data_items.iter().chain(orphaned_data_items) {
         for item in items {
@@ -446,12 +456,11 @@ fn print_dry_run_all(
             item.show_files("    ");
         }
     }
-    for abs in project_paths {
-        println!(
-            "Would remove {} entry from ~/.claude.json for {}",
-            CLAUDE_JSON_NAME,
-            abs.display()
-        );
+    for store in stores {
+        let label = format!("Would remove {} from {} for ", store.kind.entry_name(), store.kind.file());
+        for key in &store.keys {
+            show_item(&label, key.to_string_lossy().into_owned());
+        }
     }
 }
 
@@ -488,7 +497,7 @@ fn delete_all_data_items(
             results.push(PurgeResult {
                 category: item.category,
                 path: item.path.clone(),
-                deleted: result.is_ok(),
+                deleted: matches!(result, Ok(true)),
                 error: result.err().map(|e| e.to_string()),
             });
         }
@@ -500,7 +509,7 @@ fn delete_all_data_items(
 fn confirm_all_purge(
     project_data_items: &[(String, Vec<PurgeItem>)],
     orphaned_data_items: &[(String, Vec<PurgeItem>)],
-    claude_entry_count: usize,
+    stores: &[Store],
 ) -> bool {
     println!("The following items will be deleted for all projects:");
     for (label, items) in project_data_items.iter().chain(orphaned_data_items) {
@@ -510,19 +519,20 @@ fn confirm_all_purge(
             item.show_files("        ");
         }
     }
-    if claude_entry_count > 0 {
-        println!(
-            "  ~/.claude.json: remove {} project entr{}",
-            claude_entry_count,
-            if claude_entry_count == 1 { "y" } else { "ies" }
-        );
+    for store in stores.iter().filter(|store| !store.keys.is_empty()) {
+        let count = store.keys.len();
+        println!("  {}: remove {count} project entr{}", store.kind.file(), if count == 1 { "y" } else { "ies" });
+        // The projects in ~/.claude.json are already listed above.
+        for key in store.keys.iter().filter(|_| store.kind != Kind::ClaudeJson) {
+            show_item("    - ", key.to_string_lossy().into_owned());
+        }
     }
     prompt_yes_no("Proceed? [y/N] ")
 }
 
-/// Load `~/.claude.json`, or exit before anything has been deleted (D-165).
-fn load_claude_json_or_exit(path: &Path) -> ClaudeJson {
-    ClaudeJson::load(path).unwrap_or_else(|e| {
+/// Load the files with project entries, or exit before anything has been deleted (D-165).
+fn load_stores_or_exit(home: &Path) -> [Store; 3] {
+    stores::load(home).unwrap_or_else(|e| {
         eprintln!("Error: {e}; nothing was deleted");
         std::process::exit(1);
     })
@@ -563,8 +573,8 @@ fn prompt_yes_no(prompt: &str) -> bool {
     }
 }
 
-/// Print the purge summary (FR-069-07) and the backup location (FR-069-11).
-fn print_summary(results: &[PurgeResult], backup: Option<&Path>) {
+/// Print the purge summary (FR-069-07) and the backup locations (FR-069-11).
+fn print_summary(results: &[PurgeResult], backups: &[Backup]) {
     let deleted_count = results.iter().filter(|r| r.deleted).count();
     let total_count = results.len();
     let failed: Vec<&PurgeResult> = results
@@ -573,11 +583,11 @@ fn print_summary(results: &[PurgeResult], backup: Option<&Path>) {
         .collect();
 
     println!("\nPurge complete: {deleted_count}/{total_count} item(s) deleted.");
-    if let Some(backup) = backup {
-        println!(
-            "Backup of ~/.claude.json: {} (still contains the removed project entries)",
-            backup.display()
-        );
+    for backup in backups {
+        println!("Backup of {}: {} (still contains the removed project entries)", backup.file, backup.path.display());
+    }
+    if !backups.is_empty() {
+        println!("Delete the backups when you no longer need them; they may contain MCP server secrets.");
     }
 
     if !failed.is_empty() {

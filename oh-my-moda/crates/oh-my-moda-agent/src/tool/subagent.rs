@@ -14,7 +14,7 @@ fn parse_isolation(value: Option<&str>) -> IsolationMode {
         Some("remote") => IsolationMode::Remote,
         Some("none") | None => IsolationMode::None,
         Some(other) => {
-            eprintln!("Warning: unknown isolation mode '{}', defaulting to 'none'", other);
+            oh_my_moda_config::terminal_output::print(|| eprintln!("Warning: unknown isolation mode '{}', defaulting to 'none'", other));
             IsolationMode::None
         }
     }
@@ -94,6 +94,11 @@ pub struct ListSubagentsTool {
 impl ListSubagentsTool {
     pub fn new(subagent_manager: Arc<SubagentManager>) -> Self {
         Self { subagent_manager }
+    }
+
+    /// 供 `AgenticLoop::carried` 讀取子代理註冊表（lead 裁決 9）。
+    pub(crate) fn subagent_manager(&self) -> &Arc<SubagentManager> {
+        &self.subagent_manager
     }
 }
 

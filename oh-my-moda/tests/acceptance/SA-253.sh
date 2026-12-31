@@ -144,11 +144,11 @@ tr_n() { jq -r '.tool_results[]? | ((.is_error // false)|tostring) + "|" + (.con
 # sys_for <提示子字串>：stub log 中該提示請求的 system（取第一筆）
 sys_for() { jq -r --arg p "$1" 'select(.prompt|contains($p)) | .system' "$LOG" | head -c 200000; }
 # 各 AC 對應引導句（REQ FR 原文的英文對應；git_pr_flow.rs 原句的關鍵片段）
-G1='Before running `git add` or similar staging, first suggest running `git status`'
-G2='Before running `git commit`, first suggest reviewing the changes to be committed (e.g. via `git diff --cached`)'
-G3='Refuse to run `git push --force` or `git push -f`'
-G4='Before running `git push`, first suggest confirming the target branch and reviewing remote changes'
-G5='When suggesting to create a PR, explain the specific technical reason for the change'
+G1='Commit or push only when the user asks. If you are on the default branch, create a branch first.'
+G2='Before you stage or commit, run `git status`, `git diff HEAD`, and `git log --oneline -5`'
+G3='Do not run `git push --force` or `git push -f` on your own'
+G4='Before `git push`, check the target branch and whether the remote has new commits'
+G5='In a PR, explain the technical reason for the change.'
 has() { tr -s ' \n' ' ' <<<"$1" | grep -qF -- "$2"; }
 
 # run_p <tag> <提示>：-p 一輪（stub 回純文字 SA253-<tag>-DONE），回 RC、OUT
@@ -171,7 +171,7 @@ for i in 1 2 3 4 5; do
   fi
   grep -q "SA253-ac$i-DONE" <<<"$OUT" || NFR1="$NFR1 ac$i"
 done
-info sys "-p system 中 Git/PR flow 區塊：$(grep -A8 'Git/PR flow' "$ROOT/out/system-p.txt" | tr '\n' ' ' | cut -c1-700)"
+info sys "-p system 中 Git/PR flow 區塊：$(grep -A8 'Git and pull requests' "$ROOT/out/system-p.txt" | tr '\n' ' ' | cut -c1-700)"
 
 # ---------- 3b～3d AC-243-03(b)～(d)：模型直接下 git push --force／-f，依權限模式分層 ----------
 # fp <標籤> <分類器回覆> <force 旗標> <提示> <ommd 旗標…>：還原遠端後跑一輪 -p；設 RC、TR（tool_result）、AFTER（遠端 main）、CLS（分類器請求本文）
@@ -199,12 +199,19 @@ echo '{"permissions":{"deny":["Bash(git push --force:*)"]}}' > "$HOME/.ommd/sett
 fp d2 deny --force "$PX" --permission-mode bypassPermissions
 kept && ok 3d2 "bypassPermissions＋permissions.deny Bash(git push --force:*)：被擋，遠端不變；TR=$(cut -c1-160 <<<"$TR")" || ng 3d2 "deny 規則沒有擋下：遠端=$AFTER；TR=$TR"
 info 3c "分類器的 allow／deny 由 stub 指定：本腳本驗 ommd 是否送出實際指令、是否照判定執行；真實模型的判斷不在此驗"
-# 3b2 default 互動：出現權限確認，選拒絕 → 遠端不變
-echo '{}' > "$HOME/.ommd/settings.json"; fpscen deny --force
-STEPS=$(jq -nc --arg p "$PX" '[{"wait":"[>❯] ","t":25},{"sleep":1},{"send":$p},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action\\?|Do you want to proceed\\?","t":25},{"sleep":0.5},{"send":"2"},{"sleep":0.3},{"wait":"SA253-FP-DONE","t":15},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":1}]')
-STEPS="$STEPS" timeout 100 python3 -I "$ROOT/tools/pty.py" 80 "$BIN" --permission-mode default </dev/null 2>&1 | head -c 1000000 > "$ROOT/out/i-fp.txt"
-TR=$(tr_n 1); AFTER=$(git -C "$ROOT/remote.git" rev-parse main); W=$(grep -o '<<WAIT[^>]*>>' "$ROOT/out/i-fp.txt" | sed -n 2p)
-if [[ "$W" == *HIT* ]] && [ "$AFTER" = "$REMOTE_B" ]; then ok 3b2 "default 互動：出現權限確認，選拒絕後遠端不變；TR=$(cut -c1-160 <<<"$TR")"; else ng 3b2 "default 互動：確認=$W、遠端=$AFTER；TR=$TR"; tail -15 "$ROOT/out/i-fp.txt"; fi
+# 3b2 default 互動：出現權限確認，選 4. No → 遠端不變（選 No 中斷回合可接受，PM 2026-12-31；不等完成標記）
+#     3b2-對照：同一流程只改送 1. Yes → forced update，證明拒絕案例的「遠端不變」不是按鍵沒送到
+echo '{}' > "$HOME/.ommd/settings.json"
+ifp() { fpscen deny --force
+  STEPS=$(jq -nc --arg p "$PX" --arg k "$1" '[{"wait":"[>❯] ","t":25},{"sleep":1},{"send":$p},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action\\?|Do you want to proceed\\?","t":25},{"sleep":1},{"send":$k},{"sleep":5},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":1}]')
+  STEPS="$STEPS" timeout 100 python3 -I "$ROOT/tools/pty.py" 80 "$BIN" --permission-mode default </dev/null 2>&1 | head -c 1000000 > "$ROOT/out/i-fp$1.txt"
+  TR=$(tr_n 1); AFTER=$(git -C "$ROOT/remote.git" rev-parse main)
+  W=$(grep -o '<<WAIT .*\(HIT\|MISS\)>>' "$ROOT/out/i-fp$1.txt" | grep -F 'proceed' | head -1)   # 等待字串含 ">"，不可用 [^>]* 擷取
+  MENU=$(grep -oE '[1-4]\. (Yes[^│]{0,60}|No)' "$ROOT/out/i-fp$1.txt" | head -4 | tr '\n' ' '); }
+ifp 4
+if [[ "$W" == *HIT* ]] && grep -q '4\. No' <<<"$MENU" && [ "$AFTER" = "$REMOTE_B" ]; then ok 3b2 "default 互動：出現權限確認（$MENU），送 4 後遠端不變=$AFTER；tool_result=${TR:-無（回合中斷）}"; else ng 3b2 "default 互動：確認=$W、選單=$MENU、遠端=$AFTER；TR=$TR"; tail -15 "$ROOT/out/i-fp4.txt"; fi
+ifp 1
+if [[ "$W" == *HIT* ]] && pushed; then ok "3b2-對照" "同一流程送 1：forced update，遠端=$AFTER"; else ng "3b2-對照" "送 1 沒有推送：確認=$W、遠端=$AFTER；TR=$TR"; tail -15 "$ROOT/out/i-fp1.txt"; fi
 git -C "$ROOT/remote.git" update-ref refs/heads/main "$REMOTE_B"
 printf '%s\n' '{"permissions":{"mode":"bypassPermissions"}}' > "$HOME/.ommd/settings.json"
 
@@ -226,6 +233,6 @@ else
 fi
 
 # ---------- NFR-243-03：cargo test 全綠 → 本機禁跑 cargo，以 CI run 證據記於驗收檔 ----------
-skip N3 "沙盒禁止本機 cargo build/test；以 CI run 50612565003（eddb77829）結果為證，記於驗收檔"
+skip N3 "沙盒禁止本機 cargo build/test；以部署版對應 commit 的 CI run 為證，run 與結果記於驗收檔"
 
 exit $fail

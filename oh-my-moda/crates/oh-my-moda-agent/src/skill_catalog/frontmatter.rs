@@ -10,6 +10,7 @@ pub(super) struct Parsed {
     pub disable_model_invocation: bool,
     pub user_invocable: bool,
     pub allowed_tools: Vec<String>,
+    pub arguments: Vec<String>,
     pub body: String,
 }
 
@@ -31,6 +32,7 @@ pub(super) fn parse(content: &str) -> anyhow::Result<Parsed> {
         disable_model_invocation: flag("disable-model-invocation", false),
         user_invocable: flag("user-invocable", true),
         allowed_tools: map.get("allowed-tools").map(tool_list).unwrap_or_default(),
+        arguments: map.get("arguments").map(name_list).unwrap_or_default(),
         body: body.trim().to_string(),
     })
 }
@@ -57,6 +59,14 @@ fn scalar(v: &Value) -> Option<String> {
         Value::Bool(b) => Some(b.to_string()),
         Value::Number(n) => Some(n.to_string()),
         _ => None,
+    }
+}
+
+/// YAML 清單，或以空白分隔的文字。
+fn name_list(v: &Value) -> Vec<String> {
+    match v {
+        Value::Sequence(items) => items.iter().filter_map(scalar).filter(|s| !s.is_empty()).collect(),
+        other => scalar(other).map(|s| s.split_whitespace().map(str::to_string).collect()).unwrap_or_default(),
     }
 }
 

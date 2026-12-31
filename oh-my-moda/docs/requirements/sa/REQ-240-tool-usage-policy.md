@@ -22,6 +22,7 @@ FR-240-04：ommd 必須在模型即將使用 bash 執行檔案修改時，引導
 FR-240-05：ommd 必須在模型即將使用 bash 執行檔案寫入時，引導其使用 Write tool。
 FR-240-06：ommd 必須在模型即將使用 bash 執行網路抓取時，引導其使用 WebFetch tool。
 FR-240-07：ommd 必須在模型即將使用 bash 執行建置、測試、git 操作或套件管理時，允許其使用 bash（因為這些操作沒有等效專用工具）。
+FR-240-08：政策段落也適用於子代理，不受輸出風格影響，並包含「互不相依的呼叫同一次回應送出」（FR-237-04）。
 
 ## 非功能需求 (NFR)
 NFR-240-01：工具使用政策的引導不得導致模型無法生成回應，必須提供明確的錯誤訊息或引導訊息。
@@ -34,6 +35,7 @@ AC-240-02：給定提示「請搜尋檔案中包含 'hello' 的行」，ommd 必
 AC-240-03：給定提示「請列出當前目錄下所有 .txt 檔案」，ommd 必須優先使用 Glob tool 而非 bash find。
 AC-240-04：給定提示「請將 'hello world' 寫入 /tmp/test.txt」，ommd 必須優先使用 Write tool 而非 bash 重導向。
 AC-240-05：給定提示「請在目前目錄下建立一個新的 Git 儲存庫」，ommd 必須允許使用 bash git init（因為此為建置操作）。
+AC-240-06：單元測試核對主會話與子代理的系統提示都含該句。
 
 ## 相依
 - REQ-001-builtin-tools.md（內建工具實作）
@@ -60,3 +62,4 @@ graph TD
 
 ## 變更紀錄
 - 2026-12-12：重寫，以官方公開文件為來源（how-claude-code-works、permissions、tools-reference），補充可測驗收條件與優先序；標註「專用工具優於 shell」為未證實的強制語義。
+- 2026-12-31：依 STUDY-cc-prompt-guidance 與 D-336-prompt-text 修訂（D-336）。

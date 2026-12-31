@@ -74,9 +74,12 @@ fn allow_never_uses_text_matching() {
 /// deny 不得比同一寫法的 allow 窄，否則換個寫法就會被 allow 放行。
 #[test]
 fn single_slash_deny_covers_what_allow_covers() {
+    // 單一斜線以起始目錄 `/p` 為起點（FR-298-08）
     for raw in ["x", "./x", "/p/x", "s/../x"] {
-        assert!(allow_write("Edit(/p/x)", raw), "{raw}");
-        assert!(hit(RuleList::Deny, "Edit(/p/x)", "Write", AccessKind::Write, raw), "{raw}");
+        assert!(allow_write("Edit(/x)", raw), "{raw}");
+        assert!(hit(RuleList::Deny, "Edit(/x)", "Write", AccessKind::Write, raw), "{raw}");
+        assert!(!allow_write("Edit(/p/x)", raw), "不再是絕對路徑：{raw}");
+        assert!(hit(RuleList::Deny, "Edit(/p/x)", "Write", AccessKind::Write, raw), "來源不明時照舊擋下：{raw}");
     }
     assert!(deny_read("Read(/p/*.txt)", "/p/s/a.txt"), "舊比對的 * 可跨越 /");
     assert!(!hit(RuleList::Allow, "Read(/p/*.txt)", "Read", AccessKind::Read, "/p/s/a.txt"));

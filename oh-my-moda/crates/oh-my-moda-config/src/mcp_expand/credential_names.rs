@@ -60,6 +60,7 @@ const NAMES: &[&str] = &[
     "OMD_REMOTE_KEYS",
     "OMMD_API_KEY",
     "OMMD_AUTH_TOKEN",
+    "OMMD_CUSTOM_HEADERS",
     "OMMD_REMOTE_KEY",
     "OMMD_REMOTE_KEYS",
     "OMMD_TRUST_WORKSPACE", // 不是憑證；在 `SENSITIVE_ENV_VARS` 內
@@ -96,7 +97,7 @@ const ENDPOINTS: &[&str] = &[
 pub(super) fn is_credential(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     let matches = |(prefix, suffix): &(&str, &str)| name.strip_prefix(prefix).is_some_and(|rest| rest.ends_with(suffix));
-    NAMES.contains(&name.as_str()) || PATTERNS.iter().any(matches)
+    crate::env::supplier::is_supplier_key(&name) || NAMES.contains(&name.as_str()) || PATTERNS.iter().any(matches)
 }
 
 pub(super) fn is_endpoint(name: &str) -> bool {

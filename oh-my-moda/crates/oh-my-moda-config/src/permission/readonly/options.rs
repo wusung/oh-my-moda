@@ -1,7 +1,7 @@
 //! 選項解析。只認列出的選項；看不懂的（含長選項縮寫）一律拒絕。
 //!
 //! 未加引號的萬用字元只能是檔案引數。它可能展開成好幾個字詞：在選項、選項的值或樣式的位置時，
-//! 第二個之後的字詞會變成別的引數，與這裡解析的結果不同。
+//! 第二個之後的字詞會變成別的引數，與這裡解析的結果不同。例外是 [`Spec::wild_values`]。
 
 use super::Checked;
 use crate::bash_script::ShellWord;
@@ -25,6 +25,8 @@ pub(super) struct Spec {
     pub long_values: &'static [&'static str],
     /// 值是要讀取的檔案的長選項。
     pub long_files: &'static [&'static str],
+    /// [`Self::long_values`] 中，`--名稱=` 之後可以有未加引號的萬用字元的選項：不論展開成幾個字詞，都仍是同一個選項（D-271）。
+    pub wild_values: &'static [&'static str],
     /// 不是空的：第一個引數是樣式，除非出現其中一個選項。
     pub pattern: &'static [&'static str],
     /// 為真時，必須帶值的長選項只接受 `--名稱=值`；`--名稱 值` 的下一個引數會變成值，git 的 `--format --output=z` 因此會寫檔。
@@ -45,11 +47,17 @@ impl Spec {
         long: &[],
         long_values: &[],
         long_files: &[],
+        wild_values: &[],
         pattern: &[],
         joined: false,
         single: false,
         attached_required: "",
     };
+
+    /// `text` 以 [`Self::wild_values`] 的 `--名稱=` 開頭；這一段沒有萬用字元，展開後不變。
+    pub fn keeps_option(&self, text: &str) -> bool {
+        text.strip_prefix("--").and_then(|long| long.split_once('=')).is_some_and(|(name, _)| self.wild_values.contains(&name))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -84,7 +92,10 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
             continue;
         }
         let unknown = || format!("option {text}");
-        fixed(word)?;
+        let keeps = spec.keeps_option(&text);
+        if !keeps {
+            fixed(word)?;
+        }
         if let Some(long) = text.strip_prefix("--") {
             let (name, value) = match long.split_once('=') {
                 Some((name, _)) => (name, Some(word.from(name.chars().count() + 3))),
@@ -96,7 +107,9 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
                     None if spec.joined => return Err(unknown()),
                     None => rest.next().cloned().ok_or_else(unknown)?,
                 };
-                fixed(&value)?;
+                if !keeps {
+                    fixed(&value)?;
+                }
                 p.paths.extend(spec.long_files.contains(&name).then_some(value));
             } else if !spec.long.contains(&name) {
                 return Err(unknown());

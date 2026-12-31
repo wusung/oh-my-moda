@@ -1,4 +1,4 @@
-use super::format::{done, duration, progress, thinking_note, tokens};
+use super::format::{compacting, done, duration, progress, thinking_note, tokens};
 use super::verbs::VERBS;
 use chrono::NaiveTime;
 use oh_my_moda_agent::stream_status::{Snapshot, Thinking};
@@ -51,6 +51,13 @@ fn progress_line_formats() {
     assert_eq!(tail(line(17, thinking(9))), " Cruising… (17s · ↓ 80 tokens · thinking)");
     assert_eq!(tail(line(18, thinking(10))), " Cruising… (18s · ↓ 80 tokens · still thinking)");
     assert_eq!(tail(line(43, thinking(35))), " Cruising… (43s · ↓ 80 tokens · thinking some more)");
+}
+
+#[test]
+fn compacting_line_shows_elapsed_time() {
+    let tail = |s: String| s.chars().skip(1).collect::<String>();
+    assert_eq!(tail(compacting(secs(3))), " Compacting conversation… (3s)");
+    assert_eq!(tail(compacting(secs(65))), " Compacting conversation… (1m 5s)");
 }
 
 #[test]

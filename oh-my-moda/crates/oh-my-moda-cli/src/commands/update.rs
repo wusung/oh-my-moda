@@ -16,9 +16,9 @@ use std::process;
 use std::time::{Duration, Instant};
 
 mod replace;
-mod version;
+pub(crate) mod version;
 
-use replace::{TempFile, atomic_replace_with_backup, prepare_new_binary};
+use replace::{TempFile, atomic_replace_with_backup, clear_stale_temps, clear_current_temp, install_sigint_handler, prepare_new_binary, set_current_temp};
 use version::version_lt;
 
 /// 舊版執行檔備份副檔名。
@@ -65,6 +65,8 @@ enum InstallMethod {
 enum Outcome {
     UpToDate,
     Updated { version: String },
+    /// 新版高於組織允許的上限，不更新（REQ-340 FR-340-04）。
+    AboveMaximum { version: String, maximum: String },
 }
 
 /// 更新流程錯誤。
@@ -111,6 +113,8 @@ impl From<reqwest::Error> for UpdateError {
 
 /// `ommd update` / `ommd upgrade` 進入點（別名）。
 pub(crate) async fn run() {
+    install_sigint_handler();
+
     if let InstallMethod::PackageManager { hint } = detect_install_method() {
         println!("{hint}");
         return;
@@ -129,6 +133,9 @@ pub(crate) async fn run() {
     match result {
         Ok(Outcome::UpToDate) => println!("ommd 已是最新版本 ({current})，不做任何修改。"),
         Ok(Outcome::Updated { version }) => println!("ommd 已更新 {current} → {version}。"),
+        Ok(Outcome::AboveMaximum { version, maximum }) => {
+            println!("最新版本 {version} 高於組織允許的最高版本 {maximum}，不更新（目前版本 {current}）。");
+        }
         Err(e) => {
             eprintln!("ommd update: 更新失敗：{e}；現行安裝未變更。");
             process::exit(1);
@@ -196,6 +203,11 @@ async fn update_exe(exe: &Path, current: &str, endpoint: &str, timeouts: &Timeou
     if !version_lt(current, &latest.version).map_err(UpdateError::VersionParse)? {
         return Ok(Outcome::UpToDate);
     }
+    if let Some(maximum) = crate::setup::version_gate::maximum() {
+        if version_lt(&maximum, &latest.version).map_err(UpdateError::VersionParse)? {
+            return Ok(Outcome::AboveMaximum { version: latest.version, maximum });
+        }
+    }
     apply_update(exe, &latest, timeouts).await?;
     Ok(Outcome::Updated { version: latest.version })
 }
@@ -216,15 +228,22 @@ async fn fetch_latest(endpoint: &str, timeouts: &Timeouts) -> Result<LatestRelea
 
 /// 執行更新：下載、SHA-256 驗證、設定權限、原子替換並保留 `.prev` 備份。
 async fn apply_update(exe: &Path, latest: &LatestRelease, timeouts: &Timeouts) -> Result<(), UpdateError> {
+    let dir = exe.parent().unwrap_or(Path::new("."));
+    // 更新開始時清除同目錄中 PID 已不存在的舊暫存檔；不動正在執行的另一個更新。
+    clear_stale_temps(dir);
+
     let mut prev = exe.as_os_str().to_owned();
     prev.push(PREV_BACKUP_SUFFIX);
 
     // 暫存檔與執行檔同目錄（同一檔案系統，rename 才具原子性）；失敗時由 TempFile 刪除。
     let temp = TempFile::beside(exe, "new");
+    set_current_temp(temp.path());
     download_to_file(&latest.url, temp.path(), timeouts).await?;
     verify_sha256(temp.path(), &latest.sha256)?;
     prepare_new_binary(exe, temp.path())?;
     atomic_replace_with_backup(exe, temp.path(), Path::new(&prev))?;
+    // 暫存檔已被 rename 消耗，解除註冊。
+    clear_current_temp();
     Ok(())
 }
 

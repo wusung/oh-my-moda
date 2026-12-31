@@ -33,6 +33,14 @@ fn cli_agent_wins_over_settings() {
         initial_prompt: None,
         disallowed_tools: None,
         is_builtin: false,
+        from_repo: false,
+        mcp: Default::default(),
+        hooks: Default::default(),
+        effort: None,
+        max_turns: None,
+        permission_mode: None,
+        skills: Default::default(),
+        instructions: Default::default(),
     };
     m.register_agent_type(at.clone());
     let sa = resolve(&Some("cli-agent".into()), &Some("settings-agent".into()), &m)
@@ -55,6 +63,14 @@ fn from_agent_type_empty_tools_is_none() {
         initial_prompt: None,
         disallowed_tools: None,
         is_builtin: false,
+        from_repo: false,
+        mcp: Default::default(),
+        hooks: Default::default(),
+        effort: None,
+        max_turns: None,
+        permission_mode: None,
+        skills: Default::default(),
+        instructions: Default::default(),
     };
     let sa = SessionAgent::from_agent_type(&at);
     assert_eq!(sa.tools, None);
@@ -83,6 +99,14 @@ fn agent_replaces_system_prompt_builtin_false() {
         initial_prompt: None,
         disallowed_tools: None,
         is_builtin: true,
+        from_repo: false,
+        mcp: Default::default(),
+        hooks: Default::default(),
+        effort: None,
+        max_turns: None,
+        permission_mode: None,
+        skills: Default::default(),
+        instructions: Default::default(),
     };
     assert!(!super::agent_replaces_system_prompt(&builtin_at));
     assert_eq!(super::agent_system_prompt(&builtin_at), None);
@@ -98,6 +122,14 @@ fn agent_replaces_system_prompt_builtin_false() {
         initial_prompt: None,
         disallowed_tools: None,
         is_builtin: false,
+        from_repo: false,
+        mcp: Default::default(),
+        hooks: Default::default(),
+        effort: None,
+        max_turns: None,
+        permission_mode: None,
+        skills: Default::default(),
+        instructions: Default::default(),
     };
     assert!(super::agent_replaces_system_prompt(&custom_at));
     assert_eq!(super::agent_system_prompt(&custom_at), Some("CUSTOM-PROMPT".to_string()));
@@ -113,6 +145,14 @@ fn agent_replaces_system_prompt_builtin_false() {
         initial_prompt: None,
         disallowed_tools: None,
         is_builtin: false,
+        from_repo: false,
+        mcp: Default::default(),
+        hooks: Default::default(),
+        effort: None,
+        max_turns: None,
+        permission_mode: None,
+        skills: Default::default(),
+        instructions: Default::default(),
     };
     assert!(!super::agent_replaces_system_prompt(&empty_at));
     assert_eq!(super::agent_system_prompt(&empty_at), None);

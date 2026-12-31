@@ -8,12 +8,15 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 const MARK: char = '\u{4}';
 const END_OK: &str = "\u{4}";
 const END_ERROR: &str = "\u{4}error";
+/// 對話由另一條連線接管（REQ-395 FR-395-06）；之後伺服器關閉連線。
+const TAKEN_OVER: &str = "\u{4}taken-over";
 
 /// 用戶端讀到的一行。
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Frame {
     Text(String),
     End { ok: bool },
+    TakenOver,
     /// 對方在回覆結束之前關閉連線。
     Disconnected,
 }
@@ -38,6 +41,11 @@ pub(super) async fn write_end<W: AsyncWrite + Unpin>(writer: &mut W, ok: bool) -
     writer.flush().await
 }
 
+pub(super) async fn write_taken_over<W: AsyncWrite + Unpin>(writer: &mut W) -> std::io::Result<()> {
+    writer.write_all(format!("{TAKEN_OVER}\n").as_bytes()).await?;
+    writer.flush().await
+}
+
 pub(super) async fn read_frame<R: AsyncBufRead + Unpin>(reader: &mut R) -> std::io::Result<Frame> {
     let mut buf = String::new();
     reader.read_line(&mut buf).await?;
@@ -48,6 +56,7 @@ pub(super) async fn read_frame<R: AsyncBufRead + Unpin>(reader: &mut R) -> std::
     Ok(match line {
         END_OK => Frame::End { ok: true },
         END_ERROR => Frame::End { ok: false },
+        TAKEN_OVER => Frame::TakenOver,
         _ => Frame::Text(line.strip_prefix(MARK).unwrap_or(line).to_string()),
     })
 }

@@ -59,7 +59,9 @@ fn four_keys_merge_across_layers_in_any_spelling() {
             let (s, fail, warnings) = merge(four_keys(user, !on, "low"), four_keys(project, on, "high"));
             assert!(!fail, "{user:?} {project:?}：{warnings:?}");
             assert_eq!(s.excluded_commands, ["low", "high"]);
-            assert_eq!((s.fail_if_unavailable, s.allow_unsandboxed_commands), (on, on));
+            assert_eq!(s.fail_if_unavailable, on);
+            // 兩層必有一層是 `false`：專案層只能收緊，不能把使用者層的 `false` 改回 `true`（SA-354）。
+            assert!(!s.allow_unsandboxed_commands, "{user:?} {project:?} {on}");
             assert_eq!(s.certificate_masking.paths, [PathBuf::from("low"), PathBuf::from("high")]);
             let legacy = [user, project].iter().filter(|k| **k == SNAKE).count() * 4;
             assert_eq!(warnings.len(), legacy, "每層每鍵一次：{warnings:?}");

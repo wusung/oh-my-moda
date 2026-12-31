@@ -12,9 +12,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 mod answer;
+pub mod cancel;
 #[cfg(unix)]
 mod esc_key;
 pub mod menu;
+pub mod permission;
 mod prompt;
 
 pub use prompt::ask_line;

@@ -35,9 +35,18 @@ pub(super) fn thinking_note(thinking: Thinking) -> Option<String> {
     }
 }
 
+fn symbol(elapsed: Duration) -> char {
+    SYMBOLS[(elapsed.as_millis() / SYMBOL_INTERVAL_MS) as usize % SYMBOLS.len()]
+}
+
+/// 壓縮對話時的進度列：`✶ Compacting conversation… (3s)`。
+pub(super) fn compacting(elapsed: Duration) -> String {
+    format!("{} Compacting conversation… ({})", symbol(elapsed), duration(elapsed))
+}
+
 /// 進度列：`✶ <動詞>… (12s · ↓ 635 tokens · thinking)`；收到回應前沒有括號。
 pub(super) fn progress(elapsed: Duration, verb: &str, stream: &Snapshot) -> String {
-    let symbol = SYMBOLS[(elapsed.as_millis() / SYMBOL_INTERVAL_MS) as usize % SYMBOLS.len()];
+    let symbol = symbol(elapsed);
     if !stream.received {
         return format!("{symbol} {verb}…");
     }

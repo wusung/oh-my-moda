@@ -39,6 +39,9 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
     trust::link_child(&mut cmd, trust::ATTACH_ENV, &latest.id, store);
     cmd.arg("--resume").arg(&conversation).current_dir(&session_folder);
+    if trust::recorded_args(&latest.argv).is_some_and(|args| args.safe_mode) {
+        cmd.arg(trust::SAFE_MODE_FLAG); // REQ-051 FR-051-09
+    }
     if oh_my_moda_config::trust::run_requested() {
         cmd.arg(trust::FLAG);
     }

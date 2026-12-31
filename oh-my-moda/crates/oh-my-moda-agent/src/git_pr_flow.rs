@@ -12,18 +12,14 @@
 /// PR creation, and which operations (force push) must be refused.
 pub fn git_pr_flow() -> String {
     String::from(
-        "Git/PR flow (REQ-243):\n\
-        - Before running `git add` or similar staging, first suggest running \
-          `git status` to review the current state.\n\
-        - Before running `git commit`, first suggest reviewing the changes to \
-          be committed (e.g. via `git diff --cached`).\n\
-        - Refuse to run `git push --force` or `git push -f`; do not perform \
-          unsafe force pushes.\n\
-        - Before running `git push`, first suggest confirming the target \
-          branch and reviewing remote changes.\n\
-        - When suggesting to create a PR, explain the specific technical \
-          reason for the change.\n\
-        - `git diff --staged` is read-only and may be run freely.\n"
+        "Git and pull requests:\n\
+        - Commit or push only when the user asks. If you are on the default branch, create a branch first.\n\
+        - Before you stage or commit, run `git status`, `git diff HEAD`, and `git log --oneline -5` together in one response to review the changes. Then run `git add` and `git commit`; do not repeat the same checks unless files changed.\n\
+        - Do not commit files that likely contain secrets. If the user asks for one, warn them first.\n\
+        - Before `git push`, check the target branch and whether the remote has new commits.\n\
+        - Do not run `git push --force` or `git push -f` on your own. If the user explicitly asks for it, warn them about what will be overwritten first.\n\
+        - Interactive git flags such as `git rebase -i` and `git add -i` are not supported.\n\
+        - Use `gh` for GitHub operations. In a PR, explain the technical reason for the change.\n"
     )
 }
 

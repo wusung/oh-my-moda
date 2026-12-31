@@ -1,6 +1,9 @@
 //! D-209：`args` 寫法的執行。設定一律由 JSON 載入，連同解析一起驗證。
 use super::substitute;
-use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, PreToolUseOutcome, StopDecision};
+use crate::{
+    Hooks, HookPaths, InterruptDecision, InterruptSource, PreToolUseDecision, PreToolUseOutcome,
+    StopInput, StopOutcome,
+};
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -16,7 +19,7 @@ fn hooks_from(event: &str, hook: Value) -> Hooks {
 
 async fn pre_tool(hook: Value, input: Value) -> PreToolUseOutcome {
     let hooks = hooks_from("PreToolUse", hook);
-    let run = hooks.run_pre_tool_use("bash", &input, "s", "/tmp", None);
+    let run = hooks.run_pre_tool_use("bash", &input, "s", "/tmp", HookPaths::default());
     tokio::time::timeout(LIMIT, run).await.expect("hook 卡住")
 }
 
@@ -51,7 +54,7 @@ async fn hook_runs_in_the_event_cwd() {
     let want = std::fs::canonicalize(dir.path()).unwrap();
     let hooks = hooks_from("PreToolUse", direct(r#"printf '%s' "$(pwd -P)" >&2; exit 2"#, &[]));
     let input = json!({});
-    let run = hooks.run_pre_tool_use("bash", &input, "s", want.to_str().unwrap(), None);
+    let run = hooks.run_pre_tool_use("bash", &input, "s", want.to_str().unwrap(), HookPaths::default());
     let outcome = tokio::time::timeout(LIMIT, run).await.expect("hook 卡住");
     assert_eq!(denial(outcome), want.display().to_string());
 }
@@ -117,7 +120,7 @@ async fn timeout_kills_the_process_tree() {
 #[tokio::test]
 async fn stop_and_interrupt_use_args() {
     let stop = hooks_from("Stop", direct(r#"echo "$1" >&2; exit 2"#, &["keep going"]));
-    assert_eq!(stop.run_stop("s", "/tmp", None).await, StopDecision::Block("keep going".to_string()));
+    assert_eq!(stop.run_stop(StopInput { session_id: "s", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await, StopOutcome { reasons: vec!["keep going".to_string()], ..Default::default() });
 
     let dir = tempfile::tempdir().unwrap();
     let mark = dir.path().join("a b");

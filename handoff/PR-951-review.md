@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-951-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 23cd0564ccabac4657ed94c0fc20ae1f7a7c6c63
+**Review：** PASS
+
+SA-359（PR #951，批次 1b）：實作符合 REQ-319 與交接單 AC。FR-319-09 的伺服器 `timeout`（≥1000 ms、無效值忽略並僅警告一次、只套用於 tools/call）、`MCP_TOOL_TIMEOUT`、10 分鐘兜底，以及閒置上限（`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`，預設 5 分鐘，0 停用，1～999 以 1000 計，伺服器 timeout 較長時以它為準，等待回應標頭亦計入閒置，無固定 60 秒上限）在 `oh-my-moda-config/src/mcp.rs`、`oh-my-moda-mcp/src/{timeouts,http,idle,cancel,response,client,connection}.rs` 實作；逾時／閒置／future 被丟棄時在背景送 `notifications/cancelled`，shutdown 與 initialize 不送（`http/cancel.rs`，NFR-319-04）；錯誤補「結果不明」說明（`outcome.rs`，HTTP／stdio 共用）。FR-319-13／FR-319-17：`mcp list`／`mcp get` 健康檢查改用 `McpClient::connect`，5 秒上限，完成 `initialize` 與 `notifications/initialized` 才算可達，HTML 不可達，401 或未設 `Authorization` 的 403 顯示「需要登入（HTTP 401）」，設定了 `Authorization` 仍被拒則說明標頭被拒且不洩漏設定值，JSON-RPC 錯誤顯示 `code` 與 Server message（`commands/mcp/health.rs` 的 `classify`）；stdio 健檢同樣要求完成交握，檢查後子行程不殘留。新增測試 `sa359_mcp_timeouts.rs`（12 支，對應 AC-319-09 所列全部名稱）、`sa359_mcp_health.rs`（11 支，對應 AC-319-13：正常、HTML、401 有無 Authorization、JSON-RPC 錯誤、400 JSON-RPC 與純文字對照、逾時、未核准不連線、stdio 不殘留、stderr 控制字元去除）、`sa359_mcp_timeout.rs`（2 支）；既有 `d114`/`d116`/`d151`/`d207` 測試已同步「只計 initialize 的連線次數」與每個請求攜帶展開後標頭值。CI：`oh-my-moda-mcp` 41、`oh-my-moda-config --lib mcp` 87、`oh-my-moda-cli mcp` 174、`d151_`/`d114_`/`d207_`、`sa047_`、`real_shell`、`sa104_` 於相關 head 均已 PASS；本 PR 不改 scripts/hooks/.claude/.github/AGENTS.md，無巢狀重複目錄、備份暫存檔、衝突標記或憑證外洩。
+
+備註：
+- PR 順帶修三個偶發失敗測試（sa047 綁定埠可能被搶佔、real_shell sudo 完整路徑與隨機後綴含 `rm`、sa104 背景行程存活判斷），皆只改測試、不改產品碼，CI 已綠。
+- 驗收腳本 `tests/acceptance/SA-131.sh`、`SA-086.sh`、`D-207.sh`、`D-151.sh`、`D-116.sh` 僅列出未修改，留給後續批次。
+- stdio 的 JSON-RPC 錯誤在健康檢查仍以不可達文字顯示，未走 `McpServerError`；「標頭等待 60 秒」AC 以短閒置上限驗證，未實際等待 70 秒；上述兩項為交接單「1b 未做」已列明，不阻礙本 PR 合入。

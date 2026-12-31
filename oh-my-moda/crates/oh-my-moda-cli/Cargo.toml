@@ -13,6 +13,7 @@ regex = { workspace = true }
 oh-my-moda-config = { path = "../oh-my-moda-config" }
 oh-my-moda-model  = { path = "../oh-my-moda-model" }
 oh-my-moda-agent  = { path = "../oh-my-moda-agent" }
+oh-my-moda-mcp    = { path = "../oh-my-moda-mcp" }
 oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
 oh-my-moda-hooks  = { path = "../oh-my-moda-hooks" }
 clap = { workspace = true, features = ["derive"] }
@@ -22,6 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 anyhow = { workspace = true }
+async-trait = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 dirs = { workspace = true }
@@ -37,6 +39,8 @@ rustyline = "14.0.0"
 jsonschema = { version = "0.66", default-features = false, features = ["idna"] }
 tempfile = { workspace = true }
 libc = { workspace = true }
+# SA-395：遠端控制連線的 keepalive；tokio 已相依同一版
+socket2 = { version = "0.6", features = ["all"] }
 log = "0.4"
 crossterm = "0.29.0"
 chrono = { workspace = true }
@@ -52,13 +56,17 @@ daemonize = "0.5.0"
 # D-287 裁決 A：只有測試建置啟用 test-registry-root（ommd 測試行程讀 OMMD_TEST_REGISTRY_ROOT）。
 oh-my-moda-config = { path = "../oh-my-moda-config", features = ["test-registry-root"] }
 assert_cmd = { workspace = true }
-async-trait = { workspace = true }
 futures = { workspace = true }
 predicates = { workspace = true }
 # D-244：測試用 TLS stub（執行時產生 CA）；版本與 features 同 oh-my-moda-model
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 tempfile = { workspace = true }
+# SA-376：測試中以 PKCS#8 加密私鑰（模擬加密用戶端私鑰檔）；版本與 features 同 oh-my-moda-model
+pkcs8 = { version = "0.10", default-features = false, features = ["std", "pem", "encryption"] }
+pkcs5 = { version = "0.7", default-features = false, features = ["pbes2"] }
+# D-087：測試用 WebSocket 伺服器；版本同 oh-my-moda-mcp
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 zip = { workspace = true }
 
 [[test]]

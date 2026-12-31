@@ -7,7 +7,12 @@
 //! - `read_timeout`：閒置逾時，兩次讀取之間（含等待回應標頭）沒有資料才逾時，
 //!   保留 80ddbf6ef 的目的（後端卡住時不無限等待），但不切斷持續輸出的回應。
 
+mod api_timeout;
+
+pub use api_timeout::{API_TIMEOUT_ENV, ApiTimeout};
+
 use crate::error::{TransportError, TransportKind};
+use crate::tls::connection_hint;
 use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
@@ -27,6 +32,8 @@ pub const READ_TIMEOUT_ENV: &str = "OMMD_MODEL_READ_TIMEOUT_SECS";
 pub struct ClientTimeouts {
     pub connect: Duration,
     pub read: Duration,
+    /// `API_TIMEOUT_MS`；`None` 代表未設，等待標頭也以 `read` 為限（SA-332）。
+    pub api_timeout: Option<ApiTimeout>,
 }
 
 impl Default for ClientTimeouts {
@@ -34,6 +41,7 @@ impl Default for ClientTimeouts {
         Self {
             connect: Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS),
             read: Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS),
+            api_timeout: None,
         }
     }
 }
@@ -46,16 +54,18 @@ impl ClientTimeouts {
         Self {
             connect: env_secs(CONNECT_TIMEOUT_ENV).unwrap_or(d.connect),
             read: env_secs(READ_TIMEOUT_ENV).unwrap_or(d.read),
+            api_timeout: api_timeout::from_env(),
         }
     }
 
     /// 建立不設總時限、只設連線與閒置讀取逾時的 client；帶金鑰，不跟隨跨主機重新導向（D-115）。
     pub fn build_client(&self) -> Client {
-        crate::tls::model_client_builder()
-            .connect_timeout(self.connect)
-            .read_timeout(self.read)
-            .build()
-            .expect("reqwest client with connect/read timeouts should build")
+        let mut builder = crate::tls::model_client_builder().connect_timeout(self.connect);
+        if self.api_timeout.is_none() {
+            // 有設 `API_TIMEOUT_MS` 時由 `api_timeout` 模組計時。
+            builder = builder.read_timeout(self.read);
+        }
+        builder.build().expect("reqwest client with connect/read timeouts should build")
     }
 
     /// 把 reqwest 錯誤轉成可區分「連線逾時」與「讀取逾時」的訊息，
@@ -72,7 +82,7 @@ impl ClientTimeouts {
         if let Some(invalid) = crate::tls::invalid_proxy(e) {
             return anyhow::Error::new(invalid);
         }
-        let message = if e.is_timeout() && e.is_connect() {
+        let mut message = if e.is_timeout() && e.is_connect() {
             format!(
                 "{} {} failed: connect timeout after {}s ({}): {}",
                 action,
@@ -93,13 +103,19 @@ impl ClientTimeouts {
         } else {
             format!("{} {} failed: {}", action, host, error_chain(e))
         };
+        if let Some(hint) = connection_hint(e) {
+            message = format!("{message}; {hint}");
+        }
         anyhow::Error::new(TransportError { kind: TransportKind::of(e), message, header_timeout: None })
     }
 
     /// 讀完非串流回應本體並解析 JSON。讀取失敗（逾時、中斷）沿用 [`Self::describe`]（可重試）；
     /// 本體完整但不是合法 JSON 屬解析錯誤（不重試，D-106）。
-    pub(crate) async fn read_json(&self, host: &str, response: reqwest::Response) -> Result<Value, anyhow::Error> {
-        let body = response.bytes().await.map_err(|e| self.describe("response read from", host, &e))?;
+    pub(crate) async fn read_json(&self, host: &str, mut response: reqwest::Response) -> Result<Value, anyhow::Error> {
+        let mut body = Vec::new();
+        while let Some(chunk) = self.idle("response read from", host, response.chunk()).await? {
+            body.extend_from_slice(&chunk);
+        }
         serde_json::from_slice(&body).map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))
     }
 

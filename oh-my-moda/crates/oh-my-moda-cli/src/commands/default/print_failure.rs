@@ -10,6 +10,10 @@ pub(super) fn print_failure(
     msg: &str,
     make_result: &dyn Fn(bool, &str, &str) -> serde_json::Value,
 ) {
+    if super::print_budget::print(e, output_format, make_result) {
+        let _ = io::stdout().flush();
+        return;
+    }
     match output_format {
         "json" | "stream-json" => {
             let subtype = if msg.contains("maximum iterations") {
@@ -21,9 +25,9 @@ pub(super) fn print_failure(
         }
         _ => {
             if let Some(out) = e.downcast_ref::<oh_my_moda_agent::InterruptedOutput>() {
-                println!("{}", out.text);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&out.text));
             }
-            eprintln!("ommd: {}", msg);
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(msg));
         }
     }
     let _ = io::stdout().flush();

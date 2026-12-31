@@ -12,6 +12,8 @@
 pub mod default_line;
 pub mod display;
 pub mod exec;
+pub mod git_info;
+pub mod git_watch;
 pub mod payload;
 pub mod sanitize;
 pub mod worker;
@@ -20,6 +22,7 @@ pub mod worker;
 mod tests;
 
 use oh_my_moda_agent::Agent;
+use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_config::settings::statusline::StatusLineSettings;
 use oh_my_moda_config::settings::Settings;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,6 +36,7 @@ struct Runtime {
     display: Arc<display::Display>,
     info: Mutex<SessionInfo>,
     cfg: Mutex<StatusLineSettings>,
+    git: git_watch::GitWatch,
     reload: bool,
     started: AtomicBool,
 }
@@ -53,42 +57,65 @@ pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
         Arc::new(display::term_size),
         Arc::new(move |out: String| sink_display.on_output(&out)),
     );
-    let _ = RUNTIME.set(Runtime { tx, display, info: Mutex::new(info), cfg: Mutex::new(cfg), reload, started: AtomicBool::new(false) });
+    let git = git_watch::GitWatch::spawn(tx.clone(), Arc::new(git_watch::query_git));
+    let _ = RUNTIME.set(Runtime { tx, display, info: Mutex::new(info), cfg: Mutex::new(cfg), git, reload, started: AtomicBool::new(false) });
 }
 
 /// D-124：切換會話後呼叫；會話 id、名稱、transcript 與時長改為新會話，下次提示框立即更新。
 pub fn switch_session(session: Option<uuid::Uuid>, name: Option<String>) {
     let Some(rt) = RUNTIME.get() else { return };
     let mut info = rt.info.lock().unwrap_or_else(|e| e.into_inner());
-    let project_dir = info.project_dir.clone();
-    *info = SessionInfo { project_dir, ..SessionInfo::new(session, &info.version, name) };
+    let (project_dir, agent) = (info.project_dir.clone(), info.agent.clone());
+    *info = SessionInfo { project_dir, agent, ..SessionInfo::new(session, &info.version, name) };
     rt.started.store(false, Ordering::SeqCst);
+}
+
+/// hook 的 `sessionTitle` 重新命名時呼叫；只改狀態列的會話名稱，不動其他欄位。
+pub fn rename(name: &str) {
+    let Some(rt) = RUNTIME.get() else { return };
+    let mut info = rt.info.lock().unwrap_or_else(|e| e.into_inner());
+    info.session_name = Some(name.to_string());
+}
+
+/// 附加目錄的實際位置，去除重複；啟動時已固定，這裡不重新解析。
+fn added_dirs() -> Vec<String> {
+    let mut dirs: Vec<String> = Vec::new();
+    for dir in oh_my_moda_config::block::additional_directories(std::path::Path::new(&payload::current_dir())) {
+        let dir = dir.real.to_string_lossy().into_owned();
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
 }
 
 /// 取樣會話狀態並組出 stdin JSON。
 pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value {
-    let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    let (mut pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
+    pricing = pricing.with_providers(&agent.settings);
     let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
-    // model_limits 是非同步抓取並快取；snapshot_payload 為同步路徑，只讀快取不發請求，
-    // 未快取時退回 ASSUMED_CONTEXT_WINDOW（不在此處同步 GET /v1/models）。
-    let context_window_size = agent
-        .model
-        .endpoint()
-        .and_then(|endpoint| oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window)
-        .map(|c| c as u64)
+    // 同步路徑只讀快取，不發請求；端點尚未回報時用假設值。
+    let context_window_size = oh_my_moda_agent::context_command::known_context_window(agent)
         .unwrap_or(oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW);
-    let autocompact = oh_my_moda_agent::autocompact::parse_autocompact(&agent.settings.context.autocompact);
+    let window_setting = oh_my_moda_agent::compact::auto::window_setting(&agent.settings.context.autocompact);
     let mut snap = payload::Snapshot {
-        compact_window: autocompact.threshold(context_window_size),
+        // 分母為有效視窗，不是觸發門檻（REQ-310 裁決 7）。
+        compact_window: oh_my_moda_agent::compact::auto::effective_window(window_setting, context_window_size),
         model_id,
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
         context_window_size,
+        added_dirs: added_dirs(),
+        thinking: agent.model.thinking_enabled(),
         ..Default::default()
     };
     if let Some(rec) = &agent.history_recorder {
         snap.compacted_at = rec.compacted_at();
         // 累計用全部原文；最近一次回應只看壓縮後的有效歷史（REQ-310 裁決 6）。
         snap.count_history(&rec.full_snapshot());
+        // 本會話 Edit/Write 累計的增刪行數（會話檔 `line_changes` 行，不送模型）。
+        let (lines_added, lines_removed) = rec.line_changes();
+        snap.total_lines_added = lines_added;
+        snap.total_lines_removed = lines_removed;
         snap.last_reply = payload::last_reply(&rec.snapshot(), snap.compacted_at);
         snap.add_compaction_usage(&rec.compaction_state().usages);
     }
@@ -115,7 +142,11 @@ pub fn before_prompt(agent: &Agent) {
     if configured {
         let immediate = !rt.started.swap(true, Ordering::SeqCst);
         let payload = snapshot_payload(agent, &rt.info.lock().unwrap_or_else(|e| e.into_inner()));
-        let _ = rt.tx.send(worker::Msg::Trigger { payload, immediate });
+        let target = git_info::Target {
+            cwd: payload::current_dir().into(),
+            worktree: state::current().map(|s| (s.worktree, s.original_dir)),
+        };
+        rt.git.submit(target, payload, immediate);
     }
     if crate::bottom_bar::active() && !configured {
         let payload = snapshot_payload(agent, &rt.info.lock().unwrap_or_else(|e| e.into_inner()));

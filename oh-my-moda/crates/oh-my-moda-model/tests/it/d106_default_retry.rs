@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 fn model(path: Path, url: String, clock: &Arc<FakeClock>, max_retries: u32) -> Arc<dyn Model> {
-    let timeouts = ClientTimeouts { connect: Duration::from_secs(5), read: Duration::from_millis(200) };
+    let timeouts = ClientTimeouts { connect: Duration::from_secs(5), read: Duration::from_millis(200), ..Default::default() };
     let policy = RetryPolicy { max_retries, ..RetryPolicy::default() };
     let key = Some("test-key".to_string());
     match path {

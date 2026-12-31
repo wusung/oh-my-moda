@@ -15,7 +15,7 @@ use crate::d214_support;
 
 const SIZE: (u16, u16) = (100, 30);
 const PROCEED: &str = " Do you want to proceed?";
-const MENU: [&str; 4] = [PROCEED, " ❯ 1. Yes", "   2. No", " esc to cancel"];
+const MENU: [&str; 4] = [PROCEED, " ❯ 1. Yes", "   2. No", " tab to amend · esc to cancel"];
 const DRAFTING: &str = " Send or clear your message to answer";
 
 fn touch(marker: &str) -> Value {
@@ -153,7 +153,7 @@ fn pastes_and_drafts_never_answer() {
         still_asking(&term, &sb, &stub, typed);
         term.send("\x7f");
         term.send("\x7f");
-        wait_row(&term, " esc to cancel");
+        wait_row(&term, " tab to amend · esc to cancel");
         std::thread::sleep(Duration::from_millis(600));
         term.send("1");
         stub.request(2);
@@ -225,8 +225,9 @@ fn file_changes_name_the_file() {
     let (stub, port) = Stub::start(vec![Reply::Json(vec![call])]);
     let mut term = Term::start(&sb, port, SIZE, &[]);
     term.send("go\r");
-    wait_row(&term, " Do you want to create n.txt?");
-    wait_row(&term, " ❯ 1. Yes"); // 游標出現才接受回答（D-300）
+    // 寫入新檔的選單有第 2 項（SA-355 B2a），四列視窗不足以包含問題，改以整個畫面判斷。
+    term.wait("問題", |s| s.lines().iter().any(|l| l == " Do you want to create n.txt?"));
+    term.wait("游標", |s| s.lines().iter().any(|l| l == " ❯ 1. Yes")); // 游標出現才接受回答（D-300）
     assert!(term.screen().lines().iter().any(|l| l == "Create file"));
     assert!(!path.exists());
     term.send("1");

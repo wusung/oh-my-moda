@@ -4,20 +4,26 @@ use super::availability::{Availability, DISABLE_USERNS, NAMESPACES};
 use super::mount_check::{self, Expected as ExpectedMount};
 use super::mounts::Mounts;
 use super::owner;
-use super::policy::{Context, Policy};
+use super::policy::{close, Context, Policy};
 use super::registry::{self, Registry};
 use super::restore::Restored;
 use super::session::Session;
 use crate::tool::bash::Finished;
 use anyhow::Context as _;
 use oh_my_moda_config::link_registry::{self, Expected};
+use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::rm_guard;
 use super::credentials::{failure_note, Credentials};
+use super::net::launcher::MARKER;
+use super::net::proxy::{Blocked, Proxy};
+use super::net::report;
+use super::net::setup::{self, Wait};
 use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxFilesystem, SandboxSettings};
+use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::shell;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,6 +49,10 @@ pub struct SandboxRun {
     registered: Option<String>,
     /// 本命令隱藏的憑證位置（寫入附註判斷用，FR-073-18）。
     hidden: Vec<PathBuf>,
+    /// 命令結束時被網路規則擋下的連線（SA-336；收尾時由 proxy 取出）。
+    blocked: Vec<Blocked>,
+    /// 留到命令結束的 fd：ommd 的執行檔與 socket 過濾程式。
+    _fds: Vec<OwnedFd>,
 }
 
 /// 啟動提示只印一次（程序內；子代理與後續命令不重複）。
@@ -76,7 +86,9 @@ fn announce(settings: &SandboxSettings, cred: &Credentials) {
 pub(super) fn fix_paths(settings: &SandboxSettings) {
     let Ok(cwd) = std::env::current_dir() else { return };
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let Ok(links) = Links::open() else { return };
+    // 讀不到登記時只判定哪些路徑不開放；沙箱命令會拒絕執行並說明原因。
+    let links = Links::open();
+    let none = Expected::default();
     let context = Context {
         cwd: &cwd,
         home: home.as_deref(),
@@ -85,15 +97,31 @@ pub(super) fn fix_paths(settings: &SandboxSettings) {
         other_settings: &[],
         shell: None, // 還不需要選用 shell
         session: &SESSION,
-        links: &links.expected,
+        links: links.as_ref().map_or(&none, |links| &links.expected),
         registry: None,
         loading: true,
     };
-    let cred = Credentials::for_command(settings, &cwd, home.as_deref());
-    let _ = Policy::new(&settings.filesystem, &context, &cred);
+    if links.is_ok() {
+        let cred = Credentials::for_command(settings, &cwd, home.as_deref());
+        let _ = Policy::new(&settings.filesystem, &context, &cred);
+    } else {
+        let allowed = settings.filesystem.allow_write.iter().map(|text| text.trim()).filter(|text| !text.is_empty());
+        close(&allowed.map(|text| (text.to_string(), normalize_path(text, &cwd, home.as_deref()))).collect::<Vec<_>>(), &context);
+    }
+    oh_my_moda_config::block::close_directories(SESSION.closed_paths());
 }
 
-pub(super) fn prepare(availability: &Availability, command: &str, settings: &SandboxSettings) -> anyhow::Result<(Command, SandboxRun)> {
+/// 印出不開放的可寫路徑，並讓 Write、Edit 採用同一個結果（D-237）。
+fn announce_closed() {
+    oh_my_moda_config::block::close_directories(SESSION.closed_paths());
+    for text in SESSION.take_warnings() {
+        oh_my_moda_config::terminal_output::print(|| {
+            let _ = writeln!(std::io::stderr(), "ommd: warning: {text}");
+        });
+    }
+}
+
+pub(super) fn prepare(availability: &Availability, command: &str, settings: &SandboxSettings, mode: PermissionMode, judge: Option<super::judge::Judge>, consent: super::consent::Consent) -> anyhow::Result<(Command, SandboxRun)> {
     let (program, nested) = match availability {
         Availability::Full(path) => (path, false),
         Availability::NestedUserns(path) => (path, true),
@@ -128,11 +156,16 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
     };
     let cred = Credentials::for_command(settings, &cwd, home.as_deref());
     announce(settings, &cred);
-    let mut mounts = build_mounts(&settings.filesystem, &context, &cred)?;
+    let mounts = build_mounts(&settings.filesystem, &context, &cred);
+    announce_closed();
+    let mut mounts = mounts?;
     let (info, info_writer) = std::io::pipe()?;
     let (gate_reader, gate) = std::io::pipe()?;
     let (info_fd, gate_fd) = (info_writer.as_raw_fd(), gate_reader.as_raw_fd());
     let checks = std::mem::take(&mut mounts.checks);
+    // SA-336：網路設定在登記連結之前準備，失敗時不留下登記。
+    let net = setup::prepare(settings, mode, judge, consent)?;
+    let (net_wait, net_keep): (Wait, Vec<OwnedFd>) = (net.wait, net.keep);
     let registered = links.register(&mounts)?;
 
     // SA-191 第 3 段：systemd-run 在外、bwrap 在內。唯一插入點是建立命令時，不可事後包一層（會遺失 pre_exec 的 fd）。
@@ -141,30 +174,44 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
     if !nested {
         cmd.arg(DISABLE_USERNS);
     }
+    // SA-336：獨立的網路命名空間；socket 過濾由 --seccomp 套用（不套用時為 allowAllUnixSockets）。
+    cmd.arg("--unshare-net");
+    if let Some(fd) = net.seccomp {
+        cmd.arg("--seccomp").arg(fd.to_string());
+    }
     if let Some(id) = &registered {
         cmd.args(owner::mark_args(id));
     }
     cmd.arg("--block-fd").arg(gate_fd.to_string()).arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
     cmd.arg("--");
+    // 沙箱內先執行 ommd 的啟動程式（參數：標記、C、E、--），它傳回 listener、設定 proxy 環境變數後 exec 命令。
+    cmd.arg(format!("/proc/self/fd/{}", net.exe)).arg(MARKER).arg(net.child.to_string()).arg(net.exe.to_string()).arg("--");
     shell.append_to(&mut cmd, &program_inside, command);
     match &tmp {
         Some((_, dir)) => cmd.env("TMPDIR", dir),
         None => cmd.env_remove("TMPDIR"),
     };
-    // SAFETY: fork 之後只呼叫 async-signal-safe 的 fcntl；fd 由 SandboxRun 持有到命令結束。
+    // SA-336：子行程端 C、ommd 執行檔 E、過濾程式都要由 bwrap 繼承（啟動程式與 --seccomp 需要）。
+    let mut inherit: Vec<RawFd> = vec![info_fd, gate_fd, net.child, net.exe];
+    inherit.extend(net.seccomp);
+    // SAFETY: fork 之後只呼叫 async-signal-safe 的 fcntl，且不配置記憶體；fd 由 SandboxRun 或監督執行緒持有。
     unsafe {
-        cmd.pre_exec(move || match libc::fcntl(info_fd, libc::F_SETFD, 0) | libc::fcntl(gate_fd, libc::F_SETFD, 0) {
-            -1 => Err(std::io::Error::last_os_error()),
-            _ => Ok(()),
+        cmd.pre_exec(move || {
+            for fd in &inherit {
+                if libc::fcntl(*fd, libc::F_SETFD, 0) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok(())
         });
     }
-    let supervisor = std::thread::Builder::new().name("sandbox".to_string()).spawn(move || supervise(info, gate, &checks));
+    let supervisor = std::thread::Builder::new().name("sandbox".to_string()).spawn(move || supervise(info, gate, &checks, Some(net_wait)));
     // 執行緒建立失敗時命令沒有執行，但已登記：由 `SandboxRun` 收尾。
     let (supervisor, failed) = match supervisor {
         Ok(thread) => (Some((thread, info_writer, gate_reader)), None),
         Err(e) => (None, Some(e)),
     };
-    let run = SandboxRun { supervisor, refused: None, mounts, registered, hidden: cred.hidden_locations() };
+    let run = SandboxRun { supervisor, refused: None, mounts, registered, hidden: cred.hidden_locations(), blocked: Vec::new(), _fds: net_keep };
     match failed {
         Some(e) => Err(anyhow::Error::new(e).context("無法建立沙箱，命令未執行")),
         None => Ok((cmd, run)),
@@ -252,10 +299,13 @@ impl SandboxRun {
                     .to_string(),
             );
         }
+        // SA-336 裁決 9：被網路規則擋下的連線，成功或失敗的命令都列出。
+        notes.extend(report::note(&self.blocked));
         // FR-073-18 寫入附註：沙箱內命令失敗，且輸出提到某個被隱藏的憑證位置。
         if failed && self.refused.is_none() {
             let text = format!("{}\n{}", output.stdout_text(), stderr);
             notes.extend(failure_note(&text, &self.hidden));
+            notes.extend(super::git_note::note(&text));
         }
         if !restored.is_empty() {
             let list = |paths: Vec<&PathBuf>| paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("、");
@@ -276,6 +326,8 @@ impl SandboxRun {
                 drop(info_writer);
                 thread.join().is_ok_and(|started| {
                     self.refused = started.refused;
+                    // 被擋的連線在 proxy 丟棄前取出；proxy 隨這個 closure 結束而停止（SA-336）。
+                    self.blocked = started.proxy.as_ref().map(Proxy::blocked).unwrap_or_default();
                     // 沙箱的 1 號行程結束時，核心已終止並回收其中所有行程。
                     match started.process {
                         Process::Gone => true,
@@ -332,33 +384,50 @@ struct Started {
     process: Process,
     /// 沒有放行命令的原因。
     refused: Option<String>,
+    /// 本命令的網路 proxy（SA-336）；命令結束時由 [`SandboxRun::close`] 取出被擋紀錄後丟棄。
+    proxy: Option<Proxy>,
     /// 留到行程結束才關閉：`bwrap` 還在寫入 `--info-fd` 時關閉讀取端會使它終止；
     /// 沒有放行就關閉 `--block-fd` 的寫入端，它會直接執行命令。
     _pipes: (PipeReader, PipeWriter),
 }
 
 /// 取得沙箱的 1 號行程，核對掛載後放行命令；不符就終止它。
-fn supervise(mut info: PipeReader, mut gate: PipeWriter, checks: &[ExpectedMount]) -> Started {
+fn supervise(mut info: PipeReader, mut gate: PipeWriter, checks: &[ExpectedMount], mut net: Option<Wait>) -> Started {
     let process = match read_pid(&mut info) {
         Ok(Some(pid)) => mount_check::open_pidfd(pid).map(|pidfd| pidfd.map(|pidfd| (pid, pidfd))),
         Ok(None) => Ok(None),
         Err(e) => Err(e),
     };
     let mut refused = None;
+    let mut proxy = None;
     let process = match process {
         Ok(Some((pid, pidfd))) => {
+            // 沙箱 1 號行程已繼承子行程端；丟棄 ommd 的副本，啟動程式失敗時父行程端才會感知。
+            if let Some(wait) = net.as_mut() {
+                wait.release_child();
+            }
             if let Err(reason) = mount_check::verify(pid, &pidfd, checks) {
                 mount_check::kill(pidfd.as_fd());
                 refused = Some(reason);
             } else {
                 let _ = gate.write_all(b"1"); // 失敗代表 `bwrap` 已結束
+                // 放行後啟動程式會傳回 listener；交接失敗時沙箱內的命令不會執行（啟動程式不會 exec）。
+                if let Some(wait) = net.take() {
+                    match wait.start(&pidfd) {
+                        Ok(started) => proxy = Some(started),
+                        Err(reason) => {
+                            mount_check::kill(pidfd.as_fd());
+                            refused = Some(reason);
+                        }
+                    }
+                }
             }
             Process::Running(pidfd)
         }
         Ok(None) => Process::Gone,
         Err(_) => Process::Unknown,
     };
-    Started { process, refused, _pipes: (info, gate) }
+    Started { process, refused, proxy, _pipes: (info, gate) }
 }
 
 /// 沙箱 1 號行程的 pid；`bwrap` 在建立沙箱前就失敗時回 `None`。它分次寫入，要讀到完整的 JSON。

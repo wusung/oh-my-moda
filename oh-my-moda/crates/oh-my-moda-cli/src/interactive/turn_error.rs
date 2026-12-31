@@ -10,7 +10,7 @@ use std::io::IsTerminal;
 pub(super) fn report(err: &anyhow::Error) -> Option<String> {
     let terminal = render::interactive() && std::io::stdout().is_terminal();
     let Some(text) = api_error::text(err).filter(|_| terminal) else {
-        eprintln!("ommd: {err}");
+        eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&err.to_string()));
         return None;
     };
     let cols = crossterm::terminal::size().map_or(80, |(cols, _)| cols as usize);

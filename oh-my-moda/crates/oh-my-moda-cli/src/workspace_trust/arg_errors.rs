@@ -17,15 +17,7 @@ pub(super) fn exit_if_invalid(args: &Args) {
         eprintln!("Error: {e}");
         std::process::exit(1); // 與建立 worktree 時的結束碼相同
     }
-    if args.disable_slash_commands && !args.background && args.remote_control.is_none() {
-        slash_commands_disabled();
-    }
     check_session_options(args);
-}
-
-/// 互動模式不能停用斜線命令。
-pub(crate) fn slash_commands_disabled() -> ! {
-    fail("slash commands are disabled")
 }
 
 /// 工作階段選項的格式與互斥。

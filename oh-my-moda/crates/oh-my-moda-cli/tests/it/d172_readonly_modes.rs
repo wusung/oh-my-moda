@@ -39,7 +39,7 @@ fn hook_ask_still_asks() {
 fn ac_304_12_auto_mode_skips_the_classifier() {
     let run = Case::new("auto").call("bash", bash("ls")).run();
     assert!(!failed(&run.result) && run.classified == 0, "{} {}", run.classified, run.result);
-    let case = Case::new("auto").call("bash", bash("touch z"));
+    let case = Case::new("auto").call("bash", bash("sh -c 'touch z'"));
     let run = case.run();
     assert!(run.classified > 0 && !case.exists("z"), "{} {}", run.classified, run.result);
 }
@@ -212,7 +212,7 @@ fn a_fake_program_does_not_run_after_path_changes() {
 fn wildcards_ask_when_a_read_rule_is_unclear() {
     let mut cases = Vec::new();
     for command in ["cat *.txt", "head *", "grep L1 *"] {
-        cases.extend([(Some("Read(!x)"), command), (Some("Read(secret.txt"), command), (None, command)]);
+        cases.extend([(Some("Read(!../x)"), command), (Some("Read(secret.txt"), command), (None, command)]);
     }
     d196_support::each(&cases, |(rule, command)| {
         let case = Case::new("default").permissions(json!({ "deny": rule.iter().collect::<Vec<_>>() })).call("bash", bash(command));
@@ -222,8 +222,8 @@ fn wildcards_ask_when_a_read_rule_is_unclear() {
         assert_eq!(run.result.contains("TOPSECRET"), rule.is_none(), "{rule:?} {command}: {}", run.result);
     });
     // 以旗標指定、ask 清單，以及遞迴讀取
-    let by_flag = Case::new("default").args(&["--disallowed-tools", "Read(!x)"]).call("bash", bash("cat *.txt"));
-    let by_ask = Case::new("default").permissions(json!({"ask": ["Read(!x)"]})).call("bash", bash("grep -r L1 ."));
+    let by_flag = Case::new("default").args(&["--disallowed-tools", "Read(!../x)"]).call("bash", bash("cat *.txt"));
+    let by_ask = Case::new("default").permissions(json!({"ask": ["Read(!../x)"]})).call("bash", bash("grep -r L1 ."));
     for case in [by_flag, by_ask] {
         case.put("work/secret.txt", "L1 TOPSECRET\n");
         let run = case.run();

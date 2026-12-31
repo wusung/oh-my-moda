@@ -1,0 +1,15 @@
+$ claude plugin marketplace list
+exit 0
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+$ claude plugin install good@mk
+exit 1
+Installing plugin "good@mk"...
+✘ Failed to install plugin "good@mk": Plugin "good" not found in marketplace "mk". That marketplace has an entry under extraKnownMarketplaces in your settings, but it hasn't been added. To add it, run `claude -p /usage` with the environment variable CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1 set, then run the install again. If it still isn't added, check or change that entry.
+$ claude plugin marketplace remove mk
+exit 1
+✘ Failed to remove marketplace: Marketplace 'mk' not found
+{"extraKnownMarketplaces": {"mk": {"source": {"source": "directory", "path": "/work/mk"}}}}
+完成

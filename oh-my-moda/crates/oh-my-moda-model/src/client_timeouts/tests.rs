@@ -39,6 +39,7 @@ fn describe_shows_error_source_chain() {
     let timeouts = ClientTimeouts {
         connect: Duration::from_secs(10),
         read: Duration::from_secs(120),
+        ..Default::default()
     };
     let rt = tokio::runtime::Runtime::new().unwrap();
     let err = rt

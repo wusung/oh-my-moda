@@ -117,9 +117,9 @@
   - 非 JSON 行：exit 1，stderr `Error parsing streaming input line (type=unknown, <n> chars): SyntaxError`（對標 I11）。
   - 有 `--input-format stream-json` 時忽略位置參數 prompt（對標 I8）。
 - **FR-031-05 多輪與輸出**
-  - 每則 user 訊息依序成為同一 session 的一輪，帶入先前歷史。
+  - 多則 user 訊息可能被批次合併為同一輪輸送（實測：M2、M3 合併為一輪 `M2\nM3`），因此 `result` 數可能少於 stdin 訊息數；合併後的訊息內容以實際傳送的為準。
   - 每輪結束輸出一個 `result` 行（對標 I7）。
-  - stdin EOF 且最後一輪完成後結束程序：全部成功時 exit 0；任一輪 `is_error` 時依 REQ-012 規則非 0。
+  - stdin EOF 且最後一輪完成後結束程序：**結束碼依最後一個回合**：最後一輪成功則 exit 0（即使前面輪次有 `is_error`）；最後一輪 `is_error` 則非 0（依 REQ-012 規則）。
   - 空 stdin：exit 0、不輸出（對標 I12）。
 - **FR-031-06 `--output-format` 值域**
   - 維持 `text`、`json`、`stream-json`；不新增 `yaml`、`markdown`、`plain` 等值（對標 O1）。
@@ -159,6 +159,7 @@
 - AC-031-18（W5）：`ommd -p`，管線開著沒有資料，與 5 秒後才寫入，各一次 → 3～5 秒內 exit 1，0 個請求，stderr 依序為警告與錯誤。
 - AC-031-19（W7）：stdin 是檔案、`/dev/null`、已關閉，各配 `-p go` → 沒有警告，也沒有 3 秒延遲（與 `/dev/null` 相比不多於 1 秒）。
 - AC-031-20（W9）：`--input-format stream-json --output-format stream-json --verbose`，6 秒後才寫入一則 user 訊息 → 照常處理，沒有警告。
+- AC-031-21（結束碼依最後一個回合）：stdin 依序送 4 則導致 400 error（is_error=true）後第 5 則成功：exit 0，最後一輪為 `result` `subtype: success`。
 
 ## 相依
 - REQ-012：`-p` 與 `--output-format` 輸出規格。FR-012-07「result 最終行且唯一」須改為「每輪一個 result」，見 OQ-2。
@@ -227,3 +228,4 @@ graph LR
   - 新增 text 合併、stream-json 多輪、錯誤訊息等規格（黑箱實測 I1～I13、O1～O6）。
 - 2026-12-20：PM 採用（d5db65cdf），OQ-1～3 裁決寫入；REQ-012 與 REQ-019 同步修訂／核對。
 - 2026-12-24：FR-031-02 補 stdin 3 秒等待上限，新增 AC-031-14～20 與實測 W1～W9（SA-031）；行為變更待 PM 確認。
+- 2026-12-30：依 lead Claude Code 2.1.358 實測（three.txt、busy.txt、failthenok.txt）修訂 FR-031-05：多則 user 訊息可能批次合併為同一輪，`result` 數可能少於 stdin 訊息數；結束碼依最後一個回合（最後一輪成功則 exit 0，即使前面有失敗）；新增 AC-031-21。

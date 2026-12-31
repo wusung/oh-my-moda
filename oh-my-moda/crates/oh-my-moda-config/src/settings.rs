@@ -1,29 +1,32 @@
 use anyhow::Result;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 #[cfg(test)] use std::fs; // 同上
 use std::path::PathBuf;
 mod bash_output; pub(crate) mod broken_files;
 mod context;
 mod hook_command;
-pub mod hook_events; pub mod hook_on_failure; pub mod hook_policy; pub mod hook_types; mod http_hook;
+pub mod hook_events; pub mod hook_on_failure; pub mod hook_policy; mod hook_shape; pub mod hook_types; mod http_hook;
 pub mod layer_merge;
+mod model_overrides; // SA-177
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub(crate) use model_access::key_policy;
 pub use model_access::{AccessDenied, Endpoint, EndpointBlocked, EndpointSource, ModaKeyBlocked, ModelAccess};
-mod provider; // REQ-323 第 1a 批：供應商定義與 `provider/model` 名稱解析
-pub use provider::{ProviderRef, resolve_provider};
+pub(crate) mod provider; // REQ-323 第 1a 批：供應商定義與 `provider/model` 名稱解析
+pub use provider::{API_CHAT_COMPLETIONS, API_RESPONSES, check_base_url, ProviderMaxTokensField, ProviderRef, ProviderSettings, ProvidersSettings, resolve_provider};
 #[cfg(test)] mod managed_file_tests;
 mod safe_mode;
 pub mod keybindings;
 pub mod sandbox;
+mod skill_shell;
 mod skills;
 pub mod plugin_redirects;
 pub mod checkpoint;
 mod worktree;
 pub mod vim;
 pub mod statusline;
-pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
+pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, CATEGORIES, default_auto_mode_settings};
 pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
 pub use hook_command::{HookArgs, HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
@@ -32,17 +35,21 @@ pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, S
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
+use crate::credentials::DEFAULT_PROVIDER;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 mod fallback;
 mod from_file;
 mod hooks_settings;
 mod inspect;
+pub mod interrupt_matcher; pub mod tool_matcher;
 mod keybindings_settings;
+mod local_main;
 mod merge;
 mod model_settings;
 mod permissions_settings;
 mod policy_layers;
+mod redacted;
 mod report;
 pub use fallback::{parse_fallback_model_flag, parse_fallback_value, FallbackParse};
 pub use from_file::ParsedSettings;
@@ -79,6 +86,8 @@ pub struct Settings {
     #[serde(default, rename = "skillOverrides")]
     pub skill_overrides: SkillOverrides,
     #[serde(skip)] pub hook_switches: hook_policy::HookSwitches, #[serde(skip)] pub hook_policy: hook_policy::HookPolicy, // D-177：單層的兩個鍵；合併後的結果
+    /// `disableSkillShellExecution`：單一設定檔的值；各層判定的結果（SA-331）。
+    #[serde(skip)] pub skill_shell: skill_shell::Switch, #[serde(skip)] pub skill_shell_disabled: bool,
     /// `--bare` 或 `OMMD_SIMPLE`/`CLAUDE_CODE_SIMPLE` 啟用的最小模式：不載入 CLAUDE.md／skills／命令／子代理、
     /// 不跑非 managed hooks、工具上限 Bash/Edit/Read、system prompt 精簡（REQ-021 / SA-021）。
     #[serde(skip)] pub bare: bool,
@@ -109,6 +118,9 @@ pub struct Settings {
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
     pub permissions_fail_closed: bool,
+    /// FR-073-09 的沙箱鎖定（managed 或 `--settings` 強制不允許未沙箱命令）。鎖定時不提供「不再詢問」中會被移除的選項（SA-355 c-2a）。
+    #[serde(skip)]
+    pub sandbox_locked: bool,
     /// 觸發 fail-closed 的來源檔案（僅路徑，不含內容）。
     #[serde(skip)]
     pub fail_closed_source: Option<String>,
@@ -131,6 +143,9 @@ pub struct Settings {
     /// `"default"` 已依 `model_name()` 展開。不寫回磁碟。
     #[serde(skip)]
     pub fallback_model: Option<Vec<String>>,
+    /// 模型名稱 → 送往端點的 ID（REQ-177）；查詢用 [`Settings::wire_model`].
+    #[serde(default, rename = "modelOverrides")]
+    pub model_overrides: std::collections::BTreeMap<String, String>,
     /// Built-in tools to make available (from `--tools` CLI or settings.tools).
     /// None means the built-in default set (`Agent::new`); `default` alone is normalized to None.
     /// Some(Vec) means exactly those names (unknown names ignored; REQ-016 FR-016-03).
@@ -163,7 +178,10 @@ pub struct Settings {
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
-    #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
+    #[serde(default)] pub providers: ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
+    /// 因定義無效而停用的供應商：id → 停用原因。停用的 id 仍算已定義，
+    /// 選用時報錯並列出原因，不退回 `moda`（FR-323-06）。
+    #[serde(skip)] pub providers_disabled: BTreeMap<String, String>,
     /// REQ-252 FR-252-01：IdP OIDC 識別碼（`inferenceIdpOidc`）；僅 managed settings 生效。
     #[serde(default, rename = "inferenceIdpOidc")]
     pub inference_idp_oidc: Option<String>,
@@ -175,6 +193,7 @@ impl Default for Settings {
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(), hook_switches: Default::default(), hook_policy: Default::default(), bare: false,
+            skill_shell: None, skill_shell_disabled: false,
             skills: SkillsSettings::default(),
             skill_overrides: SkillOverrides::new(),
             skill_listing: SkillListingSettings::default(), http_hooks: HttpHookLimits::default(),
@@ -186,6 +205,7 @@ impl Default for Settings {
             checkpoint: CheckpointSettings::default(),
             statusline: statusline::StatusLineSettings::default(),
             permissions_fail_closed: false,
+            sandbox_locked: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
@@ -193,6 +213,7 @@ impl Default for Settings {
                 model_origins: Default::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
+                model_overrides: Default::default(),
                 tools: None,
                 tool_removals: Vec::new(),
                 allowed_tools: None,
@@ -203,6 +224,7 @@ impl Default for Settings {
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
                 providers: Default::default(),
+                providers_disabled: Default::default(),
                 inference_idp_oidc: None,
         }
     }
@@ -274,6 +296,7 @@ impl Settings {
                     }
                     sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
                     hook_layers.add(&layer, &path, &parsed.settings);
+                    warnings.extend(parsed.notices.iter().map(|n| format!("{}：{}", path.display(), n)));
                     managed = Some((layer, path, parsed.settings, parsed.fallback));
                 }
                 Err(e) => {
@@ -295,9 +318,13 @@ impl Settings {
             fail_closed_source.get_or_insert(src);
         }
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layers, &mut warnings); // REQ-173：merge 取走各層前評估
+        let skill_shell_disabled = hook_layers.skill_shell_disabled(&mut warnings);
         let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings, bare); // D-177：合併前套用
+        let rule_sources = crate::path_rules::RuleSources::from_layers(managed.iter().chain(&file_layers).map(|(l, p, s, _)| (l.as_str(), p.as_path(), s))); // SA-322
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
+        settings.permissions.sources = rule_sources;
         (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);
+        settings.skill_shell_disabled = skill_shell_disabled;
         settings.fail_closed_source = fail_closed_source;
         settings.bare = bare;
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
@@ -312,7 +339,23 @@ impl Settings {
         }
         warnings.extend(policy_warnings);
         warnings.extend(hook_command::field_warnings(&settings.hooks));
+        crate::env::supplier::register(&settings); // FR-323-18
         SettingsReport { settings, issues, warnings, sources }
+    }
+}
+
+impl Settings {
+    /// 供應商是否已定義：`moda` 永遠已定義；自訂供應商即便因定義無效而停用，
+    /// 仍算已定義（FR-323-06：選用時報錯，不退回 `moda`）。
+    pub fn provider_defined(&self, id: &str) -> bool {
+        id == DEFAULT_PROVIDER
+            || self.providers.contains_key(id)
+            || self.providers_disabled.contains_key(id)
+    }
+
+    /// 已停用供應商的停用原因（不含金鑰值），供選用時回錯與顯示用。
+    pub fn disabled_reason(&self, id: &str) -> Option<&str> {
+        self.providers_disabled.get(id).map(String::as_str)
     }
 }
 

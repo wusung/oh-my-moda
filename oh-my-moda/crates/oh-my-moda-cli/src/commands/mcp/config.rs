@@ -18,7 +18,7 @@ pub(crate) use entry_edit::{add_entries, remove_entry, remove_old_user_entry};
 /// 舊檔 ~/.claude/mcp.json 僅保留讀取相容，不寫入、不自動遷移）。
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct McpServerConfig {
-    /// 傳輸方式：stdio|sse|http|websocket。寫入欄位名為 `type`（與 Claude Code 相同）；
+    /// 傳輸方式：stdio|sse|http|ws。寫入欄位名為 `type`（與 Claude Code 相同）；
     /// 讀取時 `type` 優先，沒有才讀舊版 `transport`（見 `config/compat.rs`，D-053）。
     /// 這是設定原文，可能為空；實際類型用 `raw().transport()`（D-207）。
     #[serde(default, rename = "type")]
@@ -29,7 +29,7 @@ pub struct McpServerConfig {
     /// 命令參數
     #[serde(default)]
     pub args: Vec<String>,
-    /// 遠端伺服器 URL（http/sse/websocket）
+    /// 遠端伺服器 URL（http/sse/ws）
     #[serde(default)]
     pub url: Option<String>,
     /// 環境變數
@@ -54,6 +54,9 @@ pub struct McpServerConfig {
     /// 專案 `.mcp.json` 伺服器在啟動詢問時被拒絕（D-052）；`reset-project-choices` 清除。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rejected: bool,
+    /// 工具呼叫的總時間（毫秒）；型別錯誤等值原樣保留，連線時由 mcp crate 忽略並警告（REQ-319 FR-319-09）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<serde_json::Value>,
     /// 來自 user scope 舊檔（~/.claude/mcp.json）；只供 `list`／`get` 標示來源，不讀寫設定檔。
     #[serde(skip)]
     pub from_old_file: bool,
@@ -182,6 +185,7 @@ pub(crate) fn add_server(scope: Scope, cwd: &Path, name: &str, cfg: McpServerCon
             name
         );
     }
+    oh_my_moda_config::denied_mcp::check_addable(name, &cfg.raw().expand(&server_vars()))?;
     add_entries(scope, cwd, &BTreeMap::from([(name.to_string(), cfg)]))
 }
 
@@ -258,16 +262,15 @@ pub fn list_all(cwd: &Path) -> Result<Listing> {
     Ok(Listing { servers: out, broken_files: denied.broken_files().to_vec() })
 }
 
-/// 解析傳輸方式字串。
-pub fn parse_transport(s: &str, allow_websocket: bool) -> Result<String> {
+/// 解析 `mcp add --transport` 的值，與 Claude Code 相同：stdio、sse、http。
+/// WebSocket 只能用 `add-json` 或設定檔的 `"type": "ws"`（D-087）。
+pub fn parse_transport(s: &str) -> Result<String> {
     let t = s.to_lowercase();
     match t.as_str() {
         "stdio" | "sse" | "http" => Ok(t),
-        "websocket" if allow_websocket => Ok(t),
         _ => bail!(
-            "invalid transport '{}': expected one of stdio, sse, http{}",
-            s,
-            if allow_websocket { ", websocket" } else { "" }
+            "invalid transport '{}': expected one of stdio, sse, http",
+            s
         ),
     }
 }

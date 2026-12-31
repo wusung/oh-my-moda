@@ -22,7 +22,12 @@ fn only_forms_undefined_in_cc_keep_text() {
 fn forms() {
     assert!(matches!(parse("Read(*)", RuleList::Deny), Form::Bare(t) if t == "read"));
     assert!(matches!(parse("Write(a)", RuleList::Ask), Form::OwnText));
-    for (rule, list) in [("Write(a)", RuleList::Allow), ("Edit(../a)", RuleList::Allow), ("Read(!a)", RuleList::Deny), ("Read(a", RuleList::Deny)] {
+    for (rule, list) in [("Write(a)", RuleList::Allow), ("Edit(../a)", RuleList::Allow), ("Read(!../a)", RuleList::Deny), ("Read(!)", RuleList::Deny), ("Read(a", RuleList::Deny)] {
         assert!(matches!(parse(rule, list), Form::Inert), "{rule}");
+    }
+    for rule in ["Read(!a)", "Read(!/a)", "Read(!//a)", "Read(!~/a)"] {
+        for list in [RuleList::Deny, RuleList::Ask, RuleList::Allow] {
+            assert!(matches!(parse(rule, list), Form::Exception { subject: Subject::Read, .. }), "{list} {rule}");
+        }
     }
 }

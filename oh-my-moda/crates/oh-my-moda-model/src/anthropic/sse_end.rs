@@ -6,7 +6,7 @@ use super::sse_error::StreamApiError;
 use crate::error::{TransportError, TransportKind};
 
 /// 連線中斷、讀取逾時、串流中的伺服器錯誤回 `true`；其他錯誤（例如憑證、請求無效）回 `false`。
-pub(super) fn is_interruption(err: &anyhow::Error) -> bool {
+pub(crate) fn is_interruption(err: &anyhow::Error) -> bool {
     if let Some(e) = err.downcast_ref::<StreamApiError>() {
         return e.http_status().is_some();
     }

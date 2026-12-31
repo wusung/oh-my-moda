@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 /// 單一等待條件的上限（到時即失敗，不作為同步手段）。
 pub const STEP: Duration = Duration::from_secs(30);
 /// 固定底部區核准選單的按鍵提示列。
-pub const MENU_HINT: &str = " esc to cancel";
+pub const MENU_HINT: &str = " tab to amend · esc to cancel";
 /// 沒有固定底部區時的文字詢問。
 pub const ASK: &str = "Allow this action? [y/n]: ";
 pub const ESC: &str = "\x1b";

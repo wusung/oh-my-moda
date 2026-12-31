@@ -1,0 +1,42 @@
+$ claude plugin marketplace add /work/mkt
+exit=0
+stdout: Adding marketplace…✔ Successfully added marketplace: mk (declared in user settings)
+stderr: 
+$ claude plugin install demo@mk
+exit=0
+stdout: Installing plugin "demo@mk"...✔ Successfully installed plugin: demo@mk (scope: user)
+stderr: 
+$ claude mcp list
+exit=0
+stdout: Checking MCP server health…
+
+plugin:demo:s1: python3 /work/srv.py 1 /work/mkt/demo/x - ✔ Connected
+stderr: 
+$ claude mcp get plugin:demo:s1
+exit=0
+stdout: plugin:demo:s1:
+  Scope: Dynamic config (from command line)
+  Status: ✔ Connected
+  Type: stdio
+  Command: stdio
+  Environment:
+    CLAUDE_PLUGIN_ROOT=[REDACTED]
+    CLAUDE_PLUGIN_DATA=[REDACTED]
+    T_S=[REDACTED]
+stderr: 
+$ claude mcp remove plugin:demo:s1
+exit=1
+stdout: 
+stderr: No MCP server named "plugin:demo:s1". Run `claude mcp add` to add one.
+$ claude mcp list
+exit=0
+stdout: Checking MCP server health…
+
+plugin:demo:s1: python3 /work/srv.py 1 /work/mkt/demo/x - ✔ Connected
+stderr: 
+requests=0 mcp_tools=[] plugin_skill_offered=False
+starts:
+{"argv": ["1", "/work/mkt/demo/x"], "cwd": "/work/proj", "data_dir_exists": true, "env": {"CLAUDE_PLUGIN_DATA": "/work/home/.claude/plugins/data/demo-mk", "CLAUDE_PLUGIN_ROOT": "/work/mkt/demo", "CLAUDE_PROJECT_DIR": "/work/proj", "T_S": "sekrit"}, "has_api_key": true}
+{"argv": ["1", "/work/mkt/demo/x"], "cwd": "/work/proj", "data_dir_exists": true, "env": {"CLAUDE_PLUGIN_DATA": "/work/home/.claude/plugins/data/demo-mk", "CLAUDE_PLUGIN_ROOT": "/work/mkt/demo", "CLAUDE_PROJECT_DIR": "/work/proj", "T_S": "sekrit"}, "has_api_key": true}
+{"argv": ["1", "/work/mkt/demo/x"], "cwd": "/work/proj", "data_dir_exists": true, "env": {"CLAUDE_PLUGIN_DATA": "/work/home/.claude/plugins/data/demo-mk", "CLAUDE_PLUGIN_ROOT": "/work/mkt/demo", "CLAUDE_PROJECT_DIR": "/work/proj", "T_S": "sekrit"}, "has_api_key": true}
+

@@ -13,7 +13,6 @@ use crate::stop_reason::StopReason;
 use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, ToolCall, Usage};
 use async_trait::async_trait;
-use futures::StreamExt as _;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,6 +38,7 @@ fn merge_usage(prev: Usage, u: &Value) -> Usage {
         input_tokens: field("input_tokens", prev.input_tokens),
         cache_creation_input_tokens: field("cache_creation_input_tokens", prev.cache_creation_input_tokens),
         cache_read_input_tokens: field("cache_read_input_tokens", prev.cache_read_input_tokens),
+        cache_creation: crate::traits::CacheCreation::from_usage(u).unwrap_or(prev.cache_creation),
         output_tokens: field("output_tokens", prev.output_tokens),
         api_duration_ms: field("api_duration_ms", prev.api_duration_ms),
         stop_reason: prev.stop_reason,
@@ -49,7 +49,7 @@ impl SseAccumulator {
     /// 目前收到的內容（決定可否重試，FR-168-18）：thinking 與文字／tool_use 分開判斷。
     /// 沒有文字也沒有 tool_use → 有 thinking 回 `Thinking`（可重送，最多 2 次），否則 `None`；
     /// 有文字或 tool_use → 有任一區塊完成回 `Started`（不得重送），否則 `PartialText`（連線中斷可重送，FR-168-27）。
-    fn output(&self) -> Output {
+    pub(crate) fn output(&self) -> Output {
         if self.text.is_empty() && self.tool_blocks.is_empty() {
             if !self.thinking_blocks.is_empty() {
                 return Output::Thinking;
@@ -276,15 +276,13 @@ impl AnthropicModel {
     /// 讀取 SSE 本體並累積到 `acc`；收到 `message_stop` 就結束，不等連線關閉（D-244）。
     async fn read_sse(
         &self,
-        response: reqwest::Response,
+        mut response: reqwest::Response,
         acc: &mut SseAccumulator,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<(), anyhow::Error> {
         let host = self.host();
-        let mut stream = response.bytes_stream();
         let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
-        while let Some(chunk) = stream.next().await {
-            let bytes = chunk.map_err(|e| self.timeouts.describe("stream read from", &host, &e))?;
+        while let Some(bytes) = self.timeouts.idle("stream read from", &host, response.chunk()).await? {
             buf.extend_from_slice(&bytes);
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();

@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use crate::agent::Agent;
 use crate::history::HistoryEntry;
+use crate::prompt_text::visible_inline;
 use blocks::{extract_items, CopyItem};
 use picker::PickerAction;
 
@@ -122,9 +123,10 @@ fn write_selection<R: BufRead, W: Write>(
         },
     };
     let path = if path.is_absolute() { path } else { io.cwd.join(path) };
+    let shown = visible_inline(&path.display().to_string()); // 目錄名稱可能含控制字元（D-186）
     Ok(match write_file(&path, item.text(text)) {
-        Ok(()) => format!("已將{}寫入檔案：{}", describe(item, n), path.display()),
-        Err(e) => format!("寫入檔案 {} 失敗：{e}", path.display()),
+        Ok(()) => format!("已將{}寫入檔案：{}", describe(item, n), shown),
+        Err(e) => format!("寫入檔案 {shown} 失敗：{e}"),
     })
 }
 

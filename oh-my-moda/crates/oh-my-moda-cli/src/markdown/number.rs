@@ -8,9 +8,10 @@ const ROMAN: [(u64, &str); 13] = [
     (9, "ix"), (5, "v"), (4, "iv"), (1, "i"),
 ];
 
-/// 項目的符號（含其後的空白）。`level` 是外層清單的層數。
-pub(super) fn marker(number: Option<u64>, level: usize) -> String {
+/// 項目的符號（含其後的空白）。`level` 是外層清單的層數；由 0 開始的清單（`from_zero`）全部用數字。
+pub(super) fn marker(number: Option<u64>, level: usize, from_zero: bool) -> String {
     match (number, level) {
+        (Some(n), _) if from_zero => format!("{n}. "),
         (None, _) => "- ".to_string(),
         (Some(n @ 1..), 1) => format!("{}. ", letters(n)),
         (Some(n @ 1..=MAX_ROMAN), 2) => format!("{}. ", roman(n)),

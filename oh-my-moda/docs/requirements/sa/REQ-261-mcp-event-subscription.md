@@ -1,6 +1,6 @@
 # REQ-261：MCP 伺服器事件訂閱
 
-**狀態：** 草案（2026-12-17，SA）
+**狀態：** pm 已採用（2026-12-31）。第 1 張 PR #1051（列出事件）已合入；訂閱與通知（D-098）未做。
 
 ## 功能描述
 Claude Code 2.1.349 新增從 MCP 伺服器訂閱事件的功能（Pro、Max、Ultra 的選擇性 Beta），讓 MCP 伺服器能主動將事件推送到 Claude Code 會話，而不需客戶端輪詢。
@@ -64,37 +64,67 @@ FR-261-06（D-098）：事件到達時以通知送回主對話。
 
 FR-261-07（D-098）：McpEvents 與 MCP server 之間的請求、回應與通知採 JSON-RPC 2.0 封裝，由 MCP transport 承載。
 
-- 方法名稱（CC 2.1.358 binary 字串，lead 2026-12-26 讀取；params 與 result 欄位細節未查_to，不推測）：
+- 方法名稱（CC 2.1.358 binary 字串，lead 2026-12-26 讀取；params 與 result 欄位細節見下方規格欄位）：
   - 請求：`events/list`（列出 server 提供的事件類型）、`events/stream`（訂閱事件）、`events/poll`（輪詢事件）。
   - 通知：`notifications/events/active`、`notifications/events/event`、`notifications/events/error`、`notifications/events/terminated`、`notifications/events/list_changed`。
   - 相關字串：協定版本 2026-07-28 的 `subscriptions/listen`、`server/discover`；`events/stream` 協定含 heartbeat；`MCP event cursors`。
+- 規格欄位與錯誤碼（依 `io.modelcontextprotocol/events` 規格，SEP-3415 Beta：https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/3415-events-extension.md）：
+  - 擴充代號：`io.modelcontextprotocol/events`（Extension Identifier / Capability Negotiation 節）。
+  - 能力宣告：server/discover 回傳的 `capabilities.extensions["io.modelcontextprotocol/events"]`，成員 `listChanged`（boolean，預設 false）（Capability Negotiation 節）。
+  - `events/list` 欄位：name、title（選填）、description、delivery（poll/push/webhook 的非空子集）、inputSchema（訂閱參數的 JSON Schema）、payloadSchema（事件資料的 JSON Schema）、_meta（選填）；回應帶 events[] 與 nextCursor 分頁（Listing Available Events 節），回應範例 `{"resultType":"complete","events":[…]}`。
+  - 三種遞送方式，由事件類型的 delivery 欄位廣告：events/poll（輪詢）、events/stream（push、長連線）、events/subscribe（webhook、TTL 訂閱）（Delivery Modes 節）。
+  - 事件發生（EventOccurrence）欄位：eventId、name、timestamp、data、cursor（選）、_meta（選）（Event Occurrences 節）。
+  - `events/poll`：params 含 name、arguments、cursor、maxAgeMs、maxEvents；回應含 events[]、cursor、truncated、hasMore、nextPollMs（Poll-Based Delivery 節）。
+  - `events/stream`：params 含 name、arguments、cursor、maxAgeMs、heartbeatMs；server 先以 notifications/events/active 確認，再以 notifications/events/event 傳事件、notifications/events/error 傳暫存錯誤、以 StreamEventsResult 做最終框（Push-Based Delivery 節）。
+  - `events/subscribe`：params 含 name、arguments、delivery（mode/url/secret）、cursor、maxAgeMs、ttlMs；回應 id、refreshBefore、cursor、truncated（Webhook-Based Delivery 節）。
+  - 錯誤碼（Error Handling 節）：InvalidParams -32602、NotFound -32023、Forbidden -32024、ResourceExhausted -32025、Unsupported -32026、CallbackEndpointError -32027。
+  - 伺服器未宣告 events 能力：用戶端不得送 `events/*`；伺服器以 `-32601`（Method not found）回答；此為預期行為，不視為錯誤（Fallback 節）。
 - 封裝（ommd 既有 MCP stub 測試使用 `{"jsonrpc":"2.0","id":...,"method":...}` 請求與 `{"jsonrpc":"2.0","id":...,"result":...}` 回應；通知無 `id`）：
-  - 請求範例（來源：CC binary 方法名 + ommd JSON-RPC 2.0 封裝慣例；params 欄位未查_to）：
+  - 請求範例（來源：CC binary 方法名 + ommd JSON-RPC 2.0 封裝慣例）：
     ```json
     {"jsonrpc":"2.0","id":1,"method":"events/list","params":{}}
     ```
-  - 回應範例（result 欄位細節未查_to）：
+  - 回應範例（result 欄位細節見上方規格欄位）：
     ```json
-    {"jsonrpc":"2.0","id":1,"result":{}}
+    {"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","events":[…]}}
     ```
-  - 通知範例（server 主動推送；params 欄位細節未查_to）：
+  - 通知範例（server 主動推送；params 欄位細節見上方規格欄位）：
     ```json
     {"jsonrpc":"2.0","method":"notifications/events/event","params":{}}
     ```
 - 來源：
   - 方法名稱：Claude Code 2.1.358 執行檔字串（lead，2026-12-26，/home/ubuntu/.local/share/claude/versions/2.1.358，只有名稱、沒有欄位）。
+  - 事件規格欄位與錯誤碼：SEP-3415 Beta，https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/3415-events-extension.md。
   - 協定版本需求：https://code.claude.com/docs/en/mcp（2026-12-26 讀取，「Subscribe to events from an MCP server」，要求 protocol revision 2026-07-28）。
   - JSON-RPC 2.0 封裝：ommd 既有 MCP stub 測試（tests/acceptance/D-036.sh、D-184.sh，`protocolVersion` `2025-06-18`）。
-  - MCP 官方規格（https://spec.modelcontextprotocol.io/）：不公開記錄 events/* 與 protocolVersion 2026-07-28（2026-12-26 讀取；2025-06-18 為當前公開版本）。
+  - MCP 官方規格 2026-07-28（https://modelcontextprotocol.io/specification/2026-07-28/）：已發布，移除 `initialize`/`notifications/initialized` 握手，每個請求在 `_meta` 帶 `io.modelcontextprotocol/protocolVersion` 與 `io.modelcontextprotocol/clientCapabilities`；新增 `server/discover`；版本不符回 `UnsupportedProtocolVersionError`（-32022）（2026-12-30 讀取 changelog 與 basic/index）。
   - CC 文件「Subscribe to events from an MCP server」：https://code.claude.com/docs/en/mcp（2026-12-26 讀取；只有高階行為，無欄位細節）。
 
 FR-261-08（D-098）：server 不支援事件時的行為。
 - server initialize 回應的 capabilities 未宣告 events，或 `events/list` 拒絕／不回應：ommd 不提供訂閱，不報錯，與未開啟事件訂閱時行為相同。
+  - 規格依據（Fallback 節，線 78）：伺服器未宣告 `io.modelcontextprotocol/events` 時，用戶端不得送 `events/*`；伺服器以 `-32601`（Method not found）回答；與「不提供訂閱、不報錯」一致。
 - 訂閱後 server 斷線或停用：以通知告知模型，訊息比照 CC：`[Subscription stopped: ...]`。
 
-FR-261-09（D-098）：協定版本。
+FR-261-09（D-098）：協定版本（MCP 2026-07-28，分兩批）。
+
+**新舊 server 判定依據（依據官方規格 2026-07-28 basic/versioning、transports/stdio、transports/streamable-http）：**
+- 不可只認某一個錯誤碼；不是已知新版錯誤的一律視為舊版。
+- 收到 `UnsupportedProtocolVersionError`（-32022）：代表是**新版** server；改用 `supported` 內的版本，不可因此判為舊版。
+- stdio 探測逾時：視為舊版，退回 `initialize`（舊版 server 可能完全不回應）。
+- 判斷結果保留：保留到 server 行程（stdio）或 origin（HTTP）結束；不重新偵測每次連線。
+
+**Batch 1（stdio，HTTP 程式與行為完全不動）：**
 - ommd 目前 MCP initialize 送出 `protocolVersion: "2025-06-18"`（ommd 既有 MCP stub 測試，tests/acceptance/D-036.sh、SA-305.sh）。
-- MCP 事件要求 protocol revision `2026-07-28`（CC 文件）。`2025-06-18` 不足，列為前置項目：實作前須將 ommd 的 initialize protocolVersion 升至 `2026-07-28`，並確認 D-036 stdio transport 可承載 events/* 與 notifications/events/*。
+- MCP 2026-07-28 已移除 `initialize`/`notifications/initialized` 握手；每個請求須在 `_meta` 帶 `io.modelcontextprotocol/protocolVersion: "2026-07-28"` 與 `io.modelcontextprotocol/clientCapabilities`（官方規格 basic/index `_meta` 節）。
+- ommd 必須將 protocolVersion 升至 `2026-07-28`；不得再透過 initialize 協商版本。改為先呼叫 `server/discover` 偵測伺服器支援的版本（官方規格 changelog、basic/index）。
+- 與舊版 server（仍使用 initialize）互通：ommd 嘗試現代請求（`server/discover`），收到錯誤碼（如 `-32601`、`-32602`、`-32000`）或不回應或逾時時，退回 initialize 握手與 `2025-06-18`（官方規格 Streamable HTTP backward compatibility）。
+- `resultType` 欄位：2026-07-28 結果必須帶 `resultType`（`"complete"`/`"input_required"`）；來自較早版本伺服器、缺該欄位的結果，ommd 須視為 `"complete"`（官方規格 basic/index 結果回應節）。
+- `UnsupportedProtocolVersionError`（-32022）處理：伺服器不支援請求的 protocolVersion 時，回傳其支援的版本清單（`supported`）；`supported` 只有舊版 → 改走 `initialize`；`supported` 無 ommd 支援版本 → 報錯，列出 server 名稱、ommd 支援與 server 支援的版本，不送 `initialize`（官方規格 streamable-http server validation、basic/index error codes）。
+
+**Batch 2（HTTP，另立單，前置為 Batch 1）：**
+- `Mcp-Method`、`Mcp-Name`、`Mcp-Param-*`、名稱編碼、無 session、4xx 本文判斷。本條 Batch 1 不碰 HTTP。
+
+**events/*（events/list、events/stream、events/poll）與 notifications/events/*：不屬 MCP 2026-07-28 核心規格，為 CC 事件訂閱擴充；與核心規格的 `subscriptions/listen` 是不同機制。屬於 D-098 範圍，兩批都不做，不列為本條前置。
 
 ## 非功能需求 (NFR)
 NFR-261-01：事件訂閱不得影響現有 MCP 工具呼叫的正常運作。
@@ -110,9 +140,10 @@ AC-261-01（FR-261-02，D-097）：開關。
 AC-261-03（FR-261-04，D-098）：列出與訂閱。
 - stub server 提供事件類型 `build.finished`，含 `inputSchema` 與 `payloadSchema`。
 - 模型呼叫 `McpEvents({})`：tool_result 列出該 server、`build.finished`、說明，以及兩個 schema。
-- 模型呼叫 `McpEvents({server, event:"build.finished", arguments:{branch:"main"}, description:"builds of main"})` 並經使用者核准：stub server 收到帶 `{branch:"main"}` 的訂閱請求（method `events/stream`；method 名自 CC 2.1.358 binary 字串，與操作的對應及 params 欄位細節未查_to）。
+- 模型呼叫 `McpEvents({server, event:"build.finished", arguments:{branch:"main"}, description:"builds of main"})` 並經使用者核准：stub server 收到帶 `{branch:"main"}` 的訂閱請求（method `events/stream`；params 與 result 欄位細節見 FR-261-07 規格欄位）。
 - 缺 `description` 時：tool_result 為錯誤，含 `needs server and description`，stub 沒收到請求。
 AC-261-04（FR-261-05，D-098）：核准流程。
+- 列出事件（McpEvents 不帶 `event` 參數）不需要使用者核准（第 1 張 PR #1051 的實作）；訂閱（帶 `event` 參數）必須經使用者核准。
 - 互動模式下，訂閱呼叫跳出含 `Claude wants to subscribe to` 的提示，畫面顯示 server、event、arguments 與 description。
   - 選拒絕：stub 沒收到 subscribe 請求，tool_result 為拒絕。
 - `bypassPermissions` 下呼叫訂閱：直接拒絕，tool_result 含 `cannot subscribe to MCP events in bypassPermissions mode`，stub 沒收到請求。
@@ -121,7 +152,7 @@ AC-261-04（FR-261-05，D-098）：核准流程。
 - 已核准的訂閱在會話切換到 `bypassPermissions` 後被停止，模型收到 `[Subscription stopped: the session has switched to a mode that bypasses permissions, and it was approved under one that asks.]`。
 AC-261-02：訂閱後，MCP 伺服器推送的事件能在 Claude Code 會話中可見。
 - D-098 後的驗法：stub server 在訂閱核准後推送一個 `build.finished` 事件。
-- 下一筆主對話請求含事件通知（method `notifications/events/event`；method 名自 CC 2.1.358 binary 字串，通知 params 欄位細節未查_to），內容包含 server、事件類型與資料。
+- 下一筆主對話請求含事件通知（method `notifications/events/event`；method 名自 CC 2.1.358 binary 字串，params 欄位細節見 FR-261-07 規格欄位），內容包含 server、事件類型與資料。
 - 主模型自動再回應一次。
 - 推送之前，主模型沒有為了等事件而反覆呼叫 `McpEvents`。
 
@@ -192,3 +223,6 @@ graph TD
   - AC-261-01 改寫，新增 AC-261-03／04，AC-261-02 補 D-098 後的驗法。
   - 新增 OQ-3（推送或輪詢參數的鍵名）。
 - 2026-12-20：OQ-3 標為已裁決（Lead，backlog D-098 列）：不開放推送／輪詢參數，固定採 CC 預設；FR-261-04 補一行說明。
+- 2026-12-30：依 D-307 lead 裁決修訂 FR-261-09 與第 88 行。MCP 2026-07-28 已發布並移除 initialize/notifications/initialized，改為每個請求在 _meta 帶 protocolVersion 與 clientCapabilities；新增 server/discover 與 UnsupportedProtocolVersionError（-32022）。events/* 與 notifications/events/* 非核心規格（CC 擴充），與 core 的 subscriptions/listen 為不同機制，屬 D-098 範圍的部分移出本條。
+- 2026-12-30：依 D-307 lead 審查與定案重寫 FR-261-09：新舊 server 判定依據四點（UnsupportedProtocolVersionError 即新版、stdio 逾時視為舊版、判斷結果保留至行程/origin 結束、不可只認單一錯誤碼）；分兩批（Batch 1 stdio 且不動 HTTP、Batch 2 HTTP 另立單）；events/* 兩批都不做，屬 D-098。
+- 2026-12-31：依 lead 裁決補 FR-261-07 規格欄位與錯誤碼（io.modelcontextprotocol/events、capabilities.extensions、events/list 欄位與分頁、events/poll/stream/subscribe 三遞送方式、Error Handling 錯誤碼、-32601 Fallback）、FR-261-08 Fallback 依據，以及 AC-261-04「列出不需核准、訂閱需核准」（第 1 張 PR #1051 實作）。

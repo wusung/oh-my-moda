@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use super::matcher::{is_under, PathPattern};
+use super::matcher::{is_under, names, PathPattern};
+use super::uses::Use;
 use super::{AccessKind, Roots};
 use crate::permission::resolve::resolve_path;
 use crate::permission_rules::RuleList;
@@ -52,20 +53,16 @@ impl Places {
     }
 
     /// deny、ask：任一位置符合規則，或符合規則經過連結後的實際位置。
-    pub(super) fn any_hit(&self, pattern: &PathPattern, list: RuleList, kind: AccessKind) -> bool {
-        let hit = |pattern: &PathPattern| self.paths.iter().any(|p| matches(pattern, p, &self.roots, list, kind));
+    pub(super) fn any_hit(&self, usage: &Use, list: RuleList, kind: AccessKind) -> bool {
+        let paths: Vec<_> = self.paths.iter().map(|p| names(p)).collect();
+        let hit = |pattern: &PathPattern| paths.iter().any(|p| matches_split(pattern, p, &self.roots, list, kind));
         // 實際位置之外的路徑不可能符合，不必產生規則
         let near = |actual: &Path| self.paths.iter().any(|p| is_under(p, actual));
-        hit(pattern) || through_links(pattern, &self.roots, &self.dirs, near).iter().any(hit)
+        paths.iter().any(|p| usage.hits(p, &self.roots, list, kind)) || usage.moved(&self.roots, &self.dirs, near).iter().any(hit)
     }
 }
 
-/// 以任一種起點比對。`//` 規則與起點無關，只比對一次。
-pub(super) fn matches(pattern: &PathPattern, path: &Path, roots: &[Roots], list: RuleList, kind: AccessKind) -> bool {
-    relevant(pattern, roots).iter().any(|r| pattern.matches(path, r, list, kind))
-}
-
-/// 同上；`names` 是該路徑的各層名稱。
+/// 以任一種起點比對。`//` 規則與起點無關，只比對一次。`names` 是該路徑的各層名稱。
 pub(super) fn matches_split(pattern: &PathPattern, names: &[Cow<str>], roots: &[Roots], list: RuleList, kind: AccessKind) -> bool {
     relevant(pattern, roots).iter().any(|r| pattern.matches_split(names, r, list, kind))
 }

@@ -138,3 +138,28 @@ fn loaded_skill_content_is_kept() {
     let expected = [result("b", SKIPPED, true), injected("skill body"), injected(INTERRUPTED_TOOL_USE)];
     assert_eq!(finished(&dir, &recorder)[2..], expected);
 }
+
+/// FR-310-25：放棄停在開始壓縮的回合，歷史與檔案不變；對照：不放棄時照常寫入訊息與說明。
+#[test]
+fn a_turn_stopped_while_compacting_can_be_discarded() {
+    let (dir, recorder) = recorder();
+    recorder.discard_turn();
+    let file = dir.path().join("s.messages.jsonl");
+    let before = std::fs::read(&file).unwrap();
+
+    recorder.set_compacting_at_start(true);
+    assert!(!recorder.compacting_at_start(), "沒有進行中的回合");
+    recorder.begin_turn(&["next".to_string()]);
+    assert!(!recorder.compacting_at_start(), "新的回合從頭開始");
+    recorder.set_compacting_at_start(true);
+    assert!(recorder.compacting_at_start());
+    recorder.discard_turn();
+    assert!(!recorder.compacting_at_start());
+    recorder.finish_interrupted();
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+
+    recorder.begin_turn(&["next".to_string()]);
+    recorder.set_compacting_at_start(true);
+    assert_eq!(finished(&dir, &recorder), [HistoryEntry::User { text: "next".into() }, injected(INTERRUPTED)]);
+    assert!(!recorder.compacting_at_start());
+}

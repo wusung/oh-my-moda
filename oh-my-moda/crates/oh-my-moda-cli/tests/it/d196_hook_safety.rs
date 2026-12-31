@@ -54,13 +54,19 @@ fn sandbox_and_deny_read_apply() {
     let deny_read = || with_settings(json!({"sandbox": {"filesystem": {"denyRead": ["/etc"]}}}));
     let target = json!({"command": "cat /etc/hostname > made"});
     refused(deny_read, "bash", json!({"command": "true"}), target, "denyRead");
-    // 沒有 bubblewrap 或 socat 的機器由 `sandbox.failIfUnavailable` 拒絕；有的由作業系統擋下寫入，
+    // 沒有 bubblewrap 的機器由 `sandbox.failIfUnavailable` 拒絕；有的由作業系統擋下寫入，
     // 說明指出 `sandbox.filesystem.allowWrite`。兩種情況都不得產生檔案。
     let sandbox = || with_settings(json!({"sandbox": {"enabled": true, "failIfUnavailable": true}}));
     refused(sandbox, "bash", json!({"command": "true"}), json!({"command": "touch ../made"}), "sandbox.f");
-    // 網路限制在執行前拒絕。
-    let target = json!({"command": "curl https://d196.invalid"});
-    refused(sandbox, "bash", json!({"command": "true"}), target, "denied by settings: sandbox");
+    // SA-336：網路限制在命令執行時由 proxy 拒絕（不在執行前看命令文字）。這個 Case 用 bypassPermissions，
+    // 未列入允許清單的網域在 bypass 下會放行（得到 502，不是規則拒絕），所以這裡把網域列入 deniedDomains；
+    // 拒絕清單先於 bypass，proxy 會回 403，工具結果說明來自 sandbox.network.deniedDomains。
+    // 沒有 bwrap 時由 failIfUnavailable 拒絕（sandbox.failIfUnavailable）。兩種情況都用 `sandbox.` 比對，
+    // 並確認 hook 的 allow 與 updatedInput 都不能讓命令跳過網路限制；`made` 不得產生。
+    let target = json!({"command": "curl -sSf --max-time 10 https://d196.invalid && touch made"});
+    let denied = || with_settings(json!({"sandbox": {"enabled": true, "failIfUnavailable": true,
+        "network": {"deniedDomains": ["d196.invalid"]}}}));
+    refused(denied, "bash", json!({"command": "true"}), target, "sandbox.");
 }
 
 #[test]
@@ -203,7 +209,8 @@ fn skill_input_can_be_rewritten() {
 /// 經核准工具核准後不重跑 hook。改寫後只有檔案工具重驗 deny（D-148），Bash 命令不重驗（D-222）。
 #[test]
 fn prompt_tool_rewrite_does_not_rerun_hooks() {
-    let case = Case::new("default").hook(&json!({})).approver();
-    case.expect("核准", &["m1"]);
+    let case = Case::new("default").hook(&json!({})).approver_setting(run_marker("m2"));
+    case.expect("核准並改寫", &["m2"]);
+    assert_eq!(case.approvals()[0]["command"], "python3 s.py m1");
     assert_eq!((case.runs(0), case.approvals().len()), (1, 1));
 }

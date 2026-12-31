@@ -52,6 +52,8 @@ pub struct Place<'a> {
     pub changed: bool,
     /// `blockReadsOutsideWorkingDirectories` 生效（REQ-172）：repo 根目錄不在工作目錄內時，整個 repo 的範圍不唯讀。
     pub block_reads: bool,
+    /// 在 macOS 上執行：同名程式的選項不同，用另一份命令清單（D-272）。
+    pub macos: bool,
 }
 
 /// `command` 是否確定只讀取工作目錄內的檔案；不執行任何命令。
@@ -117,6 +119,7 @@ pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, chang
         unclear_rules: has_unclear_read_rule(permissions),
         changed,
         block_reads: crate::block::reads_blocked(),
+        macos: cfg!(target_os = "macos"),
     };
     judge(command, &place)
 }
@@ -134,7 +137,7 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
     if name == "cd" && builtin {
         return special::cd(args, scope).map(Some);
     }
-    let row = commands::find(&name).ok_or_else(|| format!("{name} is not a known read-only command"))?;
+    let row = commands::find(&name, scope.place.macos).ok_or_else(|| format!("{name} is not a known read-only command"))?;
     if !(builtin && row.builtin) {
         scope.outside(&name)?;
     }
@@ -149,6 +152,9 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
         builtins::check(&name, args)?;
     }
     check_wild(row, args, scope)?;
+    if let (true, Args::Files(spec) | Args::Search(spec)) = (scope.place.macos, &row.args) {
+        commands::macos::check_order(&name, args, spec)?;
+    }
     match &row.args {
         Args::Free => Ok(()),
         Args::Files(spec) => {
@@ -165,8 +171,9 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
 }
 
 /// 未加引號的萬用字元：只有清單標示的命令接受，而且每個展開結果都要在範圍內，也不能被當成選項。
-/// 只能是檔案引數，由 `options::parse` 檢查。
+/// 只能是檔案引數，由 `options::parse` 檢查；`grep --include=*.rs` 這類選項例外，展開結果仍是同一個選項，但路徑照樣檢查。
 fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
+    let keeps = |text: &str| matches!(&row.args, Args::Files(spec) | Args::Search(spec) if spec.keeps_option(text));
     for word in args.iter().filter(|w| w.is_wild()) {
         if !row.glob {
             return Err(format!("{} with an unquoted wildcard", row.name));
@@ -174,8 +181,9 @@ fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
         if row.reads && scope.place.unclear_rules {
             return Err("wildcard with a Read rule that cannot be understood".to_string());
         }
+        let keeps = keeps(&word.text());
         for path in scope.expand(word)? {
-            if path.starts_with('-') || (row.name == "strings" && path.starts_with('@')) {
+            if (path.starts_with('-') && !keeps) || (row.name == "strings" && path.starts_with('@')) {
                 return Err(format!("wildcard matches {path}, which would be an option"));
             }
             if row.reads { scope.content(&path)? } else { scope.path(&path).map(drop)? }

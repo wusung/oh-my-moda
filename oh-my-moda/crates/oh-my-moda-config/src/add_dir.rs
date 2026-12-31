@@ -32,7 +32,7 @@ pub fn resolve_dirs(raw: &[PathBuf], cwd: &Path) -> (Vec<PathBuf>, Vec<String>) 
 pub fn register(raw: &[PathBuf]) -> Vec<String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let (dirs, warnings) = resolve_dirs(raw, &cwd);
-    let given = raw.iter().map(|entry| FixedDir::new(cwd.join(entry))).filter(|dir| dirs.contains(&dir.real));
+    let given = raw.iter().map(|entry| FixedDir::new(entry, &cwd)).filter(|dir| dirs.contains(&dir.real));
     let _ = FIXED_DIRS.set(given.collect());
     let _ = CLI_DIRS.set(dirs);
     warnings

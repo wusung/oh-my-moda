@@ -1,18 +1,19 @@
-//! Reading and updating `~/.claude.json` for `ommd purge` (D-165).
+//! Reading and updating `~/.claude.json` (D-165) and `~/.ommd.json` (SA-344) for `ommd purge`.
+//! Both keep one entry per project path under `projects`.
 //!
-//! The file belongs to the user and holds much more than project entries, so it
-//! is handled as an untyped document: only entries under `projects` are ever
+//! The files belong to the user and hold much more than project entries, so they
+//! are handled as untyped documents: only entries under `projects` are ever
 //! removed, and a file we cannot fully understand is an error, never "empty".
 
+use oh_my_moda_config::{file_update, link_registry};
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 const PROJECTS_KEY: &str = "projects";
 
-/// A parsed `~/.claude.json`.
+/// A parsed file.
 #[derive(Debug, Default)]
 pub(super) struct ClaudeJson {
     root: Map<String, Value>,
@@ -24,7 +25,7 @@ impl ClaudeJson {
     /// Load the file. A missing file has no entries; an unreadable file, invalid
     /// JSON, or an unexpected shape is an error.
     pub(super) fn load(path: &Path) -> Result<Self, String> {
-        let raw = match fs::read(path) {
+        let raw = match link_registry::read(path) {
             Ok(raw) => raw,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => return Err(format!("failed to read {}: {e}", path.display())),
@@ -45,11 +46,6 @@ impl ClaudeJson {
         self.root.get(PROJECTS_KEY).and_then(Value::as_object).into_iter().flat_map(Map::keys)
     }
 
-    /// Whether any entry belongs to the project at `abs` (a canonical path).
-    pub(super) fn has_project(&self, abs: &Path) -> bool {
-        self.project_keys().any(|key| is_project(key, abs))
-    }
-
     /// Drop the entries matching `remove`. Returns whether anything changed.
     fn remove_projects(&mut self, remove: impl Fn(&str) -> bool) -> bool {
         let Some(projects) = self.root.get_mut(PROJECTS_KEY).and_then(Value::as_object_mut) else {
@@ -61,63 +57,39 @@ impl ClaudeJson {
     }
 }
 
-/// Remove the entries of the project at `abs` (a canonical path).
-/// Returns the backup file, or `None` if there was nothing to remove.
-pub(super) fn remove_project(path: &Path, abs: &Path) -> Result<Option<PathBuf>, String> {
-    update(path, |key| is_project(key, abs))
+/// Drop the entries matching `remove` from the file as it is now, back it up, and replace it
+/// atomically. Returns the backup file, or `None` if there was nothing to remove.
+/// Other ommd processes wait; a change by any other program is picked up, not overwritten.
+pub(super) fn update(path: &Path, remove: impl Fn(&str) -> bool) -> Result<Option<PathBuf>, String> {
+    let attempt = || try_update(path, &remove).map_err(io::Error::other);
+    file_update::locked(path, attempt).map_err(|e| e.to_string())
 }
 
-/// Remove exactly the entries stored under `keys`. Returns the backup file, if one was needed.
-pub(super) fn remove_keys(path: &Path, keys: &BTreeSet<&str>) -> Result<Option<PathBuf>, String> {
-    update(path, |key| keys.contains(key))
-}
-
-/// Remove every project entry. Returns the backup file, if one was needed.
-pub(super) fn clear_projects(path: &Path) -> Result<Option<PathBuf>, String> {
-    update(path, |_| true)
-}
-
-/// A key names the project if it is its canonical path or, for keys recorded
-/// through a symlink, resolves to it.
-fn is_project(key: &str, abs: &Path) -> bool {
-    let key = Path::new(key);
-    key == abs || (key.is_absolute() && fs::canonicalize(key).is_ok_and(|p| p == abs))
-}
-
-/// Re-read the file, drop matching entries, back up, and replace it atomically.
-fn update(path: &Path, remove: impl Fn(&str) -> bool) -> Result<Option<PathBuf>, String> {
+/// `None` if the file was changed by someone else in the meantime.
+fn try_update(path: &Path, remove: impl Fn(&str) -> bool) -> Result<Option<Option<PathBuf>>, String> {
     let mut data = ClaudeJson::load(path)?;
     if !data.remove_projects(remove) {
-        return Ok(None);
+        return Ok(Some(None));
     }
     let json = serde_json::to_vec_pretty(&data.root).map_err(|e| e.to_string())?;
 
-    // Write to the real file so that a symlinked ~/.claude.json stays a link.
-    let target = fs::canonicalize(path)
+    // Write to the real file so that a symlinked file stays a link.
+    let target = link_registry::canonicalize(path)
         .map_err(|e| format!("failed to resolve {}: {e}", path.display()))?;
     let permissions = fs::metadata(&target)
         .map_err(|e| format!("failed to read {}: {e}", target.display()))?
         .permissions();
     let backup = write_backup(path, &data.raw, &permissions)
         .map_err(|e| format!("failed to backup {}: {e}", path.display()))?;
-    if let Err(e) = replace_file(&target, &json, permissions) {
+    let replaced = file_update::replace_if_unchanged(&target, &data.raw, &json, Some(permissions));
+    if !matches!(replaced, Ok(true)) {
         // The original is untouched, so this backup is redundant.
         let _ = fs::remove_file(&backup);
-        return Err(format!("failed to write {}: {e}", target.display()));
     }
-    Ok(Some(backup))
-}
-
-/// Replace `target` through a temporary file in the same directory. On failure
-/// `target` is untouched and dropping the temporary file removes it.
-fn replace_file(target: &Path, content: &[u8], permissions: fs::Permissions) -> io::Result<()> {
-    let dir = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    tmp.write_all(content)?;
-    tmp.as_file().set_permissions(permissions)?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(target).map_err(|e| e.error)?;
-    Ok(())
+    match replaced {
+        Ok(replaced) => Ok(replaced.then_some(Some(backup))),
+        Err(e) => Err(format!("failed to write {}: {e}", target.display())),
+    }
 }
 
 /// Save `content` as `<path>.purge.bak`, or the first free `.purge.bak.<n>`.

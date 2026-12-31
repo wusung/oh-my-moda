@@ -1,0 +1,88 @@
+## TUI menu-tab ['=/s:no', 'SNAP', 'Tab', 'SNAP', 'Enter', 'W5', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |  ❯ /s:noarg (MCP)              n
+   |    /s:longd (MCP)              LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+   |                                LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯ /s:no
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |                                                                                                                                  ◐ medium ·
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯ /mcp__s__noarg
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |❯ /mcp__s__noarg
+   |● ok
+   |✻ Sautéed for 0s · done 1:19 AM
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 3 mcpget 1
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__noarg n\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
+     req tools=25 last=["<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the use", '<command-message>mcp__s__noarg</command-message>\n<command-name>/mcp__s__noarg</command-name>\n', 'OTHER noarg']
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__noarg n\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
+## TUI menu-enter ['=/s:no', 'Enter', 'W5', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |❯ /mcp__s__noarg
+   |● ok
+   |✻ Brewed for 0s · done 1:19 AM
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 3 mcpget 1
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__noarg n\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
+     req tools=25 last=["<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the use", '<command-message>mcp__s__noarg</command-message>\n<command-name>/mcp__s__noarg</command-name>\n', 'OTHER noarg']
+     req tools=0 last='[{"role": "user", "content": [{"type": "text", "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\\n<session>\\n/mcp__s__noarg n\\n</session>\\n\\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn\'t change it, and neither does the English of these instructions."}]}]'
+## TUI longdesc ['=/s:longd', 'W2', 'SNAP']
+   | ▐▛███▛█   Claude Code v2.1.358
+   |▝▜██████▀  Opus 5.6 · API Usage Billing
+   | ▝▝   ▝▝   /tmp/w
+   |▎ Auto mode is now Claude Code's default permission mode.
+   |▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before 
+   |▎ runs the ones it assesses as lower-risk, and blocks the rest.
+   |▎ https://code.claude.com/docs/en/permission-modes
+   |  ❯ /s:longd (MCP)              LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+   |                                LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |❯ /s:longd
+   |────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   |  ⏵⏵ auto mode on (shift+tab to cycle)
+   reqs 0 mcpget 0
+## init slash_commands ['mcp', 'mcp__s__p', 'mcp__s__noarg', 'mcp__s__evil', 'mcp__s__empty', 'mcp__s__err', 'mcp__s__multi', 'mcp__s__big', 'mcp__s__longd', 'mcp__s__uni中', 'mcp__s__img', 'mcp__s__res', 'mcp__s__hang', 'mcp__s__die', 'mcp__s__a.b', 'mcp__s__a_b']
+## request mentions mcp__s__ prompts: False False
+## collision ['a.b', 'a_b'] /mcp__a_b__p q 0 'ok\n' '' gets [1, 0]
+   debug ['[DEBUG] Total plugin skills loaded: 0 (0 duplicate/user-owned entries skipped)']
+## collision-rev ['a_b', 'a.b'] /mcp__a_b__p q 0 'ok\n' '' gets [0, 1]
+   debug ['[DEBUG] Total plugin skills loaded: 0 (0 duplicate/user-owned entries skipped)']
+## space-server ['a srv'] /mcp__a_srv__p q 0 'ok\n' '' gets [1]
+   debug ['[DEBUG] Total plugin skills loaded: 0 (0 duplicate/user-owned entries skipped)']
+## user-command-same-name 0 get 0 userfile_sent True

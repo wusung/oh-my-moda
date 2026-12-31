@@ -3,12 +3,14 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
+use std::fmt;
+use super::redacted;
 
 const URLS_KEY: &str = "allowedHttpHookUrls";
 const ENV_VARS_KEY: &str = "httpHookAllowedEnvVars";
 
 /// `type: "http"` 專用的欄位；其他類型有同名欄位時不影響載入。
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct HttpHookFields {
     pub url: String,
     /// 值可含 `$VAR`、`${VAR}`，送出時才展開。
@@ -27,6 +29,18 @@ impl<'de> Deserialize<'de> for HttpHookFields {
             headers: serde_json::from_value(get("headers")).unwrap_or_default(),
             allowed_env_vars: serde_json::from_value(get("allowedEnvVars")).unwrap_or_default(),
         })
+    }
+}
+
+impl fmt::Debug for HttpHookFields {
+    // 標頭值與網址中的密碼是機密：Debug 只列標頭名稱，網址遮蔽帳號、
+    // 密碼、查詢字串與片段，allowed_env_vars 是變數名稱，可以印出。
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HttpHookFields")
+            .field("url", &redacted::url(&self.url))
+            .field("headers", &self.headers.keys().collect::<Vec<&String>>())
+            .field("allowed_env_vars", &self.allowed_env_vars)
+            .finish()
     }
 }
 

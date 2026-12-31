@@ -111,6 +111,7 @@ pub fn render(bytes: &[u8], size: (u16, u16)) -> String {
                         }
                     }
                 }
+                Some('D') => grid.line_feed(),
                 Some('7') => grid.saved = (grid.row, grid.col),
                 Some('8') => (grid.row, grid.col) = grid.saved,
                 _ => {}

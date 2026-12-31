@@ -6,11 +6,13 @@
 mod arguments;
 mod binding;
 mod cli_commands;
+pub(crate) mod launch;
 mod messages;
 
-pub(crate) use messages::{already_loaded, needs_approval, BLOCKED_BY_RULES};
+pub(crate) use messages::{already_loaded, needs_approval, BLOCKED_BY_RULES, CONTENT_PREFIX};
 
 use crate::skill_catalog::{SkillCatalog, SkillEntry};
+use self::launch::Launch;
 use crate::skill_listing::ListingCache;
 use crate::tool::Tool;
 use async_trait::async_trait;
@@ -43,12 +45,21 @@ pub(crate) struct SkillCall {
     pub args: String,
 }
 
+impl SkillCall {
+    /// 工具結果；`content` 是送給模型的全文。
+    pub(crate) fn loaded(&self, content: String) -> Value {
+        json!({"skill": self.skill.name, "args": self.args, "content": content})
+    }
+}
+
 /// 目錄由 `Agent::tools_for_run` 於每次執行前更新。
 #[derive(Default)]
 pub struct SkillTool {
     catalog: Mutex<Arc<SkillCatalog>>,
     /// 由此目錄產生的技能清單。
     pub(crate) listing: ListingCache,
+    /// 子代理所屬的主會話 id（`inherit_skills` 設定），供 `${CLAUDE_SESSION_ID}` 使用。
+    parent_session: Mutex<Option<String>>,
 }
 
 impl SkillTool {
@@ -131,11 +142,10 @@ impl Tool for SkillTool {
         })
     }
 
+    /// 在 agent 之外呼叫時不執行內嵌命令，保留原文；agent 用 `AgenticLoop::load_skill`。
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let call = self.resolve_call(&args).map_err(anyhow::Error::msg)?;
-        let body = arguments::expand(&call.skill.body, &call.args);
-        let content = messages::skill_content(&call.skill.dir, &body);
-        Ok(json!({"skill": call.skill.name, "args": call.args, "content": content}))
+        Ok(call.loaded(Launch::new(&call.skill, &call.args).literal()))
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {

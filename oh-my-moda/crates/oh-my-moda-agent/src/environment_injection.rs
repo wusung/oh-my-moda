@@ -64,6 +64,16 @@ pub fn git_dirty(cwd: &Path) -> Option<bool> {
 
 /// Capture the current environment. Each field fails independently and safely.
 pub fn capture_environment() -> EnvironmentInfo {
+    capture_environment_inner(true)
+}
+
+/// Capture the environment without git fields (used when `--system-prompt[-file]`
+/// replaces the system prompt: git status must not be sent).
+pub fn capture_environment_no_git() -> EnvironmentInfo {
+    capture_environment_inner(false)
+}
+
+fn capture_environment_inner(with_git: bool) -> EnvironmentInfo {
     // D-284：讀執行單元目錄（子代理進入 worktree 後指向該 worktree），不讀行程目錄。
     let cwd = crate::exec_cwd::current().ok();
 
@@ -75,8 +85,16 @@ pub fn capture_environment() -> EnvironmentInfo {
             std::env::consts::ARCH
         )),
         date: Some(Local::now().format("%Y-%m-%d").to_string()),
-        git_branch: cwd.as_ref().and_then(|cwd| git_branch(cwd)),
-        git_dirty: cwd.as_ref().and_then(|cwd| git_dirty(cwd)),
+        git_branch: if with_git {
+            cwd.as_ref().and_then(|cwd| git_branch(cwd))
+        } else {
+            None
+        },
+        git_dirty: if with_git {
+            cwd.as_ref().and_then(|cwd| git_dirty(cwd))
+        } else {
+            None
+        },
     }
 }
 
@@ -91,7 +109,7 @@ fn capitalize(s: &str) -> String {
 /// report.
 pub fn render(info: &EnvironmentInfo) -> String {
     let mut lines: Vec<String> = Vec::with_capacity(5);
-    lines.push("## Environment (REQ-238)".to_string());
+    lines.push("## Environment".to_string());
     if let Some(cwd) = &info.cwd {
         lines.push(format!("- cwd: {cwd}"));
     }

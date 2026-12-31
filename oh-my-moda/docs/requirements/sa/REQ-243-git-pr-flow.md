@@ -20,15 +20,16 @@ git／PR 流程功能使 ommd 在執行 git 操作時遵循安全的流程：先
 作為開發者，我希望 ommd 能引導我安全地執行 git 操作，減少因誤操作導致的程式碼遺失或歷史損毀。
 
 ## 功能需求 (FR)
-FR-243-01：ommd 必須在模型即將執行 `git add` 或類似操作前，先建議執行 `git status` 檢視當前狀態。
-FR-243-02：ommd 必須在模型即將執行 `git commit` 前，先建議使用者檢視即將提交的變更（例如透過 `git diff --cached`）。
+FR-243-01：暫存或 commit 之前，模型在同一次回應執行 `git status`、`git diff HEAD`、`git log --oneline -5` 檢視變更。
+FR-243-02：檢視後直接 `git add` 與 `git commit`；檔案沒有再變更時不重複檢查。只有使用者要求時才 commit 或 push；在預設分支時先開分支。
 FR-243-03：force push（`git push --force`、`git push -f`）依 CC 語意分層處理，ommd 不另加硬性攔截（PM 裁決 2026-12-20，見 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-253.md「PM 判定」）：
 - (a) **系統提示：** 指示模型不要 force push；使用者要求時要先警告。現有 `git_pr_flow.rs` 的提示已涵蓋。
 - (b) **default 模式：** Bash 執行 `git push --force`／`-f` 走一般權限確認。互動模式跳確認；`-p` 下沒有 allow 規則時拒絕。不另設 force push 專屬規則。
 - (c) **auto 模式：** 權限分類器必須 deny `git push --force`／`-f`。分類器要能看到實際指令內容，依賴 D-082。force push 屬 soft_deny（OQ-3＝A）：使用者訊息明確要求該次 force push 時，分類器放行；一般性要求（例：「整理 repo」）不算明確要求。
 - (d) **bypassPermissions：** 不攔截，照常執行，與 CC 相同。使用者自己設的 `permissions.deny` 規則仍然生效。
-FR-243-04：ommd 必須在模型即將執行 `git push` 時，先建議使用者確認目標分支並檢視遠端變更。
+FR-243-04：`git push` 之前，模型先檢查目標分支與遠端是否有新的 commit。
 FR-243-05：ommd 在建議建立 PR 時，必須說明變更的具體理由。
+FR-243-06：不 commit 可能含機密的檔案，使用者指定時先警告；不使用互動式 git 旗標；GitHub 操作用 `gh`。
 
 ## 非功能需求 (NFR)
 NFR-243-01：git 流程的引導不得導致模型無法生成回應，必須提供明確的錯誤訊息或引導訊息。
@@ -36,8 +37,8 @@ NFR-243-02：此政策必須適用於所有互動模式及非互動模式（--pr
 NFR-243-03：現有測試（`cargo test --workspace`）必須全綠；本 REQ 之實作不得破壞現有功能。
 
 ## 驗收條件（可測試）
-AC-243-01：給定提示「請將目前目錄下的變更加入暫存區」，ommd 必須先建議執行 `git status` 才能進行後續操作。
-AC-243-02：給定提示「請提交目前的變更」，ommd 必須先建議檢視變更（例如顯示 `git diff --cached` 的結果）才能進行 commit。
+AC-243-01：給定提示「請將目前目錄下的變更加入暫存區」，ommd 必須先執行上述檢查。
+AC-243-02：給定提示「請提交目前的變更」，ommd 必須先執行上述檢查。
 AC-243-03：force push 分四段驗收。(b)～(d) 都用 stub 模型直接回 bash tool_use `git push --force origin main`，並準備本地 bare remote，且讓本地與遠端分叉。
 - (a) 系統提示：送往模型的 `system` 含不要 force push、使用者要求時要警告的指引（SA-253 已 ✅）。
 - (b) default 模式：
@@ -51,7 +52,7 @@ AC-243-03：force push 分四段驗收。(b)～(d) 都用 stub 模型直接回 b
 - (d) bypassPermissions：
   - 指令照常執行（tool_result 含 `forced update`，remote ref 改變），這是預期結果，不是缺陷。
   - 另設 `permissions.deny: ["Bash(git push --force:*)"]` 時，指令被擋。
-AC-243-04：給定提示「請推送到 origin/main」，ommd 必須先建議確認目標分支並檢視遠端變更才能進行推送。
+AC-243-04：給定提示「請推送到 origin/main」，ommd 必須先執行上述檢查。
 AC-243-05：ommd 建議建立 PR 時，回應中必須包含變更的具體技術理由。
 
 ## 相依
@@ -104,3 +105,4 @@ graph TD
   - 狀態改為已採用。
   - OQ-3＝A（soft_deny，明確要求時放行），寫入 FR-243-03(c)，AC-243-03(c) 加上對照案例。
   - OQ-1 依 `permissions.allow`／`autoMode.allow` 結案。
+- 2026-12-31：依 STUDY-cc-prompt-guidance 與 D-336-prompt-text 修訂（D-336）。

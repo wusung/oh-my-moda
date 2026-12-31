@@ -1,7 +1,8 @@
 use crate::*;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 
 mod selection;
-pub(crate) use selection::apply as apply_tool_selection;
+pub(crate) use selection::{apply as apply_tool_selection, select as select_tools};
 
 /// REQ-013：套用 `--allowed-tools`／`--disallowed-tools` 與 settings 的 allowedTools／disallowedTools；
 /// 無效項目印警告到 stderr 後繼續（FR-013-06）。
@@ -27,6 +28,7 @@ pub(crate) fn remove_denied_tools(agent: &mut Agent) {
 /// REQ-291：`--tools` 未列出 `Skill`、`--disable-slash-commands`（REQ-027）或 safe mode
 /// （REQ-051：不載入自訂內容）時，模型不得有 `Skill` 工具。
 pub(crate) fn apply_skill_flags(agent: &mut Agent, args: &Args) {
+    agent.skill_manager.discover = !args.disable_slash_commands && !args.safe_mode;
     let listed = args.tools.is_empty()
         || tool_tokens(&args.tools).iter().any(|t| t.eq_ignore_ascii_case("skill") || t.eq_ignore_ascii_case("default"));
     if !listed || args.disable_slash_commands || args.safe_mode {
@@ -39,13 +41,29 @@ pub(crate) async fn register_mcp_tools(
     agent: &mut Agent,
     settings: &Settings,
     mcp_config: &McpConfig,
+    mcp_refusals: &McpRefusals,
     strict_mcp_config: bool,
     restricted: bool,
+    mode: oh_my_moda_agent::tool::StartMode,
 ) {
     let name_limit = agent.model.max_tool_name_len();
     let settings = Arc::new(settings.clone());
-    let session = oh_my_moda_agent::tool::McpSession::new(settings, mcp_config.clone(), strict_mcp_config, restricted, name_limit);
-    agent.attach_mcp(session).await;
+    let mut config = mcp_config.clone();
+    oh_my_moda_agent::subagent::session_agent::join_mcp_servers(agent, &mut config);
+    let session = oh_my_moda_agent::tool::McpSession::new(
+        settings,
+        config,
+        strict_mcp_config,
+        restricted,
+        name_limit,
+        mcp_refusals.clone(),
+    );
+    agent.attach_mcp(session, mode).await;
+}
+
+/// `-p` 的 MCP 等待方式（FR-319-18）：等待 `--permission-prompt-tool` 所在的伺服器。
+pub(crate) fn print_start_mode(args: &crate::Args) -> oh_my_moda_agent::tool::StartMode {
+    oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: args.permission_prompt_tool.clone() }
 }
 
 /// stream-json `system/init` 的 `tools`：與送往模型的工具相同（SA-017 L6）。

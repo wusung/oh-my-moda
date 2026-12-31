@@ -31,8 +31,11 @@ pub fn begin() {
     *current() = Some(Round { started: Instant::now(), verb: verbs::present() });
 }
 
-/// 目前的進度列；不在回合中為空字串。
+/// 目前的進度列；不在回合中為空字串。壓縮對話時改顯示壓縮已進行的時間（REQ-310 FR-310-26）。
 pub(crate) fn progress_line() -> String {
+    if let Some(elapsed) = stream_status::compacting_for() {
+        return format::compacting(elapsed);
+    }
     let Some(round) = *current() else { return String::new() };
     format::progress(round.started.elapsed(), round.verb, &stream_status::snapshot())
 }

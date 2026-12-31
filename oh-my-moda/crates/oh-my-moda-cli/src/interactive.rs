@@ -1,6 +1,10 @@
 use crate::*;
+use oh_my_moda_agent::tool::mcp::McpRefusals;
+mod paste_draft;
+use submission::{Origin, Submission};
+use crate::paste::{find_paste_start, next_paste_n, canonical};
 use crate::paste::{
-    BRACKETED_PASTE_END, BRACKETED_PASTE_START, fold_paste, is_oversized, default_cache_dir, PasteState,
+    BRACKETED_PASTE_END, fold_paste, is_oversized, default_cache_dir, PasteState,
 };
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::bottom_bar;
@@ -9,15 +13,26 @@ use std::io::{self, BufRead};
 use std::env;
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
+mod announcement;
 mod auto_recap;
 mod background_review;
 mod bar_input;
 mod compact_command;
+mod compact_summary;
 mod goal_command;
 mod goal_loop;
+mod model_command;
+mod network_consent;
 mod plugins;
 mod queued;
+mod replay;
+mod session_start;
 mod session_switch;
+mod skill_prompt;
+mod slash_disabled;
+mod slash_output;
+mod status_view;
+mod submission;
 mod turn_error;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
@@ -30,6 +45,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
     println!("{}", welcome::welcome_box(current_dir, model_name, agent_name, ascii));
     let _ = io::stdout().flush();
+    announcement::show();
 }
 
 /// Interactive loop for handling slash commands.
@@ -40,7 +56,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
-pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
+pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, mcp_refusals: &McpRefusals, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
     // D-018: the TTY line discipline keeps ECHO; typed characters echo per
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
@@ -56,7 +72,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
+        let settings = crate::setup::load_cli_settings(&args, args.permission_prompts);
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
@@ -83,12 +99,11 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut current_model = model_name.clone();
     // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3）。
-    let initial_model = std::sync::Arc::new(build_model(&settings, None));
+    let initial_model = build_model(&settings, None);
     let mut paste_state = PasteState::new(args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
     // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
     let session_agent::ApplyResult { agent: sa, model_name, initial_prompt: agent_initial_prompt } =
@@ -106,12 +121,14 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         _ => agent_initial_prompt.clone().or(initial_prompt.clone()),
     };
     current_model = model_name.clone();
-    agent.model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
+    agent.model = build_model(&settings, Some(&model_name));
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
-    agent.system_prompt_append = args.append_system_prompt.clone();
+    (agent.system_prompt_append, agent.system_prompt_replace) = (args.append_system_prompt.clone(), args.system_prompt.clone());
     plugins::load_interactive_plugins(&mut agent, &args, plugin_zip.as_ref());
-    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
+    let mut current = Current::at_startup(active_session, args.name.clone());
+    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), current.shown_name().map(str::to_string)).with_agent(sa.as_ref().map(|s| s.name.clone())), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
     // 工具過濾須在 MCP 與外掛登記之後（A.2）。
     if let Some(ref sa) = sa {
@@ -120,7 +137,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // REQ-200: render tool calls/results and intermediate model text in the
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
-    agent.render_tool_events = true;
+    agent.render_tool_events = true; network_consent::enable(&agent); // SA-336
     attach_history(&mut agent, active_session, is_teleport, oh_my_moda_agent::tool::worktree_access::state::bind);
     crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
     let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
@@ -129,47 +146,46 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let mut slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare),
+        (*settings).clone(),
         subagent_manager.clone(),
         agent.clone(),
         active_session,
-    );
+    ); slash_handler.commands_disabled = args.disable_slash_commands; // REQ-027
 
     let mut recap = AutoRecap::new();
-    let mut current = Current::at_startup(active_session, args.name.clone());
     let mut pending_prompt = pending_initial_prompt.take();
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
     let bracketed_enabled = render::interactive();
     if bracketed_enabled {
         print!("\x1b[?2004h");
-        let _ = io::stdout().flush();
+        let _ = io::stdout().flush(); oh_my_moda_cli::bottom_bar::set_bracketed_paste(true);
     }
     // REQ-201：預先輸入（首個 prompt 前 stdin 已有資料）各行各自提交；貼上爆發才合併為單一單元（FR-201-02，AC-201-01/05）。
     let stdin_pre_typed = stdin_pre_typed();
     /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
     /// before 與折疊佔位符及 201~ 後的文字合併為單一輸入單元，一次貼上不拆成多次提交（FR-201-02，AC-201-03）。
-    let mut paste_session: Option<(String, String)> = None;
+    let mut paste_session: Option<(String, String, usize)> = None;
     let restore_bracketed = || {
         if bracketed_enabled {
             print!("\x1b[?2004l");
-            let _ = io::stdout().flush();
+            let _ = io::stdout().flush(); oh_my_moda_cli::bottom_bar::set_bracketed_paste(false);
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    // REQ-201：貼上單一提交後模型呼叫失敗時，省略下一輪提示符（避免 AC-201-05
-    // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
+    session_switch::opened(&agent, current.id, args.fork_session); // SA-335：恢復的會話先顯示先前的對話
+    // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
-        background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
+        background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; network_consent::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088、SA-336
         goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
         if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
-            goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some());
+            goal_command::repl_bottom_prompt(&agent, &slash_handler.background_reviews, current.shown_name(), pending_prompt.is_some());
         }
         // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
         let queued = if pending_prompt.is_none() {
-            queued::take(&mut paste_state, &mut pretype_gate)
+            queued::take(&mut paste_state, &mut pretype_gate, current.id).await
         } else {
             None
         };
@@ -182,7 +198,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 stdin_pre_typed,
                 &mut paste_session,
                 &mut paste_state,
-                (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
+                (&mut recap, current.id, &slash_handler.background_reviews, &agent), // REQ-092：監看終端焦點；D-088：背景審查完成
             )
             .map(|raws| raws.into_iter().map(Unit::typed).collect())
         };
@@ -198,30 +214,30 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         let mut should_continue = true;
         for unit in inputs {
             unit.echo();
-            let input = queued::resolve(&unit.raw, &paste_state, &mut pretype_gate);
-            let input = input.as_str();
+            let Some(input) = queued::submit(&unit.raw, &paste_state, &mut pretype_gate) else { continue };
+            let input = network_consent::on_message(input.as_str(), &agent);
             // The TTY already echoed the line (D-018); replay needs its own copy on non-TTY stdin.
             if args.replay_user_messages && !render::interactive() {
                 println!("{}", input);
             }
-            if input.is_empty() {
+            if input.is_empty() || slash_disabled::report(args.disable_slash_commands, input) {
                 continue;
             }
             if input == "/model" || input.starts_with("/model ") {
-                handle_model_command(input, &settings, &mut current_model, &agent).await;
-                continue;
+                model_command::run(input, &settings, &mut current_model, &agent).await; continue;
             }
+            if status_view::command(input, current.id, current.shown_name(), &agent).await { continue; }
             // D-124：/clear、/reset、/new、/resume、/teleport 共用同一條會話切換路徑。
             let mut switch = Switch {
                 agent: &agent, handler: &mut slash_handler, recap: &mut recap,
                 current: &mut current, no_persistence: args.no_session_persistence,
             };
-            if session_switch::command(input, &mut switch) {
+            if session_switch::command(input, &mut switch).await {
                 continue;
             }
             let is_paste_input = unit.raw.starts_with("[Pasted text");
             let mut quiet = false;
-            if !handle_input_line(input, unit.earlier, &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
+            if !handle_input_line(input, unit.submission(), &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
             {
                 restore_bracketed();
                 queued::report_unsent();
@@ -243,9 +259,9 @@ fn read_stdin_units(
     pending_prompt: &mut Option<String>,
     is_interactive: bool,
     stdin_pre_typed: bool,
-    paste_session: &mut Option<(String, String)>,
+    paste_session: &mut Option<(String, String, usize)>,
     paste_state: &mut PasteState,
-    (recap, active_session, reviews): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews),
+    (recap, active_session, reviews, agent): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews, &Arc<std::sync::Mutex<Agent>>),
 ) -> Option<Vec<String>> {
     let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
@@ -256,7 +272,7 @@ fn read_stdin_units(
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
     let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
     // SA-210：固定底部區自行讀鍵並重繪輸入列；未啟用時照一般讀行。
-    match bar_input::read(recap, active_session, reviews) {
+    match bar_input::read(recap, active_session, reviews, agent) {
         bar_input::Read::Unused => {}
         bar_input::Read::Wake => return Some(vec![]),
         bar_input::Read::Eof => return None,
@@ -336,7 +352,7 @@ fn current_dir_display() -> String {
 /// 貼上單一提交後模型錯誤時額外印出 `> `，保持 AC-201-05 的「僅提交一次」觀感）。
 async fn handle_input_line(
     input: &str,
-    earlier: Vec<String>,
+    mut sub: Submission,
     slash_handler: &SlashCommandHandler,
     agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
     active_session: Option<Uuid>,
@@ -379,24 +395,32 @@ async fn handle_input_line(
     if input == "/compact" || input.starts_with("/compact ") {
         return compact_command::command(input, agent, active_session).await;
     }
+    if let Some(refusal) = slash_handler.top_level_skill_refusal(input) {
+        println!("{refusal}");
+        return true;
+    }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
+    let is_command = input.starts_with('/') && !slash_handler.commands_disabled;
+    // SA-346：會送到模型的內容先執行 UserPromptSubmit hook；必須在展開技能之前，否則內嵌命令會先執行。
+    let to_model = !is_exit && (!is_command || slash_handler.is_top_level_skill(input));
+    if to_model && submission::check(input, &mut sub, agent, active_session).await.is_err() { return true; }
+    let original = sub.earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
     // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
-    let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let skill_prompt = if is_command { skill_prompt::expand(input, slash_handler, agent, active_session).await } else { Ok(None) };
+    let Ok(skill_prompt) = skill_prompt else { return true }; // 內嵌命令沒有放行、失敗或被中止（SA-331）
     let input = skill_prompt.as_deref().unwrap_or(input);
-    if skill_prompt.is_none() && input.starts_with('/') {
-        match slash_handler.handle_command(input).await {
-            Ok(output) => println!("{}", output),
-            Err(e) => eprintln!("Error: {}", e),
-        }
+    if skill_prompt.is_none() && is_command {
+        slash_output::print(input, slash_handler.handle_command(input).await);
         return !is_exit;
     }
     if is_exit {
         return false;
     }
     if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
-    let prompts: Vec<String> = earlier.into_iter().chain([input.to_string()]).collect();
-    let result = goal_loop::run_turn(agent, prompts.clone(), active_session).await; // SA-118：可中斷
+    agent.lock().unwrap().hold_prompt_contexts(sub.contexts);
+    let prompts: Vec<String> = sub.earlier.into_iter().chain([input.to_string()]).collect();
+    let result = goal_loop::run_turn(agent, prompts.clone(), &original, active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;
     } else {
@@ -409,33 +433,37 @@ async fn handle_input_line(
 
 /// SA-053 / REQ-053-04：傳送模式下，bare `/teleport` 返回原會話；
 /// 無原會話時說明目前目標並給出用法。
-fn handle_teleport_return(ctx: &mut Switch<'_>) {
-    let mut agent = ctx.agent.lock().expect("agent lock poisoned");
-    match agent.teleport_origin.take() {
-        Some(id) => {
+async fn handle_teleport_return(ctx: &mut Switch<'_>) {
+    // 鎖只在這個區塊內持有：`activate` 要等 hook，且自己會上鎖。
+    let origin = {
+        let mut agent = ctx.agent.lock().expect("agent lock poisoned");
+        let origin = agent.teleport_origin.take();
+        if let Some(id) = origin {
             agent.teleport_current = Some(id);
             agent.teleport_mode = false;
-            drop(agent);
-            ctx.activate(Some(id));
-            println!("已返回原會話 {}（傳送模式結束）。", id);
         }
-        None => {
-            let hint = match agent.teleport_current {
-                Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
-                None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
-            };
-            if agent.teleport_mode {
-                println!("傳送模式中：{hint}");
-            } else {
-                println!("{hint}");
-            }
-        }
+        origin
+    };
+    if let Some(id) = origin {
+        ctx.activate(Some(id)).await;
+        println!("已返回原會話 {}（傳送模式結束）。", id);
+        return;
+    }
+    let agent = ctx.agent.lock().expect("agent lock poisoned");
+    let hint = match agent.teleport_current {
+        Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
+        None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
+    };
+    if agent.teleport_mode {
+        println!("傳送模式中：{hint}");
+    } else {
+        println!("{hint}");
     }
 }
 
 /// SA-053 / REQ-053-02/04：`/teleport <session-id>` 切換至指定會話（UUID 或精確名稱）。
 /// 目標必須已存在；切換前將目前會話記為可返回的原會話。
-fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
+async fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
     let store = SessionStore::with_default_dir();
     let id = match Uuid::parse_str(target) {
         Ok(id) => id,
@@ -473,11 +501,11 @@ fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
     }
     {
         let mut agent = ctx.agent.lock().expect("agent lock poisoned");
-        agent.teleport_origin = agent.teleport_current;
+        agent.teleport_origin = agent.teleport_current.or(ctx.current.id); // 一般啟動時記住目前會話
         agent.teleport_current = Some(id);
         agent.teleport_mode = true;
     }
-    ctx.activate(Some(id));
+    ctx.activate(Some(id)).await;
     println!("已傳送至會話 {id}。");
 }
 
@@ -573,64 +601,54 @@ fn drain_available_stdin_paste(buf: &mut String, fd: std::os::fd::RawFd) {
 #[cfg(not(unix))]
 fn drain_available_stdin(_buf: &mut String, _in_bracketed_paste: bool) {}
 
-/// 完成跨多次 read_line 的 bracketed paste：折疊貼上內容，與 before／after 合併為單一輸入單元（FR-201-02，AC-201-01/03）。
-fn complete_bracketed(
-    before: String,
-    buf: &str,
-    paste_state: &mut PasteState,
-    inputs: &mut Vec<String>,
-) {
-    let pos = buf.find(BRACKETED_PASTE_END).expect("bracketed end marker must be present");
-    let paste_text = buf[..pos].to_string();
-    let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
-    let folded = fold_paste(paste_state, &paste_text);
+/// 貼上作業結束（`201~` 已到）：折疊貼上內容（編號 `id`），與 before／after 合併。
+/// 結束標記後面有換行（Enter）才提交；否則保留為草稿，等使用者按 Enter（FR-201-01、AC-201-01）。
+fn complete_paste(before: String, paste_text: &str, id: usize, after: &str, paste_state: &mut PasteState, inputs: &mut Vec<String>) {
+    let folded = fold_paste(paste_state, id, paste_text);
     // 超過閾值的貼上折疊為 `[Pasted text #N +M lines]` 佔位符（FR-201-01／AC-201-01）。
-    if is_oversized(&paste_text) && !bottom_bar::active() {
+    if is_oversized(paste_text) && !bottom_bar::active() {
         println!("{folded}");
         let _ = io::stdout().flush();
     }
-    let combined = before + &folded + &after;
-    inputs.push(combined);
+    let combined = before + &folded + after;
+    if after.contains('\n') {
+        inputs.push(combined);
+    } else {
+        paste_draft::hold(combined);
+    }
 }
-/// 完成跨多次 read_line 的 bracketed paste：合併為單一輸入單元（FR-201-02，AC-201-01/03）；無 200~ 時整行視為一般輸入，≥2 個換行視為一次貼上（AC-201-05）。
+/// 處理一次讀到的 stdin 行（FR-201-02）：讀入的 `ESC[200~` 先改寫為 `ESC[200;N~`（每次貼上唯一編號，NFR-201-03）；
+/// 有草稿時與這一行合併（FR-201-01）；無標記時整行視為一般輸入，≥2 個換行視為一次貼上（AC-201-05）。
 fn process_stdin_line(
     raw: &str,
-    paste_session: &mut Option<(String, String)>,
+    paste_session: &mut Option<(String, String, usize)>,
     paste_state: &mut PasteState,
     inputs: &mut Vec<String>,
 ) {
-    if let Some((before, buf)) = paste_session.as_mut() {
+    let canon = canonical(raw);
+    if let Some((_, buf, _)) = paste_session.as_mut() {
         // 續接跨多次 read_line 的 bracketed paste 內容。
-        buf.push_str(raw);
+        buf.push_str(&canon);
         if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
-            let (before, buf) = paste_session.take().unwrap();
-            complete_bracketed(before, &buf, paste_state, inputs);
+            let (before, buf, id) = paste_session.take().unwrap_or_default();
+            let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
+            complete_paste(before, &buf[..pos], id, &after, paste_state, inputs);
         }
         // 尚未遇到 201~：繼續累積，本次不產出輸入單元。
         return;
     }
+    let joined = paste_draft::resume(&canon);
+    let raw: &str = joined.as_deref().unwrap_or(&canon);
 
-    if let Some(pos) = raw.find(BRACKETED_PASTE_START) {
+    if let Some((pos, len, id)) = find_paste_start(raw) {
         let before = &raw[..pos];
-        let rest = &raw[pos + BRACKETED_PASTE_START.len()..];
+        let rest = &raw[pos + len..];
         if let Some(end) = rest.find(BRACKETED_PASTE_END) {
-            // 整個貼上在同一次 read_line 內完成：before + 貼上 + after 合併為單一提交。
-            let paste_text = rest[..end].to_string();
-            let after = rest[end + BRACKETED_PASTE_END.len()..].to_string();
-            let folded = fold_paste(paste_state, &paste_text);
-            // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
-            //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
-            if is_oversized(&paste_text) && !bottom_bar::active() {
-                println!("{folded}");
-                let _ = io::stdout().flush();
-            }
-            inputs.push(before.to_string() + &folded + &after);
+            // 整個貼上在同一次 read_line 內完成。
+            complete_paste(before.to_string(), &rest[..end], id, &rest[end + BRACKETED_PASTE_END.len()..], paste_state, inputs);
         } else {
-            // 一次性寫入時 ESC[201~ 可能尚未到達 pty slave；不立即嘗試續讀
-            //（std::io::stdin().read_line() 每次建立新的 BufReader，內部緩衝區不共享，
-            // 續讀可能導致後續行含 ESC[201~ 靜默丟失）。改為保留 paste_session，
-            // 讓後續 next_stdin_line 續累積，直到遇到 ESC[201~ 為止（REQ-201 AC-201-01）。
-            *paste_session = Some((before.to_string(), rest.to_string()));
+            // 一次性寫入時 ESC[201~ 可能尚未到達：保留 paste_session，續累積直到遇到 ESC[201~（REQ-201 AC-201-01）。
+            *paste_session = Some((before.to_string(), rest.to_string(), id));
         }
         return;
     }
@@ -651,7 +669,7 @@ fn process_stdin_line(
                 }
             }
         } else {
-            let folded = fold_paste(paste_state, &raw);
+            let folded = fold_paste(paste_state, next_paste_n(), &raw);
             // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
             //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
             if is_oversized(&raw) && !bottom_bar::active() {
@@ -680,71 +698,3 @@ fn collapse_echo_duplicate(raw: &str) -> String {
     format!("{first}\n{rest}\n")
 }
 
-/// `/model`：列出端點模型（標示目前者），或切換工作階段模型（REQ-175，BOOT-1b）。
-/// 策略拒絕或端點上找不到時維持 current_model、印出訊息，會話繼續。
-async fn handle_model_command(
-    input: &str,
-    settings: &oh_my_moda_config::settings::Settings,
-    current_model: &mut String,
-    agent: &Arc<std::sync::Mutex<Agent>>,
-) {
-    let requested = input["/model".len()..].trim();
-    if !requested.is_empty() && !settings.model_allowed(requested) {
-        if let Some(msg) = settings.model_reject_message(requested) {
-            eprintln!("ommd: {msg}");
-        }
-        return;
-    }
-    let probe = model_access::anthropic(settings, current_model.clone());
-    match probe.list_models().await {
-        Ok(models) => {
-            if requested.is_empty() {
-                if models.is_empty() {
-                    println!("The endpoint returned an empty model list.");
-                } else {
-                    let visible: Vec<&String> = models
-                        .iter()
-                        .filter(|m| settings.model_allowed(m))
-                        .collect();
-                    if visible.is_empty() {
-                        println!(
-                            "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
-                        );
-                    } else {
-                        println!("Available models (* = current):");
-                        for m in visible {
-                            if m.as_str() == current_model.as_str() {
-                                println!("* {}", m);
-                            } else {
-                                println!("  {}", m);
-                            }
-                        }
-                    }
-                }
-            } else if models.iter().any(|m| m == requested) {
-                *current_model = requested.to_string();
-                agent.lock().unwrap().model = Arc::new(build_model(&settings, Some(requested)));
-                println!("Model switched to {}", requested);
-            } else {
-                // requested passed the policy gate above, so the
-                // failure is "not at this endpoint", not a policy deny.
-                eprintln!(
-                    "ommd: model '{}' is not available at this endpoint. Available models:",
-                    requested
-                );
-                let visible: Vec<&String> = models
-                    .iter()
-                    .filter(|m| settings.model_allowed(m))
-                    .collect();
-                if visible.is_empty() {
-                    eprintln!("  (no allowed models at this endpoint)");
-                } else {
-                    for m in visible {
-                        eprintln!("  {}", m);
-                    }
-                }
-            }
-        }
-        Err(e) => eprintln!("ommd: {}", e),
-    }
-}

@@ -19,6 +19,15 @@ fn everything_is_optional() {
     assert_eq!(parse("---\nallowed-tools:\n  - Bash\n  - Read\n---\n").unwrap().allowed_tools, ["Bash", "Read"]);
 }
 
+/// FR-302-09：清單與空白分隔兩種寫法。
+#[test]
+fn reads_argument_names() {
+    for value in ["[issue, branch]", "issue branch"] {
+        assert_eq!(parse(&format!("---\narguments: {value}\n---\nx")).unwrap().arguments, ["issue", "branch"], "{value}");
+    }
+    assert!(parse("x").unwrap().arguments.is_empty());
+}
+
 #[test]
 fn broken_frontmatter_is_an_error() {
     for content in ["---\nname: [x\n---\nb", "---\nname: x\n", "---\n- a\n---\n"] {

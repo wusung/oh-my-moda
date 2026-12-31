@@ -1,6 +1,7 @@
 //! 回合上限、no-progress 偵測與進度摘要（D-005、REQ-196）。
 
 use super::max_turns::{self, LimitSource};
+use crate::tool::structured_output::{MAX_ATTEMPTS, STRUCTURED_OUTPUT_TOOL_NAME};
 use serde_json::Value;
 
 /// D-005: default number of consecutive identical tool calls that triggers
@@ -11,7 +12,7 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
         Some(v) => match v.trim().parse::<u32>() {
             Ok(n) if n >= 1 => n,
             _ => {
-                eprintln!("warning: {var}='{v}' is not a valid positive integer; using default {default}");
+                oh_my_moda_config::terminal_output::print(|| eprintln!("warning: {var}='{v}' is not a valid positive integer; using default {default}"));
                 default
             }
         },
@@ -43,8 +44,16 @@ pub(super) struct LoopGuard {
     consecutive: u32,
 }
 impl LoopGuard {
-    pub(super) fn new() -> Self {
+    /// 建立守衛；`agent_max_turns` 來自代理定義的 `maxTurns`，與既有上限取較小者（SA-381 裁決 7）。
+    pub(super) fn new(agent_max_turns: Option<u32>) -> Self {
         let (max_iterations, limit_source) = max_turns::resolve_turn_limit();
+        let (max_iterations, limit_source) = match (max_iterations, agent_max_turns) {
+            // `-p` 預設無上限（`None`），此時代理的值就是較小者。
+            (existing, Some(agent)) if existing.map_or(true, |e| agent < e) => {
+                (Some(agent), LimitSource::AgentDefinition)
+            }
+            (existing, _) => (existing, limit_source),
+        };
         Self {
             max_iterations,
             limit_source,
@@ -69,7 +78,9 @@ impl LoopGuard {
             self.last_signature = Some(signature);
             self.consecutive = 1;
         }
-        (self.consecutive >= self.no_progress_limit).then_some(self.consecutive)
+        // `StructuredOutput` 自己計算失敗次數，第 5 次就結束；相同的錯誤參數不得先被這裡中止（SA-310）。
+        let limit = if name == STRUCTURED_OUTPUT_TOOL_NAME { self.no_progress_limit.max(MAX_ATTEMPTS + 1) } else { self.no_progress_limit };
+        (self.consecutive >= limit).then_some(self.consecutive)
     }
     /// Record the outcome of a tool call for the progress summary.
     pub(super) fn record(&mut self, name: &str, args: &Value, outcome: &str) {

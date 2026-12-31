@@ -6,6 +6,7 @@
 //! - `result_limit`: size limits for tool results (REQ-294)
 //! - `resources`: `ListMcpResourcesTool`／`ReadMcpResourceTool`
 //! - `catalog`: discovering the servers' tools and following `list_changed`
+//! - `events`: `McpEvents` 工具：列出已連線伺服器提供的事件（REQ-261，只做「列出」）
 //! - `instructions`: the servers' usage instructions in the system prompt (REQ-314)
 //!
 //! [`McpSession`] is also the enforcement point for `--strict-mcp-config`
@@ -13,24 +14,37 @@
 //! reachable; strict mode differs in the wording of the refusal.
 
 mod catalog;
+mod events;
 mod instructions;
 mod naming;
 mod resources;
 mod result_limit;
 mod server_tool;
+mod startup;
+mod subscriptions;
 
+pub use startup::StartMode;
+pub(crate) use instructions::{fill_section, SECTION_SLOT};
+
+pub use events::McpEventsTool;
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
+pub use subscriptions::{Listed, Notice, SUBSCRIPTIONS};
 
 use crate::Agent;
+use crate::tool::Tool;
 use anyhow::{anyhow, Result};
 use catalog::Catalog;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
+use oh_my_moda_config::mcp_events;
 use oh_my_moda_config::mcp_names::{normalize, split_configured};
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::Value;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use tokio::task::JoinHandle;
 
 /// The MCP servers of one session and the tools they currently offer.
 pub struct McpSession {
@@ -41,18 +55,45 @@ pub struct McpSession {
     strict: bool,
     /// Whether `--restricted` was passed (enforces `allowedCommands`).
     restricted: bool,
-    /// Longest tool name the model endpoint accepts.
-    name_limit: usize,
-    pool: McpClientPool,
-    catalog: Mutex<Catalog>,
-    /// The instructions section of the system prompt, fixed once per session.
-    instructions: OnceLock<Option<String>>,
+    /// `McpEvents` 工具可提供：互動會話且事件訂閱開關開啟（attach_mcp 設定，never after start）。
+    offer_events: bool,
+    pool: Arc<McpClientPool>,
+    /// Shared with the background connection tasks (`startup`).
+    catalog: Arc<Mutex<Catalog>>,
+    /// One background task per server; aborted when the session is dropped.
+    tasks: Mutex<Vec<JoinHandle<()>>>,
+    /// Servers that are configured somewhere but refused for this session, with
+    /// the reason (D-080: distinguish unapproved / disabled / denied from truly
+    /// unconfigured when building the tool_result error).
+    refusals: McpRefusals,
 }
+
+/// 伺服器已設定但不可用的原因，供 [`McpSession::check_server`] 給出精確的
+/// tool_result 訊息（D-080：未核准／被停用／被政策拒絕／真的未設定）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalReason {
+    /// 被 `deniedMcpServers` 政策拒絕。
+    Denied,
+    /// 被 `disabledMcpjsonServers` 停用。
+    Disabled,
+    /// 尚未核准（未列於 `enabledMcpjsonServers`，且非 `enableAllProjectMcpServers`）。
+    Unapproved,
+}
+
+/// 已設定但被拒絕載入的伺服器：名稱 → 拒絕原因。
+pub type McpRefusals = BTreeMap<String, RefusalReason>;
 
 impl McpSession {
     /// Timeouts come from `MCP_TIMEOUT`／`MCP_TOOL_TIMEOUT`.
-    pub fn new(settings: Arc<Settings>, config: McpConfig, strict: bool, restricted: bool, name_limit: usize) -> Self {
-        Self::with_timeouts(settings, config, strict, restricted, name_limit, McpTimeouts::from_env())
+    pub fn new(
+        settings: Arc<Settings>,
+        config: McpConfig,
+        strict: bool,
+        restricted: bool,
+        name_limit: usize,
+        refusals: McpRefusals,
+    ) -> Self {
+        Self::with_timeouts(settings, config, strict, restricted, name_limit, McpTimeouts::from_env(), refusals)
     }
 
     pub fn with_timeouts(
@@ -62,23 +103,41 @@ impl McpSession {
         restricted: bool,
         name_limit: usize,
         timeouts: McpTimeouts,
+        refusals: McpRefusals,
     ) -> Self {
-        let pool = McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink());
-        let (catalog, instructions) = Default::default();
-        Self { settings, config, strict, restricted, name_limit, pool, catalog, instructions }
+        let pool = Arc::new(McpClientPool::new(config.clone(), timeouts));
+        let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
+        let tasks = Mutex::new(Vec::new());
+        Self { settings, config, strict, restricted, offer_events: false, pool, catalog, tasks, refusals }
     }
 
     /// The configured entry of `name`, or why the server is refused.
     fn check_server(&self, name: &str) -> Result<&McpServerEntry> {
         self.config.get(name).ok_or_else(|| {
-            if self.strict {
-                anyhow!(
-                    "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \
-                     (strict mode permits only servers explicitly present in --mcp-config)",
+            match self.refusals.get(name) {
+                Some(RefusalReason::Denied) => anyhow!(
+                    "MCP server '{}' is blocked by policy (deniedMcpServers or allowedMcpServers): it is configured but not allowed to run",
                     name
-                )
-            } else {
-                anyhow!("MCP server '{}' is not configured; pass --mcp-config <file> listing it to enable it", name)
+                ),
+                Some(RefusalReason::Disabled) => anyhow!(
+                    "MCP server '{}' is disabled (disabledMcpjsonServers): remove it from disabledMcpjsonServers",
+                    name
+                ),
+                Some(RefusalReason::Unapproved) => anyhow!(
+                    "MCP server '{}' is not approved: start ommd interactively and approve it (`/mcp`), or list it in enabledMcpjsonServers / enableAllProjectMcpServers",
+                    name
+                ),
+                None => {
+                    if self.strict {
+                        anyhow!(
+                            "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \
+                             (strict mode permits only servers explicitly present in --mcp-config)",
+                            name
+                        )
+                    } else {
+                        anyhow!("MCP server '{}' is not configured; pass --mcp-config <file> listing it to enable it", name)
+                    }
+                }
             }
         })
     }
@@ -105,6 +164,36 @@ impl McpSession {
         server_tool::into_tool_result(server, tool, result)
     }
 
+    /// Whether `name` (`mcp__<server>__<tool>`) names a tool of a configured server, connected or not.
+    pub fn is_configured_tool_name(&self, name: &str) -> bool {
+        split_configured(name, &self.config).is_some()
+    }
+
+    /// Whether `name` is `mcp__<server>` for a configured server (not necessarily connected).
+    /// `normalize(伺服器名)` 與 `name` 尾段比對；`mcp__ses__ping` 不在此匹配。
+    pub(crate) fn is_configured_server_prefix(&self, name: &str) -> bool {
+        let Some(rest) = name.strip_prefix("mcp__") else { return false };
+        let rest = rest.to_ascii_lowercase();
+        self.config
+            .server_names()
+            .iter()
+            .any(|server| normalize(server).to_ascii_lowercase() == rest)
+    }
+
+    /// 關閉所有伺服器連線行程（子代理結束、失敗、取消時呼叫）。
+    pub(crate) async fn shutdown(&self) {
+        self.pool.shutdown().await;
+    }
+
+    /// 設定中是否有此伺服器名稱（`normalize` 後比較）。
+    pub(crate) fn has_server(&self, name: &str) -> bool {
+        let norm = normalize(name);
+        self.config
+            .server_names()
+            .iter()
+            .any(|s| normalize(s) == norm)
+    }
+
     /// Call the tool named by `--permission-prompt-tool`, given as the full
     /// name with either normalized or original server and tool names.
     pub async fn call_by_full_name(&self, name: &str, args: Value) -> Result<Value> {
@@ -122,14 +211,25 @@ impl McpSession {
 
 impl Agent {
     /// Start the session's MCP servers and offer their tools to the model.
-    pub async fn attach_mcp(&mut self, session: McpSession) {
+    pub async fn attach_mcp(&mut self, mut session: McpSession, mode: StartMode) {
+        // REQ-261 FR-261-04：互動會話（Background）且開關開啟時才提供 McpEvents；-p 與外掛命令不提供。
+        session.offer_events = mode == StartMode::Background && mcp_events::enabled();
         let session = Arc::new(session);
-        session.discover().await;
-        if !self.bare {
-            session.publish_instructions();
+        match mode {
+            StartMode::Background => drop(session.start_all()),
+            StartMode::Foreground { permission_tool } => session.start_and_wait(permission_tool.as_deref()).await,
         }
         session.offer_in(&mut self.tools);
         self.tool_filter.retain(&mut self.tools); // SA-035 P2
         self.mcp = Some(session);
+    }
+}
+
+impl Drop for McpSession {
+    /// Stop the background connection tasks so no server is left starting after the session ends (NFR-319-04).
+    fn drop(&mut self) {
+        for task in self.tasks.get_mut().unwrap().drain(..) {
+            task.abort();
+        }
     }
 }

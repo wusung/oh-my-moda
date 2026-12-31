@@ -29,16 +29,19 @@ pub struct Fence {
 }
 
 impl Fence {
-    /// 寫入：工作目錄＋scratchpad。
+    /// 寫入：可寫的工作目錄＋scratchpad。
     pub(super) fn for_writes(ctx: &BlockContext) -> Self {
-        let mut roots = super::working_directories(ctx.cwd);
+        Self::around(super::writable_directories(ctx.cwd), ctx)
+    }
+
+    fn around(mut roots: Vec<PathBuf>, ctx: &BlockContext) -> Self {
         roots.extend(ctx.scratchpad.and_then(|dir| scratchpad_root(dir, ctx.cwd)));
         Self { cwd: ctx.cwd.to_path_buf(), roots }
     }
 
-    /// 讀取：寫入的範圍＋ommd 自用檔＋存檔的工具輸出。
+    /// 讀取：工作目錄＋scratchpad＋ommd 自用檔＋存檔的工具輸出。
     pub(super) fn for_reads(ctx: &BlockContext) -> Self {
-        let mut fence = Self::for_writes(ctx);
+        let mut fence = Self::around(super::working_directories(ctx.cwd), ctx);
         fence.roots.extend(ctx.tool_results.map(Path::to_path_buf));
         for base in ctx.home.iter().flat_map(|h| [h.join(".claude"), h.join(".ommd")]) {
             fence.roots.extend(READABLE.iter().filter_map(|name| resolve_path(&base.join(name), ctx.cwd)));

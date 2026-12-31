@@ -25,6 +25,7 @@ pub(super) const ATTACH_ENV: &str = "OMMD_BG_ATTACH";
 const STORE_ENV: &str = "OMMD_BG_STORE";
 
 pub(super) const FLAG: &str = "--trust-workspace";
+pub(super) const SAFE_MODE_FLAG: &str = "--safe-mode";
 
 /// 工作階段紀錄中的信任結果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,6 +146,13 @@ pub(super) fn save(store: &BackgroundSessionStore, id: &str, level: TrustLevel, 
 pub(super) fn recorded_args(argv: &[String]) -> Option<Args> {
     let argv = std::iter::once("ommd".to_string()).chain(argv.iter().cloned()).collect();
     Args::try_parse_from(crate::preprocess_print_argv(argv).0).ok()
+}
+
+/// REQ-051 FR-051-09：以環境變數或設定檔啟用的 safe mode 也寫進記錄的命令，重啟時環境不同仍然有效。
+pub(super) fn keep_safe_mode(argv: &mut Vec<String>, safe_mode: bool) {
+    if safe_mode && recorded_args(argv).is_some_and(|args| !args.safe_mode) {
+        argv.insert(0, SAFE_MODE_FLAG.to_string());
+    }
 }
 
 /// 重啟後會被忽略的專案 allow 規則，由 `respawn` 印出。

@@ -8,10 +8,10 @@
 //! stdin, wait a grace period, SIGTERM, wait, SIGKILL, reap.
 //!
 //! The table is a fixed array of atomics so the signal handler only touches
-//! async-signal-safe state and calls (`close`, `kill`, `waitpid`, `nanosleep`).
+//! async-signal-safe state and calls (`open`, `dup2`, `close`, `kill`, `waitpid`, `nanosleep`).
 
 use std::sync::Once;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::Duration;
 
 const SLOTS: usize = 64;
@@ -32,6 +32,13 @@ const EMPTY: Slot = Slot {
 };
 static TABLE: [Slot; SLOTS] = [EMPTY; SLOTS];
 static INSTALL: Once = Once::new();
+/// ommd is leaving; servers may still be connecting on other threads.
+static EXITING: AtomicBool = AtomicBool::new(false);
+
+/// Whether ommd is leaving: failures of servers it has just stopped are not worth reporting.
+pub fn is_exiting() -> bool {
+    EXITING.load(Ordering::SeqCst)
+}
 
 /// Record a live child. Installs the exit／signal hooks on first use. When the
 /// table is full the child is simply not tracked (kill_on_drop still applies).
@@ -46,6 +53,11 @@ pub(crate) fn register(pid: u32, stdin_fd: i32) {
         {
             slot.stdin_fd.store(stdin_fd, Ordering::SeqCst);
             slot.pid.store(pid, Ordering::SeqCst);
+            // Started while `shutdown_all` was already going through the table.
+            if is_exiting() {
+                // SAFETY: pid is a child we have just spawned and not reaped.
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+            }
             return;
         }
     }
@@ -81,7 +93,10 @@ pub(crate) fn unregister(pid: Option<u32>) {
 /// `GRACE`, SIGTERM, wait `GRACE`, SIGKILL, reap. Called from `atexit` and
 /// from the signal handler; safe to call more than once.
 pub fn shutdown_all() {
+    EXITING.store(true, Ordering::SeqCst);
     let mut live = [0i32; SLOTS];
+    // SAFETY: open with a constant, NUL-terminated path.
+    let null = unsafe { libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC) };
     for (i, slot) in TABLE.iter().enumerate() {
         let pid = slot.pid.load(Ordering::SeqCst);
         if pid <= 0
@@ -93,12 +108,16 @@ pub fn shutdown_all() {
             continue;
         }
         let fd = slot.stdin_fd.swap(-1, Ordering::SeqCst);
-        if fd >= 0 {
-            // SAFETY: the fd belongs to the child's stdin pipe, which nobody
-            // will use again: the process is exiting.
-            unsafe { libc::close(fd) };
+        if fd >= 0 && null >= 0 {
+            // SAFETY: `fd` is the child's stdin pipe. Replacing it closes the pipe but keeps the
+            // number valid: a task still running on another thread owns it and closes it once.
+            unsafe { libc::dup2(null, fd) };
         }
         live[i] = pid;
+    }
+    if null >= 0 {
+        // SAFETY: opened above and used nowhere else.
+        unsafe { libc::close(null) };
     }
     if wait_all(&mut live, GRACE) {
         return;

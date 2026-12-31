@@ -122,6 +122,7 @@ impl Bar {
 
     /// 等待輸入中放不下底部區：改印逐行提示框。
     pub(super) fn fall_back(&mut self) {
+        term::set_echo(true); // SA-303 A.6：改為逐行輸入，終端須回顯
         let cols = legacy::print_prompt(&format!("{}{}", self.content.label, self.content.input));
         self.lines = Some(Lines { status: self.content.mode.clone(), cols });
     }
@@ -146,6 +147,21 @@ fn rows(text: &str, cols: u16) -> usize {
 fn clear_from(up: usize) -> String {
     let up = if up > 0 { format!("\x1b[{up}A") } else { String::new() };
     format!("\r{up}{CLEAR_BELOW}")
+}
+
+/// 測試用：設定 `OMMD_TEST_FALL_BACK_DIR` 時，在切換途中建立檔案 `at`，等 `<at>.go` 出現才繼續（最多 10 秒）。
+/// 只在 debug_assertions 建置有效，不進入出版執行檔。
+pub(super) fn test_stop(at: &str) {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("OMMD_TEST_FALL_BACK_DIR").map(std::path::PathBuf::from) {
+        let _ = std::fs::write(dir.join(at), "");
+        let (go, start) = (dir.join(format!("{at}.go")), Instant::now());
+        while !go.exists() && start.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = at;
 }
 
 /// 回合中終端已放得下底部區：收回終端回顯的草稿後恢復。呼叫端持有 stdin 鎖，而且沒有詢問在等待。

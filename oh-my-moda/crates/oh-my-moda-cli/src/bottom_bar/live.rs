@@ -92,10 +92,17 @@ pub(super) fn print_above(write: &mut dyn FnMut()) {
         }
         break;
     }
-    if let Some(b) = held.as_mut() {
-        if !term::resumed() {
-            b.step_aside();
+    if let Some(b) = held.as_mut().filter(|_| !term::resumed()) {
+        // 閒置等待輸入時游標在輸入列：先回到對話區再印，之後把游標放回輸入列（同 `note`）。
+        if active() && term::AT_INPUT.load(Ordering::SeqCst) {
+            b.leave_input();
+            write();
+            b.enter_input();
+            b.paint();
+            return;
         }
+        b.step_aside();
     }
-    write();
+    // 工具的進度列與輸出在同一列，先清掉（D-247）。
+    oh_my_moda_ui::progress_line::print_above(write);
 }

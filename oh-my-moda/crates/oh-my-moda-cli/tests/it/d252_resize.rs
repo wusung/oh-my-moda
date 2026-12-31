@@ -263,15 +263,20 @@ fn back_to_the_same_size_at_once() {
     }
 }
 
-/// 串流中縮放後、下一次重繪之前，其他執行緒（MCP 事件）印出內容：沒有殘字，回覆與事件各出現一次。
+/// 縮放後，背景連線失敗的 MCP 伺服器經 `terminal_output::print` 印失敗訊息：沒有殘字，每台恰好一列。
 #[test]
 fn output_from_another_thread_right_after_a_resize() {
     each([(120, 36), (100, 40), (100, 22), (130, 30)], |size| {
         let sb = Sandbox::new();
-        sb.settings(serde_json::json!({"mcpEventSubscriptions": true}));
         let trigger = sb.path("tmp/trigger");
-        let server = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d252_mcp_events.py");
-        let config = serde_json::json!({"mcpServers": {"ev": {"command": "python3", "args": ["-I", server, trigger]}}});
+        let script = "while [ ! -e \"$1\" ]; do sleep 0.01; done; sleep \"$2\"; exit 1";
+        let servers: serde_json::Map<String, serde_json::Value> = (0..40)
+            .map(|i| {
+                let delay = format!("{:.3}", f64::from(i) * 0.015);
+                (format!("ev{i:02}"), serde_json::json!({"command": "sh", "args": ["-c", script, "sh", trigger, delay]}))
+            })
+            .collect();
+        let config = serde_json::json!({"mcpServers": servers});
         let path = sb.path("mcp.json");
         std::fs::write(&path, config.to_string()).unwrap();
         let part = |i: usize| format!("第{i:02}段，慢慢輸出文字。");
@@ -282,17 +287,21 @@ fn output_from_another_thread_right_after_a_resize() {
         submit(&mut term, "go");
         term.wait("第一批文字", |s| d214_support::flat(&s.lines()).contains("第11段"));
         std::fs::write(&trigger, "").unwrap();
-        term.wait("第一個事件", |s| s.all().iter().any(|l| l.contains("EV-00")));
-        term.resize(size); // 事件持續印出，等不到輸出的空檔
-        term.wait("最後的事件", |s| s.all().iter().any(|l| l.contains("EV-39")));
+        term.wait("第一個失敗訊息", |s| s.all().iter().any(|l| l.contains("failed to start")));
+        term.resize(size); // 失敗訊息持續印出，等不到輸出的空檔
+        term.wait("最後的失敗訊息", |s| {
+            (0..40).all(|i| s.all().iter().any(|l| l.starts_with(&format!("ommd: MCP server 'ev{i:02}' failed to start"))))
+        });
         recovers(&term, size, &Want { queue: &[], input: "", busy: true });
         stub.release();
         term.wait_done(1);
         assert_no_residue(&term);
         let all = term.screen().all();
-        let events: Vec<&String> = all.iter().filter(|l| l.contains("EV-")).collect();
-        let expected: Vec<String> = (0..40).map(|i| format!("MCP ev: [info] EV-{i:02}")).collect();
-        assert_eq!(events, expected.iter().collect::<Vec<_>>(), "{}", dump(&term));
+        for i in 0..40 {
+            let prefix = format!("ommd: MCP server 'ev{i:02}' failed to start");
+            let count = all.iter().filter(|l| l.starts_with(&prefix)).count();
+            assert_eq!(count, 1, "ev{i:02} 應恰有一列失敗訊息：{prefix}\n{}", dump(&term));
+        }
         for i in 0..13 {
             assert_eq!(d214_support::flat(&all).matches(&format!("第{i:02}段")).count(), 1, "第{i:02}段\n{}", dump(&term));
         }

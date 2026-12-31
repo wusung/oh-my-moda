@@ -28,7 +28,7 @@ fn unwrapped(screen: &str) -> String {
 fn other_commands_still_reach_the_classifier() {
     let r = Repos::new();
     let mut chat = start(&r);
-    let (out, _) = chat.turn_asked(vec![bash("touch made")], |_| "n");
+    let (out, _) = chat.turn_asked(vec![bash("sh -c 'touch made'")], |_| "n");
     out.err(0);
     assert!(chat.judged() > 0);
 }

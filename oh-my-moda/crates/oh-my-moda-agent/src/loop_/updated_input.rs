@@ -7,13 +7,18 @@ use oh_my_moda_hooks::hook::tool_input::from_claude_input;
 use serde_json::Value;
 use std::path::Path;
 
-/// 整個取代原參數：先換回工具的欄位名稱，再依工具 schema 驗證。`sent` 是送給 hook 的參數。
+/// 整個取代原參數，`event` 是回傳它的 hook 事件：先換回工具的欄位名稱，再依工具 schema 驗證。`sent` 是送給 hook 的參數。
 /// `Err` 為給模型的拒絕訊息；失敗時不得改用原參數執行。
-pub(super) fn apply(tool: &dyn Tool, name: &str, sent: &Value, updated: Value, cwd: &Path) -> Result<Value, String> {
+pub(super) fn apply(event: &str, tool: &dyn Tool, name: &str, sent: &Value, updated: Value, cwd: &Path) -> Result<Value, String> {
     from_claude_input(name, sent, updated, cwd).and_then(|args| validated(&tool.input_schema(), args)).map_err(|why| {
         let tool = claude_tool_name(name);
-        format!("PreToolUse hook for {tool} returned updatedInput that failed schema validation: {why}")
+        format!("{event} hook for {tool} returned updatedInput that failed schema validation: {why}")
     })
+}
+
+/// 參數是否符合工具的 schema；schema 本身不能用時視為符合。
+pub(super) fn fits(schema: &Value, args: &Value) -> bool {
+    jsonschema::validator_for(schema).is_err() || validated(schema, args.clone()).is_ok()
 }
 
 /// 通過驗證的參數；schema 不接受的多餘欄位移除，不算錯誤。

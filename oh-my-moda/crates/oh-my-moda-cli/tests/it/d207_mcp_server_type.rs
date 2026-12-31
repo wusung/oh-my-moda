@@ -2,7 +2,7 @@
 //! 用同一個判定：有 `type` 依 `type`，沒有時有 `command` 為 stdio，否則為遠端。
 #![cfg(unix)]
 
-use crate::d151_support::{http, stdio, Model, Remote, Run, Sandbox};
+use crate::d151_support::{http, initializes, stdio, Model, Remote, Run, Sandbox};
 use crate::d184_support::Tui;
 use serde_json::{json, Value};
 use crate::d151_support;
@@ -79,11 +79,53 @@ fn interactive(sb: &Sandbox) -> (Tui, Model) {
     (Tui::spawn(cmd), model)
 }
 
+/// 互動：`web` 連線失敗後會重試（1＋2＋4 秒），失敗訊息在重試結束後才印，等它出現（上限 30 秒）。
+fn await_web_line(tui: &Tui) {
+    let start = std::time::Instant::now();
+    while !tui.raw().contains("'web'") {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "等不到 'web' 的連線訊息；畫面：{:?}", tui.raw());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// 等伺服器 `name` 啟動（上限 30 秒）。
+fn await_started(sb: &Sandbox, name: &str) {
+    let start = std::time::Instant::now();
+    while !sb.started(name) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "等不到 {name} 啟動");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// 等遠端收到第一個請求（上限 30 秒），並要求請求都來自 `/web`。
+fn await_web_request(remote: &Remote) {
+    let start = std::time::Instant::now();
+    let targets = loop {
+        let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+        if !targets.is_empty() {
+            break targets;
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "http 型核准後沒有連線");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert!(targets.iter().all(|t| t == "/web"), "{targets:?}");
+}
+
 /// 執行一次會話，回傳啟動過的伺服器與畫面（或 stderr）。
 fn session(sb: &Sandbox, tui: bool, extra: &[&str]) -> (Vec<&'static str>, String) {
+    session_waiting(sb, tui, extra, true)
+}
+
+/// `web_line`：互動模式是否等 `'web'` 出現（`web` 連線失敗時）；`web` 被規則擋下時不會出現，改等 `plain` 啟動。
+fn session_waiting(sb: &Sandbox, tui: bool, extra: &[&str], web_line: bool) -> (Vec<&'static str>, String) {
     let text = if tui {
         let (tui, _model) = interactive(sb);
         tui.wait_for("❯ ");
+        if web_line {
+            await_web_line(&tui);
+        } else {
+            await_started(sb, "plain");
+        }
         tui.raw()
     } else {
         let (run, seen) = sb.print(extra, &[]);
@@ -112,7 +154,9 @@ fn n1_command_rules_apply_when_a_url_is_also_set() {
         sb.user(all.clone());
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "http 型沒有被規則擋下，照常以 HTTP 連線：{text}");
+        // `-p` 在重試結束前就會結束，失敗訊息不一定印出；連線由 assert_web_reached 證明。
+        let web_line = !tui || text.contains("'web'");
+        assert!(web_line && !text.contains(NO_HTTP), "http 型沒有被規則擋下，照常以 HTTP 連線：{text}");
         assert!(!text.contains("'untyped'") && !text.contains("'typed'"), "{text}");
     }
     assert_web_reached(&remote, "http 型會話應連線到 /web");
@@ -139,7 +183,7 @@ fn n2_url_rules_hide_every_type() {
         let mut all = servers(&remote);
         all["odd"] = both("odd", Some("ws"), &remote);
         sb.user(all);
-        let (ran, text) = session(&sb, tui, &[]);
+        let (ran, text) = session_waiting(&sb, tui, &[], false);
         assert_eq!(ran, ["plain"], "互動={tui}");
         assert!(!text.contains("'web'") && !text.contains("'odd'"), "{text}");
         let run = sb.list();
@@ -158,7 +202,8 @@ fn n3_only_the_fields_of_the_type_are_used() {
         sb.user(servers(&remote));
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["untyped", "typed", "plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "{text}");
+        let web_line = !tui || text.contains("'web'");
+        assert!(web_line && !text.contains(NO_HTTP), "{text}");
     }
     assert_web_reached(&remote, "stdio 伺服器不得連線到 url，http 型應連線到 /web");
 }
@@ -193,9 +238,14 @@ fn n4_approval_shows_what_will_run() {
         assert!(shown.contains(vars), "{name}：{shown}");
         assert!(remote.take().is_empty(), "{name}：核准前不得連線");
         tui.send("y\n");
-        tui.wait_for("❯ ");
-        assert_eq!(sb.started(name), actual == "stdio", "{name}");
-        assert_only_web_traffic(&remote, name);
+        // 互動模式在背景啟動伺服器（FR-319-18），提示字元出現時不一定已啟動：先等到啟動或連線再檢查。
+        if actual == "stdio" {
+            await_started(&sb, name);
+            assert_only_web_traffic(&remote, name);
+        } else {
+            await_web_request(&remote);
+            assert!(!sb.started(name), "{name}：http 型不得執行 command");
+        }
     }
     assert_only_web_traffic(&remote, "只有 http 型 web 可以連線");
 }
@@ -210,14 +260,21 @@ fn n5_list_get_and_health_match_what_starts() {
         assert_eq!(listed_type(&run, name), actual, "{}", run.stdout);
     }
     assert_eq!(started(&sb), ["untyped", "typed", "plain"], "健康檢查只啟動 stdio 型");
-    let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
-    assert_eq!(targets, ["/web"], "健康檢查只連線到 http 型");
+    let all = remote.take();
+    assert!(all.iter().all(|r| r.target == "/web"), "健康檢查只連線到 http 型：{all:?}");
+    assert_eq!(initializes(&all).len(), 1, "健康檢查只連線到 http 型");
     for (name, _, actual) in KINDS {
         let run = sb.run(&["mcp", "get", name]);
         assert!(run.stdout.contains(&format!("  傳輸：{actual}\n")), "{}", run.stdout);
         assert_eq!(run.stdout.contains("  命令：python3"), actual == "stdio", "{}", run.stdout);
         assert_eq!(run.stdout.contains("  URL：http://"), actual == "http", "{}", run.stdout);
-        assert_eq!(remote.take().len(), usize::from(actual == "http"), "{name}");
+        let all = remote.take();
+        if actual == "http" {
+            assert_eq!(initializes(&all).len(), 1, "{name}");
+            assert!(all.iter().all(|r| r.target == "/web"), "{name}：{all:?}");
+        } else {
+            assert!(all.is_empty(), "{name}：非 http 型不得連線：{all:?}");
+        }
     }
 }
 
@@ -226,12 +283,12 @@ fn n5_list_get_and_health_match_what_starts() {
 fn unknown_type_neither_starts_nor_connects() {
     let remote = Remote::start();
     let sb = sandbox();
-    sb.user(json!({"odd": both("odd", Some("ws"), &remote)}));
+    sb.user(json!({"odd": both("odd", Some("carrier"), &remote)}));
     let (run, _) = sb.print(&[], &[]);
-    assert!(run.stderr.contains("'odd'") && run.stderr.contains("unsupported type 'ws'"), "{}", run.stderr);
+    assert!(run.stderr.contains("'odd'") && run.stderr.contains("unsupported type 'carrier'"), "{}", run.stderr);
     let run = sb.list();
-    assert_eq!(listed_type(&run, "odd"), "ws");
-    assert!(run.stdout.contains("不支援的傳輸方式 'ws'"), "{}", run.stdout);
+    assert_eq!(listed_type(&run, "odd"), "carrier");
+    assert!(run.stdout.contains("不支援的傳輸方式 'carrier'"), "{}", run.stdout);
     assert!(!sb.run(&["mcp", "login", "--no-browser", "odd"]).ok);
     assert!(!sb.started("odd") && remote.take().is_empty());
 }
@@ -258,7 +315,6 @@ fn add_json_and_remove_keep_both_fields() {
     let url = remote.base();
     for (name, server, kind) in [
         ("a", json!({"command": "true", "url": url}), "stdio"),
-        ("b", json!({"url": url}), "http"),
         ("c", json!({"type": "HTTP", "command": "true", "url": url}), "http"),
     ] {
         assert!(sb.run(&["mcp", "add-json", "-s", "user", name, &server.to_string()]).ok, "{name}");
@@ -267,6 +323,23 @@ fn add_json_and_remove_keep_both_fields() {
         let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
         assert_eq!(file["mcpServers"][name], want);
     }
+    // D-210：只有 `url`、沒有 `type`，add-json 現在拒絕（結束碼 1、不寫入）。
+    let run_b = sb.run(&[
+        "mcp",
+        "add-json",
+        "-s",
+        "user",
+        "b",
+        &json!({"url": url}).to_string(),
+    ]);
+    assert!(!run_b.ok, "只有 url 應被拒絕：{}", run_b.all());
+    assert!(
+        run_b.stderr.contains(r#"it has a "url" but no "type""#),
+        "stderr={}",
+        run_b.stderr
+    );
+    let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
+    assert!(file["mcpServers"].get("b").is_none(), "b 不應寫入：{file}");
     assert!(sb.run(&["mcp", "remove", "-s", "user", "gone"]).ok);
     let file: Value = serde_json::from_str(&sb.read("home/.claude.json")).unwrap();
     assert_eq!(file["mcpServers"]["old"], untouched);

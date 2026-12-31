@@ -6,17 +6,18 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const KEY: &str = "sa047-fake-key";
-const WAIT: Duration = Duration::from_secs(30);
+pub(crate) const KEY: &str = "sa047-fake-key";
+pub(crate) const WAIT: Duration = Duration::from_secs(30);
 /// 提示含這些字串時，stub 改變回覆。
-const FAIL: &str = "SA047-FAIL";
-const SLOW: &str = "SA047-SLOW";
+pub(crate) const FAIL: &str = "SA047-FAIL";
+pub(crate) const SLOW: &str = "SA047-SLOW";
 const CALL_BASH: &str = "SA047-CALL-BASH";
 
-type Requests = Arc<Mutex<Vec<Value>>>;
+pub(crate) type Requests = Arc<Mutex<Vec<Value>>>;
 
 /// 本機模型端點（OpenAI 相容協定）；記錄每個 POST 的本文。
 fn start_stub(bash_command: String) -> (String, Requests) {
@@ -67,7 +68,8 @@ fn serve_model(mut stream: TcpStream, log: &Requests, bash_command: &str) {
 
 fn model_reply(request: &Value, bash_command: &str) -> (&'static str, Value) {
     let messages = request["messages"].to_string();
-    if messages.contains(FAIL) {
+    // 失敗的訊息會留在對話中（SA-395），之後的 `second-input` 要能成功。
+    if messages.contains(FAIL) && !messages.contains("second-input") {
         return ("400 Bad Request", json!({"error": {"type": "invalid_request_error", "message": "stub-failure"}}));
     }
     if messages.contains(SLOW) {
@@ -92,14 +94,16 @@ impl Drop for Kill {
     }
 }
 
-struct Fixture {
-    dir: tempfile::TempDir,
-    addr: String,
-    requests: Requests,
+pub(crate) struct Fixture {
+    pub(crate) dir: tempfile::TempDir,
+    pub(crate) addr: String,
+    /// 模型 stub 的位址。
+    pub(crate) url: String,
+    pub(crate) requests: Requests,
     server: Kill,
 }
 
-fn ommd(dir: &tempfile::TempDir) -> Command {
+pub(crate) fn ommd(dir: &tempfile::TempDir) -> Command {
     for d in ["home", "proj", "tmp"] {
         std::fs::create_dir_all(dir.path().join(d)).unwrap();
     }
@@ -120,49 +124,91 @@ fn ommd(dir: &tempfile::TempDir) -> Command {
     cmd
 }
 
+/// 本測試專屬的迴路位址 `127.a.b.c`（整個 127/8 都是迴路）。其他測試只用 `127.0.0.1`，不會搶到同一個埠。
+pub(crate) fn unique_loopback() -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = std::process::id().wrapping_mul(2_654_435_761).wrapping_add(NEXT.fetch_add(1, Ordering::SeqCst));
+    format!("127.{}.{}.{}", 1 + (n >> 16) % 254, (n >> 8) % 256, 1 + n % 254)
+}
+
+fn spawn_server(dir: &tempfile::TempDir, url: &str, addr: &str) -> Kill {
+    let mut cmd = ommd(dir);
+    cmd.arg("--remote-control")
+        .env("OMMD_BASE_URL", url)
+        .env("OMMD_AUTH_TOKEN", "sa047-fake-token")
+        .env("OMMD_REMOTE_KEYS", KEY)
+        .env("OMMD_REMOTE_BIND", addr)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(dir.path().join("server.err")).unwrap());
+    Kill(cmd.spawn().unwrap())
+}
+
 impl Fixture {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
         let dir = tempfile::Builder::new().prefix("ommd-sa047-").tempdir().unwrap();
         let (url, requests) = start_stub(format!("touch {}", dir.path().join("proj/EXECUTED").display()));
-        let addr = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-        let mut cmd = ommd(&dir);
-        cmd.arg("--remote-control")
-            .env("OMMD_BASE_URL", url)
-            .env("OMMD_AUTH_TOKEN", "sa047-fake-token")
-            .env("OMMD_REMOTE_KEYS", KEY)
-            .env("OMMD_REMOTE_BIND", &addr)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(std::fs::File::create(dir.path().join("server.err")).unwrap());
-        let server = Kill(cmd.spawn().unwrap());
-        let fixture = Self { dir, addr, requests, server };
+        let addr = {
+            let listener = TcpListener::bind(format!("{}:0", unique_loopback())).unwrap();
+            listener.local_addr().unwrap().to_string()
+        };
+        let server = spawn_server(&dir, &url, &addr);
+        let mut fixture = Self { dir, addr, url, requests, server };
+        fixture.wait_ready();
+        fixture
+    }
+
+    pub(crate) fn stop(&mut self) {
+        self.server.0.kill().unwrap();
+        self.server.0.wait().unwrap();
+    }
+
+    /// 結束伺服器，再於同一位址啟動新的。
+    pub(crate) fn restart(&mut self) {
+        self.stop();
+        self.server = spawn_server(&self.dir, &self.url, &self.addr);
+        self.wait_ready();
+    }
+
+    fn wait_ready(&mut self) {
         let limit = Instant::now() + WAIT;
-        while TcpStream::connect(&fixture.addr).is_err() {
-            assert!(Instant::now() < limit, "伺服器沒有啟動：{}", fixture.server_stderr());
+        loop {
+            // 伺服器行程已結束就立刻失敗，不把別的行程當成啟動成功。
+            if let Some(status) = self.server.0.try_wait().unwrap() {
+                panic!("伺服器已結束（{status}）：{}", self.server_stderr());
+            }
+            if TcpStream::connect(&self.addr).is_ok() {
+                break;
+            }
+            assert!(Instant::now() < limit, "伺服器沒有啟動：{}", self.server_stderr());
             std::thread::sleep(Duration::from_millis(50));
         }
-        fixture
     }
 
     fn server_stderr(&self) -> String {
         std::fs::read_to_string(self.dir.path().join("server.err")).unwrap_or_default()
     }
 
-    fn client(&self, args: &[&str]) -> Command {
+    fn client(&self, addr: &str, args: &[&str]) -> Command {
         let mut cmd = ommd(&self.dir);
-        cmd.args(["--remote-control-client", &self.addr]).args(args).env("OMMD_REMOTE_KEY", KEY);
+        cmd.args(["--remote-control-client", addr]).args(args).env("OMMD_REMOTE_KEY", KEY);
         cmd
     }
 
     /// `--remote-control-client <ADDR> -p <prompt>`。
     fn print(&self, prompt: &str) -> Output {
-        let out = assert_cmd::Command::from_std(self.client(&["-p", prompt])).timeout(WAIT).output().unwrap();
+        let out = assert_cmd::Command::from_std(self.client(&self.addr, &["-p", prompt])).timeout(WAIT).output().unwrap();
         eprintln!("client: {out:?}\nserver: {}", self.server_stderr());
         out
     }
 
-    fn interactive(&self) -> Interactive {
-        let mut cmd = self.client(&[]);
+    pub(crate) fn interactive(&self) -> Interactive {
+        self.interactive_via(&self.addr)
+    }
+
+    /// 經由 `addr`（例如測試用的中繼）連到伺服器。
+    pub(crate) fn interactive_via(&self, addr: &str) -> Interactive {
+        let mut cmd = self.client(addr, &[]);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().unwrap();
         let (tx, lines) = channel();
@@ -183,19 +229,39 @@ impl Fixture {
     }
 }
 
-struct Interactive {
+pub(crate) struct Interactive {
     stdin: ChildStdin,
     lines: Receiver<String>,
     child: Kill,
 }
 
 impl Interactive {
-    fn send(&mut self, input: &str) {
+    pub(crate) fn send(&mut self, input: &str) {
         self.stdin.write_all(format!("{input}\n").as_bytes()).unwrap();
     }
 
-    fn next_line(&mut self) -> String {
+    pub(crate) fn next_line(&mut self) -> String {
         self.lines.recv_timeout(WAIT).expect("用戶端沒有印出回覆")
+    }
+
+    /// 之後 stderr 的每一行；只能呼叫一次。
+    pub(crate) fn notices(&mut self) -> Receiver<String> {
+        let (tx, notices) = channel();
+        let stderr = BufReader::new(self.child.0.stderr.take().unwrap());
+        std::thread::spawn(move || stderr.lines().map_while(Result::ok).try_for_each(|l| tx.send(l)));
+        notices
+    }
+
+    /// 等用戶端自行結束；標準輸入保持開啟。
+    pub(crate) fn wait_exit(&mut self) -> std::process::ExitStatus {
+        let limit = Instant::now() + WAIT;
+        loop {
+            if let Some(status) = self.child.0.try_wait().unwrap() {
+                return status;
+            }
+            assert!(Instant::now() < limit, "用戶端沒有結束");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 
@@ -334,4 +400,30 @@ fn slash_commands_cannot_execute_or_change_the_host() {
     }
     assert!(!f.executed());
     assert_eq!(f.prompts_received(), 0);
+}
+
+/// D-281：遠端 `/context` 不得讀取主機上的會話紀錄；本機的 `/context` 不受影響。
+#[test]
+fn remote_context_does_not_read_local_sessions() {
+    let f = Fixture::start();
+    let sessions = f.dir.path().join("home/.moda/sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let id = "11111111-1111-4111-8111-111111111111";
+    let record = json!({"id": id, "created_unix": 1, "last_used_unix": 1, "runs": 1, "name": null});
+    std::fs::write(sessions.join(format!("{id}.json")), record.to_string()).unwrap();
+    let entry = json!({"type": "user", "text": "LOCAL-SECRET"}).to_string();
+    std::fs::write(sessions.join(format!("{id}.messages.jsonl")), entry + "\n").unwrap();
+    let mut local = ommd(&f.dir);
+    local.args(["context", "all"]);
+    let local = assert_cmd::Command::from_std(local).timeout(WAIT).output().unwrap();
+    assert!(text(&local.stdout).contains("• 對話歷史: "), "對照：本機讀得到這份會話：{local:?}");
+    let sent = f.prompts_received();
+    for input in ["/context", "/context all"] {
+        let out = f.print(input);
+        let stdout = text(&out.stdout);
+        assert_eq!(stdout, format!("{CONNECTED}\nError: /context is not available over remote control; run it in a local ommd session.\n"));
+        assert!(!text(&out.stderr).contains("LOCAL-SECRET"));
+        assert_eq!(out.status.code(), Some(1));
+    }
+    assert_eq!(f.prompts_received(), sent, "遠端指令沒有送給模型");
 }

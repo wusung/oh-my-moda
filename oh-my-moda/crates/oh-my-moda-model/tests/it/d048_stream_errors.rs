@@ -27,12 +27,14 @@ fn model(addr: std::net::SocketAddr) -> AnthropicModel {
         ClientTimeouts {
             connect: Duration::from_secs(2),
             read: Duration::from_secs(5),
+            ..Default::default()
         },
     )
     .with_default_max_tokens(32_000) // D-060：固定預設，不抓模型清單（stub 依序回覆）
     .with_retry_policy(RetryPolicy {
         max_retries: 2,
         base_delay: Duration::ZERO,
+        ..Default::default()
     })
 }
 

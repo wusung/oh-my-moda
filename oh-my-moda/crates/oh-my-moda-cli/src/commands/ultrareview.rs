@@ -86,7 +86,7 @@ pub(crate) async fn run(ua: UltrareviewArgs, args: Args) {
     ensure_trusted(&home, &env.repo);
     let settings = crate::load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), false);
     crate::setup::endpoint_trust::exit_if_blocked(&settings);
-    let model: Arc<dyn Model> = Arc::new(crate::build_model(&settings, args.model.as_deref()));
+    let model: Arc<dyn Model> = crate::build_model(&settings, args.model.as_deref());
     let rules = ultra::load_rules(&env, &home);
     let timeout = Duration::from_secs(ua.timeout * 60);
     let report = match ultra::run(model, &env, target, rules.as_deref(), timeout).await {

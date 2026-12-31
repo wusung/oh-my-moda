@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tempfile::TempDir;
 
-use super::{accept_edits_decision, resolve, within_dirs};
+use super::{accept_edits_decision, classify_file_edit, resolve, within_dirs};
 use crate::permission::{classify_tool, decide, Decision, ToolClass};
 use crate::permission_rules::RuleDecision;
 use crate::settings::{PermissionMode, PermissionPrompts};
@@ -71,6 +71,25 @@ fn file_path_key_also_checked() {
     assert!(matches!(class, ToolClass::FileEditOutsideWorkingDirs(_)));
 }
 
+/// NotebookEdit 的分類依據 `notebook_path`，忽略 `path` 欄位。
+#[test]
+fn notebookedit_uses_notebook_path() {
+    let cwd = tmp("ommd-scope-nb-");
+    let other = tmp("ommd-scope-nb-out-");
+    let cwd = canon(cwd.path());
+    let target = canon(other.path()).join("n.ipynb");
+    let class = classify_file_edit("NotebookEdit", &json!({ "notebook_path": target.to_str().unwrap() }), &cwd);
+    assert_eq!(class, ToolClass::FileEditOutsideWorkingDirs(target.clone()));
+
+    // notebook_path 在 cwd 內時放行，`path` 欄位被忽略
+    let class = classify_file_edit(
+        "NotebookEdit",
+        &json!({ "notebook_path": "n.ipynb", "path": "/etc/passwd" }),
+        &cwd,
+    );
+    assert_eq!(class, ToolClass::FileEdit);
+}
+
 #[test]
 fn additional_directories_allowed() {
     let cwd = tmp("ommd-d066-cwd-");
@@ -126,7 +145,7 @@ fn accept_edits_matrix_unchanged_for_other_classes() {
 fn other_modes_unchanged_for_outside_edit() {
     let class = ToolClass::FileEditOutsideWorkingDirs(PathBuf::from("/elsewhere/x"));
     let run = |mode| decide(mode, PermissionPrompts::User, true, class.clone(), &RuleDecision::Unmatched, false, None, "Write(x)");
-    assert_eq!(run(PermissionMode::Auto), Decision::Allow);
+    assert_eq!(run(PermissionMode::Auto), Decision::Classifier);
     assert_eq!(run(PermissionMode::BypassPermissions), Decision::Allow);
     assert!(matches!(run(PermissionMode::Manual), Decision::Prompt { .. }));
     assert!(matches!(run(PermissionMode::Plan), Decision::Prompt { .. }));

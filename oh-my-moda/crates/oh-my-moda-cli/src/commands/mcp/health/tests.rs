@@ -1,8 +1,7 @@
 use super::super::config::McpServerConfig;
 use super::*;
-use oh_my_moda_config::mcp_expand::server_vars;
 use std::collections::BTreeMap;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// 建構一個 http 傳輸的伺服器組態（健檢本身不查核 approved，這裡設 true 以符合 get 的呼叫條件）。
 fn http_cfg(url: String) -> McpServerConfig {
@@ -19,24 +18,47 @@ fn http_cfg(url: String) -> McpServerConfig {
         approved: true,
         rejected: false,
         from_old_file: false,
+        timeout: None,
     }
 }
 
 async fn check(cfg: &McpServerConfig) -> HealthStatus {
-    super::check(&cfg.raw().expand(&server_vars())).await
+    super::check("test", cfg, "test").await
 }
 
-/// 啟動一次性 TCP HTTP 伺服器：讀取請求標頭後回傳 canned 回應並關閉連線，回傳監聽連接埠。
+/// 讀完一個請求，回傳本文的 JSON-RPC `id`；通知沒有 `id`。
+async fn request_id(stream: &mut tokio::net::TcpStream) -> Option<u64> {
+    let (mut buf, mut chunk) = (Vec::new(), [0u8; 4096]);
+    loop {
+        let n = stream.read(&mut chunk).await.ok().filter(|n| *n > 0)?;
+        buf.extend_from_slice(&chunk[..n]);
+        let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4) else { continue };
+        let head = String::from_utf8_lossy(&buf[..end]).to_ascii_lowercase();
+        let len: usize = head.lines().find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok()).unwrap_or(0);
+        if buf.len() >= end + len {
+            return serde_json::from_slice::<serde_json::Value>(&buf[end..]).ok()?["id"].as_u64();
+        }
+    }
+}
+
+/// 啟動 HTTP 伺服器：每個請求都回 canned 回應並關閉連線，回傳監聽連接埠。
+/// 回應中的 `"id":1` 換成該請求的 id，與真實伺服器相同。
 async fn spawn_canned(response: &str) -> u16 {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("綁定測試連接埠失敗");
     let port = listener.local_addr().expect("讀取連接埠失敗").port();
     let response = response.to_string();
+    // 依序收到 server/discover、initialize、notifications/initialized，每個連線都回同一份內容。
     tokio::spawn(async move {
-        if let Ok(mut stream) = listener.accept().await.map(|(s, _)| s) {
-            let _ = stream.write_all(response.as_bytes()).await;
-            let _ = stream.shutdown().await;
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let response = response.clone();
+            tokio::spawn(async move {
+                let id = request_id(&mut stream).await.unwrap_or(1);
+                let response = response.replace(r#""id":1"#, &format!(r#""id":{id}"#));
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            });
         }
     });
     port
@@ -63,7 +85,7 @@ async fn json_rpc_error_message_is_captured() {
 /// AC-122-02：正常連線 → Ok，Server message 為空狀態。
 #[tokio::test]
 async fn normal_initialize_is_ok() {
-    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-12","capabilities":{}}}"#;
+    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{}}}"#;
     let port = spawn_canned(&format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{body}"
     ))
@@ -109,7 +131,7 @@ async fn error_with_data_keeps_code_and_message() {
 async fn sse_data_prefix_error_is_detected() {
     let body = r#"data: {"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"sse refused"}}"#;
     let port = spawn_canned(&format!(
-        "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\n\r\n{body}\n\n"
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n{body}\n\n"
     ))
     .await;
     let cfg = http_cfg(format!("http://127.0.0.1:{port}/mcp"));
@@ -143,4 +165,30 @@ async fn check_does_not_mutate_config() {
     let before = cfg.clone();
     let _ = check(&cfg).await;
     assert_eq!(cfg, before, "健檢不得異動 McpServerConfig");
+}
+
+/// D-087：ws 傳輸連不上時為不可達，原因寫明是 WebSocket 連線失敗。
+#[tokio::test]
+async fn ws_transport_health_reports_a_failed_connection() {
+    let cfg = McpServerConfig {
+        transport: "ws".to_string(),
+        url: Some("ws://127.0.0.1:1/mcp".to_string()),
+        command: None,
+        args: Vec::new(),
+        env: BTreeMap::new(),
+        headers: BTreeMap::new(),
+        scope: Some("local".to_string()),
+        client_id: None,
+        callback_port: None,
+        approved: true,
+        rejected: false,
+        from_old_file: false,
+        timeout: None,
+    };
+    match super::check("ws1", &cfg, "test").await {
+        HealthStatus::Unreachable(reason) => {
+            assert!(reason.contains("WebSocket connection failed"), "實際：{reason}");
+        }
+        other => panic!("期待 Unreachable，實際：{other:?}"),
+    }
 }

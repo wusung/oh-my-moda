@@ -32,6 +32,80 @@ fn sandbox(managed: Option<Value>, layers: &[(&str, Value)]) -> SandboxSettings 
 }
 
 #[test]
+fn network_denied_domains_union_across_layers() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"network": {"deniedDomains": ["a.test"]}}})), ("user", json!({"sandbox": {"network": {"deniedDomains": ["b.test"]}}}))]);
+    assert_eq!(s.network.denied_domains.len(), 2, "{:?}", s.network.denied_domains);
+    assert!(s.network.denied_domains.contains(&"a.test".to_string()));
+    assert!(s.network.denied_domains.contains(&"b.test".to_string()));
+}
+
+#[test]
+fn project_strict_allowlist_is_ignored_and_project_allowed_domains_stay() {
+    // 專案層的 strictAllowlist 不生效；沒有使用者層的 true，專案層的 allowedDomains 照常。
+    let s = sandbox(None, &[("project", json!({"sandbox": {"network": {"strictAllowlist": true, "allowedDomains": ["p.test"]}}}))]);
+    assert!(!s.trusted.strict_allowlist);
+    assert_eq!(s.network.allowed_domains, vec!["p.test".to_string()]);
+}
+
+#[test]
+fn user_strict_allowlist_drops_project_allowed_domains_only() {
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"allowedDomains": ["p.test"]}}})),
+            ("user", json!({"sandbox": {"network": {"strictAllowlist": true, "allowedDomains": ["u.test"]}}})),
+        ],
+    );
+    assert!(s.trusted.strict_allowlist);
+    assert_eq!(s.network.allowed_domains, vec!["u.test".to_string()]);
+}
+
+#[test]
+fn managed_only_drops_user_and_project_allowed_domains_keeps_managed() {
+    let s = sandbox(
+        Some(json!({"sandbox": {"network": {"allowManagedDomainsOnly": true, "allowedDomains": ["m.test"]}}})),
+        &[
+            ("project", json!({"sandbox": {"network": {"allowedDomains": ["p.test"]}}})),
+            ("user", json!({"sandbox": {"network": {"allowedDomains": ["u.test"]}}})),
+        ],
+    );
+    assert!(s.trusted.managed_domains_only);
+    assert_eq!(s.network.allowed_domains, vec!["m.test".to_string()]);
+}
+
+#[test]
+fn locked_project_allow_all_unix_sockets_is_stripped() {
+    // FR-073-09 鎖定：--settings 寫 enabled: true 與 allowUnsandboxedCommands: false，專案層的 allowAllUnixSockets 無效。
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"allowAllUnixSockets": true}}})),
+            ("custom", json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}})),
+        ],
+    );
+    assert!(s.enabled);
+    assert!(!s.network.allow_all_unix_sockets);
+}
+
+#[test]
+fn project_strict_false_does_not_cancel_user_strict_true() {
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"strictAllowlist": false}}})),
+            ("user", json!({"sandbox": {"network": {"strictAllowlist": true}}})),
+        ],
+    );
+    assert!(s.trusted.strict_allowlist);
+}
+
+#[test]
+fn project_allow_all_unix_sockets_true_is_kept_without_lock() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"network": {"allowAllUnixSockets": true}}}))]);
+    assert!(s.network.allow_all_unix_sockets);
+}
+
+#[test]
 fn managed_false_fail_if_unavailable_overrides_user_true() {
     // L3：單一值，managed 明寫 false 必須覆寫使用者的 true。
     let s = sandbox(Some(json!({"sandbox": {"failIfUnavailable": false}})), &[("user", json!({"sandbox": {"failIfUnavailable": true}}))]);
@@ -108,8 +182,11 @@ fn lock_ignores_project_loosening_and_keeps_project_deny_read() {
     assert!(s.sandbox.filesystem.allow_write.is_empty());
     assert!(s.sandbox.network.allowed_domains.is_empty());
     assert_eq!(s.sandbox.filesystem.deny_read, vec!["/secret".to_string(), "/p".to_string()]);
-    // FR-073-03：鎖定時專案層的 WebFetch(domain:…) allow 不得作用於沙箱網域。
-    assert!(!format!("{:?}", s.permissions.allow).contains("a.test"));
+    // FR-073-03：鎖定時專案層的 WebFetch(domain:…) allow 不得作用於沙箱網域（network_allow 不含該網域）。
+    assert!(!s.sandbox.trusted.network_allow.contains(&"a.test".to_string()));
+    // 規則本身保留在 permissions.allow，不會被整條刪除（WebFetch 工具允許仍有效）。
+    assert!(s.permissions.allow.iter().any(|r| r == "WebFetch(domain:a.test)"));
+    assert!(s.permissions.allow.iter().any(|r| r == "Bash(ls *)"));
 }
 
 #[test]
@@ -228,4 +305,114 @@ fn failed_sandbox_section_contributes_no_trust() {
     let user = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}, "excludedCommands": 5}});
     let s = sandbox(None, &[("user", user)]);
     assert!(s.trusted.allow_read.is_empty());
+}
+
+/// SA-336：各層都寫同一組規則，網域以層名區分。
+fn network_rules(layer: &str) -> Value {
+    json!({"permissions": {
+        "allow": [format!("SandboxNetworkAccess(domain:{layer}.test:443)"), format!("WebFetch(domain:*.{layer}.test)"), "WebFetch", "Bash(ls *)"],
+        "deny": [format!("WebFetch(domain:deny-{layer}.test)")],
+    }})
+}
+
+fn with_sandbox(mut layer: Value, sandbox: Value) -> Value {
+    layer["sandbox"] = sandbox;
+    layer
+}
+
+fn allowed_by(layers: &[&str]) -> Vec<String> {
+    layers.iter().flat_map(|l| [format!("{l}.test:443"), format!("*.{l}.test")]).collect()
+}
+
+#[test]
+fn network_rules_are_collected_from_every_layer() {
+    // 沒有 `sandbox` 區段也要收集。
+    let s = sandbox(Some(network_rules("managed")), &[("project", network_rules("project")), ("user", network_rules("user"))]);
+    assert_eq!(s.trusted.network_allow, allowed_by(&["user", "project", "managed"]));
+    assert_eq!(s.trusted.network_deny, ["deny-user.test", "deny-project.test", "deny-managed.test"]);
+}
+
+#[test]
+fn network_allow_rules_respect_the_allowlist_policy() {
+    let layers = |custom: Value| [("custom", with_sandbox(network_rules("custom"), custom)), ("project", network_rules("project")), ("user", network_rules("user"))];
+    let strict = json!({"network": {"strictAllowlist": true}});
+    let lock = json!({"enabled": true, "allowUnsandboxedCommands": false});
+    let managed_only = with_sandbox(network_rules("managed"), json!({"network": {"allowManagedDomainsOnly": true}}));
+    for (name, s, want) in [
+        ("對照組", sandbox(None, &layers(json!({}))), allowed_by(&["user", "project", "custom"])),
+        ("strictAllowlist", sandbox(None, &layers(strict)), allowed_by(&["user", "custom"])),
+        ("鎖定", sandbox(None, &layers(lock)), allowed_by(&["user", "custom"])),
+        ("allowManagedDomainsOnly", sandbox(Some(managed_only), &layers(json!({}))), allowed_by(&["managed"])),
+    ] {
+        assert_eq!(s.trusted.network_allow, want, "{name}");
+        for layer in ["user", "project", "custom"] {
+            assert!(s.trusted.network_deny.contains(&format!("deny-{layer}.test")), "{name}：deny 不受限制");
+        }
+    }
+}
+
+#[test]
+fn managed_alone_supplies_network_rules_and_flags() {
+    let obj = with_sandbox(network_rules("managed"), json!({"network": {"strictAllowlist": true, "allowManagedDomainsOnly": true}}));
+    let managed = Settings::from_obj(obj.as_object().unwrap().clone(), Path::new("managed.json")).settings;
+    let trusted = super::super::managed_only(&managed).sandbox.trusted;
+    assert_eq!((trusted.network_allow, trusted.network_deny), (allowed_by(&["managed"]), vec!["deny-managed.test".to_string()]));
+    assert!(trusted.strict_allowlist && trusted.managed_domains_only);
+}
+
+#[test]
+fn only_valid_domain_rules_are_collected() {
+    let rules = [
+        " WebFetch(domain:Bücher.example) ",
+        "WebFetch(domain:*)",
+        "SandboxNetworkAccess(domain:[::1])",
+        // 以下不收集：無效，或不是網域規則。
+        "WebFetch(domain:port.test:443)",
+        "SandboxNetworkAccess(domain:path.test/x)",
+        "SandboxNetworkAccess(plain.test)",
+        "Bash(domain:bash.test)",
+    ];
+    let s = sandbox(None, &[("user", json!({"permissions": {"deny": rules}}))]);
+    assert_eq!(s.trusted.network_deny, ["xn--bcher-kva.example", "*", "[::1]"]);
+    assert!(s.trusted.network_allow.is_empty());
+}
+
+#[test]
+fn unsandboxed_defaults_to_true_when_not_written() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"enabled": true}})), ("user", json!({"sandbox": {"enabled": true}}))]);
+    assert!(s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn user_false_strips_project_true() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": true}})), ("user", json!({"sandbox": {"allowUnsandboxedCommands": false}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn custom_false_strips_project_true() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": true}})), ("custom", json!({"sandbox": {"allowUnsandboxedCommands": false}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn project_false_is_kept() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": false}})), ("user", json!({"sandbox": {}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn managed_false_overrides_user_true() {
+    let s = sandbox(Some(json!({"sandbox": {"allowUnsandboxedCommands": false}})), &[("user", json!({"sandbox": {"allowUnsandboxedCommands": true}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn project_local_true_wins_over_project_shared_false() {
+    // 候選層為高→低；層名就是檔名，不可重複。使用者沒寫 `false`，所以 local 的 `true` 有效。
+    let (local, project) = (json!({"sandbox": {"allowUnsandboxedCommands": true}}), json!({"sandbox": {"allowUnsandboxedCommands": false}}));
+    assert!(sandbox(None, &[("local", local.clone()), ("project", project.clone())]).allow_unsandboxed_commands);
+    // 對照：使用者寫 `false` 時，local 的 `true` 也會移除。
+    let user = json!({"sandbox": {"allowUnsandboxedCommands": false}});
+    assert!(!sandbox(None, &[("local", local), ("project", project), ("user", user)]).allow_unsandboxed_commands);
 }

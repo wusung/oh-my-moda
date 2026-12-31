@@ -134,6 +134,15 @@ impl Sandbox {
         self.path(&format!("rec/{label}.json")).exists()
     }
 
+    /// 等伺服器 `label` 啟動並寫好記錄檔；互動模式在背景啟動伺服器，提示符出現時可能還沒寫好。
+    pub fn wait_started(&self, label: &str) {
+        let start = Instant::now();
+        while !self.started(label) {
+            assert!(start.elapsed() < Duration::from_secs(60), "伺服器 {label} 沒有啟動");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// 取出（並刪除）stdio 伺服器 `label` 收到的 (argv, 環境)。
     pub fn take(&self, label: &str) -> (Vec<String>, Map<String, Value>) {
         let path = self.path(&format!("rec/{label}.json"));
@@ -192,6 +201,12 @@ pub struct Request {
     pub target: String,
     pub headers: Vec<(String, String)>,
     pub body: String,
+}
+
+/// 健康檢查與會話都先以 `server/discover` 探測，再送 `initialize` 與 `notifications/initialized`（REQ-319 FR-319-01）；
+/// 計數「連線次數」時只看 `initialize`。
+pub fn initializes(seen: &[Request]) -> Vec<&Request> {
+    seen.iter().filter(|r| r.body.contains("\"method\":\"initialize\"")).collect()
 }
 
 impl Request {
@@ -255,10 +270,17 @@ impl Remote {
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let Some(req) = read_request(&mut stream) else { continue };
+                // `initialize` 不一定是第一個請求（之前先送 `server/discover`），要回覆它自己的 id。
+                let id = match serde_json::from_str::<Value>(&req.body) {
+                    Ok(body) if body["method"] == "initialize" => body["id"].clone(),
+                    _ => json!(1),
+                };
+                let result = json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": "2025-11-25", "capabilities": {}}});
                 sink.lock().unwrap().push(req);
                 match &redirect {
                     Some(to) => respond(&mut stream, "307 Temporary Redirect", &format!("location: {to}\r\n"), ""),
-                    None => respond(&mut stream, "200 OK", "", r#"{"jsonrpc":"2.0","id":1,"result":{}}"#),
+                    // 健康檢查與會話都要求 initialize 回傳協定版本（REQ-319 FR-319-01）。
+                    None => respond(&mut stream, "200 OK", "", &result.to_string()),
                 }
             }
         });

@@ -1,12 +1,16 @@
 //! statusLine stdin JSON（REQ-076 FR-076-02）：欄位名與 Claude Code 相同，
-//! 現有使用者腳本可直接沿用。ommd 沒有資料來源的欄位以 0／`null` 表示。
+//! 現有使用者腳本可直接沿用。沒有值的欄位省略，不送 `null`（FR-076-09）；`context_window` 的
+//! `null` 依 FR-076-08。
 
-use crate::pricing::{model_cost, ModelUsage};
-use oh_my_moda_agent::history::{estimate_tokens, entry_tokens, HistoryEntry};
+use oh_my_moda_config::price_table::{model_cost, ModelUsage};
+use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
+use oh_my_moda_agent::request_cost::{history_requests, request_usage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;
 use serde_json::{json, Value};
 use std::time::Instant;
+
+use super::git_info::{GitFields, Target};
 
 /// 會話層級、啟動後不變的資訊。
 #[derive(Debug, Clone)]
@@ -16,6 +20,8 @@ pub struct SessionInfo {
     pub transcript_path: Option<String>,
     pub version: String,
     pub project_dir: String,
+    /// 主對話使用的代理（`--agent` 或設定檔的 `agent`）。
+    pub agent: Option<String>,
     pub started: Instant,
 }
 
@@ -29,8 +35,14 @@ impl SessionInfo {
             transcript_path: session.map(|id| store.messages_path(&id).to_string_lossy().into_owned()),
             version: version.to_string(),
             project_dir: current_dir(),
+            agent: None,
             started: Instant::now(),
         }
+    }
+
+    pub fn with_agent(mut self, agent: Option<String>) -> Self {
+        self.agent = agent;
+        self
     }
 }
 
@@ -40,8 +52,7 @@ pub struct Snapshot {
     pub model_id: String,
     pub output_style: String,
     /// 整個會話的累計，只用來計算 `cost`。
-    pub input_tokens: u64,
-    pub output_tokens: u64,
+    pub usage: ModelUsage,
     pub context_window_size: u64,
     /// 自動壓縮視窗（token）；關閉時為 `None`。
     pub compact_window: Option<u64>,
@@ -55,55 +66,36 @@ pub struct Snapshot {
     pub total_cost_usd: f64,
     /// API 耗時（ms）；transcript 不記錄，此處保留 0。
     pub total_api_duration_ms: u64,
+    /// 本會話內 Edit/Write 工具累計的新增行數（payload cost.total_lines_added）。
+    pub total_lines_added: u64,
+    /// 本會話內 Edit/Write 工具累計的刪除行數（payload cost.total_lines_removed）。
+    pub total_lines_removed: u64,
+    /// 附加目錄的實際位置（`--add-dir` 與 `permissions.additionalDirectories`）。
+    pub added_dirs: Vec<String>,
+    /// 請求是否帶 `thinking`。
+    pub thinking: bool,
 }
 
 impl Snapshot {
-    /// 以對話紀錄統計 token：助手訊息有 API usage 則以 API 值為準，否則退回本地估算。
-    ///
-    /// FR-081-11：有 API usage 時輸入只採端點數字，不重疊使用者／工具結果估算；僅
-    /// 會話結尾未被吸收的輸入退估算並標示 `estimated`。累加 `api_duration_ms` 供
-    /// `total_api_duration_ms` 使用。
     /// REQ-310：壓縮時摘要請求的用量計入會話累計（花費與 token）。
     pub fn add_compaction_usage(&mut self, usages: &[oh_my_moda_model::traits::Usage]) {
         for u in usages {
-            self.input_tokens += u.input_tokens;
-            self.output_tokens += u.output_tokens;
+            self.usage.add_request(&request_usage(u));
             self.total_api_duration_ms += u.api_duration_ms;
         }
     }
 
+    /// 以對話紀錄統計整個會話的用量與 API 耗時；與 `/usage` 用同一份逐次請求的判斷。
     pub fn count_history(&mut self, entries: &[HistoryEntry]) {
         self.last_reply = last_reply(entries, self.compacted_at);
-        /// 尚未被助手端點 usage 吸收的輸入估算（使用者／注入／工具結果）。
-        let mut pending_input_estimate: u64 = 0;
-        for e in entries {
-            match e {
-                HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
-                    pending_input_estimate += estimate_tokens(text);
-                }
-                HistoryEntry::ToolResult { content, .. } => {
-                    pending_input_estimate += estimate_tokens(content);
-                }
-                HistoryEntry::Assistant { usage, .. } => match usage {
-                    Some(u) => {
-                        self.input_tokens += u.input_tokens;
-                        self.output_tokens += u.output_tokens;
-                        self.total_api_duration_ms += u.api_duration_ms;
-                        pending_input_estimate = 0;
-                    }
-                    None => {
-                        self.estimated = true;
-                        self.input_tokens += pending_input_estimate;
-                        self.output_tokens += entry_tokens(e);
-                        pending_input_estimate = 0;
-                    }
-                },
-            }
+        for request in history_requests(entries) {
+            self.estimated |= request.estimated;
+            self.usage.add_request(&request.usage);
         }
-        // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
-        if pending_input_estimate > 0 {
-            self.estimated = true;
-            self.input_tokens += pending_input_estimate;
+        for entry in entries {
+            if let HistoryEntry::Assistant { usage: Some(usage), .. } = entry {
+                self.total_api_duration_ms += usage.api_duration_ms;
+            }
         }
     }
 }
@@ -141,23 +133,14 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
     let total_input = reply.total_input_tokens();
     let window = snap.compact_window.unwrap_or(snap.context_window_size).max(1);
     let used_pct = snap.last_reply.map(|_| ((total_input as f64 / window as f64) * 100.0).round().min(100.0) as u64);
-    let usage = ModelUsage {
-        input_tokens: snap.input_tokens,
-        output_tokens: snap.output_tokens,
-        ..Default::default()
-    };
-    let total_cost_usd = model_cost(&snap.model_id, &usage, pricing).map(|(c, _)| c).unwrap_or(0.0);
-    json!({
-        "hook_event_name": "Status",
-        "session_id": info.session_id,
-        "session_name": info.session_name,
-        "transcript_path": info.transcript_path,
+    let total_cost_usd = model_cost(&snap.model_id, &snap.usage, pricing).map(|(c, _)| c).unwrap_or(0.0);
+    let mut payload = json!({
         "cwd": cwd,
         "model": { "id": snap.model_id, "display_name": snap.model_id },
         "workspace": {
             "current_dir": cwd,
             "project_dir": info.project_dir,
-            "added_dirs": [],
+            "added_dirs": snap.added_dirs,
         },
         "version": info.version,
         "output_style": { "name": snap.output_style },
@@ -165,8 +148,8 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
             "total_cost_usd": total_cost_usd,
             "total_duration_ms": info.started.elapsed().as_millis() as u64,
             "total_api_duration_ms": snap.total_api_duration_ms,
-            "total_lines_added": 0,
-            "total_lines_removed": 0,
+            "total_lines_added": snap.total_lines_added,
+            "total_lines_removed": snap.total_lines_removed,
         },
         "context_window": {
             "total_input_tokens": total_input,
@@ -182,7 +165,47 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
             })),
         },
         "exceeds_200k_tokens": total_input + reply.output_tokens > 200_000,
-    })
+        "thinking": { "enabled": snap.thinking },
+        "fast_mode": false,
+    });
+    let optional = [
+        ("session_id", info.session_id.as_ref().map(|id| json!(id))),
+        ("session_name", info.session_name.as_ref().map(|name| json!(name))),
+        ("transcript_path", info.transcript_path.as_ref().map(|path| json!(path))),
+        ("agent", info.agent.as_ref().map(|name| json!({ "name": name }))),
+    ];
+    for (key, value) in optional {
+        if let Some(value) = value {
+            payload[key] = value;
+        }
+    }
+    payload
+}
+
+/// 寫入 git 欄位；沒有值的鍵移除，不送 `null`（裁決 7）。不執行 git。
+/// `worktree` 只在會話進入 worktree 時存在（`target.worktree`）。
+pub fn set_git(payload: &mut Value, target: &Target, fields: &GitFields) {
+    let repo = fields.repo.as_ref().map(|r| json!({"host": r.host, "owner": r.owner, "name": r.name}));
+    let workspace = &mut payload["workspace"];
+    put(workspace, "git_worktree", fields.git_worktree.as_ref().map(|name| json!(name)));
+    put(workspace, "repo", repo);
+    let worktree = target.worktree.as_ref().map(|(path, original)| {
+        let mut entry = json!({"path": path.to_string_lossy(), "original_cwd": original.to_string_lossy()});
+        put(&mut entry, "name", path.file_name().map(|name| json!(name.to_string_lossy())));
+        put(&mut entry, "branch", fields.branch.as_ref().map(|name| json!(name)));
+        put(&mut entry, "original_branch", fields.original_branch.as_ref().map(|name| json!(name)));
+        entry
+    });
+    put(payload, "worktree", worktree);
+}
+
+fn put(object: &mut Value, key: &str, value: Option<Value>) {
+    match value {
+        Some(value) => object[key] = value,
+        None => {
+            object.as_object_mut().and_then(|map| map.remove(key));
+        }
+    }
 }
 
 #[cfg(test)]

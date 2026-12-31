@@ -1,4 +1,5 @@
 use super::*;
+mod recent_context;
 use oh_my_moda_model::traits::{Generation, Model, ToolCall};
 use serde_json::{json, Value};
 use async_trait::async_trait;
@@ -58,7 +59,6 @@ impl Tool for TestTool {
     fn description(&self) -> String {
         "A test tool for verification".to_string()
     }
-
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",
@@ -124,7 +124,7 @@ async fn test_tool_calling_flow() {
     assert!(final_text.contains("test tool"));
 }
 fn gate_requires_prompt(g: ToolPermission) -> bool {
-    matches!(g, ToolPermission::NeedsPrompt(_))
+    matches!(g, ToolPermission::NeedsPrompt(..))
 }
 fn gate_is_allow(g: ToolPermission) -> bool {
     matches!(g, ToolPermission::Allow)
@@ -188,7 +188,7 @@ async fn test_permission_checking() {
     assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067：cwd 外唯讀回 Prompt（/tmp/x 不在 cwd 內）
     let loop_ = loop_with_mode(PermissionMode::Auto);
     // 分類器端點不可用：Auto mode 分類器失敗回傳 ClassifierFailed（fail-closed，FR-180-05 / SA-133）。
-    assert!(matches!(loop_.permission_gate("bash", &json!({"command": "touch x"})).await, ToolPermission::ClassifierFailed(_)));
+    assert!(matches!(loop_.permission_gate("bash", &json!({"command": "curl x"})).await, ToolPermission::ClassifierFailed(_)));
     assert!(matches!(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await, ToolPermission::ClassifierFailed(_)));
 }
 
@@ -237,7 +237,7 @@ async fn test_permission_prompts_auto_approves() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(matches!(loop_.answer_prompt(&ToolCall { id: "t1".into(), name: "bash".into(), args: json!({}) }, None, "ls").await.unwrap(), super::prompt_answer::PromptAnswer::Allow(None)));
+    assert!(matches!(loop_.answer_prompt(&ToolCall { id: "t1".into(), name: "bash".into(), args: json!({}) }, None, "ls", Default::default()).await.unwrap(), super::prompt_answer::PromptAnswer::Allow(None)));
 }
 
 #[tokio::test]
@@ -252,7 +252,7 @@ async fn test_permission_prompts_deny_denies() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    assert!(matches!(loop_.answer_prompt(&ToolCall { id: "t1".into(), name: "bash".into(), args: json!({}) }, None, "ls").await.unwrap(), super::prompt_answer::PromptAnswer::Deny(m) if m.contains("denied automatically")));
+    assert!(matches!(loop_.answer_prompt(&ToolCall { id: "t1".into(), name: "bash".into(), args: json!({}) }, None, "ls", Default::default()).await.unwrap(), super::prompt_answer::PromptAnswer::Deny(m) if m.contains("denied automatically")));
 }
 
 // --- Hook integration tests (BOOT-3) ---
@@ -569,7 +569,7 @@ pub(super) fn allow_bash_settings() -> Arc<Settings> {
     Arc::new(s)
 }
 
-fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> MockModel {
+pub(super) fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> MockModel {
     let responses = (0..repeats)
         .map(|i| Generation {
             thinking: Vec::new(), usage: None,
