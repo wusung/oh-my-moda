@@ -1,5 +1,6 @@
 use crate::*;
 use anyhow::Context as _;
+use oh_my_moda_config::file_update::in_place;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -97,11 +98,14 @@ pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
         .map_err(|e| anyhow::anyhow!("外掛註冊格式錯誤 {}: {e}", path.display()))
 }
 
-/// 寫回註冊檔（原子式：先寫暫存檔再更名，避免半寫入狀態）。
+/// 寫回註冊檔：既有檔原地寫入（D-375）；不存在時先寫暫存檔再更名。
 pub(crate) fn save_registry(reg: &PluginRegistry) -> anyhow::Result<()> {
     let path = registry_path()?;
     let content = serde_json::to_string_pretty(reg)
         .map_err(|e| anyhow::anyhow!("無法序列化外掛註冊: {e}"))?;
+    if in_place::overwrite(&path, content.as_bytes(), None).map_err(|e| anyhow::anyhow!("無法完成外掛註冊寫入: {e}"))? {
+        return Ok(());
+    }
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, &content)
         .map_err(|e| anyhow::anyhow!("無法寫入外掛註冊暫存檔: {e}"))?;

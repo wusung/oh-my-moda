@@ -93,3 +93,17 @@ fn refuses_what_is_not_a_regular_file() {
     let dir = tempfile::tempdir().unwrap();
     assert!(overwrite(dir.path(), b"{}", None).is_err());
 }
+
+#[test]
+fn another_writer_holding_the_file_is_waited_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("f");
+    fs::write(&file, "old").unwrap();
+    let held = File::open(&file).unwrap();
+    held.lock().unwrap();
+    let error = overwrite_within(&file, b"new", None, Duration::from_millis(50)).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::TimedOut);
+    assert_eq!(fs::read(&file).unwrap(), b"old");
+    drop(held);
+    assert!(overwrite(&file, b"new", None).unwrap());
+}

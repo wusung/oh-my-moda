@@ -23,11 +23,22 @@ pub(crate) fn clear(cwd: &Path, names: &[String]) -> Result<usize> {
     if !path.exists() {
         return Ok(0);
     }
+    reject_links(&path)?;
     let mut removed = 0;
     update(&path, |map| {
         removed = remove_names(map, ENABLED, names) + remove_names(map, DISABLED, names);
     })?;
     Ok(removed)
+}
+
+/// `.claude` 目錄與設定檔本身都不得是連結（比照 `local_rules`）：惡意 repo 不應能改寫專案外的檔案。
+fn reject_links(path: &Path) -> Result<()> {
+    for target in path.parent().into_iter().chain([path]) {
+        if fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_symlink()) {
+            bail!("{} 是符號連結，不寫入", target.display());
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn remove_names(map: &mut Map<String, Value>, key: &str, names: &[String]) -> usize {

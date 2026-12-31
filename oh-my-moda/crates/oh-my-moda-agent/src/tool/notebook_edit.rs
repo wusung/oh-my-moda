@@ -5,10 +5,10 @@ pub mod plan;
 use crate::tool::{AccessKind, FileUse, Tool};
 use anyhow::{anyhow, Context};
 use async_trait::async_trait;
+use oh_my_moda_config::file_update::in_place;
 use serde_json::{Value, json};
 use std::any::Any;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 /// NotebookEdit 工具：修改 Jupyter notebook（`.ipynb`）的單一儲格。
@@ -83,15 +83,8 @@ fn required<'a>(args: &'a Value, key: &str) -> anyhow::Result<&'a str> {
     text(args, key).ok_or_else(|| anyhow!("Missing or invalid '{key}' argument"))
 }
 
-/// 先寫暫存檔再改名，中途失敗時原檔不變。連結寫到它指向的檔案，檔案權限保留。
+/// 原地寫入（D-375），中途失敗時寫回舊內容。連結寫到它指向的檔案，檔案權限保留。
 fn save(path: &Path, text: &str) -> anyhow::Result<()> {
-    let target = path.canonicalize()?;
-    // 改名不檢查原檔能不能寫，所以先以寫入方式開啟一次。
-    let permissions = fs::OpenOptions::new().write(true).open(&target)?.metadata()?.permissions();
-    let folder = target.parent().context("no parent directory")?;
-    let mut temp = tempfile::NamedTempFile::new_in(folder)?;
-    temp.write_all(text.as_bytes())?;
-    temp.as_file().set_permissions(permissions)?;
-    temp.persist(&target)?;
+    anyhow::ensure!(in_place::overwrite(path, text.as_bytes(), None)?, "file no longer exists");
     Ok(())
 }

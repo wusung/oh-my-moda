@@ -3,14 +3,20 @@
 //! 沙箱逐檔掛載來保護或隱藏檔案；主機端以 `rename` 取代該檔時，執行中沙箱內的掛載會被卸除，
 //! 受保護的檔案變成可寫、被隱藏的變成可讀。所以落在這兩類的檔案一律原地寫入。
 
-use std::fs::{self, File, OpenOptions, Permissions};
+use std::fs::{self, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// 覆寫既有的 `path` 並回 `true`；不存在時什麼都不做，回 `false`，由呼叫端建立。
 /// `path` 是符號連結時寫到目標，連結保留。`permissions` 為 `None` 時權限不變。
 /// 寫入失敗時寫回舊內容並回報錯誤；不留備份檔（憑證的備份不在沙箱的隱藏清單內）。
+/// 寫入期間對目標檔持排他鎖：原地寫入交錯時會產生壞檔，而不是後寫蓋前寫。
 pub fn overwrite(path: &Path, new: &[u8], permissions: Option<Permissions>) -> io::Result<bool> {
+    overwrite_within(path, new, permissions, super::WAIT)
+}
+
+fn overwrite_within(path: &Path, new: &[u8], permissions: Option<Permissions>, wait: Duration) -> io::Result<bool> {
     let real = match fs::canonicalize(path) {
         Ok(real) => real,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
@@ -20,6 +26,7 @@ pub fn overwrite(path: &Path, new: &[u8], permissions: Option<Permissions>) -> i
     if !file.metadata()?.is_file() {
         return Err(io::Error::new(ErrorKind::InvalidInput, format!("{} is not a regular file", real.display())));
     }
+    lock(&file, &real, wait)?; // 關檔時釋放
     let mut old = Vec::new();
     file.read_to_end(&mut old)?;
     // 寫入內容之前先設權限。
@@ -55,6 +62,22 @@ fn open(path: &Path) -> io::Result<File> {
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     options.open(path)
+}
+
+/// 有逾時：能開啟這個檔的行程（沙箱內唯讀掛載的也算）都能持鎖，不得讓主機端一直等。
+/// 檔案系統不支援鎖時直接繼續。
+fn lock(file: &File, path: &Path, wait: Duration) -> io::Result<()> {
+    let deadline = Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) | Err(TryLockError::Error(_)) => return Ok(()),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => std::thread::sleep(super::POLL),
+            Err(TryLockError::WouldBlock) => {
+                let text = format!("{} is being updated by another process; try again later", path.display());
+                return Err(io::Error::new(ErrorKind::TimedOut, text));
+            }
+        }
+    }
 }
 
 trait Content: Write + Seek {

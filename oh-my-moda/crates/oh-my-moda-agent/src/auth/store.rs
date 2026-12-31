@@ -2,13 +2,15 @@
 //!
 //! The store lives at `~/.ommd/.credentials.json` (mode 0600) inside `~/.ommd` (mode 0700),
 //! mirroring Claude Code's `~/.claude/.credentials.json`. A legacy `~/.moda/auth.json` is
-//! migrated (moved) on open. Writes use "temp file + rename" so a crash never leaves a
-//! half-written credential file.
+//! migrated (moved) on open. An existing store is rewritten in place (D-375: a rename would
+//! detach the sandbox mount that hides it); only a new store is created by temp file + rename.
 
 use crate::auth::credential::{Credential, CREDENTIAL_FORMAT_VERSION};
 use anyhow::{Context, Result};
+use oh_my_moda_config::file_update::in_place;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -68,7 +70,7 @@ impl JsonCredentialStore {
             Self::tighten_dir(dir);
         }
         let credentials = if path.exists() {
-            let data = fs::read_to_string(path)
+            let data = oh_my_moda_config::credentials::read_complete(|| fs::read_to_string(path))
                 .with_context(|| format!("read credential store {:?}", path.display()))?;
             serde_json::from_str::<StoreFile>(&data)
                 .with_context(|| format!("parse credential store {:?}", path.display()))?
@@ -113,21 +115,25 @@ impl JsonCredentialStore {
         Ok(())
     }
 
-    /// Atomic write: serialize to a temp file in the same directory (mode 0600),
-    /// then rename over the target. A crash leaves the previous file intact.
+    /// Existing store: rewrite in place. New store: temp file in the same directory
+    /// (mode 0600), then rename over the target.
     fn save(&mut self) -> Result<()> {
         self.tighten_file()?;
-        let dir = self.path.parent().unwrap_or(Path::new("."));
-        #[cfg_attr(not(unix), allow(unused_mut))]
-        let mut temp = tempfile::NamedTempFile::new_in(dir)?;
         let file = StoreFile {
             version: CREDENTIAL_FORMAT_VERSION,
             credentials: self.credentials.clone(),
         };
-        serde_json::to_writer_pretty(&temp, &file)?;
-        #[cfg(unix)]
-        temp.as_file_mut()
-            .set_permissions(fs::Permissions::from_mode(CREDENTIAL_FILE_MODE))?;
+        let content = serde_json::to_vec_pretty(&file)?;
+        let mode = in_place::mode(CREDENTIAL_FILE_MODE);
+        if in_place::overwrite(&self.path, &content, mode.clone()).context("write credential store")? {
+            return Ok(());
+        }
+        let dir = self.path.parent().unwrap_or(Path::new("."));
+        let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+        temp.write_all(&content)?;
+        if let Some(mode) = mode {
+            temp.as_file().set_permissions(mode)?;
+        }
         temp.persist(&self.path)
             .map_err(|e| anyhow::anyhow!("persist credential store: {e}"))?;
         Ok(())

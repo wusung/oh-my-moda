@@ -1,6 +1,7 @@
 //! 外掛 hook 的告知（SA-348 裁決 10、11）：安裝、更新、啟用、停用、解除安裝、會話啟動與 details。
 //! 不含 hook 內容以外的輸出；命令只列事件、matcher 與命令本身（details）。
 
+use oh_my_moda_config::file_update::in_place;
 use oh_my_moda_config::printable::printable;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -96,12 +97,6 @@ pub(crate) fn mark_notified(names: &[String]) -> anyhow::Result<()> {
             }
         }
     }
-    // 暫存檔每個行程不同名（同目錄），避免兩個會話同時寫入同一個暫存檔（SA-348 lead 小點）。
-    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, serde_json::to_string_pretty(&value)?)?;
-    if let Err(e) = std::fs::rename(&tmp, &path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
+    anyhow::ensure!(in_place::overwrite(&path, serde_json::to_string_pretty(&value)?.as_bytes(), None)?, "外掛註冊已不存在");
     Ok(())
 }
