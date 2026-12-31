@@ -38,3 +38,5 @@ Commit `d18541b3a`：
 `sa347_compact_fallback` 的每項都有只差一個條件的對照：一般請求仍由較小的模型回答、沒有觸發壓縮時的花費、沒有設定備援模型、兩個模型都沒有回報窗口。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1079 2cc2e942631ea4dc15165def0ed47491a32db944（pr_merge.py）

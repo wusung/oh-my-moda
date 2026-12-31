@@ -699,6 +699,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的 `version`，並取代安裝時以 `--version` 指定的值；新版沒有標示 `version` 時不顯示版本。
   - 外掛的 install 命令失敗或逾時時，stderr 會列出該命令（D-266）。更新已經完成，不會還原，結束碼仍為 0，與 `plugin install` 相同。v0.12.0 起 `plugin install` 也以相同寫法在 stderr 列出失敗的命令（D-276）；`--json` 的欄位不變。
 - 外掛版本（v0.11.0 起，D-266）：`ommd plugin install` 會記錄 `plugin.json` 的 `version`，以 `--version` 指定時用指定的值；兩者都沒有時，`ommd plugin list` 不顯示版本。更早版本安裝的外掛要重新安裝或更新後才會顯示。
+- plugin.json 的說明性欄位（`$schema`、`author`、`description`、`displayName`、`homepage`、`keywords`、`license`、`repository`、`version`）格式錯誤時，外掛照常載入，`ommd plugin list` 會列出被忽略的欄位、檔案與原因（v0.12.0 起，尚未出版，SA-148）；完整檢查用 `ommd plugin validate`。
 - 控制字元（v0.11.0 起，D-266）：`ommd plugin` 印出名稱、版本、說明、作者、來源等內容時，把控制字元（含換行）與改變文字方向的字元顯示成 `\u{1b}`、`\n` 之類的寫法。安裝紀錄與 `--json` 解析後的值不變。
 - **行為變更（v0.11.0 起）：** 上述五個命令與部分 `update` 由結束碼 0 改為 1，`validate` 指定目錄時會擋下損壞的 `plugin.json`，原本通過的 CI 腳本可能因此失敗。
 - 已知限制（v0.8.0～v0.10.0）：
@@ -778,8 +779,9 @@ ommd -p "/help"    # 輸出：/help isn't available in this environment.
 - Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
 - `--output-format json` 與 `stream-json` 的 `result` 欄位是同一句說明，`is_error` 為 `false`。
 - 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
+- 技能與自訂命令在 `-p` 會展開成本文（或執行內嵌命令後的輸出）再送給模型，與互動模式相同（v0.12.0 起，尚未出版）。`user-invocable: false` 的技能不送模型，只印「This skill can only be invoked by Claude, not directly by users.」說明，結束碼 0。內嵌命令沒有獲准時以結束碼 1 結束，不送模型。
 
-**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。
+**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。開頭的技能或自訂命令之前是原文送給模型，現在會展開後送出。
 
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
 
@@ -1451,7 +1453,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能含內嵌命令（`` !`命令` ``）而命令沒有獲准或執行失敗時，代理不啟動，`Agent` 工具回傳原因。代理的 `tools` 沒有 `Bash` 時也是如此。
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
-> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
+> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。其中開頭的技能或自訂命令會展開，互動模式與 `-p` 相同。
 > - `hooks`（v0.12.0 起，尚未出版）：只在這個代理執行時生效的 hook，寫法與設定檔的 `hooks` 相同：
 >   ```yaml
 >   hooks:
@@ -3288,6 +3290,10 @@ ommd install 2.1.352  # 安裝指定版本號
 - 第一次送出前，若大小超過窗口，先丟最舊的完整回合到不大於目標（`max(窗口 − 33,000, 窗口 × 70%)`）。
 - 超限後每次重送丟到不大於前一次的一半（只對歷史部分）；至少保留最後一個回合。沒有可丟的回合或 3 次都超限 → `Compaction failed · conversation could not be reduced below the context limit`。
 - 有丟棄時 stderr 印一行，寫明有幾則較舊的訊息沒有納入摘要；原文仍在會話紀錄中。
+
+**摘要請求的備援模型**（v0.12.0 起，尚未出版）
+
+- 設有 `fallbackModel` 時，摘要請求也會在主要模型回 5xx 時改用備援模型，但略過窗口比目前模型小的條目；沒有回報窗口的模型以 128,000 計算。全部被略過時，與沒有設定備援模型相同。
 
 **stream-json 與 `-p`**
 

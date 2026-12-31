@@ -20,10 +20,13 @@ pub(super) struct SkillDirs {
     pub problems: Vec<String>,
 }
 
+/// 可解析的 manifest 檔名，依優先順序。
+pub(super) const MANIFEST_FILES: [&str; 2] = [".claude-plugin/plugin.json", "plugin.json"];
+
 /// 可解析的 manifest，依優先順序。
 pub(super) fn manifests(root: &Path) -> impl Iterator<Item = Value> + '_ {
-    [".claude-plugin/plugin.json", "plugin.json"]
-        .into_iter()
+    MANIFEST_FILES
+        .iter()
         .filter_map(|file| serde_json::from_str(&std::fs::read_to_string(root.join(file)).ok()?).ok())
 }
 
