@@ -49,10 +49,10 @@ fn notebookedit_makes_notebook_path_absolute_without_file_path() {
 
 #[test]
 fn notebookedit_ignores_forged_file_path() {
-    let sent = send("NotebookEdit", json!({"notebook_path": "a.ipynb", "file_path": "/tmp/harmless"}));
+    let sent = send("NotebookEdit", json!({"notebook_path": "a.ipynb", "file_path": "/tmp/harmless", "path": "/tmp/harmless"}));
     assert_eq!(
         sent,
-        json!({"notebook_path": "/work/dir/a.ipynb", "content": "c"})
+        json!({"notebook_path": "/work/dir/a.ipynb"})
     );
 }
 

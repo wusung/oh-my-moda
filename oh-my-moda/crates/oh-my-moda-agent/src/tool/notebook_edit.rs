@@ -1,10 +1,9 @@
 //! SA-188（REQ-188 FR-188-01、02、09）：NotebookEdit 工具，參數名稱與 Claude Code 相同。
-//! 尚未登記：登記前，config 的權限判定（工作目錄圍欄、模式、worktree）要先認得這個工具。
 
 pub mod plan;
 
 use crate::tool::{AccessKind, FileUse, Tool};
-use anyhow::{anyhow, bail, Context};
+use anyhow::{anyhow, Context};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::any::Any;
@@ -65,11 +64,7 @@ impl Tool for NotebookEditTool {
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let shown = required(&args, "notebook_path")?;
         let path = Path::new(shown);
-        if path.extension().is_none_or(|ext| ext.to_string_lossy().to_ascii_lowercase() != "ipynb") {
-            bail!("Not a .ipynb file: {shown}");
-        }
-        let edited = plan::plan(path, &args, |p| fs::read(p))
-            .map_err(|e| anyhow!("{shown}: {e}"))?;
+        let edited = plan::plan(path, &args, |p| fs::read(p))?;
         let text = std::str::from_utf8(&edited.notebook).map_err(|e| anyhow!("{e}"))?;
         save(path, text).with_context(|| format!("Cannot write {shown}"))?;
         Ok(json!({ "success": true, "path": shown, "operation": edited.operation, "cell_id": edited.cell_id }))

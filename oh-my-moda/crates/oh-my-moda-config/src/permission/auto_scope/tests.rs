@@ -168,6 +168,23 @@ fn notebookedit_uses_notebook_path_not_path() {
     );
 }
 
+/// write/edit 僅看 path，忽略 notebook_path（SA-188 修正）：path 在工作目錄外 → Classifier，
+/// 與只有 path 欄位時相同，即使 notebook_path 指向工作目錄內。
+#[test]
+fn edit_ignores_notebook_path() {
+    let fx = Fx::new();
+    let outside = fx.base.join("out").join("x.txt");
+    let inside = fx.base.join("home/proj").join("n.ipynb");
+    assert_eq!(
+        fx.run("edit", json!({ "path": outside.to_str().unwrap(), "notebook_path": inside.to_str().unwrap() }), false),
+        Classifier
+    );
+    assert_eq!(
+        fx.run("edit", json!({ "path": outside.to_str().unwrap() }), false),
+        Classifier
+    );
+}
+
 /// e1、b8：唯讀與免權限工具直接執行；啟動子代理與 `SendMessage` 送分類器。
 #[test]
 fn permission_free_tools() {
