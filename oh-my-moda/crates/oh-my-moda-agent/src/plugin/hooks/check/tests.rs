@@ -62,8 +62,8 @@ fn unknown_event_gets_hint_only_for_case_difference() {
 
 #[test]
 fn unsupported_claude_code_event_warns_only() {
-    let p = inline(json!({ "SessionStart": [{ "hooks": [command("a.sh")] }] }));
-    assert!(p.errors.is_empty() && has_warning(&p, "SessionStart"), "{p:?}");
+    let p = inline(json!({ "SessionEnd": [{ "hooks": [command("a.sh")] }] }));
+    assert!(p.errors.is_empty() && has_warning(&p, "SessionEnd"), "{p:?}");
 }
 
 #[test]
