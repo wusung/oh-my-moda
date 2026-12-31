@@ -263,6 +263,7 @@ mod d334_transcript_time;
 mod d335_edit_replace_all;
 mod d337_background_notice;
 mod d339_config_secrets;
+mod d411_model_gate;
 mod doctor;
 mod fork_session;
 mod from_pr;
