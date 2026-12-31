@@ -25,3 +25,11 @@
 > - 合併單註明「未放寬斷言亦未改產品碼，待 lead 審查後續對齊」；本判定即該對齊結果，不動測試與產品碼。
 
 ## Reply
+
+### 裁決（PM）：修正
+
+head bd50e722e91239fc0c19a5f2b8448a6c79d1a1e1（PR #1059，分支 SA-347-swe-20262723）在 run 52873894640 的 sa347_ t3/t4/t5 未通過 AC-310-23 子代理自壓縮三個對照情節，CI FAIL；t1 與 --lib 1504 正常，失敗限於三個對照腳本。依 lead 裁決：產品碼 83c4396fa 已審查通過，不要改；失敗的 3 項是測試寫錯（子代理第一次請求就超限時沒有內容可壓縮；摘要失敗時子代理本以錯誤結束；`/clear` 出現在工具說明而非工具結果），不放寬斷言，需與腳本預期對齊。分類：實作缺陷。
+
+派工：沿用分支 SA-347-swe-20262723（worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-347-swe-20262723），由 swe-20262725 沿用原分支修正測試並做第 2 個 commit；第 2 個 commit 內容見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-347-swe-20262723.md「第 2 個 commit：寫入檔案與清理」一節（子代理紀錄檔寫入 <會話目錄>/<id>/subagents/ 與隨會話清理，--agent 作為主會話啟動內嵌伺服器（P8）留到第 2 張 PR）。第 2 個 commit 前需通過 quick_test.py check oh-my-moda-agent、check oh-my-moda-cli、module_lint.py；之後依序跑 agent --lib、cli sa347_、cli sa344_ 全過，再將 commit hash 與每組 run 編號寫在新交接單的 Reply，停下等 lead 審查；審查通過後 lead 會給重推指令。詳見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-347-verify-fail.md 第 3 段。
+
+**裁決完成：** bd50e722e91239fc0c19a5f2b8448a6c79d1a1e1 2026-12-31 10:03

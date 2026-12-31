@@ -163,6 +163,29 @@ pub fn model_cost(model: &str, usage: &ModelUsage, pricing: &ModelPricing) -> Op
 
 /// 模型適用的單價、倍率，以及是否採用組織費率；無 list price 也無組織費率時回傳 `None`。
 pub fn effective_price(model: &str, pricing: &ModelPricing) -> Option<(ModelPrice, f64, bool)> {
+    // 自訂供應商的模型：只採用以完整名稱設定的絕對費率（Rates）。
+    // 不查內建價格表，不套用 `*`，也不套用倍率（沒有可相乘的單價）。
+    if let Some((provider, _)) = model.split_once('/') {
+        if pricing.custom_providers.contains(provider) {
+            return match pricing.rule_for(model) {
+                Some(PriceRule::Rates(r)) => Some((
+                    ModelPrice {
+                        input_per_million: r.input,
+                        output_per_million: r.output,
+                        cache_read_per_million: r.cache_read,
+                        cache_write_per_million: r.cache_write,
+                        cache_write_1h_per_million: r.cache_write,
+                        long_prompt: None,
+                    },
+                    1.0,
+                    true,
+                )),
+                // Multiplier（`*` / 倍率）或無規則 → None
+                _ => None,
+            };
+        }
+    }
+
     let list = model_price(model);
     match pricing.rule_for(model) {
         Some(PriceRule::Multiplier(f)) => list.map(|p| (p, f, true)),

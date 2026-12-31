@@ -177,6 +177,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut print_settings = crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools);
         crate::tools::apply_tool_selection(&mut print_settings, &args); // SA-017：工具清單只在此決定一次
         let print_settings = std::sync::Arc::new(print_settings);
+        oh_my_moda_agent::run_budget::set_providers(&print_settings);
         // BOOT-2: wire the tool loop based on effective tools configuration
         // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3：--model ＞ 代理 model ＞ 設定）。
         let mut print_agent = Agent::new(build_model(&print_settings, None), print_settings.clone()).with_bare(args.bare);
@@ -197,14 +198,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
         let session_agent::ApplyResult { agent: sa, model_name, initial_prompt } =
-            crate::session_agent::apply_cli_session_agent(
-                &mut print_agent,
-                &print_settings,
-                &args,
-                &active_session,
-                false,
-            )
-            .await;
+            crate::session_agent::apply_cli_session_agent(&mut print_agent, &print_settings, &args, &active_session, false).await;
         // initialPrompt 前置於使用者 prompt；--resume 時不再送（OQ-6 point 9）。
         // 保存原文：後面的 LocalSession 指令判斷要用原文，不能用接上 initialPrompt 後的 prompt_text。
         let raw_prompt = prompt_text.clone();
@@ -226,6 +220,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         };
         // 確保 agent.model 與最終模型一致（apply_session_agent 可能已設定代理 model）。
         print_agent.model = build_model(&print_settings, Some(&model_name));
+        oh_my_moda_agent::run_budget::warn_unpriced(&print_settings, &model_name);
         print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         print_agent.system_prompt_replace = args.system_prompt.clone(); // FR-030-01／02：-p 同樣取代
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).

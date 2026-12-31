@@ -1,5 +1,15 @@
 use super::*;
 use serde_json::json;
+use std::collections::BTreeSet;
+
+use crate::model_pricing::Rates;
+
+fn pricing_with(providers: &[&str]) -> ModelPricing {
+    ModelPricing {
+        custom_providers: providers.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    }
+}
 
 const M: u64 = 1_000_000;
 
@@ -113,4 +123,50 @@ fn managed_pricing_still_applies() {
     let (value, _) = model_cost("claude-opus-5-6", &usage, &half).unwrap();
     assert_close(&[value], &[6.5 * DATA_RESIDENCY_FACTOR], "倍率");
     assert!(model_cost("moda-opus", &usage, &half).is_none());
+}
+
+/// FR-323-24/26/27：自訂供應商的計價只採用以完整名稱設定的絕對費率。
+#[test]
+fn sa365_custom_provider_no_price_without_rates() {
+    let pricing = pricing_with(&["acme"]);
+    // 定義 acme 後，acme/claude-opus-5 無絕對費率 → None
+    assert_eq!(effective_price("acme/claude-opus-5", &pricing), None);
+    // anthropic/claude-opus-5（moda）仍有單價
+    assert!(effective_price("anthropic/claude-opus-5", &pricing).is_some());
+}
+
+#[test]
+fn sa365_custom_provider_rates_adopted() {
+    let mut pricing = pricing_with(&["acme"]);
+    pricing.rules.insert(
+        "acme/claude-opus-5".to_string(),
+        PriceRule::Rates(Rates {
+            input: 3.0,
+            output: 15.0,
+            cache_read: 0.3,
+            cache_write: 3.75,
+        }),
+    );
+    let (price, _factor, managed) = effective_price("acme/claude-opus-5", &pricing).unwrap();
+    assert!(managed);
+    assert_close(&[price.input_per_million, price.output_per_million], &[3.0, 15.0], "費率");
+}
+
+#[test]
+fn sa365_custom_provider_star_or_multiplier_none() {
+    let mut pricing = pricing_with(&["acme"]);
+    pricing.fallback = Some(PriceRule::Multiplier(0.5));
+    // 只設 `*` 或倍率 → None
+    assert_eq!(effective_price("acme/claude-opus-5", &pricing), None);
+}
+
+#[test]
+fn sa365_custom_provider_undefined_same_as_before() {
+    // 沒有定義 acme → 與修改前相同（去掉 provider 前綴後查內建表）。
+    let pricing = ModelPricing::default();
+    assert_eq!(
+        effective_price("acme/claude-opus-5", &pricing),
+        effective_price("claude-opus-5", &pricing)
+    );
+    assert!(effective_price("anthropic/claude-opus-5", &pricing).is_some());
 }
