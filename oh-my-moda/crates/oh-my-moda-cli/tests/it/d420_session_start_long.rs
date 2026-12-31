@@ -96,12 +96,13 @@ fn the_model_reads_the_saved_file_without_a_prompt() {
     let outside = sb.path("outside.txt");
     std::fs::write(&outside, "OUTSIDE-TEXT").unwrap();
 
-    for (path, needle, readable) in [(saved, "-TAIL", true), (outside, "OUTSIDE-TEXT", false)] {
-        let call = json!({"type": "tool_use", "id": "r", "name": "read", "input": {"path": path}});
+    // 第二輪接續第一輪的會話，兩次呼叫的 id 要不同。
+    for (id, path, needle, readable) in [("r1", saved, "-TAIL", true), ("r2", outside, "OUTSIDE-TEXT", false)] {
+        let call = json!({"type": "tool_use", "id": id, "name": "read", "input": {"path": path}});
         let (stub, port) = Stub::start(vec![Reply::Json(vec![call])]);
         let out = run(&sb, port, &["-c", "-p", "again"]);
         assert_eq!(out.code, Some(0), "{}", out.stderr);
-        let got = result(&stub.request(2), "r");
+        let got = result(&stub.request(2), id);
         assert_eq!(got.contains(needle), readable, "{path:?}：{got:.300}");
     }
 }
