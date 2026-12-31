@@ -68,7 +68,7 @@
 ## 功能需求 (FR)
 - FR-276-01：系統必須在互動模式註冊 `/code-review` 斜線命令，`/review` 為其別名；分派不得落入 `Unknown command`。
 - FR-276-02：語法為 `/code-review [<level>] [<target>] [flags]`；`<level>` 為 `low|medium|high|xhigh|max`。未給 level 時沿用本會話上次輸入的 level，首次預設 `medium`。
-- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。
+- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。 **`--comment` 且無 target（ommd 自訂，待 pm 核准）：只審已提交的變更**，因未提交的行不在 PR diff 中、無法發 inline comment；CC 不因 `--comment` 縮小範圍。
 - FR-276-04：target 必須支援：
   - PR／MR 編號或 URL（`123`、`#123`、PR URL）：以 `gh pr diff`（GitLab 用 `glab mr diff`）讀取；讀取被拒或失敗時明確報錯並停止，不得改審 checked-out 分支。
   - 分支名：審查該分支相對預設分支的已提交變更；分支未 checkout 時不得對每次讀檔都要求權限。
@@ -174,3 +174,16 @@ graph TD
 `-p /code-review`。工作樹修改、已 stage、僅未追蹤檔、有同步的 `origin/main`、完全乾淨五種狀態，**都送出 1 次模型請求**（CC 不先自行判斷 diff 是否為空）。展開的提示要求模型：先跑 `git diff origin/HEAD...HEAD`；有未提交變更或範圍 diff 為空時再跑 `git diff HEAD` 並納入範圍。提示未提及未追蹤檔。只測預設 level。
 
 ommd 在此情境不送請求，屬缺陷（lead 回報，sa 未另行重現），請 pm 登錄。
+
+## CC 2.1.358 實測：D-441 待釐清項（sa 2027-01-01，`docs/architecture/SA-276-uncommitted/`）
+
+| 情境 | 結果 |
+|---|---|
+| 只有未追蹤檔、完全乾淨 | 仍送出模型請求（見上節） |
+| detached HEAD、沒有任何 commit、預設分支非 `main` 且無 remote | 仍送出模型請求；提示內容無特別處理，交由模型判斷 base |
+| 路徑 target（`a.py`） | 提示標 `Review target`，共用「有未提交變更時跑 `git diff HEAD`」的段落 |
+| diff 截斷 | CC 不自行計算 diff（由模型跑 git），提示沒有截斷告知的指示 |
+| `--comment` | 提示只追加「Posting to GitHub」段：target 是 PR 時逐筆發 inline comment，否則印在終端並說明 `--comment` 已忽略。**不改審查範圍** |
+
+只測預設 level、`-p`；未驗證模型實際的審查結果。
+
