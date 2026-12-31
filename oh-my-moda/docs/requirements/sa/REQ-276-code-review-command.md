@@ -68,7 +68,7 @@
 ## 功能需求 (FR)
 - FR-276-01：系統必須在互動模式註冊 `/code-review` 斜線命令，`/review` 為其別名；分派不得落入 `Unknown command`。
 - FR-276-02：語法為 `/code-review [<level>] [<target>] [flags]`；`<level>` 為 `low|medium|high|xhigh|max`。未給 level 時沿用本會話上次輸入的 level，首次預設 `medium`。
-- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。 **`--comment` 不改審查範圍（PM 2027-01-01，照 CC；不採「只審已提交」）：** 落在 PR diff 之外、無法發 inline comment 的 finding 印在終端並註明未發布。
+- FR-276-03：無 target 時，審查當前分支相對儲存庫預設分支的變更（merge-base 至 HEAD）；**有未提交的已追蹤變更，或範圍 diff 為空時，一併納入 `git diff HEAD`**。在預設分支上只有未提交改動時仍須送出審查（CC 2.1.358 實測）。堆疊分支的 base 判定由 REQ-265 定義。 **`--comment` 不改審查範圍（PM 2027-01-01，照 CC；不採「只審已提交」）：** 落在 PR diff 之外、無法發 inline comment 的 finding 印在終端並註明未發布。有未提交改動的檔案，其 finding 可一律印終端不發布（避免行號貼錯）。 **完全乾淨或只有未追蹤檔（PM 2027-01-01，照 CC，仍送出請求）：** 程式不把未追蹤檔內容放進提示；畫面告知未追蹤檔數量與「未納入，可先 `git add`」；沒有可審查的改動時不得顯示 `Code review found no issues.`。路徑 target 納入未提交的已追蹤改動。diff 由 ommd 自行擷取，截斷時須告知未審到的檔案。沒有任何 commit、找不到預設分支時維持現行錯誤（與 CC 的已知差異，D-441 不處理）。
 - FR-276-04：target 必須支援：
   - PR／MR 編號或 URL（`123`、`#123`、PR URL）：以 `gh pr diff`（GitLab 用 `glab mr diff`）讀取；讀取被拒或失敗時明確報錯並停止，不得改審 checked-out 分支。
   - 分支名：審查該分支相對預設分支的已提交變更；分支未 checkout 時不得對每次讀檔都要求權限。
