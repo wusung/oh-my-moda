@@ -93,13 +93,14 @@ fn results(request: &Value) -> Vec<ToolResult> {
 
 /// 每輪一個工具呼叫；`script` 回 `None` 時以純文字 `DONE` 結束。
 fn start_stub(script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'static) -> (u16, Requests) {
+    let script = move |_: &str, turn: usize, done: &[ToolResult]| script(turn, done);
     let (port, requests, _) = start_judged_stub(script, |_| Some("allow")); // auto 模式的分類器：一律允許
     (port, requests)
 }
 
 /// 同 [`start_stub`]；分類器請求以 `classify`（引數為提示全文）回覆，`None` 為 HTTP 500。另回傳收到的提示。
 fn start_judged_stub(
-    script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'static,
+    script: impl Fn(&str, usize, &[ToolResult]) -> Option<Call> + Send + 'static,
     classify: impl Fn(&str) -> Option<&'static str> + Send + 'static,
 ) -> (u16, Requests, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
@@ -126,8 +127,9 @@ fn start_judged_stub(
                 Some(request) => {
                     let done = results(&request);
                     let turn = done.len();
+                    let first = first_text(&request);
                     log.lock().unwrap().push(request);
-                    let (content, stop) = match script(turn, &done) {
+                    let (content, stop) = match script(&first, turn, &done) {
                         Some((name, input)) => (json!({"type":"tool_use","id":format!("t{turn}"),"name":name,"input":input}), "tool_use"),
                         None => (json!({"type":"text","text":"DONE"}), "end_turn"),
                     };
@@ -140,6 +142,13 @@ fn start_judged_stub(
         }
     });
     (port, requests, prompts)
+}
+
+/// 首則訊息的文字：用來分辨主對話與子代理。
+pub fn first_text(request: &Value) -> String {
+    let content = request["messages"][0]["content"].clone();
+    let blocks = content.as_array().into_iter().flatten().filter_map(|b| b["text"].as_str());
+    content.as_str().map(String::from).unwrap_or_else(|| blocks.collect())
 }
 
 /// 最後一則訊息的文字。
@@ -333,9 +342,18 @@ impl Env {
         run
     }
 
+    /// 同 [`Env::print_with`]；`script` 另外收到該對話首則訊息的文字。
+    pub fn print_by_conversation(&self, args: &[&str], script: impl Fn(&str, usize, &[ToolResult]) -> Option<Call> + Send + 'static) -> Run {
+        let (port, requests, _) = start_judged_stub(script, |_| Some("allow"));
+        let args: Vec<&str> = args.iter().copied().chain(["-p", "go"]).collect();
+        let (run, status) = self.finish(&args, port, &requests);
+        assert!(status.success(), "{args:?}: {status:?}\n{}", run.stderr);
+        run
+    }
+
     /// `ommd -p go`，依序呼叫 `calls`；分類器請求以 `classify` 回覆（`None` 為 HTTP 500）。不檢查結束碼。
     pub fn print_judged(&self, calls: Vec<Call>, classify: impl Fn(&str) -> Option<&'static str> + Send + 'static) -> Judged {
-        let (port, requests, prompts) = start_judged_stub(move |turn, _| calls.get(turn).cloned(), classify);
+        let (port, requests, prompts) = start_judged_stub(move |_, turn, _| calls.get(turn).cloned(), classify);
         let (run, status) = self.finish(&["-p", "go"], port, &requests);
         let prompts = prompts.lock().unwrap().clone();
         Judged { run, status, prompts }

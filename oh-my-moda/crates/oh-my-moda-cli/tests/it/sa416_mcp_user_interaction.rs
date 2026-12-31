@@ -5,7 +5,7 @@
 use crate::d184_support::{tool, Sandbox, Tui, ASK};
 use crate::d217_support::stub::{result, Reply, Stub};
 use crate::d217_support::Sandbox as BatchSandbox;
-use crate::sa314_support::{call, Env, Run};
+use crate::sa314_support::{call, first_text, Env, Run};
 use crate::sa393_agent_mcp::say;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -158,6 +158,22 @@ fn evidence(env: &Env, run: &Run) -> String {
     format!("assertion-evidence server={server:?} model={model:?}").replace('\n', " ")
 }
 
+/// 主對話只委派一次；子代理依序呼叫標記與未標記的工具：前者的結果是錯誤，後者不是。
+fn delegated(env: &Env, args: &[&str], agent: &str, label: &str) {
+    let delegate = call("Agent", json!({"description": "d", "prompt": "p", "subagent_type": agent}));
+    let child = [call(MARKED, json!({})), call(PLAIN, json!({}))];
+    let run = env.print_by_conversation(args, move |first, turn, _| {
+        if first.ends_with("go") { (turn == 0).then(|| delegate.clone()) } else { child.get(turn).cloned() }
+    });
+    assert_eq!(called(&env.at("mcp.log")), ["plain"], "{label} {}", evidence(env, &run));
+    let mut children = run.requests.iter().filter(|r| !first_text(r).ends_with("go"));
+    let last = children.next_back().unwrap_or_else(|| panic!("{label}：沒有子代理請求 {}", evidence(env, &run)));
+    let messages = last["messages"].as_array().unwrap();
+    let blocks = messages.iter().filter_map(|m| m["content"].as_array()).flatten();
+    let errors: Vec<bool> = blocks.filter(|b| b["type"] == "tool_result").map(|b| b["is_error"] == true).collect();
+    assert_eq!(errors, [true, false], "{label} {}", evidence(env, &run));
+}
+
 /// FR-402-09：子代理，以及代理定義內嵌的伺服器。
 #[test]
 fn subagents_need_the_person_too() {
@@ -171,10 +187,7 @@ fn subagents_need_the_person_too() {
         } else {
             ("general-purpose", vec!["--mcp-config", config.as_str()])
         };
-        let delegate = call("Agent", json!({"description": "d", "prompt": "p", "subagent_type": agent}));
-        let calls = [delegate, call(MARKED, json!({})), call(PLAIN, json!({}))];
-        let run = env.print_with(&args, move |turn, _| calls.get(turn).cloned());
-        assert_eq!(called(&env.at("mcp.log")), ["plain"], "inline={inline} {}", evidence(&env, &run));
+        delegated(&env, &args, agent, &format!("inline={inline}"));
     }
 }
 
@@ -183,11 +196,8 @@ fn subagents_need_the_person_too() {
 fn prompt_tool_cannot_approve_for_a_subagent() {
     let env = env(json!({"mode": "default"}));
     let config = config(&env, json!(true));
-    let delegate = call("Agent", json!({"description": "d", "prompt": "p", "subagent_type": "general-purpose"}));
-    let calls = [delegate, call(MARKED, json!({})), call(PLAIN, json!({}))];
     let args = ["--mcp-config", config.as_str(), "--permission-prompt-tool", "mcp__perm__approve", "--allowed-tools", "Agent"];
-    env.print_with(&args, move |turn, _| calls.get(turn).cloned());
-    assert_eq!(called(&env.at("mcp.log")), ["plain"]);
+    delegated(&env, &args, "general-purpose", "prompt tool");
 }
 
 /// 裁決 O3：`--permission-prompt-tool` 指定的工具本身帶標記時不呼叫它。
