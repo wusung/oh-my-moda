@@ -70,6 +70,8 @@ Claude Code 提供內建 **LSP 工具**，支援語言伺服器協議（Language
 - OQ-2【PM】：診斷訊息是否應該在編輯區底部以虛線框顯示（如 VS Code）？建議暫不實作，僅在工具結果區顯示。
 - OQ-3【Lead】：語言伺服器啟動失敗時是否應該自動重試？建議不重試，直接回錯誤讓使用者處理。
 - OQ-4【PM】：是否應該將 LSP 工具列為 `Read` 類工具（免權限）？建議是的，因其主要為查詢操作。
+- **PM 裁決（2027-01-01，依 `docs/architecture/SA-186/design.md` §3 的 CC 實測，取代本檔衝突條文）：** (1) `workspaceSymbol` 不設 100 筆上限，用現有工具輸出上限。(2) OQ-2：診斷另附提醒、不放進工具結果；畫面仍顯示一行 `Found N new diagnostic issues in M files`。(3) v1 只做 stdio，其他 `transport` 略過該伺服器並警告。
+- **已採用的設計（lead）：** 沙箱啟用時語言伺服器也進沙箱（ommd 自訂，比 CC 嚴；安全理由：否則寫入建置腳本再觸發伺服器，即可在沙箱外執行程式）。`lspServers` 只來自外掛（照 CC）。其餘條文由 sa 依設計 §3 改寫。
 
 # 相依
 
