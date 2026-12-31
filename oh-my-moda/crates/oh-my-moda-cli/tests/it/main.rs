@@ -264,7 +264,7 @@ mod d334_transcript_time;
 mod d335_edit_replace_all;
 mod d337_background_notice;
 mod d339_config_secrets;
-mod d378_plans_dir_scope;
+mod d350_broken_pipe;
 mod doctor;
 mod fork_session;
 mod from_pr;
