@@ -151,7 +151,7 @@ fn programs_that_take_a_command_string_ask() {
     ] {
         tree.all(Construct::Inline(program.to_string()), &[command]);
     }
-    tree.all_run(&["flock lock make", "script out"]);
+    tree.all_run(&["flock lock make"]);
 }
 
 #[test]
@@ -203,6 +203,63 @@ fn output_redirects_run_but_reading_dev_null_asks() {
     let tree = Tree::new();
     tree.all_run(&["cat in.txt >/dev/null", "cat in.txt 2>/dev/null", "make >/dev/null 2>&1", "make 2>&1", "echo a >>/dev/null"]);
     tree.all_outside(&["cat </dev/null", "make </dev/null"]);
+}
+
+#[test]
+fn inline_code_after_an_unknown_long_option_asks() {
+    let tree = Tree::new();
+    for (program, command) in [
+        ("bash", "bash --rcfile in.txt -c 'cat {E}/secret'"), ("bash", "bash --init-file in.txt -c ls"),
+        ("python3", "python3 --check-hash-based-pycs default -c 1"), ("node", "node --require ./x.js -e 1"),
+        ("ruby", "ruby -C sub -e 1"), ("ruby", "ruby -E utf-8 -e 1"),
+    ] {
+        tree.all(Construct::Inline(program.to_string()), &[command]);
+    }
+    tree.all_run(&["bash --rcfile in.txt x.sh", "node --require ./x.js app.js", "ruby -C sub r.rb"]);
+}
+
+#[test]
+fn interpreters_behind_other_programs_ask() {
+    let tree = Tree::new();
+    for (program, command) in [
+        ("sh", "strace sh -c 'cat {E}/secret'"), ("python3", "uv run python3 -c 1"), ("sh", "systemd-run sh -c ls"),
+    ] {
+        tree.all(Construct::Inline(program.to_string()), &[command]);
+    }
+    tree.all_run(&["uv run python3 r.py", "git log -- python3"]);
+}
+
+#[test]
+fn other_shells_and_interpreters_ask_for_inline_code() {
+    let tree = Tree::new();
+    for (program, command) in [
+        ("ksh", "ksh -c ls"), ("mksh", "mksh -c ls"), ("ash", "ash -c ls"), ("fish", "fish -c ls"), ("php", "php -r 1"), ("lua", "lua -e 1"),
+    ] {
+        tree.all(Construct::Inline(program.to_string()), &[command]);
+    }
+    tree.all_run(&["ksh x.sh", "fish x.fish", "php x.php", "php -f x.php", "lua x.lua"]);
+}
+
+#[test]
+fn programs_that_run_commands_from_standard_input_ask() {
+    let tree = Tree::new();
+    for (program, command) in [("script", "script out"), ("su", "su nobody"), ("at", "at now"), ("batch", "batch")] {
+        tree.all(Construct::Inline(program.to_string()), &[command]);
+    }
+}
+
+#[test]
+fn paths_inside_clustered_short_options_ask() {
+    let tree = Tree::new();
+    assert!(matches!(tree.judge("tar -xzf{E}/secret"), Some(Why::Named { .. })));
+    tree.all_run(&["tar -xzfin.txt"]);
+}
+
+#[test]
+fn awk_exec_files_are_read() {
+    let tree = Tree::new();
+    tree.all_outside(&["gawk -E {E}/secret in.txt", "gawk --exec={E}/secret in.txt", "gawk -E p.awk {E}/secret"]);
+    tree.all_run(&["gawk -E p.awk in.txt"]);
 }
 
 #[test]
