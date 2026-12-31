@@ -82,7 +82,12 @@ fn prune_reports_nothing_to_remove() {
 fn placeholders_run_before_anything_is_loaded() {
     let s = Sandbox::new();
     s.add_mcp_server();
-    s.set_registry(json!([{"name": "good", "version": "", "enabled": true, "source": "default", "installed_at": "1"}]));
+    // 導向目標要已安裝，`plugin list` 才會改寫安裝紀錄（D-366）。
+    let target = s.plugin("managed-good");
+    s.set_registry(json!([
+        {"name": "good", "version": "", "enabled": true, "source": "default", "installed_at": "1"},
+        {"name": "managed-good", "version": "", "enabled": false, "source": "default", "installed_at": "1", "path": target},
+    ]));
     s.put("managed.json", json!({"pluginRedirects": {"good": "managed-good"}}));
     let before = s.registry();
     let commands: [&[&str]; 6] = [
