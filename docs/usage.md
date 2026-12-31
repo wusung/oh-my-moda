@@ -2711,7 +2711,26 @@ v0.11.0 起：
 - 任一設定檔設為 `true` 就生效，包含 `.claude/settings.local.json`，其他設定檔無法關閉。
 - 要開放特定目錄，使用 `--add-dir`，或寫在使用者設定檔的 `permissions.additionalDirectories`；寫在專案設定檔不會放寬範圍。
 - `~/.claude` 與 `~/.ommd` 下的 `skills`、`plugins`、`rules`、`agents`、`commands`、`CLAUDE.md`、`AGENTS.md` 可讀不可寫。本會話的 scratchpad 可讀寫，deny 規則仍優先。
-- 這兩個設定只限制檔案工具，不能當成 `Bash` 指令的隔離；需要隔離時請用容器或虛擬機。
+- 這兩個設定不能當成 `Bash` 指令的隔離（v0.12.0 起 `blockReads` 會檢查部分 `Bash` 讀取，見下）；需要隔離時請用容器或虛擬機。
+
+#### `blockReads` 下的 `Bash` 命令（SA-437，v0.12.0 起，尚未出版）
+
+> **不相容變更：** 原本在 `-p` 可執行的命令，例如 `cat /其他目錄/檔案`，現在會被拒絕。
+
+`blockReadsOutsideWorkingDirectories` 開啟時，下列 `Bash` 命令要先詢問，`-p` 拒絕：
+
+- 讀檔命令讀工作目錄外的路徑，包含輸入重導向（`< 檔案`，`</dev/null` 也算）。
+- 其他程式在命令列寫出工作目錄外的路徑，或在工作目錄外執行。
+- 無法檢查會讀哪些檔案的寫法：子 shell、`{ }`、`$(…)`（整個指派給變數者除外）、含未知變數、`bash -c`、`python3 -c` 等行內程式、`eval`、`source`、`find -exec`、兩次以上的 `cd` 等。這類寫法即使只讀工作目錄內的檔案也會詢問。
+
+能不能放行：
+
+- **不能：** allow 規則、任何權限模式（含 `bypassPermissions`）、PreToolUse hook 的 `allow`、`auto` 模式的分類器。詢問沒有「不再詢問」選項。
+- **能：** 使用者回答、`PermissionRequest` hook、`--permission-prompt-tool`、`--permission-prompts auto`（plan 模式除外），與讀取工作目錄外檔案的既有規則相同。
+- 沙箱啟用時照樣詢問。這比 Claude Code 嚴格。
+- 子代理、背景命令與技能內嵌命令同樣受限；自己輸入的 `!` 命令不受限。
+
+**限制：** 不分析腳本檔的內容。`python3 r.py` 在腳本裡讀外部檔案不會被發現；要擋請用 `sandbox.filesystem.denyRead`。
 
 （對應 SA-172）
 
