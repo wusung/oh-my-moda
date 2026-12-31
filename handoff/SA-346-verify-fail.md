@@ -60,4 +60,5 @@
 
 PR #1058 這次 CI 失敗（run 52881110759）是 main 的測試編譯失敗（`compact_carry/tests.rs` 缺 `agent_provider`），與 SA-346 無關。修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-39782aaff0a6-swe-20262722.md 。
 
-**暫停：** 等 main 的修正合入；合入後 lead 移除本行，接手的 swe 只需執行 `bash /tmp/lead-346f/open_pr.sh`（併入 main、檢查、重推），不改程式碼。
+
+**main 已修好（PR #1063 合入，lead 2026-12-31）：** 上次 CI 失敗只因 main 編譯不過，本任務的程式不用改。接手的 swe 只做一件事：在 worktree 工作區乾淨時執行 `bash /tmp/lead-346f/open_pr.sh`（它會併入 main、檢查並以 lead 的說明重推）。不要先寫筆記、不要自己寫 PR 說明。最後一行是 `TASKPR OPEN` 就結束；失敗就貼最後 30 行並通知 lead。
