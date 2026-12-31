@@ -39,7 +39,7 @@ fn stub() -> (u16, Arc<AtomicUsize>) {
                     json!({"id": "m", "type": "message", "role": "assistant", "model": "stub", "stop_reason": "end_turn",
                         "content": [{"type": "text", "text": "OK"}], "usage": {"input_tokens": 1, "output_tokens": 1}})
                 }
-                false => json!({"data": []}),
+                false => json!({"data": [{"id": "m-default"}, {"id": "m1"}, {"id": "m-other"}]}),
             }
             .to_string();
             let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
@@ -201,6 +201,8 @@ fn denied_models_types() {
         let ran = sb.run(&["-p", "go", "--model", model]);
         assert_eq!(ran.ok(), allowed, "{value}: {}", ran.text());
         assert_eq!(ran.posts > 0, allowed, "{value}");
+        // 中止原因是 managed 設定，不是端點清單。
+        assert!(allowed || ran.text().contains("deniedModels"), "{value}: {}", ran.text());
     }
 }
 
@@ -214,6 +216,7 @@ fn an_empty_available_list_leaves_only_the_default() {
             assert!(ran.ok(), "{list} {enforce}: {}", ran.text());
             let ran = sb.run(&["-p", "go", "--model", "m-other"]);
             ran.assert_aborted(&format!("{list} {enforce}"));
+            assert!(ran.text().contains("availableModels"), "{list} {enforce}: {}", ran.text());
         }
     }
     let sb = Sandbox::new();
