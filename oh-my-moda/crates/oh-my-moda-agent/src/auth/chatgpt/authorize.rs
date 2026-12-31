@@ -180,6 +180,12 @@ impl Attempt {
         }
     }
 
+    /// 測試資料的 ID token 有固定的 nonce。
+    #[cfg(test)]
+    pub(super) fn set_nonce(&mut self, nonce: &str) {
+        self.nonce = nonce.to_string();
+    }
+
     pub fn nonce(&self) -> &str {
         &self.nonce
     }

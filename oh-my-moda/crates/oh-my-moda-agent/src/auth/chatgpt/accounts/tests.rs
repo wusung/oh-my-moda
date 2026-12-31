@@ -231,56 +231,27 @@ fn tokens_and_account_debug_do_not_leak_secrets() {
     assert!(!debug.contains(SECRET_ID), "account id_token 洩漏：{debug}");
 }
 
+/// 最後登入的帳號是使用中的帳號；切換到其他有 token 的帳號後，兩筆都還在。
 #[test]
-fn activate_switches_to_account_with_token() {
-    let (_dir, store) = new_store();
-    let a1 = account("cid-1", "sub-1");
-    let a2 = account("cid-2", "sub-2");
-    store.update(|saved| {
-        saved.sign_in(a1.clone());
-        saved.sign_in(a2.clone());
-        Ok(())
-    })
-    .expect("寫入應成功");
-    let mut saved = store.load().unwrap();
-    assert_eq!(saved.active().map(|a| a.client_id.as_str()), Some("cid-1"));
-
-    assert!(saved.activate("cid-2", "sub-2"));
-    assert_eq!(
-        saved.active().map(|a| (a.client_id.as_str(), a.subject.as_str())),
-        Some(("cid-2", "sub-2"))
-    );
-
-    // 再切回 cid-1
+fn activate_switches_to_a_signed_in_account() {
+    let mut saved = Saved::new();
+    saved.sign_in(account("cid-1", "sub-1"));
+    saved.sign_in(account("cid-2", "sub-2"));
+    assert_eq!(saved.active().unwrap().client_id, "cid-2");
     assert!(saved.activate("cid-1", "sub-1"));
-    assert_eq!(saved.active().map(|a| a.client_id.as_str()), Some("cid-1"));
+    assert_eq!(saved.active().unwrap().client_id, "cid-1");
+    assert_eq!(saved.accounts().len(), 2);
 }
 
+/// client ID 與 subject 都要相符，而且要有 token；否則使用中的帳號不變。
 #[test]
-fn activate_unknown_or_tokenless_account_is_noop() {
-    let (_dir, store) = new_store();
-    let a = account("cid-1", "sub-1");
-    let no_token = Account {
-        client_id: "cid-2".to_string(),
-        subject: "sub-2".to_string(),
-        email: None,
-        tokens: None,
-    };
-    store.update(|saved| {
-        saved.sign_in(a.clone());
-        saved.sign_in(no_token.clone());
-        Ok(())
-    })
-    .expect("寫入應成功");
-    let mut saved = store.load().unwrap();
-
-    assert!(!saved.activate("cid-9", "sub-9"), "不存在應回 false");
-    assert_eq!(saved.active().map(|a| a.client_id.as_str()), Some("cid-1"), "不存在時不得切換");
-
-    assert!(!saved.activate("cid-2", "sub-2"), "沒有 token 應回 false");
-    assert_eq!(
-        saved.active().map(|a| a.client_id.as_str()),
-        Some("cid-1"),
-        "沒有 token 時不得切換"
-    );
+fn activate_refuses_unknown_and_signed_out_accounts() {
+    let mut saved = Saved::new();
+    saved.sign_in(account("cid-2", "sub-2"));
+    saved.sign_in(account("cid-1", "sub-1"));
+    assert!(saved.clear_tokens("cid-2", "sub-2"));
+    for (client_id, subject) in [("cid-9", "sub-9"), ("cid-2", "sub-1"), ("cid-2", "sub-2")] {
+        assert!(!saved.activate(client_id, subject), "{client_id} {subject}");
+        assert_eq!(saved.active().unwrap().client_id, "cid-1", "{client_id} {subject}");
+    }
 }
