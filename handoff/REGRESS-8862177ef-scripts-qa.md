@@ -33,7 +33,7 @@ D-004 D-031 D-033 D-036 D-048 D-058 D-070 D-082 D-092 D-095 D-125 D-128 D-212 D-
 進度（2027-01-01，全部 26 項腳本層已更新；全部在部署版 562a095f3 實測完畢，無腳本改動，無需 commit）：
 
 ### 已實測 PASS（無腳本改動，無需 commit）
-- [x] D-004 (R-s-path) — 實測 PASS（1/1c/3a/3b/3c，2/4 SKIP cargo-gate）
+- [x] D-004 (R-s-path) — 實測 PASS（1/1c/3a/3b/3c，2/4 SKIP cargo-gate）；追加 trap 清理 CTL 並拒絕以 repo 根當沙盒（commit 2f823697cc）
 - [x] D-031 (R-s-liveenv) — 實測 PASS（1/1b/2/3，1c SKIP 因部署 ommd 已支援 --task）
 - [x] D-033 (R-ma-4) — 實測 PASS（1/2/3，4 SKIP 原始碼證據）
 - [x] D-048 (R-ma-2) — CLAUDE_CODE_MAX_RETRIES=2；實測 PASS（全部 text/json/stream-json 格式，所有錯誤場景與重試行為正確），無腳本改動，無需 commit
