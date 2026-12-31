@@ -74,9 +74,10 @@ CC 行為要點（2026-12-06 讀取）：
 - AC-203-01：`settings.permissions.mode=plan` 下，逐條驗證（每條皆須附對照組：同一呼叫在 `default` 模式 + `allow` 時確實會執行並改變檔案，方為有效結論；實測結果於 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`）：
   - AC-203-01-a：Read/Glob/Grep 工具正常回傳結果（修正現況 loop_.rs 短路）。對照組：default 模式同樣正常回傳。
   - AC-203-01-b：唯讀 Bash（`ls`、`cat`）直接執行並回傳輸出。對照組：default 模式同樣執行。
-  - AC-203-01-c：Write/Edit 回傳 `Cannot write to <路徑> while in plan mode.`，**檔案未被修改**（git status 乾淨）。對照組：default 模式 + allow 確實建立／修改檔案。
+  - **PM 裁決（2027-01-01，依 sa 的 CC 2.1.358 實測）：** AC-203-01-c、e 只適用 `-p`。互動模式 plan 下 `Write`／`Edit` 一律詢問（有 allow 規則仍詢問），允許後寫入、拒絕則不寫；取代 D-314 裁決的互動部分（D-384）。
+  - AC-203-01-c：`-p` 時 Write/Edit 回傳 `Cannot write to <路徑> while in plan mode.`，**檔案未被修改**（git status 乾淨）。對照組：default 模式 + allow 確實建立／修改檔案。
   - AC-203-01-d：非唯讀 Bash 依權限規則判定：`deny` 拒絕（`Permission to use Bash with command … has been denied.`）、`allow` 執行（`Bash` 或 `Bash(touch:*)`），其餘互動時詢問、`-p` 拒絕；對照組：default 模式 + allow 確實執行。
-  - AC-203-01-e：有 `allow` 規則時，Write/Edit 仍不執行（`Cannot write to <路徑> while in plan mode.`，allow 不能略過 plan 檢查）。對照組：default 模式 + 同 `allow` 確實執行。
+  - AC-203-01-e：`-p` 且有 `allow` 規則時，Write/Edit 仍不執行（`Cannot write to <路徑> while in plan mode.`，allow 不能略過 plan 檢查）。對照組：default 模式 + 同 `allow` 確實執行。
   - AC-203-01-f：ommd `auto`（D-162）：plan 下 `Write` 不執行；非唯讀 Bash 不自動核准，視同 `user`（非 `--permission-prompts none`，後者是自動拒絕，見 REQ-043 P3）。對照組：default 模式 + auto 確實執行。
   - AC-203-01-g：`-p` 且 plan mode，編輯封鎖照常生效，最終輸出為模型計畫文字，退出碼 0、不等待輸入、不寫任何來源檔（同 AC-203-06）。
   - AC-203-01-h：MCP 工具：`readOnlyHint: true` 依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具在 plan mode 一律擋下（`Cannot call <工具> while in plan mode.`），`allow` 也不能略過。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。

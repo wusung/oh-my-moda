@@ -194,4 +194,5 @@ CC 2.1.358 互動模式實測：`--bare` 與 `CLAUDE_CODE_SIMPLE=1` 下 **status
 
 - 結論：照 CC，`--bare` 不應停用 statusLine。若本檔其他條文與此衝突，以本實測為據請 PM 裁決。
 - 未測：未信任資料夾、`--safe-mode`。
+- **PM 裁決（2027-01-01）：** 照實測，`--bare` 不停用 statusline；ommd 現行行為正確，D-380 作廢。
 
