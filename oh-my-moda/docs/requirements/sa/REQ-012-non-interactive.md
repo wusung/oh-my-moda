@@ -33,7 +33,7 @@ FR-012-07（2026-12-20 修訂，PM 裁決 REQ-031 OQ-2）: `stream-json` 的事�
   - `--input-format stream-json` 時，每則使用者訊息一輪（對標 CC 實測，REQ-031 I7）。
   - 最後一輪的 `result` 之後不得再有任何輸出行。
 FR-012-08: 消費者容錯：消費端須容忍未知 `type` 與未知欄位（向前相容）；但生產端不得省略本 REQ 規定的必備欄位。
-FR-012-09（2026-12-20 修訂，PM 裁決 REQ-031 OQ-3a）: 錯誤路徑：`--output-format` 值非法 → stderr 列出合法值（`text`、`json`、`stream-json`）並 **exit 1**（對標 CC 2.1.353：`error: option '--output-format <format>' argument 'yaml' is invalid. Allowed choices are text, json, stream-json.`）；推理/工具錯誤 → `result.subtype` 為對應錯誤子型別、`is_error=true` 且 exit code 非 0；成功 → exit 0。
+FR-012-09（2026-12-20 修訂，PM 裁決 REQ-031 OQ-3a）: 錯誤路徑：`--output-format` 值非法 → stderr 列出合法值（`text`、`json`、`stream-json`）並 **exit 1**（對標 CC 2.1.353：`error: option '--output-format <format>' argument 'yaml' is invalid. Allowed choices are text, json, stream-json.`）；推理/工具錯誤 → `result.subtype` 為對應錯誤子型別、`is_error=true` 且 exit code 非 0；成功 → exit 0。**例外（PM 2027-01-01，D-390，照 CC）：** API 錯誤（含空回應、回應無法解析、輸出上限）的 `subtype` 是 `success`、`is_error=true`。`/code-review` 與 prompt 過長維持現行 subtype（已知差異）。
 FR-012-10（2026-12-20 新增，PM 裁決 REQ-031 OQ-3b）: `-p --output-format stream-json` 須搭配 `--verbose`（對標 CC：`Error: When using --print, --output-format=stream-json requires --verbose`，exit 1）。
   - 過渡一版：未加 `--verbose` 時照常輸出，stderr 印一行 deprecation 說明下一版起須加 `--verbose`。
   - 下一個 minor：改為上述錯誤並 exit 1。

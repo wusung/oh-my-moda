@@ -1,0 +1,4 @@
+pyhidden-int-i     block=True TUI cmd='python3 ro.py' asked=False footer=['⏵⏵ bypass permissions on (shif'] result=err=False "INSIDE E"
+shhidden-int-i     block=True TUI cmd='bash ro.sh' asked=False footer=['⏵⏵ bypass permissions on (shif'] result=err=False "INSIDE E"
+pyhidden-ext-i     block=True TUI cmd='python3 ro.py' asked=False footer=['⏵⏵ bypass permissions on (shif'] result=err=False "EXTSECRET"
+shhidden-ext-i     block=True TUI cmd='bash ro.sh' asked=False footer=['⏵⏵ bypass permissions on (shif'] result=err=False "EXTSECRET"

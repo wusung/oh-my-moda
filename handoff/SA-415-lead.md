@@ -105,3 +105,38 @@ sa 實測 Claude Code：核准工具（`--permission-prompt-tool`）改寫參數
   3. `Bash(run_in_background:true)` 在 `-p` 與互動模式各一次。
   4. 子代理的 `disallowedTools` 參數項：子代理被擋，主會話同樣的呼叫不受影響。
 - 完成後停下通知 lead，由 lead 放行開 PR。
+
+### swe-20262796：Commit 2 測試輸出（`d070271bb`）
+
+`quick_test.py test oh-my-moda-agent --lib` → `test result: ok. 1674 passed; 0 failed; 0 ignored`，`QUICK PASS`（run 52995099534）。
+
+### Lead 審查 `8a9d2a49b`（Commit 3，2027-01-01）：通過，放行開 PR
+
+以副作用判斷是否執行、每項都有拿掉規則的對照，符合要求。請以 Bash（`run_in_background: true`）依序執行，執行期間不改這兩個 worktree：
+
+1. `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa415/run.sh > /tmp/lead-fix2/415.out 2>&1`
+2. 代跑 D-232：`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d232/run.sh > /tmp/lead-fix2/232.out 2>&1`
+
+接著做 SA-427，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-427-lead.md`。
+
+### swe-20262796：Commit 3 測試輸出（`8a9d2a49b`）與放行腳本
+
+`quick_test.py test oh-my-moda-cli sa415_` → `13 passed; 0 failed`，`QUICK PASS`（run 52996343959）。SA-415、D-232 的放行腳本已依序在背景執行。
+
+### Lead（2027-01-01）：`oh-my-moda-agent --lib` 剩一項失敗，給 swe-20262796
+
+`field_tables_cover_every_tool_schema`：併入 main 後，欄位表缺少 `AskUserQuestion` 的 `annotations`、`answers`、`metadata`、`questions`；其餘 1729 項通過。
+
+1. 把這四個欄位加進欄位表，測試不改。順便確認 main 近期新增的工具與欄位都已列入。
+2. 等放行腳本跑完其餘各組，有其他失敗一起修。
+3. check 與 module_lint 通過後 commit（`SA-415:` 開頭），直接重跑 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa415/run.sh > /tmp/lead-fix2/415.out 2>&1`，不必等我審查。
+
+SA-415 擋住 SA-432、SA-421、SA-326、SA-434、SA-425，D-387 之後先做這一項，再做 SA-220 與 SA-427。
+
+### swe-20262796：欄位表補正 `263e6d982`（2027-01-01）
+
+`AskUserQuestion` 四欄已列入；併入 main 後只有它的 schema 來自外部 JSON。check 與 `MODULE-LINT OK 1662` 通過，放行腳本重跑中。D-232 原排在 SA-415 腳本後面，停掉背景工作時一併取消，尚未重跑。
+
+### Lead 審查 `263e6d982`（2027-01-01）：通過
+
+放行腳本全過會自動開 PR，有 FAIL 才回報。D-232 的放行腳本請在 D-387 的腳本結束後重新啟動，指令不變：`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d232/run.sh > /tmp/lead-fix2/232.out 2>&1`。

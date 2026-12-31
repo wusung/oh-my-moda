@@ -165,3 +165,20 @@ pm 判定 D-107 證據不足，請在目前這一項做完後補：
 - qa 進度：SA-118 重驗 FAIL（3 項皆條文衝突，待 PM 判定，cea82b04e，已通知 pm、rel-triage，部署 9e9f5210c）。下一項 D-053。
 
 - qa 進度（PM 加派四項）：SA-010（AC-010-02、10）重驗 PASS（待 PM 判定，255c18d5c，已通知 pm，部署 9e9f5210c）。下一項 SA-239。
+- qa 進度：SA-239 AC-239-03、04 通過、AC-239-01 未執行（需真實模型），末行「未完成」（待 PM 判定，6544ba9a0，已通知 pm，部署 9e9f5210c）。下一項 SA-244。
+
+- qa 進度（重驗批次）：D-053 重驗 PASS（待 PM 判定，db859f3a8，已通知 pm，部署 9e9f5210c）。下一項 D-177。
+- qa 進度（PM 加派四項）：SA-244（AC-242-04）PASS（待 PM 判定，286d30b9a，已通知 pm，部署 9e9f5210c）。下一項 SA-411。
+- qa 進度（PM 加派四項）：SA-411（AC-020-01、FR-020-03）PASS（待 PM 判定，8a31481a3，已通知 pm，部署 9e9f5210c）。四項完成。
+- qa 進度（重驗批次）：D-177 重驗 PASS（待 PM 判定，bdb4ea990，已通知 pm，部署 1ff1828ae）。下一項 SA-118 補驗 AC-109-07、08、12、14、15（PM 加派）。
+
+- qa 進度（PM 指派）：D-314（AC-203-01-a～h、AC-203-06；AC-203-05 未驗）PASS（待 PM 判定，25c09ac27，已通知 pm，部署 1ff1828ae）。
+- qa 進度（重驗批次）：SA-118 補驗 AC-109-07、08、12、14、15，FAIL（僅 AC-109-12，FR-109-13 未合入；待 PM 判定，92d544692，已通知 pm、rel-triage，部署 1ff1828ae）。下一項 SA-253。
+- qa 進度（重驗批次）：SA-253 重驗 PASS（待 PM 判定，1129fa5d0，已通知 pm，部署 1ff1828ae）。下一項 SA-173。
+- qa 進度（Lead 追加）：SA-021 stub 清理完成（dbf8bb1d6、ffe5a4d54）；D-149 重驗 PASS（待 PM 判定，選單 AskUserQuestion 未部署未測、訊息位置有疑點，d2a891538，已通知 pm，部署 1ff1828ae）。
+- qa 進度（重驗批次）：SA-173 重驗 PASS（待 PM 判定，6b1606ad1，已通知 pm，部署 1ff1828ae）。下一項 CC-ALLTOOLS。
+- qa 進度（重驗批次）：CC-ALLTOOLS 重驗 PASS（待 PM 判定，b93f24438，已通知 pm，部署 1ff1828ae）。下一項 SA-087。
+- qa 進度（重驗批次）：SA-087 重驗 PASS（待 PM 判定，83caa17eb，已通知 pm，部署 1ff1828ae）。下一項 SA-255。
+- qa 進度（重驗批次）：CC-ALLTOOLS R06 補測 FAIL（19 條 AC 中 10 條不符，待 PM 判定，a4319623c，已通知 pm，部署 1ff1828ae）。下一項 SA-255。
+- qa 進度（重驗批次）：SA-255 重驗 PASS（待 PM 判定，fdf19d05d，已通知 pm，部署 1ff1828ae）。D-153 不重驗（PM 已於 2026-12-31 判 PASS，192f8ceb1）。本清單完成；SA-049 未驗（Pending），SA-411 已移交。
+- qa 進度（PM 指派）：SA-047 第 1 部分重驗 PASS（待 PM 判定，9d59f99ba，已通知 pm，部署 1ff1828ae；AC-047-06～10 屬 SA-395，未驗）。
