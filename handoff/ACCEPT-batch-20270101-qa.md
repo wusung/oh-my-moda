@@ -42,3 +42,4 @@
 - 2027-01-01 qa：SA-346（PR #1105）實測 FAIL（超過 10,000 字元未存檔），commit 450bb83de，已通知 pm、triage。
 - 2027-01-01 qa：SA-201 重驗實測 FAIL（超過 64 KiB 貼上截斷、通知重複），commit 37d61441d，已通知 pm、triage。
 - 2027-01-01 qa：SA-053 重驗實測 PASS（部署 fe8bb5a39），commit c23ee910a，已通知 pm。
+- 2027-01-01 qa：SA-187（第 1 段）實測 PASS（部署 fe8bb5a39），commit 3c35eabaf，已通知 pm。
