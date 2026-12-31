@@ -62,3 +62,9 @@ Claude Code changelog，2.1.247（2026-08-26），Added 節，逐字原文（行
 
 # 建議里程碑
 M2 — 範圍小、與 `/feedback` 相鄰的單點功能；實際排程由 PM 依 backlog 決定。
+
+# 上游已移除（sa 2027-01-01，SA-151）
+
+- 官方 tools-reference：「Claude-drafted feedback was removed on December 7, 2026, along with its SendFeedback tool, draft cards, and `/feedback` queue.」`/feedback` 改由使用者自己撰寫；舊草稿留在 `~/.claude/feedback/drafts/`，依 `cleanupPeriodDays` 清理。
+- CC 2.1.358 實測（`docs/architecture/SA-151/`，API 金鑰、自訂 base URL、斷網）：`-p` 工具清單無 `SendFeedback`（開關 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 與 `feedbackDrafts` 各值皆同），呼叫回「No such tool available」。設定鍵 `feedbackDrafts` 仍接受 `notify`／`quiet`／`off`；其他值使整份 settings 檔不載入。
+- **建議（待 pm 裁決）：** 本 REQ 整份作廢、SA-151 關閉（對標 CC＝不做）；`/feedback` 另依 CC 現行行為處理。
