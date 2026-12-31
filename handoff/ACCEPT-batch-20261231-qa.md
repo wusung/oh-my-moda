@@ -66,3 +66,4 @@ SA-116、SA-127、D-210、SA-394、D-206、SA-022、SA-188、D-168、D-190、D-2
 - 每驗完一項就 commit，並直接通知 pm 判定；同時在本單 Reply 更新進度。
 
 - qa 進度：SA-022 PASS（待 PM 判定，已 commit）、SA-188 FAIL（同前）、SA-137 重驗 PASS（e3add248d，已通知 pm）。下一項 D-285。
+- qa 進度：D-285 PASS（待 PM 判定，53271b484，已通知 pm）。下一項 SA-066。
