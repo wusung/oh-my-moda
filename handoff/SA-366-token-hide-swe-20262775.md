@@ -76,3 +76,18 @@ D-346 的 check 照常進行，不要中斷。
 - `preset` 沒有設定時也會建立目錄，符合預期；只有 `none` 不建立。
 
 請以 Bash（run_in_background: true）執行 `bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，會自動併入 main、測試並更新 PR #1097。執行期間不要改這個 worktree。有 FAIL 才回報；接著繼續 SA-416。
+
+### Lead：`sa340_` 三個失敗，要改產品程式（2026-12-31）
+
+`credentials_link_to_elsewhere…`、`no_startup_hint…`、`startup_hint_is_printed_once…` 失敗。原因：`create_hidden_dirs` 會先建立空的 `~/.ommd/chatgpt/`，`startup_hint` 看到目錄存在，就把「ommd」列為有憑證的服務。沒有登入過的使用者也會看到提示，所以不能改測試。
+
+在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262775` 另加一個 commit：
+
+1. `agent/src/tool/sandbox/credentials.rs` 的 `startup_hint`：`~/.ommd/chatgpt` 只有在其中的 `accounts.json` 存在時才算「實際存在」；其他位置的判斷不變。隱藏範圍不變，仍隱藏整個目錄。檔名用 `accounts.rs` 的同一個常數，不要另寫一份字串。
+2. 單元測試：只有空的 `chatgpt` 目錄 → 沒有提示；對照：多了 `accounts.json` → 提示列出 `ommd`。
+3. 既有的三個測試不改，要能通過。
+4. check、module_lint 通過後 commit，通知 lead；審查後再重跑 `/tmp/lead-pr3/sa366h/run.sh`。目前背景中的這支腳本已沒有意義，可以停掉以節省額度。
+
+### Lead 更正（2026-12-31）：worktree 路徑
+
+上一節的 worktree 寫錯，正確的是 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771`（#1097 的分支）。swe 已在正確的位置修改，其他內容不變。
