@@ -253,3 +253,15 @@ fn event_name_in_failure_messages() {
     assert!(ws[0].starts_with("warning: SubagentStop hook failed"));
 }
 
+
+#[test]
+fn d353_failure_text_appears_once() {
+    let outcomes = [
+        (HookOutcome::Failed { code: Some(1), stderr: "D353-MARK".into() }, "D353-MARK"),
+        (HookOutcome::TimedOut(std::time::Duration::from_secs(7)), "timed out after 7s"),
+    ];
+    for (outcome, mark) in outcomes {
+        let failure = judge("Stop", outcome, false).failure.unwrap();
+        assert_eq!(failure.matches(mark).count(), 1, "{failure}");
+    }
+}

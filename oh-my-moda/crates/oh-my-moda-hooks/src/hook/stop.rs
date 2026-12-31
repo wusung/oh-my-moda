@@ -128,9 +128,8 @@ fn judge(event: &str, outcome: HookOutcome, from_plugin: bool) -> Verdict {
 }
 
 fn failed(code: Option<i32>, stderr: String) -> Verdict {
-    let summary = format_hook_failure(code, &stderr);
-    let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());
-    Verdict { failure: Some(format!("({summary}): {detail}")), ..Default::default() }
+    // 摘要已含 stderr，不再另外附加（D-353）。
+    Verdict { failure: Some(format!("({})", format_hook_failure(code, &stderr))), ..Default::default() }
 }
 
 /// 要印給使用者的警告；夾雜文字的警告每個 hook 每個會話只有一次。
