@@ -105,6 +105,7 @@ CC 2.1.358 實測（`-p`；環境變數來自 shell 或使用者 settings `env`�
 
 - FR-303-D368-1：`Bash`、hook、stdio MCP server 預設保留 `ANTHROPIC_CUSTOM_HEADERS` 與 `OMMD_CUSTOM_HEADERS`（照 CC，不移除）；`docs/usage.md` 寫明這些子程序讀得到。本條只管自訂標頭，**不改金鑰**：`ANTHROPIC_API_KEY`、`OMMD_API_KEY` 等照既有防護移除（`SENSITIVE_ENV_VARS`；D-116、D-153、D-280）。
   - 待 PM 裁決：CC 預設保留金鑰、ommd 移除，是否維持這項差異（上表「看得到」的金鑰只是 CC 實測事實，不是 ommd 需求）。
+  - **PM 裁決（2026-12-31）：維持移除。** 核准為與 CC 的刻意差異，理由是安全（repo 的 hook 與 MCP server 可能是第三方程式）。自訂標頭照 CC 保留。
 - FR-303-D368-2：ommd 自己為內部用途呼叫的 `git`（及 `gh`，未實測，比照）不帶自訂標頭與 API 金鑰變數（含 `OMMD_*`）。
 - FR-303-D368-3：`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ommd 目前未實作（`crates/` 搜尋無結果），不在 D-368 範圍；是否另立任務由 PM 決定（預設：另立，Medium）。
 - AC-303-D368-1：設 `ANTHROPIC_CUSTOM_HEADERS`，假端點收到該標頭；`Bash`、hook、stdio MCP 三者讀得到該變數（對照 CC）。
