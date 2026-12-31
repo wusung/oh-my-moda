@@ -2,11 +2,13 @@
 //!
 //! 金鑰在每次請求時重新解析，只用該供應商自己的來源；沒有金鑰時的規則在 `Settings::provider_key`。
 
+use oh_my_moda_config::always_thinking;
 use oh_my_moda_config::credentials::KeySource;
+use oh_my_moda_config::settings::provider::definition;
 use oh_my_moda_config::settings::{ProviderMaxTokensField, ProviderRef, ProviderSettings, Settings};
 use oh_my_moda_model::anthropic::KeyResolver;
 use oh_my_moda_model::chat_completions::config::MaxTokensField;
-use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders};
+use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders, Protocol};
 use std::sync::Arc;
 
 /// 建立 `target` 的用戶端；設定不能使用時回原因（不含金鑰與標頭值）。
@@ -21,9 +23,10 @@ fn config(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef
     let id = &target.provider;
     let limit = provider.models.get(&target.model).and_then(|m| m.limit.as_ref());
     let headers = headers(id, provider)?;
+    let base_url = provider.base_url.trim_end_matches('/').to_string();
     Ok(ChatConfig {
         provider_id: id.clone(),
-        base_url: provider.base_url.trim_end_matches('/').to_string(),
+        base_url: base_url.clone(),
         model: target.model.clone(),
         version: version().to_string(),
         headers,
@@ -31,8 +34,47 @@ fn config(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef
         limit_output: limit.and_then(|l| l.output),
         limit_context: limit.and_then(|l| l.context),
         key_source: settings.provider_key(id).ok().flatten().map(|(_, source)| key_label(id, &source)),
+        protocol: protocol(provider, &base_url),
+        reasoning_summary: reasoning_summary(settings, provider, target),
         ..ChatConfig::default()
     })
+}
+
+/// FR-323-39：主機判斷只放在這裡，協定實作內不得有。
+/// 有寫 `api` 就用它；沒寫時，主機是 `api.openai.com` 用 `Responses`，其他用 `ChatCompletions`。
+fn protocol(provider: &ProviderSettings, base_url: &str) -> Protocol {
+    match provider.api.as_deref() {
+        Some(definition::API_RESPONSES) => Protocol::Responses,
+        Some(definition::API_CHAT_COMPLETIONS) | None => {
+            if oh_my_moda_model::error::endpoint_host(base_url) == "api.openai.com" {
+                Protocol::Responses
+            } else {
+                Protocol::ChatCompletions
+            }
+        }
+        Some(_) => Protocol::ChatCompletions, // parse 已驗證，不會達到
+    }
+}
+
+/// `reasoning_summary`：模型層優先，否則供應商層；且使用者須開啟 thinking。
+fn reasoning_summary(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef) -> bool {
+    if !always_thinking::enabled() {
+        return false;
+    }
+    let model_supported = provider
+        .models
+        .get(&target.model)
+        .and_then(|m| m.capabilities.as_ref())
+        .and_then(|c| c.reasoning.as_ref())
+        .map(|r| r.supported)
+        .unwrap_or(false);
+    let provider_supported = provider
+        .capabilities
+        .as_ref()
+        .and_then(|c| c.reasoning.as_ref())
+        .map(|r| r.supported)
+        .unwrap_or(false);
+    model_supported || provider_supported
 }
 
 /// 以 `ExtraHeaders` 驗證單一供應商的額外標頭；錯誤文字只含名稱與原因，不含值。

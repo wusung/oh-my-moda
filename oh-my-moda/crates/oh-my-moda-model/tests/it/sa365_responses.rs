@@ -15,6 +15,7 @@ use oh_my_moda_model::chat_completions::config::MaxTokensField;
 use oh_my_moda_model::chat_completions::protocol::Protocol;
 use oh_my_moda_model::retry::RetryTimer;
 use oh_my_moda_model::thinking::ThinkingBlock;
+use oh_my_moda_model::stop_reason::StopReason;
 use oh_my_moda_model::traits::Model;
 
 const VERSION: &str = "9.8.7-test";
@@ -635,6 +636,12 @@ async fn whole_json_and_refusal_and_top_level_error() {
     let generated = model(&stub.url()).generate(&json!([{"role": "user", "content": "x"}]).to_string(), None).await.unwrap();
     assert_eq!(generated.text, "I cannot help with that");
     assert!(generated.tool_calls.is_empty(), "拒絕時不應有工具呼叫：{:?}", generated.tool_calls);
+    assert_eq!(
+        generated.usage.as_ref().unwrap().stop_reason,
+        Some(StopReason::Refusal),
+        "拒絕的停止原因應為 refusal：{:?}",
+        generated.usage
+    );
 
     // 最上層 error 事件（code/message 在事件最上層）：rate_limit_exceeded → rate_limit_error。
     let err_events: Vec<Value> = ENDINGS_FIXTURE.lines()
