@@ -3153,6 +3153,36 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 
 （對應 SA-098 / REQ-078）
 
+### 互動模式的 `/status` 指令（SA-116 / REQ-097，v0.12.0 起，尚未出版）
+
+互動模式輸入 `/status`，印出目前會話的版本、模型、帳號與連線狀態，每列一項、欄位名稱左對齊：
+
+```
+Version:       0.12.0 (oh my jet)
+Session name:  my-session
+Session ID:    1e0f64b7-1765-4f62-8874-7cd5c5f3d71f
+Directory:     /home/me/project
+Session kind:  interactive
+Model:         glm-5
+Provider:      moda (example.com)
+Account:       env:OMMD_API_KEY
+Connection:    OK
+```
+
+- `Version`：與 `ommd --version` 相同。
+- `Session name`：會話名稱；沒有名稱時省略這一列。
+- `Session ID`：不保存的會話（`--no-session-persistence`）顯示 `not saved`。
+- `Directory`：目前目錄的完整路徑。
+- `Session kind`：目前固定為 `interactive`。
+- `Model`：會話目前的模型（含 `/model` 切換後的）；沒有設定時顯示 `not set`。
+- `Provider`：`moda (<主機>)`；端點只顯示主機名稱，不含帳號密碼與查詢字串。自訂供應商只顯示供應商 id。
+- `Account`：`moda` 時顯示授權來源（設定檔／憑證庫／環境變數）；沒有憑證時顯示 `not logged in`。自訂供應商顯示 `key configured` 或 `no key`。
+- `Connection`：即時檢查，最多等 5 秒。成功顯示 `OK`；失敗顯示 `failed (<錯誤的第一行>)`（最多 200 字元）；逾時顯示 `unknown (no response within 5s)`；供應商停用時顯示 `failed (<停用原因>)`，不送請求。
+- 連線檢查在其他列印出來之後才進行，畫面不會停住沒有反應。
+- 不會印出金鑰、標頭值、網址中的帳號密碼與查詢字串。
+- `-p` 不可用：`ommd -p "/status"` 回 `/status isn't available in this environment.`，結束碼 0。
+- 回應進行中輸入的 `/status` 會排隊，回合結束後才執行。
+
 ### /usage /cost /stats 用量與花費斜線命令（對應 SA-100 / REQ-081）
 
 `/usage` 顯示目前會話的 token 用量與預估花費、訂閱方案的用量上限與剩餘額度、以及各項資源的用量歸因與優化建議。`/cost` 與 `/stats` 為 `/usage` 別名；`/usage-credits` 用於管理超額用量額度。

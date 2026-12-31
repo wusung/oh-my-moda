@@ -143,9 +143,9 @@ fn unmarked_burst_is_one_item() {
     screen.tmux(&["set-buffer", "b1\nb1\nb2\n"]);
     screen.tmux(&["paste-buffer", "-r"]);
     screen.wait_queue(&["❯ b1", "  b1", "  b2"]);
-    screen.tmux(&["set-buffer", "c1\n/status\n"]);
+    screen.tmux(&["set-buffer", "c1\n/stickers\n"]);
     screen.tmux(&["paste-buffer", "-r"]);
-    screen.wait_queue(&["❯ b1", "  b1", "  b2", "❯ c1", "❯ /status"]);
+    screen.wait_queue(&["❯ b1", "  b1", "  b2", "❯ c1", "❯ /stickers"]);
     stub.release(2);
     assert_eq!(last_user(&stub.request(2, &screen)), ["b1\nb1\nb2", "c1"]);
     screen.wait_idle("");

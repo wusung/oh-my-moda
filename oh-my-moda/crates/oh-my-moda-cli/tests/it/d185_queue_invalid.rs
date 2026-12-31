@@ -7,7 +7,7 @@ use super::d198_support::{text, Bar, Screen, Stub};
 const SIZE: (u16, u16) = (100, 30);
 const WARNING: &str = "ommd: input discarded: line is not valid UTF-8";
 
-/// 回合中排入兩則：第一則為不合法位元組（`ff`）或合法文字，第二則為 `/status`。回合結束後不再按鍵。
+/// 回合中排入兩則：第一則為不合法位元組（`ff`）或合法文字，第二則為 `/stickers`。回合結束後不再按鍵。
 fn queued_then_command(first_invalid: bool) {
     let stub = Stub::start(vec![text("first")]);
     let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
@@ -18,7 +18,7 @@ fn queued_then_command(first_invalid: bool) {
         screen.typed("ok-line");
     }
     screen.key("Enter");
-    screen.typed("/status");
+    screen.typed("/stickers");
     screen.key("Enter");
     screen.wait("排入兩則", |r| Bar::parse(r).is_some_and(|b| b.queue.len() == 2));
 
@@ -29,7 +29,7 @@ fn queued_then_command(first_invalid: bool) {
     assert!(bar.queue.is_empty(), "結束後排隊區應為空：{:?}", bar.queue);
     let history = screen.history();
     assert_eq!(history.iter().filter(|l| l.contains(WARNING)).count(), usize::from(first_invalid), "{}", history.join("\n"));
-    assert_eq!(history.iter().filter(|l| l.as_str() == "❯ /status").count(), 1, "/status 應自動執行一次：\n{}", history.join("\n"));
+    assert_eq!(history.iter().filter(|l| l.as_str() == "❯ /stickers").count(), 1, "/stickers 應自動執行一次：\n{}", history.join("\n"));
     assert_eq!(stub.count(), if first_invalid { 1 } else { 2 }, "模型請求數");
 }
 

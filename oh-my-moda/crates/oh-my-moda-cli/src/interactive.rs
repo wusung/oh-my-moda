@@ -30,6 +30,7 @@ mod session_switch;
 mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
+mod status_view;
 mod submission;
 mod turn_error;
 mod usage_view;
@@ -222,9 +223,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
             if input == "/model" || input.starts_with("/model ") {
-                model_command::run(input, &settings, &mut current_model, &agent).await;
-                continue;
+                model_command::run(input, &settings, &mut current_model, &agent).await; continue;
             }
+            if status_view::command(input, current.id, current.shown_name(), &agent).await { continue; }
             // D-124：/clear、/reset、/new、/resume、/teleport 共用同一條會話切換路徑。
             let mut switch = Switch {
                 agent: &agent, handler: &mut slash_handler, recap: &mut recap,
