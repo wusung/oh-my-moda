@@ -16,3 +16,12 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-366` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### Lead 指示（2026-12-31，優先於上面的建議修正點）
+
+原因已查明：`commands/auth/chatgpt.rs` 的 `label` 用 `for_stdout`，只有 stdout 是終端時才去除控制碼；CI 沒有終端，所以測試失敗。測試的期望正確，不可修改。
+
+修正、commit、併入 main、測試與更新 PR #1097 都寫在同一支腳本，只做這一步：
+
+1. 用 Bash 工具（`run_in_background: true`）執行 `bash /tmp/lead-3662/ci.sh > /tmp/lead-fix2/3662e.out 2>&1`，再 `ls -l /tmp/lead-fix2/3662e.out`，回覆「已啟動」並停下。
+2. 執行期間不改檔、不 commit、不自己跑測試，也不要自己執行 `task_pr.py`（腳本會更新 PR，說明也由腳本填寫）。
