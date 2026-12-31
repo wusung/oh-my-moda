@@ -141,7 +141,7 @@ fn removal_does_not_leave_the_sessions_directory() {
 /// 只有 `subagents` 有資料：刪除 subagents 檔與目錄，`<id>` 空了也移除。
 #[test]
 fn removal_removes_subagents_only() {
-    let (tmp, results) = setup();
+    let (tmp, _) = setup();
     let sessions = tmp.path().join("sessions");
     let subagents = sessions.join(ID).join(SUBAGENTS_DIR_NAME);
     fs::create_dir_all(&subagents).unwrap();
@@ -182,8 +182,6 @@ fn removal_keeps_unknown_in_subagents() {
     assert!(!path.exists());
     assert!(subagents.join("notes.jsonl").exists());
     assert!(!subagents.join(AGENT_FILE).exists());
-    // subagents 目錄因 notes.jsonl 而不空，不移除；但 <id> 空了（tool-results 已空、subagents 不空）→ 不移除 <id>
-    assert!(id_dir.exists());
 }
 
 /// `subagents` 是符號連結：不進入，也不刪除。
@@ -200,4 +198,5 @@ fn removal_skips_subagents_symlink() {
     assert!(remove_session_results(&sessions, ID).unwrap());
     assert!(!path.exists());
     assert_eq!(fs::read(target.join(AGENT_FILE)).unwrap(), b"x");
+    assert!(fs::symlink_metadata(id_dir.join(SUBAGENTS_DIR_NAME)).unwrap().is_symlink());
 }

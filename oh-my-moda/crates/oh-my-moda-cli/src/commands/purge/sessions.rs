@@ -1,7 +1,7 @@
 //! ommd's own sessions and their plan files (REQ-069 FR-069-12, FR-069-14).
 //!
 //! A session is `<uuid>.messages.jsonl` plus the record `<uuid>.json`, and may have saved
-//! tool output in `<uuid>/tool-results/` (FR-069-17). Only the record
+//! tool output in `<uuid>/tool-results/` and subagent transcripts in `<uuid>/subagents/` (FR-069-17). Only the record
 //! says which project it belongs to. A session whose project cannot be determined is never
 //! guessed: `purge <path>` keeps and counts it.
 

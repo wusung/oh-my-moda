@@ -57,7 +57,6 @@ fn in_memory(mut agent: Agent) -> Agent {
 }
 
 /// `subagents` 目錄內屬於自己建立的子代理紀錄檔：`agent-<uuid>.jsonl`（uuid 用 36 字元的寫法）。
-/// 供 `store::remove_session_results` 清理 `subagents` 目錄時判斷哪些檔案可刪除（REQ-310 FR-310-30 第 12 點）。
 pub(crate) fn is_own_subagent_file(entry: &fs::DirEntry) -> io::Result<bool> {
     Ok(entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_own_subagent_name))
 }
