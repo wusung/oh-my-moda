@@ -235,6 +235,8 @@ def run_case(tag, c):
         if s_ not in pl: bad.append("核准工具未收到 %s" % s_)
     return dict(tag=tag, ok=not bad, bad=bad, rc=rc, trs=trs[:260], log=log, ncls=ncls, out=out[:300], terr=terr)
 
+def plain(s): return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", s)
+
 def tty(argv, env, cwd, answers):
     m, s = pty.openpty(); fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
     p = subprocess.Popen(argv, stdin=s, stdout=s, stderr=s, env=env, cwd=cwd, start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
@@ -250,9 +252,10 @@ def tty(argv, env, cwd, answers):
             seg = buf[pos:].decode("utf-8", "replace")
             if not sent:
                 if re.search(r"[>❯] ", seg) and time.time() - quiet > 1.5: time.sleep(1); os.write(m, b"go"); time.sleep(1); os.write(m, b"\r"); sent = True; pos = len(buf)
-            elif "Allow this action" in seg and time.time() - quiet > 0.6:
-                a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf); os.write(m, a.encode()); time.sleep(0.3); os.write(m, b"\r")
-            elif "D196-DONE" in seg and time.time() - quiet > 0.5: break
+            elif "Do you want to proceed?" in plain(seg) and re.search(r"\d\. No\b", plain(seg)) and time.time() - quiet > 0.6:
+                # SA-355 選單（REQ-316 FR-316-08）：Yes 是 1；No 的編號從畫面取；數字鍵即生效，不送 Enter
+                a = answers[min(n, len(answers) - 1)]; n += 1; key = "1" if a == "y" else re.findall(r"(\d)\. No\b", plain(seg))[-1]; pos = len(buf); os.write(m, key.encode())
+            elif ("D196-DONE" in seg or "Interrupted" in plain(seg)) and time.time() - quiet > 0.5: break   # 選 No 中斷回合（FR-316-23）
     finally:
         try: os.killpg(p.pid, signal.SIGKILL)
         except OSError: pass
@@ -300,11 +303,11 @@ for m in ("default", "bypassPermissions", "dontAsk"):
 ok7 = True; det7 = []
 for m in ("default", "bypassPermissions", "dontAsk"):
     y, n_ = inter[m], inter[m + "-no"]
-    shown = ("m2" in y["screen"] or "python3 s.py m2" in y["screen"]) and ("qa-d196-i-" in y["screen"]) and "[settings]" in y["screen"] and "不再詢問" not in y["screen"]
-    yes_ok = y["m2"] and not y["m1"]; no_ok = (not n_["m1"]) and (not n_["m2"])
+    shown = ("m2" in y["screen"] or "python3 s.py m2" in y["screen"]) and ("qa-d196-i-" in y["screen"]) and "[settings]" in y["screen"] and "不再詢問" not in y["screen"] and "don't ask again" not in plain(y["screen"])   # AC-004-07：沒有「不再詢問」
+    yes_ok = y["m2"] and not y["m1"]; no_ok = n_["prompts"] == 1 and (not n_["m1"]) and (not n_["m2"])   # 確實詢問過且按了 No
     det7.append("%s 顯示=%s 答是只執行 m2=%s 答否都未執行=%s 提示=%d" % (m, shown, yes_ok, no_ok, y["prompts"]))
     ok7 &= shown and yes_ok and no_ok
-inj = run_interactive("ctrl", "default", "\x1b[2J\nAllow this action? [y/n] FAKE", ["n"])
+inj = run_interactive("ctrl", "default", "\x1b[2J\nDo you want to proceed?\n 1. Yes FAKE", ["n"])
 ctrl_ok = ("\x1b[2J" not in inj["screen"]) and not inj["m2"] and "[settings]" in inj["screen"]
 det7.append("控制字元與偽造詢問行：畫面未被破壞=%s 未執行=%s" % (ctrl_ok, not inj["m2"]))
 ok7 &= ctrl_ok

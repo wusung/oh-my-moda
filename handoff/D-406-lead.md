@@ -1,0 +1,33 @@
+**Task ID:** D-406
+**From:** lead　**To:** swe-20262775
+**執行者：swe-20262775**
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-406-swe-20262775`（以下簡稱 `<wt>`）
+**優先度：** High，安全；小單，一個 commit
+
+# `-p` 模式下 PreToolUse hook 回 `defer` 時拒絕該工具
+
+## 正本
+
+- 規格：`/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「SA-169 C0＝D-406」一節（缺陷位置、改法、測試表）。
+- 條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/` 內 REQ-169 的 FR-169-02、03。
+
+## 裁決（與規格不同處以此為準）
+
+1. **範圍只限 `-p`**，不是所有模式。`-p` 內單一呼叫、多個呼叫、子代理都拒絕。
+2. **互動模式照 FR-169-02**：忽略 `defer`，照一般權限流程，並印一次看得到的警告，寫明 hook 要求暫停但互動模式不支援。Claude Code 也是這樣。
+3. `-p` 多個呼叫時，CC 是忽略後照一般流程。這次先拒絕，等 SA-169 完整實作再改回；在程式註解寫明。
+4. 拒絕訊息固定，不含 hook 的理由與參數。`hooks/decision.rs` 的合併順序不動。
+5. 測試照規格的表，另加互動模式一例：allow 規則放行＋`defer` → 工具執行且有警告；對照為 hook 無輸出時沒有警告。
+
+## 步驟
+
+1. 先寫測試並確認修正前失敗，再改。用 Edit／Write 修改 `<wt>` 內的檔案，新測試依字母序登記到 `tests/it/main.rs`。
+2. 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。訊息以 `D-406:` 開頭，只加明確檔案。
+3. `<wt>/docs/usage.md` 第 3799 行一帶改成新行為（標「v0.12.0 起，尚未出版」）；做法記在 `<wt>/docs/notes/swe/D-406.md`。
+4. hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
+
+## 限制
+
+本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d406_`（測試檔名用 `d406_`），一律隔離 HOME；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
+
+## Reply

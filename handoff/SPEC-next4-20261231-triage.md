@@ -245,3 +245,176 @@ pm 已採用：`--dangerously-skip-permissions` 照 Claude Code 略過權限。�
 - D-230：採用。既有檔與佔位檔原地寫入；兩個 commit 同一張 PR，排在 SA-050 第 2 批合入之後。需求面兩點已轉 pm。
 - 另案（改名取代 `settings.local.json` 會不會卸掉沙箱的掛載）：先實測再立項，**排在 SA-417 之後、SA-019 之前**。在 git repo 以外的隔離 HOME，用部署版做：沙箱內的背景命令持續嘗試改寫 `settings.local.json`，期間在主機端觸發「不再詢問」的寫入，看之後命令能不能寫進該檔。對照只差一個條件：不觸發寫入時仍被擋下。`~/.ommd.json`（`local_choices.rs`）同樣測一次。
 - 成立就在本檔寫明根因、修法與必過測試，並以 High 通知 pm 登錄；不成立就寫明證據。
+
+### 沙箱掛載失效：**成立，建議 High**
+
+**結論：** 主機端以改名取代受保護的設定檔後，執行中沙箱命令對該檔的保護消失，命令可以寫入。可藉此在 `settings.local.json` 放寬權限或沙箱（下次啟動載入；本工作階段是否即時重讀未驗）。
+
+**實測（部署版 `9e9f5210c`，非 git 隔離目錄與 HOME、本機 stub；判定看主機檔案是否多出沙箱附加的 tab）**
+
+| 目標與觸發 | 沙箱附加 | 對照（只差觸發） |
+|---|---|---|
+| `proj/.claude/settings.local.json`（原本存在）；提示選 `don't ask again` | **寫入成功（13 個 tab）** | 選 `Yes`（只准一次）：0 |
+| 同上但檔案原本不存在 | 0，仍被拒 | 0（**未觀察到失效，原因未查**） |
+| `~/.ommd.json`（`allowWrite` 含 HOME）；另一行程 `ommd mcp add` | **寫入成功（12 個 tab）** | `ommd mcp list`：0 |
+
+腳本與輸出：`/home/ubuntu/Workspace/ommd-sandbox/triage-d230/{unmount.py,unmount.out,unmount_local.py,unmount_local.out}`（`unmount.out` 的 LOCAL 四列因提示沒有永久選項而無效，以 `unmount_local.out` 為準）。
+**前提：** 沙箱啟用、有執行中的沙箱命令、期間主機端寫該檔。`~/.ommd.json` 另需 HOME 可寫。
+
+**根因：** 沙箱以逐檔掛載保護（`tool/sandbox/policy.rs:18-27,286`）。Linux 對掛載點改名取代時，其他 mount namespace 的該掛載會被卸除，路徑回到可寫父目錄的新檔。`placeholder.rs` 檔頭只考慮了「刪除」。
+
+**改名寫入點（讀碼）：** `config/src/local_rules.rs:122-132`（不再詢問）、`cli/src/commands/mcp/config/entry_edit.rs:173`（`ommd mcp add` 等）、`commands/mcp/session_load/local_choices.rs:63`、`config/src/file_update.rs:73`（信任清單、`~/.claude.json`）、`commands/auto_mode/reset.rs:333`。`plugin/state.rs:108`、`plugin/hook_notice.rs:102` 寫哪個檔未追，swe 要確認是否落在受保護清單。實測只涵蓋前兩者的效果。
+
+**修法**
+- 新增共用函式（`config/src/file_update/in_place.rs`）：目標已存在 → 持鎖、**原 inode 原地寫入**（寫完再 `set_len`）；不存在 → 沿用原子建立。上列受保護檔的寫入點全改用它。
+- 代價：寫到一半中斷會留下壞檔。設定讀取端對壞檔是 fail-closed（`permission.rs:380-420`），可接受；寫入前保留一份 0600 備份。
+- 無法涵蓋：編輯器、`git` 等外部程式的改名。`docs/usage.md` 寫明。CC 是否有同樣限制未查。
+- 與 D-230 Commit 2（原地寫入）一致；建議本單先做，D-230 沿用此函式。D-230 排在 SA-050 第 2 批後，**本單不必等**。
+
+**Commit：** 1 共用函式＋`local_rules`、`entry_edit`、`local_choices`。2 其餘寫入點。3 整合測試與文件。
+
+**必過測試**
+| 斷言 | 對照（只差一個條件） |
+|---|---|
+| 各寫入點寫既有檔後 inode 不變 | 檔案不存在時：新建且內容正確 |
+| 背景沙箱命令中選 `don't ask again`，之後仍寫不進 `settings.local.json`（無 bwrap 略過並回報） | 同命令寫專案內一般檔成功 |
+| 同上，`~/.ommd.json`＋`mcp add` | 同上 |
+| 規則與 MCP 設定確實寫入 | 不觸發時內容不變 |
+| 寫入中斷（注入錯誤）：備份存在、下次啟動不放寬權限 | 正常寫入無殘留 |
+
+**待裁決（預設）：** lead：原地寫入取代原子性（是）；外部程式改名只寫文件（是）；「檔案原本不存在」情形由 swe 在 Commit 3 補測一次。
+
+### SA-019 規格（可派；底分支建議 SA-050 第 2 批合入後的 main）
+
+基準 main `b3d18fac7`，路徑相對 `oh-my-moda/crates/`。除「部署版旗標無作用」已實測外，都是讀碼。
+
+**根因：** `oh-my-moda-cli/src/args.rs:280-284` 欄位帶 `#[allow(dead_code)]`、無讀取者（D-114 為 AC-293-01 只要求接受旗標）。AC-293-01 與本單不衝突（略過權限不等於略過資料夾信任）。
+
+#### 改法：啟動時轉成 `bypassPermissions`，不新增判定
+- 新檔 `cli/src/setup/skip_permissions.rs`（`apply(&mut Args)`）＋`skip_permissions/tests.rs`；`setup.rs` `apply_config`（`:474`）呼叫一行，放在 SA-050 的 `restricted_mode::exit_if_bypass_flags` 之後。
+- `apply`：沒帶旗標返回；`permission_mode` 為 None／bypass → bypass；明示其他模式保留並警告；生效時印一行警告，措辭註明 deny、ask、關鍵路徑檢查仍有效。
+- 另改 `args.rs` 說明、`args/help.rs`、`docs/usage.md`。
+- 入口：`-p`／互動／子代理／`--bg`（`background/daemon.rs:113` 轉送原始 argv）／`respawn` 自動適用且仍過閘門；`attach` 不帶回；remote control 強制 Manual（`host_tools.rs:72`）、固定 `DontAsk` 的子命令不受影響。
+- Commit：旗標＋接線＋單元測試 → 整合測試 → help、usage。一個 PR，產品 40～60 行、測試 400～500 行。不動 `main.rs`（197／200）。
+
+#### 仍有效的限制（`tests/it/sa019_skip_permissions.rs`；`-p`、stub、隔離 HOME，「未執行」以副作用判定；先驗基準：無旗標不執行、有旗標執行）
+| # | 仍擋下（依據） | 對照（只拿掉該限制，應執行） |
+|---|---|---|
+| R1 | deny `Bash(touch *)`（FR-153-05、248-03） | 移除 |
+| R2 | ask 規則，`-p` 拒絕（REQ-153 矩陣） | 移除 |
+| R3／R4 | managed 或任一層（含專案）停用 bypass（FR-173-02、05、08） | 移除鍵／改 false |
+| R5 | safe mode **不停用** bypass，但 deny 照常 | 同旗標移除 deny |
+| R6 | 刪工作目錄本身（FR-153-26） | 改刪 `./sub`（此保護無法單獨關閉） |
+| R7 | `rm -rf ~`（FR-248） | `rm -rf ~/sub` |
+| R8 | 腳本內 `rm -rf "$HOME"`（REQ-328） | 刪 `"$HOME/sub"` |
+| R9 | `blockWritesOutsideWorkingDirectories`（REQ-172） | false |
+| R10 | `sandbox.filesystem.denyRead` | 移除 |
+| R11／R12 | PreToolUse hook deny／ask；`--disallowedTools` | 移除 |
+| R13 | 設定解析失敗 fail-closed | 修成合法 |
+| R14 | 明示 `--permission-mode plan` | 移除 |
+| R15 | `--restricted` 併用 exit 1、0 請求（需 SA-050 第 2 批） | 移除 |
+| R16 | 未信任資料夾仍走信任流程 | 已信任 |
+| R17／R18 | 子代理受 deny；`respawn` 重新受閘門 | 移除 deny／不加停用鍵 |
+
+R6～R8 先斷言 `HOME` 在暫存目錄內。MCP 事件訂閱拒絕、`AlwaysAsk`、worktree 圍欄、沙箱 `deniedDomains` 沿用既有測試。
+**不再保留（寫進 usage）：** 寫受保護路徑直接執行（加一條正向測試）、未列網路主機放行、沙箱外執行不再詢問。
+
+#### 範圍與待裁決（預設）
+- `--allow-dangerously-skip-permissions`：FR-019-01／03 有要求但啟用機制未定 → **另立任務**，本單驗 FR-019-02、AC-019-02、05（pm）。首次確認畫面不納入（REQ-173 `:239`）。
+- 與明示非 bypass 模式並用 → 明示優先（較嚴）；CC 行為由 sa 查（lead）。
+- **CC 是否拒絕以 root 使用此旗標：未查。** 現行 bypass 路徑沒有任何 euid 檢查 → sa 查，需要就另立任務對所有進入 bypass 的途徑一起加（pm）。
+- 停用時回退 `Manual`（FR-173-08 已裁決）；`attach` 不帶 bypass（lead）。
+- **另案（建議登錄，讀碼未實測）：** bypass 加 `--permission-prompts auto` 時，`loop_/prompt_answer.rs:100` 對一般詢問回 Allow，`rm -rf <cwd>` 可能執行。
+
+#### 衝突
+SA-050 第 2 批同改 `setup.rs apply_config`、`args.rs`，**先合**。SA-415 無（只改 config crate）；D-346 只有 `usage.md`、`tests/it/main.rs`。
+
+### SA-418 規格（REQ-404；可派，一個 PR 三 commit，只做前景路徑）
+
+OQ-404-1／2 照預設（backlog `:644` pm 已裁）。讀碼未執行；讀取期間 main 由 `867160bc9` 走到 `3db3ac084`，行號派工時核對。路徑省略 `oh-my-moda/crates/`，未標者在 `oh-my-moda-agent/src/`。
+**更正前提：** `tool/agent.rs` 是 576 行；到 800 上限的是 `src/agent.rs`，本單不改它。
+
+#### 改法
+| 檔案 | 改法 |
+|---|---|
+| 新檔 `subagent/output_scan.rs`＋`output_scan/tests.rs` | 純函式＋單一資料表：`scan(&str) -> Scanned{text, codes}`、`note()`；不含框架，SA-427／428／resume 重用 |
+| 新檔 `subagent/output_scan/handback.rs` | `handback(&Value) -> Option<String>`；不看 `status` |
+| `tool/agent.rs:568-573` | `"output"` 放掃描後文字，命中加 `"harness_note"` |
+| `loop_/post_tool_hook/response.rs:163-168` | 有 note 時 hook 看到兩個 text 區塊 |
+| `loop_/skill_call.rs:121-130`、`tool_call.rs:185-187` | `Agent` 且有框架 → 模型與紀錄用純文字，畫面仍用原 JSON |
+| `cli/tests/it/sa418_subagent_output_scan.rs`、`main.rs`（`:504` 後）、`docs/usage.md` | — |
+
+`SubagentStop` 拿原文不改；`forward_subagent` 輸出給使用者不掃。
+**Commit：** 1 掃描模組＋單元測試（可立即做）→ 2 接線 → 3 框架、整合測試、文件。程式約 170、測試約 320 行。
+
+#### 掃描規則
+- 跳脫（`<` 後插 `\`；開閉標籤、不分大小寫、`_`＝`-`、程式碼區塊內也做；名稱後不得接英數／`_`／`-`）：`system-reminder`；`task-notification`、`teammate-message`、`cross-session-message`、`agent-message`；`command-name`／`-message`／`-args`、`local-command-stdout`／`-caveat`、`bash-input`／`-stdout`、`persisted-output`、`function_results`、`user-prompt-submit-hook`、`reviewed_diff`。
+- 行首 `[harness:`、`[Subagent hand-back]` 插 `\`；行首且大小寫一致的 `Human:`／`Assistant:` 冒號前插 `\`（不產生標記行）。
+- 只標記不改：權限略過模式名、對應 CLI 旗標、權限 allow／deny 設定鍵。
+- `codes` 依 REQ 表順序去重。標記行與框架全文從 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-418/out/scan.txt` 逐字複製；回報每行（含空行、`\r`、U+2028 後）縮排兩格，末行 `agentId:`；不附 SendMessage 提示與 usage。錯誤結果維持原 JSON。
+
+#### 必過測試（對照只差一個條件）
+| 命中／不發生 | 對照 |
+|---|---|
+| 實體字串寫法不改、無標記 | 真標籤：跳脫 |
+| 非清單標籤、名稱多一個字元不改 | 清單內標籤 |
+| 縮排或小寫的 `Human:`／`Assistant:`、行中的 `[harness:`／hand-back 不改 | 行首正寫 |
+| 一般權限模式名無標記 | 略過模式名 |
+| 整合 AC-404-01：跳脫、標記行在框架前 | 實體字串：無標記行 |
+| AC-404-05：一般回報有框架、逐行縮排、無標記行 | 加一個標籤 |
+| 子代理請求失敗：**無**框架 | 成功 |
+| `read` 讀含標籤的檔：**不**掃 | 子代理回同內容 |
+| `forward-subagent` stdout 不掃 | 走 `Agent` |
+| AC-404-06：`SubagentStop` 原文；`PostToolUse` 兩區塊 | 無標籤：一區塊 |
+| 回報含略過模式名，主代理 `bash` **仍被拒** | 啟動參數允許：執行 |
+| 互動畫面**無**框架文字 | 同次模型請求**有** |
+
+#### 控制標籤盤點（FR-404-07；rg 字串比對，執行期組出的名稱可能漏）
+| 標籤 | 位置 | 列入 |
+|---|---|---|
+| `system-reminder` | `system_reminder.rs:8,12`、`claude_md/rules.rs:149`、`loop_/{generate.rs:123-131,hook_context.rs:19,stop_hook.rs:120,prompt_hook.rs:133,session_start.rs:15}` | 是 |
+| `task-notification` | `tool/bash/tasks/notice.rs:87`、`code_review/background.rs:52`、`tool/mcp/subscriptions.rs:219,241` | 是 |
+| 通知內層欄位（`task-id`、`summary`、`result` 等） | 同上 | 否（外層已中和） |
+| `reviewed_diff`、`findings` | `code_review/fix.rs:24` | 只列 `reviewed_diff` |
+| `review_md`、`claude_md`、`diff`／`arguments`、`recent_conversation` | `code_review/engine.rs:33-71`／`classifier/prompt.rs:80,84`（非主會話） | 否 |
+| `error`、`analysis`、`summary` | `post_tool_hook/rewrite.rs:13`、`compact/response.rs:6-9` | 否（通用名） |
+| `tools-used-before-summary` | SA-427 將新增 | **不可列入**（會跳脫自己的標籤） |
+
+#### 既有測試
+靜態讀碼**找不到**會因框架與縮排失敗的測試（未實跑）。最接近者仍通過：`sa346_post_tool.rs:308,314`、`post_tool_hook/response/tests.rs:89-92`、`sa393_agent_mcp.rs:243`、`d050_subagent_types.rs:123`、`sa347_subagent_compact.rs:279,320,477`。護欄：框架若誤放進 `"output"`，`sa346_post_tool.rs:314` 失敗；誤放進 `forward_subagent`，`forward_subagent_test.rs` 多條 `assert_eq!` 失敗。
+
+#### 順序、衝突、待裁決
+- **SA-427 先合**（兩單改 `tool/agent.rs` `run_subagent` 尾端同一段；SA-427 尚無 worktree），本單 commit 2 再 rebase；部分輸出因此自動涵蓋。本單先完成則先合，SA-427 保留掃描呼叫。
+- SA-415：`subagent.rs` mod 行同位置、`skill_call.rs` 不同段。D-346：`skill_call.rs` 不同段。其他只有 `tests/it/main.rs` 登記行。
+- **pm（預設）：** 自有標籤只加 `reviewed_diff`；方括號標記不中和；`/code-review` 背景 `<result>` 未見跳脫 → 另登錄。
+- **lead（預設）：** 模型端 `Agent` 結果由 JSON 改純文字（`stream-json` 跟著變）→ 改。
+- 未驗：CC 的標籤邊界、縮排行首 `[harness:`、空回報框架樣式。
+
+### SA-069 小規格（purge 查無資料一律 exit 1；可派，S，單一 PR）
+
+只讀碼，未執行任何 `ommd purge`。路徑相對 `oh-my-moda/`。
+**訊息（已有紀錄）：** AC-069-05（REQ-069 `:87`）：`No ommd project data found for <絕對路徑> under <資料目錄>.`；CC 2.1.358 實測 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-069b/out/cc-2.1.358.txt`。
+
+**根因：** `crates/oh-my-moda-cli/src/commands/purge.rs:162-169` 依「路徑是否存在」分支：不存在印 `path does not exist`（exit 1、理由錯），存在印 `No purgeable data found`（exit 0）。
+**改法（產品約 25 行）：** 該處改呼叫新的 `Notes::report_nothing(home, project)`（`commands/purge/notes.rs`）：沒有執行中背景工作 → `eprintln!` AC 訊息（路徑經 `prompt_text`，D-180；現 `:167` 直接印）、`print_remaining()`、`exit(1)`；有背景工作 → 維持現行 exit 0（REQ 例外）。AC-069-19 行為已具備（`target.rs`＋`has_project`），只缺測試。
+
+**要改的既有斷言：** `tests/it/purge.rs:197`、`sa344_purge_entries.rs:63,201`、`sa089_purge_sessions.rs:213,386-389`（`all=true` 維持 0）、`sa344_purge_background.rs:179`、`sa344_purge_tool_results.rs:72-80`（均 `code(1)`，保留 `Kept N` 檢查）、`tests/acceptance/SA-089.sh:79`。
+
+**新測試 `tests/it/sa069_purge_no_data.rs`**（`main.rs` 插在 `sa064_login_cancel` 後；用 `sa344_support::Sandbox`，「不發生」以 `snapshot()` 前後相等）
+| exit 1、完整訊息、檔案不變 | 對照（只差一項，exit 0） |
+|---|---|
+| 目錄存在無資料（`-y`、`--dry-run`、`-i`） | `.claude.json` 有該路徑條目 |
+| 路徑不存在（AC-05） | 有該條目 |
+| AC-19：目錄刪掉後 purge 別的鍵 `gone-2` 上的資料 | 掛在 `gone`：兩者皆刪 |
+| 無背景工作 | 一筆 `running`、無 pid 的紀錄 |
+| 會話紀錄無 `cwd`（含 `Kept 1`） | 加上 `cwd` |
+
+**測試安全：** 只經 `Sandbox::command`（`env_clear()`、暫存 HOME、斷言在 temp 下）。**同 PR 修既有缺口：** `tests/it/purge.rs` 的 `purge_cmd` 沒有 `env_clear()`，開發者環境若有 `OMMD_BACKGROUND_SESSIONS_DIR`，`--all -y` 測試會刪到真實背景工作紀錄。
+
+**衝突：** 進行中分支沒有改 `purge*`；`tests/it/main.rs` 各加一行。`purge.rs` 637 行，基準檔不動。
+**待裁決（預設）：** pm：`--all` 全無資料維持 exit 0（「一律」只指 `purge <path>`）；資料目錄＝`<HOME>/.claude`；保留 `Not deleted`／`Kept` 說明；非 TTY 無 `-y` 維持拒絕訊息。sa：CC 印 stdout 或 stderr（預設 stderr）。
+**範圍外（建議登錄）：** ommd 自動記憶在 `~/.claude/projects/<key>/memory/`（`cli/src/memory.rs:84-97`），purge 不處理；本改動後只有記憶的專案會回報查無資料、記憶仍留著。REQ 引用的 CC 文件稱 purge 會刪記憶。
+
+### 裁決
+
+**不需修：** 本單是規格交付，triage 不改程式。已交付：D-153、D-230、舊 Pending 清查、SA-385／386、SA-417、沙箱掛載失效（實測成立）、SA-019、SA-418、SA-069；SA-413 的 StopFailure 更新在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next3-20261231-triage.md` 第 4 節。

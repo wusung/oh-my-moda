@@ -150,6 +150,7 @@ subagent 的模型（主會話為 `claude-opus-5-5`）：
 
   fork 子代理一律使用啟動它的會話的模型。別名解析與主會話相同；CC「同家族別名沿用主會話版本」的規則不納入。
 - FR-175-17（SA-425，`CLAUDE_CODE_SUBAGENT_MODEL`）：值為別名或完整模型名；`inherit` 或空值視同未設。只在 Agent 工具未給 `model` 且定義沒有 `model`（含 `inherit`）時生效。內建 `Explore`、`Plan` 不受此變數單獨影響。選出的模型仍受 FR-175-11 (a) 檢查。
+  - **PM 2027-01-01（lead 裁決）：** 值來自專案層或 local 層 settings 的 `env` 時，限制比照 repo 內的代理定義：不得換供應商。`_FORCE` 同。
 - FR-175-18（SA-425，`CLAUDE_CODE_SUBAGENT_MODEL_FORCE`）：值為 `1` 或 `true` 時啟用（`0` 不啟用）。啟用後：
   - 忽略定義的 `model`（含 `inherit`）；`Agent` 工具的 schema 不提供 `model` 參數。
   - 所有非 fork 子代理（含 `Explore`）用 `CLAUDE_CODE_SUBAGENT_MODEL`；未設或 `inherit` 時用啟動它的會話的模型。

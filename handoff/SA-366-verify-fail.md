@@ -25,3 +25,14 @@
 
 1. 用 Bash 工具（`run_in_background: true`）執行 `bash /tmp/lead-3662/ci.sh > /tmp/lead-fix2/3662e.out 2>&1`，再 `ls -l /tmp/lead-fix2/3662e.out`，回覆「已啟動」並停下。
 2. 執行期間不改檔、不 commit、不自己跑測試，也不要自己執行 `task_pr.py`（腳本會更新 PR，說明也由腳本填寫）。
+
+## 重驗：PR #1097 review agent FAIL（head 8678ee51577314ef54735a16b4c28aca03a432e3）
+**來源：** 任務分支 `SA-366-swe-20262771` 的 PR #1097 review agent FAIL（head 8678ee51577314ef54735a16b4c28aca03a432e3），PR https://github.com/wusung/oh-my-moda/pull/1097
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-366｜實作缺陷｜FR-324-12「登入成功後顯示一次」在 NoPlan 後重新登入的路徑完全不顯示。重現:帳號檔為空 → `ommd auth login --provider chatgpt`（或 `/login chatgpt`）且未同意訂閱額度 → `oh-my-moda/crates/oh-my-moda-agent/src/auth/chatgpt/sign_in.rs:60` 以 `remember` 寫入一筆沒有 token 的身分 → 依錯誤訊息重新登入並同意 → 登入成功，但 `oh-my-moda/crates/oh-my-moda-cli/src/commands/auth/chatgpt.rs:69` 的 `saved.accounts().is_empty()` 為 false，「對話內容會送到 OpenAI、用量管理網址」的說明一次都沒出現，之後登入也不會再出現。實作符合 `handoff/SA-366-swe-20262765.md` 裁決 11 的字面條件，但該條件沒有涵蓋 NoPlan。修法:改以「是否曾成功登入並顯示過說明」判斷（例如在帳號
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-366` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

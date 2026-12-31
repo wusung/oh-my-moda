@@ -22,11 +22,18 @@ run c01 vim
 c01o=$(cat "$LOG/c01.out"); c01r=$(cat "$LOG/c01.rc")
 run c01b vim --enable
 c01bo=$(cat "$LOG/c01b.out"); c01br=$(cat "$LOG/c01b.rc")
-if [ "$c01r" -eq 0 ] && echo "$c01o" | grep -qi '已停用' && [ "$c01br" -eq 0 ] && echo "$c01bo" | grep -qi '已啟用'; then
-  ok 1 "ommd vim 顯示「已停用」；vim --enable 顯示「已啟用（本會話）」（editorMode 切換與查詢 CLI 層通過；INSERT/NORMAL/VISUAL 按鍵編輯需 pty 送鍵，未在此腳本逐鍵驗證）"
+# REQ-077 FR-077-11：--enable／--disable 不得宣稱已改變會話，改為說明設定方式（editorMode，FR-077-10）
+run c01c vim --disable
+run c01d vim
+explains() { grep -q 'editorMode' "$1" && ! grep -qE '已(啟用|停用)' "$1"; }
+if [ "$c01r" -eq 0 ] && echo "$c01o" | grep -qi '已停用' && [ "$c01br" -eq 0 ] && explains "$LOG/c01b.out" \
+   && [ "$(cat "$LOG/c01c.rc")" -eq 0 ] && explains "$LOG/c01c.out" && grep -q '已停用' "$LOG/c01d.out"; then
+  ok 1 "ommd vim 顯示「已停用」；--enable／--disable 只說明 editorMode 設定方式，之後查詢仍為已停用（按鍵編輯不在本項）"
 else
-  ng 1 "editorMode 查詢/切換不符：vim rc=$c01r out=$c01o | --enable rc=$c01br out=$c01bo"
+  ng 1 "vim rc=$c01r out=$c01o | --enable rc=$c01br out=$c01bo | --disable=$(cat "$LOG/c01c.out") | 再查=$(cat "$LOG/c01d.out")"
 fi
+echo '已啟用（本會話）：editorMode' > "$LOG/ctl.out"
+explains "$LOG/ctl.out" && ng 1c "對照失效：宣稱已啟用的訊息仍判通過" || ok 1c "對照：宣稱「已啟用」的訊息判定不通過"
 
 # AC-077-02：dw/dd/ci"/viw+y → 需上層 CLI/設定層整合（domain 引擎回傳 Action::None）
 skip 2 "NORMAL 模式 d/c/y 與動作鍵實際編輯行為需上層 CLI 整合（REQ-077 範圍釐清），非本 CLI 層可驗證"

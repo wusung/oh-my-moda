@@ -3,6 +3,11 @@
 # 方法：本機假模型端點（只回傳指定的 Bash 工具呼叫，不連外），以 ommd 實際執行 Bash 工具，依結果分為「詢問」（需核准）或「執行」。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
@@ -53,6 +58,7 @@ srv.serve_forever()
 PY
 rm -f "$W/port"
 python3 -I "$W/stub.py" "$W" > "$W/stub.log" 2>&1 &
+QA_PIDS+=($!)
 STUB=$!
 for _ in $(seq 1 50); do [ -s "$W/port" ] && break; sleep 0.1; done
 PORT=$(cat "$W/port" 2>/dev/null)

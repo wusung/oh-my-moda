@@ -54,3 +54,17 @@
 - 刪除的測試只驗證已移除的記憶體版實作，同意刪除，PR 說明已註明。
 - 請以 Bash（run_in_background: true）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa220/run.sh > /tmp/lead-fix2/220.out 2>&1`。它會等 GitHub 限額恢復、併入 main、測試並自動開 PR。執行期間不要改這個 worktree。
 - 同時接下一項：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-415-lead.md`。
+
+### Lead（2027-01-01）：`sa220_` 兩項失敗的修正
+
+失敗的是 `ac02_attach_shows_the_same_as_top_level` 與 `ac03_logs_matches_and_keeps_the_session_running`（log：`/tmp/lead-pr3/sa220/test-oh-my-moda-cli_sa220_.log`），其餘 8 項通過。原因是測試的時間差：背景工作階段剛啟動，還在印歡迎畫面，兩個命令先後讀到的內容不同。產品程式不用改。
+
+1. 等腳本跑完其餘各組，有其他失敗一起看。
+2. 加一個等待函式：輪詢 `ommd logs <id>`，直到內容含歡迎畫面的最後一行，而且連續兩次（間隔至少 200 毫秒）讀到的內容相同；上限 20 秒，逾時就失敗並印出內容。不可只用固定睡眠。
+3. 這兩個測試在比較之前先呼叫它。比較本身維持完全相等，不放寬。
+4. 若等待後兩邊的內容仍不同，那就是產品問題，停下回報。
+5. check 與 module_lint 通過後 commit（`SA-220:` 開頭），直接重跑 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa220/run.sh > /tmp/lead-fix2/220.out 2>&1`，不必等我審查；開 PR 後我會看這個 commit。
+
+### Lead 審查 `91751874f`（2027-01-01）：通過
+
+等歡迎畫面印完再比較，斷言沒有放寬。

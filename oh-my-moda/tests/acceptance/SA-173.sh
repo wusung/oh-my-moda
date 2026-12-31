@@ -44,10 +44,13 @@ class T:
             if is_cls(r): return {"text": "allow"}
             with LOCK: return s.todo.pop(0) if s.todo and r["tools"] else {"text": "STUB-DONE"}
         s.c = Case(tag, answer=model, **layers)
+        s.rules = any(k in v.get("permissions", {}) for v in layers.values() if isinstance(v, dict) for k in ("allow", "deny"))
         if "managed" not in layers and not os.path.exists("/etc/oh-my-moda/managed-settings.json"): del s.c.env["OMMD_MANAGED_SETTINGS_FILE"]
         s.managed, s.file, s.user, s.low = s.c.d + "/managed.json", s.c.proj + "/.claude/settings.json", s.c.home + "/.ommd/settings.json", s.c.home + "/.claude/settings.json"
     def arm(s, tool="bash"):
-        s.n += 1; s.mark = "%s/mark-%d" % (s.c.proj, s.n); s.todo.append({"tool": tool, "input": {"command": "touch " + s.mark} if tool == "bash" else {"plan": "QA-PLAN"}})
+        # FR-289-05（D-133 起）：auto 模式對工作目錄內的檔案指令不送分類器，auto 對照改用非檔案指令（touch 之後接 python3）；
+        # 有 allow／deny 規則的情境（06、12）維持單純 touch，否則 allow 不再命中整條指令。
+        s.n += 1; s.mark = "%s/mark-%d" % (s.c.proj, s.n); s.todo.append({"tool": tool, "input": {"command": "touch " + s.mark + ("" if s.rules else " && python3 -I -c pass")} if tool == "bash" else {"plan": "QA-PLAN"}})
     def ncls(s): return len([r for r in s.c.reqs if is_cls(r)])
     def p(s, *a):
         """-p 跑一次，模型呼叫一次 bash。"""
@@ -62,7 +65,7 @@ class T:
         cnt = lambda rx: len(re.findall(rx, s.c.screen())); a0, o0, d0, k0, c0 = cnt(ASK), cnt(OPT), cnt("STUB-DONE"), len(s.c.results), s.ncls()
         s.arm(tool); s.c.key("QA-%d go" % s.n); r = R(); r.asked = r.early = r.opted = False; again = 0; end = time.time() + 20
         while time.time() < end:
-            if not r.asked and cnt(ASK) > a0: r.asked = True; time.sleep(.5); r.early = os.path.exists(s.mark); s.c.tm("send-keys", "-t", s.c.tag, "-l", {"y": "1", "n": "2"}.get(reply, reply)); end = time.time() + 8   # v0.12.0：y→數字鍵 1（Yes）、n→數字鍵 2（No），不送 Enter
+            if not r.asked and cnt(ASK) > a0: r.asked = True; time.sleep(.5); r.early = os.path.exists(s.mark); no = re.findall(r"(\d)\. No\b", s.c.screen()); s.c.tm("send-keys", "-t", s.c.tag, "-l", {"y": "1", "n": no[-1] if no else "n"}.get(reply, reply)); end = time.time() + 8   # y→數字鍵 1（Yes）、n→畫面上「No」的編號（選單項數依指令而異），不送 Enter
             if option and not r.opted and cnt(OPT) > o0: r.opted = True; time.sleep(.5); s.c.key(option); end = time.time() + 8; again = time.time() + 3
             if cnt("STUB-DONE") > d0: break
             if again and time.time() > again: again = 0; s.c.tm("send-keys", "-t", s.c.tag, "Enter")   # 意見欄略過

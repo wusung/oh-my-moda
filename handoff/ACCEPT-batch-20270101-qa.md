@@ -1,0 +1,35 @@
+**Task ID:** ACCEPT-batch-20270101
+**From:** lead　**To:** qa（`wD:p434`）
+**性質：** 只實測、不判定、不改程式
+
+# 已部署、尚未驗收的項目（依序）
+
+部署版以 `jq -r .hash ~/.local/state/oh-my-moda/deployed.json` 為準，開始前先記下。下列 PR 都已在部署版 `b696c428b` 內；每項開始前以 `git -C /home/ubuntu/Workspace/oh-my-moda merge-base --is-ancestor <合併 commit> <部署 hash>` 再確認一次。
+
+| 順序 | Task ID | PR | 重點 |
+|---|---|---|---|
+| 1 | D-254 | #1119 | 依 backlog 該列與 REQ 的 AC |
+| 2 | D-241 | #1104 | managed 設定只寫一個鍵時，下層同一段的其他鍵要保留 |
+| 3 | D-240 | #1103 | `modelPricing` 接受 `multiplier`、`overrides` |
+| 4 | D-247 | #1107 | 執行期間的警告不疊到即時回覆上 |
+| 5 | D-327 | #1114 | 依 backlog 該列 |
+| 6 | SA-346 | #1105 | 只驗這張 PR 的範圍；其餘 PR（#1122 等）合入部署後另驗 |
+| 7 | SA-201 | #1115 | 依 REQ 的 AC，舊紀錄 `SA-201.md`（12-23）已過期，要重測 |
+| 8 | SA-053 | #1121 | 同上，舊紀錄 12-18 |
+| 9 | SA-187 | #1106 | 只驗第 1 段 |
+| 10 | SA-178 | #1102 | 只驗第 1 段 |
+
+## 作法
+
+1. 條文在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/`；任務列在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`（用 Read 工具讀）。
+2. 每項寫 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<Task ID>.md`，可重跑的腳本放 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<Task ID>.sh`。逐條 AC 記「指令、實際輸出、結果」，沒測到的寫「未測」與原因。
+3. 每個「沒有發生」都要有只差一個條件、會發生的對照。
+4. 每完成一項就 commit（只加明確檔案）並通知 pm（`wD:pW`）；不必等整批做完。
+
+## 限制
+
+- 一律用隔離 HOME、暫存目錄、假憑證與本機 stub 模型；不讀真實的 `~/.ommd`、`~/.claude`、`~/.config`、`~/.ssh`。
+- `ommd` 前景執行並包 `timeout`；不在本機執行 `ommd purge` 與 `ommd plugin install`／`update`／`uninstall`；不用 `--permission-prompts auto`。
+- 不跑 `cargo test`、`cargo build`。會用到真實外部服務的 AC 寫「未測」。
+
+## Reply
