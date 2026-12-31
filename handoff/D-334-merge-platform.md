@@ -34,3 +34,5 @@ fc56dfa01 flow: work_time.py 支援 D-334 時間戳耗時算法（coordinator �
 本次修正與原因：針對 PR #1046 merge-guard（crates/ 無改動，純設定未標）與 CI scripts-e2e 失敗，補上「純設定：是」標籤並修復 report 表頭變動導致的測試斷言失敗。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1046 4fb9e05124a1a776302f5798eec623a05de4ddda（pr_merge.py）
