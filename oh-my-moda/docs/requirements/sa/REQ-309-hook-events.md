@@ -335,6 +335,7 @@ AC-309-32～35 用 ommd `-p` 執行，依賴 AC-309-35 的等待行為；AC-309-
 - **FR-309-28 `InstructionsLoaded`：** 每個載入的檔案一次，`load_reason` 為 `session_start`、`include`（帶 `parent_file_path`）、`nested_traversal`（帶 `trigger_file_path`）、`path_glob_match`（帶 `globs`、`trigger_file_path`）、`compact`。`memory_type` 為 `User`、`Project`、`Local`、`Managed`。非同步執行，不延遲會話；不能阻擋，輸出丟棄。
 - **FR-309-29 `ConfigChange`：** `decision:"block"` 或結束碼 2 → 這次不重新載入，不向使用者或模型顯示訊息，只寫 debug log。`policy_settings` 不可阻擋。同一會話內由 ommd 自己的 `/permissions`、`/model`、「不再詢問」寫入的改變不觸發。多個 skill 檔同時改變可合併成一次。
 - **FR-309-30 `CwdChanged`：** 目前目錄實際改變時觸發一次，之後的共通欄位 `cwd` 為新目錄。提供 `CLAUDE_ENV_FILE`，寫入的變數保留到下一次 `CwdChanged`。`watchPaths`（絕對路徑）取代動態監看清單，空陣列清空。子代理改變目錄不觸發。
+  - SA-432 實測（CC 2.1.358）：以命令結束時的目錄判定。移到允許目錄外（隨後重設回專案）與 `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` 時仍觸發一次（`new_cwd` 為命令到達的目錄、共通欄位 `cwd` 為重設後目錄），重設本身不另觸發；結束碼非 0 不觸發；子代理內不觸發自己的 `cd`。條件見 REQ-320 FR-320-CD-01～05。
 - **FR-309-31 `FileChanged`：** 監看清單＝matcher 的字面檔名（相對工作目錄）加 `watchPaths`；清單為空時不啟動監看。外部行程的改動也要偵測。回傳的 `watchPaths` 取代動態清單。提供 `CLAUDE_ENV_FILE`。不能阻擋。
 - **FR-309-32 `PostCompact`：** 手動、自動、閒置壓縮成功後觸發一次；`compact_summary` 是產生的摘要。順序：`PreCompact` → `SessionStart`（`compact`）→ `PostCompact`。壓縮失敗或被 `PreCompact` 擋下不觸發。`systemMessage`、`continue` 丟棄。
 - **FR-309-33 `MessageDisplay`：** 只有文字的助理訊息觸發。互動模式每批完整行一次，等 hook 回覆後顯示；`-p` 每則訊息一次（`index: 0`、`final: true`、`delta` 為全文）。`displayContent` 只改畫面；逐字稿、送給模型的內容、verbose 模式保留原文。預設逾時 10 秒；失敗或逾時顯示原文。
