@@ -245,6 +245,12 @@ ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、W
 
 v0.12.0 起（尚未出版），也可在啟動 ommd 的環境設 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用受限模式（等同 `--restricted`）；預設未啟用，只認 `1`，設定檔的 `env` 不能啟用或關閉。`OMMD_SIMPLE=1` 或 `CLAUDE_CODE_SIMPLE=1` 等同 `--bare`（裸模式：不自動載入指示檔，內建工具最多為 Bash、Read、Edit），預設未啟用。
 
+工具清單（v0.12.0 起，尚未出版）：
+
+- `--tools <工具…>` 決定可用的內建工具，`-p`、互動模式、子代理與子命令共用。`--tools ""` 表示沒有內建工具；`--tools default` 與未指定相同；未知名稱靜默忽略；比對不分大小寫，但 `bash`、`read` 等小寫名已棄用（stderr 警告）。MCP 工具不受影響，要關閉請用 `--disallowed-tools "mcp__*"`。
+- 設定檔頂層 `tools` 鍵已棄用：`--tools` 會覆寫它；每個含此鍵的設定層印一行警告，下一個 minor 版本移除。請改用 `--tools` 或 `permissions.deny`。
+- `--restricted`（部分實作）移除內建的 `Bash` 與 `WebFetch`，只有 `--tools` 逐一指名才恢復。尚未限制設定來源與檔案工具範圍；旗標帶入的 hooks、外掛、MCP 伺服器仍可執行命令。
+
 需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱。要禁止寫入檔案時，四個都要列出；v0.11.0 起沒有 `fs`，不必列（D-182）：
 
 ```json
@@ -421,7 +427,12 @@ v0.11.0 起，互動模式另有下列改變；v0.10.0 以前（含）只顯示�
 - Edit 顯示為 `Update(<路徑>)`，並列出增刪行數與差異；Write 建立新檔時顯示行數與前 3 行內容。
 - 結果顯示前 3 行，失敗時前 5 行，其餘以 `… +N lines` 標示。
 
-完整說明見 [oh-my-moda/docs/usage.md 的「互動模式的工具呼叫顯示」](../oh-my-moda/docs/usage.md#互動模式的工具呼叫顯示)。
+- 相鄰呼叫之間空一列。標記 `●` 在執行期間有其他輸出、改變視窗大小或沒有固定底部區時維持灰色；Agent 工具與含 `/dev/tty` 的命令也是。
+- 路徑：實際位置在工作目錄內顯示相對路徑，否則顯示絕對路徑（經符號連結指向外部時顯示實際位置）。
+- 結果每行最多 500 字元。
+- 差異最多 50 列；內容相同顯示 `No changes`；只改換行格式時只顯示行數與說明；原檔超過 10 MB 或非 UTF-8 時不顯示差異。
+- 沒有顏色時仍以 `+`、`-` 分辨增刪；非 UTF-8 locale 時 `●`、`⎿`、`…` 改為 `*`、`|`、`...`。
+- 只影響畫面；送給模型的結果、會話紀錄、`-p` 與 `--output-format` 輸出不變。
 
 （對應 SA-200、D-215）
 
@@ -584,8 +595,9 @@ ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用�
 
 ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
-- `/plan` 斜線命令：切換計畫模式的開啟與關閉。
+- `/plan` 斜線命令：切換計畫模式的開啟與關閉。以 `/plan` 關閉後一律回到 Manual 模式。
 - `--permission-mode plan` 啟動選項：在啟動時直接進入計畫模式。
+- 互動模式中模型也可呼叫 `EnterPlanMode` 進入；已在計畫模式時呼叫沒有作用。
 - 在計畫模式下（v0.12.0 起，D-314；互動、`-p` 與子代理相同）：
   * 唯讀工具（例：Read）與唯讀的 Bash 命令（例：`cat`）正常執行。
   * Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。例外只有本會話的計畫檔與暫存目錄（scratchpad）。
@@ -1002,7 +1014,13 @@ v0.11.0 起，模式列與 API 錯誤的文字也有改變（D-216）：
 - `-p`、`--output-format` 的輸出與結束碼不變。
 - ommd 仍不支援用 Shift+Tab 切換模式，請用 `/plan` 或 `--permission-mode`。
 
-完整說明見 [oh-my-moda/docs/usage.md 的「互動模式的訊息與底部區」](../oh-my-moda/docs/usage.md#互動模式的訊息與底部區)。
+v0.11.0 起的其他畫面規則：
+
+- 改變視窗大小後，新印出的訊息用新寬度，舊的不重畫。閒置時輸入列 `❯` 為預設色，工作中為灰色。
+- 進度列的符號與動詞為橘色、括號內灰色；完成列灰色；中斷列灰色斜體。
+- 模式列縮排兩格；plan 與 manual 模式以 `⏸` 開頭，其他以 `⏵⏵` 開頭；`/goal` 狀態接在最後；太窄時以 `…` 截斷，不折行。
+- API 錯誤以紅色斜體顯示。回應沒有 `error.message` 時顯示本文前 200 字元，本文為空時顯示 `API Error: <狀態碼> status code (no body)`；串流中的錯誤沒有狀態碼。訊息併成一行、移除控制字元，憑證顯示為 `[redacted]`；較完整內容用 `--debug-file <檔案>`（類別 `api`）。連線失敗與設定錯誤仍以 `ommd: ` 開頭。
+- 16 色終端沒有灰底；`NO_COLOR` 時只保留 `❯`、`●` 與縮排。訊息中的終端控制字元不顯示。
 
 （對應 SA-210、D-200、D-216）
 
@@ -1658,7 +1676,7 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - `printf` 的格式不是固定文字，或含有 `%n`、`*`、`\x25` 等未列入的寫法。`printf '%s\n' x`、`printf '%5.2f' 3.14` 不受影響。
 - 命令含有控制字元、雙向或零寬字元，因為畫面會與實際執行的內容不同。以零寬連接符組成的表情符號（例如 👨‍👩‍👧）也算；中文與一般表情符號檔名不受影響。
 - 設有 ommd 看不懂的 `Read(…)` 規則（例如 `Read(!x)` 或漏了右括號）時，以萬用字元讀取內容的命令，例如 `cat *.txt`。
-- 所有 `git` 命令。
+- v0.11.0：所有 `git` 命令；v0.12.0 起見「git 唯讀命令免詢問」一節。
 - 超過 10,000 字元的命令，或超過 40 層的路徑。
 
 **權限規則與 hook 優先。** 命中 `deny` 會拒絕；命中 `ask`，或 hook 要求詢問時，照樣詢問。要恢復每次詢問，請在 `permissions` 加上 `"ask": ["Bash"]`；只針對某個命令時，例如 `"ask": ["Bash(ls *)"]`。`-p` 沒有人可回答時，命中 `ask` 的命令會被拒絕。
@@ -1680,6 +1698,15 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - 下列寫法在 Claude Code 不詢問，ommd 會詢問：`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。
 
 （對應 D-172 / REQ-304）
+
+### git 唯讀命令免詢問（v0.12.0 起，尚未出版）
+
+工作目錄內，下列 `git` 命令不詢問就執行，`-p` 也能執行：`status`（`-s`、`-b`、`--porcelain`、`--ignored`）、`log`、`show`、`diff`、`shortlog`、`blame`、`grep`、`cat-file`、`rev-parse`、`rev-list`、`merge-base`、`describe`、`for-each-ref`、`ls-files`、`branch`、`tag`、`remote`、`reflog`、`stash list`、`stash show`、`worktree list`、`config --get <鍵>`。
+
+- 只放行認得的寫法；寫入類命令（`commit`、`add`、`push`、`checkout`、`stash push` 等）照原流程詢問。與 `cd` 到其他目錄併用、前面的命令可能改過設定，或環境有會改變行為的 `GIT_*` 變數時也詢問。
+- 印出檔案內容的形式（`log -p`、`show`、`diff`、`blame`、`grep` 等）：寫明路徑時只看該路徑是否與 `Read(路徑)` 的 `deny`、`ask` 規則重疊；沒寫路徑或版本與路徑不能確定時範圍為整個 repo。`--stat`、`--name-only`、`cat-file -t`／`-s` 等不印內容的形式不受影響。
+- Bash 子程序設 `GIT_OPTIONAL_LOCKS=0`（環境已有此變數時不覆寫）。
+- **注意：** 不信任的目錄不要用 `-p`。repo 的 `.git/config` 可設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，上述命令可能執行它且不詢問。這項判定不是安全邊界。
 
 ### --no-chrome 選項（SA-058 / REQ-058）
 
@@ -2605,6 +2632,7 @@ ommd --background -p "整理 CHANGELOG"
 - `ommd auto-mode defaults [--label <文字>]`：印出內建預設規則 JSON；`--label` 以不分大小寫的子字串比對過濾規則。
 - `ommd auto-mode critique [--model <模型>]`：請模型評估使用者自訂的規則並給回饋；未指定 `--model` 時用設定的主模型。使用者設定沒有任何 autoMode 規則時只印「無需評估」並結束。這是群組中唯一會呼叫模型 API 的子命令。
 - `ommd auto-mode reset [-y|--yes]`：只從使用者層設定檔（`~/.ommd/settings.*` 優先、`~/.claude/settings.*` 後援；json/yaml/yml）移除 `autoMode` 區段，恢復內建預設。`--settings`（`OMMD_SETTINGS_FILE`）僅在指向使用者層檔案時作為重置目標；managed 與專案層（`ommd.json`、`.claude/settings.json` 等）及非使用者層的 `--settings` 不動。互動終端機會詢問 `[y/N]`；非互動環境必須加 `-y`，否則拒絕並以非 0 結束。設定檔不存在或沒有 `autoMode` 區段時不做任何變更。寫入先全檢查再原子寫入，保留原檔權限與符號連結；YAML 含註解時不改檔，指出路徑並以非 0 結束。
+- v0.12.0 起（尚未出版）：managed 或非使用者層 `--settings` 仍有 `autoMode` 時，`reset` 會提示那些規則仍然有效。
 
 ```bash
 ommd auto-mode config | jq '.allow'
@@ -3407,7 +3435,7 @@ ommd --autocompact 0
 **已知限制（SA-347 批次 2a）**
 
 - 回合中途的背景任務停止通知沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
-- v0.12.0 起主請求送出全部歷史，不再截斷到 32,000 token。要自訂上限，設 `OMMD_HISTORY_BUDGET=<token 數>`：超過時省略較舊的訊息，並在 stderr 說明。沒有設定、`0` 或無效的值都是不限制；無效的值另印警告。
+- v0.12.0 起主請求送出全部歷史，不再截斷到 32,000 token。要自訂上限，設 `OMMD_HISTORY_BUDGET=<token 數>`：超過時省略較舊的訊息，並顯示省略的則數與約略 token 數（互動模式在對話區，`-p` 寫到 stderr；每次恢復只顯示一次，不印出對話內容）。沒有設定、`0` 或無效的值都是不限制；無效的值另印警告。
 - 回合開始的估算不含 `@路徑` 附件。
 
 （對應 SA-347 / REQ-310 批次 2a、2b）
@@ -4473,7 +4501,7 @@ ommd -p "hi"
 
 - 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
 - `--output-format stream-json`（v0.11.0 起，D-110）：主對話每次重試前另送一行 `{"type":"system","subtype":"api_retry",…}`，含 `attempt`、`max_retries`、`retry_delay_ms`、`error_status`（沒有 HTTP 回應時為 null）、`error`（`rate_limit`、`overloaded`、`server_error`、`unknown`）、`uuid`、`session_id`。還沒收到回應標頭就讀取逾時時，多一個 `no_response`（`waited_ms`、`retry_wait_ms`）。子代理的重試不送；`text` 與 `json` 輸出不變。
-- `--output-format stream-json`（v0.12.0 起，D-111）：主對話工具執行期間每 30 秒送一則 `tool_progress` 心跳（`heartbeat: true`，`tool_name` 為工具名稱，`tool_use_id` 結尾為 `-heartbeat-N`）；subagent 因 API 錯誤等待重試前送一則不含 `heartbeat` 的 `tool_progress`（含 `subagent_retry`：`agent_id`、`attempt`、`max_retries`、`error_status`、`error_category`）；重試成功後送另一則不含 `subagent_retry` 的 `tool_progress`（恢復）。`text` 與 `json` 輸出不變，不含 `tool_progress`。子代理內部工具不送心跳。心跳間隔可由 `OMMD_TOOL_HEARTBEAT_MS` 環境變數縮短（僅測試用，正式預設 30 秒）。
+- `--output-format stream-json`（v0.12.0 起，D-111）：主對話工具執行期間每 30 秒送一則 `tool_progress` 心跳（`heartbeat: true`，`tool_name` 為工具名稱，`tool_use_id` 結尾為 `-heartbeat-N`）；subagent 因 API 錯誤等待重試前送一則不含 `heartbeat` 的 `tool_progress`（含 `subagent_retry`：`agent_id`、`attempt`、`max_retries`、`error_status`、`error_category`）；重試成功後送另一則不含 `subagent_retry` 的 `tool_progress`（恢復）。`text` 與 `json` 輸出不變，不含 `tool_progress`。子代理內部工具不送心跳。心跳的 `parent_tool_use_id` 為該工具呼叫 id，工具 30 秒內結束則不送；`subagent_retry` 另含 `retry_delay_ms`，該事件的 `tool_name` 為 `Agent`。心跳間隔可由 `OMMD_TOOL_HEARTBEAT_MS` 環境變數縮短（僅測試用，正式預設 30 秒）。
 - 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
 - 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
 - 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。
@@ -4959,7 +4987,22 @@ v0.11.0 起，互動模式會把助手回覆的 markdown 轉成終端樣式：�
 - 顏色依 `COLORTERM` 與 `TERM` 決定；設定 `NO_COLOR`（非空）時，回覆不使用顏色、粗體、斜體與底線。
 - 要取得原始 markdown，請用 `/copy`，或改用 `-p`；`-p` 與 `--output-format` 的輸出不轉換。
 
-各元素的顯示方式見 [oh-my-moda/docs/usage.md 的「互動模式的 markdown 顯示」](../oh-my-moda/docs/usage.md#互動模式的-markdown-顯示)。
+| 元素 | 顯示方式 |
+|---|---|
+| `# 標題` | 粗體、斜體加底線；二級以下只有粗體 |
+| `**粗體**`、`*斜體*` | 粗體、斜體 |
+| 行內程式碼 | 程式碼色 |
+| `[文字](網址)`、`![替代文字](網址)` | `文字 (網址)`；文字與網址相同時只顯示一次 |
+| `www.` 開頭的網址 | 前面補 `http://` |
+| `&nbsp;` | 空白 |
+| 清單 | `- ` 或 `1. `；編號清單第二層用 `a.`、第三層用 `i.`，更深用數字 |
+| `> 引用` | `▎ ` 開頭的斜體 |
+| 程式碼區塊 | 只顯示內容，長行折行；要原文用 `/copy` |
+| 表格 | 框線繪製，每欄至少三格寬；太寬時儲存格內折行，仍放不下就逐列列出 `欄名: 內容` |
+
+原樣顯示：`~~文字~~`、`---`、HTML 標籤、`&nbsp;` 以外的 HTML 實體、工作清單的 `[ ]`／`[x]`、註腳、`[文字][參照]`、沒有配對的符號（如 `2 * 3`）。
+
+顏色：`COLORTERM` 為 `truecolor` 或 `24bit` 時用 24 位元色；否則 `TERM` 含 `256color` 時用 256 色；其他用 16 色。
 
 （對應 D-213）
 
@@ -5190,7 +5233,7 @@ ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工�
 - 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 用來放行以 `git` 開頭的命令；v0.10.0 以前（含）可能放行其他命令，見上方已知限制。
 - 同時指定 `--allowed-tools "Bash(git *)"` 與 `--disallowed-tools Bash` 時，deny 優先，整個 Bash 都會被拒絕。只想放行 git，請單獨使用 `--allowed-tools "Bash(git *)"`。
 - 只寫工具名稱的 deny（例：`Bash`）會把該工具從送給模型的工具清單中移除；`-p` 與互動模式都一樣。
-- 沒有用 `--tools` 或 settings `tools` 明確指定工具時，allow 清單點名的內建工具會一併開放（例：`--allowed-tools Edit` 會開放 Edit）。
+- `--allowed-tools` 只影響是否要求核准，不會新增工具；可用的工具由 `--tools`／設定 `tools` 決定。
 - 未知工具：印出 `ommd: warning: --allowed-tools: ignoring '<項目>': …` 到 stderr，該項目不套用，程式繼續執行（exit 0）。
 - settings.json 頂層也可以設 `allowedTools`／`disallowedTools`（字串或陣列，也接受 snake_case），會與 CLI 清單合併：
 
@@ -5268,6 +5311,9 @@ ommd -p --safe-mode "<訊息>"
 - `disableBypassPermissionsMode`、`disableAutoMode`：managed 設為啟用就生效，其他層無法解除；managed 寫 `false` 不會解除其他層的限制。使用者與專案各層之間，v0.12.0 起（尚未出版）任一層啟用就生效；更早版本的已知限制見 SA-173 一節（D-175）。
 - `hooks`：v0.11.0 起合併各層並全部執行，見「各層 hook 的合併與停用」（D-177）；v0.10.0 是 managed 有寫就整段取代。
 - v0.12.0 起（尚未出版），`sandbox`（SA-317）與 `skills`、`context`、`checkpoint` 逐鍵合併，沒有寫的鍵保留下層的值，`skills.paths` 取各層聯集（D-241）。`providers` 依供應商逐筆取代，同一個供應商的金鑰與端點不會來自不同層。
+  - `sandbox`（v0.12.0 起，尚未出版）：managed 只覆寫它寫出的鍵。`enabled`、`failIfUnavailable`、`allowUnsandboxedCommands`、`network.proxy`、`network.allowAllUnixSockets`、`credentials.preset` 以寫出的值為準；`excludedCommands`、`filesystem.*`、`network.allowedDomains`、`network.deniedDomains`、`certificateMasking.paths` 各層聯集去重，空陣列不清除下層。是否「寫出」看原始設定，明寫預設值也算，舊蛇形鍵名相同。
+  - **專案層放寬的鎖定**（v0.12.0 起，尚未出版）：有效的 `sandbox.enabled` 為 `true`，且 managed 或 `--settings` 明確寫出 `allowUnsandboxedCommands: false` 時，專案層的 `enabled`、`failIfUnavailable: false`、`excludedCommands`、`filesystem.allowWrite`、`filesystem.allowRead`、`network.allowedDomains`、`network.proxy`、`allowAllUnixSockets: true`，以及沙箱網域的 allow 規則都會忽略；`denyRead`、`denyWrite` 照常生效。只寫在使用者設定檔的 `false` 不構成鎖定。
+  - 逐鍵以 managed 為準的鍵：`skills.auto_load`、`context.autocompact`、`context.autoCompactWindow`、`context.summary_length`、`context.preserve_remember`、`checkpoint.enabled`、`checkpoint.max_checkpoints`、`checkpoint.cleanup_period_days`；未寫出的鍵不覆寫。
 - 其他區段（例如 `keybindings`、`statusLine`）不逐鍵合併：managed 有寫就整段取代。
 - **已知限制（v0.10.0～v0.11.x，v0.12.0 起修正）：managed 的 `sandbox` 須寫出完整設定。** 只寫其中一個鍵，也會取代使用者與專案的整段 `sandbox`；沙箱可能因此停用，`denyRead` 也會失效（SA-317）。
 - `null`、空物件與無法解析的值不算有寫。
