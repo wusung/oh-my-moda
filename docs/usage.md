@@ -3508,7 +3508,12 @@ jq -r '.source | if type == "object" then (if .type == "person" then "user" else
 - `ommd stop <id>` 可使用執行中 turn 的 session id。這些 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行時，回 not found。
 - `-p` 執行中按 Ctrl+C，結束狀態為被 SIGINT 終止（shell 顯示 130）。v0.9.0、v0.10.0 有時會以結束碼 1 結束；以結束碼判斷是否被中斷的腳本，在這些版本請同時處理 1 與 130（D-156）。
 
-與 Claude Code 的差異：Interrupt hook 執行期間，互動模式要等 hook 結束才處理下一句輸入；Claude Code 不等。hook 應儘快結束。
+v0.12.0 起（尚未出版），互動模式的 Interrupt hook 在背景執行，不必等它結束就能送出下一句，與 Claude Code 相同：
+
+- hook 拿到的 `session_id`、`cwd`、`scratchpad_dir` 是中斷當下的值；之後 `/clear`、恢復其他會話或切換 worktree 不影響它。
+- hook 還在跑時又中斷一次，兩個都會跑完。
+- ommd 結束時（`/exit`、Ctrl+D、SIGTERM、SIGHUP）還在執行的 hook 會被終止；需要跑完的工作請讓 hook 自行放到背景（例如 `nohup … >/dev/null 2>&1 &`）。
+- `-p`、`--bg` 與非互動模式不變，仍等 hook 結束。
 
 使用範例：
 ```bash

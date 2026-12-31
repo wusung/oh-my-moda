@@ -11,3 +11,5 @@ pub use hook::{
     StopInput, StopOutcome, UserPromptInput, UserPromptOutcome, claude_tool_name,
 };
 pub use interrupt::{InterruptDecision, InterruptSource};
+#[cfg(unix)]
+pub use hook::kill_live_trees;

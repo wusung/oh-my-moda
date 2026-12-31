@@ -71,6 +71,8 @@ pub use decision::{HookSource, PreToolUseDecision};
 pub use permission_request::{PermissionAnswer, PermissionRequestInput, PermissionRequestOutcome};
 pub use plugin::PluginHooks;
 pub use pre_compact::{PreCompactInput, PreCompactOutcome};
+#[cfg(unix)]
+pub use process_tree::live::kill_live_trees;
 pub use session_end::SessionEndInput;
 pub use session_start::{SessionStartInput, SessionStartOutcome};
 pub use stop::{StopInput, StopOutcome};
@@ -156,6 +158,7 @@ pub struct PreToolUseOutcome {
 }
 
 /// Hooks manager.
+#[derive(Clone)]
 pub struct Hooks {
     pub(crate) settings: Settings,
     /// `-p`／SDK 非互動模式下，長時間執行的 hook 會每 30 秒發出

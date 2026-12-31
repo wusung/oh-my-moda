@@ -13,6 +13,8 @@
 //!
 //! 正常完成的 turn 不觸發（`select!` 以 turn 優先）；hook 結果一律不改變中斷（FR-109-07）。
 
+#[cfg(unix)]
+mod background;
 mod between;
 mod esc_watch;
 mod signals;
@@ -202,6 +204,16 @@ async fn run_interrupt_hooks(
     source: &InterruptSource,
     trap: Option<signals::SignalTrap>,
 ) {
+    // FR-109-13：互動模式的 hook 在背景執行，下一句不必等它。
+    #[cfg(unix)]
+    if cfg.watch_keyboard && !cfg.print {
+        drop(trap);
+        match signals::take_signal() {
+            Some(sig) => signals::raise(sig),
+            None => background::spawn(hooks, cfg, source),
+        }
+        return;
+    }
     // `-p` 只有 SIGINT 會成為使用者中斷；行程隨即結束，不執行 hook。
     let ending = cfg.print && matches!(source, InterruptSource::Person { .. } | InterruptSource::PermissionDenied { .. });
     let run_hooks = async {

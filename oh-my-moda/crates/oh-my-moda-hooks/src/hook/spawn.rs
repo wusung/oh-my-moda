@@ -50,6 +50,13 @@ pub(super) fn command(hook: &HookCommand, context: &Value, plugin: Option<&Plugi
     if let Some(dir) = context.get("cwd").and_then(Value::as_str).map(Path::new).filter(|d| d.is_dir()) {
         cmd.current_dir(dir);
     }
+    // D-188：`Interrupt` hook 在背景執行，期間換會話會改掉這個變數；以中斷當下的值為準。
+    if context.get("hook_event_name").and_then(Value::as_str) == Some("Interrupt") {
+        match context.get("scratchpad_dir").and_then(Value::as_str) {
+            Some(dir) => cmd.env("OMMD_SCRATCHPAD_DIR", dir),
+            None => cmd.env_remove("OMMD_SCRATCHPAD_DIR"),
+        };
+    }
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     process_tree::isolate(&mut cmd);
     Ok(Some(cmd))
