@@ -30,3 +30,17 @@ SA-116、SA-127、D-210、SA-394、D-206、SA-022、SA-188、D-168、D-190、D-2
 - 不改程式、不改 backlog、不寫 `ACCEPTANCE PASS／FAIL`。
 
 ## Reply
+
+### 第 1～5 項（qa，2026-12-31；部署 ommd @ f6b02cfa8）
+
+| ID | QA 實測 | commit | 不符合 |
+|---|---|---|---|
+| SA-116（第 1 段） | FAIL | 403ca0b6f | 互動 `/status` 的 `Version` 缺 ` (oh my jet)`；未設模型時 `Model:` 空白（usage.md 為 `not set`） |
+| SA-127 | FAIL | f98e2a6c8 | project／local 層 hooks 警告只印相對路徑（usage.md 為完整路徑） |
+| D-210 | PASS | 613a3889a | — |
+| SA-394 | PASS | e055b7e22 | — |
+| D-206 | PASS | ccfee0c4b | — |
+
+- ❌ 均判為產品行為與文件不符，重現步驟與疑點見各驗收檔。
+- 插單 QA-SA-172（AC-172-19 D 項）：PASS，commit a1259747b；PM 已判定（0cef3bbc4）。
+- 下一項：SA-022。
