@@ -2,9 +2,9 @@
 **PR:** #1154 https://github.com/wusung/oh-my-moda/pull/1154
 **分支：** D-407-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-407-swe-20262792
-**Head：** 11df748b2d97bb3680429c7c9b5f8511cb9531f3
+**Head：** 37be332fa156176d1b2d0f613089263230ed2ce8
 **標題：** 技能布林欄位接受 yes、on、1
-**開立：** task_pr.py 2027-01-01 02:47:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 06:05:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-407
@@ -17,9 +17,9 @@
 
 行為變更：`user-invocable:` 留空的技能，現在不能由使用者呼叫。
 
-Commit `11df748b2`（其他相關測試由本 PR 的 CI 執行）：
+Commit `37be332fa`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-agent `--lib`：1725 項通過（run 53014415793）
-- oh-my-moda-cli `d407_`：2 項通過（run 53016246078）
+- oh-my-moda-agent `--lib`：1736 項通過（run 53044905590）
+- oh-my-moda-cli `d407_`：2 項通過（run 53045321584）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

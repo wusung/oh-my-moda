@@ -26,6 +26,14 @@
 
 不改 `slash_commands` registry（互動模式的 `Unknown command` 不在本單）；不改 `print_local` 的本機指令清單；不改 `stream-json` 與互動模式。
 
+**補充（lead 2027-01-01 審查）：「不存在」不能只看字形。**
+
+- 先排除已存在的命令：內建（`registry::find`）、使用者技能與自訂命令（`is_user_defined`）、外掛命令、MCP prompt（`/mcp__…`）。`commands/default/print_unavailable.rs` 已有同類判定，沿用它，不另寫一套。
+- `unsupported::COMMANDS`／`SKILLS` 的名稱維持現行「isn't available」回覆，不加提醒。
+- `--disable-slash-commands` 時不加提醒（CC 未實測，維持現況，寫進 Reply）。
+- 判定與提醒文字放新檔 `commands/default/print_unknown.rs`。`default.rs::run` 在 module-baseline 內（上限 215），呼叫處只加最少行數。
+- 可用清單不得列出 `user-invocable: false` 的技能。
+
 ## 衝突與行數
 
 - `default.rs` 約 280+ 行（不在 module-baseline，但目標 ≤ 800）。修法後仍須 ≤ 800。
@@ -47,6 +55,8 @@
 
 每案驗證：模型請求開頭是否含提醒文字、原文是否照送、結束碼 0、不發模型請求外的額外副作用。
 
+另加「已存在的命令不附提醒」：使用者自訂命令、使用者技能、外掛命令、`--disable-slash-commands` 四案；各以只改名稱為不存在者（或拿掉旗標）作對照。
+
 ## 限制與步驟
 
 - Commit（`SA-448:`）：測試 → 修正 → `<wt>/docs/usage.md` `-p` 斜線命令章節補說明（標「v0.12.0 起，尚未出版」）；筆記 `<wt>/docs/notes/swe/SA-448.md`。
@@ -65,3 +75,11 @@
 ### Lead 定案（2027-01-01）
 
 `-p` 符合邊界（首 `/`、首段僅 ASCII 英數/`_`/`-`/`:`、非現有路徑）的不存在斜線命令，原文照送模型並在開頭附 system-reminder，結束碼 0；其餘情形不附提醒。互動模式與 `stream-json` 不改。
+
+### Lead 審查（2027-01-01）：通過，可派
+
+正文已補「先排除已存在的命令」與對照測試。swe 名額空出即可派。
+
+### 執行者（2027-01-01）：swe-20262796
+
+lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「先排除已存在的命令」（先排除內建/使用者技能/外掛/MCP prompt 已存在的命令，不加提醒）與對照測試。執行者：swe-20262796，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-448-swe-20262796`，分支 `SA-448-swe-20262796`，從 main 建。名額空出即可派工，依 SA-448-lead.md 執行（新檔 `commands/default/print_unknown.rs`，測試 `cli/tests/it/sa448_unknown_slash_command.rs`），commit 訊息以 `SA-448:` 開頭。
