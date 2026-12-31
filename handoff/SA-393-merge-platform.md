@@ -50,3 +50,5 @@ Commit `0338696cc`：
 編譯檢查（agent、cli，含測試）與 `module_lint` 通過。全套測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1069 4a1d80315da55745e169a4d55f59191d3bcaf14f（pr_merge.py）

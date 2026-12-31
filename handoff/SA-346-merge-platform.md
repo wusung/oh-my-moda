@@ -81,3 +81,5 @@ Commit `3839ab8c1`：
 - oh-my-moda-cli `sa346_`：100 項通過（run 52898478276）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1058 2a17c8da722f521c208c67899ec648aa4a0d1ecc（pr_merge.py）

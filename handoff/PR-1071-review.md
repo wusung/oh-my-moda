@@ -19,3 +19,22 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1071-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ff6806637206d5db73cb67e543a0656b2c0896c9
+**Review：** PASS
+
+判定：D-108（PR #1071，head ff6806637206d5db73cb67e543a0656b2c0896c9）符合 REQ-168 FR-168-26 與 AC-168-32／AC-168-33，可合入 main。
+
+核對：
+1. 環境變數名稱、預設值、合法範圍與 REQ-168 官方依據表一致（crates/oh-my-moda-model/src/retry/policy.rs）：`CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` 預設 500 ms，合法 500～32000 ms；`CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` 預設 32000 ms，合法 32000～300000 ms。
+2. 套用對象正確：`Retrier::run` 以 `error_status == Some(529)` 判定 `is_overloaded`（src/retry.rs），涵蓋 HTTP 529（500..=599 → Server；category 回傳狀態碼 529）與串流 `overloaded_error`（StreamApiError.http_status 亦為 529）；非 529 錯誤仍用 `base_delay`/`max_delay`，抖動、重試次數、`Retry-After` 規則不變（policy.rs `delay()`）。
+3. AC-168-32：BASE=2000／MAX=64000 時持續 529 產生 [2000,4000,8000,16000,32000,64000×5] ms（policy 單元測試 `overloaded_delay_uses_custom_base_and_max`；整合測試 d108_overloaded_retry_env，FakeClock，11 次請求後放棄）；同樣設定下 503 維持預設 [500,1000,2000,…] 序列。
+4. AC-168-33／NFR-168-03：無效值（BASE=100/abc/0，MAX=400000）不截斷、不降為邊界值、不 panic、不影響結束碼，回預設值並於 stderr 印含變數名、實際值、合法範圍的警告（policy.rs `overloaded_delay_from_env` / `parse_overloaded_delay_ms`；對應單元測試已備）。
+5. 編譯相容：新增欄位後的 `RetryPolicy` 直接建構皆已補 `..Default::default()`（d048/d049/d244/sa332/sa365）；d106_default_retry 已使用 `..RetryPolicy::default()`；`delay()` 唯一呼叫點已同步四參數。
+6. swe 自報（供參考，非本審查獨立執行）：`retry::policy::tests` 7/7、`d108_overloaded_retry_env` 通過、model crate 124/124、`module_lint` OK 1577、無新違規。
+
+保留事項（不阻合入）：
+- FR-168-26 規定「未啟用 watchdog、fast mode 不套用」：本 crate `Retrier` 模組文件定義為未啟用 watchdog 的預設重試，watchdog 分層於 SA-168，且 model crate 無 fast_mode 概念（fast mode 屬 REQ-085），故此層無須再做分隔，快速模式屏蔽留給上層或後續任務。
+- 測試以 `unsafe std::env::set_var/remove_var` 異動處理程序環境變數；cargo 同一測試二進位檔內測試預設並行執行，多個測試若同時改同一變數有極小機率互相干擾，屬測試穩定性觀察，不影響功能正確性。
+
+備註：
+- PR 說明／提交訊息將兩變數簡寫為 `CLAUDE_CODE_OVERLOADED_RETRY_BASE/MAX_DELAY_MS`，實際常數名帶完整 `_DELAY_MS` 後綴，與 REQ-168 及 docs/usage.md 一致，無衝突。
