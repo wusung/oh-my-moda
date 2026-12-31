@@ -152,7 +152,7 @@ pub(crate) fn remove_stale_temps(ommd_dir: &Path);
 - 清單加 `.ommd/auth`，保留 `.ommd/.credentials.json`、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`。
 - `create_hidden_dirs` 加兩件事：`PrivateDir::at(~/.ommd/auth).ensure()`、`legacy::remove_stale_temps`。它在每個命令啟動前執行，所以中斷的登入留下的檔案最多保留 60 秒。
 - **目錄建立後不可刪除。** 登出只刪檔案。
-- `startup_hint`：目錄現在一定存在，沒有登入的使用者也會看到「ommd credentials」提示。改為目錄內有檔案才算存在。`chatgpt/` 在 #1097 有同樣問題，一併修正。
+- `startup_hint`：目錄現在一定存在，沒有登入的使用者也會看到「ommd credentials」提示。目錄內有檔案才算存在：#1097（585058d51）已為 `chatgpt/` 加上這個判斷，`auth/` 沿用同一個，不另寫一份。
 - `preset: "none"` 時不建立、不清除，與現在相同。
 
 ### 3.7 另外兩個檔（PR 2）
@@ -180,7 +180,7 @@ Changelog 要寫明：
 
 ## 5. PR 與 commit
 
-前置：PR #1097 合入。與 SA-369 PR 2（在 `StoreFile` 加 `connections`）改同一個檔，**D-361 PR 1 先做**；SA-369 的 `open`、`save` 改動移到 `PrivateDir::update` 內。SA-258 PR-C 也會用到 `PrivateDir`。
+前置：PR #1097 與 D-375 合入。D-375 把 `auth/store.rs` 的 `save` 暫時改為原地寫入，由 commit 3 的 `PrivateDir` 取代。與 SA-369 PR 2（在 `StoreFile` 加 `connections`）改同一個檔，**D-361 PR 1 先做**；SA-369 的 `open`、`save` 改動移到 `PrivateDir::update` 內。SA-258 PR-C 也會用到 `PrivateDir`。
 
 | PR | commit | 檔案 |
 |---|---|---|
