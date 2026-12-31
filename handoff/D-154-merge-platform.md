@@ -2,9 +2,9 @@
 **PR:** #1086 https://github.com/wusung/oh-my-moda/pull/1086
 **分支：** D-154-swe-20262760
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-20262760
-**Head：** 1bd19d3335196e49eee513585206e0985f4a2da4
+**Head：** ae6854183bb011f5001c32e11072e9f278711a93
 **標題：** D-154: 互動模式不再誤印 auto 權限模式說明
-**開立：** task_pr.py 2026-12-31 16:22:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 16:28:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-154
@@ -13,6 +13,8 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-154-swe-20262760
 交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-154-swe-20262760.md
 
 git log --oneline main..HEAD:
+ae6854183 Merge branch 'main' into D-154-swe-20262760
+d40355bcf D-154: 測試補齊旗標與設定的組合，並確認回覆與下載檔案
 1bd19d333 D-154: 記錄 commit hash 於 swe 筆記
 e14386897 D-154: 互動模式不再因 defaultMode=auto 誤印 auto 說明
 
