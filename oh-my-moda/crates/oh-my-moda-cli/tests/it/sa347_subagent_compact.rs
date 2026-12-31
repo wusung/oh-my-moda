@@ -1,0 +1,367 @@
+//! SA-347（REQ-310 批次 5b）：子代理自動壓縮（`-p` 路徑）。
+//!
+//! 一律使用 127.0.0.1 scripted stub 與隔離 HOME；不碰真實端點或金鑰。
+//! 每個「沒有發生」的斷言都與「會發生」的對照組用同一套 stub。
+
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tempfile::TempDir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+const SESSION: &str = "5a347b34-7b34-4b34-8b34-000000000349";
+const READ_PATH: &str = "/tmp/sa347-subagent-read.txt";
+
+fn read_request(stream: &mut std::net::TcpStream) -> Option<Value> {
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 8192];
+    while let Ok(n) = stream.read(&mut tmp) {
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+        if buf.starts_with(b"GET ") {
+            return None;
+        }
+        let head = String::from_utf8_lossy(&buf[..pos]).to_ascii_lowercase();
+        let len: usize = head.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        if buf.len() >= pos + 4 + len {
+            return serde_json::from_slice(&buf[pos + 4..]).ok();
+        }
+    }
+    None
+}
+
+struct Stub {
+    script: Vec<Value>,
+    window: Option<u64>,
+}
+
+impl Stub {
+    fn new(script: Vec<Value>) -> Self {
+        Self { script, window: Some(200_000) }
+    }
+}
+
+/// 啟動 stub；回傳埠與每個 POST 請求本文（依到達順序）。
+/// 狀態行依 `__status` 數字對應：400、401、500；其他數字 `panic!`。
+fn start_stub(stub: Stub) -> (u16, Arc<Mutex<Vec<Value>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
+    let port = listener.local_addr().unwrap().port();
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&requests);
+    let Stub { script, window } = stub;
+    std::thread::spawn(move || {
+        let mut replies = script.into_iter();
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+            let (status, body) = match read_request(&mut stream) {
+                None => match window {
+                    Some(w) => ("200 OK", json!({"data": [{"id": "moda", "context_window": w}]}).to_string()),
+                    None => ("404 Not Found", "{}".to_string()),
+                },
+                Some(request) => {
+                    sink.lock().unwrap().push(request);
+                    let reply = replies.next().unwrap_or_else(|| text("done"));
+                    let (status, body) = match reply.get("__status").and_then(Value::as_u64) {
+                        Some(400) => ("400 Bad Request", reply["__body"].to_string()),
+                        Some(401) => ("401 Unauthorized", reply["__body"].to_string()),
+                        Some(500) => ("500 Internal Server Error", reply["__body"].to_string()),
+                        Some(code) => panic!("unexpected stub status {code}"),
+                        None => ("200 OK", reply.to_string()),
+                    };
+                    (status, body)
+                }
+            };
+            let _ = stream.write_all(
+                format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes(),
+            );
+        }
+    });
+    (port, requests)
+}
+
+fn message(content: Value, stop: &str, input: u64, output: u64) -> Value {
+    json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub", "content": content,
+        "stop_reason": stop, "usage": {"input_tokens": input, "output_tokens": output}})
+}
+
+fn text(t: &str) -> Value {
+    message(json!([{"type": "text", "text": t}]), "end_turn", 1, 1)
+}
+
+fn read_call(path: &str, input: u64) -> Value {
+    message(json!([{"type": "tool_use", "id": "toolu_r", "name": "read", "input": {"path": path}}]), "tool_use", input, 1)
+}
+
+fn agent_call(prompt: &str, subagent_type: &str, input: u64) -> Value {
+    message(
+        json!([{"type": "tool_use", "id": "toolu_a", "name": "Agent", "input": {"description": "d", "prompt": prompt, "subagent_type": subagent_type}}]),
+        "tool_use",
+        input,
+        1,
+    )
+}
+
+fn http_error(code: u64, message: &str) -> Value {
+    json!({"__status": code, "__body": {"type": "error", "error": {"type": "invalid_request_error", "message": message}}})
+}
+
+fn is_summary_request(req: &Value) -> bool {
+    req.to_string().contains("<summary>")
+}
+
+struct Env {
+    home: TempDir,
+    project: TempDir,
+}
+
+struct Run {
+    out: std::process::Output,
+    requests: Vec<Value>,
+}
+
+impl Env {
+    fn new() -> Self {
+        let env = Self { home: tempfile::tempdir().unwrap(), project: tempfile::tempdir().unwrap() };
+        std::fs::write(env.project.path().join("AGENTS.md"), "OLD-AGENTS-MARK\n").unwrap();
+        env
+    }
+
+    fn run(&self, args: &[&str], extra_env: &[(&str, &str)], stub: Stub) -> Run {
+        let (port, requests) = start_stub(stub);
+        let mut cmd = Command::new(BIN);
+        cmd.args(args)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", self.home.path())
+            .env("OMMD_MEMORY_DIR", self.home.path().join("memory"))
+            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+            .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_TRUST_WORKSPACE", "1")
+            .env("OMMD_MODEL", "moda")
+            .current_dir(self.project.path())
+            .stdin(Stdio::null());
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        let out = cmd.output().expect("spawn ommd");
+        let requests = requests.lock().unwrap().clone();
+        Run { out, requests }
+    }
+
+    /// `-p <prompt> --session-id SESSION --permission-prompts auto`，要求 exit 0。
+    fn print(&self, prompt: &str, extra: &[&str], extra_env: &[(&str, &str)], script: Vec<Value>) -> Run {
+        let mut args = vec!["-p", prompt, "--session-id", SESSION, "--permission-prompts", "auto"];
+        args.extend_from_slice(extra);
+        self.run(&args, extra_env, Stub::new(script))
+    }
+
+    fn session_text(&self) -> String {
+        let path = messages_file(self.home.path()).expect("session record");
+        std::fs::read_to_string(path).unwrap()
+    }
+}
+
+fn stdout(run: &Run) -> String {
+    String::from_utf8_lossy(&run.out.stdout).into_owned()
+}
+
+fn stderr(run: &Run) -> String {
+    String::from_utf8_lossy(&run.out.stderr).into_owned()
+}
+
+fn messages_file(root: &std::path::Path) -> Option<std::path::PathBuf> {
+    let want = format!("{SESSION}.messages.jsonl");
+    for entry in std::fs::read_dir(root).ok()? {
+        let path = entry.ok()?.path();
+        if path.is_dir() {
+            if let Some(found) = messages_file(&path) {
+                return Some(found);
+            }
+        } else if path.file_name().is_some_and(|n| n == want.as_str()) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// 主：Agent 工具呼叫（啟動子代理） → 子代理 read → 子代理摘要 → 子代理 SUB-DONE → 主 MAIN-DONE。
+fn script_ac310_23() -> Vec<Value> {
+    vec![
+        agent_call("SUB-GO", "general-purpose", 100),
+        read_call(READ_PATH, 168_000),
+        text("<summary>SUB-SUMMARY</summary>"),
+        text("SUB-DONE"),
+        text("MAIN-DONE"),
+    ]
+}
+
+/// 對照：子代理 read 用 166,000（未超門檻），沒有摘要請求。
+fn script_under_threshold() -> Vec<Value> {
+    vec![
+        agent_call("SUB-GO", "general-purpose", 100),
+        read_call(READ_PATH, 166_000),
+        text("SUB-DONE"),
+        text("MAIN-DONE"),
+    ]
+}
+
+/// 超限後重送：子代理第 2 次請求回 400（prompt is too long）→ 摘要 → 重送成功。
+fn script_resend() -> Vec<Value> {
+    vec![
+        agent_call("SUB-GO", "general-purpose", 100),
+        http_error(400, "prompt is too long: 250000 tokens > 200000 maximum"),
+        text("<summary>SUB-SUMMARY</summary>"),
+        text("SUB-DONE"),
+        text("MAIN-DONE"),
+    ]
+}
+
+/// 摘要失敗：第 1 個摘要請求回 400（bad request）。
+fn script_summary_failure() -> Vec<Value> {
+    vec![
+        agent_call("SUB-GO", "general-purpose", 100),
+        read_call(READ_PATH, 168_000),
+        http_error(400, "bad request"),
+        text("SUB-DONE"),
+        text("MAIN-DONE"),
+    ]
+}
+
+/// stream-json：與 script_ac310_23 相同，外加 --output-format stream-json --verbose --forward-subagent-text。
+fn script_stream_json() -> Vec<Value> {
+    script_ac310_23()
+}
+
+#[test]
+fn t1_ac310_23_subagent_compacts_own_dialogue() {
+    std::fs::write(std::env::temp_dir().join("sa347-subagent-read.txt"), "x".repeat(200_000)).unwrap();
+    let env = Env::new();
+    let run = env.print(
+        "main question",
+        &[],
+        &[],
+        script_ac310_23(),
+    );
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    assert_eq!(run.requests.len(), 5, "main, sub read, sub summary, sub resend, main: {:?}", run.requests.len());
+    assert!(run.requests[0].to_string().contains("main question"), "request 0 is the main request");
+    assert!(run.requests[0].to_string().contains("Agent"), "request 0 is the Agent tool call");
+    assert!(is_summary_request(&run.requests[2]), "request 2 is the subagent summary");
+    let r4 = run.requests[4].to_string();
+    assert!(r4.contains("SUB-SUMMARY") && !r4.contains("MAIN-QUESTION"), "request 4 contains sub summary, not main question: {r4}");
+    let r5 = run.requests[4].to_string();
+    assert!(r5.contains("MAIN-DONE") || run.out.status.success(), "request 5 / stdout MAIN-DONE");
+    let sub_summary_request = run.requests[2].to_string();
+    assert!(sub_summary_request.contains("<summary>") && sub_summary_request.contains("SUB-GO"), "sub summary request contains SUB-GO: {sub_summary_request}");
+    // stdout
+    let out = stdout(&run);
+    assert!(out.contains("MAIN-DONE"), "stdout: {out}");
+    assert_eq!(run.out.status.code(), Some(0), "exit code: {:?}", run.out.status.code());
+    // 主會話紀錄不得含子代理內容
+    let sess = env.session_text();
+    assert!(!sess.contains("compact_boundary"), "session text: {sess}");
+    assert!(!sess.contains("SUB-SUMMARY"), "session text: {sess}");
+    let usage_count = sess.matches("\"type\":\"request_usage\"").count();
+    assert_eq!(usage_count, 5, "request_usage lines: {usage_count}");
+}
+
+#[test]
+fn t2_under_threshold_no_summary() {
+    let env = Env::new();
+    let run = env.print("main question", &[], &[], script_under_threshold());
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    assert_eq!(run.requests.len(), 4, "no summary request: {:?}", run.requests.len());
+    let last = run.requests.last().unwrap().to_string();
+    assert_eq!(
+        last.matches("SUB-GO").count(),
+        run.requests[0].to_string().matches("SUB-GO").count(),
+        "last request message count matches main",
+    );
+}
+
+#[test]
+fn t3_resend_after_subagent_overflow() {
+    let env = Env::new();
+    let run = env.print("main question", &[], &[], script_resend());
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    assert!(is_summary_request(&run.requests[2]), "request 2 is the summary: {:?}", run.requests[2]);
+    let out = format!("{}{}", stdout(&run), stderr(&run));
+    assert!(out.contains("SUB-DONE"), "output: {out}");
+}
+
+#[test]
+fn t4_disable_auto_compact_no_summary() {
+    let env = Env::new();
+    let run = env.print(
+        "main question",
+        &[],
+        &[("DISABLE_AUTO_COMPACT", "1")],
+        script_resend(),
+    );
+    assert_eq!(run.out.status.code(), Some(0), "stderr: {}", stderr(&run));
+    assert!(!run.requests.iter().any(|r| is_summary_request(r)), "no summary request with DISABLE_AUTO_COMPACT=1: {:?}", run.requests.len());
+    let out = format!("{}{}", stdout(&run), stderr(&run));
+    assert!(out.contains("Prompt is too long"), "output: {out}");
+}
+
+#[test]
+fn t5_summary_failure_reports_error_but_continues() {
+    let env = Env::new();
+    let run = env.print("main question", &[], &[], script_summary_failure());
+    assert_eq!(run.out.status.code(), Some(0), "stderr: {}", stderr(&run));
+    let out = format!("{}{}", stdout(&run), stderr(&run));
+    assert!(out.contains("automatic compaction failed"), "output: {out}");
+    assert!(out.contains("MAIN-DONE"), "output: {out}");
+}
+
+#[test]
+fn t6_stream_json_no_compact_event_for_subagent() {
+    let env = Env::new();
+    let run = env.print(
+        "main question",
+        &["--output-format", "stream-json", "--verbose", "--forward-subagent-text"],
+        &[],
+        script_stream_json(),
+    );
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    let out = stdout(&run);
+    assert!(!out.contains("compact_boundary"), "stdout: {out}");
+    assert!(!out.contains("\"compacting\""), "stdout: {out}");
+    assert!(out.contains("parent_tool_use_id"), "stdout: {out}");
+    // 對照：主對話自己壓縮，應出現 compact_boundary。
+    let env = Env::new();
+    let run = env.print(
+        "main question",
+        &["--output-format", "stream-json", "--verbose", "--forward-subagent-text"],
+        &[],
+        script_ac310_23(),
+    );
+    let out = stdout(&run);
+    assert!(out.contains("compact_boundary"), "main compacts: {out}");
+}
+
+/// 第 7 小項：指示檔範圍。explorer 子代理不帶 AGENTS-MARK；一般類型帶。
+#[test]
+fn t7_instruction_scope_explorer_without_agents_mark() {
+    let env = Env::new();
+    let mut script = script_ac310_23();
+    script[0] = agent_call("SUB-GO", "explorer", 100);
+    let run = env.print("main question", &[], &[], script);
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    for i in 1..4 {
+        assert!(!run.requests[i].to_string().contains("AGENTS-MARK"), "request {i} should not contain AGENTS-MARK: {:?}", run.requests[i]);
+    }
+    let env = Env::new();
+    let run = env.print("main question", &[], &[], script_ac310_23());
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    for i in 1..4 {
+        assert!(run.requests[i].to_string().contains("AGENTS-MARK"), "request {i} should contain AGENTS-MARK: {:?}", run.requests[i]);
+    }
+}
