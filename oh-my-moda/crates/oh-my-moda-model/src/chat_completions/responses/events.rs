@@ -106,48 +106,52 @@ impl ResponsesStream {
 
     /// 確保 `output_index` 的區塊已開啟（不同 output_index 或種別先關舊開新）。
     fn ensure_block(&mut self, events: &mut Vec<Value>, output_index: i64, kind: ItemKind) {
-        match &self.current {
-            Some(c) if c.output_index == output_index && c.kind == kind => {}
-            _ => {
-                self.close_block(events);
-                let block_index = self.next_block_index;
-                self.next_block_index += 1;
-                let content_block = match kind {
-                    ItemKind::Message => json!({"type": "text", "text": ""}),
-                    ItemKind::Reasoning => json!({"type": "thinking", "thinking": "", "signature": ""}),
-                };
-                if !self.message_started {
-                    self.message_started = true;
-                    events.push(json!({
-                        "type": "message_start",
-                        "message": {
-                            "id": self.id.as_deref().unwrap_or(""),
-                            "type": "message",
-                            "role": "assistant",
-                            "model": self.model,
-                            "content": []
-                        }
-                    }));
-                }
+        let need_new = match &self.current {
+            Some(c) if c.output_index == output_index && c.kind == kind => false,
+            _ => true,
+        };
+        if need_new {
+            self.close_block(events);
+            let block_index = self.next_block_index;
+            self.next_block_index += 1;
+            let content_block = match kind {
+                ItemKind::Message => json!({"type": "text", "text": ""}),
+                ItemKind::Reasoning => json!({"type": "thinking", "thinking": "", "signature": ""}),
+            };
+            if !self.message_started {
+                self.message_started = true;
                 events.push(json!({
-                    "type": "content_block_start",
-                    "index": block_index,
-                    "content_block": content_block
+                    "type": "message_start",
+                    "message": {
+                        "id": self.id.as_deref().unwrap_or(""),
+                        "type": "message",
+                        "role": "assistant",
+                        "model": self.model,
+                        "content": []
+                    }
                 }));
-                self.current = Some(Item {
-                    output_index,
-                    kind,
-                    block_index,
-                    sent_bytes: 0,
-                    summary_index: None,
-                });
             }
+            events.push(json!({
+                "type": "content_block_start",
+                "index": block_index,
+                "content_block": content_block
+            }));
+            self.current = Some(Item {
+                output_index,
+                kind,
+                block_index,
+                sent_bytes: 0,
+                summary_index: None,
+            });
         }
     }
 
     /// 目前開著區塊的 Anthropic 索引。
     fn current_block_index(&self) -> i64 {
-        self.current.map(|c| c.block_index).unwrap_or(self.next_block_index)
+        self.current
+            .as_ref()
+            .map(|c| c.block_index)
+            .unwrap_or(self.next_block_index)
     }
 
     /// 處理單一 `response.output_item.done` / 輸出陣列項目。
@@ -258,10 +262,13 @@ impl ResponsesStream {
     /// `stream: true` 回的整份 JSON（最上層 `"object":"response"`）。
     /// 回傳 true 表示已處理，呼叫端可直接回傳。
     fn feed_response_wrapper(&mut self, event: &Value, events: &mut Vec<Value>) -> bool {
-        let resp = event
-            .get("response")
-            .and_then(Value::as_object)
-            .unwrap_or(event);
+        let resp: &Map<String, Value> = match event.get("response").and_then(Value::as_object) {
+            Some(m) => m,
+            None => match event.as_object() {
+                Some(m) => m,
+                None => return false,
+            },
+        };
         if resp.get("object").and_then(Value::as_str) != Some("response")
             && resp.get("status").is_none()
             && resp.get("output").is_none()
@@ -298,7 +305,7 @@ impl ResponsesStream {
         }
         if let Some(output) = resp.get("output").and_then(Value::as_array) {
             for (i, item) in output.iter().enumerate() {
-                self.process_output_item(i as i64, item, &mut events);
+                self.process_output_item(i as i64, item, events);
             }
         }
         true
@@ -336,16 +343,16 @@ impl ResponsesStream {
         if self.current.as_ref().map(|c| c.output_index != output_index).unwrap_or(true)
             || self.current.as_ref().map(|c| c.kind != kind).unwrap_or(false)
         {
-            self.close_block(&mut events);
+            self.close_block(events);
             self.current = None;
         }
-        self.ensure_block(&mut events, output_index, kind);
+        self.ensure_block(events, output_index, kind);
     }
 
     fn feed_text_delta(&mut self, event: &Value, events: &mut Vec<Value>) {
         let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
         let delta = event.get("delta").and_then(Value::as_str).unwrap_or("");
-        self.ensure_block(&mut events, output_index, ItemKind::Message);
+        self.ensure_block(events, output_index, ItemKind::Message);
         if let Some(c) = self.current.as_mut() {
             c.sent_bytes += delta.len();
         }
@@ -363,7 +370,7 @@ impl ResponsesStream {
         let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
         let delta = event.get("delta").and_then(Value::as_str).unwrap_or("");
         self.refused = true;
-        self.ensure_block(&mut events, output_index, ItemKind::Message);
+        self.ensure_block(events, output_index, ItemKind::Message);
         if let Some(c) = self.current.as_mut() {
             c.sent_bytes += delta.len();
         }
@@ -381,7 +388,7 @@ impl ResponsesStream {
             .get("summary_index")
             .and_then(Value::as_u64)
             .map(|n| n as usize);
-        self.ensure_block(&mut events, output_index, ItemKind::Reasoning);
+        self.ensure_block(events, output_index, ItemKind::Reasoning);
         let prev = self.current.as_ref().and_then(|c| c.summary_index);
         let need_newline = prev.is_some() && prev != summary_index;
         let text = if need_newline {
@@ -406,16 +413,15 @@ impl ResponsesStream {
         if let Some(tool) = self.tools.iter_mut().find(|t| t.args.is_empty()) {
             tool.args.push_str(delta);
         }
-        let _ = events;
     }
 
     fn feed_output_item_done(&mut self, event: &Value, events: &mut Vec<Value>) {
         let output_index = event.get("output_index").and_then(Value::as_i64).unwrap_or(-1);
         let item = event.get("item").unwrap_or(event);
         // 先處理項目（讀取目前區塊的 sent_bytes），再關閉區塊。
-        self.process_output_item(output_index, item, &mut events);
+        self.process_output_item(output_index, item, events);
         if self.current.as_ref().map(|c| c.output_index == output_index).unwrap_or(false) {
-            self.close_block(&mut events);
+            self.close_block(events);
         }
     }
 
@@ -430,7 +436,7 @@ impl ResponsesStream {
         }
     }
 
-    fn feed_incomplete(&mut self, event: &Value, events: &mut Vec<Value>) {
+    fn feed_incomplete(&mut self, event: &Value, _events: &mut Vec<Value>) {
         if let Some(resp) = event.get("response").and_then(Value::as_object) {
             let reason = resp
                 .get("incomplete_details")
