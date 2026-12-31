@@ -139,6 +139,7 @@ M3（PM 已於 2026-12-05 裁決：M3，不插 M2 佇列；現行 M2 佇列 SA-1
 | 互動 `claude --resume` | 畫面顯示「settings hook deferred Bash／Resume with -p --resume to continue.」；不重觸發 `PreToolUse`、不執行；送新訊息後該 call 補錯誤結果 |
 
 - 待裁決（lead／pm，皆為比 CC 嚴格的 ommd 自訂）：恢復時無決定是否執行；子代理內 `defer` 改為拒絕；換 cwd 拒絕執行。
+- **PM 裁決（2027-01-01）：三項都照 CC，不另立 ommd 自訂。** 理由：恢復時 hook 重新觸發且 payload 含 `cwd`，執行仍由使用者的 hook 與權限規則決定；子代理內 `defer` 本來就不執行工具。`docs/usage.md` 寫明：hook 無決定時 allow 規則仍放行、換目錄恢復會在新目錄執行、收到決定前帶 prompt 且再次 `defer` 會遺失 pending。恢復時以**目前的**設定與工作目錄重跑全部權限檢查（lead、PM），不沿用暫停當時的判定。
 - 未測：互動中下 `/resume` 指令、`-p --continue`、`updatedInput`。
 - `num_turns` 在恢復回合出現 13～16 的異常值，原因不明，不列需求。
 
