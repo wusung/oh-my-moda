@@ -40,3 +40,5 @@ Commit `e599f5ab8`：
 既有測試只改 `sa318_print_unavailable.rs` 的 `unsupported_names_yield_to_user_definitions`：同名自訂的 `/memory`、`/init` 由「送原文」改為「送展開後的內容」。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1080 cde31137092377a20b1a85a9d1f7c55504e6fb26（pr_merge.py）
