@@ -437,6 +437,8 @@ jobs:
         run: |
           base=$(git merge-base origin/main HEAD); [ "$base" = "$(git rev-parse HEAD)" ] && base=HEAD^1
           python3 -I scripts/py/module_lint.py --base "$base"
+      - name: 受管呼叫的位置（callsite_lint；新增入口須寫進 scripts/callsites.json）
+        run: python3 -I scripts/py/callsite_lint.py
       - name: bash -n
         run: |
           n=0; bad=0
