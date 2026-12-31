@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1088-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a7faa3b13a503f156e8f2732e39900905ee2d215
+**Review：** PASS
+
+摘要：PR #1088（SA-393 第 2 張：代理作為主會話時啟動其內嵌 MCP 伺服器），11 個檔案 +324/−50，全部 .rs 改動在 crates/ 內，docs 為說明文件；自動檢查無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源／策略路徑、無憑證。實作與 SA-393-merge-platform.md 行為說及 REQ-332 P8／FR-332-22 一致：`register_mcp_tools` 建立 `McpSession` 前，由 `session_agent.join_mcp_servers` 將主會話代理的內嵌伺服器併入設定並以 `tool_filter.exempt` 登記（不受 `tools` 限制，仍受 `disallowedTools` 限制）；`mcp_run.select` 被抽出供主會話與委派共用，與主會話伺服器同名時使用主會話者且只警告一次；互動模式改為先套用代理、再登記 MCP，順序與 `-p` 相同；`apply_to_agent` 與 `apply_with` 重建 `ToolFilter` 時皆以 `keeping` 保留 `exempt`。`-p`、`ommd agent-prompt`、`ommd subagent create` 不啟動內嵌伺服器（無主會話代理時 `join_mcp_servers` 不做任何事）。新增 `cli/tests/it/sa393_session_mcp.rs` 10 項整合測試（啟動／關閉、呼叫核准、`tools` 不限但 `disallowedTools` 生效、同名讓主會話、settings agent、policy／trust、未知 ref 僅警告、子代理沿用、resume 再啟動、互動模式供給）與 `tool_filter/tests.rs` 2 項單元測試；sa393_agent_mcp.rs 僅開放可複用輔助函式。任務合併單記錄的 CI 執行已顯示 sa393_ 26 項、sa035_ 55 項、sa305_ 17 項、sa381_ 28 項、agent --lib 1646 項通過，故不以測試失敗列為 FAIL 理由。各驗收條件（P8 同會話連線、同名讓主會話、tools／disallowedTools 比對、--strict-mcp-config／--bare／拒絕清單／資料夾信任照舊適用）皆有對應實作。
+
+備註：
+- 本審查為僅讀靜態審查，未在本地重新執行 cargo build／test；最終合入仍以 CI build／test／lint 與 merge-guard 腳本判定為準。
+- `exempt` 伺服器前綴以 `normalize(name).to_ascii_lowercase()` 組成，`Names::from_list` 經 `canonical` 後再 `normalize`；常見名稱已由單元測試覆蓋，極端符號伺服器名的正規化一致性未由本張額外測試，屬現有設計取捨，不列為缺陷。
