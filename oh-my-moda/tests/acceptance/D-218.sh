@@ -171,6 +171,7 @@ def case_ac2(tag="a2"):
     d, proj, ok, up = interrupt_case(tag, cmds=("touch m1", "touch m2", "touch m3"))
     if not (ok and up): check("2a", False, "起始失敗"); return
     st = watch(tag)
+    wait_for(tag, lambda s: st["n"] >= 1, 5)   # 取樣執行緒先看到第一個詢問才按 Esc（回答後選單移出畫面，晚取樣會算成 0）
     tm("send-keys", "-t", tag, "Escape"); time.sleep(3)
     st["stop"] = True; time.sleep(0.2)
     s = screen(tag); mk = marks(proj); finish(tag, d)
@@ -179,6 +180,7 @@ def case_ac2b(tag="a2b"):
     d, proj, ok, up = interrupt_case(tag, cmds=("touch m1", "touch m2", "touch m3"))
     if not (ok and up): check("2b", False, "起始失敗"); return
     st = watch(tag)
+    wait_for(tag, lambda s: st["n"] >= 1, 5)
     keysend(tag, "L:1")   # SA-355 M12：1＝Yes（數字鍵直接作答）
     up2, _ = wait_for(tag, lambda s: st["n"] >= 2, 15)
     tm("send-keys", "-t", tag, "Escape"); time.sleep(3)
@@ -250,21 +252,18 @@ def case_ac7(tag="a7"):
     tm("send-keys", "-t", tag, "Escape"); time.sleep(3)
     ints = sorted(glob.glob(d + "/cap/int.*.json")); stops = glob.glob(d + "/cap/stop.*.json")
     p = json.load(open(ints[0])) if ints else {}
-    binary_new = b"permission_denied" in open(BINP, "rb").read()
-    # 工作中按 Esc 的值（對照基準；FR-316-06：執行檔尚未含新格式時，詢問中的 Esc 與工作中相同）
+    # FR-316-06 → REQ-109 FR-109-04：詢問中的 Esc 用「權限提示中按 Ctrl+C」列（user／permission_denied／terminal）；工作中的 Esc 為 user／stop／terminal（對照）
     wt = "a7w"; d2, proj2, ok2 = new(wt, cfg=cfg, delay=8)
     keysend(wt, "L:go", "Enter"); time.sleep(2); tm("send-keys", "-t", wt, "Escape"); time.sleep(3)
     wints = sorted(glob.glob(d2 + "/cap/int.*.json")); wp = json.load(open(wints[0])) if wints else {}
     finish(wt, d2)
-    strip = lambda x: {k: v for k, v in x.items() if k not in ("cwd", "scratchpad_dir", "session_id")}
-    same_as_work = bool(wp) and strip(p) == strip(wp)
-    exp = wp
+    val = lambda x: (x.get("source"), x.get("reason"), x.get("via"))
     # 對照：正常完成後 Stop 應執行一次
     keysend(tag, "L:next", "Enter"); wait_for(tag, lambda s: "D218-ECHO" in s or "D218-DONE" in s, 15); time.sleep(2)
     stops2 = glob.glob(d + "/cap/stop.*.json"); finish(tag, d)
-    check("7", len(ints) == 1 and same_as_work and not stops and len(stops2) == 1,
-          "Interrupt 次數=%d（應 1）；詢問中 Esc payload=%s；工作中 Esc payload=%s（應相同，不含 cwd／session）；執行檔含 permission_denied=%s；ESC 後 Stop 次數=%d（應 0）；對照：正常完成後 Stop=%d（應 1）" % (
-              len(ints), json.dumps(strip(p), ensure_ascii=False), json.dumps(strip(wp), ensure_ascii=False), binary_new, len(stops), len(stops2)))
+    check("7", len(ints) == 1 and val(p) == ("user", "permission_denied", "terminal") and val(wp) == ("user", "stop", "terminal") and not stops and len(stops2) == 1,
+          "Interrupt 次數=%d（應 1）；詢問中 Esc 的 source／reason／via=%s（應 user、permission_denied、terminal）；工作中 Esc=%s（應 user、stop、terminal）；ESC 後 Stop 次數=%d（應 0）；對照：正常完成後 Stop=%d（應 1）" % (
+              len(ints), val(p), val(wp), len(stops), len(stops2)))
 def case_ac8(tag="a8"):
     case_ac1(tag="a8", cols=18, rows=8, i="8")
 
