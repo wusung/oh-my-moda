@@ -93,3 +93,14 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
 - AC-007-BOOL-01：`disable-model-invocation: yes` → 模型呼叫被拒且不在清單；只改 `no` → 可呼叫。
 - AC-007-BOOL-02：`user-invocable:`（空值）→ `/名稱` 被拒；刪掉該行 → 可執行。
 
+## CC 2.1.358 實測：空內文與未知 frontmatter 欄位 （sa 2027-01-01，`docs/architecture/SA-3SHORT/`，bwrap 斷網、假 HOME 與假 managed 檔）
+
+| `SKILL.md` | 清單 | 呼叫（`Skill` 工具與 `/名稱` 相同） |
+|---|---|---|
+| 0 bytes | 列出，描述「Skill」 | 載入，只有「Base directory for this skill: …」 |
+| 只有 frontmatter、內文只有空白 | 列出（用 description） | 同上，內文空 |
+| 無 frontmatter | 描述取首行 | 載入內文 |
+| 未知欄位（含巢狀、`Allowed_Tools`） | 列出 | 忽略欄位，內文照常 |
+| frontmatter YAML 壞掉（未閉合 `[`） | 列出，description 仍讀到 | 內文照常 |
+
+皆不報錯、exit 0。

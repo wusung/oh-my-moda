@@ -153,3 +153,10 @@ v0.12.0。
 
 - `/run` 與 CC 的內建 skill `/run` 同名。選項：(a) 依 FR-313-20 保留為 `!` 別名（ommd 自訂）；(b) 移除直接執行，名稱留給之後的內建 skill（對標 CC）。SA 建議 (b)：`!` 已涵蓋用途，且符合產品原則。採 (b) 時 FR-313-20、AC-313-19、20 改為「`/run <命令>` 不執行任何命令」。
 - 2026-12-31：D-354。新增 FR-313-20、AC-313-19、20、OQ-D354。
+
+## CC 2.1.358 實測：`!` 命令與權限、沙箱 （sa 2027-01-01，`docs/architecture/SA-3SHORT/`，bwrap 斷網、假 HOME 與假 managed 檔）
+
+- `permissions.deny`（`Bash`、`Bash(touch:*)`，user 與 managed 兩層）**不擋** `!` 命令：命令照常執行。
+- `sandbox.enabled`＋`failIfUnavailable`＋`allowUnsandboxedCommands:false`（user 與 managed）：`!` 仍能寫到工作目錄外。同設定下模型的 `Bash` 因本次沙盒無法建巢狀 namespace 而失敗，故判定 `!` 不經沙箱包裝；**沙箱可正常啟動的環境未測**。
+- managed `disableSkillShellExecution` 不影響 `!`。
+- `!` 執行後會送一次模型請求。
