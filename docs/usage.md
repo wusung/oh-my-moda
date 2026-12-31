@@ -240,7 +240,10 @@ Type "y 1" to run it once or "n 1" to refuse.
 （對應 SA-395 / REQ-047）
 
 ### --teleport <SESSION-ID>
-載入指定的會話（需先透過 `ommd --teleport` 建立新會話或環境變數 `OMMD_TELEPORT_KEY` 驗證）。此功能用於在終端機間傳遞會話狀態。
+載入本機既有的會話（會話 ID 或名稱；不帶值時載入最近使用的），不建立新會話。
+
+- 互動模式：`/teleport <session-id>` 切換到另一個會話，`/teleport` 返回切換前的會話。連續切換時返回前一個。（v0.12.0 起一般啟動也能返回，尚未出版）
+- `ommd -p --teleport <session-id>` 以該會話的歷史送出請求（v0.12.0 起，尚未出版）。沒有 `-p`、沒有提示詞且 stdin 不是終端時，只印提示後結束。
 （對應 SA-053）
 
 ### 預設工具集
