@@ -59,7 +59,7 @@ impl FileChange {
                 (&["path", "old_string", "new_string", "replace_all"], ("Edit file", content))
             }
             "NotebookEdit" => {
-                let plan = crate::tool::notebook_edit::plan::plan(Path::new(path), args, |p| std::fs::read(p))
+                let plan = crate::tool::notebook_edit::plan::plan(Path::new(path), args, |p| read_regular(p, u64::MAX))
                     .ok()?;
                 let content = compare(plan.before, plan.after);
                 (&["notebook_path", "new_source"], ("Edit notebook", content))

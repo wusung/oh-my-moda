@@ -48,29 +48,29 @@ impl FilePreview {
         let path = Path::new(raw);
         let content = match tool {
             "write" => {
-            let new = text("content")?.to_string();
-            match std::fs::metadata(path) {
-                Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Content::Created(new),
-                _ => match read_regular(path, MAX_EXISTING).ok().and_then(|bytes| String::from_utf8(bytes).ok()) {
-                    Some(old) => Content::Known { old, new },
-                    None => Content::Overwritten(new),
-                },
+                let new = text("content")?.to_string();
+                match std::fs::metadata(path) {
+                    Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Content::Created(new),
+                    _ => match read_regular(path, MAX_EXISTING).ok().and_then(|bytes| String::from_utf8(bytes).ok()) {
+                        Some(old) => Content::Known { old, new },
+                        None => Content::Overwritten(new),
+                    },
+                }
             }
-        }
-        "edit" => {
-            let replace_all = edit::replace_all(args).unwrap_or(false);
-            match edit::plan(path, text("old_string")?, text("new_string")?, replace_all, |path| read_regular(path, MAX_EXISTING)) {
+            "edit" => {
+                let replace_all = edit::replace_all(args).unwrap_or(false);
+                match edit::plan(path, text("old_string")?, text("new_string")?, replace_all, |path| read_regular(path, MAX_EXISTING)) {
+                    Ok(plan) => Content::Known { old: plan.before, new: plan.after },
+                    Err(_) => Content::Edited,
+                }
+            }
+            "NotebookEdit" => match crate::tool::notebook_edit::plan::plan(path, args, |p| read_regular(p, MAX_EXISTING)) {
                 Ok(plan) => Content::Known { old: plan.before, new: plan.after },
                 Err(_) => Content::Edited,
             }
-        }
-        "NotebookEdit" => match crate::tool::notebook_edit::plan::plan(path, args, |p| std::fs::read(p)) {
-            Ok(plan) => Content::Known { old: plan.before, new: plan.after },
-            Err(_) => Content::Edited,
-        },
-        _ => return None,
-    };
-    Some(Self { path: visible_inline(&shown_path(raw)), content })
+            _ => return None,
+        };
+        Some(Self { path: visible_inline(&shown_path(raw)), content })
     }
 
     /// 增刪行數（不送模型，僅寫會話紀錄與狀態列）。

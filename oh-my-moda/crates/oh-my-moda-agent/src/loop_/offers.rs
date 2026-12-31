@@ -125,7 +125,7 @@ impl AgenticLoop {
         !matches!(asked, RuleDecision::Ask(_)) && suggest::candidates(&command, shell, &ctx.cwd, ctx.home.as_deref()).is_some()
     }
 
-    /// 寫入（write、edit、notebook_edit）切換為 accept edits。只在 Manual 模式提供；效果檢查以 AcceptEdits 判定（c-2b）。
+    /// 寫入（write、edit、NotebookEdit）切換為 accept edits。只在 Manual 模式提供；效果檢查以 AcceptEdits 判定（c-2b）。
     /// 回傳判定過的寫入目標，讓套用與畫面核對（審查第 2 點）。
     fn accept_edits_offered(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> Option<PathBuf> {
         let file_write = matches!(ctx.tool_name, "write" | "edit" | "NotebookEdit");
