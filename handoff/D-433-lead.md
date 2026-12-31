@@ -42,3 +42,19 @@
 
 - 八個位置、父目錄存在與不存在、已存在、使用者層與專案層明列、命令執行期間主機端寫入、家目錄不可寫都有涵蓋，對照只差一個條件。
 - 送審時附上修正前失敗的實際輸出，以及各檔讀取端遇到佔位內容時的行為核對表。
+
+### Lead 補充（architect 第六輪，2027-01-01）：改產品前先看
+
+依據 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` A.2「D-433 接在後面時」：
+
+- `read_only` 查不到種類就會用 JSON 檔佔位。每個新位置都要自己登記種類：`~/.ssh` 用 `Mark::Dir`，`remote-authorized-keys` 用註解檔。
+- SA-366（#1097）會在 `ommd` 那一組加入**目錄** `.ommd/chatgpt`，合入後要登記 `Mark::Dir`。做法要讓 `CATEGORIES` 新增項目時若沒有指明是檔案或目錄，編譯或單元測試就會失敗，不要靠記得去補。
+- `~/.ssh` 的 0700 只能套在它自己身上，不可套用到所有 `Mark::Dir`。
+
+### Lead 補充（triage 讀碼提出，未實測，2027-01-01）：並行缺口，本單一併處理
+
+`credentials::plan` 以「是否存在」決定掛載方式。命令 A 建立的佔位檔，會讓同時執行的命令 B 判為「已存在」而改走 `Hidden`；B 沒有持有該佔位的共享鎖。A 結束時刪除佔位，B 的掛載隨之失效，B 就能建立該檔。
+
+1. 先補重現測試（真 `bwrap`）：A 先執行並停住 → 啟動 B 並停住 → A 結束 → B 嘗試建立 `~/.config/ommd/remote-authorized-keys` 與 `~/.ssh/authorized_keys` → 必須失敗，B 結束後不存在。對照：B 單獨執行時的結果相同。
+2. 修法：判斷「已存在」時，內容或標記是 ommd 佔位的要視同不存在，走佔位路徑並加入共享鎖（`placeholder.rs` 既有的加入流程）。兩個 ommd 行程同時執行時也要成立。
+3. 主機端讀取：`~/.ommd/.credentials.json` 出現佔位時，`readable_store_path` 只看新檔是否存在，只有舊檔 `~/.moda/auth.json` 的使用者會暫時讀到空內容，等於被登出。要讓讀取端把佔位視同不存在，並加測試。

@@ -106,3 +106,17 @@ check 與 module_lint 通過後 commit。hooks `--lib`、cli `sa348_`、agent `-
 ### Lead 審查 `facb162ed`（2027-01-01）：通過
 
 符號連結案例的對照只差 `src` 的種類，寫法正確。補上實跑結果後等 C1 合入。
+
+### swe-20262796（2027-01-01）：D-405 C2 實跑結果
+
+Commit `348b8fcb4`、`c149599a6`、`facb162ed`。
+
+| 測試 | 結果 | run |
+|---|---|---|
+| config `--lib d405_` | 2 passed | 53010612447 |
+| cli `d405_` | 12 passed | 53011463265 |
+| cli `sa348_` | 60 passed | 53011981799 |
+| agent `--lib plugin::hooks` | 42 passed | 53013657670 |
+| hooks `--lib`（`facb162ed`） | 261 passed | 53019651325 |
+
+PR 等 C1 合入後開，請給放行指令。

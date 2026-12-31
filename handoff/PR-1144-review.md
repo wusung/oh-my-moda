@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1144-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f1a6e86458b0d508386fb4131912bbadd59ac1c7
+**Review：** PASS
+
+三份 diff 已全部讀完，並在 worktree 核對讀鍵迴圈、回合中監看、排隊、送出與縮放路徑。未發現可重現且須退回的缺陷。範圍符合 REQ-335 的 PR (a)；`question_card`、AC-335-19、刪除紀錄／復原／詞典斷詞依裁決不在本單。改到的既有測試（含 `sa201_bar_typed_placeholder_is_literal`）與 FR-335-10 及 lead 裁決一致。自動檢查的 `docs/usage.md:4849` 是既有的標記字串，不在本 PR 的改動段落。本次為靜態審查，未查 CI 結果，也未以測試失敗作為判定依據。
+
+**備註：**
+- `Editor::settle`（`bottom_bar/edit.rs`）搭配 `read_burst` 只等 30 ms：閒置時若方向鍵序列在 ESC 之後停頓超過 30 ms（例如慢速 SSH），ESC 會被丟掉，`[D` 會成為文字；改動前會保留到下一批。AC-335-18 的 10 ms 情境不受影響，且 `settle` 是設計指定的做法。
+- 推測性風險（未實測）：`Waiter::run` 以畫面文字（`take_input_draft`）比對並可能接回草稿；逐行模式把超過 3 行的內容併成一段後，比對可能不一致而重複接上，佔位符會成為一般文字。
+- 推測性風險（未實測）：短貼上改為一般字元後，若同一批讀取在 Enter 之後還有整行（無 bracketed paste 的突發輸入），`Read::Raw` 路徑會把貼上中的 `/` 行拆成命令。
+- `interactive::queued::tests` 在 binary crate，swe 紀錄顯示本機只通過編譯；合併前確認 CI log 有 `a_lost_paste_never_runs_a_command` 與 `a_cached_paste_is_expanded`。

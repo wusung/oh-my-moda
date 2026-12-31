@@ -253,3 +253,7 @@ FR-050-04、AC-050-02 規定 `--tools default` 不恢復 `bash`，改用 `--tool
 - 改用 `d182_support/mod.rs` 既有的、會回傳結束碼而不檢查成功的函式；兩個方向的內容斷言不變。
 - 補一個斷言：不論有沒有旗標，請求內都要有差異內容（`two`），避免「根本沒有送出審查請求」也算通過。
 - check 通過後 commit（`SA-050:`，只加該檔），以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa0502`。不必再審。
+
+### swe-20262788：`c1fbe466a` 已提交，放行腳本啟動（2027-01-01）
+
+- 只改 `sa050_discovery.rs`：改用 `command_status`；每次執行都斷言請求含 `+two`（比 `two` 嚴，避免命中系統提示中的字樣）。check（cli --tests）與 MODULE-LINT OK 1669。

@@ -37,3 +37,21 @@
 
 - `policy.rs` 的 `protected()` 同時有 D-426（9720d06b7）與 D-429 未合入。會話目錄照 D-426 的寫法推入 `git_marks`，種類 `Mark::Dir`；後合入者解相鄰行衝突，三邊都要保留。
 - 每個 commit 送審後不必停下等，先接著寫下一個；有審查意見再補。送審時註明哪些測試還沒有結果。
+
+### swe-20262788：A1 `511ee2beb`、A2 `8fcce9a1f`，送審（2027-01-01）
+
+**檢查：** 兩個 commit 前各跑 `cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests`（exit 0）與 `module_lint.py`（A1 `MODULE-LINT OK 1671`、A2 `OK 1675`）。
+
+**測試：**
+- A1（在 `511ee2beb`）：`agent sa199_` 9 過 0 敗（run 53019332968）；`cli sa199_sandbox` 1 過 0 敗（run 53019852281）。
+- **尚無結果：** `agent --lib sessions_directory`（沙箱保護的 policy 測試），以及 A2 全部（`agent sa199_`、`agent --lib`、`cli sa093_`）。跑完另補。
+
+**行號核對：** 設計標的位置都在，沒有需要回報的出入。
+
+**與設計不同或設計沒寫的，請審：**
+1. 沙箱另外保護 `OMMD_SESSIONS_DIR` 指到的目錄；它包含工作目錄時不加（否則整個專案唯讀）。
+2. 讀會話檔遇到有檢查點的 `rewind` 行時，以讀取端算出的檢查點位置截斷，不用 `keep`；缺少工具結果時兩端筆數可能不同。
+3. `plan().changes` 只有路徑與目標版本，沒有 `+N -M`；PR 2 的選單需要時再加。
+4. `attach_history` 呼叫 `restore_marks` 要在 cli 加一行。本單只改 agent，留給 PR 2（A3）；沒加的話，恢復會話後無法還原到壓縮之前。
+5. 測試另外放了 `cli/tests/it/sa199_sandbox.rs`（lead 要的沙箱情境需要真的跑 ommd）。
+6. T34 的「執行期間 ommd 能建立會話目錄」以「佔位是目錄、不是檔案」加上下一次執行能存檔來驗，沒有在命令執行當下插入寫入。
