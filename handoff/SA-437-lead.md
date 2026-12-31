@@ -191,3 +191,7 @@
 - 單元測試 `sa437_read_block_keeps_the_removal_warning`（只判定，不執行命令）：`rm -rf /` 兩個原因都在；`cat /outside/file` 只有一個。讀取封鎖的原因由測試直接給，不依賴全域設定。
 - 使用說明補上 PM 裁決（`none`、`denyInsteadOfPrompting` 直接拒絕，不問 hook）。
 - check、module_lint 通過；單元測試由放行腳本的 agent `--lib` 執行，目前尚無結果。
+
+### Lead 審查 e6ee3aa7d（2027-01-01）：通過
+
+兩個原因都保留，usage.md 已補。執行放行腳本即可，不必再審。

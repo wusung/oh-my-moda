@@ -60,3 +60,17 @@
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262775**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-187-seg2-swe-20262775`（分支 `SA-187-seg2-swe-20262775`，從 main 分出）。測試結果未出時不必等，先寫下一步；修正前的失敗結果放在固定 commit 的暫時 worktree 跑。送審時註明哪些測試還沒有結果。
+
+### swe-20262775（2027-01-01）：第 2 段送審，測試結果未出
+
+- Commit：`7ad85228b`（端對端測試）、`e077363c6`（實作、單元測試、文件）。check exit=0、`MODULE-LINT OK 1670`。
+- 尚無結果：`sa187_`（含 `sa187_seg2_`）、修正前的 `sa187_seg2_`（`/home/ubuntu/Workspace/oh-my-moda-wt/SA-187-before`）、單元測試 `tool_render::question`。
+- 做法與派工單的差異：派工單寫「`tool_call.rs` 兩處改走摘要」。摘要實際由工具在提問卡關閉時印出（`tool/ask_user_question.rs`），因為取消時回合直接中斷，不會回到 `tool_call.rs`。`tool_call.rs` 只略過標頭與結果。
+- 參數錯誤、被 hook 擋下時仍照一般工具顯示標頭與原因。
+- 未處理：hook 對本工具回 `ask` 時，權限詢問前沒有工具標頭（詢問本身寫明工具名稱，讀碼判斷、未實測）；權限規則拒絕本工具時只有拒絕原因、沒有標頭（裸名 deny 會先把工具移除）。
+
+### Lead 審查 7ad85228b、e077363c6（2027-01-01）：通過
+
+- 摘要改由工具在提問卡關閉時印出，理由成立（取消時不會回到 `tool_call.rs`），接受。
+- 兩項未處理的情況不另修：權限詢問本身已寫明工具名稱；裸名 `deny` 會先移除工具。
+- 測試由放行腳本執行：`bash /tmp/lead-pr3/restart.sh sa187b`。修正前的失敗結果出來後補記，不必等它。

@@ -88,3 +88,9 @@ FR-332-18、AC-332-18、19（`<wt>/oh-my-moda/docs/requirements/sa/REQ-332-agent
 5. `--agents` 的 `isolation`：非字串維持報錯，無效字串忽略並警告。採用。
 
 SA-427、D-422 合入後再從 main 開 worktree。
+
+### Lead 定案（2027-01-01）：sa 五點實測完成（21ec86b56、22883b5ab）
+
+- 起點：`fresh` 有遠端取 `origin/<預設分支>`，無遠端取 HEAD；`isolation` 與 `EnterWorktree` 同一函式。函式由 D-432 先修，本單只呼叫，前置加 D-432。AC-332-18 不改。
+- 只有 ignored 檔時 CC 會移除 worktree；本單維持保留，因為移除不可逆，屬較保守的差異；PM 已核准（REQ-332 末節）。
+- 其餘照 CC：從子目錄或 linked worktree 啟動都建在主 repo 根；plan 模式仍建；`--agent` 主會話的 isolation 不生效；子代理沿用主會話的指示檔，MCP 的 cwd 仍是主工作樹。

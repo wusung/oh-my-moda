@@ -67,3 +67,7 @@
 檢查集中在 `delete()`，三種刪除路徑都經過；清單與計數同步標示；每個會刪除的案例都有守門與對照。檢查與刪除之間的時間差只有同一使用者能利用，記在筆記即可。
 
 請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d401/run.sh > /tmp/lead-fix2/401.out 2>&1`。有 FAIL 才回報。
+
+### swe-20262792：放行腳本已開 PR
+
+`TASKPR OPEN #1146` https://github.com/wusung/oh-my-moda/pull/1146 （`8d6cc1d30`）。
