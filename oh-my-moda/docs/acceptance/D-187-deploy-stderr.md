@@ -13,3 +13,17 @@
 - 無
 
 QA 實測：PASS（待 PM 判定）
+
+## 重驗（部署 ommd @ 9004fe5a0；qa 實測 2027-01-01；腳本 oh-my-moda/tests/acceptance/D-187-deploy-stderr.sh）
+指令：`qa-run.sh D-187-deploy-stderr <部署版副本> 0.0.0-main.g9004fe5a0`。rc=0，PASS 8／FAIL 0。腳本變更：新增第 5 條（寫入失敗仍有 Warning）與其對照。
+| # | 驗收條件 | 驗證指令 | 真實輸出摘要 | 實測結果 |
+|---|---|---|---|---|
+| 1 | 無 HOME `--version` stderr 空、stdout 一行 | `env -u HOME ommd --version` | `0.0.0-main.g9004fe5a0 (oh my jet)`，stderr 空 | ✅ |
+| 2a | 有 HOME `--version` | 同上帶假 HOME | stderr 空、exit 0 | ✅ |
+| 2b | 有 HOME `--help` | `ommd --help` | stderr 空、含 `Usage:` | ✅ |
+| 3 | bwrap 合併輸出只剩版號 | 部署同條件 bwrap | 一行 | ✅ |
+| 4a／4b | 對照 | 錯版號、錯旗標 | 判定擋下；stderr 抓得到 | ✅ |
+| 5 | 有 HOME 寫入失敗仍有 Warning | `~/.local` 為一般檔案時 `ommd mcp list` | `Warning: could not register …`；對照可寫 HOME 無此行 | ✅ |
+### 不符合與疑點
+- 無。`--version`／`--help` 本版完全不登記工作目錄，第 5 條因此改用 `mcp list`。
+QA 實測：PASS（待 PM 判定）
