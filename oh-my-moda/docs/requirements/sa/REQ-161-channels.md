@@ -163,3 +163,13 @@ Permission relay 線上格式：
 - 協定 2026-07-28 的伺服器：「channel messages from "srv" are unavailable: this connection's protocol version has no channel delivery path」。
 - 未測：`-p`、忙碌時併批、permission relay、外掛 channel、組織政策。
 
+# PM 裁決（2027-01-01，第一批）
+
+- **`--channels server:<名>` 不需開發旗標即可註冊（維持本 REQ；已知偏離 CC）。** 理由：CC 的旗標要求是為了落實 Anthropic 核可清單，ommd 沒有該清單；第一期只支援 `server:`，且開發旗標在 `-p` 依 FR-161-17 忽略，照 CC 會使 `-p` 完全沒有 channel。使用者在命令列指名即為同意；組織以 `channelsEnabled` 關閉。
+- 開發旗標：互動出確認框、非 TTY 忽略並警告。
+- 沒給 `--channels` 時靜默；給了旗標但伺服器未列名才顯示原因。
+- `content`＋`meta` 超過 100 KB 整則丟棄並警告（不截斷；比 REQ 原「無上限」嚴，防資源耗盡）。
+- `-p` 不為等事件延長行程。
+- managed 載入失敗依 D-414 規則（整檔損壞中止啟動），取代 AC-161-11 的「略過＋警告」；`channelsEnabled` 型別錯誤視為 `false`。
+- SA-209 併入 SA-161。
+
