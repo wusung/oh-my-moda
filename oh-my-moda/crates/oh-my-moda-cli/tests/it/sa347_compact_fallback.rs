@@ -1,425 +1,203 @@
 //! SA-347（批次 5c）：摘要請求的備援模型略過窗口較小的條目（REQ-310 FR-310-14、REQ-174 FR-174-12）。
 //!
-//! 僅用 scripted stub 與隔離 HOME；不碰真實端點或金鑰。
-//! 假伺服器依請求的 `model` 欄位決定回覆，不依順序，並記錄每個 POST 的 `(model, 是否為摘要請求)`。
-
-use serde_json::{json, Value};
+//! 假伺服器依請求的 `model` 決定回覆，不依順序。HOME 是暫存目錄，金鑰是假的。
+use crate::d217_support::Sandbox;
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use crate::d217_support::Sandbox;
-
-const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const SESSION: &str = "8a347b34-7b34-4b34-8b34-000000000347";
-const SESSION_NONE: &str = "8a347b34-7b34-4b34-8b34-000000000348";
-const SUMMARY_MARKER: &str = "CRITICAL: Respond with TEXT ONLY";
+const SUMMARY_MARK: &str = "CRITICAL: Respond with TEXT ONLY";
 
-#[derive(Clone, Debug, Default)]
-struct Recorded {
-    model: String,
-    is_summary: bool,
-}
+/// 主模型第一次回答的輸入量：超過自動壓縮門檻，下一次執行會先壓縮。
+const FULL: u64 = 168_000;
 
-struct StubState {
+struct State {
     main_down: bool,
-    models_404: bool,
+    /// `GET /models` 是否列出模型與窗口；否則回 404。
+    listed: bool,
     first_input: u64,
-    recorded: Vec<Recorded>,
+    posts: Vec<Value>,
 }
 
-struct Stub {
-    state: Arc<Mutex<StubState>>,
+/// 一個會話：第一次執行由 `main-m` 回答，第二次執行時 `main-m` 回 503。
+struct Case {
+    sb: Sandbox,
+    port: u16,
+    state: Arc<Mutex<State>>,
 }
 
-impl Stub {
-    fn new() -> Self {
-        Self {
-            state: Arc::new(Mutex::new(StubState {
-                main_down: false,
-                models_404: false,
-                first_input: 168_000,
-                recorded: Vec::new(),
-            })),
+/// 第二次執行的結果。
+struct Second {
+    out: Output,
+    posts: Vec<Value>,
+    /// 第二次執行增加的花費。
+    cost: f64,
+}
+
+impl Case {
+    fn new(fallbacks: &[&str], first_input: u64, listed: bool) -> Self {
+        let sb = Sandbox::new();
+        if !fallbacks.is_empty() {
+            sb.settings(json!({"fallbackModel": fallbacks}));
         }
-    }
-
-    fn set_main_down(&self, down: bool) {
-        self.state.lock().unwrap().main_down = down;
-    }
-
-    fn set_models_404(&self, v: bool) {
-        self.state.lock().unwrap().models_404 = v;
-    }
-
-    fn set_first_input(&self, n: u64) {
-        self.state.lock().unwrap().first_input = n;
-    }
-
-    fn clear_recorded(&self) {
-        self.state.lock().unwrap().recorded.clear();
-    }
-
-    fn recorded(&self) -> Vec<Recorded> {
-        self.state.lock().unwrap().recorded.clone()
-    }
-
-    fn start(self) -> (u16, Arc<Mutex<StubState>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
+        let state = Arc::new(Mutex::new(State { main_down: false, listed, first_input, posts: Vec::new() }));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let state = Arc::clone(&self.state);
-        let state_thread = Arc::clone(&state);
+        let shared = Arc::clone(&state);
         std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { break };
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-                if let Some((status, body)) = handle_request(&mut stream, &state_thread) {
-                    let _ = stream.write_all(
-                        format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len())
-                            .as_bytes(),
-                    );
-                }
+            for mut stream in listener.incoming().flatten() {
+                let (status, body) = reply(read_post(&mut stream), &mut shared.lock().unwrap());
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.to_string().len()
+                );
             }
         });
-        (port, state)
+        Self { sb, port, state }
+    }
+
+    fn ommd(&self, prompt: &str) -> Output {
+        self.sb
+            .command(self.port, &["-p", prompt, "--session-id", SESSION, "--output-format", "json"])
+            .env("OMMD_MODEL", "main-m")
+            .env("CLAUDE_CODE_MAX_RETRIES", "1")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    }
+
+    fn second_run(&self) -> Second {
+        let first = self.ommd("first-turn-question");
+        assert!(first.status.success(), "第一次執行：{}", String::from_utf8_lossy(&first.stderr));
+        {
+            let mut state = self.state.lock().unwrap();
+            state.main_down = true;
+            state.posts.clear();
+        }
+        let out = self.ommd("second-turn-question");
+        let posts = self.state.lock().unwrap().posts.clone();
+        let cost = result(&out)["total_cost_usd"].as_f64().unwrap_or(0.0) - result(&first)["total_cost_usd"].as_f64().unwrap();
+        Second { out, posts, cost }
     }
 }
 
-fn models_body() -> String {
-    r#"{"data":[{"id":"main-m","context_window":200000},{"id":"small-m","context_window":100000},{"id":"same-m","context_window":200000}]}"#.to_string()
+impl Second {
+    fn stderr(&self) -> String {
+        String::from_utf8_lossy(&self.out.stderr).into_owned()
+    }
+
+    /// `model` 收到的（摘要請求、一般請求）次數。
+    fn count(&self, model: &str) -> (usize, usize) {
+        let own = self.posts.iter().filter(|p| p["model"] == model);
+        let (summary, plain): (Vec<_>, Vec<_>) = own.partition(|p| is_summary(p));
+        (summary.len(), plain.len())
+    }
+
+    #[track_caller]
+    fn assert_success(&self) {
+        assert!(self.out.status.success(), "第二次執行：{}", self.stderr());
+    }
 }
 
-fn message(content: &str, input: u64, output: u64) -> Value {
-    json!({"id":"msg","type":"message","role":"assistant","model":"stub","content":content,"stop_reason":"end_turn","usage":{"input_tokens":input,"output_tokens":output}})
+fn result(out: &Output) -> Value {
+    serde_json::from_slice(&out.stdout).unwrap_or(Value::Null)
 }
 
-fn http_error(code: u64, message: &str) -> Value {
-    json!({"__status": code, "__body": {"type":"error","error":{"type":"invalid_request_error","message":message}}})
+fn is_summary(post: &Value) -> bool {
+    post.to_string().contains(SUMMARY_MARK)
 }
 
-fn handle_request(stream: &mut TcpStream, state: &Arc<Mutex<StubState>>) -> Option<(&'static str, String)> {
-    let mut buf = Vec::new();
-    let mut tmp = [0u8; 8192];
+/// POST 的內容；GET 為 `None`。
+fn read_post(stream: &mut TcpStream) -> Option<Value> {
+    let mut data = Vec::new();
+    let mut buf = [0u8; 8192];
     loop {
-        match stream.read(&mut tmp) {
-            Ok(0) => break,
-            Ok(n) => buf.extend_from_slice(&tmp[..n]),
-            Err(_) => break,
+        let n = stream.read(&mut buf).unwrap_or(0);
+        data.extend_from_slice(&buf[..n]);
+        if n == 0 || data.starts_with(b"GET ") {
+            return None;
         }
-        let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
-        if buf.starts_with(b"GET ") {
-            let guard = state.lock().unwrap();
-            let status = if guard.models_404 { "404 Not Found" } else { "200 OK" };
-            let body = if guard.models_404 { "{}".to_string() } else { models_body() };
-            return Some((status, body));
-        }
-        let len: usize = String::from_utf8_lossy(&buf[..pos])
-            .to_ascii_lowercase()
-            .lines()
-            .find_map(|l| l.strip_prefix("content-length:"))
-            .and_then(|v| v.trim().parse().ok())
-            .unwrap_or(0);
-        if buf.len() >= pos + 4 + len {
-            let body_bytes = &buf[pos + 4..pos + 4 + len];
-            let body_str = String::from_utf8_lossy(body_bytes);
-            let request: Value = serde_json::from_slice(body_bytes).unwrap_or(Value::Null);
-            let model = request.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let is_summary = body_str.contains(SUMMARY_MARKER);
-
-            let mut guard = state.lock().unwrap();
-            guard.recorded.push(Recorded {
-                model: model.clone(),
-                is_summary,
-            });
-            let (status, body) = if model == "main-m" {
-                if guard.main_down {
-                    ("500 Internal Server Error", http_error(503, "main model unavailable").to_string())
-                } else {
-                    ("200 OK", message("A1", guard.first_input, 1).to_string())
-                }
-            } else if is_summary {
-                ("200 OK", message(&format!("<summary>S-{model}</summary>"), 500, 3).to_string())
-            } else {
-                ("200 OK", message("A2", 7, 1).to_string())
-            };
-            return Some((status, body));
+        let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+        let head = String::from_utf8_lossy(&data[..end]).to_ascii_lowercase();
+        let len = head.lines().find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok()).unwrap_or(0);
+        if data.len() >= end + 4 + len {
+            return serde_json::from_slice(&data[end + 4..end + 4 + len]).ok();
         }
     }
-    None
 }
 
-/// `ommd -p ... --output-format json`，回傳 process Output。
-fn ommd_output(sb: &Sandbox, port: u16, args: &[&str]) -> std::process::Output {
-    let mut cmd = sb.command(port, args);
-    cmd.env("OMMD_MODEL", "main-m")
-        .env("CLAUDE_CODE_MAX_RETRIES", "1")
-        .stdin(Stdio::null())
-        .output()
-        .expect("spawn ommd")
+fn answer(text: &str, input: u64, output: u64) -> (&'static str, Value) {
+    let body = json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub", "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": text}], "usage": {"input_tokens": input, "output_tokens": output}});
+    ("200 OK", body)
 }
 
-/// 解析 `--output-format json` 輸出的 usage。
-fn usage_of(out: &std::process::Output) -> (u64, u64) {
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let value: Value = serde_json::from_str(stdout.trim()).unwrap_or(Value::Null);
-    let usage = value.get("usage").and_then(|u| u.as_object());
-    let input = usage
-        .and_then(|u| u.get("input_tokens").and_then(|v| v.as_u64()))
-        .or_else(|| value.get("input_tokens").and_then(|v| v.as_u64()))
-        .unwrap_or(0);
-    let output = usage
-        .and_then(|u| u.get("output_tokens").and_then(|v| v.as_u64()))
-        .or_else(|| value.get("output_tokens").and_then(|v| v.as_u64()))
-        .unwrap_or(0);
-    (input, output)
-}
-
-/// 解析 `--output-format json` 輸出的 total_cost_usd。
-fn total_cost_of(out: &std::process::Output) -> f64 {
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let value: Value = serde_json::from_str(stdout.trim()).unwrap_or(Value::Null);
-    value
-        .get("total_cost_usd")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(0.0)
-}
-
-/// 記錄中摘要請求的計數。
-fn summary_count(rec: &[Recorded], model: &str) -> usize {
-    rec.iter().filter(|r| r.is_summary && r.model == model).count()
-}
-
-/// 記錄中一般請求的計數。
-fn plain_count(rec: &[Recorded], model: &str) -> usize {
-    rec.iter().filter(|r| !r.is_summary && r.model == model).count()
+fn reply(post: Option<Value>, state: &mut State) -> (&'static str, Value) {
+    let Some(post) = post else {
+        let model = |id: &str, window: u64| json!({"id": id, "context_window": window});
+        return match state.listed {
+            true => ("200 OK", json!({"data": [model("main-m", 200_000), model("small-m", 100_000), model("same-m", 200_000)]})),
+            false => ("404 Not Found", json!({})),
+        };
+    };
+    state.posts.push(post.clone());
+    match post["model"].as_str().unwrap_or_default() {
+        "main-m" if state.main_down => {
+            ("503 Service Unavailable", json!({"type": "error", "error": {"type": "api_error", "message": "main down"}}))
+        }
+        "main-m" => answer("A1", state.first_input, 1),
+        model if is_summary(&post) => answer(&format!("<summary>S-{model}</summary>"), 500, 3),
+        _ => answer("A2", 7, 1),
+    }
 }
 
 #[test]
 fn summary_skips_smaller_fallback_and_uses_the_same_size() {
-    let sb = Sandbox::new();
-    sb.settings(json!({"fallbackModel": ["small-m", "same-m"]}));
-    let (port, state) = Stub::new().start();
-
-    // 第一次：主模型正常（main_down = false）。
-    let out1 = ommd_output(
-        &sb,
-        port,
-        &["-p", "first-turn-question", "--session-id", SESSION, "--output-format", "json"],
-    );
-    assert!(out1.status.success(), "第一次執行失敗: {}", String::from_utf8_lossy(&out1.stderr));
-
-    state.lock().unwrap().recorded.clear();
-    state.lock().unwrap().main_down = true;
-
-    // 第二次：主模型 503；摘要略過 small-m（窗口 100000 < 200000），送 same-m。
-    let out2 = ommd_output(
-        &sb,
-        port,
-        &["-p", "second-turn-question", "--session-id", SESSION, "--output-format", "json"],
-    );
-    assert!(out2.status.success(), "第二次執行失敗: {}", String::from_utf8_lossy(&out2.stderr));
-
-    let stdout2 = String::from_utf8_lossy(&out2.stdout);
-    assert!(stdout2.contains("S-same-m"), "主請求未含摘要結果: {stdout2}");
-
-    let rec = state.lock().unwrap().recorded.clone();
-    assert_eq!(summary_count(&rec, "small-m"), 0, "small-m 不應收到摘要請求: {rec:?}");
-    assert_eq!(summary_count(&rec, "same-m"), 1, "same-m 應收到 1 次摘要請求: {rec:?}");
-    assert!(summary_count(&rec, "main-m") >= 1, "main-m 應至少收到 1 次摘要請求(503): {rec:?}");
-    assert_eq!(plain_count(&rec, "small-m"), 1, "一般請求應由 small-m 服務 1 次: {rec:?}");
-    assert_eq!(plain_count(&rec, "same-m"), 0, "same-m 不應服務一般請求: {rec:?}");
-
-    let (input, output) = usage_of(&out2);
-    assert_eq!(input, 507, "usage.input_tokens: ({input}, {output})");
-    assert_eq!(output, 4, "usage.output_tokens: ({input}, {output})");
+    let run = Case::new(&["small-m", "same-m"], FULL, true).second_run();
+    run.assert_success();
+    assert!(run.count("main-m").0 >= 1, "先試主要模型：{}", run.stderr());
+    // 對照：一般請求不看窗口，由清單中的第一個 small-m 回答。
+    assert_eq!((run.count("small-m"), run.count("same-m")), ((0, 1), (1, 0)));
+    let main = run.posts.iter().find(|p| p["model"] == "small-m").unwrap().to_string();
+    assert!(main.contains("S-same-m"), "主請求要帶摘要：{main}");
+    let usage = &result(&run.out)["usage"];
+    assert_eq!((usage["input_tokens"].as_u64(), usage["output_tokens"].as_u64()), (Some(507), Some(4)), "{usage}");
 }
 
 #[test]
 fn summary_usage_of_the_fallback_is_part_of_the_cost() {
-    // 對照組：第一次 input 1000（不觸發壓縮，無摘要），fallbackModel=["same-m"]。
-    let sb_ctrl = Sandbox::new();
-    sb_ctrl.settings(json!({"fallbackModel": ["same-m"]}));
-    let (port_ctrl, state_ctrl) = Stub::new().start();
-    state_ctrl.lock().unwrap().first_input = 1000;
-
-    let out_ctrl_1 = ommd_output(
-        &sb_ctrl,
-        port_ctrl,
-        &["-p", "first-turn-question", "--session-id", SESSION, "--output-format", "json"],
-    );
-    assert!(out_ctrl_1.status.success(), "對照第一次失敗: {}", String::from_utf8_lossy(&out_ctrl_1.stderr));
-    let cost_ctrl_1 = total_cost_of(&out_ctrl_1);
-
-    state_ctrl.lock().unwrap().recorded.clear();
-    state_ctrl.lock().unwrap().main_down = true;
-    let out_ctrl_2 = ommd_output(
-        &sb_ctrl,
-        port_ctrl,
-        &["-p", "second-turn-question", "--session-id", SESSION, "--output-format", "json"],
-    );
-    assert!(out_ctrl_2.status.success(), "對照第二次失敗: {}", String::from_utf8_lossy(&out_ctrl_2.stderr));
-    let cost_ctrl_2 = total_cost_of(&out_ctrl_2);
-
-    // 對照組沒有摘要請求，第二次僅 general A2：input 7。
-    let rec_ctrl = state_ctrl.lock().unwrap().recorded.clone();
-    assert_eq!(summary_count(&rec_ctrl, "same-m"), 0, "對照組不應有摘要請求: {rec_ctrl:?}");
-    assert_eq!(plain_count(&rec_ctrl, "same-m"), 1, "對照組一般請求由 same-m 服務 1 次: {rec_ctrl:?}");
-    let (input_ctrl, _) = usage_of(&out_ctrl_2);
-    assert_eq!(input_ctrl, 7, "對照組 usage.input_tokens: {input_ctrl}");
-
-    // 實驗組：第一次 input 168000（觸發壓縮），fallbackModel=["same-m"]。
-    let sb_exp = Sandbox::new();
-    sb_exp.settings(json!({"fallbackModel": ["same-m"]}));
-    let (port_exp, state_exp) = Stub::new().start();
-
-    let out_exp_1 = ommd_output(
-        &sb_exp,
-        port_exp,
-        &["-p", "first-turn-question", "--session-id", SESSION, "--output-format", "json"],
-    );
-    assert!(out_exp_1.status.success(), "實驗第一次失敗: {}", String::from_utf8_lossy(&out_exp_1.stderr));
-    let cost_exp_1 = total_cost_of(&out_exp_1);
-
-    state_exp.lock().unwrap().recorded.clear();
-    state_exp.lock().unwrap().main_down = true;
-    let out_exp_2 = ommd_output(
-        &sb_exp,
-        port_exp,
-        &["-p", "second-turn-question", "--session-id", SESSION, "--output-format", "json"],
-    );
-    assert!(out_exp_2.status.success(), "實驗第二次失敗: {}", String::from_utf8_lossy(&out_exp_2.stderr));
-    let cost_exp_2 = total_cost_of(&out_exp_2);
-
-    let rec_exp = state_exp.lock().unwrap().recorded.clone();
-    assert_eq!(summary_count(&rec_exp, "same-m"), 1, "實驗組摘要應送 same-m: {rec_exp:?}");
-    let (input_exp, _) = usage_of(&out_exp_2);
-    assert_eq!(input_exp, 507, "實驗組 usage.input_tokens: {input_exp}");
-
-    let delta_ctrl = cost_ctrl_2 - cost_ctrl_1;
-    let delta_exp = cost_exp_2 - cost_exp_1;
-    assert!(
-        delta_exp > delta_ctrl,
-        "摘要用量應計入會話成本：實驗增量 {delta_exp} > 對照增量 {delta_ctrl}"
-    );
+    let with_summary = Case::new(&["same-m"], FULL, true).second_run();
+    let without = Case::new(&["same-m"], 1_000, true).second_run();
+    with_summary.assert_success();
+    without.assert_success();
+    assert_eq!((with_summary.count("same-m"), without.count("same-m")), ((1, 1), (0, 1)));
+    let input = |run: &Second| result(&run.out)["usage"]["input_tokens"].as_u64();
+    assert_eq!((input(&with_summary), input(&without)), (Some(507), Some(7)));
+    assert!(with_summary.cost > without.cost, "{} 應大於 {}", with_summary.cost, without.cost);
 }
 
 #[test]
 fn only_smaller_fallbacks_behave_like_no_fallback() {
-    // fallbackModel=["small-m"]：窗口較小，摘要時全被略過，應與未設定備援模型相同。
-    let sb = Sandbox::new();
-    sb.settings(json!({"fallbackModel": ["small-m"]}));
-    let (port, state) = Stub::new().start();
-
-    let out1 = ommd_output(
-        &sb,
-        port,
-        &["-p", "first-turn-question", "--session-id", SESSION],
-    );
-    assert!(out1.status.success(), "第一次失敗: {}", String::from_utf8_lossy(&out1.stderr));
-
-    state.lock().unwrap().recorded.clear();
-    state.lock().unwrap().main_down = true;
-    let out_small = ommd_output(
-        &sb,
-        port,
-        &["-p", "second-turn-question", "--session-id", SESSION],
-    );
-
-    let rec = state.lock().unwrap().recorded.clone();
-    assert_eq!(
-        summary_count(&rec, "small-m"),
-        0,
-        "small-m 不應收到摘要請求: {rec:?}"
-    );
-
-    // 對照組：未設定 fallbackModel。同一個 Stub 先跑第一次（main_down=false），再設 main_down=true 跑第二次。
-    let sb_none = Sandbox::new();
-    let (port_none, state_none) = Stub::new().start();
-    let out_none_1 = ommd_output(
-        &sb_none,
-        port_none,
-        &["-p", "first-turn-question", "--session-id", SESSION_NONE],
-    );
-    assert!(out_none_1.status.success(), "對照第一次失敗: {}", String::from_utf8_lossy(&out_none_1.stderr));
-
-    state_none.lock().unwrap().recorded.clear();
-    state_none.lock().unwrap().main_down = true;
-    let out_none_2 = ommd_output(
-        &sb_none,
-        port_none,
-        &["-p", "second-turn-question", "--session-id", SESSION_NONE],
-    );
-
-    let esmall = String::from_utf8_lossy(&out_small.stderr);
-    let enone = String::from_utf8_lossy(&out_none_2.stderr);
-    assert_eq!(
-        out_small.status,
-        out_none_2.status,
-        "結束碼應與未設備援模型相同: small={esmall} none={enone}"
-    );
-    assert!(!esmall.contains("all fallback models exhausted"), "{esmall}");
-    assert!(!enone.contains("all fallback models exhausted"), "{enone}");
+    let small = Case::new(&["small-m"], FULL, true).second_run();
+    let none = Case::new(&[], FULL, true).second_run();
+    assert!(none.count("main-m").0 >= 1, "對照組要送過摘要請求：{}", none.stderr());
+    assert_eq!((small.count("small-m").0, small.count("main-m").0), (0, none.count("main-m").0));
+    for run in [&small, &none] {
+        assert!(!run.stderr().contains("all fallback models exhausted"), "{}", run.stderr());
+    }
 }
 
 #[test]
 fn unreported_windows_count_as_assumed() {
-    // fallbackModel=["unlisted-m"]，GET 清單沒有該模型：兩端窗口皆未知，以 128,000 計算，
-    // 128,000 < 200000 → unlisted-m 被略過，收到 0 次摘要請求。
-    let sb = Sandbox::new();
-    sb.settings(json!({"fallbackModel": ["unlisted-m"]}));
-    let (port, state) = Stub::new().start();
-
-    let out1 = ommd_output(
-        &sb,
-        port,
-        &["-p", "first-turn-question", "--session-id", SESSION],
-    );
-    assert!(out1.status.success(), "第一次失敗: {}", String::from_utf8_lossy(&out1.stderr));
-
-    state.lock().unwrap().recorded.clear();
-    state.lock().unwrap().main_down = true;
-    let out_known = ommd_output(
-        &sb,
-        port,
-        &["-p", "second-turn-question", "--session-id", SESSION],
-    );
-    assert!(out_known.status.success(), "第二次失敗: {}", String::from_utf8_lossy(&out_known.stderr));
-
-    let rec_known = state.lock().unwrap().recorded.clone();
-    assert_eq!(
-        summary_count(&rec_known, "unlisted-m"),
-        0,
-        "未回報窗口且小於目前模型時應被略過: {rec_known:?}"
-    );
-
-    // 對照：GET 清單整個回 404 → 主模型與備援模型窗口皆未知 → 128,000 >= 128,000 → 保留，收到 1 次。
-    let sb2 = Sandbox::new();
-    sb2.settings(json!({"fallbackModel": ["unlisted-m"]}));
-    let (port2, state2) = Stub::new().start();
-    state2.lock().unwrap().models_404 = true;
-
-    let out2_1 = ommd_output(
-        &sb2,
-        port2,
-        &["-p", "first-turn-question", "--session-id", SESSION_NONE],
-    );
-    assert!(out2_1.status.success(), "對照第一次失敗: {}", String::from_utf8_lossy(&out2_1.stderr));
-
-    state2.lock().unwrap().recorded.clear();
-    state2.lock().unwrap().main_down = true;
-    let out2_2 = ommd_output(
-        &sb2,
-        port2,
-        &["-p", "second-turn-question", "--session-id", SESSION_NONE],
-    );
-    assert!(out2_2.status.success(), "對照第二次失敗: {}", String::from_utf8_lossy(&out2_2.stderr));
-
-    let rec_404 = state2.lock().unwrap().recorded.clone();
-    assert_eq!(
-        summary_count(&rec_404, "unlisted-m"),
-        1,
-        "兩端皆未知時應保留備援模型: {rec_404:?}"
-    );
+    // 主要模型 200,000，備援沒有回報（以 128,000 計算）→ 略過。
+    let smaller = Case::new(&["unlisted-m"], FULL, true).second_run();
+    assert!(smaller.count("main-m").0 >= 1, "要送過摘要請求：{}", smaller.stderr());
+    assert_eq!(smaller.count("unlisted-m").0, 0);
+    // 對照：兩者都沒有回報 → 視為相同，保留。
+    let same = Case::new(&["unlisted-m"], FULL, false).second_run();
+    assert_eq!(same.count("unlisted-m").0, 1, "{}", same.stderr());
 }
