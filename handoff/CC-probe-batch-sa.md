@@ -21,3 +21,7 @@
 
 5. **D-440：** `-p` 帶 `--permission-prompt-tool mcp__s__approve` 時，主對話與子代理的請求 `tools` 裡有沒有這個核准工具。對照：不帶旗標時有。
 6. **D-351：** stream-json 轉發的子代理事件 `message.model`：代理定義寫別名（例如 `haiku`）、設了 `modelOverrides`、以及改用 `--fallback-model` 之後，各回報哪個字串。
+
+### sa：第 5、6 題結案（2027-01-01）
+
+**Done：** 5 → REQ-407 末節；6 → REQ-039 末節。
