@@ -5019,7 +5019,7 @@ ommd mcp list
 
 ### memory write 一定更新 MEMORY.md 索引（D-055）
 
-`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。
+`ommd memory` 管理專案記憶，存放在 `~/.claude/projects/<專案>/memory/`。專案預設依目前目錄推得，可用 `--project <名稱>` 指定。v0.12.0 起（尚未出版），在 git repo 內預設以根目錄決定專案，見下一節。
 
 ```bash
 ommd --project my-project memory write marker -c "部署前先跑 smoke test"
@@ -5036,6 +5036,20 @@ ommd --project my-project memory delete marker
 - 錯誤（名稱不合法、`read` 不存在的名稱等）會在 stderr 印 `Error: …` 並以 exit 1 結束。例：`Error: Memory file not found: <name>`。
 
 （對應 D-055）
+
+### 會話開始時帶入 `MEMORY.md`（v0.12.0 起，尚未出版）
+
+會話開始時，ommd 讀取專案的 `MEMORY.md` 索引，連同檔案位置放進系統提示，排在 `AGENTS.md` 之後，格式與 Claude Code 相同。個別記憶檔不會自動載入，模型需要時再讀取。
+
+- **位置：** `~/.claude/projects/<專案>/memory/MEMORY.md`，與 Claude Code 共用。專案以 git 根目錄決定，子目錄與 `git worktree` 都用同一份；不在 repo 內時用目前目錄。設了 `OMMD_MEMORY_DIR` 時改用該目錄。
+- **上限：** 前 200 行，且最多 25,000 個字元。超過的部分不帶入，並在內容最後註明少了哪些行。
+- **關閉：** 設定 `"autoMemoryEnabled": false`，或環境變數 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。關閉後，執行結束時也不自動寫入新的記憶；`ommd memory` 不受影響。managed 設定優先於其他層。
+- **不帶入：** 子代理、`--bare`、`--safe-mode`。
+- `/context` 會列出這個檔案。使用 `--system-prompt` 時，內容改放在第一則使用者訊息。
+
+`ommd memory` 不帶 `--project` 時，改以 git 根目錄決定專案。先前在子目錄寫入的記憶要用 `--project <舊的專案名稱>` 讀取，名稱是 `~/.claude/projects/` 下的目錄名。
+
+（對應 SA-178）
 
 ### 模型名稱對應到端點的模型 ID：modelOverrides（SA-177）
 

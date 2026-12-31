@@ -13,7 +13,7 @@ pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
             oh_my_moda_cli::memory::project_slug(&p)
         }
         None => match std::env::current_dir() {
-            Ok(cwd) => oh_my_moda_cli::memory::project_key_for(&cwd),
+            Ok(cwd) => oh_my_moda_agent::tool::memory::default_project_key(&cwd),
             Err(e) => {
                 eprintln!("Error: failed to determine current directory: {}", e);
                 std::process::exit(2);
