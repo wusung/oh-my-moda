@@ -4,6 +4,7 @@
 //! 傳入，不使用本 crate 的 `CARGO_PKG_VERSION`（設計規則 1）。不含任何金鑰值。
 
 use super::headers::ExtraHeaders;
+use super::protocol::Protocol;
 
 /// 輸出上限欄位名稱（OpenAI 相容：`max_tokens` 或 `max_completion_tokens`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -49,6 +50,8 @@ pub struct ChatConfig {
     pub effort_levels: Vec<String>,
     /// 401 錯誤訊息用的金鑰來源（不是金鑰值）。
     pub key_source: Option<String>,
+    /// 供應商使用的協定，決定請求路徑、本體與串流解碼。
+    pub protocol: Protocol,
 }
 
 impl std::fmt::Debug for ChatConfig {
@@ -65,6 +68,7 @@ impl std::fmt::Debug for ChatConfig {
             .field("effort", &self.effort)
             .field("effort_levels", &self.effort_levels)
             .field("key_source", &self.key_source)
+            .field("protocol", &self.protocol)
             .finish()
     }
 }

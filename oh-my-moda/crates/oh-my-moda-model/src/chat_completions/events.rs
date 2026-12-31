@@ -5,6 +5,7 @@
 //! 已收到 `finish_reason`（之後才斷線不算失敗，既有的
 //! `SseAccumulator::finish` 會回「串流中斷」錯誤）。
 
+use crate::chat_completions::protocol::Decoder;
 use serde_json::{Value, json};
 
 #[derive(Default)]
@@ -332,6 +333,24 @@ impl ChatStream {
             .unwrap_or_else(|| err.to_string());
         let t = classify_error(code, &etype);
         json!({"type": "error", "error": {"type": t, "message": message}})
+    }
+}
+
+impl Decoder for ChatStream {
+    fn feed(&mut self, event: &Value) -> Vec<Value> {
+        ChatStream::feed(self, event)
+    }
+
+    fn finish(&mut self) -> Vec<Value> {
+        ChatStream::finish(self)
+    }
+
+    fn is_complete(&self) -> bool {
+        ChatStream::is_complete(self)
+    }
+
+    fn hit_length_limit(&self) -> bool {
+        ChatStream::hit_length_limit(self)
     }
 }
 

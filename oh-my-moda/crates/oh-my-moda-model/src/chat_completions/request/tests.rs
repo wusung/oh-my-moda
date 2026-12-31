@@ -1,5 +1,6 @@
 use crate::chat_completions::config::{ChatConfig, MaxTokensField};
 use crate::chat_completions::headers::ExtraHeaders;
+use crate::chat_completions::protocol::Protocol;
 use super::build_request;
 use serde_json::{json, Value};
 
@@ -16,6 +17,7 @@ fn base_config() -> ChatConfig {
         effort: None,
         effort_levels: Vec::new(),
         key_source: None,
+        protocol: Protocol::default(),
     }
 }
 
