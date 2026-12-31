@@ -482,6 +482,13 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 
 **PM 裁決（2027-01-01，SA-364）：** 狀態檔指向主工作樹時，照 FR-189-28「驗證不過」處理（`-p` 中止、保留狀態）。啟動時 `--teleport`、`--session-id` 不切換目錄。
 
+**PM 裁決（2027-01-01，SA-364 未測項實測後）：**
+- 啟動目錄屬另一庫：**維持 FR-189-28（不切換、保留狀態），與 CC 不同。** 安全理由：切過去會讓啟動庫的專案權限規則與 hooks 作用在另一個庫的檔案上。
+- `--restricted`：worktree 在啟動目錄範圍內照 CC 切換；範圍外不切換（CC 未測，從嚴）。
+- 啟動時 `--resume`／`--continue`：照 CC，專案設定、hooks、MCP 只載入**啟動目錄**的，切換後不重載、不得改從 worktree 載入。
+- 互動 `/resume`：照 CC，切目錄並重載 MCP（`.mcp.json` 照常需核准），`SessionStart` hooks 不改用 worktree 的。
+- `Keep worktree` 離開後 resume 不切回（照 CC）。
+
 ## CC 2.1.358 實測：resume 回到 worktree 的未測項（sa 2027-01-01，SA-364，`docs/architecture/SA-364/`）
 
 主工作樹與 worktree 各放不同的 `.mcp.json` 與 `SessionStart` hook。
