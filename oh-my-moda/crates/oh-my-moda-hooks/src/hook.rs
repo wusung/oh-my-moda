@@ -400,7 +400,7 @@ pub(crate) async fn run_hook_command(
     let mut cmd = match spawn::command(hook, context, plugin) {
         Ok(Some(cmd)) => cmd,
         Ok(None) => {
-            eprintln!("warning: skipping empty hook command");
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: skipping empty hook command"));
             return HookOutcome::Success { stdout: String::new() };
         }
         Err(stderr) => return HookOutcome::Failed { code: None, stderr },
