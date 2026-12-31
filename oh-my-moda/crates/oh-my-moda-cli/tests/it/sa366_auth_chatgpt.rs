@@ -268,16 +268,16 @@ fn other_methods_are_refused() {
     assert!(!sb.path("home/.ommd/.chatgpt.json").exists());
 }
 
-/// 選單顯示時終端還是原本的設定，登入結束後要相同。
+/// 登入結束後，終端設定要與沒有執行過 ommd 的終端相同。
 #[test]
 fn ctrl_c_and_a_pasted_url() {
+    let modes = Tui::spawn(Command::new("true"), BAR).modes();
     for paste in [true, false] {
         let sb = Sandbox::new();
         save(&sb, &[("a", true)]);
         let before = saved(&sb);
         let mut tui = Tui::spawn(ommd(&sb, &LOGIN), BAR);
         tui.wait_count("選擇帳號", 1);
-        let modes = tui.modes();
         tui.send("\n");
         tui.wait_count("回呼網址：", 1);
         // 空白行忽略，再問一次。
