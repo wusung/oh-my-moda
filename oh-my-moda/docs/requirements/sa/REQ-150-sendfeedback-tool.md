@@ -1,4 +1,5 @@
 # 功能描述
+**狀態：作廢（PM 2027-01-01）。** Claude Code 已移除 `SendFeedback` 工具與草稿佇列（sa f441b9fd5），不實作；下文僅供查閱。
 `SendFeedback` 工具允許用戶在會話中遇到問題時起草回饋報告，供使用者在 `/feedback` 檢閱後送出；可用 `feedbackDrafts` 設定關閉此功能。
 
 # Claude Code 行為（來源）

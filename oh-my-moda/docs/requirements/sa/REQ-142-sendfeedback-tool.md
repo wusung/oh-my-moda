@@ -1,4 +1,5 @@
 # 功能說明
+**狀態：作廢（PM 2027-01-01）。** Claude Code 已移除 `SendFeedback` 工具與草稿佇列（sa f441b9fd5），不實作；下文僅供查閱。
 Claude Code 2.1.247 起新增 `SendFeedback` 工具：當會話中發生問題時，Claude 可以草擬一份回饋報告（feedback report），供使用者在 `/feedback` 中檢閱後送出；使用者可用 `feedbackDrafts` 設定將此功能關閉。本 REQ 規範 ommd 對應的「模型主動起草回饋報告」行為。
 
 # Claude Code 行為（來源）
