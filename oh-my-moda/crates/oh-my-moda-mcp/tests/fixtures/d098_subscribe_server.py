@@ -1,88 +1,68 @@
-"""D-098 訂閱測試用的 stdio MCP 伺服器。
+"""D-098 會話測試用的 stdio MCP 伺服器：推送時間由測試控制。
 
-argv[1] 行為：
-  push    宣告 build.finished（delivery: ["push"]）；events/stream 回應後推送 active 與一個事件
-  end     宣告 build.finished；events/stream 回應後推送 active，隨即結束行程（stdout 關閉），
-          導致訂閱停止
-argv[2] 紀錄檔：收到的每個請求各一行 JSON（method、params）
+argv[1] 紀錄檔：收到的每則訊息一行 JSON（method、params）；送出事件後另記一行 `sent`。
+收到 `events/stream` 先確認。之後出現 `<紀錄檔>.push` 就推送一個事件，出現 `<紀錄檔>.exit` 就結束行程。
+收到 `notifications/cancelled` 之後仍照樣推送，測試才能證明是 ommd 不再交付。
 """
 import json
+import os
 import sys
+import threading
+import time
 
-MODE, LOG = sys.argv[1], sys.argv[2]
-
+LOG = sys.argv[1]
+SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId"
 EVENTS = {"io.modelcontextprotocol/events": {}}
-
 BUILD = {
     "name": "build.finished",
-    "title": "Build finished",
     "description": "A build has completed",
     "inputSchema": {"type": "object", "properties": {"branch_filter": {"type": "string"}}},
-    "payloadSchema": {"type": "object", "properties": {"exit_status": {"type": "integer"}}},
     "delivery": ["push"],
 }
+RESULTS = {
+    "server/discover": {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}, "extensions": EVENTS}},
+    "tools/list": {"tools": [{"name": "echo", "description": "Echo", "inputSchema": {"type": "object"}}]},
+    "events/list": {"events": [BUILD]},
+}
+lock = threading.Lock()
 
 
-def answer(method, params):
-    if method == "server/discover":
-        return {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}, "extensions": EVENTS}}
-    if method == "initialize":
-        return {
-            "protocolVersion": "2026-07-28",
-            "capabilities": {"tools": {}, "extensions": EVENTS},
-            "serverInfo": {"name": "subscribe-test", "version": "1"},
-        }
-    if method == "tools/list":
-        return {"tools": [{"name": "echo", "description": "Echo", "inputSchema": {"type": "object"}}]}
-    if method == "events/list":
-        return {"events": [BUILD]}
-    return None
+def send(message):
+    with lock:
+        print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
 
 
-event_id = 0
+def record(method, params):
+    with lock, open(LOG, "a") as log:
+        log.write(json.dumps({"method": method, "params": params}) + "\n")
 
 
-def push_events(out):
-    """推送 active 與一個 build.finished 事件。"""
-    global event_id
-    event_id += 1
-    out.write(json.dumps({
-        "jsonrpc": "2.0",
-        "method": "notifications/events/active",
-        "params": {"heartbeatMs": 30000},
-    }) + "\n")
-    out.flush()
-    out.write(json.dumps({
-        "jsonrpc": "2.0",
-        "method": "notifications/events/build.finished",
-        "params": {
-            "eventId": f"evt-{event_id}",
-            "name": "build.finished",
-            "timestamp": "2026-12-31T00:00:00Z",
-            "data": {"branch": "main", "exit_status": 0},
-        },
-    }) + "\n")
-    out.flush()
+def notify(stream, kind, **params):
+    send({"method": f"notifications/events/{kind}", "params": {**params, "_meta": {SUBSCRIPTION: stream}}})
+
+
+def push_when_asked(stream):
+    while not os.path.exists(LOG + ".push"):
+        if os.path.exists(LOG + ".exit"):
+            os._exit(0)
+        time.sleep(0.01)
+    data = {"branch": "main", "note": "EVENT-SENTINEL"}
+    notify(stream, "event", eventId="e1", name="build.finished", timestamp="2026-12-31T00:00:00Z", data=data, cursor="c1")
+    record("sent", {})
 
 
 for line in sys.stdin:
     if not line.strip():
         continue
     message = json.loads(line)
-    method, params = message.get("method"), message.get("params") or {}
-    with open(LOG, "a") as log:
-        log.write(json.dumps({"method": method, "params": params}) + "\n")
-    if "id" not in message:
+    method, request = message.get("method"), message.get("id")
+    record(method, message.get("params") or {})
+    if request is None:
         continue
-    reply = {"jsonrpc": "2.0", "id": message["id"]}
-    result = answer(method, params)
-    if result is None:
-        reply["error"] = {"code": -32601, "message": "Method not found"}
-    else:
-        reply["result"] = {"resultType": "complete", **result}
-    print(json.dumps(reply), flush=True)
     if method == "events/stream":
-        push_events(sys.stdout)
-        if MODE == "end":
-            sys.stdout.close()
-            break
+        notify(request, "active", cursor="c0", truncated=False, heartbeatMs=30000)
+        threading.Thread(target=push_when_asked, args=(request,), daemon=True).start()
+    elif method in RESULTS:
+        send({"id": request, "result": {"resultType": "complete", **RESULTS[method]}})
+    else:
+        send({"id": request, "error": {"code": -32601, "message": "Method not found"}})
