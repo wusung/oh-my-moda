@@ -8,11 +8,14 @@ use serde_json::json;
 const SES: &str = "ses";
 
 /// 寫 `--mcp-config` 檔案（伺服器 `ses` 提供單一工具 `ping`），回傳路徑。
+/// `STUB_LOG` 指向 work 目錄，讓假伺服器能把收到的請求寫入 log（不設會在 initialize 時結束）。
 fn mcp_config(work: &std::path::Path) -> std::path::PathBuf {
     let config = work.join("mcp.json");
+    let mut env = json!({"STUB_PAGES": "[[\"ping\"]]"});
+    env["STUB_LOG"] = json!(work.join("mcp.log").to_string_lossy());
     std::fs::write(
         &config,
-        json!({"mcpServers": {SES: stub(json!({"STUB_PAGES": "[[\"ping\"]]"}))}}).to_string(),
+        json!({"mcpServers": {SES: stub(env)}}).to_string(),
     )
     .unwrap();
     config
@@ -42,6 +45,35 @@ fn sub_request(run: &crate::sa381_agent_files::Run) -> &serde_json::Value {
         .iter()
         .find(|q| is_sub(q))
         .unwrap_or_else(|| panic!("應有子代理請求；stderr={}", run.stderr))
+}
+
+/// 主會話第一個請求必須含 `mcp__ses__ping`，否則主會話根本沒拿到 MCP 工具，子代理檢查等於沒意義。
+fn main_has_ping(run: &crate::sa381_agent_files::Run) -> bool {
+    run.requests
+        .first()
+        .map_or(false, |r| tool_names(r).contains(&"mcp__ses__ping".to_string()))
+}
+
+/// 建立專案代理 `zt`（`extra` 為 frontmatter 的 `tools`／`disallowedTools` 行），
+/// 主會話以 `--mcp-config` 啟動 `ses`，腳本委派一次子代理後結束。
+/// 回傳前斷言主會話第一個請求已提供 `mcp__ses__ping`（對照：否則伺服器未啟動，子代理結果不可解讀）。
+fn run_zt(extra: &str) -> crate::sa381_agent_files::Run {
+    let (home, work) = dirs();
+    project_agent(work.path(), "zt", extra);
+    let config = mcp_config(work.path());
+    let r = run(
+        &["--mcp-config", config.to_str().unwrap()],
+        home.path(),
+        work.path(),
+        &json!({}),
+        vec![agent_call("zt"), text("SUB-OK"), text("end")],
+    );
+    assert!(
+        main_has_ping(&r),
+        "主會話第一個請求應提供 mcp__ses__ping（伺服器未啟動）；stderr={}",
+        r.stderr
+    );
+    r
 }
 
 /// 沒寫 `tools`（空＝全部工具）：子代理請求含 `mcp__ses__ping`。

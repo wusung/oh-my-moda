@@ -310,7 +310,8 @@ impl Tool for AgentTool {
                 }
                 // `mcp__<伺服器>` 代表該伺服器的全部工具（FR-332-23）：伺服器下有任何
                 // 工具即可用，`mcp__se` 不會符合 `mcp__ses__ping`（須接 `__`）。
-                mcp_names.iter().any(|m| m.starts_with(&format!("{}__", normalize(&c))))
+                // `mcp` 本身前綴也是 `mcp__`，會符合全部 MCP 工具，必須排除。
+                c.starts_with("mcp__") && mcp_names.iter().any(|m| m.starts_with(&format!("{}__", normalize(&c))))
             };
             if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
                 return Err(format!(
