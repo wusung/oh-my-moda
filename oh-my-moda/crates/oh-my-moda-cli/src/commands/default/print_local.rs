@@ -23,6 +23,8 @@ use uuid::Uuid;
 pub(super) struct Answer {
     pub text: String,
     pub name: &'static str,
+    /// 要寫入的設定沒有寫進去：結束碼非零（D-410）。
+    pub failed: bool,
 }
 
 /// 本機回答的斜線指令。不是本機指令（或 `/goal <條件>`）時回傳 `None`。
@@ -31,6 +33,7 @@ pub(super) async fn answer(prompt: &str, agent: &Agent, session: Option<Uuid>) -
     if command.print != PrintKind::Local && command.print != PrintKind::LocalSession {
         return None;
     }
+    let mut failed = false;
     let text = match command.name {
         "/context" => {
             let all = prompt.split_whitespace().nth(1) == Some("all");
@@ -43,10 +46,11 @@ pub(super) async fn answer(prompt: &str, agent: &Agent, session: Option<Uuid>) -
             usage::report(session, &agent.settings.model_name(), window).await
         }
         "/debug" => print_debug::answer(command.name)?,
-        "/output-style" => match print_output_style::answer(prompt, agent)? {
-            Ok(text) => text,
-            Err(reason) => reason,
-        },
+        "/output-style" => {
+            let text;
+            (text, failed) = print_output_style::answer(prompt, agent)?;
+            text
+        }
         "/autocompact" => {
             let path = writable_settings_path();
             let rest = prompt[command.name.len()..].trim();
@@ -74,11 +78,11 @@ pub(super) async fn answer(prompt: &str, agent: &Agent, session: Option<Uuid>) -
         "/clear" | "/new" | "/reset" => String::new(),
         _ => return None,
     };
-    Some(Answer { text, name: &command.name[1..] })
+    Some(Answer { text, name: &command.name[1..], failed })
 }
 
-/// 印出本機回答並結束行程（結束碼 0）：命中則輸出並 `exit(0)`，否則直接返回。
-/// `text` 結尾恰好一個換行；`json`/`stream-json` 補 `local_command` 並 `is_error: false`。
+/// 印出本機回答並結束行程：寫入失敗時結束碼 1，其餘 0；不是本機指令直接返回。
+/// `text` 結尾恰好一個換行；`json`/`stream-json` 補 `local_command`。
 pub(super) async fn handle(
     prompt: &str,
     output_format: &str,
@@ -93,7 +97,8 @@ pub(super) async fn handle(
     let Some(answer) = answer(prompt, agent, session).await else { return };
     match output_format {
         "json" | "stream-json" => {
-            let mut result = make_result(false, "success", answer.text.trim_end());
+            let subtype = if answer.failed { "error_during_execution" } else { "success" };
+            let mut result = make_result(answer.failed, subtype, answer.text.trim_end());
             result
                 .as_object_mut()
                 .unwrap()
@@ -108,5 +113,5 @@ pub(super) async fn handle(
         }
     }
     let _ = std::io::stdout().flush();
-    std::process::exit(0);
+    std::process::exit(i32::from(answer.failed));
 }
