@@ -13,4 +13,5 @@
 
 PR #1062 這次 CI 失敗（run 52881118864）是 main 的測試編譯失敗（`compact_carry/tests.rs` 缺 `agent_provider`），與 D-047 無關。修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-39782aaff0a6-swe-20262722.md 。
 
-**暫停：** 等 main 的修正合入；合入後 lead 移除本行，接手的 swe 只需併入 main、跑 check、以 task_pr.py 重推，不改程式碼。
+
+**main 已修好（PR #1063 合入，lead 2026-12-31）：** 上次 CI 失敗只因 main 編譯不過，本任務的程式不用改。接手的 swe：在原 worktree 執行 `git merge --no-edit main`（用 `git -C <worktree 絕對路徑>`），跑 `quick_test.py check oh-my-moda-agent` 與 `check oh-my-moda-cli`，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-047` 重推（沿用原說明，不帶 `--body-file`）。有衝突或檢查失敗就停下通知 lead。

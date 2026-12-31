@@ -2,9 +2,9 @@
 **PR:** #1058 https://github.com/wusung/oh-my-moda/pull/1058
 **分支：** SA-346-swe-20262717
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717
-**Head：** 485f5ec3d94c811d140a018c7837adf5db509819
+**Head：** 32cbe8c0ae5e5edc35963538c8c9a291c2d5a8a2
 **標題：** PermissionRequest hook：代替使用者回答權限詢問
-**開立：** task_pr.py 2026-12-31 09:45:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 10:51:35（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-346（REQ-309 FR-309-13、14、16；AC-309-09）

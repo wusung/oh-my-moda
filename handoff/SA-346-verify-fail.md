@@ -60,4 +60,19 @@
 
 PR #1058 這次 CI 失敗（run 52881110759）是 main 的測試編譯失敗（`compact_carry/tests.rs` 缺 `agent_provider`），與 SA-346 無關。修正單：/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-39782aaff0a6-swe-20262722.md 。
 
-**暫停：** 等 main 的修正合入；合入後 lead 移除本行，接手的 swe 只需執行 `bash /tmp/lead-346f/open_pr.sh`（併入 main、檢查、重推），不改程式碼。
+
+**main 已修好（PR #1063 合入，lead 2026-12-31）：** 上次 CI 失敗只因 main 編譯不過，本任務的程式不用改。接手的 swe 只做一件事：在 worktree 工作區乾淨時執行 `bash /tmp/lead-346f/open_pr.sh`（它會併入 main、檢查並以 lead 的說明重推）。不要先寫筆記、不要自己寫 PR 說明。最後一行是 `TASKPR OPEN` 就結束；失敗就貼最後 30 行並通知 lead。
+
+## 重驗：PR #1058 CI FAIL（run 52889441127）（head 32cbe8c0ae5e5edc35963538c8c9a291c2d5a8a2）
+
+**失敗項目**：5 項子代理測試以 stack overflow 中止（`d292_` 2 項、`d293_` 1 項、`subagent_tool_exec_test` 2 項）。
+**分類：** 實作缺陷
+
+### lead：修正檔已備好（取代以上所有步驟與自動交接單的 Steps）
+
+根因：權限詢問的 future 內嵌在每次工具呼叫裡，子代理每多一層就多占一份堆疊。修正檔把它放到堆上，筆記也在修正檔內。
+
+只做一件事：用 Bash 以 `run_in_background: true` 執行 `bash /tmp/lead-346g/run.sh > /tmp/lead-346g/run.log 2>&1`。它會併入 main、套修正檔、commit、檢查、跑 4 組測試，全過後以備好的說明重推 PR #1058。執行前工作區必須乾淨：不要先寫筆記、不要改檔、不要自己 commit、不要自己執行 `task_pr.py`。
+
+- 最後一行是 `TASKPR OPEN`：貼 `tail -12 /tmp/lead-346g/run.log`，結束。
+- 出現 `STOP` 或 `SA346 HAS FAILURES`：貼最後 30 行，通知 lead，停下。

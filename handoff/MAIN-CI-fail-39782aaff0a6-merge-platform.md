@@ -14,3 +14,5 @@ PR #1060 給 `SessionRecord` 加了 `agent_provider`，PR #1059 同時新增了�
 測試（GitHub Actions）：oh-my-moda-agent `--lib` 1510 項通過（run 52883889873）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1063 9e10caea09381500ea74f80e6a73b1d1746d58af（pr_merge.py）
