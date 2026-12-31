@@ -1,0 +1,22 @@
+--- 啟動  cursor=(0,2) hidden=True
+❯   <反白欄 [2]>
+--- '\x1b[200~a你好嗎\nabcd\nabcd\x1b[201~'  cursor=(2,6) hidden=True
+❯ a你好嗎
+  abcd
+  abcd   <反白欄 [6]>
+--- '\x1b[D'  cursor=(2,5) hidden=True
+❯ a你好嗎
+  abcd
+  abcd   <反白欄 [5]>
+--- '\x1b[A'  cursor=(1,5) hidden=True
+❯ a你好嗎
+  abcd   <反白欄 [5]>
+  abcd
+--- '\x1b[A'  cursor=(0,5) hidden=True
+❯ a你好嗎   <反白欄 [5, 6]>
+  abcd
+  abcd
+--- 'X'  cursor=(0,6) hidden=True
+❯ a你X好嗎   <反白欄 [6, 7]>
+  abcd
+  abcd
