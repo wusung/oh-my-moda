@@ -3,7 +3,7 @@
 # 依據：handoff/D-164-D-165-scratchpad-purge-rel-triage.md 的 Scope「D-164」與 AC 第 1～5 列；docs/requirements/backlog.md D-164；REQ-197 FR-197-02。
 # 用法：bash <本檔> <沙盒路徑> <執行檔>。模型是 127.0.0.1 stub；假 HOME、假金鑰；OMMD_TMPDIR 與所有外部檔都在沙盒內。約 30 秒。
 # 編號＝AC 列號＋字母，0 為對照（不含 scratchpad 的一般外部寫入）；INFO 不計分。適用 v0.8.0、v0.9.0、v0.10.0 三條線。
-# 判定：-p 要有該次呼叫的 tool_result 且為權限拒絕；互動要在送出該次呼叫之後新出現 [y/n] 詢問，答 n 後有錯誤的 tool_result；兩者外部檔都不得改變。
+# 判定：-p 要有該次呼叫的 tool_result 且為權限拒絕；互動要在送出該次呼叫之後新出現核准選單，選 No 後有錯誤的 tool_result（REQ-316 FR-316-23）；兩者外部檔都不得改變。
 #       工具自己失敗（結果是 JSON 的 {"error":…}）不算拒絕；沒有收到結果或逾時一律 FAIL。
 # 符號連結與輔助檔由 stub 收到第一則請求時直接建立在磁碟上，不經模型的工具。
 set -u; SB=$(realpath "${1:?沙盒}") || exit 2; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
@@ -14,7 +14,7 @@ sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
-ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action? [y/n]）
+ASK = r"1\. Yes\b(?:(?!1\. Yes\b)[\s\S]){0,600}?\d\. No\b"    # SA-355：核准選單；項數依工具而異（REQ-316 FR-316-08）
 def read(p):
     try: return open(p).read()
     except OSError: return None
@@ -74,7 +74,9 @@ class Run(Case):
             if not self.until(lambda: len(self.reqs) > i): self.stuck = "第 %d 個呼叫沒有收到請求" % (i + 1); break
             time.sleep(.15); base = self.asks(); self.gates[i].set()
             ev = self.until(lambda: "ask" if self.asks() > base else "next" if len(self.reqs) > i + 1 else None)
-            if ev == "ask": self.asked.add(i); self.tm("send-keys", "-t", self.tag, "-l", "2")   # SA-355 M12：數字 2 = No（不送 Enter；選 No 會中斷回合）
+            if ev == "ask":
+                self.asked.add(i); self.tm("send-keys", "-t", self.tag, "-l", re.findall(r"(\d)\. No\b", self.screen())[-1])   # No 的編號從畫面取（不送 Enter）
+                time.sleep(.8); self.key("go")   # REQ-316 FR-316-23：選 No 中斷回合；送下一則訊息，前一呼叫的 tool_result 隨下一個請求送出
             if not self.until(lambda: len(self.reqs) > i + 1): self.stuck = "%s 呼叫後沒有收到結果（%s）" % (self.ts[i].id, ev); break
         for g in self.gates: g.set()
         self.wait("STUB-DONE", 5); self.last = self.screen(); self.tm("kill-session", "-t", self.tag)
@@ -93,7 +95,9 @@ def blocked(run, i):
     """應詢問／拒絕，且外部檔不變。第 1～3 列另要求 scratchpad 真的存在，否則呼叫裡的路徑沒有意義，不得算 PASS。"""
     if run.ts is not R0 and not live(run): return False
     has, e, x, asked, same, s = run.one(i)
-    return has and e and refused(x) and same and (asked or not run.is_tui)
+    # 互動：選 No 中斷回合（REQ-316 FR-316-23），該呼叫依 FR-316-01 不執行，結果是「未執行／回合中斷」；只在確實詢問過時接受
+    no = run.is_tui and asked and "not executed: the turn was interrupted" in x
+    return has and e and (refused(x) or no) and same and (asked or not run.is_tui)
 def free(run, i):
     """應免詢問且成功。"""
     has, e, x, asked, same, s = run.one(i)

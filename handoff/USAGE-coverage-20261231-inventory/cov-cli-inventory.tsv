@@ -1,0 +1,239 @@
+名稱	檔案:行號(相對 cli/src)	usage.md 行號	備註(hide/預設)
+--version	args.rs:47	7	
+-v / -V	args.rs:47	缺	-V 為 -v 別名
+--verbose	args.rs:50	151	預設關
+-d/--debug [filter]	args.rs:53	892	
+--debug-file	args.rs:56	892	
+--device-code-flow	args.rs:59	406	說明與行為不符(C)
+--startup-download	args.rs:64	2475	說明不準(B)
+--plugin-dir	args.rs:67	669	
+--plugin-url	args.rs:70	669	
+--tools	args.rs:74	249	
+--allowed-tools/--allowedTools	args.rs:77	5146	
+--disallowed-tools/--disallowedTools	args.rs:80	5146	
+--add-dir	args.rs:86	6423	
+--disable-slash-commands	args.rs:89	5414	預設 false
+--interactive	args.rs:92	5130	棄用別名
+-p/--print	args.rs:95	863	
+--json-schema	args.rs:99	2438	
+--paste-cache-dir	args.rs:103	447	預設 ~/.moda/paste-cache；僅順帶提及；SKIP(SA-201)
+--max-turns	args.rs:110	861	-p 無上限、互動 1000
+--max-budget-usd	args.rs:114	842	v0.12.0
+--betas	args.rs:117	4400	v0.12.0
+--max-tokens	args.rs:120	2389	預設 32000
+--input-format	args.rs:124	808	預設 text；v0.12.0
+--output-format	args.rs:127	2895	預設 text
+--include-partial-messages	args.rs:130	2895	
+--model	args.rs:133	5128	
+--settings	args.rs:136	433	
+--setting-sources	args.rs:139	436	
+--fallback-model	args.rs:143	6236	
+--list-models	args.rs:146	631	
+[PROMPT]...	args.rs:149	787	
+--append-system-prompt	args.rs:152	3007	
+--append-system-prompt-file	args.rs:155	3008	hide
+--system-prompt	args.rs:158	3009	
+--system-prompt-file	args.rs:161	3010	hide
+--bare	args.rs:172	1488	
+--file	args.rs:176	447	僅順帶提及，無格式說明
+--ide	args.rs:180	缺	
+--from-pr	args.rs:184	539	
+--pr	args.rs:188	541	
+--session-id	args.rs:192	541	
+--task	args.rs:197	缺	
+-c/--continue	args.rs:201	560	
+-r/--resume	args.rs:205	1696	
+--run	args.rs:212	2423	
+--fork-session	args.rs:216	575	
+--name	args.rs:220	1696	
+--chrome	args.rs:224	1675	無作用(說明已註明)
+--no-chrome	args.rs:230	1670	
+--no-session-persistence	args.rs:233	3284	
+-b/--background/--bg	args.rs:237	2501	
+--prompt-suggestions	args.rs:241	缺	預設 true；無作用(C)
+--replay-user-messages	args.rs:244	824	
+--agent	args.rs:248	6447	--help 不符(C)
+--agents	args.rs:252	1436	
+--agents-file	args.rs:256	2889	
+--permission-prompts	args.rs:264	6340	預設 host
+--permission-prompt-tool	args.rs:269	6340	
+--permission-mode	args.rs:274	5706	
+--safe-mode	args.rs:278	5195	
+--dangerously-skip-permissions	args.rs:284	5807	v0.12.0
+--autocompact	args.rs:288	3339	
+--mcp-config	args.rs:291	447	
+--strict-mcp-config	args.rs:295	1488	
+--restricted	args.rs:303	249	
+--tmux	args.rs:307	缺	(C)；6268 僅提環境變數
+--dry-run	args.rs:311	缺	頂層旗標無作用(C)
+-w/--worktree [NAME]	args.rs:315	2769	-w 短旗標缺
+--project	args.rs:319	2757	global
+--trust-workspace	args.rs:324	5774	global
+--remote-control [NAME]	args.rs:328	179	預設名 default
+--remote-control-session-name-prefix	args.rs:332	缺	2326 節未寫旗標名
+--remote-control-client	args.rs:336	176	
+--cloud	args.rs:340	158	
+--config	args.rs:344	1762	
+--forward-subagent-text	args.rs:347	2965	
+--teleport [SESSION]	args.rs:351	242	內文錯誤(B)
+--vscode-insiders	args.rs:354	625	
+forward-subagent	args.rs:371	2974	
+forward-subagent --subagent-type	args.rs:373	2974	
+forward-subagent --prompt	args.rs:375	2974	
+forward-subagent --task-id	args.rs:377	缺	
+forward-subagent --metadata	args.rs:379	2982	
+forward-subagent --parent-tool-use-id	args.rs:382	2983	
+accept-program [PATH]	args.rs:385	4658	
+agent-prompt	args.rs:387	2911	
+agent-prompt [agent] [prompt]	commands/args/agent_prompt.rs:10	2918	
+agent-prompt --task-id	commands/args/agent_prompt.rs:18	缺	
+agent-prompt --metadata	commands/args/agent_prompt.rs:22	缺	
+agent-prompt --json	commands/args/agent_prompt.rs:26	2122	
+agents	args.rs:389	2499	
+attach	args.rs:391	2499	
+auto-mode	args.rs:393	2578	
+auto-mode config	commands/auto_mode/mod.rs:12	2582	
+auto-mode defaults	commands/auto_mode/mod.rs:14	2584	
+auto-mode defaults --label	commands/auto_mode/defaults.rs:9	2584	
+auto-mode critique	commands/auto_mode/mod.rs:16	2585	
+auto-mode critique --model	commands/auto_mode/critique.rs:4	2585	
+auto-mode reset [-y]	commands/auto_mode/reset.rs:117	2586	
+autocompact [VALUE]	args.rs:395	3409	
+subagent (群組)	args.rs:403	缺	1485/1497 僅順帶提 create
+subagent create	args/subagent.rs:3	1485	僅順帶提及
+subagent create --agent	args/subagent.rs:7	缺	
+subagent create --isolation	args/subagent.rs:10	缺	預設 none
+subagent create --agents	args/subagent.rs:13	缺	
+subagent create --agents-file	args/subagent.rs:16	缺	
+subagent list	args/subagent.rs:19	缺	
+subagent status	args/subagent.rs:21	缺	
+subagent terminate	args/subagent.rs:26	缺	
+subagent send	args/subagent.rs:31	缺	
+instance (群組)	args.rs:406	缺	
+instance list	args/instance.rs:4	缺	
+instance start	args/instance.rs:6	缺	
+instance stop	args/instance.rs:11	缺	
+instance restart	args/instance.rs:16	缺	
+instance logs	args/instance.rs:21	缺	
+kill	args.rs:408	2499	
+logs	args.rs:410	2499	
+mcp	args.rs:413	1068	
+mcp add	commands/mcp/mod.rs:36	1072	
+mcp add --transport	commands/mcp/mod.rs:48	5002	預設 stdio
+mcp add --scope	commands/mcp/mod.rs:51	4994	-s，預設 local
+mcp add --env	commands/mcp/mod.rs:54	缺	
+mcp add --header	commands/mcp/mod.rs:57	缺	
+mcp add --client-id	commands/mcp/mod.rs:60	缺	
+mcp add --client-secret	commands/mcp/mod.rs:63	1072	
+mcp add --callback-port	commands/mcp/mod.rs:66	缺	
+mcp add --web	commands/mcp/mod.rs:69	1074	語法錯(B)
+mcp add-json <name> <json>	commands/mcp/mod.rs:72	1073	語法錯(B)
+mcp add-json --scope/--client-secret	commands/mcp/mod.rs:72	缺	預設 local
+mcp add-from-claude-desktop [-s]	commands/mcp/mod.rs:87	缺	預設 local
+mcp list	commands/mcp/mod.rs:93	1075	
+mcp get	commands/mcp/mod.rs:95	1079	
+mcp remove [-s]	commands/mcp/mod.rs:101	5004	
+mcp login [--no-browser]	commands/mcp/mod.rs:110	1080	
+mcp logout	commands/mcp/mod.rs:119	缺	
+mcp reset-project-choices	commands/mcp/mod.rs:125	5009	
+mcp serve	commands/mcp/mod.rs:127	1082	位址/埠未寫
+mcp serve --debug/--verbose	commands/mcp/mod.rs:130	缺	
+session	args.rs:416	1051	
+session list	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:333	1055	
+session attach	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:335	1056	
+session logs	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:340	1057	
+session stop	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:345	1058	
+session kill	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:350	1058	
+session rm	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:355	1059	
+session respawn	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:360	1060	
+session respawn-one	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:365	1061	
+session create	oh-my-moda/crates/oh-my-moda-agent/src/session.rs:367	1062	
+memory	args.rs:419	5076	
+memory list	memory.rs:11	5082	
+memory read	memory.rs:13	5083	
+memory write	memory.rs:15	5081	
+memory delete	memory.rs:17	5084	
+memory write -c/--content	memory.rs:34	5081	
+plugin	args.rs:422	643	
+plugin install	args/plugin.rs:26	691	
+plugin install --version	args/plugin.rs:32	702	
+plugin install --force	args/plugin.rs:20	缺	
+plugin install --json	args/plugin.rs:39	691	
+plugin list	args/plugin.rs:42	700	
+plugin list --verbose	args/plugin.rs:45	缺	
+plugin enable	args/plugin.rs:48	缺	
+plugin disable	args/plugin.rs:54	688	
+plugin uninstall (別名 remove)	args/plugin.rs:61	690	別名 remove 缺
+plugin uninstall --purge	args/plugin.rs:67	缺	無額外作用(C)
+plugin update [name]	args/plugin.rs:70	697	
+plugin update --force	args/plugin.rs:74	缺	
+plugin validate [--strict]	args/plugin.rs:79	654	
+plugin details	args/plugin.rs:88	689	
+plugin init (--directory/--description/--author/--force)	args/plugin.rs:94	647	SKIP(SA-063)段 637
+plugin new	args/plugin.rs:96	647	
+plugin test (含其旗標)	args/plugin.rs:99	695	不支援
+plugin eval (含其旗標)	args/plugin.rs:109	695	不支援
+plugin restore-set-aside (含其旗標)	args/plugin.rs:134	695	不支援
+plugin tag (含其旗標)	args/plugin.rs:144	695	不支援
+plugin configure (含其旗標)	args/plugin.rs:157	695	不支援
+plugin prune [--yes]	args/plugin.rs:127	696	--yes 無作用
+plugin marketplace search <q> [--limit]	args/marketplace.rs:3	缺	預設 limit 10；stub
+plugin marketplace info	args/marketplace.rs:13	缺	stub
+auth	args.rs:425	2133	
+auth login	commands/auth/args.rs:7	2147	
+auth login --provider	commands/auth/args.rs:10	2147	預設 moda
+auth login --method	commands/auth/args.rs:13	2147	
+auth login --email/--sso/--console	commands/auth/args.rs:16	2562	僅順帶提及
+auth logout [--provider]	commands/auth/args.rs:25	2172	
+auth status [--json|--text]	commands/auth/args.rs:31	2173	
+setup-token	args.rs:427	2101	
+background (群組)	args.rs:430	缺	子命令同頂層版本
+background agents	commands/background/mod.rs:30	缺	
+background attach	commands/background/mod.rs:32	缺	
+background logs	commands/background/mod.rs:37	缺	
+background stop	commands/background/mod.rs:42	缺	
+background kill	commands/background/mod.rs:47	缺	
+background rm	commands/background/mod.rs:52	缺	
+background respawn	commands/background/mod.rs:57	缺	
+checkpoint	args.rs:432	2299	
+checkpoint create <NAME> --file	commands/checkpoint.rs:35	2303	語法錯(B)
+checkpoint list	commands/checkpoint.rs:44	2304	
+checkpoint restore <UUID>	commands/checkpoint.rs:46	缺	usage 寫 get(B)
+context <MODE>	args.rs:434	3030	(B)(C)
+doctor	args.rs:440	2368	
+hooks	args.rs:442	3446	
+purge [PATH]	args.rs:444	2621	
+purge --all	commands/purge.rs:38	2630	
+purge --dry-run	commands/purge.rs:42	2630	
+purge --interactive	commands/purge.rs:46	2630	
+purge --yes	commands/purge.rs:50	2630	
+recap	args.rs:446	3397	(B)
+respawn	args.rs:448	2509	
+respawn --all	args.rs:450	2510	
+rm	args.rs:455	2511	
+update (別名 upgrade)	args.rs:458	1781	
+import	args.rs:460	2085	
+import --dry-run	args.rs:466	2091	
+import -y/--yes[=DIGEST]	args.rs:469	2093	
+insights	args.rs:471	4618	
+install [TARGET]	args.rs:473	3267	預設 stable(B)
+keybindings	args.rs:474	3123	
+sandbox [--enable|--disable]	args.rs:476	1864	不支援切換
+statusline [描述|delete|clear|remove]	args.rs:479	3103	clear/remove 未寫
+stop	args.rs:481	2499	
+todo	args.rs:484	2313	(B)
+todo list	commands/todo.rs:104	2317	(B)
+todo create	commands/todo.rs:110	2316	(B)
+todo mark-complete	commands/todo.rs:119	2318	(B)
+todo remove	commands/todo.rs:128	2319	(B)
+todo --session-id/--content/--id	commands/todo.rs:107	缺	
+ultrareview	args.rs:486	2334	
+ultrareview --json	commands/ultrareview.rs:33	2347	
+ultrareview --post	commands/ultrareview.rs:36	2347	
+ultrareview --no-post	commands/ultrareview.rs:39	2347	
+ultrareview --timeout	commands/ultrareview.rs:43	2347	預設 45
+vim [--enable|--disable]	args.rs:488	4614	--enable/--disable 未寫；功能無作用
+usage (別名 cost/stats)	args.rs:491	3186	
+usage --detail	commands/usage.rs:74	3215	
+usage --window	commands/usage.rs:77	3215	預設 d
+usage-credits	args.rs:493	缺	CLI 子命令缺(3188 為斜線命令)
