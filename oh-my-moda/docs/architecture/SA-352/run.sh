@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+timeout ${2:-560} bwrap --unshare-all --die-with-parent --clearenv --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --ro-bind /home/ubuntu/.local/share/claude/versions/2.1.358 /tmp/claude-bin --ro-bind /home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-352/probe.py /tmp/probe.py --ro-bind /home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-352/fx.py /tmp/fx.py --ro-bind $1 /tmp/cases.py --remount-ro / /usr/bin/python3 -u -I /tmp/probe.py /tmp/claude-bin </dev/null

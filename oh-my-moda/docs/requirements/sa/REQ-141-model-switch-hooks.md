@@ -31,7 +31,7 @@ Claude Code changelog，2.1.251（2026-08-28），逐字原文（行內 code 的
 - FR-141-04：`PreModelSwitch`／`PostModelSwitch` hook 可回傳 annotate 語義：附加註記於該次切換的記錄／呈現中，不改變切換是否生效。
 - FR-141-05：`PostModelSwitch` hook 於切換生效之後觸發，攜帶切換前後的模型資訊；其回傳不得改變已生效的切換（不得「事後 block」）。其失敗不得回滾切換。
 - FR-141-06：以 resume 進入會話（resume 路徑，非全新開始）時，`SessionStart` hooks 必須收到兩項新資訊：session staleness（該會話自上次活動以來的靜止狀態）與 estimated re-cache cost（重新快取的預估成本）。欄位名稱、型別、單位依開放問題裁決；全新會話（非 resume）不帶這兩項，或明示不適用——不得以假值（如 0）靜默帶過。
-- FR-141-07：`block` 型 hook 無法啟動、逾時、或以非預期退出碼結束時，依 REQ-137 的 `onFailure` 規則決定是否阻擋；未設定 `onFailure` 時預設不阻擋（fail-open，與 REQ-137 interim 語義一致）。
+- FR-141-07：`block` 型 hook 無法啟動、逾時、或以非預期退出碼結束時，比照 CC 實測：非 0／2 退出碼與無法解析的輸出放行（`onFailure: "block"` 時阻擋）；**`PreModelSwitch` 逾時一律阻擋**，不論有無 `onFailure`。
 - FR-141-08：annotate 與 block／confirm 不得互相矛盾：同一 hook 回傳多義時以其明示優先序為準；無明示優先序時該次 hook 的輸出視為無效並記錄，不得猜測。
 
 # 非功能需求
@@ -49,7 +49,7 @@ Claude Code changelog，2.1.251（2026-08-28），逐字原文（行內 code 的
 - AC-141-03：PreModelSwitch hook 回傳 annotate；切換照常生效；該次切換的記錄中可見該註記；hook 不生效的欄位（如切換結果）不受註記影響。
 - AC-141-04：PostModelSwitch hook 於切換後觸發且收到切換前／後模型識別；hook 回傳 block 不會回滾已生效的切換（行為依開放問題裁決後驗證）。
 - AC-141-05：以 `--resume` 進入一個閒置超過快取 TTL 的會話時，SessionStart hook 收到 staleness 與 estimated re-cache cost 兩項資訊（欄位依裁決）；以全新會話進入時，這兩項不存在或明示不適用。
-- AC-141-06：PreModelSwitch hook 故意以非零退出碼結束且未設 `onFailure` → 切換照常生效（fail-open）；設 `onFailure: "block"` → 切換被阻擋且原因可見。
+- AC-141-06：PreModelSwitch hook 以退出碼 1 結束且未設 `onFailure` → 切換照常生效；設 `onFailure: "block"` → 阻擋且原因可見；退出碼 2 → 阻擋；逾時（未設 `onFailure`）→ 阻擋。
 - AC-141-07：PreModelSwitch 與既有權限拒絕規則同時存在且皆拒絕 → 切換不生效（兩道 gate 任一拒絕即拒絕）。
 - AC-141-08（自 REQ-149 AC-149-07 併入）：同時設定 PreModelSwitch 與 PostModelSwitch hook 各寫入時間戳記錄；`/model X` 後記錄順序為 PreModelSwitch → 模型切換生效 → PostModelSwitch，且 PreModelSwitch 收到的輸入含當前與目標模型。
 
@@ -80,3 +80,49 @@ M3 — 依賴 hooks 基礎（BOOT-3）與權限 gate；與 REQ-137／REQ-124／R
 
 # 變更紀錄
 - 2026-12-20：REQ-149-model-switch-hooks.md 併入本 REQ（PM 2026-12-20；本 REQ 為正本，backlog SA-150 引用）。搬入 REQ-149 獨有條文：NFR-141-06（多 hook 確定性順序）、NFR-141-07（hook 輸入含當前／目標模型與原因、延遲）、AC-141-08（Pre → 切換 → Post 順序），以及兩則開放問題。REQ-149 AC-149-02（PostModelSwitch 可阻擋）與本 REQ FR-141-05 衝突，不搬入，以 FR-141-05 為準。
+
+# CC 2.1.358 實測（SA-150；sa 2027-01-01，`docs/architecture/SA-150/`）
+
+bwrap 斷網、loopback stub；`-p`（含 stream-json `set_model`）與 tmux TUI。本節回答開放問題中已測到的部分。
+
+## Payload
+
+`from_model`、`to_model`、`requested_model`（使用者輸入原字串，例 `sonnet`）、`source`、`context_tokens`、`prompt_cache_warm`、`cache_ttl`（`5m`）、`estimated_cache_write_usd`、`pricing`（`catalog`）。Pre、Post 相同。
+
+| 路徑 | 觸發 | `source` |
+|---|---|---|
+| `/model <名>`（TUI、`-p`） | Pre＋Post | `command` |
+| stream-json `set_model` | Pre＋Post | `sdk` |
+| `--continue` 不帶 `--model`、還原成會話的模型 | **只有 Post** | `resume` |
+| `--continue --model <另一個>`、啟動時 `--model` | 不觸發 | — |
+| `--fallback-model` 因連續 529 切換 | **不觸發**（Pre deny 也擋不住） | — |
+| 切到目前同一模型（全名或別名） | 不觸發 | — |
+
+- matcher 比對 `to_model`（全名或 regex）；別名 `sonnet`、`from_model`、`source` 值都不命中。空字串、`*` 命中。
+- `if` 非空 → 該 hook 永不執行（非工具事件，同 REQ-004）。
+
+## Pre 決策
+
+| hook 結果 | 切換 |
+|---|---|
+| exit 2；`permissionDecision: deny`；`decision: "block"`；逾時 | 阻擋（`Model switch to X was blocked by a PreModelSwitch hook: <理由>`） |
+| `ask` | TUI 開「A PreModelSwitch hook asked you to confirm」＋理由，選項 `1. Yes, switch to X`（預設游標）／`2. No, go back`；Esc → `Kept model as …`。`-p` 與 `set_model`：阻擋（`-p` 訊息附 `(run /model interactively to confirm)`） |
+| `allow`、`continue:false`、exit 1、壞 JSON、純文字、`updatedInput` | 放行（`updatedInput` 不生效） |
+| `systemMessage` | 顯示為通知；`additionalContext` 未出現在下一請求 |
+
+- 多個 hook：deny > ask > allow（與登記順序無關）。
+- `-p` 被阻擋時結束碼 0。
+- 執行中顯示 `Running PreModelSwitch hooks… (esc to cancel)`；Esc 或 Ctrl+C → `Model switch cancelled`。
+- 快取仍熱時，`/model` 另有內建「Switch model?」確認（與 hook 無關）；hook `ask` 時顯示 hook 版本。
+
+## Post
+
+不能阻擋（`decision: "block"`、`continue:false`、逾時皆不回滾）；`hookSpecificOutput.additionalContext` 出現在下一請求；`systemMessage` 顯示為 `PostModelSwitch:<模型> says: …`。
+
+## SessionStart（resume／fork）
+
+`source: "resume"`／`"fork"` 附 `seconds_since_last_response`、`context_tokens`、`prompt_cache_likely_expired`、`estimated_cache_write_usd`；`source: "startup"` 不帶這四欄。
+
+## 未測
+
+safeguard 切換、agent 定義模型、effort／快速模式、`cache_ttl` 其他值、沒有任何回應的會話 resume（缺值形態）、TUI `/model` 選單選另一模型。

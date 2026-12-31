@@ -285,11 +285,16 @@ def main():
         sn, rec = nv[1], nv[2]
         if isinstance(sn, str): check("6-" + a, False, sn); continue
         base = "新版簽章=%s 終端相同=%s" % (sn, rec and rec["same"])
-        if pv is None or len(pv) < 3 or isinstance(pv[1], str):
+        if not PREV:
+            print("SKIP 6-%s %s" % (a, one("%s：%s；缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，無法比對修改前結果" % (names[a], base))), flush=True)
+        elif pv is None or len(pv) < 3 or isinstance(pv[1], str):
             check("6-" + a, False, "%s：%s；基準 ommd.prev 無法取得" % (names[a], base))
         else:
             check("6-" + a, sn == pv[1] and bool(rec and rec["same"]), "%s：%s；舊版簽章=%s（應相同）" % (names[a], base, pv[1]))
-    check("6", not any(str(x).startswith("6-") for x in FAILS), "AC-316-06 六種答案與 Ctrl+C／Ctrl+D 的結果與舊版相同，且終端設定還原（逐項見 6-*）")
+    if not PREV and not any(str(x).startswith("6-") for x in FAILS):
+        print("SKIP 6 AC-316-06 缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，未與修改前結果比對（逐項見 6-*）", flush=True)
+    else:
+        check("6", not any(str(x).startswith("6-") for x in FAILS), "AC-316-06 六種答案與 Ctrl+C／Ctrl+D 的結果與舊版相同，且終端設定還原（逐項見 6-*）")
     print("FAILS:", FAILS, flush=True)
     subprocess.run(["tmux", "-S", SOCK, "kill-server"], stderr=subprocess.DEVNULL)
     shutil.rmtree(os.path.join(ROOT, "_"), True)

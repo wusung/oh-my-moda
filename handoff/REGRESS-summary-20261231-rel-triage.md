@@ -477,3 +477,33 @@ D-023 D-033 D-044 D-057 D-058 D-070 D-071 D-082 D-095 D-105 D-125 D-128 D-164 D-
 ### 50 支總結
 
 42 支加 D-179 共 43 支已改；D-205、D-081-ext、SA-082、SA-118 未改；D-148、D-235、D-236 等 PM／SA 裁決，未改。
+
+### Lead（2027-01-01）：確認結果與下一項
+
+- D-089-moda-ui、SA-210、SA-172 的調整確認。D-156 的結束狀態由 pm 確認。
+- **下一項，請查根因並開缺陷單，不改產品碼：**
+  1. D-156：模型請求前送 SIGINT，100 次有 16 次超過 3 秒未結束，且一次殘留 `git status`。優先。查是哪個步驟在等待，以及子行程為什麼沒有一起結束。
+  2. D-114 的 AC-293-03 三次中失敗一次：分辨是腳本時序還是產品問題。
+- 請在本機負載低於 20 時才量測時間，並記錄當時的負載。
+
+### D-404 查核（rel-triage，回報 PM）
+
+**結論：未信任專案不受影響，已信任專案也不受影響。不升 High；D-404 的前提不成立，建議 pm 結案（Rejected）。**
+
+- 讀碼：`oh-my-moda-config/src/settings_env/merge.rs` 的 `add_files` 只採用 managed、custom（`--settings`）、user 三層，project 與 local 層的 `env` 整段略過（SA-320）。
+- 實測（部署版 `cb0316f5d`，隔離 HOME、假金鑰）：在專案的 `.ommd/`、`.claude/` 的 `settings.json` 與 `settings.local.json` 設 `OMMD_SESSIONS_DIR`、`OMMD_BACKGROUND_SESSIONS_DIR`，跑 `ommd -p hi`。
+
+| 情境 | 會話檔位置 |
+|---|---|
+| 專案層，未信任 | 預設位置（HOME 下 `.moda/sessions`） |
+| 專案層，`OMMD_TRUST_WORKSPACE=1` | 預設位置 |
+| 對照：使用者層設同樣的值 | 改到指定目錄 |
+
+- 沙盒：`/home/ubuntu/ommd-sandbox/d404-010550`（另有未跑成功的 `d404-010543`）；未刪除。
+- 範圍限制：實測只觀察到 `OMMD_SESSIONS_DIR` 的效果；`OMMD_BACKGROUND_SESSIONS_DIR` 走同一層別過濾，為讀碼判定。未執行 `purge`。
+
+### D-156、D-114 根因（rel-triage）
+
+- **D-156：產品缺陷（P2）。** `-p` 組系統提示時同步執行 git，期間不處理訊號；只送 ommd PID 時延遲無上限，SIGKILL 後 git 成孤兒。缺陷單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-156-git-signal-pm.md`（交 pm 登錄）。以注入慢 git 重現；原回歸的 16/100 未自然重現。
+- **D-114 AC-293-03：腳本時序問題，非產品問題。** 行程結束後未讀完 pty 就比對（原寫法 100 次漏字 7 次）。已修 `D-114.sh`（比對前等訊息出現，上限 5 秒，判定條件不變）；整支實跑 rc=0、29 PASS：`/home/ubuntu/Workspace/ommd-sandbox/d114fix-014022/out/after/D-114.txt`。
+- 量測負載多在 16～22，部分組執行途中超過 20；詳見缺陷單所列輸出。

@@ -141,18 +141,19 @@ P = 3   # 同時執行的情境數
 def bash_cmd(n, pfx="echo L"): return "\n".join("%s%d" % (pfx, i) for i in range(1, n + 1))
 
 # ===== AC-01／02：webfetch 摘要與完整網址 =====
+# PM 裁決 2027-01-01（D-184，REQ-307 FR-307-02）：仍要求顯示 `Fetch from <主機>`；未顯示即 FAIL，缺陷登 D-400（產品缺陷），斷言不放寬。
 def ac01():
     url = "https://example.test/" + "A" * 1860 + "URLTAIL?x=1"
     c, rows, ok = ask("a01", [("webfetch", {"url": url, "prompt": "PROMARK summarize"})])
     txt = "\n".join(rows); trs, _ = finish_ask(c)
     good = ok and "Fetch from example.test" in txt and nows(url) in nows(txt) and "PROMARK" in txt and "URLTAIL" in txt
-    rec("AC-307-01", good, "webfetch 網址 %d 字元、結尾 URLTAIL，prompt 含 PROMARK：完整顯示，摘要 Fetch from example.test" % len(url), "rows=%d；摘要列=%r" % (len(rows), [r for r in rows if "Fetch from" in r][:1]))
+    rec("AC-307-01", good, "webfetch 網址 %d 字元、結尾 URLTAIL，prompt 含 PROMARK：完整顯示，摘要 Fetch from example.test〔D-400（產品缺陷）〕" % len(url), "rows=%d；摘要列=%r" % (len(rows), [r for r in rows if "Fetch from" in r][:1]))
 
 def ac02():
     url = "http://trusted.example@127.0.0.1:9/"
     c, rows, ok = ask("a02", [("webfetch", {"url": url, "prompt": "x"})])
     txt = "\n".join(rows); finish_ask(c)
-    rec("AC-307-02", ok and "Fetch from 127.0.0.1" in txt and "Fetch from trusted.example" not in txt, "網址 trusted.example@127.0.0.1：摘要主機為 127.0.0.1", "摘要列=%r" % [r for r in rows if "Fetch from" in r][:1])
+    rec("AC-307-02", ok and "Fetch from 127.0.0.1" in txt and "Fetch from trusted.example" not in txt, "網址 trusted.example@127.0.0.1：摘要主機為 127.0.0.1〔D-400（產品缺陷）〕", "摘要列=%r" % [r for r in rows if "Fetch from" in r][:1])
 
 # ===== AC-03／04／14：MCP 參數與工具說明 =====
 def ac03():
@@ -391,19 +392,22 @@ def ac20():
     rec("AC-307-20", ok and cnt == 1600 and warn and up and "touch" not in up[0] and "L1" not in up[0], "bash 1,600 行：指令完整顯示（L1..L1600 出現 %d 次）、有 AC-307-19 警告，↑ 列不含指令內容" % cnt, "↑ 列=%r" % (up[:1]))
 
 def ac21():
+    # REQ-307 FR-307-15、AC-307-21；PM 裁決 2027-01-01（D-184）：行數從標題列算到問題前最後一列，原因列計入；
+    # 不含問題、選項、按鍵提示與 FR-307-08、09、15 的提示行。剛好 1,500 行不警告，1,501 行有警告。
+    # bash K 行指令的提示為 標題 1＋指令 K＋原因 1，故 T=K+2；K=1497／1498／1499 對應 T=1499／1500／1501（T 仍由畫面實數核對）。
     res = []
-    rs = par([lambda k=k: (k, ask("a21_%d" % k, [("bash", {"command": bash_cmd(k, "touch L")})], wait=120)) for k in (1499, 1500, 1501)], n=3)
+    rs = par([lambda k=k: (k, ask("a21_%d" % k, [("bash", {"command": bash_cmd(k, "touch L")})], wait=120)) for k in (1497, 1498, 1499)], n=3)
     for k, (c, rows, ok) in rs:
         finish_ask(c)
-        # FR-307-15：從首行（現為標題，REQ-316 FR-316-08）算到內容最後一行；不含原因（縮排 1 格）、警告與問題
-        body = [r for r in nb(rows)[:-1] if not (re.match(WARN_UP, r) or r.strip() in (WARN_START, WARN_NOT) or re.match(r" \S", r))]
+        # 問題正上方的分隔空白列排在提示行之後、不屬於提示內容，沿用 nb() 不計
+        body = [r for r in nb(rows)[:-1] if not (re.match(WARN_UP, r) or r.strip() in (WARN_START, WARN_NOT))]
         T = len(body)
         warn = any(r.strip() == WARN_START for r in rows)
         res.append((k, T, warn, ok))
+        print("  a21 K=%d T=%d 警告=%s 未計空白列=%d 首 3 列=%r 末 5 列=%r" % (k, T, warn, sum(1 for r in rows if not r.strip()),[r[:80] for r in rows[:3]], [r[:110] for r in rows[-5:]]))
     detail = "；".join("K=%d T=%d 警告=%s" % (k, T, w) for k, T, w, ok in res)
-    t1500 = [w for k, T, w, ok in res if T == 1500]; t1501 = [w for k, T, w, ok in res if T == 1501]
-    good = bool(t1500) and bool(t1501) and (t1500[0] is False) and (t1501[0] is True)
-    rec("AC-307-21", good, "邊界：提示 1,500 行無警告、1,501 行有警告（%s）" % detail, "")
+    good = [T for k, T, w, ok in res] == [1499, 1500, 1501] and all(ok and w == (T > 1500) for k, T, w, ok in res)
+    rec("AC-307-21", good, "邊界：提示 1,499／1,500 行無警告、1,501 行有警告（%s）" % detail, "")
 
 def ac22():
     args = {"big": "\n".join("bg%d" % j for j in range(1200)), "small": "\n".join("sm%d" % j for j in range(900))}
@@ -417,6 +421,9 @@ def ac22():
 # ===== 執行（最多 P 個同時） =====
 JOBS = [ac01, ac02, ac03, ac04, ac05, ac06, ac07, ac08, ac09, ac10, ac11, ac12, ac13, ac14, ac14b, ac14c, ac15, ac16, ac17, ac18, ac19, ac20, ac21, ac22]
 import concurrent.futures as cf
+if os.environ.get("ONLY"):   # 選跑：ONLY="ac21 ac02"（函式名，空白分隔）；未設定時全跑
+    JOBS = [j for j in JOBS if j.__name__ in os.environ["ONLY"].split()]
+    if not JOBS: sys.exit("ONLY 沒有符合的情境")
 with cf.ThreadPoolExecutor(P) as ex:
     futs = {ex.submit(j): j.__name__ for j in JOBS}
     for f in cf.as_completed(futs):

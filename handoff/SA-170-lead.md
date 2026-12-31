@@ -1,0 +1,50 @@
+**Task ID:** SA-170
+**From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
+**優先度：** Medium，小單；**等 PR #1122（SA-346）合入後才派**
+
+# 結束時印出接續會話的提示
+
+## 正本
+
+- 規格：`/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「SA-170」一節（改法、測試表、衝突）。
+- 條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/` 內的 REQ-170；其中的現況描述已過期，以規格為準。
+
+## 裁決
+
+1. 命令名稱只收 ASCII 白名單，不合格就用預設的 `ommd`，不報錯、不改結束碼。
+2. 不印會話名稱，只印 UUID。
+3. 提示必須是最後一行，在 SessionEnd hook 與背景任務收尾之後。
+4. `interactive_loop` 的行數不可超過基準；SA-384、SA-346 都改過它，開工時重新量測。
+5. 規格末段「要 sa 補證據」的項目，開工前先看 REQ-170 是否已更新；沒有更新就照括號內的預設。
+
+## 共同要求
+
+- 開工前確認規格列的函式仍在原位；行號以規格寫的 main commit 為準，可能已移動。
+- 用 Edit／Write 修改 `<wt>` 內的檔案，路徑一律用絕對路徑。
+- 每個 commit 前在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 Task ID 開頭。
+- 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>`，項數要大於 0。一律用隔離 HOME 與假憑證。
+- 每個「沒發生」的斷言都要有只差一個條件的對照。
+- 使用說明標「v0.12.0 起，尚未出版」；做法記在 `<wt>/docs/notes/swe/`。
+- 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
+- 每個 commit 後把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
+
+## Reply
+
+### Lead（2027-01-01）：CC 實測已補，可派
+
+REQ-170 末節是正本，與規格不同處以它為準：
+
+- 輸出兩行：`Resume this session with:`，下一行是命令與會話 ID。
+- 沒有送過訊息的空會話不印；加上「送過一則訊息就會印」的對照。
+- `CLAUDE_CODE_RESUME_HINT_COMMAND` 先去掉尾端換行再檢查；其餘不合格的值用預設的 `ommd`。
+- PR #1122 已合入，前置已滿足。
+
+### Lead 補充（2027-01-01，依 triage 複核）：以 REQ-170 的實測為準
+
+`SPEC-next6-20270101-triage.md` 的 SA-170 舊內容有三處作廢：
+
+1. 「空會話都印」與「尾端換行回預設」作廢。
+2. 測試「`/clear` 後印新 id」改為「`/clear` 後**送一則訊息**再離開」。
+3. 「送過訊息」以本次執行期間是否送出使用者訊息判斷。恢復會話後沒送訊息就離開的情形，REQ-170 沒有實測，先照條文字面處理並在 Reply 註明。
+
+`interactive_loop` 在 197 行的上限，SA-396 也會改它；開工前重新量測，不得增加。

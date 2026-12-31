@@ -1,0 +1,22 @@
+default        bg=[] attach_extra=[] footer=['⏵⏵ auto mode on (shift+tab to cycle) · ← for agents'] 寫檔詢問=False 已寫=True
+acceptEdits    bg=['--permission-mode', 'acceptEdits'] attach_extra=[] footer=['⏵⏵ accept edits on (shift+tab to cycle) · ← for agents'] 寫檔詢問=False 已寫=True
+plan           bg=['--permission-mode', 'plan'] attach_extra=[] footer=['⏸ plan mode on (shift+tab to cycle) · ← for agents'] 寫檔詢問=True 已寫=False
+dontAsk        bg=['--permission-mode', 'dontAsk'] attach_extra=[] footer=["⏵⏵ don't ask on (shift+tab to cycle) · ← for agents"] 寫檔詢問=False 已寫=False
+bypass         bg=['--dangerously-skip-permissions'] attach_extra=[] footer=['⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents'] 寫檔詢問=False 已寫=True
+manual         bg=['--permission-mode', 'manual'] attach_extra=[] footer=['⏸ manual mode on · ← for agents'] 寫檔詢問=True 已寫=False
+=== 切換模式後 detach 再 attach
+switch         bg=[] attach_extra=[] footer=['⏵⏵ auto mode on (shift+tab to cycle) · ← for agents'] 寫檔詢問=False 已寫=True
+切換後: ['⏸ manual mode on · ? for shortcuts']
+detach: EXIT=0
+再 attach: ['⏸ manual mode on · ← for agents']
+=== stop 後 respawn／attach 喚醒
+respawn        bg=['--permission-mode', 'acceptEdits'] attach_extra=[] footer=['⏵⏵ accept edits on (shift+tab to cycle) · ← for agents'] 寫檔詢問=False 已寫=True
+(0, 'restarted add1d73f\n', '')
+respawn 之後 footer= ['⏵⏵ accept edits on (shift+tab to cycle) · ← for agents']
+wake           bg=['--permission-mode', 'acceptEdits'] attach_extra=[] footer=['⏵⏵ accept edits on (shift+tab to cycle) · ← for agents'] 寫檔詢問=False 已寫=True
+wake 之後 footer= ['⏵⏵ accept edits on (shift+tab to cycle) · ← for agents']
+=== attach 目錄的 defaultMode 不影響
+udefault       bg=['--permission-mode', 'plan'] attach_extra=[] footer=['⏸ plan mode on (shift+tab to cycle) · ← for agents'] 寫檔詢問=True 已寫=False
+=== attach 帶旗標
+attflag        bg=[] attach_extra=['--permission-mode', 'acceptEdits'] footer=['⏵⏵ auto mode on (shift+tab to cycle) · ← for agents'] 寫檔詢問=False 已寫=True
+   screen ● ok ¦ ✻ Brewed for 0s · done 12:58 AM ¦ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ok ─ ¦ ❯ ¦ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ¦ ⏵⏵ auto mode on (shift+tab to cycle)
