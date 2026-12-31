@@ -92,6 +92,23 @@ class Extra(unittest.TestCase):
         self.assertEqual(S.status("\n".join(["", DIV, "[x] ❯", DIV, MODE, "SH> "])), "legacy")
         self.assertEqual(S.status(""), "legacy")
 
+    def test_code_review_mode_line_is_idle(self):
+        """D-139：` · code-review 40s` / ` · review 40s` 審查執行中，提示列仍可輸入、背景 agent 仍 idle → 判 idle。
+
+        Lead 裁決：review 獨立存在不得導致 working（與背景 agent idle 不一致）；只有 progress 列有字或 esc to interrupt 才為 working。
+        """
+        MODE_REVIEW = "⏵⏵ (shift+tab to cycle) · 0 agents · code-review 40s"
+        MODE_REVIEW_SHORT = "⏵⏵ (shift+tab to cycle) · 0 agents · review 40s"
+        cases = {
+            "code-review 40s，無進度列、無 esc": (["", DIV, "[x] ❯", DIV, "~/w", MODE_REVIEW], "idle"),
+            "review 40s，無進度列、無 esc": (["", DIV, "[x] ❯", DIV, "~/w", MODE_REVIEW_SHORT], "idle"),
+            "code-review 40s + 進度列（working 來自進度列，非 review）": (["out", "✻ Thinking…", DIV, "[x] ❯", DIV, "~/w", MODE_REVIEW], "working"),
+        }
+        cases["截斷在審查後綴中間"] = (["", DIV, "[x] ❯", DIV, "~/w", "  ⏵⏵ accept edits on (shift+tab to cycle) · code-rev…"], "idle")
+        for name, (lines, want) in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(S.status("\n".join(lines)), want)
+
 
 class Cli(unittest.TestCase):
     def test_status(self):

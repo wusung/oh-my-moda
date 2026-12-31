@@ -62,7 +62,7 @@ pub(crate) enum PluginCommands {
         /// Name of the plugin to uninstall
         #[arg(value_name = "PLUGIN")]
         plugin: String,
-        /// Remove all associated data
+        /// Accepted for compatibility; the data directory is removed either way, skill directories never are
         #[clap(long, action = clap::ArgAction::SetTrue)]
         purge: bool,
     },

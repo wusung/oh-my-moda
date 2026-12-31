@@ -2,9 +2,9 @@
 **PR:** #1116 https://github.com/wusung/oh-my-moda/pull/1116
 **分支：** D-275-swe-20262719
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-275-swe-20262719
-**Head：** af9e22900cedfdf290c066ad80483c6b3330fa5c
+**Head：** 93957854285f5256d6be41af3f1d155d2daa85b7
 **標題：** worktree 會話的 Bash 與 git 不再影響其他 worktree
-**開立：** task_pr.py 2026-12-31 23:19:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 00:47:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-275
@@ -21,13 +21,14 @@ worktree 會話的寫入隔離第 2 批：Bash 與 git（REQ-189 FR-189-24、25�
 這是避免誤寫的檢查，不是安全邊界。
 
 ## 測試
-Commit `af9e22900`：
+Commit `939578542`：
 
-- oh-my-moda-agent `--lib`：1676 項通過（run 52987036544）
-- oh-my-moda-cli `d275_`：5 項通過（run 52987564039）
-- oh-my-moda-cli `d235_`：28 項通過（run 52987912164）
-- oh-my-moda-cli `d250_`：14 項通過（run 52988286749）
-- oh-my-moda-cli `d228_`：17 項通過（run 52988631244）
-- oh-my-moda-cli `d171_`：4 項通過（run 52988972636）
+- oh-my-moda-agent `--lib`：1732 項通過（run 52996762590）
+- oh-my-moda-cli `d249_`：40 項通過（run 52997230380）
+- oh-my-moda-cli `d275_`：5 項通過（run 52997584411）
+- oh-my-moda-cli `d235_`：28 項通過（run 52997982120）
+- oh-my-moda-cli `d250_`：14 項通過（run 52998443660）
+- oh-my-moda-cli `d228_`：17 項通過（run 52998913687）
+- oh-my-moda-cli `d171_`：4 項通過（run 52999301001）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
