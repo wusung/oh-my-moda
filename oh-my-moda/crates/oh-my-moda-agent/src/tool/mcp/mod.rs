@@ -103,7 +103,7 @@ impl McpSession {
         timeouts: McpTimeouts,
         refusals: McpRefusals,
     ) -> Self {
-        let pool = Arc::new(McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink()));
+        let pool = Arc::new(McpClientPool::new(config.clone(), timeouts));
         let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
         let tasks = Mutex::new(Vec::new());
         Self { settings, config, strict, restricted, offer_events: false, pool, catalog, tasks, refusals }
