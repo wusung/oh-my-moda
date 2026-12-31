@@ -12,6 +12,7 @@ mod empty_response;
 mod events;
 mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
+mod fallback_window;
 mod file_gate;
 mod auto_compact;
 pub(crate) use auto_compact::enabled;
