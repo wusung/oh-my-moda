@@ -103,10 +103,11 @@ CC 2.1.358 實測（`-p`；環境變數來自 shell 或使用者 settings `env`�
 
 `gh` 在此情境沒有被呼叫，未實測。文件：https://code.claude.com/docs/en/env-vars 的 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`。
 
-- FR-303-D368-1：`Bash`、hook、stdio MCP server 預設保留這兩個變數與其 `OMMD_*` 對應（照 CC，不移除）；`docs/usage.md` 寫明這些子程序讀得到。
+- FR-303-D368-1：`Bash`、hook、stdio MCP server 預設保留 `ANTHROPIC_CUSTOM_HEADERS` 與 `OMMD_CUSTOM_HEADERS`（照 CC，不移除）；`docs/usage.md` 寫明這些子程序讀得到。本條只管自訂標頭，**不改金鑰**：`ANTHROPIC_API_KEY`、`OMMD_API_KEY` 等照既有防護移除（`SENSITIVE_ENV_VARS`；D-116、D-153、D-280）。
+  - 待 PM 裁決：CC 預設保留金鑰、ommd 移除，是否維持這項差異（上表「看得到」的金鑰只是 CC 實測事實，不是 ommd 需求）。
 - FR-303-D368-2：ommd 自己為內部用途呼叫的 `git`（及 `gh`，未實測，比照）不帶自訂標頭與 API 金鑰變數（含 `OMMD_*`）。
 - FR-303-D368-3：`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ommd 目前未實作（`crates/` 搜尋無結果），不在 D-368 範圍；是否另立任務由 PM 決定（預設：另立，Medium）。
-- AC-303-D368-1：設 `ANTHROPIC_CUSTOM_HEADERS`，假端點收到該標頭；`Bash`、hook、stdio MCP 三者讀得到（對照 CC）。
+- AC-303-D368-1：設 `ANTHROPIC_CUSTOM_HEADERS`，假端點收到該標頭；`Bash`、hook、stdio MCP 三者讀得到該變數（對照 CC）。
 - AC-303-D368-2：以 PATH 上的假 `git` 記錄環境 → ommd 啟動時呼叫的 `git` 沒有上述變數、仍有 `ANTHROPIC_BASE_URL`。對照：`Bash` 工具裡執行 `git` 看得到。
 
 > 2026-12-31（sa）：新增 D-368 子程序環境段落。
