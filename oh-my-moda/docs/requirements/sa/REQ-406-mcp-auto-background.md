@@ -119,7 +119,7 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 
 未實測：hook 阻擋通知時的結果；通知併入進行中回合時是否執行。
 
-## `-p` 回合遇到 API 錯誤時的背景項（sa 2027-01-01，CC 2.1.358；SA-420 design.md 第 8 節第 10 項，待 PM 裁決）
+## `-p` 回合遇到 API 錯誤時的背景項（sa 2027-01-01，CC 2.1.358；SA-420 design.md 第 8 節第 10 項；**PM 裁決 2027-01-01：照 CC，採用 FR-406-13**）
 
 `CLAUDE_CODE_MAX_RETRIES=0`，假端點只在指定的那一次請求回 500／401。`Agent`、背景 MCP、背景 `Bash` 三種結果相同（401 與兩次錯誤只測 `Agent`）。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/p-apierr/out/`（`cc-2.1.358.txt`、`cc-2.1.358-exit.txt`）。
 
