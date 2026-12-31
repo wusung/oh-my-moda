@@ -12,6 +12,7 @@ pub mod safeguard;
 pub mod stop_reason;
 pub mod thinking;
 pub mod tls;
+pub mod tool_call_id;
 pub mod traits;
 
 pub use anthropic::AnthropicModel;
