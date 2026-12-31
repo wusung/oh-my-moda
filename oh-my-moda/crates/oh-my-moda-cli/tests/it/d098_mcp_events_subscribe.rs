@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/d098_subscribe_server.py");
 const QUESTION: &str = "Claude wants to subscribe to build.finished";
 const NOTICE: &str = "MCP event \"build.finished\" from server \"ev\": 1 event";
+const STOPPED_BY_USER: &str = "[Subscription stopped: the user stopped it]";
+const STOPPED_BY_BYPASS: &str =
+    "[Subscription stopped: the session has switched to a mode that bypasses permissions, and it was approved under one that asks.]";
 
 struct Session {
     sb: Sandbox,
@@ -25,12 +28,20 @@ fn subscribe() -> Value {
     json!({"server": "ev", "event": "build.finished", "arguments": {"branch_filter": "main"}, "description": "builds of main"})
 }
 
-/// 完成暖身訊息並送出第二則訊息；模型在這一則以 `input` 呼叫 `McpEvents`。
-/// 第 2 個請求是第二則訊息，第 3 個請求帶工具結果。
-fn session(args: &[&str], input: Value) -> Session {
+/// 模型依序的回覆區塊。
+fn mcp_events(input: Value) -> Reply {
+    Reply::Json(vec![json!({"type": "tool_use", "id": "ev1", "name": "McpEvents", "input": input})])
+}
+
+fn exit_plan_mode(plan: &str) -> Reply {
+    Reply::Json(vec![json!({"type": "tool_use", "id": "t1", "name": "ExitPlanMode", "input": {"plan": plan}})])
+}
+
+/// `replies` 是模型依序要送的回覆；測試自行在畫面上送斜線指令與訊息，每個指令都要
+/// 等到畫面出現結果再送下一個。斜線指令不送請求。
+fn session(args: &[&str], replies: Vec<Reply>) -> Session {
     let sb = Sandbox::new();
-    let call = json!({"type": "tool_use", "id": "ev1", "name": "McpEvents", "input": input});
-    let (stub, port) = Stub::start([text("WARM"), call, text("DONE")].map(|block| Reply::Sse(vec![block])).to_vec());
+    let (stub, port) = Stub::start(replies);
     let config = sb.path("mcp.json");
     let server = json!({"command": "python3", "args": ["-I", SERVER, sb.path("tmp/ev.log")], "env": {}});
     std::fs::write(&config, json!({"mcpServers": {"ev": server}}).to_string()).unwrap();
@@ -38,15 +49,15 @@ fn session(args: &[&str], input: Value) -> Session {
     cmd.env("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1");
     let mut s = Session { sb, stub, term: Term::spawn(cmd, (100, 40)) };
     s.wait_server("tools/list");
-    s.term.send("warm\r");
-    s.term.wait_done(1);
-    s.term.send("go\r");
     s
 }
 
-/// 核准訂閱，等這個回合結束而且伺服器已收到訂閱。
+/// 完成暖身訊息並核准訂閱；模型在第二個請求以 `McpEvents` 呼叫，第三個請求帶工具結果。
 fn subscribed() -> Session {
-    let mut s = session(&[], subscribe());
+    let mut s = session(&[], vec![text("WARM"), mcp_events(subscribe()), text("DONE")]);
+    s.term.send("warm\r");
+    s.term.wait_done(1);
+    s.term.send("go\r");
     s.wait_question();
     s.term.send("1");
     s.term.wait_done(2);
@@ -68,7 +79,7 @@ impl Session {
             if let Some(found) = self.log().iter().find(|m| m["method"] == method) {
                 return found["params"].clone();
             }
-            assert!(Instant::now() < deadline, "伺服器沒有 {method}：{:?}\n{}", self.log(), self.term.screen().lines().join("\n"));
+            assert!(Instant::now() < deadline, "伺服器沒有 {method}：{:?}\n{}", self.log(), self.term.screen().all().join("\n"));
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -81,7 +92,7 @@ impl Session {
     fn wait_question(&self) {
         let shown = ["Server: ev", "Description: builds of main", "Arguments: {\"branch_filter\":\"main\"}", "❯ 1. Yes"];
         self.term.wait("訂閱的核准選單", |s| {
-            let screen = s.lines().join("\n");
+            let screen = s.all().join("\n");
             screen.contains(QUESTION) && shown.iter().all(|part| screen.contains(part))
         });
     }
@@ -94,6 +105,18 @@ impl Session {
     fn assert_never_asked_server(&self) {
         let asked: Vec<_> = self.log().into_iter().filter(|m| m["method"].as_str().is_some_and(|m| m.starts_with("events/"))).collect();
         assert!(asked.is_empty(), "{asked:?}");
+    }
+
+    /// 開 `/tasks` 選單，對游標項（事件訂閱）按 `x`，再依 `keys` 確認或取消。
+    fn stop_event_via_tasks(&mut self, keys: &str) {
+        self.term.send("/tasks\r");
+        self.term
+            .wait("選單", |s| s.all().iter().any(|l| l.contains("背景命令與事件訂閱")));
+        let screen = self.term.screen().all().join("\n");
+        assert!(screen.contains("[訂閱中] builds of main"), "{screen}");
+        self.term.send("x");
+        self.term.wait("確認", |s| s.all().iter().any(|l| l.contains("停止事件訂閱？")));
+        self.term.send(keys);
     }
 }
 
@@ -126,7 +149,7 @@ fn d098_events_wake_the_idle_session() {
 #[test]
 fn d098_declined_subscription_sends_nothing() {
     crate::isolated::isolated!();
-    let mut s = session(&[], subscribe());
+    let mut s = session(&[], vec![text("WARM"), mcp_events(subscribe()), text("DONE")]);
     s.wait_question();
     let no = s.term.screen().lines().iter().find_map(|l| l.trim().strip_suffix(". No").map(str::to_string)).expect("No 選項");
     s.term.send(&no); // 數字鍵直接選定；與 Enter 一起送會被當成打字
@@ -139,7 +162,10 @@ fn d098_declined_subscription_sends_nothing() {
 #[test]
 fn d098_bypass_mode_cannot_subscribe() {
     crate::isolated::isolated!();
-    let s = session(&["--permission-mode", "bypassPermissions"], subscribe());
+    let s = session(&["--permission-mode", "bypassPermissions"], vec![text("WARM"), mcp_events(subscribe()), text("DONE")]);
+    s.term.send("warm\r");
+    s.term.wait_done(1);
+    s.term.send("go\r");
     assert!(s.outcome().contains("Claude cannot subscribe to MCP events in bypassPermissions mode"), "{}", s.outcome());
     assert!(!String::from_utf8_lossy(&s.term.raw()).contains(QUESTION), "不應詢問");
     s.assert_never_asked_server();
@@ -148,7 +174,13 @@ fn d098_bypass_mode_cannot_subscribe() {
 #[test]
 fn d098_subscription_needs_a_description() {
     crate::isolated::isolated!();
-    let s = session(&[], json!({"server": "ev", "event": "build.finished"}));
+    let s = session(
+        &[],
+        vec![text("WARM"), mcp_events(json!({"server": "ev", "event": "build.finished"})), text("DONE")],
+    );
+    s.term.send("warm\r");
+    s.term.wait_done(1);
+    s.term.send("go\r");
     assert!(s.outcome().contains("subscribing to an event needs server and description"), "{}", s.outcome());
     assert!(!String::from_utf8_lossy(&s.term.raw()).contains(QUESTION), "不應詢問");
     s.assert_never_asked_server();
@@ -163,18 +195,101 @@ fn d098_server_exit_is_reported_to_the_model() {
     assert!(request.contains("[Subscription stopped:"), "{request}");
 }
 
-/// `/clear` 取消訂閱；伺服器之後仍送來的事件不交給模型。對照：`d098_events_wake_the_idle_session`。
+/// `/tasks` 按 `x` 並確認：停止事件訂閱，伺服器收到 `notifications/cancelled`；停止本身不
+/// 發出新請求，通知附在下一則訊息。
 #[test]
-fn d098_clear_ends_the_subscription() {
+fn d098_tasks_x_stops_event_subscription() {
     crate::isolated::isolated!();
     let mut s = subscribed();
-    s.term.send("/clear\r");
+    s.stop_event_via_tasks("\r");
+    s.term.wait("停止訊息", |s| s.all().iter().any(|l| l.contains("已停止事件訂閱")));
     s.wait_server("notifications/cancelled");
+    assert_eq!(s.stub.received(), 3, "停止本身不得送出新請求：{}", s.stub.received());
     s.tell_server("push");
     s.wait_server("sent");
-    s.term.wait("輸入列閒置", idle);
     s.term.send("again\r");
     let request = s.stub.request(4).to_string();
-    assert!(request.contains("again") && !request.contains("EVENT-SENTINEL"), "{request}");
+    assert!(request.contains("again") && request.contains(STOPPED_BY_USER), "{request}");
+}
+
+/// `/tasks` 按 `x` 選取消：不停止訂閱，之後推送的事件仍會送到模型。
+#[test]
+fn d098_tasks_x_then_cancel_keeps_delivering() {
+    crate::isolated::isolated!();
+    let mut s = subscribed();
+    s.stop_event_via_tasks("\x1b[B\r"); // 游標移到「取消」再 Enter
+    s.term.wait("取消訊息", |s| s.all().iter().any(|l| l.contains("已取消，未停止訂閱")));
+    s.tell_server("push");
+    s.wait_server("sent");
+    let request = s.stub.request(4).to_string();
+    assert!(request.contains("EVENT-SENTINEL"), "{request}");
+}
+
+/// 切到 bypassPermissions 時全部訂閱停止：bypass 啟動 → default → 核准訂閱 → plan → accept-bypass。
+#[test]
+fn d098_switch_to_bypass_stops_subscriptions() {
+    crate::isolated::isolated!();
+    let replies = vec![
+        text("WARM"),
+        mcp_events(subscribe()),
+        text("go on"),
+        exit_plan_mode("P"),
+        text("done"),
+    ];
+    let mut s = session(&["--permission-mode", "bypassPermissions"], replies);
+    s.term.send("/permission-mode default\r");
+    s.term.wait("模式切回", |s| s.all().iter().any(|l| l.contains("Permission mode set to")));
+    s.term.send("go\r");
+    s.term.wait_done(1);
+    s.term.send("sub\r");
+    s.wait_question();
+    s.term.send("1");
+    s.term.wait_done(2);
+    s.wait_server("events/stream");
+    s.term.send("/plan\r");
+    s.term.wait("計畫模式", |s| s.all().iter().any(|l| l.contains("Enabled plan mode")));
+    s.term.send("exit\r");
+    s.term.wait("計畫核准選單", |s| s.all().iter().any(|l| l.contains("accept-bypass")));
+    // 數字鍵直接選定「accept-bypass」，不可再送 Enter
+    s.term.send("3");
+    s.term.wait_done(3);
+    // 結束計畫之後的那個請求含整行停止訊息；伺服器收到 notifications/cancelled
+    let request = s.stub.request(5).to_string();
+    assert!(request.contains(STOPPED_BY_BYPASS), "{request}");
+    s.wait_server("notifications/cancelled");
+}
+
+/// 同樣途徑但選 accept-manual：不停止訂閱，之後推送的事件仍會送到模型。
+#[test]
+fn d098_switch_to_manual_keeps_subscriptions() {
+    crate::isolated::isolated!();
+    let replies = vec![
+        text("WARM"),
+        mcp_events(subscribe()),
+        text("go on"),
+        exit_plan_mode("P"),
+        text("done"),
+    ];
+    let mut s = session(&["--permission-mode", "bypassPermissions"], replies);
+    s.term.send("/permission-mode default\r");
+    s.term.wait("模式切回", |s| s.all().iter().any(|l| l.contains("Permission mode set to")));
+    s.term.send("go\r");
+    s.term.wait_done(1);
+    s.term.send("sub\r");
+    s.wait_question();
+    s.term.send("1");
+    s.term.wait_done(2);
+    s.wait_server("events/stream");
+    s.term.send("/plan\r");
+    s.term.wait("計畫模式", |s| s.all().iter().any(|l| l.contains("Enabled plan mode")));
+    s.term.send("exit\r");
+    s.term.wait("計畫核准選單", |s| s.all().iter().any(|l| l.contains("accept-manual")));
+    s.term.send("2");
+    s.term.wait_done(3);
+    let request = s.stub.request(5).to_string();
     assert!(!request.contains("Subscription stopped"), "{request}");
+    s.tell_server("push");
+    s.wait_server("sent");
+    let request = s.stub.request(6).to_string();
+    assert!(request.contains("EVENT-SENTINEL"), "{request}");
 }

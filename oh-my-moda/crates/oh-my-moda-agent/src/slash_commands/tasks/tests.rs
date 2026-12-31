@@ -79,3 +79,41 @@ fn description_control_characters_are_removed_in_render() {
     assert!(text.contains("bad[31mdesc"), "{text}");
     assert!(text.contains("結束碼 3"), "{text}");
 }
+
+#[test]
+fn event_item_line_shows_description_event_server_without_controls() {
+    let ev = Listed {
+        id: "e1".to_string(),
+        server: "ci".to_string(),
+        event: "build.finished".to_string(),
+        description: "main 的建置\n第二行\x1b[2J".to_string(),
+    };
+    let text = item_line(&Item::Event(ev), SystemTime::now());
+    assert_eq!(
+        text,
+        "[訂閱中] main 的建置 第二行 — MCP 事件 build.finished（伺服器 ci）"
+    );
+    assert!(!text.contains('\u{1b}') && !text.contains('\n'), "{text}");
+}
+
+#[test]
+fn items_put_running_commands_and_subscriptions_before_ended_commands() {
+    let list = vec![
+        Item::Command(entry("done", "echo done", Status::Exited)),
+        Item::Command(entry("run", "sleep 1", Status::Running)),
+        Item::Event(Listed {
+            id: "e1".to_string(),
+            server: "ci".to_string(),
+            event: "build.finished".to_string(),
+            description: "builds of main".to_string(),
+        }),
+    ];
+    let ids: Vec<String> = order_items(list)
+        .into_iter()
+        .map(|item| match item {
+            Item::Command(e) => e.task_id,
+            Item::Event(ev) => format!("event:{}", ev.id),
+        })
+        .collect();
+    assert_eq!(ids, ["run", "event:e1", "done"]);
+}
