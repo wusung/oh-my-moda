@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1169-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0e66a068788fa7994e7bd6e350f1a9c4607e67e6
+**Review：** PASS
+
+判定摘要：D-428（PR #1169）修正「偽造 `.git` 檔可存取別專案自動記憶」的安全問題。`tool/memory.rs` 的 `memory_root` 改用 `oh_my_moda_config::trust::trust_unit(cwd)`，刪除 `worktree_root_from_gitfile`：偽造的 `.git` 檔沒有主 checkout 的反向 `gitdir` 指標時，以自身資料夾為記憶鍵，不再解析到別專案；正規 `git worktree add` 的 worktree 經 `.git/worktrees/<名>/gitdir` 反向確認後，仍與主 checkout 共用記憶；repo 子目錄、無 `.git` 目錄的情形行為不變。符合 REQ-178（SA-178）FR-178-04／06 與 AC-178-02／03；CLI `ommd memory` 未指定 `--project` 時亦經同一 `default_project_key`（`commands/memory.rs:16`）受保護。`memory/tests.rs` 兩個既有 linked-worktree 測試補回反向指標成為合法結構，斷言未改；新增 `d428_forged_gitfile.rs` 四情境（偽 gitdir 內部目錄、借用他人 worktree 記錄、symlink 到真 worktree gitfile 均不碰被害記憶；真 worktree 與 `proj/sub` 共用）作為對照，均於同一 head CI 通過（d428_ 4 項、sa178_ 8 項）。文件方面新增 `docs/notes/swe/D-428.md`，`docs/usage.md` 補 worktree 共用語義（對應 SA-178），與 code 一致。未動到 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、無巢狀重複目錄、無衝突標記；本 diff 未引入憑證（checks.md 列之 `usage.md:4845` 為此 diff 範圍外之既存內容）。
+
+**備註：**
+- `oh-my-moda-cli/src/memory.rs` 與 agent 的 `project_key_for` 仍為人工同步的重複複本（既有註記），非本 PR 引入，此處不處理。
+- bare repo 的 worktree、`--separate-git-dir` repo、submodule 底下的 linked worktree 改以自身資料夾決定專案，舊記憶檔不自動搬移，可用 `ommd memory --project <舊目錄名>` 讀取（D-428.md、usage.md 已註記）。
