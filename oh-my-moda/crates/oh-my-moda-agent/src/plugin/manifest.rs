@@ -116,11 +116,10 @@ pub fn check(manifest: &Value) -> ManifestProblems {
         Some(_) => {}
     }
     for (field, value) in fields {
-        let shown = printable(field);
-        match FIELDS.iter().find(|(name, _)| name == field) {
-            None => out.warnings.push(format!("{shown}：未知欄位，載入時會忽略")),
-            Some((_, kind)) if kind.accepts(value) => out.errors.extend(value_error(field, value)),
-            Some((_, kind)) => out.errors.push(wrong_type(&shown, *kind, value)),
+        if FIELDS.iter().any(|(name, _)| name == field) {
+            out.errors.extend(field_error(field, value));
+        } else {
+            out.warnings.push(format!("{}：未知欄位，載入時會忽略", printable(field)));
         }
     }
     out
