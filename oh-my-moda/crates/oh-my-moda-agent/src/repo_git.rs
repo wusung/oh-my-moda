@@ -5,6 +5,8 @@
 //! - 會讀寫工作區內容的命令，在 repo 設定含 filter、textconv 等程式或條件式 include 時不執行；
 //! - 這些命令也不進入 submodule：submodule 有自己的設定，不在上面的檢查範圍內。
 //!
+//! `core.fsmonitor` 指定的程式拿得到行程的環境變數，因此受信任的資料夾也一律停用（D-382）。
+//!
 //! 模型透過 Bash 執行的 git 不經過這裡，由權限規則管制。
 
 use oh_my_moda_config::env::subprocess::sensitive_command;
@@ -26,6 +28,9 @@ const SUBMODULE_POINTERS_ONLY: &[&str] = &["--ignore-submodules=dirty", "--submo
 const OVERRIDES: [(&str, &str); 3] =
     [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("submodule.recurse", "false")];
 
+/// 受信任的資料夾也套用的覆寫。
+const ALWAYS: [(&str, &str); 1] = [("core.fsmonitor", "false")];
+
 /// 未受信任的 repo 指定了要執行的程式，因此不執行 git。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RepoRunsPrograms;
@@ -46,7 +51,11 @@ pub fn command(dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
 fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
     if level != TrustLevel::Untrusted {
         let mut cmd = sensitive_command("git");
-        cmd.current_dir(dir).args(args);
+        cmd.current_dir(dir);
+        for (key, value) in ALWAYS {
+            cmd.arg("-c").arg(format!("{key}={value}"));
+        }
+        cmd.args(args);
         return Ok(cmd);
     }
     let subcommand = args.first().copied().unwrap_or_default();
@@ -91,19 +100,26 @@ fn forbid_transports(cmd: &mut Command) {
     cmd.env("GIT_ALLOW_PROTOCOL", "none").env("GIT_NO_LAZY_FETCH", "1");
 }
 
-/// 會自行呼叫 git 的外部工具（`gh`、`glab`）：未受信任時以環境變數傳入同樣的覆寫。
+/// 會自行呼叫 git 的外部工具（`gh`、`glab`）：以環境變數傳入同樣的覆寫。
 pub fn restrict_tool(cmd: &mut Command) {
     restrict_tool_at(session_level(), cmd);
 }
 
 fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
     if level != TrustLevel::Untrusted {
+        // 使用者自己以環境變數傳入的 git 設定要保留，接在其後。
+        let inherited = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|n| n.parse().ok());
+        append_config(cmd, inherited.unwrap_or(0), &ALWAYS);
         return;
     }
     cmd.env("GIT_PAGER", "cat"); // 優先於 `core.pager` 與 `pager.*`
-    cmd.env("GIT_CONFIG_COUNT", OVERRIDES.len().to_string());
-    for (i, (key, value)) in OVERRIDES.iter().enumerate() {
-        cmd.env(format!("GIT_CONFIG_KEY_{i}"), key).env(format!("GIT_CONFIG_VALUE_{i}"), value);
+    append_config(cmd, 0, &OVERRIDES);
+}
+
+fn append_config(cmd: &mut Command, start: usize, pairs: &[(&str, &str)]) {
+    cmd.env("GIT_CONFIG_COUNT", (start + pairs.len()).to_string());
+    for (i, (key, value)) in pairs.iter().enumerate() {
+        cmd.env(format!("GIT_CONFIG_KEY_{}", start + i), key).env(format!("GIT_CONFIG_VALUE_{}", start + i), value);
     }
 }
 

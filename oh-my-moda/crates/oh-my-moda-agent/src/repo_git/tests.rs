@@ -16,7 +16,8 @@ fn trusted_folder_runs_plain_git() {
     git(dir.path(), &["config", "filter.x.clean", "cat"]);
     for level in [TrustLevel::Parent, TrustLevel::Exact] {
         let cmd = command_at(level, dir.path(), &["status"]).unwrap();
-        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["status"]);
+        // D-382：`-c` 必須在子命令之前。
+        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["-c", "core.fsmonitor=false", "status"]);
     }
 }
 
@@ -66,7 +67,9 @@ fn external_tools_get_the_same_overrides() {
     for key in ["GIT_PAGER", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0"] {
         assert!(untrusted.iter().any(|k| k == key), "{key}: {untrusted:?}");
     }
-    assert!(envs(TrustLevel::Exact).is_empty());
+    // D-382：受信任時只停用 `core.fsmonitor`，不改分頁器。
+    let trusted = envs(TrustLevel::Exact);
+    assert!(trusted.iter().any(|k| k == "GIT_CONFIG_COUNT") && !trusted.iter().any(|k| k == "GIT_PAGER"), "{trusted:?}");
 }
 
 /// 不在 repo 內：由 git 自己回報，不當成危險設定。

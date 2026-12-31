@@ -9,6 +9,8 @@ use std::time::Duration;
 
 /// 提示含此字串時，stub 要求執行一次 `mkdir`。
 pub const RUN_MKDIR: &str = "D114-RUN-MKDIR";
+/// 提示含「此字串＋命令＋`;`」時，stub 要求以 `bash` 執行該命令。
+pub const RUN_BASH: &str = "D382-RUN-BASH=";
 /// 提示含此字串時，stub 要求以 `EnterWorktreeTool` 建立名為 `x` 的 worktree。
 pub const ENTER_WORKTREE: &str = "D114-ENTER-WORKTREE";
 /// 提示含「此字串＋名稱＋`;`」時，stub 要求以 `EnterWorktreeTool` 建立該名稱的 worktree。
@@ -91,6 +93,8 @@ fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, reque
         field(&request, THEN_WRITE).map(|path| ("write", serde_json::json!({"path": path, "content": "x"})))
     } else if request.contains(RUN_MKDIR) {
         Some(("bash", serde_json::json!({"command": format!("mkdir {made}")})))
+    } else if let Some(command) = field(&request, RUN_BASH) {
+        Some(("bash", serde_json::json!({"command": command})))
     } else if request.contains(ENTER_WORKTREE) {
         Some(("EnterWorktreeTool", serde_json::json!({"name": "x"})))
     } else if let Some(name) = field(&request, ENTER_NAME) {

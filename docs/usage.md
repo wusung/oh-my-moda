@@ -1709,6 +1709,8 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - Bash 子程序設 `GIT_OPTIONAL_LOCKS=0`（環境已有此變數時不覆寫）。
 - **注意：** 不信任的目錄不要用 `-p`。repo 的 `.git/config` 可設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，上述命令可能執行它且不詢問。這項判定不是安全邊界。
 
+ommd 自己執行的 `git`（以及 `gh`、`glab` 內部呼叫的 `git`）一律不使用 `core.fsmonitor`，受信任的資料夾亦同，因此大型 repo 在這些步驟沒有這項加速；模型用 Bash 執行的 `git` 不受影響（v0.12.0 起，尚未出版）。
+
 ### --no-chrome 選項（SA-058 / REQ-058）
 
 `ommd`（`claude`）啟動參數新增 `--no-chrome`（SetTrue bool）：
