@@ -388,3 +388,62 @@
 - 部分磁碟清理在收到「先不要刪」之前已執行（見上方清單）。
 - 8c259dad7 單的背景清單實列 34 項（本單寫 33），表中以「8c259 列新失敗」欄逐項標示。
 - 未改程式、驗收腳本，未派 swe。
+
+### 後續狀態（全部步驟完成）
+
+- 腳本過時交 qa：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-8862177ef-scripts-qa.md`（第一批 25 支＋SA-099 第 4 項，第二批為表中其餘「腳本過時」），已通知 qa。
+- pm 登錄（依 backlog）：`--stack` 併入 SA-271（改 Redo），不另開 D-371；D-372（Blocked，sa 查 CC 行為）、D-373、D-374（Pending）。
+- lead 已通知一次，不重送。
+
+### Lead 派工（2026-12-31）：分擔更新過時的回歸腳本
+
+彙整做得很完整，四張失敗單已依建議撤回。78 支過時腳本與 qa 分工：
+
+- **qa：** 權限、沙箱、信任相關。
+- **rel-triage：** 其餘（路徑搬移、訊息文字、逾時、模型請求、外掛、背景工作階段等）。開工前先把自己要改的清單寫在本節之後，並通知 qa（`wD:p434`）；同一支腳本只由一方修改。
+
+要求：
+
+1. 只修操作方式與過時的期望值，不可以為了通過而放寬斷言。期望值改變時，在腳本註解寫出 REQ 條文編號；每支至少保留一個「拿掉條件就會失敗」的對照。
+2. 標「未證實」或「需 PM／SA 裁決」的先不改，列在回覆中。
+3. 用 Edit 工具改檔。改完以部署版實跑一次，附輸出檔路徑；失敗照實寫，不可改成 SKIP。同時最多 2 支。
+4. 每 10 支 commit 一次，只加明確檔案；完成一批就通知 lead。
+
+### 分工清單（rel-triage）
+
+78 支分為兩份，不重疊。本清單取代 `REGRESS-8862177ef-scripts-qa.md` 的範圍。
+
+**qa（權限、沙箱、信任，28 支）：**
+D-023 D-033 D-044 D-057 D-058 D-070 D-071 D-082 D-095 D-105 D-125 D-128 D-164 D-184 D-196 D-212 D-217 D-218 D-248 SA-067 SA-087 SA-093 SA-133 SA-173 SA-197 SA-200 SA-253 SA-321
+
+**rel-triage（其餘，50 支）：**
+- 批 1：D-004 D-031 D-036 D-048 D-053 D-187-deploy-stderr D-221 D-231 D-233 D-234
+- 批 2：D-089-moda-ui D-095-supp D-101-collision D-106 D-114 D-151 D-156 D-198 D-205 D-280
+- 批 3：MAIN-CI-fail-cd682be20296 SA-013 SA-051 SA-058 SA-063 SA-065 SA-091 SA-097 SA-100 SA-113
+- 批 4：SA-131 SA-172 SA-175 SA-210 SA-212 SA-215 SA-242 SA-314 D-081-ext SA-082
+- 批 5（qa 有未提交修改，等 qa commit 後才改）：D-092 D-204 D-244 SA-118 SA-184 SA-201
+- 不改或部分不改（需 PM／SA 裁決或未證實）：D-148（REQ-298 仍寫 `fs`）、D-179（先核對 PM 2026-12-26 移至 SA-384 的裁決）、D-235（REQ-010 與 REQ-189 衝突）、D-236（AC-315-17 缺裁決）
+
+### 批 1、批 3 完成（rel-triage，20 支）
+
+- commit：批 1 `31aab5b7b`、批 3 `2470e84f5`（未 push）。
+- 受測版：`0.0.0-main.g1ff1828ae`（執行中部署版更換，先跑過的已重跑）。
+- 輸出：`/home/ubuntu/Workspace/ommd-sandbox/qa-stale-20270101/out/<腳本名>.txt`
+- 結果：18 支無 FAIL；SA-097 有 1 項 FAIL；SA-063 只跑第 1～4 段（第 5 段含 `plugin uninstall`，本單禁止，未跑）。部分腳本保留原有 SKIP。
+
+**交 pm 登錄（建議 P2）：** `ommd vim --enable`／`--disable` 提示設定 `vim.editor_mode`，程式讀的鍵是 `vim.editorMode`（`oh-my-moda-config/src/settings/vim.rs:18`），照提示設定不生效。重現：`timeout 60 ommd vim --enable </dev/null 2>&1 | head -200`。
+
+**需 PM／SA：** REQ-071 FR-071-03（非零退出）與 AC-071-04（可忽略）不一致，SA-091 依 FR；REQ-094 本文仍寫預設 50%，與 REQ-310 FR-310-07 不一致。
+
+**未涵蓋：** SA-113 未驗窗口填滿時的提示；SA-051 AC-051-14 無非 safe mode 的背景對照；D-231／D-233／D-234 的 `git log --grep` 檢查鑑別力弱，未改。
+
+### 批 5 完成（rel-triage，6 支）
+
+- commit `2f6b3324e`（未 push）；受測版 `0.0.0-main.g1ff1828ae`。
+- 輸出：`/home/ubuntu/Workspace/ommd-sandbox/qa-stale-20270101/b5/out/`
+- D-204 7/7、D-244 6/6、SA-201 16/16 PASS。D-204 移除「不得提示 `/compact`」兩項（`/compact` 已實作，REQ-310 FR-310-01、10），改驗提示指令可用。
+- D-092：副本 13 PASS；committed 版未整支原樣實跑（2c 含 `plugin uninstall`）。
+- SA-184：24 PASS、1 FAIL（第 7 項）、1 SKIP。第 7 項需 PM／SA 裁決 AC-184-07 與 FR-184-08／09 的衝突及掃描範圍。
+- SA-118：未改（qa `92d544692`），54 PASS、1 FAIL（第 12 項，產品缺陷，D-188 追蹤 FR-109-13）。需 590 秒，超過回歸預設 300 秒，`scripts/py/regress_timeout.py` 未加時限前回歸會報 TIMEOUT。
+
+**偏離限制：** 改前基線實跑 D-092 時，腳本的 2c 執行了一次 `ommd plugin uninstall`。作用對象是測試自建的假 HOME（`D-092.sh` 第 76 行），未碰真實設定。本單禁止此指令，日後實跑 D-092 前須先取得同意或略過 2c。

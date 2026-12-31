@@ -1,0 +1,33 @@
+agent-ok               rc=0 elapsed=7s mainreqs=3 notes=[0, 0, 1] log=['CHILDGO-answered@7s'] bashMarker=False
+    results=[('success', False, 'T2'), ('success', False, 'T3')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+agent-turn1-500        rc=0 elapsed=7s mainreqs=3 notes=[0, 0, 1] log=['main-req2-HTTP500@1s', 'CHILDGO-answered@7s'] bashMarker=False
+    results=[('success', True, 'API Error: 500 boom. This is a server-si'), ('success', False, 'T3')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+agent-turn1-401        rc=0 elapsed=7s mainreqs=3 notes=[0, 0, 1] log=['main-req2-HTTP401@1s', 'CHILDGO-answered@7s'] bashMarker=False
+    results=[('success', True, 'Failed to authenticate. API Error: 401 b'), ('success', False, 'T3')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+agent-turn1-500-json   rc=0 elapsed=7s mainreqs=3 notes=[0, 0, 1] log=['main-req2-HTTP500@1s', 'CHILDGO-answered@7s'] bashMarker=False
+    results=[('success', False, 'T3')]
+    tasks=[]
+mcp-ok                 rc=0 elapsed=8s mainreqs=3 notes=[0, 0, 1] log=[] bashMarker=False
+    results=[('success', False, 'T2'), ('success', False, 'T3')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+mcp-turn1-500          rc=0 elapsed=9s mainreqs=3 notes=[0, 0, 1] log=['main-req2-HTTP500@3s'] bashMarker=False
+    results=[('success', True, 'API Error: 500 boom. This is a server-si'), ('success', False, 'T3')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+bash-ok                rc=0 elapsed=16s mainreqs=3 notes=[0, 0, 1] log=[] bashMarker=True
+    results=[('success', False, 'T2'), ('success', False, 'T3')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+bash-turn1-500         rc=0 elapsed=17s mainreqs=3 notes=[0, 0, 1] log=['main-req2-HTTP500@9s'] bashMarker=True
+    results=[('success', True, 'API Error: 500 boom. This is a server-si'), ('success', False, 'T3')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+two-notif-ok           rc=0 elapsed=47s mainreqs=4 notes=[0, 0, 1, 2] log=['KIDAAA-answered@39s', 'KIDBBB-answered@46s'] bashMarker=False
+    results=[('success', False, 'T2'), ('success', False, 'T3'), ('success', False, 'T4')]
+    tasks=[('task_started', None), ('task_started', None), ('task_updated', None), ('task_notification', 'completed'), ('task_updated', None), ('task_notification', 'completed')]
+two-notif-500          rc=0 elapsed=11s mainreqs=4 notes=[0, 0, 1, 2] log=['KIDAAA-answered@4s', 'main-req3-HTTP500@4s', 'KIDBBB-answered@11s'] bashMarker=False
+    results=[('success', False, 'T2'), ('success', True, 'API Error: 500 boom. This is a server-si'), ('success', False, 'T4')]
+    tasks=[('task_started', None), ('task_started', None), ('task_updated', None), ('task_notification', 'completed'), ('task_updated', None), ('task_notification', 'completed')]
+two-turn1-500          rc=0 elapsed=10s mainreqs=4 notes=[0, 0, 1, 2] log=['main-req2-HTTP500@1s', 'KIDAAA-answered@3s', 'KIDBBB-answered@10s'] bashMarker=False
+    results=[('success', True, 'API Error: 500 boom. This is a server-si'), ('success', False, 'T3'), ('success', False, 'T4')]
+    tasks=[('task_started', None), ('task_started', None), ('task_updated', None), ('task_notification', 'completed'), ('task_updated', None), ('task_notification', 'completed')]

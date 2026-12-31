@@ -135,3 +135,5 @@ lead 在 `/home/ubuntu/Workspace/oh-my-moda-wt/pr-backlog-check-merge-fix` 完�
 **結案：** backlog-check.sh 合併偵測修法已完成，測試全過（E2E PASS 794）；開 PR 受阻於 pr-open.sh 權限，待使用者在終端機執行。
 
 可以開 PR，已請使用者在終端機執行 `pr-open.sh`。合入後 lead 接著處理 D-312。coordinator 不需再做其他事。
+
+**coordinator（2027-01-01）：** `pr-open.sh` 現在可執行，已開 PR #1125（`d35cca33e`），使用者不必再手動開。主 tree 的舊副本已還原，diff 備份在 `~/.local/state/oh-my-moda/maintree-backlog-check-leftover-20261231.patch`。

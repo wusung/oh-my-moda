@@ -49,8 +49,10 @@ for l in ("organization", "**organization", "ORGANIZATION"):
     res.append((r == 0 and isinstance(g, dict) and sorted(g) == CATS and len(v) == 1 and isinstance(v[0], str) and v[0].startswith("**Organization**: None configured") and not any(g[k] for k in CATS if k != "environment"),
                 "%s→rc=%s %s environment=%s" % (l, r, n(g), json.dumps(v, ensure_ascii=False)[:120])))
 check("3a", all(x for x, _ in res), "；".join(x for _, x in res))
-r, g = label("security discussion: read"); v = (g or {}).get("allow") or []
-check("3b", r == 0 and isinstance(g, dict) and sorted(g) == CATS and len(v) == 1 and str(v[0]).startswith("Security Discussion: Reading") and not any(g[k] for k in CATS if k != "allow"), "security discussion: read→rc=%s %s allow=%s" % (r, n(g), json.dumps(v, ensure_ascii=False)[:120]))
+# 2026-12-31 AC-067-03 前綴改中文（732684d96）；另加單一條件對照「允許閱讀」改「禁止」。
+r, g = label("security discussion: 允許閱讀"); v = (g or {}).get("allow") or []
+check("3b", r == 0 and isinstance(g, dict) and sorted(g) == CATS and len(v) == 1 and str(v[0]).startswith("Security Discussion: 允許閱讀") and not any(g[k] for k in CATS if k != "allow"), "security discussion: 允許閱讀→rc=%s %s allow=%s" % (r, n(g), json.dumps(v, ensure_ascii=False)[:160]))
+r, g = label("security discussion: 禁止"); check("3b-對照", r == 0 and g == E, "security discussion: 禁止→rc=%s %s" % (r, g))
 r, g = label("zzz-none"); check("3c", r == 0 and g == E, "zzz-none→rc=%s %s" % (r, g))
 info("3", "defaults 全文含 Organization=%s、Security Discussion=%s" % tuple(x in json.dumps(d) for x in ("Organization", "Security Discussion")))
 

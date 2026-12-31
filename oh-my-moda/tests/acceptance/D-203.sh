@@ -3,6 +3,11 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 驗證重點：較高層的 null 不得取消其他層的 allowedHttpHookUrls／httpHookAllowedEnvVars 清單。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# stub 清理：腳本結束（正常、失敗、逾時、被中斷）時依記下的 PID 終止本腳本啟動的 stub；只終止仍是本 shell 子行程者（避免 PID 重用）。
+QA_PIDS=()
+qa_stop_stubs() { local p; for p in ${QA_PIDS[@]+"${QA_PIDS[@]}"}; do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] && kill "$p" 2>/dev/null; done; }
+trap qa_stop_stubs EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 export HOME="$SB/D-203-home"; mkdir -p "$HOME/cases"
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -83,6 +88,7 @@ case_run() {
   local envs=()
 
   "$PY" -I "$STUB" "$c/marker" "$c/hook.log" "$c/ready" >"$c/stub.log" 2>&1 &
+  QA_PIDS+=($!)
   local spid=$!
   for _ in $(seq 200); do [ -s "$c/ready" ] && break; sleep 0.05; done
   local mport hport

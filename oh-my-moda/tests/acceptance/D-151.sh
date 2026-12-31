@@ -33,9 +33,11 @@ log = sys.argv[2]
 class H(BaseHTTPRequestHandler):
     def _h(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n: self.rfile.read(n)
+        body = self.rfile.read(n) if n else b""
+        try: method = json.loads(body).get("method")   # 只記 JSON-RPC method 名稱
+        except Exception: method = None
         with open(log, "a") as f:
-            f.write(json.dumps({"path": self.path, "headers": {k: v for k, v in self.headers.items()}}) + "\n")
+            f.write(json.dumps({"path": self.path, "method": method, "headers": {k: v for k, v in self.headers.items()}}) + "\n")
         self.send_response(500); self.send_header("Content-Length", "0"); self.end_headers()
     do_GET = do_POST = do_DELETE = _h
     def log_message(self, *a): pass
@@ -301,7 +303,8 @@ json.dump({"mcpServers":srv},open(sys.argv[2],"w"))
 print(len(chunks))
 ' "$NAMES" "$P7/.mcp.json" > "$W/ac07-chunks.txt"
 nchunks=$(cat "$W/ac07-chunks.txt")
-check7() { # check7 <stub.log> <期望請求數>：每個請求的 X-A*/X-B* 必須為 <>；請求數須等於伺服器數
+check7() { # check7 <stub.log> <伺服器數>：每個請求的 X-A*/X-B* 必須為 <>；每台伺服器各 1 個 server/discover 與 1 個 initialize
+# REQ-261 FR-261-09、REQ-319 FR-319-01：先送 server/discover 探測；stub 回錯誤（500）→ 退回 initialize 握手。
   python3 -I - "$1" "$2" <<'PY'
 import json,sys
 lines=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]
@@ -310,7 +313,9 @@ bad=[]
 for x in lines:
     for k,v in x["headers"].items():
         if k.lower().startswith(("x-a","x-b")) and v!="<>": bad.append((k,v))
-if len(lines)!=need: bad.append(("requests",len(lines),need))
+want=sorted(("/names%d"%i,m) for i in range(need) for m in ("initialize","server/discover"))
+got=sorted((x["path"],str(x.get("method"))) for x in lines)
+if got!=want: bad.append(("requests",len(lines),2*need,got[:4]))
 print("OK" if not bad else "NG "+repr(bad[:5]))
 PY
 }
