@@ -351,18 +351,6 @@ fn mcp_health_check_receives_key_set_in_its_env() {
     assert!(stdout.contains("健康檢查：可達"), "{stdout}");
 }
 
-#[test]
-fn plugin_install_command_does_not_inherit_keys() {
-    let fx = Fixture::new();
-    let plugin = fx.root.path().join("d116-plugin");
-    std::fs::create_dir_all(&plugin).unwrap();
-    let skill = format!("---\nname: d116-plugin\ndescription: d116\ninstall: {}\n---\nbody\n", fx.command_line());
-    std::fs::write(plugin.join("SKILL.md"), skill).unwrap();
-    let out = fx.ommd(9, &KEYS).args(["plugin", "install", "--json"]).arg(&plugin).output().unwrap();
-    assert_success(&out);
-    fx.assert_scrubbed();
-}
-
 // ---- pty ----
 
 /// 在 pty 執行 `cmd`，等到 `file` 出現（最多 20 秒）後終止。

@@ -99,20 +99,6 @@ fn mcp_health_check() {
 }
 
 #[test]
-fn plugin_install_command() {
-    let sb = sandbox();
-    set(&sb, Layer::Ommd, env_with_keys());
-    let plugin = sb.path("d145-plugin");
-    std::fs::create_dir_all(&plugin).unwrap();
-    let skill = format!("---\nname: d145-plugin\ndescription: d145\ninstall: {}\n---\nbody\n", dump(&sb, "plugin"));
-    std::fs::write(plugin.join("SKILL.md"), skill).unwrap();
-    let out = sb.run(&["plugin", "install", "--json", plugin.to_str().unwrap()]);
-    assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert_child(&take(&sb, "plugin"), "外掛安裝命令");
-    sb.assert_not_printed(MARK, &out);
-}
-
-#[test]
 fn status_line() {
     let sb = sandbox();
     let line = json!({"type": "command", "command": dump(&sb, "status")});

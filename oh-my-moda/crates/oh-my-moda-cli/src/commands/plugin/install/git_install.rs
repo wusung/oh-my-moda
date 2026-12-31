@@ -20,7 +20,7 @@ const PREVIOUS: &str = "previous";
 /// 已搬入安裝目錄的外掛；舊版保留在暫存目錄，隨本值一起刪除。
 pub(in crate::commands::plugin) struct Placed {
     pub dest: PathBuf,
-    pub(super) skills: Vec<SkillDefinition>,
+    pub(in crate::commands::plugin) skills: Vec<SkillDefinition>,
     pub(super) staging: tempfile::TempDir,
     /// 錯誤代碼的前段。
     pub(super) code: &'static str,
@@ -43,11 +43,6 @@ impl Placed {
             std::fs::rename(self.previous(), &self.dest).map_err(error)?;
         }
         Ok(())
-    }
-
-    /// 執行外掛宣告的 install 命令；回傳失敗的命令。
-    pub async fn failed_install_commands(&self) -> Vec<String> {
-        super::run_each_install_command(&self.skills).await.1
     }
 }
 
@@ -72,7 +67,7 @@ fn fetch_and_place(src: &GitSource) -> Result<Placed, String> {
     };
     let dest = root.join(GIT_DIR).join(&src.host).join(&src.owner).join(&src.repo);
     swap_into_place(CODE, &checkout, &dest, staging.path())?;
-    // 搬入後 skill 路徑改指最終目錄，供 install 命令與當前會話載入使用。
+    // 搬入後 skill 路徑改指最終目錄，供當前會話載入使用。
     let skills = oh_my_moda_agent::plugin::discover(&dest)
         .map(|(s, _)| s)
         .unwrap_or(skills);
@@ -128,17 +123,17 @@ pub(super) fn swap_into_place(code: &str, new: &Path, dest: &Path, staging: &Pat
     Ok(())
 }
 
-/// 從 git 位址安裝並執行外掛宣告的 install 命令（語意與本機路徑／URL 安裝相同）；
+/// 從 git 位址安裝（語意與本機路徑／URL 安裝相同）；
 /// 失敗時印錯誤並以退出碼 1 結束。
 pub(super) async fn install_from_git(src: &GitSource, json: bool) -> Fetched {
     let placed = place_from_git(src, json).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
     });
-    Fetched::install(placed.dest.to_string_lossy().into_owned(), &placed.skills).await
+    Fetched::new(placed.dest.to_string_lossy().into_owned(), &placed.skills)
 }
 
-/// 顯示來源（FR-125-04）後取得、驗證並換版，不執行 install 命令。
+/// 顯示來源（FR-125-04）後取得、驗證並換版。
 /// 失敗時回傳錯誤訊息（暫存已清除，既有版本不變）。
 pub(in crate::commands::plugin) fn place_from_git(src: &GitSource, json: bool) -> Result<Placed, String> {
     if json {

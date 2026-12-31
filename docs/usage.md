@@ -710,7 +710,8 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
 - 告知：`plugin install`、`update` 列出 hook 的事件與數量，並說明會以使用者權限執行；`install --json` 增加 `hooks` 欄位（事件 → 數量）。升級後第一次啟動，已啟用、含 hook 的外掛在 stderr 顯示一次告知，之後登錄檔記錄為已告知。`ommd hooks` 列出已啟用外掛的 hook；`plugin details` 列出事件、matcher、命令（http hook 只列網址）。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
-- `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
+- `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。v0.12.0 起（尚未出版）兩欄固定為 false。
+- v0.12.0 起（尚未出版；D-418）：外掛 SKILL.md 的 `install:` 命令**不再執行**。`plugin install` 與 `plugin update` 會在 stderr 印「不會執行外掛宣告的 install 命令：<命令>」，需要的話請確認內容後自行執行。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
 - 安裝紀錄 `~/.ommd/plugins/registry.json` 損壞時，`plugin install` 以結束碼 1 停止，不改動該檔。修正或移走該檔後再安裝；移走後其他外掛需要重新安裝（v0.12.0 起，尚未出版；D-329）。
 - 已知限制：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）。
@@ -720,7 +721,6 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 指定名稱：從 git 位址安裝的外掛會更新。其他來源尚未支援更新，沒有安裝的外掛也無法更新，兩者結束碼都是 1，版本不變。
   - 不帶名稱：更新所有從 git 位址安裝的外掛，並列出沒有更新的外掛與原因。其中一個失敗時保留它的原版本、繼續更新其餘外掛，最後列出失敗項目並以結束碼 1 結束；來源不支援更新不算失敗。
   - 更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的 `version`，並取代安裝時以 `--version` 指定的值；新版沒有標示 `version` 時不顯示版本。
-  - 外掛的 install 命令失敗或逾時時，stderr 會列出該命令（D-266）。更新已經完成，不會還原，結束碼仍為 0，與 `plugin install` 相同。v0.12.0 起 `plugin install` 也以相同寫法在 stderr 列出失敗的命令（D-276）；`--json` 的欄位不變。
 - 外掛版本（v0.11.0 起，D-266）：`ommd plugin install` 會記錄 `plugin.json` 的 `version`，以 `--version` 指定時用指定的值；兩者都沒有時，`ommd plugin list` 不顯示版本。更早版本安裝的外掛要重新安裝或更新後才會顯示。
 - plugin.json 的說明性欄位（`$schema`、`author`、`description`、`displayName`、`homepage`、`keywords`、`license`、`repository`、`version`）格式錯誤時，外掛照常載入，`ommd plugin list` 會列出被忽略的欄位、檔案與原因（v0.12.0 起，尚未出版，SA-148）；完整檢查用 `ommd plugin validate`。
 - 控制字元（v0.11.0 起，D-266）：`ommd plugin` 印出名稱、版本、說明、作者、來源等內容時，把控制字元（含換行）與改變文字方向的字元顯示成 `\u{1b}`、`\n` 之類的寫法。安裝紀錄與 `--json` 解析後的值不變。
@@ -5327,8 +5327,8 @@ ommd plugin update repo                               # 重新 clone 並換版�
 `ommd plugin install ... --json` 時 stdout 僅含單一 JSON 物件，不含人類可讀訊息，可直接交給 jq 解析：
 - 純名稱分支（`owner/repo`）的「註冊外掛…」訊息與 `--force` 的「Force 重新安裝外掛…」訊息在 `--json` 時一律抑制，不印到 stdout。
 - 安裝前的來源位址訊息改印到 stderr，不會混進 JSON 輸出。
-- JSON 物件含兩個布林欄位：`commandPrinted`（是否印出安裝訊息）、`commandFailed`（安裝是否失敗）。
-- 安裝失敗時 `commandFailed` 為 `true`，仍以單一 JSON 物件輸出，不額外印人類可讀錯誤到 stdout。
+- JSON 物件含兩個布林欄位：`commandPrinted`、`commandFailed`；v0.12.0 起（尚未出版）固定為 false，外掛的 install 命令不再執行。
+- 安裝失敗時不輸出 JSON 物件，錯誤印到 stderr，以非零結束碼結束。
 
 （對應 SA-130 / REQ-121）
 

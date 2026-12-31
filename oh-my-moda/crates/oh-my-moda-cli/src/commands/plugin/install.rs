@@ -5,12 +5,7 @@ use super::hook_notice;
 use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::{printable, printable_json};
 use serde::Serialize;
-use tokio::io::AsyncReadExt;
 use std::path::Path;
-use std::time::Duration;
-
-/// 外掛安裝命令的壁鐘逾時（秒）。
-const INSTALL_COMMAND_TIMEOUT_SECS: u64 = 30;
 
 /// `plugin install --json` 的單一外掛結果。
 #[derive(Serialize)]
@@ -26,24 +21,28 @@ struct InstallJsonReport {
     hooks: serde_json::Value,
 }
 
-/// 已取得並驗證的外掛，以及 install 命令的結果。
+/// 已取得並驗證的外掛。
 struct Fetched {
     path: String,
     /// 清單的 `version`。
     version: Option<String>,
-    command_printed: bool,
-    /// 失敗或逾時的 install 命令。
-    failed_commands: Vec<String>,
     /// 從 `.zip` 換入的版本；安裝紀錄寫入失敗時用來還原（D-276）。
     placed: Option<Placed>,
 }
 
 impl Fetched {
-    /// 執行 `path` 的外掛宣告的 install 命令。
-    async fn install(path: String, skills: &[SkillDefinition]) -> Self {
+    /// `path` 的外掛；宣告的 install 命令只列出。
+    fn new(path: String, skills: &[SkillDefinition]) -> Self {
         let version = oh_my_moda_agent::plugin::version(Path::new(&path));
-        let (command_printed, failed_commands) = run_each_install_command(skills).await;
-        Self { path, version, command_printed, failed_commands, placed: None }
+        report_install_commands(skills);
+        Self { path, version, placed: None }
+    }
+}
+
+/// 外掛技能宣告的 install 命令一律不執行（D-418），只在 stderr 列出，由使用者自行決定。
+pub(super) fn report_install_commands(skills: &[SkillDefinition]) {
+    for command in skills.iter().filter_map(|skill| skill.install.as_deref()) {
+        eprintln!("不會執行外掛宣告的 install 命令：{}", printable(command));
     }
 }
 
@@ -88,7 +87,7 @@ pub(crate) async fn run(
         name.clone()
     };
 
-    // 取得外掛之前先確認安裝紀錄可讀；損壞時停止，還沒有 clone、下載、搬檔或執行 install 命令（D-329）。
+    // 取得外掛之前先確認安裝紀錄可讀；損壞時停止，還沒有 clone、下載或搬檔（D-329）。
     if let Err(e) = load_registry() {
         registry_read_failed(None, e);
     }
@@ -116,12 +115,9 @@ pub(crate) async fn run(
     };
     // `--version` 優先，其次是清單的版本（D-266）。
     let version = version.or_else(|| fetched.as_ref()?.version.clone()).unwrap_or_default();
-    // 沒有 install 命令時兩個結果都是 false。
-    let (command_printed, failed_commands) = fetched.as_ref().map_or((false, Vec::new()), |f| (f.command_printed, f.failed_commands.clone()));
-    let command_failed = !failed_commands.is_empty();
     let (installed_from, placed) = fetched.map_or((None, None), |f| (Some(f.path), f.placed));
 
-    // 寫入前重讀：外掛的 install 命令可能改過安裝紀錄，不可沿用前面讀到的內容（D-329）。
+    // 寫入前重讀：取得外掛期間安裝紀錄可能已被改寫，不可沿用前面讀到的內容（D-329）。
     let mut reg = match load_registry() {
         Ok(reg) => reg,
         Err(e) => registry_read_failed(placed, e),
@@ -133,8 +129,6 @@ pub(crate) async fn run(
         installed_from.as_deref(),
     );
     persist_plugin_entry(&mut reg, entry, force, json, &name, placed);
-    // 安裝已完成；命令失敗只說明，結束碼與 `--json` 欄位不變（D-276）。
-    warn_failed_commands(&display_name, &failed_commands);
 
     let hooks = installed_from.as_deref().map(hook_notice::counts_at).unwrap_or_default();
     if let Some(path) = installed_from {
@@ -156,8 +150,6 @@ pub(crate) async fn run(
         &display_name,
         &source,
         &version,
-        command_printed,
-        command_failed,
         &hooks,
     );
 }
@@ -232,8 +224,6 @@ fn emit_install_report(
     display_name: &str,
     source: &str,
     version: &str,
-    command_printed: bool,
-    command_failed: bool,
     hooks: &hook_notice::Counts,
 ) {
     if !json {
@@ -244,8 +234,9 @@ fn emit_install_report(
         plugin: display_name.to_string(),
         source: source.to_string(),
         version: version.to_string(),
-        command_printed,
-        command_failed,
+        // 欄位契約保留；不執行任何命令，所以固定為 false（D-418）。
+        command_printed: false,
+        command_failed: false,
         hooks: hook_notice::json_value(hooks),
     };
     match printable_json(&report) {
@@ -257,7 +248,7 @@ fn emit_install_report(
     }
 }
 
-/// 驗證本地外掛目錄，並執行其宣告的 install 命令。
+/// 驗證本地外掛目錄。
 async fn install_from_path(plugin: &str, json: bool) -> Fetched {
     match oh_my_moda_agent::plugin::discover(Path::new(plugin)) {
         Ok((skills, _tempdir)) => {
@@ -268,88 +259,13 @@ async fn install_from_path(plugin: &str, json: bool) -> Fetched {
                     skills.len()
                 );
             }
-            Fetched::install(plugin.to_string(), &skills).await
+            Fetched::new(plugin.to_string(), &skills)
         }
         Err(e) => {
             eprintln!("Error: PLG_INSTALL_VALIDATE_PATH 驗證外掛失敗 {}：{}", printable(plugin), printable(&e.to_string()));
             std::process::exit(1);
         }
     }
-}
-
-/// 在 stderr 逐一列出失敗的 install 命令；`plugin install` 與 `plugin update` 共用。
-pub(super) fn warn_failed_commands(name: &str, commands: &[String]) {
-    for command in commands {
-        eprintln!("Warning: 外掛 '{}' 的 install 命令執行失敗或逾時：{}", printable(name), printable(command));
-    }
-}
-
-/// 依序執行所有 install 命令，失敗後仍繼續；回傳（是否有輸出, 失敗的命令）。
-/// 非零結束碼、被訊號終止或逾時都算失敗。
-async fn run_each_install_command(skills: &[SkillDefinition]) -> (bool, Vec<String>) {
-    let mut command_printed = false;
-    let mut failed_commands = Vec::new();
-    for skill in skills {
-        if let Some(command) = &skill.install {
-            let (printed, failed) = run_install_command(command, Duration::from_secs(INSTALL_COMMAND_TIMEOUT_SECS)).await;
-            command_printed = command_printed || printed;
-            if failed {
-                failed_commands.push(command.clone());
-            }
-        }
-    }
-    (command_printed, failed_commands)
-}
-
-/// 執行單一外掛 install 命令。
-///
-/// 僅偵測 stderr 是否寫入至少一個位元組（commandPrinted），不緩存或轉寫
-/// stderr 內容（NFR-121-03）；非零退出碼、訊號終止或逾時 kill 均視為
-/// commandFailed（FR-121-03/04）。
-async fn run_install_command(command: &str, timeout: Duration) -> (bool, bool) {
-    let mut cmd = oh_my_moda_config::env::subprocess::sensitive_tokio_command("sh");
-    let mut child = match cmd
-        .arg("-c")
-        .arg(command)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(_) => return (false, true),
-    };
-
-    let mut stderr = child.stderr.take().expect("stderr 已開啟 pipe");
-    let mut buf = [0u8; 4096];
-    let mut printed = false;
-
-    let drained = tokio::time::timeout(timeout, async {
-        loop {
-            match stderr.read(&mut buf).await {
-                Ok(0) => break,
-                Ok(_) => {
-                    printed = true;
-                }
-                Err(_) => break,
-            }
-        }
-    })
-    .await;
-
-    let status = if drained.is_ok() {
-        child.wait().await.ok()
-    } else {
-        let _ = child.kill().await;
-        child.wait().await.ok()
-    };
-
-    let exit_failed = match status {
-        Some(s) => !s.success(),
-        None => true,
-    };
-
-    (printed, exit_failed || drained.is_err())
 }
 
 /// 判斷是否為 git 位址；形狀像 git 位址但無法解析時印錯誤並以退出碼 2 結束（不發網路請求）。
@@ -387,6 +303,3 @@ pub(super) mod known_marketplace;
 use archive::Archive;
 use git_install::Placed;
 use known_marketplace::is_plugin_in_marketplace;
-
-#[cfg(test)]
-mod tests;

@@ -265,36 +265,3 @@ fn url_secrets_are_not_shown_or_stored() {
     assert_eq!(env.entries().len(), 1, "同一網址重裝只有一筆");
     assert!(env.session().contains("MARK-SECRET-URL"));
 }
-
-/// install 命令失敗：安裝仍完成，stderr 列出命令，寫法與 `plugin update` 相同。
-#[test]
-fn failed_install_command_is_listed_on_stderr() {
-    let env = Env::new();
-    let with = |name: &str, command: &str| {
-        let command = serde_json::to_string(command).unwrap();
-        zip_of(&[("skills/tool/SKILL.md", &format!("---\nname: {name}\ndescription: MARK-{name}\ninstall: {command}\n---\nbody"))], &[])
-    };
-    let bad = env.zip("bad.zip", &with("bad", "false d276-marker\u{1b}[31m"));
-    let good = env.zip("good.zip", &with("good", "true d276-marker"));
-
-    let run = env.install(&good).code(0);
-    assert!(!run.stderr.contains("d276-marker"), "對照：成功的命令不列出\n{}", run.stderr);
-
-    let listed = |run: &Run| {
-        let expected = "' 的 install 命令執行失敗或逾時：false d276-marker\\u{1b}[31m";
-        run.stderr.lines().any(|l| l.starts_with("Warning: 外掛 '") && l.ends_with(expected))
-    };
-    let run = env.install(&bad).code(0);
-    assert!(listed(&run), "{}", run.stderr);
-    assert!(run.stdout.contains("已安裝並啟用") && !run.all().contains('\u{1b}'), "{}", run.all());
-
-    let run = env.ommd(&["plugin", "install", "--json", &bad]).code(0);
-    assert!(listed(&run), "{}", run.stderr);
-    let report: Value = serde_json::from_str(&run.stdout).unwrap();
-    let keys: Vec<_> = report.as_object().unwrap().keys().map(String::as_str).collect();
-    let mut sorted = keys.clone();
-    sorted.sort_unstable();
-    assert_eq!(sorted, ["commandFailed", "commandPrinted", "hooks", "plugin", "source", "version"]);
-    assert_eq!((&report["commandFailed"], &report["commandPrinted"]), (&json!(true), &json!(false)));
-    assert!(env.session().contains("MARK-bad"), "命令失敗不影響安裝");
-}
