@@ -21,21 +21,6 @@ fn mcp_config(work: &std::path::Path) -> std::path::PathBuf {
     config
 }
 
-/// 建立專案代理 `zt`（`extra` 為 frontmatter 的 `tools`／`disallowedTools` 行），
-/// 主會話以 `--mcp-config` 啟動 `ses`，腳本委派一次子代理後結束。
-fn run_zt(extra: &str) -> crate::sa381_agent_files::Run {
-    let (home, work) = dirs();
-    project_agent(work.path(), "zt", extra);
-    let config = mcp_config(work.path());
-    run(
-        &["--mcp-config", config.to_str().unwrap()],
-        home.path(),
-        work.path(),
-        &json!({}),
-        vec![agent_call("zt"), text("SUB-OK"), text("end")],
-    )
-}
-
 fn sub_has_ping(req: &serde_json::Value) -> bool {
     tool_names(req).iter().any(|n| n == "mcp__ses__ping")
 }
