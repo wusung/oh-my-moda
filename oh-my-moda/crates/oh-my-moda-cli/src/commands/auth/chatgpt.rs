@@ -7,6 +7,7 @@ mod paste;
 mod tests;
 
 use anyhow::{Context, Result, anyhow, bail};
+use oh_my_moda_ui::secret_prompt::{Answer, Ask, SecretPrompt, TIMEOUT};
 use oh_my_moda_agent::auth::chatgpt::login::Login;
 use oh_my_moda_agent::auth::chatgpt::sign_out::{SignOut, sign_out_all};
 use oh_my_moda_agent::auth::chatgpt::{Account, Endpoints, Saved, Store};
@@ -19,6 +20,14 @@ use std::time::Duration;
 
 const LIMIT: Duration = Duration::from_secs(5 * 60);
 
+/// 登入流程的結果；錯誤以 `Err` 回傳。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Finished {
+    Done,
+    /// 使用者按 Ctrl+C，帳號沒有變更。
+    Interrupted,
+}
+
 /// 這次登入要做的事。
 #[derive(Debug, PartialEq, Eq)]
 enum Choice {
@@ -29,11 +38,19 @@ enum Choice {
     New,
 }
 
-pub(crate) async fn login(email: Option<&str>) -> Result<()> {
+pub(crate) async fn login(email: Option<&str>) -> Result<Finished> {
     let store = store()?;
     let saved = store.load()?;
     let terminal = std::io::stdin().is_terminal();
-    let choice = if terminal && !saved.accounts().is_empty() { choose(&saved)? } else { without_menu(&saved, email) };
+    let choice = if terminal && !saved.accounts().is_empty() {
+        match choose(&saved) {
+            Ok(c) => c,
+            Err(e) if e.to_string() == "interrupted" => return Ok(Finished::Interrupted),
+            Err(e) => return Err(e),
+        }
+    } else {
+        without_menu(&saved, email)
+    };
     let returning = match choice {
         Choice::Switch(account) => {
             let switched = store.update(|saved| Ok(saved.activate(&account.client_id, &account.subject)))?;
@@ -42,21 +59,24 @@ pub(crate) async fn login(email: Option<&str>) -> Result<()> {
                 bail!("這個帳號已經登出，請重新執行登入");
             }
             println!("已切換到 ChatGPT 帳號 {}", label(&account));
-            return Ok(());
+            return Ok(Finished::Done);
         }
         Choice::Again(account) => Some(account),
         Choice::New => None,
     };
-    let account = sign_in(&store, returning.as_ref(), terminal).await?;
+    let account = match sign_in(&store, returning.as_ref(), terminal).await? {
+        Some(account) => account,
+        None => return Ok(Finished::Interrupted),
+    };
     println!("已登入 ChatGPT 帳號 {}", label(&account));
     if saved.accounts().is_empty() {
         eprintln!("符合條件的請求會使用你的 ChatGPT 訂閱額度，對話內容會送到 OpenAI。用量在 https://chatgpt.com/settings/usage 管理。");
     }
-    Ok(())
+    Ok(Finished::Done)
 }
 
-/// 開瀏覽器或印出做法，等回呼或貼上的網址。Ctrl+C 以結束碼 130 結束。
-async fn sign_in(store: &Store, returning: Option<&Account>, terminal: bool) -> Result<Account> {
+/// 開瀏覽器或印出做法，等回呼或貼上的網址。Ctrl+C 回傳 `None`（取消）。
+async fn sign_in(store: &Store, returning: Option<&Account>, terminal: bool) -> Result<Option<Account>> {
     let login = Login::start(store, returning).await.map_err(|e| anyhow!("{e}"))?;
     let url = login.url().to_string();
     eprintln!("在瀏覽器開啟以下網址登入 ChatGPT：\n{url}");
@@ -82,12 +102,9 @@ async fn sign_in(store: &Store, returning: Option<&Account>, terminal: bool) -> 
     };
     reader.stop(); // 還原終端後才印結果
     match result {
-        Some(Ok(result)) => result.map_err(|e| anyhow!("{e}")),
+        Some(Ok(result)) => Ok(Some(result.map_err(|e| anyhow!("{e}"))?)),
         Some(Err(_)) => bail!("登入逾時（5 分鐘），請重新登入"),
-        None => {
-            eprintln!("登入取消（Ctrl-C），未變更任何帳號");
-            std::process::exit(130);
-        }
+        None => Ok(None),
     }
 }
 
@@ -100,6 +117,7 @@ fn without_menu(saved: &Saved, email: Option<&str>) -> Choice {
 
 fn choose(saved: &Saved) -> Result<Choice> {
     let accounts = saved.accounts();
+    let mut prompt = SecretPrompt::open(TIMEOUT).map_err(|e| anyhow!("無法開啟終端提示：{e}"))?;
     eprintln!("ChatGPT 帳號：");
     for (i, account) in accounts.iter().enumerate() {
         eprintln!("  {}. {}", i + 1, described(account, is_active(saved, account)));
@@ -107,11 +125,23 @@ fn choose(saved: &Saved) -> Result<Choice> {
     eprintln!("  {}. 新增帳號", accounts.len() + 1);
     eprint!("選擇帳號（直接按 Enter 使用目前的帳號）：");
     let _ = std::io::stderr().flush();
-    let mut line = String::new();
-    if std::io::stdin().lock().read_line(&mut line).context("無法讀取選擇")? == 0 {
-        bail!("沒有選擇帳號");
+    let answer = prompt.ask(&mut std::io::stderr(), "選擇帳號（直接按 Enter 使用目前的帳號）：");
+    let shown = match &answer {
+        Answer::Line(line) => {
+            let t = line.trim();
+            let ok = t.is_empty()
+                || t.parse::<usize>().map_or(false, |n| n == accounts.len() + 1 || (1..=accounts.len()).contains(&n));
+            if ok { t.to_string() } else { String::new() }
+        }
+        _ => String::new(),
+    };
+    prompt.end_line(&mut std::io::stderr(), &shown);
+    match answer {
+        Answer::Line(line) => selected(saved, line.trim()),
+        Answer::Interrupted => Err(anyhow!("interrupted")),
+        Answer::TimedOut => bail!("登入逾時（5 分鐘），請重新登入"),
+        Answer::Closed | Answer::Unreadable => bail!("沒有選擇帳號"),
     }
-    selected(saved, line.trim())
 }
 
 /// 選單的輸入：編號，或空白代表使用中的帳號。

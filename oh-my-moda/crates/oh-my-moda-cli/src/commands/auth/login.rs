@@ -3,6 +3,7 @@ use oh_my_moda_agent::auth::{AuthManager, Credential, CredentialMethod};
 use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
 use oh_my_moda_agent::slash_commands::login::PROVIDERS;
 use oh_my_moda_config::settings::Settings;
+use super::chatgpt::Finished;
 use oh_my_moda_ui::secret_prompt::{Ask, SecretPrompt};
 use std::io::{self, BufRead, Read};
 use std::process;
@@ -33,17 +34,7 @@ pub(crate) async fn run(
     sso: bool,
     console: bool,
 ) {
-    if provider == Some("chatgpt") {
-        if method.is_some() || sso || console {
-            eprintln!("Error: --provider chatgpt 不支援 --method、--sso、--console");
-            process::exit(1);
-        }
-        if let Err(e) = super::chatgpt::login(email).await {
-            eprintln!("Error: {e}");
-            process::exit(1);
-        }
-        return;
-    }
+    let method_given = method.is_some();
     let method = resolve_login_method(method);
 
     // REQ-252：IdP 設備碼登入（company sign-in via device management）。
@@ -65,8 +56,32 @@ pub(crate) async fn run(
         let provider = provider.unwrap_or(PROVIDERS[0]);
         return store(provider, method, email, read_stdin_key(), None);
     }
-    let (provider, key, prompt) = secret_input::read(provider);
-    store(&provider, method, email, key, Some(prompt));
+    match secret_input::read(provider) {
+        Some((provider, key, prompt)) => store(&provider, method, email, key, Some(prompt)),
+        None => {
+            // 選了 ChatGPT：旗標檢查在此條路徑執行，再轉成結束碼。
+            if method_given || sso || console {
+                eprintln!("Error: --provider chatgpt 不支援 --method、--sso、--console");
+                process::exit(1);
+            }
+            chatgpt_login_exit(email).await;
+        }
+    }
+}
+
+/// 呼叫 `chatgpt::login` 並轉成行程結束碼：`Interrupted` → 130，其他錯誤 → 1，成功 → 0。
+async fn chatgpt_login_exit(email: Option<&str>) -> ! {
+    match super::chatgpt::login(email).await {
+        Ok(Finished::Done) => process::exit(0),
+        Ok(Finished::Interrupted) => {
+            eprintln!("登入取消（Ctrl-C），未變更任何帳號");
+            process::exit(130);
+        }
+        Err(e) => {
+            eprintln!("Error: {e}");
+            process::exit(1);
+        }
+    }
 }
 
 /// 寫入憑證庫。`prompt` 持有到儲存成功為止：失敗時先還原終端、丟棄剩下的輸入再結束行程。

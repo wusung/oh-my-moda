@@ -14,6 +14,7 @@ use std::env;
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod announcement;
+mod auth_command;
 mod auto_recap;
 mod background_review;
 mod bar_input;
@@ -392,6 +393,9 @@ async fn handle_input_line(
     }
     if input == "/compact" || input.starts_with("/compact ") {
         return compact_command::command(input, agent, active_session).await;
+    }
+    if auth_command::command(input).await {
+        return true;
     }
     if let Some(refusal) = slash_handler.top_level_skill_refusal(input) {
         println!("{refusal}");

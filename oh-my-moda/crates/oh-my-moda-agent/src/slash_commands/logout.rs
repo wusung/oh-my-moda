@@ -5,13 +5,18 @@
 
 use crate::auth::AuthManager;
 
+/// 移除憑證：給 provider 時移除該提供者，不給時移除全部。
+pub fn remove(provider: Option<&str>) -> anyhow::Result<usize> {
+    AuthManager::new().and_then(|mut m| match provider {
+        Some(p) => m.remove_provider(p),
+        None => m.remove_all(),
+    })
+}
+
 /// `/logout` 進入點。
 pub fn handle(parts: &[&str]) -> String {
     let provider = parts.get(1).copied();
-    let result = AuthManager::new().and_then(|mut m| match provider {
-        Some(p) => m.remove_provider(p),
-        None => m.remove_all(),
-    });
+    let result = remove(provider);
     message(provider, result)
 }
 

@@ -2,7 +2,7 @@
 use super::*;
 use std::io::Cursor;
 
-fn run_with(arg: Option<&str>, input: &str) -> (String, Option<Credential>, String) {
+fn run_with(arg: Option<&str>, input: &str) -> (Outcome, Option<Credential>, String) {
     let mut saved = None;
     let mut out = Vec::new();
     let msg = run(arg, &mut PipedLines(&mut Cursor::new(input.as_bytes().to_vec())), &mut out, |c| {
@@ -15,6 +15,7 @@ fn run_with(arg: Option<&str>, input: &str) -> (String, Option<Credential>, Stri
 #[test]
 fn login_default_provider_saves_api_key() {
     let (msg, saved, out) = run_with(None, "\nsa221-test-key\n");
+    let Outcome::Done(msg) = msg else { panic!("期待 Done，得 {msg:?}") };
     let c = saved.expect("應寫入憑證");
     assert_eq!((c.provider.as_str(), c.method, c.value.as_str()), ("moda", CredentialMethod::ApiKey, "sa221-test-key"));
     assert!(msg.contains("已登入提供者 'moda'"));
@@ -35,6 +36,30 @@ fn login_empty_key_or_bad_provider_saves_nothing() {
     assert!(run_with(None, "").1.is_none());
     assert!(run_with(None, "9\nk\n").1.is_none());
     assert!(run_with(Some("nope"), "k\n").1.is_none());
+}
+
+#[test]
+fn login_chatgpt_returns_chatgpt_without_saving() {
+    let (msg, saved, _out) = run_with(Some(CHATGPT), "");
+    assert_eq!(msg, Outcome::ChatGpt);
+    assert!(saved.is_none());
+}
+
+#[test]
+fn login_selects_chatgpt_from_menu_returns_chatgpt() {
+    // 輸入「2」選 ChatGPT，不應詢問金鑰也不應儲存。
+    let (msg, saved, out) = run_with(None, "2\n");
+    assert_eq!(msg, Outcome::ChatGpt);
+    assert!(saved.is_none());
+    assert!(out.contains("Continue with ChatGPT"));
+}
+
+#[test]
+fn login_chatgpt_list_contains_continue_with_chatgpt() {
+    // 直接輸入 provider id chatgpt 也回 ChatGpt。
+    let (msg, saved, _out) = run_with(None, "chatgpt\n");
+    assert_eq!(msg, Outcome::ChatGpt);
+    assert!(saved.is_none());
 }
 
 #[test]

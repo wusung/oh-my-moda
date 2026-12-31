@@ -9,8 +9,11 @@ use crate::auth::{AuthManager, Credential, CredentialMethod, DEFAULT_PROVIDER};
 use oh_my_moda_ui::secret_prompt::{Answer, Ask, PipedLines, SecretPrompt, TIMEOUT};
 use std::io::{self, IsTerminal, Write};
 
-/// 第一階段可登入的 provider（`moda` 排第一且為預設）。
-pub const PROVIDERS: &[&str] = &[DEFAULT_PROVIDER];
+/// 第二階段 provider：ChatGPT，由 `ommd auth login --provider chatgpt` 共用。
+pub const CHATGPT: &str = "chatgpt";
+
+/// 可登入的提供者清單（`moda` 排第一且為預設，其次是 ChatGPT）。
+pub const PROVIDERS: &[&str] = &[DEFAULT_PROVIDER, CHATGPT];
 
 /// 沒有取得選擇或金鑰的原因。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,8 +26,17 @@ pub enum Stop {
     Interrupted,
 }
 
+/// `/login` 的結果。
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// 已處理完，內容為要顯示的訊息。
+    Done(String),
+    /// 選了 ChatGPT：由 CLI 接著登入。返回時終端已還原。
+    ChatGpt,
+}
+
 /// `/login` 進入點：從終端機讀取選擇與金鑰，寫入憑證庫。
-pub fn handle(parts: &[&str]) -> String {
+pub fn handle(parts: &[&str]) -> Outcome {
     let provider = parts.get(1).copied();
     let save = |c| AuthManager::new()?.upsert(c);
     let stdin = io::stdin();
@@ -41,13 +53,16 @@ pub fn run_hidden(
     open: impl FnOnce() -> io::Result<SecretPrompt>,
     out: &mut dyn Write,
     save: impl FnOnce(Credential) -> anyhow::Result<()>,
-) -> String {
+) -> Outcome {
     if let Some(unknown) = provider_arg.filter(|p| !PROVIDERS.contains(p)) {
-        return unknown_provider(unknown);
+        return Outcome::Done(unknown_provider(unknown));
+    }
+    if provider_arg == Some(CHATGPT) {
+        return Outcome::ChatGpt;
     }
     match open() {
         Ok(mut prompt) => run(provider_arg, &mut prompt, out, save),
-        Err(e) => echo_error(&e),
+        Err(e) => Outcome::Done(echo_error(&e)),
     }
 }
 
@@ -57,19 +72,22 @@ pub fn run(
     input: &mut dyn Ask,
     out: &mut dyn Write,
     save: impl FnOnce(Credential) -> anyhow::Result<()>,
-) -> String {
+) -> Outcome {
     let provider = match provider_arg {
         Some(p) if PROVIDERS.contains(&p) => Ok(p),
-        Some(p) => return unknown_provider(p),
+        Some(p) => return Outcome::Done(unknown_provider(p)),
         None => select_provider(input, out),
     };
-    let entered = provider.and_then(|p| {
-        let prompt = format!("貼上 {p} 的 API 金鑰（輸入不會顯示，Enter 送出）：");
-        Ok((p, read_key(input, out, &prompt)?))
-    });
-    let (provider, value) = match entered {
-        Ok(entered) => entered,
-        Err(stop) => return cancelled(stop),
+    match provider {
+        Ok(CHATGPT) => return Outcome::ChatGpt,
+        Ok(_) => {}
+        Err(stop) => return Outcome::Done(cancelled(stop)),
+    };
+    let provider = provider.unwrap();
+    let prompt = format!("貼上 {provider} 的 API 金鑰（輸入不會顯示，Enter 送出）：");
+    let value = match read_key(input, out, &prompt) {
+        Ok(value) => value,
+        Err(stop) => return Outcome::Done(cancelled(stop)),
     };
     let credential = Credential {
         provider: provider.to_string(),
@@ -82,9 +100,9 @@ pub fn run(
     match save(credential) {
         Ok(()) => {
             input.accept();
-            format!("已登入提供者 '{provider}'（方式：api-key）；本 session 之後的請求立即使用此憑證")
+            Outcome::Done(format!("已登入提供者 '{provider}'（方式：api-key）；本 session 之後的請求立即使用此憑證"))
         }
-        Err(e) => format!("登入失敗：儲存憑證失敗：{e}"),
+        Err(e) => Outcome::Done(format!("登入失敗：儲存憑證失敗：{e}")),
     }
 }
 
@@ -93,7 +111,8 @@ pub fn select_provider(input: &mut dyn Ask, out: &mut dyn Write) -> Result<&'sta
     let mut list = String::from("可用的登入提供者：\n");
     for (i, p) in PROVIDERS.iter().enumerate() {
         let mark = if *p == DEFAULT_PROVIDER { "（預設）" } else { "" };
-        list.push_str(&format!("  {}. {p}{mark}\n", i + 1));
+        let label = if *p == CHATGPT { "Continue with ChatGPT" } else { p };
+        list.push_str(&format!("  {}. {label}{mark}\n", i + 1));
     }
     let choice = match input.ask(out, &format!("{list}選擇提供者 [1]: ")) {
         Answer::Line(line) => parse_selection(&line).ok_or(Stop::InvalidChoice),

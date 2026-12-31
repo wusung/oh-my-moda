@@ -218,7 +218,12 @@ impl SkillManager {
             }
             "/context" => Ok(Some(crate::context_command::agent_context_output(agent, parts.get(1) == Some(&"all")))),
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
-            "/login" => Ok(Some(login::handle(&parts))),
+            "/login" => match login::handle(&parts) {
+                login::Outcome::Done(text) => Ok(Some(text)),
+                login::Outcome::ChatGpt => Ok(Some(
+                    "請在終端機執行：ommd auth login --provider chatgpt".to_string(),
+                )),
+            },
             "/mcp" => Ok(Some(mcp::handle(agent))),
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
