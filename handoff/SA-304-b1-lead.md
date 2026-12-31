@@ -18,3 +18,7 @@
 
 1. 補上 REQ-286 FR-286-02 的 `Ctrl+P`、`Ctrl+N`（上、下一項），並加入測試清單。
 2. 「只新增檔案與模組宣告」放寬：可在 `ui/Cargo.toml` 加 `unicode-width = "0.2"`。SA-396 也加同一行，寫法要一致。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-304-b1-swe-20262788`（分支 `SA-304-b1-swe-20262788`，從 main 分出）。`unicode-width` 的寫法請對照 SA-396 分支（PR #1144）的 `ui/Cargo.toml`。送審時註明哪些測試還沒有結果。
