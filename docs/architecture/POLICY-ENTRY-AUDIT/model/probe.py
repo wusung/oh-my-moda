@@ -91,6 +91,18 @@ def c_unknown():
     for name, m in (("有設定", {"allowManagedPermissionRulesOnly": True, "strictKnownMarketplaces": []}), ("對照：managed 為 {}", {})):
         d = fresh({"permissions": {"allow": ["Bash(touch *)"]}})
         print("  --", name); run(d, m, P); run(d, m, ["doctor"])
+def c_env():
+    print("\n## V1 主模型的來源與允許清單（未開 enforceAvailableModels）")
+    only = {"availableModels": ["stub"]}
+    for name, pol, args, ex, st in (("OMMD_MODEL=m1", only, P, {"OMMD_MODEL": "m1"}, None), ("使用者設定 env.OMMD_MODEL=m1", only, P, {"OMMD_MODEL": "stub"}, {"env": {"OMMD_MODEL": "m1"}}),
+        ("對照：--model m1", only, [*P, "--model", "m1"], None, None), ("對照：設定 model.name=m1", only, P, None, {"model": {"name": "m1"}}), ("OMMD_MODEL=m1，開 enforce", {**only, "enforceAvailableModels": True}, P, {"OMMD_MODEL": "m1"}, None)):
+        print("  --", name); run(fresh(st), pol, args, ex)
+def c_alias():
+    print("\n## V2 使用者以 OMMD_DEFAULT_OPUS_MODEL=m1 改變別名")
+    ex = {"OMMD_DEFAULT_OPUS_MODEL": "m1"}
+    for name, pol, model in (("允許 opus，--model opus", ["opus"], "opus"), ("允許 opus，--model m1", ["opus"], "m1"), ("只允許 stub，--model opus", ["stub"], "opus"), ("允許 m1，--model opus", ["m1"], "opus")):
+        print("  --", name); run(fresh(), {"availableModels": pol}, [*P, "--model", model], ex)
+    print("  -- 對照：允許 opus，--model m1，沒有設定變數"); run(fresh(), {"availableModels": ["opus"]}, [*P, "--model", "m1"])
 print("ommd", subprocess.run([BIN, "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL, env={"HOME": "/tmp", "PATH": "/usr/bin"}).stdout.strip())
 for n in sys.argv[1:]: globals()["c_" + n]()
 os._exit(0)
