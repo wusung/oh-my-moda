@@ -159,3 +159,19 @@ The following MCP servers have provided instructions for how to use their tools 
 
 # 建議里程碑
 v0.12.0；批次 1 改動小，可提前。
+
+## CC 2.1.358 實測：`SA-352` 派工單待問項（sa 2027-01-01，`docs/architecture/SA-352-q/`）
+
+| 項目 | 結果 |
+|---|---|
+| 缺選填參數 | 不放進 `prompts/get` 的 `arguments`；全缺時送 `{}`。`""` 照送空字串 |
+| prompt 無參數定義卻給了文字 | `arguments: {}` |
+| 逾時 | 60.1 秒後送 `notifications/cancelled`（`requestId`、`reason: SdkError: Request timed out`） |
+| 互動 `Esc`、`Ctrl+C` | 畫面回到輸入框、沒有模型請求；其後 5 秒內伺服器**未收到**取消通知 |
+| `-p` 不存在的斜線命令（含 `/mcp__…`） | 原文照送，前面另附下列 `system-reminder` |
+| remote control 來源 | 未實測（離線探針無法建立） |
+
+提醒文字（命令名與清單依會話而異）：
+
+> The user's message starts with the slash command /X, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /…, and N more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+
