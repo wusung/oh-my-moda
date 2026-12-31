@@ -2,11 +2,13 @@
 **PR:** #1064 https://github.com/wusung/oh-my-moda/pull/1064
 **分支：** D-054-swe-20262731
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-054-swe-20262731
-**Head：** 679e660c3b01b273d1deeb822b6ed746ac01773b
-**標題：** D-054: plugin install 測試平行執行失敗已由 D-129 cwd 鎖修正
-**開立：** task_pr.py 2026-12-31 10:12:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 00ab79f1a94d850502a8d08af9699da78ee9f232
+**標題：** plugin install 測試的偶發失敗已由 D-129 修正，補驗證紀錄
+**開立：** task_pr.py 2026-12-31 10:27:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+**純文件：** 是
+
 D-054 swe-ommd 任務 PR
 
 ## 摘要
@@ -23,8 +25,10 @@ D-054 swe-ommd 任務 PR
 - `cargo check -p oh-my-moda-cli --tests` → 通過
 - `python3 -I scripts/py/module_lint.py` → MODULE-LINT OK
 - `cargo test -p oh-my-moda-cli --bin ommd plugin::install::tests -- --test-threads=16` 連跑 25 輪：每輪 10 passed / 0 failed，共 250 次執行零失敗
-- 完整 bin 目標 1 輪：install 與 mcp 測試全通過（4 failed 為無關的 auto_mode reset 環境測試）
+- 完整 bin 目標 1 輪：install 與 mcp 測試全通過；另有 4 項 `auto_mode::tests::reset_*` 失敗，不在本任務範圍，原因未查
 
 本機未能重現原回報的偶發失敗（D-129 修正已併入，本分支為其子代）。
 
-TASKPR OPEN
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1064 8d0049338d1af3d8f9a0933a18f864e0d201a6aa（pr_merge.py）

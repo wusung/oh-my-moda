@@ -63,6 +63,7 @@ fn collect_live_subagent_drops_todos_and_subagents() {
             agent: None,
             agent_prompt: None,
             agent_model: None,
+            agent_provider: None,
             todos: Some(vec![TodoItem {
                 id: "1".into(),
                 content: "write code".into(),
