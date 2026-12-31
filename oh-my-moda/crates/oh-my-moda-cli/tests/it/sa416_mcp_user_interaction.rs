@@ -136,6 +136,28 @@ fn prompt_tool_allow_becomes_a_refusal() {
     assert_eq!(called(&env.at("mcp.log")), Vec::<String>::new());
 }
 
+/// 失敗時的紀錄（單行）：伺服器收到的每個 `tools/call` id，以及各模型請求的首則訊息與工具呼叫。
+fn evidence(env: &Env, run: &Run) -> String {
+    let log = std::fs::read_to_string(env.at("mcp.log")).unwrap_or_default();
+    let server = log.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    let server: Vec<String> = server
+        .filter(|m| m["method"] == "tools/call" || m["method"] == "initialize")
+        .map(|m| format!("{}#{}:{}", m["method"].as_str().unwrap_or(""), m["id"], m["params"]["name"]))
+        .collect();
+    let model: Vec<String> = run
+        .requests
+        .iter()
+        .map(|r| {
+            let messages = r["messages"].as_array().cloned().unwrap_or_default();
+            let blocks = messages.iter().filter_map(|m| m["content"].as_array()).flatten();
+            let used: Vec<&str> = blocks.filter(|b| b["type"] == "tool_use").filter_map(|b| b["name"].as_str()).collect();
+            let first = messages.first().map(|m| m["content"].to_string()).unwrap_or_default();
+            format!("[first={} used={used:?}]", first.chars().rev().take(40).collect::<String>().chars().rev().collect::<String>())
+        })
+        .collect();
+    format!("assertion-evidence server={server:?} model={model:?}").replace('\n', " ")
+}
+
 /// FR-402-09：子代理，以及代理定義內嵌的伺服器。
 #[test]
 fn subagents_need_the_person_too() {
@@ -151,8 +173,8 @@ fn subagents_need_the_person_too() {
         };
         let delegate = call("Agent", json!({"description": "d", "prompt": "p", "subagent_type": agent}));
         let calls = [delegate, call(MARKED, json!({})), call(PLAIN, json!({}))];
-        env.print_with(&args, move |turn, _| calls.get(turn).cloned());
-        assert_eq!(called(&env.at("mcp.log")), ["plain"], "inline={inline}");
+        let run = env.print_with(&args, move |turn, _| calls.get(turn).cloned());
+        assert_eq!(called(&env.at("mcp.log")), ["plain"], "inline={inline} {}", evidence(&env, &run));
     }
 }
 
