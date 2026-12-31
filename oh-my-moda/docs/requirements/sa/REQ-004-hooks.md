@@ -317,6 +317,11 @@ AC-004-13（FR-004-16，D-177）: 同一個 PreToolUse command hook（內容完�
 - **需求（照 CC）：** ommd 實作上表。
 - **安全注意（待 PM 裁決是否較 CC 嚴格）：** 拒絕型 hook 以 `Bash(rm *)` 把關時，`bash -c`、`eval`、絕對路徑可繞過；寫錯的 `if` 讓拒絕型 hook 靜默失效。建議 ommd 至少在啟動時對無法解析的 `if` 印警告。
 - D-405 第一步（帶 `if` 的 hook 不能核准）不受本節影響。
+- **PM 裁決（2027-01-01）：**
+  1. 比對照上表（含拒絕型 hook 的 `bash -c`、`eval`、絕對路徑不命中）。`if` 是篩選器、不是安全邊界；要硬性阻擋用 `permissions.deny`。`docs/usage.md` 寫明。
+  2. 無法解析而永不執行的 `if` 字串：啟動時印警告（只加訊息，不改行為）。
+  3. 非字串的 `if`：**只略過該 hook 並警告，同檔其他設定照常載入**（ommd 自訂；安全理由：整份不載入會丟掉 `deny` 規則與沙箱設定）。
+- AC-D405-04：settings 含 `"if": 1` 的 hook 與 `deny` 規則 → 有警告，`deny` 仍生效。
 - AC-D405-01：`if:"Bash(npm test *)"` 的拒絕 hook：`cd x && npm test`、`FOO=1 npm test` 被擋；`echo "npm test"` 不觸發。
 - AC-D405-02：同一 hook 遇未閉合引號的命令 → 觸發。
 - AC-D405-03：`Stop` hook 帶 `if` → 不執行；拿掉 `if` → 執行。
