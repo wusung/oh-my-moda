@@ -622,6 +622,27 @@ ommd --help | sed -n '/PLAN MODE/,/^$/p'
 
 （對應 SA-203）
 
+### 模型提問：`AskUserQuestion`（v0.12.0 起，尚未出版）
+
+互動模式中，模型需要你決定時會顯示提問，一次 1～4 題，每題 2～4 個選項，也可以自己輸入答案。作答後模型繼續原本的工作。
+
+| 按鍵 | 作用 |
+|---|---|
+| ↑、↓ | 移動 |
+| 數字鍵 | 單選：選定並完成這一題；多選：切換該項 |
+| Enter | 單選：選定；多選：切換游標所在的項目，在 `Submit`／`Next` 列時完成這一題 |
+| Space | 多選：切換游標所在的項目 |
+| 直接輸入文字 | 填入最後一列的自訂答案，按 Enter 送出；多選時按 Enter 移到 `Submit`／`Next` 列 |
+| ←、→ | 多題時切換題目；自訂答案有文字時移動文字游標 |
+| Esc、Ctrl+C | 取消並中斷這一回合，不送出答案 |
+
+- 多題時最後有審閱頁，列出全部答案，選 `Submit answers` 才送出。沒有作答的題目不會告訴模型你的選擇。
+- 不需要權限核准，計畫模式也能使用。不想被提問時，在 `permissions.deny` 加入 `AskUserQuestion`。
+- `PreToolUse`、`PostToolUse` hook 的 `matcher` 可寫 `AskUserQuestion`。
+- `-p` 與子代理不提供這個工具。
+
+（對應 SA-187）
+
 ### --vscode-insiders 旗標（對應 SA-222）
 
 ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
@@ -1559,6 +1580,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - 讀取與搜尋：`read`、`glob`、`grep`
 - 待辦清單：`todowrite`
 - 計畫模式：`EnterPlanMode`、`ExitPlanMode`（提交計畫時，由計畫核准畫面決定）
+- 提問：`AskUserQuestion`（v0.12.0 起，尚未出版），見「模型提問」
 - 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
 - worktree（v0.11.0 起）：`EnterWorktree`、`ExitWorktree`。進入 `.claude/worktrees/` 以外的 worktree、捨棄變更時仍需核准，見「worktree 存取隔離工具」
 
