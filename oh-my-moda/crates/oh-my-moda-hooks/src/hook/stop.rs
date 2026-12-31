@@ -3,10 +3,11 @@
 //! 全部 hook 執行完才合併。只採用整個 stdout 是一個 JSON 物件、欄位型別正確的輸出。
 use super::decision::parse_stdout_json;
 use super::failure::display_name;
-use super::{HookOutcome, Hooks, format_hook_failure, missing_script, non_empty, timeout_detail};
+use super::{
+    HookOutcome, HookPaths, Hooks, format_hook_failure, missing_script, non_empty, timeout_detail,
+};
 use oh_my_moda_config::settings::HookCommand;
 use serde_json::{Map, Value, json};
-use std::path::Path;
 use std::sync::Mutex;
 
 const EVENT: &str = "Stop";
@@ -16,7 +17,7 @@ const EVENT: &str = "Stop";
 pub struct StopInput<'a> {
     pub session_id: &'a str,
     pub cwd: &'a str,
-    pub scratchpad_dir: Option<&'a Path>,
+    pub paths: HookPaths<'a>,
     /// 本回合已因 Stop hook 繼續過。
     pub active: bool,
     /// 模型剛才的回答。
@@ -64,10 +65,7 @@ impl Hooks {
             "stop_hook_active": input.active,
             "last_assistant_message": input.last_message,
         });
-        // REQ-197-06(a)：Stop 同樣帶 `scratchpad_dir`（OQ-6 已裁決：Stop 一併帶）。
-        if let Some(dir) = input.scratchpad_dir {
-            context["scratchpad_dir"] = json!(dir.to_string_lossy());
-        }
+        input.paths.add_to(&mut context);
         let mut merged = StopOutcome::default();
         for matched in self.matching_hooks(EVENT, "") {
             let outcome = self.run_handler(EVENT, &matched, &context, self.heartbeat_enabled).await;

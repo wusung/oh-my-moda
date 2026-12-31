@@ -30,14 +30,17 @@ pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
 
 use crate::Agent;
+use crate::tool::Tool;
 use anyhow::{anyhow, Result};
 use catalog::Catalog;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
 use oh_my_moda_config::mcp_events;
 use oh_my_moda_config::mcp_names::{normalize, split_configured};
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
 
@@ -57,12 +60,38 @@ pub struct McpSession {
     catalog: Arc<Mutex<Catalog>>,
     /// One background task per server; aborted when the session is dropped.
     tasks: Mutex<Vec<JoinHandle<()>>>,
+    /// Servers that are configured somewhere but refused for this session, with
+    /// the reason (D-080: distinguish unapproved / disabled / denied from truly
+    /// unconfigured when building the tool_result error).
+    refusals: McpRefusals,
 }
+
+/// 伺服器已設定但不可用的原因，供 [`McpSession::check_server`] 給出精確的
+/// tool_result 訊息（D-080：未核准／被停用／被政策拒絕／真的未設定）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalReason {
+    /// 被 `deniedMcpServers` 政策拒絕。
+    Denied,
+    /// 被 `disabledMcpjsonServers` 停用。
+    Disabled,
+    /// 尚未核准（未列於 `enabledMcpjsonServers`，且非 `enableAllProjectMcpServers`）。
+    Unapproved,
+}
+
+/// 已設定但被拒絕載入的伺服器：名稱 → 拒絕原因。
+pub type McpRefusals = BTreeMap<String, RefusalReason>;
 
 impl McpSession {
     /// Timeouts come from `MCP_TIMEOUT`／`MCP_TOOL_TIMEOUT`.
-    pub fn new(settings: Arc<Settings>, config: McpConfig, strict: bool, restricted: bool, name_limit: usize) -> Self {
-        Self::with_timeouts(settings, config, strict, restricted, name_limit, McpTimeouts::from_env())
+    pub fn new(
+        settings: Arc<Settings>,
+        config: McpConfig,
+        strict: bool,
+        restricted: bool,
+        name_limit: usize,
+        refusals: McpRefusals,
+    ) -> Self {
+        Self::with_timeouts(settings, config, strict, restricted, name_limit, McpTimeouts::from_env(), refusals)
     }
 
     pub fn with_timeouts(
@@ -72,24 +101,41 @@ impl McpSession {
         restricted: bool,
         name_limit: usize,
         timeouts: McpTimeouts,
+        refusals: McpRefusals,
     ) -> Self {
         let pool = Arc::new(McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink()));
         let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
         let tasks = Mutex::new(Vec::new());
-        Self { settings, config, strict, restricted, offer_events: false, pool, catalog, tasks }
+        Self { settings, config, strict, restricted, offer_events: false, pool, catalog, tasks, refusals }
     }
 
     /// The configured entry of `name`, or why the server is refused.
     fn check_server(&self, name: &str) -> Result<&McpServerEntry> {
         self.config.get(name).ok_or_else(|| {
-            if self.strict {
-                anyhow!(
-                    "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \
-                     (strict mode permits only servers explicitly present in --mcp-config)",
+            match self.refusals.get(name) {
+                Some(RefusalReason::Denied) => anyhow!(
+                    "MCP server '{}' is blocked by policy (deniedMcpServers or allowedMcpServers): it is configured but not allowed to run",
                     name
-                )
-            } else {
-                anyhow!("MCP server '{}' is not configured; pass --mcp-config <file> listing it to enable it", name)
+                ),
+                Some(RefusalReason::Disabled) => anyhow!(
+                    "MCP server '{}' is disabled (disabledMcpjsonServers): remove it from disabledMcpjsonServers",
+                    name
+                ),
+                Some(RefusalReason::Unapproved) => anyhow!(
+                    "MCP server '{}' is not approved: start ommd interactively and approve it (`/mcp`), or list it in enabledMcpjsonServers / enableAllProjectMcpServers",
+                    name
+                ),
+                None => {
+                    if self.strict {
+                        anyhow!(
+                            "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \
+                             (strict mode permits only servers explicitly present in --mcp-config)",
+                            name
+                        )
+                    } else {
+                        anyhow!("MCP server '{}' is not configured; pass --mcp-config <file> listing it to enable it", name)
+                    }
+                }
             }
         })
     }
@@ -119,6 +165,31 @@ impl McpSession {
     /// Whether `name` (`mcp__<server>__<tool>`) names a tool of a configured server, connected or not.
     pub fn is_configured_tool_name(&self, name: &str) -> bool {
         split_configured(name, &self.config).is_some()
+    }
+
+    /// Whether `name` is `mcp__<server>` for a configured server (not necessarily connected).
+    /// `normalize(伺服器名)` 與 `name` 尾段比對；`mcp__ses__ping` 不在此匹配。
+    pub(crate) fn is_configured_server_prefix(&self, name: &str) -> bool {
+        let Some(rest) = name.strip_prefix("mcp__") else { return false };
+        let rest = rest.to_ascii_lowercase();
+        self.config
+            .server_names()
+            .iter()
+            .any(|server| normalize(server).to_ascii_lowercase() == rest)
+    }
+
+    /// 關閉所有伺服器連線行程（子代理結束、失敗、取消時呼叫）。
+    pub(crate) async fn shutdown(&self) {
+        self.pool.shutdown().await;
+    }
+
+    /// 設定中是否有此伺服器名稱（`normalize` 後比較）。
+    pub(crate) fn has_server(&self, name: &str) -> bool {
+        let norm = normalize(name);
+        self.config
+            .server_names()
+            .iter()
+            .any(|s| normalize(s) == norm)
     }
 
     /// Call the tool named by `--permission-prompt-tool`, given as the full

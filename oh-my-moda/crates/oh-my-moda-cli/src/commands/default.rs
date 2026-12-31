@@ -4,6 +4,7 @@ use oh_my_moda_agent::denials::Denials;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
+use oh_my_moda_agent::tool::mcp::McpRefusals;
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
@@ -95,7 +96,7 @@ fn apply_print_background_tool(
     }
 }
 
-pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
+pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: McpRefusals, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session);
     endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
     let structured = StructuredOutput::load(args.json_schema.as_deref().filter(|_| args.print && !args.run)); // 先於建立會話（NFR-019-01）
@@ -225,7 +226,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         print_agent.system_prompt_replace = args.system_prompt.clone(); // FR-030-01／02：-p 同樣取代
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
-        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted, crate::tools::print_start_mode(&args)).await;
+        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, &mcp_refusals, strict_mcp_config, args.restricted, crate::tools::print_start_mode(&args)).await;
         // 工具過濾（代理 tools/disallowedTools）須在 MCP 與外掛工具全部登記之後（A.2）。
         if let Some(ref sa) = sa {
             oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut print_agent, sa);
@@ -300,7 +301,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let strict_mcp_config = args.strict_mcp_config;
         let is_teleport = args.teleport.is_some();
-        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
+        interactive_loop(args, downloaded_plugin, mcp_config, &mcp_refusals, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
         tasks::stop_all().await; // SA-191：互動離開停止背景任務
     }
 }

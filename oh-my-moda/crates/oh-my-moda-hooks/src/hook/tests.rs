@@ -50,7 +50,7 @@ async fn pre_tool_use_allows_when_hook_exits_zero_silently() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "exit 0");
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Unset);
@@ -61,7 +61,7 @@ async fn pre_tool_use_denies_on_exit_2_with_stderr_reason() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "echo '已攔截' >&2; exit 2");
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("已攔截".to_string()));
@@ -79,7 +79,7 @@ async fn pre_tool_use_failure_is_non_blocking_and_reported() {
         ),
     ] {
         let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", command));
-        let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+        let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await;
         assert_eq!(outcome.decision, PreToolUseDecision::Unset, "{command}");
         assert_eq!(outcome.failures.len(), 1, "{command}");
         let notice = &outcome.failures[0];
@@ -94,7 +94,7 @@ async fn pre_tool_use_failure_is_non_blocking_and_reported() {
 async fn pre_tool_use_timeout_is_non_blocking() {
     let hooks = Hooks::new(settings_with_hooks("PreToolUse", "Bash", "exec sleep 150"));
     let handle = tokio::spawn(async move {
-        hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await
+        hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await
     });
     for _ in 0..61 {
         tokio::time::advance(Duration::from_secs(10)).await;
@@ -122,7 +122,7 @@ async fn pre_tool_use_exit_2_after_failed_hook_still_denies() {
         ..Default::default()
     });
     let hooks = Hooks::new(settings);
-    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None).await;
+    let outcome = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default()).await;
     assert_eq!(outcome.decision, PreToolUseDecision::Deny("guard".to_string()));
     assert_eq!(outcome.failures.len(), 1);
 }
@@ -133,7 +133,7 @@ async fn pre_tool_use_denies_on_stdout_deny_json() {
     let settings = settings_with_hooks("PreToolUse", "Bash", script);
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Deny("nope".to_string()));
@@ -148,7 +148,7 @@ async fn pre_tool_use_matcher_selects_tools() {
     let settings = settings_with_hooks("PreToolUse", "Write|Edit", &script);
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Unset);
@@ -156,7 +156,7 @@ async fn pre_tool_use_matcher_selects_tools() {
 
     // ... and must run for a matching tool.
     let decision = hooks
-        .run_pre_tool_use("edit", &json!({}), "sess", "/tmp", None)
+        .run_pre_tool_use("edit", &json!({}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert!(matches!(decision, PreToolUseDecision::Deny(_)));
@@ -177,7 +177,7 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
             &json!({"command": "echo hi"}),
             "session-123",
             "/some/cwd",
-            None,
+            HookPaths::default(),
         )
         .await
         .decision;
@@ -196,7 +196,7 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
 async fn stop_hook_blocks_on_exit_2() {
     let settings = settings_with_hooks("Stop", "*", "echo 'not done yet' >&2; exit 2");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome { reasons: vec!["not done yet".to_string()], ..Default::default() });
 }
 
@@ -208,7 +208,7 @@ async fn stop_hook_blocks_on_stdout_decision_block() {
         r#"echo '{"decision":"block","reason":"keep going"}'"#,
     );
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome { reasons: vec!["keep going".to_string()], ..Default::default() });
 }
 
@@ -216,7 +216,7 @@ async fn stop_hook_blocks_on_stdout_decision_block() {
 async fn stop_hook_allows_on_exit_0_without_decision() {
     let settings = settings_with_hooks("Stop", "*", "exit 0");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome::default());
 }
 
@@ -224,7 +224,7 @@ async fn stop_hook_allows_on_exit_0_without_decision() {
 async fn stop_hook_allows_with_warning_on_other_nonzero_exit() {
     let settings = settings_with_hooks("Stop", "*", "echo 'boom' >&2; exit 1");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", paths: HookPaths::default(), ..Default::default() }).await;
     assert_eq!(decision, StopOutcome::default());
 }
 
@@ -244,7 +244,7 @@ async fn unsupported_hook_type_is_non_blocking_for_pre_tool_use() {
     );
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
+        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", HookPaths::default())
         .await
         .decision;
     assert_eq!(decision, PreToolUseDecision::Unset);

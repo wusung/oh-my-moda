@@ -5,6 +5,7 @@
 //!（含整行模式下還沒按 Enter 的字）。stdin 不是終端時不移走，照舊先取 pending 再讀。
 
 use super::answer::strip_sequences;
+use super::cancel;
 use super::*;
 use std::io::StdinLock;
 
@@ -34,6 +35,8 @@ pub(crate) struct Prompt {
     tty: bool,
     /// 已讀出、尚未取用。
     unread: Vec<u8>,
+    /// 本執行緒中目前生效的單一詢問取消權杖（`None` 時不受 `CancelToken` 控制）。
+    token: Option<cancel::CancelToken>,
 }
 
 impl Prompt {
@@ -44,6 +47,7 @@ impl Prompt {
 
     pub(super) fn start(kind: Kind) -> io::Result<Self> {
         let cancels = CANCELS.load(Ordering::SeqCst);
+        let token = cancel::current();
         let guard = PromptGuard::new(if kind == Kind::Menu { PromptPhase::Menu } else { PromptPhase::Line });
         let mut stdin = io::stdin().lock();
         #[cfg(unix)]
@@ -58,6 +62,7 @@ impl Prompt {
             cancels,
             tty,
             unread,
+            token,
         };
         prompt.check_cancelled()?;
         Ok(prompt)
@@ -189,7 +194,9 @@ impl Prompt {
     }
 
     fn check_cancelled(&self) -> io::Result<()> {
-        if CANCELS.load(Ordering::SeqCst) == self.cancels { Ok(()) } else { Err(cancelled()) }
+        let globally = CANCELS.load(Ordering::SeqCst) != self.cancels;
+        let by_token = self.token.as_ref().is_some_and(|token| token.is_cancelled());
+        if globally || by_token { Err(cancelled()) } else { Ok(()) }
     }
 }
 

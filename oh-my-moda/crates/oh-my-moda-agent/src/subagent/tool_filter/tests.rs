@@ -1,10 +1,13 @@
 use super::*;
 use crate::subagent::AgentType;
+use crate::tool::Tool;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::any::Any;
 
 /// 記錄每次請求的工具名稱。
 #[derive(Default)]
@@ -46,6 +49,7 @@ fn agent_with_type(tools: &[&str], settings: Settings) -> (Agent, Arc<RecordingM
         disallowed_tools: None,
         is_builtin: false,
         from_repo: false,
+        mcp: Default::default(),
         effort: None,
         max_turns: None,
         permission_mode: None,
@@ -133,4 +137,88 @@ fn no_usable_tools_refuses_only_when_nothing_is_left() {
     assert!(no_usable_tools(&names(&["Read"]), Some(denied.as_slice()), usable));
     // 空 tools 不判定（空＝全部工具，由 apply 另行處理）。
     assert!(!no_usable_tools(&[], None, usable));
+}
+
+/// 測試用極簡工具。
+struct StubTool;
+
+#[async_trait::async_trait]
+impl Tool for StubTool {
+    fn name(&self) -> String {
+        "stub".into()
+    }
+    fn description(&self) -> String {
+        "stub".into()
+    }
+    fn as_any(&self) -> &(dyn Any + 'static) {
+        self
+    }
+    async fn invoke(&self, _: Value) -> anyhow::Result<Value> {
+        Ok(Value::Null)
+    }
+}
+
+fn tools_map(names: &[&str]) -> HashMap<String, Arc<dyn Tool>> {
+    names
+        .iter()
+        .map(|n| (n.to_string(), Arc::new(StubTool) as Arc<dyn Tool>))
+        .collect()
+}
+
+/// `mcp__<伺服器>` 代表該伺服器的全部工具（FR-332-23）。
+#[test]
+fn mcp_server_prefix_allows_its_own_tools() {
+    let filter = ToolFilter::new(Some(&["mcp__ses".to_string()]), None);
+    assert!(filter.allows("mcp__ses__ping"));
+    assert!(!filter.allows("mcp__other__ping"));
+    assert!(!filter.allows("mcp__session__ping"));
+}
+
+/// `mcp__se` 不會符合 `mcp__ses__ping`（伺服器前綴須接 `__`）。
+#[test]
+fn mcp_server_prefix_requires_double_underscore() {
+    let filter = ToolFilter::new(Some(&["mcp__se".to_string()]), None);
+    assert!(!filter.allows("mcp__ses__ping"));
+}
+
+/// 伺服器名稱含非名稱字元（`.`），使用者寫 `mcp__my.server` 也要正規化後命中。
+#[test]
+fn mcp_server_name_with_dot_is_normalized() {
+    let filter = ToolFilter::new(Some(&["mcp__my.server".to_string()]), None);
+    assert!(filter.allows("mcp__my_server__ping"));
+    assert!(!filter.allows("mcp__other__ping"));
+}
+
+/// `disallowedTools: [mcp__ses]` 移除該伺服器的全部工具，保留其他伺服器與內建工具。
+#[test]
+fn disallowed_mcp_server_removes_only_that_server() {
+    let mut tools = tools_map(&["read", "mcp__ses__ping", "mcp__other__ping"]);
+    ToolFilter::new(None, Some(&["mcp__ses".to_string()])).retain(&mut tools);
+    let mut names: Vec<String> = tools.into_keys().collect();
+    names.sort();
+    assert_eq!(names, ["mcp__other__ping", "read"]);
+}
+
+/// 空 `tools` 搭配 `disallowedTools: [Bash]`：Bash 被移除，Read 保留。
+#[test]
+fn empty_tools_still_applies_disallowed_tools() {
+    let mut tools = tools_map(&["read", "bash"]);
+    ToolFilter::new(None, Some(&["Bash".to_string()])).retain(&mut tools);
+    let mut names: Vec<String> = tools.into_keys().collect();
+    names.sort();
+    assert_eq!(names, ["read"]);
+}
+
+/// `tools: [Read, mcp__ses__ping]` 只剩這兩個。
+#[test]
+fn listed_tools_are_the_only_ones_left() {
+    let mut tools = tools_map(&["read", "bash", "mcp__ses__ping", "write"]);
+    ToolFilter::new(
+        Some(&["Read".to_string(), "mcp__ses__ping".to_string()]),
+        None,
+    )
+    .retain(&mut tools);
+    let mut names: Vec<String> = tools.into_keys().collect();
+    names.sort();
+    assert_eq!(names, ["mcp__ses__ping", "read"]);
 }

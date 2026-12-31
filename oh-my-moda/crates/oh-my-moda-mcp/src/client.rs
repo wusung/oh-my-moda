@@ -1,5 +1,6 @@
+use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
-use crate::http::{push, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
+use crate::http::{push, HttpConnection, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
 use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
@@ -8,7 +9,7 @@ use anyhow::Result;
 use oh_my_moda_config::mcp::McpServer;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// MCP protocol revision sent in `initialize`.
@@ -95,7 +96,7 @@ impl McpClient {
     }
 
     /// 啟動推送串流背景工作（HTTP 連線成功後由 pool.client 呼叫）。
-    /// stdio 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
+    /// stdio 與 WebSocket 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
     /// `delays` 是會話中斷線後各次重連前的等待（FR-319-23）。
     pub(crate) fn start_background(&self, delays: ReconnectDelays) {
         if let Transport::Http(conn) = &self.conn {
@@ -171,6 +172,22 @@ impl McpClient {
             && self.initialize_result["capabilities"]["extensions"][EVENTS_EXTENSION].is_object()
     }
 
+    /// 訂閱串流用：stdio 連線的 `Arc`（HTTP 連線時為 None）。
+    pub(crate) fn stdio_connection(&self) -> Option<Arc<StdioConnection>> {
+        match &self.conn {
+            Transport::Stdio(conn) => Some(conn.clone()),
+            Transport::Http(_) | Transport::Ws(_) => None,
+        }
+    }
+
+    /// 訂閱串流用：HTTP 連線的 `Arc`（stdio 連線時為 None）。
+    pub(crate) fn http_connection(&self) -> Option<Arc<HttpConnection>> {
+        match &self.conn {
+            Transport::Http(conn) => Some(conn.clone()),
+            Transport::Stdio(_) | Transport::Ws(_) => None,
+        }
+    }
+
     /// Close the server's stdin, wait the grace period, kill it if still
     /// running, and reap it. Later requests report the server as not running.
     pub async fn shutdown(&self) {
@@ -201,6 +218,17 @@ impl McpClient {
         limit_var: &str,
     ) -> Result<Value> {
         self.conn.request(method, params, limit, limit_var).await
+    }
+
+    /// 送出請求並回傳伺服器層級的結果（供訂閱使用）。
+    pub(crate) async fn request_reply_raw(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        timeout_var: &str,
+    ) -> Result<Result<Value, crate::transport::ReplyError>> {
+        self.conn.request_reply(method, params, timeout, timeout_var).await
     }
 }
 

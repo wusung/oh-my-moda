@@ -2,9 +2,9 @@
 **PR:** #1058 https://github.com/wusung/oh-my-moda/pull/1058
 **分支：** SA-346-swe-20262717
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262717
-**Head：** 32cbe8c0ae5e5edc35963538c8c9a291c2d5a8a2
+**Head：** 6ec95faf1d1bc67e2ce1c0a2b1aaab3cbfea4113
 **標題：** PermissionRequest hook：代替使用者回答權限詢問
-**開立：** task_pr.py 2026-12-31 10:51:35（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 12:07:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-346（REQ-309 FR-309-13、14、16；AC-309-09）
@@ -30,6 +30,8 @@ hook 的比對與輸入直接用 ommd 的工具名稱 `bash`，`matcher: "Bash"`
 
 lint 失敗（函式超過 100 行）已修正。
 
+之後的 CI（run 52889441127）有 5 項子代理測試因堆疊溢位中止：子代理在父代理的堆疊上執行，權限詢問的 future 內嵌在每次工具呼叫裡，每層多占一份。已改為放在堆上（`ask_permission`）。
+
 ## 位置
 
 - 判定：`oh-my-moda-hooks/src/hook/permission_request.rs`
@@ -54,9 +56,30 @@ GitHub Actions（quick-test）：
 
 `sa346_` 在 a165262ff 有 1 項失敗（run 52877156684）：測試把訊息中的工具名稱寫成 `bash`，實際是 `Bash`。655b12941 只改測試這一行。
 
-併入 main 之後另跑過編譯檢查與 module_lint；上列測試在併入之前執行，完整測試以本 PR 的 CI 為準。
+上列測試在併入 main 之前執行。併入 main 並修正堆疊溢位之後，重跑：
+
+Commit `3839ab8c1`：
+
+- oh-my-moda-agent `subagent`：52 項通過（run 52893085297）
+- oh-my-moda-agent `d293_`：1 項通過（run 52893347091）
+- oh-my-moda-agent `d292_`：2 項通過（run 52893581445）
+- oh-my-moda-cli `sa346_`：100 項通過（run 52893815601）
+
+完整測試以本 PR 的 CI 為準。
 
 **純文件：** 否
 **大量刪除：** 否
 
+
+
+再次併入 main（commit `6ec95faf1`）後重跑；前一次 CI 只有 `d144_readonly_bash::read_rules_restrict_commands_under_any_name` 失敗一次：
+
+- oh-my-moda-agent `subagent`：52 項通過（run 52897574202）
+- oh-my-moda-agent `d293_`：1 項通過（run 52897772085）
+- oh-my-moda-agent `d292_`：2 項通過（run 52898014607）
+- oh-my-moda-cli `d144_`：11 項通過（run 52898240544）
+- oh-my-moda-cli `sa346_`：100 項通過（run 52898478276）
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1058 2a17c8da722f521c208c67899ec648aa4a0d1ecc（pr_merge.py）

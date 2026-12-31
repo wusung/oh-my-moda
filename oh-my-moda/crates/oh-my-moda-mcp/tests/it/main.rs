@@ -1,7 +1,11 @@
 //! 本 crate 的整合測試只編成這一個執行檔。會改變環境變數、目前目錄或全域狀態的測試用 `isolated!()`。
 //! 每個 mod 宣告對應 tests/it/ 下的一個測試檔，依字母序排列。
 
+mod d087_support;
+mod d087_ws;
 mod d098_events_list;
+mod d098_subscribe_http;
+mod d098_subscribe_stdio;
 mod d307_stdio_era;
 mod d307_subscriptions;
 mod d307_support;

@@ -89,6 +89,7 @@ pub fn convert_items(
                 },
                 is_builtin: false,
                 from_repo: false,
+                mcp: Default::default(),
             });
         }
     }

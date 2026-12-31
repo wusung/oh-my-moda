@@ -10,15 +10,13 @@ fn scope_from_str_valid() {
 
 #[test]
 fn parse_transport_stdio_sse_http() {
-    assert_eq!(parse_transport("stdio", false).unwrap(), "stdio");
-    assert_eq!(parse_transport("SSE", false).unwrap(), "sse");
-    assert_eq!(parse_transport("HTTP", false).unwrap(), "http");
-    assert!(parse_transport("websocket", false).is_err());
-}
-
-#[test]
-fn parse_transport_websocket_allowed() {
-    assert_eq!(parse_transport("websocket", true).unwrap(), "websocket");
+    assert_eq!(parse_transport("stdio").unwrap(), "stdio");
+    assert_eq!(parse_transport("SSE").unwrap(), "sse");
+    assert_eq!(parse_transport("HTTP").unwrap(), "http");
+    // `mcp add` 不接受 WebSocket，與 Claude Code 相同；`add-json` 接受（D-087）。
+    assert!(parse_transport("ws").is_err());
+    assert!(parse_transport("websocket").is_err());
+    assert!(parse_transport("bogus").is_err());
 }
 
 #[test]

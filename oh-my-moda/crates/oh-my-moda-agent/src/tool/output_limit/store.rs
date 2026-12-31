@@ -5,6 +5,7 @@
 
 use super::cleanup;
 use crate::scratchpad::is_own_dir;
+use crate::subagent::transcript::is_own_subagent_file;
 use oh_my_moda_config::permission::resolve::resolve_path;
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 pub mod purge;
 
 pub const DIR_NAME: &str = "tool-results";
+pub const SUBAGENTS_DIR_NAME: &str = "subagents";
 
 /// 一份存檔。
 #[derive(Debug)]
@@ -99,7 +101,8 @@ impl Drop for ToolResults {
 }
 
 /// 建立目錄；已存在時必須是自己的目錄（不是連結），並收回他人的權限。
-fn create_own_dir(dir: &Path) -> io::Result<()> {
+/// 供子代理紀錄檔目錄建立使用（REQ-310 FR-310-30 第 10 點）。
+pub(crate) fn create_own_dir(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -121,45 +124,59 @@ fn create_own_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// `<session 目錄>/tool-results` 是自己的目錄，且兩層都不是連結。
-pub fn has_results(session_dir: &Path) -> bool {
-    is_own_dir(session_dir) && is_own_dir(&session_dir.join(DIR_NAME))
+/// `session_dir` 與其中的 `tool-results` 或 `subagents` 是自己的目錄，且都不是連結。
+pub fn has_own_data(session_dir: &Path) -> bool {
+    is_own_dir(session_dir) && OWN_DIRS.iter().any(|(name, _)| is_own_dir(&session_dir.join(name)))
 }
 
 /// 保留期清理：刪除 `sessions_dir` 中一個 session 的存檔，回傳是否刪除了任何檔案或目錄。`ommd purge` 用 [`purge::remove`]。
 ///
-/// 只刪 ommd 建立的檔案，之後移除已空的 `tool-results` 與 `<id>`；不跟隨符號連結，不認得的內容保留。
+/// 只刪 ommd 建立的檔案，之後移除已空的 `tool-results`、`subagents` 與 `<id>`；不跟隨符號連結，不認得的內容保留。
+/// 一個目錄留有別人的檔案時，另一個目錄仍要清理。
 pub fn remove_session_results(sessions_dir: &Path, id: &str) -> io::Result<bool> {
-    remove_matching(sessions_dir, id, is_own_file)
+    let session_dir = sessions_dir.join(id);
+    // `id` 必須是單一目錄名稱，不能指向 sessions 目錄本身或外部。
+    if Path::new(id).file_name() != Some(id.as_ref()) || !has_own_data(&session_dir) {
+        return Ok(false);
+    }
+    let mut removed = false;
+    for (name, is_own) in OWN_DIRS {
+        removed |= clear_dir(&session_dir.join(name), is_own)?;
+    }
+    Ok(remove_if_empty(&session_dir)? || removed)
 }
+
+type IsOwn = fn(&fs::DirEntry) -> io::Result<bool>;
+
+/// `<id>` 下 ommd 建立的目錄，以及判斷其中哪些檔案是 ommd 建立的。
+const OWN_DIRS: [(&str, IsOwn); 2] = [(DIR_NAME, is_own_file), (SUBAGENTS_DIR_NAME, is_own_subagent_file)];
 
 /// [`ToolResults::save`] 建立的一般檔案。
 fn is_own_file(entry: &fs::DirEntry) -> io::Result<bool> {
     Ok(entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_result_name))
 }
 
-/// 移除 `tool-results` 中符合 `matches` 的檔案或連結（不含目錄），之後移除已空的目錄。
-fn remove_matching(sessions_dir: &Path, id: &str, matches: impl Fn(&fs::DirEntry) -> io::Result<bool>) -> io::Result<bool> {
-    let session_dir = sessions_dir.join(id);
-    // `id` 必須是單一目錄名稱，不能指向 sessions 目錄本身或外部。
-    if Path::new(id).file_name() != Some(id.as_ref()) || !has_results(&session_dir) {
+/// 移除 `dir` 中符合 `matches` 的檔案或連結（不含目錄），之後移除已空的 `dir`。
+/// `dir` 不存在、是連結或屬於他人時不進入。
+fn clear_dir(dir: &Path, matches: impl Fn(&fs::DirEntry) -> io::Result<bool>) -> io::Result<bool> {
+    if !is_own_dir(dir) {
         return Ok(false);
     }
-    let dir = session_dir.join(DIR_NAME);
     let mut removed = false;
-    for entry in fs::read_dir(&dir)? {
+    for entry in fs::read_dir(dir)? {
         let entry = entry?;
         if matches(&entry)? {
             removed |= ignore_missing(fs::remove_file(entry.path()))?;
         }
     }
-    for dir in [&dir, &session_dir] {
-        if fs::read_dir(dir)?.next().is_some() {
-            break;
-        }
-        removed |= ignore_missing(fs::remove_dir(dir))?;
+    Ok(remove_if_empty(dir)? || removed)
+}
+
+fn remove_if_empty(dir: &Path) -> io::Result<bool> {
+    if fs::read_dir(dir)?.next().is_some() {
+        return Ok(false);
     }
-    Ok(removed)
+    ignore_missing(fs::remove_dir(dir))
 }
 
 /// 並行的清理可能已先刪除。

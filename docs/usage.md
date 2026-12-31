@@ -1151,7 +1151,8 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 | `http`（別名 `streamable-http`）、`sse` | 遠端 | `url`、`headers` |
 | 沒有寫或空字串，有 `command` | stdio | `command`、`args`、`env` |
 | 沒有寫或空字串，沒有 `command` | 遠端（`http`） | `url`、`headers` |
-| 其他值，例如 `ws` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
+| `ws`（v0.12.0 起，尚未出版） | WebSocket | `url`、`headers` |
+| 其他值，例如 `websocket` | 不支援 | 不啟動也不連線，會話啟動時在 stderr 回報 |
 
 - 同時寫了 `command` 與 `url` 時，只使用該類型的欄位：遠端伺服器不會啟動 `command`，stdio 伺服器不會連線到 `url`。設定檔中沒有使用的欄位會保留。
 - 會話、`ommd mcp list`、`get`、`login`、健康檢查、`add-json`、Claude Desktop 匯入與 `deniedMcpServers` 的判定都相同。
@@ -1380,6 +1381,19 @@ MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo
 
 （對應 D-036 / REQ-005）
 
+#### WebSocket MCP 伺服器（v0.12.0 起，尚未出版；D-087）
+
+`type` 為 `ws` 的伺服器以 WebSocket 連線，網址用 `ws://` 或 `wss://`：
+
+```bash
+ommd mcp add-json events '{"type":"ws","url":"wss://mcp.example.com/socket","headers":{"Authorization":"Bearer ${EVENTS_TOKEN}"}}'
+```
+
+- 也可以寫在 `.mcp.json` 或 `--mcp-config` 檔案。`ommd mcp add --transport` 不接受 `ws`，與 Claude Code 相同。
+- 設定的 `headers` 只在建立連線時送出。代理、`NO_PROXY`、憑證與重新導向的規則與 HTTP 伺服器相同。
+- 連線、升級與 `initialize` 合計受 `MCP_TIMEOUT` 限制；單次工具呼叫受伺服器的 `timeout` 或 `MCP_TOOL_TIMEOUT` 限制。`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` 不適用。
+- 斷線後不會自動重連。進行中的呼叫立即失敗，並提醒工具可能已經執行；之後的呼叫回報連線已關閉，要重新啟動 ommd 才會再連線。
+
 ### subagent 沿用主對話模型並正常執行工具（D-037）
 
 Agent 工具啟動的 subagent 沒有指定模型時，沿用主對話當下的模型（含 `/model` 切換後的模型）。指定模型的方式見下方。
@@ -1438,7 +1452,24 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
 > - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - `mcpServers`（v0.12.0 起，尚未出版）：只給這個代理用的 MCP 伺服器。代理開始時啟動，結束、失敗或被中斷時關閉；每次委派各啟動一份。欄位是清單，每一項是「名稱: 設定」，或主會話已有的伺服器名稱：
+>   ```yaml
+>   mcpServers:
+>     - docs:
+>         command: npx
+>         args: ["-y", "docs-server"]
+>         env:
+>           LEVEL: info
+>     - github
+>   ```
+>   - 只在以 `Agent` 工具委派時啟動。以 `--agent` 作為主會話、`ommd agent-prompt`、`ommd subagent create` 都不啟動。
+>   - 工具名稱為 `mcp__<伺服器>__<工具>`，呼叫時照常需要核准。不受代理的 `tools` 限制；要排除時寫在 `disallowedTools`（`mcp__<伺服器>` 代表整個伺服器）。不提供 MCP 資源工具。
+>   - 專案與 `--add-dir` 的代理檔，只有該資料夾本身列在 `~/.config/ommd/trusted-folders`（或這次以 `--trust-workspace` 信任）時才啟動。使用者層的代理檔與 `--agents` 不需要。
+>   - `--strict-mcp-config` 擋下代理檔的伺服器，不影響 `--agents`；`--bare` 與 `deniedMcpServers`、`allowedMcpServers` 政策對兩者都有效。
+>   - 與主會話的伺服器同名時，使用主會話的，內嵌的不啟動。
+>   - 沒有啟動的伺服器會在 stderr 警告，代理照常執行。
+> - `disallowedTools`（v0.12.0 起，尚未出版）：現在對子代理也有效，之前會被忽略。`tools` 與 `disallowedTools` 都可以用 `mcp__<伺服器>` 代表該伺服器的全部工具。
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
@@ -1450,7 +1481,8 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔的 `hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 代理檔的 `hooks` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \
@@ -2595,7 +2627,7 @@ v0.12.0 起（尚未出版；SA-344）：
 - 也會移除 `~/.ommd.json` 中該專案的條目，包括 local MCP 伺服器與 `.mcp.json` 伺服器的核准紀錄。只移除路徑相同的條目，子目錄的條目會保留並列出數量；`--all` 移除全部條目，其他設定不變。
 - 修改 `~/.ommd.json` 前會備份到 `~/.ommd.json.purge.bak`。**備份仍含已移除的條目，可能有金鑰**，不需要時請自行刪除。檔案格式錯誤時不刪除任何資料，並以結束碼 1 結束。
 - 也會移除 `~/.config/ommd/trusted-folders` 中該專案的那一行，之後 ommd 會重新詢問是否信任。上層資料夾仍在清單內時，專案仍受信任，輸出會說明。`--all` 移除全部資料夾，註解保留。
-- 會話的工具輸出存檔（`~/.moda/sessions/<session-id>/tool-results/`）與會話一起刪除。存檔目錄內的符號連結只刪連結本身；你自己放的檔案會保留並列出位置。
+- 會話的工具輸出存檔（`~/.moda/sessions/<session-id>/tool-results/` 和 `subagents/` 子代理紀錄檔）與會話一起刪除。存檔目錄內的符號連結只刪連結本身；你自己放的檔案會保留並列出位置。
 - 專案目錄已經刪除時，仍可用原本的路徑執行 `ommd purge <路徑>`。找不到該路徑的任何資料時，以結束碼 1 結束。
 - 對 git worktree 執行時，只移除該 worktree 自己的條目。信任記在主 checkout，要一併移除請對主 checkout 執行。
 - 可以在其他 ommd 執行時使用，不會蓋掉對方對 `~/.ommd.json` 與信任清單的更新。同時執行的 ommd 也必須是 v0.12.0 以上。
@@ -3260,6 +3292,10 @@ ommd --autocompact 0
 
 （對應 SA-347 / REQ-310 批次 2a、2b）
 
+**子代理**（v0.12.0 起，尚未出版）
+
+子代理依自己的用量與模型窗口壓縮，主對話不變，畫面與 stream-json 不另外顯示；超限時同樣壓縮後重送；無法恢復時以工具錯誤回報給主對話。對話存在 `~/.moda/sessions/<session-id>/subagents/agent-<id>.jsonl`，可能含有機密，超過 `cleanupPeriodDays` 或執行 `ommd purge` 時與會話一起刪除；`--no-session-persistence` 時不寫檔。
+
 ### /recap Session recap（對應 SA-111 / REQ-092）
 
 `/recap` 印出單行會話摘要，嚴格以 `cap_chars` 硬上限 400 字元截斷（FR-092-03 / AC-092-03），不受自動 recap 開關影響，手動隨時可用（FR-092-04）。
@@ -3467,6 +3503,7 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | 事件 | 觸發時機 |
 |---|---|
 | `PreToolUse` | 執行工具之前，可擋下工具 |
+| `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
 | `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
@@ -3487,7 +3524,7 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
-**用 `matcher` 選擇工具（`PreToolUse`、`PostToolUse`、`PostToolUseFailure`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
+**用 `matcher` 選擇工具（`PreToolUse`、`PermissionRequest`、`PostToolUse`、`PostToolUseFailure`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
 
 | 寫法 | 符合的工具 |
 |---|---|
@@ -3630,6 +3667,38 @@ v0.12.0 起支援（尚未出版），可搭配任何決策：
 - 沒有 `stopReason` 時，理由是 `Execution stopped by PreToolUse hook`。
 - `-p` 不輸出回答，結束碼 0。理由寫入會話紀錄，恢復會話後模型看得到。在子代理中只結束子代理。
 
+### 代替使用者回答權限詢問：`PermissionRequest`（對應 SA-346 / REQ-309）
+
+v0.12.0 起支援（尚未出版）。ommd 即將詢問是否執行工具時執行；`-p` 沒有人能回答、即將拒絕時也會執行。hook 可以核准、拒絕，或改寫參數後核准：
+
+```json
+{"hooks": {"PermissionRequest": [{"matcher": "Bash", "hooks": [
+  {"type": "command", "command": "~/bin/approve.py", "timeout": 30}
+]}]}}
+```
+
+hook 從 stdin 收到 `tool_name`、`tool_input`、`permission_mode`、`cwd`、`session_id` 等欄位，沒有 `tool_use_id`。決策寫在 stdout，整個輸出必須是一個 JSON 物件：
+
+```json
+{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny", "message": "請改用 make deploy"}}}
+```
+
+| `decision` 的欄位 | 說明 |
+|---|---|
+| `behavior` | `"allow"` 核准這一次，`"deny"` 拒絕；區分大小寫 |
+| `updatedInput` | 搭配 `allow`：改用這組參數執行，須寫出完整的參數 |
+| `message` | 搭配 `deny`：給模型的理由；省略時為 `Permission denied by hook` |
+| `interrupt` | 搭配 `deny`：`true` 時結束回合，不再請求模型，其餘工具不執行；`-p` 結束碼 1 |
+
+- **互動模式**：詢問畫面照常出現，hook 同時執行，先決定的生效。hook 先決定時關閉詢問畫面，並顯示 `Allowed by PermissionRequest hook` 或 `Denied by PermissionRequest hook`；使用者先回答時終止 hook。
+- **沒有決策時**照常等使用者回答，`-p` 照常拒絕。沒有輸出、不是 JSON、沒有 `hookEventName`，或寫成 PreToolUse 的 `permissionDecision`，都不算決策。
+- **結束碼**：輸出了有效的決策時，非 0 結束碼不影響決策。設了 `"onFailure": "block"` 時，逾時、執行失敗或結束碼不是 0、2 會拒絕，即使輸出了 `allow`。
+- **多個 hook** 同時執行：任一個 `deny` 就立即拒絕；否則全部完成後，有 `allow` 就核准。多個 `updatedInput` 採用設定順序的最後一個。
+- **改寫後的參數會重新檢查**：符合 deny 規則就拒絕；符合 ask 規則時改由使用者回答，`-p` 拒絕。
+- **只有使用者能核准的呼叫**：刪除根目錄、家目錄等關鍵路徑，以及 ommd 每次都要求確認的刪除或覆寫。hook 的 `allow` 對它們無效並印出警告，`deny` 仍有效。ask 規則與受保護路徑（如 `.git/hooks`）可由 hook 核准。
+- **不會執行的情況**：不需要詢問的呼叫（已允許，或已被 deny 規則拒絕）、`auto` 與 `dontAsk` 模式、`--permission-prompts none`、遠端控制的會話、設定檔無法解析時，以及 `-p` 沒有人能回答而 PreToolUse hook 要求詢問時。
+- `updatedPermissions`（同時新增規則）尚未支援：印出警告並忽略，這一次的 `allow` 仍有效。
+
 ### 工具執行後的 hook：`PostToolUse`、`PostToolUseFailure`（對應 SA-346 / REQ-309）
 
 v0.12.0 起支援（尚未出版）。工具成功後執行 `PostToolUse`，失敗後執行 `PostToolUseFailure`，例如修改檔案後執行格式檢查，把問題告訴模型：
@@ -3722,6 +3791,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - 整個 stdout 必須是一個 JSON 物件，前後只能有空白；欄位型別錯誤時整份輸出無效，並在 stderr 警告。結束碼不是 0 或 2 時，合法的 JSON 照樣採用。
 - **`block` 前後夾雜其他文字時不再採用**，每個 hook 每個會話警告一次。hook 有其他輸出時，請改寫到 stderr，或改用 exit 2。
 - hook 的輸入有 `stop_hook_active`（本回合已因 Stop hook 繼續過）與 `last_assistant_message`（模型剛才的回答）。每次都要求繼續的 hook，請在 `stop_hook_active` 為 `true` 時放行。
+- hook 的輸入也有 `transcript_path`（會話檔的絕對路徑），`PreToolUse` 相同；不保存會話時省略。執行 Stop hook 時，模型剛才的回答還沒寫入這個檔案，請用 `last_assistant_message`。會話檔的格式與 Claude Code 不同。
 - 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
 - `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
@@ -4687,7 +4757,7 @@ ommd mcp remove my-db    # 未指定 scope 時依 local、project、user 順序�
 - 設定欄位寫入時一律用 `type`（例：`"type": "http"`）；舊的 `"transport": "http"` 仍可讀取。
 - 升級注意：之前以 local scope 加在 `./.mcp.json` 的伺服器，升級後會顯示為 project scope，設定不會遺失。
 - `ommd mcp reset-project-choices` 只處理 project scope（`./.mcp.json`），不影響 local 伺服器。
-- 不支援 WebSocket：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。
+- `mcp add` 不接受 WebSocket，與 Claude Code 相同：`--transport ws|wss|websocket` 或 `ws://`／`wss://` 目標會被拒絕（exit 非 0），stderr 列出可用的 `stdio`、`sse`、`http`。WebSocket 伺服器請用 `mcp add-json` 加入（見「WebSocket MCP 伺服器」）。
 
 `ommd mcp login <server>`：
 

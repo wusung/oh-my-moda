@@ -293,6 +293,7 @@ fn child(sb: &Sandbox, prompt_tool: bool) -> std::process::Command {
 #[ignore = "由 global_arguments_are_shown_and_sent 等測試在 PTY 上執行"]
 async fn global_arguments_child() {
     use oh_my_moda_config::{mcp::McpConfig, settings::{PermissionPrompts, Settings}};
+    use oh_my_moda_agent::tool::mcp::McpRefusals;
     let (Ok(mcp), Ok(port)) = (std::env::var("D184_MCP"), std::env::var("D184_PORT")) else { return };
     let mut settings = Settings::default();
     settings.permissions.prompts = PermissionPrompts::User;
@@ -302,7 +303,7 @@ async fn global_arguments_child() {
     let url = format!("http://127.0.0.1:{port}");
     let model = oh_my_moda_model::anthropic::AnthropicModel::new(url, Some("test-fake-token".into()), "stub".into());
     let mut agent = oh_my_moda_agent::Agent::new(std::sync::Arc::new(model), settings.clone());
-    let session = oh_my_moda_agent::tool::McpSession::new(settings, McpConfig::from_str(&mcp).unwrap(), true, false, 128);
+    let session = oh_my_moda_agent::tool::McpSession::new(settings, McpConfig::from_str(&mcp).unwrap(), true, false, 128, McpRefusals::new());
     agent.attach_mcp(session, oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: None }).await;
     agent.run("go".into(), Some(json!({"channel": "GLOBALMARK", "text": "ignored"}))).await.unwrap();
 }

@@ -3,8 +3,9 @@
 
 mod cancel;
 mod era;
-mod error;
-mod headers;
+pub(crate) mod error;
+pub(crate) mod event_stream;
+pub(crate) mod headers;
 mod idle;
 mod mirror;
 mod param_headers;
@@ -79,7 +80,7 @@ pub(crate) struct HttpConnection {
     next_id: AtomicU64,
     closed: AtomicBool,
     /// 喚醒進行中的請求（shutdown）。
-    stop: Notify,
+    stop: Arc<Notify>,
     notifications: Notifications,
     clean: Sanitizer,
     /// 推送串流背景工作的中斷控制（shutdown / Drop 會中止）。
@@ -92,6 +93,8 @@ pub(crate) struct HttpConnection {
     era_key: (String, String),
     /// 新版連線的工具參數標頭。
     tool_headers: ToolHeaders,
+    /// 新版連線的事件參數標頭（與工具分開，兩邊可能同名）。
+    event_headers: ToolHeaders,
 }
 
 impl HttpConnection {
@@ -137,7 +140,7 @@ impl HttpConnection {
             reinit: Mutex::new(()),
             next_id: AtomicU64::new(1),
             closed: AtomicBool::new(false),
-            stop: Notify::new(),
+            stop: Arc::default(),
             notifications: Notifications {
                 server: name.to_string(),
                 sink,
@@ -149,6 +152,7 @@ impl HttpConnection {
             link: Link::default(),
             era_key: EraTable::key(name, config),
             tool_headers: ToolHeaders::default(),
+            event_headers: ToolHeaders::default(),
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -238,6 +242,9 @@ impl HttpConnection {
                     if method == "tools/list" {
                         self.accept_tools(&mut result);
                     }
+                    if method == "events/list" {
+                        self.accept_events(&mut result);
+                    }
                 }
                 Ok(result)
             }
@@ -258,8 +265,16 @@ impl HttpConnection {
 
     /// 移除 `x-mcp-header` 不合規格的工具（規格要求），其他工具照常使用。
     fn accept_tools(&self, page: &mut Value) {
-        for (tool, reason) in self.tool_headers.accept_page(page) {
+        for (tool, reason) in self.tool_headers.accept_page("tools", page) {
             let text = self.clean.clean(&format!("ignored tool '{tool}': {reason}"));
+            log("mcp", format!("MCP server '{}' {}", self.server, truncate(&text, SHOWN_CHARS)));
+        }
+    }
+
+    /// 移除 `x-mcp-header` 不合規格的事件（規格要求），其他事件照常使用。
+    fn accept_events(&self, page: &mut Value) {
+        for (event, reason) in self.event_headers.accept_page("events", page) {
+            let text = self.clean.clean(&format!("ignored event '{event}': {reason}"));
             log("mcp", format!("MCP server '{}' {}", self.server, truncate(&text, SHOWN_CHARS)));
         }
     }
@@ -377,7 +392,10 @@ impl HttpConnection {
             for (name, value) in mirror::standard(body) {
                 req = req.header(name, value);
             }
-            for (name, value) in self.tool_headers.for_request(body) {
+            for (name, value) in self.tool_headers.for_request(&["tools/call"], body) {
+                req = req.header(name, value);
+            }
+            for (name, value) in self.event_headers.for_request(&["events/poll", "events/stream"], body) {
                 req = req.header(name, value);
             }
         }
@@ -484,7 +502,7 @@ impl HttpConnection {
         Some((code, truncate(&self.clean.clean(message), SHOWN_CHARS)))
     }
 
-    fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
+    pub(crate) fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
         anyhow::Error::new(McpServerError::RpcError {
             server: self.server.clone(),
@@ -498,6 +516,8 @@ impl HttpConnection {
 
 impl Drop for HttpConnection {
     fn drop(&mut self) {
+        // 事件訂閱只持有 `Weak`，要喚醒它才會立刻關閉串流。
+        self.stop.notify_waiters();
         if let Some(handle) = self.push_abort.lock().unwrap().take() {
             handle.abort();
         }
