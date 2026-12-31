@@ -740,3 +740,5 @@ Linux。拋棄式 `HOME`／專案（`/tmp`），loopback stub。本機 AppArmor 
 所以 `{}` 與不存在**不相同**；要作佔位且不出警告，內容應為 `{"bindings":[]}`（仍不會寫範本）。
 
 `keybindings.json` 的探針與輸出未入 repo（pre-commit 依檔名判為憑證相關而擋下）；原件在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-kb/`（沙盒，可能被清）。
+
+**PM 裁決（2027-01-01，D-434）：照 CC。** `~/.claude` 下的 `skills`、`agents`、`commands`、`CLAUDE.md`（含原本不存在）在任何 `allowWrite`（含明列該路徑）下都唯讀；`AGENTS.md`、`rules`、`output-styles`、`keybindings.json` 與 `~/.ommd` 比照。取代同日較早核准的「明列 `~/.claude/skills` 可寫」。D-431 的 shell 啟動檔不在此限（CC 本身不保護，明列放行照舊）。`keybindings.json` 佔位內容用 `{"bindings":[]}`。`commands` 未經明列實測，依同類推定。
