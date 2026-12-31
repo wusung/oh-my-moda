@@ -2,9 +2,9 @@
 **PR:** #1061 https://github.com/wusung/oh-my-moda/pull/1061
 **分支：** D-046-swe-20262724
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-046-swe-20262724
-**Head：** 72092391c0b373386a91ae1899830fd57ee26181
+**Head：** c81bbfea318993f4ce21808fa9680596c70da6c3
 **標題：** 被拒絕的 --session-id 不再標記為最近使用
-**開立：** task_pr.py 2026-12-31 11:08:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 11:38:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-046
@@ -31,5 +31,12 @@
 `d046_` 3 項（run 52881693840）、`d124_` 16 項（52881957406）、`d235_` 28 項（52882239470）、`d243_` 19 項（52882448897）、`d251_` 13 項（52882694688）、`d311_` 6 項（52882961784）、`d316_` 10 項（52883281769）、`sa040_` 7 項（52883528293）、`sa335_` 10 項（52883823905）、`sa347_` 71 項（52884066306）全部通過。
 
 併入 main 後，本分支的新測試補了 main 新增的 `agent_provider` 欄位（一行），重跑 oh-my-moda-agent 的 `cli_session_store` 單元測試：2 項通過（run 52890492865）。全套測試由本 PR 的 CI 執行。
+
+
+再次併入 main 後（commit `c81bbfea3`）重跑：
+
+- oh-my-moda-cli `d046_`：3 項通過（run 52894499960）
+- oh-my-moda-cli `d047_`：4 項通過（run 52894778507）
+- oh-my-moda-cli `d124_`：16 項通過（run 52895034881）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
