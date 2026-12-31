@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1131-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** e075a9f794c176c50a2ced614acde5ba0fe7ec4e
+**Review：** FAIL
+- D-120｜實作缺陷｜背景行程淪為非背景行程：main 啟動即呼叫 take_link()（launch_paths.rs:21；trust.rs:54-60 移除 OMMD_BG_WORKER 並存入 LINK），但 BgIpc::new() 用 std::env::var("OMMD_BG_WORKER").is_ok() 判斷 is_background（PR.diff:351）→ 狀態：背景工作隊程收到需核准的工具呼叫 → 結果：prompt_answer.rs 非 TTY 路徑直接自動拒絕，不透過 IPC 等待 attach 回答，FR-036-12「不得自動核准、自動拒絕或逾時」未達成，AC-036-14/15 無法滿足（與同 PR 已將 record_id 改用 trust::link（default.rs:794）的做法矛盾）。
+- D-120｜實作缺陷｜IpcServer 客戶端讀取用單一 local_line 累積 read_line 結果而不清空（PR.diff:444-451）→ 狀態：attach 連續送兩個 prompt → 結果：第二則訊息與第一則串聯後 serde_json 失敗，被靜默捨棄，第二個 prompt 不執行，FR-036-14/15 受損。
+- D-120｜實作缺陷｜attach 在建立 IPC 連線前先 follow_log，且行程 is_alive() 時該函式不返回（PR.diff:194-195）→ 狀態：attach 到運行中或待命（idle/waiting）的背景行程 → 結果：attach 永遠卡在 follow_log，走不到 IpcClient 連線，不會接回同一行程，FR-036-14「行程仍在時 attach 連到同一個行程」未達成，AC-036-13/15 無法驗證。
+- D-120｜實作缺陷｜單元測試 ipc_socket_path_is_under_store_dir 斷言 server.path().extension() == IPC_SUFFIX（".sock"）（PR.diff:637），但 Path::extension 回傳不含點的 "sock" → 斷言必假 → cargo test 失敗，不滿足 CI 必要規範。
+- D-120｜實作缺陷｜ipc.rs 無條件使用 std::os::unix::fs::PermissionsExt（PR.diff:297），且 commands/background/mod.rs 以 pub(crate) mod ipc; 註冊、無 cfg(unix) 保護 → GitHub CI windows-latest 的 windows-build job（.github/workflows/ci.yml:628-633）編譯失敗。
+
+摘要：PR.diff 所修的根因（IpcServer 雙 bind、--bg 含 prompt 不進 background_run、attach 終端檢查提前、resume 子行程缺 trust 旗標、check_session_start 對 --bg 跳過、輸出 tee 進 stdout/stderr）已在頭版 e075a9f794 包含，但上述五項缺陷仍殘留於同一 head；lead 亦已於 2027-01-01 裁決 #1131 不沿用、維持暫緩合併，D-120 拆成 D-120-b*-… 批次重做（D-120-batches-lead.md），接替 PR 開出後由 lead 關閉，不從本分支複製程式。其餘設計層面（核准請求只廣播一次、遲到客戶端收不到；狀態僅廣播不寫紀錄，ommd agents 看不到 idle/waiting；FR-036-16～19 多終端機作廢／卸離／閒置停止／等待中 stop 未實作）歸入後續批次，不列為本次 FAIL 理由。本審查為只讀，未執行 cargo；上述為靜態可複現的程式碼與測試邏輯錯誤，不須等 CI。quick_test.py sa104_background_flow 4/4 未覆蓋上述路徑。自動檢查項目（docs/notes/swe/D-120.md 為唯一 crates/ 外檔、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源策略路徑、無憑證）均無誤，但不影響缺陷判定。
+
+**備註：**
+- 修正方向：BgIpc::new 改用 trust::link(LinkKind::Worker).is_some()；local_line 每次 read_line 前 clear() 或每圈重新宣告；attach 對 is_running 的行程應先建立 IPC 連線（follow_log 改非阻塞或移至 IPC 連線之後），已結束者才 --resume；ipc.rs 測試改比較 "sock"（不含點）；ipc.rs 加 #[cfg(unix)] 守衛，使 Windows 可編譯。
+- 建議：重推前以 quick_test.py check 在 worktree 內驗證編譯，並補 sa104 的 e2e 路徑（核准等待、attach 運行中行程、多 pty 核准作廢）。
