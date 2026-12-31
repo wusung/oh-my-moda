@@ -1,0 +1,4 @@
+## 529×N + --fallback-model（重試 10） rc=0 out='{"type":"system","subtype":"init","cwd":"/tmp/d1/w","session_id":"75ce6259-3918-4f48-ba3c-02ec2845413f","tools":["Task","Bash","CronCreate","CronDelete","CronList","Edit","EnterWorktree","ExitWorktree' err=''
+   reqs: ['claude-opus-5-6', 'claude-opus-5-6', 'claude-opus-5-6', 'claude-sonnet-5-6']
+## 529 fallback + Pre deny rc=0 out='ok' err=''
+   reqs: ['claude-opus-5-6', 'claude-opus-5-6', 'claude-opus-5-6', 'claude-sonnet-5-6']
