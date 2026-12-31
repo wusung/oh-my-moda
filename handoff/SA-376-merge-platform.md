@@ -42,3 +42,5 @@ Commit `090be4c21`：
 - oh-my-moda-hooks `--lib`：214 項通過（run 52942869002）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1092 2475898623b85f734806480ec8d716f37cd619c6（pr_merge.py）
