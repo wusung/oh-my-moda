@@ -160,3 +160,4 @@ v0.12.0。
 - `sandbox.enabled`＋`failIfUnavailable`＋`allowUnsandboxedCommands:false`（user 與 managed）：`!` 仍能寫到工作目錄外。同設定下模型的 `Bash` 因本次沙盒無法建巢狀 namespace 而失敗，故判定 `!` 不經沙箱包裝；**沙箱可正常啟動的環境未測**。
 - managed `disableSkillShellExecution` 不影響 `!`。
 - `!` 執行後會送一次模型請求。
+- **PM 裁決（2027-01-01）：照 CC。** `!` 是使用者自己下的命令，不受 `permissions.deny` 與 `disableSkillShellExecution` 限制，不立缺陷。沙箱可啟動環境下的行為未測，實測前 ommd 維持現行。
