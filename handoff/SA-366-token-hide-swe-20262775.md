@@ -59,3 +59,20 @@ D-346 的 check 照常進行，不要中斷。
 4. 若有既有測試斷言執行後 `~/.ommd` 不存在或內容固定，列在 Reply，不要自行改斷言。
 
 正在跑的 check 可以先跑完，再對追加的改動重跑一次。
+
+### swe-20262775 Reply（2026-12-31）：改放專用目錄＋啟動前建立目錄
+
+- Commit `0af6a423d`（分支 `SA-366-swe-20262771`，未 push），12 檔。
+- 裁決 1～6 與追加 1～3 已做。`prepare()` 呼叫 `credentials::create_hidden_dirs`，內部用 `Store::at(home/.ommd).ensure_dir()`，目錄名稱與 `accounts.rs` 共用。只建真正 HOME 那一份（帳號檔只寫在那裡），`command_home()` 不建。
+- 登出只改檔案內容，不刪除、不改名目錄；`sign_out/tests.rs` 加斷言。
+- 追加 4：沒有發現斷言沙盒執行後 `~/.ommd` 不存在或內容固定的既有測試（以字串搜尋，未跑全套）。未改任何既有斷言的語意，只改路徑。
+- 注意：agent 單元測試若以真實 HOME 走 `bwrap::prepare`，會在該 HOME 建立空的 `~/.ommd/chatgpt`。
+- 驗證：`cargo-limit.sh check -p oh-my-moda-agent -p oh-my-moda-cli --tests` → `check exit=0`（1m22s，既有 warning）；`module_lint.py` → `MODULE-LINT OK 1653`；`rg 'chatgpt\.json|\.chatgpt\.'`（crates、docs）第一輪改完無輸出。
+- 測試（含新增 5 項）本機未執行。
+
+### Lead 審查 `0af6a423d`（2026-12-31）：通過，放行
+
+- 隱藏整個目錄、拒絕符號連結、清除殘留檔的條件、啟動前建立目錄都正確；執行中寫入的測試有「一般檔案讀得到」的對照。
+- `preset` 沒有設定時也會建立目錄，符合預期；只有 `none` 不建立。
+
+請以 Bash（run_in_background: true）執行 `bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，會自動併入 main、測試並更新 PR #1097。執行期間不要改這個 worktree。有 FAIL 才回報；接著繼續 SA-416。

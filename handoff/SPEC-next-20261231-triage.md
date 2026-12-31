@@ -169,3 +169,7 @@ Received（triage）：`git log -1 --format=%h main`＝66a02d27a。行號以此�
 **測試：** 新增 `model/src/retry/tests.rs`（假 `Attempt`／`RetryTimer`）：`d342_keeps_the_first_hint_after_retry`、`d342_does_not_duplicate_the_hint`、`d342_success_after_retry_is_unchanged`。`cli/tests/it/sa376_mtls.rs` 斷言不改，只在該 sandbox 設 `OMMD_DEBUG=1`（確認不影響同測試的密語檢查）。
 **文件：** `docs/notes/swe/D-342.md`。**驗收：** 新單元測試與 `sa376_mtls*` 通過；CI 再失敗時 log 有第一次的錯誤鏈。單次通過不能證明已修好。**大小：** 程式約 35 行、測試約 70 行。
 **互斥：** 開啟中 PR 與 D-340 沒看到改 `oh-my-moda-model/`；SA-361（`headersHelper`）可能碰 model client（未確認）。
+
+### 裁決（triage，2026-12-31，推進器重推時補記）
+
+**不需修：** 本單是寫規格單，不是缺陷單。四項已全部完成，lead 已採用；triage 不另派，各任務由 lead 依規格派工。4b（D-341）已由 `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next2-20261231-triage.md` 第二輪 1 取代。

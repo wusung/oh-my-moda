@@ -1,0 +1,85 @@
+## 設定 { bad
+$ claude plugin marketplace add /work/mk
+exit 1
+Adding marketplace…
+✘ Failed to add marketplace: Invalid JSON syntax in settings file at /work/home/.claude/settings.json
+設定之後： { bad
+$ claude plugin marketplace list
+exit 0
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+
+  ❯ mk
+    Source: Folder (/work/mk)
+## 設定 []
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Marketplace 'mk' already on disk — declared in user settings
+⚠ /work/home/.claude/settings.json does not load (it is not a JSON object), so Claude Code ignores the whole file, including anything this command wrote there. Fix the file, then run this command again if its change is missing. If a newer Claude Code wrote the file, update Claude Code instead.
+設定之後： []
+$ claude plugin marketplace list
+exit 0
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+
+  ❯ mk
+    Source: Folder (/work/mk)
+## 設定 {"extraKnownMarketplaces": 5}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Marketplace 'mk' already on disk — declared in user settings
+設定之後： {
+  "extraKnownMarketplaces": {
+    "mk": {
+      "source": {
+        "source": "directory",
+        "path": "/work/mk"
+      }
+    }
+  }
+}
+
+$ claude plugin marketplace list
+exit 0
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+
+  ❯ mk
+    Source: Folder (/work/mk)
+## 設定 {"extraKnownMarketplaces": {"old": {"source": {"source": "npm", "package": "x"}}}}
+$ claude plugin marketplace add /work/mk
+exit 0
+Adding marketplace…✔ Marketplace 'mk' already on disk — declared in user settings
+設定之後： {
+  "extraKnownMarketplaces": {
+    "old": {
+      "source": {
+        "source": "npm",
+        "package": "x"
+      }
+    },
+    "mk": {
+      "source": {
+        "source": "directory",
+        "path": "/work/mk"
+      }
+    }
+  }
+}
+
+$ claude plugin marketplace list
+exit 0
+Configured marketplaces:
+
+  ❯ anthropic-plugin-directory
+    Source: Built in (Anthropic Directory)
+
+  ❯ mk
+    Source: Folder (/work/mk)
+完成
