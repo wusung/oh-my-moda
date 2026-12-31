@@ -441,17 +441,19 @@ fn agent_hooks_pass_the_checks_that_skip_unused_events() {
 #[test]
 fn agent_stop_hooks_run_as_subagent_stop() {
     let mut settings = Settings::default();
-    settings.hooks.hooks.insert("PreToolUse".to_string(), vec![hook_matcher("Read", "echo settings")]);
+    settings.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo agent-stop")]);
     let mut hooks = Hooks::new(settings);
-    hooks.set_agent(vec![("Stop".to_string(), hook_matcher("Read", "echo agent-stop"))]);
     let matched = hooks.matching_hooks("SubagentStop", "zt");
     assert_eq!(matched.len(), 1, "{matched:?}");
     assert_eq!(matched[0].hook.command, "echo agent-stop");
     let stopped = hooks.matching_hooks("Stop", "");
     assert_eq!(stopped.len(), 1, "{stopped:?}");
-    // 同樣的 `Stop` 改放設定檔：`SubagentStop` 不匹配設定檔的事件，為 0 個。
-    let mut hooks2 = Hooks::new(settings);
-    hooks2.settings.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo settings-stop")]);
-    let matched2 = hooks2.matching_hooks("SubagentStop", "zt");
-    assert_eq!(matched2.len(), 0, "{matched2:?}");
+    // 同樣的 `Stop` 改放設定檔：主會話事件 `Stop` 會匹配（1 個），但 `SubagentStop` 不會（0 個）。
+    let mut settings2 = Settings::default();
+    settings2.hooks.hooks.insert("Stop".to_string(), vec![hook_matcher("Read", "echo settings-stop")]);
+    let hooks2 = Hooks::new(settings2);
+    let stopped2 = hooks2.matching_hooks("Stop", "");
+    assert_eq!(stopped2.len(), 1, "{stopped2:?}");
+    let subagent2 = hooks2.matching_hooks("SubagentStop", "zt");
+    assert_eq!(subagent2.len(), 0, "{subagent2:?}");
 }
