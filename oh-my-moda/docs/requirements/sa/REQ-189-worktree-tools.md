@@ -220,7 +220,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - AC-189-19（多個會話與 resume）：
   - 會話甲進入 aa，會話乙進入 bb，甲先離開 → 只移除 aa；乙的目錄與檔案不受影響，之後乙可以正常離開。
   - `--session-id X` 進入後結束，`--resume X` 執行 `ExitWorktreeTool` → 移除並回到原目錄；`--worktree` 啟動的會話相同。
-  - 以 `name` 進入後結束，在**該 worktree 內** `--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同。在主工作樹 `--continue` 不載入它（FR-189-30）。`--continue` 沒有載入先前的會話時，視為全新的會話。
+  - 以 `name` 進入後結束，在**該 worktree 內** `--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同。在主工作樹 `--continue` 不載入它（FR-189-30）。`--continue` 沒有載入先前的會話時，視為全新的會話。（PM 2026-12-31：非互動且沒有可續接的會話時，以 REQ-010 FR-010-10 為準，exit 1；本句只適用互動模式。）
   - 不帶 resume 的新會話、fork 的會話執行 `ExitWorktreeTool` → 錯誤，worktree 還在。
   - 從主工作樹 resume 進入過 w 的會話 → 寫入 w2 被拒絕。
 - AC-189-20（狀態檔不可信，單元或整合測試）：使用者層的狀態檔改成符號連結、損毀的 JSON、相對路徑，或指向主工作樹、已取消登記的 worktree、另一個庫 → 都不採用，隔離依目前目錄判斷，`ExitWorktreeTool` 不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。

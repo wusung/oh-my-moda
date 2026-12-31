@@ -35,6 +35,7 @@ FR-007-04: 系統必須適當處理 skill 執行錯誤並提供有意義的錯�
 - AC-007-STACK-01：上表各列以假端點核對送出的技能段落、順序與引數。
 - AC-007-STACK-02：同一行 `/s1 /s2 123`，互動送出兩段、`-p` 只送 s1 且引數為 `/s2 123`。
 - 待決：疊加的各技能 `allowed-tools`／`model` 等 frontmatter 如何合併，CC 未實測；預設：`allowed-tools` 聯集，`model`／`effort` 取第一個。
+- **PM 裁決（2026-12-31，取代上列預設的 `allowed-tools` 部分）：** 疊加後的權限不得比任一技能單獨執行時更寬。免詢問只適用於每個疊加技能的 `allowed-tools` 都涵蓋的呼叫（交集，未列視為空）；`disallowed-tools` 取聯集；`model`／`effort` 取第一個。sa 補測 CC，若不同再裁。
 
 # 非功能需求
 NFR-007-01: skill 載入和執行不應該顯著增加延遲
