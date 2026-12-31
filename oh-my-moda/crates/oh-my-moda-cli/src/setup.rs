@@ -430,9 +430,10 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
     };
     endpoint_trust::exit_if_blocked(settings);
     let probe = model_access::anthropic_or_setup_token(settings, name.clone());
+    let wire = settings.wire_model(requested);
     match probe.list_models().await {
         Ok(models) => {
-            if !models.iter().any(|m| m == &name) {
+            if !models.iter().any(|m| m == &wire) {
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
                     oh_my_moda_agent::terminal_text::for_stderr(requested)
@@ -448,6 +449,9 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
                     if let Some(line) = defined_providers_line(settings) {
                         eprintln!("{}", line);
                     }
+                }
+                if wire != requested {
+                    eprintln!("note: '{requested}' is overridden to '{wire}' by modelOverrides");
                 }
                 std::process::exit(1);
             }

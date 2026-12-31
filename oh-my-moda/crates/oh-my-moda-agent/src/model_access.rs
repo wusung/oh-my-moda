@@ -46,6 +46,7 @@ pub fn anthropic_or_setup_token(settings: &Settings, model: String) -> Anthropic
 fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) -> AnthropicModel {
     let endpoint = settings.endpoint();
     AnthropicModel::new(endpoint.url.clone(), None, model)
+        .with_model_overrides(settings.model_overrides.clone().into())
         .with_key_resolver(resolver(settings, endpoint, with_setup_token))
         .with_portable_tool_ids(settings.has_custom_provider())
 }
@@ -54,6 +55,7 @@ fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) ->
 pub fn moda_with_model(settings: &Settings, model: Option<String>) -> ModaModel {
     let endpoint = settings.endpoint();
     ModaModel::new(endpoint.url.clone(), None)
+        .with_model_overrides(settings.model_overrides.clone().into())
         .with_key_resolver(resolver(settings, endpoint, false))
         .with_default_model(model)
 }
