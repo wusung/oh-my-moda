@@ -114,8 +114,11 @@ fn unsupported_names_yield_to_user_definitions() {
     }
     define(&sb, "commands/memory.md", "---\ndescription: d\n---\nCMDBODY");
     define(&sb, "skills/init/SKILL.md", "---\ndescription: d\n---\nSKILLBODY");
-    for (prompt, name) in [("/memory a", "/memory"), ("/init", "/init")] {
-        assert_sent(&sb, &["-p", prompt], "", prompt);
+    for (prompt, name, body) in [("/memory a", "/memory", "CMDBODY"), ("/init", "/init", "SKILLBODY")] {
+        let (stdout, requests) = run(&sb, &["-p", prompt], "");
+        assert_eq!((stdout.trim(), requests.len()), ("END", 1), "{prompt}");
+        let sent: Vec<String> = blocks(&requests[0]).iter().filter(|(role, _)| role == "user").filter_map(|(_, b)| b["text"].as_str().map(str::to_string)).collect();
+        assert!(sent.iter().any(|t| t.contains(body)), "{prompt}: {sent:?}");
         assert_unavailable(&sb, &["-p", prompt, "--safe-mode"], "", name);
     }
 }
