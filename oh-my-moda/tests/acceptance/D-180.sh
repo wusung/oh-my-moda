@@ -45,10 +45,11 @@ class P(Case):
         self.rawf = self.d + "/raw"
         env = dict(self.env, TERM="xterm-256color")
         put(self.d + "/launch.sh", "while [ ! -e %s ]; do sleep .05; done\ncd %s && exec %s\n" % (shlex.quote(self.rawf), shlex.quote(cwd or self.proj),
-            shlex.join(["env", "-i", *("%s=%s" % kv for kv in env.items()), "timeout", "--foreground", "200", BIN, *a])))
+            shlex.join(["env", "-i", *("%s=%s" % kv for kv in env.items()), BIN, *a])))   # 不以 timeout 包互動程式；時限由下方 tmux run-shell 的 kill-session 負責
         with LOCK:
             self.tm("new-session", "-d", "-s", self.tag, "-x", str(cols), "-y", "50", "bash " + shlex.quote(self.d + "/launch.sh"), ";", "set-option", "-g", "remain-on-exit", "on",
                     ";", "pipe-pane", "-t", self.tag, "cat > " + shlex.quote(self.rawf))
+            self.tm("run-shell", "-b", "-d", "200", shlex.join(["tmux", "-S", ROOT + "/t.sock", "kill-session", "-t", self.tag]))
         return self
     def go(self, *a, **kw):
         self.env["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾；沒有 D-114 的版本會忽略
@@ -181,7 +182,7 @@ def t7d():
 def git(d, *a): subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", *a], cwd=d, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HOME=ROOT, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))
 def t7e():
     c = P("t7e"); out = c.d + "/o" + ERASE + "\nside"; git(c.proj, "init", "-q"); git(c.proj, "commit", "-q", "--allow-empty", "-m", "i"); git(c.proj, "worktree", "add", "-q", "-b", "side", out); put(out + "/dirty", "x")
-    ANSWER["t7e"] = script([("EnterWorktreeTool", {"path": out}), ("ExitWorktreeTool", {"action": "remove"})]); c.go("--permission-prompts", "auto")
+    ANSWER["t7e"] = script([("EnterWorktreeTool", {"path": out}), ("ExitWorktreeTool", {"action": "remove"})]); c.go()   # 2027-01-01 qa：移除 --permission-prompts auto（本機禁用）；進入 worktree 的核准提示照常由本腳本回答
     # 2026-12-25 重驗改：rc 的進入／移除 worktree 核准改用通用提示（標題 Tool use）；ExitWorktreeTool 必須帶 action（缺少會回 Invalid arguments，不出現提示）。
     # 2026-12-25 重驗改（7f）：進入的是既有 worktree（非本 session 建立），rc 直接拒絕移除，不再出現核准提示；改驗拒絕訊息的路徑顯示已消毒，且資料未被移除。
     # SA-355 M12：只有進入 worktree 的一次核准；答 y 後移除不再詢問，故原本對移除的第二次 n 已刪除（無提示可答）。

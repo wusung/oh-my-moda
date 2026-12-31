@@ -11,3 +11,5 @@
 - 清單新增項目必須寫理由，審查時由 lead 確認。
 
 ## Reply
+
+**Done：**（coordinator 2027-01-01）已開 PR #1161：`callsite_lint.py` 接上 CI lint job，清單 `scripts/callsites.json`（59 筆），併入當時 main 後 `OK 59`。合入後新增／移除受管呼叫的 PR 須同步改清單並寫理由，審查由 lead 確認（含 D-411、D-413、D-418）。
