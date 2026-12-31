@@ -568,7 +568,7 @@ impl Agent {
     }
 
     /// REQ-075: 組裝系統提示片段：核心提示、工具使用政策、代理類型、AGENTS.md、環境、輸出風格。
-    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> SystemPromptParts {
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>, probe: Option<prompt_probe::PromptProbe>) -> SystemPromptParts {
         if let Some(text) = &self.system_prompt_replace {
             return system_prompt_override::parts(self, text, skill_listing);
         }
@@ -623,17 +623,15 @@ impl Agent {
         if self.mcp.is_some() {
             after.push(crate::tool::mcp::SECTION_SLOT.to_string());
         }
-        let env_block = crate::environment_injection::render(
-            &crate::environment_injection::capture_environment(),
-        );
-        if !env_block.is_empty() {
-            after.push(env_block);
+        let probe = probe.unwrap_or_else(prompt_probe::PromptProbe::blocking);
+        if !probe.env.is_empty() {
+            after.push(probe.env);
         }
         if let Some(section) = scratchpad.prompt_section() {
             after.push(section);
         }
         // REQ-242：將偵測到的專案程式碼慣例寫入系統提示。
-        crate::code_conventions::prompt::system_prompt_segment().map(|s| after.push(s));
+        after.extend(probe.conventions);
         self.output_style_system_part().map(|p| after.push(p));
         if let Some(append_text) = &self.system_prompt_append {
             after.push(append_text.clone());
@@ -644,7 +642,7 @@ impl Agent {
     /// 目前 session 的系統提示文字（含最新的指示檔區塊）；與 `new_loop` 組出的內容相同。
     pub(crate) fn system_prompt_text(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
         let claude_md = system_prompt_parts::read_claude_md(&self.claude_md);
-        self.system_prompt_parts(scratchpad, skill_listing).render(claude_md.as_deref())
+        self.system_prompt_parts(scratchpad, skill_listing, None).render(claude_md.as_deref())
     }
 
     /// Run the agentic loop until the model returns a final answer.
@@ -791,6 +789,7 @@ pub(crate) mod claude_md_load;
 mod compact_entry;
 mod history_injection;
 mod loop_setup;
+mod prompt_probe;
 mod session_prompt;
 mod skill_prompt;
 mod system_prompt_override;

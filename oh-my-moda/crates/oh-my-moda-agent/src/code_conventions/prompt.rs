@@ -9,6 +9,7 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
+use tokio::io::AsyncBufReadExt;
 
 use super::indentation::indentation_votes;
 use super::naming::naming_votes as naming_votes_in;
@@ -76,9 +77,33 @@ pub fn sampled_source_files(cwd: &Path, limit: usize) -> Vec<PathBuf> {
 /// 分歧者投 `Unknown`；沒有足夠多數時回傳 `Unknown`，由呼叫端在提示中註明
 /// 需先詢問使用者。
 pub fn detect_project(cwd: &Path) -> CodeConventions {
+    conventions_of(sampled_source_files(cwd, SAMPLE_FILE_LIMIT))
+}
+
+/// [`sampled_source_files`] 的非同步版本（D-422）：回合中斷時停止 git 的行程群組。
+async fn sample_async(cwd: &Path, limit: usize) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = Vec::new();
+    let Ok(command) = crate::repo_git::command(cwd, &["ls-files"]) else { return files };
+    let Ok((mut child, _guard)) = crate::environment_injection::probe::spawn(command) else { return files };
+    let Some(stdout) = child.stdout.take() else { return files };
+    let mut lines = tokio::io::BufReader::new(stdout).lines();
+    let read = async {
+        while files.len() < limit {
+            let Ok(Some(line)) = lines.next_line().await else { break };
+            let path = cwd.join(line.trim());
+            if !line.trim().is_empty() && is_source_file(&path) {
+                files.push(path);
+            }
+        }
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(GIT_WAIT_SECS), read).await;
+    files
+}
+
+fn conventions_of(files: Vec<PathBuf>) -> CodeConventions {
     let mut indent_votes = Votes::default();
     let mut naming_votes = Votes::default();
-    for path in sampled_source_files(cwd, SAMPLE_FILE_LIMIT) {
+    for path in files {
         let content = match fs::read_to_string(&path) {
             Ok(content) => content,
             Err(_) => continue,
@@ -110,7 +135,10 @@ fn is_source_file(path: &Path) -> bool {
 ///
 /// 偵測結果不明確時僅出固定指示並註明先詢問，不臆測具體慣例（FR-242-03）。
 pub fn system_prompt_segment_for_dir(cwd: &Path) -> Option<String> {
-    let cc = detect_project(cwd);
+    segment(detect_project(cwd))
+}
+
+fn segment(cc: CodeConventions) -> Option<String> {
     let indent_text = match cc.indentation {
         IndentationStyle::Spaces(width) => format!("{width} spaces"),
         IndentationStyle::Tabs => "tabs".to_string(),
@@ -139,6 +167,12 @@ pub fn system_prompt_segment_for_dir(cwd: &Path) -> Option<String> {
 /// 以 `std::env::current_dir()` 產生系統提示片段（供 `system_prompt_parts` 呼叫）。
 pub fn system_prompt_segment() -> Option<String> {
     system_prompt_segment_for_dir(&std::env::current_dir().unwrap_or_default())
+}
+
+/// [`system_prompt_segment`] 的非同步版本。
+pub(crate) async fn system_prompt_segment_async() -> Option<String> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    segment(conventions_of(sample_async(&cwd, SAMPLE_FILE_LIMIT).await))
 }
 
 #[cfg(test)]

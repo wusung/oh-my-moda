@@ -10,7 +10,7 @@
 use oh_my_moda_config::env::subprocess::sensitive_command;
 use oh_my_moda_config::trust::{session_level, TrustLevel};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 /// 只讀寫 refs、設定或 index，不會套用 filter 的子命令。其他一律先檢查 repo 設定。
 const METADATA_ONLY: &[&str] =
@@ -38,16 +38,36 @@ impl std::fmt::Display for RepoRunsPrograms {
 
 impl std::error::Error for RepoRunsPrograms {}
 
+/// 執行 git 前要做的事；非同步的呼叫端（D-422）自行執行兩個命令。
+pub(crate) enum Plan {
+    Run(Command),
+    /// 先執行 `query`，[`names_program`] 為否才執行 `then`。
+    Check { query: Command, then: Command },
+}
+
 /// 在 `dir` 執行 `git <args>` 的命令；`args[0]` 必須是子命令。呼叫端可再附加參數。
 pub fn command(dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
     command_at(session_level(), dir, args)
 }
 
 fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
+    match plan_at(level, dir, args)? {
+        Plan::Run(cmd) => Ok(cmd),
+        Plan::Check { mut query, then } => {
+            if names_program(query.output().ok()) { Err(RepoRunsPrograms) } else { Ok(then) }
+        }
+    }
+}
+
+pub(crate) fn plan(dir: &Path, args: &[&str]) -> Result<Plan, RepoRunsPrograms> {
+    plan_at(session_level(), dir, args)
+}
+
+fn plan_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Plan, RepoRunsPrograms> {
     if level != TrustLevel::Untrusted {
         let mut cmd = sensitive_command("git");
         cmd.current_dir(dir).args(args);
-        return Ok(cmd);
+        return Ok(Plan::Run(cmd));
     }
     let subcommand = args.first().copied().unwrap_or_default();
     // `worktree list` 用於禁止寫入其他 worktree，略過會讓該限制失效。
@@ -55,7 +75,7 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
     let mut cmd = restricted(dir);
     if metadata_only {
         cmd.args(args);
-        return Ok(cmd);
+        return Ok(Plan::Run(cmd));
     }
     // (緊接在子命令之後的參數, 只影響這個子命令的設定鍵)
     let (flags, extra_keys): (&[&str], &str) = match args {
@@ -69,11 +89,8 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
         // 新的子命令要先確認不會進入 submodule，並加入測試 `d114_git_matrix`。
         _ => return Err(RepoRunsPrograms),
     };
-    if runs_programs(dir, extra_keys) {
-        return Err(RepoRunsPrograms);
-    }
     cmd.arg(subcommand).args(flags).args(&args[1..]);
-    Ok(cmd)
+    Ok(Plan::Check { query: program_query(dir, extra_keys), then: cmd })
 }
 
 fn restricted(dir: &Path) -> Command {
@@ -107,16 +124,27 @@ fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
     }
 }
 
-/// repo 自己的設定（含 include 的檔案）是否指定了程式。無法確認時視為是。
+/// 查詢 repo 自己的設定（含 include 的檔案）是否指定了程式。
 /// 不使用 restricted()：該函式會加入 `-c core.fsmonitor=false` 等覆寫，會讓
-/// runs_programs 自身偵測到 core.fsmonitor 並誤判。
-fn runs_programs(dir: &Path, extra_keys: &str) -> bool {
+/// 查詢自身偵測到 core.fsmonitor 並誤判。
+fn program_query(dir: &Path, extra_keys: &str) -> Command {
     let keys = format!("^({PROGRAM_KEYS}{extra_keys})");
     let query = ["config", "--includes", "--show-scope", "--name-only", "--get-regexp", &keys];
     let mut cmd = sensitive_command("git");
     cmd.current_dir(dir);
     cmd.env("GIT_ALLOW_PROTOCOL", "none").env("GIT_NO_LAZY_FETCH", "1");
-    let Ok(out) = cmd.args(query).output() else { return true };
+    cmd.args(query);
+    cmd
+}
+
+#[cfg(test)]
+fn runs_programs(dir: &Path, extra_keys: &str) -> bool {
+    names_program(program_query(dir, extra_keys).output().ok())
+}
+
+/// [`program_query`] 的結果是否代表 repo 指定了程式。無法確認時視為是。
+pub(crate) fn names_program(out: Option<Output>) -> bool {
+    let Some(out) = out else { return true };
     match out.status.code() {
         Some(1) => false, // 沒有符合的鍵
         Some(0) => {

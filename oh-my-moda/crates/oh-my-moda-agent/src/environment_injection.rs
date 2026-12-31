@@ -17,6 +17,8 @@ use chrono::Local;
 
 use crate::repo_git;
 
+pub(crate) mod probe;
+
 /// Captured snapshot of the current execution environment.
 #[derive(Debug, Clone, Default)]
 pub struct EnvironmentInfo {
