@@ -36,3 +36,5 @@ Commit `0bc7e1fc8`：
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #1103 f1fa89978125c6fcc2ec4b7cca5fa08eb64891a5（pr_merge.py）

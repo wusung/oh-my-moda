@@ -201,6 +201,7 @@ mod d235_worktree_state;
 mod d236_live_position;
 mod d237_unopened_paths;
 mod d239_disallowed_layers;
+mod d240_model_pricing;
 mod d242_key_endpoint;
 mod d243_statusline_context;
 mod d244_tls_message_stop;
