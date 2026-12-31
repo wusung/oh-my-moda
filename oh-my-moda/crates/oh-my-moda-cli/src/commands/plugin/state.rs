@@ -88,7 +88,8 @@ pub(crate) fn registry_path() -> anyhow::Result<PathBuf> {
 /// 讀取註冊檔；不存在則回傳空註冊。
 pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
     let path = registry_file()?;
-    if !oh_my_moda_config::link_registry::exists(&path) {
+    // `--restricted`：已安裝的外掛一律不載入、不列出（REQ-050）；寫回由 `save_registry` 拒絕。
+    if oh_my_moda_config::restricted::active() || !oh_my_moda_config::link_registry::exists(&path) {
         return Ok(PluginRegistry::default());
     }
     let content = oh_my_moda_config::link_registry::read_to_string(&path)

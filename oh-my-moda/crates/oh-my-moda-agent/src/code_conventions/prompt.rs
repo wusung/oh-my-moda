@@ -138,6 +138,10 @@ pub fn system_prompt_segment_for_dir(cwd: &Path) -> Option<String> {
 
 /// 以 `std::env::current_dir()` 產生系統提示片段（供 `system_prompt_parts` 呼叫）。
 pub fn system_prompt_segment() -> Option<String> {
+    // 慣例取樣自專案檔案，屬自動探索（SA-050 裁決 6）。
+    if oh_my_moda_config::restricted::active() {
+        return None;
+    }
     system_prompt_segment_for_dir(&std::env::current_dir().unwrap_or_default())
 }
 

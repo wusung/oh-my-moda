@@ -186,6 +186,9 @@ impl MemoryTool {
     /// memory directory from cwd + home. Unresolvable home disables
     /// auto-capture with a one-line warning — never a fixed path.
     pub fn from_env() -> Self {
+        if oh_my_moda_config::restricted::active() {
+            return Self::disabled("memory is not available in restricted mode");
+        }
         if let Some(dir) = oh_my_moda_config::env::lookup_env(MEMORY_DIR_ENV) {
             if !dir.is_empty() {
                 return Self::with_dir(PathBuf::from(dir));

@@ -170,7 +170,8 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
             McpConfig::empty()
         }
     };
-    if blocked || args.strict_mcp_config {
+    // `--restricted` 只用 `--mcp-config`：不讀各範圍設定，也不詢問核准（SA-050）。
+    if blocked || args.strict_mcp_config || oh_my_moda_config::restricted::active() {
         return (flag, refusals);
     }
     let (scoped, scoped_refusals) =

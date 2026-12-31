@@ -186,13 +186,15 @@ fn roots(dirs: &AgentDirs) -> Vec<(Layer, PathBuf)> {
         out.push((Layer::Managed, managed.clone()));
     }
     // 工作目錄往上到 repo 根；家目錄本身屬於使用者層，不重複當成專案層。
-    if dirs.include_project {
+    // `--restricted` 不探索使用者與專案的代理檔（SA-050）。
+    let restricted = oh_my_moda_config::restricted::active();
+    if dirs.include_project && !restricted {
         let projects = project_dirs(&dirs.cwd).into_iter().chain(dirs.add_dirs.iter().cloned());
         for base in projects.filter(|b| Some(b) != dirs.home.as_ref()) {
             out.push((Layer::Project, base.join(".claude").join("agents")));
         }
     }
-    if let (true, Some(home)) = (dirs.include_user, &dirs.home) {
+    if let (true, Some(home)) = (dirs.include_user && !restricted, &dirs.home) {
         out.push((Layer::User, home.join(".claude").join("agents")));
     }
     // 同一目錄只走一次（例如 `--add-dir` 與工作目錄相同），避免重複警告；保留較高優先的一筆。

@@ -115,7 +115,9 @@ pub fn with_repo_rules(env: &ReviewEnv, claude_md: Option<&str>) -> Option<Strin
         .unwrap_or_else(|_| env.repo.clone());
     let mut parts: Vec<String> = Vec::new();
     parts.extend(claude_md.map(str::to_string));
-    for name in ["AGENTS.md", "REVIEW.md"] {
+    // `--restricted` 不自動讀 repo 的規則檔（SA-050）。
+    let names: &[&str] = if oh_my_moda_config::restricted::active() { &[] } else { &["AGENTS.md", "REVIEW.md"] };
+    for name in names {
         if let Ok(text) = std::fs::read_to_string(root.join(name)) {
             parts.push(format!("Contents of {name}:\n{text}"));
         }

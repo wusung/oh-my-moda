@@ -33,14 +33,22 @@ pub struct SkillRoots {
 /// 依優先序收集所有來源（未去重）。ommd 目前沒有內建技能；新增時在此以
 /// [`SkillSource::Builtin`] 加入。
 pub(super) fn collect(roots: &SkillRoots, warnings: &mut Vec<String>) -> Vec<SkillEntry> {
-    let user = roots.home.as_ref().map(|h| h.join(".claude"));
-    let projects: Vec<PathBuf> =
-        project_dirs(&roots.cwd).into_iter().map(|d| d.join(".claude")).filter(|d| Some(d) != user.as_ref()).collect();
+    // `--restricted`：只留外掛（此時只有 `--plugin-dir`／`--plugin-url`）與絕對路徑的 `skills.paths`
+    // （此時只來自 `--settings`／managed；相對路徑會指進專案）。
+    let restricted = oh_my_moda_config::restricted::active();
+    let user = roots.home.as_ref().filter(|_| !restricted).map(|h| h.join(".claude"));
+    let projects: Vec<PathBuf> = project_dirs(&roots.cwd)
+        .into_iter()
+        .filter(|_| !restricted)
+        .map(|d| d.join(".claude"))
+        .filter(|d| Some(d) != user.as_ref())
+        .collect();
+    let configured = roots.configured.iter().filter(|p| !restricted || p.is_absolute()).cloned();
     let mut out = Vec::new();
     if let Some(user) = &user {
         scan_skills(&locate(&user.join("skills")), SkillSource::User, &mut out, warnings);
     }
-    for base in projects.iter().map(|p| p.join("skills")).chain(roots.configured.iter().cloned()) {
+    for base in projects.iter().map(|p| p.join("skills")).chain(configured) {
         scan_skills(&locate(&base), SkillSource::Project, &mut out, warnings);
     }
     if let Some(user) = &user {

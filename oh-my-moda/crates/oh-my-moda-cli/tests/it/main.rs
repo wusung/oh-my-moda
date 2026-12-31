@@ -314,6 +314,7 @@ mod sa040_from_pr;
 mod sa043_permission_prompts;
 mod sa047_remote_control_reply;
 mod sa049_replay;
+mod sa050_discovery;
 mod sa050_restricted;
 mod sa050_sources;
 mod sa050_writes;

@@ -1,7 +1,7 @@
 //! 專案指示檔的載入（REQ-008、REQ-015、REQ-021、REQ-312）：Agent 建構、`--bare`、壓縮後重新載入與 `/context` 共用。
 
 use super::system_prompt_parts::{write_claude_md, ClaudeMdCell};
-use crate::claude_md::{load_add_dirs, load_managed, load_with_imports, ClaudeMdInjection, LoadedFile};
+use crate::claude_md::{load_add_dirs, load_managed, load_restricted, load_with_imports, ClaudeMdInjection, LoadedFile};
 use crate::subagent::startup::Instructions;
 use oh_my_moda_config::settings::Settings;
 use std::collections::HashSet;
@@ -47,6 +47,9 @@ fn load_scoped(scope: Instructions, bare: bool, settings: &Settings) -> ClaudeMd
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
+    if oh_my_moda_config::restricted::active() {
+        return load_restricted(scope != Instructions::ManagedOnly, &cwd, &home, settings);
+    }
     if bare {
         return load_add_dirs(oh_my_moda_config::add_dir::cli_dirs(), &cwd, &home, settings);
     }

@@ -15,7 +15,12 @@ use std::path::Path;
 /// 依允許清單調整 Bash 呼叫的規則判定（讀 `accepted_programs::data_file()` 與目前 PATH）。
 pub(super) fn apply(tool_name: &str, tool_args: &Value, cwd: &Path, rule: RuleDecision) -> RuleDecision {
     let path_env = std::env::var_os("PATH");
-    apply_with(tool_name, tool_args, cwd, path_env.as_deref(), &accepted_programs::data_file(), rule)
+    let judged = apply_with(tool_name, tool_args, cwd, path_env.as_deref(), &accepted_programs::data_file(), rule.clone());
+    // `--restricted`：使用者的受理清單不放行任何呼叫，只保留「受理後已變更」的拒絕（SA-050）。
+    if oh_my_moda_config::restricted::active() && !matches!(judged, RuleDecision::Deny(_)) {
+        return rule;
+    }
+    judged
 }
 
 /// [`apply`] 的可測版本：允許清單檔與 PATH 由呼叫端提供。

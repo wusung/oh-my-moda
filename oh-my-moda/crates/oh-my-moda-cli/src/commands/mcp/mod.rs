@@ -134,7 +134,6 @@ pub(crate) enum McpCommands {
     },
 }
 
-/// `ommd mcp` 子命令群組的分發入口。
 /// 會改寫 MCP 設定的子命令；受限模式拒絕（REQ-050）。
 fn exit_if_write_refused(mcp_cmd: &McpCommands) {
     let name = match mcp_cmd {
@@ -148,8 +147,14 @@ fn exit_if_write_refused(mcp_cmd: &McpCommands) {
     crate::setup::restricted_mode::exit_if_write_refused(name);
 }
 
+/// `ommd mcp` 子命令群組的分發入口。
 pub(crate) async fn run(mcp_cmd: McpCommands, _args: Args, _mcp_config: McpConfig) {
     exit_if_write_refused(&mcp_cmd);
+    let connects = matches!(mcp_cmd, McpCommands::List { .. } | McpCommands::Get { .. } | McpCommands::Login { .. });
+    if connects && oh_my_moda_config::restricted::active() {
+        println!("受限模式（--restricted）不讀 MCP 設定，也不啟動 --mcp-config 以外的伺服器。");
+        return;
+    }
     let result = match mcp_cmd {
         McpCommands::Add {
             name,

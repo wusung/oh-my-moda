@@ -44,7 +44,8 @@ pub fn command(dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
 }
 
 fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
-    if level != TrustLevel::Untrusted {
+    // `--restricted` 不論資料夾是否受信任，都不讓 repo 的 git 設定執行程式（SA-050 裁決 6）。
+    if level != TrustLevel::Untrusted && !oh_my_moda_config::restricted::active() {
         let mut cmd = sensitive_command("git");
         cmd.current_dir(dir).args(args);
         return Ok(cmd);
@@ -97,7 +98,7 @@ pub fn restrict_tool(cmd: &mut Command) {
 }
 
 fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
-    if level != TrustLevel::Untrusted {
+    if level != TrustLevel::Untrusted && !oh_my_moda_config::restricted::active() {
         return;
     }
     cmd.env("GIT_PAGER", "cat"); // 優先於 `core.pager` 與 `pager.*`

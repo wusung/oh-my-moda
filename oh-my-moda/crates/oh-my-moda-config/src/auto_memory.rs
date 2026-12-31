@@ -41,7 +41,8 @@ pub fn decide(disabled_env: Option<&str>, safe_mode: bool, setting: Option<bool>
 pub fn enabled() -> bool {
     let disabled_env_value = crate::env::lookup_env(ENV_VAR);
     let disabled_env = disabled_env_value.as_deref();
-    let safe_mode = crate::safe_mode::active();
+    // `--restricted` 與 safe mode 一樣不讀寫自動記憶（SA-050 裁決 4）。
+    let safe_mode = crate::safe_mode::active() || crate::restricted::active();
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(managed) = crate::managed_path::managed_settings_path() {
         candidates.push(managed);

@@ -245,11 +245,22 @@ ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、W
 
 v0.12.0 起（尚未出版），也可在啟動 ommd 的環境設 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用受限模式（等同 `--restricted`）；預設未啟用，只認 `1`，設定檔的 `env` 不能啟用或關閉。`OMMD_SIMPLE=1` 或 `CLAUDE_CODE_SIMPLE=1` 等同 `--bare`（裸模式：不自動載入指示檔，內建工具最多為 Bash、Read、Edit），預設未啟用。
 
+受限模式不讀取的內容（v0.12.0 起，尚未出版；**檔案工具的可讀寫範圍尚未限制**）：
+
+- 使用者、專案、local 的設定檔（含其中的權限規則、`env`、hooks）；`--settings` 與受管設定照常。
+- `AGENTS.md`、rules、`@檔案` 帶入的子目錄指示檔、`REVIEW.md`、自動記憶（不讀也不寫）、專案慣例取樣；只載受管指示檔。
+- 使用者與專案的 skills、commands、代理檔、output styles；會話紀錄中存的代理提示（找不到該代理定義時）。
+- `--add-dir` 的指示檔只在啟動環境、`--settings` 或受管設定設了 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` 時載入；skills 一律不載入。
+- 各範圍設定的 MCP 伺服器（`mcp list`、`mcp get`、`mcp login` 只印一行說明）、已安裝的外掛；`--mcp-config`、`--plugin-dir`、`--plugin-url` 照常。
+- 使用者受理過的程式清單（`accept-program`）不再放行呼叫。
+- git 狀態照常帶入，但不論資料夾是否受信任，都不執行 repo git 設定指定的程式（例如 `core.fsmonitor`）。
+- 拒絕 `bypassPermissions`；`mcp`、`plugin` 等會改寫設定或登錄檔的子命令 exit 1。
+
 工具清單（v0.12.0 起，尚未出版）：
 
 - `--tools <工具…>` 決定可用的內建工具，`-p`、互動模式、子代理與子命令共用。`--tools ""` 表示沒有內建工具；`--tools default` 與未指定相同；未知名稱靜默忽略；比對不分大小寫，但 `bash`、`read` 等小寫名已棄用（stderr 警告）。MCP 工具不受影響，要關閉請用 `--disallowed-tools "mcp__*"`。
 - 設定檔頂層 `tools` 鍵已棄用：`--tools` 會覆寫它；每個含此鍵的設定層印一行警告，下一個 minor 版本移除。請改用 `--tools` 或 `permissions.deny`。
-- `--restricted`（部分實作）移除內建的 `Bash` 與 `WebFetch`，只有 `--tools` 逐一指名才恢復。尚未限制設定來源與檔案工具範圍；旗標帶入的 hooks、外掛、MCP 伺服器仍可執行命令。
+- `--restricted`（部分實作）移除內建的 `Bash` 與 `WebFetch`，只有 `--tools` 逐一指名才恢復。另見上方「受限模式不讀取的內容」。檔案工具範圍尚未限制；旗標帶入的 hooks、外掛、MCP 伺服器仍可執行命令。
 
 需要禁止 Bash 或 Write 時，請在設定檔的 `permissions.deny` 逐一列出工具名稱。要禁止寫入檔案時，四個都要列出；v0.11.0 起沒有 `fs`，不必列（D-182）：
 
@@ -4470,7 +4481,7 @@ ommd -p "hi"
 - 舊名 `ANTHROPIC_BETAS` 為後備，同時設時以 `OMMD_BETAS` 為準，並印出一次棄用警告。
 - 合併成一個 `anthropic-beta` 標頭。`OMMD_CUSTOM_HEADERS` 也設了 `anthropic-beta` 時，以自訂標頭為準。
 - ommd 不檢查名稱是否為真實存在的 beta；端點拒絕時照現有的 HTTP 錯誤顯示。
-- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。`/status` 還沒實作，完成後再顯示。
+- 查看目前啟用的清單：寫入 debug log（`--debug-file`）。互動模式的 `/status` 不顯示 beta 清單。
 
 （對應 SA-022）
 

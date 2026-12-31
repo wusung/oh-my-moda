@@ -129,7 +129,24 @@ pub struct ClaudeMdInjection {
 /// one warning line each; the remaining layers are still loaded.
 pub fn load_injection(cwd: &Path, home: &Path) -> ClaudeMdInjection {
     let mut out = ClaudeMdInjection::default();
+    // `--restricted`：code review 只帶 managed（REQ-050 FR-050-07）。
+    if oh_my_moda_config::restricted::active() {
+        load_managed(&mut out);
+        return out;
+    }
     load_layers(hierarchy(cwd, home), None, None, &mut out);
+    out
+}
+
+/// `--restricted`：只載 managed；`add_dirs` 為 true 且啟動環境、`--settings` 或 managed 開啟
+/// [`ADD_DIR_ENV`] 時，另載 `--add-dir` 目錄（SA-050 裁決 2）。
+pub(crate) fn load_restricted(add_dirs: bool, cwd: &Path, home: &Path, settings: &Settings) -> ClaudeMdInjection {
+    let mut out = ClaudeMdInjection::default();
+    load_managed(&mut out);
+    if add_dirs && add_dirs_enabled() {
+        let mut importer = imports::Importer::new(settings, cwd, home);
+        append_add_dirs(oh_my_moda_config::add_dir::cli_dirs(), true, &mut importer, &ClaudeMdExcludes::load(), &mut out);
+    }
     out
 }
 
