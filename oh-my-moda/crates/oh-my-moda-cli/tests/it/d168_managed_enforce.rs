@@ -79,6 +79,15 @@ fn text(t: &str) -> Value {
     message(json!([{"type":"text","text":t}]), "end_turn")
 }
 
+struct Run {
+    requests: Vec<Value>,
+    stderr: String,
+}
+
+fn model_of(request: &Value) -> String {
+    request["model"].as_str().unwrap_or("(missing)").to_string()
+}
+
 /// file 層固定 `{"availableModels":["haiku"],"enforceAvailableModels":true}`，OMMD_MODEL=moda、不帶 `--model`。
 /// managed 為 None 時不提供 managed 檔。stub 只回一條文字，只會產生 1 個請求。
 fn run_case(managed: Option<Value>) -> Run {
@@ -124,10 +133,6 @@ fn run_case(managed: Option<Value>) -> Run {
     assert!(out.status.success(), "stderr: {stderr}");
     let requests = requests.lock().unwrap().clone();
     Run { requests, stderr }
-}
-
-fn model_of(request: &Value) -> String {
-    request["model"].as_str().unwrap_or("(missing)").to_string()
 }
 
 /// 含 "enforceAvailableModels" 與「已忽略」的警告條數（排除「已改解析」的改道警告）。
