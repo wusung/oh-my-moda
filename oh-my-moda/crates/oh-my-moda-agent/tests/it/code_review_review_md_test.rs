@@ -45,7 +45,7 @@ async fn review(dir: &Path, tokens: &[&str]) -> (String, Vec<String>) {
     let model = Arc::new(RuleMock::default());
     let state = Mutex::new(SessionState::default());
     let ctx = Context { model: model.clone(), env: ReviewEnv::new(dir), state: &state, claude_md: None };
-    let out = run(&ctx, tokens).await.unwrap();
+    let out = run(&ctx, tokens).await.map(|(o, _)| o).unwrap();
     let prompts = model.prompts.lock().unwrap().clone();
     (out, prompts)
 }

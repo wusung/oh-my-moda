@@ -44,8 +44,8 @@ pub fn validate(tokens: &[&str]) -> anyhow::Result<ReviewArgs> {
     Ok(args)
 }
 
-/// 執行指令（`tokens` 不含命令名）。
-pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
+/// 執行指令（`tokens` 不含命令名）。回傳審查輸出與全部模型呼叫的累計 token 數（input＋output）。
+pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<(String, u64)> {
     let args = validate(tokens)?;
     if args.ultra {
         return run_ultra(ctx, &args).await;
@@ -55,7 +55,7 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
     let diff = target::collect(&ctx.env, &target).map_err(|e| anyhow::anyhow!("{e}"))?;
     let rules = review_rules::collect(&ctx.env, &diff.diff);
     let review_md = rules.prompt();
-    let mut findings = engine::run_review(
+    let (mut findings, total_tokens) = engine::run_review(
         ctx.model.clone(),
         &resolved.plan,
         &diff.diff,
@@ -74,17 +74,17 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
         out.push_str(&format!("\n\n{summary}"));
     }
     finish(ctx, &args, &target, &diff, &shown.findings, &mut out).await?;
-    Ok(out)
+    Ok((out, total_tokens))
 }
 
 /// `/code-review ultra [target]`：本機 4＋1 代理審查（REQ-060），target 語意同 `ommd ultrareview`。
-async fn run_ultra(ctx: &Context<'_>, args: &ReviewArgs) -> anyhow::Result<String> {
+async fn run_ultra(ctx: &Context<'_>, args: &ReviewArgs) -> anyhow::Result<(String, u64)> {
     let timeout = std::time::Duration::from_secs(ultra::DEFAULT_TIMEOUT_MINUTES * 60);
     let rules = ultra::with_repo_rules(&ctx.env, ctx.claude_md.as_deref());
     let report = ultra::run(ctx.model.clone(), &ctx.env, args.target.as_deref(), rules.as_deref(), timeout)
         .await
     .map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok(ultra::render_text(&report))
+    Ok((ultra::render_text(&report), report.tokens))
 }
 
 /// `--comment`／`--fix` 後續動作；結果附加在輸出尾端。
