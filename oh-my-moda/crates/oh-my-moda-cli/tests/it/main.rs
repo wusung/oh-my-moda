@@ -109,6 +109,7 @@ mod d148_deny_tables;
 mod d148_rules;
 mod d148_support;
 mod d149_prompt_typeahead;
+mod d150_killed_runner;
 mod d151_mcp_env_approval;
 mod d151_mcp_env_expand;
 mod d151_mcp_env_policy;
