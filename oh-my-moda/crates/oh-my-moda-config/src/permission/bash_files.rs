@@ -18,7 +18,7 @@ use crate::path_rules::{CommandUse, Restrictions, Roots};
 use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionsSettings;
 
-mod commands;
+pub(super) mod commands;
 
 /// 程式會寫入檔案（SA-355 B2b 規則產生共用）。只看程式、不看這次的引數：存下的規則是 `程式 …*`，
 /// 會涵蓋之後任何引數（例：`uniq f *` 之後的 `uniq f out` 會寫檔），所以只要程式可能寫檔就不提供。
@@ -213,7 +213,7 @@ impl Collector<'_> {
 }
 
 /// 終端機、標準輸入輸出與 `/dev/null`：不是檔案，規則不適用，否則 `Edit(//**)` 會擋下 `2>/dev/null`。
-fn is_stream(path: &Path) -> bool {
+pub(super) fn is_stream(path: &Path) -> bool {
     path.starts_with("/dev/fd") || ["/dev/null", "/dev/stderr", "/dev/stdin", "/dev/stdout", "/dev/tty"].iter().any(|p| path == Path::new(p))
 }
 

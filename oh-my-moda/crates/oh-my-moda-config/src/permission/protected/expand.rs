@@ -138,7 +138,7 @@ pub(super) fn components(word: &ShellWord) -> Vec<ShellWord> {
 
 /// 萬用字元展開後的路徑（相對路徑接在 `dir` 後）。沒有符合的項目時 shell 保留原文，
 /// 所以也保留原文。數量過多時回 `None`。
-pub(super) fn globs(word: &ShellWord, dir: &Path) -> Option<Vec<PathBuf>> {
+pub(in crate::permission) fn globs(word: &ShellWord, dir: &Path) -> Option<Vec<PathBuf>> {
     let literal = dir.join(word.text());
     if !word.is_wild() {
         return Some(vec![literal]);

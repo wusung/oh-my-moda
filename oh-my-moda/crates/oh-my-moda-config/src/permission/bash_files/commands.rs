@@ -6,7 +6,7 @@ use crate::permission::protected::options::Spec;
 
 /// 選項以外的引數是什麼。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Operands {
+pub(in crate::permission) enum Operands {
     /// 都是讀取的檔案。
     Read,
     /// 都是寫入或刪除的檔案。
@@ -19,7 +19,7 @@ pub(super) enum Operands {
     List,
 }
 
-pub(super) struct Row {
+pub(in crate::permission) struct Row {
     names: &'static [&'static str],
     pub operands: Operands,
     pub spec: Spec,
@@ -82,6 +82,6 @@ const COMMANDS: &[Row] = &[
 ];
 
 /// `name` 為去掉目錄的小寫指令名稱。
-pub(super) fn find(name: &str) -> Option<&'static Row> {
+pub(in crate::permission) fn find(name: &str) -> Option<&'static Row> {
     COMMANDS.iter().find(|row| row.names.contains(&name))
 }
