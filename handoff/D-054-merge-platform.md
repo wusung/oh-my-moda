@@ -30,3 +30,5 @@ D-054 swe-ommd 任務 PR
 本機未能重現原回報的偶發失敗（D-129 修正已併入，本分支為其子代）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1064 8d0049338d1af3d8f9a0933a18f864e0d201a6aa（pr_merge.py）
