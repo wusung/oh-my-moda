@@ -1,26 +1,21 @@
-//! managed settings `modelPricing`（REQ-081 FR-081-02）：組織自訂的模型費率。只讀 managed 層。
+//! managed settings `modelPricing`（REQ-081 FR-081-02、08～10）：組織自訂的模型費率。只讀 managed 層。
 //!
-//! 接受的格式（FR-081-08 / FR-081-09）：
-//! - `\"modelPricing\": 0.5` —— 所有模型套用 list price × 0.5。（既有格式）
-//! - `\"modelPricing\": {\"<model>\": 0.5, \"*\": 0.8}` —— 各模型倍率，`*` 為其餘模型。（既有格式）
-//! - `\"modelPricing\": {\"<model>\": {\"input\": 3, \"output\": 15, \"cacheRead\": 0.3, \"cacheWrite\": 3.75}}`
-//!   —— 每 1M tokens 的 USD 費率（未列欄位視為 0）。`cacheWrite` 舊鍵填入兩種寫入。（既有格式）
-//! - `\"modelPricing\": {\"multiplier\": 0.85, \"overrides\": {\"<模型>\": {\"input\": …, \"output\": …,
-//!   \"cacheRead\": …, \"cacheWrite5m\": …, \"cacheWrite1h\": …}}}` —— Claude Code 格式（FR-081-08）。
-//!   `multiplier` 為全域倍率，套用於所有算出的費用（含 `overrides` 單價）；`overrides` 每個模型
-//!   須有 `input`、`output`、`cacheRead`、`cacheWrite5m`、`cacheWrite1h` 五項，舊鍵 `cacheWrite`
-//!   填入未寫的寫入欄位。
+//! 接受兩種格式。物件含 `multiplier` 或 `overrides` 時以 Claude Code 格式解析，否則以 ommd 既有格式解析：
+//! - 既有：`0.5`（所有模型的倍率），或 `{"<模型>": 倍率或費率, "*": …}`。
+//! - Claude Code：`{"multiplier": 0.85, "overrides": {"<模型>": {"input": …, "output": …, "cacheRead": …,
+//!   "cacheWrite5m": …, "cacheWrite1h": …}}}`。`multiplier` 套用在所有算出的費用。
 //!
-//! 物件同時含 `multiplier` 或 `overrides` 時以 Claude Code 格式解析，否則以既有格式解析。
-//! 無法辨識的內容皆警告並忽略；警告寫到 stderr，`-p` 的 stdout 不受影響。
+//! 費率為每 1M tokens 的美元。無效或無法辨識的內容忽略並警告，其餘照用。
 
-use serde_json::Value;
-use std::collections::BTreeSet;
-use std::collections::HashMap;
-use std::path::Path;
+mod parse;
 
 use crate::credentials::DEFAULT_PROVIDER;
+use crate::price_table::{model_price, table_key};
 use crate::settings::Settings;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
+use std::sync::Once;
 
 /// 每 1M tokens 的 USD 費率。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -34,19 +29,29 @@ pub struct Rates {
     pub cache_write_1h: f64,
 }
 
-/// 單一模型的組織費率：list price 倍率或絕對費率。
+/// 既有格式中單一模型的費率：list price 倍率或絕對費率。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PriceRule {
     Multiplier(f64),
     Rates(Rates),
 }
 
+/// Claude Code 格式 `overrides` 的一列。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Override {
+    pub(crate) rates: Rates,
+    /// 長提示請求的費率；`None` 代表不分級。
+    pub(crate) long_prompt: Option<Rates>,
+}
+
 /// 解析後的 `modelPricing`（`configured == false` 表示未設定，用 list price）。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModelPricing {
     pub configured: bool,
-    /// Claude Code 格式的全域倍率（`multiplier`），套用於所有算出的費用。
-    pub multiplier: Option<f64>,
+    /// Claude Code 格式的 `multiplier`。
+    pub(crate) multiplier: Option<f64>,
+    /// Claude Code 格式的 `overrides`。
+    pub(crate) overrides: BTreeMap<String, Override>,
     pub(crate) rules: HashMap<String, PriceRule>,
     pub(crate) fallback: Option<PriceRule>,
     /// 自訂供應商 id 的集合（`providers` / `providers_disabled` 中 `moda` 以外的 id）。
@@ -54,9 +59,25 @@ pub struct ModelPricing {
 }
 
 impl ModelPricing {
-    /// 查詢模型的組織費率；無對應規則時回傳 `*` 規則（皆無則 `None`）。
+    /// 查詢既有格式的費率；無對應規則時回傳 `*` 規則（皆無則 `None`）。
     pub fn rule_for(&self, model: &str) -> Option<PriceRule> {
         self.rules.get(model).copied().or(self.fallback)
+    }
+
+    /// 模型適用的 `overrides` 列。名稱完全相同者優先；鍵是內建模型的 ID 時，
+    /// 也適用該模型帶日期與雲端供應商的 ID。自訂供應商的模型只比對完全相同的名稱。
+    pub(crate) fn override_for(&self, model: &str) -> Option<&Override> {
+        let exact = self.overrides.get(model);
+        if exact.is_some() || self.is_custom(model) || model_price(model).is_none() {
+            return exact;
+        }
+        let key = table_key(model);
+        self.overrides.iter().find(|(id, _)| is_builtin_id(id) && table_key(id) == key).map(|(_, row)| row)
+    }
+
+    /// 是否為自訂供應商的模型（`<供應商>/<模型>`）。
+    pub(crate) fn is_custom(&self, model: &str) -> bool {
+        model.split_once('/').is_some_and(|(provider, _)| self.custom_providers.contains(provider))
     }
 
     /// 依 settings 的 `providers` / `providers_disabled` 填入自訂供應商集合。
@@ -71,157 +92,15 @@ impl ModelPricing {
         self
     }
 
-    /// 從 `modelPricing` 的 JSON 值解析；格式錯誤的項目略過並回報警告。
+    /// 從 `modelPricing` 的 JSON 值解析；無效的項目略過並回報警告。
     pub fn from_value(value: &Value) -> (Self, Vec<String>) {
-        let mut warnings = Vec::new();
-        let mut out = ModelPricing {
-            configured: true,
-            ..Default::default()
-        };
-        match value {
-            Value::Number(n) => match positive(n.as_f64()) {
-                Some(f) => out.fallback = Some(PriceRule::Multiplier(f)),
-                None => {
-                    warnings.push("modelPricing 倍率必須為非負數，已忽略".to_string());
-                    out.configured = false;
-                }
-            },
-            Value::Object(map) => {
-                if map.contains_key("multiplier") || map.contains_key("overrides") {
-                    parse_cc_format(map, &mut out, &mut warnings);
-                } else {
-                    for (model, v) in map {
-                        match parse_rule(v) {
-                            Some(rule) if model == "*" => out.fallback = Some(rule),
-                            Some(rule) => {
-                                out.rules.insert(model.clone(), rule);
-                            }
-                            None => warnings.push(format!("modelPricing.{model} 格式錯誤，已忽略")),
-                        }
-                    }
-                }
-                out.configured = !out.rules.is_empty() || out.fallback.is_some() || out.multiplier.is_some();
-            }
-            _ => {
-                warnings.push("modelPricing 必須為數字或物件，已忽略".to_string());
-                out.configured = false;
-            }
-        }
-        (out, warnings)
+        parse::parse(value)
     }
 }
 
-fn positive(f: Option<f64>) -> Option<f64> {
-    f.filter(|v| v.is_finite() && *v >= 0.0)
-}
-
-/// 解析既有格式的單一模型費率：倍率數字或費率物件（`…PerMillion` 別名皆可）。
-fn parse_rule(v: &Value) -> Option<PriceRule> {
-    match v {
-        Value::Number(n) => positive(n.as_f64()).map(PriceRule::Multiplier),
-        Value::Object(o) => {
-            let present = |keys: &[&str]| -> Option<&Value> {
-                keys.iter().find_map(|k| o.get(*k))
-            };
-            // 欠缺鍵視為 0；鍵存在但值無效則整項視為格式錯誤。
-            let num = |keys: &[&str]| -> Option<f64> {
-                match present(keys) {
-                    None => Some(0.0),
-                    Some(x) => positive(x.as_f64()),
-                }
-            };
-            let input = num(&["input", "inputPerMillion"])?;
-            let output = num(&["output", "outputPerMillion"])?;
-            let cache_read = num(&["cacheRead", "cacheReadPerMillion"])?;
-            let cache_write = num(&["cacheWrite", "cacheWritePerMillion"]);
-            let cache_write_5m = match present(&["cacheWrite5m"]) {
-                None => cache_write.unwrap_or(0.0),
-                Some(x) => positive(x.as_f64()).unwrap_or(0.0),
-            };
-            let cache_write_1h = match present(&["cacheWrite1h"]) {
-                None => cache_write.unwrap_or(0.0),
-                Some(x) => positive(x.as_f64()).unwrap_or(0.0),
-            };
-            Some(PriceRule::Rates(Rates {
-                input,
-                output,
-                cache_read,
-                cache_write_5m,
-                cache_write_1h,
-            }))
-        }
-        _ => None,
-    }
-}
-
-/// 解析 Claude Code 格式：`{"multiplier": …, "overrides": {<模型>: …}}`。
-fn parse_cc_format(map: &serde_json::Map<String, Value>, out: &mut ModelPricing, warnings: &mut Vec<String>) {
-    // multiplier：大於 0、不超過 10，否則警告並忽略（overrides 仍生效）。
-    if let Some(mult) = map.get("multiplier") {
-        let valid = mult.as_f64().map_or(false, |f| f.is_finite() && f > 0.0 && f <= 10.0);
-        if valid {
-            out.multiplier = mult.as_f64();
-        } else {
-            warnings.push("modelPricing.multiplier 必須大於 0 且不超過 10，已忽略".to_string());
-        }
-    }
-    // overrides：每個模型須有 input、output、cacheRead、cacheWrite5m、cacheWrite1h；
-    // 舊鍵 cacheWrite 填入未寫的寫入欄位；缺項的列捨棄並警告，其餘列照用。
-    if let Some(overrides) = map.get("overrides") {
-        if let Value::Object(om) = overrides {
-            for (model, v) in om {
-                match parse_override(v) {
-                    Some(rates) => {
-                        out.rules.insert(model.clone(), PriceRule::Rates(rates));
-                    }
-                    None => warnings.push(format!("modelPricing.overrides.{model} 缺少必要費率，已忽略")),
-                }
-            }
-        } else {
-            warnings.push("modelPricing.overrides 必須為物件，已忽略".to_string());
-        }
-    }
-    // 其餘鍵（含 mis-typed 鍵、longPrompt、既有格式的模型鍵）皆警告並忽略。
-    for key in map.keys() {
-        if key != "multiplier" && key != "overrides" {
-            warnings.push(format!("modelPricing.{key} 無法辨識，已忽略"));
-        }
-    }
-}
-
-/// 解析 Claude Code `overrides` 中單一模型的絕對費率。五項皆必須；`cacheWrite` 舊鍵填入未寫的寫入欄位。
-fn parse_override(v: &Value) -> Option<Rates> {
-    let o = v.as_object()?;
-    let present = |keys: &[&str]| -> Option<&Value> {
-        keys.iter().find_map(|k| o.get(*k))
-    };
-    let req = |keys: &[&str]| -> Option<f64> {
-        present(keys).and_then(|x| positive(x.as_f64()))
-    };
-    let input = req(&["input", "inputPerMillion"])?;
-    let output = req(&["output", "outputPerMillion"])?;
-    let cache_read = req(&["cacheRead", "cacheReadPerMillion"])?;
-    let cache_write = req(&["cacheWrite", "cacheWritePerMillion"]);
-    let cache_write_5m = present(&["cacheWrite5m"])
-        .and_then(|x| positive(x.as_f64()))
-        .or(cache_write)?;
-    let cache_write_1h = present(&["cacheWrite1h"])
-        .and_then(|x| positive(x.as_f64()))
-        .or(cache_write)?;
-    let in_range = |f: f64| f.is_finite() && f >= 0.0 && f <= 10000.0;
-    if ![input, output, cache_read, cache_write_5m, cache_write_1h]
-        .iter()
-        .all(|f| in_range(*f))
-    {
-        return None;
-    }
-    Some(Rates {
-        input,
-        output,
-        cache_read,
-        cache_write_5m,
-        cache_write_1h,
-    })
+/// 內建模型的 ID 本身，不含日期、供應商等前後綴。版號寫 `4.6` 或 `4-6` 都算。
+fn is_builtin_id(id: &str) -> bool {
+    model_price(id).is_some() && id.to_ascii_lowercase().replace('.', "-") == table_key(id)
 }
 
 /// 從指定 managed settings 檔讀 `modelPricing`（檔案不存在／無此鍵 → 未設定）。
@@ -247,6 +126,14 @@ pub fn load_managed() -> (ModelPricing, Vec<String>) {
     match crate::settings::resolve_managed_settings() {
         Some((_, path)) => load_from_path(&path),
         None => (ModelPricing::default(), Vec::new()),
+    }
+}
+
+/// 把 [`load_managed`] 的警告印到 stderr；每個行程只印一次。
+pub fn print_warnings(warnings: &[String]) {
+    static PRINTED: Once = Once::new();
+    if !warnings.is_empty() {
+        PRINTED.call_once(|| warnings.iter().for_each(|w| eprintln!("ommd: warning: {w}")));
     }
 }
 

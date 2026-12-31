@@ -172,60 +172,85 @@ fn sa365_custom_provider_undefined_same_as_before() {
     assert!(effective_price("anthropic/claude-opus-5", &pricing).is_some());
 }
 
-#[test]
-fn cc_overrides_applies_multiplier_to_rates() {
-    // AC-081-06：overrides 單價乘上全域 multiplier。
-    let pricing = ModelPricing::from_value(&json!({
-        "multiplier": 0.85,
-        "overrides": {
-            "claude-sonnet-4-6": {
-                "input": 2.4, "output": 12, "cacheRead": 0.24, "cacheWrite5m": 3, "cacheWrite1h": 4.8
-            }
-        }
-    }))
-    .0;
-    let (price, factor, managed) = effective_price("claude-sonnet-4-6", &pricing).unwrap();
-    assert!(managed);
-    assert!((factor - 0.85).abs() < 1e-9);
-    assert!((price.input_per_million - 2.4).abs() < 1e-9);
-    assert!((price.output_per_million - 12.0).abs() < 1e-9);
-    assert!((price.cache_read_per_million - 0.24).abs() < 1e-9);
-    assert!((price.cache_write_per_million - 3.0).abs() < 1e-9);
-    assert!((price.cache_write_1h_per_million - 4.8).abs() < 1e-9);
+/// 五種用量各 1M tokens，依序為 [`each`] 的順序。
+fn costs(model: &str, pricing: &ModelPricing) -> Option<Vec<f64>> {
+    let usages = [
+        ModelUsage { input_tokens: M, ..Default::default() },
+        ModelUsage { output_tokens: M, ..Default::default() },
+        ModelUsage { cache_read_tokens: M, ..Default::default() },
+        ModelUsage { cache_write_tokens: M, ..Default::default() },
+        ModelUsage { cache_write_tokens: M, cache_write_1h_tokens: M, ..Default::default() },
+    ];
+    usages.iter().map(|usage| model_cost(model, usage, pricing).map(|(cost, managed)| { assert!(managed, "{model}"); cost })).collect()
 }
 
-#[test]
-fn cc_multiplier_only_applies_to_list_price() {
-    // AC-081-07：只有 multiplier → 有 list price 的模型費率變半，標記為組織費率。
-    let (pricing, w) = ModelPricing::from_value(&json!(0.5));
-    assert!(w.is_empty(), "{w:?}");
-    let (price, factor, managed) = effective_price("claude-opus-4-5", &pricing).unwrap();
-    assert!(managed);
-    assert!((factor - 0.5).abs() < 1e-9);
-    assert!((price.input_per_million - 5.0).abs() < 1e-9);
+fn cc(value: serde_json::Value) -> ModelPricing {
+    let (pricing, warnings) = ModelPricing::from_value(&value);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    pricing
 }
 
+fn row(rate: f64) -> serde_json::Value {
+    json!({"input": rate, "output": rate, "cacheRead": rate, "cacheWrite5m": rate, "cacheWrite1h": rate})
+}
+
+/// AC-081-06：`overrides` 照寫的值，乘 `multiplier`，不乘 1.1。沒有列出的模型維持原計算再乘 `multiplier`。
 #[test]
-fn cc_invalid_multiplier_ignored() {
-    // AC-081-07：multiplier 為 0／-1／11／"x" → 警告並忽略，維持 list price。
-    for mult in [json!(0), json!(-1), json!(11), json!("x")] {
-        let (pricing, w) = ModelPricing::from_value(&json!({"multiplier": mult}));
-        assert_eq!(w.len(), 1, "{mult}: {w:?}");
-        let (price, factor, managed) = effective_price("claude-opus-4-5", &pricing).unwrap();
-        assert!(!managed, "{mult} 不應標記為組織費率");
-        assert!((factor - 1.0).abs() < 1e-9, "{mult}: {factor}");
-        assert!((price.input_per_million - 5.0).abs() < 1e-9);
+fn overrides_are_used_as_written() {
+    let pricing = cc(json!({"multiplier": 0.85, "overrides": {"claude-sonnet-4-6": {
+        "input": 2.4, "output": 12, "cacheRead": 0.24, "cacheWrite5m": 3, "cacheWrite1h": 4.8}}}));
+    assert_close(&costs("claude-sonnet-4-6", &pricing).unwrap(), &[2.04, 10.20, 0.204, 2.55, 4.08], "overrides");
+    let other = [5.0, 25.0, 0.50, 6.25, 10.0].map(|list| list * DATA_RESIDENCY_FACTOR * 0.85);
+    assert_close(&costs("claude-opus-4-5", &pricing).unwrap(), &other, "沒有列出的模型");
+}
+
+/// AC-081-07：只有 `multiplier` 時為原費用的一半；沒有單價的模型仍無法計算。
+#[test]
+fn multiplier_applies_to_every_priced_model() {
+    let pricing = cc(json!({"multiplier": 0.5}));
+    let half = [5.0, 25.0, 0.50, 6.25, 10.0].map(|list| list * DATA_RESIDENCY_FACTOR * 0.5);
+    assert_close(&costs("claude-opus-4-5", &pricing).unwrap(), &half, "multiplier");
+    assert!(costs("moda-opus", &pricing).is_none());
+}
+
+/// AC-081-09：內建模型的 ID 也適用帶日期與雲端供應商的 ID；其他鍵只適用完全相同的名稱。
+#[test]
+fn builtin_ids_cover_dated_and_cloud_ids() {
+    let pricing = cc(json!({"overrides": {
+        "claude-sonnet-4-6": row(1.0), "claude-sonnet-4-6-20260101": row(2.0), "claude-opus-4-5-20251101": row(3.0), "my-alias": row(4.0)}}));
+    let input = |model: &str| effective_price(model, &pricing).map(|(price, _, managed)| (price.input_per_million, managed));
+    for model in ["claude-sonnet-4-6", "claude-sonnet-4.6", "claude-sonnet-4-6-20260202", "us.anthropic.claude-sonnet-4-6-v1:0", "claude-sonnet-4-6@20260202"] {
+        assert_eq!(input(model), Some((1.0, true)), "{model}");
     }
+    assert_eq!(input("claude-sonnet-4-6-20260101"), Some((2.0, true)), "完全相同者優先");
+    assert_eq!(input("claude-sonnet-4-5"), Some((3.0, false)), "其他模型用 list price");
+    assert_eq!(input("claude-opus-4-5"), Some((5.0, false)), "帶日期的鍵不適用其他 ID");
+    assert_eq!((input("my-alias"), input("my-alias-2")), (Some((4.0, true)), None));
 }
 
+/// 自訂供應商的模型只比對完全相同的鍵，單價也乘 `multiplier`。
 #[test]
-fn cc_legacy_cache_write_single_fills_both_in_cost() {
-    // AC-081-11：只有 cacheWrite 的費率物件，兩種寫入同價。
-    let (pricing, w) = ModelPricing::from_value(&json!({"moda-opus": {"input": 1, "output": 1, "cacheWrite": 3}}));
-    assert!(w.is_empty(), "{w:?}");
-    let (price, factor, managed) = effective_price("moda-opus", &pricing).unwrap();
-    assert!(managed);
-    assert!((factor - 1.0).abs() < 1e-9);
-    assert!((price.cache_write_per_million - 3.0).abs() < 1e-9);
-    assert!((price.cache_write_1h_per_million - 3.0).abs() < 1e-9);
+fn custom_providers_need_their_exact_name() {
+    let providers = pricing_with(&["acme"]).custom_providers;
+    let price = |value| {
+        let pricing = ModelPricing { custom_providers: providers.clone(), ..cc(value) };
+        effective_price("acme/claude-opus-5", &pricing).map(|(price, factor, managed)| (price.input_per_million, factor, managed))
+    };
+    assert_eq!(price(json!({"multiplier": 0.5, "overrides": {"claude-opus-5": row(3.0)}})), None);
+    assert_eq!(price(json!({"multiplier": 0.5, "overrides": {"acme/claude-opus-5": row(3.0)}})), Some((3.0, 0.5, true)));
+}
+
+/// AC-081-10：`longPrompt` 依單次請求的提示判斷，不看累計。
+#[test]
+fn long_prompt_rates_follow_each_request() {
+    let mut haiku = row(1.0);
+    haiku["longPrompt"] = row(7.0);
+    haiku["longPrompt"]["abovePromptTokens"] = json!(100_000);
+    let pricing = cc(json!({"overrides": {"claude-haiku-5-5": haiku}}));
+    let total = |prompts: &[u64]| {
+        let mut usage = ModelUsage::default();
+        prompts.iter().for_each(|input| usage.add_request(&ModelUsage { input_tokens: *input, ..Default::default() }));
+        model_cost("claude-haiku-5-5", &usage, &pricing).unwrap().0 * 1e6
+    };
+    assert_close(&[total(&[60_000, 60_000]), total(&[100_000]), total(&[100_001])], &[120_000.0, 100_000.0, 700_007.0], "longPrompt");
 }

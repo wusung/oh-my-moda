@@ -114,7 +114,8 @@ fn run() -> MutexGuard<'static, Option<Spend>> {
 
 /// `-p` 進入點呼叫一次，在送出任何請求之前。
 pub fn configure(limit: Option<Limit>) {
-    let (pricing, _warnings) = model_pricing::load_managed();
+    let (pricing, warnings) = model_pricing::load_managed();
+    model_pricing::print_warnings(&warnings);
     *run() = Some(Spend { limit, pricing, ..Default::default() });
 }
 
