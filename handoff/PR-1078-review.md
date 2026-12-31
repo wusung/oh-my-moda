@@ -37,5 +37,5 @@
 - `client.rs finish()` 將 provider_items 轉 ThinkingBlock 時，轉換失敗靜默略過（`if let Ok`）；資料為自產自用，風險極低。
 - docs/usage.md `api` 欄位表格行寫「chat-completions（預設）」，實際預設視主機而定，但同段後文已說明未設 `api` 時由主機決定，兩者不矛盾。
 
-**Head:** 83ec3fb56db39901344550e4e765a5148f81728d
-**Review:** PASS
+**Head：** 83ec3fb56db39901344550e4e765a5148f81728d
+**Review：** PASS
