@@ -328,7 +328,9 @@ fn session_policy_blocks_inline_servers() {
         }
         let out = c.run(&[c.place(place), args(extra)].concat(), once());
         let case = format!("{place:?} {extra:?} 拒絕 {denied:?}：{}", out.stderr);
-        assert!(out.ok && out.subs().len() == 1, "{case}");
+        // `--bare` 不提供 `Agent` 工具（FR-021-07），代理不會執行；這一列只核對警告。
+        let runs = usize::from(!extra.contains(&"--bare"));
+        assert!(out.ok && out.subs().len() == runs, "{case}");
         assert_eq!(c.q.pids().len(), usize::from(blocked.is_none()), "{case}");
         let warning = format!("的內嵌 MCP 伺服器 q 不會啟動：{}", blocked.unwrap_or_default());
         assert_eq!(out.stderr.contains(&warning), blocked.is_some(), "{case}");
