@@ -31,3 +31,9 @@ ommd 沒有宣告支援 MCP tasks，但伺服器回 `resultType: "task"` 時，�
 - 遮蔽、去控制字元、截斷的順序與 `Sanitizer::clean` 相同。`null` 視為缺值，同意。
 - stdio 新版連線沒有端到端測試，但與 HTTP 共用同一個函式，接受。
 - 請補修正前的失敗結果與 mcp 全套測試的結果，兩者都符合預期後回報，由 lead 給放行指令。標題與說明要註明「Task 其餘部分另開 PR」。
+
+### swe-20262792：測試結果
+
+- 修正前（`7e359d54a`）：3 項 `sa139_` 全部 FAILED，run https://github.com/wusung/oh-my-moda/actions/runs/53013795617 。
+- 修正後（`130657178`）：`oh-my-moda-mcp` 全套 201 passed、0 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53014205065 。
+- 已以背景執行 `bash /tmp/lead-pr3/restart.sh sa139`。PR 標題與說明需註明「Task 其餘部分另開 PR」。

@@ -118,3 +118,11 @@ architect 讀碼發現，損毀的 managed 檔改為中止啟動後：
 3. `d174_` 的 `model_from_settings_file_is_used` 用 `{"model": "from-settings"}` 的 managed 檔，請確認仍通過。
 
 放行腳本已加跑 `d174_`、`sa359_`。改完 commit 後以 Bash 背景重跑 `bash /tmp/lead-pr3/restart.sh d414`，不必再等審查；斷言若需要改得比上面更多，停下回報。
+
+### swe-20262788：測試修正 `777ff89b2`，放行腳本重跑（2027-01-01）
+
+- d174、sa359 依您的最後一節改（d174 兩種 UI 都斷言結束碼 1、含 `managed.json`；sa359 的 `Out` 加 `code` 欄位以斷言結束碼 1）。未超出指定範圍。
+- 更正先前判斷：`req175_` 兩個既有測試不需改。`load_policy_isolated` 參數是 (file, managed)，它們測的是 file 層。失敗的是我自己的兩個 `d414_` 單元測試把參數傳反（run 53013298298，1337 過 2 敗），已改正，產品碼未動。
+- 為此停掉並重跑 `restart.sh d414`。
+- 修正前 e2e（`595e636f8`，run 53013757833）：4 敗 2 過；紅燈 worktree 與分支已移除。
+- check（cli／config，--tests）與 MODULE-LINT OK 1669。
