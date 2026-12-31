@@ -57,7 +57,8 @@ pub(crate) fn generate_summary(entries: &[HistoryEntry]) -> String {
         match e {
             HistoryEntry::User { text } => {
                 user_turns += 1;
-                last_user = Some(text.trim().chars().take(60).collect::<String>());
+                let shown = oh_my_moda_cli::paste::mark::strip_tags(text);
+                last_user = Some(shown.trim().chars().take(60).collect::<String>());
             }
             HistoryEntry::Assistant { .. } => {
                 assistant_turns += 1;

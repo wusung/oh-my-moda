@@ -5,6 +5,7 @@
 use oh_my_moda_agent::history::replay::{Item, items};
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_agent::{Agent, replay_assistant_text, replay_tool_call};
+use oh_my_moda_cli::paste::mark;
 use oh_my_moda_cli::{bottom_bar, dialogue};
 use oh_my_moda_ui::theme::{Color, Style};
 use std::io::{self, IsTerminal, Write};
@@ -43,7 +44,8 @@ fn print(items: &[Item<'_>]) {
     let mut open = false; // 前一段之後還沒有空白列
     let mut rest = items;
     while let Some(item) = rest.first() {
-        let users: Vec<&str> = rest.iter().map_while(|i| if let Item::User(text) = i { Some(*text) } else { None }).collect();
+        // D-425：畫面不顯示貼上標籤；送給模型的歷史不動。
+        let users: Vec<String> = rest.iter().map_while(|i| if let Item::User(text) = i { Some(mark::strip_tags(text)) } else { None }).collect();
         rest = &rest[users.len().max(1)..];
         match item {
             Item::User(_) => {

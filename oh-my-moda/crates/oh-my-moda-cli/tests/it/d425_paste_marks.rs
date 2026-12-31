@@ -172,6 +172,38 @@ fn d425_pasted_commands_are_not_run_but_typed_ones_are() {
     tui.wait("手打 ! 後貼上的命令執行完", || sb.ran("typed_ran"));
 }
 
+/// 恢復畫面與會話清單不顯示標籤；送給模型的舊訊息照舊。沒有標籤的舊會話正常恢復。
+#[test]
+fn d425_resume_hides_tags_and_reads_untagged_sessions() {
+    let content = lines("h", 10);
+    for old_format in [false, true] {
+        let sb = Sandbox::new();
+        let (mut tui, stub) = start(&sb, &[]);
+        let sent = submit(&mut tui, &stub, 1, &["look ", &paste(&content)]);
+        tui.send("/exit\r");
+        tui.wait_exit();
+        let stored = format!("look {}", wrapped(&tag_id(&sent), &content));
+        assert_eq!(sent, stored);
+        let want = if old_format { format!("look {content}") } else { stored };
+        if old_format {
+            let file = sb.transcript();
+            let old = std::fs::read_to_string(&file).unwrap();
+            let quoted = |s: &str| json!(s).to_string();
+            assert!(old.contains(&quoted(&sent)), "{old}");
+            std::fs::write(&file, old.replace(&quoted(&sent), &quoted(&want))).unwrap();
+        }
+        let (stub, port) = Stub::start(Vec::new());
+        let mut list = Tui::spawn(sb.command(port, &["--interactive", "--resume"]), BAR);
+        list.wait_count("Resume which session?", 1);
+        list.wait("清單摘要", || list.screen().contains("look h0 h1"));
+        list.send("1\r");
+        list.wait("重播的內容", || list.screen().contains("h9"));
+        assert_eq!(list.count("<pasted_content"), 0, "{}", list.screen());
+        assert_eq!(submit(&mut list, &stub, 1, &["next"]), "next");
+        assert_eq!(count_text(&stub.request(1), &want), 1, "{:#}", stub.request(1));
+    }
+}
+
 #[test]
 fn d425_system_prompt_rule_is_interactive_only_and_stable() {
     const HEADING: &str = "# Pasted content";

@@ -133,6 +133,42 @@ fn is_tag(after: &str) -> bool {
     named && !rest[TAG.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
 }
 
+/// 顯示已存檔的訊息時去掉外層標籤；內容（含跳脫用的 `\`）不動。
+pub fn strip_tags(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        let (before, tag) = rest.split_at(at);
+        out.push_str(before);
+        let open = format!("<{TAG} id=\"");
+        let close = format!("</{TAG} id=\"");
+        let closing = tag.starts_with(&close);
+        let prefix = if closing { &close } else { &open };
+        match tag.strip_prefix(prefix.as_str()).and_then(after_id) {
+            Some(after) if closing => {
+                out.truncate(out.strip_suffix('\n').map_or(out.len(), str::len));
+                rest = after.strip_prefix('\n').unwrap_or(after);
+            }
+            Some(after) if after.starts_with('\n') => {
+                out.truncate(out.strip_suffix("\n\n").map_or(out.len(), str::len));
+                rest = &after[1..];
+            }
+            _ => {
+                out.push('<');
+                rest = &tag[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `HHHH">` 之後的文字。
+fn after_id(rest: &str) -> Option<&str> {
+    let (id, after) = rest.split_at_checked(4)?;
+    id.bytes().all(|b| b.is_ascii_hexdigit()).then(|| after.strip_prefix("\">")).flatten()
+}
+
 /// 把送出的文字（可能多則串接）換回原始分段，供放回輸入列。
 pub fn original(text: &str) -> Vec<Segment> {
     let state = state();

@@ -72,7 +72,8 @@ pub(crate) fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
     let entries = oh_my_moda_agent::history::read_history(&path).unwrap_or_default();
     for e in &entries {
         if let oh_my_moda_agent::history::HistoryEntry::User { text } = e {
-            let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let shown = oh_my_moda_cli::paste::mark::strip_tags(text);
+            let collapsed = shown.split_whitespace().collect::<Vec<_>>().join(" ");
             return truncate_chars(&collapsed, 60);
         }
     }
