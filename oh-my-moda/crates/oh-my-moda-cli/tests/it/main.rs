@@ -409,6 +409,7 @@ mod sa346_updated_output;
 mod sa347_autocompact;
 mod sa347_compact;
 mod sa347_compact_carry;
+mod sa347_compact_fallback;
 mod sa347_compact_interactive;
 mod sa347_compact_summary;
 mod sa347_compact_ui;

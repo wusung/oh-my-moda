@@ -47,7 +47,7 @@ impl AgenticLoop {
         let formatted = self.format_messages_for_openai(&messages);
         // NFR-310-02：與主請求相同，使用更新 MCP 後排序的工具清單。
         let tool_definitions = self.refreshed_tool_definitions().await;
-        let mut turn = TurnFallback::default();
+        let mut turn = TurnFallback::for_summary();
         self.generate_with_fallback(&formatted, &tool_definitions, &mut turn).await
     }
 }

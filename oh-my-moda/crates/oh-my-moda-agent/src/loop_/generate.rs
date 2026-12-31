@@ -22,6 +22,15 @@ pub(super) struct TurnFallback {
     last_served: Option<String>,
     /// 本 turn 內所有失敗紀錄（name, class），用於鏈耗盡時的錯誤訊息。
     failures: Vec<(String, String)>,
+    /// 略過窗口比目前模型小的備援模型；只有摘要請求使用（FR-310-14）。
+    skip_smaller_windows: bool,
+}
+
+impl TurnFallback {
+    /// 摘要請求用：略過窗口較小的備援模型。
+    pub(super) fn for_summary() -> Self {
+        Self { skip_smaller_windows: true, ..Self::default() }
+    }
 }
 
 impl AgenticLoop {
@@ -166,7 +175,10 @@ impl AgenticLoop {
         turn: &mut TurnFallback,
     ) -> Result<Generation, anyhow::Error> {
         let primary = self.primary_model_name();
-        let chain = self.usable_fallbacks(&primary);
+        let mut chain = self.usable_fallbacks(&primary);
+        if turn.skip_smaller_windows {
+            chain = self.drop_smaller_windows(chain).await;
+        }
 
         // 候選集：(名稱, 模型實例, 鏈索引)。sticky 時略過 primary 與先前已排除的條目。
         let mut candidates: Vec<(String, Option<Arc<dyn Model>>, Option<usize>)> = Vec::new();
