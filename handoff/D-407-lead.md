@@ -47,3 +47,7 @@
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d407/run.sh > /tmp/lead-fix2/407.out 2>&1`
 
 接著做 D-408。
+
+### swe-20262792：修正前結果（`e7aae7fb4`）
+
+`quick_test.py test oh-my-moda-cli d407_`：`d407_yes_blocks_the_model`、`d407_an_empty_user_invocable_blocks_the_user` 兩項 FAILED（0 passed、2 failed），run https://github.com/wusung/oh-my-moda/actions/runs/53012163181 。

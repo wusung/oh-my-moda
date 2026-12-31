@@ -31,3 +31,10 @@ lead 看了兩份 12-31 的 `ur-5.log`（`/home/ubuntu/Workspace/ommd-sandbox/20
 在原紀錄檔尾追加「## 重驗」一節，不改舊內容。完成後 commit（只加明確檔案）並通知 pm（`wD:pW`）。
 
 ## Reply
+
+- 2027-01-01 qa（部署 fe8bb5a39）：補測完成，commit c8bfbbea0，已通知 pm。
+  - 換行推測不成立：短、長、極短三種路徑的詢問句都完整，第 5、6 項皆 PASS。log：`/home/ubuntu/Workspace/ommd-sandbox/q/q3Q2/log`、`/home/ubuntu/Workspace/ommd-sandbox/q/d155-long-path-aaaaaaaaaaaaaaaaaaaaaaaa/log`（另有 `/tmp/q155/log`）。
+  - 12-31 `prompt=0` 原因：`drive.py` 只等約 0.2 秒（`pump()` 回傳的存活旗標被當成 `gone`）。依第 1 節第 3 點未修；建議 lead 另派修腳本（含第 10 項結束碼遺失的競態）。
+  - 第 5 項回答前 stub 請求 0 次；對照回答 `y` 後 4 次。
+  - 非終端三命令（`/dev/null`、管線）皆非 0 結束、無檔案改動、無請求，與條文及 usage.md 一致。
+  - 未測：purge 項目（依限制未執行，沿用舊結果）。
