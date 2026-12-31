@@ -485,3 +485,19 @@ D-023 D-033 D-044 D-057 D-058 D-070 D-071 D-082 D-095 D-105 D-125 D-128 D-164 D-
   1. D-156：模型請求前送 SIGINT，100 次有 16 次超過 3 秒未結束，且一次殘留 `git status`。優先。查是哪個步驟在等待，以及子行程為什麼沒有一起結束。
   2. D-114 的 AC-293-03 三次中失敗一次：分辨是腳本時序還是產品問題。
 - 請在本機負載低於 20 時才量測時間，並記錄當時的負載。
+
+### D-404 查核（rel-triage，回報 PM）
+
+**結論：未信任專案不受影響，已信任專案也不受影響。不升 High；D-404 的前提不成立，建議 pm 結案（Rejected）。**
+
+- 讀碼：`oh-my-moda-config/src/settings_env/merge.rs` 的 `add_files` 只採用 managed、custom（`--settings`）、user 三層，project 與 local 層的 `env` 整段略過（SA-320）。
+- 實測（部署版 `cb0316f5d`，隔離 HOME、假金鑰）：在專案的 `.ommd/`、`.claude/` 的 `settings.json` 與 `settings.local.json` 設 `OMMD_SESSIONS_DIR`、`OMMD_BACKGROUND_SESSIONS_DIR`，跑 `ommd -p hi`。
+
+| 情境 | 會話檔位置 |
+|---|---|
+| 專案層，未信任 | 預設位置（HOME 下 `.moda/sessions`） |
+| 專案層，`OMMD_TRUST_WORKSPACE=1` | 預設位置 |
+| 對照：使用者層設同樣的值 | 改到指定目錄 |
+
+- 沙盒：`/home/ubuntu/ommd-sandbox/d404-010550`（另有未跑成功的 `d404-010543`）；未刪除。
+- 範圍限制：實測只觀察到 `OMMD_SESSIONS_DIR` 的效果；`OMMD_BACKGROUND_SESSIONS_DIR` 走同一層別過濾，為讀碼判定。未執行 `purge`。
