@@ -67,7 +67,7 @@ M1 - 這是一個進階的安全控制功能，但由於其風險性，建議在
 
 - `--dangerously-skip-permissions` 優先於明示的權限模式（照 CC）。
 - bypass 停用時旗標視為沒有帶，回到明示的模式或設定檔的模式；REQ-173 FR-173-08「固定回 Manual」只用於要求值就是 bypass 的情形。
-- 以 root 進入 bypass（主會話，互動與 `-p`，任何途徑）拒絕啟動；`IS_SANDBOX=1` 例外（照 CC 實測）。不相容改動，寫入 changelog。
+- 以 root 進入 bypass（主會話，互動與 `-p`，任何途徑）拒絕啟動；`IS_SANDBOX=1` 例外（照 CC 實測）。不相容改動，寫入 changelog。**採用 FR-019-06（c9a1a70ad）：** 例外另含 `CLAUDE_CODE_BUBBLEWRAP=1`；單獨給 `--allow-dangerously-skip-permissions` 也拒絕；專案層 `defaultMode` 不拒絕也不生效。
 - 受限模式忽略 `--permission-prompts auto` 並警告，不以錯誤結束。
 - `blockReads` 下 bypass 的讀檔命令是否詢問另立 SA-437；首次使用責任確認與 `--bg` 限制另立 SA-438。
 
