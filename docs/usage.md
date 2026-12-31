@@ -688,7 +688,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
     - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
     - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
-- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，「支援的 hook 事件」所列事件的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
+- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，「支援的 hook 事件」所列事件的 hook 都會執行，觸發時機見該節；工具事件的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
   - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
   - 尚未支援的 `if` 欄位會被忽略（載入時警告，hook 照常執行）：帶 `if` 條件的 hook 會對所有符合 matcher 的呼叫執行，條件不生效。請勿依賴 `if` 限縮 hook 的範圍。
   - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
@@ -972,7 +972,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 
 ### 固定底部輸入區（SA-210）
 
-適用於 v0.10.0-rc.3 起（含之後版本；下圖為 v0.10.x 畫面，v0.11.0 起的文字見下方對照表）；v0.8.0-rc.19、v0.9.0-rc.8 及更早版本不含此功能。
+適用於 v0.10.0-rc.3 起（含之後版本；下圖為 v0.10.x 畫面，v0.11.0 起模式列只在有執行中的 agent 時顯示數量，其他畫面改變見本節末）；v0.8.0-rc.19、v0.9.0-rc.8 及更早版本不含此功能。
 
 互動模式的輸入區固定在畫面底部，對話與工具輸出只在上方捲動，捲出的內容可用終端的捲動功能回看。由上到下是進度列、分隔線、輸入列、分隔線、狀態列、模式列：
 
@@ -992,7 +992,7 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 - **未支援的按鍵（v0.12.0 起）**：自己打的 Tab 不會成為文字；方向鍵與 Esc 會被完整讀取並丟棄，不會在輸入列留下 `[A` 之類的字元。貼上內容中的 Tab 保留。
 - **極小終端（v0.12.0 起）**：放不下底部輸入區時（小於 20 欄或 10 列、讀不到大小、`TERM` 未設或為 `dumb`），輸入維持整行方式，不逐鍵顯示。終端放大到放得下時恢復底部區，已輸入的內容不遺失。
   - **已知限制（v0.12.0 起，不修）：** 整行輸入模式下貼上時，終端會回顯原文，不顯示 `[Pasted text #N …]` 佔位符；送給模型的內容仍是完整正確的文字（REQ-285 FR-285-01 的例外）。
-- **權限詢問**：出現核准詢問（選單；逐行模式為 y/n）時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter；v0.11.0 起按 Esc 也可以（D-218）。
+- **權限詢問**：出現核准詢問（v0.12.0 起為選單；更早版本與逐行模式為 y/n）時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter；v0.11.0 起按 Esc 也可以（D-218）。
 - **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
 
 Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區。
@@ -3431,7 +3431,7 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 >
 > v0.10.0 與更早的版本用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
-`ommd hooks` 列出支援的 hook 事件與其語義（v0.12.0 起共 10 個，見「支援的 hook 事件」）。其他事件的 hook 不會執行，見「支援的 hook 事件」。
+`ommd hooks` 列出支援的 hook 事件與其語義（v0.12.0 起共 10 個）。其他事件的 hook 不會執行，見「支援的 hook 事件」。
 
 **Interrupt hook** 在執行中的 turn 被中斷時執行，每次中斷一次。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 hook；hook 的輸出與結束碼不影響結果。互動模式、`/goal` 迴圈與 `-p` 都適用。turn 正常完成時執行的是 `Stop` hook，不是 `Interrupt`；被中斷的 turn 不執行 `Stop` hook。
 
@@ -3992,6 +3992,8 @@ v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`Pos
 | `PreCompact` | 600 秒 | 顯示逾時，照常壓縮；設 `"onFailure": "block"` 時不壓縮 |
 | `SessionStart` | 600 秒 | 顯示逾時，會話照常開始；`onFailure` 沒有作用 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
+| `UserPromptSubmit` | 30 秒 | 顯示失敗，訊息照常送出；設 `"onFailure": "block"` 時擋下 |
+| `PermissionRequest` | 600 秒 | 照常詢問使用者，`-p` 照常拒絕；設 `"onFailure": "block"` 時拒絕 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
 - `timeout` 必須是大於 0 的數字，可用小數（例：`0.5`）。其他值（0、負數、字串等）會被忽略並改用預設值，啟動時印一行 `warning`；其餘設定不受影響。
@@ -4093,7 +4095,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 - `timeout`：秒，涵蓋名稱解析到讀完回應的總時間；預設值同 command hook。
 - 同一事件中，所有欄位都相同的 HTTP hook 只送一次。command hook 重複時仍會各執行一次。
 
-憑證變數**一律不展開**，即使列在 `allowedEnvVars`，並警告變數名稱：`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS` 與它們的舊名（`ANTHROPIC_*`、`OMD_*`）。服務需要驗證時，請使用專用的權杖。
+憑證變數**一律不展開**，即使列在 `allowedEnvVars`，並警告變數名稱：`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS` 與它們的舊名（`ANTHROPIC_*`、`OMD_*`），以及 `MCP_CLIENT_SECRET`、`CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` 與自訂供應商設定列出的金鑰變數。服務需要驗證時，請使用專用的權杖。
 
 **限制可以連線的網址。** 兩個設定可放在任何設定檔，各檔的清單會合併：
 
@@ -4112,7 +4114,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 
 **不能連線的位址：** 連結本機（`169.254.0.0/16`、`fe80::/10`）、雲端 metadata 與保留位址一律擋下，包含由主機名稱解析出來的位址。本機（`127.0.0.1`、`::1`）與私有網段可以連線。
 
-**使用 proxy 時：** 依 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` 決定，`https` 網址沒有 `HTTPS_PROXY` 時使用 `HTTP_PROXY`。`localhost` 與本機位址一律直接連線。proxy 拒絕或連不上時視為 hook 失敗，不會改為直接連線。
+**使用 proxy 時：** 依 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` 決定，`http` 網址只看 `HTTP_PROXY`，`https` 網址沒有 `HTTPS_PROXY` 時使用 `HTTP_PROXY`。`localhost` 與本機位址一律直接連線。這套規則與模型端點不同（見「企業網路：代理與自訂 CA」）：HTTP hook 不看 `ALL_PROXY`。proxy 拒絕或連不上時視為 hook 失敗，不會改為直接連線。
 
 > **經 proxy 時，ommd 無法檢查主機名稱的實際位址。** 名稱由 proxy 解析，可能指向內部或 metadata 位址。請以 `allowedHttpHookUrls` 限制主機，並在 proxy 設定存取規則。
 
