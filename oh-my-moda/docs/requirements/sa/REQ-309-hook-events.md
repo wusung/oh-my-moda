@@ -291,7 +291,9 @@
 
 輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-413-sf/out/`（`cc-2.1.358.txt`、`-tui.txt`、`-tui2.txt`、`-sub2.txt`）。主回合用互動模式，子代理用 `-p`；loopback stub、`CLAUDE_CODE_MAX_RETRIES=0`，串流情境另設 `CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK=1`（未設者標「回退」）。
 
-**三種都觸發 `StopFailure`，都不觸發 `Stop`。與上列裁決 2 不同，待 PM 重裁。**
+**三種都觸發 `StopFailure`，都不觸發 `Stop`。與上列裁決 2 不同。**
+
+**PM 重裁（2026-12-31，取代裁決 2）：** 照 CC。非 HTTP、串流中途（含保留部分輸出）、子代理的 API 錯誤都觸發 `StopFailure`、不觸發 `Stop`；子代理帶 `agent_id`、`agent_type`，不觸發 `SubagentStop`，主回合照常 `Stop`。`error` 依下表；`last_assistant_message` 為錯誤文字，不含部分輸出。`-p` 主回合 ommd 須等 hook 執行完才結束（不比照 CC 的遺漏）。
 
 | 情境 | `StopFailure` | `error` |
 |---|---|---|
