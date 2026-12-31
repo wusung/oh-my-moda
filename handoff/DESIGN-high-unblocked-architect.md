@@ -224,3 +224,29 @@ PR-A 排在 SA-050 第 2 批之後派工。
 **沒有測的：** `~/.ommd/token.json`、`~/.claude/mcp-credentials.json` 等其他單一檔案。依程式，任何以單一檔案列入清單的位置，在開始時不存在就不會隱藏。建議併入同一個缺陷查證。
 
 設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-258/design.md` 的附錄；程式與輸出在同目錄的 `sandbox-hide/`。接著回到 SA-370。
+
+### SA-370（architect，2026-12-31）
+
+設計檔：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-370/design.md`，commit `b80c97382`。依據是讀程式、官方文件與型錄試算；沒有連線到 Anthropic，也沒有編譯。
+
+| PR | 內容 | 前置 |
+|---|---|---|
+| PR-A（4 個 commit） | 協定、認證、清單、thinking 回送與復原 | SA-366 全部合入 |
+| PR-B（3 個 commit） | 模型層 `api`／`baseURL`、thinking 參數、快取 | PR-A；不可與 SA-369 PR-B 同時進行 |
+| PR-C（1 個 commit） | 型錄補上延後的 384 個模型與 11 個供應商、說明文件 | PR-B、SA-369 PR-B |
+
+不改 moda 使用的 `anthropic.rs`，並以 main 錄下的固定檔驗證 moda 請求逐位元不變。
+
+**條文寫成之後才查到的兩件事，改變了分批：**
+- Claude 5 系列大多不送 `thinking` 也會思考，所以第 1 張 PR 就要處理 thinking 回送。
+- Opus 5.6、Sonnet 5.6 等會檢查 thinking 之前的 `system`、`tools` 與訊息，變過就回 400。ommd 的 MCP 工具清單、CLAUDE.md 重載與壓縮都會改到這些內容，所以加入「去掉 thinking 重送一次」。
+
+需要決定的事，沒有回覆就照預設：
+
+1. **請轉 pm：** thinking 回送提前到 PR-A，並補上 400 復原的條文。
+2. **請轉 pm：** effort（FR-326-10、AC-326-12）延到 SA-179。目前沒有 `--effort`，現在做只會是沒有呼叫處的程式。
+3. **請轉 pm：** 知道上下文、不知道輸出上限時用 `min(32000, 上下文／2)`，與 FR-326-06 的字面不同。固定送 32000 會讓上下文小的模型每次被拒絕。
+4. PR-C 的前置是 SA-369 PR-B，不是條文寫的第 1 張。
+5. **moda 路徑可能有同樣的 400，沒有查證。** `anthropic.rs` 也會送回 thinking，而且沒有復原。建議併入 SA-375 實測。
+
+下一項：SA-199，之後為 SA-083。
