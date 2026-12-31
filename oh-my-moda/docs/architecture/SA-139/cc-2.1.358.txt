@@ -1,0 +1,35 @@
+## -p 完成 rc 0 reqs 2 
+     0.0 C server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.358", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}, "io.modelcontextprotocol/clientCapabilities": {"roots":
+     0.0 C tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.358", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}, "io.modelcontextprotocol/clientCapabilities": {"roots":
+     0.2 C tools/call {"name": "job", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.358", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}, "io.modelcontextprotoco
+   →模型 {"type": "tool_result", "content": "Unsupported result type 'task' for tools/call", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}
+## -p failed rc 0 reqs 2 
+     0.0 C server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.0 C tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.2 C tools/call {"name": "job", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelc
+   →模型 {"type": "tool_result", "content": "Unsupported result type 'task' for tools/call", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}
+## -p cancelled rc 0 reqs 2 
+     0.0 C server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.0 C tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.4 C tools/call {"name": "job", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelc
+   →模型 {"type": "tool_result", "content": "Unsupported result type 'task' for tools/call", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}
+## -p input rc 0 reqs 2 
+     0.0 C server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.1 C tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.5 C tools/call {"name": "job", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelc
+   →模型 {"type": "tool_result", "content": "Unsupported result type 'task' for tools/call", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}
+## -p exit rc 0 reqs 2 
+     0.0 C server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.0 C tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.2 C tools/call {"name": "job", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelc
+   →模型 {"type": "tool_result", "content": "Unsupported result type 'task' for tools/call", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}
+## -p DISABLE_MCP_TASKS=1 rc 0 reqs 2 
+     0.0 C server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.358", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}, "io.modelcontextprotocol/clientCapabilities": {"roots":
+     0.0 C tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.358", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}, "io.modelcontextprotocol/clientCapabilities": {"roots":
+     0.3 C tools/call {"name": "job", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.358", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}, "io.modelcontextprotoco
+   →模型 {"type": "tool_result", "content": "Unsupported result type 'task' for tools/call", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}
+## -p AUTO_BACKGROUND_TASKS=1 rc 0 reqs 2 
+     0.0 C server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.0 C tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"na
+     0.5 C tools/call {"name": "job", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelc
+   →模型 {"type": "tool_result", "content": "Unsupported result type 'task' for tools/call", "is_error": true, "tool_use_id": "toolu_1", "cache_control": {"type": "ephemeral"}}

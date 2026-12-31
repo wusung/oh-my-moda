@@ -1,4 +1,5 @@
 # 功能描述
+**狀態：作廢（PM 2027-01-01）。** 與 REQ-143 重複，以 `REQ-143-skill-background-run.md` 為準；下文僅供查閱。
 Skill 背景執行功能允許在 Desktop／cloud／Remote Control 中執行中的 skill 可「Run in background」（第三方提供者除外）；`background: false` frontmatter 使該 skill 留在對話中。
 
 # Claude Code 行為（來源）

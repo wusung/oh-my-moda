@@ -71,3 +71,38 @@ M2 - 這是一個擴充功能，建議在核心功能穩定後添加
 - 是否應該提供官方的 skill 庫或市場？
 
 > 2026-12-31（sa）：新增 SA-424 多技能疊加段落。
+
+## 附腳本的技能不直接執行（PM 裁決 2027-01-01，D-413）
+
+- 使用者輸入 `/<名稱>` 只載入技能內文，照 CC；**不直接執行** `run.sh` 或指定的 `script`。適用所有叫用路徑（互動、`-p`、`Skill` 工具、外掛、`skills.paths`）。
+- 要跑腳本時，由模型以 `Bash` 執行，或技能內文用內嵌命令（`!`）；兩者都受權限、沙箱與 managed 限制。
+- 本節取代 FR-007-01～03、AC-007-02 中「直接執行腳本並傳參數」的語意。理由：直接執行繞過全部安全控制，且 `skills.paths` 可由專案設定指定。
+- 行為變更：寫入 changelog 與 `docs/usage.md`，附改寫方式（內嵌命令呼叫 `${CLAUDE_SKILL_DIR}/run.sh`，實作前確認變數可用）。
+
+## frontmatter 布林值（CC 2.1.358 實測；sa 2027-01-01，`docs/architecture/REQ-143/`）
+
+| 寫法（`disable-model-invocation`、`user-invocable` 相同） | 判定 |
+|---|---|
+| `true`／`yes`／`on`／`1`，不分大小寫（`tRue`、`yEs`）、帶引號（`"yes"`、`" true "`）、行尾註解 | 真 |
+| `false`／`no`／`off`／`0`（同上各寫法） | 假 |
+| `maybe`、`y`、`n`、`2`、`[true]`、空值、`null`、`~` | **非真** |
+
+- 只有「欄位不存在」套預設值。欄位存在但非真時：`disable-model-invocation` 視為 `false`（模型可呼叫）；**`user-invocable` 視為 `false`（使用者不可呼叫，`/名稱` 回「This skill can only be invoked by Claude…」）**，空值亦同。
+- CC 對無法辨識的值沒有警告。
+- **需求：** ommd 照此解析兩欄位。triage SA-152 附帶缺陷草案「空值維持預設」對 `user-invocable` 與 CC 不符。
+- AC-007-BOOL-01：`disable-model-invocation: yes` → 模型呼叫被拒且不在清單；只改 `no` → 可呼叫。
+- AC-007-BOOL-02：`user-invocable:`（空值）→ `/名稱` 被拒；刪掉該行 → 可執行。
+
+## CC 2.1.358 實測：空內文與未知 frontmatter 欄位 （sa 2027-01-01，`docs/architecture/SA-3SHORT/`，bwrap 斷網、假 HOME 與假 managed 檔）
+
+| `SKILL.md` | 清單 | 呼叫（`Skill` 工具與 `/名稱` 相同） |
+|---|---|---|
+| 0 bytes | 列出，描述「Skill」 | 載入，只有「Base directory for this skill: …」 |
+| 只有 frontmatter、內文只有空白 | 列出（用 description） | 同上，內文空 |
+| 無 frontmatter | 描述取首行 | 載入內文 |
+| 未知欄位（含巢狀、`Allowed_Tools`） | 列出 | 忽略欄位，內文照常 |
+| frontmatter YAML 壞掉（未閉合 `[`） | 列出，description 仍讀到 | 內文照常 |
+
+皆不報錯、exit 0。
+
+**PM 裁決（2027-01-01）：照 CC。** 上列情形 ommd 照常列出與載入、不報錯。

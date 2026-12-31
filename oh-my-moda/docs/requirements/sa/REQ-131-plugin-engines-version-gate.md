@@ -21,13 +21,14 @@ Claude Code 2.1.323（2026-11-12）changelog，Added 節，逐字原文：
 - FR-131-03：`ommd plugin update` 必須以相同規則選取更新目標：不得更新到超出範圍的版本；無相容的更新版本時回報「已是相容最新」。
 - FR-131-04：工作階段啟動（或插件載入時點）必須檢查每個已安裝外掛的 `engines["claude-code"]`；範圍不含目前 ommd 版本者不得被載入，並須留下可見的原因（不可靜默略過）。
 - FR-131-05：因版本範圍被拒絕安裝的版本不得被寫入安裝清單或註冊為已啟用。
-- FR-131-06：`engines["claude-code"]` 值無法解析為版本範圍時，必須報錯並阻止安裝／更新（fail closed），不得忽略該欄位照常安裝。
+- FR-131-06（PM 2027-01-01 修訂，照 CC）：`engines["claude-code"]` 值無法解析為版本範圍時，安裝與載入忽略該值，`plugin list` 附 Note；`validate` 對 `claude-code` 壞值報 error（結束碼 1）。只限 `engines`，`plugin.json` 整份壞掉照現行處理。
 - FR-131-07：此閘控同時適用於 marketplace 安裝與 `/plugin install <git address>`（REQ-125）等 git 位址安裝路徑（若該路徑載入的版本可辨識）。
 
 # 非功能需求
 - NFR-131-01：範圍判定不得引入網路請求；版本比較為純本地計算。
 - NFR-131-02：閘控導致的安裝／載入失敗訊息必須包含：外掛名稱、宣告範圍、目前 ommd 版本。
 - NFR-131-03：無 `engines` 欄位的既有外掛不得受任何行為變化影響。
+- **PM 裁決（2027-01-01）：** `engines["claude-code"]` 的比對對象是固定的 Claude Code 相容版本常數（現值 `2.1.358`，lead 維護），不是 ommd 自身版本；理由：CC 外掛普遍宣告 `>=2.1.0`，比 ommd 版本會全部裝不了。本檔 FR／AC 中的「目前 ommd 版本」一律改讀為該常數；失敗訊息同時列出相容版本與 ommd 版本。
 
 # 驗收條件（可測試）
 - AC-131-01：測試 marketplace 提供同一外掛兩個版本：A（`engines["claude-code"] >= 99.0.0`）與 B（`>= 0.0.0`）。在 ommd 現行版本下執行安裝，安裝到 B。
@@ -54,3 +55,21 @@ Claude Code 2.1.323（2026-11-12）changelog，Added 節，逐字原文：
 
 # 建議里程碑
 M2 — 鎖定插件安裝正確性，建議隨 plugin 管理面（REQ-063）同批或緊隨其後。
+
+## CC 2.1.358 實測（sa 2027-01-01；`docs/architecture/SA-140/`）
+
+**閘控只作用在抓進快取的外掛（實測：git 來源）；直接讀本地資料夾的（本地 marketplace 路徑來源、`--plugin-dir`）一律照載，只附提示。** FR 須據此區分。
+
+| 項目 | 結果 |
+|---|---|
+| 範圍語法 | npm semver：精確、`>= <`、`^`、`~`、`x`、`*`、空白交集、`||`、`-` 範圍；空字串視為不限 |
+| prerelease | 版本 2.1.358：`>=2.1.358-beta` 通過、`>=2.1.359-0` 不通過 |
+| 壞值（`garbage`、數字、陣列、null、`engines` 非物件） | 安裝與載入**忽略**，`plugin list` 附 `Note: Its Claude Code range "…" isn't a version range, so it's ignored`；`validate` 對 `claude-code` 壞值報 error（結束碼 1），`engines` 非物件只報 warning |
+| 超範圍安裝 | 結束碼 1：`"p" was not installed: it needs Claude Code <範圍>, this is <版本>. Run `claude update`.` |
+| 更新到不相容版 | 結束碼 0：`Skipped — p stays at 1.0.0. Version 2.0.0 needs …` |
+| 已安裝後變超範圍 | 不載入（技能不出現）、回合照跑；`list` 為 `⚠ not loaded` 加 `Error:`；`details` 仍列元件 |
+| 本地資料夾超範圍 | 安裝與載入照常，`Note: … loads anyway, because it's read from a local folder` |
+
+- **與 PM／triage 預設不同：** 壞值 CC 是忽略，不是拒絕（FR-131-06 請對照）。
+- 未測：多版本時挑最新相容版、managed 強制。
+- **PM 裁決（2027-01-01）：照上表實測，取代與之衝突的 FR／AC。** (1) FR-131-06 撤回：壞值忽略並附 Note（這是相容性閘控，不是安全閘控）。(2) 閘控只擋抓進快取的外掛（git 來源）；本地資料夾與 `--plugin-dir` 照載附 Note。(3) 超範圍安裝 exit 1、更新 Skipped exit 0。(4) 比對對象仍是常數 `2.1.358`；訊息中的 `claude update` 改為升級 ommd 的說法。

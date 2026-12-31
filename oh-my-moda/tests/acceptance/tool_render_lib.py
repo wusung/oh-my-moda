@@ -209,14 +209,15 @@ def c7auto(name, flags, tool="bash", **kw):
 
 
 def c7user():
-    c = T("puser", [BASH("echo QA-P%d" % k) for k in (1, 2, 3)]).go("--permission-prompts", "user")
+    # REQ-304 FR-304-16：唯讀命令（echo）在互動模式免詢問；改用非唯讀的 touch 驗每次呼叫各顯示一個詢問
+    c = T("puser", [BASH("touch QA-P%d" % k) for k in (1, 2, 3)]).go("--permission-prompts", "user")
     asked = []                              # 每次詢問：(畫面上可見的詢問數, 選單內容是否為本次的指令)；選單回答後即自畫面移除，故逐次判定而非累計
     for k in (1, 2, 3):
         wait_asks(c, 20) if c.ready else None
         time.sleep(1)                       # 多等 1 秒，重複詢問會在這裡出現
         scr = c.screen()
         seg = scr[scr.rfind("Bash command"):scr.rfind("Do you want to")] if "Bash command" in scr else ""
-        asked.append((count_asks(scr), ("    echo QA-P%d" % k) in seg))
+        asked.append((count_asks(scr), ("    touch QA-P%d" % k) in seg))
         pick_yes(c)                         # 選 Yes（數字鍵 1）；v0.12.0 起 y 不作用
     L = c.end(); s = "\n".join(L)
     hit = [w for w in BAD + ["auto-approved"] if w in s]

@@ -366,3 +366,41 @@ v0.12.0 起前景指令逾時改為移入背景（例外見「Bash 逾時移入�
 - U1：A20 的「逾時不移入時仍終止整個行程群組」只依文件 L309-324，未查執行路徑。
 - U2：L4207（HTTP hook proxy 只列 HTTP_PROXY／HTTPS_PROXY）與 L4870（模型端點另看 ALL_PROXY）是否為兩套實作，未查證。
 - U3：文中 v0.11.x 以前的歷史行為（含 A13、A16 的版本界線）無法由 main 原始碼驗證。
+
+## 逐項核對（rel-pm 親自讀碼，2027-01-01）
+
+路徑相對於 `oh-my-moda/crates/`。版本界線以 `v0.11.0-rc.3`、`v0.10.0` 對照。
+
+| 項 | 核對位置 | 結論 |
+|---|---|---|
+| A1 | agent/src/loop_/prompt_answer.rs:96-103 | 正確 |
+| A2 | config/src/permission_prompts.rs:47-56 | 正確 |
+| A3 | config/src/settings/layer_merge.rs:129-145（managed）、347-350（`--settings` 為檔案層最上層） | 正確 |
+| A4 | config/src/model_pricing.rs:124-129；managed_path.rs:53-61 | 正確 |
+| A5 | agent/src/skill_listing/mod.rs:30；config/src/shell.rs:49；其餘類別見各 `debug::log` 呼叫 | 正確（列為「常用」，另有 `safe-mode`） |
+| A6 | agent/src/claude_md.rs:55-66、145-147；mentions/memory.rs:12 | 正確 |
+| A7 | agent/src/claude_md.rs:3-9、143 | 正確 |
+| A8 | agent/src/claude_md.rs:145-147、172-180 | 正確 |
+| A9 | cli/src/session_agent.rs:257、89-120；rc.3 無 `register_agent_files` | 正確 |
+| A10 | agent/src/subagent/session_agent.rs:47-59 | 正確 |
+| A11 | config/src/settings/layer_merge.rs:137-145、347 | 正確 |
+| A12 | agent/src/plugin/hooks/load.rs:175-188；loop_.rs:226 | **修正**：原改寫漏掉子代理與背景工作範圍，已補 |
+| A13 | config/src/settings/hook_events.rs `SUPPORTED`（10 筆）；cli/src/commands/hooks.rs:13-15 | 正確；刪掉同句重複引用 |
+| A14 | hooks/src/hook/session_start.rs:47-52 | 正確 |
+| A15 | agent/src/subagent.rs:433-435、479-481；subagent/builtin.rs:49 | 正確 |
+| A16 | agent/src/tool/agent.rs:308-336；rc.3 無該錯誤文字 | 正確 |
+| A17 | agent/src/subagent/definitions/mod.rs:44-46、217-218 | 正確 |
+| A18 | 同 A17 | 正確 |
+| A19 | cli/src/args.rs:254-256 | 正確 |
+| A20 | agent/src/tool/bash.rs:324-327；bash/proc_group.rs:138-161；rc.3 無 `mod migrate` | 正確（U1 解除） |
+| A21 | model/src/moda.rs:194、226-240；cli/src/commands/agent_prompt.rs:24、83-90；agent/src/agent.rs:433-468 | 正確 |
+| A22 | 文件內沒有「對照表」 | **修正**：改指本節末的畫面改變清單 |
+| A23 | cli/src/render.rs:112-122；v0.10.0 固定顯示 `N agents` | 正確 |
+| A24 | agent/src/approval_prompt.rs:31；approval_prompt/dialog.rs:152-154；rc.3 無選單 | **修正**：補「v0.12.0 起為選單」 |
+| A25 | 同 A24 | 正確 |
+| A26 | cli/src/paste.rs:189-191 | 正確（原節已刪） |
+| A27 | config/src/retention.rs:25-38 | 正確 |
+| A28 | agent/src/plugin/unsupported.rs:15-24、42-52 | 正確 |
+| M1 | config/src/env.rs:117-130；hooks/src/http/headers.rs:74 | 已補（含自訂供應商金鑰變數） |
+| M2 | hooks/src/hook/timeout.rs:6-16；user_prompt.rs:210；permission_request.rs:165、180 | 已補兩列 |
+| proxy（U2） | hooks/src/http/proxy.rs:15-54；model/src/tls/proxy_guard.rs:205-245 | 兩套實作，各自的文件敘述與程式相符；差異：HTTP hook 依網址協定選代理、不看 `ALL_PROXY`、本機直連；模型端點不分協定、會看 `ALL_PROXY`、本機也經代理。已在 hook 段註明 |

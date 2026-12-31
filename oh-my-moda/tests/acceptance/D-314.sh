@@ -283,15 +283,11 @@ def sub_p():
             check("FR-203-07-sub", "對照 default＋同 allow：子代理實際寫入", c.has("new.txt") and (c.read("old.txt") or "").startswith("new"), brief(c.res(1)[0]))
 
 # ---------- 互動（PTY） ----------
+# 互動 plan 的 Write／Edit 不列判定（PM 2027-01-01：AC-203-01-c、e 只驗 -p；互動應改為詢問，屬 D-384），只記錄觀察
 def tty_we():
     for tag, mode, perms in (("i-plan", "plan", {}), ("i-planallow", "plan", {"allow": ["Write", "Edit"]}), ("i-def", "default", {}), ("i-defallow", "default", {"allow": ["Write", "Edit"]})):
         c = Case(tag, dict(perms, defaultMode=mode), [W(), E()], files=FILES).tty(answer="1")
-        w, e = c.res(0), c.res(1)
-        info = "詢問=%d write=%s | edit=%s" % (len(c.asked), brief(w[0]), brief(e[0]))
-        if mode == "plan":
-            check("AC-203-01-c" if not perms else "AC-203-01-e", "互動 plan %s：write／edit 不詢問、不執行" % ("＋allow" if perms else "無規則"), not c.asked and not c.has("new.txt") and c.read("old.txt") == FILES["old.txt"] and PL in str(w[0]) and PL in str(e[0]), info)
-        else:
-            check("AC-203-01-c", "對照互動 default %s：%s後改檔" % (("＋allow", "不詢問") if perms else ("無規則", "詢問並答 1 ")), bool(c.asked) != bool(perms) and c.has("new.txt") and (c.read("old.txt") or "").startswith("new"), info)
+        RESULTS.append(("INFO", "D-384", "互動 %s %s write／edit" % (mode, json.dumps(perms)), "詢問=%d new.txt=%s old.txt=%r write=%s" % (len(c.asked), c.has("new.txt"), c.read("old.txt"), brief(c.res(0)[0]))))
 
 def tty_bash():
     # 選 2（No）會直接結束該回合：plan 與 default 都不再送第二次請求，故「不執行」以檔案不存在＋沒有成功結果判定
@@ -306,24 +302,24 @@ def tty_bash():
         check("AC-203-01-f", "互動 plan＋auto：touch 詢問，答 %s %s" % (ans, "執行" if runs else "不執行"), ok, "詢問=%s ran=%s result=%s" % (c.asked, c.has("ran"), brief(c.res(0)[0])))
     c = Case("ib-auto-def", {"defaultMode": "default"}, [W(), Bh("touch ran")]).tty(*AUTO)
     check("AC-203-01-f", "對照互動 default＋auto：不詢問、write 與 touch 執行", not c.asked and c.has("new.txt") and c.has("ran"), "詢問=%s" % c.asked)
-    c = Case("ib-autow", {"defaultMode": "plan"}, [W()]).tty(*AUTO)
-    check("AC-203-01-f", "互動 plan＋auto：write 不詢問、不執行", not c.asked and not c.has("new.txt") and PL in str(c.res(0)[0]), brief(c.res(0)[0]))
+    c = Case("ib-autow", {"defaultMode": "plan"}, [W()]).tty(*AUTO, answer="2")
+    check("AC-203-01-f", "互動 plan＋auto：未經使用者核准 write 不執行（詢問則答 2）", not c.has("new.txt"), "詢問=%s result=%s" % (c.asked, brief(c.res(0)[0])))
 
 def tty_switch():
     for tag, pre, args in (("is-plan", ("/plan",), []), ("is-none", (), []), ("is-planauto", ("/plan",), AUTO)):
         c = Case(tag, {"defaultMode": "default", "allow": ["Write", "Edit"]}, [W(), Bh("touch ran")], files=FILES)
         c.tty(*args, pre=pre, answer="2")
         if pre:
-            check("AC-203-01-f" if args else "AC-203-01-e", "互動 /plan 後%s：write 不執行、touch 需詢問（答 2 不執行）" % ("（啟動帶 auto）" if args else ""), not c.has("new.txt") and not c.has("ran") and len(c.asked) == 1 and PL in str(c.res(0)[0]), "詢問=%s write=%s" % (c.asked, brief(c.res(0)[0])))
+            check("AC-203-01-f" if args else "AC-203-01-d", "互動 /plan 後%s：未經核准 write、touch 都不執行（有詢問，答 2）" % ("（啟動帶 auto）" if args else ""), not c.has("new.txt") and not c.has("ran") and bool(c.asked), "詢問=%s write=%s" % (c.asked, brief(c.res(0)[0])))
         else:
-            check("AC-203-01-e", "對照未下 /plan：write（allow）執行", c.has("new.txt"), "詢問=%s" % c.asked)
+            check("AC-203-01-d", "對照未下 /plan：write（allow）執行", c.has("new.txt"), "詢問=%s" % c.asked)
 
 def tty_sub():
     turns = [("Agent", {"description": "d", "prompt": "write the file"}), W(), "sub-done", "STUB-DONE"]
     for mode in ("plan", "default"):
-        c = Case("sub-i-" + mode, {"defaultMode": mode}, turns).tty(answer="1")
+        c = Case("sub-i-" + mode, {"defaultMode": mode}, turns).tty(answer="2" if mode == "plan" else "1")
         if mode == "plan":
-            check("FR-203-07-sub", "互動 plan：子代理 write 不詢問、不寫入", not [q for q in c.asked if "new.txt" in q] and not c.has("new.txt") and c.res(1)[1] is True and PL in str(c.res(1)[0]), "詢問=%s write=%s" % (c.asked, brief(c.res(1)[0])))
+            check("FR-203-07-sub", "互動 plan：子代理未經核准不寫入（詢問則答 2）", not c.has("new.txt"), "詢問=%s write=%s" % (c.asked, brief(c.res(1)[0])))
         else:
             check("FR-203-07-sub", "對照互動 default：子代理 write 詢問、答 1 後寫入", any("new.txt" in q for q in c.asked) and c.has("new.txt"), "詢問=%s" % c.asked)
 

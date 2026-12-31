@@ -72,8 +72,9 @@ echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 60 "$BIN" --version </dev/n
 #   Auto→分類器訊息「分類器」、BypassPermissions→無權限拒絕（通過權限閘）。未生效／解析失敗會落回 Manual。
 # run <tag> <settings JSON> [旗標…]：RC、PM、INITKEYS、TRC、ERR（settings 解析警告）、RESERR（result 事件 is_error）、WROTE（Write 目標檔是否產生）
 run() { local tag=$1 st=$2; shift 2
-  printf '%s\n' "$st" > "$SETTINGS"; rm -f "$ROOT/proj/w-$tag.txt"
-  jq -nc --arg p "$ROOT/proj/w-$tag.txt" '{path:$p}' > "$SCEN"
+  local d=${WDIR:-$ROOT/proj}; mkdir -p "$d"
+  printf '%s\n' "$st" > "$SETTINGS"; rm -f "$d/w-$tag.txt"
+  jq -nc --arg p "$d/w-$tag.txt" '{path:$p}' > "$SCEN"
   # 2026-12-24 修正（REGRESS-37f7cf48f 第 1 項）：根因是 stub 寫死 CC 名稱 `Write`；rc.1 的工具名為小寫 `write`，依 D-065 回 `No such tool available: Write`，不落到權限閘。
   # 修法改在 stub：依請求的 tools 清單取實際名稱（見 stub 的 name 與輸入鍵）。不加 --tools（預設工具集含 write）。
   timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 3 "$@" "D-058 write test" </dev/null 2>&1 | head -200 > "$ROOT/out/$tag.txt"
@@ -83,7 +84,7 @@ run() { local tag=$1 st=$2; shift 2
   INITKEYS=$(jq -c 'select(.type=="system" and .subtype=="init") | keys' <<<"$J" 2>/dev/null | head -1)
   TRC=$(jq -r 'select(.type=="user") | .message.content[]? | select(.type=="tool_result") | .content|if type=="string" then . else tostring end' <<<"$J" 2>/dev/null | head -1 | cut -c1-140)
   RESERR=$(jq -r 'select(.type=="result") | .is_error' <<<"$J" 2>/dev/null | tail -1)
-  WROTE=$([ -e "$ROOT/proj/w-$tag.txt" ] && echo 有 || echo 無)
+  WROTE=$([ -e "$d/w-$tag.txt" ] && echo 有 || echo 無)
   # 2026-12-24 修正：寫入工作目錄成功時 rc.1 不附模式理由，acceptEdits 與 bypassPermissions 無法由此區分。
   # 改試工作目錄外的寫入：acceptEdits 應拒絕（附 AcceptEdits 理由），bypassPermissions 應放行；以此結果取代 TRC 判定模式。
   if [ "$TRC" = '{"success":true}' ]; then
@@ -98,7 +99,7 @@ run() { local tag=$1 st=$2; shift 2
   ERR=$(grep -iE 'unknown variant|invalid settings|invalid permission mode|settings 區段無法解析' "$ROOT/out/$tag.txt" | head -2 | cut -c1-200 | paste -sd'|')
 }
 cls() { case "$TRC" in
-  *"Manual mode"*) echo default;; *"AcceptEdits mode"*) echo acceptEdits;; *"Plan mode"*) echo plan;;
+  *"Manual mode"*) echo default;; *"AcceptEdits mode"*) echo acceptEdits;; *"Plan mode"*|*"while in plan mode"*) echo plan;;   # REQ-203 FR-203-01：plan 的拒絕文字
   *"DontAsk"*) echo dontAsk;; *"分類器"*) echo auto;; *"per-call approval required"*) echo default;; *[Pp]"ermission denied"*) echo "deny?";; "") echo "<無 tool_result>";; *) echo bypassPermissions;; esac; }
 
 declare -A EXP=([default]=default [acceptEdits]=acceptEdits [plan]=plan [auto]=auto [dontAsk]=dontAsk
@@ -109,7 +110,9 @@ run init '{}'; echo "  init 鍵：$INITKEYS；permissionMode=$PM；未設定時�
 i=0
 for key in mode defaultMode; do
   for val in $VALS; do
-    i=$((i+1)); run "$key-$val" "$(jq -nc --arg k "$key" --arg v "$val" '{permissions:{($k):$v}}')"; c=$(cls)
+    # REQ-289 FR-289-05 e：auto 對工作目錄內的 write 直接放行、不送分類器；auto 的目標放在專案外
+    WDIR=""; [ "${EXP[$val]}" = auto ] && WDIR="$ROOT/outside"
+    i=$((i+1)); run "$key-$val" "$(jq -nc --arg k "$key" --arg v "$val" '{permissions:{($k):$v}}')"; c=$(cls); WDIR=""
     if [ "${EXP[$val]}" = auto ]; then
       # auto：stub 對分類器請求也回 Write tool_use → 分類器回應無法解析。判定「分類器失敗時工具未執行」（不依版本）：
       # tool_result 為分類器拒絕訊息、Write 目標檔未產生；rc 與 result.is_error 一致即可——

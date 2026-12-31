@@ -17,3 +17,7 @@
 4. 結果寫進驗收檔，交 PM 判定。qa 不改 backlog 狀態。
 
 ## Reply
+
+### Lead 結案（2027-01-01）
+
+- **Done：** qa 補測通過（a1259747b），pm 判定 ACCEPTANCE PASS（0cef3bbc4），backlog 為 Done。

@@ -54,7 +54,7 @@
 # 功能需求 (FR)
 
 ## A. `strictPluginOnlyCustomization` 解析與語意
-- FR-165-01：解析 managed settings 之 `strictPluginOnlyCustomization`：`true` → 鎖定四個 surface（skills、agents、hooks、mcp）；陣列 → 僅鎖列出的 surface；未設定 → 不鎖。陣列中不識別的 surface 名稱**忽略不報錯**（對齊 CC：前向相容）。型別非法（非 `true`／陣列）→ 整體 managed settings 解析失敗，依 REQ-164 FR-164-10 fail-closed 語意處理。
+- FR-165-01：解析 managed settings 之 `strictPluginOnlyCustomization`：`true` → 鎖定四個 surface（skills、agents、hooks、mcp）；陣列 → 僅鎖列出的 surface；未設定 → 不鎖。陣列中不識別的 surface 名稱**忽略不報錯**（對齊 CC：前向相容）。型別非法（非布林、非陣列、非 `null`）→ 啟動不中止，視為 `true` 並印警告；`"true"` 視為 `true`；`false`、`null`、`[]` 不鎖；陣列中非字串元素比照不認得的名稱（CC 實測）。
 - FR-165-02（skills 面）：鎖定時，停止載入 `~/.claude/skills/`、專案 `.claude/skills/`、`~/.claude/commands/`、專案 `.claude/commands/`、`--add-dir` 目錄下的 skills 與自訂命令。保留：bundled skills、managed policy 目錄下的 skills、非 skills-directory 的外掛 skills。ommd 無 claude.ai 同步 skills，該路徑不適用（不載入即不存在）。
 - FR-165-03（agents 面）：鎖定時，停止載入 `~/.claude/agents/`、專案 `.claude/agents/`、`--add-dir` 目錄下的 agents。保留：內建 agents、managed policy 目錄 agents、非 skills-directory 外掛 agents。
 - FR-165-04（hooks 面）：鎖定時，(a) 停止執行 user／project／local settings 之 hooks；(b) 停止執行來自「會被 skills／agents 鎖阻擋之來源」的 skills／自訂命令／agents 之 frontmatter hooks；(c) 保留 managed settings hooks 與非 skills-directory 外掛之 hooks。skills（或其 fact：無 frontmatter hooks）仍載入——僅其 hooks 不執行（對齊 CC「frontmatter hooks stop running but the skill still loads」）。
@@ -101,7 +101,7 @@
 - AC-165-11：managed `extraKnownMarketplaces` 宣告之市集外掛，其 `allowed-tools` 生效；僅被 `strictKnownMarketplaces` 中 `hostPattern` 條目匹配之市集外掛，`allowed-tools` 被忽略。
 - AC-165-12：managed 未設兩鍵時，行為與現況一致（user／project 規則照常生效；skills-dir 外掛照常載入）。
 - AC-165-13：兩鍵出現於 user settings → 不生效且 debug log 有註記。
-- AC-165-14：`strictPluginOnlyCustomization: "yes"`（非字串陣列／true）→ managed settings 解析失敗、啟動報錯、不套用半套政策。
+- AC-165-14：managed 的 `strictPluginOnlyCustomization: "yes"` → 會話照常啟動、stderr 警告、四個 surface 全鎖（user hook 與 user MCP 伺服器不啟動）、同檔的 deny 仍生效；對照 `false` → 兩者照常。整檔非 JSON 物件 → 啟動失敗、exit 1、零模型請求。
 - AC-165-15：`--debug` 可逐筆重現被鎖定的 skills／agents／hooks／MCP 與被忽略的規則來源。
 
 # 依賴
@@ -127,3 +127,22 @@
 
 # 里程碑
 M3（PM 裁決 SA-165：backlog SA-165，M3／Medium／lead／Pending；與 REQ-164 同批或其後；依賴 REQ-164）。派工前置：(1) 本修訂合入 main（已完成）；(2) Lead 排程，且 REQ-164 先行或同批。SA-164 OQ-2 之「REQ-153 語意至本 REQ 完成前不變」續適用。
+
+# CC 2.1.358 實測：managed 值型別錯誤（sa 2027-01-01，`docs/architecture/SA-165/`）
+
+bwrap 內以 tmpfs 蓋 `/etc`，寫假的 `/etc/claude-code/managed-settings.json`；未碰本機 managed 設定。`-p`，每例同檔含 `permissions.deny`。
+
+| 鍵 | 型別錯誤時 |
+|---|---|
+| `allowManagedPermissionRulesOnly`、`allowManagedHooksOnly`、`allowManagedMcpServersOnly`、`disableSkillShellExecution` | `"true"` → 讀作 `true`；`"yes"`、`1`、`0`、`[]`、`{}` → 視為 `true`（最嚴格值）；`null` → 視為未設 |
+| `strictPluginOnlyCustomization` | `"true"`、`"yes"`、`1`、`0`、`{}`、`"hooks"`（字串）→ 視為 `true`；`null`、`[]`、`false` → 不鎖；`["nosuch"]` → 警告、不鎖；`["hooks",5]` → 只鎖 hooks |
+| `permissions.disableBypassPermissionsMode` | 非 `"disable"`（含 `true`）→ 視為 `"disable"` |
+| `permissions.deny` 寫成字串 | 該欄忽略（deny 不生效），其他鍵照常 |
+| `disableAllHooks` | 任何非布林（含 `"true"`）→ 「Failed schema validation. This field was ignored.」**不**套最嚴格值 |
+| 整檔非 JSON 物件 | exit 1「none of its settings are in effect」，零模型請求 |
+
+- 所有欄位層級錯誤都印「Managed settings contain invalid entries (remaining valid policies are still enforced)」，會話照常。
+- `allowManagedMcpServersOnly`、`disableSkillShellExecution` 只確認警告文字，未驗證實際鎖定效果。
+- 影響 REQ-164 FR-164-10：「整體解析失敗 fail-closed」只適用整檔損壞，不適用單一欄位型別錯誤（待 pm 同步）。
+- 未測：互動模式是否另有確認框、`managed-settings.d/`、遠端 managed 設定。
+

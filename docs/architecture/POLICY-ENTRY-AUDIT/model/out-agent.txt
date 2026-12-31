@@ -1,0 +1,26 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## A0 --agent model=m1，/v1/models 正常（基準）
+  -- deny m1
+   rc=1 模型請求=[]
+     | ommd: model 'm1' is not available at this endpoint. Available models:
+     |   stub
+     |   m2
+  -- 對照 deny m2
+   rc=0 模型請求=['m1']
+     | pong
+  -- 只允許 stub
+   rc=1 模型請求=[]
+     | ommd: model 'm1' is not available at this endpoint. Available models:
+     |   stub
+
+## A1 --agent model=m1，/v1/models 回 404
+  -- deny m1
+   rc=0 模型請求=['m1']
+     | pong
+  -- 對照 deny m2
+   rc=0 模型請求=['m1']
+     | pong
+  -- 只允許 stub
+   rc=0 模型請求=['m1']
+     | pong

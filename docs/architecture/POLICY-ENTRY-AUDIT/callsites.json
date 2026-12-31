@@ -1,0 +1,91 @@
+{
+ "spawn": {
+  "pattern": "(?<!fn )\\b(?:Command::new|sensitive_command|sensitive_tokio_command|ommd_self_command)\\(",
+  "why": "新的啟動位置要說明由誰決定命令、經過哪個政策判斷",
+  "allow": {
+   "agent/code_review/git.rs": [1, "固定程式 gh；git 走 repo_git"],
+   "agent/copy_command/clipboard.rs": [1, "固定的剪貼簿程式"],
+   "agent/repo_git.rs": [3, "固定程式 git，停用 repo 內可執行的設定"],
+   "agent/skills.rs": [1, "缺口 A1：技能腳本，修正後移除或改走 shell_refusal"],
+   "agent/tool/bash/memory_limit.rs": [3, "沙箱與 systemd-run 的共同入口；呼叫者另列於 shell-launcher"],
+   "agent/tool/bash/memory_limit/linux.rs": [5, "固定程式 systemctl、systemd-run"],
+   "agent/tool/bash/proc_group.rs": [1, "固定程式 taskkill（Windows）"],
+   "agent/tool/sandbox/availability.rs": [1, "固定程式 bwrap，確認能否使用"],
+   "agent/tool/sandbox/net/launcher.rs": [1, "沙箱內的啟動程式，命令已在外層判斷"],
+   "cli/app.rs": [2, "固定程式 which、tmux"],
+   "cli/commands/background/attach.rs": [1, "重新啟動 ommd 自己"],
+   "cli/commands/background/daemon.rs": [1, "重新啟動 ommd 自己"],
+   "cli/commands/background/respawn.rs": [1, "重新啟動 ommd 自己"],
+   "cli/commands/mcp/browser.rs": [3, "固定的開啟瀏覽器程式"],
+   "cli/commands/plugin/install.rs": [1, "缺口：外掛 install 命令（PLUGIN-INSTALL-COMMAND），修正後移除"],
+   "cli/commands/plugin/install/git_install.rs": [1, "固定程式 git clone，位址由使用者輸入"],
+   "cli/commands/update.rs": [1, "固定程式 brew --prefix"],
+   "cli/ide.rs": [1, "IDE 程式，由使用者選擇"],
+   "cli/instance.rs": [2, "herdr，或 OMMD_HERDR_CMD 指定的測試替身"],
+   "cli/statusline/exec.rs": [1, "缺口 B6：狀態列命令，補上 managed 限制後改寫理由"],
+   "config/env/subprocess.rs": [3, "啟動函式的定義處"],
+   "config/local_rules/ignore.rs": [2, "固定程式 git"],
+   "config/rm_guard/install.rs": [1, "執行 ommd 自己安裝的 rm 攔截程式"],
+   "config/shell.rs": [3, "shell 的組成；命令由呼叫者判斷後傳入"],
+   "hooks/hook/spawn.rs": [2, "hook 命令，由 hook_policy 過濾"],
+   "mcp/connection.rs": [1, "MCP 伺服器，由允許與封鎖清單及信任判斷過濾"]
+  }
+ },
+ "shell-launcher": {
+  "pattern": "\\bmemory_limit::launcher\\(",
+  "why": "執行模型或使用者命令的入口，只能在沙箱模組",
+  "allow": {
+   "agent/tool/sandbox.rs": [1, "不使用沙箱時的 Bash"],
+   "agent/tool/sandbox/bwrap.rs": [1, "使用沙箱時的 Bash"]
+  }
+ },
+ "tool-invoke": {
+  "pattern": "\\.(?:invoke|invoke_approved|call_by_full_name)\\(|(?<!fn )\\bexecute_skill\\(",
+  "why": "執行工具前必須經過 gate_target 或 gate_sync",
+  "allow": {
+   "agent/agent.rs": [1, "記憶擷取，固定的 MemoryTool，由 ommd 自己呼叫"],
+   "agent/loop_/file_gate.rs": [2, "共同判斷之後的執行點"],
+   "agent/loop_/prompt_answer.rs": [1, "呼叫使用者指定的核准工具"],
+   "agent/loop_/skill_shell.rs": [2, "內嵌命令，經 shell_refusal；另一處是已判斷過的 Skill 工具"],
+   "agent/slash_commands.rs": [2, "缺口 A1（技能腳本）與 B7（/run）"],
+   "agent/slash_commands/top_level_skill.rs": [1, "缺口 A1（技能腳本）"],
+   "agent/tool/enter_worktree_tool.rs": [1, "同一工具內部轉呼叫"],
+   "agent/tool/mcp/events.rs": [1, "同一工具內部轉呼叫"],
+   "agent/tool/mod.rs": [2, "Tool trait 的預設實作"],
+   "cli/commands/doctor/checks.rs": [1, "自我檢查，固定的 Grep 與暫存目錄"]
+  }
+ },
+ "settings-load": {
+  "pattern": "\\bSettings::load\\w*\\(",
+  "why": "會送模型請求或執行工具的入口，要用 load_cli_settings 或 load_settings",
+  "allow": {
+   "agent/context_command.rs": [1, "只讀，不送模型請求"],
+   "cli/commands/auth/login.rs": [1, "登入，不送模型請求"],
+   "cli/commands/auth/status.rs": [1, "只讀"],
+   "cli/commands/auto_mode/config.rs": [1, "只讀"],
+   "cli/commands/auto_mode/critique.rs": [1, "缺口 B2：會送模型請求，修正後移除"],
+   "cli/commands/doctor.rs": [1, "自我檢查"],
+   "cli/commands/insights.rs": [1, "只讀"],
+   "cli/commands/mcp/health.rs": [1, "只為登記供應商的金鑰變數"],
+   "cli/commands/purge/notes.rs": [1, "只讀計畫目錄"],
+   "cli/commands/sandbox.rs": [1, "沙箱狀態"],
+   "cli/commands/usage.rs": [2, "用量報告"],
+   "cli/commands/vim.rs": [1, "只讀"],
+   "cli/remote_control/host_tools.rs": [1, "缺口 B3：會送模型請求；修正後保留，理由改為「每條連線重新載入並檢查」"],
+   "cli/setup.rs": [1, "正式入口"],
+   "cli/setup/endpoint_trust.rs": [2, "只讀端點信任"],
+   "cli/setup/sandbox_notice.rs": [2, "只讀沙箱設定"],
+   "cli/statusline.rs": [1, "只重讀狀態列設定"]
+  }
+ },
+ "model-client": {
+  "pattern": "\\b(?:AnthropicModel|ModaModel|ChatCompletionsModel)::new\\w*\\(|\\.with_model\\(",
+  "why": "模型用戶端只能由 model_access 建立",
+  "allow": {
+   "agent/model_access.rs": [2, "正式入口"],
+   "agent/model_access/custom.rs": [1, "自訂供應商的正式入口"],
+   "agent/model_access/route.rs": [1, "switch：同一會話換模型"],
+   "cli/commands/setup_token.rs": [1, "只列出模型，用來確認憑證"]
+  }
+ }
+}

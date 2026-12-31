@@ -114,7 +114,8 @@ def mk(kind, slug, reply):
     def ans(r):
         if is_cls(r): return {"text": reply}
         if r["results"]: return {"text": "STUB-DONE"}
-        return {"tool": "bash", "input": {"command": "touch " + mark["p"]}}
+        # REQ-289 FR-289-05 e：工作目錄內的 touch 直接放行、不送分類器；sh -c 才送分類器
+        return {"tool": "bash", "input": {"command": "sh -c 'touch %s'" % mark["p"]}}
     ans.cls = True   # 分類器回覆由情境決定，不用共用段的固定 allow
     c = Case(tag, {}, ans); mark["p"] = c.proj + "/MARK"; c.mark = mark["p"]; return c
 def ncls(c): return len([r for r in c.reqs if is_cls(r)])
@@ -131,7 +132,9 @@ def i_case(reply, slug, want):
     c = mk("i", slug, reply); c.tui("--permission-mode", "auto"); c.wait(PROMPT); time.sleep(1); c.key("run it")
     ASKRX = r"Allow this action\?|Do you want to [^\n]*\?"   # v0.12.0：選單問題列（REQ-316 畫面表）或文字詢問
     c.wait(ASKRX + r"|STUB-DONE", 25); time.sleep(.5); asked = bool(re.search(ASKRX, c.hist())); before = os.path.exists(c.mark)
-    if asked: c.tm("send-keys", "-t", c.tag, "-l", "2"); time.sleep(1)   # 選 No（數字鍵 2，不送 Enter）：中斷回合，不再 wait STUB-DONE
+    # 選 No（不送 Enter）：中斷回合，不再 wait STUB-DONE。No 的編號依選單項數而異（REQ-316 FR-316-08），從畫面取
+    no = re.findall(r"(\d)\.\s*No\b", c.hist()) if asked else []
+    if asked: c.tm("send-keys", "-t", c.tag, "-l", no[-1] if no else "n"); time.sleep(1)
     time.sleep(.8); ex = os.path.exists(c.mark); err, tr = result(c); n = ncls(c); scr = c.hist(); put("%s/%s.screen" % (ROOT, c.tag), scr)
     c.tm("kill-session", "-t", c.tag)
     why = [l.strip() for l in scr.split("\n") if "失敗類別" in l or "determine safety" in l]

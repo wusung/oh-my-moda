@@ -1,0 +1,5 @@
+情境 statusline，0.0.0-main.gb696c428b (oh my jet)
+專案層 statusLine，已信任（對照）：已執行；畫面有 trust 字樣：False
+專案層 statusLine，已信任＋managed allowManagedHooksOnly：已執行；畫面有 trust 字樣：False
+專案層 statusLine，已信任＋managed disableAllHooks：已執行；畫面有 trust 字樣：False
+專案層 statusLine，未信任，信任詢問尚未回答：沒有執行；畫面有 trust 字樣：True
