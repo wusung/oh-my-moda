@@ -214,3 +214,21 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - 2026-12-23：PM 採用（dfb400f51），OQ-9 裁決為豁免本會話 scratchpad 的讀寫；同步 FR-172-09、OQ-7，新增 AC-172-19。
 - 2026-12-23：依 PM 派工，FR-172-23、AC-172-13 註明畫面部分在 SA-335 完成前只適用 `/context all`。
 - 2026-12-26：依 PM 裁決（D-182，PR #690，a3c578ff8）移除 `fs` 工具條文：刪除 FR-172-21、AC-172-16，FR-172-03／04 與 AC-172-15／19 的 fs 子句，背景段改為已移除；AC-172-02 啟動旗標改為 `--permission-mode bypassPermissions`（等義；`--dangerously-skip-permissions` 屬 SA-019）。
+
+## `bypassPermissions` 下的讀檔命令（sa 2027-01-01，CC 2.1.358 實測；SA-019 design.md G7，待 PM 裁決）
+
+`--permission-mode bypassPermissions`，只差表中一個條件。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/blockreads-cat/out/cc-2.1.358.txt`。
+
+| `Bash` 命令 | `blockReads` | `-p` | 互動 |
+|---|---|---|---|
+| `cat <外部檔>` | 開 | 拒絕：`Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, …` | **詢問**（`Do you want to proceed?`，框內同一段文字） |
+| `cat <外部檔>` | 關 | 執行 | 執行，不詢問 |
+| `cat <工作目錄內檔>` | 開 | 執行 | 執行，不詢問 |
+| `cat <外部檔>`＋allow `Bash(cat:*)` | 開 | 拒絕 | 詢問 |
+| `(cat in.txt)`（子 shell，檔在工作目錄內） | 開 | 拒絕：`A subshell cannot be checked against the read block; …` | 詢問 |
+
+- 文件（permission-modes「Actions no mode auto-approves」、settings-reference）：認得的讀檔命令在 `bypassPermissions` 也詢問；shell 解析器追不到的命令（子 shell、多次 `cd`）即使只用內部路徑也詢問。
+- ommd 現況：`blockReads` 只限檔案工具，bypass 的 `cat <外部檔>` 讀得到（SA-019 design.md G7）。本檔「不在本 REQ 範圍」的「block 不限制 shell」只對「檔案工具式的直接拒絕」成立，對詢問不成立。
+- 建議（預設，另立任務）：`blockReads` 開啟時，認得的讀檔命令讀工作目錄外，或命令無法解析 → 任何模式（含 bypass、有 allow 規則）都詢問，`-p` 拒絕。
+- 未測：`cat` 以外的命令清單、沙盒啟用時、`auto`／`plan` 模式。
+

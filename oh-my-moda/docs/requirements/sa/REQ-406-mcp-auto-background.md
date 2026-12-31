@@ -119,6 +119,19 @@ MCP tool "<server>/<tool>" is still running after <n>s. It was moved to the back
 
 未實測：hook 阻擋通知時的結果；通知併入進行中回合時是否執行。
 
+## `-p` 回合遇到 API 錯誤時的背景項（sa 2027-01-01，CC 2.1.358；SA-420 design.md 第 8 節第 10 項，待 PM 裁決）
+
+`CLAUDE_CODE_MAX_RETRIES=0`，假端點只在指定的那一次請求回 500／401。`Agent`、背景 MCP、背景 `Bash` 三種結果相同（401 與兩次錯誤只測 `Agent`）。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/p-apierr/out/`（`cc-2.1.358.txt`、`cc-2.1.358-exit.txt`）。
+
+- **CC 不停止背景項，照常等它完成**，再以通知開始下一個回合；出錯的回合是一筆 `result`（`is_error: true`，`subtype` 仍為 `success`，`result` 為 `API Error: …`）。
+- 通知回合出錯時，其他尚未完成的背景項也照等，之後的通知回合照常執行。
+- 結束碼依**最後一個回合**：前面出錯、最後成功 → 0；最後出錯 → 1。`json` 只輸出最後一筆，前面的錯誤看不到。
+- 對照：沒有背景項時第一個請求 500 → 立即結束、結束碼 1。
+- FR-406-13：`-p` 的回合遇到 API 錯誤（`--max-turns` 以外亦同）不取消背景項；輸出與結束碼照上列（`Agent` 背景、背景 `Bash` 同一套）。
+- AC-406-15（FR-406-13）：啟動背景項後讓第一回合的下一個請求回 500 → 背景項完成、通知回合執行、兩筆 `result`、結束碼 0。只改「通知回合的請求也回 500」→ 結束碼 1。對照：不啟動背景項、同樣 500 → 一筆 `result`、結束碼 1。
+- 與 design.md 預設（第一回合或通知回合出錯時停止所有項目並結束）**不同**。
+- 未測：串流中途錯誤、連線錯誤、會重試的情形、`--fallback-model`。
+
 # 與其他項目的關係
 
 | 項目 | 關係 |
@@ -154,3 +167,4 @@ MCP tasks 擴充（伺服器端任務、`McpTaskCheck`）、claude.ai connectors
 - 2027-01-01：實測 `-p` 背景回合的 `result`／`num_turns`／`--max-turns`，新增 FR-406-11、AC-406-12、13（sa）。
 - 2027-01-01：新增 FR-406-12、AC-406-14（通知執行 `UserPromptSubmit`）（sa）。
 - 2027-01-01（PM）：未設 `--max-budget-usd` 時，通知觸發的回合沒有總量上限（照 CC），寫入使用說明。
+- 2027-01-01：補 `-p` API 錯誤時背景項的 CC 實測（FR-406-13、AC-406-15）（sa）。
