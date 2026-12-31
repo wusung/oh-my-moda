@@ -362,6 +362,7 @@ mod sa203_redo_status_mode;
 mod sa210_fixed_bar;
 mod sa210_turn_status;
 mod sa217_agent_prompt;
+mod sa220_session;
 mod sa221_auth_request_path;
 mod sa305_mcp_tools;
 mod sa305_support;

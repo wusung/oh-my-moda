@@ -1072,18 +1072,21 @@ v0.11.0 起的其他畫面規則：
 
 ### ommd session 子命令（SA-220 / REQ-219）
 
-`ommd session` 提供會話管理子命令，全部由 `ommd session --help` 列出：
+（v0.12.0 起，尚未出版）
 
-- `session list`：列出所有會話（搬移自舊 `agents` 子命令，無行為改動）。
-- `session attach <id|name>`：附加至指定會話。
-- `session logs <id|name>`：顯示會話日誌。
-- `session stop <id>` / `session kill <id>`：停止／終止會話。
-- `session rm <id>`：移除會話。
-- `session respawn [id]`：重新生成會話；未給 id 時重新生成最近會話。
-- `session respawn-one`：重新生成最近的已停止／終止會話；找不到時回報 "No stopped or terminated background session to respawn"。
-- `session create`：建立新背景會話並印出會話 ID。
+`ommd session` 是相容入口，管理的背景工作階段與頂層命令相同（含 `ommd --bg` 建立的工作階段）。參數、輸出、結束碼與信任判定都和對應的頂層命令一致：
 
-會話不存在時各命令回報 "Session not found: <id>"；會話管理在 DontAsk 權限模式下執行，遵守既有權限模式（NFR-219-02／NFR-219-04）。
+- `session list`：先列背景工作階段（同 `ommd agents`），再列已儲存的對話。
+- `session attach <id|name>`：同 `ommd attach`。
+- `session logs <id|name>`：同 `ommd logs`。
+- `session stop <id>`／`session kill <id>`：同 `ommd stop`。
+- `session rm <id>`：同 `ommd rm`。
+- `session respawn [id]`／`session respawn --all`：同 `ommd respawn`。
+
+已移除的子命令結束碼為 2，stderr 印出替代命令：
+
+- `session create` → `ommd --bg "<prompt>"`
+- `session respawn-one` → `ommd respawn <id>`
 
 （對應 SA-220）
 

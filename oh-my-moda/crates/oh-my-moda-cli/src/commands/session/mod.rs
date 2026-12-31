@@ -1,88 +1,74 @@
-use crate::*;
+//! `ommd session`（REQ-219）：既有使用者的相容入口。
+//! 各子命令呼叫頂層命令的同一套實作與儲存（FR-219-10），不建立 Agent、模型或 MCP 連線（FR-219-11）。
 
-mod attach;
-mod create;
-mod kill;
+use crate::commands;
+use crate::Args;
+
 mod list;
-mod logs;
-mod respawn;
-mod respawn_one;
-mod rm;
-mod stop;
+mod removed;
 
-pub(crate) async fn run(session_cmd: SessionCommands, args: Args, _mcp_config: McpConfig) {
-    // Extract needed args fields before calling load_settings to avoid moving parts of args
-    let permission_prompts = args.permission_prompts;
-    let safe_mode = args.safe_mode;
-    let fallback_model = args.fallback_model.as_deref();
-    let autocompact = args.autocompact.as_deref();
+/// Commands for `ommd session`.
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum SessionCommands {
+    /// Attach to a background session. Same as `ommd attach`.
+    Attach {
+        /// Short id, UUID or name prefix of the session.
+        id: String,
+    },
+    /// Removed (FR-219-09).
+    #[command(hide = true, disable_help_flag = true)]
+    Create {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<String>,
+    },
+    /// Stop a background session. Same as `ommd kill`.
+    Kill {
+        /// Short id, UUID or name prefix of the session.
+        id: String,
+    },
+    /// List background sessions (same as `ommd agents`), then stored conversations.
+    List,
+    /// Print a background session's recent output. Same as `ommd logs`.
+    Logs {
+        /// Short id, UUID or name prefix of the session.
+        id: String,
+    },
+    /// Restart a background session's process. Same as `ommd respawn`.
+    Respawn {
+        /// Restart every running background session.
+        #[arg(long, conflicts_with = "id")]
+        all: bool,
+        /// Short id, UUID or name prefix of the session; omitted means the newest one.
+        id: Option<String>,
+    },
+    /// Removed (FR-219-08).
+    #[command(hide = true, disable_help_flag = true)]
+    RespawnOne {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        _args: Vec<String>,
+    },
+    /// Remove a stopped or exited background session. Same as `ommd rm`.
+    Rm {
+        /// Short id, UUID or name prefix of the session.
+        id: String,
+    },
+    /// Stop a background session. Same as `ommd stop`.
+    Stop {
+        /// Short id, UUID or name prefix of the session.
+        id: String,
+    },
+}
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, false);
-    // Set permission mode to DontAsk to avoid prompts for session
-    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
-    let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
-    crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次
-    let settings = Arc::new(settings);
-    let model = model_access::moda_session(&*settings);
-    let mut agent = Agent::new(model, settings.clone());
-    crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
-    agent.set_default_agent_type(args.agent.clone());
-    agent.system_prompt_append = args.append_system_prompt;
-    agent.prompt_suggestions = args.prompt_suggestions;
-
-    // Load custom agent types from --agents（REQ-035：safe mode 忽略；`--agents-file` 使用時
-    // 於 stderr 印一次 deprecation；無效時 exit 1）。
-    if !args.safe_mode {
-        if let Some(agents_input) = &args.agents {
-            if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
-                &mut agent,
-                agents_input,
-                args.agents_file,
-                false,
-            ) {
-                std::process::exit(1);
-            }
-        }
-    }
-
-    // Import session management functions
-    use oh_my_moda_agent::session::{SessionManager, SessionCommands};
-    use std::sync::Arc;
-
-    // Create a session manager that shares the agent's subagent manager
-    let session_manager = SessionManager::new(agent.subagent_manager.clone());
-
-    match session_cmd {
-        SessionCommands::List => {
-            list::run(&session_manager);
-        }
-        SessionCommands::Attach { id } => {
-            attach::run(id, &session_manager);
-        }
-        SessionCommands::Logs { id } => {
-            logs::run(id, &session_manager);
-        }
-        SessionCommands::Stop { id } => {
-            stop::run(id, &session_manager);
-        }
-        SessionCommands::Kill { id } => {
-            kill::run(id, &session_manager);
-        }
-        SessionCommands::Rm { id } => {
-            rm::run(id, &session_manager);
-        }
-        SessionCommands::Respawn { id } => {
-            respawn::run(id, &session_manager);
-        }
-        SessionCommands::RespawnOne => {
-            respawn_one::run(&session_manager);
-        }
-        SessionCommands::Create { name } => {
-            create::run(
-                name,
-                args.agent.as_deref().unwrap_or("default"),
-                &session_manager,
-            );
-        }
+pub(crate) fn run(cmd: SessionCommands, args: Args) {
+    match cmd {
+        SessionCommands::Attach { id } => commands::attach::run(id),
+        SessionCommands::Create { .. } => removed::run("create", "ommd --bg \"<prompt>\""),
+        SessionCommands::Kill { id } => commands::kill::run(id),
+        SessionCommands::List => list::run(&args),
+        SessionCommands::Logs { id } => commands::logs::run(id),
+        SessionCommands::Respawn { all, id } => commands::respawn::run(id, all),
+        SessionCommands::RespawnOne { .. } => removed::run("respawn-one", "ommd respawn <id>"),
+        SessionCommands::Rm { id } => commands::rm::run(id),
+        SessionCommands::Stop { id } => commands::stop::run(id),
     }
 }

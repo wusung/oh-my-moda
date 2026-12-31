@@ -49,7 +49,6 @@ pub mod slash_commands;
 pub mod stream_status;
 pub mod terminal_text;
 pub mod todo;
-pub mod session;
 mod session_binding;
 mod system_reminder;
 pub mod tool_usage_policy;
