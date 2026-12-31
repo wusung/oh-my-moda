@@ -26,12 +26,12 @@
   ```
 
   - **判斷格式：** 物件含 `multiplier` 或 `overrides` 時，整個物件以 CC 格式解析；否則以 ommd 既有格式解析（FR-081-09）。
-  - **`multiplier`：** 大於 0、不超過 10。套用在所有算出的費用，不論該模型有沒有 `overrides`，並在 `overrides` 之後套用。
+  - **`multiplier`：** 大於 0、不超過 10。套用在有單價的模型所算出的費用，不論有沒有 `overrides`，在 `overrides` 之後套用。沒有單價的模型（無 `overrides` 列、不在內建價格表）不套用。自訂供應商的模型只有在有完全相同鍵的 `overrides` 列時套用。
   - **`overrides`：** 鍵為模型 ID，值須有 `input`、`output`、`cacheRead`、`cacheWrite5m`、`cacheWrite1h` 五項，單位為每 1M tokens 美元，範圍 0～10000。舊鍵 `cacheWrite` 填入沒有寫的那一個快取寫入欄位。
-  - **`longPrompt`：** Haiku 5.5 的列可另含此物件，內容為 `abovePromptTokens: 100000` 與上述五項。以單次請求的提示 token 數判斷，不以會話累計判斷；分級規則與 D-238 相同。
-  - **列的適用範圍：** 鍵是內建模型的 ID 時，也適用該模型帶日期的 ID 與雲端供應商的 ID；其他鍵只適用完全相同的 ID。兩者都符合時以完全相同者為準。REQ-323 的 `provider/model` 只比對完全相同的鍵，不套用內建模型的列。
-  - **單價照寫的值使用，** 不加計 `/usage` 的 1.1 倍；沒有 `overrides` 的模型維持現行計算，再乘 `multiplier`。
-  - **無效內容：** 無效的列或 `multiplier` 單獨捨棄，其餘照用。
+  - **`longPrompt`：** 只限 Haiku 5.5（`claude-haiku-5-5`）的列，內容為 `abovePromptTokens: 100000` 與上述五項。以單次請求的提示 token 數判斷，不以會話累計判斷；分級規則與 D-238 相同。內容無效（費率缺少或無效、`abovePromptTokens` 不是 100000）時只捨棄 `longPrompt`，該列其餘費率照用。
+  - **列的適用範圍：** 鍵是內建模型的 ID（不含日期與供應商前後綴）時，也適用該模型帶日期的 ID 與雲端供應商的 ID。帶日期的鍵與其他鍵只比對完全相同的 ID。兩者都符合時以完全相同者為準。REQ-323 的 `provider/model` 只比對完全相同的鍵。
+  - **單價照寫的值使用：** `overrides` 的單價不乘 `/usage` 的 1.1；沒有 `overrides` 的內建模型維持現行計算，再乘 `multiplier`。
+  - **無效內容：** 無效的列或 `multiplier` 單獨捨棄，其餘照用。任一寫入單價（`cacheWrite5m`、`cacheWrite1h`、`cacheWrite`）寫了但無效 → 整列捨棄，不以另一個鍵代替。
 - FR-081-09（D-240）：ommd 既有格式照舊可用：單一數字、`{"<模型>": 倍率或費率, "*": …}`，以及 `…PerMillion` 別名。費率物件同時接受 `cacheWrite5m`、`cacheWrite1h`；只寫 `cacheWrite` 時兩種寫入都用它。
 - FR-081-10（D-240）：下列情況必須警告一次，內容含鍵的路徑與原因：無效的值、無法辨識的鍵、CC 格式缺少必要費率（該列捨棄）、既有格式缺少費率（照舊以 0 計，但要說明）、CC 格式中混入既有格式的模型鍵（忽略該鍵）。警告寫到 stderr，`-p` 的 stdout 不受影響；狀態列不顯示警告。
 - FR-081-03：系統必須實作 Prompt cache 行：requests、命中率、misses（含最後 miss 時間與 recache tokens）、expected rebuilds、warm/cold 與 TTL；無 API cache 回報時顯示 `no prompt caching reported by the API`。
@@ -58,6 +58,10 @@
 - AC-081-08（FR-08）：只寫 `cacheWrite: 3` → 兩種寫入都是 3；另寫 `cacheWrite1h: 5` → 5 分鐘為 3、1 小時為 5。缺少 `output` → 該列捨棄並警告，其他列照用。
 - AC-081-09（FR-08）：以 `claude-sonnet-4-6` 為鍵 → 帶日期的 ID 也適用。以 `my-alias` 為鍵 → `my-alias-2` 不適用。
 - AC-081-10（FR-08）：Haiku 5.5 含 `longPrompt`，兩次請求的提示各為 60,000 tokens → 都用一般單價；一次請求 100,001 tokens → 用 `longPrompt` 單價。
+- AC-081-18（FR-08）：鍵為帶日期的 ID → 只有該 ID 適用，不帶日期的 ID 用原價。
+- AC-081-19（FR-08）：Haiku 5.5 列的 `longPrompt.abovePromptTokens` 寫 200000 → 警告，100,001 tokens 的請求用該列一般單價；寫 100000 → 用 `longPrompt` 單價。
+- AC-081-20（FR-08）：`cacheWrite: 3` 另寫 `cacheWrite5m: -1` → 整列捨棄、用原價；拿掉 `cacheWrite5m` → 該列生效。
+- AC-081-21（FR-08）：`multiplier: 0.5`、模型沒有單價 → `-p` 的預設價估算與未設定時相同；有單價的模型為一半。
 - AC-081-11（FR-09）：`0.5`、`{"m": 0.5, "*": 0.8}`、只有 `cacheWrite` 的費率物件、`inputPerMillion` 等別名 → 結果與修改前相同。
 - AC-081-12（FR-10）：`{"multiplier": 0.5, "m": 0.8, "overides": {}}` → `multiplier` 生效，`m` 與 `overides` 各警告一次。使用者層、專案層、`--settings` 的 `modelPricing` → 不生效。
 - AC-081-03：模擬 usage 端點 429 且本機有 30 分鐘內快照 → 顯示 Last-known 區塊與快照年齡；無快照 → 顯示明確錯誤而非空白。
@@ -68,6 +72,10 @@
 - AC-081-15（FR-11）：請求中斷，最後一則使用者輸入沒有回覆 → 該則計入估算並標示，之前的數字不變。
 - AC-081-16（FR-11）：以 AC-081-13 的 MCP 會話查看 breakdown → share 以端點回報的總量為分母；工具結果的估算大於總量時顯示 100%，不超過。`/usage`、`/cost`、`/stats` 與同名子命令結果一致。
 - AC-081-17（FR-11）：AC-081-13 的 MCP 會話，以及同時有、無端點用量的會話，各取一次狀態列 JSON → `cost.total_cost_usd` 與 `/usage` 的花費採用相同的 token 數；比對時以同一套費率換算（含是否乘 1.1）。AC-076-07～09 仍通過。
+
+# 現況（2026-12-31，main `30f701c36`）
+- FR-081-08～10 的上列行為在 `crates/oh-my-moda-config/src/model_pricing.rs`、`model_pricing/parse.rs`、`price_table.rs`、`run_cost.rs`。
+- 沒有單價的模型在 `-p` 以預設價估算（`run_cost.rs` 的 `default_price`），不乘 `multiplier`。CC 對未知模型是否套用 `multiplier`：未查到。
 
 # 相依
 - REQ-070-setup-token-command / REQ-064-auth-command（方案與認證狀態來源）。
@@ -84,3 +92,6 @@ M2 — 與計費/用量相關的可見性功能；與 statusline、max-budget �
 - `modelPricing` 的 managed-settings 傳遞方式（ommd 是否有組織管理平面）？
 - `f` 快捷鍵（auto-fix 建議）是否同步實作，或先僅顯示建議？
 - 本地歷史存放位置與保留期（預設 30 天？）是否對齊 `cleanupPeriodDays`？
+
+# 變更紀錄
+- 2026-12-31：回填 D-240 裁決並核對 main：FR-081-08 寫明 `longPrompt` 的限制、帶日期鍵、寫入單價無效、無單價模型不套 `multiplier`、`overrides` 不乘 1.1；新增 AC-081-18～21 與「現況」節。
