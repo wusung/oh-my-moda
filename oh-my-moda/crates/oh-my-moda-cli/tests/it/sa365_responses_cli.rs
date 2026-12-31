@@ -34,7 +34,7 @@ impl SseStub {
             for stream in listener.incoming().flatten() {
                 let posts = Arc::clone(&posts2);
                 thread::spawn(move || {
-                    let _ = read_request(stream);
+                    let _ = read_request(&mut stream);
                     let body: String = TOOLS_FIXTURE
                         .lines()
                         .filter(|l| !l.trim().is_empty())
@@ -57,7 +57,7 @@ impl SseStub {
     }
 }
 
-fn read_request(mut stream: TcpStream) -> Option<(String, Value)> {
+fn read_request(stream: &mut TcpStream) -> Option<Value> {
     stream.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
     let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
     loop {
@@ -71,7 +71,7 @@ fn read_request(mut stream: TcpStream) -> Option<(String, Value)> {
             .unwrap_or(0);
         if buf.len() >= pos + 4 + len {
             let body = serde_json::from_slice(&buf[pos + 4..pos + 4 + len]).unwrap_or_default();
-            return Some((head.to_string(), body));
+            return Some(body);
         }
     }
 }
