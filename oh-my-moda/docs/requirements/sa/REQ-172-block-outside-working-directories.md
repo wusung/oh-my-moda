@@ -217,7 +217,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 
 ## `bypassPermissions` 下的讀檔命令（sa 2027-01-01，CC 2.1.358 實測；SA-019 design.md G7）
 
-**PM 裁決（2027-01-01）：照 CC，採下列「建議」為規格（SA-437）。** `deny` 仍優先。AC-437-01：bypass＋`blockReads`，`cat <外部檔>`（含 allow `Bash(cat:*)`）→ 互動詢問、`-p` 拒絕且內容不出現在請求；`(cat in.txt)` 同樣處理。對照：只關 `blockReads` → 執行不詢問；`cat <工作目錄內檔>` → 執行。
+**PM 裁決（2027-01-01）：照 CC，採下列「建議」為規格（SA-437）。** `deny` 仍優先。AC-437-01：bypass＋`blockReads`，`cat <外部檔>`（含 allow `Bash(cat:*)`）→ 互動詢問、`-p` 拒絕且內容不出現在請求；`(cat in.txt)` 同樣處理。對照：只關 `blockReads` → 執行不詢問；`cat <工作目錄內檔>` → 執行。**PM 2027-01-01 補裁決：** `python` 等直譯器與不認得的程式不分析、照常放行，使用說明寫明此限制；`PermissionRequest` hook 與 `--permission-prompt-tool` 可以核准。
 
 `--permission-mode bypassPermissions`，只差表中一個條件。輸出：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/blockreads-cat/out/cc-2.1.358.txt`。
 
