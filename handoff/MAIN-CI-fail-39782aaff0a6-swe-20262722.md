@@ -36,3 +36,13 @@ PR #1060（SA-365）給 `SessionRecord` 加了 `agent_provider` 欄位；PR #105
 不寫測試報告、不合併、不移除 worktree、不直接執行 gh、不在本機跑 `cargo test`。
 
 ## Reply
+
+### MAIN-CI-fail-39782aaff0a6：main 的測試編譯失敗已修正（2026-12-31）
+
+commit：`2e7cdf4da9f5511b722dc2b2307e554ffa27a0f2`（worktree MAIN-CI-fail-39782aaff0a6-swe-20262722，1 個檔 1 行新增，`crates/oh-my-moda-agent/src/loop_/compact_carry/tests.rs` 補 `agent_provider: None,`，不改產品碼）
+
+測試結果（GitHub Actions）：oh-my-moda-agent `--lib` 1510 項通過（run 52883889873）
+
+PR：TASKPR OPEN #1063 https://github.com/wusung/oh-my-moda/pull/1063（PR 紀錄 `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-39782aaff0a6-merge-platform.md`）
+
+本輪結束，停下等待审查；D-098 的 PR 之後再開。
