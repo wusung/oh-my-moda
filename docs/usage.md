@@ -4930,7 +4930,6 @@ ommd 在第一次需要時依下列順序選擇 bash，之後整個會話不變�
 - 不載入 `~/.bashrc`、`~/.bash_profile`，所以其中的別名與函式不能使用。
 - 命令的環境不含 `BASH_ENV`、`ENV`、`SHELLOPTS`、`BASHOPTS`、`POSIXLY_CORRECT`、`BASH_COMPAT`。依賴 `BASH_ENV` 載入環境時，請在啟動 ommd 前先載入。命令中的 `SHELL` 是選用的 bash。
 - 專案設定檔（`.claude/settings.json`、`.claude/settings.local.json`、`ommd.json`）的 `env` 不能設定以上變數、`OMMD_SHELL`、`CLAUDE_CODE_SHELL` 與 `BASH_FUNC_*`。
-- 沒有執行權限的技能腳本：第一行指定 `sh` 時用 `sh`，其餘用 bash。
 - hook、`statusLine` 與外掛安裝命令仍以 `sh` 執行，請使用 POSIX 語法。
 
 針對個別命令設定的 `allow` 規則，不適用 `bash -c` 內的命令；`deny`、`ask` 會比對其中看得到的命令。核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。
@@ -5351,7 +5350,7 @@ v0.11.0 起：
 
 模型會在系統提示中看到可用技能的名稱與描述，工作內容符合時自行以 `Skill` 工具載入，不必由你輸入 `/名稱`。互動模式、`-p` 與 subagent 都適用。
 
-互動模式另有 `/skill` 子指令：`available`（列出已安裝技能）、`load <名稱>`、`list`（已載入）、`remove <名稱>`、`help`。`/skill <名稱> [參數]` 只在畫面印出腳本輸出或技能內文，不送給模型；要讓模型執行技能，請用 `/<名稱>`。`/skill-doctor` 列出本會話已載入技能的描述、目錄與腳本路徑，沒有已載入的技能時顯示 `No skills loaded.`。
+互動模式另有 `/skill` 子指令：`available`（列出已安裝技能）、`load <名稱>`、`list`（已載入）、`remove <名稱>`、`help`。`/skill <名稱> [參數]` 只在畫面印出技能內文，不送給模型，也不執行任何命令；要讓模型執行技能，請用 `/<名稱>`。`/skill-doctor` 列出本會話已載入技能的描述與目錄，沒有已載入的技能時顯示 `No skills loaded.`。
 
 清單包含使用者技能（`~/.claude/skills/`）、專案技能（`.claude/skills/`）、自訂命令（`.claude/commands/`）與外掛技能（名稱為 `外掛:技能`）。另可用設定 `skills.paths`（目錄清單，預設空）加入其他技能目錄，每個技能放在 `<目錄>/<名稱>/SKILL.md`，請寫絕對路徑（不展開 `~`）；`skills.auto_load`（預設 `true`）設為 `false` 時忽略 `skills.paths`，預設的技能目錄不受影響。每個技能一列：
 
@@ -5391,6 +5390,18 @@ arguments: [issue, branch]
 
 **在技能內文執行命令**（v0.12.0 起，尚未出版）
 
+叫用技能只載入內文。技能目錄中的 `run.sh` 與 frontmatter `script`、`timeout_secs` 不再自動執行（忽略並警告）；更早的版本以 `/<名稱>` 或 `/skill <名稱>` 叫用時可能直接執行腳本，不經權限判斷、沙箱與 managed 設定。原本靠腳本的技能，改在內文寫內嵌命令：
+
+````markdown
+---
+description: 執行技能的腳本
+allowed-tools: Bash(bash ${CLAUDE_SKILL_DIR}/run.sh *)
+---
+!`bash ${CLAUDE_SKILL_DIR}/run.sh $ARGUMENTS`
+````
+
+腳本拿不到原本的 `OMMD_SKILL_NAME`、`OMMD_SKILL_DIR`，需要時改用參數傳入。`--bare`、`--safe-mode`、`--disable-slash-commands` 與 `skills.auto_load: false`（`/skill load` 明確載入者除外）下，內嵌命令不執行。
+
 技能送給模型之前，ommd 先執行內文中的命令，並換成它的輸出：
 
 ````markdown
@@ -5427,7 +5438,7 @@ npm test --silent
 
 - 同名時依序採用：ommd 內建命令、使用者技能、專案技能、自訂命令、外掛技能。
 - frontmatter 設 `user-invocable: false` 的技能不能這樣執行，畫面會說明只能由模型使用。設 `disable-model-invocation: true` 的技能仍可執行。
-- `.claude/skills` 內的 `run.sh` 等腳本不會自動執行；模型依技能內文決定是否執行，並照一般權限規則處理。
+- 任何來源的技能（含 `skills.paths` 與外掛）都不會自動執行 `run.sh` 等腳本；模型依技能內文決定是否以 Bash 執行，照一般權限規則處理。
 - `--bare`、`--safe-mode`、`--disable-slash-commands` 不載入使用者與專案的技能及命令。
 - `-p` 也支援這個寫法（v0.12.0 起，尚未出版）；更早的版本會把 `/<名稱>` 當成一般文字。
 
@@ -6160,7 +6171,7 @@ v0.12.0 起（尚未出版），ommd 執行的命令以名稱執行 `rm` 時，�
 - 指向這些目錄的連結，結尾沒有 `/` 時只會刪除連結，不攔截。
 - 攔截時結束碼是 1，stderr 指出是哪個目標。同一行後面的命令照常執行。
 - 任何權限模式、`allow` 規則與 hook 都不能略過，也沒有停用的設定。確實要刪除時，請自行在終端機執行。
-- 適用於 Bash 工具（含子代理、沙箱內外）與技能腳本。hook、`statusLine`、MCP 伺服器與外掛安裝命令不適用。
+- 適用於 Bash 工具（含子代理、沙箱內外）與技能的內嵌命令。hook、`statusLine`、MCP 伺服器與外掛安裝命令不適用。
 - 執行前的檢查（見上一節）不變，仍先執行。
 
 **對環境的影響**

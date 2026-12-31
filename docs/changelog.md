@@ -6,6 +6,7 @@
 
 **權限、信任與沙箱**
 
+- D-413: 叫用技能不再直接執行 `run.sh` 或 frontmatter `script`（原本不經權限判斷、沙箱與 managed 設定）。要執行腳本，請在技能內文寫 `` !`bash ${CLAUDE_SKILL_DIR}/run.sh $ARGUMENTS` `` 或由模型以 Bash 執行。
 - SA-322: 單一斜線開頭的檔案權限規則，起點改依所在設定檔決定。
   - 原本的 allow `Edit(/home/u/p/**)` 不再放行該絕對路徑，請改用 `Edit(//home/u/p/**)`。
   - 專案內有同名目錄時（例如 `etc/`），專案層與 local 層的 deny `Read(/etc/**)` 只擋專案內的目錄，也不警告。要擋系統目錄請改用 `Read(//etc/**)`。managed 與命令列的 deny、ask 兩邊都擋，並警告。
