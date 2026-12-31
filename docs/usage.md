@@ -2722,6 +2722,17 @@ warning: permission-mode-gate key=permissions.disableBypassPermissionsMode sourc
 
 （對應 SA-175）
 
+v0.12.0 起（尚未出版）：`enforceAvailableModels` 的層級裁決（AC-175-16、FR-175-02）：
+
+| managed 設定檔 | `enforceAvailableModels` 的來源 | 警告 |
+|---|---|---|
+| 不存在，或內容是 `{}` | file 層 | 沒有忽略警告 |
+| 至少有一個鍵（任何鍵），有設 enforce | managed 的值 | file 層也有設時恰一條，沿用現有文字 |
+| 至少有一個鍵，沒設 enforce | 視為 `false` | file 層有設時恰一條：`managed settings 存在但未設 enforceAvailableModels，視為 false；已忽略 {src} 的設定` |
+
+- `availableModels` 的合併規則不變（OQ-9）：managed 只設 `enforceAvailableModels`、清單在 file 層時，仍以 file 的清單改道。
+- managed 層「存在」指 managed 設定檔載入且至少有一個鍵；`{}` 與不存在皆視為不存在，於是讀 file 層。
+
 ### session scratchpad 目錄（對應 SA-197）
 
 > **安全提醒：使用 v0.8.0-rc.19、v0.9.0-rc.8、v0.10.0-rc.3 以前（含）的候選版時，啟動前請設定環境變數 `OMMD_TMPDIR=/dev/null`。** 這些版本在預設權限下，部分命令與寫檔可能不經詢問就執行，包括寫到工作目錄以外。設定後會停用會話暫存目錄，並恢復正常詢問。v0.8.0-rc.20、v0.9.0-rc.9、v0.10.0-rc.4 已修正，不需要再設定（D-164）。
