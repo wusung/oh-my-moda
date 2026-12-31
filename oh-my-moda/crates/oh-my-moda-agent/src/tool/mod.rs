@@ -30,6 +30,7 @@ pub(crate) mod test_cwd;
 pub mod worktree_access;
 
 pub use memory::MemoryTool;
+pub use notebook_edit::NotebookEditTool;
 pub use bash::BashTool;
 pub use read::ReadTool;
 pub use write::WriteTool;
@@ -56,6 +57,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use serde_json::{Map};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 /// Validates the given arguments against the tool's input schema.
 ///
@@ -173,4 +175,16 @@ pub trait Tool: Send + Sync {
     fn read_only_hint(&self) -> bool {
         false
     }
+}
+
+/// 以路徑參數存取單一檔案的工具集，供 `get_ommd_default_tools` 與 `get_tools_by_names` 共用。
+pub(crate) fn file_tools() -> Vec<Arc<dyn Tool>> {
+    vec![
+        Arc::new(ReadTool::new()),
+        Arc::new(WriteTool::new()),
+        Arc::new(EditTool::new()),
+        Arc::new(GlobTool::new()),
+        Arc::new(GrepTool::new()),
+        Arc::new(NotebookEditTool),
+    ]
 }

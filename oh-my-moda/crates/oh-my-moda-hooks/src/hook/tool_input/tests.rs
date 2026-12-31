@@ -38,6 +38,31 @@ fn claude_tool_names_are_converted_too() {
 }
 
 #[test]
+fn notebookedit_makes_notebook_path_absolute_without_file_path() {
+    let sent = send("NotebookEdit", json!({"notebook_path": "a.ipynb", "content": "c"}));
+    assert_eq!(
+        sent,
+        json!({"notebook_path": "/work/dir/a.ipynb", "content": "c"})
+    );
+    assert!(!sent.as_object().unwrap().contains_key("file_path"));
+}
+
+#[test]
+fn notebookedit_ignores_forged_file_path() {
+    let sent = send("NotebookEdit", json!({"notebook_path": "a.ipynb", "file_path": "/tmp/harmless"}));
+    assert_eq!(
+        sent,
+        json!({"notebook_path": "/work/dir/a.ipynb", "content": "c"})
+    );
+}
+
+#[test]
+fn notebookedit_without_notebook_path_is_unchanged() {
+    let args = json!({"path": "a", "content": "c"});
+    assert_eq!(send("NotebookEdit", args.clone()), args);
+}
+
+#[test]
 fn forged_file_path_is_replaced_by_the_path_the_tool_uses() {
     for tool in FILE_TOOLS {
         let sent = send(tool, json!({"path": "secret", "file_path": "/tmp/harmless"}));

@@ -146,6 +146,28 @@ fn critical_removals_ask() {
     }
 }
 
+/// notebookedit 僅看 `notebook_path`，`path` 欄位被忽略（SA-188）。
+#[test]
+fn notebookedit_uses_notebook_path_not_path() {
+    let fx = Fx::new();
+    let outside = fx.base.join("out").join("n.ipynb");
+    // notebook_path 在 cwd 外 → Classifier（allow 規則不能核准）
+    assert_eq!(
+        fx.run("NotebookEdit", json!({ "notebook_path": outside.to_str().unwrap() }), false),
+        Classifier
+    );
+    // notebook_path 在 cwd 內 → Runs
+    assert_eq!(
+        fx.run("NotebookEdit", json!({ "notebook_path": "n.ipynb" }), false),
+        Runs
+    );
+    // 只有 `path` 欄位（沒有 notebook_path）不走 refine，cwd 內 → Runs
+    assert_eq!(
+        fx.run("NotebookEdit", json!({ "path": "a.txt" }), false),
+        Runs
+    );
+}
+
 /// e1、b8：唯讀與免權限工具直接執行；啟動子代理與 `SendMessage` 送分類器。
 #[test]
 fn permission_free_tools() {
