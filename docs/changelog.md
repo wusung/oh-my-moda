@@ -236,7 +236,7 @@
 - D-316: 以 `--no-session-persistence` 開啟的互動會話現在會在記憶體中保留對話，多回合、`/compact`、`/copy` 與自動壓縮可正常使用。
 - D-334: 會話紀錄的每一行都寫入 UTC 時間戳 `timestamp`，格式與 Claude Code 相同。
 - SA-035: `--agents` 的格式、驗證與錯誤訊息比照 Claude Code；新增 `--agent` 與設定 `agent`，可讓主會話套用指定代理的提示、工具限制與模型。
-- SA-127: 設定檔中寫錯的 hook 只停用該項並在啟動時警告，其他 hook 照常執行。
+- SA-127: 設定檔中寫錯的 hook 只停用該項並在啟動時警告，其他 hook 照常執行。警告列出設定檔的完整路徑；啟動時只檢查以 `/` 開頭的執行檔是否存在。
 - SA-188: 新增 `NotebookEdit` 工具，可取代、插入或刪除 `.ipynb` 的單一儲格，權限比照 Edit。
 - SA-317: managed 設定的 `sandbox` 改為逐鍵合併，可鎖定專案層不得放寬沙箱；各層的 `disallowedTools` 取聯集。
 - SA-340: 沙箱預設隱藏 SSH、AWS、GnuPG 等憑證位置，可用 `sandbox.filesystem.allowRead` 重新開放。
