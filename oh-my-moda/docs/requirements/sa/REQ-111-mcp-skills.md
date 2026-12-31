@@ -66,3 +66,8 @@ M2 — 依賴 MCP 與 skills 兩個子系統；適合作為 MCP beta 能力的�
 - managed `disableDirectMcpSkills` 關閉非 connector 的 skills。
 
 **ommd 待裁決（pm）：** ommd 走 moda 端點，照 CC 的「直連 Anthropic」條件會永遠關閉；建議屬 moda 平台例外、不照抄該條件。`-p` 是否支援照 CC（不支援）。
+
+**PM 裁決（2027-01-01）：**
+- **moda 平台例外：** 不照抄 CC 的「直連 Anthropic、自訂端點／權杖不啟用、需可擷取功能旗標」條件。理由：ommd 一律走 moda 端點，照抄等於永遠停用。
+- 其餘照 CC：預設開啟；`-p` 與 SDK 不支援；`manual`／`acceptEdits` 模式下模型載入前詢問；不支援 `allowed-tools` 與 `!` 命令；deny 規則與 managed `disableDirectMcpSkills` 依上節；內容驗證（大小、SHA-256、frontmatter）失敗不載入。
+- 上節與 FR-111-01～06 衝突時以上節為準。CC 行為未實測的部分，驗收以官方文件與 SEP-2640 為依據。
