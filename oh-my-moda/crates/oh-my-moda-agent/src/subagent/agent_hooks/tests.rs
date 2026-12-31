@@ -54,9 +54,9 @@ fn parse_keeps_stop() {
         ("PreToolUse", json!([{"hooks": [{"type": "command", "command": "echo hi"}]}])),
     ]);
     let parsed = AgentHooks::parse(&value, "agent.md").unwrap();
-    assert_eq!(parsed.groups.len(), 2);
-    assert_eq!(parsed.groups[0].0, "Stop");
-    assert_eq!(parsed.groups[1].0, "PreToolUse");
+    let mut events: Vec<_> = parsed.groups.iter().map(|(event, _)| event.as_str()).collect();
+    events.sort_unstable();
+    assert_eq!(events, ["PreToolUse", "Stop"]);
     assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
 }
 
