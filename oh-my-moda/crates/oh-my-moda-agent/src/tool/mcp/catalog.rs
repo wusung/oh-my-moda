@@ -147,6 +147,19 @@ impl McpSession {
         self.catalog.lock().unwrap().connected()
     }
 
+    /// Only `McpServerTool`s (apply `command_allowed` and `builtin_fully_denied`,
+    /// no resource or event tools). Shared by `tools()` and subagent inline MCP.
+    pub(crate) fn server_tools(self: &Arc<Self>) -> Vec<Arc<dyn Tool>> {
+        let catalog = self.catalog.lock().unwrap();
+        catalog
+            .tools
+            .iter()
+            .filter(|t| self.command_allowed(&t.server, t.original()))
+            .map(|t| Arc::new(McpServerTool::new(self.clone(), t.clone())) as Arc<dyn Tool>)
+            .filter(|t| !builtin_fully_denied(&self.settings, &t.name()))
+            .collect()
+    }
+
     /// The tools to offer now, without those removed by deny rules or by
     /// restricted mode. The resource tools need at least one connected server.
     pub fn tools(self: &Arc<Self>) -> Vec<Arc<dyn Tool>> {
@@ -165,10 +178,8 @@ impl McpSession {
                 tools.push(Arc::new(McpEventsTool(self.clone())));
             }
         }
-        for tool in catalog.tools.iter().filter(|t| self.command_allowed(&t.server, t.original())) {
-            tools.push(Arc::new(McpServerTool::new(self.clone(), tool.clone())));
-        }
-        tools.retain(|t| !builtin_fully_denied(&self.settings, &t.name()));
+        drop(catalog);
+        tools.extend(self.server_tools());
         tools
     }
 

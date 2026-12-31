@@ -30,12 +30,14 @@ pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
 
 use crate::Agent;
+use crate::tool::Tool;
 use anyhow::{anyhow, Result};
 use catalog::Catalog;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
 use oh_my_moda_config::mcp_events;
 use oh_my_moda_config::mcp_names::{normalize, split_configured};
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
@@ -130,6 +132,20 @@ impl McpSession {
             .server_names()
             .iter()
             .any(|server| normalize(server).to_ascii_lowercase() == rest)
+    }
+
+    /// 關閉所有伺服器連線行程（子代理結束、失敗、取消時呼叫）。
+    pub(crate) async fn shutdown(&self) {
+        self.pool.shutdown().await;
+    }
+
+    /// 設定中是否有此伺服器名稱（`normalize` 後比較）。
+    pub(crate) fn has_server(&self, name: &str) -> bool {
+        let norm = normalize(name);
+        self.config
+            .server_names()
+            .iter()
+            .any(|s| normalize(s) == norm)
     }
 
     /// Call the tool named by `--permission-prompt-tool`, given as the full

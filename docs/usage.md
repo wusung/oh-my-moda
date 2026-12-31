@@ -1438,7 +1438,22 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >   - 技能的 `allowed-tools` 不會放寬子代理的權限。
 > - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
 > - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
+> - `mcpServers`（v0.12.0 起，尚未出版）：代理定義的內嵌 MCP 伺服器，於子代理執行期間啟動並提供工具，結束後關閉。寫法：
+>   ```yaml
+>   mcpServers:
+>     <伺服器名>:
+>       command: <命令>
+>       args: [<參數...>]
+>       env:
+>         <變數>: <值>
+>   ```
+>   - 只在子代理（`Agent` 工具委派）生效；以 `--agent` 作為主會話、`ommd agent-prompt`、`ommd subagent create` 不啟動內嵌伺服器。
+>   - 工具不受代理 `tools` 限制（P2），但會套用 `disallowedTools`；不提供資源工具（`ListMcpResourcesTool`、`ReadMcpResourceTool`、`McpEvents`）。
+>   - 信任：專案代理檔的內嵌伺服器只有在資料夾受「確切信任」（`~/.config/ommd/trusted-folders`）時才啟動；`--strict-mcp-config`、`--bare`、`deniedMcpServers` 會阻擋；使用者代理檔與 `--agents` 在未信任資料夾仍啟動。
+>   - 同名：內嵌伺服器名稱與主會話 MCP 伺服器相同時，內嵌的會被略過並警告，呼叫落到主會話的伺服器。
+>   - 巢狀子代理不繼承父代理的內嵌 MCP 伺服器。
+>   - `disallowedTools` 現在對子代理生效（行為變更：v0.12.0 起）。
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
@@ -1450,7 +1465,8 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 >
 > 已知限制：
 > - `effort` 尚未套用到模型請求。
-> - 代理檔的 `hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 代理檔的 `hooks` 與 REQ-165 的 agents 鎖定尚未支援。
+> - 巢狀子代理不繼承內嵌 MCP 伺服器；不提供資源工具（`ListMcpResourcesTool`、`ReadMcpResourceTool`、`McpEvents`）。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \

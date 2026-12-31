@@ -15,6 +15,7 @@ pub(crate) mod builtin;
 pub mod definitions;
 pub mod files;
 pub mod mcp_servers;
+pub(crate) mod mcp_run;
 pub(crate) mod agent_mode;
 pub(crate) mod preload;
 pub mod session_agent;
