@@ -169,3 +169,11 @@ check（config、agent、cli `--tests`）exit 0，`module_lint` `MODULE-LINT OK 
 4. 命令沒有啟動時，讓失敗訊息包含 stub 收到的 tool_result，方便下次判斷。
 
 另加 commit，check 與 lint 通過後直接重跑放行腳本，不用再等審查；把差異寫進本單。
+
+### swe-20262792：測試已改（`d375_in_place.rs`），重跑放行腳本
+
+- 寫入行放進 `proj/tamper.sh`，命令改為 `… sh ./tamper.sh 2>denied …`。**與裁決第 1 點的差異：** 目標路徑直接寫死在腳本（備案），沒有先試以參數傳入。
+- 原斷言全部保留（含 `denied` 非空）。每個案例先在沙箱外對拋棄式目錄執行同一支腳本，確認寫入 `TAMPER`。
+- 命令沒有啟動時，失敗訊息帶 stub 收到的 `t1` tool_result。
+- check exit 0；worktree 版 `module_lint.py`：`MODULE-LINT OK 1665`。
+- 前一輪放行腳本是我停掉的（改檔前），以新 commit 重跑。

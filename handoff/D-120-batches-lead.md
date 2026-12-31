@@ -32,3 +32,7 @@
 - 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
 
 ## Reply
+
+### Lead（2027-01-01）：批 2 指派給 swe-ommd
+
+**執行者：swe-ommd**。D-230 送審後接著做批 2（PTY，`pty.rs`），worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-120-b2-swe-20262801`。批 2 完成後再做批 4、5、3。

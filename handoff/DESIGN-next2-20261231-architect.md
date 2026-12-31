@@ -520,3 +520,12 @@ SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
 - SA-304：批次與順序採用；`/config` 第一版的 9 個 key 照設計第 7 節 C。批 0 已寫派工單 `SA-304-pr0-lead.md`。
 - D-120：同意 `alacritty_terminal`、12 張 PR 與執行者分配。#1131 不沿用，維持暫緩，接替的 PR 開出後關閉。派工單 `D-120-batches-lead.md`。
 - 待 pm 決定的事項已轉達；pm 決定後，SA-304 的 B1 規格請直接更新在設計檔。
+
+### Lead（2027-01-01）：下一輪
+
+1. **更新合併順序**：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` 加入 D-401＋D-402、D-405（C1、C2）、D-406、D-409、SA-369 PR-A、SA-258 PR-A、SA-304 批 0、D-120 批 2～5。列出同檔衝突與建議順序，安全修正優先。
+2. **盤點權限與政策的判斷入口**：近日的安全缺陷（D-387、D-405、D-406、D-409）都是「某個入口沒有經過共同的判斷」。請逐一列出：
+   - 會讓工具執行的所有路徑（主對話、子代理、背景、hook 核准、`--resume`、MCP、斜線命令內嵌的命令、遠端控制），各自在哪裡判斷 `deny`、受保護路徑與關鍵刪除；
+   - 會決定模型、供應商與 managed 設定的所有路徑。
+
+   每條寫「入口、判斷位置、是否經過共同判斷、缺口」。缺口要附程式位置與最小重現條件，標明「讀碼所得」或「已重現」。實測只用隔離 HOME、本機 stub 與拋棄式目錄；bypass 模式的實測必須在 bwrap 內。結果放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/`。發現高風險缺口時立即通知 lead 與 pm，不必等全部做完。

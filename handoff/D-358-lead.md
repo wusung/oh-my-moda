@@ -74,3 +74,11 @@ ommd 啟動時不讀 `proj/CLAUDE.md`，讀的是 `AGENTS.md`（使用說明「�
 ### Lead 審查 `7ebb3154b`（2027-01-01）：通過
 
 只改測試的指示檔，斷言與對照都保留。放行腳本全過會自動開 PR，有 FAIL 才回報。
+
+### Lead（2027-01-01）：`d358_` 一項失敗，是測試的比對字串，給 swe-20262788
+
+`the_context_subcommand_honours_bare` 以輸出是否含 `AGENTS.md` 判斷。`ommd context` 的分類標題固定是「記憶／AGENTS.md」（`context_command.rs:109`），所以永遠含有，第一個斷言也沒有證明力。
+
+修法：改為比對該檔在 `all` 明細中的那一列，例如完整路徑；先讀 `render_context` 確認明細實際印什麼。三個斷言的方向不變。產品不改。
+
+這一輪其餘各組跑完再改；check 與 lint 通過後 commit（`D-358:` 開頭），直接重跑原本的放行腳本。

@@ -36,3 +36,15 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-366` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### Lead 指示（2027-01-01，優先於上面的建議修正點）
+
+**執行者：swe-20262775**
+
+review 的意見成立。在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771` 修正，一個 commit：
+
+1. `agent/src/auth/chatgpt/accounts.rs` 的 `SavedFile`、`Saved` 加布林欄位 `notice_shown`（`#[serde(default)]`）。
+2. `cli/src/commands/auth/chatgpt.rs` 的 `login`：登入成功後，`notice_shown` 為否時印出說明，並在 `store.update` 內設為真。不再看 `saved.accounts().is_empty()`。
+3. 登出（單一帳號與全部）保留這個欄位；帳號檔若會被刪除，改成留下空清單與欄位。登出後檔案不得殘留 token，既有斷言不變。
+4. 測試：先只有 `remember` 寫入、沒有 token 的身分，成功登入後說明出現一次；同一帳號登出再登入，不再出現；`auth login` 與 `/login` 各測一次。
+5. check、lint 通過後停下，通知 lead 審查。不要自行執行 `task_pr.py`。

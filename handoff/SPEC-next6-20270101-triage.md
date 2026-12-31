@@ -836,6 +836,18 @@ impl SearchRoot { pub fn written(&self) -> String; pub fn root(&self, cwd, home)
 **缺陷（建議請 pm 登錄 High 或併 SA-371-1；triage 讀碼核對，未重現）：** managed `deniedModels: ["m1"]`（裸名）可用 `OMMD_MODEL=acme/m1` 繞過。啟動守門 `settings/model_settings.rs:162-175` 走 `resolve_default`，`model_policy.rs` 該處只 `is_denied("acme/m1")`；`is_allowed_custom` 才同時比裸名（FR-323-27）。`--model`、`/model`、子代理不受影響。
 **最小修法：** `resolve_default` 對 `<供應商>/<名>` 走 `is_allowed_custom`。**測試：** 上述組合啟動失敗、零請求／deny 改為 `m2` 可啟動；`--model` 路徑照舊。
 
+### D-409 實測與修法範圍（部署版 `b696c428b`；紀錄 `oh-my-moda/docs/architecture/deniedModels-bypass/`）
+
+**已實測繞過：** `OMMD_MODEL`／settings `env`／`ANTHROPIC_MODEL`／別名；enforce 清單內；`first_available`；**`--model moda/m1`**、**`modelOverrides`**、**auto 模式分類器模型**。
+**派工單 D-409 涵蓋前三類；後三類與下列讀碼缺口不在其裁決內**（safeguard 替代、沙箱判定、goal 評估、resume 代理已不存在、取清單失敗跳過政策、遠端控制）。
+**建議第二張單（High）：送出前的單一把關，只查 deny。**
+- 正式用戶端只在三處建立：`agent/model_access.rs:49,63`、`model_access/custom.rs`。注入政策 callback（比照 `ModelOverrides`），各 provider 組 body 前呼叫；`with_model` 複製出的實例須保留。
+- 比對名稱：`供應商/名`、裸名、`moda/` 前綴去除後、`modelOverrides` 改寫後的實際 ID。
+- **不在此查 `availableModels`**（未開 enforce 時預設模型不在清單仍可啟動）；入口既有檢查保留。
+- 被拒時：分類器等輔助呼叫 fail-closed（不放行工具），主請求回錯、零送出。
+- 測試：上表每個入口 deny 時 stub 零請求／deny 改 `m2` 有請求。
+**pm／lead 裁決（預設）：** `modelOverrides` 受 deny 約束（屬行為變更，預設是）；後綴與大小寫正規化只套 deny（預設暫不做，端點是否接受未驗證）。
+
 ### SA-152：技能背景執行（**不可派**）＋附帶缺陷：frontmatter 布林值（建議另登，可派）
 
 讀碼 `4ef62a90b`。
@@ -1065,3 +1077,7 @@ sa 補測在 REQ-314「CC 2.1.358 補測」一節（`1401561d2`）。lead 意見
 - 控制字元：送給模型的內容照 CC 原樣；**顯示在終端機時必須跳脫**，避免伺服器控制畫面。
 - 內容大小：CC 沒有上限；ommd 沿用 MCP 工具結果的既有上限，防止單一 prompt 塞滿對話。
 - 同名衝突：維持 REQ 的兩者都不提供。
+
+### Lead（2027-01-01）：SA-352 的 pm 裁決（取代上一節的控制字元一項）
+
+移除控制字元、跳脫標記、內容上限 25k tokens、同名兩者都不提供；逾時固定 60 秒；`deny` 不擋 prompt；自訂命令 `mcp__s__p.md` 優先於 MCP。依此定稿。

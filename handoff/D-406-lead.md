@@ -31,3 +31,8 @@
 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d406_`（測試檔名用 `d406_`），一律隔離 HOME；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
 
 ## Reply
+
+### Lead 審查 `0a18587e4`（測試，2027-01-01）：通過，接著改產品
+
+- 測試涵蓋 bypass、allow 規則、同批兩個呼叫、子代理與互動模式，對照都只差一個條件。
+- 改完產品後：`d406_` 全部通過，且附上修正前失敗的實際輸出（哪幾項失敗）。更新既有斷言 `defer` 行為的測試前，先把清單寫在這裡。

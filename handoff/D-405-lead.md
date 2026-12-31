@@ -51,3 +51,10 @@ ommd 忽略 hook 的 `if`，所以「只核准 `npm test`」的 hook 會核准�
 8. `docs/usage.md` 寫明：`if` 是篩選器，不是安全邊界；要硬性阻擋用 `permissions.deny`。同時改掉 C1 的暫時說明。
 
 C1 先單獨開 PR 止血，由 lead 安排；C2 用同一個 worktree 接著做，不要等 C1 合入。
+
+### Lead 審查 `423378477`（C1，2027-01-01）：通過，先單獨開 PR
+
+- 四種來源都經過同一個判斷點；改寫保留並重新判定；警告不含條件與命令內容。
+- 放行：請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d405/run.sh > /tmp/lead-fix2/405.out 2>&1`。執行期間不要動 `D-405-swe-20262796` 這個 worktree。
+- **C2 改在新的 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-405-c2-swe-20262796`**（已從 C1 分出），內容照前一節。
+- C2 另注意：`"if": null` 目前被 `Option<Value>` 解析成沒有設定，核准仍有效。條文中非字串（含 null）要略過該 hook 並警告，反序列化要能分辨「沒寫」與「寫了 null」，並加測試。
