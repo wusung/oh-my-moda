@@ -80,12 +80,13 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
     let Some(agent_type) = agent.default_agent_type().and_then(|n| agent.subagent_manager.get_agent_type(n)) else {
         return;
     };
-    let listed = replace_fs(&agent_type.tools);
+    let listed = without_agent_types(&replace_fs(&agent_type.tools));
     let registered: HashSet<String> = agent.tools.keys().map(|n| canonical(n)).collect();
     let is_mcp_configured = |name: &str| {
         mcp.is_some_and(|m| m.is_configured_tool_name(name) || m.is_configured_server_prefix(name))
     };
-    let filter = ToolFilter::new(Some(&agent_type.tools), agent_type.disallowed_tools.as_deref()).keeping(&agent.tool_filter);
+    let filter = ToolFilter::new(Some(&without_agent_types(&agent_type.tools)), agent_type.disallowed_tools.as_deref())
+        .keeping(&agent.tool_filter);
     for name in unknown_names(&listed, &registered, is_mcp_configured) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
@@ -150,8 +151,29 @@ pub(crate) fn no_usable_tools(
     if tools.is_empty() {
         return false;
     }
-    let filter = ToolFilter::new(Some(tools), disallowed);
-    !replace_fs(tools).iter().any(|n| filter.allows(n) && usable(n))
+    let tools = without_agent_types(tools);
+    let filter = ToolFilter::new(Some(&tools), disallowed);
+    !replace_fs(&tools).iter().any(|n| filter.allows(n) && usable(n))
+}
+
+/// 子代理中忽略括弧清單：把去空白、不分大小寫以 `agent(` 或 `task(` 開頭且以
+/// `)` 結尾的項目換成 `Agent`，其餘原樣。`disallowedTools` 不改；主會話不改
+///（`session_agent.rs` 直接用 `ToolFilter::new`），否則 `--agent` 主會話的
+/// `Agent(x)` 會變成不受限制。
+fn without_agent_types(tools: &[String]) -> Vec<String> {
+    tools
+        .iter()
+        .map(|t| {
+            let trimmed = t.trim();
+            let lower = trimmed.to_ascii_lowercase();
+            if (lower.starts_with("agent(") || lower.starts_with("task(")) && lower.ends_with(')')
+            {
+                "Agent".to_string()
+            } else {
+                t.clone()
+            }
+        })
+        .collect()
 }
 
 impl Agent {

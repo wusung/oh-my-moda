@@ -2,30 +2,30 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 D-154 的 PR #1086（swe 分支 `D-154-swe-20262760`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** 1bd19d3335196e49eee513585206e0985f4a2da4
+**PR head：** ae6854183bb011f5001c32e11072e9f278711a93
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1086/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| D-154 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-154-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1086/PR.diff | 267／4 |
+| D-154 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-154-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1086/PR.diff | 149／4 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1086/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1086/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `1bd19d3335196e49eee513585206e0985f4a2da4`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `ae6854183bb011f5001c32e11072e9f278711a93`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1086-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-
-**Head：** 1bd19d3335196e49eee513585206e0985f4a2da4
+**Head：** ae6854183bb011f5001c32e11072e9f278711a93
 **Review：** PASS
 
-判定：D-154 符合合併單驗收條件。改動僅觸及互動模式 auto 權限說明的輸出次數：setup.rs 從 load_settings() 移除 auto_mode_classifier_notice，說明改由 apply_mode_with_notice 在旗標與閘門套用後判斷；interactive.rs --file 路徑改用 load_cli_settings(&args, args.permission_prompts) 以套用 --permission-mode，SlashCommandHandler 建構改傳 (*settings).clone()，不再重複載入，簽章不動。新增 d154_auto_notice.rs 的 9 組合（互動 7 + -p 2）完全對應 AC 表；d154_ 9/9、d057_ 5/5、d214_ 8/8 迴歸 PASS；module_lint OK。自動檢查無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 變動、無疑似憑證；PR.diff 與 files.txt 一致（267＋／4－，5 檔）。
+摘要：D-154 單一任務，5 檔 149+/4-，無 scripts/hooks/.claude/.github/AGENTS.md 異動、無衝突標記、無備份暫存檔、無 crates/ 外 .rs、無憑證。核對成立功：load_settings() 移除 auto_mode_classifier_notice，說明僅由 apply_mode_with_notice 印出（旗標／閘門套用後判斷，同一行程最多一次）；--file 分支與 SlashCommandHandler 改共用已套用旗標的主設定（(*settings).clone()），SlashCommandHandler::new 簽章不動。9 組驗收條件（互動 7 組＋-p 2 組）皆在 d154_auto_notice.rs 對應斷言覆蓋；auto／default+auto 各印 1 次，bypassPermissions 組合各印 0 次；--file 與 -p 行為與不加旗標時相同。其餘 load_settings() 呼叫端（DontAsk 或不執行工具）不受影響。
 
 **備註：**
-- 無 REQ 編號，故未執行 REQ Grep（合併單與 PR 說明皆未標 REQ）。
-- 測試結果以合併單所載同 head 執行記錄為準（d154_ 9/9 PASS 等）；本審查未自行執行 cargo test。
-- D-154.md 將 --file 路徑兩次載入的重複警告列為既有行為，非本修正新增，屬設計取捨，不列為缺陷。
+- 本單不含 REQ 編號，故未另行核對需求文件；驗收條件以 PR 說明 Lead 設計表為準。
+- CI build/test/lint 與 merge-guard 結果未於 repo 內以此 head 記錄，合入前仍以平台腳本 CI 判定為準；本單僅判定 diff 內容正確性。
+
+**沿用判定：** 舊 head ae6854183bb011f5001c32e11072e9f278711a93 的 PASS 沿用於新 head 05b8c2fd61dc604f7f239e838936d65d176df71e（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
