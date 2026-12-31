@@ -13,7 +13,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const SESSION: &str = "5a347b34-7b34-4b34-8b34-000000000347";
+pub(crate) const SESSION: &str = "5a347b34-7b34-4b34-8b34-000000000347";
 const OLD: &str = "OLD-AGENTS-MARK";
 const NEW: &str = "NEW-AGENTS-MARK";
 
@@ -41,14 +41,14 @@ fn read_request(stream: &mut std::net::TcpStream) -> Option<Value> {
 
 /// 腳本與設定。`window`：`/v1/models` 回報的窗口（`None` → 404，窗口取不到）。
 /// `hook`：第 n 個 POST 請求抵達時執行（在回覆之前）。
-struct Stub {
-    script: Vec<Value>,
-    window: Option<u64>,
-    hook: Option<(usize, Box<dyn Fn() + Send>)>,
+pub(crate) struct Stub {
+    pub(crate) script: Vec<Value>,
+    pub(crate) window: Option<u64>,
+    pub(crate) hook: Option<(usize, Box<dyn Fn() + Send>)>,
 }
 
 impl Stub {
-    fn new(script: Vec<Value>) -> Self {
+    pub(crate) fn new(script: Vec<Value>) -> Self {
         Self { script, window: Some(200_000), hook: None }
     }
 }
@@ -100,22 +100,22 @@ fn message(content: Value, stop: &str, input: u64, output: u64) -> Value {
 }
 
 /// 文字回覆，用量 `input`／1。
-fn text(t: &str) -> Value {
+pub(crate) fn text(t: &str) -> Value {
     message(json!([{"type": "text", "text": t}]), "end_turn", 1, 1)
 }
 
 /// 文字回覆，指定輸入與輸出用量。
-fn text_usage(t: &str, input: u64, output: u64) -> Value {
+pub(crate) fn text_usage(t: &str, input: u64, output: u64) -> Value {
     message(json!([{"type": "text", "text": t}]), "end_turn", input, output)
 }
 
 /// 工具呼叫回覆（`read`），指定輸入用量。
-fn read_call(path: &str, input: u64) -> Value {
+pub(crate) fn read_call(path: &str, input: u64) -> Value {
     message(json!([{"type": "tool_use", "id": "toolu_r", "name": "read", "input": {"path": path}}]), "tool_use", input, 1)
 }
 
 /// 非 200 回覆：`__status` 與 `__body`。
-fn http_error(code: u64, message: &str) -> Value {
+pub(crate) fn http_error(code: u64, message: &str) -> Value {
     json!({"__status": code, "__body": {"type": "error", "error": {"type": "invalid_request_error", "message": message}}})
 }
 
@@ -134,25 +134,25 @@ fn messages_file(root: &std::path::Path) -> Option<std::path::PathBuf> {
     None
 }
 
-struct Env {
+pub(crate) struct Env {
     home: TempDir,
     project: TempDir,
 }
 
-struct Run {
+pub(crate) struct Run {
     out: Output,
     requests: Vec<Value>,
 }
 
 impl Env {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let env = Self { home: tempfile::tempdir().unwrap(), project: tempfile::tempdir().unwrap() };
         std::fs::write(env.project.path().join("AGENTS.md"), format!("{OLD}\n")).unwrap();
         env
     }
 
     /// 以隔離環境執行 `ommd`；`extra_env` 為額外環境變數。
-    fn run(&self, args: &[&str], extra_env: &[(&str, &str)], stub: Stub) -> Run {
+    pub(crate) fn run(&self, args: &[&str], extra_env: &[(&str, &str)], stub: Stub) -> Run {
         let (port, requests) = start_stub(stub);
         let mut cmd = Command::new(BIN);
         cmd.args(args)
@@ -175,7 +175,7 @@ impl Env {
     }
 
     /// `ommd -p <prompt> --session-id SESSION`，要求 exit 0。
-    fn print(&self, prompt: &str, extra: &[&str], extra_env: &[(&str, &str)], script: Vec<Value>) -> Run {
+    pub(crate) fn print(&self, prompt: &str, extra: &[&str], extra_env: &[(&str, &str)], script: Vec<Value>) -> Run {
         let mut args = vec!["-p", prompt, "--session-id", SESSION];
         args.extend_from_slice(extra);
         let run = self.run(&args, extra_env, Stub::new(script));
@@ -183,27 +183,27 @@ impl Env {
         run
     }
 
-    fn session_text(&self) -> String {
+    pub(crate) fn session_text(&self) -> String {
         let path = messages_file(self.home.path()).expect("session record");
         std::fs::read_to_string(path).unwrap()
     }
 }
 
-fn stdout(run: &Run) -> String {
+pub(crate) fn stdout(run: &Run) -> String {
     String::from_utf8_lossy(&run.out.stdout).into_owned()
 }
 
-fn stderr(run: &Run) -> String {
+pub(crate) fn stderr(run: &Run) -> String {
     String::from_utf8_lossy(&run.out.stderr).into_owned()
 }
 
 /// 第一回合回報 `prior` 輸入 token，第二回合送出；回傳第二回合的 run。
-fn second_turn_after(env: &Env, prior: u64, extra: &[&str], extra_env: &[(&str, &str)], second_script: Vec<Value>) -> Run {
+pub(crate) fn second_turn_after(env: &Env, prior: u64, extra: &[&str], extra_env: &[(&str, &str)], second_script: Vec<Value>) -> Run {
     env.print("first-turn-question", &[], &[], vec![text_usage("A1", prior, 1)]);
     env.print("second-turn-question", extra, extra_env, second_script)
 }
 
-fn is_summary_request(req: &Value) -> bool {
+pub(crate) fn is_summary_request(req: &Value) -> bool {
     req.to_string().contains("<summary>")
 }
 
