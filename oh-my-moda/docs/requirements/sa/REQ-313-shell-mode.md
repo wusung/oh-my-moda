@@ -161,3 +161,16 @@ v0.12.0。
 - managed `disableSkillShellExecution` 不影響 `!`。
 - `!` 執行後會送一次模型請求。
 - **PM 裁決（2027-01-01）：照 CC。** `!` 是使用者自己下的命令，不受 `permissions.deny` 與 `disableSkillShellExecution` 限制，不立缺陷。沙箱可啟動環境下的行為未測，實測前 ommd 維持現行。
+
+## CC 2.1.358 補測：`!` shell 模式（sa 2027-01-01，SA-350，`docs/architecture/SA-350/`）
+
+| 項目 | 結果 |
+|---|---|
+| `--tools Read`、`--tools ""`、`--disallowedTools Bash`、`--restricted`、`permissions.deny: ["Bash"]` | `!` 一律可用且實際執行 |
+| `claude -c` 恢復畫面 | 照原樣顯示 `! 命令` 與 `⎿` 輸出 |
+| `claude --resume` 清單 | 標題為 `! echo RESUMEME`（`!` 加命令） |
+| 執行中按 Esc | 命令取消（延後寫檔未發生），命令放回輸入列並維持 shell 模式；**不觸發 `Interrupt` hook**（同一探針中斷模型回應時有觸發） |
+| 子行程環境 | `CLAUDECODE=1`、`CLAUDE_CODE_CHILD_SESSION=1` |
+| 全形 `！` | 不進 shell 模式，當一般訊息送給模型 |
+| 沙箱啟用且 `allowUnsandboxedCommands: false` | `!` 在沙箱**外**執行（寫得到 `$HOME`）；同會話模型的 Bash 被擋 |
+| 命令結束後 | 送出 1 次模型請求，訊息含 `<bash-input>`、`<bash-stdout>`、`<bash-stderr>` |
