@@ -161,7 +161,7 @@ fn a_new_settings_local_stays_read_only() {
 }
 
 #[test]
-fn user_mcp_config_stays_read_only_after_mcp_add() {
+fn local_mcp_config_stays_read_only_after_mcp_add() {
     if !sandbox_available() {
         return;
     }
@@ -170,7 +170,7 @@ fn user_mcp_config_stays_read_only_after_mcp_add() {
     std::fs::write(&target, "{}").unwrap();
     let inode = std::fs::metadata(&target).unwrap().ino();
     let writer = waiting_writer(&sb, "\"$HOME\"/.ommd.json");
-    let mut add = sb.command(9, &["mcp", "add", "--scope", "user", "probe", "--", "true"]);
+    let mut add = sb.command(9, &["mcp", "add", "--scope", "local", "probe", "--", "true"]);
     assert!(add.stdin(Stdio::null()).stdout(Stdio::null()).status().unwrap().success());
     assert!(std::fs::read_to_string(&target).unwrap().contains("probe"));
     assert_eq!(std::fs::metadata(&target).unwrap().ino(), inode);
