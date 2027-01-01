@@ -32,8 +32,8 @@ pub(super) fn network_mode(plan_mode: PermissionMode, settings: &Settings) -> Pe
 impl AgenticLoop {
     fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
         let cwd = crate::exec_cwd::current().unwrap_or_else(|_| PathBuf::from("."));
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let home = home.unwrap_or(Path::new(""));
+        let home_opt = std::env::var_os("HOME").map(PathBuf::from);
+        let home = home_opt.as_deref().unwrap_or(Path::new(""));
         let memory_dir = memory_dir::resolve_memory_dir(&cwd, home, None);
         let tool_results = output_limit::readable_root(tool_name, &cwd);
         f(&BlockContext {
