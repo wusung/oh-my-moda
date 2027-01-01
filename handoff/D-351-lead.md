@@ -46,6 +46,10 @@ fallback 後 `message.model` 仍為原模型（主對話的固定值讀碼判斷
 
 ## Reply
 
+### Lead（2027-01-01 09:20）
+
+原執行者分頁已關。測試失敗的修正已轉 `/home/ubuntu/Workspace/oh-my-moda/handoff/TESTFAIL-release-20270101-lead.md` 順位 2，由 triage 指派；本單不另派。
+
 ### Lead 定案（2027-01-01）
 
 本單只修空字串。走 `fallbackModel` 後仍回報原模型，另請 pm 登錄；別名與 `modelOverrides` 的字串形式由 sa 補測，本單不定義。
@@ -64,3 +68,7 @@ CC 的 `message.model` 直接用 API 回應的 `model` 字串。取代「修法�
 ### Lead 審查 7102956e1、8d0603477（2027-01-01）：通過，可放行
 
 串流、非串流與轉換層都帶出回應的 `model`；用量的鍵不變，fallback 有回應值與空值兩例及對照。測試結果出來後照實寫進 Reply。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d351`，有自己的 quick_test 在同一 worktree 執行時先停掉。
+
+### lead 稽核（2027-01-01）
+
+未結。放行腳本失敗：`d442_events_after_fallback_report_the_fallback_model`（`tests/it/sa039_forward_subagent_text.rs:399`），stderr 為 `model endpoint 127.0.0.1 returned HTTP 404 for /v1/models`。尚未開 PR。下一步（lead）：查是測試替身缺 `/v1/models` 還是併入 main 後的行為改變，交 swe 修。

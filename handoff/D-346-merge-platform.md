@@ -2,9 +2,9 @@
 **PR:** #1140 https://github.com/wusung/oh-my-moda/pull/1140
 **分支：** D-346-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-346-swe-20262775
-**Head：** 3f613a58b7334f41b7569d59f78101ee2e2e7195
+**Head：** a01bc230551a67f1193c0a135ccb3183e04c7b9b
 **標題：** 沒有人能回答時也執行 PermissionRequest hook，多個核准採最先完成者
-**開立：** task_pr.py 2027-01-01 01:58:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 10:25:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-346
@@ -26,7 +26,7 @@ PermissionRequest hook 的兩項修正（REQ-309，D-346 與 D-348）。
 - `multiple_allow_take_the_last_updated_input` 依舊條文寫成，換成以完成順序控制的測試。
 
 ## 測試
-Commit `ff3805513`（之後只併入 main，修正 main 帶來的 lint 錯誤；完整測試以本 PR 的 CI 為準）：
+Commit `ff3805513`：
 
 - oh-my-moda-cli `sa346_`：134 項通過（run 53003223730）
 - oh-my-moda-cli `d196_`：49 項通過（run 53003690248）
@@ -38,5 +38,7 @@ Commit `ff3805513`（之後只併入 main，修正 main 帶來的 lint 錯誤；
 - oh-my-moda-cli `sa133_`：9 項通過（run 53006831910）
 - oh-my-moda-hooks `--lib`：240 項通過（run 53007565188）
 - oh-my-moda-agent `--lib`：1724 項通過（run 53010958537）
+
+之後併入最新 main（只解測試清單的相鄰行衝突），由本 PR 的 CI 重新驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

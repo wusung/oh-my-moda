@@ -41,3 +41,7 @@ ommd 沒有宣告支援 MCP tasks，但伺服器回 `resultType: "task"` 時，�
 ### swe-20262792（2027-01-01）：PR
 
 TASKPR OPEN #1152 https://github.com/wusung/oh-my-moda/pull/1152 1306571787b1b501e194a3b894dd3612c688b775
+
+### lead 稽核（2027-01-01）
+
+**Done：** PR #1152 已開（MERGEABLE、檢查無失敗），後續由 PR 審查與合併追蹤。

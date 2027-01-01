@@ -14,10 +14,12 @@ D-384 保留 `-p` 一律拒絕，測試註明 D-444 會改（D-384-lead.md 修�
 
 ## 修法
 
-1. `plan_gate.rs` `gate_sync` 的 plan 判定（約 163-170）：加條件——當 `mode == Plan` 且 headless（`-p`）且 `self.local_approver.is_some()` 且 非受保護路徑（`!plan_guarded`）且 非本會話 plan 檔（`!plan_exempt`）且 工具為 `write`/`edit` 時，不回 `Deny`，回 `None`，讓後續 `decide_with_hook` → `tool_call.rs::ask_local_approver`（REQ-047）由核准工具決定。
-2. `tool_call.rs::ask_local_approver` 已存在（`loop_.rs:162` `local_approver` 欄位）：`Verdict::Approved` → 執行；`Refused` → 拒絕，不寫入。不需新增工具，只確保 plan 路徑不先擋掉。
-3. allow 規則仍不能略過 plan 檢查：plan_denial 在 allow 規則之前（deny → plan → 詢問）。不帶 `local_approver` 時維持 `Deny`（`-p` 一般檔案 `Cannot write to … while in plan mode.`）。
-4. 受保護路徑（`plan_guarded`、`.git/hooks`、`.claude` 等）維持 D-384 拒絕，`local_approver` 不得放行（D-384 修法 5 與 PM 裁決，安全例外，不在本單）。
+**更正（lead 2027-01-01 審查）：`-p` 的核准工具不是 `local_approver`。** `local_approver` 只有遠端控制設定（`remote_control/session.rs:86`）。`--permission-prompt-tool` 走 `permissions.prompt_tool` 加 `headless`，由 `loop_/prompt_answer.rs` 的 `ask_prompt_tool` 詢問（約 128-135、228 行）。
+
+1. plan 判定（`tool_permission.rs` 的 `gate_sync`，函式放 `plan_gate.rs`）：`headless` 且 `prompts == User` 且 `prompt_tool.is_some()` 且 `local_approver.is_none()` 且工具是 `write`／`edit` 且非受保護路徑時，不套 plan 拒絕。
+2. 之後的結果必須是詢問：allow 規則、`--allowedTools`、PreToolUse `allow` 得到的 `Allow`／`HookAllow` 一律改成詢問（沿用 D-384 修法 3 的做法）。否則略過 plan 拒絕後會直接寫入。`Deny`、`HookAsk` 不動。
+3. 詢問沿用既有的 headless 分支，交 `ask_prompt_tool`，不新增路徑。不帶 prompt tool 時維持 `Deny`（`Cannot write to … while in plan mode.`）。
+4. 受保護路徑與遠端（`local_approver`）維持 D-384 的拒絕。
 5. 互動模式（非 `-p`）：plan 下 `write`/`edit` 一律詢問（D-384 修法 2），不受本單影響。
 
 ## 衝突與行數
@@ -38,9 +40,11 @@ D-384 保留 `-p` 一律拒絕，測試註明 D-444 會改（D-384-lead.md 修�
 | `-p` plan `.git/hooks/x` `write` + prompt_tool `allow` → 不寫（受保護），核准工具未收到詢問 | 一般檔 + prompt_tool allow |
 | `-p` plan `edit` 一般檔 + prompt_tool `allow` → 寫入 | prompt_tool `deny` |
 
-另測：`--permission-prompts none`（自動拒絕）下 plan `-p` write 維持拒絕。
+另測：`--permission-prompts none`（自動拒絕）下 plan `-p` write 維持拒絕；`--allowedTools Write` 與 PreToolUse hook 回 `allow` 兩種都仍詢問核准工具；子代理 `write` 同主會話。
 
-隔離 HOME、本機 stub、假金鑰、假 core_approver。
+上表的「core_approver」指 `--permission-prompt-tool` 指到的假 MCP 工具（stub MCP 伺服器）。
+
+隔離 HOME、本機 stub、假金鑰。
 
 ## 限制與步驟
 
@@ -57,6 +61,14 @@ D-384 保留 `-p` 一律拒絕，測試註明 D-444 會改（D-384-lead.md 修�
 
 ## Reply
 
+### Lead（2027-01-01 09:20）
+
+仍未派：前置 D-384（PR #1193）與 main 衝突（僅測試清單），已啟動放行腳本併 main 重推。合入後派。
+
 ### Lead 定案（2027-01-01）
 
 本單只處理 plan 模式 `-p` 寫**一般檔案**且帶 `--permission-prompt-tool` 時交核准工具；受保護路徑維持 D-384 拒絕。`allow` 規則仍不能略過。測試不要寫死成永久規格，因 D-384 已註明 D-444 會改。
+
+### Lead 審查（2027-01-01）：修法更正後通過，排在 D-384 之後
+
+原修法以 `local_approver` 判斷，`-p` 永遠不成立；已改正文「修法」節。D-384 合入前不派。

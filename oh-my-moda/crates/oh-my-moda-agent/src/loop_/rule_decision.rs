@@ -7,7 +7,7 @@ use crate::tool::Tool;
 use oh_my_moda_config::path_rules;
 use oh_my_moda_config::permission::bash_files::{self, Restriction};
 use oh_my_moda_config::permission_rules::bash::{judge, Judgement, Place};
-use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::permission_rules::{param, RuleDecision};
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use oh_my_moda_config::settings_env::command_home;
 use oh_my_moda_config::shell;
@@ -26,7 +26,7 @@ pub(super) fn evaluate(
     target: Option<&FileTarget>,
 ) -> RuleDecision {
     let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
-    if tool_name == "mcp" || tool_name.starts_with("mcp__") {
+    let base = if tool_name == "mcp" || tool_name.starts_with("mcp__") {
         mcp_permission::mcp_rule_decision(tool_name, tool_args, settings, registered)
     } else if let Some(target) = target {
         path_rules::evaluate(&settings.permissions, &mapped, &target.access(), &file_gate::roots())
@@ -34,7 +34,9 @@ pub(super) fn evaluate(
         with_files(judge_bash(command, settings, mode).decision, settings, command)
     } else {
         path_rules::evaluate_without_path(&settings.permissions, &mapped, arg)
-    }
+    };
+    // REQ-401：內建工具的參數規則在任何自動放行之前併入（MCP 的在 matcher 內比對）。
+    param::restrict(base, &settings.permissions.deny, &settings.permissions.ask, &mapped, tool_args)
 }
 
 /// Bash 命令逐段判定（D-219）；寫入目標與 `cd` 以目前的工作目錄判定。

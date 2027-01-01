@@ -128,3 +128,7 @@ CC 2.1.358 在 `--tools Read`、`--tools ""`、`--disallowedTools Bash`、`--res
 - 全形 `！` 不進入 shell 模式。
 - 沙箱啟用時，`!` 仍在沙箱外執行。
 - 命令結束後送 1 次模型請求。
+
+### lead 稽核（2027-01-01）
+
+未派。sa 各項已回覆；backlog 仍為 Blocked，請 pm 解除。PR 1 呼叫 SA-444 的設定函式，等 SA-444 合入後派。
