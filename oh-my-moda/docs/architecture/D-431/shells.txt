@@ -1,0 +1,40 @@
+--- none.bash_profile : bash -l -c echo END
+GOT-PROFILE
+END
+--- empty.bash_profile : bash -l -c echo END
+END
+--- comment.bash_profile : bash -l -c echo END
+END
+--- json.bash_profile : bash -l -c echo END
+/home/ubuntu/Workspace/ommd-sandbox/D-431/shells-CnG8q5/json.bash_profile/.bash_profile: line 1: {}: command not found
+END
+--- dir.bash_profile : bash -l -c echo END
+bash: /home/ubuntu/Workspace/ommd-sandbox/D-431/shells-CnG8q5/dir.bash_profile/.bash_profile: is a directory
+END
+--- chain.bash_profile : bash -l -c echo END
+GOT-PROFILE
+END
+--- none.bash_login : bash -l -c echo END
+GOT-PROFILE
+END
+--- empty.bash_login : bash -l -c echo END
+END
+--- comment.bash_login : bash -l -c echo END
+END
+--- json.bash_login : bash -l -c echo END
+/home/ubuntu/Workspace/ommd-sandbox/D-431/shells-CnG8q5/json.bash_login/.bash_login: line 1: {}: command not found
+END
+--- dir.bash_login : bash -l -c echo END
+bash: /home/ubuntu/Workspace/ommd-sandbox/D-431/shells-CnG8q5/dir.bash_login/.bash_login: is a directory
+END
+--- chain.bash_login : bash -l -c echo END
+GOT-PROFILE
+END
+--- zsh-empty : zsh -l -i -c echo END
+END
+--- zsh-comment : zsh -l -i -c echo END
+END
+--- zsh-json : zsh -c echo END
+END
+--- sh-comment : dash -l -c echo END
+END

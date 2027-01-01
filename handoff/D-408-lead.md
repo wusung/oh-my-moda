@@ -26,6 +26,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1155 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1155-review.md`。以下為先前紀錄。
+
 ### Lead 補充（2027-01-01，依 triage 複核）
 
 1. 已核准改的既有測試：`agent/tests/it/subagent_tools_test.rs` 的 `test_send_and_receive_messages`（第 167～180 行附近，斷言送訊成功）。改為斷言如實回報未送達，測試名稱一併改。直接呼叫 `send_message` 本體的測試不改，本體也不改。
@@ -49,3 +51,7 @@
 停掉自己啟動的 D-408 修正後測試，以 Bash 背景執行放行腳本：
 
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d408/run.sh > /tmp/lead-fix2/408.out 2>&1`
+
+### swe-20262792：修正前結果（`4591e480c`）
+
+`quick_test.py test oh-my-moda-agent d408_`：3 項全部 FAILED（0 passed、3 failed），run https://github.com/wusung/oh-my-moda/actions/runs/53013029313 。

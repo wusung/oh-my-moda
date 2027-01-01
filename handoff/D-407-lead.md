@@ -31,6 +31,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1154 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1154-review.md`。以下為先前紀錄。
+
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-407-swe-20262792`（分支 `D-407-swe-20262792`，從 main 分出）。
@@ -47,3 +49,7 @@
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d407/run.sh > /tmp/lead-fix2/407.out 2>&1`
 
 接著做 D-408。
+
+### swe-20262792：修正前結果（`e7aae7fb4`）
+
+`quick_test.py test oh-my-moda-cli d407_`：`d407_yes_blocks_the_model`、`d407_an_empty_user_invocable_blocks_the_user` 兩項 FAILED（0 passed、2 failed），run https://github.com/wusung/oh-my-moda/actions/runs/53012163181 。

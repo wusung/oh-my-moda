@@ -1,0 +1,156 @@
+
+##### 無任何外掛
+$ plugin list --json  → rc=0 非內建=[] err=''
+$ plugin list  → rc=0
+   out: Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc
+
+##### --verbose
+$ plugin list --json --verbose  → rc=1
+   err: error: unknown option '--verbose'
+$ plugin list --verbose  → rc=1
+   err: error: unknown option '--verbose'
+
+##### --available 與停用
+$ plugin list --json  → rc=0 非內建=[{"id": "p@mk", "version": "1.0.0", "scope": "user", "enabled": false, "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0", "readFromFolder": "$D/mk/p", "folderVersion": "1.0.0", "projectEnabled": false}] err=''
+$ plugin list --json --available → rc=0 非內建=[{"id": "p@mk", "version": "1.0.0", "scope": "user", "enabled": false, "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0", "readFromFolder": "$D/mk/p", "folderVersion": "1.0.0", "projectEnabled": false}] available=[{"pluginId": "z@mk", "name": "z", "description": "d-z", "marketplaceName": "mk", "source": "./z"}] err=''
+$ plugin list --available  → rc=0
+   out: Installed plugins:
+
+  ❯ p@mk
+    Version: 1.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✘ disabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plu
+
+##### project／local scope
+$ plugin install p@mk -s project  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: project)
+$ plugin install z@mk -s local  → rc=0
+   out: Installing plugin "z@mk"...✔ Successfully installed plugin: z@mk (scope: local)
+$ plugin list --json  → rc=0 非內建=[{"id": "p@mk", "version": "1.0.0", "scope": "project", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0", "readFromFolder": "$D/mk/p", "folderVersion": "1.0.0", "projectPath": "$D/w", "projectEnabled": true}, {"id": "z@mk", "version": "1.0.0", "scope": "local", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/z/1.0.0", "readFromFolder": "$D/mk/z", "folderVersion": "1.0.0", "projectPath": "$D/w", "projectEnabled": false}] err=''
+
+##### git 來源
+$ plugin install gp@mk  → rc=0
+   out: Installing plugin "gp@mk"...✔ Successfully installed plugin: gp@mk (scope: user)
+$ plugin list --json  → rc=0 非內建=[{"id": "gp@mk", "version": "1.0.0", "scope": "user", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/gp/1.0.0", "projectEnabled": false}] err=''
+
+##### skills-dir 與 --plugin-dir
+$ plugin list --json  → rc=0 非內建=[{"id": "sk@skills-dir", "version": "2.0.0", "scope": "user", "enabled": true, "installPath": "$D/h/.claude/skills/sk"}] err=''
+--plugin-dir 不存在 rc= 0 [{'id': 'inline[0]', 'version': 'unknown', 'scope': 'session', 'enabled': False, 'installPath': '/tmp/c/sd/nope', 'errors': ['Path not found: /tmp/c/sd/nope'], 'errorDetails': [{'type': 'path-not-found', 'component': 'commands', 'path': '/tmp/c/sd/nope'}]}, {'id': 'sk@skills-dir', 'version': '2.0.0', 'scope': 'user', 'enabled': True, 'installPath': '/tmp/c/sd/h/.claude/skills/sk'}] 
+
+##### 壞欄位 manifest
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+$ plugin list --json  → rc=0 非內建=[{"id": "p@mk", "version": "1.0.0", "scope": "user", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0", "readFromFolder": "$D/mk/p", "folderVersion": "1.0.0", "notes": ["\"keywords\" in plugin.json is malformed and ignored. Earlier versions of Claude Code refused this plugin"], "noteDetails": [{"type": "manifest-field-ignored", "plugin": "p"}], "projectEnabled": false}] err=''
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ p@mk
+    Version: 1.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+    Note: "keywords" in plugin.json is malformed and ignored. Earlier versions of Claude Code refused this plugin
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enable
+
+##### 安裝後 manifest 壞掉
+$ plugin list --json  → rc=0 非內建=[{"id": "p@mk", "version": "1.0.0", "scope": "user", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0", "readFromFolder": "$D/mk/p", "errors": ["Manifest parse error: JSON Parse error: Expected \u2019}\u2019 (in $D/mk/p/.claude-plugin/plugin.json)"], "errorDetails": [{"type": "manifest-parse-error", "plugin": "p", "path": "$D/mk/p/.claude-plugin/plugin.json"}], "projectEnabled": false}, {"id": "z@mk", "version": "1.0.0", "scope": "user", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/z/1.0.0", "readFromFolder": "$D/mk/z", "folderVersion": "1.0.0", "projectEnabled": false}] err=''
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ p@mk
+    Version: 1.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✘ failed to load
+    Error: Manifest parse error: JSON Parse error: Expected ’}’ (in $D/mk/p/.claude-plugin/plugin.json)
+
+  ❯ z@mk
+    Version: 1.0.0
+    Read from: $D/mk/z
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enab
+
+##### cache／來源資料夾消失
+$ plugin list --json  → rc=0 非內建=[{"id": "p@mk", "version": "1.0.0", "scope": "user", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0", "readFromFolder": "$D/mk/p", "errors": ["Manifest parse error: JSON Parse error: Expected \u2019}\u2019 (in $D/mk/p/.claude-plugin/plugin.json)"], "errorDetails": [{"type": "manifest-parse-error", "plugin": "p", "path": "$D/mk/p/.claude-plugin/plugin.json"}], "projectEnabled": false}, {"id": "z@mk", "version": "1.0.0", "scope": "user", "enabled": true, "installPath": "$D/h/.claude/plugins/cache/mk/z/1.0.0", "readFromFolder": "$D/mk/z", "errors": ["Plugin directory not found at path: $D/mk/z. Check that the marketplace entry has the correct path."], "errorDetails": [{"type": "generic-error"}], "projectEnabled": false}] err=''
+
+##### registry 損壞
+$ plugin list --json  → rc=0 非內建=[] err=''
+$ plugin list  → rc=0
+   out: Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+   檔案內容事後= '{bad'

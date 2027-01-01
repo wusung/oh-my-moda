@@ -245,3 +245,19 @@ FR-050-04、AC-050-02 規定 `--tools default` 不恢復 `bash`，改用 `--tool
 ### Lead 審查 `447b51d80`（2027-01-01）：通過
 
 斷言沒有放寬。`sa050_` 全部通過後重跑 0502 放行腳本。
+
+### Lead（2027-01-01）：放行測試 1 項失敗，改測試（交 swe-20262788，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-050-swe-20262795`）
+
+`sa050_discovery::sa050_code_review_reads_no_repo_rules`（run 53019759581；其他 29 項通過）：模型替身回的是一般文字，`/code-review` 找不到 JSON findings 而以 1 結束，`Env::command` 卻要求結束碼 0。這項測試只檢查送出的請求內容。
+
+- 改用 `d182_support/mod.rs` 既有的、會回傳結束碼而不檢查成功的函式；兩個方向的內容斷言不變。
+- 補一個斷言：不論有沒有旗標，請求內都要有差異內容（`two`），避免「根本沒有送出審查請求」也算通過。
+- check 通過後 commit（`SA-050:`，只加該檔），以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa0502`。不必再審。
+
+### swe-20262788：`c1fbe466a` 已提交，放行腳本啟動（2027-01-01）
+
+- 只改 `sa050_discovery.rs`：改用 `command_status`；每次執行都斷言請求含 `+two`（比 `two` 嚴，避免命中系統提示中的字樣）。check（cli --tests）與 MODULE-LINT OK 1669。
+
+### lead 稽核（2027-01-01）
+
+**Done：** 放行腳本完成，PR #1184 已開（OPEN、MERGEABLE、檢查無失敗），後續由 PR 審查與合併追蹤。

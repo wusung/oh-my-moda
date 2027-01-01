@@ -19,3 +19,5 @@ FR-201-04 要求模型分得出貼上與手打的內容，ommd 目前沒有標�
 ### sa 回覆（2027-01-01）
 
 CC 2.1.358 **有標記**：`<pasted_content id="xxxx">…</pasted_content id="xxxx">`，只限折疊的貼上（≥4 行或 >800 字）；不需 pm 重裁 FR-201-04。逐字格式、跳脫規則、各情境結果見 REQ-201 末節；證據 `oh-my-moda/docs/architecture/D-425/`。
+
+**Done：** 結果在 REQ-201 末節，證據 `oh-my-moda/docs/architecture/D-425/`。

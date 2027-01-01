@@ -59,4 +59,11 @@ ACCEPTANCE FAIL
 - #5、#6：受測版本為開發建置（v0.0.0-main.g14de914c0），無對應 release tag／changelog 條目，屬環境限制，⏭ SKIP，由發行流程補齊 changelog／Release 標題。
 - #1、#2、#7、#8 皆 ✅。
 
-QA 實測：PASS（待 PM 判定）
+## PM 判定（2026-12-27，重驗部署 @ 14de914c0）
+
+- 驗收腳本存在：oh-my-moda/tests/acceptance/REBRAND-oh-my-jet-1.sh（已確認）。
+- 部署版本：ommd @ 562a095f3（deployed.json，2027-01-01），REBRAND-oh-my-jet-1 已列於 tasks。
+- 修正提交：234e97ddd（PR #573 head），已合入 main；版本確認 `merge-base --is-ancestor 14de914c0 562a095f3 → 成立`，且 `merge-base --is-ancestor 234e97ddd 562a095f3 → 成立`，修正已包含於已部署版本。
+- QA 實測：PASS，條件 1、2、3、4、7、8 全部 ✅；條件 5（changelog、GitHub Release 標題）、6（docs/usage.md）為 ⏭（受測版本為開發建置，無對應 release tag/changelog 條目，屬環境限制，由發行流程補齊，不寫 FAIL）。
+
+ACCEPTANCE PASS

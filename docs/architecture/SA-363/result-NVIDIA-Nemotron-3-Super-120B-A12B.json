@@ -1,0 +1,51 @@
+{
+ "model": "NVIDIA-Nemotron-3-Super-120B-A12B",
+ "requests": 5,
+ "rows": [
+  {
+   "case": "messages_user_red",
+   "path": "/v1/messages",
+   "status": 402,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.APIError: APIError: Hosted_vllmException - {\\\"status\\\":\\\"error\\\",\\\"message\\\":\\\"錢包餘額不足，請至 iService 確認錢包餘額，若已加值完成請等待作業完成\\\",\\\"code\\\":\\\"InsufficientQuotaError\\\"}\\n\\nLiteLLM: model group 'NVIDIA-Nemotron-3-Super-120B-A12B' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_user_blue",
+   "path": "/v1/messages",
+   "status": 402,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.APIError: APIError: Hosted_vllmException - {\\\"status\\\":\\\"error\\\",\\\"message\\\":\\\"錢包餘額不足，請至 iService 確認錢包餘額，若已加值完成請等待作業完成\\\",\\\"code\\\":\\\"InsufficientQuotaError\\\"}\\n\\nLiteLLM: model group 'NVIDIA-Nemotron-3-Super-120B-A12B' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "messages_tool_result_blue",
+   "path": "/v1/messages",
+   "status": 402,
+   "expected": "blue",
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.APIError: APIError: Hosted_vllmException - {\\\"status\\\":\\\"error\\\",\\\"message\\\":\\\"錢包餘額不足，請至 iService 確認錢包餘額，若已加值完成請等待作業完成\\\",\\\"code\\\":\\\"InsufficientQuotaError\\\"}\\n\\nLiteLLM: model group 'NVIDIA-Nemotron-3-Super-120B-A12B' failed with the error above. No fallback was attempted.\"}}"
+  },
+  {
+   "case": "chat_user_red",
+   "path": "/v1/chat/completions",
+   "status": 402,
+   "expected": "red",
+   "answer": "",
+   "correct": false,
+   "error": "{\"error\":{\"message\":\"litellm.APIError: APIError: Hosted_vllmException - {\\\"status\\\":\\\"error\\\",\\\"message\\\":\\\"錢包餘額不足，請至 iService 確認錢包餘額，若已加值完成請等待作業完成\\\",\\\"code\\\":\\\"InsufficientQuotaError\\\"}\\n\\nLiteLLM: model group 'NVIDIA-Nemotron-3-Super-120B-A12B' failed with the error above. No fallback was attempted.\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"402\"}}"
+  },
+  {
+   "case": "messages_no_image",
+   "path": "/v1/messages",
+   "status": 402,
+   "expected": null,
+   "answer": "",
+   "correct": false,
+   "error": "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"litellm.APIError: APIError: Hosted_vllmException - {\\\"status\\\":\\\"error\\\",\\\"message\\\":\\\"錢包餘額不足，請至 iService 確認錢包餘額，若已加值完成請等待作業完成\\\",\\\"code\\\":\\\"InsufficientQuotaError\\\"}\\n\\nLiteLLM: model group 'NVIDIA-Nemotron-3-Super-120B-A12B' failed with the error above. No fallback was attempted.\"}}"
+  }
+ ]
+}

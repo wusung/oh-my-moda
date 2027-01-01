@@ -1,0 +1,29 @@
+## 壞通知後接正常通知 請求數 1 最後請求中的事件數 1 各區塊長度 [38]
+   畫面 ['▎ https://code.claude.com/docs/en/permission-modes', '2 more notices hidden (ctrl+o to expand)', '← srv: GOOD', '● ANSWER', '✻ Brewed for 0s · done 2:17 AM', '❯', '⏵⏵ auto mode on (shift+tab to cycle)']
+   log [DEBUG] MCP server "srv": Channel notifications registered
+   log [DEBUG] MCP server "srv": Connection error: Uncaught error in notification handler: ProtocolError: Invalid params for notification notifications/claude/channel: content: Invalid input: expected string, received number
+## 閒置連發 30 則 請求數 1 最後請求中的事件數 30 各區塊長度 [37, 37, 37, 37, 37]
+   畫面 ['← srv: E27', '← srv: E28', '← srv: E29', '● ANSWER', '✻ Crunched for 2s · done 2:17 AM', '❯', '⏵⏵ auto mode on (shift+tab to cycle)']
+   log [DEBUG] MCP server "srv": Channel notifications registered
+## 單則 200KB 請求數 1 最後請求中的事件數 1 各區塊長度 [200034]
+   畫面 ['▎ https://code.claude.com/docs/en/permission-modes', '2 more notices hidden (ctrl+o to expand)', '← srv: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…', '● ANSWER', '✻ Cogitated for 0s · done 2:17 AM', '❯', '⏵⏵ auto mode on (shift+tab to cycle)']
+   log [DEBUG] MCP server "srv": Channel notifications registered
+## 單則 2MB 請求數 1 最後請求中的事件數 1 各區塊長度 [2000034]
+   畫面 ['▎ https://code.claude.com/docs/en/permission-modes', '2 more notices hidden (ctrl+o to expand)', '← srv: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…', '● ANSWER', '✻ Sautéed for 1s · done 2:18 AM', '❯', '⏵⏵ auto mode on (shift+tab to cycle)']
+   log [DEBUG] MCP server "srv": Channel notifications registered
+## server 中途結束 請求數 1 最後請求中的事件數 1 各區塊長度 [36]
+   畫面 ['▎ https://code.claude.com/docs/en/permission-modes', '2 more notices hidden (ctrl+o to expand)', '← srv: EV', '● ANSWER', '✻ Cooked for 0s · done 2:18 AM', '❯', '⏵⏵ auto mode on (shift+tab to cycle)']
+   log [DEBUG] MCP server "srv": Channel notifications registered
+## 只有事件的會話 請求數 1 最後請求中的事件數 1 各區塊長度 [43]
+   畫面 ['▎ https://code.claude.com/docs/en/permission-modes', '2 more notices hidden (ctrl+o to expand)', '← srv: ONLYEVENT', '● ANSWER', '✻ Crunched for 0s · done 2:18 AM', '❯', '⏵⏵ auto mode on (shift+tab to cycle)']
+   log [DEBUG] MCP server "srv": Channel notifications registered
+   resume 清單 ['Resume session', '⌕ type to search', 'w', '❯ (session)', '12 seconds ago · HEAD · 117.2KB', 'space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to rename · esc to close']
+   存檔 {"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-31T18:18:47.134Z","sessionId":"3b5d5690-de6b-4e87-97d5-de04ca75d949","content":"<channel source=\"srv\">\nONLYEVENT\n</channel>"}
+   存檔 {"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-31T18:18:47.140Z","sessionId":"3b5d5690-de6b-4e87-97d5-de04ca75d949"}
+   存檔 {"parentUuid":null,"isSidechain":false,"promptId":"b3d477a9-daad-45a5-bdcf-c63e51201ac4","type":"user","message":{"role":"user","content":"<system-reminder>\n<tools-used-before-summary>mcp__srv__channel</tools-used-before-summary>\n</system-reminder>"},"isMeta":true,"turnCompanion":true,"uuid":"18c1f086-9213-4027-8aea-cd506031b5a9","timestamp":"2026-12-31T18:18:47.163Z","queueSkipSlashCommands":true,"queueSkipAttachm
+   存檔 {"parentUuid":"18c1f086-9213-4027-8aea-cd506031b5a9","isSidechain":false,"promptId":"b3d477a9-daad-45a5-bdcf-c63e51201ac4","type":"user","message":{"role":"user","content":"<channel source=\"srv\">\nONLYEVENT\n</channel>"},"isMeta":true,"uuid":"f439791d-5592-462b-99a1-9e02c9b82178","timestamp":"2026-12-31T18:18:47.163Z","permissionMode":"auto","origin":{"kind":"channel","server":"srv"},"promptSource":"system","queueS
+   存檔 {"type":"last-prompt","leafUuid":"76964916-3db6-475f-8d5a-1c27d3fdf668","sessionId":"3b5d5690-de6b-4e87-97d5-de04ca75d949"}
+   存檔 {"type":"last-prompt","leafUuid":"76964916-3db6-475f-8d5a-1c27d3fdf668","sessionId":"3b5d5690-de6b-4e87-97d5-de04ca75d949"}
+   存檔 {"type":"last-prompt","leafUuid":"087b633b-fde4-4d87-ba85-f38c8b048563","sessionId":"3b5d5690-de6b-4e87-97d5-de04ca75d949"}
+   resume 後畫面 ['1 more notice hidden (ctrl+o to expand)', '← srv: ONLYEVENT', '● ANSWER', '✻ Crunched for 0s · done 2:18 AM', '← srv: ONLYEVENT', '● ANSWER', '✻ Crunched for 0s · done 2:19 AM', '❯', '⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                                                                           ◐ medium · /']
+   rewind ['● ANSWER', '✻ Crunched for 0s · done 2:18 AM', '← srv: ONLYEVENT', '● ANSWER', '✻ Crunched for 0s · done 2:19 AM', 'Rewind', 'Nothing to rewind to yet.', 'esc to cancel']

@@ -140,5 +140,25 @@ else
   ng 4 "/resume Done：unknown=${C_unknown:-<unset>} notfound_Done=${C_notfound:-<unset>}"
 fi
 
+# 條件 5（主要條件）：/resume <存在的名稱> 切換成功，分隔線為 ` done ─`；對照：送出前（/clear done 之後）沒有該字串
+# 分隔線以游標定位繪製，原始位元組流比對不可靠，改用 tmux 私有 socket 的 capture-pane 還原畫面
+E=$(mktemp -d "$SB/E-XXXX"); mkdir -p "$E/h/.ommd" "$E/p" "$E/t"; echo '{}' > "$E/h/.ommd/settings.json"
+T() { tmux -S "$E/s" -f /dev/null "$@"; }
+T new-session -d -s q297 -x 100 -y 30 -c "$E/p" "env -i PATH='$PATH' SHELL=/bin/bash TERM=xterm-256color LANG=C.UTF-8 HOME='$E/h' OMMD_TRUST_WORKSPACE=1 OMMD_TMPDIR='$E/t' OMMD_BASE_URL='${OMMD_BASE_URL:-http://127.0.0.1:9}' OMMD_API_KEY=qa-fake-key OMMD_MODEL=moda '$(command -v "$BIN")' --name work; sleep 60"
+say() { T send-keys -t q297 -l "$1"; sleep 1; T send-keys -t q297 C-m; sleep 3; }
+for i in $(seq 1 40); do T capture-pane -p -t q297 | grep -q '^❯' && break; sleep 0.5; done; sleep 2
+say '/clear done'; before=$(T capture-pane -p -t q297)
+say '/resume done'; after=$(T capture-pane -p -t q297)
+T kill-server
+if ! grep -q '─ done ─$' <<<"$before" && grep -q '─ done ─$' <<<"$after" && ! grep -q 'Unknown command' <<<"$after"; then
+  ok 5 "/resume done：送出前無「 done ─」分隔線，送出後出現；無 Unknown command"
+else
+  ng 5 "/resume done：畫面如下"; echo "--- before"; echo "$before" | tail -8; echo "--- after"; echo "$after" | tail -8
+fi
+
+# 對照：不存在的命令必須出現 Unknown command，證明上列「沒有 Unknown」的偵測有效
+F_OUT=$(run_one "F" $'/nosuchcmd-d297\n'); F_unknown=$(get_var "$F_OUT" unknown)
+if [ "${F_unknown:-False}" = "True" ]; then ok 0 "對照：/nosuchcmd-d297 出現 Unknown command"; else ng 0 "對照：偵測不到 Unknown command（unknown=${F_unknown:-<unset>}）"; fi
+
 rm -rf "$HOME"
 exit $fail

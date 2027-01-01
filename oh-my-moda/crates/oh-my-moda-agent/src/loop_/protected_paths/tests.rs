@@ -60,7 +60,7 @@ fn agent(mode: PermissionMode, base: &Path) -> AgenticLoop {
     let mut settings = Settings::default();
     settings.permissions.mode = mode;
     settings.permissions.allow = vec!["Write".to_string()];
-    settings.permissions.plans_directory = base.join(".moda/plans").to_string_lossy().into_owned();
+    settings.permissions.plans_directory = base.join("plans").to_string_lossy().into_owned();
     let settings = Arc::new(settings);
     let plan = ExitPlanMode::new(settings.clone(), PlanModeState::new(mode), "s1".into(), PlanSeq::default());
     let tools: HashMap<String, Arc<dyn Tool>> =
@@ -73,7 +73,7 @@ fn agent(mode: PermissionMode, base: &Path) -> AgenticLoop {
 fn base() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().canonicalize().unwrap();
-    for dir in [".moda/plans", ".moda/s1/scratchpad", ".git/hooks"] {
+    for dir in ["plans", ".moda/s1/scratchpad", ".git/hooks"] {
         std::fs::create_dir_all(base.join(dir)).unwrap();
     }
     (tmp, base)
@@ -84,16 +84,14 @@ async fn gate(agent: &AgenticLoop, path: PathBuf) -> ToolPermission {
 }
 
 #[tokio::test]
-async fn plan_file_and_scratchpad_are_exempt() {
+async fn scratchpad_is_exempt_and_git_hooks_are_not() {
     let (_tmp, base) = base();
     for mode in [PermissionMode::Manual, PermissionMode::AcceptEdits, PermissionMode::DontAsk] {
         let agent = agent(mode, &base);
-        for path in [".moda/plans/s1-1.md", ".moda/s1/scratchpad/.git/x"] {
-            assert!(matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
-        }
-        for path in [".moda/plans/s2-1.md", ".git/hooks/p"] {
-            assert!(!matches!(gate(&agent, base.join(path)).await, ToolPermission::Allow), "{mode:?} {path}");
-        }
+        let exempt = gate(&agent, base.join(".moda/s1/scratchpad/.git/x")).await;
+        assert!(matches!(exempt, ToolPermission::Allow), "{mode:?}");
+        let hooks = gate(&agent, base.join(".git/hooks/p")).await;
+        assert!(!matches!(hooks, ToolPermission::Allow), "{mode:?}");
     }
 }
 
@@ -122,8 +120,13 @@ async fn plan_mode_may_write_only_the_scratchpad() {
     let own = gate(&agent, base.join(".moda/s1/scratchpad/n.txt")).await;
     assert!(matches!(own, ToolPermission::Allow), "{own:?}");
     // `.moda` 是受保護路徑，plan 模式改為詢問（AC-153-13），`-p` 拒絕。
-    for path in ["n.txt"] {
-        let got = gate(&agent, base.join(path)).await;
+    // D-384：固定為 `-p`；有終端機的互動 session 改為詢問。受保護路徑在 `-p` 一併拒絕（PM 定案）。
+    let mut settings = (*agent.settings).clone();
+    settings.permissions.headless = true;
+    let mut print = self::agent(PermissionMode::Plan, &base);
+    print.settings = Arc::new(settings);
+    for path in ["n.txt", ".moda/s1/n.txt", ".moda/s1/scratchpad/../n.txt"] {
+        let got = gate(&print, base.join(path)).await;
         assert!(
             matches!(&got, ToolPermission::Deny(why) if why.contains("while in plan mode")),
             "{path}：{got:?}"
