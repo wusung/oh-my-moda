@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1173-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 97cc2a5bc95e57a0d5912b523b8277ce66827101
+**Review：** PASS
+
+**備註：**
+- D-426 為衝突解決合併 PR（非功能新增）：以 `git merge main` 併進目前 main，head 為合併提交；tests/it/main.rs 衝突標記已移除（保留 main 的 d420/d428，並加入 d426），DEPLOYMENTS.md 取 main 版；與 checks.md 一致（無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md、無憑證、無備份暫存檔、無巢狀重複目錄）。
+- policy.rs 僅將 `~/.local/state/ommd/worktrees` 與行內設定目錄從預設 `Mark::Json` 檔案佔位改為 `Mark::Dir` 目錄佔位；`Mounts::read_only()`（mounts.rs:159）依 `policy.marks` 決定佔位種類，與 policy/tests.rs 三筆新單元測試（目錄唯讀掛載、空目錄釋放、遺留 JSON 檔案清除、使用者同名檔案不動）及 itest d426_sandbox_state_dirs 行為一致；其餘保護路徑未變，未刪除既有行為。
+- 快速測試以 ci.yml 為準：平台記錄 `quick_test.py test oh-my-moda-cli d426_` QUICK PASS（run 53131652769，1 passed 0 failed）；runner 環境（`GIT_CONFIG_GLOBAL=/dev/null`）的 QUICK FAIL 與程式碼無關，未列入合併判定。
+- 筆記所列「釋放與寫入同時發生的窄競態（ensure_dir_700 後目錄被刪）不處理」為既知限制，非本 PR 功能缺陷；tests/it/main.rs 模組註冊順序非嚴格字母序，不影響編譯與測試，不列為缺陷。

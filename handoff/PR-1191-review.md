@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1191-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bd5af978e504f0c7804b48cff17687173cabf9d2
+**Review：** PASS
+
+**備註：**
+- 全文已讀完 28 個改動檔（799+／64-），皆圍繞 D-414 managed 設定損毀中止啟動，無與任務無關的改動、無 scripts／hooks／備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無新增憑證（docs/usage.md:4878 private-key 為既有內容，非本 PR 新增）。
+- main.rs:117 `--version` 已在 `exit_if_broken` 之前結束，`--help` 由 clap 處理，均不觸碰 managed 閘門；`update`/`install`/`doctor` 經 `can_recover` 跳過，AC-2 符合。
+- managed_policy::load 對整檔非物件、0 位元組、非 UTF-8、目錄、斷掉連結、權限不足、deniedModels 數字/布林/物件皆 abort + exit 1，錯誤僅含路徑與鍵名/行列，不回顯內容（managed_policy/tests.rs 已驗證不洩漏 SENTINEL）。
+- 單一欄位型別錯誤取最嚴格值並警告（LOCK→true、DISABLE→"disable"、IGNORE→移除鍵、DefaultOnly→[]、Denied 字串→單項清單），KEYS 與 docs/usage.md 表一一對應，AC-4／AC-6 符合。
+- availableModels 空清單/null/僅保留字於 managed 層回傳 Some([])，model_allowed 僅允許 admin_default_models（model.name、env.OMMD_Model 經別名展開），使用者層仍視為未設，AC-7 符合。
+- doctor_warnings() 於損毀時列出「managed 設定 <路徑>：<原因>（ommd 不會啟動）」並不中止 doctor，AC-4 符合。
+- 新 d414_managed_abort.rs E2E 測試涵蓋不可解析檔、不可讀路徑、hook 鍵型別錯誤、deniedModels 型別、空 availableModels、doctor/version/--bg/mcp add；d179/ac12~ac16、sa384 T8、sa359 已改為 assert_aborted（結束碼 1、無請求、stderr 含「未啟動：managed 設定」），d177 改為警告+結束碼 0，sa395 移除連線後寫 managed.json 的「managed deny」案例，皆與「啟動讀一次快照、啟動後改檔不重讀」契約一致。
+- CI：d179_broken_settings_mcp、sa384_plugin_mcp_policy GitHub QUICK PASS；d177/sa395 前輪 QUICK PASS；merge-guard 無新失敗（2377dcc630 已還原 handoff/）。不以「測試會失敗」作 FAIL 理由。
+- 推測性風險（非缺陷，列於此不列 FAIL）：managed_settings_path() 回傳 Some(path) 但檔案不存在時 load 回傳 Ok(None) 不中止；managed 檔本質可選，單元測試已明確預期 load(不存在) → Ok(None)，未見測試涵蓋「設定 env 但檔案缺失」的情況，若需 fail-closed 建議由 lead 另評估。

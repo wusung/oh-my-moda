@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1190-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e63acae7af0b428421cb7f10953b22139b691cc6
+**Review：** PASS
+
+D-433（PR #1190）：以 `git merge main` 併入 main（027e11d260），解決 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 測試清單錨點檔衝突；以 `git checkout main -- handoff/` 還原交接單，`git diff main -- handoff/` 為空，PR diff 不含 handoff/ 與 docs/usage.md 改動，符合「與 main 無衝突、可合併」與 task_guard GUARD PASS 驗收條件。diff 420+/31- 限於 `docs/notes/swe/D-433.md` 筆記與 `oh-my-moda/` 下的 agent/config/cli 源碼及測試；無 crates/ 外的 .rs、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證，未改 scripts／hooks/.claude/.github/AGENTS.md。本任務未帶 REQ 編號；範圍限定 SSH、Claude Code 與 ommd 三處憑證位置，其餘服務（AWS/GCP/Azure/Okta/Vault/Terraform/GnuPG）以 `Absent::Skip` 保持不動，由 D-437 處理，未越界。
+
+實作核對：`sandbox/credentials.rs` 的 `CATEGORIES` 改為每個位置指明 `Absent`（PrivateDir/Json/Comment/Store/Skip，漏填無法編譯）；`policy.rs` 新增 `add_credential_placeholders`，將可寫範圍內的憑證位置（不存在時也擋下建立）並列為 `read_only` 與 `marks`，已存在者一併持有；`placeholder.rs` 新增 `Mark::Store`（內容 `{"version":1,"credentials":[]}`，讀取端視為檔案不存在）與 `Mark::PrivateDir`（`.ssh` 為 0o700 空目錄），Mounts 依 mark 擺佔位，佔位保護超出建立它的命令；`config/credentials.rs` 的 `has_store`/`readable_from` 與 `auth/store.rs` 的 `migrate_legacy_store` 以佔位內容辨識，舊憑證庫不被佔位遮蔽。新增 CLI 整合測試 `d433_absent_credentials.rs` 7 項（缺位不可建立、既存保持隱藏不變、僅使用者明列可開放、佔位保護超出建立命令、主機寫入存活、不可寫家目錄不佔位、明列子路徑可寫）、sandbox 佔位權限單測 1 項、config 單測 2 項，並已在 `tests/it/main.rs` 註冊 `d433_absent_credentials`；CI 已於同一 head 顯示 d433_ 整合測試 QUICK PASS（7 項通過、0 失敗），故本 review 不以「測試會失敗」作 FAIL 理由。oh-my-moda-cli d433_ 整合測試 7 項通過、0 失敗的驗收條件達成；scope 限於 SSH、Claude Code 與 ommd 的條件亦達成。
+
+**備註：**
+- `main.rs` 合併衝突解析時移除了 `// d422` 註解錨點行（d422 無對應 `mod`，僅為註解，不影響編譯），屬無害的錨點殘屑清理。
+- build／test／lint 與 merge-guard 的最終判定由平台腳本執行；本 review 僅以同一 head 已顯示的 QUICK PASS 與 task_guard GUARD PASS 陳述為參考，不覆判 CI 結果。
