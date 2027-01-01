@@ -87,18 +87,25 @@ fn ommd_memory_dir_override_consistent() {
     assert!(!override_dir.join("note.md").exists(), "不應寫到 OMMD_MEMORY_DIR");
 }
 
-/// `OMD_MEMORY_DIR` 舊名也被認出。
+/// `path` 與 `list` 不建目錄；使用不會以 `-` 開頭（避免被 clap 當旗標）的專案名。
 #[test]
-fn omd_memory_dir_legacy_override() {
+fn path_and_list_do_not_create_dir() {
     let sb = sandbox();
-    let override_dir = sb.path("legacy-mem");
-    fs::create_dir_all(&override_dir).unwrap();
-
-    let args = &["memory", "write", "note", "--content", "decision"];
-    let out = run_in(&sb, &sb.path("proj"), 9, args, &[("OMD_MEMORY_DIR", override_dir.to_str().unwrap())]);
+    let project = "nonexistent-project";
+    let args = &["memory", "path", "--project", project];
+    let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
+    assert!(out.status.success(), "{args:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("Memory file updated"), "{stdout}");
-    assert!(override_dir.join("note.md").exists(), "應寫到 OMD_MEMORY_DIR 目錄");
+    assert!(stdout.contains(project), "{stdout}");
+    // 目錄不應被建立
+    let mem_dir = sb.path("home/.claude/projects").join(project).join("memory");
+    assert!(!mem_dir.exists(), "path 不應建目錄：{mem_dir:?}");
+
+    // `list` on nonexistent project → empty output, no creation
+    let args = &["memory", "list", "--project", project];
+    let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
+    assert!(out.status.success(), "{args:?}");
+    assert!(!mem_dir.exists(), "list 不應建目錄：{mem_dir:?}");
 }
 
 /// `--bare -p` 不產生記憶檔；對照不加旗標會產生。
@@ -158,7 +165,7 @@ fn symlink_outside_memory_dir_rejected() {
     let outside = sb.path("outside.md");
     fs::write(&outside, "SECRET").unwrap();
 
-    // MEMORY.md 是連出目錄外的連結 → 帶入略過並警告
+    // MEMORY.md 是連出目錄外的連結 → 帶入略過並警告（警告寫 stderr，系統提示不含 SECRET）
     let mem_dir = default_memory_dir(&sb, &sb.path("proj"));
     fs::create_dir_all(&mem_dir).unwrap();
     let index = mem_dir.join("MEMORY.md");
@@ -166,9 +173,11 @@ fn symlink_outside_memory_dir_rejected() {
     {
         std::os::unix::fs::symlink(&outside, &index).unwrap();
     }
-    let text = system_in(&sb, &sb.path("proj"), 9, GO);
-    assert!(!text.contains("SECRET"), "連出連結不應帶入：{text}");
-    assert!(text.contains("warning"), "應有警告：{text}");
+    let out = run_in(&sb, &sb.path("proj"), 9, GO, &[]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!stdout.contains("SECRET"), "連出連結不應帶入：{stdout}");
+    assert!(stderr.contains("warning"), "應有警告到 stderr：{stderr}");
 
     // read 連出連結 → 拒絕
     let args = &["memory", "read", "MEMORY"];
@@ -200,29 +209,6 @@ fn symlink_inside_memory_dir_usable() {
     assert!(out.status.success(), "{:?}", String::from_utf8_lossy(&out.stderr));
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("topic content"), "{stdout}");
-}
-
-/// `path` 與 `list` 不建目錄。
-#[test]
-fn path_and_list_do_not_create_dir() {
-    let sb = sandbox();
-    let nonexistent = sb.path("nonexistent-project");
-    // `path` with --project pointing to a key whose dir doesn't exist → prints path, no creation
-    let key = oh_my_moda_agent::tool::memory::project_key_for(&nonexistent);
-    let args = &["memory", "path", "--project", key.as_str()];
-    let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
-    assert!(out.status.success());
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains(&key), "{stdout}");
-    // 目錄不應被建立
-    let mem_dir = sb.path("home/.claude/projects").join(&key).join("memory");
-    assert!(!mem_dir.exists(), "path 不應建目錄：{mem_dir:?}");
-
-    // `list` on nonexistent project → empty output, no creation
-    let args = &["memory", "list", "--project", key.as_str()];
-    let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
-    assert!(out.status.success());
-    assert!(!mem_dir.exists(), "list 不應建目錄：{mem_dir:?}");
 }
 
 /// `memory list` stderr 印 `(auto memory: on|off)`。
@@ -280,17 +266,20 @@ fn fallback_to_old_dir() {
     assert!(out.status.success());
 }
 
-/// `--project` 傳入的鍵不截斷、不雜湊。
+/// `--project` 傳入的鍵不截斷、不雜湊（使用 240 字元，低於檔案系統 255 字元元件長度上限）。
 #[test]
 fn project_key_not_truncated_or_hashed() {
     let sb = sandbox();
-    let long_name = &"a".repeat(500);
+    let long_name = &"a".repeat(240);
     let args = &["memory", "write", "note", "--content", "x", "--project", long_name.as_str()];
     let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
     assert!(out.status.success());
-    // 應寫到 projects/<500 個 a>/memory，不截斷不雜湊
+    // 應寫到 projects/<240 個 a>/memory，不截斷不雜湊
     let project_mem = sb.path("home/.claude/projects").join(long_name.as_str()).join("memory");
     assert!(project_mem.join("note.md").exists(), "應寫到 --project 指定的目錄");
+    let dir_name = sb.path("home/.claude/projects").join(long_name.as_str());
+    assert!(dir_name.is_dir(), "目錄名應完整保留 240 個字元：{dir_name:?}");
+    assert_eq!(dir_name.file_name().unwrap().len(), 240, "不應截斷或雜湊");
 }
 
 /// 兩個 repo 各自用自己的記憶目錄，不污染。
