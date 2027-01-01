@@ -55,9 +55,10 @@ fn deleted_dir_entry_still_cleared() {
     }
     sb.write("home/.claude.json", &json!({"projects": projects}).to_string());
 
-    // 對照：目錄存在、有資料 → 資料目錄與 ~/.claude.json 條目皆刪除，exit 0。
+    // 對照：目錄存在、有資料 → 資料目錄與 ~/.claude.json 條目皆刪除，exit 0
+    //（資料目錄 1 個 + ~/.claude.json 條目 1 個＝2 個 item）。
     let out = sb.purge(&[gone.as_str(), "-y"]);
-    assert!(out.contains("1/1 item(s) deleted"), "{out}");
+    assert!(out.contains("2/2 item(s) deleted"), "{out}");
     assert!(!sb
         .path(&format!(
             "home/.claude/projects/{}/transcripts",
@@ -159,7 +160,9 @@ fn running_background_session_keeps_exit_zero() {
         &json!({
             "id": id,
             "short_id": "00000001",
+            "name": null,
             "status": "running",
+            "created_unix": 1,
             "cwd": app,
             "agent_type": "default",
             "argv": []
