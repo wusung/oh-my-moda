@@ -253,7 +253,8 @@ fn long_project_key_truncation() {
     assert!(!short_key.contains('-') || short_key.len() <= 200);
 
     // 超過 200 字元的路徑（全非英數：前 200 個 UTF-16 代碼單元都換成 `-`）
-    let long_path = Path::new(&"/".repeat(301));
+    let long_path_str = "/".repeat(301);
+    let long_path = Path::new(&long_path_str);
     let long_key = oh_my_moda_agent::tool::memory::project_key_for(long_path);
     assert!(long_key.len() > 200);
     assert!(long_key[..200].chars().all(|c| c == '-'), "前 200 字元應為 -");
