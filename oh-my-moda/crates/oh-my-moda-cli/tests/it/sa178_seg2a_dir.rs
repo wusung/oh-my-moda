@@ -209,7 +209,7 @@ fn path_and_list_do_not_create_dir() {
     let nonexistent = sb.path("nonexistent-project");
     // `path` with --project pointing to a key whose dir doesn't exist → prints path, no creation
     let key = oh_my_moda_agent::tool::memory::project_key_for(&nonexistent);
-    let args = &["memory", "path", "--project", &key];
+    let args = &["memory", "path", "--project", key.as_str()];
     let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -219,7 +219,7 @@ fn path_and_list_do_not_create_dir() {
     assert!(!mem_dir.exists(), "path 不應建目錄：{mem_dir:?}");
 
     // `list` on nonexistent project → empty output, no creation
-    let args = &["memory", "list", "--project", &key];
+    let args = &["memory", "list", "--project", key.as_str()];
     let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
     assert!(out.status.success());
     assert!(!mem_dir.exists(), "list 不應建目錄：{mem_dir:?}");
@@ -284,7 +284,7 @@ fn fallback_to_old_dir() {
 fn project_key_not_truncated_or_hashed() {
     let sb = sandbox();
     let long_name = &"a".repeat(500);
-    let args = &["memory", "write", "note", "--content", "x", "--project", long_name];
+    let args = &["memory", "write", "note", "--content", "x", "--project", long_name.as_str()];
     let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
     assert!(out.status.success());
     // 應寫到 projects/<500 個 a>/memory，不截斷不雜湊
