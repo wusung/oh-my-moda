@@ -23,8 +23,8 @@ fn project_key_for_root() {
 
 #[test]
 fn project_key_for_non_ascii() {
-    // 中文是單一 UTF-16 代碼單元（BMP），非 ascii alnum → `-`
-    assert_eq!(project_key_for(Path::new("/中文/路徑")), "--");
+    // `/中文/路徑`：6 個字元皆為非 ascii 英數的單一 UTF-16 代碼單元 → 6 個 `-`
+    assert_eq!(project_key_for(Path::new("/中文/路徑")), "------");
 }
 
 #[test]
