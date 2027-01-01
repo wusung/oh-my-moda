@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1221-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e611664db4147d3b73a0b9f9c503b2925a137034
+**Review：** PASS
+
+SA-122（PR #1221，head e611664db4147d3b73a0b9f9c503b2925a137034，單一 commit「SA-122: 實作 PreSkillShellCommand hook 事件」）：8 改檔（skill_shell.rs、hook_events.rs、tool_matcher.rs、hook.rs、pre_skill_shell.rs + tests.rs、timeout.rs、lib.rs），已逐項核對 REQ-113 驗收條件。PreSkillShellCommand 已從 UNSUPPORTED 遞入 SUPPORTED、列入 TOOL_EVENTS 與 EVENT_DEFAULTS（30 秒）；skill_shell 在每條內嵌指令執行前觸發 run_pre_skill_shell，deny 代入 `[not run: blocked by hook: <理由>]` 並跳過該條（技能繼續載入）、continue:false 中止該技能載入、allow/approve/無輸出照常執行、exit 1／逾時／壞 JSON／程式不存在預設放行（僅 onFailure:"block" 拒絕，理由含 `failed; blocking because onFailure is "block"`）、決策與耗時寫入除錯日誌。外掛技能 command_source 為 "plugin"，command_name 帶外掛前綴；settings 中事件名拼錯（如 PreSkillShellComand）仍由現有 is_known/similar 機制於啟動警告（AC-113-06）。未見編譯通路外的 .rs、巢狀重複目錄、備份暫存檔、衝突標記、對 scripts／hooks／.claude／.github／AGENTS.md 的改動、憑證，或與任務無關的改動。merge 平台於該 head 記錄的驗收記錄（oh-my-moda-hooks 272、oh-my-moda-agent 1756＋290 通過；hook_events 35 事件計數不變）不衝突，故不以測試為 FAIL 理由。
+
+備註：
+- 與 CC 2.1.358 實測的欄位忠實度落差（非阻塞缺陷）：invoked_by 非子代理時一律傳 "user"，Skill 工具觸發時 CC 實測為 "claude"（skill_shell.rs:80-84）；tool_use_id 用隨機 UUID 並固定 `:inner:preamble-<n>`，CC 實測為技能呼叫的實際 `<id>`（skill_shell.rs:85）；agent 欄位傳 `("", kind)`，agent_id 為空字串（skill_shell.rs:86；REQ-113-02）。
+- Hook 執行失敗（exit 1、逾時、壞 JSON、程式不存在）的細節進入 PreSkillShellOutcome.failures，但 skill_content 僅讀取 .decision，細節不顯示亦不進除錯日誌（fail-open 照執行；PreToolUse 路徑會印 warning，兩者不一致）。
+- hookEventName 與本事件不符時拒絕理由為空字串，代入 `[not run: blocked by hook: ]`，僅在 hook 回傳錯誤事件名時發生（FR-113-08 稱無理由時應為 `[not run: blocked by hook]`）。

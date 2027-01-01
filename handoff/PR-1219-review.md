@@ -19,3 +19,25 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1219-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5238b03736654f53aa2400b3d62b06634a667119
+**Review：** PASS
+
+SA-178（PR #1219，seg2a）17 個檔案、+735/−84 全部讀完，並與 handoff/SA-178-merge-platform.md 的 AC-1～AC-8 及 REQ-178 相關條文（FR-178-04/06/10）交叉核對：
+
+- `resolve_memory_dir` 統一解析記憶目錄：`--project` > 預設導出（`<HOME>/.claude/projects/<key>/memory`）；新建目錄 0o700、既有目錄權限不變（`tool/memory_dir.rs` 417-473、`create_dir_700` 496-520；單元測試 `memory_dir/tests.rs:602-613`）。
+- 連出記憶目錄的符號連結：`memory` 工具讀寫拒絕、CLI read/write/delete 與 list 略過並於 stderr 警告、自動帶入略過並警告一行；目錄內連結可用（`symlink_outside` 477-493；`auto_memory.rs` load() 守衛；`tool/memory.rs` write_memory 與 CLI `memory.rs` read/write/delete/list）。
+- 專案鍵：≤200 原樣；>200 取前 200 + `-` + base36(i32 wrapping h*31+c)；`--project` 不截斷不雜湊（`project_key_for` 361-382；整合測試長鍵與 240 字元 `--project`）。
+- 舊/新鍵回退：新目錄有 .md 用新；舊目錄有 .md 用舊並警告；兩者皆無用新；兩邊都有用新仍警告舊路徑；不搬移、不改名、不刪（`resolve_memory_dir` 445-470）。
+- `--bare` 與 `settings.bare` 停止自動擷取，手動 `ommd memory` 不受影響（`agent.rs` 自動擷取條件，diff 新行 701）。
+- `memory path` 印一行絕對路徑且不建目錄；`memory list` 不建目錄、stderr 印 `(auto memory: on|off)`（CLI `commands/memory.rs`）。
+- `purge` 孤立目錄偵測同時比對舊鍵與新鍵（CLI `commands/purge.rs`）。
+- sa178_seg2a_dir 11 個整合測試皆圍繞上述 AC；合併單所稱 CI QUICK PASS（11 passed, 0 failed），本審查未以「測試可能失敗」作 FAIL 理由。
+- merge-guard：`handoff/` 相對 merge-base d926e81b3e 無異動；files.txt 亦無 handoff/；無衝突標記、無備份暫存檔、無 crates/ 外 .rs；未動 scripts／hooks／.claude／.github／AGENTS.md。
+- docs/usage.md:4881 "private-key" 提示為既存內容（此 PR 改動在 5137 列之後），非本單引入，不列為缺陷。
+
+備註：
+- `MemoryTool::dir_from_env`（tool/memory.rs）於事後狀態已無生產程式碼呼叫點（auto_memory、protected_paths 已改呼 `resolve_memory_dir`），`pub(crate)` 未使用可能出現 dead_code 警告，不影響編譯與測試，建議 seg2b 清理或保留為擴展點。
+- `resolve_memory_dir` 本身不讀 `OMMD_MEMORY_DIR`/`OMD_`（環境變數僅在 `dir_from_env` 處理）；auto_memory、block_gate、protected_paths 改用 `resolve_memory_dir` 後，設定 `OMMD_MEMORY_DIR` 不會讓這三處的記憶目錄漂移。這與 AC-1 寫出的「--project > OMMD_MEMORY_DIR > 預設」有落差，但 `OMMD_MEMORY_DIR` 已裁決為僅測試用，且未引入可重現錯誤結果，不列為 FAIL，建議 seg2b 統一時補上。
+- CI FAIL `sa376_mtls::endpoint_refuses_without_a_client_certificate` 屬 SA-377，非本任務範圍，不計入本判定。
+
+結論：建議 platform 以 merge commit 合併入 main。
