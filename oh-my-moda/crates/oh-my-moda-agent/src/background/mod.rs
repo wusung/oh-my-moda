@@ -7,8 +7,11 @@ pub mod context;
 pub mod jobs;
 pub mod notice;
 
+use std::time::Duration;
+
 use crate::tool::bash::tasks as tasks;
 use crate::tool::bash::tasks::{Entry, Finished, Starter, StopReason};
+use crate::tool::bash::tasks::Status;
 use self::jobs::Job;
 use uuid::Uuid;
 
@@ -65,8 +68,19 @@ pub(crate) async fn stop_owned_by(agent: Uuid) {
 
 /// 等待 `starter` 的項目結束，或已無執行中的項目。
 pub async fn wait_change(starter: &Starter) {
-    // 先等 tasks 側，再等 jobs 側。本輪無呼叫端，先保留簽名。
-    let _ = starter;
+    // 等 tasks 側與 jobs 側皆無 Running/Stopping 的項目。
+    loop {
+        let tasks_running = tasks::list().iter().any(|e| {
+            e.starter == *starter && matches!(e.status, Status::Running | Status::Stopping)
+        });
+        let jobs_running = jobs::list().iter().any(|j| {
+            j.starter == *starter && matches!(j.state, jobs::State::Running | jobs::State::Stopping)
+        });
+        if !tasks_running && !jobs_running {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
 
 /// 列出所有項目。
@@ -81,8 +95,9 @@ pub async fn stop(id: &str, reason: StopReason) -> Result<Stopped, StopError> {
     if let Ok(()) = tasks::stop(id, reason.clone()).await {
         return Ok(Stopped { id: id.to_string(), reason });
     }
-    // jobs 側的 stop 由步驟 2 接入；本輪先回「找不到」。
-    let _ = reason;
+    if let Ok(()) = jobs::stop(id, reason.clone()).await {
+        return Ok(Stopped { id: id.to_string(), reason });
+    }
     Err(StopError::NotFound)
 }
 

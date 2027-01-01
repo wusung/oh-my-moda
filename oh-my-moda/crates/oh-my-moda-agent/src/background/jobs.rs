@@ -113,16 +113,18 @@ pub(crate) fn start(
         detached: false,
     };
     jobs.push(job);
-    drop(jobs);
-
-    // 在新 task 內還原啟動者，使 child starter 在 scope 內可被 current_starter() 讀取。
+    // 在同一臨界區內 spawn 並插入 AbortHandle，避免 stop 在 push 後、insert 前搶先標 Stopping 卻找不到 handle。
     let work = Box::pin(tasks::scope_starter(starter, work));
     let handle = tokio::spawn(work);
     let abort_handle = handle.abort_handle();
     job_handles().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), abort_handle);
+    drop(jobs);
 
     tokio::spawn(async move {
-        match handle.await {
+        let result = handle.await;
+        // 工作自然結束時移除 job_handles 內的項目。
+        let _ = job_handles().lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+        match result {
             Ok(outcome) => {
                 let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(job) = jobs.iter_mut().find(|j| j.id == id) {
@@ -213,6 +215,19 @@ where
                 ah.abort();
             }
         }
+    }
+
+    // 最多等 2 秒讓 future 釋放（監看 task 會標 Completed/Failed；仍為 Stopping 的才標 Stopped）。
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while std::time::Instant::now() < deadline {
+        let still_stopping = {
+            let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+            jobs.iter().any(|j| ids.iter().any(|stop_id| j.id == *stop_id) && j.state == State::Stopping)
+        };
+        if !still_stopping {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
     // 再次檢查：只有仍為 Stopping（未被背景任務覆寫為 Completed/Failed）的標記為 Stopped。
