@@ -3620,8 +3620,10 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | `SessionStart` | 會話開始、恢復或 `/clear` 之後，可附加內容（v0.12.0 起，尚未出版） |
 | `SessionEnd` | 會話結束時，可做清理工作（v0.12.0 起，尚未出版） |
 | `PreCompact` | 壓縮對話之前，可擋下壓縮或加入摘要指示（v0.12.0 起，尚未出版） |
+| `PreModelSwitch` | 模型切換生效前觸發；decision block／approve 或 permissionDecision allow／deny／ask；exit 2 或逾時阻擋切換（v0.12.0 起，尚未出版） |
 | `PreToolUse` | 執行工具之前，可擋下工具 |
 | `PermissionRequest` | 即將詢問使用者，或 `-p` 因沒有人能回答而即將拒絕時，可代為決定（v0.12.0 起，尚未出版） |
+| `PostModelSwitch` | 模型切換生效後觸發；系統訊息以 `PostModelSwitch:<模型> says: ...` 顯示，additionalContext 進入下一請求；block／continue:false／逾時不回滾已生效的切換（v0.12.0 起，尚未出版） |
 | `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
 | `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
