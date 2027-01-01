@@ -27,3 +27,5 @@ SA-122 全部驗收條件已達成，無可重現缺陷。callsites.json 已把 
 **備註：**
 - skill_prompt 傳入 invoked_by="user"（/`名` 斜線指令路徑），load_skill 傳入 "claude"/"other"（Skill 工具／子代理），與 CC 2.1.358 實測約定一致；僅記錄設計取捨，非缺陷。
 - PASS 後非資源類／策略面路徑，由 platform 以 merge commit 合併，無需使用者在 GitHub 操作。
+
+**沿用判定：** 舊 head 8a9e797cda40432e015246ddd457f49b78bec364 的 PASS 沿用於新 head 5fb23189331f8fc680d7130c6acb31a3e71f2658（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
