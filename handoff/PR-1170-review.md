@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1170-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** cbadaf03916e0af153256942f6b73fc6d8d398df
+**Review：** PASS
+
+**備註：**
+- docs/usage.md:4879 的 "private-key" 疑似憑證為自動掃描列項，與本 PR diff（僅改第 2883 行左右 worktree.baseRef 表格）無關，屬預存在，不列為 FAIL。
+- `default_base`（`/code-review` 比較基準）保留本地 `main`/`master` fallback；僅 `worktree.baseRef` 的 `fresh` 改為只認遠端（origin/HEAD、origin/main、origin/master），無遠端時用 HEAD，符合 REQ-189 FR-189-02「沒有遠端時使用當前 HEAD（不退到本機 main/master）」，屬設計取捨而非缺陷。
+- CI：quick_test.py test oh-my-moda-cli d432_ 1 項通過（run 53127158011），module_lint MODULE-LINT OK 1686 無新違規；head cbadaf0391 已含最新 main（main 為 HEAD 祖先），PR #1170 與 main 不再衝突，符合 D-432 驗收條件。
