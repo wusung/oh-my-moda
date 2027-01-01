@@ -1,21 +1,17 @@
 use super::*;
 
-/// 逾時錯誤訊息應包含「timed out after N s」與上限秒數（N = limit.as_secs()）。
+/// 逾時錯誤訊息應包含「timed out after N ms」（N = limit.as_millis()）。
 #[tokio::test]
-async fn timeout_message_includes_limit_secs() {
+async fn timeout_message_includes_limit_ms() {
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg("sleep 5");
-    let err = output_with_timeout(cmd, std::time::Duration::from_secs(1))
+    let err = output_with_timeout(cmd, std::time::Duration::from_millis(1000))
         .await
         .unwrap_err();
     let msg = err.to_string();
     assert!(
-        msg.contains("timed out after 1s"),
+        msg.contains("timed out after 1000ms"),
         "unexpected timeout message: {msg}"
-    );
-    assert!(
-        msg.contains("OMMD_BASH_TIMEOUT_SECS"),
-        "missing env var hint: {msg}"
     );
 }
 

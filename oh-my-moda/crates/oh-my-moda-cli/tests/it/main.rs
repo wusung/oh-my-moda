@@ -310,7 +310,7 @@ mod d378_plans_dir_scope;
 // d417
 // d418
 // d419
-// d420
+mod d420_session_start_long;
 // d421
 // d422
 // d423
@@ -609,7 +609,6 @@ mod sa395_tools_support;
 // sa396
 mod sa403_managed_text;
 mod sa403_version_gate;
-// sa415
 // sa416
 // sa417
 // sa420
@@ -623,6 +622,7 @@ mod sa403_version_gate;
 // sa444
 // sa445
 // sa446
+mod sa415_param_rules;
 mod safe_mode;
 mod session;
 mod session_id;
