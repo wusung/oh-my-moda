@@ -297,6 +297,7 @@ mod d408_subagent_send;
 // d402
 // d403
 // d405
+mod d405_hook_if;
 // d406
 // d407
 // d408
