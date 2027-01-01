@@ -108,11 +108,12 @@ impl Tool for GlobTool {
                 (cwd.clone(), false, pattern.clone())
             };
 
-            // 不含 `/` 的樣式在任何深度比對檔名（`*.txt` 等同 `**/*.txt`）；含目錄部分的樣式只比該層（FR-250-05-05，D-394）。
+            // 不含 `/` 的樣式只比對當前目錄（與 main 上既有行為一致；遞迴搜尋需明確寫 `**/*.txt`，D-394）。
+            // 含目錄部分的樣式只比該層（FR-250-05-05，D-394）。
             let search_pattern = if eff_pattern.contains('/') {
                 eff_pattern
             } else {
-                format!("**/{eff_pattern}")
+                eff_pattern.to_string()
             };
             let search = if use_abs_search {
                 root.join(search_pattern)
