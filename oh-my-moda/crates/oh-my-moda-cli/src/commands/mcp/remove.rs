@@ -33,6 +33,14 @@ pub(crate) fn run(name: String, scope: Option<String>) -> Result<()> {
     }
 
     let Some((s, path)) = removed_from else {
+        // 已安裝外掛附的伺服器不可直接移除；改用 plugin disable/uninstall。
+        if let Some(plugin) = name.strip_prefix("plugin:").and_then(|s| s.split(':').next()) {
+            if !plugin.is_empty() {
+                bail!(
+                    "由外掛 '{plugin}' 提供；請執行 ommd plugin disable {plugin} 或 ommd plugin uninstall {plugin}"
+                );
+            }
+        }
         bail!(
             "找不到 MCP 伺服器 '{}'（FR-066-08：移除時伺服器不存在，回傳非零退出碼）",
             name

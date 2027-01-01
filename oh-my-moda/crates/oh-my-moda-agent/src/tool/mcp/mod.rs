@@ -194,6 +194,15 @@ impl McpSession {
             .any(|s| normalize(s) == norm)
     }
 
+    /// 會話中來自已安裝外掛的伺服器：`(伺服器名稱，外掛名稱)`（REQ-333 M3）。
+    pub(crate) fn plugin_servers(&self) -> Vec<(String, String)> {
+        self.config
+            .servers
+            .iter()
+            .filter_map(|(name, server)| server.plugin().map(|plugin| (name.clone(), plugin.to_string())))
+            .collect()
+    }
+
     /// Call the tool named by `--permission-prompt-tool`, given as the full
     /// name with either normalized or original server and tool names.
     pub async fn call_by_full_name(&self, name: &str, args: Value) -> Result<Value> {

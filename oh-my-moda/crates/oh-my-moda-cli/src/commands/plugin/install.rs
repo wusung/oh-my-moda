@@ -2,9 +2,11 @@ use crate::*;
 use oh_my_moda_agent::tool::bash::sandbox_status;
 use super::state::{dir_name, save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use super::hook_notice;
+use oh_my_moda_agent::plugin::mcp;
 use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::{printable, printable_json};
 use serde::Serialize;
+use serde_json::{json, Value};
 use tokio::io::AsyncReadExt;
 use std::path::Path;
 use std::time::Duration;
@@ -24,6 +26,15 @@ struct InstallJsonReport {
     command_failed: bool,
     /// 事件 → hook 數（SA-348 裁決 10）。
     hooks: serde_json::Value,
+    /// 外掛附的 MCP 伺服器：`[{"name","command"}]` 或 `[{"name","url"}]`。
+    #[serde(rename = "mcpServers")]
+    mcp_servers: Vec<Value>,
+    /// 代理數量（取自外掛元件統計）。
+    #[serde(rename = "agents")]
+    agents: usize,
+    /// 命令數量（取自外掛元件統計）。
+    #[serde(rename = "commands")]
+    commands: usize,
 }
 
 /// 已取得並驗證的外掛，以及 install 命令的結果。
@@ -134,8 +145,8 @@ pub(crate) async fn run(
     warn_failed_commands(&display_name, &failed_commands);
 
     let hooks = installed_from.as_deref().map(hook_notice::counts_at).unwrap_or_default();
-    if let Some(path) = installed_from {
-        match agent.load_plugin_dir(&path) {
+    if let Some(path) = installed_from.as_deref() {
+        match agent.load_plugin_dir(path) {
             Ok(loaded) => {
                 if !json {
                     println!("已載入 {loaded} 個元件至當前工作階段");
@@ -145,9 +156,18 @@ pub(crate) async fn run(
         }
     }
 
+    if let Some(path) = installed_from.as_deref() {
+        crate::plugin_mcp::announce(&display_name, Path::new(path));
+    }
     if !json {
         hook_notice::announce(&display_name, &hooks);
     }
+    let counts = oh_my_moda_agent::plugin::component_counts(Path::new(&plugin));
+    let agents = counts.iter().find_map(|(k, n)| (k == &"agents").then_some(*n)).unwrap_or(0);
+    let commands = counts.iter().find_map(|(k, n)| (k == &"commands").then_some(*n)).unwrap_or(0);
+    let mcp_servers = installed_from.as_deref().map_or(Vec::new(), |path| {
+        plugin_mcp_servers(Path::new(path))
+    });
     emit_install_report(
         json,
         &display_name,
@@ -156,6 +176,9 @@ pub(crate) async fn run(
         command_printed,
         command_failed,
         &hooks,
+        &mcp_servers,
+        agents,
+        commands,
     );
 }
 
@@ -236,7 +259,7 @@ fn build_plugin_entry(
         redirected_to: None,
         path: persistent_path(installed_from),
         hooks_notified: Some(true), // 安裝時已告知（SA-348 裁決 11）
-        mcp_notified: None,
+        mcp_notified: Some(true),   // 安裝時已告知（REQ-333 OQ-1）
     }
 }
 
@@ -250,6 +273,9 @@ fn emit_install_report(
     command_printed: bool,
     command_failed: bool,
     hooks: &hook_notice::Counts,
+    mcp_servers: &[Value],
+    agents: usize,
+    commands: usize,
 ) {
     if !json {
         println!("外掛 '{}' 已安裝並啟用", printable(display_name));
@@ -262,6 +288,9 @@ fn emit_install_report(
         command_printed,
         command_failed,
         hooks: hook_notice::json_value(hooks),
+        mcp_servers: mcp_servers.to_vec(),
+        agents,
+        commands,
     };
     match printable_json(&report) {
         Ok(report_str) => println!("{report_str}"),
@@ -314,6 +343,28 @@ async fn run_each_install_command(skills: &[SkillDefinition]) -> (bool, Vec<Stri
         }
     }
     (command_printed, failed_commands)
+}
+
+/// 讀取外掛的 MCP 伺服器，以 `[{"name", "command"}]` 或 `[{"name", "url"}]` 傳回（`--json` 用）。
+fn plugin_mcp_servers(path: &Path) -> Vec<Value> {
+    let Ok(loaded) = mcp::load(path) else {
+        return Vec::new();
+    };
+    loaded
+        .servers
+        .iter()
+        .map(|s| {
+            let mut obj = json!({});
+            let map = obj.as_object_mut().unwrap();
+            map.insert("name".to_string(), json!(s.key.clone()));
+            if let Some(cmd) = &s.entry.command {
+                map.insert("command".to_string(), json!(cmd));
+            } else if let Some(url) = &s.entry.url {
+                map.insert("url".to_string(), json!(url));
+            }
+            obj
+        })
+        .collect()
 }
 
 /// 執行單一外掛 install 命令。

@@ -1,9 +1,11 @@
+use oh_my_moda_agent::plugin::mcp as agent_mcp;
 use oh_my_moda_config::printable::printable;
 use std::path::Path;
 
 mod bin_warning;
 mod hooks;
 mod manifests;
+mod mcp;
 
 /// 驗證結果；訊息已含檔案與位置，逐行印到 stderr。
 #[derive(Default)]
@@ -20,10 +22,24 @@ pub(crate) fn run(path: String, strict: bool) {
         // 檔案路徑：只驗證該清單（FR-063-06 / AC-063-03、AC-063-15）。
         manifests::check_file(p, &mut report);
         hooks::check_file(p, &mut report);
+        mcp::check_file(p, &mut report);
         format!("✓ '{shown}' is a valid manifest")
     } else if p.is_dir() {
         let count = check_dir(p, &path, &mut report);
-        format!("✓ Plugin '{shown}' is valid\n  Found {count} skill(s)")
+        let mcp_count = agent_mcp::load(p).ok().map(|loaded| loaded.servers.len()).unwrap_or(0);
+    let mut parts: Vec<String> = Vec::new();
+    if count > 0 {
+        parts.push(format!("{count} skill(s)"));
+    }
+    if mcp_count > 0 {
+        parts.push(format!("{mcp_count} MCP server(s)"));
+    }
+    let found_text = if parts.is_empty() {
+        "0 skill(s)".to_string()
+    } else {
+        parts.join(", ")
+    };
+    format!("✓ Plugin '{shown}' is valid\n  Found {found_text}")
     } else {
         eprintln!("Error: PLG_VALIDATE_NOT_FOUND 路徑不存在：{shown}");
         std::process::exit(1);
@@ -45,7 +61,8 @@ pub(crate) fn run(path: String, strict: bool) {
 fn check_dir(dir: &Path, path: &str, report: &mut Report) -> usize {
     let has_manifest = manifests::check_dir(dir, report);
     let has_hooks = hooks::check_dir(dir, report);
-    let skills = if has_manifest || has_hooks {
+    let has_mcp = mcp::check_dir(dir, report);
+    let skills = if has_manifest || has_hooks || has_mcp {
         oh_my_moda_agent::plugin::validate_optional_skills(path)
     } else {
         oh_my_moda_agent::plugin::validate_plugin_dir(path)
