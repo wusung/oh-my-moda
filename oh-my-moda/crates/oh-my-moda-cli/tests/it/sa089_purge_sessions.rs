@@ -208,9 +208,13 @@ fn ac_069_11_undetermined_sessions_are_kept_unless_all() {
         }
     }
     assert_eq!(sb.session_files(), expected);
-    // 沒有可刪除的項目時仍要說明保留了什麼。
-    let out = sb.purge(&[text(&sb.path("app")), "-y"], "");
-    assert!(out.contains("No purgeable data") && out.contains("Kept 4 session(s)"), "{out}");
+    // 沒有可刪除的項目時仍要說明保留了什麼，並以結束碼 1 結束（SA-069）。
+    let out = sb.run(".", &["purge", text(&sb.path("app")), "-y"], "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let shown = [&out.stdout, &out.stderr]
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .concat();
+    assert!(shown.contains("No ommd project data found") && shown.contains("Kept 4 session(s)"), "{out:?}");
 
     let dry = sb.purge(&["--all", "--dry-run"], "");
     assert_eq!(sb.session_files(), expected);
@@ -383,10 +387,19 @@ fn remaining_user_files_are_named_but_not_shown() {
         let target = if all { "--all" } else { text(&app) };
 
         // 依序為：預覽、摘要、沒有可刪除的項目。計畫需要終端機，見 d155_subcommand_typeahead.rs。
-        for mode in ["--dry-run", "-y", "-y"] {
+        for (i, mode) in ["--dry-run", "-y", "-y"].iter().enumerate() {
             let args = ["purge", target, mode];
             let out = sb.run(".", &args, "");
-            assert!(out.status.success(), "{args:?}：{out:?}");
+            if i == 2 {
+                // 第二個 -y：已無可刪除的項目 → 結束碼 1（SA-069）。
+                assert_eq!(out.status.code(), Some(1), "{args:?}：{out:?}");
+                assert!(
+                    String::from_utf8_lossy(&out.stderr).contains("No ommd project data found"),
+                    "{args:?}: {out:?}"
+                );
+            } else {
+                assert!(out.status.success(), "{args:?}：{out:?}");
+            }
             let shown = [out.stdout, out.stderr].map(|b| String::from_utf8(b).unwrap()).concat();
             for place in ["~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
                 assert_eq!(shown.matches(place).count(), 1, "{args:?} 應列出 {place} 一次：{shown}");

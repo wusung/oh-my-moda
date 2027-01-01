@@ -323,6 +323,8 @@ mod sa053_teleport_return;
 mod sa060_ultrareview;
 mod sa063_uninstall_keeps_skills;
 mod sa064_login_cancel;
+#[cfg(unix)]
+mod sa069_purge_no_data;
 mod sa073_max_tokens_invalid;
 mod sa074_run_loop;
 mod sa089_purge_sessions;

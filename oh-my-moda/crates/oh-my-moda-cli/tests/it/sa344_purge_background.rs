@@ -54,8 +54,8 @@ impl Sandbox {
         found[0]
     }
 
-    /// 執行 purge 並要求成功，回傳 stdout。
-    fn purge(&self, args: &[&str]) -> String {
+    /// 執行 purge，不檢查結束碼，回傳原始輸出。
+    fn run(&self, args: &[&str]) -> std::process::Output {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.current_dir(&self.root)
             .env_clear()
@@ -72,7 +72,12 @@ impl Sandbox {
         if self.dir != DEFAULT_DIR {
             cmd.env("OMMD_BACKGROUND_SESSIONS_DIR", self.path(self.dir));
         }
-        let out = cmd.stdin(std::process::Stdio::null()).output().unwrap();
+        cmd.stdin(std::process::Stdio::null()).output().unwrap()
+    }
+
+    /// 執行 purge 並要求成功，回傳 stdout。
+    fn purge(&self, args: &[&str]) -> String {
+        let out = self.run(args);
         assert!(out.status.success(), "{args:?}：{out:?}");
         String::from_utf8(out.stdout).unwrap()
     }
@@ -176,8 +181,13 @@ fn ac_069_16_unknown_projects_need_all() {
     let notes = sb.path(DEFAULT_DIR).join("notes.txt");
     fs::write(&notes, "mine").unwrap();
 
-    let out = sb.purge(&[text(&sb.path("app")), "-y"]);
-    assert!(out.contains("Kept 3 background session(s)"), "{out}");
+    // 沒有可刪除的項目（3 筆都無法判定歸屬）→ 結束碼 1，仍列出保留的背景工作（SA-069）。
+    let out = sb.run(&[text(&sb.path("app")), "-y"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let shown = [&out.stdout, &out.stderr]
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .concat();
+    assert!(shown.contains("Kept 3 background session(s)"), "{out:?}");
     assert!(sb.has(1) && sb.has(2) && sb.file(3, "log").exists());
 
     sb.purge(&["--all", "-y"]);

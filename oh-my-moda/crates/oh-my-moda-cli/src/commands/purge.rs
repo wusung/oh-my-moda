@@ -160,8 +160,18 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
     all_items.extend(with_entry.map(|store| PurgeItem::new(store.kind.category(), store.path.clone())));
 
     if all_items.is_empty() {
-        if !abs.exists() && notes.background_running.is_empty() {
-            eprintln!("Error: path does not exist: {} (and no data was found for it)", abs.display());
+        if notes.background_running.is_empty() {
+            // FR-069-06 / AC-069-05: 找不到任何 project data（路徑不存在，或存在但無資料）
+            // → 結束碼 1，訊息與 Claude Code 對齊（stderr，stdout 為空）。--all 維持 0。
+            let data_dir = home.join(CLAUDE_DIR_NAME);
+            eprintln!(
+                "{}",
+                prompt_text(
+                    "No ommd project data found for ",
+                    &format!("{} under {}", abs.display(), data_dir.display())
+                )
+            );
+            notes.print_remaining();
             std::process::exit(1);
         }
         println!("No purgeable data found for {}", abs.display());

@@ -77,7 +77,7 @@ def ac4():
 
 def ac5():
     c = P("a5"); b = c.snap(); ommd(c, "purge", "/nonexistent", "-y"); s = c.snap() == b
-    check("5a", c.rc != 0 and "/nonexistent" in c.err + c.out and re.search("not exist|不存在", c.err + c.out) and s, "rc=%s；檔案未變=%s；「%s」" % (c.rc, s, c.msg()))
+    check("5a", c.rc != 0 and "/nonexistent" in c.err + c.out and re.search("No ommd project data found", c.err + c.out) and s, "rc=%s；檔案未變=%s；「%s」" % (c.rc, s, c.msg()))
     ommd(c, "purge", "--all", c.proj, "-y"); s = c.snap() == b
     check("5b", c.rc != 0 and "--all" in c.err + c.out and re.search("mutually exclusive|互斥|cannot be used with", c.err + c.out) and s, "rc=%s；檔案未變=%s；「%s」" % (c.rc, s, c.msg()))
     n = len(c.reqs); info("NFR-01", "purge 期間 stub 收到 %d 個請求" % n)

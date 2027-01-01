@@ -1,7 +1,7 @@
 //! SA-344 第 2 批（REQ-069 FR-069-17、AC-069-18）：`ommd purge` 刪除會話的工具輸出存檔。
 #![cfg(unix)]
 
-use crate::sa344_support::{can_write_anyway, Sandbox, SESSIONS};
+use crate::sa344_support::{can_write_anyway, shown, Sandbox, SESSIONS};
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::PathBuf;
@@ -76,8 +76,13 @@ fn output_without_a_session_needs_all() {
     let mine = sb.write(&format!("{SESSIONS}/00000002-0000-4000-8000-000000000000/mine.txt"), "mine");
     let named = sb.write(&format!("{SESSIONS}/notes/tool-results/bash-{orphan}.txt"), "mine");
 
-    let out = sb.purge(&[&sb.text("work/app"), "-y"]);
-    assert!(out.contains("Kept 1 session(s)") && out.contains("1 without a record"), "{out}");
+    // 沒有可刪除的項目（孤兒會話只有輸出，無紀錄檔；只能由 --all 刪除）→ 結束碼 1（SA-069）。
+    let out = sb.run(&[&sb.text("work/app"), "-y"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        shown(&out).contains("Kept 1 session(s)") && shown(&out).contains("1 without a record"),
+        "{out:?}"
+    );
     assert!(saved.exists());
 
     let out = sb.purge(&["--all", "-y"]);
