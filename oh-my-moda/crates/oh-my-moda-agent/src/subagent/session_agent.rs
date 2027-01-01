@@ -108,6 +108,12 @@ fn not_found(name: &str, subagent_manager: &SubagentManager) -> String {
 /// [`agent_replaces_system_prompt`] 決定。
 pub fn apply_to_agent(agent: &mut Agent, sa: &SessionAgent) {
     agent.set_default_agent_type(Some(sa.name.clone()));
+    // REQ-401：`disallowedTools` 的參數項併入主會話的 deny，子代理也套用。
+    let param_rules = crate::subagent::param_deny::rules(sa.disallowed_tools.as_deref());
+    if let Some(tool) = agent.tools.get("Agent").and_then(|t| t.as_any().downcast_ref::<crate::tool::AgentTool>()) {
+        tool.set_inherited_deny(param_rules.clone());
+    }
+    agent.settings = crate::subagent::param_deny::with_rules(agent.settings.clone(), &param_rules);
     // tools：依代理定義的 tools（canonical 比對、fs 替換、未知工具警告）由 tool_filter 處理。
     crate::subagent::tool_filter::apply(agent);
     // disallowedTools：從預設工具移除（canonical 比對）。兩者皆給時先套 tools 再移除 disallowedTools。
