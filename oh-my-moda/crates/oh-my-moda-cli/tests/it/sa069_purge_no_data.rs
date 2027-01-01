@@ -49,7 +49,7 @@ fn deleted_dir_entry_still_cleared() {
 
     let mut projects = Map::new();
     for p in [gone.as_str(), gone2.as_str()] {
-        let base = sb.path(format!("home/.claude/projects/{}", project_key_for(Path::new(p))));
+        let base = sb.path(&format!("home/.claude/projects/{}", project_key_for(Path::new(p))));
         fs::create_dir_all(base.join("transcripts")).unwrap();
         projects.insert(p.to_string(), json!({}));
     }
@@ -59,7 +59,7 @@ fn deleted_dir_entry_still_cleared() {
     let out = sb.purge(&[gone.as_str(), "-y"]);
     assert!(out.contains("1/1 item(s) deleted"), "{out}");
     assert!(!sb
-        .path(format!(
+        .path(&format!(
             "home/.claude/projects/{}/transcripts",
             project_key_for(Path::new(gone.as_str()))
         ))
@@ -73,7 +73,7 @@ fn deleted_dir_entry_still_cleared() {
     let out = sb.purge(&[gone2.as_str(), "-y"]);
     assert!(out.contains("1/1 item(s) deleted"), "{out}");
     assert!(!sb
-        .path(format!(
+        .path(&format!(
             "home/.claude/projects/{}/transcripts",
             project_key_for(Path::new(gone2.as_str()))
         ))
@@ -114,7 +114,7 @@ fn session_without_cwd_exits_one() {
     sb.write(&format!("home/.moda/sessions/{id}.messages.jsonl"), "{}\n");
 
     let before = sb.snapshot();
-    let out = sb.run(&[app.as_str(), "-y"], "");
+    let out = sb.run(&[app.as_str(), "-y"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let text = shown(&out);
     assert!(
@@ -143,7 +143,7 @@ fn session_with_cwd_deleted_exit_zero() {
 
     let out = sb.purge(&[app.as_str(), "-y"]);
     assert!(out.contains("1/1 item(s) deleted"), "{out}");
-    assert!(!sb.path(format!("home/.moda/sessions/{id}.json")).exists());
+    assert!(!sb.path(&format!("home/.moda/sessions/{id}.json")).exists());
 }
 
 /// 有執行中的背景工作紀錄（無 pid，視為剛啟動）：保留，結束碼 0（維持現行行為）。
@@ -169,5 +169,5 @@ fn running_background_session_keeps_exit_zero() {
 
     let out = sb.purge(&[app.as_str(), "-y"]);
     assert!(out.contains("00000001"), "{out}");
-    assert!(sb.path(format!("home/.moda/background-sessions/{id}.json")).exists());
+    assert!(sb.path(&format!("home/.moda/background-sessions/{id}.json")).exists());
 }
