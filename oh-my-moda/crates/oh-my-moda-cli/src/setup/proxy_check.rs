@@ -92,7 +92,7 @@ fn command_sends_requests(command: &Commands) -> bool {
         // 只有設定了用量端點才會查詢。
         Commands::Usage(_) => plan::configured_endpoint().is_some(),
         // `doctor` 會連線測試模型端點；`respawn` 會先停止舊的行程，所以在這裡就要結束。
-        Commands::Doctor
+        Commands::Doctor { .. }
         | Commands::ForwardSubagent { .. }
         | Commands::Install(_)
         | Commands::Respawn { .. }

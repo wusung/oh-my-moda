@@ -25,3 +25,11 @@
 > - 本單為唯讀審查，不執行合併；退回後由 lead 在原分支 D-393-swe-20262842 補齊並重推，解除暫緩亦由 lead 處理。
 
 ## Reply
+
+### PM 裁決（2027-01-01 09:30）：修正
+
+**裁決：** 修正。改寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-393-verify-fail.md`，`**分類：** 實作缺陷`。
+
+**理由：** 審查退回的 3 項意見（參數名稱錯誤 `case_insensitive` vs `-i`；截斷誤報與提示未說明 offset；PR 1 範圍未完成缺 offset/-A/-B/-C/context/-n/-o/multiline 與測試、param.rs 欄位登記、使用說明）皆屬實作缺陷，可在原分支 `D-393-swe-20262842`（head `7916aca27a8160712b0e231f417d104741f73dd2`）補齊後重推。非需求面問題，無需協同 SA 釐清；不撤下 PR，不改 backlog 狀態。重推與解除暫緩由 lead 處理，不執行 `task_pr.py`。
+
+**裁決完成：** 7916aca27a8160712b0e231f417d104741f73dd2 2027-01-01 09:30
