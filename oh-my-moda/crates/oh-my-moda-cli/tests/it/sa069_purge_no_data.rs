@@ -30,10 +30,14 @@ fn assert_no_data(sb: &Sandbox, args: &[&str], abs: &str) {
     let before = sb.snapshot();
     let out = sb.run(args);
     let code = out.status.code();
-    eprintln!("DEBUG assert_no_data: args={args:?}, code={code:?}");
-    eprintln!("DEBUG stdout={:?}", String::from_utf8_lossy(&out.stdout));
-    eprintln!("DEBUG stderr={:?}", String::from_utf8_lossy(&out.stderr));
-    assert_eq!(code, Some(1), "EXIT CODE = {:?} for {args:?}", code);
+    assert_eq!(
+        code,
+        Some(1),
+        "EXIT CODE = {:?} for {args:?}; stdout={:?}; stderr={:?}",
+        code,
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     let text = shown(&out);
     assert!(
         text.contains(&format!("No ommd project data found for {abs} under {home}/.claude.")),
@@ -76,10 +80,13 @@ fn deleted_dir_entry_still_cleared() {
     // 目錄刪掉後，purge 別的鍵上的資料仍須成功並清除那個條目。
     fs::remove_dir_all(sb.path("work/gone-2")).unwrap();
     let out = sb.run(&[gone2.as_str(), "-y"]);
-    eprintln!("DEBUG deleted_dir second purge: code={:?}", out.status.code());
-    eprintln!("DEBUG stdout={:?}", String::from_utf8_lossy(&out.stdout));
-    eprintln!("DEBUG stderr={:?}", String::from_utf8_lossy(&out.stderr));
-    assert!(out.status.success(), "{gone2:?}：{out:?}");
+    assert!(
+        out.status.success(),
+        "second purge code={:?}; stdout={:?}; stderr={:?}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     let out = String::from_utf8(out.stdout).unwrap();
     assert!(out.contains("1/1 item(s) deleted"), "{out}");
     assert!(!sb
