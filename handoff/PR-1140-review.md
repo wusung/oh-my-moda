@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1140-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4374cf62acaee0238bb0b2322dc612fb70a328e9
+**Review：** PASS
+
+任務 D-346（PR #1140；合併單 handoff/D-346-merge-platform.md）：審查 D-346「沒有人能回答時也執行 PermissionRequest hook」與同併入的 D-348「多個 allow 採最先完成者」，依據 REQ-309 FR-309-13／14 與 OQ-2 裁決。
+
+判定：PASS。與 main 的衝突已以 `git merge main` 解決（head 已含合併解決 commit；唯一衝突檔 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 採 main 版 `mod sa369_catalog`，未改動任務原始邏輯），符合「PR 與 main 不再衝突，可合併」。CI 已於此 head 回報綠燈：oh-my-moda-cli `sa346_` 145 passed（GitHub run 53087008992）、oh-my-moda-hooks `--lib` 255 passed（GitHub run 53087319816），故不以推測性測試失敗列 FAIL。程式邏輯與 FR-309-13 一致：`asks_hook` 不再以 `deny_instead_of_prompting` 與 `prompts == Deny` 閉鎖 hook，改由 `prompts_for_hook` 將 `--permission-prompts none` 遇 ask 規則導向詢問分支；`denyInsteadOfPrompting` 下以 `NeedsPrompt` 先放行給 hook，無核准才以 `denied_instead_of_prompting` 固定訊息拒絕；`auto` 模式不排除 hook（僅 `DontAsk` 與 fail-closed 閉鎖），`DontAsk`／PreToolUse `ask` 偵測與 `someone_answers` 避免無人能回答時開詢問畫面；hooks crate 以 `first_allow` 鎖定完成順序第一個 `allow`（含 `updatedInput`），`deny` 立即終止並優先，警告／失敗／`systemMessage` 仍依設定順序合併；`approve_rewritten` 中分類器未給結果（`ClassifierFailed`）時不給 hook 核准；`may_approve` 繼續剔除關鍵路徑刪除與一律詢問類損失的 hook `allow` 並印警告。新增 `sa346_permission_unattended.rs` 涵蓋 none／denyInstead／auto 六種無人回答情境；既有 `sa346_permission_request.rs` 中已不成立的 `none`＋hook 不執行斷言已移除。未引入 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無合併衝突標記、未碰 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略路徑，故不走使用者 GitHub 合併路徑。
+
+**備註：**
+- 本審查為靜態讀碼（本環境未執行 cargo build/test），驗收門檻以合併單所載 CI 綠燈為準；未發現可重現的缺陷。
+- REQ-309-hook-events.md AC-309-09 列「兩個 `allow` 依序改寫為 `m2`、`m3` → 只執行 `m3`」，與現行 FR-309-13「最先完成者」及本 PR 的 hooks 單元測試文字不完全對齊；此為既存規格文件內部不一致（本 PR 未改動該 REQ 檔），非本 PR 缺陷，建議合入時以 CI 測試為準。
+- checks.md 列出的 docs/usage.md:4868 `private-key` 嫌疑為 mTLS 說明文件中的既存詞彙（`CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION`），非實際憑證；本 PR 的 usage.md 改動僅約第 3887–3913 列，未碰該行，不列為 FAIL。

@@ -230,3 +230,7 @@ commit 70a19afd60 `D-439: 取 t1 工具結果 stdout 再切 ---after，修正前
 - GitHub quick_test：d439_remask 3 passed, 0 failed，QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53088529106。
 
 不執行 task_pr.py、不合併、不開 PR。停下等審查。
+
+### Lead 審查 `70a19afd60`（2027-01-01）：commit 1 通過
+
+只改測試，斷言比原本嚴（掛載前後分段、逐行比對），CI 3 過。三種前提成立。第 2～5 個 commit 照原定等 D-375、D-429、D-426、D-433 與 D-439 第 1 段合入 main 後再派。
