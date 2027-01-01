@@ -1,6 +1,7 @@
 **Task ID:** SA-362
 **PR:** #1232 https://github.com/wusung/oh-my-moda/pull/1232
 **分支：** SA-362-swe-20263039
+**暫緩合併：** lead 審查不通過，見 SA-362-swe-20263039.md 最後一節（2027-01-02）
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-362-swe-20263039
 **Head：** 74dc467ad6e8b02f052ee00a3a578c4b0884e756
 **標題：** SA-362: Bash 工具載入 ~/.bashrc 的別名與函式
