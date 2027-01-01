@@ -18,16 +18,17 @@ const SECRET: &str = "SECRET OUTSIDE\n";
 
 /// 建立硬連結（此 toolchain `std::os::unix::fs::hard_link` 不可用，改用 libc::link）。
 #[cfg(unix)]
-fn hard_link(src: &std::path::Path, dst: &std::path::Path) {
+fn hard_link(src: &std::path::Path, dst: &std::path::Path) -> io::Result<()> {
     use std::ffi::CString;
     unsafe {
-        assert_eq!(
-            libc::link(
-                CString::new(src.as_os_str().as_encoded_bytes()).unwrap().as_ptr(),
-                CString::new(dst.as_os_str().as_encoded_bytes()).unwrap().as_ptr(),
-            ),
-            0
+        let rc = libc::link(
+            CString::new(src.as_os_str().as_encoded_bytes()).unwrap().as_ptr(),
+            CString::new(dst.as_os_str().as_encoded_bytes()).unwrap().as_ptr(),
         );
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 }
 
@@ -173,7 +174,7 @@ fn write_swapped_to_external_hard_link_is_refused() {
     seed(&sb, EXTERNAL, SECRET);
     let raw = call_then_swap(&sb, write_call("f.txt"), |sb| {
         fs::remove_file(sb.path("f.txt")).unwrap();
-        hard_link(sb.path(EXTERNAL), sb.path("f.txt")).unwrap();
+        hard_link(&sb.path(EXTERNAL), &sb.path("f.txt")).unwrap();
     });
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
     // 同 inode：讀 f.txt 得到 SECRET，未被寫成 REPLACED
@@ -188,7 +189,7 @@ fn hard_link_that_was_pin_at_judge_time_writes() {
     let sb = Sandbox::new();
     seed(&sb, EXTERNAL, SECRET);
     seed(&sb, "f.txt", "original\n");
-    hard_link(sb.path("f.txt"), sb.path("f_link.txt")).unwrap(); // 詢問前即為 hard link
+    hard_link(&sb.path("f.txt"), &sb.path("f_link.txt")).unwrap(); // 詢問前即為 hard link
     let raw = call_then_swap(&sb, write_call("f.txt"), |_| {});
     assert_eq!(fs::read_to_string(sb.path("f.txt")).unwrap(), "REPLACED\n");
     assert!(!raw.contains("refusing"), "{raw}");
