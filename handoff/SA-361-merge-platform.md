@@ -2,9 +2,9 @@
 **PR:** #1216 https://github.com/wusung/oh-my-moda/pull/1216
 **分支：** SA-361-swe-20262985
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-361-swe-20262985
-**Head：** 09cffb88df46aae125a004b87b7f0b179dd497b0
-**標題：** SA-361 headersHelper 欄位、來源標記與執行器（Commit 1）
-**開立：** task_pr.py 2027-01-01 22:07:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 8353cd199eadf0f3b95e3d11c2322b5402d371ed
+**標題：** headersHelper 欄位、來源標記與執行器：修 CI（health 測試未隨新欄位與參數更新），重推 PR #1216
+**開立：** task_pr.py 2027-01-01 23:18:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-361
@@ -15,14 +15,15 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-361-swe-20262985
 條文: /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-396-mcp-headers-helper.md
 
 git log --oneline main..HEAD:
+8353cd199e SA-361: 修 CI：health 測試未隨 McpServer::new source 參數與 headers_helper 欄位更新
 09cffb88df SA-361: 還原 handoff/，task PR 不得改動交接單；補寫 swe-20262994 筆記
 9d95993781 SA-361: Commit 1 回覆寫入 handoff
 1c2fbc360d SA-361 Commit 1: headersHelper 欄位、來源標記與執行器
 
 本次修正與原因:
-- merge-guard 擋下 PR #1216：task PR 不得改 handoff/，Commit 1（9d95993781）將回覆寫入 handoff/SA-361-lead.md（+54 行）。
-- 以 `git checkout <merge-base> -- handoff/SA-361-lead.md` 還原交接單，與 main 的 handoff/ 保持一致；crates/ 程式碼本身無變更，Commit 1 的測試（headers_helper 12 單元測試、d087_ws）與 CI 先前皆通過，故僅退回 handoff/ 條件，不修程式碼。
-- 同 commit 補寫 docs/notes/swe/SA-361.md 第 `## 2027-01-01 swe-20262994` 節（結果／根因／教訓）。
+- CI FAIL：oh-my-moda-cli `cargo test` 建置失敗（SA-361-verify-fail.md，run 53149437567；cargo test 編譯失敗，log 無測試結果）。Commit 1 給 `McpServer::new` 新增 `source` 參數、給 `McpServerEntry`/`McpServerConfig` 新增 `headers_helper` 欄位，卻未更新 `commands/mcp/health/tests.rs`：兩個結構體直接量缺 `headers_helper` 欄位，兩次 `super::check(...)` 呼叫缺第 4 個 `McpSource` 參數。
+- 本次修正：補 `headers_helper: None`、補 `McpSource::Flag` 參數、匯入 `McpSource`。`cargo test --tests` 編譯通過；headers_helper 12 測試、config 1351 測試、cli mcp 61 測試皆通過；module_lint MODULE-LINT OK。
+- handoff/ 無變更（Commit 2 已以 merge-base 還原 SA-361-lead.md，merge-guard 條件已解除；branch 僅含 crates/ 與 docs/notes/ 變更）。
 
 驗收條件 (Commit 1 範圍):
 - McpServerEntry 接受 headers_helper 字串欄位（非字串/空字串由 serde 忽略，警告留待 Commit 2）
