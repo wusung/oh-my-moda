@@ -5,6 +5,7 @@ mod bin_warning;
 mod catalog;
 mod hooks;
 mod manifests;
+mod output;
 
 /// 驗證結果；訊息已含檔案與位置，逐行印到 stderr。
 #[derive(Default)]
@@ -35,6 +36,14 @@ pub(crate) fn run(path: String, strict: bool) {
         std::process::exit(1);
     }
     println!("{success}");
+    // SA-145：目錄（非 marketplace）輸出 Provides / Runs 區段，僅讀檔、不改退出碼。
+    if p.is_dir() {
+        let cat = catalog::collect(p);
+        if !cat.is_marketplace {
+            print!("{}", output::render_provides(&cat));
+            print!("{}", output::render_runs(&cat));
+        }
+    }
     // --strict 時任何 warning 使退出碼非零（REQ-133）。
     if strict && !report.warnings.is_empty() {
         eprintln!("Error: PLG_VALIDATE_STRICT {shown} 有 {} 項 warning（--strict）", report.warnings.len());
