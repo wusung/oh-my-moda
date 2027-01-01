@@ -104,7 +104,7 @@ fn notebook_edit_swapped_to_external_symlink_is_refused() {
     seed(
         &sb,
         "nb.ipynb",
-        r#{"cells":[{"cell_type":"code","id":"cell-0","source":["print(0)\n"]}],"metadata":{},"nbformat":4,"nbformat_minor":4}"#,
+        r#"{"cells":[{"cell_type":"code","id":"cell-0","source":["print(0)\n"]}],"metadata":{},"nbformat":4,"nbformat_minor":4}"#,
     );
     seed(&sb, EXTERNAL, SECRET);
     let raw = call_then_swap(&sb, notebook_call("nb.ipynb"), |sb| {
