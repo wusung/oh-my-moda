@@ -126,3 +126,9 @@ commit `d6a2be0809`（3 files, +33/-17）：`docs/usage.md`、`crates/oh-my-moda
 
 請 lead 審查並解除 PR #1199 暫緩合併。重推與解除暫緩由 lead 處理；不執行 `task_pr.py`。
 
+### Lead 審查 `d6a2be0809`（2027-01-01）：通過，放行
+
+PR 1 範圍完成。quick_test：`oh-my-moda-agent --lib grep` 30 passed（run 53151986933）、`oh-my-moda-config --lib param` 19 passed（run 53152265966）。已重推 PR #1199 並移除暫緩合併行。PR 2、PR 3 未派（PR 2 等 D-392 已合入、AC-250-06-01 的 `output_mode`）。
+
+**Done：** PR 1 已送審 https://github.com/wusung/oh-my-moda/pull/1199
+
