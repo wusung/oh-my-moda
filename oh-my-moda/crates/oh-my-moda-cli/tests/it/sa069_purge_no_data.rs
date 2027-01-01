@@ -30,14 +30,13 @@ fn assert_no_data(sb: &Sandbox, args: &[&str], abs: &str) {
     let before = sb.snapshot();
     let out = sb.run(args);
     let code = out.status.code();
-    if code != Some(1) {
-        panic!(
-            "EXIT CODE = {:?} for {args:?}; stdout={:?}; stderr={:?}",
-            code,
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
+    assert_eq!(
+        code,
+        Some(1),
+        "EXIT CODE for {args:?}; stdout={:?}; stderr={:?}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     let text = shown(&out);
     assert!(
         text.contains(&format!("No ommd project data found for {abs} under {home}/.claude.")),
