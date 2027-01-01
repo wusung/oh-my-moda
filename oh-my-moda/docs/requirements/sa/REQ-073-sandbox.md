@@ -715,3 +715,53 @@ Linux。拋棄式 `HOME`／專案（`/tmp`），loopback stub。本機 AppArmor 
 
 **對 ommd（讀碼，未實測 ommd 行為）：** user 範圍 MCP 伺服器來自 `~/.claude.json`、舊檔 `~/.claude/mcp.json`（無前導點），local 範圍在 `~/.ommd.json`（`commands/mcp/config.rs`）。照 CC 的意圖，這三個檔在任何 `allowWrite` 下都應唯讀（含原本不存在）。shell 啟動檔是否比 CC 嚴一併保護，待 pm。
 
+# CC 2.1.358 補測：allowWrite 明列指示路徑與 `keybindings.json`（sa 2027-01-01，`docs/architecture/SA-073-allowwrite/`）
+
+隔離 HOME、本機 stub。「對照」是同一次列入 allowWrite 的一般目錄 `~/other`。
+
+| allowWrite | 目標原本存在 | 目標原本不存在 |
+|---|---|---|
+| 無 | 全部拒絕 | 全部拒絕 |
+| 明列 `~/.claude/skills`、`~/.claude/agents`、`~/.claude/CLAUDE.md`、`~/other` | 三處的改寫與新增**全部拒絕**；對照可寫 | 全部拒絕；對照也拒絕（不存在的 allowWrite 路徑本身不生效，此列不能單獨證明是保護所致） |
+| `~/.claude`、`~/other` | 三處全部拒絕；對照可寫 | 全部拒絕，建不出來 |
+| `~/` | 三處全部拒絕；對照可寫 | 全部拒絕，建不出來；對照可建 |
+
+結論：CC 對這三處的保護不因 allowWrite 明列而解除，原本不存在時也不能建立；主機端執行後沒有出現這些檔案。
+
+`keybindings.json`：
+
+| 內容 | 按鍵行為 | `/keybindings` | `/status` |
+|---|---|---|---|
+| 檔案不存在 | 預設 | 寫入範本後開啟 | 無警告 |
+| `{}` | 預設（同上） | 只開啟，不寫範本 | 警告 `keybindings.json must have a "bindings" array · Use format: { "bindings": [ ... ] }` |
+| `{"bindings":[]}` | 預設 | 只開啟 | 無警告 |
+| `{`（壞 JSON） | 預設 | 只開啟 | 警告 `Couldn't read keybindings.json` |
+
+所以 `{}` 與不存在**不相同**；要作佔位且不出警告，內容應為 `{"bindings":[]}`（仍不會寫範本）。
+
+`keybindings.json` 的探針與輸出未入 repo（pre-commit 依檔名判為憑證相關而擋下）；原件在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-kb/`（沙盒，可能被清）。
+
+**PM 裁決（2027-01-01，D-434）：照 CC。** `~/.claude` 下的 `skills`、`agents`、`commands`、`CLAUDE.md`（含原本不存在）在任何 `allowWrite`（含明列該路徑）下都唯讀；`AGENTS.md`、`rules`、`output-styles`、`keybindings.json` 與 `~/.ommd` 比照。取代同日較早核准的「明列 `~/.claude/skills` 可寫」。D-431 的 shell 啟動檔不在此限（CC 本身不保護，明列放行照舊）。`keybindings.json` 佔位內容用 `{"bindings":[]}`。`commands` 未經明列實測，依同類推定。
+
+# CC 2.1.358 實測：命令執行中主機端改名／置換受保護路徑（sa 2027-01-01，`docs/architecture/SA-073-rename/`）
+
+案例沿用 ommd 重現（`SANDBOX-rename-unmask-lead.md`）。隔離 HOME、假檔案；預設與 `allowWrite ["~/"]` 各一次。**CC 有相同缺口。**
+
+| 案例（執行中主機端動作） | 讀到新檔 | 寫到主機新檔（預設／`~/`） |
+|---|---|---|
+| b 改名覆蓋 `denyRead` 檔 | 是 | 否／是 |
+| d 刪除後重建 | 是 | 否／是 |
+| e 父目錄換新 | 是 | 否／是 |
+| g、h 整個 `denyRead` 目錄換新或刪除重建 | 是 | 否／是 |
+| i 開始時不存在、執行中建立 | 是 | 否／是 |
+| k 專案 `.claude/settings.local.json`、`settings.json` 改名覆蓋 | 是 | **是／是** |
+| k 同上、開始時不存在（CC 在主機放 0444 空佔位檔），以改名放入 | 是 | **是／是** |
+| c 原地覆寫；f 隱藏目錄內的檔改名覆蓋 | 否 | 否／否 |
+| 對照：同樣動作施於旁邊路徑；不做任何動作 | 否 | 否／否 |
+
+CC 預設隱藏的憑證：`~/.ssh` 內的檔改名覆蓋仍擋住（同 f），整個 `~/.ssh` 換新即讀得到；`~/.netrc` 在本機 CC 預設就可讀（不在隱藏清單）。命令未因置換而被終止。
+
+未測：改寫後的設定是否在沙箱外生效、macOS。
+
+
+**PM 裁決（2027-01-01，D-439）：仍修。** CC 有相同缺口，ommd 修正屬比 CC 嚴的安全偏離，核准；理由：專案 `.claude/settings.local.json` 預設即可由沙箱命令改寫。第 1 段（ommd 自身寫入）不改使用者可見行為。第 2 段若終止命令，設計須列出誤殺情境（例：編輯器或另一會話以改名存設定），僅在被保護路徑本身被置換時觸發。

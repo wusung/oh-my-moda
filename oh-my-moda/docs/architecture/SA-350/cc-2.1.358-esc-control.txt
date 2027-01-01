@@ -1,0 +1,18 @@
+##### esc-model-control ｜檔案 {} ｜Interrupt hook ['interrupt'] ｜模型請求數 1
+   最後請求 tools 含 Bash: True ｜訊息含 bash 標籤: []
+  == 打 SLOWMODEL
+                                                                                                                             ◐ medium ·
+     ❯ SLOWMODEL
+       ⏸ manual mode on
+  == Enter 後
+     ❯ SLOWMODEL
+     ●
+     ✻ Razzle-dazzling… (3s · ↓ 2 tokens)
+     ❯
+       ⏸ manual mode on · esc to interrupt
+  == 按 Escape
+     ❯ SLOWMODEL
+     ● PARTIAL
+     ∷ Interrupted · What should Claude do instead?
+     ❯
+       ⏸ manual mode on · ? for shortcuts

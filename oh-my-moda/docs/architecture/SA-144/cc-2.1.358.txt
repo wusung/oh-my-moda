@@ -1,0 +1,794 @@
+
+##### A 安裝與 list（SA-446 欄位）
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 2 optional dependencies: q, r)
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ p@mk
+    Version: 1.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ q@mk
+    Version: 1.0.0
+    Read from: $D/mk/q
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ r@mk
+    Version: 1.0.0
+    Read from: $D/mk/r
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+$ plugin list --json  → rc=0
+   out: [
+  {
+    "id": "p@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0",
+    "readFromFolder": "$D/mk/p",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:58.761Z",
+    "lastUpdated": "2026-12-31T19:27:58.761Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "q@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$D/h/.claude/plugins/cache/mk/q/1.0.0",
+    "readFromFolder": "$D/mk/q",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:58.909Z",
+    "lastUpdated": "2026-12-31T19:27:58.909Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "r@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$D/h/.claude/plugins/cache/mk/r/1.0.0",
+    "readFromFolder": "$D/mk/r",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:59.015Z",
+    "lastUpdated": "2026-12-31T19:27:59.015Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Spinner verbs",
+    "summary": "The words beside the spinner",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]
+$ plugin list --json --available  → rc=0
+   out: {
+  "installed": [
+    {
+      "id": "p@mk",
+      "version": "1.0.0",
+      "scope": "user",
+      "enabled": true,
+      "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0",
+      "readFromFolder": "$D/mk/p",
+      "folderVersion": "1.0.0",
+      "installedAt": "2026-12-31T19:27:58.761Z",
+      "lastUpdated": "2026-12-31T19:27:58.761Z",
+      "projectEnabled": false
+    },
+    {
+      "id": "q@mk",
+      "version": "1.0.0",
+      "scope": "user",
+      "enabled": true,
+      "installPath": "$D/h/.claude/plugins/cache/mk/q/1.0.0",
+      "readFromFolder": "$D/mk/q",
+      "folderVersion": "1.0.0",
+      "installedAt": "2026-12-31T19:27:58.909Z",
+      "lastUpdated": "2026-12-31T19:27:58.909Z",
+      "projectEnabled": false
+    },
+    {
+      "id": "r@mk",
+      "version": "1.0.0",
+      "scope": "user",
+      "enabled": true,
+      "installPath": "$D/h/.claude/plugins/cache/mk/r/1.0.0",
+      "readFromFolder": "$D/mk/r",
+      "folderVersion": "1.0.0",
+      "installedAt": "2026-12-31T19:27:59.015Z",
+      "lastUpdated": "2026-12-31T19:27:59.015Z",
+      "projectEnabled": false
+    },
+    {
+      "id": "cc-plugin-agents-md@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "hasUserConfig": true,
+      "displayName": "AGENTS.md",
+      "summary": "AGENTS.md as project instructions",
+      "category": "model-input",
+      "defaultEnabled": true
+    },
+    {
+      "id": "cc-plugin-flag-gate@builtin",
+      "version": "unknown",
+      "sc
+$ plugin list --json --data-size  → rc=0
+   out: [
+  {
+    "id": "p@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0",
+    "readFromFolder": "$D/mk/p",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:58.761Z",
+    "lastUpdated": "2026-12-31T19:27:58.761Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "q@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$D/h/.claude/plugins/cache/mk/q/1.0.0",
+    "readFromFolder": "$D/mk/q",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:58.909Z",
+    "lastUpdated": "2026-12-31T19:27:58.909Z",
+    "projectEnabled": false,
+    "dataDirSize": {
+      "bytes": 100,
+      "human": "100 bytes"
+    }
+  },
+  {
+    "id": "r@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$D/h/.claude/plugins/cache/mk/r/1.0.0",
+    "readFromFolder": "$D/mk/r",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:59.015Z",
+    "lastUpdated": "2026-12-31T19:27:59.015Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+    "summary": "Blocks your email as a client ID",
+    "category": "security",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-verbs@b
+installed_plugins.json= {"version": 2, "plugins": {"p@mk": [{"scope": "user", "installPath": "$D/h/.claude/plugins/cache/mk/p/1.0.0", "version": "1.0.0", "installedAt": "2026-12-31T19:27:58.761Z", "lastUpdated": "2026-12-31T19:27:58.761Z", "entryDeclarations": {"strict": true, "relativeSource": "./p"}}], "q@mk": [{"scope": "user", "installPath": "$D/h/.claude/plugins/cache/mk/q/1.0.0", "version": "1.0.0", "installedAt": "2026-12-31T19:27:58.909Z", "lastUpdated": "2026-12-31T19:27:58.909Z", "auto": true, "entryDeclarations": {"strict": true, "relativeSource": "./q"}}], "r@mk": [{"scope": "user", "installPath": "$D/h/.claude/plugins/cache/mk/r/1.0.0", "version": "1.0.0", "installedAt": "2026-12-31T19:27:59.015Z", "lastUpdated": "2026-12-31T19:27:59.015Z", "auto": true, "entryDeclarations": {"strict": true, "relativeSource": "./r"}}]}}
+
+##### B 停用相依／主外掛停用時的 prune
+$ plugin disable p@mk  → rc=0
+   out: ✔ Successfully disabled plugin: p (scope: user)
+$ plugin prune --dry-run  → rc=0
+   out: Nothing to prune (2 auto-installed plugins at user scope, all still needed).
+$ plugin enable p@mk  → rc=0
+   out: ✔ Successfully enabled plugin: p (scope: user) — optional dependencies were not checked: non-essential network traffic is turned off, so install them by name
+$ plugin disable q@mk  → rc=0
+   out: ✔ Successfully disabled plugin: q (scope: user)
+$ plugin prune --dry-run  → rc=0
+   out: Nothing to prune (2 auto-installed plugins at user scope, all still needed).
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ p@mk
+    Version: 1.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ q@mk
+    Version: 1.0.0
+    Read from: $D/mk/q
+    Scope: user
+    Status: ✘ disabled
+
+  ❯ r@mk
+    Version: 1.0.0
+    Read from: $D/mk/r
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+##### C 解除主外掛後 prune
+$ plugin uninstall p@mk  → rc=0
+   out: ✔ Successfully uninstalled plugin: p (scope: user)
+2 auto-installed dependencies no longer needed: q, r. Run `claude plugin prune` to remove.
+$ plugin list --json  → rc=0
+   out: [
+  {
+    "id": "q@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": false,
+    "installPath": "$D/h/.claude/plugins/cache/mk/q/1.0.0",
+    "readFromFolder": "$D/mk/q",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:58.909Z",
+    "lastUpdated": "2026-12-31T19:27:58.909Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "r@mk",
+    "version": "1.0.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "$D/h/.claude/plugins/cache/mk/r/1.0.0",
+    "readFromFolder": "$D/mk/r",
+    "folderVersion": "1.0.0",
+    "installedAt": "2026-12-31T19:27:59.015Z",
+    "lastUpdated": "2026-12-31T19:27:59.015Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+
+$ plugin prune --dry-run  → rc=0
+   out: 2 auto-installed plugins no longer needed at user scope:
+  q@mk (1.0.0)
+  r@mk (1.0.0)
+(dry run — nothing removed)
+$ plugin prune  → rc=0
+   out: 2 auto-installed plugins no longer needed at user scope:
+  q@mk (1.0.0)
+  r@mk (1.0.0)
+Not a TTY — run `claude plugin prune -y` to remove.
+   data/q-mk 存在= True
+TTY prune 畫面: ['2 auto-installed plugins no longer needed at user scope:', '  q@mk (1.0.0)', '  r@mk (1.0.0)', 'Remove? [y/N]']
+答 y 後: ['2 auto-installed plugins no longer needed at user scope:', '  q@mk (1.0.0)', '  r@mk (1.0.0)', 'Remove? [y/N] y', 'Removed 2 auto-installed plugins: q, r', 'rc=0']
+   data/q-mk 存在= False  enabled= {}
+
+##### D update／重裝是否帶入新相依
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+$ plugin marketplace update mk  → rc=0
+   out: Updating marketplace: mk...Validating local marketplace
+✔ Successfully updated marketplace: mk
+$ plugin update p@mk  → rc=0
+   out: Checking for updates for plugin "p@mk"…
+✔ Plugin "p" updated from 1.0.0 to 2.0.0 for scope user. Restart to apply changes.
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ p@mk
+    Version: 2.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ q@mk
+    Version: 1.0.0
+    Read from: $D/mk/q
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Plugin "p@mk" is already installed (scope: user) — it loads in place from $D/mk/p, so edits there take effect at the next session start or /reload-plugins (+ 1 optional dependency: n)
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ n@mk
+    Version: 1.0.0
+    Read from: $D/mk/n
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ p@mk
+    Version: 2.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ q@mk
+    Version: 1.0.0
+    Read from: $D/mk/q
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+##### D2 被解除的相依，重裝主外掛是否帶回
+$ plugin uninstall q@mk  → rc=0
+   out: ✔ Successfully uninstalled plugin: q (scope: user)
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Plugin "p@mk" is already installed (scope: user) — it loads in place from $D/mk/p, so edits there take effect at the next session start or /reload-plugins — optional dependency left out: q@mk (uninstalled or turned off earlier, install it by name to get it back)
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ n@mk
+    Version: 1.0.0
+    Read from: $D/mk/n
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ p@mk
+    Version: 2.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+##### E validate 與非字串元素
+-- str "q"
+$ plugin validate $D/mk/p  → rc=0
+   out: Validating plugin manifest: $D/mk/p/.claude-plugin/plugin.json
+
+⚠ Found 1 warning:
+
+  ❯ optionalDependencies: 'optionalDependencies' must be a list of plugin names; got string. It will be ignored at load time.
+
+Provides:
+
+  ❯ commands: p:pc
+
+Hosts not read for: commands (1)
+
+Plugin directory checks for $D/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin f
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+   enabled= {'p@mk': True}
+-- mixed [1, {"x": 1}, "q", null]
+$ plugin validate $D/mk/p  → rc=0
+   out: Validating plugin manifest: $D/mk/p/.claude-plugin/plugin.json
+
+⚠ Found 3 warnings:
+
+  ❯ optionalDependencies[0]: Must be "name", "name@marketplace", or an object with a name. It will be ignored at load time.
+  ❯ optionalDependencies[1]: Must be "name", "name@marketplace", or an object with a name. It will be ignored at load time.
+  ❯ optionalDependencies[3]: Must be "name", "name@marketplace", or an object with a name. It will be ignored at load time.
+
+Provides:
+
+  ❯ commands: p:pc
+
+Hosts not read for: commands (1)
+
+Plugin directory checks for $D/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin director
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+   enabled= {'p@mk': True, 'q@mk': True}
+-- obj [{"name": "q"}, {"name": "r", "version": "^1"}]
+$ plugin validate $D/mk/p  → rc=0
+   out: Validating plugin manifest: $D/mk/p/.claude-plugin/plugin.json
+
+Provides:
+
+  ❯ commands: p:pc
+
+Hosts not read for: commands (1)
+
+Plugin directory checks for $D/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.
+    Fix: Add a README.md to the plugin folder describing what the 
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 2 optional dependencies: q, r)
+   enabled= {'p@mk': True, 'q@mk': True, 'r@mk': True}
+-- badname ["Bad Name!", ""]
+$ plugin validate $D/mk/p  → rc=0
+   out: Validating plugin manifest: $D/mk/p/.claude-plugin/plugin.json
+
+⚠ Found 2 warnings:
+
+  ❯ optionalDependencies[0]: Must be "name", "name@marketplace", or an object with a name. It will be ignored at load time.
+  ❯ optionalDependencies[1]: Must be "name", "name@marketplace", or an object with a name. It will be ignored at load time.
+
+Provides:
+
+  ❯ commands: p:pc
+
+Hosts not read for: commands (1)
+
+Plugin directory checks for $D/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who instal
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+   enabled= {'p@mk': True}
+-- num 5
+$ plugin validate $D/mk/p  → rc=0
+   out: Validating plugin manifest: $D/mk/p/.claude-plugin/plugin.json
+
+⚠ Found 1 warning:
+
+  ❯ optionalDependencies: 'optionalDependencies' must be a list of plugin names; got number. It will be ignored at load time.
+
+Provides:
+
+  ❯ commands: p:pc
+
+Hosts not read for: commands (1)
+
+Plugin directory checks for $D/mk/p. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 2 problems the plugin directory refuses a submission for:
+
+  ❯ README.md: README missing (README_MISSING). This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin f
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+   enabled= {'p@mk': True}
+
+##### F 相依 defaultEnabled:false
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: s (off by default))
+   enabled= {'p@mk': True, 's@mk': False}
+$ plugin list  → rc=0
+   out: Installed plugins:
+
+  ❯ p@mk
+    Version: 1.0.0
+    Read from: $D/mk/p
+    Scope: user
+    Status: ✔ enabled
+
+  ❯ s@mk
+    Version: 1.0.0
+    Read from: $D/mk/s
+    Scope: user
+    Status: ✘ disabled
+
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag-gate@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-flag@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+$ plugin uninstall p@mk  → rc=0
+   out: ✔ Successfully uninstalled plugin: p (scope: user)
+1 auto-installed dependency no longer needed: s. Run `claude plugin prune` to remove.
+$ plugin uninstall s@mk  → rc=0
+   out: ✔ Successfully uninstalled plugin: s (scope: user)
+$ plugin install t@mk  → rc=0
+   out: Installing plugin "t@mk"...✔ Successfully installed plugin: t@mk (scope: user) (+ 1 dependency: s)
+   必要相依 enabled= {'t@mk': True, 's@mk': True}
+
+##### G 跨 marketplace 與同名異來源
+-- noallow
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) — optional dependency left out: q@mk2 (from a marketplace that this plugin's marketplace does not allow, install it by name)
+   enabled= {'p@mk': True}
+$ plugin install p@mk --json  → rc=0
+   out: {"command":"install","outcome":"ok","plugin":"p@mk","pluginId":"p@mk","scope":"user","message":"Plugin \"p@mk\" is already installed (scope: user) — it loads in place from $D/mk/p, so edits there take effect at the next session start or /reload-plugins — optional dependency left out: q@mk2 (from a marketplace that this plugin's marketplace does not allow, install it by name)","installedVersion":"1.0.0","availableVersion":"1.0.0"}
+-- allow
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+   enabled= {'p@mk': True, 'q@mk2': True}
+$ plugin install p@mk --json  → rc=0
+   out: {"command":"install","outcome":"ok","plugin":"p@mk","pluginId":"p@mk","scope":"user","message":"Plugin \"p@mk\" is already installed (scope: user) — it loads in place from $D/mk/p, so edits there take effect at the next session start or /reload-plugins","installedVersion":"1.0.0","availableVersion":"1.0.0"}
+$ plugin install q@mk2  → rc=0
+   out: Installing plugin "q@mk2"...✔ Successfully installed plugin: q@mk2 (scope: user)
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 1 optional dependency: q)
+   enabled= {'q@mk2': True, 'p@mk': True, 'q@mk': True}
+
+##### H --json 下 left out 位置
+$ plugin install p@mk --json  → rc=0
+   out: {"command":"install","outcome":"ok","plugin":"p@mk","pluginId":"p@mk","scope":"user","message":"Successfully installed plugin: p@mk (scope: user) — optional dependency left out: missing@mk (not found in your marketplaces)"}
+$ plugin install p@mk  → rc=0
+   out: Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) — optional dependency left out: missing@mk (not found in your marketplaces)
+
+##### I --plugin-dir 是否安裝相依
+$ --plugin-dir $D/mk/p plugin list --json  → rc=0
+   out: [
+  {
+    "id": "p@inline",
+    "version": "1.0.0",
+    "scope": "session",
+    "enabled": true,
+    "installPath": "$D/mk/p"
+  },
+  {
+    "id": "cc-plugin-agents-md@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "AGENTS.md",
+    "summary": "AGENTS.md as project instructions",
+    "category": "model-input",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag-gate@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin feature flags",
+    "summary": "Limits flags to official plugins",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-flag@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Steady feature flags",
+    "summary": "Keeps a flag the same all session",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-plugin-authoring@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "Plugin authoring",
+    "summary": "How to write and debug plugins",
+    "category": "skills-and-agents",
+    "defaultEnabled": true
+  },
+  {
+    "id": "cc-plugin-privacy@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Privacy",
+   
+   installed= "[Errno 2] No such file or directory: '/tmp/c/i/h/.claude/plugins/installed_plugins.json'"

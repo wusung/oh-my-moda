@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1214-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d10a267d70fb430159f449005be80c1f163623e9
+**Review：** FAIL
+- D-397｜實作缺陷｜interactive_loop 啟動仍寫入偵錯暫存檔：oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs:60-63 建立 /tmp/d397_debug_interactive.log 並寫入 args.permission_mode，每次進入互動模式都會重現（輸入：任意互動模式啟動；結果：/tmp 產生 D-397 偵錯檔殘留），違反驗收條件「無 D397-DEBUG / debug_log 殘留」，亦與 PR 說明「interactive.rs：移除 D-397 除錯輸出」矛盾。
+
+**備註：**
+- oh-my-moda/crates/oh-my-moda-cli/tests/it/d114_support/mod.rs:222 引入未使用變數 `abs`（測試支援碼，僅編譯警告，不影響 d397_ 6/6 判定），建議移除。
+- docs/usage.md:4877「private-key」為預先存在的 mTLS 環境變數說明，本 PR diff 未觸碰，不列為本次缺陷。
+- 本次審查為唯讀（未執行 cargo test／module_lint）；PR 開發者筆記所述「d397_ 6/6 PASS、module_lint OK」未經 CI 工件獨立複驗。
