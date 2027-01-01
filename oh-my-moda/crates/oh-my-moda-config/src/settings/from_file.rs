@@ -96,6 +96,51 @@ pub(super) fn sanitize_parse_error(msg: &str) -> String {
     out
 }
 
+/// REQ-338：顯示、複製、通知偏好設定鍵（頂層鍵；本輪僅讀取與驗證，不新增功能，值不生效）。
+/// 型別錯誤由 `from_file` 鍵級降級處理（該鍵退回預設、不 fail-closed、不使整個 settings 檔失效）。
+struct DisplayInteraction {
+    auto_scroll_enabled: Option<bool>,
+    wheel_scroll_acceleration_enabled: Option<bool>,
+    syntax_highlighting_disabled: Option<bool>,
+    max_prose_width: Option<u64>,
+    emoji_completion_enabled: Option<bool>,
+    terminal_progress_bar_enabled: Option<bool>,
+    terminal_title_from_rename: Option<bool>,
+    footer_links_regexes: Option<Vec<String>>,
+    pr_status_footer_enabled: Option<bool>,
+    away_summary_enabled: Option<bool>,
+    copy_on_select: Option<bool>,
+    copy_full_response: Option<bool>,
+    diff_tool: Option<String>,
+    external_editor_context: Option<bool>,
+    spellcheck: Option<serde_json::Value>,
+    show_notification_previews: Option<bool>,
+    input_needed_notif_enabled: Option<bool>,
+}
+
+/// 讀取 REQ-338 的 17 個頂層偏好設定鍵；型別錯誤各自退回預設（None），不 fail-closed。
+fn parse_display_interaction(obj: &serde_json::Map<String, serde_json::Value>) -> DisplayInteraction {
+    DisplayInteraction {
+        auto_scroll_enabled: obj.get("autoScrollEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        wheel_scroll_acceleration_enabled: obj.get("wheelScrollAccelerationEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        syntax_highlighting_disabled: obj.get("syntaxHighlightingDisabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        max_prose_width: obj.get("maxProseWidth").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        emoji_completion_enabled: obj.get("emojiCompletionEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        terminal_progress_bar_enabled: obj.get("terminalProgressBarEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        terminal_title_from_rename: obj.get("terminalTitleFromRename").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        footer_links_regexes: obj.get("footerLinksRegexes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        pr_status_footer_enabled: obj.get("prStatusFooterEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        away_summary_enabled: obj.get("awaySummaryEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        copy_on_select: obj.get("copyOnSelect").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        copy_full_response: obj.get("copyFullResponse").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        diff_tool: obj.get("diffTool").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        external_editor_context: obj.get("externalEditorContext").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        spellcheck: obj.get("spellcheck").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        show_notification_previews: obj.get("showNotificationPreviews").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        input_needed_notif_enabled: obj.get("inputNeededNotifEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+    }
+}
+
 impl Settings {
     /// 分段解析 settings 檔（FR-153-12/13/15）：各 section 獨立解析；permissions/sandbox 失敗 → `fail_closed`；整檔不可讀 → `Err`。
     pub(super) fn from_file<P: AsRef<Path>>(path: P) -> Result<ParsedSettings> {
@@ -145,10 +190,8 @@ impl Settings {
         let fail_closed_source = hook_policy::fail_closed_source(&failures, path);
         let fail_closed = fail_closed_source.is_some();
 
-        let providers_parse = provider::parse::parse_providers_section(obj.get("providers"));
-        let providers = providers_parse.providers;
-        let providers_disabled = providers_parse.disabled;
-        let notices = providers_parse.notices;
+        let provider::parse::ProviderLayerParse { providers, disabled: providers_disabled, notices } = provider::parse::parse_providers_section(obj.get("providers"));
+        let display = parse_display_interaction(&obj);
 
         let settings = Settings {
             model,
@@ -179,25 +222,24 @@ impl Settings {
             providers,
             providers_disabled,
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            // REQ-338：顯示、複製、通知偏好設定鍵（頂層鍵；本輪僅讀取與驗證，不新增功能）。
-            // 型別錯誤退回預設（None），不 fail-closed、不使整個 settings 檔失效。
-            auto_scroll_enabled: obj.get("autoScrollEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            wheel_scroll_acceleration_enabled: obj.get("wheelScrollAccelerationEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            syntax_highlighting_disabled: obj.get("syntaxHighlightingDisabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            max_prose_width: obj.get("maxProseWidth").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            emoji_completion_enabled: obj.get("emojiCompletionEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            terminal_progress_bar_enabled: obj.get("terminalProgressBarEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            terminal_title_from_rename: obj.get("terminalTitleFromRename").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            footer_links_regexes: obj.get("footerLinksRegexes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            pr_status_footer_enabled: obj.get("prStatusFooterEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            away_summary_enabled: obj.get("awaySummaryEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            copy_on_select: obj.get("copyOnSelect").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            copy_full_response: obj.get("copyFullResponse").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            diff_tool: obj.get("diffTool").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            external_editor_context: obj.get("externalEditorContext").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            spellcheck: obj.get("spellcheck").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            show_notification_previews: obj.get("showNotificationPreviews").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            input_needed_notif_enabled: obj.get("inputNeededNotifEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            // REQ-338：顯示／複製／通知偏好設定鍵（本輪僅讀取與驗證，不新增功能；型別錯誤退回預設，不 fail-closed）。
+            auto_scroll_enabled: display.auto_scroll_enabled,
+            wheel_scroll_acceleration_enabled: display.wheel_scroll_acceleration_enabled,
+            syntax_highlighting_disabled: display.syntax_highlighting_disabled,
+            max_prose_width: display.max_prose_width,
+            emoji_completion_enabled: display.emoji_completion_enabled,
+            terminal_progress_bar_enabled: display.terminal_progress_bar_enabled,
+            terminal_title_from_rename: display.terminal_title_from_rename,
+            footer_links_regexes: display.footer_links_regexes,
+            pr_status_footer_enabled: display.pr_status_footer_enabled,
+            away_summary_enabled: display.away_summary_enabled,
+            copy_on_select: display.copy_on_select,
+            copy_full_response: display.copy_full_response,
+            diff_tool: display.diff_tool,
+            external_editor_context: display.external_editor_context,
+            spellcheck: display.spellcheck,
+            show_notification_previews: display.show_notification_previews,
+            input_needed_notif_enabled: display.input_needed_notif_enabled,
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             layer_keys: layer_merge::LayerKeys::collect(&obj, &failures), // 須在所有 section! 之後
