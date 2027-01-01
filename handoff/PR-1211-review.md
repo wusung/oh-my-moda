@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1211-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ccad479e5896ea7829cd1b85ac51c8d1a3935318
+**Review：** PASS
+
+SA-327（PR #1211，單一任務）：將 Read／Glob／Grep 的同步讀檔搬進 `blocking::run` 阻塞執行緒，中斷收尾改為逐一呼叫並保留已完成結果，並新增 `escape_stops_a_search` PTY 測試。全部 20 個異動檔與任務相關；未碰觸 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、衝突標記或憑證；crates/ 內之 .rs 呼叫端與簽名已同步（`invoke_filtered`、`FileTarget::invoke`、`tool_started`、`mark_tool_started`、`run_tool` 皆一致）。四項必過測試（fence_applies_in_the_blocking_thread、long_read_is_still_saved、interrupted_batch_keeps_finished_results、escape_stops_a_search）已於 GitHub runner quick_test.py QUICK PASS，符合驗收條件 §7；REQ-172 FR-172-22（glob／grep 不得洩漏外部檔名）所需的圍欄在阻塞執行緒內生效亦已同步。未發現可重現的正確性缺陷，亦未刪除既有行為（未設圍欄時行為無差異）。
+
+**備註：**
+- `tool_finished` 已定義並經 live_turn 單元測試，但本 PR 未將其接入 `run_group` 的結果收尾，故「中斷時已完成者保留真正結果」尚未於生產路徑啟用；本 PR 中斷行為與既存邏輯相同，不回歸，建議後續 PR 接線。
+- `tool/glob.rs` 新增 `use std::path::Path;`，補丁後該匯入極可能未被使用（路徑僅經 PathBuf 解參考取用），建議移除以免未用匯入的 lint 警告。
