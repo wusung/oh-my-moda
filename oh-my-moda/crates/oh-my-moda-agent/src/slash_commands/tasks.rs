@@ -398,7 +398,9 @@ async fn stop_flow(id: &str, is_job: bool) -> String {
     }
 
     if let Err(e) = background::stop(id, StopReason::User).await {
-        return format!("停止失敗：{}", sanitize(&format!("{e:?}")));
+        return match e {
+            background::StopError::NotFound => "找不到該背景項目。".to_string(),
+        };
     }
 
     if is_job {

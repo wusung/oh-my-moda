@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, AskUserQuestion, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, AskUserQuestion, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite, TaskStopTool};
 use crate::tool::bash::sandbox_status;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
@@ -149,6 +149,10 @@ pub(crate) fn get_ommd_default_tools(
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
     tools.push(Arc::new(ExitWorktreeTool::new()));
+    // CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 時不提供 TaskStop（設計 §3.4）。
+    if !env::var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS").is_ok_and(|v| v == "1") {
+        tools.push(Arc::new(TaskStopTool::new()));
+    }
     // -p（OMMD_NONINTERACTIVE=1）／非互動段不註冊 EnterPlanMode／ExitPlanMode，對齊 Claude Code：
     // CC 2.1.353 在 -p 下不提供這兩個工具（D-065；REQ-203 FR-203-07／10、AC-203-02 非互動段）。
     if !is_non_interactive() {
@@ -208,6 +212,7 @@ fn get_tools_by_names(
             "terminatesubagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
             "skill" => Some(Arc::new(SkillTool::new())),
+            "taskstop" => Some(Arc::new(TaskStopTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
