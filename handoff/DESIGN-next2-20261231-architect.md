@@ -610,3 +610,19 @@ SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
 - `CLAUDE_CODE_AUTO_MODE_MODEL` 與安全機制的替代模型不在裁決範圍，留到第 5 批。
 
 沒有驗證：規格沒有編譯；標「讀碼」的測試沒有實測過修正前的結果。
+
+### Architect（2027-01-01）：D-415 第 1 批補上 managed 的 `model.name`
+
+規格：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/batches.md` 第 1.1、1.3～1.5 節；`design.md` 已同步。
+
+1. **來源與優先順序**：managed 的 `model.name` 與 `env.OMMD_MODEL` 同時存在時採用 `model.name`，與現行順序相同。
+2. **使用者自設清單外的 `OMMD_MODEL`，而管理者有預設**：不新增第三種行為，也不退回管理者的預設。
+   - 管理者用 `model.name` 或 `env.OMMD_MODEL`：使用者的變數沒有作用，採用管理者的預設。
+   - 管理者用舊名 `ANTHROPIC_MODEL`：採用使用者的變數；未開 enforce 時結束碼 1，開 enforce 時改用清單第一個可用的模型。使用說明要建議不用舊名。
+3. **測試**：設定層 O9～O19，端對端 T18～T21，每例都有只差一個條件的對照。
+
+**範圍比原規格大：** 現行啟動守門會拒絕清單外的 managed `model.name`，所以 `startup_model_error`、`resolved_model` 與載入時的改道警告也要改。managed 的 `model.name` 開 enforce 且不在清單時，由結束碼 1 改為使用清單第一個，與 `OMMD_MODEL` 的現行規則一致。
+
+**更正原規格一處錯誤：** 原本對 `model.name` 再展開一次別名，會讓 `"model": {"name": "opus"}` 換成別的模型；已改掉，O13 測這一點。
+
+沒有驗證：沒有編譯；新增的測試沒有實測過修正前的結果。

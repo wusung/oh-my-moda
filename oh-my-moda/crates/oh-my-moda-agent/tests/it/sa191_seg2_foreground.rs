@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const MOVED: &str = "Command did not complete within its 1s timeout and was moved to the background";
+const MOVED: &str = "Command did not complete within its 1000ms timeout and was moved to the background";
 
 /// 設定前景時限（秒）；`isolated!()` 之後呼叫。
 fn set_timeout_secs(secs: &str) {
@@ -75,17 +75,17 @@ async fn u2_blocked_cases_stop_and_keep_timeout_error() {
 
     // 命令第一個詞是 sleep。
     let err = interactive(tmp.path()).invoke(json!({"command": sleep_first})).await.unwrap_err();
-    assert!(err.to_string().starts_with("Command timed out after 1s"), "{err}");
+    assert!(err.to_string().starts_with("Command timed out after 1000ms"), "{err}");
 
     // 裸模式。
     let err = interactive(tmp.path()).with_bare().invoke(json!({"command": command})).await.unwrap_err();
-    assert!(err.to_string().starts_with("Command timed out after 1s"), "{err}");
+    assert!(err.to_string().starts_with("Command timed out after 1000ms"), "{err}");
 
     // CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1。
     // SAFETY: 見 set_timeout_secs。
     unsafe { std::env::set_var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1") };
     let err = interactive(tmp.path()).invoke(json!({"command": command})).await.unwrap_err();
-    assert!(err.to_string().starts_with("Command timed out after 1s"), "{err}");
+    assert!(err.to_string().starts_with("Command timed out after 1000ms"), "{err}");
     unsafe { std::env::remove_var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS") };
 
     // 註冊表 100 筆全在執行：先登記 100 筆背景 sleep。
@@ -97,7 +97,7 @@ async fn u2_blocked_cases_stop_and_keep_timeout_error() {
             .expect("背景登記應成功");
     }
     let err = interactive(tmp.path()).invoke(json!({"command": command})).await.unwrap_err();
-    assert!(err.to_string().starts_with("Command timed out after 1s"), "{err}");
+    assert!(err.to_string().starts_with("Command timed out after 1000ms"), "{err}");
 
     // 停止後標記檔都不出現（群組已不存在）。
     tokio::time::sleep(Duration::from_secs(3)).await;

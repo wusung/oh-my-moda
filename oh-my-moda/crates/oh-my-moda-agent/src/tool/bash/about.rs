@@ -9,10 +9,10 @@ const BASH: &str = "Executes a bash command. Each command runs in a new shell: v
 const SH: &str = "Executes a shell command with POSIX sh, because bash is not available on this machine. Do not use bash syntax such as [[ ]], arrays or <( ). Each command runs in a new shell: variables, functions and the working directory do not carry over to the next command. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use this tool only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management. Prefer absolute paths over cd. The user may not see command output, so put the results they need in your reply.";
 
 /// 可移入背景時（非裸模式、背景未停用）附加的說明。
-const BACKGROUND: &str = " A foreground command that passes its time limit (30 seconds by default) is moved to the background, and the result gives its task_id and output_file. A command that starts with sleep is stopped at the limit instead. To wait for a condition, use one command that loops until it holds.";
+const BACKGROUND: &str = " A foreground command that passes its time limit (120000 ms by default) is moved to the background, and the result gives its task_id and output_file. A command that starts with sleep is stopped at the limit instead. To wait for a condition, use one command that loops until it holds.";
 
 /// 裸模式或停用背景工作時附加的說明。
-const NO_BACKGROUND: &str = " A command that passes its time limit (30 seconds by default) is stopped. To wait for a condition, use one command that loops until it holds.";
+const NO_BACKGROUND: &str = " A command that passes its time limit (120000 ms by default) is stopped. To wait for a condition, use one command that loops until it holds.";
 
 /// 給模型的 bash 工具說明；`bare` 與 `background_disabled` 決定時間上限後的行為句。
 pub(super) fn description(shell: ShellKind, bare: bool, background_disabled: bool) -> String {

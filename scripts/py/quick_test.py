@@ -9,11 +9,13 @@ swe 在任務 worktree 內執行（只操作目前 worktree 的分支；用 GitH
 結果只供開發參考；合併判定仍以 PR 的 CI 為準。
 推的是暫存分支 pr/quick-<分支小寫>（不開 PR、不觸發 review／CI），結束後刪除；分支已有 OPEN PR 也能用。
 執行時間可能超過 Bash 工具預設的 2 分鐘：用 run_in_background 或 timeout 600000。
-環境：QUICK_WAIT（等結果的秒數上限，預設 1800）、QUICK_POLL（查詢間隔秒數，預設 40；Actions API 另有每小時額度，勿調低）。
+環境：QUICK_WAIT（等結果的秒數上限，預設 1800）、QUICK_POLL（讀取結果的間隔秒數，預設 40）。
+所有執行中的 quick_test 共用 ~/.local/state/oh-my-moda/quick-runs.json，合計每 30 秒最多查一次 GitHub。
 GitHub 限流時等到重置後再查；重置時間超過 QUICK_WAIT → QUICK LIMIT（exit 75，不是程式失敗）。
 最後一行：QUICK PASS <url> | QUICK PASS local <commit>[＋未 commit 改動] | QUICK FAIL <原因、url 或 local …>（exit 0／1）｜QUICK LIMIT <原因>（exit 75）
 """
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -42,6 +44,7 @@ class Limited(Exception):
 LIMIT_RE = re.compile(r"rate limit", re.I)
 
 
+SHARE_TTL = 30   # 全部等待中的 quick_test 合計最多每 30 秒查一次清單
 NO_SLOT = 75   # cargo-limit.sh CARGO_LIMIT_NOWAIT：名額已滿
 
 
@@ -153,21 +156,45 @@ def dispatch(ctx, fields, end):
         raise Fail(f"觸發 workflow 失敗：{L.safe_text(e or o, 200)}")
 
 
+def shared_runs(ctx):
+    """quick-test 的 run 清單（所有 quick_test 行程共用快取＋檔案鎖）→ (runs, 限流重置 epoch 或 None)。
+    起因（2026-01-01）：約 20 支同時執行、各自查詢，用完每小時 5,000 次的額度。"""
+    path = Path(os.environ.get("QUICK_CACHE") or Path.home() / ".local/state/oh-my-moda/quick-runs.json")
+    ttl = float(os.environ.get("QUICK_SHARE_TTL") or SHARE_TTL)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(f"{path}.lock", "a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            c = json.loads(path.read_text(encoding="utf-8"))
+            at, runs, reset = float(c["at"]), list(c["runs"]), c.get("reset")
+        except (OSError, ValueError, KeyError, TypeError):
+            at, runs, reset = 0, [], None
+        now = time.time()
+        if reset and reset > now:
+            return runs, reset
+        if not reset and now - at < ttl:
+            return runs, None
+        got, reset = api(ctx, f"repos/{{owner}}/{{repo}}/actions/workflows/{WF}/runs?event=workflow_dispatch&per_page=100")
+        if got:
+            keys = ("id", "display_title", "status", "conclusion", "html_url")
+            runs = [{k: r.get(k) for k in keys} for r in got.get("workflow_runs", [])]
+        tmp = Path(f"{path}.tmp")
+        tmp.write_text(json.dumps({"at": now, "runs": runs, "reset": reset}), encoding="utf-8")
+        os.replace(tmp, path)
+        return runs, reset
+
+
 def wait(ctx, nonce, limit, end, poll):
-    """→ (run id, url, conclusion)；逾時 → Fail。查詢失敗視為暫時狀況，下一輪再查。找到 run 之後只查該 run。"""
+    """→ (run id, url, conclusion)；逾時 → Fail。查詢失敗視為暫時狀況，下一輪再查。"""
     run = None
     while time.time() < end:
-        if run:
-            got, reset = api(ctx, f"repos/{{owner}}/{{repo}}/actions/runs/{run['id']}")
-            run = got or run
-        else:
-            got, reset = api(ctx, f"repos/{{owner}}/{{repo}}/actions/workflows/{WF}/runs?event=workflow_dispatch&per_page=30")
-            run = next((r for r in (got or {}).get("workflow_runs", []) if r.get("display_title") == f"quick-test {nonce}"), None)
+        runs, reset = shared_runs(ctx)
+        run = next((r for r in runs if r.get("display_title") == f"quick-test {nonce}"), run)
+        if run and run.get("status") == "completed":
+            return run["id"], run["html_url"], run.get("conclusion")
         if reset:
             back_off(reset, end)
             continue
-        if run and run.get("status") == "completed":
-            return run["id"], run["html_url"], run.get("conclusion")
         time.sleep(poll)
     raise Fail(f"等待逾時 {limit} 秒（{'狀態 ' + str(run.get('status')) + ' ' + run['html_url'] if run else '找不到 run'}）")
 

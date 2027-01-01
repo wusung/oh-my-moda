@@ -1,0 +1,34 @@
+##### esc-bang ｜檔案 {} ｜Interrupt hook [] ｜模型請求數 0
+  == 打 !sleep 20; touch late.txt
+     ! sleep 20; touch late.txt
+       ! for shell mode
+  == Enter 後
+     ! sleep 20; touch late.txt
+       ⎿  Running… (2s)
+          (ctrl+b to run in background)
+     ❯
+       ⏸ manual mode on · esc to interrupt
+  == 按 Escape
+     ! sleep 20; touch late.txt
+       ! for shell mode
+  == 等 25s
+     ! sleep 20; touch late.txt
+       ! for shell mode
+##### esc-model-control ｜檔案 {} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: True ｜訊息含 bash 標籤: []
+  == 打 SLOWMODEL
+                                                                                                                             ◐ medium ·
+     ❯ SLOWMODEL
+       ⏸ manual mode on
+  == Enter 後
+     ❯ SLOWMODEL
+     ● ANSWER
+     ✻ Sautéed for 0s · done 3:03 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+  == 按 Escape
+     ❯ SLOWMODEL
+     ● ANSWER
+     ✻ Sautéed for 0s · done 3:03 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts

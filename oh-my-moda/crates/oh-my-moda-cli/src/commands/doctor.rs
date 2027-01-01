@@ -8,6 +8,7 @@
 
 mod agent_files;
 mod checks;
+mod permission_rules;
 mod providers;
 
 use crate::*;
@@ -31,7 +32,11 @@ const REMOTE_CONTROL_DEFAULT_ADDR: &str = "127.0.0.1:15001";
 /// Embedded by `build.rs`: commit of the source tree this binary was built from.
 const BUILD_COMMIT: &str = env!("OMMD_BUILD_COMMIT");
 
-pub(crate) async fn run() {
+pub(crate) async fn run(licenses: bool) {
+    if licenses {
+        print!("{}", oh_my_moda_config::provider_catalog::LICENSE);
+        return;
+    }
     print!("{}", doctor_report().await);
 }
 
@@ -81,6 +86,8 @@ pub(crate) async fn doctor_report() -> String {
         writeln!(out, "- {w}").unwrap();
     }
 
+    write!(out, "{}", permission_rules::section(&report.issues)).unwrap(); // REQ-401 FR-401-06
+
     // REQ-332 FR-332-03：代理定義檔的略過清單與警告。
     writeln!(out, "\nAgent files").unwrap();
     for line in agent_files::lines() {
@@ -97,6 +104,10 @@ pub(crate) async fn doctor_report() -> String {
         writeln!(out, "\nCustom Providers").unwrap();
         write!(out, "{providers}").unwrap();
     }
+
+    // REQ-325 FR-325-07：型錄資料日期與來源。
+    writeln!(out, "\nProvider catalog").unwrap();
+    writeln!(out, "{}", providers::catalog_line()).unwrap();
 
     // FR-065-04 / FR-065-05: remote control & subscription verification.
     writeln!(out, "\nRemote Control").unwrap();
