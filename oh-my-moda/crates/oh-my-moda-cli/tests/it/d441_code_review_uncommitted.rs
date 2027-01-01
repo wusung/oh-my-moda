@@ -151,7 +151,7 @@ impl Fixture {
         std::fs::write(root.join("pr.diff"), diff).unwrap();
         let failing = if fail { format!("[ -e '{0}/failed' ] || {{ touch '{0}/failed'; echo boom >&2; exit 1; }}; ", root.display()) } else { String::new() };
         let script = format!(
-            "#!/bin/sh\nprintf '%s ' \"$@\" >> '{0}/gh.log'\nprintf '\\n' >> '{0}/gh.log'\ncase \"$1 $2\" in\n\
+            "#!/bin/sh\nprintf '%s ' \"$@\" | tr '\\n' ' ' >> '{0}/gh.log'\nprintf '\\n' >> '{0}/gh.log'\ncase \"$1 $2\" in\n\
              'pr diff') cat '{0}/pr.diff';;\n'pr view') case \"$*\" in *number*) echo 7;; *) echo deadbeef;; esac;;\n\
              'api --method') {failing}echo '{{}}';;\n*) echo '{{}}';;\nesac\n",
             root.display()
