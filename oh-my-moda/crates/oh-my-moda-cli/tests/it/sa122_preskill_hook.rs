@@ -56,6 +56,14 @@ fn sent(sb: &Sandbox, args: &[&str], input: &str) -> String {
     last_user(&stub.request(1))
 }
 
+/// 輸入 `input`，回傳 PTY 原始輸出（適用於 skill_content 回 Err、不送模型的情況）。
+fn run_interactive_raw(sb: &Sandbox, args: &[&str], input: &str) -> String {
+    let (_stub, mut tui) = start(sb, args);
+    tui.send(&format!("{input}\r"));
+    tui.wait_count("❯ ", 2);
+    tui.raw()
+}
+
 fn last_user(request: &Value) -> String {
     let texts = blocks(request)
         .into_iter()
@@ -196,7 +204,7 @@ fn continue_false_stops_the_turn() {
     let sb = Sandbox::new();
     skill(&sb, "Bash(touch *)", "!`touch hi`");
     hook(&sb, &[json!({"type": "command", "command": "echo '{\"continue\": false}'"})]);
-    let text = sent(&sb, BYPASS, "/sk");
+    let text = run_interactive_raw(&sb, BYPASS, "/sk");
     assert!(text.contains("[not run: blocked by hook"), "{text}");
     assert!(!sb.ran("hi"), "{text}");
 }
@@ -218,7 +226,7 @@ fn permission_refusal_hook_not_triggered() {
     let sb = Sandbox::new();
     record_hook(&sb);
     skill(&sb, "", "!`touch hi`");
-    let text = sent(&sb, &[], "/sk");
+    let text = run_interactive_raw(&sb, &[], "/sk");
     assert!(text.contains("permission check failed"), "{text}");
     assert!(!sb.path("payload.json").exists(), "hook 未觸發不應寫 payload");
 }
