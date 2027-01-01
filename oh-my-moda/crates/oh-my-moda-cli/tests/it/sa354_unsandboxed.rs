@@ -23,7 +23,7 @@ const PARAM: &str = "dangerouslyDisableSandbox";
 const RULE: &str = "Bash(dangerouslyDisableSandbox:true)";
 const REFUSED: &str = "Run outside of the sandbox";
 
-fn bwrap_works() -> bool {
+pub(crate) fn bwrap_works() -> bool {
     const PROBE: [&str; 11] =
         ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--disable-userns", "--unshare-pid", "true"];
     let reason = match Command::new("bwrap").args(PROBE).output() {

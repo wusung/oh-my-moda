@@ -2,9 +2,9 @@
 **PR:** #1146 https://github.com/wusung/oh-my-moda/pull/1146
 **分支：** D-401-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-401-swe-20262792
-**Head：** 8d6cc1d3036cd4a6c9897bc2d8997bbe2fbd54d9
+**Head：** db38d2cde007ecafb0fd52a46514139ced7ea3cf
 **標題：** purge 不穿過連結刪除，HOME 無效時不刪任何資料
-**開立：** task_pr.py 2027-01-01 02:10:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 06:01:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-401
@@ -23,5 +23,7 @@ Commit `8d6cc1d30`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-cli `d402_`：1 項通過（run 53010892084）
 - oh-my-moda-cli `purge`：64 項通過（run 53011424174）
 - oh-my-moda-cli `sa344_`：18 項通過（run 53011947316）
+
+之後併入最新 main（只解測試清單的相鄰行衝突，並加入共用的分隔行註解），由本 PR 的 CI 重新驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

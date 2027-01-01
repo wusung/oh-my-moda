@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1181-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8ef4559d2579093fd7158ba4d5d9262935e4799a
+**Review：** PASS
+
+SA-170 符合 REQ-170 所有驗收條件：互動 session 正常結束時，印 `Resume this session with:` 與 `<command> --resume <session-id>` 作為最後兩行；空會話（未送訊息）、`--no-session-persistence`、背景工作階段、`-p` 皆不印。`CLAUDE_CODE_RESUME_HINT_COMMAND` 僅從行程環境讀取、符合 `^\w[\w-]*$`（尾端換行先去掉）才採用，否則 fail-open 為 `ommd`；settings 檔 `env` 區塊同名鍵一律忽略。hint 產生為純字串格式化，零模型／網路請求、零檔案寫入、不改變退出碼，stdout 寫入失敗不 panic。單元測試與 sa170_ 整合測試（7 項）於 head CI 已顯示 PASS，不以「測試會失敗」作為 FAIL 理由。
+
+**備註：**
+- docs/usage.md:4834 的 private-key 疑似憑證係既有內容，非本 PR 新增，不列為缺陷。
+- goal_loop.rs 僅在 typed（使用者輸入）時呼叫 sent()，而 turn_interrupt::run_restorable_turn 對每個回合皆呼叫；實作以「本次執行期間送過訊息」判斷，較 SPEC「使用者回合入口」廣，未影響驗收。
