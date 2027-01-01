@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1206-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 992ca7a8ff6bfd9deee349960d140ffffd0830c4
+**Review：** PASS
+
+判定摘要：D-441（PR #1206）diff 與 REQ-276（FR-276-03、08）及合併單驗收條件已全部讀完並逐條對照，未發現可重現的缺陷、未達成的驗收條件、安全或資料遺失問題。實作「`/code-review` 無 target 時納入未提交的已追蹤改動」：`collect_for_review` 用 `git diff <merge-base>` 比到工作樹，已提交與未提交的已追蹤改動一併納入；預設分支僅有未提交改動，或完全乾淨／只有未追蹤檔時，仍送出模型請求，輸出「沒有可審查的改動」並告知未追蹤檔數量與 `git add`，不顯示 `Code review found no issues.`。`--comment` 只發布落在 PR diff 內且該檔無未提交改動的 finding，其餘只印終端並註明原因（「該檔有未提交改動」「不在 PR diff 內」）；無對應 PR／MR 時照常審查並明確說明 `--comment` 已忽略，不靜默略過；單筆發布失敗續行並記入 failed，不中斷其他 finding。diff 取得加 `--no-textconv`（避免 textconv 執行），截斷時以 `unreviewed_files` 告知未審到檔案。測試方面新增 `d441_code_review_uncommitted.rs` 9 項（main 上未提交改動仍送審、未追蹤檔僅計數不入提示、feature 分支 已提交＋未提交、路徑 target／detached HEAD、textconv 不執行、untrusted filter 失敗、--fix 對未提交改動、--comment 僅發布 PR diff 內且無未提交改動的 finding、發布失敗續行），並更新 `code_review_command_test.rs`、`code_review_gh_test.rs` 與 `main.rs` 模組註冊。與 main 已無衝突（worktree 已 `git merge main` 解決 d420/sa415 模組宣告衝突）；合併單記載 d441_ 測試 9 項 QUICK PASS（GitHub run 53112807242）。本 tab 僅有 Read/Grep/Glob 權限，未自行執行 cargo test，上述以合併單所載 CI 結果與靜態 diff 審查為準。
+
+**備註：**
+- `main.rs` 衝突解決保留 `// d420`、`// sa415` 兩行註解，屬純註解，不影響編譯與行為。
+- `scope.split` 以 `git diff --name-only HEAD` 判定檔案是否有未提交改動；無任何 commit 的空 repo 會使 `git diff HEAD` 失敗，此時全部 finding 皆標為不發布（原因：無法確認未提交改動），不靜默忽略。
+- `scope.diff_lines` 自行解析 `diff --git` 與 `@@ -` 來對應 finding 行號，非經 git 輸出，極端情況（如檔案尾無換行）行號可能略有偏差，僅影響 --comment 發布範圍判斷，不影響審查本身。
+- 文件層面小點（docs/notes/swe/D-441.md 為 swe 筆記、main.rs 的註解行）均非缺陷，不列為 FAIL。
