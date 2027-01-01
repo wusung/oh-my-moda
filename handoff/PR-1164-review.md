@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1164-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 85c9f39203bd70cfef234b9fd0f5db3ee232934f
+**Review：** PASS
+
+本 PR 單一任務 D-382：將 ommd 內部執行的 git 覆寫從 `-c` 於子命令之前，改為以 `GIT_CONFIG_KEY_*` / `GIT_CONFIG_COUNT` 傳入，保持 `git <子命令 …>` argv 不變；受信任資料夾亦一律停用 `core.fsmonitor`、`core.hooksPath`，並由 `git config --includes --null --name-only --get-regexp '^hook\.'` 讀取設定式 hook 名稱，再以 `-c hook.<名>.enabled=false`（含 `=` 的名稱走 `--config-env`）逐一停用；`git_install.rs` `git clone` 不走共用入口，直接帶同等 `-c`；`scripts/callsites.json` 計數 3→4 並補說明；d114 受信任對照組預期同步調整（fsmonitor/hook 標記不再出現，僅保留 filter 清關）；新增 d382_fsmonitor（5 項）、d385_hooks（4 項）CLI 探針測試與 repo_git 單元測試（GIT_CONFIG_* 驗證）。自動檢查：無巢狀重複目錄、無備份/暫存檔、無衝突標記；未改動 scripts/hooks/.claude/.github/AGENTS.md 邏輯（callsites.json 為允許清單資料）。`docs/usage.md:4869`「private-key」旗標位於本 diff 範圍外（本 diff 只新增 1715–1756 附近 4 行），為既存 mTLS 私鑰說明表格內容，非本 PR 改動，不列為問題。PR 紀錄與 docs/requirements/sa 未發現關聯 REQ 編號，故無 REQ 驗收條件需交叉核對。未發現可重現的實作缺陷（邏輯錯、使用者輸入 panic/unwrap、錯誤被吞掉）、刪除既有行為、與任務無關的改動、憑證或資料遺失問題；不列入 FAIL。其餘驗收條件（module_lint、bash -n、shellcheck、doc-refs、d382_fsmonitor、d385_hooks）由平台 CI/腳本另判，本審查不以「測試可能失敗」作 FAIL 理由；記載中 GitHub quick_test（run 53084272692，repo_git 13 passed, 0 failed）已顯示 PASS。
+
+**備註：**
+- 設定式 hook 停用依賴讀取 repo 設定；條件式 include（includeIf）在新 worktree 建立前的讀取中列不到，已在 docs/notes/swe/D-382.md 註明為已知限制；本機 git 2.53 僅驗證參數有帶上，未實際驗證停用效果（同上）。屬設計已註明限制，不列為 FAIL。
+- 受信任分支原先不帶任何 OVERRIDES 覆寫，本次新增 fsmonitor/hooksPath/設定式 hook 停用，為行為擴充；`submodule.recurse` 未列入 ALWAYS，僅保留於 OVERRIDES（非受信任分支與 gh/glab 工具），受信任分支不再套用，屬本次設計取捨。
+- CI 尚未跑完的項目（callsite-lint、module_lint、d382_fsmonitor、d385_hooks、doc-refs 等）由平台腳本另判；不影響本 PASS 判定。
