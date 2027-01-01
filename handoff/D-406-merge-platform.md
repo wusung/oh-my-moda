@@ -2,9 +2,9 @@
 **PR:** #1163 https://github.com/wusung/oh-my-moda/pull/1163
 **分支：** D-406-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-406-swe-20262775
-**Head：** c8d5bee2b142cd26e244b60dd6ae5455577df9cc
+**Head：** 2ba1d60a6a5485a5d177b3c1faa9f37b28451101
 **標題：** 沒有人在場時，hook 回 defer 的工具不再執行
-**開立：** task_pr.py 2027-01-01 06:41:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 08:03:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-406

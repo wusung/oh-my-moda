@@ -85,3 +85,7 @@
 ### Lead 審查 c1490ec5e（2027-01-01）：通過，可放行
 
 所有詢問種類都登記拒絕項，畫面測試以檔案是否存在判定，並有游標在 `Yes` 的對照。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d443`。第 2 張 PR 等 SA-441 合入。
+
+### Lead（2027-01-01）
+
+第 1 張 PR #1186 已開，review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1186-review.md`），等合併。第 2 張 PR 等 SA-441（#1178）合入後派。

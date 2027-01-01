@@ -2,9 +2,9 @@
 **PR:** #1164 https://github.com/wusung/oh-my-moda/pull/1164
 **分支：** D-382-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-382-swe-20262775
-**Head：** 9013652891aba55c01c5cab5a4b4299a109e47b2
+**Head：** f68dd8f74b458e4dba742c8c3744319d97d44a40
 **標題：** ommd 自己執行的 git 不執行 repo 設定的程式
-**開立：** task_pr.py 2027-01-01 03:21:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 07:00:23（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-382
@@ -20,9 +20,9 @@ ommd 自己執行的 `git`（以及 `gh`、`glab` 內部呼叫的 `git`）不再
 
 ## 測試
 
-Commit `901365289`（其他相關測試由本 PR 的 CI 執行）：
+Commit `f68dd8f74`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-agent `--lib`：1726 項通過（run 53019908810）
-- oh-my-moda-cli `d382_`：5 項通過（run 53020524449）
+- oh-my-moda-agent `--lib`：1737 項通過（run 53051770443）
+- oh-my-moda-cli `d382_`：5 項通過（run 53051273991）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
