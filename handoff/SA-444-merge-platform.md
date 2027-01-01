@@ -2,9 +2,9 @@
 **PR:** #1217 https://github.com/wusung/oh-my-moda/pull/1217
 **分支：** SA-444-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796
-**Head：** 00c906ce247ad928cfb91688fc8803bbdb1258a5
+**Head：** fe6799df6c62b8f7290483939cd75248b35d4869
 **標題：** 子行程標記與提示行移除
-**開立：** task_pr.py 2027-01-02 02:16:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 02:18:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-444
@@ -13,12 +13,13 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796
 派工單: handoff/SA-444-lead.md（原派工 SA-444-swe-20262987.md）
 
 本次修正與原因:
-- merge-guard FAIL：task PR 不得改 handoff/。以 `git checkout <merge-base> -- <指定檔>` 逐檔還原非本任務的 handoff/ 異動，再 `git merge main` 解衝突；確認 `git diff main -- handoff/` 為空，不帶入 ACC-IMPACT／ACCEPT-deployed-unjudged／CALLSITES-inflight／CC-PROBE 等非本任務交接單。
+- merge-guard FAIL：task PR 不得改 handoff/。以 `git checkout <merge-base> -- <指定檔>` 逐檔還原非本任務的 handoff/ 異動，再 `git merge main` 解衝突；main 在本輪修正期間已推進（deploy＋pump 規則 11 交接單自動提交），已將 handoff/ 與 DEPLOYMENTS.md 同步至 main 最新；確認 `git diff main -- handoff/` 為空，不帶入非本任務交接單。
 - PR #1217 與 main 衝結：已併入 main（不要 rebase），DEPLOYMENTS.md 衝突取 main 版。
 - crates/ 淨刪除 6280 行與 D-391/D-405 行為退化：已在 5d74000528 還原，此次 main..HEAD 僅保留 SA-444 子行程標記（mark_agent_child，CLAUDECODE／CLAUDE_CODE_CHILD_SESSION）與提示行移除（plugin_hint::strip），不夾帶非本任務改動。
 - plugin_hint::is_hint 未檢查 64KiB LIMIT（sa444_long_lines_pass_through 失敗）：超過暫存上限的長行視為一般文字，已在 is_hint 加長度門檻。
 
 git log --oneline main..HEAD:
+fe6799df6c SA-444: 將 handoff/ 與 DEPLOYMENTS.md 同步至 main 最新（main 在本輪修正期間已推進，避免 PR diff 帶入非本任務交接單）
 00c906ce24 SA-444: 修正 plugin_hint is_hint 超過 LIMIT 的長行仍被當提示行移除；補 swe-20263017 筆記
 588db541a2 SA-444: 併入 main 並還原非本任務 handoff/，補 swe-20263017 筆記
 a2b33942ca Merge branch 'main' into SA-444-swe-20262796
