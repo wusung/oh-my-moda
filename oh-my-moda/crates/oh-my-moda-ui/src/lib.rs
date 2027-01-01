@@ -1,4 +1,5 @@
 pub mod input;
+pub mod picker;
 pub mod progress_line;
 pub mod question_card;
 pub mod renderer;

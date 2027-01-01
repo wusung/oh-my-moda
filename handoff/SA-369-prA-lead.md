@@ -36,6 +36,8 @@
 
 ## Reply
 
+**合入：** PR #1143 已合入 main（`4e02ec6715ff`），報告 `docs/test-reports/SA-369-prA.md`。backlog 維持 In Progress：PR-B（4 個 commit）等 SA-366（PR #1097）合入後派，PR-C 等 PR-B。
+
 **Done：**（lead 2027-01-01 08:40 結案）PR #1143 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1143-review.md`。以下為先前紀錄。
 
 ### Lead 核對（2027-01-01）：排隊中，尚未派出
