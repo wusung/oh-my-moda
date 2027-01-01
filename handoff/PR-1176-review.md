@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1176-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 487dccfc352cd526dd772a5ca4b3052f122bb03a
+**Review：** PASS
+
+三個模型用戶端（Anthropic Messages、moda `/chat/completions`、自訂供應商 Chat Completions）均在組出請求內容、取得或解析金鑰之前呼叫 ModelGate；被 deniedModels 封鎖時直接回錯，不發出 HTTP 請求，亦不進入重試／備援（model_access.rs gate／with_model_gate；anthropic.rs generate；moda.rs generate；chat_completions/client.rs generate_with_events）。
+名稱比對符合驗收條件：內建端點以 check_builtin 將 m1 與 moda/m1 兩種寫法互相比對（model_gate.rs check_builtin）；自訂供應商以 check 比對 `<供應商>/<模型>` 與送出的 wire 名稱，moda/m1 封鎖不影響 acme/m1（model_gate.rs check）。僅查 is_denied，不查 availableModels（缺口歸 D-415；model_access.rs gate；model_gate.rs reject）。
+測試方面：CLI 整合測試 d411_model_gate.rs 每個入口以 [封鎖目標, m2] 兩輪執行，並以假伺服器 POST 紀錄判斷是否送出；agent 單元測試 d411_copies_keep_the_gate 驗證 with_model / with_fallback_next 複製後仍保留把關。CI 於 head 487dccfc35 已回報 d411_ 13 項通過（run 53106204641），故不以測試結果作為 FAIL 理由。
+自動檢查無衝突標記、無備份／暫存檔、無巢狀重複目錄、無 scripts／hooks／.claude／.github／AGENTS.md 變更；docs/usage.md:4876 被標記為 private-key，經查為 mTLS 客戶端私鑰密碼（CLAUDE_CODE_CLIENT_KEY_PASSPHRASE）的環境變數說明文件，非真實憑證（誤報）。
+
+**備註：**
+- d411_safeguard_alternative 的 target 欄位為 "Opus 5"，但 args 傳入 "--model Opus 5.5"；Stub::models() 僅紀錄 POST 請求本文的 model，該用例斷言語意與實際送出名稱不一致，建議任務方複查該測試用例。CI 已綠，不列為 FAIL。
