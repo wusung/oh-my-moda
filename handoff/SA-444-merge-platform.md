@@ -2,23 +2,44 @@
 **PR:** #1217 https://github.com/wusung/oh-my-moda/pull/1217
 **分支：** SA-444-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796
-**Head：** f545f76afef91cbe6aae75e24ace37365e26b527
+**Head：** 00c906ce247ad928cfb91688fc8803bbdb1258a5
 **標題：** 子行程標記與提示行移除
-**開立：** task_pr.py 2027-01-02 01:02:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 02:16:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-444
 分支: SA-444-swe-20262796
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796
-派工單: handoff/SA-444-lead.md（原派工 SA-444-swe-20262987.md；SA-444-swe-20262999.md 不存在，沿用本 worktree）
+派工單: handoff/SA-444-lead.md（原派工 SA-444-swe-20262987.md）
+
+本次修正與原因:
+- merge-guard FAIL：task PR 不得改 handoff/。以 `git checkout <merge-base> -- <指定檔>` 逐檔還原非本任務的 handoff/ 異動，再 `git merge main` 解衝突；確認 `git diff main -- handoff/` 為空，不帶入 ACC-IMPACT／ACCEPT-deployed-unjudged／CALLSITES-inflight／CC-PROBE 等非本任務交接單。
+- PR #1217 與 main 衝結：已併入 main（不要 rebase），DEPLOYMENTS.md 衝突取 main 版。
+- crates/ 淨刪除 6280 行與 D-391/D-405 行為退化：已在 5d74000528 還原，此次 main..HEAD 僅保留 SA-444 子行程標記（mark_agent_child，CLAUDECODE／CLAUDE_CODE_CHILD_SESSION）與提示行移除（plugin_hint::strip），不夾帶非本任務改動。
+- plugin_hint::is_hint 未檢查 64KiB LIMIT（sa444_long_lines_pass_through 失敗）：超過暫存上限的長行視為一般文字，已在 is_hint 加長度門檻。
 
 git log --oneline main..HEAD:
-$(cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796 && git log --oneline main..HEAD)
-
-改動檔與原因:
-- crates/oh-my-moda-config/src/plugin_hint.rs：修正 Filter 跨 chunk 判斷，每個以換行結束的完整行獨立判斷是否為 <claude-code-hint />，避免標誌行被切到兩段輸出片段時因「整段非標誌」而殘漏（cli sa444_hint_lines_are_removed_when_the_command_fails_or_times_out、sa444_hint_lines_are_removed_from_background_and_saved_output 失敗根因）。pump（Bash stdout/stderr）與 strip（hook 輸出）共用此 Filter。
-- crates/oh-my-moda-config/src/plugin_hint/tests.rs：補 sa444_hint_split_across_chunks_is_removed 與 sa444_non_hint_partial_line_passes_immediately 單元測試。
-- crates/oh-my-moda-cli/tests/it/sa444_subprocess_marker.rs：把逾時案例 sleep 30 改為 sleep 5（仍大於 OMMD_BASH_TIMEOUT_SECS=1，保留逾時驗證），修消慢機器上「ommd -p 沒有結束」的 STEP 逾時 panic；不放寬任何斷言。
+00c906ce24 SA-444: 修正 plugin_hint is_hint 超過 LIMIT 的長行仍被當提示行移除；補 swe-20263017 筆記
+588db541a2 SA-444: 併入 main 並還原非本任務 handoff/，補 swe-20263017 筆記
+a2b33942ca Merge branch 'main' into SA-444-swe-20262796
+cc4adcc788 SA-444: 還原非本任務的 handoff/ 異動（merge-guard 要求交接單不進 PR）
+f545f76afe SA-444: 移除非本任務 handoff 改動（僅保留 SA-444-merge-platform/verify-fail/swe-20263010 三檔）
+a665d55b36 SA-444: 補回 bash.rs mark_agent_child（子行程標記 CLAUDECODE／CLAUDE_CODE_CHILD_SESSION）
+5d74000528 SA-444: 修正 PR #1217 退回—還原非本任務誤刪與 D-391/D-405 行為退化，僅保留 SA-444 子行程標記與提示行移除
+6b88f3f2fa Merge branch 'main' into SA-444-swe-20262796
+8516392cf9 Merge branch 'main' into SA-444-swe-20262796
+2689081a72 SA-444: 修 sa444 逾時案例測試時序不穩
+73890acbea SA-444: 修正 plugin_hint Filter 跨 chunk 的提示行殘漏，修 cli sa444_ 兩失敗
+9902b8ef0f SA-444: config lib.rs 宣告 provider_catalog 模組
+8eb2628684 SA-444: 修正 hook::create_data_dir 未 export 導致編譯失敗
+a072d973cf SA-444: 恢復子行程標記等正當生產代碼改動
+83e5aec89a SA-444: 註冊 sa444_subprocess_marker 測試模組於 it/main.rs
+8a2a6141f1 SA-444: 還原 handoff/ 非本任務交接單
+df58d59479 SA-444: 還原 crates/ 非本任務誤刪，僅保留 sa444_subprocess_marker.rs 新增
+f0578ca7fc SA-444: 修正提示行殘留斷言，僅檢查模型看到的工具輸出
+193e79184a SA-444: 修正提示行殘留斷言，僅檢查模型看到的工具輸出
+e3f856172d SA-444: 沙箱內 Bash 帶兩個變數的測試
+db3954b3ca SA-444: 子行程標記 CLAUDECODE／CLAUDE_CODE_CHILD_SESSION，移除 claude-code-hint 行
 
 驗收條件 (AC):
 - AC-412-01：Bash 前景、背景、command hook 印出 CLAUDECODE=1 / CLAUDE_CODE_CHILD_SESSION=1。
@@ -27,11 +48,6 @@ $(cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796 && git log --oneli
 
 本機驗收（GitHub quick_test，全部 QUICK PASS）:
 - oh-my-moda-cli sa444_：10 passed
-- oh-my-moda-cli d116_：10 passed
-- oh-my-moda-cli sa314_：17 passed
-
-本機不跑 cargo test／build；合併判定以 PR CI 為準。
-
-已知限制（寫進 docs/notes/swe/SA-444.md）: JSON 欄位（additionalContext、updatedToolOutput）與 http hook 回應內的提示不處理；行首有 BOM 或 ANSI 色碼的行保留；讀取 task 被中止時，暫存中的未完行不會寫出。
+- oh-my-moda-config --lib sa444_：6 passed
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
