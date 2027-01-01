@@ -62,6 +62,7 @@ fn command_hook_credential_is_redacted() {
         "---\nname: a\ndescription: d\n---\nbody\n",
     )
     .unwrap();
+    fs::create_dir_all(root.join("hooks")).unwrap();
     fs::write(
         root.join("hooks/hooks.json"),
         r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"sk-fake-secret"}]}]}}"#,
@@ -70,7 +71,7 @@ fn command_hook_credential_is_redacted() {
     let cat = collect(&root);
     assert_eq!(
         cat.provides_hooks,
-        vec![r#"hooks: Stop  command "<redacted>""#],
+        vec![r#"hooks: Stop * command "<redacted>""#],
         "{:?}",
         cat.provides_hooks
     );
@@ -95,6 +96,7 @@ fn command_hook_plain_command_is_printed() {
         "---\nname: a\ndescription: d\n---\nbody\n",
     )
     .unwrap();
+    fs::create_dir_all(root.join("hooks")).unwrap();
     fs::write(
         root.join("hooks/hooks.json"),
         r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"./h.sh --x"}]}]}}"#,
