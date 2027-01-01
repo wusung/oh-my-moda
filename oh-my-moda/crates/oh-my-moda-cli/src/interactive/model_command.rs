@@ -5,6 +5,8 @@ use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::model_access::{models, destination_notice, Route};
 use oh_my_moda_agent::terminal_text::{for_stdout, for_stderr};
 use oh_my_moda_config::settings::{ProviderRef, Settings};
+use oh_my_moda_hooks::{Hooks, PreModelSwitchDecision, PreModelSwitchInput, PostModelSwitchInput};
+use std::io::{self, Write};
 use std::sync::Arc;
 use crate::setup::{build_model, print_override_note};
 
@@ -64,7 +66,8 @@ pub(super) async fn run(
                     }
                 }
             } else if overrides::usable(settings, &models, &name) {
-                apply(requested, settings, current_model, agent);
+                let from_model = current_model.clone();
+                switch_model_with_hooks(requested, &from_model, Some(requested), settings, current_model, agent).await;
             } else {
                 // requested passed the policy gate above, so the
                 // failure is "not at this endpoint", not a policy deny.
@@ -153,7 +156,8 @@ async fn switch_to_custom(
         return;
     }
     let name = format!("{}/{}", target.provider, target.model);
-    apply(&name, settings, current_model, agent);
+    let from_model = current_model.clone();
+    switch_model_with_hooks(&name, &from_model, Some(&name), settings, current_model, agent).await;
 }
 
 /// 換模型並說明去向（換了供應商時）。這裡不得 `await`：持有 agent 鎖。
@@ -170,5 +174,85 @@ fn apply(
     println!("Model switched to {}", overrides::label(settings, name));
     if let Some(notice) = notice {
         println!("{}", for_stdout(&notice));
+    }
+}
+
+/// 帶 PreModelSwitch／PostModelSwitch hook 的模型切換（REQ-141）。
+/// Pre 阻擋時不切換並說明原因；`ask` 互動確認、拒絕或無回應不切換；
+/// 切換生效後才跑 Post，顯示 systemMessage、收集 additionalContext、回報失敗。
+async fn switch_model_with_hooks(
+    name: &str,
+    from_model: &str,
+    requested_model: Option<&str>,
+    settings: &Settings,
+    current_model: &mut String,
+    agent: &Arc<std::sync::Mutex<Agent>>,
+) {
+    let hooks = Hooks::new(settings.clone());
+
+    // PreModelSwitch：切換前觸發
+    let pre_input = PreModelSwitchInput {
+        session_id: "",
+        cwd: "",
+        from_model,
+        to_model: name,
+        requested_model,
+        source: "command",
+        context_tokens: None,
+        prompt_cache_warm: None,
+        cache_ttl: None,
+        estimated_cache_write_usd: None,
+        pricing: None,
+    };
+    let pre_outcome = hooks.run_pre_model_switch(pre_input).await;
+    match pre_outcome.decision {
+        PreModelSwitchDecision::Block(reason) => {
+            eprintln!("ommd: {}", for_stderr(&reason));
+            return;
+        }
+        PreModelSwitchDecision::Ask(reason) => {
+            print!("ommd: {} (y/n) ", reason);
+            let _ = io::stdout().flush();
+            let mut line = String::new();
+            match io::stdin().read_line(&mut line) {
+                Ok(_) if line.trim().eq_ignore_ascii_case("y") => {}
+                _ => {
+                    eprintln!("ommd: 模型切換已取消");
+                    return;
+                }
+            }
+        }
+        PreModelSwitchDecision::Unset | PreModelSwitchDecision::Allow => {}
+    }
+    for text in &pre_outcome.system_messages {
+        println!("{}", for_stdout(text));
+    }
+    for text in &pre_outcome.failures {
+        eprintln!("ommd: {}", for_stderr(text));
+    }
+
+    // 切換模型
+    apply(name, settings, current_model, agent);
+
+    // PostModelSwitch：切換生效後觸發，不回滾
+    let post_input = PostModelSwitchInput {
+        session_id: "",
+        cwd: "",
+        from_model,
+        to_model: name,
+        requested_model,
+        source: "command",
+        context_tokens: None,
+        prompt_cache_warm: None,
+        cache_ttl: None,
+        estimated_cache_write_usd: None,
+        pricing: None,
+    };
+    let post_outcome = hooks.run_post_model_switch(post_input).await;
+    for text in &post_outcome.system_messages {
+        println!("{}", for_stdout(text));
+    }
+    for text in &post_outcome.failures {
+        eprintln!("ommd: {}", for_stderr(text));
     }
 }

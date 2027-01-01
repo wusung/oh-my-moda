@@ -1,9 +1,189 @@
 //! SA-150：PreModelSwitch／PostModelSwitch hook 事件已從 UNSUPPORTED 移到 SUPPORTED，
-//! 且可在 CLI 設定中註冊與執行（事件本身；/model 與 set_model 觸發點由後續 PR 補齊）。
+//! 且可在 CLI 設定中註冊與執行（事件本身；/model 與 set_model 觸發點由本 PR 補齊）。
+//!
+//! 整合測試以實際 `/model` 驗證：阻擋 → 下一個請求仍是舊模型；放行 → 新模型。
 use oh_my_moda_config::settings::hook_events::{is_supported, SUPPORTED};
 use oh_my_moda_hooks::Hooks;
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
 use serde_json::json;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::net::TcpStream;
+use std::os::unix::fs::PermissionsExt;
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tempfile::TempDir;
+
+const MODELS_BODY: &str = r#"{"data":[{"id":"probe-env-model"},{"id":"x"}]}"#;
+const DEADLINE: Duration = Duration::from_secs(20);
+
+/// Stub：POST /v1/messages 記錄 body 的 `model` 並回 end_turn；
+/// GET /v1/models 回 [`MODELS_BODY`]；其他請求回 404。
+fn start_stub() -> (u16, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
+    let port = listener.local_addr().expect("local addr").port();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let seen_clone = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(32) {
+            let Ok(mut stream) = stream else { break };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+            let mut buf = Vec::with_capacity(4096);
+            let mut tmp = [0u8; 8192];
+            let mut headers_end = None;
+            let mut content_length = 0usize;
+            loop {
+                match stream.read(&mut tmp) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        buf.extend_from_slice(&tmp[..n]);
+                        if headers_end.is_none() {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                let head = String::from_utf8_lossy(&buf[..pos]);
+                                content_length = head
+                                    .lines()
+                                    .find_map(|l| {
+                                        let lower = l.to_ascii_lowercase();
+                                        lower
+                                            .strip_prefix("content-length:")
+                                            .map(|s| s.trim().to_string())
+                                    })
+                                    .and_then(|v| v.parse::<usize>().ok())
+                                    .unwrap_or(0);
+                                headers_end = Some(pos);
+                                if buf.len() >= pos + 4 + content_length {
+                                    break;
+                                }
+                            }
+                        } else if buf.len() >= headers_end.unwrap() + 4 + content_length {
+                            break;
+                        }
+                    }
+                }
+            }
+            let headers_end = headers_end.unwrap_or(buf.len());
+            let head = String::from_utf8_lossy(&buf[..headers_end]);
+            let request_line = head.lines().next().unwrap_or("").to_string();
+            let body_start = headers_end + 4;
+            let body_end = (body_start + content_length).min(buf.len());
+            let body_bytes = &buf[body_start..body_end];
+            let (status, body) = if request_line.starts_with("POST") && request_line.contains("/v1/messages") {
+                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body_bytes) {
+                    if let Some(m) = v["model"].as_str() {
+                        seen_clone.lock().unwrap().push(m.to_string());
+                    }
+                }
+                (
+                    "200 OK",
+                    r#"{"id":"msg_stub","type":"message","role":"assistant","model":"stub","content":[{"type":"text","text":"pong"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#,
+                )
+            } else if request_line.starts_with("GET") && request_line.contains("/v1/models") {
+                ("200 OK", MODELS_BODY)
+            } else {
+                ("404 Not Found", r#"{"error":"not found"}"#)
+            };
+            let resp = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+    (port, seen)
+}
+
+/// 以互動模式送 `/model <target>\nping\n`；回傳 stdout/stderr 與 stub 收到的 model。
+/// `hook_output` 是 hook 腳本印到 stdout 的 JSON 決策字串。
+fn run_interactive(hook_output: &str, target: &str) -> (String, String, Vec<String>) {
+    let home = TempDir::with_prefix("ommd-sa150-home-").expect("home");
+    let sessions = TempDir::with_prefix("ommd-sa150-sessions-").expect("sessions");
+    let dir = home.path().join(".ommd");
+    std::fs::create_dir_all(&dir).expect("mkdir .ommd");
+
+    // 把 hook 腳本寫入 bin 並設執行權限。
+    let bin = home.path().join("bin");
+    std::fs::create_dir_all(&bin).expect("mkdir bin");
+    let hook_path = bin.join("hook.sh");
+    std::fs::write(
+        &hook_path,
+        format!("#!/bin/sh\nprintf '%s' '{hook_output}'\nexit 0\n"),
+    )
+    .expect("write hook");
+    std::fs::set_permissions(&hook_path, std::fs::Permissions::from_mode(0o755)).expect("chmod hook");
+
+    let settings_json = format!(
+        r#"{{
+            "model": "probe-env-model",
+            "hooks": {{
+                "PreModelSwitch": [
+                    {{
+                        "matcher": "*",
+                        "hooks": [
+                            {{
+                                "type": "command",
+                                "command": "{}"
+                            }}
+                        ]
+                    }}
+                ]
+            }}
+        }}"#,
+        hook_path.display()
+    );
+    std::fs::write(dir.join("settings.json"), &settings_json).expect("write settings");
+
+    let (port, seen) = start_stub();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
+    cmd.args(["--interactive", "--prompt-suggestions", "false"])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_MEMORY_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_TRUST_WORKSPACE", "1")
+        .env_remove("OMMD_API_KEY")
+        .env_remove("MODA_API_KEY")
+        .env_remove("OMMD_SETTINGS_FILE")
+        .env_remove("OMD_SETTINGS_FILE")
+        .env_remove("ANTHROPIC_MODEL")
+        .env_remove("ANTHROPIC_BASE_URL")
+        .env_remove("ANTHROPIC_AUTH_TOKEN")
+        .env_remove("ANTHROPIC_API_KEY")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().expect("spawn ommd");
+    {
+        let mut stdin = child.stdin.take().expect("stdin");
+        stdin
+            .write_all(format!("/model {target}\nping\n").as_bytes())
+            .expect("write stdin");
+    }
+    let start = Instant::now();
+    let exit_code = loop {
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            break status.code();
+        }
+        if start.elapsed() > DEADLINE {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("ommd 未在 {DEADLINE:?} 內結束");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut stdout).unwrap();
+    child.stderr.take().unwrap().read_to_string(&mut stderr).unwrap();
+    let models = seen.lock().unwrap().clone();
+    eprintln!("=== exit_code={exit_code:?} ===");
+    eprintln!("=== stdout ===\n{stdout}");
+    eprintln!("=== stderr ===\n{stderr}");
+    eprintln!("=== models ===\n{models:?}");
+    (stdout, stderr, models)
+}
 
 #[test]
 fn sa150_model_switch_events_are_supported() {
@@ -28,9 +208,90 @@ fn sa150_model_switch_hooks_can_be_registered() {
         vec![HookMatcher { matcher: "*".into(), hooks: vec![hook], ..Default::default() }],
     );
     let hooks = Hooks::new(settings);
-    // matcher "*" 匹配任意 to_model
     assert!(hooks.has_pre_model_switch("claude-sonnet-5-6"), "PreModelSwitch 應匹配 to_model");
     assert!(hooks.has_post_model_switch("claude-sonnet-5-6"), "PostModelSwitch 應匹配 to_model");
     assert!(hooks.has_pre_model_switch("any-model"), "matcher * 應匹配任意 to_model");
     assert!(hooks.has_post_model_switch("any-model"), "matcher * 應匹配任意 to_model");
+}
+
+/// 極簡驗證：僅送 ping\n，確認 ommd 互動模式能啟動並產生輸出。
+#[test]
+fn sa150_smoke_ping() {
+    let home = TempDir::with_prefix("ommd-sa150-smoke-").expect("home");
+    let sessions = TempDir::with_prefix("ommd-sa150-smoke-sessions-").expect("sessions");
+    let (port, _seen) = start_stub();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
+    cmd.args(["--interactive", "--prompt-suggestions", "false"])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_MEMORY_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_TRUST_WORKSPACE", "1")
+        .env_remove("OMMD_API_KEY")
+        .env_remove("MODA_API_KEY")
+        .env_remove("OMMD_MODEL")
+        .env_remove("OMMD_SETTINGS_FILE")
+        .env_remove("OMD_SETTINGS_FILE")
+        .env_remove("ANTHROPIC_MODEL")
+        .env_remove("ANTHROPIC_BASE_URL")
+        .env_remove("ANTHROPIC_AUTH_TOKEN")
+        .env_remove("ANTHROPIC_API_KEY")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().expect("spawn ommd");
+    {
+        let mut stdin = child.stdin.take().expect("stdin");
+        stdin.write_all(b"ping\n").expect("write stdin");
+    }
+    let start = Instant::now();
+    let exit_code = loop {
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            break status.code();
+        }
+        if start.elapsed() > DEADLINE {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("ommd 未在 {DEADLINE:?} 內結束");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut stdout).unwrap();
+    child.stderr.take().unwrap().read_to_string(&mut stderr).unwrap();
+    eprintln!("=== smoke exit_code={exit_code:?} ===");
+    eprintln!("=== smoke stdout ===\n{stdout}");
+    eprintln!("=== smoke stderr ===\n{stderr}");
+    assert!(exit_code == Some(0), "ommd 應正常結束，實際 {exit_code:?}");
+    assert!(!stdout.is_empty(), "stdout 應有輸出，實際空");
+}
+
+#[test]
+fn sa150_model_block_keeps_old_model() {
+    // PreModelSwitch 回 block → 不切換，下一個請求仍是舊模型 probe-env-model。
+    let (stdout, stderr, models) = run_interactive("{\"decision\":\"block\",\"reason\":\"blocked by test\"}", "x");
+
+    eprintln!("=== block test stdout ===\n{stdout}\n=== stderr ===\n{stderr}\n=== models ===\n{models:?}");
+
+    assert!(
+        !models.is_empty() && models.iter().all(|m| m == "probe-env-model"),
+        "PreModelSwitch block 時下一個請求仍應用舊模型，實際 {:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        models
+    );
+}
+
+#[test]
+fn sa150_model_allow_switches_model() {
+    // PreModelSwitch 回 approve → 切換，下一個請求用新模型 x。
+    let (stdout, stderr, models) = run_interactive("{\"decision\":\"approve\"}", "x");
+
+    eprintln!("=== allow test stdout ===\n{stdout}\n=== stderr ===\n{stderr}\n=== models ===\n{models:?}");
+
+    assert!(
+        !models.is_empty() && models.iter().all(|m| m == "x"),
+        "PreModelSwitch approve 時下一個請求應用新模型 x，實際 {:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        models
+    );
 }
