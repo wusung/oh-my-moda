@@ -46,20 +46,27 @@ pub(super) fn apply(
     }
     // 與現有命令相近的變體（大小寫不同，或某個已存在命令是其前綴），不附提醒，
     // 讓現有流程處理（例如 /code-reviewx 與 /code-review、/USAGE 與 /usage）。
-    let token_up = token.to_ascii_uppercase();
     // 與現有命令相近的變體（大小寫不同，或某個已存在命令是其前綴），不附提醒，
     // 讓現有流程處理（例如 /code-reviewx 與 /code-review、/USAGE 與 /usage）。
     // 僅檢查 registry::COMMANDS（已存在的內建命令）；unsupported 清單的命令現有
     // 行為即為「isn't available」，不納入前綴／大小寫寬鬆匹配，避免誤殺 /Init 等
     // 純不存在命令（交接單規定 /Init 應附提醒）。
+    // `token` 含前導 `/`，比對時須使用不含 `/` 的 `name`，否則大小寫比對與前綴比對
+    // 都會因前導 `/` 不匹配而失效（例如 /CODE-REVIEW 與 /code-review）。
+    let name_up = name.to_ascii_uppercase();
     let near_existing = registry::COMMANDS.iter().any(|c| {
-        c.name.to_ascii_uppercase() == token_up || token.starts_with(c.name)
+        c.name.to_ascii_uppercase() == name_up || name.starts_with(c.name)
     });
     if near_existing {
         return None;
     }
-    // 安全模式下使用者技能不可用，視為不存在；非安全模式則以使用者的為準。
-    if !safe_mode && is_user_defined(agent, name) {
+    // 已存在的使用者技能或自訂命令不附提醒（不論 safe_mode）。大小寫不敏感
+    // 比對，避免 /MYCMD 對應已存在的 /mycmd 時仍誤附提醒。
+    if is_user_defined(agent, name) {
+        return None;
+    }
+    let name_lower = name.to_ascii_lowercase();
+    if name_lower != name && is_user_defined(agent, name_lower.as_str()) {
         return None;
     }
     Some(build_reminder(agent, safe_mode, token))

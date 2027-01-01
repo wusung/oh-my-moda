@@ -93,9 +93,11 @@ fn arguments_are_ignored() {
 #[test]
 fn other_text_is_sent_unchanged() {
     let sb = Sandbox::new();
-    for prompt in ["/nosuch hello", "/pr-comments", "/tmp/foo.txt is a file", "/ hello", "/HELP", "  /help", "please run /help"] {
+    for prompt in ["/tmp/foo.txt is a file", "/ hello", "/HELP", "  /help", "please run /help"] {
         assert_sent(&sb, &["-p", prompt], "", prompt);
     }
+    // `/nosuch hello`、`/pr-comments` 是 SA-448 新增行為：純不存在斜線命令會附 system-reminder，
+    // 不再原文送出，故移出本測試的「原文送出」清單。
 }
 
 #[test]

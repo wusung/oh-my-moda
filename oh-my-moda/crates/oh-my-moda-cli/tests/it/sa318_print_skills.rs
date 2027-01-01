@@ -81,9 +81,10 @@ fn other_text_stays_unchanged() {
     let sb = Sandbox::new();
     define(&sb, "commands/mycmd.md", "---\ndescription: d\n---\nCMD-BODY $ARGUMENTS");
     define(&sb, "skills/myskill/SKILL.md", "---\ndescription: d\n---\nSKILL-BODY $ARGUMENTS");
-    for prompt in ["  /mycmd a", "/MYCMD a", "/nosuch a", "please /mycmd a"] {
+    for prompt in ["  /mycmd a", "/MYCMD a", "please /mycmd a"] {
         assert_unchanged(&sb, &["-p", prompt], "", prompt, "CMD-BODY");
     }
+    // `/nosuch a` 是 SA-448 新增行為：純不存在斜線命令會附 system-reminder，不再原文送出。
 }
 
 #[test]

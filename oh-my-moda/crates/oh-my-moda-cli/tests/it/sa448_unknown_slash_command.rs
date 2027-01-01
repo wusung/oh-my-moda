@@ -157,20 +157,21 @@ fn existing_user_skill_no_reminder() {
     );
 }
 
-/// `--safe-mode` 下使用者技能不可用，應附提醒；非 safe-mode 則不附。
+/// `--safe-mode` 下使用者技能不可用，但與非 safe-mode 一樣不附 system-reminder；
+/// 使用者定義的命令/技能一律以現有流程處理（原文送模型或印不可用說明）。
 #[test]
-fn safe_mode_user_skill_gets_reminder() {
+fn safe_mode_user_skill_no_reminder() {
     setup_user_command_and_skill();
     let dir = tempfile::tempdir().unwrap();
-    // safe-mode：使用者技能不可用，附提醒
+    // safe-mode：使用者技能不可用，但不附 system-reminder（與非 safe-mode 一致）
     let (ok, stdout, stderr) = run_print(dir.path(), "/sa448myskill", &["--safe-mode"]);
     assert!(
         ok,
         "expected exit 0 for /sa448myskill --safe-mode; stderr: {stderr}"
     );
     assert!(
-        stdout.contains(REMINDER_MARKER),
-        "reminder for user skill in --safe-mode; stdout: {stdout:?}; stderr: {stderr}"
+        !stdout.contains(REMINDER_MARKER),
+        "no reminder for user skill in --safe-mode; stdout: {stdout:?}; stderr: {stderr}"
     );
     // 非 safe-mode：使用者技能可用，不附提醒
     let (ok2, stdout2, stderr2) = run_print(dir.path(), "/sa448myskill", &[]);
