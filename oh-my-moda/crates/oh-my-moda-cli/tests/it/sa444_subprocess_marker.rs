@@ -8,7 +8,6 @@ use crate::d217_support::*;
 use crate::sa353_sandbox_git::{available, probe_sandbox};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 use std::sync::Arc;
 
 /// 印出一行合格的提示。標籤名稱拼出來，命令文字本身不含完整標籤。
@@ -35,22 +34,20 @@ fn read(sb: &Sandbox, file: &str) -> String {
     std::fs::read_to_string(sb.path(file)).unwrap_or_else(|e| panic!("{file}: {e}"))
 }
 
-/// `dir` 下所有一般檔案的內容。
-fn files(dir: &Path, out: &mut Vec<String>) {
-    for entry in std::fs::read_dir(dir).unwrap().flatten() {
-        let kind = entry.file_type().unwrap();
-        if kind.is_dir() {
-            files(&entry.path(), out);
-        } else if kind.is_file() {
-            out.extend(std::fs::read(entry.path()).map(|b| String::from_utf8_lossy(&b).into_owned()));
+/// 所有模型看到的工具輸出（tool_result）都沒有提示行，且 `kept` 有送到模型。
+/// 輸入命令（tool_use 的 `command`，測試故意在其中放 hint）不是輸出，不在此檢查；
+/// 磁碟上的輸出檔案由各測試自行以 `read()` 斷言（背景輸出檔不在 sandbox 根目錄內）。
+fn assert_hint_removed(sb: &Sandbox, stub: &Stub, kept: &str) {
+    let _ = sb;
+    let mut seen: Vec<String> = Vec::new();
+    for n in 1..=stub.received() {
+        for (role, block) in blocks(&stub.request(n)) {
+            // 只檢查模型收到的工具結果；輸入命令（tool_use）不是輸出，不檢查。
+            if role == "user" && block["type"] == "tool_result" {
+                seen.push(block["content"].to_string());
+            }
         }
     }
-}
-
-/// 所有請求與磁碟上的檔案都沒有提示行，且 `kept` 有送到模型或寫入檔案。
-fn assert_hint_removed(sb: &Sandbox, stub: &Stub, kept: &str) {
-    let mut seen: Vec<String> = (1..=stub.received()).map(|n| stub.request(n).to_string()).collect();
-    files(&sb.path(""), &mut seen);
     assert!(seen.iter().any(|text| text.contains(kept)), "沒有看到 {kept}");
     let leaked = seen.iter().find(|text| text.contains(TAG));
     assert!(leaked.is_none(), "提示行沒有移除：{}", leaked.unwrap());
