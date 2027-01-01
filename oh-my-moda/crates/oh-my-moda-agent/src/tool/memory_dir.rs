@@ -159,6 +159,7 @@ pub fn create_dir_700(dir: &Path) -> std::io::Result<()> {
     builder.recursive(true);
     #[cfg(unix)]
     {
+        use std::os::unix::fs::DirBuilderExt;
         builder.mode(0o700_u32);
     }
     builder.create(dir)?;

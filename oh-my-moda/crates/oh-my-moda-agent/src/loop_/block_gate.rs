@@ -38,7 +38,7 @@ impl AgenticLoop {
         let tool_results = output_limit::readable_root(tool_name, &cwd);
         f(&BlockContext {
             cwd: &cwd,
-            home: home.as_deref(),
+            home: Some(home),
             memory_dir: memory_dir.as_deref(),
             scratchpad: self.scratchpad_dir.as_deref(),
             tool_results: tool_results.as_deref(),
