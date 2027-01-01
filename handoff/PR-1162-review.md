@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1162-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3528ef5f7c64d4c6582552ec4e43afe6437deeb3
+**Review：** PASS
+**備註：**
+- 驗收條件全覆蓋：`environment_injection/probe.rs` 的 git 以 tokio 執行、專屬行程群組、`TreeGuard` drop／逾時時終止整群；`rev-parse` 與 `status` 共用 10 秒期限；逾時時仍照常送出請求並寫入 `git: status unavailable (git did not respond within 10s)`；git 正常時系統提示內容不變（同步 `system_prompt_text` 路徑維持原本行為，僅 `new_loop` 走新的非同步路徑）。
+- `connection_hint` 將無 TLS 警告且未載入用戶端憑證的連線失敗（`(None, false)`）也回傳客戶端憑證提示，對應 sa376_mtls CI 失敗（舊 head 0a9785f7e3，run 53118016539）；現 head 已於本機 quick_test run 53133239611 QUICK PASS（10 項），目前無新的 CI 失敗紀錄。
+- 新增 `tests/it/d422_slow_git.rs` 四項測試分別對應：訊號中斷連同 git 子行程終止、Esc 中斷後下一則訊息仍可送出、逾時仍送出請求、正常 git 分支顯示不變；`libc` 為一般依賴、`#![cfg(target_os = "linux")]` 與既有 `d217_support` 測試輔助均可用。
+- 兩點非阻礙：`d422_slow_git.rs` 標題引用 REQ-109／FR-109-10／AC-109-09，但該 REQ 規範的是 Interrupt hook 事件，D-422 的規範來源應以 handoff/D-422-merge-platform.md 驗收條件為準；`fill_git` 在 `rev-parse` 逾時時不再嘗試 `status`（保守作法，仍回報不可用）。docs/usage.md:4876 的 private-key 樣式為既存內容，本 diff 未觸及。

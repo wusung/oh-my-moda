@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1181-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8a2fa8d57f9304d64253f548fa9039ff9ae08ff9
+**Review：** PASS
+
+**備註：**
+- docs/usage.md:4877 的 `private-key` 為既存內容，本 PR 僅在 usage.md:567 新增 resume hint 說明（1 行），未觸碰 4877，非本 PR 問題，不列入 FAIL。
+- docs/notes/swe/SA-170.md 為 SWE 筆記，記錄衝突解決與 CI flaky 判定（run 53133265067 QUICK PASS，7 項，2.63 s），非程式碼變更。
+- 實作涵蓋 REQ-170 所有驗收條件：AC-170-01（持久化會話印 hint 且 UUID 對應 session store）、AC-170-02（環境變數 mytool）、AC-170-03（無效名稱回預設、退出碼一致）、AC-170-04（settings env 被忽略）、AC-170-05（-p 不印）、AC-170-06（--no-session-persistence 不印）、AC-170-07（零新增 API 請求）、AC-170-08（無 ANSI）、AC-170-09（stdout 關閉不 panic、退出碼不變）。
+- 測試：新增 `resume_hint/tests.rs` 單元測試與 `tests/it/sa170_resume_hint.rs` 整合測試（200 行），並以 `mod sa170_resume_hint;` 註冊於 main.rs。
