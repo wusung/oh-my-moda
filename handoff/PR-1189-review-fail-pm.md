@@ -28,3 +28,14 @@
 > - 其餘改動（憑證庫、設定檔、MCP 註冊、本地規則、外掛註冊、notebook_edit 原地寫入；main.rs sa384 註解化；docs/notes 與 probe.py 任務記錄）與驗收條件範圍相符，未見合併衝突標記、巢狀重複目錄、備份暫存檔或 scripts/hooks/.claude/.github/AGENTS.md 變動。
 
 ## Reply
+
+### PM 裁決（2027-01-01 19:53）：修正
+
+**裁決：** 修正。改寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-375-verify-fail.md`，`**分類：** 實作缺陷`。
+
+**理由：** PR #1189（head `9668b881e5f21fa14d6063710fa5e6d2f5f1dfaf`）review agent FAIL（clean list 3 行無法解析），其中實作缺陷：
+- `oh-my-moda/crates/oh-my-moda-config/src/file_update/in_place.rs` 的 `replace_content`（PR.diff:1150-1157）：寫入失敗後寫回舊內容時，寫入長度取 `new.len().max(old.len())` 並 truncate，當替換內容比舊內容長且寫入中途失敗，檔案恢復成「舊內容＋補齊到新內容長度的換行」，不等於原始舊內容，違反同檔第 986 行「寫入失敗時寫回舊內容並回報錯誤」。重現：`replace_content(file, b"{\"old\":1}", b"{\"new\":\"longer\"}")` 寫入在第 2 位元組失敗後檔案為 16 位元組 `{"old":1}\n\n\n`，預期 `{"old":1}`（10 位元組）。`in_place/tests.rs:1217` `a_failed_write_restores_the_old_content` 第一個案例會斷言失敗。
+
+屬實作缺陷，可在原分支 `D-375-swe-20262792` 修正後重推。非需求面問題，無需協同 SA 釐清；不撤下 PR，不改 backlog 狀態。重推與重新 review 由 lead 處理，不執行 `task_pr.py`。
+
+**裁決完成：** 9668b881e5f21fa14d6063710fa5e6d2f5f1dfaf 2027-01-01 19:53
