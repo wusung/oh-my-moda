@@ -2,9 +2,9 @@
 **PR:** #1186 https://github.com/wusung/oh-my-moda/pull/1186
 **分支：** D-443-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-443-swe-20262788
-**Head：** 5e7856ad41c4868acb79d6766a43c664e24fd478
+**Head：** 973f87c86811937aea2c362180f64867d593fd15
 **標題：** 游標在 No 時 Shift+Tab 不再核准
-**開立：** task_pr.py 2027-01-01 16:49:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 16:59:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-443
@@ -20,6 +20,7 @@
 - docs/notes/swe/D-443.md：補 `## 2027-01-01 swe-20262932` 節（結果、根因、教訓；引用 D-443-verify-fail.md 退回原因）。
 
 `git log --oneline main..HEAD`:
+973f87c868 Merge branch 'main' into D-443-swe-20262788
 5e7856ad41 D-443: 以 git merge main 解決 PR #1186 衝突
 3db011df33 Merge branch 'main' into D-443-swe-20262788
 1b020b6895 D-443: 合入 main 並解決 PR #1186 衝突
@@ -28,7 +29,7 @@ c1490ec5e6 D-443: 游標在 No 時 Shift+Tab 不核准、不切模式
 驗收條件（D-443-merge-platform.md / PR #1186）：游標在 `No` 時 `Shift+Tab` 不核准、不切換模式；每一種詢問都登記拒絕項，游標在該項時 `Shift+Tab` 不選定任何項目；輸入說明文字時按下也一樣；游標在其他位置時行為不變。刻意比 Claude Code 嚴格（PM 定案，REQ-407）。
 
 驗證結果：
-- oh-my-moda-cli check：QUICK PASS local 5e7856ad4
-- oh-my-moda-cli d443_back_tab_on_no：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53114292794（1 passed）
-- oh-my-moda-ui --lib d443_back_tab_on_the_deny_item：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53114597475（1 passed）
-- oh-my-moda-agent --lib d443_every_dialog_guards_its_no_item：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53114824344（1 passed）
+- oh-my-moda-cli check：QUICK PASS local 973f87c86
+- oh-my-moda-cli d443_back_tab_on_no：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53115694774（1 passed）
+- oh-my-moda-ui --lib d443_back_tab_on_the_deny_item：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53115927538（1 passed）
+- oh-my-moda-agent --lib d443_every_dialog_guards_its_no_item：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53116077949（1 passed）
