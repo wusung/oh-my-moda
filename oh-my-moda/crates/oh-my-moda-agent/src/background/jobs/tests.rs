@@ -187,11 +187,18 @@ async fn stop_actually_drops_future() {
 
     stop("j1", StopReason::User).await;
 
-    // 給 abort 一點時間讓 future 看到取消標誌並 drop。
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    // 給 abort 時間讓 future 看到取消標誌並 drop（輪詢而非固定睡眠）。
+    let mut dropped_flag = false;
+    for _ in 0..200 {
+        if dropped.load(Ordering::SeqCst) {
+            dropped_flag = true;
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
 
     assert!(
-        dropped.load(Ordering::SeqCst),
+        dropped_flag,
         "future should be dropped after stop, not just state changed"
     );
     let job = entry("j1").unwrap();
