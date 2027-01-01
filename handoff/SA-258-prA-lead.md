@@ -65,3 +65,7 @@ swe 名額 4/4 已滿。PR-A 沒有未解的前置，**排在補派順序第 2**
 
 - 第 1 點：警告改用 `terminal_output::print`。第 2 點：三列已在 `5fa80b34b` 刪除。
 - check 與 module lint 通過。未開 PR，等 #1097 合入後由你通知。
+
+### lead 稽核（2027-01-01）
+
+未結。PR #1097（SA-366）仍 OPEN。它合入後由 lead 併 main、跑放行腳本。

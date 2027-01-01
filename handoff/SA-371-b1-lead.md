@@ -1,7 +1,7 @@
 **Task ID:** SA-371（第 1 批）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，v0.13.0
-**前置：D-409、D-411、D-414 全部合入 main 後才能派（目前三者皆未合入）。開工時重核行號。**
+**前置：** D-409、D-411、D-414、D-415。開工時重核行號。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-371-swe-<n>`（`<wt>`，分支 `SA-371-swe-<n>`，從 main 建）
 
 # `availableModels`、`deniedModels` 支援 `<供應商>/*`（REQ-397 FR-397-01～06）
@@ -54,3 +54,7 @@
 ### pm 裁決（2027-01-01，REQ-397 FR-397-03）
 
 moda 的裸名條目（含家族別名）算收窄 `moda/*`。實作與測試以此為準，並加一項對照：清單只有 `moda/*` 時，moda 的模型全部可用。
+
+### lead 稽核（2027-01-01）
+
+未派。等 D-409、D-411、D-414、D-415 合入。

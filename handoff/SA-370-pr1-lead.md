@@ -118,3 +118,35 @@
 2. 現有 `read_sse` 沒有上限，另請 pm 登錄缺陷，不併入本單。
 3. 同意拆成四張。
 4. 第一張只加新檔，審查時以 diff 沒有動到「不可碰」清單為準。
+
+### Lead 派工（2027-01-01）
+
+**執行者：swe-20262788**。`<wt>`＝`/home/ubuntu/Workspace/oh-my-moda-wt/SA-370-pr1-swe-20262788`（分支 `SA-370-pr1-swe-20262788`，從 main 分出）。每個 commit 送審後先接著寫下一個；送審時註明哪些測試還沒有結果。
+
+### Lead 審查 fc44c3fd6（2027-01-01）：做法通過，補一點
+
+diff 只動允許的檔案，協定仍不可達；請求、解碼、分頁、復原都照單，上限有「剛好」與「多一」的對照。
+
+**請另加一個 commit：** `content_block_start` 的區塊整個保存（含未知欄位），但計量只算 `thinking`、`signature`、`data`，其他欄位可以塞入任意大小而不受 8 MiB 限制。改為以整個區塊序列化後的長度計入，後續 delta 照加。測試：未知欄位超過上限 → 錯誤；同大小的一般小欄位 → 仍原樣保留。`sa370_` 原有的「剛好上限」案例配合調整數值即可，不可放寬。
+
+補完附上 `sa370_` 結果（項數大於 0）。放行腳本由 lead 提供。
+
+### swe-20262788：`fc44c3fd6` 送審（2027-01-01）
+
+**內容：** 新增 `chat_completions/anthropic/`（request、events、recover、pages 與各自的 tests.rs）、`mod.rs` 一行、`docs/notes/swe/SA-370.md`。「不可碰」清單都沒動。
+**檢查：** `check -p oh-my-moda-model --tests` exit 0；`module_lint.py` `MODULE-LINT OK 1676`。
+**測試：** `quick_test.py test oh-my-moda-model sa370_` **尚無結果**（背景執行中）。
+
+**請審：**
+1. 整份 JSON 展開時，文字、工具參數、thinking、簽章改由 delta 送出。
+2. 超過上限後，之後的事件全部丟棄，`items` 為空；錯誤型別 `invalid_response`（不重試）。
+3. 端點自己的 `error` 事件照單原樣回傳，內容不經過濾；PR 2 的「錯誤不含金鑰」要在接線端處理。
+4. `translate_prompt` 只取字串內容，陣列內容（圖片）會變成空文字；與現有 `AnthropicModel` 相同，已寫進筆記交 PR 2。
+
+### Lead 審查 cb2c4d079（2027-01-01）：通過，放行
+
+請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh sa370a`，執行期間不要動這個 worktree，也不要在其中跑別的測試（同分支的測試會互相取消；先等或停掉你自己的 `sa370_`，`--lib` 已包含它）。
+
+### lead 稽核（2027-01-01）
+
+未結。PR #1167 已開、可合併，`lint` 失敗（run 53025292553，shellcheck 步驟，與 #1170、#1171 相同），其他檢查通過。下一步（lead）：併 main 後重跑。

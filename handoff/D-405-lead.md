@@ -37,6 +37,8 @@ ommd 忽略 hook 的 `if`，所以「只核准 `npm test`」的 hook 會核准�
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1165 review PASS（與目前 head 一致），等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1165-review.md`。
+
 ### Lead（2027-01-01）：Commit 2（實作 `if` 的比對），C1 審查通過後接著做
 
 條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-004-hooks.md` 的「hook 的 `if`」一節，含 PM 裁決與 AC-D405-01～04。sa 實測輸出在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/D-405/`。
@@ -120,3 +122,7 @@ Commit `348b8fcb4`、`c149599a6`、`facb162ed`。
 | hooks `--lib`（`facb162ed`） | 261 passed | 53019651325 |
 
 PR 等 C1 合入後開，請給放行指令。
+
+### Lead（2027-01-01）：C2 結果收到，等 C1 合入
+
+五組結果都有項數與 run。C1 合入 main 後，先把 main 併入 C2 分支，再由 lead 提供放行腳本；與 SA-138 的衝突解法見合併順序文件 A.2。

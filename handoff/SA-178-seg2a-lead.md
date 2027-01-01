@@ -1,7 +1,7 @@
 **Task ID:** SA-178（第 2 段 A）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium
-**前置：D-428 合入 main 後，從含 D-428 的 main 開工。**
+**前置：** D-428。從含 D-428 的 main 開工。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-178-swe-<n>`（`<wt>`，分支 `SA-178-swe-<n>`）
 
 # auto memory 目錄解析、`path`、`list`、`--bare`、0700、連結
@@ -59,3 +59,9 @@
 - 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。等 D-428（PR #1169，有衝突）合入。
+
+**前置解除（2027-01-01）：** #1169 已合入（`b477c5faef92`），可派，只缺名額。開工前重核行號。

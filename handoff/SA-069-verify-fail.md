@@ -1,0 +1,21 @@
+**Task ID:** SA-069
+**來源：** 任務分支 `SA-069-swe-20262901` 的 PR #1213 merge-guard FAIL（head 2daf271bc805189b49134cc3b8ca4645f9dd6872），PR https://github.com/wusung/oh-my-moda/pull/1213
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/SA-069-lead.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-069` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1213 review agent FAIL（head 9146c3191829a1bcd723b2323b775b305b209a00）
+**來源：** 任務分支 `SA-069-swe-20262901` 的 PR #1213 review agent FAIL（head 9146c3191829a1bcd723b2323b775b305b209a00），PR https://github.com/wusung/oh-my-moda/pull/1213
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-069｜實作缺陷｜AC-069-05 規定 `ommd purge <path>` 查無 project data 時「結束碼 1，stderr 印完整訊息，**stdout 為空**」；但 `oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs` 的 `run_purge_path` 在 `all_items.is_empty() && notes.background_running.is_empty()` 分支（約第 162–174 行）會先 `eprintln` 正確訊息到 stderr，隨即呼叫 `notes.print_remaining()`（約第 172 行）再 `std::process::exit(1)`；`notes.print_remaining()` 無條件以 `println!` 將「Not deleted: ~/.moda/checkpoints 及 ~/.moda/paste-cache 仍可能含專案內容」、「Not deleted: ~/.claude/usage-data 仍可能含專案內容
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-069` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

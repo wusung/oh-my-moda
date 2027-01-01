@@ -1,7 +1,10 @@
 # D-434＋D-437（Medium，安全）：家目錄可寫時，沙箱命令可建立不存在的設定目錄與憑證位置
 
 - **Task ID**：D-434、D-437　**From**：lead（triage 擬稿）　**執行者**：swe-<n>
-- **前置**：D-429、D-433、D-431 合入 main 再分出。先讀 D-433 實作，沿用其佔位機制（寫單時 D-433 分支只有重現測試）。
+
+**前置：** D-429、D-433、D-431。
+
+- **分支時機**：三者合入 main 再分出。先讀 D-433 實作，沿用其佔位機制（寫單時 D-433 分支只有重現測試）。
 - **Worktree**（`<wt>`）：`/home/ubuntu/Workspace/oh-my-moda-wt/D-434-swe-<n>`
 - **合單理由**：兩單都改 `placeholder.rs`（`Mark`、`MARKS`、`content()`）、`Policy` 的 `marks` 傳遞、`mounts.rs` `read_only` 的佔位判斷，並行必衝突。分兩個 commit。
 
@@ -10,7 +13,7 @@
 | 路徑 | 種類與內容 | 主機端同時看到 |
 |---|---|---|
 | `<h>/.claude/{agents,commands,skills,rules,output-styles}`、`<h>/.ommd` | 空目錄 | 掃描結果為空 |
-| `<h>/.claude/keybindings.json` | `Mark::Json` | 合法空設定；`/keybindings` 不會寫範本 |
+| `<h>/.claude/keybindings.json` | 新種類：`{"bindings":[]}` 加專用空白（`{}` 會讓 `/status` 出現警告） | 合法空設定，無警告；`/keybindings` 不會寫範本 |
 | `<h>/.claude/AGENTS.md` | 新種類：專用的純空白序列 | 空白指示檔 |
 | `.aws`、`.azure`、`.okta`、`.config/gcloud` | 空目錄 | 空設定目錄 |
 | `.gnupg` | 空目錄 0700 | 權限非 0700 時 gpg 會警告 |
@@ -82,5 +85,21 @@
 
 1、2：併入 D-433 處理，本單沿用其結果。
 3：不接受保護隨 `preset` 關閉而消失。`preset` 只控制讀取隱藏；建立保護一律生效。
-4：指示檔與技能目錄若由使用者明確列在 `allowWrite`，照 D-431 的規則可寫（只認使用者、`--settings`、managed，且路徑等於該位置）；`~/.ommd` 目錄本身明列時，其中的設定與憑證檔仍唯讀。使用者可見的變更請 pm 確認。
+4：（已由下方「更正」取代）
 5：排序照單內。6：同意不列。7：由 lead 轉 sa，不擋派工，結果不同再改。
+
+### PM 確認（2027-01-01）
+
+（已由下方「更正」取代）
+
+### 更正（PM 與 lead，2027-01-01；依 REQ-073 末節實測 `228e6712a`）
+
+- CC 即使在 `allowWrite` 明列，也不解除保護。因此佔位表前三列的位置與 `~/.ommd` **一律唯讀，沒有放行方式**，與 commit 1 第 3 點、測試表「明列該路徑仍擋」一致。
+- D-431 的啟動檔放行規則不變，不套用到這裡。
+- `~/.claude/CLAUDE.md` 改為列入，補上定案第 6 點：CC 也保護它，不存在時不能建立。佔位沿用 `AGENTS.md` 的空白序列；ommd 使用者層不讀它，但主機上的 Claude Code 會讀，內容必須是空白。
+- `keybindings.json` 的佔位改用 `{"bindings":[]}`，表格已改。
+- `docs/usage.md` 寫明（標「v0.12.0 起，尚未出版」）：這些位置在沙箱內一律不能寫入或建立，`allowWrite` 明列也一樣；要修改請在沙箱外執行。
+
+### lead 稽核（2027-01-01）
+
+未派。等 D-429、D-433、D-431 合入。
