@@ -2,6 +2,7 @@ use oh_my_moda_config::printable::printable;
 use std::path::Path;
 
 mod bin_warning;
+mod catalog;
 mod hooks;
 mod manifests;
 
