@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `D-414-swe-20262788` 的 PR #1191 第 5 次退回：與 main 衝突
 **先前退回的 head：** 36bf97910d53、560690df10f4、885ed42b6163、dcc00ca06099（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-414-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 03f20b8a016db9c5d9df78e342a8b3c66bb687d0）
+**來源：** 推進器：分支 `D-414-swe-20262788` 的 PR #1191 第 6 次退回：merge-guard FAIL
+**先前退回的 head：** 36bf97910d53、560690df10f4、885ed42b6163、dcc00ca06099、e7c06ac672c3（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-414-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

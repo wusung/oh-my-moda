@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1204-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5abb916d09bd3dde4ca69239f0c823065b7142bc
+**Review：** PASS
+
+判定摘要：PR #1204（D-245-swe-20262895，head 5abb916d09）共 3 檔 44 行新增，皆與任務相關：docs/notes/swe/D-245.md 補記 Redo 結果；proxy_guard.rs 修正 invalid_proxy；proxy_guard/tests.rs 新增 K5 整合測試。
+
+核對 REQ-327 / AC-327-09（FR-327-09 K5）：ALL_PROXY 指向 DNS 無法解析的主機時，`choose()` 仍回 `Choice::Use("ALL_PROXY")`（不直連、不觸發 K5b/K5c 優先序），`Resolver` 於該主機 DNS 失敗時回 `InvalidProxy { name: "ALL_PROXY", reason: Url }`（proxy_guard.rs:318-323）；`invalid_proxy()` 先下cast 錯誤本身再走 source 鏈（proxy_guard.rs:28-30），可回收該錯誤，不會被包成可重試的 `TransportError`，因此不重試；`describe_error()` 回 `ALL_PROXY is not a valid proxy URL; use the form http://proxy.example.com:8080 (no request was sent)`（proxy_guard.rs:44-48），含變數名與正確格式，不含主機與帳密。新增測試 `dns_unresolvable_all_proxy_reports_variable_without_retry` 以 `client_builder()`（與 ommd 實際相同路徑）驗證以上各點，並檢查 `ClientTimeouts::describe` 包出的錯誤可 downcast 為 `InvalidProxy` 而非 `TransportError`（client_timeouts.rs:82-84）。P5/P6/P6n/V/K5b/K5c 未變更，由既有 `choose_table` 與 `blocked_requests_report_the_variable` 覆蓋。
+
+自動檢查：無 crates/ 外的 .rs 檔、無重複巢狀目錄、無備份／暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源類／策略面路徑、無疑似憑證。
+
+備註：
+- 新測試以 `std::env::set_var` 寫入真實 ALL_PROXY，測試結束以 `remove_var` 還原；panic 時會殘留環境變數，但 crate 內其他測試皆用 mock env，或 client_builder 僅讀逾時變數，無衝突，屬可接受。
+- 本判定未以「測試會失敗」作 FAIL 理由：CI 結果於本環境不可得；程式邏輯與 REQ/AC 已逐條核對一致，且 merge 平台自評 `cargo test -p oh-my-moda-model --lib proxy_guard：11 passed`。

@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1153-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 329f11b5138a8d8b7990c63fdf099229a4464a94
+**Review：** PASS
+
+**備註：**
+- docs/usage.md:4867 的「private-key」自動旗標為預先存在的文件內容（mTLS 客戶端金鑰／密碼變數說明），非本 PR 變動（該行未在 diff 動過），亦非實際憑證，不列為缺陷。
+- D-418 變更了外掛 install 命令的執行語意（全部來源一律不執行、固定 commandPrinted/commandFailed=false），牽觸 REQ-063/REQ-121（`plugin install --json` 欄位）與 FR-125-04（git 安裝腳本語意應與 REQ-063 一致）相關區域；但 repo 中 REQ-121 需求文件未落地（README 標「未實作」），本 PR 說明與驗收條件也未要求同步修訂 REQ。建議由 lead/pm 在下一輪需求修訂一併處理，不影響本 PR 判定。
+- 判定依據 CI：cargo check oh-my-moda-cli QUICK PASS（head 329f11b51）、d418_ 測試 QUICK PASS（GitHub run 53089615554，5 項通過）；未以「測試會失敗」作為 FAIL 理由。

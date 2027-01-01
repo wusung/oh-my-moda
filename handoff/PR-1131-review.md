@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1131-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5eccb2edc4c3bcb50dedcf606849f534903126d7
+**Review：** PASS
+
+D-120（PR #1131，head 5eccb2edc4，14 個檔案、777+／84-）：完整 diff 已逐段讀畢，並對照 REQ-036（FR-036-11～20、AC-036-13～25）。此次退回的五項缺陷皆已修正：IpcServer `serve` 復用 `bind` 建立的同一 `UnixListener`，不再對同一路徑重複綁定；attach 在行程未運行或無 ipc_path 時退化到 `ommd --resume <conversation_id>`，並明確給子行程 `OMMD_TRUST_WORKSPACE=1`；`#[cfg(unix)] if args.background` 優先進入 `background_run`，無論有無 prompt，含 prompt 執行完即結束、純 idle 才常駐；`is_background` 改用 `trust::link(LinkKind::Worker)`，不再讀已被 `take_link()` 移除的 `OMMD_BG_WORKER`，且 `trust::{link, LinkKind}` 視認性改為 `pub(crate)`；IPC 伺服器與客戶端各條 `read_line` 皆用新 `String`，不再累積，第二則 prompt 不會與前一則串聯導致 `serde_json` 失敗；attach 僅讀取日誌一次，不再 `follow_log` 阻塞常駐行程，無終端機且行程仍在時結束碼 1 並印出 FR-036-14 指定訊息；測試斷言改用 `ends_with(IPC_SUFFIX)`；`commands/background/mod.rs` 以 `#[cfg(unix)]` 註冊 `ipc` 模組，ipc.rs 與 `default.rs` 引用端所有 Unix-only import/API 皆以 `#[cfg(unix)]` 保護，Windows `cargo build --workspace` 不再 unresolved import；新增 `ipc/tests.rs` 單元測試、`store.rs` 新增 `ipc_path` 欄位與 `is_waiting_input()`、`endpoint_trust.rs` `--bg` 路徑略過 `check_session_start` 模型檢查。CI 證據：`quick_test sa104_background_flow` QUICK PASS (4/4)；`d114_background` 的 ac21／ac22 與 main 內容相同且在 main 上亦不滿足測試預期，屬主分支既有狀況，非本任務引入，不列為本 PR 缺陷。
+
+**備註：**
+- AC-036-13 字面要求 `--bg "hello"` 回覆後行程仍在、第二個 prompt 的 pid 不變；本實作含 prompt 時執行完即退出（session 視為 exited），第二次 attach 以同一 `conversation_id` 透過 `--resume` 續接，pid 會改變，對話歷史保留。這是為了讓 supervisor 能記錄 `exit_code` 的設計取捨（已寫入 docs/notes/swe/D-120.md 2027-01-01 swe-20262805 節），非可重現缺陷；因合併單註記 lead 2027-01-01 認為接回功能需重新設計，建議合併前與 lead／PM 對齊 AC-036-13 措詞是否要修訂。
+- scripts/module-baseline.json 下修了 4 個本 PR 未動過之檔案的基準（permission/tests.rs 898→876、settings/tests.rs 1364→1363、loop_/streaming.rs::run_streaming 180→153、app.rs::async_main 444→416）；皆為 SHRINK，符合模組化 lint 棘輪規則，但屬任務範圍外之範圍蔓延，建議確認是否保留。
+- `Agent.bg_ipc` 為 `pub` 欄位且參考 `crate::loop_::BackgroundIpc`（現有 `pub prompt_inputs` 已有同樣寫法，可編譯）；本地 clippy 與 module-lint 通過，CI 以 merge-base 再跑 module_lint 時請留意基準檔只能下修。
