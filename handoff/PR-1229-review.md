@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1229-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 41603966bcd1f37e18b5a230b501ce524a48faab
+**Review：** PASS
+
+判定摘要：已逐檔讀完 PR.part-00.diff 與 PR.part-01.diff，並核對 checks.md、files.txt、SA-420-merge-platform.md 與 REQ-406／REQ-407。自動檢查無例外：無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無對 scripts／hooks／.claude／.github／AGENTS.md 的改動、無憑證；docs/notes/swe/SA-420.md 為任務筆記，屬允許範圍。31 個改動檔皆屬 SA-420 範圍：background 共用註冊（jobs／notice／context／mod）、TaskStop 工具（task_stop.rs＋tool 註冊）、`/tasks` 併入 jobs 註冊表、`SubagentRunGuard::drop` 改呼 `background::stop_owned_by_sync`、CLI 呼叫端改用 `background::*`（default.rs、background_review.rs、session_switch.rs）、loop_/background_notice.rs 改用 `background::take_for_model`。REQ 交叉核對：REQ-406／REQ-407 由 SA-420 負責「通用註冊與 TaskStop」（REQ-407 README 表格）；`TaskStop` 訊息格式 `{"message":"Successfully stopped task: <id> (<description>)","task_id":"<id>","task_type":"local_agent","command":"<description>"}` 與 CC 實測一致（FR-407-06）；子代理僅可停止自己啟動的項目（FR-407-12）；偽造 `</task-notification>` 等系統標籤經 `contain()` 跳脫（AC-407-09）。REQ-189／191／197／203 僅為既存註解，未變更行為。驗收條件：`SubagentRunGuard::drop` 經 `background::stop_owned_by_sync` 同時停止 `tasks::BACKGROUND_TASKS` 與 `jobs` 中該子代理擁有的項目；`Starter::Main` 不受影響；`module_lint` 已於 621c297f8b 修正；CI `quick_test ... stop_owned_by_sync` 於本 head 已 QUICK PASS（run 53215422317）。靜態審閱未發現可重現缺陷：無邏輯錯誤、無對使用者輸入的 panic／unwrap、無吞掉的錯誤、無刪除既有行為、無與任務無關的改動。
+
+**備註：**
+- PR.part-00.diff 檔尾於 background/tests.rs `wait_change_returns_when_one_job_ends` 斷行，內容於 PR.part-01.diff 第 1 行接續，兩檔合併即為完整 diff，不影響判讀。
+- `TaskStop` 進入預設工具清單受 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 閘門，但 `get_tools_by_names` 始終可解析 `taskstop`；閘門僅針對預設註冊，非缺陷。
+- `/tasks` 對 jobs 項目的停止回報為「正在停止中，未重複送出」（停止為非同步），屬設計取捨。
+- `notice.rs` 通知目前不含 REQ-407 範例中的 `<tool-use-id>`／`<output-file>`／`<note>`，屬後續批次（REQ-407 建議批次 2～3），非本 PR 驗收條件；不列為 FAIL。
