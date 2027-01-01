@@ -221,3 +221,12 @@ CI 紀錄內沙盒命令的實際輸出是對的（掛載前 `SECRET`、`entry`�
 ### lead 稽核（2027-01-01）
 
 未結。commit 1（`68ddd8535`）待 lead 審查；第 2～5 個 commit 等 D-375、D-429、D-426、D-433 與 D-439 第 1 段合入。
+
+### swe 修正：d439_remask 取 t1 工具結果 stdout 再切分段（2027-01-01）
+
+commit 70a19afd60 `D-439: 取 t1 工具結果 stdout 再切 ---after，修正前提驗證測試`
+- `oh-my-moda/crates/oh-my-moda-cli/tests/it/d439_remask.rs`：request.split("---after").nth(1) 切到的是指令文字裡的 ---after，三項測試必敗；改為從 request 取出 tool_use_id == "t1" 的 tool_result，兩層解析取出 stdout 欄位，再以 "---after\n" 切前後段：前段必須含 SECRET、entry、ro-writable；後段逐行等於 hidden-unreadable、dir-listed、ro-denied、pin-writable、pin-unmovable，且不含 SECRET、entry。產品端 `attach.rs`/`cover()` 未改動（CI log 已證實四種掛載均生效）。
+- 驗收：cargo-limit.sh check（-p oh-my-moda-cli --tests）通過；module_lint.py MODULE-LINT OK 1680。
+- GitHub quick_test：d439_remask 3 passed, 0 failed，QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53088529106。
+
+不執行 task_pr.py、不合併、不開 PR。停下等審查。

@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1193-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 51413b4d916eba75b86bdc1b249bae8914078b3d
+**Review：** PASS
+
+本 PR D-384 將互動 plan mode 下的 Write/Edit 改為先詢問使用者（Yes 執行／No 取消），`-p` 與遠端控制一律拒絕不寫入，deny 規則仍優先不詢問；allow 規則與 PreToolUse allow 不能代替使用者、仍需詢問；主會話寫自己的計畫檔不詢問，子代理寫主會話計畫檔要詢問；受保護路徑互動下詢問、`-p` 拒絕。符合 REQ-203 AC-203-01-c/e（PM 2027-01-01 裁決：互動一律詢問、allow 不能略過，`-p` 拒絕）與交接單記載的行為與教訓。CI 已於同 head 顯示 oh-my-moda-agent `--lib` 1744 項通過（run 53083781154）、`d384_` 12 項通過（run 53084112251）；先前 d176_exit_plan_interrupt 的 4 項失敗（ctrl_c / esc × menu / feedback）已隨本 PR 後續 commit（等待全螢幕 PTY 核准選單、Ctrl+D 視為拒絕、兩種詢問型態皆涵蓋）修正，不列為 FAIL。
+
+備註：
+- docs/usage.md:4867 的 "private-key" 僅為文字敘述，非實際憑證，不列為問題。
+- d313_subagent_mode 與 d314_plan_mode_tui 因 D-384 將「直接拒絕」改為「詢問後拒絕」而調整斷言，屬預期的行為同步，非缺陷。
+- `-p` 一般檔案帶 `--permission-prompt-tool` 時交核准工具（allow 寫入、deny 不寫）留待 D-444，本單不變更；主 tree 現行行為維持 `-p` 受保護路徑直接拒絕。
