@@ -29,3 +29,14 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（2027-01-01，triage）
+
+**偶發：** `sa376_mtls::endpoint_refuses_without_a_client_certificate`（sa376_mtls.rs:31）為本地 mTLS 端點整合測試，涉及實際網路連線（埠綁定/時序）。證據：
+- cd590c5d7ff8→b16bd28e676f 區間未改動 sa376/mtls 程式碼（`git diff cd590c5d7ff8 b16bd28e676f -- '*sa376*' '*mtls*'` 無異動；兩 commit 間僅 SA-304-b1 ui/src/picker 與 handoff/docs 變動）
+- SA-376 sa376_ 測試此前已通過（32 項，run 52939918561；PR #1092 已合入 main）
+- 僅此一項失敗、其餘 jobs 全綠（changes/lint/scripts-e2e/fmt/windows-build/deps 均 success/skipped）
+
+判定為偶發失敗，重跑可能通過。**不派 swe**。main 下一個 run 若綠則視為已恢復；若持續紅，再依 PUMP-flaky-mainci-dispatch 排隊派 swe 開 `MAIN-CI-fail-b16bd28e676f-verify-fail.md` 從 origin/main 開 swe 修正。
+
+patrol.log 已記一行。本單不產生 verify-fail / archive / swe 交接單。

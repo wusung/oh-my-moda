@@ -30,3 +30,7 @@
 **先前退回的 head：** 104e5aee3e2b、385d09120345、6f4aeb91a328、970095a61fe0、e075a9f794c1、ede716ec4524（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 5eccb2edc4c3bcb50dedcf606849f534903126d7 續做|作廢|排除 <理由>`；只對 head 5eccb2edc4c3 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 5eccb2edc4c3bcb50dedcf606849f534903126d7 作廢 此 PR 不沿用：已改依 docs/architecture/D-120/design.md 分 12 批重做（/home/ubuntu/Workspace/oh-my-moda/handoff/D-120-batches-lead.md）。作廢的是 PR #1131，不是 D-120 需求：backlog 維持 In Progress。
+
+**Done：** 裁決完成，後續由 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-120-batches-lead.md` 追蹤。
