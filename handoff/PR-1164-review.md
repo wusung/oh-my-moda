@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1164-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ff20e5d73eb0dd8e59e4013c40547ea6bf57f22b
+**Review：** PASS
+
+核對摘要：diff 共 11 檔（368＋／10－），皆屬 D-382／D-385 任務範圍，無與任務無關的改動、無備份／暫存檔、無巢狀重複目錄、無合併衝突標記。受信任分支的 `command_at` 在子命令前加 `-c core.fsmonitor=false`、`-c core.hooksPath=/dev/null` 並逐一停用設定式 hook（`hook.<名>.enabled=false`，名稱含空白／`.`／`=` 時以 `--config-env` 與 `OMMD_GIT_FALSE` 代入）；未受信任分支的 `restricted` 同樣套用設定式 hook 停用；`gh`/`glab` 的 `GIT_CONFIG_*` 保留使用者既有設定，覆寫接在其後；`git_install.rs` 的 `git clone` 直接加同一組 `-c`；`scripts/callsites.json` 由 3 改 4，與 `repo_git.rs` 四處 `sensitive_command("git")` 靜態核對一致。新增測試 d382_fsmonitor 5 項、d385_hooks 4 項，與驗收條件數量相符；`docs/usage.md` 補充行為說明，`docs/notes/swe/D-382.md` 記錄結果／根因／教訓。
+
+**備註：**
+- 自動檢查標記 `docs/usage.md:4849`「private-key」為可疑憑證：實為 mTLS 用戶端憑證與私鑰路徑的說明文件（第 4854–4858 行），非實際憑證，非問題。
+- 本 PR 無對應 REQ 編號；PR.diff 唯一 `REQ-058` 出現在未變更內容的脈絡行（--no-chrome 章節），不需到 `docs/requirements/sa` 對照。
+- 已知代價／限制已於 D-382.md 註明：每個內部 git 指令多一次 `git config` 讀取；`includeIf` 條件式 include 在新 worktree 建立前讀不到；本機 git 2.53 未實際驗證設定式 hook 停用效果；均屬文件化設計取捨，非缺陷，不列為 FAIL。
+- CI run 53051497201 的 callsite_lint 失敗已於 4c768afd3e 修正（計數 3→4 與程式碼一致）；此 head 的 CI 是否重跑綠燈，由平台 build／test／lint 與 merge-guard 腳本另判，不以此作為本單的 FAIL 依據。

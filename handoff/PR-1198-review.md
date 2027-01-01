@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1198-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 18c69439b11ba280a2ac1c50721bb41d8984472a
+**Review：** PASS
+
+判定摘要：單一任務 D-392，PR #1198 頭版 18c69439b11ba280a2ac1c50721bb41d8984472a，6 檔案 356 新增／14 刪除。逐條核對 REQ-250 §5.5（FR-250-05-01/02/03/05、AC-250-05-01～05）與 D-392 合併單驗收條件：
+- `input_schema` 新增選擇性 `path`、`additionalProperties: false`，僅 `pattern` 必填（FR-250-05-01/02）。
+- `file_use`：`path` 存在且非空時回 `FileUse::Path { key: "path" }`，否則 `FileUse::Glob { key: "pattern" }`；deny `Read(路徑)` 與 `blockReadsOutsideWorkingDirectories` 皆會檢查 `path`（AC-250-05-01；d148_rules.rs `d392_glob_deny_checks_path_param`／`d392_glob_block_reads_checks_path_param` 端對驗證）。
+- `invoke` 傳入 `sort`/`limit` 回含參數名的錯誤（FR-250-05-02/03；glob/tests.rs `invoke_filtered_rejects_sort_and_limit`）。
+- 結果依 mtime 舊在前排序、最多 100 筆、超過時附 `(Showing 100 of <n> matching files; …)` `notes` 提示（AC-250-05-03；glob/tests.rs `invoke_filtered_limit_100_with_hint`、`invoke_filtered_sorts_by_mtime_oldest_first`）。
+- 不含 `/` 的樣式於任意深度比對檔名、含目錄部分者只比該層、僅列檔案不列目錄（FR-250-05-05、AC-250-05-04；glob/tests.rs `invoke_filtered_lists_files_not_directories`、`invoke_filtered_path_limits_search_root`）。
+- `block.rs` `access_of` 與 `scratchpad.rs` `exempts_search`  glob 關鍵字同步優先讀取 `path`。
+
+未發現可重現的正確性缺陷、未達成驗收條件、資料遺失或安全問題；未改動 scripts／hooks／.claude／.github／AGENTS.md，無巢狀重複目錄、備份暫存檔或衝突標記，亦無可編譯之 .rs 置於 crates/ 外。CI 端證據（merge platform 記錄）：`quick_test.py test oh-my-moda-agent --lib tool::glob::tests` 與 `quick_test.py test oh-my-moda-cli d392` 於 GitHub 皆 QUICK PASS，不得以測試失敗為 FAIL 理由。
+
+**備註：**
+- FR-250-05-02 說「傳入回 `InputValidationError`」，專案中並無該類型實體（bash.rs 僅為註記用語），glob.rs 改以 `anyhow!` 錯誤訊息回應 `sort`/`limit`；訊息內容與測試斷言一致，非缺陷，僅記錄。
+- D-392.md 文末將端對端測試標註「待 QUICK PASS」，與 merge platform GitHub run 記錄不一致，以 merge platform 為準。

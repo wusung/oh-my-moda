@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1153-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 18967599f0b6bf965ef4cc9f7865ede53b1eada4
+**Review：** PASS
+
+任務 D-418（PR #1153）：外掛 SKILL.md 的 `install` 命令不再執行，改為在 stderr 列出並跳脫控制字元，`--json` 的 `commandPrinted`／`commandFailed` 保留並固定 `false`；刪除 `run_each_install_command`、`run_install_command`、`failed_install_commands`、`warn_failed_commands` 與所有呼叫；四來源（dir/zip/git/url）與 `plugin update` 皆經 `report_install_commands`；刪除舊 install 執行測試（install/tests.rs、d116、d145、d266、d276、d329、d330 相關項），新增 d418 驗收測試（dir/zip/git 不執行、update 不執行新命令、--json 單一物件 false/false、無欄位不印提示、控制字元跳脫）；docs/usage.md 與 docs/notes/swe/D-418.md 同步記錄。四項驗收條件均符合（與 main 無衝突、module_lint OK、d418_ QUICK PASS 5 項、未改 install 行為以外邏輯與「屬其他任務」條件）。
+
+**備註：**
+- SA-130（tests/acceptance/SA-130.sh、docs/acceptance/SA-130.md）驗收的是 REQ-121 舊版 AC-121-01/03/04（install 命令會執行、兩欄隨命令結果變動），已被本 PR 對 REQ-121 的 PM 修訂（2027-01-01、D-418；AC-121-01/03/04 移至日後 marketplace command 需求、兩欄固定 false）明確取代；SA-130 檔未隨本 PR 更新，屬「屬其他任務」條件，本 PR 未動（符合 D-418 AC #4），建議由 REQ-121 所屬任務或 PM 後續更新；不列為 FAIL。
+- docs/usage.md:4845 的「private-key」自動檢查旗為預先存在的 env var 說明（CLAUDE_CODE_CLIENT_KEY_PASSPHRASE），非實際憑證，亦不在本次改動範圍（本次改動約行 716～727、5339～5354）；不列為 FAIL。

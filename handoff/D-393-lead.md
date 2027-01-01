@@ -43,3 +43,8 @@
 ### Lead（2027-01-01）：swe-ommd 已接手，前置未滿足，先不改程式
 
 歸屬不變，不派給 swe-N。#1142（SA-415）合入 main 前不改程式；合入後在 worktree 併 main，只做 PR 1。D-392 同在 swe-ommd 佇列，PR 2 仍等 D-392。
+
+### swe-ommd 完成（2027-01-01）：D-393 PR 1 已完成
+
+PR #1199 https://github.com/wusung/oh-my-moda/pull/1199，commit 7916aca27a8160712b0e231f417d104741f73dd2，quick_test QUICK PASS（grep lib 18 passed, 0 failed，GitHub Actions run 53065328941），module_lint OK（baseline 未調高）。完成記錄已追加 /home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/ommd-watch.md。
+等待 lead 審查與 PR #1199 合併。
