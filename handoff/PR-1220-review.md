@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1220-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 06ee6ce14ab87814653fad899a5dde25772a0dc5
+**Review：** PASS
+
+SA-427：PR #1220 全讀完畢，與驗收條件及 REQ-403 對照後判定 PASS。11 項 sa427_ 測試分別對應 AC-403-01（server_and_rate_limit_errors_return_partial_output：529/429 有文字時回成功且含 Agent terminated early、PARTIAL、MARK-PARTIAL）、AC-403-02（failure_before_any_output_reports_type_status_and_model：首請 529 回 is_error 並含 server_error、HTTP 529，無 PARTIAL）、AC-403-03（client_error_returns_no_partial_output：部分輸出後 400 回 is_error 且無 MARK-PARTIAL）、AC-403-05（body_without_message_is_not_pasted：不貼原始 JSON；非 JSON 本文保留；failure_before_any_output 亦驗無 MARK-RAWBODY），以及子代理正常完成、部分輸出超過 50,000 字元存檔、憑證遮蔽、斷線不視為 API 錯誤、主請求失敗不視為子代理失敗、錯誤時不觸發 SubagentStop。實作（category.rs、api_failure.rs、agent.rs 回報邏輯、stub 新增 Failed/Drop）覆蓋 REQ-403 FR-403-01/02/03/05、NFR-403-01，錯誤類型對照沿用 REQ-309 FR-309-23，50,000 字元上限依 REQ-294；AC-403-04（背景子代理）依 PM 裁決已移至 SA-428，本 PR 不承認。CI 證據：merge platform 記錄 sa427_ 11 通過／0 失敗（本地 cargo test）、oh-my-moda-agent --lib 1727 通過／0 失敗（QUICK PASS，run 53159707765），故不以「測試可能失敗」列 FAIL。無巢狀重複目錄、無備份／暫存檔、無衝突標記，亦未觸及 scripts／hooks／.claude／.github／AGENTS.md；docs/notes/swe/SA-427.md 僅補本任務的衝突解決與筆記。
+
+### 備註
+- checks.md 列兩處「疑似憑證」均非缺陷：sa427_subagent_api_error.rs:134 的 `sk-ant-api03-FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE` 是 NFR-403-01 測試用的明顯假金鑰，且測試斷言 `!out.contains(secret)` 驗證其被遮蔽；docs/usage.md:4889 為既有 mTLS 說明中的「私鑰」字樣，本 PR 在 usage.md 的動處為 4787–4800 附近，未改動第 4889 行，非本 PR 引入。
+- main.rs 將 `mod sa427_subagent_api_error;` 註冊於 `sa446` 之後、`safe_mode` 之前，非嚴格字母序；不影響編譯與測試，僅列為樣式觀察。
+- StreamApiError 可能無 HTTP 狀態碼（category.rs 串流分支），此時中止訊息不帶 `HTTP <n>`；與 AC-403-02 有狀態碼情形不衝突，列為行為邊界，不列入 FAIL。
