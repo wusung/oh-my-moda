@@ -4,60 +4,102 @@
 **優先度：** Low（安全相關；僅讀碼＋隔離測試，不在本機執行 `plugin install`）
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-445-swe-20262796`（`<wt>`，分支 `D-445-swe-20262796`，從 main 建）
 
-# `plugin install ..` 不被拒絕：路徑遍歷與父目錄 install 命令風險
+# `plugin install ..` 要在入口拒絕（PM 裁決 A，2027-01-01）
 
-## 問題（讀碼；重現僅透過隔離測試，不在本機執行 `plugin install`）
+## 問題（讀碼）
 
-`crates/oh-my-moda-cli/src/commands/plugin/install.rs` `run()`（約 66-160）：
-- `resolve_git_source(&plugin, plugin_path.exists())`：若 `plugin_path.exists()` 回 `Ok(None)`（`git_source.rs:36` 本機路徑優先），故 `install("..")` 不會被當 git 位址，而是落入 `plugin_path.exists()` 分支 → `install_from_path("..")`（約 97）。
-- `install_from_path` 呼叫 `oh_my_moda_agent::plugin::discover(Path::new(plugin))` 解析父目錄為外掛（約 275-292），再 `Fetched::install` 執行父目錄宣告的 `install` 命令（`run_each_install_command` 約 303-316，透過 `sh -c`）。
-- `reject_bad_name`（約 172-177）：僅拒絕 `""`、`"."`、`".."` 字串本身與純名稱中的路徑分隔字元；對 `plugin install ..`，`display_name` 以目錄名稱 `..` 註冊，不被擋下。
-
-影響：`plugin install ..` 可執行父目錄（或任意存在路徑）中的外掛 `install` 命令，可能變更父目錄檔案或執行惡意命令；註冊名稱 `..` / `.` 可能碰撞現有條目。預期：`..` / `.` 與不安全路徑應在 `run()` 入口被拒絕（結束碼 1），不 clone、不下載、不搬檔、不執行 install 命令、不寫 registry。
+`commands/plugin/state.rs:113-117` 的 `dir_name` 讓 `..` 取實際目錄名稱，所以 `plugin install ..`（父目錄是外掛時）會以父目錄名稱登記，不被 `reject_bad_name` 擋下。這個單只改拒絕條件；install 命令是否執行由 D-418（PR #1153）處理，本單不碰。
 
 ## 修法
 
-1. `install.rs` `run()`：在解析來源前，將 `plugin` 轉為 `Path`；若路徑清理後為 `.`、`..`、或根目錄 `/`，或包含路徑遍歷（`..` 區段指向程式碼庫外），以結束碼 1 拒絕並印 `Error: PLG_INSTALL_NAME …`；不執行後續安裝。
-2. `reject_bad_name`：將 `.`、`..`（以路徑清理後的結果判斷）與包含 `..` 區段的路徑也列入拒絕。
-3. `install_from_path`：對傳入的路徑再做一次安全檢查（防繞過），非專案內的外掛目錄不執行其 `install` 命令（僅註冊）。
-4. 不改 `git source`、`archive`、marketplace 行為；不執行任何網路請求。
+1. `commands/plugin/install.rs` `run()` 入口（`build_agent` 之後、`resolve_git_source` 之前）：對**原始參數**判斷 `Path::new(&plugin).components().last()` 是 `Component::ParentDir` 時，以結束碼 1 結束，印 `Error: PLG_INSTALL_NAME …`。不 clone、不下載、不搬檔、不寫 registry。
+2. 不改 `reject_bad_name`：它收到的是解析後的目錄名稱，看不到原始的 `..`。
+3. `.`、`./x`、`../x`、git 位址、壓縮檔、marketplace 行為都不變。
 
-## 衝突與行數
+## 測試（先寫、確認舊碼失敗）
 
-- `install.rs` 約 320 行（不在 module-baseline，但目標 ≤ 800）。修法後仍須 ≤ 800。
-- 與 SA-083 / D-312 / SA-384 / D-418 / D-375 無直接同檔衝突；若後合改 `install.rs`，後合者解衝突。
+`cli/tests/it/d445_plugin_install_dotdot.rs`（依字母序登記 `tests/it/main.rs`）。隔離目錄、假外掛、隔離 `HOME`、不連網。父目錄與各目標都要是可安裝的外掛，否則拒絕的原因分不出來。
 
-## 測試（代碼閱讀＋隔離測試；不在本機執行 `plugin install`）
-
-`cli/tests/it/d445_plugin_install_dotdot.rs`（依字母序登記 `tests/it/main.rs`），使用臨時目錄與假外掛，僅驗證入口拒絕與不執行 install 命令：
-
-| 測試 | 預期 |
+| 拒絕（exit 1、登錄不變） | 對照（只改一項，安裝成功） |
 |---|---|
-| `plugin install ..` | 結束碼 1，不寫 registry，不執行任何 install 命令 |
-| `plugin install .` | 結束碼 1 |
-| `plugin install /` | 結束碼 1 |
-| `plugin install a/../../etc`（遍歷） | 結束碼 1 |
-| `plugin install <存在目錄>`（一般外掛目錄，含 install 命令） | 正常安裝（對照：只改一項，改為 `..` 即被拒） |
-| `plugin install <不存在路徑>` | 現行報錯行為不變（marketplace/not found，exit 1） |
-
-使用 `tempfile::tempdir()` 建立隔離目錄、假 `skill.json` 與 `install` 命令寫入標記檔以驗證「未執行」；設 `HOME` 為隔離目錄、假金鑰、不連網。
+| `plugin install ..` | `plugin install .` |
+| `plugin install a/..` | `plugin install a` |
+| `plugin install ../..` | `plugin install ../x` |
+| `plugin install ../`（尾端斜線） | `plugin install ./x` |
 
 ## 限制與步驟
 
-- 嚴禁：不在本機執行 `ommd plugin install ..` 或任何真實 `plugin install`；僅讀碼、寫單元/整合測試、以隔離目錄與假外掛驗證入口拒絕。
-- Commit（`D-445:`）：測試 → 修正 → 筆記 `<wt>/docs/notes/swe/D-445.md`（不改 `docs/usage.md`，使用者行為無變）。
+- 不在本機執行真實的 `plugin install`。
+- Commit（`D-445:`）：測試 → 修正 → `<wt>/docs/usage.md` `PLG_INSTALL_NAME` 那一段補「最後一段是 `..` 的路徑不接受」（標「v0.12.0 起，尚未出版」）→ 筆記 `<wt>/docs/notes/swe/D-445.md`。
 - 在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`。
-- 本機不跑 `cargo test`／`cargo build`。以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d445_`（項數大於 0）。隔離 HOME、本機 stub、假金鑰。
+- 本機不跑 `cargo test`／`cargo build`。以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d445_`（項數大於 0），另跑 `sa063_`。
 - 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
 - 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查。
-
-## 派工前確認
-
-- **lead：** 僅讀碼＋隔離測試，不在本機執行 `plugin install`；入口拒絕後仍保留對合法外掛目錄的正常安裝。
-- **PM：** 安全例外，不須回報使用者。
 
 ## Reply
 
 ### Lead 定案（2027-01-01）
 
 `plugin install ..` / `.` / `/` 與路徑遍歷於 `run()` 入口被拒絕（結束碼 1），不 clone、不下載、不搬檔、不執行 install 命令、不寫 registry。測試僅用隔離目錄與假外掛，不在本機執行真實 `plugin install`。
+
+### Lead 審查（2027-01-01）：退回，暫緩派工，等 PM 裁決（取代上一節）
+
+讀碼發現，上面的「問題」與「修法」不可照做：
+
+1. `..` 不會以 `..` 登記。`commands/plugin/state.rs:113-117` 的 `dir_name` 讓 `.`、`..`、`foo/..` 取實際目錄名稱，註解寫明是刻意行為。backlog 標題「以父目錄名稱登記」才正確。
+2. `plugin install .` 是既有用法：`tests/it/sa063_uninstall_keeps_skills.rs:159` 就這樣裝。拒絕 `.` 會讓它失敗。
+3. 拒絕「指向程式碼庫外的 `..` 區段」會讓 `plugin install ../my-plugin` 這種正常用法失效。
+4. 「執行父目錄 install 命令」的風險由 D-418（PR #1153，不再執行 install 命令）處理。修法 3「非專案內不執行」應刪除。
+
+**請 PM 裁決（backlog D-445 驗收寫「名稱為 `..`／`.` 的安裝來源拒絕」）：**
+
+- A（lead 建議）：只拒絕最後一段是 `..` 的來源（`..`、`a/..`），結束碼 1、不改登錄。`.`、`./x`、`../x` 照舊。
+- B：`.` 與 `..` 都拒絕。須一併改 SA-063 的測試與使用說明。
+- C：不改，D-445 結案（D-418 合入後只剩「名稱取父目錄」，屬既定行為）。
+
+PM 裁決寫在本節之後。裁決前不建 worktree、不派。
+
+### PM 裁決（2027-01-01）：採用 A（lead 建議）
+
+只拒絕最後一段為 `..` 的安裝來源（`..`、`a/..`），結束碼 1，不 clone、不下載、不搬檔、不執行 install 命令、不寫 registry。`.`、`./x`、`../x` 維持現行行為。
+
+理由：
+1. `commands/plugin/state.rs:113-117` 的 `dir_name` 已讓 `.`、`..`、`foo/..` 取實際目錄名稱登記，是刻意行為，故 `..` 不會以字面 `..` 註冊；backlog 標題「以父目錄名稱登記」已正確。
+2. `plugin install .` 是既有用法（`tests/it/sa063_uninstall_keeps_skills.rs:159` 依賴此行為），拒絕 `.`（方案 B）會破壞既有測試與使用者工作流，須同步改 SA-063，得不償失。
+3. 拒絕「指向程式碼庫外的 `..` 區段」會讓 `plugin install ../my-plugin` 這種正常相對路徑安裝失效。
+4. 「執行父目錄 install 命令」的安全風險由 D-418（PR #1153，不再執行 install 命令）處理，修法 3「非專案內不執行 install 命令」應刪除，與 D-418 範圍一致。
+
+執行範圍（swe-20262796）：
+- `install.rs` `run()` 入口：最後一段為 `..` 時拒絕，結束碼 1，印 `Error: PLG_INSTALL_NAME …`，不執行後續安裝。
+- `reject_bad_name`：將 `..`（路徑清理後的結果）列入拒絕；`.` 維持不拒。
+- 刪除修法 3（非專案內不執行 install 命令），改由 D-418 負責。
+- 新增 `cli/tests/it/d445_plugin_install_dotdot.rs`，依字母序登記 `tests/it/main.rs`；僅隔離目錄＋假外掛，不在本機執行真實 `plugin install`。
+- 驗收：`plugin install ..` / `a/..` → exit 1、不寫 registry；`plugin install .` / `./x` / `../x` → 維持現行。
+
+backlog D-445：維持 Pending/Low/lead，Acceptance 調整為「最後一段為 `..` 的安裝來源拒絕（`..`、`a/..`），結束碼 1，不改登錄；`.` 與 `../x` 維持現行」。
+
+### Lead 派工（2027-01-01）：已派 swe-20262796（pane wD:p46J，moda）
+
+- 順序：D-384 送審後做本單。worktree 已建（自 main `3ffdefe803`）。
+- 以本單正文「修法」為準。上一節的 `reject_bad_name` 那一項不做：它收到的是解析後的目錄名稱，看不到原始的 `..`，判斷放在 `run()` 入口。
+
+### swe-20262796 執行結果（2027-01-01）
+
+D-445 已完成，全部變更已 commit（HEAD `aeadd16527`：5 檔 124 insertions / 2 deletions）。工作樹乾淨，未執行 `task_pr.py`、未合併、未移除 worktree。
+
+實作：
+- `commands/plugin/install.rs` `run()` 入口（`build_agent` 之後、`resolve_git_source` 之前）：對原始參數 `plugin`，若 `Path::new(&plugin).components().last()` 是 `Component::ParentDir`（`..`、`a/..`、`../..`、`../`），印 `Error: PLG_INSTALL_NAME …`，結束碼 1，不 clone、不下載、不搬檔、不執行 install 命令、不寫 registry。`.、`./x`、`../x` 維持現行。判斷保留在 `run()` 入口，不改 `reject_bad_name`；dotdot 檢查拆成獨立純函式 `reject_parent_dir_source` 使 `run()` 符合函式行數上限。
+- 新增 `cli/tests/it/d445_plugin_install_dotdot.rs` 並依字母序登記 `tests/it/main.rs`；隔離目錄＋假外掛，隔離 HOME，不連網。
+- `docs/usage.md` 補 `PLG_INSTALL_NAME` 段落（只拒絕最後一段為 `..`，`.` 與 `../x` 維持現行，v0.12.0 起尚未出版）；新增 `docs/notes/swe/D-445.md`。
+
+驗證輸出：
+- `bash scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` → `Finished dev profile [unoptimized + debuginfo] target(s) in 47.00s`，編譯通過（exit 0）。
+- `python3 -I scripts/py/module_lint.py` → `MODULE-LINT OK`，exit 0。
+- `quick_test.py test oh-my-moda-cli d445_` → 2 passed, 0 failed（QUICK PASS run 53052784187）。
+- `quick_test.py test oh-my-moda-cli sa063_` → 7 passed, 0 failed（QUICK PASS run 53053133046，驗證 `plugin install .` 現行行為未破壞）。
+
+等候 lead 審查。
+
+### Lead 審查 `aeadd16527`（2027-01-01）：通過
+
+**Done：** task PR #1194 已開（https://github.com/wusung/oh-my-moda/pull/1194），等 review、CI 與合併。
