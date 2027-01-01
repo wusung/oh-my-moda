@@ -5,7 +5,7 @@
   "allow": {
    "agent/code_review/git.rs": [1, "固定程式 gh；git 走 repo_git"],
    "agent/copy_command/clipboard.rs": [1, "固定的剪貼簿程式"],
-   "agent/repo_git.rs": [3, "固定程式 git，停用 repo 內可執行的設定"],
+   "agent/repo_git.rs": [4, "固定程式 git，停用 repo 內可執行的設定；第 4 處為 runs_programs，僅讀 repo 設定偵測可執行鍵，不執行使用者命令（D-385）"],
    "agent/skills.rs": [1, "缺口 A1：技能腳本，修正後移除或改走 shell_refusal"],
    "agent/tool/bash/memory_limit.rs": [3, "沙箱與 systemd-run 的共同入口；呼叫者另列於 shell-launcher"],
    "agent/tool/bash/memory_limit/linux.rs": [5, "固定程式 systemctl、systemd-run"],
