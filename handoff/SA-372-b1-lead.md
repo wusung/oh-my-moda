@@ -1,7 +1,7 @@
 **Task ID:** SA-372（第 1 批）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，v0.13.0，排在 SA-371 之後
-**前置：D-411 合入 main 後才能派（目前未合入）。** 與 SA-369（PR #1143）、SA-370 不並派。
+**前置：** D-411。 與 SA-369（PR #1143）、SA-370 不並派。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-372-swe-<n>`（`<wt>`，分支 `SA-372-swe-<n>`，從 main 建）
 
 # 會話識別標頭與金鑰標頭名稱（REQ-398 FR-398-01～07）

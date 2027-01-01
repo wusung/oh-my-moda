@@ -151,7 +151,6 @@ mod d187_proc_environ;
 mod d187_registry_dirs;
 mod d187_support;
 mod d187_version_quiet;
-// d188
 mod d188_interrupt_end;
 mod d191_project_auto_mode;
 mod d192_auto_mode_merge;
@@ -283,8 +282,8 @@ mod d378_plans_dir_scope;
 mod d400_fetch_host;
 mod d408_subagent_send;
 // d382
-// d383
-// d384
+mod d383_skill_allow_trust;
+mod d384_plan_write_asks;
 // d385
 // d387
 // d390
@@ -296,10 +295,9 @@ mod d408_subagent_send;
 // d401
 // d402
 // d403
-// d405
+mod d405_hook_if;
 // d406
 // d407
-// d408
 // d409
 // d410
 // d411
@@ -317,7 +315,6 @@ mod d420_session_start_long;
 // d423
 // d425
 // d426
-// d428
 mod d428_forged_gitfile;
 // d429
 // d431
@@ -613,6 +610,7 @@ mod sa395_tools_support;
 // sa396
 mod sa403_managed_text;
 mod sa403_version_gate;
+// sa415
 mod sa415_param_rules;
 // sa416
 // sa417
