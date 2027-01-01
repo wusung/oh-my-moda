@@ -165,8 +165,17 @@ fn only_old_unused_versions_are_removed() {
     install.clean_up();
     assert_eq!([&old, &used, &recent, &abandoned, &building, &current].map(|d| d.exists()), [false, true, true, false, true, true]);
     drop(held);
-    install.clean_up();
-    assert!(!used.exists());
+    // 鎖跟著開啟的檔案描述，fork 後子行程在 exec 前仍持有描述；
+    // clean_up() 的非阻塞 flock 可能略過，需重複直到用完。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        install.clean_up();
+        if !used.exists() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "clean_up 10 秒內未刪除 used");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 #[test]

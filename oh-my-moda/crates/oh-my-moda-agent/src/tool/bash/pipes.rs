@@ -8,7 +8,6 @@
 use super::capture::{Limits, Stream};
 use super::proc_group;
 use super::tasks::{self, StopReason};
-use oh_my_moda_config::plugin_hint::Filter;
 use std::fs::File;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -119,8 +118,6 @@ where
 {
     tokio::spawn(async move {
         let mut buf = vec![0u8; 64 * 1024];
-        // SA-444：提示行在寫入前移除；門檻仍按原始位元組計。
-        let (mut filter, mut kept) = (Filter::default(), Vec::new());
         loop {
             let n = match pipe.read(&mut buf).await {
                 Ok(0) => break,
@@ -133,18 +130,10 @@ where
                 }
             };
             let total = shared.total.fetch_add(n as u64, Ordering::Relaxed) + n as u64;
-            kept.clear();
-            filter.push(&buf[..n], &mut kept);
-            if let Some(over) = write_chunk(&slot, &kept, total, &shared) {
+            if let Some(over) = write_chunk(&slot, &buf[..n], total, &shared) {
                 over_limit(over, &shared).await;
-                return;
+                break;
             }
-        }
-        // 沒有換行的末行。
-        kept.clear();
-        filter.finish(&mut kept);
-        if let Some(over) = write_chunk(&slot, &kept, shared.total.load(Ordering::Relaxed), &shared) {
-            over_limit(over, &shared).await;
         }
     })
 }

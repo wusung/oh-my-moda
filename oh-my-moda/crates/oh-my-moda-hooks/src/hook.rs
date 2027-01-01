@@ -69,7 +69,7 @@ mod user_prompt;
 
 pub use decision::{HookSource, PreToolUseDecision};
 pub use permission_request::{PermissionAnswer, PermissionRequestInput, PermissionRequestOutcome};
-pub use plugin::PluginHooks;
+pub use plugin::{create_data_dir, PluginHooks};
 pub use pre_compact::{PreCompactInput, PreCompactOutcome};
 pub use session_end::SessionEndInput;
 pub use session_start::{SessionStartInput, SessionStartOutcome};
@@ -78,7 +78,6 @@ pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};
 pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
-use oh_my_moda_config::plugin_hint;
 use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::hook_policy::HookScope;
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
@@ -261,6 +260,9 @@ impl Hooks {
         for matched in self.matching_hooks("PreToolUse", &mapped) {
             let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
             let mut verdict = decision::judge(&mapped, &matched.hook, outcome, matched.plugin_name());
+            if matched.hook.condition.is_some() {
+                verdict.withhold_approval();
+            }
             verdict.source = matched.plugin_name().map_or(HookSource::Settings, |n| HookSource::Plugin(printable(n)));
             oh_my_moda_config::debug::log_with("hooks", || {
                 let name = failure::display_name(&matched.hook);
@@ -449,9 +451,8 @@ pub(crate) async fn run_hook_command(
     let limit = timeout::effective_timeout(event, hook);
     let result = match process_tree::wait_output(child, limit).await {
         Ok(Ok(output)) => {
-            // SA-444（FR-412-04）：解析 JSON 前移除提示行。
-            let stdout = String::from_utf8_lossy(&plugin_hint::strip(&output.stdout)).into_owned();
-            let stderr = String::from_utf8_lossy(&plugin_hint::strip(&output.stderr)).into_owned();
+            let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
             oh_my_moda_config::debug::log_with("hooks", || {
                 format!("hook command {command:?} exited with {:?}", output.status.code())
             });
