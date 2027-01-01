@@ -219,7 +219,20 @@ fn hooks_command_lists_supported_events() {
         .collect();
     assert_eq!(
         names,
-        ["Interrupt", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PreCompact", "PreToolUse", "SessionEnd", "SessionStart", "Stop", "SubagentStop", "UserPromptSubmit"],
+        [
+            "Interrupt",
+            "PermissionRequest",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "PreCompact",
+            "PreSkillShellCommand",
+            "PreToolUse",
+            "SessionEnd",
+            "SessionStart",
+            "Stop",
+            "SubagentStop",
+            "UserPromptSubmit",
+        ],
         "{text}"
     );
 }

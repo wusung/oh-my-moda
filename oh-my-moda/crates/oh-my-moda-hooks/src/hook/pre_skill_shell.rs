@@ -5,7 +5,7 @@
 //! 見 `docs/architecture/SA-122/cc-2.1.358.txt`。
 //!
 //! # Payload 欄位（stdin JSON）
-//! 共用欄位（session_id、cwd、transcript_path、scratchpad_dir）外有
+//! 共用欄位（session_id、cwd、transcript_path、scratchpad_dir、permission_mode）外有
 //! `tool_name:"Bash"`、`tool_input.command`、`tool_use_id`、`command_name`、`command_source`、`invoked_by`;
 //! 子代理另有 `agent_id`、`agent_type`；沒有檔案路徑與行號欄位（FR-113-02、NFR-113-02）。
 //!
@@ -43,6 +43,7 @@ pub struct PreSkillShellInput<'a> {
     pub cwd: &'a str,
     pub transcript_path: Option<&'a std::path::Path>,
     pub scratchpad_dir: Option<&'a std::path::Path>,
+    pub permission_mode: &'a str,
     pub command_name: &'a str,
     pub command_source: &'a str,
     pub invoked_by: &'a str,
@@ -114,6 +115,7 @@ impl Hooks {
             "tool_input": { "command": input.command },
             "session_id": input.session_id,
             "cwd": input.cwd,
+            "permission_mode": input.permission_mode,
             "tool_use_id": input.tool_use_id,
             "command_name": input.command_name,
             "command_source": input.command_source,

@@ -9,6 +9,6 @@ impl Agent {
     pub(crate) async fn skill_prompt(&self, skill: &SkillEntry, args: &str) -> Result<String, String> {
         let session_id = self.session_id.unwrap_or_else(Uuid::new_v4).to_string();
         let loop_ = self.new_loop(&session_id, &self.scratchpad_for_run(&session_id)).await;
-        self.with_output_context(loop_.skill_content(skill, args)).await
+        self.with_output_context(loop_.skill_content(skill, args, "user")).await
     }
 }

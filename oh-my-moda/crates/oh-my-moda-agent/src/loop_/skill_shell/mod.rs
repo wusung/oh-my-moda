@@ -20,6 +20,9 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Instant;
 
+mod hook;
+use hook::{hook_block_notice, hook_show_failures, pre_skill_shell_all};
+
 const BASH: &str = "bash";
 const DISABLED: &str = "[shell command execution disabled by policy]";
 const UNTRUSTED: &str = "[shell command not run: this folder is not trusted]";
@@ -37,18 +40,22 @@ impl AgenticLoop {
             return tool.invoke(args.clone()).await;
         };
         let call = skill_tool.resolve_call(args).map_err(anyhow::Error::msg)?;
+        // Skill 工具呼叫：主會話為 claude，子代理為 other（SA-122 payload）。
+        let invoked_by = if self.agent_type.is_some() { "other" } else { "claude" };
         let content = self
-            .skill_content(&call.skill, &call.args)
+            .skill_content(&call.skill, &call.args, invoked_by)
             .await
             .map_err(anyhow::Error::msg)?;
         Ok(call.loaded(content))
     }
 
     /// 送給模型的技能全文，內嵌命令已換成輸出；`Err` 為中止整個技能的原因。
+    /// `invoked_by`：`claude`（Skill 工具）、`user`（`/名`）、子代理 `other`。
     pub(crate) async fn skill_content(
         &self,
         skill: &SkillEntry,
         args: &str,
+        invoked_by: &str,
     ) -> Result<String, String> {
         let launch = Launch::new(skill, args);
         let commands = launch.commands();
@@ -60,60 +67,41 @@ impl AgenticLoop {
             return Ok(launch.fill(|_| note.to_string()));
         }
         self.judge_shell(skill, &commands)?;
-        let mut outputs = Vec::with_capacity(commands.len());
-        let tool_use_prefix = uuid::Uuid::new_v4().to_string();
-        for (index, command) in commands.into_iter().enumerate() {
-            // PreSkillShellCommand：可拒絕單條內嵌指令，技能本體照常載入（REQ-113）。
-            if self.hooks.has_pre_skill_shell() {
-                let cwd = std::env::current_dir()
-                    .ok()
-                    .and_then(|path| path.to_str().map(|s| s.to_string()))
-                    .unwrap_or_default();
-                let command_source = if matches!(skill.source, SkillSource::Plugin) {
-                    "plugin"
-                } else {
-                    "projectSettings"
-                };
-                let invoked_by = if self.agent_type.is_some() {
-                    "other"
-                } else {
-                    "user"
-                };
-                let tool_use_id = format!("{tool_use_prefix}:inner:preamble-{index}");
-                let agent = self.agent_type.as_deref().map(|kind| ("", kind));
-                let input = PreSkillShellInput {
-                    session_id: &self.session_id,
-                    cwd: &cwd,
-                    transcript_path: None,
-                    scratchpad_dir: self.scratchpad_dir.as_deref(),
-                    command_name: &skill.name,
-                    command_source,
-                    invoked_by,
-                    tool_use_id: &tool_use_id,
-                    command: &command.command,
-                    agent,
-                };
-                match self.hooks.run_pre_skill_shell(input).await.decision {
-                    PreSkillShellDecision::Deny(reason) => {
-                        debug(skill, command, "blocked by hook", None);
-                        outputs.push(format!("[not run: blocked by hook: {reason}]"));
-                        continue;
-                    }
-                    PreSkillShellDecision::Stop(reason) => {
-                        return Err(format!("[not run: blocked by hook: {reason}]"));
-                    }
-                    PreSkillShellDecision::None | PreSkillShellDecision::Allow => {}
-                }
+
+        // PreSkillShellCommand：全部命令的 hook 跑完，才執行未被擋者（SA-122 順序）。
+        let outcomes = pre_skill_shell_all(self, skill, &commands, invoked_by).await;
+
+        // 任何命令回 continue:false 時停整個回合，不執行任何命令。
+        if let Some(outcome) = outcomes
+            .iter()
+            .find(|o| matches!(o.decision, PreSkillShellDecision::Stop(_)))
+        {
+            if let PreSkillShellDecision::Stop(reason) = &outcome.decision {
+                return Err(format!("[not run: blocked by hook: {reason}]"));
             }
-            let started = Instant::now();
-            let output = self.run_shell(command).await;
-            debug(
-                skill,
-                command,
-                if output.is_ok() { "done" } else { "failed" },
-                Some(started),
-            );
-            outputs.push(output?);
+        }
+
+        let mut outputs = Vec::with_capacity(commands.len());
+        for (command, outcome) in commands.iter().zip(outcomes.iter()) {
+            match &outcome.decision {
+                PreSkillShellDecision::Deny(reason) => {
+                    hook_block_notice(skill, command, outcome);
+                    outputs.push(format!("[not run: blocked by hook: {reason}]"));
+                }
+                PreSkillShellDecision::None | PreSkillShellDecision::Allow => {
+                    hook_show_failures(skill, command, outcome);
+                    let started = Instant::now();
+                    let output = self.run_shell(command).await;
+                    debug(
+                        skill,
+                        command,
+                        if output.is_ok() { "done" } else { "failed" },
+                        Some(started),
+                    );
+                    outputs.push(output?);
+                }
+                PreSkillShellDecision::Stop(_) => unreachable!("已在上面處理 continue:false"),
+            }
         }
         let mut outputs = outputs.into_iter();
         Ok(launch.fill(|_| outputs.next().unwrap_or_default()))
@@ -235,14 +223,9 @@ impl AgenticLoop {
             .map(|t| Arc::new(t.foreground_only()) as Arc<dyn Tool>);
         let tool = foreground.unwrap_or_else(|| tool.clone());
         let args = json!({ "command": command.command });
-        let result = self
-            .invoke_fenced(BASH, &args, tool.invoke(args.clone()))
-            .await;
-        output_of(
-            &command.command,
-            &result.map_err(|e| failed(format!("{e:#}")))?,
-        )
-        .map_err(failed)
+        let result = self.invoke_fenced(BASH, &args, tool.invoke(args.clone())).await;
+        output_of(&command.command, &result.map_err(|e| failed(format!("{e:#}")))?)
+            .map_err(failed)
     }
 }
 
