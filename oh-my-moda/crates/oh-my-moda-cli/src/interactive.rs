@@ -57,9 +57,6 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
 pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, mcp_refusals: &McpRefusals, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
-    // D-018: the TTY line discipline keeps ECHO; typed characters echo per
-    // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
-    // restore on exit.
     let mut pretype_gate = render::PretypeGate::new();
     oh_my_moda_cli::line_input::enable_iutf8(); // D-020: best-effort, failure ignored
     // REQ-037: process --file specs before entering interactive loop
@@ -84,7 +81,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare,
     );
     crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057
-    crate::setup::record_current_permission_mode(&settings); // D-397：READO 前寫回背景工作階段紀錄（有連結時）
+    let _ = crate::setup::background_link_record_id().map(|id| crate::setup::write_record_permission_mode(&id, settings.permissions.mode)); // D-397：READO 前寫回背景工作階段紀錄（有連結時）
     for w in &warnings { eprintln!("{w}"); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");

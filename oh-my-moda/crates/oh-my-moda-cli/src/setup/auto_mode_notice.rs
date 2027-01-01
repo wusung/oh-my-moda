@@ -52,8 +52,13 @@ fn recorded_permission_mode_state() -> RecordedModeState {
     };
     match PermissionMode::from_str_value(mode) {
         Ok(m) => RecordedModeState::Valid(m),
-        // 無法辨識的值不得導致較寬的模式（如 bypassPermissions），回退 Manual（安全預設）。
-        Err(_) => RecordedModeState::Unrecognised,
+        Err(_) => {
+            eprintln!(
+                "ommd: warning: background session {id} records an unrecognised permission mode \"{mode}\", \
+                 ignoring it and using the default manual mode."
+            );
+            RecordedModeState::Unrecognised
+        }
     }
 }
 
@@ -61,8 +66,6 @@ fn recorded_permission_mode_state() -> RecordedModeState {
 /// 旗標被閘門擋下時補 FR-173-09 警告，再依最終模式補上說明（啟動警告列印前呼叫）。
 /// D-397：背景工作階段紀錄的模式覆蓋啟動旗標與 settings defaultMode；無連結或無欄位時以旗標為準。
 /// 無法辨識的紀錄值不會導致較寬的模式（如 Plan），而是回退 Manual（安全預設）。
-/// 權限模式的寫回由 `record_current_permission_mode` 在 `interactive_loop`  READO 前執行，
-/// 此處僅套用模式與產生說明，不進行紀錄寫回。
 pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
     let recorded_state = recorded_permission_mode_state();
     let effective: Option<PermissionMode> = match recorded_state {

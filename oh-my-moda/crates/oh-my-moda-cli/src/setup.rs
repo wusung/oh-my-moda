@@ -372,26 +372,16 @@ fn mode_to_string(mode: PermissionMode) -> String {
     }
 }
 
-/// D-397：若當前行程有關聯的背景工作階段紀錄，立即將 settings 中的
-/// 有效權限模式寫回紀錄（供 attach/respawn 在 READO 前完成寫回，避免
-/// pty 關閉前寫回尚未完成）。
-pub(crate) fn record_current_permission_mode(settings: &Settings) -> Result<(), String> {
-    let Some(record_id) = background_link_record_id() else { return Ok(()) };
-    write_record_permission_mode(&record_id, settings.permissions.mode)
-}
-
-/// D-397：背景工作階段（worker / attach / respawn）在會話中切換時持續寫回
-/// 權限模式；子代理（`PlanModeState` 被 clone，`on_change` 為 None）不寫紀錄。
+/// D-397：背景工作階段（worker / attach / respawn）把有效權限模式寫回紀錄，並在會話
+/// 中切換時持續寫入；子代理（`PlanModeState` 被 clone，`on_change` 為 None）不寫紀錄。
 /// 非背景工作階段的行程原樣回傳 `plan_mode`，不做任何事。
-/// 初始寫回由 `record_current_permission_mode` 在 READO 前完成，此處只綁定 on_change。
 pub(crate) fn attach_background_permission_mode_recorder(
     settings: &Settings,
     plan_mode: PlanModeState,
 ) -> PlanModeState {
     let Some(record_id) = background_link_record_id() else { return plan_mode };
-    // Absent（無紀錄、無 CLI 旗標）時 apply_mode_with_notice 不寫回（effective = None），
-    // 這裡在 READO 後補寫回 settings.permissions.mode（預設 manual）。
-    if let Err(e) = write_record_permission_mode(&record_id, settings.permissions.mode) {
+    let mode = settings.permissions.mode;
+    if let Err(e) = write_record_permission_mode(&record_id, mode) {
         eprintln!("Warning: could not record permission mode: {e}");
     }
     plan_mode.with_on_change(Arc::new({
