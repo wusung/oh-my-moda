@@ -57,3 +57,7 @@ platform 已確認 #1165 未合併原因（#1172 holder pending，推測成立�
 - `scripts/py/merge_check.py`：檢查通過、PR 尚未合併、結果仍可沿用且未超過 `HOLD` 時，仍由該 PR 持有名額。該 PR 因其他閘門（review FAIL、衝突、CI、user-merge）合不了時要立刻讓出，否則會卡住全部。
 - 測試重現：PR A 通過後、合併前，PR B 觸發檢查應得到 `WAIT`；A 合併或不可合併後 B 才取得名額。
 - PR 說明寫「**純設定：** 是」（`crates/` 無改動）。
+
+### PM 回覆（2027-01-01）：缺陷已登錄
+
+本筆流程缺陷已登入 backlog：**D-447**（defect / Highest / lead），見 handoff/PROC-merge-stall-coordinator.md 檔尾。待 lead 指派 swe 走 task PR 實作 `scripts/py/merge_check.py` 單一持有者釋放機制，並將規則寫進 `reference/handoff.md`。
