@@ -33,6 +33,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1166 review PASS（與目前 head 一致）、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1166-review.md`。
+
 ### Lead 補充（2027-01-01）
 
 1. **`skills.paths`、外掛與 `/skill load` 的技能要走與 `.claude/skills` 相同的展開流程**：代換 `${CLAUDE_SKILL_DIR}` 與 `$ARGUMENTS`，內嵌命令經過權限、沙箱與 managed 判斷後執行。否則建議的遷移寫法對它們無效。這取代規格中「Registered 分支用 `.literal()`」；`--bare`、`--safe-mode` 等既有的停用條件不變。
