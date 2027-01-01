@@ -1,10 +1,14 @@
 use crate::tool::{AccessKind, FileUse, HiddenPaths, Tool};
 use async_trait::async_trait;
 use regex::Regex;
+use regex::RegexBuilder;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 use std::any::Any;
+
+/// Grep 預設最多回傳的比對筆數（0＝不限），照 REQ-250 §5.5.1 與 Claude Code 對齊。
+const DEFAULT_HEAD_LIMIT: u64 = 250;
 
 /// 將 pattern 中「非合法計數重複」的 `{` / `}` 轉義為 literal，使
 /// `Ultrareview {...}` 這類含大括號的 pattern 不再觸發
@@ -96,6 +100,14 @@ impl Tool for GrepTool {
                 "path": {
                     "type": "string",
                     "description": "The file or directory path to search in"
+                },
+                "head_limit": {
+                    "type": "number",
+                    "description": "Maximum number of matches to return. Default 250. 0 means no limit."
+                },
+                "case_insensitive": {
+                    "type": "boolean",
+                    "description": "Case-insensitive matching (-i). Default false."
                 }
             },
             "required": ["pattern", "path"]
@@ -118,12 +130,24 @@ impl Tool for GrepTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'path' argument"))?;
 
+        let head_limit = args.get("head_limit")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(DEFAULT_HEAD_LIMIT);
+        let case_insensitive = args.get("case_insensitive")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
         // Compile the regex（literal `{` / `}` 已轉義，避免 unclosed counted repetition）
-        let regex = Regex::new(&escape_literal_braces(pattern))?;
+        let mut builder = RegexBuilder::new(&escape_literal_braces(pattern));
+        if case_insensitive {
+            builder.case_insensitive(true);
+        }
+        let regex = builder.build()?;
 
         // Check if path is a file or directory
         let path_ref = Path::new(path);
         let mut out = GrepOutput::default();
+        let mut truncated = false;
 
         if path_ref.is_file() {
             // 明確指定的單一檔：讀不到就回錯（同 ripgrep）；二進位檔略過並附提示
@@ -135,7 +159,7 @@ impl Tool for GrepTool {
                     path, offset
                 ));
             } else {
-                search_bytes(&bytes, &regex, path, &mut out.matches);
+                truncated = search_bytes(&bytes, &regex, path, &mut out.matches, head_limit);
             }
         } else if path_ref.is_dir() {
             // 遞迴搜尋：二進位檔略過（同 ripgrep）；個別檔讀取失敗記入 errors，不讓整次查詢失敗
@@ -154,14 +178,24 @@ impl Tool for GrepTool {
                 let path_label = entry_path.to_string_lossy();
                 match fs::read(entry_path) {
                     Ok(bytes) if nul_offset(&bytes).is_none() => {
-                        search_bytes(&bytes, &regex, &path_label, &mut out.matches)
+                        truncated = search_bytes(&bytes, &regex, &path_label, &mut out.matches, head_limit) || truncated;
                     }
                     Ok(_) => {}
                     Err(e) => out.errors.push(format!("{}: {}", path_label, e)),
                 }
+                if truncated {
+                    break;
+                }
             }
         } else {
             return Err(anyhow::anyhow!("Path does not exist: {}", path));
+        }
+
+        if truncated {
+            out.notes.push(format!(
+                "[Showing results with pagination = limit: {}]",
+                head_limit
+            ));
         }
 
         Ok(out.into_json())
@@ -200,13 +234,18 @@ fn nul_offset(bytes: &[u8]) -> Option<usize> {
 
 /// 以 lossy 解碼比對文字內容：非 UTF-8 位元組（例 Latin-1）換成 U+FFFD 後照常比對，
 /// 不再因 "stream did not contain valid UTF-8" 失敗或整檔略過。
-fn search_bytes(bytes: &[u8], regex: &Regex, path_label: &str, matches: &mut Vec<String>) {
+/// 傳回 true 表示已達到 head_limit 並截斷。
+fn search_bytes(bytes: &[u8], regex: &Regex, path_label: &str, matches: &mut Vec<String>, head_limit: u64) -> bool {
     let content = String::from_utf8_lossy(bytes);
     for (line_num, line) in content.lines().enumerate() {
+        if head_limit > 0 && matches.len() >= head_limit as usize {
+            return true;
+        }
         if regex.is_match(line) {
             matches.push(format!("{}:{}:{}", path_label, line_num + 1, line));
         }
     }
+    false
 }
 
 #[cfg(test)]

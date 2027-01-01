@@ -201,3 +201,114 @@ async fn grep_directory_unreadable_file_reported_not_fatal() {
     let errors = result.get("errors").and_then(|v| v.as_array()).expect("errors");
     assert!(errors[0].as_str().unwrap().contains("locked.txt"), "{errors:?}");
 }
+
+#[tokio::test]
+async fn grep_head_limit_limits_results_with_line_numbers() {
+    // AC-250-06-01：head_limit 最多回傳指定筆數，且每筆含行號。
+    let dir = tempdir().unwrap();
+    for i in 0..50u64 {
+        fs::write(dir.path().join(format!("{i:03}.txt")), format!("line {i}\nneedle\nother\n")).unwrap();
+    }
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": dir.path().to_str().unwrap(),
+            "head_limit": 10,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+
+    assert_eq!(matches.len(), 10, "head_limit=10 應最多回傳 10 筆，得 {matches:?}");
+    // 每筆都含行號（格式：path:line:content）
+    for m in &matches {
+        assert!(
+            m.split(':').nth(1).and_then(|s| s.parse::<usize>().ok()).is_some(),
+            "每筆比對應含行號：{m}"
+        );
+    }
+    // 截斷提示應出現
+    let notes = result.get("notes").and_then(|v| v.as_array()).expect("notes");
+    assert!(notes[0].as_str().unwrap().contains("pagination = limit: 10"), "{notes:?}");
+}
+
+#[tokio::test]
+async fn grep_case_insensitive_matches() {
+    // AC-250-06-02：-i / case_insensitive 模式不區分大小寫比對。
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("a.txt"), "Hello WORLD\nhello world\nHELLO world\nnope\n").unwrap();
+
+    let tool = GrepTool::new();
+
+    // 不開啟 case_insensitive：只匹配 exact "Hello"
+    let result = tool
+        .invoke(json!({
+            "pattern": "Hello",
+            "path": dir.path().to_str().unwrap(),
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 1, "不區分大小寫關閉時只應匹配 1 筆，得 {matches:?}");
+    assert!(matches[0].contains("Hello WORLD"));
+
+    // 開啟 case_insensitive：匹配所有大小寫變體
+    let result = tool
+        .invoke(json!({
+            "pattern": "hello",
+            "path": dir.path().to_str().unwrap(),
+            "case_insensitive": true,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 3, "case_insensitive 開啟時應匹配 3 筆，得 {matches:?}");
+}
+
+#[tokio::test]
+async fn grep_head_limit_zero_means_no_limit() {
+    // head_limit＝0 表示不限制，回傳所有比對。
+    let dir = tempdir().unwrap();
+    for i in 0..300u64 {
+        fs::write(dir.path().join(format!("{i:03}.txt")), format!("line {i}\nneedle\n")).unwrap();
+    }
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": dir.path().to_str().unwrap(),
+            "head_limit": 0,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+
+    assert_eq!(matches.len(), 300, "head_limit=0 應回傳全部 300 筆，得 {matches:?}");
+    assert!(result.get("notes").is_none(), "不截斷時不應有 pagination notes");
+}
+
+#[tokio::test]
+async fn grep_default_head_limit_is_250() {
+    // 預設 head_limit＝250：300 筆比對時只回傳前 250。
+    let dir = tempdir().unwrap();
+    for i in 0..300u64 {
+        fs::write(dir.path().join(format!("{i:03}.txt")), format!("line {i}\nneedle\n")).unwrap();
+    }
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": dir.path().to_str().unwrap(),
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+
+    assert_eq!(matches.len(), 250, "預設 head_limit=250 應回傳 250 筆，得 {matches:?}");
+    let notes = result.get("notes").and_then(|v| v.as_array()).expect("notes");
+    assert!(notes[0].as_str().unwrap().contains("pagination = limit: 250"), "{notes:?}");
+}
