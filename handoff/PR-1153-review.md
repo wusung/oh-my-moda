@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1153-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** dda39b3bf7dbde249e9b6a0405a37a3abeb0f1c9
+**Review：** PASS
+
+D-418（PR #1153）：外掛 SKILL.md 宣告的 install 命令不再執行，改在 stderr 列出跳脫後的命令文字，安裝／update 照常完成且結束碼不變；`--json` 的 `commandPrinted`、`commandFailed` 保留並固定為 `false`。程式碼刪除 `install.rs` 的 `run_each_install_command`/`run_install_command`/`warn_failed_commands`/`Fetched::install`/`INSTALL_COMMAND_TIMEOUT_SECS` 與 `install/tests.rs`，新增 `report_install_commands`，`archive.rs`/`git_install.rs`/`update/git.rs` 呼叫點同步改為 `Fetched::new`/`report_install_commands`；測試方面刪除僅測執行點的既有測試（d116/d145/d266/d276/install/tests.rs 相關測試、d330 的外掛安裝段落），d329/d276 的安裝紀錄損壞測試改由下載期間存檔模擬（`stub.write_on_get`），並新增 `d418_plugin_install_command.rs` 並註冊於 `tests/it/main.rs`，涵蓋目錄/zip/git 安裝、update、--json 單一物件與兩欄固定 false、無 install 欄位不提示、控制字元跳脫與標記檔不建立。`docs/usage.md` 已依 v0.12.0 更新相關說明；`docs/notes/swe/D-418.md` 新增 sweep 筆記。diff 內部無殘留引用（worktree 最終狀態 grep 乾淨），crates/ 淨刪 442 行已在 PR 說明首行寫「大量刪除」理由，符合 merge-guard 要求；merge-platform 記錄 lint 與 d418_ 測試於前述 head 已通過，本 head 僅補 sweep 筆記不改程式碼，故不以「測試會失敗」作為 FAIL 理由（建置／測試／Lint 由腳本另行判定）。
+
+**備註：**
+- docs/usage.md:4867 的「private-key」出現在 mTLS 環境變數說明（CLAUDE_CODE_CLIENT_KEY_PASSPHRASE），非本 PR 改動 hunks（本 PR 改 ~716-727 與 5361-558 區段），亦非實際憑證，屬既存項，不列入缺陷。
+- REQ-121 文件內 FR-121-02/03 舊條文（命令向 stderr 寫入或非零結束碼則欄位為 true）與 D-418 修訂後「兩欄固定 false」的文字未同步，屬需求文件內的文字落差，非本 PR 缺陷；本 PR 實作符合修訂後描述與驗收（標記檔不存在、stderr 有提示、結束碼 0；無命令版升有命令版的 update 亦已測試）。
+- PR 說明首行已寫「大量刪除：移除執行外掛 install 命令的程式，以及只測這個執行點的既有測試」，符合 crates/ 淨刪超過 150 行的說明要求。
