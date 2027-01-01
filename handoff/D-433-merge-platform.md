@@ -2,9 +2,9 @@
 **PR:** #1190 https://github.com/wusung/oh-my-moda/pull/1190
 **分支：** D-433-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-433-swe-20262792
-**Head：** 594dee1756a73ca7ec15e08faecb16ceae3bb124
+**Head：** b85cc143cbcb63048b74246b42c87e7f32d01dfc
 **標題：** D-433 還原 handoff/ 與 main 一致，讓 task PR diff 不含交接單改動
-**開立：** task_pr.py 2027-01-01 11:28:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 12:57:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-433

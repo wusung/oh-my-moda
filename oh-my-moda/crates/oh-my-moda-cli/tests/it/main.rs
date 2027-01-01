@@ -316,6 +316,7 @@ mod d420_session_start_long;
 // d425
 // d426
 // d428
+mod d428_forged_gitfile;
 // d429
 // d431
 // d433
@@ -576,7 +577,12 @@ mod sa365_models;
 mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
+// sa366
+// sa369
 mod sa369_catalog;
+// sa370
+// sa371
+// sa372
 mod sa376_ca;
 mod sa376_mtls;
 mod sa376_mtls_reload;
@@ -589,7 +595,8 @@ mod sa381_agent_files;
 mod sa381_agent_limits;
 mod sa381_permission_mode;
 mod sa383_unsupported_components;
-// sa384
+mod sa384_plugin_mcp;
+mod sa384_plugin_mcp_policy;
 mod sa390_agent_skills;
 mod sa390_agent_startup;
 // sa391

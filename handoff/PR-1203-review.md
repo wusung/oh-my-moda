@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1203-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b368e91053211b90d8e66aafd37a159ad8598cca
+**Review：** PASS
+
+判定摘要：PR #1203 僅新增 swe-ommd 停滯檢查（scripts/py/ommd_progress.py）並將其接入 scripts/patrol.sh 600 秒安全網輪詢，同步更新 .claude/skills/oh-my-moda-workflow/reference/automation.md 與 scripts.md，並新增 scripts/tests/test_ommd_progress.py。改動與 commit 訊息宣稱一致（30 分鐘無 commit／檔案改動 → 叫右 pane 查並通知使用者）：OMMD_STALL_SEC=1800（30 分鐘）、OMMD_STALL_RENOTIFY=3600（60 分鐘）與文件描述相符；右 pane busy 時不送 prompt、下一輪重試；不對左 pane 送任何輸入；進展簽章包含 HEAD、git status --porcelain 與改動檔 mtime，對話紀錄變長不計入進展；狀態持於 docs/coordination/.pump/ommd-progress（JSON）。測試斷言已逐條與實作對照，行為一致；未見可重現的正確性缺陷、錯誤被吞掉、既有行為刪除、無關改動、防護繞過（hooks／git-guard／merge-guard／權限設定）或憑證外洩；reference 檔已與程式碼同步更新，無流程腳本讀錯文件內容的情事。無足以構成 FAIL 的未達成驗收條件。
+
+**備註：**
+- patrol.sh 會把每輪非 OK/WAIT\*/SKIP 的輸出（含 STALLED、NOTIFIED）寫入 patrol.log：Python 端只節流通知（3600 秒），不節流日誌，巡檢期間持續停滯會連續寫日誌，屬設計取捨而非缺陷。
+- panes() 指派同 tab 中第一個非 claude pane 為左 pane；若同 tab 存在多個非 claude pane，左 pane 指認可能歧義。
+- ommd_progress.py 呼叫失敗時，patrol.sh 的 case 會將空字串寫入日誌（產生空 log 列）。
