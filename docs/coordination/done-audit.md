@@ -1,4 +1,4 @@
-# Done 稽核（2027-01-01 10:51:45，main 1bcb4aedc7）
+# Done 稽核（2027-01-01 11:03:14，main e622e55119）
 
 不一致項目（①～⑥）：12（不含 done-audit-decisions-*.md 已裁決維持 Done 的同一組 ❌）；⑦待 qa 實測／PM 判定由推進器處理
 
