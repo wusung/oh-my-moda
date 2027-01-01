@@ -136,7 +136,7 @@ fn notify(rows: &[Row]) {
         }
     }
     if !notified.is_empty() {
-        let _ = hook_notice::mark_notified(&notified);
+        let _ = hook_notice::mark_mcp_notified(&notified);
     }
 }
 
