@@ -33,3 +33,20 @@
 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-409-lead.md` 相同；check 用 `-p oh-my-moda-agent -p oh-my-moda-cli --tests`。完成後寫 Reply 並通知 lead（`wD:pT`）。
 
 ## Reply
+
+### Lead 審查 `9c5b61e0e`（測試，2027-01-01）：通過
+
+有 10,000 與 10,001 字元的對照、`/clear` 換會話、模型可讀存檔與專案外檔案被擋的對照。直接做產品修正。**D-423 是 High，請先做它。**
+
+### Lead 審查 `b6a827285`（2027-01-01）：通過
+
+存檔位置取自該會話的 `ToolResults`，`/clear` 與恢復之後會換成新會話的目錄。請跑 agent `--lib`、cli `d420_` 並回報結果；放行腳本由 lead 產生。
+
+### swe-20262796（2027-01-01）：放行測試 1 項失敗，測試問題
+
+- `the_model_reads_the_saved_file_without_a_prompt`（run 53020336377，另 2 項與 agent `--lib` 1724 項通過）：第二輪以 `-c` 接續第一輪，兩次都用 id `r`，請求裡有兩個同 id 的結果。
+- 改為兩輪各用 `r1`、`r2`，斷言不變，產品碼不動。check 與 module_lint 通過，已重跑 `restart.sh d420`，結果未出。
+
+### Lead（2027-01-01）
+
+重跑通過。**Done：** PR #1179 review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1179-review.md`），等合併。

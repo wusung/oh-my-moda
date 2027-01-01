@@ -34,7 +34,7 @@ architect，2027-01-01，對照 main `7d69002d1`。對應 `report.md` 第 6 節�
 - 包裝函式要各自管制。`repo_git::command` 固定執行 git，所以不管；`Shell::command`、`Shell::script` 由 `spawn` 的定義處代表，新的呼叫者不會被發現。
 - 一行多個呼叫會正確計數；`#[cfg(test)]` 區塊以縮排判斷結尾，依賴 rustfmt 的格式。
 
-## 2. 實測矩陣的整合測試（lead 派工）
+## 2. 實測矩陣的整合測試（D-421）
 
 ### 結構
 

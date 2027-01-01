@@ -1,6 +1,7 @@
 use super::*;
 use std::env;
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 use tempfile;
 
@@ -296,4 +297,105 @@ fn test_bash_write_through_link_to_other_worktree_denied() {
     }
     assert!(!wt_b.join("new.txt").exists(), "被拒絕的命令不得建立 w2/new.txt");
     state::clear();
+}
+
+/// 以 cwd 為 `cwd` 的會話判定每個 Bash 命令；`entered` 時會話已進入該 worktree。
+fn assert_bash(cwd: &Path, original: &Path, entered: bool, denied: bool, commands: &[String]) {
+    let _dir = DirGuard::enter(cwd);
+    if entered {
+        assert_eq!(state::enter(cwd, original, state::Entry::Created), None);
+    }
+    for command in commands {
+        let message = deny_message("bash", &serde_json::json!({ "command": command }), &Settings::default());
+        assert_eq!(message.is_some(), denied, "entered={entered} {command}: {message:?}");
+    }
+    state::clear();
+}
+
+/// AC-189-28（FR-189-24）：寫入另一個 linked worktree 拒絕，寫入主工作樹與只讀取其他 worktree 不擋；兩種會話相同。
+#[test]
+fn bash_write_targets_in_both_kinds_of_session() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, wt_b, _o) = linked_worktree_fixture();
+    let (r, b) = (repo.display(), wt_b.display());
+    let denied = [
+        format!("echo x > {b}/f"),
+        "echo x > ../wtB/f".into(),
+        format!("cp a {b}/f"),
+        format!("cd {b} && echo x > f"),
+        format!("echo x > ../outside/f; echo x > {b}/f"),
+        format!("echo x | tee ../outside/f {b}/f"),
+        format!("touch ok {b}/f"),
+        format!("(echo x > ../outside/f && echo x > {b}/f)"),
+    ];
+    let allowed = [
+        format!("cat {b}/a > mine"),
+        format!("cp {b}/a mine"),
+        format!("echo x > {r}/f"),
+        format!("cp a {r}/f"),
+        format!("git archive -o {r}/x.tar HEAD"),
+    ];
+    for entered in [true, false] {
+        assert_bash(&wt_a, &repo, entered, true, &denied);
+        assert_bash(&wt_a, &repo, entered, false, &allowed);
+    }
+}
+
+/// AC-189-29（FR-189-25）：進入的會話不能把 git 指向主工作樹；手動進入的可以。兩者都不能指向另一個 linked worktree。
+#[test]
+fn bash_git_in_both_kinds_of_session() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (tmp, repo, wt_a, wt_b, _o) = linked_worktree_fixture();
+    let other = tmp.path().join("other");
+    assert!(StdCommand::new("git").args(["init", "-q"]).arg(&other).status().unwrap().success());
+    let (r, a, b, o) = (repo.display(), wt_a.display(), wt_b.display(), other.display());
+    let main_tree = [
+        format!("git -C {r} status"),
+        format!("git -C {r} commit --allow-empty -m z"),
+        format!("git -c user.name=x -C {r} log"),
+        format!("git --git-dir={r}/.git log"),
+        format!("git --work-tree={r} status"),
+        format!("GIT_DIR={r}/.git git log"),
+        format!("export GIT_DIR={r}/.git GIT_WORK_TREE={a}; git log"),
+        format!("cd {r} && git status"),
+        format!("cd {r}&&git status"),
+        "cd .. && cd repo && git status".into(),
+        format!("pushd {r} && git status"),
+        format!("(cd {r} && git status)"),
+        format!("env -C {r} git status"),
+        format!("D={r}; git -C \"$D\" status"),
+    ];
+    let linked = [format!("git -C {b} status"), format!("cd {b} && git log"), "git -C \"$X\" commit -m z".into()];
+    let allowed = [
+        "git status".into(),
+        "git worktree list".into(),
+        "git log main".into(),
+        format!("git -C {o} status"),
+        format!("D={o}; git -C \"$D\" status"),
+        format!("cd {r} && git -C {a} status"),
+        format!("env -C {r} true; git status"),
+        "git -C \"$X\" status".into(),
+        "cd \"$X\" && git status".into(),
+        format!("bash -c 'git -C {r} status'"),
+    ];
+    assert_bash(&wt_a, &repo, true, true, &main_tree);
+    assert_bash(&wt_a, &repo, false, false, &main_tree);
+    for entered in [true, false] {
+        assert_bash(&wt_a, &repo, entered, true, &linked);
+        assert_bash(&wt_a, &repo, entered, false, &allowed);
+    }
+}
+
+/// FR-189-25：訊息寫出目前的 worktree，並要求在其中執行 git。
+#[test]
+fn git_denial_names_the_current_worktree() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, _b, _o) = linked_worktree_fixture();
+    let _dir = DirGuard::enter(&wt_a);
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+    let command = format!("git -C {} status", repo.display());
+    let message = deny_message("bash", &serde_json::json!({ "command": command }), &Settings::default()).unwrap();
+    state::clear();
+    assert!(message.contains("worktree isolation blocks access") && message.contains("the main working tree"), "{message}");
+    assert!(message.contains(&format!("'{}'. Run git commands there instead.", wt_a.display())), "{message}");
 }

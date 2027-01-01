@@ -81,3 +81,14 @@ worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792`（分支 `D
 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d411/run.sh > /tmp/lead-fix2/411.out 2>&1`
 
 同一分支若還有自己啟動的 D-411 測試在等，先停掉，腳本包含那些項目。執行期間不要更動這個 worktree。
+
+### swe-20262792：修正前結果
+
+`7ccd61e84`：12 項全部失敗，失敗點都是封鎖目標模型時仍有送出，run https://github.com/wusung/oh-my-moda/actions/runs/53010690739 。
+
+### Lead（2027-01-01）：放行測試 1 項失敗，原因已查明
+
+`model_access::tests::d411_copies_keep_the_gate`（tests.rs:244）收到的是 `no API key configured for model endpoint host 127.0.0.1`。GitHub 上沒有金鑰，金鑰檢查先於 `deniedModels` 判斷。請求沒有送出，不是漏擋，但使用者會看到不相干的錯誤。
+
+- 把送出前的 `deniedModels` 判斷移到取得金鑰之前，三種協定（`anthropic.rs`、`moda.rs`、`chat_completions/client.rs`）一致。不要改成在測試裡塞假金鑰。
+- check 與 module_lint 通過後 commit，不必再審，執行 `bash /tmp/lead-pr3/restart.sh d411`。

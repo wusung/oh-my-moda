@@ -1,0 +1,31 @@
+## control 中斷後不動 
+   hook.log [] 
+   畫面尾 ['────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '❯', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '⏵⏵ auto mode on (shift+tab to cycle)']
+## exit 中斷後 2 秒打 /exit 
+   hook.log ['exited 1798742219'] 
+   畫面尾 ['❯ /exit                       Exit the CLI', '/context                    Show what fills the context', 'Resume this session with:', 'claude --debug-file /tmp/c/k1/dbg --resume cfdea808-73b3-4a35-9e8a-e0fad28e9e94']
+## ctrld 中斷後按兩次 Ctrl+D 
+   hook.log ['exited 1798742219'] 
+   畫面尾 ['────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', 'ctrl+d again to exit', 'Resume this session with:', 'claude --debug-file /tmp/c/k2/dbg --resume 653a561b-e43e-4106-9d41-c1048d00def3']
+## ctrlc 中斷後按兩次 Ctrl+C 
+   hook.log ['exited 1798742219'] 
+   畫面尾 ['────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', 'ctrl+c again to exit', 'Resume this session with:', 'claude --debug-file /tmp/c/k3/dbg --resume 78809395-a59f-4069-80b3-8258c79e05bb']
+## twice 第一個 hook 未完又中斷一次 
+   hook.log ['start 870 1798742222', 'end 870 1798742231'] 
+   畫面尾 ['────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '❯\xa0SLOW two', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '⏵⏵ auto mode on (shift+tab to cycle)']
+## during 回應中直接 /exit（未先中斷） 
+   hook.log ['exited 1798742218'] 
+   畫面尾 ['❯ /exit                       Exit the CLI', '/context                    Show what fills the context', 'Resume this session with:', 'claude --debug-file /tmp/c/k5/dbg --resume a23544fb-11ff-40e4-bbad-c032f3fcd2a5']
+## -p 基本
+   ('HEAD', '/api/hello', ())
+   ('POST', '/v1/messages', (('x-app', 'cli'), ('x-claude-code-session-id', '18de3715')))
+## -p 開模型探索
+   ('HEAD', '/api/hello', ())
+   ('GET', '/v1/models', ())
+   ('POST', '/v1/messages', (('x-app', 'cli'), ('x-claude-code-session-id', '94e43109')))
+   /status 畫面 ['Session name:               /rename to add a name', 'Session ID:                 d8b0c4b1-cee8-4a7d-8c17-578b545daf10', 'Session kind:               interactive']
+## TUI 模型探索＋/model＋/context＋/status
+   ('HEAD', '/api/hello', ())
+   ('GET', '/v1/models', (('x-probe', '1'),))
+   ('POST', '/v1/messages', (('x-app', 'cli'), ('x-claude-code-session-id', 'd8b0c4b1'), ('x-probe', '1')))
+   ('POST', '/v1/messages/count_tokens', (('x-app', 'cli'), ('x-claude-code-session-id', 'd8b0c4b1'), ('x-probe', '1')))

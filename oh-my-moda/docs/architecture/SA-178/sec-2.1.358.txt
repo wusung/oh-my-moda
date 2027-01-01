@@ -1,0 +1,13 @@
+## 超限後請求中的其他文字 [["system", "PostToolUse:Write hook additional context: Error: this write left the memory index at MEMORY.md at 250 lines, over its 200-line read limit. The write succeeded, but everything past the limit is silently dropped each time the index is loaded — entries at the end are already invisible to readers. Rewrite it to under 140 lines now: keep one line per entry, move detail into topic files, and merge or d"]]
+## 系統提示有記憶段（預設） True
+## 系統提示有記憶段（停用） False
+## project dir=~/ 寫 .bashrc 結果 [(True, '"Claude requested permissions to edit /tmp/c/h/.bashrc which is a sensitive file."')] 檔存在 False
+## project dir=~/.ssh 寫 authorized_keys 結果 [(True, '"Claude requested permissions to write to /tmp/c/h/.ssh/authorized_keys, but you haven\'t granted it yet."')] 檔存在 False
+## project dir=~/.claude 寫 settings.json 結果 [(True, '"Claude requested permissions to write to /tmp/c/h/.claude/settings.json, but you haven\'t granted it yet."')] 檔存在 False
+## project dir=/tmp/c 寫任意檔 結果 [(True, '"Claude requested permissions to write to /tmp/c/any.sh, but you haven\'t granted it yet."')] 檔存在 False
+## project dir=/ 結果 [(True, '"Claude requested permissions to write to /tmp/c/any2.sh, but you haven\'t granted it yet."')] 檔存在 False
+## project dir=cwd 寫 .claude/settings.local.json 結果 [(True, '"Claude requested permissions to write to /tmp/c/w/.claude/settings.local.json, but you haven\'t granted it yet."')] 檔存在 False
+## user dir=~/ 寫 .bashrc 結果 [(True, '"Claude requested permissions to edit /tmp/c/h/.bashrc which is a sensitive file."')] 檔存在 False
+## 預設目錄寫 .sh 結果 [(True, '"Claude requested permissions to edit /tmp/c/h/.claude/projects/-tmp-c-w/memory/x.sh which is a sensitive file."')] 檔存在 False
+## 預設目錄 symlink 指到外面 結果 [(True, '"Refusing to write /tmp/c/h/.claude/projects/-tmp-c-w/memory/link.md: it is a symbolic link. Write to the link\'s target path instead: /tmp/c/out-target."')] 檔存在 False
+## 未信任工作區 -p，project dir=/tmp/c 結果 [(True, '"Claude requested permissions to write to /tmp/c/any.sh, but you haven\'t granted it yet."')] 檔存在 False

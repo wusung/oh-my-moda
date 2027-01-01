@@ -103,6 +103,23 @@ class MergeCheck(TM.TaskMerge):
         self.assertIn("合併結果編譯檢查已觸發", self.run_merge("check"))
         self.assertEqual(len(self.dispatched), 1)
 
+    # ── 檢查名額 ──
+    def _other(self, result="pending", age=0):
+        self.ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        rec = {"head": "c" * 40, "main": "d" * 40, "result": result, "at": time.time() - age}
+        (self.ctx.pump_dir / f"merge-check-61-{'c' * 12}-{'d' * 12}").write_text(json.dumps(rec), encoding="utf-8")
+
+    def test_waits_while_another_pr_holds_the_slot(self):
+        self._other()
+        self.assertIn("等 PR #61 的檢查完成", self.run_merge("check"))
+        self.assertEqual(self.dispatched, [])
+
+    def test_finished_or_stale_holder_does_not_block(self):
+        for result, age in (("pass", 0), ("pending", merge_check.HOLD + 1)):
+            with self.subTest(result=result, age=age):
+                self._other(result, age)
+                self.assertEqual(self.run_merge("check"), "PR APPROVED #60")
+
     # ── 觸發與通過 ──
     def test_first_waits_and_dispatches_once_then_pass(self):
         M = self.rust_after_ci()

@@ -38,3 +38,31 @@ fn ask_prompts_when_interactive() {
         assert!(matches!(&decision, Decision::Prompt { reason } if reason.contains("Read(sa323-secret.txt)")), "{decision:?}");
     }
 }
+
+/// REQ-401：參數規則在自動放行（`acceptEdits`、`bypassPermissions`）之前套用；拿掉規則即放行。
+/// 沒有回答者，所以 ask 也不放行。
+#[cfg(unix)]
+#[tokio::test]
+async fn param_rules_come_before_mode_auto_allow() {
+    use crate::loop_::tool_permission::tests::gate_with;
+    use crate::loop_::ToolPermission;
+
+    let args = json!({ "command": "mkdir sa415-new", "run_in_background": true });
+    for mode in [PermissionMode::AcceptEdits, PermissionMode::BypassPermissions] {
+        let gate = |deny: &[&str], ask: &[&str]| {
+            let list = |rules: &[&str]| rules.iter().map(|r| r.to_string()).collect::<Vec<_>>();
+            let mut settings = Settings::default();
+            settings.permissions.mode = mode;
+            settings.permissions.deny = list(deny);
+            settings.permissions.ask = list(ask);
+            gate_with(settings, args.clone())
+        };
+        let rule = "Bash(run_in_background:true)";
+        let control = gate(&[], &[]).await;
+        assert!(matches!(control, ToolPermission::Allow), "{mode:?} 對照：{control:?}");
+        let denied = gate(&[rule], &[]).await;
+        assert!(matches!(denied, ToolPermission::Deny(_)), "{mode:?} deny：{denied:?}");
+        let asked = gate(&[], &[rule]).await;
+        assert!(!matches!(asked, ToolPermission::Allow), "{mode:?} ask：{asked:?}");
+    }
+}

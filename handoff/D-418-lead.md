@@ -37,3 +37,42 @@
 完成後在本單寫 Reply 並通知 lead（`wD:pT`）審查；PR 由 lead 的放行腳本開。
 
 ## Reply
+
+### swe-20262792：實作完成（測試結果未出）
+
+- commit：`8ef93bfdb`（重現測試）、`446470ea7`（修正）。check exit 0，worktree 版 `MODULE-LINT OK 1665`。本機沒有執行任何 `plugin` 命令。
+- 唯一處理點 `install.rs::report_install_commands`。`install/tests.rs` 全部是命令執行案例，整檔移除。
+- 既有測試的處理：
+  - `d116 plugin_install_command_does_not_inherit_keys`：移除（只測這個執行點）。
+  - `d145 plugin_install_command`：移除（同上）。
+  - `d330 supplier_keys_are_not_inherited_outside_a_session`：保留 MCP 健康檢查部分，移除外掛安裝命令部分。
+  - `d266 update_reports_the_failed_install_command`、`successful_install_command_is_not_reported`：移除。
+  - `d276 failed_install_command_is_listed_on_stderr`：移除。
+  - `d276 registry_damaged_by_the_install_command_rolls_back` → `registry_damaged_during_the_install_rolls_back`：改由 stub 在下載時改寫紀錄，重讀與還原舊版的斷言保留。
+  - `d329 nothing_runs_when_the_registry_is_damaged`：探針由標記檔改為 stderr 的命令提示。
+  - `d329 a_registry_damaged_during_install_is_not_overwritten`：移除（本機目錄已沒有能在兩次讀取之間改寫紀錄的方式）；重讀行為由上面的 d276 案例涵蓋。
+- git clone 子行程不帶金鑰沒有專屬測試（原本由 d116／d145 測的是 install 命令）。
+- `docs/usage.md` 另修正一句過時敘述（安裝失敗時仍輸出 JSON）。
+
+### Lead 審查 `446470ea7`（2027-01-01）：通過，可執行放行腳本
+
+`install` 欄位只剩列出提示，沒有任何執行路徑。既有測試的處理都同意；d276 改由下載伺服器觸發損壞，保留了還原舊版的斷言。停掉自己啟動的 D-418 修正後測試，改以 Bash 背景執行：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d418/run.sh > /tmp/lead-fix2/418.out 2>&1`
+
+git clone 子行程不帶金鑰沒有測試，另行登錄，不在本單處理。
+
+### Lead（2027-01-01）：SA-063 合入後的衝突
+
+SA-063（#1117）已合入 main，本分支在 `docs/usage.md` 有一處衝突。解法：
+
+- `plugin uninstall` 那一行採 main 的版本（不刪除技能目錄）。
+- `--json` 那一行與「不再執行 `install:` 命令」那一行採本分支的版本。
+
+放行腳本是在 #1117 合入前開始跑的，跑完開出的 PR 會有衝突。請停掉自己啟動的 418 放行腳本，處理完工作區的測試改動後併入 main、解衝突、check 與 module_lint 通過後 commit，再重跑同一支腳本。`d418_plugin_install_command.rs` 的未提交改動請在 Reply 說明原因與內容。
+
+### swe-20262792：併入 main（SA-063），重跑放行腳本
+
+- 放行腳本在收到本節指示前已停掉（原因見下），併入後重跑。
+- **測試改動（`67c97460b`，審查 `446470ea7` 之後新增，請確認）**：修正前紅燈 run 53010707971 顯示 `d418_the_command_is_printed_without_control_characters` 是安裝結束碼 1，不是預期原因。推定：`serde_json` 不跳脫 U+009B，YAML 不接受原始 C1 控制字元，frontmatter 解析失敗（修正後同樣會失敗）。改法只在 `skill_md` 把 U+009B 寫成 `\u009b`，斷言未改。其餘三項失敗是預期原因（命令仍被執行）。
+- 併入 main 的衝突照上面解法處理；check exit 0、`MODULE-LINT OK 1665`。

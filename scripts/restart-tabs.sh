@@ -27,7 +27,8 @@ restart_one() {
   local src dst; src=$(ls $PROJ/*/"$S".jsonl 2>/dev/null | head -1); dst=$PROJ/$(enc "$new")
   [ -n "$src" ] || { echo "FAIL $L $P 找不到 transcript $S"; return; }
   mkdir -p "$dst"; [ "$(dirname "$src")" = "$dst" ] || cp -p "$src" "$dst/"
-  # 3 結束舊 agent
+  # 3 結束舊 agent（有背景工作時 /exit 會停掉它們：2026-12-31 swe-20262792 的放行測試）
+  local B; B=$(python3 -I "$ROOT/scripts/py/swe_close.py" idle-check "$P") || { echo "SKIP $L $P 有背景工作（$B），未重啟"; return; }
   herdr agent prompt "$P" "/exit" >/dev/null 2>&1
   for i in $(seq 30); do herdr agent get "$P" 2>/dev/null | jq -e '.result.agent' >/dev/null || break; sleep 2; done
   herdr agent get "$P" 2>/dev/null | jq -e '.result.agent' >/dev/null && { echo "FAIL $L $P /exit 後 agent 仍在 session=$S"; return; }

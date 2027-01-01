@@ -31,6 +31,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1148 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1148-review.md`。以下為先前紀錄。
+
 ### Lead 核對（2027-01-01）：排隊中，尚未派出
 
 swe 名額 4/4 已滿，排在 High 項目之後。
@@ -38,3 +40,11 @@ swe 名額 4/4 已滿，排在 High 項目之後。
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262775**，排在 D-419 之後。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-150-swe-20262775`（分支 `D-150-swe-20262775`，從 main 分出）。
+
+### Lead 審查 `23c8ff485`（2027-01-01）：通過
+
+先用 `quick_test.py test oh-my-moda-cli d150_` 連跑 2 次並把輸出寫進 Reply；都通過後以 Bash 背景執行放行腳本（它是第 3 次）：
+
+`bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d150/run.sh > /tmp/lead-fix2/150.out 2>&1`
+
+對照組若失敗，停下回報，不改斷言。
