@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1213-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9146c3191829a1bcd723b2323b775b305b209a00
+**Review：** FAIL
+
+- SA-069｜實作缺陷｜AC-069-05 規定 `ommd purge <path>` 查無 project data 時「結束碼 1，stderr 印完整訊息，**stdout 為空**」；但 `oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs` 的 `run_purge_path` 在 `all_items.is_empty() && notes.background_running.is_empty()` 分支（約第 162–174 行）會先 `eprintln` 正確訊息到 stderr，隨即呼叫 `notes.print_remaining()`（約第 172 行）再 `std::process::exit(1)`；`notes.print_remaining()` 無條件以 `println!` 將「Not deleted: ~/.moda/checkpoints 及 ~/.moda/paste-cache 仍可能含專案內容」、「Not deleted: ~/.claude/usage-data 仍可能含專案內容」、「Not deleted: scratchpads 保留期清理」三行寫入 stdout，導致結束碼 1 時 stdout 非空，違反 AC-069-05 的「stdout 為空」。可重現：隔離 HOME 的空沙箱執行 `ommd purge /nonexistent -y`（或存在但無 project data 的目錄 `-y`/`--dry-run`），結束碼 1、stderr 訊息正確，但 stdout 含上述三行。CI 未捕捉，因新測試 `assert_no_data` 僅斷訊息與結束碼，未斷言 stdout 為空。
