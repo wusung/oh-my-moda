@@ -311,13 +311,14 @@ mod d378_plans_dir_scope;
 // d417
 // d418
 // d419
-// d420
+mod d420_session_start_long;
 // d421
 // d422
 // d423
 // d425
 // d426
 // d428
+mod d428_forged_gitfile;
 // d429
 // d431
 // d433
@@ -329,7 +330,6 @@ mod d378_plans_dir_scope;
 // d441
 // d442
 // d443
-mod d420_session_start_long;
 mod doctor;
 mod fork_session;
 mod from_pr;
@@ -453,7 +453,7 @@ mod sa203_redo_status_mode;
 mod sa210_fixed_bar;
 mod sa210_turn_status;
 mod sa217_agent_prompt;
-// sa220
+mod sa220_session;
 mod sa221_auth_request_path;
 // sa258
 // sa271
@@ -615,6 +615,7 @@ mod sa395_tools_support;
 mod sa403_managed_text;
 mod sa403_version_gate;
 // sa415
+mod sa415_param_rules;
 // sa416
 // sa417
 // sa420
@@ -628,7 +629,6 @@ mod sa403_version_gate;
 // sa444
 // sa445
 // sa446
-mod sa415_param_rules;
 mod safe_mode;
 mod session;
 mod session_id;

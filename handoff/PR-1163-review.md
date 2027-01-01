@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1163-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 42e79525c7dee0e2c3498160f024c2813858552f
+**Review：** PASS
+
+判定摘要：D-406（PR #1163，head 42e79525c7…）於無人在場的執行情境（`-p` headless、遠端控制、stdin 非終端機）下，PreToolUse hook 回 `defer` 時設定 `prepared.denied` 並拒絕該工具；互動模式則忽略 defer、寫入 notices 警告後走一般權限流程。訊息不含理由與參數，符合交接單與 docs/notes/swe/D-406.md 記載。程式碼改動限於 pre_tool_hook.rs 與其單元測試、CLI 端 remote 標記與設定欄位 `remote`（`#[serde(skip)]`）、d406 整合測試及 main.rs 模組註冊；docs/usage.md 同步更新 `defer` 說明。未刪除既有行為（Unset 與既有 deny/ask/allow 路徑不變）、未碰 scripts／hooks／.claude／.github／AGENTS.md、無巢狀重複目錄、無備份暫存檔、無憑證新增。REQ-169 與 FR-169-02／03 已 Grep 確認存在；本 PR 為該需求的「先拒絕，等 SA-169/M3 完整實作 defer 與 resume」階段性實作，該界線已在 swe 筆記說明，不算需求落差。無可重現的缺陷、無未達成驗收條件、無安全或資料遺失問題，判 PASS。
+
+備註：
+- defer 的完整功能（`-p` 暫停、transcript deferred 標記、`stop_reason=tool_deferred`、`--resume` 重觸發 hook）屬 REQ-169 M3/SA-169 後續工作，不在本 PR 驗收範圍；本 PR 僅負責無終端機時拒絕，文件已標註。
+- docs/usage.md:4876「private-key」為既存內容（checks.md 已列），本 PR 未更動該行，不列為新增憑證。
+- tests/it/main.rs 新增 `// d150` 等多行註解為合併 main 時帶入的模組預留位，僅為註解，不影響編譯與測試。
+- 遠端控制即使本機有終端機也視為 unattended（拒絕 defer），與 usage.md 及 D-406 筆記一致。
+- CI：task sheet 記載 quick_test d406_ 6 passed 0 failed；以該結果為準，未以測試結果作 FAIL 理由。
