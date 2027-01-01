@@ -173,7 +173,9 @@ fn symlink_outside_memory_dir_rejected() {
     {
         std::os::unix::fs::symlink(&outside, &index).unwrap();
     }
-    let out = run_in(&sb, &sb.path("proj"), 9, GO, &[]);
+    let (stub, port) = Stub::start(vec![]);
+    let out = run_in(&sb, &sb.path("proj"), port, GO, &[]);
+    let _ = stub;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!stdout.contains("SECRET"), "連出連結不應帶入：{stdout}");
