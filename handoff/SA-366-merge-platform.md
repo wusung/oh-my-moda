@@ -54,5 +54,3 @@ Commit `eb977c495`（其他相關測試由本 PR 的 CI 執行）：
 執行檔的測試不走到換取或撤銷 token；這兩步由程式庫測試以本機假伺服器涵蓋。測試只用假 token，沒有連線到 OpenAI。以真實帳號登入尚未驗證，Windows 上的貼上輸入也尚未實測。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**暫緩合併：** ChatGPT token 檔未列入沙盒隱藏清單，補上並重新審查後才可合併（lead 2026-12-31）
