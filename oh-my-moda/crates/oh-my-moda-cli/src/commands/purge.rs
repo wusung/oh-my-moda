@@ -160,8 +160,8 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
 
     if all_items.is_empty() {
         if notes.background_running.is_empty() {
-            // FR-069-06 / AC-069-05: 找不到任何 project data（路徑不存在，或存在但無資料）
-            // → 結束碼 1，訊息與 Claude Code 對齊（stderr，stdout 為空）。--all 維持 0。
+            // FR-069-06 / AC-069-05: no project data found (path missing, or present but empty)
+            // -> exit code 1, message aligned with Claude Code (stderr, stdout empty). --all keeps 0.
             let data_dir = home.join(CLAUDE_DIR_NAME);
             eprintln!(
                 "{}",
@@ -170,6 +170,13 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
                     &format!("{} under {}.", abs.display(), data_dir.display())
                 )
             );
+            // When there are kept sessions/background jobs/etc., print them too. Only the
+            // "truly no data" case requires stdout to be empty (AC-069-05), so skip
+            // print_remaining there. Cases with kept items assert on stdout+stderr combined,
+            // not on stdout being empty.
+            if notes.has_remaining() {
+                notes.print_remaining();
+            }
             std::process::exit(1);
         }
         println!("No purgeable data found for {}", abs.display());

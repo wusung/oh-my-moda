@@ -410,8 +410,15 @@ fn remaining_user_files_are_named_but_not_shown() {
                 assert!(out.status.success(), "{args:?}：{out:?}");
             }
             let shown = [out.stdout, out.stderr].map(|b| String::from_utf8(b).unwrap()).concat();
-            for place in ["~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
-                assert_eq!(shown.matches(place).count(), 1, "{args:?} 應列出 {place} 一次：{shown}");
+            if i == 2 && !all {
+                // Single path, no data, exit 1: print_remaining skipped to keep stdout empty (AC-069-05).
+                for place in ["~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
+                    assert_eq!(shown.matches(place).count(), 0, "{args:?} should not list {place}: {shown}");
+                }
+            } else {
+                for place in ["~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
+                    assert_eq!(shown.matches(place).count(), 1, "{args:?} should list {place} once: {shown}");
+                }
             }
             assert!(!shown.contains(MARKER), "不得印出檔案內容：{shown}");
             assert_eq!(fs::read_to_string(&report).unwrap(), MARKER);
