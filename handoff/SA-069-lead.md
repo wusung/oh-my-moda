@@ -34,29 +34,3 @@ sa 已實測 Claude Code：訊息印在 stderr，stdout 是空的，結束碼 1�
 ### lead 稽核（2027-01-01）
 
 未派。無前置，swe 名額空出即派。
-
-### swe 完成回報（2027-01-01）
-
-**已完成：** `ommd purge <path>` 查無 project data 時以結束碼 1 結束，訊息 `No ommd project data found for <絕對路徑> under <HOME>/.claude.` 印在 stderr、stdout 為空。--all 全無資料維持 exit 0；執行中背景工作維持現行行為。
-
-**Commits（branch `SA-069-swe-20262901`）：**
-- `e3c9c7be47` SA-069: purge 查無資料時結束碼為 1，移除除錯輸出（2 files, +17/-19）
-  - `crates/oh-my-moda-cli/src/commands/purge.rs`: 移除 3 行 DEBUG_RUN eprintln! 除錯輸出
-  - `crates/oh-my-moda-cli/tests/it/sa069_purge_no_data.rs`: assert_no_data helper 內部預pend abs；新增 claude_json_state 讀 .claude.json；deleted_dir_entry_still_cleared 斷言 2/2 item
-- `94de1cfdd4` SA-069: fix sa089 test --all third -y expectation（1 file, +15/-6）
-  - `crates/oh-my-moda-cli/tests/it/sa089_purge_sessions.rs`: --all 第三次 -y 維持 exit 0，僅單一路徑查無資料改 code(1)
-
-**測試結果（GitHub quick_test，非本機 cargo）：**
-- `quick_test test oh-my-moda-cli sa069_`: QUICK PASS，6 passed，0 failed
-  https://github.com/wusung/oh-my-moda/actions/runs/53103105442
-- `quick_test test oh-my-moda-cli purge`: QUICK PASS，65 passed，0 failed
-  https://github.com/wusung/oh-my-moda/actions/runs/53103671552
-
-**其他已驗證：**
-- `module_lint.py`: OK 1680 檔（已在更早 commit 驗證）
-
-**未執行（依 handoff 限制，由 lead 腳本處理）：**
-- `task_pr.py` 開 PR
-- 合併與 worktree 移除
-
-請 lead 審查後決定合併與開 PR。
