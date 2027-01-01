@@ -48,7 +48,7 @@ fn deleted_dir_entry_still_cleared() {
     fs::create_dir_all(sb.path("work/gone-2")).unwrap();
 
     let mut projects = Map::new();
-    for p in [&gone, &gone2] {
+    for p in [gone.as_str(), gone2.as_str()] {
         let base = sb.path(format!("home/.claude/projects/{}", project_key_for(Path::new(p))));
         fs::create_dir_all(base.join("transcripts")).unwrap();
         projects.insert(p.to_string(), json!({}));
@@ -56,30 +56,30 @@ fn deleted_dir_entry_still_cleared() {
     sb.write("home/.claude.json", &json!({"projects": projects}).to_string());
 
     // 對照：目錄存在、有資料 → 資料目錄與 ~/.claude.json 條目皆刪除，exit 0。
-    let out = sb.purge(&[&gone, "-y"]);
+    let out = sb.purge(&[gone.as_str(), "-y"]);
     assert!(out.contains("1/1 item(s) deleted"), "{out}");
     assert!(!sb
         .path(format!(
             "home/.claude/projects/{}/transcripts",
-            project_key_for(Path::new(&gone))
+            project_key_for(Path::new(gone.as_str()))
         ))
         .exists());
     let state: Value = sb.state();
-    assert!(!state["projects"].as_object().unwrap().contains_key(&gone), "{state}");
-    assert!(state["projects"].as_object().unwrap().contains_key(&gone2), "{state}");
+    assert!(!state["projects"].as_object().unwrap().contains_key(gone.as_str()), "{state}");
+    assert!(state["projects"].as_object().unwrap().contains_key(gone2.as_str()), "{state}");
 
     // 目錄刪掉後，purge 別的鍵上的資料仍須成功並清除那個條目。
     fs::remove_dir_all(sb.path("work/gone-2")).unwrap();
-    let out = sb.purge(&[&gone2, "-y"]);
+    let out = sb.purge(&[gone2.as_str(), "-y"]);
     assert!(out.contains("1/1 item(s) deleted"), "{out}");
     assert!(!sb
         .path(format!(
             "home/.claude/projects/{}/transcripts",
-            project_key_for(Path::new(&gone2))
+            project_key_for(Path::new(gone2.as_str()))
         ))
         .exists());
     let state: Value = sb.state();
-    assert!(!state["projects"].as_object().unwrap().contains_key(&gone2), "{state}");
+    assert!(!state["projects"].as_object().unwrap().contains_key(gone2.as_str()), "{state}");
 }
 
 /// 路徑不存在（AC-069-05）：與「存在但無資料」同一則訊息，結束碼 1，檔案不變。
@@ -87,7 +87,7 @@ fn deleted_dir_entry_still_cleared() {
 fn nonexistent_path_exits_one() {
     let sb = Sandbox::new();
     let missing = sb.text("work/does-not-exist");
-    assert_no_data(&sb, &[&missing, "-y"], &missing);
+    assert_no_data(&sb, &[missing.as_str(), "-y"], missing.as_str());
 }
 
 /// 已存在但沒有任何 project data，無背景工作：`-y`、`--dry-run`、`-i` 皆以 1 結束、檔案不變。
@@ -96,7 +96,7 @@ fn exists_but_no_data_exits_one() {
     let sb = Sandbox::new();
     let app = sb.text("work/app"); // Sandbox::new 已建立這個空目錄，卻沒有任何 project data
     for args in [&["-y"] as &[&str], &["--dry-run"], &["-i"]] {
-        assert_no_data(&sb, args, &app);
+        assert_no_data(&sb, args, app.as_str());
     }
 }
 
@@ -114,7 +114,7 @@ fn session_without_cwd_exits_one() {
     sb.write(&format!("home/.moda/sessions/{id}.messages.jsonl"), "{}\n");
 
     let before = sb.snapshot();
-    let out = sb.run(&[&app, "-y"]);
+    let out = sb.run(&[app.as_str(), "-y"], "");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let text = shown(&out);
     assert!(
@@ -141,7 +141,7 @@ fn session_with_cwd_deleted_exit_zero() {
     );
     sb.write(&format!("home/.moda/sessions/{id}.messages.jsonl"), "{}\n");
 
-    let out = sb.purge(&[&app, "-y"]);
+    let out = sb.purge(&[app.as_str(), "-y"]);
     assert!(out.contains("1/1 item(s) deleted"), "{out}");
     assert!(!sb.path(format!("home/.moda/sessions/{id}.json")).exists());
 }
@@ -167,7 +167,7 @@ fn running_background_session_keeps_exit_zero() {
         .to_string(),
     );
 
-    let out = sb.purge(&[&app, "-y"]);
+    let out = sb.purge(&[app.as_str(), "-y"]);
     assert!(out.contains("00000001"), "{out}");
     assert!(sb.path(format!("home/.moda/background-sessions/{id}.json")).exists());
 }
