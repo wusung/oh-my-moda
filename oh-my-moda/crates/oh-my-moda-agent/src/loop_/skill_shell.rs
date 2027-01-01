@@ -14,7 +14,7 @@ use crate::tool::skill::SkillTool;
 use crate::tool::Tool;
 use oh_my_moda_config::permission_gate::apply_gate;
 use oh_my_moda_config::settings::Settings;
-use oh_my_moda_config::trust::{session_level, TrustLevel};
+use oh_my_moda_config::trust::{project_allow_applies, session_level, TrustLevel};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Instant;
@@ -78,7 +78,14 @@ impl AgenticLoop {
     /// 判定所有命令；任何一個沒有放行就回傳中止的訊息。
     fn judge_shell(&self, skill: &SkillEntry, commands: &[&ShellCommand]) -> Result<(), String> {
         let applied = self.session_rules.applied_to(&self.settings);
-        let settings = with_allow(applied.as_ref().unwrap_or(&self.settings), &allow_rules(skill));
+        let rules = if skill_allow_applies(skill) {
+            allow_rules(skill)
+        } else {
+            let why = "its allowed-tools were not applied because this folder itself is not trusted";
+            oh_my_moda_config::debug::log("skill", format!("skill {}: {why}", skill.name));
+            Vec::new()
+        };
+        let settings = with_allow(applied.as_ref().unwrap_or(&self.settings), &rules);
         for command in commands {
             let refused = self.shell_refusal(&settings, &command.command);
             debug(skill, command, if refused.is_none() { "allowed" } else { "refused" }, None);
@@ -126,6 +133,12 @@ impl AgenticLoop {
         let result = self.invoke_fenced(BASH, &args, tool.invoke(args.clone())).await;
         output_of(&command.command, &result.map_err(|e| failed(format!("{e:#}")))?).map_err(failed)
     }
+}
+
+/// 技能自己的 `allowed-tools` 能不能放行命令：專案技能要資料夾本身受信任（D-383、FR-410-03）。
+/// 只由上層資料夾取得信任不算。
+pub(crate) fn skill_allow_applies(skill: &SkillEntry) -> bool {
+    !skill.from_project || project_allow_applies()
 }
 
 /// 代入內文的輸出；命令失敗時 `Err` 為要顯示的輸出。

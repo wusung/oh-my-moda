@@ -183,6 +183,7 @@ fn a_replaced_parent_is_never_followed() {
     assert!(base.join("outside/d").exists());
 }
 
+<<<<<<< HEAD
 /// D-433：`~/.ssh` 的佔位只有擁有者可進入，其他目錄佔位不受影響。
 #[test]
 fn d433_only_the_private_dir_is_owner_only() {
@@ -197,4 +198,20 @@ fn d433_only_the_private_dir_is_owner_only() {
     };
     assert_eq!(mode("private", Mark::PrivateDir), 0o700);
     assert_ne!(mode("plain", Mark::Dir), 0o700);
+}
+
+/// D-375：持有佔位期間主機端寫得進去，寫入的內容在佔位釋放後仍在；沒有寫入時佔位照常刪除。
+#[test]
+fn d375_a_written_placeholder_survives_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    for write in [true, false] {
+        let path = base.join(format!("s-{write}.json"));
+        let held = Placeholder::create(&path, Mark::Json).unwrap();
+        if write {
+            assert!(oh_my_moda_config::file_update::in_place::overwrite(&path, b"{\"a\":1}", None).unwrap());
+        }
+        held.release();
+        assert_eq!(std::fs::read(&path).ok(), write.then(|| b"{\"a\":1}".to_vec()));
+    }
 }

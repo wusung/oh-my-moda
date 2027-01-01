@@ -2,9 +2,9 @@
 **PR:** #1136 https://github.com/wusung/oh-my-moda/pull/1136
 **分支：** D-383-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-383-swe-20262775
-**Head：** cde84bc5ce5a5746c5e43a363d2c44bb0d8b7be3
+**Head：** eb0cabbe354ca5a81ea137f2699a741d85d43262
 **標題：** 未受信任資料夾的專案技能不得自行放行命令
-**開立：** task_pr.py 2027-01-01 19:25:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 19:29:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-383
@@ -43,3 +43,5 @@ baf753e710 Merge branch 'main' into D-383-swe-20262775
 - 使用者層與內建技能、使用者設定的 allow 規則不受影響。
 - 依 REQ-410 FR-410-03，比 Claude Code 嚴格。
 - oh-my-moda-cli `d383_`：5 項通過（QUICK PASS，GitHub runner https://github.com/wusung/oh-my-moda/actions/runs/53131317720）。
+
+**已合入：** PR #1136 0f58c85dbc504726f9e01ec65f15efcea2f22eaa（pr_merge.py）

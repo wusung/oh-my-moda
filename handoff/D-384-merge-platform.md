@@ -32,3 +32,5 @@ cb6d4b9895 D-384: 修正 d384_ 測試拒絕按鍵參照 d314
 07e207d154 TESTLIST: 測試清單加分隔行，避免各任務相鄰插入而衝突
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1193 d203a6a3f58d345101209d584330114541a5b850（pr_merge.py）

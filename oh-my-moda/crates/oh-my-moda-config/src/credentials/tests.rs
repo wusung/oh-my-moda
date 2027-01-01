@@ -128,6 +128,7 @@ fn undefined_provider_env_keys_are_not_used() {
     assert_eq!(decision.key, None);
 }
 
+<<<<<<< HEAD
 /// D-433：沙箱的憑證庫佔位視為不存在，也不含任何憑證。
 #[test]
 fn d433_placeholder_store_is_not_a_store() {
@@ -150,4 +151,14 @@ fn d433_a_placeholder_does_not_shadow_the_legacy_store() {
     assert_eq!(readable_from(new.clone(), Some(legacy.clone())), legacy);
     std::fs::write(&legacy, PLACEHOLDER_STORE).unwrap();
     assert_eq!(readable_from(new.clone(), Some(legacy)), new);
+}
+
+#[test]
+fn a_half_written_store_is_read_again() {
+    for (reads, want) in [(["{\"a\"", "{\"a\":1}"], "{\"a\":1}"), (["{\"a\"", "{\"b\""], "{\"b\""), (["{}", "{\"x\":1}"], "{}")] {
+        let mut reads = reads.into_iter();
+        let got = read_complete(|| Ok(reads.next().expect("最多讀兩次").to_string())).unwrap();
+        assert_eq!(got, want);
+    }
+}
 }
