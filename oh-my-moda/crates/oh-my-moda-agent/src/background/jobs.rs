@@ -4,12 +4,11 @@
 //! pgid、output_file 等；它們以 `tokio::spawn` 執行 future，結果以 `Outcome` 記錄。
 //! 同時最多 100 筆執行中；已滿時交還 `work`，由呼叫端繼續在前景等待。
 
-use std::pin::Pin;
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use futures::future::BoxFuture;
-use uuid::Uuid;
 
 pub(crate) use crate::tool::bash::tasks::{self, Starter, StopReason};
 
@@ -55,12 +54,21 @@ pub struct Job {
     pub outcome: Option<Outcome>,
     pub notified: bool,
     pub starter: Starter,
+    /// 已與主對話分離：`take_for_model` 跳過（不送模型），`take_main` 仍顯示結果。
+    pub detached: bool,
 }
 
 /// 同時執行上限（筆）。
 const MAX_JOBS: usize = 100;
+/// 停止後最多等待 future 釋放的秒數。
+const STOP_GRACE_SECS: u64 = 2;
 
 static JOBS: Mutex<Vec<Job>> = Mutex::new(Vec::new());
+static JOB_HANDLES: OnceLock<Mutex<HashMap<String, tokio::task::JoinHandle<Outcome>>>> = OnceLock::new();
+
+fn job_handles() -> &'static Mutex<HashMap<String, tokio::task::JoinHandle<Outcome>>> {
+    JOB_HANDLES.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 /// 測試專用鎖：會讀寫 `JOBS` 的測試開頭先取，避免並行測試互相清空全域註冊表。
 #[cfg(test)]
@@ -103,33 +111,47 @@ pub(crate) fn start(
         state: State::Running,
         outcome: None,
         notified: false,
-        starter,
+        starter: starter.clone(),
+        detached: false,
     };
     jobs.push(job);
     drop(jobs);
 
+    // 在新 task 內還原啟動者，使 child starter 在 scope 內可被 current_starter() 讀取。
+    let work = Box::pin(tasks::scope_starter(starter, work));
     let handle = tokio::spawn(work);
+    job_handles().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), handle);
+
     tokio::spawn(async move {
+        let handle = match job_handles().lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
+            Some(h) => h,
+            None => return,
+        };
         match handle.await {
             Ok(outcome) => {
                 let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(job) = jobs.iter_mut().find(|j| j.id == id) {
-                    job.state = match &outcome {
-                        Outcome::Completed { .. } => State::Completed,
-                        Outcome::Failed { .. } => State::Failed,
-                    };
-                    job.outcome = Some(outcome);
+                    // 先寫入者有效：只有 Running/Stopping 才覆寫。
+                    if matches!(job.state, State::Running | State::Stopping) {
+                        job.state = match &outcome {
+                            Outcome::Completed { .. } => State::Completed,
+                            Outcome::Failed { .. } => State::Failed,
+                        };
+                        job.outcome = Some(outcome);
+                    }
                 }
             }
             Err(_) => {
-                // work panic 了：記為 Failed，內容固定為 internal error。
+                // future 被 abort：不記為 Failed，交給 stop_matching 標記 Stopped。
                 let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(job) = jobs.iter_mut().find(|j| j.id == id) {
-                    job.state = State::Failed;
-                    job.outcome = Some(Outcome::Failed {
-                        error: "internal error".to_string(),
-                        partial: None,
-                    });
+                    if matches!(job.state, State::Running | State::Stopping) {
+                        job.state = State::Failed;
+                        job.outcome = Some(Outcome::Failed {
+                            error: "internal error".to_string(),
+                            partial: None,
+                        });
+                    }
                 }
             }
         }
@@ -150,31 +172,78 @@ pub(crate) async fn stop_all() {
     stop_matching(|_| true, StopReason::Leave).await;
 }
 
+/// 停止指定單一項目（供 `mod.rs::stop` 呼叫）。
+pub(crate) async fn stop(id: &str, reason: StopReason) -> Result<(), String> {
+    stop_matching(|j| j.id == id, reason).await;
+    let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+    if jobs.iter().any(|j| j.id == id) {
+        Ok(())
+    } else {
+        Err(format!("找不到背景項目 {id}"))
+    }
+}
+
 /// 先全部標記 `Stopping`＋原因，然後 abort future、最多等 2 秒釋放，再標記 `Stopped`。
+/// 停止與完成並發時先寫入者有效：已完成的保留其結果。
 async fn stop_matching<F>(pred: F, reason: StopReason)
 where
     F: Fn(&Job) -> bool + Send + Sync,
 {
-    // 先全部標「停止中＋原因」。
-    {
+    // 先全部標「停止中＋原因」，收集要 abort 的 job id。
+    let ids: Vec<String> = {
         let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut ids = Vec::new();
         for j in jobs.iter_mut() {
             if pred(j) && matches!(j.state, State::Running | State::Stopping) {
                 j.state = State::Stopping;
+                ids.push(j.id.clone());
+            }
+        }
+        ids
+    };
+
+    if ids.is_empty() {
+        return;
+    }
+
+    // 取出對應的 JoinHandle 並 abort。
+    let mut handles: Vec<tokio::task::JoinHandle<Outcome>> = Vec::new();
+    {
+        let mut handles_map = job_handles().lock().unwrap_or_else(|e| e.into_inner());
+        for id in &ids {
+            if let Some(h) = handles_map.remove(id) {
+                h.abort();
+                handles.push(h);
             }
         }
     }
-    // TODO: abort 對應的 JoinHandle、最多等 2 秒，再標記 Stopped。
-    // 本輪無呼叫端，先保留標記邏輯；呼叫端在步驟 2 接入。
-    let _ = reason;
+
+    // 最多等 2 秒讓 future 釋放。
+    let _ = tokio::time::timeout(Duration::from_secs(STOP_GRACE_SECS), async {
+        for h in handles {
+            let _ = h.await;
+        }
+    }).await;
+
+    // 再次檢查：只有仍為 Stopping（未被背景任務覆寫為 Completed/Failed）的標記為 Stopped。
+    // 先寫入者有效：已完成的保留其結果。
+    {
+        let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+        for j in jobs.iter_mut() {
+            if pred(j) && j.state == State::Stopping {
+                j.state = State::Stopped(reason.clone());
+            }
+        }
+    }
 }
 
-/// 主對話的一筆已結束背景項目需要喚醒。
+/// 主對話的一筆已結束背景項目需要喚醒主對話。
 pub(crate) fn wakes_main() -> bool {
     let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
     jobs.iter().any(|j| {
         j.starter == Starter::Main
             && !j.notified
+            && !j.detached
             && matches!(j.state, State::Completed | State::Failed | State::Stopped(_))
     })
 }
@@ -205,6 +274,7 @@ pub(crate) fn take_main() -> Vec<Job> {
 }
 
 /// 取出要附在 `starter` 下一次請求的通知。先前對話的項目留給 [`take_main`] 顯示。
+/// `detached` 的項目不送模型。
 pub(crate) fn take_for_model(starter: &Starter) -> Vec<String> {
     let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
     let notices: Vec<String> = jobs
@@ -212,6 +282,7 @@ pub(crate) fn take_for_model(starter: &Starter) -> Vec<String> {
         .filter(|j| {
             j.starter == *starter
                 && !j.notified
+                && !j.detached
                 && matches!(j.state, State::Completed | State::Failed | State::Stopped(_))
         })
         .map(|j| {
@@ -227,7 +298,7 @@ pub(crate) fn detach_main() {
     let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
     jobs.iter_mut()
         .filter(|j| j.starter == Starter::Main)
-        .for_each(|j| j.notified = true);
+        .for_each(|j| j.detached = true);
 }
 
 /// 列出所有項目（只讀）。

@@ -1,7 +1,9 @@
 use super::*;
 use crate::exec_cwd;
 use crate::tool::agent::depth;
+use crate::tool::bash::tasks::{self, Starter};
 use std::path::PathBuf;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn now_captures_current_depth_and_cwd() {
@@ -56,4 +58,25 @@ async fn scope_without_captured_uses_main_session_values() {
 fn captured_now_starter_is_main() {
     let captured = Captured::now().unwrap();
     assert!(matches!(captured.starter, Starter::Main));
+}
+
+#[tokio::test]
+async fn scope_restores_subagent_starter() {
+    // 子代理啟動的工作在新 task 內，current_starter() 應回傳 Subagent，不會被當成 Main。
+    let subagent_id = Uuid::new_v4();
+    let captured = Captured {
+        starter: Starter::Subagent(subagent_id),
+        depth: 0,
+        cwd: std::env::current_dir().unwrap(),
+        worktree: None,
+        output: None,
+        main_session: None,
+    };
+
+    captured.scope(async {
+        assert_eq!(tasks::current_starter(), Starter::Subagent(subagent_id));
+    }).await;
+
+    // 離開 scope 後，外層仍是 Main（測試行程本身沒有設定 Subagent）。
+    assert_eq!(tasks::current_starter(), Starter::Main);
 }

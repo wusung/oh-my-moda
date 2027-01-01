@@ -11,6 +11,7 @@ fn make_job(id: &str, state: State) -> Job {
         outcome: None,
         notified: false,
         starter: Starter::Main,
+        detached: false,
     }
 }
 
@@ -123,6 +124,98 @@ async fn panic_becomes_failed_internal_error() {
     let job = entry("j1").unwrap();
     assert!(matches!(job.state, State::Failed));
     assert!(matches!(&job.outcome, Some(Outcome::Failed { error, partial }) if error == "internal error" && partial.is_none()));
+}
+
+#[tokio::test]
+async fn stop_marks_stopped_with_reason() {
+    // abort 後最多等 2 秒，標記 Stopped(reason)。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let work = async {
+        std::future::pending::<()>().await;
+        Outcome::Completed { result: "unreachable".to_string(), usage: None }
+    };
+    assert!(start(
+        "j1".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        Box::pin(work),
+    )
+    .is_ok());
+    assert!(running_main());
+
+    stop("j1", StopReason::User).await;
+
+    let job = entry("j1").unwrap();
+    assert!(matches!(job.state, State::Stopped(StopReason::User)));
+    assert!(!running_main());
+}
+
+#[tokio::test]
+async fn stop_of_completed_job_keeps_result() {
+    // 先完成，再停止：先寫入者有效，保留 Completed，不覆寫為 Stopped。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    assert!(start(
+        "j1".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        completed_work(),
+    )
+    .is_ok());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(matches!(entry("j1").unwrap().state, State::Completed));
+
+    stop("j1", StopReason::User).await;
+
+    let job = entry("j1").unwrap();
+    assert!(matches!(job.state, State::Completed));
+}
+
+#[tokio::test]
+async fn stop_nonexistent_returns_error() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    assert!(stop("nope", StopReason::User).await.is_err());
+}
+
+#[tokio::test]
+async fn stop_all_stops_running_jobs() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let work = async {
+        std::future::pending::<()>().await;
+        Outcome::Completed { result: "ok".to_string(), usage: None }
+    };
+    assert!(start(
+        "j1".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        Box::pin(work),
+    )
+    .is_ok());
+    assert!(running_main());
+
+    stop_all().await;
+
+    let job = entry("j1").unwrap();
+    assert!(matches!(job.state, State::Stopped(StopReason::Leave)));
+    assert!(!running_main());
+}
+
+#[test]
+fn detached_job_not_sent_to_model_but_shown_in_take_main() {
+    // detached 項目：take_for_model 跳過，take_main 仍顯示。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let mut j = make_job("j1", State::Completed);
+    j.detached = true;
+    register_job_entry(j);
+
+    assert!(take_for_model(&Starter::Main).is_empty());
+    let shown = take_main();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].id, "j1");
 }
 
 #[test]

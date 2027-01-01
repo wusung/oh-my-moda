@@ -16,6 +16,7 @@ use crate::tool::agent::depth;
 use crate::tool::output_limit;
 use crate::tool::worktree_access::state as worktree_state;
 use super::Starter;
+use crate::tool::bash::tasks;
 
 /// 啟動當時的執行範圍。必須在 `spawn` 之前建立。
 pub(crate) struct Captured {
@@ -37,7 +38,7 @@ impl Captured {
     /// 擷取目前的執行範圍。
     pub(crate) fn now() -> io::Result<Self> {
         Ok(Self {
-            starter: crate::tool::bash::tasks::current_starter(),
+            starter: tasks::current_starter(),
             depth: depth::current(),
             cwd: exec_cwd::current()?,
             worktree: worktree_state::current(),
@@ -46,7 +47,8 @@ impl Captured {
         })
     }
 
-    /// 在捕獲的執行範圍內執行 `work`。
+    /// 在捕獲的執行範圍內執行 `work`。啟動者由呼叫端（`jobs::start`）透過 `STARTER.scope` 預先設定，
+    /// 此處只還原 depth／cwd／worktree／output／main_session。
     pub(crate) async fn scope<F: Future>(self, work: F) -> F::Output {
         let Captured {
             starter: _,
@@ -64,12 +66,9 @@ impl Captured {
                         None => work.await,
                     };
                     retry_event::main_request(main_session, async { result }).await
-                })
-                .await
-            })
-            .await
-        })
-        .await
+                }).await
+            }).await
+        }).await
     }
 }
 
