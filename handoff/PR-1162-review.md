@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1162-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ef750e2df62b5b19ea65c495e06e6682f0433f4f
+**Review：** PASS
+
+D-422 符合驗收條件：git 狀態查詢改為非同步，分支＋工作區狀態共用 10s 上限，逾時或回合中斷時停止整個 git 行程群組並寫出 `git: status unavailable (git did not respond within 10s)`，git 正常時系統提示內容不變；新增 `d422_slow_git.rs` 整合測試 4 項（SIGINT/SIGTERM 結束 `-p` 且 git 行程消失、Esc 中斷後下一則可送、逾時仍送出請求、正常 git 顯示分支狀態）。REQ-109、REQ-242 相關行為未退化。
+**備註：**
+- docs/usage.md:4865 的 `private-key` 旗幟為既存內容，本 PR 動差僅第 6235-6236 行，未碰該行，不列為本 PR 缺陷。
+- repo_git `Plan::Check` 的 `query.output()` 在 `command_at` 內仍為同步呼叫（行為等於重構前的 `runs_programs`；`ls-files` 屬 METADATA_ONLY，非同步路徑不受影響），與 swe 筆記「也走非同步」略有出入，屬設計取捨，不影響判定。
