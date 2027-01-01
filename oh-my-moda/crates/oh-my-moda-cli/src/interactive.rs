@@ -103,7 +103,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut paste_state = PasteState::new(args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
-    if let Some(id) = active_session { agent.init_scratchpad(&id); }
+    if let Some(id) = active_session { agent.init_scratchpad(&id); } agent.plan_mode = crate::setup::attach_background_permission_mode_recorder(&settings, agent.plan_mode);
     agent.prompt_suggestions = args.prompt_suggestions;
     // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
     let session_agent::ApplyResult { agent: sa, model_name, initial_prompt: agent_initial_prompt } =

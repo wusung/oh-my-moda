@@ -88,6 +88,12 @@ pub(crate) fn is_background_child() -> bool {
     link(LinkKind::Worker).or(link(LinkKind::Respawn)).is_some()
 }
 
+/// 本行程由背景工作階段紀錄所關聯的紀錄 id（worker / attach / respawn）；
+/// 非背景工作階段的行程回傳 None（D-397：attach/respawn 沿用紀錄的權限模式）。
+pub(crate) fn linked_record_id() -> Option<&'static str> {
+    LINK.get()?.as_ref().map(|(_, id)| id.as_str())
+}
+
 /// `attach` 已經問過「只信任上層」的問題，不再問第二次。
 pub(crate) fn parent_already_asked(level: TrustLevel) -> bool {
     level == TrustLevel::Parent && link(LinkKind::Attach).is_some()

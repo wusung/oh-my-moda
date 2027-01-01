@@ -1,10 +1,12 @@
 use crate::*;
 use crate::args::Args;
+use crate::commands::background::{BackgroundSessionStore, trust};
 use oh_my_moda_agent::repo_git;
 use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
-use oh_my_moda_config::settings::resolve_provider;
+use oh_my_moda_agent::plan_mode::PlanModeState;
+use oh_my_moda_config::settings::{PermissionMode, resolve_provider};
 use oh_my_moda_model::traits::Model;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -340,6 +342,51 @@ pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<Permis
     );
     settings.permissions.mode = gate_mode;
     settings.permissions.prompts = gate_prompts;
+}
+
+/// D-397：背景工作階段（worker / attach / respawn）關聯的背景工作階段紀錄 id；
+/// 非背景工作階段的行程回傳 None。
+pub(crate) fn background_link_record_id() -> Option<String> {
+    trust::linked_record_id().map(|id| id.to_string())
+}
+
+/// 將有效權限模式寫入背景工作階段紀錄（先讀再存，保留 pid/status 等其他欄位；
+/// `store.save` 以暫存檔＋改名原子寫入，不會產生殘缺紀錄）（D-397）。
+pub(crate) fn write_record_permission_mode(id: &str, mode: PermissionMode) -> Result<(), String> {
+    let store = BackgroundSessionStore::with_default_dir();
+    let mut record = store.find_or_err(id)?;
+    record.permission_mode = Some(mode_to_string(mode));
+    store.save(&record)
+}
+
+/// 將 `PermissionMode` 序列化為設定檔／紀錄使用的 camelCase 字串（`plan`、`bypassPermissions`…）。
+fn mode_to_string(mode: PermissionMode) -> String {
+    serde_json::to_string(&mode)
+        .ok()
+        .map(|s| s.trim_matches('"').to_string())
+        .unwrap_or_else(|| format!("{mode:?}"))
+}
+
+/// D-397：背景工作階段（worker / attach / respawn）把有效權限模式寫回紀錄，並在會話
+/// 中切換時持續寫入；子代理（`PlanModeState` 被 clone，`on_change` 為 None）不寫紀錄。
+/// 非背景工作階段的行程原樣回傳 `plan_mode`，不做任何事。
+pub(crate) fn attach_background_permission_mode_recorder(
+    settings: &Settings,
+    plan_mode: PlanModeState,
+) -> PlanModeState {
+    let Some(record_id) = background_link_record_id() else { return plan_mode };
+    let mode = settings.permissions.mode;
+    if let Err(e) = write_record_permission_mode(&record_id, mode) {
+        eprintln!("Warning: could not record permission mode: {e}");
+    }
+    plan_mode.with_on_change(Arc::new({
+        let record_id = record_id.clone();
+        move |m| {
+            if let Err(e) = write_record_permission_mode(&record_id, m) {
+                eprintln!("Warning: could not record permission mode: {e}");
+            }
+        }
+    }))
 }
 
 /// D-057：載入 settings ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
