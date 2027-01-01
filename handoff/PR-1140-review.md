@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1140-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9da573200bfe15d0cd9c217814d8867e77b7ea6b
+**Review：** PASS
+
+審查依據：D-346／D-348 依 REQ-309 FR-309-13 實作。`--permission-prompts none`、`denyInsteadOfPrompting`、`auto` 命中 ask 規則時 `PermissionRequest` hook 照常執行並可核准，無核准則照原本方式拒絕；`dontAsk`、`fail-closed`、一律詢問類損失、分類器未給結果時不由 hook 核准。多個 `allow` 採最先完成者（含其 `updatedInput`），`deny` 優先，與設定順序無關；`docs/usage.md` 已同步說明。新增 `sa346_permission_unattended.rs` 與 hooks 單元測試覆蓋上述情境；關鍵路徑刪除仍由使用者把關。CI：sa346_ 145 passed、oh-my-moda-hooks --lib 255 passed；diff 無衝突標記、無備份/暫存檔、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證引入（docs/usage.md:4882 為既有內容、非本 PR 引入）。
