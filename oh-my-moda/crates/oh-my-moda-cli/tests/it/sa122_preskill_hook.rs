@@ -27,12 +27,18 @@ fn skill(sb: &Sandbox, tools: &str, body: &str) {
 
 /// 設定 `PreSkillShellCommand` hook，matcher 為 `Bash`。
 fn hook(sb: &Sandbox, hooks: &[Value]) {
-    sb.settings(json!({"hooks": {"PreSkillShellCommand": [{"matcher": "Bash", "hooks": hooks}]}}))
+    hook_matcher(sb, "Bash", hooks);
 }
 
-/// 以 `cat > payload.json` 記錄 stdin（即 hook payload），結束碼 0、無輸出＝不擋。
+/// 設定 `PreSkillShellCommand` hook，指定 group matcher（用於 matcher_bash_only 測試）。
+fn hook_matcher(sb: &Sandbox, matcher: &str, hooks: &[Value]) {
+    sb.settings(json!({"hooks": {"PreSkillShellCommand": [{"matcher": matcher, "hooks": hooks}]}}))
+}
+
+/// 以 `cat > <絕對路徑>` 記錄 stdin（即 hook payload），結束碼 0、無輸出＝不擋。
 fn record_hook(sb: &Sandbox) {
-    hook(&sb, &[json!({"type": "command", "command": "cat > payload.json"})])
+    let payload_path = sb.path("payload.json").to_string_lossy().to_string();
+    hook(&sb, &[json!({"type": "command", "command": format!("cat > {payload_path}")})])
 }
 
 fn start(sb: &Sandbox, args: &[&str]) -> (Arc<Stub>, Tui) {
@@ -86,7 +92,7 @@ fn empty_output_runs_the_command() {
 fn decision_block_blocks() {
     let sb = Sandbox::new();
     skill(&sb, "Bash(touch *)", "X !`touch hi` Y");
-    hook(&sb, &[json!({"decision": "block", "reason": "NO-BLOCK"})]);
+    hook(&sb, &[json!({"type": "command", "command": "echo '{\"decision\": \"block\", \"reason\": \"NO-BLOCK\"}'"})]);
     let text = sent(&sb, BYPASS, "/sk");
     assert!(text.contains("[not run: blocked by hook: NO-BLOCK]"), "{text}");
     assert!(!sb.ran("hi"), "{text}");
@@ -97,9 +103,7 @@ fn decision_block_blocks() {
 fn permission_deny_blocks() {
     let sb = Sandbox::new();
     skill(&sb, "Bash(touch *)", "X !`touch hi` Y");
-    hook(&sb, &[json!({
-        "hookSpecificOutput": {"hookEventName": "PreSkillShellCommand", "permissionDecision": "deny", "permissionDecisionReason": "NO-DENY"}
-    })]);
+    hook(&sb, &[json!({"type": "command", "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreSkillShellCommand\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"NO-DENY\"}}'"})]);
     let text = sent(&sb, BYPASS, "/sk");
     assert!(text.contains(BLOCKED), "{text}");
     assert!(!sb.ran("hi"), "{text}");
@@ -110,9 +114,7 @@ fn permission_deny_blocks() {
 fn updated_input_blocks() {
     let sb = Sandbox::new();
     skill(&sb, "Bash(touch *)", "X !`touch hi` Y");
-    hook(&sb, &[json!({
-        "hookSpecificOutput": {"hookEventName": "PreSkillShellCommand", "permissionDecision": "allow", "updatedInput": "echo x"}
-    })]);
+    hook(&sb, &[json!({"type": "command", "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreSkillShellCommand\", \"permissionDecision\": \"allow\", \"updatedInput\": \"echo x\"}}'"})]);
     let text = sent(&sb, BYPASS, "/sk");
     assert!(text.contains(BLOCKED), "{text}");
     assert!(!sb.ran("hi"), "{text}");
@@ -123,9 +125,7 @@ fn updated_input_blocks() {
 fn ask_blocks() {
     let sb = Sandbox::new();
     skill(&sb, "Bash(touch *)", "X !`touch hi` Y");
-    hook(&sb, &[json!({
-        "hookSpecificOutput": {"hookEventName": "PreSkillShellCommand", "permissionDecision": "ask"}
-    })]);
+    hook(&sb, &[json!({"type": "command", "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreSkillShellCommand\", \"permissionDecision\": \"ask\"}}'"})]);
     let text = sent(&sb, BYPASS, "/sk");
     assert!(text.contains(BLOCKED), "{text}");
     assert!(!sb.ran("hi"), "{text}");
@@ -195,7 +195,7 @@ fn disable_all_hooks_runs() {
 fn continue_false_stops_the_turn() {
     let sb = Sandbox::new();
     skill(&sb, "Bash(touch *)", "!`touch hi`");
-    hook(&sb, &[json!({"continue": false})]);
+    hook(&sb, &[json!({"type": "command", "command": "echo '{\"continue\": false}'"})]);
     let text = sent(&sb, BYPASS, "/sk");
     assert!(text.contains("[not run: blocked by hook"), "{text}");
     assert!(!sb.ran("hi"), "{text}");
@@ -206,7 +206,7 @@ fn continue_false_stops_the_turn() {
 fn matcher_bash_only() {
     let sb = Sandbox::new();
     skill(&sb, "Bash(touch *)", "!`touch hi`");
-    hook(&sb, &[json!({"type": "command", "command": "exit 2", "matcher": "sk"})]);
+    hook_matcher(&sb, "sk", &[json!({"type": "command", "command": "exit 2"})]);
     let text = sent(&sb, BYPASS, "/sk");
     assert!(text.ends_with("(Bash completed with no output)"), "{text}");
     assert!(sb.ran("hi"), "{text}");
