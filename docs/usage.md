@@ -4001,7 +4001,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 
 ### hook 顯示訊息給使用者：`systemMessage`（對應 SA-346 / REQ-309）
 
-v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop`：
+v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop`、`SessionStart`：
 
 ```json
 {"systemMessage": "這個目錄下週會搬移"}

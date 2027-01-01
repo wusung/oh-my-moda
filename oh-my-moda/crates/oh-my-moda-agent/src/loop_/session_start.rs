@@ -7,8 +7,10 @@ use crate::agent::Agent;
 use crate::cli_session_store::SessionStore;
 use crate::history::{HistoryEntry, HistoryRecorder};
 use crate::system_reminder;
+use crate::tool::output_limit::store::ToolResults;
 use oh_my_moda_hooks::{Hooks, PromptContext, SessionStartInput, SessionStartOutcome};
 use std::path::PathBuf;
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// 每一筆紀錄的開頭；`system_reminder::wrap` 會先加上標記與換行。
@@ -20,6 +22,8 @@ pub struct SessionStartHooks {
     session_id: String,
     scratchpad_dir: Option<PathBuf>,
     recorder: Option<HistoryRecorder>,
+    /// 過長內容的存檔位置；取得時的會話，`/clear` 與恢復之後是新的會話。
+    tool_results: Arc<ToolResults>,
     source: &'static str,
     model: Option<String>,
 }
@@ -33,6 +37,7 @@ impl Agent {
             session_id: hook_session_id(self, session_id),
             scratchpad_dir: self.scratchpad_dir.clone(),
             recorder: self.history_recorder.clone(),
+            tool_results: Arc::clone(&self.tool_results),
             source,
             model,
         })
@@ -84,7 +89,7 @@ impl SessionStartHooks {
         let Some(recorder) = self.recorder.as_ref().filter(|_| !contexts.is_empty()) else { return };
         let parts = contexts.iter().map(|context| {
             let kind = if context.plain { "success" } else { "additional context" };
-            system_reminder::wrap(&format!("SessionStart:{} hook {kind}: {}", self.source, stop_hook::shorten(&context.text)))
+            system_reminder::wrap(&format!("SessionStart:{} hook {kind}: {}", self.source, stop_hook::shorten_into(&context.text, Some(&self.tool_results))))
         });
         recorder.record(HistoryEntry::Injected { text: parts.collect::<Vec<_>>().join("\n") });
     }
