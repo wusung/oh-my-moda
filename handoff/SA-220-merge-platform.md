@@ -34,3 +34,5 @@ Commit `6f085ec52`（之後只併入 main，修正 main 帶來的 lint 錯誤；
 - oh-my-moda-cli `sa376_proxy`：14 項通過（run 53010977377）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1139 167ca0b4771a670e0495fc4b0931d51a4a7ff264（pr_merge.py）
