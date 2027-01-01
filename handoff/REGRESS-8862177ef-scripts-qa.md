@@ -33,7 +33,7 @@ D-004 D-031 D-033 D-036 D-048 D-058 D-070 D-082 D-092 D-095 D-125 D-128 D-212 D-
 進度（2027-01-01，全部 26 項腳本層已更新；全部在部署版 562a095f3 實測完畢，無腳本改動，無需 commit）：
 
 ### 已實測 PASS（無腳本改動，無需 commit）
-- [x] D-004 (R-s-path) — 實測 PASS（1/1c/3a/3b/3c，2/4 SKIP cargo-gate）
+- [x] D-004 (R-s-path) — 實測 PASS（1/1c/3a/3b/3c，2/4 SKIP cargo-gate）；追加 trap 清理 CTL 並拒絕以 repo 根當沙盒（commit 2f823697cc）
 - [x] D-031 (R-s-liveenv) — 實測 PASS（1/1b/2/3，1c SKIP 因部署 ommd 已支援 --task）
 - [x] D-033 (R-ma-4) — 實測 PASS（1/2/3，4 SKIP 原始碼證據）
 - [x] D-048 (R-ma-2) — CLAUDE_CODE_MAX_RETRIES=2；實測 PASS（全部 text/json/stream-json 格式，所有錯誤場景與重試行為正確），無腳本改動，無需 commit
@@ -63,3 +63,7 @@ D-004 D-031 D-033 D-036 D-048 D-058 D-070 D-082 D-092 D-095 D-125 D-128 D-212 D-
 - [x] D-036 (R-s-http) — 修正 OMMD_MODEL 未設、STUBENV env 陣列失效（commit cd0c3f4ff1）；核心 MCP 功能 PASS（1/1a/1b-list/1c/1d/3/1d-p/1d-TERM/1d-INT/1d-HUP），步驟 1b/1e/2/5 因模型先遵從 stub 建議呼叫 slow 而非 echo/read/boom，屬行為差異，不改預期值
 
 部署版：562a095f3 (oh my jet)，bin /home/ubuntu/.cargo/bin/ommd，CI run 53024575576。
+
+### Lead（2027-01-01）：以 repo 根當沙盒的殘留已刪除
+
+06:48～06:58 執行的腳本在主 tree 根目錄留下 30 項（約 5.5 GB），已刪除。其中 `.claude/settings.json`（`autoCompactWindow: 80%`，來自 `SA-113.sh`）會影響之後在 repo 開啟的 session。後續：比照 D-004 的修法（commit 2f823697cc），讓所有驗收腳本拒絕以 repo 根當沙盒。

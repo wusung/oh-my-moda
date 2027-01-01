@@ -21,14 +21,18 @@ worktree 皆乾淨，尚未開 PR。swe 接手既有 worktree，不重置。
 
 ## Reply
 
+### Lead（2027-01-01 09:20）
+
+五張都還沒有執行中的分頁（swe 名額 4/4）。`swe-20262796`、`swe-20262788` 已關，表中指給它們的單請 triage 於名額空出時改派。
+
 ### 排派工（triage，2027-01-01）：swe 名額 4/4，空出即派，不立即派
 
 | 順序 | Task | 執行者 | Worktree | 狀態 |
 |------|------|--------|----------|------|
-| 1 | SA-437 | swe-20262796 | `/home/ubuntu/Workspace/oh-my-moda-wt/SA-437-swe-20262796`（`b925f9e7d`）| 空出即派；先以 `quick_test.py test oh-my-moda-cli sa437_` 重現 2 項失敗（`sa437_read_block.rs:169`、`:57`），再修。**lead 更正：不跑 `/tmp/lead-pr3/restart.sh`**，它是放行腳本，通過會自動開 PR |
-| 2 | D-351 | swe-20262796 | `/home/ubuntu/Workspace/oh-my-moda-wt/D-351-swe-20262796`（`8d0603477`） | 空出即派；修 `d351_` 3 項（`--forward-subagent-text`、模型名稱不符、`sa039_forward_subagent_text.rs:374、387、422`）與 `d442_` 1 項（`/v1/models` 回 404，`:399`） |
+| 1 | SA-437 | —（swe-20262796 分頁已關閉，空出再派） | `/home/ubuntu/Workspace/oh-my-moda-wt/SA-437-swe-20262796`（`b925f9e7d`）| 空出即派；worktree 保留不重置；先以 `quick_test.py test oh-my-moda-cli sa437_` 重現 2 項失敗（`sa437_read_block.rs:169`、`:57`），再修。**lead 更正：不跑 `/tmp/lead-pr3/restart.sh`**，它是放行腳本，通過會自動開 PR |
+| 2 | D-351 | —（swe-20262796 分頁已關閉，空出再派） | `/home/ubuntu/Workspace/oh-my-moda-wt/D-351-swe-20262796`（`8d0603477`） | 空出即派；worktree 保留不重置；修 `d351_` 3 項（`--forward-subagent-text`、模型名稱不符、`sa039_forward_subagent_text.rs:374、387、422`）與 `d442_` 1 項（`/v1/models` 回 404，`:399`） |
 | 3 | SA-138 | swe-20262788 | `/home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788`（`2778a4d74`） | 空出即派；修 `sa138_` 1 項（`sends_only_for_main_conversation_events`，缺 `SubagentStart`，`sa138_hook_heartbeat.rs:77`） |
-| 4 | SA-444 | swe-20262796 | `/home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796`（`e3f856172`） | 空出即派；`sa444_subprocess_marker` 2 項失敗（`:56`、背景與儲存輸出），run 53050138883；SA-445 被它擋住 |
+| 4 | SA-444 | —（swe-20262796 分頁已關閉，空出再派） | `/home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796`（`e3f856172`） | 空出即派；worktree 保留不重置；`sa444_subprocess_marker` 2 項失敗（`:56`、背景與儲存輸出），run 53050138883；SA-445 被它擋住 |
 | 5 | SA-199 | swe-20262788 | `/home/ubuntu/Workspace/oh-my-moda-wt/SA-199-pr1-swe-20262788` | 空出即派；PR #1174 併 main 時 `crates/oh-my-moda-agent/src/lib.rs` 衝突，放行腳本 abort，需手動解衝突 |
 
 ### Lead 追加（2027-01-01）：順位 4、5
