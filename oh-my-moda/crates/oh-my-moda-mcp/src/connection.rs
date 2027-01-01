@@ -4,7 +4,7 @@ use crate::modern::{check_result_type, with_meta};
 use crate::reader::{self, Pending, Reply, StreamFrame};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
-use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
+use oh_my_moda_config::env::subprocess::{mark_claude_code, sensitive_tokio_command};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::{without_defaults, Redactor};
 use serde_json::{json, Value};
@@ -70,9 +70,10 @@ impl StdioConnection {
         let mut cmd = sensitive_tokio_command(command);
         // D-116 / D-280: sensitive_tokio_command 已在建立時移除 SENSITIVE_ENV_VARS。
         // 設定明確給的 env 在此之後套用，不會被移除。
+        // SA-444：只標記 `CLAUDECODE`；伺服器設定自己的 `env` 在後，以它為準。
+        mark_claude_code(cmd.as_std_mut());
+        cmd.args(expanded.args()).envs(expanded.env());
         let mut child = cmd
-            .args(expanded.args())
-            .envs(expanded.env())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

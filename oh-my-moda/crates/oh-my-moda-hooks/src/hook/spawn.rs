@@ -2,7 +2,7 @@
 //!
 //! 兩種寫法只差在程式與參數，stdin、金鑰移除、程序群組在這裡一次設定；心跳與逾時由呼叫端處理。
 use super::{process_tree, PluginHooks};
-use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
+use oh_my_moda_config::env::subprocess::{mark_agent_child, sensitive_tokio_command};
 use oh_my_moda_config::path_rules::Roots;
 use oh_my_moda_config::settings::{HookArgs, HookCommand};
 use serde_json::Value;
@@ -46,6 +46,7 @@ pub(super) fn command(hook: &HookCommand, context: &Value, plugin: Option<&Plugi
             cmd.env("CLAUDE_PLUGIN_DATA", data_dir);
         }
     }
+    mark_agent_child(cmd.as_std_mut()); // SA-444
     // 工作目錄跟隨事件的 `cwd`（執行單元目錄，與 stdin 的 cwd 一致）；行程目錄不一定是執行單元目錄。
     if let Some(dir) = context.get("cwd").and_then(Value::as_str).map(Path::new).filter(|d| d.is_dir()) {
         cmd.current_dir(dir);
