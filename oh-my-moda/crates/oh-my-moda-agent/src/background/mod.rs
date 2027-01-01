@@ -67,7 +67,10 @@ pub(crate) async fn stop_owned_by(agent: Uuid) {
 }
 
 /// 同步停止指定子代理擁有的所有背景項目（供 Drop guard 用，可能沒有 runtime）。
+/// 既存行為：子代理結束時，其啟動的行程型背景命令（`tasks::BACKGROUND_TASKS`）
+/// 與非行程工作（`jobs`）都必須停止；主對話（`Starter::Main`）不受影響（lead 裁導 B-7、T4）。
 pub(crate) fn stop_owned_by_sync(agent: Uuid) {
+    tasks::stop_subagent_tasks_sync(agent);
     jobs::stop_owned_by_sync(agent);
 }
 

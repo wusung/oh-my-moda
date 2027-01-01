@@ -1,6 +1,9 @@
 use super::*;
-use super::super::tool::bash::tasks::StopReason;
-use super::jobs::{TEST_LOCK, clear_all_for_test};
+use std::path::PathBuf;
+use std::time::SystemTime;
+use uuid::Uuid;
+use crate::tool::bash::tasks::{self, Status, Starter, StopReason};
+use super::jobs::TEST_LOCK;
 
 #[test]
 fn list_merges_tasks_and_jobs() {
@@ -80,4 +83,54 @@ async fn wait_change_returns_when_one_job_ends() {
         jobs::entry("wc-pending").unwrap().state,
         jobs::State::Stopped(_)
     ));
+}
+
+/// 子代理結束時，`stop_owned_by_sync` 必須同步停止 `tasks::BACKGROUND_TASKS`
+/// 中該子代理啟動的行程型背景命令，並不得碰主對話項目（SA-420 退回項目）。
+/// plain #[test] 無 runtime：`stop_subagent_tasks_sync` 走 kill_tree_now 路徑，
+/// pgid 0 不會送訊號（`can_signal_group` 回傳 false），測試不影響其他行程。
+#[test]
+fn stop_owned_by_sync_stops_subagent_tasks_spares_main() {
+    let _lock = crate::tool::bash::tasks::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let subagent_id = Uuid::new_v4();
+    let output = PathBuf::from("/tmp/oh-my-moda-test-stop-owned.out");
+
+    fn entry(task_id: &str, starter: Starter, output_file: PathBuf) -> crate::tool::bash::tasks::Entry {
+        crate::tool::bash::tasks::Entry {
+            task_id: task_id.to_string(),
+            pgid: 0,
+            group_alive: true,
+            command: "bg".to_string(),
+            description: None,
+            started_at: SystemTime::now(),
+            status: Status::Running,
+            exit_code: None,
+            stop_reason: None,
+            output_file,
+            cwd: PathBuf::from("/"),
+            starter,
+            notified: false,
+            detached: false,
+        }
+    }
+
+    let output = PathBuf::from("/tmp/oh-my-moda-test-stop-owned.out");
+    tasks::register(entry("sub-stop", Starter::Subagent(subagent_id), output.clone()));
+    tasks::register(entry("main-keep", Starter::Main, output));
+
+    stop_owned_by_sync(subagent_id);
+
+    let main = tasks::entry("main-keep").unwrap();
+    assert!(matches!(main.status, Status::Running));
+    assert!(main.stop_reason.is_none());
+
+    let sub = tasks::entry("sub-stop").unwrap();
+    assert!(matches!(sub.status, Status::Stopped));
+    assert_eq!(
+        sub.stop_reason.as_ref().map(|r| r.reason_str()),
+        Some(StopReason::SubagentEnd.reason_str())
+    );
+
+    tasks::remove_entry("sub-stop");
+    tasks::remove_entry("main-keep");
 }
