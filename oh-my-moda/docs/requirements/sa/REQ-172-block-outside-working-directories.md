@@ -300,3 +300,17 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 
 - 未測：沙箱實際擋讀行為、直接 Anthropic API 的分類器代審。
 
+# CC 2.1.358 實測：阻擋工作目錄外讀取時的 `PermissionRequest` hook（sa 2027-01-01，`docs/architecture/SA-172/`）
+
+`-p`，`PermissionRequest` hook 一律回 `allow`。分別測預設、`--permission-prompts none`、`permissions.denyInsteadOfPrompting: true`，三者結果相同。
+
+| `blockReadsOutsideWorkingDirectories` | 工具（目標在工作目錄外） | `PermissionRequest` 有無呼叫 | 結果 |
+|---|---|---|---|
+| `true` | Read | **沒有**（只有 `PreToolUse`） | 拒絕；hook 無法放行 |
+| `true` | Write | 有 | hook 放行後寫入成功 |
+| `false` | Read、Write | 有 | hook 放行後成功 |
+
+`--permission-prompts none` 與 `denyInsteadOfPrompting` 下，hook 仍會被呼叫並可放行。未測：互動模式、`PreToolUse` 回 `allow` 能否放行被阻擋的讀取。
+
+**PM 裁決（2027-01-01）：照 CC。** `blockReads` 擋下的目錄外檔案工具讀取不觸發 `PermissionRequest`，hook 無法放行；目錄外寫入（未開 `blockWrites`）照常觸發且可放行。AC-172-HOOK：三種設定（預設、`--permission-prompts none`、`denyInsteadOfPrompting`）下，hook 回 `allow` 時目錄外 Read 仍拒絕且 hook 未被呼叫；對照關掉 `blockReads` → hook 被呼叫且讀取成功。
+

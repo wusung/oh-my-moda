@@ -29,3 +29,9 @@
 - 每個 commit 後把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。無前置，swe 名額空出即派。
+
+**Done：**（lead 2027-01-01）已派 swe-20262906：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-397-swe-20262906.md`。

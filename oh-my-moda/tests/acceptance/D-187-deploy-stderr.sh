@@ -62,4 +62,12 @@ ver_line "0.0.0-main.g000000000 (oh my jet)" && ng 4a "對照失效：別的版�
 e=$(timeout 60 "$BIN" --no-such-flag-d187 </dev/null 2>&1 1>/dev/null | head -5)
 [ -n "$e" ] && ok 4b "對照：錯誤旗標的 stderr 抓得到（擷取方式有效）" || ng 4b "對照失效：錯誤旗標沒有擷取到 stderr"
 
+# 條件 5：有 HOME 但登記目錄寫不進去（~/.local 是一般檔案）→ Warning 保留（交接單 (B)）
+# --version／--help 本版不登記工作目錄，須用會登記的子命令（mcp list，無伺服器、不連網）
+bad=$(mktemp -d "$SB/D-187-badhome-XXXX"); : > "$bad/.local"
+e=$(HOME="$bad" XDG_STATE_HOME= timeout 60 "$BIN" mcp list </dev/null 2>&1 | head -200)
+grep -q 'Warning: could not register' <<<"$e" && ok 5 "有 HOME 寫入失敗：Warning 保留" || ng 5 "有 HOME 寫入失敗：沒有 Warning，輸出=[$e]"
+e=$(timeout 60 "$BIN" mcp list </dev/null 2>&1 | head -200)
+grep -q 'Warning: could not register' <<<"$e" && ng 5c "對照失效：可寫的 HOME 也印 Warning：[$e]" || ok 5c "對照：可寫的 HOME 不印 Warning"
+
 exit $fail

@@ -28,7 +28,7 @@ use std::path::PathBuf;
 
 mod allowed;
 mod policy_env;
-mod url_match;
+pub(crate) mod url_match;
 
 use crate::mcp_expand::ExpandedServer;
 pub use allowed::check_addable;

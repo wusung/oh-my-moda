@@ -61,8 +61,9 @@ fn load_existing_marks_used() {
     fs::write(&path, serde_json::to_string_pretty(&record).unwrap())
         .unwrap();
 
+    let before = now();
     let marked = store.load_existing(&id).unwrap().unwrap();
     assert_eq!(marked.runs, 6);
     assert_ne!(marked.last_used_unix, 1000);
-    assert!(marked.last_used_unix >= now());
+    assert!(before <= marked.last_used_unix && marked.last_used_unix <= now());
 }
