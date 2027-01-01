@@ -144,9 +144,11 @@ fn require_ask(
     outcome: SyncOutcome,
     why: &read_block::Why,
 ) -> SyncOutcome {
+    // HookAsk / AutoAsk 保留原決策；Deny / NeedsPrompt / ClassifierFailed 的原因要附上讀取封鎖的 KEY，
+    // 否則 plan mode 先行的 Deny 會蓋掉 read block 的原因，且 auto 不得代答。
     let earlier = match outcome {
-        SyncOutcome::Ready(ToolPermission::Deny(_) | ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_)) => return outcome,
-        SyncOutcome::Ready(ToolPermission::NeedsPrompt(reason, _) | ToolPermission::ClassifierFailed(reason)) => Some(reason),
+        SyncOutcome::Ready(ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_)) => return outcome,
+        SyncOutcome::Ready(ToolPermission::Deny(reason) | ToolPermission::NeedsPrompt(reason, _) | ToolPermission::ClassifierFailed(reason)) => Some(reason),
         SyncOutcome::Ready(ToolPermission::Allow) | SyncOutcome::Classify(..) => None,
     };
     // 原本的原因已含沙箱外執行的標示，不重複加
