@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1163-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a01c1fa9a4473ccc3a2520d20a27e44c06194575
+**Review：** PASS
+
+D-406 符合驗收條件：`git diff main HEAD -- handoff/` 為空（handoff/ 與 main 相同），d406_ 整合測試 6 支 CI QUICK PASS（6 passed, 0 failed）。實作：`-p`/headless、遠端控制（permissions.remote）、stdin 非終端機時設 `prepared.denied` 固定訊息，`prepared_gate`（pre_tool_hook.rs:195）與 `tool_call.rs:48` 在 allow/deny 閘門與 bypassPermissions 之前拒絕，訊息不含 hook 理由與工具參數；互動模式（非 headless 且有終端機）寫入 notices 顯示警告，照一般權限流程；`can_ignore_defer` 單元測試覆蓋四種 (headless, tty) 組合；d406_defer_refused.rs 涵蓋 bypassPermissions、allow 規則、單一回合多呼叫、子代理、管線輸入、互動警告六情境。docs/usage.md 與 docs/notes/swe/D-406.md 同步更新；tests/it/main.rs 依字母序登記 mod d406_defer_refused。未改 scripts／hooks／.claude/.github／AGENTS.md，無衝突標記、備份暫存檔、巢狀重複目錄；diff 內無憑證。
+
+備註：
+- D-406 是 SA-169（REQ-169 defer/resume 完整實作）的暫行立場：同一回合多個呼叫先拒絕被 defer 的那一個，待 SA-169 改為忽略＋警告（FR-169-03），不屬本 PR 缺陷。
+- 互動模式 defer 警告以 notices 顯示，未另外寫 debug log；debug log 警告屬 SA-169 範圍。
+- docs/usage.md:4867 的「private-key」自動檢查條非本 PR 改動（本 diff 只觸及 ~3805 區塊，且該檔現無此字串），不列為發現。
