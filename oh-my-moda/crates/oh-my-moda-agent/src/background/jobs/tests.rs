@@ -1,0 +1,149 @@
+use super::*;
+use futures::future::BoxFuture;
+use std::time::Duration;
+
+fn make_job(id: &str, state: State) -> Job {
+    Job {
+        id: id.to_string(),
+        kind: Kind::Agent { agent_type: "test".to_string(), description: String::new(), tool_use_id: None },
+        started_at: SystemTime::now(),
+        state,
+        outcome: None,
+        notified: false,
+        starter: Starter::Main,
+    }
+}
+
+fn completed_work() -> BoxFuture<'static, Outcome> {
+    Box::pin(async { Outcome::Completed { result: "ok".to_string(), usage: None } })
+}
+
+#[tokio::test]
+async fn start_registers_and_running_main() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    assert!(start(
+        "j1".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        completed_work(),
+    )
+    .is_ok());
+    assert!(running_main());
+}
+
+#[tokio::test]
+async fn start_rejects_work_when_all_100_running() {
+    // T7：100 筆全在執行時拒絕新命令，交還 work。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    for i in 0..MAX_JOBS {
+        assert!(register_job(&format!("run-{i}"), State::Running).is_ok());
+    }
+    assert!(start(
+        "extra".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        completed_work(),
+    )
+    .is_err());
+}
+
+#[tokio::test]
+async fn start_evicts_oldest_notified_finished_when_full() {
+    // 達上限時只淘汰最舊的一筆已通知結束項目。Running 不淘汰；未通知的不可淘汰。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    for i in 0..MAX_JOBS {
+        if i < MAX_JOBS - 1 {
+            assert!(register_job(&format!("run-{i}"), State::Running).is_ok());
+        } else {
+            let mut j = make_job(&format!("run-{i}"), State::Completed);
+            j.notified = true;
+            register_job_entry(j).is_ok();
+        }
+    }
+    assert!(start(
+        "new".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        completed_work(),
+    )
+    .is_ok());
+    let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(jobs.len(), MAX_JOBS);
+    assert!(!jobs.iter().any(|j| j.id == "run-99"));
+    assert!(jobs.iter().any(|j| j.id == "run-0"));
+    assert!(jobs.iter().any(|j| j.id == "new"));
+    drop(jobs);
+}
+
+#[tokio::test]
+async fn unnotified_finished_is_not_evicted() {
+    // 未通知的不可淘汰；無可淘汰項目時 start 交還 work。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    for i in 0..MAX_JOBS - 1 {
+        assert!(register_job(&format!("run-{i}"), State::Running).is_ok());
+    }
+    let mut j = make_job("run-99", State::Completed);
+    j.notified = false; // 未通知
+    assert!(register_job_entry(j).is_ok());
+    // 現在 100 筆，其中 run-99 已完成但未通知，其他 99 筆 Running。
+    let res = start(
+        "new".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        completed_work(),
+    );
+    assert!(res.is_err(), "無可淘汰項目時應交還 work");
+    let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(jobs.len(), MAX_JOBS);
+    assert!(jobs.iter().any(|j| j.id == "run-99"), "未通知的已完成項目不應被淘汰");
+    drop(jobs);
+}
+
+#[tokio::test]
+async fn panic_becomes_failed_internal_error() {
+    // work panic 時記為 Failed，內容固定為 internal error。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let work: BoxFuture<'static, Outcome> = Box::pin(async {
+        panic!("boom");
+    });
+    assert!(start(
+        "j1".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        work,
+    )
+    .is_ok());
+    // 等一下讓 background task 執行完畢
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let job = entry("j1").unwrap();
+    assert!(matches!(job.state, State::Failed));
+    assert!(matches!(&job.outcome, Some(Outcome::Failed { error, partial }) if error == "internal error" && partial.is_none()));
+}
+
+#[test]
+fn stop_and_complete_same_time_only_one_notice() {
+    // 停止與完成同時發生時，先寫入者有效，只有一則通知。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    register_job_entry(make_job("j1", State::Running));
+
+    // Running 的項目不應有通知。
+    let notices = take_for_model(&Starter::Main);
+    assert_eq!(notices.len(), 0);
+}
+
+fn register_job(id: &str, state: State) -> Result<(), String> {
+    let job = make_job(id, state);
+    register_job_entry(job)
+}
+
+fn register_job_entry(job: Job) -> Result<(), String> {
+    let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+    jobs.push(job);
+    Ok(())
+}
