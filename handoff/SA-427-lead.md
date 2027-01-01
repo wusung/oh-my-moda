@@ -79,3 +79,5 @@
 ### lead 稽核（2027-01-01）
 
 未結。放行腳本 `sa427_` 失敗（log `/tmp/lead-pr3/sa427/test-oh-my-moda-cli_sa427_.log`），無 PR。下一步（lead）：讀失敗訊息後派修。
+
+**Done：** 已派修 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-427-swe-20262998.md

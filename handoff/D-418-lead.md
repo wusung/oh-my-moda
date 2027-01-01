@@ -38,6 +38,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1153 review PASS（與目前 head 一致），等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1153-review.md`。
+
 ### swe-20262792：實作完成（測試結果未出）
 
 - commit：`8ef93bfdb`（重現測試）、`446470ea7`（修正）。check exit 0，worktree 版 `MODULE-LINT OK 1665`。本機沒有執行任何 `plugin` 命令。

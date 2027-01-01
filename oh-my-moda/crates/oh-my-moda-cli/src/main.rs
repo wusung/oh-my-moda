@@ -1,7 +1,7 @@
 use clap::Parser;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
-use oh_my_moda_agent::session::SessionCommands;
+use commands::session::SessionCommands;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::anthropic::AnthropicModel;
@@ -31,6 +31,7 @@ mod max_tokens;
 mod commands;
 mod editor;
 mod interactive;
+mod plugin_mcp;
 use oh_my_moda_cli::paste;
 mod prompt_sigint;
 mod retry_setup;
