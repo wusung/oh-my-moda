@@ -83,3 +83,14 @@
 ### 執行者（2027-01-01）：swe-20262796
 
 lead 派工審查結果（2027-01-01）：SA-448 審查通過，正文已補「先排除已存在的命令」（先排除內建/使用者技能/外掛/MCP prompt 已存在的命令，不加提醒）與對照測試。執行者：swe-20262796，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-448-swe-20262796`，分支 `SA-448-swe-20262796`，從 main 建。名額空出即可派工，依 SA-448-lead.md 執行（新檔 `commands/default/print_unknown.rs`，測試 `cli/tests/it/sa448_unknown_slash_command.rs`），commit 訊息以 `SA-448:` 開頭。
+
+### 驗收結果（2027-01-01 swe-20262796）
+
+- 實作已全部 commit（`03b4a0a7ca SA-448:`）：新檔 `crates/oh-my-moda-cli/src/commands/default/print_unknown.rs`，`default.rs` 新增 `mod print_unknown;` 並在 `run` 送模型前呼叫 `print_unknown::handle(&raw_prompt, ...)`；整合測試 `crates/oh-my-moda-cli/tests/it/sa448_unknown_slash_command.rs` 已依字母序登記於 `tests/it/main.rs`；`docs/usage.md` `-p` 斜線命令章節補 SA-448 說明（標「v0.12.0 起，尚未出版」）；筆記 `docs/notes/swe/SA-448.md`。
+- `cargo-limit.sh check -p oh-my-moda-cli --tests`：exit 0（編譯通過，222 預先存在的 warning，無新增）。
+- `python3 -I scripts/py/module_lint.py`：`MODULE-LINT OK 1672`（無新違規，無 SHRINK 需下修）。
+- `python3 -I scripts/py/quick_test.py test oh-my-moda-cli sa448_`：`test result: ok. 9 passed; 0 failed`（GitHub Actions run 53064871031）。
+- 邊界與提醒文字均符合交接單規格（附提醒／不附提醒對照、`--disable-slash-commands`、既存使用者命令/技能/外掛、`--safe-mode`、`initialPrompt` 不遺失、清單不含 `user-invocable: false`）。
+- 未執行 `task_pr.py`、未合併、未移除 worktree；未使用 `git add -A`/`git stash`/`git reset --hard`；未放寬既有斷言。
+
+> 等候 lead 審查，停下。
