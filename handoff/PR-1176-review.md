@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1176-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d76d9f9e0a2d753cac729353dc26c2411e9c412e
+**Review：** PASS
+
+本單只有一個任務 D-411，無 FAIL 清單。判定如下：
+
+已讀完 checks.md、files.txt、D-411 合併單與完整 PR.diff（12 檔，+489／−2）。PR 未引用 REQ 編號（REQ-411 為 SA-438 旁路免責，與本 PR 無關）。實作方面：新增 oh-my-moda-model/src/model_gate.rs；anthropic、moda、chat_completions 三個用戶端的 generate 均在組出請求內容、解析金鑰與重試之前呼叫 gate；單一 gate 建立點位於 model_access.rs，注入 anthropic_with、moda_with_model 與 custom::build，涵蓋所有模型用戶端建立端。比對名稱涵蓋使用者選名、modelOverrides 改寫後的實際 ID，以及 moda/ 前綴的兩個方向；封鎖時回錯並含 "deniedModels"，不重試，不進入 5xx 備援。與 docs/notes/swe/D-411.md 設計說明及 usage.md 新增說明一致；合併單列出的繞過路徑（modelOverrides、auto 模式分類器、safeguard 替代模型、模型清單失敗後的代理、--continue 時代理已刪除、備援模型的 moda/ 前綴、子代理模型別名）皆有對應測試，每個入口跑兩次只換封鎖名稱。
+
+規則自檢：未碰 scripts／hooks／.claude／.github／AGENTS.md；無資源類／策略面路徑；無巢狀重複目錄、備份暫存檔、衝突標記；crates/ 外僅 docs/notes/swe/D-411.md 與 docs/usage.md 兩檔；無實際憑證（usage.md:4865 僅是客製金鑰環境變數的文件說明，非本 PR 新增）；模組與測試行數皆在 AGENTS.md 上限，tests/it/main.rs 註冊依字母序。CI 以 PR 回報為準：model --lib 214 項（run 53070412208）、agent --lib 1743 項（run 53070670694）、cli d411_ 13 項（run 53071025107）全過；本地 patrol.log 無此 head 的 CI 記錄，無法獨立再驗。
+
+**備註：**
+- PR 未引用 REQ 編號；實作對應 REQ-175 FR-175-05／06（PM 2027-01-01 修訂）：deniedModels 須在請求送出前單一把關，比對邏輯模型名與 modelOverrides 實際名，任一命中即封鎖；可視為 D-411 對 REQ-175 封鎖面的落點。
+- 推測性風險，未列為 FAIL（PR 回報該頭 CI d411_ 13 項已 PASS）：tests/it/d411_model_gate.rs 的 d411_safeguard_alternative（target "Opus 5"，實際送出 "Opus 5.5"）與 d411_fallback_with_the_moda_prefix（target "m1"，實際送出 "moda/m1"）以 case.target 計斷言；若 CI 未實際綠燈這兩項，denied 為非目標名時第二個迴圈的 sent(target) 會為 0 而斷言落空。建議 swe 複核這兩項測試的 target 與實際送出名是否一致。
+- 懷疑點已排除：main.rs `mod d217_support;` 解析為 tests/it/d217_support/mod.rs（目錄形式），於 PR head worktree 確認存在，非缺失模組。
