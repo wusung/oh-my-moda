@@ -34,6 +34,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1198（含 D-394）review PASS，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1198-review.md`。
+
 ### Lead 補充（2027-01-01）：併入 D-394
 
 `*.txt` 這類沒有目錄的樣式，在 Claude Code 會遞迴比對子目錄，ommd 不會。放在本單第二個 commit 之前，單獨一個 commit。遞迴後列舉的範圍變大，`HiddenPaths` 與讀取圍欄的測試要含子目錄中的 deny 檔案。細節以 sa 的補測為準，結果會寫在本單末尾。

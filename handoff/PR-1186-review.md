@@ -2,32 +2,27 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 D-443 的 PR #1186（swe 分支 `D-443-swe-20262788`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** c1490ec5e6e4df87f469d70bfa2faa7587801c0e
+**PR head：** 1b020b68951598ab483b774ccc3ef3cdd38b4747
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1186/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| D-443 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-443-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1186/PR.diff | 101／3 |
+| D-443 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-443-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1186/PR.diff | 111／7 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1186/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1186/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `c1490ec5e6e4df87f469d70bfa2faa7587801c0e`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `1b020b68951598ab483b774ccc3ef3cdd38b4747`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1186-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-**Head：** c1490ec5e6e4df87f469d70bfa2faa7587801c0e
+**Head：** 1b020b68951598ab483b774ccc3ef3cdd38b4747
 **Review：** PASS
 
-D-443（PR #1186）逐項核對完成，判定為 PASS。
-
-規格對照（REQ-407 FR-407-16、PM 裁決 2027-01-01 / D-443）：游標停在詢問的 `No` 時，`Shift+Tab` 不得核准、不得切換模式；游標在其他位置時行為不變。diff 中 `dialog.rs` 為每一種詢問登記 `deny_item`（即 `Answer::No` 的位置；`new()` 中 `No` 一律為最後一項）；`menu.rs` 的 `Press::BackTab` 分支在游標位於 `deny_item` 時以 `.filter(...)` 導回 `Ok(None)`，按鍵被靜默忽略，不選定任何項目，不寫檔、不切模式。新增三項測試皆覆蓋該行為：`dialog/tests.rs` `d443_every_dialog_guards_its_no_item`（所有工具與 offer 組合的 `No` 皆為最後一項且為拒絕）、`menu/tests.rs` `d443_back_tab_on_the_deny_item_selects_nothing`（拒絕項上 Shift+Tab 傳回 None，輸入中同樣不作用，Enter 仍選 `No`）、`cli/tests/it/d443_back_tab_on_no.rs`（真實 PTY：游標在 `No` 時 Shift+Tab 選單停留且 `stub.received()==1`、`w1.txt` 未執行；游標在 `Yes` 時 Shift+Tab 照常核准並寫 `w2.txt`，對照成立）。
-
-文件：`docs/notes/swe/D-443.md` 記本 PR 行為與第 2 張 PR（SA-441，Bash/MCP 補充說明，不在此 diff）的關係；`docs/usage.md` 補充同等說明。無 scripts／hooks／.claude／.github／AGENTS.md 變更，無 crates/ 外 .rs，無備份暫存檔、巢狀重複目錄、衝突標記或新增憑證（`docs/usage.md:4845` 的 private-key 指示為既有內容，不在此 diff 的變更範圍）。CI 記錄：oh-my-moda-ui `--lib` 117 項、oh-my-moda-agent `--lib` 1736 項、cli `d443_` 1 項皆在 head c1490ec5e 上顯示通過，不以「測試會失敗」作為 FAIL 理由。
+摘要：PR #1186（D-443-swe-20262788）共 8 檔 +111/−7。menu.rs 新增 `Menu.deny_item`，`BackTab` 游標在拒絕項 `No` 時不選定任何項目、也不進入附加說明，非拒絕項（`back_tab` 選定與 `amend_on_back_tab` 編輯）行為不變；dialog.rs 所有 `Dialog::new` 依 `Answer::No` 位置登記 `deny_item`，涵蓋所有詢問種類（write/edit/read/bash/webfetch/mcp）；cli 新增 `d443_back_tab_on_no.rs` PTY 整合測試並註冊進 `main.rs`；agent `dialog/tests.rs` 與 ui `menu/tests.rs` 補單元測試（含輸入說明文字中的 Shift+Tab）；docs/usage.md 與 docs/notes/swe/D-443.md 補說明。符合 REQ-407 FR-407-16 PM 裁決（2027-01-01，含 Read：`No` 上 Shift+Tab 不核准、不切模式）與 merge platform 驗收條件（每種詢問登記拒絕項；輸入說明時按下亦然；其他位置行為不變；刻意比 CC 嚴格）。未見 panic/unwrap 於使用者輸入、錯誤被吞掉、刪除既有行為、與任務無關改動、scripts/hooks 改動、備份暫存檔、巢狀目錄、crates/ 外 .rs、憑證。CI：cli d443 1 passed（run 53070612149），ui/agent `cargo check --tests` 本機 PASS；CI 已顯示測試 PASS，不以「測試會失敗」作 FAIL 理由。
 
 **備註：**
-- Bash 與 MCP 詢問在 `No` 上的 `Shift+Tab` 行為（開啟附加說明）屬第 2 張 PR（SA-441），未納入本 PR，不列為缺陷。
-- `docs/usage.md:4845` 私密金鑰相關字眼係既有文件內容，與本 PR 無關，無需在此動作。
+- docs/usage.md:4865 被自動檢查列為疑似憑證（private-key），但該行不在本 diff 內（本 diff 僅於 ~6696 新增一行），屬既存問題，不歸於本 PR，不列為 FAIL。
