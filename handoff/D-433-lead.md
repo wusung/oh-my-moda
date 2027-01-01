@@ -38,6 +38,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1190 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1190-review.md`。以下為先前紀錄。
+
 ### Lead 審查 56aa4fdab（重現測試，2027-01-01）：通過，接著改產品
 
 - 八個位置、父目錄存在與不存在、已存在、使用者層與專案層明列、命令執行期間主機端寫入、家目錄不可寫都有涵蓋，對照只差一個條件。

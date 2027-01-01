@@ -138,3 +138,7 @@ focus-out 後重新起算或接續、聚焦時是否顯示倒數；單選自填�
 - `f01a69ff7`（修正後）`sa187_`：20 passed、0 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53020831225
 - `f69cda857`（修正前）`sa187_seg3_`：1 passed、6 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53020847523
 - 之後的 `6161e84dc` 只改筆記。
+
+### lead 稽核（2027-01-01）
+
+未結。`SA-187-seg3-swe-20262775` 領先 main 5 個 commit，無 PR。等第 2 段的 PR #1171 合入（其 `lint` 目前失敗），之後併 main、建放行腳本。

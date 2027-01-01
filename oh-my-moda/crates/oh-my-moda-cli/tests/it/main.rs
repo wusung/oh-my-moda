@@ -311,7 +311,7 @@ mod d383_skill_allow_trust;
 // d417
 // d418
 // d419
-// d420
+mod d420_session_start_long;
 // d421
 // d422
 // d423
@@ -578,7 +578,7 @@ mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
 // sa366
-// sa369
+mod sa369_catalog;
 // sa370
 // sa371
 // sa372
@@ -610,7 +610,7 @@ mod sa395_tools_support;
 // sa396
 mod sa403_managed_text;
 mod sa403_version_gate;
-// sa415
+mod sa415_param_rules;
 // sa416
 // sa417
 // sa420

@@ -23,3 +23,47 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1131 CI FAIL（run 53055060601）（head 6f4aeb91a328795389e16bb9308a0c5f6a9ed408）
+**來源：** 任務分支 `D-120-swe-20262799` 的 PR #1131 CI FAIL（run 53055060601）（head 6f4aeb91a328795389e16bb9308a0c5f6a9ed408），PR https://github.com/wusung/oh-my-moda/pull/1131
+**失敗項目**：CI FAIL（run 53055060601）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 53055060601 job=lint
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1131 review agent FAIL（head 6f4aeb91a328795389e16bb9308a0c5f6a9ed408）
+**來源：** 任務分支 `D-120-swe-20262799` 的 PR #1131 review agent FAIL（head 6f4aeb91a328795389e16bb9308a0c5f6a9ed408），PR https://github.com/wusung/oh-my-moda/pull/1131
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-120｜實作缺陷｜Windows `cargo build --workspace` 編譯失敗:`oh-my-moda/crates/oh-my-moda-cli/src/commands/background/ipc.rs:346` `use tokio::net::unix::OwnedWriteHalf;` 與 `:347` `use tokio::net::UnixListener;` 未以 `#[cfg(unix)]` 保護，而 `oh-my-moda/crates/oh-my-moda-cli/src/commands/background/mod.rs` 以 `pub(crate) mod ipc;` 無條件註冊該模組；在 windows-latest 上執行 `cargo build --workspace`（`.github/workflows/ci.yml:664-666`）會以 unresolved import（E0432）中斷編譯。輸入:windows-latest 上 `cargo build --workspace`；錯誤結果:`tokio::net:
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1131 CI FAIL（run 53062063159）（head 104e5aee3e2b1a1a2af383880a451b5ded2e1838）
+**來源：** 任務分支 `D-120-swe-20262799` 的 PR #1131 CI FAIL（run 53062063159）（head 104e5aee3e2b1a1a2af383880a451b5ded2e1838），PR https://github.com/wusung/oh-my-moda/pull/1131
+**失敗項目**：CI FAIL（run 53062063159）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 53062063159 job=lint
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1131 CI FAIL（run 53078678715）（head ede716ec452401d29530e625cca5e401714aedb0）
+**來源：** 任務分支 `D-120-swe-20262799` 的 PR #1131 CI FAIL（run 53078678715）（head ede716ec452401d29530e625cca5e401714aedb0），PR https://github.com/wusung/oh-my-moda/pull/1131
+**失敗項目**：CI FAIL（run 53078678715）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 53078678715 job=lint
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

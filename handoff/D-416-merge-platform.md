@@ -2,9 +2,9 @@
 **PR:** #1175 https://github.com/wusung/oh-my-moda/pull/1175
 **分支：** D-416-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-416-swe-20262796
-**Head：** 00299743b01b7ccb45d4e3ff8f79dec691ae42fa
+**Head：** 4f711870bb30d1c05b8e38d9e2253dcccd82b8d2
 **標題：** 停用 hook 的設定也套用到狀態列命令
-**開立：** task_pr.py 2027-01-01 03:50:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 11:55:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-416
@@ -17,11 +17,11 @@
 - 專案設定的 `disableAllHooks: false` 不能解除使用者的停用。會話中改設定檔，限制仍然有效。
 - `--bare` 本身不停用狀態列命令，與 Claude Code 相同。
 
-Commit `00299743b`（其他相關測試由本 PR 的 CI 執行）：
+Commit `4f711870b`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-config `--lib`：1329 項通過（run 53019520949）
-- oh-my-moda-cli `d416_`：6 項通過（run 53020044414）
-- oh-my-moda-cli `d174_`：24 項通過（run 53021187907）
-- oh-my-moda-cli `sa096_`：5 項通過（run 53025052799）
+- oh-my-moda-config `--lib`：1344 項通過（run 53083755547）
+- oh-my-moda-cli `d416_`：6 項通過（run 53084085128）
+- oh-my-moda-cli `d174_`：24 項通過（run 53084424615）
+- oh-my-moda-cli `sa096_`：5 項通過（run 53084751777）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

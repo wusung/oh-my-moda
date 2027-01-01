@@ -185,6 +185,18 @@ k5 的原始輸出（完整內容在 `/home/ubuntu/Workspace/oh-my-moda/docs/arc
 
 **第 1 個 commit 不等前置，現在就做：** 它只新增 `attach.rs` 與測試，從目前的 main 開出。三種情況（non-dumpable、經 `systemd-run` 啟動、`NestedUserns`）任一種不成立就停下回報，後面的設計要重談，所以愈早知道愈好。第 2～5 個 commit 等前置都合入、把 main 併入本分支後再做。
 
+### Lead 審查 commit 1（2027-01-01）：產品端通過，退回測試（給 swe-20262775）
+
+CI run 53083817995：`d439_remask` 三項全部 FAILED（`d439_remask.rs:100`）。commit 前只跑了 `cargo check`，上面「三種前提已驗證成立」沒有實跑依據；以後沒跑過的測試寫「未執行」。
+
+CI 紀錄內沙盒命令的實際輸出是對的（掛載前 `SECRET`、`entry`、`ro-writable`；掛載後 `hidden-unreadable`、`dir-listed`、`ro-denied`、`pin-writable`、`pin-unmovable`），所以前提成立、`attach.rs` 不用改。
+
+只改測試：`request.split("---after").nth(1)` 切到的是**命令文字**裡的 `---after`（整個 request JSON 含指令本身），取到的是指令後半加上掛載前的輸出。後果有兩個：`SECRET` 斷言必定失敗；`hidden-unreadable` 等五個字串比對到指令文字，什麼都沒掛也會過。改成從 request 取出 `tool_use_id == "t1"` 的 tool_result，解出 `stdout`，以 `---after\n` 切前後兩段：前段必須含 `SECRET`、`entry`、`ro-writable`；後段必須逐行等於預期、不含 `SECRET`、`entry`。
+
+改完 commit 後停下，回報 lead。手上的 D-383、D-441 做完再接。
+
+給第 2 個 commit 的提醒：`cover()` 遇到目標已是掛載點就回 `already`，不比較保護強度（例：原本是可寫或固定掛載、現在要唯讀）。接監看時要處理。
+
 ### Commit 1：前提驗證已完成（2027-01-01）
 
 **commit:** 68ddd8535 `D-439: 沙箱補掛命名空間加入與掛載（第 2 段）`
@@ -205,3 +217,7 @@ k5 的原始輸出（完整內容在 `/home/ubuntu/Workspace/oh-my-moda/docs/arc
 **下一步：** 第 2～5 個 commit 等前置（D-375、D-429、D-426、D-433、D-439 第 1 段）合入 main、把 main 併入本分支後再做。
 
 停下等審查。
+
+### lead 稽核（2027-01-01）
+
+未結。commit 1（`68ddd8535`）待 lead 審查；第 2～5 個 commit 等 D-375、D-429、D-426、D-433 與 D-439 第 1 段合入。
