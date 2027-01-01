@@ -1,6 +1,7 @@
 **Task ID:** D-403
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
 **優先度：** Medium，小單；SA-416 合入後派（同改 `connection.rs`）
+**前置：** SA-416。
 
 # MCP stdio 伺服器的單行輸出加上大小上限
 
@@ -29,3 +30,7 @@
 - 每個 commit 後把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-416 合入。

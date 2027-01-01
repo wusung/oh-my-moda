@@ -191,4 +191,46 @@ sys.stdout.flush()
 sys.exit(0 if all(ok for _,ok in RES) and len(RES)>=16 else 1)
 PY
 timeout 900 python3 -I "$ROOT/drive.py" "$ROOT" "$(command -v "$BIN")"; rc=$?
-echo "  輸出目錄：$ROOT"; exit $rc
+echo "  輸出目錄：$ROOT"
+# ===== 2027-01-01 補測：未信任資料夾、config 與 defaults 相同、真正觸發分類器（-p／互動）、deny 與 disableAutoMode 的對照 =====
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+python3 -I - "$SB" "$(command -v "$BIN")" "$HERE" D-191 <<'PY2' || rc=1
+import sys; sys.path.insert(0, sys.argv[3]); from qa_lib import *
+BAD = ("PJ_", "PL_", "PO_")
+def four(m): return {"autoMode": {"environment": [m + "_E"], "allow": [m + "_A"], "soft_deny": [m + "_S"], "hard_deny": [m + "_H"]}}
+LAYERS = dict(project=four("PJ"), local=four("PL"), ommd_json=four("PO"))
+def answer(cmd="python3 -c 'open(\"made\",\"w\")'"):   # touch 之類的工作目錄內寫入會直接放行，不經分類器
+    main = script([("bash", {"command": cmd})])
+    return lambda r: {"text": "allow"} if "You are a permission classifier" in json.dumps(r["req"]) else main(r)
+cls = lambda c: [r for r in c.reqs if "You are a permission classifier" in json.dumps(r["req"])]
+marked = lambda c: [m for m in BAD for r in c.reqs if m in json.dumps(r["req"].get("system", "")) + text_of(r["req"].get("messages"))]
+trust = {"OMMD_TRUST_WORKSPACE": "1"}
+for tag, env in (("t", trust), ("u", {})):
+    name = "已信任" if env else "未信任"
+    cfg = Case(tag + "cfg", env=env, **LAYERS).run("auto-mode", "config"); dfl = Case(tag + "dfl", env=env).run("auto-mode", "defaults")
+    check("06x-config-" + tag, cfg.rc == 0 and dfl.rc == 0 and json.loads(cfg.out) == json.loads(dfl.out), "%s：config 與 defaults 相同=%s" % (name, json.loads(cfg.out) == json.loads(dfl.out)))
+    cr = Case(tag + "crit", env=env, **LAYERS).run("auto-mode", "critique")
+    check("06x-crit-" + tag, cr.rc == 0 and len(cr.reqs) == 0, "%s：critique rc=%d 請求=%d 輸出=%s" % (name, cr.rc, len(cr.reqs), one(cr.out + cr.err, 150)))
+    c = Case(tag + "auto", answer(), env=env, **LAYERS).run("--permission-mode", "auto", "-p", "go")
+    check("06x-auto-p-" + tag, len(cls(c)) >= 1 and os.path.exists(c.proj + "/made") and not marked(c),
+          "%s -p：分類器請求=%d，命令放行執行=%s，含專案標記=%s" % (name, len(cls(c)), os.path.exists(c.proj + "/made"), sorted(set(marked(c)))))
+c = Case("tui", answer(), env=trust, **LAYERS)
+dbg = c.d + "/dbg.log"; c.tui("--permission-mode", "auto", "--debug-file", dbg)
+up = c.wait(PROMPT, 30); c.key("go"); done = c.wait("STUB-DONE", 40); time.sleep(1); s = c.screen(); c.tm("kill-session", "-t", c.tag)
+check("06x-auto-tui", up and done and len(cls(c)) >= 1 and os.path.exists(c.proj + "/made") and not marked(c),
+      "互動：分類器請求=%d，執行=%s，含專案標記=%s" % (len(cls(c)), os.path.exists(c.proj + "/made"), sorted(set(marked(c)))))
+log = open(dbg).read() if os.path.exists(dbg) else ""
+check("10x-tui", done and "autoMode" not in s and log.count("ignored autoMode") >= 3 and not any(m in "".join(l for l in log.splitlines() if "autoMode" in l) for m in BAD),
+      "互動畫面含 autoMode=%s；debug log 的 ignored autoMode 行=%d" % ("autoMode" in s, log.count("ignored autoMode")))
+for tag, perms in (("dn", {"deny": ["Bash"]}), ("dnc", {})):
+    c = Case(tag, answer(), env=trust, project=dict(four("PJ"), permissions=perms)).run("--permission-mode", "auto", "-p", "go")
+    made = os.path.exists(c.proj + "/made")
+    check("09x-deny" + ("" if perms else "-ctl"), made != bool(perms), "%s：命令執行=%s" % ("專案檔 deny Bash" if perms else "對照（無 deny）", made))
+for tag, extra in (("da", {"disableAutoMode": "disable"}), ("dac", {})):
+    c = Case(tag, answer(), env=trust, project=dict(four("PJ"), **extra)).run("--permission-mode", "auto", "-p", "go")
+    made, gate = os.path.exists(c.proj + "/made"), "disableAutoMode" in c.out + c.err
+    check("09x-disable" + ("" if extra else "-ctl"), (not made and gate and not cls(c)) if extra else (made and not gate and len(cls(c)) >= 1),
+          "%s：閘門訊息=%s 分類器請求=%d 命令執行=%s" % ("專案檔 disableAutoMode" if extra else "對照（無 disableAutoMode）", gate, len(cls(c)), made))
+finish()
+PY2
+exit $rc

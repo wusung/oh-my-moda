@@ -88,7 +88,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, mcp_refusals: McpRefusa
             commands::install::run(install_args).await;
         }
         Some(Commands::Keybindings) => commands::keybindings::run(),
-        Some(Commands::Doctor) => commands::doctor::run().await,
+        Some(Commands::Doctor { licenses }) => commands::doctor::run(licenses).await,
         Some(Commands::Hooks) => commands::hooks::run(),
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);

@@ -42,7 +42,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-01（工具定義）：新增內建 `EnterWorktreeTool` 與 `ExitWorktreeTool`（`crates/oh-my-moda-agent/src/tool/enter_worktree_tool.rs`、`exit_worktree_tool.rs`）。輸入 schema：
   - `EnterWorktreeTool`：`name?`（字串，工作樹名稱，對應分支名 `worktree-<name>`）、`path?`（字串，既有 worktree 路徑）。若兩者皆未提供則視為錯誤；若同時提供則以 `path` 為優先（切換既有 worktree）。
   - `ExitWorktreeTool`：無輸入參數。
-- FR-189-02（建立新 worktree）：當僅提供 `name` 時，在 `.claude/worktrees/` 目錄下建立子目錄 `<name>`（分支 `worktree-<name>`）（若目錄不存在則自動建立），並在此路徑上執行 `git worktree add -b worktree-<name> <base>`，其中 `<base>` 依據 `worktree.baseRef` 設定：`fresh` 則使用當前主分支（如 `main`）的最新提交；`head` 則使用當前 HEAD。若 `.claude/worktrees/` 不存在則先建立。
+- FR-189-02（建立新 worktree）：當僅提供 `name` 時，在 `.claude/worktrees/` 目錄下建立子目錄 `<name>`（分支 `worktree-<name>`）（若目錄不存在則自動建立），並在此路徑上執行 `git worktree add -b worktree-<name> <base>`，其中 `<base>` 依據 `worktree.baseRef` 設定：`fresh` 有遠端時使用 `origin/<預設分支>`（不含本機領先的 commit），**沒有遠端時使用當前 HEAD**（不退到本機 `main`／`master`；照 CC 2.1.358 實測，PM 2027-01-01）；`head` 使用當前 HEAD。`isolation: worktree` 用同一規則。若 `.claude/worktrees/` 不存在則先建立。
 - FR-189-03（切換既有 worktree）：當提供 `path` 時，驗證該路徑是否為有效的 git worktree（包含 `.git` 目錄與工作樹連結）；若有效則將當前工作目錄切換至該路徑；若路徑位於 `.claude/worktrees/` 外部，則需要使用者核准，見 FR-189-13。
 - FR-189-04（worktree 內部存取限制，2026-12-24 改寫，D-250）：讀取不受隔離限制，走一般權限流程（D-032）。寫入的限制見 FR-189-22～25。原條文「僅允許 worktree 內的路徑，可由 `--add-dir` 或權限規則放行」與 CC 不符，取消。
 - FR-189-05（ExitWorktree 行為，2026-12-24 改寫，D-249）：回到進入前的目錄，並依參數保留或移除 worktree，見 FR-189-26。
@@ -223,7 +223,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 以 `name` 進入後結束，在**該 worktree 內** `--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同。在主工作樹 `--continue` 不載入它（FR-189-30）。`--continue` 沒有載入先前的會話時，視為全新的會話。（PM 2026-12-31：非互動且沒有可續接的會話時，以 REQ-010 FR-010-10 為準，exit 1；本句只適用互動模式。）
   - 不帶 resume 的新會話、fork 的會話執行 `ExitWorktreeTool` → 錯誤，worktree 還在。
   - 從主工作樹 resume 進入過 w 的會話 → 寫入 w2 被拒絕。
-- AC-189-20（狀態檔不可信，單元或整合測試）：使用者層的狀態檔改成符號連結、損毀的 JSON、相對路徑，或指向主工作樹、已取消登記的 worktree、另一個庫 → 都不採用，隔離依目前目錄判斷，`ExitWorktreeTool` 不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
+- AC-189-20（狀態不可信，單元或整合測試；PM 2026-12-31 裁決）：(a) **狀態檔本身**是符號連結、損毀的 JSON、相對路徑 → 忽略，隔離依目前目錄判斷。(b) 狀態檔可讀但**目標驗證不過**（已取消登記、另一個庫、指向主工作樹）→ 依 FR-189-28 處理，指向主工作樹者不清除狀態。兩者 `ExitWorktreeTool` 都不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
 - AC-189-21（離開時的異常）：
   - 以 `git worktree lock` 鎖住後離開 → 移除失敗，`pwd` 仍在該 worktree，解鎖後可再次離開。
   - 原目錄已刪除 → 回到主工作樹，worktree 移除。
@@ -444,3 +444,63 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 - 2026-12-23：依 PM 審查更正 `.worktreeinclude`（D-171）。初版誤寫為「允許存取的額外路徑清單」，CC 的用途是把被忽略的檔案複製到新 worktree。修訂 CC 行為要點、FR-189-08、AC-189-07、OQ-4，新增 AC-189-12；FR-189-08 (a)、AC-189-07 涵蓋 `--worktree` 與子代理的 worktree。PM 實測三版：內容為 `/` 或絕對路徑時，現行程式會關閉 worktree 寫入隔離。
 - 2026-12-31：D-341。新增 FR-189-30、AC-189-38、39，修改 AC-189-19（CC 2.1.358 實測）。
 - 2027-01-01（sa，lead 派工）：位置統一為 `<repo>/.claude/worktrees/<name>`、分支 `worktree-<name>`，`--worktree` 與 `EnterWorktree` 共用（lead 2026-12-23 裁決；SPEC-next5 第 1 節）。修訂 FR-189-02、FR-189-16、AC-189-15、16（AC-189-01 原文已是此命名）。舊目錄 `.ommd-worktrees/` 不搬不刪、同名沿用並提示。
+
+# CC 2.1.358 實測：worktree 起點 `baseRef`（sa 2027-01-01，`docs/architecture/SA-391/`）
+
+| 情境 | 未設定／`fresh` | `head` |
+|---|---|---|
+| 無遠端、功能分支領先 `main` | **HEAD**（功能分支） | HEAD |
+| 無遠端、在 `main` | HEAD | HEAD |
+| 無遠端、detached HEAD | HEAD（detached commit） | HEAD |
+| 有遠端、本機 `main` 領先 `origin/main`、人在 `main` | **`origin/main`**（不含本機領先的 commit） | HEAD |
+| 有遠端、人在功能分支 | **`origin/main`** | HEAD |
+| 有遠端但無 `origin/HEAD`、功能分支 | `origin/main` | HEAD |
+
+`EnterWorktree` 與代理 `isolation: worktree` 六種情境結果相同；未提交的檔案都不帶入。
+
+**與 FR-189-02 不符（兩處）：** `fresh` 寫的是「目前主分支（如 `main`）的最新提交」。CC：(1) 有遠端時取**遠端追蹤分支** `origin/<預設分支>`，不是本機 `main`；(2) 沒有遠端時取 **HEAD**，不是本機 `main`／`master`。REQ-332 C9 與 CC 一致。是否改 FR-189-02 待 pm。未測：遠端可連線時是否先 fetch、預設分支非 `main`。
+
+## CC 2.1.358 實測：`.worktreeinclude`、`--worktree`、巢狀建立（sa 2027-01-01，SA-189，`docs/architecture/SA-189/`）
+
+暫存 repo（`origin/main` 在 c1，本機 main 多一個 c2）、隔離 HOME、`-p`。
+
+| 項目 | 結果 |
+|---|---|
+| 列在 `.worktreeinclude` 且被 gitignore 的檔 | 複製，含 `.claude/settings.local.json`、`.claude/` 下其他檔與子目錄、`.mcp.json` |
+| 列出但未被 gitignore 的檔 | 不複製 |
+| 被忽略的 symlink（指向 repo 外的檔、目錄，或 repo 內的 `.env`） | 不複製 |
+| `--worktree` 起點 | 預設與 `fresh`＝`origin/main`（c1）；`worktree.baseRef: "head"`＝本機 HEAD（c2）。**有套用** |
+| 同名再開 | 沿用既有 worktree，不重新複製、不覆蓋改過的檔，保留未提交檔 |
+| 目錄已手動刪除、分支與登記仍在 | 重新建立成功 |
+| `-p` 未信任專案、`--restricted` | 照常複製 |
+| 300MB 單檔＋3000 個檔 | 全部複製，未見上限 |
+| linked worktree 內 `EnterWorktree name`、`--worktree` | 建在**主 repo 根**的 `.claude/worktrees/`，`.env` 來自主 repo，不是目前的 linked worktree |
+
+未測：互動模式的未信任專案、managed 限制。
+
+**PM 裁決（2027-01-01，SA-189）：照 CC。** (1) `.worktreeinclude` 列出且被忽略的 `.claude/` 下檔案與 `.mcp.json` 要複製（取代派工單 S6 對這兩者的略過；`.git`、巢狀 repo、其他 worktree 仍略過）。(2) `--restricted` 與未信任的 `-p` 照常複製（取代「`--restricted` 不複製」）。(3) symlink、未忽略檔不複製，無上限；同名沿用不重新複製；linked worktree 內一律建在主 repo 根，`.worktreeinclude` 來源為主 worktree。
+
+**PM 裁決（2027-01-01，SA-364）：** 狀態檔指向主工作樹時，照 FR-189-28「驗證不過」處理（`-p` 中止、保留狀態）。啟動時 `--teleport`、`--session-id` 不切換目錄。
+
+**PM 裁決（2027-01-01，SA-364 未測項實測後）：**
+- 啟動目錄屬另一庫：**維持 FR-189-28（不切換、保留狀態），與 CC 不同。** 安全理由：切過去會讓啟動庫的專案權限規則與 hooks 作用在另一個庫的檔案上。
+- `--restricted`：worktree 在啟動目錄範圍內照 CC 切換；範圍外不切換（CC 未測，從嚴）。
+- 啟動時 `--resume`／`--continue`：照 CC，專案設定、hooks、MCP 只載入**啟動目錄**的，切換後不重載、不得改從 worktree 載入。
+- 互動 `/resume`：照 CC，切目錄並重載 MCP（`.mcp.json` 照常需核准），`SessionStart` hooks 不改用 worktree 的。
+- `Keep worktree` 離開後 resume 不切回（照 CC）。
+
+## CC 2.1.358 實測：resume 回到 worktree 的未測項（sa 2027-01-01，SA-364，`docs/architecture/SA-364/`）
+
+主工作樹與 worktree 各放不同的 `.mcp.json` 與 `SessionStart` hook。
+
+| 情境 | 結果 |
+|---|---|
+| 主工作樹 `-p --resume <id>` | 切到 worktree；MCP 與 hook 只載入**啟動目錄**的，不重載 |
+| **啟動目錄屬另一個庫** | **照樣切到原 worktree**，結束碼 0（與 FR-189-28「啟動目錄屬於另一個庫 → 無法確認」不同，請 pm 裁決） |
+| git 執行失敗 | 結束碼 1、`could not verify worktree … binding is kept`（與 FR-189-28 一致） |
+| `--restricted --tools Bash` | 照樣切到 worktree |
+| 互動 `/resume`（選單 `ctrl+w`） | 切到 worktree；**重載 MCP**（worktree 與其上層的 `.mcp.json`）；`SessionStart` 仍只見主工作樹的 hook |
+| 互動會話 `/exit` 選 `Keep worktree` 之後 resume | 不再切回（視同已離開）；`--resume` 與 `/resume` 相同 |
+
+互動 `/resume <id>` 與 `-p` 建立的會話在選單中看不到（回 `was not found`／`No sessions`）。
+

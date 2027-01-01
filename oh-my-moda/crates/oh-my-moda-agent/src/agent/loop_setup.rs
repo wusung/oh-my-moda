@@ -4,7 +4,10 @@
 use super::system_prompt_parts::{read_claude_md, SystemPromptSource};
 use super::{Agent, AgenticLoop};
 use crate::scratchpad::Scratchpad;
+use crate::tool::{ExitPlanMode, Tool};
 use oh_my_moda_config::settings::HookMatcher;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 impl Agent {
     /// 目前 `default_agent_type` 對應代理定義的 hook 群組；沒有時為空（SA-392）。
@@ -15,8 +18,19 @@ impl Agent {
             .unwrap_or_default()
     }
 
+    /// 已綁定會話時，計畫檔以會話 ID 命名，閘門與 `ExitPlanMode` 看到同一個 ID。
+    /// 未綁定時（`--no-session-persistence`）沿用工具自己的固定 ID，不隨回合改變。
+    fn bind_plan_files(&self, tools: &mut HashMap<String, Arc<dyn Tool>>) {
+        let Some(id) = self.session_id else { return };
+        let plan = tools.get("ExitPlanMode").and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>());
+        if let Some(bound) = plan.map(|tool| tool.bound(&id.to_string())) {
+            tools.insert("ExitPlanMode".to_string(), Arc::new(bound));
+        }
+    }
+
     pub(crate) async fn new_loop(&self, session_id: &str, scratchpad: &Scratchpad) -> AgenticLoop {
-        let tools = self.tools_for_run();
+        let mut tools = self.tools_for_run();
+        self.bind_plan_files(&mut tools);
         let parts = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);
         let claude_md = self.claude_md.clone();
         let claude_md_block = read_claude_md(&claude_md);

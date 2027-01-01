@@ -151,3 +151,12 @@ fn an_edited_rule_replaces_the_offered_one() {
     assert_eq!(dialog.resolve(chosen(0, Some("also z"))), (Answer::Yes, Some("also z".to_string())));
     assert_eq!(dialog.resolve(chosen(2, Some("use y"))), (Answer::No, Some("use y".to_string())));
 }
+
+/// REQ-407 FR-407-16：只有 Bash 詢問讓第 1 項的 Shift+Tab 開始輸入附加說明。
+#[test]
+fn sa441_only_bash_amends_on_back_tab() {
+    for (tool, want) in [("bash", Some(0)), ("read", None), ("write", None), ("webfetch", None), ("mcp__s__t", None)] {
+        let (dialog, _) = shown(tool, json!({}), "why", SCREEN);
+        assert_eq!(dialog.menu.amend_on_back_tab, want, "{tool}");
+    }
+}

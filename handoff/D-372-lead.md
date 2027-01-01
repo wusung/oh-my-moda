@@ -67,3 +67,7 @@
 ### swe-20262792：放行結果
 
 PR #1141 https://github.com/wusung/oh-my-moda/pull/1141
+
+### lead 稽核（2027-01-01）
+
+**Done：** PR #1141 已開（MERGEABLE、檢查無失敗），後續由 PR 審查與合併追蹤。
