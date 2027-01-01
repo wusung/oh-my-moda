@@ -2,9 +2,9 @@
 **PR:** #1159 https://github.com/wusung/oh-my-moda/pull/1159
 **分支：** D-358-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-358-swe-20262788
-**Head：** 529b2522a09327c7b951fb3ce8365e270e95f5d2
+**Head：** e5ed851e03d97cd91bfabbf0ff65497e8d653414
 **標題：** D-358、D-359: 裸模式判定一致，且不啟動設定中的 MCP 伺服器
-**開立：** task_pr.py 2027-01-02 05:56:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 06:05:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-358
