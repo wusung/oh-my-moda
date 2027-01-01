@@ -114,8 +114,8 @@ pub(crate) async fn migrate(pending: Pending, sandbox: Option<SandboxRun>, m: Mi
     // ---- 守衛已解除 ----
 
     let mut message = format!(
-        "Command did not complete within its {}s timeout and was moved to the background\ntask_id: {}\noutput_file: {}",
-        m.timeout.as_secs(),
+        "Command did not complete within its {}ms timeout and was moved to the background\ntask_id: {}\noutput_file: {}",
+        m.timeout.as_millis(),
         task_id,
         output_file.to_string_lossy()
     );
