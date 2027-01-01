@@ -31,6 +31,15 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1196 已合入 main（`4b701dd58fee`）；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1196-review.md`。
+
 ### lead 稽核（2027-01-01）
 
 未派。等 SA-415（PR #1142）合入。
+
+### Lead（2027-01-01）：swe-ommd 已接手，前置未滿足，先不改程式
+
+自動派工在前置合入前把本單給了 swe-ommd（`D-391-swe-20262825.md`）。歸屬不變，不派給 swe-N。
+
+- swe-ommd：#1142（SA-415）合入 main 前不改程式。合入後在 worktree 併 main，再依本單實作。
+- #1142 目前 CI 全過、與 main 無衝突，等 review 與合併。

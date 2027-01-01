@@ -1,0 +1,29 @@
+**Task ID:** D-433
+**來源：** 推進器（pr_pump.py scan）：分支 `D-433-swe-20262792` 的 PR #1190 與 main 衝突（head edd623e42d81140776ade62abf1516feec7b53e1），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-433-swe-20262792 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-433-swe-20262792 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-433-swe-20262792 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-433` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1190 merge-guard FAIL（head e7b661cc6035b59da5f90e94f59246461941405d）
+**來源：** 任務分支 `D-433-swe-20262792` 的 PR #1190 merge-guard FAIL（head e7b661cc6035b59da5f90e94f59246461941405d），PR https://github.com/wusung/oh-my-moda/pull/1190
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/D-350-merge-platform.md handoff/D-353-merge-platform.md handoff/D-391-merge-platform.md handoff/D-400-verify-fail.md handoff/D-407-merge-platform.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-433` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1190 merge-guard FAIL（head 594dee1756a73ca7ec15e08faecb16ceae3bb124）
+**來源：** 任務分支 `D-433-swe-20262792` 的 PR #1190 merge-guard FAIL（head 594dee1756a73ca7ec15e08faecb16ceae3bb124），PR https://github.com/wusung/oh-my-moda/pull/1190
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/D-120-round-limit-lead.md handoff/D-120-verify-fail.md handoff/D-353-merge-platform.md handoff/D-393-merge-platform.md handoff/D-433-merge-platform.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-433` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

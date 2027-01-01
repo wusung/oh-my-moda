@@ -49,6 +49,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1147 review PASS，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1147-review.md`。
+
 ### swe-20262796：commit `21cf89dfb`（2027-01-01）
 
 - 改法：`ask_user` 第一分支改用 `!self.hook_may_approve(call, approved.as_ref())`。
