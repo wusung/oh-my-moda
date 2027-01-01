@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1225-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** cdfd8d9d78fbbf9302da608f6f4127a8c5decfb0
+**Review：** PASS
+
+**備註：**
+- CI 已於 GitHub 跑通三項先前失敗的測試（d276_plugin_archive、sa134_plugin_install_git、sa384_plugin_mcp_policy，QUICK PASS 三筆 run 均 PASS），不以測試失敗列 FAIL。
+- build／test／lint 與 merge-guard 由合併腳本另判，本審查不覆蓋；本 PR 未改動 scripts／hooks／.claude／.github／AGENTS.md，亦無巢狀重複目錄、備份暫存檔、衝突標記或憑證。
+- 實作對齊 REQ-333：B1 `mcp list/get/remove` 與 `/mcp` 列出外掛伺服器並標示來源，`mcp remove` 對 `plugin:` 名稱回覆 `plugin disable/uninstall` 並 exit 1；B2 `plugin validate` 複用 agent `mcp::load` 規則，無 `mcpServers` 鍵時不誤判整個 manifest，`Found` 訊息列出各元件數量；B3 `install/update` 寫 `mcp_notified=true` 並告知 MCP 伺服器，`--json` 增加 `mcpServers`/`agents`/`commands` 三欄，`agents`/`commands` 經 `component_counts` 取自 `unsupported::counts`。

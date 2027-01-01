@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1230-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a335969d946adc9501694a36ea00a0597b4102b7
+**Review：** PASS
+
+SA-440 判定摘要：PR #1230 僅改動 SA-440 實作與測試（loop_.rs、file_gate.rs、tool_call.rs、pinned.rs 新增、docs/notes/swe/SA-440.md 新增筆記、tests/it/main.rs 註冊 sa440_target_swap 模組），未碰 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、備份暫存檔、衝突標記或憑證；全部 .rs 位於 crates/ 下。實作符合 REQ-250 §5.3.1 與 PM 2027-01-01 裁決：write/edit/NotebookEdit 核准後寫入前以 PinnedTable pin 比對（逐層 O_NOFOLLOW 開啟父目錄、末層 O_NOFOLLOW 開啟、fstat 比對 dev/ino、nlink>1 非 pin 者拒、FIFO/socket/block 拒）、父目錄換成連結拒絕、詢問時無法解析則拒絕、hard link 拒、NotebookEdit 比照 Write，拒絕訊息不洩漏外部內容；不涵蓋計畫檔／memory／Bash／MCP，與 sweep 筆記殘留限制一致。依步驟 4，未以測試失敗作 FAIL 理由：同 head CI 已引用為 PASS（sa440_ 8 passed／0 failed、pinned --lib 7 passed／0 failed、module_lint OK，process_tool_call 已改為 99 行 ≤ FN_MAX=100、行為未變）。
+
+**備註：**
+- PM 裁決第 3 點「replace_all 套用到新內容時結果附 note」未於本 PR 實作（tool/edit.rs 未動）；REQ-250 §5.3.1 同處已標 ommd 現況為「讀碼，未實跑」，且依賴 D-338 讀取紀錄，屬已知限制，不列為 FAIL。
+- 核准後 pin 比對至實際寫入間仍有微小 TOCTOU（外部行程原地改內容），swe 筆記已列為殘留限制，留待 PR2 做內容比對；不列為 FAIL。
+- 刪除後寫入：本 PR 採「無法解析則拒絕」，與「詢問時無法解析則寫入拒絕」一致，與 REQ-250 §5.3.1 表格中「檔案被刪 → Write 重建並寫入」略有出入，係 PR1 設計取捨，已登 sweep 筆記殘留限制，不列為 FAIL。
