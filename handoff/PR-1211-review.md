@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1211-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0541140793d8e700483e64fb9fb6db46027c1ec0
+**Review：** PASS
+
+摘要：SA-327（PR #1211，head 0541140793d8e700483e64fb9fb6db46027c1ec0）四個 commit 僅改動 crates/oh-my-moda-agent 與 crates/oh-my-moda-config，內容與合併單「改了哪些檔與原因」完全一致：新增 tool/blocking.rs 與其測試，將 read／glob／grep 的同步讀檔搬進阻塞執行緒，並在阻塞執行緒內以 thread_local 還原 read_fence 圍欄與 output_limit 上限；future 被丟棄時 Cancelled 為真並 abort 執行緒工作，work 逐檔檢查後提早結束，panic 回傳工具錯誤且不帶出檔案內容；read／glob／grep／file_access 的 hidden 參數改為 &Arc<HiddenPaths>；loop_/tool_call、loop_/file_gate、loop_/interrupted 增加 call_id 並傳至 tool_started；history/live_turn 用 running HashSet 與 finished HashMap 取代單一 tool_running 旗標，finish_interrupted 依序以 finished 真正結果 → 執行中 RUNNING → 未開始 SKIPPED。四項驗收條件對應的測試（fence_applies_in_the_blocking_thread、long_read_is_still_saved、interrupted_batch_keeps_finished_results；escape_stops_a_search 為 PTY 整合測試，合併單已標註不在本 PR lib 測試範圍、留待下一輪）與 diff 中新增／適配的測試一一對應。REQ-172 FR-172-22（glob/grep 不洩漏外部檔名）在圍欄進入阻塞執行緒後仍能判斷，未放寬。
+
+自動檢查未列出 crates/ 外 .rs、巢狀重複目錄、備份／暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 改動、資源或策略路徑、憑證。未發現可重現的缺陷（無輸入／狀態→錯誤結果的 file:line）、未達成的驗收條件，亦無安全或資料遺失問題，與任務無關的改動，判 PASS。
+
+備註：
+- 本單只做只讀審查，合併由 platform 經 pr-merge.sh 或使用者在 GitHub 執行；CI build/test/lint 與 merge-guard 由腳本另判，不在此判定內。
+- escape_stops_a_search 為 PTY 整合測試，合併單已標註未實測、留待下一輪，不作為本輪 PASS 與否的條件。
+- 三項 lib 測試之 QUICK PASS 結果來自合併單所載 GitHub runner 執行；本輪未重新執行完整 cargo test --workspace。

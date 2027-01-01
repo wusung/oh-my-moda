@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1210-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bcfb5f36cd2d49cd2f58bab1bca8423c7f93d55f
+**Review：** PASS
+
+D-446（PR #1210）：`--dangerously-skip-permissions` 現經 `setup::effective_permission_mode()` 接入 `load_cli_settings` 與互動模式 `apply_mode_with_notice`，等同 `--permission-mode bypassPermissions`，與 `--permission-mode` 共用 `apply_gate` 閘門；同時給其他 `--permission-mode` 值時以旗標為準並於 stderr 印一行說明。新增 `tests/it/d446_skip_permissions.rs` 五項測試（含 `d446_flag_keeps_deny_rules` 驗證旗標不繞過 `permissions.deny`），並已在 `tests/it/main.rs` 字母序登記；文件同步更新 `docs/notes/swe/D-446.md` 與 `docs/usage.md`。逐項符合合併平台單驗收條件與 REQ-293 AC-293-01（旗標不略過資料夾信任對話框；本 diff 未動信任對話框邏輯）。未發現可重現缺陷，未刪除既有行為，無與任務無關的改動、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無備份暫存檔、無衝突標記、無 crates/ 外可編譯的 .rs，新增區間亦無憑證（docs/usage.md:4868 `private-key` 屬既有內容，不在本次改動行）。
+
+**備註：**
+- 合併平台單描述「既有測試保留（未改產品碼）」，但實際 diff 確含產品碼變更（args.rs 移除 `#[allow(dead_code)]`；interactive.rs 與 setup.rs 接入 `effective_permission_mode`，commit 9b8d0f7b0a）。該變更正是旗標生效所需，與任務標題及 D-446 設計筆記相符，不列為缺陷；僅備忘平台單說明文字與實際 diff 有出入。
+- 本 tab 僅執行靜態審查，未執行 `cargo test`／CI（此環境僅允許 Read／Grep／Glob 與本單 Edit）；5 項 `d446_` 測試是否通過，以 CI 結果為準，CI 若顯示測試失敗則應回原分支修正。
+- `d446_flag_with_bypass_gate_denied_and_warns` 依賴啟動時即印出 `permission-mode-gate … requested=BypassPermissions fallback=Manual` 警告（模型連線失敗仍應先印警告），通過與否由 CI 決定。
