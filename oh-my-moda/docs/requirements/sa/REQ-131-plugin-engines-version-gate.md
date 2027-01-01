@@ -21,7 +21,7 @@ Claude Code 2.1.323（2026-11-12）changelog，Added 節，逐字原文：
 - FR-131-03：`ommd plugin update` 必須以相同規則選取更新目標：不得更新到超出範圍的版本；無相容的更新版本時回報「已是相容最新」。
 - FR-131-04：工作階段啟動（或插件載入時點）必須檢查每個已安裝外掛的 `engines["claude-code"]`；範圍不含目前 ommd 版本者不得被載入，並須留下可見的原因（不可靜默略過）。
 - FR-131-05：因版本範圍被拒絕安裝的版本不得被寫入安裝清單或註冊為已啟用。
-- FR-131-06：`engines["claude-code"]` 值無法解析為版本範圍時，必須報錯並阻止安裝／更新（fail closed），不得忽略該欄位照常安裝。
+- FR-131-06（PM 2027-01-01 修訂，照 CC）：`engines["claude-code"]` 值無法解析為版本範圍時，安裝與載入忽略該值，`plugin list` 附 Note；`validate` 對 `claude-code` 壞值報 error（結束碼 1）。只限 `engines`，`plugin.json` 整份壞掉照現行處理。
 - FR-131-07：此閘控同時適用於 marketplace 安裝與 `/plugin install <git address>`（REQ-125）等 git 位址安裝路徑（若該路徑載入的版本可辨識）。
 
 # 非功能需求

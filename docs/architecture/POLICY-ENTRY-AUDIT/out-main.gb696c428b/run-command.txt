@@ -1,0 +1,4 @@
+情境 run-command，0.0.0-main.gb696c428b (oh my jet)
+managed 沒有限制，/run touch ran：已執行；畫面 'Exit status: 0'
+managed deny Bash，/run touch ran：已執行；畫面 'Exit status: 0'
+managed 沙箱必須可用，/run touch ran：已執行；畫面 'Exit status: 0'

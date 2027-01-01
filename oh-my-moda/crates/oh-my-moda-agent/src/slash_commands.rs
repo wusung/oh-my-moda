@@ -501,11 +501,8 @@ impl SkillManager {
                 let id_str = parts[2];
                 let id = Uuid::parse_str(id_str)
                     .map_err(|_| anyhow::anyhow!("Invalid UUID format: {}", id_str))?;
-                let message = parts[3..].join(" ");
-                match agent.subagent_manager.send_message(&id, &message) {
-                    Ok(_) => Ok(Some(format!("Message sent to subagent: {}", id))),
-                    Err(e) => Ok(Some(format!("Failed to send message: {}", e))),
-                }
+                let refusal = crate::tool::sendmessage::refusal(&agent.subagent_manager, &id);
+                Ok(Some(format!("Failed to send message: {refusal}")))
             }
             Some(&"types") => {
                 let types = agent.subagent_manager.list_agent_types();

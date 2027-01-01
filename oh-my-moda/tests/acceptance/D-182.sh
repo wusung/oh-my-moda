@@ -24,6 +24,7 @@ class H(http.server.BaseHTTPRequestHandler):
         tag = self.path.split("/")[1]; steps = SCEN[tag]; msgs = req.get("messages") or [{}]
         txt = lambda c: c if isinstance(c, str) else "".join(x.get("text", "") if isinstance(x, dict) else str(x) for x in c or [])
         trs = [b for m in msgs if isinstance(m.get("content"), list) for b in m["content"] if isinstance(b, dict) and b.get("type") == "tool_result"]
+        if "D182SUBTASK" in txt(msgs[0].get("content")): tag += ".sub"; steps = SCEN[tag]   # 子代理請求另走一組步驟
         with LOCK: REQS[tag].append({"tools": [t.get("name") for t in req.get("tools") or []], "trs": [(bool(b.get("is_error")), txt(b.get("content"))) for b in trs]})
         if len(trs) < len(steps): n, i = steps[len(trs)]; blk, stop = {"type": "tool_use", "id": "toolu_%d" % len(trs), "name": n, "input": i}, "tool_use"
         else: blk, stop = {"type": "text", "text": "D182-DONE"}, "end_turn"
@@ -137,12 +138,29 @@ def t_resume():
     r2 = run(c, [], ("--continue", *BYP), prompt="again")
     return [(r2["rc"] == 0 and r2["done"] and "unknown" not in r2["out"].lower(), "13 含 fs 呼叫的舊會話以 --continue 繼續不出錯（rc=%s，D182-DONE=%s）" % (r2["rc"], r2["done"]), r2["out"][-400:])]
 
+def t_subagent():
+    res = []
+    for tag, label, kind in (("sub", "15 子代理（general-purpose）", "general-purpose"), ("cus", "16 自訂代理 tools: fs", "d182agent")):
+        c = setup(tag, {}); os.makedirs(c["home"] + "/.claude/agents")
+        open(c["home"] + "/.claude/agents/d182agent.md", "w").write("---\nname: d182agent\ndescription: qa probe\ntools: fs\n---\nprobe\n")
+        calls = [("write", {"path": "sw.txt", "content": "SW"})] if tag == "cus" else []
+        SCEN[tag + ".sub"] = [("fs", {"operation": "write", "path": "fs.txt", "content": "FSMARK"})] + calls; REQS[tag + ".sub"] = []
+        r = run(c, [("Agent", {"description": "probe", "prompt": "D182SUBTASK", "subagent_type": kind})], BYP)
+        sub = REQS[tag + ".sub"]; names = sorted(sub[0]["tools"]) if sub else []; tr = sub[-1]["trs"][0] if sub and sub[-1]["trs"] else (None, "")
+        if tag == "sub":
+            res.append((bool(names) and "fs" not in names, "%s 的工具清單沒有 fs（實際：%s）" % (label, names), r["out"][-300:]))
+            res.append((tr[0] is True and "No such tool" in tr[1] and not r["exists"]("fs.txt"), "15b 子代理硬呼叫 fs：回工具不存在，fs.txt 未寫入（%r）" % tr[1][:100], r["out"][-300:]))
+        else:
+            res.append((bool(names) and "fs" not in names and {"read", "write", "glob"} <= set(names), "%s 換算為 Read、Write、Glob，不含 fs（實際：%s）" % (label, names), r["out"][-300:]))
+            res.append((r["exists"]("sw.txt") and not r["exists"]("fs.txt"), "16b 同一自訂代理：write 有寫入（對照），fs 未寫入", r["out"][-300:]))
+    return res
+
 def t_docs():
-    p = SB + "/docs/usage.md"; txt = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+    p = os.environ["D182_USAGE"]; txt = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
     return [("`fs` 工具已移除" in txt and "Read、Write、Glob" in txt, "14 usage.md 說明 fs 已移除並改用 Read、Write、Glob（docs/usage.md）", p)]
 
 SB = os.environ["D182_SB"]
-jobs = [t_list, t_fs_hard, t_fs_modes, t_hook, t_deny, t_tools_flag, t_rules, t_resume, t_docs]
+jobs = [t_list, t_fs_hard, t_fs_modes, t_hook, t_deny, t_tools_flag, t_rules, t_resume, t_subagent, t_docs]
 rows = []
 with cf.ThreadPoolExecutor(4) as ex:
     futs = [ex.submit(j) for j in jobs]
@@ -156,5 +174,6 @@ for ok, desc, detail in rows:
         fail = 1; print("FAIL", desc.split(" ", 1)[0], desc.split(" ", 1)[1] if " " in desc else ""); print("  證據：", detail.replace("\n", "\n         ")[-600:])
 sys.exit(fail)
 PY
-D182_SB="$SB" python3 -I "$ROOT/drive.py" "$ROOT" "$BIN"; rc=$?
+USAGE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../docs/usage.md"   # 正本在 repo 根目錄 docs/（19b6de6c0 起沙盒副本只剩指引）
+D182_SB="$SB" D182_USAGE="$USAGE" python3 -I "$ROOT/drive.py" "$ROOT" "$BIN"; rc=$?
 exit $rc

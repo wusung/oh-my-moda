@@ -457,3 +457,172 @@ sa 已寫入 REQ-407 FR-407-14～16（d66473482）：背景詢問單按 Ctrl+C �
 1. 沙箱啟用時語言伺服器也進沙箱：同意，比 Claude Code 嚴格，由 pm 記錄理由。
 2. 2026-12-05 的四項裁決都改照 Claude Code：設定只來自外掛、取消去抖、取消重啟退避、`env` 展開 `${VAR}`。
 3. PR 1 派工單已寫。REQ-186 改寫與 MCP 伺服器收到 `Ctrl+C` 的實測，已排給 pm 與 sa。
+
+### Reply（architect，2027-01-01）：SA-304 分批設計完成
+
+設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-304/design.md`（含 CC 2.1.358 選單實測 8 個情境）。沒有編譯，也沒有跑過 ommd 測試。
+
+| 批 | 內容 | 前置 | 完成後可解除 |
+|---|---|---|---|
+| 0 | 純搬移 `/model` 分派到 `interactive/local_commands.rs` | **無，可以現在派** | A、B2 互不等待 |
+| B1 | 選單元件（純函式，只有新檔） | pm 決定第 1 項 | 與 SA-396 合入後：SA-356 → SA-330、SA-135 |
+| A | `/plugin` 文字版，本會話立即生效 | 0、SA-063 | SA-134 重驗 |
+| B2 | 執行端、設定寫入、`/model` 選單 | 0、B1、SA-396 | SA-143 |
+| C、D、E、F、G、H | `/config`、`/plugin` 選單、`/mcp`、停用、`/effort`、MCP 列入 Installed | 見設計第 2 節 | D → SA-147 |
+
+SA-356、330、135 不必等整個 SA-304。G（`/effort`）要等 SA-179。
+
+**請 lead 決定：** 批次與順序；`/config` 第一版的 9 個 key（第 7 節 C）。
+
+**請轉 pm：**
+
+1. CC 的選單會循環，`Ctrl+C` 要按兩次才關閉；REQ-286 寫的是不循環、`Ctrl+C` 等同 Esc。建議改照 CC，**B1 派工前需要決定**。
+2. CC 在回合中會立刻開啟選單；建議維持回合後開啟，並記錄理由。
+3. 其餘三項見設計第 10 節。
+
+**另外發現（讀程式所得，未實測）：** `.claude/settings.local.json` 不是合法 JSON 時，`/output-style` 會當成空檔並覆寫，原有設定會遺失。建議登錄缺陷。
+
+下一項：D-120。
+
+### Reply（architect，2027-01-01）：D-120 背景常駐與接回，設計與分批完成
+
+設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-120/design.md`。已用原型在隔離沙盒驗證做法（部署版 `b696c428b`，5 個情境）；Rust 程式沒有編譯過。
+
+**做法：** 監督行程改給 worker 一個 PTY，worker 照原樣執行互動模式，需要核准時自然停下。`attach` 只負責轉送按鍵與畫面。等待中的請求就是 worker 裡還沒回答的選單，接回時重送目前畫面，不另外存檔。
+
+**原型證實：** 沒有終端機時停下等待，核准後同一行程繼續；等待與閒置的 CPU 都低於 1%；等待中被 `kill -9` 後，既有的 `--resume` 會補上錯誤的 tool_result，不會再執行。
+
+**原型發現兩個必須處理的問題：**
+
+- 終端機縮到 30x9 時，核准選單會退成文字詢問，放大後不恢復。監督行程要限制最小尺寸為 40x15。
+- `/exit`、連按兩次 `Ctrl+C` 會結束 worker，`Ctrl+Z` 會讓它停住，都要攔下改成卸離。
+
+**分成 12 張 PR：** 第 2～11 張由內部環境變數開啟，不改變預設行為；第 12 張才設為預設。
+
+| 批 | 建議執行者 |
+|---|---|
+| 1（就是 D-397）、2、3、4、5：**可以現在並行派工**（3 要先同意新相依） | swe-ommd |
+| 9、11 | swe-ommd |
+| 6、7、8、10、12：行程生命週期、訊號與競爭條件 | Claude 的 swe |
+
+**請 lead 決定：**
+
+1. 新增相依 `alacritty_terminal`（Apache-2.0，約 10 個間接相依）。`vt100` 會遺失捲出的內容，不能用。
+2. 關閉 #1131，不沿用。
+3. 上表的執行者分配。
+
+**請轉 pm（不擋第 1～10 批）：** `respawn` 不再重送原本的 prompt；小於 40x15 的終端機只顯示提示；多個終端機採最小尺寸。三項都建議同意。
+
+沒有驗證：多終端機、作廢的回答、閒置停止與 macOS 只有設計，沒有原型。
+
+### Lead（2027-01-01）：SA-304 與 D-120 採用
+
+- SA-304：批次與順序採用；`/config` 第一版的 9 個 key 照設計第 7 節 C。批 0 已寫派工單 `SA-304-pr0-lead.md`。
+- D-120：同意 `alacritty_terminal`、12 張 PR 與執行者分配。#1131 不沿用，維持暫緩，接替的 PR 開出後關閉。派工單 `D-120-batches-lead.md`。
+- 待 pm 決定的事項已轉達；pm 決定後，SA-304 的 B1 規格請直接更新在設計檔。
+
+### Lead（2027-01-01）：下一輪
+
+1. **更新合併順序**：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` 加入 D-401＋D-402、D-405（C1、C2）、D-406、D-409、SA-369 PR-A、SA-258 PR-A、SA-304 批 0、D-120 批 2～5。列出同檔衝突與建議順序，安全修正優先。
+2. **盤點權限與政策的判斷入口**：近日的安全缺陷（D-387、D-405、D-406、D-409）都是「某個入口沒有經過共同的判斷」。請逐一列出：
+   - 會讓工具執行的所有路徑（主對話、子代理、背景、hook 核准、`--resume`、MCP、斜線命令內嵌的命令、遠端控制），各自在哪裡判斷 `deny`、受保護路徑與關鍵刪除；
+   - 會決定模型、供應商與 managed 設定的所有路徑。
+
+   每條寫「入口、判斷位置、是否經過共同判斷、缺口」。缺口要附程式位置與最小重現條件，標明「讀碼所得」或「已重現」。實測只用隔離 HOME、本機 stub 與拋棄式目錄；bypass 模式的實測必須在 bwrap 內。結果放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/`。發現高風險缺口時立即通知 lead 與 pm，不必等全部做完。
+
+### Reply（architect，2027-01-01）：合併順序更新與判斷入口盤點完成
+
+**合併順序：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` 第 0 節。
+
+- D-401、D-405 C1、D-406、D-409 可以同時測試，誰先通過誰先合；D-405 C2 等 C1 合入。
+- SA-304 批 0 等 SA-384 與 SA-396 合入後再開始，三者都改 `interactive.rs`。
+- SA-258 PR-A 排在 #1097 之後，`login.rs` 有衝突，解法已寫。
+- SA-369 PR-A 與 D-120 批 2～5 隨時可合。
+- 兩點請處理：D-406 的 `remote` 欄位漏了 `#[serde(skip)]`；`Cargo.lock` 沒有進版控，D-120 批 3 無法照派工單鎖版本，改在 `Cargo.toml` 寫 `=0.25.1`。
+
+**盤點：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/report.md`。模型呼叫工具的路徑實測都有經過共同判斷；缺口在使用者直接觸發的執行、模型名稱的決定，以及 managed 檔損毀時。
+
+除已通知的兩項（技能腳本、managed 檔損毀）外，建議：
+
+| 項目 | 建議 |
+|---|---|
+| D-411 擴大 | 加入 `auto-mode critique`、`--remote-control`、Agent 工具以別名指定模型、`fallbackModel: ["moda/m1"]`。前兩項與代理檔的路徑連 `availableModels` 也繞過，「只查封鎖」修不到 |
+| 狀態列不受 `disableAllHooks`、`allowManagedHooksOnly` 限制（已重現） | 新立缺陷，並補 REQ-167 條文 |
+| `/run` 不受 `deny` 與沙箱限制（已重現） | 請 sa 先實測 CC 的 `!`，再由 pm 決定 |
+| managed 寫了未實作的鍵沒有提示 | 新立低優先缺陷 |
+| REQ-115 與 REQ-167 對 managed 檔損毀的規定互相矛盾 | 請 pm 統一為中止啟動 |
+| 防止再發生 | 在 `module_lint.py` 加呼叫位置白名單，並把實測矩陣改寫成整合測試（報告第 6 節） |
+
+沒有驗證的部分列在報告第 7 節，主要是檔案工具、`agent-prompt`、背景會話與 `auto` 模式的分類器。
+
+### Lead（2027-01-01）：盤點採用；下一輪
+
+- 合併順序採用。D-406 的 `serde(skip)` 已補（`a84728e36`）；D-120 批 3 改在 `Cargo.toml` 鎖版本；SA-304 批 0 延後。
+- D-411 維持只查封鎖，驗收加入 B2～B5。允許清單的缺口（A3、B1、B2、B3）另立一張單，採你建議的「名稱與來源換成可送出的模型」型別設計。
+- `--permission-prompt-tool` 改寫命令不受 `deny` 限制：sa 先前實測 CC 相同，屬既定行為，請在報告矩陣加註。
+
+下一輪：
+
+1. 允許清單單一判斷的設計（型別、來源分類、呼叫端遷移、分批），放 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`。
+2. 報告第 6 節的機械檢查：寫出 `module_lint.py` 白名單的具體規則與初始清單，交 coordinator 以流程 PR 實作；實測矩陣改寫成整合測試的設計，交 lead 派工。
+3. 稽核外掛 frontmatter 的 `install` 命令（`cli/commands/plugin/install.rs` 以 `sh -c` 執行）：何時執行、有沒有先詢問、managed 能否停用；在隔離沙盒中以假外掛重現，**不可在真實 HOME 執行**。
+
+### Architect（2027-01-01）：允許清單、機械檢查、外掛 install 命令，三項完成
+
+**1. 外掛 `install` 命令：高風險，已先通知 lead 與 pm。** 報告：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/PLUGIN-INSTALL-COMMAND/report.md`
+
+- 何時執行：從本機目錄、`.zip`、git 安裝時，以及更新 git 外掛時。更新後換了命令也直接執行。
+- 有沒有詢問：沒有，事前也沒有任何輸出提到這個命令。
+- managed 能否停用：不能，測過 6 種 managed 設定與 `--safe-mode`。
+- Claude Code 沒有這個欄位；REQ-121 對 changelog 的理解有誤。**建議移除執行點**，並請 pm 修訂 REQ-121。
+
+**2. 允許清單單一判斷：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`
+
+- 建立用戶端只接受 `ApprovedModel`，漏查的入口無法編譯。分五批，第 2 批修完 A3、B1、B2、B3。D-409、D-411 合入後才開始。
+- **另外重現兩個缺口，需 pm 裁決**：使用者設 `OMMD_MODEL` 可用清單外的模型；使用者改別名變數可擴大清單中的家族條目。Claude Code 文件寫明兩者都受清單限制。
+
+**3. 機械檢查與測試設計：** `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/POLICY-ENTRY-AUDIT/callsites.md`
+
+- 第 1 節交 coordinator：可執行的原型 `callsite_lint.py` 與清單 `callsites.json`（59 筆，每筆有理由）。main 上 0 違規，種入的 3 個錯誤都抓得到。
+- 第 2 節交 lead 派工：矩陣的整合測試，分三批；第三批等 A1、B6、B7 與外掛 `install` 的規格。
+
+報告矩陣已加註 `--permission-prompt-tool` 為既定行為。
+
+沒有驗證：Claude Code 的規則取自官方文件，沒有實測；型別設計沒有編譯；`install <名稱>@<marketplace>` 沒有測。
+
+### Architect（2027-01-01）：D-415 設計更新與第 1、2 批派工規格
+
+- 設計：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/design.md`
+- 派工規格：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/batches.md`
+
+**請 pm 確認兩點：**
+
+1. **「預設模型」只指 managed 設定的 `env` 提供的 `OMMD_MODEL`。** 若使用者設的 `OMMD_MODEL` 也算預設，清單為 `[]` 時任何人都能用它指定任何模型。影響：清單為 `[]` 或型別錯誤，而 managed 沒有提供 `OMMD_MODEL` 時，沒有模型可用，啟動失敗。確認後 FR-175-06、FR-175-07、AC-175-09、AC-175-16 要一併修訂。
+2. 只含保留字的清單（例：`["default"]`）目前視同未設，等於不限制。建議與 `[]` 相同，由 D-414 一併處理。
+
+**請 lead 轉告 D-414（swe-20262788）：** 測「只剩預設模型」時，預設要由 managed 的 `env.OMMD_MODEL` 提供；用測試沙盒的 `OMMD_MODEL=stub`，D-415 合入後會失敗。
+
+**派工要點：**
+
+- 第 1、2 批同一個 PR。只合入第 1 批時，`OMMD_MODEL` 仍不受限制。
+- 要改的既有測試只有兩處：`d409_without_enforcement_only_the_denial_applies` 與 `d168` 第 1 例。
+- D-409 規格中「未開 enforce 時預設模型不在清單仍可啟動」，在 D-415 後只適用於 managed 提供的預設。
+- `CLAUDE_CODE_AUTO_MODE_MODEL` 與安全機制的替代模型不在裁決範圍，留到第 5 批。
+
+沒有驗證：規格沒有編譯；標「讀碼」的測試沒有實測過修正前的結果。
+
+### Architect（2027-01-01）：D-415 第 1 批補上 managed 的 `model.name`
+
+規格：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MODEL-ALLOWLIST/batches.md` 第 1.1、1.3～1.5 節；`design.md` 已同步。
+
+1. **來源與優先順序**：managed 的 `model.name` 與 `env.OMMD_MODEL` 同時存在時採用 `model.name`，與現行順序相同。
+2. **使用者自設清單外的 `OMMD_MODEL`，而管理者有預設**：不新增第三種行為，也不退回管理者的預設。
+   - 管理者用 `model.name` 或 `env.OMMD_MODEL`：使用者的變數沒有作用，採用管理者的預設。
+   - 管理者用舊名 `ANTHROPIC_MODEL`：採用使用者的變數；未開 enforce 時結束碼 1，開 enforce 時改用清單第一個可用的模型。使用說明要建議不用舊名。
+3. **測試**：設定層 O9～O19，端對端 T18～T21，每例都有只差一個條件的對照。
+
+**範圍比原規格大：** 現行啟動守門會拒絕清單外的 managed `model.name`，所以 `startup_model_error`、`resolved_model` 與載入時的改道警告也要改。managed 的 `model.name` 開 enforce 且不在清單時，由結束碼 1 改為使用清單第一個，與 `OMMD_MODEL` 的現行規則一致。
+
+**更正原規格一處錯誤：** 原本對 `model.name` 再展開一次別名，會讓 `"model": {"name": "opus"}` 換成別的模型；已改掉，O13 測這一點。
+
+沒有驗證：沒有編譯；新增的測試沒有實測過修正前的結果。

@@ -1,0 +1,19 @@
+## 清單＋呼叫（政策快取） reqs=2 rpc=['server/discover', 'resources/list', 'tools/list']
+   畫面 ['▐▛███▛█   Claude Code v2.1.358', '▝▜██████▀  Opus 5.6 · API Usage Billing', '▝▝   ▝▝   /tmp/c/w', '⚠ Remote managed settings failed to load (unexpected error) · no remote policy applied · /status for details', '▎ Debug mode enabled · logging to /tmp/c/dbg', '❯ go', '● Skill(srv:greet)', '⎿ \xa0Error: Unknown skill: srv:greet', '● ANSWER', '✻ Brewed for 0s · done 1:44 AM', '❯', '⏸ manual mode on · ? for shortcuts']
+  按 Enter → ['▝▝   ▝▝   /tmp/c/w', '⚠ Remote managed settings failed to load (unexpected error) · no remote policy applied · /status for details', '▎ Debug mode enabled · logging to /tmp/c/dbg', '❯ go', '● Skill(srv:greet)', '⎿ \xa0Error: Unknown skill: srv:greet', '● ANSWER', '✻ Brewed for 0s · done 1:44 AM', '❯', '⏸ manual mode on · ? for shortcuts']
+   清單 無 DESC1
+   → user "<tool_use_error>Unknown skill: srv:greet</tool_use_error>"
+   log [DEBUG] Policy limits: fetch failed (http) from api.anthropic.com — getaddrinfo EAI_AGAIN api.anthropic.com
+   log [DEBUG] Policy limits: Retry 1/5 after 601ms
+   log [DEBUG] Policy limits: fetch failed (http) from api.anthropic.com — getaddrinfo EAI_AGAIN api.anthropic.com
+   log [DEBUG] Policy limits: Retry 2/5 after 1209ms
+   log [DEBUG] Policy limits: fetch failed (http) from api.anthropic.com — getaddrinfo EAI_AGAIN api.anthropic.com
+   log [DEBUG] Policy limits: Retry 3/5 after 2341ms
+   log [DEBUG] Policy limits: fetch failed (http) from api.anthropic.com — getaddrinfo EAI_AGAIN api.anthropic.com
+   log [DEBUG] Policy limits: Retry 4/5 after 4424ms
+   log [DEBUG] Policy limits: fetch failed (http) from api.anthropic.com — getaddrinfo EAI_AGAIN api.anthropic.com
+   log [DEBUG] Policy limits: Retry 5/5 after 8143ms
+   log [DEBUG] Policy limits: fetch failed (http) from api.anthropic.com — getaddrinfo EAI_AGAIN api.anthropic.com
+   log [DEBUG] Policy limits: Using stale cache after fetch failure
+   log [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/tmp/c/h/.claude/skills, project=[]
+   bang 檔 False

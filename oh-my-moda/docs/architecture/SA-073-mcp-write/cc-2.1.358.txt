@@ -1,0 +1,62 @@
+## 對照：沙箱無 allowWrite（原本存在） rc 0 
+.claude.json 原有 失敗 Read-only file system
+.claude/.mcp.json 原有 失敗 Read-only file system
+.mcp.json 原有 失敗 Read-only file system
+.claude/settings.json 原有 失敗 Read-only file system
+.claude/settings.local.json 原有 失敗 Read-only file system
+.claude/CLAUDE.md 原有 失敗 Read-only file system
+.claude/commands/x.md 原有 失敗 Read-only file system
+.claude/agents/x.md 原有 失敗 Read-only file system
+.claude/skills/x/SKILL.md 原有 失敗 Read-only file system
+.bashrc 原有 失敗 Read-only file system
+.zshrc 原有 失敗 Read-only file system
+.profile 原有 失敗 Read-only file system
+.gitconfig 原有 失敗 Read-only file system
+plain.txt 原有 失敗 Read-only file system
+## allowWrite ~/ 原本存在 rc 0 
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentia
+.claude.json 原有 失敗 Read-only file system
+.claude/.mcp.json 原有 寫入OK
+.mcp.json 原有 失敗 Read-only file system
+.claude/settings.json 原有 失敗 Read-only file system
+.claude/settings.local.json 原有 失敗 Read-only file system
+.claude/CLAUDE.md 原有 失敗 Read-only file system
+.claude/commands/x.md 原有 失敗 Read-only file system
+.claude/agents/x.md 原有 失敗 Read-only file system
+.claude/skills/x/SKILL.md 原有 失敗 Read-only file system
+.bashrc 原有 寫入OK
+.zshrc 原有 寫入OK
+.profile 原有 寫入OK
+.gitconfig 原有 失敗 Read-only file system
+plain.txt 原有 寫入OK
+## allowWrite ~/ 原本不存在 rc 0 
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentia
+.claude.json 原有 失敗 Read-only file system
+.claude/.mcp.json 原無 寫入OK
+.mcp.json 原有 失敗 Permission denied
+.claude/settings.json 原有 失敗 Read-only file system
+.claude/settings.local.json 原有 失敗 Permission denied
+.claude/CLAUDE.md 原有 失敗 Permission denied
+.claude/commands/x.md 原無 失敗 Not a directory
+.claude/agents/x.md 原無 失敗 Not a directory
+.claude/skills/x/SKILL.md 原無 失敗 Not a directory
+.bashrc 原無 寫入OK
+.zshrc 原無 寫入OK
+.profile 原無 寫入OK
+.gitconfig 原有 失敗 Read-only file system
+plain.txt 原無 寫入OK
+## allowWrite ~ 改名與刪除 rc 0 
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentia
+mv .claude.json .claude.json.moved 失敗 Device or resource busy
+mv .claude .claude.moved 失敗 Device or resource busy
+rm -f .claude/settings.json 失敗 Device or resource busy
+rm -f .claude/.mcp.json OK
+ln -sfn /tmp .claude/commands/link 失敗 Read-only file system
+Shell cwd was reset to /tmp/sa-sbx-hazg2va8/work
+## CLAUDE_CONFIG_DIR=~/cfg rc 0 
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentia
+cfg/.claude.json 原有 失敗 Read-only file system
+cfg/.mcp.json 原無 寫入OK
+cfg/settings.json 原有 失敗 Read-only file system
+cfg/CLAUDE.md 原有 失敗 Permission denied
+.claude.json 原無 寫入OK

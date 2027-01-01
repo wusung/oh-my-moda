@@ -36,13 +36,13 @@
 - FR-169-03：單一 turn 有**多個**待決工具呼叫時，`defer` 被忽略並記錄 warning；工具照一般權限流程執行。
 - FR-169-04：`defer` 生效時，該工具**不執行**；turn 結束；pending tool call 以可被 resume 識別的形態持久化於 session transcript（標記為 deferred，含 `tool_use_id`／工具名／原始 input）。
 - FR-169-05：`-p --output-format json` 的 result JSON 新增 `stop_reason` 與 `deferred_tool_use: { "id", "name", "input" }` 欄位；`stop_reason = "tool_deferred"` 時 `is_error=false`、exit 0。`--output-format stream-json` 的 final `result` 事件攜帶相同欄位。`text` 模式輸出固定一行說明（含 session id 與「以 `ommd -p --resume <id>` 恢復」提示），exit 0。
-- FR-169-06：`-p --resume <id>` 與 `-p --continue` 恢復含 pending deferred call 的 session 時，該 tool call 重新觸發 `PreToolUse` hook（同一 `tool_use_id`、同一 `tool_input`）；hook 回 `allow` → 以（可被 `updatedInput` 改寫後的）input 執行工具並接續 turn；回 `deny` → 以 deny 理由作為 tool_result 回灌、回合繼續；回 `defer`（或無決定）→ 維持 pending、再次以 FR-169-05 形態結束；hook 程序失敗（非 0/2、逾時、JSON 毀損）→ 視同無決定，依 REQ-137/REQ-004 既有 hook 失敗語義處理。
+- FR-169-06：`-p --resume <id>` 與 `-p --continue` 恢復含 pending deferred call 的 session 時，該 tool call 重新觸發 `PreToolUse` hook（同一 `tool_use_id`、同一 `tool_input`）；hook 回 `allow` → 以（可被 `updatedInput` 改寫後的）input 執行並接續 turn；`deny` → 理由作為 tool_result 回灌；`ask` → `-p` 下拒絕；`defer` → 維持 pending；**無決定 → 走一般權限流程（allow 規則放行就執行）**。（CC 2.1.358 實測。ommd 若要「只有明確 `allow` 才執行」屬 ommd 自訂，待 PM 核准。）
 - FR-169-07：resume 時**不還原**原 session 的 permission mode；resumed run 以新 run 的預設 permission mode 啟動，除非明確帶 `--permission-mode`（plan mode 另需 `--permission-prompt-tool`）。此行為必須寫入 `--help` 與 REQ-010 文件。
 - FR-169-08：resume 時 deferred 呼叫的工具不在本 session 可用（例：其 MCP server 未連上）：`PreToolUse` **不觸發**；`--output-format json|stream-json` 輸出 `stop_reason: "tool_deferred_unavailable"`，`deferred_tool_use` 指名該工具；任何隨 resume 帶入的 prompt **不送達**模型；run 以 exit 1 結束；pending call 保留（可再次 resume 重試）。
 - FR-169-09：環境變數 `CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL=1`：FR-169-08 情境改為丟棄 pending call——模型收到一個錯誤 tool_result（說明工具不可用）並正常回答隨附 prompt；result 先寫 `tool_deferred_unavailable`（`result` 欄為空字串），再寫 Claude 回答作為第二個 result 事件；該回答無錯誤則 exit 0；若 resume 未帶 prompt，仍丟棄 call 且 exit 1。
 - FR-169-10：環境變數 `CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME=1`：`-p --resume`／`--continue` 時**跳過** deferred call（不執行、不觸發 hook）；模型可自行重新發起同一工具呼叫（走全新 permission 流程）。此變數僅從真實環境讀取，**settings 的 `env` 區塊中的同名設定必須被忽略**。
 - FR-169-11：hook 決策合併優先序定為 `deny` > `defer` > `ask` > `allow`（多 hooks、多決策時）；`defer` 時 hook 提供的 `updatedInput` 被忽略；`permissionDecisionReason`（含 allow/defer）僅寫入 `--debug` log，不得進入對話或 result JSON。
-- FR-169-12：resume 帶 prompt 且 pending call 的工具**可用**且 hook 回 `defer`（或無決定）時：Claude 回答該 prompt，**不執行** pending call；session 維持 pending。文件須明示「在收到 `allow`/`deny` 前不要帶 prompt resume」的建議。
+- FR-169-12：resume 帶 prompt 且 hook 回 `allow`／無決定且放行 → 先完成 deferred call 與該回合，再以 prompt 開新回合（兩個 `result`）。hook 回 `defer` → 先輸出 `tool_deferred` result，接著模型回答 prompt，該 call 以錯誤結果「[Tool result missing due to internal error]」收尾，**pending 消失**、之後無法恢復（CC 2.1.358 實測）。文件須明示收到決定前不要帶 prompt。
 - FR-169-13：defer 不設等待逾時、不設重試上限；pending 狀態持久化於 session 檔，受 `cleanupPeriodDays`（預設 30 天）清掃機制約束（REQ-074／REQ-011 已定義之機制）；逾期 session 被清掃後 resume 視同一般 session 找不到之錯誤（exit 非零）。
 - FR-169-14：ommd 實作不得引入 64KB 類硬性上限導致 hang；pending call 的 input 以原始 JSON 持久化，input 過大（≥ transcripts 容量上限）時於 hook 決策當下即報錯（exit 非零、明確訊息），不得留下半寫入狀態。
 - FR-169-15：`--debug` log 必須涵蓋：defer 決策成立、互動模式忽略、多工具呼叫忽略、環境變數停用（FR-169-10 生效）、`tool_deferred_unavailable`、deferred call 被 DROP——每筆含 session id 與 tool_use_id；不得含 prompt、憑證、`updatedInput` 內容。
@@ -65,8 +65,8 @@
 - AC-169-05：`-p --resume` 時 pending 的工具在本 session 不可用（mock：移除該工具/MCP server）→ 不觸發 PreToolUse、輸出 `stop_reason="tool_deferred_unavailable"`、exit 1、prompt 未送達模型（mock transport 零請求）、pending call 仍在 session 檔中。
 - AC-169-06：同 AC-169-05 前提加 `CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL=1` → 模型收到含錯誤的 tool_result 並產出回答；輸出先 `tool_deferred_unavailable`（`result` 為空字串）後為模型回答；exit 0；session 中 pending 標記已清除。
 - AC-169-07：`CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME=1 ommd -p --resume <id>` → 不執行 deferred call、hook 未觸發、模型可重新發起同名工具呼叫（mock transport 驗證第二次呼叫走全新權限流程）；同名設定寫入 settings `env` 區塊時行為不變（即被忽略，deferred call 照常觸發 hook）。
-- AC-169-08：多 hook 同回合：一個回 `defer`、一個回 `deny` → deny 生效（工具不執行、deny 理由入 tool_result）；`defer`+`ask` → 工具不執行、走 ask 流程；`defer`+`allow` → defer 生效（defer 優先於 allow）。
-- AC-169-09：resume 帶 prompt 且工具可用、hook 回 `defer`：模型回答該 prompt、deferred call 未執行、pending 保留（transcript 仍可再次 resume）。
+- AC-169-08：多 hook 同回合：`defer`+`deny` → deny 生效；`defer`+`ask`（兩種順序）→ `tool_deferred`；`defer`+`allow` → `tool_deferred`。即 `deny > defer > ask > allow`（與 FR-169-11 一致）。
+- AC-169-09：resume 帶 prompt、hook 回 `defer`：模型回答該 prompt、deferred call 未執行；再次不帶 prompt `--resume` → 回報找不到 deferred marker、非零 exit。
 - AC-169-10：resume 時 pending call 的 hook 回 `defer` 再次 → 再次輸出 `tool_deferred`（可重複）；直至 hook 回 `allow`/`deny` 才結束 pending。
 - AC-169-11：pending session 被 `cleanupPeriodDays` 清掃後 `--resume` → 明確錯誤訊息與非零 exit（不得 hang、不得 panic）。
 - AC-169-12：exit code／`--help`／文件含 `stop_reason=tool_deferred`、`CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL`、`CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME`（含「settings env 無效」）之說明；hooks 決策表列出 `deny > defer > ask > allow`。
@@ -116,3 +116,30 @@ M3（PM 已於 2026-12-05 裁決：M3，不插 M2 佇列；現行 M2 佇列 SA-1
 
 - 2026-12-05：初版（SA，巡檢立案；來源：CC changelog 2.1.89／2.1.239／2.1.319／2.1.321／2.1.328；hooks／env-vars／headless 官方文件 2026-12-05 讀取）。
 - 2026-12-05：PM 裁決（handoff/SA-169-pm-ruling.md）：里程碑 M3；OQ-3 定案（tool_use_id 不變、payload 不加欄位）；OQ-1/2/4/5/6/7 暫行立場；紅線列入裁決紀錄。
+
+# CC 2.1.358 實測（sa 2027-01-01，`docs/architecture/SA-169/`）
+
+`-p --output-format stream-json`、bwrap 斷網、loopback stub。
+
+| 項目 | 結果 |
+|---|---|
+| 持久化 | 轉錄含未配對的 `tool_use`，加 `hook_deferred_tool` attachment：`toolUseID`、`toolName`、`toolInput`、`hookName`、`hookEvent`、`permissionMode` |
+| 恢復時 payload | 同一 `tool_use_id` 與 `tool_input`，無額外欄位；用掉後再 `--resume`（不帶 prompt）→「No deferred tool marker found in the resumed session…」exit 1 |
+| 暫停當下 | `Stop` hook **不觸發**；`continue:false`＋`defer` 與單純 `defer` 結果相同 |
+| 恢復回合 | 工具結果後送「Continue from where you left off.」；`Stop` 在恢復回合結束時觸發 |
+| 恢復時 `continue:false`＋`allow` | 工具仍執行、仍呼叫模型一次（附 stopped continuation 文字） |
+| 無決定、無 allow 規則 | `-p` 下拒絕（needs approval） |
+| `CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME=1` 不帶 prompt | 「Input must be provided…」exit 1，**pending 保留**（之後不帶此變數可恢復執行） |
+| 同上帶 prompt | 不觸發 `PreToolUse`；該 call 補「[Tool call interrupted: …outcome is unknown…]」；**pending 清除** |
+| 工具被移除 | `--disallowedTools Bash`、`--tools Read` → `tool_deferred_unavailable`（`is_error: true`，不帶 prompt 時印兩個相同 result、exit 1）；`--disallowedTools "Bash(touch:*)"` 不算不可用：hook 觸發後被拒 |
+| 不可用＋DROP＋prompt | 兩個 result（第一個 `is_error: true`、`result` 空），exit 0 |
+| 子代理內回 `defer` | 工具不執行；子代理直接結束（「completed but returned no output」），父回合照常；子代理轉錄有 marker，**無可恢復入口** |
+| `--no-session-persistence` | 之後 `--resume` →「No conversation found」 |
+| 換 cwd 後 `--resume` | **在新目錄執行**；另送環境更新訊息 |
+| 互動 `claude --resume` | 畫面顯示「settings hook deferred Bash／Resume with -p --resume to continue.」；不重觸發 `PreToolUse`、不執行；送新訊息後該 call 補錯誤結果 |
+
+- 待裁決（lead／pm，皆為比 CC 嚴格的 ommd 自訂）：恢復時無決定是否執行；子代理內 `defer` 改為拒絕；換 cwd 拒絕執行。
+- **PM 裁決（2027-01-01）：三項都照 CC，不另立 ommd 自訂。** 理由：恢復時 hook 重新觸發且 payload 含 `cwd`，執行仍由使用者的 hook 與權限規則決定；子代理內 `defer` 本來就不執行工具。`docs/usage.md` 寫明：hook 無決定時 allow 規則仍放行、換目錄恢復會在新目錄執行、收到決定前帶 prompt 且再次 `defer` 會遺失 pending。恢復時以**目前的**設定與工作目錄重跑全部權限檢查（lead、PM），不沿用暫停當時的判定。
+- 未測：互動中下 `/resume` 指令、`-p --continue`、`updatedInput`。
+- `num_turns` 在恢復回合出現 13～16 的異常值，原因不明，不列需求。
+

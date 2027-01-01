@@ -97,3 +97,11 @@ MODULE-LINT OK 1663
 ### Lead 審查 `406ab8782`（2027-01-01）：通過
 
 `MCP_TIMEOUT` 極大值的四處同類寫法列入 PR 2 處理，不在本 PR 改。
+
+### Lead（2027-01-01）：`d307_stdio_era::ac1_modern_slow_start` 失敗，要改產品
+
+啟動較慢的伺服器：`server/discover` 探測逾時後，`Cancel` 送出 `notifications/cancelled`，插在 `initialize` 與第二次 `server/discover` 之間。此時還沒完成握手，舊版伺服器可能不接受 `initialize` 完成前的其他訊息，因此測試的期望正確，不可修改。
+
+修法：`connection.rs` 的 `exchange` 中，`cancel.sent` 對 `server/discover` 也設為否（與 `initialize` 相同）。註解寫明原因：握手完成前不送取消。另查握手完成前是否還有其他請求會走這條路，有就一併排除。加一個斷言：探測逾時的案例，伺服器沒有收到 `notifications/cancelled`；`tools/call` 逾時會收到的既有測試就是對照。
+
+這是一行修正，check 與 lint 通過後 commit（`SA-420:` 開頭），直接重跑原本的放行腳本，不用再等審查。

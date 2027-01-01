@@ -93,7 +93,9 @@ impl Dialog {
         let options = choices.iter().map(|(label, _)| label.clone()).collect();
         let inputs = choices.iter().map(|(_, answer)| input_for(answer)).collect();
         let answers = choices.into_iter().map(|(_, answer)| answer).collect();
-        Self { title, menu: Menu { question, options, back_tab, inputs, ..Menu::default() }, answers }
+        // 主對話的 Bash 詢問：游標在第 1 項（Yes）時 Shift+Tab 開始輸入附加說明。
+        let amend_on_back_tab = (request.tool == "bash").then_some(0);
+        Self { title, menu: Menu { question, options, back_tab, amend_on_back_tab, inputs, ..Menu::default() }, answers }
     }
 
     /// 第 `chosen` 項的意義；沒有這一項時視為拒絕。
@@ -125,6 +127,17 @@ impl Dialog {
     fn render(&self, label: &str, request: &Request, screen: Screen) -> (String, bool) {
         let mut body = Body::new(screen.width);
         body.lines.push(self.title.to_string());
+        // webfetch 詢問須在標題下方顯示解析後的主機（REQ-307 AC-307-01／02，D-400）；主機不含帳號與埠，解析失敗寫 (invalid URL)。
+        if request.tool == "webfetch" {
+            let host = request
+                .args
+                .get("url")
+                .and_then(Value::as_str)
+                .and_then(|url| reqwest::Url::parse(url).ok())
+                .and_then(|url| url.host_str().map(str::to_string))
+                .unwrap_or_else(|| "(invalid URL)".to_string());
+            body.lines.push(format!("Fetch from {host}"));
+        }
         if let Some(change) = request.change {
             body.push(fold_rows(INDENT, change.path(), CONTINUATION, screen.width));
             change.show(&mut body);

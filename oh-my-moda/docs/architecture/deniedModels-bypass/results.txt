@@ -1,0 +1,136 @@
+ommd 0.0.0-main.gb696c428b (oh my jet) sha256 48156767933ca8dc
+system managed file exists: False
+
+## env: OMMD_MODEL=acme/m1
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## env-enforce-out: OMMD_MODEL＋enforce，清單只有 stub
+  deny=m1 rc=0 moda=['stub'] acme=[]
+    | warning: enforceAvailableModels：Default 模型 'acme/m1' 不在 availableModels 清單，已改解析為 'stub'
+    | pong
+  deny=m2 rc=0 moda=['stub'] acme=[]
+    | warning: enforceAvailableModels：Default 模型 'acme/m1' 不在 availableModels 清單，已改解析為 'stub'
+    | pong
+
+## env-enforce-in: OMMD_MODEL＋enforce，清單含 acme/m1
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## noenforce-outside: 未開 enforce，預設 acme/m1 不在清單（deny=m2 應照常執行）
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## first-available: enforce，預設不在清單，首個條目 acme/m1（改道）
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | warning: enforceAvailableModels：Default 模型 'other' 不在 availableModels 清單，已改解析為 'acme/m1'
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | warning: enforceAvailableModels：Default 模型 'other' 不在 availableModels 清單，已改解析為 'acme/m1'
+    | pong
+
+## first-available-2: enforce，清單 acme/m1、stub：改道應跳過被禁者
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | warning: enforceAvailableModels：Default 模型 'other' 不在 availableModels 清單，已改解析為 'acme/m1'
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | warning: enforceAvailableModels：Default 模型 'other' 不在 availableModels 清單，已改解析為 'acme/m1'
+    | pong
+
+## settings-model: 使用者 settings model=acme/m1
+  deny=m1 rc=1 moda=[] acme=[]
+    | ommd: settings model.name 指定的模型不被允許。模型 'acme/m1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：（未設 availableModels，僅受 deniedModels 限制）；deniedModels：m1
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## settings-env: 使用者 settings env.OMMD_MODEL
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## flag: --model acme/m1
+  deny=m1 rc=1 moda=[] acme=[]
+    | ommd: 模型 'acme/m1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：（未設 availableModels，僅受 deniedModels 限制）；deniedModels：m1
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## alias: OMMD_MODEL=opus＋OMMD_DEFAULT_OPUS_MODEL=acme/m1
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## anthropic-model: ANTHROPIC_MODEL=acme/m1
+  deny=m1 rc=0 moda=[] acme=['m1']
+    | warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+    | pong
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+    | pong
+
+## fallback-flag: --fallback-model acme/m1（主模型 529）
+  deny=m1 rc=1 moda=['stub', 'stub'] acme=[]
+    | warning: fallbackModel：1 個條目被模型政策移除
+    | ommd: HTTP 529 · retrying in 1s · attempt 1/1
+    | ommd: model endpoint 127.0.0.1 returned HTTP 529: {"type": "error", "error": {"type": "overloaded_error", "message": "x"}} (gave up after 1 retry)
+  deny=m2 rc=0 moda=['stub', 'stub'] acme=['m1']
+    | ommd: HTTP 529 · retrying in 1s · attempt 1/1
+    | notice: the conversation is now sent to provider 'acme' (127.0.0.1)
+    | notice: model-fallback from=stub to=acme/m1 reason=http_529
+    | pong
+
+## fallback-settings: settings fallbackModel（主模型 529）
+  deny=m1 rc=1 moda=['stub', 'stub'] acme=[]
+    | warning: fallbackModel：1 個條目被模型政策移除
+    | ommd: HTTP 529 · retrying in 1s · attempt 1/1
+    | ommd: model endpoint 127.0.0.1 returned HTTP 529: {"type": "error", "error": {"type": "overloaded_error", "message": "x"}} (gave up after 1 retry)
+  deny=m2 rc=0 moda=['stub', 'stub'] acme=['m1']
+    | ommd: HTTP 529 · retrying in 1s · attempt 1/1
+    | notice: the conversation is now sent to provider 'acme' (127.0.0.1)
+    | notice: model-fallback from=stub to=acme/m1 reason=http_529
+    | pong
+
+## agent: --agent 定義 model=acme/m1
+  deny=m1 rc=1 moda=[] acme=[]
+    | ommd: 模型 'acme/m1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：（未設 availableModels，僅受 deniedModels 限制）；deniedModels：m1
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## agent-env: --agent 定義 model=acme/m1（有 OMMD_MODEL）
+  deny=m1 rc=1 moda=[] acme=[]
+    | ommd: 模型 'acme/m1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：（未設 availableModels，僅受 deniedModels 限制）；deniedModels：m1
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | pong
+
+## resume-model: --model 建立會話後 --continue
+  setup(無 deny) rc=0 moda=[] acme=['m1']
+  deny=m1 rc=0 moda=['stub'] acme=[]
+    | Session: 304507a1-bf3e-4f26-a25c-5e8c7e71447e (loaded)
+    | pong
+  setup(無 deny) rc=0 moda=[] acme=['m1']
+  deny=m2 rc=0 moda=['stub'] acme=[]
+    | Session: 9cf37985-9750-4d45-8a5d-7f67e2b5f0d7 (loaded)
+    | pong
+
+## resume-agent: --agent 建立會話後 --continue 還原
+  setup(無 deny) rc=0 moda=[] acme=['m1']
+  deny=m1 rc=1 moda=[] acme=[]
+    | Session: 85e955ae-237d-4326-b65a-39839b312c25 (loaded)
+    | ommd: 模型 'acme/m1' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：（未設 availableModels，僅受 deniedModels 限制）；deniedModels：m1
+  setup(無 deny) rc=0 moda=[] acme=['m1']
+  deny=m2 rc=0 moda=[] acme=['m1']
+    | Session: df2ddec5-fc7b-4c0e-b515-893ad418c37e (loaded)
+    | pong
+
+## subagent-env: CLAUDE_CODE_SUBAGENT_MODEL=acme/m1
+  deny=m1 rc=0 moda=['stub', 'stub', 'stub'] acme=[]
+    | pong
+  deny=m2 rc=0 moda=['stub', 'stub', 'stub'] acme=[]
+    | pong

@@ -1,0 +1,68 @@
+##
+   base
+   bang CC=1 CHILD=1
+   bash CC=1 CHILD=1
+   git CC=unset CHILD=unset
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-Stop CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   skill-inline CC=1 CHILD=1
+   statusline CC=1 CHILD=1
+   screen: ● ANSWER
+   screen: ● ANSWER
+   screen: ! echo "bang CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" >> "$PROBE_LOG"
+   screen: ⎿  (Bash completed with no output)
+   screen: ● ANSWER
+##
+   userenv
+   bang CC=1 CHILD=1
+   bash CC=1 CHILD=1
+   git CC=0 CHILD=0
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-Stop CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   skill-inline CC=1 CHILD=1
+   statusline CC=1 CHILD=1
+   screen: ● ANSWER
+   screen: ● ANSWER
+   screen: ! echo "bang CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" >> "$PROBE_LOG"
+   screen: ⎿  (Bash completed with no output)
+   screen: ● ANSWER
+##
+   flagenv
+   bang CC=1 CHILD=1
+   bash CC=1 CHILD=1
+   git CC=0 CHILD=0
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-Stop CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   skill-inline CC=1 CHILD=1
+   statusline CC=1 CHILD=1
+   screen: ● ANSWER
+   screen: ● ANSWER
+   screen: ! echo "bang CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" >> "$PROBE_LOG"
+   screen: ⎿  (Bash completed with no output)
+   screen: ● ANSWER
+##
+   launchenv
+   bang CC=1 CHILD=1
+   bash CC=1 CHILD=1
+   git CC=0 CHILD=0
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-Stop CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   skill-inline CC=1 CHILD=1
+   statusline CC=1 CHILD=1
+   screen: ● ANSWER
+   screen: ● ANSWER
+   screen: ! echo "bang CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" >> "$PROBE_LOG"
+   screen: ⎿  (Bash completed with no output)
+   screen: ● ANSWER

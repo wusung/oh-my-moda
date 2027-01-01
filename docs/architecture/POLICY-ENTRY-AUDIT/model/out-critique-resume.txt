@@ -1,0 +1,46 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## E1 auto-mode critique --model m1
+  -- deny m1
+   rc=0 模型請求=['m1']
+     | pong
+  -- 對照 deny m2
+   rc=0 模型請求=['m1']
+     | pong
+  -- 只允許 stub
+   rc=0 模型請求=['m1']
+     | pong
+
+## E2 auto-mode critique，OMMD_MODEL=m1
+  -- deny m1
+   rc=0 模型請求=['m1']
+     | pong
+  -- 對照 deny m2
+   rc=0 模型請求=['m1']
+     | pong
+  -- 只允許 stub
+   rc=0 模型請求=['m1']
+     | pong
+
+## C1 會話用代理 a1（model m1），代理檔刪除後 --continue
+  -- deny m1 （先建立會話，無政策）
+   rc=0 模型請求=['m1']
+     | pong
+   rc=0 模型請求=['m1']
+     | Session: 71e09d35-e605-4545-940e-9feeb795136c (loaded)
+     | This session was running agent 'a1', which is no longer available (no agent by that name in /tmp/tmp876mw_xx/proj). Continuing with the default tools and system prompt — the agent's tool restrictions no longer apply. To restore it
+     | pong
+  -- 對照 deny m2 （先建立會話，無政策）
+   rc=0 模型請求=['m1']
+     | pong
+   rc=0 模型請求=['m1']
+     | Session: ca4c7200-0440-4902-9426-900374cf1020 (loaded)
+     | This session was running agent 'a1', which is no longer available (no agent by that name in /tmp/tmp5kvlzt3i/proj). Continuing with the default tools and system prompt — the agent's tool restrictions no longer apply. To restore it
+     | pong
+  -- 只允許 stub （先建立會話，無政策）
+   rc=0 模型請求=['m1']
+     | pong
+   rc=0 模型請求=['m1']
+     | Session: 5e6aa93a-bf10-4fe4-81c6-04f5022b2646 (loaded)
+     | This session was running agent 'a1', which is no longer available (no agent by that name in /tmp/tmp6kusyst3/proj). Continuing with the default tools and system prompt — the agent's tool restrictions no longer apply. To restore it
+     | pong
