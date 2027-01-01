@@ -279,8 +279,9 @@ pub struct Args {
 
     /// REQ-293 AC-293-01：此旗標必須被接受（不可回報 unexpected argument），但不得略過
     /// 資料夾信任對話框；與 `--safe-mode` 同樣，對話框仍照常顯示、預設為 No。
+    /// 旗標等同 `--permission-mode bypassPermissions`（走同一條 `apply_gate` 路徑，受
+    /// `disableBypassPermissionsMode` 閘門約束，不另開捷徑；見 setup::effective_permission_mode）。
     #[arg(long, action = clap::ArgAction::SetTrue)]
-    #[allow(dead_code)]
     pub(crate) dangerously_skip_permissions: bool,
 
     /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
