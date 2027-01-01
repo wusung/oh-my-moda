@@ -185,6 +185,9 @@ async fn stop_actually_drops_future() {
     .is_ok());
     assert!(running_main());
 
+    // 先讓工作 task 被輪詢一次（註冊 waker），否則 abort 的 wake 會沒有對象。
+    tokio::task::yield_now().await;
+
     stop("j1", StopReason::User).await;
 
     // 給 abort 時間讓 future 看到取消標誌並 drop（輪詢而非固定睡眠）。
