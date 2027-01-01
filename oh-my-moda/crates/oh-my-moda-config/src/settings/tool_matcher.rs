@@ -12,6 +12,7 @@ const TOOL_EVENTS: &[&str] = &[
     "PermissionRequest",
     "PostToolUse",
     "PostToolUseFailure",
+    "PreSkillShellCommand",
     "PreToolUse",
 ];
 
