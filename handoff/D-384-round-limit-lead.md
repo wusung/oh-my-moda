@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `D-384-swe-20262796` 的 PR #1193 第 5 次退回：與 main 衝突
 **先前退回的 head：** 2d42ee422c6a、2ff5d69563e1、6d89887c27ec、9191d3714506（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-384-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head b78e001d90c145b69ff69e533f464ce9f2548b01）
+**來源：** 推進器：分支 `D-384-swe-20262796` 的 PR #1193 第 6 次退回：CI FAIL（run 53106239842）
+**先前退回的 head：** 2d42ee422c6a、2ff5d69563e1、51413b4d916e、6d89887c27ec、9191d3714506（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-384-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

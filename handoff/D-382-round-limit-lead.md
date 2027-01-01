@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-382-swe-20262775` 的 PR #1164 第 4 次退回：CI FAIL（run 53078256101）
 **先前退回的 head：** 9013652891ab、f68dd8f74b45、ff20e5d73eb0（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-382-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 85c9f39203bd70cfef234b9fd0f5db3ee232934f）
+**來源：** 推進器：分支 `D-382-swe-20262775` 的 PR #1164 第 5 次退回：與 main 衝突
+**先前退回的 head：** 8039f0f339aa、9013652891ab、f68dd8f74b45、ff20e5d73eb0（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-382-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

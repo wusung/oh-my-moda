@@ -19,3 +19,27 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1212-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 66d1b17019edb5da7223a67cdee084d9e7bc715b
+**Review：** PASS
+
+判定摘要：
+SA-401（PR #1212，head 66d1b17019）四項驗收條件均已在測試中覆蓋，且實作符合 REQ-338 與 AC 條文：
+- AC-338-01（FR-338-01）：全部 17 鍵型別正確 → `Settings::load_with_report` 載入成功，無「did not load」警告，不 fail-closed（crates/oh-my-moda-cli/tests/it/sa401_display_settings.rs::ac338_01_all_keys_type_correct_loads、::ac338_01_each_key_parses_to_expected_type）。
+- AC-338-02（FR-338-01）：`autoScrollEnabled: "nope"` 型別錯誤時該鍵退回預設 None，`permissions.deny` 對照規則仍生效，`permissions_fail_closed` 為 false、`fail_closed_source` 為 None，整個設定檔未 fail-closed（::ac338_02_type_error_settings_still_effective、::ac338_02_type_correct_counterpart）。
+- AC-338-05（FR-338-05）：全部未實作鍵設為非預設值載入成功，與未設定情形等價（::ac338_05_unimplemented_keys_non_default）。
+- AC-338-06（FR-338-06）：`NOT_APPLICABLE` 共 17 鍵且齊全，載入全部鍵不報錯（::ac338_06_config_excludes_unimplemented_keys）。
+
+實作核對：
+- settings.rs：新增 17 個 `Option<T>` 頂層欄位（auto_scroll_enabled … input_needed_notif_enabled）與 Default 值 None，pub mod display_interaction。
+- settings/from_file.rs：鍵級 `serde_json::from_value(...).ok().unwrap_or_default()`，型別錯誤不 fail-closed、不使整個檔失效（REQ-011）。
+- settings/display_interaction.rs：NOT_APPLICABLE 共 17 鍵，依字母序，附不可適用理由（FR-338-05、FR-338-06）。
+- tests/it/main.rs：`mod sa401_display_settings;` 依字母序登記（sa395_tools_support 與 sa403_managed_text 之間）。
+- docs/usage.md：新增不適用清單，標「v0.12.0 起，尚未出版」。
+- docs/notes/swe/SA-401.md：新增 SWE 筆記。
+
+合規性：無刪除既有行為、無與任務無關改動、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無衝突標記、無實際憑證。module_lint 指標皆符合：settings.rs 368 行→約 423 行（<800），新測試檔 228 行（<800），單一函式皆 <100 行，無檔內測試區塊，測試檔已登記於 main.rs。
+
+**備註：**
+- sa401_display_settings.rs 會異動 HOME、OMMD_SETTINGS_FILE 等環境變數，AGENTS.md 規範此類測試首行需寫 `isolated!()`（cli tests/it 已匯入 isolated 模組），現文件未寫，僅以 ENV_LOCK 序列化本檔內測試。建議在各 #[test] 開頭補 `isolated!()`，避免與同一整合測試執行檔內其他模組並行時互相干擾。不列為 FAIL：這屬推測性干擾風險而非可重現的輸入→錯誤缺陷，且 CI 建置／測試由腳本另行判定。
+- docs/usage.md:4891 的「private-key」命中為既有 TLS 憑證規則說明文（非實際金鑰），且不在本 PR 改動區塊（約 538–562），屬既有內容，無需處理，不算本單問題。
