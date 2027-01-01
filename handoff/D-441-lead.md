@@ -144,6 +144,8 @@ CC 不自己計算 diff，由模型執行 git，所以任何情境都會送請�
 
 ## Reply
 
+**Done：**（lead 2027-01-01）審查通過，已開 PR #1206（head `8b942829019b`），等 review 與合併；PR 紀錄 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-441-merge-platform.md`。
+
 ### Commit 已完成（2027-01-01）
 
 **commit:** 60120539f `D-441: /code-review 無 target 時納入未提交改動並送審查`

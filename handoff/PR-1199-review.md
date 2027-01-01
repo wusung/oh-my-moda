@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1199-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 74bfdb65b6c81c8944951861eceb756a94a2d9eb
+**Review：** PASS
+
+本 PR（D-393 / PR #1199，head 74bfdb65b6c81c8944951861eceb756a94a2d9eb）實作符合 REQ-250 §5.5.1 與 AC-250-06-01／06-02／06-03：input_schema 以 CC 規格的 `-i`（boolean）取代 `case_insensitive`、加入 `additionalProperties: false` 與 head_limit／offset／-A/-B/-C/context／-n／-o／multiline；`oh-my-moda-config/src/permission_rules/param.rs` grep 欄位清單與 schema 對齊，`permission_rules.rs` 僅保留單一 `pub mod param;`（E0428 重複定義已修正）；`search_bytes`（改為 add_file_matches）先比對再判斷上限，僅於確實還有更多結果時附截斷提示並以 offset 取餘；`read_u64` 對負數／非整數 head_limit／offset／context 回錯誤而不 panic。新增 11 支 grep 測試（head_limit 上限＋行號、剛好達上限不附提示、offset、-i、-o、-A/-B、-C/alias context、multiline、無效 head_limit 回錯誤），與既有測試共 25 支；CI 於此 head 顯示 cargo check exit 0、cargo test -p oh-my-moda-agent --lib grep 25 passed、quick_test QUICK PASS（run 53089193869），module_lint baseline 未調高。無合併衝突標記、無備份／暫存檔、無 crates/ 外 .rs、無憑證，亦無 scripts／hooks／.claude／.github／AGENTS.md 變動；不涉資源類／策略路徑，無需改由使用者在 GitHub 合併。
+
+**備註：**
+- oh-my-moda/crates/oh-my-moda-agent/src/tool/grep.rs `render_matches`／`flush_file`：`-n: false` 不生效，`_show_line_numbers` 為未使用參數，行號始終以 `path:line:text` 輸出，與 input_schema「-n：顯示行號」不符；非 AC 必須項，建議後續 PR 修正。
+- grep.rs `truncated` 判斷：`offset + head_limit` 在 debug 建置下於極大 u64 輸入可能 overflow panic；`page_cap` 已以 checked_add 規避，此處建議補 guarded 比較。
+- docs/notes/swe/D-393.md 第一節（2027-01-01 D-393）仍寫「offset、-A/-B/-C、multiline 等留給後續 PR」，與本 PR 實際實作不符；屬過時歷史節，建議後續整理，不影響合併。
+- multiline 模式下若比對片段含換行，會渲染進單一 `path:line:content` 元素，輸出夾雜換行；建議後續釐清該模式的渲染規則。
