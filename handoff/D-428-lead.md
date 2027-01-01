@@ -49,6 +49,8 @@ bare repo 的 worktree，以及用 `--separate-git-dir` 建立的 repo，改以�
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1169 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1169-review.md`。以下為先前紀錄。
+
 ### Lead 審查 `cb10cf965`、`41742db48`（2027-01-01）：程式與測試通過
 
 - 改用 `trust_unit` 單一判定；斷掉的 `.git` 符號連結改視為 repo 根目錄，屬安全方向，接受。
