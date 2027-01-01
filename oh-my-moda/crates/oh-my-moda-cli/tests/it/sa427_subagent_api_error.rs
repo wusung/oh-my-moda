@@ -38,7 +38,7 @@ fn print(sb: &Sandbox, replies: Vec<Reply>) -> Arc<Stub> {
     std::fs::write(sb.path("proj/note.txt"), "note").unwrap();
     let (stub, port) = Stub::start(replies);
     let mut cmd = sb.command(port, &["-p", "go"]);
-    cmd.env("CLAUDE_CODE_MAX_RETRIES", "0").stdin(Stdio::null());
+    cmd.env("CLAUDE_CODE_MAX_RETRIES", "1").stdin(Stdio::null());
     let out = cmd.output().unwrap();
     assert!(out.status.success() || stub.received() == 1, "{}", String::from_utf8_lossy(&out.stderr));
     stub
@@ -148,7 +148,7 @@ fn a_main_request_failure_is_not_reported_as_an_agent_failure() {
     std::fs::write(sb.path("proj/note.txt"), "note").unwrap();
     let (_stub, port) = Stub::start(vec![overloaded()]);
     let mut cmd = sb.command(port, &["-p", "go"]);
-    cmd.env("CLAUDE_CODE_MAX_RETRIES", "0").stdin(Stdio::null());
+    cmd.env("CLAUDE_CODE_MAX_RETRIES", "1").stdin(Stdio::null());
     let out = cmd.output().unwrap();
     let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(all.contains("529") && !all.contains("Agent terminated"), "{all}");
