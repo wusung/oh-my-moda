@@ -161,7 +161,7 @@ impl AgenticLoop {
         let watched = self.watch_tool(tool.as_ref(), &tool_call.name, &merged_args, target);
         let mut sink = self.event_sink.take();
         let command = super::file_gate::bash_command(&tool_call.name, &merged_args);
-        let work = self.run_tool(tool, &tool_call.name, merged_args, target, approved);
+        let work = self.run_tool(&tool_call.id, tool, &tool_call.name, merged_args, target, approved);
         let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
         self.event_sink = sink;
         let (result, mut is_error) = match output {

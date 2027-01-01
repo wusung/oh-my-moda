@@ -83,9 +83,10 @@ impl AgenticLoop {
     }
 
     /// 工具即將開始執行：之後被中斷時，結果要寫明可能已有部分作用。
-    pub(super) fn mark_tool_started(&self) {
+    /// `call_id` 用於中斷收尾時區分各個呼叫（並行時可能多個執行中）。
+    pub(super) fn mark_tool_started(&self, call_id: &str) {
         if let Some(recorder) = &self.history_recorder {
-            recorder.tool_started();
+            recorder.tool_started(call_id);
         }
     }
 }

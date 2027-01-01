@@ -41,9 +41,9 @@ fn finished(dir: &tempfile::TempDir, recorder: &HistoryRecorder) -> Vec<HistoryE
 fn separates_finished_running_and_skipped_calls() {
     let (dir, recorder) = recorder();
     recorder.record(assistant("", &["a", "b", "c"]));
-    recorder.tool_started();
+    recorder.tool_started("a");
     recorder.record(result("a", "ok", false));
-    recorder.tool_started();
+    recorder.tool_started("b");
     let expected = [
         assistant("", &["a", "b", "c"]),
         result("a", "ok", false),
@@ -59,7 +59,7 @@ fn separates_finished_running_and_skipped_calls() {
 fn waiting_call_after_a_finished_one_is_skipped() {
     let (dir, recorder) = recorder();
     recorder.record(assistant("", &["a", "b"]));
-    recorder.tool_started();
+    recorder.tool_started("a");
     recorder.record(result("a", "ok", false));
     assert_eq!(finished(&dir, &recorder)[2..], [result("b", SKIPPED, true), injected(INTERRUPTED_TOOL_USE)]);
 }
@@ -132,11 +132,30 @@ fn prompts_are_kept_when_interrupted_before_they_were_recorded() {
 fn loaded_skill_content_is_kept() {
     let (dir, recorder) = recorder();
     recorder.record(assistant("", &["a", "b"]));
-    recorder.tool_started();
+    recorder.tool_started("a");
     recorder.skill_loaded(SkillLaunch { name: "s".into(), args: String::new(), content: "skill body".into() });
     recorder.record(result("a", "Launching skill: s", false));
     let expected = [result("b", SKIPPED, true), injected("skill body"), injected(INTERRUPTED_TOOL_USE)];
     assert_eq!(finished(&dir, &recorder)[2..], expected);
+}
+
+/// 中斷時，已完成者保留真正結果；執行中為 RUNNING、未開始者為 SKIPPED。
+#[test]
+fn interrupted_batch_keeps_finished_results() {
+    let (dir, recorder) = recorder();
+    recorder.record(assistant("", &["a", "b", "c"]));
+    recorder.tool_started("a");
+    recorder.tool_finished("a", "ok", false);
+    recorder.record(result("a", "ok", false));
+    recorder.tool_started("b");
+    let expected = [
+        assistant("", &["a", "b", "c"]),
+        result("a", "ok", false),
+        result("b", RUNNING, true),
+        result("c", SKIPPED, true),
+        injected(INTERRUPTED_TOOL_USE),
+    ];
+    assert_eq!(finished(&dir, &recorder), expected);
 }
 
 /// FR-310-25：放棄停在開始壓縮的回合，歷史與檔案不變；對照：不放棄時照常寫入訊息與說明。

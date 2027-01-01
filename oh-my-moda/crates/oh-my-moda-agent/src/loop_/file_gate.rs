@@ -103,13 +103,14 @@ impl AgenticLoop {
     /// `approved` 是核准時的損失（D-249）。
     pub(super) async fn run_tool(
         &self,
+        call_id: &str,
         tool: &Arc<dyn Tool>,
         name: &str,
         args: Value,
         target: Option<&FileTarget>,
         approved: Option<&Loss>,
     ) -> anyhow::Result<Value> {
-        self.mark_tool_started();
+        self.mark_tool_started(call_id);
         if name == SKILL_TOOL_NAME {
             return self.invoke_fenced(name, &args, self.load_skill(tool, &args)).await;
         }
