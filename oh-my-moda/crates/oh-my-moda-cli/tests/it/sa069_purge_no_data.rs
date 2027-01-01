@@ -24,25 +24,31 @@ fn nothing_message(abs: &str, home: &str) -> String {
     format!("No ommd project data found for {abs} under {home}/.claude.")
 }
 
+/// 讀取 `home/.claude.json` 的狀態（`sb.state()` 讀的是 `home/.ommd.json`，兩者不同檔案）。
+fn claude_json_state(sb: &Sandbox) -> Value {
+    serde_json::from_slice(&fs::read(sb.path("home/.claude.json")).unwrap()).unwrap()
+}
+
 /// 查無資料：結束碼 1、stderr 印完整訊息、snapshot 前後完全不變（沒有刪除任何檔案）。
 fn assert_no_data(sb: &Sandbox, args: &[&str], abs: &str) {
     let home = sb.text("home");
     let before = sb.snapshot();
-    let out = sb.run(args);
+    let full_args: Vec<&str> = std::iter::once(abs).chain(args.iter().copied()).collect();
+    let out = sb.run(&full_args);
     let code = out.status.code();
     assert_eq!(
         code,
         Some(1),
-        "EXIT CODE for {args:?}; stdout={:?}; stderr={:?}",
+        "EXIT CODE for {full_args:?}; stdout={:?}; stderr={:?}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
     let text = shown(&out);
     assert!(
         text.contains(&format!("No ommd project data found for {abs} under {home}/.claude.")),
-        "{args:?}: {text}"
+        "{full_args:?}: {text}"
     );
-    assert_eq!(sb.snapshot(), before, "{args:?} 改動了檔案");
+    assert_eq!(sb.snapshot(), before, "{full_args:?} 改動了檔案");
 }
 
 /// 專案目錄已刪除但 `~/.claude.json` 仍有條目：照舊清除條目與資料，結束碼 0（AC-069-19）。
@@ -72,29 +78,22 @@ fn deleted_dir_entry_still_cleared() {
             project_key_for(Path::new(gone.as_str()))
         ))
         .exists());
-    let state: Value = sb.state();
+    let state: Value = claude_json_state(&sb);
     assert!(!state["projects"].as_object().unwrap().contains_key(gone.as_str()), "{state}");
     assert!(state["projects"].as_object().unwrap().contains_key(gone2.as_str()), "{state}");
 
     // 目錄刪掉後，purge 別的鍵上的資料仍須成功並清除那個條目。
+    //（home/.claude/projects/<key>/transcripts 資料目錄 + ~/.claude.json 條目＝2 個 item）。
     fs::remove_dir_all(sb.path("work/gone-2")).unwrap();
-    let out = sb.run(&[gone2.as_str(), "-y"]);
-    assert!(
-        out.status.success(),
-        "second purge code={:?}; stdout={:?}; stderr={:?}",
-        out.status.code(),
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let out = String::from_utf8(out.stdout).unwrap();
-    assert!(out.contains("1/1 item(s) deleted"), "{out}");
+    let out = sb.purge(&[gone2.as_str(), "-y"]);
+    assert!(out.contains("2/2 item(s) deleted"), "{out}");
     assert!(!sb
         .path(&format!(
             "home/.claude/projects/{}/transcripts",
             project_key_for(Path::new(gone2.as_str()))
         ))
         .exists());
-    let state: Value = sb.state();
+    let state: Value = claude_json_state(&sb);
     assert!(!state["projects"].as_object().unwrap().contains_key(gone2.as_str()), "{state}");
 }
 
@@ -103,7 +102,7 @@ fn deleted_dir_entry_still_cleared() {
 fn nonexistent_path_exits_one() {
     let sb = Sandbox::new();
     let missing = sb.text("work/does-not-exist");
-    assert_no_data(&sb, &[missing.as_str(), "-y"], missing.as_str());
+    assert_no_data(&sb, &["-y"], missing.as_str());
 }
 
 /// 已存在但沒有任何 project data，無背景工作：`-y`、`--dry-run`、`-i` 皆以 1 結束、檔案不變。

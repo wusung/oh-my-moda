@@ -136,7 +136,6 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
         eprintln!("Error: {e}; nothing was deleted");
         std::process::exit(1);
     });
-
     let project_key = project_key_for(&abs);
 
     // Collect deletable data-directory items. Only ommd's own project data dir
@@ -168,7 +167,7 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
                 "{}",
                 prompt_text(
                     "No ommd project data found for ",
-                    &format!("{} under {}", abs.display(), data_dir.display())
+                    &format!("{} under {}.", abs.display(), data_dir.display())
                 )
             );
             notes.print_remaining();
