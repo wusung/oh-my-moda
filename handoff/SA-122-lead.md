@@ -1,6 +1,7 @@
 **Task ID:** SA-122
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
-**優先度：** Medium。**前置：D-383 合入 main 才可派。**
+**優先度：** Medium。
+**前置：** D-383。
 
 # `PreSkillShellCommand` hook
 

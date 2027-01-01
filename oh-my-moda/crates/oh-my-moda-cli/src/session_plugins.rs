@@ -51,7 +51,7 @@ fn notify_hook_upgrades(agent: &Agent, reg: &PluginRegistry) {
         notified.push(plugin.name.clone());
     }
     if !notified.is_empty() {
-        let _ = hook_notice::mark_notified(&notified);
+        let _ = hook_notice::mark_notified(&notified, "hooks_notified");
     }
 }
 
