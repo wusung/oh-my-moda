@@ -71,30 +71,36 @@ pub(crate) fn stop_owned_by_sync(agent: Uuid) {
     jobs::stop_owned_by_sync(agent);
 }
 
-/// 等待 `starter` 的任一項目結束，或已無執行中的項目。
+/// 等待 `starter` 的任一已記錄執行中項目結束，或已無執行中的項目。
 pub async fn wait_change(starter: &Starter) {
-    // 任一 Running/Stopping 項目變為 Completed/Failed/Stopped 即返回；皆無執行中也返回。
+    // 進入時記下目前執行中的項目 id；其中任一個離開 Running/Stopping，或集合為空，才返回。
+    // 這樣避免「進入前已有一個項目結束」導致立即返回，造成呼叫端忙迴圈。
+    let tasks_running_ids: Vec<String> = tasks::list()
+        .iter()
+        .filter(|e| e.starter == *starter && matches!(e.status, Status::Running | Status::Stopping))
+        .map(|e| e.task_id.clone())
+        .collect();
+    let jobs_running_ids: Vec<String> = jobs::list()
+        .iter()
+        .filter(|j| j.starter == *starter && matches!(j.state, jobs::State::Running | jobs::State::Stopping(_)))
+        .map(|j| j.id.clone())
+        .collect();
+
+    if tasks_running_ids.is_empty() && jobs_running_ids.is_empty() {
+        return;
+    }
+
     loop {
-        let tasks_running = tasks::list().iter().any(|e| {
-            e.starter == *starter && matches!(e.status, Status::Running | Status::Stopping)
-        });
-        let jobs_running = jobs::list().iter().any(|j| {
-            j.starter == *starter && matches!(j.state, jobs::State::Running | jobs::State::Stopping)
-        });
-        if !tasks_running && !jobs_running {
+        let tasks_still = tasks::list()
+            .iter()
+            .any(|e| tasks_running_ids.iter().any(|id| e.task_id == *id) && matches!(e.status, Status::Running | Status::Stopping));
+        let jobs_still = jobs::list()
+            .iter()
+            .any(|j| jobs_running_ids.iter().any(|id| j.id == *id) && matches!(j.state, jobs::State::Running | jobs::State::Stopping(_)));
+        if !tasks_still && !jobs_still {
             return;
         }
-        // 檢查是否有項目已結束（Running/Stopping -> Completed/Failed/Stopped）。
-        let tasks_done = tasks::list().iter().any(|e| {
-            e.starter == *starter && matches!(e.status, tasks::Status::Exited | tasks::Status::Stopped)
-        });
-        let jobs_done = jobs::list().iter().any(|j| {
-            j.starter == *starter && matches!(j.state, jobs::State::Completed | jobs::State::Failed | jobs::State::Stopped(_))
-        });
-        if tasks_done || jobs_done {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 

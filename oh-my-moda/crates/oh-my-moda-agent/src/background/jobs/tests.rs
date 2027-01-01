@@ -3,6 +3,7 @@ use futures::future::BoxFuture;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use uuid::Uuid;
 
 /// Drop 守衛：用於驗證 future 是否真的被 drop（stop 後不應仍在執行）。
 struct DropGuard {
@@ -141,10 +142,13 @@ async fn panic_becomes_failed_internal_error() {
 
 #[tokio::test]
 async fn stop_marks_stopped_with_reason() {
-    // abort 後最多等 2 秒，標記 Stopped(reason)。
+    // abort 後最多等 2 秒，標記 Stopped(reason)；stop 返回當下 future 已 drop。
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
-    let work = async {
+    let dropped = Arc::new(AtomicBool::new(false));
+    let dropped_clone = dropped.clone();
+    let work = async move {
+        let _guard = DropGuard { dropped: dropped_clone };
         std::future::pending::<()>().await;
         Outcome::Completed { result: "unreachable".to_string(), usage: None }
     };
@@ -157,6 +161,9 @@ async fn stop_marks_stopped_with_reason() {
     .is_ok());
     assert!(running_main());
 
+    // 先讓工作 task 被輪詢一次（註冊 waker），否則 abort 的 wake 會沒有對象。
+    tokio::task::yield_now().await;
+
     let start = std::time::Instant::now();
     stop("j1", StopReason::User).await;
     let elapsed = start.elapsed();
@@ -166,6 +173,11 @@ async fn stop_marks_stopped_with_reason() {
         elapsed
     );
 
+    // stop 返回當下：DropGuard 已觸發且狀態為 Stopped。
+    assert!(
+        dropped.load(Ordering::SeqCst),
+        "future should be dropped when stop returns"
+    );
     let job = entry("j1").unwrap();
     assert!(matches!(job.state, State::Stopped(StopReason::User)));
     assert!(!running_main());
@@ -213,6 +225,52 @@ async fn stop_actually_drops_future() {
     );
     let job = entry("j1").unwrap();
     assert!(matches!(job.state, State::Stopped(_)));
+    assert!(!running_main());
+}
+
+#[tokio::test]
+async fn stop_owned_by_sync_marks_stopped() {
+    // sync 版只 abort，狀態先為 Stopping；監看 task 在有 runtime 時會標 Stopped。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let subagent_id = Uuid::new_v4();
+    let dropped = Arc::new(AtomicBool::new(false));
+    let dropped_clone = dropped.clone();
+    let work = async move {
+        let _guard = DropGuard { dropped: dropped_clone };
+        std::future::pending::<()>().await;
+        Outcome::Completed { result: "unreachable".to_string(), usage: None }
+    };
+    tasks::with_subagent_starter(subagent_id, async {
+        assert!(start(
+            "sync-j1".to_string(),
+            Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+            SystemTime::now(),
+            Box::pin(work),
+        )
+        .is_ok());
+    })
+    .await;
+    assert!(entry("sync-j1").unwrap().state == State::Running);
+
+    tokio::task::yield_now().await;
+
+    stop_owned_by_sync(subagent_id);
+
+    // sync 版只 abort，不等待；給監看 task 時間標 Stopped。
+    let mut stopped = false;
+    for _ in 0..200 {
+        if matches!(entry("sync-j1").map(|j| j.state), Some(State::Stopped(_))) {
+            stopped = true;
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(stopped, "sync 版之後狀態會變 Stopped");
+    assert!(
+        dropped.load(Ordering::SeqCst),
+        "future should be dropped after sync stop"
+    );
     assert!(!running_main());
 }
 

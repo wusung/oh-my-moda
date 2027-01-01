@@ -38,7 +38,7 @@ pub struct Usage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
     Running,
-    Stopping,
+    Stopping(StopReason),
     Completed,
     Failed,
     Stopped(StopReason),
@@ -72,6 +72,13 @@ fn job_handles() -> &'static Mutex<HashMap<String, tokio::task::AbortHandle>> {
 #[cfg(test)]
 pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// 測試專用：清空全域 JOBS 與 JOB_HANDLES，避免跨測試汙染。
+#[cfg(test)]
+pub(crate) fn clear_all_for_test() {
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let _ = job_handles().lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 /// 登記並在背景執行 `work`。同時最多 100 筆執行中；已滿時交還 `work`，由呼叫端繼續在前景等待。
 /// `work` panic 時記為 `Failed`，內容固定為 `internal error`，細節寫 debug log。
 pub(crate) fn start(
@@ -85,7 +92,7 @@ pub(crate) fn start(
     // Stopping 已送訊號但 future 未完成，仍算執行中。
     let running = jobs
         .iter()
-        .filter(|j| matches!(j.state, State::Running | State::Stopping))
+        .filter(|j| matches!(j.state, State::Running | State::Stopping(_)))
         .count();
     if running >= MAX_JOBS {
         return Err(work);
@@ -95,7 +102,7 @@ pub(crate) fn start(
     if jobs.len() >= MAX_JOBS {
         if let Some(pos) = jobs
             .iter()
-            .position(|j| !matches!(j.state, State::Running | State::Stopping) && j.notified)
+            .position(|j| !matches!(j.state, State::Running | State::Stopping(_)) && j.notified)
         {
             jobs.remove(pos);
         } else {
@@ -129,7 +136,7 @@ pub(crate) fn start(
                 let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(job) = jobs.iter_mut().find(|j| j.id == id) {
                     // 先寫入者有效：只有 Running/Stopping 才覆寫。
-                    if matches!(job.state, State::Running | State::Stopping) {
+                    if matches!(job.state, State::Running | State::Stopping(_)) {
                         job.state = match &outcome {
                             Outcome::Completed { .. } => State::Completed,
                             Outcome::Failed { .. } => State::Failed,
@@ -139,14 +146,20 @@ pub(crate) fn start(
                 }
             }
             Err(err) => {
-                // 被 abort 取消：不寫結果，交給 stop_matching 標記 Stopped。
+                // 被 abort 取消：future 已 drop，由監看 task 標記 Stopped(reason)。
                 if err.is_cancelled() {
+                    let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(job) = jobs.iter_mut().find(|j| j.id == id) {
+                        if let State::Stopping(stop_reason) = &job.state {
+                            job.state = State::Stopped(stop_reason.clone());
+                        }
+                    }
                     return;
                 }
                 // 其他錯誤：記為 Failed(internal error)。
                 let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(job) = jobs.iter_mut().find(|j| j.id == id) {
-                    if matches!(job.state, State::Running | State::Stopping) {
+                    if matches!(job.state, State::Running | State::Stopping(_)) {
                         job.state = State::Failed;
                         job.outcome = Some(Outcome::Failed {
                             error: "internal error".to_string(),
@@ -175,8 +188,8 @@ pub(crate) fn stop_owned_by_sync(agent: uuid::Uuid) {
     let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
     let mut ids: Vec<String> = Vec::new();
     for j in jobs.iter_mut() {
-        if j.starter == target && matches!(j.state, State::Running | State::Stopping) {
-            j.state = State::Stopping;
+        if j.starter == target && matches!(j.state, State::Running | State::Stopping(_)) {
+            j.state = State::Stopping(StopReason::SubagentEnd);
             ids.push(j.id.clone());
         }
     }
@@ -189,6 +202,7 @@ pub(crate) fn stop_owned_by_sync(agent: uuid::Uuid) {
             }
         }
     }
+    // sync 版只 abort，不等待 future 釋放；監看 task 會在有 runtime 時標 Stopped。
 }
 
 /// 停止所有 Running/Stopping 的背景項目（離開 ommd 等）。
@@ -218,8 +232,8 @@ where
         let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
         let mut ids = Vec::new();
         for j in jobs.iter_mut() {
-            if pred(j) && matches!(j.state, State::Running | State::Stopping) {
-                j.state = State::Stopping;
+            if pred(j) && matches!(j.state, State::Running | State::Stopping(_)) {
+                j.state = State::Stopping(reason.clone());
                 ids.push(j.id.clone());
             }
         }
@@ -240,15 +254,18 @@ where
         }
     }
 
-    // 監看 task 收到 cancelled 會標 Stopped(reason)；此處直接標記，不等待 future 釋放。
-    // 先寫入者有效：已完成的保留其結果。
-    {
-        let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
-        for j in jobs.iter_mut() {
-            if pred(j) && j.state == State::Stopping {
-                j.state = State::Stopped(reason.clone());
-            }
+    // 等到沒有 Stopping（監看 task 會在 is_cancelled() 時標 Stopped(reason)），
+    // 最多等 2 秒；超過也返回，監看 task 之後會補標。
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while std::time::Instant::now() < deadline {
+        let still_stopping = {
+            let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+            jobs.iter().any(|j| ids.iter().any(|stop_id| j.id == *stop_id) && matches!(j.state, State::Stopping(_)))
+        };
+        if !still_stopping {
+            break;
         }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -267,7 +284,7 @@ pub(crate) fn wakes_main() -> bool {
 pub(crate) fn running_main() -> bool {
     let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
     jobs.iter()
-        .any(|j| j.starter == Starter::Main && matches!(j.state, State::Running | State::Stopping))
+        .any(|j| j.starter == Starter::Main && matches!(j.state, State::Running | State::Stopping(_)))
 }
 
 /// 取出主對話所有已結束的項目（含先前對話的）。

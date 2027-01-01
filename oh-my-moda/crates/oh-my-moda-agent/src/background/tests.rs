@@ -1,5 +1,6 @@
 use super::*;
 use super::super::tool::bash::tasks::StopReason;
+use super::jobs::{TEST_LOCK, clear_all_for_test};
 
 #[test]
 fn list_merges_tasks_and_jobs() {
@@ -28,7 +29,11 @@ fn stop_not_found_returns_stop_error() {
 
 #[tokio::test]
 async fn wait_change_returns_when_one_job_ends() {
-    // 一個 Pending、一個 Completed：wait_change 應因 Completed 項目即返回，不需等全部結束。
+    // 進入時有一個已結束項目、另一個仍在執行：wait_change 應等到執行中項目離開
+    // Running/Stopping 後才返回，不因已結束項目立即返回。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    jobs::clear_all_for_test();
+
     assert!(jobs::start(
         "wc-pending".to_string(),
         jobs::Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
@@ -50,20 +55,29 @@ async fn wait_change_returns_when_one_job_ends() {
     )
     .is_ok());
 
-    // 等 wc-done 完成。
+    // 等 wc-done 完成（但 wc-pending 仍在執行）。
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert!(matches!(
         jobs::entry("wc-done").unwrap().state,
         jobs::State::Completed
     ));
+    assert!(matches!(
+        jobs::entry("wc-pending").unwrap().state,
+        jobs::State::Running | jobs::State::Stopping(_)
+    ));
 
-    // wait_change 應立即返回（wc-done 已結束）。
+    // 停止執行中的項目，然後 wait_change 應返回。
+    stop("wc-pending", StopReason::User).await;
     let start = std::time::Instant::now();
     wait_change(&jobs::Starter::Main).await;
     let elapsed = start.elapsed();
     assert!(
-        elapsed < std::time::Duration::from_secs(1),
-        "wait_change should return when one job ends, took {:?}",
+        elapsed < std::time::Duration::from_secs(2),
+        "wait_change should return after pending job ends, took {:?}",
         elapsed
     );
+    assert!(matches!(
+        jobs::entry("wc-pending").unwrap().state,
+        jobs::State::Stopped(_)
+    ));
 }
