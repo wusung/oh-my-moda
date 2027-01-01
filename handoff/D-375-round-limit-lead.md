@@ -27,3 +27,8 @@
 **lead 要寫：** 在本段之後另起一行 `**裁決：** eaeeec827fc6e6a95dc281d2b82944b49a18f9e7 續做|作廢|排除 <理由>`；只對 head eaeeec827fc6 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
 
 **裁決：** eaeeec827fc6e6a95dc281d2b82944b49a18f9e7 續做 review 的缺陷為誤判（in_place 13 項全過，run 53157815262）；依 D-375-verify-fail.md 檔尾「lead 判定」只改名加註解後重推。本項為 D-410、SA-440、SANDBOX-remask 的前置。
+
+## 退回第 7 次（head 4ec6e5493b08849edbd50b5a893e67e552f7ef42）
+**來源：** 推進器：分支 `D-375-swe-20262792` 的 PR #1189 第 7 次退回：CI FAIL（run 53159426477）
+**先前退回的 head：** 235cd804df38、67e6da588526、9668b881e5f2、9908490ec25c、c84d5d871471、cd841f994e96（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-375-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
