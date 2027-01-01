@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1133-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 46f09eec424874ce114b785e4e562557180621e2
+**Review：** PASS
+
+**判定摘要：** PR #1133（D-230-swe-20262800）唯一任務 D-230。registry 將 `/permissions` 由 `Unavailable` 改 `Local`，並由 `permission_rules::permission_add_remove` 寫入 `destination::permission_destination()`（專案本機層 `.claude/settings.local.json`、`$OMMD_SETTINGS_FILE` 為 opt-out）；`-p` 與斜線指令共用同一分派，`print_unavailable` 不再攔截 `/permissions`；三組不可用指令斷言（registry/tests、sa027、sa318）已同步移除 `/permissions`。`writable_settings_path()` 與新 `sandbox_placeholder::settings_exists()` 同步，沙箱 `ommd.json` 佔位不再被選為寫入目標。`add_rule_to_file`／`remove_rule_from_file` 拒符號連結、新建檔 0600（cfg(unix)）、`.claude/` 新建 0700、既有檔權限不變、`after_create` 寫入全域 gitignore（符合 PM 2026-12-31 裁決：AC-322-04 全域忽略、不碰專案 `.gitignore`；AC-322-05 非 git 寫 cwd 本機層；不要求原子改名）。cli 整合測試 d230_sandbox_placeholder 覆蓋 AC-322-01～04/07 的對照場景（佔位 ommd.json、真 settings.json、OMMD_SETTINGS_FILE、符號連結拒寫）。REQ-322 需求文件存在，AC 條文與實作一致。未發現可重現的正確性缺陷、刪除既有行為、與任務無關的改動、scripts／hooks／AGENTS.md 變更、備份暫存檔、巢狀重複目錄、crates/ 外非編譯 .rs 或憑證。
+
+**備註：**
+- `sandbox_placeholder/tests.rs:1031-1032` 以 `std::os::unix::fs::symlink` 寫測試，未加 `#[cfg(unix)]` 門控；Windows `cargo test --workspace` 會編譯失敗，但 ci.yml `windows-build` 僅跑 `cargo build --workspace`（不含測試），Linux CI 可編譯，故不列為 FAIL。建議與 `d230_write_location` 一樣加 unix 門控。
+- `permission_rules.rs` 頂層 `#[cfg(unix)] use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};` 中 `OpenOptionsExt` 僅在內層區塊重新匯入使用，頂層匯入於 unix 組建中閒置，最多出 clippy 閒置匯入警告；repo 無 `deny(warnings)`，clippy 以 error 阻擋，不影響編譯。
+- 交接單 AC-322-01 寫「omod.json」，明顯為 `ommd.json` 筆誤；實作與測試均以 ommd.json 為準，不影響判定。
+- lead 已註明後續補測試（after_create 與 OMMD_SETTINGS_FILE 的 `.gitignore` 對照、remove 不存在規則提示）非本 PR 範圍，不阻合入。
+- 新 pub 入口（`permission_add_remove`、`permission_destination`、`settings_exists`、`is_placeholder`）未觸及 callsites.json 五項規則，callsite_lint 不受影響。
