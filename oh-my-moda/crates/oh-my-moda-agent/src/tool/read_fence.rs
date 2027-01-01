@@ -6,6 +6,7 @@
 //! 在阻塞執行緒內仍能判斷。
 
 use std::cell::RefCell;
+use std::future::Future;
 use std::path::Path;
 
 use oh_my_moda_config::block::Fence;
