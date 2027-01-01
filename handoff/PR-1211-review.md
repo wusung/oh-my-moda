@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1211-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 83eb7c704a0e4c861e035df63a4a9e1736151d3e
+**Review：** PASS
+
+**備註：**
+- 需求交叉：REQ-250 FR-250-05-02（glob 只收 pattern／path，sort／limit 傳入回 InputValidationError）、FR-250-05-05（mtime 排序、最多 100 筆、超過附提示）；REQ-172 FR-172-22（glob/grep 不得洩漏外部檔名；deny Read 路徑與圍欄於列舉時濾除）。glob.rs／grep.rs／read.rs 的 deny／read_fence 濾除與 blocked::run 搬移皆保留該行為，並新增 blocking／read 單元測試覆蓋。
+- 設計取捨（非缺陷，不列 FAIL）：不含 `/` 的 glob 樣式（`*.txt`）恢復只比對當前目錄，不改寫成 `**/*.txt`（與 main D-394 既有行為、sa321_symlink_rules c5 預期一致）。此與 REQ-250 2027-01-01 修訂的「`*.txt` 等同 `**/*.txt`」有出入，但為 SA-327 有意修正的方向；其驗收條件（glob 6/6、d148_rules 13/13、sa321 c5 QUICK PASS）已於本地通過，其餘建置／測試／lint 由合併守護腳本另行判定。
+- 檢查項目（checks.md）：無 crates/ 外 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無憑證；新增 docs/notes/swe/SA-327.md 僅為事實敘述筆記。
+- read.rs 將圍欄判定前置於存在性檢查（不存在的圍欄外路徑先回權限錯誤），屬行為收斂，無退步。
+- 新增 escape_stops_a_search 整合測試僅在 Linux 跑，屬 PR 1 必過測試，不影響非 Linux CI 任務。
