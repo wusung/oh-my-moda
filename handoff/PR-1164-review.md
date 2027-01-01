@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1164-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 985a7b5fa71dada8843b0970c17a7bc9aa3fcbad
+**Review：** PASS
+
+判定摘要：單一任務 D-382（PR #1164，14 檔，新增 435／刪除 15）。改動圍繞 `oh-my-moda-agent/src/repo_git.rs`：受信任分支的 `command_at` 改以 `GIT_CONFIG_KEY_*`／`GIT_CONFIG_COUNT` 傳入 `core.fsmonitor=false`、`core.hooksPath=/dev/null` 與逐一停用設定式 hook（`hook.<名>.enabled=false`），保持 argv 為 `git <子命令> …`；untrusted 分支同步停用設定式 hook（`-c` 與名稱含 `=` 時用 `--config-env`）；`restrict_tool`（gh/glab）與 `git_install.rs` 的 `git clone` 同步覆寫；呼叫次數已登入 `scripts/callsites.json`（3→4，callsite-lint 對齊）；d114／d382／d385 測試與 `main.rs` 模組註冊同步調整；`docs/usage.md` 補行為說明。需求面：Grep 確認本 PR 未直接引用 REQ 編號；其設計為 REQ-293 FR-293-11（`-p` 未信任資料夾的 git 不得執行 repo 設定程式，至少含 fsmonitor/hooksPath 覆寫）之超集，且未刪除既有 untrusted 行為。靜態檢查未發現明顯正確性缺陷：無 panic／unwrap 於使用者輸入、無錯誤被吞掉、無刪除既有行為、無與任務無關的改動、無 scripts／hooks／.claude／.github／AGENTS.md 越界改動（callsites.json 為預期登記）、無備份暫存檔、無巢狀重複目錄、無衝突標記、無 crates/ 外不會編譯的 .rs、無憑證（docs/usage.md:4885 `private-key` 為既有文字，非本 diff 新增）。AC 中 `oh-my-moda-agent --lib repo_git` 新 head 重跑仍以 GitHub CI 最終結果為準；靜態審查未見導致該測試失敗的改動，故不以此為 FAIL 理由。
+
+備註：
+- docs/notes/swe/D-382.md：swe-20262945 章節內容重複出現兩次，屬文件小錯，不影響判定。
+- git_install.rs 的 `git clone` 不經 repo_git 共用入口，直接加 `-c`，亦不停用設定式 hook；為 D-382 交接筆記已記載的已知取捨。
+- `command_at` 受信任分支以 GIT_CONFIG_* 從 0 重設（不保留繼承的使用者 GIT_CONFIG_*），`restrict_tool` 受信任分支則保留繼承；兩者區隔為有意設計（ommd 內部 git 與使用者工具），非缺陷。
+- d385_hooks QUICK PASS（4 項）、d382_fsmonitor QUICK PASS（5 項）、repo_git --lib 13 passed 係平台自報，新 head 985a7b5fa7 的最終結果仍以 GitHub CI 為準。

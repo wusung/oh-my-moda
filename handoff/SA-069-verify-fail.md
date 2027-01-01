@@ -19,3 +19,14 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-069` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1213 CI FAIL（run 53137233218）（head bf29653f4a4f21cfc53f09a5aaf62da0e787af31）
+**來源：** 任務分支 `SA-069-swe-20262901` 的 PR #1213 CI FAIL（run 53137233218）（head bf29653f4a4f21cfc53f09a5aaf62da0e787af31），PR https://github.com/wusung/oh-my-moda/pull/1213
+**失敗項目**：CI FAIL（run 53137233218）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 4 sa089_purge_sessions::ac_069_11_undetermined_sessions_are_kept_unless_all,sa089_purge_sessions::remaining_user_files_are_named_but_not_shown,sa344_purge_background::ac_069_16_unknown_projects_need_all,sa344_purge_tool_results::output_without_a_session_needs_all run=53137233218 base=5308
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-069` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
