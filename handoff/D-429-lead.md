@@ -42,6 +42,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1172 review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1172-review.md`。以下為先前紀錄。
+
 ### Lead 看過重現測試 `cfa4cad9e`（2027-01-01）：補一處
 
 `tamper(".claude/mcp.json", false)` 沒有先建立 `~/.claude`。目錄不存在時 shell 本來就寫不進去，修正前也會通過，證明不了保護有效。不論 `existing`，都先建立上層目錄；另外加一個 `~/.claude` 也不存在、腳本先 `mkdir -p` 再寫的案例，命令結束後不可留下 `mcp.json`。

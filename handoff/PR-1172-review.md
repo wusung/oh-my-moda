@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1172-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f7ef2d4d6e99aa40108eba448af6c4ba3714e2a4
+**Review：** PASS
+
+審查摘要：D-429 將 `~/.claude.json` 與舊檔 `~/.claude/mcp.json` 併入 `~/.ommd.json` 已有的沙箱受保護清單（policy.rs `protected()`），任何 `allowWrite`（含明列該檔本身）下皆唯讀，不能改寫、建立或改名；新增 d429_user_mcp_config.rs 四項測試（d429_claude_json / d429_legacy_mcp_json / d429_ommd_json / d429_mcp_add_outside_the_sandbox_still_writes）覆蓋寫入、改名蓋過、移開與 mkdir 後寫入，並對照沙箱外 `ommd mcp add --scope user` 照常寫入 ~/.claude.json；docs/usage.md 同步說明三個 MCP 設定檔均不可當作命令寫入目標。變更符合 D-429 兩項驗收條件；未發現明顯正確性缺陷、刪除既有行為、憑證、衝突標記或與任務無關的功能改動。檢查項目（crates/ 外檔案、巢狀目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md、資源與策略路徑）皆無例外；checks.md 列出的 docs/usage.md:4865 私密鑰命中位於改動區間外（改動約第 1926 行），屬既存內容，非本 PR 引入。
+
+備註：
+- PR 併入 TESTLIST 測試清單分隔行（// dXXX／// saXXX 註解）與由 main 衝突解決帶入的模組宣告（d420_session_start_long、sa415_param_rules），屬提交流程正常內容，非功能缺陷。
+- d429_mcp_add_outside_the_sandbox_still_writes 的執行端口與行為以 CI 建置／測試結果為準；本判定不覆蓋 CI，CI 由 merge-guard 腳本另行判定。

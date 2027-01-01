@@ -2,28 +2,34 @@
 **PR:** #1190 https://github.com/wusung/oh-my-moda/pull/1190
 **分支：** D-433-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-433-swe-20262792
-**Head：** edd623e42d81140776ade62abf1516feec7b53e1
+**Head：** e7b661cc6035b59da5f90e94f59246461941405d
 **標題：** 沙箱擋住建立不存在的憑證與授權檔
-**開立：** task_pr.py 2027-01-01 06:21:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 10:06:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-433
 **分支:** D-433-swe-20262792
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-433-swe-20262792
 
-安全修正：沙箱設定允許寫入家目錄時（例如 `allowWrite` 含 `~/`），沙箱內的命令可以建立原本不存在的憑證與授權檔，例如 `~/.ssh/authorized_keys` 或 ommd 遠端控制的授權金鑰。現在這些位置不存在時也不能建立。
+修正 PR #1190 與 main 的合併衝突（退回原因：衝突，分類實作缺陷；參考 handoff/D-433-verify-fail.md）。
 
-- 命令執行期間，主機上會出現佔位檔或空目錄，結束後移除；期間主機端寫入的內容會保留。
-- 多個沙箱命令同時執行時共同持有佔位，先結束的不會解除其他命令的保護。
-- 使用者層 `allowWrite` 明列該位置本身，或其中的檔案（例如 `~/.ssh/known_hosts`）時仍可寫；專案設定不能放行。
-- 佔位的憑證庫視為不存在，只有舊版憑證庫的使用者不會因此被登出。
+本次修正：
+- 在 worktree D-433-swe-20262792 以 `git merge main` 將最新 main 併入分支（不 rebase），解決測試清單錨點檔 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 的合併衝突（d420/sa415 與 d433 mod 並存）。
+- 僅修本任務問題；未順手修其他任務。
+- 補 2027-01-01 swe-20262854 筆記（docs/notes/swe/D-433.md）：結果、根因、教訓。
 
-範圍為 SSH、Claude Code 與 ommd 的憑證位置；其他服務的位置由 D-437 處理。
+`git log --oneline main..HEAD`:
+e7b661cc60 D-433: 將 main 併入並解決測試清單錨點檔合併衝突
+92206aabcf D-433: 將 main 併入並解決測試清單錨點檔合併衝突
+e785618444 D-433: 解決與 main 的測試清單錨點檔合併衝突
+edd623e42d Merge branch 'TESTLIST-anchors' into D-433-swe-20262792
+5d50986746 Merge branch 'main' into D-433-swe-20262792
+07e207d154 TESTLIST: 測試清單加分隔行，避免各任務相鄰插入而衝突
+ad5d1da32d D-433: 明列的 ~/.ssh 子路徑仍可寫的測試
+b2daf76303 D-433: 沙箱擋住建立不存在的憑證與授權檔
+56aa4fdaba D-433: 沙箱可建立不存在的憑證檔的重現測試
 
-Commit `edd623e42`（其他相關測試由本 PR 的 CI 執行）：
-
-- oh-my-moda-config `--lib`：1331 項通過（run 53044979643）
-- oh-my-moda-agent `--lib`：1736 項通過（run 53045402588）
-- oh-my-moda-cli `d433_`：7 項通過（run 53046053158）
-- oh-my-moda-cli `sa353_`：18 項通過（run 53047092214）
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+驗收條件：
+- 與 main 無衝突，可合併（退回檔所述衝突已解決）。
+- oh-my-moda-cli d433_ 整合測試 7 項通過、0 失敗（QUICK PASS，run 53073142989）。
+- scope 限於 SSH、Claude Code 與 ommd 的憑證位置；其他服務由 D-437 處理。
