@@ -79,6 +79,8 @@ fn may_be_hint(line: &[u8]) -> bool {
 
 fn is_hint(line: &[u8]) -> bool {
     let line = line.trim_ascii();
+    // 超過暫存上限的長行視為一般文字，不當提示行移除（LIMIT 的註記與 sa444_long_lines_pass_through）。
+    line.len() <= LIMIT &&
     line.strip_prefix(TAG)
         .filter(|after| delimited(after))
         .and_then(|after| after.strip_suffix(b"/>"))
