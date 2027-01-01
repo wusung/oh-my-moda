@@ -21,3 +21,7 @@
 
 - `f084c7d77`：`Out` 多 `stdout`、`exchanges`，stub 記錄每個請求、`read_request` 失敗原因與寫入錯誤；`run` 要求結束碼 0，失敗訊息用 `diagnosis()`。`d248_support`、`d251_support` 只因 `Out` 加欄位改建構式。
 - check 與 module_lint 通過。**`d095_`、`d235_` 尚無實跑結果**（背景執行中）。
+
+### Lead（2027-01-01）
+
+放行腳本通過，PR #1183 已開。**Done：** review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1183-review.md`），等合併。

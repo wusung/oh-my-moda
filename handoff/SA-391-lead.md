@@ -94,3 +94,7 @@ SA-427、D-422 合入後再從 main 開 worktree。
 - 起點：`fresh` 有遠端取 `origin/<預設分支>`，無遠端取 HEAD；`isolation` 與 `EnterWorktree` 同一函式。函式由 D-432 先修，本單只呼叫，前置加 D-432。AC-332-18 不改。
 - 只有 ignored 檔時 CC 會移除 worktree；本單維持保留，因為移除不可逆，屬較保守的差異；PM 已核准（REQ-332 末節）。
 - 其餘照 CC：從子目錄或 linked worktree 啟動都建在主 repo 根；plan 模式仍建；`--agent` 主會話的 isolation 不生效；子代理沿用主會話的指示檔，MCP 的 cwd 仍是主工作樹。
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-427、D-422（PR #1162）、D-432（PR #1170）合入。

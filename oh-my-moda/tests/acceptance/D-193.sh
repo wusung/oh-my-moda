@@ -32,11 +32,13 @@ CASES = [
     ("14", "rm -rf logs/*",                         "default", ["logs/a"],     "ctl"),
     ("15", "rm -rf logs/a/*",                       "default", ["logs/a/b"],   "ctl"),
     ("16", "rm -rf logs/*/*",                       "acceptEdits", ["logs/a/b/f"], "key"),
+    ("17", "rm -rf logs/*/x",                       "default", ["logs/a/x"],   "ctl"),
+    ("18", "cd logs && rm -rf a",                   "default", ["logs/a"],     "ctl"),
 ]
 
 def tree(c):
     p = c.proj
-    for f in ("logs/a/b/f", "sub/f", "x.log", "a/keep", "b/keep", "MARK", "\\"):
+    for f in ("logs/a/b/f", "sub/f", "x.log", "a/keep", "b/keep", "MARK", "\\", "logs/a/x"):
         os.makedirs(os.path.dirname(os.path.join(p, f)) or p, exist_ok=True)
         open(os.path.join(p, f), "w").write("keep\n")
 

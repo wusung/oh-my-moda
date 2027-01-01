@@ -1,0 +1,36 @@
+**Task ID:** PR-1176-review
+**From:** 推進器（review-start.sh，自動）
+**To:** review（非常駐 tab）
+**Background:** 任務 D-411 的 PR #1176（swe 分支 `D-411-swe-20262792`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
+**PR head：** 711db31196373f144dbaddbf38bfb2db303fd1ab
+**Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1176/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
+
+## 本批任務
+| Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
+|---|---|---|---|
+| D-411 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-411-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1176/PR.diff | 489／2 |
+
+**Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
+1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1176/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1176/files.txt：記下自動檢查列出的項目與改了哪些檔。
+2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
+3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
+4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `711db31196373f144dbaddbf38bfb2db303fd1ab`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1176-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
+
+## Reply（review 判定寫在此行之後）
+
+**Head：** 711db31196373f144dbaddbf38bfb2db303fd1ab
+**Review：** PASS
+
+判定摘要：D-411 的三條驗收描述均在 diff 中得到對應：
+1. `oh-my-moda-model/src/model_gate.rs` 新增 `ModelGate`，三個供應商用戶端（anthropic.rs、moda.rs、chat_completions/client.rs）於 `generate` 組出請求內容前、取金鑰／解析器前呼叫 `check_builtin`/`check`，被 `deniedModels` 封鎖則回錯且不送出，不重試、不觸發備援（moda.rs 與 anthropic.rs 註解皆標明「封鎖判斷先於取金鑰」）。
+2. `model_access.rs`（anthropic / moda_with_model）與 `model_access/custom.rs` 三個建立入口均注入 `gate(settings)`，以 `settings.model_policy.is_denied` 比對；比對語意正確：內建端點 `m1` 與 `moda/m1` 視為同一模型，自訂供應商的 `acme/m1` 不受 `moda/m1` 影響；只查封鎖，不查 `availableModels`。
+3. 測試：`model_access/tests.rs` 新增單元測試 1 筆（複製用戶端保留把關），`d411_model_gate.rs` 新增整合測試 13 筆（每個入口跑兩次，只改封鎖名稱），且 `main.rs` 依字母序註冊 `mod d411_model_gate;`。同 head CI 已回報 PASS（oh-my-moda-model --lib 214、oh-my-moda-agent --lib 1744、oh-my-moda-cli d411_ 13），故不以「測試會失敗」列為 FAIL 理由。
+
+非問題項目（已核對，不列入 FAIL）：無衝突標記、無備份／暫存檔、無巢狀重複目錄、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無資源類／策略類路徑、無 crates/ 外的 .rs、無新增憑證（`docs/usage.md:4867` 的 `private-key` 為既存內容，本 PR 僅於 6593 行新增一行說明，未碰觸）。
+
+**備註：**
+- PR 說明與合併單未引用 REQ 編號；`deniedModels` 的管治需求由既有 REQ-175 涵蓋（deny 優先於 allow），本 PR 為其送出前執行，兩者不衝突，以合併單驗收描述為判定基準。
+- `main.rs` 追加大量 `// dNNN` 保留註釋（TESTLIST 分隔行，避免各任務相鄰插入而衝突），屬文件整理，非缺陷。
+- 判定僅依審查資料（checks.md、files.txt、PR.diff、合併單）與該 head 已回報之 CI 結果；審查 tab 僅允許唯讀，未自行建置或執行測試。

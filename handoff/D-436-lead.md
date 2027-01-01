@@ -49,3 +49,7 @@
 - commit 訊息 `D-436:`。不跑 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。結果寫在 `## Reply` 之後（`###` 標題），通知 lead。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。等 D-431 合入，排在 D-434 之後。

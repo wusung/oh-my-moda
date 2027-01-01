@@ -25,13 +25,13 @@ pub(crate) fn remove_denied_tools(agent: &mut Agent) {
     agent.tools_mut().retain(|name, _| !oh_my_moda_config::tool_rules::builtin_fully_denied(&settings, name));
 }
 
-/// REQ-291：`--tools` 未列出 `Skill`、`--disable-slash-commands`（REQ-027）或 safe mode
-/// （REQ-051：不載入自訂內容）時，模型不得有 `Skill` 工具。
+/// REQ-291：`--tools` 未列出 `Skill`、`--disable-slash-commands`（REQ-027）時，模型不得有 `Skill` 工具。
+/// safe mode 保留工具（FR-051-10）；使用者、專案、外掛的技能與自訂命令由 `load_skill_catalog` 排除。
 pub(crate) fn apply_skill_flags(agent: &mut Agent, args: &Args) {
     agent.skill_manager.discover = !args.disable_slash_commands && !args.safe_mode;
     let listed = args.tools.is_empty()
         || tool_tokens(&args.tools).iter().any(|t| t.eq_ignore_ascii_case("skill") || t.eq_ignore_ascii_case("default"));
-    if !listed || args.disable_slash_commands || args.safe_mode {
+    if !listed || args.disable_slash_commands {
         agent.tools_mut().remove(oh_my_moda_agent::tool::skill::SKILL_TOOL_NAME);
     }
 }

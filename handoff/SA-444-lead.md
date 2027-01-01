@@ -135,3 +135,11 @@ commit 後先停掉這個 worktree 裡你自己的測試，再以 Bash 背景執
 ### Lead 審查 D-095 診斷 f084c7d77（2027-01-01）：通過
 
 共用的 `finish` 合併了兩段重複程式，斷言只變嚴。單獨開 PR，下次偶發失敗時就有完整紀錄；根因仍未定，D-095 不因此結案。
+
+### swe-20262796（2027-01-01）：修正前結果
+
+`db3954b3c~1` 套上本單測試：`sa444_` 1 passed（git 對照）、8 failed（run 53024034407）。
+
+### lead 稽核（2027-01-01）
+
+未結。放行腳本 `oh-my-moda-hooks` 測試失敗（log `/tmp/lead-pr3/sa444/test-oh-my-moda-hooks.log`），無 PR。下一步（lead）：讀失敗訊息後派修。

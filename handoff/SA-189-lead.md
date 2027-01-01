@@ -118,3 +118,7 @@ CC 是否複製 `.claude/` 下被忽略檔；起點未忽略或來源是連結�
 - S1～S5、S7 不變。S5 的讀取限制仍適用於這些檔案。
 - 複製進新 worktree 的 `settings.local.json` 不可因此比主 worktree 多放行：核對資料夾信任與核准紀錄的判定，結果寫進 Reply 並加一項測試。
 - 測試表「`.claude/settings.local.json` 不複製」「`--restricted` 不複製」兩列改為正向案例；巢狀 `.git` 仍不複製。
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-050 第 2 批（PR #1184）、D-432（PR #1170）合入後才開 worktree。

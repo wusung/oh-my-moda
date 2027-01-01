@@ -49,7 +49,7 @@
 | ID | 問題 | 預設做法 |
 |---|---|---|
 | OQ-1 | ommd 是否另設 `OMMD=1` 類自有標記 | 不設；照 CC 設兩個變數即可讓既有工具生效 |
-| OQ-2 | 「官方市集」在 ommd 指哪些 | 沿用 CC 的官方市集名稱；ommd 尚無分析開關，不設該條件 |
+| OQ-2 | 「官方市集」在 ommd 指哪些 | 沿用 CC 的官方市集名稱；ommd 尚無分析開關，不設該條件。**PM 2027-01-01：官方市集名稱為保留名（`claude-plugins-official`），只接受官方來源；其他來源以該名稱 `marketplace add` 須拒絕。「未被政策阻擋」以 SA-164 為準，SA-445 等 SA-164 合入，不做偏離版。** |
 | OQ-3 | 是否分兩批 | 第 1 批 FR-412-01、02、04（小）；第 2 批詢問對話框，依賴外掛安裝流程 |
 
 ## PM 裁決（2027-01-01）
@@ -82,3 +82,36 @@
 ## CC 2.1.358 實測：stdio MCP 伺服器自己的 `env`（sa 2027-01-01，`docs/architecture/D-440/`）
 
 伺服器設定的 `env` 把 `CLAUDECODE`、`CLAUDE_CODE_CHILD_SESSION` 設為 `other` → 伺服器看到 `other`（伺服器 `env` 優先）。未設定時為 `CLAUDECODE=1`、CHILD 未設。
+
+## CC 2.1.358 實測：安裝詢問對話框（sa 2027-01-01，SA-445，`docs/architecture/SA-445/`）
+
+互動 PTY、隔離 HOME 內的假官方市集副本、離線。
+
+文字：
+```
+Plugin recommendation
+The echo command suggests installing a plugin.
+Plugin: alpha
+Marketplace: claude-plugins-official
+Description: DESC-alpha
+Plugins can run code on your computer, with access to your files and shell.
+Would you like to install it?
+❯ 1. No
+  2. Yes, install
+  3. No, and don't show plugin installation hints again
+enter to confirm · esc to cancel
+```
+
+| 項目 | 結果 |
+|---|---|
+| 預設游標 | `No` |
+| 出現時機 | 命令結束後（執行中不出現） |
+| Esc、30 秒逾時、選 `No` | 同樣記入 `.claude.json` 的 `claudeCodeHints.plugin`，之後不再問該外掛 |
+| 顯示後未回答就結束 | 不記錄，新會話再問 |
+| 第 3 項 | 另記 `claudeCodeHints.disabled: true`，任何外掛都不再問 |
+| 同一輸出多個提示 | 取**最後一個** |
+| 每會話一次 | 跨外掛；新會話可問另一個 |
+| `!` 命令 | 觸發 |
+| 背景 Bash 命令 | 完成後與下一回合都未出現（未測讀取背景輸出時） |
+| 選 `Yes, install` | user scope 安裝，顯示 `Plugins: alpha@claude-plugins-official installed and active.`，同會話指令立即可用 |
+

@@ -11,12 +11,12 @@
 ## 裁決
 
 - 命名：伺服器名轉換同工具名，prompt 名原樣；含空白、控制、不可見或 bidi 字元者不提供。完整命令名撞名者全部不提供並警告。優先序：內建 ＞ 使用者命令／技能 ＞ MCP。
-- 參數：空白分隔、單雙引號、依定義順序、多的忽略；引號未閉合則整段含引號為第一個參數；缺必填不送 `prompts/get`。
+- 參數：空白分隔、單雙引號、依定義順序、多的忽略；引號未閉合則整段含引號為第一個參數；缺必填不送 `prompts/get`。缺的選填參數**不放進** `arguments`（全缺或 prompt 無參數定義時送 `{}`）；明確給的 `""` 照送空字串（CC 實測，REQ-314 末節，`3db426631`）。
 - 控制字元：內容原樣送模型；任何終端輸出（名稱、描述、參數名、錯誤、警告）一律 `strip_terminal_controls`（`catalog.rs` `report()` 目前原樣印）。描述上限 4,096 字元。
 - 標記：內容與 URI 中的 `<system-reminder`、`<command-` 及其結束標籤，`<` 改 `&lt;`（不分大小寫）。`@`、`!`、`/` 原文保留、不展開。
 - 大小：組完的全部內容套 MCP 工具結果上限（`result_limit.rs`：50,000 字元、25,000 token、`MAX_MCP_OUTPUT_TOKENS`）；超過即報錯、不呼叫模型。
 - 內容型別：文字、內嵌文字資源（`[Resource from <s> at <uri>] …`）；其他各換一行「未支援」。多則訊息（含 `assistant`）全部當使用者側；空 `messages` 仍送命令標記。
-- 失敗：逾時固定 60 秒（不受 `MCP_TOOL_TIMEOUT` 影響）。伺服器錯誤、中斷、逾時：訊息含伺服器名與原因，不呼叫模型、不寫紀錄，`-p` exit 1，互動可 Esc 中止。
+- 失敗：逾時固定 60 秒（不受 `MCP_TOOL_TIMEOUT` 影響）。伺服器錯誤、中斷、逾時：訊息含伺服器名與原因，不呼叫模型、不寫紀錄，`-p` exit 1，互動可 Esc 中止。**逾時**另送 `notifications/cancelled`（`requestId`＝該 `prompts/get` 的 id、`reason: "SdkError: Request timed out"`）；互動 `Esc`／`Ctrl+C` 不送（CC 實測 5 秒內未收到）。
 - 政策：deny `mcp__s`、`mcp__s__*` 不擋 prompt。未核准 `.mcp.json`、`disabledMcpjsonServers`、managed `deniedMcpServers`／`allowedMcpServers` 擋下者不啟動、不提供。
 - 旗標：`--disable-slash-commands`、`--bare` 仍可執行；`--safe-mode` 不提供。
 - 來源：只有使用者輸入與 `-p` 提示（含 `initialPrompt` 接上後字串）可觸發；模型、子代理、背景通知、notice、remote control 不可。
@@ -60,6 +60,7 @@
 - 未核准、managed deny → 伺服器沒啟動（核准、移除 → 啟動）；permission deny `mcp__s` → 仍執行。
 - 延遲 6 秒 `-p` 仍執行；`--disable-slash-commands`、`--bare` 可執行（`--safe-mode` → 當一般文字）。
 - `UserPromptSubmit` exit 2 → 0 次 `prompts/get`（exit 0 → 1 次）。
+- 缺選填：請求 `arguments` 無該鍵（給 `""` → 有鍵且為空字串）；逾時 fixture 收到 `notifications/cancelled` 且 `requestId` 相符（期限內回應 → 沒有）。
 - 分頁兩頁都在、名稱含空白不列；`list_changed` 後可執行（不通知 → 不可）；`/goal` 重試不展開。
 
 發現需改既有斷言時先停下回報。
@@ -70,7 +71,8 @@
 - commit 後：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli sa352_`（項數大於 0），另跑 `sa416_`。
 - 不開 PR、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。
 - 文件：`<wt>/docs/usage.md`（用法、限制、與 CC 不同處）、`<wt>/docs/notes/swe/SA-352.md`。
-- **問 sa**（暫照上文、標未驗證）：Esc／逾時是否送取消通知；`-p` 不存在命令附的提醒字樣；remote control 來源行為；缺選填參數如何傳。
+- **未實測**（暫照上文、標未驗證）：remote control 來源行為。
+- 不在本單：`-p` 遇不存在的斜線命令附 `system-reminder`（PM 另立 SA-448）；本單維持「`-p` 當一般文字」。
 - 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查。
 
 ## 派工前確認（lead／pm）
@@ -83,6 +85,16 @@
 
 ## Reply
 
+### Lead 派工前確認（2027-01-01 09:20）
+
+1. 標記跳脫照 REQ-314 PM 節（只跳脫 `system-reminder` 與 `command-*`）；PM 裁決優先於先前的「照 CC」。
+2. 超限報錯，確認。
+3. 選單不在本單（移 SA-356），照正文做；需 PM 追認，已通知。
+4. `system/init` 的 `slash_commands` 本單只列 MCP prompt；照 CC 列全部另立單，請 PM 登錄。
+5. MCP stdio 單行上限屬 D-403，本單不處理。
+
+技術面已無待確認事項，可派；swe 名額空出後由 triage 排入。
+
 ### Lead 定案（2027-01-01）
 
 1. 標記跳脫：照本單。REQ-314 PM 表格核准了比 CC 嚴的跳脫；「其餘照 CC」不含這一項。
@@ -90,3 +102,8 @@
 3. `/` 選單顯示移到 SA-356：請 pm 核准。
 4. `system/init` 的 `slash_commands` 本單只列 MCP prompt，列出全部另立單。
 5. 單行讀取大小由 D-403 處理，本單不等它；使用說明不得宣稱已限制記憶體用量。
+
+### PM 追認（2027-01-01 09:45）
+
+1. 追認：選單（AC-314-12、FR-314-08）移 SA-356，不在 SA-352。SA-356 Notes 已註「2027-01-01 含 REQ-314 FR-314-08 的 MCP prompt 選單顯示（自 SA-352 移入）」，SA-352 不列選單，驗收僅 AC-314-06～15（不含 08）。與 SA-351 互不依賴。
+2. 登錄新單：「system/init 的 `slash_commands` 照 Claude Code 列全部」已登為 **SA-447**（stream-json `system/init` 的 `slash_commands` 列出全部命令（SA-352 只列 MCP prompt）），Pending \| Low \| lead，2027-01-01 PM 依 lead 提議登錄（本單）。SA-352 `system/init`（`default.rs` 約 462）本單只列 MCP prompt，不另改。

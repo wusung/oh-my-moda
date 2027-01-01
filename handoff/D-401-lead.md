@@ -75,3 +75,7 @@
 ### Lead（2027-01-01）：#1146 併入 main 重推
 
 CI 的 1 項失敗（`d095_worktree_permissions::l3_actions_in_every_mode`）與本單無關，重跑舊 run 沒有合規的入口，改為產生新的 CI：在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-401-swe-20262792` 執行 `git merge --no-edit main`，再以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d401`。不改其他內容。
+
+### Lead（2027-01-01）
+
+併 main 後重跑通過，head `db38d2cde`。**Done：** PR #1146 review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1146-review.md`），等合併。
