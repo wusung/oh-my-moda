@@ -29,7 +29,8 @@ fn assert_no_data(sb: &Sandbox, args: &[&str], abs: &str) {
     let home = sb.text("home");
     let before = sb.snapshot();
     let out = sb.run(args);
-    assert_eq!(out.status.code(), Some(1), "{args:?}：{out:?}");
+    let code = out.status.code();
+    assert_eq!(code, Some(1), "exit code = {:?}；{args:?}：{out:?}", code);
     let text = shown(&out);
     assert!(
         text.contains(&format!("No ommd project data found for {abs} under {home}/.claude.")),
