@@ -102,8 +102,9 @@ fn unrecognised_record_mode_is_not_adopted() {
     });
     let record = sb.record(&id);
     let mode = record["permission_mode"].as_str().unwrap();
-    assert_ne!(mode, "bypassPermissions");
-    assert_ne!(mode, "zzz");
+    assert_ne!(mode, "bypassPermissions", "壞值不得導致 bypassPermissions");
+    assert_ne!(mode, "zzz", "無法辨識的值不得被採用");
+    assert_eq!(mode, "manual");
 }
 
 /// 行程已結束後，`attach` 仍能沿用紀錄的模式。

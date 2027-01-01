@@ -29,21 +29,35 @@ pub(crate) fn auto_mode_classifier_notice(settings: &Settings) -> Option<String>
     Some(AUTO_MODE_CLASSIFIER_NOTICE.to_string())
 }
 
+/// 背景工作階段紀錄中的權限模式辨識結果（D-397）。
+#[derive(Debug)]
+enum RecordedModeState {
+    /// 紀錄的欄位存在且可辨識，應覆蓋啟動旗標。
+    Valid(PermissionMode),
+    /// 紀錄的欄位存在但值無法辨識；不會採用較寬的模式，回退 Manual。
+    Unrecognised,
+    /// 無連結、無紀錄、或無此欄位；以啟動旗標／settings defaultMode 為準。
+    Absent,
+}
+
 /// 背景工作階段紀錄中記下的權限模式（D-397）。
-/// 無連結、非 background 行程、無欄位、或值無法辨識時回傳 None；無法辨識的值於 stderr
-/// 警告，且不會導致較寬的模式（退回啟動旗標／settings defaultMode）。
-fn recorded_permission_mode() -> Option<PermissionMode> {
-    let id = trust::linked_record_id()?;
-    let record = BackgroundSessionStore::with_default_dir().find_or_err(id).ok()?;
-    let mode = record.permission_mode.as_deref()?;
+fn recorded_permission_mode_state() -> RecordedModeState {
+    let Some(id) = trust::linked_record_id() else { return RecordedModeState::Absent };
+    let store = BackgroundSessionStore::with_default_dir();
+    let Ok(record) = store.find_or_err(id) else {
+        return RecordedModeState::Absent;
+    };
+    let Some(mode) = record.permission_mode.as_deref() else {
+        return RecordedModeState::Absent;
+    };
     match PermissionMode::from_str_value(mode) {
-        Ok(m) => Some(m),
+        Ok(m) => RecordedModeState::Valid(m),
         Err(_) => {
             eprintln!(
                 "ommd: warning: background session {id} records an unrecognised permission mode \"{mode}\", \
-                 ignoring it and using the start-up mode."
+                 ignoring it and using the default manual mode."
             );
-            None
+            RecordedModeState::Unrecognised
         }
     }
 }
@@ -51,12 +65,16 @@ fn recorded_permission_mode() -> Option<PermissionMode> {
 /// 先以 D-057 `apply_permission_mode` 套用 `--permission-mode`（含 REQ-173 閘門），
 /// 旗標被閘門擋下時補 FR-173-09 警告，再依最終模式補上說明（啟動警告列印前呼叫）。
 /// D-397：背景工作階段紀錄的模式覆蓋啟動旗標與 settings defaultMode；無連結或無欄位時以旗標為準。
+/// 無法辨識的紀錄值不會導致較寬的模式（如 Plan），而是回退 Manual（安全預設）。
 pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
-    let effective = recorded_permission_mode().or(mode);
-    if let Some(requested) = effective {
-        super::gate_notice::warn_overridden(settings, requested, warnings);
-    }
-    super::apply_permission_mode(settings, effective);
+    let recorded_state = recorded_permission_mode_state();
+    let effective = match recorded_state {
+        RecordedModeState::Valid(m) => m,
+        RecordedModeState::Unrecognised => PermissionMode::Manual,
+        RecordedModeState::Absent => mode.unwrap_or(PermissionMode::Manual),
+    };
+    super::gate_notice::warn_overridden(settings, effective, warnings);
+    super::apply_permission_mode(settings, Some(effective));
     warnings.extend(auto_mode_classifier_notice(settings));
 }
 
