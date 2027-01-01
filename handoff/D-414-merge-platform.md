@@ -2,24 +2,23 @@
 **PR:** #1191 https://github.com/wusung/oh-my-moda/pull/1191
 **分支：** D-414-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-414-swe-20262788
-**Head：** 885ed42b6163aef7a3fc1a01dfd0982c35906515
-**標題：** managed 設定損毀時中止啟動
-**開立：** task_pr.py 2027-01-01 11:07:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 28051cba4b301442c02bfc18ae15f019be5e50ed
+**標題：** [D-414-swe-20262788] managed 設定損毀時中止啟動
+**開立：** task_pr.py 2027-01-01 13:37:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-414
 **分支:** D-414-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-414-swe-20262788
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-414-swe-20262874.md
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-414-swe-20262904.md
 
-本次修正：PR #1191 與 main 衝突（head 560690df10f494809c6380f2690cab4df7ed6043），GitHub 無法合併；退回原因「衝突」（D-414-verify-fail.md）。已在 worktree 執行 `git merge main`（不 rebase／force），衝突檔 handoff/D-414-merge-platform.md 與 oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs 皆已解決並 commit（885ed42b61）：
+本次重推（swe-20262904）：PR #1191 先前因「與 main 衝突」、「CI NEWFAIL 2（d177_hook_layers、sa395_remote_tools，run 53057586502）」、「merge-guard FAIL（任務分支 commit 改動 handoff/）」退回；上一輪已在本地全部修正（7b706b3135 合併 main 解衝突，076d09a88a 對齊 d177/sa395 與 managed 啟動契約，e7c06ac672 還原 handoff/ 至 merge-base，03f20b8a01 修正 version_gate.rs 多餘大括號），d177 12 項、sa395 11 項於 GitHub QUICK PASS。本輪無程式碼行為變更，僅補交接筆記（28051cba4b，見 docs/notes/swe/D-414.md 2027-01-01 swe-20262904 節），並重新驗證：quick_test check oh-my-moda-cli 本機 QUICK PASS；d177 12 項 QUICK PASS（run 53094864551）；sa395 11 項 QUICK PASS（run 53095154497）。
 
-- oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs：d414_managed_abort 與 main 端 d420_session_start_long、sa415_param_rules 並行註冊，依字母序，不刪除 main 端模組
-- handoff/D-414-merge-platform.md：保留本分支 PR 紀錄欄位（head／標題／開立），重推時由 task_pr.py 更新
-- docs/notes/swe/D-414.md：補 2027-01-01 swe-20262874 節（結果／根因／教訓，引用 D-414-verify-fail.md）
-
-`git log --oneline main..HEAD`（13 個提交，僅 D-414 相關）：
-
+`git log --oneline main..HEAD`（本輪含修正與筆記）：
+28051cba4b D-414: 補 2027-01-01 swe-20262904 筆記，準備重推 PR #1191
+03f20b8a01 D-414: 修正 version_gate.rs 多餘的結束大括號
+7b706b3135 D-414: 合併 main，解決 PR #1191 與 main 的衝突
+e7c06ac672 D-414: 還原 handoff/ 至 merge-base，補 swe-20262891 筆記
 885ed42b61 D-414: 合併 main，解決 PR #1191 與 main 的衝突
 dcc00ca060 D-414: 同步 PR 記錄 Head 至重推後的分支頂端
 076d09a88a D-414: 對齊 d177 與 sa395 測試至 D-414 managed 啟動契約
@@ -34,19 +33,16 @@ dcc00ca060 D-414: 同步 PR 記錄 Head 至重推後的分支頂端
 595e636f83 D-414: 端對端測試（修正前應失敗）
 306fac33a3 D-414: managed 設定的檢查與改寫模組，空的允許清單只剩管理者預設模型
 
-驗收條件（D-414-merge-platform.md）：
+改了哪些檔與原因：
+- oh-my-moda/crates/oh-my-moda-cli/src/setup/version_gate.rs：衝突解決（pub(super) 可見性、Doctor { ..}）；移除多餘結束大括號
+- oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs：sa369_catalog 與 main 端新模組並存，依字母序註冊；新增 d414_managed_abort，d177/sa395 對照 D-414 managed 啟動契約
+- oh-my-moda/docs/notes/swe/D-414.md：追加 2027-01-01 swe-20262904 節（結果／根因／教訓）
+- handoff/D-414-merge-platform.md：已還原至 merge-base，PR diff 不再觸及 handoff/
 
-- managed 檔讀不到、不是合法 JSON、頂層不是物件，或 `deniedModels` 的型別無法解讀 → 不啟動（結束碼 1）；`--safe-mode`、`--bare` 也一樣；錯誤只印路徑與鍵名或行列，不印檔案內容。
-- `--version`、`--help`、`update`、`install`、`doctor` 仍可使用；`doctor` 會列出原因。
+驗收條件（D-414-merge-platform.md）：
+- managed 檔讀不到、不是合法 JSON、頂層不是物件，或 deniedModels 的型別無法解讀 → 不啟動（結束碼 1）；--safe-mode、--bare 也一樣；錯誤只印路徑與鍵名或行列，不印檔案內容。
+- --version、--help、update、install、doctor 仍可使用；doctor 會列出原因。
 - 限制類的鍵型別錯誤時取最嚴格的值，照常啟動並警告。
-- `availableModels` 為 `[]`、`null` 或只含保留字時，只能使用管理者設定的預設模型。
+- availableModels 為 []、null 或只含保留字時，只能使用管理者設定的預設模型。
 - managed 檔在啟動時讀一次，修改後要重新啟動才生效。
 - 使用者層與專案層設定檔損毀時的行為沒有改。
-
-驗證結果：
-
-- 本機 `quick_test.py check oh-my-moda-cli`：QUICK PASS local（cargo check -p oh-my-moda-cli --tests 通過，含本次合併改動）
-- GitHub `d414_`：6 項通過（run 53079446209）
-- GitHub `d179_`：11 項通過（run 53079764238）
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
