@@ -61,3 +61,7 @@ C4 文件：`docs/usage.md`（標「v0.12.0 起，尚未出版」）、`--help`�
 本機不跑 `cargo test`、`cargo build`；測試用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli sa169_`（項數要大於 0），一律用隔離 HOME、127.0.0.1 stub 與假金鑰；不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`；不放寬既有斷言。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。swe 名額空出後依本單前置派工。

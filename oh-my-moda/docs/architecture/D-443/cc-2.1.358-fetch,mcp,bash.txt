@@ -1,0 +1,96 @@
+##### fetch yes
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for example.invalid", '3. No, and tell Claude what to do differently']
+   按前游標=❯ 1. Yes
+   Shift+Tab 後=[' prompt: p', ' Do you want to allow Claude to fetch this content?', ' ❯ 1. Yes', "   2. Yes, and don't ask again for example.invalid", '   3. No, and tell Claude what to do differently', ' enter to confirm · esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['getaddrinfo EAI_AGAIN example.invalid']
+   new.txt=False f.txt='old\n' bashran=False
+##### fetch mid
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for example.invalid", '3. No, and tell Claude what to do differently']
+   按前游標=❯ 2. Yes, and don't ask again for example.invalid
+   Shift+Tab 後=[' prompt: p', ' Do you want to allow Claude to fetch this content?', '   1. Yes', " ❯ 2. Yes, and don't ask again for example.invalid", '   3. No, and tell Claude what to do differently', ' enter to confirm · esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['getaddrinfo EAI_AGAIN example.invalid']
+   new.txt=False f.txt='old\n' bashran=False
+##### fetch no
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for example.invalid", '3. No, and tell Claude what to do differently']
+   按前游標=❯ 3. No, and tell Claude what to do differently
+   Shift+Tab 後=[' prompt: p', ' Do you want to allow Claude to fetch this content?', '   1. Yes', "   2. Yes, and don't ask again for example.invalid", ' ❯ 3. No, and tell Claude what to do differently', ' enter to confirm · esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=None
+   new.txt=False f.txt='old\n' bashran=False
+##### fetch notype
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for example.invalid", '3. No, and tell Claude what to do differently']
+   按前游標=❯ 3. No, and tell Claude what to do differently
+   Shift+Tab 後=[' prompt: p', ' Do you want to allow Claude to fetch this content?', '   1. Yes', "   2. Yes, and don't ask again for example.invalid", ' ❯ 3. No, and tell Claude what to do differently', ' enter to confirm · esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=None
+   new.txt=False f.txt='old\n' bashran=False
+##### mcp yes
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-yes/w", '3. No']
+   按前游標=❯ 1. Yes
+   Shift+Tab 後=[' │ a', ' Do you want to proceed?', ' ❯ 1. Yes, tell Claude what to do next', "   2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-yes/w", '   3. No', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=["[{'type': 'text', 'text': 'MCPRAN'}]"]
+   new.txt=False f.txt='old\n' bashran=False
+##### mcp mid
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-mid/w", '3. No']
+   按前游標=❯ 2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-mid/w
+   Shift+Tab 後=[' │ a', ' Do you want to proceed?', '   1. Yes', " ❯ 2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-mid/w", '   3. No', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=["[{'type': 'text', 'text': 'MCPRAN'}]"]
+   new.txt=False f.txt='old\n' bashran=False
+##### mcp no
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-no/w", '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=[' │ a', ' Do you want to proceed?', '   1. Yes', "   2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-no/w", ' ❯ 3. No, tell Claude what to do differently', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=None
+   new.txt=False f.txt='old\n' bashran=False
+##### mcp notype
+   選項=['❯ 1. Yes', "2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-notype/w", '3. No']
+   按前游標=❯ 3. No
+   Shift+Tab 後=[' │ a', ' Do you want to proceed?', '   1. Yes', "   2. Yes, and don't ask again for m — Act commands in /tmp/c/mcp-notype/w", ' ❯ 3. No, tell Claude what to do differently', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=["The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the", '[Tool call refused by user] ZZNOTE']
+   new.txt=False f.txt='old\n' bashran=False
+##### bash yes
+   選項=['❯ 1. Yes', '2. Yes, and always allow access to /tmp/c/bash-yes/w from this project', '3. Yes, and switch to auto mode · auto mode handles these prompts for you', '4. No']
+   按前游標=❯ 1. Yes
+   Shift+Tab 後=[' Do you want to proceed?', ' ❯ 1. Yes, and tell Claude what to do next', '   2. Yes, and always allow access to /tmp/c/bash-yes/w from this project', '   3. Yes, and switch to auto mode · auto mode handles these prompts for you', '   4. No', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['(Bash completed with no output)']
+   new.txt=False f.txt='old\n' bashran=True
+##### bash mid
+   選項=['❯ 1. Yes', '2. Yes, and always allow access to /tmp/c/bash-mid/w from this project', '3. Yes, and switch to auto mode · auto mode handles these prompts for you', '4. No']
+   按前游標=❯ 2. Yes, and always allow access to /tmp/c/bash-mid/w from this project
+   Shift+Tab 後=[' Do you want to proceed?', '   1. Yes', ' ❯ 2. Yes, and always allow access to /tmp/c/bash-mid/w from this project', '   3. Yes, and switch to auto mode · auto mode handles these prompts for you', '   4. No', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=['(Bash completed with no output)']
+   new.txt=False f.txt='old\n' bashran=True
+##### bash no
+   選項=['❯ 1. Yes', '2. Yes, and always allow access to /tmp/c/bash-no/w from this project', '3. Yes, and switch to auto mode · auto mode handles these prompts for you', '4. No']
+   按前游標=❯ 4. No
+   Shift+Tab 後=[' Do you want to proceed?', '   1. Yes', '   2. Yes, and always allow access to /tmp/c/bash-no/w from this project', '   3. Yes, and switch to auto mode · auto mode handles these prompts for you', ' ❯ 4. No, and tell Claude what to do differently', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=None
+   new.txt=False f.txt='old\n' bashran=False
+##### bash notype
+   選項=['❯ 1. Yes', '2. Yes, and always allow access to /tmp/c/bash-notype/w from this project', '3. Yes, and switch to auto mode · auto mode handles these prompts for you', '4. No']
+   按前游標=❯ 4. No
+   Shift+Tab 後=[' Do you want to proceed?', '   1. Yes', '   2. Yes, and always allow access to /tmp/c/bash-notype/w from this project', '   3. Yes, and switch to auto mode · auto mode handles these prompts for you', ' ❯ 4. No, and tell Claude what to do differently', ' esc to cancel']
+   頁尾=['⏸ manual mode on · ? for shortcuts']
+   還在詢問=False
+   送模型=["The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the", '[Tool call refused by user] ZZNOTE']
+   new.txt=False f.txt='old\n' bashran=False

@@ -87,6 +87,15 @@ pub(super) struct HookVerdict {
     pub system_message: Option<String>,
 }
 
+impl HookVerdict {
+    /// D-405：帶 `if` 的 hook 不能核准。改寫的輸入保留，照一般權限流程判定。
+    pub(super) fn withhold_approval(&mut self) {
+        if self.decision == PreToolUseDecision::Allow {
+            self.decision = PreToolUseDecision::Unset;
+        }
+    }
+}
+
 /// 把一個 hook 的執行結果換成決策；`tool` 是 Claude Code 工具名稱，`plugin` 是來源外掛名稱（設定檔為 `None`）。
 pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin: Option<&str>) -> HookVerdict {
     let (mut context, mut system_message) = (None, None);

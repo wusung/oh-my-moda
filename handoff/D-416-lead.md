@@ -54,6 +54,8 @@ D-414（未合入，`D-414-swe-20262788`）不改 `hook_policy.rs` 與狀態列�
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1175 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1175-review.md`。以下為先前紀錄。
+
 ### Lead（2027-01-01）：可派
 
 裁決表同意，`--bare` 照常執行狀態列。優先於其他 Medium 功能單。
@@ -78,3 +80,13 @@ D-414（未合入，`D-414-swe-20262788`）不改 `hook_policy.rs` 與狀態列�
 
 - 範圍另以 `evaluate(…, false)` 計算，`--bare` 不受影響；每個限制都有解除後會執行的對照。
 - 修正前的失敗結果出來後補記。修正後的測試不必另外排，放行腳本會跑：`bash /tmp/lead-pr3/restart.sh d416`，以 Bash 背景執行。
+
+### swe-20262796（2027-01-01）：D-416 修正前結果
+
+- Commit：`96e856d27`（測試）、`00299743b`（修正），lead 已審過。
+- 修正前實跑：`d416_` 1 passed、5 failed（run 53019742474）。
+- 修正後由 `restart.sh d416` 執行，結果未出。
+
+### lead 稽核（2027-01-01）
+
+未結。PR #1175 已開但有衝突；d416 放行腳本無輸出。下一步（lead）：併 main 後重跑。

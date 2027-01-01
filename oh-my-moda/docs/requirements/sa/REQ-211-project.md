@@ -21,7 +21,7 @@
 
 # 驗收條件（可測試）
 - AC-211-01：執行 `ommd --project my-project --print "test"` → 應建立或使用 `~/.claude/projects/my-project/memory/` 目錄作為 memory 存放位置（可透過 `ommd memory list` 驗證）。
-- AC-211-02：未指定 `--project` 時，memory 目錄的 key 由 **git repo 根**的完整路徑編碼（非 git 目錄才用 cwd；非英數字元一律換成 `-`，REQ-178 FR-178-04）。例：repo 根 `/home/u/ws/oh-my-moda`，在其子目錄 `…/oh-my-moda/crates` 執行 → `-home-u-ws-oh-my-moda`；非 git 目錄 `/home/u/my.proj_v2` → `-home-u-my-proj-v2`。只取目錄名（`oh-my-moda`）不符。
+- AC-211-02：未指定 `--project` 時，memory 目錄的 key 由 **git repo root**（最近含 `.git` 的祖先目錄；worktree 的 `.git` 檔案亦計，複用 `claude_md.rs::find_project_root` 邏輯）以 CC 編碼（非 `[A-Za-z0-9]` → `-`）導出；非 git repo 以 cwd 為根（非 `[A-Za-z0-9]` 一律換成 `-`，REQ-178 FR-178-04；非 git 目錄以 cwd 編碼對照 AC-178-12）。例：repo 根 `/home/u/ws/oh-my-moda`，在其子目錄 `…/oh-my-moda/crates` 執行 → `-home-u-ws-oh-my-moda`；非 git 目錄 `/home/u/my.proj_v2` → `-home-u-my-proj-v2`。只取目錄名（`oh-my-moda`）不符。
 - AC-211-03：指定包含特殊字元的專案名稱（如 `my project@test`）後，所產生的 slug 應為 `my-project-test`，且 memory 路徑正確。
 - AC-211-04：變更 `--project` 後，後續的 `ommd memory` 操作應作用於新指定的專案目錄。
 

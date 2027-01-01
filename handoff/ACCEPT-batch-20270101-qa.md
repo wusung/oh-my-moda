@@ -58,3 +58,4 @@
 
 - 2027-01-01 qa：D-201 重驗實測 PASS（部署 fe8bb5a39），commit d2b751a80，已通知 pm。
 - 2027-01-01 qa：SA-346 批次 4b（PR #1122）實測 FAIL（兩次 Ctrl+C 時 SessionEnd 間歇不執行），commit b1be22122，已通知 pm、triage。pm 判 FAIL，缺陷 D-430（修正部署後只重驗兩次 Ctrl+C）。
+- 2027-01-01 qa：D-430 已由 PM 撤回（腳本問題）。`qa_lib.py` 的 `tui()` 移除 `timeout` 後重驗 SA-346 4b：整支 PASS 51／FAIL 0；兩次 Ctrl+C 共 100 次漏跑 0。連帶重驗 SA-187 x2、D-163 5b、D-217 L1-b、SA-221 第 8 項，皆 PASS。紀錄見各驗收檔 `## 重驗`。

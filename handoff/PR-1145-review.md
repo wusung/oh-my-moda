@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1145-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 21d8f41a3bc1c2e92526eb6288d5d595c4e2c311
+**Review：** PASS
+
+審查範圍為 PR.diff 全部 12 檔，均為測試與開發筆記，未改產品程式。B-1、B-2、B-3、B-5、B-6、B-7、B-10 的改法與 FLAKY-tests-20261231-triage.md 的修正方式及 Lead 裁決相符；B-5 已加「心跳則數 × 200ms 不超過實際時間」上限。以 Grep 查 oh-my-moda-cli/src，會改 `HOME` 的單元測試（src/tests.rs、auto_mode、setup_token）已共用 `HOME_LOCK`。本次為靜態審查，未執行測試；整合測試結果以同一 head 的 CI 為準。
+
+**備註：**
+- oh-my-moda/crates/oh-my-moda-cli/tests/it/d111_heartbeat_e2e.rs：`stderr` 改為 `Stdio::null()`，結束碼非 0 時斷言沒有任何診斷輸出；建議導向暫存檔並併入失敗訊息。
+- 同檔讀取迴圈沒有自身的逾時：心跳未送出時旗標不會建立，只能等工具或 CI 的逾時結束；`std::fs::write(flag, "")` 的錯誤也被忽略。
+- oh-my-moda/crates/oh-my-moda-agent/src/tool/sandbox/owner/tests.rs：10 秒逾時的 `assert!` 在 `child.kill()` 之前，失敗時會留下 `sleep 60` 子行程。

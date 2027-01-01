@@ -52,7 +52,7 @@
 
 # 功能需求 (FR)
 - FR-063-01：`ommd plugin install <plugin>[@marketplace]` 必須能從可用 marketplace 安裝外掛；失敗時輸出可機器解析的錯誤並以非零退出碼結束。
-- FR-063-02：`ommd plugin list` 必須列出已安裝外掛及其版本、啟用狀態與來源；支援機器可解析輸出（如 `--json`）。
+- FR-063-02：`ommd plugin list` 必須列出已安裝外掛及其版本、啟用狀態與來源；支援機器可解析輸出（如 `--json`）。**PM 2027-01-01（SA-446）：** 欄位照 CC（ommd 有資料者）；不列內建項目、不含 `requiredByOrganization`；不加相依帶入標示（CC 實測沒有；取代原「第二批」）；第二批為 `--available`、`--data-size`；stdout 只有一份 JSON；registry 損壞時非零結束；不得輸出 `options`、`env`、headers，含帳密網址須遮罩。其餘未定項由 sa 實測 CC。
 - FR-063-03：`ommd plugin enable <plugin>` / `ommd plugin disable [plugin]` 必須切換外掛啟用狀態，且對同一外掛為冪等操作。
 - FR-063-04：`ommd plugin update <plugin>` 必須將外掛更新至最新版本，並提示需重新啟動後生效；`ommd plugin prune` 必須移除不再需要的自動安裝依賴。
 - FR-063-05：`ommd plugin uninstall <plugin>`（別名 `remove`）必須完整移除外掛及其註冊資訊，以及外掛的資料目錄（`~/.ommd/plugins/data/<id>`）。**不得刪除 `~/.claude/skills/<plugin>`**：該目錄由 `plugin init` 建立，屬使用者自有技能內容；`plugin install` 不會寫入該目錄，uninstall 刪除會造成資料遺失。（PM 裁決 2026-12-29：與 Claude Code 行為對齊，Claude Code uninstall 僅移除外掛註冊，不碰 skills 目錄。）
@@ -119,7 +119,7 @@
 - FR-063-13（安裝）：`plugin install <name>@<marketplace>` 從該 marketplace 的條目取得外掛。
   - A 階段只支援相對路徑 `source`：必須以 `./` 開頭、不得含 `..`、目錄必須存在。物件型 `source`（`github`、`url`、`git-subdir`、`npm`、`archive`、`command`）→ exit 1，指出型別尚未支援。
   - 由 git 取得的 marketplace，`source` 解析符號連結後必須仍在 clone 目錄內，否則拒絕（**ommd 自訂**，CC 對本機目錄不檢查；本機目錄照 CC）。
-  - 本機 marketplace 的外掛直接從原目錄載入；git marketplace 的外掛複製到 `~/.ommd/plugins/` 下的快取。
+  - 本機 marketplace 的外掛直接從原目錄載入；git marketplace 的外掛複製到 `~/.ommd/plugins/` 下的快取。沒有 `plugin.json` 的本機外掛相同，不改用複本（PM 2027-01-01，SA-083：架構設計第 7 節第 6 點不採用，照 CC）。
   - 版本依序取 `plugin.json`、條目的 `version`；都沒有時顯示 `unknown`。沒有 `plugin.json` 時以條目作為 manifest。
   - 安裝成功後 `plugin list` 顯示名稱、版本、來源 marketplace、enabled；下一個會話依 D-092 的路徑載入。重複安裝 → exit 0，說明已安裝。
 - FR-063-14（單段名稱）：`plugin install <name>` 依加入順序查找所有 marketplace，取第一個符合者，輸出須顯示完整的 `name@marketplace`。
@@ -221,3 +221,32 @@ M2 — 外掛管理為生態系擴充能力，建議於技能/外掛基礎完成
 - 2026-12-24：FR-063-06 補上指定目錄時的清單檢查，新增 AC-063-15（D-264，PM 指示）。
 - 2026-12-23：依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/V080-spec-clarify-sa.md 第 9 項）定出 marketplace 用戶端最小範圍：新增 FR-063-09～18、NFR-063-05～06、AC-063-06～14、分階段與分工表、CC 2.1.356 實測。PM 同日採用（bbe03d1bb），A／B／C 拆法與自訂項目全部核准。
 - 2026-12-29：FR-063-05 與 AC-063-05 補充 PM 裁決：plugin uninstall 不得刪除 `~/.claude/skills/<plugin>`，僅移除外掛註冊與資料目錄（`~/.ommd/plugins/data/<id>`），避免刪除使用者自有技能造成資料遺失；與 Claude Code 行為對齊（Claude Code uninstall 僅移除外掛註冊，不碰 skills 目錄）。
+
+## CC 2.1.358 實測：`plugin list --json`（sa 2027-01-01，SA-446，`docs/architecture/SA-144/`）
+
+| 來源／情境 | 輸出 |
+|---|---|
+| 一般欄位 | `id`、`version`、`scope`、`enabled`、`installPath`、`installedAt`、`lastUpdated`、`projectEnabled` |
+| 本機資料夾 marketplace | 另有 `readFromFolder`、`folderVersion` |
+| `project`／`local` scope | 另有 `projectPath`；`projectEnabled` 在 `local` 為 false |
+| git 來源 | 只有一般欄位 |
+| `.claude/skills/<名>` | `id: <名>@skills-dir`，沒有時間欄位 |
+| `--plugin-dir` | `id: <名>@inline`、`scope: session` |
+| `--plugin-dir` 路徑不存在 | `id: inline[0]`、`enabled: false`、`errors`、`errorDetails`，結束碼 0 |
+| 停用 | `enabled: false`，仍列出 |
+| 自動帶入的相依 | **沒有任何標示欄位** |
+| `--available` | 頂層改為 `{"installed": […], "available": [{pluginId,name,description,marketplaceName,source}]}`；須搭配 `--json`，不帶時輸出不變 |
+| `--data-size` | 有資料目錄者加 `dataDirSize: {bytes, human}` |
+| `--verbose` | 沒有此旗標，結束碼 1 |
+| 壞欄位（SA-148） | `notes`（文字）、`noteDetails: [{type: "manifest-field-ignored", plugin}]` |
+| 安裝後 manifest 壞掉 | 該項 `errors`、`errorDetails[type=manifest-parse-error]`，缺 `folderVersion`；其他照列；結束碼 0 |
+| 來源資料夾消失 | 該項 `errors`（`Plugin directory not found…`），結束碼 0 |
+| 無外掛 | `[]`（CC 另列內建項目） |
+| `installed_plugins.json` 損壞 | `[]`、結束碼 0、檔案不改寫。ommd 依 FR-063-02 非零結束，刻意不同 |
+
+## CC 2.1.358：`install name@marketplace --version`（sa 2027-01-01，SA-083）
+
+`claude plugin install x@y --version 1.0.0` → `error: unknown option '--version'`；`install --help` 無版本旗標。版本由 marketplace 清單決定。
+
+**PM 裁決（2027-01-01，lead 同意）：** `name@marketplace` 形式帶 `--version` → 非零結束、不安裝、不改寫任何檔案，訊息說明版本由 marketplace 決定。其他來源的 `--version` 維持現狀。
+

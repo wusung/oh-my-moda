@@ -27,6 +27,7 @@ pub mod model_access;
 pub mod network_asks;
 #[cfg(unix)]
 mod nofollow;
+mod plan_files;
 pub mod plan_mode;
 mod session_rules;
 pub mod classifier;
@@ -52,7 +53,6 @@ pub mod slash_commands;
 pub mod stream_status;
 pub mod terminal_text;
 pub mod todo;
-pub mod session;
 mod session_binding;
 mod system_reminder;
 pub mod tool_usage_policy;

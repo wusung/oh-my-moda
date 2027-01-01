@@ -1,10 +1,13 @@
 //! 改寫多個 ommd 行程共用的使用者檔案：`~/.ommd.json`、`~/.claude.json`、信任清單（SA-344）。
 //!
 //! 「讀取 → 修改 → 寫回」全程持有 [`lock`]，否則兩個行程會蓋掉彼此的更新。鎖的是檔案所在的目錄：
-//! 檔案本身會被 rename 換掉，不能當鎖；另建鎖檔會在家目錄多留一個檔案。
+//! 檔案可能尚未建立或被其他程式 rename 換掉，不能當鎖；另建鎖檔會在家目錄多留一個檔案。
+//! 寫回既有檔案一律原地寫入（[`in_place`]，D-375）。
+
+pub mod in_place;
 
 use std::fs::{self, File, Permissions, TryLockError};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -57,21 +60,13 @@ pub fn locked<T>(path: &Path, mut attempt: impl FnMut() -> io::Result<Option<T>>
     Err(io::Error::new(ErrorKind::ResourceBusy, text))
 }
 
-/// `target` 的內容仍是 `old` 時，以同目錄的暫存檔換成 `new` 並回 `true`；已被改過時不寫入，回 `false`。
-/// `permissions` 為 `None` 時只有擁有者可讀寫（0600）。失敗時 `target` 不變，也不留下暫存檔。
+/// `target` 的內容仍是 `old` 時，原地換成 `new` 並回 `true`；已被改過時不寫入，回 `false`。
+/// `permissions` 為 `None` 時只有擁有者可讀寫（0600）。失敗時 `target` 保留舊內容。
 pub fn replace_if_unchanged(target: &Path, old: &[u8], new: &[u8], permissions: Option<Permissions>) -> io::Result<bool> {
-    let dir = target.parent().ok_or(ErrorKind::InvalidInput)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?; // 建立時即為 0600
-    tmp.write_all(new)?;
-    if let Some(permissions) = permissions {
-        tmp.as_file().set_permissions(permissions)?;
-    }
-    tmp.as_file().sync_all()?;
     if fs::read(target)? != old {
         return Ok(false);
     }
-    tmp.persist(target).map_err(|e| e.error)?;
-    Ok(true)
+    in_place::overwrite(target, new, permissions.or_else(|| in_place::mode(0o600)))
 }
 
 #[cfg(all(test, unix))]

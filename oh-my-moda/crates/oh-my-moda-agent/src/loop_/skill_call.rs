@@ -12,7 +12,7 @@ use crate::tool::skill::{self, SkillLaunch, SkillTool, SKILL_TOOL_NAME};
 use oh_my_moda_config::permission::{decide_with_hook, Decision, ToolClass};
 use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::PermissionPrompts;
-use oh_my_moda_config::skill_rules::{evaluate, SkillRuleTarget};
+use oh_my_moda_config::skill_rules::{evaluate_input, SkillRuleTarget};
 use oh_my_moda_model::traits::Generation;
 use serde_json::Value;
 use std::io::IsTerminal;
@@ -29,7 +29,7 @@ impl AgenticLoop {
         let name = &call.skill.name;
         let target =
             SkillRuleTarget { name, invoked: &call.invoked, other_names: &call.skill.other_names(), args: &call.args };
-        let rule = match evaluate(permissions, &target) {
+        let rule = match evaluate_input(permissions, &target, tool_args) {
             RuleDecision::Deny(_) => return ToolPermission::Deny(skill::BLOCKED_BY_RULES.to_string()),
             // 未宣告 allowed-tools 的技能只載入文字，視同已允許；仍經 decide() 套用 fail-closed。
             RuleDecision::Unmatched if call.skill.allowed_tools.is_empty() => RuleDecision::Allow(String::new()),
@@ -88,7 +88,7 @@ impl AgenticLoop {
         tool.and_then(|t| t.resolve_call(tool_args).ok()).is_some_and(|call| {
             let names = call.skill.other_names();
             let target = SkillRuleTarget { name: &call.skill.name, invoked: &call.invoked, other_names: &names, args: &call.args };
-            matches!(evaluate(&self.settings.permissions, &target), RuleDecision::Ask(_))
+            matches!(evaluate_input(&self.settings.permissions, &target, tool_args), RuleDecision::Ask(_))
         })
     }
 

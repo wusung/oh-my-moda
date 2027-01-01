@@ -31,6 +31,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1154 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1154-review.md`。以下為先前紀錄。
+
 ### Lead 派工（2027-01-01）
 
 **執行者：swe-20262792**。worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-407-swe-20262792`（分支 `D-407-swe-20262792`，從 main 分出）。

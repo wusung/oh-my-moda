@@ -1,0 +1,1 @@
+[{"k": "mg1", "label": "managed 60s、user never", "kw": {"user": {"askUserQuestionTimeout": "never"}}, "acts": [[72, "shot"]]}, {"k": "mg2", "label": "managed 60s、user 5m", "kw": {"user": {"askUserQuestionTimeout": "5m"}}, "acts": [[72, "shot"]]}]

@@ -84,28 +84,50 @@ pub struct BashTool {
 /// D-063：子程序可讀到目前會話 id 的環境變數名稱（與 `ommd usage`、todowrite 一致）。
 pub const SESSION_ID_ENV: &str = "OMMD_SESSION_ID";
 
-/// Default timeout for bash commands, per NFL-001.01.
-const DEFAULT_BASH_TIMEOUT_SECS: u64 = 30;
+/// Default foreground timeout in milliseconds, per FR-250-04-01.
+const DEFAULT_BASH_TIMEOUT_MS: u64 = 120_000;
+/// Foreground timeout ceiling in milliseconds, per FR-250-04-01.
+const MAX_BASH_TIMEOUT_MS: u64 = 600_000;
 
-/// Resolve the bash command timeout in seconds.
+/// Parse a positive u64 from an optional environment value.
+fn env_u64(raw: &Option<String>) -> Option<u64> {
+    raw.as_deref().and_then(|s| s.trim().parse::<u64>().ok()).filter(|&n| n > 0)
+}
+
+/// Resolve the foreground bash command timeout in milliseconds.
 ///
-/// Reads `OMMD_BASH_TIMEOUT_SECS` (legacy `OMD_BASH_TIMEOUT_SECS` honored with a warning); unset, unparsable, or `0` falls back to
-/// [`DEFAULT_BASH_TIMEOUT_SECS`] (30s, per NFL-001.01). A parsed value >= 1
-/// is used as-is (no upper cap). Invalid or zero values print a single-line
-/// warning to stderr.
-fn bash_timeout_secs() -> u64 {
-    let raw = match oh_my_moda_config::env::lookup_env("OMMD_BASH_TIMEOUT_SECS") {
-        Some(v) => v,
-        None => return DEFAULT_BASH_TIMEOUT_SECS,
-    };
-    match raw.parse::<u64>() {
-        Ok(v) if v >= 1 => v,
-        _ => {
-            let shown = raw.replace(['\n', '\r'], " ");
-            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: invalid OMMD_BASH_TIMEOUT_SECS=\"{shown}\"; falling back to 30s"));
-            DEFAULT_BASH_TIMEOUT_SECS
+/// Precedence: per-call `timeout` argument (ms) > `OMMD_BASH_TIMEOUT_SECS`
+/// (legacy, seconds × 1000) > default 120000 ms. `BASH_DEFAULT_TIMEOUT_MS`
+/// may raise the default (only upward); `BASH_MAX_TIMEOUT_MS` may raise the
+/// ceiling. Values above the ceiling are clamped, never erroring.
+fn bash_timeout_ms(timeout_ms: Option<u64>) -> u64 {
+    let mut default_ms = DEFAULT_BASH_TIMEOUT_MS;
+    let mut max_ms = MAX_BASH_TIMEOUT_MS;
+
+    // BASH_DEFAULT_TIMEOUT_MS：只能調高，無法解析時忽略。
+    if let Some(v) = env_u64(&std::env::var("BASH_DEFAULT_TIMEOUT_MS").ok()) {
+        default_ms = v.max(default_ms);
+        if v > max_ms {
+            max_ms = v;
         }
     }
+
+    // BASH_MAX_TIMEOUT_MS：調高上限；無法解析時忽略。
+    if let Some(v) = env_u64(&std::env::var("BASH_MAX_TIMEOUT_MS").ok()) {
+        if v > max_ms {
+            max_ms = v;
+        }
+    }
+
+    // OMMD_BASH_TIMEOUT_SECS（秒）保留且優先於預設。
+    let env_ms = oh_my_moda_config::env::lookup_env("OMMD_BASH_TIMEOUT_SECS")
+        .and_then(|raw| raw.parse::<u64>().ok().filter(|&s| s >= 1))
+        .map(|s| s * 1000);
+
+    let base = env_ms.unwrap_or(default_ms);
+    // Per-call `timeout`（毫秒）優先於環境變數；0 視為未給。
+    let requested = timeout_ms.filter(|&t| t > 0);
+    requested.unwrap_or(base).min(max_ms)
 }
 
 impl BashTool {
@@ -232,7 +254,8 @@ impl Tool for BashTool {
             );
         }
         // FR-021-07／AC-021-10：裸模式不提供這兩個參數（lead 督導 14）。
-        // 裁決 9：CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 時不提供 run_in_background（與 timeout 一併隱藏，timeout 只對背景有效）。
+        // 裁決 9：CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 時不提供 run_in_background。
+        // `timeout`（毫秒）同時適用於前景與背景；前景未給時以 `OMMD_BASH_TIMEOUT_SECS`（秒）決定，預設 120000 ms、上限 600000 ms。
         if !self.bare && !migrate::background_disabled() {
             properties.as_object_mut().unwrap().insert(
                 "run_in_background".to_string(),
@@ -245,7 +268,7 @@ impl Tool for BashTool {
                 "timeout".to_string(),
                 json!({
                     "type": "number",
-                    "description": "Background timeout in milliseconds (maximum 2 hours). Only applies when `run_in_background` is true. Foreground timeout is unchanged (OMMD_BASH_TIMEOUT_SECS)."
+                    "description": "Timeout in milliseconds. Foreground default is 120000 ms with a 600000 ms ceiling; `OMMD_BASH_TIMEOUT_SECS` (seconds) applies when `timeout` is not given. Also the background execution upper limit when `run_in_background` is true."
                 }),
             );
         }
@@ -287,8 +310,8 @@ impl Tool for BashTool {
         // D-051: the command runs in its own process group; on timeout the
         // whole tree (shell and grandchildren such as `cargo test`) is killed,
         // matching Claude Code. See bash/proc_group.rs.
-        // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
-        // override it (e.g. for cold `cargo build --workspace` runs).
+        // FR-250-04-01：前景時限預設 120000 ms、上限 600000 ms；`timeout`
+        // 參數（毫秒）與 `OMMD_BASH_TIMEOUT_SECS`（秒）可覆蓋。
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
         // D-284：命令在呼叫者執行單元的目錄執行，不依賴行程目錄。
         let cwd = crate::exec_cwd::current().ok();
@@ -309,7 +332,10 @@ impl Tool for BashTool {
         if let Some(id) = &self.session_id {
             cmd.env(SESSION_ID_ENV, id);
         }
-        let limit = Duration::from_secs(bash_timeout_secs());
+        let timeout_ms = args.get("timeout").and_then(|v| v.as_u64());
+        // FR-250-04-01：前景時限以毫秒為單位，預設 120000 ms、上限 600000 ms；
+        // `timeout` 參數優先，未給時以 `OMMD_BASH_TIMEOUT_SECS`（秒）決定。
+        let limit = Duration::from_millis(bash_timeout_ms(timeout_ms));
         let outcome = proc_group::run_foreground(cmd, limit, capture::Limits::default(), make_task_id(), self.output_limit).await?;
         match outcome {
             proc_group::Foreground::Done(output) => {
@@ -352,58 +378,4 @@ impl Tool for BashTool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    // These cases mutate the shared OMMD_BASH_TIMEOUT_SECS env var, so they all
-    // run inside a single test to avoid concurrent-env races (same idiom as
-    // history.rs::budget_env_resolution). SAFETY: no other test in this binary
-    // reads or writes OMMD_BASH_TIMEOUT_SECS.
-    #[tokio::test]
-    async fn bash_timeout_env_resolution_and_enforcement() {
-        let prev = std::env::var("OMMD_BASH_TIMEOUT_SECS").ok();
-        unsafe {
-            // Unset -> default 30
-            std::env::remove_var("OMMD_BASH_TIMEOUT_SECS");
-            assert_eq!(bash_timeout_secs(), 30);
-
-            // Valid override
-            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "120");
-            assert_eq!(bash_timeout_secs(), 120);
-
-            // Zero -> default 30
-            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "0");
-            assert_eq!(bash_timeout_secs(), 30);
-
-            // Unparsable -> default 30
-            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "abc");
-            assert_eq!(bash_timeout_secs(), 30);
-
-            // Empty -> default 30
-            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "");
-            assert_eq!(bash_timeout_secs(), 30);
-
-            // 1s timeout: `sleep 2` must be cut short with an error
-            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "1");
-            assert_eq!(bash_timeout_secs(), 1);
-            let tool = BashTool::new();
-            let start = std::time::Instant::now();
-            let result = tool.invoke(json!({"command": "sleep 2"})).await;
-            let elapsed = start.elapsed();
-            assert!(
-                result.is_err(),
-                "expected timeout error, got: {result:?}"
-            );
-            assert!(
-                elapsed < Duration::from_secs(2),
-                "expected timeout before sleep finished, elapsed: {elapsed:?}"
-            );
-
-            // Restore prior state
-            match prev {
-                Some(v) => std::env::set_var("OMMD_BASH_TIMEOUT_SECS", v),
-                None => std::env::remove_var("OMMD_BASH_TIMEOUT_SECS"),
-            }
-        }
-    }
-}
+mod tests;
