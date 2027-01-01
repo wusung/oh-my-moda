@@ -5,6 +5,7 @@ use super::Report;
 use oh_my_moda_agent::plugin::mcp;
 use oh_my_moda_config::mcp_transport::McpTransport;
 use oh_my_moda_config::printable::printable;
+use serde_json::Value;
 use std::path::Path;
 
 /// 目錄：載入外掛的 MCP 設定，會被略過的項目回報為錯誤（`.mcpb` 等為警告）。
@@ -45,8 +46,8 @@ pub(super) fn check_file(file: &Path, report: &mut Report) -> bool {
         report.errors.push(format!("Error: PLG_VALIDATE_MCP {shown}：不是有效的 JSON"));
         return false;
     };
-    let Some(table) = value.get("mcpServers").unwrap_or(&value).as_object() else {
-        report.errors.push(format!("Error: PLG_VALIDATE_MCP {shown}：伺服器表必須是物件"));
+    let Some(table) = value.get("mcpServers").and_then(Value::as_object) else {
+        // 清單未宣告 mcpServers：沒有伺服器可檢查，不誤判整個 manifest。
         return false;
     };
     let mut found = !table.is_empty();
