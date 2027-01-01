@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1221-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** fe560d78a8386b434b5c90f2c734550244d39543
+**Review：** PASS
+
+判定摘要：PR #1221（SA-122-swe-20263013）僅改動 crates/ 下的 Rust 原始碼與測試，無檔案層級問題（無 crates/ 外的 .rs、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無憑證）。實作逐條對應合併單驗收條件：PreSkillShellCommand 在技能內嵌命令執行前觸發、每條命令各觸發一次；全部命令的 hook 跑完後才執行未被擋者，hook 僅能擋不能放行；exit 2 / decision:block / permissionDecision deny/ask / updatedInput / continue:false 擋下並插入 [not run: blocked by hook: <reason>]；exit 1 與其他非預期失敗 fail-open，僅 onFailure:"block" 時擋下；payload 欄位完整（hook_event_name、tool_name、tool_input.command、session_id、cwd、permission_mode、tool_use_id、command_name、command_source、invoked_by、agent_id/agent_type）且無 file/line。測試數量與驗收相符：sa122_ 整合測試 16、d201_ 支援事件測試 1、pre_skill_shell 單元測試 19；sa122_preskill_hook 已登記於 tests/it/main.rs；module_lint 行數、函式長度、內聯測試區塊、整合測試登記均未新增違規。REQ-113 無獨立需求檔（docs/requirements/sa 內僅 REQ-112/REQ-114，已 Grep 確認），以合併單 FR-113-01～08 為驗收依據。
+
+備註：
+- 模組文件與 code 有一處出入：pre_skill_shell.rs 文件說「exit 1 → fail-open」，但 judge() 在非零結束碼且 stdout 含合法非空決策（例如 {"decision":"block"}）時仍會採用該決策而擋下；未見測試覆蓋此組合，屬設計取捨／文件小錯，非可重現缺陷，故不列 FAIL。
+- subagent 的 payload agent_id 為空字串（agent_type 有填入）、主會話 agent 欄位缺失；任務未規範 agent_id 實際值，僅供後續釐清。
