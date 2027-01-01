@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1216-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0534559073f2256c9a6200444e75072922526ab6
+**Review：** PASS
+
+SA-361（PR #1216，REQ-396 MCP headersHelper）：全部 Commit 1 範圍驗收條件均已對應到程式碼。`McpServerEntry.headers_helper` 字串欄位（serde default，非字串/空字串行為留待 Commit 2 警告）；`McpServer.source()` 回傳 User/Local/Project/Flag/Agent/Plugin 七來源；`headers_helper` 執行器以 `sensitive_tokio_command("sh")` 執行 `sh -c`、stdin 關閉、10 秒逾時以 killpg 終止整個行程群組、stdout 上限 64 KB、stderr 捨棄；`merge_headers` 同名標頭不分大小寫以 helper 為準（helper 大小寫為準），Host/Content-Length/Transfer-Encoding/Connection/Accept/Content-Type/mcp-session-id/mcp-protocol-version/mcp-method/mcp-name/mcp-param-* 不被覆寫。headers_helper/tests.rs 12 個單元測試與模組內容皆在 diff 內；command_guard D-280 已改用 sensitive_tokio_command，新增檔無 `tokio::process::Command::new`；`McpServer::new` 六處呼叫點、`Scope` 三處 match、`to_entry` 欄位複製皆已補齊；健檢測試已補 `headers_helper: None` 與 `McpSource::Flag`。CI 面：run 53164633624 D-280 1 通過，run 53149437567 health 編譯修正已隨此次重推重驗；build/test/lint 最終結果由合併腳本另行判定，本審查不重複執行建置。automatic checks 無巢狀重複目錄、備份暫存檔、衝突標記、scripts/ hooks / .claude / .github / AGENTS.md 變更、憑證；handoff/ 無變更；僅 crates/ 與 docs/notes/swe/SA-361.md。
+
+**備註：**
+- `McpServer::inline()` 不再呼叫 `mark_flag()`：代理內嵌伺服器在 `start_and_wait` 啟動等待上限上與 `--mcp-config` 伺服器分開（2 秒而非 startup 上限），改以 `McpSource::Agent` 標記，屬「來源標記」重構的設計取捨，非明顯正確性缺陷。
+- `headers_helper` 模組此批次尚無連線流程呼叫點（執行器尚未接入建連與 `.mcp.json`/local 資料夾信任、核准/拒絕清單先決檢查 FR-396-06、07、AC-396-02／03），僅供單元測試呼叫；接入預計後續批次，與合併單「Commit 1 範圍」一致，不列為 FAIL。
+- 不確定項以上述備註列明，不列為 FAIL，判定維持 PASS。

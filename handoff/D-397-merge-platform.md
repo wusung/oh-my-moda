@@ -2,16 +2,17 @@
 **PR:** #1214 https://github.com/wusung/oh-my-moda/pull/1214
 **分支：** D-397-swe-20262906
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-397-swe-20262906
-**Head：** d10a267d70fb430159f449005be80c1f163623e9
+**Head：** d3ce59685010f43d092c9803bebf4f43a6c4d87b
 **標題：** D-397: 修正 attach/respawn 權限模式寫回競態並移除診斷輸出
-**開立：** task_pr.py 2027-01-01 23:34:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 00:37:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：D-397
 分支：D-397-swe-20262906
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-397-swe-20262906
-交接單路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/D-397-swe-20262991.md
+交接單路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/D-397-swe-20263008.md
 git log --oneline main..HEAD：
+d3ce596850 D-397: 移除 interactive_loop /tmp/d397_debug_interactive.log 除錯輸出殘留
 d10a267d70 D-397: 修正 attach/respawn 權限模式寫回競態並移除診斷輸出
 c596b9d76a D-397: 將 permission_mode 寫回移回 interactive_loop READO 前，壓縮符合 module baseline
 c0fa39f0b9 D-397: 將 permission_mode 寫回移回 interactive_loop READO 前，修 d397 壞值回退測試
@@ -32,14 +33,9 @@ b34122c13f D-397: 附加偵錯輸出以取得 attach 子行程讀取紀錄的證
 51c773228f D-397: attach/respawn 讀取並套用紀錄的權限模式
 a0c52b04d0 D-397: 背景工作階段紀錄欄位與權限模式寫入
 
-改了哪些檔與原因：
-- crates/oh-my-moda-cli/tests/it/d397_attach_mode.rs：attach_record_overrides_cli_flag 在 edit_record 前等待背景工作者退出，避免工作者把 permission_mode 覆蓋回 plan 導致 wait_for 逾時；unrecognised_record_mode_is_not_adopted 已同樣先等工作者退出。
-- crates/oh-my-moda-cli/src/commands/background/attach.rs：移除 attach::run 臨時 debug_log；follow_log 已改在背景線程運行並加 10 秒超時。
-- crates/oh-my-moda-cli/src/interactive.rs：移除 D-397 除錯輸出；READO 前寫回保留。
-- crates/oh-my-moda-cli/src/setup/auto_mode_notice.rs：移除 recorded_permission_mode_state 的 D397-DEBUG eprintln。
-- crates/oh-my-moda-cli/src/commands/default.rs：移除 debug_log。
-- crates/oh-my-moda-cli/src/main.rs：移除 argv debug_log。
-- docs/notes/swe/D-397.md：檔尾加入 2027-01-01 swe-20262991 章節（結果、根因、教訓）。
-已移除全部 D397-DEBUG / debug_log 暫時診斷輸出。
+本次修正與原因：
+- review agent FAIL（head d10a267d70）：interactive.rs:60-63 每次進入互動模式就建立 /tmp/d397_debug_interactive.log 並寫入 args.permission_mode，違反「無 D397-DEBUG / debug_log 殘留」驗收條件，且與 PR 說明「interactive.rs:移除 D-397 除錯輸出」矛盾。根因：d10a267d70 訊息宣稱移除全部 D-397 診斷輸出，實際 diff 卻在 interactive_loop 入口新增該寫入（4 行），commit 前未以 grep 掃描殘留。
+- 修正：移除該區塊；d397_attach_mode 6/6 測試於 GitHub run 53166754443 QUICK PASS；module_lint MODULE-LINT OK（scripts/module-baseline.json 中 interactive.rs::interactive_loop 197→195，已同一 commit 下修）。
+- docs/notes/swe/D-397.md 尾部附 `## 2027-01-02 swe-20263008` 章節：結果（引用 D-397-verify-fail.md 退回項目）、根因、教訓。
 
 驗收條件：cargo test -p oh-my-moda-cli --test it d397_ 6/6 PASS；無 D397-DEBUG / debug_log 殘留；6/6 測試綠燈。
