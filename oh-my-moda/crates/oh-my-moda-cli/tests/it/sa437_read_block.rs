@@ -159,7 +159,7 @@ fn sa437_blocked_read_tool_does_not_run_permission_request_hook() {
         let hook = json!({"hooks": {"PermissionRequest": [{"matcher": "Read", "hooks": [{"type": "command",
             "command": "echo x >> hook.count; echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}'"}]}]}});
         let sb = sandbox(block, hook);
-        let call = json!({"type": "tool_use", "id": "t1", "name": "read", "input": {"file_path": sb.path("outside/secret.txt")}});
+        let call = json!({"type": "tool_use", "id": "t1", "name": "read", "input": {"path": sb.path("outside/secret.txt")}});
         let (stub, port) = Stub::start(vec![Reply::Json(vec![call])]);
         sb.print(port, &["-p", "go"], &[]);
         let runs = std::fs::read_to_string(sb.path("proj/hook.count")).map(|s| s.lines().count()).unwrap_or(0);

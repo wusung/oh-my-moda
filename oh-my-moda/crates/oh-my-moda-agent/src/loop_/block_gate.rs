@@ -155,7 +155,11 @@ fn require_ask(
         Some(earlier) => format!("{earlier}; {why}"),
         None => why.to_string(),
     };
-    let never_asks = mode == PermissionMode::DontAsk || prompts == PermissionPrompts::Deny;
+    // plan 模式下頭端（headless / `-p`）不能互動詢問，read block 的詢問即直接拒絕，
+    // 訊息保留讀取封鎖原因（KEY），不可交給 auto 分類器代答。
+    let never_asks = mode == PermissionMode::DontAsk
+        || prompts == PermissionPrompts::Deny
+        || (settings.permissions.headless && mode == PermissionMode::Plan);
     let permission = if never_asks || settings.permissions.deny_instead_of_prompting {
         ToolPermission::Deny(reason)
     } else {
