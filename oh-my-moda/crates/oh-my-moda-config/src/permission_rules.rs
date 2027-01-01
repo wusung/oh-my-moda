@@ -23,7 +23,6 @@ pub mod param;
 pub mod web_fetch;
 mod mcp;
 pub use mcp::*;
-pub mod param;
 
 /// 規則所屬的清單。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
