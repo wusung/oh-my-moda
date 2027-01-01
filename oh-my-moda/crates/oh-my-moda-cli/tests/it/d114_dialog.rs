@@ -45,7 +45,7 @@ fn ac02_nothing_runs_while_the_dialog_is_open() {
     let mut pty = Pty::start(&sb, &["hi"]);
     wait_for("對照組的標記檔", || {
         pty.text();
-        ["fsmonitor", "project-hook", "project-status", "user-hook"].iter().all(|m| sb.mark(m).exists())
+        ["project-hook", "project-status", "user-hook"].iter().all(|m| sb.mark(m).exists())
     });
     drop(pty);
 

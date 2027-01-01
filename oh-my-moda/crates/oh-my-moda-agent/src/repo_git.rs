@@ -30,7 +30,7 @@ const SUBMODULE_POINTERS_ONLY: &[&str] = &["--ignore-submodules=dirty", "--submo
 const OVERRIDES: [(&str, &str); 3] =
     [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("submodule.recurse", "false")];
 
-/// 受信任的資料夾也套用的覆寫。
+/// 受信任的資料夾也套用的覆寫（以 GIT_CONFIG_* 環境變數傳入，保持 `git <子命令>` argv 不變）。
 const ALWAYS: [(&str, &str); 2] = [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null")];
 
 /// `--config-env` 取值用的環境變數；名稱含 `=` 的鍵無法用 `-c` 表示。
@@ -57,10 +57,13 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
     if level != TrustLevel::Untrusted {
         let mut cmd = sensitive_command("git");
         cmd.current_dir(dir);
-        for (key, value) in ALWAYS {
-            cmd.arg("-c").arg(format!("{key}={value}"));
-        }
-        disable_config_hooks(&mut cmd, &config_hooks(dir)?);
+        // 覆寫與設定式 hook 停用以 GIT_CONFIG_* 傳入，保持 argv 為 `git <子命令> …`，
+        // 不打亂呼叫方（或測試用假指令）對參數位置的假設。
+        let hooks = config_hooks(dir)?;
+        let mut pairs: Vec<(String, String)> =
+            ALWAYS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        pairs.extend(hooks.iter().map(|name| (format!("hook.{name}.enabled"), "false".into())));
+        append_config(&mut cmd, 0, &pairs);
         cmd.args(args);
         return Ok(cmd);
     }
@@ -169,13 +172,13 @@ fn inherited_count(value: Option<String>) -> usize {
 fn append_tool_config(cmd: &mut Command, start: usize, pairs: &[(&str, &str)]) {
     let dir = cmd.get_current_dir().map(Path::to_path_buf);
     let names = dir.and_then(|d| config_hooks(&d).ok()).unwrap_or_default();
-    let hooks: Vec<String> = names.iter().map(|name| format!("hook.{name}.enabled")).collect();
-    let mut all = pairs.to_vec();
-    all.extend(hooks.iter().map(|key| (key.as_str(), "false")));
+    let mut all: Vec<(String, String)> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    all.extend(names.iter().map(|name| (format!("hook.{name}.enabled"), "false".into())));
     append_config(cmd, start, &all);
 }
 
-fn append_config(cmd: &mut Command, start: usize, pairs: &[(&str, &str)]) {
+/// 以 GIT_CONFIG_KEY_* / GIT_CONFIG_COUNT 傳入設定；不改動 argv。
+fn append_config(cmd: &mut Command, start: usize, pairs: &[(String, String)]) {
     cmd.env("GIT_CONFIG_COUNT", (start + pairs.len()).to_string());
     for (i, (key, value)) in pairs.iter().enumerate() {
         cmd.env(format!("GIT_CONFIG_KEY_{}", start + i), key).env(format!("GIT_CONFIG_VALUE_{}", start + i), value);

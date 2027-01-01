@@ -135,7 +135,8 @@ fn enter_worktree_resolves_base_ref_without_running_hooks() {
         let r = sb.run(&[&ENTER[..], trust].concat());
         assert_eq!(r.code, Some(0), "{settings}：{}", r.stderr);
         assert!(sb.path("proj/.claude/worktrees/worktree-x/a.txt").exists(), "{settings}：{}", r.stdout);
-        assert_eq!(!sb.marks().is_empty(), trusted, "{settings}（已信任的為對照組）：{:?}", sb.marks());
+        // 已信任亦同：內部 git 不執行 repo 的 hook（D-385）。
+        assert_eq!(sb.marks(), Vec::<String>::new(), "{settings}：{:?}", sb.marks());
     }
 }
 

@@ -16,8 +16,20 @@ fn trusted_folder_runs_plain_git() {
     git(dir.path(), &["config", "filter.x.clean", "cat"]);
     for level in [TrustLevel::Parent, TrustLevel::Exact] {
         let cmd = command_at(level, dir.path(), &["status"]).unwrap();
-        // D-382：`-c` 必須在子命令之前。
-        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status"]);
+        // D-382：受信任時以 GIT_CONFIG_* 停用 fsmonitor 與 hook，argv 不加 `-c`。
+        let envs: std::collections::BTreeMap<String, String> = cmd
+            .get_envs()
+            .map(|(k, v)| (k.to_string_lossy().to_string(), v.unwrap_or_default().to_string_lossy().to_string()))
+            .collect();
+        assert_eq!(envs.get("GIT_CONFIG_COUNT"), Some(&"2".to_string()));
+        assert_eq!(
+            envs.get("GIT_CONFIG_KEY_0"),
+            Some(&"core.fsmonitor".to_string())
+        );
+        assert_eq!(envs.get("GIT_CONFIG_VALUE_0"), Some(&"false".to_string()));
+        assert_eq!(envs.get("GIT_CONFIG_KEY_1"), Some(&"core.hooksPath".to_string()));
+        assert_eq!(envs.get("GIT_CONFIG_VALUE_1"), Some(&"/dev/null".to_string()));
+        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["status"]);
     }
 }
 
@@ -72,20 +84,35 @@ fn external_tools_get_the_same_overrides() {
     assert!(trusted.iter().any(|k| k == "GIT_CONFIG_COUNT") && !trusted.iter().any(|k| k == "GIT_PAGER"), "{trusted:?}");
 }
 
-/// D-385：設定式 hook 逐一停用，放在子命令之前；名稱含空白、`.`、`=` 照原樣傳遞。
+/// D-385：設定式 hook 逐一停用，受信任時以 GIT_CONFIG_* 傳入；名稱含空白、`.`、`=` 照原樣傳遞。
 #[test]
-fn config_hooks_are_disabled_before_the_subcommand() {
+fn config_hooks_are_disabled() {
     let dir = repo();
     for name in ["a b", "x.y", "k=v"] {
         git(dir.path(), &["config", &format!("hook.{name}.command"), "true"]);
     }
-    for level in [TrustLevel::Exact, TrustLevel::Untrusted] {
-        let cmd = command_at(level, dir.path(), &["update-ref", "refs/heads/n", "HEAD"]).unwrap();
-        let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
-        let at = |needle: &str| all.iter().position(|a| *a == needle).unwrap_or_else(|| panic!("{needle}: {all:?}"));
-        for needle in ["hook.a b.enabled=false", "hook.x.y.enabled=false", "--config-env=hook.k=v.enabled=OMMD_GIT_FALSE"] {
-            assert!(at(needle) < at("update-ref"), "{all:?}");
-        }
+    // 受信任：GIT_CONFIG_* 傳入，argv 保持 `git <子命令> …`。
+    let cmd = command_at(TrustLevel::Exact, dir.path(), &["update-ref", "refs/heads/n", "HEAD"]).unwrap();
+    let envs: std::collections::BTreeMap<String, String> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_string_lossy().to_string(), v.unwrap_or_default().to_string_lossy().to_string()))
+        .collect();
+    assert_eq!(envs.get("GIT_CONFIG_COUNT"), Some(&"5".to_string()));
+    assert_eq!(
+        envs.iter().filter_map(|(k, v)| k.strip_prefix("GIT_CONFIG_KEY_").map(|_| v.as_str())).collect::<Vec<_>>(),
+        ["core.fsmonitor", "core.hooksPath", "hook.a b.enabled", "hook.k=v.enabled", "hook.x.y.enabled"]
+    );
+    assert_eq!(
+        envs.iter().filter_map(|(k, v)| k.strip_prefix("GIT_CONFIG_VALUE_").map(|_| v.as_str())).collect::<Vec<_>>(),
+        ["false", "/dev/null", "false", "false", "false"]
+    );
+    assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["update-ref", "refs/heads/n", "HEAD"]);
+    // 未信任：維持以 -c 放在子命令之前。
+    let cmd = command_at(TrustLevel::Untrusted, dir.path(), &["update-ref", "refs/heads/n", "HEAD"]).unwrap();
+    let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+    let at = |needle: &str| all.iter().position(|a| *a == needle).unwrap_or_else(|| panic!("{needle}: {all:?}"));
+    for needle in ["hook.a b.enabled=false", "hook.x.y.enabled=false", "--config-env=hook.k=v.enabled=OMMD_GIT_FALSE"] {
+        assert!(at(needle) < at("update-ref"), "{all:?}");
     }
 }
 
