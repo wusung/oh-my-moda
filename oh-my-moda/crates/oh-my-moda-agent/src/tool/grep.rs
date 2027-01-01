@@ -526,7 +526,8 @@ fn flush_file(
     for &l in shown.iter() {
         let line = &lines[l - 1];
         let text = match match_line.get(&l) {
-            Some(ms) if !ms.is_empty() && (multiline || only_match) => &ms[0].matched,
+            // multiline 且沒有 -o 時一律印整行；只有 -o（only_match）才印比對片段。
+            Some(ms) if !ms.is_empty() && only_match => &ms[0].matched,
             _ => line,
         };
         if show_line_numbers {

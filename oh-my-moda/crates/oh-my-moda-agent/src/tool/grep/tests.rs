@@ -462,10 +462,11 @@ async fn grep_multiline_pattern_spans_lines() {
         .await
         .unwrap();
     let matches = matches_of(&result);
-    // multiline 比對橫跨第 1～2 行，shown 涵蓋 line_num..=end_line = 1..=2
+    // multiline 比對橫跨第 1～2 行，shown 涵蓋 line_num..=end_line = 1..=2；
+    // multiline 且無 -o 時各印整行，不重複。
     assert_eq!(matches.len(), 2, "{matches:?}");
-    assert!(matches[0].contains("foo"));
-    assert!(matches[0].contains("bar"));
+    assert!(matches[0].contains("foo"), "{matches:?}");
+    assert!(matches[1].contains("bar"), "{matches:?}");
 }
 
 #[tokio::test]
@@ -640,20 +641,13 @@ async fn grep_multiline_covers_all_matched_lines() {
         .await
         .unwrap();
     let matches = matches_of(&result);
-    assert_eq!(matches.len(), 3, "{matches:?}");
+    // multiline 且沒有 -o 時一律印整行；起始行不再印整段跨行比對，
+    // 三行各印一次，不重複、不遺漏。
     let path = file.to_str().unwrap();
-    assert!(
-        matches.iter().any(|m| *m == format!("{}:1:foo\nbar\nbaz", path)),
-        "{matches:?}"
-    );
-    assert!(
-        matches.iter().any(|m| *m == format!("{}:2:bar", path)),
-        "{matches:?}"
-    );
-    assert!(
-        matches.iter().any(|m| *m == format!("{}:3:baz", path)),
-        "{matches:?}"
-    );
+    assert_eq!(matches.len(), 3, "{matches:?}");
+    assert_eq!(matches[0], format!("{}:1:foo", path), "{matches:?}");
+    assert_eq!(matches[1], format!("{}:2:bar", path), "{matches:?}");
+    assert_eq!(matches[2], format!("{}:3:baz", path), "{matches:?}");
     assert!(
         !matches.iter().any(|m| m.contains("qux")),
         "無 context 時不應帶入第 4 行：{matches:?}"
