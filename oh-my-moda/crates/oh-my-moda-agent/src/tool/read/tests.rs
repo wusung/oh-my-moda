@@ -13,7 +13,7 @@ async fn long_read_is_still_saved() {
 
     let tool = ReadTool::new();
     let result = tool.invoke(json!({ "path": short.to_str().unwrap() })).await.unwrap();
-    assert_eq!(result["content"], "hello world");
+    assert_eq!(result["content"], "1\thello world");
 
     let long = dir.path().join("long.txt");
     let mut content = String::new();
