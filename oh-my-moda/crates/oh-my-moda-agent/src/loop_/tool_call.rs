@@ -34,8 +34,7 @@ impl AgenticLoop {
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<(String, bool), anyhow::Error> {
-        // D-005: no-progress detection — abort before executing a
-        // tool call identical (name + args) to the previous N-1 calls.
+        // D-005：no-progress 檢測，連續 N-1 次相同（name + args）呼叫則中止。
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
             return Err(guard.no_progress_abort(&tool_call.name, count));
         }
@@ -51,15 +50,9 @@ impl AgenticLoop {
             return Ok(self.refuse(tool_call, Source::Hook, &format!("denied: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
         }
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
-        // hook 可能改變檔案系統，所以在 hook 之後才解析。
         let target = self.file_target(&call.name, &call.args);
-        // SA-440：判定時記下寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。
         #[cfg(unix)]
-        if let Some(t) = &target {
-            if let Ok(md) = std::fs::symlink_metadata(t.path()) {
-                self.pinned.record(t.raw().to_string(), t.path().to_path_buf(), md.dev(), md.ino(), md.nlink());
-            }
-        }
+        self.record_write_pin(target.as_ref());
         let mut approved = prepared.hook.loss.clone();
         // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
@@ -131,6 +124,15 @@ impl AgenticLoop {
         }
         tool_results.push(error_msg.clone());
         Ok((error_msg, true))
+    }
+
+    /// SA-440：hook 後、核准前記下寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。
+    #[cfg(unix)]
+    fn record_write_pin(&mut self, target: Option<&FileTarget>) {
+        let Some(t) = target else { return };
+        if let Ok(md) = std::fs::symlink_metadata(t.path()) {
+            self.pinned.record(t.raw().to_string(), t.path().to_path_buf(), md.dev(), md.ino(), md.nlink());
+        }
     }
 
     /// SA-346 批次 1c：`{"continue": false}` 登記結束回合；`ask` 由呼叫端在核准後再呼叫。
