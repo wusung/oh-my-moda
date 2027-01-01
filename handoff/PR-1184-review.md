@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1184-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b920ae46209be15b92a8d0f9f52d86a438ffe523
+**Review：** PASS
+
+判定摘要：SA-050 PR #1184 修正 `plugin_mcp.rs::notify` 改呼叫 `hook_notice::mark_mcp_notified`，將外掛 MCP 告知正確寫入 `mcp_notified` 欄位（此前誤寫入 `hooks_notified`，導致 `sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start` 斷言失敗）。同時實作 `--restricted` 第 2 批：設定來源不讀使用者／專案／local（僅 `--settings` 與 managed）、自動探索不載入使用者與專案內容、拒絕 bypassPermissions 與設定寫入、背景工作階段沿用限制、暫停逐字稿清理。各讀取點與寫入端均已加 `restricted::active()` / `check_write()` 守衛，測試涵蓋 AC-050-07～09、13、14。CI `quick_test.py check` 與 sa384 測試皆 QUICK PASS（run 53142236393）。未見編譯錯誤、憑證、衝突標記、巢狀重複目錄或與任務無關的改動。
+
+備註：
+- docs/usage.md:4887 列有「private-key」疑似憑證，但係預先存在內容，非本 PR 新增，不列為 FAIL。
+- `--restricted` 暫不限制檔案工具範圍（第 3 批，屬已知開放線），文件已註明「部分實作」，不屬本 PR 缺陷。
+- session_agent.rs 在受限時不套用儲存代理的 session_prompt 與 final_model，符合 SA-050「不載入專案代理定義」原則。
