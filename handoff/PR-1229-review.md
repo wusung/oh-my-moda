@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1229-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 621c297f8b43c9d5b7ab98342d888251c695d5b9
+**Review：** FAIL
+
+- SA-420｜實作缺陷｜子代理結束時不再停止其行程型背景命令（刪掉既有行為）：`oh-my-moda/crates/oh-my-moda-agent/src/tool/subagent_run.rs` 的 `SubagentRunGuard::drop` 由 `tasks::stop_subagent_tasks_sync(self.subagent_id)` 改為 `background::stop_owned_by_sync(self.subagent_id)`；`oh-my-moda/crates/oh-my-moda-agent/src/background/mod.rs` 的 `stop_owned_by_sync` 僅呼叫 `jobs::stop_owned_by_sync`，不 abort `tasks::BACKGROUND_TASKS` 中由該子代理啟動的背景 bash 命令。輸入／狀態：子代理啟動背景 bash 命令（starter＝Subagent(id)）後子代理結束、Drop guard 執行；錯誤結果：該行程型背景命令繼續執行，未被停止（既有行為會 abort）。違反 SA-191 子代理背景任務停止守護（B-7／T4）與 FR-407-10／FR-407-11（共用註冊與停止）。建議修正：`background::stop_owned_by_sync` 同時呼叫 `tasks::stop_subagent_tasks_sync(agent)`（同步 abort，不需要 runtime，可在 Drop guard 使用）。
+
+**備註：**
+- 其餘改動（background jobs／notice／context 共用註冊、TaskStop 工具與 6 測試、`/tasks` 併入非行程工作、sa017／d084 fixture 與 ALL_TOOLS、module_lint 行數修正至 agent.rs 799 行／stop_flow 31 行）符合 SA-420-merge-platform.md 驗收條件與 REQ-406／REQ-407 相關條文；未見 scripts／hooks／.claude／.github／AGENTS.md 改動、crates/ 外 .rs、備份暫存檔、巢狀重複目錄、憑證或衝突標記。
+- 未以「測試會失敗」作為 FAIL 理由：repo 中無 run 53202145171 在 head 621c297f8b 的 CI 結果文件；背景 39／`/tasks` 16／TaskStop 6／sa017 20／d084 11 測試數未由本 review 獨立執行，以 GitHub quick_test／CI 結果為準。
+- REQ-407 實測表記載 TaskStop 停止子代理後通知為 `… was stopped by Claude`，實作以 `StopReason::User` 產出「stopped by user」；屬用詞取捨，非驗收條件 exact match，不列為缺陷。
