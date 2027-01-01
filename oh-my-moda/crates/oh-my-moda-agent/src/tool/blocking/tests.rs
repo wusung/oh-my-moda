@@ -1,7 +1,7 @@
 use super::super::read_fence;
 use oh_my_moda_config::block::Fence;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 /// 沒有圍欄（未設 blockReads）時一律放行。
@@ -16,9 +16,10 @@ fn allows_without_fence_is_permissive() {
 fn fence_applies_in_the_blocking_thread() {
     let dir = TempDir::new().unwrap();
     let inside = dir.path().join("inside.txt");
-    let outside = dir.path().join("outside.txt");
     fs::write(&inside, "x").unwrap();
-    fs::write(&outside, "x").unwrap();
+
+    // outside 必須確實位於圍欄（temp dir）之外。
+    let outside = PathBuf::from("/etc/hostname");
 
     let fence = Fence::for_testing(dir.path().to_path_buf(), vec![dir.path().to_path_buf()]);
 
