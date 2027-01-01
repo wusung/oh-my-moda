@@ -21,3 +21,5 @@ Commit `90399c0cc`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-agent `--lib`：1736 項通過（run 53025464459）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1177 c4ac4fb271d3f74aa4a5a27a938383a7ed9b23b5（pr_merge.py）

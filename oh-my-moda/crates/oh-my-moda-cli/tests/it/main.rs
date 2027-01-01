@@ -311,7 +311,6 @@ mod d390_result_subtype;
 // d417
 // d418
 // d419
-// d420
 mod d420_session_start_long;
 // d421
 // d422
@@ -319,6 +318,7 @@ mod d420_session_start_long;
 // d425
 // d426
 // d428
+mod d428_forged_gitfile;
 // d429
 // d431
 // d433
@@ -453,7 +453,7 @@ mod sa203_redo_status_mode;
 mod sa210_fixed_bar;
 mod sa210_turn_status;
 mod sa217_agent_prompt;
-// sa220
+mod sa220_session;
 mod sa221_auth_request_path;
 // sa258
 // sa271
@@ -579,6 +579,10 @@ mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
 mod sa369_catalog;
+// sa366
+// sa370
+// sa371
+// sa372
 mod sa376_ca;
 mod sa376_mtls;
 mod sa376_mtls_reload;
@@ -608,7 +612,6 @@ mod sa395_tools_support;
 // sa396
 mod sa403_managed_text;
 mod sa403_version_gate;
-// sa415
 mod sa415_param_rules;
 // sa416
 // sa417
