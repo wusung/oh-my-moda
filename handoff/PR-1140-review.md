@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1140-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f1c9f7a36cca0c8386c3be48b93eb1e4768a8752
+**Review：** PASS
+
+判定摘要：D-346（含 D-348）兩批次改動符合驗收條件與 REQ-309 FR-309-13／FR-309-14。`asks_hook` 現在以 `local_approver`、`permissions_fail_closed`、`DontAsk` 模式為唯一不執行 hook 的排除條件；`--permission-prompts none`、`permissions.denyInsteadOfPrompting`、`auto` 模式且有詢問時會執行 `PermissionRequest` hook 並可核准，沒有核准時照原本方式拒絕（`none` 命中 ask 規則且無核准時用 `none` 的固定訊息，非 ask 規則訊息）。`denial.rs` 來源分類新增 `NeedsPrompt`（denyInsteadOfPrompting）記為 `Gate`。hooks 端多個 `allow` 採最先完成者及其 `updatedInput`，較晚改寫不採用，`deny` 仍立即生效，警告／失敗／systemMessage 保留設定順序；既有「最後一個 updatedInput 生效」測試已換成以行程完成順序控制的三項測試。`auto` 模式改寫後的參數重新判定，分類器未給出結果時不由 hook 代替核准（新增端對端測試覆蓋）。關鍵路徑刪除與一律詢問損失仍不可由 hook 核准。新增 `sa346_permission_unattended.rs` 六種情境端對端測試；各 commit 的 `cargo check` 與 `module_lint.py` 均通過，合併後 CI 記錄 `sa346_` 145 passed、`oh-my-moda-hooks --lib` 255 passed；與 main 已 `git merge main` 解決衝突，無衝突標記，可合併。
+
+備註：
+- REQ-309 AC-309-09 最後一行「兩個 `allow` 依序改寫為 m2、m3 → 只執行 m3」與本 PR 採用的「最先完成的 `allow`」（D-348，並已在 REQ-309 變更紀錄中以 lead 指示修訂 FR-309-13）不一致；該條為需求文件尚未同步的舊條，非本 PR 實作缺陷，建議下一輪 REQ-309 修訂時一併對齊，不阻塞本 PR。
+- `tool_permission.rs`：`prompts` 變數現在只經 `apply_gate` 取 `mode`，未再直接使用（僅編譯警告，不影響行為）。
+- 已知未端對端測試的路徑（lead 已裁決不擋）：auto 模式中 `always_ask: false` 的損失（例如 ExitWorktree 丟棄變更）由 hook 核准後交給工具比對。
+- 自動檢查標記的 `docs/usage.md:4877` 為誤報（mTLS 環境變數說明表格，非真實憑證）。
+- CI 的 build／test／lint 與 merge-guard 由腳本另外判定，本審查不過問；FAIL 理由未採用「測試可能失敗」（同 head CI 已顯示 sa346_ 與 hooks PASS）。
