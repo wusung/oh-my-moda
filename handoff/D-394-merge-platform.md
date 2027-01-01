@@ -2,25 +2,34 @@
 **PR:** #1201 https://github.com/wusung/oh-my-moda/pull/1201
 **分支：** D-394-swe-20262844
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-394-swe-20262844
-**Head：** de420f7188d7d1493c3686ca908eb43092fac4e6
+**Head：** 8cee3ea996f3145cc595bbac738a95a3b4140f43
 **標題：** Glob *.txt 遞迴比對子目錄，對齊 Claude Code
-**開立：** task_pr.py 2027-01-01 09:20:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 16:32:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-394：Glob 的 `*.txt` 不遞迴比對子目錄，Claude Code 會遞迴。改為 `*.txt` 等同 `**/*.txt`，列出任何深度的符合檔，對齊 REQ-250 FR-250-05-05 與 AC-250-05-04。
+D-394 swe-20262928：PR #1201 因與 main 衝突退回，重推修正
 
-變更：
-- crates/oh-my-moda-agent/src/tool/glob.rs：pattern 不含 '/' 時自動前綴 '**/'；含目錄部分的樣式只比該層不變。
-- crates/oh-my-moda-agent/src/tool/glob/tests.rs：新增 glob_star_txt_matches_any_depth、glob_sub_star_txt_only_one_layer 單元測試（測試不放實作檔）。
+Task ID: D-394（swe-20262928）
+分支: D-394-swe-20262844
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-394-swe-20262844
 
-測試結果（本機）：
-- cargo check -p oh-my-moda-agent --tests：QUICK PASS local
-- cargo test -p oh-my-moda-agent glob::：2 passed
-- 受影響既有整合測試單獨皆 PASS：d148_rules::ac_298_11、d144_tool_wildcards（7）、sa172_outside_block::glob_and_grep_do_not_leak_outside_names、d133_auto_order::e_reads_and_edits_inside_the_directory_run_directly、sa346_updated_output::sa346_a_hook_can_edit_what_it_received、sa314_bash_output::ac09_own_results_need_no_approval
-- module_lint.py：MODULE-LINT OK 1677（baseline 不變）
-- 本機全量 cargo test -p oh-my-moda-cli --test it 大量失敗（3155）與 glob 無關（環境缺模型端點）；直接相關測試應在 GitHub 以 quick_test.py test 跑到 QUICK PASS。
+本次修正與原因：
+- PR #1201 與 main 衝突（head de420f7188，HEAD..main 約百餘 commit），merge-guard 擋下合併；退回原因歸類為實作缺陷（handoff/D-394-verify-fail.md）。
+- 在 worktree 內 git merge main（不 rebase、不 force），解決 oh-my-moda/crates/oh-my-moda-agent/src/tool/glob.rs 與 glob/tests.rs 的衝突：保留 main 的 path／sort/limit／依 mtime 排序／100 筆上限與 hint 機制，並保留 D-394 核心行為——無 path 且不含 / 的樣式前綴 **/，使 *.txt 等同 **/*.txt 遞迴比對子目錄，對標 Claude Code（REQ-250 FR-250-05-05、AC-250-05-04）。
+- glob/tests.rs：合併 D-394 遞迴比對測試與 main 的 path/排序/上限測試。
+- docs/notes/swe/D-394.md：補寫 2027-01-01 swe-20262928 修正筆記（結果、根因、教訓）。
+- 未實作項目：無。退回原因僅為分支與 main 衝突；glob 行為修正已在 de420f7188 完成，本輪不新增其他功能。
 
-文件：docs/notes/swe/D-394.md（做法、測試結果）。docs/usage.md 無 glob/Grep 內容，無需更新。
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-394-swe-20262844 log --oneline main..HEAD：
+8cee3ea996 D-394: merge main 解決 PR #1201 與 main 衝突；保留 *.txt 等同 **/*.txt 遞迴比對
+de420f7188 D-394: Glob *.txt 遞迴比對子目錄，對齊 Claude Code
 
-PR 併入 D-392 同一張 PR，單獨一個 commit（backlog 要求）。
+驗收條件：
+- *.txt 列出任何深度的符合檔（頂層、子目錄、深層、隱藏檔），不列副檔名不符的檔。
+- sub/*.txt 只比該層，不列深層。
+- path 參數、sort/limit 回 InputValidationError、依 mtime 排序、100 筆上限與 hint 與 main 行為一致。
+- cargo check -p oh-my-moda-agent --tests：QUICK PASS（GitHub run 53113054463）。
+- cargo test -p oh-my-moda-agent glob::：8 passed（GitHub run 53113305947）。
+- module_lint：baseline 不變（glob.rs 未超標，glob/tests.rs 為測試檔，src 內測試區塊僅一行）。
+
 TASKPR OPEN

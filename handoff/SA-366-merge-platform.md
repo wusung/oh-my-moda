@@ -2,9 +2,9 @@
 **PR:** #1097 https://github.com/wusung/oh-my-moda/pull/1097
 **分支：** SA-366-swe-20262771
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771
-**Head：** 4ccca67e958aed3ad9d0018c0aedc96808d7ce34
+**Head：** 2d3c686c8baedd8dde0efc1fa87d55eb89c9518b
 **標題：** SA-366: 互動模式 /login、/logout 支援 ChatGPT 帳號（重推，同最新 main）
-**開立：** task_pr.py 2027-01-01 15:14:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 15:30:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-366
@@ -26,6 +26,7 @@ PR #1097 與 main 衝突退回，在原 worktree 執行 `git merge main`（不 r
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771 log --oneline main..HEAD`：
 
 ```
+2d3c686c8b Merge branch 'main' into SA-366-swe-20262771
 4ccca67e95 Merge branch 'main' into SA-366-swe-20262771
 d25b0d820e Merge branch 'main' into SA-366-swe-20262771
 976664b86f SA-366: 記錄 SA-366-swe-20262913 修正筆記
@@ -71,6 +72,6 @@ b8274c68e9 SA-366: 修正 token 更新、登出與回呼，並讓全部測試實
 c4c3f99cc8 SA-366: ChatGPT 登入的授權網址、ID token 驗證與帳號保存
 ```
 
-**測試：** 本機 `python3 -I scripts/py/quick_test.py check oh-my-moda-agent` 與 `oh-my-moda-cli` 均 QUICK PASS local 4ccca67e（本機不跑 cargo test，全套由 CI 跑）；chatgpt 相關測試於 GitHub Actions quick-test 執行中。以真實帳號登入與 Windows 貼上輸入尚未驗證（既知限制，於 PR 說明註明）。
+**測試：** 本機 `python3 -I scripts/py/quick_test.py check oh-my-moda-agent` 與 `oh-my-moda-cli` 均 QUICK PASS（head 2d3c686c8b，本機不跑 cargo test，全套由 CI 跑）；agent chatgpt 測試 84 項通過、CLI `labels_fall_back_to_the_subject_and_drop_control_codes` 4 項通過（原 CI 失敗項）。以真實帳號登入與 Windows 貼上輸入尚未驗證（既知限制，於 PR 說明註明）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
