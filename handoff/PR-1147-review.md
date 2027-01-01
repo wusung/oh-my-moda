@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1147-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ac42889e93108e079d3f592ded0e8db2d00bc0d9
+**Review：** PASS
+
+判定摘要：D-387（PR #1147，六檔異動、+212／−3）全部符合驗收條件。`loop_/permission_request.rs` `ask_user` 第一分支由 `approved.as_ref().is_some_and(|l| l.always_ask)` 改為 `!self.hook_may_approve(call, approved.as_ref())`；`hook_may_approve` 與 `run_permission_hook` 共用 `may_approve`，對 `CriticalRemoval`、`AlwaysAsk` 與 `loss.always_ask` 皆回 false，因此關鍵路徑刪除與一律詢問的操作不再由 `auto`／hook 核准，改由使用者或 `--permission-prompt-tool` 回答；一般刪除仍落入 `answer_prompt`，由 `auto` 核准；`UnknownRemoval` 未動，行為不變。新增 `d387_auto_prompts.rs` 實際執行刪除，且 `Case::new` 斷言刪除目標與 `HOME` 均在測試暫存目錄內；`d183_approver.py` 僅參數化測試用核准工具行為；`main.rs` 註冊新模組並補上合併衝突解決後的 `// d420` / `// sa415` 預留註解，無衝突標記。`docs/usage.md` 與 `docs/notes/swe/D-387.md` 內容與實作一致。無 scripts/hooks/.claude/.github/AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無本 PR 引入的憑證。CI build/test/lint 與 merge-guard 由腳本另行判定；未關聯的 `concurrent_enroll_and_exit_cleanup_share_root_without_stale_files` CI NEWFAIL（與 main 程式碼相同、CI 負載競態，合併單已說明）不作本審查 FAIL 理由。
+
+備註：
+- docs/usage.md:4879 的 `private-key` 命中為既存行，本 PR 未新增亦未刪除，非 D-387 缺陷。
