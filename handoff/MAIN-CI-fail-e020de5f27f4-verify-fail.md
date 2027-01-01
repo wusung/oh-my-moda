@@ -47,3 +47,11 @@ D-159 改動 `oh-my-moda/crates/oh-my-moda-agent/src/agent.rs` 的 `handle_slash
 - 原因：`d124_support` 的狀態列命令 `cat > status.json` 先清空再寫入，`d311`、`d297` 沒有等待就讀取。
 
 **處理：** 不改產品碼、不 revert、不另派 swe。修正已寫好，由 D-136 的修正實例一併提交，步驟在 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-136-verify-fail.md` 最後一節。D-159、D-161 維持 In Progress，等候選版驗收。
+
+**暫停：** 不需要修正，不要再開修正實例（lead 2027-01-01）。
+
+### Lead（2027-01-01）：這次不是 d311 失敗，已由 `9c9152be1` 修好
+
+- 觸發的 main CI 是 `1c6da248e`（run 53009966151）。唯一失敗的 job 是 `lint`；`build-test`、`windows-build`、`scripts-e2e` 全部通過，`d311_` 沒有失敗。
+- `lint` 失敗原因：`oh-my-moda/docs/architecture/SA-352/run.sh` 缺 shebang（SC2148），`9c9152be1` 已修正並在 main 上。
+- d311 的不穩定測試也早已由 `c21945137`（D-136）修正。

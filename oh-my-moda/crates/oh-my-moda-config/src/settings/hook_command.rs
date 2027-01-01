@@ -36,6 +36,10 @@ pub struct HookCommand {
     /// `async: true`：只影響進度訊息（SA-138）；ommd 仍等它執行完。
     #[serde(default, rename = "async")]
     pub background: serde_json::Value,
+    /// `if`：尚未支援比對，設了就不能核准（D-405）。型別用 `Value`：寫錯型別時 hook 仍要執行，否則拒絕型
+    /// hook 會失效。
+    #[serde(default, rename = "if")]
+    pub condition: Option<Value>,
     /// `type: "http"` 的欄位（SA-341）。
     #[serde(flatten)]
     pub http: HttpHookFields,
@@ -50,6 +54,7 @@ impl Default for HookCommand {
             timeout: HookTimeout::Unset,
             on_failure: HookOnFailure::Continue,
             background: serde_json::Value::Null,
+            condition: None,
             http: HttpHookFields::default(),
         }
     }
@@ -110,6 +115,24 @@ pub(super) fn timeout_warnings(hooks: &HooksSettings) -> Vec<String> {
                 super::hook_events::display_name(event)
             )),
             _ => None,
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// 有帶 `if` 的 hook 的事件，各一行警告（D-405）；不含條件與命令內容。
+pub(super) fn condition_warnings(hooks: &HooksSettings) -> Vec<String> {
+    let conditional = |(_, groups): &(&String, &Vec<super::HookMatcher>)| {
+        groups.iter().flat_map(|g| &g.hooks).any(|h| h.condition.is_some())
+    };
+    let mut out: Vec<String> = hooks
+        .hooks
+        .iter()
+        .filter(conditional)
+        .map(|(event, _)| {
+            let event = super::hook_events::display_name(event);
+            format!("hooks.{event}：ommd 尚未支援 if 欄位，帶 if 的 hook 照常執行，但不能核准")
         })
         .collect();
     out.sort();

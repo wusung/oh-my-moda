@@ -1,0 +1,38 @@
+##
+   base
+   git CC=unset CHILD=unset
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   statusline CC=1 CHILD=1
+##
+   userenv
+   git CC=0 CHILD=0
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   statusline CC=1 CHILD=1
+##
+   flagenv
+   git CC=0 CHILD=0
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   statusline CC=1 CHILD=1
+##
+   launchenv
+   git CC=0 CHILD=0
+   hook-PreToolUse CC=1 CHILD=1
+   hook-SessionStart CC=1 CHILD=1
+   hook-UserPromptSubmit CC=1 CHILD=1
+   mcp CC=1 CHILD=unset
+   statusline CC=1 CHILD=1
+## http-ctx 模型收到區塊 ['K2', 'K3', 'K4'] 請求內仍有提示行的來源 ['post-ctx', 'post-upd', 'ups-ctx'] stream-json 內 ['post-upd']
+## http-deny 模型收到區塊 ['K5'] 請求內仍有提示行的來源 ['pre-deny'] stream-json 內 ['pre-deny']
+## cmd-json-ctx 模型收到區塊 ['K1', 'K2', 'K3', 'K4'] 請求內仍有提示行的來源 ['post-ctx', 'post-upd', 'sess-ctx', 'ups-ctx'] stream-json 內 ['post-upd', 'sess-ctx']
+## cmd-json-deny 模型收到區塊 ['K5'] 請求內仍有提示行的來源 ['pre-deny'] stream-json 內 ['pre-deny']
+## cmd-plain 模型收到區塊 ['K6'] 請求內仍有提示行的來源 [] stream-json 內 []
+## cmd-exit2 模型收到區塊 ['K7'] 請求內仍有提示行的來源 [] stream-json 內 []

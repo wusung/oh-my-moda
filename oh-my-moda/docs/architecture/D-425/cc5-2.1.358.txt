@@ -1,0 +1,22 @@
+## 看 
+   終端標題 "✳ Claude Code"
+   rewind 選單 ['L8', 'L9', '● ANSWER', '✻ Sautéed for 0s · done 2:05 AM', '❯ second', '● ANSWER', '✻ Brewed for 0s · done 2:06 AM', '▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔', 'Rewind', 'Restore the code and/or conversation to the point before…', 'see L0…', 'No code changes', 'second', 'No code changes', '❯ (current)', '↑/↓ to navigate · enter to continue · esc to cancel']
+   rewind 選舊訊息 ['✻ Sautéed for 0s · done 2:05 AM', '❯ second', '● ANSWER', '✻ Brewed for 0s · done 2:06 AM', '▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔', 'Rewind', 'Restore to the point before you sent this message:', '│ second', '│ (8s ago)', 'The conversation goes back to before this message.', 'The code will be unchanged.', '❯ 1. Restore conversation', '2. Summarize from here', '3. Summarize up to here', '4. Never mind', 'enter to confirm · esc to go back']
+   還原後輸入列 ['▎ https://code.claude.com/docs/en/permission-modes', '❯ see', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', '● ANSWER', '✻ Sautéed for 0s · done 2:05 AM', '❯\xa0second', '⏵⏵ auto mode on (shift+tab to cycle)']
+   還原後送出 ["see \n\n<pasted_content id=\"85fa\">\nL0\nL1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\n</pasted_content id=\"85fa\">\n", "second"]
+   --resume 清單 ['Resume session', '⌕ type to search', 'w', '❯ second', '5 seconds ago · HEAD · 163.3KB', 'space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to rename · esc to close']
+   終端標題 "Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA"
+   存檔 {"type":"last-prompt","lastPrompt":"see L0 L1 L2 L3 L4 L5 L6 L7 L8 L9","leafUuid":"0302d720-fcf3-440a-9159-9f941b08fd42","sessionId":"bceddb59-75b9-4830-b3bd-198f853ac332"}
+   存檔 {"type":"last-prompt","leafUuid":"00000000-0000-0000-0000-000000000000","explicit":true,"sessionId":"bceddb59-75b9-4830-b3bd-198f853ac332"}
+   存檔 {"type":"last-prompt","lastPrompt":"second","leafUuid":"769f8aeb-594e-4166-bc98-d64ed4a058f0","sessionId":"bceddb59-75b9-4830-b3bd-198f853ac332"}
+## 只有貼上
+   終端標題 "✳ Claude Code"
+   rewind 選單 ['L8', 'L9', '● ANSWER', '✻ Brewed for 0s · done 2:06 AM', '❯ second', '● ANSWER', '✻ Cogitated for 0s · done 2:06 AM', '▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔', 'Rewind', 'Restore the code and/or conversation to the point before…', 'L0…', 'No code changes', 'second', 'No code changes', '❯ (current)', '↑/↓ to navigate · enter to continue · esc to cancel']
+   rewind 選舊訊息 ['✻ Brewed for 0s · done 2:06 AM', '❯ second', '● ANSWER', '✻ Cogitated for 0s · done 2:06 AM', '▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔', 'Rewind', 'Restore to the point before you sent this message:', '│ second', '│ (8s ago)', 'The conversation goes back to before this message.', 'The code will be unchanged.', '❯ 1. Restore conversation', '2. Summarize from here', '3. Summarize up to here', '4. Never mind', 'enter to confirm · esc to go back']
+   還原後輸入列 ['▎ runs the ones it assesses as lower-risk, and blocks the rest.', '▎ https://code.claude.com/docs/en/permission-modes', '❯ L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', '● ANSWER', '✻ Brewed for 0s · done 2:06 AM', '❯\xa0second', '⏵⏵ auto mode on (shift+tab to cycle)']
+   還原後送出 ["\n\n<pasted_content id=\"e38b\">\nL0\nL1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\n</pasted_content id=\"e38b\">\n", "second"]
+   --resume 清單 ['Resume session', '⌕ type to search', 'w', '❯ second', '5 seconds ago · HEAD · 163.3KB', 'space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to rename · esc to close']
+   終端標題 "Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA"
+   存檔 {"type":"last-prompt","lastPrompt":"L0 L1 L2 L3 L4 L5 L6 L7 L8 L9","leafUuid":"337786e3-f24f-4eec-9f8c-88eab19dd79d","sessionId":"2b5fae1a-80d7-42e0-8f58-fe539839ecf5"}
+   存檔 {"type":"last-prompt","leafUuid":"00000000-0000-0000-0000-000000000000","explicit":true,"sessionId":"2b5fae1a-80d7-42e0-8f58-fe539839ecf5"}
+   存檔 {"type":"last-prompt","lastPrompt":"second","leafUuid":"86cfb01c-0c5e-42c0-9be6-66d9cc34fec6","sessionId":"2b5fae1a-80d7-42e0-8f58-fe539839ecf5"}

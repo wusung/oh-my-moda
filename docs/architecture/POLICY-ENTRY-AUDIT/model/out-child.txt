@@ -1,0 +1,26 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## B0 代理定義 model=m1（基準）
+  -- deny m1
+   rc=0 模型請求=['stub', 'stub', 'stub']
+     | Subagent model 'm1' is not allowed by availableModels or deniedModels; using the session model 'stub' instead
+     | pong
+  -- 對照 deny m2
+   rc=0 模型請求=['stub', 'm1', 'stub']
+     | pong
+  -- 只允許 stub
+   rc=0 模型請求=['stub', 'stub', 'stub']
+     | Subagent model 'm1' is not allowed by availableModels or deniedModels; using the session model 'stub' instead
+     | pong
+
+## B1 Agent 工具 model=opus，OMMD_DEFAULT_OPUS_MODEL=m1
+  -- deny m1
+   rc=0 模型請求=['stub', 'm1', 'stub']
+     | pong
+  -- 對照 deny m2
+   rc=0 模型請求=['stub', 'm1', 'stub']
+     | pong
+  -- 只允許 stub
+   rc=0 模型請求=['stub', 'stub', 'stub']
+     | Subagent model 'opus' is not allowed by availableModels or deniedModels; using the session model 'stub' instead
+     | pong

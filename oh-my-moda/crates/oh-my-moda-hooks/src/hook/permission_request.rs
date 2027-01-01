@@ -166,6 +166,8 @@ fn judge(hook: &HookCommand, outcome: HookOutcome) -> HookVerdict {
         Some(Decision::Allow { .. }) if !matches!(code, 0 | 2) && hook.on_failure == HookOnFailure::Block => {
             failure_verdict_block(hook, HookFailure::Failed { code: Some(code), stderr })
         }
+        // D-405：帶 `if` 的 hook 不能核准，視為沒有回答。
+        Some(Decision::Allow { .. }) if hook.condition.is_some() => HookVerdict::default(),
         Some(Decision::Allow { updated_input, updated_permissions_warning }) => HookVerdict {
             answer: Some(PermissionAnswer::Allow { updated_input }),
             updated_permissions_warning,
