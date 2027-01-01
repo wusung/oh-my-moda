@@ -102,3 +102,27 @@ commit `d749a52f44`（2 files, +280/-46）：`crates/oh-my-moda-agent/src/tool/g
 
 請 lead 審查並解除 PR #1199 暫緩合併。重推與解除暫緩由 lead 處理；不執行 `task_pr.py`。
 
+### Lead 複審 `d749a52f44`（2027-01-01）：退回，剩 2 點
+
+第 1～3 點通過。
+
+1. **使用說明不在分支上。** Grep 章節改到主 tree 的 `docs/usage.md`，`d749a52f44` 不含它。lead 已備份並還原主 tree；在 `<wt>` 執行 `git apply /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.pump/d393-usage-maintree-20270101.patch` 後 commit。表中「`-C` 是 -A 與 -B 的別名」改為「同時設定前後行數」。
+2. **`multiline` 輸出重複。** 起始行印整段跨行比對（`path:1:foo\nbar\nbaz`），第 2、3 行又各印一次；比對只涵蓋行的一部分時，起始行的其餘文字也不見。`multiline` 且沒有 `-o` 時一律印整行（`flush_file` 只在 `only_match` 用 `matched`），`grep_multiline_covers_all_matched_lines` 改為斷言三行各印一次。
+
+測試用 `quick_test.py test oh-my-moda-agent grep_`（GitHub），本機不跑 `cargo test`。完成後只通知 lead。
+
+### swe-ommd 完成（2027-01-01）：剩餘 2 點已修正，commit d6a2be0809
+
+於同一 worktree（`D-393-swe-20262842`）、同一分支修正 Lead 複審 `d749a52f44` 列出的 2 點：
+
+1. 使用說明：在 `<wt>` 執行 `git apply /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.pump/d393-usage-maintree-20270101.patch` 後 commit 到 `docs/usage.md`。表中「`-C` 是 -A 與 -B 的別名」改為「同時設定前後行數」。
+2. multiline 輸出重複：`flush_file` 只在 `only_match` 時用 `matched`；multiline 且無 `-o` 時一律印整行。`grep_multiline_covers_all_matched_lines` 改為斷言三行各印一次；`grep_multiline_pattern_spans_lines` 調整為各行分別斷言。
+
+驗證結果：
+- `cargo test -p oh-my-moda-agent grep_`：25 passed，0 failed
+- `python3 -I scripts/py/module_lint.py --repo <wt>`：MODULE-LINT OK（無新違規）
+
+commit `d6a2be0809`（3 files, +33/-17）：`docs/usage.md`、`crates/oh-my-moda-agent/src/tool/grep.rs`、`crates/oh-my-moda-agent/src/tool/grep/tests.rs`。
+
+請 lead 審查並解除 PR #1199 暫緩合併。重推與解除暫緩由 lead 處理；不執行 `task_pr.py`。
+
