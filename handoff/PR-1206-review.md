@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1206-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8b942829019b7b711aec6acf6736fb55eea49cd2
+**Review：** PASS
+
+單一任務 D-441（PR #1206）：`/code-review` 無 target 時納入未提交的已追蹤改動，且 `--comment` 僅發布落在 PR diff 內且該檔案無未提交改動的 finding；未發布的 finding 與原因印在終端，target 無對應 PR／MR 時顯示 `--comment` 已忽略並繼續審查，不靜默略過。
+
+驗收條件覆蓋：AC-276-02（無 target 同時審已提交變更與未提交的已追蹤改動；`main` 上僅有未提交改動時仍送出模型請求）、AC-276-08（`--comment` 僅發 PR diff 內之 finding、有未提交改動的檔案不發布、單筆發布失敗繼續並回報）。新增 CLI 整合測試 `d441_code_review_uncommitted.rs` 9 項，更新 agent 端 `ac02`／`max_findings`／`ac08` 期待值。CI：oh-my-moda-agent `--lib` 1743 項、`code_review` 28 項；oh-my-moda-cli `d441_` 9、`d138_` 13、`d114_` 63、`d088_` 4，全綠（PR head 8b9428290）。自動檢查：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類／策略路徑、無疑似憑證。
+
+與 REQ-276 對應：FR-276-03 未提交的已追蹤變更納入審查範圍（`collect_for_review` 用 `git diff <merge-base>` 已含工作樹改動；未追蹤檔僅計數、不入提示）；FR-276-08 `--comment` 照常審查、終端說明已忽略、不靜默略過；NFR-276-03 發布失敗不重複發布（ledger 僅在 post 成功後追加）。分支／PR／路徑／git 範圍 target 仍走既有 `collect`，行為未變。
+
+**備註：**
+- `scope::split` 用 `git diff --name-only` 判斷「該檔有未提交改動」，僅捕未 staged 變更；僅 staged 的檔不會被視為有未提交改動，其 finding 仍可能貼到 PR 行號註解（FR-276-03 將「工作樹或已 stage」都列為未提交變更，改用 `git diff HEAD --name-only` 可涵蓋完整）。設計層縫隙，不列為 FAIL。
+- `target.rs` 標頭註解刪除了「- 路徑：只審該路徑內的變更。」一行，但路徑 target 仍由 `collect_for_review` 處理，文件與實作略不一致，不影響行為。

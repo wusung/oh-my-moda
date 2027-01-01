@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1207-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 31272716fe7785c55904775280249f0db039e9d9
+**Review：** PASS
+
+本批僅一項任務 D-447（PR #1207），head 31272716fe7785c55904775280249f0db039e9d9 與合併單一致，4 檔 109＋／11－，僅涉 scripts/py/merge_check.py、scripts/tests/test_merge_check.py 與兩份參考文件（lifecycle.md、scripts.md），crates/ 無異動。逐項核取結果：合併單所載名額釋放規則（pass 但結果仍可沿用、未超過 HOLD 且 head 尚未併入 main 時繼續持有；pass 但已併入 main、過期、不可沿用、非 pass 或紀錄被移除即釋放）已完整落實於 `_holder` 與 `gate`，並同步更新 lifecycle.md 第 5a 步與 scripts.md 對應表格，三者相符；無邏輯錯誤、無錯誤被吞掉、無對使用者輸入的 unwrap／panic 風險，亦無刪除既有行為；無與任務無關的改動、無衝突標記、無備份暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs、無憑證，亦無資源類／策略面路徑。測試方面新增 7 個 D-447 測試，覆蓋 pass holder 阻塞其他 PR、併入 main 後釋放、fail 不持有、超過 HOLD 釋放、不可沿用釋放、紀錄移除釋放與 --status 唯讀不寫檔；既有 14 測試行為（pending holder 阻塞、pass 過期釋放）在新程式碼下維持預期。D-447 合併單無 REQ 編號，故未另查 requirements。
+
+**備註：**
+- scripts/py/merge_check.py：`_holder` 內 `now = time.time()` 為未使用變數，屬文件小錯，不影響判定，建議除去。
+- 測試執行由 CI／腳本另行判定（本審查僅以程式碼與 PR.diff 逐行核對）；CI 若對同一 head 顯示測試 PASS，不得以「測試可能失敗」作 FAIL 理由。
+
+結論：放行合併。
