@@ -88,8 +88,36 @@ pub fn mcp_rule_matches(rule: &str, server: &str, tool: &str, tool_args: &Value)
     let Some((param, sub)) = pattern.split_once(':') else {
         return false; // 非參數級模式，MCP 無主參數可比對
     };
-    covers(&rule_tool, &full)
-        && tool_args.get(param.trim()).and_then(Value::as_str).is_some_and(|s| pattern_matches(sub.trim(), s))
+    // 參數規則只用於單一工具；server 整體與萬用字元寫法略過（REQ-401 FR-401-06）。
+    let applies = if is_generic(&rule_tool) {
+        covers(&rule_tool, &full)
+    } else {
+        comparable(&rule_tool) == full.to_ascii_lowercase()
+    };
+    let (param, sub) = (param.trim().to_lowercase(), sub.trim().to_lowercase());
+    applies
+        && tool_args.as_object().is_some_and(|args| {
+            args.iter().any(|(name, value)| name.to_lowercase() == param && value_hits(&sub, value))
+        })
+}
+
+/// MCP 參數值是否命中（FR-401-05）：不分大小寫，陣列任一元素相符即可；
+/// 物件、null 與巢狀陣列判定不出值，視為命中。`pattern` 須已轉小寫。
+fn value_hits(pattern: &str, value: &Value) -> bool {
+    let scalar = |text: &str| {
+        let text = text.to_lowercase();
+        // `pattern_matches` 保留舊有的 `:*`、` *` 寫法。
+        glob_match(pattern, &text) || pattern_matches(pattern, &text)
+    };
+    let element = |item: &Value| match item {
+        Value::String(text) => scalar(text),
+        Value::Bool(_) | Value::Number(_) => scalar(&item.to_string()),
+        Value::Null | Value::Array(_) | Value::Object(_) => true,
+    };
+    match value {
+        Value::Array(items) => items.iter().any(element),
+        _ => element(value),
+    }
 }
 
 /// Why an allow rule for MCP tools can never approve a call; `None` when it

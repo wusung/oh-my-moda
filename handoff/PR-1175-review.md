@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1175-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** dabbe8ac259fe3fd02657149b432c383337761c9
+**Review：** PASS
+
+**審查摘要：** PR #1175（D-416-swe-20262796）共 5 檔 268 新增／3 刪除，無 scripts／hooks／.claude／.github／AGENTS.md 變更，無巢狀重複目錄、備份暫存檔或衝突標記；變更行內亦無憑證（checks.md 列之 usage.md:4846 為既有 mTLS 環境變數說明，非本 PR 碰到之行）。
+
+核心修正：`oh-my-moda-config/src/settings/hook_policy.rs` `apply` 新增 `status_scope = evaluate(&switches, &others, false)`，不滿足狀態列範圍的層把 `statusline` 設為預設（空白命令，顯示內建線且不警告）；`false` 使 `--bare` 不收窄狀態列，與 PR 說明及 CC 語義一致。`Settings::load()`（cli/src/statusline.rs `before_prompt`）會在會話中重讀時再次跑 `apply`，故重讀後限制仍生效；`--safe-mode` 由 safe_mode.rs 原有處理，本 PR 未變動。
+
+驗收對應（REQ-167-allow-managed-hooks-only.md FR-167-14／AC-167-15）：
+- managed `disableAllHooks: true` → 所有層 statusline 被清，狀態列命令完全不執行。
+- `allowManagedHooksOnly` 或非 managed `disableAllHooks` 合併為 true → 僅 managed 層保留，managed 未設定則停用且不警告。
+- 專案層 `false` 視為未設定，不能解除使用者停用（evaluate 的 project-layer false 過濾）。
+- 測試 `d416_status_line_policy.rs` 六個案例分別覆蓋上述各情形與 `--bare` 仍執行使用者狀態列；`main.rs` 已註冊模組，CI 清單分隔行亦一併加入。docs/usage.md 已補上 v0.12.0 起的限制說明。
+
+**備註：**
+- repo 中尚未產出 D-416 的 docs/test-reports／docs/qa 報告，且本審查無法觀察到合併 main 後之 CI 最終結果（合併單僅註記「由本 PR 的 CI 重新驗證」，前述 d416_ 6 測試於 00299743b 的 run 53020044414 已通過）；CI 門檻判定歸平台腳本，本審查不以此列 FAIL。
+- 非 managed 層 `disableAllHooks` 非布林值於狀態列篩選中視為未設定（只卸載該檔 hooks），REQ-167 未針對狀態列的非布林情形另定語意，屬設計取捨。

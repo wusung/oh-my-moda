@@ -82,3 +82,24 @@ backlog D-445：維持 Pending/Low/lead，Acceptance 調整為「最後一段為
 
 - 順序：D-384 送審後做本單。worktree 已建（自 main `3ffdefe803`）。
 - 以本單正文「修法」為準。上一節的 `reject_bad_name` 那一項不做：它收到的是解析後的目錄名稱，看不到原始的 `..`，判斷放在 `run()` 入口。
+
+### swe-20262796 執行結果（2027-01-01）
+
+D-445 已完成，全部變更已 commit（HEAD `aeadd16527`：5 檔 124 insertions / 2 deletions）。工作樹乾淨，未執行 `task_pr.py`、未合併、未移除 worktree。
+
+實作：
+- `commands/plugin/install.rs` `run()` 入口（`build_agent` 之後、`resolve_git_source` 之前）：對原始參數 `plugin`，若 `Path::new(&plugin).components().last()` 是 `Component::ParentDir`（`..`、`a/..`、`../..`、`../`），印 `Error: PLG_INSTALL_NAME …`，結束碼 1，不 clone、不下載、不搬檔、不執行 install 命令、不寫 registry。`.、`./x`、`../x` 維持現行。判斷保留在 `run()` 入口，不改 `reject_bad_name`；dotdot 檢查拆成獨立純函式 `reject_parent_dir_source` 使 `run()` 符合函式行數上限。
+- 新增 `cli/tests/it/d445_plugin_install_dotdot.rs` 並依字母序登記 `tests/it/main.rs`；隔離目錄＋假外掛，隔離 HOME，不連網。
+- `docs/usage.md` 補 `PLG_INSTALL_NAME` 段落（只拒絕最後一段為 `..`，`.` 與 `../x` 維持現行，v0.12.0 起尚未出版）；新增 `docs/notes/swe/D-445.md`。
+
+驗證輸出：
+- `bash scripts/cargo-limit.sh check -p oh-my-moda-cli --tests` → `Finished dev profile [unoptimized + debuginfo] target(s) in 47.00s`，編譯通過（exit 0）。
+- `python3 -I scripts/py/module_lint.py` → `MODULE-LINT OK`，exit 0。
+- `quick_test.py test oh-my-moda-cli d445_` → 2 passed, 0 failed（QUICK PASS run 53052784187）。
+- `quick_test.py test oh-my-moda-cli sa063_` → 7 passed, 0 failed（QUICK PASS run 53053133046，驗證 `plugin install .` 現行行為未破壞）。
+
+等候 lead 審查。
+
+### Lead 審查 `aeadd16527`（2027-01-01）：通過
+
+**Done：** task PR #1194 已開（https://github.com/wusung/oh-my-moda/pull/1194），等 review、CI 與合併。
