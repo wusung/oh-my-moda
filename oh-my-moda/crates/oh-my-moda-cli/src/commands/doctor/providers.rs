@@ -8,6 +8,12 @@ use std::fmt::Write;
 use oh_my_moda_agent::model_access::key_label;
 use oh_my_moda_model::error::endpoint_host;
 
+/// 內建型錄的資料日期與來源（REQ-325 FR-325-07）。
+pub(crate) fn catalog_line() -> String {
+    let meta = oh_my_moda_config::provider_catalog::meta();
+    format!("- Data: {}, {} (MIT; ommd doctor --licenses)", meta.date, meta.source)
+}
+
 pub(crate) fn providers_section(settings: &oh_my_moda_config::settings::Settings) -> String {
     let mut out = String::new();
     for id in settings.custom_provider_ids() {

@@ -7,6 +7,8 @@ autotests = false
 # D-287 裁決 A：測試用登記根目錄（僅 cli 的 dev-dependency 啟用，release 不編入）。
 [features]
 test-registry-root = []
+# SA-369：測試以 OMMD_TEST_PROVIDER_CATALOG 替換內建型錄，release 不編入。
+test-provider-catalog = []
 
 [dependencies]
 oh-my-moda-out = { path = "../oh-my-moda-out" }
@@ -21,6 +23,10 @@ libc = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true }
 url = { workspace = true }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+
+[build-dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 
 [dev-dependencies]
 

@@ -19,3 +19,24 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1198-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 568b801ddef91412ddf47fe4176fd7a9d612a983
+**Review：** PASS
+
+判定：PR #1198（D-392-swe-20262830）准許合入 main。
+
+與 REQ-250 §5.5 / AC-250-05 對應（glob.rs、block.rs、scratchpad.rs）：
+- AC-250-05-01：`file_use` 於 `path` 存在且非空時回 `FileUse::Path { key: "path" }`，否則 `FileUse::Glob { key: "pattern" }`；deny `Read(路徑)` 與 `blockReadsOutsideWorkingDirectories` 皆以 `path` 判定，`path` 指向被 deny 目錄時拒絕整次呼叫（glob.rs `file_use`；block.rs `access_of` 的 "glob" 分支；scratchpad.rs `exempts_search` 的參數鍵邏輯）。
+- FR-250-05-02 / AC-250-05-03：`sort`/`limit` 被拒並回含參數名的錯誤（glob.rs `invoke_filtered` 參數檢查）；結果依修改時間舊在前、最多 100 筆、超過時附 `notes` 提示（glob.rs 輸出組裝）。新增 unit 測試 glob/tests.rs 覆蓋。
+- FR-250-05-01 / AC-250-05-01：`path` 作為搜尋根目錄，預設 cwd（glob.rs `invoke_filtered` root 解析）。
+- input_schema：僅 `pattern` required、新增 `path`、`additionalProperties: false`（glob.rs `input_schema`）。
+- 結果經 `hidden.hides` 與 `read_fence` 逐檔過濾（glob.rs glob 迴圈）。
+
+測試：新增 glob/tests.rs（file_use、input_schema、sort/limit 錯誤、path 限定根目錄、mtime 排序、100 筆上限與提示）與 d148_rules.rs 的 d392_glob_deny_checks_path_param / d392_glob_block_reads_checks_path_param（end-to-end）。swe 回報本機 cargo test 通過（glob 9、file_access 7、config block 37）、module_lint.py OK、GitHub quick_test QUICK PASS（run 53062190927、53063445024）。本回合唯讀審查，未自行重跑；CI 已顯示 PASS 者不以「測試可能失敗」作為 FAIL 理由（依 review 規則第 4 步）。
+
+未見與任務無關的改動、無 scripts／hooks 更動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外不會編譯的 .rs、無憑證、無合併衝突標記，亦未刪除既有行為。
+
+**備註：**
+- FR-250-05-05 文字要求 `*.txt` 在任何深度比對且不列目錄；本實作保留 main 既有的非遞迴行為（`*.txt` 僅比當前目錄，遞迴需寫 `**/*.txt`，且 glob 命中的目錄會被列出），commit 已明確寫「restore glob non-recursive behavior to match main」，D-392 說明也將遞迴／目錄過濾歸於 D-394。屬設計取捨／既存差異，不列為 FAIL，建議 D-394 追齊。
+- `sort`/`limit` 由 `invoke_filtered` 內部回錯誤；若呼叫端先依 schema（`additionalProperties: false`）擋掉未宣告參數，該分支可能不達，屬防禦性程式碼，非缺陷。
+- docs/notes/swe/D-392.md「測試結果」仍寫「待 GitHub 到 QUICK PASS」，與合併單已記錄的兩組 QUICK PASS 不一致，屬文件小錯，不影響判定。
