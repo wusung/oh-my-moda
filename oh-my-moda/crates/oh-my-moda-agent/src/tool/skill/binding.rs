@@ -13,6 +13,10 @@ use std::sync::Arc;
 impl Agent {
     /// 載入此 agent 可用的技能目錄（`Skill` 工具與技能清單共用）。
     pub fn load_skill_catalog(&self) -> SkillCatalog {
+        // FR-051-10：safe mode 不載入使用者、專案、外掛的技能與自訂命令（ommd 目前沒有內建技能）。
+        if oh_my_moda_config::safe_mode::active() {
+            return SkillCatalog::default();
+        }
         let configured = &self.settings.skills;
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let variables = self.skill_variables(&cwd);

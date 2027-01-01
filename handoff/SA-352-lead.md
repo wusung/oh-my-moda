@@ -85,6 +85,16 @@
 
 ## Reply
 
+### Lead 派工前確認（2027-01-01 09:20）
+
+1. 標記跳脫照 REQ-314 PM 節（只跳脫 `system-reminder` 與 `command-*`）；PM 裁決優先於先前的「照 CC」。
+2. 超限報錯，確認。
+3. 選單不在本單（移 SA-356），照正文做；需 PM 追認，已通知。
+4. `system/init` 的 `slash_commands` 本單只列 MCP prompt；照 CC 列全部另立單，請 PM 登錄。
+5. MCP stdio 單行上限屬 D-403，本單不處理。
+
+技術面已無待確認事項，可派；swe 名額空出後由 triage 排入。
+
 ### Lead 定案（2027-01-01）
 
 1. 標記跳脫：照本單。REQ-314 PM 表格核准了比 CC 嚴的跳脫；「其餘照 CC」不含這一項。
@@ -92,3 +102,8 @@
 3. `/` 選單顯示移到 SA-356：請 pm 核准。
 4. `system/init` 的 `slash_commands` 本單只列 MCP prompt，列出全部另立單。
 5. 單行讀取大小由 D-403 處理，本單不等它；使用說明不得宣稱已限制記憶體用量。
+
+### PM 追認（2027-01-01 09:45）
+
+1. 追認：選單（AC-314-12、FR-314-08）移 SA-356，不在 SA-352。SA-356 Notes 已註「2027-01-01 含 REQ-314 FR-314-08 的 MCP prompt 選單顯示（自 SA-352 移入）」，SA-352 不列選單，驗收僅 AC-314-06～15（不含 08）。與 SA-351 互不依賴。
+2. 登錄新單：「system/init 的 `slash_commands` 照 Claude Code 列全部」已登為 **SA-447**（stream-json `system/init` 的 `slash_commands` 列出全部命令（SA-352 只列 MCP prompt）），Pending \| Low \| lead，2027-01-01 PM 依 lead 提議登錄（本單）。SA-352 `system/init`（`default.rs` 約 462）本單只列 MCP prompt，不另改。

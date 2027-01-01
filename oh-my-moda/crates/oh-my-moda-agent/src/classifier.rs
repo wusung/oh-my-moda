@@ -311,9 +311,14 @@ fn classify_text(text: &str) -> Option<bool> {
 /// 把工具呼叫組裝為人類可讀的描述（供分類器失敗訊息與權限提示使用；不含機密參數值）。
 pub fn tool_description(tool_name: &str, tool_args: &Value) -> String {
     match tool_name {
-        "bash" => tool_args.get("command").and_then(Value::as_str)
-            .map(|cmd| format!("Execute bash command: {cmd}"))
-            .unwrap_or_else(|| "Execute bash command".to_string()),
+        "bash" => {
+            let cmd = tool_args.get("command").and_then(Value::as_str).unwrap_or("");
+            let base = format!("Execute bash command: {cmd}");
+            match tool_args.get("description").and_then(Value::as_str) {
+                Some(d) if !d.is_empty() => format!("{base} ({d})"),
+                _ => base,
+            }
+        }
         "write" => tool_args.get("path").and_then(Value::as_str)
             .map(|path| format!("Write to file: {path}"))
             .unwrap_or_else(|| "Write to file".to_string()),
