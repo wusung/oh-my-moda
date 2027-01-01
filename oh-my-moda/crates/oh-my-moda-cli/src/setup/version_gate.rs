@@ -31,7 +31,6 @@ pub(crate) fn maximum() -> Option<String> {
 pub(super) fn can_recover(command: Option<&Commands>) -> bool {
     matches!(command, Some(Commands::Update | Commands::Install(_) | Commands::Doctor { .. }))
 }
-}
 
 /// 讀不到或損毀的 managed 檔由載入設定的程式處理。
 fn managed() -> Option<Value> {
