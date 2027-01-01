@@ -82,3 +82,36 @@
 ## CC 2.1.358 實測：stdio MCP 伺服器自己的 `env`（sa 2027-01-01，`docs/architecture/D-440/`）
 
 伺服器設定的 `env` 把 `CLAUDECODE`、`CLAUDE_CODE_CHILD_SESSION` 設為 `other` → 伺服器看到 `other`（伺服器 `env` 優先）。未設定時為 `CLAUDECODE=1`、CHILD 未設。
+
+## CC 2.1.358 實測：安裝詢問對話框（sa 2027-01-01，SA-445，`docs/architecture/SA-445/`）
+
+互動 PTY、隔離 HOME 內的假官方市集副本、離線。
+
+文字：
+```
+Plugin recommendation
+The echo command suggests installing a plugin.
+Plugin: alpha
+Marketplace: claude-plugins-official
+Description: DESC-alpha
+Plugins can run code on your computer, with access to your files and shell.
+Would you like to install it?
+❯ 1. No
+  2. Yes, install
+  3. No, and don't show plugin installation hints again
+enter to confirm · esc to cancel
+```
+
+| 項目 | 結果 |
+|---|---|
+| 預設游標 | `No` |
+| 出現時機 | 命令結束後（執行中不出現） |
+| Esc、30 秒逾時、選 `No` | 同樣記入 `.claude.json` 的 `claudeCodeHints.plugin`，之後不再問該外掛 |
+| 顯示後未回答就結束 | 不記錄，新會話再問 |
+| 第 3 項 | 另記 `claudeCodeHints.disabled: true`，任何外掛都不再問 |
+| 同一輸出多個提示 | 取**最後一個** |
+| 每會話一次 | 跨外掛；新會話可問另一個 |
+| `!` 命令 | 觸發 |
+| 背景 Bash 命令 | 完成後與下一回合都未出現（未測讀取背景輸出時） |
+| 選 `Yes, install` | user scope 安裝，顯示 `Plugins: alpha@claude-plugins-official installed and active.`，同會話指令立即可用 |
+

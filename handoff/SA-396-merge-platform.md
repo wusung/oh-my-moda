@@ -2,9 +2,9 @@
 **PR:** #1144 https://github.com/wusung/oh-my-moda/pull/1144
 **分支：** SA-396-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-396-swe-20262792
-**Head：** f1a6e86458b0d508386fb4131912bbadd59ac1c7
+**Head：** eca0b4486dc2d964d9dac7af5a51bb16714d6772
 **標題：** 互動輸入列支援游標移動與行內編輯
-**開立：** task_pr.py 2027-01-01 02:10:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 06:02:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-396
@@ -20,11 +20,11 @@
 
 ## 測試
 
-Commit `f1a6e8645`（其他相關測試由本 PR 的 CI 執行）：
+Commit `eca0b4486`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-ui `--lib`：134 項通過（run 53007388632）
-- oh-my-moda-cli `--lib`：327 項通過（run 53010925773）
-- oh-my-moda-cli `sa396_`：21 項通過（run 53011374243）
-- oh-my-moda-cli `sa201_`：11 項通過（run 53011795850）
+- oh-my-moda-ui `--lib`：134 項通過（run 53020750538）
+- oh-my-moda-cli `--lib`：327 項通過（run 53024501259）
+- oh-my-moda-cli `sa396_`：21 項通過（run 53027975506）
+- oh-my-moda-cli `sa201_`：11 項通過（run 53044929356）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

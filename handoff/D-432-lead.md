@@ -33,6 +33,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1170 已開，review PASS、CI 通過（先前的 lint 失敗已解），等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1170-review.md`。以下為先前紀錄。
+
 ### Lead 審查 52eab6655、6c181843f、eaf3cfcee（2027-01-01）：通過
 
 - `d152_` 補 `origin/main` 是條文改變所致，斷言沒有放寬，接受。
@@ -43,3 +45,7 @@
 - Commit：`52eab6655`（測試）、`6c181843f`（修正）、`eaf3cfcee`（`d152_`）。`cargo-limit.sh check -p oh-my-moda-agent --tests`、`-p oh-my-moda-cli --tests` exit=0；`MODULE-LINT OK 1667`。
 - 測試結果由放行腳本 `restart.sh d432` 產生（`/tmp/lead-fix2/` 的輸出檔）；我自己開的 `base_ref`／`d432_`／`code_review` run 已停掉，沒有結果。
 - 修正前的失敗結果未跑；worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-432-red` 固定在 `52eab6655`。
+
+### lead 稽核（2027-01-01）
+
+未結。PR #1170 已開，`lint` 失敗（run 53025651686）：shellcheck 步驟在 `tests/acceptance/D-049.sh`～`D-051.sh` 等檔的警告後結束碼 1。下一步（lead）：確認 main 是否已修，併 main 後重跑。

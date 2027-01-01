@@ -146,3 +146,24 @@ CC 2.1.358，隔離 HOME、loopback stub、`permissions.disableAutoMode`，畫�
 - auto 需在沙盒中不設 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 才可用（設了則回 `Auto mode is unavailable…`，互動改為詢問、預設 `No`）。互動首次呼叫分類器前會出現一次性的計費公告。分類器回應由 stub 給定。
 - **PM 裁決（2027-01-01）：** 不照 CC，列為安全例外：plan 下受保護路徑不交給分類器，互動詢問、`-p` 拒絕。理由：plan 模式下一般檔案都要詢問，受保護路徑（寫入即可執行，例 `.git/hooks`）不得比較寬鬆。
 
+## CC 2.1.358 實測：plan 模式 `-p` 帶 `--permission-prompt-tool`（sa 2027-01-01，`docs/architecture/SA-203-ppt/`）
+
+`useAutoModeDuringPlan: false`：
+
+| 寫入目標 | 核准工具 `allow` | `deny` | 不帶工具 |
+|---|---|---|---|
+| 一般檔案 | 呼叫工具，寫入 | 呼叫工具，不寫 | `Cannot write to … while in plan mode.` |
+| `.git/hooks/pre-commit`（`Write`、`Bash`） | 呼叫工具，**寫入** | 呼叫工具，不寫 | `… which is a sensitive file.` |
+| `.claude/settings.json` | 呼叫工具，**寫入** | 呼叫工具，不寫 | `… you haven't granted it yet.` |
+
+`default` 模式帶工具 `allow`：四項都寫入。
+
+`useAutoModeDuringPlan` 預設（開），本探針分類器不可用：受保護寫入**不呼叫核准工具**，`Auto mode is unavailable`，結束碼 1；一般檔案仍呼叫工具。分類器可用時的行為未量。
+
+D-384（受保護路徑直接拒絕、核准工具不得放行）比 CC 嚴。
+
+**PM 裁決（2027-01-01）：**
+- 受保護路徑：維持 D-384 拒絕，記為安全例外。理由：寫入 `.git/hooks`、設定檔可導致執行任意程式或放寬權限，plan 模式下不得由自動核准工具在無人檢視時放行。
+- 一般檔案：照 CC，`-p` 帶 `--permission-prompt-tool` 時交核准工具，`allow` 寫入、`deny` 不寫；不帶工具維持拒絕；`allow` 規則仍不能略過（取代 FR-203-01「`-p` 下一律不執行」在帶核准工具時的部分）。追蹤於 D-444。
+- 分類器不可用時受保護寫入直接拒絕：與上列一致。
+

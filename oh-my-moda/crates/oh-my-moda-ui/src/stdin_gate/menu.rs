@@ -40,6 +40,8 @@ pub struct Menu {
     pub back_tab: Option<usize>,
     /// 拒絕的項目；游標在此時 Shift+Tab 不選定任何項目（D-443）。
     pub deny_item: Option<usize>,
+    /// `back_tab` 沒有值時：游標在這一項按 Shift+Tab 與 Tab 相同，開始輸入附加說明（REQ-407 FR-407-16，僅 Bash）。
+    pub amend_on_back_tab: Option<usize>,
     /// 各選項可以輸入的文字，順序同 `options`；沒有列出的不能輸入。
     pub inputs: Vec<Input>,
     /// 規則無效的原因，由 [`ask_menu`] 寫入；呼叫端留空。
@@ -176,8 +178,10 @@ impl Asking {
             Press::BackTab => {
                 if let Some(chosen) = menu.back_tab.filter(|_| menu.deny_item != Some(self.cursor)) {
                     return Ok(self.choose(chosen, menu, check));
+                } else if menu.amend_on_back_tab == Some(self.cursor) {
+                    self.editor = start_editing(menu.inputs.get(self.cursor), b"\t").map(|(editor, _)| editor);
                 }
-            }
+            },
             Press::Eof => return Err(io::ErrorKind::UnexpectedEof.into()),
             Press::Number(_) | Press::Nothing => {}
         }

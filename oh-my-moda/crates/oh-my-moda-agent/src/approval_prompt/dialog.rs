@@ -94,7 +94,9 @@ impl Dialog {
         let inputs = choices.iter().map(|(_, answer)| input_for(answer)).collect();
         let deny_item = choices.iter().position(|(_, answer)| *answer == Answer::No);
         let answers = choices.into_iter().map(|(_, answer)| answer).collect();
-        Self { title, menu: Menu { question, options, back_tab, deny_item, inputs, ..Menu::default() }, answers }
+        // 主對話的 Bash 詢問：游標在第 1 項（Yes）時 Shift+Tab 開始輸入附加說明。
+        let amend_on_back_tab = (request.tool == "bash").then_some(0);
+        Self { title, menu: Menu { question, options, back_tab, deny_item, amend_on_back_tab, inputs, ..Menu::default() }, answers }
     }
 
     /// 第 `chosen` 項的意義；沒有這一項時視為拒絕。
