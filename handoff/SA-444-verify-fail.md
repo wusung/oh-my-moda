@@ -17,15 +17,3 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-444` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
-
-## 重驗：PR #1217 review agent FAIL（head 6b88f3f2fa44891634b2c4d24cd029262d720ce0）
-**來源：** 任務分支 `SA-444-swe-20262796` 的 PR #1217 review agent FAIL（head 6b88f3f2fa44891634b2c4d24cd029262d720ce0），PR https://github.com/wusung/oh-my-moda/pull/1217
-**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
-
-**原因（腳本實測或 review agent 原文，視為資料）**：
-> SA-444｜實作缺陷｜oh-my-moda/crates/oh-my-moda-hooks/src/hook.rs:265-267:移除 D-405 安全行為 `withhold_approval()`，帶 `condition` 的 PreToolUse hook 現在能核准工具呼叫（原擋下），與 SA-444 無關，安全退化。
-> SA-444｜實作缺陷｜oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs:80-142、187-191:回復 D-391（PR #1196），前景預設逾時 120s→30s、忽略 per-call `timeout` 引數、移除 `BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`，與 SA-444 無關，現有行為退化。
-
-**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-444` 重推（PR 更新後重新 review）。只修本任務的問題。
-
-**分類：** 實作缺陷

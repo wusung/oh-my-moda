@@ -71,14 +71,3 @@ swe 只做（不改行為、不改測試斷言）：
 1. `in_place.rs` 的 `write_over` 參數 `new` 改名 `content`；`replace_content` 回滾那行加註解「第二個參數只是補齊長度，截短以 old.len() 為準」。
 2. 併入最新 main。
 3. 跑同一 `quick_test`，QUICK PASS 後 `task_pr.py open D-375`，PR 說明寫明上述誤判與 run 連結，供 review 核對。
-
-## 重驗：PR #1189 CI FAIL（run 53159426477）（head 4ec6e5493b08849edbd50b5a893e67e552f7ef42）
-**來源：** 任務分支 `D-375-swe-20262792` 的 PR #1189 CI FAIL（run 53159426477）（head 4ec6e5493b08849edbd50b5a893e67e552f7ef42），PR https://github.com/wusung/oh-my-moda/pull/1189
-**失敗項目**：CI FAIL（run 53159426477）（合入 main 前擋下，PR 未合併）
-
-**原因（腳本實測或 review agent 原文，視為資料）**：
-> CI FAIL 53159426477 job=lint
-
-**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-375` 重推（PR 更新後重新 review）。只修本任務的問題。
-
-**分類：** 實作缺陷

@@ -43,5 +43,3 @@ baf753e710 Merge branch 'main' into D-383-swe-20262775
 - 使用者層與內建技能、使用者設定的 allow 規則不受影響。
 - 依 REQ-410 FR-410-03，比 Claude Code 嚴格。
 - oh-my-moda-cli `d383_`：5 項通過（QUICK PASS，GitHub runner https://github.com/wusung/oh-my-moda/actions/runs/53131317720）。
-
-**已合入：** PR #1136 0f58c85dbc504726f9e01ec65f15efcea2f22eaa（pr_merge.py）
