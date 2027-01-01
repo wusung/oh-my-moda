@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1147-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f633fc7e58a8523ee332977546ebafc8a8c42ba2
+**Review：** PASS
+
+D-387（PR #1147）：`--permission-prompts auto` 不再核准關鍵路徑刪除。`loop_/permission_request.rs` `ask_user` 第一分支由 `approved.always_ask` 改為 `!self.hook_may_approve(call, approved.as_ref())`；`may_approve` 對 `ToolClass::Guarded { hit: CriticalRemoval }`、`AlwaysAsk` 與 `loss.always_ask` 傳回 false，故工作目錄等關鍵刪除改由使用者或 `--permission-prompt-tool` 核准，與 hook 的 `hook_may_approve` 共用同一條界線；一般刪除仍落入 `answer_prompt`，由 `auto` 直接核准；`UnknownRemoval` 未列入排除清單，行為不變。四項驗收條件均達成。
+
+新增 `d387_auto_prompts.rs` 實際執行 `rm -rf`，`Case::new` 已斷言刪除目標與 `HOME` 都在測試暫存目錄內；涵蓋 flag、設定檔 `auto`、核准工具 allow/deny、互動 y/n、PreToolUse ask、PreToolUse/PermissionRequest `updatedInput` 改寫六個案例，對照組皆用子目錄一般刪除，驗證「一般刪除仍由 auto 核准」。`d183_approver.py` 僅增 `APPROVER_BEHAVIOR`（預設 `allow`），既有行為不變。`main.rs` 註冊 `d387_auto_prompts`，並補 `sa369_catalog`（字母序）與 `// dXXX`/`// saXXX` 佔位符，皆為併入 main 解決合併衝突與 TESTLIST 規範，非無關功能改動。PR 合併單未引用特定 REQ，判定以 D-387-merge-platform.md 之 AC 為依據，並參閱 REQ-043／REQ-153／REQ-289 關於 `auto` 與關鍵路徑刪除的語意，未發現衝突。
+
+CI 報出的 `concurrent_enroll_and_exit_cleanup_share_root_without_stale_files` NEWFAIL 與本任務無關（active_registry 與 main 完全相同），合併單已於同 head 以 quick_test QUICK PASS 重新驗證，不列為 FAIL 理由；CI 之 build／test／lint 由腳本另行判定，本審查不自行執行。
+
+**備註：**
+- docs/usage.md:4867 的 private-key 疑似憑證為既存內容，本 PR diff 僅動第 114～117 行，未碰到該行，不列入判定。
+- 本審查僅執行 Read／Grep／Glob，未自行編譯或執行測試；程式碼與測試邏輯係靜態核對。
