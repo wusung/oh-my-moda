@@ -129,26 +129,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
             }
         }
     }
-    // FR-045-01/02/03/04, NFR-045-01/02/03: download the plugin archive
-    // once here, fail fast on any error (AC-045-02/03), and hand the
-    // validated temp file to the interactive loop for loading.
     let mut downloaded_plugin: Option<tempfile::NamedTempFile> = None;
     if !args.safe_mode {
         if let Some(url) = args.plugin_url.as_deref() {
-            match oh_my_moda_agent::plugin::download_plugin_url(url).await {
-                Ok(tmp) => {
-                    let path = tmp.path().to_string_lossy().into_owned();
-                    if let Err(e) = oh_my_moda_agent::plugin::check_loadable(&path) {
-                        eprintln!("Error: --plugin-url: {e}");
-                        std::process::exit(1);
-                    }
-                    downloaded_plugin = Some(tmp);
-                }
-                Err(e) => {
-                    eprintln!("Error: --plugin-url: {e}");
-                    std::process::exit(1);
-                }
-            }
+            downloaded_plugin = download_plugin(url).await;
         }
     }
     if args.startup_download {
@@ -319,6 +303,25 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         let (strict_mcp_config, is_teleport) = (args.strict_mcp_config, args.teleport.is_some());
         interactive_loop(args, downloaded_plugin, mcp_config, &mcp_refusals, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
         tasks::stop_all().await; // SA-191：互動離開停止背景任務
+    }
+}
+
+/// FR-045-01/02/03/04, NFR-045-01/02/03: download the plugin archive once here,
+/// fail fast on any error (AC-045-02/03), and return the validated temp file.
+async fn download_plugin(url: &str) -> Option<tempfile::NamedTempFile> {
+    match oh_my_moda_agent::plugin::download_plugin_url(url).await {
+        Ok(tmp) => {
+            let path = tmp.path().to_string_lossy().into_owned();
+            if let Err(e) = oh_my_moda_agent::plugin::check_loadable(&path) {
+                eprintln!("Error: --plugin-url: {e}");
+                std::process::exit(1);
+            }
+            Some(tmp)
+        }
+        Err(e) => {
+            eprintln!("Error: --plugin-url: {e}");
+            std::process::exit(1);
+        }
     }
 }
 
