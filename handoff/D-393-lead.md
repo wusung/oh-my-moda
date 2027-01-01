@@ -83,3 +83,22 @@ PR #1199 https://github.com/wusung/oh-my-moda/pull/1199，commit 7916aca27a81607
 
 完成後只通知 lead，不執行 `task_pr.py`。
 
+### swe-ommd 完成（2027-01-01）：D-393 缺項已補齊，commit d749a52f44
+
+於同一 worktree（`D-393-swe-20262842`）、同一分支補齊 Lead 複審 `4eab1d5410` 列出的 5 項未達：
+
+1. 裁決 1 測試缺：新增 `grep_context_lines_hidden_paths_deny` 與 `grep_multiline_hidden_paths_deny`。上下文行與 `multiline` 在 HiddenPaths deny 下會隱藏 `secret.txt`，移除 deny 規則後可見。
+2. `-n: false` 無效：`render_matches` 現在實際使用 `show_line_numbers`；`-n: false` 輸出不帶行號（`path:content`）。新增 `grep_no_line_numbers_when_n_false`。
+3. 溢位 panic（裁決 3）：截斷判斷與 `line_num`/`after` 皆改用 `saturating_add`，避免 `offset`/`head_limit` 接近 `u64::MAX` 時溢位。新增 `grep_offset_near_u64_max_no_overflow`。
+4. 使用說明：`docs/usage.md` 已增「Grep 工具參數（v0.12.0 起，尚未出版）」章節，含參數表與 `invalid_args` 說明，並寫明超過 250 筆會截斷。
+5. `multiline` 輸出：`shown` 涵蓋每筆比對的 `line_num..=end_line` 全部行；`match_line` 改為 `BTreeMap<usize, Vec<&MatchInfo>>`，同一行多筆比對不互相覆蓋。新增 `grep_multiline_covers_all_matched_lines`，並將 `grep_multiline_pattern_spans_lines` 預期改為 2 行。
+
+驗證結果：
+- `cargo test -p oh-my-moda-agent grep_`：25 passed，0 failed
+- `python3 -I scripts/py/module_lint.py --repo <wt>`：MODULE-LINT OK（無新違規）
+- `python3 -I scripts/py/quick_test.py check oh-my-moda-agent`：QUICK PASS local（編譯通過）
+
+commit `d749a52f44`（2 files, +280/-46）：`crates/oh-my-moda-agent/src/tool/grep.rs`、`crates/oh-my-moda-agent/src/tool/grep/tests.rs`。
+
+請 lead 審查並解除 PR #1199 暫緩合併。重推與解除暫緩由 lead 處理；不執行 `task_pr.py`。
+
