@@ -42,6 +42,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1149 已合入 main；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1149-review.md`。
+
 ### Lead 補充（2027-01-01）：併入 D-378、D-379（安全，High）
 
 放在同一張 PR，做為第 3 個 commit（訊息以 `D-378:` 開頭）；使用說明改為第 4 個。
