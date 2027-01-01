@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1199-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d6a2be0809ff7e9c7d5967ffd3d25f8b94965130
+**Review：** PASS
+
+判定：D-393（PR #1199）符合 REQ-250 §5.5.1 與 AC-250-06-01～03。input_schema 登記 pattern/path（必填）、head_limit（預設 250，0 表示不限）、-i（boolean）、offset、-A/-B/-C/context、-n（預設 true）、-o、multiline，並設 additionalProperties: false；search_bytes 被取代為先比對再判斷上限，僅在確實還有更多結果時附 `[Showing results with pagination = limit: <n>]` 並給出下一 offset；結果預設帶行號；無比對回傳空結果而不 panic；負數或非整數的 head_limit/offset/-A/-B/-C/context 回 invalid_args，不 panic；offset/head_limit 接近 u64::MAX 以 checked/saturating 運算，不溢位。權限規則欄位表 param.rs 已將 grep 欄位擴充為完整清單，permission_rules.rs 僅保留單一 `pub mod param;`，無重複定義（E0428 已修正）。docs/usage.md 補上 Grep 參數說明並標註「v0.12.0 起，尚未出版」，與 commits 所述範圍一致（output_mode、path 改選填、glob/type 不在本 PR）。25 支 grep 單元測試涵蓋 head_limit/截斷/-i/offset/-A/-B/-C/-n/-o/multiline、HiddenPaths 阻擋與 u64::MAX 邊界，與記載的 quick_test 結果相符；CI 中無關的 mcp_tools 超時失敗（run 53089461919）不歸責於本任務。自動檢查列出的資源/策略路徑、scripts/hooks/.claude/.github/AGENTS.md、衝突標記、巢狀目錄、備份暫存檔皆無。
+
+**備註：**
+- `-o` 與非 multiline 單行模式皆只記錄每行第一筆比對（grep.rs find_matches，regex.find(line)），flush_file 僅印 ms[0].matched：輸入 `pattern="a"`、內容 `a a\n`、`-o: true` 只回一筆 `a` 而非兩筆；multiline 再配 `-o` 會把含換行的比對片段印進單一輸出行。屬邊界情況，未在 AC-250-06-01～03 範圍內，建議後續 PR 補齊（grep.rs:493、grep.rs:605）。
+- docs/notes/swe/D-393.md 的 swe-20262902 節稱 docs/ 尚未補 Grep 使用說明，但本 PR 已新增 docs/usage.md Grep 章節，筆記與程式碼狀態略有出入，不影響判定。
+- 自動檢查旗出 docs/usage.md:4888（private-key）為既存行，本 PR 改動約在第 282～303 行，未引入新憑證，不列為本任務缺陷。
