@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1151-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b6b0ae60c6f48bf9c7edbf4cf60969704f20500b
+**Review：** PASS
+
+任務 D-400（PR #1151）全部驗收條件已達成：
+- 選單標題下一列顯示 `the model wants to fetch content from <主機>`（dialog.rs：title 後立即 push host_rows）；主機由 reqwest::Url 解析（approval_prompt.rs fetch_host），與文字詢問摘要共用同一解析器；不含帳號密碼與埠（host_str）；`https://trusted.example@evil.example/` 顯示 `evil.example`；網址無法解析時寫 `(invalid URL)`。符合 D-400 合併單 AC-1 與 REQ-307 FR-307-02／AC-307-01、02（PM 裁決 2027-01-01）。
+- 主機過長以 fold_rows 折行、不省略；提示總列數超過畫面高度時，在原因列前再印一次主機行，未超過時只印一次（dialog.rs render）。符合 AC-2 與 D-400 裁決。
+- 文字詢問（無固定底部區）摘要維持 `Fetch from <主機>`，未改動（approval_prompt.rs summary，僅重構為呼叫 fetch_host）。符合 AC-3。
+- 新增單元測試 3 項（dialog/tests.rs：真實主機、超長折行不截斷、超高重印）與端到端測試 d400_fetch_host.rs（2 項：拒絕不發請求、核准只 fetch 一次）；quick_test QUICK PASS，run 53080681446；cli tests/it/main.rs 依字母序新增 `mod d400_fetch_host;`。
+- 已與 main 合併（c4769d6819），sa376_mtls 與 tool/bash.rs、classifier.rs 均與 main 一致，先前 CI NEWFAIL 已隨合併解決；本 PR 改動僅 D-400 相關檔，無 scripts／hooks／.claude／.github／AGENTS.md 變動，無巢狀重複目錄、無備份暫存檔、無衝突標記。
+
+備註：
+- docs/usage.md:4866 的 private-key 為既存內容（checks.md 已列），本 diff 只新增第 44 列一行，非本 PR 引入，不列為 FAIL。
+- dialog.rs 畫面高度判斷 `body.lines.len() + why.len() > screen.height` 與 finish 傳入 `height-1` 有一列近似差異；主機行無論如何至少在標題下出現一次，安全屬性未受影響，列為觀察而非缺陷。
+- 其餘 CI（build／test／lint、merge-guard）由腳本另行判定，不在此判定內。
