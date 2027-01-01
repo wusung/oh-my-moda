@@ -5,7 +5,7 @@ use std::any::Any;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use oh_my_moda_config::shell;
+use oh_my_moda_config::shell::{self, bashrc_snapshot};
 
 mod about;
 mod adopt;
@@ -92,6 +92,44 @@ const MAX_BASH_TIMEOUT_MS: u64 = 600_000;
 /// Parse a positive u64 from an optional environment value.
 fn env_u64(raw: &Option<String>) -> Option<u64> {
     raw.as_deref().and_then(|s| s.trim().parse::<u64>().ok()).filter(|&n| n > 0)
+}
+
+/// 將命令放進單引號字串，供 `eval '...'` 由內層 bash 重新解析；外層不做任何展開。
+/// 單引號本身以 `'\''` 逃逸。
+fn single_quoted(command: &str) -> String {
+    let mut out = String::with_capacity(command.len() + 2);
+    out.push('\'');
+    for c in command.chars() {
+        if c == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
+}
+
+/// FR-320-11：非 bare 模式下，第一次執行前載入 ~/.bashrc 快照，之後的命令以 `source` 快照後
+/// 再以 `eval` 重新解析。`source` 重現別名與函式、`shopt -s expand_aliases` 開啟別名展開，
+/// `eval` 讓別名在解析時就被展開（非互動 bash 預設關閉別名展開，且展開發生於解析階段）。
+/// bare 模式與快照失敗時皆直接用原始 command。
+/// 權限判定（上游）仍讀原始 `command`，這裡只改讓 shell 套用別名與函式。
+fn exec_command(command: &str, bare: bool) -> String {
+    if bare {
+        return command.to_string();
+    }
+    match bashrc_snapshot(shell::current()) {
+        Some(snapshot) => match &snapshot.path {
+            Some(path) => format!(
+                "source '{}' && shopt -s expand_aliases && eval {}",
+                path.display(),
+                single_quoted(command)
+            ),
+            None => command.to_string(),
+        },
+        None => command.to_string(),
+    }
 }
 
 /// Resolve the foreground bash command timeout in milliseconds.
@@ -314,9 +352,10 @@ impl Tool for BashTool {
         // 參數（毫秒）與 `OMMD_BASH_TIMEOUT_SECS`（秒）可覆蓋。
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
         // D-284：命令在呼叫者執行單元的目錄執行，不依賴行程目錄。
+        let exec_command = exec_command(&command, self.bare);
         let cwd = crate::exec_cwd::current().ok();
         let unsandboxed = sandbox::unsandboxed::requested("bash", &args);
-        let (mut cmd, sandbox) = sandbox::shell_command(&command, unsandboxed)?;
+        let (mut cmd, sandbox) = sandbox::shell_command(&exec_command, unsandboxed)?;
         if let Some(dir) = &cwd {
             cmd.current_dir(dir);
         }

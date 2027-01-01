@@ -576,6 +576,7 @@ mod sa359_mcp_http;
 mod sa359_mcp_stream;
 mod sa359_mcp_timeout;
 mod sa359_support;
+mod sa362_bash_bashrc_snapshot;
 // sa361
 // sa363
 // sa364

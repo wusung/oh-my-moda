@@ -37,6 +37,7 @@ use std::cell::OnceCell;
 
 use super::{check_rule, is_open_allow, param, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
 use crate::bash_script::ShellKind;
+use crate::shell::{bashrc_snapshot, current};
 use crate::tool_names;
 
 /// 一條 Bash 規則。
@@ -93,11 +94,24 @@ pub fn judge(
     let readings = || parsed.get_or_init(|| segment::readings(command, shell)).as_slice();
     let texts = scoped.map(|_| restrict::texts(command, readings(), shell)).unwrap_or_default();
     let done = |decision: RuleDecision, note: Option<String>| Judgement { decision, note: note.map(|n| visible(&n)) };
+    let shell_is_bash = matches!(shell, ShellKind::Bash);
     if let Some((rule, segment)) = texts.first_hit(&deny) {
         return done(RuleDecision::Deny(rule.to_string()), segment.map(|s| format!("命中的部分：「{}」", short(s))));
     }
+    // FR-320-12：deny 另比對別名展開後的文字。
+    if shell_is_bash {
+        if let Some((rule, segment)) = alias_expanded_hit(&deny, command, shell) {
+            return done(RuleDecision::Deny(rule), segment.map(|s| format!("命中的部分：「{}」", short(&s))));
+        }
+    }
     if let Some((rule, segment)) = texts.first_hit(&ask) {
         return done(RuleDecision::Ask(rule.to_string()), segment.map(|s| format!("命中的部分：「{}」", short(s))));
+    }
+    // FR-320-12：ask 另比對別名展開後的文字。
+    if shell_is_bash {
+        if let Some((rule, segment)) = alias_expanded_hit(&ask, command, shell) {
+            return done(RuleDecision::Ask(rule), segment.map(|s| format!("命中的部分：「{}」", short(&s))));
+        }
     }
     if let Some(rule) = scoped.filter(|_| texts.unclear) {
         let note = "無法解析這個命令，不能確認是否命中這條規則；請檢查引號、括號是否成對";
@@ -139,6 +153,36 @@ fn visible(text: &str) -> String {
         }
     }
     out
+}
+
+/// FR-320-12：將命令的首詞以 `~/.bashrc` 別名展開後，再比對 restrict 規則。
+fn alias_expanded_hit(patterns: &[Pattern<'_>], command: &str, shell: ShellKind) -> Option<(String, Option<String>)> {
+    let snapshot = bashrc_snapshot(current());
+    let aliases = snapshot.as_ref().map(|s| s.aliases.as_slice()).unwrap_or(&[]);
+    if aliases.is_empty() {
+        return None;
+    }
+    let expanded = expand_command_alias(command, aliases);
+    if expanded == command {
+        return None;
+    }
+    let rd = segment::readings(&expanded, shell);
+    let texts = restrict::texts(&expanded, &rd, shell);
+    texts.first_hit(patterns).map(|(rule, segment)| (rule.to_string(), segment.map(|s| s.to_string())))
+}
+
+/// 把命令的首詞（命名）替換為對應別名的展開值。
+fn expand_command_alias(command: &str, aliases: &[(String, String)]) -> String {
+    let (name, rest) = match command.find(char::is_whitespace) {
+        Some(i) => (&command[..i], &command[i..]),
+        None => (command, ""),
+    };
+    let name = name.trim_matches(|c| c == '\'' || c == '"');
+    if let Some((_, value)) = aliases.iter().find(|(n, _)| n == name) {
+        format!("{value}{rest}")
+    } else {
+        command.to_string()
+    }
 }
 
 #[cfg(test)]
