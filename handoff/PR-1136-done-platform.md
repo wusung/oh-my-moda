@@ -15,3 +15,4 @@
 **收尾完成：** 2027-01-02 00:38:52
 
 **Done：** PR #1136 D-383 已合併 main（0f58c85dbc50），CI PASS，報告 docs/test-reports/D-383.md 與 docs/qa/D-383.md，worktree 已移除，分支 D-383-swe-20262775 已刪除，lead 已通知。
+work_audit 複查：D-383 done-platform 結案，CI NOREGRESS run=53132132446 base=53096499553 known=0，無需進一步操作。
