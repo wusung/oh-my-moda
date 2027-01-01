@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1193-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2d42ee422c6ae77615a4e1f0adf7f17a0ae5e54c
+**Review：** PASS
+
+D-384（PR #1193，head 2d42ee422c6ae77615a4e1f0adf7f17a0ae5e54c）：14 檔 +401/-21，與 files.txt 列表一致；未改 scripts／hooks／.claude／.github／AGENTS.md；無衝突標記、無備份暫存檔、無巢狀重複目錄、未新增憑證。
+
+判定要點：
+- 互動 plan mode 下 write/edit 改為先詢問使用者：plan_gate.rs 新增 can_ask（非 headless、stdin 為 TTY、非遠端、prompts ≠ Deny → PlanWrite::Ask；`-p` 或遠端 → Refuse，一律拒絕不寫入，含受保護路徑）；tool_permission.rs 在 plan_write == Ask 時將 Allow／HookAllow 轉為 NeedsPrompt（allow 規則與 PreToolUse allow 仍要詢問，不能代替使用者），deny 規則先於 plan 判定維持優先。主會話寫自己的計畫檔不詢問（is_own_plan_file 豁免保留），子代理寫主會話計畫檔失去豁免而要詢問（own_file 加 !self.is_subagent）。符合 REQ-203 FR-203-01 與 PM 2027-01-01 對 AC-203-01-c/e 的裁決（互動詢問、`-p` 拒絕、allow 不能略過）。
+- 測試：d384_plan_write_asks.rs 新檔 12 測試，涵蓋 ask/拒絕/有無 allow 規則/deny 優先/子代理/主會話計畫檔/受保護路徑/permission-prompts 旗標/遠端控制/-p 帶核准工具/hook allow；d313/d314/sa203/d176 改動僅調整等待與回答邏輯，測試數未變。AC 計數與主分支實測一致：d384_ 12、d313_ 7、d314_ 18（跨 d314_plan_mode_tui.rs、d314_plan_mode.rs、d314_plan_mode_mcp.rs）、sa203_ 4；d176 先前的 4 項 CI 失敗發生於較舊 head（2ff5d69563、6d89887c27），現 head 已以 wait_ask 同時等文字行與「❯ 1. Yes」選單並以 Ctrl+D 答拒絕修正，PR 說明註記本頭 5 項 QUICK PASS。
+- 文件：docs/notes/swe/D-384.md 新增 swe 筆記；docs/usage.md 說明改為互動詢問、`-p` 與遠端控制一律拒絕。
+
+**備註：**
+- 本審查 tab 權限僅允許 Read/Grep/Glob/Edit，未在本機執行 cargo test/cargo build；編譯正確與測試通過由 CI/merge-guard 腳本另判。上述符號（on_prompt_permission、PermissionPrompts、permissions.headless、local_approver）與所有 diff 上下文已對照主分支原始碼逐字確認，可乾淨套用。
+- checks.md 列出的 docs/usage.md:4845 private-key 為既有文件內容，本 diff 未觸及該行，不算新增憑證，不列為 FAIL。
+- D-384-verify-fail.md 所記 CI FAIL 為本分支較舊 head 的歷史紀錄，不影響本 head 判定。
