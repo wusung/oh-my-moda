@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1199-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7916aca27a8160712b0e231f417d104741f73dd2
+**Review：** FAIL
+- D-393｜實作缺陷｜參數名稱錯誤：REQ-250 §5.5.1 與 AC-250-06-02 定義 Grep 布林參數為 `-i`，實作卻為 `case_insensitive`，傳入 `-i` 會被忽略（`-i` 不在 input_schema，`additionalProperties: false` 會拒絕），AC-250-06-02 未如規格達成（grep.rs input_schema 欄位宣告與參數解析，PR.diff 新增段；套用後約 grep.rs:105-112、131-136、141-144）。
+- D-393｜實作缺陷｜截斷誤報：search_bytes 在比對前即以 `matches.len() >= head_limit` 提前回 true；輸入「剛好 head_limit 筆比對，其後僅不符行」時仍附 `[Showing results with pagination = limit: N]`，誤導模型認為還有結果，且截斷提示未說明以 offset 取得其餘（grep.rs search_bytes，套用後約 grep.rs:240-241；D-393-lead.md 裁決 2）。
+- D-393｜實作缺陷｜PR 1 範圍未完成：缺 offset、-A/-B/-C/context、-n、-o、multiline，缺 HiddenPaths/讀取圍檔下的上下文行與 multiline 測試各一，未將新欄位登記 oh-my-moda-config/src/permission_rules/param.rs（已確認無 head_limit/case_insensitive 註記），亦無使用說明（D-393-lead.md 缺項 2、3、6 與步驟 2/4；merge-platform 同為「暫緩合併：PR 1 範圍未完成」）。
+
+備註：
+- AC-250-06-01（head_limit 上限 + 行號）機制本身正確；4 支新測試（head_limit=10、case_insensitive、head_limit=0 不限、預設 250）邏輯正確；lead 註記 quick_test grep lib 18 passed、module_lint OK（CI run 53065328941；本審查為靜態審閱，未自行執行 CI）。
+- diff 只動 3 檔（docs/notes/swe/D-393.md、grep.rs、grep/tests.rs），無 scripts/ hooks/ .claude/ .github/ AGENTS.md 變動，無憑證、無合併衝突標記、無巢狀重複目錄、無備份暫存檔。
+- 本單為唯讀審查，不執行合併；退回後由 lead 在原分支 D-393-swe-20262842 補齊並重推，解除暫緩亦由 lead 處理。
