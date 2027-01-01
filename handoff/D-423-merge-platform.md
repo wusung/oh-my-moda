@@ -2,9 +2,9 @@
 **PR:** #1180 https://github.com/wusung/oh-my-moda/pull/1180
 **分支：** D-423-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-423-swe-20262796
-**Head：** a5c7fa8a5dc4de0c073be8f9359551347973fbe9
+**Head：** d33da36b10177c742ff94d799d9f39d9584d0292
 **標題：** 貼上超過 64 KiB 的內容不再截斷
-**開立：** task_pr.py 2027-01-01 07:10:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 10:39:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-423
@@ -28,6 +28,7 @@ PR #1180 與 main 衝突（head b014cbe4c），GitHub 無法合併，退回原�
 與修正同一筆提交：
 
 ```
+d33da36b10 D-423: 合入 main 並解決 PR #1180 與 main 的合併衝突
 a5c7fa8a5d D-423: 合入 main 並解決 PR #1180 與 main 的合併衝突
 b014cbe4c4 D-423: ! 尚無執行功能，測試改為核對送出的文字
 ed019b3218 D-424: 貼上快取遺失的通知只印一行
@@ -36,7 +37,7 @@ ed019b3218 D-424: 貼上快取遺失的通知只印一行
 
 驗收條件：
 - 分支可與目前 main 乾淨合併（`git merge main` 無殘留衝突，merge 後 `main` 為第二父提交）。
-- `quick_test.py test oh-my-moda-cli d42`：QUICK PASS（已在 GitHub runner 通過，涵蓋 d423_ 與 d424_ 測試）。
+- `quick_test.py test oh-my-moda-cli d42`：QUICK PASS（12 passed，https://github.com/wusung/oh-my-moda/actions/runs/53076730822）。
 
 不在本單：貼上內容的標記方式（D-425）。
 

@@ -42,4 +42,6 @@
 
 ### PM 回覆（2027-01-01）：缺陷已登錄
 
-本筆流程缺陷已登入 backlog：**D-448**（defect / Medium / lead），見 handoff/PROC-swe-ommd-prereq-coordinator.md 檔尾。待 lead 指派 swe 走 task PR 實作 `scripts/py/swe_ommd_dispatch.py` 派工前讀 `handoff/<TaskID>-lead.md` 前置，未滿足跳到下一張；規則寫進 `reference/handoff.md`（同一 PR）。
+本筆流程缺陷已登入 backlog：**D-448**（defect / Medium / lead），見 handoff/PROC-swe-ommd-prereq-coordinator.md 檔尾。待 lead 指派 swe 走 task PR 實作 `scripts/py/swe_ommd_dispatch.py` 派工前讀該 Task ID 的 lead 交接單前置條件，未滿足跳到下一張；規則寫進 `reference/handoff.md`（同一 PR）。
+
+**Done：** coordinator 職責已完成（Reply 判定＋轉交 lead/swe），缺陷 D-448 已登記，待 lead 指派 swe 走 task PR。

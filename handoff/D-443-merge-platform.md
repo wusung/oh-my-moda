@@ -2,25 +2,34 @@
 **PR:** #1186 https://github.com/wusung/oh-my-moda/pull/1186
 **分支：** D-443-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-443-swe-20262788
-**Head：** c1490ec5e6e4df87f469d70bfa2faa7587801c0e
+**Head：** 973f87c86811937aea2c362180f64867d593fd15
 **標題：** 游標在 No 時 Shift+Tab 不再核准
-**開立：** task_pr.py 2027-01-01 06:06:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 16:59:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-443
 **分支:** D-443-swe-20262788
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-443-swe-20262788
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-443-swe-20262850.md
 
-權限詢問的游標停在 `No` 時，按 `Shift+Tab` 不再核准，也不切換模式（D-443 第 1 張 PR）。
+本次修正（重推 PR #1186）：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-443-swe-20262788 內 `git merge main`（不 rebase／force），解決 PR #1186 與 main 的衝突，同時保留 D-443 與 SA-441/main 的語義：
 
-- 以前編輯詢問只看按鍵、不看游標：游標已移到 `No`，按 `Shift+Tab` 仍會寫入檔案並切到 accept edits。
-- 現在每一種詢問都登記拒絕項，游標在該項時 `Shift+Tab` 不選定任何項目；輸入說明文字時按下也一樣。
-- 游標在其他位置時行為不變。
-- 這一點刻意比 Claude Code 嚴格（PM 定案，REQ-407）。`Bash` 與 MCP 詢問在 `No` 上按 `Shift+Tab` 開啟附加說明，另開第 2 張 PR。
+- menu.rs：同時保留 `deny_item`（D-443：游標在拒絕項 `No` 時 `Shift+Tab` 不選定任何項目）與 `amend_on_back_tab`（SA-441：Bash 第 1 項 `Yes` 時 `Shift+Tab` 開始輸入附加說明）。
+- dialog.rs：選單建構同時寫入 `deny_item` 與 `amend_on_back_tab`。
+- cli tests/it/main.rs：同時登記 `d420_session_start_long` 與 `d443_back_tab_on_no` 測試模組（字母序）。
+- docs/notes/swe/D-443.md：補 `## 2027-01-01 swe-20262932` 節（結果、根因、教訓；引用 D-443-verify-fail.md 退回原因）。
 
-Commit `c1490ec5e`（其他相關測試由本 PR 的 CI 執行）：
+`git log --oneline main..HEAD`:
+973f87c868 Merge branch 'main' into D-443-swe-20262788
+5e7856ad41 D-443: 以 git merge main 解決 PR #1186 衝突
+3db011df33 Merge branch 'main' into D-443-swe-20262788
+1b020b6895 D-443: 合入 main 並解決 PR #1186 衝突
+c1490ec5e6 D-443: 游標在 No 時 Shift+Tab 不核准、不切模式
 
-- oh-my-moda-ui `--lib`：117 項通過（run 53028360124）
-- oh-my-moda-agent `--lib`：1736 項通過（run 53044912389）
-- oh-my-moda-cli `d443_`：1 項通過（run 53045329071）
+驗收條件（D-443-merge-platform.md / PR #1186）：游標在 `No` 時 `Shift+Tab` 不核准、不切換模式；每一種詢問都登記拒絕項，游標在該項時 `Shift+Tab` 不選定任何項目；輸入說明文字時按下也一樣；游標在其他位置時行為不變。刻意比 Claude Code 嚴格（PM 定案，REQ-407）。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+驗證結果：
+- oh-my-moda-cli check：QUICK PASS local 973f87c86
+- oh-my-moda-cli d443_back_tab_on_no：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53115694774（1 passed）
+- oh-my-moda-ui --lib d443_back_tab_on_the_deny_item：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53115927538（1 passed）
+- oh-my-moda-agent --lib d443_every_dialog_guards_its_no_item：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53116077949（1 passed）

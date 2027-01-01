@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1200-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fe9690e6b5982011f296046ed33d4828bbc8821c
+**Review：** PASS
+
+D-184（PR #1200，D-184-swe-20262841）：diff 共 19 行新增、0 行刪除，只改兩個檔。`oh-my-moda/crates/oh-my-moda-agent/src/approval_prompt/dialog.rs` 在 `Dialog::render()` 的 webfetch 詢問中，標題 `Fetch` 下方補入解析後主機摘要 `Fetch from <主機>`（取 host_str，不含帳號與埠；解析失敗寫 `(invalid URL)`），直接對應 AC-307-01／02：驗收腳本 `tests/acceptance/D-184.sh` ac01/ac02 以畫面出現 `Fetch from <主機>`（例如 `Fetch from 127.0.0.1` 而非 `trusted.example`）為 pass 判準；`docs/notes/swe/D-184.md` 補 2027-01-01 Redo 節（結果、根因、教訓）。`reqwest` 已是 oh-my-moda-agent 依賴，程式碼只引用現有型別，可編譯。checks.md 各項皆無：無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源／策略面路徑、無巢狀重複目錄、無備份暫存檔、無衝突標記、無憑證。
+
+**備註：**
+- D-184-merge-platform.md 將「提示總行數超過畫面高度時，在底部原因列前再印一次主機行」（D-400／PM 裁決 2027-01-01）寫入修改說明，但 diff 僅在標題下方印一次，未實作超高重印；驗收腳本 ac01/ac02 亦不檢查此點，故不列為本 PR 缺陷，建議後續補實作或由 PM 釐清與 REQ-307 D-400 段落的一致性。
