@@ -29,3 +29,15 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-444` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1217 merge-guard FAIL（head f545f76afef91cbe6aae75e24ace37365e26b527）
+**來源：** 任務分支 `SA-444-swe-20262796` 的 PR #1217 merge-guard FAIL（head f545f76afef91cbe6aae75e24ace37365e26b527），PR https://github.com/wusung/oh-my-moda/pull/1217
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-1214-review.md handoff/SA-122-lead.md handoff/SA-361-merge-platform.md handoff/SA-444-merge-platform.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 3 5d74000 docs/architecture/SANDBOX-RENAME/proto/extra.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；5d74000 docs/architecture/SANDBOX-RENAME/proto/pin.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；5d74000 docs/architecture/SANDBOX-RENAME/proto/socket.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-444` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

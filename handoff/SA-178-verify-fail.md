@@ -30,3 +30,14 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-178` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1219 review agent FAIL（head c485877e1a0515d448f3c276f8127a0c0b8c12c7）
+**來源：** 任務分支 `SA-178-swe-20262993` 的 PR #1219 review agent FAIL（head c485877e1a0515d448f3c276f8127a0c0b8c12c7），PR https://github.com/wusung/oh-my-moda/pull/1219
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-178｜實作缺陷｜`create_dir_700`（oh-my-moda/crates/oh-my-moda-agent/src/tool/memory_dir.rs:500-503）會無條件把**既有**目錄權限改為 0700:`std::fs::set_permissions(dir, 0o700)` 在 `builder.create(dir)?` 之後不加「是否新建」判斷直接執行，違反 seg2a AC-1「新建目錄 0o700、既有目錄權限不變」以及 PR 決定「不用 ensure_dir_700」。狀態:既存 0755 記憶目錄；輸入:對該目錄執行 `memory write`（CLI 走 cli/memory.rs `write_memory`，agent 走 tool/memory.rs `write_memory`，兩者皆呼叫 `create_dir_700`）→ 結果:目錄權限被改為 0700。自測試 `new_dir_is_0700_existing_unchanged`（oh-my-moda/crates/oh-my-moda-cli/tests/it/s
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-178` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
