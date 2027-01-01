@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1195-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ea93aa83ebe9d0bde856db255c151e7936078a8e
+**Review：** PASS
+
+任務 D-368（PR #1195）審查摘要：
+改動共 9 檔（254 加／11 刪），皆屬任務範圍；無與任務無關的改動、無備份／暫存檔、無巢狀重複目錄、無合併衝突標記、無憑證。scripts/callsites.json 為 lint 受管清單，屬任務所需下修；未碰 scripts/py/pr_policy.py（資源／策略面無）。
+
+需求對齊（REQ-303，PM 2026-12-31 裁決）：
+- FR-303-D368-1：Bash／hook／stdio MCP 保留自訂標頭 — 未動 `sensitive_command`；subprocess/tests.rs `d368_sensitive_command_keeps_custom_headers` 已斷言（AC-303-D368-1 行為對照）。
+- FR-303-D368-2：ommd 內部 `git`／`gh` 不帶自訂標頭與 API 金鑰 — `repo_git.rs` 的 `command_at`（受信任分支）、`restricted`、`runs_programs`、`ignore.rs` 的 `git_ignores`／`global_ignore_path` 全改用 `internal_git_command()`（一次移除金鑰＋標頭）；`code_review/git.rs` 內部 `gh`／`glab` 走 `sensitive_command` 後再 `remove_custom_headers()`。AC-303-D368-2 以 d368_git_env.rs 兩測試斷言（git 仍保留 `ANTHROPIC_BASE_URL`）。
+- FR-303-D368-3（`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`）：REQ 已明確劃歸另立任務，本 PR 不納入，非缺失。
+
+驗收條件：callsite_lint 計數已重新平衡（subprocess.rs 4、repo_git.rs 歸零、ignore.rs 歸零、code_review/git.rs 維持 1，與 callsite_lint.py 每檔精確相等規則一致；本機 lint 已通過）；module_lint 未調高；CI lint 重跑與全套測試以 platform 最終判定為準。先前兩個缺陷（it 編譯 E0433、lint callsite 3 筆 VIOLATION）之修正 commit 皆已包含於本 head。
+
+備註：
+- docs/usage.md 未補充 FR-303-D368-1 所列「Bash／hook／stdio MCP 讀得到自訂標頭」的說明（Grep 已確認無相關內容），屬文件小錯，不列為 FAIL，建議追補。
+- CI 全套（cargo test ＋ 完整 lint）結果尚未出，不作本單 FAIL 理由；PASS 後由 platform 以 merge commit 合入 main。

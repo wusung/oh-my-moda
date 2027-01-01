@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1194-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 12a21877bb98f73d65a460aed57066a909a2fcd2
+**Review：** PASS
+
+### 檢查項目
+- 驗收條件 `..`、`a/..`、`../..`、`../`：`run()` 入口於 `resolve_git_source` 之前以 `reject_parent_dir_source` 拒絕，印 `Error: PLG_INSTALL_NAME …`、結束碼 1，不 clone／下載／搬檔／寫 registry（install.rs:56、install.rs:68-79）。
+- `.`、`./x`、`../x`：最後一元件非 `Component::ParentDir`，不拒絕，維持現行（install.rs:69-72；測試 d445_dot_and_relative_sources_install_normally）。
+- 整合測試 2 項：`d445_plugin_install_dotdot.rs` 已依字母序註冊於 `tests/it/main.rs:190`（d420 → d445 → doctor），單一測試執行檔符合 rust-build-hygiene；GitHub run 53076527551 已 QUICK PASS，不以測試結果作 FAIL 理由。
+- 無 crates/ 外 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無對 scripts／hooks／.claude／.github／AGENTS.md 的改動（files.txt、checks.md）。
+- 本任務未關聯任何 REQ 編號，無需另行核對 REQ 功能描述與驗收條件。
+
+### 備註
+- 合併單「交付物」寫測試檔為 `oh-my-moda/tests/it/d445_plugin_install_dotdot.rs`，實際 diff 路徑為 `oh-my-moda/crates/oh-my-moda-cli/tests/it/d445_plugin_install_dotdot.rs`，文件小錯，不影響判定。
+- checks.md 列 `docs/usage.md:4865` 疑似憑證（private-key）為既存內容，本 diff 僅觸 usage.md 約 718 行，未列為本 PR 問題。
