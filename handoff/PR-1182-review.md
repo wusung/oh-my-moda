@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1182-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 36a9799750c60b9af2f21d020a96c735f7c04298
+**Review：** PASS
+
+本 PR（D-341，PR #1182）僅改 `--continue` 的會話挑選邏輯：改由 `oh-my-moda-cli/src/session_continue.rs` 的 `most_recent()` 依「會話結束時所在的目錄」歸屬，停在 worktree 內的會話只在該 worktree 內可被 `--continue` 找到；`ExitWorktree`（keep/remove）離開後，`state::clear()` 透過新增的 `SessionStore::rehome()` 將紀錄的 `cwd` 改回原目錄，失敗時僅附警告不影響離開；`--resume <id>` 不受影響；移除已無其他呼叫端的 `most_recent_for_cwd`。
+
+核對結果：
+- 需求對齊：REQ-189 的 FR-189-30 與 AC-189-38／39、REQ-010 的 FR-010-10 已在需求庫確認，實作（`belongs_to` 的 verified/in_worktree/recorded 三分支、`verify_at` 不過時退回紀錄目錄、`--resume` 分支未碰）皆符合。
+- 正確性：`most_recent_for_cwd` 唯一呼叫端 `app.rs` 已一併改用 `session_continue::most_recent`，刪除後無懸空呼叫；`state::clear()` 分子代理（`try_with` 成功）與主工作階段兩路徑正確；`rehome()` 讀寫的是 `~/.moda/sessions` 的 session 記錄，與 `state::clear()` 刪除的 `~/.local/state/ommd/worktrees` 狀態檔非同一目錄，不會互相干擾。
+- CI：merge 平台單所列三組 CI（agent lib 1732、cli d235 31、resume 86）皆已顯示通過，不以「測試會失敗」作為 FAIL 理由。
+- 檔案衛生：無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無資源類路徑，頭 40 位 head 與合併單一致。
+
+**備註：**
+- `docs/usage.md:4840` 被自動檢查標記為疑似憑證（private-key），但該行僅為 `CLAUDE_CODE_CLIENT_KEY` 環境變數的說明文件，並非實際憑證，且位於本 PR diff 範圍之外（diff 僅在第 2842 行附近增一行），屬既存內容，不影響本判定。

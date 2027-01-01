@@ -33,4 +33,4 @@
 
 ### lead 稽核（2027-01-01）
 
-未派。等 A 段（`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-seg2a-lead.md` 的工作）合入；本單尚未開工。
+未派。等 A 段（SA-178-seg2a）合入。

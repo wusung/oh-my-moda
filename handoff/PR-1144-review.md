@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1144-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** eca0b4486dc2d964d9dac7af5a51bb16714d6772
+**Review：** PASS
+
+SA-396（PR #1144，head eca0b4486）：互動輸入列游標移動與行內編輯。已全部讀完 checks.md、files.txt、合併單與三份 diff（2397 新增／304 刪除），並對照 REQ-335（REQ-335-input-cursor-editing.md）與 PM/SA 裁決文件（SA-396-SA-397-input-editing-sa.md）。本 PR 對應 REQ-335 的 PR (a) 範圍（游標、按鍵、字元寬度、捲動、佔位符）；刪除紀錄（Ctrl+Y／Alt+Y）、復原（Ctrl+_）與中日文詞典斷詞屬 SA-398（PR (b)），不在此 PR，故不列為未達成的驗收條件。驗收條件 AC-335-01／02／03／04／05／06／07／10／11／12／13／14／15／16／17／18 的對應端對端測試（sa396_keys/rows/paste/turn/field）與 ui/cli 單元測試，在同一 head 的 CI 中已顯示通過（ui --lib 134、cli --lib 327、sa396_ 21、sa201_ 11），不以「測試可能失敗」列為 FAIL 理由。未發現可重現的正確性缺陷、刪除既有行為、與任務無關的改動、scripts／hooks／備份暫存檔、巢狀重複目錄、crates/ 外的 .rs、新增憑證，或合併衝突標記。
+
+**備註：**
+- docs/usage.md:4849 的「private-key」憑證疑慮係預先存在，本 PR 三個 hunks 未碰到該行，不算本 PR 問題。
+- oh-my-moda-ui/Cargo.toml 新增 unicode-segmentation／unicode-width 為一般版本指定而非 { workspace = true }；編譯正常，僅留意與既有寫法一致性。
+- bytes.rs 匯入了未使用的 Fed，僅為編譯警告，非缺陷。
+- 中文斷詞目前退為「每個漢字一個單字」（line_editor/words.rs），符合 OQ-1 裁決的退回方案；詞典元件由 Lead 評估。

@@ -81,3 +81,7 @@ SA-083（`args`、`mod.rs`）、SA-144（`state.rs`）、SA-384（`state.rs`）�
 - `--json` 與 `--verbose` 併用：拒絕（`conflicts_with`），採本單做法。
 - `mcpServers`：輸出 `command` 與 `args`，與設定檔原文相同、不展開變數；`args` 內帶帳密的網址同樣遮罩。使用說明寫明：`args` 若直接寫了金鑰會出現在輸出中，金鑰應放在 `env`。測試加一列：`args` 含帶假帳密的網址 → 不出現；對照：無帳密的網址原樣保留。
 - 優先度 Low，排在 High、Medium 之後派工。
+
+### lead 稽核（2027-01-01）
+
+未派。裁決已定，Low，排隊中。
