@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1217-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6b88f3f2fa44891634b2c4d24cd029262d720ce0
+**Review：** FAIL
+- SA-444｜實作缺陷｜oh-my-moda/crates/oh-my-moda-hooks/src/hook.rs:265-267：移除 D-405 安全行為 `withhold_approval()`，帶 `condition` 的 PreToolUse hook 現在能核准工具呼叫（原擋下），與 SA-444 無關，安全退化。
+- SA-444｜實作缺陷｜oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs:80-142、187-191：回復 D-391（PR #1196），前景預設逾時 120s→30s、忽略 per-call `timeout` 引數、移除 `BASH_DEFAULT_TIMEOUT_MS`/`BASH_MAX_TIMEOUT_MS`，與 SA-444 無關，現有行為退化。
+**備註：**
+- PR 宣稱 scope 僅三檔（plugin_hint.rs、plugin_hint/tests.rs、sa444_subprocess_marker.rs），實際異動 bash.rs、hook.rs、subprocess.rs、statusline/exec.rs、hook/spawn.rs、mcp/connection.rs、lib.rs、tests/it/*.rs；除上述兩項退化外，餘為 SA-444 子行程標記（CLAUDECODE=1/CLAUDE_CODE_CHILD_SESSION=1）與 `<claude-code-hint />` 移除所需配線，AC-412-01/02/04 可予達成。
+- docs/qa、docs/test-reports、docs/acceptance、docs/architecture、docs/bootstrap、scripts/*.py 大量刪除，未在合併單說明中提及；ci.yml 刪除 callsite_lint 步驟、quick-test.yml 刪除 sandbox tools 設置，屬與任務無關的 CI/文件變更，未列為 FAIL（是否違反 CI 必要規範待 PM 判定）。
