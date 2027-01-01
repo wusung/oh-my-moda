@@ -2,9 +2,9 @@
 **PR:** #1097 https://github.com/wusung/oh-my-moda/pull/1097
 **分支：** SA-366-swe-20262771
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771
-**Head：** eb977c495f6322749fa48817836375c28f9a3788
+**Head：** 7234549928be36e81c2f05341c59caa5ce11d853
 **標題：** 互動模式 /login、/logout 支援 ChatGPT 帳號
-**開立：** task_pr.py 2027-01-01 02:47:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 11:40:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-366
@@ -45,11 +45,12 @@
 
 ## 測試
 
-Commit `eb977c495`（其他相關測試由本 PR 的 CI 執行）：
+Commit `723454992`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-cli `sa340_`：31 項通過（run 53012018760）
-- oh-my-moda-cli `sa366_`：18 項通過（run 53014336549）
-- oh-my-moda-agent `--lib`：1808 項通過（run 53015360030）
+- oh-my-moda-agent `--lib`：1827 項通過（run 53082576454）
+- oh-my-moda-cli `sa366`：18 項通過（run 53082920176）
+- oh-my-moda-cli `sa340`：31 項通過（run 53083257235）
+
 
 執行檔的測試不走到換取或撤銷 token；這兩步由程式庫測試以本機假伺服器涵蓋。測試只用假 token，沒有連線到 OpenAI。以真實帳號登入尚未驗證，Windows 上的貼上輸入也尚未實測。
 
