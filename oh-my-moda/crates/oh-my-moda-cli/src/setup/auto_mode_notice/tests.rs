@@ -39,3 +39,12 @@ fn d070_cli_bypass_overrides_settings_auto_no_notice() {
     assert!(!needs_notice(&s));
     assert!(warnings.is_empty());
 }
+
+#[test]
+fn d397_absent_mode_none_preserves_default_mode() {
+    // 沒有背景紀錄、沒帶 --permission-mode：mode 原樣傳遞，None 不覆蓋 defaultMode
+    let mut s = settings(PermissionMode::AcceptEdits, PermissionPrompts::User);
+    let mut warnings = Vec::new();
+    apply_mode_with_notice(&mut s, None, &mut warnings);
+    assert_eq!(s.permissions.mode, PermissionMode::AcceptEdits);
+}

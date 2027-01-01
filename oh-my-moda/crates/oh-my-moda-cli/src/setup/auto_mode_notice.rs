@@ -44,6 +44,10 @@ enum RecordedModeState {
 fn recorded_permission_mode_state() -> RecordedModeState {
     let Some(id) = trust::linked_record_id() else { return RecordedModeState::Absent };
     let store = BackgroundSessionStore::with_default_dir();
+    let dir = BackgroundSessionStore::default_dir();
+    let file_path = dir.join(format!("{id}.json"));
+    let raw = std::fs::read_to_string(&file_path).unwrap_or_default();
+    eprintln!("DEBUG D-397 attach read: id={}, file={:?}, raw={}", id, file_path, raw);
     let Ok(record) = store.find_or_err(id) else {
         return RecordedModeState::Absent;
     };
@@ -68,13 +72,15 @@ fn recorded_permission_mode_state() -> RecordedModeState {
 /// 無法辨識的紀錄值不會導致較寬的模式（如 Plan），而是回退 Manual（安全預設）。
 pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
     let recorded_state = recorded_permission_mode_state();
-    let effective = match recorded_state {
-        RecordedModeState::Valid(m) => m,
-        RecordedModeState::Unrecognised => PermissionMode::Manual,
-        RecordedModeState::Absent => mode.unwrap_or(PermissionMode::Manual),
+    let effective: Option<PermissionMode> = match recorded_state {
+        RecordedModeState::Valid(m) => Some(m),
+        RecordedModeState::Unrecognised => Some(PermissionMode::Manual),
+        RecordedModeState::Absent => mode,
     };
-    super::gate_notice::warn_overridden(settings, effective, warnings);
-    super::apply_permission_mode(settings, Some(effective));
+    if let Some(effective) = effective {
+        super::gate_notice::warn_overridden(settings, effective, warnings);
+        super::apply_permission_mode(settings, Some(effective));
+    }
     warnings.extend(auto_mode_classifier_notice(settings));
 }
 
