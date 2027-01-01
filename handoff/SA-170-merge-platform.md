@@ -2,9 +2,9 @@
 **PR:** #1181 https://github.com/wusung/oh-my-moda/pull/1181
 **分支：** SA-170-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-170-swe-20262775
-**Head：** 172c1ce87e2ac1daa979dfc9da55257368c09a17
+**Head：** 397378c1e97e0c277a4170fb380e37a1a6e89060
 **標題：** 互動模式結束時印出接續會話的指令
-**開立：** task_pr.py 2027-01-01 16:38:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 16:45:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-170
@@ -12,10 +12,12 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-170-swe-20262775
 **派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-170-swe-20262931.md
 
-本次修正與原因：PR #1181 與 main 衝突退回（SA-170-verify-fail.md：「分支 `SA-170-swe-20262775` 的 PR #1181 與 main 衝突（head 8ef4559d2…），GitHub 無法合併」）。在 worktree 內 `git merge main` 解衝突並提交（不 rebase，不另開 PR）；唯一衝突檔 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 以 `mod sa170_resume_hint;` 依字母序註冊，不保留主線的 `// sa170` 註記。併入 `docs/notes/swe/SA-170.md` 第 2027-01-01 swe-20262931 筆記（退回項目、根因、教訓）。只修本任務的問題；未實作「屬其他任務／阻塞於其他 REQ」的條件（此處無）。
+本次修正與原因：PR #1181 與 main 衝突退回（SA-170-verify-fail.md：「分支 `SA-170-swe-20262775` 的 PR #1181 與 main 衝突（head 8ef4559d2…），GitHub 無法合併」）。在 worktree 內先後執行 `git merge main` 兩次（main 在合併間又前進，故需再合並一次），全部解衝突並提交（不 rebase，不 force，不另開 PR）；唯一 SA-170 相關衝突檔 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 以 `mod sa170_resume_hint;` 依字母序註冊，不保留主線的 `// sa170` 註記。併入 `docs/notes/swe/SA-170.md` 第 2027-01-01 swe-20262931 筆記（退回項目、根因、教訓）。只修本任務的問題；未實作「屬其他任務／阻塞於其他 REQ」的條件（此處無）。
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-170-swe-20262775 log --oneline main..HEAD`：
 ```
+397378c1e9 SA-170: 合並 main 並解決 PR #1181 衝突
+b642642291 Merge branch 'main' into SA-170-swe-20262775
 172c1ce87e SA-170: 合並 main 並解決 PR #1181 衝突
 ab11299853 SA-170: Ctrl-D 雙發直接分開送鍵，不等快速結束提示
 754a9e3a2c SA-170: Ctrl-D 雙發分開送鍵，避免第二個位元組遺失
@@ -42,4 +44,4 @@ ea8cc1598d SA-170: 接續會話提示的整合測試
 - 命令名稱由 `CLAUDE_CODE_RESUME_HINT_COMMAND` 環境變數指定（英數字、`_`、`-`；不合格顯示 `ommd`）；設定檔的 `env` 不能設定它。
 - 結束碼不變。
 
-驗證：`git merge main` 解衝突後 commit；`quick_test.py test oh-my-moda-cli sa170_` QUICK PASS（7 項通過，run 53113626979：https://github.com/wusung/oh-my-moda/actions/runs/53113626979）。
+驗證：`git merge main` 解衝突後 commit；`quick_test.py test oh-my-moda-cli sa170_` QUICK PASS（7 項通過，run 53114534715：https://github.com/wusung/oh-my-moda/actions/runs/53114534715）。
