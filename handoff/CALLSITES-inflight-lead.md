@@ -28,3 +28,5 @@ coordinator（2027-01-01）：收到。最新 main 對清單仍 `OK 59`，#1161 
 ### lead 稽核（2027-01-01）
 
 未結。#1161 已合入。#1153（D-418）head `868f4c809` 已含 #1161，`lint` 失敗：`SHRINK callsite spawn cli/commands/plugin/install.rs 1 -> 0`，須在該分支把 `scripts/callsites.json` 下修。#1164（D-382）、#1166（D-413）的 head 尚未含 #1161，合併前須併 main、改清單、以新 head 跑過 CI。
+
+**Done：** 2027-01-01 核對：#1153（D-418）、#1164（D-382）、#1166（D-413）三個分支都已含 #1161 的合併 commit `ad893bbfaf`，之後的 CI 會跑 callsite_lint，反向合入的風險解除；各 PR 的後續由審查與合併流程追蹤。
