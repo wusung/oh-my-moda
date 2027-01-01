@@ -1,0 +1,73 @@
+ommd sha256 48156767933ca8dc
+
+## output-style: proj/.claude/settings.local.json
+  [壞 JSON] rc=0 改變=True 標記仍在=False
+    寫後: { "outputStyle": "Explanatory" }
+    | warning: MCP 伺服器未啟動：設定檔無法讀取或解析：<sandbox>/proj/.claude/settings.local.json；請修正後重新啟動 ommd
+    | warning: settings 檔無法解析（fail-closed）：.claude/settings.local.json：Failed to parse JSON settings file: .claude/settings.local.json: trailing comma at line 1 column 59；settings 權限規則可能包含未知的 deny，權限相關呼叫將被拒絕
+    | Output style set to Explanatory. Saved to .claude/settings.local.json.
+  [頂層陣列] rc=0 改變=True 標記仍在=False
+    寫後: { "outputStyle": "Explanatory" }
+    | warning: MCP 伺服器未啟動：設定檔無法讀取或解析：<sandbox>/proj/.claude/settings.local.json；請修正後重新啟動 ommd
+    | warning: settings 檔無法解析（fail-closed）：.claude/settings.local.json：settings 檔頂層必須是 JSON 物件：.claude/settings.local.json；settings 權限規則可能包含未知的 deny，權限相關呼叫將被拒絕
+    | Output style set to Explanatory. Saved to .claude/settings.local.json.
+
+## import: proj/.claude/settings.json
+  [壞 JSON] rc=0 改變=True 標記仍在=False
+    寫後: { "model": "stub" }
+    | === Import summary (source: codex) ===
+    | Imported: 1, skipped: 0, manual review: 0
+    | Target: .claude/settings.json
+  [頂層陣列] rc=0 改變=True 標記仍在=False
+    寫後: { "model": "stub" }
+    | === Import summary (source: codex) ===
+    | Imported: 1, skipped: 0, manual review: 0
+    | Target: .claude/settings.json
+
+## accept-program: home/.moda/accepted-programs.json
+  [壞 JSON] rc=0 改變=True 標記仍在=False
+    寫後: { "programs": [ { "path": "/bin/true", "canonical_path": "/usr/bin/gnutrue", "hash": "913a39cd38f353497086bcf317b12f91f93c23b51869cea763b8340b4f84cfd3", "size": 35288, "accepted_at": "2026-12-31T17:26
+    | 已受理程式：/bin/true
+    |   雜湊（SHA-256）：913a39cd38f353497086bcf317b12f91f93c23b51869cea763b8340b4f84cfd3
+    |   大小：35288 位元組
+  [頂層陣列] rc=0 改變=True 標記仍在=False
+    寫後: { "programs": [ { "path": "/bin/true", "canonical_path": "/usr/bin/gnutrue", "hash": "913a39cd38f353497086bcf317b12f91f93c23b51869cea763b8340b4f84cfd3", "size": 35288, "accepted_at": "2026-12-31T17:26
+    | 已受理程式：/bin/true
+    |   雜湊（SHA-256）：913a39cd38f353497086bcf317b12f91f93c23b51869cea763b8340b4f84cfd3
+    |   大小：35288 位元組
+
+## mcp-logout: home/.claude/mcp-credentials.json
+  [壞 JSON] rc=0 改變=True 標記仍在=False
+    寫後: {}
+    | MCP server 'srv' 沒有儲存的 OAuth 憑證。
+  [頂層陣列] rc=0 改變=True 標記仍在=False
+    寫後: {}
+    | MCP server 'srv' 沒有儲存的 OAuth 憑證。
+
+## autocompact: home/.ommd/settings.json
+  [壞 JSON] rc=2 改變=False 標記仍在=True
+    | <sandbox>/home/.ommd/settings.json 不是合法的 JSON（trailing comma at line 1 column 59）；為避免破壞手寫設定，
+  [頂層陣列] rc=2 改變=False 標記仍在=True
+    | <sandbox>/home/.ommd/settings.json 的頂層必須是 JSON 物件
+
+## recap: home/.ommd/settings.json
+  [壞 JSON] rc=0 改變=False 標記仍在=True
+    | warning: MCP 伺服器未啟動：設定檔無法讀取或解析：<sandbox>/home/.ommd/settings.json；請修正後重新啟動 ommd
+    | warning: settings 檔無法解析（fail-closed）：<sandbox>/home/.ommd/settings.json：Failed to parse JSON
+    | 尚未有對話紀錄，無法產生摘要。
+  [頂層陣列] rc=0 改變=False 標記仍在=True
+    | warning: MCP 伺服器未啟動：設定檔無法讀取或解析：<sandbox>/home/.ommd/settings.json；請修正後重新啟動 ommd
+    | warning: settings 檔無法解析（fail-closed）：<sandbox>/home/.ommd/settings.json：settings 檔頂層必須是 JSON
+    | 尚未有對話紀錄，無法產生摘要。
+
+## mcp-add-project: proj/.mcp.json
+  [壞 JSON] rc=1 改變=False 標記仍在=True
+    | ommd mcp: invalid MCP config JSON: <sandbox>/proj/.mcp.json
+  [頂層陣列] rc=1 改變=False 標記仍在=True
+    | ommd mcp: <sandbox>/proj/.mcp.json 的根節點必須是 JSON 物件，拒絕覆寫
+
+## mcp-add-user: home/.claude.json
+  [壞 JSON] rc=1 改變=False 標記仍在=True
+    | ommd mcp: invalid MCP config JSON: <sandbox>/home/.claude.json
+  [頂層陣列] rc=1 改變=False 標記仍在=True
+    | ommd mcp: <sandbox>/home/.claude.json 的根節點必須是 JSON 物件，拒絕覆寫

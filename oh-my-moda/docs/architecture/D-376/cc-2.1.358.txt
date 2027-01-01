@@ -1,0 +1,246 @@
+=== 1. 記憶目錄位置
+app                          -> ~c/projects/-tmp-r-app/memory/
+app/sub                      -> ~c/projects/-tmp-r-app/memory/
+app-wt                       -> ~c/projects/-tmp-r-app/memory/
+app/.claude/worktrees/in     -> ~c/projects/-tmp-r-app/memory/
+app-2                        -> ~c/projects/-tmp-r-app-2/memory/
+plain                        -> ~c/projects/-tmp-r-plain/memory/
+plain/sub                    -> ~c/projects/-tmp-r-plain-sub/memory/
+app-link                     -> ~c/projects/-tmp-r-app/memory/
+專案                           -> ~c/projects/-tmp-r---/memory/
+筆記                           -> ~c/projects/-tmp-r---/memory/
+long(>200)                   -> ~c/projects/-tmp-r-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy-o6z7p1/memory/
+dirs under projects: ['-tmp-r---', '-tmp-r-app', '-tmp-r-app--claude-worktrees-in', '-tmp-r-app-2', '-tmp-r-app-sub', '-tmp-r-app-wt', '-tmp-r-plain', '-tmp-r-plain-sub', '-tmp-r-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy-o6z7p1']
+=== autoMemoryDirectory
+user     /tmp/out/mem       -> /tmp/out/mem/  err=''
+user     ~/mymem            -> /tmp/h/mymem/  err=''
+user     rel/mem            -> ~c/projects/-tmp-r-app/memory/  err=''
+project  /tmp/out/mem-p     -> /tmp/out/mem-p/  err=''
+local    /tmp/out/mem-l     -> /tmp/out/mem-l/  err=''
+flag     /tmp/out/mem-f     -> /tmp/out/mem-f/  err=''
+=== 2. purge 範圍
+--- root: purge /tmp/r/app  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app:
+        
+          dir:    ~c/projects/-tmp-r-app
+                   project transcripts (.jsonl) and memory/
+          dir:    ~c/projects/-tmp-r-app-sub
+                   project transcripts (.jsonl)
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts stay for sessions in /tmp/r/app-wt
+        Git's worktree list can be wrong or miss some worktrees, such as removed ones.
+        Check that each path belongs to this project, then run `claude purge <path>`.
+        Dry run: 2 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+  REMOVED: ['~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  KEPT   : ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+--- subdir: purge /tmp/r/app/sub  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app/sub:
+        
+          dir:    ~c/projects/-tmp-r-app-sub
+                   project transcripts (.jsonl)
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+        Dry run: 1 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+        Memory stays in ~c/projects/-tmp-r-app/memory
+          It belongs to /tmp/r/app, whose subfolders and worktrees share it.
+  REMOVED: ['~c/projects/-tmp-r-app-sub/<uuid>.jsonl']
+  KEPT   : ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+Memory stays in /tmp/h/.claude/projects/-tmp-r-app/memory
+  It belongs to /tmp/r/app, whose subfolders and worktrees share it.
+--- worktree: purge /tmp/r/app-wt  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app-wt:
+        
+          dir:    ~c/projects/-tmp-r-app-wt
+                   project transcripts (.jsonl)
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+        Dry run: 1 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+        Memory stays in ~c/projects/-tmp-r-app/memory
+          It belongs to /tmp/r/app, whose subfolders and worktrees share it.
+  REMOVED: ['~c/projects/-tmp-r-app-wt/<uuid>.jsonl']
+  KEPT   : ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+Memory stays in /tmp/h/.claude/projects/-tmp-r-app/memory
+  It belongs to /tmp/r/app, whose subfolders and worktrees share it.
+--- other-project: purge /tmp/r/app-2  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app-2:
+        
+          dir:    ~c/projects/-tmp-r-app-2
+                   project transcripts (.jsonl) and memory/
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+        Dry run: 1 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+  REMOVED: ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md']
+  KEPT   : ['~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+--- all: purge --all  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for all projects:
+        
+          dir:    ~c/projects
+                   all project transcripts (.jsonl), memory/ and files saved from connectors
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Dry run: 1 item(s) would be deleted.
+        backups/ may still contain project entries in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+  REMOVED: ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  KEPT   : []
+  stderr: backups/ may still contain project entries in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+--- orphan-memory-only path: purge /tmp/r/orphan  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/orphan:
+        
+          dir:    ~c/projects/-tmp-r-orphan
+                   project transcripts (.jsonl) and memory/
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run `claude purge <path>` for each.
+        Dry run: 1 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+  REMOVED: ['~c/projects/-tmp-r-orphan/memory/MEMORY.md']
+  KEPT   : ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+--- all-with-orphan: purge --all  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for all projects:
+        
+          dir:    ~c/projects
+                   all project transcripts (.jsonl), memory/ and files saved from connectors
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Dry run: 1 item(s) would be deleted.
+        backups/ may still contain project entries in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+  REMOVED: ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md', '~c/projects/-tmp-r-orphan/memory/MEMORY.md']
+  KEPT   : []
+  stderr: backups/ may still contain project entries in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+--- root-with-memory-only: purge /tmp/r/app  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app:
+        
+          dir:    ~c/projects/-tmp-r-app
+                   project transcripts (.jsonl) and memory/
+          dir:    ~c/projects/-tmp-r-app-sub
+                   project transcripts (.jsonl)
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts stay for sessions in /tmp/r/app-wt
+        Git's worktree list can be wrong or miss some worktrees, such as removed ones.
+        Check that each path belongs to this project, then run `claude purge <path>`.
+        Dry run: 2 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+  REMOVED: ['~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  KEPT   : ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+=== 3. 連結
+--- memory-is-symlink: purge /tmp/r/app  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app:
+        
+          dir:    ~c/projects/-tmp-r-app
+                   project transcripts (.jsonl)
+          dir:    ~c/projects/-tmp-r-app-sub
+                   project transcripts (.jsonl)
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts stay for sessions in /tmp/r/app-wt
+        Git's worktree list can be wrong or miss some worktrees, such as removed ones.
+        Check that each path belongs to this project, then run `claude purge <path>`.
+        Dry run: 2 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+        Memory may stay in /tmp/out/t
+          ~c/projects/-tmp-r-app/memory is only a link to it. Check what's there before you delete it.
+  REMOVED: ['~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory -> /tmp/out/t']
+  KEPT   : ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '/tmp/out/t/MEMORY.md', '/tmp/out/t/topics/b.md', '/tmp/out/t/z']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+Memory may stay in /tmp/out/t
+  /tmp/h/.claude/projects/-tmp-r-app/memory is only a link to it. Check what's there before you delete it.
+--- inner-symlinks: purge /tmp/r/app  dry_rc=0 rc=0 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app:
+        
+          dir:    ~c/projects/-tmp-r-app
+                   project transcripts (.jsonl) and memory/; any memory kept elsewhere stays
+          dir:    ~c/projects/-tmp-r-app-sub
+                   project transcripts (.jsonl)
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts stay for sessions in /tmp/r/app-wt
+        Git's worktree list can be wrong or miss some worktrees, such as removed ones.
+        Check that each path belongs to this project, then run `claude purge <path>`.
+        Dry run: 2 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+        Memory may stay in /tmp/out/t
+          ~c/projects/-tmp-r-app/memory/ldir is only a link to it. Check what's there before you delete it.
+        Memory may stay in /tmp/out/t/z
+          ~c/projects/-tmp-r-app/memory/lfile is only a link to it. Check what's there before you delete it.
+  REMOVED: ['~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app/<uuid>.jsonl', '~c/projects/-tmp-r-app/memory/MEMORY.md', '~c/projects/-tmp-r-app/memory/a.md', '~c/projects/-tmp-r-app/memory/ldir -> /tmp/out/t', '~c/projects/-tmp-r-app/memory/lfile -> /tmp/out/t/z', '~c/projects/-tmp-r-app/memory/note.bin', '~c/projects/-tmp-r-app/memory/topics/b.md']
+  KEPT   : ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '/tmp/out/t/MEMORY.md', '/tmp/out/t/topics/b.md', '/tmp/out/t/z']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+Memory may stay in /tmp/out/t
+  /tmp/h/.claude/projects/-tmp-r-app/memory/ldir is only a link to it. Check what's there before you delete it.
+Mem
+--- key-is-symlink: purge /tmp/r/app  dry_rc=0 rc=1 dry_unchanged=True
+  plan: Purge plan for /tmp/r/app:
+        
+          dir:    ~c/projects/-tmp-r-app
+                   project transcripts (.jsonl)
+          dir:    ~c/projects/-tmp-r-app-sub
+                   project transcripts (.jsonl)
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Transcripts stay for sessions in /tmp/r/app-wt
+        Git's worktree list can be wrong or miss some worktrees, such as removed ones.
+        Check that each path belongs to this project, then run `claude purge <path>`.
+        Dry run: 2 item(s) would be deleted.
+        backups/ may still contain this project entry in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+        Memory stays in /tmp/out/key/memory
+          It belongs to /tmp/r/app, whose subfolders and worktrees may share it.
+  REMOVED: ['~c/projects/-tmp-r-app-sub/<uuid>.jsonl']
+  KEPT   : ['~c/projects/-tmp-r-app -> /tmp/out/key', '~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl', '/tmp/out/key/<uuid>.jsonl', '/tmp/out/key/memory/MEMORY.md', '/tmp/out/key/memory/a.md', '/tmp/out/key/memory/note.bin', '/tmp/out/key/memory/topics/b.md']
+  stderr: backups/ may still contain this project entry in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+Memory stays in /tmp/out/key/memory
+  It belongs to /tmp/r/app, whose subfolders and worktrees may share it.
+Couldn't delete 1 item:
+  project tr
+--- all-key-is-symlink: purge --all  dry_rc=0 rc=1 dry_unchanged=True
+  plan: Purge plan for all projects:
+        
+          dir:    ~c/projects
+                   all project transcripts (.jsonl), memory/ and files saved from connectors
+        
+        
+        Purging deletes data only on this computer, not anything stored by Anthropic.
+        Dry run: 1 item(s) would be deleted.
+        backups/ may still contain project entries in old .claude.json snapshots (~c/backups); at most 5 are kept and they rotate out automatically
+  REMOVED: ['~c/projects/-tmp-r-app-2/<uuid>.jsonl', '~c/projects/-tmp-r-app-2/memory/MEMORY.md', '~c/projects/-tmp-r-app-2/memory/a.md', '~c/projects/-tmp-r-app-2/memory/note.bin', '~c/projects/-tmp-r-app-2/memory/topics/b.md', '~c/projects/-tmp-r-app-sub/<uuid>.jsonl', '~c/projects/-tmp-r-app-wt/<uuid>.jsonl']
+  KEPT   : ['~c/projects/-tmp-r-app -> /tmp/out/key', '/tmp/out/key/<uuid>.jsonl', '/tmp/out/key/memory/MEMORY.md', '/tmp/out/key/memory/a.md', '/tmp/out/key/memory/note.bin', '/tmp/out/key/memory/topics/b.md']
+  stderr: backups/ may still contain project entries in old .claude.json snapshots (/tmp/h/.claude/backups); at most 5 are kept and they rotate out automatically
+Couldn't delete 1 item:
+  all project transcripts (.jsonl), memory/ and files saved from connectors
+    /tmp/h/.claude/projects/-tmp-r-app is a link
+Traceback (most recent call last):
+  File "/tmp/probe.py", line 116, in <module>
+    purge('autoMemoryDirectory',[R+'/app'],None,'/tmp/out/mem')
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/probe.py", line 74, in purge
+    K,key=setup(pre,auto)
+          ~~~~~^^^^^^^^^^
+  File "/tmp/probe.py", line 69, in setup
+    os.makedirs(k+'topics',exist_ok=True)
+                ~^~~~~~~~~
+TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'

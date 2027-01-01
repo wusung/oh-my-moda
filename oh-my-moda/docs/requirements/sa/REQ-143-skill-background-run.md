@@ -21,12 +21,13 @@ Claude Code changelog，2.1.337（2026-12-04），Added 節，逐字原文：
 作為在長時間 skill（如大型重構、批次遷移、全量測試）執行時不想被阻塞的使用者，我希望能把正在跑的 skill 丟到背景，讓主對話繼續進行其他工作，並在 skill 完成時收到通知；若某個 skill 的結果必須逐步呈現在對話中（例如互動式引導），我希望 skill 作者能以 frontmatter 宣告 `background: false`，讓它絕不被背景化。
 
 # 功能需求 (FR)
+- **FR-143-00（2027-01-01）：** `context: fork` 的技能在互動模式**預設背景執行**；`background` 為假值時在呼叫回合等結果。`-p`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、同一技能前次仍在跑、排程任務以該技能為 prompt 時，一律等結果（後兩項僅官方文件，未實測）。
 - FR-143-01：ommd 必須能解析 skill frontmatter 的 `background` 欄位；唯一被來源賦予語義的值為 `false`（boolean）。`background: false` 的 skill 在任何情境下不得被背景化，一律留在原對話中執行。
 - FR-143-02：未宣告 `background` 的 skill，允許在「支援背景執行的表面」被背景化；不支援背景執行的執行環境不得提供背景化入口，也不得因此報錯或改變 skill 的前景行為。
 - FR-143-03：執行中的 skill 被背景化後，主對話必須可繼續接受使用者輸入；該 skill 的剩餘工作轉為背景任務，skill 完成（成功／失敗／中斷）時必須產生可觀測的終態通知（可併入既有背景任務通知機制，如 REQ-112 所對應的 `/tasks` 或等價機制），不得靜默消失。
 - FR-143-04：第三方 provider（非 Anthropic 第一方端點）下不得提供背景化；若使用者要求，必須明確拒絕並說明原因（對應來源 "except third-party providers"）。
 - FR-143-05：對 `background: false` 的 skill 要求背景化時，必須拒絕並在對話中給出可讀原因；不得靜默背景化，也不得退化為「先背景化再被中斷」。
-- FR-143-06：frontmatter 中 `background` 值型別非法（如字串 `"yes"`、數字 `0`）時，載入必須給出警告，且該 skill 以 fail-closed 處理——視為不可背景化，但不得影響 skill 的正常載入與前景執行。
+- FR-143-06：`background` 接受 `true`／`false`／`yes`／`no`／`on`／`off`／`1`／`0`（不分大小寫、可帶引號）。只有假值（`false`／`no`／`off`／`0`）停用背景；其他值（含空值、無法辨識）照預設背景，不警告（CC 實測）。
 - FR-143-07：背景化不得改變 skill 的工具權限、hook 規則、settings 繼承或沙箱邊界；背景化僅改變執行位置（前景 ↔ 背景），不改變能力邊界。
 
 # 非功能需求
@@ -39,14 +40,14 @@ Claude Code changelog，2.1.337（2026-12-04），Added 節，逐字原文：
 - AC-143-01：frontmatter 含 `background: false` 的 skill，在支援背景化的表面觸發背景化 → 拒絕；skill 全程留在對話中；對話中出現可讀的拒絕原因。
 - AC-143-02：未宣告 `background` 的 skill，在支援背景化的表面觸發背景化 → skill 轉入背景且主對話可立即接受下一則輸入；skill 完成後出現完成通知，且通知可被 `/tasks`（或 ommd 對應物，見 REQ-112）列出並查得終態（success／failed／interrupted）。
 - AC-143-03：third-party provider 設定下，背景化入口不可用或被拒絕且原因明確；不產生任何孤兒背景任務。
-- AC-143-04：frontmatter `background: "yes"`（非法型別）→ 載入時出現警告；該 skill 不可背景化；skill 本身可正常前景執行。
+- AC-143-04：互動模式、`context: fork`：`background: no` → 呼叫回合拿到結果；只改成 `yes` → 回「launched … running in the background」，完成後另有通知。
 - AC-143-05：背景化前後比對同一 prompt 的工具呼叫集合與 hook 觸發集合，允許差異為零（背景化僅移動執行位置，不擴張或縮減能力）。
 - AC-143-06：`-p`／非互動模式下（無互動表面），背景化不被提供；呼叫相關控制路徑回明確錯誤而非 hang 或靜默忽略。備註：若 PM 裁決 ommd 無背景表面可對應，本 AC 改為「確認無任何背景化入口且 frontmatter 解析仍執行」。
 
 # 開放問題（待確認，不自行決定）
 - CC 的 Desktop／cloud／Remote Control 三表面對應到 ommd 的什麼表面？ommd 目前僅有 terminal 互動與 `-p` 非互動；是否 1:1 對應「本機互動式 TUI」與「非互動」兩類，或 ommd 根本無對應表面而整個 FR 僅作 PARITY 紀錄？需 PM／Lead 裁決。
 - 背景化由誰觸發：使用者顯式操作（按鈕／快捷鍵／指令）或模型可自行呼叫？來源只說 "a running skill" 可 Run in background，未載明觸發者。
-- `background` frontmatter 的完整語意：預設值（未宣告＝允許？）、`background: true` 是否合法且等同預設、與其他 skill frontmatter（如 `disable-model-invocation`、`context: fork`）的優先序。
+- `background` 與其他 frontmatter 的優先序（預設值與合法值已定，見 FR-143-06）。
 - 背景化後 skill 的 transcript 歸屬：併入主會話 transcript？獨立 transcript？與 `--fork-session`／subagent transcript 的關係。
 - 背景化 skill 的 Interrupt 語義：Ctrl+C／Interrupt hook（REQ-109）作用於主對話還是背景 skill？payload 的 person/session/system 三值如何歸屬。
 - MCP-provided skills（REQ-111）是否適用 `background` frontmatter；第三方 provider 的判定準則（以 `OMMD_BASE_URL` 指向非 Anthropic 端點為準？含 Bedrock／Vertex／Foundry 嗎——來源說 except third-party providers，但 Bedrock/Vertex 是否算 first-party 未明）。
@@ -64,3 +65,19 @@ Claude Code changelog，2.1.337（2026-12-04），Added 節，逐字原文：
 
 # 建議里程碑
 M3 — 依賴背景任務基礎設施與（對應 CC 的 Desktop/cloud/Remote Control 之）執行表面；ommd 現階段無對應表面，建議先列管 PARITY，待背景任務基礎設施落地後再排程。實際排程由 PM 依 backlog 決定。
+
+# CC 2.1.358 實測與官方文件（sa 2027-01-01，`docs/architecture/REQ-143/`）
+
+官方 skills 文件：`background` 僅適用於 `context: fork`，預設 `true`；「Boolean fields accept `yes`, `no`, `on`, `off`, `1`, and `0` in any letter case, in addition to `true` and `false`.」背景 fork 使用背景子代理的較窄工具集，其編輯不在 checkpoint 內。
+
+| 互動模式（Skill 工具呼叫） | 結果 |
+|---|---|
+| 未宣告、`true`、`yes`、`maybe`、空值 | `launched (forked execution, running in the background)`，之後有 task-notification |
+| `false`、`"false"`、`no`、`off`、`0` | `completed (forked execution)`，結果在同一回合 |
+| 未宣告＋`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | 同一回合 |
+| `-p`（任何值） | 同一回合 |
+
+- 本節取代上文「唯一有語義的值是 `false`（boolean）」與「`-p` 回明確錯誤」的推定：`-p` 只是改為前景。
+- 「Run in background」按鈕屬 Desktop／cloud／Remote Control，與上述 fork 預設背景是兩件事。
+- REQ-151 為本 REQ 的重複檔（SA-152 解除條件，待 pm 標記）。
+- 布林寫法的完整實測見 REQ-007。

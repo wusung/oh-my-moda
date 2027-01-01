@@ -141,9 +141,9 @@ s.kill()
 s = Sess("g", 100, 30, ["--name", "D-154-swe-ommd"]); time.sleep(3)
 s.send("SLOW hi", wait=3.0)
 top, inp, bot = s.frame()
-busy = "esc to interrupt" in s.text() or any("" for _ in [0])
-ok7 = bool(top) and re.fullmatch(r"─+ D-154-swe-ommd ─", top) is not None and width(top) == 100 and bool(inp) and inp[0].startswith("❯") and bot is not None and re.fullmatch(r"─+", bot) is not None
-rec("7", ok7, "工作中（stub 延遲 %ss）：上=%r；輸入列=%r；下=%r" % (DELAY["slow"], top, inp[:1], bot))
+scr = s.text(); busy = "SLOW hi" in scr and "D195-STUB-REPLY" not in scr   # 已送出、回覆未到＝確實在工作中
+ok7 = busy and bool(top) and re.fullmatch(r"─+ D-154-swe-ommd ─", top) is not None and width(top) == 100 and bool(inp) and inp[0].startswith("❯") and bot is not None and re.fullmatch(r"─+", bot) is not None
+rec("7", ok7, "工作中（stub 延遲 %ss，已送出且回覆未到=%s）：上=%r；輸入列=%r；下=%r" % (DELAY["slow"], busy, top, inp[:1], bot))
 s.kill()
 print("END", sum(1 for _, ok, _ in rows_out if ok), "/", len(rows_out))
 sys.exit(0 if all(ok for _, ok, _ in rows_out) else 1)

@@ -4,6 +4,7 @@ use super::AgenticLoop;
 use crate::history::HistoryEntry;
 use crate::terminal_text::strip_terminal_controls;
 use crate::tool::output_limit;
+use crate::tool::output_limit::store::ToolResults;
 use crate::{live_reply, system_reminder, tool_render};
 use oh_my_moda_hooks::{HookPaths, StopInput, StopOutcome};
 use oh_my_moda_model::traits::Generation;
@@ -163,13 +164,18 @@ impl AgenticLoop {
 
 /// 過長的內容存入會話目錄，改為檔案路徑與開頭的預覽。
 pub(super) fn shorten(context: &str) -> String {
+    shorten_into(context, output_limit::current().as_ref().map(|c| c.results.as_ref()))
+}
+
+/// 同 [`shorten`]，存檔位置由呼叫端提供；回合開始之前沒有 [`output_limit::current`]（D-420）。
+pub(super) fn shorten_into(context: &str, results: Option<&ToolResults>) -> String {
     let chars = context.chars().count();
     if chars <= CONTEXT_CHARS {
         return context.to_string();
     }
     let preview: String = context.chars().take(PREVIEW_CHARS).collect();
-    let saved = output_limit::current().ok_or_else(|| "no session directory".to_string()).and_then(|c| {
-        c.results.save("hook", |file| file.write_all(context.as_bytes())).map_err(|e| e.to_string())
+    let saved = results.ok_or_else(|| "no session directory".to_string()).and_then(|results| {
+        results.save("hook", |file| file.write_all(context.as_bytes())).map_err(|e| e.to_string())
     });
     let place = match saved {
         Ok(path) => format!("Full content saved to: {}", path.display()),

@@ -316,7 +316,8 @@ fn ac_291_13_deny_and_tools_flags() {
     assert!(!has_skill(&["--tools", "Bash,Read"]));
     assert!(!has_skill(&["--disallowed-tools", "Skill"]));
     assert!(!has_skill(&["--disable-slash-commands"]));
-    assert!(!has_skill(&["--safe-mode"]));
+    assert!(has_skill(&["--safe-mode"]));
+    assert!(!has_skill(&["--safe-mode", "--disable-slash-commands"]));
 }
 
 #[test]
@@ -418,4 +419,30 @@ fn interactive_and_subagent_requests_include_skill() {
         let run = env.print(&extra, vec![agent()]);
         assert!(!run.tools(1).contains(&"Skill".to_string()), "{extra:?}");
     }
+}
+
+/// AC-051-19（D-372）：safe mode 保留 `Skill`，但使用者、專案、外掛技能與自訂命令都不存在，
+/// 內容不出現在任何請求；同一設定的一般模式全部成功。
+#[test]
+fn ac_051_19_safe_mode_hides_custom_skills_and_commands() {
+    let env = Env::new();
+    env.user_skill("mine", "---\ndescription: d\n---\nBODY-USER\n");
+    env.project_skill("theirs", "---\ndescription: d\n---\nBODY-PROJECT\n");
+    let plugin = env.plugin("plug", "tool", "---\ndescription: d\n---\nBODY-PLUGIN\n");
+    write(&env.project.path().join(".claude/commands/cmd.md"), "BODY-COMMAND\n");
+    let names = ["mine", "theirs", "plug:tool", "cmd"];
+    let script = || names.iter().enumerate().map(|(i, name)| skill(["a", "b", "c", "d"][i], name, "")).collect::<Vec<_>>();
+    let bodies = ["BODY-USER", "BODY-PROJECT", "BODY-PLUGIN", "BODY-COMMAND"];
+
+    let normal = env.print(&["--plugin-dir", &plugin], script());
+    let sent = json!(normal.requests).to_string();
+    assert!(bodies.iter().all(|b| sent.contains(b)), "{sent}");
+
+    let safe = env.print(&["--safe-mode", "--plugin-dir", &plugin], script());
+    assert!(safe.tools(0).contains(&"Skill".to_string()));
+    for (id, name) in ["a0", "b0", "c0", "d0"].iter().zip(names) {
+        assert_eq!(safe.result(id), (format!("Unknown skill: {name}"), true));
+    }
+    let sent = json!(safe.requests).to_string();
+    assert!(!sent.contains("BODY-"), "{sent}");
 }

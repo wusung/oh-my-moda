@@ -1,0 +1,101 @@
+情境 wait，0.0.0-main.gb696c428b (oh my jet)
+## 沒有任何終端機接著，等待核准（120x40，捲出 0 列，marker=[]，請求 1，行程 執行中）
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | ❯ run it
+  | ● Write(marker1)
+  | Create file
+  |     /work/proj/marker1
+  |     1 + x
+  |     \ No newline at end of file
+  |  Manual mode: per-call approval required
+  |  Do you want to create marker1?
+  |  ❯ 1. Yes
+  |    2. Yes, and switch to accept edits for this session (shift+tab)
+  |    3. No
+  |  tab to amend · esc to cancel
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle)
+## CPU 等待核准：10 秒用 0.30%，輸出 0 bytes
+## 接回：改成 80x24（80x24，捲出 20 列，marker=[]，請求 1，行程 執行中）
+  |  Do you want to create marker1?
+  |  ❯ 1. Yes
+  |    2. Yes, and switch to accept edits for this session (shift+tab)
+  |    3. No
+  |  tab to amend · esc to cancel
+  | ────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle)
+## 縮到 40x15（40x15，捲出 38 列，marker=[]，請求 1，行程 執行中）
+  |  Do you want to create marker1?
+  |  ❯ 1. Yes
+  |    2. Yes, and switch to accept edits …
+  |    3. No
+  |  tab to amend · esc to cancel
+  | ────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle…
+## 放大回 120x40（120x40，捲出 38 列，marker=[]，請求 1，行程 執行中）
+  |  Do you want to create marker1?
+  |  ❯ 1. Yes
+  |    2. Yes, and switch to accept edits for this session (shift+tab)
+  |    3. No
+  |  tab to amend · esc to cancel
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle)
+## 按 Enter 核准（120x40，捲出 38 列，marker=['marker1']，請求 2，行程 執行中）
+  |   ⎿  Wrote 1 line to marker1
+  |       1 x
+  | ● ANSWER2
+  | ✻ Assembled for 20s · done 5:18 PM
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx 0%
+  |   ⏸ manual mode on (shift+tab to cycle)
+捲出的列：
+  < 0.0.0-main.gb696c428b
+  < Type /help for available commands.
+  < ╭────────────────────────────────────────────────────────────╮
+  < │ Welcome to oh my jet!                                      │
+  < │                                                            │
+  < │ Current directory: /work/proj                              │
+  < │ Model: stub                                                │
+  < ╰────────────────────────────────────────────────────────────╯
+  < ❯ run it
+  < ● Write(marker1)
+  < Create file
+  <     /work/proj/marker1
+  <     1 + x
+  <     \ No newline at end of file
+  <  Manual mode: per-call approval required
+## CPU 閒置：10 秒用 0.10%，輸出 0 bytes
+## 第二個 prompt（120x40，捲出 38 列，marker=['marker1']，請求 3，行程 執行中）
+  |   ⎿  Wrote 1 line to marker1
+  |       1 x
+  | ● ANSWER2
+  | ✻ Assembled for 20s · done 5:18 PM
+  | ❯ second
+  | ● ANSWER3
+  | ✻ Soared for 0s · done 5:18 PM
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx 0%
+  |   ⏸ manual mode on (shift+tab to cycle)

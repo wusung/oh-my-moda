@@ -1,0 +1,20 @@
+##### cmd-fold 打字 '/echoargs ' 貼上行數 30
+   畫面                                                                                                                         
+   畫面 ❯ /echoargs [Pasted text #1 +29 lines]
+   畫面   paste again to expand
+   送出  '<command-message>echoargs</command-message>\n<command-name>/echoargs</command-name>\n<command-args>PASTE-line1\nPASTE-line2\nPASTE-line3\nPASTE-line4\nPASTE-line5\nPASTE-line6\nPASTE-line7\nPASTE-line8\nPASTE-line9\nPASTE-line10\nPASTE-line11\nPASTE-line12\nPASTE-line13\nPAS' … '9\nPASTE-line20\nPASTE-line21\nPASTE-line22\nPASTE-line23\nPASTE-line24\nPASTE-line25\nPASTE-line26\nPASTE-line27\nPASTE-line28\nPASTE-line29\nPASTE-line30</command-args>\n'
+   送出  'ARGS-BEGIN[PASTE-line1\nPASTE-line2\nPASTE-line3\nPASTE-line4\nPASTE-line5\nPASTE-line6\nPASTE-line7\nPASTE-line8\nPASTE-line9\nPASTE-line10\nPASTE-line11\nPASTE-line12\nPASTE-line13\nPASTE-line14\nPASTE-line15\nPASTE-line16\nPASTE-line17\nPASTE-line18\nPASTE-line19\nPASTE-line2' … 'STE-line21\nPASTE-line22\nPASTE-line23\nPASTE-line24\nPASTE-line25\nPASTE-line26\nPASTE-line27\nPASTE-line28\nPASTE-line29\nPASTE-line30]ARGS-END\nFIRST-ARG[PASTE-line2]\n'
+##### cmd-short 打字 '/echoargs ' 貼上行數 1
+   畫面 ❯ /echoargs PASTE-short
+   畫面   ⏸ manual mode on
+   送出  '<command-message>echoargs</command-message>\n<command-name>/echoargs</command-name>\n<command-args>PASTE-short</command-args>\n' … 
+   送出  'ARGS-BEGIN[PASTE-short]ARGS-END\nFIRST-ARG[$1]\n' … 
+##### plain-fold 打字 '' 貼上行數 30
+   畫面                                                                                                                         
+   畫面 ❯ [Pasted text #1 +29 lines]
+   畫面   paste again to expand
+   送出  '\n\n<pasted_content id="a26d">\nPASTE-line1\nPASTE-line2\nPASTE-line3\nPASTE-line4\nPASTE-line5\nPASTE-line6\nPASTE-line7\nPASTE-line8\nPASTE-line9\nPASTE-line10\nPASTE-line11\nPASTE-line12\nPASTE-line13\nPASTE-line14\nPASTE-line15\nPASTE-line16\nPASTE-line17\nPASTE-line18\nPASTE-' … '0\nPASTE-line21\nPASTE-line22\nPASTE-line23\nPASTE-line24\nPASTE-line25\nPASTE-line26\nPASTE-line27\nPASTE-line28\nPASTE-line29\nPASTE-line30\n</pasted_content id="a26d">\n'
+##### text-fold 打字 'look: ' 貼上行數 30
+   畫面 ❯ look: [Pasted text #1 +29 lines]
+   畫面   paste again to expand
+   送出  'look: \n\n<pasted_content id="2908">\nPASTE-line1\nPASTE-line2\nPASTE-line3\nPASTE-line4\nPASTE-line5\nPASTE-line6\nPASTE-line7\nPASTE-line8\nPASTE-line9\nPASTE-line10\nPASTE-line11\nPASTE-line12\nPASTE-line13\nPASTE-line14\nPASTE-line15\nPASTE-line16\nPASTE-line17\nPASTE-line18\n' … '0\nPASTE-line21\nPASTE-line22\nPASTE-line23\nPASTE-line24\nPASTE-line25\nPASTE-line26\nPASTE-line27\nPASTE-line28\nPASTE-line29\nPASTE-line30\n</pasted_content id="2908">\n'

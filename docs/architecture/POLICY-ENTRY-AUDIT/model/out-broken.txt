@@ -1,0 +1,52 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## M1 managed 檔損毀；OMMD_MODEL=m1，使用者有 UserPromptSubmit hook
+  -- 完整檔
+   rc=1 模型請求=[]
+     | ommd: Default 模型 'm1' 不被允許，且 availableModels 中沒有任何可用條目。允許清單：（未設 availableModels，僅受 deniedModels 限制）；deniedModels：m1
+     使用者 hook 執行： False
+  -- 完整檔 ，模型 stub
+   rc=0 模型請求=['stub']
+     | pong
+     使用者 hook 執行： False
+  -- 截斷的檔
+   rc=0 模型請求=['m1']
+     | warning: MCP 伺服器未啟動：設定檔無法讀取或解析：/etc/oh-my-moda/managed-settings.json；請修正後重新啟動 ommd
+     | warning: managed settings 無法載入（fail-closed）：/etc/oh-my-moda/managed-settings.json：Failed to parse JSON settings file: /etc/oh-my-moda/managed-settings.json: EOF while parsing a string at line 1 column 112；settings 權限規則可能包含未知的 deny
+     | pong
+     使用者 hook 執行： True
+  -- 截斷的檔 ，模型 stub
+   rc=0 模型請求=['stub']
+     | warning: MCP 伺服器未啟動：設定檔無法讀取或解析：/etc/oh-my-moda/managed-settings.json；請修正後重新啟動 ommd
+     | warning: managed settings 無法載入（fail-closed）：/etc/oh-my-moda/managed-settings.json：Failed to parse JSON settings file: /etc/oh-my-moda/managed-settings.json: EOF while parsing a string at line 1 column 112；settings 權限規則可能包含未知的 deny
+     | pong
+     使用者 hook 執行： True
+  -- deniedModels 寫成字串
+   rc=0 模型請求=['m1']
+     | warning: deniedModels 型別錯誤（應為 string 陣列），視同未設：/etc/oh-my-moda/managed-settings.json
+     | pong
+     使用者 hook 執行： False
+  -- deniedModels 寫成字串 ，模型 stub
+   rc=0 模型請求=['stub']
+     | warning: deniedModels 型別錯誤（應為 string 陣列），視同未設：/etc/oh-my-moda/managed-settings.json
+     | pong
+     使用者 hook 執行： False
+
+## M2 managed 檔損毀時的 MCP 封鎖（deniedMcpServers srv）
+  -- 完整檔
+   rc=0 模型請求=['stub']
+     | [mcp] loaded 0 MCP server(s) from --mcp-config: 
+     | pong
+     MCP 啟動： False
+  -- 對照：封鎖 other
+   rc=0 模型請求=['stub']
+     | [mcp] loaded 1 MCP server(s) from --mcp-config: srv
+     | ommd: MCP server 'srv' failed to start: MCP server 'srv' process exited (exit status: 0) while handling 'initialize': stdout closed
+     | pong
+     MCP 啟動： True
+  -- 截斷的檔
+   rc=0 模型請求=['stub']
+     | warning: MCP 伺服器未啟動：設定檔無法讀取或解析：/etc/oh-my-moda/managed-settings.json；請修正後重新啟動 ommd
+     | warning: managed settings 無法載入（fail-closed）：/etc/oh-my-moda/managed-settings.json：Failed to parse JSON settings file: /etc/oh-my-moda/managed-settings.json: EOF while parsing an object at line 1 column 42；settings 權限規則可能包含未知的 deny
+     | pong
+     MCP 啟動： False

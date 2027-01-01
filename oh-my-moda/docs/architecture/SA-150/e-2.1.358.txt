@@ -1,0 +1,21 @@
+## -p /model ask rc=0 out='Model switch to Sonnet 5.6 was blocked by a PreModelSwitch hook: Rask (run /model interactively to confirm)' err=''
+   reqs: []
+   hook PreModelSwitch#0 {"from_model": "claude-opus-5-6", "to_model": "claude-sonnet-5-6", "requested_model": "sonnet", "source": "command", "context_tokens": 0, "prompt_cache_warm": false, "cache_ttl": "5m", "estimated_cache_write_usd": 0, "pricing": "catalog"}
+## -p /model deny rc=0 out='Model switch to Sonnet 5.6 was blocked by a PreModelSwitch hook: Rdeny' err=''
+   reqs: []
+   hook PreModelSwitch#0 {"from_model": "claude-opus-5-6", "to_model": "claude-sonnet-5-6", "requested_model": "sonnet", "source": "command", "context_tokens": 0, "prompt_cache_warm": false, "cache_ttl": "5m", "estimated_cache_write_usd": 0, "pricing": "catalog"}
+## -p /model exit1 rc=0 out='Set model to `Sonnet 5.6` for this session only\nPreModelSwitch hook PreModelSwitch:claude-sonnet-5-6 failed: Failed with non-blocking status code: No stderr output' err=''
+   reqs: []
+   hook PreModelSwitch#0 {"from_model": "claude-opus-5-6", "to_model": "claude-sonnet-5-6", "requested_model": "sonnet", "source": "command", "context_tokens": 0, "prompt_cache_warm": false, "cache_ttl": "5m", "estimated_cache_write_usd": 0, "pricing": "catalog"}
+## deny+ask rc=0
+   reqs: []
+   hook PreModelSwitch#0 
+   hook PreModelSwitch#1 
+   ctl:{"subtype": "error", "request_id": "r1", "error": "Model switch blocked by a PreModelSwitch hook: D", "error_code": "blocked_by_hook", "model": "claude-opus-5-6"}
+## timeout 未設 onFailure，只有 Post rc=0
+   reqs: [('claude-opus-5-6', False), ('claude-sonnet-5-6', False)]
+   hook PostModelSwitch#0 
+   result:success ok
+   user:"<local-command-stdout>Set model to `sonnet (claude-sonnet-5-6)`</local-command-stdout>"
+   ctl:{"subtype": "success", "request_id": "r1", "response": {"model": "claude-sonnet-5-6"}}
+   result:success ok

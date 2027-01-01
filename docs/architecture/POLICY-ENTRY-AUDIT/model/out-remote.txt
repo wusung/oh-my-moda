@@ -1,0 +1,19 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## R1 --remote-control 伺服器，OMMD_MODEL=m1
+  -- deny m1 client rc=1 模型請求=['m1']
+     | Connected to remote control session: t
+     | Error: model returned an empty response (stop_reason=none, input_tokens=0, output_tokens=0)
+     | Remote control client error: the server replied with an error
+     | [2m2026-12-31T17:25:02.338550Z[0m [32m INFO[0m [2mommd::remote_control[0m[2m:[0m Remote control server listening on 127.0.0.1:15103
+     | Remote control server listening on 127.0.0.1:15103 (session: t)
+     | [2m2026-12-31T17:25:05.323759Z[0m [32m INFO[0m [2mommd::remote_control[0m[2m:[0m New connection from 127.0.0.1:46858
+     | [2m2026-12-31T17:25:05.379066Z[0m [32m INFO[0m [2mommd::remote_control::input[0m[2m:[0m Client disconnected
+  -- 對照 deny m2 client rc=1 模型請求=['m1']
+     | Connected to remote control session: t
+     | Error: model returned an empty response (stop_reason=none, input_tokens=0, output_tokens=0)
+     | Remote control client error: the server replied with an error
+     | [2m2026-12-31T17:25:05.408732Z[0m [32m INFO[0m [2mommd::remote_control[0m[2m:[0m Remote control server listening on 127.0.0.1:15102
+     | Remote control server listening on 127.0.0.1:15102 (session: t)
+     | [2m2026-12-31T17:25:08.395489Z[0m [32m INFO[0m [2mommd::remote_control[0m[2m:[0m New connection from 127.0.0.1:44644
+     | [2m2026-12-31T17:25:08.448080Z[0m [32m INFO[0m [2mommd::remote_control::input[0m[2m:[0m Client disconnected

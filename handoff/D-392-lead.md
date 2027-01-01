@@ -24,7 +24,7 @@
 ## 步驟
 
 1. 四個 commit 依規格順序，每個完成後通知 lead 審查，等待期間可接著做。第一個 commit 要連同「`path` 指向外部」與「`pattern` 指向外部」結果相同的測試一起送審。
-2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `D-392:` 開頭。
+2. 每個 commit 前，在 `<wt>/oh-my-moda` 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 與 `python3 -I <wt>/scripts/py/module_lint.py`，都通過才 commit。只加明確檔案，訊息以 `D-392:` 開頭。
 3. 測試一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <篩選字>` 在 GitHub Actions 執行，項數要大於 0。本機不跑 `cargo test`、`cargo build`。
 4. 測試用隔離 HOME 與暫存目錄，外部檔案也放在暫存目錄內。
 5. 使用說明標「v0.12.0 起，尚未出版」，寫明不相容事項。做法記在 `<wt>/docs/notes/swe/D-392.md`。
@@ -33,6 +33,8 @@
 不執行 `task_pr.py`、不合併、不移除 worktree；不用 `git add -A`、`git stash`、`git reset --hard`。開 PR 由 lead 放行。
 
 ## Reply
+
+**Done：**（lead 2027-01-01）PR #1198（含 D-394）review PASS，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1198-review.md`。
 
 ### Lead 補充（2027-01-01）：併入 D-394
 
@@ -43,3 +45,13 @@
 - `*.txt` 會遞迴到任意深度、包含隱藏檔、不列目錄。
 - `deny Read` 的檔案要從結果濾掉；`path` 指向 deny 的目錄時直接拒絕。沙箱的 `denyRead` 不影響 Glob。
 - 與本單先前寫法不同時，以 REQ-250 為準。
+
+## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-415（PR #1142）合入。
+
+### Lead（2027-01-01）：swe-ommd 已接手，前置未滿足，先不改程式
+
+歸屬不變，不派給 swe-N。#1142（SA-415）合入 main 前不改程式；合入後在 worktree 併 main，再依本單實作。

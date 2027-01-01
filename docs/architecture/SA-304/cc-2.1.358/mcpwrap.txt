@@ -1,0 +1,93 @@
+情境 mcpwrap，Claude Code 2.1.358
+## /mcp
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+  MCP servers
+  3 servers
+    User MCPs (/work/home/.claude.json)
+  ❯ ✘ a
+    ✘ b
+    ✘ c
+  Learn more: https://code.claude.com/docs/en/mcp
+  ↑/↓ to navigate · enter to view · esc to close
+## 第一項按 Up
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+  MCP servers
+  3 servers
+    User MCPs (/work/home/.claude.json)
+    ✘ a
+    ✘ b
+  ❯ ✘ c
+  Learn more: https://code.claude.com/docs/en/mcp
+  ↑/↓ to navigate · enter to view · esc to close
+## Ctrl+C
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+  MCP servers
+  3 servers
+    User MCPs (/work/home/.claude.json)
+    ✘ a
+    ✘ b
+  ❯ ✘ c
+  Learn more: https://code.claude.com/docs/en/mcp
+  ctrl+c again to close
+## disable b
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /mcp disable b
+  ⎿  Turned off MCP server "b"
+                  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+## .claude.json 專案：{"hasTrustDialogAccepted": true, "lastGracefulShutdown": false, "lastVersionBase": "2.1.358", "disabledMcpServers": ["b"]}
+## disable nosuch
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /mcp disable b
+  ⎿  Turned off MCP server "b"
+❯ /mcp disable nosuch
+  ⎿  MCP server "nosuch" not found
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+## /mcp
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /mcp disable b
+  ⎿  Turned off MCP server "b"
+❯ /mcp disable nosuch
+  ⎿  MCP server "nosuch" not found
+  MCP servers
+  3 servers
+    User MCPs (/work/home/.claude.json)
+  ❯ ✘ a
+    ◯ b
+    ✘ c
+  Learn more: https://code.claude.com/docs/en/mcp
+  ↑/↓ to navigate · enter to view · esc to close
+## 停用的伺服器
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ /mcp disable b
+  ⎿  Turned off MCP server "b"
+❯ /mcp disable nosuch
+  ⎿  MCP server "nosuch" not found
+  b
+  MCP server
+  Status:           ◯ disabled
+  Command:          /bin/false
+  Config location:  /work/home/.claude.json
+  ❯ Enable
+    Back
+  ↑/↓ to navigate · enter to select · esc to go back

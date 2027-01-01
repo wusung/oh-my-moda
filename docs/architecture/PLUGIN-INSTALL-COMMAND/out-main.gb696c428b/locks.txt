@@ -1,0 +1,28 @@
+情境 locks，0.0.0-main.gb696c428b (oh my jet)
+managed 沒有限制：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr ''
+managed disableAllHooks：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr ''
+managed allowManagedHooksOnly：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr ''
+managed disableSkillShellExecution：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr ''
+managed deny Bash：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr ''
+managed 沙箱必須可用：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr 'le — ommd has NO sandbox and NO path isolation — Bash 命令將在沒有沙箱的情況下執行：/usr/bin/bwrap 無法建立沙箱：bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.'
+managed strictKnownMarketplaces: []：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr ''
+--safe-mode：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr 'll in effect: permission rules and permission mode, model and other general settings. To turn it off, restart without --safe-mode and without CLAUDE_CODE_SAFE_MODE.\nManaged settings (/work/managed.json) still apply: permission rules, mode restrictions, model and MCP restrictions, hooks, status line.'
+--json：命令已執行，結束碼 0
+    stdout '{"plugin":"demo","source":"default","version":"","commandPrinted":false,"commandFailed":false,"hooks":{}}'
+    stderr ''

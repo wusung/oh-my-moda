@@ -1,0 +1,29 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## F1 fallbackModel=moda/m1，已定義自訂供應商，主模型 529
+  -- deny m1
+   rc=0 模型請求=['stub', 'stub', 'm1']
+     | ommd: HTTP 529 · retrying in 1s · attempt 1/1
+     | notice: model-fallback from=stub to=moda/m1 reason=http_529
+     | pong
+  -- 對照 deny m2
+   rc=0 模型請求=['stub', 'stub', 'm1']
+     | ommd: HTTP 529 · retrying in 1s · attempt 1/1
+     | notice: model-fallback from=stub to=moda/m1 reason=http_529
+     | pong
+  -- 只允許 stub
+   rc=1 模型請求=['stub', 'stub']
+     | warning: fallbackModel：1 個條目被模型政策移除
+     | ommd: HTTP 529 · retrying in 1s · attempt 1/1
+     | ommd: model endpoint 127.0.0.1 returned HTTP 529: {"type": "error", "error": {"type": "overloaded_error", "message": "x"}} (gave up after 1 retry)
+
+## D1 /goal 評估器，OMMD_DEFAULT_HAIKU_MODEL=m1
+  -- deny m1
+   rc=0 模型請求=['stub']
+     | pong
+  -- 對照 deny m2
+   rc=0 模型請求=['stub']
+     | pong
+  -- 只允許 stub
+   rc=0 模型請求=['stub']
+     | pong

@@ -103,3 +103,7 @@ backlog 正本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements
 同期採用的條文：SA-371（REQ-397）、SA-372（REQ-398）、SA-360（REQ-399）改 Pending；新增 SA-412（MCP elicitation，等 sa 條文）。D-099 過時的 Notes 已更正。
 
 依據是讀碼與合入關係，沒有跑測試或實測。尚待 PM 判定：SA-137、SA-241、D-263（擋 SA-380）、D-285。SA-172 補測已判定 ACCEPTANCE PASS（部署 f6b02cfa8，commit 0cef3bbc4）。
+
+### 結案（2027-01-01）
+
+**Done：** A～C 段完成。衍生單 `/home/ubuntu/Workspace/oh-my-moda/handoff/ACCEPT-batch-20261231-qa.md` 的待判定項目已判完（最後一批 D-168、D-235、D-236、D-284、SA-188，commit cc31f47cd）。SA-241 為 Superseded，不需判定。

@@ -1,88 +1,70 @@
-# 功能說明
+# REQ-186：`LSP` 工具與編輯後診斷
 
-Claude Code 提供內建 **LSP 工具**，支援語言伺服器協議（Language Server Protocol）的標準操作，包括定義（definition）、參考（references）、懸停（hover）、文件符號（documentSymbol）、工作區符號（workspaceSymbol）、實作（implementation）、呼叫階層（callHierarchy）等。此外，在編輯後（寫檔）自動觸發語言伺服器的診斷回報，顯示類型錯誤與警告訊息（例如 “Found N new diagnostic issues in M files”）。
+## 功能說明
+外掛提供語言伺服器時，模型可用 `LSP` 工具查定義、參考、懸停、符號與呼叫階層；Write／Edit 之後伺服器推送的診斷附給模型。**工具名稱、參數、結果格式照 Claude Code 2.1.358。**
 
-# Claude Code 行為要點（來源：https://code.claude.com/docs/en/tools-reference、https://code.claude.com/docs/en/plugins/code-intelligence.md、https://code.claude.com/docs/en/plugins/components.md、https://code.claude.com/docs/en/plugins/manifest-reference（2026-12-05 讀取））
+證據：`docs/architecture/SA-186/design.md` §2、§3 與 `cc-2.1.358/`（斷網沙盒、假語言伺服器）。未以真的語言伺服器測過。
 
-- LSP 工具支援的操作：definition、references、hover、documentSymbol、workspaceSymbol、implementation、callHierarchy。
-- 讀取類操作（如 definition、references、hover、documentSymbol、workspaceSymbol）免除權限提示。
-- 寫檔後自動回報類型錯誤／警告：`Found N new diagnostic issues in M files`。
-- 語言伺服器由 `lspServers` 設定宣告（欄位包括 command、extensionToLanguage、transport、requestTimeout、restartOnCrash 等），對應 Claude Code 的 `.lsp.json`／`lspServers` 設定。
-- ommd 無 plugin marketplace，v1 不做 plugin 機制、不代裝 binary。
-- Claude Code 文件明載：cloud session 不會啟動語言伺服器；若無伺服器時，每次 LSP 工具呼叫皆回 error result。
+## ommd 現況
+沒有 `LSP` 工具、沒有 LSP client、沒有診斷回報（2026-12-05 盤點；設計基準 main `b61b6a74f`，未重查）。
 
-# ommd 現況（2026-12-05 實測）
+## 功能需求（FR）
 
-- `crates/oh-my-moda-agent/src/tool/` 無 LSP 相關實作。
-- `permission_rules.rs` 的 `KNOWN_TOOLS` 未含 `lsp` token。
-- 無 TUI 為 LSP 工具的呈現與結果渲染。
-- 無寫檔後自動診斷回報機制。
+- **FR-186-01 工具定義**：名稱 `LSP`。參數 `operation`、`filePath`、`line`、`character`（必填；行列皆 1-based 正整數）與 `query`（選填，只給 `workspaceSymbol`）；`additionalProperties: false`。`filePath` 可為絕對或相對路徑。
+  - `operation`：`goToDefinition`、`findReferences`、`hover`、`documentSymbol`、`workspaceSymbol`、`goToImplementation`、`prepareCallHierarchy`、`incomingCalls`、`outgoingCalls`。
+  - 送給伺服器時行列各減 1，不換算編碼（`positionEncodings` 只宣告 `utf-16`）。
+- **FR-186-02 何時提供**：只有啟用中的外掛提供伺服器時才有 `LSP` 工具；`--safe-mode`、`--bare` 沒有。
+- **FR-186-03 結果**：純文字，不是 JSON。
+  - 定義／實作：`Found 3 definitions:\n  a.foo:1:5`（實作為 `implementations`）。
+  - 參考：`Found 3 references across 3 files:\n\na.foo:\n  Line 1:5`。
+  - 懸停：`Hover info at 1:5:\n\n<內容>`。
+  - 文件符號：`Document symbols:\nfoo (Function) - Line 1\n  bar (Variable) - Line 1`。
+  - 工作區符號：`Found N symbols in workspace:\n\na.foo:\n  sym0 (Function) - Line 1`。沒有 100 筆上限，用一般工具輸出上限。
+  - 呼叫階層：`Call hierarchy item: foo (Function) - a.foo:1`、`Found 1 incoming call:…[calls at: 1:5]`、`Found 1 outgoing call:…[called from: 1:5]`。
+  - 沒有對應伺服器：`No LSP server available for file type: .txt`（非錯誤）。檔案不存在：`<tool_use_error>File does not exist: <路徑></tool_use_error>`。
+- **FR-186-04 設定**：**只來自外掛**（`.lsp.json` 或 manifest 的 `lspServers`）。`settings.json` 的 `lspServers` 與專案 `.lsp.json` 不生效。欄位 `command`、`args`、`env`、`extensionToLanguage`、`transport`、`requestTimeout`（預設 60 秒）、`restartOnCrash`、`maxRestarts`。`args`、`env` 展開 `${VAR}`。v1 只支援 `stdio`，其他值略過該伺服器並警告。
+- **FR-186-05 啟動與文件同步**：第一次 `LSP` 呼叫或第一次編輯對應檔案時才啟動；`LSP` 呼叫等待啟動完成，編輯不等。工作目錄與根目錄為會話目錄。超過 10 MB 的檔案不處理。
+- **FR-186-06 診斷**：伺服器推送的診斷在**之後的請求**以一段提醒附給模型（不放進工具結果），開頭 `The following new diagnostic issues were detected:`，逐檔列 `✘|⚠|★ [Line L:C] <訊息> [代碼] (來源)`。每檔最多 10 項、整次最多 30 項（其餘寫 `… +N more`），每項訊息上限 500 字元。子代理編輯造成的診斷交給主會話。畫面顯示一行 `Found N new diagnostic issues in M files`（此行文字取自文件，未實測）。deny `Read` 的檔案不附（ommd 較嚴格）。
+- **FR-186-07 權限**：讀取類，目錄內不詢問；目錄外要詢問；deny `Read` 命中 → `Permission to read <路徑> has been denied.`。plan 模式可用。`PreToolUse`／`PostToolUse` matcher 比 `LSP`。
+- **FR-186-08 錯誤與重啟**：伺服器當掉 → 該次回錯誤，下一次呼叫立即重啟（不退避）；連續 `maxRestarts`（預設 3）次沒有成功回答即停用到會話結束；`restartOnCrash:false` 不重啟。逾時 → 錯誤。`-p` 在未受信任資料夾照常啟動。
 
-# 本 REQ 規格化 ommd 對齊
+### ommd 與 CC 的差異（ommd 自訂；PM 2027-01-01 採用 SA-186 設計）
+- 沙箱啟用時語言伺服器也在沙箱內執行（比 CC 嚴）。理由：否則寫入建置腳本再觸發伺服器，即可在沙箱外執行程式。
+- 不把 ommd 的金鑰傳給伺服器（CC 會傳 `ANTHROPIC_API_KEY`）；外掛設定明列的 `env` 照給。
+- `LSP` 呼叫前重讀檔案、內容不同先同步（CC 在 `Bash` 改檔後用舊內容）。
+- 結束時 `shutdown` 後仍存活者送 SIGTERM／SIGKILL（CC 會留下）。
+- `LSP` 結果略過 deny `Read` 檔案的位置並註明（CC 會列出）。
+- 伺服器文字移除控制字元、診斷內容轉義（CC 不轉義）。
 
-內建 LSP 工具、讀取類免權限、寫檔後自動診斷、TUI 呈現與結果顯示、支援多種 LSP 操作。
+## 非功能需求
+- NFR-186-01：伺服器未啟動、當掉或逾時不得讓回合或畫面卡住。
+- NFR-186-02：單一訊息上限 64 MiB，超過即停止該伺服器；`workspace/applyEdit`、`window/showDocument` 一律回不支援。
 
-# 使用者故事
+## 驗收條件（假語言伺服器；每條對照只改一項）
+- AC-186-01：外掛提供伺服器 → 工具清單有 `LSP`、schema 如 FR-186-01。對照：只把同樣內容放 `settings.json` 的 `lspServers` → 沒有工具、伺服器沒啟動。
+- AC-186-02：`goToDefinition` → 純文字如 FR-186-03、假伺服器收到的位置為 line−1、character−1、無權限詢問。
+- AC-186-03：`.txt`（無對應伺服器）→ `No LSP server available for file type: .txt`。
+- AC-186-04：`Edit` 對應副檔名後伺服器推送診斷 → 之後的請求含提醒段落，`Edit` 的工具結果不含。對照：伺服器不推送 → 沒有段落。
+- AC-186-05：`-p` 呼叫 `LSP` → 純文字結果、結束碼 0、無掛起。
+- AC-186-06：deny `Read(denied.foo)` → 對它呼叫回拒絕訊息。對照：移除規則 → 有結果。
+- AC-186-07：子代理 `Edit` → 診斷出現在主會話的下一個請求，子代理的請求沒有。
+- AC-186-08：`requestTimeout` 500、伺服器延遲 1000 ms → 逾時錯誤、回合繼續。對照：延遲 100 ms → 成功。
+- AC-186-09：伺服器每次當掉 → 第 4 次呼叫起回停用錯誤、不再啟動。
+- AC-186-10：`--bare` → 沒有 `LSP` 工具。
 
-作為後端工程師，我希望在編輯程式碼時能即時透過 LSP 取得函式定義、參考位置、類型資訊，並在儲存檔案後自動看到編譯器或語言伺服器回報的錯誤與警告，以減少來回切換終端與外部工具的需求。
+## PM 裁決（2027-01-01，依 `docs/architecture/SA-186/design.md` §3）
+1. `workspaceSymbol` 不設 100 筆上限，用現有工具輸出上限。
+2. 診斷另附提醒、不放進工具結果；畫面仍顯示一行 `Found N new diagnostic issues in M files`。
+3. v1 只做 stdio，其他 `transport` 略過該伺服器並警告。
 
-# 功能需求 (FR)
+已採用的設計（lead）：沙箱啟用時伺服器進沙箱；`lspServers` 只來自外掛。2026-12-05 裁決中與本節衝突者（前 10 條內嵌工具結果、上限 100）作廢。
 
-- FR-186-01（工具定義）：新增內建 `LspTool`（`crates/oh-my-moda-agent/src/tool/lsp_tool.rs`）。輸入 schema：`operation`（列舉：definition、references、hover、documentSymbol、workspaceSymbol、implementation、callHierarchy）、`params`（依 operation 而異的結構，例如 `definition` 需要 `position` 或 `range`、`references` 需要 `position` 等）。
-- FR-186-02（讀取類免權限）：對 `definition`、`references`、`hover`、`documentSymbol`、`workspaceSymbol` 五種 operation，工具呼叫時不觸發權限提示（與 Read/Grep/Glob 同類）。
-- FR-186-03（寫檔後診斷）：當偵測到 `.rs`、`.ts`、`.js` 等可支援語言的檔案被寫入（Write/Edit 命令）時，自動呼叫對應語言伺服器的診斷更新，並將結果以 `⎿` 縮排顯示在工具呼叫結果區塊，格式為 `Found N new diagnostic issues in M files`。
-- FR-186-04（語言伺服器設定）：讀取用戶設定（`~/.claude/settings.json`）中的 `lspServers` 欄位，每個伺服器包含 `command`（陣列）、`extensionToLanguage`（對應副檔名至語言 ID）、`transport`（`stdio`、`tcp`、`ws` 等）、`requestTimeout`（毫秒）、`restartOnCrash`（布林值）。
-- FR-186-05（TUI 呈現）：工具呼叫結果顯示為 `● LspTool(<operation>)`（單行、截斷），結果以 `⎿` 縮排顯示前幾行＋`… +N lines`；診斷訊息以相同縮排顯示。
-- FR-186-06（錯誤處理）：語言伺服器不可用時（未設定、啟動失敗、請求逾時），回傳 error result，訊息含具體原因（如 “Lsp server not configured for language XXX” 或 “Failed to start lsp server: …”）。
-- FR-186-07（非互動模式）：`-p`（非互動）模式下，LSP 工具仍可執行並回傳結構化結果（JSON），不依賴 TUI。
-- FR-186-08（權限）：`LspTool` 免權限提示（讀取類語意）；`KNOWN_TOOLS` 新增 `lsp` token；`deny` 規則可整體停用。
-- FR-186-09（subagent）：subagent 內觸發 LSP 工具時，結果冒泡至主 session TUI 上呈現（與 permission prompt 同通道）。
-- FR-186-10（hooks）：`PreToolUse` matcher 可匹配 `LspTool`（沿用現有 hook 機制）。
+## 非目標
+安裝語言伺服器；rename 等改碼操作；`tcp`／`ws`。
 
-# 非功能需求
+## 相依
+REQ-116（deny）、REQ-153（權限）、SA-384（外掛 `${VAR}` 展開）。
 
-- NFR-186-01：不破壞對話流——LSP 工具執行期間，渲染不閃爍、不遺失已輸入內容；結果回傳後 TUI 狀態（status line、計畫等）完整恢復。
-- NFR-186-02：效能——單次 LSP 請求（含逾時控制）應在 2 秒內完成（視語言伺服器回應而定）；診斷更新僅在寫檔後觸發，避免頻繁輪詢。
-- NFR-186-03：不新增重依賴——僅使用標準庫與現有非同步運行時（tokio/async-std），不引入第三方 LSP 客戶端庫（可實作基於 JSON-RPC 的簡易客戶端）。
-- NFR-186-04：診斷訊息大小控制：單次診斷回報最多顯示 20 條，超過則顯示 `… +X more` 並提供完整診斷可透過 `/context` 查詢。
-
-# 非目標（本 REQ 不做）
-
-- 語言伺服器的安裝與二進位代理（使用者自行安裝或透過 `/plugin` 安裝二進位伺服器）。
-- 複雜的程式碼編輯重構（如 rename、extract method）僅限於 LSP 工具提供的基本操作。
-- LSP 伺服器的容錯與重試機制（超過逾時即錯誤）。
-- 工作區（workspace）層級的設定與多根目錄支援（v1 單一資料夾模式）。
-
-# 驗收條件（可測試）
-
-- AC-186-01：模型呼叫 `LspTool({operation: "definition", params: {position: {line: 10, character: 5}}})` → TUI 顯示 `● LspTool(definition)`，結果以 `⎿` 縮排顯示返回的定義位置（檔案、行、字元），無權限提示。
-- AC-186-02：在未設定 `lspServers` 的情況下呼叫任何 LSP 操作 → 回傳 error result，訊息含 “Lsp server not configured” 字樣。
-- AC-186-03：設定 `lspServers` 包含一個簡易的偽語言伺服器（例如回傳固定 hover 文字）後，對支援副檔名的檔案進行寫檔（Write 工具）→ 工具呼叫結果區塊出現 `⎿ Found 1 new diagnostic issues in 1 files` 等診斷訊息。
-- AC-186-04：`multiSelect` 不適用；對於支援的 operation，結果皆為結構化 JSON（依 operation 而定），可透過 `-p --output-format stream-json` 取得完整物件。
-- AC-186-05：`-p` 模式下呼叫 `LspTool` → 回傳 JSON 結果（不含 TUI 標題），無 panic、無掛起。
-- AC-186-06：`Permission.deny` 加入 `LspTool` → 呼叫被拒（沿用 deny 路徑）；未 deny → 無 permission prompt（因為為讀取類工具）。
-- AC-186-07：subagent 內觸發 `LspTool` → 結果出現在主 session TUI（或依 OQ-4 裁決行為）；主 session 答覆後 subagent 收到結果並繼續。
-- AC-186-08：設定 `requestTimeout` 為 500ms，語言伺服器故意延遲 1000ms 回應 → 工具呼叫逾時回傳 error result，訊息含 “timeout” 字樣。
-
-# 開放問題
-
-- OQ-1【Lead】：是否應支援多個語言伺服器並依副檔名分派（extensionToLanguage mapping）？建議採用。
-- OQ-2【PM】：診斷訊息是否應該在編輯區底部以虛線框顯示（如 VS Code）？建議暫不實作，僅在工具結果區顯示。
-- OQ-3【Lead】：語言伺服器啟動失敗時是否應該自動重試？建議不重試，直接回錯誤讓使用者處理。
-- OQ-4【PM】：是否應該將 LSP 工具列為 `Read` 類工具（免權限）？建議是的，因其主要為查詢操作。
-
-# 相依
-
-- REQ-001（內建工具框架）
-- REQ-154（互動 TUI／回合渲染）
-- REQ-153（權限模式）
-- REQ-116（deny 規則驗證）
-- 程式碼：`crates/oh-my-moda-agent/src/tool/lsp_tool.rs`（新）、`crates/oh-my-moda-cli`（TUI 呈現、寫檔偵測觸發）、`crates/oh-my-moda-config`（`lspServers` 解析與驗證）、`crates/oh-my-moda-config/src/permission_rules.rs`（新增 `lsp` token）。
-
-# 建議里程碑
-
-待 PM 裁決（建議 M3，與 REQ-187／REQ-190 同批）。本 REQ 為規格，不構成實作授權；派工由 Lead 決定。
-
-# 變更紀錄
-
-- 2026-12-07：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（LSP 工具節）與 plugins/code-intelligence.md、plugins/components.md、plugins/manifest-reference（2026-12-05 讀取）。ommd 現況：無 LSP 工具實作、無 `lsp` token、無診斷回報機制。
+## 變更紀錄
+- 2026-12-07：初版（依官方文件）。
+- 2027-01-01：依 `SA-186/design.md` §2、§3 改寫（lead 指示）。取代原 FR-186-01～10：工具名 `LSP`、新參數、純文字結果、設定只來自外掛、取消去抖與退避；原 OQ-1～4 以上列內容定案。

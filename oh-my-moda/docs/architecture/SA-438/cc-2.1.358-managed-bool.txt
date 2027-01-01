@@ -1,0 +1,5 @@
+managed= {"skipDangerousModePermissionPrompt": true}
+
+dialog= False | ❯ ¦ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ¦ ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents | user settings None
+--bg rc= 0 backgrounded · 32fb144f   claude agents             list sessions   claude attach 32fb144f    open in this terminal   cl Starting background service…
+

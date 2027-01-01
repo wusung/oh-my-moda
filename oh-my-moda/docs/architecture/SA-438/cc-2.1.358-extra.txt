@@ -1,0 +1,51 @@
+=== 對話框停住時的 hook／MCP／請求
+停在對話框: True hook False mcp False requests 0
+Yes 後: hook True mcp True | settings {
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo ran >> /tmp/c/hook/w/hook.log"
+          }
+        ]
+      }
+    ]
+  },
+  "skipDangerousModePermissionPrompt": true
+}
+
+=== setting-sources
+dialog= True 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  WARNING: Claude Code running in Bypass Permissions mode
+  In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous
+  commands.
+  This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be
+  restored if damaged.
+  By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+  https://code.claude.com/docs/en/security
+  ❯ No, exit
+    Yes, I accept
+  enter to confirm · esc to cancel
+Yes 後: ▝▝   ▝▝   /tmp/c/src/w ¦ ◐ medium · /effort ¦ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ¦ ❯ ¦ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ¦ ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents | settings {"skipDangerousModePermissionPrompt": true}
+=== 專案 env 改 HOME／CLAUDE_CONFIG_DIR
+HOME dialog= True
+CLAUDE_CONFIG_DIR dialog= True
+IS_SANDBOX=1 dialog= True
+--permission-mode auto dialog= False
+=== --bg 拒絕時的紀錄與 worktree
+rc= 1 out=  err= --bg with bypassPermissions requires accepting the disclaimer first. Run `claude --dangerously-skip-permissions` once interactively.
+
+jobs [] worktrees []
+=== respawn 撤回同意時舊行程
+before ({'state': 'working', 'respawnFlags': ['--dangerously-skip-permissions'], 'permissionMode': None}, '[   {     "pid": 322,     "id": "05844e41",     "cwd": "/tmp/c/rs/w",     "kind": "background",     "startedAt": 1798736287451,     "sessionId": "05844e41-6508-41d4-acbf-bf208a7291f5",     "name": "ok",     "status": "idle",     "state": "working"   } ] ')
+respawn(執行中) (1, '', '--bg with bypassPermissions requires accepting the disclaimer first. Run `claude --dangerously-skip-permissions` once interactively.\n')
+after ({'state': 'stopped', 'respawnFlags': ['--dangerously-skip-permissions'], 'permissionMode': None}, '[] ')
+attach:
+Starting background service…
+Waking session 05844e41…
+Couldn't wake 05844e41 — --bg with bypassPermissions requires accepting the disclaimer first. Run `claude --dangerously-
+skip-permissions` once interactively.
+EXIT=1

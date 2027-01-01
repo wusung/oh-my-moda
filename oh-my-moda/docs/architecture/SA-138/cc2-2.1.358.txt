@@ -1,0 +1,2 @@
+'abc\n' ## nl0: ['Resume this session with:', 'abc --resume a31fa00e-d34a-4595-9f30-ada90d85abd3', 'EXIT=0']
+'abc' ## nl1: ['Resume this session with:', 'abc --resume 2933b2bd-eab0-410a-8461-612df1a0c3ff', 'EXIT=0']

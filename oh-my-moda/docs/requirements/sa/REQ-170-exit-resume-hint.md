@@ -89,3 +89,16 @@ Claude Code environment variables 文件（2026-12-05 讀取），`CLAUDE_CODE_R
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC 2.1.323 changelog 2026-11-12、env-vars 文件 2026-12-05 讀取）。
 - 2026-12-05：PM 裁決（handoff/SA-170-pm-ruling.md）：里程碑 M3；OQ-1～OQ-5 暫定工作假設；OQ 區塊與建議里程碑改寫為裁決結果；新增「裁決紀錄」節。
+
+## CC 2.1.358 實測（SA-170；sa 2027-01-01，PTY，`docs/architecture/SA-138/`）
+
+輸出兩行：`Resume this session with:`、`claude --resume <id>`，結束碼 0。
+
+| 情況 | 是否印 |
+|---|---|
+| `/exit`、`/quit`、裸 `exit`／`quit`、連按 Ctrl+C、連按 Ctrl+D、管線 stdin 後 `/exit` | 印 |
+| 空會話（沒送過訊息）直接 `/exit` | **不印** |
+
+- `CLAUDE_CODE_RESUME_HINT_COMMAND`：`mytool`、`my_tool-2` 採用；`my tool`、`my;rm`、`-tool`、`a/b`、空字串、`工具`、`mytöol` 回預設（只收 ASCII）；尾端換行會被去掉後採用（`abc\n` → `abc`）。
+- 與 triage 暫定不同：空會話不印；尾端換行不是回預設。
+- 未測：`--bg`、teleport、非 TTY stdout（stdout 不是終端時 CC 不進互動模式）。

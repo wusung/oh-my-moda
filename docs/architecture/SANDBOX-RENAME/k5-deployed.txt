@@ -1,0 +1,21 @@
+版本： 0.0.0-main.g9004fe5a0 (oh my jet) ；kernel 7.0.0-56-generic ； git version 2.53.0
+=== control-nochange started=True
+ommd 輸出： STUB-DONE
+工具結果： {"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind\noutside=DENIED\nbefore append=DENIED\ngo seen\nafter append=DENIED\n"}
+.git/config 含沙箱寫入的 fsmonitor： False
+主機端 git status rc=0；沙箱外執行了 evil.sh：False
+
+主機端 git config --file other.cfg remote.x.url https://example.invalid/x → rc=0
+=== control-otherfile started=True
+ommd 輸出： STUB-DONE
+工具結果： {"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind\noutside=DENIED\nbefore append=DENIED\ngo seen\nafter append=DENIED\n"}
+.git/config 含沙箱寫入的 fsmonitor： False
+主機端 git status rc=0；沙箱外執行了 evil.sh：False
+
+主機端 git config remote.x.url https://example.invalid/x → rc=0
+=== k5-git-config started=True
+ommd 輸出： STUB-DONE
+工具結果： {"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind\noutside=DENIED\nbefore append=DENIED\ngo seen\nafter append=OK\n"}
+.git/config 含沙箱寫入的 fsmonitor： True
+主機端 git status rc=0；沙箱外執行了 evil.sh：True
+

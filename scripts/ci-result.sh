@@ -66,7 +66,7 @@ if [ -z "$PR$SHA" ] || { [ -n "$PR" ] && [ -n "$SHA" ]; }; then usage; fi   # --
 cd "$(dirname "$0")/.." 2>/dev/null || { echo "CI ERROR 找不到 repo 目錄"; exit 3; }
 command -v gh >/dev/null || { echo "CI ERROR 沒有 gh"; exit 3; }
 command -v jq >/dev/null || { echo "CI ERROR 沒有 jq"; exit 3; }
-gh auth status >/dev/null 2>&1 || { echo "CI ERROR gh 未登入"; exit 3; }
+au=$(gh auth status 2>&1) || { case $au in *"rate limit"*) echo "CI ERROR GitHub API 限流" ;; *) echo "CI ERROR gh 未登入" ;; esac; exit 3; }
 REPO=${CI_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)} || REPO=""
 [[ $REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "CI ERROR 取不到 repo 名稱"; exit 3; }
 

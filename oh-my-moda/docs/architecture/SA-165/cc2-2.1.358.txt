@@ -1,0 +1,6 @@
+整檔壞 JSON                                                   rc=1 請求=0 user_allow生效=False managed_deny生效=False user_hook=False user_mcp=False
+      stderr: /etc/claude-code/managed-settings.json: Managed settings document could not be parsed as a JSON object; none of its settings are in effect. Fix or remove it.
+頂層是陣列                                                      rc=1 請求=0 user_allow生效=False managed_deny生效=False user_hook=False user_mcp=False
+      stderr: /etc/claude-code/managed-settings.json: Managed settings document could not be parsed as a JSON object; none of its settings are in effect. Fix or remove it.
+壞 JSON 前段含鎖定鍵                                              rc=1 請求=0 user_allow生效=False managed_deny生效=False user_hook=False user_mcp=False
+      stderr: /etc/claude-code/managed-settings.json: Managed settings document could not be parsed as a JSON object; none of its settings are in effect. Fix or remove it.
