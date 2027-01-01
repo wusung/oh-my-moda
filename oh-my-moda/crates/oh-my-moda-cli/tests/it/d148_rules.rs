@@ -162,3 +162,36 @@ fn ac_298_15_forms_that_do_not_match_paths_warn_once() {
     let run = env.run(json!({}), &["--disallowed-tools", "Write(a/b) fs(a/b)"], &[read("ok.txt")]);
     assert_eq!((run.warnings("Write(a/b)"), run.warnings("fs(a/b)")), (1, 1), "{}", run.stderr);
 }
+
+#[test]
+fn d392_glob_deny_checks_path_param() {
+    let env = Env::new();
+    // path 指向被 deny 的目錄 → 拒絕（AC-250-05-01）。
+    let calls = [
+        ("glob", json!({"pattern": "*.txt", "path": "<P>/sub"})),
+        ("glob", json!({"pattern": "*.txt", "path": "<P>/secrets"})),
+        // path 指向非 deny 目錄 → 不拒絕。
+        ("glob", json!({"pattern": "*.txt", "path": "<P>"})),
+    ];
+    let ctl = env.control(&calls);
+    assert!(!ctl.denied(0) && !ctl.denied(1) && !ctl.denied(2), "{:?}", ctl.results);
+    let run = env.deny(&["Read(sub/**)", "Read(secrets/**)"], &calls);
+    assert_eq!(denied(&run), [true, true, false], "{:?}", run.results);
+    // 不帶 path 的 glob 不會因 path 被拒（sub 內檔被 per-file 濾除，不拒絕整次呼叫）。
+    let run2 = env.deny(&["Read(sub/**)"], &[("glob", json!({"pattern": "**/*.txt"}))]);
+    assert!(!run2.denied(0), "{:?}", run2.results);
+    assert!(run2.results[0].0.contains("ok.txt") && !run2.results[0].0.contains("secrets"), "{}", run2.results[0].0);
+}
+
+#[test]
+fn d392_glob_block_reads_checks_path_param() {
+    let env = Env::new();
+    let settings = json!({"defaultMode": "bypassPermissions", "blockReadsOutsideWorkingDirectories": true});
+    // path 指向工作目錄外 → blockReads 拒絕（AC-250-05-01）。
+    let run = env.run(settings, &[], &[("glob", json!({"pattern": "*.txt", "path": "<O>"}))]);
+    assert!(run.denied(0), "{:?}", run.results);
+    // 對照：同樣的 path、不開 blockReads → 不拒絕。
+    let ctl = env.run(json!({"defaultMode": "bypassPermissions"}), &[], &[("glob", json!({"pattern": "*.txt", "path": "<O>"}))]);
+    assert!(!ctl.denied(0), "{:?}", ctl.results);
+    assert!(ctl.results[0].0.contains("secret.txt"), "{}", ctl.results[0].0);
+}
