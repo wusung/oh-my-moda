@@ -14,6 +14,12 @@ fn plugin(s: &Sandbox) {
         json!({
             "name": "p",
             "commands": ["c"],
+            "hooks": {
+                "PreToolUse": [{
+                    "matcher": "Bash",
+                    "hooks": [{"type": "http", "url": "https://example.com/h"}]
+                }]
+            },
             "mcpServers": {
                 "m": {
                     "type": "http",
@@ -25,18 +31,8 @@ fn plugin(s: &Sandbox) {
         .to_string(),
     );
     s.put(
-        "proj/p/.claude-plugin/hooks/hooks.json",
-        json!({
-            "PreToolUse": [{
-                "matcher": "Bash",
-                "hooks": [{"type": "http", "url": "https://example.com/h"}]
-            }]
-        })
-        .to_string(),
-    );
-    s.put(
         "proj/p/skills/a/SKILL.md",
-        "---\nname: a\ndescription: d\n---\nbody\ninstall: \"echo hi\"\n",
+        "---\nname: a\ndescription: d\ninstall: \"echo hi\"\n---\nbody\n",
     );
 }
 
