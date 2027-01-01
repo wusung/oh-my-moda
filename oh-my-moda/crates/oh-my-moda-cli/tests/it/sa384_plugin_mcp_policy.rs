@@ -151,22 +151,29 @@ fn notified(path: &Path) -> bool {
     value["plugins"][0]["mcp_notified"] == json!(true)
 }
 
-/// T10：先告知並寫回，伺服器才啟動；只告知一次。strict 時不告知也不寫回。
+/// T10：安裝時即告知並寫回 mcp_notified，會話中不重複告知；strict 時不告知也不啟動。
 #[test]
 fn installed_plugins_are_announced_once_before_their_servers_start() {
     let sb = Sandbox::new();
     let (s, registry) = installed(&sb);
+    // 安裝時已告知並標記 mcp_notified，伺服器仍未啟動
+    assert!(notified(&registry), "安裝時應已標記 mcp_notified");
+    assert_eq!(s.pids().len(), 0, "安裝時不啟動伺服器");
+
     let strict = run(&sb, &["--strict-mcp-config"], Vec::new(), |_| {});
-    assert!(!strict.stderr.contains("附有 MCP 伺服器") && !notified(&registry) && s.pids().is_empty(), "{}", strict.stderr);
+    assert!(!strict.stderr.contains("附有 MCP 伺服器"), "{}", strict.stderr);
+    assert!(notified(&registry), "嚴格模式不改變 notified 標記，{}", strict.stderr);
+    assert_eq!(s.pids().len(), 0, "{}", strict.stderr);
 
     let first = run(&sb, &[], Vec::new(), |_| {});
-    assert_eq!(first.stderr.matches("附有 MCP 伺服器").count(), 1, "{}", first.stderr);
+    assert!(!first.stderr.contains("附有 MCP 伺服器"), "已告知過不重複告知，{}", first.stderr);
     assert!(first.stderr.contains("停用：ommd plugin disable demo"), "{}", first.stderr);
-    assert!(notified(&sb.path("q/registry")), "伺服器啟動時登錄檔須已標記");
+    assert!(notified(&sb.path("q/registry")), "伺服器啟動時登錄檔須已標記，{}", first.stderr);
+    assert_eq!(s.pids().len(), 1, "{}", first.stderr);
 
     let second = run(&sb, &[], Vec::new(), |_| {});
-    assert!(!second.stderr.contains("附有 MCP 伺服器") && notified(&registry), "{}", second.stderr);
-    assert_eq!(s.pids().len(), 2);
+    assert!(!second.stderr.contains("附有 MCP 伺服器"), "{}", second.stderr);
+    assert_eq!(s.pids().len(), 2, "{}", second.stderr);
 }
 
 /// 安裝這些外掛目錄；`--plugin-dir` 只能給一次，兩個外掛的情境用安裝的。
