@@ -3,7 +3,8 @@
 //! 邊界：第 0 字元是 `/`，首段（到空白為止）非空且只含 ASCII 英數、`_`、`-`、`:`，
 //! 且該字串不是檔案系統上存在的路徑；並排除內建命令、使用者技能/自訂命令、外掛命令、
 //! MCP prompt（`/mcp__…`）與 `unsupported` 清單。`--disable-slash-commands` 時不加提醒。
-//! `--safe-mode` 下使用者技能不可用，視為不存在而附提醒。
+//! `--safe-mode` 下不載入使用者技能/自訂命令，無法區分既存在與純不存在的命令，
+//! 故不附提醒，維持原文送模型。
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::is_user_defined;
@@ -46,8 +47,6 @@ pub(super) fn apply(
     }
     // 與現有命令相近的變體（大小寫不同，或某個已存在命令是其前綴），不附提醒，
     // 讓現有流程處理（例如 /code-reviewx 與 /code-review、/USAGE 與 /usage）。
-    // 與現有命令相近的變體（大小寫不同，或某個已存在命令是其前綴），不附提醒，
-    // 讓現有流程處理（例如 /code-reviewx 與 /code-review、/USAGE 與 /usage）。
     // 僅檢查 registry::COMMANDS（已存在的內建命令）；unsupported 清單的命令現有
     // 行為即為「isn't available」，不納入前綴／大小寫寬鬆匹配，避免誤殺 /Init 等
     // 純不存在命令（交接單規定 /Init 應附提醒）。
@@ -84,6 +83,11 @@ pub(super) fn handle(
     prompt_text: &mut String,
 ) {
     if output_format == "stream-json" {
+        return;
+    }
+    // --safe-mode 下不載入使用者技能/自訂命令（catalog 為空），無法區分既存在與
+    // 純不存在的命令，故不附 system-reminder，維持原文送模型（與 SA-318 現有行為一致）。
+    if safe_mode {
         return;
     }
     if let Some(reminder) = apply(raw_prompt, disabled, safe_mode, agent) {
