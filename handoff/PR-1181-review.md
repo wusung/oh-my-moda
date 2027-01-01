@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1181-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b80d2d1a80c83a38689faaf44c011215a1baec4d
+**Review：** PASS
+
+**備註：**
+- SA-170 逐條對照 REQ-170（README.md:183）與 SA-170-merge-platform.md 驗收條件：`default.rs:310` `print` 為互動 `run()` 最後一動，印 `Resume this session with:` 與 `ommd --resume <session-id>` 為末兩行；`finish_exit` 僅寫 stderr、不 `process::exit`，`-p` 走 `finish_print` 分支不碰到 `print`；`--no-session-persistence`／背景由 `no_hint` 關閉；未送訊息時 `resumable()` 為 None 不印；命令名僅讀程序環境變數 `CLAUDE_CODE_RESUME_HINT_COMMAND`，`^\w[\w-]*$` 驗證、不符則 `ommd`、設定檔 `env` 不生效；`print` 不動結束碼、寫入失敗靜默忽略。
+- CI：`quick_test.py test oh-my-moda-cli sa170_` 7 項通過（run 53115001285），同 head 測試已綠，不列為 FAIL 理由。
+- `tests/it/main.rs` 移除 `// sa159`～`// sa170` 五行皆為原註解（非 `mod` 宣告），屬衝突解決時的文件內容變更，不影響編譯，不列為缺陷。
+- checks.md 列出 docs/usage.md:4877 `private-key` 為既存內容，非本 PR 新增，不列入判定。
