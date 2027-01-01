@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1216-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8353cd199eadf0f3b95e3d11c2322b5402d371ed
+**Review：** PASS
+
+判定摘要：PR #1216（SA-361-swe-20262985，head 8353cd199e）為 SA-361 Commit 1 範圍：McpServerEntry／McpServerConfig／StoredEntry 新增 `headers_helper: Option<String>` 並向 `StoredEntry` 傳遞；新增 `McpSource`（User/Local/Project/Flag/Agent/Plugin）與 `McpServer::new` 第 5 參數、`source()` 存取子；全部呼叫點（health/get/list/session_load/from_plugin/inline/from_file 及對應測試）已更新；新增 `headers_helper` 執行器（sh -c、stdin 關閉、10 秒逾時 killpg 整程序群組、stdout 64 KB 上限、stderr 捨棄）與 `merge_headers`（同名標頭 helper 為準、不分大小寫、Host/Content-Length 等保留字不被覆寫、mcp-param-* 亦不覆寫）；新增 12 個單元測試。docs/notes/swe/SA-361.md 為撰寫的 swe 筆記。
+
+核對結果：
+- REQ-396 Commit 1 驗收條件（欄位、source()、執行器、merge_headers、12 測試）：皆符合。
+- `Scope` 僅 Local/User/Project，match 穿透；`McpServerConfig` 與 `StoredEntry` 直接量皆用 `..Default::default()` 或 serde 反序列化，無遺漏欄位編譯風險；`McpServer::new` 全庫 6 處呼叫點皆在 diff 內並已更新。
+- handoff/ 無變更（Commit 2 已還原 SA-361-lead.md），merge-guard 條件已解除；branch 僅含 crates/ 與 docs/notes/；無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 變更、憑證。
+- CI/merge-guard 由平台腳本另判；PR 記錄註明 cargo test --tests 編譯通過、headers_helper 12 測試／config 1351 測試／cli mcp 61 測試通過、module_lint MODULE-LINT OK，本審查不以此列 FAIL。
+
+備註：
+- `McpServerEntry.headers_helper` 僅 `#[serde(default)]`：欄位缺失或非字串時之「忽略並警告一次」尚未實作，依合併單與 REQ-396 該警告留待 Commit 2，非本 PR 缺陷。
+- 執行器與 merge_headers 尚未接入連線生命週期（健檢尚未呼叫 helper、401/403 重送等），依 SA-361-lead.md 分批規劃，屬 Commit 2 範圍，非本 PR 缺陷。
