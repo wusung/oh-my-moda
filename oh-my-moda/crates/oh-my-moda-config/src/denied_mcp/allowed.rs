@@ -132,6 +132,13 @@ fn problem(rule: &DeniedMcpRule, env: &PolicyEnv) -> Option<String> {
     }
 }
 
+/// 一般名稱只含英數、`-`、`_`；外掛伺服器以 `plugin:<外掛>:<伺服器>` 比對（REQ-333 FR-333-09）。
+fn allowable_name(name: &str) -> bool {
+    let plugin_server = name.strip_prefix("plugin:").and_then(|rest| rest.split_once(':'));
+    plugin_server.is_some_and(|(plugin, server)| !plugin.is_empty() && !server.is_empty())
+        || name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
 fn parse_list(source: &SettingsLayer, list: &Value) -> Result<Vec<AllowRule>> {
     let (layer, path) = (&source.layer, source.path.display());
     let Some(items) = list.as_array() else {
@@ -141,7 +148,7 @@ fn parse_list(source: &SettingsLayer, list: &Value) -> Result<Vec<AllowRule>> {
     for (idx, entry) in items.iter().enumerate() {
         let rule = parse_entry(source, KEY, idx, entry)?;
         if let DeniedMcpRule::Name(name) = &rule {
-            if !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+            if !allowable_name(name) {
                 bail!("{layer} settings: {KEY}[{idx}] in {path}: 'serverName' may only contain letters, digits, '-' and '_', got {name:?}");
             }
         }
