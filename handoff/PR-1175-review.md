@@ -2,37 +2,28 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 D-416 的 PR #1175（swe 分支 `D-416-swe-20262796`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** dabbe8ac259fe3fd02657149b432c383337761c9
+**PR head：** c8176186d7825e604ebd0c19ff8ae670a4be74a6
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1175/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| D-416 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-416-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1175/PR.diff | 268／3 |
+| D-416 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-416-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1175/PR.diff | 275／3 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1175/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1175/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `dabbe8ac259fe3fd02657149b432c383337761c9`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `c8176186d7825e604ebd0c19ff8ae670a4be74a6`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1175-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-
-**Head：** dabbe8ac259fe3fd02657149b432c383337761c9
+**Head：** c8176186d7825e604ebd0c19ff8ae670a4be74a6
 **Review：** PASS
 
-**審查摘要：** PR #1175（D-416-swe-20262796）共 5 檔 268 新增／3 刪除，無 scripts／hooks／.claude／.github／AGENTS.md 變更，無巢狀重複目錄、備份暫存檔或衝突標記；變更行內亦無憑證（checks.md 列之 usage.md:4846 為既有 mTLS 環境變數說明，非本 PR 碰到之行）。
-
-核心修正：`oh-my-moda-config/src/settings/hook_policy.rs` `apply` 新增 `status_scope = evaluate(&switches, &others, false)`，不滿足狀態列範圍的層把 `statusline` 設為預設（空白命令，顯示內建線且不警告）；`false` 使 `--bare` 不收窄狀態列，與 PR 說明及 CC 語義一致。`Settings::load()`（cli/src/statusline.rs `before_prompt`）會在會話中重讀時再次跑 `apply`，故重讀後限制仍生效；`--safe-mode` 由 safe_mode.rs 原有處理，本 PR 未變動。
-
-驗收對應（REQ-167-allow-managed-hooks-only.md FR-167-14／AC-167-15）：
-- managed `disableAllHooks: true` → 所有層 statusline 被清，狀態列命令完全不執行。
-- `allowManagedHooksOnly` 或非 managed `disableAllHooks` 合併為 true → 僅 managed 層保留，managed 未設定則停用且不警告。
-- 專案層 `false` 視為未設定，不能解除使用者停用（evaluate 的 project-layer false 過濾）。
-- 測試 `d416_status_line_policy.rs` 六個案例分別覆蓋上述各情形與 `--bare` 仍執行使用者狀態列；`main.rs` 已註冊模組，CI 清單分隔行亦一併加入。docs/usage.md 已補上 v0.12.0 起的限制說明。
+D-416：`oh-my-moda/crates/oh-my-moda-config/src/settings/hook_policy.rs` 的 `apply` 以 `evaluate(&switches, &others, false)` 另求狀態列範圍（`--bare` 併入為 `false`，故 `--bare` 不停用狀態列），並清掉不在範圍內層的 `statusline`；合併時 `overlay_managed` 的 `statusLine` 逐鍵覆蓋，清除後不進入最終設定。符合 REQ-167 FR-167-14 與 D-416 四條驗收條件：managed `disableAllHooks: true`→狀態列命令全部不執行；`allowManagedHooksOnly`／非 managed `disableAllHooks`→只執行 managed 的 `statusLine`，managed 未設則停用且不警告；專案 `disableAllHooks: false` 不解除使用者停用；`--bare` 本身不停用狀態列命令。新增 `d416_status_line_policy.rs` 六項 PTY 端對端測試（對應四條驗收條件＋`--bare`＋會話中重讀），與 `main.rs` 測試清單錨點同步；head 上已取得 QUICK PASS 與 `d416_` 6 項通過（run 53075612505），故不以「測試可能失敗」作為 FAIL 理由。
 
 **備註：**
-- repo 中尚未產出 D-416 的 docs/test-reports／docs/qa 報告，且本審查無法觀察到合併 main 後之 CI 最終結果（合併單僅註記「由本 PR 的 CI 重新驗證」，前述 d416_ 6 測試於 00299743b 的 run 53020044414 已通過）；CI 門檻判定歸平台腳本，本審查不以此列 FAIL。
-- 非 managed 層 `disableAllHooks` 非布林值於狀態列篩選中視為未設定（只卸載該檔 hooks），REQ-167 未針對狀態列的非布林情形另定語意，屬設計取捨。
+- docs/usage.md:4866 的「private-key」疑似憑證為既存內容，不在此 diff 變更範圍內（本 diff 僅動到約第 3040 與 3538 處），不列為 FAIL。
+- `checks.md` 其餘自動檢查項（衝突標記、備份暫存檔、巢狀目錄、scripts/hooks/.claude/.github/AGENTS.md、資源類路徑）皆無發現。

@@ -172,3 +172,15 @@ CC 不自己計算 diff，由模型執行 git，所以任何情境都會送請�
 ### lead 稽核（2027-01-01）
 
 未結。本單 1 個 commit 在 `swe-20262775` 的 worktree，無 PR。下一步（lead）：審查，跑 `d441_`、`d138_`、`d114_`、`d088_` 與 agent code review 測試，通過後放行。
+
+### Lead 審查 `60120539f3`（2027-01-01）：通過，放行中
+
+差異與裁決一致。放行腳本 `/tmp/lead-pr3/d441/run.sh` 已在背景執行（併 main、lint、測試、通過才開 PR）。
+
+### Lead 退回：1 個測試失敗（2027-01-01，給 swe-20262775）
+
+放行腳本已併 main。其餘全過；`d441_` 8 過 1 敗：`d441_comment_posts_only_what_the_pull_request_contains`（`tests/it/d441_code_review_uncommitted.rs:286`，CI run 53078032269）。
+
+原因在測試：留言內容含換行，假 `gh` 用 `printf '%s '` 寫 `gh.log`，`posts()` 按行切割，`path=a.rs` 落到下一行，不以 `api ` 開頭而被丟掉。產品端 `code_review/comment.rs` 有傳 `-f path=`。
+
+只改測試：假 `gh` 寫紀錄時讓一次呼叫成為一筆（例如把參數內的換行換成空白，或用不會出現在內容裡的分隔字元），`posts()` 對應調整。斷言不得放寬（`path=a.rs` 必須在、`secret` 不得在）。修完 commit，不跑 `task_pr.py`，回報 lead。手上的 D-383 做完再接。
