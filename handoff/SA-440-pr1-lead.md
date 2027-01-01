@@ -37,3 +37,5 @@
 ### lead（2027-01-02）
 
 D-375 已合入（`1b867013f150`），前置解除。swe 4/4，排在 SA-396 解衝突、SA-138 修正之後派。
+
+**Done：** 已派 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-440-swe-20263029.md`。

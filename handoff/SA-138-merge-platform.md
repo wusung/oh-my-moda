@@ -1,50 +1,32 @@
 **Task ID:** SA-138
-**PR:** #594 https://github.com/wusung/oh-my-moda/pull/594
-**分支：** SA-138-swe-20262190
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262190/oh-my-moda
-**Head：** 70dbab3ce92232a2c6fd3d1811f2e9b12f951a4f
-**標題：** SA-138: hook progress heartbeat for -p/SDK long-running hooks
-**開立：** task_pr.py 2026-12-22 14:41:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1228 https://github.com/wusung/oh-my-moda/pull/1228
+**分支：** SA-138-swe-20262788
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788
+**Head：** e932d93614acef93ba57a3a3400f3ae605b86366
+**標題：** SA-138: hook 長時間執行時送 tool_progress 心跳
+**開立：** task_pr.py 2027-01-02 05:14:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-138: hook progress heartbeat for -p/SDK long-running hooks (REQ-129)
+**Task ID:** SA-138
+**分支:** SA-138-swe-20262788
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-swe-20263027.md；原單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-lead.md
+**git log --oneline main..HEAD:**
+e932d93614 SA-138: dispatch SubagentStart hook when a subagent starts, so its hook runs
+851f3afd42 SA-138: 讓 ommd 觸發 SubagentStart 事件，修正 sa138 期望的 hook 執行
+bf9cb3d591 Merge branch 'main' into SA-138-swe-20262788
+2778a4d742 SA-138: 刪除舊的逐 hook 計時
+427a4156ae SA-138: stream-json 在長時間 hook 期間送 tool_progress 心跳
 
-## Summary
-Add a best-effort progress heartbeat emitted every 30s while a hook command
-runs long in non-interactive (-p/SDK) sessions, so a host such as Claude
-Desktop won't mark the turn as hung. The heartbeat stops when the hook child
-process exits (success, failure, or timeout), never carries hook stdout/stderr
-or any secret, and a heartbeat send failure never aborts the turn.
+**改了哪些檔與原因:**
+- crates/oh-my-moda-config/src/settings/hook_events.rs：把 SubagentStart 從 UNSUPPORTED 移到 SUPPORTED，使其 hook 不再被視為不支援；SubagentStart 本身不送進度心跳（REQ-129 FR-129-10），僅讓其 hook 能被 dispatch。
+- crates/oh-my-moda-hooks/src/hook.rs：新增 SubagentStartInput 與 Hooks::run_subagent_start，執行全部符合的 SubagentStart hook（command + http），失敗不阻擋子代理啟動；把 configured() 從 pub(crate) 改為 pub，供 agent crate 呼叫。
+- crates/oh-my-moda-hooks/src/lib.rs：匯出 SubagentStartInput。
+- crates/oh-my-moda-agent/src/tool/agent.rs：在 run_subagent 子代理執行前，若設定檔有 SubagentStart hook 就執行它；session_id 改為 clone 傳入避免 borrow-after-move。
+- crates/oh-my-moda-cli/tests/it/main.rs：merge main 時被捨棄的 15 個 mod 登記依字母序補回，並保留 SA-138 的 mod sa138_hook_heartbeat，使 module_lint 通過。
 
-## Changes
-- `crates/oh-my-moda-hooks/src/hook.rs`
-  - `run_hook_command` takes a `heartbeat_enabled` flag and spawns a heartbeat
-    task gated by an `Arc<AtomicBool>` stop signal, stopped on child exit.
-  - `HOOK_TIMEOUT` raised 30s -> 120s so long hooks (e.g. `sleep 75`) can
-    complete and emit multiple heartbeats instead of being terminated before
-    the first interval.
-  - `Hooks` gains `pub(crate) heartbeat_enabled`, set by `Hooks::new` from
-    `OMMD_NONINTERACTIVE`.
-  - `send_heartbeat` emits a single progress line via `debug::log_with("hooks",
-    ...)`; best-effort, never includes hook stdout/stderr.
-- `crates/oh-my-moda-hooks/src/hook.rs` callers
-  - `run_pre_tool_use` / `run_stop` pass `self.heartbeat_enabled`.
-  - `run_interrupt` passes `false`.
-- `crates/oh-my-moda-hooks/src/hook/tests.rs`
-  - `heartbeat_send_writes_progress_only`: heartbeat content excludes stdout.
-  - `heartbeat_enabled_runs_short_command` / `heartbeat_disabled_runs_short_command`: short hooks complete.
-  - `heartbeat_disabled_by_default`: interactive/default disables heartbeat.
-  - Existing `pre_tool_use_timeout_is_non_blocking` updated to 120s timeout.
-
-## Acceptance (REQ-129)
-- AC-129-01 long hook emits multiple heartbeats; AC-129-02 short hook unaffected;
-  AC-129-03 interactive mode unchanged; AC-129-04 heartbeat excludes stdout canary;
-  AC-129-05 heartbeat stops after timeout; AC-129-06 heartbeat failure best-effort.
-
-## Verification
-- `cargo check --workspace --tests` passes.
-- `cargo test -p oh-my-moda-hooks`: 26 passed, 0 failed.
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>
-
-**已合入：** PR #594 5859b806880bddeceb20dd2f42b90112c7b405bf（pr_merge.py）
+**驗收條件:**
+- sa138_hook_heartbeat::sends_only_for_main_conversation_events 不再於 line 77 失敗（ran 集合現包含 SubagentStart）；slave 小測試 5/5 通過。
+- quick_test: sa138_（5 passed）、oh-my-moda-hooks --lib（249 passed）、oh-my-moda-agent --lib（1760 passed）、oh-my-moda-cli d111_（5 passed）皆 QUICK PASS。
+- module_lint：MODULE-LINT OK 1689。
+- 不合併、不直接執行 gh、不移除 worktree；交由 pr-merge.sh 合併。
