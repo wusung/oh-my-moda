@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1209-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 91a636b3fb794f5aa7405b9ad058495197504b24
+**Review：** PASS
+
+SA-416 為本批單一任務（PR #1209，head 91a636b3fb794f5aa7405b9ad058495197504b24）。全部讀完：checks.md、files.txt、SA-416 合併單、REQ-402 需求、兩份 diff 片段。逐條核對 AC-402-01～05、FR-402-01／02／03／04／05／06／09 與 D-440：
+
+- 標記判定：`interaction.rs listed_as_marked` 僅 JSON 布林 `true` 算標記，讀最近一次 `tools/list`（catalog.listing），字串／數字／false 均視為未標記（NFR-402-01、AC-402-02）。
+- 每次呼叫都詢問，不能被放行略過：標記工具分類為 `ToolClass::AlwaysAsk`，`protected::decision` 在 default／acceptEdits／bypassPermissions／Manual 回 `Prompt`（allow 規則與 hook allow 皆生效，FR-402-02／03），`DontAsk` 回 `Deny`，`auto` 走 `auto_ask` 不送分類器（FR-402-02）。
+- `--permission-prompt-tool` 回 `allow` 對標記工具轉為 `Deny`，訊息 `MCP tool requires user interaction; not supported via --permission-prompt-tool`；回 `deny` 照常；指定工具本身帶標記時由 `withhold_prompt_tool` 撤出對話工具清單，且 `call` 端在送出 `tools/call` 前以 `refuse_unapproved` 攔截（prompt_answer.rs、approver.rs、catalog.rs、mod.rs；FR-402-06、AC-402-04）。
+- `dontAsk` 搭配 PreToolUse `ask`：permission.rs 新條件避免將標記工具轉為 `HookAsk`，直接拒絕（FR-402-05）。
+- 執行期間標記與 session 換新：`McpSession::call` 送出前 `refresh` + `refuse_unapproved`，`before_resend` 在 header-mismatch 與 session-renewed 重送前重新列出並再次攔截（mod.rs、client.rs、http.rs，對應 d333 與 sa416 session 續約測試；REQ-402「換新後先重列、檢查後才重送」）。
+- D-440：子代理與巢狀子代理沿用父會話 `--permission-prompt-tool`（`rules_for_subagents` 貸出 `approver`、`ask_prompt_tool` 的 `or_else(approver.session())`），核准工具失敗仍拒絕，核准工具不出現在主對話與子代理工具清單（agent.rs、parent_model.rs、approver.rs、catalog.rs `server_tools`）。
+- 測試：sa416_ 13 項、d440_ 6 項與合併單列出的 mcp/config/agent lib 測試於此 head CI 通過；無編譯風險（`call` 已改為 4 參數，全部呼叫站與 `call_by_full_name` 皆已更新；`SessionRules` 新欄位僅透過 `default()` 建構，無欄位列舉站點）。
+
+備註：
+- docs/usage.md:4867「private-key」為既有文件內容，非本 PR 新增，非本 PR 憑證問題，不列為缺陷。
+- 本審查未獨立重執 CI；PASS 判定以合併單所記此 head 上的 CI 結果為準，並未以「測試可能失敗」作為 FAIL 理由（步驟 4）。

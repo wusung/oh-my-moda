@@ -38,3 +38,5 @@ PR #1205 merge-guard FAIL（head c4fd3e153）：crates/ 沒有任何改動（程
 - AC-287-13 通過前 SA-305 不得標 Done（backlog 註記）。
 
 **純文件：** 是
+
+**已合入：** PR #1205 c04514b1245ee8385a8866d7460ebf96479a0740（pr_merge.py）
