@@ -83,7 +83,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let (mut settings, mut warnings) = collect_startup_warnings(
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare,
     );
-    crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057 閘門套用後才決定 D-070 說明
+    crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057
+    crate::setup::record_current_permission_mode(&settings); // D-397：READO 前寫回背景工作階段紀錄（有連結時）
     for w in &warnings { eprintln!("{w}"); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
@@ -96,7 +97,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // Anthropic Messages API model. --model selects the session's initial model.
     // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
     let model_name = args.model.clone().unwrap_or_else(|| settings.model_name());
-
     let mut current_model = model_name.clone();
     // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3）。
     let initial_model = build_model(&settings, None);

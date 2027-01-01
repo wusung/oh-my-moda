@@ -42,31 +42,18 @@ enum RecordedModeState {
 
 /// 背景工作階段紀錄中記下的權限模式（D-397）。
 fn recorded_permission_mode_state() -> RecordedModeState {
-    let Some(id) = trust::linked_record_id() else {
-        eprintln!("D397 DEBUG recorded_permission_mode_state: linked_record_id() = None");
-        return RecordedModeState::Absent;
-    };
-    eprintln!("D397 DEBUG recorded_permission_mode_state: linked_record_id() = Some({id})");
+    let Some(id) = trust::linked_record_id() else { return RecordedModeState::Absent };
     let store = BackgroundSessionStore::with_default_dir();
     let Ok(record) = store.find_or_err(id) else {
-        eprintln!("D397 DEBUG recorded_permission_mode_state: find_or_err({id}) failed");
         return RecordedModeState::Absent;
     };
     let Some(mode) = record.permission_mode.as_deref() else {
-        eprintln!("D397 DEBUG recorded_permission_mode_state: permission_mode field absent");
         return RecordedModeState::Absent;
     };
-    eprintln!("D397 DEBUG recorded_permission_mode_state: record.permission_mode = {mode:?}");
     match PermissionMode::from_str_value(mode) {
-        Ok(m) => {
-            eprintln!("D397 DEBUG recorded_permission_mode_state: parsed as Valid({m:?})");
-            RecordedModeState::Valid(m)
-        }
-        // 無法辨識的值不得導致較寬的模式，靜默回退 Manual（避免額外 stderr 輸出干擾 attach pty 時序）。
-        Err(_) => {
-            eprintln!("D397 DEBUG recorded_permission_mode_state: unrecognised, falling back to Unrecognised");
-            RecordedModeState::Unrecognised
-        }
+        Ok(m) => RecordedModeState::Valid(m),
+        // 無法辨識的值不得導致較寬的模式（如 bypassPermissions），回退 Manual（安全預設）。
+        Err(_) => RecordedModeState::Unrecognised,
     }
 }
 
@@ -74,6 +61,8 @@ fn recorded_permission_mode_state() -> RecordedModeState {
 /// 旗標被閘門擋下時補 FR-173-09 警告，再依最終模式補上說明（啟動警告列印前呼叫）。
 /// D-397：背景工作階段紀錄的模式覆蓋啟動旗標與 settings defaultMode；無連結或無欄位時以旗標為準。
 /// 無法辨識的紀錄值不會導致較寬的模式（如 Plan），而是回退 Manual（安全預設）。
+/// 權限模式的寫回由 `record_current_permission_mode` 在 `interactive_loop`  READO 前執行，
+/// 此處僅套用模式與產生說明，不進行紀錄寫回。
 pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
     let recorded_state = recorded_permission_mode_state();
     let effective: Option<PermissionMode> = match recorded_state {
@@ -82,13 +71,8 @@ pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<Permi
         RecordedModeState::Absent => mode,
     };
     if let Some(effective) = effective {
-        eprintln!("D397 DEBUG apply_mode_with_notice: effective = {effective:?}, calling record_current_permission_mode");
         super::gate_notice::warn_overridden(settings, effective, warnings);
         super::apply_permission_mode(settings, Some(effective));
-        // D-397：在 READO 前立即寫回有效模式到背景工作階段紀錄，避免 pty 關閉前寫回尚未完成。
-        let _ = super::record_current_permission_mode(settings);
-    } else {
-        eprintln!("D397 DEBUG apply_mode_with_notice: effective = None (Absent), skipping record write-back");
     }
     warnings.extend(auto_mode_classifier_notice(settings));
 }
