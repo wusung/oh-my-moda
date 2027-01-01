@@ -76,6 +76,8 @@ pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<Permi
     if let Some(effective) = effective {
         super::gate_notice::warn_overridden(settings, effective, warnings);
         super::apply_permission_mode(settings, Some(effective));
+        // D-397：在 READO 前立即寫回有效模式到背景工作階段紀錄，避免 pty 關閉前寫回尚未完成。
+        let _ = super::record_current_permission_mode(settings);
     }
     warnings.extend(auto_mode_classifier_notice(settings));
 }
