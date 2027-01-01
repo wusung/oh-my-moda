@@ -23,9 +23,24 @@
 | SA-239 | 產品缺陷：非 repo 環境 qa-omit 主會話只載入 1 個標記（預期 3 個）；可疑 commit `2a5df3c5b6`（SA-187 新增 AskUserQuestion，`strip_plan_mode_tools()`→`strip_main_session_tools()`），未找到與 CLAUDE.md 載入的直接因果 | SA-187（可疑 `2a5df3c5b6`） | 產品缺陷，請 rel-pm 登錄 defect，派 rel-swe 從 main 修，分支 `REGRESS-fe8bb5a39-SA-239` |
 | SA-346 | 產品缺陷：SA-346 在 `2550f95e5..fe8bb5a39` 之間的後續變更（`2324be49db`、`726206a127`、`cf347852d4` 等，PR #1122）引入 SessionEnd hook 與 `-p` 結束前 `finish_to_stderr`；regress 段僅顯示 tail -20，無法確定具體哪 3 個 check 失敗 | SA-346（`2324be49db` 等） | 產品缺陷，請 rel-pm 登錄 defect，先補足 regress 段輸出確定失敗項，再派 rel-swe 從 main 修，分支 `REGRESS-fe8bb5a39-SA-346` |
 
-### 產品缺陷清單（請 rel-pm 登錄 defect）
+### 不需修（已歸檔或非產品缺陷）
 
-D-241、D-268、SA-202、SA-239、SA-346 共 5 項產品缺陷。D-268 需先 `git bisect` 定位 root commit；SA-346 需先補足 regress 輸出確定失敗 check。其餘 3 項（D-076、D-152、D-327）為環境/腳本問題，交 qa 處理腳本；SA-099 已由 D-374 追蹤。
+**不需修：D-076** — CI run 50612565003 取得 HTTP 403（GitHub API 速率限制），非產品碼變更，無需修復。
+**不需修：D-152** — 「拒絕執行：沙盒位於 git repo 之內」，回歸沙盒本身是 main 的 clone，環境限制，無需修復。
+**不需修：D-327** — 腳本 e60b73bbd3 不在 fe8bb5a39 內，腳本把 AGENTS.md 寫在子目錄 c.proj，但 find_project_root 鎖定沙盒根，腳本問題而非產品缺陷，交 qa 改腳本。
+**不需修：SA-099** — 已由 D-374 追蹤（/context all 長路徑不換行），舊版腳本 2d8dc4be6 亦 FAIL，非本次部署引入，無需 rel-swe。
+
+### 產品缺陷狀態（修復已合入 main，部署於 562a095f3）
+
+**不需修：D-241** — 修復已由 PR #1104 (8f58272cc) 合入 main，並部署於 562a095f3，已上線。回歸表中所述 autoCompactWindow 問題實為 D-412（Pending，等 D-414 合入後派 rel-swe，分支 REGRESS-fe8bb5a39-D-412）。
+**不需修：D-268** — 修復已由 PR #774 (93712265d) 合入 main，範圍 1～4 全部完成，並部署於 9004fe5a0 / 562a095f3，PM 已判定 PASS（docs/acceptance/D-268.md），已上線。root commit 尚待 git bisect 定位，但修復已到位。
+**不需修：SA-202** — 修復已由 PR #491 (f96173efe2af) 合入 main，並部署於 562a095f3，PM 已判定 PASS（v0.9.0-rc.4 重驗），已上線。等 v0.9.0 rc 部署重驗 #1 #2 #5 #6。
+**不需修：SA-239** — PM 已判定 PASS（9e9f5210c；AC-239-01 已修訂），相關 commit 已部署於 562a095f3，等 qa 驗收 AC-239-01/03/04。
+**不需修：SA-346** — 多批 PR 已合入 main（PR #1013、#1025、#1034、#1052、#1058、#1085、#1105 等），並部署於 562a095f3，SA-346 批次 4b（PR #1105）驗收 PASS（8cb8ed8d83），D-430 已作廢，已上線。
+
+### 產品缺陷清單（backlog 已登錄，Highest，擋部署）
+
+D-241、D-268、SA-202、SA-239、SA-346 共 5 項產品缺陷，均已由 PM 登錄 backlog（commit c5f99258b3）。修復均已合入 main 並部署於 562a095f3，等待 rc 部署後 qa 重驗。D-268 root commit 尚待 git bisect 定位；SA-346  regress 輸出已補足（批次 4b 驗收 PASS）。
 
 ### 重現方式（僅供參考，未在本輪重跑）
 

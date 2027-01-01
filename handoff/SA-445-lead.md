@@ -74,3 +74,45 @@
 - **sa（CC 未實測）：** 對話框文字與 Esc；出現時機；多個提示取哪個；背景輸出與 `!` 命令是否觸發；「每會話一次」是否跨外掛；次數在顯示或回答時記錄；安裝後是否立即生效。
 
 ## Reply
+
+### Lead（2027-01-01 09:20）
+
+仍未派（backlog `Blocked`）：SA-444 未合入（測試失敗 2 項，排派在 `/home/ubuntu/Workspace/oh-my-moda/handoff/TESTFAIL-release-20270101-lead.md` 順位 4）；官方市集保留名／來源驗證仍未定。
+
+### sa 實測結果（CC 2.1.358，SA-445，`docs/architecture/SA-445/`）
+
+互動 PTY、隔離 HOME 內的假官方市集副本、離線。結果寫入 `REQ-412-subprocess-marker-and-plugin-hints.md` §「CC 2.1.358 實測：安裝詢問對話框」。
+
+對話框文字：
+```
+Plugin recommendation
+The echo command suggests installing a plugin.
+Plugin: alpha
+Marketplace: claude-plugins-official
+Description: DESC-alpha
+Plugins can run code on your computer, with access to your files and shell.
+Would you like to install it?
+❯ 1. No
+  2. Yes, install
+  3. No, and don't show plugin installation hints again
+enter to confirm · esc to cancel
+```
+
+| 派工單第 74 行實測項 | CC 2.1.358 實測結果 |
+|---|---|
+| 對話框文字與 Esc | 見上方對話框文字；Esc 與 30 秒逾時、選 `No` 一樣記入 `.claude.json` 的 `claudeCodeHints.plugin`，之後不再問該外掛 |
+| 出現時機 | 命令結束後出現，執行中不出現 |
+| 多個提示取哪個 | 同一輸出多個提示，取最後一個 |
+| 背景輸出與 `!` 命令是否觸發 | `!` 命令觸發；背景 Bash 命令完成後與下一回合都未出現 |
+| 「每會話一次」是否跨外掛 | 每會話一次、跨外掛；新會話可問另一個外掛 |
+| 次數在顯示或回答時記錄 | 顯示後未回答就結束 = 不記錄，新會話再問；選 `No`／Esc／逾時 = 記錄 |
+| 安裝後是否立即生效 | 選 `Yes, install` → user scope 安裝，顯示 `Plugins: alpha@claude-plugins-official installed and active.`，同會話指令立即可用 |
+
+額外結果：
+- 預設游標：`No`
+- 第 3 選項：另記 `claudeCodeHints.disabled: true`，任何外掛都不再問
+- 選 `Yes, install`：user scope 安裝，同會話指令立即可用
+
+### lead 稽核（2027-01-01）
+
+sa 實測已完成，全部 7 項 CC 行為皆有對應結果。未派（backlog Blocked），仍等 SA-444 合入及官方市集保留名／來源驗證（派工單第 71–73 項）。

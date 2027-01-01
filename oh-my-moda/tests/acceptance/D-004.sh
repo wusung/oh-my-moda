@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # 驗收腳本 D-004（REQ 檔：/home/ubuntu/Workspace/oh-my-moda/handoff/D-004-lead.md；Acceptance Criteria 見該交接單 §Acceptance Criteria）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; fail=0
+CTL=""
+# 不得以 repo 根目錄當沙盒，避免在主 tree 殘留 D-004-ctl.*（REGRESS handoff 要求）
+if [ -d "$SB/.git" ] || [ -d "$SB/oh-my-moda/.git" ]; then
+  ng repo "沙盒路徑不可為 repo 根目錄（$SB），請指定獨立沙盒，避免在主 tree 殘留 D-004-ctl.*"
+  exit 1
+fi
+trap '[ -n "$CTL" ] && rm -rf "$CTL"' EXIT
 
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

@@ -2,9 +2,9 @@
 **PR:** #1136 https://github.com/wusung/oh-my-moda/pull/1136
 **分支：** D-383-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-383-swe-20262775
-**Head：** 9d6623bc8e31cc310e987d4fa8fbc8bb22f2d375
+**Head：** f3499d7220a1510b11554ba0098a0bedf48a40b8
 **標題：** 未受信任資料夾的專案技能不得自行放行命令
-**開立：** task_pr.py 2027-01-01 05:34:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 09:26:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-383
@@ -20,11 +20,12 @@
 
 ## 本次修正與原因
 
-PR #1136 與 main 衝突退回（D-383-verify-fail.md：「分支 D-383-swe-20262775 的 PR #1136 與 main 衝突（head baf753e...），GitHub 無法合併；沒有開著的 swe tab 負責此分支」，退回原因：衝突，分類：實作缺陷）。在 worktree 執行 `git merge main`（不 rebase／force），合併完成並提交為 6458f4a2a0；補寫 2027-01-01 swe-20262807 筆記並與修正同一個 commit（9d6623bc8e）。重推同一張 PR #1136，宜重新 review 新 head。
+PR #1136 與 main 衝突退回（D-383-verify-fail.md：「分支 D-383-swe-20262775 的 PR #1136 與 main 衝突（head 9d6623bc8e…），GitHub 無法合併；沒有開著的 swe tab 負責此分支」，退回原因：衝突，分類：實作缺陷）。在 worktree 執行 `git merge main`（不 rebase／force）：HEAD f3499d7220 已包含最新 main，回應「已是最新」，工作樹乾淨；補寫 2027-01-01 swe-20262846 筆記並與修正同一個 commit（f3499d7220）。已跑 d383_ 整合測試到 QUICK PASS（GitHub run 53068586083：5 passed）。重推同一張 PR #1136，宜重新 review 新 head。
 
 ## git log --oneline main..HEAD
 
 ```
+f3499d7220 D-383: 補寫 2027-01-01 swe-20262846 筆記（merge main 已完成於 HEAD，重推 PR #1136 待執行）
 9d6623bc8e D-383: 合併 main 解決 PR #1136 與 main 衝突，補寫 2027-01-01 swe-20262807 筆記
 6458f4a2a0 Merge branch 'main' into D-383-swe-20262775
 5759148d46 Merge branch 'TESTLIST-anchors' into D-383-swe-20262775
@@ -41,6 +42,6 @@ baf753e710 Merge branch 'main' into D-383-swe-20262775
 - 專案技能與 `.claude/commands` 的 `allowed-tools`，只在資料夾本身受信任時計入；只由上層資料夾取得信任不算。
 - 使用者層與內建技能、使用者設定的 allow 規則不受影響。
 - 依 REQ-410 FR-410-03，比 Claude Code 嚴格。
-- oh-my-moda-cli `d383_`：5 項通過（QUICK PASS，GitHub run 53041496523）
+- oh-my-moda-cli `d383_`：5 項通過（QUICK PASS，GitHub run 53068586083）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
