@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1138-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9ede8d0e76deeeb0892984ac57f7e9ea4e55a27b
+**Review：** PASS
+
+D-390（PR #1138）：全部改動落在合併單宣告的 scope 內，即解與 main 的 `tests/it/main.rs` 模組註冊衝突（d390_result_subtype、sa369_catalog 保留 mod 註冊、sa366 保留 placeholder 註解、無衝突標記殘留），並套用 `result.subtype` 為 `success` 的 API 錯誤判斷。`is_api_error` 僅以 `downcast_ref` 判斷錯誤型別（含 anyhow 錯誤鏈，不比對文字）；空回應、無 finish_reason、輸出上限、JSON 解析失敗四處純字串錯誤改用 `ResponseError`；`print_failure` 先判 `is_api_error` 再比「maximum iterations」，`--max-turns` 收尾失敗仍為 `error_max_turns`；互動模式文字不認 `ResponseError`，畫面與改動前相同。d390_result_subtype 7 項測試與 d216、sa012 期待值已改為 `success`；D-048/D-107 驗收腳本依部署版 commit（1bb91b53e）分岔接受 `success` 或 `success|error_during_execution`；CI 已顯示 d390_ QUICK PASS，故不以「測試會失敗」作 FAIL 理由。未發現可重現缺陷、未達成的驗收條件、資安或資料遺失問題；亦無 scripts/hooks/.claude/.github/AGENTS.md 改動、備份暫存檔、巢狀重複目錄、crates/ 外 .rs，以及實際憑證。
+
+**備註：**
+- docs/usage.md:4881 的「private-key」為既有 mTLS 文件（私鑰路徑與密碼說明），非本 PR 新增，亦非實際憑證，不列為問題。
+- PR 未宣告 REQ 編號（diff 中僅於既有文件出現 REQ-034 參照），故未額外讀取 REQ 需求文件。
+- docs/notes/swe/D-390.md 記載的四次退回／重推歷史為本分支敘事，不影響合入判定。

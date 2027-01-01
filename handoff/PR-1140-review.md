@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1140-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 55a44698622b8f0cf86fc22793e5eb84461b6332
+**Review：** PASS
+
+本 PR（D-346、D-348；12 檔，+287/−41）全部讀完，並核對 REQ-309（SA-346，FR-309-13／14）與 D-346 合併單的驗收條件：
+
+- `--permission-prompts none`、`permissions.denyInsteadOfPrompting`、`auto` 模式命中 ask 規則時，`PermissionRequest` hook 照常執行並可核准；沒有核准則拒絕，不開詢問畫面（`loop_/permission_request.rs` `asks_hook` 不再以 `deny_instead_of_prompting` / `prompts == Deny` 排除；`someone_answers` 在該兩種情況皆為假；`d009_manual_reason` 收到 `asks_hook` 時回 `NeedsPrompt` 進入 hook 路徑；`denied_instead_of_prompting` 補沒核准時的固定拒絕，`none` 的訊息由 `prompt_answer.rs:128-130` 的 `NONE_DENIED_MESSAGE` 給出，與需求「none 的固定訊息」一致）。
+- 一律詢問類損失（`auto` 進入 worktree 等）仍不可由 hook 核准（`may_approve` 與 `unclassified` 守門）；分類器未給出結果時 hook 不得代替核准。
+- 多個 hook：`deny` 立即拒絕並優先；多個 `allow` 採最先完成者及其 `updatedInput`，與設定順序無關（hooks crate `run_permission_request` `first_allow`；hooks crate 測試已由「設定順序最後一個」改為「最先完成者」）。
+- `updatedInput` 改寫後在 `auto` 模式重新判定，分類器失敗則拒絕（`approve_rewritten` 新增 `unclassified` 與 `denied` 分支）。
+- 測試：新增 `sa346_permission_unattended.rs` 涵蓋六種無人回答但有詢問的情況（核准／不作決定／拒絕與訊息）、關鍵路徑刪除不得由 hook 核准、`auto` 一律詢問損失由使用者保留、改寫後重新分類；`sa346_permission_request.rs` 移除已不適用的「不詢問」斷言，hooks crate 測試對應更新。合併單援引的 CI（sa346_ 145 passed、oh-my-moda-hooks --lib 255 passed）已顯示 PASS，不以「測試會失敗」作為 FAIL 理由。
+- 自動檢查：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、未改 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略路徑；docs/usage.md:4880 的 `private-key` 字樣非本 PR 所引入（diff 區間為 3899～3955，屬既有內容）。
+- 合併衝突：合併單記載僅 `main.rs` 衝突並已採 main 版，本 diff 不改動任務原始邏輯，與 main 可合併（merge-guard 通過）。
+
+**備註：**
+- `denied_instead_of_prompting` 對 `NeedsPrompt` 與 `AutoAsk`/`ClassifierFailed` 的拒絕訊息格式略有不同，僅文面差異，不影響判定。
+- `none` 模式下 hook 無決策時經 `ask_user` → `answer_always_ask_with` 拒絕，訊息為 `NONE_DENIED_MESSAGE`；因先被 `prompts == Deny` 攔截，互動終端也不會誤開詢問畫面。
+- 審查結果以合併單所引 GitHub Run 為據；本 tab 僅執行靜態審查，未自行執行 `cargo test`。
