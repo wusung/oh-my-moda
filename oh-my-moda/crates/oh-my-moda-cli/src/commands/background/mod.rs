@@ -67,7 +67,7 @@ pub(crate) fn run(cmd: BackgroundCommands) {
     let store = BackgroundSessionStore::with_default_dir();
     match cmd {
         BackgroundCommands::Agents => agents::run(&store),
-        BackgroundCommands::Attach { id } => attach::run(id, &store),
+        BackgroundCommands::Attach { id } => attach::run(id),
         BackgroundCommands::Logs { id } => logs::run(id, &store),
         BackgroundCommands::Stop { id } => stop::run(id, &store),
         BackgroundCommands::Kill { id } => kill::run(id, &store),

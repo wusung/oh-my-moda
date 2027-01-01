@@ -219,6 +219,7 @@ impl Sandbox {
         let mut record = self.record(id);
         edit(&mut record);
         let file = format!("home/.moda/background-sessions/{}.json", record["id"].as_str().unwrap());
+        let abs = self.path(&file);
         self.write(&file, &record.to_string());
     }
 

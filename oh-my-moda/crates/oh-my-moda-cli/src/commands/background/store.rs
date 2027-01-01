@@ -224,9 +224,8 @@ impl BackgroundSessionStore {
 
     pub(crate) fn get(&self, id: &Uuid) -> Option<BackgroundSessionRecord> {
         let path = self.record_path(id);
-        fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<BackgroundSessionRecord>(&raw).ok())
+        let raw = fs::read_to_string(&path).ok()?;
+        serde_json::from_str::<BackgroundSessionRecord>(&raw).ok()
     }
 
     /// Set the status of the session identified by `ref_`.

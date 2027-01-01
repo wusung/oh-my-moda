@@ -21,9 +21,12 @@ fn plan_bg(sb: &Sandbox) -> String {
 
 /// 以 attach 接回已結束的工作階段，等到互動畫面出現後放棄（只為了觸發
 /// attach 啟動時讀取紀錄並寫回有效模式）。
+/// attach 會 follow_log 直到背景行程結束，因此先停止背景會話讓 follow_log 返回，
+/// 否則 attach 行程會卡在 follow_log，不會啟動 --resume 子行程。
 fn attach_idle(sb: &Sandbox, id: &str) {
     let mut pty = Pty::start(&sb, &["attach", id]);
     pty.wait_text(READY);
+    let _ = sb.run(&["stop", &id]);
     drop(pty);
 }
 
@@ -57,6 +60,8 @@ fn default_mode_written_and_absent_for_old_records() {
 fn attach_record_overrides_cli_flag() {
     let sb = Sandbox::new();
     let id = plan_bg(&sb); // 紀錄 = plan
+    // 等待背景工作者結束，防止它在 edit_record / attach 寫回後再把 permission_mode 覆蓋回 plan。
+    wait_for("背景工作者退出", || sb.record(&id)["status"] == "exited");
     // 模擬會話中切換為 manual。
     sb.edit_record(&id, |r| {
         r["permission_mode"] = "manual".into();
@@ -91,6 +96,8 @@ fn respawn_preserves_permission_mode() {
 fn unrecognised_record_mode_is_not_adopted() {
     let sb = Sandbox::new();
     let id = plan_bg(&sb); // 紀錄 = plan
+    // 等待背景工作進程退出，防止它在 edit_record 後再把 permission_mode 寫回 plan，蓋掉 zzz。
+    wait_for("背景工作進程退出", || sb.record(&id)["status"] == "exited");
     sb.edit_record(&id, |r| {
         r["permission_mode"] = "zzz".into();
     });
