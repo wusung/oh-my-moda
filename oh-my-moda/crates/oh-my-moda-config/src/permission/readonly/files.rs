@@ -65,7 +65,8 @@ impl<'a> Scope<'a> {
             return Err(format!("{text} may have been changed by an earlier command"));
         }
         let actual = resolve_path(Path::new(text), &self.dir.path).ok_or_else(|| format!("{text} cannot be resolved"))?;
-        if !self.place.dirs.iter().any(|d| path_within(&actual, d)) {
+        // blockReadsOutsideWorkingDirectories 未開啟時，不限制路徑必須在工作目錄內（readonly 判定只減少詢問，不是安全邊界）。
+        if self.place.block_reads && !self.place.dirs.iter().any(|d| path_within(&actual, d)) {
             return Err(format!("{text} is outside the working directory"));
         }
         match std::fs::symlink_metadata(&actual) {

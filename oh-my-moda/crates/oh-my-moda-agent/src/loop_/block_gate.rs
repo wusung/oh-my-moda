@@ -144,25 +144,32 @@ fn require_ask(
     outcome: SyncOutcome,
     why: &read_block::Why,
 ) -> SyncOutcome {
-    // HookAsk / AutoAsk 保留原決策；Deny / NeedsPrompt / ClassifierFailed 的原因要附上讀取封鎖的 KEY，
-    // 否則 plan mode 先行的 Deny 會蓋掉 read block 的原因，且 auto 不得代答。
-    let earlier = match outcome {
+    // HookAsk / AutoAsk 保留原決策；Deny 規則已有自己的訊息，不附 KEY；NeedsPrompt（如 plan 模式）
+    // 與 ClassifierFailed 需附上讀取封鎖的 KEY，否則 plan mode 先行的詢問會蓋掉 read block 的原因，
+    // 且 auto 不得代答。
+    let (earlier, deny_keeps) = match outcome {
         SyncOutcome::Ready(ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_)) => return outcome,
-        SyncOutcome::Ready(ToolPermission::Deny(reason) | ToolPermission::NeedsPrompt(reason, _) | ToolPermission::ClassifierFailed(reason)) => Some(reason),
-        SyncOutcome::Ready(ToolPermission::Allow) | SyncOutcome::Classify(..) => None,
+        SyncOutcome::Ready(ToolPermission::Deny(reason)) => (Some(reason), true),
+        SyncOutcome::Ready(ToolPermission::NeedsPrompt(reason, _) | ToolPermission::ClassifierFailed(reason)) => (Some(reason), false),
+        SyncOutcome::Ready(ToolPermission::Allow) | SyncOutcome::Classify(..) => (None, false),
     };
     // 原本的原因已含沙箱外執行的標示，不重複加
     let label = earlier.is_none() && unsandboxed::requested(ctx.tool_name, &ctx.tool_args);
-    let reason = match earlier {
-        Some(earlier) => format!("{earlier}; {why}"),
-        None => why.to_string(),
+    let reason = if deny_keeps {
+        earlier.unwrap_or_else(|| why.to_string())
+    } else {
+        match earlier {
+            Some(earlier) => format!("{earlier}; {why}"),
+            None => why.to_string(),
+        }
     };
     // plan 模式下頭端（headless / `-p`）不能互動詢問，read block 的詢問即直接拒絕，
     // 訊息保留讀取封鎖原因（KEY），不可交給 auto 分類器代答。
     let never_asks = mode == PermissionMode::DontAsk
         || prompts == PermissionPrompts::Deny
         || (settings.permissions.headless && mode == PermissionMode::Plan);
-    let permission = if never_asks || settings.permissions.deny_instead_of_prompting {
+    let is_deny = never_asks || settings.permissions.deny_instead_of_prompting;
+    let permission = if is_deny {
         ToolPermission::Deny(reason)
     } else {
         ToolPermission::NeedsPrompt(reason, Default::default())
