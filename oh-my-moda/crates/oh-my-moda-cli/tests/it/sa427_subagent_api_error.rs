@@ -138,8 +138,14 @@ fn credentials_in_the_message_are_redacted() {
 
 #[test]
 fn a_dropped_connection_is_not_reported_as_an_api_error() {
-    let out = agent_error(vec![Reply::Drop]);
-    assert!(out.contains("error") && !out.contains("Agent terminated"), "{out}");
+    let sb = Sandbox::new();
+    std::fs::write(sb.path("proj/note.txt"), "note").unwrap();
+    let (_stub, port) = Stub::start(vec![Reply::Drop]);
+    let mut cmd = sb.command(port, &["-p", "go"]);
+    cmd.env("CLAUDE_CODE_MAX_RETRIES", "1").stdin(Stdio::null());
+    let out = cmd.output().unwrap();
+    let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(all.contains("error") && !all.contains("Agent terminated"), "{all}");
 }
 
 #[test]
