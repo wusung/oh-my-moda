@@ -4771,6 +4771,26 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 
 （對應 SA-351）
 
+### 依工具輸入參數的 deny／ask 規則：`Tool(param:value)`（SA-415 / REQ-401，v0.12.0 起，尚未出版）
+
+`permissions.deny`、`permissions.ask`、`--disallowedTools` 與代理定義的 `disallowedTools` 可以比對工具輸入的直接欄位：
+
+| 規則 | 效果 |
+|---|---|
+| `Agent(model:opus)` | 擋下指定 `opus` 的子代理 |
+| `Bash(run_in_background:true)` | 擋下背景命令 |
+| `Skill(args:secret)` | 擋下引數為 `secret` 的技能呼叫 |
+| `mcp__github__create_pull_request(repo:acme*)` | 擋下對 `acme` 開頭 repo 的呼叫 |
+
+- **比對：** 每條規則一個參數；冒號兩側空白忽略；`*` 比對任意字元，沒有 `*` 時要整值相符；比對模型送出的值，不展開別名。沒有送該參數時不命中。內建工具比對字串、數字、布林，值是陣列或物件時視為命中。MCP 工具的名稱與值不分大小寫，陣列任一元素相符即命中，物件直接命中。
+- **只會更嚴格：** 在任何自動放行（allow 規則、`acceptEdits`、`bypassPermissions`）之前判定。`allow` 不支援參數寫法。
+- **主要內容欄位不能這樣寫：** `command`、`path`／`file_path`、`notebook_path`、`url`。這類規則不生效並在啟動時警告，請改用 `Bash(rm *)`、`Read(./path)`、`Edit(./path)`、`WebFetch(domain:…)`。
+- **MCP 只能用於單一工具：** `mcp__s(repo:x)`、`mcp__s__*(repo:x)` 不生效，啟動時警告。以前寫 `mcp__s__*(…)` 的 `deny` 規則現在不再擋任何呼叫，請改成逐一列出工具。`ommd doctor` 會列出所有不生效的規則。
+- **參數名稱打錯不會警告：** 冒號前不是該工具的欄位時，整段照舊有語法解讀。`單字:*`（例如 `Bash(timeout:*)`）保留原本的前綴語意。
+- **`create_subagent`：** `Agent(…)` 規則不涵蓋它。
+- **代理定義：** `disallowedTools` 的參數項只限制該代理與它的子代理；以 `--agent` 啟動時套用到主會話與子代理。
+- **改寫後的參數：** hook 的 `updatedInput` 會重新判定。核准工具改寫參數後，只重新檢查檔案工具的規則；其他 `deny`（包括參數規則）不重新檢查，與 Claude Code 相同。
+
 ### MCP 工具參數級 deny/ask 規則（SA-272）
 
 支援設定檔中對單一 MCP 工具參數的 deny 與 ask 規則（例如 `mcp__github__create_pull_request(repo:acme*)`），允許更細緻的 MCP 工具呼叫權限控管。依賴 REQ-005（MCP）、REQ-153（權限規則）。
