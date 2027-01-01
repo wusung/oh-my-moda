@@ -1,6 +1,7 @@
 **Task ID:** SA-159
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，安全（URL 全部內容由攻擊者控制）。**可派**
+**前置：** #1144。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-159-swe-<n>`（`<wt>`，分支 `SA-159-swe-<n>`，從 main 建）
 
 # deep links（`ommd://open?q=&cwd=&repo=`），一期僅 Linux

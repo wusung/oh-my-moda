@@ -32,6 +32,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1163 review PASS（與目前 head 一致），等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1163-review.md`。
+
 ### Lead 審查 `0a18587e4`（測試，2027-01-01）：通過，接著改產品
 
 - 測試涵蓋 bypass、allow 規則、同批兩個呼叫、子代理與互動模式，對照都只差一個條件。

@@ -19,3 +19,22 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1189-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** cd841f994e96a65f47fa97aa117b63ea9959e3bf
+**Review：** PASS
+
+D-375（PR #1189）全部 25 個檔案的 diff 已逐一讀完，並與 PR 說明與驗收條件逐條對照：
+
+- 設定檔、`~/.ommd.json`、信任清單（local_rules）、憑證庫（auth/store）、外掛註冊檔（plugin/state、hook_notice）、`auto-mode reset`（reset）、NotebookEdit：既有檔皆改由 `file_update::in_place::overwrite` 在同一 inode 寫入；不存在時呼叫端照原本方式以暫存檔＋rename 建立（store.rs、entry_edit.rs、local_choices.rs）。
+- 寫入持共享 `flock` 與 OFD 記錄鎖，上限 10s（`WAIT`），逾時回 `TimedOut`，不阻塞 HTTP；沙箱佔位持共享鎖可並存，釋放佔位需排他鎖，不會在寫入途中刪檔（in_place.rs）。
+- 寫入失敗時寫回舊內容並回報錯誤；目錄不可寫或暫存檔路徑被目錄佔據時不寫入、回錯誤，保留「寫入失敗則原檔不變」（in_place.rs；save_registry 增加暫存檔被目錄佔據的防禦）。先前 4 項「寫入失敗應保留原檔」CI NEWFAIL 已由本單的修正 commit 消除。
+- 讀取憑證庫（store_key）與外掛註冊（load_registry、mark_notified）改用 `credentials::read_complete`，內容非完整 JSON 時稍候重讀一次。
+- `reset-project-choices`（clear）在寫入前以 `symlink_metadata` 檢查 `.claude` 目錄與 `settings.local.json` 本身，是連結則拒絕（reject_links）。
+- 權限不足的既有檔（例如 0400）以 `read+write` 開啟失敗，回報錯誤而不取代；docs/usage.md 已補上 v0.12.0 行為說明與「其他程式改名取代仍失去保護」的警告。
+- 新增單元測試 10 項與整合測試 d375_in_place.rs（6 項 d375_ 沙箱案例，bwrap 不可用時 SKIPPED，OMMD_TEST_REQUIRE_BWRAP=1 時失敗）；tests/it/main.rs 依慣例加入 `// d375` 等預留行。
+
+無可重現缺陷、無未達成驗收條件、無安全或資料遺失問題、無與任務無關的改動、無 scripts/hooks/AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無衝突標記。CI 自檢（lib 測試與 d375_）於本 head 已顯示通過，因此不以「測試會失敗」作為 FAIL 理由。非資源類／策略面路徑，合併由 platform 以腳本執行。
+
+**備註：**
+- docs/usage.md:4869 的「私鑰」標記屬既有 mTLS 說明文，非本單新增，與本 PR 無關，不列為問題。
+- auth/store.rs 新增 `use std::io::Write;` 目前未被引用，屬編譯警告層級的小錯，不影響判定，建議併同清理。
+- 本單不裁定與 main 的合併性及 CI build/test/lint/merge-guard，由平台腳本另行判定。
