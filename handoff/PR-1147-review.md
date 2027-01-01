@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1147-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f6a3566eebb12e07524f546db605a9a60ab8795d
+**Review：** PASS
+
+改動共 6 檔（+308/−3）：docs/notes/swe/D-387.md（新增 SWE 筆記）、docs/usage.md（一行說明）、oh-my-moda/crates/oh-my-moda-agent/src/loop_/permission_request.rs（核心：ask_user 第一分支由 `approved.as_ref().is_some_and(|l| l.always_ask)` 改為 `!self.hook_may_approve(call, approved.as_ref())`，使 `auto` 與 hook 共用判定）、oh-my-moda/crates/oh-my-moda-cli/tests/fixtures/d183_approver.py（APPROVER_BEHAVIOR 預設 allow，既存呼叫者行為不變）、oh-my-moda/crates/oh-my-moda-cli/tests/it/d387_auto_prompts.rs（新增，172 行）、oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs（註冊新模組與 TESTLIST 錨點）。
+
+與驗收條件（D-387-merge-platform.md）對照：(1) `--permission-prompts auto` 不再核准工作目錄本身的刪除；關鍵刪除（CriticalRemoval／AlwaysAsk／always_ask）由使用者或 `--permission-prompt-tool` 核准，`hook_may_approve` 於此類目標回傳 false，走 `answer_always_ask`；(2) `auto` 與 hook 共用同一判定，一般刪除仍由 `auto` 核准（Target::Sub 對照於四種模式皆 removed）；(3) 無法判定目標的刪除行為不變（非關鍵刪除仍走 `answer_prompt`）；(4) 測試確實執行 `rm -rf`，`Case::new` 先斷言刪除目標與 HOME 都在測試暫存目錄內。本 PR 無 REQ 編號關聯，故無 requirements/sa 條文需核對（merge 單提及的 SA-346／REQ-309 為既有程式碼註解，非本 PR 需求）。檢查清單皆過：無 crates/ 外的 .rs、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無資源／策略路徑、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證（usage.md:4865 private-key 為既有內容，與本次約第 114 行之變更無關）、無與任務無關的改動。
+
+CI：GitHub 紀錄顯示 PR #1147 當前 head f6a3566e check rollup conclusion SUCCESS；舊 CI NEWFAIL run 53028792672（active_registry 並行清理競態，該檔與 main 完全相同、與本任務無關）已於重推前以 quick_test.py 重驗 QUICK PASS run 53052231252，且同一 head CI 已顯示 PASS，依審查規則不得以此列為 FAIL 理由。PR 頭與 GitHub 實際 head（workaudit-gh.json）一致。
+
+**備註：**
+- D-387 筆記已將「目標無法判定的刪除（如 `rm -rf "$DIR"`）不算關鍵刪除，`auto` 照舊核准」列為已知未涵蓋範圍，屬設計取捨，非本 PR 缺陷。
+- 本審查只負責判定，不合併；合併由 platform 依腳本或使用者在 GitHub 執行。
