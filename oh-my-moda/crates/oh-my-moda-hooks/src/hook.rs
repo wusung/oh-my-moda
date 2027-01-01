@@ -125,6 +125,14 @@ impl HookPaths<'_> {
     }
 }
 
+/// 輸入給 `SubagentStart` hook（子代理啟動前觸發）。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SubagentStartInput<'a> {
+    pub session_id: &'a str,
+    pub agent_id: &'a str,
+    pub agent_type: &'a str,
+}
+
 /// Result of running all matching `PreToolUse` hooks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreToolUseOutcome {
@@ -273,6 +281,38 @@ impl Hooks {
         PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts, stop, system_messages }
     }
 
+    /// 子代理啟動前執行全部符合的 `SubagentStart` hook。
+    ///
+    /// 不送進度心跳（REQ-129 FR-129-10），只執行 hook 本身；失敗不阻擋子代理啟動，
+    /// 僅回傳失敗清單供呼叫端記錄。
+    pub async fn run_subagent_start(&self, input: SubagentStartInput<'_>) -> Vec<String> {
+        const EVENT: &str = "SubagentStart";
+        let mut failures: Vec<String> = Vec::new();
+        if !self.configured(EVENT) {
+            return failures;
+        }
+        let context = json!({
+            "hook_event_name": EVENT,
+            "session_id": input.session_id,
+            "agent_id": input.agent_id,
+            "agent_type": input.agent_type,
+        });
+        for matched in self.matching_hooks(EVENT, input.agent_type) {
+            let outcome = self.run_handler(EVENT, &matched, &context).await;
+            match outcome {
+                HookOutcome::Success { .. } | HookOutcome::Exit2 { .. } => {}
+                HookOutcome::Exited { code, stderr, .. } => {
+                    failures.push(format!("{EVENT} hook exited {code:?}: {stderr}"))
+                }
+                HookOutcome::Failed { code, stderr } => {
+                    failures.push(format!("{EVENT} hook failed {code:?}: {stderr}"))
+                }
+                HookOutcome::TimedOut(limit) => failures.push(format!("{EVENT} hook timed out after {limit:?}")),
+            }
+        }
+        failures
+    }
+
     /// 這次觸發要不要送進度訊息（SA-138）：有符合且不是 `async: true` 的 hook。`tool` 是工具類事件的 ommd 工具名。
     pub fn reports_progress(&self, event: &str, tool: Option<&str>) -> bool {
         let target = tool.map(claude_tool_name).unwrap_or_default();
@@ -294,7 +334,7 @@ impl Hooks {
     }
 
     /// 設定檔、代理或外掛有沒有設定這個事件；不看 matcher 與政策，只用來略過不必要的準備。
-    pub(crate) fn configured(&self, event: &str) -> bool {
+    pub fn configured(&self, event: &str) -> bool {
         let has = |groups: &[(String, HookMatcher)]| groups.iter().any(|(name, _)| name == event);
         self.settings.hooks.hooks.contains_key(event) || has(&self.agent) || self.plugins.iter().any(|p| has(&p.groups))
     }
