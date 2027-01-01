@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1154-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** aec2f44699ac7a398b187d9b01bca8149039ef53
+**Review：** PASS
+
+D-407（PR #1154）：merge 衝突已於 worktree 用 `git merge main` 解決並提交（HEAD aec2f44699，main 為 HEAD 祖先，可合併）；全檔掃描無 `<<<<<<<`/`>>>>>>>` 殘留。D-407 功能變更完整保留：skill frontmatter 布林欄位接受 true/yes/on/1（不分大小寫，可加引號），欄位寫了但非真值（含留空）一律為否，沒寫才用預設（user-invocable 預設 true、disable-model-invocation 預設 false）；docs/usage.md 第 5478 行與 docs/notes/swe/D-407.md 已同步說明。d407_skill_flags 註冊於 tests/it/main.rs 字母序位置（d378 與 d408 之間），與 d408_subagent_send 並存，無衝突標記。CI quick_test（run 53134021532）d407_skill_flags 2 passed，不以測試失敗作為 FAIL 理由。未引入 scripts/hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs 或憑證；無未達成驗收條件，無可重現的實作缺陷。
+
+**備註：**
+- docs/usage.md:4881 被自動檢查標記為「疑似憑證（private-key）」，實為 mTLS 用戶端金鑰環境變數（CLAUDE_CODE_CLIENT_KEY 等）的文件說明，屬既存內容且本次 diff 未觸碰，非實際憑證，無需處理，不列為 FAIL。

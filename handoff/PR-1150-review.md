@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1150-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2e0c95a3780b5c2c560088f2339cef1d2295bbb8
+**Review：** PASS
+
+判定摘要：D-409 將 `deniedModels` 封鎖判斷延伸至 Default 路徑的自訂供應商。`Settings::resolve_default`（provider/policy.rs 新增）先展開家族別名、以 `resolve_provider` 辨識自訂供應商，再以 `model_policy.resolve_default_with` 同時比對傳入名稱與供應商後的名稱（含別名展開後結果）；`first_available_with` 讓開啟 `enforceAvailableModels` 時的改選跳過被封鎖條目；未開 `enforce` 時 Default 不在 `availableModels` 仍維持原樣；含 `/` 但非已設定自訂供應商的名稱走既有 `moda` 路徑，行為不變。三處 Default 解析呼叫（settings.rs:334 FR-175-07 警告、model_settings.rs `resolved_model`、`startup_model_error`）皆已改用感知自訂供應商的版本。新增 `tests/it/d409_denied_models.rs` 五項逐項測試與 `model_settings/tests.rs` 單元測試，分別對應驗收條件 1～4；AC-5（`modelOverrides`、auto 模式分類器等）由 D-411 處理，本 PR 未觸碰，不列為缺失。CI 說明中 quick_test d409_ 5 passed（run 53134438664），未發現測試失敗跡象，故不以「測試可能失敗」作為 FAIL 理由。自動檢查：無巢狀重複目錄、無備份／暫存檔、無衝突標記、未改 scripts／hooks／.claude／.github／AGENTS.md；docs/usage.md:4881 私密金鑰標記為預先存在（本 PR 改行約 6605），非本 PR 缺陷。
+
+備註：
+- docs/usage.md 新增「v0.12.0 起（尚未出版）」修正註記，屬文件說明，不影響行為。
+- docs/notes/swe/D-409.md 記載四次退回與重推，與修正納入同一 commit，符合交接單教訓。
+- 裸模型名（不含供應商前綴）無法解析為自訂供應商，封鎖僅比對字面本身；與既有 `model_allowed` 語義一致，非本 PR 缺陷。
