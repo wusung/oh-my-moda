@@ -266,6 +266,7 @@ mod d337_background_notice;
 mod d339_config_secrets;
 mod d378_plans_dir_scope;
 mod d420_session_start_long;
+mod escape_stops_a_search;
 mod doctor;
 mod fork_session;
 mod from_pr;
