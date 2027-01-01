@@ -2,9 +2,9 @@
 **PR:** #1193 https://github.com/wusung/oh-my-moda/pull/1193
 **分支：** D-384-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-384-swe-20262796
-**Head：** b78e001d90c145b69ff69e533f464ce9f2548b01
+**Head：** 327cd587280174deab05bb04f7a3b42eecd3e430
 **標題：** 互動 plan 模式的 write/edit 改為詢問
-**開立：** task_pr.py 2027-01-01 15:21:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 18:29:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-384：互動 plan 模式的 write/edit 改為詢問使用者（對齊 Claude Code）。lead 審查通過。

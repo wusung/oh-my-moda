@@ -2,9 +2,9 @@
 **PR:** #1176 https://github.com/wusung/oh-my-moda/pull/1176
 **分支：** D-411-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792
-**Head：** 487dccfc352cd526dd772a5ca4b3052f122bb03a
+**Head：** b06b417b0b7ed7e2dfdada171ca38da2e742c4f2
 **標題：** 送出模型請求前一律檢查 deniedModels
-**開立：** task_pr.py 2027-01-01 15:24:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 18:30:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-411
