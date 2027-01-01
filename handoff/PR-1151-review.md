@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1151-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 692f54c929eecb99538d988c76c95f00df853570
+**Review：** PASS
+
+本 PR（D-400，7 檔，+166/−7）把 `webfetch` 核准選單的主機顯示獨立出來：新增 `fetch_host()`，以 `reqwest::Url`（與送出請求相同的解析器）取 `host_str()`，不含帳號密碼與埠（`https://trusted.example@evil.example/` 顯示 `evil.example`）、解析失敗寫 `(invalid URL)`；`summary` 與選單主機行共用同一函式，文字詢問摘要 `Fetch from <主機>` 未變。選單在標題下一列印 `the model wants to fetch content from <主機>`，折行不省略；內容超過畫面高度時，在原因列前再印一次主機行。新增三則 dialog 單元測試（真實主機／userinfo 與埠去除／無效網址、長主機折行不截斷、超高畫面重印一次）與 CLI 整合測試 d400_fetch_host（拒絕不發請求、核准只 fetch 一次），內容與 REQ-307（FR-307-02、AC-307-D400、2027-01-01 PM 裁決：標題下一列、用詞照 CC）及 D-400 驗收條件一致。diff 未動到 scripts/hooks/.claude/.github/AGENTS.md，無巢狀重複目錄、備份暫存檔或衝突標記；docs/usage.md:4877 私密金鑰提示為既有行，非本 PR 新增。
+
+備註：
+- 本端僅有靜態檢視；CI build/test/lint 與 merge-guard 由推進器腳本另行判定，不在此判定內（任務單記載 quick_test d400_fetch_host QUICK PASS，run 53080681446）。
+- 與 main 的合併衝突及 sa376_mtls CI NEWFAIL 是先前兩次退回原因，已在 worktree 與目前 main 自動合併，與本 diff 無實作缺陷。
+- d400_fetch_host 的本機伺服器執行緒無就緒同步，極端負載下可能出現連線競爭導致 hits 計數不準，屬推測性時效風險，非確定性缺陷。

@@ -2,9 +2,9 @@
 **PR:** #1214 https://github.com/wusung/oh-my-moda/pull/1214
 **分支：** D-397-swe-20262906
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-397-swe-20262906
-**Head：** 745512f0d38b0c2621f5ebc3cce80ffebef20bab
+**Head：** 3fefa62c15c08043215a647b1290886f6e49ce23
 **標題：** attach／respawn 沿用權限模式
-**開立：** task_pr.py 2027-01-01 17:50:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 17:55:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-397：`attach`/`respawn` 沿用工作階段的權限模式
