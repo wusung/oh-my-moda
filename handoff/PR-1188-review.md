@@ -2,30 +2,29 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 D-350 的 PR #1188（swe 分支 `D-350-swe-20262788`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** 0453fc36a5b1ea7df6e4244db2e5b640d0d7dade
+**PR head：** 3ad6eb63e0ce40eae4eb4137780e759280696c6a
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1188/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| D-350 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-350-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1188/PR.diff | 574／14 |
+| D-350 | /home/ubuntu/Workspace/oh-my-moda/handoff/D-350-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1188/PR.diff | 580／14 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1188/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1188/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `0453fc36a5b1ea7df6e4244db2e5b640d0d7dade`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `3ad6eb63e0ce40eae4eb4137780e759280696c6a`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1188-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
 
-**Head：** 0453fc36a5b1ea7df6e4244db2e5b640d0d7dade
+**Head：** 3ad6eb63e0ce40eae4eb4137780e759280696c6a
 **Review：** PASS
 
-判定摘要：D-350（PR #1188）以新零相依 crate `oh-my-moda-out` 同名覆蓋 `print!`/`println!`/`eprint!`/`eprintln!`，只忽略 `BrokenPipe`，其餘寫入錯誤維持原本 panic 行為；不改 SIGPIPE、不用 panic hook。`-p`（text/json/stream-json 三種格式）、`--version`、`mcp list` 等有終點的命令在讀端關閉時仍完成工作並以相同結束碼（成功為 0，端點錯誤仍非 0）結束；`attach` 跟隨與 `--remote-control-client` 用 `exit_on_broken_pipe` 以結束碼 0 結束；stderr 讀端關閉同樣不 panic（tracing 已關 `log_internal_errors`）。整合測試涵蓋全部三種格式、讀端關閉前／中／後、Stop hook 僅執行一次、會話檔完整、端點錯誤保留非 0 結束碼；CI 於 head 0453fc36a 已跑過 oh-my-moda-out/config/agent/model/cli lib 與 d350_ 共 7 項測試皆通過。
+D-350 已全部讀完（28 檔，+580／-14；head 3ad6eb63e0 已 merge main 並解 tests/it/main.rs sa384 衝突，保留 `// sa384` 註解，以實際 mod 宣告為主）。判定要點：新零相依 crate `oh-my-moda-out` 以同名 `print!`/`println!`/`eprint!`/`eprintln!` 巨集覆蓋 std 版本，只忽略 `BrokenPipe`，其餘寫入錯誤維持 panic；未動 SIGPIPE 處理，未用 panic hook。七個 `d350_` 整合測試（`tests/it/d350_broken_pipe.rs`，已註冊於 `tests/it/main.rs`）對應驗收條件：`-p` 三種格式、`--version`、`mcp list`、讀端預先關閉、讀端讀 100 bytes 後關閉、讀端關閉後工作階段仍做完（`Stop` hook 執行、session log 完整）、端點錯誤保留非零結束碼、`stderr` 關閉不影響 `stdout`；`oh-my-moda-out` 內建 `ignore_broken_pipe` 單元測試。flush 呼叫點（`render.rs`、`interactive.rs`、`attach` 跟隨、`mcp add`/`login`、`remote_control` 客戶端）已改用 `ignore_broken_pipe` / `exit_on_broken_pipe`；`tracing-subscriber` 關閉 `log_internal_errors`；`docs/usage.md`、`docs/notes/swe/D-350.md` 補行為說明與筆記；`deny.toml` 補新 crate 授權標示。無衝突標記、無備份暫存檔，未動 scripts／hooks／.claude／.github／AGENTS.md。合併單回報 CI d350_ 測試 7 項 QUICK PASS（run 53108716201），故不以測試結果作 FAIL 理由。本任務未繫結 REQ 編號，未執行 REQ 對照。
 
-備註：
-- PR 同時在 tests/it/main.rs 加入大量後續任務的 `// dXXX`、`// saXXX` 註解預留位置（commit 07e207d154 TESTLIST），僅為註解，不影響建置與測試，與 D-350 實作無直接關係，不列為缺陷。
-- checks.md 列出的 docs/usage.md:4869 憑證標記為既存項目，本 PR 改動僅第 814–816 行（補充讀端關閉行為說明），與本任務無關，不列為缺陷。
-- 宏覆蓋以 `#[cfg(not(test))]` 限定，測試組建保留標準巨集；D-350 整合測試透過 CARGO_BIN_EXE_ommd 執行實體二進位。
+**備註：**
+- 合併單驗收條件寫「以 101 結束」，與實作（`exit(0)`）、整合測試（`Some(0)`）及次條「成功為 0」不一致，列為文件小錯，以 0 為準，不列為 FAIL；建議將「101」改為「0」。
+- `docs/usage.md:4878` 的 `private-key` 疑似憑證不在本次 diff 範圍內（本 PR 對 `usage.md` 僅一筆約第 823–827 行的行為補充，第 4878 行未動），屬既存內容，不列為本 PR 問題。
