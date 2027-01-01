@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-383-swe-20262775` 的 PR #1136 第 4 次退回：與 main 衝突
 **先前退回的 head：** 9d6623bc8e31、baf753e7102b、f3499d7220a1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-383-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 846bfc9eb99781e8768266ba498d6bed3dead356）
+**來源：** 推進器：分支 `D-383-swe-20262775` 的 PR #1136 第 5 次退回：與 main 衝突
+**先前退回的 head：** 0528b8d2e91c、9d6623bc8e31、baf753e7102b、f3499d7220a1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-383-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
