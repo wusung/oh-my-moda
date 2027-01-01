@@ -44,6 +44,6 @@ async fn redirect_to_another_host_is_returned_without_connecting() {
 async fn redirect_within_the_same_host_is_followed() {
     let (port, count) = stub();
     let out = WebFetchTool::new().invoke(json!({"url": format!("http://127.0.0.1:{port}/same")})).await.unwrap();
-    assert_eq!(out["content"], "ok");
+    assert_eq!(out["text"], "ok");
     assert_eq!(count.load(Ordering::SeqCst), 2);
 }

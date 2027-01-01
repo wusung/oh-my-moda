@@ -143,7 +143,10 @@ pub(crate) fn get_ommd_default_tools(
     tools.push(Arc::new(bash_tool));
     // File system tools
     tools.extend(file_tools());
-    tools.push(Arc::new(WebFetchTool::new()));
+    // CLAUDE_CODE_DISABLE_WEB_FETCH=1 完全停用 WebFetch（FR-193-04，AC-193-03）。
+    if !env::var("CLAUDE_CODE_DISABLE_WEB_FETCH").is_ok_and(|v| v == "1") {
+        tools.push(Arc::new(WebFetchTool::with_settings(Arc::clone(&settings))));
+    }
     tools.push(Arc::new(TodoWrite::new()));
     tools.push(Arc::new(SkillTool::new()));
     // Worktree tools (REQ-189)
@@ -196,7 +199,9 @@ fn get_tools_by_names(
             "exitworktree" => Some(Arc::new(ExitWorktreeTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
-            "webfetch" => Some(Arc::new(WebFetchTool::new())),
+            "webfetch" if !env::var("CLAUDE_CODE_DISABLE_WEB_FETCH").is_ok_and(|v| v == "1") => {
+                Some(Arc::new(WebFetchTool::with_settings(Arc::clone(&settings))))
+            }
             "memory" => Some(Arc::new(MemoryTool::from_env())),
             "agent" => Some(Arc::new(AgentTool::with_settings(
                 Arc::clone(&subagent_manager),
