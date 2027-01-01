@@ -27,3 +27,5 @@ CI FAIL（run 53058197254）單一項 d225_bash_shell::ac13_the_description_name
 - AC-250-04-03：description 出現在執行與權限詢問畫面。（先前已通過，本次未變）
 
 不含 handoff/；未改 backlog／changelog；未合併 PR；無 amend／rebase／force push。
+
+**已合入：** PR #1196 4b701dd58fee1128f965ede2443f892d97fb22d5（pr_merge.py）

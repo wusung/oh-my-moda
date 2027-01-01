@@ -19,7 +19,7 @@ fn empty_plugin_has_no_components() {
 fn mcp_servers_from_default_file_are_counted() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), ".mcp.json", r#"{"mcpServers":{"a":{},"b":{}}}"#);
-    assert_eq!(counts(dir.path()), vec![("MCP servers", 2)]);
+    assert_eq!(counts(dir.path()), vec![]); // 已載入的種類不列
 }
 
 #[test]
@@ -27,7 +27,7 @@ fn same_named_mcp_server_in_manifest_and_file_is_counted_once() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), ".mcp.json", r#"{"mcpServers":{"a":{}}}"#);
     write(dir.path(), ".claude-plugin/plugin.json", r#"{"name":"p","mcpServers":{"a":{},"c":{}}}"#);
-    assert_eq!(counts(dir.path()), vec![("MCP servers", 2)]);
+    assert_eq!(counts(dir.path()), vec![]); // 已載入的種類不列
 }
 
 #[test]
@@ -94,9 +94,9 @@ fn manifest_declared_commands_object_counts_each_key() {
 #[test]
 fn warning_lists_each_kind_with_count() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), ".mcp.json", r#"{"mcpServers":{"a":{}}}"#);
+    write(dir.path(), ".lsp.json", r#"{"a":{}}"#);
     write(dir.path(), "commands/about.md", "x");
     let msg = warning(dir.path(), "demo").unwrap();
     assert!(msg.starts_with("plugin \"demo\": ommd does not load"), "{msg}");
-    assert!(msg.contains("MCP servers 1, commands 1"), "{msg}");
+    assert!(msg.contains("LSP servers 1, commands 1"), "{msg}");
 }
