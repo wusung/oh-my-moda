@@ -549,6 +549,7 @@ mod sa365_responses_cli;
 mod sa365_switch;
 // sa366
 // sa369
+mod sa369_catalog;
 // sa370
 // sa371
 // sa372
