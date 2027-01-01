@@ -67,10 +67,12 @@ fn escape_literal_braces(pattern: &str) -> String {
     out
 }
 
-/// 單筆比對結果：所在行號（1-based）、匹配位元組範圍，與匹配到的文字。
+/// 單筆比對結果：起始行號（1-based）、結束行號（multiline 跨行時為比對涵蓋的最後一行）、
+/// 匹配位元組範圍，與匹配到的文字。
 #[derive(Clone, Debug)]
 struct MatchInfo {
     line_num: usize,
+    end_line: usize,
     start: usize,
     end: usize,
     matched: String,
@@ -213,45 +215,28 @@ impl Tool for GrepTool {
             }
         } else if path_ref.is_dir() {
             // 遞迴搜尋：二進位檔略過（同 ripgrep）；個別檔讀取失敗記入 errors，不讓整次查詢失敗
-            for entry in walkdir::WalkDir::new(&pargs.path).into_iter().filter_entry(|e| !hidden.hides(e.path())) {
-                let entry = match entry {
-                    Ok(e) => e,
-                    Err(e) => {
-                        out.errors.push(e.to_string());
-                        continue;
-                    }
-                };
-                let entry_path = entry.path();
-                if !entry_path.is_file() || (entry.path_is_symlink() && !crate::tool::read_fence::allows(entry_path)) {
-                    continue;
-                }
-                let path_label = entry_path.to_string_lossy();
-                match fs::read(entry_path) {
-                    Ok(bytes) => {
-                        if add_file_matches(
-                            &bytes,
-                            path_label.to_string(),
-                            &regex,
-                            pargs.multiline,
-                            &mut files,
-                            &mut entries,
-                            cap,
-                            &mut out,
-                        ) {
-                            more = true;
-                            break;
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(e) => out.errors.push(format!("{}: {}", path_label, e)),
-                }
-            }
+            more = search_directory(
+                pargs.path.clone(),
+                &regex,
+                pargs.multiline,
+                hidden,
+                &mut files,
+                &mut entries,
+                cap,
+                &mut out,
+            );
         } else {
             return Err(anyhow::anyhow!("Path does not exist: {}", pargs.path));
         }
 
         // 全域分頁：比對總數超過 offset + head_limit 時才視為截斷（避免誤報）。
-        let truncated = more || (pargs.head_limit > 0 && entries.len() > pargs.offset as usize + pargs.head_limit as usize);
+        let truncated = more
+            || (pargs.head_limit > 0
+                && entries.len()
+                    > pargs
+                        .offset
+                        .saturating_add(pargs.head_limit)
+                        .min(usize::MAX as u64) as usize);
 
         // 跳過 offset 筆，再取 head_limit 筆。
         let start = pargs.offset.min(entries.len() as u64) as usize;
@@ -288,6 +273,55 @@ impl Tool for GrepTool {
     fn as_any(&self) -> &(dyn Any + 'static) {
         self
     }
+}
+
+/// 遞迴搜尋目錄：二進位檔略過（同 ripgrep）；個別檔讀取失敗記入 errors，不讓整次查詢失敗。
+/// 回傳是否已達到全域上限 `cap`（呼叫端應停止並視為還有更多結果）。
+fn search_directory(
+    path: String,
+    regex: &Regex,
+    multiline: bool,
+    hidden: &HiddenPaths,
+    files: &mut Vec<(String, Vec<String>)>,
+    entries: &mut Vec<(usize, MatchInfo)>,
+    cap: usize,
+    out: &mut GrepOutput,
+) -> bool {
+    let mut more = false;
+    for entry in walkdir::WalkDir::new(&path).into_iter().filter_entry(|e| !hidden.hides(e.path())) {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) => {
+                out.errors.push(e.to_string());
+                continue;
+            }
+        };
+        let entry_path = entry.path();
+        if !entry_path.is_file() || (entry.path_is_symlink() && !crate::tool::read_fence::allows(entry_path)) {
+            continue;
+        }
+        let path_label = entry_path.to_string_lossy();
+        match fs::read(entry_path) {
+            Ok(bytes) => {
+                if add_file_matches(
+                    &bytes,
+                    path_label.to_string(),
+                    &regex,
+                    multiline,
+                    files,
+                    entries,
+                    cap,
+                    out,
+                ) {
+                    more = true;
+                    break;
+                }
+            }
+            Ok(_) => {}
+            Err(e) => out.errors.push(format!("{}: {}", path_label, e)),
+        }
+    }
+    more
 }
 
 fn read_args(args: &Value) -> anyhow::Result<GrepArgs> {
@@ -373,6 +407,7 @@ fn find_matches(content: &str, regex: &Regex, multiline: bool) -> Vec<MatchInfo>
         for m in regex.find_iter(content) {
             infos.push(MatchInfo {
                 line_num: line_at(content, m.start()),
+                end_line: line_at(content, m.end()),
                 start: m.start(),
                 end: m.end(),
                 matched: content[m.start()..m.end()].to_string(),
@@ -383,6 +418,7 @@ fn find_matches(content: &str, regex: &Regex, multiline: bool) -> Vec<MatchInfo>
             if let Some(m) = regex.find(line) {
                 infos.push(MatchInfo {
                     line_num: i + 1,
+                    end_line: i + 1,
                     start: m.start(),
                     end: m.end(),
                     matched: line[m.start()..m.end()].to_string(),
@@ -431,14 +467,15 @@ fn add_file_matches(
     false
 }
 
-/// 將返回的比對（已套用 offset／head_limit）渲染成 `path:line:content`，
+/// 將返回的比對（已套用 offset／head_limit）渲染成 `path[:line:]content`，
 /// 並補上 -A/-B/-C context 行與 -o 僅比對部份。
+/// multiline 時，shown 涵蓋每筆比對的全部行（起始行～結束行），同一行的多筆比對不互相覆蓋。
 fn render_matches(
     returned: &[(usize, MatchInfo)],
     files: &[(String, Vec<String>)],
     after: usize,
     before: usize,
-    _show_line_numbers: bool,
+    show_line_numbers: bool,
     only_match: bool,
     multiline: bool,
     out: &mut Vec<String>,
@@ -448,12 +485,13 @@ fn render_matches(
     }
     let mut cur_file: Option<usize> = None;
     let mut shown: BTreeSet<usize> = BTreeSet::new();
-    let mut match_line: BTreeMap<usize, &MatchInfo> = BTreeMap::new();
+    // 同一行可有多筆比對（multiline 跨行時尤其常見），以 Vec 避免互相覆蓋。
+    let mut match_line: BTreeMap<usize, Vec<&MatchInfo>> = BTreeMap::new();
 
     for &(file_idx, ref info) in returned {
         if let Some(prev) = cur_file {
             if prev != file_idx {
-                flush_file(prev, files, &shown, &match_line, only_match, multiline, out);
+                flush_file(prev, files, &shown, &match_line, only_match, multiline, show_line_numbers, out);
                 shown.clear();
                 match_line.clear();
             }
@@ -461,15 +499,16 @@ fn render_matches(
         cur_file = Some(file_idx);
         let (_, lines) = &files[file_idx];
         let nlines = lines.len();
+        // multiline 跨行比對：shown 涵蓋比對的全部行（line_num ..= end_line），再加上 context。
         let lo = info.line_num.saturating_sub(before).max(1);
-        let hi = (info.line_num + after).min(nlines);
+        let hi = info.end_line.saturating_add(after).min(nlines);
         for l in lo..=hi {
             shown.insert(l);
         }
-        match_line.insert(info.line_num, info);
+        match_line.entry(info.line_num).or_default().push(info);
     }
     if let Some(fi) = cur_file {
-        flush_file(fi, files, &shown, &match_line, only_match, multiline, out);
+        flush_file(fi, files, &shown, &match_line, only_match, multiline, show_line_numbers, out);
     }
 }
 
@@ -477,19 +516,24 @@ fn flush_file(
     file_idx: usize,
     files: &[(String, Vec<String>)],
     shown: &BTreeSet<usize>,
-    match_line: &BTreeMap<usize, &MatchInfo>,
+    match_line: &BTreeMap<usize, Vec<&MatchInfo>>,
     only_match: bool,
     multiline: bool,
+    show_line_numbers: bool,
     out: &mut Vec<String>,
 ) {
     let (label, lines) = &files[file_idx];
     for &l in shown.iter() {
         let line = &lines[l - 1];
         let text = match match_line.get(&l) {
-            Some(m) if multiline || only_match => &m.matched,
+            Some(ms) if !ms.is_empty() && (multiline || only_match) => &ms[0].matched,
             _ => line,
         };
-        out.push(format!("{}:{}:{}", label, l, text));
+        if show_line_numbers {
+            out.push(format!("{}:{}:{}", label, l, text));
+        } else {
+            out.push(format!("{}:{}", label, text));
+        }
     }
 }
 

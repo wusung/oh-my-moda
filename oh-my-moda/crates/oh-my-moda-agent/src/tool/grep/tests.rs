@@ -1,9 +1,23 @@
 use super::escape_literal_braces;
 use super::GrepTool;
 use crate::tool::Tool;
+use oh_my_moda_config::path_rules::{HiddenPaths, Roots};
+use oh_my_moda_config::settings::PermissionsSettings;
 use serde_json::{json, Value};
 use std::fs;
 use tempfile::tempdir;
+
+/// 建立一個以 `dir` 為起點、deny `Read(/secret.txt)` 的 HiddenPaths，用於驗證
+/// 被隱藏的檔案不會出現在 Grep 結果中。
+fn hidden_with_secret(dir: &tempfile::TempDir) -> HiddenPaths {
+    let roots = Roots {
+        start: dir.path().to_path_buf(),
+        ..Default::default()
+    };
+    let mut perms = PermissionsSettings::default();
+    perms.deny.push("Read(/secret.txt)".into());
+    HiddenPaths::new(&perms, &roots)
+}
 
 fn matches_of(value: &Value) -> Vec<String> {
     value
@@ -448,7 +462,8 @@ async fn grep_multiline_pattern_spans_lines() {
         .await
         .unwrap();
     let matches = matches_of(&result);
-    assert_eq!(matches.len(), 1, "{matches:?}");
+    // multiline 比對橫跨第 1～2 行，shown 涵蓋 line_num..=end_line = 1..=2
+    assert_eq!(matches.len(), 2, "{matches:?}");
     assert!(matches[0].contains("foo"));
     assert!(matches[0].contains("bar"));
 }
@@ -468,4 +483,179 @@ async fn grep_invalid_head_limit_returns_error_no_panic() {
         }))
         .await;
     assert!(result.is_err(), "負數 head_limit 應回錯誤，得 {:?}", result);
+}
+
+#[tokio::test]
+async fn grep_context_lines_hidden_paths_deny() {
+    // context lines 在 HiddenPaths deny 下：被隱藏的 secret.txt 不出現，
+    // 可見檔案的比對與前後文正常；移除 deny 後 secret.txt 重新可見。
+    let dir = tempdir().unwrap();
+    let visible = dir.path().join("visible.txt");
+    let secret = dir.path().join("secret.txt");
+    fs::write(&visible, "line1\nline2\nneedle\nline4\nline5\n").unwrap();
+    fs::write(&secret, "secret needle\n").unwrap();
+
+    let hidden = hidden_with_secret(&dir);
+    let tool = GrepTool::new();
+    let args = json!({
+        "pattern": "needle",
+        "path": dir.path().to_str().unwrap(),
+        "-B": 1,
+        "-A": 1,
+    });
+
+    let result = tool.invoke_filtered(args.clone(), &hidden).await.unwrap();
+    let matches = matches_of(&result);
+    assert!(
+        !matches.iter().any(|m| m.contains("secret.txt")),
+        "secret.txt 應被 HiddenPaths 隱藏：{matches:?}"
+    );
+    assert!(
+        matches.iter().any(|m| m.contains("visible.txt") && m.contains(":3:needle")),
+        "{matches:?}"
+    );
+    assert!(matches.iter().any(|m| m.contains(":2:line2")), "{matches:?}");
+    assert!(matches.iter().any(|m| m.contains(":4:line4")), "{matches:?}");
+
+    // 對照：使用預設 HiddenPaths（無 deny），secret.txt 應可見。
+    let result2 = tool.invoke(args).await.unwrap();
+    let matches2 = matches_of(&result2);
+    assert!(
+        matches2.iter().any(|m| m.contains("secret.txt")),
+        "移除 deny 後 secret.txt 應可見：{matches2:?}"
+    );
+}
+
+#[tokio::test]
+async fn grep_multiline_hidden_paths_deny() {
+    // multiline 跨行比對在 HiddenPaths deny 下同樣隱藏 secret.txt，
+    // 移除 deny 後可見。
+    let dir = tempdir().unwrap();
+    let visible = dir.path().join("visible.txt");
+    let secret = dir.path().join("secret.txt");
+    fs::write(&visible, "foo\nbar\nbaz\n").unwrap();
+    fs::write(&secret, "foo\nbar\nqux\n").unwrap();
+
+    let hidden = hidden_with_secret(&dir);
+    let tool = GrepTool::new();
+    let args = json!({
+        "pattern": "foo\\nbar",
+        "path": dir.path().to_str().unwrap(),
+        "multiline": true,
+    });
+
+    let result = tool.invoke_filtered(args.clone(), &hidden).await.unwrap();
+    let matches = matches_of(&result);
+    assert!(
+        !matches.iter().any(|m| m.contains("secret.txt")),
+        "secret.txt 應被 HiddenPaths 隱藏：{matches:?}"
+    );
+    assert!(matches.iter().any(|m| m.contains("visible.txt")), "{matches:?}");
+
+    // 對照：無 deny 時 secret.txt 可見。
+    let result2 = tool.invoke(args).await.unwrap();
+    let matches2 = matches_of(&result2);
+    assert!(
+        matches2.iter().any(|m| m.contains("secret.txt")),
+        "移除 deny 後 secret.txt 應可見：{matches2:?}"
+    );
+}
+
+#[tokio::test]
+async fn grep_offset_near_u64_max_no_overflow() {
+    // offset / head_limit 接近 u64::MAX 不得因溢位 panic，
+    // 應回傳空結果或全部比對（saturating_add 防護）。
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "needle\n").unwrap();
+    let tool = GrepTool::new();
+
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": file.to_str().unwrap(),
+            "offset": u64::MAX,
+            "head_limit": 10,
+        }))
+        .await
+        .unwrap();
+    assert!(
+        matches_of(&result).is_empty(),
+        "offset=u64::MAX 應回傳空結果：{result:?}"
+    );
+
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": file.to_str().unwrap(),
+            "head_limit": u64::MAX,
+        }))
+        .await
+        .unwrap();
+    assert_eq!(
+        matches_of(&result).len(),
+        1,
+        "head_limit=u64::MAX 應回傳全部比對：{result:?}"
+    );
+}
+
+#[tokio::test]
+async fn grep_no_line_numbers_when_n_false() {
+    // -n: false 時輸出不含行號（格式 path:content）。
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "hello world\nfoo bar\n").unwrap();
+    let tool = GrepTool::new();
+
+    let result = tool
+        .invoke(json!({
+            "pattern": "hello",
+            "path": file.to_str().unwrap(),
+            "-n": false,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 1);
+    let expected = format!("{}:hello world", file.to_str().unwrap());
+    assert_eq!(matches[0], expected, "{matches:?}");
+    assert!(!matches[0].contains(":1:"));
+}
+
+#[tokio::test]
+async fn grep_multiline_covers_all_matched_lines() {
+    // multiline 跨行比對：shown 涵蓋 line_num..=end_line 的全部行，
+    // 無 context 時不帶入比對範圍以外的行。
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "foo\nbar\nbaz\nqux\n").unwrap();
+    let tool = GrepTool::new();
+
+    let result = tool
+        .invoke(json!({
+            "pattern": "foo\\nbar\\nbaz",
+            "path": file.to_str().unwrap(),
+            "multiline": true,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 3, "{matches:?}");
+    let path = file.to_str().unwrap();
+    assert!(
+        matches.iter().any(|m| *m == format!("{}:1:foo\nbar\nbaz", path)),
+        "{matches:?}"
+    );
+    assert!(
+        matches.iter().any(|m| *m == format!("{}:2:bar", path)),
+        "{matches:?}"
+    );
+    assert!(
+        matches.iter().any(|m| *m == format!("{}:3:baz", path)),
+        "{matches:?}"
+    );
+    assert!(
+        !matches.iter().any(|m| m.contains("qux")),
+        "無 context 時不應帶入第 4 行：{matches:?}"
+    );
 }
