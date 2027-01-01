@@ -297,112 +297,53 @@ fn details_job(job: &Job) -> String {
     )
 }
 
-/// 停止流程：以註冊表的現況為準（開選單時的副本可能已過期），確認前後各取一次狀態。
-/// 只有確認時仍為執行中才送停止；`Stopping` 不重複送出；已結束的不送訊號。
-/// `is_job` 為 true 時查 `jobs` 註冊表，false 時查 `tasks` 註冊表。
-async fn stop_flow(id: &str, is_job: bool) -> String {
-    // 第一次取狀態：只有 Running 才會詢問並送停止；Stopping 不重複送出。
-    let (fresh_status, fresh_desc) = if is_job {
+/// 檢查停止前狀態：只有 Running 繼續，Stopping 不重複送出，其他不執行。
+/// Ok(desc) 可停止；Err(msg) 已回傳訊息，應提早返回。
+fn check_before_stop(id: &str, is_job: bool) -> Result<String, String> {
+    if is_job {
         match background::jobs::entry(id) {
-            Some(j) => {
-                let desc = job_describe(&j);
-                match j.state {
-                    State::Running => (true, desc),
-                    State::Stopping(_) => {
-                        return format!("正在停止中，未重複送出：{desc}");
-                    }
-                    _ => {
-                        return format!(
-                            "未停止：項目目前為「{}」。",
-                            state_label_for_job(&j.state)
-                        );
-                    }
-                }
-            }
-            None => return "找不到該背景項目。".to_string(),
+            Some(j) => match j.state {
+                State::Running => Ok(job_describe(&j)),
+                State::Stopping(_) => Err(format!("正在停止中，未重複送出：{}", job_describe(&j))),
+                _ => Err(format!("未停止：項目目前為「{}」。", state_label_for_job(&j.state))),
+            },
+            None => Err("找不到該背景項目。".to_string()),
         }
     } else {
         match tasks::entry(id) {
-            Some(e) => {
-                let desc = describe(&e);
-                match e.status {
-                    Status::Running => (true, desc),
-                    Status::Stopping => {
-                        return format!("正在停止中，未重複送出：{desc}");
-                    }
-                    _ => {
-                        return format!(
-                            "未停止：命令目前為「{}」。",
-                            status_label(&e.status)
-                        );
-                    }
-                }
-            }
-            None => return "找不到該背景命令。".to_string(),
+            Some(e) => match e.status {
+                Status::Running => Ok(describe(&e)),
+                Status::Stopping => Err(format!("正在停止中，未重複送出：{}", describe(&e))),
+                _ => Err(format!("未停止：命令目前為「{}」。", status_label(&e.status))),
+            },
+            None => Err("找不到該背景命令。".to_string()),
         }
-    };
-
-    let question = if is_job {
-        format!("停止背景項目？{fresh_desc}")
-    } else {
-        format!("停止背景命令？{fresh_desc}")
-    };
-    if !confirm_stop(question).await {
-        return "已取消，未停止任何命令。".to_string();
     }
+}
 
-    // 確認畫面期間命令可能已結束或已被停止：送訊號前再以註冊表為準。
-    let still_running = if is_job {
+/// 確認對話後再次檢查：項目可能已結束或已停止。
+fn check_after_confirm(id: &str, is_job: bool) -> String {
+    if is_job {
         match background::jobs::entry(id) {
-            Some(j) => matches!(j.state, State::Running),
-            None => false,
+            Some(j) => match j.state {
+                State::Stopping(_) => format!("正在停止中，未重複送出：{}", job_describe(&j)),
+                _ => format!("未停止：項目在確認前{}。", state_label_for_job(&j.state)),
+            },
+            None => "找不到該背景項目。".to_string(),
         }
     } else {
         match tasks::entry(id) {
-            Some(e) => matches!(e.status, Status::Running),
-            None => false,
-        }
-    };
-    if !still_running {
-        if is_job {
-            match background::jobs::entry(id) {
-                Some(j) => match j.state {
-                    State::Stopping(_) => {
-                        return format!("正在停止中，未重複送出：{}", job_describe(&j));
-                    }
-                    _ => {
-                        return format!(
-                            "未停止：項目在確認前{}。",
-                            state_label_for_job(&j.state)
-                        );
-                    }
-                },
-                None => return "找不到該背景項目。".to_string(),
-            }
-        } else {
-            match tasks::entry(id) {
-                Some(e) => match e.status {
-                    Status::Stopping => {
-                        return format!("正在停止中，未重複送出：{}", describe(&e));
-                    }
-                    _ => {
-                        return format!(
-                            "未停止：命令在確認前{}。",
-                            status_label(&e.status)
-                        );
-                    }
-                },
-                None => return "找不到該背景命令。".to_string(),
-            }
+            Some(e) => match e.status {
+                Status::Stopping => format!("正在停止中，未重複送出：{}", describe(&e)),
+                _ => format!("未停止：命令在確認前{}。", status_label(&e.status)),
+            },
+            None => "找不到該背景命令。".to_string(),
         }
     }
+}
 
-    if let Err(e) = background::stop(id, StopReason::User).await {
-        return match e {
-            background::StopError::NotFound => "找不到該背景項目。".to_string(),
-        };
-    }
-
+/// 停止後檢查結果。
+fn check_stopped(id: &str, is_job: bool) -> String {
     if is_job {
         match background::jobs::entry(id) {
             Some(j) if matches!(j.state, State::Stopped(_)) => {
@@ -420,6 +361,42 @@ async fn stop_flow(id: &str, is_job: bool) -> String {
             None => "找不到該背景命令。".to_string(),
         }
     }
+}
+
+/// 停止流程：以註冊表的現況為準（開選單時的副本可能已過期），確認前後各取一次狀態。
+/// 只有確認時仍為執行中才送停止；`Stopping` 不重複送出；已結束的不送訊號。
+/// `is_job` 為 true 時查 `jobs` 註冊表，false 時查 `tasks` 註冊表。
+async fn stop_flow(id: &str, is_job: bool) -> String {
+    let fresh_desc = match check_before_stop(id, is_job) {
+        Ok(d) => d,
+        Err(msg) => return msg,
+    };
+
+    let question = if is_job {
+        format!("停止背景項目？{fresh_desc}")
+    } else {
+        format!("停止背景命令？{fresh_desc}")
+    };
+    if !confirm_stop(question).await {
+        return "已取消，未停止任何命令。".to_string();
+    }
+
+    let still_running = if is_job {
+        background::jobs::entry(id).map_or(false, |j| matches!(j.state, State::Running))
+    } else {
+        tasks::entry(id).map_or(false, |e| matches!(e.status, Status::Running))
+    };
+    if !still_running {
+        return check_after_confirm(id, is_job);
+    }
+
+    if let Err(e) = background::stop(id, StopReason::User).await {
+        return match e {
+            background::StopError::NotFound => "找不到該背景項目。".to_string(),
+        };
+    }
+
+    check_stopped(id, is_job)
 }
 
 /// 查看單筆的完整內容（不停止）。

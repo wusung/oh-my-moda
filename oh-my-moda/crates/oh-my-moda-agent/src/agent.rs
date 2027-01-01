@@ -17,7 +17,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 use std::env;
-
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
     /// The model that the agent uses to generate responses.
@@ -109,7 +108,6 @@ pub struct Agent {
     /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
     pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
-
 /// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
 /// EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
 fn is_non_interactive() -> bool {
@@ -149,7 +147,6 @@ pub(crate) fn get_ommd_default_tools(
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
     tools.push(Arc::new(ExitWorktreeTool::new()));
-    // CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 時不提供 TaskStop（設計 §3.4）。
     if !env::var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS").is_ok_and(|v| v == "1") {
         tools.push(Arc::new(TaskStopTool::new()));
     }
@@ -224,7 +221,6 @@ fn get_tools_by_names(
 
     tools
 }
-
 impl Agent {
     /// REQ-197-03：設定 bare 模式（不注入 scratchpad 說明段）。
     /// REQ-015 FR-015-04：bare 模式另載入 `--add-dir` 目錄的 CLAUDE.md／AGENTS.md。
@@ -340,9 +336,7 @@ impl Agent {
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
         //（大小寫敏感，拼錯退回 Default，見 OutputStyleSet::selected）。
         agent.output_styles.set_selected(agent.settings.output_style.clone());
-
-        // SA-017：工具登記的唯一位置。`settings.tools` 已由 CLI 的 apply_tool_selection 決定（`--tools`
-        // 覆寫設定檔；`default` 單獨出現時為 None）。子代理複製同一份 settings，因此繼承同一份清單。
+        // SA-017：工具登記的唯一位置。`settings.tools` 由 CLI 決定；子代理繼承同一清單。
         let explicit = match &agent.settings.tools {
             Some(tools) if !(tools.len() == 1 && tools[0].eq_ignore_ascii_case("default")) => Some(tools.clone()),
             _ => None,
