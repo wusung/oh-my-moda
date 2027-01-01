@@ -576,13 +576,18 @@ impl AgentTool {
         let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
         inline_mcp.finish().await;
         let agent_output = ended?;
-
-        Ok(serde_json::json!({
-            "output": agent_output,
+        let scanned = crate::subagent::output_scan::scan(&agent_output);
+        let mut result = serde_json::json!({
+            "output": scanned.text,
             "subagent_id": subagent_id,
             "agent_type": subagent_type,
             "status": "completed"
-        }))
+        });
+        if let Some(note) = scanned.note() {
+            result["harness_note"] = json!(note);
+        }
+
+        Ok(result)
     }
 }
 

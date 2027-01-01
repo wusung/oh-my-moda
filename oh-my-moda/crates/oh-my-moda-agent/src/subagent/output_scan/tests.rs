@@ -164,3 +164,4 @@ fn sa418_combined_tag_and_permission_codes_ordered() {
         "bypassPermissions <\\system-reminder>x<\\/system-reminder>"
     );
 }
+
