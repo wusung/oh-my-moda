@@ -31,6 +31,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1196 已合入 main（`4b701dd58fee`）；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1196-review.md`。
+
 ### lead 稽核（2027-01-01）
 
 未派。等 SA-415（PR #1142）合入。
