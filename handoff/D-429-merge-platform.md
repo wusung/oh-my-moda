@@ -2,9 +2,9 @@
 **PR:** #1172 https://github.com/wusung/oh-my-moda/pull/1172
 **分支：** D-429-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-429-swe-20262792
-**Head：** ec9f69a3f395d157185e3b3419451138c40a4f01
+**Head：** 7fcea599ea462eece7dd95fdc0c6d273084e8907
 **標題：** 沙箱內不能改寫使用者的 MCP 設定檔
-**開立：** task_pr.py 2027-01-01 15:57:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 16:01:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-429
@@ -14,11 +14,12 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-429-swe-20262792
 
 本次修正（重推）：
 - PR #1172 與 main 衝突（head 1f8409d497），GitHub 無法合併；退回原因：衝突（實作缺陷，參考 handoff/D-429-verify-fail.md）。
-- 在 worktree 內 `git merge main`，與最新 main 合併並解決 oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs sa384 模組宣告衝突（HEAD 的 `// sa384` 佔位 vs main 的 `mod sa384_plugin_mcp` / `mod sa384_plugin_mcp_policy`）；分支已併入 main 的最新內容（commit ec9f69a3f3）。
-- 同步提交 docs/notes/swe/D-429.md 的 2027-01-01 swe-20262922 修正筆記，與修正同一個 commit。
-- 驗證：quick-test runner QUICK PASS，d429_* 測試 4 項通過（https://github.com/wusung/oh-my-moda/actions/runs/53109528252）。
+- 在 worktree 內 `git merge main`，與最新 main 合併並解決 oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs sa384 模組宣告衝突（HEAD 的 `// sa384` 佔位 vs main 的 `mod sa384_plugin_mcp` / `mod sa384_plugin_mcp_policy`）；分支已併入 main 的最新內容（commit 7fcea599ea）。
+- 同步提交 docs/notes/swe/D-429.md 的 2027-01-01 swe-20262922 修正筆記，與修正同一個 commit（筆記／修正同一 commit，符合派工單 step 3）。
+- 驗證：quick-test runner QUICK PASS，d429_* 測試 4 項通過（https://github.com/wusung/oh-my-moda/actions/runs/53110047688）。
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-429-swe-20262792 log --oneline main..HEAD`：
+7fcea599ea Merge branch 'main' into D-429-swe-20262792
 ec9f69a3f3 Merge branch 'main' into D-429-swe-20262792
 fa699763db Merge branch 'main' into D-429-swe-20262792
 1f8409d497 Merge branch 'main' into D-429-swe-20262792
