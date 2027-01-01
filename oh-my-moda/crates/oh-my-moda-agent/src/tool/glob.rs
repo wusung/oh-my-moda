@@ -54,8 +54,15 @@ impl Tool for GlobTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
 
+        // 不含 `/` 的樣式在任何深度比對檔名（`*.txt` 等同 `**/*.txt`），對標 Claude Code（D-394、REQ-250 FR-250-05-05）。
+        let pattern = if !pattern.contains('/') {
+            format!("**/{pattern}")
+        } else {
+            pattern.to_string()
+        };
+
         let mut files = Vec::new();
-        for entry in glob(pattern)? {
+        for entry in glob(&pattern)? {
             if let Some(path) = entry.ok().filter(|p| !hidden.hides(p) && crate::tool::read_fence::allows(p)) {
                 if let Some(path_str) = path.to_str() {
                     files.push(path_str.to_string());
@@ -70,3 +77,6 @@ impl Tool for GlobTool {
         self
     }
 }
+
+#[cfg(test)]
+mod tests;
