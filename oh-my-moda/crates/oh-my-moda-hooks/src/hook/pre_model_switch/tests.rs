@@ -1,9 +1,10 @@
 use super::*;
-use crate::Hooks;
+use crate::{Hooks, PluginHooks};
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Arc;
 use tempfile::TempDir;
 
 const EVENT: &str = "PreModelSwitch";
@@ -82,6 +83,14 @@ fn assert_payload(capture: &Path, source: &str, requested: Option<&str>) {
     let text = std::fs::read_to_string(capture).unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
     let obj = v.as_object().expect("hook input must be a JSON object");
+    assert!(
+        obj.get("session_id").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false),
+        "session_id 應非空：{v}"
+    );
+    assert!(
+        obj.get("cwd").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false),
+        "cwd 應非空：{v}"
+    );
     assert_eq!(obj.get("hook_event_name"), Some(&json!("PreModelSwitch")));
     assert_eq!(obj.get("from_model"), Some(&json!("claude-opus-5-6")));
     assert_eq!(obj.get("to_model"), Some(&json!("claude-sonnet-5-6")));
@@ -327,5 +336,39 @@ async fn sa150_exit2_without_stderr_uses_default_reason() {
         _ => String::new(),
     };
     assert!(!reason.is_empty(), "{reason}");
+}
+
+#[tokio::test]
+async fn sa150_plugin_pre_model_switch_block() {
+    // 外掛提供的 PreModelSwitch deny 應參與合併並以 Plugin 來源阻擋切換。
+    let root = TempDir::new().unwrap();
+    let cmd = stub(
+        &root,
+        "plug.sh",
+        "{\"hookSpecificOutput\":{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"plug deny\"}}",
+        0,
+    );
+    let hook: HookCommand = serde_json::from_value(block(&cmd, None)).unwrap();
+    let mut settings = Settings::default();
+    let plugin = PluginHooks {
+        name: "plug".into(),
+        root: root.path().to_path_buf(),
+        data_dir: None,
+        groups: vec![(
+            EVENT.to_string(),
+            HookMatcher {
+                matcher: "*".into(),
+                hooks: vec![hook],
+                ..Default::default()
+            },
+        )],
+        keep_alive: Arc::new(()) as Arc<dyn std::any::Any + Send + Sync>,
+    };
+    let got = Hooks::new(settings)
+        .with_plugins(vec![plugin])
+        .run_pre_model_switch(input())
+        .await;
+    assert_decision(&got, PreModelSwitchDecision::Block("plug deny".to_string()));
+    assert!(matches!(got.source, super::HookSource::Plugin(_)), "{:?}", got);
 }
 

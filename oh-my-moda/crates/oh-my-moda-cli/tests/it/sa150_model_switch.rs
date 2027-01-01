@@ -9,6 +9,7 @@ use serde_json::json;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::net::TcpStream;
+use std::path::Path;
 use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -94,9 +95,10 @@ fn start_stub() -> (u16, Arc<Mutex<Vec<String>>>) {
     (port, seen)
 }
 
-/// 以互動模式送 `/model <target>\nping\n`；回傳 stdout/stderr 與 stub 收到的 model。
-/// `hook_output` 是 hook 腳本印到 stdout 的 JSON 決策字串。
-fn run_interactive(hook_output: &str, target: &str) -> (String, String, Vec<String>) {
+/// 以互動模式送 `stdin_body`（例如 `/model x\nping\n`）；回傳 stdout/stderr 與 stub 收到的 model。
+/// `hook_output` 是 hook 腳本印到 stdout 的 JSON 決策字串；`capture` 給 Some 時，兩個事件的
+/// hook 都會把收到的 stdin JSON 追記到該檔。
+fn run_interactive_raw(stdin_body: &str, hook_output: &str, capture: Option<&Path>) -> (String, String, Vec<String>) {
     let home = TempDir::with_prefix("ommd-sa150-home-").expect("home");
     let sessions = TempDir::with_prefix("ommd-sa150-sessions-").expect("sessions");
     let dir = home.path().join(".ommd");
@@ -106,11 +108,11 @@ fn run_interactive(hook_output: &str, target: &str) -> (String, String, Vec<Stri
     let bin = home.path().join("bin");
     std::fs::create_dir_all(&bin).expect("mkdir bin");
     let hook_path = bin.join("hook.sh");
-    std::fs::write(
-        &hook_path,
-        format!("#!/bin/sh\nprintf '%s' '{hook_output}'\nexit 0\n"),
-    )
-    .expect("write hook");
+    let hook_script = match capture {
+        Some(c) => format!("#!/bin/sh\ncat >> '{}'\nprintf '%s' '{hook_output}'\nexit 0\n", c.display()),
+        None => format!("#!/bin/sh\nprintf '%s' '{hook_output}'\nexit 0\n"),
+    };
+    std::fs::write(&hook_path, &hook_script).expect("write hook");
     std::fs::set_permissions(&hook_path, std::fs::Permissions::from_mode(0o755)).expect("chmod hook");
 
     let settings_json = format!(
@@ -127,9 +129,21 @@ fn run_interactive(hook_output: &str, target: &str) -> (String, String, Vec<Stri
                             }}
                         ]
                     }}
+                ],
+                "PostModelSwitch": [
+                    {{
+                        "matcher": "*",
+                        "hooks": [
+                            {{
+                                "type": "command",
+                                "command": "{}"
+                            }}
+                        ]
+                    }}
                 ]
             }}
         }}"#,
+        hook_path.display(),
         hook_path.display()
     );
     std::fs::write(dir.join("settings.json"), &settings_json).expect("write settings");
@@ -157,9 +171,7 @@ fn run_interactive(hook_output: &str, target: &str) -> (String, String, Vec<Stri
     let mut child = cmd.spawn().expect("spawn ommd");
     {
         let mut stdin = child.stdin.take().expect("stdin");
-        stdin
-            .write_all(format!("/model {target}\nping\n").as_bytes())
-            .expect("write stdin");
+        stdin.write_all(stdin_body.as_bytes()).expect("write stdin");
     }
     let start = Instant::now();
     let exit_code = loop {
@@ -183,6 +195,10 @@ fn run_interactive(hook_output: &str, target: &str) -> (String, String, Vec<Stri
     eprintln!("=== stderr ===\n{stderr}");
     eprintln!("=== models ===\n{models:?}");
     (stdout, stderr, models)
+}
+
+fn run_interactive(hook_output: &str, target: &str) -> (String, String, Vec<String>) {
+    run_interactive_raw(&format!("/model {target}\nping\n"), hook_output, None)
 }
 
 #[test]
@@ -293,5 +309,90 @@ fn sa150_model_allow_switches_model() {
         !models.is_empty() && models.iter().all(|m| m == "x"),
         "PreModelSwitch approve 時下一個請求應用新模型 x，實際 {:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
         models
+    );
+}
+
+#[test]
+fn sa150_model_ask_no_keeps_old_model() {
+    // PreModelSwitch 回 ask，使用者答 n → 不切換；n 不被當成下一個提示（ping 仍用舊模型）。
+    let (stdout, stderr, models) = run_interactive_raw(
+        "/model x\nn\nping\n",
+        "{\"hookSpecificOutput\":{\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"confirm?\"}}",
+        None,
+    );
+
+    eprintln!("=== ask-no stdout ===\n{stdout}\n=== stderr ===\n{stderr}\n=== models ===\n{models:?}");
+
+    assert_eq!(
+        models,
+        vec!["probe-env-model"],
+        "ask 答 n 時下一個請求仍是舊模型，實際 {models:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+    );
+}
+
+#[test]
+fn sa150_model_ask_yes_switches_model() {
+    // PreModelSwitch 回 ask，使用者答 y → 切換；y 不被當成下一個提示。
+    let (stdout, stderr, models) = run_interactive_raw(
+        "/model x\ny\nping\n",
+        "{\"hookSpecificOutput\":{\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"confirm?\"}}",
+        None,
+    );
+
+    eprintln!("=== ask-yes stdout ===\n{stdout}\n=== stderr ===\n{stderr}\n=== models ===\n{models:?}");
+
+    assert_eq!(
+        models,
+        vec!["x"],
+        "ask 答 y 時應切換到 x，實際 {models:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+    );
+}
+
+#[test]
+fn sa150_pre_post_order_and_payload() {
+    // AC-141-08：PreModelSwitch → 切換生效 → PostModelSwitch；兩次 payload session_id/cwd 非空。
+    let dir = TempDir::new().unwrap();
+    let capture = dir.path().join("hook-inputs.jsonl");
+    let (stdout, stderr, models) = run_interactive_raw(
+        "/model x\nping\n",
+        "{\"decision\":\"approve\"}",
+        Some(&capture),
+    );
+
+    let text = std::fs::read_to_string(&capture).unwrap_or_else(|e| panic!("讀取 hook 輸入捕獲檔失敗：{e}"));
+    let events: Vec<serde_json::Value> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).expect("hook 輸入須為 JSON"))
+        .collect();
+    let pre_idx = events
+        .iter()
+        .position(|e| e.get("hook_event_name").and_then(serde_json::Value::as_str) == Some("PreModelSwitch"))
+        .expect("應收到 PreModelSwitch 輸入");
+    let post_idx = events
+        .iter()
+        .position(|e| e.get("hook_event_name").and_then(serde_json::Value::as_str) == Some("PostModelSwitch"))
+        .expect("應收到 PostModelSwitch 輸入");
+    assert!(
+        pre_idx < post_idx,
+        "PreModelSwitch 應在切換生效前、PostModelSwitch 之前（AC-141-08），實際 {events:?}"
+    );
+    for e in &events {
+        assert!(
+            e.get("session_id").and_then(serde_json::Value::as_str).map(|s| !s.is_empty()).unwrap_or(false),
+            "session_id 應非空：{e}"
+        );
+        assert!(
+            e.get("cwd").and_then(serde_json::Value::as_str).map(|s| !s.is_empty()).unwrap_or(false),
+            "cwd 應非空：{e}"
+        );
+    }
+
+    eprintln!("=== pre-post stdout ===\n{stdout}\n=== stderr ===\n{stderr}\n=== models ===\n{models:?}");
+
+    assert_eq!(
+        models,
+        vec!["x"],
+        "Pre approve 後應切換到 x，實際 {models:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
     );
 }

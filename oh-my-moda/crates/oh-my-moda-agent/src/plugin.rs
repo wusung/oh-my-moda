@@ -125,6 +125,14 @@ impl Agent {
     pub fn plugin_hooks(&self) -> Vec<oh_my_moda_hooks::PluginHooks> {
         self.loaded_plugins.iter().filter_map(LoadedPluginSet::runtime_hooks).collect()
     }
+
+    /// 目前會話代號；供 CLI `/model` 觸發點組裝 Pre/PostModelSwitch hook payload。
+    pub fn session_id_string(&self) -> String {
+        self.event_session_id
+            .clone()
+            .or_else(|| self.session_id.map(|id| id.to_string()))
+            .unwrap_or_default()
+    }
 }
 
 const SKILL_MD: &str = "SKILL.md";

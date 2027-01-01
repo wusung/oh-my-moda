@@ -74,6 +74,14 @@ fn assert_payload(capture: &Path, source: &str, requested: Option<&str>) {
     let text = std::fs::read_to_string(capture).unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
     let obj = v.as_object().expect("hook input must be a JSON object");
+    assert!(
+        obj.get("session_id").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false),
+        "session_id 應非空：{v}"
+    );
+    assert!(
+        obj.get("cwd").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false),
+        "cwd 應非空：{v}"
+    );
     assert_eq!(obj.get("hook_event_name"), Some(&json!("PostModelSwitch")));
     assert_eq!(obj.get("from_model"), Some(&json!("claude-opus-5-6")));
     assert_eq!(obj.get("to_model"), Some(&json!("claude-sonnet-5-6")));

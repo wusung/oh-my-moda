@@ -67,7 +67,7 @@ pub(super) async fn run(
                 }
             } else if overrides::usable(settings, &models, &name) {
                 let from_model = current_model.clone();
-                switch_model_with_hooks(requested, &from_model, Some(requested), settings, current_model, agent).await;
+                switch_model_with_hooks(requested, &from_model, Some(requested), current_model, agent).await;
             } else {
                 // requested passed the policy gate above, so the
                 // failure is "not at this endpoint", not a policy deny.
@@ -157,7 +157,7 @@ async fn switch_to_custom(
     }
     let name = format!("{}/{}", target.provider, target.model);
     let from_model = current_model.clone();
-    switch_model_with_hooks(&name, &from_model, Some(&name), settings, current_model, agent).await;
+    switch_model_with_hooks(&name, &from_model, Some(&name), current_model, agent).await;
 }
 
 /// 換模型並說明去向（換了供應商時）。這裡不得 `await`：持有 agent 鎖。
@@ -184,16 +184,28 @@ async fn switch_model_with_hooks(
     name: &str,
     from_model: &str,
     requested_model: Option<&str>,
-    settings: &Settings,
     current_model: &mut String,
     agent: &Arc<std::sync::Mutex<Agent>>,
 ) {
-    let hooks = Hooks::new(settings.clone());
+    // 以 agent 的設定與外掛 hook 建立 Hooks：在鎖內組好再放鎖，await 時不持鎖
+    //（與 prompt_hook.rs 的做法一致）。
+    let (hooks, session_id, settings) = {
+        let a = agent.lock().unwrap();
+        (
+            Hooks::new((*a.settings).clone()).with_plugins(a.plugin_hooks()),
+            a.session_id_string(),
+            (*a.settings).clone(),
+        )
+    };
+    let cwd = std::env::current_dir()
+        .ok()
+        .and_then(|p| p.to_str().map(String::from))
+        .unwrap_or_default();
 
     // PreModelSwitch：切換前觸發
     let pre_input = PreModelSwitchInput {
-        session_id: "",
-        cwd: "",
+        session_id: &session_id,
+        cwd: &cwd,
         from_model,
         to_model: name,
         requested_model,
@@ -232,12 +244,12 @@ async fn switch_model_with_hooks(
     }
 
     // 切換模型
-    apply(name, settings, current_model, agent);
+    apply(name, &settings, current_model, agent);
 
     // PostModelSwitch：切換生效後觸發，不回滾
     let post_input = PostModelSwitchInput {
-        session_id: "",
-        cwd: "",
+        session_id: &session_id,
+        cwd: &cwd,
         from_model,
         to_model: name,
         requested_model,
