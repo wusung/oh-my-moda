@@ -19,3 +19,24 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1169-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 72a3a8c2fc051e6f1d4eb41a9e29d3103a96ee83
+**Review：** PASS
+
+判定摘要：
+PR #1169（D-428，head 72a3a8c2fc）係 `merge main` 解決與 main 的測試註冊衝突，並落實 D-428 防護：資料夾內偽造的 `.git` 不得將記憶導向別的專案。六檔異動皆在任務範圍內；無衝突標記、無備份/暫存檔、無 scripts/hooks/AGENTS.md 異動、無新增憑證、無 crates/ 外的 .rs。
+
+程式正確性：
+- `oh-my-moda/crates/oh-my-moda-agent/src/tool/memory.rs`：`memory_root()` 改委派 `oh_my_moda_config::trust::trust_unit(cwd)`。`trust_unit` 僅在 `.git` 為一般檔案時才遵循 `gitdir:`，並要求主 checkout `.git/worktrees/<名>/gitdir` 反向指回該 worktree；符號連結與偽造的 `commondir` 不會跨專案，無 `.git` 時以 `cwd` 為根。與 memory.rs 註解 Rule 1 及 trust/git_root.rs 實作逐項一致（已對照 worktree 版原始碼）。
+- 對照：真實 worktree 與 repo 子目錄共用記憶目錄，符合 REQ-178 FR-178-04、AC-178-02／03。
+- 新增 `tests/it/d428_forged_gitfile.rs` 4 項測試（偽造 gitdir、竊用 worktree 紀錄、symlink `.git`、真實 worktree 對照）；CI run 53104232855 QUICK PASS，4 項通過。
+- `tests/it/main.rs`：衝突標記已移除；d420 與 d428、sa369/sa384/sa415 註冊並存，僅增分隔註解行。
+
+驗收條件：分支與 main 無衝突（checks.md 衝突標記：無）；d428_forged_gitfile QUICK PASS（run 53104232855）。CI run 53075759631 的 d163 失敗位於不同測試檔，與 D-428 改動非同一檔，PR 說明已註明不做原因，不列為本 PR 失敗理由。
+
+REQ 對齊：docs/usage.md 增註 worktree 記憶共享（對應 SA-178／REQ-178 FR-178-04/06）；docs/notes/swe/D-428.md 補 2027-01-01 swe-20262911 筆記（結果／根因／教訓）。
+
+備註：
+- 本 tab 僅有 Read/Grep/Glob/Edit 權限，未自行編譯執行；上述 CI 結果引自 PR 說明與自動檢查。
+- docs/usage.md:4876「private-key」為預先存在內容，本 diff 僅增第 5155–5159 行，未動到該行，非本 PR 缺陷。
+- memory.rs 與 cli/src/memory.rs 的 `project_key_for` 仍人工同步（註解已註明），屬既存設計，本 PR 未改動。
