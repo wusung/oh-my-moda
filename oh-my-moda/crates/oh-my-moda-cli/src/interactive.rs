@@ -57,10 +57,6 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
 pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, mcp_refusals: &McpRefusals, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
-    let _ = std::fs::File::create("/tmp/d397_debug_interactive.log").and_then(|mut f| {
-        use std::io::Write;
-        writeln!(f, "interactive_loop entered: permission_mode={:?}", args.permission_mode)
-    });
     let mut pretype_gate = render::PretypeGate::new();
     oh_my_moda_cli::line_input::enable_iutf8(); // D-020: best-effort, failure ignored
     // REQ-037: process --file specs before entering interactive loop
