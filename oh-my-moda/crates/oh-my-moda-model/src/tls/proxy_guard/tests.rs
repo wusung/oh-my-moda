@@ -238,3 +238,34 @@ async fn unresolvable_proxy_host_is_reported_without_retry() {
         assert!(wrapped.downcast_ref::<InvalidProxy>().is_some(), "{what}");
     }
 }
+
+/// 整合：用 ommd 實際建立的 client（`client_builder()` → `apply_with`），
+/// ALL_PROXY 指向 DNS 無法解析的主機。錯誤要回 `InvalidProxy`（不重試），
+/// 訊息含變數名與正確格式，不含主機與帳密（D-245 K5）。
+#[tokio::test]
+async fn dns_unresolvable_all_proxy_reports_variable_without_retry() {
+    unsafe { std::env::set_var("ALL_PROXY", "http://u245:pw245@nohost-d245.invalid:3128") };
+    let client = crate::tls::client_builder().build().unwrap();
+    let error = client.get("http://127.0.0.1:9/").send().await.unwrap_err();
+    assert_eq!(
+        invalid_proxy(&error),
+        Some(InvalidProxy { name: "ALL_PROXY", reason: Reason::Url })
+    );
+    let message = describe_error(&error);
+    assert!(message.contains("ALL_PROXY"), "訊息應含變數名：{message}");
+    assert!(
+        message.contains("http://proxy.example.com:8080"),
+        "訊息應含正確格式：{message}"
+    );
+    let wrapped = crate::client_timeouts::ClientTimeouts::from_env().describe("request to", "127.0.0.1", &error);
+    assert!(wrapped.downcast_ref::<InvalidProxy>().is_some(), "{message}");
+    assert!(
+        wrapped.downcast_ref::<crate::error::TransportError>().is_none(),
+        "{message}"
+    );
+    let lower = message.to_lowercase();
+    for secret in ["nohost-d245", "u245", "pw245"] {
+        assert!(!lower.contains(secret), "{message}");
+    }
+    unsafe { std::env::remove_var("ALL_PROXY") };
+}

@@ -81,7 +81,14 @@ pub fn skipped_all_proxy(env: impl Fn(&str) -> Option<OsString>) -> Option<&'sta
 }
 
 /// 請求失敗是因為代理網址無效時，回傳原因。這類失敗不應重試。
+///
+/// `InvalidProxy` 可能置於 `reqwest::Error` 本身（`Kind::Custom`），也可能置於其
+/// `source()` 鏈中；兩者都要檢查，否則會漏掉，導致錯誤被包成可重試的
+/// `TransportError`，且訊息不含代理變數名（D-245 K5）。
 pub fn invalid_proxy(error: &reqwest::Error) -> Option<InvalidProxy> {
+    if let Some(invalid) = (error as &dyn std::error::Error).downcast_ref::<InvalidProxy>() {
+        return Some(*invalid);
+    }
     let mut source = error.source();
     while let Some(cause) = source {
         if let Some(invalid) = cause.downcast_ref::<InvalidProxy>() {
