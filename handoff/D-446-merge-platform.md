@@ -2,15 +2,24 @@
 **PR:** #1210 https://github.com/wusung/oh-my-moda/pull/1210
 **分支：** D-446-swe-20262905
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-446-swe-20262905
-**Head：** 9b8d0f7b0a2acace11ad9499ee82115e463b0216
+**Head：** bcfb5f36cd2d49cd2f58bab1bca8423c7f93d55f
 **標題：** --dangerously-skip-permissions 生效
-**開立：** task_pr.py 2027-01-01 14:00:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 14:15:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-446 --dangerously-skip-permissions 生效
+## 補上 `d446_skip_permissions.rs` 的 deny 規則測試
 
-見交接單 D-446-swe-20262905.md Reply 區。
+新增 `d446_flag_keeps_deny_rules`，驗證 `--dangerously-skip-permissions` 不得繞過 `permissions.deny`：
 
-實作：--dangerously-skip-permissions 等同 --permission-mode bypassPermissions，走 apply_gate 路徑；測試 d446_skip_permissions.rs（4 项）。
+- 帶旗標且設定 `permissions.deny: ["Write"]` → write 命令不得執行（標記檔未建立），程序正常結束（exit 0）。
+- 對照組：相同旗標，不設 deny 規則 → 放行並寫入檔案。
 
-**暫緩合併：** 缺派工單要求的「旗標＋deny 規則仍擋下」測試，補上並通過後移除本行（lead 2027-01-01）
+既有測試保留（未改產品碼）：
+- `d446_flag_allows_write`：僅帶旗標 → 工具放行並寫入。
+- `d446_no_flag_denies_write`：不帶旗標 → 預設 Manual 拒絕，不寫入。
+- `d446_flag_with_bypass_gate_denied_and_warns`：旗標 + `disableBypassPermissionsMode: "disable"` → 不放行，並印 `permission-mode-gate ... requested=BypassPermissions fallback=Manual`。
+- `d446_flag_overrides_permission_mode`：旗標 + `--permission-mode plan` → 以旗標為準，stderr 印說明。
+
+quick_test `oh-my-moda-cli d446_`：5 項 QUICK PASS。
+
+不改產品碼；測試若失敗代表產品有缺陷。
