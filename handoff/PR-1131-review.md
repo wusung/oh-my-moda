@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1131-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 970095a61fe091af7a728faa934a6b33cd708868
+**Review：** FAIL
+- D-120｜實作缺陷｜Windows `cargo build --workspace` 編譯失敗：`oh-my-moda/crates/oh-my-moda-cli/src/commands/background/ipc.rs` `exchange()`（約第 321 行；內部 `tokio::net::UnixStream::connect` 約第 322 行）未以 `#[cfg(unix)]` 保護，而 `oh-my-moda/crates/oh-my-moda-cli/src/commands/background/mod.rs` 將 `pub(crate) mod ipc` 無條件註冊。CI `windows-build` 對程式碼變更會執行 `cargo build --workspace`，於 Windows 回 `unresolved name tokio::net::UnixStream`，違反專案守則「所有 unix-only API 須以 #[cfg(unix)] 保護」（本 PR 先前 commit 曾就同類問題退回過）。修正：給 `exchange` 加 `#[cfg(unix)]`（或與 `IpcClient`/`IpcServer` 同樣 gating），再以 Windows 建置驗證後重推。
+
+**備註：**
+- 需求文件與本單驗收條件對 `--bg "<prompt>"` 回覆後行程是否駐留不一致：REQ-036 AC-036-13 要求行程仍在並顯示 `idle`；本單 Accepted conditions 寫 AC-036-14「finished --bg session listed as exited」，現行實作（含 prompt 時執行完即 exited，僅純 idle 常駐）與既有 sa104 整合測試合約亦一致。本判定以本單驗收條件為準，建議與 REQ 方釐清後統一文件，不以此列為 FAIL。
+- `scripts/module-baseline.json` 降了未被本 PR 碰過的檔案基準（permission/tests.rs 898→876、settings/tests.rs 1364→1363、streaming.rs::run_streaming 180→153、app.rs::async_main 444→416），未確認是否與 main 實際行數對齊，建議合併前再以 `module_lint.py --base <merge-base origin/main HEAD>` 複查；若係為掩蓋 lint 則屬問題。
+- `ipc.rs` `wait_for_answer` 持有 rx 鎖等候答案期間，若另一客戶端送入 prompt，該訊息會被消耗並捨棄（極端情況下的訊息遺失），屬設計邊界，非阻斷缺陷。
+- `attach.rs` `resume_conversation` 不再攜帶 `OMMD_BG_ATTACH`/`OMMD_BG_STORE` 與 `--safe-mode`/`--trust-workspace`（原 `trust::link_child` 行為），續接行程的信任上下文變窄，建議確認是否仍符合 REQ-293 FR-293-16。
+- `ipc.rs` `OwnedWriteHalf` 引用未被使用（clippy warning，非阻擋）。

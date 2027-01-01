@@ -2,9 +2,9 @@
 **PR:** #1147 https://github.com/wusung/oh-my-moda/pull/1147
 **分支：** D-387-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-387-swe-20262796
-**Head：** 4d9526a63406e6382696837823476e2d167504ba
+**Head：** f633fc7e58a8523ee332977546ebafc8a8c42ba2
 **標題：** --permission-prompts auto 不得核准關鍵路徑的刪除
-**開立：** task_pr.py 2027-01-01 12:17:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 12:23:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-387
@@ -16,7 +16,7 @@
 
 1. **解與 main 的合併衝突**：分支頭與 main 衝突，GitHub 無法合併。在工作樹內 `git merge main`（不 rebase／force），合併無衝突，已 commit。衝突檔 `crates/oh-my-moda-cli/tests/it/main.rs`，補註冊 `sa369_catalog`（依字母序置於 `// sa369` 之後、`sa376_ca` 之前）。
 
-2. **CI FAIL run 53028792672**：`oh_my_moda_cli::active_registry::tests::concurrent_enroll_and_exit_cleanup_share_root_without_stale_files` NEWFAIL。該測試與 main 程式碼完全相同，與本任務（`--permission-prompts auto` 不得核准關鍵刪除）無直接關聯，視為 CI 負載下的並行註冊／結束清理競態。已在 GitHub Actions 以 `quick_test.py test oh-my-moda-cli --lib concurrent_enroll_and_exit_cleanup_share_root_without_stale_files` 重新驗證：**QUICK PASS run 53087015235（1 passed）**。
+2. **CI FAIL run 53028792672**：`oh_my_moda_cli::active_registry::tests::concurrent_enroll_and_exit_cleanup_share_root_without_stale_files` NEWFAIL。該測試與 main 程式碼完全相同，與本任務（`--permission-prompts auto` 不得核准關鍵刪除）無直接關聯，視為 CI 負載下的並行註冊／結束清理競態。已在 GitHub Actions 以 `quick_test.py test oh-my-moda-cli --lib concurrent_enroll_and_exit_cleanup_share_root_without_stale_files` 重新驗證：**QUICK PASS run 53087744561（1 passed）**。
 
 本次僅修上述兩項；未碰其他任務的檔案。
 
@@ -26,6 +26,7 @@
 git log --oneline main..HEAD
 ```
 ```
+f633fc7e58 Merge branch 'main' into D-387-swe-20262796
 4d9526a634 D-387: 併入 main 解決 PR #1147 合併衝突，重送 CI 驗證
 f6a3566eeb D-387: 併入 main 解決 task PR 合併衝突
 c225cdbd8f D-387: 併入 main 解 PR #1147 合併衝突，重送 CI 驗證
