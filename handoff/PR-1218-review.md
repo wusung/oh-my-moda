@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1218-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8fc1a8256100ee08eeb27ef77719492f929b08b4
+**Review：** PASS
+
+備註：
+- docs/usage.md:4902 被自動檢查標記為「疑似私密金鑰」，確認為 TLS 憑證處理步驟文件（SA-261／REQ-255），內容為 OpenSSL 擴充設定範例與操作步驟，非私密金鑰，屬自動檢查誤報，不列為 FAIL。
+- PR 說明聲明「所有 sa437_ 整合測試 14 過 0 不過」，與 diff 中新增的 sa437_read_block.rs 整合測試及 read_block 單元測試一致。本筆 review 未獨立執行 CI build/test/lint（無網路查詢工具），未以「測試會失敗」作為 FAIL 理由。
+- block_gate.require_ask：Deny 保留原訊息不附加 KEY；NeedsPrompt 與 ClassifierFailed 附上讀取封鎖 KEY；readonly/files.rs 僅在 block_reads 開啟時才套用工作目錄圍欄；兩處與 REQ-172 及 2027-01-01 PM 裁決一致。
