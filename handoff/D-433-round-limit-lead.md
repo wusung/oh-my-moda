@@ -14,3 +14,13 @@
 **來源：** 推進器：分支 `D-433-swe-20262792` 的 PR #1190 第 4 次退回：與 main 衝突
 **先前退回的 head：** 594dee1756a7、e7b661cc6035、edd623e42d81（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-433-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 77d70274436468cf9f152dfe243d8a3140409016）
+**來源：** 推進器：分支 `D-433-swe-20262792` 的 PR #1190 第 5 次退回：與 main 衝突
+**先前退回的 head：** 594dee1756a7、b85cc143cbcb、e7b661cc6035、edd623e42d81（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-433-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 6391c6c649687c4a88e45dd74370728a8f797e22）
+**來源：** 推進器：分支 `D-433-swe-20262792` 的 PR #1190 第 6 次退回：merge-guard FAIL
+**先前退回的 head：** 594dee1756a7、77d702744364、b85cc143cbcb、e7b661cc6035、edd623e42d81（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-433-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
