@@ -35,3 +35,5 @@ cb10cf9654 D-428: 偽造 .git 指到別的專案記憶的測試
 不做項目：CI run 53075759631 的 d163_prompt_spinner::interrupt_in_plan_feedback_leaves_no_spinner 失敗位於不同測試檔（d163_prompt_spinner.rs），與 D-428 改動（d428_forged_gitfile.rs）無同一檔，不屬本任務範圍，於 PR 說明註明不做原因，不擴大修改。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1169 b477c5faef92ed26ddbd1c0546c83013df0ebf3f（pr_merge.py）

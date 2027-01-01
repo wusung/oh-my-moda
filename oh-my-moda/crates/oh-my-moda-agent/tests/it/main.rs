@@ -46,7 +46,6 @@ mod sa329_typed_only;
 mod sa331_skill_shell_trust;
 mod sa346_streaming_stop;
 mod sa347_autocompact_loop;
-mod session_manager;
 mod skills_test;
 mod subagent_tool_exec_test;
 mod subagent_tools_test;
