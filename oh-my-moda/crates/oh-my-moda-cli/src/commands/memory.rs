@@ -1,4 +1,6 @@
 use crate::*;
+use oh_my_moda_config::auto_memory;
+use std::path::PathBuf;
 
 pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
     // Handle /memory command
@@ -22,12 +24,32 @@ pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
     };
     match memory_cmd {
         MemoryCommand::List => {
+            // FR-178-10: stderr 註記 (auto memory: on|off)，不污染 stdout 的索引內容。
+            let enabled = auto_memory::enabled();
+            eprintln!("(auto memory: {})", if enabled { "on" } else { "off" });
             // REQ-008 / FR-008-09: print the CC-format MEMORY.md index
             // verbatim when present; otherwise CC-format lines derived
             // from the memory directory scan. Empty output when empty.
             match oh_my_moda_cli::memory::list_output(&project) {
                 Ok(out) => print!("{}", out),
                 Err(e) => fail(e),
+            }
+            return;
+        }
+        MemoryCommand::Path => {
+            // FR-178-10: 印一行絕對路徑，不建目錄。
+            let home = dirs::home_dir().expect("Failed to get home directory");
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let dir = match args.project {
+                Some(_) => Some(oh_my_moda_cli::memory::get_memory_dir(&project)),
+                None => oh_my_moda_agent::tool::memory_dir::resolve_memory_dir(&cwd, &home, None),
+            };
+            match dir {
+                Some(d) => println!("{}", d.display()),
+                None => {
+                    eprintln!("Error: cannot determine memory directory");
+                    std::process::exit(2);
+                }
             }
             return;
         }

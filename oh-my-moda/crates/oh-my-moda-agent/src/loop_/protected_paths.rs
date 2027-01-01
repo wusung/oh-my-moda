@@ -2,7 +2,7 @@
 
 use super::{file_gate, AgenticLoop};
 use crate::tool::exit_plan_mode::ExitPlanMode;
-use crate::tool::memory::MemoryTool;
+use crate::tool::memory_dir;
 use crate::tool::Loss;
 use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::permission::protected::{self, Hit, Session};
@@ -57,7 +57,7 @@ impl AgenticLoop {
         Session {
             plan: plan_tool.and_then(ExitPlanMode::plan_files).map(|(dir, id)| (cwd.join(dir), id)).filter(|(dir, _)| crate::plan_files::dir_allowed(dir)),
             scratchpad: self.scratchpad_dir.clone(),
-            memory: MemoryTool::dir_from_env(cwd, home),
+            memory: memory_dir::resolve_memory_dir(cwd, home.unwrap_or(Path::new("")), None),
             shell,
             extra: protected::startup().to_vec(),
         }

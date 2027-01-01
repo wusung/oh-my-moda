@@ -1,7 +1,7 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
 use super::AgenticLoop;
 use crate::tool::sandbox::consent::Consent;
-use crate::tool::{memory, output_limit, read_fence, sandbox};
+use crate::tool::{memory_dir, output_limit, read_fence, sandbox};
 use oh_my_moda_config::block::{self, BlockContext};
 use oh_my_moda_config::permission_gate::apply_gate;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
@@ -33,7 +33,8 @@ impl AgenticLoop {
     fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
         let cwd = crate::exec_cwd::current().unwrap_or_else(|_| PathBuf::from("."));
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        let memory_dir = memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(Path::new("")));
+        let home = home.unwrap_or(Path::new(""));
+        let memory_dir = memory_dir::resolve_memory_dir(&cwd, home, None);
         let tool_results = output_limit::readable_root(tool_name, &cwd);
         f(&BlockContext {
             cwd: &cwd,
