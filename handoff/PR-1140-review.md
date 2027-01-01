@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1140-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a01bc230551a67f1193c0a135ccb3183e04c7b9b
+**Review：** PASS
+
+審查摘要：D-346（PR #1140，與 D-348 合併）：`--permission-prompts none`、`permissions.denyInsteadOfPrompting`、`auto` 模式命中 ask 規則時，`PermissionRequest` hook 現在照常執行並可核准，沒有核准才以原本方式拒絕且不開詢問畫面；多個 `allow` 採最先完成者（含其 `updatedInput`），`deny` 立即短路拒絕；`dontAsk`、fail-closed、PreToolUse `ask`、分類器未給出結果、一律詢問類損失均不由 hook 核准。已讀 REQ-309（REQ-309-hook-events.md）與 AC-309-09，逐條核對 d009_manual_reason.rs、denial.rs、permission_request.rs（agent 與 hooks 兩側）、tool_permission.rs、skill_call.rs，行為與 FR-309-13 / D-348 規格一致；CI 已在 ff3805513 與此 head 的相關 sa346_/d196_/sa043_/permissions_noninteractive/sa171_/d133_/d201_/sa133_ 與 oh-my-moda-agent/oh-my-moda-hooks 測試通過，本 PR 併入 main 後由 CI 重新驗證。
+
+**備註：**
+- SA-346.md AC-309-09 最後一行（「兩個 `allow` 依序改寫為 `m2`、`m3` → 只執行 `m3`」）係舊條文（設定順序後者勝），與 2026-12-31 REQ-309 修訂及 lead 裁決 D-348（多個 `allow` 採最先完成者、與設定順序無關）衝突；本 PR 依現行 REQ 文件實作，該 AC 條目屬 SA-346 驗收文件過時，不列為本 PR 缺陷。
+- main.rs 增加 `// sa346` 與多組 `// dxxx`/`// saxxx` 測試模組分隔註解（TESTLIST 慣例，避免相鄰任務插入衝突），與 D-346 行為無關，不列為缺陷。
+- docs/usage.md:4866 被自動檢查標記為「private-key」係 mTLS 環境變數 `CLAUDE_CODE_CLIENT_KEY` 的說明文（私鑰），非實際憑證，非問題。
