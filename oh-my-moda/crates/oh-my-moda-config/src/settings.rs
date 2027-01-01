@@ -1,5 +1,6 @@
 use anyhow::Result;
 use serde::Deserialize;
+use serde_json::Value;
 use std::collections::BTreeMap;
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 #[cfg(test)] use std::fs; // 同上
@@ -23,6 +24,7 @@ mod skill_shell;
 mod skills;
 pub mod plugin_redirects;
 pub mod checkpoint;
+pub mod display_interaction; // REQ-338：顯示／複製／通知偏好設定鍵（讀取與驗證，不新增功能）
 mod worktree;
 pub mod vim;
 pub mod statusline;
@@ -185,6 +187,42 @@ pub struct Settings {
     /// REQ-252 FR-252-01：IdP OIDC 識別碼（`inferenceIdpOidc`）；僅 managed settings 生效。
     #[serde(default, rename = "inferenceIdpOidc")]
     pub inference_idp_oidc: Option<String>,
+    /// REQ-338：顯示、複製、通知偏好設定鍵（頂層鍵；本輪僅讀取與驗證，不新增功能，值不生效）。
+    /// 型別錯誤由 `from_file` 鍵級降級處理（退回預設、不 fail-closed）。
+    #[serde(default, rename = "autoScrollEnabled")]
+    pub auto_scroll_enabled: Option<bool>,
+    #[serde(default, rename = "wheelScrollAccelerationEnabled")]
+    pub wheel_scroll_acceleration_enabled: Option<bool>,
+    #[serde(default, rename = "syntaxHighlightingDisabled")]
+    pub syntax_highlighting_disabled: Option<bool>,
+    #[serde(default, rename = "maxProseWidth")]
+    pub max_prose_width: Option<u64>,
+    #[serde(default, rename = "emojiCompletionEnabled")]
+    pub emoji_completion_enabled: Option<bool>,
+    #[serde(default, rename = "terminalProgressBarEnabled")]
+    pub terminal_progress_bar_enabled: Option<bool>,
+    #[serde(default, rename = "terminalTitleFromRename")]
+    pub terminal_title_from_rename: Option<bool>,
+    #[serde(default, rename = "footerLinksRegexes")]
+    pub footer_links_regexes: Option<Vec<String>>,
+    #[serde(default, rename = "prStatusFooterEnabled")]
+    pub pr_status_footer_enabled: Option<bool>,
+    #[serde(default, rename = "awaySummaryEnabled")]
+    pub away_summary_enabled: Option<bool>,
+    #[serde(default, rename = "copyOnSelect")]
+    pub copy_on_select: Option<bool>,
+    #[serde(default, rename = "copyFullResponse")]
+    pub copy_full_response: Option<bool>,
+    #[serde(default, rename = "diffTool")]
+    pub diff_tool: Option<String>,
+    #[serde(default, rename = "externalEditorContext")]
+    pub external_editor_context: Option<bool>,
+    #[serde(default, rename = "spellcheck")]
+    pub spellcheck: Option<serde_json::Value>,
+    #[serde(default, rename = "showNotificationPreviews")]
+    pub show_notification_previews: Option<bool>,
+    #[serde(default, rename = "inputNeededNotifEnabled")]
+    pub input_needed_notif_enabled: Option<bool>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -226,6 +264,23 @@ impl Default for Settings {
                 providers: Default::default(),
                 providers_disabled: Default::default(),
                 inference_idp_oidc: None,
+                auto_scroll_enabled: None,
+                wheel_scroll_acceleration_enabled: None,
+                syntax_highlighting_disabled: None,
+                max_prose_width: None,
+                emoji_completion_enabled: None,
+                terminal_progress_bar_enabled: None,
+                terminal_title_from_rename: None,
+                footer_links_regexes: None,
+                pr_status_footer_enabled: None,
+                away_summary_enabled: None,
+                copy_on_select: None,
+                copy_full_response: None,
+                diff_tool: None,
+                external_editor_context: None,
+                spellcheck: None,
+                show_notification_previews: None,
+                input_needed_notif_enabled: None,
         }
     }
 }

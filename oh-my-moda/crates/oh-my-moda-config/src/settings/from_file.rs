@@ -179,6 +179,25 @@ impl Settings {
             providers,
             providers_disabled,
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            // REQ-338：顯示、複製、通知偏好設定鍵（頂層鍵；本輪僅讀取與驗證，不新增功能）。
+            // 型別錯誤退回預設（None），不 fail-closed、不使整個 settings 檔失效。
+            auto_scroll_enabled: obj.get("autoScrollEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            wheel_scroll_acceleration_enabled: obj.get("wheelScrollAccelerationEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            syntax_highlighting_disabled: obj.get("syntaxHighlightingDisabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            max_prose_width: obj.get("maxProseWidth").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            emoji_completion_enabled: obj.get("emojiCompletionEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            terminal_progress_bar_enabled: obj.get("terminalProgressBarEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            terminal_title_from_rename: obj.get("terminalTitleFromRename").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            footer_links_regexes: obj.get("footerLinksRegexes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            pr_status_footer_enabled: obj.get("prStatusFooterEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            away_summary_enabled: obj.get("awaySummaryEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            copy_on_select: obj.get("copyOnSelect").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            copy_full_response: obj.get("copyFullResponse").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            diff_tool: obj.get("diffTool").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            external_editor_context: obj.get("externalEditorContext").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            spellcheck: obj.get("spellcheck").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            show_notification_previews: obj.get("showNotificationPreviews").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            input_needed_notif_enabled: obj.get("inputNeededNotifEnabled").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             layer_keys: layer_merge::LayerKeys::collect(&obj, &failures), // 須在所有 section! 之後

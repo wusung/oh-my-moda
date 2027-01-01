@@ -507,6 +507,7 @@ mod sa395_remote_conversation;
 mod sa395_remote_reconnect;
 mod sa395_remote_tools;
 mod sa395_tools_support;
+mod sa401_display_settings;
 mod sa403_managed_text;
 mod sa403_version_gate;
 mod sa415_param_rules;
