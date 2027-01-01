@@ -21,6 +21,8 @@ worktree 皆乾淨，尚未開 PR。swe 接手既有 worktree，不重置。
 
 ## Reply
 
+**Done：**（lead 2027-01-01）triage 已依本單排好派工（見下方「排派工」表），各任務在自己的派工單追蹤：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-437-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/D-351-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-444-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-199-pr1-lead.md`。
+
 ### Lead（2027-01-01 09:20）
 
 五張都還沒有執行中的分頁（swe 名額 4/4）。`swe-20262796`、`swe-20262788` 已關，表中指給它們的單請 triage 於名額空出時改派。

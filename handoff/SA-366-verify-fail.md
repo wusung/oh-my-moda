@@ -61,3 +61,11 @@ review 的意見成立。在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-3
 - 接受儲存層的替代測試，不加端點注入點：正式執行檔不應有可改登入端點的開關。
 - 補一處：`login` 中 `store.take_notice()?` 在登入已成功、讀寫旗標失敗時會讓整個登入回報失敗。改為 `store.take_notice().unwrap_or(true)`：無法確認時就顯示說明。
 - 然後背景執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa366h/run.sh > /tmp/lead-fix2/366h.out 2>&1`，更新 PR #1097。
+
+## 重驗：PR #1097 與 main 衝突（head 7234549928be36e81c2f05341c59caa5ce11d853）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-366-swe-20262771` 的 PR #1097 與 main 衝突（head 7234549928be36e81c2f05341c59caa5ce11d853），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-366` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
