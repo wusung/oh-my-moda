@@ -2,9 +2,9 @@
 **PR:** #1143 https://github.com/wusung/oh-my-moda/pull/1143
 **分支：** SA-369-prA-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-369-prA-swe-20262775
-**Head：** 99a3148920ab01f3b276cf74d3342c87d0401efa
+**Head：** a08768bbef360f7fc0bc020fb90eddef0884ceb9
 **標題：** 內建供應商型錄：資料、載入與授權
-**開立：** task_pr.py 2027-01-01 02:10:23（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 05:59:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-369
@@ -18,11 +18,11 @@
 
 執行檔增加的大小與首次載入時間尚未量測。
 
-Commit `99a314892`（其他相關測試由本 PR 的 CI 執行）：
+Commit `a08768bbe`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-config `--lib`：1331 項通過（run 53007610933）
-- oh-my-moda-cli `sa369_`：2 項通過（run 53010872263）
-- oh-my-moda-cli `doctor`：14 項通過（run 53011316921）
-- oh-my-moda-cli `sa403_`：16 項通過（run 53011762513）
+- oh-my-moda-config `--lib`：1331 項通過（run 53020008902）
+- oh-my-moda-cli `sa369_`：2 項通過（run 53020980142）
+- oh-my-moda-cli `doctor`：14 項通過（run 53025009100）
+- oh-my-moda-cli `sa403_`：16 項通過（run 53027953410）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
