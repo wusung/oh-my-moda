@@ -44,10 +44,6 @@ enum RecordedModeState {
 fn recorded_permission_mode_state() -> RecordedModeState {
     let Some(id) = trust::linked_record_id() else { return RecordedModeState::Absent };
     let store = BackgroundSessionStore::with_default_dir();
-    let dir = BackgroundSessionStore::default_dir();
-    let file_path = dir.join(format!("{id}.json"));
-    let raw = std::fs::read_to_string(&file_path).unwrap_or_default();
-    eprintln!("DEBUG D-397 attach read: id={}, file={:?}, raw={}", id, file_path, raw);
     let Ok(record) = store.find_or_err(id) else {
         return RecordedModeState::Absent;
     };
