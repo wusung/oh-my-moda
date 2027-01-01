@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-444-swe-20262796` 的 PR #1217 第 4 次退回：merge-guard FAIL
 **先前退回的 head：** 6b88f3f2fa44、9902b8ef0f4c、f0578ca7fce2（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-444-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head fe6799df6c62b8f7290483939cd75248b35d4869）
+**來源：** 推進器：分支 `SA-444-swe-20262796` 的 PR #1217 第 5 次退回：merge-guard FAIL
+**先前退回的 head：** 6b88f3f2fa44、9902b8ef0f4c、f0578ca7fce2、f545f76afef9（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-444-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
