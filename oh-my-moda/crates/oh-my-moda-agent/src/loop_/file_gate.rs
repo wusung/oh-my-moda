@@ -50,6 +50,14 @@ impl AgenticLoop {
         FileTarget::resolve(self.tools.get(tool_name)?.as_ref(), args, &cwd, home.as_deref())
     }
 
+    /// 寫檔工具執行前保存檔案快照（SA-199）。權限判定與核准之後呼叫，被拒絕的編輯不留快照。
+    pub(super) fn checkpoint_before_edit(&self, tool_name: &str, target: Option<&FileTarget>) {
+        let (Some(history), Some(target)) = (&self.history_recorder, target) else { return };
+        if matches!(tool_name, "write" | "edit" | "NotebookEdit") {
+            history.checkpoint_before_edit(target.path());
+        }
+    }
+
     /// 不受規則影響的拒絕：工作目錄圍欄（REQ-172）、寫入 `rm` 的攔截程式（REQ-328 FR-328-14，任何模式都拒絕），
     /// 以及無法解析的檔案路徑（SA-321）。
     /// 無法解析的路徑在會詢問的模式（Manual、Plan、Accept、AcceptEdits）回到一般詢問流程（REQ-153 FR-153-32、

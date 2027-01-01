@@ -2,6 +2,7 @@ pub mod agent;
 pub mod api_error;
 mod approval_prompt;
 pub mod auth;
+pub mod checkpoint;
 mod auto_memory;
 pub mod cli_session_store;
 pub mod claude_md;
@@ -24,6 +25,8 @@ pub mod local_approval;
 pub mod mentions;
 pub mod model_access;
 pub mod network_asks;
+#[cfg(unix)]
+mod nofollow;
 mod plan_files;
 pub mod plan_mode;
 mod session_rules;

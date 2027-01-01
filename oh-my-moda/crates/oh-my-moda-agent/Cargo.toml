@@ -13,6 +13,7 @@ oh-my-moda-mcp    = { path = "../oh-my-moda-mcp" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = "0.10"
 serde_yaml = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
