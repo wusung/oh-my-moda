@@ -2,9 +2,9 @@
 **PR:** #1151 https://github.com/wusung/oh-my-moda/pull/1151
 **分支：** D-400-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-400-swe-20262792
-**Head：** d50a957e3b3fe96d1929f9ccc0c40a32b3c1a388
+**Head：** ef27000fafbc81f1daa39c00f20eb06676bbc568
 **標題：** 網頁擷取的核准選單顯示實際主機
-**開立：** task_pr.py 2027-01-02 02:35:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 02:45:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-400
