@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1151-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ef27000fafbc81f1daa39c00f20eb06676bbc568
+**Review：** PASS
+
+D-400 符合驗收條件（D-400-merge-platform.md）：`fetch_host` 以 `reqwest::Url::parse` 解析並用 `host_str()` 取主機，標題下一列印 `the model wants to fetch content from <主機>`（`https://trusted.example@evil.example/` 顯示 `evil.example`；不含帳號密碼與埠；解析失敗寫 `(invalid URL)`）；`fold_rows` 折行不省略；超過畫面高度時在原因列前重印一次主機行（dialog.rs:139-140）；文字詢問摘要維持 `Fetch from <主機>`（approval_prompt.rs:92，輸出未變）。新增 4 項 unit 測試與 `d400_fetch_host` 整合測試邏輯正確，swe 回報 quick_test d400_fetch_host（run 53134669191）與 sa376_mtls（run 53134904240）QUICK PASS；tests/it/main.rs 已依字母序插入 `mod d400_fetch_host;`（d378 < d400 < d408）並移除對應 `// d<ID>` 佔位，與 main 一致；無衝突標記、無備份暫存檔、無 scripts／hooks／.claude／.github／AGENTS.md 變動，未引入憑證。
+
+備註：
+- docs/usage.md:4882 的自動檢查憑證命中為現有 mTLS 環境變數說明中的「私鑰」文字，非本 PR 新增，非憑證洩漏，不列為 FAIL。
+- 新增測試 a_tall_prompt_repeats_the_host 的邊界已按 render 行計驗證（高度 9 時主機行僅出現一次、高度 8 時重印），與實作一致。

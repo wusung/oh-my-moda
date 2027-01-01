@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1224-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b1336944d4fe0dd832b3317276e5206aa521bec7
+**Review：** PASS
+
+SA-444（PR #1224）實作 REQ-412 第 1 批（FR-412-01／02／04，AC-412-01／02／04，PM 裁決 2027-01-01），14 個檔案皆與本任務相關，無 handoff/、scripts／hooks／.claude／.github／AGENTS.md 變動，無備份暫存檔、無巢狀重複目錄、無衝突標記、無 crates/ 外 .rs、無憑證。
+
+- 子行程標記：bash 前景（bash.rs）、背景（spawn_background.rs）、command hook（hook/spawn.rs）、statusLine（statusline/exec.rs）呼叫 mark_agent_child，固定 CLAUDECODE=1、CLAUDE_CODE_CHILD_SESSION=1；stdio MCP（connection.rs）僅呼叫 mark_claude_code，並置於 server env 套用之前，使伺服器自有 env 優先，符合 REQ-412 覆寫規則。mark_agent_child 置於 settings env／繼承環境之後，後續不再覆寫這兩個變數，故 user settings 給 0 仍為 1。
+- 提示行移除：plugin_hint::Filter 每串流一個過濾器整行移除 `<claude-code-hint … />`（pipes.rs 各串流 pump，hook.rs stdout/stderr 於 JSON 解析前 strip），行中內嵌標籤保留；64KiB 超長行穿透、結尾未完行、跨 chunk 標誌行皆在 plugin_hint.rs 與單元測試涵蓋；背景輸出、失敗／逾時、超限存檔皆在 pipes.rs finish／over_limit 路徑處理。
+- 無 -p 詢問：sa444_hint_lines_are_removed_from_both_streams 斷言 stub.received()==2，未額外發請求，符合 FR-412-04。
+- 新增測試：cli it sa444_subprocess_marker.rs（兩變數、sandbox、skill inline、statusLine、stdio MCP 覆寫與 git 對照、提示線移除與失敗／逾時／背景／hook 場景）；config lib plugin_hint/tests.rs（逐位元組與整段等價、長行穿透、跨 chunk 標誌行）。
+
+與 AC 不符之處：無。docs/notes/swe/SA-444.md 所列已知限制（JSON 欄位 additionalContext／updatedToolOutput、http hook 回應、BOM／ANSI 色碼行首、背景管線握住時的未完行）與 REQ-412／PM 第 1 批範圍一致，非本 PR 缺漏，不列為 FAIL。CI quick_test：oh-my-moda-cli sa444_ 10 passed、oh-my-moda-config --lib sa444_ 6 passed，與本 head 相符。
+
+備註：
+- strip 不處理 JSON 欄位與 http 回應內的提示，屬 REQ-412 第 2 批（SA-445）範圍。
+- BOM 或 ANSI 色碼行首的提示行保留，已於設計筆記列為已知限制。

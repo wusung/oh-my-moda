@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1219-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 03d17e540473f2d2efed7f63a1639eca8ff1b061
+**Review：** PASS
+
+SA-178 seg2a 實作符合合併單驗收條件：`resolve_memory_dir` 統一解析（`--project` > `OMMD_MEMORY_DIR` > `<HOME>/.claude/projects/<key>/memory`，`--project` 不截斷不雜湊）；長專案鍵 >200 取前 200 + `-` + base36（i32 wrapping `h*31+c`，UTF-16 code unit，非 `[A-Za-z0-9]`→`-`）；新建目錄 0o700、既有目錄權限不變（`create_dir_700` 僅新建設權限）；連出記憶目錄的符號連結讀寫拒絕、帶入略過並寫 stderr 警告，目錄內連結可用；舊/新鍵回退以 `.md` 檔是否存在判斷，不搬移不改名不刪；`memory path` 印絕對路徑不建目錄、`memory list` 不建目錄且 stderr 印 `(auto memory: on|off)`；purge 孤立目錄偵測同時檢查舊鍵與新鍵；`--bare` 與 `settings.bare` 皆停止自動擷取，手動 `ommd memory` 不受影響；scratchpad 專案鍵改用共用 `memory_dir::project_key_for`（Windows hash16 分支不動）。`project_key_for_non_ascii` 測試期待值已改為 6 個 `-`，CI QUICK PASS；merge-guard `handoff/` 已還原至 merge-base，本 PR 無 handoff/ 異動。
+
+無可重現的正確性缺陷、無刪除既有行為、無與任務無關的改動、無憑證（usage.md:4881 的 private-key 僅為文件範例內容，非實際憑證，自動檢查已標註不算問題）、無合併衝突標記、無 crates/ 外 .rs。
+
+**備註：**
+- `old_project_key_for` 用 Unicode scalar（`chars()`）而 `project_key_for` 用 UTF-16 code unit；非 BMP 路徑（如 emoji）下舊/新鍵可能不一致，影響 fallback 判斷，屬設計取捨，非本 PR 缺陷。
+- `resolve_memory_dir` 本身不讀 `OMMD_MEMORY_DIR`，env 覆寫由 `MemoryTool::dir_from_env` 分層處理；`--project` 與 env 優先序在 CLI 與 agent 端分開實作，延續現有分層設計。
+- AC-178-06（autoMemoryDirectory）、AC-178-07（blockReadsOutsideWorkingDirectories）、AC-178-10（MEMORY.md 超限回錯）與 `modified` 欄位、原子寫入等屬 seg2b/seg2c，合併單已標註「還沒做（第 2 段 B、C）」，不在本 PR seg2a 範圍，不列為未達成。
+- `i32::MIN` 雜湊尾碼：`unsigned_abs()` 對 `i32::MIN` 不會 panic（回傳 2^31），與合併單筆記及 CC 2.1.358 實測一致；註解「不用 abs()」係指不用 `i32::abs()`。
