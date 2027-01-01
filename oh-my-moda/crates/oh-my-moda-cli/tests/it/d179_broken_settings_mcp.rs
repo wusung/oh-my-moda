@@ -164,6 +164,7 @@ fn ac14_project_flag_and_plugin_servers() {
     s.put("plugin/.mcp.json", ok_server(&s));
     s.put("plugin/sk/SKILL.md", "---\nname: sk\ndescription: d179\n---\nbody\n");
     let plugin = s.path("plugin");
+    s.put("managed.json", TRUNCATED);
     assert_aborted(&s, &["--plugin-dir", &plugin, "-p", "go"], "外掛");
 }
 
