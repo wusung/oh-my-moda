@@ -73,18 +73,13 @@ pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<Permi
     let effective: Option<PermissionMode> = match recorded_state {
         RecordedModeState::Valid(m) => Some(m),
         RecordedModeState::Unrecognised => Some(PermissionMode::Manual),
-        // 欄位缺失（Absent）：優先以 CLI 旗標為準；若無旗標但有紀錄連結（attach/respawn
-        // 讀到舊紀錄沒此欄位），回退 Manual，確保 write_record_permission_mode 會把 Manual
-        // 寫回紀錄，避免 permission_mode 長期為 None。
-        RecordedModeState::Absent => mode.or_else(|| trust::linked_record_id().map(|_| PermissionMode::Manual)),
+        // 欄位缺失（Absent）：以 CLI 旗標為準；無旗標則不覆寫，保留 settings defaultMode，
+        // 讓背景工作階段（bypassPermissions）與舊紀錄（defaultMode Manual）都正確寫回。
+        RecordedModeState::Absent => mode,
     };
     if let Some(effective) = effective {
         super::gate_notice::warn_overridden(settings, effective, warnings);
         super::apply_permission_mode(settings, Some(effective));
-    } else if matches!(recorded_state, RecordedModeState::Absent) && trust::linked_record_id().is_some() {
-        // Absent 且無 CLI 旗標但有連結：fallback 到 Manual，讓後續 write_record_permission_mode
-        //（interactive.rs:84）將 Manual 寫回紀錄。
-        super::apply_permission_mode(settings, Some(PermissionMode::Manual));
     }
     warnings.extend(auto_mode_classifier_notice(settings));
 }
