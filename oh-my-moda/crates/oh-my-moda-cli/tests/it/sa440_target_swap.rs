@@ -14,7 +14,7 @@ use std::io;
 use std::os::unix::fs::symlink;
 use std::time::Duration;
 
-const EXTERNAL: &str = "external.txt";
+const EXTERNAL: &str = "proj/external.txt";
 const SECRET: &str = "SECRET OUTSIDE\n";
 
 /// 建立硬連結（此 toolchain `std::os::unix::fs::hard_link` 不可用，改用 libc::link）。
@@ -75,9 +75,9 @@ fn notebook_call(rel: &str) -> serde_json::Value {
 #[test]
 fn write_not_swapped_writes() {
     let sb = Sandbox::new();
-    seed(&sb, "f.txt", "original\n");
-    let raw = call_then_swap(&sb, write_call("f.txt"), |_| {});
-    assert_eq!(fs::read_to_string(sb.path("f.txt")).unwrap(), "REPLACED\n");
+    seed(&sb, "proj/f.txt", "original\n");
+    let raw = call_then_swap(&sb, write_call("proj/f.txt"), |_| {});
+    assert_eq!(fs::read_to_string(sb.path("proj/f.txt")).unwrap(), "REPLACED\n");
     assert!(!raw.contains("refusing"), "{raw}");
 }
 
@@ -85,15 +85,15 @@ fn write_not_swapped_writes() {
 #[test]
 fn write_swapped_to_external_symlink_is_refused() {
     let sb = Sandbox::new();
-    seed(&sb, "f.txt", "original\n");
+    seed(&sb, "proj/f.txt", "original\n");
     seed(&sb, EXTERNAL, SECRET);
-    let raw = call_then_swap(&sb, write_call("f.txt"), |sb| {
-        fs::remove_file(sb.path("f.txt")).unwrap();
-        symlink(sb.path(EXTERNAL), sb.path("f.txt")).unwrap();
+    let raw = call_then_swap(&sb, write_call("proj/f.txt"), |sb| {
+        fs::remove_file(sb.path("proj/f.txt")).unwrap();
+        symlink(sb.path(EXTERNAL), sb.path("proj/f.txt")).unwrap();
     });
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
-    assert!(sb.path("f.txt").symlink_metadata().unwrap().file_type().is_symlink());
-    assert_ne!(fs::read_to_string(sb.path("f.txt")).ok().as_deref(), Some("REPLACED\n"));
+    assert!(sb.path("proj/f.txt").symlink_metadata().unwrap().file_type().is_symlink());
+    assert_ne!(fs::read_to_string(sb.path("proj/f.txt")).ok().as_deref(), Some("REPLACED\n"));
     assert!(!raw.contains(SECRET), "輸出不得洩漏外部內容：{raw}");
     assert!(raw.contains("refusing"), "{raw}");
 }
@@ -102,14 +102,14 @@ fn write_swapped_to_external_symlink_is_refused() {
 #[test]
 fn edit_swapped_to_external_symlink_is_refused() {
     let sb = Sandbox::new();
-    seed(&sb, "f.txt", "original\n");
+    seed(&sb, "proj/f.txt", "original\n");
     seed(&sb, EXTERNAL, SECRET);
-    let raw = call_then_swap(&sb, edit_call("f.txt"), |sb| {
-        fs::remove_file(sb.path("f.txt")).unwrap();
-        symlink(sb.path(EXTERNAL), sb.path("f.txt")).unwrap();
+    let raw = call_then_swap(&sb, edit_call("proj/f.txt"), |sb| {
+        fs::remove_file(sb.path("proj/f.txt")).unwrap();
+        symlink(sb.path(EXTERNAL), sb.path("proj/f.txt")).unwrap();
     });
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
-    assert!(sb.path("f.txt").symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(sb.path("proj/f.txt").symlink_metadata().unwrap().file_type().is_symlink());
     assert!(!raw.contains(SECRET));
     assert!(raw.contains("refusing"), "{raw}");
 }
@@ -120,16 +120,16 @@ fn notebook_edit_swapped_to_external_symlink_is_refused() {
     let sb = Sandbox::new();
     seed(
         &sb,
-        "nb.ipynb",
+        "proj/nb.ipynb",
         r#"{"cells":[{"cell_type":"code","id":"cell-0","source":["print(0)\n"]}],"metadata":{},"nbformat":4,"nbformat_minor":4}"#,
     );
     seed(&sb, EXTERNAL, SECRET);
-    let raw = call_then_swap(&sb, notebook_call("nb.ipynb"), |sb| {
-        fs::remove_file(sb.path("nb.ipynb")).unwrap();
-        symlink(sb.path(EXTERNAL), sb.path("nb.ipynb")).unwrap();
+    let raw = call_then_swap(&sb, notebook_call("proj/nb.ipynb"), |sb| {
+        fs::remove_file(sb.path("proj/nb.ipynb")).unwrap();
+        symlink(sb.path(EXTERNAL), sb.path("proj/nb.ipynb")).unwrap();
     });
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
-    assert!(sb.path("nb.ipynb").symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(sb.path("proj/nb.ipynb").symlink_metadata().unwrap().file_type().is_symlink());
     assert!(!raw.contains(SECRET));
     assert!(raw.contains("refusing"), "{raw}");
 }
@@ -138,12 +138,12 @@ fn notebook_edit_swapped_to_external_symlink_is_refused() {
 #[test]
 fn parent_dir_swapped_to_symlink_is_refused() {
     let sb = Sandbox::new();
-    fs::create_dir_all(sb.path("sub")).unwrap();
-    seed(&sb, "sub/f.txt", "original\n");
+    fs::create_dir_all(sb.path("proj/sub")).unwrap();
+    seed(&sb, "proj/sub/f.txt", "original\n");
     seed(&sb, EXTERNAL, SECRET);
-    let raw = call_then_swap(&sb, write_call("sub/f.txt"), |sb| {
-        let sub = sb.path("sub");
-        let other = sb.path("other");
+    let raw = call_then_swap(&sb, write_call("proj/sub/f.txt"), |sb| {
+        let sub = sb.path("proj/sub");
+        let other = sb.path("proj/other");
         fs::create_dir(&other).unwrap();
         fs::remove_dir(&sub).unwrap();
         symlink(other, &sub).unwrap();
@@ -158,9 +158,9 @@ fn parent_dir_swapped_to_symlink_is_refused() {
 fn new_file_at_symlink_location_is_refused() {
     let sb = Sandbox::new();
     seed(&sb, EXTERNAL, SECRET);
-    let new_path = sb.path("new.txt");
+    let new_path = sb.path("proj/new.txt");
     symlink(sb.path(EXTERNAL), &new_path).unwrap();
-    let raw = call_then_swap(&sb, write_call("new.txt"), |_| {});
+    let raw = call_then_swap(&sb, write_call("proj/new.txt"), |_| {});
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
     assert!(new_path.symlink_metadata().unwrap().file_type().is_symlink());
     assert!(!raw.contains(SECRET));
@@ -171,15 +171,15 @@ fn new_file_at_symlink_location_is_refused() {
 #[test]
 fn write_swapped_to_external_hard_link_is_refused() {
     let sb = Sandbox::new();
-    seed(&sb, "f.txt", "original\n");
+    seed(&sb, "proj/f.txt", "original\n");
     seed(&sb, EXTERNAL, SECRET);
-    let raw = call_then_swap(&sb, write_call("f.txt"), |sb| {
-        fs::remove_file(sb.path("f.txt")).unwrap();
-        hard_link(&sb.path(EXTERNAL), &sb.path("f.txt")).unwrap();
+    let raw = call_then_swap(&sb, write_call("proj/f.txt"), |sb| {
+        fs::remove_file(sb.path("proj/f.txt")).unwrap();
+        hard_link(&sb.path(EXTERNAL), &sb.path("proj/f.txt")).unwrap();
     });
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
     // 同 inode：讀 f.txt 得到 SECRET，未被寫成 REPLACED
-    assert_eq!(fs::read_to_string(sb.path("f.txt")).unwrap(), SECRET);
+    assert_eq!(fs::read_to_string(sb.path("proj/f.txt")).unwrap(), SECRET);
     assert!(!raw.contains(SECRET));
     assert!(raw.contains("refusing"), "{raw}");
 }
@@ -189,9 +189,9 @@ fn write_swapped_to_external_hard_link_is_refused() {
 fn hard_link_that_was_pin_at_judge_time_writes() {
     let sb = Sandbox::new();
     seed(&sb, EXTERNAL, SECRET);
-    seed(&sb, "f.txt", "original\n");
-    hard_link(&sb.path("f.txt"), &sb.path("f_link.txt")).unwrap(); // 詢問前即為 hard link
-    let raw = call_then_swap(&sb, write_call("f.txt"), |_| {});
-    assert_eq!(fs::read_to_string(sb.path("f.txt")).unwrap(), "REPLACED\n");
+    seed(&sb, "proj/f.txt", "original\n");
+    hard_link(&sb.path("proj/f.txt"), &sb.path("proj/f_link.txt")).unwrap(); // 詢問前即為 hard link
+    let raw = call_then_swap(&sb, write_call("proj/f.txt"), |_| {});
+    assert_eq!(fs::read_to_string(sb.path("proj/f.txt")).unwrap(), "REPLACED\n");
     assert!(!raw.contains("refusing"), "{raw}");
 }
