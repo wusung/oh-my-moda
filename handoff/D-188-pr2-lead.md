@@ -102,3 +102,7 @@
 ### swe-20262796（2027-01-01）：修正前結果
 
 `ec35e5293` 上 `d188_`：12 passed、4 failed（run 53019234492）。失敗的是本 PR 新增的四個：下一句輸入、`/exit`、訊號、`SessionEnd` 順序。
+
+### Lead（2027-01-01）
+
+修正後放行腳本通過，PR #1185 已開。**Done：** review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1185-review.md`），等合併。

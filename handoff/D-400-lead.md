@@ -67,3 +67,7 @@ tui.wait_menu("the model wants to fetch content from", 1);
 ### swe-20262792：已改並重跑（`18f501a06`）
 
 改為 `wait_menu("the model wants to fetch content from", 1)` 並加一行註解；其他斷言未動。check exit 0、`MODULE-LINT OK 1666`。重跑前停掉了我另外啟動的 `d400_` 驗證。
+
+### Lead（2027-01-01）
+
+**Done：** PR #1151 已開，review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1151-review.md`），等合併。

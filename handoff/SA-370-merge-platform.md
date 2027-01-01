@@ -2,9 +2,9 @@
 **PR:** #1167 https://github.com/wusung/oh-my-moda/pull/1167
 **分支：** SA-370-pr1-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-370-pr1-swe-20262788
-**Head：** cb2c4d079eff962ad4fe668b90666ba8ae544b4c
+**Head：** 0b64e42f7cc123f3168b6948ecefa760bec75513
 **標題：** Anthropic Messages 協定轉換的純函式（尚未接線）
-**開立：** task_pr.py 2027-01-01 03:27:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 06:52:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-370
@@ -19,5 +19,7 @@ Anthropic Messages 協定支援的第 1 張：請求組成、回應解碼、模�
 Commit `cb2c4d079`（其他相關測試由本 PR 的 CI 執行）：
 
 - oh-my-moda-model `--lib`：225 項通過（run 53022209650）
+
+之後併入最新 main（只解測試清單的相鄰行衝突，並加入共用的分隔行註解），由本 PR 的 CI 重新驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -92,3 +92,7 @@ worktree 改用 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-426-swe-20262788`（分
 - 啟動目錄屬另一個庫：不切換、保留狀態（與 CC 不同，安全理由）。
 - `--restricted`：worktree 在啟動目錄範圍內才切換。
 - `Keep worktree` 離開後不切回。
+
+### lead 稽核（2027-01-01）
+
+未結。A 節 SA-426：`SA-426-swe-20262788` 有 1 個 commit，無 PR。B 節 SA-364 未派，等 D-341 合入。

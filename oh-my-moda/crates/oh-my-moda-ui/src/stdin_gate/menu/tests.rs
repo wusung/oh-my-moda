@@ -185,3 +185,32 @@ fn ctrl_d_is_ignored_while_editing_and_esc_cancels() {
     press(&mut asking, &mut menu, &["\t", "hi"]);
     assert!(asking.press(&host, b"\x1b", &mut menu, &check).is_err());
 }
+
+const BACK_TAB: &str = "\x1b[Z";
+
+/// REQ-407 FR-407-16：指定項上的 Shift+Tab 與 Tab 相同。
+#[test]
+fn sa441_back_tab_amends_on_its_item() {
+    let mut menu = Menu { amend_on_back_tab: Some(0), ..menu() };
+    let chosen = press(&mut fresh(0), &mut menu, &[BACK_TAB, "also z", "\r"]).unwrap();
+    assert_eq!((chosen.item, chosen.text.as_deref()), (0, Some("also z")));
+}
+
+/// 游標在其他項，或沒有指定項時沒有作用：之後的字不會成為附加說明。
+#[test]
+fn sa441_back_tab_elsewhere_does_nothing() {
+    for (target, cursor) in [(Some(0), RULE), (Some(0), NO), (None, 0)] {
+        let mut menu = Menu { amend_on_back_tab: target, ..menu() };
+        let mut asking = fresh(cursor);
+        asking.press(&dummy_host(), BACK_TAB.as_bytes(), &mut menu, &check).unwrap();
+        assert!(asking.editor.is_none(), "{target:?} {cursor}");
+        assert_eq!(asking.cursor, cursor);
+    }
+}
+
+/// 有 accept edits 項時維持現行：Shift+Tab 選定它。
+#[test]
+fn sa441_back_tab_item_wins_over_amending() {
+    let mut menu = Menu { back_tab: Some(RULE), amend_on_back_tab: Some(0), ..menu() };
+    assert_eq!(press(&mut fresh(0), &mut menu, &[BACK_TAB]).map(|chosen| chosen.item), Some(RULE));
+}
