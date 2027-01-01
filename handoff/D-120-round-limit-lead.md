@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-120-swe-20262799` 的 PR #1131 第 4 次退回：CI FAIL（run 53062063159）
 **先前退回的 head：** 385d09120345、6f4aeb91a328、e075a9f794c1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head ede716ec452401d29530e625cca5e401714aedb0）
+**來源：** 推進器：分支 `D-120-swe-20262799` 的 PR #1131 第 5 次退回：CI FAIL（run 53078678715）
+**先前退回的 head：** 104e5aee3e2b、385d09120345、6f4aeb91a328、e075a9f794c1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
