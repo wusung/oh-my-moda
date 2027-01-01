@@ -52,3 +52,5 @@ c36d8164c1 SA-384: 解析外掛的 MCP 伺服器設定（A1）
 - oh-my-moda-cli `d179`：11 項通過（run 53049555270，含先前衝突的 d179_broken_settings_mcp.rs）
 
 不合併、不移除 worktree、不直接執行 gh；推進器之後會開 review tab 審查。
+
+**已合入：** PR #1158 cc27c31917e1a480e1761b26a44833589c795a7d（pr_merge.py）
