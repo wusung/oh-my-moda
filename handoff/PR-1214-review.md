@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1214-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** aea0ec1ff38df4aacd29710dae3c84bb77f6aff0
+**Review：** PASS
+**備註：**
+- Head 與 D-397 合併單及 PR.diff 記載一致（aea0ec1ff38df4aacd29710dae3c84bb77f6aff0，40 位）。
+- 15 個檔案、349 新增／25 刪除，皆與 D-397 目的相關：背景紀錄欄位與寫回（store.rs、trust.rs）、plan_mode 變更回呼（plan_mode.rs）、attach/respawn 流程（attach.rs、commands/background/mod.rs）、互動循環啟動寫回與讀取套用（interactive.rs、setup.rs）、紀錄模式優先於旗標與 defaultMode（auto_mode_notice.rs）、單元測試（auto_mode_notice/tests.rs）、整合測試與 main.rs 註冊（d397_attach_mode.rs、tests/it/main.rs）、使用說明（usage.md）、SWE 筆記（docs/notes/swe/D-397.md）、模組行數基準（scripts/module-baseline.json 197→195，與 interactive.rs 淨刪除 2 列相符）。
+- 驗收條件對照 REQ-036 D-397 章節：FR-036-26（attach/respawn 沿用工作階段目前權限模式；attach 旗標與 defaultMode 不覆蓋；bypass 仍受 REQ-411 檢查，apply_permission_mode 閘門未繞過）、AC-036-29（--bg --permission-mode plan 後 attach 仍為 plan）、AC-036-30（附加中切 manual 再 attach 為 manual）。d397_ 6/6、d181_terminal_text 10/10、d248_background_worktree 20/20 於平台文件記為 QUICK PASS；PR.diff 無 d397_debug／D397-DEBUG／debug_log；module_lint 基準已下修並與程式碼同一 commit。
+- 正確性複查：`mode_to_string` 將 Manual 寫為 "manual"，其餘以 camelCase 序列化（"plan"）；`from_str_value` 不分大小寫讀取，故 "plan"/"manual"/"zzz" 與回退 manual 皆可正確循環；`Absent`（無紀錄／無旗標）不覆寫 settings defaultMode，避免重現 d248 bypassPermissions 被拒；`Unrecognised` 回退 Manual，不會採用較寬模式。
+- 未列為 FAIL：docs/usage.md:4877 的 "private-key" 命中為 mTLS 憑證環境變數說明文件，非本次改動範圍，也非實際憑證；interactive.rs 將 init_scratchpad 與 plan_mode 寫回合併為同一語句（rustfmt 風格 nit，不影響編譯與行為）；移除 D-018 TTY 註解（純文件）；follow_log 新增 10 秒上限為設計取捨（避免 attach 對長期存活背景行程卡死）；d114_support/mod.rs 新增未用變數 `abs`，本專案預設允許警告，屬小瑕疵。
