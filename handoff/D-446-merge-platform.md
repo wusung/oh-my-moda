@@ -12,3 +12,5 @@ D-446 --dangerously-skip-permissions 生效
 見交接單 D-446-swe-20262905.md Reply 區。
 
 實作：--dangerously-skip-permissions 等同 --permission-mode bypassPermissions，走 apply_gate 路徑；測試 d446_skip_permissions.rs（4 项）。
+
+**暫緩合併：** 缺派工單要求的「旗標＋deny 規則仍擋下」測試，補上並通過後移除本行（lead 2027-01-01）

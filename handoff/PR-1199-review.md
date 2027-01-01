@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1199-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4eab1d5410c39ac902e4916bcacb8dc0f470dce0
+**Review：** PASS
+
+**備註：**
+- sweep 文件 docs/notes/swe/D-393.md 記載「docs/ 尚未補 Grep 使用說明段落（item #5）」，該項不在本張合併單列出的驗收條件（AC-250-06-01／06-02、module_lint、cargo check/test）內，不列為 FAIL，建議後續 PR 補齊。
+- 先前暫緩合併原因（PR 1 範圍未完成、`case_insensitive` 參數名非規格）於本頭 0056a1f4aa／4eab1d5410 已補齊：`-i` 為規格名並加入 `additionalProperties: false`，offset/-A/-B/-C/context/-n/-o/multiline 已加入 input_schema 與 read_args，且 param.rs grep 欄位清單完整。
+- CI sa305_mcp_tools 超時失敗與 grep 變更無關（未動 mcp_tools），不作本任務 FAIL 理由。
