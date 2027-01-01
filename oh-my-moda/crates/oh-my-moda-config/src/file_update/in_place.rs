@@ -178,17 +178,18 @@ fn replace_content(file: &mut impl Content, old: &[u8], new: &[u8]) -> io::Resul
     let result = write_over(file, old.len(), new);
     if result.is_err() {
         // 回報原本的錯誤；寫回也失敗時沒有更多可做的。
+        // 第二個參數只是補齊長度，截短以 old.len() 為準。
         let _ = write_over(file, new.len().max(old.len()), old);
     }
     result
 }
 
-fn write_over(file: &mut impl Content, length: usize, new: &[u8]) -> io::Result<()> {
-    let mut padded = new.to_vec();
-    padded.resize(new.len().max(length), b'\n');
+fn write_over(file: &mut impl Content, length: usize, content: &[u8]) -> io::Result<()> {
+    let mut padded = content.to_vec();
+    padded.resize(content.len().max(length), b'\n');
     file.seek(SeekFrom::Start(0))?;
     file.write_all(&padded)?;
-    file.truncate(new.len() as u64)
+    file.truncate(content.len() as u64)
 }
 
 #[cfg(test)]
