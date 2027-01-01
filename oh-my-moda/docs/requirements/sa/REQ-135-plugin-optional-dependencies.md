@@ -23,7 +23,7 @@ Claude Code 2.1.331（2026-11-23）changelog，Added 節，逐字原文：
 - FR-135-01：`ommd plugin install <plugin>` 安裝外掛時，若其 manifest 含 `optionalDependencies`，系統必須一併安裝所列的每個外掛（來源解析沿用既有 `plugin@marketplace`／市場解析路徑）。
 - FR-135-02：被 `optionalDependencies` 帶入的外掛必須被記錄為「由依賴帶入」（區別於頂層手動安裝），供 `list` 顯示與 `prune` 決策使用。
 - FR-135-03：`ommd plugin disable <dep>`／`ommd plugin uninstall <dep>` 必須能對帶入的外掛個別生效，且不影響列出它的主外掛的啟用狀態。
-- FR-135-04：manifest 中 `optionalDependencies` 格式錯誤時，`ommd plugin validate` 與 `ommd plugin install` 都必須以非零退出碼結束並指出欄位位置；不得靜默忽略。
+- FR-135-04（PM 2027-01-01 改，照 CC 實測）：`optionalDependencies` 整欄給字串時忽略該欄，`ommd plugin install` 照常安裝主外掛、結束碼 0；忽略提示沿用 SA-148。`validate` 語意與非字串／物件元素的行為待 sa 實測。
 - FR-135-05：optionalDependency 無法安裝時，在開放問題裁決前，系統必須明確回報每個未能安裝的項目（含原因），不得靜默略過、也不得假裝成功。
 - FR-135-06：`ommd plugin list` 必須能區分頂層安裝與由 `optionalDependencies` 自動帶入的外掛（例如以欄位或標註呈現來源）。
 
@@ -37,8 +37,8 @@ Claude Code 2.1.331（2026-11-23）changelog，Added 節，逐字原文：
 - AC-135-02：`ommd plugin disable B` 後 B 為 disabled、A 維持 enabled；`ommd plugin enable B` 可復原 B。
 - AC-135-03：`ommd plugin uninstall B` 成功且 A 不受影響；再次 `ommd plugin list` 不再列出 B。
 - AC-135-04：optionalDependencies 指向不存在的外掛時，`ommd plugin install A` 的輸出明確列出未能安裝的項目與原因；退出碼行為依開放問題裁決前的暫行語意（不得靜默成功）。
-- AC-135-05：含語法錯誤 `optionalDependencies` 的 manifest，`ommd plugin validate` 與 `ommd plugin install` 皆以非零退出碼結束，且錯誤訊息指出欄位位置。
-- AC-135-06：安裝後 A 與 B 的依賴關係可由 `ommd plugin list --json`（或等效機器可解析輸出）查得。
+- AC-135-05：`optionalDependencies` 整欄為字串的 manifest，`ommd plugin install` 結束碼 0、主外掛安裝成功、不帶入任何相依。
+- AC-135-06：安裝後 B 由依賴帶入的關係可由 `ommd plugin list` 查得。`--json` 輸出不在本項，屬 SA-446。
 
 # 開放問題（待確認，不自行決定）
 - `optionalDependencies` 的欄位型別與語法：字串、物件或陣列？是否支援版本範圍、`name@marketplace`、`owner/repo`？
@@ -74,3 +74,35 @@ M2 — 隨外掛管理面（REQ-063／REQ-131／REQ-132／REQ-133）同批實作
 
 - 與 triage「第一版不遞移」不同：CC 有遞移。
 - **PM 裁決（2027-01-01）：照上表實測（含遞移安裝、跨 marketplace 不裝、失敗保留主外掛 exit 0）。**
+
+## CC 2.1.358 實測：`SA-144` 待問項（sa 2027-01-01，`docs/architecture/SA-144/`）
+
+離線、本機 marketplace、隔離 HOME。
+
+| 項目 | 結果 |
+|---|---|
+| `prune` 非 TTY | 列出清單後印 `Not a TTY — run \`claude plugin prune -y\` to remove.`，不刪，結束碼 0 |
+| `prune` TTY | `Remove? [y/N]`；答 `y` 後刪除並**一併刪除** `plugins/data/<id>` |
+| `prune` 旗標 | `--dry-run`、`-s/--scope`（預設 user）、`-y`；別名 `autoremove` |
+| 相依已停用；主外掛停用 | 都仍算需要，不列入 `prune` |
+| 解除主外掛 | 提示 `N auto-installed dependencies no longer needed: …` |
+| `list` 文字與 JSON | **都不標示**自動帶入；標示只在 `installed_plugins.json` 的 `auto: true` |
+| `update`／`enable`，manifest 新增相依 | **帶入新相依**（`(+ 1 optional dependency: n)`）。設 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` 時 `enable` 明說未檢查 |
+| `install` 已安裝的主外掛 | 尚缺的相依會補上 |
+| 曾解除的相依，再 `install` 主外掛 | 不帶回：`left out: q@mk (uninstalled or turned off earlier, install it by name to get it back)` |
+| `--plugin-dir` | 不安裝相依 |
+| `install` 旗標 | 沒有 `--force` |
+| 整欄非陣列 | `validate` 警告 `must be a list of plugin names … ignored at load time`，結束碼 0 |
+| 陣列含非字串、非法名稱 | 逐項警告（`optionalDependencies[i]`），略過該項，其餘照裝 |
+| 物件元素 `{"name":…,"version":…}` | 接受 |
+| 相依 `defaultEnabled: false` | 安裝但停用：`s (off by default)`；作為必要 `dependencies` 時則啟用 |
+| 跨 marketplace | 未列 `allowCrossMarketplaceDependenciesOn` → `left out … does not allow, install it by name`；列了才裝 |
+| 同名異來源（已裝 `q@mk2`，相依解析為 `q@mk`） | 兩個都安裝，沒有訊息 |
+| `--json` 下的 `left out` | 在 stdout 那一行的 `message` 內 |
+
+**PM 裁決（2027-01-01）：上表照 CC。**
+- `update`／`enable` 帶入新宣告的相依（取代「只提示」；跨 marketplace 限制照舊適用）。
+- `prune`：非 TTY 須 `-y`，TTY 問 `[y/N]`，一併刪資料目錄；停用的相依仍算需要。曾解除的相依不帶回。
+- `validate` 對壞欄位或壞元素只警告、exit 0（FR-135-04 的 validate 語意以此定案）。
+- `list` 文字與 JSON **不標示**自動帶入：**撤回 FR-135-06**；AC-135-01、06 的「標註／可查得」改為 `installed_plugins.json` 記 `auto: true`。
+- 同名異來源：FR-063-16 仍在時，該相依列為 `left out` 並說明原因。

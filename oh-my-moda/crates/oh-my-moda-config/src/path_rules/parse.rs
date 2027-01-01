@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, RwLock};
 
 use super::matcher::{Anchor, PathPattern};
-use crate::permission_rules::{check_rule, is_open_allow, parse_rule_parts, RuleList};
+use crate::permission_rules::{check_rule, is_open_allow, param, parse_rule_parts, RuleList};
 use crate::tool_names::canonical;
 
 /// 帶路徑的規則所屬的類別。
@@ -82,6 +82,10 @@ pub(super) fn parse(rule: &str, list: RuleList) -> Form {
     let tool = canonical(&tool);
     let Some(pattern) = pattern.filter(|p| p != "*") else { return Form::Bare(tool) };
     let strict = list != RuleList::Allow;
+    // 參數規則（REQ-401）不比對路徑。
+    if strict && param::replaces_content(&tool, &pattern) {
+        return Form::Inert;
+    }
     let subject = match tool.as_str() {
         "read" => Subject::Read,
         "edit" => Subject::Edit,

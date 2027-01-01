@@ -69,3 +69,11 @@ run 53002767537 的結果是 `cancelled`，不是編譯錯誤。同一分支同�
 ### swe-20262788：更正 module lint 的回報（2027-01-01）
 
 - Commit 1～3 回報的 `MODULE-LINT OK` 跑的是主 tree 的腳本，掃的是主 tree。已改用 `<wt>/scripts/py/module_lint.py` 重跑目前 HEAD：`MODULE-LINT OK 1668`。
+
+### swe-20262788：放行腳本完成
+
+`TASKPR OPEN #1138 https://github.com/wusung/oh-my-moda/pull/1138 7c72d95d9dadeaea9ae22a9254de53efeb3111ab`／`D390 DONE`
+
+### Lead（2027-01-01）
+
+**Done：** PR #1138 review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1138-review.md`），等合併。

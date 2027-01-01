@@ -1,0 +1,13 @@
+情境 sources，0.0.0-main.gb696c428b (oh my jet)
+.zip：命令已執行，結束碼 0
+    stdout "✓ 已驗證本地外掛：/work/demo.zip (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 '/work/demo.zip' 已安裝並啟用"
+    stderr ''
+--plugin-dir（不安裝）：命令沒有執行，結束碼 0
+    stdout 'No plugins installed'
+    stderr ''
+git 安裝第 1 版（install: true）：命令沒有執行，結束碼 0
+    stdout "從 git 位址安裝外掛：https://github.com/acme/demo\n✓ 已從 git 取得並驗證外掛：https://github.com/acme/demo (1 個元件)\n已載入 1 個元件至當前工作階段\n外掛 'demo' 已安裝並啟用"
+    stderr ''
+git 更新到第 2 版（命令換成 touch）：命令已執行，結束碼 0
+    stdout "更新 git 來源外掛 'demo'\n從 git 位址安裝外掛：https://github.com/acme/demo\n✓ 已從 git 取得並驗證外掛：https://github.com/acme/demo (1 個元件)\n外掛 'demo' 已更新（清單沒有標示版本）"
+    stderr ''
