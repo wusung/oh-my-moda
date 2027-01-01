@@ -73,6 +73,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 #[cfg(test)] use serde_json::Value; // 同上
+use oh_my_moda_config::file_update::pinned::PinnedTable;
 use oh_my_moda_config::settings::HookMatcher;
 use oh_my_moda_hooks::{Hooks, PromptContext};
 use generate::TurnFallback;
@@ -160,6 +161,8 @@ pub struct AgenticLoop {
     pub max_turns: Option<u32>,
     /// 設定後，每次工具呼叫都要由它核准，閘門只能拒絕（REQ-047 FR-047-11）。子代理不沿用，因此不要同時提供 Agent 工具。
     pub local_approver: Option<Arc<dyn crate::local_approval::LocalApprover>>,
+    /// SA-440：判定時記下的寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。
+    pub(crate) pinned: PinnedTable,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -218,6 +221,7 @@ impl AgenticLoop {
             touched_files: Default::default(),
             max_turns: None,
             local_approver: None,
+            pinned: PinnedTable::new(),
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。

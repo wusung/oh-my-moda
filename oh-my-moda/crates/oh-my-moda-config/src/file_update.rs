@@ -5,6 +5,7 @@
 //! 寫回既有檔案一律原地寫入（[`in_place`]，D-375）。
 
 pub mod in_place;
+pub mod pinned;
 
 use std::fs::{self, File, Permissions, TryLockError};
 use std::io::{self, ErrorKind};

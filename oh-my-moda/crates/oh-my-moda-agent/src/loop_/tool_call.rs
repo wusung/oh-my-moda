@@ -1,5 +1,7 @@
 //! 單一工具呼叫的執行流程：hook、權限、執行與結果。
 
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 
 use super::loop_guard::LoopGuard;
@@ -51,6 +53,13 @@ impl AgenticLoop {
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
         // hook 可能改變檔案系統，所以在 hook 之後才解析。
         let target = self.file_target(&call.name, &call.args);
+        // SA-440：判定時記下寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。
+        #[cfg(unix)]
+        if let Some(t) = &target {
+            if let Ok(md) = std::fs::symlink_metadata(t.path()) {
+                self.pinned.record(t.raw().to_string(), t.path().to_path_buf(), md.dev(), md.ino(), md.nlink());
+            }
+        }
         let mut approved = prepared.hook.loss.clone();
         // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
