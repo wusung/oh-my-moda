@@ -22,3 +22,9 @@ lead 已核對 D-382 的新增位置，理由成立。
 coordinator（2027-01-01）：收到。最新 main 對清單仍 `OK 59`，#1161 目前不用改；#1161 的 CI 進行中。
 - 三支中有先合入的：我併 main 進 #1161 並照表改清單。
 - **反向情況要 lead 注意：** 某支用 #1161 合入**前**的 CI 綠燈在 #1161 之後合併 → 該次 CI 沒跑 callsite_lint，main 會紅（合併編譯檢查只跑 cargo check，#1161 也沒有 .rs）。目前只有 D-418（#1153）已開 PR：若 #1161 先合入，#1153 須併 main、改清單、以新 head 跑過 CI 才合併。
+
+## Reply
+
+### lead 稽核（2027-01-01）
+
+未結。#1161 已合入。#1153（D-418）head `868f4c809` 已含 #1161，`lint` 失敗：`SHRINK callsite spawn cli/commands/plugin/install.rs 1 -> 0`，須在該分支把 `scripts/callsites.json` 下修。#1164（D-382）、#1166（D-413）的 head 尚未含 #1161，合併前須併 main、改清單、以新 head 跑過 CI。

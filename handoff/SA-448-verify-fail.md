@@ -1,0 +1,10 @@
+**Task ID:** SA-448
+**來源：** 任務分支 `SA-448-swe-20262796` 的 PR #1197 CI FAIL（run 53058953928）（head 03b4a0a7cafea20a6b15531dd8037e3c37caeacc），PR https://github.com/wusung/oh-my-moda/pull/1197
+**失敗項目**：CI FAIL（run 53058953928）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 5 d138_print_code_review::other_prompts_still_go_to_main_model,sa318_print_local::non_command_text_is_sent_unchanged,sa318_print_skills::disabled_modes_send_the_original_text,sa318_print_skills::other_text_stays_unchanged,sa318_print_unavailable::other_text_is_sent_unchanged run=530589539
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-448` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

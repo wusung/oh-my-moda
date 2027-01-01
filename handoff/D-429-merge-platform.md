@@ -2,9 +2,9 @@
 **PR:** #1172 https://github.com/wusung/oh-my-moda/pull/1172
 **分支：** D-429-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-429-swe-20262792
-**Head：** 2ac1b7ad7db67be1856035a53c1c2fbb06f3eeb0
+**Head：** 806649dd212aac81af685756191806d08efcd79f
 **標題：** 沙箱內不能改寫使用者的 MCP 設定檔
-**開立：** task_pr.py 2027-01-01 04:07:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 04:20:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-429

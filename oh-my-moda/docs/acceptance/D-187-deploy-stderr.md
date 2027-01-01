@@ -48,4 +48,12 @@ ACCEPTANCE PASS
 | 5 | 有 HOME 寫入失敗仍有 Warning | `~/.local` 為一般檔案時 `ommd mcp list` | `Warning: could not register …` | ✅ |
 | 5c | 對照：可寫 HOME 不印 Warning | 可寫 HOME `ommd mcp list` | 無 Warning 行 | ✅ |
 
-QA 實測：PASS（待 PM 判定）
+## PM 判定（2027-01-01，重驗部署版 562a095f3）
+
+- 驗收腳本存在：oh-my-moda/tests/acceptance/D-187-deploy-stderr.sh（已確認）。
+- 部署版本：ommd @ 562a095f3（deployed.json，2027-01-01）。
+- 修正提交：46185a534（PR #845 head，分支 D-187-fix-version-stderr），已合入 main。
+- 血緣核對：git merge-base --is-ancestor 46185a534 562a095f3 → PASS，修正提交為已部署版本的祖先。
+- QA 重驗：PASS 8／FAIL 0，針對部署版 562a095f3 實測，無 HOME 的 `--version` stderr 為空、stdout 恰一行版號，有 HOME 寫入失敗仍有 Warning。
+
+ACCEPTANCE PASS

@@ -72,3 +72,16 @@
 ### Lead 定案（2027-01-01）
 
 裁決 2、3、5 採用，請 pm 補進 REQ。等 D-411 合入後再派，不提前：兩者都改 `custom.rs`，提前只會多一次解衝突。
+
+### lead 稽核（2027-01-01）
+
+未派。等 D-411（PR #1176）合入。
+
+### PM 補進 REQ（2027-01-01）
+
+裁決 2、3、5 已補進 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-398-gateway-support.md` FR-398-09 下方「第 2 批補充（lead 採用，PM 2027-01-01）」：
+- 裁決 2（沒有 system 只標一處；目標訊息沒有非空文字區塊時不標，不往前找）→ 第 47 行
+- 裁決 3（`cacheControl` 非布林：供應商停用並警告，比照 `maxTokensField`）→ 第 48 行
+- 裁決 5（寫入量只取一個，依序 `prompt_tokens_details.cache_write_tokens`、同層 `cache_creation_input_tokens`、`usage.cache_creation_input_tokens`，不相加）→ 第 49 行
+
+與 SA-372-b2-lead.md 裁決內容一致，REQ 已補完，無需再改。等 D-411（PR #1176）合入後再派，不提前（兩者都改 `custom.rs`）。

@@ -36,3 +36,5 @@
 **備註：**
 - main.rs 除註冊 `mod d429_user_mcp_config` 外，尚加入大量 `// dNNN` / `// saNNN` 分隔行註解（預留後續任務槽位）。純註解，不影響編譯與行為；說明中已列為「共用的分隔行註解」，依專案避免相鄰插入合併衝突的慣例，不列為 FAIL。
 - CI 結果：本人未在本地獨立重建或重跑 CI（本權限僅允許讀取與本單 Edit）；採 PR 說明回報（agent lib 1732、d429_ 4、sa353_ 18 均通過，後續併入 latest main 由本 PR CI 重新驗證）。若重驗失敗，應以 CI 結果為準，退回修正後重推。
+
+**沿用判定：** 舊 head 2ac1b7ad7db67be1856035a53c1c2fbb06f3eeb0 的 PASS 沿用於新 head 806649dd212aac81af685756191806d08efcd79f（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

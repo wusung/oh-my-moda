@@ -19,6 +19,7 @@ pub mod files;
 pub mod mcp_servers;
 pub(crate) mod mcp_run;
 pub(crate) mod agent_mode;
+pub(crate) mod param_deny;
 pub(crate) mod preload;
 pub mod session_agent;
 pub mod startup;

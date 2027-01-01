@@ -27,3 +27,11 @@ lead 已複核，原因成立（merge_check.py _rust_commits 用 rev-list --full
 - 建議：`git diff --quiet <old>...<new> -- <RUST_SPEC>`（三點，從共同祖先比到 `new`）。`old` 是 `new` 的祖先時等同比兩端內容；`old` 是 PR head 時只看 main 自分岔後的改動。回傳 0＝沒有、1＝有、其他＝失敗，失敗仍視為有改動。
 - 必要測試：落後分支、只改文件的 PR 合入 → 不重跑；真的改到 Rust 的合入 → 重跑；PR 只有自己改 Rust、main 沒有新的 Rust 改動 → 不檢查。
 - 影響：接下來約 20 張 task PR 會陸續等待合併，其中 10 張是安全修復，建議優先處理。
+
+### Lead 裁決（2027-01-01）
+原因確認成立（`_rust_commits` 用 `rev-list --full-history` 誤判落後分支的 merge commit）。指派 swe 走 task PR 實作 `scripts/py/merge_check.py` 修法：
+1. `_rust_commits(ctx, old, new)` 改為 `git diff --quiet <old>...<new> -- <RUST_SPEC>`（三點，從共同祖先比到 `new`），回傳 0＝沒有 Rust 改動、1＝有、其他＝失敗（失敗視為有改動）。
+2. `_moved_since_ci` 若用同樣寫法，一併改用三點 diff。
+3. 補測試：落後分支/只改文件的 PR 合入→不重跑；真的改到 Rust 的合入→重跑；PR 只有自己改 Rust 且 main 無新 Rust 改動→不檢查。
+以 task_pr.py 走 task PR，commit 以 `PROC-merge-check:` 開頭；測試通過後通知 lead，停下等審查。
+**Done：** lead 裁決完成，已轉交 swe 走 task PR 實作（等 triage 建立 pane 派工）。
