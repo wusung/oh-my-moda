@@ -46,3 +46,5 @@ d3a56ab718 D-375: 讀取方重讀、整合測試與使用說明
 - 四項「寫入失敗應保留原檔」測試在 GitHub quick-test QUICK PASS（swe-20263000 run 53159108744 已驗證；本次不改行為）
 - `quick-test.py test oh-my-moda-cli` QUICK PASS（run 53166754443，已含 sa384 兩模組編譯與執行）
 - PR #1189 與 main 可合併（main 為 HEAD 先祖，無衝突）
+
+**已合入：** PR #1189 1b867013f150a3c5e2dea816a3abf0dfec8a8f62（pr_merge.py）
