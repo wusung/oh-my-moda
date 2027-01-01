@@ -2,47 +2,32 @@
 **PR:** #1189 https://github.com/wusung/oh-my-moda/pull/1189
 **分支：** D-375-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-375-swe-20262792
-**Head：** 9908490ec25c42e90ac14f7e6ce1c75146870f69
+**Head：** cd841f994e96a65f47fa97aa117b63ea9959e3bf
 **標題：** 主機端改寫檔案後，執行中沙箱的保護不再消失
-**開立：** task_pr.py 2027-01-01 08:07:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 11:54:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-375
 **分支:** D-375-swe-20262792
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-375-swe-20262792
 
-本次修正：PR #1189 CI FAIL（run 53047619935）的 4 個「寫入失敗應保留原檔」既有測試失敗，分類為實作缺陷。
+ommd 改寫受保護或隱藏的檔案時直接寫入原檔，執行中沙箱命令的限制不會消失（安全修正）。
 
-原因：D-375 的 `in_place::overwrite` 原地寫入繞過了「暫存檔無法建立」的失敗情境（目錄唯讀、暫存路徑被目錄佔據），導致本該「寫入失敗→原檔不變」的情境錯誤地寫入成功。
+- 以前以「暫存檔加改名」取代檔案，會卸除執行中沙箱對該檔的掛載：設定檔變成可寫，憑證庫變成可讀。
+- 現在既有的檔案一律在同一個 inode 寫入，寫入失敗時寫回舊內容；寫入期間持有檔案鎖，等待有上限。檔案不存在時照原本方式建立。
+- 範圍：設定檔、`~/.ommd.json`、信任清單、憑證庫、外掛註冊檔、`auto-mode reset`、`NotebookEdit`。
+- 讀取憑證庫與外掛註冊檔時，若內容不完整會稍候重讀一次。
+- `reset-project-choices` 遇到 `.claude` 或 `settings.local.json` 是連結時拒絕寫入。
+- 檔案沒有擁有者寫入權限時改為回報錯誤，不再取代檔案。
+- 其他程式以改名取代這些檔案時仍會失去保護，已寫入使用說明；憑證庫首次建立的情況由 D-361 處理。
+- `d375_` 的沙箱案例需要 bwrap，由本 PR 的 CI 執行；quick-test 會略過。
 
-修正：
-1. `crates/oh-my-moda-config/src/file_update/in_place.rs`：`overwrite` 寫入前檢查目標檔案所在目錄是否可寫，不可寫則回 `PermissionDenied` 錯誤，保留「寫入失敗時原檔不變」（對應 claude_json / sa344 的 `failed_write_keeps_*` 測試）。
-2. `crates/oh-my-moda-cli/src/commands/plugin/state.rs`：`save_registry` 在 `overwrite` 前檢查 `registry.json.tmp` 是否為目錄，是則回錯誤（對應 `PLG_INSTALL_REGISTRY_WRITE` / `PLG_UPDATE_REGISTRY_WRITE`，d263 / d276）。
+## 測試
 
-驗收條件（皆已通過）：
-- d263_plugin_placeholders::update_version::failed_update_keeps_version_and_files：QUICK PASS（GitHub run 53058645947）
-- d276_plugin_archive::failures::unwritable_registry_rolls_back：QUICK PASS（GitHub run 53058954730）
-- sa344_purge_entries::a_failed_write_keeps_the_file：QUICK PASS（GitHub run 53059351311）
-- ommd::commands::purge::claude_json::tests::failed_write_keeps_original：本機 `cargo test --bin ommd` 1 passed
-- `cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-cli --tests`：本機 QUICK PASS
-- `module_lint.py`：MODULE-LINT OK 1671
+Commit `cd841f994`（其他相關測試由本 PR 的 CI 執行）：
 
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-375-swe-20262792 log --oneline main..HEAD`：
-9908490ec2 D-375: 修正原地寫入在目錄唯讀與暫存檔被目錄佔據時仍寫入成功，導致 4 個「寫入失敗應保留原檔」測試失敗
-235cd804df Merge branch 'TESTLIST-anchors' into D-375-swe-20262792
-c51df8c3e3 Merge branch 'main' into D-375-swe-20262792
-07e207d154 TESTLIST: 測試清單加分隔行，避免各任務相鄰插入而衝突
-5a1f3a9ae6 Merge branch 'main' into D-375-swe-20262792
-e9459c4eaa D-375: 原地覆寫改用共享鎖加記錄鎖，與沙箱佔位並存
-31d4b9638b D-375: 佔位持有中儲存規則的重現測試
-a6bdd62d1e D-375: mcp add 測試改用 local 範圍
-49268d5f94 Merge branch 'main' into D-375-swe-20262792
-fad21e53ba D-375: 沙箱寫入測試改由專案內腳本寫受保護檔案
-af897d597e D-375: 保存修正前的重現腳本與輸出
-d3a56ab718 D-375: 讀取方重讀、整合測試與使用說明
-2b3756fec6 D-375: 憑證庫與其餘寫入點改為原地寫入
-4c36a2861a D-375: 改寫受沙箱保護的設定檔改為原地寫入
-
-與 main 衝突：先 `git merge main` 解衝突（不要 rebase）。
+- oh-my-moda-config `--lib`：1356 項通過（run 53083764326）
+- oh-my-moda-agent `--lib`：1746 項通過（run 53084054111）
+- oh-my-moda-cli `--lib`：318 項通過（run 53084351199）
+- oh-my-moda-cli `d375_`：6 項通過（run 53084658746）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
