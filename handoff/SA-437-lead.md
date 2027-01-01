@@ -215,3 +215,5 @@ REQ-172 新增 AC：`blockReadsOutsideWorkingDirectories` 擋下的目錄外 `Re
 `cli sa437_` 12 過 2 失敗，未開 PR（run 53028006440）：`sa437_blocked_read_tool_does_not_run_permission_request_hook`（`sa437_read_block.rs:169`）、`sa437_plan_mode_auto_prompts_cannot_approve`（`:57`）。
 
 待派 swe（名額空出即派）：沿用 `SA-437-swe-20262796` worktree，併 main、修到通過；不放寬斷言。
+
+**Done：** 已派 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-437-swe-20262986.md`。
