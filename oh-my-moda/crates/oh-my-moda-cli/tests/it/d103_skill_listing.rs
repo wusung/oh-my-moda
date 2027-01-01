@@ -358,11 +358,13 @@ fn ac_291_13_listing_follows_the_skill_tool() {
         &["--disallowed-tools", "Skill"][..],
         &["--tools", "Bash,Read"],
         &["--disable-slash-commands"],
-        &["--safe-mode"],
     ] {
         let run = env.print(extra, vec![]);
         assert!(!run.has_skill_tool(0) && run.listing(0).is_none(), "{extra:?}");
     }
+    // FR-051-10：safe mode 保留工具，專案技能不列入清單。
+    let safe = env.print(&["--safe-mode"], vec![]);
+    assert!(safe.has_skill_tool(0) && safe.listing(0).is_none());
     assert_eq!(env.rows(&["--disallowed-tools", "Skill(one)"]), ["- one: d"]);
 }
 

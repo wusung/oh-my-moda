@@ -153,8 +153,8 @@ impl Pending {
         // 行程群組已終止，管線會 EOF；寬限內等讀取 task 結束（逾時者由守衛 abort）。
         let _ = tokio::time::timeout(GRACE, readers.join()).await;
         anyhow::anyhow!(
-            "Command timed out after {}s (limit set by OMMD_BASH_TIMEOUT_SECS)\n\n--- stdout (truncated) ---\n{}\n--- stderr (truncated) ---\n{}",
-            limit.as_secs(),
+            "Command timed out after {}ms\n\n--- stdout (truncated) ---\n{}\n--- stderr (truncated) ---\n{}",
+            limit.as_millis(),
             pipes::head_text(&out, TIMEOUT_ECHO_BYTES),
             pipes::head_text(&err, TIMEOUT_ECHO_BYTES),
         )

@@ -46,3 +46,7 @@
 
 - `the_model_reads_the_saved_file_without_a_prompt`（run 53020336377，另 2 項與 agent `--lib` 1724 項通過）：第二輪以 `-c` 接續第一輪，兩次都用 id `r`，請求裡有兩個同 id 的結果。
 - 改為兩輪各用 `r1`、`r2`，斷言不變，產品碼不動。check 與 module_lint 通過，已重跑 `restart.sh d420`，結果未出。
+
+### Lead（2027-01-01）
+
+重跑通過。**Done：** PR #1179 review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1179-review.md`），等合併。

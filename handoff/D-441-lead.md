@@ -141,3 +141,57 @@ CC 不自己計算 diff，由模型執行 git，所以任何情境都會送請�
 4. 沒有任何 commit、找不到預設分支：維持現行錯誤，本單不處理。
 
 本單前文與本節不同時，以本節為準。
+
+## Reply
+
+**Done：**（lead 2027-01-01）審查通過，已開 PR #1206（head `8b942829019b`），等 review 與合併；PR 紀錄 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-441-merge-platform.md`。
+
+### Commit 已完成（2027-01-01）
+
+**commit:** 60120539f `D-441: /code-review 無 target 時納入未提交改動並送審查`
+
+**檔案：**
+- `code_review.rs`：+1 行（導入 scope）
+- `code_review/command.rs`：無 target 時呼叫 collect_for_review，DefaultBranch 用 `git diff <merge-base>` 與工作樹比較
+- `code_review/comment.rs`：CommentReport 增加 failed，單筆失敗不中止，記錄原因
+- `code_review/engine.rs`：unreviewed_files(diff)
+- `code_review/target.rs`：新增 collect_for_review（pub(super)）、read_pr（pub(super)）；git_diff / untracked_diff 增加 --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/
+- `code_review/scope.rs`（新）：NO_TRACKED_CHANGES、NOTHING_TO_REVIEW、untracked_note、truncation_note、diff_lines、split()/publish()
+- `tests/it/code_review_command_test.rs`：ac02 改為含 BUG three（count 2→3）；comment_without_pr 改為含 BUG one + 註解
+- `tests/it/code_review_gh_test.rs`：--comment 調整
+- `tests/it/main.rs`：mod d441_code_review_uncommitted（依字母序）
+- `tests/it/d441_code_review_uncommitted.rs`（新）：7 個整合測試
+
+**驗收：**
+- `cargo check -p oh-my-moda-agent -p oh-my-moda-cli`：通過（無錯誤，僅警告）
+- `module_lint.py`：唯一違規為預存在的 `tool_render.rs`（非 D-441 更改）
+- 已依字母序登記 mod d441_code_review_uncommitted 於 tests/it/main.rs
+
+**下一步：** 本機不跑 cargo test，請 lead 透過 GitHub Actions 執行 quick_test d441_、d138_、d114_、d088_ 與 agent code review 測試；通過後由 lead 裁決是否合入。不執行 task_pr.py、不合併、不開 PR。
+
+停下等審查。
+
+### lead 稽核（2027-01-01）
+
+未結。本單 1 個 commit 在 `swe-20262775` 的 worktree，無 PR。下一步（lead）：審查，跑 `d441_`、`d138_`、`d114_`、`d088_` 與 agent code review 測試，通過後放行。
+
+### Lead 審查 `60120539f3`（2027-01-01）：通過，放行中
+
+差異與裁決一致。放行腳本 `/tmp/lead-pr3/d441/run.sh` 已在背景執行（併 main、lint、測試、通過才開 PR）。
+
+### Lead 退回：1 個測試失敗（2027-01-01，給 swe-20262775）
+
+放行腳本已併 main。其餘全過；`d441_` 8 過 1 敗：`d441_comment_posts_only_what_the_pull_request_contains`（`tests/it/d441_code_review_uncommitted.rs:286`，CI run 53078032269）。
+
+原因在測試：留言內容含換行，假 `gh` 用 `printf '%s '` 寫 `gh.log`，`posts()` 按行切割，`path=a.rs` 落到下一行，不以 `api ` 開頭而被丟掉。產品端 `code_review/comment.rs` 有傳 `-f path=`。
+
+只改測試：假 `gh` 寫紀錄時讓一次呼叫成為一筆（例如把參數內的換行換成空白，或用不會出現在內容裡的分隔字元），`posts()` 對應調整。斷言不得放寬（`path=a.rs` 必須在、`secret` 不得在）。修完 commit，不跑 `task_pr.py`，回報 lead。手上的 D-383 做完再接。
+
+### swe 修正：假 gh 紀錄一次呼叫佔一行（2027-01-01）
+
+commit f43859bf8c `D-441: 假 gh 紀錄一次呼叫佔一行，修正 posts() 過濾`
+- `oh-my-moda/crates/oh-my-moda-cli/tests/it/d441_code_review_uncommitted.rs`：fake_gh 以 `printf '%s' "$@" | tr '\n' ' '` 寫 gh.log，一次呼叫佔一行；posts() 維持 `lines().filter(starts_with("api "))`，可取得完整的 `api ...` 呼叫（含 `path=a.rs`）。斷言未放寬（`path=a.rs` 必須在、`secret` 不得在）。
+- 驗收：cargo-limit.sh check（-p oh-my-moda-agent -p oh-my-moda-cli --tests）通過；module_lint.py MODULE-LINT OK 1680。
+- GitHub quick_test 全部 QUICK PASS：d441_ 9 passed、d138_ 13 passed、d114_ 63 passed、d088_ 4 passed、agent code_review 28 passed，0 failed。
+
+不執行 task_pr.py、不合併、不開 PR。停下等審查。

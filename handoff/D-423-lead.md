@@ -32,6 +32,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1180 review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1180-review.md`。
+
 ### Lead 審查 `3e6390614`、`ed019b321`（2027-01-01）：通過
 
 放行腳本：`bash /tmp/lead-pr3/restart.sh d423`（以 Bash 背景執行）。修正前的失敗結果請補記在 Reply。

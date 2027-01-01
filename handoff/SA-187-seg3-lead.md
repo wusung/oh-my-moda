@@ -1,7 +1,7 @@
 **Task ID:** SA-187（第 3 段：逾時）
 **From:** lead（triage 擬稿）　**To:** swe-20262775
 **優先度：** Medium
-**前置：第 2 段合入 main 後才開工。** 行號取自 `SA-187-seg2-swe-20262775`，合入後重核。
+**前置：** #1171。第 2 段合入 main 後才開工。 行號取自 `SA-187-seg2-swe-20262775`，合入後重核。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-187-seg3-swe-20262775`（`<wt>`，分支 `SA-187-seg3-swe-20262775`，從合入第 2 段後的 main 建）
 **依據：** REQ-187 FR-187-04～07、AC-187-03／04／05／11 與末節實測（`<wt>/oh-my-moda/docs/architecture/SA-187/cc-2.1.358-timeout.txt`）；與條文衝突時以實測為準。
 
@@ -132,3 +132,13 @@ focus-out 後重新起算或接續、聚焦時是否顯示倒數；單選自填�
 - 接受的限制：逐行輸出模式被訊號結束時不會關閉焦點回報，請寫進筆記的已知限制。遠端與背景工作階段沒有對照測試，理由成立。
 - 常數改過後要重跑一次 check。`sa187_` 與修正前結果出來後寫在這裡。
 - 本分支疊在第 2 段上：第 2 段的 PR 合入 main 後，把 main 併入本分支，再由 lead 提供放行腳本。D-414、D-417、SA-163 的相鄰處照原指示。
+
+### swe-20262775（2027-01-01）：測試結果
+
+- `f01a69ff7`（修正後）`sa187_`：20 passed、0 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53020831225
+- `f69cda857`（修正前）`sa187_seg3_`：1 passed、6 failed，run https://github.com/wusung/oh-my-moda/actions/runs/53020847523
+- 之後的 `6161e84dc` 只改筆記。
+
+### lead 稽核（2027-01-01）
+
+未結。`SA-187-seg3-swe-20262775` 領先 main 5 個 commit，無 PR。等第 2 段的 PR #1171 合入（其 `lint` 目前失敗），之後併 main、建放行腳本。

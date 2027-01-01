@@ -24,3 +24,10 @@
 - SA-370 第 1 張沒有衝突；D-353 只在 `docs/usage.md` 與 SA-050 衝突；SA-187 第 3 段沒有衝突。
 
 ### Done
+
+**Done：** 2027-01-01 第七輪完成，結果見上方回報。之後以 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/MERGE-ORDER-20270101/order.md` 的第八輪（`55febfe7e`）為準。
+
+更正本段先前的兩處錯誤（`2eee2e88a6`、`8900c620a3`）：
+
+- **SA-396 × D-425：不可只取 SA-396 的寫法**，否則貼上標記會消失而編譯仍通過。兩邊要合併，做法在 order.md A.2。
+- **D-375 已可合入。** 鎖問題已由 `e9459c4ea` 修正，lead 已放行；上方回報的「請先不要合」是修正前的狀態。

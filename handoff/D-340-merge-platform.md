@@ -27,3 +27,5 @@ Commit `21d8f41a3`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-cli `--lib`：318 項通過（run 53011610686）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1145 9b75072e8ce13ae6ea6149d1c4a2322f0c9c68c1（pr_merge.py）

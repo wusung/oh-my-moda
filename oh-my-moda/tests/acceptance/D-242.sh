@@ -214,12 +214,27 @@ for mode, tagp, num in (("proc", "a19", "AC-184-19"), ("settings", "a20", "AC-18
         res.append((src, ok, c.rc, ntot([tag]), one(c.err, 160)))
         check("%s-%s" % (num, src), ok, "%s：rc=%s stdout空=%s 請求=%d；stderr「%s」" % (src, c.rc, c.out.strip() == "", ntot([tag]), one(c.err, 260)))
 
-# AC-184-19 的 4000 埠子項：環境限制（litellm proxy 常駐 127.0.0.1:4000）
+# AC-184-19 的 4000 埠子項：在沒有常駐 proxy 的網路命名空間內自行監聽；埠被佔用時 SKIP
 s4 = socket.socket()
 busy = s4.connect_ex(("127.0.0.1", 4000)) == 0
 s4.close()
 if busy:
-    skip("AC-184-19-4000", "環境限制：127.0.0.1:4000 已由 litellm-moda 常駐（moda_env.py 保證啟動），無法放置 stub；ommd 是否改連該埠未能觀察")
+    skip("AC-184-19-4000", "環境限制：127.0.0.1:4000 已被佔用，無法放置 stub")
+else:
+    hits4000 = []
+    class H4(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            hits4000.append(self.path); self.send_response(500); self.send_header("content-length", "0"); self.end_headers()
+        do_POST = do_GET
+    s4k = http.server.ThreadingHTTPServer(("127.0.0.1", 4000), H4); s4k.daemon_threads = True
+    threading.Thread(target=s4k.serve_forever, daemon=True).start()
+    for i, src in enumerate(SRC_RX):
+        src_case("a19p%d" % i, "proc", src).run("-p", "hi")
+    real = len(hits4000)
+    ctl = mk("a19ctl", {"MODA_API_KEY": M}).run("-p", "hi")   # 對照：沒設任何端點時走內建預設 127.0.0.1:4000
+    check("AC-184-19-4000", real == 0 and len(hits4000) > real, "四種來源對 127.0.0.1:4000 的請求=%d；對照（未設端點）新增=%d" % (real, len(hits4000) - real))
+    s4k.shutdown()
 
 # ---- AC-184-21：OMMD_BASE_URL＝ANTHROPIC_BASE_URL 同一 stub，MODA_API_KEY → 送 M；model.endpoint 同 stub 亦同 ----
 c = mk("a21a", {"OMMD_BASE_URL": b("a21a"), "ANTHROPIC_BASE_URL": b("a21a"), "MODA_API_KEY": M}).run("-p", "hi")
@@ -300,5 +315,18 @@ us_ok, us_msg = has_all(ROOT_GIT + "/docs/usage.md", ["ANTHROPIC_BASE_URL", "OMM
 nest_ok, nest_msg = has_all(ROOT_GIT + "/oh-my-moda/docs/usage.md", ["ANTHROPIC_BASE_URL", "OMMD_BASE_URL", "ANTHROPIC_API_KEY"])
 check("AC-184-26", cl_ok and us_ok, "changelog 含改法=%s（%s）；usage.md（根 docs）含改法=%s（%s）；附註 oh-my-moda/docs/usage.md=%s（%s）" % (cl_ok, cl_msg, us_ok, us_msg, nest_ok, nest_msg))
 
+# ---- FR-184-08 共同要求：所有情境的請求內容、日誌、會話檔搜尋 <A> ----
+bodies = [t for t, rs in REQS.items() if any(A in json.dumps(r["req"]) for r in rs)]
+files, scanned = [], 0
+for base, _, fs_ in os.walk(ROOT):
+    for f in fs_:
+        path = os.path.join(base, f)
+        if f in ("settings.json", "custom.json") or "/.ommd-tmp" in path: continue   # 情境自己寫入的輸入檔
+        try:
+            data = open(path, "rb").read(); scanned += 1
+        except OSError: continue
+        if A.encode() in data: files.append(os.path.relpath(path, ROOT))
+sess = sum(1 for base, _, fs_ in os.walk(ROOT) for f in fs_ if f.endswith(".messages.jsonl"))
+check("AC-184-09～18-scan", not bodies and not files and sess > 0, "請求內容含 <A> 的情境=%s；檔案含 <A>=%s（掃描 %d 檔，其中會話檔 %d）" % (bodies, files[:5], scanned, sess))
 finish()
 PY

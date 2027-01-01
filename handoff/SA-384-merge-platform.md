@@ -1,32 +1,32 @@
 **Task ID:** SA-384
-**PR:** #1158 https://github.com/wusung/oh-my-moda/pull/1158
-**分支：** SA-384-swe-20262788
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20262788
-**Head：** c1225c403d51dc367ce26ba3c7f1247411a60cd3
-**標題：** 載入並啟動外掛附的 MCP 伺服器
-**開立：** task_pr.py 2027-01-01 02:53:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1225 https://github.com/wusung/oh-my-moda/pull/1225
+**分支：** SA-384-swe-20263024
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024
+**Head：** 7b79719b74538961c20fe9e3009471c0d55f3ae5
+**標題：** SA-384: 外掛 MCP 伺服器的管理、驗證與安裝時告知
+**開立：** task_pr.py 2027-01-02 05:05:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-384
-**分支:** SA-384-swe-20262788
+**Task ID:** SA-384（PR-B，lint 修正）
+**分支:** SA-384-swe-20263024
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-swe-20263028.md
+**前置:** PR-A 已由 #1158 合入 main（SA-384-swe-20262788）
 
-外掛附的 MCP 伺服器現在會載入並啟動（REQ-333 第 1 批）。升級後，已安裝且啟用的外掛所附的伺服器會開始執行。
+本次修正與原因（PR-B lint 修正）：
+CI job=lint 擋下 PR #1225（run 53192739122）：`commands/plugin/install.rs::run` 單一函式 107 行超過 FN_MAX 100，module_lint.py 回 MODULE-LINT FAIL。
+修正：將 `run` 拆成 `fetch_plugin`、`load_plugin_and_announce`、`json_payload` 三個子函式，單一函式降至 100 行以下；module_lint.py MODULE-LINT OK，oh-my-moda-cli cargo check PASS，oh-my-moda-cli lib 測試 318 Pass / 0 Fail。
 
-- 讀取外掛根目錄的 `.mcp.json` 與清單的 `mcpServers`；工具名稱為 `mcp__plugin_<外掛>_<鍵>__<工具>`。
-- 已安裝外掛第一次啟動伺服器前，在 stderr 告知命令或網址與引用的憑證類變數名稱。
-- 沿用既有的政策、停用清單、資料夾信任與 `--strict-mcp-config`／`--bare`／`--safe-mode` 限制。
-- 命令、參數、`env` 相同的伺服器只啟動一次；與其他來源重複時，以其他來源為準。
-- 外掛檔案路徑不得離開外掛目錄；變數只代換一次；子程序收不到模型金鑰。
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024 log --oneline main..HEAD`:
 
-不含：`ommd mcp list`／`get` 與 `/mcp` 列出外掛伺服器、安裝時告知（下一個 PR）。
+7b79719b74 SA-384: 修正 PR-B lint 失敗，拆分 install run 為子函式低於 100 行
+dd449b0538 SA-384: 記錄 PR-B 編譯修正與教訓
+37278e743c SA-384: 實作 PR-B：mcp list/get/remove 與 /mcp、plugin validate、安裝/更新告知與 --json 欄位
 
-## 測試
+驗收條件（設計 §4 / REQ-333 FR-333-11/16/17，AC-333-09/12/13）：
 
-Commit `c1225c403`（其他相關測試由本 PR 的 CI 執行）：
-
-- oh-my-moda-config `--lib`：1336 項通過（run 53014399886）
-- oh-my-moda-agent `--lib`：1731 項通過（run 53016209673）
-- oh-my-moda-cli `--lib`：318 項通過（run 53019347272）
-- oh-my-moda-cli `sa384_`：19 項通過（run 53019870455）
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+- B1：`ommd mcp list`/`get`/`remove` 與 `/mcp` 列出已安裝外掛附的 MCP 伺服器並標示來源；`mcp remove` 對 `plugin:` 開頭名稱回覆改用 `plugin disable/uninstall`，exit 1。
+- B2：`plugin validate` 複用 A1 `mcp::load` 規則檢查外掛 MCP 伺服器；`Found` 訊息列出非零元件數量；manifest 行內某個伺服器無效時整個外掛不載入。
+- B3：`plugin install`/`update` 安裝完成後告知 MCP 伺服器；`mcp_notified` 安裝/更新時寫 `true`；`--json` 新增 `mcpServers`、`agents`、`commands` 三欄。
+- `plugin_mcp::installed` 從登錄檔讀取已安裝外掛並呼叫同一個 `rows`；`list`/`get` 必須在健康檢查前呼叫 `notify`。
+- `--json` 的 `agents`/`commands` 需透過 `component_counts` 從 `unsupported::counts` 取得。

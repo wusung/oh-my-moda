@@ -1,7 +1,8 @@
 **Task ID:** SA-189（剩餘部分，併 SA-213 遺留）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** High，安全（repo 內容可決定複製哪些被忽略的檔案，含機密）
-**前置（派工前重核）：** D-275（#1116，`3dcb4f9c2`）已在 main。SA-050 第 2 批（`SA-050-swe-20262795`）、D-432（`D-432-swe-20262775`）合入後才開 worktree；D-382／D-385（改 `repo_git.rs`）建議也先合。
+**前置：** #1184、D-432。
+**前置說明（派工前重核）：** D-275（#1116，`3dcb4f9c2`）已在 main。SA-050 第 2 批（`SA-050-swe-20262795`）、D-432（`D-432-swe-20262775`）合入後才開 worktree；D-382／D-385（改 `repo_git.rs`）建議也先合。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-189-swe-<n>`（`<wt>`，分支 `SA-189-swe-<n>`，從 main 建）
 
 # worktree 位置統一與 `.worktreeinclude` 複製
@@ -118,3 +119,7 @@ CC 是否複製 `.claude/` 下被忽略檔；起點未忽略或來源是連結�
 - S1～S5、S7 不變。S5 的讀取限制仍適用於這些檔案。
 - 複製進新 worktree 的 `settings.local.json` 不可因此比主 worktree 多放行：核對資料夾信任與核准紀錄的判定，結果寫進 Reply 並加一項測試。
 - 測試表「`.claude/settings.local.json` 不複製」「`--restricted` 不複製」兩列改為正向案例；巢狀 `.git` 仍不複製。
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-050 第 2 批（PR #1184）、D-432（PR #1170）合入後才開 worktree。

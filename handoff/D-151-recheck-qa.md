@@ -27,3 +27,7 @@
 ## Reply
 
 - 2027-01-01 qa：補測實測 PASS（部署 b696c428b；35 PASS、0 FAIL，AC-04 後半 ⏭；AC-16 引用 main CI run 53005154603），commit f34b2b5e9，已通知 pm。
+
+### lead 稽核（2027-01-01）
+
+**Done：** qa 補測 PASS（`f34b2b5e9`）；backlog D-151 為 Done。
