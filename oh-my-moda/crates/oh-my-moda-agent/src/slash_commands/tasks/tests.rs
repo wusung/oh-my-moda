@@ -158,3 +158,60 @@ fn job_item_line_shows_completed() {
     let text = item_line(&Item::Job(j), SystemTime::now());
     assert!(text.contains("已完成"), "{text}");
 }
+
+#[test]
+fn job_item_line_sanitizes_control_chars_in_description() {
+    let mut j = job("j4", State::Running);
+    j.kind = crate::background::jobs::Kind::Agent {
+        agent_type: "test".to_string(),
+        description: "bad\u{1b}[31mdesc".to_string(),
+        tool_use_id: None,
+    };
+    let text = item_line(&Item::Job(j), SystemTime::now());
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("bad[31mdesc"), "{text}");
+}
+
+#[test]
+fn job_item_line_sanitizes_control_chars_in_mcp() {
+    let j = Job {
+        id: "j5".to_string(),
+        kind: crate::background::jobs::Kind::Mcp {
+            server: "srv\u{1b}[2J".to_string(),
+            tool: "tool".to_string(),
+        },
+        started_at: SystemTime::now(),
+        state: State::Running,
+        outcome: None,
+        notified: false,
+        starter: crate::tool::bash::tasks::Starter::Main,
+        detached: false,
+    };
+    let text = item_line(&Item::Job(j), SystemTime::now());
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("srv[2J"), "{text}");
+}
+
+#[test]
+fn details_job_sanitizes_control_chars_in_result() {
+    let mut j = job("j6", State::Completed);
+    j.outcome = Some(crate::background::jobs::Outcome::Completed {
+        result: "res\u{1b}[0mult".to_string(),
+        usage: None,
+    });
+    let text = details_job(&j);
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("res[0mult"), "{text}");
+}
+
+#[test]
+fn details_job_sanitizes_control_chars_in_error() {
+    let mut j = job("j7", State::Failed);
+    j.outcome = Some(crate::background::jobs::Outcome::Failed {
+        error: "err\u{1b}[31mor".to_string(),
+        partial: None,
+    });
+    let text = details_job(&j);
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("err[31mor"), "{text}");
+}
