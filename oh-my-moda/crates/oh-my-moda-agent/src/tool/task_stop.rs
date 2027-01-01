@@ -49,15 +49,14 @@ impl Tool for TaskStopTool {
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("Missing required argument: task_id"))?;
 
+        let starter = tasks::current_starter();
+
         // 先查兩個註冊表，取得種類與描述（停止後註冊表項目可能已被移除，需先讀）。
         // 已結束（Completed／Failed／Stopped）的項目不接受停止，回「找不到」。
+        // 啟動者不符（子代理停他人／主對話項目）也回「找不到」。
         let (task_type, description, command) = if let Some(entry) = tasks::entry(task_id) {
-            if !matches!(entry.status, tasks::Status::Running) {
-                return Ok(json!({
-                    "type": "error",
-                    "message": "找不到該背景項目。",
-                    "task_id": task_id,
-                }));
+            if entry.starter != starter || !matches!(entry.status, tasks::Status::Running) {
+                return Err(anyhow::anyhow!("找不到該背景項目。"));
             }
             (
                 "local_bash".to_string(),
@@ -65,12 +64,8 @@ impl Tool for TaskStopTool {
                 entry.command.clone(),
             )
         } else if let Some(job) = background::jobs::entry(task_id) {
-            if !matches!(job.state, crate::background::jobs::State::Running) {
-                return Ok(json!({
-                    "type": "error",
-                    "message": "找不到該背景項目。",
-                    "task_id": task_id,
-                }));
+            if job.starter != starter || !matches!(job.state, crate::background::jobs::State::Running) {
+                return Err(anyhow::anyhow!("找不到該背景項目。"));
             }
             match &job.kind {
                 crate::background::jobs::Kind::Mcp { server, tool } => (
@@ -85,16 +80,15 @@ impl Tool for TaskStopTool {
                 ),
             }
         } else {
-            return Ok(json!({
-                "type": "error",
-                "message": "找不到該背景項目。",
-                "task_id": task_id,
-            }));
+            return Err(anyhow::anyhow!("找不到該背景項目。"));
         };
 
-        background::stop(task_id, tasks::StopReason::User).await.map_err(|e| {
-            anyhow::anyhow!("停止背景項目失敗：{e:?}")
-        })?;
+        match background::stop(task_id, tasks::StopReason::User).await {
+            Ok(_) => {}
+            Err(background::StopError::NotFound) => {
+                return Err(anyhow::anyhow!("停止背景項目失敗：找不到該背景項目。"))
+            }
+        }
 
         Ok(json!({
             "message": format!("Successfully stopped task: {task_id} ({description})"),
