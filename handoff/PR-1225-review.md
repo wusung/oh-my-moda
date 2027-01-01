@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1225-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d186e458d017cba77f488137e7702c018aa3ac40
+**Review：** PASS
+
+SA-384（PR #1225）全部讀完：checks.md、files.txt、SA-384-merge-platform.md、PR.diff（全文）、REQ-333（FR-333-11/16/17、AC-333-09/12/13）、REQ-121、REQ-136、REQ-299、docs/notes/swe/SA-384.md，並抽查 worktree 完整檔（validate.rs、install.rs、plugin.rs、tool/mcp/mod.rs、slash_commands/mcp.rs、commands/mcp/mod.rs）。
+
+判定：PASS。實作對齊驗收條件：
+- B1：`ommd mcp list`/`get` 在健康檢查前呼叫 `notify`，列出外掛附的 MCP 伺服器並標示來源 `plugin`；`mcp remove plugin:<名>` 回覆改用 `plugin disable/uninstall`，exit 1，外掛檔案不變（AC-333-09；REQ-333 FR-333-11）。
+- B2：`plugin validate` 新增 `commands/plugin/validate/mcp.rs::check_file`，僅於 manifest 含 `mcpServers` 物件時檢查伺服器表；無該鍵不誤判整個 manifest；有效伺服器計入 `Found … MCP server(s)`；行內伺服器無效寫入 report.errors 並 exit 1（AC-333-12；REQ-333 FR-333-16）。原 9 個 `d263_plugin_placeholders::validate::*` 失敗於 run 53205679517 已 QUICK PASS 10/0。
+- B3：`plugin install`/`update` 寫 `mcp_notified: Some(true)` 並呼叫 `plugin_mcp::announce` 列出伺服器名稱與命令／網址；`--json` 新增 `mcpServers`、`agents`、`commands` 三欄，agents/commands 經 `oh_my_moda_agent::plugin::component_counts` → `unsupported::counts`（AC-333-13；REQ-333 FR-333-17；OQ-1 僅告知不詢問）。
+- `install.run` 重構為 `fetch_plugin`/`load_plugin_and_announce`/`json_payload`，函式共 69 行，低於 FN_MAX 100；lint 違規（原 107 行）已解（REQ-333 設計 §4 教訓）。
+- 無 crates/ 外 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證（與 checks.md 自動檢查一致）。
+
+**備註：**
+- `commands/plugin/validate.rs` 目錄分支（check_dir 之後的 `parts`／`found_text` 組）縮排與前後不一致，仍為合法 Rust，經 `cargo check`；非缺陷，建議 rustfmt。
+- `check_file` 對 `mcpServers` 為 null／陣列／字串（非物件）時靜默不檢查；採「無該鍵即不檢查」寬鬆行為，測試皆通過，不列為 FAIL。
