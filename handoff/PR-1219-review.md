@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1219-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c485877e1a0515d448f3c276f8127a0c0b8c12c7
+**Review：** FAIL
+
+全單一任務 SA-178。diff 17 檔（721＋／84－）全部讀完；與 REQ-178（FR-178-04/06/10、AC-178-01/03/12）及 seg2a 驗收條件 1～6、8 對應核對。checks.md 自動項目對本 diff 無新增問題：docs/usage.md:4881 "private-key" 為既存內容（本 diff 動於 ~5137 列），未由本 PR 引入；無 crates/ 外非編譯 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks/.claude/.github/AGENTS.md 變動；handoff/ 已無異動，merge-guard 問題已修正；CI 所列 sa376_mtls 失敗歸 SA-377，非本任務範圍。
+
+可重現缺陷，判 FAIL：
+
+- SA-178｜實作缺陷｜`create_dir_700`（oh-my-moda/crates/oh-my-moda-agent/src/tool/memory_dir.rs:500-503）會無條件把**既有**目錄權限改為 0700：`std::fs::set_permissions(dir, 0o700)` 在 `builder.create(dir)?` 之後不加「是否新建」判斷直接執行，違反 seg2a AC-1「新建目錄 0o700、既有目錄權限不變」以及 PR 決定「不用 ensure_dir_700」。狀態：既存 0755 記憶目錄；輸入：對該目錄執行 `memory write`（CLI 走 cli/memory.rs `write_memory`，agent 走 tool/memory.rs `write_memory`，兩者皆呼叫 `create_dir_700`）→ 結果：目錄權限被改為 0700。自測試 `new_dir_is_0700_existing_unchanged`（oh-my-moda/crates/oh-my-moda-cli/tests/it/sa178_seg2a_dir.rs:1006-1024）斷言既有目錄 0755 保持不變，與此實作矛盾。
+
+**備註：**
+- docs/usage.md:4881 的 "private-key" 疑似憑證：第 4881 列未於本 diff 觸碰，屬既存檔案內容，非本 PR 引入；建議 platform 另行確認是否清理，不列為本 PR FAIL 理由。
+- `create_dir_700` 修正方向：僅在確認為新建目錄時才 set_permissions 0o700，既有目錄不碰。
+- `symlink_outside` 僅做路徑字串 `starts_with` 比對，未先解析 memory_dir 自身的符號連結（如 ~/.claude 本身為連結），極端情況可能誤判；建議 seg2b 保護規則一併審視，不列為本 PR 缺陷。
+- cli `memory write` 未讀取 OMMD_MEMORY_DIR（僅 agent 端 `dir_from_env` 認舊名），seg2a 對 OMMD_MEMORY_DIR 與既有目錄權限行為在 CLI 端缺乏直接測試覆蓋；建議補針對 agent 端 MemoryTool 的測試。

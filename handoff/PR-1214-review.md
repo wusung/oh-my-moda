@@ -25,11 +25,7 @@
 
 任務 D-397（PR #1214，head d3ce59685010f43d092c9803bebf4f43a6c4d87b）：判定 PASS。
 
-驗收條件：`cargo test -p oh-my-moda-cli --test it d397_` 6/6 PASS；無 D397-DEBUG / debug_log 殘留；6/6 測試綠燈。
-- d397_attach_mode.rs 新增 6 支測試（startup_writes_effective_permission_mode、default_mode_written_and_absent_for_old_records、attach_record_overrides_cli_flag、respawn_preserves_permission_mode、unrecognised_record_mode_is_not_adopted、exited_session_attach_still_uses_recorded_mode），已註冊於 it/main.rs；以紀錄欄位為判定，避開 PTY 與模型時序。符合 REQ-036 AC-036-29／30（attach/respawn 沿用紀錄的 permission_mode，優先於 --permission-mode 與 settings.defaultMode；無法辨識值回退 manual，不採用更寬鬆模式），且 apply_mode_with_notice 仍走 apply_permission_mode，REQ-173 disable_bypass/disable_auto 閘門不變。
-- interactive.rs 已不寫入 /tmp/d397_debug_interactive.log；diff 與全檔確認無 D397-DEBUG / debug_log 殘留，消除先前 review agent FAIL（head d10a267d70）的退回項目。
-- scripts/module-baseline.json `interactive.rs::interactive_loop` 197→195，與 diff 行數相符（移除 4 列 D-018 註解，新增 2 列寫回呼叫），module_lint 基準一併更新並隨同 commit。
-- 無巢狀重複目錄、備份／暫存檔、衝突標記、crates/ 外不會編譯的 .rs、新增憑證；未改動 scripts／hooks／.claude／.github／AGENTS.md 以外的流程檔（module-baseline.json 為基準同步，屬預期改動）。
+驗收條件：`cargo test -p oh-my-moda-cli --test it d397_` 6/6 PASS；無 D397-DEBUG / debug_log 殘留；6/6 測試綠燈。d397_attach_mode.rs 新增 6 支測試（startup_writes_effective_permission_mode、default_mode_written_and_absent_for_old_records、attach_record_overrides_cli_flag、respawn_preserves_permission_mode、unrecognised_record_mode_is_not_adopted、exited_session_attach_still_uses_recorded_mode），已註冊於 it/main.rs；以紀錄欄位為判定，避開 PTY 與模型時序。符合 REQ-036 AC-036-29／30（attach/respawn 沿用紀錄的 permission_mode，優先於 --permission-mode 與 settings.defaultMode；無法辨識值回退 manual，不採用更寬鬆模式），且 apply_mode_with_notice 仍走 apply_permission_mode，REQ-173 disable_bypass/disable_auto 閘門不變。interactive.rs 已不寫入 /tmp/d397_debug_interactive.log；diff 與全檔確認無 D397-DEBUG / debug_log 殘留，消除先前 review agent FAIL（head d10a267d70）的退回項目。scripts/module-baseline.json `interactive.rs::interactive_loop` 197→195，與 diff 行數相符（移除 4 列 D-018 註解，新增 2 列寫回呼叫），module_lint 基準一併更新並隨同 commit。無巢狀重複目錄、備份／暫存檔、衝突標記、crates/ 外不會編譯的 .rs、新增憑證；未改動 scripts／hooks／.claude／.github／AGENTS.md 以外的流程檔（module-baseline.json 為基準同步，屬預期改動）。
 
 先前三筆退回（CI lint run 53122236996；CI NEWFAIL run 53139849876；review agent FAIL head d10a267d70）對應的舊 head 已在本 head 修正（d3ce596850 移除 debug_log 殘留；attach 改為待背景工作者退出後再 edit_record、follow_log 加 10 秒上限；重複寫回已移除）。CI 執行不在本 tab 職權內重跑，以合併平台單所載 6/6 QUICK PASS 與 module_lint MODULE-LINT OK 為準。
 
