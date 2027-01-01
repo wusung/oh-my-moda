@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use crate::bash_script::ShellWord;
 use crate::path_rules::{has_unclear_read_rule, Restrictions, Roots};
-use crate::settings::PermissionsSettings;
+use crate::settings::{PermissionMode, PermissionsSettings};
 use crate::terminal_chars::is_hidden;
 
 pub(crate) mod builtins;
@@ -52,6 +52,9 @@ pub struct Place<'a> {
     pub changed: bool,
     /// `blockReadsOutsideWorkingDirectories` 生效（REQ-172）：repo 根目錄不在工作目錄內時，整個 repo 的範圍不唯讀。
     pub block_reads: bool,
+    /// 目前是 plan 模式：`blockReadsOutsideWorkingDirectories` 未開啟時，不限制讀取路徑必須在工作目錄內
+    ///（SA-437：plan 模式下讀取工作目錄外的檔案可放行）。
+    pub plan_mode: bool,
     /// 在 macOS 上執行：同名程式的選項不同，用另一份命令清單（D-272）。
     pub macos: bool,
 }
@@ -107,7 +110,9 @@ pub fn judge(command: &str, place: &Place) -> Checked {
 }
 
 /// 以目前行程的環境判定；Bash 工具的子行程沿用同一份環境變數，只有 `HOME` 可能由設定檔另外指定（D-145）。
-pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, changed: bool, roots: impl FnOnce() -> Roots) -> Checked {
+/// `mode` 僅用來決定 `blockReadsOutsideWorkingDirectories` 未開啟時，是否仍限制讀取路徑必須在工作目錄內：
+/// plan 模式下不限制（SA-437），其他模式照舊限制。
+pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, changed: bool, mode: PermissionMode, roots: impl FnOnce() -> Roots) -> Checked {
     let home = crate::settings_env::settings_home().map(|home| ("HOME".to_string(), home.into()));
     let vars = std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v)).chain(home).collect();
     let rules = Restrictions::new(permissions, roots);
@@ -119,6 +124,7 @@ pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, chang
         unclear_rules: has_unclear_read_rule(permissions),
         changed,
         block_reads: crate::block::reads_blocked(),
+        plan_mode: matches!(mode, PermissionMode::Plan),
         macos: cfg!(target_os = "macos"),
     };
     judge(command, &place)

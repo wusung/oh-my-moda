@@ -12,6 +12,7 @@ use super::{short, Pattern};
 use crate::bash_script::{Heading, Item, Op, Reading, Redirect, ShellKind, ShellWord, Simple, Token};
 use crate::permission::readonly::{self, builtins};
 use crate::permission::scope::within_working_directories;
+use crate::settings::PermissionMode;
 
 /// 帶範圍的規則不放行更長的命令。
 const MAX_CHARS: usize = 10_000;
@@ -273,7 +274,7 @@ impl Walker<'_, '_> {
     /// 這一段是唯讀的命令（D-172）。
     fn is_read_only(&self, segment: &str) -> bool {
         let Some(p) = self.asked.filter(|_| self.simple && !self.moved) else { return false };
-        readonly::check(segment, p.permissions, p.cwd, self.changed, || p.roots.clone()).is_ok()
+        readonly::check(segment, p.permissions, p.cwd, self.changed, PermissionMode::Manual, || p.roots.clone()).is_ok()
     }
 
     /// `cd` 到工作目錄內的一般路徑。

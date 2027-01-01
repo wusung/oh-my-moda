@@ -22,7 +22,14 @@ impl AgenticLoop {
             return ToolClass::AlwaysAsk(loss.text.clone());
         }
         if let Some(command) = file_gate::bash_command(tool_name, args) {
-            match readonly::check(&command, &self.settings.permissions, cwd, false, file_gate::roots) {
+            match readonly::check(
+                &command,
+                &self.settings.permissions,
+                cwd,
+                false,
+                self.plan_mode.get(),
+                file_gate::roots,
+            ) {
                 Ok(()) => return ToolClass::ReadOnlyCommand,
                 Err(reason) => tracing::debug!("bash command is not read-only: {reason}"),
             }
