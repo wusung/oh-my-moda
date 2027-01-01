@@ -2,9 +2,9 @@
 **PR:** #1191 https://github.com/wusung/oh-my-moda/pull/1191
 **分支：** D-414-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-414-swe-20262788
-**Head：** 560690df10f494809c6380f2690cab4df7ed6043
+**Head：** 076d09a88a274c794b3cfd4a78c4e63b1792f17d
 **標題：** managed 設定損毀時不啟動
-**開立：** task_pr.py 2027-01-01 06:34:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 09:12:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-414
