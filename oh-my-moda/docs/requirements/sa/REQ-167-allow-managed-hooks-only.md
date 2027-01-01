@@ -1,5 +1,5 @@
 # 功能描述
-為 ommd 新增 managed settings 鍵 **`allowManagedHooksOnly`**：`true` 時 hooks 執行面收窄到「受管範圍」——僅 managed settings 宣告的 hooks、host／Agent SDK 內嵌之 hooks、以及 managed settings `enabledPlugins` 強制啟用之外掛的 hooks 會執行；user／project／local settings 的 hooks、其他已安裝外掛（含未 force-enable 之外掛）的 hooks 與 mods、skills／commands／agents frontmatter hooks、以及未強制啟用外掛之 monitors 全部停止執行。`statusLine`／`fileSuggestion` 收窄至 managed settings（CC 語意；ommd 現無此二功能，見「相關但不在本 REQ 範圍」）。
+為 ommd 新增 managed settings 鍵 **`allowManagedHooksOnly`**：`true` 時 hooks 執行面收窄到「受管範圍」——僅 managed settings 宣告的 hooks、host／Agent SDK 內嵌之 hooks、以及 managed settings `enabledPlugins` 強制啟用之外掛的 hooks 會執行；user／project／local settings 的 hooks、其他已安裝外掛（含未 force-enable 之外掛）的 hooks 與 mods、skills／commands／agents frontmatter hooks、以及未強制啟用外掛之 monitors 全部停止執行。`statusLine`／`fileSuggestion` 收窄至 managed settings（CC 語意；ommd 已實作 `statusLine`，收窄見 FR-167-14；`fileSuggestion` 尚未實作）。
 
 本 REQ 為 **SA-165 OQ-4 之落地 REQ**：PM 裁決「`allowManagedHooksOnly` 不併入 REQ-165、本批不立案，列為下一批巡檢候選（與 REQ-166 同批）」。本 REQ 不改 REQ-164／REQ-165 任何語意；frontmatter hooks 的停跑與 REQ-165 FR-165-07（`allowed-tools` 預核准失效）互補而非取代。
 
@@ -56,7 +56,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - hooks 系統已存在：`crates/oh-my-moda-hooks`（`HookSet` 自 `Settings.hooks` 建立，`matching_hooks` 依 event＋tool_name 配對執行；`run_pre_tool_use`／`run_stop`）。但 `Settings` 為**單一合併視角**——hooks 之**來源層級（managed／user／project／local／外掛）未保留**，現行程式碼無法區分要停用的 hook 與要保留的 hook，這是本 REQ 的主要實作面。
 - skills frontmatter `hooks:`：`skills.rs` 有 frontmatter 解析，但 hooks 執行僅走 settings.json 路徑；frontmatter hooks 目前不執行（REQ-165 FR-165-07 之前提即如此）——本 REQ 之 frontmatter hooks 條款於 ommd 落地 frontmatter hooks 時生效。
 - `enabledPlugins` 受管鎖定：無實作（REQ-164 已記錄；ommd 無外掛管理）。force-enabled 豁免之完整驗收依賴 plugins 落地（REQ-063／REQ-164）；本 REQ 先落地**判定邏輯**（解析 managed `enabledPlugins` → 建構 force-enabled 集合 → hooks 過濾），以單元測試驗證。
-- `statusLine`／`fileSuggestion`：ommd 無此二功能（`rg -i 'status_line|statusline|file_suggestion|filesuggestion' crates/` 僅命中 agent 型別列舉，無設施）。CC 之收窄語意記錄於「來源」，不列入本 REQ FR（見「相關但不在本 REQ 範圍」）。
+- `statusLine`：ommd 已實作（`config/src/settings/statusline.rs`、`cli/src/statusline.rs`；2027-01-01 實查 c5dc3c117），尚未受 managed 政策收窄，見 FR-167-14（D-416）。`fileSuggestion`：ommd 未實作（`rg -i 'filesuggestion|file_suggestion' crates/` 零命中）。
 - `/goal`：REQ-091 未實作；本 REQ 僅要求其落地時併入停用條件。
 - mods／monitors（plugin 內建之 hooks 載體與背景監控）：ommd 無此機制；外掛管理落地時一併納入（FR-167-07）。
 - Agent SDK 內嵌（in-process hooks）：ommd 無 Agent SDK 宿主形態；保留語意於 FR-167-06，落地時再議。
@@ -69,7 +69,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 # 功能需求 (FR)
 
 ## A. 解析與範圍
-- FR-167-01：僅 managed settings 之 `allowManagedHooksOnly` 生效；user／project／local settings 之同名鍵**忽略**並於 `--debug` 記錄警告（含來源檔案路徑）。型別非 `true`／`false` → managed settings 整體解析失敗，依 REQ-164 FR-164-10 fail-closed 處理（啟動中止、錯誤訊息指名 managed settings 檔案與鍵名）。
+- FR-167-01：僅 managed settings 之 `allowManagedHooksOnly` 生效；user／project／local settings 之同名鍵**忽略**並於 `--debug` 記錄警告（含來源檔案路徑）。型別非 `true`／`false` → 照 REQ-164 FR-164-10／REQ-165（PM 2027-01-01）：啟動照常、警告、視為 `true`（`"false"` 等字串的讀法依 REQ-165 實測表）；managed `disableAllHooks` 型別錯誤忽略該欄並警告；整檔非 JSON 物件才中止。
 - FR-167-02：值為 `false` 或未設定 → 現況行為不變（所有 scope 與外掛之 hooks 依一般規則執行）。
 - FR-167-03：本鍵為**執行面**政策；不改變 hooks 的宣告解析（仍照常解析、供診斷列出），只決定是否執行。
 
@@ -104,6 +104,8 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 ## E. 不新增等效鍵
 - FR-167-13：本 REQ 不新增任何使用者可寫的等效政策鍵；政策唯一來源為 managed settings。不提供 CLI 旗標覆寫（對齊 CC：無旗標可開啟被此鍵關閉的 hooks）。
 
+- FR-167-14（狀態列閘門，PM 2027-01-01 補；OQ-3 的前提「ommd 實作 `statusLine`」已成立，D-416）：managed `disableAllHooks: true` → 狀態列命令完全不執行。`allowManagedHooksOnly` 生效、非 managed `disableAllHooks` 合併後為 `true`、或 `--safe-mode` → 只執行 managed 的 `statusLine`；managed 未設則停用且不警告。`fileSuggestion` 若已實作，同樣適用。AC-167-15：上述各情形下，使用者 `statusLine` 命令寫的標記檔不存在；managed `statusLine` 在收窄情形下照常執行。
+
 # 非功能需求
 - NFR-167-01：判定邏輯於記憶體內完成，不新增檔案系統 I/O；啟動時間增量 < 10 ms（不含外掛載入）。
 - NFR-167-02：被擋下 hooks 之 debug 列舉上限 100 筆／工作階段（超出以計數總結），避免洗版；不含 hook 命令全文（NFR 對齊 REQ-118）。
@@ -118,7 +120,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - AC-167-04：managed `allowManagedHooksOnly: true` ＋ managed `enabledPlugins: {"hello@acme": true}` ＋（測試替身）force-enabled 集合含 `hello@acme` → `hello@acme` 之 hooks 執行；同名不同市集 `hello@evil` 之 hooks 不執行（full `plugin@marketplace` 比對）。（OQ-2 分階段驗收，2026-12-05 PM 裁決）本 AC 以單元測試直接驗證過濾函式；驗收報告須明載分階段事實：哪些 AC 以單元測試驗證、哪些延至 plugins 落地；不得將單元測試通過表述為完整外掛鏈驗收。完整端到端（實際 plugins 載入、monitors、mods）待 REQ-063／REQ-164 plugins 落地後另行驗收。
 - AC-167-05：managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 亦不執行。非 managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 仍執行。
 - AC-167-06：managed hooks 宣告但腳本不存在 → 啟動不中止；依 REQ-118 產生警告（不被 allowManagedHooksOnly 抑制）；user hooks 不執行且無警告（僅 `--debug` 列舉）。
-- AC-167-07：`allowManagedHooksOnly: "yes"`（非布林）→ 啟動失敗、錯誤指名 managed settings 路徑與鍵名（fail-closed，沿用 REQ-164 FR-164-10 路徑）。另：`ommd doctor` 等啟動時不檢查 hooks 的指令，遇 managed `allowManagedHooksOnly` 非布林只**警告並視為 `true`**（收緊方向，不中止該指令）。
+- AC-167-07（PM 2027-01-01 修訂）：`allowManagedHooksOnly: "yes"`（非布林）→ 啟動照常、警告指名路徑與鍵名、使用者 hook 不執行。另：`ommd doctor` 等啟動時不檢查 hooks 的指令，遇 managed `allowManagedHooksOnly` 非布林只**警告並視為 `true`**（收緊方向，不中止該指令）。
 - AC-167-08：skills frontmatter 含 `hooks:`（待 ommd frontmatter hooks 落地後驗收；若落地前即驗收，以單元測試 mock frontmatter hooks 驗證過濾）→ 不執行；未設本鍵時照常執行。
 - AC-167-09：`--debug` 輸出中被擋 hooks 列舉不含命令全文（抽查）；列舉超過 100 筆時僅計數。
 - AC-167-10：互斥求值真值檢查（單元測試）：`disableAllHooks(managed|non-managed|unset)` × `allowManagedHooksOnly(true|false|unset)` 共 9 組合之執行集合與 FR-167-08 一致。
@@ -138,7 +140,7 @@ org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「Whe
 - crates/oh-my-moda-config（managed settings 解析）、crates/oh-my-moda-hooks（hooks 執行點）、crates/oh-my-moda-agent（skills frontmatter、`--debug` 通道）
 
 # 相關但不在本 REQ 範圍
-- `statusLine`／`fileSuggestion` 收窄至 managed settings：ommd 無此二功能（2026-12-05 實測零命中），無 FR 可驗收、無實作面；CC 語意已記錄於「Claude Code 行為」。**OQ-3 裁決（2026-12-05 PM）：不另立 REQ**——不為此單獨立案；待 ommd 立案實作 `statusLine`／`fileSuggestion`（或與 REQ-091 `/goal` 一併）時，於該 REQ 納入收窄語意與 `--safe-mode` 一併處理。`--safe-mode` 同屬該範疇，不在本 REQ。
+- `fileSuggestion` 收窄至 managed settings：ommd 未實作，無驗收面；立案實作時沿用 FR-167-14。`statusLine` 的收窄與 `--safe-mode` 情形已納入本 REQ（FR-167-14）。
 - mods（plugin 內建 hooks 載體）限制：`allowManagedModsOnly` 為獨立鍵，不在本 REQ；mods 之執行隨 plugins 落地（REQ-063）一併設計。
 - plugin monitors 之 force-enable 限制：隨 plugins 落地（REQ-063）一併設計；本 REQ 僅於 FR-167-05 聲明語意。
 - Agent SDK in-process hooks：ommd 無此宿主形態（FR-167-06）；若 ommd 未來成為 SDK 宿主，另立 REQ。
@@ -153,9 +155,9 @@ M3（2026-12-05 PM 裁決定案，OQ-5）。與 REQ-164／REQ-165 同批或其�
 # 裁決紀錄
 2026-12-05 PM 裁決（handoff/SA-167-pm-ruling.md；依據 handoff/SA-165-pm-ruling.md OQ-4、handoff/SA-166-pm-ruling.md、AGENTS.md §4.2）：
 
-- OQ-1（fail-closed 對齊）— **同意**：managed settings 解析失敗（含本鍵型別錯誤）沿用 REQ-164 FR-164-10 整體 fail-closed：啟動中止、錯誤指名 managed settings 路徑與鍵名。統一原則：managed 政策鍵解析失敗一律 fail-closed，不另立路徑、不降級為警告。
+- OQ-1（fail-closed 對齊）— **同意**：managed settings 解析失敗（含本鍵型別錯誤）沿用 REQ-164 FR-164-10 整體 fail-closed：啟動中止、錯誤指名 managed settings 路徑與鍵名。統一原則：managed 政策鍵解析失敗一律 fail-closed，不另立路徑、不降級為警告。**PM 2027-01-01 修訂（取代本條）：照 CC。整檔非 JSON 物件才中止；`allowManagedHooksOnly` 型別錯誤以 `true` 生效並警告、啟動照常（REQ-164 FR-164-10、REQ-165）。**
 - OQ-2（分階段驗收）— **接受**：先落地「解析 managed `enabledPlugins` → force-enabled 集合 → hooks 過濾」之單元可測形式（AC-167-04 以單元測試通過）；完整端到端（實際 plugins 載入、monitors、mods）待 REQ-063／REQ-164 plugins 落地後另行驗收。驗收報告須明載分階段事實（哪些 AC 以單元測試驗證、哪些延至 plugins 落地），不得將單元測試通過表述為完整外掛鏈驗收。
-- OQ-3（`statusLine`／`fileSuggestion`）— **不另立 REQ**：ommd 無 `statusLine`／`fileSuggestion` 設施（2026-12-05 實測零命中），無 FR 可驗收、無實作面；CC 語意已保留於「Claude Code 行為」章節。待 ommd 立案實作 `statusLine`／`fileSuggestion`（或與 REQ-091 `/goal` 一併）時，於該 REQ 納入收窄語意與 `--safe-mode` 一併處理；不為此單獨立案。`--safe-mode` 同屬該範疇，不在本 REQ。
+- OQ-3（`statusLine`／`fileSuggestion`）— 2026-12-05 裁決不另立 REQ（當時兩者皆未實作）。2027-01-01：`statusLine` 已實作，收窄語意依 OQ-3 原定觸發條件納入本 REQ（FR-167-14、AC-167-15）；`fileSuggestion` 仍未實作，立案時一併處理。
 - OQ-4（`disableCommandPluginSources` 繼承）— **由 REQ-164 修訂併入**：unset→跟隨 `allowManagedHooksOnly` 之繼承關係屬該鍵之語意範圍，實作於 REQ-164 之同一改動點；本 REQ 不重複實作（避免雙源真理）。若 REQ-164 已出貨且未實作繼承，列為 **REQ-164 之 defect**（由 Lead 評估後請 PM 登錄），不在本 REQ 範圍內重做。FR-167-09 已改寫為依賴 REQ-164。
 - OQ-5（里程碑）— **M3**：與 REQ-164／REQ-165 同批或其後（完整 force-enable 驗收依賴 plugins 落地）；不得插入 M2 進行中佇列（SA-012 → SA-154 → SA-163，D-006 進行中）。與 SA-166 同批候選。
 - OQ-6（embedding host）— **接受 FR-167-06 語意**：host（Agent SDK 宿主）內嵌之 in-process hooks 一律豁免 `allowManagedHooksOnly`（對齊 CC："Agent SDK hooks run"）。理由：host 為部署方，其政策由 host 自身治理；被嵌入方（ommd 之 settings 政策）不得管轄 host 側執行。若 ommd 日後成為 SDK 宿主，另立 REQ 定義 host 側政策介面；本 REQ 僅固定豁免語意。

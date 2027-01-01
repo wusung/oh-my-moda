@@ -1,0 +1,23 @@
+##### restricted
+   rc=0 stderr='' stdout='ANSWER'
+   pwd=/tmp/c/restricted/w/.claude/worktrees/w1
+   載入=[]
+   w1 存在=True
+##### tui
+   啟動載入=['hook-main', 'mcp main cwd=/tmp/c/tui/w']
+   清單
+   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+     Resume session
+     ⌕ type to search
+       w
+     No sessions in this project yet
+     ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+w to show all worktrees · esc to close
+   選第一筆後
+   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+     Resume session
+     ⌕ type to search
+       w
+     No sessions in this project yet
+     ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+w to show all worktrees · esc to close
+   /resume 後載入=['hook-main', 'mcp main cwd=/tmp/c/tui/w']
+   pwd=None

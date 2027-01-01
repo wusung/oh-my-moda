@@ -1,0 +1,638 @@
+##### fout focus-in@40、focus-out@70
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/fout/w
+     ❯ CASE-fout
+     ✻ Marinating…
+     ◐ medium · /effort
+     ❯
+     ⏸ manual mode on · esc to interrupt · ← for agents
+  == t=50
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/fout/w
+     ❯ CASE-fout
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     結果=null
+  == t=72
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/fout/w
+     ❯ CASE-fout
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     結果=null
+  == t=95
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/fout/w
+     ❯ CASE-fout
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     結果=null
+  == t=118
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/fout/w
+     ❯ CASE-fout
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     auto-continue in 12s · any key to stay
+     結果=null
+  == t=136
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/fout/w
+     ❯ CASE-fout
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 1m · continued without an answer
+     ● ANSWER
+     ✻ Sautéed for 1s · done 2:45 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### other 單選自填打字未按 Enter
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/other/w
+     ❯ CASE-other
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=3 按 Down
+     ▝▝   ▝▝   /tmp/c/other/w
+     ❯ CASE-other
+     Ask  H1   H2   Submit
+     Q1 pick?
+     1. Alpha
+     dAlpha
+     ❯ 2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=4 按 Down
+     ▝▝   ▝▝   /tmp/c/other/w
+     ❯ CASE-other
+     Ask  H1   H2   Submit
+     Q1 pick?
+     1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     ❯ 3. Type something else
+     ↑/↓ to navigate · enter to submit · ctrl+g to edit in VS Code · esc to cancel
+  == t=5 打 zzz
+     ▝▝   ▝▝   /tmp/c/other/w
+     ❯ CASE-other
+     Ask  H1   H2   Submit
+     Q1 pick?
+     1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     ❯ 3. zzz
+     ↑/↓ to navigate · enter to submit · ctrl+g to edit in VS Code · esc to cancel
+  == t=75
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/other/w
+     ❯ CASE-other
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 1m · continued without an answer
+     ● ANSWER
+     ✻ Crunched for 1s · done 2:44 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### xfmt 多選兩項＋第二題作答＋第三題停留
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/xfmt/w
+     ❯ CASE-xfmt
+     ✢ Julienning…
+     ❯
+     ⏸ manual mode on · esc to interrupt
+  == t=3 按 Enter
+     ❯ CASE-xfmt
+     Ask  HM ✔   H2   H3   Submit
+     QM pick?
+     ❯ 1. [✔] Alpha
+     dAlpha
+     2. [ ] Beta
+     dBeta
+     3. [ ] Type something else
+     Next
+     ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel
+  == t=4 按 Down
+     ❯ CASE-xfmt
+     Ask  HM ✔   H2   H3   Submit
+     QM pick?
+     1. [✔] Alpha
+     dAlpha
+     ❯ 2. [ ] Beta
+     dBeta
+     3. [ ] Type something else
+     Next
+     ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel
+  == t=5 按 Enter
+     ❯ CASE-xfmt
+     Ask  HM ✔   H2   H3   Submit
+     QM pick?
+     1. [✔] Alpha
+     dAlpha
+     ❯ 2. [✔] Beta
+     dBeta
+     3. [ ] Type something else
+     Next
+     ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel
+  == t=7 按 Right
+     ▝▝   ▝▝   /tmp/c/xfmt/w
+     ❯ CASE-xfmt
+     Ask  HM ✔   H2   H3   Submit
+     Q2 pick?
+     ❯ 1. Gamma
+     dGamma
+     2. Delta
+     dDelta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=9 按 Enter
+     ▝▝   ▝▝   /tmp/c/xfmt/w
+     ❯ CASE-xfmt
+     Ask  HM ✔   H2 ✔   H3   Submit
+     Q3 pick?
+     ❯ 1. Eps
+     dEps
+     2. Zeta
+     dZeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=75
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/xfmt/w
+     ❯ CASE-xfmt
+     ● Claude asked:
+     ⎿  · QM pick? → Alpha, Beta
+     · Q2 pick? → Gamma
+     ● No response after 1m · continued with the answers selected so far
+     ● ANSWER
+     ✻ Brewed for 3s · done 2:44 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.\n\nBefore going idle the user had selected: \"QM pick?\"=\"Alpha, Beta\", \"Q2 pick?\"=\"Gamma\"."]
+  最終結果 [false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.\n\nBefore going idle the user had selected: \"QM pick?\"=\"Alpha, Beta\", \"Q2 pick?\"=\"Gamma\"."]
+##### m5 5m
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/m5/w
+     ◐ medium · /effort
+     ❯ CASE-m5
+     ⏸ manual mode on
+  == t=275
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/m5/w
+     ❯ CASE-m5
+     Ask · HM
+     QM pick?
+     ❯ 1. [ ] Alpha
+     dAlpha
+     2. [ ] Beta
+     dBeta
+     3. [ ] Type something else
+     Submit
+     ↑/↓ to navigate · space to toggle · esc to cancel
+     結果=null
+  == t=290
+     ▝▝   ▝▝   /tmp/c/m5/w
+     ❯ CASE-m5
+     Ask · HM
+     QM pick?
+     ❯ 1. [ ] Alpha
+     dAlpha
+     2. [ ] Beta
+     dBeta
+     3. [ ] Type something else
+     Submit
+     ↑/↓ to navigate · space to toggle · esc to cancel
+     auto-continue in 12s · any key to stay
+     結果=null
+  == t=310
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/m5/w
+     ❯ CASE-m5
+     ● Claude asked:
+     ⎿  · QM pick? (Alpha / Beta)
+     ● No response after 5m · continued without an answer
+     ● ANSWER
+     ✻ Cooked for 4s · done 2:48 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 300s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 300s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### m10 10m 有已選
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/m10/w
+     ❯ CASE-m10
+     Ask · HM
+     QM pick?
+     ❯ 1. [ ] Alpha
+     dAlpha
+     2. [ ] Beta
+     dBeta
+     3. [ ] Type something else
+     Submit
+     ↑/↓ to navigate · space to toggle · esc to cancel
+  == t=3 按 Enter
+     ❯ CASE-m10
+     Ask · HM
+     QM pick?
+     ❯ 1. [✔] Alpha
+     dAlpha
+     2. [ ] Beta
+     dBeta
+     3. [ ] Type something else
+     Submit
+     ↑/↓ to navigate · space to toggle · esc to cancel
+  == t=590
+     ▝▝   ▝▝   /tmp/c/m10/w
+     ❯ CASE-m10
+     Ask · HM
+     QM pick?
+     ❯ 1. [✔] Alpha
+     dAlpha
+     2. [ ] Beta
+     dBeta
+     3. [ ] Type something else
+     Submit
+     ↑/↓ to navigate · space to toggle · esc to cancel
+     auto-continue in 14s · any key to stay
+     結果=null
+  == t=615
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/m10/w
+     ❯ CASE-m10
+     ● Claude asked:
+     ⎿  · QM pick? → Alpha
+     ● No response after 10m · continued with the answers selected so far
+     ● ANSWER
+     ✻ Churned for 0s · done 2:53 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 600s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.\n\nBefore going idle the user had selected: \"QM pick?\"=\"Alpha\"."]
+  最終結果 [false, "No response after 600s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.\n\nBefore going idle the user had selected: \"QM pick?\"=\"Alpha\"."]
+##### p1 user 5m、--settings 60s
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/p1/w
+     ❯ CASE-p1
+     ✽ Leavening…
+     ◐ medium · /effort
+     ❯
+     ⏸ manual mode on · esc to interrupt · ← for agents
+  == t=72
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/p1/w
+     ❯ CASE-p1
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 1m · continued without an answer
+     ● ANSWER
+     ✻ Brewed for 4s · done 2:44 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### p2 user 60s、--settings never
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/p2/w
+     ❯ CASE-p2
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=72
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/p2/w
+     ❯ CASE-p2
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     結果=null
+  最終結果 null
+##### p3 user 60s、--settings "7s"
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/p3/w
+     ❯ CASE-p3
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=72
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/p3/w
+     ❯ CASE-p3
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 1m · continued without an answer
+     ● ANSWER
+     ✻ Brewed for 0s · done 2:44 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### e1 未設定＋env CLAUDE_AFK_TIMEOUT_MS=30000
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e1/w
+     ❯ CASE-e1
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=15
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e1/w
+     ❯ CASE-e1
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     auto-continue in 13s · any key to stay
+     結果=null
+  == t=40
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e1/w
+     ❯ CASE-e1
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 30s · continued without an answer
+     ● ANSWER
+     ✻ Cooked for 1s · done 2:43 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  == t=75
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e1/w
+     ❯ CASE-e1
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 30s · continued without an answer
+     ● ANSWER
+     ✻ Cooked for 1s · done 2:43 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### e2 user 60s＋env 30000
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e2/w
+     ❯ CASE-e2
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=15
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e2/w
+     ❯ CASE-e2
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     auto-continue in 15s · any key to stay
+     結果=null
+  == t=40
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e2/w
+     ❯ CASE-e2
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 30s · continued without an answer
+     ● ANSWER
+     ✻ Cogitated for 0s · done 2:43 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  == t=75
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e2/w
+     ❯ CASE-e2
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 30s · continued without an answer
+     ● ANSWER
+     ✻ Cogitated for 0s · done 2:43 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### e3 user never＋env 30000
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e3/w
+     ❯ CASE-e3
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=75
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e3/w
+     ❯ CASE-e3
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 30s · continued without an answer
+     ● ANSWER
+     ✻ Cooked for 2s · done 2:43 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 30s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### e4 user 60s＋project settings env 30000
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e4/w
+     ❯ CASE-e4
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=40
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e4/w
+     ❯ CASE-e4
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     auto-continue in 19s · any key to stay
+     結果=null
+  == t=75
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e4/w
+     ❯ CASE-e4
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 1m · continued without an answer
+     ● ANSWER
+     ✻ Cogitated for 1s · done 2:44 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+##### e5 user 60s＋env COUNTDOWN=40000
+  == t=0
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e5/w
+     ❯ CASE-e5
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+  == t=25
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e5/w
+     ❯ CASE-e5
+     Ask  H1   H2   Submit
+     Q1 pick?
+     ❯ 1. Alpha
+     dAlpha
+     2. Beta
+     dBeta
+     3. Type something else
+     ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+     auto-continue in 33s · any key to stay
+     結果=null
+  == t=75
+     ▐▛███▛█   Claude Code v2.1.358
+     ▝▜██████▀  Opus 5.6 · API Usage Billing
+     ▝▝   ▝▝   /tmp/c/e5/w
+     ❯ CASE-e5
+     ● Claude asked:
+     ⎿  · Q1 pick? (Alpha / Beta)
+     · Q2 pick? (Gamma / Delta)
+     ● No response after 1m · continued without an answer
+     ● ANSWER
+     ✻ Cogitated for 0s · done 2:44 AM
+     ❯
+     ⏸ manual mode on · ? for shortcuts
+     結果=[false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]
+  最終結果 [false, "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."]

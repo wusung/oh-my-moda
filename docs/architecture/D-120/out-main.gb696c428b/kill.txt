@@ -1,0 +1,51 @@
+情境 kill，0.0.0-main.gb696c428b (oh my jet)
+## 等待中送 SIGKILL
+{"type":"user","text":"run it","timestamp":"2026-12-31T17:18:07.593Z"}
+{"model":"stub","type":"request_usage","usage":{"api_duration_ms":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":1,"output_tokens":1,"stop_reason":"tool_use"},"timestamp":"2026-12-31T17:18:07.604Z"}
+{"stop_reason":"tool_use","text":"","tool_calls":[{"arguments":{"content":"x","path":"/work/proj/marker1"},"id":"t1","name":"write"}],"type":"assistant","usage":{"api_duration_ms":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":1,"output_tokens":1},"timestamp":"2026-12-31T17:18:07.604Z"}
+
+## --resume 之後（120x40，捲出 0 列，marker=[]，請求 1，行程 執行中）
+  | Session: 365ff24e-a35e-4fef-ad2e-0f688b8ceb47 (loaded)
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | ❯ run it
+  | ● Write(marker1)
+  |   ⎿  Interrupted
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx 0%
+  |   ⏸ manual mode on (shift+tab to cycle)
+下一個請求的 messages：[{"content": [{"text": "run it", "type": "text"}], "role": "user"}, {"content": [{"id": "t1", "input": {"content": "x", "path": "/work/proj/marker1"}, "name": "write", "type": "tool_use"}], "role": "assistant"}, {"content": [{"content": "No result was recorded for this tool call because the session stopped before it finished. It is unknown whether the tool ran; it may have taken partial or full effect. Check the current state before retrying.", "is_error": true, "tool_use_id": "t1", "type": "tool_result"}, {"text": "next", "type": "text"}], "role": "user"}]
+## 等待中送 SIGTERM
+{"type":"user","text":"run it","timestamp":"2026-12-31T17:18:21.168Z"}
+{"model":"stub","type":"request_usage","usage":{"api_duration_ms":18,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":1,"output_tokens":1,"stop_reason":"tool_use"},"timestamp":"2026-12-31T17:18:21.197Z"}
+{"stop_reason":"tool_use","text":"","tool_calls":[{"arguments":{"content":"x","path":"/work/proj/marker1"},"id":"t1","name":"write"}],"type":"assistant","usage":{"api_duration_ms":18,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":1,"output_tokens":1},"timestamp":"2026-12-31T17:18:21.197Z"}
+{"type":"tool_result","tool_call_id":"t1","content":"This tool call was not executed: the turn was interrupted before it started.","is_error":true,"timestamp":"2026-12-31T17:18:26.075Z"}
+{"type":"injected","text":"[Request interrupted by user for tool use]","timestamp":"2026-12-31T17:18:26.075Z"}
+
+## --resume 之後（120x40，捲出 0 列，marker=[]，請求 1，行程 執行中）
+  | Session: f44341f7-fb47-4335-8f3a-6a393edfa282 (loaded)
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | ❯ run it
+  | ● Write(marker1)
+  |   ⎿  This tool call was not executed: the turn was interrupted before it started.
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx 0%
+  |   ⏸ manual mode on (shift+tab to cycle)
+下一個請求的 messages：[{"content": [{"text": "run it", "type": "text"}], "role": "user"}, {"content": [{"id": "t1", "input": {"content": "x", "path": "/work/proj/marker1"}, "name": "write", "type": "tool_use"}], "role": "assistant"}, {"content": [{"content": "This tool call was not executed: the turn was interrupted before it started.", "is_error": true, "tool_use_id": "t1", "type": "tool_result"}, {"text": "[Request interrupted by user for tool use]", "type": "text"}, {"text": "next", "type": "text"}], "role": "user"}]

@@ -64,3 +64,7 @@
 3. 這兩個測試在比較之前先呼叫它。比較本身維持完全相等，不放寬。
 4. 若等待後兩邊的內容仍不同，那就是產品問題，停下回報。
 5. check 與 module_lint 通過後 commit（`SA-220:` 開頭），直接重跑 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/sa220/run.sh > /tmp/lead-fix2/220.out 2>&1`，不必等我審查；開 PR 後我會看這個 commit。
+
+### Lead 審查 `91751874f`（2027-01-01）：通過
+
+等歡迎畫面印完再比較，斷言沒有放寬。

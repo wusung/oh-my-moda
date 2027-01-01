@@ -285,3 +285,43 @@ AC-004-13（FR-004-16，D-177）: 同一個 PreToolUse command hook（內容完�
 - 2026-12-23：新增 FR-004-11～14、AC-004-09～11、OQ-2、OQ-3 與 CC 2.1.357 實測：Stop 的輸出與 `additionalContext`（SA，D-202）。同日 PM 採用：OQ-2 照 CC 並加警告；OQ-3 照 CC。
 - 2026-12-23：新增 FR-004-15、AC-004-12 與 `-p` 輸出內容的 CC 實測（SA，D-202 OQ-3）。
 - 2026-12-23：新增 FR-004-16、AC-004-13（內容相同的 hook 去重，D-177，照 CC 2.1.357）。
+
+## hook 的 `if`（D-405；sa 2027-01-01，CC 2.1.358 實測，`docs/architecture/D-405/`）
+
+`-p`、bwrap 斷網、loopback stub。
+
+**事件：** `if` 只在工具事件生效（實測 `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`PermissionRequest`）。非工具事件（`UserPromptSubmit`、`Stop`、`SessionStart`、`SessionEnd`、`SubagentStart`、`SubagentStop`）帶非空 `if` → **該 hook 永不執行**，只在 debug log 記 `cannot be evaluated for non-tool event`。`PermissionDenied`、`Notification` 未測到。
+
+**`Bash(<規則>)` 比對（規則 `npm test`／`npm *`／`npm:*`）：**
+
+| 會觸發 | 不會觸發 |
+|---|---|
+| 複合命令任一段：`&&`、`;`、管線、`( )`、`if`／`for`、`$(…)`、反引號 | `bash -c`、`sh -c`、`eval` 內的字串 |
+| 前置 `VAR=…`、`timeout`、`nohup`、`env`、`nice`、`xargs` | `/usr/bin/npm test` |
+| 引號或反斜線拆字（`"npm" test`、`n\pm test`）、多餘空白、重導向、`&` | `echo "npm test"` |
+
+**無法分析時一律執行 hook**（所有規則都算命中，含不相干的 `zzz *`）：未閉合引號或括號、`${`、`{ …; }`、函式定義、`<(…)`、heredoc、`$CMD`、超長命令（12000 字元）。
+
+**檔案工具：** `Read(*.txt)`、`Read(a.txt)`、`Read(./a.txt)`、`Read(src/**)`、`Read(//絕對路徑)` 有效；`Read(…)` 不比 `Write`／`Edit`；`Edit(…)` 只比 `Edit`、`Write(…)` 只比 `Write`（與權限規則「`Edit` 涵蓋 `Write`」**不同**）。
+
+**MCP 與其他工具：** MCP 只認完整名 `mcp__srv__do` 或 `…(*)`；`mcp__srv`、`mcp__srv__*`、`mcp__*` **不命中**。`WebFetch(domain:…)`、`Skill(名稱)`、`Agent(類型)` **都不命中**（裸名 `WebFetch`／`Skill`／`Agent`／`Task` 可）。
+
+**壞值：**
+
+| `if` | 結果 |
+|---|---|
+| `""`、`"Bash()"` | 等同沒寫／裸 `Bash`，執行 |
+| `"   "`、`"Bash("`、`"bash(…)"`、不認得的工具、`"npm *"`、`"*"`、用 `\|\|`／`\|`／`,` 串兩條 | 該 hook **靜默不執行**（只有 debug log） |
+| 非字串（數字、布林、null、陣列、物件） | **整份 settings 檔不載入**（含權限規則與沙箱設定），stderr 有說明 |
+
+- **需求（照 CC）：** ommd 實作上表。
+- **安全注意（待 PM 裁決是否較 CC 嚴格）：** 拒絕型 hook 以 `Bash(rm *)` 把關時，`bash -c`、`eval`、絕對路徑可繞過；寫錯的 `if` 讓拒絕型 hook 靜默失效。建議 ommd 至少在啟動時對無法解析的 `if` 印警告。
+- D-405 第一步（帶 `if` 的 hook 不能核准）不受本節影響。
+- **PM 裁決（2027-01-01）：**
+  1. 比對照上表（含拒絕型 hook 的 `bash -c`、`eval`、絕對路徑不命中）。`if` 是篩選器、不是安全邊界；要硬性阻擋用 `permissions.deny`。`docs/usage.md` 寫明。
+  2. 無法解析而永不執行的 `if` 字串：啟動時印警告（只加訊息，不改行為）。
+  3. 非字串的 `if`：**只略過該 hook 並警告，同檔其他設定照常載入**（ommd 自訂；安全理由：整份不載入會丟掉 `deny` 規則與沙箱設定）。
+- AC-D405-04：settings 含 `"if": 1` 的 hook 與 `deny` 規則 → 有警告，`deny` 仍生效。
+- AC-D405-01：`if:"Bash(npm test *)"` 的拒絕 hook：`cd x && npm test`、`FOO=1 npm test` 被擋；`echo "npm test"` 不觸發。
+- AC-D405-02：同一 hook 遇未閉合引號的命令 → 觸發。
+- AC-D405-03：`Stop` hook 帶 `if` → 不執行；拿掉 `if` → 執行。

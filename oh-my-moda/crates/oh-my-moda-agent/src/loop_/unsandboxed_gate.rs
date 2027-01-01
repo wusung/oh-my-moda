@@ -7,8 +7,10 @@ use oh_my_moda_config::permission_rules::{parse_rule_parts, RuleDecision};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::tool_names;
 
-/// 管制這個參數的規則內容：`Bash(dangerouslyDisableSandbox:true)`。只有寫在 deny、ask 才有作用。
-const PARAM_RULE: &str = "dangerouslyDisableSandbox:true";
+/// 規則內容是否管制 `Bash(dangerouslyDisableSandbox:true)`（冒號兩側空白忽略）。只有寫在 deny、ask 才有作用。
+fn controls_sandbox(content: &str) -> bool {
+    content.split_once(':').is_some_and(|(name, value)| name.trim() == "dangerouslyDisableSandbox" && value.trim() == "true")
+}
 
 /// Bash 規則的內容（沒有括號為 `Some(None)`）；其他工具的規則為 `None`。
 fn bash_content(rule: &str) -> Option<Option<String>> {
@@ -20,7 +22,7 @@ fn bash_content(rule: &str) -> Option<Option<String>> {
 pub(super) fn without_broad_rules(settings: &Settings) -> Option<Settings> {
     let counts = |rule: &String| match bash_content(rule) {
         None => true,
-        Some(content) => !matches!(content.as_deref().map(str::trim), None | Some("" | "*" | "**" | PARAM_RULE)),
+        Some(content) => !content.as_deref().map(str::trim).map_or(true, |c| matches!(c, "" | "*" | "**") || controls_sandbox(c)),
     };
     if settings.permissions.allow.iter().all(counts) {
         return None;
@@ -32,7 +34,7 @@ pub(super) fn without_broad_rules(settings: &Settings) -> Option<Settings> {
 
 /// 併入管制參數的規則。任何 deny 優先於 ask，ask 優先於 allow。
 pub(super) fn restrict(rule: RuleDecision, settings: &Settings) -> RuleDecision {
-    let find = |rules: &[String]| rules.iter().find(|r| bash_content(r).flatten().as_deref() == Some(PARAM_RULE)).cloned();
+    let find = |rules: &[String]| rules.iter().find(|r| bash_content(r).flatten().is_some_and(|c| controls_sandbox(&c))).cloned();
     if matches!(rule, RuleDecision::Deny(_)) {
         return rule;
     }

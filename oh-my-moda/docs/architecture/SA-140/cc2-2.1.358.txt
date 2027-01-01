@@ -1,0 +1,26 @@
+## git install '>=2.1.0' 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Scope: user |     Status: ✔ enabled | 
+  load rc=0 reqs=1 skill_loaded=True ok
+## git install '>=99.0.0' 1 Installing plugin "p@mk"... | ✘ Failed to install plugin "p@mk": "p" was not installed: it needs Claude Code >=99.0.0, this is 2.1.358. Run `claude update`.
+  list 
+  load rc=0 reqs=1 skill_loaded=False ok
+## git install 'garbage' 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Scope: user |     Status: ✔ enabled |     Note: Its Claude Code range "garbage" isn't a version range, so it's ignored | 
+  load rc=0 reqs=1 skill_loaded=True ok
+## git install '>=2.1.359-0' 1 Installing plugin "p@mk"... | ✘ Failed to install plugin "p@mk": "p" was not installed: it needs Claude Code >=2.1.359-0, this is 2.1.358. Run `claude update`.
+  list 
+  load rc=0 reqs=1 skill_loaded=False ok
+## git install '>=2.1.358-beta' 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Scope: user |     Status: ✔ enabled | 
+  load rc=0 reqs=1 skill_loaded=True ok
+## git update 不相容 0 Checking for updates for plugin "p@mk"… | ✔ Skipped — p stays at 1.0.0. Version 2.0.0 needs Claude Code >=99.0.0, this is 2.1.358. Run `claude update`.
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Scope: user |     Status: ✔ enabled | 
+  load rc=0 reqs=1 skill_loaded=True ok
+## git 已安裝改超範圍 rc=0 reqs=1 skill_loaded=True ok
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Scope: user |     Status: ✔ enabled | 
+## plugin-dir 超範圍 0 True ok
+## git opt 不相容 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) — optional dependency left out: q@mk (does not support this Claude Code version)
+  list Installed plugins: |   ❯ p@mk |     Version: 1.0.0 |     Scope: user |     Status: ✔ enabled | 
+## opt 遞移 0 Installing plugin "p@mk"...✔ Successfully installed plugin: p@mk (scope: user) (+ 2 optional dependencies: q, r)
+## 必要相依不相容 1 Installing plugin "p@mk"... | ✘ Failed to install plugin "p@mk": "q" was not installed: it needs Claude Code >=99.0.0, this is 2.1.358. Run `claude update`.
+  list 

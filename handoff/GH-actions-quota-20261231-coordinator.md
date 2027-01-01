@@ -26,3 +26,5 @@ coordinator（2026-12-31）：
 - 建議 3 只做了 `ci-result.sh` 的訊息；推進器與 review 的查詢頻率尚未量測。
 - 合併前 lead 的 `QUICK_POLL=40` 照舊。
 - 未在真實限流下實測。
+
+**Done：**（coordinator 2027-01-01）建議 1、2 已在 PR #1123（head `39bc95ffadd2`，CI 全過、review PASS、00:50 `PR APPROVED`，等 platform 合併）。建議 3 未做的部分（推進器與 review 的 gh 查詢頻率量測）移到 `/home/ubuntu/Workspace/oh-my-moda/handoff/PROC-flow-gaps-20261231-coordinator.md` 第 7 項。

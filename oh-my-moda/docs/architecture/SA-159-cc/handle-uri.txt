@@ -1,0 +1,28 @@
+## 基本: 'claude-cli://open?q=hello%20world&cwd=/tmp/c/w' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=aGVsbG8gd29ybGQ"], "cwd": "/tmp/c/w"}
+## 加號: 'claude-cli://open?q=a+b%2Bc&cwd=/tmp/c/w' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=YSBiK2M"], "cwd": "/tmp/c/w"}
+## 未知參數: 'claude-cli://open?q=x&zzz=1&cwd=/tmp/c/w' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=eA"], "cwd": "/tmp/c/w"}
+## 重複 q: 'claude-cli://open?q=first&q=second&cwd=/tmp/c/w' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=Zmlyc3Q"], "cwd": "/tmp/c/w"}
+## 重複 cwd: 'claude-cli://open?q=x&cwd=/tmp/c/w&cwd=/tmp' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=eA"], "cwd": "/tmp/c/w"}
+## cwd 不存在: 'claude-cli://open?q=x&cwd=/tmp/c/nope' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL25vcGU", "--prefill-b64=eA"], "cwd": "/"}
+## cwd 相對: 'claude-cli://open?q=x&cwd=rel' rc=1 err='Deep link error: Invalid cwd in deep link: must be an absolute path, got "rel"'
+   terminal=None
+## cwd 是檔案: 'claude-cli://open?q=x&cwd=/etc/hostname' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L2V0Yy9ob3N0bmFtZQ", "--prefill-b64=eA"], "cwd": "/"}
+## 超長: 'claude-cli://open?q=A…A' rc=1 err='Deep link error: Deep link query exceeds 5000 characters (got 5001)'
+   terminal=None
+## 5000: 'claude-cli://open?q=A…A' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=QUFB…
+## 斜線: 'claude-cli://open?q=%2Fclear&cwd=/tmp/c/w' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=L2NsZWFy"], "cwd": "/tmp/c/w"}
+## 驚嘆號: 'claude-cli://open?q=%21echo%20x&cwd=/tmp/c/w' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=IWVjaG8geA"], "cwd": "/tmp/c/w"}
+## 控制字元: 'claude-cli://open?q=a%1b%5B31mb&cwd=/tmp/c/w' rc=1 err='Deep link error: Deep link query contains disallowed control characters'
+   terminal=None
+## 零寬: 'claude-cli://open?q=a%E2%80%8Bb&cwd=/tmp/c/w' rc=0 err=''
+   terminal={"term": "fake-term", "argv": ["-e", "/tmp/claude-bin", "--deep-link-origin", "--deep-link-cwd-b64=L3RtcC9jL3c", "--prefill-b64=YWI"], "cwd": "/tmp/c/w"}

@@ -8,11 +8,14 @@
 #[cfg(test)]
 mod tests;
 mod cwd;
+mod git;
 mod scope;
 
 use std::env;
 
-use cwd::{chdir_option, enter, join, plain_relative, writes_cwd, ChdirArg, Cwd};
+use cwd::{enter, join, plain_relative, writes_cwd, Cwd};
+use git::GitEnv;
+use scope::{command_start, subcommand_index};
 
 /// 巢狀深度上限（`sh -c` 內再 `sh -c`…）；超過即視為無法判定。
 const MAX_DEPTH: usize = 8;
@@ -76,24 +79,25 @@ const WRITERS: &[&str] = &[
 /// 命令字串中的一個寫入目標。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Target {
-    /// 可靜態確定的路徑；相對路徑以執行目錄為準，`~/` 已展開。
-    Path(String),
+    /// 可靜態確定的路徑；相對路徑以執行目錄為準，`~/` 已展開。`git` 表示 git 命令指向的庫，
+    /// 進入的會話連主工作樹都拒絕（FR-189-25）；只由 `git.rs` 產生，其餘都是檔案目標。
+    Path { path: String, git: bool },
     /// 無法靜態確定；附原始文字供訊息使用。
     Dynamic(String),
 }
 
 /// 命令字串中所有寫入目標。
 pub(super) fn write_targets(command: &str) -> Vec<Target> {
-    script(command, 0, Cwd::Original)
+    script(command, 0, Cwd::Original, GitEnv::default())
 }
 
 /// `cwd`：外層已經切換過目錄時，相對路徑的實際目錄不可靠（見 [`Cwd`]）。
-fn script(text: &str, depth: usize, cwd: Cwd) -> Vec<Target> {
+fn script(text: &str, depth: usize, cwd: Cwd, git_env: GitEnv) -> Vec<Target> {
     if depth > MAX_DEPTH {
         return vec![Target::Dynamic(text.to_string())];
     }
     let mut lexer = Lexer::new(text);
-    let mut state = State { cwd, depth, subshells: Vec::new() };
+    let mut state = State { cwd, depth, subshells: Vec::new(), git_env };
     let mut out = Vec::new();
     let (mut words, mut redirs) = (Vec::new(), Vec::new());
     while let Some(tok) = lexer.token() {
@@ -113,7 +117,7 @@ fn script(text: &str, depth: usize, cwd: Cwd) -> Vec<Target> {
     state.command(&words, &redirs, &mut out);
     // 命令替換在外層目錄狀態下執行，保守地沿用最終的 cd 狀態。
     for sub in lexer.subs {
-        out.extend(script(&sub, depth + 1, state.cwd.clone()));
+        out.extend(script(&sub, depth + 1, state.cwd.clone(), state.git_env.clone()));
     }
     out
 }
@@ -138,24 +142,36 @@ enum Tok {
 struct State {
     cwd: Cwd,
     depth: usize,
-    /// 進入子殼層 `(` 時保存的目錄，`)` 時還原。
-    subshells: Vec<Cwd>,
+    /// 進入子殼層 `(` 時保存的目錄與 git 環境，`)` 時還原。
+    subshells: Vec<(Cwd, GitEnv)>,
+    /// git 的執行目錄與變數。
+    git_env: GitEnv,
 }
 
 impl State {
     fn command(&mut self, words: &[Word], redirs: &[Word], out: &mut Vec<Target>) {
         out.extend(redirs.iter().filter_map(|w| self.classify(w)));
         // 重定向由外層 shell 先套用；包裝命令的目錄只作用於被執行的命令本身（`env -C sub true; echo x > f` 的 `f` 在外層）。
-        let (command, chdir) = command_start(words);
-        let outer = chdir.map(|dir| enter(&self.cwd, Some(dir))).map(|next| std::mem::replace(&mut self.cwd, next));
-        self.simple(command, out);
-        if let Some(cwd) = outer {
+        let (command, chdir, assigned) = command_start(words);
+        if command.is_empty() {
+            self.git_env.assign(&assigned);
+        }
+        let outer = chdir.map(|dir| {
+            let dir = self.git_env.fixed(&dir);
+            let git_dir = self.git_env.dir();
+            self.git_env.chdir(&dir);
+            let next = enter(&self.cwd, Some(dir));
+            (std::mem::replace(&mut self.cwd, next), git_dir)
+        });
+        self.simple(command, &assigned, out);
+        if let Some((cwd, git_dir)) = outer {
             self.cwd = cwd;
+            self.git_env.restore_dir(git_dir);
         }
     }
 
     /// 單一簡單命令（已略過包裝命令與其目錄選項）。
-    fn simple(&mut self, command: &[Word], out: &mut Vec<Target>) {
+    fn simple(&mut self, command: &[Word], assigned: &[Word], out: &mut Vec<Target>) {
         let Some((name, args)) = command.split_first() else {
             return;
         };
@@ -164,26 +180,55 @@ impl State {
             return;
         }
         match name.text.as_str() {
-            "cd" => self.cwd = enter(&self.cwd, operands(args).first().map(|w| (*w).clone())),
-            "pushd" | "popd" => self.cwd = Cwd::Changed(None),
+            "cd" => {
+                let dir = operands(args).first().map(|w| self.git_env.fixed(w));
+                match &dir {
+                    Some(dir) => self.git_env.chdir(dir),
+                    None => self.git_env.chdir_home(),
+                }
+                self.cwd = enter(&self.cwd, dir);
+            }
+            "pushd" | "popd" => {
+                match operands(args).first() {
+                    Some(dir) if name.text == "pushd" => self.git_env.chdir(dir),
+                    _ => self.git_env.chdir_unknown(),
+                }
+                self.cwd = Cwd::Changed(None);
+            }
             n if ALL_ARGS.contains(&n) => self.push_operands(args, out),
             n if DESTINATION.contains(&n) => self.push_destination(MOVES.contains(&n), args, out),
             "dd" => self.push_dd(args, out),
-            g @ ("git" | "cargo") => {
+            "git" => self.git(args, assigned, out),
+            "cargo" => {
                 self.push_path_options(args, out);
-                self.push_output_option(g, args, out);
-                self.push_subcommand_operands(g, args, out);
-                self.push_cwd_write(g, args, out);
+                self.push_output_option("cargo", args, out);
+                self.push_subcommand_operands("cargo", args, out);
+                self.push_cwd_write("cargo", args, out);
             }
             "eval" => self.eval(args, out),
             "xargs" => self.xargs(args, out),
             "find" => self.find(args, out),
             n if SHELLS.contains(&n) => self.shell(args, out),
-            _ => {}
+            n => self.git_env.builtin(n, args),
         }
     }
 
+    /// `bash -c`、`eval` 與命令替換內不判定 git 指向的庫（FR-189-25），沿用 D-289 的寫入目標；
+    /// 唯讀的 git 不因目錄無法確定而拒絕。
+    fn git(&self, args: &[Word], assigned: &[Word], out: &mut Vec<Target>) {
+        self.push_output_option("git", args, out);
+        self.push_subcommand_operands("git", args, out);
+        if self.depth == 0 {
+            return self.git_env.targets(args, assigned, out);
+        }
+        let mut found = Vec::new();
+        self.push_path_options(args, &mut found);
+        self.push_cwd_write("git", args, &mut found);
+        out.extend(found.into_iter().filter(|t| matches!(t, Target::Path { .. }) || !git::reads_only(args)));
+    }
+
     fn classify(&self, w: &Word) -> Option<Target> {
+        let w = &self.git_env.fixed(w);
         if w.dynamic {
             return Some(Target::Dynamic(w.text.clone()));
         }
@@ -193,19 +238,19 @@ impl State {
         if let Some(rest) = w.text.strip_prefix('~') {
             return match env::var("HOME") {
                 Ok(home) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
-                    Some(Target::Path(format!("{home}{rest}")))
+                    Some(Target::Path { path: format!("{home}{rest}"), git: false })
                 }
                 _ => Some(Target::Dynamic(w.text.clone())),
             };
         }
         if !w.text.starts_with('/') {
             return match &self.cwd {
-                Cwd::Original => Some(Target::Path(w.text.clone())),
-                Cwd::Static(base) if plain_relative(&w.text) => Some(Target::Path(join(base, &w.text))),
+                Cwd::Original => Some(Target::Path { path: w.text.clone(), git: false }),
+                Cwd::Static(base) if plain_relative(&w.text) => Some(Target::Path { path: join(base, &w.text), git: false }),
                 _ => Some(Target::Dynamic(w.text.clone())),
             };
         }
-        Some(Target::Path(w.text.clone()))
+        Some(Target::Path { path: w.text.clone(), git: false })
     }
 
     fn push_operands(&self, args: &[Word], out: &mut Vec<Target>) {
@@ -295,7 +340,7 @@ impl State {
         }
         match &self.cwd {
             Cwd::Original => {}
-            Cwd::Static(dir) => out.push(Target::Path(dir.clone())),
+            Cwd::Static(dir) => out.push(Target::Path { path: dir.clone(), git: false }),
             Cwd::Changed(Some(dir)) => out.extend(self.classify(dir)),
             Cwd::Changed(None) => out.push(Target::Dynamic(joined(args))),
         }
@@ -306,7 +351,7 @@ impl State {
         if args.iter().any(|w| w.dynamic) {
             out.push(Target::Dynamic(text));
         } else {
-            out.extend(script(&text, self.depth + 1, self.cwd.clone()));
+            out.extend(script(&text, self.depth + 1, self.cwd.clone(), self.git_env.clone()));
         }
     }
 
@@ -332,7 +377,7 @@ impl State {
                         if cmd.dynamic {
                             out.push(Target::Dynamic(cmd.text.clone()));
                         } else {
-                            out.extend(script(&cmd.text, self.depth + 1, self.cwd.clone()));
+                            out.extend(script(&cmd.text, self.depth + 1, self.cwd.clone(), self.git_env.clone()));
                         }
                     }
                     return;
@@ -362,94 +407,6 @@ impl State {
             rest = &tail[end..];
         }
     }
-}
-
-/// 略過保留字、變數指定，以及包裝命令與其選項，回傳真正的命令與參數，以及包裝命令指定的目錄（`env -C`、`sudo -D`）。
-fn command_start(words: &[Word]) -> (&[Word], Option<Word>) {
-    let mut i = 0;
-    let mut wrapper: Option<&str> = None;
-    let mut positionals = 0;
-    let mut value_pending = false;
-    let mut chdir_next = false;
-    let mut chdir = None;
-    while let Some(w) = words.get(i) {
-        let t = w.text.as_str();
-        let skip = if value_pending {
-            value_pending = false;
-            if std::mem::take(&mut chdir_next) {
-                chdir = Some(w.clone());
-            }
-            true
-        } else if RESERVED.contains(&t) || (!w.dynamic && is_assignment(t)) {
-            true
-        } else if WRAPPERS.contains(&t) {
-            wrapper = Some(t);
-            positionals += wrapper_positionals(t);
-            true
-        } else if wrapper.is_some() && t.starts_with('-') {
-            match chdir_option(wrapper, t) {
-                Some(ChdirArg::Attached(dir)) => chdir = Some(Word { text: dir.to_string(), dynamic: w.dynamic }),
-                Some(ChdirArg::Next) => chdir_next = true,
-                None => {}
-            }
-            value_pending = chdir_next || wrapper_value_options(wrapper).contains(&t);
-            true
-        } else if wrapper.is_some() && positionals > 0 {
-            positionals -= 1;
-            true
-        } else {
-            false
-        };
-        if !skip {
-            break;
-        }
-        i += 1;
-    }
-    (&words[i..], chdir)
-}
-
-/// 包裝命令中後接值的選項；該值不是被執行的命令（`nice -n 5 rm`）。
-fn wrapper_value_options(wrapper: Option<&str>) -> &'static [&'static str] {
-    match wrapper {
-        Some("nice") => &["-n", "--adjustment"],
-        Some("ionice") => &["-c", "--class", "-n", "--classdata"],
-        Some("timeout") => &["-s", "--signal", "-k", "--kill-after"],
-        Some("stdbuf") => &["-i", "-o", "-e", "--input", "--output", "--error"],
-        Some("sudo") => &["-u", "-g", "-C", "-D", "-r", "-t", "-T", "-U", "--user", "--group", "--chdir", "--role", "--type"],
-        Some("env") => &["-u", "--unset", "-C", "--chdir"],
-        Some("exec") => &["-a"],
-        Some("time") => &["-f", "--format", "-o", "--output"],
-        _ => &[],
-    }
-}
-
-/// 包裝命令在被執行命令之前的位置參數數量（`timeout DURATION`）。
-fn wrapper_positionals(wrapper: &str) -> usize {
-    usize::from(wrapper == "timeout")
-}
-
-/// 跳過子命令之前的全域選項（含其後的值），回傳子命令的索引。
-fn subcommand_index(args: &[Word]) -> Option<usize> {
-    let mut i = 0;
-    while let Some(w) = args.get(i) {
-        let t = w.text.as_str();
-        if GLOBAL_VALUE_OPTIONS.contains(&t) {
-            i += 2;
-        } else if t.starts_with('-') && !w.dynamic {
-            i += 1;
-        } else {
-            return Some(i);
-        }
-    }
-    None
-}
-
-fn is_assignment(t: &str) -> bool {
-    t.split_once('=').is_some_and(|(name, _)| {
-        !name.is_empty()
-            && !name.starts_with(|c: char| c.is_ascii_digit())
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    })
 }
 
 /// 去掉選項（`--` 之後全部是參數）後的位置參數。

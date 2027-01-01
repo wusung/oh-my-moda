@@ -1,0 +1,21 @@
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774；0.0.0-main.gcb0316f5d (oh my jet)
+INFO tui 輸入列出現=True
+INFO tui 送出後 20 s：bwrap 行程 2 個、ran.txt 存在=False、模型請求=1
+INFO tui 畫面末段=['│ Current directory: /home/ubuntu/Workspace/ommd-sandbox/d2… │', '│ Model: moda │', '╰────────────────────────────────────────────────────────────╯', '❯ go', '● Bash(touch ./ran.txt)', '⠼ Bash (19s)', '✽ Boosting… (20s · ↓ 14 tokens)', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '❯ ', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774/tui/proj moda ctx --', ' ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt']
+INFO sleep-lead rc=0 總時間=32.9 s 模型請求=2 第一個工具結果在 32.5 s 後：'{"error":"Command timed out after 30s (limit set by OMMD_BASH_TIMEOUT_SECS)\\n\\n--- stdout (truncated) ---\\n\\n--- stderr (truncated) ---\\n"}'
+INFO sleep-lead stdout='STUB-DONE\n' stderr 末 5 行=[]
+INFO sleep-lead 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml'] 殘留行程=[]
+INFO nobg rc=0 總時間=33.2 s 模型請求=2 第一個工具結果在 32.6 s 後：'{"error":"Command timed out after 30s (limit set by OMMD_BASH_TIMEOUT_SECS)\\n\\n--- stdout (truncated) ---\\n\\n--- stderr (truncated) ---\\n"}'
+INFO nobg stdout='STUB-DONE\n' stderr 末 5 行=[]
+INFO nobg 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml'] 殘留行程=[]
+INFO tui 送出後 45 s：bwrap 行程 2 個、ran.txt 存在=False、模型請求=2
+INFO tui 畫面末段=['● Bash(touch ./ran.txt)', ' ⎿ Command did not complete within its 30s timeout and was moved to the background', ' task_id: cffddb49-8a92-4324-849d-97579b88432b', ' output_file: /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774/tui/home/.moda/sessions/37e22925-50b5-4c', ' a9-8bc1-59d75c8557db/tasks/cffddb49-8a92-4324-849d-97579b88432b.out', '● STUB-DONE', '✻ Routed for 30s · done 1:05 AM', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '❯ ', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774/tui/proj moda ctx 0%', ' ⏵⏵ bypass permissions on (shift+tab to cycle)']
+INFO natural rc=0 總時間=633.5 s 模型請求=2 第一個工具結果在 30.9 s 後：'{"message":"Command did not complete within its 30s timeout and was moved to the background\\ntask_id: 0e8f8e17-6725-488d-be3b-9c362b4ad950\\noutput_file: /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774/natural/home/.moda/sessions/e93bc780-7e73-4d21-b535-789fd8d1233b/tasks/0e8f8e17-6725-'
+INFO natural stdout='STUB-DONE\n' stderr 末 5 行=[]
+INFO natural 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml'] 殘留行程=[]
+INFO tui 送出後 660 s：bwrap 行程 2 個、ran.txt 存在=False、模型請求=2
+INFO tui 畫面末段=['● Bash(touch ./ran.txt)', ' ⎿ Command did not complete within its 30s timeout and was moved to the background', ' task_id: cffddb49-8a92-4324-849d-97579b88432b', ' output_file: /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774/tui/home/.moda/sessions/37e22925-50b5-4c', ' a9-8bc1-59d75c8557db/tasks/cffddb49-8a92-4324-849d-97579b88432b.out', '● STUB-DONE', '✻ Routed for 30s · done 1:05 AM', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '❯ ', '────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────', '/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774/tui/proj moda ctx 0%', ' ⏵⏵ bypass permissions on (shift+tab to cycle)']
+INFO tui 關閉終端後 ran.txt 存在=False 殘留行程=[] 專案目錄=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml']
+  產物：/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3828774
+
+[exited with code 0]

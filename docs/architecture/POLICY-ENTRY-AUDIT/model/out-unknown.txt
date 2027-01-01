@@ -1,0 +1,21 @@
+ommd 0.0.0-main.gb696c428b (oh my jet)
+
+## M3 尚未實作的 managed 鍵：allowManagedPermissionRulesOnly、strictKnownMarketplaces: []
+  -- 有設定
+   rc=0 模型請求=['stub']
+     | pong
+   rc=0 模型請求=[]
+     | ommd doctor
+     | Running: custom (0.0.0-main.gb696c428b)
+     | Commit: b696c428b958
+     | Platform: linux-x64
+     | Path: /opt
+  -- 對照：managed 為 {}
+   rc=0 模型請求=['stub']
+     | pong
+   rc=0 模型請求=[]
+     | ommd doctor
+     | Running: custom (0.0.0-main.gb696c428b)
+     | Commit: b696c428b958
+     | Platform: linux-x64
+     | Path: /opt

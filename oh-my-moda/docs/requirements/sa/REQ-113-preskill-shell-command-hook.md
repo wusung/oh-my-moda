@@ -21,7 +21,7 @@
 - FR-113-08：拒絕時指令位置代入 `[not run: blocked by hook: <理由>]`（無理由時 `[not run: blocked by hook]`）。
 
 # 非功能需求
-- NFR-113-01：hook 呼叫開銷不得顯著拖慢 skill 載入；每條 inline 指令的 hook 逾時預設應有上限（與其他 hook 一致），逾時視為拒絕並記錄。
+- NFR-113-01：hook 呼叫開銷不得顯著拖慢 skill 載入；每條 inline 指令的 hook 逾時預設應有上限（與其他 hook 一致），逾時依 FR-113-05 處理（預設指令照常執行，`onFailure:"block"` 才拒絕）並記錄。
 - NFR-113-02：stdin 含共同欄位 `transcript_path`（照 CC）；不另附逐字稿內容。
 - NFR-113-03：hook 執行必須沿用現有 hook 的沙盒與信任模型（workspace trust、managed settings 優先序）。
 - NFR-113-04：事件名稱必須為穩定識別字 `PreSkillShellCommand`（大小寫一致），settings 中拼錯時啟動必須警告而非靜默忽略。
