@@ -29,3 +29,15 @@
 > - glob.rs `use std::path::Path;` 疑似未使用，且檔案無結尾換行；CI 若執行 `cargo fmt --check` 或以 `-D warnings` 編譯會被 flag，由合併腳本另行判定，不列為 FAIL。
 
 ## Reply
+
+### PM 裁決（2027-01-01 19:38）：修正
+
+**裁決：** 修正。改寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-327-verify-fail.md`，`**分類：** 實作缺陷`。
+
+**理由：** PR #1211（head `b26bd7f2485fa22b69f55c0b2db3ac92e1f54a57`）CI FAIL（run 53127505829，CI NEWFAIL `d148_rules::d392_glob_deny_checks_path_param`）並伴隨 review agent FAIL（2 行無法解析）：
+- `read_fence.rs` 刪除 `use std::future::Future;` 但 `pub async fn scope<F: Future>(...)` 仍用 `Future` 做泛型上界，名稱未繫結 → `oh-my-moda-agent` 無法編譯。
+- glob.rs 刪除 `path` 參數、mtime 排序與 100 筆上限，且 `sort`/`limit` 靜默忽略不回 `InputValidationError`，違反 REQ-250 FR-250-05-01／02、AC-250-05-01／02／03；四項 glob 測試因移除 `mod tests;` 淪為孤立檔。
+
+皆屬實作缺陷，可在原分支 `SA-327-swe-20262907` 修正後重推。非需求面問題，無需協同 SA 釐清；不撤下 PR，不改 backlog 狀態。重推與重新 review 由 lead 處理，不執行 `task_pr.py`。
+
+**裁決完成：** b26bd7f2485fa22b69f55c0b2db3ac92e1f54a57 2027-01-01 19:38
