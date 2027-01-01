@@ -248,7 +248,16 @@ pub fn exempts_permission(
 /// 結果由 `read_fence` 過濾；未設鍵時 grep 會讀取 scratchpad 內指向外部的檔案連結。
 fn exempts_search(dir: &Path, tool_name: &str, args: &serde_json::Value, cwd: &Path) -> bool {
     use oh_my_moda_config::{block, permission::resolve::resolve_path};
-    let key = if tool_name == "glob" { "pattern" } else { "path" };
+    let key = if tool_name == "glob" {
+        // D-392：glob 以 `path` 參數存在時，以它為搜尋根目錄與圍檢關鍵字。
+        if args.get("path").and_then(serde_json::Value::as_str).is_some_and(|p| !p.is_empty()) {
+            "path"
+        } else {
+            "pattern"
+        }
+    } else {
+        "path"
+    };
     let Some(raw) = args.get(key).and_then(serde_json::Value::as_str).filter(|_| block::reads_blocked()) else {
         return false;
     };

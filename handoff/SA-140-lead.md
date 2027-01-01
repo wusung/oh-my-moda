@@ -1,6 +1,7 @@
 **Task ID:** SA-140
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
 **優先度：** Medium；**SA-384、D-381、D-396 都合入後才派**
+**前置：** SA-384、D-381、D-396。
 
 # 外掛宣告的 Claude Code 版本範圍
 

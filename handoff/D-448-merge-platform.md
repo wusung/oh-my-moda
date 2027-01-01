@@ -32,3 +32,5 @@ git log --oneline main..HEAD:
 測試輸出摘要：
 - 修改前：FAILED (failures=3)。
 - 修正後：test_swe_ommd_dispatch.py Ran 17 tests, OK。
+
+**已合入：** PR #1208 c1b25de23ee965baf73e264d9d4c8c5c304813f8（pr_merge.py）

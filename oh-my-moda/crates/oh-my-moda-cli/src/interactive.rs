@@ -122,7 +122,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     };
     current_model = model_name.clone();
     agent.model = build_model(&settings, Some(&model_name));
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     (agent.system_prompt_append, agent.system_prompt_replace) = (args.append_system_prompt.clone(), args.system_prompt.clone());
@@ -130,6 +129,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut current = Current::at_startup(active_session, args.name.clone());
     oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), current.shown_name().map(str::to_string)).with_agent(sa.as_ref().map(|s| s.name.clone())), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     // 工具過濾須在 MCP 與外掛登記之後（A.2）。
     if let Some(ref sa) = sa {
         oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut agent, sa);
