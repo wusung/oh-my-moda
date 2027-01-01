@@ -229,9 +229,57 @@ async fn grep_head_limit_limits_results_with_line_numbers() {
             "每筆比對應含行號：{m}"
         );
     }
-    // 截斷提示應出現
+    // 50 筆比對超過 head_limit，應有截斷提示
     let notes = result.get("notes").and_then(|v| v.as_array()).expect("notes");
     assert!(notes[0].as_str().unwrap().contains("pagination = limit: 10"), "{notes:?}");
+}
+
+#[tokio::test]
+async fn grep_head_limit_exact_no_more_results_no_note() {
+    // 比對筆數剛好等於 head_limit 且後續無更多比對，不應附截斷提示（避免誤報）。
+    let dir = tempdir().unwrap();
+    for i in 0..5u64 {
+        fs::write(dir.path().join(format!("{i}.txt")), "needle\n").unwrap();
+    }
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": dir.path().to_str().unwrap(),
+            "head_limit": 5,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 5, "剛好 5 筆比對應全部回傳，得 {matches:?}");
+    assert!(result.get("notes").is_none(), "沒有更多結果時不應有 pagination notes");
+}
+
+#[tokio::test]
+async fn grep_offset_skips_initial_matches() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    // 每行皆有 needle，共 5 筆比對；行序可決定。
+    fs::write(&file, "needle\nneedle\nneedle\nneedle\nneedle\n").unwrap();
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": file.to_str().unwrap(),
+            "offset": 2,
+            "head_limit": 10,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    // 跳過前 2 筆（第 1、2 行），回傳第 3、4、5 行
+    assert_eq!(matches.len(), 3, "offset=2 應回傳 3 筆，得 {matches:?}");
+    assert!(matches.iter().any(|m| m.contains(":3:needle")));
+    assert!(matches.iter().any(|m| m.contains(":4:needle")));
+    assert!(matches.iter().any(|m| m.contains(":5:needle")));
+    assert!(!matches.iter().any(|m| m.contains(":1:needle") || m.contains(":2:needle")));
 }
 
 #[tokio::test]
@@ -242,7 +290,7 @@ async fn grep_case_insensitive_matches() {
 
     let tool = GrepTool::new();
 
-    // 不開啟 case_insensitive：只匹配 exact "Hello"
+    // 不開啟 -i：只匹配 exact "Hello"
     let result = tool
         .invoke(json!({
             "pattern": "Hello",
@@ -254,17 +302,17 @@ async fn grep_case_insensitive_matches() {
     assert_eq!(matches.len(), 1, "不區分大小寫關閉時只應匹配 1 筆，得 {matches:?}");
     assert!(matches[0].contains("Hello WORLD"));
 
-    // 開啟 case_insensitive：匹配所有大小寫變體
+    // 開啟 -i：匹配所有大小寫變體
     let result = tool
         .invoke(json!({
             "pattern": "hello",
             "path": dir.path().to_str().unwrap(),
-            "case_insensitive": true,
+            "-i": true,
         }))
         .await
         .unwrap();
     let matches = matches_of(&result);
-    assert_eq!(matches.len(), 3, "case_insensitive 開啟時應匹配 3 筆，得 {matches:?}");
+    assert_eq!(matches.len(), 3, "-i 開啟時應匹配 3 筆，得 {matches:?}");
 }
 
 #[tokio::test]
@@ -311,4 +359,113 @@ async fn grep_default_head_limit_is_250() {
     assert_eq!(matches.len(), 250, "預設 head_limit=250 應回傳 250 筆，得 {matches:?}");
     let notes = result.get("notes").and_then(|v| v.as_array()).expect("notes");
     assert!(notes[0].as_str().unwrap().contains("pagination = limit: 250"), "{notes:?}");
+}
+
+#[tokio::test]
+async fn grep_only_match_returns_matching_part() {
+    // -o：只回傳比對到的片段，不回傳整行。
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "abc needle def\n").unwrap();
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": file.to_str().unwrap(),
+            "-o": true,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0], format!("{}:1:needle", file.to_str().unwrap()));
+}
+
+#[tokio::test]
+async fn grep_context_lines() {
+    // -B / -A：回傳比對行的前後文。
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "line1\nline2\nneedle\nline4\nline5\n").unwrap();
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": file.to_str().unwrap(),
+            "-B": 1,
+            "-A": 1,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    // 預期回傳 line2(比對前)、line3(比對)、line4(比對後)，共 3 行
+    assert_eq!(matches.len(), 3, "{matches:?}");
+    assert!(matches.iter().any(|m| m.contains(":2:line2")));
+    assert!(matches.iter().any(|m| m.contains(":3:needle")));
+    assert!(matches.iter().any(|m| m.contains(":4:line4")));
+}
+
+#[tokio::test]
+async fn grep_context_alias_c() {
+    // -C / context：前後文同樣生效。
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "line1\nline2\nneedle\nline4\n").unwrap();
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": file.to_str().unwrap(),
+            "-C": 1,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    // -C 1 於第 3 行比對：回傳第 2、3、4 行，共 3 行
+    assert_eq!(matches.len(), 3, "{matches:?}");
+    assert!(matches.iter().any(|m| m.contains(":2:line2")));
+    assert!(matches.iter().any(|m| m.contains(":3:needle")));
+    assert!(matches.iter().any(|m| m.contains(":4:line4")));
+}
+
+#[tokio::test]
+async fn grep_multiline_pattern_spans_lines() {
+    // multiline：pattern 可跨行比對。
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "foo\nbar\nbaz\n").unwrap();
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "foo\\nbar",
+            "path": file.to_str().unwrap(),
+            "multiline": true,
+        }))
+        .await
+        .unwrap();
+    let matches = matches_of(&result);
+    assert_eq!(matches.len(), 1, "{matches:?}");
+    assert!(matches[0].contains("foo"));
+    assert!(matches[0].contains("bar"));
+}
+
+#[tokio::test]
+async fn grep_invalid_head_limit_returns_error_no_panic() {
+    // 負數或非整數 head_limit 應回錯誤，不 panic（lead 裁決 #3）。
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("a.txt"), "needle\n").unwrap();
+
+    let tool = GrepTool::new();
+    let result = tool
+        .invoke(json!({
+            "pattern": "needle",
+            "path": dir.path().to_str().unwrap(),
+            "head_limit": -1,
+        }))
+        .await;
+    assert!(result.is_err(), "負數 head_limit 應回錯誤，得 {:?}", result);
 }
