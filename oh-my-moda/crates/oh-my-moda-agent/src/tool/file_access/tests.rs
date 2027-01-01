@@ -92,7 +92,7 @@ async fn output_is_unchanged_without_rules() {
         let show = |r: anyhow::Result<Value>| r.map_err(|e| format!("{e:#}"));
         let mut before = show(tool.invoke(args.clone()).await);
         let target = FileTarget::resolve(tool.as_ref(), &args, &cwd, None).unwrap();
-        let mut after = show(target.invoke(tool.as_ref(), &args, &HiddenPaths::default()).await);
+        let mut after = show(target.invoke(tool.as_ref(), &args, &Arc::new(HiddenPaths::default())).await);
         for out in [&mut before, &mut after] {
             if let Some(list) = out.as_mut().ok().and_then(|v| v.get_mut("matches")).and_then(Value::as_array_mut) {
                 list.sort_by_key(|v| v.to_string());
@@ -127,7 +127,7 @@ async fn hidden_files_are_never_opened() {
     std::fs::set_permissions(root.join("secret.txt"), std::fs::Permissions::from_mode(0o000)).unwrap();
     std::fs::set_permissions(root.join("vault"), std::fs::Permissions::from_mode(0o000)).unwrap();
     let permissions = PermissionsSettings { deny: vec!["Read(secret.txt)".into(), "Read(vault/**)".into()], ..Default::default() };
-    let hidden = HiddenPaths::new(&permissions, &Roots { start: root.clone(), ..Default::default() });
+    let hidden = Arc::new(HiddenPaths::new(&permissions, &Roots { start: root.clone(), ..Default::default() }));
     let args = json!({"pattern": "TOP", "path": "."});
     let target = FileTarget::resolve(&GrepTool, &args, &root, None).unwrap();
     let out = target.invoke(&GrepTool, &args, &hidden).await.unwrap();
@@ -142,7 +142,7 @@ async fn search_tools_skip_hidden_files() {
     for f in ["ok.txt", "secret.txt"] {
         std::fs::write(root.join(f), "TOP").unwrap();
     }
-    let hidden = hidden("Read(secret.txt)", &root);
+    let hidden = Arc::new(hidden("Read(secret.txt)", &root));
     let tools: [(Arc<dyn Tool>, Value); 2] = [
         (Arc::new(GrepTool), json!({"pattern": "TOP", "path": "."})),
         (Arc::new(GlobTool), json!({"pattern": "*"})),

@@ -118,7 +118,7 @@ impl AgenticLoop {
             crate::loop_helpers::wait_if_escaped().await; // 工具自己的詢問（worktree、plan mode）按了 Esc
             return result;
         };
-        let hidden = HiddenPaths::new(&self.settings.permissions, &roots());
+        let hidden = Arc::new(HiddenPaths::new(&self.settings.permissions, &roots()));
         self.invoke_fenced(name, &target.gate_args(&args), target.invoke(tool.as_ref(), &args, &hidden)).await
     }
 }

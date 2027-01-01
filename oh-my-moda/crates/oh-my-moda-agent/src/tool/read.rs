@@ -3,6 +3,7 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::path::Path;
+use super::{blocking, read_fence};
 
 pub mod page;
 
@@ -69,28 +70,46 @@ impl Tool for ReadTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'path' argument"))?;
 
-        // Check if file exists
-        if !Path::new(path).exists() {
-            return Err(anyhow::anyhow!("File does not exist: {}", path));
-        }
+        let path_owned = Path::new(path).to_path_buf();
+        blocking::run(move |cancelled| {
+            if cancelled.is_cancelled() {
+                return Err(anyhow::anyhow!("read was cancelled"));
+            }
+            // read_fence 的圍欄必須帶入阻塞執行緒：沒有範圍時一律放行，
+            // 漏帶會把圍欄外的檔案列出來。
+            if !read_fence::allows(&path_owned) {
+                return Err(anyhow::anyhow!(
+                    "permission denied: {} is outside the allowed directories",
+                    path_owned.display()
+                ));
+            }
 
-        let range = page::Range {
-            offset: integer_arg(&args, "offset", 0)?,
-            limit: integer_arg(&args, "limit", 1)?,
-        };
-        let max_tokens = page::parse_max_tokens(std::env::var(page::MAX_TOKENS_ENV).ok().as_deref());
-        let output = page::read_file(Path::new(path), range, max_tokens)?;
-        let mut result = json!({ "content": output.content });
-        if let Some(notice) = output.notice {
-            result["notice"] = json!(notice);
-        }
-        Ok(result)
+            // Check if file exists
+            if !path_owned.exists() {
+                return Err(anyhow::anyhow!("File does not exist: {}", path_owned.display()));
+            }
+
+            let range = page::Range {
+                offset: integer_arg(&args, "offset", 0)?,
+                limit: integer_arg(&args, "limit", 1)?,
+            };
+            let max_tokens = page::parse_max_tokens(std::env::var(page::MAX_TOKENS_ENV).ok().as_deref());
+            let output = page::read_file(&path_owned, range, max_tokens)?;
+            let mut result = json!({ "content": output.content });
+            if let Some(notice) = output.notice {
+                result["notice"] = json!(notice);
+            }
+            Ok(result)
+        }).await
     }
 
     fn as_any(&self) -> &dyn Any {
         self
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// 選填的整數參數；未給或 null 為 `None`，小於 `min` 或不是整數就報錯。
 fn integer_arg(args: &Value, name: &str, min: u64) -> anyhow::Result<Option<u64>> {

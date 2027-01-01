@@ -8,6 +8,7 @@ use oh_my_moda_config::path_rules::normalize::absolute;
 use oh_my_moda_config::path_rules::{AccessKind, FileAccess, HiddenPaths};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// 工具對一次呼叫的宣告。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,7 +106,7 @@ impl FileTarget {
     }
 
     /// 以判定過的絕對路徑執行工具；輸出中的路徑還原成模型寫的樣子。
-    pub async fn invoke(&self, tool: &dyn Tool, args: &Value, hidden: &HiddenPaths) -> anyhow::Result<Value> {
+    pub async fn invoke(&self, tool: &dyn Tool, args: &Value, hidden: &Arc<HiddenPaths>) -> anyhow::Result<Value> {
         let args = match self.opened() {
             Some(path) if self.is_glob => self.with_path(args, glob::Pattern::escape(path)),
             Some(path) => self.with_path(args, path.to_string()),

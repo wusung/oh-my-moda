@@ -2,6 +2,8 @@ use crate::tool::{FileUse, HiddenPaths, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
+use std::path::Path;
+use std::sync::Arc;
 use glob::glob;
 
 /// A tool for finding files based on patterns.
@@ -46,24 +48,36 @@ impl Tool for GlobTool {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        self.invoke_filtered(args, &HiddenPaths::default()).await
+        self.invoke_filtered(args, &Arc::new(HiddenPaths::default())).await
     }
 
-    async fn invoke_filtered(&self, args: Value, hidden: &HiddenPaths) -> anyhow::Result<Value> {
-        let pattern = args.get("pattern")
+    async fn invoke_filtered(&self, args: Value, hidden: &Arc<HiddenPaths>) -> anyhow::Result<Value> {
+        let pattern = args
+            .get("pattern")
             .and_then(|v| v.as_str())
+            .map(|v| v.to_string())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
 
-        let mut files = Vec::new();
-        for entry in glob(pattern)? {
-            if let Some(path) = entry.ok().filter(|p| !hidden.hides(p) && crate::tool::read_fence::allows(p)) {
-                if let Some(path_str) = path.to_str() {
-                    files.push(path_str.to_string());
+        let hidden = Arc::clone(hidden);
+        super::blocking::run(move |cancelled| {
+            if cancelled.is_cancelled() {
+                return Err(anyhow::anyhow!("glob was cancelled"));
+            }
+            let mut files = Vec::new();
+            for entry in glob(&pattern)? {
+                if cancelled.is_cancelled() {
+                    break;
+                }
+                let Some(path) = entry.ok() else { continue };
+                if !hidden.hides(&path) && super::read_fence::allows(&path) {
+                    if let Some(path_str) = path.to_str() {
+                        files.push(path_str.to_string());
+                    }
                 }
             }
-        }
 
-        Ok(json!({ "files": files }))
+            Ok(json!({ "files": files }))
+        }).await
     }
 
     fn as_any(&self) -> &dyn Any {
