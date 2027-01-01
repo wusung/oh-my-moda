@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1188-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 874dd0acabfd477946b1dcb4f6f6c3505965f622
+**Review：** PASS
+
+D-350 實作符合驗收條件：新增零相依 crate oh-my-moda-out，以同名巨集覆蓋 println!/print!/eprintln!/eprint!，只忽略 BrokenPipe，其他寫入錯誤仍 panic；未改變 SIGPIPE 處理，未使用 panic hook。attach 跟隨與 --remote-control-client 在讀端關閉時以 exit_on_broken_pipe 以結束碼 0 結束；-p（text/json/stream-json）、--version、mcp list 及 stderr 讀端關閉皆維持讀端未關閉時的結束碼（成功為 0，端點錯誤仍非 0），會話與 Stop hook 照常執行。tests/it/d350_broken_pipe.rs 七項整合測試在同一 head 本機通過（QUICK PASS，run 53128488009），oh-my-moda-out 單元測試 d350_only_broken_pipe_is_ignored 亦通過。與 main 的合併衝突已解決：tests/it/main.rs 以實際 mod 宣告為主、保留註解，d350_broken_pipe、sa384_plugin_mcp、sa415_param_rules 均為單一宣告，無重複宣告與衝突標記。本次 diff 未改 scripts／hooks／.claude／.github／AGENTS.md，亦無備份暫存檔、巢狀重複目錄、crates/ 外之 .rs 與新增憑證。
+
+備註：
+- 驗收條件第一條寫「讀端提早關閉（例如 ommd -p … | head -c 100）…以 101 結束」，與第二條「結束碼與讀端沒有關閉時相同：成功為 0」互相矛盾；實作（oh-my-moda/crates/oh-my-moda-out/src/lib.rs:688-693 呼叫 std::process::exit(0)）與全部測試皆斷言結束碼 0，且已在同一 head 本機 CI 通過，故以第二條與實測為準，將「101」視為驗收條件筆誤，不列為 FAIL。
+- checks.md 列 docs/usage.md:4881 為疑似私密金鑰，係既存內容；本次 diff 僅於 docs/usage.md 第 823 行附近增註 D-350 行為，未新增憑證，不列為此 PR 問題。
