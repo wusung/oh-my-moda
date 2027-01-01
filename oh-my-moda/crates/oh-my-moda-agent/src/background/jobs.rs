@@ -168,6 +168,29 @@ pub(crate) async fn stop_owned_by(agent: uuid::Uuid) {
     stop_matching(|j| j.starter == target, StopReason::SubagentEnd).await;
 }
 
+/// 同步停止指定子代理擁有的所有背景項目（供 Drop guard 用，可能沒有 runtime）。
+/// AbortHandle::abort() 是同步的，不需要 runtime。
+pub(crate) fn stop_owned_by_sync(agent: uuid::Uuid) {
+    let target = Starter::Subagent(agent);
+    let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut ids: Vec<String> = Vec::new();
+    for j in jobs.iter_mut() {
+        if j.starter == target && matches!(j.state, State::Running | State::Stopping) {
+            j.state = State::Stopping;
+            ids.push(j.id.clone());
+        }
+    }
+    drop(jobs);
+    if !ids.is_empty() {
+        let mut handles_map = job_handles().lock().unwrap_or_else(|e| e.into_inner());
+        for id in &ids {
+            if let Some(ah) = handles_map.remove(id) {
+                ah.abort();
+            }
+        }
+    }
+}
+
 /// 停止所有 Running/Stopping 的背景項目（離開 ommd 等）。
 pub(crate) async fn stop_all() {
     stop_matching(|_| true, StopReason::Leave).await;
@@ -217,20 +240,7 @@ where
         }
     }
 
-    // 最多等 2 秒讓 future 釋放（監看 task 會標 Completed/Failed；仍為 Stopping 的才標 Stopped）。
-    let deadline = std::time::Instant::now() + Duration::from_secs(2);
-    while std::time::Instant::now() < deadline {
-        let still_stopping = {
-            let jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
-            jobs.iter().any(|j| ids.iter().any(|stop_id| j.id == *stop_id) && j.state == State::Stopping)
-        };
-        if !still_stopping {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-
-    // 再次檢查：只有仍為 Stopping（未被背景任務覆寫為 Completed/Failed）的標記為 Stopped。
+    // 監看 task 收到 cancelled 會標 Stopped(reason)；此處直接標記，不等待 future 釋放。
     // 先寫入者有效：已完成的保留其結果。
     {
         let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());

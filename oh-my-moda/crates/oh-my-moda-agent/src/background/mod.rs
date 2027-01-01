@@ -66,9 +66,14 @@ pub(crate) async fn stop_owned_by(agent: Uuid) {
     jobs::stop_owned_by(agent).await;
 }
 
-/// 等待 `starter` 的項目結束，或已無執行中的項目。
+/// 同步停止指定子代理擁有的所有背景項目（供 Drop guard 用，可能沒有 runtime）。
+pub(crate) fn stop_owned_by_sync(agent: Uuid) {
+    jobs::stop_owned_by_sync(agent);
+}
+
+/// 等待 `starter` 的任一項目結束，或已無執行中的項目。
 pub async fn wait_change(starter: &Starter) {
-    // 等 tasks 側與 jobs 側皆無 Running/Stopping 的項目。
+    // 任一 Running/Stopping 項目變為 Completed/Failed/Stopped 即返回；皆無執行中也返回。
     loop {
         let tasks_running = tasks::list().iter().any(|e| {
             e.starter == *starter && matches!(e.status, Status::Running | Status::Stopping)
@@ -77,6 +82,16 @@ pub async fn wait_change(starter: &Starter) {
             j.starter == *starter && matches!(j.state, jobs::State::Running | jobs::State::Stopping)
         });
         if !tasks_running && !jobs_running {
+            return;
+        }
+        // 檢查是否有項目已結束（Running/Stopping -> Completed/Failed/Stopped）。
+        let tasks_done = tasks::list().iter().any(|e| {
+            e.starter == *starter && matches!(e.status, tasks::Status::Exited | tasks::Status::Stopped)
+        });
+        let jobs_done = jobs::list().iter().any(|j| {
+            j.starter == *starter && matches!(j.state, jobs::State::Completed | jobs::State::Failed | jobs::State::Stopped(_))
+        });
+        if tasks_done || jobs_done {
             return;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;

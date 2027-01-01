@@ -157,7 +157,14 @@ async fn stop_marks_stopped_with_reason() {
     .is_ok());
     assert!(running_main());
 
+    let start = std::time::Instant::now();
     stop("j1", StopReason::User).await;
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < std::time::Duration::from_secs(2),
+        "stop should return well under 2 seconds, took {:?}",
+        elapsed
+    );
 
     let job = entry("j1").unwrap();
     assert!(matches!(job.state, State::Stopped(StopReason::User)));
