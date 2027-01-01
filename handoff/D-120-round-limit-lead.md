@@ -24,3 +24,9 @@
 **來源：** 推進器：分支 `D-120-swe-20262799` 的 PR #1131 第 6 次退回：review agent FAIL
 **先前退回的 head：** 104e5aee3e2b、385d09120345、6f4aeb91a328、e075a9f794c1、ede716ec4524（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head 5eccb2edc4c3bcb50dedcf606849f534903126d7）
+**來源：** 推進器：分支 `D-120-swe-20262799` 的 PR #1131 第 7 次退回：CI FAIL（run 53090775999）
+**先前退回的 head：** 104e5aee3e2b、385d09120345、6f4aeb91a328、970095a61fe0、e075a9f794c1、ede716ec4524（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 5eccb2edc4c3bcb50dedcf606849f534903126d7 續做|作廢|排除 <理由>`；只對 head 5eccb2edc4c3 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
