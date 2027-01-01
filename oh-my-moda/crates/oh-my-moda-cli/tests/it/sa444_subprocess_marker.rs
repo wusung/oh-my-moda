@@ -8,6 +8,7 @@ use crate::d217_support::*;
 use crate::sa353_sandbox_git::{available, probe_sandbox};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::sync::Arc;
 
 /// 印出一行合格的提示。標籤名稱拼出來，命令文字本身不含完整標籤。
@@ -34,23 +35,43 @@ fn read(sb: &Sandbox, file: &str) -> String {
     std::fs::read_to_string(sb.path(file)).unwrap_or_else(|e| panic!("{file}: {e}"))
 }
 
-/// 所有模型看到的工具輸出（tool_result）都沒有提示行，且 `kept` 有送到模型。
-/// 輸入命令（tool_use 的 `command`，測試故意在其中放 hint）不是輸出，不在此檢查；
-/// 磁碟上的輸出檔案由各測試自行以 `read()` 斷言（背景輸出檔不在 sandbox 根目錄內）。
+/// `kept`（預期保留的輸出文字）可能出現在模型輸出（tool_result）或沙箱輸出檔案中；
+/// 輸入命令本身也含它，故這裡只做弱式的送達檢查（掃描請求本文與沙箱文字檔案）。
+/// `<claude-code-hint` 不得出現在送給模型的輸出（tool_result）中：
+/// 輸入命令（tool_use 的 command）本身含提示標籤，不是輸出，不在此檢查；
+/// 掃描整個沙箱根目錄會誤判二進位檔（編譯產物/核心檔可能內嵌該字串），也不在此檢查。
 fn assert_hint_removed(sb: &Sandbox, stub: &Stub, kept: &str) {
-    let _ = sb;
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: Vec<String> = (1..=stub.received()).map(|n| stub.request(n).to_string()).collect();
+    text_files(&sb.path(""), &mut seen);
+    assert!(seen.iter().any(|text| text.contains(kept)), "沒有看到 {kept}");
+    let mut model_output: Vec<String> = Vec::new();
     for n in 1..=stub.received() {
         for (role, block) in blocks(&stub.request(n)) {
-            // 只檢查模型收到的工具結果；輸入命令（tool_use）不是輸出，不檢查。
             if role == "user" && block["type"] == "tool_result" {
-                seen.push(block["content"].to_string());
+                model_output.push(block["content"].to_string());
             }
         }
     }
-    assert!(seen.iter().any(|text| text.contains(kept)), "沒有看到 {kept}");
-    let leaked = seen.iter().find(|text| text.contains(TAG));
+    let leaked = model_output.iter().find(|text| text.contains(TAG));
     assert!(leaked.is_none(), "提示行沒有移除：{}", leaked.unwrap());
+}
+
+/// 讀取 `dir` 下的文字檔案（遞迴；跳過含 NUL 位元組的二進位檔，避免誤判編譯產物或核心檔）。
+fn text_files(dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            text_files(&path, out);
+        } else if let Ok(bytes) = std::fs::read(&path) {
+            if bytes.iter().any(|&b| b == 0) {
+                continue;
+            }
+            if let Ok(text) = std::str::from_utf8(&bytes) {
+                out.push(text.to_string());
+            }
+        }
+    }
 }
 
 #[test]
