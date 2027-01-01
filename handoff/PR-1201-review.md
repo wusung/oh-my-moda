@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1201-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8cee3ea996f3145cc595bbac738a95a3b4140f43
+**Review：** PASS
+
+摘要：PR #1201（D-394-swe-20262844）僅異動三檔，與 files.txt／checks.md 範圍一致：docs/notes/swe/D-394.md 新增（任務修正筆記）、oh-my-moda/crates/oh-my-moda-agent/src/tool/glob.rs（+11/−1，加 `mod tests;` 與 `**/` 前綴邏輯）、glob/tests.rs 新增 61 行（兩個測試）。無 scripts／hooks／.claude／.github／AGENTS.md 變更、無巢狀重複目錄、無備份暫存檔、無合併衝突標記、無憑證。
+
+glob.rs：無 `path` 且 pattern 不含 `/` 時自動前綴 `**/`，使 `*.txt` 等同 `**/*.txt`，遞迴列出任何深度的檔名（含隱藏檔）、不列目錄；含目錄部分的樣式（`sub/*.txt`）只比該層；有 `path` 時樣式不加前綴、以 path 為搜尋根。未新增 path／sort／limit（D-392／D-393 另處），未刪除既有行為。對齊 REQ-250 FR-250-05-05 與 AC-250-05-04（docs/requirements/sa/REQ-250-cc-all-tools.md:156、161）。
+
+glob/tests.rs：glob_star_txt_matches_any_depth（頂層、子目錄、深層、隱藏檔皆列出，e.md 不列）與 glob_sub_star_txt_only_one_layer（sub/*.txt 不列 sub/deep/c.txt），直接對應 AC-250-05-04。docs/notes/swe/D-394.md 補 2027-01-01 swe-20262928 修正筆記（將 main 合入分支解決與 main 衝突、根因、教訓），未列未實作項目。
+
+判定：程式碼層面未發現可重現的缺陷，驗收條件與 REQ 對應正確。合併單所列 CI（cargo check QUICK PASS run 53113054463；cargo test glob:: 8 passed run 53113305947；module_lint baseline 不變）僅以單上之宣稱，此審查只讀未獨立建置，故不以測試結果列為 FAIL 理由。
+
+**備註：**
+- 本審查未獨立執行 cargo check / cargo test，採合併單列出的 GitHub run PASS 宣稱。
