@@ -47,12 +47,13 @@ pub(super) fn apply(
     // 與現有命令相近的變體（大小寫不同，或某個已存在命令是其前綴），不附提醒，
     // 讓現有流程處理（例如 /code-reviewx 與 /code-review、/USAGE 與 /usage）。
     let token_up = token.to_ascii_uppercase();
+    // 與現有命令相近的變體（大小寫不同，或某個已存在命令是其前綴），不附提醒，
+    // 讓現有流程處理（例如 /code-reviewx 與 /code-review、/USAGE 與 /usage）。
+    // 僅檢查 registry::COMMANDS（已存在的內建命令）；unsupported 清單的命令現有
+    // 行為即為「isn't available」，不納入前綴／大小寫寬鬆匹配，避免誤殺 /Init 等
+    // 純不存在命令（交接單規定 /Init 應附提醒）。
     let near_existing = registry::COMMANDS.iter().any(|c| {
         c.name.to_ascii_uppercase() == token_up || token.starts_with(c.name)
-    }) || unsupported::COMMANDS.iter().any(|c| {
-        c.to_ascii_uppercase() == token_up || token.starts_with(*c)
-    }) || unsupported::SKILLS.iter().any(|c| {
-        c.to_ascii_uppercase() == token_up || token.starts_with(*c)
     });
     if near_existing {
         return None;
