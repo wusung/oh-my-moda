@@ -55,16 +55,21 @@ fn interrupts(key: &str, in_feedback: bool) {
     }
 }
 
-/// 等待核准詢問可回答：全螢幕 PTY 顯示選單並出現游標（D-300，否則按鍵會被丟棄），
-/// 文字端（TERM=dumb 或放不下選單）則顯示 `Allow this action? [y/n]:`。
+/// 等待核准詢問可回答：全螢幕 PTY 選單先以「還不能回答」的 Opening 狀態出現（❯ 1. Yes 已可見但提示列空白），
+/// 必須再等提示列就緒（` tab to amend · esc to cancel` 或草稿提示 ` Send or clear your message`），早期按鍵會被丟棄（D-300）；
+/// 文字端（TERM=dumb 或放不下選單）則顯示 `Allow this action? [y/n]:`，出現即可回答。
 fn wait_ask(tui: &mut Tui) {
     let start = Instant::now();
     loop {
-        if tui.count(ASK) >= 1 || tui.screen().contains("❯ 1. Yes") {
+        let screen = tui.screen();
+        if tui.count(ASK) >= 1
+            || screen.contains(MENU_HINT)
+            || screen.contains(" Send or clear your message")
+        {
             return;
         }
         assert!(start.elapsed() < Duration::from_secs(30),
-            "等不到核准詢問：\n{}", tui.screen());
+            "等不到核准詢問：\n{}", screen);
         std::thread::sleep(Duration::from_millis(5));
     }
 }
