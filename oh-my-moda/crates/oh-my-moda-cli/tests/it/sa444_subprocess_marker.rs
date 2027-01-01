@@ -166,7 +166,7 @@ fn sa444_hint_lines_are_removed_from_both_streams() {
 fn sa444_hint_lines_are_removed_when_the_command_fails_or_times_out() {
     for (command, envs) in [
         (format!("{HINT}; echo plain-fail; exit 3"), &[][..]),
-        (format!("{HINT}; echo plain-fail; sleep 30"), &[("OMMD_BASH_TIMEOUT_SECS", "1")][..]),
+        (format!("{HINT}; echo plain-fail; sleep 5"), &[("OMMD_BASH_TIMEOUT_SECS", "1")][..]),
     ] {
         let sb = Sandbox::new();
         let stub = run(&sb, vec![bash("t1", &command)], &[], envs);
