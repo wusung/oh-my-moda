@@ -17,7 +17,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 use std::env;
-
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
     /// The model that the agent uses to generate responses.
@@ -287,7 +286,6 @@ impl Agent {
             Scratchpad::new(session_id)
         }
     }
-
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
@@ -799,5 +797,4 @@ mod skill_prompt;
 mod system_prompt_override;
 pub(crate) mod system_prompt_parts;
 use system_prompt_parts::SystemPromptParts;
-#[cfg(test)]
-pub(crate) mod tests;
+#[cfg(test)] pub(crate) mod tests;

@@ -273,8 +273,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         }
         std::process::exit(i32::from(failed));
     } else {
-        // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters
-        // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
+        // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
         // `--interactive` is a deprecated alias for this default behaviour.
         // Handle VS Code Insiders built-in editor mode
         if args.vscode_insiders {
@@ -293,8 +292,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         }
         let initial_prompt: Option<String> = {
             let joined = args.prompt.join(" ");
-            let trimmed = joined.trim();
-            if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+            if joined.trim().is_empty() { None } else { Some(joined.trim().to_string()) }
         };
         #[cfg(unix)]
         if args.background {
@@ -318,8 +316,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
                 apply_session_name(active_session, name);
             }
         }
-        let strict_mcp_config = args.strict_mcp_config;
-        let is_teleport = args.teleport.is_some();
+        let (strict_mcp_config, is_teleport) = (args.strict_mcp_config, args.teleport.is_some());
         interactive_loop(args, downloaded_plugin, mcp_config, &mcp_refusals, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
         tasks::stop_all().await; // SA-191：互動離開停止背景任務
     }
@@ -575,31 +572,25 @@ async fn background_run(
     // 無初始 prompt（--bg 純 idle）則進常駐迴圈，從 IPC 讀取後續輸入（FR-036-11）。
     let initial_prompt: Option<String> = {
         let joined = args.prompt.join(" ");
-        let trimmed = joined.trim();
-        if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+        if joined.trim().is_empty() { None } else { Some(joined.trim().to_string()) }
     };
-    match initial_prompt {
-        Some(prompt) => {
-            bg_ipc_arc.status("running", None);
-            let result = agent.run(prompt, None).await;
-            match result {
-                Ok(answer) => {
-                    bg_ipc_arc.output(&format!("{answer}\n"));
-                    println!("{answer}"); // supervisor tee 進 session log（FR-036-05）
-                    bg_ipc_arc.end(true);
-                }
-                Err(e) => {
-                    bg_ipc_arc.output(&format!("Error: {e:#}\n"));
-                    eprintln!("Error: {e:#}");
-                    bg_ipc_arc.end(false);
-                }
+    if let Some(prompt) = initial_prompt {
+        bg_ipc_arc.status("running", None);
+        let result = agent.run(prompt, None).await;
+        match result {
+            Ok(answer) => {
+                bg_ipc_arc.output(&format!("{answer}\n"));
+                println!("{answer}"); // supervisor tee 進 session log（FR-036-05）
+                bg_ipc_arc.end(true);
             }
-            bg_ipc_arc.status("idle", None);
-            return;
+            Err(e) => {
+                bg_ipc_arc.output(&format!("Error: {e:#}\n"));
+                eprintln!("Error: {e:#}");
+                bg_ipc_arc.end(false);
+            }
         }
-        None => {
-            // 常駐等待 IPC 輸入（idle mode）。
-        }
+        bg_ipc_arc.status("idle", None);
+        return;
     }
 
     // 循環：從 IPC 讀取 prompt，運行 agent，回合結束後回到 idle。
