@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1097-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8e8929e9285719d78ba8c93f0d7b12ad8b01229b
+**Review：** PASS
+
+SA-366（PR #1097）：實作 `oh-my-moda-agent` 的 `auth/chatgpt` 程式庫（授權網址、PKCE、回呼檢查、JWKS ID token 驗證、換取/更新/撤銷 token、帳號保存與 `notice_shown` 旗標）、CLI `ommd auth login/logout/status --provider chatgpt`、互動模式 `/login` `/logout`，以及沙盒對 `~/.ommd/chatgpt` 的隱藏與預先建立。端點為 OpenAI 固定常數、不讀設定或環境變更，符合 FR-324-02；token/授權碼/verifier 不進 Debug 與錯誤訊息，符合 FR-324-17；`notice_shown` 持久化、登出不清除、讀寫失敗 `unwrap_or(true)`，符合 FR-324-12；沙盒隱藏整個 `chatgpt` 目錄並啟動前建立，符合 FR-324-13 導論與 docs/usage.md 沙箱表。`cargo test`（agent chatgpt 84 項、cli labels）與 merge main 的衝突解決（main.rs `// d420`、`// sa415` 各保留一份）皆已於 PR 說明所示 run 通過。
+
+FAIL 清單：無。各驗收條件（AC-01～15、17）均由程式庫與 CLI 測試涵蓋；AC-16 真實帳號驗收屬既知限制，PR 說明已註明「未以真實帳號驗證」，依 OQ-3 裁決不阻塞合入。
+
+**備註：**
+- checks.md 列出的 `sa366_auth_chatgpt.rs:251`、`sa366_session_login.rs:18`（openai-key）與 `docs/usage.md:4906`（private-key）：前兩者為測試用假常數（FAKE-CHATGPT-TOKEN / sk-fake-sa366-…），非真憑證；`docs/usage.md:4906` 為既存內容，本 PR 三處 hunk 均不在第 4906 行，未觸及，均不列為 FAIL。
+- `tests/fixtures/sa366/id_tokens.json` 為測試夾具，JWT 分三段存放，避開憑證掃描誤判；與 checks.md「預期會出現、不算問題」一致。
+- PR 不涉及第 3 張（模型清單、請求差異、錯誤處理與顯示），PR 說明與「尚未做」一節已說明，不屬本批驗收範圍。

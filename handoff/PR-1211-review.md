@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1211-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b26bd7f2485fa22b69f55c0b2db3ac92e1f54a57
+**Review：** FAIL
+- SA-327｜實作缺陷｜read_fence.rs 刪除了 `use std::future::Future;`，但 `pub async fn scope<F: Future>(...)`（主分支第 13 行；插入 thread_local 後約第 20 行）仍以 `Future` 做泛型上界，名稱未繫結 → `oh-my-moda-agent` 無法編譯，CI build/test 無法通過（oh-my-moda/crates/oh-my-moda-agent/src/tool/read_fence.rs）。Glob 刪除 `path` 參數、mtime 排序與 100 筆上限，且 `sort`/`limit` 靜默忽略而不回 `InputValidationError`（glob.rs 的 `file_use` 與 `invoke_filtered`；第 468-469 區註記稱會回 InputValidationError，實作卻不回），違反 REQ-250 FR-250-05-01／FR-250-05-02、AC-250-05-01／AC-250-05-02／AC-250-05-03；合併訊息宣稱「併入 main 的 sort/limit 參數驗證」並未併入。同時移除 `mod tests;`，glob/tests.rs 中四項測試（invoke_filtered_rejects_sort_and_limit、invoke_filtered_path_limits_search_root、invoke_filtered_sorts_by_mtime_oldest_first、invoke_filtered_limit_100_with_hint）淪為孤立檔，對應行為不再受測（oh-my-moda/crates/oh-my-moda-agent/src/tool/glob.rs；oh-my-moda/crates/oh-my-moda-agent/src/tool/glob/tests.rs）。
+
+摘要：read／glob／grep 已經 `blocking::run` 搬移至阻塞執行緒，`read_fence` 與 `output_limit` 透過 thread_local 還原（blocking.rs、read_fence.rs、output_limit/mod.rs、read.rs、glob.rs、grep.rs）；中斷紀錄由 `tool_running: bool` 改為 `running` HashSet＋`finished` HashMap，`mark_tool_started(call_id)` 傳遞至 `recorded`（file_gate.rs、interrupted.rs、tool_call.rs、live_turn.rs；`run_tool` 的唯一呼叫點在 tool_call.rs 已同步更新，`tool_started` 只有 file_gate.rs 一處呼叫）。四項設計 §7 驗收測試皆已新增（fence_applies_in_the_blocking_thread、long_read_is_still_saved、interrupted_batch_keeps_finished_results、escape_stops_a_search 2 項），與派工單記錄一致。未碰 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證；docs/notes/swe/SA-327.md 為任務筆記，符合預期。CI 之 build／test／lint 與 merge-guard 由推進器另行判定，本審查未以「測試可能失敗」作 FAIL 理由（該 head 的 CI 報告無法從本端存取）。
+
+備註：
+- live_turn.rs 新增 `tool_finished(id, text, is_error)` 與 `finished` HashMap，文件稱由 `run_group` 收到每個結果時呼叫，但程式碼中 **沒有任何 `tool_finished(` 呼叫點**，且 `run_group` 不存在 → 生產碼中 `finished` 永遠為空，「中斷時已完成者保留真實結果」並未實際接線（僅透過 `running` 集合區分執行中／未開始）。測試 `interrupted_batch_keeps_finished_results` 是直接呼叫 `tool_finished` 驗證。非可重現執行時缺陷，建議後續補上接線或移除死碼。
+- glob.rs `use std::path::Path;` 疑似未使用，且檔案無結尾換行；CI 若執行 `cargo fmt --check` 或以 `-D warnings` 編譯會被 flag，由合併腳本另行判定，不列為 FAIL。
