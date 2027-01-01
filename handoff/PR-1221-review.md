@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1221-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8a9e797cda40432e015246ddd457f49b78bec364
+**Review：** PASS
+
+SA-122 全部驗收條件已達成，無可重現缺陷。callsites.json 已把 skill_shell.rs（2 處）改為 skill_shell/mod.rs，callsite_lint 登記齊全；skill_shell 拆分為 mod.rs（權限判定與執行）與 hook.rs（PreSkillShellCommand 接線），邏輯與原檔一致，並在權限判定後、執行前對每條內嵌指令逐一跑全部 PreSkillShellCommand hook；hook 事件已加入 SUPPORTED 與 TOOL_EVENTS、移出 UNSUPPORTED，並設 30 秒預設逾時。REQ-113（FR-113-01～08、AC-113-01～04、06、07）與 REQ-302（FR-302-11 hook 接點）的 payload 欄位、拒絕/放行/失敗開放（onFailure:"block" 才阻擋）、continue:false 停回合、錯誤訊息帶指令與 hook 來源、外掛技能 command_source=plugin 皆已實作，並有對應單元測試（pre_skill_shell/tests）與整合測試（sa122_preskill_hook、d201 支援事件清單）。本地驗證（cargo check/clippy/callsite-lint/module-lint）依合併單所述通過；CI 最終 pass/fail 以平台 merge-guard 判定為準。
+
+**備註：**
+- skill_prompt 傳入 invoked_by="user"（/`名` 斜線指令路徑），load_skill 傳入 "claude"/"other"（Skill 工具／子代理），與 CC 2.1.358 實測約定一致；僅記錄設計取捨，非缺陷。
+- PASS 後非資源類／策略面路徑，由 platform 以 merge commit 合併，無需使用者在 GitHub 操作。

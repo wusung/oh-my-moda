@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1167-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ad2bde55c903984428dcf00efa3b2bb4685f5aed
+**Review：** PASS
+
+判定摘要：PR #1167（SA-370-pr1，head ad2bde55c）共 11 檔、586 行全為新增，僅新增 `oh-my-moda/crates/oh-my-moda-model/src/chat_completions/anthropic/` 下的 mod.rs／request.rs／events.rs／recover.rs／pages.rs 與各自的 tests.rs，並在 `chat_completions/mod.rs` 加入 `mod anthropic;` 一行；另加 swe 筆記 `docs/notes/swe/SA-370.md`。未碰到「不可碰」清單（client/config/models/protocol.rs、lib.rs、anthropic.rs、thinking.rs、model_access*、oh-my-moda-config、tests/it/*），協定仍不可達，符合 PR 1 範圍。
+
+與 lead 單（SA-370-pr1-lead.md）及 REQ-326（FR-326-05／09／13）對照：`build_request` 僅送 model/max_tokens/messages/stream，有內容才送 system/tools；thinking_blocks 只回送同 origin、非空 signature 的 thinking 與有 data 的 redacted_thinking，且僅索引 ≥ bound_from；`next_after_id` 最多 20 頁、last_id 非空且非重複；回應上限 1024 區塊、thinking 8 MiB，超過送固定文字 error 且不帶回應內容；錯誤型別、壞型別、缺頁／負／超界索引均不 panic；端點 error 事件原樣回傳；串流與整份 JSON 解碼結果一致。單元測試以 sa370_ 前綴置於各檔 tests.rs，且同 head CI 已過：lint／build-test／windows-build（run 53085890124），`oh-my-moda-model --lib` 225 項（run 53188708164）。故判定 PASS，無 FAIL 項目。
+
+備註：
+- translate_prompt 僅取字串內容，陣列內容（圖片）會變成空文字；此為已知限制，已寫進 docs/notes/swe/SA-370.md，PR 2 處理，不列為 FAIL。
+- 1024 區塊與 8 MiB 為 triage 值，非 REQ 條文，已由 lead 採用；第二批 cb2c4d079 已依 lead 審查改為「整個區塊序列化後長度含未知欄位計入 8 MiB，後續 delta 照加」。
+- PR 1 不接線（Protocol／settings 仍拒 anthropic-messages），金鑰、deniedModels、重新導向等安全條件留給 PR 2。
