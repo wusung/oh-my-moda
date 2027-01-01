@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1150-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+D-409 實作達全部五條驗收條件：`Settings::resolve_default` 會先 `resolve_alias_str` 展開別名，僅對已設定的自訂供應商傳供應商後名稱進 `ModelPolicy::resolve_default_with`，封鎖判斷同時比對完整名稱與供應商後名稱；`enforceAvailableModels` 開啟時 `first_available_with` 以 `is_denied_with` 跳過被封鎖條目（含自訂供應商展開後名稱）；未開啟時僅以 deny 裁決，預設模型不在 availableModels 中仍維持 Unchanged；未設定供應商的「`/` 名稱」回退既有 `is_allowed` 行為不變；`modelOverrides` 與 auto 模式分類器未在本 PR 觸碰，歸 D-411。無 crates/ 外 .rs、備份暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 變更、巢狀重複目錄；`tests/it/main.rs` 僅新增 `mod d409_denied_models;` 一行，未見重複註冊。`checks.md` 旗下 `docs/usage.md:4876` 為文件敘述（提及 `OMMD_MODEL` 環境變數），非真實憑證，不列為問題。
+
+**Head：** 5c5968c7881da684c272374810250066cd37fa81
+**Review：** PASS
+
+**備註：**
+- D-409 任務未引用 REQ 編號；驗收條件以 D-409-merge-platform.md 五條為準。
+- 本審查未獨立執行 CI（此環境僅允許對本單寫入），PASS 以 diff 與驗收條件對照為準，未以「測試可能失敗」作為 FAIL 理由。

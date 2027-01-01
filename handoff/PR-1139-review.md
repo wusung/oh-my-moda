@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1139-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 67ca8fc2c05d1ec3b54bec8af4d47f9f08c9899d
+**Review：** PASS
+
+SA-220：PR #1139 實作符合 REQ-219 與合併單的驗收範圍。`ommd session` 改為相容入口，`attach`/`logs`/`stop`/`kill`/`rm`/`respawn`（含 `--all`）直接委派給頂層命令同一套實作（輸出、結束碼、信任判定相同）；`session list` 先列背景工作階段（同 `ommd agents`）再列已儲存對話（保留 D-008 行為）；`session create` 與 `session respawn-one` 移除為隱藏子命令，執行時結束碼 2、stdout 空、stderr 印出替代命令，不出現在 `--help`；記憶體內的 `SessionManager`（`oh-my-moda-agent/src/session.rs` 及其子命令檔、單元測試）與 agent crate 的 `pub mod session` 皆已移除，全庫未發現殘留參照；頂層命令 `run` 簽名與新委派呼叫一致；`dispatch.rs`、`proxy_check.rs`（僅 `respawn` 送請求）、`main.rs` 匯入路徑已同步調整。新增 `tests/it/sa220_session.rs` 以跨行程方式驗證 AC-219-01～10（list/attach/logs/stop/kill/rm/respawn/已移除子命令/不存在工作階段/help），CI 已顯示 sa220_ 10 項與 session 291 項等通過。未引入備份／暫存檔、巢狀重複目錄、crates/ 外 .rs、衝突標記或憑證。
+
+備註：
+- docs/usage.md:4879 的 private-key 可疑項為自動檢查預列的既存內容，與本 PR 改動區塊（約 line 1096-1115）無關，不列為本 PR 缺陷。
+- docs/acceptance/SA-220.md 與 tests/acceptance/SA-220.sh 仍記錄舊行為（`session create` / `respawn-one` 回 rc=0），依 REQ-219 相容性節建議更新，但不在本 PR 實作範圍內；CI 以 Rust 整合測試為準，不阻礙合併。
