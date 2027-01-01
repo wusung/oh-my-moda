@@ -46,6 +46,18 @@ pub fn sensitive_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Co
     cmd
 }
 
+/// SA-444（REQ-412 FR-412-01）：標記子行程是由代理啟動的。固定為 `1`，在設定的 `env` 之後呼叫
+/// （例外：stdio MCP 在伺服器自己的 `env` 之前呼叫）。
+pub fn mark_claude_code(cmd: &mut Command) {
+    cmd.env("CLAUDECODE", "1");
+}
+
+/// [`mark_claude_code`] 再加 `CLAUDE_CODE_CHILD_SESSION`：代理執行的命令（Bash、hook、`statusLine`）用。
+pub fn mark_agent_child(cmd: &mut Command) {
+    mark_claude_code(cmd);
+    cmd.env("CLAUDE_CODE_CHILD_SESSION", "1");
+}
+
 /// D-280 Scope 2：再啟動 ommd 自己的子行程（daemon/respawn/attach），**不**移除金鑰。
 /// 背景工作階段、respawn、attach 需繼承 API 金鑰才能完成模型請求，
 /// 故刻意不使用 [`sensitive_command`]。
