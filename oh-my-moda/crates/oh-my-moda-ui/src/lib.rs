@@ -1,5 +1,6 @@
 #[cfg(not(test))] #[macro_use] extern crate oh_my_moda_out; // D-350
 pub mod input;
+pub mod picker;
 pub mod progress_line;
 pub mod question_card;
 pub mod renderer;
