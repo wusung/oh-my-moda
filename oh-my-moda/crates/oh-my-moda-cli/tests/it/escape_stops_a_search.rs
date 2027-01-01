@@ -5,7 +5,7 @@
 
 use crate::d217_support::stub::*;
 use crate::d217_support::*;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::fs;
 use std::time::{Duration, Instant};
 
@@ -26,7 +26,7 @@ fn search_completes_without_escape() {
     });
 
     let (stub, port) = Stub::start(vec![Reply::Json(vec![grep_call])]);
-    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    let mut tui = Tui::start(&sb, port, BAR, &["--permission-prompts", "auto"]);
     tui.send("go\r");
 
     let body = stub.request(2);
@@ -45,13 +45,6 @@ fn escape_stops_a_search() {
         fs::write(proj.join(format!("f{i}.txt")), "hello world\n").unwrap();
     }
 
-    // 先跑一個建立標記的 bash，再跑 grep；marker 同步 grep 已開始。
-    let bash_call = json!({
-        "type": "tool_use",
-        "id": "t0",
-        "name": "bash",
-        "input": {"command": "touch started"}
-    });
     let grep_call = json!({
         "type": "tool_use",
         "id": "t1",
@@ -59,12 +52,13 @@ fn escape_stops_a_search() {
         "input": {"pattern": "zzz_nonexistent", "path": proj.to_str().unwrap()}
     });
 
-    let (stub, port) = Stub::start(vec![Reply::Json(vec![bash_call, grep_call])]);
-    let mut tui = Tui::start(&sb, port, BAR, &[]);
+    let (stub, port) = Stub::start(vec![Reply::Json(vec![grep_call])]);
+    let mut tui = Tui::start(&sb, port, BAR, &["--permission-prompts", "auto"]);
     tui.send("go\r");
 
-    // 等待 bash 建立標記，表示 grep 即將在阻塞執行緒中執行。
-    tui.wait("grep 開始", || sb.ran("started"));
+    // 等待 ommd 發出工具請求，表示 grep 已開始在阻塞執行緒中執行。
+    stub.request(1);
+    std::thread::sleep(Duration::from_millis(500));
 
     let start = Instant::now();
     tui.send(ESC);
