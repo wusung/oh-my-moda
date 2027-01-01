@@ -205,3 +205,7 @@ k5 的原始輸出（完整內容在 `/home/ubuntu/Workspace/oh-my-moda/docs/arc
 **下一步：** 第 2～5 個 commit 等前置（D-375、D-429、D-426、D-433、D-439 第 1 段）合入 main、把 main 併入本分支後再做。
 
 停下等審查。
+
+### lead 稽核（2027-01-01）
+
+未結。commit 1（`68ddd8535`）待 lead 審查；第 2～5 個 commit 等 D-375、D-429、D-426、D-433 與 D-439 第 1 段合入。

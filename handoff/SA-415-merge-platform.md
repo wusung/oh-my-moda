@@ -38,3 +38,5 @@ Commit `ecd468988`：
 - oh-my-moda-cli `doctor`：14 項通過（run 53011629810）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1142 e6a0072934591e7838c7213288d32e060289625e（pr_merge.py）

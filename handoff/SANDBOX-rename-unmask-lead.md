@@ -80,3 +80,9 @@ triage 建議：先做 A＋B，C 另開原型。D-361 改為隱藏目錄只擋 f
 ### CC 2.1.358 對照結果（sa `b4ff8baa8`，REQ-073 末節；triage 轉錄）
 
 CC 有相同缺口：b、d、e、g、h、i 讀得到新檔，`allowWrite ~/` 下可寫到主機；k（專案 `settings.local.json`／`settings.json`）預設即可寫，原本不存在亦然；c、f 與旁邊路徑對照仍擋住。CC 未終止命令。
+
+## Reply
+
+### lead 稽核（2027-01-01）
+
+未結。本缺陷以 D-439 追蹤；第 2 段實作在 SANDBOX-remask，commit 1 待審，其餘等前置合入。
