@@ -71,3 +71,15 @@ PR #1199 https://github.com/wusung/oh-my-moda/pull/1199，commit 7916aca27a81607
 
 在同一 worktree、同一分支補齊。完成後只通知 lead，不執行 `task_pr.py`；重推與解除暫緩由 lead 處理。
 
+### Lead 複審 `4eab1d5410`（2027-01-01）：仍退回，暫緩合併維持
+
+前次 6 項多數已補。以下未達，在同一 worktree（`D-393-swe-20262842`）修正：
+
+1. **裁決 1 測試缺。** `grep/tests.rs` 沒有上下文行與 `multiline` 在 `HiddenPaths`／讀取圍欄下的測試。各補一個，對照為移除 deny 後看得到。
+2. **`-n: false` 無效。** `render_matches` 的 `_show_line_numbers` 沒有使用，輸出照樣帶行號。
+3. **溢位 panic（裁決 3）。** `offset as usize + head_limit as usize` 與 `info.line_num + after` 在值接近 `u64::MAX` 時溢位。改用 `saturating_add` 並補測試。
+4. **使用說明缺（步驟 4）。** 分支沒有改 `docs/usage.md`；需標「v0.12.0 起，尚未出版」並寫明超過 250 筆會截斷。
+5. **`multiline` 輸出。** 跨行比對只輸出起始行號、`-A` 從起始行起算；同一起始行的多筆比對互相覆蓋（`BTreeMap` 以行號為鍵），但 `offset` 仍照筆數計。改為涵蓋比對的全部行。
+
+完成後只通知 lead，不執行 `task_pr.py`。
+
