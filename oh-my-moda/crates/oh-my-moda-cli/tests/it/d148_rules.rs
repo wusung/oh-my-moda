@@ -180,7 +180,11 @@ fn d392_glob_deny_checks_path_param() {
     // 不帶 path 的 glob 不會因 path 被拒（sub 內檔被 per-file 濾除，不拒絕整次呼叫）。
     let run2 = env.deny(&["Read(sub/**)"], &[("glob", json!({"pattern": "**/*.txt"}))]);
     assert!(!run2.denied(0), "{:?}", run2.results);
-    assert!(run2.results[0].0.contains("ok.txt") && !run2.results[0].0.contains("secrets"), "{}", run2.results[0].0);
+    assert!(
+        run2.results[0].0.contains("ok.txt") && !run2.results[0].0.contains("sub/"),
+        "{}",
+        run2.results[0].0
+    );
 }
 
 #[test]
