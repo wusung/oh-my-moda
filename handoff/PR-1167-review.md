@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1167-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0b64e42f7cc123f3168b6948ecefa760bec75513
+**Review：** PASS
+
+SA-370-pr1：12 檔、702 行全新增，無刪除既有行。新增 `oh-my-moda-model/src/chat_completions/anthropic/`（request.rs、events.rs、pages.rs、recover.rs 及其測試）與 `mod` 註冊（保留 `allow(dead_code)` 待 PR 2 接線）、cli 整合測試清單 `// sa370` 分隔註解、docs/notes/swe/SA-370.md 任務說明。範圍符合驗收單「純函式，尚未接線；PR 2 接上 Protocol」與 REQ-326（FR-326-05 僅送 model/max_tokens/messages/stream，視需要送 system、tools；FR-326-09 400 綁定錯誤偵測；FR-326-13 分頁上限 20 頁）。無與任務無關改動、無 scripts/hooks/.claude/.github/AGENTS.md、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證；未刪除既有行為。
+
+程式碼：events.rs 將回應視為不可信（≤1024 區塊、thinking 合計 ≤8 MiB，超過後回固定文字 error、清空區塊並丟棄後續事件，錯誤不帶回應內容）；is_sendable 僅回送同 origin、有簽章的 thinking 或有 data 的 redacted_thinking；ended()/is_complete()/items() 正確；pages.rs next_after_id 依 has_more/last_id/pages_read（上限 20）判斷，字串 "true"/null/空/重複 previous 皆回 None；recover.rs 僅 HTTP 400 且錯誤全文含指定片語時回 true；request.rs 僅回送同 origin 且索引 ≥ bound_from、可回送的 thinking 區塊，並保留 tool_result 與 id 配對。測試覆蓋串流與整份 JSON 等值、區塊索引上限、thinking 大小上限與未知欄位計入、錯誤不洩漏密鑰、畸形輸入不 panic。未發現可重現缺陷，不列任務問題清單。
+
+**備註：**
+- SA-370-pr1-verify-fail.md 記載 CI FAIL（run 53025292553, job=lint），但 head cb2c4d079 與本 PR head 0b64e42f7 不同；依步驟 4 不以不同 head 的 CI 作為 FAIL 依據，合入前由腳本於當前 head 重新判定。
