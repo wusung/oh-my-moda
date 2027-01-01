@@ -2,9 +2,9 @@
 **PR:** #1097 https://github.com/wusung/oh-my-moda/pull/1097
 **分支：** SA-366-swe-20262771
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771
-**Head：** 8933231c349924adea442c693f07c4e25e85ca48
+**Head：** 8e8929e9285719d78ba8c93f0d7b12ad8b01229b
 **標題：** SA-366: 互動模式 /login、/logout 支援 ChatGPT 帳號（重推，同最新 main）
-**開立：** task_pr.py 2027-01-01 18:47:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 18:54:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-366
@@ -14,7 +14,7 @@
 
 **本次修正與原因：**
 
-PR #1097 與 main 衝突退回，在原 worktree 執行 `git merge main`（不 rebase），解決衝突並重新 commit；代碼層修正（`notice_shown` 旗標、`take_notice().unwrap_or(true)`、儲存層測試 `the_notice_is_taken_once_and_survives_sign_out`）已於 ff6baf16e、3e9da06364 併入 HEAD，本次補 commit 8933231c34 記錄 swe-20262956 修正筆記（docs/notes/swe/SA-366.md，2027-01-01 節：退回項目、根因、教訓）。僅修本任務問題；未新增端點注入點（lead 裁決：正式執行檔不應有可改登入端點的開關）。
+PR #1097 與 main 衝突退回，在原 worktree 執行 `git merge main`（不 rebase），解決 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 的合併衝突（採 main 方，保持字母序；placeholder 註解 `// d420`、`// sa415` 各保留一份），並重新 commit（8e8929e928）。代碼層修正（`notice_shown` 旗標、`take_notice().unwrap_or(true)`、儲存層測試 `the_notice_is_taken_once_and_survives_sign_out`）已於 ff6baf16e、3e9da06364 併入 HEAD；本次補 commit 8933231c34 記錄 swe-20262956 修正筆記（docs/notes/swe/SA-366.md，2027-01-01 節：退回項目、根因、教訓）。僅修本任務問題；未新增端點注入點（lead 裁決：正式執行檔不應有可改登入端點的開關）。
 
 **驗收條件（PR #1097：互動模式 /login、/logout 支援 ChatGPT 帳號）：**
 
@@ -26,6 +26,7 @@ PR #1097 與 main 衝突退回，在原 worktree 執行 `git merge main`（不 r
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771 log --oneline main..HEAD`：
 
 ```
+8e8929e928 SA-366: 解決與 main 的測試清單合併衝突（採 main 方，保持字母序）
 8933231c34 SA-366: 記錄 SA-366-swe-20262956 修正筆記
 2d3c686c8b Merge branch 'main' into SA-366-swe-20262771
 4ccca67e95 Merge branch 'main' into SA-366-swe-20262771
@@ -71,5 +72,7 @@ b8274c68e9 SA-366: 修正 token 更新、登出與回呼，並讓全部測試實
 715872d952 SA-366: ChatGPT 登入的換取、更新與撤銷 token 及本機回呼
 c4c3f99cc8 SA-366: ChatGPT 登入的授權網址、ID token 驗證與帳號保存
 ```
+
+**測試：** `oh-my-moda-cli --lib` QUICK PASS（run 53127843949，含原 CI 失敗項 `labels_fall_back_to_the_subject_and_drop_control_codes`）；`oh-my-moda-agent --lib chatgpt` QUICK PASS 84 項（run 53128087375）。以真實帳號登入與 Windows 貼上輸入尚未驗證（既知限制，於 PR 說明註明）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
