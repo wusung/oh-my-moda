@@ -27,6 +27,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1182 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1182-review.md`。以下為先前紀錄。
+
 ### Lead 核對（2027-01-01）：排隊中，尚未派出
 
 swe 名額 4/4 已滿。Low，排在 Medium 以上的項目之後。開工時注意：`--resume` 的對照測試只斷言載入的對話，不要斷言 `pwd`。

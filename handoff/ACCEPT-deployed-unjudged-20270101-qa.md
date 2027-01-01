@@ -143,3 +143,7 @@ D-211（97f7a6dd2，不是 `9004fe5a0` 的祖先）：以兩版樹比對，`stat
 
 所有 acceptance 檔已補 `## PM 判定` 並以 `ACCEPTANCE PASS` 結尾；backlog 各列已改為 Done。共 commit 2 次（D-217：83881cb5bc；D-268：05e1f8ff7f）。
 Done：全部 55 項 C 類已判定 PASS → Done，無 FAIL。
+
+### Lead 督導（2027-01-01）
+
+抽查 backlog：D-219、D-195、D-297、D-213、D-183、D-209、SA-321、D-180、D-197、D-217、D-268 皆為 `Done`。**Done：** 本單結案；B 類 6 項隨各自缺陷單追蹤。

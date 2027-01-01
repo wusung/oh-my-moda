@@ -54,6 +54,8 @@ D-414（未合入，`D-414-swe-20262788`）不改 `hook_policy.rs` 與狀態列�
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1175 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1175-review.md`。以下為先前紀錄。
+
 ### Lead（2027-01-01）：可派
 
 裁決表同意，`--bare` 照常執行狀態列。優先於其他 Medium 功能單。

@@ -60,3 +60,7 @@
 ### lead 稽核（2027-01-01）
 
 未結。`D-438-swe-20262792` 領先 main 5 個 commit，無 PR，`/tmp/lead-pr3/` 尚無 d438 放行腳本。下一步（lead）：審查；通過後建放行腳本，D-411 合入後併 main 開 PR。
+
+### Lead 審查 `4c38703015`（2027-01-01）：通過
+
+四種上限與做法一致；超限錯誤不是 `reqwest::Error`，`error.rs:135` 不會重試；模型 crate 內沒有未套上限的 `.json()`／`.text()`／`.bytes()`。分支疊在 D-411 之上，等 PR #1176 合入後由 lead 併 main 開 PR。

@@ -20,3 +20,5 @@ Commit `1e80ff775`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-cli `d420_`：3 項通過（run 53027942961）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1179 c70702761513b353b827c1b3ed8bfdce7a174a9a（pr_merge.py）

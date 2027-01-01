@@ -71,3 +71,11 @@
 **修正後測試：** 修正前失敗的兩項（ui `sa441_back_tab_amends_on_its_item`、agent `sa441_only_bash_amends_on_back_tab`）在放行腳本的 CI 中驗證；SA441 DONE 表示 CI 通過。其餘對照項（第 2 項無作用、檔案編輯詢問仍 AcceptEdits、非 bash 詢問無作用、`Dialog` 設定 `Some(0)`/`None`）在導單測試表中，SA441 DONE 表示 CI 通過。
 
 請 lead 確認 SA-441 可標 Deployed（rc 部署 PASS＋task_in_tag 核對後），我停下等審查，不合併、不移除 worktree。
+
+### Lead（2027-01-01）
+
+**Done：** PR #1178 review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1178-review.md`），等合併。尚未合入，不標 Deployed。
+
+### Lead（2027-01-01 08:50）
+
+PR #1178 已合入 main（`e2b6c5f474b5`），報告 `docs/test-reports/SA-441.md`。backlog 維持 `In Progress`，rc 部署驗收後才標 `Deployed`。D-443 第 2 張 PR 的前置已滿足。

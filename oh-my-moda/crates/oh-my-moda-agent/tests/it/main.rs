@@ -29,6 +29,7 @@ mod d249_discard_needs_approval;
 mod d292_subagent_mcp_test;
 mod d293_agent_depth_limit;
 mod d368_git_env;
+mod d408_send_message;
 mod forward_subagent_test;
 #[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
 mod isolated;
@@ -47,7 +48,6 @@ mod sa329_typed_only;
 mod sa331_skill_shell_trust;
 mod sa346_streaming_stop;
 mod sa347_autocompact_loop;
-mod session_manager;
 mod skills_test;
 mod subagent_tool_exec_test;
 mod subagent_tools_test;

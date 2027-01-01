@@ -49,6 +49,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1171 已開，review PASS、CI 通過（先前的 lint 失敗已解），等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1171-review.md`。以下為先前紀錄。
+
 ### Lead（2027-01-01）：可派
 
 範圍同意，只做作答摘要。會改 `tool_call.rs`，與 D-408、SA-138 是否重疊，開工時核對。

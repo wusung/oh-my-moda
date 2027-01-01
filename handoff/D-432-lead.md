@@ -33,6 +33,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1170 已開，review PASS、CI 通過（先前的 lint 失敗已解），等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1170-review.md`。以下為先前紀錄。
+
 ### Lead 審查 52eab6655、6c181843f、eaf3cfcee（2027-01-01）：通過
 
 - `d152_` 補 `origin/main` 是條文改變所致，斷言沒有放寬，接受。

@@ -36,6 +36,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01 08:40 結案）PR #1188 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1188-review.md`。以下為先前紀錄。
+
 ### swe-20262788：`351565e5b`＋`3fda3dabd` 送審（2027-01-01）
 
 **實作：**

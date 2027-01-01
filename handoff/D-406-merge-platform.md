@@ -2,27 +2,37 @@
 **PR:** #1163 https://github.com/wusung/oh-my-moda/pull/1163
 **分支：** D-406-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-406-swe-20262775
-**Head：** c8d5bee2b142cd26e244b60dd6ae5455577df9cc
-**標題：** 沒有人在場時，hook 回 defer 的工具不再執行
-**開立：** task_pr.py 2027-01-01 06:41:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 42e79525c7dee0e2c3498160f024c2813858552f
+**標題：** -p 下 PreToolUse hook 回 defer 於無終端機執行時拒絕該工具
+**開立：** task_pr.py 2027-01-01 15:17:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-406
 **分支:** D-406-swe-20262775
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-406-swe-20262775
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-406-swe-20262914.md
 
-PreToolUse hook 回 `defer`（要求暫停這次工具呼叫）時，ommd 以前當成沒有決定。在 `bypassPermissions` 或有 allow 規則時，hook 要求暫停的工具會直接執行。
+本次修正（重推 PR #1163，對應 D-406-verify-fail.md 兩段退回）：
+1. `git merge main`（分支頭未併入 main，PR 與 main 衝突）：解決唯一衝突 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs`，依字母序保留 `d378_plans_dir_scope`、`d406_defer_refused`、`d420_session_start_long`，併入 main 侧 `sa384_plugin_mcp`、`sa384_plugin_mcp_policy`
+2. `handoff/` 與 main 內容完全相同（`git diff main HEAD -- handoff/` 為空）：task PR 不得改 handoff/，消除 merge-guard FAIL
+3. `docs/notes/swe/D-406.md` 補本輪筆記（## 2027-01-01 swe-20262914：結果、根因、教訓）
 
-- `-p` 與沒有終端機的執行（管線輸入、`--bg`、遠端控制）：拒絕該工具，包含子代理與同一回合的多個呼叫。拒絕訊息固定，不含 hook 的理由與工具參數。
-- 有終端機的互動模式：忽略 `defer`、顯示警告，照一般權限流程，與 Claude Code 相同。
-- `-p` 同一回合有多個呼叫時，Claude Code 會忽略 `defer`；這裡先拒絕，待 SA-169 實作暫停與恢復後改回。
+`git log --oneline main..HEAD`:
+42e79525c7 D-406: 合併 main 並解決 PR #1163 衝突，handoff/ 與 main 對齊
 
-這是行為變更：原本會執行的工具改為拒絕。
+改了哪些檔與原因：
+- docs/notes/swe/D-406.md：補 2027-01-01 swe-20262914 輪筆記
+- docs/usage.md：更新 `"defer"` 說明（v0.12.0 起，尚未出版）
+- oh-my-moda/crates/oh-my-moda-agent/src/loop_/pre_tool_hook.rs：headless/remote/非終端機時設 prepared.denied（固定訊息）
+- oh-my-moda/crates/oh-my-moda-agent/src/loop_/pre_tool_hook/tests.rs：補單元測試
+- oh-my-moda/crates/oh-my-moda-agent/src/remote_control/host_tools.rs：remote 標記加 #[serde(skip)]
+- oh-my-moda/crates/oh-my-moda-agent/src/remote_control/host_tools/tests.rs：only_ask 執行後 permissions.remote 為真
+- oh-my-moda/crates/oh-my-moda-cli/src/settings/permissions_settings.rs：remote 加 #[serde(skip)]
+- oh-my-moda/crates/oh-my-moda-cli/tests/it/d406_defer_refused.rs：d406_ 整合測試
+- oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs：登記 d406_defer_refused（依字母序）
 
-Commit `450ceb6cb`（其他相關測試由本 PR 的 CI 執行）：
-
-- oh-my-moda-agent `--lib`：1725 項通過（run 53019937272）
-- oh-my-moda-cli `d406_`：6 項通過（run 53020634851）
-
-之後併入最新 main（只解測試清單的相鄰行衝突，並加入共用的分隔行註解），由本 PR 的 CI 重新驗證。
+驗收條件：
+- PR #1163 與 main 可合併（merge-guard、衝突檢查通過）：`git diff main HEAD -- handoff/` 為空
+- quick_test.py test oh-my-moda-cli d406_：QUICK PASS https://github.com/wusung/oh-my-moda/actions/runs/53105418299（6 passed, 0 failed）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
