@@ -621,6 +621,7 @@ mod sa403_version_gate;
 mod sa415_param_rules;
 // sa416
 // sa417
+mod sa418_subagent_output_scan;
 // sa420
 // sa421
 // sa426

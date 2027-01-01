@@ -182,9 +182,19 @@ impl AgenticLoop {
         self.touch_file(&tool_call.name, target, is_error);
         self.touch_command(command.as_deref(), &result);
         // Add tool result as a tool message
+        let result_json = result.to_string();
         let mut result_string = self.tool_result_text(&tool_call.name, result);
         let file = if render_tool_events { captured } else { None };
-        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
+        if render_tool_events {
+            self.erase_parent_spinner();
+            // `Agent` 工具結果：畫面仍用原 JSON；模型訊息與會話紀錄用加框架的純文字（result_string）。
+            let display = if tool_call.name == "Agent" {
+                result_json
+            } else {
+                result_string.clone()
+            };
+            crate::tool_render::render_tool_result(&display, is_error, file);
+        }
         // 畫面顯示原本的結果；模型訊息、會話紀錄、事件與進度摘要用 hook 改寫後的（SA-346）。
         if let Some(finished) = finished {
             if let Some(rewritten) = self.run_post_tool_hooks(tool_call, finished, render_tool_events).await {
