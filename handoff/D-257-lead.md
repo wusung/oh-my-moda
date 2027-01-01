@@ -1,3 +1,5 @@
+**已被取代（2027-01-01）：** 請改用 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-257-v3-lead.md`。
+
 **Task ID:** D-257
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
 **優先度：** Medium；可派，排在 D-408 之後

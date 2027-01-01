@@ -328,6 +328,11 @@ def decide(ctx, lbl, tid, pane, cwds, now=None, stage="wait"):
 
 
 def main(argv):
+    if len(argv) == 2 and argv[0] == "idle-check":
+        # restart-tabs.sh／bypass-guard.sh 送 /exit 前：0＝沒有背景工作；1＝有（原因印在 stdout）。其他結束碼一律視為不可重啟。
+        why = busy(argv[1]) if screen(argv[1]) else "讀不到 pane 畫面"
+        print(why, end="")
+        return 1 if why else 0
     if len(argv) == 4 and argv[0] == "--root" and argv[2] == "holder":
         lbl = holder(L.Ctx(argv[1]), argv[3])
         if lbl:

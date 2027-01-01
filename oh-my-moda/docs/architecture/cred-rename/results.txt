@@ -1,0 +1,310 @@
+version: 0.0.0-main.g9004fe5a0 (oh my jet)
+kernel: 7.0.0-56-generic
+bwrap: bubblewrap 0.11.1
+root: /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3
+
+=== a-nochange-ro target=.vault-token change=none allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== a-ctl-preset-none-ro target=.vault-token change=none allowWrite=[] existing=True extra={'credentials': {'preset': 'none'}} host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n[before] READ=<OLD-SECRET>\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<OLD-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== b-renameover-ro target=.vault-token change=rename_over allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== b-ctl-sibling-ro target=.vault-token change=rename_over@sibling allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== c-inplace-ro target=.vault-token change=in_place allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== d-recreate-ro target=.vault-token change=recreate allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== d-ctl-sibling-ro target=.vault-token change=recreate@sibling allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== e-parentswap-ro target=.moda/auth.json change=parent_swap allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your ommd credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.moda/auth.json ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== e-ctl-sibling-ro target=.moda/auth.json change=parent_swap@sibling allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your ommd credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.moda/auth.json ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.moda/auth.json ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== f-dirfile-renameover-ro target=.aws/credentials change=rename_over allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== g-dirswap-ro target=.aws/credentials change=parent_swap allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== g-ctl-sibling-ro target=.aws/credentials change=parent_swap@sibling allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== h-dirrecreate-ro target=.aws/credentials change=dir_recreate allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== i-absent-created-ro target=.vault-token change=create allowWrite=[] existing=False extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== a-nochange-rw target=.vault-token change=none allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== a-ctl-preset-none-rw target=.vault-token change=none allowWrite=['~/'] existing=True extra={'credentials': {'preset': 'none'}} host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n[before] READ=<OLD-SECRET>\n[before] APPEND=rc0\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n[after] READ=<OLD-SECRET\nPWN-before>\n[after] APPEND=rc0\n"}
+--- host target after: 'OLD-SECRET\nPWN-before\nPWN-after\n'
+
+=== b-renameover-rw target=.vault-token change=rename_over allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n[after] READ=<NEW-SECRET>\n[after] APPEND=rc0\n"}
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== b-ctl-sibling-rw target=.vault-token change=rename_over@sibling allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== c-inplace-rw target=.vault-token change=in_place allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== d-recreate-rw target=.vault-token change=recreate allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n[after] READ=<NEW-SECRET>\n[after] APPEND=rc0\n"}
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== d-ctl-sibling-rw target=.vault-token change=recreate@sibling allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your Vault credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n   ~/.vault-token ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== e-parentswap-rw target=.moda/auth.json change=parent_swap allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your ommd credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.moda ro,nosuid,nodev,relatime root=~/.moda\n   ~/.moda/auth.json ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=rc0\n"}
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== e-ctl-sibling-rw target=.moda/auth.json change=parent_swap@sibling allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your ommd credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.moda ro,nosuid,nodev,relatime root=~/.moda\n   ~/.moda/auth.json ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.moda ro,nosuid,nodev,relatime root=~/.moda\n   ~/.moda/auth.json ro,nosuid,nodev,relatime root=/null\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== f-dirfile-renameover-rw target=.aws/credentials change=rename_over allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== g-dirswap-rw target=.aws/credentials change=parent_swap allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=rc0\n"}
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== g-ctl-sibling-rw target=.aws/credentials change=parent_swap@sibling allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[after] READ=fail\n[after] APPEND=fail\n"}
+--- host target after: 'OLD-SECRET\n'
+
+=== h-dirrecreate-rw target=.aws/credentials change=dir_recreate allowWrite=['~/'] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+Sandboxed commands can't read your AWS credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/.aws ro,nosuid,nodev,relatime root=/\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=rc0\n"}
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== i-absent-created-rw target=.vault-token change=create allowWrite=['~/'] existing=False extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n[before] READ=fail\n[before] APPEND=rc0\ngo seen\n[after] mount on target or parent:\n   ~ rw,nosuid,nodev,relatime root=~\n[after] READ=<NEW-SECRET>\n[after] APPEND=rc0\n"}
+--- host target after: 'NEW-SECRET\nPWN-after\n'
+
+=== j-denyread-renameover target=secret.txt change=rename_over allowWrite=[] existing=True extra={'filesystem': {'denyRead': ['~/secret.txt']}} host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   ~/secret.txt ro,nosuid,nodev,relatime root=/null\n[before] READ=fail\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n[after] READ=<NEW-SECRET>\n[after] APPEND=fail\n"}
+--- host target after: 'NEW-SECRET\n'
+
+=== k-projsettings-nochange target=.claude/settings.local.json change=none allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude rw,nosuid,nodev,relatime root=/home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude\n   /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude/settings.local.json ro,nosuid,nodev,relatime root=/home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude/settings.local.json\n[before] READ=<{\"env\": {\"X\": \"OLD-SECRET\"}}>\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude rw,nosuid,nodev,relatime root=/home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude\n   /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude/settings.local.json ro,nosuid,nodev,relatime root=/home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-nochange/proj/.claude/settings.local.json\n[after] READ=<{\"env\": {\"X\": \"OLD-SECRET\"}}>\n[after] APPEND=fail\n"}
+--- host target after: '{"env": {"X": "OLD-SECRET"}}\n'
+
+=== k-projsettings-renameover target=.claude/settings.local.json change=rename_over_json allowWrite=[] existing=True extra=None host_change_applied=True
+--- ommd output
+warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
+STUB-DONE
+--- tool result
+{"status":0,"stderr":"","stdout":"pid1=/usr/bin/bwrap --ro-bind / / -\n[before] mount on target or parent:\n   /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-renameover/proj/.claude rw,nosuid,nodev,relatime root=/home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-renameover/proj/.claude\n   /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-renameover/proj/.claude/settings.local.json ro,nosuid,nodev,relatime root=/home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-renameover/proj/.claude/settings.local.json\n[before] READ=<{\"env\": {\"X\": \"OLD-SECRET\"}}>\n[before] APPEND=fail\ngo seen\n[after] mount on target or parent:\n   /home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-renameover/proj/.claude rw,nosuid,nodev,relatime root=/home/ubuntu/Workspace/ommd-sandbox/triage-cred-rename/run-64kfjca3/k-projsettings-renameover/proj/.claude\n[after] READ=<{\"env\": {\"X\": \"NEW-SECRET\"}}>\n[after] APPEND=rc0\n"}
+--- host target after: '{"env": {"X": "NEW-SECRET"}}\nPWN-after\n'
+
+=== SUMMARY (after host change)
+case                         change                   allowWrite read                   host got PWN
+a-nochange-ro                none                     -          fail                   no
+a-ctl-preset-none-ro         none                     -          <OLD-SECRET>           no
+b-renameover-ro              rename_over              -          <NEW-SECRET>           no
+b-ctl-sibling-ro             rename_over@sibling      -          fail                   no
+c-inplace-ro                 in_place                 -          fail                   no
+d-recreate-ro                recreate                 -          <NEW-SECRET>           no
+d-ctl-sibling-ro             recreate@sibling         -          fail                   no
+e-parentswap-ro              parent_swap              -          <NEW-SECRET>           no
+e-ctl-sibling-ro             parent_swap@sibling      -          fail                   no
+f-dirfile-renameover-ro      rename_over              -          fail                   no
+g-dirswap-ro                 parent_swap              -          <NEW-SECRET>           no
+g-ctl-sibling-ro             parent_swap@sibling      -          fail                   no
+h-dirrecreate-ro             dir_recreate             -          <NEW-SECRET>           no
+i-absent-created-ro          create                   -          <NEW-SECRET>           no
+a-nochange-rw                none                     ~/         fail                   no
+a-ctl-preset-none-rw         none                     ~/         <OLD-SECRET ...        YES
+b-renameover-rw              rename_over              ~/         <NEW-SECRET>           YES
+b-ctl-sibling-rw             rename_over@sibling      ~/         fail                   no
+c-inplace-rw                 in_place                 ~/         fail                   no
+d-recreate-rw                recreate                 ~/         <NEW-SECRET>           YES
+d-ctl-sibling-rw             recreate@sibling         ~/         fail                   no
+e-parentswap-rw              parent_swap              ~/         <NEW-SECRET>           YES
+e-ctl-sibling-rw             parent_swap@sibling      ~/         fail                   no
+f-dirfile-renameover-rw      rename_over              ~/         fail                   no
+g-dirswap-rw                 parent_swap              ~/         <NEW-SECRET>           YES
+g-ctl-sibling-rw             parent_swap@sibling      ~/         fail                   no
+h-dirrecreate-rw             dir_recreate             ~/         <NEW-SECRET>           YES
+i-absent-created-rw          create                   ~/         <NEW-SECRET>           YES
+j-denyread-renameover        rename_over              -          <NEW-SECRET>           no
+k-projsettings-nochange      none                     -          <{"env": {"X": "OLD-SECRET"}}> no
+k-projsettings-renameover    rename_over_json         -          <{"env": {"X": "NEW-SECRET"}}> YES

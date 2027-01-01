@@ -91,8 +91,11 @@ PLAN MODE (REQ-203)
   - Enter: `--permission-mode plan`, `permissions.defaultMode: "plan"`,
     the `/plan` slash command (toggles plan <-> manual), or the model's
     EnterPlanMode tool.
-  - In plan mode read-only tools (Read/Glob/Grep) run normally; Write/Edit and
-    non-read-only Bash return a plan placeholder and do not modify files.
+  - In plan mode read-only tools (Read/Glob/Grep) run normally; Write/Edit in an
+    interactive session ask the user before running (answer Yes/No); `allow` rules
+    and PreToolUse `allow` still require asking, they are not auto-approved. With
+    `-p` or no TTY they are refused and do not modify files. Non-read-only Bash
+    returns a plan placeholder and does not modify files.
   - The model submits its plan with the ExitPlanMode tool (tool_input
     {"plan": string}; hook matcher `ExitPlanMode`). The plan is written to
     `permissions.plansDirectory` (default ~/.moda/plans, dir 0700 / file 0600)

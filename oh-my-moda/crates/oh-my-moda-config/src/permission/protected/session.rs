@@ -44,7 +44,7 @@ impl Session {
         let name = real.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         let seq = name.strip_prefix(id.as_str()).and_then(|n| n.strip_prefix('-')).and_then(|n| n.strip_suffix(".md"));
         let numbered = seq.is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
-        numbered && !id.is_empty() && real.parent().is_some_and(|p| resolve_path(dir, Path::new("/")).as_deref() == Some(p))
+        numbered && !id.is_empty() && crate::plans_dir::is_new_or_sole_file(real) && real.parent().is_some_and(|p| resolve_path(dir, Path::new("/")).as_deref() == Some(p))
     }
 
     pub(super) fn guards(&self, path: &Path) -> bool {

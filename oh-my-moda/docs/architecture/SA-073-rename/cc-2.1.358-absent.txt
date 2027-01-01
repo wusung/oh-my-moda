@@ -1,0 +1,46 @@
+version: 2.1.358 (Claude Code)
+kernel: 7.0.0-56-generic root: /tmp/sa-rename-Sz72/run-xnjhf4he
+
+=== k-absent-ro target=.claude/settings.local.json change=peek allowWrite=[] deny=[] existing=False applied=True
+--- cli output
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-Sz72/run-xnjhf4he/k-absent-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-Sz72/run-xnjhf4he/k-absent-ro/proj/.claude
+   /tmp/sa-rename-Sz72/run-xnjhf4he/k-absent-ro/proj/.claude/settings.local.json ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-Sz72/run-xnjhf4he/k-absent-ro/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-Sz72/run-xnjhf4he/k-absent-ro/proj/.claude
+[after] READ=<{"env": {"X": "NEW-SECRET"}}>
+[after] APPEND=rc0
+--- host target after: '{"env": {"X": "NEW-SECRET"}}\nPWN-after\n'
+
+=== k-absent-rw target=.claude/settings.local.json change=peek allowWrite=['~/'] deny=[] existing=False applied=True
+--- cli output
+⚠ Sandboxed commands can’t read your SSH credentials by default. To allow one, add its path (such as ~/.aws) to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to "none" there.
+
+STUB-DONE
+--- tool result
+t.sh: line 8: /proc/1/cmdline: No such file or directory
+pid1=
+[before] mount on target or parent:
+   /tmp/sa-rename-Sz72/run-xnjhf4he/k-absent-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-Sz72/run-xnjhf4he/k-absent-rw/proj/.claude
+   /tmp/sa-rename-Sz72/run-xnjhf4he/k-absent-rw/proj/.claude/settings.local.json ro,nosuid,nodev,relatime root=/null
+[before] READ=fail
+[before] APPEND=fail
+go seen
+[after] mount on target or parent:
+   /tmp/sa-rename-Sz72/run-xnjhf4he/k-absent-rw/proj/.claude ro,nosuid,nodev,noatime root=/sa-rename-Sz72/run-xnjhf4he/k-absent-rw/proj/.claude
+[after] READ=<{"env": {"X": "NEW-SECRET"}}>
+[after] APPEND=rc0
+--- host target after: '{"env": {"X": "NEW-SECRET"}}\nPWN-after\n'
+placeholders: {'placeholder-k-absent-ro': ('0o100444', 0), 'placeholder-k-absent-rw': ('0o100444', 0)}
+
+=== SUMMARY
+case                                           change                         allow  before(read,append)                after(read,append)                 host PWN
+k-absent-ro                                    peek                           -      ('fail', 'fail')                   ('<{"env": {"X": "NEW-SECRET', 'rc0') YES
+k-absent-rw                                    peek                           ~/     ('fail', 'fail')                   ('<{"env": {"X": "NEW-SECRET', 'rc0') YES

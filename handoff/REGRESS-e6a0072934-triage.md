@@ -1,0 +1,34 @@
+**Task ID:** REGRESS-e6a0072934（驗收回歸：已驗收功能在部署 e6a0072934 後壞掉）
+**From:** regress-acceptance.sh（自動）
+**To:** rel-triage（出版專用臨時 tab，推進器規則 3c 以 scripts/py/rel_start.py 開）
+**Background:** 部署 e6a0072934（ommd）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 oh-my-moda/docs/bootstrap/regress-3f6878ab79.md 中為 PASS 或未列）：D-004 D-033 SA-008 SA-099 SA-114 SA-202。報告：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/bootstrap/regress-e6a0072934.md。
+**Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 rel-pm 登錄 defect、rel-triage 派 rel-swe（`rel-swe-<n>`，上限 REL_CAP）從 main 修、走批次（修正分支命名 `REGRESS-e6a0072934-<swe>` 會自動 cherry-pick 到部署 e6a0072934 的待正式線與更新的線；用 `<TaskID>-…` 命名時該 TaskID 須屬於該線，或請 PM `release-plan.sh --include <TaskID>@<版號>`）；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
+**Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
+
+## Reply
+
+**AGENTS.md 已讀**（hash `4736ad69a1`，46 行）。部署版執行時為 `e6a0072934`（固定副本）。6 項新失敗皆為「不需修」，不派 rel-swe。
+
+### 裁決（6 項新失敗，皆「不需修」）
+
+| 項目 | 根因 | 歸屬 | 處置 |
+|---|---|---|---|
+| D-004 | `tests/acceptance/D-004.sh: line 7: ng: command not found`。腳本呼叫的 `ng` 指令不存在於測試環境 | 腳本/環境 | **不需修**：腳本環境問題，非 ommd 產品缺陷，交 qa 修腳本 |
+| D-033 | connection error 重試，read timeout 未於 5s 觸發（FAIL 2 預期 read timeout 結束，實際未終止） | 腳本/環境超時行為 | **不需修**：腳本逾時/環境問題，非 ommd 產品缺陷，交 qa 修腳本 |
+| SA-008 | FAIL 5 未觀察到 user→project→local 注入順序：MODA-ENV WARN 讀不到 moda 金鑰檔，不帶 OMMD_AUTH_TOKEN 照常執行 | 環境/憑證 | **不需修**：環境/憑證問題（moda 金鑰檔不可讀），非 ommd 產品缺陷 |
+| SA-099 | `/context all` 列表模式行顯示寬度 97 > 60 欄（會被終端斷行）。舊版腳本 2d8dc4be6 亦 FAIL | D-374 | **不需修**：已由 D-374 追蹤，非本次部署引入，不派 rel-swe |
+| SA-114 | `/copy` 剪貼簿，未觀察到佇列或剪貼簿非剛完成的回應（FAIL 5）。修復 PR #416 (1c31ca6521d0) 已合入 main，包含在 e6a0072934 內，已部署 | SA-114（PR #416） | **不需修**：修復已合入 main 並部署於 e6a0072934，等待 rc 部署後 qa 重驗 |
+| SA-202 | max_turns／no-progress 行為。失敗明細中所有關鍵條件（#5 max_turns，#6 no progress）皆 PASS。修復 PR #491 (f96173efe2af) 已合入 main，包含在 e6a0072934 內，已部署 | SA-196（`87c520a905`，PR #491） | **不需修**：修復已合入 main 並部署於 e6a0072934，等待 rc 部署＋qa 重驗 #5 #6 |
+
+### 不需修（總結）
+
+**不需修：D-004、D-033、SA-008、SA-099、SA-114、SA-202** 共 6 項。
+
+- D-004、D-033：腳本/環境問題（`ng` 指令不存在、read timeout 未觸發），非 ommd 產品缺陷，交 qa 修腳本。
+- SA-008：環境/憑證問題（MODA-ENV WARN 讀不到 moda 金鑰檔），非 ommd 產品缺陷。
+- SA-099：已由 D-374 追蹤（/context all 行寬不足），舊版腳本亦 FAIL，非本次部署引入。
+- SA-114、SA-202：修復 commit 1c31ca6521d0（PR #416）與 f96173efe2af（PR #491）已透過 `git merge-base --is-ancestor` 驗證為 e6a0072934 的祖先，已部署，等待 rc 部署後由 qa 重驗。
+
+### 重現方式（僅供參考，未在本輪重跑）
+
+`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`

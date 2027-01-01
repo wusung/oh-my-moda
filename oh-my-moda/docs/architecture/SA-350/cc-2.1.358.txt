@@ -1,0 +1,144 @@
+##### base ｜檔案 {'ran.txt': 'CC=1 CHILD=1'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: True ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+                                                                                                                             ◐ medium ·
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Brewed for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### tools-read ｜檔案 {'ran.txt': 'CC=1 CHILD=1'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: False ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+                                                                                                                             ◐ medium ·
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Baked for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### tools-empty ｜檔案 {'ran.txt': 'CC=1 CHILD=1'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: False ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Crunched for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### disallow ｜檔案 {'ran.txt': 'CC=1 CHILD=1'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: False ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+                                                                                                                             ◐ medium ·
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Brewed for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### restricted ｜檔案 {'ran.txt': 'CC=1 CHILD=1'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: False ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+                                                                                                                             ◐ medium ·
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Cogitated for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### denyrule ｜檔案 {'ran.txt': 'CC=1 CHILD=1'} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: False ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+                                                                                                                             ◐ medium ·
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ! for shell mode
+  == Enter 後
+     ! echo "CC=${CLAUDECODE-unset} CHILD=${CLAUDE_CODE_CHILD_SESSION-unset}" > ran.txt
+       ⎿  (Bash completed with no output)
+     ● ANSWER
+     ✻ Cogitated for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### fullwidth ｜檔案 {} ｜Interrupt hook [] ｜模型請求數 3
+   最後請求 tools 含 Bash: False ｜訊息含 bash 標籤: []
+  == 打 ！touch fw.txt
+                                                                                                                             ◐ medium ·
+     ❯ ！touch fw.txt
+       ⏸ manual mode on
+  == Enter 後
+     ❯ ！touch fw.txt
+     ● ANSWER
+     ✻ Churned for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+##### esc ｜檔案 {} ｜Interrupt hook [] ｜模型請求數 0
+  == 打 !sleep 30; touch late.txt
+                                                                                                                             ◐ medium ·
+     ! sleep 30; touch late.txt
+       ! for shell mode
+  == Enter 後
+     ! sleep 30; touch late.txt
+       ⎿  Running… (2s)
+          (ctrl+b to run in background)
+     ❯
+       ⏸ manual mode on · esc to interrupt
+  == 按 Escape
+     ! sleep 30; touch late.txt
+       ! for shell mode
+##### resume-c ｜檔案 {} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: True ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo RESUMEME
+                                                                                                                             ◐ medium ·
+     ! echo RESUMEME
+       ! for shell mode
+  == Enter 後
+     ! echo RESUMEME
+       ⎿  RESUMEME
+     ● ANSWER
+     ✻ Churned for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+  == claude -c 畫面
+     ! echo RESUMEME
+       ⎿  RESUMEME
+     ● ANSWER
+     ✻ Churned for 0s · done 3:02 AM
+                                                                                                                             ◐ medium ·
+     ❯
+       ⏸ manual mode on · ? for shortcuts · ← for agents
+##### resume-list ｜檔案 {} ｜Interrupt hook [] ｜模型請求數 1
+   最後請求 tools 含 Bash: True ｜訊息含 bash 標籤: ['<bash-input>', '<bash-stdout>', '<bash-stderr>']
+  == 打 !echo RESUMEME
+                                                                                                                             ◐ medium ·
+     ! echo RESUMEME
+       ! for shell mode
+  == Enter 後
+     ! echo RESUMEME
+       ⎿  RESUMEME
+     ● ANSWER
+     ✻ Cogitated for 0s · done 3:02 AM
+     ❯
+       ⏸ manual mode on · ? for shortcuts
+  == claude --resume 清單
+       Resume session
+       ⌕ type to search
+         w
+       ❯ ! echo RESUMEME
+         1 second ago · HEAD · 154.9KB
+       space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to rename · esc t

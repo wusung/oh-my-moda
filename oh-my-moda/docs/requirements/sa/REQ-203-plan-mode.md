@@ -48,7 +48,7 @@ CC 行為要點（2026-12-06 讀取）：
 - **FR-203-06（plan 檔與 scratchpad 豁免）**：當前 session 的 plan 檔（`<plansDir>/<session-id>-<seq>.md`）與本會話 scratchpad（`OMMD_SCRATCHPAD_DIR`／`scratchpad_dir`）為 plan mode 下允許寫入的例外路徑（即使其他路徑全部擋下），且不觸發 REQ-172 類保護路徑警告；scratchpad 解析後指向受保護路徑（例：`.git`）時不豁免，改走 FR-203-01 的 placeholder；非本會話 scratchpad 的寫入一律走 FR-203-01 的 placeholder。
 - **FR-203-07（非互動語義）**：`-p` 且 plan mode：編輯封鎖照常生效；模型輸出即計畫文字；ExitPlanMode 不彈 UI，其參數 `plan` 直接作為 `-p` 最終輸出印出（或以 `--output-format json` 包在結果 JSON 中），程序隨後結束——對齊「plan 審批只能在互動端完成」的 CC 語義。`-p` 預設不得因 plan mode 掛起等待輸入。**【PM 修訂 2026-12-20，對標 CC，由 D-065 落地】** 「ExitPlanMode 參數作為 `-p` 最終輸出」一句作廢：CC 2.1.353 在 `-p`／SDK 非互動下不提供 EnterPlanMode／ExitPlanMode（硬呼叫回 is_error `No such tool available: ExitPlanMode. ExitPlanMode is disabled for this session, in subagents as well as here.`）；`-p` 且 plan mode 時，最終輸出＝模型的計畫文字（見 AC-203-06），編輯封鎖照常、不掛起、不自動退出 plan。
 - **FR-203-08（設定項）**：settings 新增 `permissions.plansDirectory`（string，預設 `~/.moda/plans`）；`showClearContextOnPlanAccept`（bool，預設 false；**本批不實作**，見 OQ-7 裁決——僅選配記載、AC 不驗；未來獨立 REQ 再議）；`useAutoModeDuringPlan` 不適用（ommd 無 auto classifier）——於文件註明忽略。以上未知鍵維持現行「靜默忽略」並加文件說明（不 fail）。
-  - **PM 2027-01-01：** 專案層與 local 層的 `plansDirectory` 解析符號連結後在專案根之外時，忽略並警告，改用預設目錄（使用者層不受限）。plan 檔豁免只適用於預設目錄（`~/.moda/plans/`，雖在受保護的 `.moda` 內仍豁免），以及不在受保護路徑內的自訂目錄。其他受保護路徑寫入維持 REQ-153 AC-153-13（plan 下互動詢問、`-p` 拒絕），與 AC-203-01-c 的差異待 sa 實測 CC 後再裁。
+  - **PM 2027-01-01：** 專案層與 local 層的 `plansDirectory` 解析符號連結後在專案根之外時，忽略並警告，改用預設目錄（使用者層不受限）。plan 檔豁免只適用於預設目錄（`~/.moda/plans/`，雖在受保護的 `.moda` 內仍豁免），以及不在受保護路徑內的自訂目錄。其他受保護路徑寫入維持 REQ-153 AC-153-13（plan 下互動詢問、`-p` 拒絕），與 AC-203-01-c 的差異待 sa 實測 CC 後再裁。**PM 2027-01-01（D-384）：plan 下 `-p` 的拒絕含 `--permission-prompt-tool`：受保護路徑寫入直接拒絕，核准工具不得放行**（安全理由：受保護路徑不得比一般路徑寬）。CC 帶核准工具的行為待 sa 實測。
 - **FR-203-09（模式狀態可觀測）**：status line / 啟動 banner / session log 顯示目前 permission mode（含 `plan`）；核准切換時印一行 `plan mode → acceptEdits`。
 - **FR-203-10（工具註冊與文件）**：EnterPlanMode／ExitPlanMode 註冊進互動預設工具集（同 REQ-202 的註冊單一化）；**【PM 修訂 2026-12-20】** `-p`／SDK 非互動（含 subagent）不註冊兩工具（對標 CC，見 D-065）；`--help`／docs 列出 plan 模式行為與 `/plan`。
 
@@ -145,4 +145,25 @@ CC 2.1.358，隔離 HOME、loopback stub、`permissions.disableAutoMode`，畫�
 
 - auto 需在沙盒中不設 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 才可用（設了則回 `Auto mode is unavailable…`，互動改為詢問、預設 `No`）。互動首次呼叫分類器前會出現一次性的計費公告。分類器回應由 stub 給定。
 - **PM 裁決（2027-01-01）：** 不照 CC，列為安全例外：plan 下受保護路徑不交給分類器，互動詢問、`-p` 拒絕。理由：plan 模式下一般檔案都要詢問，受保護路徑（寫入即可執行，例 `.git/hooks`）不得比較寬鬆。
+
+## CC 2.1.358 實測：plan 模式 `-p` 帶 `--permission-prompt-tool`（sa 2027-01-01，`docs/architecture/SA-203-ppt/`）
+
+`useAutoModeDuringPlan: false`：
+
+| 寫入目標 | 核准工具 `allow` | `deny` | 不帶工具 |
+|---|---|---|---|
+| 一般檔案 | 呼叫工具，寫入 | 呼叫工具，不寫 | `Cannot write to … while in plan mode.` |
+| `.git/hooks/pre-commit`（`Write`、`Bash`） | 呼叫工具，**寫入** | 呼叫工具，不寫 | `… which is a sensitive file.` |
+| `.claude/settings.json` | 呼叫工具，**寫入** | 呼叫工具，不寫 | `… you haven't granted it yet.` |
+
+`default` 模式帶工具 `allow`：四項都寫入。
+
+`useAutoModeDuringPlan` 預設（開），本探針分類器不可用：受保護寫入**不呼叫核准工具**，`Auto mode is unavailable`，結束碼 1；一般檔案仍呼叫工具。分類器可用時的行為未量。
+
+D-384（受保護路徑直接拒絕、核准工具不得放行）比 CC 嚴。
+
+**PM 裁決（2027-01-01）：**
+- 受保護路徑：維持 D-384 拒絕，記為安全例外。理由：寫入 `.git/hooks`、設定檔可導致執行任意程式或放寬權限，plan 模式下不得由自動核准工具在無人檢視時放行。
+- 一般檔案：照 CC，`-p` 帶 `--permission-prompt-tool` 時交核准工具，`allow` 寫入、`deny` 不寫；不帶工具維持拒絕；`allow` 規則仍不能略過（取代 FR-203-01「`-p` 下一律不執行」在帶核准工具時的部分）。追蹤於 D-444。
+- 分類器不可用時受保護寫入直接拒絕：與上列一致。
 

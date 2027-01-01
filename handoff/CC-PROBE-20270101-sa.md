@@ -46,3 +46,7 @@ ommd 目前忽略 hook 的 `if`，回傳 `allow` 的 hook 因此會核准所有�
 
 - **REQ-186 改寫**：工具名稱、參數、結果格式照 Claude Code，依 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/SA-186/design.md` §2、§3；設定只來自外掛。排在 D-405 的 `if` 實測之後。
 - **MCP 伺服器與 `Ctrl+C`**：ommd 的 stdio MCP 伺服器與 ommd 同一個行程群組，回合中按 `Ctrl+C` 可能一起收到 SIGINT。用部署版 ommd 與假伺服器實測（隔離 HOME），並對照 Claude Code。成立就請 pm 登錄。
+
+### sa 結案（2027-01-01）
+
+**Done：** 第 1～7 項與各次追加都已寫入對應 REQ 並通知。主要落點：SA-437→REQ-172／019；D-388→REQ-289；SA-122→REQ-113／302；D-396→REQ-291／311；SA-138、SA-170→REQ-170（`docs/architecture/SA-138/`）；SA-438→REQ-411；第 7 項→`13e7ca545`（REQ-172／406）、`d66473482`（REQ-407／250）、REQ-036（D-397）；D-400→REQ-307；D-376→REQ-069；SA-140／144／145→REQ-131／135／136；REQ-321 AC-321-03 已修訂；SA-363→REQ-321；SA-352→REQ-314；D-405 `if`→REQ-004；REQ-186 已改寫（`6bbf157d5`）；MCP `Ctrl+C`→`e7d497c31`（D-419）。

@@ -53,6 +53,31 @@ jobs:
           workspaces: oh-my-moda -> target
           shared-key: build-test
           save-if: false
+      # 比照 ci.yml：沙箱測試需的外部程式（bubblewrap/socat/tmux），缺少時 sa093_sandbox_fs 會誤判失敗或 SKIP。
+      - name: sandbox tools
+        working-directory: .
+        run: |
+          need=(); for p in bwrap:bubblewrap socat:socat tmux:tmux; do command -v "${p%%:*}" >/dev/null || need+=("${p#*:}"); done
+          if [ ${#need[@]} -gt 0 ]; then
+            echo "apt install：${need[*]}"
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${need[@]}" >/dev/null || echo "::warning::apt 安裝 ${need[*]} 失敗"
+          fi
+          echo "bwrap: $(bwrap --version 2>&1 | head -1)"
+          echo "socat: $(socat -V 2>&1 | grep -m1 -i 'socat version' || echo 無)"
+          echo "tmux: $(tmux -V 2>&1 | head -1)"
+          selfcheck() { bwrap --ro-bind / / --unshare-all true 2>&1; }
+          if out=$(selfcheck); then res=ok
+          elif [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+            echo "AppArmor 限制非特權使用者命名空間（$out）：本 job 內設 kernel.apparmor_restrict_unprivileged_userns=0 後重試"
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null || true
+            if out=$(selfcheck); then res=ok-apparmor; else res=fail; fi
+          else res=fail; fi
+          if [ "$res" = fail ]; then
+            echo "::warning::bwrap 自我檢查失敗：$out（不設 OMMD_TEST_REQUIRE_BWRAP；沙箱測試會 SKIP）"
+          else
+            echo "bwrap self-check: PASS ($res)"
+            echo "OMMD_TEST_REQUIRE_BWRAP=1" >> "$GITHUB_ENV"
+          fi
       - name: 執行
         working-directory: oh-my-moda
         run: |
