@@ -2,9 +2,9 @@
 **PR:** #1219 https://github.com/wusung/oh-my-moda/pull/1219
 **分支：** SA-178-swe-20262993
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-178-swe-20262993
-**Head：** f377d559854181f9c31f2f1b672727e385d9d900
+**Head：** edd2e5e61c132843e5c609b24ba24fedd80541fa
 **標題：** SA-178 seg2a：單一記憶目錄解析與 memory path/list/--bare
-**開立：** task_pr.py 2027-01-01 23:18:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 23:21:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## Task ID
