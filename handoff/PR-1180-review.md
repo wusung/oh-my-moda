@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1180-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d33da36b10177c742ff94d799d9f39d9584d0292
+**Review：** PASS
+
+D-423：`resolve` 改為先對未還原佔位符的輸入行套用 `PretypeGate` 64 KiB 單行上限，再還原 `[Pasted text #N]` 佔位符，因此貼上內容不論長度都完整送出；只有逐字輸入超過上限時仍截斷，並將警告從 `eprintln!` 改為 `terminal_output::print`，讓固定底部區也能看到。`submit` 僅呼叫 `resolve` 一次並複用結果，快取遺失的通知只印一行（D-424）。`take` 透過 `split_batch` 拆分批次，前面的排隊訊息同樣不受上限，並新增 `queued/tests.rs` 單元測試；integration 新增 `d423_paste_limit.rs`（8 測試），`main.rs` 模組註冊依字母序插入。`docs/notes/swe/D-423.md` 與 `docs/usage.md` 補上行為說明與重推記錄。
+
+自動檢查：無巢狀重複目錄、無備份／暫存檔、無衝突標記、未動到 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略類路徑。`docs/usage.md:4867` 被標記為「private-key」係 mTLS 環境變數說明文件（`CLAUDE_CODE_CLIENT_KEY`），並非實際憑證，且該行不在此次改動範圍內，屬誤報。未引用 REQ 編號；程式註解中的 FR-201-06／SA-303 A.6 為既有行為，本次未變更。合併單記錄已在 worktree 執行 `git merge main` 解決衝突（head d33da36b10），diff 無衝突標記殘留；最終合併可行性與 quick_test.py d42 12 測試通過，由平台 merge-guard / CI 腳本判定。未見正確性缺陷、刪除既有行為或與任務無關的改動，判 PASS。
+
+**備註：**
+- CI 證據僅採合併單引用的 Actions run 53076730822，本 tab 未自行重跑；build／test／lint 與 merge-guard 以平台腳本結果為準。
+- `docs/usage.md` 新增「排隊上限」bullet 與既有「上限」bullet 內容近似，屬文件措辭重複，不影響程式碼，不列為 FAIL。
