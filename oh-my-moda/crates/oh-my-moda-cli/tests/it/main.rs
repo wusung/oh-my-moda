@@ -280,6 +280,7 @@ mod d339_config_secrets;
 // d375
 // d377
 mod d378_plans_dir_scope;
+mod d408_subagent_send;
 // d382
 // d383
 // d384
