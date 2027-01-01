@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1189-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9668b881e5f21fa14d6063710fa5e6d2f5f1dfaf
+**Review：** FAIL
+- D-375｜實作缺陷｜oh-my-moda/crates/oh-my-moda-config/src/file_update/in_place.rs 的 `replace_content`（PR.diff:1150-1157）：寫入失敗後寫回舊內容時，寫入長度取 `new.len().max(old.len())`，並 truncate 到該長度；當替換內容比舊內容長且寫入中途失敗，檔案恢復成「舊內容＋補齊到新內容長度的換行」，不等於原始舊內容，違反同檔：986「寫入失敗時寫回舊內容並回報錯誤」。重現：`replace_content(file, b"{\"old\":1}", b"{\"new\":\"longer\"}")`，寫入在第 2 位元組失敗後檔案為 16 位元組 `{"old":1}\n\n\n`，預期 `{"old":1}`（10 位元組）。同一新增單元測試 `in_place/tests.rs:1217` `a_failed_write_restores_the_old_content` 第一個案例（old 較短）會因此斷言失敗。
+
+備註：
+- docs/usage.md:4881 的 private-key 提示為既存內容，本單 diff 僅動 1948～1952 兩行，未引入新憑證。
+- 驗收條件中的 `cargo check --tests` 與三項 quick-test（run 53129976333／53130238841／53130485015）依合併單宣稱的 local QUICK PASS；`d375_` 沙箱案例須待 PR CI（ci.yml，有 bwrap）執行，本審查無法重跑，未以其判定。
+- 其餘改動（憑證庫、設定檔、MCP 註冊、本地規則、外掛註冊、notebook_edit 原地寫入；main.rs sa384 註解化；docs/notes 與 probe.py 任務記錄）與驗收條件範圍相符，未見合併衝突標記、巢狀重複目錄、備份暫存檔或 scripts/hooks/.claude/.github/AGENTS.md 變動。
