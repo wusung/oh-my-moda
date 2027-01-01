@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1127-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d52f1783ffdc557b3fd0842a4dbf88caf5c99662
+**Review：** PASS
+
+摘要：D-366（PR #1127，head d52f1783ffdc557b3fd0842a4dbf88caf5c99662）三個 commit 的改動僅涉及 pluginRedirects 導向行為、使用說明範例、單元測試與 d263/d366 整合測試；未改 scripts／hooks、無備份暫存檔、無巢狀重複目錄、無衝突標記、無 crates/ 外的 .rs、無實際憑證。三項驗收條件均符合：(1) 目標無安裝紀錄或安裝目錄不存在時，紀錄不變並以 stderr 印一行警告（state.rs apply_plugin_redirects；mod.rs 將警告 eprintln）；(2) 舊版已停用的外掛不自動啟用，警告附 `ommd plugin enable <名稱>`（state.rs not_applied_warning、state/tests.rs apply_plugin_redirects_tells_how_to_restore_a_disabled_source）；(3) 使用說明範例已改為可安裝目標 `corp-plugin`（usage.md hunk @@ -4808,13 +4808,15 @@）。四個既有單元測試已補上已安裝目標，d263 對照組同樣補上，並新增 d366_plugin_redirects.rs 三項整合測試。CI 在 head 已顯示 lib 318／d366_ 3／d263_ 29 項全通過，不以測試結果為 FAIL 理由。PR 文件與 commit 訊息均未引用 REQ 編號，故無需對照 REQ。
+checks.md 旗出的 docs/usage.md:4869（private-key）為 mTLS 客戶端金鑰說明文件，非本 PR 所改且非實際憑證，不列為缺陷。
+
+備註：
+- 「啟用後不會再被停用」的前提是目標仍未安裝；目標可載入後，導向會照常套用（來源再被停用、目標接過），與 D-366 前既存語義相同，非退化。
+- enable.rs 不會清除 `redirected_to`；目標安裝後再執行 `ommd plugin list` 會再次導向，屬既存導向語義而非 D-366 退化。

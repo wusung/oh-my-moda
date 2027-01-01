@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1188-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0453fc36a5b1ea7df6e4244db2e5b640d0d7dade
+**Review：** PASS
+
+判定摘要：D-350（PR #1188）以新零相依 crate `oh-my-moda-out` 同名覆蓋 `print!`/`println!`/`eprint!`/`eprintln!`，只忽略 `BrokenPipe`，其餘寫入錯誤維持原本 panic 行為；不改 SIGPIPE、不用 panic hook。`-p`（text/json/stream-json 三種格式）、`--version`、`mcp list` 等有終點的命令在讀端關閉時仍完成工作並以相同結束碼（成功為 0，端點錯誤仍非 0）結束；`attach` 跟隨與 `--remote-control-client` 用 `exit_on_broken_pipe` 以結束碼 0 結束；stderr 讀端關閉同樣不 panic（tracing 已關 `log_internal_errors`）。整合測試涵蓋全部三種格式、讀端關閉前／中／後、Stop hook 僅執行一次、會話檔完整、端點錯誤保留非 0 結束碼；CI 於 head 0453fc36a 已跑過 oh-my-moda-out/config/agent/model/cli lib 與 d350_ 共 7 項測試皆通過。
+
+備註：
+- PR 同時在 tests/it/main.rs 加入大量後續任務的 `// dXXX`、`// saXXX` 註解預留位置（commit 07e207d154 TESTLIST），僅為註解，不影響建置與測試，與 D-350 實作無直接關係，不列為缺陷。
+- checks.md 列出的 docs/usage.md:4869 憑證標記為既存項目，本 PR 改動僅第 814–816 行（補充讀端關閉行為說明），與本任務無關，不列為缺陷。
+- 宏覆蓋以 `#[cfg(not(test))]` 限定，測試組建保留標準巨集；D-350 整合測試透過 CARGO_BIN_EXE_ommd 執行實體二進位。
