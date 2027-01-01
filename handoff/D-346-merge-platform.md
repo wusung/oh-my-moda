@@ -2,43 +2,42 @@
 **PR:** #1140 https://github.com/wusung/oh-my-moda/pull/1140
 **分支：** D-346-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-346-swe-20262775
-**Head：** 5cd47e25788d599c5a2c3698a1b33a6c738db2a7
+**Head：** 4374cf62acaee0238bb0b2322dc612fb70a328e9
 **標題：** 沒有人能回答時也執行 PermissionRequest hook，多個核准採最先完成者
-**開立：** task_pr.py 2027-01-01 06:23:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 12:19:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-346
 **分支:** D-346-swe-20262775
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-346-swe-20262775
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-346-swe-20262888.md
 
-PermissionRequest hook 的兩項修正（REQ-309，D-346 與 D-348）。
+## 本次修正
 
-## 改動
-- **D-346**：沒有人能回答但有詢問時，也執行 PermissionRequest hook，並可由它核准。適用 `--permission-prompts none`、`permissions.denyInsteadOfPrompting`，以及 `auto` 模式命中 ask 規則。hook 沒有核准時照原本方式拒絕，不開詢問畫面。
-- **D-348**：多個 hook 都回答 `allow` 時，採用最先完成的那一個，與設定順序無關。任一個 `deny` 仍立即拒絕。
+PR #1140 與 main 衝突（退回原因：衝突，參 handoff/D-346-verify-fail.md）。於工作樹內 `git merge main`（不 rebase、不 force push），唯一衝突檔 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs`（sa369 模組宣告），已採 main 版 `mod sa369_catalog` 並保留 sa366/sa370/sa371/sa372 空註解；未改動任務原始邏輯。與筆記 `docs/notes/swe/D-346.md`（## 2027-01-01 swe-20262888：結果／根因／教訓）同一 commit。
 
-## 安全
-- 刪除根目錄、家目錄等關鍵路徑，以及一律要使用者確認的內容，hook 的 `allow` 仍然無效。
-- hook 改寫參數後會重新判定；分類器沒有給出結果時，hook 不能代替它核准。
-- deny 規則、`dontAsk` 模式、設定檔解析失敗時不執行 hook。沒有符合的 hook 時，判定與訊息都不變。
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-346-swe-20262775 log --oneline main..HEAD`：
 
-## 既有測試的變更
-- `calls_that_are_not_asked_do_not_run_the_hook` 刪除「`--permission-prompts none` 不執行 hook」一項，因為與新條文相反，改由 `sa346_permission_unattended.rs` 涵蓋。
-- `multiple_allow_take_the_last_updated_input` 依舊條文寫成，換成以完成順序控制的測試。
+4374cf62ac D-346: 併入 main 並解決 PR #1140 與 main 的合併衝突
+a01bc23055 Merge branch 'main' into D-346-swe-20262775
+8fba7d30a7 D-346: 解決 PR #1140 與 main 的合併衝突
+5cd47e2578 Merge branch 'TESTLIST-anchors' into D-346-swe-20262775
+948918a4be Merge branch 'main' into D-346-swe-20262775
+07e207d154 TESTLIST: 測試清單加分隔行，避免各任務相鄰插入而衝突
+6df69ddafc Merge branch 'main' into D-346-swe-20262775
+3f613a58b7 Merge branch 'main' into D-346-swe-20262775
+ff38055136 Merge branch 'main' into D-346-swe-20262775
+6ec467c0f1 D-346: 命中 ask 規則的情境比對拒絕與原因
+0eb2f99703 Merge branch 'main' into D-346-swe-20262775
+1c8e26f1ac D-346: denyInsteadOfPrompting 加 ask 規則的案例只比對拒絕與原因
+65657f7d35 Merge branch 'main' into D-346-swe-20262775
+3d1c1fbcc5 D-346: 沒有人回答時也執行 PermissionRequest hook
+c577bbf0f6 D-348: PermissionRequest 多個 allow 採最先完成的那一個
 
-## 測試
-Commit `ff3805513`：
+## 驗收條件
 
-- oh-my-moda-cli `sa346_`：134 項通過（run 53003223730）
-- oh-my-moda-cli `d196_`：49 項通過（run 53003690248）
-- oh-my-moda-cli `sa043_`：11 項通過（run 53004018360）
-- oh-my-moda-cli `permissions_noninteractive`：7 項通過（run 53004358273）
-- oh-my-moda-cli `sa171_`：7 項通過（run 53004829527）
-- oh-my-moda-cli `d133_`：11 項通過（run 53005412107）
-- oh-my-moda-cli `d201_`：9 項通過（run 53006179402）
-- oh-my-moda-cli `sa133_`：9 項通過（run 53006831910）
-- oh-my-moda-hooks `--lib`：240 項通過（run 53007565188）
-- oh-my-moda-agent `--lib`：1724 項通過（run 53010958537）
+- PR 與 main 不再衝突，可合併（merge-guard 通過）
+- oh-my-moda-cli `sa346_`：QUICK PASS，145 passed（GitHub run 53087008992）
+- oh-my-moda-hooks `--lib`：QUICK PASS，255 passed（GitHub run 53087319816）
 
-之後併入最新 main（只解測試清單的相鄰行衝突），由本 PR 的 CI 重新驗證。
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+不自行 `gh`、不合併、不移除 worktree；開出 PR 後由推進器開 review tab 審查，合併由 pr-merge.sh 執行。

@@ -89,3 +89,7 @@
 ### Lead（2027-01-01）
 
 第 1 張 PR #1186 已開，review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1186-review.md`），等合併。第 2 張 PR 等 SA-441（#1178）合入後派。
+
+### Lead（2027-01-01 08:50）
+
+SA-441 已合入（`e2b6c5f474b5`），第 2 張 PR 可派，排在 D-447、D-448 與做到一半的分支之後。

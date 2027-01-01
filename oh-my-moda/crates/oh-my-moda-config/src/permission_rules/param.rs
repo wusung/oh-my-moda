@@ -153,3 +153,5 @@ pub fn restrict(base: RuleDecision, deny: &[String], ask: &[String], tool: &str,
     }
 }
 
+#[cfg(test)]
+mod tests;

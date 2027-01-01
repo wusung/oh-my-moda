@@ -35,7 +35,7 @@ pub use writes::Place;
 
 use std::cell::OnceCell;
 
-use super::{check_rule, is_open_allow, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
+use super::{check_rule, is_open_allow, param, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
 use crate::bash_script::ShellKind;
 use crate::tool_names;
 
@@ -58,6 +58,10 @@ fn patterns(rules: &[String], list: RuleList) -> Vec<Pattern<'_>> {
         let (_, text) = parse_rule_parts(rule).filter(|(tool, _)| tool_names::matches(tool, "bash"))?;
         check_rule(rule).ok()?;
         let text = text.filter(|p| p != "*" && p != "**");
+        // 參數規則（REQ-401）不是命令樣式。
+        if list != RuleList::Allow && text.as_deref().is_some_and(|p| param::replaces_content("bash", p)) {
+            return None;
+        }
         // 先換成 ` *`，逐段比對時不必每次轉換
         let text = text.map(|p| p.strip_suffix(":*").map(|base| format!("{base} *")).unwrap_or(p));
         Some(Pattern { rule, text })

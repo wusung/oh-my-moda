@@ -2,9 +2,9 @@
 **PR:** #1198 https://github.com/wusung/oh-my-moda/pull/1198
 **分支：** D-392-swe-20262830
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-392-swe-20262830
-**Head：** 18c69439b11ba280a2ac1c50721bb41d8984472a
+**Head：** 568b801ddef91412ddf47fe4176fd7a9d612a983
 **標題：** Glob 檢查 path 參數，避免 deny/blockReads 繞過；補 sort、100 筆上限與提示
-**開立：** task_pr.py 2027-01-01 08:41:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 09:29:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-392：`Glob` 忽略 `path` 參數（AC-250-05-01），並補齊 REQ-250 §5.5 Glob 行為（FR-250-05-02/03/05，D-394 併入）。
