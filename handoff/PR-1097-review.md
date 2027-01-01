@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1097-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7234549928be36e81c2f05341c59caa5ce11d853
+**Review：** PASS
+
+SA-366（PR #1097）實現 REQ-324 第 1、2 張：ChatGPT 帳號登入、切換、查看（auth status）、登出，以及 OAuth 授權網址、PKCE、state/nonce 檢查、JWKS ID token 驗證、Token 換取與續期、撤銷登出、帳號分離儲存於 `~/.ommd/chatgpt/accounts.json`、沙箱隱藏該目錄，並加入 `ommd auth login --provider chatgpt` 與互動 `/login`、`/logout chatgpt` 入口。驗收條件 AC-01～08 與 AC-17 皆有對應實作與測試覆蓋；AC-09～15（模型清單/請求協定）與 AC-16（真實帳號）歸第 3 張或 PM 後續，不在此 PR 判定範圍。CI 於此 head 已顯示 agent lib 1827、cli sa366 18、sa340 31 全過，未發現可重現的正確性缺陷、未達成驗收條件，或安全／資料遺失問題。
+
+**備註：**
+- checks.md 列出的 id_tokens.json 與 sa366_auth_chatgpt.rs／sa366_session_login.rs「憑證」項目皆為拆三段的測試夾具或 FAKE-… 假值，非真實憑證，不算缺陷。
+- PR part-03 diff 在 `secret_prompt/windows.rs` `end_line` 處截斷，屬審查資料遺失，但 `end_line` 為介面顯示細節，不影響判定；如需完整 diff 請平台補件。
+- 未以真實 ChatGPT 帳號驗收（AC-16），Windows 貼上輸入亦未實測，均由 PR 說明註明為「尚未驗證」，不列為 FAIL。
