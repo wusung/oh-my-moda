@@ -18,6 +18,7 @@ STUB_WAIT_FILE=<path>  answer initialize only once this file exists
 STUB_HOLD=<path>    tools/list after STUB_CHANGE creates <path>.started and is
                     answered only once <path>.release exists
 STUB_EXIT_ON_CALL=1 the server exits instead of answering tools/call
+STUB_REPLY=<text>   text of every tools/call result (default: "called <name>")
 """
 import json
 import os
@@ -76,7 +77,7 @@ def call_tool(mid, params):
         if ENV.get("STUB_CHANGE_FAILS"):
             state["list"] = "error"
         send({"method": "notifications/tools/list_changed"})
-    text = "called " + params.get("name", "")
+    text = ENV.get("STUB_REPLY", "called " + params.get("name", ""))
     send({"id": mid, "result": {"content": [{"type": "text", "text": text}]}})
 
 

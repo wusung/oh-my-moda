@@ -1,6 +1,7 @@
 //! 工具呼叫的權限閘門（SA-153）。
 
 use super::loop_guard::LoopGuard;
+use super::plan_gate::PlanWrite;
 use super::{
     accepted_program_gate, d009_manual_reason, file_gate, pre_tool_hook, prompt_answer, protected_paths, rule_decision,
     safety_gate, unsandboxed_gate, AgenticLoop,
@@ -165,13 +166,20 @@ impl AgenticLoop {
         // REQ-197-02：scratchpad 內路徑免權限提示，plan 模式也可寫入（deny 規則仍優先）；它被換成指向受保護路徑的連結時，plan 模式不豁免。
         let in_scratchpad = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &ctx.cwd);
         let plan_exempt = in_scratchpad && !protected_paths::overrides_scratchpad(PermissionMode::Manual, &class);
-        if let Some(reason) = (plan && !plan_exempt && !plan_guarded).then(|| self.plan_denial(tool_name, target)).flatten() {
+        // D-384：`-p` 與遠端的寫檔連受保護路徑也拒絕；有本機使用者時改為詢問。
+        let plan_write = if plan { self.plan_write(tool_name, prompts) } else { PlanWrite::Other };
+        let denies = plan && !plan_exempt && match plan_write {
+            PlanWrite::Ask => false,
+            PlanWrite::Refuse => true,
+            PlanWrite::Other => !plan_guarded,
+        };
+        if let Some(reason) = denies.then(|| self.plan_denial(tool_name, target)).flatten() {
             return SyncOutcome::Ready(ToolPermission::Deny(reason));
         }
         // SA-314：本會話存檔的工具輸出可讀。
         let own_file = (in_scratchpad && !protected_paths::overrides_scratchpad(mode, &class))
             || crate::tool::output_limit::exempts_permission(&rule, tool_name, tool_args, &ctx.cwd);
-        let own_file = own_file || (plan && !is_readonly_tool(tool_name) && target.is_some_and(|t| self.is_own_plan_file(t)));
+        let own_file = own_file || (plan && !self.is_subagent && !is_readonly_tool(tool_name) && target.is_some_and(|t| self.is_own_plan_file(t)));
         let permission = match oh_my_moda_config::permission::decide_with_hook(
             mode,
             prompts,
@@ -188,6 +196,8 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if auto_ask.is_some() => auto_ask.map_or(ToolPermission::Deny(String::new()), ToolPermission::AutoAsk),
             _ if own_file => ToolPermission::Allow,
+            // D-384：plan 模式的寫檔，allow 規則與 hook allow 不能代替使用者。
+            oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::Allow if plan_write == PlanWrite::Ask => d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, "Plan mode: write operations require approval before execution"),
             oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::ReadOnlyAllow | oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             // worktree 工具在 `auto_ask` 沒有要求時直接執行（FR-189-13 `auto` 欄、AC-189-33）。
             oh_my_moda_config::permission::Decision::Classifier if crate::tool::worktree_access::is_switch_tool(tool_name) => ToolPermission::Allow,

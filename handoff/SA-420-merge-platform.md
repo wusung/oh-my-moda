@@ -2,9 +2,9 @@
 **PR:** #1157 https://github.com/wusung/oh-my-moda/pull/1157
 **分支：** SA-420-pr1b-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-420-pr1b-swe-20262775
-**Head：** af070377e98fee83452af3e57f948c91ab29386e
+**Head：** 3f35be9c351dcbc08e62edb42e21c3b8f3dc74a7
 **標題：** MCP 工具呼叫可取消、閒置時中止，預設總時限改為約 28 小時
-**開立：** task_pr.py 2027-01-01 02:52:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 02:18:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-420
@@ -29,10 +29,10 @@ MCP 工具呼叫被中斷或逾時時通知伺服器，長時間沒有回應時�
 
 ## 測試
 
-Commit `af070377e`（其他相關測試由本 PR 的 CI 執行）：
+Commit `3f35be9c3`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-mcp `全部`：216 項通過（run 53015381465）
-- oh-my-moda-agent `mcp`：9 項通過（run 53019275149）
-- oh-my-moda-cli `mcp`：285 項通過（run 53019731486）
+- oh-my-moda-mcp `全部`：216 項通過（run 53178053298）
+- oh-my-moda-agent `mcp`：9 項通過（run 53178450792）
+- oh-my-moda-cli `mcp`：305 項通過（run 53178711335）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
