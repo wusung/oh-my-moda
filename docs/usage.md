@@ -1096,18 +1096,21 @@ v0.11.0 起的其他畫面規則：
 
 ### ommd session 子命令（SA-220 / REQ-219）
 
-`ommd session` 提供會話管理子命令，全部由 `ommd session --help` 列出：
+（v0.12.0 起，尚未出版）
 
-- `session list`：列出所有會話（搬移自舊 `agents` 子命令，無行為改動）。
-- `session attach <id|name>`：附加至指定會話。
-- `session logs <id|name>`：顯示會話日誌。
-- `session stop <id>` / `session kill <id>`：停止／終止會話。
-- `session rm <id>`：移除會話。
-- `session respawn [id]`：重新生成會話；未給 id 時重新生成最近會話。
-- `session respawn-one`：重新生成最近的已停止／終止會話；找不到時回報 "No stopped or terminated background session to respawn"。
-- `session create`：建立新背景會話並印出會話 ID。
+`ommd session` 是相容入口，管理的背景工作階段與頂層命令相同（含 `ommd --bg` 建立的工作階段）。參數、輸出、結束碼與信任判定都和對應的頂層命令一致：
 
-會話不存在時各命令回報 "Session not found: <id>"；會話管理在 DontAsk 權限模式下執行，遵守既有權限模式（NFR-219-02／NFR-219-04）。
+- `session list`：先列背景工作階段（同 `ommd agents`），再列已儲存的對話。
+- `session attach <id|name>`：同 `ommd attach`。
+- `session logs <id|name>`：同 `ommd logs`。
+- `session stop <id>`／`session kill <id>`：同 `ommd stop`。
+- `session rm <id>`：同 `ommd rm`。
+- `session respawn [id]`／`session respawn --all`：同 `ommd respawn`。
+
+已移除的子命令結束碼為 2，stderr 印出替代命令：
+
+- `session create` → `ommd --bg "<prompt>"`
+- `session respawn-one` → `ommd respawn <id>`
 
 （對應 SA-220）
 
@@ -1555,7 +1558,7 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > - 子代理再委派的代理拿不到上一層代理的內嵌 MCP 伺服器。
 >
 > **子代理可再委派自訂代理（D-331，v0.12.0 起，尚未出版）：** 子代理與主會話共用同一份代理清單，因此子代理也能委派 `.claude/agents/*.md` 與 `--agents` 登記的自訂代理。
-> - **巢狀層數上限預設為 3**（主會話不計入），可透過環境變數 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 調整（1 以上的整數才生效；空字串、`0`、負數、非數字皆退回預設）。
+> - **巢狀層數上限預設為 3**（主會話不計入），可透過環境變數 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 調整（1 以上、只含數字的值才生效；空字串、`0`、帶正負號或含其他字元的值皆退回預設）。
 > - 到達上限時，子代理的 `Agent` 工具被移除，不能再委派；模型硬呼叫 `Agent` 時會收到未知工具錯誤，而非中止行程。
 > - 括弧清單（例如 `tools: Agent(explorer)`）在子代理中被忽略，當作 `Agent`；其餘項目原樣保留。`disallowedTools` 仍照常生效。
 
@@ -3036,7 +3039,7 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。v0.12.0 起使用模型端點回報的大小，切換模型後改用新模型的；端點還沒有回報時（例如送出第一則訊息之前，或在 shell 執行 `ommd context all`）以 128,000 計算，並註明「視窗大小為假設值：端點尚未回報」。之前的版本固定以 128,000 計算。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
-- v0.12.0 起（尚未出版）網格每行固定 62 欄，長建議與 `/context all` 的長路徑會換行，不截斷。
+- v0.12.0 起（尚未出版）網格每行固定 62 欄，長建議與 `/context all` 的長路徑會換行，不截斷。列表形式（寬度不足 62 欄或輸出導向檔案時）的長路徑與長名稱同樣換行，`N tokens` 不拆開。
 
 使用範例：
 ```bash

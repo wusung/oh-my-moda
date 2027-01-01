@@ -2,9 +2,9 @@
 **PR:** #1173 https://github.com/wusung/oh-my-moda/pull/1173
 **分支：** D-426-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-426-swe-20262792
-**Head：** f8186dbc422fa591ea905c4be773e1a2a824aa30
+**Head：** fa76bbc93973362231104e6faf6dddaf2a45d1fc
 **標題：** D-426: 將目前 main 合入分支，解決 PR #1173 與 main 衝突
-**開立：** task_pr.py 2027-01-01 16:45:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 16:47:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-426
@@ -12,12 +12,14 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-426-swe-20262792
 **派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-426-swe-20262933.md
 
-`git merge main`（不 rebase／force）再次在 worktree 內執行，將目前 main（204c4d2751）併進分支；PR #1173 與 main 的衝突位於
+`git merge main`（不 rebase／force）再次在 worktree 內執行，將目前 main（b4ac753dbd）併進分支；PR #1173 與 main 的衝突位於
 oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs，已依字母序保留 main 的 `mod d420_session_start_long`、`mod d428_forged_gitfile`，
 並加入 D-426 的 `mod d426_sandbox_state_dirs`。修正與 `docs/notes/swe/D-426.md` 尾追加的 `## 2027-01-01 swe-20262933`
-修正筆記（結果／根因／教訓，引用 handoff/D-426-verify-fail.md）同一個 commit f8186dbc42。
+修正筆記（結果／根因／教訓，引用 handoff/D-426-verify-fail.md）同一個 commit。
 
 `git log --oneline main..HEAD`：
+fa76bbc939 Merge branch 'main' into D-426-swe-20262792
+8640209418 Merge branch 'main' into D-426-swe-20262792
 f8186dbc42 D-426: 以目前 main 重新合併分支，解決 PR #1173 測試模組註冊衝突
 2f1bbe3e05 Merge branch 'main' into D-426-swe-20262792
 470b079d8c D-426: 將目前 main 合入分支，解決 PR #1173 與 main 衝突，並補寫修正筆記
