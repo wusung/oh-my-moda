@@ -74,17 +74,10 @@ pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<Permi
         RecordedModeState::Absent => mode,
     };
     if let Some(effective) = effective {
-        eprintln!("D397 DEBUG recorded_state={recorded_state:?} effective={effective:?} mode_before={:?}", settings.permissions.mode);
         super::gate_notice::warn_overridden(settings, effective, warnings);
         super::apply_permission_mode(settings, Some(effective));
-        eprintln!("D397 DEBUG mode_after_apply={:?}", settings.permissions.mode);
         // D-397：在 READO 前立即寫回有效模式到背景工作階段紀錄，避免 pty 關閉前寫回尚未完成。
-        match super::record_current_permission_mode(settings) {
-            Ok(()) => eprintln!("D397 DEBUG record_current_permission_mode OK"),
-            Err(e) => eprintln!("D397 DEBUG record_current_permission_mode ERR: {e}"),
-        }
-    } else {
-        eprintln!("D397 DEBUG recorded_state={recorded_state:?} effective=None (Absent, mode={:?})", mode);
+        let _ = super::record_current_permission_mode(settings);
     }
     warnings.extend(auto_mode_classifier_notice(settings));
 }
