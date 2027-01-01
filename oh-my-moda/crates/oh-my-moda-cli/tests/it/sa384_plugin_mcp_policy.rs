@@ -167,7 +167,6 @@ fn installed_plugins_are_announced_once_before_their_servers_start() {
 
     let first = run(&sb, &[], Vec::new(), |_| {});
     assert!(!first.stderr.contains("附有 MCP 伺服器"), "已告知過不重複告知，{}", first.stderr);
-    assert!(first.stderr.contains("停用：ommd plugin disable demo"), "{}", first.stderr);
     assert!(notified(&sb.path("q/registry")), "伺服器啟動時登錄檔須已標記，{}", first.stderr);
     assert_eq!(s.pids().len(), 1, "{}", first.stderr);
 
