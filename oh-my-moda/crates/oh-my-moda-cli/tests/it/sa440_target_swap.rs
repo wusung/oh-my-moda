@@ -145,6 +145,7 @@ fn parent_dir_swapped_to_symlink_is_refused() {
         let sub = sb.path("proj/sub");
         let other = sb.path("proj/other");
         fs::create_dir(&other).unwrap();
+        fs::remove_file(sb.path("proj/sub/f.txt")).unwrap();
         fs::remove_dir(&sub).unwrap();
         symlink(other, &sub).unwrap();
     });
