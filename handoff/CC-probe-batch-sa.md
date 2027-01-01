@@ -25,3 +25,4 @@
 ### sa：第 5、6 題結案（2027-01-01）
 
 **Done：** 5 → REQ-407 末節；6 → REQ-039 末節。
+7. **D-443：** 編輯檔案的詢問框，游標在 `No`、在中間項時按 `Shift+Tab`：是否直接核准並切 accept edits。另測 read、WebFetch、MCP 的詢問框，以及在 `No` 按下後不打字直接 Enter。

@@ -1,0 +1,26 @@
+exit 畫面尾=[]
+exit 後 w1 存在=True dirty=False .git=True
+會話檔 ['-tmp-c-tui-w--claude-worktrees-w1/1503ab24-4f9a-41dc-a43d-a1879493af5b.jsonl']
+對照 --resume <互動建立的 id> rc=0 pwd=/tmp/c/tui/w/.claude/worktrees/w1
+##### tui
+   啟動載入=['hook-main', 'mcp main cwd=/tmp/c/tui/w']
+   ctrl+w 後清單
+   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+     Resume session
+     ⌕ type to search
+       w
+     ❯ RUNPWD
+       15 seconds ago · worktree-w1 · 168.2KB
+     space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+w to only show current worktr
+     ctrl+r to rename · esc to close
+   選第一筆後
+   ❯ hello-from-worktree
+   ● ANSWER
+   ✻ Sautéed for 0s · done 3:26 AM
+   ❯ RUNPWD
+     Ran 1 shell command
+   ● ANSWER
+   ❯
+     ⏸ manual mode on · ? for shortcuts
+   /resume 後載入=['hook-main', 'mcp main cwd=/tmp/c/tui/w', 'hook-main', 'mcp wt cwd=/tmp/c/tui/w/.claude/worktrees/w1', 'mcp main cwd=/tmp/c/tui/w/.claude/worktrees/w1']
+   pwd=/tmp/c/tui/w/.claude/worktrees/w1

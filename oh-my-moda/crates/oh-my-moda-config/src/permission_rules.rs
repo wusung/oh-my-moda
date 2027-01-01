@@ -22,6 +22,7 @@ pub mod bash;
 pub mod web_fetch;
 mod mcp;
 pub use mcp::*;
+pub mod param;
 
 /// 規則所屬的清單。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -319,6 +320,10 @@ pub fn check_rule_in(rule: &str, list: RuleList) -> Result<(), String> {
     check_rule(rule)?;
     if is_open_allow(rule, list) {
         return Err("allow 規則的工具名稱只能在 mcp__<server>__ 之後使用 '*'；請逐一寫出工具名稱".to_string());
+    }
+    // 參數規則（REQ-401）要在路徑規則的檢查之前判定。
+    if let Some(verdict) = (list != RuleList::Allow).then(|| param::validate(rule)).flatten() {
+        return verdict;
     }
     let mcp = if list == RuleList::Allow { mcp_allow_rule_problem(rule) } else { None };
     mcp.or_else(|| crate::path_rules::advice::inert_reason(rule, list)).map_or(Ok(()), Err)

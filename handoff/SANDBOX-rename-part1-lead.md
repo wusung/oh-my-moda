@@ -71,3 +71,26 @@ D-375 已把既有檔案的寫入改為 `file_update::in_place::overwrite`，本
 4. D-435 於 D-375 合入後由 lead 請 pm 安排驗收。
 
 由 swe-20262792 在 D-375 修好後接著做，分支從 D-375 分支疊加。
+
+### swe-20262792（2027-01-01）：第 1 段執行結果
+
+工作在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-439-swe-20262792`（分支 D-439-swe-20262792，疊加 D-375 `e9459c4ea`），commit `dda4e1b25b`（前綴 `D-439:`）。
+
+**已改（導單做法 2～5；做法 1 已由 D-375 修好，本單刪除）：**
+- `in_place::write`（`crates/oh-my-moda-config/src/file_update/in_place.rs`）：既有檔原地寫入；建立時 `persist_noclobber` 不覆蓋，期間若出現佔位（沙箱）則改為原地寫入。新檔權限取 `permissions`/`created`，否則 umask。
+- `auth/store.rs`、`local_rules.rs`、`entry_edit.rs`、`local_choices.rs`、`plugin/state.rs`：改用 `in_place::write`，移除 temp＋rename，消除建檔競態。
+- `exit_worktree_tool/branch.rs`：持 `config.lock`，在沙箱內唯讀的狀態目錄副本上以 `git config --file` 修改，再用 `overwrite` 寫回 `.git/config`；`config.lock` 已存在時照現行錯誤處理；`git worktree add` 一律 `--no-track`。
+- `code_review/fix.rs` + `code_review/git.rs`：`--fix` patch 由 stdin 餵入，不落檔；套用前以 `git apply --numstat -z` 取目標；含沙箱受保護路徑（含改名／複製來源）整份拒絕並列檔名（`sandbox::protects`，清單來自 `sandbox/policy.rs`，未另抄）。
+- `setup_token.rs`：登出原地寫成 `{}`，不刪檔；回傳移除數語義不變（0/1）；讀取端視 `{}` 為未登入。
+
+**測試（前綴 `d439_`，真 `bwrap`，CI 上執行通過，非 `SKIPPED`）：**
+- 紅樹（`D-439-red`，僅測試、無修正）：`d439_exit_worktree_keeps_the_git_config_protected`（`.git/config` inode 改變）、`d439_logout_keeps_the_token_hidden`（刪檔）、`d439_fix_refuses_protected_paths`（未拒絕）、`d439_the_config_is_rewritten_in_place`（未持鎖原地寫）皆 FAILED；`d439_mcp_add_creates_over_a_placeholder` PASS（不涉修正）。
+- 綠樹（有修正）：cli `d439_` 3 passed（run 53031239493）、agent `--lib` `d439_` 2 passed（run 53030548871）、config `--lib` `d439_` 3 passed（run 53031743929）。
+
+**module_lint：** OK 1671；`cargo-limit.sh check -p oh-my-moda-config -p oh-my-moda-agent -p oh-my-moda-cli --tests` 通過。
+
+**D-6 rg 核對：** `rg 'persist\(|fs::rename|remove_file'` 非測試／非沙箱內部的產品寫入點僅 `auth/store.rs:45`（一次性遺留移除，導單豁免），其餘皆為 sandbox 內部操作，不影響主機端保護。導單列出的四處建檔競態寫入點（auth/store、local_rules、entry_edit、local_choices）已消除；plugin/state 亦改用 `in_place::write`。
+
+**原地寫入的風險**已寫進 `/home/ubuntu/Workspace/oh-my-moda-wt/D-439-swe-20262792/docs/notes/swe/D-439.md`（外層 docs/，不進 git）。
+
+請 lead 審查；審完後我停下，不開 PR、不合併、不移除 worktree。

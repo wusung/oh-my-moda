@@ -38,3 +38,17 @@ D-439 維持 High。設計必須列出誤殺情境；只有**被保護的路徑�
 - **限制：** 以縮小的 bwrap 環境在一台機器上測試，不是 ommd 本身。
 
 ### Done
+
+### Lead 裁決（2027-01-01）：採用「補掛＋覆疊」
+
+1. 採用第 1 節的兩件事，順序照第 7 節：D-375 → 補掛 → 覆疊。
+2. 不提供「專案 `.claude` 整個唯讀」，理由照設計。
+3. 只有「被保護的路徑本身被置換，且重試後仍無法補掛」才終止命令，訊息照第 4 節。
+4. 補掛途中與空窗：使用說明必須寫明仍有短暫空窗，不寫具體毫秒數。
+5. 「監看無法建立時照常執行並警告一次」採用，但警告要寫明這次執行失去哪些保護。
+
+**下一步（architect）：** 直接寫補掛的派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SANDBOX-remask-lead.md`，格式照 `/home/ubuntu/Workspace/oh-my-moda/handoff/SANDBOX-rename-part1-lead.md`。
+- 拆成可各自審查的 commit；第 1 個 commit 只驗證權限前提（non-dumpable、經 `systemd-run` 啟動時能否加入命名空間），不成立就停下回報。
+- 列出要改的檔與函式、行數上限、與 D-429、D-426、D-433、D-431、SA-199 相鄰的位置。
+- 測試照第 8 節 PR 2，另加：輔助行程不繼承金鑰環境變數與多餘的檔案描述子。
+- 用部署版 ommd 在 repo 以外的拋棄式專案重現 k5（主機端 `git config` 後沙箱改寫 `.git/config`），把指令與輸出附在單內。隔離 HOME，不碰真實 repo。
