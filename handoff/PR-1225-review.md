@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1225-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 7b79719b74538961c20fe9e3009471c0d55f3ae5
+**Review：** PASS
+
+**摘要：** SA-384（PR #1225，head 7b79719b74）實作 PR-B：`ommd mcp list/get/remove` 與 `/mcp` 列出外掛附 MCP 伺服器並標示來源；`mcp remove` 對 `plugin:` 開頭名稱回覆改用 plugin disable/uninstall 並 exit 1；`plugin validate` 復用 A1 `mcp::load` 規則，無效伺服器令整個外掛不載入並 exit 1，Found 訊息列入 MCP server 數量；`plugin install/update` 安裝後告知 MCP 伺服器並寫 mcp_notified=true，--json 新增 mcpServers/agents/commands（agents/commands 經 component_counts→unsupported::counts）；list/get 在健康檢查前呼叫 notify。與驗收條件 AC-333-09/12/13（REQ-333 FR-333-11/16/17）及合併單 B1/B2/B3 相符。無與任務無關的改動、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證；CI 端 lint 已於本 head 修正（module_lint OK、cargo check PASS、lib 測試 318 Pass/0 Fail，依合併單交付說明）。
+
+**備註：**
+- plugin_mcp.rs：`use crate::commands::mcp::config::{Listing, Scope};` 中 `Scope` 未被引用，僅造成編譯警告，不影響建置或行為；建議清理，不列為 FAIL。
+- list.rs：標題欄寬度擴為六欄，一般來源伺服列仍印五欄，屬對齊美觀問題，不影響判定。
