@@ -19,3 +19,23 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1191-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2377dcc6301180a19ef16a1627b06471e7e073b5
+**Review：** PASS
+
+判定摘要：PR #1191（D-414，head 2377dcc63）實作「managed 設定損毀時中止啟動、鍵型別錯誤取最嚴格值」，全部改動圍繞 D-414 驗收條件與 REQ-164 FR-164-10（2027-01-01 修訂）/REQ-167 AC-167-07，無與任務無關的改動，亦無 scripts／hooks／.claude／.github／AGENTS.md 變更，無備份暫存檔，無巢狀重複目錄，無衝突標記；docs/usage.md:4878 為既有 mTLS 文件並非本 PR 引入憑證。
+
+逐條核對 D-414 驗收條件：
+- managed 檔讀不到／非合法 JSON／頂層非物件／deniedModels 型別不可解讀 → 結束碼 1 不啟動（setup/managed_gate.rs、managed_policy.rs load/apply）；--safe-mode／--bare 同樣中止（can_recover 不包含它們）；錯誤僅印路徑與鍵名/行列，不印檔案內容（Abort 顯示與 unit 測試 unreadable_files_abort_without_quoting_content）。
+- --version／--help 在 managed_gate 之前即結束（main.rs 117-120、clap）；update／install／doctor 經 can_recover 放行；doctor 透過 doctor_warnings 列出中止原因（managed_gate.rs doctor_warnings）。
+- 鎖定類鍵型別錯誤取最嚴格值並警告、null 視為未設（managed_policy.rs apply 與 KEYS 表）。
+- availableModels 為 []／null／僅保留字 → 只剩管理者預設模型（policy_layers.rs resolve_available 與 provider/policy.rs model_allowed、admin_default_models）。
+- managed 啟動讀一次快照，執行中改檔不重讀（link_registry read_to_string/exists、managed_path is_absent 以 SNAPSHOT OnceLock 為準）。
+- 使用者層／專案層損毀行為不變（d179 assert_user_file_broken；managed_policy 僅作用於 managed 路徑）。
+
+測試：新增 d414_managed_abort.rs（240 行）與 managed_policy/tests.rs、policy_layers/tests.rs 單元測試；d174/d177/d179/sa359/sa395 對齊新啟動契約。相關測試於重推後已 QUICK PASS（d177 12 項、sa395 23 項），故不以「測試可能失敗」作為 FAIL 理由。
+
+無可重現的缺陷、無未達成驗收條件、無安全或資料遺失問題，故判 PASS。
+
+備註：
+- deniedModels 寫成含非字串元素的陣列（如 [5]）會過濾並警告而不中止；此為受測行為（managed_policy/tests.rs denied_models），與「直接為數字/布林/物件則中止」並列，屬設計取捨而非缺陷。
+- allowManagedHooksOnly 等鍵僅在此 PR 做型別收斂，實際執行面限制歸 REQ-167 後續落地，本 PR 不過度實作。
