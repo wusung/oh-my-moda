@@ -101,13 +101,18 @@ fn start_stub(target: &Path) -> (u16, Arc<Mutex<Vec<String>>>) {
     (port, requests)
 }
 
-/// `-p "write the file"`，攜帶 `extra` 旗標；回傳 (exit code, stderr, 檔案是否被寫入)。
-fn run_print(extra: &[&str]) -> (i32, String, bool) {
+/// `-p "write the file"`，攜帶 `extra` 旗標；`settings` 給值時寫入 `$HOME/.ommd/settings.json`。
+/// 回傳 (exit code, stderr, 檔案是否被寫入, 目標檔案路徑)。
+fn run_print_with_settings(settings: Option<&str>, extra: &[&str]) -> (i32, String, bool, PathBuf) {
     let home = tempfile::Builder::new().prefix("ommd-d446-home-").tempdir().unwrap();
     let memory = tempfile::Builder::new().prefix("ommd-d446-mem-").tempdir().unwrap();
     let proj = tempfile::Builder::new().prefix("ommd-d446-proj-").tempdir().unwrap();
     let proj_path: PathBuf = proj.path().canonicalize().unwrap();
     let target = proj_path.join("out.txt");
+    if let Some(s) = settings {
+        std::fs::create_dir_all(home.path().join(".ommd")).unwrap();
+        std::fs::write(home.path().join(".ommd/settings.json"), s).unwrap();
+    }
     let (port, _reqs) = start_stub(&target);
     let out = Command::new(BIN)
         .current_dir(&proj_path)
@@ -133,7 +138,14 @@ fn run_print(extra: &[&str]) -> (i32, String, bool) {
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stderr).to_string(),
         target.exists(),
+        target,
     )
+}
+
+/// `-p "write the file"`，攜帶 `extra` 旗標；回傳 (exit code, stderr, 檔案是否被寫入)。
+fn run_print(extra: &[&str]) -> (i32, String, bool) {
+    let (code, stderr, written, _target) = run_print_with_settings(None, extra);
+    (code, stderr, written)
 }
 
 #[test]
@@ -193,5 +205,29 @@ fn d446_flag_overrides_permission_mode() {
     assert!(
         stderr.contains("--dangerously-skip-permissions") && stderr.contains("bypassPermissions"),
         "同時給 --permission-mode 時以旗標為準，並應於 stderr 印一行說明；stderr: {stderr}"
+    );
+}
+
+/// 旗標不得繞過 deny 規則：帶旗標且設定有 deny 規則時 write 命令不得執行；
+/// 只拿掉 deny 規則的對照組，同樣的旗標應放行。
+#[test]
+fn d446_flag_keeps_deny_rules() {
+    let (code, stderr, written, _target) = run_print_with_settings(
+        Some(r#"{"permissions": {"deny": ["Write"]}}"#),
+        &["--dangerously-skip-permissions"],
+    );
+    assert_eq!(code, 0, "deny 規則生效時程序仍應正常結束；stderr: {stderr}");
+    assert!(
+        !written,
+        "旗標不得繞過 deny 規則：write 命令不得建立檔案；stderr: {stderr}"
+    );
+
+    // 對照組：相同旗標，不設 deny 規則 → 放行並寫入檔案
+    let (code, stderr, written, _target) =
+        run_print_with_settings(Some(r#"{"permissions": {}}"#), &["--dangerously-skip-permissions"]);
+    assert_eq!(code, 0, "沒有 deny 規則時旗標應放行並正常結束；stderr: {stderr}");
+    assert!(
+        written,
+        "沒有 deny 規則時 bash/write 工具應執行並寫入檔案；stderr: {stderr}"
     );
 }
