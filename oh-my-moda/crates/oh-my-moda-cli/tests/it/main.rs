@@ -280,7 +280,6 @@ mod d339_config_secrets;
 // d375
 // d377
 mod d378_plans_dir_scope;
-mod d408_subagent_send;
 // d382
 // d383
 mod d383_skill_allow_trust;
@@ -301,8 +300,10 @@ mod d384_plan_write_asks;
 // d405
 mod d405_hook_if;
 // d406
+mod d406_defer_refused;
 // d407
 // d408
+mod d408_subagent_send;
 // d409
 // d410
 // d411
@@ -600,6 +601,7 @@ mod sa381_agent_files;
 mod sa381_agent_limits;
 mod sa381_permission_mode;
 mod sa383_unsupported_components;
+// sa384
 mod sa384_plugin_mcp;
 mod sa384_plugin_mcp_policy;
 mod sa390_agent_skills;

@@ -10,6 +10,7 @@ use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_hooks::{claude_tool_name, HookPaths, PreToolUseDecision};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::Value;
+use std::io::IsTerminal;
 
 /// 影響權限判定的 hook 決策，以及 hook 執行後檢查的損失。
 #[derive(Debug, Clone, Default)]
@@ -59,6 +60,11 @@ impl Prepared {
             crate::tool_render::render_notice(notice);
         }
     }
+}
+
+/// 只有有人在終端機前的互動模式可以忽略 `defer`（D-406）。`headless`：`-p` 或遠端控制。
+fn can_ignore_defer(headless: bool, tty: bool) -> bool {
+    !headless && tty
 }
 
 impl HookGate {
@@ -158,8 +164,19 @@ impl AgenticLoop {
                 prepared.hook.vote = HookVote::Ask;
                 prepared.hook.ask = HookAsk { reason, source: outcome.source.to_string() };
             }
-            // `defer` 尚未支援（REQ-169），照沒有決策處理。
-            PreToolUseDecision::Unset | PreToolUseDecision::Defer => {}
+            PreToolUseDecision::Unset => {}
+            // `defer` 尚未支援（D-406）。沒有人在場時（`-p`、遠端控制、stdin 不是終端機）一律拒絕，
+            // 不讓 allow 規則或 bypass 執行要求暫停的工具。
+            // 同一回合多個呼叫時 FR-169-03 與 CC 是忽略；SA-169 完整實作前先拒絕。訊息不含理由與參數。
+            PreToolUseDecision::Defer if !can_ignore_defer(self.unattended(), std::io::stdin().is_terminal()) => {
+                prepared.denied = Some(format!("Hook deferred tool {}: deferred tool calls are not supported yet", call.name));
+            }
+            // 互動模式忽略並告知使用者（FR-169-02），照一般權限流程。
+            PreToolUseDecision::Defer => prepared.notices.push(format!(
+                "\"defer\" is not supported in interactive mode: PreToolUse:{} hook {}; the tool follows the normal permission flow",
+                claude_tool_name(&call.name),
+                outcome.source
+            )),
         }
         // SA-346 批次 1c：`{"continue": false}` 要求結束回合，理由預設「Execution stopped by PreToolUse hook」。
         // `ask` 需使用者先回答，登記遞延到核准後（見 tool_call.rs）；其餘決策在此先登記。
@@ -180,6 +197,10 @@ impl AgenticLoop {
         prepared.system_messages = outcome.system_messages;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared
+    }
+
+    fn unattended(&self) -> bool {
+        self.settings.permissions.headless || self.settings.permissions.remote
     }
 
     /// 顯示 hook 的失敗提示與 `systemMessage`。每次工具呼叫只顯示一次：
