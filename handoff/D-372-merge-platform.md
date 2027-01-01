@@ -26,3 +26,5 @@ Commit `5196815dd`（之後只併入 main，修正 main 帶來的 lint 錯誤；
 - oh-my-moda-cli `safe_mode`：58 項通過（run 53011328549）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1141 a2a3a2eda6669d9ebd902c85a80a490cc27a6dcb（pr_merge.py）
