@@ -7,8 +7,10 @@ use crate::agent::Agent;
 use crate::cli_session_store::SessionStore;
 use crate::history::{HistoryEntry, HistoryRecorder};
 use crate::system_reminder;
+use crate::tool::output_limit::store::ToolResults;
 use oh_my_moda_hooks::{Hooks, PromptContext, SessionStartInput, SessionStartOutcome};
 use std::path::PathBuf;
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// 每一筆紀錄的開頭；`system_reminder::wrap` 會先加上標記與換行。
@@ -20,6 +22,8 @@ pub struct SessionStartHooks {
     session_id: String,
     scratchpad_dir: Option<PathBuf>,
     recorder: Option<HistoryRecorder>,
+    /// 過長內容的存檔位置；取得時的會話，`/clear` 與恢復之後是新的會話。
+    tool_results: Arc<ToolResults>,
     source: &'static str,
     model: Option<String>,
 }
@@ -27,12 +31,13 @@ pub struct SessionStartHooks {
 impl Agent {
     /// 沒有符合的 hook 時為 `None`。`model` 只在互動模式提供（同 Claude Code）。
     pub fn session_start_hooks(&self, session_id: String, source: &'static str, model: Option<String>) -> Option<SessionStartHooks> {
-        let hooks = Hooks::new(self.settings.as_ref().clone()).with_plugins(self.plugin_hooks()).with_agent(self.agent_hooks());
+        let hooks = agent_hooks(self);
         hooks.has_session_start(source).then(|| SessionStartHooks {
             hooks,
-            session_id: self.event_session_id.clone().or_else(|| self.session_id.map(|id| id.to_string())).unwrap_or(session_id),
+            session_id: hook_session_id(self, session_id),
             scratchpad_dir: self.scratchpad_dir.clone(),
             recorder: self.history_recorder.clone(),
+            tool_results: Arc::clone(&self.tool_results),
             source,
             model,
         })
@@ -43,6 +48,18 @@ impl Agent {
         let resumed = self.history_recorder.as_ref().is_some_and(|r| !r.full_snapshot().is_empty());
         if resumed { "resume" } else { "startup" }
     }
+}
+
+/// 給 `SessionStart` 與 `SessionEnd` 共用：從 agent 取得設定、外掛與代理定義的 hook。
+pub(super) fn agent_hooks(agent: &Agent) -> Hooks {
+    Hooks::new(agent.settings.as_ref().clone())
+        .with_plugins(agent.plugin_hooks())
+        .with_agent(agent.agent_hooks())
+}
+
+/// hook 收到的會話 ID；agent 沒有會話時用 `fallback`。
+pub(super) fn hook_session_id(agent: &Agent, fallback: String) -> String {
+    agent.event_session_id.clone().or_else(|| agent.session_id.map(|id| id.to_string())).unwrap_or(fallback)
 }
 
 impl SessionStartHooks {
@@ -72,7 +89,7 @@ impl SessionStartHooks {
         let Some(recorder) = self.recorder.as_ref().filter(|_| !contexts.is_empty()) else { return };
         let parts = contexts.iter().map(|context| {
             let kind = if context.plain { "success" } else { "additional context" };
-            system_reminder::wrap(&format!("SessionStart:{} hook {kind}: {}", self.source, stop_hook::shorten(&context.text)))
+            system_reminder::wrap(&format!("SessionStart:{} hook {kind}: {}", self.source, stop_hook::shorten_into(&context.text, Some(&self.tool_results))))
         });
         recorder.record(HistoryEntry::Injected { text: parts.collect::<Vec<_>>().join("\n") });
     }

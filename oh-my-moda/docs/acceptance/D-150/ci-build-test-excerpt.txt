@@ -1,0 +1,13 @@
+build-test	cargo test	2026-12-31T16:07:11.7358718Z ^[[36;1mecho "ommd-ci: nextest" | tee "$RUNNER_TEMP/test.log"^[[0m
+build-test	cargo test	2026-12-31T16:07:11.7359463Z ^[[36;1mcargo nextest run --tool-config-file "ommd-ci:$cfg" --workspace --no-fail-fast --color never 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rn=${PIPESTATUS[0]}^[[0m
+build-test	cargo test	2026-12-31T16:07:11.7360030Z ^[[36;1mecho "ommd-ci: doctest" | tee -a "$RUNNER_TEMP/test.log"^[[0m
+build-test	cargo test	2026-12-31T16:07:11.7360474Z ^[[36;1mcargo test --workspace --doc --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rd=${PIPESTATUS[0]}^[[0m
+build-test	cargo test	2026-12-31T16:07:11.7360886Z ^[[36;1mecho "ommd-ci: end nextest=$rn doctest=$rd"^[[0m
+build-test	cargo test	2026-12-31T16:07:11.7485253Z ommd-ci: nextest
+build-test	cargo test	2026-12-31T16:08:22.2218467Z     Starting 8735 tests across 15 binaries (11 tests skipped)
+build-test	cargo test	2026-12-31T16:08:33.1381106Z         LEAK [   0.215s] (1564/8735) oh-my-moda-agent tool::sandbox::owner::tests::sandboxes_are_found_by_an_exact_argument
+build-test	cargo test	2026-12-31T16:08:33.4172753Z         LEAK [   0.238s] (1636/8735) oh-my-moda-agent tool::sandbox::registry::tests::a_living_sandbox_keeps_its_registration
+build-test	cargo test	2026-12-31T16:29:02.7781323Z      Summary [1240.557s] 8735 tests run: 8735 passed (1 slow, 2 leaky), 11 skipped
+build-test	cargo test	2026-12-31T16:29:03.0185111Z ommd-ci: doctest
+build-test	cargo test	2026-12-31T16:29:06.4656765Z ommd-ci: end nextest=0 doctest=0
+build-test	summary	2026-12-31T16:29:06.4696844Z ^[[36;1m  echo "- doctest：$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: ok\." || true) 個 crate ok、$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: FAILED\." || true) 個 FAILED"^[[0m

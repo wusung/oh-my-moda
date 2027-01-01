@@ -1,0 +1,12 @@
+nobg-500               rc=1 elapsed=3s mainreqs=1 notes=[0] log=['main-req1-HTTP500@2s'] bashMarker=False
+    results=[('success', True, 'API Error: 500 boom. This is a server-si')]
+    tasks=[]
+agent-both-500         rc=1 elapsed=9s mainreqs=3 notes=[0, 0, 1] log=['main-req2-HTTP500@2s', 'CHILDGO-answered@8s', 'main-req3-HTTP500@9s'] bashMarker=False
+    results=[('success', True, 'API Error: 500 boom. This is a server-si'), ('success', True, 'API Error: 500 boom. This is a server-si')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]
+agent-both-500-json    rc=1 elapsed=9s mainreqs=3 notes=[0, 0, 1] log=['main-req2-HTTP500@2s', 'CHILDGO-answered@8s', 'main-req3-HTTP500@9s'] bashMarker=False
+    results=[('success', True, 'API Error: 500 boom. This is a server-si')]
+    tasks=[]
+agent-notif-500        rc=1 elapsed=7s mainreqs=3 notes=[0, 0, 1] log=['CHILDGO-answered@7s', 'main-req3-HTTP500@7s'] bashMarker=False
+    results=[('success', False, 'T2'), ('success', True, 'API Error: 500 boom. This is a server-si')]
+    tasks=[('task_started', None), ('task_updated', None), ('task_notification', 'completed')]

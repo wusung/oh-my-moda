@@ -1,0 +1,60 @@
+## small.png rc=0 stdout_base64_runs=0
+   res image:image/png 78B (20, 10)
+## wide.png rc=0 stdout_base64_runs=0
+   res image:image/png 552B (2000, 50)
+## huge-dim.png rc=0 stdout_base64_runs=0
+   res image:image/png 17985B (1932, 1932)
+## noise.png rc=0 stdout_base64_runs=0
+   res image:image/jpeg 491963B (1900, 1900)
+## anim.gif rc=0 stdout_base64_runs=0
+   res image:image/gif 68B (2, 2)
+## mib128.png rc=0 stdout_base64_runs=0
+   ERR File is too large to read as an image (the limit is 128MB): /tmp/w/mib128.png. If it is an image, resize it or export a smaller copy, then read that.
+## mb128.png rc=0 stdout_base64_runs=0
+   res image:image/png 77B (2, 2)
+## mb20.png rc=0 stdout_base64_runs=0
+   res image:image/png 77B (2, 2)
+## p3 rc=0 stdout_base64_runs=0
+   res PDF file read: /tmp/w/p3.pdf (481 bytes) + document:application/pdf 481B 
+## p10 rc=0 stdout_base64_runs=0
+   res PDF file read: /tmp/w/p10.pdf (1.1KB) + document:application/pdf 1113B 
+## p11 rc=0 stdout_base64_runs=0
+   res PDF pages extracted: 10 page(s) from /tmp/w/p11.pdf (1.2KB). This PDF has 11 pages. These are pages 1-10. Use the pages parameter to read other pages (e.g., pages: "11-11"). + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (
+## p25 rc=0 stdout_base64_runs=0
+   res PDF pages extracted: 10 page(s) from /tmp/w/p25.pdf (2.4KB). This PDF has 25 pages. These are pages 1-10. Use the pages parameter to read other pages (e.g., pages: "11-20"). + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (
+## p25 pages=1-5 rc=0 stdout_base64_runs=0
+   res PDF pages extracted: 5 page(s) from /tmp/w/p25.pdf (2.4KB) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278)
+## p25 pages=1-20 rc=0 stdout_base64_runs=0
+   res PDF pages extracted: 20 page(s) from /tmp/w/p25.pdf (2.4KB) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 2
+## p25 pages=1-21 rc=0 stdout_base64_runs=0
+   ERR <tool_use_error>Page range "1-21" exceeds maximum of 20 pages per request. Please use a smaller range.</tool_use_error>
+## p25 pages=1-25 rc=0 stdout_base64_runs=0
+   ERR <tool_use_error>Page range "1-25" exceeds maximum of 20 pages per request. Please use a smaller range.</tool_use_error>
+## p25 pages=5-1 rc=0 stdout_base64_runs=0
+   ERR <tool_use_error>Invalid pages parameter: "5-1". Give one page ("3") or one range ("1-5"), not a list. To read several pages or ranges, read each one separately. Pages are 1-indexed.</tool_use_error>
+## p25 pages=0 rc=0 stdout_base64_runs=0
+   ERR <tool_use_error>Invalid pages parameter: "0". Give one page ("3") or one range ("1-5"), not a list. To read several pages or ranges, read each one separately. Pages are 1-indexed.</tool_use_error>
+## p25 pages=3 rc=0 stdout_base64_runs=0
+   res PDF pages extracted: 1 page(s) from /tmp/w/p25.pdf (2.4KB) + image:image/jpeg 1923B (278, 278)
+## p25 pages=26 rc=0 stdout_base64_runs=0
+   ERR Requested page 26 is outside the document (PDF has 25 pages). Use a range within 1-25, maximum 20 pages per request (e.g. pages: "1-20").
+## p25 pages=24-30 rc=0 stdout_base64_runs=0
+   res PDF pages extracted: 2 page(s) from /tmp/w/p25.pdf (2.4KB) + image:image/jpeg 1923B (278, 278) + image:image/jpeg 1923B (278, 278)
+## no-pdftoppm rc=0 stdout_base64_runs=0
+   ERR pdftoppm is not installed. Install poppler-utils (e.g. `brew install poppler` or `apt-get install poppler-utils`) to enable PDF page rendering.
+## deny rc=0 stdout_base64_runs=0
+   ERR <tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>
+## deny-missing rc=0 stdout_base64_runs=0
+   ERR <tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>
+## read-then-edit rc=0 stdout_base64_runs=0
+   res image:image/png 78B (20, 10)
+   ERR File has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. 
+## text-model-png-ext-mismatch rc=0 stdout_base64_runs=0
+   res image:image/png 78B (20, 10)
+## fake.png rc=0 stdout_base64_runs=0
+   ERR File has an image extension but its content is not a valid PNG/JPEG/GIF/WebP. Detected: unrecognized bytes (hex: 6e 6f 74 20 61 6e 20 69). This usually means a download saved an error/login page instead of the image. Use `file "/tmp/w/fake.png"` to confirm, or
+## hook+stream-json rc=0 stdout_base64_runs=2
+   res image:image/jpeg 491963B (1900, 1900)
+   hook: 656633 {"session_id":"526a760c-708d-450f-a7fb-c0b0b0f6b242","transcript_path":"/tmp/h/.claude/projects/-tmp-w/526a760c-708d-450f-a7fb-c0b0b0f6b242.jsonl","cwd":"/tmp/w","prompt_id":"3dea0849-4c27-4fdf-b90d-77f6f0bf9291","permission_mode":"acceptEdits","effort":{"level":"medium"},"model":"claude-opus-5-6","context_window":{"context_window_size":1000000},"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"/tmp/w/noise.png"},"tool_response":{"type":"image","file":{"base64":"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAD0qLjYuJj02MjZFQT1JXJpkXFRUXLyGjm+a38Tq5tvE19P2////9v///9PX////////////7
+
+   stream-json 長度 1319060

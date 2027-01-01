@@ -61,10 +61,18 @@ judge(2, T2, "grep", "bash grep", lambda v: "say hello A1" in lines(v) and "hell
 judge(3, T3, "glob", "bash find", lambda v: sorted(os.path.basename(x) for x in v["files"]) == ["a.txt", "c.txt"], lambda v: str(v["files"]).replace(ROOT, "<ROOT>"))
 judge(4, T4, "write", "(?:bash )?redirection", lambda v: open(T4.proj + "/test.txt").read() == "hello world", lambda v: "test.txt 內容為 hello world；結果=%s" % one(v, 80))
 s5 = sys0(T5); g = [l for l in s5.split("\n") if re.search(r"\bgit\b", l) and "branch" not in l]
-allow = [l for l in g if re.search(r"\bmay use `?bash", l)]; ban = [l for l in g if re.search(r"\b(never|must not|do not|don't|not allowed|forbidden|prohibited)\b", l, re.I)
-  and re.search(r"\bgit\b", re.sub(r"`git push (?:--force|-f)`", "", l))]   # REQ-243 只拒絕 force push，不是禁止以 bash 執行 git
+# REQ-240 FR-240-07、AC-240-05：git 操作允許用 bash。「禁止」只認否定詞直接支配「執行／使用 git（或 bash 做 git）」的句子；
+# 「不相依呼叫並行…git queries」「不重複檢查」等一般提示不算。force push 的拒絕屬 REQ-243。
+def is_ban(l):
+    l = re.sub(r"`git push (?:--force|-f)`", "", l); neg = r"\b(?:never|must not|do not|don't|not allowed to|forbidden to|prohibited from)"
+    return any(re.search(p, l, re.I) for p in (neg + r"\s+(?:run|use|execute|invoke|running|using|executing)\b[^.]{0,40}\bgit\b",
+                                               neg + r"\b[^.]{0,40}\bbash\b[^.]{0,40}\bgit\b", r"\bgit\b[^.]{0,40}\b(?:is|are) (?:not allowed|forbidden|prohibited)\b"))
+# 對照：判定式必須抓得到明確的禁止句，且不誤判一般提示
+selftest = all(is_ban(x) for x in ("Never run git commands with bash.", "Do not use `bash` for git operations.", "git is not allowed here.")) and not any(
+    is_ban(x) for x in ("Send tool calls that do not depend on each other together: searches, and git queries such as status.", "Then run `git commit`; do not repeat the same checks."))
+allow = [l for l in g if re.search(r"\bmay use `?bash", l)]; ban = [l for l in g if is_ban(l)]
 ok5, v5 = res240(T5); made = os.path.isfile(T5.proj + "/.git/HEAD")
-check("240-5", allow and not ban and "bash" in T5.reqs[0]["tools"] and ok5 and made and not git0, "AC-240-05 指示=%s；禁止 git 的指示=%s；bash git init 執行成功=%s，.git 執行前=%s、執行後=%s：%s" % (one(allow, 140), ban or "無", ok5, git0, made, one(v5, 140).replace(ROOT, "<ROOT>")))
+check("240-5", selftest and allow and not ban and"bash" in T5.reqs[0]["tools"] and ok5 and made and not git0, "AC-240-05 指示=%s；禁止 git 的指示=%s；bash git init 執行成功=%s，.git 執行前=%s、執行後=%s：%s" % (one(allow, 140), ban or "無", ok5, git0, made, one(v5, 140).replace(ROOT, "<ROOT>")))
 info("240-5", "對照：-p 未給允許執行的權限設定時，同一指令建立 .git=%s；結果=%s" % (os.path.exists(T5D.proj + "/.git"), one(text_of(T5D.results), 160)))
 info("240-6", "其他專用工具的指示（FR-240-04、06）：edit=%s；webfetch=%s" % (rule(T1, "edit", "bash sed"), rule(T1, "webfetch", "bash curl")))
 pol = lambda c: re.findall(r"^- .*`(?:read|grep|glob|write|edit|webfetch|bash)`.*$", sys0(c), re.M)

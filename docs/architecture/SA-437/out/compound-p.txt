@@ -1,0 +1,43 @@
+if-int-p           block=True -p  cmd='if true; then cat in.txt; fi'  result=err=False "INSIDE E"
+if-ext-p           block=True -p  cmd='if true; then cat /tmp/p/ext/secret; fi'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+if-int-noblock-p   block=False -p  cmd='if true; then cat in.txt; fi'  result=err=False "INSIDE E"
+for-int-p          block=True -p  cmd='for i in 1; do cat in.txt; done'  result=err=False "INSIDE E"
+for-ext-p          block=True -p  cmd='for i in 1; do cat /tmp/p/ext/secret; done'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+for-int-noblock-p  block=False -p  cmd='for i in 1; do cat in.txt; done'  result=err=False "INSIDE E"
+forvar-int-p       block=True -p  cmd='for f in in.txt; do cat "$f"; done'  result=err=True "A variable in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command the shel
+forvar-ext-p       block=True -p  cmd='for f in /tmp/p/ext/secret; do cat "$f"; done'  result=err=True "A variable in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command the shel
+forvar-int-noblock-p block=False -p  cmd='for f in in.txt; do cat "$f"; done'  result=err=False "INSIDE E"
+brace-int-p        block=True -p  cmd='{ cat in.txt; }'  result=err=True "A group in braces or double parentheses in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDi
+brace-ext-p        block=True -p  cmd='{ cat /tmp/p/ext/secret; }'  result=err=True "A group in braces or double parentheses in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDi
+brace-int-noblock-p block=False -p  cmd='{ cat in.txt; }'  result=err=False "INSIDE E"
+subst-int-p        block=True -p  cmd='echo $(cat in.txt)'  result=err=True "A nested command in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command th
+subst-ext-p        block=True -p  cmd='echo $(cat /tmp/p/ext/secret)'  result=err=True "A nested command in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command th
+subst-int-noblock-p block=False -p  cmd='echo $(cat in.txt)'  result=err=False "INSIDE E"
+substq-int-p       block=True -p  cmd='echo "$(cat in.txt)"'  result=err=True "Quoted text in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command the she
+substq-ext-p       block=True -p  cmd='echo "$(cat /tmp/p/ext/secret)"'  result=err=True "Quoted text in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command the she
+substq-int-noblock-p block=False -p  cmd='echo "$(cat in.txt)"'  result=err=False "INSIDE E"
+assign-int-p       block=True -p  cmd='x=$(cat in.txt); echo ok'  result=err=False "ok"
+assign-ext-p       block=True -p  cmd='x=$(cat /tmp/p/ext/secret); echo ok'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+assign-int-noblock-p block=False -p  cmd='x=$(cat in.txt); echo ok'  result=err=False "ok"
+and-int-p          block=True -p  cmd='true && cat in.txt'  result=err=False "INSIDE E"
+and-ext-p          block=True -p  cmd='true && cat /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+and-int-noblock-p  block=False -p  cmd='true && cat in.txt'  result=err=False "INSIDE E"
+pipe-int-p         block=True -p  cmd='cat in.txt | head -n1'  result=err=False "INSIDE E"
+pipe-ext-p         block=True -p  cmd='cat /tmp/p/ext/secret | head -n1'  result=err=True "This Bash command contains multiple operations. The following part requires approval: cat /tmp/p/ext/secret"
+pipe-int-noblock-p block=False -p  cmd='cat in.txt | head -n1'  result=err=False "INSIDE E"
+semi-int-p         block=True -p  cmd='echo a; cat in.txt'  result=err=False "a\nINSIDE E"
+semi-ext-p         block=True -p  cmd='echo a; cat /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+semi-int-noblock-p block=False -p  cmd='echo a; cat in.txt'  result=err=False "a\nINSIDE E"
+bashsh-int-p       block=True -p  cmd='bash x.sh in.txt'  result=err=False "INSIDE E"
+bashsh-ext-p       block=True -p  cmd='bash x.sh /tmp/p/ext/secret'  result=err=True "bash names '/tmp/p/ext/secret', outside the working directories, which the read block does not allow without asking (permissions.blockReadsOutsideWor
+bashsh-int-noblock-p block=False -p  cmd='bash x.sh in.txt'  result=err=False "INSIDE E"
+dotsh-int-p        block=True -p  cmd='./x.sh in.txt'  result=err=False "INSIDE E"
+dotsh-ext-p        block=True -p  cmd='./x.sh /tmp/p/ext/secret'  result=err=True "x.sh names '/tmp/p/ext/secret', outside the working directories, which the read block does not allow without asking (permissions.blockReadsOutsideWor
+dotsh-int-noblock-p block=False -p  cmd='./x.sh in.txt'  result=err=False "INSIDE E"
+source-int-p       block=True -p  cmd='source ./x.sh in.txt'  result=err=True "'source' can run other commands, which can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comm
+source-ext-p       block=True -p  cmd='source ./x.sh /tmp/p/ext/secret'  result=err=True "'source' can run other commands, which can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comm
+source-int-noblock-p block=False -p  cmd='source ./x.sh in.txt'  result=err=False "INSIDE E"
+bashc-int-p        block=True -p  cmd='bash -c "cat in.txt"'  result=err=True "bash runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comma
+bashc-ext-p        block=True -p  cmd='bash -c "cat /tmp/p/ext/secret"'  result=err=True "bash runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comma
+bashc-int-noblock-p block=False -p  cmd='bash -c "cat in.txt"'  result=err=False "INSIDE E"
+extscript-p        block=True -p  cmd='bash /tmp/p/ext/x.sh'  result=err=True "bash names '/tmp/p/ext/x.sh', outside the working directories, which the read block does not allow without asking (permissions.blockReadsOutsideWorki

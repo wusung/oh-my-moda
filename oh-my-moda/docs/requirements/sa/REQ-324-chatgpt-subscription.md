@@ -43,7 +43,7 @@
 - **FR-324-12 首次說明：** 登入成功後顯示一次：符合條件的請求會使用 ChatGPT 訂閱額度，對話內容會送到 OpenAI，用量在 https://chatgpt.com/settings/usage 管理。
 
 ## 三、憑證
-- **FR-324-13 保存：** 帳號存於 `~/.ommd/.chatgpt.json`，與 `.credentials.json` 分開（舊版 ommd 改寫後者會丟掉不認得的欄位，並可能蓋掉剛更新的 refresh token）。每組 client ID 與身分各一筆，包含 token、scope、到期時間。同一個電子郵件可能有多筆，不得合併或覆蓋。
+- **FR-324-13 保存：** 帳號存於 `~/.ommd/chatgpt/accounts.json`（lead 2026-12-31 裁決），與 `.credentials.json` 分開（舊版 ommd 改寫後者會丟掉不認得的欄位，並可能蓋掉剛更新的 refresh token）。每組 client ID 與身分各一筆，包含 token、scope、到期時間。同一個電子郵件可能有多筆，不得合併或覆蓋。
 - **FR-324-14 多帳號：** 已有帳號時，`auth login --provider chatgpt` 可選擇既有帳號或新增帳號。同時只有一個使用中的帳號，新帳號驗證完成後才切換。`auth status` 列出全部並標示使用中者。
 - **FR-324-15 更新 token：**
   - access token 有效 1 小時，refresh token 30 天且每次更新都會換新。到期前更新。`earliest_refresh_at` 未到時不更新，沿用現有 access token；端點以 401 拒絕該 token 時也不更新，顯示原錯誤並提示重新登入。

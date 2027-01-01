@@ -31,3 +31,5 @@ Commit `4bddb80c7`：
 - oh-my-moda-cli `d276_`：14 項通過（run 52994844111）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1117 935fd1ead3ec2b9548f61db87d9f1464391bcf13（pr_merge.py）

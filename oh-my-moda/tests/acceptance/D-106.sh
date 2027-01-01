@@ -67,8 +67,9 @@ class H(http.server.BaseHTTPRequestHandler):
         except Exception: req = {}
         with LOCK:
             n = len([f for f in os.listdir(REQD) if f.endswith(".json")]) + 1
+            tr = any(isinstance(c, dict) and c.get("type") == "tool_result" for m in req.get("messages", []) if isinstance(m.get("content"), list) for c in m["content"])
             with open(os.path.join(REQD, "%03d.json" % n), "w") as f:
-                f.write(json.dumps({"n": n, "t": time.time(), "path": self.path, "model": req.get("model"), "stream": bool(req.get("stream"))}))
+                f.write(json.dumps({"n": n, "t": time.time(), "path": self.path, "model": req.get("model"), "stream": bool(req.get("stream")), "tool_result": tr}))
         model = req.get("model", "moda"); moda = self.path.endswith("/chat/completions")
         if model in SC.get("models", {}): a = SC["models"][model]
         elif n - 1 < len(SC.get("seq", [])): a = SC["seq"][n - 1]
@@ -235,15 +236,24 @@ start_stub 21b '{"last":{"k":"hang","s":20}}' '{}'
 run 21b OMMD_MODEL_READ_TIMEOUT_SECS=2 -- -p "d106 21b"
 [ "$(nreq 21b)" = 2 ] && [ "$(rcof 21b)" != 0 ] && ok AC-168-21b "連續 2 次 read timeout：請求 2 後失敗" || ng AC-168-21b "請求=$(nreq 21b) rc=$(rcof 21b)"
 
-# ── AC-168-22 已輸出不重試 ───────────────────────────────────────
+# ── AC-168-22 已輸出後的處理（FR-168-18、27、28）────────────────
+# 22a＝AC-168-22(a)：只收到部分文字（無區塊完成）後斷線 → 重送；-p text 的 stdout 不得含被放棄的文字（FR-168-27）。
 start_stub 22a '{"seq":[{"k":"sse","parts":["msg","text"]}],"last":{"k":"ok"}}' '{}'
 run 22a -- -p "d106 22a"
-[ "$(nreq 22a)" = 1 ] && [ "$(rcof 22a)" != 0 ] && [ "$(outall 22a | grep -o PARTIAL-D106 | wc -l)" -le 1 ] \
-  && ok AC-168-22a "收到文字後斷線：請求 1、失敗、文字不重複" || ng AC-168-22a "請求=$(nreq 22a) rc=$(rcof 22a)"
+[ "$(nreq 22a)" = 2 ] && [ "$(rcof 22a)" = 0 ] && grep -q STUB-OK "$ROOT/22a/out" && ! grep -q PARTIAL-D106 "$ROOT/22a/out" \
+  && ok AC-168-22a "部分文字後斷線、第二次 200：請求 2、rc 0、stdout 只有第二次的文字" || ng AC-168-22a "請求=$(nreq 22a) rc=$(rcof 22a) stdout=$(head -c 200 "$ROOT/22a/out")"
+# 22c＝AC-168-22(b)：22a 的同一時點改為 overloaded_error → 只送 1 個請求並失敗（對照：斷線才重送）。
+start_stub 22c '{"seq":[{"k":"sse","parts":["msg","text","err:overloaded_error"]}],"last":{"k":"ok"}}' '{}'
+run 22c -- -p "d106 22c"
+[ "$(nreq 22c)" = 1 ] && [ "$(rcof 22c)" != 0 ] && [ "$(outall 22c | grep -o PARTIAL-D106 | wc -l)" -le 1 ] \
+  && ok AC-168-22c "部分文字後 overloaded_error：請求 1、失敗、文字不重複" || ng AC-168-22c "請求=$(nreq 22c) rc=$(rcof 22c)"
+# 22b＝AC-168-22(c)：完成一個 tool_use 後 overloaded_error → 不重送原請求，工具恰執行 1 次，帶工具結果送下一個請求。
 start_stub 22b "{\"mark\":\"$ROOT/22b/mark\",\"seq\":[{\"k\":\"sse\",\"parts\":[\"msg\",\"tool_done\",\"err:overloaded_error\"]}],\"last\":{\"k\":\"ok\"}}" '{}'
 run 22b -- --settings "$ROOT/bypass.json" -p "d106 22b"
 M22=$(cat "$ROOT/22b/mark" 2>/dev/null | wc -l)
-[ "$(nreq 22b)" = 1 ] && [ "$M22" -le 1 ] && ok AC-168-22b "收到完成的 tool_use 後 overloaded_error：請求 1；工具執行 $M22 次（≤1）" || ng AC-168-22b "請求=$(nreq 22b) 工具執行=$M22 rc=$(rcof 22b)"
+TR22=$(jq -r '.tool_result' "$ROOT/22b/req/001.json" "$ROOT/22b/req/002.json" 2>/dev/null | tr '\n' ,)
+[ "$(nreq 22b)" = 2 ] && [ "$M22" = 1 ] && [ "$TR22" = "false,true," ] && [ "$(rcof 22b)" = 0 ] \
+  && ok AC-168-22b "完成的 tool_use 後 overloaded_error：工具執行 1 次；第 2 個請求帶 tool_result、rc 0" || ng AC-168-22b "請求=$(nreq 22b) 工具執行=$M22 tool_result=$TR22 rc=$(rcof 22b)"
 
 # ── AC-168-23 只有 thinking ──────────────────────────────────────
 start_stub 23a '{"seq":[{"k":"sse","parts":["msg","think"]}],"last":{"k":"ok"}}' '{}'
@@ -306,9 +316,16 @@ run 28b -- -p --output-format json "d106 28b"
   && grep -q 'retrying in' "$ROOT/28b/err" && ok AC-168-28b "json：stdout 為單一合法 JSON 物件，提示在 stderr" || ng AC-168-28b "rc=$(rcof 28b) stdout 物件數=$(jq -s 'length' "$ROOT/28b/out" 2>/dev/null)"
 start_stub 28c '{"seq":[{"k":"http","status":429}],"last":{"k":"ok"}}' '{}'
 run 28c -- -p --output-format stream-json --verbose "d106 28c"
-if [ "$(rcof 28c)" = 0 ] && ! grep -q api_retry "$ROOT/28c/out" && grep -q 'retrying in' "$ROOT/28c/err" && jq -c . "$ROOT/28c/out" >/dev/null 2>&1; then
-  ok AC-168-28c "stream-json：stdout 無新增事件（無 api_retry）、stdout 全為合法 JSON 行、提示在 stderr"
-else ng AC-168-28c "rc=$(rcof 28c)"; fi
+# FR-168-29、AC-168-42（原「無新增事件」由 D-110 取代）：init 之後、assistant 之前恰一個 system/api_retry，鍵與值固定；stderr 提示照舊。
+# 對照：同樣一次 429 的 text／json 輸出不得含 api_retry（AC-168-46，見下行與 28b）。
+if [ "$(rcof 28c)" = 0 ] && grep -q 'retrying in' "$ROOT/28c/err" && jq -e -s '
+    (.[0].subtype=="init") and ([.[]|select(.subtype=="api_retry")]|length==1) and (.[1] as $e | .[0].session_id as $s | $e.type=="system" and $e.subtype=="api_retry"
+    and ($e|keys)==(["attempt","error","error_status","max_retries","retry_delay_ms","session_id","subtype","type","uuid"])
+    and $e.attempt==1 and $e.max_retries==10 and $e.error_status==429 and $e.error=="rate_limit" and $e.retry_delay_ms>=500 and $e.retry_delay_ms<=625 and $e.session_id==$s)
+    and any(.[2:][]; .type=="assistant") and any(.[]; .type=="result")' "$ROOT/28c/out" >/dev/null 2>&1; then
+  ok AC-168-28c "stream-json：init 後恰一個 system/api_retry（attempt 1/10、429、rate_limit），提示在 stderr"
+else ng AC-168-28c "rc=$(rcof 28c) stdout=$(head -c 600 "$ROOT/28c/out")"; fi
+! grep -q api_retry "$ROOT/28a/out" && ! grep -q api_retry "$ROOT/28b/out" && ok AC-168-46 "text／json 的 stdout 不含 api_retry" || ng AC-168-46 "text 或 json stdout 含 api_retry"
 start_stub 28i '{"seq":[{"k":"http","status":429}],"last":{"k":"ok"}}' '{}'
 env -i PATH="$PATH" HOME="$ROOT/28i/home" LANG=C.UTF-8 OMMD_BASE_URL="$(cat "$ROOT/28i/base")" OMMD_API_KEY="$KEY" OMMD_MODEL=moda \
   OMMD_SETTINGS_FILE="$ROOT/28i/settings.json" D106_CWD="$ROOT/28i/proj" timeout 90 python3 -I "$ROOT/pty.py" show "$ROOT/28i/pty.log" "$BIN" >/dev/null 2>&1

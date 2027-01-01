@@ -284,3 +284,19 @@ CC 另有下列行為，ommd 尚未支援，需要時另立 REQ：`--exec`；編
 - 2026-12-22（SA，D-118）：PM 不核准子命令報錯；FR-036-10、AC-036-11 與相容性改為維持接受，並更正現況：子命令的錯誤與結束碼原本就有寫入記錄檔與紀錄。D-120 自訂值改為已核准。
 - 2026-12-22（SA，D-127）：FR-036-08 註明 `respawn --all` 只處理執行中的工作階段。
 - 2027-01-01：新增 SA-422 `/background`（FR-036-21～25、AC-036-26～28）（sa）。
+
+## `attach` 的權限模式（D-397；sa 2027-01-01，CC 2.1.358 實測）
+
+證據：`docs/architecture/D-397/`。背景工作階段以各模式啟動後 `attach`，footer 與寫檔行為皆為該工作階段的模式（`acceptEdits`、`plan`、`dontAsk`、`bypassPermissions`、`manual`、未指定時的 `auto`）。
+
+- 使用者層 `defaultMode: acceptEdits` 不覆蓋以 `plan` 啟動的工作階段。
+- `attach <id> --permission-mode acceptEdits` 不改變模式（仍為 `auto`）。
+- 附加中以 Shift+Tab 切換 → detach 再 `attach` 沿用切換後的模式。
+- `stop` 後 `attach` 喚醒、`respawn` 皆沿用原模式。
+
+- FR-036-26：`attach`（含行程已結束而以同一對話續接時）與 `respawn` 必須沿用該工作階段目前的權限模式（含附加中切換的結果）；`attach` 端的設定 `defaultMode` 與旗標不覆蓋。bypass 仍受 REQ-411 的同意檢查。
+- AC-036-29：`--bg --permission-mode plan` 結束後 `attach` → 模式為 plan、寫檔不直接執行。對照：以 `acceptEdits` 啟動 → 直接寫入。
+- AC-036-30：附加中切到 `manual` 後離開再 `attach` → `manual`。
+
+ommd 現況（讀碼，未執行）：`cli/src/commands/background/attach.rs:28-37` 以 `ommd --resume <對話>` 重開，只帶 safe-mode 與信任旗標，權限模式遺失。
+

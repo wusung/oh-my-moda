@@ -59,6 +59,7 @@ mod plugin;
 pub mod post_tool;
 mod pre_compact;
 mod process_tree;
+mod session_end;
 mod session_start;
 mod spawn;
 mod stop;
@@ -68,8 +69,9 @@ mod user_prompt;
 
 pub use decision::{HookSource, PreToolUseDecision};
 pub use permission_request::{PermissionAnswer, PermissionRequestInput, PermissionRequestOutcome};
-pub use plugin::PluginHooks;
+pub use plugin::{create_data_dir, PluginHooks};
 pub use pre_compact::{PreCompactInput, PreCompactOutcome};
+pub use session_end::SessionEndInput;
 pub use session_start::{SessionStartInput, SessionStartOutcome};
 pub use stop::{StopInput, StopOutcome};
 pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};
@@ -258,6 +260,9 @@ impl Hooks {
         for matched in self.matching_hooks("PreToolUse", &mapped) {
             let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
             let mut verdict = decision::judge(&mapped, &matched.hook, outcome, matched.plugin_name());
+            if matched.hook.condition.is_some() {
+                verdict.withhold_approval();
+            }
             verdict.source = matched.plugin_name().map_or(HookSource::Settings, |n| HookSource::Plugin(printable(n)));
             oh_my_moda_config::debug::log_with("hooks", || {
                 let name = failure::display_name(&matched.hook);

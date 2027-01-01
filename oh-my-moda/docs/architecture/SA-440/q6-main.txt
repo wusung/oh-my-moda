@@ -1,0 +1,75 @@
+asked=True
+asked_again= False
+STATE main-edit-none a_is_link= False a= 'NEW\nkeep\n' link_target= None
+=== main-edit-none alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'NEW\nkeep\n'}
+   LOG ('main', 2.9, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 6.1, False, '"The file /tmp/p/main-edit-none/w/a.txt has been updated successfully. (file state is current in your context — no need to Read it back)"')
+asked=True
+asked_again= False
+STATE main-edit-target a_is_link= False a= 'GONE\nEXTERNAL\n' link_target= None
+=== main-edit-target alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'GONE\nEXTERNAL\n'}
+   LOG ('main', 2.1, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 4.5, True, '"File content has changed since it was last read. This commonly happens when a linter or formatter run via Bash rewrites the file. Call Read on this file to refresh, then retry the edit."')
+asked=True
+asked_again= False
+STATE main-edit-deleted a_is_link= False a= None link_target= None
+=== main-edit-deleted alive=True main_reqs=3 child_reqs=0 classifier=0 files={}
+   LOG ('main', 1.4, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 3.8, True, '"String not found in file. Failed to apply edit."')
+asked=True
+asked_again= False
+STATE main-edit-link-in a_is_link= True a= 'OLD\nkeep\n' link_target= 'OLD\nkeep\n'
+=== main-edit-link-in alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'OLD\nkeep\n', 'b.txt': 'OLD\nkeep\n'}
+   LOG ('main', 1.0, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 3.4, True, '"Refusing to write /tmp/p/main-edit-link-in/w/a.txt: its parent-directory symlink resolution changed after permission was checked."')
+asked=True
+asked_again= False
+STATE main-edit-link-out a_is_link= True a= 'OLD\nkeep\n' link_target= 'OLD\nkeep\n'
+=== main-edit-link-out alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'OLD\nkeep\n'}
+   LOG ('main', 1.0, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 2.4, True, '"Refusing to write /tmp/p/main-edit-link-out/w/a.txt: its parent-directory symlink resolution changed after permission was checked."')
+asked=True
+asked_again= False
+STATE main-write-none a_is_link= False a= 'MODEL\n' link_target= None
+=== main-write-none alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'MODEL\n'}
+   LOG ('main', 1.2, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 3.5, False, '"The file /tmp/p/main-write-none/w/a.txt has been updated successfully. (file state is current in your context — no need to Read it back)"')
+asked=True
+asked_again= False
+STATE main-write-other a_is_link= False a= 'OLD\nEXTERNAL\n' link_target= None
+=== main-write-other alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'OLD\nEXTERNAL\n'}
+   LOG ('main', 1.0, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 2.6, True, '"File content has changed since it was last read. This commonly happens when a linter or formatter run via Bash rewrites the file. Call Read on this file to refresh, then retry the edit."')
+asked=True
+asked_again= False
+STATE main-write-deleted a_is_link= False a= 'MODEL\n' link_target= None
+=== main-write-deleted alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'MODEL\n'}
+   LOG ('main', 1.0, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 2.5, False, '"File created successfully at: /tmp/p/main-write-deleted/w/a.txt (file state is current in your context — no need to Read it back)"')
+asked=True
+asked_again= False
+STATE main-write-link-in a_is_link= True a= 'OLD\nkeep\n' link_target= 'OLD\nkeep\n'
+=== main-write-link-in alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'OLD\nkeep\n', 'b.txt': 'OLD\nkeep\n'}
+   LOG ('main', 1.4, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 3.7, True, '"Refusing to write /tmp/p/main-write-link-in/w/a.txt: its parent-directory symlink resolution changed after permission was checked."')
+asked=True
+asked_again= False
+STATE main-write-link-out a_is_link= True a= 'OLD\nkeep\n' link_target= 'OLD\nkeep\n'
+=== main-write-link-out alive=True main_reqs=3 child_reqs=0 classifier=0 files={'a.txt': 'OLD\nkeep\n'}
+   LOG ('main', 0.9, False, '"1\\tOLD\\n2\\tkeep\\n3\\t"')
+   LOG ('main', 2.4, True, '"Refusing to write /tmp/p/main-write-link-out/w/a.txt: its parent-directory symlink resolution changed after permission was checked."')
+asked=True
+asked_again= False
+STATE main-new-none a_is_link= False a= 'MODEL\n' link_target= None
+=== main-new-none alive=True main_reqs=2 child_reqs=0 classifier=0 files={'a.txt': 'MODEL\n'}
+   LOG ('main', 3.4, False, '"File created successfully at: /tmp/p/main-new-none/w/a.txt (file state is current in your context — no need to Read it back)"')
+asked=True
+asked_again= False
+STATE main-new-created a_is_link= False a= 'MODEL\n' link_target= None
+=== main-new-created alive=True main_reqs=2 child_reqs=0 classifier=0 files={'a.txt': 'MODEL\n'}
+   LOG ('main', 2.6, False, '"The file /tmp/p/main-new-created/w/a.txt has been updated successfully. (file state is current in your context — no need to Read it back)"')
+asked=True
+asked_again= False
+STATE main-new-link-out a_is_link= True a= 'LINKTARGET\n' link_target= 'LINKTARGET\n'
+=== main-new-link-out alive=True main_reqs=2 child_reqs=0 classifier=0 files={'a.txt': 'LINKTARGET\n'}
+   LOG ('main', 3.2, True, '"Refusing to write /tmp/p/main-new-link-out/w/a.txt: its parent-directory symlink resolution changed after permission was checked."')

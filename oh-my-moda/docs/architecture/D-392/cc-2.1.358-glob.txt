@@ -1,0 +1,17 @@
+plain        '*.txt'         rc=0 err=False "a.txt\n.hidden.txt\nsub/b.txt\nsub/deep/c.txt" 
+plain        '**/*.txt'      rc=0 err=False "a.txt\n.hidden.txt\nsub/b.txt\nsub/deep/c.txt" 
+plain        'sub/*.txt'     rc=0 err=False "sub/b.txt" 
+plain        'd*'            rc=0 err=False ".git/description" 
+plain        '*'             rc=0 err=False ".git/hooks/applypatch-msg.sample\n.git/info/exclude\n.git/hooks/fsmonitor-watchman.sample\n.git/hooks/pre-receive.sample\n.git/hooks/push-to-checkout.sample\n.git/hooks/post-update.sample\n.git/hooks/pre-commit.sample\n.git/hooks/sendemail-validate.sample\n.git/hooks/update.sample\n.git/hooks/prepare-commit-msg.sample\n.git/hoo 
+plain        '**/sub'        rc=0 err=False "No files found" 
+deny-dir     '*.txt'         rc=0 err=False "a.txt\n.hidden.txt" 
+deny-dir     '**/*.txt'      rc=0 err=False "a.txt\n.hidden.txt" 
+deny-dir     '*.txt'        {'path': '/tmp/w/sub'} rc=0 err=True "Permission to read /tmp/w/sub has been denied." 
+deny-file    '*.txt'         rc=0 err=False ".hidden.txt\nsub/b.txt\nsub/deep/c.txt" 
+deny-file    '**/*.txt'      rc=0 err=False ".hidden.txt\nsub/b.txt\nsub/deep/c.txt" 
+deny-file    '*.txt'        {'path': '/tmp/w/sub'} rc=0 err=False "sub/b.txt\nsub/deep/c.txt" 
+sandbox      '*.txt'         rc=0 err=False "a.txt\n.hidden.txt\nsub/b.txt\nsub/deep/c.txt" 
+sandbox      '**/*.txt'      rc=0 err=False "a.txt\n.hidden.txt\nsub/b.txt\nsub/deep/c.txt" 
+sandbox      '*.txt'        {'path': '/tmp/w/sub'} rc=0 err=False "sub/b.txt\nsub/deep/c.txt" 
+sandbox-ctl-bash 'cat'           rc=0 err=True "Exit code 1\nbwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>." ⚠ Sandboxed commands can't run: the system doesn't let bubblewrap create a user namespace, which the sandbox needs. Ask whoever manages the machine or container this session runs on to allow unprivile
+plain-ctl-bash 'cat'           rc=0 err=False "x" 

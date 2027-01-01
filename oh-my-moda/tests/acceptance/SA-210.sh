@@ -190,8 +190,10 @@ else ng 11b "輸入列含該文字／排隊項目／Queued 列數=$IQ/$LQ/$MQ，
 # 12 Enter 送出工作中輸入的文字；Esc 取消且不提交；左右鍵移動游標
 wt slow 'OTHER-REPLY' 12; E1=$(req slow 'select(.kind=="main")|.user' | grep -c 'typed-while-busy')
 E2=$(hist esc | grep -c 'SLOW-END'); E3=$(req esc 'select(.kind=="main")|.user' | grep -c 'discard-me'); show "Esc 後末 8 列" "$(cap esc | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')" 8
-key long "ac"; tm send-keys -t long Left; key long "b"; sleep 0.8; LR=$(cap long | grep -m1 '❯' | cut -c1-60); echo "  [左鍵後插入] $LR"; grep -qE '❯ abc *$' <<<"$LR" && E4=1 || E4=0; tm send-keys -t long C-u; sleep 0.3
-[ "$E1" -ge 1 ] && [ "$E2" = 0 ] && [ "$E3" = 0 ] && [ $E4 = 1 ] && ok 12 "Enter 送出、Esc 中斷不提交、左右鍵移動游標" || ng 12 "Enter 送出=$E1（≥1）、Esc 後仍輸出到結尾=$E2（0）、Esc 後文字被提交=$E3（0）、左右鍵移動游標=$E4（1）"
+# 輸入列＝畫面最後一個以 ❯ 開頭的列（對話區的使用者訊息也以 ❯ 開頭）。左右鍵移動游標不在本條驗收（REQ-207 FR-207-12，屬 SA-303／REQ-335），只記錄。
+key long "ac"; tm send-keys -t long Left; key long "b"; sleep 0.8; LR=$(cap long | grep '^❯' | tail -1 | cut -c1-60); echo "  [左鍵後插入] $LR"; grep -qE '^❯ abc *$' <<<"$LR" && E4=1 || E4=0; tm send-keys -t long C-u; sleep 0.3
+info 12-cursor "左鍵後插入得 abc=$E4（不判定）；輸入列「$LR」"
+[ "$E1" -ge 1 ] && [ "$E2" = 0 ] && [ "$E3" = 0 ] && ok 12 "Enter 送出、Esc 中斷不提交" || ng 12 "Enter 送出=$E1（≥1）、Esc 後仍輸出到結尾=$E2（0）、Esc 後文字被提交=$E3（0）"
 # 8 AC-207-08 長輸出自動捲動
 key long "ask-long"; ent long; wt long 'LONG-LINE-60' 20; sleep 1.5; C=$(cap long); grep -q 'LONG-LINE-60' <<<"$C" && ! grep -q 'LONG-LINE-01' <<<"$C" && hist long | grep -q 'LONG-LINE-01' && ok 8 "60 行輸出後最新行可見、舊行捲入歷史" || ng 8 "最新行不可見或未捲動"
 # 13／15 工具呼叫中與完成後

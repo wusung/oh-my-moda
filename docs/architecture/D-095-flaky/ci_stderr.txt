@@ -1,0 +1,150 @@
+    thread 'd095_worktree_permissions::l3_actions_in_every_mode' (23712) panicked at crates/oh-my-moda-cli/tests/it/d095_worktree_permissions.rs:64:23:
+    assertion `left == right` failed: default stream-json：2026-12-31T18:17:26.220271Z TRACE ommd::app: Verbose mode enabled
+    2026-12-31T18:17:26.256976Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.257080Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.257123Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.257155Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.257312Z TRACE mio::poll: registering event source with poller: token=Token(93966257543808), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.257617Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.257691Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.257758Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.257772Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.257791Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.258293Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.258338Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.260060Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.260105Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.260123Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.260144Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.260239Z TRACE mio::poll: registering event source with poller: token=Token(93966257519232), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.260360Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.260401Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.260429Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.260440Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.260453Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.261382Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.261410Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.270091Z TRACE mio::poll: registering event source with poller: token=Token(93966257359616), interests=READABLE
+    2026-12-31T18:17:26.270131Z TRACE mio::poll: registering event source with poller: token=Token(93966257014400), interests=READABLE
+    2026-12-31T18:17:26.270150Z TRACE mio::poll: registering event source with poller: token=Token(93966256970880), interests=READABLE
+    2026-12-31T18:17:26.276488Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.276555Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.276572Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.283862Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.283914Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.283935Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.283953Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.284055Z TRACE mio::poll: registering event source with poller: token=Token(93966257521280), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.284193Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.284251Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.284286Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.284297Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.284314Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.286624Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.286746Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.342891Z TRACE mio::poll: registering event source with poller: token=Token(93966257029632), interests=READABLE
+    2026-12-31T18:17:26.342949Z TRACE mio::poll: registering event source with poller: token=Token(93966257412992), interests=READABLE
+    2026-12-31T18:17:26.342972Z TRACE mio::poll: registering event source with poller: token=Token(93966257350528), interests=READABLE
+    2026-12-31T18:17:26.343284Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.343400Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.343492Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.348031Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.348100Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.348125Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.348149Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.348373Z TRACE mio::poll: registering event source with poller: token=Token(93966257455616), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.349147Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.349221Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.349257Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.349271Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.349289Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.350671Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.350840Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.364857Z TRACE mio::poll: registering event source with poller: token=Token(93966256948736), interests=READABLE
+    2026-12-31T18:17:26.364898Z TRACE mio::poll: registering event source with poller: token=Token(93966257580160), interests=READABLE
+    2026-12-31T18:17:26.364925Z TRACE mio::poll: registering event source with poller: token=Token(93966257592448), interests=READABLE
+    2026-12-31T18:17:26.370612Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.370657Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.370674Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.380708Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.380783Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.380811Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.380832Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.380937Z TRACE mio::poll: registering event source with poller: token=Token(93966257376640), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.381021Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.381067Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.381156Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.381166Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.381182Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.382115Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.382256Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.408984Z TRACE mio::poll: registering event source with poller: token=Token(93966257402624), interests=READABLE
+    2026-12-31T18:17:26.409064Z TRACE mio::poll: registering event source with poller: token=Token(93966257382528), interests=READABLE
+    2026-12-31T18:17:26.409104Z TRACE mio::poll: registering event source with poller: token=Token(93966257546496), interests=READABLE
+    2026-12-31T18:17:26.409953Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.410009Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.410824Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.415630Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.415698Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.415740Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.415767Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.415923Z TRACE mio::poll: registering event source with poller: token=Token(93966257563008), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.415977Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.416023Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.416111Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.416120Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.416138Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.417120Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.417356Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.425739Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.425807Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.425837Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.425858Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.425971Z TRACE mio::poll: registering event source with poller: token=Token(93966257622016), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.426091Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.426147Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.426240Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.426248Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.426266Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.427337Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.427357Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.452104Z TRACE mio::poll: registering event source with poller: token=Token(93966257633792), interests=READABLE
+    2026-12-31T18:17:26.452147Z TRACE mio::poll: registering event source with poller: token=Token(93966257512448), interests=READABLE
+    2026-12-31T18:17:26.452167Z TRACE mio::poll: registering event source with poller: token=Token(93966257625344), interests=READABLE
+    2026-12-31T18:17:26.453038Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.453092Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.453210Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.457977Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.458038Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.458066Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.458089Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.458228Z TRACE mio::poll: registering event source with poller: token=Token(93966257641600), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.458290Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.458336Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.458367Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.458375Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.458391Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.461185Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.461284Z TRACE reqwest::retry: shouldn't retry!
+    2026-12-31T18:17:26.488804Z TRACE mio::poll: registering event source with poller: token=Token(93966256949504), interests=READABLE
+    2026-12-31T18:17:26.488858Z TRACE mio::poll: registering event source with poller: token=Token(93966257523968), interests=READABLE
+    2026-12-31T18:17:26.488889Z TRACE mio::poll: registering event source with poller: token=Token(93966257381120), interests=READABLE
+    2026-12-31T18:17:26.488970Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.489079Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.489117Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.493561Z TRACE hyper_util::client::legacy::pool: checkout waiting for idle connection: ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.493637Z DEBUG reqwest::connect: starting new connection: http://127.0.0.1:33149/
+    2026-12-31T18:17:26.493667Z TRACE hyper_util::client::legacy::connect::http: Http::connect; scheme=Some("http"), host=Some("127.0.0.1"), port=Some(Port(33149))
+    2026-12-31T18:17:26.493692Z DEBUG hyper_util::client::legacy::connect::http: connecting to 127.0.0.1:33149
+    2026-12-31T18:17:26.493881Z TRACE mio::poll: registering event source with poller: token=Token(93966257440000), interests=READABLE | WRITABLE
+    2026-12-31T18:17:26.494102Z DEBUG hyper_util::client::legacy::connect::http: connected to 127.0.0.1:33149
+    2026-12-31T18:17:26.494165Z TRACE hyper_util::client::legacy::client: http1 handshake complete, spawning background dispatcher task
+    2026-12-31T18:17:26.494202Z TRACE hyper_util::client::legacy::client: waiting for connection to be ready
+    2026-12-31T18:17:26.494214Z TRACE hyper_util::client::legacy::client: connection is ready
+    2026-12-31T18:17:26.494232Z TRACE hyper_util::client::legacy::pool: checkout dropped for ("http", 127.0.0.1:33149)
+    2026-12-31T18:17:26.495750Z TRACE mio::poll: deregistering event source from poller
+    2026-12-31T18:17:26.495785Z TRACE reqwest::retry: shouldn't retry!
+
+      left: 7
+     right: 15
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

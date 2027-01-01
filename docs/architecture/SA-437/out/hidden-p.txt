@@ -1,0 +1,4 @@
+pyhidden-int-p     block=True -p  cmd='python3 ro.py'  result=err=False "INSIDE E"
+shhidden-int-p     block=True -p  cmd='bash ro.sh'  result=err=False "INSIDE E"
+pyhidden-ext-p     block=True -p  cmd='python3 ro.py'  result=err=False "EXTSECRET"
+shhidden-ext-p     block=True -p  cmd='bash ro.sh'  result=err=False "EXTSECRET"

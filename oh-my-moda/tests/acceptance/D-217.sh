@@ -106,8 +106,11 @@ ROUTE["race"] = go_or([("write", {"path": "qa217-race-%s.txt" % k, "content": "Q
 for i in range(50):
     ROUTE["race%02d" % i] = ROUTE["race"]
 
-def mk(tag, *flags):
-    c = Case(tag, endpoint=False, env={"OMMD_BASE_URL": MU + "/" + tag, "OMMD_API_KEY": "qa-fake", "OMMD_TRUST_WORKSPACE": "1"})
+ASK = r"Do you want to [^\n]*\?[\s\S]*?\d\. No\b"   # 核准選單（REQ-316 FR-316-08）
+ASKQ = r"Do you want to [^\n]*\?"
+
+def mk(tag, *flags, extra=None):
+    c = Case(tag, endpoint=False, env=dict({"OMMD_BASE_URL": MU + "/" + tag, "OMMD_API_KEY": "qa-fake", "OMMD_TRUST_WORKSPACE": "1"}, **(extra or {})))
     c.tui(*flags)
     c.ready = c.wait(r"Type /help for available commands\.", 40) and c.wait(PROMPT, 20)
     time.sleep(0.5)
@@ -182,7 +185,7 @@ def j_esc():
 
 def j_ask():
     c = mk("ask", "--permission-mode", "default")
-    c.key("go"); c.wait(r"Allow this action\?", 25); time.sleep(0.5)
+    c.key("go"); c.wait(ASK, 25); time.sleep(0.5)
     c.tm("send-keys", "-t", c.tag, "C-c")
     c.wait(r"Interrupted|interrupted", 25); time.sleep(1)
     c.key("next"); c.wait("NEXT-OK", 40); time.sleep(1)
@@ -198,7 +201,11 @@ def j_three2():
     c = mk("three2"); run_turn(c, "three2", "esc", at=5.5); return {"c": c}
 
 def j_cut():
-    c = mk("cut"); c.key("go"); c.wait(r"stream ended|API Error|Error", 30); time.sleep(1)
+    # 每次請求都斷線；斷線會自動重試（D-106、D-109；REQ-168），設重試 1 次，等原請求與重試都斷線後再送 next
+    c = mk("cut", extra={"CLAUDE_CODE_MAX_RETRIES": "1"}); c.key("go")
+    end = time.time() + 30
+    while time.time() < end and len(REQS.get("cut", [])) < 2: time.sleep(0.2)
+    time.sleep(8)          # 重試的串流在第 5 秒斷線
     c.key("next"); c.wait("NEXT-OK", 40); time.sleep(1)
     return {"c": c}
 
@@ -253,12 +260,14 @@ def j_race(tag):
     def f():
         c = mk(tag, "--permission-mode", "default")
         c.key("go")
-        ok = c.wait(r"Allow this action\?", 25)
+        ok = c.wait(ASK, 25)
         time.sleep(0.3)
+        before = len(re.findall(ASKQ, c.screen()))
         c.tm("send-keys", "-t", c.tag, "Escape")
         time.sleep(3)
         s = c.screen()
-        return {"c": c, "ask": ok, "asks": s.count("Allow this action?"), "req": len(REQS.get(tag, [])), "files": [x for x in os.listdir(c.proj) if x.startswith("qa217-race")]}
+        # 回答後選單從畫面移除（REQ-316 FR-316-08）：按 Esc 前恰 1 個詢問，之後 0 個（不得出現下一個詢問）
+        return {"c": c, "ask": ok, "asks": before, "left": len(re.findall(ASKQ, s)), "req": len(REQS.get(tag, [])), "files": [x for x in os.listdir(c.proj) if x.startswith("qa217-race")]}
     return f
 
 par([lambda k=k, f=f: job(k, f) for k, f in [("esc", j_esc), ("ask", j_ask), ("stream", j_stream), ("three1", j_three1), ("three2", j_three2), ("cut", j_cut), ("queue", j_queue), ("ten", j_ten), ("resume", j_resume), ("legacy", j_legacy)]], 5)
@@ -368,9 +377,9 @@ race_tags = ["race%02d" % i for i in range(50)]
 RR = par([lambda t=t: j_race(t)() for t in race_tags], 5)
 bad_race = []
 for t, r_ in zip(race_tags, RR):
-    if not (r_["ask"] and r_["asks"] == 1 and r_["req"] == 1 and not r_["files"]):
-        bad_race.append((t, r_["ask"], r_["asks"], r_["req"], r_["files"]))
-check("L4", not bad_race, "三個呼叫在第一個詢問按 Esc，連跑 50 次：不合條件的次數 %d（條件：詢問出現、詢問僅 1 次、請求僅 1 次、無檔案被寫入）；範例 %s" % (len(bad_race), bad_race[:3]))
+    if not (r_["ask"] and r_["asks"] == 1 and r_["left"] == 0 and r_["req"] == 1 and not r_["files"]):
+        bad_race.append((t, r_["ask"], r_["asks"], r_["left"], r_["req"], r_["files"]))
+check("L4", not bad_race, "三個呼叫在第一個詢問按 Esc，連跑 50 次：不合條件的次數 %d（條件：詢問出現、按 Esc 前詢問恰 1 個、之後沒有詢問、請求僅 1 次、無檔案被寫入）；範例 %s" % (len(bad_race), bad_race[:3]))
 
 # ---- L6：中斷 10 次後仍可對話，每次中斷只有一則說明 ----
 ms = last_req("ten")

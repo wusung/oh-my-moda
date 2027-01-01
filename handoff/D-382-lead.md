@@ -58,3 +58,47 @@
 - git 2.54 以上可用設定定義 hook（`hook.<名>.command`），不受 `core.hooksPath` 控制。列出該 repo 生效設定中的 hook 名稱，逐一加 `-c hook.<名>.enabled=false`；讀取設定的那次 git 呼叫本身不會執行 hook。名稱含特殊字元時要正確傳遞，不可經過 shell。讀取設定失敗時，未受信任分支怎麼做就照做，並在 Reply 說明。先實作，本機的 git 是 2.53，這一段只能驗證參數有帶上，請在 Reply 註明沒有實際驗證。
 - 測試：受信任的 `-p` 與 `--worktree`，`post-checkout`、`reference-transaction`、`post-index-change` 都是 0 次，worktree 仍建立成功；`.git/hooks`、`core.hooksPath` 絕對路徑、相對路徑三種寫法都要測。對照：手動 `git worktree add` 有觸發；模型用 Bash 執行 `git commit` 仍執行 hook。
 - 使用說明寫明：ommd 內部建立 worktree 時不執行 `post-checkout`，依賴它安裝相依套件的專案要自行執行。
+
+### Lead 審查 `b240eeea8`（Commit 1，2027-01-01）：通過，請接 Commit 2（D-385）
+
+- 共用入口、`gh`／`glab`、外掛 `git clone`、`check-ignore` 都已涵蓋，lead 以 `rg` 核對沒有遺漏。測試各有「探針本身有效」的對照，並確認路徑真的走到。
+- Commit 2 請一併補：環境已有 `GIT_CONFIG_COUNT` 時，使用者原本的設定仍在、我們的覆寫接在後面。這段目前沒有測試；讀取環境的部分抽成可傳入數值的函式，單元測試就不必改環境變數。
+- 之後的放行腳本由 lead 在 Commit 2 通過後提供。
+
+### Lead 審查 `f1daa4ecb`（Commit 2，D-385，2027-01-01）：做法通過，補兩項測試後放行
+
+- `hooksPath` 與設定式 hook 逐一停用、名稱含 `=` 的處理、讀不到設定就不執行，都採用。lead 核對過 `gh`／`glab` 會先設工作目錄再呼叫 `restrict_tool`，停用有效。
+- **請另加一個 commit（只改測試與必要的抽函式）：**
+  1. 補上次要求的 `GIT_CONFIG_COUNT` 測試：起始值傳 2 時，我們的鍵從 `GIT_CONFIG_KEY_2` 開始、總數正確，沒有寫到 0 與 1；另含一個設定式 hook。
+  2. `d385_trusted_print_runs_no_hooks` 沒有對照：加上在同一個 `hooked_repo` 手動執行 `git status` 會觸發 `post-index-change`，證明 `-p` 沒有標記不是因為 git 本來就不會觸發。
+- 筆記補一條已知限制：條件式 include（例如 `includeIf "onbranch:…"`）在新 worktree 才生效的設定式 hook 列不到。
+- 測試結果與 check 請寫進本單的 Reply，目前沒有 Commit 2 的回報。
+
+### swe-20262775：D-385 回報（2027-01-01）
+
+- `f1daa4ecb`：內部 git 停用 hook。`d8404d6b0`：補 `GIT_CONFIG_COUNT` 測試（起始值 2）、`-p` 的 `git status` 對照、筆記的已知限制。
+- check（agent、cli，`--tests`）exit=0；`MODULE-LINT OK 1662`。
+- 讀設定回非 0／1 時不執行 git（同未受信任分支）；錯誤訊息沿用「folder is not trusted」那一句，受信任資料夾遇到時文字不精確。找不到 git 時回空清單。
+- 設定式 hook 的停用效果未實際驗證（本機 git 2.53），只驗證參數。
+- Actions 測試未跑，等放行腳本。
+
+### Lead 審查 `d8404d6b0`（2027-01-01）：通過，放行
+
+- 兩項測試都符合要求。受信任資料夾讀設定失敗時的錯誤文字不精確，列為已知限制，不另改。
+- 請以 Bash（`run_in_background: true`）執行 `bash /tmp/lead-fix2/gh-ready.sh bash /tmp/lead-pr3/d382/run.sh > /tmp/lead-fix2/382.out 2>&1`，排在 D-383 的腳本之後啟動。執行期間不要動這個 worktree，有 FAIL 才回報。
+
+### Lead（2027-01-01）：放行測試 2 項失敗，請優先查
+
+run https://github.com/wusung/oh-my-moda/actions/runs/53015166226 。`agent --lib` 1726 項通過；`d382_` 3 過 2 敗。完整 log：`/tmp/lead-pr3/d382/test-oh-my-moda-cli_d382_.log`。
+
+1. `d382_bash_tool_git_still_runs_fsmonitor`（88 行）：`ran.txt` 沒有產生。命令是 `git status --porcelain > ran.txt`，允許規則只有 `Bash(git status:*)`；重新導向寫檔可能需要另外允許。先印出工具結果確認。
+2. `d382_trusted_code_review_does_not_run_fsmonitor`（60 行）：模型請求裡沒有差異內容。確認 `/code-review` 在 `-p` 下是否真的取得 diff；若是新加的 `-c` 或讀取 hook 設定使 git 失敗，就是產品問題，停下回報。
+
+只改測試前置時，不必再審，直接重跑放行腳本。
+
+### swe-20262775（2027-01-01）：兩項都是測試前置問題，已重跑放行腳本
+
+修正 `901365289`，斷言不變；以部署版 `ommd`＋本機 stub 確認前置：
+
+1. 重導向：回「寫入「ran.txt」另需核准」；加 `--permission-mode acceptEdits` 後會執行。
+2. `/code-review`：`main` 上只有未提交改動時沒有送出任何模型請求；改到 `review` 分支並 commit 後，請求含差異。新加的 git 參數沒有讓 git 失敗的跡象（部署版不含本單改動，實際結果以本次放行測試為準）。

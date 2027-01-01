@@ -41,7 +41,7 @@ fn unsupported_items_are_skipped_or_warned_without_content() {
     std::fs::write(
         tmp.path().join("hooks/hooks.json"),
         r#"{"hooks": {
-            "SessionEnd": [{"hooks": [{"type": "command", "command": "SECRET-EVENT"}]}],
+            "Notification": [{"hooks": [{"type": "command", "command": "SECRET-EVENT"}]}],
             "Stop": [{"hooks": [
                 {"type": "prompt", "command": "SECRET-TYPE"},
                 {"type": "command", "command": "ok", "if": "SECRET-IF", "async": true}

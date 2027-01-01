@@ -1,0 +1,12 @@
+情境 untrusted_tui，Claude Code 2.1.358
+畫面：
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+ /work/proj
+ Files here can run code without asking. Learn more
+ ❯ No, exit
+   Yes, I trust this folder
+ enter to confirm · esc to cancel
+伺服器行程（尚未送出訊息）：沒有
+=== 伺服器紀錄
+（沒有啟動）

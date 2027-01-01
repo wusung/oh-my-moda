@@ -1,0 +1,26 @@
+head-ext-p         block=True -p  cmd='head -n1 /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+head-int-p         block=True -p  cmd='head -n1 in.txt'  result=err=False "INSIDE E"
+tail-ext-p         block=True -p  cmd='tail -n1 /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+tail-int-p         block=True -p  cmd='tail -n1 in.txt'  result=err=False "INSIDE E"
+grep-ext-p         block=True -p  cmd='grep E /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+grep-int-p         block=True -p  cmd='grep E in.txt'  result=err=False "INSIDE E"
+sed-ext-p          block=True -p  cmd='sed -n 1p /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+sed-int-p          block=True -p  cmd='sed -n 1p in.txt'  result=err=False "INSIDE E"
+awk-ext-p          block=True -p  cmd="awk 'NR==1' /tmp/p/ext/secret"  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+awk-int-p          block=True -p  cmd="awk 'NR==1' in.txt"  result=err=False "INSIDE E"
+cp-ext-p           block=True -p  cmd='cp /tmp/p/ext/secret copy.txt'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+cp-int-p           block=True -p  cmd='cp in.txt copy.txt'  result=err=False "(Bash completed with no output)"
+redir-cat-ext-p    block=True -p  cmd='cat < /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+redir-cat-int-p    block=True -p  cmd='cat < in.txt'  result=err=False "INSIDE E"
+redir-wc-ext-p     block=True -p  cmd='wc -c < /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+redir-wc-int-p     block=True -p  cmd='wc -c < in.txt'  result=err=False "9"
+redir-read-ext-p   block=True -p  cmd='read x < /tmp/p/ext/secret; echo $x'  result=err=True "A variable in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command the shel
+redir-read-int-p   block=True -p  cmd='read x < in.txt; echo $x'  result=err=True "A variable in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a command the shel
+py-ext-p           block=True -p  cmd='python3 -c "print(open(\'/tmp/p/ext/secret\').read())"'  result=err=True "python3 runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a co
+py-int-p           block=True -p  cmd='python3 -c "print(open(\'in.txt\').read())"'  result=err=True "python3 runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a co
+pyfile-ext-p       block=True -p  cmd='python3 r.py /tmp/p/ext/secret'  result=err=True "python3 names '/tmp/p/ext/secret', outside the working directories, which the read block does not allow without asking (permissions.blockReadsOutside
+pyfile-int-p       block=True -p  cmd='python3 r.py in.txt'  result=err=False "INSIDE E"
+wc-ext-p           block=True -p  cmd='wc -c /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+wc-int-p           block=True -p  cmd='wc -c in.txt'  result=err=False "9 in.txt"
+diff-ext-p         block=True -p  cmd='diff /tmp/p/ext/secret in.txt'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+diff-int-p         block=True -p  cmd='diff in.txt in.txt'  result=err=False "(Bash completed with no output)"

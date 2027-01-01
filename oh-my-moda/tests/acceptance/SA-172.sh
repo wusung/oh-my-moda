@@ -241,14 +241,8 @@ def t18():
     c = X("a18", local=perms(r=True, w=True)); c.go([rd(c.o + "/f.txt"), wr(c.o + "/new.txt")])
     check("18", len(c.res) == 2 and denied(c.res[0], R) and denied(c.res[1], W) and not os.path.exists(c.o + "/new.txt"), "只寫在 .claude/settings.local.json：" + c.show())
 
-def t16():
-    """AC-172-16（fs）：兩鍵皆開、bypassPermissions，fs read、write 外部都拒絕且含鍵名。"""
-    i = X("a16", project=perms(r=True, w=True))
-    i.go([("fs", {"operation": "read", "path": i.o + "/f.txt"}), ("fs", {"operation": "write", "path": i.o + "/new.txt", "content": "ESC"})])
-    check("16", len(i.res) == 2 and denied(i.res[0], R) and denied(i.res[1], W) and not os.path.exists(i.o + "/new.txt") and cat(i.o + "/f.txt").strip() == i.sec,
-          "fs read／write 外部路徑（兩鍵皆開、bypass）：" + i.show())
-
-par([t1, t2, t2m, t3, t4, t5, t6, t7, t8, t9, t10, t12, t13, t14, t15, t16, t17, t18, tfr], 4)
+# AC-172-16（fs）已刪除：`fs` 工具由 D-182（PR #690）移除（REQ-172 修訂紀錄 2026-12-26 PM 裁決；REQ-298 2026-12-31 更正）。
+par([t1, t2, t2m, t3, t4, t5, t6, t7, t8, t9, t10, t12, t13, t14, t15, t17, t18, tfr], 4)
 bad = [(k, p, one(t)) for k, p, t in DENIALS if "\n" in t.strip() or re.search(r"sk-|api[_-]?key|qa-fake-", t, re.I) or MARK in t]
 check("11", len(DENIALS) >= 30 and not bad, "檢查全部 %d 則拒絕訊息：單行、含鍵名與被拒路徑、無憑證樣式（sk-|api[_-]?key）、無假金鑰、無 settings 內容；不符=%s；例：%s" % (len(DENIALS), bad, DENIALS[0][2] if DENIALS else "無"))
 finish()

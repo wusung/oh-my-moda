@@ -1,0 +1,46 @@
+## pre rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PreToolUse > tool_progress {"tool_use_id": "hook-PreToolUse-t1-heartbeat-0", "tool_name": "PreToolUse", "parent_tool_use_id": "t1", "elapsed_time_seconds": 30, "heartbeat": true, "written_at": "2026-12-31T17:04:34.813Z"} > system:hook_response:PreToolUse > user > assistant > result:success
+## post rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PostToolUse > tool_progress {"tool_use_id": "hook-PostToolUse-t1-heartbeat-0", "tool_name": "PostToolUse", "parent_tool_use_id": "t1", "elapsed_time_seconds": 30, "heartbeat": true, "written_at": "2026-12-31T17:04:35.012Z"} > system:hook_response:PostToolUse > user > assistant > result:success
+## postfail rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PostToolUseFailure > tool_progress {"tool_use_id": "hook-PostToolUseFailure-t1-heartbeat-0", "tool_name": "PostToolUseFailure", "parent_tool_use_id": "t1", "elapsed_time_seconds": 30, "heartbeat": true, "written_at": "2026-12-31T17:04:34.969Z"} > system:hook_response:PostToolUseFailure > user > assistant > result:success
+## permreq rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PermissionRequest > system:hook_response:PermissionRequest > system:permission_denied > user > assistant > result:success
+## stop rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:Stop > tool_progress {"tool_use_id": "hook-Stop-79c52428-2fc3-49fd-8245-ca1f0564c784-heartbeat-0", "tool_name": "Stop", "parent_tool_use_id": "79c52428-2fc3-49fd-8245-ca1f0564c784", "elapsed_time_seconds": 30, "heartbeat": true, "written_at": "2026-12-31T17:04:34.725Z"} > system:hook_response:Stop > result:success
+## ups rc=0 canary_in_progress=False
+  system:hook_started:UserPromptSubmit > tool_progress {"tool_use_id": "hook-UserPromptSubmit-2c3c07ea-0567-45b2-a0c2-ec7277980666-heartbeat-0", "tool_name": "UserPromptSubmit", "parent_tool_use_id": "2c3c07ea-0567-45b2-a0c2-ec7277980666", "elapsed_time_seconds": 30, "heartbeat": true, "written_at": "2026-12-31T17:04:34.700Z"} > system:hook_response:UserPromptSubmit > system:init > assistant > result:success
+## start rc=0 canary_in_progress=False
+  system:hook_started:SessionStart > system:hook_response:SessionStart > system:init > assistant > result:success
+## sstop rc=0 canary_in_progress=False
+  system:init > assistant > system:background_tasks_changed > system:task_started > user > assistant > assistant > system:task_progress > user > assistant > system:hook_started:SubagentStop > system:hook_response:SubagentStop > system:task_updated > system:task_notification > system:background_tasks_changed > system:init > assistant > result:success > result:success
+## sstart rc=0 canary_in_progress=False
+  system:init > assistant > system:background_tasks_changed > system:task_started > system:hook_started:SubagentStart > user > assistant > system:hook_response:SubagentStart > assistant > system:task_progress > user > assistant > system:task_updated > system:task_notification > system:background_tasks_changed > system:init > assistant > result:success > result:success
+## subpre rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PreToolUse > tool_progress {"tool_use_id": "hook-PreToolUse-t1-heartbeat-0", "tool_name": "PreToolUse", "parent_tool_use_id": "t1", "elapsed_time_seconds": 30, "heartbeat": true, "written_at": "2026-12-31T17:05:11.166Z"} > system:hook_response:PreToolUse > system:background_tasks_changed > system:task_started > user > assistant > assistant > system:task_progress > system:hook_started:PreToolUse > system:hook_response:PreToolUse > user > assistant > system:task_updated > system:task_notification > system:background_tasks_changed > system:init > assistant > result:success > result:success
+## async rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PreToolUse > user > assistant > result:success > system:hook_response:PreToolUse
+## short rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PreToolUse > system:hook_response:PreToolUse > user > assistant > result:success
+## long65 rc=0 canary_in_progress=False
+  system:init > assistant > system:hook_started:PreToolUse > tool_progress {"tool_use_id": "hook-PreToolUse-t1-heartbeat-0", "tool_name": "PreToolUse", "parent_tool_use_id": "t1", "elapsed_time_seconds": 30, "heartbeat": true, "written_at": "2026-12-31T17:05:13.330Z"} > tool_progress {"tool_use_id": "hook-PreToolUse-t1-heartbeat-1", "tool_name": "PreToolUse", "parent_tool_use_id": "t1", "elapsed_time_seconds": 60, "heartbeat": true, "written_at": "2026-12-31T17:05:43.330Z"} > system:hook_response:PreToolUse > user > assistant > result:success
+## two (平行 20s+21s) 
+## x-exit: ['Resume this session with:', 'claude --resume f29520ee-55b4-4c4d-bce1-bf3c5d1413b8', 'EXIT=0']
+## x-quit: ['Resume this session with:', 'claude --resume cc638810-7772-4d19-9936-7d6464f9d332', 'EXIT=0']
+## x-bare-exit: ['Resume this session with:', 'claude --resume f72d5f25-906b-4400-a041-f7df7dee46a5', 'EXIT=0']
+## x-bare-quit: ['Resume this session with:', 'claude --resume d6fbbc1d-deed-4b36-b330-501f81ad5abb', 'EXIT=0']
+## x-ctrlc2: ['Resume this session with:', 'claude --resume cc62de8f-3b5a-4973-b0c9-5f92d27f3396', 'EXIT=0']
+## x-ctrld2: ['Resume this session with:', 'claude --resume 0d06849c-cf01-445c-a464-df915e7a5692', 'EXIT=0']
+## x-empty: ['EXIT=0']
+## x-pipe: ['Resume this session with:', 'claude --resume 97c71f24-5331-40fa-9f83-e9263af27886', 'EXIT=0']
+## x-stdout-file: ['EXIT=1', 'FILE:']
+## env0: ['Resume this session with:', 'mytool --resume cb324143-69f3-468d-b2df-e09703287f0e', 'EXIT=0']
+## env1: ['Resume this session with:', 'my_tool-2 --resume a62593a7-3904-43ba-9f04-b82f2fdcbfa5', 'EXIT=0']
+## env2: ['Resume this session with:', 'claude --resume 87fb75c4-0666-4902-862a-98b71291c092', 'EXIT=0']
+## env3: ['Resume this session with:', 'claude --resume 8b84eab9-cb89-41f4-a1ad-1fc199720837', 'EXIT=0']
+## env4: ['Resume this session with:', 'claude --resume 43b7ef9f-7bfa-4df4-89d2-d9c538287ee8', 'EXIT=0']
+## env5: ['Resume this session with:', 'claude --resume 20dc9459-607a-426a-8573-249a97284227', 'EXIT=0']
+## env6: ['Resume this session with:', 'claude --resume c57a9ffe-5f55-4e9e-82ce-67443ece7328', 'EXIT=0']
+## env7: ['Resume this session with:', 'claude --resume 90ecd698-c4d1-41f4-85bf-d430fe8bfe38', 'EXIT=0']
+## env8: ['Resume this session with:', 'claude --resume 35313d78-8594-40a5-9f1b-bf9944a5dff3', 'EXIT=0']
+## env9: ['Resume this session with:', 'abc --resume 282af746-c331-42e9-bdcd-3371b39510ae', 'EXIT=0']

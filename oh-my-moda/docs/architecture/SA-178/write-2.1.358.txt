@@ -1,0 +1,74 @@
+## Write 新 topic（有 frontmatter） rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md"
+   檔 /projects/-tmp-c-w/memory/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: fd918ed5-b4bc-45f0-95d8-9788b229e45e\n  modified: 2026-12-31T18:21:40.551Z\n---\n\nbody\n"
+## Write 無 frontmatter rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md (file state is current in your context — no need to Read it back)"
+   檔 /projects/-tmp-c-w/memory/t.md 行 1 字元 6 "plain\n"
+## Write frontmatter 無 metadata rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md"
+   檔 /projects/-tmp-c-w/memory/t.md 行 9 字元 142 "---\nname: t\nmetadata:\n  node_type: memory\n  originSessionId: a50cc33f-c611-46c3-8ed5-3e81451c2e9f\n  modified: 2026-12-31T18:21:42.557Z\n---\n\nb\n"
+## Write 自帶舊 modified rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md"
+   檔 /projects/-tmp-c-w/memory/t.md 行 9 字元 142 "---\nname: t\nmetadata:\n  node_type: memory\n  modified: 2026-12-31T18:21:43.820Z\n  originSessionId: f5557c93-aeed-46ba-84e1-002983386a17\n---\n\nb\n"
+## Edit 既有 topic rc 0
+   結果 ok "1\t---\n2\tname: t\n3\tdescription: d\n4\tmetadata:\n5\t  type: project\n6\t---\n7\t\n8\tbody\n9\t"
+   結果 ok "The file /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md has been updated successfully."
+   檔 /projects/-tmp-c-w/memory/t.md 行 11 字元 177 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: 99fa6e3f-72b4-4aec-8df6-783454732ead\n  modified: 2026-12-31T18:21:45.827Z\n---\n\nbody2\n"
+## Write MEMORY.md 有 frontmatter rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/MEMORY.md"
+   檔 ects/-tmp-c-w/memory/MEMORY.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: 76d224ba-028c-46f1-b925-496575aa86f2\n  modified: 2026-12-31T18:21:47.443Z\n---\n\nbody\n"
+## Write MEMORY.md 恰 200 行 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/MEMORY.md (file state is current in your context — no need to Read it back)"
+   檔 ects/-tmp-c-w/memory/MEMORY.md 行 200 字元 800 "- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n"
+## Write MEMORY.md 201 行 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/MEMORY.md (file state is current in your context — no need to Read it back)"
+   檔 ects/-tmp-c-w/memory/MEMORY.md 行 201 字元 804 "- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n"
+## Write MEMORY.md 250 行 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/MEMORY.md (file state is current in your context — no need to Read it back)"
+   檔 ects/-tmp-c-w/memory/MEMORY.md 行 250 字元 1000 "- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n"
+## Write MEMORY.md 30000 字元 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/MEMORY.md (file state is current in your context — no need to Read it back)"
+   檔 ects/-tmp-c-w/memory/MEMORY.md 行 100 字元 30000 "- yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+## Write MEMORY.md 近限 190 行 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/MEMORY.md (file state is current in your context — no need to Read it back)"
+   檔 ects/-tmp-c-w/memory/MEMORY.md 行 190 字元 760 "- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n"
+## Edit MEMORY.md 使超限 rc 0
+   結果 ok "1\t- x\n2\t- x\n3\t- x\n4\t- x\n5\t- x\n6\t- x\n7\t- x\n8\t- x\n9\t- x\n10\t- x\n11\t- x\n12\t- x\n13\t- x\n14\t- x\n15\t- x\n16\t- x\n17\t- x\n18\t- x\n19\t- x\n20\t- x\n21\t- x\n22\t- x\n23\t- x\n24\t- x\n25\t- x\n26\t- x\n27\t- x\n28\t- x\n29\t- x\n30\t- x\n31\t- x\n32\t- x\n33\t- x\n34\t- x\n35\t- x\n36\t- x\n37\t- x\n38\t- x\n39\t- x\n40\t- x\n41\t- x\n42\t- x\n43\t- x\n44\t- x\n45\t- x\n46\t- x\n47\t- x\n48\t- x\n49\t- x\n50\t- x\n51\t- x\n52\t- x\n53\t- x\n54\t- x\n55\t- x\n56\t- x\n57\t- x\n58\t- x\n59\t- x\n60\t- x\n61\t- x\n62\t- x\n63\t- x\n64\t- x\n65\t- x\n66\t- x\n67\t- x\n68\t-
+   結果 ok "The file /tmp/c/h/.claude/projects/-tmp-c-w/memory/MEMORY.md has been updated successfully. (file state is current in your context — no need to Read it back)"
+   檔 ects/-tmp-c-w/memory/MEMORY.md 行 201 字元 809 "- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n"
+## 子目錄 topic rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/sub/s.md"
+   檔 jects/-tmp-c-w/memory/sub/s.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: 5996731e-1389-4886-a9bf-9e748c62ef4b\n  modified: 2026-12-31T18:21:56.333Z\n---\n\nbody\n"
+## 對照：cwd 外一般檔 rc 0
+   結果 ERR "Claude requested permissions to write to /tmp/c/out.md, but you haven't granted it yet."
+   檔不存在 /tmp/c/out.md
+## 對照：同專案 memory 外 rc 0
+   結果 ERR "Claude requested permissions to edit /tmp/c/h/.claude/projects/-tmp-c-w/n.md which is a sensitive file."
+   檔不存在 /tmp/c/h/.claude/projects/-tmp-c-w/memory/../n.md
+## 停用自動記憶後寫入 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md"
+   檔 /projects/-tmp-c-w/memory/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: abb0a187-b3b6-4664-8cb3-64c4133d8ed9\n  modified: 2026-12-31T18:21:59.813Z\n---\n\nbody\n"
+## plan 模式 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md"
+   檔 /projects/-tmp-c-w/memory/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: d81048cf-59d9-4da0-ab5b-4de8390cd56c\n  modified: 2026-12-31T18:22:01.275Z\n---\n\nbody\n"
+## dontAsk 模式 rc 0
+   結果 ok "File created successfully at: /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md"
+   檔 /projects/-tmp-c-w/memory/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: b5a17710-2368-4b69-a6b3-ec5c16537683\n  modified: 2026-12-31T18:22:02.136Z\n---\n\nbody\n"
+## deny Edit 規則 rc 0
+   結果 ERR "<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>"
+   檔不存在 /tmp/c/h/.claude/projects/-tmp-c-w/memory/t.md
+## user autoMemoryDirectory rc 0
+   結果 ok "File created successfully at: /tmp/c/custom/t.md"
+   檔 /tmp/c/custom/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: e18c9d40-55b3-4991-8e62-354b7280b88e\n  modified: 2026-12-31T18:22:03.864Z\n---\n\nbody\n"
+## user autoMemoryDirectory：MEMORY.md 250 行 rc 0
+   結果 ok "File created successfully at: /tmp/c/custom/MEMORY.md (file state is current in your context — no need to Read it back)"
+   檔 /tmp/c/custom/MEMORY.md 行 250 字元 1000 "- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n- x\n"
+## project autoMemoryDirectory（已信任） rc 0
+   結果 ok "File created successfully at: /tmp/c/custom/t.md"
+   檔 /tmp/c/custom/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: 5356148b-18bc-4f43-b409-7b52b6b2710e\n  modified: 2026-12-31T18:22:06.258Z\n---\n\nbody\n"
+## local autoMemoryDirectory 指向 cwd 內 rc 0
+   結果 ok "File created successfully at: /tmp/c/w/mem/t.md"
+   檔 /tmp/c/w/mem/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: a80697ee-86f2-431c-b1db-53d6e50402b2\n  modified: 2026-12-31T18:22:07.785Z\n---\n\nbody\n"
+## --settings autoMemoryDirectory rc 0
+   結果 ok "File created successfully at: /tmp/c/custom/t.md"
+   檔 /tmp/c/custom/t.md 行 11 字元 176 "---\nname: t\ndescription: d\nmetadata:\n  node_type: memory\n  type: project\n  originSessionId: 6272b23b-6d93-4d45-9aab-d28ee43dceb5\n  modified: 2026-12-31T18:22:09.417Z\n---\n\nbody\n"

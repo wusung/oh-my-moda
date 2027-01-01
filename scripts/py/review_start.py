@@ -63,9 +63,19 @@ REVIEW_MODEL_DEFAULT = "nim/nemotron-3.5-super-120b"   # 只影響 review 分頁
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")   # 會進 shell 指令（pane run），只允許安全字元
 
 
+def agent_model_flag():
+    """~/.local/state/oh-my-moda/agent-model 內的 Claude 模型（moda 包裝同一個旗標檔）；沒有或不是 claude-* → 空字串。"""
+    try:
+        with open(os.path.expanduser("~/.local/state/oh-my-moda/agent-model"), encoding="utf-8") as f:
+            m = f.read().strip()
+    except OSError:
+        return ""
+    return m if m.startswith("claude-") else ""
+
+
 def review_model():
-    """review 分頁的模型：OMMD_REVIEW_MODEL（非空）優先，否則 REVIEW_MODEL_DEFAULT。格式不合 → ValueError（不開分頁）。"""
-    m = (os.environ.get("OMMD_REVIEW_MODEL") or "").strip() or REVIEW_MODEL_DEFAULT
+    """review 分頁的模型：OMMD_REVIEW_MODEL（非空）優先，其次 agent-model 旗標檔，否則 REVIEW_MODEL_DEFAULT。格式不合 → ValueError（不開分頁）。"""
+    m = (os.environ.get("OMMD_REVIEW_MODEL") or "").strip() or agent_model_flag() or REVIEW_MODEL_DEFAULT
     if not MODEL_RE.fullmatch(m):
         raise ValueError(f"OMMD_REVIEW_MODEL 格式不合：{m[:40]!r}")
     return m
@@ -203,7 +213,8 @@ def ticket(ctx, kind, B, n, H, RD, rows):
                  "files_with_matches）找到檔案後 Read 其功能描述與驗收條件。")
         step4 = ("4. 逐任務核對：自動檢查的項目是否屬於該任務；改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、"
                  "錯誤被吞掉）、刪掉既有行為、與任務無關的改動、任務分支改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。"
-                 "不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。")
+                 "不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。"
+                 "以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。")
         fmt = L.review_fmt("batch")
     elif kind == "task":
         bg = (f"任務 {L.task_id(B)} 的 PR #{n}（swe 分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。"
@@ -212,7 +223,8 @@ def ticket(ctx, kind, B, n, H, RD, rows):
         step2 = (f"2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path {ctx.sa_dir}，"
                  "files_with_matches）找到檔案後 Read 其功能描述與驗收條件。")
         step4 = ("4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、"
-                 "與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。")
+                 "與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。"
+                 "以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。")
         fmt = L.review_fmt("task")
     else:
         bg = (f"coordinator 的基礎設施 PR #{n}（分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。"
@@ -220,7 +232,8 @@ def ticket(ctx, kind, B, n, H, RD, rows):
         step2 = f"2. Read {RD}/files.txt 的 commit 清單，記下本 PR 宣稱要做的事；需要時 Read repo 內相關的 reference 檔（{ctx.root}/.claude/skills/oh-my-moda-workflow/reference/）。"
         step4 = ("4. 核對：改動是否達成 commit 宣稱的目的；有無明顯正確性 bug（邏輯錯、錯誤被吞掉、引號／跳脫錯誤）、刪掉既有行為、無關改動、"
                  "繞過防護（hooks、git-guard、merge-guard、權限設定）、憑證或憑證路徑外洩、流程改動未同步更新 reference 檔、備份暫存檔。"
-                 "不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。")
+                 "不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。"
+                 "以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。")
         fmt = L.review_fmt("pr")
     text = [f"**Task ID:** PR-{n}-review", "**From:** 推進器（review-start.sh，自動）", "**To:** review（非常駐 tab）",
             f"**Background:** {bg}", f"**PR head：** {H}",

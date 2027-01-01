@@ -257,7 +257,11 @@ fn access_of(tool_name: &str, args: &Value, ctx: &BlockContext) -> Option<Access
     let text = |key: &str| args.get(key).and_then(Value::as_str);
     match tool_name {
         "read" | "grep" => text("path").map(PathBuf::from).map(Access::Read),
-        "glob" => text("pattern").map(|p| Access::Read(PathBuf::from(p))),
+        "glob" => text("path")
+            .filter(|p| !p.is_empty())
+            .or_else(|| text("pattern"))
+            .map(PathBuf::from)
+            .map(Access::Read),
         "memory" => ctx.memory_dir.map(|d| Access::Read(d.to_path_buf())),
         "write" | "edit" | "NotebookEdit" => {
             let key = path_key(tool_name);

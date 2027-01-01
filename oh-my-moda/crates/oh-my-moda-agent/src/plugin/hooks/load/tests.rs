@@ -99,7 +99,7 @@ fn other_errors_skip_only_the_failing_entry() {
             {"hooks": "nope"},
         ],
         "NoSuchEvent": [{"hooks": [{"command": "x"}]}],
-        "SessionEnd": [{"hooks": [{"command": "kept"}]}],
+        "Notification": [{"hooks": [{"command": "kept"}]}],
         "UserPromptSubmit": "nope",
     }})
     .to_string();
@@ -107,7 +107,7 @@ fn other_errors_skip_only_the_failing_entry() {
     let (tmp, root) = plugin(&[("hooks/hooks.json", hooks), ("plugin.json", manifest)]);
     std::fs::write(tmp.path().join("escape.json"), stop("escaped")).unwrap();
     let loaded = load(&root).unwrap();
-    // SessionEnd 同樣不支援（FR-311-13）：略過並警告，不執行；Stop 照常載入。
+    // Notification 同樣不支援（FR-311-13）：略過並警告，不執行；Stop 照常載入。
     assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|ok"]);
     assert_eq!(loaded.problems.len(), 7, "{:?}", loaded.problems);
     assert!(loaded.problems.iter().all(|p| p.skipped));

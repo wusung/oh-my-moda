@@ -1,0 +1,178 @@
+測試檔數 前=291 後=292；#[test] 總數 前=1824 後=1824
+移除的 #[test]： 無
+新增的 #[test]： 無
+
+== oh-my-moda-cli/tests/boot1_default_interactive.rs  test 4->4  斷言 32->32
+  - assert!( start.elapsed() < DEADLINE, "ommd did not exit within {:?}", DEADLINE )
+  + panic!("ommd did not exit within {DEADLINE:?}")
+
+== oh-my-moda-cli/tests/boot1_model.rs  test 3->3  斷言 20->20
+  - assert!( start.elapsed() < DEADLINE, "ommd did not exit within {:?}", DEADLINE )
+  + panic!("ommd did not exit within {DEADLINE:?}")
+
+== oh-my-moda-cli/tests/boot1b_model.rs  test 7->7  斷言 53->53
+  - assert!( start.elapsed() < DEADLINE, "ommd did not exit within {:?}", DEADLINE )
+  + panic!("ommd did not exit within {DEADLINE:?}")
+
+== oh-my-moda-cli/tests/common/pty.rs  test 0->0  斷言 0->9
+  + .expect("dup pty slave")
+  + .expect("spawn on pty")
+  + assert!(fd >= 0, "open pty slave failed")
+  + assert!(fd >= 0, "posix_openpt failed")
+  + assert_eq!(libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK), 0, "O_NONBLOCK failed")
+  + assert_eq!(libc::grantpt(fd), 0, "grantpt failed")
+  + assert_eq!(libc::ioctl(fd, libc::TIOCSWINSZ, &size), 0, "TIOCSWINSZ failed")
+  + assert_eq!(libc::ptsname_r(master.as_raw_fd(), name.as_mut_ptr(), name.len()), 0, "ptsname_r failed")
+  + assert_eq!(libc::unlockpt(fd), 0, "unlockpt failed")
+
+== oh-my-moda-cli/tests/d018_input_echo.rs  test 4->4  斷言 31->26
+  - assert!(master >= 0, "posix_openpt failed")
+  - assert!(pid >= 0, "fork failed")
+  - assert!(slave >= 0, "open pty slave failed")
+  - assert_eq!(libc::grantpt(master), 0, "grantpt failed")
+  - assert_eq!(libc::ptsname_r(master, slave_name_ptr, name_buf.len()), 0)
+  - assert_eq!(libc::unlockpt(master), 0, "unlockpt failed")
+  + .expect("try_wait")
+
+== oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs  test 10->10  斷言 69->64
+  - assert!(!slave_name.is_null())
+  - assert!(master >= 0, "posix_openpt failed")
+  - assert!(pid >= 0, "fork failed")
+  - assert!(slave >= 0, "open pty slave failed")
+  - assert_eq!(libc::grantpt(master), 0, "grantpt failed")
+  - assert_eq!(libc::unlockpt(master), 0, "unlockpt failed")
+  + .expect("try_wait")
+
+== oh-my-moda-cli/tests/d056_interactive_model.rs  test 3->3  斷言 13->13
+
+== oh-my-moda-cli/tests/d064_default_model.rs  test 5->5  斷言 41->36
+  - assert!(!slave_name.is_null())
+  - assert!(master >= 0, "posix_openpt failed")
+  - assert!(pid >= 0, "fork failed")
+  - assert!(slave >= 0, "open pty slave failed")
+  - assert_eq!(libc::grantpt(master), 0)
+  - assert_eq!(libc::unlockpt(master), 0)
+  + .expect("try_wait")
+
+== oh-my-moda-cli/tests/d088_background_review.rs  test 3->3  斷言 15->14
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/d106_retry_cli.rs  test 6->6  斷言 31->30
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/d116_subprocess_env.rs  test 10->10  斷言 13->12
+  - assert_eq!(rc, 0, "openpty 失敗")
+
+== oh-my-moda-cli/tests/d124_support/mod.rs  test 0->0  斷言 8->6
+  - assert_eq!(libc::ioctl(slave, libc::TIOCSWINSZ, &size), 0)
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/d135_protected_paths.rs  test 8->8  斷言 31->30
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0)
+
+== oh-my-moda-cli/tests/d137_mcp_project_approval.rs  test 5->5  斷言 27->26
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/d149_prompt_typeahead.rs  test 8->8  斷言 27->26
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), size), 0)
+
+== oh-my-moda-cli/tests/d151_mcp_env_approval.rs  test 5->5  斷言 21->20
+  - assert_eq!(libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &size), 0)
+
+== oh-my-moda-cli/tests/d174_safe_mode_policy.rs  test 24->24  斷言 49->48
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0)
+
+== oh-my-moda-cli/tests/d179_broken_settings_mcp/harness.rs  test 0->0  斷言 6->5
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0)
+
+== oh-my-moda-cli/tests/d180_prompt_spoof.rs  test 12->12  斷言 27->26
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0)
+
+== oh-my-moda-cli/tests/d181_terminal_text.rs  test 10->10  斷言 26->25
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0)
+
+== oh-my-moda-cli/tests/d184_support/mod.rs  test 0->0  斷言 5->4
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0)
+
+== oh-my-moda-cli/tests/d213_support/mod.rs  test 0->0  斷言 3->2
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0)
+
+== oh-my-moda-cli/tests/d217_support/mod.rs  test 0->0  斷言 8->7
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), size), 0)
+  - assert_eq!(libc::tcgetattr(slave, &mut t), 0)
+  - assert_eq!(libc::tcsetattr(slave, libc::TCSANOW, &t), 0)
+  + assert_eq!(libc::tcgetattr(slave.as_raw_fd(), &mut t), 0)
+  + assert_eq!(libc::tcsetattr(slave.as_raw_fd(), libc::TCSANOW, &t), 0)
+
+== oh-my-moda-cli/tests/interactive_eof.rs  test 2->2  斷言 11->11
+  - assert!( start.elapsed() < DEADLINE, "ommd did not exit within {:?} after stdin EOF (D-003 regression)", DEADLINE )
+  + panic!("ommd did not exit within {DEADLINE:?} after stdin EOF (D-003 regression)")
+
+== oh-my-moda-cli/tests/permissions_noninteractive.rs  test 7->7  斷言 45->45
+
+== oh-my-moda-cli/tests/sa064_login_cancel.rs  test 5->5  斷言 37->28
+  - .expect("dup slave")
+  - .expect("dup slave")
+  - .expect("dup slave")
+  - .expect("spawn ommd auth login")
+  - assert!(master >= 0, "posix_openpt failed")
+  - assert!(slave >= 0, "open pty slave failed")
+  - assert_eq!(libc::grantpt(fd), 0, "grantpt failed")
+  - assert_eq!(libc::ptsname_r(fd, name.as_mut_ptr(), name.len()), 0)
+  - assert_eq!(libc::unlockpt(fd), 0, "unlockpt failed")
+
+== oh-my-moda-cli/tests/sa074_run_loop.rs  test 2->2  斷言 11->9
+  - assert!(master >= 0 && libc::grantpt(master) == 0 && libc::unlockpt(master) == 0)
+  - assert!(pid >= 0)
+  - assert!(slave >= 0)
+  + .expect("try_wait")
+
+== oh-my-moda-cli/tests/sa093_sandbox_fs.rs  test 23->23  斷言 68->67
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/sa096_statusline.rs  test 5->5  斷言 20->16
+  - assert!(master >= 0)
+  - assert!(pid >= 0)
+  - assert!(slave >= 0)
+  - assert_eq!(libc::grantpt(master), 0)
+  - assert_eq!(libc::unlockpt(master), 0)
+  + .expect("try_wait")
+
+== oh-my-moda-cli/tests/sa100_interactive_usage.rs  test 5->5  斷言 27->26
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/sa118_interrupt.rs  test 10->10  斷言 33->33
+
+== oh-my-moda-cli/tests/sa154_interactive_rendering.rs  test 7->7  斷言 47->42
+  - assert!(!slave_name.is_null())
+  - assert!(master >= 0, "posix_openpt failed")
+  - assert!(pid >= 0, "fork failed")
+  - assert!(slave >= 0, "open pty slave failed")
+  - assert_eq!(libc::grantpt(master), 0, "grantpt failed")
+  - assert_eq!(libc::unlockpt(master), 0, "unlockpt failed")
+  + .expect("try_wait")
+
+== oh-my-moda-cli/tests/sa201_paste_collapse.rs  test 4->4  斷言 41->36
+  - assert!(!slave_name_ptr.is_null())
+  - assert!(master >= 0, "posix_openpt failed")
+  - assert!(pid >= 0, "fork failed")
+  - assert!(slave >= 0, "open pty slave failed")
+  - assert_eq!(libc::grantpt(master), 0, "grantpt failed")
+  - assert_eq!(libc::unlockpt(master), 0, "unlockpt failed")
+  + .expect("try_wait")
+
+== oh-my-moda-cli/tests/sa202_interactive_tools.rs  test 1->1  斷言 11->8
+  - assert!(master >= 0 && libc::grantpt(master) == 0 && libc::unlockpt(master) == 0)
+  - assert!(pid >= 0)
+  - assert!(slave >= 0)
+
+== oh-my-moda-cli/tests/sa311_hook_on_failure.rs  test 11->11  斷言 36->35
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/sa314_support/mod.rs  test 0->0  斷言 9->9
+
+== oh-my-moda-cli/tests/sa341_hook_type_warnings/harness.rs  test 0->0  斷言 3->2
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)
+
+== oh-my-moda-cli/tests/sa351_support/pty.rs  test 0->0  斷言 2->1
+  - assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0)

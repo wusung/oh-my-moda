@@ -1,0 +1,14 @@
+lsext-on-p         block=True -p  cmd='ls /tmp/p/ext'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+lsext-off-p        block=False -p  cmd='ls /tmp/p/ext'  result=err=False "secret"
+absgit-on-p        block=True -p  cmd='/usr/bin/git --version'  result=err=False "git version 2.53.0"
+absgit-off-p       block=False -p  cmd='/usr/bin/git --version'  result=err=False "git version 2.53.0"
+devstdin-on-p      block=True -p  cmd='echo x | cat /dev/stdin'  result=err=True "This Bash command contains multiple operations. The following part requires approval: cat /dev/stdin"
+devstdin-off-p     block=False -p  cmd='echo x | cat /dev/stdin'  result=err=False "x"
+gccext-on-p        block=True -p  cmd='gcc -I/tmp/p/ext --version'  result=err=True "gcc names '/tmp/p/ext', outside the working directories, which the read block does not allow without asking (permissions.blockReadsOutsideWorkingDire
+gccext-off-p       block=False -p  cmd='gcc -I/tmp/p/ext --version'  result=err=False "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0\nCopyright (C) 2025 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions
+nodee-on-p         block=True -p  cmd='node -e "console.log(1)"'  result=err=True "node runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comma
+nodee-off-p        block=False -p  cmd='node -e "console.log(1)"'  result=err=True "Exit code 127\n/usr/bin/bash: line 1: node: command not found"
+evalint-on-p       block=True -p  cmd='eval "cat in.txt"'  result=err=True "'eval' can run other commands, which can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDirectories) a comman
+evalint-off-p      block=False -p  cmd='eval "cat in.txt"'  result=err=False "INSIDE"
+xargsext-on-p      block=True -p  cmd='echo /tmp/p/ext/secret | xargs cat'  result=err=True "This Bash command contains multiple operations. The following part requires approval: xargs cat"
+xargsext-off-p     block=False -p  cmd='echo /tmp/p/ext/secret | xargs cat'  result=err=False "EXTSECRET"

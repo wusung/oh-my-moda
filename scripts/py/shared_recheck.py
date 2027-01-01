@@ -34,8 +34,8 @@ RETRY = 600
 MAIN = "refs/remotes/origin/main"
 
 
-def run_created(ctx, repo, run):
-    """run 的 created_at（epoch）；完成的 run 不變，永久快取 .pump/run-created-<run>。查不到 → None。"""
+def run_created(ctx, repo, run, write=True):
+    """run 的 created_at（epoch）；完成的 run 不變，永久快取 .pump/run-created-<run>（write=False 不寫）。查不到 → None。"""
     p = ctx.pump_dir / f"run-created-{run}"
     try:
         return float(p.read_text(encoding="utf-8").strip())
@@ -46,6 +46,8 @@ def run_created(ctx, repo, run):
         t = datetime.datetime.fromisoformat(str(j.get("created_at")).replace("Z", "+00:00")).timestamp()
     except (AttributeError, ValueError):
         return None
+    if not write:
+        return t
     try:
         ctx.pump_dir.mkdir(parents=True, exist_ok=True)
         p.write_text(f"{int(t)}\n", encoding="utf-8")

@@ -127,9 +127,9 @@ fn sa348_event_and_wrapper_rules() {
     expect_hook_error(validate(&s, &dir, &[]), "hooks.hooks");
 
     let s = Sandbox::new();
-    let dir = plugin_with(&s, &[("hooks/hooks.json", r#"{"hooks":{"SessionEnd":[]}}"#)]);
+    let dir = plugin_with(&s, &[("hooks/hooks.json", r#"{"hooks":{"Notification":[]}}"#)]);
     let run = validate(&s, &dir, &[]).code(0);
-    assert!(run.stderr.contains("SessionEnd"), "{}", run.stderr);
+    assert!(run.stderr.contains("Notification"), "{}", run.stderr);
 }
 
 #[test]

@@ -37,6 +37,9 @@
       ④' 暫緩合併（2026-12-23 PR-HOLD）：PR 紀錄（pr_lib.task_record）有「**暫緩合併：** <理由與解除條件>」行 → PR WAIT #<n> <url> <head> 暫緩合併（<理由>；…）
          （①～④ 照常：merge-guard／衝突／review／CI 的退回不受影響；不分級、不回 APPROVED → 推進器不推 platform）；移除該行後下一輪照常往下；
       ⑤ PASS → 分級（pr_policy：資源類／策略面清單與 next.md／changelog.md → user-merge，其他 auto；2026-12-12）；mergeable 須為 MERGEABLE；
+      ⑤' 合併結果編譯檢查（merge_check.py，2026-12-31）：PR 改到 *.rs／Cargo.toml 且該 head 的 CI run 建立後 main 又合入這類改動 →
+         觸發 merge-check.yml（main＋head，cargo check --workspace --tests）；未完成 → PR WAIT；衝突／編譯錯誤 → PR REJECTED 合併結果編譯 FAIL
+         （main 本身壞 → WAIT）；基礎設施失敗重試 2 次後交 triage，不放行。--status 只讀不觸發；
       ⑥ --check／--status → PR APPROVED；一般模式（只放行 platform tab 與推進器背景程序，review_merge_denied）→
          gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"（lib-release.sh batch_merges 依此辨識任務）。
     合入後（一般模式；GitHub 上已 MERGED 的 task PR 重跑也走這段，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步
@@ -86,6 +89,7 @@ from typing import NoReturn
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import main_broken  # noqa: E402
+import merge_check  # noqa: E402
 import pr_lib as L  # noqa: E402
 import pr_policy  # noqa: E402
 import task_guard  # noqa: E402
@@ -115,6 +119,7 @@ class Merge:
         self.head = ""
         self.labels = []
         self.sha = ""
+        self.ci_run = ""   # task_ci 判定通過的 CI run id（合併結果編譯檢查用）
 
     # ── 輸出與失敗 ──
     def say(self, line, code) -> NoReturn:
@@ -577,6 +582,11 @@ class Merge:
             return self.user_merge(n, hits)
         if mg != "MERGEABLE":
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} GitHub 尚未算出能否合併（mergeable={L.safe_text(mg, 20) or '?'}）")
+        chk = merge_check.gate(self, n, base, self.ci_run)   # 合併結果編譯檢查：CI 之後 main 又合入 Rust 改動才會觸發
+        if chk and chk[0] == "reject":
+            return self.task_reject(n, chk[1], chk[2], "實作缺陷")
+        if chk:
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h} {chk[1]}")
         if self.mode != "run":
             return self.out(f"PR APPROVED #{n}")
         why = L.review_merge_denied()
@@ -629,6 +639,7 @@ class Merge:
         m = re.search(r"^RUN \S+ commit=([0-9a-f]{40})", o, re.M)
         if not m or m.group(1) != h:
             return ("wait", f"CI 判定的 commit {(m.group(1)[:12] if m else '?')} 不是 PR head {h[:12]}，等新 head 的 CI")
+        self.ci_run = (re.search(r"^RUN (\S+) ", o, re.M) or [None, "?"])[1]
         return None
 
     def task_reject(self, n, what, reasons, cls, label="review-fail") -> NoReturn:

@@ -187,11 +187,16 @@ def a14():
     c = setup("s14-ctl", {}); ptest(c, *flags(c))
     st, tl = states(c, SRC_NAMES), tools(c)
     ctl = dict(st)
-    for n in SRC_NAMES:
+    # 外掛來源（srcg）的 14ctl／14a 兩項依 PM 2026-12-26 判定移至 SA-384 驗收（backlog D-179 列：外掛 MCP 載入屬 REQ-333，尚未實作）。
+    # 本腳本只記錄不判定；其餘三個來源仍依 REQ-115 FR-115-13 判定，各以 managed 空為對照。
+    judged = [n for n in SRC_NAMES if n != "srcg"]
+    for n in judged:
         check("14ctl-" + n, st[n], "對照（managed 空）來源「%s」會啟動：啟動=%s MCP工具=%s rc=%s err=%s" % (SRC_LABEL[n], st[n], tl, c.rc, one(c.err, 300)))
+    print("INFO 14ctl-srcg 外掛來源（移至 SA-384，不判定）：啟動=%s" % st["srcg"])
     c = setup("s14-broken", BROKEN["missing_brace"]); ptest(c, *flags(c))
     st, tl = states(c, SRC_NAMES), tools(c)
-    for n in SRC_NAMES:
+    print("INFO 14a-srcg 外掛來源（移至 SA-384，不判定）：啟動=%s" % st["srcg"])
+    for n in judged:
         # 外掛來源若對照不啟動，「沒有啟動」不能證明規則生效，不得判為通過
         cond = (not st[n]) and ctl[n] and bool(c.reqs)
         check("14a-" + n, cond, "managed 缺右括號，來源「%s」：啟動=%s；對照啟動=%s；MCP工具=%s 模型請求數=%d" % (SRC_LABEL[n], st[n], ctl[n], tl, len(c.reqs)))

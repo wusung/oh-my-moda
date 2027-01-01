@@ -7,7 +7,7 @@
 用法：
   regress_pin.py pin [--stamp <deployed.json>] [--expect <semver>] [--into <目錄>] [--name <名稱>] <執行檔>
     <執行檔>：絕對路徑照用；相對名稱 → ~/.cargo/bin/<名稱>（存在且可執行）否則 PATH 查找。
-    複製到私有暫存目錄（mkdtemp `regress-pin-*`，0700；--into 時建在該目錄底下），副本名＝--name（預設來源檔名），0700。
+    複製到私有暫存目錄（/var/tmp 下 mkdtemp `regress-pin-*`，0700；--into 時建在該目錄底下），副本名＝--name（預設來源檔名），0700。
     同目錄放 shim `<名稱>-moda`（exec 副本；moda 端點環境由 moda_env.py 設好），呼叫端把此目錄放 PATH 最前面，
       驗收腳本以名稱呼叫 `ommd`／`ommd-moda` 也拿到副本。
     驗證副本：`--version`（env -i PATH=/usr/bin:/bin HOME，逾時 10 秒）第 1 行以 ommd_version.py 解析出的版號＝預期版號
@@ -44,6 +44,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import ommd_version  # noqa: E402
 
 PREFIX = "regress-pin-"
+# 預設放磁碟：驗收腳本以 `bwrap --tmpfs /tmp` 重跑自身時，/tmp 底下的固定副本會消失（D-249、D-250，2026-12-31）
+PARENT = Path("/var/tmp")
 STATE = ".pin.json"
 STALE_SEC = 2 * 86400
 RE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -117,7 +119,7 @@ def pin(a):
     if a.into:
         parent = Path(a.into)
     else:
-        parent = Path(tempfile.gettempdir())
+        parent = PARENT
         gc_stale(parent)
     d = Path(tempfile.mkdtemp(prefix=PREFIX, dir=parent))
     try:

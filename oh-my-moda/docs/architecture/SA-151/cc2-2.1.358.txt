@@ -1,0 +1,26 @@
+## feedbackDrafts=true rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/settings.json (feedbackDrafts): Invalid value. Expected one of: "notify", "quiet", "off"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## feedbackDrafts=notify rc 0 工具數 21 feedback 工具: [] 
+## feedbackDrafts=quiet rc 0 工具數 21 feedback 工具: [] 
+## feedbackDrafts=disabled rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/settings.json (feedbackDrafts): Invalid value. Expected one of: "notify", "quiet", "off"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## feedbackDrafts=prompt rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/settings.json (feedbackDrafts): Invalid value. Expected one of: "notify", "quiet", "off"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## feedbackDrafts=auto rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/settings.json (feedbackDrafts): Invalid value. Expected one of: "notify", "quiet", "off"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## feedbackDrafts=never rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/settings.json (feedbackDrafts): Invalid value. Expected one of: "notify", "quiet", "off"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## feedbackDrafts=review rc 0 工具數 21 feedback 工具: [] These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables they already set can stay:
+  /tmp/c/h/.claude/settings.json (feedbackDrafts): Invalid value. Expected one of: "notify", "quiet", "off"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+

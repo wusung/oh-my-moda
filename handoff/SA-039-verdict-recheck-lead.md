@@ -19,3 +19,7 @@
 另外 `REDO-rootcause-20261231-triage.md` 第 3 組把 SA-039 列在 Redo 清單，請一併通知 triage。
 
 ## Reply
+
+### Lead 結案（2027-01-01）
+
+- **Done：** pm 已在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-039.md` 補判定 PASS（da8784a46），backlog 為 Done。

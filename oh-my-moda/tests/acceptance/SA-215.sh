@@ -37,10 +37,13 @@ def ac4():
 def ctl():
     c = Case("e"); reg = registry(c)
     check("C1", bool(reg) and "test-agent" not in reg and "direct" not in reg, "對照（不給 --agents）：登記清單只有內建 %s" % sorted(reg))
-    c = Case("f"); f = c.d + "/valid.json"; put(f, [DEF]); c.run("--agents", f, "--print", "x")
-    check("C2", c.rc != 0 and "Invalid JSON" in c.err and not c.reqs, "對照（給檔案路徑但不加 --agents-file）：當成 JSON 字串而失敗，rc=%s、%s" % (c.rc, errs(c)))
+    # REQ-035 FR-035-01、AC-035-03：`-p` 的 --agents 直接接受 JSON 檔路徑（不需 --agents-file）。
+    c = Case("f"); f = c.d + "/cc.json"; put(f, {"test-agent": {"description": "a test agent", "prompt": "QA-AGENT-PROMPT"}})
+    c.run("--agents", f, "--agent", "test-agent", "--print", "x")
+    got = "QA-AGENT-PROMPT" in json.dumps([r["req"] for r in c.reqs])
+    check("C2", c.rc == 0 and got, "AC-035-03：-p --agents <檔> --agent：rc=%s、請求含代理提示=%s、%s" % (c.rc, got, errs(c)))
     c = Case("g"); c.run("--agents-file", "--agents", json.dumps([DIR]), "--print", "x")
-    check("C3", c.rc != 0 and "Failed to read agents file" in c.err and not c.reqs, "對照（JSON 字串加 --agents-file）：當成路徑而失敗，rc=%s、%s" % (c.rc, errs(c)))
+    check("C3", c.rc != 0 and "--agents file not found:" in c.err and not c.reqs, "對照（JSON 字串加 --agents-file）：當成路徑而失敗（FR-213-01、REQ-035 FR-035-01），rc=%s、%s" % (c.rc, errs(c)))
 def notes():
     for i, d in (("AC-213-01", {"name": "test-agent", "description": "a test agent"}), ("AC-213-04", {"name": "direct"})):
         c = Case("l" + i[-1]); c.run("--agents", json.dumps([d]), "--print", "x")
@@ -50,7 +53,8 @@ def notes():
     c = Case("v", script([("Agent", {"description": "d", "prompt": "QA-SUB", "subagent_type": "test-agent"})])); c.run(*a, "--permission-mode", "bypassPermissions", "--print", "x")
     info("U", "FR-213-05（非 AC）載入後能否使用：-p --agent test-agent 的請求含該 prompt=%s；Agent 工具 subagent_type=test-agent → %s" % (u1, one([b.get("content") for b in c.results], 220)))
 
-par([ac1, lambda: bad("2", "b", None, r"Failed to read agents file .*no such file or directory", "AC-213-02 檔案不存在"),
-     lambda: bad("3", "c", "{ invalid", r"Invalid JSON for --agents: .*line \d+ column \d+", "AC-213-03 無效 JSON"), ac4, ctl, notes], 4)
+# 錯誤訊息依 REQ-035（FR-035-01／02、AC-035-04／05，CC 格式，取代 REQ-213 AC-213-02／03 的範例字串）。
+par([ac1, lambda: bad("2", "b", None, r"Error: --agents file not found: \S*/b/\S*f\.json", "AC-213-02 檔案不存在"),
+     lambda: bad("3", "c", "{ invalid", r"Invalid --agents configuration:[\s\S]*invalid JSON:", "AC-213-03 無效 JSON"), ac4, ctl, notes], 4)
 finish()
 PY

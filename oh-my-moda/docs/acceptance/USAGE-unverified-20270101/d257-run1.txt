@@ -1,0 +1,51 @@
+  ROOT=/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311；0.0.0-main.gcb0316f5d (oh my jet)
+INFO on-none seccomp=none sandbox=True rc=0 總時間=0.7 s 模型請求=2
+INFO on-none 命令 0 {"command": "touch ./ran.txt", "timeout": 8000}：耗時 0.4 s is_error=False 工具結果='{"status":0,"stderr":"","stdout":""}'
+INFO on-none 專案目錄內容=['ran.txt']
+INFO on-none stderr 的 sandbox 訊息=[]
+INFO on-none 結束後殘留行程=[]
+INFO on-harmless seccomp=harmless sandbox=True rc=0 總時間=0.4 s 模型請求=2
+INFO on-harmless 命令 0 {"command": "touch ./ran.txt", "timeout": 8000}：耗時 0.2 s is_error=False 工具結果='{"status":0,"stderr":"","stdout":""}'
+INFO on-harmless 專案目錄內容=['ran.txt']
+INFO on-harmless stderr 的 sandbox 訊息=[]
+INFO on-harmless 結束後殘留行程=[]
+INFO on-eperm seccomp=eperm sandbox=True rc=124 總時間=62.0 s 模型請求=2
+INFO on-eperm 命令 0 {"command": "touch ./ran.txt", "timeout": 8000}：耗時 30.1 s is_error=False 工具結果='{"message":"Command did not complete within its 30s timeout and was moved to the background\\ntask_id: 24795741-0b97-4111-84f0-9a5c074d788f\\noutput_file: /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/on-eperm/home/.moda/sessions/355ea5f5-cd1c-418c-9ccf-946cb7cd1cd9/tasks/24795741-0b97-4111-84f0-9a5c074d788f.out","output_file":"/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/on-eperm/home/.moda/sessions/355ea5f5-cd1c-418c-9ccf-946cb7cd1cd9/tasks/24795741-0b97-4111-84f'
+INFO on-eperm 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml']
+INFO on-eperm stderr 的 sandbox 訊息=[]
+INFO on-eperm 結束後殘留行程=[]
+INFO off-eperm seccomp=eperm sandbox=False rc=0 總時間=1.8 s 模型請求=2
+INFO off-eperm 命令 0 {"command": "touch ./ran.txt", "timeout": 8000}：耗時 0.6 s is_error=False 工具結果='{"status":0,"stderr":"","stdout":""}'
+INFO off-eperm 專案目錄內容=['ran.txt']
+INFO off-eperm stderr 的 sandbox 訊息=[]
+INFO off-eperm 結束後殘留行程=[]
+INFO on-enosys seccomp=enosys sandbox=True rc=124 總時間=62.0 s 模型請求=2
+INFO on-enosys 命令 0 {"command": "touch ./ran.txt", "timeout": 8000}：耗時 30.4 s is_error=False 工具結果='{"message":"Command did not complete within its 30s timeout and was moved to the background\\ntask_id: 645959fd-f1d0-474c-a8f2-4e547c9487ce\\noutput_file: /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/on-enosys/home/.moda/sessions/7cfb18a7-8828-457b-b7cc-0420a8b29402/tasks/645959fd-f1d0-474c-a8f2-4e547c9487ce.out","output_file":"/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/on-enosys/home/.moda/sessions/7cfb18a7-8828-457b-b7cc-0420a8b29402/tasks/645959fd-f1d0-474c-a'
+INFO on-enosys 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml']
+INFO on-enosys stderr 的 sandbox 訊息=[]
+INFO on-enosys 結束後殘留行程=[]
+INFO off-enosys seccomp=enosys sandbox=False rc=0 總時間=0.4 s 模型請求=2
+INFO off-enosys 命令 0 {"command": "touch ./ran.txt", "timeout": 8000}：耗時 0.2 s is_error=False 工具結果='{"status":0,"stderr":"","stdout":""}'
+INFO off-enosys 專案目錄內容=['ran.txt']
+INFO off-enosys stderr 的 sandbox 訊息=[]
+INFO off-enosys 結束後殘留行程=[]
+INFO trace-eperm seccomp=eperm sandbox=True rc=124 總時間=62.1 s 模型請求=2
+INFO trace-eperm 命令 0 {"command": "touch ./ran.txt", "timeout": 8000}：耗時 30.8 s is_error=False 工具結果='{"message":"Command did not complete within its 30s timeout and was moved to the background\\ntask_id: 973ff400-a461-4c1d-b1a1-10267dcd710f\\noutput_file: /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/trace-eperm/home/.moda/sessions/9dc5c0c3-5638-4077-aa48-63096632f146/tasks/973ff400-a461-4c1d-b1a1-10267dcd710f.out","output_file":"/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/trace-eperm/home/.moda/sessions/9dc5c0c3-5638-4077-aa48-63096632f146/tasks/973ff400-a461-4c'
+INFO trace-eperm 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml']
+INFO trace-eperm stderr 的 sandbox 訊息=[]
+INFO trace-eperm 結束後殘留行程=[]
+INFO trace-eperm strace pidfd_open 共 2 行，例=['3786286 pidfd_open(3787904, PIDFD_NONBLOCK) = -1 EPERM (Operation not permitted)\n', '3787903 pidfd_open(3787916, 0) = -1 EPERM (Operation not permitted)\n']
+INFO bg-eperm seccomp=eperm sandbox=True rc=124 總時間=62.0 s 模型請求=3
+INFO bg-eperm 命令 0 {"command": "touch ./ran-bg.txt", "run_in_background": true}：耗時 0.2 s is_error=False 工具結果='{"message":"Background command started. Its output is written to /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/bg-eperm/home/.moda/sessions/08df722b-78d3-411b-8da4-5ad57a28e731/tasks/92ef475a-6498-4d2f-a8fe-6b28722e47c5.out. You are notified when it finishes, so do not poll the file or sleep to wait for it.","output_file":"/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/bg-eperm/home/.moda/sessions/08df722b-78d3-411b-8da4-5ad57a28e731/tasks/92ef475a-6498-4d2f-a8fe-6'
+INFO bg-eperm 命令 1 {"command": "sleep 5; ls", "timeout": 8000}：耗時 32.2 s is_error=True 工具結果='{"error":"Command timed out after 30s (limit set by OMMD_BASH_TIMEOUT_SECS)\\n\\n--- stdout (truncated) ---\\n\\n--- stderr (truncated) ---\\n"}'
+INFO bg-eperm 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml']
+INFO bg-eperm stderr 的 sandbox 訊息=[]
+INFO bg-eperm 結束後殘留行程=[]
+INFO default-eperm seccomp=eperm sandbox=True rc=124 總時間=202.0 s 模型請求=2
+INFO default-eperm 命令 0 {"command": "touch ./ran.txt"}：耗時 30.2 s is_error=False 工具結果='{"message":"Command did not complete within its 30s timeout and was moved to the background\\ntask_id: 1759b427-97a6-4eef-8f29-ea247e89b26c\\noutput_file: /home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/default-eperm/home/.moda/sessions/eea1d04a-bd1e-47de-88e0-a81af2d5d8cd/tasks/1759b427-97a6-4eef-8f29-ea247e89b26c.out","output_file":"/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311/default-eperm/home/.moda/sessions/eea1d04a-bd1e-47de-88e0-a81af2d5d8cd/tasks/1759b427-97a'
+INFO default-eperm 專案目錄內容=['.claude', '.mcp.json', 'ommd.json', 'ommd.yaml', 'ommd.yml']
+INFO default-eperm stderr 的 sandbox 訊息=[]
+INFO default-eperm 結束後殘留行程=[]
+  產物：/home/ubuntu/Workspace/ommd-sandbox/d257/sb/acc-D-257-3716311
+
+[exited with code 0]

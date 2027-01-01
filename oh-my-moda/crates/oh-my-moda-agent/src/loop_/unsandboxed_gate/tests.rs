@@ -115,3 +115,11 @@ fn deny_comes_before_ask_and_ask_before_allow() {
     let asked = RuleDecision::Ask("Bash(npm *)".to_string());
     assert_eq!(restrict(asked, &settings), RuleDecision::Deny(PARAM.to_string()));
 }
+
+/// REQ-401：冒號兩側的空白忽略。
+#[test]
+fn spaced_parameter_rule_still_controls_the_sandbox() {
+    assert!(controls_sandbox("dangerouslyDisableSandbox : true"));
+    assert!(!controls_sandbox("dangerouslyDisableSandbox:false"));
+    assert!(!controls_sandbox("git status"));
+}

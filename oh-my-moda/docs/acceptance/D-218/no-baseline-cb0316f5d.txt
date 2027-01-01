@@ -1,0 +1,18 @@
+受測執行檔：/home/ubuntu/Workspace/ommd-sandbox/20270101-005250/bin/ommd；0.0.0-main.gcb0316f5d (oh my jet)
+PASS 3 打 y 後 Esc：標記檔 m1=False（應無）；送出 next 後回應=True；stub 收到最後一行='next'，含單獨 y=False，含控制字元=False
+PASS 8 18x8：ESC 到中斷訊息 0.15 秒（≤1）；Interrupted=True；標記檔={1: False, 2: False, 3: False}；畫面含 ^[=False；ESC 後請求數 1→1（應為 1→1）；結束後終端設定相同=True
+PASS 2a 三個呼叫、第一個按 Esc：詢問出現次數=1（應 1）；標記檔={1: False, 2: False, 3: False}
+PASS 1 120x40：ESC 到中斷訊息 0.21 秒（≤1）；Interrupted=True；標記檔={1: False, 2: False, 3: False}；畫面含 ^[=False；ESC 後請求數 1→1（應為 1→1）；結束後終端設定相同=True
+PASS 2b 核准第一個、第二個按 Esc：第二次詢問出現=True；詢問出現次數=2（應 2）；標記檔={1: True, 2: False, 3: False}（應僅 m1）
+INFO 4ev 方向鍵後畫面：'────────────────────────────────────────────────────────────────\n/home/ubuntu/Workspace/ommd-sandbox/20270101-005250/d218-bcf794/a4/proj probe d218-m ctx --\n ⏸ manual mode on (shift+tab to cycle)\n'；2 後：'\n'
+PASS 4 ↑ ↓ Alt+x、ESC 與 [A 相隔 10ms：詢問仍在=True（詢問次數 1）；Interrupted 未出現=True；標記=False；之後 2（No）中斷回合=True，請求數 1→1（應不增），標記=False
+PASS 7 Interrupt 次數=1（應 1）；詢問中 Esc 的 source／reason／via=('user', 'permission_denied', 'terminal')（應 user、permission_denied、terminal）；工作中 Esc=('user', 'stop', 'terminal')（應 user、stop、terminal）；ESC 後 Stop 次數=0（應 0）；對照：正常完成後 Stop=1（應 1）
+PASS 5 詢問前打 y、出現後 Esc：詢問出現=True；標記 m1=False（應無）；輸入列仍有 y=True；請求數=1
+SKIP 6-y 1 核准（Yes）：新版簽章={'m1': True, 'int': False, 'prompts': 0, 'done': True, 'req': 2} 終端相同=True；缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，無法比對修改前結果
+SKIP 6-n 2 拒絕（No）：新版簽章={'m1': False, 'int': True, 'prompts': 0, 'done': False, 'req': 1} 終端相同=True；缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，無法比對修改前結果
+SKIP 6-bs yn＋退格後 1：新版簽章={'m1': True, 'int': False, 'prompts': 0, 'done': True, 'req': 2} 終端相同=True；缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，無法比對修改前結果
+SKIP 6-bad 無效答案：新版簽章={'m1': False, 'int': False, 'prompts': 1, 'done': False, 'req': 1} 終端相同=True；缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，無法比對修改前結果
+SKIP 6-ctrlc Ctrl+C：新版簽章={'m1': False, 'int': True, 'prompts': 0, 'done': False, 'req': 1} 終端相同=True；缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，無法比對修改前結果
+SKIP 6-ctrld Ctrl+D：新版簽章={'m1': False, 'int': False, 'prompts': 0, 'done': True, 'req': 2} 終端相同=True；缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，無法比對修改前結果
+SKIP 6 AC-316-06 缺少基準執行檔（預設同目錄 <BIN>.prev）或不可執行，未與修改前結果比對（逐項見 6-*）
+FAILS: []

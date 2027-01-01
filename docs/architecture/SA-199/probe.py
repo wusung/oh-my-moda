@@ -130,9 +130,36 @@ def run():
         two(); menu(); keys('Up', 'Up', 'Enter'); time.sleep(.8); keys('Down', 'Down', 'Down'); show('停在 Summarize'); typed('keep the A facts'); show('輸入說明'); keys('Enter'); time.sleep(2.5); show('之後'); follow()
     elif sc == 'midturn':
         put(W + '/a.txt', 'A0\n'); start(); typed('p1 ' + json.dumps([rd('a.txt'), ed('a.txt', 'A0', 'A1'), sh('sleep 4'), sh('sleep 1')], separators=(',', ':'))); keys('Enter'); wait('sleep 4|Running'); say('say queued'); time.sleep(3); menu(); show('清單'); keys('Up', 'Enter'); time.sleep(.8); show('動作')
+    elif sc == 'perm':
+        put(W + '/a.txt', 'A0\n'); os.chmod(W + '/a.txt', 0o640); put(W + '/m.sh', 'M0\n'); os.chmod(W + '/m.sh', 0o755); put(W + '/z.txt', 'Z0\n'); os.mkdir(W + '/.ro'); put(W + '/.ro/r.txt', 'R0\n'); start()
+        do('p1', rd('a.txt'), ed('a.txt', 'A0', 'A1'), rd('m.sh'), ed('m.sh', 'M0', 'M1'), rd('.ro/r.txt'), ed('.ro/r.txt', 'R0', 'R1'), rd('z.txt'), ed('z.txt', 'Z0', 'Z1')); do('p2', sh('chmod 600 a.txt; echo M0 > m.sh; chmod 644 m.sh; chmod 444 z.txt; chmod 444 .ro/r.txt; chmod 555 .ro')); files('還原前'); pick(2, '3'); files('還原後'); note('唯讀目錄內 r.txt=' + open(W + '/.ro/r.txt').read()); history()
+    elif sc == 'outside':
+        os.mkdir('/work/other'); put('/work/other/o.txt', 'O0\n'); put(W + '/a.txt', 'A0\n'); start('--add-dir', '/work/other'); keys('Down', 'Enter'); time.sleep(2)
+        do('p1', ['Read', {'file_path': '/work/other/o.txt'}], ['Edit', {'file_path': '/work/other/o.txt', 'old_string': 'O0', 'new_string': 'O1'}], rd('a.txt'), ed('a.txt', 'A0', 'A1')); pick(1, '3'); files('還原後'); note('目錄外 o.txt=' + open('/work/other/o.txt').read())
+    elif sc == 'race':
+        put(W + '/a.txt', 'A0\n'); put(W + '/b.txt', 'B0\n'); put('/work/victim', 'V\n'); start(); do('p1', rd('a.txt'), ed('a.txt', 'A0', 'A1'), rd('b.txt'), ed('b.txt', 'B0', 'B1'))
+        menu(); keys('Up', 'Enter'); time.sleep(.8); show('動作'); put(W + '/a.txt', 'USER EDIT\n'); os.remove(W + '/b.txt'); os.symlink('/work/victim', W + '/b.txt'); keys('3'); time.sleep(2.5); show('動作之後'); files('還原後'); note('victim=' + open('/work/victim').read())
+    elif sc == 'swap':
+        os.mkdir(W + '/d'); put(W + '/d/f.txt', 'F0\n'); put(W + '/a.txt', 'A0\n'); os.mkdir('/work/vdir'); put('/work/vdir/f.txt', 'VICTIM\n'); start(); do('p1', rd('d/f.txt'), ed('d/f.txt', 'F0', 'F1'), rd('a.txt'), ed('a.txt', 'A0', 'A1'), wr('d/n.txt', 'N\n'))
+        os.rename(W + '/d', '/work/moved'); put('/work/vdir/n.txt', 'VICTIM-N\n'); os.symlink('/work/vdir', W + '/d'); pick(1, '3'); note('vdir: ' + str({f: open('/work/vdir/' + f).read() for f in sorted(os.listdir('/work/vdir'))}) + ' a.txt=' + open(W + '/a.txt').read())
+    elif sc == 'agent':
+        put(W + '/a.txt', 'A0\n'); start(); k = lambda t, *st: t + ' ' + json.dumps(st, separators=(',', ':'))
+        do('p1', rd('a.txt'), ed('a.txt', 'A0', 'A1')); do('p2', ['Agent', {'description': 'd', 'subagent_type': 'general-purpose', 'prompt': k('k1', wr('k.txt', 'K\n'), rd('a.txt'), ed('a.txt', 'A1', 'AGENT'))}]); time.sleep(4); files('還原前'); pick(2, '3'); files('還原後')
+    elif sc == 'bgwrite':
+        put(W + '/a.txt', 'A0\n'); start(); do('p1', rd('a.txt'), ed('a.txt', 'A0', 'A1'))
+        do('p2', ['Agent', {'description': 'd', 'subagent_type': 'general-purpose', 'run_in_background': True, 'prompt': 'k1 ' + json.dumps([rd('a.txt'), sh('sleep 14'), ed('a.txt', 'A1', 'AGENT')], separators=(',', ':'))}]); pick(2, '3'); files('還原後，子代理仍在執行'); time.sleep(14); files('子代理結束後'); show('結束後')
+    elif sc == 'fork':
+        two(); clear(); typed('/exit'); keys('Enter'); time.sleep(2); start('--continue', '--fork-session'); pick(2, '3'); files('分支會話還原程式碼'); history()
+    elif sc == 'many':
+        put(W + '/a.txt', 'A0\n'); put(W + '/b.txt', 'B0\n'); start(); do('p1', rd('a.txt'), ed('a.txt', 'A0', 'A1')); do('p2', ed('a.txt', 'A1', 'A2'), rd('b.txt'), ed('b.txt', 'B0', 'B1'))
+        for i in range(103):
+            tm('send-keys', '-t', 'p', '-l', f'say n{i}'); time.sleep(.12); tm('send-keys', '-t', 'p', 'Enter'); end = time.time() + 6
+            while f'done say n{i}' not in screen() and time.time() < end: time.sleep(.05)
+            time.sleep(.1)
+        history(); menu(); keys(*['Up'] * 105, gap=.03); time.sleep(.5); show('最上面'); keys('Enter'); time.sleep(.8); show('動作'); keys('3'); time.sleep(2); show('之後'); files('還原後')
     elif sc == 'print':
         r = subprocess.run([exe, '-p', '/rewind'], env=env, cwd=W, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60); note(f'-p /rewind rc={r.returncode} out={r.stdout!r} err={r.stderr[:300]!r}')
         r = subprocess.run([exe, '-p', 'p1 ' + json.dumps([wr('x.txt', 'X\n')])], env=env, cwd=W, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60); note(f'-p rc={r.returncode} out={r.stdout!r}'); history(); transcript()
 try: run()
 except Exception as e: note(f'!! {type(e).__name__}: {e}\n' + screen())
-tm('kill-server'); open(out, 'w').write(f'情境 {sc}，Claude Code 2.1.357\n' + '\n'.join(log).replace(KEY, '<假金鑰>') + '\n')
+tm('kill-server'); open(out, 'w').write(f'情境 {sc}，Claude Code ' + subprocess.run([exe, '--version'], env=env, capture_output=True, text=True).stdout.split(' ')[0] + '\n' + '\n'.join(log).replace(KEY, '<假金鑰>') + '\n')

@@ -1,0 +1,63 @@
+情境 race，Claude Code 2.1.358
+REQUEST OTHER n=1
+REQUEST MAIN n=2
+REQUEST MAIN n=4
+REQUEST MAIN n=6
+REQUEST MAIN n=8
+REQUEST MAIN n=10
+--- 畫面：動作（最後 26 列）
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+  Read 1 file
+● Update(b.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -B0
+      1 +B1
+● done p1
+✻ Baked for 1s · done 4:54 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore to the point before you sent this message:
+  │ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}
+  │ ],["Read",{"file_path":"/work/proj/b.txt"}],["Edit",{"file_path":"/work/proj/b.txt","old_string":"B0","new_string":"B1"}]]
+  │ (5s ago)
+  The conversation goes back to before this message.
+  The code will be restored +2 -2 in a.txt and b.txt.
+  ❯ 1. Restore code and conversation
+    2. Restore conversation
+    3. Restore code
+    4. Summarize from here
+    5. Summarize up to here
+    6. Never mind
+  ⚠ Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.
+  enter to confirm · esc to go back
+--- 畫面：動作之後（最後 26 列）
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}],["R
+  ead",{"file_path":"/work/proj/b.txt"}],["Edit",{"file_path":"/work/proj/b.txt","old_string":"B0","new_string":"B1"}]]
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+  Read 1 file
+● Update(b.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -B0
+      1 +B1
+● done p1
+✻ Baked for 1s · done 4:54 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  ⚠ Restored the code, but skipped 1 file: the tracked path is (or became) a link or other non-regular file, its directory
+    changed since the checkpoint, it is on another computer and the session was resumed, it is behind a link in a folder that
+    sandboxed commands can write, its backup could not be safely read, or a file could not be backed up (files created since may
+    be kept too). Skipped files were left untouched — run with --debug for the paths.
+      b.txt
+  esc to cancel
+--- 檔案：還原後: a.txt='A0' mode=664; b.txt -> /work/victim='V' mode=664
+victim=V
+

@@ -1,0 +1,30 @@
+##### basic
+   指令執行中(2.5s) 對話框=None
+   指令結束後 對話框=['  Plugin recommendation', '  The echo command suggests installing a plugin.', '  Plugin: alpha', '  Marketplace: claude-plugins-official', '  Description: DESC-alpha', '  Plugins can run code on your computer, with access to your files and shell.', '  Would you like to install it?', '  ❯ 1. No', '    2. Yes, install', "    3. No, and don't show plugin installation hints again", '  enter to confirm · esc to cancel']
+   顯示中 state={}
+   Esc 後 對話框=None state={'claudeCodeHints': {'plugin': ['alpha@claude-plugins-official']}} installed=[]
+   同會話再觸發 對話框=None
+   新會話再觸發(Esc 過) 對話框=None
+##### two
+   同一輸出兩提示 alpha=False beta=True 畫面=['  Plugin recommendation', '  The echo command suggests installing a plugin.', '  Plugin: beta', '  Marketplace: claude-plugins-official', '  Description: DESC-beta', '  Plugins can run code on your computer, with access to your files and shell.', '  Would you like to install it?', '  ❯ 1. No', '    2. Yes, install', "    3. No, and don't show plugin installation hints again", '  enter to confirm · esc to cancel']
+   選第2項(No) state={'claudeCodeHints': {'plugin': ['beta@claude-plugins-official']}}
+   No 後立即 對話框=None
+   同會話換另一外掛 對話框=None
+   新會話另一外掛 對話框=None
+##### install
+   對話框=['  Plugin recommendation', '  The echo command suggests installing a plugin.', '  Plugin: alpha', '  Marketplace: claude-plugins-official', '  Description: DESC-alpha', '  Plugins can run code on your computer, with access to your files and shell.', '  Would you like to install it?', '  ❯ 1. No', '    2. Yes, install', "    3. No, and don't show plugin installation hints again", '  enter to confirm · esc to cancel']
+   Yes 後畫面=['❯ GO1', '● Bash(echo \'<claude-code-hint v="1" type="plugin" value="alpha@claude-plugins-official" />\' >&2; echo done)', '  ⎿', '     done', '● ANSWER', '✻ Crunched for 1s · done 3:32 AM', '❯', '  ⏸ manual mode on · ? for shortcuts']
+   installed=[] state={'claudeCodeHints': {'plugin': ['alpha@claude-plugins-official']}}
+   同會話打 /alphacm 補全=['  ⎿', '     done', '● ANSWER', '✻ Crunched for 1s · done 3:32 AM', '❯\xa0/alphacm', '  No commands match "/alphacm"']
+##### kill
+   顯示後未回答即結束：曾顯示=True state={}
+   新會話 對話框=True
+##### timeout
+   顯示=['  Plugin recommendation', '  The echo command suggests installing a plugin.', '  Plugin: alpha', '  Marketplace: claude-plugins-official', '  Description: DESC-alpha', '  Plugins can run code on your computer, with access to your files and shell.', '  Would you like to install it?', '  ❯ 1. No', '    2. Yes, install', "    3. No, and don't show plugin installation hints again", '  enter to confirm · esc to cancel']
+   37s 後 對話框=False state={'claudeCodeHints': {'plugin': ['alpha@claude-plugins-official']}} installed=[]
+##### bg
+   背景命令 對話框=None
+   state={}
+##### bang
+   ! 命令 對話框=['  Plugin recommendation', '  The echo command suggests installing a plugin.', '  Plugin: alpha', '  Marketplace: claude-plugins-official', '  Description: DESC-alpha', '  Plugins can run code on your computer, with access to your files and shell.', '  Would you like to install it?', '  ❯ 1. No', '    2. Yes, install', "    3. No, and don't show plugin installation hints again", '  enter to confirm · esc to cancel']
+   畫面=['  Marketplace: claude-plugins-official', '  Description: DESC-alpha', '  Plugins can run code on your computer, with access to your files and shell.', '  Would you like to install it?', '  ❯ 1. No', '    2. Yes, install', "    3. No, and don't show plugin installation hints again", '  enter to confirm · esc to cancel']

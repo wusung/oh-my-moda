@@ -29,9 +29,13 @@ def h(c):
     if a != "AUTH " + key:
         f.write(b"UNAUTHORIZED\n"); c.close(); return
     f.write(b"OK qa-session\n")
+    # 現行協定：每則回覆以一行 "\x04" 結束；互動（非 --print）用戶端先要求對話代號（REQ-395 FR-395-02：128 位元、32 個十六進位字元）。
     for line in f:
-        t = line.decode().rstrip("\n"); w("RECV-CMD " + t)
-        f.write(("STATE session=qa-session echo=" + t + "\n").encode())
+        t = line.decode().rstrip("\n")
+        if t.split() and t.split()[0] == "\x04conversation":
+            w("RECV-CONV"); f.write(b"\x04conversation new 0123456789abcdef0123456789abcdef\n"); continue
+        w("RECV-CMD " + t)
+        f.write(("STATE session=qa-session echo=" + t + "\n\x04\n").encode())
     c.close()
 s.settimeout(120)
 try:

@@ -122,7 +122,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     };
     current_model = model_name.clone();
     agent.model = build_model(&settings, Some(&model_name));
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     (agent.system_prompt_append, agent.system_prompt_replace) = (args.append_system_prompt.clone(), args.system_prompt.clone());
@@ -130,6 +129,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut current = Current::at_startup(active_session, args.name.clone());
     oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), current.shown_name().map(str::to_string)).with_agent(sa.as_ref().map(|s| s.name.clone())), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, mcp_refusals, strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Background).await; // FR-319-18：互動模式不等 MCP
     // 工具過濾須在 MCP 與外掛登記之後（A.2）。
     if let Some(ref sa) = sa {
         oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut agent, sa);
@@ -232,7 +232,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 agent: &agent, handler: &mut slash_handler, recap: &mut recap,
                 current: &mut current, no_persistence: args.no_session_persistence,
             };
-            if session_switch::command(input, &mut switch) {
+            if session_switch::command(input, &mut switch).await {
                 continue;
             }
             let is_paste_input = unit.raw.starts_with("[Pasted text");
@@ -433,33 +433,37 @@ async fn handle_input_line(
 
 /// SA-053 / REQ-053-04：傳送模式下，bare `/teleport` 返回原會話；
 /// 無原會話時說明目前目標並給出用法。
-fn handle_teleport_return(ctx: &mut Switch<'_>) {
-    let mut agent = ctx.agent.lock().expect("agent lock poisoned");
-    match agent.teleport_origin.take() {
-        Some(id) => {
+async fn handle_teleport_return(ctx: &mut Switch<'_>) {
+    // 鎖只在這個區塊內持有：`activate` 要等 hook，且自己會上鎖。
+    let origin = {
+        let mut agent = ctx.agent.lock().expect("agent lock poisoned");
+        let origin = agent.teleport_origin.take();
+        if let Some(id) = origin {
             agent.teleport_current = Some(id);
             agent.teleport_mode = false;
-            drop(agent);
-            ctx.activate(Some(id));
-            println!("已返回原會話 {}（傳送模式結束）。", id);
         }
-        None => {
-            let hint = match agent.teleport_current {
-                Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
-                None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
-            };
-            if agent.teleport_mode {
-                println!("傳送模式中：{hint}");
-            } else {
-                println!("{hint}");
-            }
-        }
+        origin
+    };
+    if let Some(id) = origin {
+        ctx.activate(Some(id)).await;
+        println!("已返回原會話 {}（傳送模式結束）。", id);
+        return;
+    }
+    let agent = ctx.agent.lock().expect("agent lock poisoned");
+    let hint = match agent.teleport_current {
+        Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
+        None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
+    };
+    if agent.teleport_mode {
+        println!("傳送模式中：{hint}");
+    } else {
+        println!("{hint}");
     }
 }
 
 /// SA-053 / REQ-053-02/04：`/teleport <session-id>` 切換至指定會話（UUID 或精確名稱）。
 /// 目標必須已存在；切換前將目前會話記為可返回的原會話。
-fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
+async fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
     let store = SessionStore::with_default_dir();
     let id = match Uuid::parse_str(target) {
         Ok(id) => id,
@@ -501,7 +505,7 @@ fn handle_teleport_to(ctx: &mut Switch<'_>, target: &str) {
         agent.teleport_current = Some(id);
         agent.teleport_mode = true;
     }
-    ctx.activate(Some(id));
+    ctx.activate(Some(id)).await;
     println!("已傳送至會話 {id}。");
 }
 

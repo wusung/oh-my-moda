@@ -34,11 +34,11 @@ Claude Code 2.1.333（2026-11-30）changelog，Added 節，逐字原文：
 - NFR-136-03：讀取失敗的單一檔案不得中止整體掃描；必須記錄為可診斷的警告並繼續。
 
 # 驗收條件（可測試）
-- AC-136-01：fixture 外掛在自身檔案點名一個 command（如 `my-cmd`）與一個 server（如 `my-mcp-server`）→ `ommd plugin validate` 輸出含 `Runs` 區段，且兩者皆列出、分類正確。
+- AC-136-01（PM 2027-01-01 修訂）：fixture 外掛含 hook 指令、MCP 伺服器（帶 env）與一段 inline shell → hook 與 MCP 指令列在 `Provides`，env 鍵名（不含值）與 inline shell 列在 `Runs`。
 - AC-136-02：fixture 外掛無任何點名 → 輸出明確的空 `Runs` 區段；退出碼依既有 validate 規則判定。
-- AC-136-03：marketplace fixture（含兩個外掛、各自點名不同 commands/servers）→ 輸出分別列出各外掛的 `Runs`（或依開放問題裁決的分組方式）。
+- AC-136-03（PM 2027-01-01 修訂）：對 marketplace 目錄執行 `validate` → 不出 `Provides`／`Runs`／`Hosts`，只彙整警告。
 - AC-136-04：掃描過程不執行被點名的命令、不建立任何網路連線（以無副作用 fixture＋攔截驗證）。
-- AC-136-05：`--json` 輸出可被 `jq` 解析，且 `Runs` 以結構化陣列呈現、含類型與名稱欄位。
+- AC-136-05（PM 2027-01-01 修訂）：本批不做。CC 的 `validate --json` 未測，sa 實測後再定。
 
 # 開放問題（待確認，不自行決定）
 - `Runs` 的呈現格式：純文字對齊？是否附來源檔案位置？排序規則？去重規則？
@@ -56,3 +56,12 @@ Claude Code 2.1.333（2026-11-30）changelog，Added 節，逐字原文：
 
 # 建議里程碑
 M2 — 隨外掛管理面（REQ-063／REQ-131／REQ-132／REQ-133／REQ-135）同批實作。
+
+## CC 2.1.358 實測（sa 2027-01-01；`docs/architecture/SA-140/`）
+
+輸出順序：errors／warnings → `Provides:`（hooks 列事件、matcher、指令或網址；`mcpServers: <名> stdio <command> <args JSON>`／`http <url>`；skills、commands 名稱）→ **`Runs:`**（本例 `mcpServerEnv: m ["SECRET_X"]` 只列鍵名、`inlineShell: p:c "echo hi"`）→ `Hosts:`。
+- env 值與 header 值不印出；疑似明文憑證另出 warning。
+- hook 指令與 MCP 指令列在 `Provides`，不在 `Runs`（與 FR-136 對「Runs 列 commands／servers」的寫法不同）。
+- 對 marketplace 目錄執行 `validate`：沒有 `Provides`／`Runs` 區段，只彙整警告。
+- 未測：`../` 與外部連結、LSP、monitors、控制字元跳脫。
+- **PM 裁決（2027-01-01）：照 CC 版面：`Provides`（含 hook 與 MCP 指令／網址）→ `Runs`（env 鍵名、inlineShell）→ `Hosts`；env 與 header 值不印。FR-136 中要求指令列在 `Runs` 的部分改為列在 `Provides`；ommd 目前沒有 `Provides` 時一併補上，不得只做 `Runs`。控制字元照 ommd 既有 `printable` 處理。**

@@ -24,6 +24,7 @@ pub mod local_approval;
 pub mod mentions;
 pub mod model_access;
 pub mod network_asks;
+mod plan_files;
 pub mod plan_mode;
 mod session_rules;
 pub mod classifier;
@@ -49,7 +50,6 @@ pub mod slash_commands;
 pub mod stream_status;
 pub mod terminal_text;
 pub mod todo;
-pub mod session;
 mod session_binding;
 mod system_reminder;
 pub mod tool_usage_policy;
@@ -58,7 +58,7 @@ pub mod unchecked_action;
 
 pub use agent::Agent;
 pub use interrupted_output::InterruptedOutput;
-pub use loop_::{AgenticLoop, InboxFuture, MidTurnInbox, PromptHooks, PromptInputs, SessionStartHooks, UserMessage};
+pub use loop_::{AgenticLoop, InboxFuture, MidTurnInbox, PromptHooks, PromptInputs, SessionEndHooks, SessionStartHooks, UserMessage};
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
 pub use tool_render::{bullet_glyph, replay_assistant_text, replay_tool_call, set_assistant_renderer, set_marker_repaint, set_model_progress_in_ui, set_user_echo, user_message_shown, user_echo};

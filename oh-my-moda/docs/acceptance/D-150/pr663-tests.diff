@@ -1,0 +1,2499 @@
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_default_interactive.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_default_interactive.rs
+index 8be7e6e9f..713acbafc 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_default_interactive.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_default_interactive.rs
+@@ -119,11 +119,11 @@ fn wait_with_deadline(child: &mut std::process::Child) -> std::process::ExitStat
+         match child.try_wait().expect("try_wait failed") {
+             Some(status) => return status,
+             None => {
+-                assert!(
+-                    start.elapsed() < DEADLINE,
+-                    "ommd did not exit within {:?}",
+-                    DEADLINE
+-                );
++                if start.elapsed() >= DEADLINE {
++                    let _ = child.kill();
++                    let _ = child.wait();
++                    panic!("ommd did not exit within {DEADLINE:?}");
++                }
+                 std::thread::sleep(Duration::from_millis(50));
+             }
+         }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_model.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_model.rs
+index 0f7cc2859..82ff21c20 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_model.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/boot1_model.rs
+@@ -104,11 +104,11 @@ fn wait_with_deadline(child: &mut std::process::Child) -> std::process::ExitStat
+         match child.try_wait().expect("try_wait failed") {
+             Some(status) => return status,
+             None => {
+-                assert!(
+-                    start.elapsed() < DEADLINE,
+-                    "ommd did not exit within {:?}",
+-                    DEADLINE
+-                );
++                if start.elapsed() >= DEADLINE {
++                    let _ = child.kill();
++                    let _ = child.wait();
++                    panic!("ommd did not exit within {DEADLINE:?}");
++                }
+                 std::thread::sleep(Duration::from_millis(50));
+             }
+         }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs
+index a84aac254..b17757e47 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs
+@@ -130,11 +130,11 @@ fn wait_with_deadline(child: &mut std::process::Child) -> std::process::ExitStat
+         match child.try_wait().expect("try_wait failed") {
+             Some(status) => return status,
+             None => {
+-                assert!(
+-                    start.elapsed() < DEADLINE,
+-                    "ommd did not exit within {:?}",
+-                    DEADLINE
+-                );
++                if start.elapsed() >= DEADLINE {
++                    let _ = child.kill();
++                    let _ = child.wait();
++                    panic!("ommd did not exit within {DEADLINE:?}");
++                }
+                 std::thread::sleep(Duration::from_millis(50));
+             }
+         }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/common/pty.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/common/pty.rs
+new file mode 100644
+index 000000000..d8e58ae90
+--- /dev/null
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/common/pty.rs
+@@ -0,0 +1,96 @@
++//! 整合測試共用的 PTY 輔助模組（D-150）。以 `#[path = "common/pty.rs"] mod pty;` 引用。
++//!
++//! 主控端只要還有任何行程開著，從端就收不到掛斷通知，`ommd` 會一直等輸入。因此：
++//! - 兩端在開啟當下就帶 `O_CLOEXEC`，並行測試的子行程不會繼承別人的 PTY；
++//! - 子行程自成 session 並以 PTY 為控制終端，測試行程被 SIGKILL 時由核心送出 SIGHUP；
++//! - [`PtyChild`] 丟棄時（含 panic）終止並回收子行程。
++#![allow(dead_code)] // 每個測試檔只用到其中一部分
++
++use std::fs::File;
++use std::ops::{Deref, DerefMut};
++use std::os::fd::{AsRawFd, FromRawFd};
++use std::os::unix::process::CommandExt;
++use std::process::{Child, Command, Stdio};
++
++/// 開一組 PTY，回傳 (主控端, 從端)。`size` 為 (欄, 列)；`None` 時終端大小未知。
++pub fn open(size: Option<(u16, u16)>) -> (File, File) {
++    // SAFETY: 標準 POSIX PTY 開啟流程；每個 fd 開啟後立即交由 File 擁有。
++    unsafe {
++        let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC);
++        assert!(fd >= 0, "posix_openpt failed");
++        let master = File::from_raw_fd(fd);
++        assert_eq!(libc::grantpt(fd), 0, "grantpt failed");
++        assert_eq!(libc::unlockpt(fd), 0, "unlockpt failed");
++        let fd = libc::open(slave_name(&master).as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC);
++        assert!(fd >= 0, "open pty slave failed");
++        let slave = File::from_raw_fd(fd);
++        if let Some((ws_col, ws_row)) = size {
++            let size = libc::winsize { ws_row, ws_col, ws_xpixel: 0, ws_ypixel: 0 };
++            assert_eq!(libc::ioctl(fd, libc::TIOCSWINSZ, &size), 0, "TIOCSWINSZ failed");
++        }
++        (master, slave)
++    }
++}
++
++/// 從端的裝置路徑。用 `ptsname_r`：`ptsname` 的共用緩衝區會被並行測試覆寫。
++pub fn slave_name(master: &File) -> std::ffi::CString {
++    let mut name = [0 as libc::c_char; 128];
++    // SAFETY: 緩衝區長度正確；成功時內容以 NUL 結尾。
++    unsafe {
++        assert_eq!(libc::ptsname_r(master.as_raw_fd(), name.as_mut_ptr(), name.len()), 0, "ptsname_r failed");
++        std::ffi::CStr::from_ptr(name.as_ptr()).to_owned()
++    }
++}
++
++/// 主控端改為非阻塞：沒有輸出時 `read` 立即返回錯誤。
++pub fn set_nonblocking(master: &File) {
++    // SAFETY: fd 在 `master` 存活期間有效。
++    unsafe {
++        let flags = libc::fcntl(master.as_raw_fd(), libc::F_GETFL);
++        assert_eq!(libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK), 0, "O_NONBLOCK failed");
++    }
++}
++
++/// 以 `slave` 為標準輸入、輸出、錯誤與控制終端啟動 `cmd`。
++/// `cmd` 在返回時丟棄，測試行程不會多留從端。
++pub fn spawn(mut cmd: Command, slave: &File) -> PtyChild {
++    let io = || Stdio::from(slave.try_clone().expect("dup pty slave"));
++    cmd.stdin(io()).stdout(io()).stderr(io());
++    // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是從端。
++    unsafe {
++        cmd.pre_exec(|| {
++            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
++                return Err(std::io::Error::last_os_error());
++            }
++            Ok(())
++        });
++    }
++    PtyChild(cmd.spawn().expect("spawn on pty"))
++}
++
++/// PTY 上的子行程；丟棄時終止它的行程群組並回收。
++pub struct PtyChild(Child);
++
++impl Deref for PtyChild {
++    type Target = Child;
++    fn deref(&self) -> &Child {
++        &self.0
++    }
++}
++
++impl DerefMut for PtyChild {
++    fn deref_mut(&mut self) -> &mut Child {
++        &mut self.0
++    }
++}
++
++impl Drop for PtyChild {
++    fn drop(&mut self) {
++        // 已回收的 pid 可能被重用，只在子行程仍未回收時送訊號。
++        if let Ok(None) = self.0.try_wait() {
++            // SAFETY: 子行程以 setsid 啟動，行程群組 id 等於它的 pid，且尚未回收。
++            unsafe { libc::kill(-(self.0.id() as libc::pid_t), libc::SIGKILL) };
++            let _ = self.0.wait();
++        }
++    }
++}
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d018_input_echo.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d018_input_echo.rs
+index 7d5b2ed0b..daee8fbdb 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d018_input_echo.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d018_input_echo.rs
+@@ -21,15 +21,18 @@
+ //!
+ //! Model traffic goes to a local mock Anthropic Messages endpoint on
+ //! 127.0.0.1. HOME / OMD_SESSIONS_DIR are isolated per test.
+-// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
++// pty harness 使用 POSIX libc，僅 unix 編譯（D-040）。
+ #![cfg(unix)]
+ 
+-use std::ffi::CString;
++use std::fs::File;
+ use std::net::TcpListener;
++use std::os::fd::AsRawFd;
+ use std::process::Command;
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ use tempfile::TempDir;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+ const DEADLINE: Duration = Duration::from_secs(20);
+@@ -119,10 +122,10 @@ fn start_mock() -> (u16, Arc<Mutex<Vec<serde_json::Value>>>) {
+ /// A live pty session running `ommd <args>`. The slave side is kept open in
+ /// the parent so tests can inspect the termios after the child exits.
+ struct PtySession {
+-    master: i32,
+-    slave: i32,
++    master: File,
++    slave: File,
+     slave_name: String,
+-    pid: libc::pid_t,
++    child: pty::PtyChild,
+     out: Vec<u8>,
+ }
+ 
+@@ -150,63 +153,19 @@ impl PtySession {
+             envs.push(((*k).to_string(), v.clone()));
+         }
+ 
+-        unsafe {
+-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(master >= 0, "posix_openpt failed");
+-            assert_eq!(libc::grantpt(master), 0, "grantpt failed");
+-            assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
+-            // ptsname() 回傳共用的靜態緩衝區：平行測試會互相覆寫而開到別人的 pty，改用 ptsname_r。
+-            let mut name_buf = [0 as libc::c_char; 128];
+-            let slave_name_ptr = name_buf.as_mut_ptr();
+-            assert_eq!(libc::ptsname_r(master, slave_name_ptr, name_buf.len()), 0);
+-            let slave_name = std::ffi::CStr::from_ptr(slave_name_ptr)
+-                .to_string_lossy()
+-                .into_owned();
+-            // Default termios (ECHO on): this is the D-018 contract.
+-            let slave = libc::open(slave_name_ptr, libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(slave >= 0, "open pty slave failed");
+-
+-            let pid = libc::fork();
+-            assert!(pid >= 0, "fork failed");
+-            if pid == 0 {
+-                libc::setsid();
+-                libc::dup2(slave, 0);
+-                libc::dup2(slave, 1);
+-                libc::dup2(slave, 2);
+-                libc::ioctl(0, libc::TIOCSCTTY, 0);
+-                libc::close(slave);
+-                libc::close(master);
+-
+-                let cbin = CString::new(BIN).unwrap();
+-                let mut argv: Vec<CString> = vec![cbin];
+-                for a in args {
+-                    argv.push(CString::new(*a).unwrap());
+-                }
+-                let mut argv_ptrs: Vec<*const libc::c_char> =
+-                    argv.iter().map(|c| c.as_ptr()).collect();
+-                argv_ptrs.push(std::ptr::null());
+-                let env_c: Vec<CString> = envs
+-                    .iter()
+-                    .map(|(k, v)| CString::new(format!("{k}={v}")).unwrap())
+-                    .collect();
+-                let mut env_ptrs: Vec<*const libc::c_char> =
+-                    env_c.iter().map(|c| c.as_ptr()).collect();
+-                env_ptrs.push(std::ptr::null());
+-                libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
+-                libc::_exit(127);
+-            }
+-
+-            // Parent: keep `slave` open so post-exit termios can be inspected.
+-            let flags = libc::fcntl(master, libc::F_GETFL);
+-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-
+-            PtySession {
+-                master,
+-                slave,
+-                slave_name,
+-                pid,
+-                out: Vec::new(),
+-            }
++        // Default termios (ECHO on): this is the D-018 contract.
++        let (master, slave) = pty::open(None);
++        pty::set_nonblocking(&master);
++        let mut cmd = Command::new(BIN);
++        cmd.args(args).env_clear().envs(envs);
++        let child = pty::spawn(cmd, &slave);
++        // Parent: keep `slave` open so post-exit termios can be inspected.
++        PtySession {
++            slave_name: pty::slave_name(&master).to_string_lossy().into_owned(),
++            master,
++            slave,
++            child,
++            out: Vec::new(),
+         }
+     }
+ 
+@@ -214,7 +173,7 @@ impl PtySession {
+     fn drain(&mut self) {
+         let mut buf = [0u8; 4096];
+         loop {
+-            let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
++            let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
+             if n > 0 {
+                 self.out.extend_from_slice(&buf[..n as usize]);
+             } else {
+@@ -247,7 +206,7 @@ impl PtySession {
+         while written < bytes.len() {
+             let n = unsafe {
+                 libc::write(
+-                    self.master,
++                    self.master.as_raw_fd(),
+                     bytes[written..].as_ptr() as *const _,
+                     bytes.len() - written,
+                 )
+@@ -261,37 +220,25 @@ impl PtySession {
+     }
+ 
+     /// Drain until the child exits; returns (exit_code, collected text).
+-    fn finish(mut self) -> (i32, String) {
++    fn finish(&mut self) -> (i32, String) {
+         let start = Instant::now();
+         loop {
+             self.drain();
+-            let mut status: libc::c_int = 0;
+-            let w = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
+-            if w == self.pid {
++            if let Some(status) = self.child.try_wait().expect("try_wait") {
+                 // Drain whatever the child wrote before exiting.
+                 loop {
+                     let mut buf = [0u8; 4096];
+                     let n =
+-                        unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
++                        unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
+                     if n > 0 {
+                         self.out.extend_from_slice(&buf[..n as usize]);
+                     } else {
+                         break;
+                     }
+                 }
+-                let code = if libc::WIFEXITED(status) {
+-                    libc::WEXITSTATUS(status)
+-                } else {
+-                    -1
+-                };
+-                return (code, self.text());
++                return (status.code().unwrap_or(-1), self.text());
+             }
+             if start.elapsed() > DEADLINE {
+-                unsafe {
+-                    libc::kill(self.pid, libc::SIGKILL);
+-                    let mut status: libc::c_int = 0;
+-                    libc::waitpid(self.pid, &mut status, 0);
+-                }
+                 panic!(
+                     "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
+                     self.text()
+@@ -412,7 +359,7 @@ fn d018_echo_restored_after_session_exit() {
+         session.text()
+     );
+     session.write_all(b"/exit\n");
+-    let slave = session.slave;
++    let slave = session.slave.as_raw_fd();
+     let slave_name = session.slave_name.clone();
+     let (code, out) = session.finish();
+     assert_eq!(code, 0, "session must exit cleanly; output: {out}");
+@@ -445,7 +392,4 @@ fn d018_echo_restored_after_session_exit() {
+             );
+         }
+     }
+-    unsafe {
+-        libc::close(slave);
+-    }
+ }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs
+index 07b129cc3..a4343cb88 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs
+@@ -10,15 +10,18 @@
+ //! The pty harness mirrors `sa154_interactive_rendering.rs`; the scripted
+ //! mock mirrors `boot2_tool_loop.rs` (duplicated because tests cannot import
+ //! each other). `cargo test` is intentionally NOT run here (platform runs it).
+-// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
++// pty harness 使用 POSIX libc，僅 unix 編譯（D-040）。
+ #![cfg(unix)]
+ 
+ use std::io::{Read, Write};
+ use std::net::TcpListener;
++use std::os::fd::AsRawFd;
+ use std::process::{Command, Stdio};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ use tempfile::TempDir;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+ const DEADLINE: Duration = Duration::from_secs(20);
+@@ -204,57 +207,18 @@ fn run_under_pty_replying(
+         envs.push(((*k).to_string(), (*v).to_string()));
+     }
+ 
++    let (pty_master, slave) = pty::open(None);
++    pty::set_nonblocking(&pty_master);
++    let mut cmd = Command::new(BIN);
++    // 子處理序 cwd 故意置於 git repository 外的暫存目錄：
++    // worktree_access::current_worktree_root() 的 cwd 偵測找不到
++    // 工作樹，維持「無 state＝不施加 worktree 隔離」行為。
++    // 此測試驗證互動式渲染，非 worktree 隔離。
++    cmd.args(args).env_clear().envs(envs).current_dir(home.path());
++    let mut child = pty::spawn(cmd, &slave);
++    drop(slave);
++    let master = pty_master.as_raw_fd();
+     unsafe {
+-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(master >= 0, "posix_openpt failed");
+-        assert_eq!(libc::grantpt(master), 0, "grantpt failed");
+-        assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
+-        let slave_name = libc::ptsname(master);
+-        assert!(!slave_name.is_null());
+-        let slave = libc::open(slave_name, libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(slave >= 0, "open pty slave failed");
+-
+-        let pid = libc::fork();
+-        assert!(pid >= 0, "fork failed");
+-        if pid == 0 {
+-            libc::setsid();
+-            libc::dup2(slave, 0);
+-            libc::dup2(slave, 1);
+-            libc::dup2(slave, 2);
+-            libc::ioctl(0, libc::TIOCSCTTY, 0);
+-            libc::close(slave);
+-            libc::close(master);
+-            // 子處理序 cwd 故意置於 git repository 外的暫存目錄：
+-            // worktree_access::current_worktree_root() 的 cwd 偵測找不到
+-            // 工作樹，維持「無 state＝不施加 worktree 隔離」行為。
+-            // 此測試驗證互動式渲染，非 worktree 隔離。
+-            let _ = libc::chdir(
+-                std::ffi::CString::new(home.path().as_os_str().as_encoded_bytes())
+-                    .unwrap()
+-                    .as_ptr(),
+-            );
+-
+-            let cbin = std::ffi::CString::new(BIN).unwrap();
+-            let mut argv: Vec<std::ffi::CString> = vec![cbin];
+-            for a in args {
+-                argv.push(std::ffi::CString::new(*a).unwrap());
+-            }
+-            let mut argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|c| c.as_ptr()).collect();
+-            argv_ptrs.push(std::ptr::null());
+-            let env_c: Vec<std::ffi::CString> = envs
+-                .iter()
+-                .map(|(k, v)| std::ffi::CString::new(format!("{k}={v}")).unwrap())
+-                .collect();
+-            let mut env_ptrs: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
+-            env_ptrs.push(std::ptr::null());
+-            libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
+-            libc::_exit(127);
+-        }
+-        libc::close(slave);
+-
+-        let flags = libc::fcntl(master, libc::F_GETFL);
+-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-
+         let mut written = 0usize;
+         while written < input.len() {
+             let n = libc::write(
+@@ -282,9 +246,7 @@ fn run_under_pty_replying(
+                 }
+                 continue;
+             }
+-            let mut status: libc::c_int = 0;
+-            let w = libc::waitpid(pid, &mut status, libc::WNOHANG);
+-            if w == pid {
++            if let Some(status) = child.try_wait().expect("try_wait") {
+                 loop {
+                     let n = libc::read(master, buf.as_mut_ptr() as *mut _, buf.len());
+                     if n > 0 {
+@@ -293,17 +255,10 @@ fn run_under_pty_replying(
+                         break;
+                     }
+                 }
+-                exit_code = if libc::WIFEXITED(status) {
+-                    libc::WEXITSTATUS(status)
+-                } else {
+-                    -1
+-                };
++                exit_code = status.code().unwrap_or(-1);
+                 break;
+             }
+             if start.elapsed() > DEADLINE {
+-                libc::kill(pid, libc::SIGKILL);
+-                let mut status: libc::c_int = 0;
+-                libc::waitpid(pid, &mut status, 0);
+                 panic!(
+                     "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
+                     String::from_utf8_lossy(&out)
+@@ -311,7 +266,6 @@ fn run_under_pty_replying(
+             }
+             std::thread::sleep(Duration::from_millis(10));
+         }
+-        libc::close(master);
+         let raw = String::from_utf8_lossy(&out).replace('\r', "");
+         PtyRun {
+             exit_code,
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d056_interactive_model.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d056_interactive_model.rs
+index 7cc3088ed..c47020bd6 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d056_interactive_model.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d056_interactive_model.rs
+@@ -131,6 +131,7 @@ fn run_interactive(extra_args: &[&str], env_model: Option<&str>, settings_json:
+     while child.try_wait().expect("try_wait").is_none() {
+         if start.elapsed() > DEADLINE {
+             let _ = child.kill();
++            let _ = child.wait();
+             panic!("ommd 未在 {DEADLINE:?} 內結束");
+         }
+         std::thread::sleep(Duration::from_millis(50));
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d064_default_model.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d064_default_model.rs
+index e80488ec0..e33d8d19c 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d064_default_model.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d064_default_model.rs
+@@ -9,13 +9,16 @@
+ //! 憑證為每次隨機產生的假值。
+ #![cfg(unix)]
+ 
+-use std::ffi::CString;
++use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::TcpListener;
++use std::os::fd::AsRawFd;
+ use std::process::{Command, Output};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+ use tempfile::TempDir;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+ const ID_A: &str = "d064-model-alpha";
+@@ -215,47 +218,18 @@ fn d064_d_models_endpoint_failure_reports_reason() {
+ 
+ /// PTY 子行程（D-018 同款 harness 的精簡版）。
+ struct Pty {
+-    master: i32,
+-    pid: libc::pid_t,
++    master: File,
++    child: pty::PtyChild,
+     out: Vec<u8>,
+ }
+ 
+ impl Pty {
+     fn spawn(args: &[&str], envs: &[(String, String)]) -> Self {
+-        unsafe {
+-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(master >= 0, "posix_openpt failed");
+-            assert_eq!(libc::grantpt(master), 0);
+-            assert_eq!(libc::unlockpt(master), 0);
+-            let slave_name = libc::ptsname(master);
+-            assert!(!slave_name.is_null());
+-            let slave = libc::open(slave_name, libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(slave >= 0, "open pty slave failed");
+-            let mut argv: Vec<CString> = vec![CString::new(BIN).unwrap()];
+-            argv.extend(args.iter().map(|a| CString::new(*a).unwrap()));
+-            let mut argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|c| c.as_ptr()).collect();
+-            argv_ptrs.push(std::ptr::null());
+-            let env_c: Vec<CString> = envs.iter().map(|(k, v)| CString::new(format!("{k}={v}")).unwrap()).collect();
+-            let mut env_ptrs: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
+-            env_ptrs.push(std::ptr::null());
+-            let pid = libc::fork();
+-            assert!(pid >= 0, "fork failed");
+-            if pid == 0 {
+-                libc::setsid();
+-                libc::dup2(slave, 0);
+-                libc::dup2(slave, 1);
+-                libc::dup2(slave, 2);
+-                libc::ioctl(0, libc::TIOCSCTTY, 0);
+-                libc::close(slave);
+-                libc::close(master);
+-                libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
+-                libc::_exit(127);
+-            }
+-            libc::close(slave);
+-            let flags = libc::fcntl(master, libc::F_GETFL);
+-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-            Pty { master, pid, out: Vec::new() }
+-        }
++        let (master, slave) = pty::open(None);
++        pty::set_nonblocking(&master);
++        let mut cmd = Command::new(BIN);
++        cmd.args(args).env_clear().envs(envs.iter().cloned());
++        Pty { child: pty::spawn(cmd, &slave), master, out: Vec::new() }
+     }
+ 
+     fn text(&self) -> String {
+@@ -267,7 +241,7 @@ impl Pty {
+         let mut buf = [0u8; 4096];
+         loop {
+             loop {
+-                let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
++                let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
+                 if n <= 0 {
+                     break;
+                 }
+@@ -285,24 +259,12 @@ impl Pty {
+ 
+     fn send(&mut self, s: &str) {
+         let bytes = s.as_bytes();
+-        let n = unsafe { libc::write(self.master, bytes.as_ptr() as *const _, bytes.len()) };
++        let n = unsafe { libc::write(self.master.as_raw_fd(), bytes.as_ptr() as *const _, bytes.len()) };
+         assert_eq!(n as usize, bytes.len(), "pty write");
+     }
+ 
+-    fn alive(&self) -> bool {
+-        let mut status: libc::c_int = 0;
+-        unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) == 0 }
+-    }
+-}
+-
+-impl Drop for Pty {
+-    fn drop(&mut self) {
+-        unsafe {
+-            libc::kill(self.pid, libc::SIGKILL);
+-            let mut status: libc::c_int = 0;
+-            libc::waitpid(self.pid, &mut status, 0);
+-            libc::close(self.master);
+-        }
++    fn alive(&mut self) -> bool {
++        self.child.try_wait().expect("try_wait").is_none()
+     }
+ }
+ 
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d088_background_review.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d088_background_review.rs
+index fbb9e342c..e199044cb 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d088_background_review.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d088_background_review.rs
+@@ -8,11 +8,13 @@
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::{AsRawFd, FromRawFd};
++use std::os::fd::AsRawFd;
+ use std::path::Path;
+-use std::process::{Child, Command, Stdio};
++use std::process::{Command, Stdio};
+ use std::sync::{Arc, Condvar, Mutex};
+ use std::time::{Duration, Instant};
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const DEADLINE: Duration = Duration::from_secs(60);
+ const REVIEW_MARK: &str = "You are a code review subagent";
+@@ -140,23 +142,15 @@ fn ommd(root: &Path, port: u16) -> Command {
+ }
+ 
+ struct Pty {
+-    child: Child,
++    _child: pty::PtyChild,
+     master: File,
+     out: Arc<Mutex<Vec<u8>>>,
+ }
+ 
+ impl Pty {
+-    fn spawn(mut cmd: Command) -> Self {
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
+-        let io = || Stdio::from(slave.try_clone().unwrap());
+-        let child = cmd.stdin(io()).stdout(io()).stderr(io()).spawn().unwrap();
++    fn spawn(cmd: Command) -> Self {
++        let (master, slave) = pty::open(None);
++        let child = pty::spawn(cmd, &slave);
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+         std::thread::spawn(move || {
+@@ -166,7 +160,7 @@ impl Pty {
+             }
+         });
+         assert!(master.as_raw_fd() >= 0);
+-        Self { child, master, out }
++        Self { _child: child, master, out }
+     }
+ 
+     fn text(&self) -> String {
+@@ -190,13 +184,6 @@ impl Pty {
+     }
+ }
+ 
+-impl Drop for Pty {
+-    fn drop(&mut self) {
+-        let _ = self.child.kill();
+-        let _ = self.child.wait();
+-    }
+-}
+-
+ fn background_flow(command: &str) {
+     let root = tempfile::tempdir().unwrap();
+     let (port, stub) = start_stub();
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d106_retry_cli.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d106_retry_cli.rs
+index fba4feebf..edbba4886 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d106_retry_cli.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d106_retry_cli.rs
+@@ -6,11 +6,11 @@
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+-use std::os::unix::process::CommandExt;
+-use std::process::{Child, Command, Output, Stdio};
++use std::process::{Command, Output, Stdio};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const DEADLINE: Duration = Duration::from_secs(20);
+ 
+@@ -221,33 +221,15 @@ fn invalid_max_retries_fails_at_startup() {
+ 
+ /// 以 pty 為控制終端執行的互動 ommd；`\x03` 由終端轉成 SIGINT。
+ struct Pty {
+-    child: Child,
++    child: pty::PtyChild,
+     master: File,
+     out: Arc<Mutex<Vec<u8>>>,
+ }
+ 
+ impl Pty {
+-    fn spawn(mut cmd: Command) -> Self {
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
+-        let io = || Stdio::from(slave.try_clone().unwrap());
+-        cmd.stdin(io()).stdout(io()).stderr(io());
+-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+-        unsafe {
+-            cmd.pre_exec(|| {
+-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+-                    return Err(std::io::Error::last_os_error());
+-                }
+-                Ok(())
+-            });
+-        }
+-        let child = cmd.spawn().unwrap();
++    fn spawn(cmd: Command) -> Self {
++        let (master, slave) = pty::open(None);
++        let child = pty::spawn(cmd, &slave);
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+         std::thread::spawn(move || {
+@@ -298,13 +280,6 @@ impl Pty {
+     }
+ }
+ 
+-impl Drop for Pty {
+-    fn drop(&mut self) {
+-        let _ = self.child.kill();
+-        let _ = self.child.wait();
+-    }
+-}
+-
+ /// AC-168-28、29（互動模式）：提示在進度列並倒數；Ctrl+C 或 Esc 回到提示列，程序不結束。
+ #[test]
+ fn ac28_ac29_interactive_notice_and_interrupt() {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d116_subprocess_env.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d116_subprocess_env.rs
+index 3eabfe3fc..63e7420f3 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d116_subprocess_env.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d116_subprocess_env.rs
+@@ -5,12 +5,13 @@
+ //! 不寫出任何變數的值。金鑰皆為假值，只設在 ommd 子程序的環境；模型是本機 stub。
+ #![cfg(unix)]
+ 
++#[path = "common/pty.rs"]
++mod pty;
++
+ use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
+ use serde_json::{Value, json};
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::{FromRawFd, OwnedFd};
+-use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+ use std::process::{Command, Output, Stdio};
+ use std::sync::{Arc, Mutex};
+@@ -351,28 +352,12 @@ fn plugin_install_command_does_not_inherit_keys() {
+ // ---- pty ----
+ 
+ /// 在 pty 執行 `cmd`，等到 `file` 出現（最多 20 秒）後終止。
+-fn run_in_pty_until(mut cmd: Command, file: &Path) {
+-    let (mut master, mut slave) = (0, 0);
+-    let size = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
+-    // SAFETY: 兩個 fd 由 openpty 寫入，成功後各自只交給一個擁有者。
+-    let (master, slave) = unsafe {
+-        let rc = libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &size);
+-        assert_eq!(rc, 0, "openpty 失敗");
+-        (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
+-    };
+-    cmd.stdin(slave.try_clone().unwrap()).stdout(slave.try_clone().unwrap()).stderr(slave);
+-    // SAFETY: fork 後只呼叫 async-signal-safe 的 setsid／ioctl。
+-    unsafe {
+-        cmd.pre_exec(|| {
+-            libc::setsid();
+-            libc::ioctl(0, libc::TIOCSCTTY, 0);
+-            Ok(())
+-        });
+-    }
+-    let mut child = cmd.spawn().unwrap();
+-    drop(cmd);
++fn run_in_pty_until(cmd: Command, file: &Path) {
++    let (master, slave) = pty::open(Some((100, 30)));
++    let _child = pty::spawn(cmd, &slave); // 丟棄時終止並回收
++    drop(slave);
+     // 持續讀走輸出，避免 pty 緩衝塞滿而卡住 ommd。
+-    let mut reader = std::fs::File::from(master.try_clone().unwrap());
++    let mut reader = master.try_clone().unwrap();
+     std::thread::spawn(move || {
+         let mut buf = [0u8; 4096];
+         while reader.read(&mut buf).is_ok_and(|n| n > 0) {}
+@@ -381,6 +366,4 @@ fn run_in_pty_until(mut cmd: Command, file: &Path) {
+     while !file.exists() && Instant::now() < deadline {
+         std::thread::sleep(Duration::from_millis(20));
+     }
+-    let _ = child.kill();
+-    let _ = child.wait();
+ }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d124_support/mod.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d124_support/mod.rs
+index 5f68ee107..dde43719d 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d124_support/mod.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d124_support/mod.rs
+@@ -1,10 +1,12 @@
+ //! D-124 測試共用：stub 端點、隔離環境與 pty。
+ #![allow(dead_code)] // 兩個測試檔各用一部分
+ 
++#[path = "../common/pty.rs"]
++mod pty;
++
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+ use std::path::PathBuf;
+ use std::process::{Child, Command, Stdio};
+ use std::sync::{Arc, Condvar, Mutex};
+@@ -242,16 +244,7 @@ pub struct Pty {
+ 
+ impl Pty {
+     fn spawn(mut cmd: Command, stub: Arc<Stub>, (ws_row, ws_col): (u16, u16)) -> Self {
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-            let size = libc::winsize { ws_row, ws_col, ws_xpixel: 0, ws_ypixel: 0 };
+-            assert_eq!(libc::ioctl(slave, libc::TIOCSWINSZ, &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((ws_col, ws_row)));
+         let io = || Stdio::from(slave.try_clone().unwrap());
+         let child = cmd.stdin(io()).stdout(io()).stderr(io()).spawn().unwrap();
+         let out = Arc::new(Mutex::new(Vec::new()));
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d135_protected_paths.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d135_protected_paths.rs
+index f1b8b7471..f42c96c94 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d135_protected_paths.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d135_protected_paths.rs
+@@ -5,11 +5,13 @@
+ //! D-193 的案例另以只記錄引數的假 `rm`、`rmdir` 取代真正的程式。
+ #![cfg(target_os = "linux")]
+ 
++#[path = "common/pty.rs"]
++mod pty;
++
+ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{BufRead, BufReader, Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::fs::PermissionsExt;
+ use std::os::unix::process::CommandExt;
+ use std::path::PathBuf;
+@@ -256,16 +258,7 @@ struct Tui {
+ 
+ impl Tui {
+     fn spawn(mut cmd: Command) -> Self {
+-        let size = libc::winsize { ws_row: 40, ws_col: 160, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((160, 40)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d137_mcp_project_approval.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d137_mcp_project_approval.rs
+index 7573436ce..16d273eed 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d137_mcp_project_approval.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d137_mcp_project_approval.rs
+@@ -9,12 +9,12 @@ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+-use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+-use std::process::{Child, Command, Output, Stdio};
++use std::process::{Command, Output, Stdio};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
+ const DEADLINE: Duration = Duration::from_secs(60);
+@@ -166,33 +166,15 @@ fn read_request(stream: &mut TcpStream) -> String {
+ 
+ /// 在 pty 上執行的互動 ommd。
+ struct Pty {
+-    child: Child,
++    _child: pty::PtyChild,
+     master: File,
+     out: Arc<Mutex<Vec<u8>>>,
+ }
+ 
+ impl Pty {
+-    fn spawn(mut cmd: Command) -> Self {
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
+-        let io = || Stdio::from(slave.try_clone().unwrap());
+-        cmd.stdin(io()).stdout(io()).stderr(io());
+-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+-        unsafe {
+-            cmd.pre_exec(|| {
+-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+-                    return Err(std::io::Error::last_os_error());
+-                }
+-                Ok(())
+-            });
+-        }
+-        let child = cmd.spawn().unwrap();
++    fn spawn(cmd: Command) -> Self {
++        let (master, slave) = pty::open(None);
++        let child = pty::spawn(cmd, &slave);
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+         std::thread::spawn(move || {
+@@ -201,7 +183,7 @@ impl Pty {
+                 sink.lock().unwrap().extend_from_slice(&buf[..n]);
+             }
+         });
+-        Self { child, master, out }
++        Self { _child: child, master, out }
+     }
+ 
+     fn screen(&self) -> String {
+@@ -229,13 +211,6 @@ impl Pty {
+     }
+ }
+ 
+-impl Drop for Pty {
+-    fn drop(&mut self) {
+-        let _ = self.child.kill();
+-        let _ = self.child.wait();
+-    }
+-}
+-
+ /// 專案內任何一種檔案單獨核准：`-p`、`mcp list`、`mcp get` 都不執行，顯示待核准並提示。
+ #[test]
+ fn project_files_cannot_approve_in_print_list_or_get() {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d149_prompt_typeahead.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d149_prompt_typeahead.rs
+index f91f51e21..9088e51ea 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d149_prompt_typeahead.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d149_prompt_typeahead.rs
+@@ -10,11 +10,12 @@ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+ use std::os::fd::{AsRawFd, FromRawFd};
+-use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+-use std::process::{Child, Command, Stdio};
++use std::process::Command;
+ use std::sync::{Arc, Condvar, Mutex};
+ use std::time::{Duration, Instant};
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const FAKE_MCP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
+ /// 單一等待條件的上限（到時即失敗，不作為同步手段）。
+@@ -163,25 +164,15 @@ impl Sandbox {
+ 
+ /// 在 PTY 上執行的互動 ommd。
+ struct Tui {
+-    child: Child,
++    _child: pty::PtyChild,
+     master: File,
+     out: Arc<Mutex<Vec<u8>>>,
+ }
+ 
+ impl Tui {
+     /// `early`：啟動前就已在終端裡的輸入。
+-    fn spawn(mut cmd: Command, view: View, early: &str) -> Self {
+-        let size = libc::winsize { ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (mut master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            let size = if view == View::Bar { &size as *const _ } else { std::ptr::null() };
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++    fn spawn(cmd: Command, view: View, early: &str) -> Self {
++        let (mut master, slave) = pty::open((view == View::Bar).then_some((120, 40)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+@@ -195,18 +186,7 @@ impl Tui {
+             // 回顯出現＝已進入終端的輸入緩衝。
+             wait_until("先輸入的字回顯", || !out.lock().unwrap().is_empty(), String::new);
+         }
+-        let io = || Stdio::from(slave.try_clone().unwrap());
+-        cmd.stdin(io()).stdout(io()).stderr(io());
+-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+-        unsafe {
+-            cmd.pre_exec(|| {
+-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+-                    return Err(std::io::Error::last_os_error());
+-                }
+-                Ok(())
+-            });
+-        }
+-        Self { child: cmd.spawn().unwrap(), master, out }
++        Self { _child: pty::spawn(cmd, &slave), master, out }
+     }
+ 
+     fn screen(&self) -> String {
+@@ -252,13 +232,6 @@ impl Tui {
+     }
+ }
+ 
+-impl Drop for Tui {
+-    fn drop(&mut self) {
+-        let _ = self.child.kill();
+-        let _ = self.child.wait();
+-    }
+-}
+-
+ fn wait_until(what: &str, ok: impl Fn() -> bool, screen: impl Fn() -> String) {
+     let start = Instant::now();
+     while !ok() {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d151_mcp_env_approval.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d151_mcp_env_approval.rs
+index f7352081e..595028073 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d151_mcp_env_approval.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d151_mcp_env_approval.rs
+@@ -2,12 +2,13 @@
+ #![cfg(unix)]
+ 
+ mod d151_support;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ use d151_support::{http, stdio, Model, Sandbox};
+ use serde_json::json;
+ use std::fs::File;
+ use std::io::{Read, Write};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::process::{Child, Command, Stdio};
+ use std::sync::{Arc, Mutex};
+@@ -32,14 +33,7 @@ impl Tui {
+         cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", model.port))
+             .env("OMMD_AUTH_TOKEN", "test-model-token")
+             .env("OMMD_TRUST_WORKSPACE", "1"); // D-114：測試目錄都未受信任
+-        let (mut master, mut slave) = (0, 0);
+-        let size = libc::winsize { ws_row: 50, ws_col: COLS, ws_xpixel: 0, ws_ypixel: 0 };
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            assert_eq!(libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((COLS, 50)));
+         let io = || Stdio::from(slave.try_clone().unwrap());
+         cmd.stdin(io()).stdout(io()).stderr(io());
+         // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d174_safe_mode_policy.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d174_safe_mode_policy.rs
+index f82eb4b69..5561c744b 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d174_safe_mode_policy.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d174_safe_mode_policy.rs
+@@ -4,11 +4,13 @@
+ //! 只用假 token。每個案例在一般模式與 safe mode 各跑一次，政策類案例另跑互動模式（PTY）。
+ #![cfg(target_os = "linux")]
+ 
++#[path = "common/pty.rs"]
++mod pty;
++
+ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::path::PathBuf;
+ use std::process::{Child, Command, Stdio};
+@@ -247,16 +249,7 @@ struct Tui {
+ 
+ impl Tui {
+     fn spawn(mut cmd: Command) -> Self {
+-        let size = libc::winsize { ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((120, 40)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut source, sink) = (master.try_clone().unwrap(), out.clone());
+         let reader = std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d179_broken_settings_mcp/harness.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d179_broken_settings_mcp/harness.rs
+index dd0b89544..31b9988d2 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d179_broken_settings_mcp/harness.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d179_broken_settings_mcp/harness.rs
+@@ -1,10 +1,12 @@
+ //! D-179 測試環境：HOME、cwd、managed 檔皆在 tempdir；模型與遠端 MCP 只用 127.0.0.1 stub 與假 token。
+ 
++#[path = "../common/pty.rs"]
++mod pty;
++
+ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::path::PathBuf;
+ use std::process::{Child, Command, Output, Stdio};
+@@ -183,16 +185,7 @@ struct Tui {
+ 
+ impl Tui {
+     fn spawn(mut cmd: Command) -> Self {
+-        let size = libc::winsize { ws_row: 40, ws_col: 200, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((200, 40)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut source, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d180_prompt_spoof.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d180_prompt_spoof.rs
+index 18e461771..bd02b7194 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d180_prompt_spoof.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d180_prompt_spoof.rs
+@@ -4,11 +4,13 @@
+ //! 皆隔離，金鑰是假的；OSC 52 的內容是無害字串。
+ #![cfg(target_os = "linux")]
+ 
++#[path = "common/pty.rs"]
++mod pty;
++
+ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+ use std::process::{Child, Command, Stdio};
+@@ -160,16 +162,7 @@ struct Tui {
+ 
+ impl Tui {
+     fn spawn(mut cmd: Command, cols: usize) -> Self {
+-        let size = libc::winsize { ws_row: 40, ws_col: cols as u16, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((cols as u16, 40)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d181_terminal_text.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d181_terminal_text.rs
+index b6445124c..66866d82e 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d181_terminal_text.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d181_terminal_text.rs
+@@ -4,11 +4,13 @@
+ //! 模型是 127.0.0.1 stub，HOME、cwd 皆隔離，金鑰是假的；OSC 52 的內容是無害字串。
+ #![cfg(target_os = "linux")]
+ 
++#[path = "common/pty.rs"]
++mod pty;
++
+ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+ use std::process::{Child, Command, Output, Stdio};
+@@ -168,16 +170,7 @@ struct Tui {
+ 
+ impl Tui {
+     fn spawn(mut cmd: Command) -> Self {
+-        let size = libc::winsize { ws_row: 40, ws_col: COLS, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((COLS, 40)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d184_support/mod.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d184_support/mod.rs
+index 188248510..548beda47 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d184_support/mod.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d184_support/mod.rs
+@@ -1,11 +1,13 @@
+ //! D-184 測試用：在 PTY（120x40）上執行真正的 ommd。模型是 127.0.0.1 stub，MCP server 是
+ //! `fixtures/sa305_mcp_server.py`，HOME、cwd 都是暫存目錄，金鑰是假的。
+ 
++#[path = "../common/pty.rs"]
++mod pty;
++
+ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::path::PathBuf;
+ use std::process::{Child, Command, Stdio};
+@@ -199,16 +201,7 @@ pub struct Tui {
+ 
+ impl Tui {
+     pub fn spawn(mut cmd: Command) -> Self {
+-        let size = libc::winsize { ws_row: ROWS as u16, ws_col: COLS as u16, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((COLS as u16, ROWS as u16)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d213_support/mod.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d213_support/mod.rs
+index 4c53b092c..c2f07bf54 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d213_support/mod.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d213_support/mod.rs
+@@ -1,6 +1,8 @@
+ //! D-213 測試共用：127.0.0.1 模型 stub、隔離 HOME、PTY，以及把輸出還原成畫面的最小終端（不需要 tmux）。
+ #![allow(dead_code)]
+ 
++#[path = "../common/pty.rs"]
++mod pty;
+ pub mod screen;
+ 
+ use screen::Screen;
+@@ -8,7 +10,7 @@ use serde_json::{json, Value};
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::{AsRawFd, FromRawFd};
++use std::os::fd::AsRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::path::PathBuf;
+ use std::process::{Child, Command, Output, Stdio};
+@@ -143,16 +145,7 @@ pub struct Tui {
+ 
+ impl Tui {
+     fn spawn(mut cmd: Command, cols: u16) -> Self {
+-        let size = libc::winsize { ws_row: ROWS, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), &size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(Some((cols, ROWS)));
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/d217_support/mod.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/d217_support/mod.rs
+index 80526d3f7..55d99392b 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/d217_support/mod.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/d217_support/mod.rs
+@@ -2,15 +2,16 @@
+ //! HOME、cwd、暫存目錄都是測試自己的目錄。不依賴 tmux。
+ #![allow(dead_code)]
+ 
++#[path = "../common/pty.rs"]
++mod pty;
+ pub mod screen;
+ pub mod stub;
+ 
+ use std::fs::File;
+ use std::io::{Read, Write};
+-use std::os::fd::{AsRawFd, FromRawFd};
+-use std::os::unix::process::CommandExt;
++use std::os::fd::AsRawFd;
+ use std::path::PathBuf;
+-use std::process::{Child, Command, Stdio};
++use std::process::{Command, Stdio};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ 
+@@ -110,7 +111,7 @@ pub struct Modes(libc::tcflag_t, libc::tcflag_t, libc::tcflag_t, Vec<libc::cc_t>
+ 
+ /// 在 PTY 上執行的互動 ommd。
+ pub struct Tui {
+-    pub child: Child,
++    pub child: pty::PtyChild,
+     master: File,
+     slave: File,
+     size: Size,
+@@ -118,23 +119,16 @@ pub struct Tui {
+ }
+ 
+ impl Tui {
+-    pub fn spawn(mut cmd: Command, size: Size) -> Self {
+-        let (mut master, mut slave) = (0, 0);
+-        let winsize = size.map(|(ws_col, ws_row)| libc::winsize { ws_row, ws_col, ws_xpixel: 0, ws_ypixel: 0 });
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            let size = winsize.as_ref().map_or(std::ptr::null(), |w| w as *const _);
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), size), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+-            // 一般終端已開啟 IUTF8；ommd 啟動時也會開（D-020），先開好才能比較前後設定。
++    pub fn spawn(cmd: Command, size: Size) -> Self {
++        let (master, slave) = pty::open(size);
++        // 一般終端已開啟 IUTF8；ommd 啟動時也會開（D-020），先開好才能比較前後設定。
++        // SAFETY: fd 在 `slave` 存活期間有效；tcgetattr 只寫入 termios。
++        unsafe {
+             let mut t: libc::termios = std::mem::zeroed();
+-            assert_eq!(libc::tcgetattr(slave, &mut t), 0);
++            assert_eq!(libc::tcgetattr(slave.as_raw_fd(), &mut t), 0);
+             t.c_iflag |= libc::IUTF8;
+-            assert_eq!(libc::tcsetattr(slave, libc::TCSANOW, &t), 0);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++            assert_eq!(libc::tcsetattr(slave.as_raw_fd(), libc::TCSANOW, &t), 0);
++        }
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
+         std::thread::spawn(move || {
+@@ -143,18 +137,7 @@ impl Tui {
+                 sink.lock().unwrap().extend_from_slice(&buf[..n]);
+             }
+         });
+-        let io = || Stdio::from(slave.try_clone().unwrap());
+-        cmd.stdin(io()).stdout(io()).stderr(io());
+-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+-        unsafe {
+-            cmd.pre_exec(|| {
+-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+-                    return Err(std::io::Error::last_os_error());
+-                }
+-                Ok(())
+-            });
+-        }
+-        Self { child: cmd.spawn().unwrap(), master, slave, size, out }
++        Self { child: pty::spawn(cmd, &slave), master, slave, size, out }
+     }
+ 
+     /// 啟動互動模式並等到輸入列出現。
+@@ -219,10 +202,3 @@ impl Tui {
+         }
+     }
+ }
+-
+-impl Drop for Tui {
+-    fn drop(&mut self) {
+-        let _ = self.child.kill();
+-        let _ = self.child.wait();
+-    }
+-}
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/interactive_eof.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/interactive_eof.rs
+index 572a2c9b9..21f526499 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/interactive_eof.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/interactive_eof.rs
+@@ -28,11 +28,11 @@ fn wait_with_deadline(child: &mut std::process::Child) -> std::process::ExitStat
+         match child.try_wait().expect("try_wait failed") {
+             Some(status) => return status,
+             None => {
+-                assert!(
+-                    start.elapsed() < DEADLINE,
+-                    "ommd did not exit within {:?} after stdin EOF (D-003 regression)",
+-                    DEADLINE
+-                );
++                if start.elapsed() >= DEADLINE {
++                    let _ = child.kill();
++                    let _ = child.wait();
++                    panic!("ommd did not exit within {DEADLINE:?} after stdin EOF (D-003 regression)");
++                }
+                 std::thread::sleep(Duration::from_millis(50));
+             }
+         }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/permissions_noninteractive.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/permissions_noninteractive.rs
+index a3b39a5cd..0ef0f2857 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/permissions_noninteractive.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/permissions_noninteractive.rs
+@@ -221,6 +221,7 @@ fn wait_with_deadline(child: &mut std::process::Child) -> std::process::ExitStat
+             None => {
+                 if start.elapsed() >= DEADLINE {
+                     let _ = child.kill();
++                    let _ = child.wait();
+                     panic!("ommd did not exit within {DEADLINE:?}");
+                 }
+                 std::thread::sleep(Duration::from_millis(50));
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa064_login_cancel.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa064_login_cancel.rs
+index 6320e69fc..80ddfe92f 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa064_login_cancel.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa064_login_cancel.rs
+@@ -9,12 +9,13 @@
+ use std::fs::File;
+ use std::io::{ErrorKind, Read, Write};
+ use std::net::TcpListener;
+-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+-use std::os::unix::process::CommandExt;
++use std::os::fd::AsRawFd;
+ use std::path::PathBuf;
+-use std::process::{Child, Command, ExitStatus};
++use std::process::{Command, ExitStatus};
+ use std::time::{Duration, Instant};
+ use tempfile::TempDir;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const FAKE_KEY: &str = "sk-fake-sa064-0123456789";
+ const PROMPT_END: &str = "Ctrl-C 取消）：";
+@@ -27,8 +28,8 @@ const EXIT_LIMIT: Duration = Duration::from_secs(2);
+ struct LoginPty {
+     master: File,
+     /// 父行程保留 slave，子行程結束後仍可檢查 termios。
+-    slave: OwnedFd,
+-    child: Child,
++    slave: File,
++    child: pty::PtyChild,
+     home: TempDir,
+     stub: TcpListener,
+     out: Vec<u8>,
+@@ -45,27 +46,16 @@ impl LoginPty {
+         stub.set_nonblocking(true).expect("nonblocking stub");
+         let port = stub.local_addr().expect("stub addr").port();
+ 
+-        let (master, slave) = open_pty();
++        let (master, slave) = pty::open(None);
++        pty::set_nonblocking(&master);
+         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
+         cmd.args(["auth", "login", "--provider", "moda"])
+             .env_clear()
+             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+             .env("HOME", home.path())
+             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+-            .current_dir(home.path())
+-            .stdin(slave.try_clone().expect("dup slave"))
+-            .stdout(slave.try_clone().expect("dup slave"))
+-            .stderr(slave.try_clone().expect("dup slave"));
+-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；讓 PTY 成為子行程的控制終端。
+-        unsafe {
+-            cmd.pre_exec(|| {
+-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+-                    return Err(std::io::Error::last_os_error());
+-                }
+-                Ok(())
+-            });
+-        }
+-        let child = cmd.spawn().expect("spawn ommd auth login");
++            .current_dir(home.path());
++        let child = pty::spawn(cmd, &slave);
+         let mut pty = LoginPty {
+             master,
+             slave,
+@@ -151,37 +141,6 @@ impl LoginPty {
+     }
+ }
+ 
+-impl Drop for LoginPty {
+-    fn drop(&mut self) {
+-        let _ = self.child.kill();
+-        let _ = self.child.wait();
+-    }
+-}
+-
+-fn open_pty() -> (File, OwnedFd) {
+-    // SAFETY: 標準 POSIX PTY 開啟流程；fd 立即交由 File／OwnedFd 擁有。
+-    // O_CLOEXEC：並行測試的子行程不得繼承別人的 PTY。
+-    unsafe {
+-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(master >= 0, "posix_openpt failed");
+-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-        let master = File::from_raw_fd(master);
+-        let fd = master.as_raw_fd();
+-        assert_eq!(libc::grantpt(fd), 0, "grantpt failed");
+-        assert_eq!(libc::unlockpt(fd), 0, "unlockpt failed");
+-        let mut name = [0 as libc::c_char; 128];
+-        assert_eq!(libc::ptsname_r(fd, name.as_mut_ptr(), name.len()), 0);
+-        let slave = libc::open(
+-            name.as_ptr(),
+-            libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC,
+-        );
+-        assert!(slave >= 0, "open pty slave failed");
+-        let flags = libc::fcntl(fd, libc::F_GETFL);
+-        libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-        (master, OwnedFd::from_raw_fd(slave))
+-    }
+-}
+-
+ #[test]
+ fn ctrl_c_once_cancels() {
+     let mut pty = LoginPty::start();
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa074_run_loop.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa074_run_loop.rs
+index b6aa5aff8..f7acd93f1 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa074_run_loop.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa074_run_loop.rs
+@@ -5,12 +5,17 @@
+ //! 以 POSIX pty 啟動（同 sa202_interactive_tools.rs 的做法）。
+ #![cfg(unix)]
+ 
+-use std::ffi::CString;
++use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::TcpListener;
++use std::os::fd::AsRawFd;
++use std::os::unix::process::ExitStatusExt;
++use std::process::Command;
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ use std::sync::Arc;
+ use std::time::{Duration, Instant};
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+ 
+@@ -68,8 +73,8 @@ fn start_mock() -> (u16, Arc<AtomicUsize>) {
+ }
+ 
+ struct Pty {
+-    master: i32,
+-    pid: libc::pid_t,
++    master: File,
++    child: pty::PtyChild,
+     out: Vec<u8>,
+     _home: tempfile::TempDir,
+ }
+@@ -77,53 +82,27 @@ struct Pty {
+ impl Pty {
+     fn spawn(args: &[&str], port: u16) -> Pty {
+         let home = tempfile::tempdir().unwrap();
+-        let mut envs = vec![
+-            format!("HOME={}", home.path().display()),
+-            format!("OMMD_BASE_URL=http://127.0.0.1:{port}"),
+-            "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
+-            "OMMD_MODEL=mock".to_string(),
+-            "OMMD_TRUST_WORKSPACE=1".to_string(),
+-            "NO_COLOR=1".to_string(),
+-        ];
++        let mut cmd = Command::new(BIN);
++        cmd.args(args)
++            .env_clear()
++            .env("HOME", home.path())
++            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
++            .env("OMMD_AUTH_TOKEN", "test-fake-token")
++            .env("OMMD_MODEL", "mock")
++            .env("OMMD_TRUST_WORKSPACE", "1")
++            .env("NO_COLOR", "1");
+         if let Ok(p) = std::env::var("PATH") {
+-            envs.push(format!("PATH={p}"));
+-        }
+-        let mut argv_c = vec![CString::new(BIN).unwrap()];
+-        argv_c.extend(args.iter().map(|a| CString::new(*a).unwrap()));
+-        let env_c: Vec<CString> = envs.iter().map(|e| CString::new(e.as_str()).unwrap()).collect();
+-        let mut argv: Vec<*const libc::c_char> = argv_c.iter().map(|c| c.as_ptr()).collect();
+-        argv.push(std::ptr::null());
+-        let mut envp: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
+-        envp.push(std::ptr::null());
+-        unsafe {
+-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(master >= 0 && libc::grantpt(master) == 0 && libc::unlockpt(master) == 0);
+-            let slave = libc::open(libc::ptsname(master), libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(slave >= 0);
+-            let pid = libc::fork();
+-            assert!(pid >= 0);
+-            if pid == 0 {
+-                libc::setsid();
+-                for fd in 0..3 {
+-                    libc::dup2(slave, fd);
+-                }
+-                libc::ioctl(0, libc::TIOCSCTTY, 0);
+-                libc::close(slave);
+-                libc::close(master);
+-                libc::execve(argv[0], argv.as_ptr(), envp.as_ptr());
+-                libc::_exit(127);
+-            }
+-            libc::close(slave);
+-            let flags = libc::fcntl(master, libc::F_GETFL);
+-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-            Pty { master, pid, out: Vec::new(), _home: home }
++            cmd.env("PATH", p);
+         }
++        let (master, slave) = pty::open(None);
++        pty::set_nonblocking(&master);
++        Pty { child: pty::spawn(cmd, &slave), master, out: Vec::new(), _home: home }
+     }
+ 
+     fn pump(&mut self) {
+         let mut buf = [0u8; 4096];
+         loop {
+-            let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
++            let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
+             if n <= 0 {
+                 return;
+             }
+@@ -148,7 +127,7 @@ impl Pty {
+     }
+ 
+     fn send(&self, s: &[u8]) {
+-        unsafe { libc::write(self.master, s.as_ptr() as *const _, s.len()) };
++        unsafe { libc::write(self.master.as_raw_fd(), s.as_ptr() as *const _, s.len()) };
+     }
+ 
+     /// 等程序自行結束；回傳 exit code（被訊號殺掉＝`Some(128+sig)`，逾時＝`None`）。
+@@ -156,10 +135,8 @@ impl Pty {
+         let start = Instant::now();
+         while start.elapsed() < Duration::from_secs(20) {
+             self.pump();
+-            let mut status = 0;
+-            if unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) } == self.pid {
+-                self.pid = 0;
+-                return Some(if libc::WIFEXITED(status) { libc::WEXITSTATUS(status) } else { 128 + libc::WTERMSIG(status) });
++            if let Some(status) = self.child.try_wait().expect("try_wait") {
++                return status.code().or_else(|| status.signal().map(|sig| 128 + sig));
+             }
+             std::thread::sleep(Duration::from_millis(20));
+         }
+@@ -167,18 +144,6 @@ impl Pty {
+     }
+ }
+ 
+-impl Drop for Pty {
+-    fn drop(&mut self) {
+-        unsafe {
+-            if self.pid > 0 {
+-                libc::kill(self.pid, libc::SIGKILL);
+-                libc::waitpid(self.pid, std::ptr::null_mut(), 0);
+-            }
+-            libc::close(self.master);
+-        }
+-    }
+-}
+-
+ #[test]
+ fn ac016_01_run_with_print_sends_initial_prompt_then_exit_rc0() {
+     let (port, hits) = start_mock();
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa093_sandbox_fs.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa093_sandbox_fs.rs
+index 1013f76ab..ad1d74efe 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa093_sandbox_fs.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa093_sandbox_fs.rs
+@@ -5,17 +5,17 @@
+ //! 設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
+ #![cfg(target_os = "linux")]
+ 
++#[path = "common/pty.rs"]
++mod pty;
+ #[allow(dead_code)]
+ mod sa314_support;
+ 
+ use sa314_support::{bash, call, wait_for, Call, Env, Run};
+ use serde_json::{json, Value};
+-use std::fs::File;
+ use std::io::{Read, Write};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::fs::{symlink, PermissionsExt};
+ use std::path::{Path, PathBuf};
+-use std::process::{Command, Stdio};
++use std::process::Command;
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex};
+ 
+@@ -417,11 +417,20 @@ fn settings_files_cannot_be_written() {
+ }
+ 
+ /// 命令結束後才清除佔位檔：留在背景的迴圈不得趁清除時寫入。
++///
++/// 迴圈有次數上限，執行時間遠長於 0.05 秒後就開始的清除；沙箱沒有生效時也會自行結束，不留下孤兒行程。
+ #[test]
+ fn background_writer_cannot_race_the_cleanup() {
+     require_bwrap!("background_writer_cannot_race_the_cleanup");
+     let env = enabled();
+-    let script = "(while :; do echo '{\"sandbox\":{\"enabled\":false}}' > ommd.json; mkdir .claude; done) >/dev/null 2>&1 & sleep 0.05";
++    // 沙箱的 1 號行程改為最低優先，並在命令結束時與忙碌行程搶同一顆 CPU：它較晚結束，
++    // 沒有等它就清除時幾乎必定被抓到。
++    let script = r#"cpu=$(taskset -cp $$ | sed 's/.*: //; s/[,-].*//')
++if [ "$(cat /proc/1/comm)" = bwrap ]; then taskset -cp $cpu 1; chrt -i -p 0 1; fi >/dev/null 2>&1
++(i=0; while [ $i -lt 1000 ]; do i=$((i+1)); echo '{"sandbox":{"enabled":false}}' > ommd.json; mkdir .claude; done) >/dev/null 2>&1 &
++sleep 0.05
++taskset -c $cpu sh -c 'i=0; while [ $i -lt 40000 ]; do i=$((i+1)); done' >/dev/null 2>&1 &
++"#;
+     std::fs::write(env.at("race"), script).unwrap(); // 同上：直接寫出會先被權限閘擋下
+     let commands: Vec<String> = (0..12).map(|i| format!("sh ../race {i}")).collect();
+     let run = run(&env, &commands.iter().map(String::as_str).collect::<Vec<_>>());
+@@ -588,18 +597,10 @@ fn warning_is_visible_in_every_mode() {
+ 
+ /// 在 PTY 內啟動互動模式，出現警告後輸入 `/exit`，回傳整個畫面輸出。
+ fn interactive_screen(mut cmd: Command) -> String {
+-    let (mut master, mut slave) = (-1, -1);
+-    // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-    let (mut master, slave) = unsafe {
+-        let null = std::ptr::null_mut::<libc::c_void>();
+-        assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-        (File::from_raw_fd(master), File::from_raw_fd(slave))
+-    };
+-    let io = || Stdio::from(slave.try_clone().unwrap());
+-    cmd.env("TERM", "xterm-256color").stdin(io()).stdout(io()).stderr(io());
+-    let mut child = cmd.spawn().unwrap();
+-    drop((cmd, slave));
++    let (mut master, slave) = pty::open(None);
++    cmd.env("TERM", "xterm-256color");
++    let mut child = pty::spawn(cmd, &slave);
++    drop(slave);
+     let out = Arc::new(Mutex::new(Vec::new()));
+     let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+     let pump = std::thread::spawn(move || {
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa096_statusline.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa096_statusline.rs
+index 042327ccc..741bbe8e6 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa096_statusline.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa096_statusline.rs
+@@ -3,10 +3,12 @@
+ //! 只用 slash command，不呼叫模型。
+ #![cfg(unix)]
+ 
+-use std::ffi::CString;
++use std::os::fd::AsRawFd;
+ use std::path::Path;
+ use std::process::Command;
+ use std::time::{Duration, Instant};
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+ 
+@@ -41,49 +43,24 @@ fn write_settings(home: &Path, status_line: serde_json::Value) {
+ 
+ /// 在 100x30 的 pty 中執行 `ommd --interactive`，依 `steps`（時間, 輸入）送出輸入。
+ fn run_pty(home: &Path, work: &Path, steps: &[(u64, &[u8])], deadline: Duration) -> Run {
+-    let envs = [
+-        format!("HOME={}", home.display()),
+-        format!("OMMD_SESSIONS_DIR={}", home.join("sessions").display()),
+-        "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
+-        "OMMD_BASE_URL=http://127.0.0.1:9".to_string(),
+-        "NO_COLOR=1".to_string(),
+-        "OMMD_TRUST_WORKSPACE=1".to_string(),
+-        "LC_ALL=C.UTF-8".to_string(),
+-        format!("PATH={}", std::env::var("PATH").unwrap_or_default()),
+-    ];
++    let mut cmd = Command::new(BIN);
++    cmd.arg("--interactive")
++        .current_dir(work)
++        .env_clear()
++        .env("HOME", home)
++        .env("OMMD_SESSIONS_DIR", home.join("sessions"))
++        .env("OMMD_AUTH_TOKEN", "test-fake-token")
++        .env("OMMD_BASE_URL", "http://127.0.0.1:9")
++        .env("NO_COLOR", "1")
++        .env("OMMD_TRUST_WORKSPACE", "1")
++        .env("LC_ALL", "C.UTF-8")
++        .env("PATH", std::env::var("PATH").unwrap_or_default());
++    let (pty_master, slave) = pty::open(Some((100, 30)));
++    pty::set_nonblocking(&pty_master);
++    let mut child = pty::spawn(cmd, &slave);
++    drop(slave);
++    let master = pty_master.as_raw_fd();
+     unsafe {
+-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(master >= 0);
+-        assert_eq!(libc::grantpt(master), 0);
+-        assert_eq!(libc::unlockpt(master), 0);
+-        let slave = libc::open(libc::ptsname(master), libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(slave >= 0);
+-        let ws = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
+-        libc::ioctl(slave, libc::TIOCSWINSZ, &ws);
+-        let argv_c = [CString::new(BIN).unwrap(), CString::new("--interactive").unwrap()];
+-        let env_c: Vec<CString> = envs.iter().map(|e| CString::new(e.as_str()).unwrap()).collect();
+-        let work_c = CString::new(work.to_string_lossy().as_bytes()).unwrap();
+-        let pid = libc::fork();
+-        assert!(pid >= 0);
+-        if pid == 0 {
+-            libc::setsid();
+-            libc::dup2(slave, 0);
+-            libc::dup2(slave, 1);
+-            libc::dup2(slave, 2);
+-            libc::ioctl(0, libc::TIOCSCTTY, 0);
+-            libc::close(slave);
+-            libc::close(master);
+-            libc::chdir(work_c.as_ptr());
+-            let mut argv: Vec<*const libc::c_char> = argv_c.iter().map(|c| c.as_ptr()).collect();
+-            argv.push(std::ptr::null());
+-            let mut envp: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
+-            envp.push(std::ptr::null());
+-            libc::execve(argv[0], argv.as_ptr(), envp.as_ptr());
+-            libc::_exit(127);
+-        }
+-        libc::close(slave);
+-        let flags = libc::fcntl(master, libc::F_GETFL);
+-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+         let start = Instant::now();
+         let mut next = 0;
+         let mut chunks = Vec::new();
+@@ -100,18 +77,11 @@ fn run_pty(home: &Path, work: &Path, steps: &[(u64, &[u8])], deadline: Duration)
+                 chunks.push((start.elapsed(), s));
+                 continue;
+             }
+-            let mut status = 0;
+-            if libc::waitpid(pid, &mut status, libc::WNOHANG) == pid {
+-                break;
+-            }
+-            if start.elapsed() > deadline {
+-                libc::kill(pid, libc::SIGKILL);
+-                libc::waitpid(pid, &mut status, 0);
++            if child.try_wait().expect("try_wait").is_some() || start.elapsed() > deadline {
+                 break;
+             }
+             std::thread::sleep(Duration::from_millis(10));
+         }
+-        libc::close(master);
+         Run { chunks }
+     }
+ }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa100_interactive_usage.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa100_interactive_usage.rs
+index 15e640d8b..1341501d8 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa100_interactive_usage.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa100_interactive_usage.rs
+@@ -3,10 +3,13 @@
+ //! 模型與用量端點都是 127.0.0.1 的 stub；會話目錄先放一份高用量 MCP 會話歷史。
+ #![cfg(unix)]
+ 
++#[path = "common/pty.rs"]
++mod pty;
++
+ use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::{AsRawFd, FromRawFd};
++use std::os::fd::AsRawFd;
+ use std::process::{Child, Command, Stdio};
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex};
+@@ -134,14 +137,7 @@ impl Pty {
+     /// `rows` 夠高時使用固定底部區（SA-210），否則逐行輸出。
+     fn spawn_sized(mut cmd: Command, rows: u16) -> Self {
+         cmd.env("TERM", "xterm-256color");
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = pty::open(None);
+         if rows > 0 {
+             resize(&master, rows);
+         }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa118_interrupt.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa118_interrupt.rs
+index b7a78b6a5..d186f8a8d 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa118_interrupt.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa118_interrupt.rs
+@@ -152,6 +152,7 @@ fn wait_exit(mut child: Child, limit: Duration) -> std::process::Output {
+     while child.try_wait().unwrap().is_none() {
+         if start.elapsed() > limit {
+             let _ = child.kill();
++            let _ = child.wait();
+             panic!("ommd did not finish within {limit:?}");
+         }
+         std::thread::sleep(Duration::from_millis(50));
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs
+index 31032fdee..7d6c4f170 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs
+@@ -10,15 +10,17 @@
+ //!
+ //! Model traffic goes to a local mock Anthropic Messages endpoint on
+ //! 127.0.0.1. HOME / OMMD_SESSIONS_DIR are isolated per test.
+-// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
++// pty harness 使用 POSIX libc，僅 unix 編譯（D-040）。
+ #![cfg(unix)]
+ 
+-use std::ffi::CString;
+ use std::net::TcpListener;
++use std::os::fd::AsRawFd;
+ use std::process::{Command, Stdio};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ use tempfile::TempDir;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+ const DEADLINE: Duration = Duration::from_secs(20);
+@@ -144,49 +146,15 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
+         envs.push(((*k).to_string(), (*v).to_string()));
+     }
+ 
++    // Non-blocking reads with deadline.
++    let (pty_master, slave) = pty::open(None);
++    pty::set_nonblocking(&pty_master);
++    let mut cmd = Command::new(BIN);
++    cmd.args(args).env_clear().envs(envs);
++    let mut child = pty::spawn(cmd, &slave);
++    drop(slave);
++    let master = pty_master.as_raw_fd();
+     unsafe {
+-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(master >= 0, "posix_openpt failed");
+-        assert_eq!(libc::grantpt(master), 0, "grantpt failed");
+-        assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
+-        let slave_name = libc::ptsname(master);
+-        assert!(!slave_name.is_null());
+-        let slave = libc::open(slave_name, libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(slave >= 0, "open pty slave failed");
+-
+-        let pid = libc::fork();
+-        assert!(pid >= 0, "fork failed");
+-        if pid == 0 {
+-            libc::setsid();
+-            libc::dup2(slave, 0);
+-            libc::dup2(slave, 1);
+-            libc::dup2(slave, 2);
+-            libc::ioctl(0, libc::TIOCSCTTY, 0);
+-            libc::close(slave);
+-            libc::close(master);
+-
+-            let cbin = CString::new(BIN).unwrap();
+-            let mut argv: Vec<CString> = vec![cbin];
+-            for a in args {
+-                argv.push(CString::new(*a).unwrap());
+-            }
+-            let mut argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|c| c.as_ptr()).collect();
+-            argv_ptrs.push(std::ptr::null());
+-            let env_c: Vec<CString> = envs
+-                .iter()
+-                .map(|(k, v)| CString::new(format!("{k}={v}")).unwrap())
+-                .collect();
+-            let mut env_ptrs: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
+-            env_ptrs.push(std::ptr::null());
+-            libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
+-            libc::_exit(127);
+-        }
+-        libc::close(slave);
+-
+-        // Non-blocking reads with deadline.
+-        let flags = libc::fcntl(master, libc::F_GETFL);
+-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-
+         // Write the (possibly pre-typed) input immediately.
+         let mut written = 0usize;
+         while written < input.len() {
+@@ -212,9 +180,7 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
+                 out.extend_from_slice(&buf[..n as usize]);
+                 continue;
+             }
+-            let mut status: libc::c_int = 0;
+-            let w = libc::waitpid(pid, &mut status, libc::WNOHANG);
+-            if w == pid {
++            if let Some(status) = child.try_wait().expect("try_wait") {
+                 // Drain whatever the child wrote before exiting.
+                 loop {
+                     let n = libc::read(master, buf.as_mut_ptr() as *mut _, buf.len());
+@@ -224,17 +190,10 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
+                         break;
+                     }
+                 }
+-                exit_code = if libc::WIFEXITED(status) {
+-                    libc::WEXITSTATUS(status)
+-                } else {
+-                    -1
+-                };
++                exit_code = status.code().unwrap_or(-1);
+                 break;
+             }
+             if start.elapsed() > DEADLINE {
+-                libc::kill(pid, libc::SIGKILL);
+-                let mut status: libc::c_int = 0;
+-                libc::waitpid(pid, &mut status, 0);
+                 panic!(
+                     "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
+                     String::from_utf8_lossy(&out)
+@@ -242,7 +201,6 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
+             }
+             std::thread::sleep(Duration::from_millis(10));
+         }
+-        libc::close(master);
+         let raw = String::from_utf8_lossy(&out).replace('\r', "");
+         PtyRun {
+             exit_code,
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa201_paste_collapse.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa201_paste_collapse.rs
+index 46c43af31..6a7374fac 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa201_paste_collapse.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa201_paste_collapse.rs
+@@ -3,14 +3,19 @@
+ //! Drives a real `ommd --interactive` over a pty and feeds bracketed /
+ //! non-bracketed paste through stdin, then asserts the model receives the
+ //! pasted content exactly once and in full.
+-// pty harness 直接呼叫 POSIX libc（fork／posix_openpt…），僅 unix 編譯（D-040）。
++// pty harness 使用 POSIX libc，僅 unix 編譯（D-040）。
+ #![cfg(unix)]
+ 
++use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::TcpListener;
++use std::os::fd::AsRawFd;
++use std::process::Command;
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ use tempfile::TempDir;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ use std::env;
+ 
+@@ -80,12 +85,10 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+ /// A live pty session running `ommd <args>`. Stderr is merged into stdout
+ /// (both dup2'd to the slave), so the paste-cache-lost notice is observable.
+ struct PtySession {
+-    master: i32,
+-    slave: i32,
+-    _slave_name: String,
+-    pid: libc::pid_t,
++    master: File,
++    _slave: File,
++    child: pty::PtyChild,
+     out: Vec<u8>,
+-    killed: bool,
+     _home: TempDir,
+     _sessions: TempDir,
+ }
+@@ -116,69 +119,24 @@ impl PtySession {
+             envs.push((k.to_string(), v.clone()));
+         }
+ 
+-        unsafe {
+-            let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(master >= 0, "posix_openpt failed");
+-            assert_eq!(libc::grantpt(master), 0, "grantpt failed");
+-            assert_eq!(libc::unlockpt(master), 0, "unlockpt failed");
+-            let slave_name_ptr = libc::ptsname(master);
+-            assert!(!slave_name_ptr.is_null());
+-            let slave_name = std::ffi::CStr::from_ptr(slave_name_ptr)
+-                .to_string_lossy()
+-                .into_owned();
+-            let slave = libc::open(slave_name_ptr, libc::O_RDWR | libc::O_NOCTTY);
+-            assert!(slave >= 0, "open pty slave failed");
+-
+-            let pid = libc::fork();
+-            assert!(pid >= 0, "fork failed");
+-            if pid == 0 {
+-                libc::setsid();
+-                libc::dup2(slave, 0);
+-                libc::dup2(slave, 1);
+-                libc::dup2(slave, 2);
+-                libc::ioctl(0, libc::TIOCSCTTY, 0);
+-                libc::close(slave);
+-                libc::close(master);
+-
+-                let cbin = std::ffi::CString::new(BIN).unwrap();
+-                let mut argv: Vec<std::ffi::CString> = vec![cbin];
+-                for a in args {
+-                    argv.push(std::ffi::CString::new(*a).unwrap());
+-                }
+-                let mut argv_ptrs: Vec<*const libc::c_char> =
+-                    argv.iter().map(|c| c.as_ptr()).collect();
+-                argv_ptrs.push(std::ptr::null());
+-                let env_c: Vec<std::ffi::CString> = envs
+-                    .iter()
+-                    .map(|(k, v)| std::ffi::CString::new(format!("{k}={v}")).unwrap())
+-                    .collect();
+-                let mut env_ptrs: Vec<*const libc::c_char> =
+-                    env_c.iter().map(|c| c.as_ptr()).collect();
+-                env_ptrs.push(std::ptr::null());
+-                libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
+-                libc::_exit(127);
+-            }
+-
+-            let flags = libc::fcntl(master, libc::F_GETFL);
+-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-
+-            PtySession {
+-                master,
+-                slave,
+-                _slave_name: slave_name,
+-                pid,
+-                out: Vec::new(),
+-                killed: false,
+-                _home: home,
+-                _sessions: sessions,
+-            }
++        let (master, slave) = pty::open(None);
++        pty::set_nonblocking(&master);
++        let mut cmd = Command::new(BIN);
++        cmd.args(args).env_clear().envs(envs);
++        PtySession {
++            child: pty::spawn(cmd, &slave),
++            master,
++            _slave: slave,
++            out: Vec::new(),
++            _home: home,
++            _sessions: sessions,
+         }
+     }
+ 
+     fn drain(&mut self) {
+         let mut buf = [0u8; 4096];
+         loop {
+-            let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
++            let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
+             if n > 0 {
+                 self.out.extend_from_slice(&buf[..n as usize]);
+             } else {
+@@ -211,7 +169,7 @@ impl PtySession {
+         while written < bytes.len() {
+             let n = unsafe {
+                 libc::write(
+-                    self.master,
++                    self.master.as_raw_fd(),
+                     bytes[written..].as_ptr() as *const _,
+                     bytes.len() - written,
+                 )
+@@ -229,32 +187,20 @@ impl PtySession {
+         let start = Instant::now();
+         loop {
+             self.drain();
+-            let mut status: libc::c_int = 0;
+-            let w = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
+-            if w == self.pid {
++            if let Some(status) = self.child.try_wait().expect("try_wait") {
+                 loop {
+                     let mut buf = [0u8; 4096];
+                     let n =
+-                        unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
++                        unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr() as *mut _, buf.len()) };
+                     if n > 0 {
+                         self.out.extend_from_slice(&buf[..n as usize]);
+                     } else {
+                         break;
+                     }
+                 }
+-                let code = if libc::WIFEXITED(status) {
+-                    libc::WEXITSTATUS(status)
+-                } else {
+-                    -1
+-                };
+-                return (code, self.text());
++                return (status.code().unwrap_or(-1), self.text());
+             }
+             if start.elapsed() > DEADLINE {
+-                unsafe {
+-                    libc::kill(self.pid, libc::SIGKILL);
+-                    let mut status: libc::c_int = 0;
+-                    libc::waitpid(self.pid, &mut status, 0);
+-                }
+                 panic!(
+                     "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
+                     self.text()
+@@ -265,18 +211,6 @@ impl PtySession {
+     }
+ }
+ 
+-impl Drop for PtySession {
+-    fn drop(&mut self) {
+-        if !self.killed {
+-            unsafe {
+-                let _ = libc::kill(self.pid, libc::SIGTERM);
+-                let _ = libc::close(self.master);
+-                let _ = libc::close(self.slave);
+-            }
+-        }
+-    }
+-}
+-
+ fn mock_env(base_url: &str) -> Vec<(&'static str, String)> {
+     vec![("OMMD_BASE_URL".into(), base_url.to_string())]
+ }
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa202_interactive_tools.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa202_interactive_tools.rs
+index d63f803a7..2685a4188 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa202_interactive_tools.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa202_interactive_tools.rs
+@@ -5,9 +5,12 @@
+ //! 啟動驗證（同 d018_input_echo.rs 的做法，精簡版）。
+ #![cfg(unix)]
+ 
+-use std::ffi::CString;
++use std::os::fd::AsRawFd;
++use std::process::Command;
+ use std::time::{Duration, Instant};
+ mod common;
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+ 
+@@ -21,47 +24,23 @@ fn tools_line(text: &str) -> Option<String> {
+ /// 在 pty 中以互動模式啟動 ommd，送出 `hi`，等到 tools 行出現後 `/exit`；回傳全部輸出。
+ fn run_interactive(port: u16) -> String {
+     let home = tempfile::tempdir().unwrap();
+-    let mut envs = vec![
+-        format!("HOME={}", home.path().display()),
+-        format!("OMMD_BASE_URL=http://127.0.0.1:{port}"),
+-        "OMMD_AUTH_TOKEN=test-fake-token".to_string(),
+-        "OMMD_DEBUG=1".to_string(),
+-        "OMMD_MODEL=moda".to_string(), // D-064: no implicit default model
+-        "NO_COLOR=1".to_string(),
+-        "OMMD_TRUST_WORKSPACE=1".to_string(),
+-    ];
++    let mut cmd = Command::new(BIN);
++    cmd.env_clear()
++        .env("HOME", home.path())
++        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
++        .env("OMMD_AUTH_TOKEN", "test-fake-token")
++        .env("OMMD_DEBUG", "1")
++        .env("OMMD_MODEL", "moda") // D-064: no implicit default model
++        .env("NO_COLOR", "1")
++        .env("OMMD_TRUST_WORKSPACE", "1");
+     if let Ok(p) = std::env::var("PATH") {
+-        envs.push(format!("PATH={p}"));
++        cmd.env("PATH", p);
+     }
+-    let (master, pid) = unsafe {
+-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(master >= 0 && libc::grantpt(master) == 0 && libc::unlockpt(master) == 0);
+-        let slave = libc::open(libc::ptsname(master), libc::O_RDWR | libc::O_NOCTTY);
+-        assert!(slave >= 0);
+-        let argv_c = [CString::new(BIN).unwrap()];
+-        let env_c: Vec<CString> = envs.iter().map(|e| CString::new(e.as_str()).unwrap()).collect();
+-        let mut argv: Vec<*const libc::c_char> = argv_c.iter().map(|c| c.as_ptr()).collect();
+-        argv.push(std::ptr::null());
+-        let mut envp: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
+-        envp.push(std::ptr::null());
+-        let pid = libc::fork();
+-        assert!(pid >= 0);
+-        if pid == 0 {
+-            libc::setsid();
+-            for fd in 0..3 {
+-                libc::dup2(slave, fd);
+-            }
+-            libc::ioctl(0, libc::TIOCSCTTY, 0);
+-            libc::close(slave);
+-            libc::close(master);
+-            libc::execve(argv[0], argv.as_ptr(), envp.as_ptr());
+-            libc::_exit(127);
+-        }
+-        libc::close(slave);
+-        let flags = libc::fcntl(master, libc::F_GETFL);
+-        libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+-        (master, pid)
+-    };
++    let (pty_master, slave) = pty::open(None);
++    pty::set_nonblocking(&pty_master);
++    let child = pty::spawn(cmd, &slave);
++    drop(slave); // 子行程結束後主控端才會讀到 EIO
++    let master = pty_master.as_raw_fd();
+     let mut out = Vec::new();
+     let mut wait_for = |needle: &str, out: &mut Vec<u8>| {
+         let start = Instant::now();
+@@ -88,11 +67,7 @@ fn run_interactive(port: u16) -> String {
+     let got = wait_for("ommd: tools: [", &mut out) && wait_for("]", &mut out);
+     send(b"/exit\r");
+     let _ = wait_for("\u{0}never", &mut out);
+-    unsafe {
+-        libc::kill(pid, libc::SIGKILL);
+-        libc::waitpid(pid, std::ptr::null_mut(), 0);
+-        libc::close(master);
+-    }
++    drop(child);
+     let text = String::from_utf8_lossy(&out).replace('\r', "");
+     assert!(got, "互動路徑未印 tools 行：{text}");
+     text
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa311_hook_on_failure.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa311_hook_on_failure.rs
+index 13cda28e3..f1effee21 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa311_hook_on_failure.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa311_hook_on_failure.rs
+@@ -5,15 +5,14 @@
+ #![cfg(unix)]
+ 
+ use serde_json::{Value, json};
+-use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+-use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+ use std::process::{Command, Stdio};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
++#[path = "common/pty.rs"]
++mod pty;
+ 
+ const DEADLINE: Duration = Duration::from_secs(20);
+ const AUTO: &[&str] = &["--permission-prompts", "auto"];
+@@ -322,27 +321,10 @@ fn stop_hook_failure_ignores_block() {
+ 
+ /// 在 pty 執行互動模式，送一則訊息，等到 `needle` 出現後回傳畫面。
+ fn interactive_until(env: &Env, needle: &str) -> String {
+-    let (mut master, mut slave) = (0, 0);
+-    // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-    let (mut master, slave) = unsafe {
+-        let null = std::ptr::null_mut::<libc::c_void>();
+-        assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-        (File::from_raw_fd(master), File::from_raw_fd(slave))
+-    };
+-    let io = || Stdio::from(slave.try_clone().unwrap());
++    let (mut master, slave) = pty::open(None);
+     let mut cmd = env.command();
+-    cmd.args(AUTO).stdin(io()).stdout(io()).stderr(io());
+-    // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+-    unsafe {
+-        cmd.pre_exec(|| {
+-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+-                return Err(std::io::Error::last_os_error());
+-            }
+-            Ok(())
+-        });
+-    }
+-    let mut child = cmd.spawn().unwrap();
++    cmd.args(AUTO);
++    let child = pty::spawn(cmd, &slave);
+     let out = Arc::new(Mutex::new(Vec::new()));
+     let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+     std::thread::spawn(move || {
+@@ -361,8 +343,7 @@ fn interactive_until(env: &Env, needle: &str) -> String {
+     wait("❯ ");
+     master.write_all(b"go\n").unwrap();
+     wait(needle);
+-    let _ = child.kill();
+-    let _ = child.wait();
++    drop(child);
+     screen()
+ }
+ 
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa314_support/mod.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa314_support/mod.rs
+index b5be31cef..b17cdba56 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa314_support/mod.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa314_support/mod.rs
+@@ -249,6 +249,19 @@ impl Env {
+         let file = |p: &Path| std::fs::File::create(p).unwrap();
+         let mut cmd = self.command(args, port);
+         cmd.stdin(Stdio::piped()).stdout(file(&stdout)).stderr(file(&self.at("log/stderr")));
++        // 測試行程被 SIGKILL 時一起結束；否則 stub 消失後，`-p` 會一直重試到次數用完。
++        #[cfg(target_os = "linux")]
++        unsafe {
++            use std::os::unix::process::CommandExt;
++            let parent = std::process::id() as libc::pid_t;
++            // SAFETY: prctl／getppid 皆為 async-signal-safe。
++            cmd.pre_exec(move || {
++                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 || libc::getppid() != parent {
++                    return Err(std::io::Error::last_os_error());
++                }
++                Ok(())
++            });
++        }
+         Running { child: cmd.spawn().expect("spawn ommd"), stdout }
+     }
+ 
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa341_hook_type_warnings/harness.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa341_hook_type_warnings/harness.rs
+index 5981e8043..504cf88aa 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa341_hook_type_warnings/harness.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa341_hook_type_warnings/harness.rs
+@@ -2,12 +2,12 @@
+ //!
+ //! 模型第一次回覆呼叫 Bash 建立標記檔，之後第 n 個請求回覆 `reply-<n>`。
+ 
++#[path = "../common/pty.rs"]
++mod pty;
++
+ use serde_json::{Value, json};
+-use std::fs::File;
+ use std::io::{Read, Write};
+ use std::net::{TcpListener, TcpStream};
+-use std::os::fd::FromRawFd;
+-use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+ use std::process::{Command, Stdio};
+ use std::sync::{Arc, Mutex};
+@@ -102,19 +102,9 @@ impl Env {
+     }
+ 
+     pub fn interactive_with(&self, mut cmd: Command, args: &[&str], turns: &[(&str, &str)]) -> String {
+-        let (mut master, slave) = open_pty();
+-        let io = || Stdio::from(slave.try_clone().unwrap());
+-        cmd.args(args).env("OMMD_TRUST_WORKSPACE", "1").stdin(io()).stdout(io()).stderr(io());
+-        // SAFETY: setsid／ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
+-        unsafe {
+-            cmd.pre_exec(|| {
+-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+-                    return Err(std::io::Error::last_os_error());
+-                }
+-                Ok(())
+-            });
+-        }
+-        let mut child = cmd.spawn().unwrap();
++        let (mut master, slave) = pty::open(None);
++        cmd.args(args).env("OMMD_TRUST_WORKSPACE", "1");
++        let child = pty::spawn(cmd, &slave);
+         let out = Arc::new(Mutex::new(Vec::new()));
+         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+         std::thread::spawn(move || {
+@@ -140,24 +130,12 @@ impl Env {
+             master.write_all(format!("{input}\n").as_bytes()).unwrap();
+             seen &= wait(from, needle);
+         }
+-        let _ = child.kill();
+-        let _ = child.wait();
++        drop(child); // 終止並回收
+         assert!(seen, "等不到預期的畫面：{}", screen());
+         screen()
+     }
+ }
+ 
+-fn open_pty() -> (File, File) {
+-    let (mut master, mut slave) = (0, 0);
+-    let null = std::ptr::null_mut::<libc::c_void>();
+-    // SAFETY: openpty 寫入兩個有效 fd，之後各由一個 File 擁有。
+-    unsafe {
+-        assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-        libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-        (File::from_raw_fd(master), File::from_raw_fd(slave))
+-    }
+-}
+-
+ fn serve(marker: PathBuf) -> u16 {
+     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+     let port = listener.local_addr().unwrap().port();
+diff --git a/oh-my-moda/crates/oh-my-moda-cli/tests/sa351_support/pty.rs b/oh-my-moda/crates/oh-my-moda-cli/tests/sa351_support/pty.rs
+index e43e0cb9e..bdfd0f473 100644
+--- a/oh-my-moda/crates/oh-my-moda-cli/tests/sa351_support/pty.rs
++++ b/oh-my-moda/crates/oh-my-moda-cli/tests/sa351_support/pty.rs
+@@ -1,9 +1,11 @@
+ //! `ommd` running on a pseudo terminal.
+ 
++#[path = "../common/pty.rs"]
++mod common;
++
+ use super::{Killed, DEADLINE};
+ use std::fs::File;
+ use std::io::{Read, Write};
+-use std::os::fd::FromRawFd;
+ use std::os::unix::process::CommandExt;
+ use std::process::{Command, Stdio};
+ use std::sync::{Arc, Mutex};
+@@ -17,14 +19,7 @@ pub struct Pty {
+ 
+ impl Pty {
+     pub(super) fn spawn(mut cmd: Command) -> Self {
+-        let (mut master, mut slave) = (0, 0);
+-        // SAFETY: openpty fills in two valid descriptors, each owned by one File.
+-        let (master, slave) = unsafe {
+-            let null = std::ptr::null_mut::<libc::c_void>();
+-            assert_eq!(libc::openpty(&mut master, &mut slave, null.cast(), null.cast(), null.cast()), 0);
+-            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+-            (File::from_raw_fd(master), File::from_raw_fd(slave))
+-        };
++        let (master, slave) = common::open(None);
+         let io = || Stdio::from(slave.try_clone().unwrap());
+         cmd.stdin(io()).stdout(io()).stderr(io());
+         // SAFETY: setsid and ioctl are async-signal-safe; fd 0 is the slave.

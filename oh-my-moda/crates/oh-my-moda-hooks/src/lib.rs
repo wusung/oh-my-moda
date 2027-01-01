@@ -6,8 +6,8 @@ pub use hook::post_tool::{FinishedTool, OutputRewrite, PostToolOutcome, PostTool
 pub use hook::{
     HookSource, Hooks, HookPaths, PermissionAnswer, PermissionRequestInput,
     PermissionRequestOutcome, PluginHooks, PreCompactInput, PreCompactOutcome, PreToolUseDecision,
-    PreToolUseOutcome, PromptContext,
-    SessionStartInput, SessionStartOutcome,
+    PreToolUseOutcome, PromptContext, create_data_dir,
+    SessionEndInput, SessionStartInput, SessionStartOutcome,
     StopInput, StopOutcome, UserPromptInput, UserPromptOutcome, claude_tool_name,
 };
 pub use interrupt::{InterruptDecision, InterruptSource};

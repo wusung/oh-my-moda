@@ -204,11 +204,12 @@ pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
 
 /// worktree 隔離檢查（FR-189-22/23，D-034、D-250）：該工具呼叫寫入不允許的位置時回傳拒絕訊息。
 pub fn deny_message(tool_name: &str, args: &Value, _settings: &Settings) -> Option<String> {
-    if !is_write_tool(tool_name, args) {
-        return None;
-    }
+    // 唯讀 git（status、log…）也要進檢查：git 指向主工作樹／另一個 linked worktree 要拒絕（FR-189-25）。
     if tool_name == "bash" {
         return bash_deny_message(args);
+    }
+    if !is_write_tool(tool_name, args) {
+        return None;
     }
     let path = tool_main_path(tool_name, args)?;
     let shown = path.display().to_string();
@@ -217,19 +218,36 @@ pub fn deny_message(tool_name: &str, args: &Value, _settings: &Settings) -> Opti
 }
 
 /// Bash：命令中每個寫入目標都必須通過判定；無法靜態確定的目標在 worktree 內 fail-closed（D-289）。
+/// git 指向的庫在進入的會話連主工作樹都拒絕（FR-189-25）；手動進入的會話可用主工作樹（D-034）。
 fn bash_deny_message(args: &Value) -> Option<String> {
     let cmd = args.get("command")?.as_str()?;
-    Isolation::current()?;
-    write_targets_reason(bash_targets::write_targets(cmd)).map(|text| format!("permission denied: worktree isolation {text}"))
+    let isolation = Isolation::current()?;
+    let entered = isolation.entered.is_some();
+    write_targets_reason(bash_targets::write_targets(cmd), entered)
+        .map(|text| format!("permission denied: worktree isolation {text}"))
 }
 
-fn write_targets_reason(targets: Vec<Target>) -> Option<String> {
+fn write_targets_reason(targets: Vec<Target>, entered: bool) -> Option<String> {
     targets.into_iter().find_map(|target| match target {
-        Target::Path(path) => write_denial(Path::new(&path), false).map(|denial| reason(denial, &path, false)),
+        Target::Path { path, git } => {
+            let denial = write_denial(Path::new(&path), git && entered)?;
+            Some(if git { git_reason(denial, &path) } else { reason(denial, &path, false) })
+        }
         Target::Dynamic(text) => Some(format!(
             "cannot determine the write target of '{text}' (variable, command substitution, glob or relative path after cd)"
         )),
     })
+}
+
+/// git 指向其他工作樹時的說明（FR-189-25）：寫出目前的 worktree，並要求在其中執行。
+fn git_reason(denial: Denial, shown: &str) -> String {
+    match denial {
+        Denial::Protected { place, root, .. } => {
+            let blocked = format!("blocks access to '{shown}' in {place} of this repository");
+            format!("{blocked}. This session is working in the worktree {}. Run git commands there instead.", quoted(&root))
+        }
+        denial => reason(denial, shown, false),
+    }
 }
 
 /// 拒絕原因的說明文字。`file_tool` 為 false（Bash）時不提供 Edit 的替代路徑。

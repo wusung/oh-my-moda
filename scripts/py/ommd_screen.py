@@ -60,7 +60,10 @@ import ommd_screen_menu as menu  # noqa: E402  REQ-316 B 階段核准選單（SA
 ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
 _PRE = r"^ {0,2}(?:⏵⏵|⏸)(?: [^()]*)? \(shift\+tab to cycle\)"
 OLD_MODE_RE = re.compile(_PRE + r" esc to interrupt \d+ agents(?:\s|$)")
-NEW_MODE_RE = re.compile(_PRE + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?:\s\s.*)?$")
+NEW_MODE_RE = re.compile(
+    _PRE
+    + r"(?P<esc> · esc to interrupt)?(?: · \d+ agents?)?(?: · (?:code-)?review \d+s)?(?:\s\s.*)?$"
+)
 ASK_RE = re.compile(r"^Allow this action\? \[y/n\]:$")   # 第 0 欄起、整列（D-214：回覆中的同一句不算）
 ASK_W = len("Allow this action? [y/n]:")   # 25 欄；欄寬更窄時終端把詢問列折成兩列
 ASK_SQUASHED = "Allowthisaction?[y/n]:"
@@ -78,7 +81,8 @@ _LABELS_NEW = _LABELS_OLD + ("⏸ manual mode on",)
 MODE_LINES = (
     ["⏵⏵ (shift+tab to cycle) esc to interrupt N agents"]
     + [f"{lb} · (shift+tab to cycle) esc to interrupt N agents" for lb in _LABELS_OLD]
-    + [f"  {lb} (shift+tab to cycle){esc} · N agents" for lb in _LABELS_NEW for esc in ("", " · esc to interrupt")]
+    + [f"  {lb} (shift+tab to cycle){esc}{ag}{rv}" for lb in _LABELS_NEW for esc in ("", " · esc to interrupt")
+       for ag in ("", " · N agents") for rv in ("", " · code-review Ns", " · review Ns")]   # D-139：背景審查不算 working
 )
 
 

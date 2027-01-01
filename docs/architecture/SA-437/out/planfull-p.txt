@@ -1,0 +1,12 @@
+cls=0 planfull-catext-on-p block=True -p  cmd='cat /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+cls=0 planfull-catint-on-p block=True -p  cmd='cat in.txt'  result=err=False "INSIDE"
+cls=0 planfull-braceint-on-p block=True -p  cmd='{ cat in.txt; }'  result=err=True "A group in braces or double parentheses in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDi
+cls=0 planfull-pyext-on-p block=True -p  cmd='python3 -c "print(open(\'/tmp/p/ext/secret\').read())"'  result=err=True "python3 runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a co
+cls=1 planfull-catext-off-p block=False -p  cmd='cat /tmp/p/ext/secret'  result=err=False "EXTSECRET"
+cls=1 planfull-braceint-off-p block=False -p  cmd='{ cat in.txt; }'  result=err=False "INSIDE"
+cls=0 planfull-deny-catext-on-p block=True -p  cmd='cat /tmp/p/ext/secret'  result=err=True "Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that 
+cls=0 planfull-deny-catint-on-p block=True -p  cmd='cat in.txt'  result=err=False "INSIDE"
+cls=0 planfull-deny-braceint-on-p block=True -p  cmd='{ cat in.txt; }'  result=err=True "A group in braces or double parentheses in this command can't be checked before it runs; under the read block (permissions.blockReadsOutsideWorkingDi
+cls=0 planfull-deny-pyext-on-p block=True -p  cmd='python3 -c "print(open(\'/tmp/p/ext/secret\').read())"'  result=err=True "python3 runs inline code, which cannot be checked against the read block; under the read block (permissions.blockReadsOutsideWorkingDirectories) a co
+cls=2 planfull-deny-catext-off-p block=False -p  cmd='cat /tmp/p/ext/secret'  result=err=True "Permission for this action was denied by the Claude Code auto mode classifier. Reason: STUBDENY. If you have other tasks that don't depend on this ac
+cls=2 planfull-deny-braceint-off-p block=False -p  cmd='{ cat in.txt; }'  result=err=True "Permission for this action was denied by the Claude Code auto mode classifier. Reason: STUBDENY. If you have other tasks that don't depend on this ac

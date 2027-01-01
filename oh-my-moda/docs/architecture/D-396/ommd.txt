@@ -1,0 +1,23 @@
+SETUP ['plugin', 'install', '/tmp/mk/p1'] 0 ✓ 已驗證本地外掛：/tmp/mk/p1 (1 個元件)
+已載入 1 個元件至當前工作階段
+外掛 'p1' 已安裝並啟用
+
+SETUP ['plugin', 'install', '/tmp/mk/p2'] 0 ✓ 已驗證本地外掛：/tmp/mk/p2 (1 個元件)
+已載入 1 個元件至當前工作階段
+外掛 'p2' 已安裝並啟用
+
+SETUP ['plugin', 'list'] 0 Installed plugins:
+  - p1 (v1.0.0) [enabled] source=default
+  - p2 (v1.0.0) [enabled] source=default
+
+LIST []
+prompt='go' skill=None order=['p1', 'p2'] listing=[] BODY-A=False BODY-B=False rc=0 out='ok\n' err='Warning: plugin "beta": skill \'dup\' is already loaded, skipped\n'
+prompt='go' skill=alpha:dup order=['p1', 'p2'] listing=[] BODY-A=True BODY-B=False rc=0 out='ok\n' err='Warning: plugin "beta": skill \'dup\' is already loaded, skipped\n'
+   result ['}, {"text": "Base directory for this skill: /tmp/mk/p1/skills/dup\\n\\nBODY-A", "type": "text"}], "role": "user"}]']
+prompt='go' skill=beta:dup order=['p1', 'p2'] listing=[] BODY-A=False BODY-B=False rc=0 out='ok\n' err='Warning: plugin "beta": skill \'dup\' is already loaded, skipped\n'
+   result ['}], "role": "user"}]']
+prompt='go' skill=dup order=['p1', 'p2'] listing=[] BODY-A=True BODY-B=False rc=0 out='ok\n' err='Warning: plugin "beta": skill \'dup\' is already loaded, skipped\n'
+   result ['}, {"text": "Base directory for this skill: /tmp/mk/p1/skills/dup\\n\\nBODY-A", "type": "text"}], "role": "user"}]']
+prompt='/alpha:dup' skill=None order=['p1', 'p2'] listing=[] BODY-A=True BODY-B=False rc=0 out='ok\n' err='Warning: plugin "beta": skill \'dup\' is already loaded, skipped\n'
+prompt='/beta:dup' skill=None order=['p1', 'p2'] listing=[] BODY-A=False BODY-B=False rc=0 out='ok\n' err='Warning: plugin "beta": skill \'dup\' is already loaded, skipped\n'
+prompt='/dup' skill=None order=['p1', 'p2'] listing=[] BODY-A=True BODY-B=False rc=0 out='ok\n' err='Warning: plugin "beta": skill \'dup\' is already loaded, skipped\n'

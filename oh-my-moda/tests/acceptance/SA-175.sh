@@ -125,9 +125,12 @@ def ac10():
 def ac11():   # subagent_type 用 plan：v0.8.0 的 general-purpose 等類型會回 Unknown agent type（D-050，v0.9.0 才修正），會掩蓋模型檢查
     for tag, m in (("u1", "opus"), ("u2", "sonnet")):
         c = case(tag, answer=lambda r, m=m: {"text": "SUB-DONE"} if sub(r) else script([("Agent", {"description": "qa", "prompt": "QA-SUB task", "subagent_type": "plan", "model": m})])(r), project=ALLOW)
-        go(c, "--permission-mode", "bypassPermissions"); subs = [r["model"] for r in c.reqs if sub(r)]; res = one(text_of(c.results[0]), 260) if c.results else "（無）"; err = bool(c.results and c.results[0].get("is_error"))
-        ok = c.rc == 0 and "STUB-DONE" in c.out and bool(c.results) and calm(c)
-        add("11", ok and (not subs and err and "sonnet" in res and "opus" in res if m == "opus" else len(subs) >= 1 and not err), "%ssubagent model=%s：subagent 請求 %s、is_error=%s、主 session rc=%s 且完成=%s、tool_result「%s」" % ("" if m == "opus" else "對照 ", m, subs, err, c.rc, "STUB-DONE" in c.out, res))
+        go(c, "--model", "sonnet", "--permission-mode", "bypassPermissions"); subs = [r["model"] for r in c.reqs if sub(r)]; mains = [r["model"] for r in c.reqs if not sub(r)]
+        res = one(text_of(c.results[0]), 260) if c.results else "（無）"; err = bool(c.results and c.results[0].get("is_error"))
+        ok = c.rc == 0 and "STUB-DONE" in c.out and bool(c.results) and calm(c) and not err and len(subs) >= 1 and set(subs) == {"sonnet"} and len(mains) >= 2 and set(mains) == {"sonnet"}
+        # AC-175-11（REQ-175 OQ-8 裁決，D-166）：清單外的 subagent model 不拒絕，改用主會話模型，stderr 恰一行警告含原模型與替代模型；未送出 opus 請求。
+        w = [l for l in c.err.splitlines() if "opus" in l and "sonnet" in l]
+        add("11", ok and (len(w) == 1 and "opus" not in c.wire if m == "opus" else not [l for l in c.err.splitlines() if "模型" in l]), "%ssubagent model=%s：subagent 請求 %s、主請求 %s、is_error=%s、rc=%s、警告 %d 行「%s」、tool_result「%s」" % ("" if m == "opus" else "對照 ", m, subs, mains, err, c.rc, len(w), one(" / ".join(w), 200), res))
 def sub(r):
     t = "\n".join(text_of(m.get("content")) for m in r["req"]["messages"]); return "QA-SUB" in t and "QA-MAIN" not in t
 def ac12():

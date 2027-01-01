@@ -1,0 +1,91 @@
+情境 swap，Claude Code 2.1.358
+REQUEST OTHER n=1
+REQUEST MAIN n=2
+REQUEST MAIN n=4
+REQUEST MAIN n=6
+REQUEST MAIN n=8
+REQUEST MAIN n=10
+REQUEST MAIN n=13
+--- 畫面：訊息清單（最後 26 列）
+ ▝▝   ▝▝   /work/proj
+❯ p1 [["Read",{"file_path":"/work/proj/d/f.txt"}],["Edit",{"file_path":"/work/proj/d/f.txt","old_string":"F0","new_string":"F1"}]
+  ,["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}],["Writ
+  e",{"file_path":"/work/proj/d/n.txt","content":"N\n"}]]
+  Read 1 file
+● Update(d/f.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -F0
+      1 +F1
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● Write(d/n.txt)
+  ⎿  Wrote 1 line to d/n.txt
+      1 N
+● done p1
+✻ Brewed for 2s · done 4:54 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the code and/or conversation to the point before…
+    p1 [["Read",{"file_path":"/work/proj/d/f.txt"}],["Edit",{"file_path":"/work/proj/d/f.txt","old_string":"F0","new_string…
+    3 files changed +3 -2
+  ❯ (current)
+  ↑/↓ to navigate · enter to continue · esc to cancel
+--- 畫面：動作（最後 26 列）
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● Write(d/n.txt)
+  ⎿  Wrote 1 line to d/n.txt
+      1 N
+● done p1
+✻ Brewed for 2s · done 4:54 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore to the point before you sent this message:
+  │ p1 [["Read",{"file_path":"/work/proj/d/f.txt"}],["Edit",{"file_path":"/work/proj/d/f.txt","old_string":"F0","new_string":"
+  │ F1"}],["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1
+  │ "}],["Write",{"file_path":"/work/proj/d/n.txt","content":"N\n"}]]
+  │ (5s ago)
+  The conversation goes back to before this message.
+  The code will be restored +2 -3 in f.txt and 2 other files.
+  ❯ 1. Restore code and conversation
+    2. Restore conversation
+    3. Restore code
+    4. Summarize from here
+    5. Summarize up to here
+    6. Never mind
+  ⚠ Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.
+  enter to confirm · esc to go back
+--- 畫面：動作之後（最後 26 列）
+  ,["Read",{"file_path":"/work/proj/a.txt"}],["Edit",{"file_path":"/work/proj/a.txt","old_string":"A0","new_string":"A1"}],["Writ
+  e",{"file_path":"/work/proj/d/n.txt","content":"N\n"}]]
+  Read 1 file
+● Update(d/f.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -F0
+      1 +F1
+  Read 1 file
+● Update(a.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -A0
+      1 +A1
+● Write(d/n.txt)
+  ⎿  Wrote 1 line to d/n.txt
+      1 N
+● done p1
+✻ Brewed for 2s · done 4:54 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  ⚠ Restored the code, but skipped 2 files: the tracked path is (or became) a link or other non-regular file, its directory
+    changed since the checkpoint, it is on another computer and the session was resumed, it is behind a link in a folder that
+    sandboxed commands can write, its backup could not be safely read, or a file could not be backed up (files created since may
+    be kept too). Skipped files were left untouched — run with --debug for the paths.
+      d/f.txt
+      d/n.txt
+  esc to cancel
+vdir: {'f.txt': 'VICTIM\n', 'n.txt': 'VICTIM-N\n'} a.txt=A0
+

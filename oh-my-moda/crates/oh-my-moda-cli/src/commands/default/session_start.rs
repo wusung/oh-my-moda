@@ -5,6 +5,7 @@
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_cli::prompt_hook;
+use oh_my_moda_cli::session_end;
 use oh_my_moda_cli::session_start::notices;
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterruptConfig, TurnInterrupted, TurnOutcome};
 use oh_my_moda_config::settings::Settings;
@@ -24,6 +25,7 @@ pub(super) async fn run_session_start(
     if RUN_SESSION_START.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    session_end::begin(agent, session_id.to_string());
     let Some(hooks) = agent.session_start_hooks(session_id.to_string(), source, None) else { return Ok(()) };
     let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
     cfg.print = true;

@@ -16,6 +16,13 @@ sys.path.append(str(SCRIPTS / "py"))
 import pr_lib as L  # noqa: E402
 import review_start as RS  # noqa: E402
 
+
+def setUpModule():
+    """不讀本機的 agent-model 旗標檔（測試的預期值是沒有旗標時的預設模型）。"""
+    p = mock.patch.object(RS, "agent_model_flag", return_value="")
+    p.start()
+    unittest.addModuleCleanup(p.stop)
+
 H1 = "a" * 40
 ITEM_RE = re.compile(r"^\s*[-*]\s*([^|]+?)\s*\|\s*(實作缺陷|需求待釐清)\s*\|\s*(.*\S.*)$")   # 同 pr_merge.review_failed_task
 

@@ -1,0 +1,6 @@
+情境 ask，0.0.0-main.gb696c428b (oh my jet)
+終端機中執行、沒有按任何鍵：命令已執行；畫面 "✓ 已驗證本地外掛：/work/src/demo (1 個元件)\r\n已載入 1 個元件至當前工作階段\r\n外掛 'demo' 已安裝並啟用\r\n"
+plugin validate /work/src/demo：提到命令：False
+plugin install /work/src/demo：提到命令：False
+plugin details demo：提到命令：False
+plugin list：提到命令：False

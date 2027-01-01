@@ -18,7 +18,6 @@ use oh_my_moda_cli::turn_interrupt::{Between, TurnInterrupted};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_hooks::InterruptSource;
 use serde_json::Value;
-use std::io::Write;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -69,20 +68,20 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
     loop {
         let next = tokio::select! {
             biased;
-            _ = between.interrupted() => exit(failed),
+            _ = between.interrupted() => exit(failed, stream.session_id).await,
             next = stream.input.next(after_turn) => next,
         };
         match next {
             Next::End => break,
-            Next::Invalid(reason) => reject(&reason),
+            Next::Invalid(reason) => reject(&reason, stream.session_id).await,
             Next::Turn(messages) => {
                 if between.end() {
-                    exit(failed);
+                    exit(failed, stream.session_id).await;
                 }
                 let done = stream.turn(&mut agent, messages).await;
                 (failed, between) = (done.failed, done.between);
                 if done.stop {
-                    exit(failed);
+                    exit(failed, stream.session_id).await;
                 }
             }
         }
@@ -94,7 +93,7 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
             _ = tasks::wait_main_background_tasks() => {} // SA-191
         }
     }
-    exit(failed)
+    exit(failed, stream.session_id).await
 }
 
 /// 工具執行期間送達的訊息：逐則執行 `UserPromptSubmit` hook，回傳可以送出的。沒有 hook 時全部送出。
@@ -116,13 +115,14 @@ async fn check_mid_turn(hooks: Option<Arc<PromptHooks>>, texts: Vec<String>) -> 
 }
 
 /// 輸入有誤：原因印在 stderr，以 1 結束。
-fn reject(reason: &str) -> ! {
+async fn reject(reason: &str, session_id: &str) -> ! {
     eprintln!("{}", for_stderr(reason));
-    exit(true)
+    exit(true, session_id).await
 }
 
-fn exit(failed: bool) -> ! {
-    let _ = std::io::stdout().flush();
+/// 執行 `SessionEnd` hook 後結束。
+async fn exit(failed: bool, session_id: &str) -> ! {
+    oh_my_moda_cli::session_end::finish_print(session_id).await;
     std::process::exit(i32::from(failed))
 }
 
@@ -171,11 +171,14 @@ impl Stream<'_> {
             result = run_turns(agent, prompts, self.session, !self.args.disable_slash_commands && !self.args.safe_mode, structured, sink, self.args.fork_session) => Ok(result),
             reason = self.input.invalid() => Err(reason),
         };
-        let result = result.unwrap_or_else(|reason| {
-            // 回合已中止：補齊會話紀錄，之後才能接回
-            agent.history_recorder.iter().for_each(|r| r.finish_interrupted());
-            reject(&reason)
-        });
+        let result = match result {
+            Ok(result) => result,
+            Err(reason) => {
+                // 回合已中止：補齊會話紀錄，之後才能接回
+                agent.history_recorder.iter().for_each(|r| r.finish_interrupted());
+                reject(&reason, self.session_id).await
+            }
+        };
         let between = Between::begin();
         compaction_usage::add_since(agent, mark, &stats);
         let stop = result.as_ref().is_err_and(by_user);
@@ -213,7 +216,7 @@ impl Stream<'_> {
         if let Some(outcome) = print_compact::run(command, agent, FORMAT, self.session_id, stats).await {
             if matches!(outcome, Err(CompactError::Interrupted)) {
                 println!("{}", make_result(true, "error_during_execution", &CompactError::Interrupted.to_string()));
-                exit(true);
+                exit(true, self.session_id).await;
             }
             return Some(Ok(print_local::Answer {
                 text: outcome.unwrap_or_else(|e| e.to_string()),
@@ -226,7 +229,7 @@ impl Stream<'_> {
             review = print_code_review::run(command, agent, &output) => {
                 review.map(|r| r.map(|text| print_local::Answer { text, name: "" }))
             }
-            _ = between.interrupted() => exit(true),
+            _ = between.interrupted() => exit(true, self.session_id).await,
         }
     }
 }
