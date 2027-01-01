@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1159-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e5ed851e03d97cd91bfabbf0ff65497e8d653414
+**Review：** PASS
+
+任務 D-358（D-358-swe-20262788，PR #1159）：diff 全讀（21 檔、+257/−29）。裸模式在 `Args::apply` 內由 `apply_bare_env`（cli/setup/settings_env.rs）於啟動時判定一次並寫回 `args.bare`，同時將 `OMMD_SIMPLE`／`CLAUDE_CODE_SIMPLE` 寫為 `1` 讓子程序與 hook 繼承；之後 `load_settings(..., args.bare)`（經 `load_with_report_bare` 關閉非 managed 層 hooks，FR-021-02）、`resolve_mcp_config`（bare 時僅保留 `--mcp-config` 伺服器，FR-021-06）、`collect_startup_warnings`，以及 `context`/`setup_token`/`agent_prompt`/`forward_subagent`/`plugin/install`/`plugin/mod`/`subagent`/`ultrareview` 的呼叫皆使用同一 `args.bare`，並以 `.with_bare(args.bare)` 將 agent 工具縮減為 Bash／Read／Edit。`bare_requested()` 僅從 managed／custom（`--settings`）／使用者層與啟動環境判定；`merge.rs` 已跳過專案與 local 層的 env 區段，故專案／local 不能啟用 bare（AC-021-13），符合 REQ-021 FR-021-01／06；`context` 指令傳遞 bare 參數（REQ-080 相關管線）。背景工作階段紀錄透過 `trust::keep_bare` 保留 `--bare`。新增測試 `d358_bare_env`（5 項）與 `d359_bare_mcp`（1 項）分別對應 AC-021-08／09、AC-021-13 與 FR-021-06；同 head CI 已回報 d358_ 5 項、d359_ 1 項 QUICK PASS。`docs/usage.md` 說明已同步，`docs/notes/swe/D-358.md` 記錄判定，`session` 子命令衝突已以 main 純分派鑑解決（合併單註記）。未發現可重現缺陷、未達成的驗收條件、安全或資料遺失問題，亦無與任務無關的改動、備份暫存檔、巢狀重複目錄、crates/ 外的 .rs 或憑證。
+
+**備註：**
+- docs/usage.md:4883 被自動檢查標記為疑似憑證（private-key），實為文件已知限制敘述中的詞彙，非實際金鑰，且不在本次改動範圍（本次改動行 237–246），不列為問題。
+- 判定未以「測試會失敗」作 FAIL 理由：同 head CI 已回報 d358_ 與 d359_ QUICK PASS（依單上步驟 4）。

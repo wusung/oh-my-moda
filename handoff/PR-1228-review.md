@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1228-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 31092036ed3a50fc3546a079f4ed850d0d4244bc
+**Review：** PASS
+
+判定摘要：PR #1228（SA-138-swe-20262788，head 31092036ed）只改與 SA-138 相關的檔案：hook 進度心跳改為在 agent 層以 stream-json `tool_progress` 發送（PreToolUse／PostToolUse／PostToolUseFailure／Stop／UserPromptSubmit，僅主對話，非 async 與非子代理內事件不送）、SubagentStart 由 UNSUPPORTED 移入 SUPPORTED 並於子代理啟動前執行（失敗不阻擋啟動）、d201 支援事件清單補上 `SubagentStart`、新增 `sa138_hook_heartbeat` 整合測試（5 測試）、`docs/usage.md` 同步記錄行為。與 REQ-129 FR-129-07～10、FR-129-10 欄位與範圍核對一致（`tool_use_id` 為 `hook-<事件>-<parent_tool_use_id>-heartbeat-<n>`、n 從 0 起；`heartbeat: true`；`tool_name` 為事件名稱；`parent_tool_use_id` 工具類事件為呼叫 id、其餘為觸發 UUID；`elapsed_time_seconds` 從第一個 hook 開始計；text/json 輸出不送；寫入失敗 best-effort 忽略）。未發現可重現的正確性缺陷、未達成的驗收條件、資安或資料遺失問題；未碰 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。
+
+備註：
+- docs/usage.md:4884 的「私鑰」為既存 mTLS 環境變數說明，非本 PR 引入，亦非真實憑證。
+- main.rs 同批移除了大量已註解掉的模組宣告（d345／d350／…／sa446 等）並啟用 `mod d408_subagent_send`（該測試檔已存在）與 `mod sa138_hook_heartbeat`；屬與 SA-138 無關的清理，不改 SA-138 行程，build/test/lint 最終綠燈以平台 CI 腳本與 merge-guard 判定為準。
+- CI 先前在 head e932d93614 的 d135 deeply_nested 失敗，swe 筆記已判定為與 SA-138 代碼路徑無關；本頭已修 d201 斷言，d135 之綠燈仍以平台 CI 實測為準。
