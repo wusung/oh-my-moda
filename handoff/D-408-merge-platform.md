@@ -2,9 +2,9 @@
 **PR:** #1155 https://github.com/wusung/oh-my-moda/pull/1155
 **分支：** D-408-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-408-swe-20262792
-**Head：** 1004f5bcf4e03950b7bfbdd7dc4170c21e0aa9a4
+**Head：** 371461f10522cdd2dd584056c61f04f69af94ee1
 **標題：** sendmessage 如實回報訊息未送達
-**開立：** task_pr.py 2027-01-01 17:35:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 17:27:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-408（PR 檢查沒過，修正：衝突修正輪）
@@ -21,7 +21,6 @@
 - 真正的送達功能不在這張 PR（恢復送達屬於 SA-428）。改了一項既有測試：它原本斷言送訊成功。
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-408-swe-20262792 log --oneline main..HEAD`：
-1004f5bcf4 Merge branch 'main' into D-408-swe-20262792
 371461f105 D-408: 併入最新 main 並解決 PR #1155 與 main 的合併衝突（oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs 模組註冊 d378_plans_dir_scope、d408_subagent_send 與 d420_session_start_long 依字母序並存），補足 swe 筆記
 8e8341cb16 Merge branch 'main' into D-408-swe-20262792
 0f0c18a4f3 D-408: 併入 main 並解決 PR #1155 與 main 的合併衝突（oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs 模組註冊 d378_plans_dir_scope、d408_subagent_send 與 d420_session_start_long 依字母序並存），補足 swe 筆記
@@ -31,6 +30,6 @@ c4661fd8f9 D-408: 併入 main 並解決 PR #1155 與 main 的合併衝突（cli 
 
 驗收條件：
 - `sendmessage` 與 `/agent send` 回報訊息未送達，不再假成功；不存在的 id 仍回 `Subagent not found`。
-- 相關測試 QUICK PASS：oh-my-moda-agent d408_ 3 項（run 53119464922、QUICK PASS）、oh-my-moda-cli d408_ 1 項（run 53119800451、QUICK PASS）。
+- 相關測試 QUICK PASS：oh-my-moda-agent d408_ 3 項（run 53118717237、QUICK PASS）、oh-my-moda-cli d408_ 1 項（run 53118963413、QUICK PASS）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
