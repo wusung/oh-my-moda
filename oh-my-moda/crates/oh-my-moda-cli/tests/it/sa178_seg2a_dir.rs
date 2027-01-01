@@ -249,7 +249,7 @@ fn list_stderr_auto_memory_note() {
 fn long_project_key_truncation() {
     let short_path = Path::new("/home/ubuntu/Workspace/oh-my-moda");
     let short_key = oh_my_moda_agent::tool::memory::project_key_for(short_path);
-    assert_eq!(short_key.len(), short_path.len());
+    assert_eq!(short_key.len(), short_path.to_string_lossy().len());
     assert!(!short_key.contains('-') || short_key.len() <= 200);
 
     // 超過 200 字元的路徑（全非英數：前 200 個 UTF-16 代碼單元都換成 `-`）

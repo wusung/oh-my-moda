@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
     // Handle /memory command
-    let project = match args.project {
+    let project = match &args.project {
         Some(p) => {
             if p.is_empty() {
                 eprintln!("Error: --project must not be empty");
@@ -12,7 +12,7 @@ pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
             }
             // FR-211-01 / FR-211-04: encode the slug and sanitize against path
             // traversal before using it as a memory directory name.
-            oh_my_moda_cli::memory::project_slug(&p)
+            oh_my_moda_cli::memory::project_slug(p)
         }
         None => match std::env::current_dir() {
             Ok(cwd) => oh_my_moda_agent::tool::memory::default_project_key(&cwd),
@@ -40,7 +40,7 @@ pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
             // FR-178-10: 印一行絕對路徑，不建目錄。
             let home = dirs::home_dir().expect("Failed to get home directory");
             let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            let dir = match args.project {
+            let dir = match args.project.as_ref() {
                 Some(_) => Some(oh_my_moda_cli::memory::get_memory_dir(&project)),
                 None => oh_my_moda_agent::tool::memory_dir::resolve_memory_dir(&cwd, &home, None),
             };
