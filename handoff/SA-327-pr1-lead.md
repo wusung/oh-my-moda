@@ -34,3 +34,9 @@
 - commit 與實際輸出寫進 Reply 之後（`###` 標題），再通知 lead。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。無前置，排在 High 缺陷之後，swe 名額空出即派。
+
+**Done：**（lead 2027-01-01）已派 swe-20262907：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-327-swe-20262907.md`。High 的 D-412、SA-189、SA-417 仍卡前置。

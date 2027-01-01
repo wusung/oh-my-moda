@@ -54,3 +54,7 @@
 ### Lead 更正（2027-01-01）：文件路徑
 
 使用說明正本是 `<wt>/docs/usage.md`，筆記放 `<wt>/docs/notes/swe/`，都在 worktree 根目錄的 `docs/`。上文若寫 `<wt>/oh-my-moda/docs/usage.md` 或 `<wt>/oh-my-moda/docs/notes/`，以本節為準。
+
+### lead 稽核（2027-01-01）
+
+未派。等 D-414 合入。

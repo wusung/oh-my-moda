@@ -1,7 +1,10 @@
 # D-434＋D-437（Medium，安全）：家目錄可寫時，沙箱命令可建立不存在的設定目錄與憑證位置
 
 - **Task ID**：D-434、D-437　**From**：lead（triage 擬稿）　**執行者**：swe-<n>
-- **前置**：D-429、D-433、D-431 合入 main 再分出。先讀 D-433 實作，沿用其佔位機制（寫單時 D-433 分支只有重現測試）。
+
+**前置：** D-429、D-433、D-431。
+
+- **分支時機**：三者合入 main 再分出。先讀 D-433 實作，沿用其佔位機制（寫單時 D-433 分支只有重現測試）。
 - **Worktree**（`<wt>`）：`/home/ubuntu/Workspace/oh-my-moda-wt/D-434-swe-<n>`
 - **合單理由**：兩單都改 `placeholder.rs`（`Mark`、`MARKS`、`content()`）、`Policy` 的 `marks` 傳遞、`mounts.rs` `read_only` 的佔位判斷，並行必衝突。分兩個 commit。
 
@@ -96,3 +99,7 @@
 - `~/.claude/CLAUDE.md` 改為列入，補上定案第 6 點：CC 也保護它，不存在時不能建立。佔位沿用 `AGENTS.md` 的空白序列；ommd 使用者層不讀它，但主機上的 Claude Code 會讀，內容必須是空白。
 - `keybindings.json` 的佔位改用 `{"bindings":[]}`，表格已改。
 - `docs/usage.md` 寫明（標「v0.12.0 起，尚未出版」）：這些位置在沙箱內一律不能寫入或建立，`allowWrite` 明列也一樣；要修改請在沙箱外執行。
+
+### lead 稽核（2027-01-01）
+
+未派。等 D-429、D-433、D-431 合入。

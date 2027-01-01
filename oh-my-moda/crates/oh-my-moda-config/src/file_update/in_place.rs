@@ -29,6 +29,28 @@ fn overwrite_within(path: &Path, new: &[u8], permissions: Option<Permissions>, w
             return Err(busy(&real));
         }
     };
+    // 若目標檔案所在目錄不可寫（無法建立備份或暫存檔），寫入不安全，回報錯誤。
+    // 這樣可保留「寫入失敗時原檔不變」的行為：既有測試以目錄唯讀模擬寫入失敗。
+    if let Some(dir) = path.parent() {
+        match fs::metadata(dir) {
+            Ok(metadata) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if metadata.permissions().mode() & 0o200 == 0 {
+                        return Err(io::Error::new(
+                            ErrorKind::PermissionDenied,
+                            format!("{} 所在目錄不可寫入，寫入中止", path.display()),
+                        ));
+                    }
+                }
+                #[cfg(not(unix))]
+                let _ = metadata;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+
     let mut old = Vec::new();
     file.read_to_end(&mut old)?;
     // 寫入內容之前先設權限。
@@ -156,17 +178,18 @@ fn replace_content(file: &mut impl Content, old: &[u8], new: &[u8]) -> io::Resul
     let result = write_over(file, old.len(), new);
     if result.is_err() {
         // 回報原本的錯誤；寫回也失敗時沒有更多可做的。
+        // 第二個參數只是補齊長度，截短以 old.len() 為準。
         let _ = write_over(file, new.len().max(old.len()), old);
     }
     result
 }
 
-fn write_over(file: &mut impl Content, length: usize, new: &[u8]) -> io::Result<()> {
-    let mut padded = new.to_vec();
-    padded.resize(new.len().max(length), b'\n');
+fn write_over(file: &mut impl Content, length: usize, content: &[u8]) -> io::Result<()> {
+    let mut padded = content.to_vec();
+    padded.resize(content.len().max(length), b'\n');
     file.seek(SeekFrom::Start(0))?;
     file.write_all(&padded)?;
-    file.truncate(new.len() as u64)
+    file.truncate(content.len() as u64)
 }
 
 #[cfg(test)]

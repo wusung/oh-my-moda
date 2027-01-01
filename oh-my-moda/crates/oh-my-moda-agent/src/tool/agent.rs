@@ -23,6 +23,8 @@ mod child_model;
 mod deep_stack;
 mod depth;
 mod listing;
+#[cfg(test)]
+mod param_deny_tests;
 mod parent_mode;
 mod parent_model;
 mod shared_types;
@@ -66,6 +68,8 @@ pub struct AgentTool {
     parent_mcp: Mutex<Option<Arc<crate::tool::McpSession>>>,
     /// D-313：父 agent 的權限模式狀態（與父會話共用）；每次 `run()` 同步，`None`＝尚未同步。
     parent_plan_mode: Mutex<Option<crate::plan_mode::PlanModeState>>,
+    /// `--agent` 主會話代理的 `disallowedTools` 參數規則，子代理一併套用（REQ-401）。
+    inherited_deny: Mutex<Vec<String>>,
 }
 
 /// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
@@ -93,6 +97,7 @@ impl AgentTool {
             parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
             parent_plan_mode: Mutex::new(None),
+            inherited_deny: Mutex::default(),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
             parent_transcript: Mutex::new(None),
@@ -136,10 +141,16 @@ impl AgentTool {
             parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
             parent_plan_mode: Mutex::new(None),
+            inherited_deny: Mutex::default(),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
             parent_transcript: Mutex::new(None),
         }
+    }
+
+    /// `--agent` 套用代理定義時設定，見 `subagent::session_agent::apply_to_agent`。
+    pub(crate) fn set_inherited_deny(&self, rules: Vec<String>) {
+        *self.inherited_deny.lock().unwrap() = rules;
     }
 
     /// REQ-071: set the event forwarder (called for each forwarded subagent event).
@@ -483,7 +494,8 @@ impl AgentTool {
     /// 建立子代理執行用的 Agent：解析模型、沿用父權限模式、套用代理檔的 permission_mode、
     /// 並設定子代理相關屬性（D-313、SA-381、D-084、D-292）。
     fn build_exec_subagent(&self, subagent_type: &str, model: Option<&str>) -> Result<Agent, Error> {
-        let settings = self.settings.as_ref().unwrap().clone();
+        let settings = crate::subagent::param_deny::with_rules(self.settings.as_ref().unwrap().clone(), &self.inherited_deny.lock().unwrap());
+        let settings = crate::subagent::param_deny::for_type(settings, &self.subagent_manager, subagent_type);
         let agent_type = self.subagent_manager.get_agent_type(subagent_type);
         let defined = agent_type.as_ref().map(|t| child_model::Defined { model: t.model.as_deref(), from_repo: t.from_repo }).unwrap_or_default();
         let session = self.model.lock().unwrap().clone();

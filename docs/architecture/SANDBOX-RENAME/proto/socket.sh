@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 cd "$1"
 python3 -I -c 'import socket,os
 s=socket.socket(socket.AF_UNIX);s.bind("home/s.sock");s.listen()

@@ -1,0 +1,16 @@
+##### install
+   選=['  ❯ 2. Yes, install']
+   Yes 後畫面=['❯ GO1', '● Bash(echo \'<claude-code-hint v="1" type="plugin" value="alpha@claude-plugins-official" />\' >&2; echo done)', '  ⎿', '     done', '● ANSWER', '✻ Cooked for 0s · done 3:34 AM', '∷ Plugins: alpha@claude-plugins-official installed and active.', '❯', '  ⏸ manual mode on · ? for shortcuts']
+   installed=['alpha@claude-plugins-official'] state={'claudeCodeHints': {'plugin': ['alpha@claude-plugins-official']}}
+   同會話打 /alphacm=['● ANSWER', '✻ Cooked for 0s · done 3:34 AM', '∷ Plugins: alpha@claude-plugins-official installed and active.', '❯\xa0/alphacm', '  ❯ /alpha:alphacmd             (alpha) CMD-alpha']
+##### rev
+   beta 先、alpha 後 → ['  Plugin: alpha']
+##### next
+   同會話第二個外掛 對話框=False
+   新會話第二個外掛 → ['  Plugin: alpha']
+##### never
+   第3項 state={'claudeCodeHints': {'plugin': ['beta@claude-plugins-official'], 'disabled': True}}
+   新會話另一外掛 對話框=False
+##### bg
+   背景完成後 對話框=False
+   下一回合後 對話框=False state={}

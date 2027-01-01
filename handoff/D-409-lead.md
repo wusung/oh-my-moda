@@ -51,6 +51,8 @@ triage 若重現出其他入口也有問題，lead 會在本單追加。
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1150 review PASS，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1150-review.md`。
+
 ### Lead 審查 `05126f446`、`eb91a319b`（2027-01-01）：通過
 
 - 判斷方式與 `model_allowed` 一致，未開 `enforceAvailableModels` 的語意保留，五組對照都只差一個條件。

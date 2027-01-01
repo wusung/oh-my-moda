@@ -135,3 +135,17 @@ commit 後先停掉這個 worktree 裡你自己的測試，再以 Bash 背景執
 ### Lead 審查 D-095 診斷 f084c7d77（2027-01-01）：通過
 
 共用的 `finish` 合併了兩段重複程式，斷言只變嚴。單獨開 PR，下次偶發失敗時就有完整紀錄；根因仍未定，D-095 不因此結案。
+
+### swe-20262796（2027-01-01）：修正前結果
+
+`db3954b3c~1` 套上本單測試：`sa444_` 1 passed（git 對照）、8 failed（run 53024034407）。
+
+### lead 稽核（2027-01-01）
+
+未結。放行腳本 `oh-my-moda-hooks` 測試失敗（log `/tmp/lead-pr3/sa444/test-oh-my-moda-hooks.log`），無 PR。下一步（lead）：讀失敗訊息後派修。
+
+更正與現況（2027-01-01）：最後一次放行 `hooks` 已通過（253 項），失敗的是 `cli sa444_`（run 53050138883）：`sa444_hint_lines_are_removed_when_the_command_fails_or_times_out`（`sa444_subprocess_marker.rs:56`）、`sa444_hint_lines_are_removed_from_background_and_saved_output`。
+
+待派 swe（名額空出即派）：沿用 `SA-444-swe-20262796` worktree，併 main、修到通過後 `task_pr.py open SA-444`。
+
+**Done：** 已派 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-444-swe-20262987.md`。

@@ -64,3 +64,7 @@
 ### Lead 審查 `1d08d5bc2`（2027-01-01）：通過
 
 啟動時的 GET 是模型清單，不是模型請求，只計 POST 正確。放行指令不變，`383.out` 還沒出現，請現在就在背景啟動。
+
+### Lead（2027-01-01）
+
+**Done：** PR #1136 已開，review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1136-review.md`），等合併。

@@ -30,3 +30,5 @@
 **備註：**
 - `reference/automation.md:49` 規則 9 列只寫「驗收檔都 commit」，未提過期的驗收檔也不關 tab；這是既有落差，可順帶補上。
 - `scripts/pump.sh:442` 的 key 將過期與未 commit 兩組 ID 直接串接，同一批 ID 換類別時 key 不變，新訊息最多延後 900 秒冷卻。
+
+**沿用判定：** 舊 head 2db89b03900e8fa236dfbb279a0beaf74d578a40 的 PASS 沿用於新 head 43e5501ddb96d84ba0b2f77a5b7cdc2e18c212cb（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
