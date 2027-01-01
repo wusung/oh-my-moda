@@ -155,8 +155,8 @@ fn sa418_combined_tag_and_permission_codes_ordered() {
     assert_eq!(
         s.codes,
         vec![
-            "system-reminder-tag".to_string(),
-            "bypass-permissions".to_string()
+            "bypass-permissions".to_string(),
+            "system-reminder-tag".to_string()
         ]
     );
     assert_eq!(

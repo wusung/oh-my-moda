@@ -64,13 +64,13 @@ const MARKER_PREFIXES: &[(&str, &str)] = &[
 /// 行首 `Human:`/`Assistant:`（大小寫必須一致），只插入跳脫，不產生代號。
 const HUMAN_ASSISTANT: &[&str] = &["Human:", "Assistant:"];
 
-/// 代號輸出順序（REQ-404 表順序）。
+/// 代號輸出順序（REQ-404 表順序；照 CC 2.1.358 實測，權限代號在標籤代號之前）。
 const CODE_ORDER: &[&str] = &[
+    "bypass-permissions",
+    "dangerously-skip-permissions",
     "system-reminder-tag",
     "harness-envelope-tag",
     "harness-signal-tag",
-    "bypass-permissions",
-    "dangerously-skip-permissions",
     "permissions-allow-deny",
     "marker-prefix-forgery",
     "frame-prefix-forgery",
