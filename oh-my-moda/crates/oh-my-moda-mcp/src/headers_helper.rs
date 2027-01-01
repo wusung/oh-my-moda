@@ -2,9 +2,9 @@
 //! 以 `sh -c` 執行命令，捕捉 stdout（上限 64 KB），捨棄 stderr，10 秒逾時後終止整個行程群組。
 //! 執行器本身不做信任判定：呼叫端依來源與資料夾信任決定是否執行。
 
+use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::process::Command as TokioCommand;
 
 /// `headersHelper` 的執行結果。
 #[derive(Debug, Clone)]
@@ -54,7 +54,7 @@ pub async fn run(
     extra_env: &[(String, String)],
     remove_vars: &[&str],
 ) -> Result<HelperOutput, HelperError> {
-    let mut cmd = TokioCommand::new("sh");
+    let mut cmd = sensitive_tokio_command("sh");
     cmd.arg("-c").arg(command);
     cmd.current_dir(cwd);
     cmd.stdin(Stdio::null());
