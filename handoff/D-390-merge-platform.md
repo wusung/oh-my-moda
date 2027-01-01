@@ -2,9 +2,9 @@
 **PR:** #1138 https://github.com/wusung/oh-my-moda/pull/1138
 **分支：** D-390-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-390-swe-20262788
-**Head：** 4c4fe67aab7fec24648164ebf248bef4b77c8aec
+**Head：** 979c33dfd9c19f16cd647cd4287ababcaec672a5
 **標題：** API 錯誤的 result.subtype 改為 success
-**開立：** task_pr.py 2027-01-01 12:16:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 16:19:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 本次修正：將 main 合併進分支 D-390-swe-20262788（`git merge main`，不 rebase），解決 PR #1138 與 main 的衝突（worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-390-swe-20262788，新 head 4c4fe67aab）。

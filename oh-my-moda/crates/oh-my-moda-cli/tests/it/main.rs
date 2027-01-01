@@ -311,7 +311,6 @@ mod d414_managed_abort;
 // d417
 // d418
 // d419
-// d420
 mod d420_session_start_long;
 // d421
 // d422
@@ -319,6 +318,7 @@ mod d420_session_start_long;
 // d425
 // d426
 // d428
+mod d428_forged_gitfile;
 // d429
 // d431
 // d433
@@ -596,7 +596,8 @@ mod sa381_agent_files;
 mod sa381_agent_limits;
 mod sa381_permission_mode;
 mod sa383_unsupported_components;
-// sa384
+mod sa384_plugin_mcp;
+mod sa384_plugin_mcp_policy;
 mod sa390_agent_skills;
 mod sa390_agent_startup;
 // sa391
@@ -612,7 +613,6 @@ mod sa395_tools_support;
 // sa396
 mod sa403_managed_text;
 mod sa403_version_gate;
-// sa415
 mod sa415_param_rules;
 // sa416
 // sa417

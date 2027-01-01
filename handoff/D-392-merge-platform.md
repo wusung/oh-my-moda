@@ -29,3 +29,5 @@ D-392：`Glob` 忽略 `path` 參數（AC-250-05-01），並補齊 REQ-250 §5.5 
 ## 提交
 commit b9609b8ab9（主），18c69439b1（修正控制組斷言）。
 TASKPR OPEN
+
+**已合入：** PR #1198 a2793e24787a628a79b449795d5fdf72520ef6e0（pr_merge.py）

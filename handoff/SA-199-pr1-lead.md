@@ -85,3 +85,5 @@
 ### lead 稽核（2027-01-01）
 
 未結。PR #1174 已開但有衝突。下一步（lead）：併 main、解衝突後重跑測試。
+
+待派 swe（名額空出即派）：沿用 `SA-199-pr1-swe-20262788` worktree，併 main；衝突在 `crates/oh-my-moda-agent/src/lib.rs`（產品碼）。`quick_test` 通過後以 `task_pr.py open SA-199` 重推。
