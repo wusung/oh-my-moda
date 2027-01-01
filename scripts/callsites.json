@@ -17,7 +17,7 @@
    "cli/commands/background/daemon.rs": [1, "重新啟動 ommd 自己"],
    "cli/commands/background/respawn.rs": [1, "重新啟動 ommd 自己"],
    "cli/commands/mcp/browser.rs": [3, "固定的開啟瀏覽器程式"],
-   "cli/commands/plugin/install.rs": [1, "缺口：外掛 install 命令（PLUGIN-INSTALL-COMMAND），修正後移除"],
+   "cli/commands/plugin/install.rs": [0, "缺口：外掛 install 命令（PLUGIN-INSTALL-COMMAND），D-418 已移除該 spawn 呼叫"],
    "cli/commands/plugin/install/git_install.rs": [1, "固定程式 git clone，位址由使用者輸入"],
    "cli/commands/update.rs": [1, "固定程式 brew --prefix"],
    "cli/ide.rs": [1, "IDE 程式，由使用者選擇"],
