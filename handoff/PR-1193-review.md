@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1193-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b78e001d90c145b69ff69e533f464ce9f2548b01
+**Review：** PASS
+
+摘要：D-384（PR #1193）把互動 plan mode 下的 Write/Edit 從直接拒絕改為先詢問使用者（允許則寫入、拒絕則不寫；`allow` 規則與 PreToolUse `allow` 仍詢問，不自動放行；`deny` 規則仍優先）。`-p`、無 TTY、遠端（local_approver）及 `permission-prompts: none` 時維持拒絕，不寫入，訊息為 `Cannot write to <路徑> while in plan mode.`；主會話寫自己的計畫檔不詢問，子代理寫主會話計畫檔則詢問；受保護路徑在互動時詢問、`-p` 時拒絕，不交分類器。實作在 `plan_gate.rs`（`can_ask`、`PlanWrite`、`plan_write`）與 `tool_permission.rs`（閘門整合，`own_file` 判定在先，主會話計畫檔豁免不受影響），並新增 `d384_plan_write_asks.rs` 等測試，修正 `d176` 等待全螢幕 PTY 詢問就緒後再回答。與 REQ-203（FR-203-01，PM 2027-01-01 裁決：AC-203-01-c/e 限定 `-p`、互動一律詢問）與 AC-153-13 對齊；自動檢查未列出 crates/ 外可編譯 .rs、巢狀目錄、備份檔、衝突標記、scripts/hooks 改動；docs/usage.md:4876 的 "private-key" 為既存內容、本單未新增憑證。CI 依合併單記錄：d176_exit_plan_interrupt 5 測試 QUICK PASS（0 失敗）。
+
+備註：
+- docs/usage.md:4876 自動檢查標記的 "private-key" 為文件用字，非實際憑證，且未被本單修改。
+- main.rs 新增多行 `// dNNN`／`// saNNN` 佔位註解與 sa384 模組縮排變動，屬註解／格式噪音，不影響編譯與行為。
+- 子代理與遠端控制的互動核准未在本機終端機實測（文件 D-384.md 已註記），CI 僅以 quick_test stub 驗證；列為已知限制而非缺陷，不影響 PASS。
