@@ -1,0 +1,61 @@
+情境 two，0.0.0-main.gb696c428b (oh my jet)
+## 一次送出兩個 Enter：第二個不應核准第二個請求（120x40，捲出 0 列，marker=[]，請求 1，行程 執行中）
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | ❯ run it
+  | ● Write(marker1)
+  | Create file
+  |     /work/proj/marker1
+  |     1 + x
+  |     \ No newline at end of file
+  |  Manual mode: per-call approval required
+  |  Do you want to create marker1?
+  |  ❯ 1. Yes
+  |    2. Yes, and switch to accept edits for this session (shift+tab)
+  |    3. No
+  |  tab to amend · esc to cancel
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle)
+## 再按 Enter（120x40，捲出 0 列，marker=['marker1']，請求 2，行程 執行中）
+  | 0.0.0-main.gb696c428b
+  | Type /help for available commands.
+  | ╭────────────────────────────────────────────────────────────╮
+  | │ Welcome to oh my jet!                                      │
+  | │                                                            │
+  | │ Current directory: /work/proj                              │
+  | │ Model: stub                                                │
+  | ╰────────────────────────────────────────────────────────────╯
+  | ❯ run it
+  | ● Write(marker1)
+  | Create file
+  |     /work/proj/marker1
+  |     1 + x
+  |     \ No newline at end of file
+  |  Manual mode: per-call approval required
+  |   ⎿  Wrote 1 line to marker1
+  |       1 x
+  | ● Write(marker2)
+  | Create file
+  |     /work/proj/marker2
+  |     1 + x
+  |     \ No newline at end of file
+  |  Manual mode: per-call approval required
+  |  Do you want to create marker2?
+  |  ❯ 1. Yes
+  |    2. Yes, and switch to accept edits for this session (shift+tab)
+  |    3. No
+  |  tab to amend · esc to cancel
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | ❯
+  | ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  | /work/proj  stub  ctx --
+  |   ⏸ manual mode on (shift+tab to cycle)

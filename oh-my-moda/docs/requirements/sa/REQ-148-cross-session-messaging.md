@@ -1,3 +1,5 @@
+> **Superseded（PM 2027-01-01）：** 正本是 REQ-140-cross-session-messaging.md，本檔不再作為實作依據。
+
 # 功能描述
 跨會話訊息功能（SendMessage／ListAgents）允許在不同的 Claude Code 會話（甚至不同機器上的會話）之間發送訊息和列出可用的會話。
 

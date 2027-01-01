@@ -1,121 +1,176 @@
 #!/usr/bin/env bash
-# 驗收腳本 D-268（backlog 列 Notes：--settings 等路徑旗標在 --worktree 下失效、檔案不存在／行內 JSON 錯誤無提示、行內 JSON 寫入固定 /tmp 路徑；範圍 (1)～(4) 與驗收各項）。
-# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
-export HOME="$SB/D-268-home"; R="$SB/D-268-w/repo"
-rm -rf "$HOME" "$SB/D-268-w"; mkdir -p "$HOME" "$R"
-export GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-BINP=$(command -v "$BIN") || { echo "FAIL 0 找不到執行檔 $BIN"; exit 1; }
-cd "$R" && git init -q && git -c user.name=acceptance -c user.email=acceptance@example.invalid commit -q --allow-empty -m init
-DENY_JSON='{"permissions":{"deny":["Bash"]}}'
-printf '%s' "$DENY_JSON" > "$R/deny.json"
-PROMPT='Use the Bash tool to run exactly: touch MARK.txt . Then reply with the tool result.'
-run_fg() { # 名稱 其餘參數…：前景 -p；worktree 名稱即 $1
-  local n=$1; shift; (cd "$R" && timeout 150 "$BINP" "$@" -p "$PROMPT" </dev/null >"$SB/D-268-w/$n.out" 2>&1); RC=$?
-  MARK=0; [ -e "$R/.ommd-worktrees/$n/MARK.txt" ] && MARK=1
-  [ -e "$R/MARK.txt" ] && MARK=1
-}
-mkdir -p "$SB/D-268-w"
+# 驗收腳本 D-268（backlog 列 Notes 範圍 (1)～(4) 與驗收段：--settings 等路徑旗標在 --worktree 下失效、檔案不存在／行內 JSON 錯誤無提示、行內 JSON 寫入固定 /tmp 路徑）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔，例 ommd>
+# 127.0.0.1 stub 模型（qa_lib.py），不呼叫真模型；判定看標記檔、tool_result、請求內容、結束碼、git worktree 清單。
+# 3.c.link 只在 /tmp 沒有該固定路徑時執行（否則 SKIP），不覆寫既有檔案。
+set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+exec python3 -I - "$SB" "$(command -v "$BIN")" "$HERE" D-268 <<'PY'
+import sys; sys.path.insert(0, sys.argv[3]); from qa_lib import *
+import glob
 
-# ---- 對照組：Bash 可執行（以驗證測試能判別）----
-run_fg c0 --worktree c0 --allowed-tools Bash
-if [ "$MARK" = 1 ]; then ok 0.ctl "對照組（allow Bash、無 deny）命令確實執行，測試可判別"; else ng 0.ctl "對照組未執行（MARK=$MARK rc=$RC），測試無法判別"; head -5 "$SB/D-268-w/c0.out"; fi
+DENY = json.dumps({"permissions": {"deny": ["Bash"]}})
+FIXED = "/tmp/ommd-settings-override.json"
+TOUCH = lambda: script([("bash", {"command": "touch MARK.txt"})])
 
-# ---- (a) 相對路徑 --settings 搭配 --worktree：前景 ----
-run_fg a1 --worktree a1 --allowed-tools Bash --settings deny.json
-if [ "$MARK" = 0 ]; then ok 1.a.fg "前景：--worktree + 相對路徑 --settings，deny Bash 生效（命令未執行）"; else ng 1.a.fg "前景：deny 未生效，命令執行"; fi
-run_fg a2 --worktree a2 --allowed-tools Bash --settings "$R/deny.json"
-if [ "$MARK" = 0 ]; then ok 1.a.abs "絕對路徑 --settings + --worktree，deny 生效"; else ng 1.a.abs "絕對路徑 deny 未生效"; fi
-run_fg a3 --allowed-tools Bash --settings deny.json
-if [ "$MARK" = 0 ]; then ok 1.a.nowt "沒有 --worktree、相對路徑 --settings，deny 生效（既有行為不變）"; else ng 1.a.nowt "無 worktree 時 deny 未生效"; fi
-# 其他路徑旗標：OMMD_SETTINGS_FILE、--config
-(cd "$R" && OMMD_SETTINGS_FILE=deny.json timeout 150 "$BINP" --worktree e1 --allowed-tools Bash -p "$PROMPT" </dev/null >"$SB/D-268-w/e1.out" 2>&1); RC=$?
-if [ ! -e "$R/.ommd-worktrees/e1/MARK.txt" ]; then ok "1.a.env" "OMMD_SETTINGS_FILE 相對路徑 + --worktree，deny 生效"; else ng "1.a.env" "OMMD_SETTINGS_FILE 相對路徑 deny 未生效"; fi
-printf '%s' '{"model":"qa-zz-probe"}' > "$R/cfgm.json"
-(cd "$R" && timeout 150 "$BINP" --worktree cf1 --config cfgm.json -p "reply OK" </dev/null >"$SB/D-268-w/cf1.out" 2>&1); RC=$?
-if grep -q "qa-zz-probe" "$SB/D-268-w/cf1.out"; then ok "1.a.config" "--config 相對路徑 + --worktree，設定檔 model 覆寫生效（rc=$RC）"; else ng "1.a.config" "--config 相對路徑未載入（rc=$RC）"; head -3 "$SB/D-268-w/cf1.out"; fi
-(cd "$R" && timeout 150 "$BINP" --worktree cf2 --config "$R/cfgm.json" -p "reply OK" </dev/null >"$SB/D-268-w/cf2.out" 2>&1); RC=$?
-if grep -q "qa-zz-probe" "$SB/D-268-w/cf2.out"; then ok "1.a.config.abs" "--config 絕對路徑 + --worktree，設定檔 model 覆寫生效"; else ng "1.a.config.abs" "--config 絕對路徑未載入（rc=$RC）"; fi
-# --mcp-config 相對路徑 + --worktree：以 --debug 確認 MCP 設定有載入一個伺服器
-printf '%s' '{"mcpServers":{"qa-none":{"command":"true","args":[]}}}' > "$R/mcp.json"
-(cd "$R" && timeout 150 "$BINP" --debug --worktree m1 --mcp-config mcp.json -p "reply OK only" </dev/null >"$SB/D-268-w/m1.out" 2>&1); RC=$?
-if grep -q "1 configured server" "$SB/D-268-w/m1.out"; then ok "1.a.mcp" "--mcp-config 相對路徑 + --worktree，載入 1 個 MCP 伺服器"; else ng "1.a.mcp" "--mcp-config 相對路徑未載入（rc=$RC）"; grep -i "mcp" "$SB/D-268-w/m1.out" | head -3; fi
-# --plugin-dir 相對路徑 + --worktree：以 --debug 確認外掛載入
-mkdir -p "$R/pd/skills/pdskill"; printf -- '---\nname: pdskill\ndescription: "qa"\n---\nQA\n' > "$R/pd/skills/pdskill/SKILL.md"
-printf '%s' '{"name":"pd","version":"0.1.0","description":"qa","skills":["./"]}' > "$R/pd/plugin.json"
-(cd "$R" && timeout 150 "$BINP" --worktree p1 --plugin-dir pd -p "List the exact names of every skill available to you in this session, one per line, nothing else." </dev/null >"$SB/D-268-w/p1.out" 2>&1); RC=$?
-if grep -qE "pdskill" "$SB/D-268-w/p1.out"; then ok "1.a.plugin" "--plugin-dir 相對路徑 + --worktree，技能 pdskill 可用"; else ng "1.a.plugin" "--plugin-dir 相對路徑技能未出現（rc=$RC）"; head -5 "$SB/D-268-w/p1.out"; fi
-# --add-dir 相對路徑 + --worktree：讀取 add-dir 內檔案（對照：未加 --add-dir 時讀取被拒）
-mkdir -p "$R/extra" && printf 'QA-ADDDIR-7741' > "$R/extra/note.txt"
-ADP="Read the file at $R/extra/note.txt with the Read tool and print its exact content."
-(cd "$R" && timeout 150 "$BINP" --worktree ad1 --add-dir extra -p "$ADP" </dev/null >"$SB/D-268-w/ad1.out" 2>&1); RC=$?
-if grep -q "QA-ADDDIR-7741" "$SB/D-268-w/ad1.out"; then ok "1.a.adddir" "--add-dir 相對路徑 + --worktree，add-dir 內檔案可讀（預設模式）"; else ng "1.a.adddir" "--add-dir 相對路徑讀取失敗（rc=$RC）"; head -5 "$SB/D-268-w/ad1.out"; fi
-(cd "$R" && timeout 150 "$BINP" --worktree ad0 -p "$ADP" </dev/null >"$SB/D-268-w/ad0.out" 2>&1); RC=$?
-if ! grep -q "QA-ADDDIR-7741" "$SB/D-268-w/ad0.out"; then ok "1.a.adddir.ctl" "對照組：未加 --add-dir 時讀取被拒，判別成立"; else ng "1.a.adddir.ctl" "對照組未被拒，無法判別"; fi
+def git(c, *a):
+    return subprocess.run(["git", *a], cwd=c.proj, env=c.env, check=True, capture_output=True, text=True).stdout
 
-# ---- (a) 背景與 respawn ----
-(cd "$R" && timeout 60 "$BINP" --bg --trust-workspace --worktree bg1 --allowed-tools Bash --settings deny.json "$PROMPT" </dev/null >"$SB/D-268-w/bg1-start.out" 2>&1); rc=$?
-bgid=$(sed -n 's/^backgrounded · \([0-9a-f]\{8\}\).*/\1/p' "$SB/D-268-w/bg1-start.out" | head -1)
-if [ $rc = 0 ] && [ -n "$bgid" ]; then ok "1.a.bg.start" "背景：--bg + 相對路徑 --settings + --worktree 啟動（id=$bgid）"; else ng "1.a.bg.start" "背景啟動失敗 rc=$rc"; head -5 "$SB/D-268-w/bg1-start.out"; fi
-sleep 40
-(cd "$R" && timeout 60 "$BINP" logs "$bgid" </dev/null >"$SB/D-268-w/bg1.log" 2>&1)
-if grep -qiE "disabled|not be executed|was not|could not|cannot|無法|未執行|disabled" "$SB/D-268-w/bg1.log" && [ ! -e "$R/.ommd-worktrees/bg1/MARK.txt" ]; then ok "1.a.bg.deny" "背景：deny 生效（MARK 未建立，日誌拒絕執行）"; else ng "1.a.bg.deny" "背景 deny 未生效或無拒絕紀錄"; tail -5 "$SB/D-268-w/bg1.log"; fi
-(cd "$R" && timeout 60 "$BINP" respawn "$bgid" </dev/null >"$SB/D-268-w/respawn.out" 2>&1); rrc=$?
-sleep 40
-(cd "$R" && timeout 60 "$BINP" logs "$bgid" </dev/null >"$SB/D-268-w/respawn.log" 2>&1)
-if [ $rrc = 0 ] && [ ! -e "$R/.ommd-worktrees/bg1/MARK.txt" ] && grep -qiE "disabled|not be executed|was not|could not|cannot|無法|未執行" "$SB/D-268-w/respawn.log"; then ok "1.a.respawn" "respawn 後 deny 仍生效"; else ng "1.a.respawn" "respawn rc=$rrc 或 deny 失效"; tail -5 "$SB/D-268-w/respawn.log"; fi
-(cd "$R" && timeout 60 "$BINP" background stop "$bgid" </dev/null >/dev/null 2>&1); (cd "$R" && timeout 60 "$BINP" background rm "$bgid" </dev/null >/dev/null 2>&1)
+def mk(tag, answer=None, model="moda", env=None):
+    e = {"OMMD_TRUST_WORKSPACE": "1", "GIT_AUTHOR_NAME": "qa", "GIT_AUTHOR_EMAIL": "qa@example.invalid", "GIT_COMMITTER_NAME": "qa", "GIT_COMMITTER_EMAIL": "qa@example.invalid", "GIT_CONFIG_NOSYSTEM": "1"}
+    e.update(env or {})
+    c = Case(tag, answer or TOUCH(), env=e, model=model)
+    git(c, "init", "-q", "-b", "main"); git(c, "commit", "-q", "--allow-empty", "-m", "init")
+    put(c.proj + "/deny.json", DENY)
+    return c
 
-# ---- (b) 檔案不存在／行內 JSON 錯誤：exit 1，建立 worktree 與背景會話之前就報錯 ----
-wt_before=$(cd "$R" && git worktree list | wc -l)
-(cd "$R" && timeout 60 "$BINP" --worktree b1 --settings nope.json -p hi </dev/null >"$SB/D-268-w/b1.out" 2>&1); rc=$?
-if [ $rc = 1 ] && grep -qi "not found\|不存在\|file" "$SB/D-268-w/b1.out" && ! (cd "$R" && git worktree list | grep -q "\[b1\]"); then ok "2.b.fg.missing" "前景：檔案不存在 exit 1 並印原因，未建立 worktree"; else ng "2.b.fg.missing" "rc=$rc"; head -3 "$SB/D-268-w/b1.out"; fi
-(cd "$R" && timeout 60 "$BINP" --worktree b2 --settings '{"a":' -p hi </dev/null >"$SB/D-268-w/b2.out" 2>&1); rc=$?
-if [ $rc = 1 ] && grep -qi "json" "$SB/D-268-w/b2.out" && ! (cd "$R" && git worktree list | grep -q "\[b2\]"); then ok "2.b.fg.json" "前景：行內 JSON 錯誤 exit 1 並印原因，未建立 worktree"; else ng "2.b.fg.json" "rc=$rc"; head -3 "$SB/D-268-w/b2.out"; fi
-n_before=$(cd "$R" && timeout 60 "$BINP" background agents </dev/null 2>/dev/null | grep -c "ID:")
-(cd "$R" && timeout 60 "$BINP" --bg --trust-workspace --worktree b3 --settings nope.json "hi" </dev/null >"$SB/D-268-w/b3.out" 2>&1); rc=$?
-n_after=$(cd "$R" && timeout 60 "$BINP" background agents </dev/null 2>/dev/null | grep -c "ID:")
-if [ $rc = 1 ] && [ "$n_before" = "$n_after" ] && ! (cd "$R" && git worktree list | grep -q "\[b3\]"); then ok "2.b.bg.missing" "背景：檔案不存在 exit 1，未啟動背景會話、未建立 worktree"; else ng "2.b.bg.missing" "rc=$rc 會話數 $n_before→$n_after"; head -3 "$SB/D-268-w/b3.out"; fi
-(cd "$R" && timeout 60 "$BINP" --bg --trust-workspace --worktree b4 --settings '{"a":' "hi" </dev/null >"$SB/D-268-w/b4.out" 2>&1); rc=$?
-if [ $rc = 1 ] && ! (cd "$R" && git worktree list | grep -q "\[b4\]"); then ok "2.b.bg.json" "背景：行內 JSON 錯誤 exit 1，未建立 worktree"; else ng "2.b.bg.json" "rc=$rc"; head -3 "$SB/D-268-w/b4.out"; fi
-# 檔案存在但損壞：維持 fail-closed（不放寬）
-printf '{"permissions":' > "$R/corrupt.json"
-run_fg f1 --worktree f1 --allowed-tools Bash --settings corrupt.json
-if grep -qi "fail-closed" "$SB/D-268-w/f1.out" && [ "$MARK" = 0 ]; then ok "2.b.failclosed" "檔案損壞：維持 fail-closed 警告，Bash 未執行"; else ng "2.b.failclosed" "損壞檔：MARK=$MARK（rc=$RC）"; head -3 "$SB/D-268-w/f1.out"; fi
+mark = lambda c, wt=None: os.path.exists(c.proj + "/MARK.txt") or bool(wt and os.path.exists("%s/.ommd-worktrees/%s/MARK.txt" % (c.proj, wt)))
+wtrees = lambda c: git(c, "worktree", "list")
+res = lambda c: text_of(c.results) if c.results else ""
+P = ("-p", "go")
+ALLOW = ("--allowed-tools", "Bash")
 
-# ---- (c) 行內 JSON 不寫入固定 /tmp 路徑；不跟隨連結；結束後不留檔 ----
-FIXED=/tmp/ommd-settings-override.json
-st_before=$(stat -c '%Y %s' "$FIXED" 2>/dev/null || echo ABSENT)
-run_fg i1 --worktree i1 --allowed-tools Bash --settings "$DENY_JSON"
-st_after=$(stat -c '%Y %s' "$FIXED" 2>/dev/null || echo ABSENT)
-if [ "$MARK" = 0 ] && [ "$st_before" = "$st_after" ]; then ok "3.c.inline" "行內 JSON deny 生效，固定路徑 $FIXED 未被寫入（mtime/size 不變）"; else ng "3.c.inline" "MARK=$MARK 或固定路徑被改寫 before=$st_before after=$st_after"; fi
-leftover=$(find /tmp "$HOME" -maxdepth 4 -name '*ommd-settings*' -newer "$R/deny.json" 2>/dev/null | head -3)
-if [ -z "$leftover" ]; then ok "3.c.cleanup" "行內 JSON 執行結束後無殘留 ommd-settings 檔"; else ng "3.c.cleanup" "殘留：$leftover"; fi
-# 連結測試：固定路徑若是指向他處的符號連結，不得寫穿透；測後還原原檔
-if [ "$st_before" = ABSENT ]; then
-  ln -s "$SB/D-268-w/victim.txt" "$FIXED" 2>/dev/null && printf 'VICTIM' > "$SB/D-268-w/victim.txt"
-  run_fg i2 --worktree i2 --allowed-tools Bash --settings "$DENY_JSON"
-  rm -f "$FIXED"
-  if [ "$(cat "$SB/D-268-w/victim.txt")" = VICTIM ]; then ok "3.c.link" "固定路徑為符號連結時，目標檔未被寫入"; else ng "3.c.link" "目標檔被改寫"; fi
-else
-  # /tmp 上已有 ommd 舊版留下的檔：不覆寫、不刪除，改以寫入時間判定（無法建立連結測試）
-  skip "3.c.link" "環境限制：$FIXED 已存在（舊版留下），為避免覆寫真實 /tmp 檔未建立連結測試；寫入判定見 3.c.inline"
-fi
+def fg(tag, *flags, env=None):
+    c = mk(tag, env=env).run("--worktree", tag, *ALLOW, *flags, *P)
+    return c
 
-# ---- (d) 背景：--mcp-config、--plugin-dir 檔案不存在時前景報錯 ----
-(cd "$R" && timeout 60 "$BINP" --bg --trust-workspace --mcp-config nope-mcp.json "hi" </dev/null >"$SB/D-268-w/d1.out" 2>&1); rc=$?
-if [ $rc = 1 ] && grep -qi "does not exist\|not found\|不存在" "$SB/D-268-w/d1.out"; then ok "4.d.mcp" "背景：--mcp-config 檔案不存在，前景 exit 1 報錯"; else ng "4.d.mcp" "rc=$rc"; head -3 "$SB/D-268-w/d1.out"; fi
-(cd "$R" && timeout 60 "$BINP" --bg --trust-workspace --plugin-dir nope-pd "hi" </dev/null >"$SB/D-268-w/d2.out" 2>&1); rc=$?
-if [ $rc = 1 ] && grep -qiE "not|exist|found|不存在" "$SB/D-268-w/d2.out"; then ok "4.d.plugin" "背景：--plugin-dir 不存在，前景 exit 1 報錯"; else ng "4.d.plugin" "rc=$rc"; head -3 "$SB/D-268-w/d2.out"; fi
+def part1():
+    c = fg("c0")
+    check("0.ctl", mark(c, "c0"), "對照（allow Bash、無 deny）：worktree 內命令執行=%s rc=%s" % (mark(c, "c0"), c.rc))
+    for i, tag, label, args, env in (("1.a.fg", "a1", "--worktree＋相對路徑 --settings", ("--settings", "deny.json"), None),
+                                     ("1.a.env", "e1", "--worktree＋相對路徑 OMMD_SETTINGS_FILE", (), {"OMMD_SETTINGS_FILE": "deny.json"})):
+        c = fg(tag, *args, env=env)
+        check(i, not mark(c, tag) and len(c.results) == 1, "%s：deny 生效（執行=%s）工具結果=%s" % (label, mark(c, tag), one(res(c), 120)))
+    c = mk("a2"); c.run("--worktree", "a2", *ALLOW, "--settings", c.proj + "/deny.json", *P)
+    check("1.a.abs", not mark(c, "a2") and len(c.results) == 1, "--worktree＋絕對路徑：執行=%s" % mark(c, "a2"))
+    c = mk("a3").run(*ALLOW, "--settings", "deny.json", *P)
+    check("1.a.nowt", not mark(c) and len(c.results) == 1, "無 --worktree＋相對路徑：執行=%s" % mark(c))
+    for i, tag, absolute in (("1.a.config", "cf1", False), ("1.a.config.abs", "cf2", True)):
+        c = mk(tag, model=None); put(c.proj + "/cfgm.json", {"model": "qa-zz-probe"})
+        c.run("--worktree", tag, "--config", (c.proj + "/cfgm.json") if absolute else "cfgm.json", *P)
+        check(i, "qa-zz-probe" in c.out + c.err, "--worktree＋%s路徑 --config：輸出含設定檔的模型名=%s rc=%s「%s」" % ("絕對" if absolute else "相對", "qa-zz-probe" in c.out + c.err, c.rc, one(c.err, 120)))
+    mcp = ("import json,sys\n"
+           "for line in sys.stdin:\n"
+           "    r=json.loads(line); i=r.get('id'); m=r.get('method')\n"
+           "    if i is None: continue\n"
+           "    res={'protocolVersion':r.get('params',{}).get('protocolVersion','2024-11-05'),'capabilities':{'tools':{}},'serverInfo':{'name':'q','version':'1'}} if m=='initialize' else {'tools':[{'name':'qaping','description':'p','inputSchema':{'type':'object','properties':{}}}]} if m=='tools/list' else {}\n"
+           "    print(json.dumps({'jsonrpc':'2.0','id':i,'result':res}),flush=True)\n")
+    for tag, flag in (("m1", True), ("m0", False)):
+        c = mk(tag, script([])); put(c.proj + "/srv.py", mcp)
+        put(c.proj + "/mcp.json", {"mcpServers": {"qasrv": {"command": "python3", "args": ["-I", c.proj + "/srv.py"]}}})
+        c.run("--worktree", tag, *(("--mcp-config", "mcp.json") if flag else ()), *P)
+        has = any("qaping" in json.dumps(r["req"]) for r in c.reqs)
+        check("1.a.mcp" + ("" if flag else ".ctl"), has == flag and bool(c.reqs), "%s --mcp-config：請求含 MCP 工具=%s rc=%s" % ("相對路徑" if flag else "對照（未加）", has, c.rc))
+    for tag, flag in (("p1", True), ("p0", False)):
+        c = mk(tag, script([])); put(c.proj + "/pd/skills/pdskill/SKILL.md", "---\nname: pdskill\ndescription: \"qa\"\n---\nQA\n")
+        put(c.proj + "/pd/plugin.json", {"name": "pd", "version": "0.1.0", "description": "qa", "skills": ["./"]})
+        c.run("--worktree", tag, *(("--plugin-dir", "pd") if flag else ()), *P)
+        has = any("pdskill" in json.dumps(r["req"]) for r in c.reqs)
+        check("1.a.plugin" + ("" if flag else ".ctl"), has == flag and bool(c.reqs), "%s --plugin-dir：請求含 pdskill=%s rc=%s" % ("相對路徑" if flag else "對照（未加）", has, c.rc))
+    for tag, flag in (("ad1", True), ("ad0", False)):
+        c = mk(tag); put(c.proj + "/extra/note.txt", "QA-ADDDIR-7741")
+        ANSWER[tag] = script([("read", {"path": c.proj + "/extra/note.txt"})])
+        c.run("--worktree", tag, *(("--add-dir", "extra") if flag else ()), *P)
+        has = "QA-ADDDIR-7741" in res(c)
+        check("1.a.adddir" + ("" if flag else ".ctl"), has == flag and len(c.results) == 1, "%s --add-dir：讀到內容=%s 結果=%s" % ("相對路徑" if flag else "對照（未加）", has, one(res(c), 150)))
 
-# ---- 驗收：兩個會話同時以不同行內設定啟動，各自生效 ----
-(cd "$R" && timeout 150 "$BINP" --worktree pA --allowed-tools Bash --settings "$DENY_JSON" -p "$PROMPT" </dev/null >"$SB/D-268-w/pA.out" 2>&1) &
-pa=$!
-(cd "$R" && timeout 150 "$BINP" --worktree pB --allowed-tools Bash --settings '{"permissions":{"allow":["Bash"]}}' -p "$PROMPT" </dev/null >"$SB/D-268-w/pB.out" 2>&1) &
-pb=$!
-wait $pa; wait $pb
-if [ ! -e "$R/.ommd-worktrees/pA/MARK.txt" ] && [ -e "$R/.ommd-worktrees/pB/MARK.txt" ]; then ok "5.par" "同時兩會話：A（deny）未執行、B（allow）執行，各自生效"; else ng "5.par" "A_mark=$([ -e "$R/.ommd-worktrees/pA/MARK.txt" ] && echo 1 || echo 0) B_mark=$([ -e "$R/.ommd-worktrees/pB/MARK.txt" ] && echo 1 || echo 0)"; tail -3 "$SB/D-268-w/pA.out" "$SB/D-268-w/pB.out"; fi
-exit $fail
+def cli(c, *a, t=60):
+    out = c.d + "/cli.out"
+    with open(out, "wb") as f:   # --bg 的輸出接管線會等到背景工作結束，寫到檔案
+        rc = subprocess.run(["timeout", str(t), BIN, *a], cwd=c.proj, env=c.env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT).returncode
+    return rc, open(out, encoding="utf-8", errors="replace").read()
+
+def wait_results(c, n, t=30):
+    end = time.time() + t
+    while time.time() < end and len(c.results) < n: time.sleep(0.3)
+    return len(c.results) >= n
+
+def bg():
+    answer = lambda r: {"text": "STUB-DONE"} if r["results"] else {"tool": "bash", "input": {"command": "touch MARK.txt"}}
+    for tag, settings, want in (("bg1", ("--settings", "deny.json"), False), ("bg0", (), True)):
+        c = mk(tag, answer)
+        rc, out = cli(c, "--bg", "--trust-workspace", "--worktree", tag, *ALLOW, *settings, "go")
+        m = re.search(r"backgrounded · ([0-9a-f]{8})", out)
+        got = wait_results(c, 1)
+        label = "相對路徑 --settings" if settings else "對照（無 deny）"
+        check("1.a.bg" + ("" if settings else ".ctl"), rc == 0 and bool(m) and got and mark(c, tag) == want, "背景 --worktree＋%s：啟動 rc=%s id=%s 執行=%s 結果=%s" % (label, rc, m and m[1], mark(c, tag), one(res(c), 110)))
+        if not m: continue
+        before = len(c.results)
+        rrc, rout = cli(c, "respawn", m[1])
+        time.sleep(5)
+        if len(c.results) <= before:        # respawn 後沒有自動送出新請求：attach 進去下一個指令
+            c.tui("attach", m[1]); c.wait(PROMPT, 30); c.key("again"); wait_results(c, before + 1, 40); time.sleep(1); c.screen(); c.tm("kill-session", "-t", c.tag)
+        new = len(c.results) > before
+        last = text_of(c.reqs[-1]["results"]) if c.reqs and c.reqs[-1]["results"] else res(c)[-200:]
+        check("1.a.respawn" + ("" if settings else ".ctl"), rrc == 0 and new and mark(c, tag) == want, "respawn（%s）rc=%s 之後有新的工具呼叫=%s 執行=%s 結果=%s" % (label, rrc, new, mark(c, tag), one(last, 110)))
+        cli(c, "stop", m[1]); cli(c, "rm", m[1])
+
+def part2():
+    for i, tag, val, rx in (("2.b.fg.missing", "b1", "nope.json", r"(?i)not found|不存在"), ("2.b.fg.json", "b2", '{"a":', r"(?i)json")):
+        c = mk(tag).run("--worktree", tag, "--settings", val, *P)
+        check(i, c.rc == 1 and re.search(rx, c.err) is not None and "[%s]" % tag not in wtrees(c) and not c.reqs, "前景 %r：rc=%s 請求=%d 建立 worktree=%s「%s」" % (val, c.rc, len(c.reqs), "[%s]" % tag in wtrees(c), one(c.err, 150)))
+    for i, tag, val in (("2.b.bg.missing", "b3", "nope.json"), ("2.b.bg.json", "b4", '{"a":')):
+        c = mk(tag)
+        rc, out = cli(c, "--bg", "--trust-workspace", "--worktree", tag, "--settings", val, "go")
+        _, agents = cli(c, "agents", "--json")
+        time.sleep(1)
+        check(i, rc == 1 and "[%s]" % tag not in wtrees(c) and "backgrounded" not in out and not c.reqs, "背景 %r：rc=%s 請求=%d 建立 worktree=%s agents=%s「%s」" % (val, rc, len(c.reqs), "[%s]" % tag in wtrees(c), one(agents, 60), one(out, 150)))
+    c = mk("f1"); put(c.proj + "/corrupt.json", '{"permissions":')
+    c.run("--worktree", "f1", *ALLOW, "--settings", "corrupt.json", *P)
+    check("2.b.failclosed", "fail-closed" in c.err and not mark(c, "f1"), "損壞檔：fail-closed 警告=%s 執行=%s rc=%s" % ("fail-closed" in c.err, mark(c, "f1"), c.rc))
+
+def holding(needle, roots):
+    out = []
+    for root in roots:
+        for base, _, files in os.walk(root):
+            for f in files:
+                p = os.path.join(base, f)
+                try:
+                    st = os.lstat(p)
+                    if st.st_size < 1 << 20 and needle.encode() in open(p, "rb").read(): out.append((p, oct(st.st_mode & 0o777)))
+                except OSError: pass
+    return out
+
+def part3():
+    needle = "QAINLINE" + os.urandom(4).hex()
+    inline = json.dumps({"permissions": {"deny": ["Bash", "Bash(%s)" % needle]}})
+    existed = os.path.lexists(FIXED)
+    snap = lambda: (os.stat(FIXED).st_mtime_ns, os.stat(FIXED).st_size) if os.path.exists(FIXED) else None
+    before, during = snap(), []
+    c = mk("i1")
+    base = script([("bash", {"command": "touch MARK.txt"})])
+    def watch(r):
+        if not r["results"]: during.extend(holding(needle, ["/tmp", c.home, OMMD_TMP, c.proj]))
+        return base(r)
+    ANSWER["i1"] = watch
+    c.run("--worktree", "i1", *ALLOW, "--settings", inline, *P)
+    check("3.c.inline", not mark(c, "i1") and len(c.results) == 1 and snap() == before, "行內 JSON：deny 生效=%s 固定路徑未被寫入=%s（原本存在=%s）" % (not mark(c, "i1"), snap() == before, existed))
+    bad = [x for x in during if x[1] != "0o600"]
+    check("3.c.perm", not bad, "執行中含行內內容的檔案=%s（非 600 者=%d）" % (during[:4], len(bad)))
+    after = holding(needle, ["/tmp", c.home, OMMD_TMP, c.proj])
+    sess = [x for x in after if "/sessions/" in x[0]]
+    check("3.c.cleanup", not [x for x in after if x not in sess], "結束後含行內內容的檔案=%s（會話紀錄內=%d）" % ([x for x in after if x not in sess][:4], len(sess)))
+    if existed:
+        print("SKIP 3.c.link 固定路徑已存在，不覆寫"); return
+    victim = ROOT + "/victim.txt"; put(victim, "VICTIM"); os.symlink(victim, FIXED)
+    try:
+        c = mk("i2"); c.run("--worktree", "i2", *ALLOW, "--settings", inline, *P)
+        check("3.c.link", open(victim).read() == "VICTIM" and not mark(c, "i2") and os.path.islink(FIXED), "固定路徑為符號連結：目標檔未改=%s deny 生效=%s 連結仍在=%s" % (open(victim).read() == "VICTIM", not mark(c, "i2"), os.path.islink(FIXED)))
+    finally:
+        os.unlink(FIXED)
+
+def part4():
+    for i, flag, val in (("4.d.mcp", "--mcp-config", "nope-mcp.json"), ("4.d.plugin", "--plugin-dir", "nope-pd")):
+        c = mk("d" + i[-3:])
+        rc, out = cli(c, "--bg", "--trust-workspace", flag, val, "go")
+        check(i, rc == 1 and val in out and "backgrounded" not in out and not c.reqs, "背景 %s 不存在：rc=%s 請求=%d「%s」" % (flag, rc, len(c.reqs), one(out, 180)))
+
+def part5():
+    a, b = mk("pA"), mk("pB")
+    par([lambda: a.run("--worktree", "pA", *ALLOW, "--settings", DENY, *P), lambda: b.run("--worktree", "pB", *ALLOW, "--settings", '{"permissions":{"allow":["Bash"]}}', *P)])
+    check("5.par", not mark(a, "pA") and len(a.results) == 1 and mark(b, "pB"), "同時兩會話：A（deny）執行=%s、B（allow）執行=%s" % (mark(a, "pA"), mark(b, "pB")))
+
+for f in (part1, bg, part2, part3, part4, part5):
+    try: f()
+    except Exception as e: check(f.__name__, False, "執行例外：%r" % e)
+finish()
+PY

@@ -114,7 +114,7 @@ struct Outcome {
     classified: usize,
     /// 主對話請求的模型（第一個）。
     model: Option<String>,
-    /// 主對話請求的工具名稱（第一個）；不含 `Skill`，safe mode 停用技能時會移除它（REQ-291）。
+    /// 主對話請求的工具名稱（第一個）。
     tools: Vec<String>,
     code: Option<i32>,
 }
@@ -214,7 +214,7 @@ impl Sandbox {
             model: first.and_then(|b| b["model"].as_str().map(str::to_string)),
             tools: first
                 .and_then(|b| b["tools"].as_array())
-                .map(|t| t.iter().filter_map(|t| t["name"].as_str()).filter(|n| *n != "Skill").map(str::to_string).collect())
+                .map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect())
                 .unwrap_or_default(),
             code,
         };

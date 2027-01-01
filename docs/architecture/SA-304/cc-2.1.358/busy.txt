@@ -1,0 +1,70 @@
+情境 busy，Claude Code 2.1.358
+請求：model=claude-opus-5-6 output_config={'effort': 'medium'} thinking={'type': 'adaptive', 'display': 'updates'}
+## 回應中輸入 /model
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ hello
+✽ Shimmying…
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+  ❯ 1. Default (recommended) ✔  Use the default model (currently Opus 5.6) · $4/$20 per Mtok
+    2. Opus                     Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok
+    3. Fable                    Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+    4. Sonnet                   Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok
+    5. Haiku                    Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts
+                                over 100k)
+  ◐ Medium effort (default) ←/→ to adjust
+  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel
+## 回應結束後
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/proj
+❯ hello
+● ANSWER
+✻ Churned for 6s · done 5:07 PM
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+  ❯ 1. Default (recommended) ✔  Use the default model (currently Opus 5.6) · $4/$20 per Mtok
+    2. Opus                     Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok
+    3. Fable                    Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+    4. Sonnet                   Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok
+    5. Haiku                    Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts
+                                over 100k)
+  ◐ Medium effort (default) ←/→ to adjust
+  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel
+## /config
+    Reduce motion                               off
+    Thinking mode                               on
+    Session recap                               on
+    Rewind code (checkpoints)                   on
+    Dynamic workflows                           on
+    Ultracode keyword trigger                   on
+    Dynamic workflow size                       medium (default)
+    Verbose output                              off
+    Terminal progress bar                       on
+    Show turn duration                          on
+    Time format                                 auto ›
+    Default permission mode                     Manual
+    Worktree base ref                           fresh
+    Use auto mode during plan                   on
+    Respect .gitignore in file picker           on
+    Skip the /copy picker                       off
+    Copy on select                              on
+    Auto-scroll                                 on
+    Open agents view by default                 off
+    ← opens agents                              on
+    Auto-update channel                         disabled (set by env: DISABLE_AUTOUPDATER) ›
+    Theme                                       Dark mode ›
+    Local notifications                         Auto
+    Output style                                default ›
+    Language                                    Default (English) ›
+    Editor mode                                 normal
+    Question auto-continue timeout              never
+    Show last response in external editor       off
+    Show PR status footer                       on
+    Model                                       Default (recommended) ›
+    Auto-connect to IDE (external terminal)     off
+    Claude in Chrome enabled by default         off
+    ↓ 4 more
+  ↓ to navigate · ↑ to switch tabs · esc to go back

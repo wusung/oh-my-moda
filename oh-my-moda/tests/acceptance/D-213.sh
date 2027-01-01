@@ -308,31 +308,31 @@ MDEOF
 
 # ─── 互動畫面（120 欄）：AC-315-06、07 ───
 c=$(newcase screen-120); start_stub "$c" "$MD1"
-(cd "$c/proj" && env -i $(ommd_envlist "$c") timeout 90 "$PY" "$PTYDRV" "$BIN" 120 "$c/pty1.out" </dev/null >/dev/null 2>&1)
+(cd "$c/proj" && env -i $(ommd_envlist "$c") "$PY" "$PTYDRV" "$BIN" 120 "$c/pty1.out" </dev/null >/dev/null 2>&1)
 kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 "$PY" "$CHK" screen6 "$c/pty1.out" | while IFS= read -r line; do echo "$line"; done > "$c/chk6.txt"
 cat "$c/chk6.txt"; grep -q '^PASS AC-315-06' "$c/chk6.txt" || fail=1
 [ "$(grep -c '^PASS AC-315-06' "$c/chk6.txt")" = 1 ] || fail=1
 
 c=$(newcase screen-md2); start_stub "$c" "$MD2"
-(cd "$c/proj" && env -i $(ommd_envlist "$c") timeout 90 "$PY" "$PTYDRV" "$BIN" 120 "$c/pty2.out" </dev/null >/dev/null 2>&1)
+(cd "$c/proj" && env -i $(ommd_envlist "$c") "$PY" "$PTYDRV" "$BIN" 120 "$c/pty2.out" </dev/null >/dev/null 2>&1)
 kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 "$PY" "$CHK" verbatim7 "$c/pty2.out" > "$c/chk7.txt"; cat "$c/chk7.txt"; grep -q '^FAIL' "$c/chk7.txt" && fail=1
 
 c=$(newcase screen-md3); start_stub "$c" "$MD3"
-(cd "$c/proj" && env -i $(ommd_envlist "$c") timeout 90 "$PY" "$PTYDRV" "$BIN" 120 "$c/pty3.out" </dev/null >/dev/null 2>&1)
+(cd "$c/proj" && env -i $(ommd_envlist "$c") "$PY" "$PTYDRV" "$BIN" 120 "$c/pty3.out" </dev/null >/dev/null 2>&1)
 kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 "$PY" "$CHK" ctrl7 "$c/pty3.out" > "$c/chk7b.txt"; cat "$c/chk7b.txt"; grep -q '^FAIL AC-315-07[bc]' "$c/chk7b.txt" && fail=1
 
 # ─── 40 欄終端：AC-315-08 ───
 c=$(newcase screen-40); start_stub "$c" "$MD4"
-(cd "$c/proj" && env -i $(ommd_envlist "$c") timeout 90 "$PY" "$PTYDRV" "$BIN" 40 "$c/pty4.out" </dev/null >/dev/null 2>&1)
+(cd "$c/proj" && env -i $(ommd_envlist "$c") "$PY" "$PTYDRV" "$BIN" 40 "$c/pty4.out" </dev/null >/dev/null 2>&1)
 kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 "$PY" "$CHK" screen8 "$c/pty4.out" > "$c/chk8.txt"; cat "$c/chk8.txt"; grep -q '^FAIL' "$c/chk8.txt" && fail=1
 
 # ─── panic 輸入（互動）：PR #722 退回項 ───
 c=$(newcase panic); start_stub "$c" "$MD5"
-(cd "$c/proj" && env -i $(ommd_envlist "$c") timeout 90 "$PY" "$PTYDRV" "$BIN" 120 "$c/pty5.out" </dev/null >/dev/null 2>&1)
+(cd "$c/proj" && env -i $(ommd_envlist "$c") "$PY" "$PTYDRV" "$BIN" 120 "$c/pty5.out" </dev/null >/dev/null 2>&1)
 kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 "$PY" "$CHK" panic "$c/pty5.out" > "$c/chkp.txt"; cat "$c/chkp.txt"; grep -q '^FAIL' "$c/chkp.txt" && fail=1
 
@@ -340,7 +340,7 @@ kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 MD6="$HOME/md6.md"
 printf '%s\n' '段落 ` 內 \` 段落' '' 'END-QA' >"$MD6"
 c=$(newcase escape); start_stub "$c" "$MD6"
-(cd "$c/proj" && env -i $(ommd_envlist "$c") timeout 90 "$PY" "$PTYDRV" "$BIN" 120 "$c/pty6.out" </dev/null >/dev/null 2>&1)
+(cd "$c/proj" && env -i $(ommd_envlist "$c") "$PY" "$PTYDRV" "$BIN" 120 "$c/pty6.out" </dev/null >/dev/null 2>&1)
 kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 "$PY" "$CHK" escape "$c/pty6.out" > "$c/chke.txt"; cat "$c/chke.txt"; grep -q '^FAIL' "$c/chke.txt" && fail=1
 

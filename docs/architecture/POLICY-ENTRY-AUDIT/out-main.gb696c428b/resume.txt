@@ -1,0 +1,4 @@
+情境 resume，0.0.0-main.gb696c428b (oh my jet)
+接回時沒有 deny（對照）：已執行；["{\"status\":0,\"stderr\":\"\",\"stdout\":\"first\\n\"}", "{\"status\":0,\"stderr\":\"\",\"stdout\":\"\"}"]
+接回時新增 deny：沒有執行；["{\"status\":0,\"stderr\":\"\",\"stdout\":\"first\\n\"}", "permission denied by settings: Bash(touch ran) 命中 deny 規則 \"Bash(touch *)\"（命中的部分：「touch ran」）"]
+原會話為 bypass，接回時不帶旗標：沒有執行；ll approval required — this call needs approval, but no permission prompt handler is configured (--permission-prompts host without --permission-prompt-tool), so it was not granted. The action was NOT performed; do not claim it succeeded, and do not retry it."]
