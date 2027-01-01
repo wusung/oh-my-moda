@@ -1,23 +1,24 @@
-//! `/tasks`（SA-191 裁決 7、8）：列出本會話的背景命令；在 TTY 以選單操作。
+//! `/tasks`（SA-191 裁決 7、8）：列出本會話的背景項目（背景命令與非行程工作）；在 TTY 以選單操作。
 //!
 //! - 排序：執行中（含停止中）在前，其餘依登記順序；有效的 MCP 事件訂閱夾在中間列出。
 //! - 選單：Esc 關閉、`x` 停止目前項（先確認）、Enter 查看完整內容（不停止）。
 //!   選單只列執行中優先的前幾筆，超出畫面高度的以「另有 N 筆未列出」說明。
 //! - 描述沒有時用命令第一行；顯示前清除控制字元（裁決 8）。
 //! - 非 TTY 只印清單（裁決 7）。
-//! - 停止沿用 `tasks::stop`，原因為 `User`；回報以實際狀態為準，不因按了 `x` 就寫「已停止」。
+//! - 停止沿用 `background::stop`，原因為 `User`；查兩個註冊表（tasks 與 jobs）；回報以實際狀態為準，不因按了 `x` 就寫「已停止」。
 //! - 使用者停止事件訂閱不喚醒閒置對話；停止通知附在下一則訊息的請求。
 
 mod events;
 
+use crate::background::{self, jobs::{Job, State}};
 use crate::tool::bash::tasks::{self, Entry, Status, StopReason};
 use crate::tool::mcp::{Listed, SUBSCRIPTIONS};
 use oh_my_moda_ui::select_menu::{select_with_key, Pressed};
 use std::io::IsTerminal;
 use std::time::SystemTime;
 
-const EMPTY: &str = "沒有背景命令。";
-const TITLE: &str = "背景命令（x 停止，Enter 查看，Esc 關閉）";
+const EMPTY: &str = "沒有背景項目。";
+const TITLE: &str = "背景項目（x 停止，Enter 查看，Esc 關閉）";
 const CLOSED: &str = "已關閉。";
 const STOP: &str = "停止";
 const KEEP: &str = "取消";
@@ -124,17 +125,26 @@ fn line(entry: &Entry, now: SystemTime) -> String {
     )
 }
 
-/// `/tasks` 選單的一項：背景命令，或仍有效的 MCP 事件訂閱。
+/// `/tasks` 選單的一項：背景命令，非行程工作，或仍有效的 MCP 事件訂閱。
 #[derive(Clone)]
 enum Item {
     Command(Entry),
+    Job(Job),
     Event(Listed),
+}
+
+fn is_active_job(job: &Job) -> bool {
+    matches!(job.state, State::Running | State::Stopping(_))
 }
 
 /// 依顯示順序排序（純函式，供測試）：執行中的命令、事件訂閱、其餘命令；同群內保持原順序。
 fn order_items(mut items: Vec<Item>) -> Vec<Item> {
     items.sort_by_key(|item| match item {
         Item::Command(entry) => match is_active(entry) {
+            true => 0,
+            false => 2,
+        },
+        Item::Job(job) => match is_active_job(job) {
             true => 0,
             false => 2,
         },
@@ -146,14 +156,67 @@ fn order_items(mut items: Vec<Item>) -> Vec<Item> {
 /// 依顯示順序組合清單：執行中的命令、事件訂閱、其餘命令；同群內依登記順序。
 fn items() -> Vec<Item> {
     let mut all: Vec<Item> = tasks::list().into_iter().map(Item::Command).collect();
+    all.extend(background::jobs::list().into_iter().map(Item::Job));
     all.extend(SUBSCRIPTIONS.active().into_iter().map(Item::Event));
     order_items(all)
+}
+
+/// 非行程工作的狀態標籤。
+fn state_label_for_job(state: &State) -> &'static str {
+    match state {
+        State::Running => "執行中",
+        State::Stopping(_) => "停止中",
+        State::Completed => "已完成",
+        State::Failed => "失敗",
+        State::Stopped(_) => "已停止",
+    }
+}
+
+/// 非行程工作的種類標籤。
+fn job_kind_label(job: &Job) -> &'static str {
+    match &job.kind {
+        crate::background::jobs::Kind::Mcp { .. } => "MCP",
+        crate::background::jobs::Kind::Agent { .. } => "子代理",
+    }
+}
+
+/// 非行程工作的描述文字。
+fn job_describe(job: &Job) -> String {
+    match &job.kind {
+        crate::background::jobs::Kind::Mcp { server, tool } => format!("{server}/{tool}"),
+        crate::background::jobs::Kind::Agent { description, .. } => description.clone(),
+    }
+}
+
+/// 非行程工作的單行顯示：種類、描述、狀態、執行時間／結果、id。
+fn job_line(job: &Job, now: SystemTime) -> String {
+    let state = match &job.state {
+        State::Running | State::Stopping(_) => {
+            let secs = now.duration_since(job.started_at).unwrap_or_default().as_secs();
+            format!("已執行 {secs}s")
+        }
+        State::Completed => "已完成".to_string(),
+        State::Failed => match &job.outcome {
+            Some(crate::background::jobs::Outcome::Failed { error, .. }) => error.clone(),
+            _ => "失敗".to_string(),
+        },
+        State::Stopped(reason) => reason.reason_str().to_string(),
+    };
+    format!(
+        "[{}] {} {} — {} — {}",
+        state_label_for_job(&job.state),
+        job_kind_label(job),
+        job_describe(job),
+        state,
+        job.id,
+    )
 }
 
 /// 單一項目的清單行。
 fn item_line(item: &Item, now: SystemTime) -> String {
     match item {
         Item::Command(entry) => line(entry, now),
+        Item::Job(job) => job_line(job, now),
         Item::Event(ev) => format!(
             "[訂閱中] {} — MCP 事件 {}（伺服器 {}）",
             sanitize(&ev.description),
@@ -206,6 +269,125 @@ pub async fn stop_by_user(task_id: &str) -> Result<(), String> {
     tasks::stop(task_id, StopReason::User).await
 }
 
+/// 非行程工作的完整內容（不停止）。
+fn details_job(job: &Job) -> String {
+    let kind_desc = match &job.kind {
+        crate::background::jobs::Kind::Mcp { server, tool } => format!("MCP {server}/{tool}"),
+        crate::background::jobs::Kind::Agent { description, .. } => description.clone(),
+    };
+    let outcome = match &job.outcome {
+        Some(crate::background::jobs::Outcome::Completed { result, .. }) => {
+            format!("已完成：{}", result)
+        }
+        Some(crate::background::jobs::Outcome::Failed { error, .. }) => {
+            format!("失敗：{}", error)
+        }
+        None => "尚未完成".to_string(),
+    };
+    format!(
+        "種類：{}\n描述：{}\n狀態：{}\n結果：{}",
+        job_kind_label(job),
+        kind_desc,
+        state_label_for_job(&job.state),
+        outcome,
+    )
+}
+
+/// 停止流程：以註冊表的現況為準（開選單時的副本可能已過期），確認前後各取一次狀態。
+/// 只有確認時仍為執行中才送停止；`Stopping` 不重複送出；已結束的不送訊號。
+/// `is_job` 為 true 時查 `jobs` 註冊表，false 時查 `tasks` 註冊表。
+async fn stop_flow(id: &str, is_job: bool) -> String {
+    let fresh_running = if is_job {
+        match background::jobs::entry(id) {
+            Some(j) => matches!(j.state, State::Running | State::Stopping(_)),
+            None => return "找不到該背景項目。".to_string(),
+        }
+    } else {
+        match tasks::entry(id) {
+            Some(e) => matches!(e.status, Status::Running | Status::Stopping),
+            None => return "找不到該背景命令。".to_string(),
+        }
+    };
+
+    if !fresh_running {
+        if is_job {
+            match background::jobs::entry(id) {
+                Some(j) => return format!("未停止：項目目前為「{}」。", state_label_for_job(&j.state)),
+                None => return "找不到該背景項目。".to_string(),
+            }
+        } else {
+            match tasks::entry(id) {
+                Some(e) => return format!("未停止：命令目前為「{}」。", status_label(&e.status)),
+                None => return "找不到該背景命令。".to_string(),
+            }
+        }
+    }
+
+    let desc = if is_job {
+        match background::jobs::entry(id) {
+            Some(j) => job_describe(&j),
+            None => return "找不到該背景項目。".to_string(),
+        }
+    } else {
+        match tasks::entry(id) {
+            Some(e) => describe(&e),
+            None => return "找不到該背景命令。".to_string(),
+        }
+    };
+    let question = format!("停止背景項目？{}", desc);
+    if !confirm_stop(question).await {
+        return "已取消，未停止任何命令。".to_string();
+    }
+
+    // 確認畫面期間命令可能已結束或已被停止：送訊號前再以註冊表為準。
+    let still_running = if is_job {
+        match background::jobs::entry(id) {
+            Some(j) => matches!(j.state, State::Running | State::Stopping(_)),
+            None => false,
+        }
+    } else {
+        match tasks::entry(id) {
+            Some(e) => matches!(e.status, Status::Running | Status::Stopping),
+            None => false,
+        }
+    };
+    if !still_running {
+        if is_job {
+            match background::jobs::entry(id) {
+                Some(j) => return format!("未停止：項目在確認前{}。", state_label_for_job(&j.state)),
+                None => return "找不到該背景項目。".to_string(),
+            }
+        } else {
+            match tasks::entry(id) {
+                Some(e) => return format!("未停止：命令在確認前{}。", status_label(&e.status)),
+                None => return "找不到該背景命令。".to_string(),
+            }
+        }
+    }
+
+    if let Err(e) = background::stop(id, StopReason::User).await {
+        return format!("停止失敗：{e:?}");
+    }
+
+    if is_job {
+        match background::jobs::entry(id) {
+            Some(j) if matches!(j.state, State::Stopped(_)) => {
+                format!("已停止背景項目：{}", job_describe(&j))
+            }
+            Some(j) => format!("未停止：項目在確認前{}。", state_label_for_job(&j.state)),
+            None => "找不到該背景項目。".to_string(),
+        }
+    } else {
+        match tasks::entry(id) {
+            Some(after) if after.status == Status::Stopped && after.stop_reason == Some(StopReason::User) => {
+                format!("已停止背景命令：{}", describe(&after))
+            }
+            Some(after) => format!("未停止：命令在確認前{}。", status_label(&after.status)),
+            None => "找不到該背景命令。".to_string(),
+        }
+    }
+}
+
 /// 查看單筆的完整內容（不停止）。
 fn details(entry: &Entry) -> String {
     format!(
@@ -215,44 +397,6 @@ fn details(entry: &Entry) -> String {
         status_label(&entry.status),
         sanitize(&entry.output_file.display().to_string()),
     )
-}
-
-/// 停止流程：以註冊表的現況為準（開選單時的副本可能已過期），確認前後各取一次狀態。
-/// 只有確認時仍為執行中才送停止；`Stopping` 不重複送出；已結束的不送訊號。
-async fn stop_flow(entry: &Entry) -> String {
-    let Some(fresh) = tasks::entry(&entry.task_id) else {
-        return "找不到該背景命令。".to_string();
-    };
-    match fresh.status {
-        Status::Running => {}
-        Status::Stopping => return format!("正在停止中，未重複送出：{}", describe(&fresh)),
-        _ => return format!("未停止：命令目前為「{}」。", status_label(&fresh.status)),
-    }
-
-    let question = format!("停止背景命令？{}", describe(&fresh));
-    if !confirm_stop(question).await {
-        return "已取消，未停止任何命令。".to_string();
-    }
-
-    // 確認畫面期間命令可能已結束或已被停止：送訊號前再以註冊表為準。
-    let Some(now) = tasks::entry(&entry.task_id) else {
-        return "找不到該背景命令。".to_string();
-    };
-    match now.status {
-        Status::Running => {}
-        Status::Stopping => return format!("正在停止中，未重複送出：{}", describe(&now)),
-        _ => return format!("未停止：命令在確認前{}。", status_label(&now.status)),
-    }
-    if let Err(e) = stop_by_user(&entry.task_id).await {
-        return format!("停止失敗：{}", sanitize(&e));
-    }
-    match tasks::entry(&entry.task_id) {
-        Some(after) if after.status == Status::Stopped && after.stop_reason == Some(StopReason::User) => {
-            format!("已停止背景命令：{}", describe(&after))
-        }
-        Some(after) => format!("未停止：命令在確認前{}。", status_label(&after.status)),
-        None => "找不到該背景命令。".to_string(),
-    }
 }
 
 /// `/tasks` 入口。TTY 時以選單操作；非 TTY 只印清單。
@@ -300,10 +444,12 @@ pub async fn run() -> String {
     match pressed {
         Pressed::Enter => match item {
             Item::Command(entry) => details(entry),
+            Item::Job(job) => details_job(job),
             Item::Event(ev) => events::details(ev),
         },
         Pressed::Key => match item {
-            Item::Command(entry) => stop_flow(entry).await,
+            Item::Command(entry) => stop_flow(&entry.task_id, false).await,
+            Item::Job(job) => stop_flow(&job.id, true).await,
             Item::Event(ev) => events::stop(ev).await,
         },
     }
