@@ -2,9 +2,9 @@
 **PR:** #1139 https://github.com/wusung/oh-my-moda/pull/1139
 **分支：** SA-220-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-220-swe-20262796
-**Head：** 1866d0eab849b21036cd5380fc14c918c2cccf46
+**Head：** 67ca8fc2c05d1ec3b54bec8af4d47f9f08c9899d
 **標題：** ommd session 子命令與頂層命令一致
-**開立：** task_pr.py 2027-01-01 16:58:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 17:07:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-220
