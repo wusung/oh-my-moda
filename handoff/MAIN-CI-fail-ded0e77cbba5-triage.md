@@ -43,3 +43,12 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（2027-01-01，triage）
+
+**不需修：** `scripts-e2e` job 失敗（run 53101992841，commit ded0e77cbba5），判定為偶發失敗，不派 swe。證據：
+- ded0e77cbba5 只改 `handoff/*.md`（39 個檔案，380 行插入），**未碰 `scripts/`**、`.github/workflows/`、`.claude/skills/` 或任何會影響 scripts-e2e 的程式碼（`git show --stat ded0e77cbba5`）
+- cd590c5d7ff8→ded0e77cbba5 區間內 scripts/ 有變動（D-448 `swe_ommd_dispatch.py`，PR #1208 已合入），但該 PR 合入時測試已通過；本地 `python3 -I scripts/tests/test_swe_ommd_dispatch.py` 17 tests OK
+- ci-result.sh 僅報 `job=scripts-e2e`，無具體失敗步驟/測試名稱；其餘 jobs 全綠（changes/lint/build-test/deps/fmt/windows-build/release-bin 均 success/skipped）
+
+不產生 verify-fail / archive / swe 交接單。main 下一個 run 若綠則視為已恢復；若持續紅，再依 PUMP-flaky-mainci-dispatch 排隊派 swe 開 `MAIN-CI-fail-ded0e77cbba5-verify-fail.md` 從 origin/main 開 swe 修正。
