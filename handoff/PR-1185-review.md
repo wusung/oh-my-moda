@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1185-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4e71f6bcec6e1d01ccf4e1d56a6ba3243a44ea42
+**Review：** PASS
+
+本 PR（D-188 第 2 張，head 4e71f6bcec）僅改動「互動模式的 Interrupt hook 背景執行」，與 FR-109-13／AC-109-12 及 lead 裁決一致：`turn_interrupt.rs` 僅在 `watch_keyboard && !print`（即互動模式、非 `-p`）時 `drop(trap)` 後 `tokio::spawn` 背景執行 hook，並擷取中斷當下的 `Hooks`、`session_id`、`cwd`、`scratchpad_dir`、`source`，固定不隨後續 `/clear` 或換會話變更；`-p`、`--bg`、非互動路徑仍等待 hook 結束、未動到。`turn_interrupt/background.rs` 新增只裝一次、不拆除的訊號處理函式：第一次進入呼叫 `kill_live_trees()`、還原原處置、重送；第二次進入同一訊號直接 `SIG_DFL` 再 `raise`，避免處置循環；`process_tree/live.rs` 新增 256 格 pgid 登記表，`wait` 回收後立刻清除，`kill_live_trees()` 可在訊號處理函式與 `atexit` 中呼叫；`prompt_sigint.rs` 兩處 `libc::_exit(0)` 路徑在 `_exit` 前呼叫 `kill_live_trees()`，避免背景 hook 殘留；`spawn.rs` 僅對 `Interrupt` 事件以事件的 `scratchpad_dir` 設定／移除 `OMMD_SCRATCHPAD_DIR`。
+測試：新增 `d188_next_prompt.rs`（下一句在 hook 執行中即送達並被 stub 接收；`sleep 7`／`sleep 0` 對照；SIGTERM／SIGHUP 在中斷當下與下一回合皆無殘留子行程；`/exit` 時背景 hook 被終止；hook 輸出訊息時輸入內容不變；`/clear` 後 hook 看到的仍為中斷當下的會話；hook 跑完後送 SIGTERM 行程仍於時限內以該訊號結束，且正常結束的 hook 留下的背景程序存活；`SessionEnd` hook 跑完後背景 hook 才被終止）。既有 `d188_interrupt_end`、`d217_interrupted_history`、`d218_prompt_escape` 改為等待 hook 寫出後再比對，斷言未放寬。CI 在同一 head 已顯示綠燈：`oh-my-moda-hooks --lib` 254 通過，`oh-my-moda-cli d188_` 16、`d217_` 13、`d218_` 9、`sa118_` 11、`sa346_` 141 通過。文件：`docs/usage.md`「與 Claude Code 的差異」段標註 v0.12.0 起（尚未出版）的背景執行行為；`docs/notes/swe/D-188.md` 檔尾追記第 2 張 PR 做法。未碰到 `scripts`／`hooks`／`.claude`／`.github`／`AGENTS.md`，無巢狀重複目錄、無備份暫存檔、無衝突標記、無資源／策略路徑、無新增憑證。
+
+**備註：**
+- `docs/usage.md:4844` 被自動檢查標記為疑似憑證（`private-key`），但該行係 `CLAUDE_CODE_CLIENT_KEY` 環境變數的說明文件，不在本 diff 變更區間內，為既有內容，非本 PR 引入，不列為 FAIL。
+- `turn_interrupt.rs` 新增匯入 `kill_live_trees`，但該檔未參考此符號，僅會產生未使用匯入警告，不影響編譯與行為；可於下一輪清理。
