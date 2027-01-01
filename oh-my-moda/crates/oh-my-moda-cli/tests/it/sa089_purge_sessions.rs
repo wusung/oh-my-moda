@@ -391,12 +391,21 @@ fn remaining_user_files_are_named_but_not_shown() {
             let args = ["purge", target, mode];
             let out = sb.run(".", &args, "");
             if i == 2 {
-                // 第二個 -y：已無可刪除的項目 → 結束碼 1（SA-069）。
-                assert_eq!(out.status.code(), Some(1), "{args:?}：{out:?}");
-                assert!(
-                    String::from_utf8_lossy(&out.stderr).contains("No ommd project data found"),
-                    "{args:?}: {out:?}"
-                );
+                // 第二個 -y：已無可刪除的項目。
+                // 單一路徑 → 結束碼 1（SA-069）；--all 全無資料維持 0。
+                if all {
+                    assert!(out.status.success(), "{args:?}：{out:?}");
+                    assert!(
+                        String::from_utf8_lossy(&out.stdout).contains("No purgeable data found for any project."),
+                        "{args:?}: {out:?}"
+                    );
+                } else {
+                    assert_eq!(out.status.code(), Some(1), "{args:?}：{out:?}");
+                    assert!(
+                        String::from_utf8_lossy(&out.stderr).contains("No ommd project data found"),
+                        "{args:?}: {out:?}"
+                    );
+                }
             } else {
                 assert!(out.status.success(), "{args:?}：{out:?}");
             }
