@@ -181,16 +181,18 @@ fn symlink_outside_memory_dir_rejected() {
     assert!(!stdout.contains("SECRET"), "連出連結不應帶入：{stdout}");
     assert!(stderr.contains("warning"), "應有警告到 stderr：{stderr}");
 
-    // read 連出連結 → 拒絕
-    let args = &["memory", "read", "MEMORY"];
-    let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
+    // read 連出連結 → 拒絕（預期失敗，不以 run_in 斷言成功）
+    let mut cmd = sb.command(port, &["memory", "read", "MEMORY"]);
+    cmd.current_dir(sb.path("proj")).env_remove("OMMD_MEMORY_DIR").stdin(Stdio::null());
+    let out = cmd.output().unwrap();
     assert!(!out.status.success(), "read 連出連結應失敗");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("symlink"), "{stderr}");
 
-    // write 連出連結 → 拒絕
-    let args = &["memory", "write", "MEMORY", "--content", "x"];
-    let out = run_in(&sb, &sb.path("proj"), 9, args, &[]);
+    // write 連出連結 → 拒絕（預期失敗，不以 run_in 斷言成功）
+    let mut cmd = sb.command(port, &["memory", "write", "MEMORY", "--content", "x"]);
+    cmd.current_dir(sb.path("proj")).env_remove("OMMD_MEMORY_DIR").stdin(Stdio::null());
+    let out = cmd.output().unwrap();
     assert!(!out.status.success(), "write 連出連結應失敗");
 }
 
