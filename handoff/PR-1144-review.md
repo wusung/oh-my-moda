@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1144-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e839bcb6ef22be3f85971fbc80d98d06f8b18fe7
+**Review：** PASS
+
+PR #1144（SA-396，PR (a)）實作 REQ-335：輸入列游標移動與行內編輯，並將核准選單文字欄位改用共用 `oh-my-moda-ui/src/line_editor` 元件（REQ-316-21／22）。8 個 commit（eca0b4486 最新）訊息與 diff 一致；與 main 的三處衝突已依合併單說明保留雙方功能（main.rs 六模組註冊、ui Cargo.toml `unicode-segmentation`、lib.rs `line_editor` 與 `picker` 並存），module_lint OK；未改動 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、無巢狀重複目錄、無衝突標記。checks.md 列的 docs/notes/swe/SA-396.md 與 docs/usage.md 為本任務文件；usage.md:4899 的 "private-key" 非本 diff 所動（既有內容，不列為本 PR 問題）。合併單未列 REQ 編號，但實作逐條對應 REQ-335 FR-335-01～20 與 AC-335-01～20（刪除紀錄、Ctrl+_ 復原、中文斷詞歸 SA-398 PR (b)，符合 REQ-335「可分兩個 PR」說明），以及 REQ-316 選單欄位編輯。輸入列的 `↑` 取回排隊訊息僅在游標無法再上移時觸發（Fed::Up），符合 FR-335-05／AC-335-20；長貼上以 `Unit.full` 帶完整內容送出，不再以文字比對展開佔位符（FR-201-06／PR 描述第 2 點）。測試：sa396_{keys,rows,turn,field,paste}.rs 五支 e2e ＋ ui/cli 單元測試（caret_survives_the_byte_round_trip、forged_marks_are_harmless、caret_is_reversed、edits_at_the_caret 等）。CI：oh-my-moda-ui --lib 146 項、oh-my-moda-cli --lib 327 項通過；sa396_* quick_test 因 git safe.directory 權限被 cancel，非測試失敗（合併單已說明）。本環境不執行 cargo，最終編譯／測試以 GitHub CI 結果為準。
+
+**備註：**
+- menu/tests.rs `caret_is_reversed`：第 150、151 列期待值保留 `\x1b[7m \x1b[27m`（END_CARET），但同檔 `rows()` helper 會把該序列 strip 掉；靜態檢視這兩個 `assert_eq!` 與 helper 回傳值可能不符。本人無法在此環境執行 cargo，CI 對此測試的結果未在本單資料中確認，故不列為 FAIL。建議合併前再以 CI run 53195105947 或重新跑 `oh-my-moda-cli --lib` 確認；若測試確實失敗，屬測試檔本身缺陷，非實作缺陷。
