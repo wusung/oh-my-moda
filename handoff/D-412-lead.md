@@ -1,6 +1,7 @@
 **Task ID:** D-412
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
 **優先度：** Medium；可派，一個 commit
+**前置：** D-414。
 
 # managed 設定的 `autoCompactWindow` 等鍵不生效
 
