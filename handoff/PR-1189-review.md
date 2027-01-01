@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1189-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 67e6da588526064731ccb00466070080a53a807a
+**Review：** PASS
+
+判定：PR #1189（D-375-swe-20262792，head 67e6da5885）全部四項驗收條件達成。原地寫入（in_place::overwrite）已套用到憑證庫、設定檔、信任清單、外掛註冊、~/.ommd.json、auto-mode reset、NotebookEdit；讀取方用 read_complete 重讀一次；reset-project-choices 與 local_choices clear 遇符號連結拒絕寫入；save_registry 加暫存檔被目錄佔據檢查；四個「寫入失敗應保留原檔」測試因目錄唯讀／暫存檔被目錄佔據檢查已修正（swe-20262867 修正 commit 已併入本 head）；與 main 衝突於 tests/it/main.rs sa384 已以 merge commit 解決（plugin_mcp 已刪除，sa384 保持註解）；docs/usage.md 已補改名寫入失效的使用說明與 0400 權限行為。d375_ 沙箱案例需 bwrap，以 PR ci.yml 執行，quick-test 略過。未發現可重現的正確性缺陷、憑證外漏、備份／暫存檔、巢狀重複目錄或合併衝突標記；checks.md 標示 docs/usage.md:4878 的「private-key」為說明文件中的私鑰設定文，非實際憑證，不列為問題。
+
+備註：
+- in_place::overwrite 的目錄唯讀檢查僅檢查擁有者寫入位（0o200），非擁有者/root 寫入情形未額外處理，與既存權限模型一致。
+- read_complete 第二次讀取若仍非完整 JSON，會回傳該內容並由呼叫端的 JSON 解析回報錯誤，符合「僅重讀一次」設計。
+- replace_content 寫入失敗後寫回舊內容；若寫回也失敗，錯誤僅記於註解並回傳原始寫入錯誤，檔案可能留部分內容，屬極端情況（磁碟滿），非本 PR 可合併前的阻礙。
+- d375_in_place.rs 的 local_mcp_config_stays_read_only_after_mcp_add 使用連接埠 9 且未在測試中啟動 Stub，其正確性依 PR CI（bwrap 環境）現場驗證。
+- main.rs 新增的 // dNNN / // saNNN 註解行為 TESTLIST 佔位，不影響編譯與行為。

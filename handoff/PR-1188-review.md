@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1188-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 3ad6eb63e0ce40eae4eb4137780e759280696c6a
+**Review：** PASS
+
+D-350 已全部讀完（28 檔，+580／-14；head 3ad6eb63e0 已 merge main 並解 tests/it/main.rs sa384 衝突，保留 `// sa384` 註解，以實際 mod 宣告為主）。判定要點：新零相依 crate `oh-my-moda-out` 以同名 `print!`/`println!`/`eprint!`/`eprintln!` 巨集覆蓋 std 版本，只忽略 `BrokenPipe`，其餘寫入錯誤維持 panic；未動 SIGPIPE 處理，未用 panic hook。七個 `d350_` 整合測試（`tests/it/d350_broken_pipe.rs`，已註冊於 `tests/it/main.rs`）對應驗收條件：`-p` 三種格式、`--version`、`mcp list`、讀端預先關閉、讀端讀 100 bytes 後關閉、讀端關閉後工作階段仍做完（`Stop` hook 執行、session log 完整）、端點錯誤保留非零結束碼、`stderr` 關閉不影響 `stdout`；`oh-my-moda-out` 內建 `ignore_broken_pipe` 單元測試。flush 呼叫點（`render.rs`、`interactive.rs`、`attach` 跟隨、`mcp add`/`login`、`remote_control` 客戶端）已改用 `ignore_broken_pipe` / `exit_on_broken_pipe`；`tracing-subscriber` 關閉 `log_internal_errors`；`docs/usage.md`、`docs/notes/swe/D-350.md` 補行為說明與筆記；`deny.toml` 補新 crate 授權標示。無衝突標記、無備份暫存檔，未動 scripts／hooks／.claude／.github／AGENTS.md。合併單回報 CI d350_ 測試 7 項 QUICK PASS（run 53108716201），故不以測試結果作 FAIL 理由。本任務未繫結 REQ 編號，未執行 REQ 對照。
+
+**備註：**
+- 合併單驗收條件寫「以 101 結束」，與實作（`exit(0)`）、整合測試（`Some(0)`）及次條「成功為 0」不一致，列為文件小錯，以 0 為準，不列為 FAIL；建議將「101」改為「0」。
+- `docs/usage.md:4878` 的 `private-key` 疑似憑證不在本次 diff 範圍內（本 PR 對 `usage.md` 僅一筆約第 823–827 行的行為補充，第 4878 行未動），屬既存內容，不列為本 PR 問題。
