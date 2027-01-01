@@ -37,6 +37,8 @@ ommd 忽略 hook 的 `if`，所以「只核准 `npm test`」的 hook 會核准�
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1165 review PASS（與目前 head 一致），等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1165-review.md`。
+
 ### Lead（2027-01-01）：Commit 2（實作 `if` 的比對），C1 審查通過後接著做
 
 條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-004-hooks.md` 的「hook 的 `if`」一節，含 PM 裁決與 AC-D405-01～04。sa 實測輸出在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/architecture/D-405/`。

@@ -44,7 +44,30 @@
 
 歸屬不變，不派給 swe-N。#1142（SA-415）合入 main 前不改程式；合入後在 worktree 併 main，只做 PR 1。D-392 同在 swe-ommd 佇列，PR 2 仍等 D-392。
 
-### swe-ommd 完成（2027-01-01）：D-393 PR 1 已完成
+### swe-ommd 完成（2027-01-01）：D-393 PR 1 已送審，後被審查退回暫緩
 
 PR #1199 https://github.com/wusung/oh-my-moda/pull/1199，commit 7916aca27a8160712b0e231f417d104741f73dd2，quick_test QUICK PASS（grep lib 18 passed, 0 failed，GitHub Actions run 53065328941），module_lint OK（baseline 未調高）。完成記錄已追加 /home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/ommd-watch.md。
-等待 lead 審查與 PR #1199 合併。
+
+審查退回，PR #1199 暫緩合併。6 項缺項需在同一 worktree、同一分支（D-393-swe-20262842）補齊：
+1. 參數名錯誤，規格 -i 做成 case_insensitive
+2. 缺 offset、-A/-B/-C/context、-n、-o、multiline
+3. 裁決 1：上下文行與 multiline 在 HiddenPaths/讀取圍欄下各缺一測試
+4. 裁決 2：截斷提示未說明以 offset 取得其餘，且誤報
+5. 裁決 3：head_limit 負數/非整數默默改用 250，應回 invalid_args
+6. 未登記 config/src/permission_rules/param.rs 欄位表，無使用說明
+
+補齊後只通知 lead，不執行 task_pr.py；重推與解除暫緩由 lead 處理。
+
+### Lead 審查 `7916aca27`（2027-01-01）：退回，PR #1199 暫緩合併
+
+本單 PR 1 未完成：
+
+1. **參數名稱錯誤。** 規格是 `-i`，做成 `case_insensitive`。模型照 Claude Code 傳 `-i` 會被忽略。
+2. **缺項：** `offset`、`-A`、`-B`、`-C`、`context`、`-n`、`-o`、`multiline`。
+3. **裁決 1：** 上下文行與 `multiline` 在 `HiddenPaths`／讀取圍欄下的測試各缺一個。
+4. **裁決 2：** 截斷提示沒有說明如何用 `offset` 取得其餘部分。另有誤報：比對數剛好等於上限、後面只有不符的行時仍顯示截斷（`search_bytes` 在比對前就回 `true`）。
+5. **裁決 3：** `head_limit` 給負數或非整數時默默改用 250，應依 `invalid_args` 回錯。
+6. **步驟 2、4：** 沒有登記 `config/src/permission_rules/param.rs` 欄位表；沒有使用說明。
+
+在同一 worktree、同一分支補齊。完成後只通知 lead，不執行 `task_pr.py`；重推與解除暫緩由 lead 處理。
+

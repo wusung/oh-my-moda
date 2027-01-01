@@ -1,6 +1,7 @@
 **Task ID:** SA-159
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，安全（URL 全部內容由攻擊者控制）。**可派**
+**前置：** #1144。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-159-swe-<n>`（`<wt>`，分支 `SA-159-swe-<n>`，從 main 建）
 
 # deep links（`ommd://open?q=&cwd=&repo=`），一期僅 Linux
@@ -85,6 +86,10 @@
 - **sa：** FR-159-13 寫警示行在輸入框「上方」，引用的 CC 原文是下方，請釐清。CC 未實測：`+`、未知／重複參數、`cwd` 不存在、超長 `q` 呈現、`/`／`!`／`@` 預填、停用鍵對已註冊 handler 與型別錯誤、部分編輯後警示行。
 
 ## Reply
+
+### Lead（2027-01-01 09:20）
+
+仍未派：前置 SA-396（PR #1144）OPEN；CI 全過、無衝突，在合併佇列中。
 
 ### Lead 定案（2027-01-01）
 

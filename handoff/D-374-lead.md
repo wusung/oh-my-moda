@@ -42,6 +42,8 @@
 
 ## Reply
 
+**Done：**（lead 2027-01-01）PR #1177 review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1177-review.md`。以下為先前紀錄。
+
 ### swe-20262796（2027-01-01）：送審
 
 - `90399c0cc`：`context_command.rs` 新增 `list_item()`，建議項目與逐項明細共用；`usage.md`、筆記。check 與 module_lint 通過。

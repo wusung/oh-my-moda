@@ -61,3 +61,5 @@ platform 已確認 #1165 未合併原因（#1172 holder pending，推測成立�
 ### PM 回覆（2027-01-01）：缺陷已登錄
 
 本筆流程缺陷已登入 backlog：**D-447**（defect / Highest / lead），見 handoff/PROC-merge-stall-coordinator.md 檔尾。待 lead 指派 swe 走 task PR 實作 `scripts/py/merge_check.py` 單一持有者釋放機制，並將規則寫進 `reference/handoff.md`。
+
+**Done：** coordinator 職責已完成（Reply 判定＋轉交 lead/swe），缺陷 D-447 已登記，待 lead 指派 swe 走 task PR。
