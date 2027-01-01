@@ -198,7 +198,7 @@ impl AgenticLoop {
             _ if auto_ask.is_some() => auto_ask.map_or(ToolPermission::Deny(String::new()), ToolPermission::AutoAsk),
             _ if own_file => ToolPermission::Allow,
             // D-384：plan 模式的寫檔，allow 規則與 hook allow 不能代替使用者。
-            oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::Allow if plan_write == PlanWrite::Ask => d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, "Plan mode: write operations require approval before execution"),
+            oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::Allow if plan_write == PlanWrite::Ask => d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, asks_hook, &ctx.mapped, "Plan mode: write operations require approval before execution"),
             oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::ReadOnlyAllow | oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             // worktree 工具在 `auto_ask` 沒有要求時直接執行（FR-189-13 `auto` 欄、AC-189-33）。
             oh_my_moda_config::permission::Decision::Classifier if crate::tool::worktree_access::is_switch_tool(tool_name) => ToolPermission::Allow,
