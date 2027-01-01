@@ -437,7 +437,11 @@ pub(crate) enum Commands {
         mode: String,
     },
     /// Diagnose installation health (REQ-065).
-    Doctor,
+    Doctor {
+        /// 只顯示內建供應商型錄資料的授權全文（REQ-325）。
+        #[arg(long)]
+        licenses: bool,
+    },
     /// 列出可註冊的 hook 事件（REQ-109 AC-109-06；`ommd hooks --help`）。
     Hooks,
     /// Purge local project data (REQ-069).

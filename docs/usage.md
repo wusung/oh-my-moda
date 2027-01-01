@@ -2411,10 +2411,12 @@ ommd ultrareview --timeout 10 --trust-workspace
 
 ```bash
 ommd doctor
+ommd doctor --licenses
 ```
 
 輸出格式（對齊 Claude Code）：標題 `ommd doctor`，接著是 `Key: value` 行，以及 `API connectivity`、`Remote Control`、`This machine` 三段；條列以 `- ` 開頭，補充原因用 ` — ` 接在狀態之後。
 
+- `Provider catalog`（v0.12.0 起，尚未出版）：內建供應商型錄的資料日期與來源。型錄資料取自 models.dev（MIT 授權），`ommd doctor --licenses` 顯示授權全文。
 - `Commit:`：顯示 build 時嵌入的 commit（12 碼），與目前所在目錄是不是 git repo 無關。可用環境變數 `OMMD_COMMIT` 在執行期覆寫。
 - `Search:`：在 `$TMPDIR` 建探測檔，以內建搜尋引擎實測，結果為 `OK (bundled)` 或 `failed (<原因>)`。失敗會計入結尾的問題數。
 - `Auto-updates:`：依序看 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_AUTOUPDATER`、settings（managed 優先）的 `env.DISABLE_AUTOUPDATER` 與 `autoUpdates: false`，停用時標出是哪個來源停用的。`Auto-update channel` 取 settings 的 `autoUpdatesChannel`，預設為 `latest`。
@@ -3889,7 +3891,7 @@ hook 從 stdin 收到 `tool_name`、`tool_input`、`permission_mode`、`cwd`、`
 - **多個 hook** 同時執行：任一個 `deny` 就立即拒絕；否則全部完成後，有 `allow` 就核准。多個 `allow` 採最先完成的那一個（含它的 `updatedInput`；它沒有改寫就用原始輸入），與設定順序無關（v0.12.0 起，尚未出版）。
 - **改寫後的參數會重新檢查**：符合 deny 規則就拒絕；符合 ask 規則時改由使用者回答，`-p` 拒絕。
 - **只有使用者能核准的呼叫**：刪除根目錄、家目錄等關鍵路徑，以及 ommd 每次都要求確認的刪除或覆寫。hook 的 `allow` 對它們無效並印出警告，`deny` 仍有效。ask 規則與受保護路徑（如 `.git/hooks`）可由 hook 核准。
-- **不會執行的情況**：不需要詢問的呼叫（已允許，或已被 deny 規則拒絕）、`auto` 與 `dontAsk` 模式、`--permission-prompts none`、遠端控制的會話、設定檔無法解析時，以及 `-p` 沒有人能回答而 PreToolUse hook 要求詢問時。
+- **不會執行的情況**：不需要詢問的呼叫（已允許，或已被 deny 規則拒絕）、`dontAsk` 模式、`auto` 模式中分類器擋下的呼叫、遠端控制的會話、設定檔無法解析時，以及 PreToolUse hook 要求詢問而沒有人能回答時（`-p` 沒有核准工具、`--permission-prompts none`、`denyInsteadOfPrompting`）。
 - `updatedPermissions`（同時新增規則）尚未支援：印出警告並忽略，這一次的 `allow` 仍有效。
 
 ### 工具執行後的 hook：`PostToolUse`、`PostToolUseFailure`（對應 SA-346 / REQ-309）
