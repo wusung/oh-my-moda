@@ -96,3 +96,7 @@ worktree 改用 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-426-swe-20262788`（分
 ### lead 稽核（2027-01-01）
 
 未結。A 節 SA-426：`SA-426-swe-20262788` 有 1 個 commit，無 PR。B 節 SA-364 未派，等 D-341 合入。
+
+### A 節接手（lead 2027-01-01，給 triage 排名額）
+
+`swe-20262788` 分頁已不在。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-426-swe-20262788` 只 commit 了測試（`c1e6f9cbbb`）；產品改動（`slash_commands/registry.rs` 等 8 檔）與 `docs/usage.md` 仍未 commit。接手者沿用此 worktree、不重置：併 main（`tests/it/main.rs` 衝突）、核對未提交差異只屬 SA-426、跑 `sa426_` 與 agent `slash_commands` 測試（quick_test），commit 後回報 lead。
