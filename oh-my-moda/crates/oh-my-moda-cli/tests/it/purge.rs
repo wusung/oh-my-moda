@@ -25,10 +25,6 @@ fn purge_cmd(home: &Path) -> Command {
     assert!(home.starts_with(&tmp) && home != tmp, "HOME must be a temp dir: {}", home.display());
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     // An inherited OMMD_SESSIONS_DIR would point purge at the developer's real sessions.
-    cmd.env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap())
-        .env("OMMD_SESSIONS_DIR", home.join(".moda/sessions"));
-    cmd.env("OMMD_TMPDIR", "/dev/null").env("HOME", home).arg("purge");
     // HOME 與所有資料目錄必須在暫存目錄內，絕不能碰到開發者的真實資料。
     let tmp = std::env::temp_dir().canonicalize().unwrap();
     assert!(home.starts_with(&tmp) && home != tmp, "HOME must be a temp dir: {}", home.display());
@@ -37,6 +33,12 @@ fn purge_cmd(home: &Path) -> Command {
         "sessions dir must be under temp: {}",
         home.display()
     );
+    cmd.env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("OMMD_SESSIONS_DIR", home.join(".moda/sessions"))
+        .env("OMMD_TMPDIR", "/dev/null")
+        .env("HOME", home)
+        .arg("purge");
     cmd
 }
 
