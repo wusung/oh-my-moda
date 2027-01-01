@@ -63,3 +63,5 @@
 - D-256-swe-20262376 run 51690811014：sa050_restricted::ac050_05_settings_env_does_not_enable_restricted（追加 12-25 09:04）
 - PR #1221（SA-122-swe-20263013）run 53190523572：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 05:42）
 - SA-138-swe-20262788 run 53200702742：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 05:42）
+- PR #1228（SA-138-swe-20262788）run 53207572136：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 06:57）
+- SA-122-swe-20263013 run 53204080491：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 06:57）
