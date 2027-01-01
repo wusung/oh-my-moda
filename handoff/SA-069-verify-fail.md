@@ -30,3 +30,14 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-069` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1213 review agent FAIL（head bf29653f4a4f21cfc53f09a5aaf62da0e787af31）
+**來源：** 任務分支 `SA-069-swe-20262901` 的 PR #1213 review agent FAIL（head bf29653f4a4f21cfc53f09a5aaf62da0e787af31），PR https://github.com/wusung/oh-my-moda/pull/1213
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-069｜實作缺陷｜`purge <path>` 查無可刪除項目且無背景工作（例如全部刪除後再 purge，或僅存在無法判定歸屬的會話）→ 結束碼 1、stderr 印訊息、stdout 為空，**且不列任何 `Kept N` 保留清單**:`oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs` `run_purge_path` 空項目分支，`eprintln` 後即 `exit(1)`，`notes.print_remaining()` 被跳過（PR.diff `@@ -160,8 +159,17 @@`）。與本 PR 自身測試不可兼行:`tests/it/sa089_purge_sessions.rs` 斷言結束碼 1 且輸出含 `Kept 4 session(s)`（PR.diff:350）、`tests/it/sa344_purge_background.rs` 斷言 `Kept 3 background session(s)`（PR.diff:426）、`tests/it/sa344_purge_tool_resu
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-069` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
