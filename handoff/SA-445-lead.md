@@ -75,6 +75,10 @@
 
 ## Reply
 
+### Lead（2027-01-01 09:20）
+
+仍未派（backlog `Blocked`）：SA-444 未合入（測試失敗 2 項，排派在 `/home/ubuntu/Workspace/oh-my-moda/handoff/TESTFAIL-release-20270101-lead.md` 順位 4）；官方市集保留名／來源驗證仍未定。
+
 ### sa 實測結果（CC 2.1.358，SA-445，`docs/architecture/SA-445/`）
 
 互動 PTY、隔離 HOME 內的假官方市集副本、離線。結果寫入 `REQ-412-subprocess-marker-and-plugin-hints.md` §「CC 2.1.358 實測：安裝詢問對話框」。
