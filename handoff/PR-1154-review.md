@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1154-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a62ef01907fe9aeffcd47a3d19da38265917ae0a
+**Review：** PASS
+
+D-407：PR #1154（head a62ef01907fe9aeffcd47a3d19da38265917ae0a）已將 main 合入分支，main 為 HEAD 祖先，無衝突標記殘留；frontmatter 布林欄位接受 true/yes/on/1（不分大小寫、可加引號），欄位寫了但非真值（含空值、清單、null）一律為否，未寫才用預設，符合 REQ-007-skills.md frontmatter 布林值章節與 AC-007-BOOL-01／02；docs/usage.md 已同步記錄行為變更。前端單元測試 d407_boolean_fields 與 CLI 整合測試 d407_skill_flags 已於該 head 以 quick_test QUICK PASS（run 53118583600 1 passed；run 53118349031 2 passed），主測試模組 main.rs 已註冊 d407_skill_flags 並與 d420_session_start_long 並存。未發現可重現的缺陷、邏輯錯誤、資料遺失、憑證問題或與任務無關的改動；自動檢查無巢狀重複目錄、備份暫存檔、衝突標記或 scripts/hooks/.claude/.github/AGENTS.md 變動。
+
+**備註：**
+- docs/usage.md:4876 被自動檢查標記為可疑憑證，但該行預先存在，未由本 PR 觸碰，不屬本次審查範圍。
+- main.rs 移除了 d382～d419 的註解模組行，僅為註冊 d407 測試模組之併發改動，這些行原為註解，不影響編譯。
