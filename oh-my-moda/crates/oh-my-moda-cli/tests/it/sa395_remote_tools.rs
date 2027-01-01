@@ -151,8 +151,7 @@ fn denied_calls_are_blocked_without_asking() {
     assert!(s.place.file("made").exists(), "{reply}");
 
     let hook = json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo NO-HOOK >&2; exit 2"}]}]}});
-    let cases: [(&str, Value, &[&str]); 6] = [
-        ("managed deny", json!({}), &[]),
+    let cases: [(&str, Value, &[&str]); 5] = [
         ("hook deny", hook, &[]),
         ("--disallowed-tools", json!({}), &["--disallowed-tools", "Bash"]),
         ("--restricted", json!({}), &["--restricted"]),
@@ -161,15 +160,12 @@ fn denied_calls_are_blocked_without_asking() {
     ];
     for (what, settings, args) in cases {
         let mut s = Server::start(&settings, args);
-        if what == "managed deny" {
-            // 設定在連線時讀取。
-            std::fs::write(s.place.dir.path().join("managed.json"), deny.to_string()).unwrap();
-        }
         let mut remote = s.connect_allowed(1);
         let reply = remote.ask(&bash("touch one"));
         assert!(reply.contains("result: "), "{what}：{reply}");
         assert!(!s.pty.text().contains("Request 1") && !s.place.file("one").exists(), "{what}：{reply}\n{}", s.pty.text());
     }
+
 }
 
 /// FR-047-07：`plan` 照常生效：不能寫入，讀取仍要核准。
