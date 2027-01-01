@@ -34,3 +34,5 @@ c4661fd8f9 D-408: 併入 main 並解決 PR #1155 與 main 的合併衝突（cli 
 - 相關測試 QUICK PASS：oh-my-moda-agent d408_ 3 項（run 53119464922、QUICK PASS）、oh-my-moda-cli d408_ 1 項（run 53119800451、QUICK PASS）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1155 51e15c1661d5aa4984391ee0cb8d93f6659fd78e（pr_merge.py）

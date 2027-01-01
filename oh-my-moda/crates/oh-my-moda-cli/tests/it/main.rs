@@ -280,6 +280,7 @@ mod d339_config_secrets;
 // d375
 // d377
 mod d378_plans_dir_scope;
+mod d408_subagent_send;
 // d382
 // d383
 // d384
@@ -453,7 +454,7 @@ mod sa203_redo_status_mode;
 mod sa210_fixed_bar;
 mod sa210_turn_status;
 mod sa217_agent_prompt;
-// sa220
+mod sa220_session;
 mod sa221_auth_request_path;
 // sa258
 // sa271
