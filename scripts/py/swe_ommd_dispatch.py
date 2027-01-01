@@ -35,6 +35,7 @@ GIVEUP_MAX = 2
 LEAD_PANE, TRIAGE_PANE = "wD:pT", "wD:pF8"
 STATE = "docs/coordination/.pump/swe-ommd-auto.json"
 ID_RE = re.compile(r"[A-Z]+-[0-9]+[a-z]?(?:-[A-Za-z0-9]+)*")
+PRE_RE = re.compile(r"\*\*前置：\*\*(.*)")
 
 TICKET = """# {tid} → swe-ommd（正式任務）
 
@@ -104,8 +105,67 @@ def pr_heads(state):
     return [p["headRefName"] for p in json.loads(o)]
 
 
+def prereq_why(root, tid):
+    """前置未滿足的原因；可派 → "」。
+
+    唯一依據：handoff/<tid>-lead.md 第一個以 "**前置：" 開頭的行，只解析到第一個「。」。
+    值為「無」＝滿足；以「、」分隔的 Task ID／#PR 編號：
+    Task ID 需有已合併的 <ID>-<後綴> PR 且無 OPEN 者；#PR 需該 PR 已合併。
+    沒有這一行＝無前置；解析不出 ID 也不是「無」＝未滿足；GH 查詢失敗＝未滿足。
+    """
+    lead = root / "handoff" / f"{tid}-lead.md"
+    try:
+        text = lead.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    for line in text.splitlines():
+        if not line.startswith("**前置："):
+            continue
+        m = PRE_RE.match(line)
+        raw = (m.group(1) if m else line[len("**前置："):]).replace("**", "").strip().strip("。").strip()
+        raw = raw.split("。", 1)[0]
+        if raw == "無":
+            return ""
+        tokens = [t.strip() for t in raw.split("、") if t.strip()]
+        if not tokens:
+            return f"{tid} 前置行無法解析（非「無」或 Task ID／#PR）：{raw[:60]}"
+        for tok in tokens:
+            if not _prereq_one_met(root, tok):
+                return f"{tid} 前置未滿足：{tok}"
+        return ""
+    return ""
+
+
+def _prereq_one_met(root, tok):
+    if tok.startswith("#"):
+        num = tok[1:]
+        if not num.isdigit():
+            return False
+        rc, o, _ = run("gh", "pr", "view", num, "--json", "state", "-R", "wusung/oh-my-moda")
+        if rc:
+            return False
+        try:
+            return json.loads(o).get("state") == "MERGED"
+        except ValueError:
+            return False
+    if not ID_RE.fullmatch(tok):
+        return False
+    try:
+        open_heads = pr_heads("open")
+        merged_heads = pr_heads("merged")
+    except Stop:
+        return False
+    want = tok + "-"
+    if any(h.startswith(want) for h in open_heads):
+        return False
+    return any(h.startswith(want) for h in merged_heads)
+
+
 def blocked(root, tid, branches, heads, merged):
     """不可派的原因；可派 → ""。"""
+    pre = prereq_why(root, tid)
+    if pre:
+        return pre
     pat = re.compile(rf"{re.escape(tid)}-(rel-)?swe-\d+")
     state, _ = backlog_row(root, tid)
     if state == "In Progress":

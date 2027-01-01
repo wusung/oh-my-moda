@@ -127,5 +127,14 @@
 - 工作無進展（推進器規則 15，reference/automation.md）：STALE 先推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）→ 【回覆 coordinator】，coordinator 依上列步驟查該角色是否卡住、單是否該結案或轉交；ORPHAN 直接交 coordinator 指定負責角色（hold-batch 下沒有 task PR 的合併單：跑 `scripts/py/migrate_merge_tickets.py` 或交 lead；無機制的 PR），不得放著。有對應 task PR 的合併單（PR 紀錄）歸該 PR 的負責方，不算 ORPHAN。
 - 所有卡住事件記在 `docs/coordination/incidents.md`（時間、pane、訊號、處理、結果）。
 
+## 前置欄位（派工前置；D-448 Lead 裁決 2027-01-01）
+
+`handoff/<TaskID>-lead.md` 內第一個以 `**前置：**` 開頭的行是唯一依據，只解析到第一個「。」為止，之後是說明：
+
+- 值為 `無`，或以「、」分隔的 Task ID／`#PR 編號`。沒有這一行＝無前置；有這一行但解析不出 ID 也不是 `無`＝未滿足。
+- `Task ID`：有已合併的 `<ID>-<後綴>` PR（head 分支以 `<ID>-` 開頭）且沒有 OPEN 的 `<ID>-<後綴>` PR 才算滿足。
+- `#PR`：該 PR 已合併才算滿足；GH 查詢失敗視為未滿足。
+- 未滿足 → `scripts/py/swe_ommd_dispatch.py` 派工時跳到下一張。只寫在 Reply 不算，必須寫在 `handoff/<TaskID>-lead.md` 這一行；格式同一 PR 與程式碼一起進 `reference/handoff.md`。
+
 ## 上報使用者的條件
 只有：權限、破壞性且不可逆（刪使用者資料、改寫歷史、碰遠端）、資源上限（實例數）、合約成本。需求範圍與技術細節由 PM／Lead 自己決定，不列「待使用者裁決」。
