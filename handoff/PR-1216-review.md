@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1216-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6f268f3fd313a50ac202d63c67645e59398fe5f7
+**Review：** PASS
+
+判定依據：PR #1216（SA-361-swe-20262985）僅含 crates/ 與 docs/notes/ 變更，已還原 handoff/，無 crates/ 外 .rs、無備份暫存檔、無衝突標記、無憑證；scripts/callsites.json 為預期變更（headers_helper 行程啟動入口登入 spawn allow-list，1 次、附理由）。`McpServer::new` 6 處呼叫點與 `health::check` 3 處呼叫點皆同步更新為新簽章；`McpServerConfig` 結構體直接量均用 `..Default::default()` 或在 diff 內補 `headers_helper: None`；`Scope` 只有 Local/User/Project 三種，get.rs 與 list.rs 的 match exhaustive。`McpServerEntry` / `McpServerConfig` 新增 `headers_helper: Option<String>`（`#[serde(default)]`），`source` 欄位與 `source()` getter 正確對應 User/Local/Project/Flag/Agent/Plugin。`headers_helper.rs` 以 `sensitive_tokio_command("sh")` 執行（符合 D-280，不新增 command_guard 例外），stdin 關閉、10 秒逾時 `killpg` 整個程序群組、stdout 上限 64 KB、stderr 捨捨；`merge_headers` 不分大小寫以 helper 為準，Host/Content-Length/Transfer-Encoding/Connection/Accept/Content-Type/mcp-session-id/mcp-protocol-version/mcp-method/mcp-name/mcp-param-* 不被覆寫。CI：`oh-my-moda-mcp --lib` 86 通過／0 失敗（含新增 12 筆 headers_helper 單元測試）、callsite_lint 與 module_lint 本機 OK。上述符合 merge 單所列 Commit 1 驗收條件與 REQ-396 代碼層需求（FR-396-01/02/03、FR-396-09/10 等）。
+
+**備註：**
+- `McpServerEntry.headers_helper` 對非字串/空字串值：缺失時 serde 給 None，空字串會成 Some("")，FR-396-01「忽略並警告一次」的警告邏輯明確留待 Commit 2（merge 單已註明），不列為本批次 FAIL。
+- `merge_headers` 對保留字標頭目前靜默略過，未印出僅含標頭名稱的警告，同 FR-396-03 留待 Commit 2。
+- `headers_helper` 模組尚未接入 connection/health 實際執行（健檢端共用執行器），屬後續 wiring 工作，非本 PR 缺陷。
+- `helper_timeout` 單元測試依 10 秒逾時邊界（>=9s、<20s），有輕微 flakiness 風險，但 CI 已顯示 PASS，不得以測試可能失敗為 FAIL 理由。
