@@ -10,11 +10,26 @@
 use crate::d184_support::{tool, Sandbox};
 use serde_json::json;
 use std::fs;
-use std::os::unix::fs::{hard_link, symlink};
+use std::os::unix::fs::symlink;
 use std::time::Duration;
 
 const EXTERNAL: &str = "external.txt";
 const SECRET: &str = "SECRET OUTSIDE\n";
+
+/// 建立硬連結（此 toolchain `std::os::unix::fs::hard_link` 不可用，改用 libc::link）。
+#[cfg(unix)]
+fn hard_link(src: &std::path::Path, dst: &std::path::Path) {
+    use std::ffi::CString;
+    unsafe {
+        assert_eq!(
+            libc::link(
+                CString::new(src.as_os_str().as_encoded_bytes()).unwrap().as_ptr(),
+                CString::new(dst.as_os_str().as_encoded_bytes()).unwrap().as_ptr(),
+            ),
+            0
+        );
+    }
+}
 
 fn seed(sb: &Sandbox, rel: &str, content: &str) {
     let p = sb.path(rel);
@@ -76,7 +91,7 @@ fn write_swapped_to_external_symlink_is_refused() {
     });
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
     assert!(sb.path("f.txt").symlink_metadata().unwrap().file_type().is_symlink());
-    assert_ne!(fs::read_to_string(sb.path("f.txt")).ok().as_deref(), Ok("REPLACED\n"));
+    assert_ne!(fs::read_to_string(sb.path("f.txt")).ok().as_deref(), Some("REPLACED\n"));
     assert!(!raw.contains(SECRET), "輸出不得洩漏外部內容：{raw}");
     assert!(raw.contains("refusing"), "{raw}");
 }
@@ -128,8 +143,8 @@ fn parent_dir_swapped_to_symlink_is_refused() {
         let sub = sb.path("sub");
         let other = sb.path("other");
         fs::create_dir(&other).unwrap();
-        fs::remove_dir(sub).unwrap();
-        symlink(other, sub).unwrap();
+        fs::remove_dir(&sub).unwrap();
+        symlink(other, &sub).unwrap();
     });
     assert_eq!(fs::read_to_string(sb.path(EXTERNAL)).unwrap(), SECRET);
     assert!(!raw.contains(SECRET));
