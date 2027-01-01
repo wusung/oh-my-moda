@@ -127,6 +127,17 @@ impl Dialog {
     fn render(&self, label: &str, request: &Request, screen: Screen) -> (String, bool) {
         let mut body = Body::new(screen.width);
         body.lines.push(self.title.to_string());
+        // webfetch 詢問須在標題下方顯示解析後的主機（REQ-307 AC-307-01／02，D-400）；主機不含帳號與埠，解析失敗寫 (invalid URL)。
+        if request.tool == "webfetch" {
+            let host = request
+                .args
+                .get("url")
+                .and_then(Value::as_str)
+                .and_then(|url| reqwest::Url::parse(url).ok())
+                .and_then(|url| url.host_str().map(str::to_string))
+                .unwrap_or_else(|| "(invalid URL)".to_string());
+            body.lines.push(format!("Fetch from {host}"));
+        }
         if let Some(change) = request.change {
             body.push(fold_rows(INDENT, change.path(), CONTINUATION, screen.width));
             change.show(&mut body);
