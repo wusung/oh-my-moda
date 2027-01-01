@@ -15,3 +15,11 @@
 > （pr_close.py；使用者 2026-12-13 授權 agent 關閉非資源／決策 PR）
 
 ## Reply
+
+### PM 裁決（2027-01-02 02:30）：撤下（關閉）
+
+**裁決：** 撤下（關閉）。PR #1223 已關閉（未合併），head `76bc088b3e6a27bd67ec5e12a224533b1cd516bf`。
+
+**理由：** 關閉理由為「lead 誤開：第 1 張 PR 的全部 commit 已併入 PR #1157（SA-420-pr1b），原分支依裁決不開 PR」。全部 commit 已併入另一 PR，PR #1223 重複開立，屬撤下而非修正。不需寫 verify-fail，不需協同 SA 釐清。backlog 中無 SA-420-pr1 列，不需改狀態；SA-420-pr1-merge-platform.md 不存在，無需移至 archive/。
+
+**裁決完成：** 76bc088b3e6a27bd67ec5e12a224533b1cd516bf 2027-01-02 02:30
