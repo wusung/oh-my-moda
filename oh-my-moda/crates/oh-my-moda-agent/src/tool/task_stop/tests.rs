@@ -41,6 +41,7 @@ async fn task_stop_stops_agent_job() {
 
 #[tokio::test]
 async fn task_stop_stops_mcp_job() {
+    let _lock = jobs::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _ = tasks::remove_entry("ts-j2");
     jobs::clear_all_for_test();
 
@@ -76,6 +77,7 @@ async fn task_stop_stops_mcp_job() {
 
 #[tokio::test]
 async fn task_stop_nonexistent_returns_not_found() {
+    let _lock = jobs::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _ = tasks::remove_entry("no-such-task");
     jobs::clear_all_for_test();
 
@@ -92,6 +94,7 @@ async fn task_stop_nonexistent_returns_not_found() {
 
 #[tokio::test]
 async fn task_stop_already_stopped_returns_not_found() {
+    let _lock = jobs::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     jobs::clear_all_for_test();
 
     let work = async {
