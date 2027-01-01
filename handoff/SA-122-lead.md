@@ -31,3 +31,5 @@
 ### lead（2027-01-02）
 
 **前置解除：** D-383（PR #1136）已合入（`0f58c85dbc50`），可派，只缺 swe 名額。開工前重核行號。
+
+**Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-swe-20263013.md（commit 1）

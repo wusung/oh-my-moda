@@ -97,3 +97,5 @@ REQ-170 末節是正本，與規格不同處以它為準：
 3. 純屬測試送鍵時機：改測試（等提示列就緒後再送；兩個按鍵分開送時第二個須在 800 ms 內）。斷言與 30 秒上限不變。
 4. 改完在同一 commit 連跑 5 次 `sa170_` 全過才回報。
 5. 上面第 3 項裁決（跑 `restart.sh sa170`）作廢，改由 swe 回報後 lead 放行。
+
+**Done：** 已派 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-170-swe-20262970.md`；task PR #1181 待合入。

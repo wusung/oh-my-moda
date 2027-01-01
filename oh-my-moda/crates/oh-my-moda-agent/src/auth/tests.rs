@@ -215,3 +215,20 @@ fn legacy_store_is_migrated_with_tight_permissions() {
     // 新檔已存在時不再遷移。
     assert!(!migrate_legacy_store(&legacy, &path).unwrap());
 }
+
+/// D-375：既有憑證庫原地改寫（沙箱以掛載隱藏它，改名會卸除掛載）。
+#[cfg(unix)]
+#[test]
+fn an_existing_store_is_rewritten_in_place() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".credentials.json");
+    let seeded = r#"{"version":1,"credentials":[{"provider":"moda","method":"ApiKey","created_at":"2026-01-01T00:00:00Z","value":"fake"}]}"#;
+    std::fs::write(&path, seeded).unwrap();
+    let inode = std::fs::metadata(&path).unwrap().ino();
+    let mut store = crate::auth::store::JsonCredentialStore::open(&path).unwrap();
+    assert_eq!(crate::auth::store::CredentialStore::remove_provider(&mut store, "moda").unwrap(), 1);
+    let meta = std::fs::metadata(&path).unwrap();
+    assert_eq!((meta.ino(), meta.permissions().mode() & 0o777), (inode, 0o600));
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("fake"));
+}
