@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1166-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e860dff432bd5fac2eb916be8d3e1388b1b6c5ea
+**Review：** PASS
+
+本 PR（D-413，swe-20262796，head e860dff432）實作 REQ-007 PM 裁決（2027-01-01）：使用者叫用技能只載入 SKILL.md 內文，不直接執行 run.sh/frontmatter `script`；腳本改由模型以 Bash 執行或以內嵌命令寫在內文中，兩者皆走權限、沙箱與 managed 設定。審查範圍：18 個檔案，diff 447 新增／446 刪除。
+
+核對結果：
+- crates/ 淨刪除：skills.rs 移除 `execute_skill`、`retry_on_etxtbsy`、`resolve_script`、`script_path`/`timeout` 欄位與 `DEFAULT_TIMEOUT_SECS`/`MAX_TIMEOUT_SECS`；slash_commands.rs 與 top_level_skill.rs 改走 `Launch` 展開流程，顯示內文而非執行；skills/tests.rs 移除腳本執行斷言與 `retry_on_etxtbsy` 測試。所有殘留引用（plugin/details.rs、plugin/install/tests.rs、`handle_skill_doctor`、`list_installed_skills` 的 `is_executable`）已同步移除或改寫；全庫無殘留呼叫者。
+- scripts/callsites.json 已同步下修（spawn agent/skills.rs 1→0；tool-invoke slash_commands.rs 2→1；top_level_skill.rs 1→0），與 callsite_lint 期望一致；module_lint 不受此 PR 影響。
+- 新增 d413_skill_script.rs（13 測試）覆蓋 `/skill` 與 `/<名>` 不執行腳本、警告提示、內嵌命令受權限/沙箱/managed 管制、外掛技能、auto_load 開關、stream-json 與 TUI 呼叫；main.rs 已以字母序註冊 `mod d413_skill_script;`。
+- docs/usage.md、docs/skills.md、docs/notes/swe/D-413.md 同步更新，與 REQ-007「附腳本的技能不直接執行」段落一致；PR 紀錄已寫入「大量刪除」說明，符合 merge-guard >150 行門檻。
+- checks.md 自動檢查：無 crates/ 外 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記；scripts/callsites.json 異動屬本任務預期；docs/usage.md:4865 疑似憑證為既存內容，本 PR 未觸及，不列為問題。
+- 可合併性：head e860dff432 已在 worktree 內與 main 解衝突並 commit；GitHub quick-test 53078933167 QUICK PASS（11 passed，0 failed）。
+
+備註：
+- d413_skill_script.rs 13 個測試未由本審查直接執行（審查唯讀，不編譯、不跑 CI）；以 quick_test/CI 彙總結果為準，若後續 CI 顯示該模組失敗，應退回修正。
+- `resolve_skill` 可在未明確 `/skill load` 時找到 `skills.paths` 技能，故該來源的隱含 `run.sh` 會提示「不再自動執行」；與 `.claude/skills` 不提示之區隔為設計取捨，非缺陷。
+- 附腳本技能每次被使用者叫用時印一行警告，屬設計（D-413 筆記：只在使用者叫用時印一行）。
