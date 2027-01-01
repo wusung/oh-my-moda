@@ -6,7 +6,7 @@ use crate::d217_support::stub::*;
 use crate::d217_support::*;
 use serde_json::{json, Value};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ASK_FEEDBACK: &str = "Tell the model what to change";
 
@@ -46,11 +46,26 @@ fn interrupts(key: &str, in_feedback: bool) {
         tui.send("next\r");
         let next = stub.request(2)["messages"].as_array().unwrap().last().unwrap().to_string();
         assert!(next.contains("next") && !next.contains("half"), "{size:?}：{next}");
-        // D-384：plan mode 下 write 改為詢問，需回答詢問（拒絕）才能讓 ommd 回傳工具結果並繼續
-        tui.wait_count(ASK, 1);
-        tui.send("\x04"); // Ctrl+D：拒絕 write
+        // D-384：plan mode 下 write 改為詢問，需回答詢問（拒絕）才能讓 ommd 回傳工具結果並繼續；
+        // 全螢幕 PTY 將權限詢問渲染為底部選單（❯ 1. Yes / 2. No），文字端則顯示「Allow this action? [y/n]:」。
+        wait_ask(&mut tui);
+        tui.send("\x04"); // Ctrl+D：選單的 EOF＝拒絕；文字行的空列 EOF 亦＝拒絕
         stub.request(3);
         assert!(!sb.ran("written"), "{size:?}：仍是 plan 模式");
+    }
+}
+
+/// 等待核准詢問可回答：全螢幕 PTY 顯示選單並出現游標（D-300，否則按鍵會被丟棄），
+/// 文字端（TERM=dumb 或放不下選單）則顯示 `Allow this action? [y/n]:`。
+fn wait_ask(tui: &mut Tui) {
+    let start = Instant::now();
+    loop {
+        if tui.count(ASK) >= 1 || tui.screen().contains("❯ 1. Yes") {
+            return;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30),
+            "等不到核准詢問：\n{}", tui.screen());
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
