@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1226-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b70f2e9bc5cd252676623b816080c04cd5df8ba0
+**Review：** PASS
+
+**備註：**
+- docs/usage.md:4884 被自動檢查列為「疑似憑證」，實為 `CLAUDE_CODE_CLIENT_KEY` 環境變數的說明欄位，非實際金鑰，且本次 diff 未觸及該區段，為誤報，不列為 FAIL。
+- 合併單（D-410-merge-platform.md）未載獨立驗收條件；以 lead D-410-lead.md 裁決與 PR 說明為準：四條寫入路徑（/output-style、import、accept-program、mcp logout 的讀取端、local_rules 設定檔）對壞 JSON／讀取失敗／頂層非物件皆回錯誤、非零結束碼、不寫入；不存在或全空白仍視為空物件；錯誤訊息僅含路徑與行列，不含檔案內容；accepted_programs 僅寫入端收嚴（檢查端 load 不動）；寫入採 D-375 原地寫入（inode/權限不變），新檔 0600，斷掉連結新建目標 0600 且連結保留；import 寫入符號連結目標並保留連結，/output-style 拒絕符號連結。上述皆已在 diff 中對應實現。
+- CI（head b70f2e9bc）：oh-my-moda-config --lib 1364、oh-my-moda-agent --lib 1759、oh-my-moda-cli --lib 318、d410_ 7、d375_ 6 全部 PASS；依檢查步驟，CI 已顯示 PASS，不以測試失敗為 FAIL 理由。
+- json_object::write_file 註釋稱「指向尚不存在檔案的連結」，實際會對任何符號連結寫入目標；此處與 import 設計一致，屬註釋不精確，不列為缺陷。
