@@ -60,7 +60,7 @@ pub(crate) fn precheck(hook: &HookCommand, plugin: &PluginHooks) -> Result<(), S
 }
 
 /// 建立資料目錄（已存在則不動，包括符號連結）；Unix 權限 0700。
-fn create_data_dir(dir: &Path) -> std::io::Result<()> {
+pub fn create_data_dir(dir: &Path) -> std::io::Result<()> {
     if std::fs::symlink_metadata(dir).is_ok() {
         return Ok(());
     }

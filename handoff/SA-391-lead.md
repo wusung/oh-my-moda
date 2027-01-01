@@ -1,7 +1,8 @@
 **Task ID:** SA-391
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，涉及安全
-**前置：** D-275（#1116，`3dcb4f9c2`）已在 main。建議等 `SA-427-swe-20262796`、`D-422-swe-20262792` 合入（同改一區），排在 SA-161 第一批之後。
+**前置：** SA-427、D-422、D-432。
+**前置說明：** D-275（#1116，`3dcb4f9c2`）已在 main。建議等 `SA-427-swe-20262796`、`D-422-swe-20262792` 合入（同改一區），排在 SA-161 第一批之後。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-391-swe-<n>`（`<wt>`，分支 `SA-391-swe-<n>`，從 main 建）
 
 # 代理的 `isolation: worktree`：子代理在自己的 worktree 執行（REQ-332 第 3b 批）
