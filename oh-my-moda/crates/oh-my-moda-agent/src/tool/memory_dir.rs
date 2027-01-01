@@ -155,6 +155,10 @@ pub fn symlink_outside(link: &Path, memory_dir: &Path) -> bool {
 
 /// 以 0o700 建立目錄（僅新建目錄受影響，既有目錄權限不變）。
 pub fn create_dir_700(dir: &Path) -> std::io::Result<()> {
+    let newly = matches!(
+        std::fs::metadata(dir),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    );
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -163,13 +167,15 @@ pub fn create_dir_700(dir: &Path) -> std::io::Result<()> {
         builder.mode(0o700_u32);
     }
     builder.create(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let metadata = std::fs::metadata(dir)?;
-        let mut permissions = metadata.permissions();
-        permissions.set_mode(0o700_u32);
-        std::fs::set_permissions(dir, permissions)?;
+    if newly {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let metadata = std::fs::metadata(dir)?;
+            let mut permissions = metadata.permissions();
+            permissions.set_mode(0o700_u32);
+            std::fs::set_permissions(dir, permissions)?;
+        }
     }
     Ok(())
 }
