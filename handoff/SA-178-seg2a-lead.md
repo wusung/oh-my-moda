@@ -67,12 +67,3 @@
 **前置解除（2027-01-01）：** #1169 已合入（`b477c5faef92`），可派，只缺名額。開工前重核行號。
 
 **Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-swe-20262993.md
-
-### seg2a 實作完成（2027-01-01）
-
-- commit：`c56e7a5ccd` `SA-178 seg2a：單一記憶目錄解析與 memory path/list/--bare`（17 檔，+705/-80）。未碰 handoff/；未用 `git add -A`/`git stash`/`git reset --hard`；結尾 `Co-Authored-By: Claude Code <noreply@anthropic.com>`。
-- module_lint：`MODULE-LINT OK 1688`。`memory_dir.rs` 的 inline 測試已拆至獨立 `tool/memory_dir/tests.rs`；無新增違規。
-- cargo check / cargo test：未於本機執行。`cargo_gate.py` 封鎖工作樹內的本機 Rust 編譯（exit 3），且 git-guard 禁止直接呼叫 `~/.cargo/bin/cargo`。編譯與測試須在 GitHub CI 以 `quick_test.py` 驗證。
-- 測試（待 CI）：`python3 -I scripts/py/quick_test.py test oh-my-moda-cli sa178_`（期望項數 > 0）；另跑 `d145_`、`d428_`，以及 `test oh-my-moda-agent memory`。隔離 HOME、127.0.0.1 stub、假金鑰。
-- `docs/usage.md` 已補 `memory path` 與 `list` stderr 註記說明；`docs/notes/swe/SA-178.md` 已記錄 seg2a 清單、決定與尚未做項目（seg2b/seg2c）。
-- 後續：等 CI 測試結果與 lead 審查；seg2b/seg2c 阻塞中，不在此任務處理。

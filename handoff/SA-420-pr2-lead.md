@@ -40,5 +40,3 @@
 ### lead 稽核（2027-01-01）
 
 未派。swe 名額已滿，空出後派。
-
-**Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-swe-20263003.md
