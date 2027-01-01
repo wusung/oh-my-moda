@@ -51,13 +51,15 @@ impl Captured {
     /// 此處只還原 depth／cwd／worktree／output／main_session。
     pub(crate) async fn scope<F: Future>(self, work: F) -> F::Output {
         let Captured {
-            starter: _,
+            starter,
             depth,
             cwd,
             worktree,
             output,
             main_session,
         } = self;
+        // 還原啟動者，使 scope 內的 current_starter() 回傳捕獲的值（不再誤為 Main）。
+        let work = tasks::scope_starter(starter, work);
         depth::scope_depth(depth, async {
             exec_cwd::scope_in(&cwd, async {
                 worktree_state::scope_unit_state(worktree, async {

@@ -45,7 +45,7 @@ fn contain_case_insensitive_and_closing_tags() {
     // 不分大小寫、含結尾標籤。
     assert_eq!(contain("</TASK-NOTIFICATION>"), "&lt;/TASK-NOTIFICATION>");
     assert_eq!(contain("<Task-Id>"), "&lt;Task-Id>");
-    assert_eq!(contain("<result>x</result>"), "&lt;result&gt;x&lt;/result&gt;");
+    assert_eq!(contain("<result>x</result>"), "&lt;result>x&lt;/result>");
     // 未知的標籤不跳脫。
     assert_eq!(contain("<unknown>"), "<unknown>");
 }
