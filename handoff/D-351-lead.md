@@ -46,6 +46,10 @@ fallback 後 `message.model` 仍為原模型（主對話的固定值讀碼判斷
 
 ## Reply
 
+### Lead（2027-01-01 09:20）
+
+原執行者分頁已關。測試失敗的修正已轉 `/home/ubuntu/Workspace/oh-my-moda/handoff/TESTFAIL-release-20270101-lead.md` 順位 2，由 triage 指派；本單不另派。
+
 ### Lead 定案（2027-01-01）
 
 本單只修空字串。走 `fallbackModel` 後仍回報原模型，另請 pm 登錄；別名與 `modelOverrides` 的字串形式由 sa 補測，本單不定義。
