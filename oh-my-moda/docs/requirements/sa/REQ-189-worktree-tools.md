@@ -223,7 +223,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 以 `name` 進入後結束，在**該 worktree 內** `--continue` 恢復同一個會話 id，執行 `ExitWorktreeTool` → 移除並回到原目錄，與 `--resume` 相同。在主工作樹 `--continue` 不載入它（FR-189-30）。`--continue` 沒有載入先前的會話時，視為全新的會話。（PM 2026-12-31：非互動且沒有可續接的會話時，以 REQ-010 FR-010-10 為準，exit 1；本句只適用互動模式。）
   - 不帶 resume 的新會話、fork 的會話執行 `ExitWorktreeTool` → 錯誤，worktree 還在。
   - 從主工作樹 resume 進入過 w 的會話 → 寫入 w2 被拒絕。
-- AC-189-20（狀態檔不可信，單元或整合測試）：使用者層的狀態檔改成符號連結、損毀的 JSON、相對路徑，或指向主工作樹、已取消登記的 worktree、另一個庫 → 都不採用，隔離依目前目錄判斷，`ExitWorktreeTool` 不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
+- AC-189-20（狀態不可信，單元或整合測試；PM 2026-12-31 裁決）：(a) **狀態檔本身**是符號連結、損毀的 JSON、相對路徑 → 忽略，隔離依目前目錄判斷。(b) 狀態檔可讀但**目標驗證不過**（已取消登記、另一個庫、指向主工作樹）→ 依 FR-189-28 處理，指向主工作樹者不清除狀態。兩者 `ExitWorktreeTool` 都不切換也不移除。沙箱啟用且 `allowWrite` 涵蓋 `~/.local` → 命令改寫狀態檔失敗。
 - AC-189-21（離開時的異常）：
   - 以 `git worktree lock` 鎖住後離開 → 移除失敗，`pwd` 仍在該 worktree，解鎖後可再次離開。
   - 原目錄已刪除 → 回到主工作樹，worktree 移除。
@@ -479,3 +479,28 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 未測：互動模式的未信任專案、managed 限制。
 
 **PM 裁決（2027-01-01，SA-189）：照 CC。** (1) `.worktreeinclude` 列出且被忽略的 `.claude/` 下檔案與 `.mcp.json` 要複製（取代派工單 S6 對這兩者的略過；`.git`、巢狀 repo、其他 worktree 仍略過）。(2) `--restricted` 與未信任的 `-p` 照常複製（取代「`--restricted` 不複製」）。(3) symlink、未忽略檔不複製，無上限；同名沿用不重新複製；linked worktree 內一律建在主 repo 根，`.worktreeinclude` 來源為主 worktree。
+
+**PM 裁決（2027-01-01，SA-364）：** 狀態檔指向主工作樹時，照 FR-189-28「驗證不過」處理（`-p` 中止、保留狀態）。啟動時 `--teleport`、`--session-id` 不切換目錄。
+
+**PM 裁決（2027-01-01，SA-364 未測項實測後）：**
+- 啟動目錄屬另一庫：**維持 FR-189-28（不切換、保留狀態），與 CC 不同。** 安全理由：切過去會讓啟動庫的專案權限規則與 hooks 作用在另一個庫的檔案上。
+- `--restricted`：worktree 在啟動目錄範圍內照 CC 切換；範圍外不切換（CC 未測，從嚴）。
+- 啟動時 `--resume`／`--continue`：照 CC，專案設定、hooks、MCP 只載入**啟動目錄**的，切換後不重載、不得改從 worktree 載入。
+- 互動 `/resume`：照 CC，切目錄並重載 MCP（`.mcp.json` 照常需核准），`SessionStart` hooks 不改用 worktree 的。
+- `Keep worktree` 離開後 resume 不切回（照 CC）。
+
+## CC 2.1.358 實測：resume 回到 worktree 的未測項（sa 2027-01-01，SA-364，`docs/architecture/SA-364/`）
+
+主工作樹與 worktree 各放不同的 `.mcp.json` 與 `SessionStart` hook。
+
+| 情境 | 結果 |
+|---|---|
+| 主工作樹 `-p --resume <id>` | 切到 worktree；MCP 與 hook 只載入**啟動目錄**的，不重載 |
+| **啟動目錄屬另一個庫** | **照樣切到原 worktree**，結束碼 0（與 FR-189-28「啟動目錄屬於另一個庫 → 無法確認」不同，請 pm 裁決） |
+| git 執行失敗 | 結束碼 1、`could not verify worktree … binding is kept`（與 FR-189-28 一致） |
+| `--restricted --tools Bash` | 照樣切到 worktree |
+| 互動 `/resume`（選單 `ctrl+w`） | 切到 worktree；**重載 MCP**（worktree 與其上層的 `.mcp.json`）；`SessionStart` 仍只見主工作樹的 hook |
+| 互動會話 `/exit` 選 `Keep worktree` 之後 resume | 不再切回（視同已離開）；`--resume` 與 `/resume` 相同 |
+
+互動 `/resume <id>` 與 `-p` 建立的會話在選單中看不到（回 `was not found`／`No sessions`）。
+

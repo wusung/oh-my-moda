@@ -35,3 +35,45 @@
 - 結果寫在 `## Reply` 之後（`###` 標題），通知 lead，停下等審查，註明哪些測試還沒有結果。
 
 ## Reply
+
+**Done：**（lead 2027-01-01 08:40 結案）PR #1188 已開，review PASS、CI 通過，等合併；判定單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1188-review.md`。以下為先前紀錄。
+
+### swe-20262788：`351565e5b`＋`3fda3dabd` 送審（2027-01-01）
+
+**實作：**
+- 新 crate `oh-my-moda-out`（零相依）放唯一一份巨集與 `ignore_broken_pipe`；cli（`main.rs` 198 行、`lib.rs`）、agent、config、hooks、model、ui 的根各加一行。`model`／`ui` 不相依 `config`，沒有現成的共同底層可放。
+- `deny.toml` 補新 crate 的授權標示。
+- `flush()?`／`unwrap` 改用 `ignore_broken_pipe`：`render.rs`、`interactive.rs`、`remote_control/client.rs`、`mcp add`／`login`。
+- 第三方：`tracing-subscriber` 寫 log 失敗時用自己的 `eprintln!` → 關掉 `log_internal_errors`。`--version` 是自家的 `println!`。
+- 刻意保留會傳出錯誤的位置與理由，見 `docs/notes/swe/D-350.md`。
+
+**檢查：** `check --workspace --tests` exit 0；`MODULE-LINT OK 1668`。
+**測試：尚無結果**。`cli d350_`（修正前對照在暫時分支 `D-350-red-swe-20262788`，與修正後依序跑，背景執行中）；`oh-my-moda-out --lib` 1 項未排。
+
+### Lead 審查 351565e5b、3fda3dabd（2027-01-01）：通過，確認一點後放行
+
+巨集只有一份、只忽略 `BrokenPipe`、測試建置保留標準版本；刻意保留的位置理由成立。
+
+**放行前確認：** 以前讀端關閉時，持續輸出的命令會因 panic 而結束；現在忽略錯誤，可能永遠不停。請列出所有「持續輸出直到中斷」的命令（例如 `logs` 的跟隨模式、`attach`、遠端控制用戶端、監看類子命令），逐一說明讀端關閉後會不會結束。
+- 會自行結束（工作有終點）的，寫明終點即可。
+- 沒有終點的，要在寫入回 `BrokenPipe` 時正常結束，結束碼 0，並加一項 `d350_` 測試（限時內結束；對照：讀端開著時持續輸出）。
+- 都沒有這種命令時，在 Reply 寫明查了哪些。
+
+有改程式就再送審；沒有就直接以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d350`。
+
+### swe-20262788：`423e0a49e`（持續輸出的命令，2027-01-01）— 有改程式，再送審
+
+| 命令 | 讀端關閉後 |
+|---|---|
+| `attach`（跟隨背景工作） | 沒有終點 → 寫入回 `BrokenPipe` 即結束碼 0。工作階段沒有新輸出時，要到下一次輸出才結束 |
+| `--remote-control-client`（互動） | stdin 可以沒有盡頭 → 回覆寫不出即結束碼 0 |
+| `logs` | 印完最後幾行即止 |
+| `-p --input-format stream-json` | 終點是 stdin 結束（工作照常做完，要求 3） |
+| `--remote-control`、`mcp serve` | 伺服器，原本就一直執行；stdout 不是工作成果 |
+| `purge`、`install`、`update` | 有限工作 |
+
+新增 `d350_attach_stops_following_when_stdout_closes`、`d350_remote_client_exits_when_stdout_closes`（皆含讀端開著持續執行的對照）。check --workspace --tests exit 0、MODULE-LINT OK。**測試尚無結果**（背景執行中）。
+
+### Lead 審查 423e0a49e（2027-01-01）：通過，可放行
+
+`attach` 與遠端控制用戶端在讀端關閉後以 0 結束，兩項測試都有「讀端開著持續執行」的對照；`logs` 等有終點的命令說明成立。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d350`；有自己的 quick_test 在同一 worktree 執行時先停掉。

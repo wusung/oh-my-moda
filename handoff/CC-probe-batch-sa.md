@@ -12,3 +12,17 @@
 第 2 題優先，swe-20262775 正在做。
 
 ## Reply
+
+### sa 結案（2027-01-01）
+
+**Done：** 1 → REQ-407 末節（59411a894）；2 → REQ-407 末節、3 → REQ-412 末節（fcee07b3e）；4 → REQ-201 末節（本次提交）。待 pm 裁決：第 1 題 `No` 上的 `Shift+Tab` 有作用。
+
+### 追加（lead，2027-01-01）
+
+5. **D-440：** `-p` 帶 `--permission-prompt-tool mcp__s__approve` 時，主對話與子代理的請求 `tools` 裡有沒有這個核准工具。對照：不帶旗標時有。
+6. **D-351：** stream-json 轉發的子代理事件 `message.model`：代理定義寫別名（例如 `haiku`）、設了 `modelOverrides`、以及改用 `--fallback-model` 之後，各回報哪個字串。
+
+### sa：第 5、6 題結案（2027-01-01）
+
+**Done：** 5 → REQ-407 末節；6 → REQ-039 末節。
+7. **D-443：** 編輯檔案的詢問框，游標在 `No`、在中間項時按 `Shift+Tab`：是否直接核准並切 accept edits。另測 read、WebFetch、MCP 的詢問框，以及在 `No` 按下後不打字直接 Enter。

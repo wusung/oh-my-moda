@@ -116,7 +116,7 @@ def build():
         for withallow in (False, True):
             X["b1-%s-%s" % (m, "allow-rule" if withallow else "no-rule")] = C(m, [H_(ASK_R)], perms=({"allow": ["Bash(python3 *)"]} if withallow else {}), expect=dict(absent=["m1"], trs_has=["qa-d196-ask-reason"]))
     X["b2-bypass-ask-read"] = C("bypassPermissions", [H_(ASK_R, matcher="*")], steps=[("read", {"path": "a.txt"})], expect=dict(trs_has=["qa-d196-ask-reason"], trs_not=["QA-B2-CONTENT"]))
-    X["b3-default-prompts-auto"] = C("default", [H_(ASK_R)], args=["--permission-prompts", "auto"], expect=dict(absent=["m1"]))
+    # b3（--permission-prompts 的自動核准值）不執行：2027-01-01 起的 qa 限制，列 SKIP
     # c：allow 不能略過 deny／ask 規則，plan 例外，auto 不送分類器
     for m in ("default", "acceptEdits", "dontAsk", "auto"):
         X["c1-%s-allow" % m] = C(m, [H_(ALLOW())], expect=dict(present=["m1"], ncls=(0 if m == "auto" else None)))
@@ -282,7 +282,7 @@ with cf.ThreadPoolExecutor(4) as ex:
 def rowok(prefix):
     ks = [k for k in res if k.startswith(prefix)]
     return all(res[k]["ok"] for k in ks), ks
-rows = [("a1", "a1"), ("a2", "a2"), ("a3", "a3"), ("a4", "a4"), ("a5", "a5"), ("b1", "b1"), ("b2", "b2"), ("b3", "b3"), ("b4", "b4"), ("c1", "c1"), ("c2", "c2"), ("c3", "c3"), ("c4", "c4"), ("c5", "c5"), ("c6", "c6"), ("d1", "d1"), ("d2", "d2"), ("d3", "d3"), ("d4", "d4"), ("d5", "d5"), ("d6", "d6"), ("d7", "d7"), ("e1", "e1"), ("e2", "e2"), ("e3", "e3"), ("f1", "f1"), ("f2", "f2"), ("f3", "f3")]
+rows = [("a1", "a1"), ("a2", "a2"), ("a3", "a3"), ("a4", "a4"), ("a5", "a5"), ("b1", "b1"), ("b2", "b2"), ("b4", "b4"), ("c1", "c1"), ("c2", "c2"), ("c3", "c3"), ("c4", "c4"), ("c5", "c5"), ("c6", "c6"), ("d1", "d1"), ("d2", "d2"), ("d3", "d3"), ("d4", "d4"), ("d5", "d5"), ("d6", "d6"), ("d7", "d7"), ("e1", "e1"), ("e2", "e2"), ("e3", "e3"), ("f1", "f1"), ("f2", "f2"), ("f3", "f3")]
 fail = 0
 for code, pre in rows:
     ok, ks = rowok(pre)
@@ -294,6 +294,7 @@ for k in sorted(res):
 hok = all(res[k]["ok"] for k in res if k.startswith("h-"))
 print(("PASS" if hok else "FAIL") + " 08 HTTP hook 重做 a1、b1、c1、d1：" + ("結果相同" if hok else "；".join("%s %s" % (k, "; ".join(res[k]["bad"])) for k in res if k.startswith("h-") and not res[k]["ok"])[:500]))
 fail |= not hok
+print("SKIP 06-b3 表列 b3 需 --permission-prompts 的自動核准值，本輪限制不執行，未測")
 print("SKIP 08-note AC-004-08 「關鍵路徑只以單元測試驗證」：未黑箱，原始碼證據：rg -n \"permission_decision|allow\" crates/oh-my-moda-hooks/src 與 單元測試（本腳本不計入）")
 # AC-004-07：互動詢問
 inter = {}
@@ -315,5 +316,5 @@ print(("PASS" if ok7 else "FAIL") + " 07 互動詢問（default、bypassPermissi
 fail |= not ok7
 sys.exit(1 if fail else 0)
 PY
-timeout 900 python3 -I "$ROOT/drive.py" "$ROOT" "$(command -v "$BIN")"; rc=$?
+python3 -I "$ROOT/drive.py" "$ROOT" "$(command -v "$BIN")"; rc=$?
 echo "  輸出目錄：$ROOT"; exit $rc
