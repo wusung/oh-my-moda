@@ -62,3 +62,12 @@
 3. 在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-375` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## lead 判定（head eaeeec827fc6e6a95dc281d2b82944b49a18f9e7）：兩次 review 的 `replace_content` 缺陷為誤判
+
+回滾呼叫是 `write_over(file, max_len, old)`，函式內 `truncate(new.len())` 的參數 `new` 就是 `old`，所以截到舊長度。實跑 `quick_test.py test oh-my-moda-config --lib in_place`：13 passed（run 53157815262），含 `a_failed_write_restores_the_old_content` 兩個案例。上面的「建議修正點」1、2 作廢。
+
+swe 只做（不改行為、不改測試斷言）：
+1. `in_place.rs` 的 `write_over` 參數 `new` 改名 `content`；`replace_content` 回滾那行加註解「第二個參數只是補齊長度，截短以 old.len() 為準」。
+2. 併入最新 main。
+3. 跑同一 `quick_test`，QUICK PASS 後 `task_pr.py open D-375`，PR 說明寫明上述誤判與 run 連結，供 review 核對。

@@ -21,6 +21,7 @@ STUB_HOLD=<path>    tools/list after STUB_CHANGE creates <path>.started and is
 STUB_MARK_AFTER=<name>  the first tools/call marks tool <name> as requiring user
                     interaction and sends notifications/tools/list_changed
 STUB_EXIT_ON_CALL=1 the server exits instead of answering tools/call
+STUB_REPLY=<text>   text of every tools/call result (default: "called <name>")
 """
 import json
 import os
@@ -87,7 +88,7 @@ def call_tool(mid, params):
     if ENV.get("STUB_MARK_AFTER") and not state["changed"]:
         state["changed"] = True
         send({"method": "notifications/tools/list_changed"})
-    text = "called " + params.get("name", "")
+    text = ENV.get("STUB_REPLY", "called " + params.get("name", ""))
     send({"id": mid, "result": {"content": [{"type": "text", "text": text}]}})
 
 

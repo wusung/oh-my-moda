@@ -284,6 +284,7 @@ mod d408_subagent_send;
 // d382
 // d383
 // d384
+mod d384_plan_write_asks;
 // d385
 // d387
 // d390
@@ -297,6 +298,7 @@ mod d408_subagent_send;
 // d402
 // d403
 // d405
+mod d405_hook_if;
 // d406
 // d407
 // d408
@@ -311,6 +313,7 @@ mod d408_subagent_send;
 // d417
 // d418
 // d419
+// d420
 mod d420_session_start_long;
 // d421
 // d422
@@ -614,6 +617,7 @@ mod sa395_tools_support;
 // sa396
 mod sa403_managed_text;
 mod sa403_version_gate;
+// sa415
 mod sa415_param_rules;
 // sa416
 mod sa416_mcp_user_interaction;
