@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1209-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** cbc4c18e71a157eedeebb8172c2d1384d3bd843d
+**Review：** PASS
+
+判定摘要：單一任務 SA-416（PR #1209，head cbc4c18e71，REQ-402）。逐條核對驗收條件：AC-402-01～05 各有對應測試（sa416_mcp_user_interaction.rs，13 項；d440_subagent_prompt_tool.rs，6 項）並覆蓋對照組（同設定下未標記工具照常執行）；拒絕路徑皆查核假伺服器未收到 tools/call。實作正確性已逐行確認，無可重現缺陷、無驗收條件未達、無安全或資料遺失問題、無流程腳本會讀錯的文件內容（無衝突標記，未動 handoff/）。
+
+備註：
+- 本 tab 無 Bash 權限，未自行執行 cargo check，亦未獨立查詢同一 head 的 remote CI 結果；合併單註明本機 `quick_test.py check oh-my-moda-cli` 於 cbc4c18e7 QUICK PASS。判定未以「測試可能失敗」作為 FAIL 理由。
+- `docs/usage.md:4881` 的「private-key」為自動檢查列出之既存內容，本 diff 未觸碰該行（新增內容在第 6443 行以後），非本 PR 引入，不列為問題。
+- PR 同包含 D-440 相關 commits（子代理 `--permission-prompt-tool`，approver.rs 與 d440_* 測試），為 SA-416 子代理核准流程的共用基礎設施並已一併測試；未改動 scripts／hooks／handoff，不影響合併單格式判定。
+- `McpSession::call` 會在每次呼叫前 `refresh()` 全部伺服器，為設計取捨（為了攔截同一批內後加上的標記），非正確性缺陷，不列為 FAIL。

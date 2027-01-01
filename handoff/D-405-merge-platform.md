@@ -43,3 +43,5 @@ ae93bfa384 D-405: 帶 if 的 hook 不能核准的測試（修正前失敗）
 - 適用設定檔、外掛、代理定義與 HTTP hook。
 
 這是行為變更：依賴帶 `if` 的 hook 自動核准的設定，會改為詢問；`-p` 則依權限規則拒絕。
+
+**已合入：** PR #1165 cd4321d748f4d81a4adf19fafb17dbdf2bed1922（pr_merge.py）
