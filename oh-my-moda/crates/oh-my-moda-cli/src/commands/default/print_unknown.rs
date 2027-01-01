@@ -54,7 +54,9 @@ pub(super) fn apply(
     // 都會因前導 `/` 不匹配而失效（例如 /CODE-REVIEW 與 /code-review）。
     let name_up = name.to_ascii_uppercase();
     let near_existing = registry::COMMANDS.iter().any(|c| {
-        c.name.to_ascii_uppercase() == name_up || name.starts_with(c.name)
+        // c.name 含前導 `/`，比對時須去掉，否則大小寫比對與前綴比對都會失效
+        let cname = &c.name[1..];
+        cname.to_ascii_uppercase() == name_up || name.starts_with(cname)
     });
     if near_existing {
         return None;
