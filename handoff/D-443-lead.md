@@ -81,3 +81,15 @@
 **分兩張 PR（lead）：**
 1. **PR 1（High，現在就做，從 main 建）：** 只加 `deny_item`，游標在 `No` 時 `Shift+Tab` 絕不選定任何核准項目，適用所有詢問種類，包括之後新增的。測試：Write、Edit、cwd 外 Read 在 `No` 上按 `Shift+Tab` → 沒有選定結果、模式不變、檔案沒有寫入；對照：游標在 `Yes` → 切 accept edits。另以互動畫面測一次 Write，以檔案是否存在判定。
 2. **PR 2（SA-441 合入後）：** Bash、MCP 在 `No` 上開啟附加說明。
+
+### Lead 審查 c1490ec5e（2027-01-01）：通過，可放行
+
+所有詢問種類都登記拒絕項，畫面測試以檔案是否存在判定，並有游標在 `Yes` 的對照。請以 Bash 背景執行 `bash /tmp/lead-pr3/restart.sh d443`。第 2 張 PR 等 SA-441 合入。
+
+### Lead（2027-01-01）
+
+第 1 張 PR #1186 已開，review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1186-review.md`），等合併。第 2 張 PR 等 SA-441（#1178）合入後派。
+
+### Lead（2027-01-01 08:50）
+
+SA-441 已合入（`e2b6c5f474b5`），第 2 張 PR 可派，排在 D-447、D-448 與做到一半的分支之後。

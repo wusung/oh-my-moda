@@ -8,6 +8,7 @@
 
 mod agent_files;
 mod checks;
+mod permission_rules;
 mod providers;
 
 use crate::*;
@@ -80,6 +81,8 @@ pub(crate) async fn doctor_report() -> String {
     for w in invalid {
         writeln!(out, "- {w}").unwrap();
     }
+
+    write!(out, "{}", permission_rules::section(&report.issues)).unwrap(); // REQ-401 FR-401-06
 
     // REQ-332 FR-332-03：代理定義檔的略過清單與警告。
     writeln!(out, "\nAgent files").unwrap();

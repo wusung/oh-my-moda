@@ -329,6 +329,7 @@ mod d378_plans_dir_scope;
 // d441
 // d442
 // d443
+mod d420_session_start_long;
 mod doctor;
 mod fork_session;
 mod from_pr;
@@ -624,6 +625,7 @@ mod sa403_version_gate;
 // sa444
 // sa445
 // sa446
+mod sa415_param_rules;
 mod safe_mode;
 mod session;
 mod session_id;

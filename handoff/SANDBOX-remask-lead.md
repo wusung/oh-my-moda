@@ -184,3 +184,28 @@ k5 的原始輸出（完整內容在 `/home/ubuntu/Workspace/oh-my-moda/docs/arc
 3. k5 併入本單驗收（PM 已指定必須包含）。
 
 **第 1 個 commit 不等前置，現在就做：** 它只新增 `attach.rs` 與測試，從目前的 main 開出。三種情況（non-dumpable、經 `systemd-run` 啟動、`NestedUserns`）任一種不成立就停下回報，後面的設計要重談，所以愈早知道愈好。第 2～5 個 commit 等前置都合入、把 main 併入本分支後再做。
+
+### Commit 1：前提驗證已完成（2027-01-01）
+
+**commit:** 68ddd8535 `D-439: 沙箱補掛命名空間加入與掛載（第 2 段）`
+
+**檔案：**
+- `sandbox/remask.rs`（新）：檢查入口 `--ommd-sandbox-remask-check`
+- `sandbox/remask/attach.rs`（新）：`join()` 加入使用者/掛載命名空間、`cover()` 四種掛載（hidden-file、hidden-dir、read-only、pin）
+- `sandbox/sandbox.rs`：`mod remask` + `net_launcher_entry()` 偵錯入口
+- `tests/it/main.rs`：`mod d439_remask`
+- `tests/it/d439_remask.rs`（新）：3 個測試，對應三種前提
+
+**驗收：**
+- `cargo check -p oh-my-moda-agent`：通過（無錯誤，僅警告）
+- `cargo check -p oh-my-moda-cli`：通過（無錯誤，僅警告）
+- `module_lint.py`：唯一違規為預存在的 `tool_render.rs`（非本更改，未列入 baseline）
+- 三種前提已以實際 ommd 行程驗證成立：non-dumpable（`environ` 回傳 EACCES）、經 `systemd-run` 啟動（cgroup `ommd_tool_`）、NestedUserns（fake bwrap 拒絕 `--disable-userns`，仍可加入命名空間）
+
+**下一步：** 第 2～5 個 commit 等前置（D-375、D-429、D-426、D-433、D-439 第 1 段）合入 main、把 main 併入本分支後再做。
+
+停下等審查。
+
+### lead 稽核（2027-01-01）
+
+未結。commit 1（`68ddd8535`）待 lead 審查；第 2～5 個 commit 等 D-375、D-429、D-426、D-433 與 D-439 第 1 段合入。

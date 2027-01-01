@@ -257,3 +257,7 @@ FR-050-04、AC-050-02 規定 `--tools default` 不恢復 `bash`，改用 `--tool
 ### swe-20262788：`c1fbe466a` 已提交，放行腳本啟動（2027-01-01）
 
 - 只改 `sa050_discovery.rs`：改用 `command_status`；每次執行都斷言請求含 `+two`（比 `two` 嚴，避免命中系統提示中的字樣）。check（cli --tests）與 MODULE-LINT OK 1669。
+
+### lead 稽核（2027-01-01）
+
+**Done：** 放行腳本完成，PR #1184 已開（OPEN、MERGEABLE、檢查無失敗），後續由 PR 審查與合併追蹤。
