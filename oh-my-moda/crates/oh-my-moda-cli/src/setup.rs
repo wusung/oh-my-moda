@@ -385,10 +385,15 @@ pub(crate) fn record_current_permission_mode(settings: &Settings) -> Result<(), 
 /// 非背景工作階段的行程原樣回傳 `plan_mode`，不做任何事。
 /// 初始寫回由 `record_current_permission_mode` 在 READO 前完成，此處只綁定 on_change。
 pub(crate) fn attach_background_permission_mode_recorder(
-    _settings: &Settings,
+    settings: &Settings,
     plan_mode: PlanModeState,
 ) -> PlanModeState {
     let Some(record_id) = background_link_record_id() else { return plan_mode };
+    // Absent（無紀錄、無 CLI 旗標）時 apply_mode_with_notice 不寫回（effective = None），
+    // 這裡在 READO 後補寫回 settings.permissions.mode（預設 manual）。
+    if let Err(e) = write_record_permission_mode(&record_id, settings.permissions.mode) {
+        eprintln!("Warning: could not record permission mode: {e}");
+    }
     plan_mode.with_on_change(Arc::new({
         let record_id = record_id.clone();
         move |m| {
