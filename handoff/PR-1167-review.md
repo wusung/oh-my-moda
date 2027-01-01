@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1167-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2cce1ae07d2d01d44cdb0218464d991a8d87b76c
+**Review：** PASS
+
+SA-370-pr1：diff 僅新增 `oh-my-moda-model/src/chat_completions/anthropic/`（request.rs、events.rs、recover.rs、pages.rs、mod.rs，各附 tests.rs）、`chat_completions/mod.rs` 加一行 `mod anthropic;`，以及 `docs/notes/swe/SA-370.md`；cli `tests/it/main.rs` 僅加測試位佔註解。未動到「不可碰」清單（`chat_completions/{client,config,models,protocol}.rs`、`lib.rs`、`anthropic.rs`、`thinking.rs`、`model_access*`、`oh-my-moda-config`）；`Protocol` 無新分支，協定仍不可達，符合 PR 1 安全條件。
+
+與 REQ-326（FR-326-05／09／13）及派工單驗收條件對照：請求只送 model／max_tokens／messages／stream（有內容才送 system／tools，空工具清單不送）；thinking 只回送同 origin、非空簽章的 thinking 與有 data 的 redacted_thinking，索引 ≥ bound_from，一般 Thinking 不送；分頁最多 20 頁，has_more／last_id 與上一頁不同才續讀。以上皆由程式與 sa370_ 單元測試覆蓋，並有「剛好上限 vs 多一」的對照。不信任回應：1024 區塊上限、8 MiB thinking（以整個區塊序列化長度計入，未知欄位亦計量）、固定錯誤文字且不回帶回應內容、型別錯誤不 panic、端點 error 事件原樣通過（金鑰過濾留 PR 2 接線端處理）。
+
+**備註：**
+- cli/tests/it/main.rs 雖列於 PR 1 不可碰，但本 diff 僅加 `// dNNN` / `// saNNN` 位佔註解（TESTLIST，避免鄰近任務插入造成衝突），純註解、無行為改動，不影響編譯與協定可達，不列為 FAIL。
+- PR 1 為純函式，尚未接線：`ended()` 待 PR 2 加到 `Decoder` trait、`translate_prompt` 只取字串內容（圖片變空文字）、`mod.rs` 的 `allow(dead_code)` 待移除，皆為已知排程事項，非本單缺陷。
+- CI lint 失敗（run 53025292553 shellcheck 步驟）與 #1170、#1171 共用，本 diff 無腳本；build／test／其他檢查通過，合入與分支衝突處理由平台腳本另判，不以此作內容審查的 FAIL 理由。
