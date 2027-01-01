@@ -19,3 +19,24 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1180-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0e39a5438c2bf574f6060827a832e82e783de37d
+**Review：** PASS
+
+本單一任務 D-423（PR #1180，並含 D-424 修正）。全部改動已逐行讀完：docs/notes/swe/D-423.md、docs/usage.md、oh-my-moda/crates/oh-my-moda-cli/src/interactive/queued.rs、queued/tests.rs、render.rs、tests/it/d423_paste_limit.rs、tests/it/main.rs。
+
+D-423 驗收條件已達成：`resolve` 改為先對原始輸入行套 PretypeGate 64 KiB 單行上限，再還原貼上佔位符，貼上的內容不論多長都完整送出，不再受單行上限截斷；逐字輸入的長行仍照舊截斷，警告改經 `terminal_output::print`，固定底部區也能看到。整合測試以貼上未達/超過上限、1 MiB、邊界多位元組、含大量貼上的 `/` 命令與 `!` 文字覆蓋；單元測試覆蓋佇列中較早訊息的貼上不截斷。
+
+D-424 驗收條件已達成：`submit` 僅呼叫 `resolve` 一次，快取遺失的通知僅印一行；快取遺失時 `/`、`!` 命令仍被阻擋、原文仍保留在輸入列，行為不變。
+
+`take` 改用 `split_batch` 拆分「最後一則保留原樣、前面訊息還原後送出」，僅為了讓單元測試可拆分驗證，執行行為與原邏輯相同。`render.rs` 的截斷警告改經 `terminal_output::print`。docs/usage.md 補記貼上內容完整送出、64 KiB 上限只套逐字輸入、回合排隊上限行為；docs/notes/swe/D-423.md 補登本輪與 main 衝突的結果、根因與教訓。
+
+合併單記載的驗收條件皆滿足：分支與目前 main 乾淨合併（0e39a5438c 為 merge commit，main 為第二父提交）；quick_test.py test oh-my-moda-cli d42 QUICK PASS（16 passed，0 failed，run 53119418786）。CI 已顯示 PASS，依規則不以測試為 FAIL 理由。
+
+未發現可重現的缺陷、未達成的驗收條件、資料遺失或安全問題；未改到 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、衝突標記、crates/ 外的 .rs；本 PR 未引入憑證。本 PR 未引用 REQ 編號，故無需對照需求文件。
+
+**備註：**
+- docs/usage.md 新增「排隊上限」與既有「上限」兩條對同一 64 KiB 行為的說明略有重疊，屬文件措辭，不影響判定。
+- docs/usage.md:4878 被自動檢查列為「private-key」樣式，實為 mTLS 環境變數說明表的既有內容，本 PR 未觸碰，不列為本審查缺陷。
+- CI 結果僅見於合併單記載（run 53119418786），本 tab 無法獨立重跑，以合併單記載為準。
+- d423_mid_turn_paste_over_limit_stays_in_input 以 `std::thread::sleep` 等閒置，屬測試時序寫法，非缺陷。
