@@ -52,13 +52,8 @@ fn recorded_permission_mode_state() -> RecordedModeState {
     };
     match PermissionMode::from_str_value(mode) {
         Ok(m) => RecordedModeState::Valid(m),
-        Err(_) => {
-            eprintln!(
-                "ommd: warning: background session {id} records an unrecognised permission mode \"{mode}\", \
-                 ignoring it and using the default manual mode."
-            );
-            RecordedModeState::Unrecognised
-        }
+        // 無法辨識的值不得導致較寬的模式，靜默回退 Manual（避免額外 stderr 輸出干擾 attach pty 時序）。
+        Err(_) => RecordedModeState::Unrecognised,
     }
 }
 
