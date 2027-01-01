@@ -60,6 +60,14 @@
 
 ## Reply
 
+### lead 稽核（2027-01-01）
+
+未派。等 D-428（PR #1169，有衝突）合入。
+
+**前置解除（2027-01-01）：** #1169 已合入（`b477c5faef92`），可派，只缺名額。開工前重核行號。
+
+**Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-swe-20262993.md
+
 ### seg2a 實作完成（2027-01-01）
 
 - commit：`c56e7a5ccd` `SA-178 seg2a：單一記憶目錄解析與 memory path/list/--bare`（17 檔，+705/-80）。未碰 handoff/；未用 `git add -A`/`git stash`/`git reset --hard`；結尾 `Co-Authored-By: Claude Code <noreply@anthropic.com>`。
