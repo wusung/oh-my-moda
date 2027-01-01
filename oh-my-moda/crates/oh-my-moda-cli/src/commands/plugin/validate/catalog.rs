@@ -86,6 +86,23 @@ fn show_url(url: &str) -> String {
         .unwrap_or_else(|| printable(url))
 }
 
+/// Hook 的 `command` 內容可能是明文憑證（SA-348：輸出不得洩漏金鑰）。疑似金鑰不原樣列在 `Provides`，改以 `<redacted>` 顯示；一般命令照 `printable` 輸出，與 CC 2.1.358 對齊。
+fn display_command(command: &str) -> String {
+    if is_likely_credential(command) {
+        "<redacted>".to_string()
+    } else {
+        printable(command)
+    }
+}
+
+/// 命令的第一個 token 以金鑰常見前綴（如 Anthropic `sk-` 開頭的 API 金鑰）開頭，視為疑似明文憑證。
+fn is_likely_credential(command: &str) -> bool {
+    command
+        .split_whitespace()
+        .next()
+        .is_some_and(|token| token.starts_with("sk-"))
+}
+
 /// 收集外掛的 Provides / Runs / Hosts 資料。
 pub fn collect(path: &Path) -> Catalog {
     let mut cat = Catalog::default();
@@ -112,7 +129,9 @@ pub fn collect(path: &Path) -> Catalog {
                 }
                 _ => cat.provides_hooks.push(format!(
                     "hooks: {} {} command \"{}\"",
-                    hook.event, hook.group.matcher, printable(&cmd.command)
+                    hook.event,
+                    hook.group.matcher,
+                    display_command(&cmd.command)
                 )),
             }
         }

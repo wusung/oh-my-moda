@@ -50,6 +50,65 @@ fn collect_hook_mcp_skill_command_fills_all_fields() {
     assert_eq!(cat.hosts, vec!["example.com", "example.org"]);
 }
 
+/// SA-348：hook `command` 若疑似明文憑證（`sk-` 開頭），不原樣列在 `Provides`。
+#[test]
+fn command_hook_credential_is_redacted() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("p");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(root.join("skills/a")).unwrap();
+    fs::write(
+        root.join("skills/a/SKILL.md"),
+        "---\nname: a\ndescription: d\n---\nbody\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("hooks/hooks.json"),
+        r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"sk-fake-secret"}]}]}}"#,
+    )
+    .unwrap();
+    let cat = collect(&root);
+    assert_eq!(
+        cat.provides_hooks,
+        vec![r#"hooks: Stop  command "<redacted>""#],
+        "{:?}",
+        cat.provides_hooks
+    );
+    assert!(
+        !cat.provides_hooks
+            .iter()
+            .any(|line| line.contains("sk-fake-secret")),
+        "{:?}",
+        cat.provides_hooks
+    );
+}
+
+/// 非憑證命令原樣輸出（與 CC 2.1.358 對齊）。
+#[test]
+fn command_hook_plain_command_is_printed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("p");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(root.join("skills/a")).unwrap();
+    fs::write(
+        root.join("skills/a/SKILL.md"),
+        "---\nname: a\ndescription: d\n---\nbody\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("hooks/hooks.json"),
+        r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"./h.sh --x"}]}]}}"#,
+    )
+    .unwrap();
+    let cat = collect(&root);
+    assert_eq!(
+        cat.provides_hooks,
+        vec![r#"hooks: PreToolUse Bash command "./h.sh --x""#],
+        "{:?}",
+        cat.provides_hooks
+    );
+}
+
 #[test]
 fn collect_marketplace_returns_empty() {
     let dir = tempfile::tempdir().unwrap();
