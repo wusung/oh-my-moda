@@ -58,6 +58,15 @@ impl Tool for GlobTool {
             .map(|v| v.to_string())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
 
+        // sort / limit 不是 Glob 的參數（與 Claude Code 對齊）；傳入回 InputValidationError（FR-250-05-02/03）。
+        for key in ["sort", "limit"] {
+            if args.get(key).is_some() {
+                return Err(anyhow::anyhow!(
+                    "Glob failed due to the following issue:\nAn unexpected parameter `{key}` was provided"
+                ));
+            }
+        }
+
         let hidden = Arc::clone(hidden);
         super::blocking::run(move |cancelled| {
             if cancelled.is_cancelled() {
