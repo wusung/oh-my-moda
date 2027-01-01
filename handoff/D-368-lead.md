@@ -43,7 +43,7 @@ pm 裁決：`OMMD_CUSTOM_HEADERS`、`ANTHROPIC_CUSTOM_HEADERS` 照 Claude Code�
 
 ### Lead 補充（2027-01-01）：延後派工
 
-**前置：** D-382、D-422、SA-050 第 2 批合入 main 後才派。三者都改 `repo_git.rs`，D-422 還把執行方式拆成 `Plan`；`git config` 的查詢命令也要改用 `internal_command`。
+**前置：** #1164、#1162、#1184。即 D-382、D-422、SA-050 第 2 批合入 main 後才派。三者都改 `repo_git.rs`，D-422 還把執行方式拆成 `Plan`；`git config` 的查詢命令也要改用 `internal_command`。
 
 ## Reply
 

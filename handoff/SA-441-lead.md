@@ -75,3 +75,7 @@
 ### Lead（2027-01-01）
 
 **Done：** PR #1178 review PASS（`/home/ubuntu/Workspace/oh-my-moda/handoff/PR-1178-review.md`），等合併。尚未合入，不標 Deployed。
+
+### Lead（2027-01-01 08:50）
+
+PR #1178 已合入 main（`e2b6c5f474b5`），報告 `docs/test-reports/SA-441.md`。backlog 維持 `In Progress`，rc 部署驗收後才標 `Deployed`。D-443 第 2 張 PR 的前置已滿足。

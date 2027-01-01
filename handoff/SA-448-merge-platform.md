@@ -1,10 +1,10 @@
 **Task ID:** SA-448
-**PR:** #1197 https://github.com/wusung/oh-my-moda/pull/1197
+**PR:** #1202 https://github.com/wusung/oh-my-moda/pull/1202
 **分支：** SA-448-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-448-swe-20262796
-**Head：** 03b4a0a7cafea20a6b15531dd8037e3c37caeacc
+**Head：** 469ab0f133820eee15cf70d4809ca7e7ab89c44a
 **標題：** -p 不存在的斜線命令附 system-reminder
-**開立：** task_pr.py 2027-01-01 07:59:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 09:30:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-448：`-p` 收到不存在的斜線命令時，原文照送模型，並在開頭附 system-reminder，結束碼 0（對齊 Claude Code）。
