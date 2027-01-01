@@ -354,9 +354,20 @@ pub(crate) fn background_link_record_id() -> Option<String> {
 /// `store.save` 以暫存檔＋改名原子寫入，不會產生殘缺紀錄）（D-397）。
 pub(crate) fn write_record_permission_mode(id: &str, mode: PermissionMode) -> Result<(), String> {
     let store = BackgroundSessionStore::with_default_dir();
+    eprintln!("D397 DEBUG write_record_permission_mode: id = {id}, mode = {:?}, store dir = {:?}", mode, store.dir());
     let mut record = store.find_or_err(id)?;
+    eprintln!("D397 DEBUG write_record_permission_mode: found record, old permission_mode = {:?}", record.permission_mode);
     record.permission_mode = Some(mode_to_string(mode));
-    store.save(&record)
+    match store.save(&record) {
+        Ok(()) => {
+            eprintln!("D397 DEBUG write_record_permission_mode: save OK");
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("D397 DEBUG write_record_permission_mode: save ERR: {e}");
+            Err(e)
+        }
+    }
 }
 
 /// 將 `PermissionMode` 序列化為設定檔／紀錄使用的字串（`manual`、`plan`、`bypassPermissions`…）。
@@ -376,7 +387,11 @@ fn mode_to_string(mode: PermissionMode) -> String {
 /// 有效權限模式寫回紀錄（供 attach/respawn 在 READO 前完成寫回，避免
 /// pty 關閉前寫回尚未完成）。
 pub(crate) fn record_current_permission_mode(settings: &Settings) -> Result<(), String> {
-    let Some(record_id) = background_link_record_id() else { return Ok(()) };
+    let Some(record_id) = background_link_record_id() else {
+        eprintln!("D397 DEBUG record_current_permission_mode: background_link_record_id() = None");
+        return Ok(());
+    };
+    eprintln!("D397 DEBUG record_current_permission_mode: record_id = {record_id}, writing mode = {:?}", settings.permissions.mode);
     write_record_permission_mode(&record_id, settings.permissions.mode)
 }
 
