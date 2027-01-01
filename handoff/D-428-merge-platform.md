@@ -2,9 +2,9 @@
 **PR:** #1169 https://github.com/wusung/oh-my-moda/pull/1169
 **分支：** D-428-swe-20262775
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-428-swe-20262775
-**Head：** a97fe12eed92845b47e61d6d4cbc4621853c1290
+**Head：** 3b290a3b98cc8e7447b184b1abc2098cc8be6b5a
 **標題：** 偽造的 .git 檔不能再存取別的專案的記憶
-**開立：** task_pr.py 2027-01-01 10:26:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 11:33:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-428

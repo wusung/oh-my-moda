@@ -2,9 +2,9 @@
 **PR:** #1176 https://github.com/wusung/oh-my-moda/pull/1176
 **分支：** D-411-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-411-swe-20262792
-**Head：** d76d9f9e0a2d753cac729353dc26c2411e9c412e
+**Head：** 711db31196373f144dbaddbf38bfb2db303fd1ab
 **標題：** 送出模型請求前一律檢查 deniedModels
-**開立：** task_pr.py 2027-01-01 09:47:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 11:50:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-411
@@ -18,10 +18,10 @@
 
 每個入口的測試都跑兩次，只改封鎖的名稱：封鎖目標時假伺服器收不到該模型，改封鎖別的模型時收得到。
 
-Commit `d76d9f9e0`（其他相關測試由本 PR 的 CI 執行）：
+Commit `711db3119`（其他相關測試由本 PR 的 CI 執行）：
 
-- oh-my-moda-model `--lib`：214 項通過（run 53070412208）
-- oh-my-moda-agent `--lib`：1743 項通過（run 53070670694）
-- oh-my-moda-cli `d411_`：13 項通過（run 53071025107）
+- oh-my-moda-model `--lib`：214 項通過（run 53083807952）
+- oh-my-moda-agent `--lib`：1744 項通過（run 53084032211）
+- oh-my-moda-cli `d411_`：13 項通過（run 53084264594）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

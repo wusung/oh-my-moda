@@ -8,8 +8,7 @@ lead 定案）。起因：PR #1059、#1060 各自 CI 通過，合併到 main 後
   2. 該 head 的 CI run 建立（created_at）之後，main 有新合入的 commit 改到 *.rs 或 Cargo.toml。「建立當時的 main」＝origin/main 第一親代上
      committer 時間不晚於 created_at 的最新 commit；之後到 origin/main 之間的 commit 即新合入。
 檢查：.github/workflows/merge-check.yml（workflow_dispatch：main、head 的 40 位 SHA 與 nonce）＝checkout main、合併 head、cargo check --workspace --tests。
-不阻塞：觸發後回 PR WAIT，之後各輪查結果。同一時間只有一支 Rust PR 持有檢查名額，其他 Rust PR 等它（_holder，上限 HOLD 秒）。狀態 .pump/merge-check-<n>-<head12>-<main12>（JSON）；main 之後的合入沒有 Rust 改動 → 沿用該筆
-（含通過結果）；又合入 Rust 改動 → 重新檢查。--status 模式只讀，不 fetch、不觸發、不寫檔。
+不阻塞：觸發後回 PR WAIT，之後各輪查結果。同一時間只有一支 Rust PR 持有檢查名額（_holder，上限 HOLD 秒）：檢查通過（result="pass"）且結果仍可沿用、未超過 HOLD、且尚未併入 main 的 PR 繼續持有名額，直到併入 main 或結果失效（過期／主線有新 Rust 改動／非 pass）為止，其他 Rust PR 得 wait。狀態 .pump/merge-check-<n>-<head12>-<main12>（JSON）；main 之後的合入沒有 Rust 改動 → 沿用該筆（含通過結果）；又合入 Rust 改動 → 重新檢查。--status 模式只讀，不 fetch、不觸發、不寫檔。
 結果：
   success → 放行。
   合併衝突（「合併」步驟失敗且 log 有 CONFLICT）或編譯錯誤（「編譯」步驟失敗且 log 有 ^error）→ main 本身壞（main_broken.main_state 為
@@ -91,11 +90,17 @@ def _reusable(ctx, n, head, target):
     return max(found, key=lambda r: r.get("at") or 0, default=None)
 
 
-def _holder(ctx):
+def _holder(ctx, target):
     """正在佔用檢查名額的 PR 編號；沒有 → ""。
 
     同一時間只讓一支 Rust PR 檢查，其他 Rust PR 不合併：否則別支一合併，main 就多出 Rust 改動、檢查作廢重跑
-    （2026-01-01 #1126 近兩小時沒進展）。最早開始者持有；超過 HOLD 沒有再觸發（PR 關閉、CI 失敗而不再輪到）→ 失效。
+    （2026-01-01 #1126 近兩小時沒進展）。持有條件：
+    - result="pending"（檢查進行中），或
+    - result="pass" 且結果仍可沿用（_reusable：自 record.main 到 target 無新 Rust 改動）、
+      未超過 HOLD、且尚未併入 main（head 不是 target 的祖先）。
+    最早開始者持有；超過 HOLD、已併入 main、或結果不再可沿用 → 立即釋放（不等 HOLD）。
+    這樣通過檢查但因其他閘門（review FAIL、衝突、CI 失敗、user-merge、暫緩合併、PR 已關閉）
+    合不了的 PR，其紀錄一旦被失效（result 不再為 pass、過期、不可沿用、已併入），名額即釋放給下一支 PR。
     """
     per = {}
     for p in ctx.pump_dir.glob("merge-check-*"):
@@ -105,10 +110,23 @@ def _holder(ctx):
         except (OSError, ValueError):
             continue
     live = []
+    now = time.time()
     for n, rows in per.items():
         rows = [r for r in rows if isinstance(r, dict) and time.time() - (r.get("at") or 0) < HOLD]
-        if rows and max(rows, key=lambda r: r["at"]).get("result") == "pending":
-            live.append((min(r["at"] for r in rows), n))
+        if not rows:
+            continue
+        latest = max(rows, key=lambda r: r["at"])
+        result = latest.get("result")
+        if result == "pending":
+            live.append((latest["at"], n))
+        elif result == "pass":
+            main_sha = latest.get("main")
+            head = latest.get("head")
+            if (main_sha and HEX40.match(str(main_sha))
+                    and ctx.git("merge-base", "--is-ancestor", main_sha, target)[0] == 0
+                    and not _rust_commits(ctx, main_sha, target)
+                    and not (head and ctx.git("merge-base", "--is-ancestor", head, target)[0] == 0)):
+                live.append((latest["at"], n))
     return min(live)[1] if live else ""
 
 
@@ -242,12 +260,12 @@ def gate(m, n, base, run):
     ctx, head = m.ctx, m.head
     if not _pr_touches_rust(ctx, base, head):
         return None
-    holder = _holder(ctx)
-    if holder and holder != str(n):
-        return "wait", f"合併結果編譯檢查：等 PR #{holder} 的檢查完成（期間其他 Rust PR 不合併）"
     target, err = _target(ctx, m.mode != "status")
     if err:
         return "wait", f"合併結果編譯檢查：{err}"
+    holder = _holder(ctx, target)
+    if holder and holder != str(n):
+        return "wait", f"合併結果編譯檢查：等 PR #{holder} 的檢查完成（期間其他 Rust PR 不合併）"
     if not _rust_commits(ctx, head, target):
         return None
     rec = _reusable(ctx, n, head, target)

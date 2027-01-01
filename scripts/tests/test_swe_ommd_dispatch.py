@@ -164,6 +164,48 @@ class Dispatch(unittest.TestCase):
         st = subprocess.run(["git", "-C", str(self.root), "status", "--porcelain"], capture_output=True, text=True, check=True, env=ENV)
         self.assertEqual(st.stdout, "")
 
+    def test_prereq_no_lead_line(self):
+        (self.root / "handoff/D-1-lead.md").write_text("背景：待 D-9 合併後再派。\n", encoding="utf-8")
+        self.assertTrue(self.go("D-1").startswith("OK D-1"))
+
+    def test_prereq_none(self):
+        (self.root / "handoff/D-1-lead.md").write_text("**前置：無**。D-9 合併後再說。\n", encoding="utf-8")
+        self.assertTrue(self.go("D-1").startswith("OK D-1"))
+
+    def test_prereq_id_satisfied(self):
+        (self.root / "handoff/D-1-lead.md").write_text("**前置：D-9。說明文字不解析。\n", encoding="utf-8")
+        self.merged = ["D-9-swe-1"]
+        self.assertTrue(self.go("D-1").startswith("OK D-1"))
+
+    def test_prereq_id_unmet_then_skips_next(self):
+        (self.root / "handoff/D-1-lead.md").write_text("**前置：D-9**。\n", encoding="utf-8")
+        self.assertIn("SKIP", self.go("D-1"))          # 無已合併 PR
+        self.merged = ["D-9-swe-1"]
+        self.assertTrue(self.go("D-1").startswith("OK D-1"))
+        self.heads = ["D-9-swe-2"]                      # 有 OPEN PR 也未滿足
+        self.assertIn("SKIP", self.go("D-1"))
+        self.heads = []
+        self.merged = []                               # 前置再度未滿足
+        self.assertTrue(self.go("next").startswith("OK D-4"))  # D-1 讓位給下一張
+
+    def test_prereq_pr_satisfied(self):
+        (self.root / "handoff/D-1-lead.md").write_text("**前置：#11**。\n", encoding="utf-8")
+        real = self.saved[4]
+        D.run = lambda *c, **k: (0, '{"state": "MERGED"}', "") if (c and c[0] == "gh" and len(c) > 2 and c[2] == "view") else real(*c, **k)
+        self.assertTrue(self.go("D-1").startswith("OK D-1"))
+
+    def test_prereq_pr_unmet(self):
+        (self.root / "handoff/D-1-lead.md").write_text("**前置：#11**。\n", encoding="utf-8")
+        real = self.saved[4]
+        D.run = lambda *c, **k: (0, '{"state": "OPEN"}', "") if (c and c[0] == "gh" and len(c) > 2 and c[2] == "view") else real(*c, **k)
+        self.assertIn("SKIP", self.go("D-1"))
+
+    def test_prereq_unparseable(self):
+        (self.root / "handoff/D-1-lead.md").write_text("**前置：xxx**。\n", encoding="utf-8")
+        self.assertIn("SKIP", self.go("D-1"))
+        (self.root / "handoff/D-1-lead.md").write_text("**前置：**。\n", encoding="utf-8")
+        self.assertIn("SKIP", self.go("D-1"))
+
 
 if __name__ == "__main__":
     unittest.main()
