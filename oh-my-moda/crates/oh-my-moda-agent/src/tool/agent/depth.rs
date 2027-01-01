@@ -29,14 +29,15 @@ pub async fn scope_child<F: Future>(fut: F) -> F::Output {
     NESTED_DEPTH.scope(next, fut).await
 }
 
-/// 解析 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`。去空白後是 1 以上的整數才採用；
-/// 沒設、空字串、`0`、負數、非數字都用預設 `DEFAULT_LIMIT`。
+/// 解析 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`。去空白後是 1 以上、只含數字的整數才採用；
+/// 沒設、空字串、`0`、帶正負號、非數字都用預設 `DEFAULT_LIMIT`。
 pub fn parse_limit(value: Option<&str>) -> usize {
     let Some(v) = value else {
         return DEFAULT_LIMIT;
     };
     let trimmed = v.trim();
-    if trimmed.is_empty() {
+    // `parse` 接受開頭的 `+`，條文只接受數字（FR-332-26）。
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
         return DEFAULT_LIMIT;
     }
     match trimmed.parse::<usize>() {

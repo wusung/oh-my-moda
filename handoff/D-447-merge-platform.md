@@ -19,3 +19,5 @@
 修法：pass 但結果仍可沿用、未超過 HOLD 且 head 尚未併入 main 時繼續持有名額；pass 但已併入 main、過期、不可沿用、非 pass 或紀錄被移除（PR 已關閉）→ 立即釋放，其他 Rust PR 立即取得，不等 HOLD。
 
 規則已同步進 scripts.md 與 lifecycle.md 第 5a 步。
+
+**已合入：** PR #1207 cd590c5d7ff83b52255740bd56a48239fd84b8bc（pr_merge.py）
