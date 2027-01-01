@@ -2,9 +2,9 @@
 **PR:** #1219 https://github.com/wusung/oh-my-moda/pull/1219
 **分支：** SA-178-swe-20262993
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-178-swe-20262993
-**Head：** 5238b03736654f53aa2400b3d62b06634a667119
-**標題：** SA-178 seg2a：單一記憶目錄解析與 memory path/list/--bare（修正 merge-guard FAIL）
-**開立：** task_pr.py 2027-01-02 01:57:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 03d17e540473f2d2efed7f63a1639eca8ff1b061
+**標題：** SA-178 seg2a：單一記憶目錄解析與 memory path/list/--bare（修正 merge-guard FAIL、CI FAIL project_key_for_non_ascii）
+**開立：** task_pr.py 2027-01-02 02:51:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## Task ID
@@ -19,7 +19,8 @@ SA-178-swe-20262993
 ## 派工單
 handoff/SA-178-seg2a-lead.md（絕對路徑：/home/ubuntu/Workspace/oh-my-moda-wt/SA-178-swe-20262993/handoff/SA-178-seg2a-lead.md）
 
-## commits（main..HEAD，皆為 seg2a 修 + merge-guard 修正＋本次修正）
+## commits（main..HEAD）
+03d17e5404 SA-178: 修正 memory_dir 測試 project_key_for_non_ascii 期待值（/中文/路徑 應為 6 個 -）；補寫 swe-20263021 筆記
 5238b03736 SA-178: 修正 create_dir_700：僅新建目錄設 0o700，既有目錄權限不變；補寫 swe-20263016 筆記
 c485877e1a SA-178: 修正 PR #1219 merge-guard FAIL，handoff/ 還原至 merge-base d926e81b3e；補寫 swe-20263011 筆記
 7f97257d8c SA-178: 修正 PR #1219 merge-guard FAIL，還原 handoff/ 目錄至 merge-base
@@ -32,18 +33,18 @@ fce6fb7919 SA-178 seg2a：修復 symlink read/write 預期失敗的斷言
 999ad7fe48 SA-178 seg2a：修復測試中臨時值被提前釋放的編譯錯誤（E0716）
 93472e8703 SA-178 seg2a：修復 commands/memory.rs 移動語義與測試 Path.len 編譯錯誤
 525c47d6f4 SA-178 seg2a：修復測試檔案中 &String 與 &str 陣列型別錯誤
-c140e749c5 SA-178 seg2a：再修 block_gate as_deref 與 memory_dir DirBuilderExt 編�錯誤
+c140e749c5 SA-178 seg2a：再修 block_gate as_deref 與 memory_dir DirBuilderExt 編譯錯誤
 be053bc1e8 SA-178 seg2a：修復 block_gate 與 memory_dir 編譯錯誤
 679e40d1c7 SA-178 seg2a：記錄 seg2a 實作完成與測試步驟
 c56e7a5ccd SA-178 seg2a：單一記憶目錄解析與 memory path/list/--bare
 
 ## 本次修正與原因
-- review agent FAIL（head c485877e1a）：`create_dir_700`（crates/oh-my-moda-agent/src/tool/memory_dir.rs:157-175）會無條件把既有目錄權限改為 0o700，違反 seg2a AC-1「新建目錄 0o700、既有目錄權限不變」。修正為：建立前以 `metadata()` 判斷是否新建（NotFound 視為新建），只有新建目錄才設 0o700；既有目錄權限不動。
-- 同 commit 補寫 docs/notes/swe/SA-178.md `## 2027-01-02 swe-20263016` 筆記（結果／根因／教訓）。
-- merge-guard FAIL：PR #1219 頭 commit 曾帶入 handoff/ 異動，已以 `git checkout d926e81b3e -- handoff/` 還原至 merge-base；驗證 `git diff d926e81b3e..HEAD -- handoff/` 為空，task PR 不再攜帶交接單異動。
+- CI FAIL `oh_my_moda_agent::tool::memory_dir::tests::project_key_for_non_ascii`（run 53176763666，head 5238b03736）：測試檔 `tests.rs` 斷言期待值錯誤。`/中文/路徑` 含 6 個非 ascii 英數的 UTF-16 代碼單元，依 AC-3 應產生 `------`，舊斷言期待 `--`，與實作不符。改 `tests.rs` 期待值為 `------`；實作未動，與 AC-3 長鍵 ≤200 原樣一致。
+- 同 commit 補寫 `docs/notes/swe/SA-178.md` `## 2027-01-02 swe-20263021` 筆記（結果／根因／教訓）。
 - CI FAIL `sa376_mtls::endpoint_refuses_without_a_client_certificate` 屬 SA-377，非本任務範圍，不實作（範圍規則第 7 點；詳見 handoff/SA-178-verify-fail.md）。
+- merge-guard：`git diff d926e81b3e..HEAD -- handoff/` 為空，task PR 不攜帶交接單異動。
 - 與 main 已合併解決衝突（merge commit 1af41b2e37，不 rebase；依 handoff step 13）。
-- CI：`oh-my-moda-agent` 本機編譯 QUICK PASS（HEAD 5238b0373）；`oh-my-moda-cli` seg2a 整合測試 GitHub QUICK PASS（run 53176341504），sa178_seg2a_dir 11 passed；0 failed。
+- CI：`oh-my-moda-agent` `project_key_for_non_ascii` GitHub QUICK PASS（run 53183219650，1 passed；0 failed）。
 
 ## 驗收條件（seg2a）
 1. resolve_memory_dir 統一解析記憶目錄，優先序：`--project` > `OMMD_MEMORY_DIR`（含 `OMD_` 舊名）> `<HOME>/.claude/projects/<key>/memory`；新建目錄 0o700、既有目錄權限不變。
