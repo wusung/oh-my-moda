@@ -283,6 +283,7 @@ mod d378_plans_dir_scope;
 mod d408_subagent_send;
 // d382
 // d383
+mod d383_skill_allow_trust;
 // d384
 mod d384_plan_write_asks;
 // d385
