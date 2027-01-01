@@ -8,36 +8,49 @@ const LIMIT: usize = 64 * 1024;
 #[derive(Debug, Default)]
 pub struct Filter {
     held: Vec<u8>,
-    /// 目前這一行已確定不是提示行。
+    /// 目前這一行已確定不是提示行，其餘位元組直接通過。
     passing: bool,
 }
 
 impl Filter {
     /// 處理一段輸出，可送出的部分附加到 `out`。
+    ///
+    /// `held` 內可能殘留上一段輸出的未完行；這裡會先把 `held` 內已換行的完整行
+    /// 逐一判斷，避免標誌行被切到兩段輸出內而因「整段不像標誌行」而誤通過。
     pub fn push(&mut self, chunk: &[u8], out: &mut Vec<u8>) {
-        for piece in chunk.split_inclusive(|&b| b == b'\n') {
-            let ends = piece.ends_with(b"\n");
-            if self.passing {
-                out.extend_from_slice(piece);
-                self.passing = !ends;
-                continue;
+        self.held.extend_from_slice(chunk);
+        loop {
+            let Some(nl) = self.held.iter().position(|&b| b == b'\n') else { break };
+            if !is_hint(&self.held[..=nl]) {
+                out.extend_from_slice(&self.held[..=nl]);
             }
-            self.held.extend_from_slice(piece);
-            if ends {
-                self.finish(out);
-            } else if self.held.len() > LIMIT || !may_be_hint(&self.held) {
-                out.append(&mut self.held);
-                self.passing = true;
-            }
+            self.held.drain(..=nl);
+            self.passing = false;
         }
+        if self.held.is_empty() {
+            return;
+        }
+        if self.passing {
+            out.append(&mut self.held);
+            return;
+        }
+        if self.held.len() > LIMIT || !may_be_hint(&self.held) {
+            out.append(&mut self.held);
+            self.passing = true;
+        }
+        // 否則繼續暫存未完的可能標誌行，等下一個換行或串流結束。
     }
 
     /// 判定暫存的一行（換行或串流結束時）。
     pub fn finish(&mut self, out: &mut Vec<u8>) {
-        if self.held.len() > LIMIT || !is_hint(&self.held) {
+        if self.held.is_empty() {
+            return;
+        }
+        if self.passing || !is_hint(&self.held) {
             out.append(&mut self.held);
         }
         self.held.clear();
+        self.passing = false;
     }
 }
 

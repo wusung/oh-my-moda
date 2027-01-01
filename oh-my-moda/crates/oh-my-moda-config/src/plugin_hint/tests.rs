@@ -49,3 +49,26 @@ fn sa444_releases_other_text_before_the_line_ends() {
     filter.push(b"Password: ", &mut out);
     assert_eq!(out, b"Password: ");
 }
+
+/// 標誌行被切到兩次 push：前一段只含不完整的 `<claude-code-hint` 前綴，
+/// 下一段補齊標誌並接了其他文字，整段不得誤作一般文字通過。
+#[test]
+fn sa444_hint_split_across_chunks_is_removed() {
+    let (mut filter, mut out) = (Filter::default(), Vec::new());
+    filter.push(b"<claude-code-h", &mut out);
+    assert!(out.is_empty(), "未完前綴不應輸出：{:?}", String::from_utf8_lossy(&out));
+    filter.push(b"int v=\"1\" />\nplain-fail\n", &mut out);
+    filter.finish(&mut out);
+    assert_eq!(out, b"plain-fail\n", "{:?}", String::from_utf8_lossy(&out));
+}
+
+/// 確定不是標誌前綴的未完行應立即通過，不要等到串流結束。
+#[test]
+fn sa444_non_hint_partial_line_passes_immediately() {
+    let (mut filter, mut out) = (Filter::default(), Vec::new());
+    filter.push(b"<claude-code-x", &mut out);
+    assert_eq!(out, b"<claude-code-x", "{:?}", String::from_utf8_lossy(&out));
+    filter.push(b"more\nkeep\n", &mut out);
+    filter.finish(&mut out);
+    assert_eq!(out, b"<claude-code-xmore\nkeep\n", "{:?}", String::from_utf8_lossy(&out));
+}
