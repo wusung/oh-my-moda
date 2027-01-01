@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1175-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fc0e02b1136106b6261619fb90523eb608c1f6a6
+**Review：** PASS
+
+D-416：`oh-my-moda-config/src/settings/hook_policy.rs` `apply` 另以 `evaluate(&switches, &others, false)` 求狀態列範圍（第三參數 `false` 使 `--bare` 不納入狀態列限制，符合 AC-4）；對 managed／file 兩層，`status_scope.runs(layer)` 為 false 時將 `settings.statusline` 重設為預設，實作 FR-167-14 / AC-167-15：
+- managed `disableAllHooks: true` → 所有層狀態列命令均不執行（AC-1）。
+- `allowManagedHooksOnly` 生效，或非 managed `disableAllHooks` 合併後為 true → 僅保留 managed 的 `statusLine`；managed 未設定則停用且不警告（AC-2）。
+- 專案層 `disableAllHooks: false` 視為未設定，不能解除使用者停用；會話中重讀後限制仍在（AC-3）。
+
+新增測試 `d416_status_line_policy.rs` 六項（d416_managed_disable_all_hooks_stops_every_status_line、d416_allow_managed_hooks_only、d416_non_managed_disable_all_hooks、d416_project_false_does_not_lift_user_disable、d416_reload_keeps_the_restriction、d416_bare_still_runs_the_user_status_line）已於 head fc0e02b QUICK PASS（6 passed / 0 failed，GitHub run 53107747281），CI 已顯示 PASS，不得以「測試會失敗」作為 FAIL 理由。`tests/it/main.rs` 已登記 `mod d416_status_line_policy`；checks.md 確認：無衝突標記、無巢狀重複目錄、無備份/暫存檔、未動 scripts／hooks／.claude／.github／AGENTS.md、`docs/usage.md` 僅補充 v0.12.0 狀態列政策說明。
+
+備註：
+- `docs/usage.md:4877` 的 private-key 樣式比對為既存內容，不在本 PR 改動行（3051、3549-3552）內，不列為問題。
+- 已讀取 REQ-167（`oh-my-moda/docs/requirements/sa/REQ-167-allow-managed-hooks-only.md`），FR-167-14 與 AC-167-15 與本 PR 驗收條件一致；D-416 backlog 欄位亦登記驗收為 REQ-167 FR-167-14、AC-167-15。
