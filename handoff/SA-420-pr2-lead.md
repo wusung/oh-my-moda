@@ -40,24 +40,3 @@
 ### lead 稽核（2027-01-01）
 
 未派。swe 名額已滿，空出後派。
-
-### swe-20263003 執行結果（2027-01-02）
-
-Step 1 完成：`jobs.rs`、`notice.rs`、`context.rs` 與單元測試，無呼叫端。修正 lead 審查 9c268f76c3 退回的 5 項：
-
-1. **stop**：abort `JoinHandle`、最多等 2 秒、標記 `Stopped(reason)`；先寫入者有效（已完成的保留結果）。
-2. **notice**：`text()` 輸出 `<result>` 與 `<usage>` 區塊（`Completed` 含 result/usage，`Failed` 含錯誤與部分輸出）。
-3. **contain**：僅跳脫已知通知標籤的 `<` 為 `&lt;`，其餘字元（含 `>` 和標籤內容）原樣保留。
-4. **detach_main**：設 `detached = true`（不隱藏結果於 `take_main`）；`take_for_model` 跳過 `detached` 項目。
-5. **context starter**：`Captured::scope` 以 `tasks::scope_starter` 還原啟動者，子代理工作不再誤為 `Main`；`jobs::start` 以 `scope_starter` 包住 future 並 `clone` starter 進 `Job`。
-
-Commit：
-- `b89b2e2d9f` SA-420: 背景項目共用註冊（jobs/notice/context），修正 lead 審查 5 項
-- `3ea4060b21` SA-420: 修正背景測試兩處（Captured::scope 還原 starter、contain 僅跳脫 <）
-
-驗證：
-- `cargo check -p oh-my-moda-agent --tests`：無錯誤
-- `quick_test.py test oh-my-moda-agent --lib background::`：QUICK PASS，36 passed，0 failed
-- `module_lint.py`：MODULE-LINT OK
-
-停下等審查，不執行 `task_pr.py`。

@@ -1,6 +1,19 @@
 use super::*;
 use futures::future::BoxFuture;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
+
+/// Drop 守衛：用於驗證 future 是否真的被 drop（stop 後不應仍在執行）。
+struct DropGuard {
+    dropped: Arc<AtomicBool>,
+}
+
+impl Drop for DropGuard {
+    fn drop(&mut self) {
+        self.dropped.store(true, Ordering::SeqCst);
+    }
+}
 
 fn make_job(id: &str, state: State) -> Job {
     Job {
@@ -148,6 +161,41 @@ async fn stop_marks_stopped_with_reason() {
 
     let job = entry("j1").unwrap();
     assert!(matches!(job.state, State::Stopped(StopReason::User)));
+    assert!(!running_main());
+}
+
+#[tokio::test]
+async fn stop_actually_drops_future() {
+    // stop 後 future 應被 drop（不只是狀態改為 Stopped）。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let dropped = Arc::new(AtomicBool::new(false));
+    let dropped_clone = dropped.clone();
+    let work = async move {
+        let _guard = DropGuard { dropped: dropped_clone };
+        std::future::pending::<()>().await;
+        Outcome::Completed { result: "unreachable".to_string(), usage: None }
+    };
+    assert!(start(
+        "j1".to_string(),
+        Kind::Agent { agent_type: "t".to_string(), description: String::new(), tool_use_id: None },
+        SystemTime::now(),
+        Box::pin(work),
+    )
+    .is_ok());
+    assert!(running_main());
+
+    stop("j1", StopReason::User).await;
+
+    // 給 abort 一點時間讓 future 看到取消標誌並 drop。
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    assert!(
+        dropped.load(Ordering::SeqCst),
+        "future should be dropped after stop, not just state changed"
+    );
+    let job = entry("j1").unwrap();
+    assert!(matches!(job.state, State::Stopped(_)));
     assert!(!running_main());
 }
 

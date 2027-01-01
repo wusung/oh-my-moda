@@ -60,13 +60,11 @@ pub struct Job {
 
 /// 同時執行上限（筆）。
 const MAX_JOBS: usize = 100;
-/// 停止後最多等待 future 釋放的秒數。
-const STOP_GRACE_SECS: u64 = 2;
 
 static JOBS: Mutex<Vec<Job>> = Mutex::new(Vec::new());
-static JOB_HANDLES: OnceLock<Mutex<HashMap<String, tokio::task::JoinHandle<Outcome>>>> = OnceLock::new();
+static JOB_HANDLES: OnceLock<Mutex<HashMap<String, tokio::task::AbortHandle>>> = OnceLock::new();
 
-fn job_handles() -> &'static Mutex<HashMap<String, tokio::task::JoinHandle<Outcome>>> {
+fn job_handles() -> &'static Mutex<HashMap<String, tokio::task::AbortHandle>> {
     JOB_HANDLES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -120,13 +118,10 @@ pub(crate) fn start(
     // 在新 task 內還原啟動者，使 child starter 在 scope 內可被 current_starter() 讀取。
     let work = Box::pin(tasks::scope_starter(starter, work));
     let handle = tokio::spawn(work);
-    job_handles().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), handle);
+    let abort_handle = handle.abort_handle();
+    job_handles().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), abort_handle);
 
     tokio::spawn(async move {
-        let handle = match job_handles().lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
-            Some(h) => h,
-            None => return,
-        };
         match handle.await {
             Ok(outcome) => {
                 let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
@@ -141,8 +136,12 @@ pub(crate) fn start(
                     }
                 }
             }
-            Err(_) => {
-                // future 被 abort：不記為 Failed，交給 stop_matching 標記 Stopped。
+            Err(err) => {
+                // 被 abort 取消：不寫結果，交給 stop_matching 標記 Stopped。
+                if err.is_cancelled() {
+                    return;
+                }
+                // 其他錯誤：記為 Failed(internal error)。
                 let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(job) = jobs.iter_mut().find(|j| j.id == id) {
                     if matches!(job.state, State::Running | State::Stopping) {
@@ -206,24 +205,15 @@ where
         return;
     }
 
-    // 取出對應的 JoinHandle 並 abort。
-    let mut handles: Vec<tokio::task::JoinHandle<Outcome>> = Vec::new();
+    // 取出對應的 AbortHandle 並 abort。
     {
         let mut handles_map = job_handles().lock().unwrap_or_else(|e| e.into_inner());
         for id in &ids {
-            if let Some(h) = handles_map.remove(id) {
-                h.abort();
-                handles.push(h);
+            if let Some(ah) = handles_map.remove(id) {
+                ah.abort();
             }
         }
     }
-
-    // 最多等 2 秒讓 future 釋放。
-    let _ = tokio::time::timeout(Duration::from_secs(STOP_GRACE_SECS), async {
-        for h in handles {
-            let _ = h.await;
-        }
-    }).await;
 
     // 再次檢查：只有仍為 Stopping（未被背景任務覆寫為 Completed/Failed）的標記為 Stopped。
     // 先寫入者有效：已完成的保留其結果。
