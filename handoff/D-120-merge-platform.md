@@ -2,27 +2,27 @@
 **PR:** #1131 https://github.com/wusung/oh-my-moda/pull/1131
 **分支：** D-120-swe-20262799
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-120-swe-20262799
-**Head：** 970095a61fe091af7a728faa934a6b33cd708868
-**標題：** D-120: 修正接回功能（IpcServer 不重複 bind，attach 已結束則 --resume，--bg 常駐執行初始 prompt）
-**開立：** task_pr.py 2027-01-01 12:05:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 5eccb2edc4c3bcb50dedcf606849f534903126d7
+**標題：** 接回功能：Windows #[cfg(unix)] 保護 background::ipc 模組，避免 Windows cargo build--workspace unresolved import
+**開立：** task_pr.py 2027-01-01 12:50:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-120
 Branch: D-120-swe-20262799
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-120-swe-20262799
-Dispatch: /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-swe-20262883.md
+Dispatch: /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-swe-20262896.md
 Verify-fail: /home/ubuntu/Workspace/oh-my-moda/handoff/D-120-verify-fail.md
 
 ## Summary
 Fix PR #1131 (REQ-036 FR-036-11～20: background session stays resident and waits for approval). All sa104_background_flow tests QUICK PASS (4/4).
 
 ## 本次修正與原因
-本輪（swe-20262883）僅針對 CI lint 阻擋項目修正：
-- `default.rs::run` 單一函式行數 215 與 merge-base 基準 215 相等，CI lint run 53078678715 量測為 217 > 基準 215 導致 `MODULE-LINT FAIL 1`。將 `--plugin-url` 下載與驗證區塊提取為 `download_plugin()` 輔助函式，使 `default.rs::run` 壓縮為 199 行，低於基準並預留 CI 與本地量測的環境差異 margin。
-- 同一 commit 補寫 `docs/notes/swe/D-120.md` `## 2027-01-01 swe-20262883` 節（結果、根因、教訓）。
-- 其餘退回項目（IpcServer listener 複用、attach --resume 退化、--bg 進 background_run、is_background 用 trust::link、read_line 不累積、socket 後綴斷言、#[cfg(unix)]）已在先前 commit 修正，本地 `cargo check -p oh-my-moda-cli --tests`、`module_lint.py --base main`、`cargo clippy --workspace` 均通過。
+本輪（swe-20262896）僅針對最新退回項目（head 970095a61f）修正：
+- `commands/background/mod.rs`：`pub(crate) mod ipc;` 無條件註冊，Windows `cargo build--workspace` 對 ipc.rs 的 `tokio::net::unix::UnixStream/UnixListener/OwnedWriteHalf` 與 `default.rs` 頂端 `use ...::ipc::{IpcClient, IpcServer}` 會 unresolved import（E0432）中斷編譯。改為 `#[cfg(unix)] pub(crate) mod ipc;`，與 ipc.rs 內已分別加 `#[cfg(unix)]` 的 unix-only API 對齊，保護跨平台編譯（FR-036-20 僅 Unix 有 UDS 端點；Windows 以 --resume 續接）。
+- 同一 commit 補寫 `docs/notes/swe/D-120.md` `## 2027-01-01 swe-20262896` 節（結果、根因、教訓）。
+- 其餘退回項目（IpcServer listener 複用、attach --resume 退化、--bg 進 background_run、is_background 用 trust::link、read_line 不累積、socket 後綴斷言）已在先前 commit 修正，本地 `cargo clippy --workspace`、`module_lint.py`（--base 與 main 均 OK）、`cargo check -p oh-my-moda-cli --tests` 均通過。
 
-GitHub quick_test：`sa104_background_flow` QUICK PASS (4/4) https://github.com/wusung/oh-my-moda/actions/runs/53085393314
+GitHub quick_test：`sa104_background_flow` QUICK PASS (4/4) https://github.com/wusung/oh-my-moda/actions/runs/53090427733
 
 ## Acceptance conditions
 - AC-036-13: --bg starts daemon, prints "backgrounded · <id>" to stdout
@@ -43,6 +43,7 @@ GitHub quick_test：`sa104_background_flow` QUICK PASS (4/4) https://github.com/
 - CI build-test 的 `d114_background::ac21`、`ac22` 失敗：該測試檔與 main 分支內容相同（本分支未動過），且 `attach` 對已結束／執行中工作階段的行為在 main 上亦不滿足該測試預期（ac21 僅產出 1 次 READY、ac22 的 `follow_log` 會阻塞常駐行程），判定為 main 上既有狀況，非本任務引入，依「只修本任務的問題」不在此 PR 修正。
 
 git log --oneline main..HEAD:
+5eccb2edc4 D-120: 加 #[cfg(unix)] 保護 background::ipc 模組，避免 Windows cargo build--workspace unresolved import（mod.rs 無條件註冊 ipc；default.rs 引用 IpcClient/IpcServer），commit 筆記同一批
 970095a61f D-120: 壓縮 default.rs::run 以通過 CI module_lint（run 215->199，低於基準 215），並補寫 swe-20262883 筆記
 ede716ec45 D-120: 補寫 2027-01-01 swe-20262870 筆記，確認 PR #1131 各退回項目已修正（IpcServer listener 複用、attach --resume 退化、--bg 進 background_run、is_background 用 trust::link、read_line 不累積、socket 後綴斷言、#[cfg(unix)]；module-lint 與 clippy 本地通過）
 104e5aee3e D-120: 修正 PR #1131 重驗退回的缺陷（Windows cfg(unix) import、ipc 內聯測試移出、default.rs 行數壓縮、agent.rs 行數壓縮；module-baseline 下修）
@@ -57,7 +58,7 @@ c6b95e2520 D-120: 修正 background worker 讀取 record_id 失敗
 24e6a561a3 D-120: skip check_session_start for --bg path
 869476665e D-120: add entry debug trace to background_run
 dea04aec10 D-120: add file-based debug trace to background_run
-70532321be D-120: add entry debug trace to background_run IPC channel
+70532321be D-120: add debug trace to background_run IPC channel
 9b8ba098ef D-120: 修正接回功能（IpcServer 不重複 bind，attach 已結束則 --resume，--bg 常駐執行初始 prompt）
 385d091203 D-120: 背景行程常駐並等待核准（REQ-036 FR-036-11～20）
 
