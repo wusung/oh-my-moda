@@ -42,6 +42,7 @@ pub(crate) fn run(path: String, strict: bool) {
         if !cat.is_marketplace {
             print!("{}", output::render_provides(&cat));
             print!("{}", output::render_runs(&cat));
+            print!("{}", output::render_hosts(&cat));
         }
     }
     // --strict 時任何 warning 使退出碼非零（REQ-133）。
