@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1189-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4ec6e5493b08849edbd50b5a893e67e552f7ef42
+**Review：** PASS
+
+判定摘要：PR #1189（D-375-swe-20262792）將受沙箱掛載保護／隱藏的使用者檔（憑證庫、外掛註冊、設定檔、信任清單、MCP 設定）由「暫存檔＋rename」改為同 inode 原地寫入（新增 `crates/oh-my-moda-config/src/file_update/in_place.rs` 的 `overwrite`），並同步改寫 auth/store、notebook_edit、auto_mode/reset、mcp/config/entry_edit、mcp/session_load/local_choices、plugin/hook_notice、plugin/state、local_rules 八處寫入點；補充 `read_complete` 寫中撕裂重讀與 d375_in_place.rs 等 13 筆單元／整合測試。未引入巢狀重複目錄、備份／暫存檔、衝突標記；未改動 scripts／hooks／.claude／.github／AGENTS.md；docs/notes/swe/D-375 與 docs/usage.md 為任務相關文件。未引用 REQ 編號；唯一相鄰需求 REQ-322 的 PM 裁決（2026-12-31）已明示既有檔與沙箱佔位檔採原地寫入、不要求原子改名，與本單一致。
+
+逐點核對結果：
+- 正確性：`overwrite` 寫入前以目錄 owner-write 位拒絕不可寫目錄，保留「寫入失敗→原檔不變」；取得共享 flock 再以 OFD 記錄鎖序列化寫入者，佔位者共享 flock 與寫入者並存、釋放佔位以排他鎖不會在寫入途中刪檔；`still_at` 在鎖定後核對 inode 未被換掉；寫入失敗時以 `old` 回滾並 `truncate(old.len())`，與 lead 對 `replace_content` 回滾的裁決一致；符號連結寫入連結目標、連結本身保留；檔案不存在時回 false 交由呼叫端以暫存檔＋rename 建立（entry_edit、local_choices、local_rules、plugin/state、auth/store 均有 fallback；save 與 write_settings_file 的 ensure 只針對既存檔，不產行為退化）。
+- 資料安全：本單無憑證寫入（docs/usage.md:4883 的 private-key 係既存文件行，不在本次新增行內）；`read_complete` 做最多兩次重讀容錯；local_choices 新增 `reject_links` 防止透過符號連結寫入專案外檔案。
+- 驗收條件：D-375-merge-platform.md 所列 AC（三 crate `cargo check --tests`、module_lint、四項「寫入失敗」測試）由 CI 腳本另行判定；本次 review 在程式碼層未發現可重現缺陷。四項「寫入失敗應保留原檔」測試與 oh-my-moda-config --lib in_place 13 已於 run 53159108744 QUICK PASS（記於 D-375-merge-platform.md 與 D-375.md 2027-01-01 swe-20263000 條）。
+- 與主線：head 4ec6e5493b 已以 `git merge main` 併入最新 main，tests/it/main.rs sa384 模組已改為註解（本分支已刪除 plugin_mcp），無合併衝突標記。
+
+備註：
+- notebook_edit::save 與 reset::write_settings_file 在目標不存在時從「建立新檔」改為回錯誤；兩者呼叫端皆限定既存檔（save 先 canonicalize；write_settings_file 只迭代現有使用者設定檔），屬預期行為收斂，非回歸，故不列 FAIL。
+- d375_in_place.rs 依賴 bwrap，無 bwrap 時印 SKIPPED 並視為測試通過；實際沙箱防護以專案 ci.yml 為準（D-375.md 已註明）。
+- docs/usage.md:4883 被自動檢查標為疑似私密鑰，但為既存行，與本 PR 無關，無須處理。
