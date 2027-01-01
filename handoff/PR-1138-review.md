@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1138-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8b26ca97c6a99bee796b7ff20f97db7a1efd62ef
+**Review：** PASS
+
+判定摘要：D-390（PR #1138）全部驗收條件均已滿足。api_error/result_kind.rs 的 `is_api_error` 僅以 `downcast_ref` 判斷 API 錯誤（HttpStatusError／StreamApiError／TransportError／FallbackExhausted／InterruptedOutput／MaxTokensError／ResponseError），不比對文字；`print_failure` 先判 API 錯誤（subtype=success、is_error=true、結束碼仍為 1），再判 "maximum iterations"（error_max_turns），否則 error_during_execution；`--max-turns` 與結構化輸出重試用盡（error_max_structured_output_retries）的 subtype 不變。空回應／回應無法解析／缺 finish_reason／達輸出上限改用 `ResponseError`，訊息字串不變；`api_error::text` 不認 `ResponseError`，退回 `err.to_string()`，互動畫面與改動前相同。新增 d390_result_subtype.rs 7 項整合測試；d216_mode_row_api_error.rs 與 sa012_output_format.rs 的既有斷言已改為 `success`；D-048.sh／D-107.sh 依部署版 commit（`git merge-base --is-ancestor 1bb91b53e`）決定接受 `success` 還是 `success|error_during_execution`。REQ-012 FR-012-09 已寫入此 D-390 例外（PM 2027-01-01，照 CC），實作與之完全一致。靜態審查未發現 FAIL 等級缺陷：編譯依賴（各 downcast 類型皆實作 `std::error::Error` 並已 pub 匯出，`ResponseError` 為 String 唯一欄位，自動滿足 Send + Sync）、無呼叫點比對被改的錯誤訊息字串、測試輔助（`piped_with`、`cut_stream`、`ask`）皆已存在。
+
+**備註：**
+- `InterruptedOutput` 已列入 `is_api_error`：符合 AC「連線失敗或中斷屬 API 錯誤」，`-p` 連線中斷耗盡保留重試時會回 subtype=success、is_error=true、exit 1，屬設計一致，非缺陷。
+- D-048.sh 以絕對路徑呼叫 git、D-107.sh 用 $REPO，路徑相同僅寫法不一，不影響判定。
+- docs/usage.md:4867 的「私鑰」為 mTLS 說明文件中的預留路徑，非實際憑證，且未被本 PR 改動（本 PR 只動 usage.md 869–870）。
+- main.rs 新增的 `// dNNN`／`// saNNN` 註解為與 main 合併的預留 ID，屬合併噪音，不影響編譯。
+- 本審查僅可靜態審查（未獨立執行 CI）；PR 註記 d390_ 7 項於 run 53042982893 QUICK PASS，若此 head 的 CI 對相關測試顯示失敗，應以 CI 結果回判。
