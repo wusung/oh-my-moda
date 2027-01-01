@@ -10,3 +10,4 @@ markdown = { workspace = true }
 fuzzy-matcher = { workspace = true }
 anyhow = { workspace = true }
 libc = { workspace = true }
+unicode-width = "0.2"
