@@ -1,7 +1,8 @@
 **Task ID:** SA-352（REQ-314 批次 2：FR-314-06～07、09～14）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，安全（伺服器字串不可信）
-**前置：SA-416 合入 main**（改 `catalog.rs`、`mcp/mod.rs`、`client.rs`）。
+**前置：** SA-416。
+同改檔案（改 `catalog.rs`、`mcp/mod.rs`、`client.rs`）。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-352-swe-<n>`（`<wt>`，分支 `SA-352-swe-<n>`，從 main 建）
 
 # MCP prompt 命令 `/mcp__<伺服器>__<prompt>`

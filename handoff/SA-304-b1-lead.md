@@ -48,3 +48,5 @@
 ### lead 稽核（2027-01-01）
 
 **Done：** PR #1156 已開（MERGEABLE、檢查無失敗），後續由 PR 審查與合併追蹤。
+
+**合入（2027-01-01）：** `35876a1ea60e`，報告 `docs/test-reports/SA-304-b1.md`。backlog SA-304 維持 In Progress：批 0（`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-304-pr0-lead.md`）仍等 PR #1158 與 #1144。
