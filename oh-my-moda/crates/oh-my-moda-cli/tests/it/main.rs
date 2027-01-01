@@ -279,11 +279,14 @@ mod d339_config_secrets;
 mod d366_plugin_redirects;
 // d374
 // d375
+mod d375_in_place;
 // d377
 mod d378_plans_dir_scope;
 // d382
 // d383
+mod d383_skill_allow_trust;
 // d384
+mod d384_plan_write_asks;
 // d385
 // d387
 // d390
@@ -297,9 +300,10 @@ mod d378_plans_dir_scope;
 // d402
 // d403
 // d405
+mod d405_hook_if;
 // d406
 // d407
-// d408
+mod d408_subagent_send;
 // d409
 // d410
 // d411
@@ -319,6 +323,7 @@ mod d420_session_start_long;
 // d425
 // d426
 // d428
+mod d428_forged_gitfile;
 // d429
 // d431
 // d433
@@ -453,7 +458,7 @@ mod sa203_redo_status_mode;
 mod sa210_fixed_bar;
 mod sa210_turn_status;
 mod sa217_agent_prompt;
-// sa220
+mod sa220_session;
 mod sa221_auth_request_path;
 // sa258
 // sa271
@@ -596,7 +601,8 @@ mod sa381_agent_files;
 mod sa381_agent_limits;
 mod sa381_permission_mode;
 mod sa383_unsupported_components;
-// sa384
+mod sa384_plugin_mcp;
+mod sa384_plugin_mcp_policy;
 mod sa390_agent_skills;
 mod sa390_agent_startup;
 // sa391

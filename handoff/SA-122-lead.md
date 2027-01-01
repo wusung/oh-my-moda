@@ -1,6 +1,7 @@
 **Task ID:** SA-122
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
-**優先度：** Medium。**前置：D-383 合入 main 才可派。**
+**優先度：** Medium。
+**前置：** D-383。
 
 # `PreSkillShellCommand` hook
 
@@ -26,3 +27,9 @@
 - hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead。
 
 ## Reply
+
+### lead（2027-01-02）
+
+**前置解除：** D-383（PR #1136）已合入（`0f58c85dbc50`），可派，只缺 swe 名額。開工前重核行號。
+
+**Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-swe-20263013.md（commit 1）

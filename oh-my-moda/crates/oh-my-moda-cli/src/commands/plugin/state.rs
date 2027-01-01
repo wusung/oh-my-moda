@@ -1,5 +1,7 @@
 use crate::*;
 use anyhow::Context as _;
+use oh_my_moda_config::credentials::read_complete;
+use oh_my_moda_config::file_update::in_place;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -23,6 +25,9 @@ pub struct InstalledPlugin {
     /// 已告知外掛會執行 hook（SA-348 裁決 11）；安裝、更新時寫入 true，缺少時會話啟動顯示一次升級告知。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hooks_notified: Option<bool>,
+    /// 已告知外掛會啟動 MCP 伺服器（REQ-333）；缺少時第一次啟動前告知，更新時清除。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_notified: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +68,19 @@ pub(crate) fn apply_plugin_redirects(
         if let Some(entry) = out.plugins.iter_mut().find(|p| p.name == *target) {
             entry.enabled = plugin.enabled;
             entry.options = plugin.options.clone();
+        } else {
+            out.plugins.push(InstalledPlugin {
+                name: target.clone(),
+                version: String::new(),
+                enabled: plugin.enabled,
+                source: format!("managed-redirect:{}", plugin.name),
+                installed_at: plugin.installed_at.clone(),
+                options: plugin.options.clone(),
+                redirected_to: None,
+                path: None,
+                hooks_notified: None,
+                mcp_notified: None,
+            });
         }
         if let Some(src) = out.plugins.iter_mut().find(|p| p.name == plugin.name) {
             src.enabled = false;
@@ -107,18 +125,29 @@ pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
     if !oh_my_moda_config::link_registry::exists(&path) {
         return Ok(PluginRegistry::default());
     }
-    let content = oh_my_moda_config::link_registry::read_to_string(&path)
+    let content = read_complete(|| oh_my_moda_config::link_registry::read_to_string(&path))
         .map_err(|e| anyhow::anyhow!("無法讀取外掛註冊 {}: {e}", path.display()))?;
     serde_json::from_str(&content)
         .map_err(|e| anyhow::anyhow!("外掛註冊格式錯誤 {}: {e}", path.display()))
 }
 
-/// 寫回註冊檔（原子式：先寫暫存檔再更名，避免半寫入狀態）。
+/// 寫回註冊檔：既有檔原地寫入（D-375）；不存在時先寫暫存檔再更名。
 pub(crate) fn save_registry(reg: &PluginRegistry) -> anyhow::Result<()> {
     let path = registry_path()?;
     let content = serde_json::to_string_pretty(reg)
         .map_err(|e| anyhow::anyhow!("無法序列化外掛註冊: {e}"))?;
     let tmp = path.with_extension("json.tmp");
+    // 暫存檔路徑不得被目錄佔據；否則檔案不存在時的 fallback 寫入無法進行，
+    // 也會讓「暫存檔不可寫」的失敗情境無法正確回報。
+    if tmp.exists() && tmp.metadata()?.is_dir() {
+        return Err(anyhow::anyhow!(
+            "外掛註冊暫存檔路徑被目錄佔據: {}",
+            tmp.display()
+        ));
+    }
+    if in_place::overwrite(&path, content.as_bytes(), None).map_err(|e| anyhow::anyhow!("無法完成外掛註冊寫入: {e}"))? {
+        return Ok(());
+    }
     std::fs::write(&tmp, &content)
         .map_err(|e| anyhow::anyhow!("無法寫入外掛註冊暫存檔: {e}"))?;
     std::fs::rename(&tmp, &path)

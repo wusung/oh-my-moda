@@ -209,3 +209,11 @@ REQ-172 新增 AC：`blockReadsOutsideWorkingDirectories` 擋下的目錄外 `Re
 - Commit `b925f9e7d`：`sa437_blocked_read_tool_does_not_run_permission_request_hook`（鍵開啟：`Read` 被擋、hook 0 次；鍵關閉：hook 1 次並放行）。check 與 module_lint 通過；**本分支實跑結果尚未出來**，由 `restart.sh sa437` 執行。
 - D-346 核對（讀碼，未在合併後的樹上執行）：`Read` 的封鎖在 `gate_rules` 的 `hard_denial` 直接回 `Deny`，早於任何詢問與 hook；D-346 只改詢問分支（`prompts_for_hook`、`denyInsteadOfPrompting` 下有 hook 時改走詢問），沒有改 `hard_denial`，因此不會讓它觸發。`git merge-tree` 兩分支無衝突。
 - 前一次 `restart.sh sa437` 的四項 FAIL 是我在腳本執行中改了 worktree（`QUICK FAIL 有未 commit 的改動`），不是程式失敗；已重跑。
+
+### Lead：重跑結果（2027-01-01）
+
+`cli sa437_` 12 過 2 失敗，未開 PR（run 53028006440）：`sa437_blocked_read_tool_does_not_run_permission_request_hook`（`sa437_read_block.rs:169`）、`sa437_plan_mode_auto_prompts_cannot_approve`（`:57`）。
+
+待派 swe（名額空出即派）：沿用 `SA-437-swe-20262796` worktree，併 main、修到通過；不放寬斷言。
+
+**Done：** 已派 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-437-swe-20262986.md`。

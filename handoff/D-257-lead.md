@@ -29,3 +29,5 @@
 - 每個 commit 後把 hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+**Done：** 本單已被取代，改由 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-257-v3-lead.md`。
