@@ -3,6 +3,7 @@
 **From:** lead　**To:** （派工時填）　**Date:** 2027-01-01　**優先級：** Medium
 **執行者：** （派工時填）
 **Worktree：** （派工時建立，以下簡稱 `<wt>`）
+**前置：** #1142。本次只做 PR 1，需 SA-415 合入 main。
 
 - **規格：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SPEC-next6-20270101-triage.md` 的「D-393」一節，以它為準。
 - 條文：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-250-cc-all-tools.md` 的 FR-250-06-01～03。
@@ -38,3 +39,7 @@
 ### lead 稽核（2027-01-01）
 
 未派。swe 名額空出後依本單前置派工。
+
+### Lead（2027-01-01）：swe-ommd 已接手，前置未滿足，先不改程式
+
+歸屬不變，不派給 swe-N。#1142（SA-415）合入 main 前不改程式；合入後在 worktree 併 main，只做 PR 1。D-392 同在 swe-ommd 佇列，PR 2 仍等 D-392。

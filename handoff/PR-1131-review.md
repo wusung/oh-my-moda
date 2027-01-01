@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1131-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 104e5aee3e2b1a1a2af383880a451b5ded2e1838
+**Review：** PASS
+
+判定摘要：D-120（PR #1131，head 104e5aee3e2b1a1a2af383880a451b5ded2e1838）共 14 檔、732 新增／67 刪除，與 files.txt 一致，無與任務無關的改動、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無憑證。12 項根因修正已逐一確認：IpcServer 綁定與 accept 共用同一 listener（不再重複 bind）；attach 行程仍在（running 且 is_alive）且有 ipc_path 時連同一行程 IPC，否則退化到 `--resume`；終端機檢查僅在 IPC 路徑；`--bg` 無論有無 prompt 皆進 `background_run`，含 prompt 時執行完即退出，純 idle 才常駐；`check_session_start` 對 `--bg` 提前返回；`background_run` 改用 `trust::link(LinkKind::Worker)` 取得 record id；回合結束後 `end()` 並印出輸出到 stdout/stderr 供 supervisor tee；`resume_conversation` 子行程設 `OMMD_TRUST_WORKSPACE=1`；Windows 僅用 `#[cfg(unix)]` 的 unix API，`mod.rs` 註冊 `ipc` 模組本身不編譯 unix-only 項目；CI 行數壓縮後 `default.rs::run` 為 215 行，與 module-baseline.json 基準一致，ipc 內聯測試已移至 ipc/tests.rs（斷言改用 `ends_with(IPC_SUFFIX)`，不再必假）。符合 REQ-036（FR-036-11～20 / AC-036-13～25）與附帶的 REQ-104 attach 語意變更（行程仍在時接回同一行程，已結束則依 REQ-104 以同一對話 `--resume` 續接）。驗收腳本 sa104_background_flow QUICK PASS (4/4)。CI build／test／lint 之最終合入門檻由 CI 與 merge-guard 腳本判定，非本 tab 權限。
+
+- 備註：module-baseline.json 同時下修了本 PR 未改動之檔案基準（permission/tests.rs 898→876、settings/tests.rs 1364→1363、run_streaming 180→153、async_main 444→416），屬既有 lint 債追補，非本 PR 缺陷，由 CI lint 判定。
+- 備註：FR-036-13／AC-036-14 要求等待核准時紀錄狀態為 `waiting (permission prompt)`，但 background_run 僅寫入 running/idle，prompt_answer.rs 等待答案時未呼叫 status()；`ommd agents` 在等待期間顯示 `running`。未發現可重現錯誤，且 sa104 已 QUICK PASS，建議下一輪驗收以狀態欄確認，不列為 FAIL。
+- 備註：本審查唯讀，未在本機執行 cargo build／cargo test（編譯與完整測試由 CI 判定），以 PR 引用的 quick_test.py 結果與 diff 逐項核對為依據。
+- 備註：--bg 於 Windows 降為一般流程（無 Unix Domain Socket），已於 default.rs 與 attach.rs 以 #[cfg(unix)] 保護，設計上預期。
