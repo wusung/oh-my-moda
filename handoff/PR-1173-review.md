@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1173-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2f1bbe3e05420fa3187fa34027af5a888ac0593f
+**Review：** PASS
+
+判定說明：D-426 只修正 PR #1173 與 main 的合併衝突（main 作為合併提交第二父，分支與目前 main 乾淨合併），並將 `~/.local/state/ommd/worktrees`、`settings` 兩個狀態目錄的沙箱佔位從預設 `Mark::Json`（佔位成內容為 `{}` 的一般檔，主機端寫入失敗）改為 `Mark::Dir`（唯讀目錄掛載，空目錄於最後一個持有者離開時刪除、有檔案則保留），與 `policy.rs`/`mounts.rs` `read_only` 行為一致，符合 REQ-189 FR-189-17（`$HOME/.local/state/ommd/worktrees`，沙箱內一律唯讀）。新增單元測試三則（d426_state_directories_are_held_as_directories、d426_missing_parents_are_removed_afterwards、d426_only_a_leftover_placeholder_file_is_removed）與整合測試 d426_sandbox_state_dirs（無 bwrap 時 SKIPPED），並在 `main.rs` 依字母序註冊模組。`docs/notes/swe/D-426.md` 僅為合併衝突修正筆記，不影響建置。未見明顯正確性 bug、刪除既有行為、與任務無關的改動、scripts/hooks 變更、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、或憑證。符合驗收條件（CI 已顯示 d426_ QUICK PASS）。
+
+備註：
+- CI 結果未能在本會話獨立重跑（無網路/建置工具權限），以驗收條件所載 GitHub Actions run 53076374572 的 QUICK PASS 聲明為準；若該 run 實際非綠燈，應由合併腳本在 merge-guard 時攔截。
+- `d426_sandbox_state_dirs` 依賴真實 bwrap，無法使用時會印出 SKIPPED，不算阻塞。

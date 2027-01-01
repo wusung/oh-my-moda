@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1175-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c8176186d7825e604ebd0c19ff8ae670a4be74a6
+**Review：** PASS
+
+D-416：`oh-my-moda/crates/oh-my-moda-config/src/settings/hook_policy.rs` 的 `apply` 以 `evaluate(&switches, &others, false)` 另求狀態列範圍（`--bare` 併入為 `false`，故 `--bare` 不停用狀態列），並清掉不在範圍內層的 `statusline`；合併時 `overlay_managed` 的 `statusLine` 逐鍵覆蓋，清除後不進入最終設定。符合 REQ-167 FR-167-14 與 D-416 四條驗收條件：managed `disableAllHooks: true`→狀態列命令全部不執行；`allowManagedHooksOnly`／非 managed `disableAllHooks`→只執行 managed 的 `statusLine`，managed 未設則停用且不警告；專案 `disableAllHooks: false` 不解除使用者停用；`--bare` 本身不停用狀態列命令。新增 `d416_status_line_policy.rs` 六項 PTY 端對端測試（對應四條驗收條件＋`--bare`＋會話中重讀），與 `main.rs` 測試清單錨點同步；head 上已取得 QUICK PASS 與 `d416_` 6 項通過（run 53075612505），故不以「測試可能失敗」作為 FAIL 理由。
+
+**備註：**
+- docs/usage.md:4866 的「private-key」疑似憑證為既存內容，不在此 diff 變更範圍內（本 diff 僅動到約第 3040 與 3538 處），不列為 FAIL。
+- `checks.md` 其餘自動檢查項（衝突標記、備份暫存檔、巢狀目錄、scripts/hooks/.claude/.github/AGENTS.md、資源類路徑）皆無發現。

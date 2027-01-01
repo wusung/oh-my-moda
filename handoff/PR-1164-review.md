@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1164-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8039f0f339aa22674cdafe3755e722b2d2df9bea
+**Review：** PASS
+
+本 PR（D-382，並含 D-385 相關 commit）：ommd 自身執行的 git（含 gh/glab 內部呼叫的 git、plugin install 的 git clone）一律在子命令之前加 `-c core.fsmonitor=false -c core.hooksPath=/dev/null`（受信任與未受信任分支皆套用），並讀取 repo 生效設定中的設定式 hook（`git config --get-regexp '^hook\.'`），逐一以 `hook.<名>.enabled=false` 停用（名稱含 `=` 者用 `--config-env` + OMMD_GIT_FALSE），置於子命令之前；gh/glab 的覆寫透過 GIT_CONFIG_* 接在使用者既有 GIT_CONFIG_COUNT 之後。`scripts/callsites.json` 中 `agent/repo_git.rs` 由 3 改 4，並補第 4 處（runs_programs 僅讀 repo 設定偵測可執行鍵）的理由。新增測試 d382_fsmonitor（5 項）、d385_hooks（4 項），repo_git 單元測試補 2 項；與 main 已在 worktree 合併並解決 tests/it/main.rs mod 字母序衝突，head 與 main 可合併（merge-base --is-ancestor main 通過）。
+
+驗收條件（D-382-merge-platform.md）：callsite-lint PASS（OK 59）、module_lint --base 通過、bash -n 486 檔失敗 0 / shellcheck error 0、doc-refs PASS、d382_fsmonitor QUICK PASS 5 項、d385_hooks QUICK PASS 4 項、quick_test.py repo_git 13 passed 0 failed。以上以交接單記載之本機/CI 驗證為準；本 review 僅讀（Read/Grep/Glob/Edit，Edit 僅限本單），未獨立執行建置或測試。PR 與 commit 訊息未引用 REQ 編號，故無需對照需求文件。
+
+未發現可重現的缺陷：未刪除既有行為、未引入與任務無關的改動、無衝突標記、無備份/暫存檔、無 crates/ 外 .rs、無策略性 scripts/hooks/.claude/.github/AGENTS.md 變更（callsites.json 僅為 callsite_lint 登記），docs/usage.md 僅補行為說明。
+
+**備註：**
+- 本機 git 2.53，設定式 hook（git 2.54+ `hook.<名>.command`）與 `--config-env` 的停用效果未實際驗證，僅驗證引數順序與傳遞；D-382 筆記已將此列為已知限制。
+- 條件式 include（`includeIf "onbranch:…"`）的設定式 hook，在新 worktree 建立前的讀取中列不到（已於 D-382 筆記註明）。
+- hook 名稱含空白時以 `-c hook.<名>.enabled=false` 傳遞，git 對此類鍵的解析未在本改動驗證；極端邊緣案例，非缺陷。
+- docs/usage.md:4869「private-key」疑似憑證為既存行，非本 PR 新增，不列入本次判定。
