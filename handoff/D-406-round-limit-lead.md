@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-406-swe-20262775` 的 PR #1163 第 4 次退回：merge-guard FAIL
 **先前退回的 head：** 2ba1d60a6a54、450ceb6cb54c、c8d5bee2b142（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-406-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 38b8441fddb4a5f999c468d8135e55a3464c8b67）
+**來源：** 推進器：分支 `D-406-swe-20262775` 的 PR #1163 第 5 次退回：merge-guard FAIL
+**先前退回的 head：** 2ba1d60a6a54、450ceb6cb54c、6d31c06b4cbd、c8d5bee2b142（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-406-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

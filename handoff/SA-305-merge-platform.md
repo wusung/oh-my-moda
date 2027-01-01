@@ -1,60 +1,38 @@
 **Task ID:** SA-305
-**PR:** #605 https://github.com/wusung/oh-my-moda/pull/605
-**分支：** SA-305-swe-20262211
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262211
-**Head：** ea891abed665959e60ab59fb6c1b16cd1110b46d
-**標題：** SA-305: MCP 工具分頁、命名、衝突、list_changed 與 resources 工具
-**開立：** task_pr.py 2026-12-22 22:04:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1205 https://github.com/wusung/oh-my-moda/pull/1205
+**分支：** SA-305-swe-20262897
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262897
+**Head：** c4fd3e153205d1fa31a0685701e80aa93591371a
+**標題：** Redo AC-287-13 待 qa v0.11.0 正式版前單獨重跑，程式碼已合入 main
+**開立：** task_pr.py 2027-01-01 12:54:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID：** SA-305（剩餘範圍，REQ-287）
-**分支：** SA-305-swe-20262211
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262211
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-swe-20262211.md
+**Task ID:** SA-305（Redo：驗收失敗退回）
+**分支：** SA-305-swe-20262897
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-305-swe-20262897
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-305-swe-20262897.md
 **Commits（main..HEAD）：**
-- ea891abed SA-305: 還原 loop_.rs 模組化基準為 main 的值，修正合併後 lint 超標
-- 67414b1dd Merge branch 'main' into SA-305-swe-20262211
-- bb2adfbb6 SA-305: MCP 工具分頁、命名、衝突、list_changed 與 resources 工具
+- c4fd3e153 SA-305: Redo 記錄驗收退回原因並確認程式碼已合入 main
 
-補齊 REQ-287 剩餘範圍：每個 MCP server 的工具以 `mcp__<server>__<tool>` 完整、可預期地提供給模型。
+## 退回原因（逐條對應）
 
-## 本次修正（CI run 51066010205，job=lint）
-- **原因**：前一輪把 `loop_.rs` 的模組化基準由 1174 下修到 1164；併入 main（D-106 增加 6 行）後該檔為 1170 行，module_lint 失敗。
-- **修正**：併入 main（無衝突），基準還原為 main 的 1174。本任務對該檔是淨增 4 行，不應下修。產品程式碼沒有改動。
-- lint job 的其他步驟：gitleaks、doc-refs、bash_lint 本機通過；clippy 本機禁跑，由 CI 判定。
+驗收檔 docs/acceptance/SA-305.md PM 判定（2027-01-01）：ACCEPTANCE FAIL。AC-287-13（真實模型，MCP tools/list 接線）未執行通過；本回合（2026-12-27，部署 14de914c0）僅以 127.0.0.1 stub 驅動 SA-321／SA-323，未執行 SA-305 真實模型測試，沒有通過驗收證據，不得標 Done。分類：需求待釐清／實作缺陷。
 
-## 行為變更
-- **通用 `mcp` 工具移除**，模型不再看到它；resources 改由 `ListMcpResourcesTool`、`ReadMcpResourceTool` 提供（至少一個 server 連上才有）。`/mcp`、`ommd mcp` 不變；`--tools mcp` 仍接受但沒有作用。
-- **命名正規化**：`A-Z a-z 0-9 _ -` 以外的字元換成 `_`，呼叫 server 時仍用原名。
-- 正規化後同名的工具全部不註冊，stderr 說明衝突。
-- 移除 64 個工具的數量上限，改限制名稱長度：`/v1/messages` 128、`/chat/completions` 64。
-- `tools/list` 取完所有分頁，整體受 `MCP_TIMEOUT` 限制（原本誤用 `MCP_TOOL_TIMEOUT`，預設 600 秒）。
-- 收到 `notifications/tools/list_changed` 後，下一次模型請求前更新工具；失敗保留原清單。
-- 多個 server 平行啟動；送出的工具清單固定依名稱排序。
-- 權限規則：
-  - deny／ask 接受 `mcp__<server>`、`mcp__*`，以原名書寫也有效；裸名 deny 的工具不送給模型。
-  - allow 必須以 `mcp__<server>__` 起頭，且帶括號的 allow 不再放行；不生效的 allow 會印警告。
-- `--permission-prompt-tool` 改走 session 的 MCP 連線，接受正規化名稱。
-- `--restricted` 的 `allowedCommands` 現在也套用到個別工具。
-- MCP 工具回 `isError` 時，錯誤訊息包含 server 的文字。
+## 本 Redo 的修正（範圍規則：只修本任務的問題）
 
-## 測試
-- `sa305_mcp_tools.rs`：stub stdio server＋本機假端點的黑箱測試，修正前多數失敗。
-- 名稱長度兩種端點上限、權限規則與命名各有單元測試。
-- 改寫：依賴通用 `mcp` 工具的 agent 測試合併為 `mcp_session_test.rs`；`evaluate_mcp_rules_priority…` 的 allow 改為不帶括號（FR-287-09）。
+- 程式碼：PR #605（2a608aca6，SA-305 剩餘範圍：tools/list 分頁、工具名正規化、同名衝突、名稱長度上限、list_changed、平行啟動、移除通用 mcp 工具）已合入 main；worktree 等於 main（git log main..HEAD 僅本筆記 commit），無額外程式碼需修改。
+- 筆記：docs/notes/swe/SA-305.md 追加 `## 2027-01-01 swe-20262897 Redo` 節，記錄退回原因、根因、教訓。
 
-AC-287-13（真實模型）留給 qa。
+## 不實作的條件（屬 qa／PM 排程，非本 Redo 程式碼缺陷）
 
-結果：併入 main 後全套 147 個測試執行檔 2095 passed、0 failed、1 ignored；doctest exit 0；`MODULE-LINT OK`（`--base main`）。測試執行檔以 `cargo test --no-run` 編譯後平行執行；`sa201_paste_collapse` 有 2 個測試在本機高負載時逾時一次，重跑通過。clippy 由 CI 判定。
-
-## 主要檔案
-- `oh-my-moda-agent/src/tool/mcp/`：由單檔拆成命名、個別工具、resources、清單更新。
-- `oh-my-moda-mcp`：`paging.rs`（分頁）、`reader.rs`（通知）、`pool.rs`（每個 server 各自的鎖，才能平行啟動）。
-- `oh-my-moda-config`：`mcp_names.rs`（正規化）、`permission_rules/mcp.rs`（MCP 規則，自 `permission_rules.rs` 移出）。
+- AC-287-13 真實模型測試：依 SA-305-acceptance-scripts-qa.md，由 qa 在 v0.11.0 最後一個 rc 部署後、正式版前單獨重跑，結果寫進 docs/acceptance/SA-305.md；不沿用 main a2a866d62 的臨時通過結果；SKIP 或沒有結果不算通過。本 Redo 不執行。
 
 ## 驗收條件
-AC-287-01～12 各有測試，對應表在交接單 Reply。
+- 工作 tree 等於 main（無殘留分支、未 commit 改動）：符合。
+- 本機 cargo check 通過：QUICK PASS local c4fd3e153。
+- GitHub quick-test sa305：17 passed / 0 failed（run 53090834683）。
+- AC-287-13 通過前 SA-305 不得標 Done（backlog 註記）。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+## 後續
 
-**已合入：** PR #605 2a608aca697dd50ce6747e9b00ea7aa639eff516（pr_merge.py）
+推進器開 review；merge-guard／CI／review 通過後由 platform 以 pr-merge.sh 合入 main。

@@ -176,3 +176,20 @@ CC 不自己計算 diff，由模型執行 git，所以任何情境都會送請�
 ### Lead 審查 `60120539f3`（2027-01-01）：通過，放行中
 
 差異與裁決一致。放行腳本 `/tmp/lead-pr3/d441/run.sh` 已在背景執行（併 main、lint、測試、通過才開 PR）。
+
+### Lead 退回：1 個測試失敗（2027-01-01，給 swe-20262775）
+
+放行腳本已併 main。其餘全過；`d441_` 8 過 1 敗：`d441_comment_posts_only_what_the_pull_request_contains`（`tests/it/d441_code_review_uncommitted.rs:286`，CI run 53078032269）。
+
+原因在測試：留言內容含換行，假 `gh` 用 `printf '%s '` 寫 `gh.log`，`posts()` 按行切割，`path=a.rs` 落到下一行，不以 `api ` 開頭而被丟掉。產品端 `code_review/comment.rs` 有傳 `-f path=`。
+
+只改測試：假 `gh` 寫紀錄時讓一次呼叫成為一筆（例如把參數內的換行換成空白，或用不會出現在內容裡的分隔字元），`posts()` 對應調整。斷言不得放寬（`path=a.rs` 必須在、`secret` 不得在）。修完 commit，不跑 `task_pr.py`，回報 lead。手上的 D-383 做完再接。
+
+### swe 修正：假 gh 紀錄一次呼叫佔一行（2027-01-01）
+
+commit f43859bf8c `D-441: 假 gh 紀錄一次呼叫佔一行，修正 posts() 過濾`
+- `oh-my-moda/crates/oh-my-moda-cli/tests/it/d441_code_review_uncommitted.rs`：fake_gh 以 `printf '%s' "$@" | tr '\n' ' '` 寫 gh.log，一次呼叫佔一行；posts() 維持 `lines().filter(starts_with("api "))`，可取得完整的 `api ...` 呼叫（含 `path=a.rs`）。斷言未放寬（`path=a.rs` 必須在、`secret` 不得在）。
+- 驗收：cargo-limit.sh check（-p oh-my-moda-agent -p oh-my-moda-cli --tests）通過；module_lint.py MODULE-LINT OK 1680。
+- GitHub quick_test 全部 QUICK PASS：d441_ 9 passed、d138_ 13 passed、d114_ 63 passed、d088_ 4 passed、agent code_review 28 passed，0 failed。
+
+不執行 task_pr.py、不合併、不開 PR。停下等審查。

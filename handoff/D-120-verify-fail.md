@@ -56,3 +56,25 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1131 CI FAIL（run 53078678715）（head ede716ec452401d29530e625cca5e401714aedb0）
+**來源：** 任務分支 `D-120-swe-20262799` 的 PR #1131 CI FAIL（run 53078678715）（head ede716ec452401d29530e625cca5e401714aedb0），PR https://github.com/wusung/oh-my-moda/pull/1131
+**失敗項目**：CI FAIL（run 53078678715）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 53078678715 job=lint
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1131 review agent FAIL（head 970095a61fe091af7a728faa934a6b33cd708868）
+**來源：** 任務分支 `D-120-swe-20262799` 的 PR #1131 review agent FAIL（head 970095a61fe091af7a728faa934a6b33cd708868），PR https://github.com/wusung/oh-my-moda/pull/1131
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-120｜實作缺陷｜Windows `cargo build --workspace` 編譯失敗:`oh-my-moda/crates/oh-my-moda-cli/src/commands/background/ipc.rs` `exchange()`（約第 321 行；內部 `tokio::net::UnixStream::connect` 約第 322 行）未以 `#[cfg(unix)]` 保護，而 `oh-my-moda/crates/oh-my-moda-cli/src/commands/background/mod.rs` 將 `pub(crate) mod ipc` 無條件註冊。CI `windows-build` 對程式碼變更會執行 `cargo build --workspace`，於 Windows 回 `unresolved name tokio::net::UnixStream`，違反專案守則「所有 unix-only API 須以 #[cfg(unix)] 保護」（本 PR 先前 commit 曾就同類問題退回過）。修正:給 `exchange` 加 `#
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-120` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
