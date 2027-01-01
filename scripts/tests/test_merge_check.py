@@ -233,6 +233,86 @@ class MergeCheck(TM.TaskMerge):
         self.assertIn("查不到 CI run 77 的建立時間", self.run_merge())
         self.assertFalse(self.merged())
 
+    # ── D-447：檢查通過後名額保留到併入 ──
+    def _other_pass(self, n="61", head=None, main=None, result="pass", age=0):
+        """為另一支 PR (n) 寫入 merge-check 紀錄；head/main 預設為偽 sha 與目前 origin/main。"""
+        self.ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        if head is None:
+            head = "e" * 40
+        if main is None:
+            main = self.git("rev-parse", "origin/main")
+        rec = {"head": head, "main": main, "result": result, "at": time.time() - age}
+        (self.ctx.pump_dir / f"merge-check-{n}-{head[:12]}-{main[:12]}").write_text(json.dumps(rec), encoding="utf-8")
+
+    def test_pass_holder_blocks_other_pr(self):
+        """A (#61) 檢查通過但尚未併入 → 持有名額；B (#60) 觸發檢查應等 A。"""
+        self._other_pass(n="61", head="e" * 40, result="pass")
+        last = self.run_merge("check")
+        self.assertIn("等 PR #61 的檢查完成", last)
+        self.assertEqual(self.dispatched, [])
+
+    def test_pass_holder_released_after_merge(self):
+        """對照：A (#61) 的 head 已併入 main → 釋放名額，B (#60) 取得名額並觸發自己的檢查。"""
+        base_main = self.git("rev-parse", "origin/main")
+        a_head = self.rust_after_ci()   # main 前進，a_head 為新 main commit，已推 origin
+        self._other_pass(n="61", head=a_head, main=base_main, result="pass", age=0)
+        last = self.run_merge("check")
+        self.assertNotIn("等 PR #61", last)
+        self.assertIn("已觸發", last)
+        self.assertEqual(len(self.dispatched), 1)
+
+    def test_fail_result_does_not_hold(self):
+        """CI 失敗（result="fail"）→ A 不持有名額，B 立即取得。"""
+        self._other_pass(n="61", head="e" * 40, result="fail")
+        self.rust_after_ci()
+        self.git("push", "-q", "origin", "main")
+        last = self.run_merge("check")
+        self.assertIn("已觸發", last)
+        self.assertEqual(len(self.dispatched), 1)
+
+    def test_stale_pass_holder_released(self):
+        """超過 HOLD → A 的 pass 紀錄失效，B 取得名額。"""
+        self._other_pass(n="61", head="e" * 40, result="pass", age=merge_check.HOLD + 1)
+        self.rust_after_ci()
+        self.git("push", "-q", "origin", "main")
+        last = self.run_merge("check")
+        self.assertIn("已觸發", last)
+        self.assertEqual(len(self.dispatched), 1)
+
+    def test_non_reusable_pass_holder_released(self):
+        """main 之後又合入 Rust 改動 → A 的結果不可沿用，B 立即取得名額。"""
+        base_main = self.git("rev-parse", "origin/main")
+        self._other_pass(n="61", head="e" * 40, main=base_main, result="pass", age=0)
+        self.rust_after_ci()
+        self.git("push", "-q", "origin", "main")
+        last = self.run_merge("check")
+        self.assertNotIn("等 PR #61", last)
+        self.assertIn("已觸發", last)
+        self.assertEqual(len(self.dispatched), 1)
+
+    def test_record_removed_no_holder(self):
+        """紀錄被移除（PR 已關閉）→ 不持有名額，B 取得。"""
+        base_main = self.git("rev-parse", "origin/main")
+        head = "e" * 40
+        self._other_pass(n="61", head=head, main=base_main, result="pass")
+        (self.ctx.pump_dir / f"merge-check-61-{head[:12]}-{base_main[:12]}").unlink()
+        self.rust_after_ci()
+        self.git("push", "-q", "origin", "main")
+        last = self.run_merge("check")
+        self.assertIn("已觸發", last)
+        self.assertEqual(len(self.dispatched), 1)
+
+    def test_status_read_only_with_pass_holder(self):
+        """--status 與 pass holder 共存時：唯讀，不新增/改寫任何狀態檔，不觸發。"""
+        self._other_pass(n="61", head="e" * 40, result="pass")
+        before = {p.name: p.read_text(encoding="utf-8") for p in self.records()}
+        last = self.run_merge("status")
+        self.assertIn("等 PR #61 的檢查完成", last)
+        self.assertEqual(self.dispatched, [])
+        after = {p.name: p.read_text(encoding="utf-8") for p in self.records()}
+        self.assertEqual(before, after, "--status 不得改寫狀態檔")
+        self.assertFalse(self.vf().exists())
+
 
 for _name in [x for x in dir(TM.TaskMerge) if x.startswith("test_") and x not in vars(MergeCheck)]:
     setattr(MergeCheck, _name, None)   # 只沿用 setUp 與替身，不重跑 TaskMerge 的測試
