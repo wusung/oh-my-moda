@@ -29,7 +29,7 @@ fn claude_json_state(sb: &Sandbox) -> Value {
     serde_json::from_slice(&fs::read(sb.path("home/.claude.json")).unwrap()).unwrap()
 }
 
-/// 查無資料：結束碼 1、stderr 印完整訊息、snapshot 前後完全不變（沒有刪除任何檔案）。
+/// 查無資料：結束碼 1、stderr 印完整訊息、stdout 為空、snapshot 前後完全不變（沒有刪除任何檔案）。
 fn assert_no_data(sb: &Sandbox, args: &[&str], abs: &str) {
     let home = sb.text("home");
     let before = sb.snapshot();
@@ -43,10 +43,15 @@ fn assert_no_data(sb: &Sandbox, args: &[&str], abs: &str) {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    let text = shown(&out);
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        text.contains(&format!("No ommd project data found for {abs} under {home}/.claude.")),
-        "{full_args:?}: {text}"
+        stderr.contains(&format!("No ommd project data found for {abs} under {home}/.claude.")),
+        "{full_args:?}: stderr={stderr}"
+    );
+    assert!(
+        out.stdout.is_empty(),
+        "{full_args:?}: stdout 應為空，實際={:?}",
+        String::from_utf8_lossy(&out.stdout)
     );
     assert_eq!(sb.snapshot(), before, "{full_args:?} 改動了檔案");
 }
@@ -115,7 +120,7 @@ fn exists_but_no_data_exits_one() {
     }
 }
 
-/// 會話紀錄無 `cwd`（無法判定歸屬）：保留並列出數量，結束碼 1（SA-069）。
+/// 會話紀錄無 `cwd`（無法判定歸屬）：保留，結束碼 1（SA-069）。
 #[test]
 fn session_without_cwd_exits_one() {
     let sb = Sandbox::new();
@@ -139,7 +144,6 @@ fn session_without_cwd_exits_one() {
         )),
         "{text}"
     );
-    assert!(text.contains("Kept 1 session(s)"), "{text}");
     assert_eq!(sb.snapshot(), before);
 }
 

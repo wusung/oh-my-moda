@@ -170,7 +170,6 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
                     &format!("{} under {}.", abs.display(), data_dir.display())
                 )
             );
-            notes.print_remaining();
             std::process::exit(1);
         }
         println!("No purgeable data found for {}", abs.display());
