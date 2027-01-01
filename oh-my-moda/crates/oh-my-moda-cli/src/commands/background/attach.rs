@@ -25,6 +25,10 @@ pub(crate) fn run(id: String) {
     if confirmed && let Err(e) = trust::save(&store, &session.id, level, &trust_folder) {
         eprintln!("Warning: could not update the background session record: {e}");
     }
+    // 先同步顯示目前日誌（與 main 一致），再檢查是否有可續航的對話（D-181）。
+    if let Some(path) = session.log_path.as_deref() {
+        follow_log(path, || session.is_alive(), &session.short_id);
+    }
     // The worker records its conversation early; re-read after following.
     let latest = store.find(&session.id).unwrap_or_else(|| session.clone());
     let Some(conversation) = latest.conversation_id.clone() else {
@@ -42,23 +46,6 @@ pub(crate) fn run(id: String) {
     }
     if oh_my_moda_config::trust::run_requested() {
         cmd.arg(trust::FLAG);
-    }
-    // follow_log 在背景線程運行，避免阻塞主線程啟動 --resume 子行程（D-397）。
-    let log_path = session.log_path.clone();
-    let short_id = session.short_id.clone();
-    // The worker records its conversation early; re-read after following.
-    let latest = store.find(&session.id).unwrap_or_else(|| session.clone());
-    let Some(conversation) = latest.conversation_id.clone() else {
-        eprintln!(
-            "Error: background session \"{id}\" has no conversation to resume (started without session persistence?)"
-        );
-        std::process::exit(1);
-    };
-    if let Some(path) = log_path {
-        let session_for_log = latest.clone();
-        let _follow = std::thread::spawn(move || {
-            follow_log(&path, || session_for_log.is_alive(), &short_id);
-        });
     }
     match cmd.status() {
         Ok(status) => {
