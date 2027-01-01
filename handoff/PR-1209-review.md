@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1209-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f31305287506a9895468f002e68d1f17b85bfafc
+**Review：** PASS
+
+**備註：**
+- 決策流程已核對：標記工具歸為 `ToolClass::AlwaysAsk`；`protected::decision`（oh-my-moda/crates/oh-my-moda-config/src/permission/protected.rs:80-85）讓 DontAsk 拒絕、其餘模式詢問，allow 規則與 auto 分類器皆無法略過（tool_permission.rs:147-150 與 決策順序）；`-p` 無回答者與 `dontAsk` + PreToolUse `ask` 同樣拒絕。符合 REQ-402 FR-402-01～05 與 AC-402-01～05。
+- `only_a_person_may_allow`（oh-my-moda/crates/oh-my-moda-agent/src/loop_/prompt_answer.rs:103-113）把 `--permission-prompt-tool` 的 `allow` 改為拒絕，訊息 `MCP tool requires user interaction; not supported via --permission-prompt-tool`，符合 FR-402-06；帶標記的 prompt tool 本身不被呼叫（sa416 `a_marked_prompt_tool_is_not_called`）。
+- 子代理：`rules_for_subagents` 將父會話的 MCP 連線借給 `session_rules.approver`（approver.rs、session_rules.rs），子代理呼叫標記工具同樣拒絕，符合 FR-402-09（d440 與 sa416 測試皆有覆蓋）。
+- HTTP session 換新後，傳輸層不自行重送 `tools/call`，改回 `SessionRenewed`，由 `McpSession::call` 重新列出工具並經 `refuse_unapproved` 再決定（client.rs `call_tool_checked`、http.rs `send_with_session`、mod.rs `call`），符合修正單與 sa416 `a_renewed_session_does_not_resend_a_marked_call`。
+- CI：以 merge platform 註記為準，本地 `quick_test.py check` 與 GH Actions run 53160058062（13 項 sa416_）、run 53160468750（6 項 d440_）皆 QUICK PASS；不以測試為 FAIL 理由。
+- 設計觀察（不列為 FAIL）：`call_tool_checked` 的重送迴圈在 `SessionRenewed` 後若新 session 仍被 404，會反覆 `list_tools`＋重送，沒有明確上限，終止於 list_tools 失敗或呼叫成功（client.rs:1208-1222），建議後續補上限；`McpSession::call` 每次呼叫都執行 `refresh()`（mod.rs:371），為批次中標記即時生效的設計取捨，非缺陷。
+- 無動到 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無衝突標記、crates/ 外無 .rs；docs/usage.md:4881 的 "private-key" 僅為 mTLS 環境變數說明，非實際憑證。

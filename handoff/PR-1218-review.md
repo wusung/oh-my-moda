@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1218-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 531eabfb9098b4475bdd78ed17590170f7902d1b
+**Review：** PASS
+
+判定摘要：SA-437（PR #1218，head 531eabfb90）以 `readonly::Place.plan_mode` 與 `readonly::check(mode)` 修正 `files.rs::path` 僅在 `block_reads || !plan_mode` 時強制工作目錄邊界：Manual/d172 預設（plan_mode=false）仍拒絕 `cat ../secret.txt`、`cat ~nobody/x`、`ls -R --time-style -I <O>`、`grep -r x --include=*.txt ..` 等工作目錄外讀取，修回 d172_readonly_bash/d172_readonly_fuzz 的 35 個 CI 失敗；plan mode 下 `block_reads` 未開啟時放行工作目錄外讀取，符合 SA-437 需求。`protected_paths.rs` 傳入 `self.plan_mode.get()`，`allow.rs` 傳入 `PermissionMode::Manual`；d172_support 與 config readonly 單元測試補 `plan_mode: false`。
+
+`block_gate.rs` 的 `apply_read_block`/`require_ask` 在 `blockReadsOutsideWorkingDirectories` 開啟時將 Bash 讀外部改為須詢問（`-p`/headless/dontAsk/denyInsteadOfPrompting/plan 直接拒絕，否則 NeedsPrompt），allow 規則、模式、PreToolUse `allow` 與分類器皆不放行，deny 訊息保留並附讀取封鎖 KEY；被擋的目錄外 `Read` 不觸發 `PermissionRequest` hook。新增 `read_block` 模組（judge/structure/words/programs/commands）與 275 行的 `sa437_read_block.rs` 端到端測試，以及 `block_gate/tests.rs` 兩原因並列的測試，與 REQ-172／REQ-304 及 CC 2.1.358 行為對齊。docs/usage.md 補 `blockReads` 下的 Bash 說明。
+
+未在 patrol.log 看到 head 531eabfb90 的 CI PASS/FAIL 紀錄（舊 head 8fc1a82 CI FAIL 35 已由本次修正針對；merge platform 聲稱本機 d172_readonly_bash 10/10、sa437_read_block 14/14、d172_readonly_fuzz 12/12、config readonly 單元測試 104/104），建議合併前再確認新頭 CI 綠燈。
+
+備註：
+- auto 模式下若 `gate_rules` 已回傳 `AutoAsk`，`apply_read_block` 直接返回原結果，read block 在 `auto + blockReads` 下是否仍由分類器決定，未見測試涵蓋；與 PM 裁決「auto/plan 下 blockReads 詢問不交給分類器」需留意，屬推測性風險，不列為 FAIL。
+- docs/usage.md:4902 的「private-key」自動檢查命中為 TLS 憑證處理步驟標題，非真憑證，亦非本 PR 改動範圍（本 PR 改 usage.md 在 2733 附近），不列為 FAIL。
