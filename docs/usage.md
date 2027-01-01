@@ -2548,6 +2548,7 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
 - v0.12.0 起，`--bg` 不能與 `-p`／`--print` 併用（D-118，與 Claude Code 相同）：直接報錯，結束碼 1，不啟動背景工作。提示詞直接寫在後面，例：`ommd --bg "整理 CHANGELOG"`。v0.11.x 以前要加 `-p`。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
+- `attach`、`respawn` 沿用該工作階段原始啟動時的權限模式（記錄於背景工作階段紀錄的 `permission_mode`），其優先級高於 `--permission-mode` 旗標與 `permissions.defaultMode`；若紀錄值無法辨識則警告並忽略，永遠不會採用更寬鬆的模式（D-397，v0.12.0 起，尚未出版）。
 
 v0.11.0 起，`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
 

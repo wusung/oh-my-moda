@@ -359,12 +359,17 @@ pub(crate) fn write_record_permission_mode(id: &str, mode: PermissionMode) -> Re
     store.save(&record)
 }
 
-/// 將 `PermissionMode` 序列化為設定檔／紀錄使用的 camelCase 字串（`plan`、`bypassPermissions`…）。
+/// 將 `PermissionMode` 序列化為設定檔／紀錄使用的字串（`manual`、`plan`、`bypassPermissions`…）。
+/// `Manual` 對應 Claude Code 的 `default`，但紀錄與測試皆以 `manual` 為可讀寫值；
+/// `from_str_value` 接受 `default` 與 `manual` 兩者，讀取不受影響。
 fn mode_to_string(mode: PermissionMode) -> String {
-    serde_json::to_string(&mode)
-        .ok()
-        .map(|s| s.trim_matches('"').to_string())
-        .unwrap_or_else(|| format!("{mode:?}"))
+    match mode {
+        PermissionMode::Manual => "manual".to_string(),
+        _ => serde_json::to_string(&mode)
+            .ok()
+            .map(|s| s.trim_matches('"').to_string())
+            .unwrap_or_else(|| format!("{mode:?}")),
+    }
 }
 
 /// D-397：背景工作階段（worker / attach / respawn）把有效權限模式寫回紀錄，並在會話
