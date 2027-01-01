@@ -61,30 +61,6 @@ async fn invoke_filtered_rejects_sort_and_limit() {
 }
 
 #[tokio::test]
-async fn invoke_filtered_lists_files_not_directories() {
-    let g = glob_tool();
-    let dir = tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
-    fs::write(root.join("a.txt"), "a").unwrap();
-    fs::write(root.join("b.log"), "b").unwrap();
-    fs::create_dir(root.join("d.txt")).unwrap(); // 名稱符合 *.txt 的目錄不得列出
-    let pattern = root.join("**/*.txt").to_string_lossy().to_string();
-    let out = g
-        .invoke_filtered(json!({"pattern": pattern}), &HiddenPaths::default())
-        .await
-        .unwrap();
-    let names = files_of(&out);
-    assert!(names.iter().any(|n| n.ends_with("a.txt")), "{names:?}");
-    assert!(!names.iter().any(|n| n.ends_with("b.log")), "{names:?}");
-    assert!(
-        !names
-            .iter()
-            .any(|n| std::path::Path::new(n).file_name().and_then(|n| n.to_str()) == Some("d.txt")),
-        "目錄不得列出：{names:?}"
-    );
-}
-
-#[tokio::test]
 async fn invoke_filtered_path_limits_search_root() {
     let g = glob_tool();
     let dir = tempdir().unwrap();

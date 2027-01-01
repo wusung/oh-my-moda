@@ -98,11 +98,12 @@ impl Tool for GlobTool {
             (cwd.clone(), false, pattern.to_string())
         };
 
-        // 不含 `/` 的樣式在任何深度比對檔名（`*.txt` 等同 `**/*.txt`）；含目錄部分的樣式只比該層（FR-250-05-05，D-394）。
+        // 不含 `/` 的樣式只比對當前目錄（與 main 上既有行為一致；遞迴搜尋需明確寫 `**/*.txt`，D-394）。
+        // 含目錄部分的樣式只比該層（FR-250-05-05，D-394）。
         let search_pattern = if eff_pattern.contains('/') {
             eff_pattern
         } else {
-            format!("**/{eff_pattern}")
+            eff_pattern.to_string()
         };
         let search = if use_abs_search {
             root.join(search_pattern)
@@ -117,8 +118,8 @@ impl Tool for GlobTool {
         let mut files: Vec<PathBuf> = Vec::new();
         for entry in glob(search_str)? {
             let Ok(path) = entry else { continue };
-            // 僅列檔案、不列目錄；略過被 deny `Read(路徑)` 與 working-directory 圍檔擋住的檔案。
-            if path.is_file() && !hidden.hides(&path) && crate::tool::read_fence::allows(&path) {
+            // 與 main 上既有行為一致：列出 glob 匹配的檔案與子目錄；略過被 deny `Read(路徑)` 與 working-directory 圍檔擋住的檔案。
+            if !hidden.hides(&path) && crate::tool::read_fence::allows(&path) {
                 files.push(path);
             }
         }
