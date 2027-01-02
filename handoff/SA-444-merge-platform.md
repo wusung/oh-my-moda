@@ -2,9 +2,9 @@
 **PR:** #1224 https://github.com/wusung/oh-my-moda/pull/1224
 **分支：** SA-444-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-444-swe-20262796
-**Head：** f6993cb2f3538795cda0c4dd02f9084204af948c
+**Head：** f269d51c1c228d44137eee421465b24fe77a2487
 **標題：** 子行程標記與提示行移除
-**開立：** task_pr.py 2027-01-02 16:52:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 16:53:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-444

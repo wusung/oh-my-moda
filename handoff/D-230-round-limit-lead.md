@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-230-swe-20262800` 的 PR #1133 第 4 次退回：CI FAIL（run 53243724351）
 **先前退回的 head：** 46f09eec4248、629a8a2efbac、7f226981462d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-230-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 9d9f719e56f054317a2268138cf5f91d5f824a18）
+**來源：** 推進器：分支 `D-230-swe-20262800` 的 PR #1133 第 5 次退回：CI 無基準
+**先前退回的 head：** 057c70329178、46f09eec4248、629a8a2efbac、7f226981462d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-230-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
