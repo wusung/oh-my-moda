@@ -8,6 +8,9 @@ set -u
 STATE=$COORD/.patrol-state
 touch "$STATE"
 
+# swe-ommd 停滯檢查：左 pane 工作中但 worktree 久無進展 → 叫右 pane 查（scripts/py/ommd_progress.py 檔頭）
+r=$(python3 -I "$ROOT/scripts/py/ommd_progress.py" --root "$ROOT" 2>&1 | tail -1); case "$r" in "OMMD-PROGRESS OK"|"OMMD-PROGRESS WAIT"*|"OMMD-PROGRESS SKIP"*) ;; *) log patrol "$r" ;; esac
+
 
 tabs=$(herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.label)"')
 panes=$(herdr pane list --workspace $WS)
