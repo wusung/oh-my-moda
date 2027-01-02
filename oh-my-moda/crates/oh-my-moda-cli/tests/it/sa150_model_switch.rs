@@ -109,7 +109,11 @@ fn run_interactive_raw(stdin_body: &str, hook_output: &str, capture: Option<&Pat
     std::fs::create_dir_all(&bin).expect("mkdir bin");
     let hook_path = bin.join("hook.sh");
     let hook_script = match capture {
-        Some(c) => format!("#!/bin/sh\ncat >> '{}'\nprintf '%s' '{hook_output}'\nexit 0\n", c.display()),
+        Some(c) => format!(
+            "#!/bin/sh\ncat >> '{}'\necho >> '{}'\nprintf '%s' '{hook_output}'\nexit 0\n",
+            c.display(),
+            c.display()
+        ),
         None => format!("#!/bin/sh\nprintf '%s' '{hook_output}'\nexit 0\n"),
     };
     std::fs::write(&hook_path, &hook_script).expect("write hook");
