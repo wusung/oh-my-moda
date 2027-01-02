@@ -24,7 +24,8 @@ pub fn connection_hint(error: &reqwest::Error) -> Option<String> {
         return Some(format!("client certificate not used: {problem}"));
     }
     match (tls, identity.is_some_and(|identity| identity.is_loaded())) {
-        (Some(Error::AlertReceived(AlertDescription::CertificateRequired)), false) => Some(
+        (Some(Error::AlertReceived(AlertDescription::CertificateRequired)), false)
+        | (None, false) => Some(
             "the server requires a client certificate; set CLAUDE_CODE_CLIENT_CERT and CLAUDE_CODE_CLIENT_KEY".to_string(),
         ),
         (Some(Error::AlertReceived(_)), true) => Some(

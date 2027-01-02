@@ -167,8 +167,13 @@ pub(crate) struct TreeGuard {
 }
 
 impl TreeGuard {
+    /// 守住呼叫端在自己行程群組啟動的子行程。
+    pub(crate) fn watch(pid: Option<u32>) -> Self {
+        TreeGuard { pid }
+    }
+
     /// 指令正常完成：不再終止（使用者刻意背景化且已脫離管線的程序保留）。
-    fn disarm(mut self) {
+    pub(crate) fn disarm(mut self) {
         self.pid = None;
     }
 

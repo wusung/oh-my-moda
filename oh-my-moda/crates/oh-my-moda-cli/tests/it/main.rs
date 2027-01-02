@@ -317,8 +317,8 @@ mod d405_hook_if;
 // d419
 // d420
 mod d420_session_start_long;
+mod d422_slow_git;
 // d421
-// d422
 // d423
 // d425
 // d426
