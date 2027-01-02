@@ -1,4 +1,5 @@
 use super::*;
+use crate::background::jobs::{self, Kind, Outcome, State};
 use crate::tool::bash::tasks::{Starter, StopReason};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -18,6 +19,19 @@ fn entry(id: &str, command: &str, status: Status) -> Entry {
         cwd: PathBuf::from("/tmp"),
         starter: Starter::Main,
         notified: false,
+        detached: false,
+    }
+}
+
+fn job(id: &str, state: State) -> Job {
+    Job {
+        id: id.to_string(),
+        kind: Kind::Agent { agent_type: "test".to_string(), description: "test job".to_string(), tool_use_id: None },
+        started_at: SystemTime::now(),
+        state,
+        outcome: None,
+        notified: false,
+        starter: Starter::Main,
         detached: false,
     }
 }
@@ -101,6 +115,7 @@ fn items_put_running_commands_and_subscriptions_before_ended_commands() {
     let list = vec![
         Item::Command(entry("done", "echo done", Status::Exited)),
         Item::Command(entry("run", "sleep 1", Status::Running)),
+        Item::Job(job("j1", State::Running)),
         Item::Event(Listed {
             id: "e1".to_string(),
             server: "ci".to_string(),
@@ -112,8 +127,91 @@ fn items_put_running_commands_and_subscriptions_before_ended_commands() {
         .into_iter()
         .map(|item| match item {
             Item::Command(e) => e.task_id,
+            Item::Job(j) => j.id,
             Item::Event(ev) => format!("event:{}", ev.id),
         })
         .collect();
-    assert_eq!(ids, ["run", "event:e1", "done"]);
+    assert_eq!(ids, ["run", "j1", "event:e1", "done"]);
+}
+
+#[test]
+fn job_item_line_shows_type_description_state_and_id() {
+    let mut j = job("j1", State::Running);
+    j.started_at = SystemTime::now() - Duration::from_secs(5);
+    let text = item_line(&Item::Job(j), SystemTime::now());
+    assert!(text.contains("子代理 test job"), "{text}");
+    assert!(text.contains("已執行 5s"), "{text}");
+    assert!(text.contains("j1"), "{text}");
+}
+
+#[test]
+fn job_item_line_shows_stopped_reason() {
+    let j = job("j2", State::Stopped(StopReason::User));
+    let text = item_line(&Item::Job(j), SystemTime::now());
+    assert!(text.contains("已停止"), "{text}");
+    assert!(text.contains("使用者要求停止背景任務"), "{text}");
+}
+
+#[test]
+fn job_item_line_shows_completed() {
+    let j = job("j3", State::Completed);
+    let text = item_line(&Item::Job(j), SystemTime::now());
+    assert!(text.contains("已完成"), "{text}");
+}
+
+#[test]
+fn job_item_line_sanitizes_control_chars_in_description() {
+    let mut j = job("j4", State::Running);
+    j.kind = crate::background::jobs::Kind::Agent {
+        agent_type: "test".to_string(),
+        description: "bad\u{1b}[31mdesc".to_string(),
+        tool_use_id: None,
+    };
+    let text = item_line(&Item::Job(j), SystemTime::now());
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("bad[31mdesc"), "{text}");
+}
+
+#[test]
+fn job_item_line_sanitizes_control_chars_in_mcp() {
+    let j = Job {
+        id: "j5".to_string(),
+        kind: crate::background::jobs::Kind::Mcp {
+            server: "srv\u{1b}[2J".to_string(),
+            tool: "tool".to_string(),
+        },
+        started_at: SystemTime::now(),
+        state: State::Running,
+        outcome: None,
+        notified: false,
+        starter: crate::tool::bash::tasks::Starter::Main,
+        detached: false,
+    };
+    let text = item_line(&Item::Job(j), SystemTime::now());
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("srv[2J"), "{text}");
+}
+
+#[test]
+fn details_job_sanitizes_control_chars_in_result() {
+    let mut j = job("j6", State::Completed);
+    j.outcome = Some(crate::background::jobs::Outcome::Completed {
+        result: "res\u{1b}[0mult".to_string(),
+        usage: None,
+    });
+    let text = details_job(&j);
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("res[0mult"), "{text}");
+}
+
+#[test]
+fn details_job_sanitizes_control_chars_in_error() {
+    let mut j = job("j7", State::Failed);
+    j.outcome = Some(crate::background::jobs::Outcome::Failed {
+        error: "err\u{1b}[31mor".to_string(),
+        partial: None,
+    });
+    let text = details_job(&j);
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("err[31mor"), "{text}");
 }

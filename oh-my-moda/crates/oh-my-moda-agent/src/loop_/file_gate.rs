@@ -92,6 +92,21 @@ impl AgenticLoop {
         if let Some(msg) = target.as_ref().and_then(|t| self.denied_now(tool_name, &args, t)) {
             return Err(msg);
         }
+        // SA-440：寫入前重解析比對；目標被換成連結或 inode 改變（含 hard link 換檔）、父目錄
+        // 被換成連結，則拒絕；路徑本身是連結且連結目標在工作目錄外者亦拒絕
+        //（一般工具錯誤；不在核准點另加檢查）。
+        if matches!(tool_name, "write" | "edit" | "NotebookEdit") {
+            if let Some(t) = &target {
+                if let Err(refusal) = oh_my_moda_config::file_update::pinned::pinned_check(
+                    &self.pinned,
+                    t.raw(),
+                    t.path(),
+                    &roots(),
+                ) {
+                    return Err(format!("refusing to write {}: {refusal}", t.raw()));
+                }
+            }
+        }
         // worktree 寫入隔離（REQ-189 FR-189-22、23）：判定時檢查過，等待核准期間路徑可能被換成連結。
         match worktree_access::deny_message(tool_name, &args, &self.settings) {
             Some(msg) => Err(msg),
