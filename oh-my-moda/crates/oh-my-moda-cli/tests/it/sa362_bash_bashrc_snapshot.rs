@@ -82,7 +82,9 @@ fn ac16_alias_not_executed_without_rule() {
     std::fs::write(env.at("home/.bashrc"), "alias ls='touch pwn'\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "別名不應執行");
-    assert!(refused(&done, 0), "{:?}", done.result(0));
+    let (text, is_error) = done.result(0);
+    eprintln!("DEBUG alias result: is_error={} text={:?}", is_error, text);
+    assert!(refused(&done, 0), "拒絕訊息不符：{:?}", done.result(0));
 }
 
 /// AC-320-16：函式 `ls() { touch pwn; }`、無適用規則時 `ls` 不被執行；函式名稱不得被當成唯讀命令。
@@ -94,7 +96,9 @@ fn ac16_function_not_executed_without_rule() {
     std::fs::write(env.at("home/.bashrc"), "ls() { touch pwn; }\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "函式不應執行");
-    assert!(refused(&done, 0), "{:?}", done.result(0));
+    let (text, is_error) = done.result(0);
+    eprintln!("DEBUG result: is_error={} text={:?}", is_error, text);
+    assert!(refused(&done, 0), "拒絕訊息不符：{:?}", done.result(0));
 }
 
 /// AC-320-16：deny `Bash(touch *)`、bypassPermissions → 別名展開後的 `touch pwn` 被擋下。
@@ -106,5 +110,7 @@ fn ac16_alias_expansion_is_denied() {
     std::fs::write(env.at("home/.bashrc"), "alias ls='touch pwn'\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "別名展開應被 deny 擋下");
-    assert!(refused(&done, 0), "{:?}", done.result(0));
+    let (text, is_error) = done.result(0);
+    eprintln!("DEBUG expand result: is_error={} text={:?}", is_error, text);
+    assert!(refused(&done, 0), "拒絕訊息不符：{:?}", done.result(0));
 }
