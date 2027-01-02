@@ -70,8 +70,8 @@ pub fn judge(command: &str, place: &Place) -> Checked {
     if shell::current().kind() == ShellKind::Bash {
         if let Some(name) = first_command_name(command) {
             if let Some(snapshot) = bashrc_snapshot(shell::current()).as_ref() {
-                let is_alias_or_func = snapshot.aliases.iter().any(|(n, _)| n == name)
-                    || snapshot.functions.iter().any(|n| n == name);
+                let is_alias_or_func = snapshot.aliases.iter().any(|(n, _)| n == &name)
+                    || snapshot.functions.iter().any(|n| n == &name);
                 if is_alias_or_func {
                     return Err(format!("{name} 是別名或函式，不判定為唯讀"));
                 }

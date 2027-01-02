@@ -162,7 +162,8 @@ fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).ok()?;
     }
     let path = dir.join("bashrc-snapshot");
-    let mut opts = std::fs::OpenOptions::new().write(true).create_new(true);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
