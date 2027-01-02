@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 
 /// 根層 `allOf` 攤平後加在 `description` 前的前置句（CC 對齊）。
-pub(super) const ALL_OF_PREFIX: &str =
+pub(crate) const ALL_OF_PREFIX: &str =
     "Input constraint: all listed parameters apply together (flattened from a JSON Schema allOf).";
 /// 根層 `anyOf` 攤平後的前置句。
 pub(super) const ANY_OF_PREFIX: &str =
@@ -32,7 +32,7 @@ const MAX_REF_DEPTH: usize = 8;
 
 /// 第三方資料（伺服器給的工具名稱、排除原因）進入模型內容或終端機前的中和：
 /// 去掉控制字元、跳脫 `<`、限長。（加引號由呼叫站在格式字串中補上，見 D4、FR-287-14。）
-pub(super) fn sanitize_third_party(text: &str) -> String {
+pub(crate) fn sanitize_third_party(text: &str) -> String {
     let text = crate::terminal_text::strip_terminal_controls(text);
     let text: String = text.chars().filter(|c| !c.is_control()).collect();
     let text = text.replace('<', "\\<");
@@ -45,7 +45,7 @@ pub(super) fn sanitize_third_party(text: &str) -> String {
 
 /// 把一個工具的整個 definition（含 `inputSchema`）調成能安全送給模型端點的形狀。
 /// 失敗時回傳原因，呼叫者應將該工具從註冊清單中移除。
-pub(super) fn adapt(definition: &mut Value) -> Result<(), String> {
+pub(crate) fn adapt(definition: &mut Value) -> Result<(), String> {
     let schema = definition
         .get_mut("inputSchema")
         .cloned()
@@ -57,27 +57,27 @@ pub(super) fn adapt(definition: &mut Value) -> Result<(), String> {
 }
 
 fn adapt_root(schema: &mut Value) -> Result<(), String> {
-    let Value::Object(ref mut obj) = schema else {
-        return Err("根不是 JSON 物件".to_string());
+    let needs_meta = match schema.get("$schema").and_then(Value::as_str) {
+        None | Some(DRAFT_2020_12) => true,
+        Some(_) => false,
     };
-
-    let declared = obj.get("$schema").and_then(Value::as_str);
-    let needs_meta = declared.is_none() || declared == Some(DRAFT_2020_12);
     if needs_meta {
         jsonschema::draft202012::meta::validate(schema)
             .map_err(|e| format!("不符 JSON Schema 2020-12 meta-schema: {e}"))?;
-        if obj.get("type").and_then(Value::as_str).is_some_and(|t| t != "object") {
+        if schema.get("type").and_then(Value::as_str).is_some_and(|t| t != "object") {
             return Err("根 type 必須是 object".to_string());
         }
     }
 
+    let Value::Object(obj) = schema else {
+        return Err("根不是 JSON 物件".to_string());
+    };
+
     let flattened = flatten(obj)?;
-    if flattened.is_some() {
+    if let Some(prefix) = flattened {
         validate_property_names(obj)?;
         obj.insert("additionalProperties".to_string(), json!(true));
-        if let Some(prefix) = flattened {
-            prepend_description(obj, &prefix);
-        }
+        prepend_description(obj, &prefix);
         jsonschema::draft202012::meta::validate(schema)
             .map_err(|e| format!("攤平後仍不符 JSON Schema 2020-12 meta-schema: {e}"))?;
     } else {
@@ -181,7 +181,7 @@ fn merge_branches(
 
     let required: Vec<String> = match keyword {
         "allOf" => {
-            let mut out = root_required.clone();
+            let mut out = root_required.to_vec();
             for req in &branch_required {
                 for name in req {
                     if !out.contains(name) {
@@ -202,7 +202,7 @@ fn merge_branches(
                         .collect(),
                 });
             }
-            let mut out = root_required.clone();
+            let mut out = root_required.to_vec();
             if let Some(intersect) = intersect {
                 for name in intersect {
                     if !out.contains(&name) {

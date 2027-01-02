@@ -34,7 +34,6 @@ pub(crate) use approver::Approver;
 pub use events::McpEventsTool;
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
-pub(crate) use schema::adapt;
 pub use subscriptions::{Listed, Notice, SUBSCRIPTIONS};
 
 use crate::Agent;

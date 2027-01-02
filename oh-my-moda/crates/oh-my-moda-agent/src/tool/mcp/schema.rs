@@ -10,7 +10,7 @@ use serde_json::Value;
 
 mod flatten;
 
-pub(super) use flatten::{adapt, sanitize_third_party};
+pub(crate) use flatten::{adapt, sanitize_third_party};
 
 #[cfg(test)]
 mod tests;
