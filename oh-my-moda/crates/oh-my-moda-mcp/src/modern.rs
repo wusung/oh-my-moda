@@ -9,6 +9,7 @@
 
 use crate::connection::StdioConnection;
 use crate::era::{EraTable, NEW_PROTOCOL_VERSION, ServerEra};
+use crate::http::error::{truncate, SHOWN_CHARS};
 use crate::reader::Reply;
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
@@ -58,12 +59,22 @@ pub(crate) fn init_result(discover: &Value) -> Value {
     init
 }
 
-/// 檢查結果的 `resultType`：`input_required`（MRTR）→ 回 AC-8 錯誤；否則正常。
-pub(crate) fn check_result_type(server: &str, method: &str, result: &Value) -> Result<()> {
-    if result.get("resultType").and_then(Value::as_str) == Some("input_required") {
-        bail!("{}", input_required_error(server, method));
+/// 檢查結果的 `resultType`：沒有或 `complete` 才是成功。`input_required`（MRTR）回 AC-8 錯誤；
+/// 其他值（含沒有宣告支援的 `task`）一律是錯誤（SA-139）。`redact` 是該連線的遮蔽函式。
+pub(crate) fn check_result_type(server: &str, method: &str, result: &Value, redact: impl Fn(&str) -> String) -> Result<()> {
+    let kind = match result.get("resultType") {
+        None | Some(Value::Null) => return Ok(()),
+        Some(Value::String(kind)) => kind.clone(),
+        Some(other) => other.to_string(),
+    };
+    match kind.as_str() {
+        "complete" => Ok(()),
+        "input_required" => bail!("{}", input_required_error(server, method)),
+        _ => {
+            let shown: String = redact(&kind).chars().filter(|c| !c.is_control()).collect();
+            bail!("Unsupported result type '{}' for {method}", truncate(&shown, SHOWN_CHARS))
+        }
     }
-    Ok(())
 }
 
 /// 採用新版：標記連線、快取記 `Modern`、回傳合成的 `initialize` 結果。

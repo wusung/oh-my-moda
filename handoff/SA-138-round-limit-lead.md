@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `SA-138-swe-20262788` 的 PR #1228 第 5 次退回：CI FAIL（run 53242530533）
 **先前退回的 head：** 31092036ed3a、65dae4f8067d、6ec839cfb0ea、e932d93614ac（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 6669bd77f7267d9026ac6a459001d937cce8b9df）
+**來源：** 推進器：分支 `SA-138-swe-20262788` 的 PR #1228 第 6 次退回：CI FAIL（run 53250656958）
+**先前退回的 head：** 31092036ed3a、65dae4f8067d、6ec839cfb0ea、d663dfb5b791、e932d93614ac（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
