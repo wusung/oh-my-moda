@@ -124,10 +124,11 @@ fn parse_alias(rest: &str) -> Option<(String, String)> {
 fn function_name(line: &str) -> Option<String> {
     let line = line.trim_end();
     let (name, rest) = line.split_once('(')?;
-    if !rest.trim_start().starts_with(')') {
+    let after_paren = rest.trim_start();
+    if !after_paren.starts_with(')') {
         return None;
     }
-    let after = rest.trim_start()[1..].trim_start();
+    let after = after_paren[1..].trim_start();
     if !after.starts_with('{') {
         return None;
     }
