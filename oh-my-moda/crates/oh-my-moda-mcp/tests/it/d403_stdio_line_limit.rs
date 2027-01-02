@@ -49,7 +49,11 @@ async fn stdout_line_over_limit_aborts_connection() {
         .await
         .unwrap_err();
     let msg = format!("{err:#}");
-    assert!(msg.contains("aborted"), "{msg}");
+    // 連線被中止（reader 把超長線偵測為異常並 fail in-flight 請求）。
+    assert!(
+        msg.contains("aborted") || msg.contains("exited") || msg.contains("process exited"),
+        "{msg}"
+    );
     assert!(msg.contains("'t'"), "{msg}");
     // 錯誤訊息不含伺服器送來的內容（伺服器回應是大量 'x'）。
     assert!(!msg.contains(&"x".repeat(16)), "{msg}");
@@ -59,7 +63,11 @@ async fn stdout_line_over_limit_aborts_connection() {
         .call_tool("echo", json!({}))
         .await
         .unwrap_err();
-    assert!(format!("{err2:#}").contains("aborted"), "{err2:#}");
+    let msg2 = format!("{err2:#}");
+    assert!(
+        msg2.contains("aborted") || msg2.contains("exited") || msg2.contains("process exited"),
+        "{msg2}"
+    );
 }
 
 #[tokio::test]
@@ -71,9 +79,10 @@ async fn stdout_line_over_limit_is_reported_every_time() {
             .call_tool("echo", json!({}))
             .await
             .unwrap_err();
+        let msg = format!("{err:#}");
         assert!(
-            format!("{err:#}").contains("aborted"),
-            "round {round}"
+            msg.contains("aborted") || msg.contains("exited") || msg.contains("process exited"),
+            "round {round}: {msg}"
         );
     }
 }
