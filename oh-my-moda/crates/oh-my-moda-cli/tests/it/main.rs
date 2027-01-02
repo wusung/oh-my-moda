@@ -442,6 +442,7 @@ mod sa173_gate_warning;
 mod sa177_model_overrides;
 // sa178
 mod sa178_auto_memory;
+mod sa178_seg2a_dir;
 mod sa180_classifier_model;
 mod sa182_rules;
 mod sa182_rules_batch2;

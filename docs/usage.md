@@ -5176,9 +5176,12 @@ ommd --project my-project memory write marker -c "部署前先跑 smoke test"
 ommd --project my-project memory list      # 印出 MEMORY.md 索引
 ommd --project my-project memory read marker
 ommd --project my-project memory delete marker
+ommd memory path                                # 印出解析後的記憶目錄絕對路徑
 ```
 
 - `write` 先寫入 `<name>.md`，成功後才更新 `MEMORY.md`。索引格式與 Claude Code 相同：`- [<name>](<name>.md) — <摘要>`。
+- `memory list` 在 stderr 印 `(auto memory: on|off)`，供腳本判斷自動記憶是否啟用。
+- `memory path` 不建立目錄，只印出解析後的絕對路徑。
 - 摘要取內容 frontmatter 的 `description`；沒有 frontmatter，或 description 為空時，改用名稱。
 - 內容自帶 frontmatter 時原樣寫入，不會再多包一層。
 - 同一個名稱寫兩次，索引仍只有一行（原位更新）；手寫在 `MEMORY.md` 的其他行會保留。

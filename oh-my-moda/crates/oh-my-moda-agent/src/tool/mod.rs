@@ -17,6 +17,7 @@ pub(crate) mod subagent_run;
 pub mod task_stop;
 pub mod todo;
 pub mod memory;
+pub mod memory_dir;
 pub mod notebook_edit;
 pub mod output_limit;
 pub mod agent;
