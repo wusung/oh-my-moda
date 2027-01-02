@@ -38,3 +38,27 @@ D-447 的後續修正：合併檢查通過的 PR 要真的合得進去，合不�
 不合併、不移除 worktree、不直接執行 gh、不 prompt platform 或 coordinator。不要載入 skill（例外：oh-my-moda-workflow）。
 
 ## Reply
+
+### swe-20263084 執行結果（2027-01-02）
+
+**步驟 1（讀筆記）：** `<wt>/docs/notes/swe/D-447-handoff-gap.md` 不存在，略過。
+
+**步驟 2（讀碼）：** 已讀 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-447-handoff-gap-swe-20263084.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/PROC-merge-handoff-gap-coordinator.md`、`<wt>/scripts/py/merge_check.py`。根因確認：`HOLD=1800` 從觸發時的 `at` 起算，推進器 worker 一輪約 28 分鐘，讀到通過時名額只剩幾十秒；`#1146` 與 main 衝突但 `_holder` 不看能否合併，仍持有名額。
+
+**步驟 3（實作，先寫會失敗的測試）：**
+- `<wt>/scripts/py/merge_check.py`：pass 紀錄寫 `passed_at`，名額期限由通過時點起算；`_holder` 的 HOLD 過濾改為 pass 用 `passed_at`、其餘用 `at`；新增 `release_slot(ctx, n, head)` 移除指定 PR 的 merge-check 紀錄，使 `_holder` 不再視其為持有者。
+- `<wt>/scripts/py/pr_merge.py`：衝突（`mg == "CONFLICTING"`）、暫緩合併（`hold`）、等使用者合併（`user_merge`）時呼叫 `release_slot` 立即釋放名額，不等 HOLD。review／CI／merge-guard FAIL（`task_reject`）與 PR 已關閉／Request changes（`rejected_task`）的紀錄本身已非 pass，`_holder` 不視為持有者，故不額外呼叫 release_slot（避免導致下一輪重新 `_dispatch`）。
+- `<wt>/scripts/tests/test_merge_check.py` 新增 3 個測試（`test_passed_at_holds_past_at_expiry`、`test_passed_at_expires_after_passed_at`、`test_release_slot_releases_holder`），修正前會失敗，修正後通過。
+
+**步驟 4（本機測試）：**
+- `python3 -I scripts/tests/test_merge_check.py` → 24 測試全過（既有 21 + 新增 3）。
+- `python3 -I scripts/tests/test_task_merge.py` → 58 測試全過。
+- `python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'` → 1688 測試，10 失敗（test_pr_gc 1、test_tmp_gc 1、test_wt_target_gc 8、test_pr_lib 1），皆為磁碟百分比／本機行程／herdr pane 等沙盒環境條件，與本改動無關，非迴歸；main 上即為既存失敗。
+
+**步驟 5（commit）：** `git commit -m "D-447-handoff-gap: 合併檢查名額與合併觸發修法"` → `2a2f76e33a`，4 檔（scripts/py/merge_check.py、scripts/py/pr_merge.py、scripts/tests/test_merge_check.py、handoff/D-447-swe-20262898.md），67 insertions(+)、16 deletions(-)。訊息以 `D-447-handoff-gap:` 開頭。handoff/ 回到 merge-base 版本（不攜帶交接單變動，不觸發 merge-guard）；未改 `crates/`；未本地 cargo；測試用假 repo＋替身 gh。
+
+**步驟 6（開 task PR）：** `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-447-handoff-gap --title "D-447-handoff-gap: 合併檢查名額與合併觸發" --body-file -` → `TASKPR OPEN #1241 https://github.com/wusung/oh-my-moda/pull/1241 2a2f76e33a8e614bb8693b13b82f4c376b8dbca8`，最後一行 `TASKPR OPEN`；沿用 PR 紀錄 `handoff/D-447-handoff-gap-merge-platform.md` 的標題與說明；說明首段 `**純設定：** 是`。不自行 `gh`、不合併。
+
+**限制遵守：** 不改 `crates/`；不本地 cargo check／test（全套由 CI 判定）；不合併、不移除 worktree、不直接執行 gh；不 prompt platform 或 coordinator；不載入 skill（例外：oh-my-moda-workflow 查流程規則）；所有指令已以 Bash tool 實際執行並貼真實輸出。
+
+**下一步：** 推進器規則 10b-pr 開 review tab 審查；merge-guard、CI、review 都通過後由 `pr-merge.sh` 合併（由 platform 執行）。PR 仍須 review／CI／合併，由其他角色接手，此處不寫 `**Done：**`。
