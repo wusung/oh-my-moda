@@ -111,6 +111,7 @@ pub fn repl_bottom_prompt(
     if !render::interactive() {
         return;
     }
+    super::status_view::set_name(name);
     if bottom_bar::prepare() {
         super::bar_input::keep_typed_ahead();
         bottom_bar::quiet_idle();
