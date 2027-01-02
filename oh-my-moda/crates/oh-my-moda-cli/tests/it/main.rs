@@ -272,6 +272,18 @@ mod d405_hook_if;
 mod d408_subagent_send;
 mod d420_session_start_long;
 mod d428_forged_gitfile;
+// d429
+// d431
+// d433
+// d434
+// d436
+// d438
+// d439
+// d440
+// d441
+// d442
+// d443
+mod d444_plan_prompt_tool_write;
 mod doctor;
 mod fork_session;
 mod from_pr;
@@ -343,6 +355,7 @@ mod sa103_cloud;
 mod sa104_background_flow;
 mod sa110_goal_resume;
 mod sa116_status;
+mod sa116_status_during_turn;
 mod sa118_interrupt;
 mod sa124_denied_mcp_servers;
 mod sa127_hook_load_warnings;
