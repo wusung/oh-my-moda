@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1228-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ba75b56489683c074c8ccca545ced2ddcb0191bd
+**Review：** PASS
+
+SA-138（PR #1228）：stream-json 長時間 hook 進度心跳（REQ-129）與 SubagentStart hook 分派。驗收條件 d201_hook_events 9/9（SubagentStart 已同步進支援事件清單與 d201 斷言，quick_test QUICK PASS）、sa138_hook_heartbeat 5/5、module_lint 無新違規。實作：tool_progress::hook 在每次事件觸發用單一計時器送心跳（30 秒，OMMD_TOOL_HEARTBEAT_MS 可縮減，寫入失敗靜默忽略）、僅 stream-json 送出（retry_event::enabled()）、內容僅含事件中繼資料（不帶命令／輸入／輸出）、跳過 PermissionRequest／SessionStart／SubagentStart／SubagentStop／子代理內事件／async:true，主對話 PreToolUse／PostToolUse／PostToolUseFailure／Stop／UserPromptSubmit 送；tool/agent.rs 在子代理啟動前執行 SubagentStart，失敗不阻擋；舊的 hook 執行器逐 hook 計時與 heartbeat_enabled 已移除並統一到 tool_progress；所有呼叫站點已同步更新。REQ-129 各 FR/AC 與 SA-138 筆記對齊。
+
+d135 deeply_nested 溢位失敗係 main 基準在 --print 一般模式下的既存問題，與 SA-138 代碼路徑無關，本分支不實作修正，不列為本 PR 缺陷（符合合併單「不實作修正」與範圍規則）。
+
+**備註：**
+- checks.md 於 docs/usage.md:4885 列出 private-key 發現式，屬既存文字，非本 PR 新增（本 PR 僅於該檔增加一行 hook 心跳說明）。
+- REQ-129 實測表 H8 稱 UserPromptSubmit 心跳出現在 system/init 之前，SA-138 實作與筆記採 init 之後（FR-129-09），為文件與實作的已知取捨，未列為缺陷。
+- PR 經 git merge main 同步基準，diff 中含主線併入的模組測試開關等非 SA-138 行為變更，不影響本判定。

@@ -60,3 +60,5 @@ c12a237197 SA-416: MCP 工具標明須人核准時一律詢問（判定與詢問
 - oh-my-moda-mcp 全部 198 項通過；oh-my-moda-config --lib 1344 項通過；oh-my-moda-agent --lib 1743 項通過（由 CI 跑，本機不跑 cargo）
 - 每一條「拒絕」都核對 stub 伺服器沒有收到 `tools/call`；每一項都有只差「沒有標記」的對照
 - deny 規則、hook deny、plan 模式的拒絕優先維持，不因詢問而變寬
+
+**已合入：** PR #1209 db55f19c1328ea5ae7a72b12630cf4e0fdce041f（pr_merge.py）

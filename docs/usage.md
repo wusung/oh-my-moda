@@ -4825,13 +4825,15 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 ```json
 {
   "pluginRedirects": {
-    "legacy-plugin": "legacy-plugin@corp-marketplace"
+    "legacy-plugin": "corp-plugin"
   }
 }
 ```
 
 - 只讀受管理層；使用者層（`ommd.json`）或專案層寫的 `pluginRedirects` 一律忽略。
-- 執行 `ommd plugin` 子命令時套用：registry 中出現目標副本，沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
+- **目標要先安裝**（v0.12.0 起，尚未出版）。目標沒有安裝紀錄或安裝目錄不存在時不套用：原外掛維持原狀，stderr 印一行警告。`外掛@marketplace` 形式的目標目前無法安裝，要等 SA-083。
+- 舊版在目標未安裝時停用過的外掛不會自動啟用，請依警告執行 `ommd plugin enable <名稱>`。
+- 執行 `ommd plugin` 子命令時套用：目標副本沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
 - 重複執行不會重複套用；使用者手動重新啟用來源後，下次執行會再導向一次。
 - 未列入對應的外掛不受影響。
 
@@ -6618,6 +6620,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 - `availableModels` 有設定時，自訂供應商的模型要寫完整名稱（`<供應商>/<模型>`）才會被允許；沒有前綴的條目（含 `opus` 等家族別名）不算。
 - `deniedModels` 寫完整名稱或模型名稱都會封鎖；封鎖優先於允許。
+- v0.12.0 起（尚未出版）：被 `deniedModels` 封鎖的模型一律不送出請求，包含 `modelOverrides` 改寫後的 ID、`moda/` 前綴、auto 模式分類器、子代理與備援模型（D-411）。分類器被封鎖時視為無法判定，不放行工具。
 - 價格只採用 `modelPricing` 中以完整名稱設定的費率；沒有設定時，`/usage` 顯示未計價，`total_cost_usd` 與 `--max-budget-usd` 以預設價估算，並會在啟動時提醒。
 - Responses 回報的快取寫入：保留 12 小時的部分（`ttl_12h_tokens`）與其餘的快取寫入，皆以 `modelPricing` 中的 `cacheWrite` 單價（每 1M tokens）計算（FR-323-38）。
 - `reasoning.supported` 為 `true` 且使用者開啟 thinking 時，會要求推理摘要；加密的推理內容保存在會話檔，只送回同一供應商的同一模型。

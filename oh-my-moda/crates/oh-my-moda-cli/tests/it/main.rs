@@ -276,12 +276,12 @@ mod d339_config_secrets;
 // d358
 // d359
 // d366
+mod d366_plugin_redirects;
 // d374
 // d375
 mod d375_in_place;
 // d377
 mod d378_plans_dir_scope;
-mod d408_subagent_send;
 // d382
 // d383
 mod d383_skill_allow_trust;
@@ -303,10 +303,11 @@ mod d384_plan_write_asks;
 mod d405_hook_if;
 // d406
 // d407
-// d408
+mod d408_subagent_send;
 // d409
 // d410
 // d411
+mod d411_model_gate;
 // d412
 // d413
 // d414
@@ -632,7 +633,7 @@ mod sa416_mcp_user_interaction;
 // sa427
 // sa432
 // sa437
-// sa440
+mod sa440_target_swap;
 // sa441
 // sa444
 // sa445
