@@ -39,3 +39,5 @@ git log --oneline main..HEAD:
 - command_guard D-280 測試通過（本次修正）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1216 a0fd2dc7249981d0ec94a75fd2fd6434ad7d9c2d（pr_merge.py）

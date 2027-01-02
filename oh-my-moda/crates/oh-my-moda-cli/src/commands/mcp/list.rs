@@ -1,7 +1,8 @@
 use crate::plugin_mcp::{installed, notify, Row, Status};
 use super::broken_settings::{print_not_checked, NOT_CHECKED};
-use super::config::{list_all, Listing, OLD_FILE_LABEL};
+use super::config::{list_all, Listing, OLD_FILE_LABEL, Scope};
 use oh_my_moda_config::mcp_expand::without_defaults;
+use oh_my_moda_config::mcp_source::McpSource;
 use oh_my_moda_config::mcp_transport::McpTransport;
 use oh_my_moda_config::printable::printable;
 use super::health::{check, check_server};
@@ -55,7 +56,12 @@ pub(crate) async fn run() -> Result<()> {
         }
         // FR-066-06：已核准伺服器必須執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞整個命令。
         // REQ-122：JSON-RPC 錯誤時「Server message」列僅在單一伺服器頁面（get）顯示；list 僅標示健檢結果。
-        let health = check(name, cfg, &server.origin(*scope, &cwd)).await;
+        let source = match scope {
+            Scope::User => McpSource::User,
+            Scope::Project => McpSource::Project,
+            Scope::Local => McpSource::Local,
+        };
+        let health = check(name, cfg, &server.origin(*scope, &cwd), source).await;
         let (mark, _server_message) = render_health(&health);
         println!("{:<28} 健康檢查：{}", "", mark);
     }

@@ -48,6 +48,13 @@ pub async fn scope<F: Future>(fut: F) -> F::Output {
     UNIT.scope(Mutex::new(dir), fut).await
 }
 
+/// 在指定目錄的單元內執行 `fut`（供背景工作在 spawn 前擷取並還原執行範圍）。
+/// 不會改變行程目前目錄或主 session 的 `MAIN`，只設定 task-local `UNIT`。
+pub async fn scope_in<F: Future>(dir: &Path, fut: F) -> F::Output {
+    let dir = dir.to_path_buf();
+    UNIT.scope(Mutex::new(dir), fut).await
+}
+
 fn lock(dir: &Mutex<PathBuf>) -> std::sync::MutexGuard<'_, PathBuf> {
     dir.lock().unwrap_or_else(|e| e.into_inner())
 }

@@ -2,6 +2,7 @@ use super::config::McpServerConfig;
 use super::session_load::to_entry;
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::server_vars;
+use oh_my_moda_config::mcp_source::McpSource;
 use oh_my_moda_config::mcp_transport::McpTransport;
 use oh_my_moda_mcp::{McpClient, McpServerError, McpTimeouts};
 use std::time::Duration;
@@ -27,13 +28,13 @@ pub(crate) enum HealthStatus {
 /// 與 `ommd -p` 使用同一個連線程式（[`McpClient::connect`]）：完成 `initialize` 與 `notifications/initialized` 才算可達。
 /// 未核准的伺服器不得呼叫本函式（NFR-066-02 fail-closed，由呼叫者跳過）。
 /// 整體以 5 秒為上限；成功後關閉連線，stdio 子行程不殘留。結果的文字不含展開後的值（REQ-299 FR-299-08）。
-pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str) -> HealthStatus {
+pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str, source: McpSource) -> HealthStatus {
     let Some(entry) = to_entry(cfg) else {
         return HealthStatus::Unreachable("缺少 command 或 url".to_string());
     };
     // 載入設定才會登記供應商的金鑰變數（FR-323-18），須在展開變數與啟動伺服器之前。
     let _ = oh_my_moda_config::settings::Settings::load();
-    let server = McpServer::new(name, entry, &server_vars(), origin);
+    let server = McpServer::new(name, entry, &server_vars(), origin, source);
     check_server(name, &server).await
 }
 

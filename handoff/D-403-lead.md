@@ -34,3 +34,7 @@
 ### lead 稽核（2027-01-01）
 
 未派。等 SA-416 合入。
+
+### lead（2027-01-02）
+
+**Done：** #1209 的差異不含 `connection.rs`，解除前置並派出：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-403-swe-20263080.md`。

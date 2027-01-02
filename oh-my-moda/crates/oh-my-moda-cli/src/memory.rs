@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use oh_my_moda_agent::tool::memory_dir;
+use oh_my_moda_config::auto_memory;
+
 /// Memory command subcommands
 #[derive(Debug, Subcommand)]
 pub enum MemoryCommand {
@@ -15,6 +18,8 @@ pub enum MemoryCommand {
     Write(WriteArgs),
     /// Delete a memory file
     Delete(DeleteArgs),
+    /// Print the resolved memory directory absolute path
+    Path,
 }
 
 /// Arguments for reading a memory file
@@ -71,11 +76,9 @@ pub fn validate_memory_name(name: &str) -> Result<()> {
 
 /// Encode an absolute path the way Claude Code names project directories:
 /// every character outside [A-Za-z0-9] is replaced with '-'.
+/// Delegates to the shared resolver in `oh-my-moda-agent::tool::memory_dir`.
 pub fn project_key_for(path: &Path) -> String {
-    path.to_string_lossy()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect()
+    memory_dir::project_key_for(path)
 }
 
 /// Encode a `--project` value into a path-safe slug (FR-211-01 / FR-211-04):
@@ -100,10 +103,10 @@ pub fn get_memory_dir(project: &str) -> PathBuf {
 /// List all memory files as `(name, description)`, sorted by name.
 /// `MEMORY.md` (the index) is not a memory entry. An empty description falls
 /// back to the name (D-055), so every memory file gets an index line.
+/// Does not create the directory if it does not exist.
 pub fn list_memories(project: &str) -> Result<Vec<(String, String)>> {
     let memory_dir = get_memory_dir(project);
     if !memory_dir.exists() {
-        fs::create_dir_all(&memory_dir)?;
         return Ok(Vec::new());
     }
 
@@ -111,6 +114,9 @@ pub fn list_memories(project: &str) -> Result<Vec<(String, String)>> {
     for entry in fs::read_dir(&memory_dir)? {
         let path = entry?.path();
         if path.extension().map_or(false, |ext| ext == "md") && !is_index_file(&path) {
+            if memory_dir::symlink_outside(&path, &memory_dir) {
+                continue;
+            }
             let name = path.file_stem().unwrap().to_string_lossy().into_owned();
             let content = fs::read_to_string(&path)?;
             let description = extract_description(&content).unwrap_or_else(|| name.clone());
@@ -165,6 +171,9 @@ pub fn read_memory(project: &str, name: &str) -> Result<String> {
     validate_memory_name(name)?;
     let memory_dir = get_memory_dir(project);
     let path = memory_dir.join(format!("{}.md", name));
+    if memory_dir::symlink_outside(&path, &memory_dir) {
+        anyhow::bail!("refusing to read memory file: symlink points outside memory directory");
+    }
     if !path.exists() {
         anyhow::bail!("Memory file not found: {}", name);
     }
@@ -178,9 +187,12 @@ pub fn read_memory(project: &str, name: &str) -> Result<String> {
 pub fn write_memory(project: &str, name: &str, content: &str) -> Result<()> {
     validate_memory_name(name)?;
     let memory_dir = get_memory_dir(project);
-    fs::create_dir_all(&memory_dir)
+    memory_dir::create_dir_700(&memory_dir)
         .with_context(|| format!("Failed to create {}", memory_dir.display()))?;
     let path = memory_dir.join(format!("{}.md", name));
+    if memory_dir::symlink_outside(&path, &memory_dir) {
+        anyhow::bail!("refusing to write memory file: symlink points outside memory directory");
+    }
 
     let body = if split_frontmatter(content).is_some() {
         content.to_string()
@@ -216,6 +228,9 @@ pub fn delete_memory(project: &str, name: &str) -> Result<()> {
     validate_memory_name(name)?;
     let memory_dir = get_memory_dir(project);
     let path = memory_dir.join(format!("{}.md", name));
+    if memory_dir::symlink_outside(&path, &memory_dir) {
+        anyhow::bail!("refusing to delete memory file: symlink points outside memory directory");
+    }
     if !path.exists() {
         anyhow::bail!("Memory file not found: {}", name);
     }

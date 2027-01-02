@@ -44,3 +44,5 @@ e39fab1deb D-390: 回應不可用的錯誤改用 ResponseError 型別（行為�
 - oh-my-moda-cli `d390_`：7 項通過（GitHub QUICK PASS，run 53130334337）
 
 與 main 相比的變更僅為解決合併衝突，D-390 本身無行為改動。
+
+**已合入：** PR #1138 26f309fe043a94a03e98aa54ec276e230b99d7b8（pr_merge.py）

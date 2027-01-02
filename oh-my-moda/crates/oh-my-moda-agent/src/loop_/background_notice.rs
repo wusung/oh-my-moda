@@ -2,7 +2,8 @@
 
 use super::AgenticLoop;
 use crate::history::HistoryEntry;
-use crate::tool::bash::tasks::{current_starter, take_for_model};
+use crate::background::take_for_model;
+use crate::tool::bash::tasks::current_starter;
 use crate::tool::mcp::SUBSCRIPTIONS;
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_model::traits::Generation;

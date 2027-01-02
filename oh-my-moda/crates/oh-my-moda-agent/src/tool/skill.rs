@@ -83,24 +83,36 @@ impl SkillTool {
             return Err("Missing or invalid 'skill' parameter".to_string());
         }
         let catalog = self.catalog();
-        let Some(skill) = catalog.resolve(invoked) else {
-            return Err(if cli_commands::is_builtin(invoked) {
-                messages::builtin_command(invoked)
-            } else {
-                messages::unknown(invoked)
-            });
-        };
-        if skill.disable_model_invocation {
-            return Err(messages::model_invocation_disabled(&skill.name));
+        match catalog.resolve(invoked) {
+            Some(skill) => {
+                if skill.disable_model_invocation {
+                    return Err(messages::model_invocation_disabled(&skill.name));
+                }
+                if !skill.skill_override.model_invocable() {
+                    return Err(messages::disabled_by_override(&skill.name));
+                }
+                Ok(SkillCall {
+                    skill: skill.clone(),
+                    invoked: invoked.to_string(),
+                    args: args.get("args").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
+                })
+            }
+            None => {
+                // 裸名若對應多個外掛技能（<外掛>:<技能>）：回報歧義，列出全部完全比對。
+                let ambiguous = catalog.ambiguous_plugin_names(invoked);
+                if ambiguous.len() >= 2 {
+                    return Err(format!(
+                        "Unknown skill: {invoked}. Several skills match that name: {} — invoke one by its full name.",
+                        ambiguous.join(", ")
+                    ));
+                }
+                return Err(if cli_commands::is_builtin(invoked) {
+                    messages::builtin_command(invoked)
+                } else {
+                    messages::unknown(invoked)
+                });
+            }
         }
-        if !skill.skill_override.model_invocable() {
-            return Err(messages::disabled_by_override(&skill.name));
-        }
-        Ok(SkillCall {
-            skill: skill.clone(),
-            invoked: invoked.to_string(),
-            args: args.get("args").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
-        })
     }
 }
 
