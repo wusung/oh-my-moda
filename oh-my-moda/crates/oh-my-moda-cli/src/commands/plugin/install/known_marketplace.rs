@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 /// 判斷外掛名稱是否出現在任一已登錄的本機 marketplace。
 pub(crate) fn is_plugin_in_marketplace(name: &str) -> bool {
-    if name.is_empty() {
+    // REQ-050 FR-050-06：受限模式不讀使用者設定。
+    if name.is_empty() || oh_my_moda_config::restricted::active() {
         return false;
     }
     let Some(home) = dirs::home_dir() else { return false };

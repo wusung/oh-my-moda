@@ -94,6 +94,7 @@ pub fn write_status_line_script(path: &Path, description: &str) -> Result<(), St
 /// 寫入/更新 settings 檔的 statusLine 區段（JSON round-trip，保留其他鍵）
 /// 並產生旁站腳本，回傳腳本路徑。
 pub fn write_status_line(settings_path: &Path, description: &str) -> Result<PathBuf, String> {
+    crate::restricted::check_write()?;
     let mut root = read_settings_object(settings_path)?;
     let script_path = statusline_script_path(settings_path);
     write_status_line_script(&script_path, description)?;
@@ -122,6 +123,7 @@ pub fn write_status_line(settings_path: &Path, description: &str) -> Result<Path
 
 /// 從 settings 檔移除 statusLine 區段（及旁站腳本）。回傳是否有移除。
 pub fn remove_status_line(settings_path: &Path) -> Result<bool, String> {
+    crate::restricted::check_write()?;
     if !crate::link_registry::exists(settings_path) {
         return Ok(false);
     }

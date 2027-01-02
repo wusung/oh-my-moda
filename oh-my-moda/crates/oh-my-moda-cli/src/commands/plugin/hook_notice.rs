@@ -85,8 +85,18 @@ pub(crate) fn upgrade_notice(name: &str, counts: &Counts) -> String {
     )
 }
 
-/// 把 `names` 的外掛標為已告知：只改這些筆的 `field`，其他欄位與筆數原樣保留（JSON 層級編輯）。
-pub(crate) fn mark_notified(names: &[String], field: &str) -> anyhow::Result<()> {
+/// 把 `names` 的外掛標為 hook 升級告知：只改這些筆的 `hooks_notified`，其他欄位與筆數原樣保留（JSON 層級編輯）。
+pub(crate) fn mark_notified(names: &[String]) -> anyhow::Result<()> {
+    mark_field(names, "hooks_notified")
+}
+
+/// 把 `names` 的外掛標為 MCP 伺服器告知：只改這些筆的 `mcp_notified`，其他欄位與筆數原樣保留（JSON 層級編輯）。
+pub(crate) fn mark_mcp_notified(names: &[String]) -> anyhow::Result<()> {
+    mark_field(names, "mcp_notified")
+}
+
+fn mark_field(names: &[String], field: &str) -> anyhow::Result<()> {
+    oh_my_moda_config::restricted::check_write().map_err(anyhow::Error::msg)?;
     let path = super::state::registry_path()?;
     let text = read_complete(|| std::fs::read_to_string(&path))?;
     let mut value: serde_json::Value = serde_json::from_str(&text)?;

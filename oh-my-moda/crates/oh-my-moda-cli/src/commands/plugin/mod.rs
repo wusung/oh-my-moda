@@ -51,7 +51,21 @@ async fn build_plugin_agent(
     agent
 }
 
+/// 會改寫外掛登錄的子命令；受限模式拒絕（REQ-050）。
+fn exit_if_write_refused(plugin_cmd: &PluginCommands) {
+    let name = match plugin_cmd {
+        PluginCommands::Install { .. } => "plugin install",
+        PluginCommands::Uninstall { .. } => "plugin uninstall",
+        PluginCommands::Enable { .. } => "plugin enable",
+        PluginCommands::Disable { .. } => "plugin disable",
+        PluginCommands::Update { .. } => "plugin update",
+        _ => return,
+    };
+    crate::setup::restricted_mode::exit_if_write_refused(name);
+}
+
 pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: McpConfig, mcp_refusals: McpRefusals) {
+    exit_if_write_refused(&plugin_cmd);
     // Handle /plugin command
     let _project = match args.project.take() {
         Some(p) => {

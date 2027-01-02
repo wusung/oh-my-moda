@@ -294,10 +294,11 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) strict_mcp_config: bool,
 
-    /// Restricted mode (partial; SA-050 batch 1): removes the built-in `bash` and `webfetch` tools
-    /// unless named in --tools; also enabled by OMMD_RESTRICTED=1 or CLAUDE_CODE_RESTRICTED=1.
-    /// Not yet restricted: settings sources (user, project, local), file-tool scope. Hooks, plugins
-    /// and MCP servers loaded by flags can still run commands. MCP allowedCommands still applies.
+    /// Restricted mode (partial): removes the built-in `bash` and `webfetch` tools unless named in
+    /// --tools; ignores user, project and local settings, instruction files, memory, skills, agents,
+    /// MCP servers and installed plugins; refuses bypassPermissions and writes to settings.
+    /// Also enabled by OMMD_RESTRICTED=1 or CLAUDE_CODE_RESTRICTED=1. File-tool scope is not yet
+    /// restricted. Hooks, plugins and MCP servers given by flags can still run commands.
     /// Not a security boundary.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) restricted: bool,

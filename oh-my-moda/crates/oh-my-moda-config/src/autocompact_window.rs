@@ -142,6 +142,9 @@ pub fn settings_candidates() -> Vec<PathBuf> {
     if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
         out.push(PathBuf::from(f));
     }
+    if crate::restricted::active() {
+        return out; // REQ-050 FR-050-06
+    }
     for f in [".claude/settings.local.json", ".claude/settings.json", "ommd.json"] {
         out.push(PathBuf::from(f));
     }
@@ -200,6 +203,7 @@ pub fn read_auto_compact_enabled(candidates: &[PathBuf]) -> Option<bool> {
 
 /// 把視窗寫回 settings（FR-094-06）：保留檔內其他鍵，只改 `autoCompactWindow`。
 pub fn persist_window(path: &Path, window: AutocompactWindow) -> anyhow::Result<()> {
+    crate::restricted::check_write().map_err(anyhow::Error::msg)?;
     let is_yaml = matches!(path.extension().and_then(|e| e.to_str()), Some("yaml" | "yml"));
     if is_yaml {
         anyhow::bail!("不支援寫回 YAML 設定檔：{}", path.display());

@@ -48,6 +48,7 @@ pub fn write_path(candidates: &[PathBuf]) -> PathBuf {
 
 /// 把開關寫回 settings：保留檔內其他鍵，只改 `sessionRecap`。
 pub fn persist(path: &Path, on: bool) -> anyhow::Result<()> {
+    crate::restricted::check_write().map_err(anyhow::Error::msg)?;
     let mut json = match crate::link_registry::read_to_string(path) {
         Ok(text) if !text.trim().is_empty() => serde_json::from_str::<Value>(&text)
             .map_err(|e| anyhow::anyhow!("設定檔不是合法 JSON，未寫入：{}：{e}", path.display()))?,

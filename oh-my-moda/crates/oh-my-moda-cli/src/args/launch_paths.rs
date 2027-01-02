@@ -17,6 +17,8 @@ const MANAGED_VARS: [&str; 2] = ["OMMD_MANAGED_SETTINGS_FILE", "OMD_MANAGED_SETT
 /// `main` 在讀取任何設定、建立 worktree 與其他執行緒之前呼叫。指定的檔案無法使用時結束。
 /// 回傳啟動時登記的專案設定檔連結 id，供呼叫端在行程結束時釋放。
 pub(crate) fn apply(args: &mut Args) -> Option<String> {
+    // REQ-050 FR-050-01：早於任何設定檔的讀取與 `env` 套用。
+    args.restricted = oh_my_moda_config::restricted::init(args.restricted);
     // SAFETY: 由呼叫端保證此時只有單一執行緒。
     unsafe { trust::take_link() };
     oh_my_moda_agent::tool::sandbox::recover_links(); // D-226：載入任何設定之前

@@ -125,7 +125,8 @@ impl ReviewRules {
 pub fn collect(env: &ReviewEnv, diff: &str) -> ReviewRules {
     let changed = changed_files(diff);
     let mut rules = ReviewRules::default();
-    if changed.is_empty() {
+    // `--restricted` 不自動讀 REVIEW.md（SA-050）。
+    if changed.is_empty() || oh_my_moda_config::restricted::active() {
         return rules;
     }
     let root = env.git(&["rev-parse", "--show-toplevel"]).map(|s| PathBuf::from(s.trim_end())).unwrap_or_else(|_| env.repo.clone());

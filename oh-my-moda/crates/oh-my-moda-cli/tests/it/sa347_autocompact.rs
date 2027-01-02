@@ -14,8 +14,8 @@ use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 pub(crate) const SESSION: &str = "5a347b34-7b34-4b34-8b34-000000000347";
-const OLD: &str = "OLD-AGENTS-MARK";
-const NEW: &str = "NEW-AGENTS-MARK";
+pub(crate) const OLD: &str = "OLD-AGENTS-MARK";
+pub(crate) const NEW: &str = "NEW-AGENTS-MARK";
 
 /// 讀完一個 HTTP 請求；GET 回 `None`（並由呼叫端決定回覆）。
 fn read_request(stream: &mut std::net::TcpStream) -> Option<Value> {

@@ -122,7 +122,8 @@ pub(crate) fn registry_path() -> anyhow::Result<PathBuf> {
 /// 讀取註冊檔；不存在則回傳空註冊。
 pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
     let path = registry_file()?;
-    if !oh_my_moda_config::link_registry::exists(&path) {
+    // `--restricted`：已安裝的外掛一律不載入、不列出（REQ-050）；寫回由 `save_registry` 拒絕。
+    if oh_my_moda_config::restricted::active() || !oh_my_moda_config::link_registry::exists(&path) {
         return Ok(PluginRegistry::default());
     }
     let content = read_complete(|| oh_my_moda_config::link_registry::read_to_string(&path))
@@ -133,6 +134,7 @@ pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
 
 /// 寫回註冊檔：既有檔原地寫入（D-375）；不存在時先寫暫存檔再更名。
 pub(crate) fn save_registry(reg: &PluginRegistry) -> anyhow::Result<()> {
+    oh_my_moda_config::restricted::check_write().map_err(anyhow::Error::msg)?;
     let path = registry_path()?;
     let content = serde_json::to_string_pretty(reg)
         .map_err(|e| anyhow::anyhow!("無法序列化外掛註冊: {e}"))?;

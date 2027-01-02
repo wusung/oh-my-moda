@@ -157,11 +157,11 @@ impl OutputStyleSet {
             return set;
         }
         // 載入順序：使用者、專案巢狀、managed、plugin。同名以後載入的覆蓋較早的。
-        for style in load_user_dir() {
-            set.insert(style);
-        }
-        for style in load_project_nested(cwd) {
-            set.insert(style);
+        // `--restricted` 只留內建、managed 與 `--plugin-dir`（SA-050）。
+        if !crate::restricted::active() {
+            for style in load_user_dir().into_iter().chain(load_project_nested(cwd)) {
+                set.insert(style);
+            }
         }
         for style in load_managed_dir() {
             set.insert(style);

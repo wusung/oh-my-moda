@@ -109,23 +109,26 @@ pub async fn apply_agent_to_session(
             Some(sa) => Some(sa),
             None => {
                 // OQ-6：原代理不在時，系統提示與模型沿用該會話原本的值；只有工具退回預設。
-                agent.session_prompt = stored_agent_prompt.map(|s| s.to_string());
-                if final_model.is_none() {
-                    // FR-323-28：原代理所屬的自訂供應商已移除 → 報錯，請用 --model 指定。
-                    if let Some(provider) = stored_agent_provider {
-                        if !settings
-                            .custom_provider_ids()
-                            .iter()
-                            .any(|id| id.as_str() == provider)
-                        {
-                            return Err(format!(
-                                "this session used model '{}', but provider '{}' is no longer defined; use --model to choose another model",
-                                oh_my_moda_agent::terminal_text::for_stderr(stored_agent_model.unwrap_or_default()),
-                                oh_my_moda_agent::terminal_text::for_stderr(provider)
-                            ));
+                // `--restricted`：紀錄中的提示可能取自專案代理檔，找不到定義就不套用（SA-050）。
+                if !oh_my_moda_config::restricted::active() {
+                    agent.session_prompt = stored_agent_prompt.map(|s| s.to_string());
+                    if final_model.is_none() {
+                        // FR-323-28：原代理所屬的自訂供應商已移除 → 報錯，請用 --model 指定。
+                        if let Some(provider) = stored_agent_provider {
+                            if !settings
+                                .custom_provider_ids()
+                                .iter()
+                                .any(|id| id.as_str() == provider)
+                            {
+                                return Err(format!(
+                                    "this session used model '{}', but provider '{}' is no longer defined; use --model to choose another model",
+                                    oh_my_moda_agent::terminal_text::for_stderr(stored_agent_model.unwrap_or_default()),
+                                    oh_my_moda_agent::terminal_text::for_stderr(provider)
+                                ));
+                            }
                         }
+                        final_model = stored_agent_model.filter(|m| !m.is_empty()).map(str::to_string);
                     }
-                    final_model = stored_agent_model.filter(|m| !m.is_empty()).map(str::to_string);
                 }
                 eprintln!("This session was running agent '{name}', which is no longer available (no agent by that name in {}). Continuing with the default tools and system prompt — the agent's tool restrictions no longer apply. To restore it, re-create the agent, or resume with an explicit --agent <name>.", std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
                 None

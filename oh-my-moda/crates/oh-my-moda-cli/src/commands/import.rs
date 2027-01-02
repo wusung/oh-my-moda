@@ -412,6 +412,9 @@ fn confirm_interactive(_source: Source, items: &[ImportItem]) -> bool {
 
 /// 進入點：`ommd import [source] [--dry-run] [-y|--yes[=<digest>]]`。
 pub(crate) fn run(source: Option<String>, dry_run: bool, yes: Option<Option<String>>) {
+    if !dry_run {
+        crate::setup::restricted_mode::exit_if_write_refused("import");
+    }
     let source = match source {
         Some(s) => match Source::parse(&s) {
             Some(src) => src,

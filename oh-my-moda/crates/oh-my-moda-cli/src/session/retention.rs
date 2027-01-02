@@ -248,7 +248,8 @@ pub fn startup(
         return Ok(());
     }
     let retention = resolve(sources)?;
-    if settings_unreliable {
+    // REQ-050：受限模式讀不到使用者的保留天數，清理可能刪掉原本要保留的資料。
+    if settings_unreliable || oh_my_moda_config::restricted::active() {
         return Ok(());
     }
     if let Retention::Days(days) = retention {

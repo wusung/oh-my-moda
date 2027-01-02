@@ -19,6 +19,7 @@ pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
 pub(crate) mod network_notice; // SA-376：啟動時的代理與 TLS 提示
 pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出任何請求前結束
+pub(crate) mod restricted_mode; // SA-050
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
 pub(crate) mod settings_env; // D-145：套用設定檔的 env
@@ -169,7 +170,8 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> (McpConfig, McpRefusals) {
             McpConfig::empty()
         }
     };
-    if blocked || args.strict_mcp_config {
+    // `--restricted` 只用 `--mcp-config`：不讀各範圍設定，也不詢問核准（SA-050）。
+    if blocked || args.strict_mcp_config || oh_my_moda_config::restricted::active() {
         return (flag, refusals);
     }
     let (scoped, scoped_refusals) =
@@ -237,6 +239,7 @@ pub(crate) fn collect_startup_warnings(
     warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
     let mut settings = report.settings;
+    restricted_mode::exit_if_bypass(settings.permissions.mode); // `--settings`、managed 指定
     // REQ-323 FR-323-40：每個供應商的額外標頭在啟動時就以 ExtraHeaders 驗證，
     // 無效的標頭會讓該供應商停用（於 stderr 警告，不含標頭值）。
     warnings.extend(oh_my_moda_agent::model_access::header_validation_warnings(&settings));
@@ -473,8 +476,7 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
 /// 印出原因並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
     oh_my_moda_config::rm_guard::clean_up(); // D-256
-    // SA-017／REQ-050 FR-050-01：受限模式的環境變數在設定檔載入之前讀一次；設定檔的 env 不能啟用或關閉。
-    args.restricted |= env_enables("OMMD_RESTRICTED") || env_enables("CLAUDE_CODE_RESTRICTED");
+    restricted_mode::exit_if_bypass_flags(args);
     if let Some(path) = args.config.as_deref() {
         match config_file::load(path) {
             Ok(overrides) => overrides.apply(args),
@@ -494,11 +496,6 @@ pub(crate) fn apply_config(args: &mut Args) {
         eprintln!("{warning}");
     }
     register_protected_paths(args);
-}
-
-/// 行程環境變數是否為 `1`（只讀行程環境，不讀設定檔的 env 區塊）。
-fn env_enables(name: &str) -> bool {
-    std::env::var(name).is_ok_and(|v| v == "1")
 }
 
 /// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。
