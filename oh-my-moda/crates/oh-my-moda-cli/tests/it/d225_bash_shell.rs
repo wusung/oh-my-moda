@@ -130,7 +130,7 @@ fn ac05_startup_files_are_not_loaded() {
     for vars in cases {
         let mut env = Env::new();
         let mark = env.at("loaded");
-        let bashrc = "alias ll='echo bashrc-loaded'\nfoo() { echo bashrc-func; }\nshopt -s globstar\n";
+        let bashrc = "alias ll='echo bashrc-loaded'\nfoo() { echo bashrc-func; }\nshopt -s globstar\nexport MODA_API_KEY=FAKE\n";
         let startup = format!("export MODA_API_KEY=FAKE\necho x >> '{}'\n", mark.display());
         std::fs::write(env.at("home/.bashrc"), bashrc).unwrap();
         for file in [".bash_profile", ".profile", "startup"] {

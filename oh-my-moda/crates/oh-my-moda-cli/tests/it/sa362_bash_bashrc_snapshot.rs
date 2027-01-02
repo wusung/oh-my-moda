@@ -97,6 +97,19 @@ fn ac16_function_not_executed_without_rule() {
     assert!(refused(&done, 0), "{:?}", done.result(0));
 }
 
+/// AC-320-15：一般 `~/.bashrc` 開頭有非互動 `return`（Ubuntu 預設），別名仍應載得並可用。
+#[test]
+fn ac15_bashrc_noninteractive_return_alias_loads() {
+    let env = env_base().setting("permissions", json!({"allow": ["Bash"]}));
+    std::fs::write(
+        env.at("home/.bashrc"),
+        "[ -z \"$PS1\" ] && return\nalias ll='echo bashrc-loaded'\n",
+    )
+    .unwrap();
+    let done = env.print(&[], vec![bash("ll")]);
+    assert_eq!(exec(&done, 0).stdout.trim_end(), "bashrc-loaded", "{:?}", done.result(0));
+}
+
 /// AC-320-16：deny `Bash(touch *)`、bypassPermissions → 別名展開後的 `touch pwn` 被擋下。
 #[test]
 fn ac16_alias_expansion_is_denied() {

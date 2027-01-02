@@ -124,11 +124,14 @@ pub fn judge(
     }
     // acceptEdits 的檔案命令相接時，沒有規則也可能放行（FR-153-36）
     if allow.is_empty() && !place.is_some_and(|p| p.accept_edits) {
-        // FR-320-12：Bash 命令無適用規則時不得直接視為 Unmatched 放行，
-        // 否則別名/函式可繞過唯讀判定。改為詢問，由 deny_instead_of_prompting
-        // 與非互動邏輯統一拒絕。
-        if shell_is_bash {
-            return done(RuleDecision::Ask("Bash 無適用規則".to_string()), None);
+        // FR-320-12：Bash 命令無適用規則時回 Unmatched，由 deny_instead_of_prompting
+        // 與各模式的 decide_unmatched 統一處理；不得以變更預設判定的方式
+        // 擋別名／函式。但命中別名或函式的命令本身不可放行，改為詢問。
+        if shell_is_bash && command_uses_alias_or_function(command) {
+            return done(
+                RuleDecision::Ask("Bash 命令使用別名或函式，無適用規則".to_string()),
+                None,
+            );
         }
         return done(RuleDecision::Unmatched, None);
     }
@@ -221,6 +224,63 @@ fn expand_alias_chain(name: &str, aliases: &[(String, String)]) -> String {
         };
     }
     cur
+}
+
+/// 命令中的任一簡單命令名稱是否為別名或函式。
+/// 遍歷 `;` `&&` `|` 換行、群組與子 shell（沿用 `segment::readings`），略過指派前綴與引號包圍；
+/// 無法解析時視為 `true`，由呼叫端改為詢問。不只看第一個詞，避免 `true; 別名` 這類繞過。
+pub(crate) fn command_uses_alias_or_function(command: &str) -> bool {
+    command_uses_alias_or_function_inner(command)
+}
+
+fn command_uses_alias_or_function_inner(command: &str) -> bool {
+    let shell = current();
+    let Some(snapshot) = bashrc_snapshot(shell) else {
+        return false;
+    };
+    let (aliases, functions) = (&snapshot.aliases, &snapshot.functions);
+    for reading in segment::readings(command, ShellKind::Bash) {
+        if reading.parsed.is_err() {
+            return true;
+        }
+        if collect_alias_or_function(&reading.items, aliases, functions) {
+            return true;
+        }
+    }
+    false
+}
+
+/// 遞迴走訪 `Item`，標記任何簡單命令的命名為別名或函式。
+fn collect_alias_or_function(
+    items: &[Item],
+    aliases: &[(String, String)],
+    functions: &[String],
+) -> bool {
+    for item in items {
+        match item {
+            Item::Command(cmd) => {
+                if let Some(first) = cmd.written.words.first() {
+                    let name = first.plain.trim_matches(|c| c == '\'' || c == '"');
+                    if aliases.iter().any(|(n, _)| n == name) || functions.iter().any(|n| n == name) {
+                        return true;
+                    }
+                }
+                for sub in &cmd.subs {
+                    if collect_alias_or_function(sub, aliases, functions) {
+                        return true;
+                    }
+                }
+            }
+            Item::Group(inner) => {
+                if collect_alias_or_function(inner, aliases, functions) {
+                    return true;
+                }
+            }
+            Item::Coproc | Item::Function | Item::Op(_) | Item::Open | Item::Brace
+            | Item::Branch | Item::Close => {}
+        }
+    }
+    false
 }
 
 #[cfg(test)]

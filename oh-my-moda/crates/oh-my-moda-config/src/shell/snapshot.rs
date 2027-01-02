@@ -50,7 +50,10 @@ fn load_once(shell: &Shell) -> Option<Snapshot> {
     // source ~/.bashrc（--noprofile --norc 不妨礙手動 source），然後輸出 alias、函式與全部 shopt 選項。
     // 載入環境由 `Shell::command` 處理：移除金鑰與 FR-320-04 的六個變數，設 SHELL，保留匯出函式。
     // alias 與 shopt 都寫入快照檔，讓後續 `source` 能重現別名與選項（globstar 等）。
-    let script = format!("source '{}' 2>/dev/null; alias; declare -f; shopt -p", bashrc.display());
+    let script = format!(
+        "PS1=' ' source '{}' 2>/dev/null; shopt -u extglob failglob; alias; declare -f; shopt -p",
+        bashrc.display()
+    );
     let mut cmd = shell.command(&script);
     cmd.stdout(Stdio::piped()).stdin(Stdio::null()).stderr(Stdio::null());
     let mut child = cmd.spawn().ok()?;
@@ -84,7 +87,8 @@ fn load_once(shell: &Shell) -> Option<Snapshot> {
     let mut aliases = Vec::new();
     let mut functions = Vec::new();
     let mut body = String::new();
-    for line in text.lines() {
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
         if let Some(rest) = line.strip_prefix("alias ") {
             if let Some((name, value)) = parse_alias(rest) {
                 aliases.push((name, value));
@@ -94,7 +98,7 @@ fn load_once(shell: &Shell) -> Option<Snapshot> {
             body.push('\n');
             continue;
         }
-        if let Some(name) = function_name(line) {
+        if let Some(name) = function_name(line, lines.peek().copied()) {
             functions.push(name);
         }
         body.push_str(line);
@@ -120,8 +124,9 @@ fn parse_alias(rest: &str) -> Option<(String, String)> {
     Some((name.to_string(), value.to_string()))
 }
 
-/// 解析 `declare -f` 輸出的一行：`name() {` 或 `name () {`，回傳函式名稱。
-fn function_name(line: &str) -> Option<String> {
+/// 解析 `declare -f` 輸出的函式名稱。`declare -f` 印 `name ()` 與 `{` 可能分兩行，
+/// 因此 `following` 為下一行（同一行若無 `{` 時檢查下一行是否為 `{`）。
+fn function_name(line: &str, following: Option<&str>) -> Option<String> {
     let line = line.trim_end();
     let (name, rest) = line.split_once('(')?;
     let after_paren = rest.trim_start();
@@ -129,7 +134,7 @@ fn function_name(line: &str) -> Option<String> {
         return None;
     }
     let after = after_paren[1..].trim_start();
-    if !after.starts_with('{') {
+    if !after.starts_with('{') && !following.is_some_and(|l| l.trim() == "{") {
         return None;
     }
     let name = name.trim_end();
