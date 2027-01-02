@@ -2,34 +2,42 @@
 **PR:** #1247 https://github.com/wusung/oh-my-moda/pull/1247
 **分支：** SA-352-swe-20263127
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-352-swe-20263127
-**Head：** 309c28db4c8aa1b9bbfb7fac9146d0f04f877b19
-**標題：** SA-352: MCP prompt 命令 /mcp__伺服器__名稱
-**開立：** task_pr.py 2027-01-02 18:44:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** b5e1e8b72ceb370f7f85053fbf89ab81c0728fe8
+**標題：** SA-352: MCP 提示命令 /mcp__伺服器__提示
+**開立：** task_pr.py 2027-01-02 19:47:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID：** SA-352（REQ-314 批次 2：FR-314-06～07、09～14）
-**分支：** SA-352-swe-20263127
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-352-swe-20263127/oh-my-moda
-**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-352-swe-20263127.md
+Task ID: SA-352
+Branch: SA-352-swe-20263127
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-352-swe-20263127/oh-my-moda
+Handoff: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-352-swe-20263127.md
 
-`git log --oneline main..HEAD`：
-- c2b2a36247 SA-352: /mcp__伺服器__提示 整合測試與撞名擋下
-- 93d963beaa SA-352: cli 與互動模式 /mcp__伺服器__提示 執行
+Commits (main..HEAD):
 - 3a4c002764 SA-352: mcp 協定層 prompts/list 與 prompts/get
+- 93d963beaa SA-352: cli 與互動模式 /mcp__伺服器__提示 執行
+- c2b2a36247 SA-352: /mcp__伺服器__提示 整合測試與撞名擋下
 - 309c28db4c SA-352: docs 使用說明與 SWE 筆記
+- a9c64a9bdc SA-352: -p MCP 提示在 MCP 附加後再攔截
+- 7b208c910b SA-352: 修正 -p MCP 提示參數截位與測試斷言
+- 9298a11448 SA-352: 修正 split_prompt_name 去除多餘的 mcp__ 前綴判斷
+- fb5699bb09 SA-352: 修正測試模型 env 欄位必須為字串
+- 98882892ea SA-352: 修正 MCP 提示測試失敗（拆分參數、-p 模式、env 字串、原始伺服器名）
+- 85c7edb76b SA-352: 修正 MCP 提示測試（stub 讀 STUB_PROMPTS、wait_for_prompts 用原始伺服器名、ac11 斷言）
+- b5e1e8b72c SA-352: 修正 run_prompt_command 錯誤訊息中的下劃線數量（__ 而非 ___）
 
-改了哪些檔與原因：
-- crates/oh-my-moda-agent/src/tool/mcp/prompts/mod.rs：`prompt_command_names()` 以 `assigned()` 擋下跨伺服器同名提示（FR-314-07）。
-- crates/oh-my-moda-cli/src/commands/default.rs：`-p` 以原文 `raw_prompt` 判斷並本機執行 MCP 提示（FR-314-13）；`stream-json` `system/init` `slash_commands` 列 MCP 提示。
-- crates/oh-my-moda-cli/src/commands/default/print_mcp_prompt.rs：`-p` MCP 提示本機執行處理（等伺服器上限 MCP_TIMEOUT，exit 0/1）。
-- crates/oh-my-moda-cli/src/interactive/mcp_prompt.rs：互動模式 MCP 提示處理（不等伺服器，未連上 `Unknown command`）。
-- crates/oh-my-moda-cli/tests/it/main.rs：字母序登記 `sa352_mcp_prompts`、`sa352_support`。
-- crates/oh-my-moda-cli/tests/it/sa352_mcp_prompts.rs：整合測試（AC-314-06～15 不含 08）。
-- crates/oh-my-moda-cli/tests/it/sa352_support/{mod,pty}.rs：`-p` / 互動 / PTY 測試模型。
-- crates/oh-my-moda-cli/tests/fixtures/sa352_mcp_server.py：stdio stub MCP 伺服器（prompts/list 分頁、prompts/get 回覆/錯誤/中斷/列表變更通知）。
-- docs/usage.md：新增「MCP 提示命令：`/mcp__<伺服器>__<提示>`」一節。
-- docs/notes/swe/SA-352.md：SWE 筆記。
+Files changed:
+- crates/oh-my-moda-agent/src/tool/mcp/prompts/mod.rs: 加入 prompt_server_and_name，修正錯誤訊息格式字串的下劃線數量
+- crates/oh-my-moda-cli/src/commands/default.rs: 將 print_mcp_prompt::handle 呼叫移到 register_mcp_tools 之後；傳入 safe_mode
+- crates/oh-my-moda-cli/src/commands/default/print_mcp_prompt.rs: split_prompt_name 取第一個空白分隔 token 作為提示名稱；rest 跳過提示名稱；使用 prompt_server_and_name 取得原始伺服器/提示名稱；新增 safe_mode 參數（安全模式視為一般文字）
+- crates/oh-my-moda-cli/src/interactive/mcp_prompt.rs: 同樣修正 split_prompt_name、rest、prompt_server_and_name
+- crates/oh-my-moda-cli/tests/it/sa352_mcp_prompts.rs: 整合測試（AC-314-06～15 除 08）
+- crates/oh-my-moda-cli/tests/it/sa352_support/mod.rs: 測試 harness 改用 -p 模式，避免互動模式競態
+- crates/oh-my-moda-cli/tests/fixtures/sa352_mcp_server.py: stub list_prompts 讀取 STUB_PROMPTS（支援字串名稱或定義物件）
 
-驗收條件：AC-314-06～15（選單 AC-314-12/FR-314-08 移 SA-356）。`module_lint`、`callsite_lint`、`cargo check -p oh-my-moda-mcp -p oh-my-moda-agent -p oh-my-moda-cli --tests` 通過。`quick_test.py test oh-my-moda-cli sa352_`（項數 > 0）、`test oh-my-moda-agent --lib`、`test oh-my-moda-cli sa416_` 已觸發，待 GitHub Actions 結果。
+驗收條件：
+- quick_test test oh-my-moda-cli sa352_: QUICK PASS，17 項全過
+- quick_test test oh-my-moda-agent --lib: QUICK PASS，1853 項全過
+- quick_test test oh-my-moda-cli sa416_: QUICK PASS，13 項全過（迴歸）
+- module_lint: MODULE-LINT OK 1730
 
-**純文件：** 否（含原始碼與測試）
+No new spawn entry points added (callsites.json unchanged).

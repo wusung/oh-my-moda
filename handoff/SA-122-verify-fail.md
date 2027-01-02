@@ -1,4 +1,7 @@
 **Task ID:** SA-122
+
+**lead 指示（2027-01-02，head aad2e850f0 的修正，最優先讀）：** (1) PR 不得帶 `handoff/`：在 worktree 執行 `git restore --source="$(git merge-base main HEAD)" --staged --worktree -- handoff/SA-122-swe-20263013.md` 後 commit（該檔的回報改寫到主 tree 的交接單）。(2) 修 CI 失敗 `d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack`。(3) 併 main 後重推，不做其他改動。
+
 **來源：** 任務分支 `SA-122-swe-20263013` 的 PR #1221 CI FAIL（run 53175222347）（head e611664db4147d3b73a0b9f9c503b2925a137034），PR https://github.com/wusung/oh-my-moda/pull/1221
 **失敗項目**：CI FAIL（run 53175222347）（合入 main 前擋下，PR 未合併）
 
