@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1186-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6365ad16fd1eda0da9926ea07728c4ef11d61d0c
+**Review：** PASS
+
+D-443（PR #1186，head 6365ad16fd1eda0da9926ea07728c4ef11d61d0c）：全部驗收條件已達成。menu.rs 新增 `deny_item`，游標在拒絕項 `No` 時 `Shift+Tab` 不選定任何項目，亦不進入 `amend_on_back_tab` 編輯，故不核准、不切換模式；dialog.rs 為每一種詢問（write/edit/read/bash/webfetch/mcp 等）登記 `Answer::No` 的選項位置為 `deny_item`；游標在其他位置時 `back_tab` 與 `amend_on_back_tab` 行為不變（Bash 第 1 項仍可 Shift+Tab 輸入附加說明，SA-441 語義保留）。輸入說明文字中按 `Shift+Tab` 同樣不選定（menu/tests.rs 已覆蓋）。新增 cli e2e 測試 d443_back_tab_on_no 與 agent/ui 單元測試 d443_every_dialog_guards_its_no_item、d443_back_tab_on_the_deny_item_selects_nothing；CI 四項 QUICK PASS（oh-my-moda-cli check、d443_back_tab_on_no、ui --lib d443_back_tab_on_the_deny_item、agent --lib d443_every_dialog_guards_its_no_item），與 REQ-407 FR-407-16 PM 裁決一致。無巢狀重複目錄、無備份／暫存檔、無衝突標記，未碰 scripts／hooks／.claude／.github／AGENTS.md。
+
+**備註：**
+- docs/usage.md:4883 列為疑似憑證，實為既有 TLS 環境變數說明文（CLAUDE_CODE_CLIENT_KEY_PASSPHRASE，佔位符路徑），非本次改動引入，也不位於改動區塊（本次於 6714 附近新增一行說明），不列為問題。
+- docs/notes/swe/D-443.md 與 docs/usage.md 為純文件變更（crates/ 外之 .rs 檔不適用編譯），不影響建置。

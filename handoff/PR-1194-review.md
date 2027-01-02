@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1194-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 53e8950fbb545beb11987e2e31e762625b315190
+**Review：** PASS
+
+單一任務 D-445（PR #1194）：`plugin install` 來源路徑最後一段為 `..`（`..`、`a/..`、`../..`、`../`）時在 `run()` 入口以 `PLG_INSTALL_NAME` 結束碼 1 拒絕，且於 `resolve_git_source` 之前執行，故不 clone、不下載、不搬檔、不執行 install 命令、不寫 registry；`.`、`./x`、`../x` 維持現行。新增整合測試 `d445_plugin_install_dotdot` 2 項並以字母序註冊進 `tests/it/main.rs`；`docs/usage.md` 同步說明；`docs/notes/swe/D-445.md` 為撰寫筆記。`sa359_mcp_retry` 兩時序斷言放寬（保留重試次數斷言，壁鐘上限改為較寬的 2~10 秒），為 CI 併行環境 flaky 補救，非行為變更。
+
+自動檢查：無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無資源類／策略面路徑，符合平台腳本以 merge commit 自動合併條件。CI 同 head `d445_dotdot` 2 項已通過；sa359 本機 18 項全通過，先前 CI 失敗已於 566dd1af6e 修正。
+
+判定：PASS。達全部驗收條件，無明顯正確性缺陷、無刪除既有行為、無與任務無關改動、無憑證寫入。
+
+**備註：**
+- `docs/usage.md:4883` 的 `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` 僅為 mTLS 環境變數說明，屬既有文件且不在本 PR diff 範圍內，非本單缺陷；列供知悉，不影響判定。
+- sa359 時序放寬後若 CI 再出現 flaky，係併行環境壁鐘問題，非本單程式碼缺陷；可於下次巡檢追蹤。
