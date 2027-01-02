@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 mod git;
 mod listed;
+mod startup;
 pub(super) use listed::{close, Reason};
 
 /// 專案目錄下 ommd 會載入的設定檔。尚不存在時也不能建立，否則命令可以自行解除沙箱。
@@ -58,6 +59,8 @@ pub(super) struct Context<'a> {
     pub additional: &'a [FixedDir],
     /// 專案與使用者目錄以外的設定檔（`--settings`、managed）。
     pub other_settings: &'a [PathBuf],
+    /// 信任來源（使用者層、`--settings`、managed）的 `filesystem.allowWrite`（未解析）。
+    pub trusted_allow_write: &'a [String],
     /// 執行命令的 bash：在沙箱內要能執行，但不能改寫（FR-320-07）。
     pub shell: Option<&'a Path>,
     pub session: &'a Session,
@@ -174,7 +177,7 @@ impl Policy {
             }
             visible.push(path.clone());
         }
-        let (protected_ro, marks) = resolve_protected(protected(&writable, worktree.as_ref(), &implicit, ctx), &mut resolved)?;
+        let (protected_ro, marks) = protected_with_startup(&writable, worktree.as_ref(), &implicit, ctx, &listed.open, &mut resolved)?;
         let mut read_only = deny_write;
         read_only.extend(protected_ro);
         let shell = ctx.shell.map(&mut resolved).transpose()?;
@@ -233,6 +236,26 @@ fn resolve_protected(found: (Vec<PathBuf>, Vec<(PathBuf, Mark)>), resolved: &mut
     let marks = git.into_iter().map(|(p, mark)| anyhow::Ok((resolved(&p)?, mark))).collect::<anyhow::Result<Vec<_>>>()?;
     out.extend(marks.iter().map(|(p, _)| p.clone()));
     Ok((out, marks))
+}
+
+/// `resolve_protected` 之後加入家目錄 shell 啟動檔保護（D-431）：位於可寫範圍之下的啟動檔
+/// 加入 `protected_ro`；信任來源明列的檔案從 `protected_ro` 移除，但 mark 照常登記。
+fn protected_with_startup(
+    writable: &[PathBuf],
+    worktree: Option<&(PathBuf, PathBuf)>,
+    implicit: &[PathBuf],
+    ctx: &Context,
+    listed_open: &[PathBuf],
+    resolved: &mut dyn FnMut(&Path) -> anyhow::Result<PathBuf>,
+) -> anyhow::Result<(Vec<PathBuf>, Vec<(PathBuf, Mark)>)> {
+    let (mut protected_ro, mut marks) = resolve_protected(protected(writable, worktree, implicit, ctx), resolved)?;
+    let (startup_ro, startup_marks, released) =
+        startup::protected(ctx.home, ctx.cwd, &writable, ctx.trusted_allow_write, listed_open, resolved)?;
+    // `protected()` 的 EXISTING 清單可能已把家目錄下的啟動檔加入 protected_ro，放行者須一併移除。
+    protected_ro.retain(|p| !released.contains(p));
+    protected_ro.extend(startup_ro);
+    marks.extend(startup_marks);
+    Ok((protected_ro, marks))
 }
 
 /// 子模組目錄中，使用者沒有明列（`allowWrite`、附加目錄）的部分：不套用工作目錄的設定檔保護，也不在其中建立檔案（審查第 3 點）。

@@ -28,7 +28,7 @@ impl Fixture {
     fn with<T>(&self, additional: &[FixedDir], loading: bool, run: impl FnOnce(&Context) -> T) -> T {
         let cwd = self.at("w");
         let links = Expected::default();
-        run(&Context { cwd: &cwd, home: None, tmp: None, additional, other_settings: &[], shell: None, session: &self.session, links: &links, registry: None, loading })
+        run(&Context { cwd: &cwd, home: None, tmp: None, additional, other_settings: &[], trusted_allow_write: &[], shell: None, session: &self.session, links: &links, registry: None, loading })
     }
 
     fn close(&self, rel: &str, loading: bool) -> Listed {

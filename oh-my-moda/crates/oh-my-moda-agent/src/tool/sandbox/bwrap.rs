@@ -95,6 +95,7 @@ pub(super) fn fix_paths(settings: &SandboxSettings) {
         tmp: None,
         additional: &oh_my_moda_config::block::additional_directories(&cwd),
         other_settings: &[],
+        trusted_allow_write: &settings.trusted.allow_write,
         shell: None, // 還不需要選用 shell
         session: &SESSION,
         links: links.as_ref().map_or(&none, |links| &links.expected),
@@ -149,6 +150,7 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
         tmp: tmp.as_ref().map(|(tree, _)| tree.as_path()),
         additional: &oh_my_moda_config::block::additional_directories(&cwd),
         other_settings: &other_settings,
+        trusted_allow_write: &settings.trusted.allow_write,
         session: &SESSION,
         links: &links.expected,
         registry: links.dir.as_deref(),

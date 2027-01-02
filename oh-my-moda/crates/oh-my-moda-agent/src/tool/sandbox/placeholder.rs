@@ -17,22 +17,37 @@ use std::path::{Path, PathBuf};
 /// 佔位的種類：內容與掛載方式由它決定。由 `Policy` 傳入，不由檔名判斷（使用者 `denyWrite` 的同名路徑不得被當成 git 位置）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mark {
-    /// 既有佔位（JSON 設定）：沙箱內以 `/dev/null` 蓋住檔案。
+    /// 既有佔位（JSON 設定）：沙箱內以 `/dev/null` 蓋住檔案。不可用於 shell 啟動檔（bash 會回 `{}: command not found`）。
     Json,
     /// git 的註解檔（`config`、`config.worktree`、`alternates`）：沙箱內自身唯讀。`/dev/null` 會讓 git 回 Permission denied。
+    /// 也用於絕大部分 shell 啟動檔（`.bashrc`、`.profile`、`.zshrc`…）：內容為 `# ommd sandbox placeholder (safe to delete)`，
+    /// 被 shell 忽略，不會干擾登入腳本。
     GitComment,
     /// git 的 `commondir`：`.` 加換行，git 會去掉結尾換行。沙箱內自身唯讀。
     GitCommonDir,
+    /// `.bash_login`：沙箱內自身唯讀，內容為註解行與 `if [ -r ~/.profile ];then . ~/.profile;fi`，
+    /// 讓 bash login shell 繼續 source `~/.profile`（空檔或單一註解會導致 `.profile` 被跳過）。
+    BashLogin,
+    /// `.bash_profile`：沙箱內自身唯讀，內容為註解行與
+    /// `if [ -r ~/.bash_login ];then . ~/.bash_login;elif [ -r ~/.profile ];then . ~/.profile;fi`，
+    /// 讓 bash login shell 繼續 source `~/.bash_login` 或 `~/.profile`。
+    BashProfile,
     /// git 的目錄（`hooks`、`worktrees`、`modules`）：空目錄。建立者在最後離開時刪除；加入者若目錄有 ommd 標記且是最後離開，也可刪除。
     GitDir,
-    /// 其他目錄（上層目錄）：只有建立者在最後離開時刪除；加入者若目錄有 ommd 標記且是最後離開，也可刪除。
+    /// 其他目錄（上層目錄，例如 `~/.config`、`~/.config/fish`）：空目錄。沙箱內自身唯讀，命令執行期間其中不能寫。
     Dir,
 }
 
 /// 認得的檔案內容（JSON 佔位沿用既有的內容）。
-const MARKS: [&[u8]; 3] = [b"{}\n \n  \n", b"# ommd sandbox placeholder (safe to delete)\n", b".\n\n"];
-/// 任一種佔位內容的最大長度。
-const MAX_MARK: u64 = 64;
+const MARKS: [&[u8]; 5] = [
+    b"{}\n \n  \n",
+    b"# ommd sandbox placeholder (safe to delete)\n",
+    b".\n\n",
+    b"# ommd sandbox placeholder (safe to delete)\nif [ -r ~/.profile ];then . ~/.profile;fi\n",
+    b"# ommd sandbox placeholder (safe to delete)\nif [ -r ~/.bash_login ];then . ~/.bash_login;elif [ -r ~/.profile ];then . ~/.profile;fi\n",
+];
+/// 任一種佔位內容的最大長度（BashLogin/BashProfile 內容超過 64 位元組）。
+const MAX_MARK: u64 = 256;
 /// 在建立者建立的目錄 fd 上設定的 xattr：標記此目錄由 ommd 建立，可在最後離開時刪除。
 const XATTR_NAME: &CStr = c"user.ommd.sandbox";
 const XATTR_VALUE: &[u8] = b"1";
@@ -44,6 +59,8 @@ impl Mark {
             Self::Json => Some(MARKS[0]),
             Self::GitComment => Some(MARKS[1]),
             Self::GitCommonDir => Some(MARKS[2]),
+            Self::BashLogin => Some(MARKS[3]),
+            Self::BashProfile => Some(MARKS[4]),
             Self::GitDir | Self::Dir => None,
         }
     }

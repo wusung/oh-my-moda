@@ -327,7 +327,7 @@ mod d420_session_start_long;
 // d428
 mod d428_forged_gitfile;
 // d429
-// d431
+mod d431_shell_startup;
 // d433
 // d434
 // d436
