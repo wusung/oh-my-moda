@@ -32,3 +32,11 @@
 **建議修正點**：Read `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-193-swe-20263045.md` 的「Lead 重審 `ee233c253e`」一節，七項全部處理。在原 worktree 併 main、`quick_test` QUICK PASS（本機不跑 cargo），以 `task_pr.py open SA-193` 重推。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1233 lead 審查不通過（head e53332beffe819ed7db9aa416a8553a2753afd65）
+**來源：** 任務分支 `SA-193-swe-20263045` 的 PR #1233（head e53332beffe819ed7db9aa416a8553a2753afd65），PR https://github.com/wusung/oh-my-moda/pull/1233
+**失敗項目**：lead 審查（合入 main 前擋下）；CI build-test FAIL
+
+**建議修正點**：Read `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-193-swe-20263045.md` 的「Lead 重審 `e53332beff`」一節，五項全部處理。併 main、`quick_test` QUICK PASS（含 agent 完整 `--lib`），以 `task_pr.py open SA-193` 重推。
+
+**分類：** 實作缺陷
