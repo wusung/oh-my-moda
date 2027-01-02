@@ -211,8 +211,8 @@ fn d384_remote_plan_never_asks_the_host() {
     }
 }
 
-/// PTY 內的 `-p`：核准工具回 allow 也不寫入、不詢問它；拿掉 plan 模式後詢問一次並寫入。
-/// D-444 會改「一般檔案」這一列（交給核准工具），不是永久規格。
+/// PTY 內的 `-p`：一般檔案交給核准工具（D-444）；受保護路徑仍不寫入、不詢問核准工具；
+/// 拿掉 plan 模式後詢問一次並寫入。
 #[test]
 fn d384_print_mode_refuses_even_with_an_approving_prompt_tool() {
     let prompt_tool: &[&str] = &["--permission-prompt-tool", "mcp__srv__send"];
@@ -226,8 +226,10 @@ fn d384_print_mode_refuses_even_with_an_approving_prompt_tool() {
             let tui = Tui::spawn(sb.ommd(&[&["-p", "go"], mode, prompt_tool].concat()));
             tui.wait_for(DONE);
             stub.request(2);
-            assert_eq!(sb.mcp_calls().len(), usize::from(!plan), "{rel} plan={plan}");
-            assert_eq!(read(&sb, rel), if plan { "" } else { "new" }, "{rel} plan={plan}");
+            let want_mcp = if plan && rel == "proj/a.txt" { 1 } else { usize::from(!plan) };
+            let want_written = if plan { rel != "proj/.git/hooks/x" } else { true };
+            assert_eq!(sb.mcp_calls().len(), want_mcp, "{rel} plan={plan}");
+            assert_eq!(read(&sb, rel), if want_written { "new" } else { "" }, "{rel} plan={plan}");
         }
     }
 }

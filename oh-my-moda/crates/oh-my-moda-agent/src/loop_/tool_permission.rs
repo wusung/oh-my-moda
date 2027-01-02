@@ -167,7 +167,7 @@ impl AgenticLoop {
         let in_scratchpad = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &ctx.cwd);
         let plan_exempt = in_scratchpad && !protected_paths::overrides_scratchpad(PermissionMode::Manual, &class);
         // D-384：`-p` 與遠端的寫檔連受保護路徑也拒絕；有本機使用者時改為詢問。
-        let plan_write = if plan { self.plan_write(tool_name, prompts) } else { PlanWrite::Other };
+        let plan_write = if plan { self.plan_write(tool_name, target, prompts) } else { PlanWrite::Other };
         let denies = plan && !plan_exempt && match plan_write {
             PlanWrite::Ask => false,
             PlanWrite::Refuse => true,
