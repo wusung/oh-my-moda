@@ -36,6 +36,7 @@ const TOOLS: &[&str] = &[
     "ReadMcpResourceTool",
     "Skill",
     "StructuredOutput",
+    "TaskStop",
     "WebFetch",
     "Write",
     "create_subagent",

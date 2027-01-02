@@ -332,6 +332,7 @@ mod d428_forged_gitfile;
 // d438
 // d439
 // d440
+mod d440_subagent_prompt_tool;
 // d441
 // d442
 // d443
@@ -623,6 +624,7 @@ mod sa403_version_gate;
 // sa415
 mod sa415_param_rules;
 // sa416
+mod sa416_mcp_user_interaction;
 // sa417
 // sa420
 // sa421
