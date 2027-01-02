@@ -566,6 +566,7 @@ ommd --from-pr https://github.com/foo/bar/pull/123 -p "同一會話"
 - 壓縮過的會話從最後一次壓縮之後開始，前面有一行 `Conversation compacted` 與會話紀錄檔的路徑。
 - 工具失敗時以錯誤樣式顯示。沒有結果的工具呼叫顯示 `Interrupted`，不會重新執行。
 - `/resume` 選定會話後會先清除畫面。取消或找不到會話時，畫面不變。
+- 結束互動模式時（`/exit`、`/quit`、EOF 等），最後會印出 `Resume this session with:` 與 `ommd --resume <會話 ID>`（v0.12.0 起，尚未出版）。這次沒有送過訊息、使用 `--no-session-persistence`、背景工作階段與 `-p` 不印。由包裝程式啟動時，可用環境變數 `CLAUDE_CODE_RESUME_HINT_COMMAND` 換掉 `ommd`：只接受英數、`_`、`-`（首字不可為 `-`），其他值忽略；設定檔的 `env` 不能設定它。
 - 顯示時不送出請求，也不執行工具與相關 hook。文字中的控制字元與顏色碼會移除。
 - `-p`，以及輸入或輸出不是終端時，不顯示先前的對話。
 

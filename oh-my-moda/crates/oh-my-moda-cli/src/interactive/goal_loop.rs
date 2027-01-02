@@ -78,6 +78,9 @@ pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, original:
 
 /// `typed` 為否表示提示由評估模型產生，不展開其中的 `@路徑`（FR-301-09）。
 async fn turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, typed: bool) -> anyhow::Result<String> {
+    if typed {
+        oh_my_moda_cli::resume_hint::sent(); // SA-170：`/goal` 的條件是使用者打的
+    }
     let guard = agent.lock().unwrap();
     let session = *SESSION.lock().unwrap_or_else(|e| e.into_inner());
     let _status = super::status_view::during_turn(&guard, session);

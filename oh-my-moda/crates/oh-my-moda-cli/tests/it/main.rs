@@ -430,11 +430,7 @@ mod sa142_plugin_validate_bin;
 mod sa148_plugin_manifest_notes;
 // sa149
 mod sa154_interactive_rendering;
-// sa159
-// sa161
-// sa163
-// sa169
-// sa170
+mod sa170_resume_hint;
 mod sa171_permission_denials;
 mod sa172_outside_block;
 mod sa173_gate_warning;
