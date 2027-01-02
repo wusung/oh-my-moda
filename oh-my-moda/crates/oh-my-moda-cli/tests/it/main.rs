@@ -290,6 +290,7 @@ mod d384_plan_write_asks;
 // d385
 // d387
 // d390
+mod d390_result_subtype;
 // d391
 // d392
 // d393
@@ -587,9 +588,8 @@ mod sa365_models;
 mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
-// sa366
-// sa369
 mod sa369_catalog;
+// sa366
 // sa370
 // sa371
 // sa372
