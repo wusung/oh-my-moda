@@ -113,7 +113,6 @@ pub struct Agent {
 fn is_non_interactive() -> bool {
     matches!(env::var("OMMD_NONINTERACTIVE"), Ok(v) if v == "1")
 }
-
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
 pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
@@ -142,7 +141,7 @@ pub(crate) fn get_ommd_default_tools(
     // File system tools
     tools.extend(file_tools());
     tools.push(Arc::new(WebFetchTool::new()));
-    tools.push(Arc::new(TodoWrite::new()));
+    tools.extend(crate::tool::default_task_tools());
     tools.push(Arc::new(SkillTool::new()));
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
@@ -166,7 +165,7 @@ pub(crate) fn get_ommd_default_tools(
 }
 
 /// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
-fn get_tools_by_names(
+pub(crate) fn get_tools_by_names(
     tool_names: &[String],
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
@@ -209,6 +208,7 @@ fn get_tools_by_names(
             "terminatesubagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
             "skill" => Some(Arc::new(SkillTool::new())),
+            name @ ("taskcreate" | "taskget" | "tasklist" | "taskupdate") => crate::tool::task_tool_by_name(name),
             "taskstop" => Some(Arc::new(TaskStopTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,

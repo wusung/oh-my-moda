@@ -1644,7 +1644,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 免權限的工具：
 
 - 讀取與搜尋：`read`、`glob`、`grep`
-- 待辦清單：`todowrite`
+- 任務清單：`taskcreate`、`taskget`、`taskupdate`、`tasklist`（`CLAUDE_CODE_ENABLE_TASKS=0` 或 `OMD_ENABLE_TASKS=0` 時不註冊，改為只保留 `todowrite`）
 - 計畫模式：`EnterPlanMode`、`ExitPlanMode`（提交計畫時，由計畫核准畫面決定）
 - 提問：`AskUserQuestion`（v0.12.0 起，尚未出版），見「模型提問」
 - 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
@@ -3707,7 +3707,7 @@ warning: /home/me/.claude/settings.json: hooks.PreToolUse: matcher "bash" is not
 ```
 
 - 只是涵蓋的工具變少、名稱本身正確的寫法（如 `"Edit"`）不會警告。`mcp__伺服器__工具` 形式的名稱也不檢查是否存在。
-- `Task`、`TodoWrite`、`SendMessage`、`EnterWorktree`、`ExitWorktree` 可用 Claude Code 的名稱，也可用 hook 收到的 `tool_name`。
+- `Task`、`TodoWrite`、`taskcreate`、`taskget`、`taskupdate`、`tasklist`、`SendMessage`、`EnterWorktree`、`ExitWorktree` 可用 Claude Code 的名稱，也可用 hook 收到的 `tool_name`。
 - 正規表示式無效時，那一組 hook 不執行，並警告一次。
 - 外掛的 hook 規則相同。
 

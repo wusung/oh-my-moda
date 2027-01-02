@@ -4,6 +4,7 @@
 use crate::history::{estimate_tokens, HistoryEntry};
 use crate::system_reminder::wrap;
 use crate::tool::skill::CONTENT_PREFIX;
+use crate::tool::task::task_store;
 use crate::todo::{TodoItem, TodoStatus};
 use oh_my_moda_config::tool_names::path_key;
 use std::collections::HashSet;
@@ -20,9 +21,19 @@ const TRUNCATED: &str = "\n[skill content truncated]";
 /// 壓縮後要附回的即時狀態快照，由呼叫端（`AgenticLoop`）從工具與任務註冊表蒐集。
 pub(crate) struct Live {
     pub todos: Vec<TodoItem>,
+    pub tasks: Vec<Task>,
     pub plan: Option<PathBuf>,
     pub commands: Vec<Command>,
     pub subagents: Vec<Subagent>,
+}
+
+/// 壓縮後攜帶的單一 task 摘要（REQ-195 AC-195-06：task 清單不得隨壓縮遺失）。
+#[derive(Debug, Clone)]
+pub(crate) struct Task {
+    pub id: String,
+    pub subject: String,
+    pub status: task_store::TaskStatus,
+    pub active_form: Option<String>,
 }
 
 /// 執行中的背景命令。
@@ -50,9 +61,11 @@ pub(crate) fn text(
     let files = file_entries(entries, cwd);
     let skills = skill_entries(entries, window);
     let any_todo_incomplete = live.todos.iter().any(|t| t.status != TodoStatus::Completed);
+    let any_task_incomplete = live.tasks.iter().any(|t| t.status != task_store::TaskStatus::Completed);
     let has_data = !files.is_empty()
         || !skills.is_empty()
         || any_todo_incomplete
+        || !live.tasks.is_empty()
         || live.plan.is_some()
         || !live.commands.is_empty()
         || !live.subagents.is_empty();
@@ -82,6 +95,13 @@ pub(crate) fn text(
         }
         out.push('\n');
     }
+    if any_task_incomplete {
+        out.push_str("Current task list:\n");
+        for t in &live.tasks {
+            out.push_str(&format!("- [{}] {}: {}\n", task_status_str(&t.status), t.id, t.subject));
+        }
+        out.push('\n');
+    }
     if let Some(p) = &live.plan {
         out.push_str(&format!("Latest plan file for this session: {}\n\n", p.display()));
     }
@@ -107,6 +127,15 @@ fn status_str(s: &TodoStatus) -> &'static str {
         TodoStatus::Pending => "pending",
         TodoStatus::InProgress => "in_progress",
         TodoStatus::Completed => "completed",
+    }
+}
+
+fn task_status_str(s: &task_store::TaskStatus) -> &'static str {
+    match s {
+        task_store::TaskStatus::Pending => "pending",
+        task_store::TaskStatus::InProgress => "in_progress",
+        task_store::TaskStatus::Completed => "completed",
+        task_store::TaskStatus::Deleted => "deleted",
     }
 }
 

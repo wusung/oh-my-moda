@@ -407,6 +407,68 @@ async fn reload_replaces_only_the_claude_md_segment() {
     assert!(!next.system_prompt_text().unwrap().contains("MARK-LOOP"));
 }
 
+static TASK_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// REQ-195：預設會話註冊四項 Task 工具、不含 todowrite；從真實 Agent 工具清單斷言。
+#[test]
+fn task_tools_registered_by_default() {
+    let _env = TASK_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _dir = isolated_home();
+    set_home(_dir.path());
+    unsafe {
+        std::env::remove_var("OMD_ENABLE_TASKS");
+        std::env::remove_var("CLAUDE_CODE_ENABLE_TASKS");
+    }
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    let names: std::collections::BTreeSet<String> = agent.tools.keys().cloned().collect();
+    for n in ["taskcreate", "taskget", "tasklist", "taskupdate"] {
+        assert!(names.contains(n), "預設應註冊 {n}，實際: {names:?}");
+    }
+    assert!(!names.contains("todowrite"), "預設不得含 todowrite，實際: {names:?}");
+}
+
+/// REQ-195：`*_ENABLE_TASKS=0` 時只保留 todowrite，不註冊四項 Task 工具。
+#[test]
+fn task_tools_disabled_when_enable_tasks_is_0() {
+    let _env = TASK_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _dir = isolated_home();
+    set_home(_dir.path());
+    unsafe { std::env::set_var("OMD_ENABLE_TASKS", "0") };
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    let names: std::collections::BTreeSet<String> = agent.tools.keys().cloned().collect();
+    assert!(names.contains("todowrite"), "設 =0 時應保留 todowrite，實際: {names:?}");
+    for n in ["taskcreate", "taskget", "tasklist", "taskupdate"] {
+        assert!(!names.contains(n), "設 =0 時不得註冊 {n}，實際: {names:?}");
+    }
+}
+
+/// REQ-195：名稱實例化路徑（--tools / settings.tools）認得四項 Task 工具。
+#[test]
+fn task_tools_found_by_name() {
+    let _env = TASK_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        std::env::remove_var("OMD_ENABLE_TASKS");
+        std::env::remove_var("CLAUDE_CODE_ENABLE_TASKS");
+    }
+    let settings = Arc::new(Settings::default());
+    let manager = Arc::new(crate::subagent::SubagentManager::new(Settings::default()));
+    let plan_mode = crate::plan_mode::PlanModeState::new(settings.permissions.mode);
+    let find = |name: &str| -> Vec<String> {
+        get_tools_by_names(&[name.to_string()], manager.clone(), Arc::clone(&settings), &plan_mode)
+            .iter()
+            .map(|t| t.name())
+            .collect()
+    };
+    assert_eq!(find("taskcreate"), ["taskcreate"]);
+    assert_eq!(find("taskget"), ["taskget"]);
+    assert_eq!(find("tasklist"), ["tasklist"]);
+    assert_eq!(find("taskupdate"), ["taskupdate"]);
+}
+
 /// SA-355 c-2b／c-2a 審查：子代理的 Agent（build_exec_agent）看得到父代理的「不再詢問」規則；對照組：父代理沒有規則。
 #[test]
 fn exec_agent_for_subagents_sees_the_parent_session_rules() {

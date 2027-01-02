@@ -16,7 +16,10 @@ grep
 list_subagents
 memory
 read
+taskcreate
+taskget
+tasklist
+taskupdate
 terminate_subagent
-todowrite
 webfetch
 write
