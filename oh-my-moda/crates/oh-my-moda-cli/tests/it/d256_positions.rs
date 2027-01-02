@@ -73,20 +73,13 @@ fn ac07_hooks_and_mcp_are_unchanged() {
     });
 }
 
-/// 互動模式：`statusLine` 不變；`/skill` 執行的技能腳本有攔截。
+/// 互動模式：`statusLine` 不變。
 #[test]
-fn ac07_status_line_and_skill_scripts() {
-    isolated("d256_positions::ac07_status_line_and_skill_scripts", || {
+fn ac07_status_line() {
+    isolated("d256_positions::ac07_status_line", || {
         let env = env();
         let status = format!("{}; echo READY", report(&env, "status"));
-        let skill = env.at("home/.claude/skills/probe");
-        std::fs::create_dir_all(&skill).unwrap();
-        std::fs::write(skill.join("SKILL.md"), "---\nname: probe\ndescription: d\n---\n").unwrap();
-        // 結束碼是 1 時腳本才成功；否則畫面顯示 failed
-        let script = format!("#!/bin/sh\n{}\nrm -rf ~ 2> {}\n[ $? = 1 ]\n",report(&env, "skill"), env.at("log/refused").display());
-        std::fs::write(skill.join("run.sh"), script).unwrap();
-        let skills = json!({"paths": [env.at("home/.claude/skills")]});
-        let env = env.setting("statusLine", json!({"type": "command", "command": status})).setting("skills", skills);
+        let env = env.setting("statusLine", json!({"type": "command", "command": status}));
 
         let (master, slave) = pty::open(Some((100, 30)));
         pty::set_nonblocking(&master);
@@ -103,16 +96,7 @@ fn ac07_status_line_and_skill_scripts() {
             read();
             String::from_utf8_lossy(&screen.lock().unwrap()).contains("READY").then_some(())
         });
-        (&master).write_all(b"/skill probe\n").unwrap();
-        wait_for("技能腳本", || {
-            read();
-            let text = String::from_utf8_lossy(&screen.lock().unwrap()).into_owned();
-            assert!(!text.contains("failed") && !text.contains("Failed"), "{text}");
-            reported(&env, "refused").contains("tell the user").then_some(())
-        });
         assert_eq!(reported(&env, "status"), "/usr/bin/rm\n");
-        assert!(reported(&env, "skill").contains("/.ommd/rm-guard/"), "{}", reported(&env, "skill"));
-        assert!(reported(&env, "refused").contains(HOME_DIR), "{}", reported(&env, "refused"));
         assert!(take_records().is_empty());
     });
 }

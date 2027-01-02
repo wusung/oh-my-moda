@@ -57,9 +57,6 @@ pub(crate) fn run(plugin: String) {
                 println!("    - Name: {}", printable(&skill.name));
                 println!("      Description: {}", printable(&skill.description));
                 println!("      Dir: {}", printable(&skill.dir.display().to_string()));
-                if let Some(script_path) = &skill.script_path {
-                    println!("      Script: {}", printable(&script_path.display().to_string()));
-                }
             }
             hook_notice::print_details(&path_to_show);
         }

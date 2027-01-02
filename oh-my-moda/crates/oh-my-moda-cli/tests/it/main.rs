@@ -310,7 +310,7 @@ mod d408_subagent_send;
 // d411
 mod d411_model_gate;
 // d412
-// d413
+mod d413_skill_script;
 // d414
 // d415
 // d416

@@ -118,10 +118,10 @@ fn modes_without_custom_content_do_not_run_them() {
     }
 }
 
-/// `.claude/skills` 內的腳本不執行；`skills.paths` 的腳本照舊執行。
+/// 任何來源的腳本都不執行（D-413）。
 #[test]
-fn only_scripts_from_configured_paths_run() {
-    for (dir, runs) in [("proj/.claude/skills/note-it", false), ("home/more/note-it", true)] {
+fn no_skill_script_runs() {
+    for dir in ["proj/.claude/skills/note-it", "home/more/note-it"] {
         let sb = Sandbox::new();
         skill(&sb, dir, "", BODY);
         let marker = sb.path("proj/ran");
@@ -129,6 +129,6 @@ fn only_scripts_from_configured_paths_run() {
         sb.settings(json!({"skills": {"paths": [sb.path("home/more")]}}));
         let (stub, _tui) = enter(&sb, &[], "/note-it now");
         let sent = last_user(&stub.request(1));
-        assert_eq!((sb.ran("ran"), sent.contains("SCRIPT-OUTPUT"), sent.contains(BODY)), (runs, runs, !runs), "{dir}：{sent}");
+        assert_eq!((sb.ran("ran"), sent.contains("SCRIPT-OUTPUT"), sent.contains(BODY)), (false, false, true), "{dir}：{sent}");
     }
 }

@@ -124,6 +124,11 @@ fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
+/// 已登記（`skills.paths`、外掛、`/skill load`）的技能目錄，讀成與技能目錄中相同的形式。
+pub(crate) fn entry_at(dir: &Path, name: &str, source: SkillSource) -> anyhow::Result<SkillEntry> {
+    load(&dir.join("SKILL.md"), source, |_| name.to_string())
+}
+
 /// 解析一個技能檔；`name` 由 frontmatter `name` 決定呼叫名稱。
 fn load(file: &Path, source: SkillSource, name: impl FnOnce(Option<&str>) -> String) -> anyhow::Result<SkillEntry> {
     let parsed = frontmatter::parse(&oh_my_moda_config::link_registry::read_to_string(file)?)?;

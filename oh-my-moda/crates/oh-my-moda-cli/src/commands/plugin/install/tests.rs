@@ -1,15 +1,12 @@
 use super::*;
 use oh_my_moda_agent::skills::SkillDefinition;
 use std::path::PathBuf;
-use std::time::Duration;
 
 fn test_skill(install: Option<String>) -> SkillDefinition {
     SkillDefinition {
         name: "test-plugin".to_string(),
         description: String::new(),
         dir: PathBuf::from("/tmp/test-plugin"),
-        script_path: None,
-        timeout: Duration::from_secs(30),
         install,
         body: String::new(),
     }
