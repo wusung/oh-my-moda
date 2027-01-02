@@ -181,6 +181,13 @@ pub(crate) fn resolve_with(
                 ignored: Vec::new(),
             });
         }
+        ref decision @ Decision { key: None, ref ignored } if !ignored.is_empty() => {
+            // 段 A 把不適用於此端點的 ANTHROPIC_* 標記為忽略；段 C 的候選
+            //（MODA_API_KEY、setup-token）不會被 decide 忽略，故此處一次印足（FR-184-08）。
+            if let Some(notice) = decision.ignored_notice(endpoint) {
+                crate::env::warn_ignored_key_once(&notice);
+            }
+        }
         Decision { key: None, .. } => {}
     }
 
