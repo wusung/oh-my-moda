@@ -82,12 +82,15 @@ pub(crate) fn question(label: &str, request: &Request, screen: Screen) -> String
     finish(body, scroll_to, Some(QUESTION), screen)
 }
 
+/// `webfetch` 實際連往的主機（解析器與送出請求的相同）：不含帳號密碼與埠。
+fn fetch_host(args: &Value) -> String {
+    let url = args.get("url").and_then(Value::as_str).and_then(|url| reqwest::Url::parse(url).ok());
+    url.as_ref().and_then(|url| url.host_str()).unwrap_or("(invalid URL)").to_string()
+}
+
 fn summary(tool: &str, args: &Value) -> String {
     match tool {
-        "webfetch" => {
-            let url = args.get("url").and_then(Value::as_str).and_then(|url| reqwest::Url::parse(url).ok());
-            format!("Fetch from {}", url.as_ref().and_then(|url| url.host_str()).unwrap_or("(invalid URL)"))
-        }
+        "webfetch" => format!("Fetch from {}", fetch_host(args)),
         _ if tool.starts_with("mcp__") => format!("MCP tool: {tool}"),
         _ if unsandboxed::requested(tool, args) => format!("{} · unsandboxed", tool_description(tool, args)),
         _ => tool_description(tool, args),

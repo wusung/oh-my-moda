@@ -41,6 +41,7 @@ Bash command
 - **`No` 與 Esc**：拒絕並中斷回合，其餘工具呼叫不執行。只想拒絕這一次、讓模型繼續時按 Ctrl+D。
 - **輸入列有文字時**：按鍵都屬於輸入列，提示改為 `Send or clear your message to answer`。送出或清空後，隔半秒才能回答。貼上的內容不會被當成回答。
 - **命中 `ask` 規則時**：原因列出規則與所在的設定檔。
+- **`webfetch`（v0.12.0 起，尚未出版）**：標題下一列顯示 `the model wants to fetch content from <主機>`，主機是實際連往的位置（`https://trusted.example@evil.example/` 顯示 `evil.example`），不含帳號密碼與埠號；網址無法解析時寫 `(invalid URL)`。內容超過畫面高度時，原因列之前再顯示一次。
 - **沒有固定底部區時**（視窗小於 20 欄或 10 列、`TERM=dumb`、大小未知）：改用文字詢問 `Allow this action? [y/n]:`。`n` 同樣會中斷回合。
 
 **核准詢問只採用詢問顯示之後輸入的內容（D-149）。** 回合進行中先輸入的文字（含還沒按 Enter 的）不會回答詢問，會留到回合結束後：
