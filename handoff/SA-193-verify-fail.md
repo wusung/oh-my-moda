@@ -59,3 +59,14 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-193-swe-20263045 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-193-swe-20263045 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-193-swe-20263045 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-193` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1233 review agent FAIL（head d8b0e64f0c03a09775ce6f838e0ceb8b7400b235）
+**來源：** 任務分支 `SA-193-swe-20263045` 的 PR #1233 review agent FAIL（head d8b0e64f0c03a09775ce6f838e0ceb8b7400b235），PR https://github.com/wusung/oh-my-moda/pull/1233
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-193｜實作缺陷｜oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:PR head 共 801 行（逐行讀取確認，結尾為空行），module_lint `len(lines) > FILE_MAX 800` → `VIOLATION file oh-my-moda/crates/oh-my-moda-agent/src/agent.rs 801 > 800` → `MODULE-LINT FAIL`，CI lint 強制，擋下合入。main 為 800 行，本 PR 淨增 1 行；合併單宣稱「800 行 ≤ module_lint FILE_MAX 800」與實測不符。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-193` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

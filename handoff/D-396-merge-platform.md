@@ -52,3 +52,5 @@ b182efbfd5 D-396: 不同外掛的同名技能都可用（REQ-291 AC-291-16b）
 
 分支：D-396-swe-20263069；worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-396-swe-20263069。
 不合併、不移除 worktree、不直接執行 gh，推進器之後會關本 tab。
+
+**已合入：** PR #1235 f5e63c6adce138f0305d776a0f6d317ec26ca35d（pr_merge.py）

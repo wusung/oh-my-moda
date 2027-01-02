@@ -1,6 +1,7 @@
 //! 外掛附的 MCP 伺服器（REQ-333 FR-333-03～08）：代換外掛的三個路徑變數，並判定重複。
 
 use super::{McpServer, McpServerEntry};
+use crate::mcp_source::McpSource;
 use crate::denied_mcp::url_match::same_url;
 use crate::mcp_expand::{server_vars, RawServer, VarSource};
 use std::collections::BTreeMap;
@@ -54,7 +55,7 @@ impl McpServer {
     /// 回傳（`plugin:<外掛>:<鍵>`，伺服器）。本機伺服器另收到三個路徑變數，外掛自己的 `env` 優先。
     pub fn from_plugin(key: &str, entry: McpServerEntry, dirs: &PluginDirs, origin: &str) -> (String, McpServer) {
         let name = format!("plugin:{}:{key}", dirs.plugin);
-        let mut server = McpServer::new(&name, entry, &PluginVars { dirs, base: server_vars() }, origin);
+        let mut server = McpServer::new(&name, entry, &PluginVars { dirs, base: server_vars() }, origin, McpSource::Plugin);
         server.plugin = Some(dirs.plugin.clone());
         if server.expanded.command().is_some() {
             for (var, value) in [(ROOT, &dirs.root), (DATA, &dirs.data), (PROJECT, &dirs.project)] {

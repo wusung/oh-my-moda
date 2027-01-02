@@ -59,3 +59,5 @@ c56e7a5ccd SA-178 seg2a：單一記憶目錄解析與 memory path/list/--bare
 - sa376_mtls::endpoint_refuses_without_a_client_certificate 屬 SA-377，非本任務範圍，不實作（詳見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-verify-fail.md「重驗：PR #1219 CI FAIL（run 53183503005）（head 03d17e5404）」段）。
 
 本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
+
+**已合入：** PR #1219 f448ba640894b743e0d7617aec58900e122ad3b2（pr_merge.py）

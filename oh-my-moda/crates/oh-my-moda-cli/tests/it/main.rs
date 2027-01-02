@@ -296,7 +296,7 @@ mod d390_result_subtype;
 // d391
 // d392
 // d393
-// d396
+mod d396_dup_skill;
 // d397
 // d400
 // d401
@@ -429,7 +429,7 @@ mod sa134_plugin_install_git;
 // sa140
 mod sa142_plugin_validate_bin;
 // sa144
-// sa145
+mod sa145_validate_runs;
 mod sa148_plugin_manifest_notes;
 // sa149
 mod sa154_interactive_rendering;
@@ -444,6 +444,7 @@ mod sa173_gate_warning;
 mod sa177_model_overrides;
 // sa178
 mod sa178_auto_memory;
+mod sa178_seg2a_dir;
 mod sa180_classifier_model;
 mod sa182_rules;
 mod sa182_rules_batch2;

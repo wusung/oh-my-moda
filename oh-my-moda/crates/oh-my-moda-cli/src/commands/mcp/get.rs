@@ -1,8 +1,10 @@
 use super::broken_settings::{print_not_checked, NOT_CHECKED};
+use super::config::Scope;
 use super::health::check;
 use super::server_message::render_health;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp_expand::without_defaults;
+use oh_my_moda_config::mcp_source::McpSource;
 use oh_my_moda_config::mcp_transport::McpTransport;
 
 pub(crate) async fn run(name: String) -> Result<()> {
@@ -52,7 +54,12 @@ pub(crate) async fn run(name: String) -> Result<()> {
     if !broken_files.is_empty() {
         println!("  健康檢查：{NOT_CHECKED}");
     } else if cfg.approved {
-        let health = check(&name, cfg, &server.origin(*scope, &cwd)).await;
+        let source = match scope {
+            Scope::User => McpSource::User,
+            Scope::Project => McpSource::Project,
+            Scope::Local => McpSource::Local,
+        };
+        let health = check(&name, cfg, &server.origin(*scope, &cwd), source).await;
         let (mark, server_message) = render_health(&health);
         println!("  健康檢查：{mark}");
         if let Some(msg) = server_message {
