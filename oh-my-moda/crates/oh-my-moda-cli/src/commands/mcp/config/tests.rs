@@ -48,3 +48,17 @@ fn type_field_preferred_over_legacy_transport() {
     assert_eq!(servers["b"].transport, "sse");
     assert_eq!(servers["c"].transport, "http");
 }
+
+#[cfg(unix)]
+#[test]
+fn an_existing_config_is_written_in_place() {
+    use std::os::unix::fs::MetadataExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join(".mcp.json");
+    std::fs::write(&path, r#"{"mcpServers":{"gone":{"command":"a-long-command-name"}},"other":1}"#).unwrap();
+    let inode = std::fs::metadata(&path).unwrap().ino();
+    assert!(remove_entry(Scope::Project, tmp.path(), "gone").unwrap());
+    assert_eq!(std::fs::metadata(&path).unwrap().ino(), inode);
+    let root: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(root, serde_json::json!({"mcpServers": {}, "other": 1}));
+}

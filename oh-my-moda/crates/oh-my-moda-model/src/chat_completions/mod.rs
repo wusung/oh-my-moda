@@ -3,6 +3,7 @@
 //! 對 OpenAI 相容端點的請求對應、錯誤、額外標頭與 User-Agent、模型清單。
 //! 只有 `oh-my-moda-model` 的新檔；`moda.rs` 不改。
 
+mod anthropic;
 pub mod client;
 pub mod config;
 mod events;

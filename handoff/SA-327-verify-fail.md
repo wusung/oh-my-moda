@@ -25,3 +25,22 @@
 在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-327` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1211 CI FAIL（run 53139735410）（head 024262f2d52b26c0d011c061003d1fa379240083）
+**來源：** 任務分支 `SA-327-swe-20262907` 的 PR #1211 CI FAIL（run 53139735410）（head 024262f2d52b26c0d011c061003d1fa379240083），PR https://github.com/wusung/oh-my-moda/pull/1211
+**失敗項目**：CI FAIL（run 53139735410）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 sa321_symlink_rules::c5_search_results_skip_links_to_denied_files run=53139735410 base=53096499553
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-327` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1211 與 main 衝突（head 83eb7c704a0e4c861e035df63a4a9e1736151d3e）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-327-swe-20262907` 的 PR #1211 與 main 衝突（head 83eb7c704a0e4c861e035df63a4a9e1736151d3e），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-327-swe-20262907 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-327-swe-20262907 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-327-swe-20262907 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-327` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

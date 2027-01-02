@@ -1,5 +1,7 @@
 use crate::*;
 use anyhow::Context as _;
+use oh_my_moda_config::credentials::read_complete;
+use oh_my_moda_config::file_update::in_place;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -37,16 +39,30 @@ pub struct PluginRegistry {
 /// 來源外掛的 `enabled` 與非機密 `options` 繼承給受管理副本，來源改為停用並記錄
 /// `redirected_to`（保留該筆以便回復，不刪除）；未列入清單的外掛不受影響（NFR-267-01）。
 /// 已導向且仍停用的來源不再重複套用，避免把副本覆寫為停用。
+///
+/// 只有目標已安裝且安裝目錄存在（`is_dir`）時才套用（D-366）；否則紀錄原樣保留，
+/// 回傳的第二項是給使用者的警告，每個項目一則。
 pub(crate) fn apply_plugin_redirects(
     reg: &PluginRegistry,
     redirects: &oh_my_moda_config::settings::PluginRedirectsSettings,
-) -> PluginRegistry {
+    is_dir: &dyn Fn(&std::path::Path) -> bool,
+) -> (PluginRegistry, Vec<String>) {
     let mut out = reg.clone();
+    let mut warnings = Vec::new();
     for plugin in &reg.plugins {
         let Some(target) = redirects.redirect_for(&plugin.name) else { continue };
-        if *target == plugin.name
-            || (!plugin.enabled && plugin.redirected_to.as_deref() == Some(target.as_str()))
-        {
+        if *target == plugin.name {
+            continue;
+        }
+        let moved = !plugin.enabled && plugin.redirected_to.as_deref() == Some(target.as_str());
+        let loadable = reg.plugins.iter().any(|p| {
+            p.name == *target && p.path.as_deref().is_some_and(|d| !d.is_empty() && is_dir(std::path::Path::new(d)))
+        });
+        if !loadable {
+            warnings.push(not_applied_warning(&plugin.name, target, moved));
+            continue;
+        }
+        if moved {
             continue;
         }
         if let Some(entry) = out.plugins.iter_mut().find(|p| p.name == *target) {
@@ -71,7 +87,21 @@ pub(crate) fn apply_plugin_redirects(
             src.redirected_to = Some(target.clone());
         }
     }
-    out
+    (out, warnings)
+}
+
+/// 目標不能載入時的警告；`disabled` 表示原外掛先前已因導向停用。
+fn not_applied_warning(name: &str, target: &str, disabled: bool) -> String {
+    use oh_my_moda_config::printable::printable;
+    let mut text = format!(
+        "pluginRedirects：'{}' → '{}' 沒有套用，因為目標尚未安裝。",
+        printable(name),
+        printable(target)
+    );
+    if disabled {
+        text.push_str(&format!("原外掛先前已停用，要恢復請執行 ommd plugin enable {}", printable(name)));
+    }
+    text
 }
 
 /// 註冊檔路徑（不建立目錄；唯讀路徑用，避免會話啟動時寫入家目錄）。
@@ -95,18 +125,29 @@ pub(crate) fn load_registry() -> anyhow::Result<PluginRegistry> {
     if !oh_my_moda_config::link_registry::exists(&path) {
         return Ok(PluginRegistry::default());
     }
-    let content = oh_my_moda_config::link_registry::read_to_string(&path)
+    let content = read_complete(|| oh_my_moda_config::link_registry::read_to_string(&path))
         .map_err(|e| anyhow::anyhow!("無法讀取外掛註冊 {}: {e}", path.display()))?;
     serde_json::from_str(&content)
         .map_err(|e| anyhow::anyhow!("外掛註冊格式錯誤 {}: {e}", path.display()))
 }
 
-/// 寫回註冊檔（原子式：先寫暫存檔再更名，避免半寫入狀態）。
+/// 寫回註冊檔：既有檔原地寫入（D-375）；不存在時先寫暫存檔再更名。
 pub(crate) fn save_registry(reg: &PluginRegistry) -> anyhow::Result<()> {
     let path = registry_path()?;
     let content = serde_json::to_string_pretty(reg)
         .map_err(|e| anyhow::anyhow!("無法序列化外掛註冊: {e}"))?;
     let tmp = path.with_extension("json.tmp");
+    // 暫存檔路徑不得被目錄佔據；否則檔案不存在時的 fallback 寫入無法進行，
+    // 也會讓「暫存檔不可寫」的失敗情境無法正確回報。
+    if tmp.exists() && tmp.metadata()?.is_dir() {
+        return Err(anyhow::anyhow!(
+            "外掛註冊暫存檔路徑被目錄佔據: {}",
+            tmp.display()
+        ));
+    }
+    if in_place::overwrite(&path, content.as_bytes(), None).map_err(|e| anyhow::anyhow!("無法完成外掛註冊寫入: {e}"))? {
+        return Ok(());
+    }
     std::fs::write(&tmp, &content)
         .map_err(|e| anyhow::anyhow!("無法寫入外掛註冊暫存檔: {e}"))?;
     std::fs::rename(&tmp, &path)
