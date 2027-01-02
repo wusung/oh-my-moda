@@ -315,8 +315,8 @@ fn project_local_api_key_helper_stripped_before_merge_and_record() {
 #[test]
 fn api_key_helper_null_from_higher_layer_unsets_with_matching_source() {
     let (l, w, _) = merge(&[
-        ("user", "u.json", json!({"apiKeyHelper": "echo user-cmd"})),
         ("custom", "cli.json", json!({"apiKeyHelper": null})),
+        ("user", "u.json", json!({"apiKeyHelper": "echo user-cmd"})),
     ]);
     assert_eq!(l.2.api_key_helper, None);
     assert_eq!(l.2.model_origins.api_key_helper.as_ref().map(|o| o.layer.as_str()), Some("custom"));
