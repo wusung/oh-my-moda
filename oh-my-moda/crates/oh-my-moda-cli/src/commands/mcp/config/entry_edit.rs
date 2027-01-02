@@ -9,7 +9,7 @@
 use super::entry_format::StoredEntry;
 use super::{config_path_for_scope, local_store, old_user_config_path, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
-use oh_my_moda_config::file_update;
+use oh_my_moda_config::file_update::{self, in_place};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -158,13 +158,18 @@ fn as_object<'a>(value: &'a mut Value, key: &str, path: &Path) -> Result<&'a mut
     }
 }
 
-/// 同目錄暫存檔＋rename 寫回；路徑是 symlink 時寫到目標檔，symlink 保留。
+/// 既有檔案原地寫入，不存在時以同目錄暫存檔＋rename 建立；路徑是 symlink 時寫到目標檔，symlink 保留。
 fn write_root(target: &Target, root: Map<String, Value>) -> Result<()> {
     let content = serde_json::to_string_pretty(&Value::Object(root))?;
     let path = resolve_symlink(&target.path)?;
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir).with_context(|| format!("failed to create dir {}", dir.display()))?;
     let mode = target.forced_mode.or_else(|| existing_mode(&path)).or(target.new_mode);
+    if in_place::overwrite(&path, content.as_bytes(), mode.and_then(in_place::mode))
+        .with_context(|| format!("failed to write {}", path.display()))?
+    {
+        return Ok(());
+    }
     let file_name = path.file_name().unwrap_or_default().to_string_lossy();
     let tmp = dir.join(format!("{file_name}.tmp-{}", std::process::id()));
     let result = write_new_file(&tmp, &content, mode)

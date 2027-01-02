@@ -17,7 +17,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub mod checks;
+pub mod instant;
 use checks::Check;
+use instant::run as run_instant;
 
 const CTRL_D: u8 = 0x04;
 const ESC: u8 = 0x1b;
@@ -166,6 +168,9 @@ impl Queue {
     fn push(&mut self, keys: Vec<Key>, source: Source) -> Vec<Key> {
         let alone = source == Source::Between { alone: true };
         let Some(mut item) = Item::new(keys, alone) else { return Vec::new() };
+        if source == Source::Turn && item.kind == Kind::Slash && !item.invalid && run_instant(&item.text) {
+            return Vec::new();
+        }
         let used: usize = self.items.iter().map(|i| i.text.len()).sum();
         if source == Source::Turn && used + item.text.len() > PRETYPE_BUFFER_MAX {
             self.full = true;

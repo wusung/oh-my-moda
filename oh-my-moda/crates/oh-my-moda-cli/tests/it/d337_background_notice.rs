@@ -174,7 +174,7 @@ fn a_command_stopped_by_the_user_waits_for_the_next_message() {
     let sb = Sandbox::new();
     let (stub, mut term) = start(&sb, "sleep 300", vec![]);
     term.send("/tasks\r");
-    wait_text(&term, "背景命令（x 停止");
+    wait_text(&term, "背景項目（x 停止");
     term.send("x");
     wait_text(&term, "停止背景命令？");
     term.send("\r");

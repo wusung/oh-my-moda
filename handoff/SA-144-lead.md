@@ -2,6 +2,7 @@
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，安全（相依外掛帶入 hook／MCP）
 **狀態：暫不可派**，前置見下
+**前置：** SA-140、D-418。（2027-01-01 更正：檔尾「前置已滿足，可派」有誤。）
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-144-swe-<n>`（`<wt>`，分支 `SA-144-swe-<n>`，從 main 建）
 
 # 外掛 `optionalDependencies`：隨主外掛安裝，可個別停用／解除安裝
