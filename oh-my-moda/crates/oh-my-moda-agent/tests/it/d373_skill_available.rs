@@ -142,20 +142,31 @@ async fn two_names_listed_twice_d373() {
     assert!(got.contains(&"p".to_string()), "{got:?}");
 }
 
+/// 技能名稱以 frontmatter `name` 為準，不隨目錄改名而變（`SkillCatalog`
+/// 用目錄名作為預設，但 frontmatter `name` 會覆蓋）。同一個技能不會因
+/// 目錄改名而同時以舊名與新名列出。
 #[tokio::test]
-async fn renamed_project_skill_not_listed_under_old_name_d373() {
+async fn skill_name_comes_from_frontmatter_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    let pdir = write_skill(&proj.path().join(".claude/skills"), "p", "project p");
-    let renamed = proj.path().join(".claude/skills/skillz");
-    std::fs::rename(&pdir, &renamed).unwrap();
+    // 目錄名為 `p`，但 frontmatter 宣告名稱為 `renamed-skill`。
+    let dir = proj.path().join(".claude/skills/p");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("SKILL.md"),
+        "---\nname: renamed-skill\ndescription: renamed skill\n---\nbody\n",
+    )
+    .unwrap();
     let agent = make_agent();
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
     assert!(
-        !got.contains(&"p".to_string()),
-        "old name should not be listed: {got:?}"
+        got.contains(&"renamed-skill".to_string()),
+        "frontmatter name should be used: {got:?}"
     );
-    assert!(got.contains(&"skillz".to_string()), "renamed skill: {got:?}");
+    assert!(
+        !got.contains(&"p".to_string()),
+        "directory name should not leak into listing: {got:?}"
+    );
 }
 
 #[tokio::test]
