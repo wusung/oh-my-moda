@@ -205,5 +205,3 @@ fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
     Some(path)
 }
 
-/// 會話結束刪除快照檔（由行程結束時的作業系統清理暫存目錄回收；此處不主動
-/// `Drop`，避免 `bashrc_snapshot()` 傳出的 clone 副本提前清除尚在使用中的檔案）。
