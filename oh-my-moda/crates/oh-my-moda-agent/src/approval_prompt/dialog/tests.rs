@@ -97,6 +97,26 @@ fn second_option_follows_the_offer_and_no_stays_last() {
     assert_eq!(dialog.answer(1), Answer::SaveRule(vec!["WebFetch(domain:example.com)".into()]));
 }
 
+/// D-443：每一種詢問的拒絕項都是最後一項 `No`，Shift+Tab 在其上不作用。
+#[test]
+fn d443_every_dialog_guards_its_no_item() {
+    let args = json!({"path": "/tmp/x.txt", "content": "x", "command": "true", "url": "https://example.com"});
+    let offers = [
+        Offers::default(),
+        Offers { accept_edits: Some(PathBuf::from("/tmp/x.txt")), ..Offers::default() },
+        Offers { read_dir: Some(PathBuf::from("/srv/data")), ..Offers::default() },
+        Offers { auto: true, ..Offers::default() },
+    ];
+    for tool in ["write", "edit", "read", "bash", "webfetch", "mcp__s__t"] {
+        for offer in &offers {
+            let request = Request { tool, args: &args, about: "", reason: "why", change: None };
+            let dialog = Dialog::new(&request, offer);
+            let last = dialog.menu.options.len() - 1;
+            assert_eq!((dialog.menu.deny_item, dialog.answer(last)), (Some(last), Answer::No), "{tool} {offer:?}");
+        }
+    }
+}
+
 /// FR-316-11：內容完整顯示時才可能提供第 2 項；有省略時不提供（呼叫端依 `omits` 判定）。
 /// 省略只發生在 `push_limited` 的參數值（例：notebook_edit 的 source 超過 VALUE_LINES 行）。
 #[test]

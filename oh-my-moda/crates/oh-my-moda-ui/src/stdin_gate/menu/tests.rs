@@ -88,6 +88,19 @@ fn back_tab_selects_its_item_only_when_present() {
     assert_eq!(answer(0, &["\x1b[Z", "1"]), Some((0, None)));
 }
 
+/// D-443：游標在拒絕項時 Shift+Tab 不選定任何項目，之後 Enter 仍選 `No`；游標在 `Yes` 時照舊。
+#[test]
+fn d443_back_tab_on_the_deny_item_selects_nothing() {
+    let guarded = || Menu { back_tab: Some(RULE), deny_item: Some(NO), ..menu() };
+    let at = |cursor, keys: &[&str]| press(&mut fresh(cursor), &mut guarded(), keys).map(|c| (c.item, c.text));
+    assert_eq!(at(NO, &["\x1b[Z"]), None);
+    assert_eq!(at(NO, &["\x1b[Z", "\r"]), Some((NO, None)));
+    assert_eq!(at(0, &["\x1b[Z"]), Some((RULE, Some("x *".to_string()))));
+    // 輸入中再按也不選定。
+    assert_eq!(at(NO, &["\t", "why", "\x1b[Z"]), None);
+    assert_eq!(at(NO, &["\t", "why", "\x1b[Z", "\r"]), chosen(NO, "why"));
+}
+
 /// K4、K5：Tab 開始輸入，Enter 送出；輸入中的數字、`y` 與一次送達的多個字都是文字。
 #[test]
 fn tab_amends_yes_and_no() {
