@@ -5,6 +5,9 @@
 //! `home`/`cwd`，避免 `dirs::home_dir()` 與環境變數 `HOME` 的不確定性；僅
 //! end-to-end 測試 `/skill available` 斜線命令時才改變 `HOME`／目前目錄（需
 //! `isolated!()`）。
+//!
+//! `Settings` 必須在 `Agent::new` 之前就組好：`Settings` 的 `Arc` 會被工具
+//! 持有（refcount > 1），事後用 `Arc::get_mut` 會失敗。
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
@@ -53,11 +56,15 @@ fn write_skill(root: &Path, name: &str, description: &str) -> PathBuf {
     dir
 }
 
-fn make_agent() -> Agent {
+fn base_settings() -> Settings {
     let mut settings = Settings::default();
     settings.skills.auto_load = false;
     settings.skills.paths = Vec::new();
-    Agent::new(Arc::new(MockModel), Arc::new(settings))
+    settings
+}
+
+fn make_agent() -> Agent {
+    Agent::new(Arc::new(MockModel), Arc::new(base_settings()))
 }
 
 /// 直接呼叫 `SkillManager::available_skills`，傳入明確的 home/cwd/overrides。
@@ -156,13 +163,11 @@ async fn discover_false_not_listed_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
     write_skill(&home.path().join(".claude/skills"), "u", "user u");
-    let mut agent = make_agent();
+    let mut settings = base_settings();
+    let mut agent = Agent::new(Arc::new(MockModel), Arc::new(settings));
     agent.skill_manager.discover = false;
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
-    assert!(
-        got.is_empty(),
-        "discover=false should list nothing: {got:?}"
-    );
+    assert!(got.is_empty(), "discover=false should list nothing: {got:?}");
 }
 
 #[tokio::test]
@@ -170,12 +175,11 @@ async fn skill_overrides_off_not_listed_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
     write_skill(&home.path().join(".claude/skills"), "u", "user u");
-    let mut agent = make_agent();
+    let mut settings = base_settings();
     let mut overrides = BTreeMap::new();
     overrides.insert("u".to_string(), SkillOverride::Off);
-    Arc::get_mut(&mut agent.settings)
-        .unwrap()
-        .skill_overrides = overrides;
+    settings.skill_overrides = overrides;
+    let agent = Agent::new(Arc::new(MockModel), Arc::new(settings));
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
     assert!(!got.contains(&"u".to_string()), "skillOverrides=off should not list: {got:?}");
 }
@@ -185,11 +189,9 @@ async fn skill_in_configured_paths_listed_d373() {
     let extra = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
     write_skill(extra.path(), "u", "configured path skill u");
-    let mut agent = make_agent();
-    Arc::get_mut(&mut agent.settings)
-        .unwrap()
-        .skills
-        .paths = vec![extra.path().to_string_lossy().to_string()];
+    let mut settings = base_settings();
+    settings.skills.paths = vec![extra.path().to_string_lossy().to_string()];
+    let agent = Agent::new(Arc::new(MockModel), Arc::new(settings));
     let got = names(&list_available(&agent, None, proj.path()));
     assert!(
         got.contains(&"u".to_string()),
