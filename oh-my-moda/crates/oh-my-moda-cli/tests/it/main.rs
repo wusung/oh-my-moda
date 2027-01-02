@@ -637,6 +637,7 @@ mod sa418_subagent_output_scan;
 // sa437
 mod sa440_target_swap;
 // sa441
+mod sa444_subprocess_marker;
 // sa444
 // sa445
 // sa446

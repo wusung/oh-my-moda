@@ -59,6 +59,7 @@ pub fn run_command(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    oh_my_moda_config::env::subprocess::mark_agent_child(&mut cmd); // SA-444
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
