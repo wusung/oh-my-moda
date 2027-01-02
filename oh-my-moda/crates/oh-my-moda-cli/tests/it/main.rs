@@ -276,12 +276,12 @@ mod d339_config_secrets;
 // d358
 // d359
 // d366
+mod d366_plugin_redirects;
 // d374
 // d375
 mod d375_in_place;
 // d377
 mod d378_plans_dir_scope;
-mod d408_subagent_send;
 // d382
 // d383
 mod d383_skill_allow_trust;
@@ -303,10 +303,11 @@ mod d384_plan_write_asks;
 mod d405_hook_if;
 // d406
 // d407
-// d408
+mod d408_subagent_send;
 // d409
 // d410
 // d411
+mod d411_model_gate;
 // d412
 // d413
 // d414
@@ -332,6 +333,7 @@ mod d428_forged_gitfile;
 // d438
 // d439
 // d440
+mod d440_subagent_prompt_tool;
 // d441
 // d442
 // d443
@@ -410,6 +412,7 @@ mod sa104_background_flow;
 mod sa110_goal_resume;
 // sa116
 mod sa116_status;
+mod sa116_status_during_turn;
 mod sa118_interrupt;
 // sa120
 // sa122
@@ -622,6 +625,7 @@ mod sa403_version_gate;
 // sa415
 mod sa415_param_rules;
 // sa416
+mod sa416_mcp_user_interaction;
 // sa417
 // sa420
 // sa421
@@ -629,7 +633,7 @@ mod sa415_param_rules;
 // sa427
 // sa432
 // sa437
-// sa440
+mod sa440_target_swap;
 // sa441
 // sa444
 // sa445

@@ -78,6 +78,12 @@ pub async fn scope_unit<F: Future>(fut: F) -> F::Output {
     exec_cwd::scope(UNIT_STATE.scope(Mutex::new(state), fut)).await
 }
 
+/// 以指定 worktree 狀態進入執行單元執行 `fut`（供背景工作在 spawn 前擷取並還原執行範圍）。
+/// 不會讀取目前狀態，直接使用傳入的 `state`。
+pub async fn scope_unit_state<F: Future>(state: Option<WorktreeState>, fut: F) -> F::Output {
+    UNIT_STATE.scope(Mutex::new(state), fut).await
+}
+
 /// 換到會話 `id`，改用它自己的狀態。只在啟動與切換會話時呼叫；子代理沿用主會話，不呼叫。
 /// 回傳要顯示給使用者的警告。
 pub fn bind(id: Option<Uuid>) -> Option<String> {

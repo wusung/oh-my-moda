@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, AskUserQuestion, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::{Tool, file_tools, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, AskUserQuestion, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, NotebookEditTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite, TaskStopTool};
 use crate::tool::bash::sandbox_status;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
@@ -17,7 +17,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 use std::env;
-
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
     /// The model that the agent uses to generate responses.
@@ -109,7 +108,8 @@ pub struct Agent {
     /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
     pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
-
+/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
+/// EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
 fn is_non_interactive() -> bool {
     matches!(env::var("OMMD_NONINTERACTIVE"), Ok(v) if v == "1")
 }
@@ -148,6 +148,9 @@ pub(crate) fn get_ommd_default_tools(
     // Worktree tools (REQ-189)
     tools.push(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))));
     tools.push(Arc::new(ExitWorktreeTool::new()));
+    if !env::var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS").is_ok_and(|v| v == "1") {
+        tools.push(Arc::new(TaskStopTool::new()));
+    }
     // -p（OMMD_NONINTERACTIVE=1）／非互動段不註冊 EnterPlanMode／ExitPlanMode，對齊 Claude Code：
     // CC 2.1.353 在 -p 下不提供這兩個工具（D-065；REQ-203 FR-203-07／10、AC-203-02 非互動段）。
     if !is_non_interactive() {
@@ -207,6 +210,7 @@ fn get_tools_by_names(
             "terminatesubagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
             "skill" => Some(Arc::new(SkillTool::new())),
+            "taskstop" => Some(Arc::new(TaskStopTool::new())),
             "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
@@ -218,7 +222,6 @@ fn get_tools_by_names(
 
     tools
 }
-
 impl Agent {
     /// REQ-197-03：設定 bare 模式（不注入 scratchpad 說明段）。
     /// REQ-015 FR-015-04：bare 模式另載入 `--add-dir` 目錄的 CLAUDE.md／AGENTS.md。
@@ -334,9 +337,7 @@ impl Agent {
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
         //（大小寫敏感，拼錯退回 Default，見 OutputStyleSet::selected）。
         agent.output_styles.set_selected(agent.settings.output_style.clone());
-
-        // SA-017：工具登記的唯一位置。`settings.tools` 已由 CLI 的 apply_tool_selection 決定（`--tools`
-        // 覆寫設定檔；`default` 單獨出現時為 None）。子代理複製同一份 settings，因此繼承同一份清單。
+        // SA-017：工具登記的唯一位置。`settings.tools` 由 CLI 決定；子代理繼承同一清單。
         let explicit = match &agent.settings.tools {
             Some(tools) if !(tools.len() == 1 && tools[0].eq_ignore_ascii_case("default")) => Some(tools.clone()),
             _ => None,
@@ -536,7 +537,7 @@ impl Agent {
         exec_agent.strip_main_session_tools(); exec_agent.claude_md.omit_memory(); // D-313：subagent 不得改變父會話的模式；SA-178：子代理不帶入 MEMORY.md
         exec_agent.share_subagent_types(&self.subagent_manager); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
-        exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
+        exec_agent.is_subagent = true; exec_agent.session_rules = self.rules_for_subagents(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"), self.session_id.map(|id| id.to_string()));
         crate::subagent::tool_filter::apply_with(&mut exec_agent, self.mcp.as_deref());
         // SA-381：套用代理檔的 permission_mode、max_turns、指示檔範圍（與 tool/agent.rs 的 invoke 共用 startup::apply）。

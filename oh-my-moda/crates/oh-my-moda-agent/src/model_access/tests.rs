@@ -221,3 +221,26 @@ fn destination_notice_only_when_the_provider_changes() {
     let s0 = Settings::default();
     assert!(super::destination_notice(&s0, "m1", "acme/m1").is_none());
 }
+
+/// D-411：複製出的用戶端保留把關；三種協定都在送出前回錯。
+#[tokio::test]
+async fn d411_copies_keep_the_gate() {
+    use oh_my_moda_model::traits::Model;
+    let mut settings = oh_my_moda_config::settings::Settings::default();
+    let provider = serde_json::from_value(serde_json::json!({"baseURL": "http://127.0.0.1:9/v1"})).unwrap();
+    settings.providers.insert("acme".to_string(), provider);
+    settings.model_policy.denied = vec!["m1".to_string()];
+    let anthropic = super::anthropic(&settings, "ok".to_string());
+    let moda = super::moda_with_model(&settings, Some("ok".to_string()));
+    let custom = super::model_for(&settings, "acme/m1", |_| unreachable!());
+    let copies = [
+        anthropic.with_model("m1").unwrap(),
+        anthropic.with_model("moda/m1").unwrap().with_fallback_next().unwrap(),
+        moda.with_model("m1").unwrap(),
+        custom.with_fallback_next().unwrap(),
+    ];
+    for model in copies {
+        let error = model.generate("hi", None).await.unwrap_err().to_string();
+        assert!(error.contains("deniedModels"), "{error}");
+    }
+}
