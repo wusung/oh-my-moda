@@ -28,3 +28,11 @@
 > - AC-320-15 尾款「會話結束後快照已刪除」：diff 中未見快照刪除實作（crates/ 內無任何針對快照路徑的清理），測試亦未驗證刪除；建議補上或明確由會話結束流程處理，否則快照檔會殘留於暫存目錄。
 
 ## Reply
+
+### 裁決：修正（寫 verify-fail＋分類）
+
+PR #1232 head `376b3011193476b8b1859c669fd1446442a84aa5` 經審查為實作缺陷，不合併。review agent 發現 `shell/snapshot.rs` 的 `function_name` 僅解析同一行 `name() {`，無法解析 bash `declare -f` 輸出（`name ()` 與 `{` 分兩行），導致 `Snapshot.functions` 永遠為空，`readonly.rs:311-322` 唯讀豁免形同虛設，違反 AC-320-16／FR-320-12；另備註 AC-320-15 快照刪除未實作。其餘項目符合 AC-320-15／16 與 FR-320-11／12，不影響判定。
+
+已寫入 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-362-verify-fail.md`（分類：實作缺陷），補入 review agent 具體缺陷與建議修正點。需在原分支 `SA-362-swe-20263039` 修正、commit，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-362` 重推重新 review。不自行 gh pr merge／close。
+
+**裁決完成：** 376b3011193476b8b1859c669fd1446442a84aa5 2027-01-02 10:45
