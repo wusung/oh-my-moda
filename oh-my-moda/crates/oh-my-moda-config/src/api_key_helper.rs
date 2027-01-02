@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 use std::process::Stdio;
 
+use crate::env::subprocess::sensitive_command;
+
 /// 預設 TTL：5 分鐘（毫秒，對齊 CC）。
 const DEFAULT_TTL_MS: u64 = 5 * 60 * 1000;
 /// helper 執行逾時上限（秒；NFR-181-05）。
@@ -261,7 +263,8 @@ impl ApiKeyHelper {
     #[cfg(unix)]
     fn run_once(command: &str) -> Result<String, HelperError> {
         use std::os::unix::process::CommandExt;
-        let mut cmd = std::process::Command::new("/bin/sh");
+        // D-280：不得直接呼叫 Command::new，改用 sensitive_command（移除繼承的敏感環境變數）。
+        let mut cmd = sensitive_command("/bin/sh");
         cmd.arg("-c").arg(command);
         cmd.stdin(Stdio::null()); // helper 的 stdin 不連任何東西（FR-181-02、NFR-181-01）
         cmd.stdout(std::process::Stdio::piped());
