@@ -1,8 +1,10 @@
 //! 首次告知的文字：只顯示設定原文，不顯示代換後的值（FR-299-08）。
 
 use super::Row;
+use oh_my_moda_agent::plugin::mcp;
 use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_config::printable::printable;
+use std::path::Path;
 
 /// `plugin` 為外掛名稱，`registered` 為停用指令用的登記名稱；`rows` 是該外掛將啟動的伺服器。
 pub(super) fn lines(plugin: &str, registered: &str, rows: &[&Row]) -> String {
@@ -36,4 +38,22 @@ fn describe(row: &Row) -> String {
         out.push_str("（以執行時的目前目錄解析）");
     }
     out
+}
+
+/// 安裝/更新時告知外掛附的 MCP 伺服器：與首次告知共用同一組列（名稱 + 命令/網址，原文）。
+pub(crate) fn announce(name: &str, path: &Path) {
+    let Ok(loaded) = mcp::load(path) else {
+        return;
+    };
+    if loaded.servers.is_empty() {
+        return;
+    }
+    println!("外掛 '{}' 附有 MCP 伺服器：", printable(name));
+    for s in &loaded.servers {
+        let line = match s.entry.command.as_deref() {
+            Some(cmd) => without_defaults(cmd).to_string(),
+            None => format!("連線到 {}", without_defaults(s.entry.url.as_deref().unwrap_or(""))),
+        };
+        println!("  {}：{}", printable(&s.key), printable(&line));
+    }
 }

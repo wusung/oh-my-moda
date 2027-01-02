@@ -41,6 +41,11 @@ pub fn data_dir_for(id: &str) -> Option<PathBuf> {
     dirs::home_dir().map(|home| home.join(".ommd").join("plugins").join("data").join(id))
 }
 
+/// 未支援元件的種類與數量（供 `plugin install --json` 與 `plugin validate --json` 使用）。
+pub fn component_counts(root: &Path) -> Vec<(&'static str, usize)> {
+    unsupported::counts(root)
+}
+
 pub mod hooks;
 mod layout;
 mod loading;

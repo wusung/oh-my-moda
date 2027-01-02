@@ -11,7 +11,7 @@ mod add_from_claude_desktop;
 mod add_json;
 pub(crate) mod broken_settings;
 mod browser;
-mod config;
+pub(crate) mod config;
 mod get;
 mod health;
 mod list;

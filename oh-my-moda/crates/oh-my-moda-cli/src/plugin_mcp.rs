@@ -1,15 +1,20 @@
 //! 外掛附的 MCP 伺服器併入會話（REQ-333 FR-333-05～10）：判定能否啟動，先告知再啟動。
 
 mod notice;
+pub(crate) use self::notice::announce;
 
+use crate::commands::mcp::config::{Listing, Scope};
 use crate::commands::mcp::disabled_servers;
 use crate::commands::plugin::hook_notice;
 use crate::commands::plugin::state::load_registry;
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::plugin::mcp::PluginMcp;
+use oh_my_moda_agent::plugin::{self as agent_plugin};
+use oh_my_moda_agent::plugin::mcp::{PluginMcp, PluginServer as AgentPluginServer};
 use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::mcp::{McpConfig, McpServer, PluginDirs};
+use oh_my_moda_config::mcp_expand::server_vars;
+use oh_my_moda_config::mcp_source::McpSource;
 use oh_my_moda_config::path_rules::Roots;
 use oh_my_moda_config::printable::printable;
 use std::collections::BTreeSet;
@@ -121,8 +126,94 @@ pub(crate) fn join(agent: &Agent, strict: bool, config: &mut McpConfig, refusals
     }
 }
 
+/// `mcp list`/`get` 用：讀登錄檔中啟用且有路徑的已安裝外掛，以 `discover_loadable`
+/// 取得伺服器，再呼叫同一個 `rows`。載入失敗的外掛印一行警告。
+pub(crate) fn installed(listing: &Listing) -> Vec<Row> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    let disabled = disabled_servers(&cwd);
+    let denied = DeniedMcpServers::load()
+        .ok()
+        .filter(|d| d.broken_files().is_empty())
+        .unwrap_or_default();
+    let project = Roots::current(&cwd, None).start;
+
+    // `others`：listing 中已核准的伺服器（list_all 已依 local → project → user 排序）。
+    let mut others = McpConfig::empty();
+    for (scope, name, listed) in &listing.servers {
+        if listed.cfg.approved {
+            let entry = oh_my_moda_config::mcp::McpServerEntry {
+                kind: Some(listed.cfg.transport.clone()),
+                legacy_kind: None,
+                command: listed.cfg.command.clone(),
+                args: listed.cfg.args.clone(),
+                env: listed.cfg.env.clone(),
+                url: listed.cfg.url.clone(),
+                headers: listed.cfg.headers.clone(),
+                headers_helper: listed.cfg.headers_helper.clone(),
+                allowed_commands: Vec::new(),
+                timeout: listed.cfg.timeout.clone(),
+            };
+            let source = match scope {
+                Scope::User => McpSource::User,
+                Scope::Project => McpSource::Project,
+                Scope::Local => McpSource::Local,
+            };
+            let server = McpServer::new(name, entry, &server_vars(), &listed.origin(*scope, &cwd), source);
+            others.servers.insert(name.clone(), server);
+        }
+    }
+
+    let Ok(registry) = load_registry() else {
+        return rows(&[], &others, &denied, &disabled, &project);
+    };
+    let mut plugins: Vec<PluginMcp> = Vec::new();
+    for p in &registry.plugins {
+        if !p.enabled {
+            continue;
+        }
+        let Some(path) = p.path.as_deref() else {
+            continue;
+        };
+        let Ok(loadable) = agent_plugin::discover_loadable(Path::new(path)) else {
+            eprintln!(
+                "Warning: plugin \"{}\": 無法載入 MCP 設定，已略過",
+                printable(&p.name)
+            );
+            continue;
+        };
+        let data_dir = agent_plugin::data_dir_for(&agent_plugin::data_id(&p.name, true));
+        let dirs = PluginDirs {
+            plugin: p.name.clone(),
+            root: path.to_owned(),
+            data: data_dir
+                .as_deref()
+                .map(|d| d.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            project: project.to_string_lossy().into_owned(),
+        };
+        let servers: Vec<AgentPluginServer> = loadable
+            .mcp
+            .servers
+            .into_iter()
+            .map(|s| AgentPluginServer {
+                key: s.key,
+                entry: s.entry,
+                source: s.source,
+            })
+            .collect();
+        plugins.push(PluginMcp {
+            plugin: p.name.clone(),
+            registered: Some(p.name.clone()),
+            root: Path::new(path).to_path_buf(),
+            data_dir,
+            servers,
+        });
+    }
+    rows(&plugins, &others, &denied, &disabled, &project)
+}
+
 /// 尚未告知的已安裝外掛：列出將啟動的伺服器並寫回登錄檔。寫回失敗不影響會話，下次再告知。
-fn notify(rows: &[Row]) {
+pub(crate) fn notify(rows: &[Row]) {
     let Ok(registry) = load_registry() else { return };
     let mut notified = Vec::new();
     for plugin in registry.plugins.iter().filter(|p| p.mcp_notified.is_none()) {

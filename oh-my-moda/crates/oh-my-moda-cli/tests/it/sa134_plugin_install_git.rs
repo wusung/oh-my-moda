@@ -110,9 +110,15 @@ fn https_and_ssh_install_with_json() {
     sb.repo("demo", Some("demo plugin"));
     sb.ommd(&["plugin", "install", "--json", "https://github.com/owner/demo.git"])
         .success()
-        .stdout(predicate::str::contains(
-            r#"{"plugin":"demo","source":"https://github.com/owner/demo.git","version":"","commandPrinted":false,"commandFailed":false,"hooks":{}}"#,
-        ));
+        .stdout(predicate::str::contains(r#""plugin":"demo""#))
+        .stdout(predicate::str::contains(r#""source":"https://github.com/owner/demo.git""#))
+        .stdout(predicate::str::contains(r#""version":""#))
+        .stdout(predicate::str::contains(r#""commandPrinted":false"#))
+        .stdout(predicate::str::contains(r#""commandFailed":false"#))
+        .stdout(predicate::str::contains(r#""hooks":{}"#))
+        .stdout(predicate::str::contains(r#""mcpServers":[]"#))
+        .stdout(predicate::str::contains(r#""agents":0"#))
+        .stdout(predicate::str::contains(r#""commands":0"#));
     sb.ommd(&["plugin", "install", "git@github.com:owner/demo.git"]).success();
     assert!(sb.installed_dir("demo").join("SKILL.md").is_file());
     sb.ommd(&["plugin", "list"])

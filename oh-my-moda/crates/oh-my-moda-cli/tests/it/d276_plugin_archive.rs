@@ -294,7 +294,7 @@ fn failed_install_command_is_listed_on_stderr() {
     let keys: Vec<_> = report.as_object().unwrap().keys().map(String::as_str).collect();
     let mut sorted = keys.clone();
     sorted.sort_unstable();
-    assert_eq!(sorted, ["commandFailed", "commandPrinted", "hooks", "plugin", "source", "version"]);
+    assert_eq!(sorted, ["agents", "commandFailed", "commandPrinted", "commands", "hooks", "mcpServers", "plugin", "source", "version"]);
     assert_eq!((&report["commandFailed"], &report["commandPrinted"]), (&json!(true), &json!(false)));
     assert!(env.session().contains("MARK-bad"), "命令失敗不影響安裝");
 }

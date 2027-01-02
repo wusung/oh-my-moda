@@ -2,9 +2,11 @@ use crate::*;
 use oh_my_moda_agent::tool::bash::sandbox_status;
 use super::state::{dir_name, save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use super::hook_notice;
+use oh_my_moda_agent::plugin::mcp;
 use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::{printable, printable_json};
 use serde::Serialize;
+use serde_json::{json, Value};
 use tokio::io::AsyncReadExt;
 use std::path::Path;
 use std::time::Duration;
@@ -24,6 +26,15 @@ struct InstallJsonReport {
     command_failed: bool,
     /// 事件 → hook 數（SA-348 裁決 10）。
     hooks: serde_json::Value,
+    /// 外掛附的 MCP 伺服器：`[{"name","command"}]` 或 `[{"name","url"}]`。
+    #[serde(rename = "mcpServers")]
+    mcp_servers: Vec<Value>,
+    /// 代理數量（取自外掛元件統計）。
+    #[serde(rename = "agents")]
+    agents: usize,
+    /// 命令數量（取自外掛元件統計）。
+    #[serde(rename = "commands")]
+    commands: usize,
 }
 
 /// 已取得並驗證的外掛，以及 install 命令的結果。
@@ -90,27 +101,7 @@ pub(crate) async fn run(
         registry_read_failed(None, e);
     }
 
-    let fetched = if let Some(g) = &git {
-        Some(git_install::install_from_git(g, json).await)
-    } else if let Some(archive) = Archive::parse(&plugin) {
-        Some(archive.install(json).await)
-    } else if plugin_path.exists() {
-        Some(install_from_path(&plugin, json).await)
-    } else {
-        // 純外掛名稱：先查已註冊的 marketplace，查無則報錯並以 rc=1 結束，不寫 registry。
-        // name@marketplace 已明確指定來源，保留既定行為（直接註冊）。
-        if !plugin.contains('@') && !is_plugin_in_marketplace(&name) {
-            let name = printable(&name);
-            eprintln!(
-                "✘ Failed to install plugin \"{name}\": Plugin \"{name}\" not found in any configured marketplace."
-            );
-            std::process::exit(1);
-        }
-        if !json {
-            println!("註冊外掛 '{}'（來源：{}）", printable(&name), printable(&source));
-        }
-        None
-    };
+    let fetched = fetch_plugin(&plugin, plugin_path, &git, json, &name, &source).await;
     // `--version` 優先，其次是清單的版本（D-266）。
     let version = version.or_else(|| fetched.as_ref()?.version.clone()).unwrap_or_default();
     // 沒有 install 命令時兩個結果都是 false。
@@ -134,20 +125,11 @@ pub(crate) async fn run(
     warn_failed_commands(&display_name, &failed_commands);
 
     let hooks = installed_from.as_deref().map(hook_notice::counts_at).unwrap_or_default();
-    if let Some(path) = installed_from {
-        match agent.load_plugin_dir(&path) {
-            Ok(loaded) => {
-                if !json {
-                    println!("已載入 {loaded} 個元件至當前工作階段");
-                }
-            }
-            Err(e) => eprintln!("Warning: 外掛已註冊但載入失敗：{}", printable(&e.to_string())),
-        }
-    }
-
+    load_plugin_and_announce(&mut agent, &display_name, installed_from.as_deref(), &hooks, json);
     if !json {
         hook_notice::announce(&display_name, &hooks);
     }
+    let (agents, commands, mcp_servers) = json_payload(Path::new(&plugin), installed_from.as_deref());
     emit_install_report(
         json,
         &display_name,
@@ -156,7 +138,81 @@ pub(crate) async fn run(
         command_printed,
         command_failed,
         &hooks,
+        &mcp_servers,
+        agents,
+        commands,
     );
+}
+
+/// 取得外掛：git／archive／本機路徑，或純名稱向 marketplace 註冊。
+async fn fetch_plugin(
+    plugin: &str,
+    plugin_path: &Path,
+    git: &Option<git_source::GitSource>,
+    json: bool,
+    name: &str,
+    source: &str,
+) -> Option<Fetched> {
+    if let Some(g) = git {
+        return Some(git_install::install_from_git(g, json).await);
+    }
+    if let Some(archive) = Archive::parse(plugin) {
+        return Some(archive.install(json).await);
+    }
+    if plugin_path.exists() {
+        return Some(install_from_path(plugin, json).await);
+    }
+    // 純外掛名稱：先查已註冊的 marketplace，查無則報錯並以 rc=1 結束，不寫 registry。
+    // name@marketplace 已明確指定來源，保留既定行為（直接註冊）。
+    if !plugin.contains('@') && !is_plugin_in_marketplace(name) {
+        let name = printable(name);
+        eprintln!(
+            "✘ Failed to install plugin \"{name}\": Plugin \"{name}\" not found in any configured marketplace."
+        );
+        std::process::exit(1);
+    }
+    if !json {
+        println!("註冊外掛 '{}'（來源：{}）", printable(name), printable(source));
+    }
+    None
+}
+
+/// 載入外掛元件並告知 MCP 伺服器（--json 時不列印載入訊息）。
+fn load_plugin_and_announce(
+    agent: &mut Agent,
+    display_name: &str,
+    installed_from: Option<&str>,
+    hooks: &hook_notice::Counts,
+    json: bool,
+) {
+    if let Some(path) = installed_from {
+        match agent.load_plugin_dir(path) {
+            Ok(loaded) => {
+                if !json {
+                    println!("已載入 {loaded} 個元件至當前工作階段");
+                }
+            }
+            Err(e) => eprintln!("Warning: 外掛已註冊但載入失敗：{}", printable(&e.to_string())),
+        }
+    }
+    if let Some(path) = installed_from {
+        crate::plugin_mcp::announce(&display_name, Path::new(path));
+    }
+}
+
+/// 算出 `--json` 報告用的 agents/commands 數量與 MCP 伺服器列表。
+fn json_payload(plugin: &Path, installed_from: Option<&str>) -> (usize, usize, Vec<Value>) {
+    let counts = oh_my_moda_agent::plugin::component_counts(plugin);
+    let agents = counts
+        .iter()
+        .find_map(|(k, n)| (k == &"agents").then_some(*n))
+        .unwrap_or(0);
+    let commands = counts
+        .iter()
+        .find_map(|(k, n)| (k == &"commands").then_some(*n))
+        .unwrap_or(0);
+    let mcp_servers = installed_from.map_or(Vec::new(), |path| plugin_mcp_servers(Path::new(path)));
+    (agents, commands, mcp_servers)
 }
 
 /// 本地路徑安裝時，以目錄名稱為外掛名稱（較易於後續 enable/disable/uninstall 指稱）；其他用 `name`。
@@ -236,7 +292,7 @@ fn build_plugin_entry(
         redirected_to: None,
         path: persistent_path(installed_from),
         hooks_notified: Some(true), // 安裝時已告知（SA-348 裁決 11）
-        mcp_notified: None,
+        mcp_notified: Some(true),   // 安裝時已告知（REQ-333 OQ-1）
     }
 }
 
@@ -250,6 +306,9 @@ fn emit_install_report(
     command_printed: bool,
     command_failed: bool,
     hooks: &hook_notice::Counts,
+    mcp_servers: &[Value],
+    agents: usize,
+    commands: usize,
 ) {
     if !json {
         println!("外掛 '{}' 已安裝並啟用", printable(display_name));
@@ -262,6 +321,9 @@ fn emit_install_report(
         command_printed,
         command_failed,
         hooks: hook_notice::json_value(hooks),
+        mcp_servers: mcp_servers.to_vec(),
+        agents,
+        commands,
     };
     match printable_json(&report) {
         Ok(report_str) => println!("{report_str}"),
@@ -314,6 +376,28 @@ async fn run_each_install_command(skills: &[SkillDefinition]) -> (bool, Vec<Stri
         }
     }
     (command_printed, failed_commands)
+}
+
+/// 讀取外掛的 MCP 伺服器，以 `[{"name", "command"}]` 或 `[{"name", "url"}]` 傳回（`--json` 用）。
+fn plugin_mcp_servers(path: &Path) -> Vec<Value> {
+    let Ok(loaded) = mcp::load(path) else {
+        return Vec::new();
+    };
+    loaded
+        .servers
+        .iter()
+        .map(|s| {
+            let mut obj = json!({});
+            let map = obj.as_object_mut().unwrap();
+            map.insert("name".to_string(), json!(s.key.clone()));
+            if let Some(cmd) = &s.entry.command {
+                map.insert("command".to_string(), json!(cmd));
+            } else if let Some(url) = &s.entry.url {
+                map.insert("url".to_string(), json!(url));
+            }
+            obj
+        })
+        .collect()
 }
 
 /// 執行單一外掛 install 命令。

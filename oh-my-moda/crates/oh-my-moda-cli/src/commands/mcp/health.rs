@@ -35,6 +35,11 @@ pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str, sourc
     // 載入設定才會登記供應商的金鑰變數（FR-323-18），須在展開變數與啟動伺服器之前。
     let _ = oh_my_moda_config::settings::Settings::load();
     let server = McpServer::new(name, entry, &server_vars(), origin, source);
+    check_server(name, &server).await
+}
+
+/// 對單一 `McpServer` 執行健康檢查，供 `list`/`get` 的外掛伺服器複用（REQ-333 FR-333-11）。
+pub(crate) async fn check_server(name: &str, server: &McpServer) -> HealthStatus {
     match server.expanded().transport() {
         McpTransport::Sse => return HealthStatus::Unreachable("SSE MCP transport not yet supported".to_string()),
         McpTransport::Ws | McpTransport::Http | McpTransport::Stdio => {}
@@ -44,7 +49,7 @@ pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str, sourc
     }
     let limit = Duration::from_secs(HEALTH_TIMEOUT_SECS);
     let timeouts = McpTimeouts { startup: limit, idle: None, ..McpTimeouts::default() };
-    match tokio::time::timeout(limit, McpClient::connect(name, &server, timeouts, None)).await {
+    match tokio::time::timeout(limit, McpClient::connect(name, server, timeouts, None)).await {
         Err(_) => HealthStatus::Unreachable(format!("逾時（{HEALTH_TIMEOUT_SECS} 秒）")),
         Ok(Err(err)) => classify(&err),
         Ok(Ok(client)) => {
