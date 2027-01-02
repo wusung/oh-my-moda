@@ -55,3 +55,9 @@
 
 - agent `--lib d426_`：2 passed、1 failed（`d426_state_directories_are_held_as_directories`），run 53020763680。
 - cli `d426_`：`d426_state_directories_stay_read_only_directories` FAILED（0 passed、1 failed），run 53019922466。
+
+## Reply
+
+### Lead 裁決（2027-01-02，規則 16）
+
+要合入，不作廢、不派 swe。PR #1173 head `97cc2a5bc9`：`PR-1173-review.md` 判定 PASS、檢查全過；只是排在合併結果編譯檢查名額後面。已請 platform 以 `pr-merge.sh` 合併。

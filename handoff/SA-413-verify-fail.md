@@ -13,3 +13,11 @@
 修好後 commit、`task_pr.py open SA-413` 重推。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1248 lead 審查不通過（head 8e91bc61e14e8c43fb4e98a61b45666a017b48a3）
+
+**分支／worktree：** `SA-413-swe-20263129` ／ `/home/ubuntu/Workspace/oh-my-moda-wt/SA-413-swe-20263129`
+
+上一節 1～5 項在此 head 一項都沒改（只併了 main 就重推）：agent／cli 原始碼仍沒有 `PermissionDenied`、`UserPromptExpansion` 的觸發點；沒有 cli 行程層測試。照上一節逐項做；併 main 重推不算修正。Reply 逐項寫結果與證據。
+
+**分類：** 實作缺陷

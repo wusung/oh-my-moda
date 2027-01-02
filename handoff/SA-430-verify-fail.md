@@ -13,3 +13,14 @@
 修好後 commit、`task_pr.py open SA-430` 重推。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1249 CI FAIL（run 53287814939）（head 34d094fc9fc23000e48e18961e06d42ca17ca9af）
+**來源：** 任務分支 `SA-430-swe-20263128` 的 PR #1249 CI FAIL（run 53287814939）（head 34d094fc9fc23000e48e18961e06d42ca17ca9af），PR https://github.com/wusung/oh-my-moda/pull/1249
+**失敗項目**：CI FAIL（run 53287814939）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 2 d242_key_endpoint::single_reader::ac18_only_one_place_names_the_variables,oh_my_moda_config::env::scrub::tests::sensitive_names_are_removed run=53287814939 base=53265915155
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-430` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
