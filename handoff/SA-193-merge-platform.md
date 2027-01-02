@@ -1,6 +1,7 @@
 **Task ID:** SA-193
 **PR:** #1233 https://github.com/wusung/oh-my-moda/pull/1233
 **分支：** SA-193-swe-20263045
+**暫緩合併：** lead 審查不通過，見 SA-193-swe-20263045.md 最後一節（2027-01-02）
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-193-swe-20263045
 **Head：** cd816df8b88c6a9bf0103ed026213b1a76f99378
 **標題：** SA-193: WebFetch 直接模式與 domain 權限
