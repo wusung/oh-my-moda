@@ -2,18 +2,25 @@
 **PR:** #1229 https://github.com/wusung/oh-my-moda/pull/1229
 **分支：** SA-420-swe-20263003
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-420-swe-20263003
-**Head：** 621c297f8b43c9d5b7ab98342d888251c695d5b9
-**標題：** SA-420: 背景項目共用註冊、/tasks 與 TaskStop（修正 lint 違規）
-**開立：** task_pr.py 2027-01-02 06:22:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** e96a7bb9fe9433aed13cd143a3cadf9e7efa1020
+**標題：** SA-420: 修正 CI NEWFAIL（TaskStop 欄位與 /tasks 選單測試斷言）
+**開立：** task_pr.py 2027-01-02 09:03:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-420（PR 檢查沒過，修正）
 分支：SA-420-swe-20263003
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-420-swe-20263003
-交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-swe-20263038.md
+退回檔：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-verify-fail.md（CI lint 已在 621c297f8b 修正；review agent FAIL 在 41603966bc 修正；本次修正 CI NEWFAIL run 53215797602）
+
+本次修正：
+- crates/oh-my-moda-config/src/permission_rules/param.rs：FIELDS 表補登 taskstop.task_id（新 TaskStop 工具欄位），使 field_tables_cover_every_tool_schema 通過。
+- crates/oh-my-moda-cli/tests/it/d337_background_notice.rs：開選單斷言由「背景命令（x 停止」改為「背景項目（x 停止」。
+- crates/oh-my-moda-cli/tests/it/sa191_seg2_tasks_menu.rs：MENU_TITLE 與空清單提示改為「背景項目」/「沒有背景項目。」（SA-420 步驟 3 將 /tasks 標題改為「背景項目」，D-337 與 SA-191 的測試未同步）。
+- docs/notes/swe/SA-420.md：補寫 ## 2027-01-02 swe-20263051 筆記（退回結果、根因、教訓）。
 
 git log --oneline main..HEAD：
-
+e96a7bb9fe SA-420: 修正 CI NEWFAIL（TaskStop 欄位未登記；/tasks 選單字串與測試斷言不一致）
+41603966bc SA-420: 子代理結束時同步停止 tasks 註冊表中的背景命令（修復 review agent FAIL）
 621c297f8b SA-420: 修正 module_lint 違規（agent.rs 行數超標、stop_flow 函數過長）
 3d643c4344 SA-420: 修正 TaskStop 啟動者檢查與錯誤回傳（lead 審查 e224420d06 退回 3 項）
 e224420d06 SA-420: task_stop 測試持 TEST_LOCK 避免跨測試 JOBS 汙染
@@ -32,28 +39,10 @@ c2106493b9 SA-420: 寫入交接單 Reply 與執行結果
 b89b2e2d9f SA-420: 背景項目共用註冊（jobs/notice/context），修正 lead 審查 5 項
 9c268f76c3 SA-420: 背景項目共用註冊（jobs/notice/context），無呼叫端
 
-改了哪些檔與原因：
-- crates/oh-my-moda-agent/src/background/：jobs.rs、notice.rs、context.rs、mod.rs、tests.rs（共用背景項目註冊表）
-- crates/oh-my-moda-agent/src/tool/task_stop.rs（新）：TaskStop 工具
-- crates/oh-my-moda-agent/src/tool/task_stop/tests.rs（新）：6 測試
-- crates/oh-my-moda-agent/src/tool/mod.rs：註冊 task_stop
-- crates/oh-my-moda-agent/src/agent.rs：TaskStopTool 註冊於 default tools 與 get_tools_by_names
-- crates/oh-my-moda-agent/src/tool/bash/depth.rs、exec_cwd.rs：scope_in / scope_depth
-- crates/oh-my-moda-agent/src/tool/worktree_access/state.rs：scope_unit_state
-- crates/oh-my-moda-config/src/tool_names.rs：加入 taskstop 到 BUILTIN
-- crates/oh-my-moda-config/src/settings/tool_matcher.rs：加入 TaskStop 到 TOOLS
-- crates/oh-my-moda-cli/tests/fixtures/sa017_default_tools_print.txt / interactive.txt：加入 TaskStop
-- crates/oh-my-moda-cli/tests/it/d084_subagent_tools.rs：TaskStop 加入 ALL_TOOLS（18→19）
-- crates/oh-my-moda-agent/src/slash_commands/tasks.rs：Item::Job、stop_flow 一般化
-- 本次修正：docs/notes/swe/SA-420.md 新增筆記；agent.rs 壓縮註解與空行使檔案從 805 行縮至 799 行（≤ 800 上限）；tasks.rs stop_flow 抽取 check_before_stop/check_after_confirm/check_stopped 三個 helper，函數從 121 行縮至 31 行（≤ 100 上限），修正 CI lint FAIL（run 53202145171）
-
 驗收條件：
-- 背景項目共用註冊（jobs/notice/context）已實作並通過 39 測試
-- /tasks 已加入非行程工作項目，通過 16 測試
-- TaskStop 工具已實作並通過 6 測試（含子代理無法停止他人項目的安全測試）
-- sa017_ 通過 20 測試，d084_ 通過 11 測試
-- module_lint.py：MODULE-LINT OK（已修正 2 個新違規）
-- 本機 cargo check oh-my-moda-agent：QUICK PASS
-- GitHub quick_test task_stop：測試中（QUICK PASS 待確認）
+- review agent FAIL 項目修正：SubagentRunGuard Drop 時同時停止 tasks 與 jobs 註冊表中該子代理擁有的項目，既存行為恢復（41603966bc）。
+- quick_test test oh-my-moda-agent --lib field_tables：QUICK PASS（run 53225914961）。
+- quick_test test oh-my-moda-agent --lib stop_owned_by_sync：QUICK PASS（run 53226266569，2 測試通過）。
+- module_lint：本次未改 agent.rs、slash_commands/tasks.rs，無新違規。
 
-不合併、不直接執行 gh。
+不合併、不直接執行 gh；推進器規則 10b-pr 開 review tab 審查後再合併。

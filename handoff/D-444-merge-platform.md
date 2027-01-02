@@ -31,3 +31,5 @@ ab305c565c D-444: plan 模式 -p 寫一般檔案並帶 --permission-prompt-tool 
 本單不純文件、不純設定、crates 淨為淨增加（非超過 150 行的淨刪除），故不加純文件/純設定/大量刪除標記。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #1222 908b720ca36d0b3fa931f311fec49eb6463adfd5（pr_merge.py）

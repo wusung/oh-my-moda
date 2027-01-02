@@ -1,0 +1,39 @@
+**Task ID:** PR-1231-review-fail
+**From:** pr-merge.sh（自動產生）
+**To:** PM（wD:pW）
+**Assignee:** PM 裁決；需求面問題由 PM 協同 SA（wD:p18）釐清
+**Background:** 分支 `SA-150-swe-20263041` 的 PR #1231（https://github.com/wusung/oh-my-moda/pull/1231）不合併；main 沒有變動。各 head 的退回原因見下方各段（每段只對該 head 有效）。
+**Steps:**
+1. Read 最新一段的意見；需要時 `git -C /home/ubuntu/Workspace/oh-my-moda diff main...SA-150-swe-20263041` 看改動；需求面 Read 該任務的 REQ（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/）。
+2. 對該段的 head 裁決：**修正** → 以 Write／Edit 工具寫（或在檔尾追加）/home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-verify-fail.md（意見、建議修正點、`**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`），推進器依分類開 swe 在原分支修、重推後重新 review；**放行** → 在 Reply 寫一行 `**放行：** <該段的 head 40 位>`：此 head 不再因 Request changes、使用者的 label review-fail 或 review 清單無法採用而退回（清單無法採用時視同 review PASS），照常走分級、CI、合併；**撤下** → 改 backlog 狀態並寫理由，請使用者在 GitHub 關閉 PR，把 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-merge-platform.md 移到 /home/ubuntu/Workspace/oh-my-moda/handoff/archive/。
+3. 在本單最後的 Reply 區寫裁決與理由，最後一行寫 `**裁決完成：** <該段的 head 40 位> <日期時間>`（推進器看到該 head 的這行才停止通知）。
+
+## 退回（head 681acc16fdebcec3018817bd9388ea3f3223a2b3）：review agent FAIL（清單有 1 行無法解析）
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [review agent 判定（handoff/PR-1231-review.md）]
+> 
+> **Head：** 681acc16fdebcec3018817bd9388ea3f3223a2b3
+> **Review：** FAIL
+> - SA-150｜實作缺陷｜`model_command.rs:65`：`switch_model_with_hooks` 用 `Hooks::new(settings.clone())` 建 hook 執行端，未接外掛 hook 與代理 hook，且設定來源非 `agent.settings`；與專案現有範例（`turn_interrupt.rs:300-301`、`loop_/prompt_hook.rs:57-58`：`Hooks::new(agent.settings...).with_plugins(agent.plugin_hooks())`）不符。外掛提供的 PreModelSwitch 阻擋會靜默失效，違反 FR-141-01／02（使用者設的阻擋 hook 必須生效、切換不得生效）。
+> - SA-150｜實作缺陷｜`model_command.rs:68-69`（Pre）與 `:113-114`（Post）：`session_id`、`cwd` 填空字串，違反 NFR-141-07（hook 輸入須含會話與工作目錄等實際資訊），且無測試核對非空。
+> - SA-150｜實作缺陷｜`pre_model_switch.rs:170-173`：`judge()` 的 `HookOutcome::Success` + 解析失敗分支，退出碼 0 且輸出非法 JSON／純文字時，即使設 `onFailure: "block"` 仍放行且不記錄失敗，違反 FR-141-07「onFailure: "block" 時阻擋」與 AC-141-06。可重現：hook 腳本印 `not json` 並 `exit 0`，設 `onFailure: "block"`，預期阻擋，實際切換生效。
+> - SA-150｜缺測試／驗收未達｜缺少 `ask` 互確認的整合測試（回 `n` → 不切換且回答行不被當成下一個 prompt；回 `y` → 切換），與缺少 PostModelSwitch 於切換生效後觸發的順序測試（AC-141-02、AC-141-08；對應 `model_command.rs:183-269` 未測路徑）。
+> 
+> **備註：**
+> - lead 審查第 4 點（Reply 附 `quick_test` QUICK PASS 連結與項數）未於本單補齊；合併單已列 run 53215693366（5 項）、53215947926（283 項）、53216129246（1363 項）皆 QUICK PASS，CI 綠燈不彌補上述代碼缺陷，不改判定。
+> - worktree 中 `model_command.rs` 已以 `agent.settings`＋`.with_plugins(a.plugin_hooks())` 建 Hooks，並填入 Pre 的 `session_id/cwd`（`:192-207`），但 Post 的 `session_id/cwd` 仍為空（`:250-251`），且該狀態未反映於 PR head diff；不作為 PASS 依據。
+> - `block_reason_of` 定義未被呼叫（`pre_model_switch.rs:150-156`），建置層級 dead-code nit，建議移除或啟用。
+> - PostModelSwitch 的 `contexts`（additionalContext）在 `model_command.rs` 中僅蒐集未落到下一個請求（`:262-268`），與 CC 實測「additionalContext 出現在下一個請求」及 AC-141-03 註記可見性有落差；條文未定義呈現位置，列為後續 PR。
+> - stream-json `set_model` 觸發點未新增：swe 回覆 CLI 內無此輸入（grep 僅見 UI 進度），觸發範圍為 REQ-141 開放問題，本 PR 不自行擴大，以 `/model` 為準（已實作並測試）。
+> - docs/usage.md:4885「private-key」為自動檢查旗幟，但該行不在本次 diff（本 diff 僅動支援事件表兩列），屬既存內容，非本 PR 缺陷。
+
+## Reply
+
+### 裁決：修正（寫 verify-fail＋分類）
+
+PR #1231 head `681acc16fdebcec3018817bd9388ea3f3223a2b3` 經審查為實作缺陷，不合併。4 項缺陷皆違反 REQ-141 條文（FR-141-01／02 外掛 PreModelSwitch 阻擋靜默失效；NFR-141-07 `session_id`/`cwd` 填空字串；FR-141-07／AC-141-06 `onFailure: "block"` 解析失敗仍放行；AC-141-02／08 缺 `ask` 與 PostModelSwitch 順序測試），CI 綠燈不彌補代碼缺陷，不改判定。
+
+已寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-verify-fail.md`，分類：實作缺陷；建議修正點見該單。需在原分支 `SA-150-swe-20263041` 修正、commit，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-150` 重推重新 review。不自行 gh pr merge／close。
+
+**裁決完成：** 681acc16fdebcec3018817bd9388ea3f3223a2b3 2027-01-02 08:22

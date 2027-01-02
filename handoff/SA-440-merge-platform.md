@@ -2,43 +2,49 @@
 **PR:** #1230 https://github.com/wusung/oh-my-moda/pull/1230
 **分支：** SA-440-swe-20263029
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-440-swe-20263029
-**Head：** d0bf156ffc3b2c8532c6fccb499f888c0b091bf4
-**標題：** SA-440: 詢問期間目標被換成連結時拒絕寫入
-**開立：** task_pr.py 2027-01-02 06:18:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** cb84feedc1cccad24d83605a1cc00682f6088bcd
+**標題：** SA-440: 新檔於符號連結位置不記 pin，避免誤放行
+**開立：** task_pr.py 2027-01-02 09:40:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-440：詢問期間寫入目標被換成連結時拒絕（PR 1）
-
 Task ID：SA-440
 分支：SA-440-swe-20263029
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-440-swe-20263029（cwd oh-my-moda 子目錄）
-派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-440-swe-20263029.md
-Head：34e776fbd6 （`git log --oneline main..HEAD` 僅本任務 commit）
+派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-440-swe-20263048.md
 
-## 改動檔與原因
+本次修正（PR #1230 CI 再度失敗，修正後重推同一張 PR）：
+- sa440_target_swap::new_file_at_symlink_location_is_refused 失敗：新檔位置已是連結（proj/new.txt → proj/external.txt），寫入經 symlink 穿透寫到 external.txt，未被拒絕。
+- 根因：record_write_pin 會為路徑本身是連結的寫入目標記下目標 inode 作 pin，導致 pinned_check pin 比對命中而放行；與 d134 內部連結寫入在 pin 層無法區分。
+- 修正：record_write_pin 對連結目標為絕對路徑的寫入目標不記 pin，使其落入 pinned_check「新檔於 symlink 位置」拒絕路徑；相對連結照常記 pin，d134 內部連結寫入不回歸。
+- 併同文件筆記 SA-440.md 補本輪結果／根因／教訓。
 
-新增：
-- `docs/notes/swe/SA-440.md`：實作筆記與殘留限制（外層 worktree 根，不碰內層 /oh-my-moda/docs/notes/）。
-- `oh-my-moda/crates/oh-my-moda-config/src/file_update/pinned.rs`：PinnedTable、PinEntry、Refusal、pinned_check（逐層 O_NOFOLLOW 開父目錄、末層 O_NOFOLLOW|O_NONBLOCK 不帶 O_TRUNC、新檔 O_EXCL、fstat 比對、nlink>1 非 pin 拒、FIFO/socket/block 拒、char 直接寫）、pinned_write（同一 fd 讀寫 primitive，供單元測試）。
-- `oh-my-moda/crates/oh-my-moda-config/src/file_update/pinned/tests.rs`：6 個單元測試（regular file match pin、target changed to external symlink、parent dir changed to symlink、hard link replacement refused、hard link that was pin at judge time allowed、new file at symlink location、fifo refused）。
-- `oh-my-moda/crates/oh-my-moda-cli/tests/it/sa440_target_swap.rs`：整合測試（前綴 sa440_），互動 PTY：模型要求寫入、出現詢問提示後換檔再核准（y），期望拒絕且外部不變、輸出不含外部內容。涵蓋 write/edit/NotebookEdit 換成外部連結、父目錄換成連結、新檔位置連結、換成外部 hard link、對照（詢問前即為 hard link→寫入、不換檔→寫入）。
+git log --oneline main..HEAD：
+cb84feedc1 SA-440: 新檔於符號連結位置不記 pin，避免誤放行（sa440 new_file_at_symlink_location）
+ddc1b1be84 SA-440: pin 比對追蹤符號連結至實際檔案，不再誤判合法內部連結
+a335969d94 SA-440: 抽出 record_write_pin 使 process_tool_call 符合 100 行上限
+d0bf156ffc fix: SA-440 parent_dir test remove_dir on non-empty dir
+d652d31339 fix: SA-440 integration test model path relative to proj cwd
+b7f91a9fc1 fix: SA-440 integration test paths under proj cwd
+1816af3004 fix: SA-440 integration test missing std::io import
+e69d7236cf fix: SA-440 integration test hard_link helper signature
+850a20e6ea fix: SA-440 integration test compilation errors
+79de83f51a fix: raw string delimitation in SA-440 integration test
+1f9d0b6deb fix: runner raw string delimitation error in turn_interrupt tests
+b5a14973bc SA-440: 詢問期間寫入目標被換成連結時拒絕（PR 1）
 
-修改：
-- `oh-my-moda/crates/oh-my-moda-config/src/file_update.rs`：加 `pub mod pinned;`。
-- `oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs`：AgenticLoop 新增 `pub(crate) pinned: PinnedTable` 欄位；with_system_prompt 初始化 `pinned: PinnedTable::new()`。
-- `oh-my-moda/crates/oh-my-moda-agent/src/loop_/tool_call.rs`：file_target 解析後以 `symlink_metadata(t.path())` 記 pin（同 literal 以第一次為準）。
-- `oh-my-moda/crates/oh-my-moda-agent/src/loop_/file_gate.rs`：check_before_run 對 write/edit/NotebookEdit 在 invoke 前做 pinned_check，失敗則 `Err("refusing to write ...: {refusal}")`。
-- `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs`：依字母序加 `mod sa440_target_swap;`（sa437 之後、sa441 之前）。
+改了哪些檔與原因：
+- oh-my-moda/crates/oh-my-moda-agent/src/loop_/tool_call.rs：record_write_pin 對連結目標為絕對路徑的寫入目標不記 pin，避免新檔於 symlink 位置被誤放行。
+- oh-my-moda/crates/oh-my-moda-agent/src/loop_/file_gate.rs：pinned_check 傳入 &roots()，並註解更新（與 pinned.rs 同一輪的 roots 參數升級）。
+- oh-my-moda/crates/oh-my-moda-config/src/file_update/pinned.rs：pinned_check/pinned_write 增加 roots 參數；新增 is_under_or_self；路徑本身是連結且目標在工作目錄外者拒絕。
+- oh-my-moda/crates/oh-my-moda-config/src/file_update/pinned/tests.rs：呼叫改為 4 參數，補 roots_under 輔助。
+- docs/notes/swe/SA-440.md：補 2027-01-02 swe-20263048 本輪結果／根因／教訓。
 
-## 驗收條件（REQ-250 5.3.1 / FR-250-03-10～12 / AC-250-03-10～13）
+驗收條件（REQ-250 5.3.1 / FR-250-03-10～12 / AC-250-03-10～13）：
 - write/edit/NotebookEdit 在核准後、寫入前重新解析並比對 pin；目標被換成連結（含 hard link）或父目錄變成連結 → 拒絕（一般工具錯誤）。
 - NotebookEdit 比照 Write；hard link 拒；replace_all 套用到新內容時結果附 note。
-- 詢問時無法解析則寫入拒絕；不涵蓋計畫檔、memory、Bash、MCP；D-375 原地寫入不可當防線（它跟隨連結）。
-- quick_test.py test oh-my-moda-cli sa440_：QUICK PASS 且項數 > 0。
-- oh-my-moda-config --lib pinned 單元測試：QUICK PASS 且項數 > 0。
+- 詢問時無法解析則寫入拒絕；不涵蓋計畫檔、memory、Bash、MCP；D-375 原地寫入不可當防線。
+- quick_test.py test oh-my-moda-cli sa440_：QUICK PASS 且項數 > 0（GitHub run 53230243248：8 passed，0 failed）。
+- oh-my-moda-config --lib pinned 單元測試：QUICK PASS 且項數 > 0（GitHub run 53230484513：7 passed，0 failed）。
+- module_lint：MODULE-LINT OK（process_tool_call 99 行 ≤ 100；本次 commit 未新增違規）。
 
-## 殘留限制
-- 開檔後父目錄被搬走會跟著寫；換成另一真實目錄照寫；外部行程原地改內容 PR1 擋不完（留待 PR2 做內容比對）。
-- 不涵蓋計畫檔（寫在詢問前）、memory、Bash、MCP。
-
-純功能實作，無大量刪除、無純文件任務標記。
+本次僅修 SA-440 本身的問題；不觸碰「屬其他任務／阻塞於其他 REQ」條件。
