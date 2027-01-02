@@ -2,26 +2,37 @@
 **PR:** #1231 https://github.com/wusung/oh-my-moda/pull/1231
 **分支：** SA-150-swe-20263041
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-150-swe-20263041
-**Head：** 681acc16fdebcec3018817bd9388ea3f3223a2b3
-**標題：** SA-150: PreModelSwitch／PostModelSwitch hook
-**開立：** task_pr.py 2027-01-02 07:29:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** aa284b02827d7bdc4ce5e1a3bf638d9c9a20bfaf
+**標題：** SA-150: PreModelSwitch／PostModelSwitch hook 事件（PR 1，重推）
+**開立：** task_pr.py 2027-01-02 08:43:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-150：PreModelSwitch／PostModelSwitch hook 事件（PR 1，重推）
+**Task ID:** SA-150
+**分支：** SA-150-swe-20263041
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-150-swe-20263041
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-swe-20263047.md
 
-本 PR 回應 lead 審查（7dade24312，不通過、PR #1231 暫緩）：
+本次修正與原因：
+回應 lead 審查 `681acc16fd`（SA-150-verify-fail.md）四項：
+1. Hooks 以 `agent.settings` 與 `agent.plugin_hooks()` 建立（在鎖內組好再放鎖，await 時不持鎖，與 prompt_hook.rs 一致），外掛提供的 PreModelSwitch deny 會參與合併並阻擋切換。
+2. Pre/PostModelSwitch hook payload 填實際 `session_id`（active_session，否則退回 agent 已綁定者或產生 uuid）與 `cwd`（目前目錄），不再是空字串；兩者已寫入 payload JSON。
+3. 新增整合測試：ask 答 `n`→不切換、答 `y`→切換且回答不被當成下一個 prompt；Pre→Post 順序（AC-141-08）與 session_id/cwd 非空。
+4. 新增外掛提供的 PreModelSwitch deny 阻擋切換之單元測試。
 
-1. 掛上  互動觸發點（）：兩處切換呼叫皆改用 。Pre 回 block 時不切換並列出原因；ask 以 stdin 互動確認（y 才切換、拒絕或無回應不切換）；allow/unset 直接切換。切換生效後才執行 Post，印出 systemMessage、將 failures 寫入 stderr，不回滾。
-2. stream-json ：ommd CLI 內無此輸入（grep 僅到  UI 進度），故不新增該觸發點；證據詳本單 Reply。
-3. 整合測試以實際  驗證：Pre block → 下一個請求仍是舊模型；Pre allow → 切換為新模型。
+`git log --oneline main..HEAD`：
+aa284b0282 SA-150: 修正外掛 hook 測試的 data_dir
+9f9a302759 SA-150: 將 session_id/cwd 寫入 Pre/PostModelSwitch hook payload
+2a52f94079 SA-150: session_id 永不為空（fallback 產生會話代號）
+8d6acc4096 SA-150: model_command session_id 用 active_session（非空）
+b970a07dd9 SA-150: 修正 sa150_pre_post_order_and_payload 捕獲檔換行分隔
+4c88aa5b41 SA-150: 掛上 /model 觸發點、補外掛 hook 與 ask 順序測試（修正 SA-150-swe-20263047 退回）
+681acc16fd SA-150: 掛上 /model 互動觸發點的 PreModelSwitch／PostModelSwitch hook
 
-驗收（GitHub runner QUICK PASS）：
-- oh-my-moda-cli sa150_：5 項（run 53215693366）
-- oh-my-moda-hooks --lib：283 項（run 53215947926）
-- oh-my-moda-config --lib：1363 項（run 53216129246）
+驗收條件：
+- oh-my-moda-cli sa150_：8 項 QUICK PASS（run 53224100550）
+- oh-my-moda-hooks --lib：31 項 QUICK PASS（run 53224426155）
 - module_lint：MODULE-LINT OK
-
-docs/usage.md：支援事件表新增 PreModelSwitch／PostModelSwitch 兩列，標「v0.12.0 起，尚未出版」。
+- docs/usage.md：支援事件表新增 PreModelSwitch／PostModelSwitch 兩列，標「v0.12.0 起，尚未出版」。
 
 不合併、不移除 worktree、不直接執行 gh。
 
