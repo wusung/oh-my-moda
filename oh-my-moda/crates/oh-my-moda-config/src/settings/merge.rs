@@ -57,44 +57,8 @@ pub(super) fn merge_and_validate(
     settings.permissions.unclear_read_rule = issues.iter().any(|i| i.list != RuleList::Allow && is_read_rule(&i.rule));
     // ===== REQ-175：policy 四鍵裁決（OQ-1 層序） =====
     let mut policy_warnings: Vec<String> = Vec::new();
-    let m_denied = layer_ref(managed.as_ref(), |r| &r.denied_models);
-    let f_denied = layer_ref(file_layer.as_ref(), |r| &r.denied_models);
-    let denied = filter_reserved_denied(
-        resolve_managed_only_string_array("deniedModels", m_denied, f_denied, &mut policy_warnings),
-        &mut policy_warnings,
-    );
-    let match_mode = resolve_match_mode(
-        layer_ref(managed.as_ref(), |r| &r.available_models_match),
-        layer_ref(file_layer.as_ref(), |r| &r.available_models_match),
-        &mut policy_warnings,
-    );
-    let enforce = resolve_enforce(
-        managed_enforce(managed.as_ref()),
-        layer_ref(file_layer.as_ref(), |r| &r.enforce_available_models),
-        &mut policy_warnings,
-    );
-    let m_available = layer_ref(managed.as_ref(), |r| &r.available_models);
-    let f_available = layer_ref(file_layer.as_ref(), |r| &r.available_models);
-    let f_enforce = layer_ref(file_layer.as_ref(), |r| &r.enforce_available_models);
-    // D-168：managed 層存在（有鍵）但未設 enforce（視為 false），且 file 層同時設了
-    // availableModels 與 enforceAvailableModels → file 的 enforce 被 ignored，連帶 file 的
-    // availableModels 也不限制（僅受 deniedModels，送出預設模型不被攔截）。
-    // managed 層的 availableModels 由 managed 直接裁決，不受此限制（D-415）。
-    let available_from_file_ignored =
-        f_available.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false)
-        && m_available.as_ref().map(|(_, r)| r.is_none()).unwrap_or(true)
-        && f_enforce.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false)
-        && !enforce;
-    let mut available = resolve_available(m_available, f_available, &mut policy_warnings);
-    if available_from_file_ignored {
-        available = None;
-    }
-    settings.model_policy = ModelPolicy {
-        available,
-        denied,
-        match_mode,
-        enforce,
-    };
+    settings.model_policy =
+        model_policy_decision(managed.as_ref(), file_layer.as_ref(), &mut policy_warnings);
     settings.tools = layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.tools.clone());
     settings.allowed_tools =
         layer_merge::opt_managed_or_file(&managed, &file_layer, |s| s.allowed_tools.clone());
@@ -122,4 +86,52 @@ pub(super) fn merge_and_validate(
     let mut merged_warnings = fallback_warnings;
     merged_warnings.extend(policy_warnings);
     (settings, issues, merged_warnings)
+}
+
+/// REQ-175：policy 四鍵裁決（OQ-1 層序）。
+/// D-168：managed 層存在但未設 enforce（視為 false）時，file 層 `availableModels`
+/// 不限制（僅受 deniedModels）；managed 層 `availableModels` 由 managed 直接裁決。
+fn model_policy_decision(
+    managed: Option<&(String, PathBuf, Settings, FallbackParse)>,
+    file_layer: Option<&(String, PathBuf, Settings, FallbackParse)>,
+    policy_warnings: &mut Vec<String>,
+) -> ModelPolicy {
+    let m_denied = layer_ref(managed, |r| &r.denied_models);
+    let f_denied = layer_ref(file_layer, |r| &r.denied_models);
+    let denied = filter_reserved_denied(
+        resolve_managed_only_string_array("deniedModels", m_denied, f_denied, policy_warnings),
+        policy_warnings,
+    );
+    let match_mode = resolve_match_mode(
+        layer_ref(managed, |r| &r.available_models_match),
+        layer_ref(file_layer, |r| &r.available_models_match),
+        policy_warnings,
+    );
+    let enforce = resolve_enforce(
+        managed_enforce(managed),
+        layer_ref(file_layer, |r| &r.enforce_available_models),
+        policy_warnings,
+    );
+    let m_available = layer_ref(managed, |r| &r.available_models);
+    let f_available = layer_ref(file_layer, |r| &r.available_models);
+    let f_enforce = layer_ref(file_layer, |r| &r.enforce_available_models);
+    // D-168：managed 層存在（有鍵）但未設 enforce（視為 false），且 file 層同時設了
+    // availableModels 與 enforceAvailableModels → file 的 enforce 被 ignored，連帶 file 的
+    // availableModels 也不限制（僅受 deniedModels，送出預設模型不被攔截）。
+    // managed 層的 availableModels 由 managed 直接裁決，不受此限制（D-415）。
+    let available_from_file_ignored =
+        f_available.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false)
+        && m_available.as_ref().map(|(_, r)| r.is_none()).unwrap_or(true)
+        && f_enforce.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false)
+        && !enforce;
+    let mut available = resolve_available(m_available, f_available, policy_warnings);
+    if available_from_file_ignored {
+        available = None;
+    }
+    ModelPolicy {
+        available,
+        denied,
+        match_mode,
+        enforce,
+    }
 }
