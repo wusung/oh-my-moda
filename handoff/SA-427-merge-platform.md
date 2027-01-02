@@ -2,9 +2,9 @@
 **PR:** #1220 https://github.com/wusung/oh-my-moda/pull/1220
 **分支：** SA-427-swe-20262796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-427-swe-20262796
-**Head：** 7c3aec6f3f3d5d24e0f5cc85bd5cd56c371da02d
+**Head：** 5f9020937ab5f04251b3ac97b7bf4af8d3f91d98
 **標題：** SA-427: 子代理 API 錯誤回報
-**開立：** task_pr.py 2027-01-02 17:55:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 17:56:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-427
@@ -20,9 +20,11 @@ CI NEWFAIL 3 項（sa418_subagent_output_scan::sa418_tagged_output_gets_frame_an
 - tool/agent.rs：成功輸出先經 output_scan 中和並回報 harness_note；依 ended 結果設定 status（completed/partial）。
 - loop_/skill_call.rs：Agent 工具結果套用掃描、[Subagent hand-back] 框架、harness_note，並在模型可見輸出附 `status: <狀態>` 行。
 - docs/notes/swe/SA-427.md：補 2027-01-02 swe-20263124 筆記（結果、根因、教訓）。
+再 `git merge main` 併入最新 main（2027-01-02 17:55，head 5f9020937a），與 main 可自動合併、無衝突。
 僅修本任務的問題；不實作退回檔未註明的其他任務變更。
 
 git log --oneline main..HEAD:
+5f9020937a Merge branch 'main' into SA-427-swe-20262796
 7c3aec6f3f Merge branch 'main' into SA-427-swe-20262796
 1e49b61d1c SA-427: 恢復 output_scan 掃描並輸出子代理狀態，修正 sa418/sa427 CI NEWFAIL
 e44c1da958 SA-427: 解決 PR #1220 與 main 合併衝突（merge main，tool/agent.rs 保留 SA-427 api_failure 錯誤回報）

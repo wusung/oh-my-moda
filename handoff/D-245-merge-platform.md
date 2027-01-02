@@ -32,3 +32,5 @@ Commits (git log --oneline main..HEAD):
 
 不實作（退回檔註明屬其他任務/阻塞於其他 REQ）：無。
 K5-https：環境限制（moda_env.py 強制 http 端點），不影響 #K5 判定；若 PM 要求 https 半邊需另行授權直接執行 ommd。
+
+**已合入：** PR #1204 dc3a5b790e67bd338444e95dd8ca71bfd6d98e72（pr_merge.py）
