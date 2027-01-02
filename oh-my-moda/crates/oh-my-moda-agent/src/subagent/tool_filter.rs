@@ -107,6 +107,10 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
                 continue;
             }
         }
+        // 已被父層裸名 deny 的工具不得在此復活（否則被排除的內建工具會回來）。
+        if builtin_fully_denied(&agent.settings, &c) {
+            continue;
+        }
         for tool in get_tools_by_names(
             &[name.clone()],
             agent.subagent_manager.clone(),
