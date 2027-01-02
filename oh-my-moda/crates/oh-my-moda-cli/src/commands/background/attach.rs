@@ -8,7 +8,8 @@ use std::time::Duration;
 /// (REQ-104 FR-104-02 / AC-104-02): show its output so far, follow it while the
 /// background process is still working, then resume the conversation
 /// interactively (`ommd --resume <conversation>`).
-pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
+pub(crate) fn run(id: String) {
+    let store = BackgroundSessionStore::with_default_dir();
     let session = store.find_or_err(&id).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
@@ -21,14 +22,15 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     let trust_folder = std::env::current_dir().and_then(|d| d.canonicalize()).unwrap_or_default();
     let session_folder = trust::session_folder(&session);
     let (level, confirmed) = trust::resolve(&session, &trust_folder).unwrap_or_else(|refused| refused.exit());
-    if confirmed && let Err(e) = trust::save(store, &session.id, level, &trust_folder) {
+    if confirmed && let Err(e) = trust::save(&store, &session.id, level, &trust_folder) {
         eprintln!("Warning: could not update the background session record: {e}");
     }
+    // 先同步顯示目前日誌（與 main 一致），再檢查是否有可續航的對話（D-181）。
     if let Some(path) = session.log_path.as_deref() {
         follow_log(path, || session.is_alive(), &session.short_id);
     }
     // The worker records its conversation early; re-read after following.
-    let latest = store.find(&session.id).unwrap_or(session);
+    let latest = store.find(&session.id).unwrap_or_else(|| session.clone());
     let Some(conversation) = latest.conversation_id.clone() else {
         eprintln!(
             "Error: background session \"{id}\" has no conversation to resume (started without session persistence?)"
@@ -37,7 +39,7 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     };
     let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
     let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
-    trust::link_child(&mut cmd, trust::ATTACH_ENV, &latest.id, store);
+    trust::link_child(&mut cmd, trust::ATTACH_ENV, &latest.id, &store);
     cmd.arg("--resume").arg(&conversation).current_dir(&session_folder);
     if trust::recorded_args(&latest.argv).is_some_and(|args| args.safe_mode) {
         cmd.arg(trust::SAFE_MODE_FLAG); // REQ-051 FR-051-09
@@ -46,7 +48,9 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
         cmd.arg(trust::FLAG);
     }
     match cmd.status() {
-        Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+        Ok(status) => {
+            std::process::exit(status.code().unwrap_or(1));
+        }
         Err(e) => {
             eprintln!("Error: cannot resume background session \"{id}\": {e}");
             std::process::exit(1);
@@ -55,12 +59,14 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
 }
 
 /// Print the log so far, then keep printing appended output while `alive()`.
+/// 至多等待 10 秒，避免附會行程因背景行程長期存活而卡死（D-397）。
 fn follow_log(path: &str, alive: impl Fn() -> bool, short_id: &str) {
     let Ok(mut file) = std::fs::File::open(path) else { return };
     let mut stdout = std::io::stdout();
     // log 存的是原文；顯示到終端時過濾，序列可能切在兩次讀取之間（D-181）。
     let mut filter = stdout.is_terminal().then(TerminalFilter::default);
     let mut announced = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let running = alive();
         let mut chunk = Vec::new();
@@ -71,6 +77,9 @@ fn follow_log(path: &str, alive: impl Fn() -> bool, short_id: &str) {
         let _ = stdout.write_all(&chunk);
         let _ = stdout.flush();
         if !running {
+            return;
+        }
+        if std::time::Instant::now() >= deadline {
             return;
         }
         if !announced {

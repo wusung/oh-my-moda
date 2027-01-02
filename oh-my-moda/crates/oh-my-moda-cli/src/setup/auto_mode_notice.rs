@@ -2,6 +2,7 @@
 //! `--permission-prompts auto` 時，啟動於 stderr 如實說明「由權限分類器判定」。
 //! 明示 `--permission-prompts auto` 時不走分類器，改由既有 auto-approved 警告說明。
 
+use crate::commands::background::{BackgroundSessionStore, trust};
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 
 /// 啟動說明文字（不含 auto-approved 字樣；stderr 專用）。
@@ -28,13 +29,58 @@ pub(crate) fn auto_mode_classifier_notice(settings: &Settings) -> Option<String>
     Some(AUTO_MODE_CLASSIFIER_NOTICE.to_string())
 }
 
+/// 背景工作階段紀錄中的權限模式辨識結果（D-397）。
+#[derive(Debug)]
+enum RecordedModeState {
+    /// 紀錄的欄位存在且可辨識，應覆蓋啟動旗標。
+    Valid(PermissionMode),
+    /// 紀錄的欄位存在但值無法辨識；不會採用較寬的模式，回退 Manual。
+    Unrecognised,
+    /// 無連結、無紀錄、或無此欄位；以啟動旗標／settings defaultMode 為準。
+    Absent,
+}
+
+/// 背景工作階段紀錄中記下的權限模式（D-397）。
+fn recorded_permission_mode_state() -> RecordedModeState {
+    let Some(id) = trust::linked_record_id() else {
+        return RecordedModeState::Absent;
+    };
+    let store = BackgroundSessionStore::with_default_dir();
+    let Ok(record) = store.find_or_err(id) else {
+        return RecordedModeState::Absent;
+    };
+    let Some(mode) = record.permission_mode.as_deref() else {
+        return RecordedModeState::Absent;
+    };
+    match PermissionMode::from_str_value(mode) {
+        Ok(m) => RecordedModeState::Valid(m),
+        Err(_) => {
+            eprintln!(
+                "ommd: warning: background session {id} records an unrecognised permission mode \"{mode}\", \
+                 ignoring it and using the default manual mode."
+            );
+            RecordedModeState::Unrecognised
+        }
+    }
+}
+
 /// 先以 D-057 `apply_permission_mode` 套用 `--permission-mode`（含 REQ-173 閘門），
 /// 旗標被閘門擋下時補 FR-173-09 警告，再依最終模式補上說明（啟動警告列印前呼叫）。
+/// D-397：背景工作階段紀錄的模式覆蓋啟動旗標與 settings defaultMode；無連結或無欄位時以旗標為準。
+/// 無法辨識的紀錄值不會導致較寬的模式（如 Plan），而是回退 Manual（安全預設）。
 pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<PermissionMode>, warnings: &mut Vec<String>) {
-    if let Some(requested) = mode {
-        super::gate_notice::warn_overridden(settings, requested, warnings);
+    let recorded_state = recorded_permission_mode_state();
+    let effective: Option<PermissionMode> = match recorded_state {
+        RecordedModeState::Valid(m) => Some(m),
+        RecordedModeState::Unrecognised => Some(PermissionMode::Manual),
+        // 欄位缺失（Absent）：以 CLI 旗標為準；無旗標則不覆寫，保留 settings defaultMode，
+        // 讓背景工作階段（bypassPermissions）與舊紀錄（defaultMode Manual）都正確寫回。
+        RecordedModeState::Absent => mode,
+    };
+    if let Some(effective) = effective {
+        super::gate_notice::warn_overridden(settings, effective, warnings);
+        super::apply_permission_mode(settings, Some(effective));
     }
-    super::apply_permission_mode(settings, mode);
     warnings.extend(auto_mode_classifier_notice(settings));
 }
 

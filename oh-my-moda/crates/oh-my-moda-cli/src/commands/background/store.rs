@@ -48,6 +48,11 @@ pub struct BackgroundSessionRecord {
     /// 以 `--worktree` 啟動時建立的 worktree；背景行程與 `respawn` 沿用它（D-248）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<oh_my_moda_agent::tool::worktree_access::state::WorktreeState>,
+    /// 會話中切換的有效權限模式（`/permission-mode`、`/plan`、Enter/ExitPlanMode），由
+    /// 主代理寫入，供 `attach`/`respawn` 在啟動時套用（D-397）。舊紀錄沒有此欄位時為
+    /// None，即現行行為（以啟動旗標／settings defaultMode 為準）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
 }
 
 impl BackgroundSessionRecord {
@@ -219,9 +224,8 @@ impl BackgroundSessionStore {
 
     pub(crate) fn get(&self, id: &Uuid) -> Option<BackgroundSessionRecord> {
         let path = self.record_path(id);
-        fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<BackgroundSessionRecord>(&raw).ok())
+        let raw = fs::read_to_string(&path).ok()?;
+        serde_json::from_str::<BackgroundSessionRecord>(&raw).ok()
     }
 
     /// Set the status of the session identified by `ref_`.
