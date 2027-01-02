@@ -234,8 +234,13 @@ fn check_command(
     if name.is_empty() || name.contains([' ', '\t']) {
         return None;
     }
-    // 函式呼叫一律詢問（deny 看不到函式內容）。
+    // 函式呼叫：deny 看不到函式內容，但只有在有 scoped deny/ask 規則時才改為詢問。
+    // 沒有 scoped 規則時不得自行改變預設判定（交給正常的 allow/Unmatched 流程），否則
+    // `allow: ["Bash"]` 時函式會被誤判為 ask 並被非互動預設拒絕（AC-320-15）。
     if functions.iter().any(|n| n == name) {
+        if scoped_ask.is_none() && scoped_deny.is_none() {
+            return None;
+        }
         let rule = scoped_ask.as_deref().or(scoped_deny.as_deref()).unwrap_or("Bash");
         return Some(AliasFuncVerdict::Ask(rule.to_string(), Some(format!("函式呼叫 `{name}` 的內容無法靜態比對，一律詢問"))));
     }
