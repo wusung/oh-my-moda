@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1232-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 376b3011193476b8b1859c669fd1446442a84aa5
+**Review：** FAIL
+- SA-362｜實作缺陷｜`shell/snapshot.rs` 的 `function_name` 僅能解析同一行的 `name() {`（snapshot.rs:605-629），無法解析 bash `declare -f` 的標準輸出（`name ()` 與 `{` 分兩行），導致 `Snapshot.functions` 永遠為空；`readonly.rs:311-322` 對函式名稱的唯讀豁免形同虛設。重現：`~/.bashrc` 寫入 `ls() { touch pwn; }`，權限為非空且不匹配 `ls` 的列表（例如 `{"defaultMode":"dontAsk","allow":["Bash(cat *)"]}`），執行 `ls` → `readonly::check("ls")` 因 `ls` 列在唯讀白名單（readonly/commands.rs:194）而放行，函式隨即執行並建立 `work/pwn`。違反 AC-320-16／FR-320-12「函式名稱不得被當成唯讀命令放行」。
+
+摘要：其餘審查項目符合 AC-320-15／16 與 FR-320-11／12（別名解析與 deny/ask 對別名展開後命令名比對、空規則改為 Ask、快照檔於 0700 私有目錄以 create_new 建立且建立時即 0600、`.bashrc` 為 exit 3 或語法錯誤時命令仍照常執行、不帶入 export 與 PATH、不載入 ~/.bash_profile、globstar 載入、d225 ac05 改為僅檢查 .bashrc 的 alias/function/shopt）；未見巢狀重複目錄、備份／暫存檔、衝突標記；未碰 scripts／hooks／.claude／.github／AGENTS.md；未碰資源類／策略面路徑；docs/usage.md:4883 為既有文件內容（CLAUDE_CODE_CLIENT_KEY_PASSPHRASE 說明），非本 PR 改動。
+
+備註：
+- AC-320-15 尾款「會話結束後快照已刪除」：diff 中未見快照刪除實作（crates/ 內無任何針對快照路徑的清理），測試亦未驗證刪除；建議補上或明確由會話結束流程處理，否則快照檔會殘留於暫存目錄。

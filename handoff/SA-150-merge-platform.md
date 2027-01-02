@@ -2,9 +2,9 @@
 **PR:** #1231 https://github.com/wusung/oh-my-moda/pull/1231
 **分支：** SA-150-swe-20263041
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-150-swe-20263041
-**Head：** aa284b02827d7bdc4ce5e1a3bf638d9c9a20bfaf
+**Head：** c8e00fa321e118494014a47583a6e4b01710f90c
 **標題：** SA-150: PreModelSwitch／PostModelSwitch hook 事件（PR 1，重推）
-**開立：** task_pr.py 2027-01-02 08:43:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 10:11:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-150
