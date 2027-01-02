@@ -278,11 +278,15 @@ mod d339_config_secrets;
 // d366
 // d374
 // d375
+mod d375_in_place;
 // d377
 mod d378_plans_dir_scope;
+mod d408_subagent_send;
 // d382
 // d383
+mod d383_skill_allow_trust;
 // d384
+mod d384_plan_write_asks;
 // d385
 // d387
 // d390
@@ -296,6 +300,7 @@ mod d378_plans_dir_scope;
 // d402
 // d403
 // d405
+mod d405_hook_if;
 // d406
 // d407
 // d408
@@ -310,6 +315,7 @@ mod d378_plans_dir_scope;
 // d417
 // d418
 // d419
+// d420
 mod d420_session_start_long;
 // d421
 // d422
@@ -329,6 +335,7 @@ mod d428_forged_gitfile;
 // d441
 // d442
 // d443
+mod d444_plan_prompt_tool_write;
 mod d445_plugin_install_dotdot;
 mod doctor;
 mod fork_session;
@@ -404,6 +411,7 @@ mod sa104_background_flow;
 mod sa110_goal_resume;
 // sa116
 mod sa116_status;
+mod sa116_status_during_turn;
 mod sa118_interrupt;
 // sa120
 // sa122
@@ -613,6 +621,7 @@ mod sa395_tools_support;
 // sa396
 mod sa403_managed_text;
 mod sa403_version_gate;
+// sa415
 mod sa415_param_rules;
 // sa416
 // sa417

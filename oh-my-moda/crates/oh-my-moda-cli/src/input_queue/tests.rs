@@ -224,3 +224,38 @@ mod checking {
         assert!(s.queue.items[0].check.as_ref().unwrap().finish().result.is_err());
     }
 }
+
+/// REQ-097 FR-097-03：回應進行中 `/status` 立即執行，不排隊。
+#[test]
+fn instant_status_does_not_queue_during_turn() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let called = Arc::new(AtomicUsize::new(0));
+    let called_called = Arc::clone(&called);
+
+    let _installed = instant::during_turn(move || {
+        called_called.fetch_add(1, Ordering::SeqCst);
+    });
+
+    // /status 與 /status x 不進佇列，handler 各被呼叫一次。
+    let mut s = Session::default();
+    s.feed(b"/status\n");
+    assert!(s.queue.items.is_empty());
+    assert_eq!(called.load(Ordering::SeqCst), 1);
+
+    s.feed(b"/status x\n");
+    assert!(s.queue.items.is_empty());
+    assert_eq!(called.load(Ordering::SeqCst), 2);
+
+    // /statusline、/stickers 照常排入。
+    s.feed(b"/statusline\n");
+    s.feed(b"/stickers\n");
+    assert_eq!(s.shown(), ["/statusline", "/stickers"]);
+
+    // Installed 丟棄後 /status 恢復排入。
+    drop(_installed);
+    s.feed(b"/status\n");
+    assert_eq!(s.shown(), ["/statusline", "/stickers", "/status"]);
+    assert_eq!(called.load(Ordering::SeqCst), 2);
+}
