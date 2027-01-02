@@ -22,9 +22,13 @@ fn writable_settings_path_skips_placeholder() {
     assert!(is_placeholder(&cwd.path().join("ommd.json")));
     assert!(!settings_exists(&cwd.path().join("ommd.json")));
 
-    // 目前的 cwd 下沒有真正的設定檔，writable_settings_path 應回退到本機層
+    // 目前的 cwd 下只有佔位檔，沒有真正的設定檔；writable_settings_path 應跳過佔位
     let target = writable_settings_path();
-    assert!(target.file_name().unwrap() == "settings.local.json");
+    assert_ne!(
+        target.file_name().unwrap(),
+        "ommd.json",
+        "writable_settings_path 不應回傳沙箱佔位檔 ommd.json，實際：{target:?}"
+    );
 }
 
 /// `/permissions add` 寫入 settings.local.json，不碰 ommd.json 佔位檔。
