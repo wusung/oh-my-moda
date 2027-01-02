@@ -58,9 +58,12 @@ fn ac_069_17_only_the_project_itself_is_removed() {
         assert_eq!([STATE, BACKUP, TRUST].map(|f| mode(&sb.path(f))), [0o600; 3]);
         assert!(out.contains(&format!("Backup of ~/.ommd.json: {}", sb.text(BACKUP))), "{out}");
 
-        // 再執行一次：沒有可刪除的項目，檔案與備份都不變。
+        // 再執行一次：沒有可刪除的項目 → 結束碼 1、完整訊息，檔案與備份都不變（SA-069）。
         let after = sb.snapshot();
-        assert!(sb.purge(&[&target, "-y"]).contains("No purgeable data"));
+        let out = sb.run(&[&target, "-y"]);
+        assert_eq!(out.status.code(), Some(1), "{target}：{out:?}");
+        let text = shown(&out);
+        assert!(text.contains("No ommd project data found"), "{target}：{text}");
         assert_eq!(sb.snapshot(), after);
         assert!(!sb.path("home/.ommd.json.purge.bak.1").exists());
     }
@@ -198,7 +201,7 @@ fn a_removed_project_directory_can_still_be_purged() {
     for path in [sb.text("work/none"), String::new()] {
         let out = sb.command("work/app", &["purge", &path, "-y"]).output().unwrap();
         assert!(!out.status.success(), "{path:?}：{out:?}");
-        assert!(path.is_empty() || String::from_utf8_lossy(&out.stderr).contains("does not exist"), "{out:?}");
+        assert!(path.is_empty() || String::from_utf8_lossy(&out.stderr).contains("No ommd project data found"), "{out:?}");
         assert_eq!(sb.snapshot(), before);
     }
 

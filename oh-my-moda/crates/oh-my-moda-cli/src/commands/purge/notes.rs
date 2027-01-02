@@ -57,6 +57,23 @@ impl EntryNotes {
 }
 
 impl Notes {
+    /// Whether there is remaining info to print (besides the three unconditional
+    /// lines printed by `print_remaining`). Used to decide whether to call
+    /// `print_remaining` when `all_items` is empty and exit code is 1:
+    /// * print when there are kept items (stdout may be non-empty; tests assert
+    ///   on stdout+stderr combined);
+    /// * do not print when there is truly no data, keeping stdout empty (AC-069-05).
+    pub(super) fn has_remaining(&self) -> bool {
+        self.kept.total() > 0
+            || self.background_kept.total() > 0
+            || !self.background_running.is_empty()
+            || !self.other_logs.is_empty()
+            || !self.other_files.is_empty()
+            || self.entries.inside > 0
+            || self.entries.still_trusted
+            || self.custom_plans_dir.is_some()
+    }
+
     /// Shown before anything is deleted.
     pub(super) fn print_reminder(&self) {
         if self.has_sessions {

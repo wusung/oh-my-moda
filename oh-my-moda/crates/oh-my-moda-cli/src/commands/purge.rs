@@ -161,8 +161,24 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
     all_items.extend(with_entry.map(|store| PurgeItem::new(store.kind.category(), store.path.clone())));
 
     if all_items.is_empty() {
-        if !abs.exists() && notes.background_running.is_empty() {
-            eprintln!("Error: path does not exist: {} (and no data was found for it)", abs.display());
+        if notes.background_running.is_empty() {
+            // FR-069-06 / AC-069-05: no project data found (path missing, or present but empty)
+            // -> exit code 1, message aligned with Claude Code (stderr, stdout empty). --all keeps 0.
+            let data_dir = home.join(CLAUDE_DIR_NAME);
+            eprintln!(
+                "{}",
+                prompt_text(
+                    "No ommd project data found for ",
+                    &format!("{} under {}.", abs.display(), data_dir.display())
+                )
+            );
+            // When there are kept sessions/background jobs/etc., print them too. Only the
+            // "truly no data" case requires stdout to be empty (AC-069-05), so skip
+            // print_remaining there. Cases with kept items assert on stdout+stderr combined,
+            // not on stdout being empty.
+            if notes.has_remaining() {
+                notes.print_remaining();
+            }
             std::process::exit(1);
         }
         println!("No purgeable data found for {}", abs.display());
