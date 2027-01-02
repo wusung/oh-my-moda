@@ -67,3 +67,4 @@
 - SA-122-swe-20263013 run 53204080491：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 06:57）
 - PR #1228（SA-138-swe-20262788）run 53242530533：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 12:04）
 - PR #1228（SA-138-swe-20262788）run 53250656958：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 13:26）
+- PR #1235（D-396-swe-20263069）run 53254295997：sa376_mtls::endpoint_refuses_without_a_client_certificate（追加 01-02 13:56）
