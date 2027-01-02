@@ -30,4 +30,4 @@
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**暫緩合併：** windows-build 仍失敗（pinned.rs:198 E0599）；轉為 success 後由 lead 移除本行。
+（2027-01-02 lead：head 419dc3e4f9 的 windows-build 已 success，暫緩解除。）

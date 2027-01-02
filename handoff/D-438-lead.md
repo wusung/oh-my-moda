@@ -64,3 +64,7 @@
 ### Lead 審查 `4c38703015`（2027-01-01）：通過
 
 四種上限與做法一致；超限錯誤不是 `reqwest::Error`，`error.rs:135` 不會重試；模型 crate 內沒有未套上限的 `.json()`／`.text()`／`.bytes()`。分支疊在 D-411 之上，等 PR #1176 合入後由 lead 併 main 開 PR。
+
+### Lead（2027-01-02）
+
+**Done：** #1176 已合入；併 main 時 `client_timeouts.rs` 衝突，已派 /home/ubuntu/Workspace/oh-my-moda/handoff/D-438-swe-ommd.md。

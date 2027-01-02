@@ -29,3 +29,5 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-447-drive-swe-20263102 log --oneli
 - [ ] 本單 ## Reply 執行結果（待開 PR 後補寫）
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #1242 c5131423f78700debed3424bb6840b7795923115（pr_merge.py）
