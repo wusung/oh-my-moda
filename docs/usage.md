@@ -591,6 +591,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
 - `/plan` 斜線命令：切換計畫模式的開啟與關閉。以 `/plan` 關閉後一律回到 Manual 模式。
 - `--permission-mode plan` 啟動選項：在啟動時直接進入計畫模式。
+- `--dangerously-skip-permissions` 啟動選項（v0.12.0 起，尚未出版）：等同 `--permission-mode bypassPermissions`，走同一條路徑（受 `disableBypassPermissionsMode` 閘門約束，不另開捷徑）。資料夾信任對話框照常顯示，不被此旗標略過（REQ-293 AC-293-01）。同時給 `--permission-mode` 時以本旗標為準，並於 stderr 印一行說明。
 - 互動模式中模型也可呼叫 `EnterPlanMode` 進入；已在計畫模式時呼叫沒有作用。
 - 在計畫模式下（v0.12.0 起，D-314；互動 session 詢問使用者、`-p` 與遠端控制一律拒絕）：
   * 唯讀工具（例：Read）與唯讀的 Bash 命令（例：`cat`）正常執行。

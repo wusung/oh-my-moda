@@ -83,7 +83,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let (mut settings, mut warnings) = collect_startup_warnings(
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare,
     );
-    crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057 閘門套用後才決定 D-070 說明
+    crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, crate::setup::effective_permission_mode(&args), &mut warnings); // D-057 閘門套用後才決定 D-070 說明；D-446 旗標等同 bypassPermissions
     for w in &warnings { eprintln!("{w}"); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");

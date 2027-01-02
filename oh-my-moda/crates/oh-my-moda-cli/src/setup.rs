@@ -342,13 +342,30 @@ pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<Permis
     settings.permissions.prompts = gate_prompts;
 }
 
+/// `--dangerously-skip-permissions` 等同 `--permission-mode bypassPermissions`，
+/// 走同一條 `apply_gate` 路徑（受 `disableBypassPermissionsMode` 閘門約束，不另開捷徑）。
+/// 同時給了其他 `--permission-mode` 值時以旗標為準，並於 stderr 印一行說明（Lead 裁決 D-446-2）。
+pub(crate) fn effective_permission_mode(args: &Args) -> Option<PermissionMode> {
+    if args.dangerously_skip_permissions {
+        if let Some(m) = args.permission_mode {
+            if m != PermissionMode::BypassPermissions {
+                eprintln!(
+                    "ommd: note: --dangerously-skip-permissions 以 --permission-mode bypassPermissions 為準，已忽略 --permission-mode {m:?}"
+                );
+            }
+        }
+        return Some(PermissionMode::BypassPermissions);
+    }
+    args.permission_mode
+}
+
 /// D-057：載入 settings ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
 /// 讓 `--print` 傳入其 deny 預設）。
 pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
     let (mut settings, mut warnings) =
         collect_startup_warnings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
     // D-070：旗標套用後才決定 auto 模式說明（--permission-mode 可覆寫 settings defaultMode）。
-    auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings);
+    auto_mode_notice::apply_mode_with_notice(&mut settings, effective_permission_mode(args), &mut warnings);
     for line in &warnings {
         eprintln!("{line}");
     }
