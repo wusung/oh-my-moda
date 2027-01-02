@@ -441,6 +441,24 @@ fn read_json_object(path: &Path) -> Result<serde_json::Map<String, serde_json::V
 /// 將規則加入 settings 檔的 permissions.<list>。會先以 check_rule 驗證，
 /// 拒絕無效規則（FR-116-04：無效規則不得寫入任何 settings 層）。
 /// 其他鍵值原樣保留（JSON 物件 round-trip；鍵順序可能依字典序重排）。
+/// 拒絕符號連結目標與 `.claude/` 目錄符號連結（REQ-322 / D-230）：避免寫進
+/// 連結指向的其他位置（比照 `local_rules::reject_links`）。
+fn reject_links(path: &Path) -> Result<(), String> {
+    // 拒絕符號連結：避免寫進連結指向的其他位置
+    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!("{} 是符號連結，不寫入設定檔", path.display()));
+    }
+    // 拒絕 .claude/ 目錄為符號連結
+    if let Some(parent) = path.parent() {
+        if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
+            if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+                return Err(format!("{} 是符號連結，不寫入設定檔", parent.display()));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOutcome, String> {
     check_rule_in(rule, list).map_err(|reason| format!("拒絕：{reason}"))?;
     if is_yaml_path(path) {
@@ -450,13 +468,7 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
             list.as_str()
         ));
     }
-    // 拒絕符號連結：避免寫進連結指向的其他位置（REQ-322 / D-230）
-    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(format!(
-            "{} 是符號連結，不寫入設定檔",
-            path.display()
-        ));
-    }
+    reject_links(path)?;
     let existed = crate::link_registry::exists(path);
     let mut root = if existed {
         read_json_object(path)?
@@ -483,15 +495,7 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
         .map_err(|e| format!("無法序列化 settings：{e}"))?;
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
-            // 拒絕 .claude/ 目錄為符號連結，避免寫入連結指向的其他位置（比照 local_rules::reject_links）
-            if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
-                if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
-                    return Err(format!(
-                        "{} 是符號連結，不寫入設定檔",
-                        parent.display()
-                    ));
-                }
-            }
+            reject_links(parent)?;
             let newly_created = !parent.exists();
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
@@ -550,24 +554,7 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
     if !crate::link_registry::exists(path) {
         return Ok(false);
     }
-    // 拒絕 .claude/ 目錄為符號連結（比照 local_rules::reject_links）
-    if let Some(parent) = path.parent() {
-        if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
-            if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
-                return Err(format!(
-                    "{} 是符號連結，不寫入設定檔",
-                    parent.display()
-                ));
-            }
-        }
-    }
-    // 拒絕符號連結：避免寫進連結指向的其他位置（REQ-322 / D-230）
-    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(format!(
-            "{} 是符號連結，不寫入設定檔",
-            path.display()
-        ));
-    }
+    reject_links(path)?;
     if is_yaml_path(path) {
         return Err(format!(
             "{} 是 YAML 設定檔，請手動從 permissions.{} 移除該規則",

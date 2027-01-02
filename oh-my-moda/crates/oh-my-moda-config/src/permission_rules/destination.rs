@@ -7,6 +7,8 @@
 
 use std::path::PathBuf;
 
+use dirs;
+
 use crate::env::lookup_env;
 use crate::local_rules::settings_path;
 use crate::sandbox_placeholder::settings_exists;
