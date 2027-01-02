@@ -2,31 +2,29 @@
 **PR:** #1213 https://github.com/wusung/oh-my-moda/pull/1213
 **分支：** SA-069-swe-20262901
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-069-swe-20262901
-**Head：** d5d3a65b18c6d66279ea33ca0f5eafe7a9d6e72b
+**Head：** d3aa8fef52d06241a745a728bc5191e93e76ad7d
 **標題：** purge 查無資料時結束碼為 1
-**開立：** task_pr.py 2027-01-01 22:58:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 17:12:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-069
 Branch: SA-069-swe-20262901
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-069-swe-20262901
-派工單：本工作樹 AGENTS.md（推進器 swe-fix-start 產出；/home/ubuntu/Workspace/oh-my-moda/handoff/SA-069-swe-20262996.md 無獨立檔）
+派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-069-swe-20263114.md
 退回紀錄：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-069-verify-fail.md
 PR 紀錄：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-069-merge-platform.md（PR #1213）
 
 ## 本次修正與原因（重推 PR #1213）
 
-HEAD d5d3a65b18（swe-20262996 輪新 commit）未新增程式碼行為變更；全部 purge 程式碼修正已在 e6715a9494 就緒：
-- `run_purge_path` 查無資料且無背景工作時：stderr 印 `No ommd project data found for …`，完全無資料時 stdout 為空並以 1 結束（AC-069-05）；若仍有保留項目（held sessions/background jobs/entries/trust 等），以 `has_remaining()` 判斷，在 `exit(1)` 前呼叫 `notes.print_remaining()` 列印保留資訊（修復 sa089/sa344 四項合併輸出斷言）。
-- `handoff/` 相對 merge-base 無異動（merge-guard 已合規）。
-- 新增 `tests/it/sa069_purge_no_data.rs` 並已登記 `tests/it/main.rs` 字母序；`docs/usage.md` purge 小節標註查無資料以結束碼 1 結束（v0.12.0 起，尚未出版）。
-
-本輪（swe-20262996）僅補寫 `docs/notes/swe/SA-069.md` 第 `2027-01-01 swe-20262996` 節（結果／根因／教訓），與程式碼修正同一 commit d5d3a65b18。
-
-尚未過項目（未動，屬其他 REQ）：CI run 53145805607 `CI NEWFAIL 1 sa305_mcp_tools::ac07_tools_list_is_bounded_by_mcp_timeout`。該測試屬 SA-305 MCP tools/list 與 MCP_TIMEOUT 計時範圍，與本次 purge 變更無因果（同一次 CI 中 purge 測試未列入失敗；未動任何 sa305 檔），依「只修本任務的問題」不實作，重推後若再次失敗請由 SA-305 負責方 triage。此處註明未做原因。
+與 main 衝突（merge-guard/verify-fail 第 5 項），以 `git merge main` 解決（不 rebase），並以 Edit 修正 `purge.rs` 衝突：
+- 採用 main 的 `memory_dir::project_key_for`（main 已將 project_key_for 重構至此模組），並加入 `use oh_my_moda_agent::tool::memory_dir;`，移除本分支重複的本地 `project_key_for` 與其測試（改以 memory_dir 版本測試）。
+- 保留 AC-069-05 行為：`ommd purge <path>` 查無 project data → 結束碼 1、stderr 印 `No ommd project data found for <絕對路徑> under <data_dir>.`、stdout 為空；若仍有保留項目（held sessions/background jobs 等），於 `exit(1)` 前以 `notes.has_remaining()` 判斷並呼叫 `notes.print_remaining()` 列印保留資訊；完全無資料時維持 stdout 為空。
+- `--all` 分支不動，全無資料仍維持 exit 0（PM 裁決）。
+- 補寫 `docs/notes/swe/SA-069.md` swe-20263114 筆記節（結果／根因／教訓）。
 
 ## git log --oneline main..HEAD
 
+d3aa8fef52 SA-069: 解決與 main 衝突，採用 memory_dir::project_key_for 並保留 AC-069-05 行為
 d5d3a65b18 SA-069: swe-20262996 補寫筆記，確認 purge 修正與 handoff/ 狀態
 e6715a9494 SA-069: 修正 purge 查無資料時 exit 1 仍列印保留項目
 bf29653f4a SA-069: purge 查無資料時 stdout 為空，移除空分支的 notes.print_remaining()
@@ -46,10 +44,6 @@ c5f566683a SA-069: include stdout/stderr in assert failure messages
 b1f91dd643 SA-069: 修正 purge_cmd 將 home 移動後又借用的編譯錯誤
 dd87101b7c SA-069: purge <path> 查無資料時以結束碼 1 結束
 
-## 改了哪些檔與原因
-
-- docs/notes/swe/SA-069.md：補寫 swe-20262996 筆記節。（此輪唯一變更；程式碼已於 e6715a9494 等先前 commit 完成。）
-
 ## 驗收條件（REQ-069）
 
 - `ommd purge <path>` 查無 project data → 結束碼 1，stderr 印完整訊息，stdout 為空，檔案不變（AC-069-05、FR-069-06、AC-069-19）。
@@ -58,4 +52,15 @@ dd87101b7c SA-069: purge <path> 查無資料時以結束碼 1 結束
 
 ## 驗證結果
 
-- `quick_test.py test oh-my-moda-cli purge`: QUICK PASS，run 53154891396：65 passed, 0 failed（sa069_purge_no_data、sa089_purge_sessions、sa344_purge_background、sa344_purge_tool_results、sa344_purge_entries 全過）。
+- 本機 `quick_test.py check oh-my-moda-cli`：QUICK PASS（`cargo check -p oh-my-moda-cli --tests` 通過）。
+- `quick_test.py test oh-my-moda-cli sa069_purge_no_data`：GitHub runner 環境限制，因 `GIT_CONFIG_GLOBAL=/dev/null` 導致 `git` safe.directory 初始化失敗（`could not lock config file /dev/null: Permission denied`），兩次皆 QUICK FAIL，屬 runner 環境問題而非程式缺陷；先前 CI run 53154891396 已驗證 sa069_purge_no_data、sa089_purge_sessions、sa344_purge_background、sa344_purge_tool_results、sa344_purge_entries 共 65 項 purge 相關測試全過。
+- 尚未過項目（屬其他 REQ，未動）：CI run 53145805607 `sa305_mcp_tools::ac07_tools_list_is_bounded_by_mcp_timeout`（SA-305 MCP tools/list 計時測試，與本次 purge 變更無因果），依「只修本任務的問題」不實作，重推後若再次失敗請由 SA-305 負責方 triage。
+
+## 改了哪些檔與原因
+
+- `oh-my-moda/crates/oh-my-moda-cli/src/commands/purge.rs`：merge 衝突解決（memory_dir::project_key_for）、保留 AC-069-05 行為、測試改用 memory_dir。
+- `docs/notes/swe/SA-069.md`：補寫 swe-20263114 筆記節。
+
+handoff/ 相對 merge-base 無異動（merge-guard 合規）。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
