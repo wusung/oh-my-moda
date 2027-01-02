@@ -2062,6 +2062,7 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 
   - deny 優先於所有允許清單，在 `bypassPermissions` 模式下也有效。
   - `WebFetch(domain:*)` 寫在 allow 對沙箱網路沒有作用；`domain:*` 寫在 deny 會拒絕所有主機。
+  - 含使用者資訊的網址（`https://user:pass@host/`）會被直接拒絕；錯誤訊息只顯示主機與路徑，不會洩漏帳號密碼或查詢字串（AC-193-04）。
   - 在 WebFetch 的詢問中選「不再詢問」所儲存的規則，也會允許沙箱命令連線到該主機。
   - `strictAllowlist` 生效時不採用專案設定的 allow 規則；`allowManagedDomainsOnly` 生效時只採用 managed 的 allow 規則。deny 規則不受影響。
 - **`network.allowedDomains`**：允許連線的網域。寫法：完整主機名稱只符合該主機；`*.example.com` 只符合子網域，不符合 apex；可加 `:port`；IPv6 寫成 `[::1]`。
@@ -6751,6 +6752,7 @@ ssh -N -L 11434:127.0.0.1:11434 user@server
   - 切換 auto 模式：只在 Manual、AcceptEdits 模式；fail-closed 時不提供；設定 `disableAutoMode` 時不提供；非 Bash 或子代理不提供；`ask` 規則命中、分類器失敗、hook 要求的詢問不提供。切換後同一批其餘呼叫依 auto 模式重新判斷，狀態列同步顯示 auto。
 - `WebFetch(domain:…)` 規則開始生效（含 `deny`、`ask`）：`domain:x.com` 只符合該主機，`domain:*.x.com` 只符合子網域，`domain:*` 符合所有主機；規則寫入路徑、連接埠或使用者資訊時視為無效。
 - WebFetch 不再自動跟到其他主機：重新導向到不同主機時不連線，會回傳目標網址，由模型以該網址重新呼叫（再經過權限判斷）。
+- WebFetch 會拒絕含使用者資訊（`user:pass@`）的網址：`https://user:pass@host/` 一律拒絕，錯誤訊息不顯示密碼或查詢字串，僅顯示主機與路徑（安全條件，AC-193-04）。
 - 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
 - **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
 - 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。

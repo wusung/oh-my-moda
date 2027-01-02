@@ -32,6 +32,7 @@ const FIELDS: &[(&str, &[&str])] = &[
     ("taskstop", &["task_id"]),
     ("terminatesubagent", &["subagent_id"]),
     ("todowrite", &["operation", "content", "id", "status"]),
+    ("webfetch", &["prompt"]),
     ("write", &["content"]),
 ];
 

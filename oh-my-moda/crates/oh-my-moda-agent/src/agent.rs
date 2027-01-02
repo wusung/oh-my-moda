@@ -108,13 +108,10 @@ pub struct Agent {
     /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
     pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
-/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
-/// EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
+/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供 EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
 fn is_non_interactive() -> bool {
     matches!(env::var("OMMD_NONINTERACTIVE"), Ok(v) if v == "1")
 }
-
-/// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
 pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
@@ -141,7 +138,10 @@ pub(crate) fn get_ommd_default_tools(
     tools.push(Arc::new(bash_tool));
     // File system tools
     tools.extend(file_tools());
-    tools.push(Arc::new(WebFetchTool::new()));
+    // CLAUDE_CODE_DISABLE_WEB_FETCH=1 完全停用 WebFetch（FR-193-04，AC-193-03）。
+    if !env::var("CLAUDE_CODE_DISABLE_WEB_FETCH").is_ok_and(|v| v == "1") {
+        tools.push(Arc::new(WebFetchTool::with_settings(Arc::clone(&settings))));
+    }
     tools.push(Arc::new(TodoWrite::new()));
     tools.push(Arc::new(SkillTool::new()));
     // Worktree tools (REQ-189)
@@ -164,8 +164,6 @@ pub(crate) fn get_ommd_default_tools(
     }
     tools
 }
-
-/// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
 fn get_tools_by_names(
     tool_names: &[String],
     subagent_manager: Arc<crate::subagent::SubagentManager>,
@@ -197,7 +195,9 @@ fn get_tools_by_names(
             "exitworktree" => Some(Arc::new(ExitWorktreeTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
-            "webfetch" => Some(Arc::new(WebFetchTool::new())),
+            "webfetch" if !env::var("CLAUDE_CODE_DISABLE_WEB_FETCH").is_ok_and(|v| v == "1") => {
+                Some(Arc::new(WebFetchTool::with_settings(Arc::clone(&settings))))
+            }
             "memory" => Some(Arc::new(MemoryTool::from_env())),
             "agent" => Some(Arc::new(AgentTool::with_settings(
                 Arc::clone(&subagent_manager),
