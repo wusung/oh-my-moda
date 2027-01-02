@@ -2,9 +2,9 @@
 **PR:** #1225 https://github.com/wusung/oh-my-moda/pull/1225
 **分支：** SA-384-swe-20263024
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024
-**Head：** cdfd8d9d78fbbf9302da608f6f4127a8c5decfb0
+**Head：** 1b68d278d318285866ed816e6334aa69f5b498dc
 **標題：** 修正 plugin validate 指定清單檔時誤把整個 manifest 當 mcpServers 表
-**開立：** task_pr.py 2027-01-02 07:02:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 17:21:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-384（PR-B，CI 測試修正）
@@ -13,15 +13,20 @@
 **交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-swe-20263035.md
 **前置:** PR-A 已由 #1158 合入 main（SA-384-swe-20262788）
 
-本次修正與原因（CI run 53206201016 新失敗 3 項，分類為實作缺陷）：
+本次修正與原因（PR #1225 與 main 衝突，合入 main 前擋下；分類為實作缺陷）：
 
-`d263_plugin_placeholders::validate::*` 9 項已在 d186e458d0 修正；run 53206201016 仍新失敗 3 項：
-- `d276_plugin_archive::failed_install_command_is_listed_on_stderr`：`plugin install --json` 報告因 B3 新增 `mcpServers`、`agents`、`commands` 三欄，測試斷言仍期待舊 6 欄 → 更新排序清單。
-- `sa134_plugin_install_git::https_and_ssh_install_with_json`：`--json` 同樣新增三欄，原 `contains` 全檔字串不再匹配 → 改為逐欄斷言。
-- `sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start`：install 現在寫入 `mcp_notified: true`，strict 會話後 `notified(&registry)` 已為 true，首次會話不再重複告知，移除「停用：ommd plugin disable demo」於會話 stderr 的斷言。
+1. `git merge main` 解決 PR #1225 與 main 的合併衝突（head cdfd8d9d78）。衝突檔：`commands/mcp/get.rs`、`commands/mcp/health.rs`、`commands/plugin/validate.rs` 的 `mod` 聲明與 `McpServer::new` 簽名改動，已在 merge 時一併保留兩邊變更。
+2. 修正 merge 後的 2 個編譯錯誤（`plugin_mcp.rs`）：`McpServerEntry` 初始化缺 main 新增的 `headers_helper` 欄位；`McpServer::new` 呼叫缺 main 新增的第 5 個 `source` 參數（`McpSource`，由 `Scope` 轉換而來）。
+
+QUICK PASS（GitHub 工作流 quick-test.yml，已 commit 後跑）：
+- d276_plugin_archive::failed_install_command_is_listed_on_stderr：PASS
+- sa134_plugin_install_git::https_and_ssh_install_with_json：PASS
+- sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start：PASS
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024 log --oneline main..HEAD`:
 
+1b68d278d3 SA-384: 修正 merge main 後 McpServerEntry 缺 headers_helper 欄位與 McpServer::new 缺 source 參數的編譯錯誤
+830fa27e19 SA-384: merge main 解決 PR #1225 與 main 的合併衝突
 cdfd8d9d78 SA-384: 修正 sa384 測試斷言，移除 install 階段已不再於會話印出的停用訊息
 26a4f340cd SA-384: 修正 CI 新失敗 3 項，更新 --json 報告欄位與安裝時 mcp_notified 測試斷言
 d186e458d0 SA-384: 修正 plugin validate 指定清單檔時誤把整個 manifest 當 mcpServers 表
@@ -36,8 +41,3 @@ dd449b0538 SA-384: 記錄 PR-B 編譯修正與教訓
 - B3：`plugin install`/`update` 安裝完成後告知 MCP 伺服器；`mcp_notified` 安裝/更新時寫 `true`；`--json` 新增 `mcpServers`、`agents`、`commands` 三欄。
 - `plugin_mcp::installed` 從登錄檔讀取已安裝外掛並呼叫同一個 `rows`；`list`/`get` 必須在健康檢查前呼叫 `notify`。
 - `--json` 的 `agents`/`commands` 需透過 `component_counts` 從 `unsupported::counts` 取得。
-
-QUICK PASS（GitHub，已 commit 後跑）：
-- d276_plugin_archive::failed_install_command_is_listed_on_stderr：run 53212017788 PASS
-- sa134_plugin_install_git::https_and_ssh_install_with_json：run 53212352068 PASS
-- sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start：run 53212982049 PASS

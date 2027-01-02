@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1097-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 3873dbd81b24d2ebf283f8e081f53d9998068b0b
+**Review：** PASS
+
+判定摘要：PR #1097（SA-366-swe-20262771，head 3873dbd81b24d2ebf283f8e081f53d9998068b0b）只實作本任務（ChatGPT 互動 `/login`、`/logout` 入口，以及 `ommd auth login --provider chatgpt`、`auth status`、`auth logout --provider chatgpt` 的會話與 CLI 行為），未觸碰第 3 張模型清單與請求協定，也未新增可改登入端點的開關，符合 merge-platform 驗收條件與 REQ-324 適用條文（FR-324-05/06/07/08/09/10/11/12/14/16/17）。PKCE、state、nonce、verifier 每次登入嘗試重新產生；回呼先驗證 state，錯誤順序固定為 state→error→code→client_id；ID token 以 JWKS 驗證簽章、issuer、audience、到期時間與 nonce，任一不符則不寫入憑證且既有憑證不變；訂閱 scope 欠缺時回 NoPlan、僅記住身分、不發模型請求；登出先撤銷再清本機 token，撤銷未確認仍清除並說明，保留 client ID 與身分；`notice_shown` 用 `serde(default)`、登出不清除、讀寫失敗 `unwrap_or(true)` 寧可再顯示一次；token、授權碼、verifier 與含 id_token_hint 的網址皆不進 Debug、錯誤訊息或 stdout；貼上回呼僅接受 `http://127.0.0.1:<port>/auth/callback`，貼內容不回顯；`--method/--sso/--console` 與 `--provider chatgpt` 互斥並先於登入流程拒絕；沙盒預先建立 `~/.ommd/chatgpt`（非符號連結、0700/0600）並隱藏整個目錄，空目錄不觸發啟動提示。CI：`oh-my-moda-agent --lib chatgpt` 84 項 QUICK PASS（run 53128087375）、`oh-my-moda-cli --lib` QUICK PASS（run 53273652590，含原失敗的 `labels_fall_back_to_the_subject_and_drop_control_codes`）。
+
+**備註：**
+- checks.md 列出的「疑似憑證」三處皆非真實憑證：`sa366_auth_chatgpt.rs:251`、`sa366_session_login.rs:18` 為測試用假金鑰 `sk-fake-sa366-…`；`tests/fixtures/sa366/id_tokens.json` 為三段式假 JWT 夾具（開發筆記已說明，避免憑證掃描誤判）；`docs/usage.md:4947` 命中是既有 TLS/mTLS 說明文件（非本 PR 新增，也非實際金鑰）。上述皆不列為缺陷。
+- 真實帳號驗收（AC-16）與 Windows 貼上輸入尚未驗證，屬 PR 說明註明的既知限制；依 OQ-3 裁決，AC 01～15 與 17 通過即可合入，不阻礙本判定。
+- FR-324-01～04、18～25（chatgpt 供應商 id、端點固定、模型清單、請求協定等）屬第 3 張範圍，未在本 PR 實作，也非本 PR 驗收條件要求。

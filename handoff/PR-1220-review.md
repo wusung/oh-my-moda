@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1220-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e44c1da958404e1cc98f38d5491d024f5edde866
+**Review：** PASS
+
+SA-427（PR #1220）：10 改檔（476＋／11－）全讀完畢。驗收條件 AC-403-01／02／03／05（AC-403-04 已依 PM 裁決 #1 移至 SA-428，本單不驗）、NFR-403-01、FR-403-05 與 PM 裁決 #5（錯誤時不觸發 SubagentStop）皆有對應測試；api_error/category.rs 類別化與 REQ-309 FR-309-23 一致；docs/usage.md 記載與 REQ-403 行為描述一致。CI：sa427_ 11 pass／0 fail（run 53159707765），oh-my-moda-agent --lib 1845 pass／0 fail QUICK PASS（run 53273978406）；head e44c1da958 已與 main 合併並可自動合併。無憑證外流（標記的兩處分為偽測試鑰與 TLS 金鑰文件說明）、無 scripts／hooks／AGENTS.md 改動、無巢狀重複目錄、無備份暫存檔、無衝突標記。
+
+備註：
+- tool/agent.rs 中 `subagent::output_scan::scan` 的呼叫已被 `api_failure` 取代，完成路徑不再輸出 `harness_note`；subagent.rs 的 output_scan 模組仍供 skill_call::frame 使用，無殘留編譯參考；此為本 PR 意圖內的行為替換，非缺陷。
+- 已知限制（SA-427 筆記）：備援切換後再以非備援錯誤失敗時訊息可能顯示切換前模型；串流中途斷掉的文字不保留，屬文件紀錄的限制，不列為 FAIL。
