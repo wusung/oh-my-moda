@@ -42,16 +42,27 @@ fn overrides(settings: &Settings) -> ModelOverrides {
     })
 }
 
-/// `deniedModels` 的送出前判斷（D-411）：只查封鎖，不查 `availableModels`。
+/// `deniedModels` 與 `availableModels` 的送出前判斷（D-411 + D-415）。
+/// D-411 查封鎖；D-415 補上允許清單。未設 `availableModels` 時不限制。
 fn gate(settings: &Settings) -> ModelGate {
     let policy = settings.model_policy.clone();
-    ModelGate::new(move |name| {
+    let mut gate = ModelGate::new(move |name| {
         let denied = policy.is_denied(name);
         if denied {
             oh_my_moda_config::debug::log_with("api", || format!("request not sent: model={name} is in deniedModels"));
         }
         denied
-    })
+    });
+    // D-415：補上允許清單把關（availableModels）。邏輯模型名不在清單內時攔截請求。
+    let settings = settings.clone();
+    gate = gate.with_allowed(move |name| {
+        let allowed = settings.model_allowed(name);
+        if !allowed {
+            oh_my_moda_config::debug::log_with("api", || format!("request not sent: model={name} is not in availableModels"));
+        }
+        allowed
+    });
+    gate
 }
 
 /// Anthropic Messages 協定。

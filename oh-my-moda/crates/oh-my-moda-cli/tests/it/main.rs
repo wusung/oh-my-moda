@@ -312,7 +312,7 @@ mod d411_model_gate;
 // d412
 // d413
 // d414
-// d415
+mod d415_model_allowlist;
 // d416
 // d417
 // d418
