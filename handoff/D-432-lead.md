@@ -49,3 +49,9 @@
 ### lead 稽核（2027-01-01）
 
 未結。PR #1170 已開，`lint` 失敗（run 53025651686）：shellcheck 步驟在 `tests/acceptance/D-049.sh`～`D-051.sh` 等檔的警告後結束碼 1。下一步（lead）：確認 main 是否已修，併 main 後重跑。
+
+## Reply
+
+### Lead 裁決（2027-01-02，規則 16）
+
+要合入，不作廢、不派 swe。PR #1170 head `cbadaf0391`：`PR-1170-review.md` 判定 PASS、檢查全過、`CLEAN`；只是排在合併結果編譯檢查名額後面。已請 platform 以 `pr-merge.sh` 合併。

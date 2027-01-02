@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1243-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 579d3a5bc7cc868e5f42a2f1890efc595bda3a97
+**Review：** PASS
+
+所有改動落在 SA-417（MCP input schema 攤平、排除、接線）範圍內，與 REQ-287 FR-287-12～15、AC-287-14～17 及 SA-417 D1（required 取根∪各分支交集）、D2（子代理不收排除段）裁決對應；未刪除既有行為，無與任務無關的改動；未碰觸 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 crates/ 外的 .rs、無實際憑證。sa417_mcp_schema.rs 的 14 整合測試與 schema/tests.rs 18、instructions/tests.rs 5 的 lib 測試，已依 AC-287-14～17、D1、D2、FR-287-15 完整列出；tests/it/main.rs 已依字母序登記 sa417_mcp_schema；stub 補 STUB_SCHEMAS，fr15 測試補 STUB_CHANGE=extra。
+
+**備註：**
+- 本機未執行 cargo（任務禁止）；AC 指標（cargo test 14/14、26/26、module_lint MODULE-LINT OK、cargo check --workspace Finished）以 CI / GitHub runner 判定為準，靜態審查未發現可重現缺陷。
+- docs/notes/swe/SA-417.md:51 被自動檢查標記為「疑似憑證」（moda-master-key），實為「安全」章節的否定陳述（未讀取／未印出／未傳遞金鑰），非真實憑證，不列為缺陷。
+- oh-my-moda/docs/usage.md 被整檔替換為標「v0.12.0 起，尚未出版」的 SA-417 章節；屬第 3 批文件，正本維護於 repo 根目錄 docs/usage.md，不影響主樹其他文件。
