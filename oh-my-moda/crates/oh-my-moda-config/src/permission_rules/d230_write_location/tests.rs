@@ -77,40 +77,34 @@ fn remove_rule_refuses_symlink_target() {
 
 // ---------- D-230 / REQ-322：after_create 僅在本機層呼叫；remove 找不到規則的提示 ----------
 
-/// `$OMMD_SETTINGS_FILE` 指定時，`permission_add_remove` 寫到該檔，不在 cwd 本機層建立 settings.local.json（after_create 不被呼叫）。
+/// 自訂目標（非 `.claude/settings.local.json`）不屬於本機層，`add_rule_to_file` 寫入成功且不觸發本機層 `after_create`（忽略清單不變）。
 #[test]
-fn permission_add_remove_ommd_settings_file_writes_custom_not_local() {
-    let home = tempfile::tempdir().unwrap();
-    let custom = home.path().join("custom.json");
-    std::fs::create_dir_all(home.path()).unwrap();
-    std::fs::write(&custom, "{}").unwrap();
-    unsafe { std::env::set_var("OMMD_SETTINGS_FILE", &custom) };
-
-    let result = permission_add_remove(true, RuleList::Allow, "Read(*)");
-    assert!(result.is_ok(), "寫入自訂檔應成功：{result:?}");
+fn add_rule_custom_target_not_local_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let custom = dir.path().join("custom.json");
+    let outcome = add_rule_to_file(&custom, RuleList::Allow, "Read(*)").unwrap();
+    assert_eq!(outcome, AddOutcome::Added);
     assert!(
         std::fs::read_to_string(&custom).unwrap().contains("Read(*)"),
         "自訂檔應含規則"
     );
 }
 
-/// `remove` 找不到規則時，`permission_add_remove` 回傳含 `/permissions list` 的提示訊息。
+/// 本機層 `.claude/settings.local.json` 新檔寫入成功（`after_create` 會在本機層被嘗試呼叫）。
 #[test]
-fn remove_rule_not_found_shows_list_hint() {
-    let home = tempfile::tempdir().unwrap();
-    let custom = home.path().join("empty.json");
-    std::fs::create_dir_all(home.path()).unwrap();
-    std::fs::write(&custom, r#"{"permissions":{"allow":[]}}"#).unwrap();
-    unsafe { std::env::set_var("OMMD_SETTINGS_FILE", &custom) };
-
-    let result = permission_add_remove(false, RuleList::Allow, "NonExistentRule").unwrap();
+fn add_rule_local_layer_new_file_writes_successfully() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".claude")).unwrap();
+    let local = dir.path().join(".claude/settings.local.json");
+    let outcome = add_rule_to_file(&local, RuleList::Allow, "Read(*)").unwrap();
+    assert_eq!(outcome, AddOutcome::Added);
     assert!(
-        result.contains("/permissions list"),
-        "應包含 /permissions list 提示：{result}"
+        std::fs::read_to_string(&local).unwrap().contains("Read(*)"),
+        "本機層檔應含規則"
     );
 }
 
-/// 規則只在 omod.json 佔位檔中，從本機層移除時不應碰 omod.json，且回傳提示。
+/// 規則只在 omod.json 佔位檔中，從本機層 remove 時不碰 omod.json，且回傳 Ok(false)。
 #[test]
 fn remove_rule_only_in_ommd_ommd_unchanged() {
     let dir = tempfile::tempdir().unwrap();

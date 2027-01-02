@@ -4,8 +4,10 @@
 //! 不經 `-p`（`-p` 下 `/permissions` 現為 Unavailable，不寫設定檔）。
 //! 不需要模型，帶假端點僅避免 ommd 啟動時嘗試連線模型。
 
-use oh_my_moda_config::permission_rules::{add_rule_to_file, remove_rule_from_file, RuleList, writable_settings_path};
+use oh_my_moda_config::permission_rules::{add_rule_to_file, permission_add_remove, remove_rule_from_file, RuleList, writable_settings_path};
 use oh_my_moda_config::sandbox_placeholder::{is_placeholder, settings_exists};
+use crate::isolated::isolated;
+use std::env;
 use std::fs;
 use tempfile::TempDir;
 
@@ -132,6 +134,112 @@ fn remove_rule_refuses_symlink_target() {
     // 真實檔不變
     assert_eq!(
         fs::read_to_string(&real).unwrap(),
+        r#"{"permissions":{"allow":["Read(*)"]}}"#
+    );
+}
+
+// ---------- D-230 / REQ-322：預設寫入目標與環境變數 opt-out（整合測試） ----------
+
+/// `/permissions add` 預設寫入本機層 `.claude/settings.local.json`，不寫佔位檔 ommd.json 也不碰版控 `.claude/settings.json`（AC-322-01／03）。
+#[test]
+fn permission_add_remove_add_writes_local_not_ommd_placeholder() {
+    isolated!();
+    let cwd = tempfile::tempdir().unwrap();
+    // 沙箱佔位檔
+    fs::write(cwd.path().join("ommd.json"), b"{}\n \n  \n").unwrap();
+    // 版控設定檔
+    fs::create_dir_all(cwd.path().join(".claude")).unwrap();
+    fs::write(cwd.path().join(".claude/settings.json"), r#"{"model":{"name":"keep-me"}}"#).unwrap();
+
+    let prev = env::current_dir().unwrap();
+    unsafe { env::set_current_dir(cwd.path()) }.unwrap();
+    let result = permission_add_remove(true, RuleList::Allow, "Read(*)");
+    let _ = env::set_current_dir(&prev);
+
+    assert!(result.is_ok(), "寫入本機層應成功：{result:?}");
+
+    let local = cwd.path().join(".claude/settings.local.json");
+    assert!(local.exists(), "應建立 .claude/settings.local.json");
+    assert!(
+        fs::read_to_string(&local).unwrap().contains("Read(*)"),
+        "local 應含規則"
+    );
+
+    // ommd.json 佔位檔不變
+    assert_eq!(
+        fs::read_to_string(cwd.path().join("ommd.json")).unwrap(),
+        "{}\n \n  \n"
+    );
+    // .claude/settings.json 版控設定不變
+    assert_eq!(
+        fs::read_to_string(cwd.path().join(".claude/settings.json")).unwrap(),
+        r#"{"model":{"name":"keep-me"}}"#
+    );
+}
+
+/// `$OMMD_SETTINGS_FILE` 指定時，`permission_add_remove` 寫到自訂檔，不在 cwd 本機層建立 settings.local.json（after_create 不被呼叫）。
+#[test]
+fn permission_add_remove_ommd_settings_file_writes_custom_not_local() {
+    isolated!();
+    let home = tempfile::tempdir().unwrap();
+    let custom = home.path().join("custom.json");
+    fs::create_dir_all(home.path()).unwrap();
+    fs::write(&custom, "{}").unwrap();
+    unsafe { env::set_var("OMMD_SETTINGS_FILE", &custom) };
+
+    let result = permission_add_remove(true, RuleList::Allow, "Read(*)");
+    assert!(result.is_ok(), "寫入自訂檔應成功：{result:?}");
+    assert!(
+        fs::read_to_string(&custom).unwrap().contains("Read(*)"),
+        "自訂檔應含規則"
+    );
+}
+
+/// `remove` 找不到規則時，`permission_add_remove` 回傳含 `/permissions list` 的提示訊息。
+#[test]
+fn remove_rule_not_found_shows_list_hint() {
+    isolated!();
+    let home = tempfile::tempdir().unwrap();
+    let custom = home.path().join("empty.json");
+    fs::create_dir_all(home.path()).unwrap();
+    fs::write(&custom, r#"{"permissions":{"allow":[]}}"#).unwrap();
+    unsafe { env::set_var("OMMD_SETTINGS_FILE", &custom) };
+
+    let result = permission_add_remove(false, RuleList::Allow, "NonExistentRule").unwrap();
+    assert!(
+        result.contains("/permissions list"),
+        "應包含 /permissions list 提示：{result}"
+    );
+}
+
+/// 規則只在 omod.json 佔位檔中，從本機層 remove 時不碰 omod.json，且回傳提示。
+#[test]
+fn remove_rule_only_in_ommd_ommd_unchanged_with_hint() {
+    isolated!();
+    let cwd = tempfile::tempdir().unwrap();
+    fs::create_dir_all(cwd.path().join(".claude")).unwrap();
+    fs::write(
+        cwd.path().join("ommd.json"),
+        r#"{"permissions":{"allow":["Read(*)"]}}"#,
+    )
+    .unwrap();
+
+    let prev = env::current_dir().unwrap();
+    unsafe { env::set_current_dir(cwd.path()) }.unwrap();
+    let result = permission_add_remove(false, RuleList::Allow, "Read(*)");
+    let _ = env::set_current_dir(&prev);
+
+    assert!(result.is_ok(), "remove 應回傳 Ok：{result:?}");
+    let text = result.unwrap();
+    assert!(
+        text.contains("/permissions list"),
+        "應包含 /permissions list 提示：{text}"
+    );
+    assert!(text.contains("Read(*)"), "應提及規則名稱：{text}");
+
+    // omod.json 不應被修改
+    assert_eq!(
+        fs::read_to_string(cwd.path().join("ommd.json")).unwrap(),
         r#"{"permissions":{"allow":["Read(*)"]}}"#
     );
 }

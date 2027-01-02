@@ -482,7 +482,6 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             // 拒絕 .claude/ 目錄為符號連結，避免寫入連結指向的其他位置（比照 local_rules::reject_links）
-            #[cfg(unix)]
             if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
                 if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
                     return Err(format!(
@@ -543,7 +542,6 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
         return Ok(false);
     }
     // 拒絕 .claude/ 目錄為符號連結（比照 local_rules::reject_links）
-    #[cfg(unix)]
     if let Some(parent) = path.parent() {
         if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
             if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
