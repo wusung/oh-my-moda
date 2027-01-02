@@ -2,9 +2,9 @@
 **PR:** #1225 https://github.com/wusung/oh-my-moda/pull/1225
 **分支：** SA-384-swe-20263024
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024
-**Head：** 1b68d278d318285866ed816e6334aa69f5b498dc
+**Head：** ec811c1988d16061c9a71646981fe6d91825bded
 **標題：** 修正 plugin validate 指定清單檔時誤把整個 manifest 當 mcpServers 表
-**開立：** task_pr.py 2027-01-02 17:21:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 17:32:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-384（PR-B，CI 測試修正）
@@ -25,6 +25,7 @@ QUICK PASS（GitHub 工作流 quick-test.yml，已 commit 後跑）：
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024 log --oneline main..HEAD`:
 
+ec811c1988 Merge branch 'main' into SA-384-swe-20263024
 1b68d278d3 SA-384: 修正 merge main 後 McpServerEntry 缺 headers_helper 欄位與 McpServer::new 缺 source 參數的編譯錯誤
 830fa27e19 SA-384: merge main 解決 PR #1225 與 main 的合併衝突
 cdfd8d9d78 SA-384: 修正 sa384 測試斷言，移除 install 階段已不再於會話印出的停用訊息

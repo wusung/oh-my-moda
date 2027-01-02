@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1218-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b65bd97f4d03a11cd6b1f6e09e0a685d678cb32e
+**Review：** PASS
+
+審查完畢，判定合入。SA-437（PR #1218）實作 `blockReadsOutsideWorkingDirectories` 對 Bash 讀取的圍欄：新增 `config/permission/read_block` 模組（judge/structure/words/commands/programs 與對應單元測試）判定命令是否讀取工作目錄外路徑或屬無法靜態解析的寫法；`loop_/block_gate.rs::apply_read_block` 掛在 `loop_/tool_permission.rs::gate_sync` 之後，命中時轉為需詢問，`-p`／headless／plan 模式與 `dontAsk`/`denyInsteadOfPrompting` 直接拒絕；allow 規則與任何權限模式（含 bypassPermissions）均不得穿透；`PreToolUse` hook 的 allow 不放行，僅使用者回答／`PermissionRequest` hook／`--permission-prompt-tool` 可核准；目錄外的 Read 工具讀取不觸發 `PermissionRequest` hook。文件方面，`docs/usage.md` 補充 `blockReads` 下的 Bash 命令說明，`docs/notes/swe/SA-437.md` 寫入結果／根因／教訓。
+
+同時修正 d172 回歸：`permission/readonly.rs::check` 新增 `mode` 參數、`Place.plan_mode`；`permission/readonly/files.rs::path` 僅在 `block_reads || !plan_mode` 時強制「路徑必須在工作目錄內」；`protected_paths.rs` 傳 `self.plan_mode.get()`，`allow.rs::is_read_only` 傳 `PermissionMode::Manual`。因此 Manual/d172 預設模式下 `cat ../secret.txt`、`cat ~nobody/x`、`ls -R ... ..`、`grep -r ... ..` 等讀取工作目錄外的命令回到拒絕；plan 模式下 `blockReads` 未開時可放行外部讀取；`blockReads` 開啟時各模式皆強制邊界，與 FR-172-18 向後相容紅線一致。
+
+驗收條件全符合：sa437_ 整合測試 14/14、d172_readonly_bash 10/10、d172_readonly_fuzz 12/12、block_gate 單元測試 7/7，oh-my-moda-config 與 oh-my-moda-agent `cargo check --tests` 通過；本輪 GitHub quick-test 亦全綠。25 個改動檔皆與 SA-437 相關，無與任務無關的改動、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更；docs/usage.md:4942 的 private-key 為既有內容，非本 PR 引入，不列為問題。
+
+**備註：**
+- `require_ask` 對 `HookAsk`／`AutoAsk` 結果不附讀取封鎖 KEY（僅保留原決策，命令仍會被詢問而不會靜默放行），屬設計取捨，非缺陷。
+- `Why::Outside` 訊息不帶被拒路徑，符合 REQ-172 SA-437 小節已裁決的訊息格式，非缺陷。
+- 沙箱互動以 `unsandboxed_gate::labelled` 標記：沙箱能實際擋工作目錄外讀取時才交沙箱，否則仍詢問／拒絕，符合 PM 對 REQ-172 SA-437 小節的裁決；沙箱本身是否擋讀未由本 PR 測試，屬已知限制（usage.md 已列「不分析腳本檔內容」等限制）。

@@ -30,3 +30,5 @@
 **先前退回的 head：** 092c6c718cc2、59b5d9f91e45、65e2dc92e103、6b807f599a69、ab2d206cab51、e860dff432bd（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-413-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 856590832074a8b4021d833b99ac29c5c93cf6cb 續做|作廢|排除 <理由>`；只對 head 856590832074 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 856590832074a8b4021d833b99ac29c5c93cf6cb 續做 CI 只剩 lint 的 callsite_lint（9056 項測試全過）；先前衝突多發生在合併停滯期間，佇列已恢復。

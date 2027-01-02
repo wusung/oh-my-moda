@@ -2,9 +2,9 @@
 **PR:** #1214 https://github.com/wusung/oh-my-moda/pull/1214
 **分支：** D-397-swe-20262906
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-397-swe-20262906
-**Head：** 99bb026a1b58890d1a1d204956ab18ab3903b85a
+**Head：** 1ebfc537b0cd3ea904710e550d85dc0762a94ab4
 **標題：** D-397: 修正 attach/respawn 權限模式寫回競態並移除診斷輸出
-**開立：** task_pr.py 2027-01-02 17:19:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 17:33:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：D-397
@@ -12,19 +12,20 @@ Task ID：D-397
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-397-swe-20262906
 
 本次修正與原因：
-- PR #1214 與 main 衝突（head aea0ec1ff3，無法合併），於 worktree 執行 `git merge main` 並解決衝突（tests/it/main.rs 同時登記 d396 與 d397 兩模組，依字母序），提交 ac5322ace7；再以筆記 commit 99bb026a1b 記錄本輪結果與教訓。
+- PR #1214 與 main 衝突（head aea0ec1ff3，GitHub 無法合併），於 worktree 執行 `git merge main`（不 rebase／force），衝突在 `tests/it/main.rs`（同時登記 d396 與 d397 兩模組，依字母序），已解決並提交；main 後續前進，再執行 `git merge main` 產生新合併點 1ebfc537b0。
 - 以 `grep -rn -E "d397_debug|D397-DEBUG"` 確認無除錯輸出殘留（interactive.rs 已移除 /tmp/d397_debug_interactive.log）。
 - `scripts/py/module_lint.py` 顯示 MODULE-LINT OK（1727 檔，無新違規）。
-- `cargo check -p oh-my-moda-cli --tests` 本機 QUICK PASS local ac5322ace（含已 commit 之合併與筆記）。
+- `cargo check -p oh-my-moda-cli --tests` 本機 QUICK PASS local 1ebfc537b（含已 commit 之合併與筆記）。
 
-驗收條件（GitHub QUICK PASS，已全部達成）：
-- cargo test -p oh-my-moda-cli --test it d397_ 6/6 PASS（run 53276093442）
-- d181_terminal_text 10/10 PASS（run 53276932679；首次因 GitHub Actions git safe-directory /dev/null 權限問題 cancelled，非程式碼缺陷，重跑 PASS）
-- d248_background_worktree 20/20 PASS（run 53276487506）
+驗收條件（GitHub QUICK PASS，全部達成，均基於 head 1ebfc537b0）：
+- cargo test -p oh-my-moda-cli --test it d397_ 6/6 PASS（run 53278707374）
+- d181_terminal_text 10/10 PASS（run 53278444646；首次兩次因 GitHub Actions git safe-directory /dev/null 權限問題 cancelled，非程式碼缺陷，重跑 PASS）
+- d248_background_worktree 20/20 PASS（run 53277919213）
 - 無 D397-DEBUG / debug_log 殘留（grep 已確認）
 - module_lint MODULE-LINT OK
 
 git log --oneline main..HEAD：
+1ebfc537b0 Merge branch 'main' into D-397-swe-20262906
 99bb026a1b D-397: 解決 PR #1214 與 main 的合併衝突，確認無除錯輸出殘留
 ac5322ace7 D-397: 合併 main，解決 PR #1214 與 main 的合併衝突
 aea0ec1ff3 D-397: apply_mode_with_notice Absent 分支不強制 Manual，保留 settings defaultMode，避免覆寫背景工作階段 bypassPermissions 導致 d248 l4/l5 工具呼叫被拒
@@ -42,7 +43,7 @@ ab13f19fc1 D-397: 臨時除錯輸出（診斷 unrecognised 寫回路徑），未
 7f76b5664d D-397: 移除 interactive_loop 重複寫回，修 module_lint 超標
 3fefa62c15 Merge branch 'main' into D-397-swe-20262906
 1a19e5328a D-397: 解決與 main 的合併衝突
-745512f0d3 D-397: 移除偵錯輸出，d397_ 邏輯已就練
+745512f0d3 D-397: 移除偵錯輸出，d397_ 邏輯已就緒
 b34122c13f D-397: 附加偵錯輸出以取得 attach 子行程讀取紀錄的證據
 6543631841 D-397: 移除偵錯輸出，d397_ 全過
 487cf5d866 D-397: 回歸 Absent 為 mode 原樣傳遞，補 defaultMode 保留測試
