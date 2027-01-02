@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1231-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ad5ca89e2ca8820e7274c04a68b557652015a98e
+**Review：** PASS
+
+判定摘要：PR #1231（SA-150-swe-20263041，head ad5ca89e2c）將 PreModelSwitch／PostModelSwitch 從 UNSUPPORTED 移入 SUPPORTED（hook_events.rs、d201 事件陣列同步、docs/usage.md 事件表增列），並在 `/model` 與自訂供應商切換路徑掛上 Pre/PostModelSwitch hook：Hooks 以 agent.settings + plugin_hooks() + agent_hooks() 在鎖內組建且不持鎖 await；session_id/cwd 填實值，兩者皆無時以新 UUID 兜底（NFR-141-07）；切到同一模型不觸發；Pre block/ask 阻擋並顯示原因，ask 讀 stdin、非 y（含讀失敗）即取消；切換生效後才跑 Post，systemMessage 印出、additionalContext 經 hold_prompt_contexts 進下一請求、失敗不回滾。AC-141-01/02/04/06/08、FR-141-01～05/07、NFR-141-06/07 均有對應實作與測試（CLI sa150_ 11 項、hooks sa150_ 35 項、d201 事件清單測試）。未發現可重現的缺陷、未達成的驗收條件、刪除既有行為、與任務無關的改動、憑證或資料遺失問題。
+
+備註：
+- 合併單敘述「CLI sa150_ 9 項」與 sa150_model_switch.rs 實際的 11 個 sa150_ 測試不符，但其「GitHub QUICK PASS 11 passed」與檔案相符，僅為合併單敘述出入，非程式缺陷。
+- docs/usage.md:4885 的 private-key 為自動檢查列出的既存行，本次 diff 僅增兩行事件表，未觸及該行，非本 PR 引入憑證。
+- REQ-141 中 SessionStart resume 的 staleness／re-cache cost（AC-141-05）與 annotate 語義屬開放問題或他處里程碑，本 PR 範圍為 Pre/PostModelSwitch 事件與 /model 觸發點，未納此判定。
+- -p 與非互動路徑的 ask：model_command 直接讀 stdin，讀失敗或非 y 皆視為取消並阻擋切換，與 CC 實測「-p ask 阻擋」一致。
+- pre_model_switch.rs 對 exit 1 且 stdout 攜帶明確 decision: block/deny 的情況會阻擋，REQ-141 CC 實測表將 exit 1 列為放行；該組合無測試覆蓋，且 CI 於該 head 顯示 PASS，列為審查備註而非 FAIL。

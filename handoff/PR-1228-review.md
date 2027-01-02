@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1228-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6669bd77f7267d9026ac6a459001d937cce8b9df
+**Review：** PASS
+
+**備註：**
+- d135 `deeply_nested_scripts_do_not_overflow_the_stack` 失敗屬 main 基線既有問題（--print 一般模式，不觸碰 SA-138 的 stream-json 心跳與 SubagentStart 路徑），已於 PR 說明與 docs/notes/swe/SA-138.md 記錄不實作修正，不計入本 PR 缺陷；d201 已於 31092036ed 修正（SubagentStart 列入支援事件清單），sa138_hook_heartbeat 5/5 已驗。
+- checks.md 旗標 docs/usage.md:4884（private-key）為誤報：該處為 `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` 的 mTLS 組態文件，非實際憑證，且本 diff 未改該區段。
+- 實作對照 REQ-129：滿 30 秒才送、第一則 `-heartbeat-0`（n 從 0 起）、工具類事件 parent_tool_use_id 為工具呼叫 id、`Stop`/`UserPromptSubmit` 為 UUID、僅 stream-json 且僅於 system/init 之後、stdout 寫入錯誤忽略（best-effort）、心跳不攜帶命令／輸入／輸出、子代理與 `async: true` 不送、`SubagentStart`/`SessionStart`/`SessionEnd`/`PermissionRequest`/`Interrupt`/`PreCompact` 不送、不改變 hook 逾時與結果；每次觸發只有一個計時器（during 包住整個 run_pre_tool_use / run_post_tool_use 等）。此處僅審查本 PR diff，CI build/test/lint 與 merge-guard 由腳本另外判定。
