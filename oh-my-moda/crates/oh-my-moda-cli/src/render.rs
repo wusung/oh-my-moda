@@ -71,7 +71,7 @@ pub fn assistant_begin() {
     println!(); // Separator blank line
     let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
     print!("{prefix}"); // FR-207-02 assistant prefix, default colour (REQ-315 FR-315-01)
-    io::stdout().flush().unwrap();
+    oh_my_moda_out::ignore_broken_pipe(io::stdout().flush()).unwrap();
 }
 
 /// End the prompt line; with the fixed bottom bar (SA-210) the cursor is
@@ -147,7 +147,7 @@ pub fn assistant_block(text: &str) -> io::Result<()> {
     }
     end_prompt_line();
     println!("\n{}\n", assistant_reply(text)); // blank line before and after
-    io::stdout().flush()
+    oh_my_moda_out::ignore_broken_pipe(io::stdout().flush())
 }
 
 /// The `● ` prefix and the answer with its markdown converted (REQ-315
@@ -177,7 +177,7 @@ pub fn prompt_and_footer(permission_mode: PermissionMode, agent_count: usize) {
     } else {
         print!("{footer}\n{p}");
     }
-    io::stdout().flush().unwrap();
+    oh_my_moda_out::ignore_broken_pipe(io::stdout().flush()).unwrap();
 }
 
 /// Erase the footer row once a line has been submitted (the echoed newline
@@ -185,7 +185,7 @@ pub fn prompt_and_footer(permission_mode: PermissionMode, agent_count: usize) {
 pub fn clear_footer() {
     if interactive() && io::stdout().is_terminal() {
         print!("{}", crate::welcome::CLEAR_FOOTER_ROW);
-        io::stdout().flush().unwrap();
+        oh_my_moda_out::ignore_broken_pipe(io::stdout().flush()).unwrap();
     }
 }
 

@@ -1,3 +1,4 @@
+#[cfg(not(test))] #[macro_use] extern crate oh_my_moda_out; // D-350
 #[cfg(target_os = "linux")]
 pub mod active_registry;
 pub mod bottom_bar;

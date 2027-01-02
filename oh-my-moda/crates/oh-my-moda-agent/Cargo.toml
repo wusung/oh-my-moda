@@ -5,6 +5,7 @@ edition = "2024"
 autotests = false
 
 [dependencies]
+oh-my-moda-out = { path = "../oh-my-moda-out" }
 oh-my-moda-config = { path = "../oh-my-moda-config" }
 oh-my-moda-model  = { path = "../oh-my-moda-model" }
 oh-my-moda-ui     = { path = "../oh-my-moda-ui" }

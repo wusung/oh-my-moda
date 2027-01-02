@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+oh-my-moda-out = { path = "../oh-my-moda-out" }
 crossterm = "0.27"
 console = { workspace = true }
 markdown = { workspace = true }

@@ -81,7 +81,7 @@ pub(crate) async fn run(name: String, no_browser: bool) -> Result<()> {
 fn read_redirect_url() -> Result<String> {
     if std::io::stdin().is_terminal() {
         print!("請貼回重新導向的完整 URL：");
-        std::io::stdout().flush()?;
+        oh_my_moda_out::ignore_broken_pipe(std::io::stdout().flush())?;
     }
     let mut buf = String::new();
     std::io::stdin()

@@ -1,3 +1,4 @@
+#[cfg(not(test))] #[macro_use] extern crate oh_my_moda_out; // D-350
 pub mod agent;
 pub mod api_error;
 mod approval_prompt;

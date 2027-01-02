@@ -1,3 +1,4 @@
+#[cfg(not(test))] #[macro_use] extern crate oh_my_moda_out; // D-350
 use clap::Parser;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;

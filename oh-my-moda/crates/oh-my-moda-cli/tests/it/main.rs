@@ -272,6 +272,7 @@ mod d337_background_notice;
 mod d339_config_secrets;
 // d345
 // d350
+mod d350_broken_pipe;
 // d351
 // d353
 // d358
@@ -607,6 +608,7 @@ mod sa381_agent_files;
 mod sa381_agent_limits;
 mod sa381_permission_mode;
 mod sa383_unsupported_components;
+// sa384
 mod sa384_plugin_mcp;
 mod sa384_plugin_mcp_policy;
 mod sa390_agent_skills;

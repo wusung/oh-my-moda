@@ -9,7 +9,8 @@ members = [
     "crates/oh-my-moda-agent",
     "crates/oh-my-moda-ui",
     "crates/oh-my-moda-hooks",
-    "crates/oh-my-moda-skills"
+    "crates/oh-my-moda-skills",
+    "crates/oh-my-moda-out"
 ]
 
 [workspace.dependencies]

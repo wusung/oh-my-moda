@@ -5,6 +5,7 @@ edition = "2024"
 autotests = false
 
 [dependencies]
+oh-my-moda-out = { path = "../oh-my-moda-out" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 reqwest = { workspace = true }
