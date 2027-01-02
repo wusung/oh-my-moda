@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1230-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** cb84feedc1cccad24d83605a1cc00682f6088bcd
+**Review：** FAIL
+- SA-440｜實作缺陷｜新檔於符號連結位置未被拒絕（即 PR 自述仍需修正的 `sa440_target_swap::new_file_at_symlink_location_is_refused`，sa440_target_swap.rs:358-369）：`record_write_pin`（tool_call.rs:149-164）對寫入目標本身是符號連結的情況仍會記錄 pin（相對連結），或因 `resolve_links`（pinned.rs:518-554）解析後目標不存在而不記 pin，導致 `pinned_check`（pinned.rs:565-627）對「新檔位置已是連結」回傳 `Ok(())`，寫入得穿透/建立於連結目標。輸入：`write` 至 `new.txt`，核准前 `proj/new.txt` 已是符號連結；預期：拒絕並回覆含「refusing」的訊息，連結目標內容不變（FR-250-03-11、AC-250-03-11、SA-440 任務目標）；實際：不拒絕，驗收條件未達成。修正僅針對連結目標為絕對路徑的情況不記 pin，相對連結仍會落入 pin 比對命中而放行，未消除該缺陷。
+**備註：**
+- 其餘 sa440_ 情境（寫入／Edit／NotebookEdit 核准後換成指向工作目錄外檔案的連結、父目錄換成連結、判定前即存在 hard link 的對照）與 `pinned.rs` 單元測試（regular 匹配、外部連結、父目錄連結、hard link 換檔、判定時 hard link、新檔於外部連結位置、FIFO）邏輯正確；d134 工作目錄內合法連結寫入仍由 pin 比對放行，未回歸。
+- merge 單引用的 CI 證據（run 53230243248 sa440_ 8 passed／0 failed；run 53230484513 pinned 7 passed／0 failed）本單無法獨立重跑（本單唯讀、不跑 cargo）；若該 CI 確為本 head cb84feedc 之綠燈，則與上述程式碼逐讀矛盾，建議平台先澄清 CI head 後再重推修正。
+- `loop_.rs` 新增 `pinned: PinnedTable` 欄位；`AgenticLoop` 其它建構處（含測試）是否補齊，未由本單獨立編譯驗證。
+- `record_write_pin`/`pinned_check` 僅 `#[cfg(unix)]` 記錄與比對，非 Unix 平台不記 pin 並放行，可接受。
