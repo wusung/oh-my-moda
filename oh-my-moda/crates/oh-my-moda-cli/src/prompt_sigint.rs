@@ -60,12 +60,14 @@ mod imp {
                         libc::dup2(fd, libc::STDIN_FILENO);
                     } else {
                         bottom_bar::emergency_restore(); // 與 ForceExit 相同：退出前還原終端
+                        oh_my_moda_hooks::kill_live_trees(); // _exit 不執行 atexit
                         libc::_exit(0);
                     }
                 }
                 Action::ForceExit => {
                     bottom_bar::emergency_restore();
                     libc::write(libc::STDOUT_FILENO, b"\r\n".as_ptr() as *const _, 2);
+                    oh_my_moda_hooks::kill_live_trees();
                     libc::_exit(0);
                 }
             }
