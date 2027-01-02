@@ -5,7 +5,7 @@ use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::model_access::{models, destination_notice, Route};
 use oh_my_moda_agent::terminal_text::{for_stdout, for_stderr};
 use oh_my_moda_config::settings::{ProviderRef, Settings};
-use oh_my_moda_hooks::{Hooks, PreModelSwitchDecision, PreModelSwitchInput, PostModelSwitchInput};
+use oh_my_moda_hooks::{Hooks, PreModelSwitchDecision, PreModelSwitchInput, PostModelSwitchInput, PostModelSwitchOutcome, PromptContext};
 use std::io::{self, Write};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -197,7 +197,9 @@ async fn switch_model_with_hooks(
     let (hooks, settings, agent_session_id) = {
         let a = agent.lock().unwrap();
         (
-            Hooks::new((*a.settings).clone()).with_plugins(a.plugin_hooks()),
+            Hooks::new((*a.settings).clone())
+                .with_plugins(a.plugin_hooks())
+                .with_agent(a.agent_hooks()), // 代理定義的 hook 與設定檔／外掛 hook 同一執行端（SA-392）
             (*a.settings).clone(),
             a.session_id_string(),
         )
@@ -219,6 +221,11 @@ async fn switch_model_with_hooks(
         .and_then(|p| p.to_str().map(String::from))
         .unwrap_or_default();
 
+    // 切到目前同一模型：不觸發 Pre/PostModelSwitch，不視為切換（REQ-141 實測節）。
+    if name == from_model {
+        return;
+    }
+
     if !run_pre_model_switch(
         &hooks,
         &session_id,
@@ -235,8 +242,8 @@ async fn switch_model_with_hooks(
     // 切換模型
     apply(name, &settings, current_model, agent);
 
-    // PostModelSwitch：切換生效後觸發，不回滾
-    run_post_model_switch(
+    // PostModelSwitch：切換生效後觸發，顯示 systemMessage／失敗訊息，additionalContext 進入下一個請求，不回滾
+    let post_outcome = run_post_model_switch(
         &hooks,
         &session_id,
         &cwd,
@@ -245,6 +252,18 @@ async fn switch_model_with_hooks(
         requested_model,
     )
     .await;
+    for text in &post_outcome.system_messages {
+        println!("{}", for_stdout(text));
+    }
+    for text in &post_outcome.failures {
+        eprintln!("ommd: {}", for_stderr(text));
+    }
+    if !post_outcome.contexts.is_empty() {
+        agent
+            .lock()
+            .unwrap()
+            .hold_prompt_contexts(post_outcome.contexts.into_iter().map(|text| PromptContext { plain: false, text }).collect());
+    }
 }
 
 /// PreModelSwitch：切換前觸發。回傳 true 表示可繼續切換，false 表示被阻擋或使用者取消。
@@ -272,11 +291,23 @@ async fn run_pre_model_switch(
     let pre_outcome = hooks.run_pre_model_switch(pre_input).await;
     match pre_outcome.decision {
         PreModelSwitchDecision::Block(reason) => {
+            for text in &pre_outcome.system_messages {
+                println!("{}", for_stdout(text));
+            }
+            for text in &pre_outcome.failures {
+                eprintln!("ommd: {}", for_stderr(text));
+            }
             eprintln!("ommd: {}", for_stderr(&reason));
             false
         }
         PreModelSwitchDecision::Ask(reason) => {
-            print!("ommd: {} (y/n) ", reason);
+            for text in &pre_outcome.system_messages {
+                println!("{}", for_stdout(text));
+            }
+            for text in &pre_outcome.failures {
+                eprintln!("ommd: {}", for_stderr(text));
+            }
+            print!("ommd: {} (y/n) ", for_stdout(&reason));
             let _ = io::stdout().flush();
             let mut line = String::new();
             match io::stdin().read_line(&mut line) {
@@ -307,7 +338,7 @@ async fn run_post_model_switch(
     from_model: &str,
     to_model: &str,
     requested_model: Option<&str>,
-) {
+) -> PostModelSwitchOutcome {
     let post_input = PostModelSwitchInput {
         session_id,
         cwd,
@@ -322,10 +353,5 @@ async fn run_post_model_switch(
         pricing: None,
     };
     let post_outcome = hooks.run_post_model_switch(post_input).await;
-    for text in &post_outcome.system_messages {
-        println!("{}", for_stdout(text));
-    }
-    for text in &post_outcome.failures {
-        eprintln!("ommd: {}", for_stderr(text));
-    }
+    post_outcome
 }

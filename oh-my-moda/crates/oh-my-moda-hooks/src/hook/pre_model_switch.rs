@@ -157,41 +157,56 @@ fn block_reason_of(hook: &HookCommand, failure: &HookFailure) -> String {
     }
 }
 
+/// 未給決策的結果（放行，不記錄失敗）。
+fn verdict_unset(source: HookSource) -> Verdict {
+    Verdict { decision: PreModelSwitchDecision::Unset, source, failure: None, system_message: None, context: None }
+}
+
+/// `onFailure: "block"` 時的阻擋結果（原因來自失敗細節，顯示給使用者）。
+fn verdict_block(hook: &HookCommand, source: HookSource, failure: &HookFailure) -> Verdict {
+    Verdict { decision: PreModelSwitchDecision::Block(block_reason_of(hook, failure)), source, failure: None, system_message: None, context: None }
+}
+
 /// 把一個 hook 的執行結果換成決策。
 fn judge(hook: &HookCommand, outcome: HookOutcome, plugin: Option<&str>) -> Verdict {
     let source = source_of(hook, plugin);
     let (decision, system_message, context, failure) = match outcome {
-        HookOutcome::Success { stdout } => match parse(&stdout) {
-            Ok(decided) => {
-                return Verdict {
-                    decision: decided.decision.unwrap_or(PreModelSwitchDecision::Unset),
-                    source,
-                    failure: None,
-                    system_message: decided.system_message,
-                    context: decided.context,
-                };
+        HookOutcome::Success { stdout } => {
+            // 空輸出視為成功（REQ-141 CC 實測：空輸出與壞 JSON／純文字皆放行，不記錄失敗）；
+            // 不阻擋切換，不論 `onFailure`（與 stop.rs 的空輸出處理一致）。
+            if stdout.trim().is_empty() {
+                return verdict_unset(source);
             }
-            Err(_) => {
-                // 壞 JSON / 純文字：onFailure: "block" 時阻擋並記錄失敗，否則放行（FR-141-07、AC-141-06）。
-                let failure = HookFailure::InvalidOutput(
-                    "hook output is not a single JSON object".to_string(),
-                );
-                return match hook.on_failure {
-                    HookOnFailure::Block => Verdict {
-                        decision: PreModelSwitchDecision::Block(block_reason_of(hook, &failure)),
+            match parse(&stdout) {
+                Ok(decided) => {
+                    // 頂層 `decision` 欄位存在但值無效（如 `"deny"`）：無法當成決策；
+                    // `onFailure: "block"` 時阻擋並給原因，否則放行（FR-141-07、AC-141-06）。
+                    if decided.top_decision_invalid {
+                        let failure =
+                            HookFailure::InvalidOutput("hook output's top-level decision is invalid".to_string());
+                        return match hook.on_failure {
+                            HookOnFailure::Block => verdict_block(hook, source, &failure),
+                            HookOnFailure::Continue => verdict_unset(source),
+                        };
+                    }
+                    return Verdict {
+                        decision: decided.decision.unwrap_or(PreModelSwitchDecision::Unset),
                         source,
                         failure: None,
-                        system_message: None,
-                        context: None,
-                    },
-                    HookOnFailure::Continue => Verdict {
-                        decision: PreModelSwitchDecision::Unset,
-                        source,
-                        failure: None,
-                        system_message: None,
-                        context: None,
-                    },
-                };
+                        system_message: decided.system_message,
+                        context: decided.context,
+                    };
+                }
+                Err(_) => {
+                    // 壞 JSON / 純文字：onFailure: "block" 時阻擋並記錄失敗，否則放行（FR-141-07、AC-141-06）。
+                    let failure = HookFailure::InvalidOutput(
+                        "hook output is not a single JSON object".to_string(),
+                    );
+                    return match hook.on_failure {
+                        HookOnFailure::Block => verdict_block(hook, source, &failure),
+                        HookOnFailure::Continue => verdict_unset(source),
+                    };
+                }
             }
         },
         HookOutcome::Exit2 { stderr, .. } => {
@@ -250,7 +265,7 @@ fn parse(stdout: &str) -> Result<Decided, String> {
             context = Some(text);
         }
     }
-    let top = top_level(&output);
+    let (top, top_decision_invalid) = top_level(&output);
     let specific = hook_specific(&output)?;
     // 權重較高者勝出；同級保留 hookSpecificOutput 的寫法。
     let decision = match (&top, &specific) {
@@ -258,22 +273,28 @@ fn parse(stdout: &str) -> Result<Decided, String> {
         (Some(top), Some(specific)) if top.rank() > specific.rank() => Some(top.clone()),
         _ => specific.clone(),
     };
-    Ok(Decided { decision, system_message, context })
+    Ok(Decided { decision, system_message, context, top_decision_invalid })
 }
 
 struct Decided {
     decision: Option<PreModelSwitchDecision>,
     system_message: Option<String>,
     context: Option<String>,
+    /// 頂層 `decision` 欄位存在但值無效（如 `"deny"`）：整段輸出無法當成決策。
+    top_decision_invalid: bool,
 }
 
 /// 頂層 `decision`：`block` 等同 `deny`，`approve` 等同 `allow`。
-fn top_level(output: &Map<String, Value>) -> Option<PreModelSwitchDecision> {
+/// 第二個回傳值：欄位存在但值無效（如 `"deny"`），需依 `onFailure` 處理。
+fn top_level(output: &Map<String, Value>) -> (Option<PreModelSwitchDecision>, bool) {
     match output.get("decision") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(d)) if d == "block" => Some(PreModelSwitchDecision::Block(reason_field(output, "reason").unwrap_or_else(|| "Blocked by hook".to_string()))),
-        Some(Value::String(d)) if d == "approve" => Some(PreModelSwitchDecision::Allow),
-        Some(_) => return None, // 無效值：整段輸出視為失敗
+        None | Some(Value::Null) => (None, false),
+        Some(Value::String(d)) if d == "block" => (
+            Some(PreModelSwitchDecision::Block(reason_field(output, "reason").unwrap_or_else(|| "Blocked by hook".to_string()))),
+            false,
+        ),
+        Some(Value::String(d)) if d == "approve" => (Some(PreModelSwitchDecision::Allow), false),
+        _ => (None, true), // 無效值：整段輸出視為無法解析的決策
     }
 }
 

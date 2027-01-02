@@ -398,3 +398,32 @@ async fn sa150_on_failure_continue_bad_json_passes() {
     assert!(got.failures.is_empty(), "continue 時壞 JSON 放行且不記錄失敗：{:?}", got);
 }
 
+#[tokio::test]
+async fn sa150_empty_output_is_success_even_on_failure_block() {
+    // REQ-141 實測：exit 0 且無輸出視為成功，onFailure: "block" 亦不得阻擋切換、不記錄失敗。
+    let root = TempDir::new().unwrap();
+    let cmd = stub(&root, "empty.sh", "", 0);
+    let got = hooks_with(&[block(&cmd, Some("block"))]).run_pre_model_switch(input()).await;
+    assert_decision(&got, PreModelSwitchDecision::Unset);
+    assert!(got.failures.is_empty(), "{:?}", got);
+    let got = hooks_with(&[block(&cmd, None)]).run_pre_model_switch(input()).await;
+    assert_decision(&got, PreModelSwitchDecision::Unset);
+    assert!(got.failures.is_empty(), "{:?}", got);
+}
+
+#[tokio::test]
+async fn sa150_invalid_top_level_decision_blocks_when_on_failure_block() {
+    // 頂層 `decision` 值無效（如 "deny"）：onFailure: "block" 時阻擋並給原因；continue 時放行。
+    let root = TempDir::new().unwrap();
+    let cmd = stub(&root, "inv.sh", "{\"decision\":\"deny\"}", 0);
+    let got = hooks_with(&[block(&cmd, Some("block"))]).run_pre_model_switch(input()).await;
+    assert!(
+        matches!(&got.decision, PreModelSwitchDecision::Block(r) if r.contains("blocking because onFailure")),
+        "{:?}",
+        got.decision
+    );
+    let got = hooks_with(&[block(&cmd, None)]).run_pre_model_switch(input()).await;
+    assert_decision(&got, PreModelSwitchDecision::Unset);
+    assert!(got.failures.is_empty(), "{:?}", got);
+}
+
