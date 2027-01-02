@@ -21,6 +21,7 @@ use crate::events::McpEventSink;
 use crate::modern::{check_result_type, with_meta};
 use crate::reader::{Notifications, Reply};
 use crate::retry::{self, Cause};
+use crate::server_error::SessionRenewed;
 use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, bail, Result};
@@ -204,6 +205,15 @@ impl HttpConnection {
 
     /// 送出請求並等待同 `id` 的回應，整體受 `timeout` 限制。
     pub(crate) async fn request(&self, method: &str, params: Value, timeout: Duration, timeout_var: &str) -> Result<Value> {
+        self.request_as(method, params, timeout, timeout_var, false).await
+    }
+
+    /// `tools/call`。`renewed` 為 false 時，session 換新後不直接送出，回 [`SessionRenewed`] 交給呼叫端檢查。
+    pub(crate) async fn tool_call(&self, params: Value, timeout: Duration, timeout_var: &str, renewed: bool) -> Result<Value> {
+        self.request_as("tools/call", params, timeout, timeout_var, renewed).await
+    }
+
+    async fn request_as(&self, method: &str, params: Value, timeout: Duration, timeout_var: &str, renewed: bool) -> Result<Value> {
         if self.is_closed() {
             bail!("MCP server '{}' is not running (it was shut down); cannot send '{}'", self.server, method);
         }
@@ -214,7 +224,7 @@ impl HttpConnection {
         let mut cancel = Cancel::new(self, id);
         let stopped = self.stop.notified();
         let outcome = tokio::select! {
-            r = tokio::time::timeout(timeout, self.send_with_session(method, id, &params, idle)) => r,
+            r = tokio::time::timeout(timeout, self.send_with_session(method, id, &params, idle, renewed)) => r,
             _ = stopped => {
                 // shutdown 造成的中止不送取消（NFR-319-04）。
                 cancel.disarm();
@@ -293,9 +303,15 @@ impl HttpConnection {
     }
 
     /// 請求；遇到帶 session 的 404 時重新初始化並重送一次（FR-319-05、FR-319-10）。
-    async fn send_with_session(&self, method: &str, id: u64, params: &Value, idle: Option<Duration>) -> Result<Reply, Failure> {
+    /// `tools/call` 不在這裡重送，由呼叫端重新列出工具後決定（REQ-402）。
+    async fn send_with_session(&self, method: &str, id: u64, params: &Value, idle: Option<Duration>, renewed: bool) -> Result<Reply, Failure> {
+        let check_first = method == "tools/call" && !renewed;
+        let was_down = self.is_down();
         // 重連已放棄：先恢復連線才送出（這次呼叫還沒有送出過，不違反 FR-319-10）。
         self.restore_if_failed().await.map_err(Failure::Other)?;
+        if was_down && check_first {
+            return Err(Failure::Other(SessionRenewed.into()));
+        }
         let session = self.snapshot();
         let seen = session.generation;
         // 本文依當時的 session 組成：重新初始化後可能換成另一個協定版本。
@@ -305,7 +321,14 @@ impl HttpConnection {
         };
         match self.exchange(method, id, &body(&session), &session, idle).await {
             Err(Failure::Status(404, ..)) if session.id.is_some() => {
+                // 換新 session 後又是 404：不再重新初始化。
+                if renewed {
+                    return Err(Failure::Other(anyhow!("MCP server '{}' session expired", self.server)));
+                }
                 self.reinitialize(seen).await.map_err(Failure::Other)?;
+                if check_first {
+                    return Err(Failure::Other(SessionRenewed.into()));
+                }
                 let session = self.snapshot();
                 match self.exchange(method, id, &body(&session), &session, idle).await {
                     Err(Failure::Status(404, ..)) => {

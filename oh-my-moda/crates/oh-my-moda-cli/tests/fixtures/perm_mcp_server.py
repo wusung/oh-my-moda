@@ -3,6 +3,8 @@
 Tool `approve`: appends one JSON line (the call arguments) to PERM_LOG, then returns
 {"behavior":"allow","updatedInput":<input>} when PERM_BEHAVIOR=allow, otherwise
 {"behavior":"deny","message":PERM_MESSAGE}.
+With PERM_BEHAVIOR=exit, asking about an MCP tool makes the process exit without answering
+(other tools are allowed).
 """
 import json
 import os
@@ -28,7 +30,10 @@ def handle(msg):
         args = params.get("arguments") or {}
         with open(os.environ["PERM_LOG"], "a") as f:
             f.write(json.dumps(args) + "\n")
-        if os.environ.get("PERM_BEHAVIOR") == "allow":
+        behavior = os.environ.get("PERM_BEHAVIOR")
+        if behavior == "exit" and str(args.get("tool_name", "")).startswith("mcp__"):
+            sys.exit(0)
+        if behavior in ("allow", "exit"):
             answer = {"behavior": "allow", "updatedInput": args.get("input")}
         else:
             answer = {"behavior": "deny", "message": os.environ.get("PERM_MESSAGE", "PERM-TOOL-DENY")}
