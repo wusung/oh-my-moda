@@ -621,6 +621,7 @@ mod sa395_remote_reconnect;
 mod sa395_remote_tools;
 mod sa395_tools_support;
 // sa396
+mod sa401_display_settings;
 mod sa403_managed_text;
 mod sa403_version_gate;
 // sa415

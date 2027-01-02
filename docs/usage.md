@@ -538,6 +538,30 @@ ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 
 （對應 D-145 / REQ-297 FR-297-01～06、11）
 
+### 顯示、複製、通知偏好設定鍵不適用清單（REQ-338 / SA-401）
+
+> v0.12.0 起，尚未出版。以下設定鍵 ommd 僅做讀取與型別驗證，不實作對應功能：型別正確時接受，型別錯誤依 REQ-011 鍵級降級（不 fail-closed、不使整個設定檔失效），值不生效，且不出現在 `/config`。
+
+| 設定鍵 | 型別 | 列為不適用的理由 |
+|---|---|---|
+| `autoScrollEnabled` | bool | ommd 未實作自動捲動行為，僅讀取與驗證（REQ-338 FR-338-05） |
+| `awaySummaryEnabled` | bool | ommd 未實作離開後會話摘要，僅讀取與驗證（REQ-338 FR-338-05） |
+| `copyFullResponse` | bool | ommd 未實作 `/copy` 直接複製完整回應，僅讀取與驗證（REQ-338 FR-338-05） |
+| `copyOnSelect` | bool | ommd 未實作選取自動複製，僅讀取與驗證（REQ-338 FR-338-05） |
+| `diffTool` | string | ommd 未實作外部編輯器 diff，僅讀取與驗證（REQ-338 FR-338-05） |
+| `emojiCompletionEnabled` | bool | ommd 未實作 emoji 建議，僅讀取與驗證（REQ-338 FR-338-05） |
+| `externalEditorContext` | bool | ommd 未實作外部編輯器內容，僅讀取與驗證（REQ-338 FR-338-05） |
+| `footerLinksRegexes` | array | ommd 未實作 footer 徽章，僅讀取與驗證（REQ-338 FR-338-05） |
+| `inputNeededNotifEnabled` | bool | Remote Control 限定鍵，ommd 無 Remote Control（REQ-338 不在範圍） |
+| `maxProseWidth` | u64 | ommd 未實作回應寬度限制，僅讀取與驗證（REQ-338 FR-338-05） |
+| `prStatusFooterEnabled` | bool | ommd 未實作 footer PR／MR 徽章，僅讀取與驗證（REQ-338 FR-338-05） |
+| `showNotificationPreviews` | bool | ommd 未實作桌面通知預覽，僅讀取與驗證（REQ-338 FR-338-05） |
+| `spellcheck` | object | ommd 未實作拼字檢查，僅讀取與驗證（REQ-338 FR-338-05） |
+| `syntaxHighlightingDisabled` | bool | ommd 未實作語法高亮開關，僅讀取與驗證（REQ-338 FR-338-05） |
+| `terminalProgressBarEnabled` | bool | ommd 未實作終端機進度列，僅讀取與驗證（REQ-338 FR-338-05） |
+| `terminalTitleFromRename` | bool | ommd 未實作終端機標題重命名，僅讀取與驗證（REQ-338 FR-338-05） |
+| `wheelScrollAccelerationEnabled` | bool | ommd 未實作滾輪加速，僅讀取與驗證（REQ-338 FR-338-05） |
+
 ### --pr 與 --from-pr 以 PR 恢復會話（REQ-040 / SA-040）
 
 - `--session-id <uuid> --pr <PR>`：為該會話標記 PR。`<PR>` 可為數字、`#123` 或 PR URL（如 `https://github.com/<owner>/<repo>/pull/123`），寫入時正規化為數字。`--pr` 必須搭配 `--session-id`。
