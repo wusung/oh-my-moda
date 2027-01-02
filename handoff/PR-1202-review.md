@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1202-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fa02528d5b6d05cb11b5bc9d538d943a012797a3
+**Review：** PASS
+
+SA-448（PR #1202）：8 檔 483＋／－2（docs/notes/swe/SA-448.md 新、docs/usage.md、commands/default.rs、commands/default/print_unknown.rs 新、tests/it/main.rs、sa318_print_skills.rs、sa318_print_unavailable.rs、sa448_unknown_slash_command.rs 新）。未觸 handoff/、scripts、hooks、.claude、.github、AGENTS.md；無衝突標記、無備份／暫存檔、無 crates/ 外 .rs、無新增憑證。
+
+逐條核對 REQ-296／REQ-314（SA-448 邊界，2027-01-01 PM 註記）：訊息開頭 `/`、首段僅 ASCII 英數／`_`／`-`／`:` 且非既有路徑 → 附 system-reminder、原文照送、結束碼 0；`/Init` 等大小寫變體附提醒；前置空白、非斜線開頭、首段含第二個 `/`、現有路徑、副檔名／標點／非 ASCII／空段／全形、`--disable-slash-commands`、`stream-json`、互動模式、`--safe-mode` → 不附提醒；內建命令、unsupported 清單、MCP prompt、使用者技能／自訂命令（不分大小寫）不附提醒；近似變體僅對 registry::COMMANDS 做不分大小寫與前綴比對。新測試 9 個完全覆蓋該邊界表；SA-318 測試移出 /nosuch a、/nosuch hello、/pr-comments，與新行為一致。驗收結果依合併單所記 GitHub QUICK PASS（cargo check、module_lint、sa448_ 9 passed、sa318_ 38 passed、d138 0 failed；本 tab 僅讀，未自行執行測試）。
+
+備註：
+- docs/usage.md:4906 私密金鑰提示為預先存在，本 PR hunk 在 line 821 附近，未觸及該行，不列為本 PR 問題。
+- near_existing 僅比對 registry::COMMANDS：使用者自訂命令的大小寫／前綴變體（如 /mycmdx 對 /mycmd）仍會附提醒，已註解、CI 通過，屬設計取捨。
+- /mcp__… 名稱一律不附提醒：REQ-296 PM 註記引述 CC 行為含 /mcp__…，SA-448 實作與 docs/notes/swe/SA-448.md 將其排除且未見測試覆蓋，建議下輪確認產品預期，不阻本 PR。
