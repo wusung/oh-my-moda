@@ -43,13 +43,14 @@ impl Tool for TaskGet {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        validate_args(&args, &self.input_schema())?;
+        validate_args(&args, &self.input_schema())
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         let id = args
             .get("taskId")
             .and_then(Value::as_str)
             .ok_or_else(|| anyhow::anyhow!("taskget: 缺少 taskId 參數"))?;
-        let dir = task_store::env_list_dir()?;
-        match task_store::read_task(&dir, id)? {
+        let dir = task_store::env_list_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
+        match task_store::read_task(&dir, id).map_err(|e| anyhow::anyhow!("{e}"))? {
             Some(t) => Ok(json!({ "task": t })),
             None => Err(anyhow::anyhow!("taskget: 找不到 id 為 {id} 的 task")),
         }

@@ -93,7 +93,8 @@ impl Tool for TaskUpdate {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        validate_args(&args, &self.input_schema())?;
+        validate_args(&args, &self.input_schema())
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         let id = resolve_task_id(&args)
             .ok_or_else(|| anyhow::anyhow!("taskupdate: 缺少 taskId 參數"))?;
         let status = args
@@ -107,7 +108,7 @@ impl Tool for TaskUpdate {
             .and_then(Value::as_str)
             .map(|s| s.to_string());
         let active_form = resolve_active_form(&args);
-        let dir = task_store::env_list_dir()?;
+        let dir = task_store::env_list_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
         match task_store::update_task(
             &dir,
             id,
@@ -115,7 +116,8 @@ impl Tool for TaskUpdate {
             if description_present { Some(description) } else { None },
             active_form.map(|a| Some(a)),
             status,
-        )? {
+        )
+        .map_err(|e| anyhow::anyhow!("{e}"))? {
             Some(t) => Ok(json!({ "task": t })),
             None => Err(anyhow::anyhow!("taskupdate: 找不到 id 為 {id} 的 task")),
         }

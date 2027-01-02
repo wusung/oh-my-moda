@@ -9,9 +9,9 @@ use serde_json::json;
 
 #[tokio::test]
 async fn sa195_task_create_get_update_list() {
-    isolated!();
+    crate::isolated::isolated!();
     let dir = tempfile::tempdir().unwrap();
-    std::env::set_var("HOME", dir.path());
+    unsafe { std::env::set_var("HOME", dir.path()) };
     let (create, get, update, list) = (TaskCreate::new(), TaskGet::new(), TaskUpdate::new(), TaskList::new());
 
     let out = create
@@ -43,13 +43,13 @@ async fn sa195_task_create_get_update_list() {
 
 #[tokio::test]
 async fn sa195_task_shared_list_via_env() {
-    isolated!();
+    crate::isolated::isolated!();
     let dir = tempfile::tempdir().unwrap();
-    std::env::set_var("HOME", dir.path());
-    std::env::set_var("OMD_TASK_LIST_ID", "proj");
+    unsafe { std::env::set_var("HOME", dir.path()) };
+    unsafe { std::env::set_var("OMD_TASK_LIST_ID", "proj") };
     let (create, list) = (TaskCreate::new(), TaskList::new());
     create.invoke(json!({ "subject": "shared-1" })).await.unwrap();
     let l = list.invoke(json!({})).await.unwrap();
     assert_eq!(l["tasks"].as_array().unwrap().len(), 1);
-    std::env::remove_var("OMD_TASK_LIST_ID");
+    unsafe { std::env::remove_var("OMD_TASK_LIST_ID") };
 }

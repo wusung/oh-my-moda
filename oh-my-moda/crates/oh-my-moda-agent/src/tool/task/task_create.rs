@@ -53,7 +53,8 @@ impl Tool for TaskCreate {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        validate_args(&args, &self.input_schema())?;
+        validate_args(&args, &self.input_schema())
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         let subject = args
             .get("subject")
             .and_then(Value::as_str)
@@ -67,8 +68,9 @@ impl Tool for TaskCreate {
             .get("activeForm")
             .and_then(Value::as_str)
             .map(|s| s.to_string());
-        let dir = task_store::env_list_dir()?;
-        let task = task_store::create_task(&dir, subject, description, active_form)?;
+        let dir = task_store::env_list_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let task = task_store::create_task(&dir, subject, description, active_form)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
         Ok(json!({ "task": { "id": task.id, "subject": task.subject } }))
     }
 

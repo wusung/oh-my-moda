@@ -73,9 +73,9 @@ fn now() -> u64 {
 }
 
 /// 對清單目錄取排他鎖（阻塞），執行 f；跨行程互斥（NFR-195-02）。
-fn with_lock<F>(dir: &Path, f: F) -> Result<(), String>
+fn with_lock<T, F>(dir: &Path, f: F) -> Result<T, String>
 where
-    F: FnOnce() -> Result<(), String>,
+    F: FnOnce() -> Result<T, String>,
 {
     fs::create_dir_all(dir).map_err(|e| format!("建立目錄失敗：{e}"))?;
     let lock_path = dir.join(LOCK_FILE);

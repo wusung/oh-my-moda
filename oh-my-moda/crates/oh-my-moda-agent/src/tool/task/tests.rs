@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use tempfile::tempdir;
 
 fn set_home(dir: &std::path::Path) {
-    env::set_var("HOME", dir);
-    env::remove_var("OMD_TASK_LIST_ID");
-    env::remove_var("CLAUDE_CODE_TASK_LIST_ID");
+    unsafe { env::set_var("HOME", dir) };
+    unsafe { env::remove_var("OMD_TASK_LIST_ID") };
+    unsafe { env::remove_var("CLAUDE_CODE_TASK_LIST_ID") };
 }
 
 #[test]

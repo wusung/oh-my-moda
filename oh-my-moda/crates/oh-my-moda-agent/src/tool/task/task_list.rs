@@ -37,9 +37,10 @@ impl Tool for TaskList {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        validate_args(&args, &self.input_schema())?;
-        let dir = task_store::env_list_dir()?;
-        let tasks = task_store::list_tasks(&dir)?;
+        validate_args(&args, &self.input_schema())
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let dir = task_store::env_list_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
+        let tasks = task_store::list_tasks(&dir).map_err(|e| anyhow::anyhow!("{e}"))?;
         let summaries: Vec<Value> = tasks
             .into_iter()
             .map(|t| {
