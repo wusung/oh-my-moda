@@ -289,7 +289,8 @@ async fn upgraded_server_is_adopted_during_the_session() {
     upgraded.store(true, Ordering::SeqCst);
     let before = stub.seen().len();
     call_ok(&client).await;
-    assert_eq!(methods(&stub)[before..], ["tools/call", "initialize", DISCOVER, "tools/call"]);
+    // session 換新後先重新列出工具，確認仍可送出才重送（REQ-402）。
+    assert_eq!(methods(&stub)[before..], ["tools/call", "initialize", DISCOVER, "tools/list", "tools/call"]);
     let last = stub.seen().pop().unwrap();
     assert_eq!(last.header(MCP_METHOD), Some("tools/call"));
     assert_eq!(last.rpc()["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"], NEW);
