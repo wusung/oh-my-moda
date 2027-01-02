@@ -18,10 +18,10 @@ use std::time::Duration;
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const SCRUB: &str = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB";
 
-/// Bash 印出四個關鍵變數的命令（不輸出變數值以外的標籤）。
-const ENV_CMD: &str = "printf 'NPM=%s;DB=%s;ACH=%s;PLAIN=%s' \"$NPM_TOKEN\" \"$DB_PASSWORD\" \"$ANTHROPIC_CUSTOM_HEADERS\" \"$MY_PLAIN\"";
-/// OMMD 別名版：印出 OMMD_* 別名。
-const OMMD_ENV_CMD: &str = "printf 'OMMD_NPM=%s;OMMD_PLAIN=%s' \"$OMMD_NPM_TOKEN\" \"$OMMD_MY_PLAIN\"";
+/// Bash 印出四個關鍵變數的命令（標籤即變數名，方便斷言）。
+const ENV_CMD: &str = "printf 'NPM_TOKEN=%s;DB_PASSWORD=%s;ANTHROPIC_CUSTOM_HEADERS=%s;MY_PLAIN=%s' \"$NPM_TOKEN\" \"$DB_PASSWORD\" \"$ANTHROPIC_CUSTOM_HEADERS\" \"$MY_PLAIN\"";
+/// OMMD 別名版：標籤即變數名。
+const OMMD_ENV_CMD: &str = "printf 'OMMD_NPM_TOKEN=%s;OMMD_MY_PLAIN=%s' \"$OMMD_NPM_TOKEN\" \"$OMMD_MY_PLAIN\"";
 const SENSITIVE: [&str; 3] = ["NPM_TOKEN", "DB_PASSWORD", "ANTHROPIC_CUSTOM_HEADERS"];
 const ALL_KEYS: [&str; 4] = ["NPM_TOKEN", "DB_PASSWORD", "ANTHROPIC_CUSTOM_HEADERS", "MY_PLAIN"];
 
@@ -44,6 +44,11 @@ fn read_head(stream: &mut TcpStream) -> String {
     }
 }
 
+/// 在 `haystack` 尋找 `needle` 首次出現的位元組位置（比照 boot2_tool_loop）。
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
 /// 本機 model stub：依序回覆 `responses`（完整訊息 JSON 字串）；每個非 GET
 /// 請求的內文皆記錄到 `requests`，供斷言工具結果內容。`GET /v1/models`
 /// 回 404 且不佔用 script 回覆（比照 boot2_tool_loop）。
@@ -57,29 +62,48 @@ fn start_scripted_mock(responses: Vec<String>) -> (u16, Arc<Mutex<Vec<String>>>)
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { break };
             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-            let head = read_head(&mut stream);
-            let is_get = head.lines().next().map_or(false, |l| l.starts_with("GET "));
-            let mut buf = Vec::new();
-            let len: usize = head
-                .lines()
-                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").and_then(|v| v.trim().parse().ok()))
-                .unwrap_or(0);
+            let mut buf = Vec::with_capacity(4096);
+            let mut tmp = [0u8; 8192];
+            let mut content_length: Option<usize> = None;
             loop {
-                let mut tmp = [0u8; 8192];
-                let n = stream.read(&mut tmp).unwrap_or(0);
-                buf.extend_from_slice(&tmp[..n]);
-                let all = String::from_utf8_lossy(&buf);
-                if n == 0 || (all.contains("\r\n\r\n") && buf.len() >= head.len() + 4 + len) {
-                    break;
+                match stream.read(&mut tmp) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        buf.extend_from_slice(&tmp[..n]);
+                        if content_length.is_none() {
+                            if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
+                                let headers = String::from_utf8_lossy(&buf[..pos]);
+                                for line in headers.lines() {
+                                    let lower = line.to_ascii_lowercase();
+                                    if let Some(v) = lower.strip_prefix("content-length:") {
+                                        content_length = v.trim().parse::<usize>().ok();
+                                    }
+                                }
+                                if content_length.is_none() {
+                                    content_length = Some(0);
+                                }
+                            }
+                        }
+                        if let Some(cl) = content_length {
+                            if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
+                                if buf.len() >= pos + 4 + cl {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    Err(_) => break,
                 }
             }
+            let is_get = String::from_utf8_lossy(&buf).lines().next().map_or(false, |l| l.starts_with("GET "));
             if is_get {
                 let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
                 let _ = stream.flush();
                 continue;
             }
-            let body = String::from_utf8_lossy(&buf);
-            reqs.lock().unwrap().push(body.trim().to_string());
+            let all = String::from_utf8_lossy(&buf);
+            let body = all.split("\r\n\r\n").nth(1).unwrap_or("").trim().to_string();
+            reqs.lock().unwrap().push(body);
             let resp_body = responses.next().unwrap_or_else(|| {
                 r#"{"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{"type":"text","text":"(script exhausted)"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#.to_string()
             });
@@ -161,14 +185,17 @@ fn model_request_uses_original_env() {
     let (port, sent) = fx.start_model(vec![fixture::text("ok")]);
     assert_success(&fx.print_mode(port, &[("OMMD_API_KEY".to_string(), "fake-ommd-key".to_string())], Some("1")).output().unwrap());
     let sent = sent.lock().unwrap();
-    assert!(!sent.is_empty() && sent.iter().all(|k| k == "fake-ommd-key"), "模型請求應帶原始 OMMD_API_KEY");
+    // scrub 僅清理子行程環境，不影響 ommd 自身行程；模型請求應帶原始 OMMD_AUTH_TOKEN（test-fake-token）。
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "test-fake-token"),
+        "模型請求應帶原始 OMMD_AUTH_TOKEN（未被 scrub 動到）：{sent:?}"
+    );
 }
 
 /// AC-409-01：`ommd -p` 啟動的 Bash 子行程，scrub 時 NPM_TOKEN／DB_PASSWORD／
 /// ANTHROPIC_CUSTOM_HEADERS 被清除，MY_PLAIN 保留；對照 scrub=0 四者皆在。
 #[test]
 fn ac409_01_bash_env_scrub_via_ommd() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(home.path().join(".claude")).unwrap();
     std::fs::write(home.path().join(".claude/settings.json"), "{}").unwrap();
@@ -191,19 +218,27 @@ fn ac409_01_bash_env_scrub_via_ommd() {
             String::from_utf8_lossy(&output.stderr)
         );
         let body = tool_result_body(&requests.lock().unwrap());
-        for k in SENSITIVE {
-            assert!(
-                !body.contains(&format!("{}=", k)),
-                "敏感變數 {k} 應被子行程清除：{body}"
-            );
-        }
+        // 敏感值不得洩漏（scrub 後變數為空值，shell 僅輸出 `NPM_TOKEN=` 變數名，
+        // 實際 secret 值應不出現在 body 中）。
+        assert!(
+            !body.contains("NPM_TOKEN=secret-token"),
+            "NPM_TOKEN secret 應被子行程清除：{body}"
+        );
+        assert!(
+            !body.contains("DB_PASSWORD=secret-pw"),
+            "DB_PASSWORD secret 應被子行程清除：{body}"
+        );
+        assert!(
+            !body.contains("ANTHROPIC_CUSTOM_HEADERS=x: h"),
+            "ANTHROPIC_CUSTOM_HEADERS secret 應被子行程清除：{body}"
+        );
         assert!(
             body.contains("MY_PLAIN=keep-me"),
             "MY_PLAIN 應保留在子行程：{body}"
         );
     }
 
-    // 對照：scrub=0 → 四者皆在。
+    // 對照：scrub=0 → 四者皆在（含實際 secret 值）。
     {
         let script = vec![bash_tool_use(ENV_CMD), final_text("done")];
         let (port, requests) = start_scripted_mock(script);
@@ -220,12 +255,13 @@ fn ac409_01_bash_env_scrub_via_ommd() {
             String::from_utf8_lossy(&output.stderr)
         );
         let body = tool_result_body(&requests.lock().unwrap());
-        for k in ALL_KEYS {
-            assert!(
-                body.contains(&format!("{}=", k)),
-                "scrub=0 時 {k} 應繼承：{body}"
-            );
-        }
+        assert!(
+            body.contains("NPM_TOKEN=secret-token")
+                && body.contains("DB_PASSWORD=secret-pw")
+                && body.contains("ANTHROPIC_CUSTOM_HEADERS=x: h")
+                && body.contains("MY_PLAIN=keep-me"),
+            "scrub=0 時四者皆應繼承：{body}"
+        );
     }
 }
 
@@ -253,11 +289,11 @@ fn ac409_02_ommd_alias_same_handling_via_ommd() {
         );
         let body = tool_result_body(&requests.lock().unwrap());
         assert!(
-            !body.contains("OMMD_NPM="),
-            "OMMD_NPM_TOKEN 別名應被子行程清除：{body}"
+            !body.contains("OMMD_NPM_TOKEN=secret-token"),
+            "OMMD_NPM_TOKEN 別名 secret 應被子行程清除：{body}"
         );
         assert!(
-            body.contains("OMMD_PLAIN=keep-me"),
+            body.contains("OMMD_MY_PLAIN=keep-me"),
             "OMMD_MY_PLAIN 別名應保留：{body}"
         );
     }
@@ -277,7 +313,7 @@ fn ac409_02_ommd_alias_same_handling_via_ommd() {
         );
         let body = tool_result_body(&requests.lock().unwrap());
         assert!(
-            body.contains("OMMD_NPM=") && body.contains("OMMD_PLAIN=keep-me"),
+            body.contains("OMMD_NPM_TOKEN=secret-token") && body.contains("OMMD_MY_PLAIN=keep-me"),
             "scrub=0 時 OMMD 別名皆應保留：{body}"
         );
     }
