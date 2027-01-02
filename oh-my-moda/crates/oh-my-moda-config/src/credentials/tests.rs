@@ -2,6 +2,10 @@
 use super::*;
 use crate::settings::EndpointSource;
 use crate::settings::provider::definition::ProviderSettings as ProviderSettings;
+use crate::api_key_helper::ApiKeyHelper;
+use std::fs;
+use std::sync::Arc;
+use std::thread;
 
 fn store_with(key: &'static str) -> impl FnOnce(&str) -> Option<(String, String)> {
     move |p: &str| (p == DEFAULT_PROVIDER).then(|| (key.to_string(), "ApiKey".to_string()))
@@ -10,7 +14,7 @@ fn store_with(key: &'static str) -> impl FnOnce(&str) -> Option<(String, String)
 /// 端點固定為 `OMMD_BASE_URL`；端點與金鑰的搭配在 `key_policy/tests.rs` 測試。
 fn resolve(s: &Settings, store: impl FnOnce(&str) -> Option<(String, String)>) -> ResolvedKey {
     let endpoint = Endpoint { url: "https://llm.example.com".into(), source: EndpointSource::OmmdBaseUrl };
-    resolve_with(s, &endpoint, "moda", store, || None).unwrap().key.unwrap()
+    resolve_with(s, &endpoint, "moda", store, || None, true).unwrap().key.unwrap()
 }
 
 #[test]
@@ -83,7 +87,7 @@ fn non_moda_provider_does_not_fall_back_to_model_api_key() {
         ProviderSettings { api_key: "openai-key".into(), ..Default::default() },
     );
     let endpoint = Endpoint { url: "https://api.openai.com/v1".into(), source: EndpointSource::Settings };
-    let r = resolve_with(&s, &endpoint, "openai", |_| None, || None).unwrap().key.unwrap();
+    let r = resolve_with(&s, &endpoint, "openai", |_| None, || None, true).unwrap().key.unwrap();
     assert_eq!(r.value, "openai-key");
     assert_eq!(r.source, KeySource::ProviderConfig);
 }
@@ -94,7 +98,7 @@ fn moda_provider_uses_model_api_key_fallback() {
     let mut s = Settings::default();
     s.model.api_key = "model-key".into();
     let endpoint = Endpoint { url: "https://llm.example.com/v1".into(), source: EndpointSource::OmmdBaseUrl };
-    let r = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap().key.unwrap();
+    let r = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap().key.unwrap();
     assert_eq!(r.value, "model-key");
 }
 
@@ -106,7 +110,7 @@ fn moda_provider_uses_model_api_key_fallback() {
 fn openai_api_key_is_not_used_for_moda() {
     let s = Settings::default();
     let endpoint = Endpoint { url: "https://llm.example.com/v1".into(), source: EndpointSource::OmmdBaseUrl };
-    let decision: Decision = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap();
+    let decision: Decision = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap();
     // OPENAI_API_KEY 永遠不會被選為 `moda` 的金鑰來源。
     assert!(!matches!(
         decision.key.as_ref().map(|k| &k.source),
@@ -124,8 +128,93 @@ fn undefined_provider_env_keys_are_not_used() {
     );
     // `openai` 雖寫了 env，但 provider 參數是 `moda`（未定義時回退），不會讀 openai 的 env。
     let endpoint = Endpoint { url: "https://llm.example.com/v1".into(), source: EndpointSource::OmmdBaseUrl };
-    let decision = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap();
+    let decision = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap();
     assert_eq!(decision.key, None);
+}
+
+fn env_key_vars_cleared() {
+    // set_var 會影響整行程，僅在 --lib 獨立行程內使用；安全地將金鑰變數設為空字串，non_empty 會視為未設定。
+    for v in ["OMMD_AUTH_TOKEN", "OMMD_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "MODA_API_KEY"] {
+        unsafe { std::env::set_var(v, ""); }
+    }
+}
+
+fn default_endpoint() -> Endpoint {
+    Endpoint { url: "http://127.0.0.1:4000".into(), source: EndpointSource::Default }
+}
+
+fn helper_settings(source_layer: &str, cmd: &str) -> (Settings, Arc<ApiKeyHelper>) {
+    let runner = Arc::new(ApiKeyHelper::new(Some(cmd.to_string()), 60_000, Some(source_layer)));
+    let mut s = Settings::default();
+    s.api_key_helper = Some(cmd.to_string());
+    s.api_key_helper_source = Some(source_layer.to_string());
+    s.api_key_helper_runner = Some(runner.clone());
+    (s, runner)
+}
+
+#[test]
+fn sa181_resolve_helper_runs_once() {
+    env_key_vars_cleared();
+    let dir = std::env::temp_dir().join(format!("sa181-lib-{:?}", std::thread::current().id()));
+    let _ = fs::create_dir_all(&dir);
+    let counter = dir.join("counter");
+    let _ = fs::remove_file(&counter);
+    let cmd = format!(r#"echo x >> "{}"; echo tok"#, counter.display());
+    let (s, _runner) = helper_settings("user", &cmd);
+    let endpoint = default_endpoint();
+    let r1 = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap().key.unwrap();
+    let r2 = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap().key.unwrap();
+    assert_eq!(r1.value, "tok");
+    assert_eq!(r2.value, "tok");
+    assert_eq!(r1.source, KeySource::Env("apiKeyHelper".to_string()));
+    let n = fs::read_to_string(&counter).unwrap().trim_end().chars().count();
+    assert_eq!(n, 1, "helper must run exactly once within TTL");
+}
+
+#[test]
+fn sa181_resolve_helper_anthropic_config_key_skips_helper() {
+    env_key_vars_cleared();
+    let dir = std::env::temp_dir().join(format!("sa181-lib-{:?}", std::thread::current().id()));
+    let _ = fs::create_dir_all(&dir);
+    let counter = dir.join("counter");
+    let _ = fs::remove_file(&counter);
+    let cmd = format!(r#"echo x >> "{}"; echo tok"#, counter.display());
+    let mut s = helper_settings("user", &cmd).0;
+    s.model.api_key = "k1".into();
+    let endpoint = default_endpoint();
+    let r = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap().key.unwrap();
+    assert_eq!(r.value, "k1");
+    assert!(!counter.exists(), "helper must not run when a higher-priority key exists");
+}
+
+#[test]
+fn sa181_resolve_helper_failure_no_fallback() {
+    env_key_vars_cleared();
+    let dir = std::env::temp_dir().join(format!("sa181-lib-{:?}", std::thread::current().id()));
+    let _ = fs::create_dir_all(&dir);
+    let counter = dir.join("counter");
+    let _ = fs::remove_file(&counter);
+    let cmd = format!(r#"echo x >> "{}"; exit 1"#, counter.display());
+    let (s, _runner) = helper_settings("user", &cmd);
+    let endpoint = default_endpoint();
+    let err = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap_err();
+    assert!(err.to_string().contains("apiKeyHelper"), "錯誤應含 apiKeyHelper：{err}");
+    assert!(counter.exists(), "helper must have run (even though it failed)");
+}
+
+#[test]
+fn sa181_resolve_project_layer_helper_not_run() {
+    env_key_vars_cleared();
+    let dir = std::env::temp_dir().join(format!("sa181-lib-{:?}", std::thread::current().id()));
+    let _ = fs::create_dir_all(&dir);
+    let counter = dir.join("counter");
+    let _ = fs::remove_file(&counter);
+    let cmd = format!(r#"echo x >> "{}"; echo tok"#, counter.display());
+    let (s, _runner) = helper_settings("project", &cmd);
+    let endpoint = default_endpoint();
+    let decision = resolve_with(&s, &endpoint, "moda", |_| None, || None, true).unwrap();
+    assert_eq!(decision.key, None, "project-scoped helper must not run and no fallback key");
+    assert!(!counter.exists(), "project-scoped helper must not run");
 }
 
 #[test]

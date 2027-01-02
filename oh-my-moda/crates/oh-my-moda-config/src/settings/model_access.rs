@@ -12,6 +12,7 @@ use super::{Settings, DEFAULT_MODEL_ENDPOINT};
 use crate::credentials::{self, KeySource, DEFAULT_PROVIDER};
 use crate::printable::printable;
 use crate::settings_env;
+use anyhow;
 use key_policy::Decision;
 use std::path::{Path, PathBuf};
 
@@ -62,6 +63,8 @@ pub enum AccessDenied {
     UntrustedEndpoint(EndpointBlocked),
     /// moda 專用金鑰遇到 `ANTHROPIC_BASE_URL`（D-242）。
     ModaKey(ModaKeyBlocked),
+    /// helper 等非端點封鎖的錯誤（REQ-181 apiKeyHelper 失敗）。
+    Other(String),
 }
 
 impl std::fmt::Display for AccessDenied {
@@ -69,6 +72,7 @@ impl std::fmt::Display for AccessDenied {
         match self {
             Self::UntrustedEndpoint(e) => e.fmt(f),
             Self::ModaKey(e) => e.fmt(f),
+            Self::Other(s) => write!(f, "{s}"),
         }
     }
 }
@@ -84,6 +88,12 @@ impl From<EndpointBlocked> for AccessDenied {
 impl From<ModaKeyBlocked> for AccessDenied {
     fn from(e: ModaKeyBlocked) -> Self {
         Self::ModaKey(e)
+    }
+}
+
+impl From<anyhow::Error> for AccessDenied {
+    fn from(e: anyhow::Error) -> Self {
+        Self::Other(e.to_string())
     }
 }
 
@@ -125,7 +135,11 @@ impl Settings {
     /// 取得可以送往 `endpoint` 的金鑰。用戶端的 endpoint 在建立時就固定，之後每次請求都要針對
     /// 同一個 `endpoint` 決定金鑰；重新解析可能得到別的 endpoint，把它的金鑰送到舊的主機。
     pub fn access_at(&self, endpoint: &Endpoint, with_setup_token: bool) -> Result<ModelAccess, AccessDenied> {
-        let key = self.resolve_key(endpoint, with_setup_token)?.key;
+        let decision = self.resolve_key(endpoint, with_setup_token).map_err(|e| match e.downcast_ref::<ModaKeyBlocked>() {
+            Some(b) => AccessDenied::ModaKey(b.clone()),
+            None => AccessDenied::Other(e.to_string()),
+        })?;
+        let key = decision.key;
         if let Some(key) = &key {
             self.check_endpoint(self.key_file(&key.source))?;
         }
@@ -148,7 +162,10 @@ impl Settings {
                 let file = key.as_ref().and_then(|k| self.key_file(&k.source));
                 self.check_endpoint(file).err().map(AccessDenied::from)
             }
-            Err(blocked) => Some(blocked.into()),
+            Err(e) => Some(match e.downcast_ref::<ModaKeyBlocked>() {
+                Some(b) => AccessDenied::ModaKey(b.clone()),
+                None => AccessDenied::Other(e.to_string()),
+            }),
         }
     }
 
@@ -158,9 +175,9 @@ impl Settings {
         key.is_some_and(|k| k.source == KeySource::SetupToken)
     }
 
-    fn resolve_key(&self, endpoint: &Endpoint, with_setup_token: bool) -> Result<Decision, ModaKeyBlocked> {
+    fn resolve_key(&self, endpoint: &Endpoint, with_setup_token: bool) -> Result<Decision, anyhow::Error> {
         let setup_token = || credentials::setup_token().filter(|_| with_setup_token);
-        credentials::resolve_with(self, endpoint, DEFAULT_PROVIDER, credentials::store_key, setup_token)
+        credentials::resolve_with(self, endpoint, DEFAULT_PROVIDER, credentials::store_key, setup_token, true)
     }
 
     /// 金鑰來自設定檔時，提供它的檔。

@@ -1,5 +1,6 @@
 pub mod accepted_programs;
 pub mod add_dir;
+pub mod api_key_helper; // REQ-181：動態憑證產生命令（apiKeyHelper）。
 pub mod always_thinking;
 pub mod auto_memory;
 pub mod auto_mode;

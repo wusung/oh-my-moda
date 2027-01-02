@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 #[cfg(test)] use std::fs; // 同上
 use std::path::PathBuf;
+use std::sync::Arc;
+pub use crate::api_key_helper::{ApiKeyHelper, HelperError};
+use crate::api_key_helper; // 供本 crate 內部以 `api_key_helper::` 路徑使用
 mod bash_output; pub(crate) mod broken_files;
 mod context;
 mod hook_command;
@@ -185,6 +188,15 @@ pub struct Settings {
     /// REQ-252 FR-252-01：IdP OIDC 識別碼（`inferenceIdpOidc`）；僅 managed settings 生效。
     #[serde(default, rename = "inferenceIdpOidc")]
     pub inference_idp_oidc: Option<String>,
+    /// REQ-181 FR-181-01：動態憑證產生命令（shell 命令字串）。未設＝不啟用。
+    #[serde(default, rename = "apiKeyHelper")]
+    pub api_key_helper: Option<String>,
+    /// REQ-181：apiKeyHelper 的記憶體快取執行器（不序列化；由 `load_layers` 初始化）。
+    #[serde(skip)]
+    pub api_key_helper_runner: Option<Arc<ApiKeyHelper>>,
+    /// REQ-181 FR-181-07：apiKeyHelper 來源設定檔層級（managed / user / project / local / custom）。
+    #[serde(skip)]
+    pub api_key_helper_source: Option<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -226,6 +238,9 @@ impl Default for Settings {
                 providers: Default::default(),
                 providers_disabled: Default::default(),
                 inference_idp_oidc: None,
+                api_key_helper: None,
+                api_key_helper_runner: None,
+                api_key_helper_source: None,
         }
     }
 }
@@ -340,6 +355,21 @@ impl Settings {
         warnings.extend(policy_warnings);
         warnings.extend(hook_command::field_warnings(&settings.hooks));
         crate::env::supplier::register(&settings); // FR-323-18
+        // REQ-181：初始化 apiKeyHelper 執行器（快取與來源限制在 ApiKeyHelper 內部處理）。
+        let helper_layer = settings
+            .model_origins
+            .api_key_helper
+            .as_ref()
+            .map(|o| o.layer.clone());
+        settings.api_key_helper_source = helper_layer.clone();
+        settings.api_key_helper_runner = settings
+            .api_key_helper
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .map(|cmd| {
+                let ttl_ms = api_key_helper::ttl_from_env();
+                Arc::new(ApiKeyHelper::new(Some(cmd.to_string()), ttl_ms, helper_layer.as_deref()))
+            });
         SettingsReport { settings, issues, warnings, sources }
     }
 }

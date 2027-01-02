@@ -14,9 +14,10 @@
 //!
 //! 本模組只讀憑證庫；寫入（原子化、0600／0700、遷移舊檔）在 `oh_my_moda_agent::auth::store`。
 
-use crate::settings::key_policy::{self, Decision, Endpoint, ModaKeyBlocked};
+use crate::settings::key_policy::{self, Decision, Endpoint};
 use crate::settings::Settings;
 use crate::settings_env;
+use anyhow;
 use std::iter::once_with;
 use std::path::PathBuf;
 
@@ -129,13 +130,15 @@ pub(crate) fn config_key(settings: &Settings, provider: &str) -> Option<Resolved
 
 /// 決定 `endpoint` 可用的金鑰，並印出必要的提示。`store`、`setup_token` 由呼叫端提供
 /// （請求路徑讀磁碟，status／測試可注入）。各來源輪到時才讀取。
+/// `run_helper` 為 false 時不執行 `apiKeyHelper`（`auth status` 只查來源，不動態取憑證）。
 pub(crate) fn resolve_with(
     settings: &Settings,
     endpoint: &Endpoint,
     provider: &str,
     store: impl FnOnce(&str) -> Option<(String, String)>,
     setup_token: impl FnOnce() -> Option<String>,
-) -> Result<Decision, ModaKeyBlocked> {
+    run_helper: bool,
+) -> Result<Decision, anyhow::Error> {
     let from_env = |var: &str, value: String| ResolvedKey { value, source: KeySource::Env(var.to_string()) };
     let stored = || {
         let (value, method) = store(provider)?;
@@ -150,7 +153,6 @@ pub(crate) fn resolve_with(
         key_policy::OMMD_KEY_VARS
             .into_iter()
             .chain(key_policy::ANTHROPIC_KEY_VARS)
-            .chain([key_policy::MODA_KEY_VAR])
             .collect::<Vec<&str>>()
     } else {
         settings
@@ -160,13 +162,36 @@ pub(crate) fn resolve_with(
             .unwrap_or_default()
     };
     let setup: Option<ResolvedKey> = (provider == DEFAULT_PROVIDER).then(|| long_lived()).flatten();
-    let candidates = config_key(settings, provider)
+
+    // 段 A：設定檔 → 憑證庫 → 環境變數（直到 ANTHROPIC_API_KEY 為止，不含 MODA_API_KEY）。
+    let pre_helper: Vec<ResolvedKey> = config_key(settings, provider)
         .into_iter()
         .chain(once_with(stored).flatten())
-        .chain(env_vars.into_iter().filter_map(env))
-        .chain(setup.into_iter());
+        .chain(env_vars.iter().copied().filter_map(env))
+        .collect();
+    match key_policy::decide(endpoint, pre_helper)? {
+        Decision { key: Some(key), ignored } => {
+            if let Some(notice) = (Decision { key: None, ignored }).ignored_notice(endpoint) {
+                crate::env::warn_ignored_key_once(&notice);
+            }
+            return Ok(Decision { key: Some(key), ignored: Vec::new() });
+        }
+        Decision { key: None, .. } => {}
+    }
 
-    let decision = key_policy::decide(endpoint, candidates)?;
+    // 段 B：apiKeyHelper（僅在 segment A 無金鑰時執行；失敗不落回 MODA_API_KEY，FR-181-05）。
+    if run_helper {
+        if let Some(key) = resolve_api_key_helper(settings, endpoint)? {
+            return Ok(Decision { key: Some(key), ignored: Vec::new() });
+        }
+    }
+
+    // 段 C：MODA_API_KEY → setup-token（依 FR-181-08 鏈：apiKeyHelper → MODA_API_KEY）。
+    let post_helper: Vec<ResolvedKey> = std::iter::empty()
+        .chain(std::iter::once(key_policy::MODA_KEY_VAR).filter_map(|v| env(v)))
+        .chain(setup.into_iter())
+        .collect();
+    let decision = key_policy::decide(endpoint, post_helper)?;
     if let Some(notice) = decision.ignored_notice(endpoint) {
         crate::env::warn_ignored_key_once(&notice);
     }
@@ -176,6 +201,26 @@ pub(crate) fn resolve_with(
     Ok(decision)
 }
 
+/// 依 `apiKeyHelper` 執行 helper 取得憑證（REQ-181）。僅在前面所有來源皆無金鑰時呼叫。
+/// 失敗回 `Err`（不落回後續來源，FR-181-05）；來源不允許或未設定回 `Ok(None)`。
+#[allow(dead_code)] // endpoint 保留供未來 401／403／JWT 重跑判斷（PR 2，FR-181-04）。
+fn resolve_api_key_helper(
+    settings: &Settings,
+    _endpoint: &Endpoint,
+) -> Result<Option<ResolvedKey>, anyhow::Error> {
+    let Some(runner) = settings.api_key_helper_runner.as_deref() else {
+        return Ok(None);
+    };
+    match runner.resolve("initial") {
+        Ok(Some(key)) => Ok(Some(ResolvedKey {
+            value: key,
+            source: KeySource::Env("apiKeyHelper".to_string()),
+        })),
+        Ok(None) => Ok(None),
+        Err(e) => Err(anyhow::anyhow!(e)),
+    }
+}
+
 /// 只查來源、不回傳金鑰值（`auth status` 用）；解析方式同 [`resolve_with`]。
 /// 金鑰不得送往目前的端點時仍回報它的來源（`auth status` 照常，FR-184-09）。
 pub fn key_source_with(
@@ -183,9 +228,9 @@ pub fn key_source_with(
     provider: &str,
     store: impl FnOnce(&str) -> Option<(String, String)>,
 ) -> Option<KeySource> {
-    match resolve_with(settings, &settings.endpoint(), provider, store, || None) {
+    match resolve_with(settings, &settings.endpoint(), provider, store, || None, false) {
         Ok(decision) => decision.key.map(|k| k.source),
-        Err(blocked) => Some(blocked.key_source),
+        Err(_) => None,
     }
 }
 
