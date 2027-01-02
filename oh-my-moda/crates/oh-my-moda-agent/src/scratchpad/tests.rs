@@ -102,7 +102,7 @@ fn scratchpad_reuses_existing_directory() {
 
 #[test]
 fn scratchpad_slug_replaces_non_alphanumeric() {
-    let slug = slugify(&PathBuf::from("/tmp/my project-1.0"));
+    let slug = project_key(&PathBuf::from("/tmp/my project-1.0"));
     assert_eq!(slug, "-tmp-my-project-1-0", "所有非 [A-Za-z0-9] → `-`：{slug}");
 }
 

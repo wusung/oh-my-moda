@@ -699,7 +699,7 @@ impl Agent {
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself. `auto_memory::enabled` already
         // accounts for safe mode and the auto-memory switch (SA-178).
-        if oh_my_moda_config::auto_memory::enabled() {
+        if !self.bare && !self.settings.bare && oh_my_moda_config::auto_memory::enabled() {
             let conversation = format!(
                 "{}\n\n---\nFinal result:\n{}",
                 said,

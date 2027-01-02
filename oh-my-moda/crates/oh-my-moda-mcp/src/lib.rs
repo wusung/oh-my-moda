@@ -14,6 +14,7 @@ mod client;
 mod connection;
 mod era;
 mod events;
+mod headers_helper;
 mod http;
 mod modern;
 mod outcome;

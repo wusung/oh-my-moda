@@ -689,6 +689,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
+  - Provides／Runs／Hosts（v0.12.0 起，SA-145，尚未出版）：指定目錄（非 marketplace）時，驗證訊息之後依序列出三段。`Provides` 列外掛提供的內容（`hooks: <事件> <matcher> command "<c>"` / `http <url>`、`mcpServers: <名> stdio <cmd> <args JSON>` / `http <url>`、`skills: <外掛:技能>`、`commands: <外掛:命令>`）；`Runs` 列外掛執行的內容，僅列名稱不列值（`mcpServerEnv: <伺服器> ["鍵"]` 僅列 env 鍵名、`inlineShell: <外掛:技能> "內容"`）；`Hosts` 僅列 http hook 與 MCP 網址的主機（經 `display_url` 去帳密、查詢字串與片段），無主機時不輸出。marketplace 目錄不輸出這三段，只彙整警告。這三段為資訊性輸出，不改變 validate 的退出碼與既有錯誤判定（`--strict` 規則不變）。
   - hook（v0.12.0 起，SA-348 / REQ-311 FR-311-26）：ommd 會執行外掛附的 hook（SA-348 批次 1b）；驗證只檢查格式與類型，不檢查 hook 的內容是否正確。檢查 `hooks/hooks.json` 與清單的 `hooks`。只有 hook、沒有技能也沒有清單的外掛會通過；有 `hooks/hooks.json` 時，不會因為沒有技能而報錯。
     - 錯誤（結束碼 1）：JSON 語法錯誤（附行與欄）；最外層不是物件、沒有 `hooks` 鍵、`hooks` 不是物件；清單的行內物件寫成 `{"hooks": {...}}`（事件表不包這一層）；不明事件名稱（只有大小寫不同時附正確名稱）；事件的值不是陣列、項目不是物件或沒有 `hooks` 陣列、hook 不是物件；`type` 不是字串或不明；`command` 類型沒有非空白的 `command`；`http` 類型沒有合法的 `url`；`onFailure` 不是 `continue` 或 `block`；`command` 的 `args` 不是字串陣列（含 `null`）；清單路徑不以 `./` 開頭、不存在、不是一般檔案，或解析符號連結後在外掛目錄外。`hooks/hooks.json` 本身指向外部的符號連結時照常檢查內容。
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
@@ -2899,6 +2900,7 @@ v0.11.0 起，`EnterWorktree` 以 `name` 建立，或以 `path` 進入 `.claude/
 
 - `EnterWorktree` 的 `path` 必須是 `git worktree list` 列出的 linked worktree。一般目錄、worktree 的子目錄、主工作樹與其他 repo 都會拒絕。
 - 以 `--resume`、`--continue` 或 `/resume` 恢復會話後，仍可離開該會話先前進入的 worktree。恢復時不會自動回到 worktree。
+- `--continue` 依會話結束時所在的目錄挑選（v0.12.0 起，尚未出版）：停在 worktree 內結束的會話，只有在該 worktree 內找得到；以 `ExitWorktree` 離開（`keep` 或 `remove`）後結束的歸回原目錄。`--resume <id>` 不受影響。
 - 在 worktree 中執行 `/clear`（別名 `/reset`、`/new`）後，新會話仍在同一個 worktree，寫入隔離不變，也可以用 `ExitWorktree` 離開；之後以 `--resume` 恢復新會話或原會話，也都可以離開（D-251）。其中一個會話已移除 worktree 時，另一個會話離開會回報錯誤。
 - 另外啟動的新會話與 `--fork-session` 不能離開其他會話的 worktree。不再需要時，請執行 `git worktree remove <路徑>`。升級前進入、尚未離開的 worktree 也一樣。
 - repo 內舊的 `.claude/worktrees/.enter_worktree_state.json` 不再使用，可以刪除。
@@ -5175,9 +5177,12 @@ ommd --project my-project memory write marker -c "部署前先跑 smoke test"
 ommd --project my-project memory list      # 印出 MEMORY.md 索引
 ommd --project my-project memory read marker
 ommd --project my-project memory delete marker
+ommd memory path                                # 印出解析後的記憶目錄絕對路徑
 ```
 
 - `write` 先寫入 `<name>.md`，成功後才更新 `MEMORY.md`。索引格式與 Claude Code 相同：`- [<name>](<name>.md) — <摘要>`。
+- `memory list` 在 stderr 印 `(auto memory: on|off)`，供腳本判斷自動記憶是否啟用。
+- `memory path` 不建立目錄，只印出解析後的絕對路徑。
 - 摘要取內容 frontmatter 的 `description`；沒有 frontmatter，或 description 為空時，改用名稱。
 - 內容自帶 frontmatter 時原樣寫入，不會再多包一層。
 - 同一個名稱寫兩次，索引仍只有一行（原位更新）；手寫在 `MEMORY.md` 的其他行會保留。

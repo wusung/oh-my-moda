@@ -14,3 +14,19 @@
 **來源：** 推進器：分支 `SA-122-swe-20263013` 的 PR #1221 第 4 次退回：CI FAIL（run 53204080491）
 **先前退回的 head：** 8a9e797cda40、e611664db414、fe560d78a838（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head c497026d018faa443652ec9019f12f6745453d34）
+**來源：** 推進器：分支 `SA-122-swe-20263013` 的 PR #1221 第 5 次退回：CI FAIL（run 53269641618）
+**先前退回的 head：** 5fb23189331f、8a9e797cda40、e611664db414、fe560d78a838（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 0fcf2e0fcf8a37b8074e97becd26f186cc06ece2）
+**來源：** 推進器：分支 `SA-122-swe-20263013` 的 PR #1221 第 6 次退回：CI FAIL（run 53275286165）
+**先前退回的 head：** 5fb23189331f、8a9e797cda40、c497026d018f、e611664db414、fe560d78a838（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head aad2e850f002e421a046e59bbf3d312588c09218）
+**來源：** 推進器：分支 `SA-122-swe-20263013` 的 PR #1221 第 7 次退回：merge-guard FAIL
+**先前退回的 head：** 0fcf2e0fcf8a、5fb23189331f、8a9e797cda40、c497026d018f、e611664db414、fe560d78a838（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** aad2e850f002e421a046e59bbf3d312588c09218 續做|作廢|排除 <理由>`；只對 head aad2e850f002 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。

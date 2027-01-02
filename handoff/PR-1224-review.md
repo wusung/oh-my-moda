@@ -2,35 +2,30 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 SA-444 的 PR #1224（swe 分支 `SA-444-swe-20262796`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** b1336944d4fe0dd832b3317276e5206aa521bec7
+**PR head：** f269d51c1c228d44137eee421465b24fe77a2487
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1224/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| SA-444 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-444-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1224/PR.diff | 425／8 |
+| SA-444 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-444-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1224/PR.diff | 431／8 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1224/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1224/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `b1336944d4fe0dd832b3317276e5206aa521bec7`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `f269d51c1c228d44137eee421465b24fe77a2487`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1224-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-**Head：** b1336944d4fe0dd832b3317276e5206aa521bec7
+
+**Head：** f269d51c1c228d44137eee421465b24fe77a2487
 **Review：** PASS
 
-SA-444（PR #1224）實作 REQ-412 第 1 批（FR-412-01／02／04，AC-412-01／02／04，PM 裁決 2027-01-01），14 個檔案皆與本任務相關，無 handoff/、scripts／hooks／.claude／.github／AGENTS.md 變動，無備份暫存檔、無巢狀重複目錄、無衝突標記、無 crates/ 外 .rs、無憑證。
+SA-444（PR #1224，head f269d51c1c）對 REQ-412 第 1 批（FR-412-01／02／04，AC-412-01／02／04）：
+- AC-412-01：`mark_agent_child`（CLAUDECODE=1、CLAUDE_CODE_CHILD_SESSION=1）分別置入 Bash 前景（bash.rs:325）、背景（spawn_background.rs:161）、command hook（hook/spawn.rs:47）、statusLine（statusline/exec.rs:60）；stdio MCP 僅 `mark_claude_code`（connection.rs:73），伺服器自設 env 在 `mark_claude_code` 之後套用並以伺服器為準；git 不標記。標記呼叫在命令建構之後，之後無 env 覆蓋，故外部 env 給 0 仍會被覆寫為 1，符合 FR-412-01。
+- AC-412-02：`pipes.rs` pump 為 stdout/stderr 各一個 `Filter`，寫入前移除整行 `<claude-code-hint … />`、保留行中內嵌標籤，門檻按原始位元組計，串流結尾未完行由 `finish()` 處理；`hook.rs` 在解析 JSON 前對 hook stdout/stderr 皆 `strip`（hook.rs:455-457），涵蓋命令失敗、逾時、背景輸出與超限存檔；`plugin_hint` 單元測試涵蓋長行放行、跨 chunks 拆分、CRLF、不認得標籤保留等邊界。
+- AC-412-04：提示行移除後模型不再看到 `<claude-code-hint`，整合測試斷言 `stub.received() == 2`（無額外請求、不詢問、不安裝）；安裝詢問對話框屬 SA-445 第 2 批，不在此 PR 負載內。
 
-- 子行程標記：bash 前景（bash.rs）、背景（spawn_background.rs）、command hook（hook/spawn.rs）、statusLine（statusline/exec.rs）呼叫 mark_agent_child，固定 CLAUDECODE=1、CLAUDE_CODE_CHILD_SESSION=1；stdio MCP（connection.rs）僅呼叫 mark_claude_code，並置於 server env 套用之前，使伺服器自有 env 優先，符合 REQ-412 覆寫規則。mark_agent_child 置於 settings env／繼承環境之後，後續不再覆寫這兩個變數，故 user settings 給 0 仍為 1。
-- 提示行移除：plugin_hint::Filter 每串流一個過濾器整行移除 `<claude-code-hint … />`（pipes.rs 各串流 pump，hook.rs stdout/stderr 於 JSON 解析前 strip），行中內嵌標籤保留；64KiB 超長行穿透、結尾未完行、跨 chunk 標誌行皆在 plugin_hint.rs 與單元測試涵蓋；背景輸出、失敗／逾時、超限存檔皆在 pipes.rs finish／over_limit 路徑處理。
-- 無 -p 詢問：sa444_hint_lines_are_removed_from_both_streams 斷言 stub.received()==2，未額外發請求，符合 FR-412-04。
-- 新增測試：cli it sa444_subprocess_marker.rs（兩變數、sandbox、skill inline、statusLine、stdio MCP 覆寫與 git 對照、提示線移除與失敗／逾時／背景／hook 場景）；config lib plugin_hint/tests.rs（逐位元組與整段等價、長行穿透、跨 chunk 標誌行）。
-
-與 AC 不符之處：無。docs/notes/swe/SA-444.md 所列已知限制（JSON 欄位 additionalContext／updatedToolOutput、http hook 回應、BOM／ANSI 色碼行首、背景管線握住時的未完行）與 REQ-412／PM 第 1 批範圍一致，非本 PR 缺漏，不列為 FAIL。CI quick_test：oh-my-moda-cli sa444_ 10 passed、oh-my-moda-config --lib sa444_ 6 passed，與本 head 相符。
-
-備註：
-- strip 不處理 JSON 欄位與 http 回應內的提示，屬 REQ-412 第 2 批（SA-445）範圍。
-- BOM 或 ANSI 色碼行首的提示行保留，已於設計筆記列為已知限制。
+自動檢查皆無例外：無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 變更、無資源類／策略路徑、無憑證；`docs/notes/swe/SA-444.md` 為本任務 sweep 註記；未碰 D-391/D-405 相關行，未新增 .sh 腳本。CI build/test/lint/merge-guard 由腳本另行判定；此 head 在 patrol.log 尚無 CI 記錄，本地 quick_test 全部 QUICK PASS，故未以「測試可能失敗」作 FAIL 理由。未發現可重現的正確性缺陷、未達成驗收條件或安全／資料遺失問題。

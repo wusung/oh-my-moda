@@ -36,3 +36,5 @@ d5c6ee21a6 D-403: 修正 GitHub 測試失敗（stderr 尾巴截斷，改用完�
 本機驗證：QUICK PASS（GitHub quick_test oh-my-moda-mcp d403，4 passed / 0 failed，https://github.com/wusung/oh-my-moda/actions/runs/53260786951）。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #1239 e95945fb1bdce4c5d958acfc062842dc4cbb7ef7（pr_merge.py）

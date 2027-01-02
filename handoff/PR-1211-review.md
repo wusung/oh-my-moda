@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1211-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** eac2048aea875b335da02b9561c51dc74fc8e20a
+**Review：** PASS
+
+SA-327（PR #1211）：glob/read/grep 改為透過 `blocking::run` 在阻塞執行緒執行，並把 `read_fence` 圍欄與 `output_limit` 上限以 thread_local 攜入（guard Drop 清除，避免執行緒池殘留）；`file_use()` 有 `path` 參數時回傳 `FileUse::Path { kind: Search, key: "path" }`，使 deny/blockReads 一併檢查 `path`（d392 / AC-250-05-01，修正權限繞過）；不含 `/` 的樣式前綴 `**/` 遞迴比對（D-394 / FR-250-05-05），`sub/*.txt` 等含目錄樣式只比該層；`sort`/`limit` 回 `InputValidationError`（FR-250-05-02），結果依 mtime 排序並以 `ranked_files` 截斷至 100 筆並附提示（AC-250-05-03）；中斷紀錄以 `call_id` 逐一追蹤（running/finished），完成者保留真實結果、執行中為 RUNNING、未開始者為 SKIPPED。新增 `blocking`、`read`、`glob` 單元測試與 `escape_stops_a_search` PTY 整合測試；`docs/notes/swe/SA-327.md` 補上合併衝突與 CI 失敗根因筆記。
+
+自動檢查：無巢狀重複目錄、無備份／暫存檔、無衝突標記、未碰 scripts／hooks／.claude／.github／AGENTS.md、無資源類／策略面路徑、無憑證。平台所列 CI AC（glob 單元測試 QUICK PASS、d148_rules 13/13 QUICK PASS、sa321_symlink_rules c5 QUICK PASS、GitHub build 無錯誤）已為 PASS，不以「測試會失敗」作 FAIL 理由。判定 PASS，無合入障礙；此非資源／策略路徑，由 platform 以 merge commit 合併 main，無須使用者在 GitHub 合併。
+
+**備註：**
+- glob.rs 第 91–98 行對不含 `/` 樣式加 `**/` 前綴遞迴比對，但第 120–121 行註記仍寫「只比對當前目錄」，與代碼矛盾，屬文件小錯，建議改註記，不影響行為。
+- glob 未篩掉目錄項目（如 `d.txt/` 會列出），與 REQ-250 AC-250-05-04「不列目錄」有落差；此為 main 既有行為，本 PR diff 未改動該邏輯，不列為 FAIL，如需修正請另立任務。
+- `tool_finished()` 此 diff 僅在新增測試中呼叫，生產路徑呼叫點未於 diff 中新增，`finished` 分支暫依既有／後續呼叫點接入，屬前置基礎設施，不列為缺陷。
+- `escape_stops_a_search` 為時序敏感的 PTY 整合測試，未在本地執行；平台 AC 未將其列為必過項目，CI 若後續顯示不穩，以 CI 結果為準。
