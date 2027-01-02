@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1238-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 626c90bd424893f22c7a56434b1456f84b874bcb
+**Review：** PASS
+
+本審查讀完 PR #1238（D-373-swe-20263071，head 626c90bd424893f22c7a56434b1456f84b874bcb）全部 9 個檔案、364 新增／4 刪除行：新增 slash_commands/available_skills.rs，使 `/skill available` 併入 ~/.claude/skills（使用者）與 .claude/skills（專案）技能；slash_commands.rs 重命名為 slash_commands/mod.rs 並註冊 `pub mod available_skills`；agent.rs 在暫代理建立時同步 bare 標記，並將原單獨註解行併回上一行，使總行數回到 800 行 lint 上限以內；新增 tests/it/d373_skill_available.rs 10 測試並註冊於 tests/it/main.rs；scripts/callsites.json 鍵名隨重命名更新（agent/slash_commands.rs → agent/slash_commands/mod.rs，計數與理由不變）；docs/usage.md 增加說明註記；docs/notes/swe/D-373.md 補修正筆記。
+
+未發現可重現缺陷：無 panic／對使用者輸入的 unwrap、無錯誤被吞沒、無刪除既有行為（/skill installed 行為變更已於 docs/usage.md 註記為有意設計）、無與任務無關的改動、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無新增憑證。CI 記載結果：module_lint MODULE-LINT OK 1715、callsite_lint CALLSITE-LINT OK 57、quick_test d373_ QUICK PASS 10 passed（run 53268833951），已於 head 626c90bd42 驗證，故不以測試結果作為 FAIL 理由。
+
+**備註：**
+- `/skill installed` 與 `/skill available` 共用同一分支，安裝清單也會列出使用者／專案目錄技能；此為有意設計且已於 docs/usage.md 註記，非缺陷。
+- available_skills 先以目錄名去重，再以 `load_skill_from_dir` 載入後的 frontmatter 名稱寫入；極端情況（不同目錄名宣告相同 frontmatter name）可能重複列出，尚未被測試覆蓋，建議後續補測，不阻塞合併。
+- docs/usage.md:4886 的 private-key 憑證旗標為既存內容（本 diff 未動該區段），不列為問題。
+- 判定以本 tab 的 diff 審閱與合併單所記 CI 結果為準；未在本 tab 重新執行 build/test。

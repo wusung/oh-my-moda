@@ -19,3 +19,22 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1226-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 151be3e593a9d5dd4872d74eae4a0afa099dd1ce
+**Review：** PASS
+
+全單已逐段讀完：PR.diff（16 檔，+445/−104）、checks.md、files.txt、D-410-merge-platform.md、REQ-296 規格，並對照工作樹中的相關模組（json_object、file_update/in_place、local_rules、print_local/print_output_style/print_stream、accept_program、import、mcp/config、main.rs 宣告）。
+
+判定要點：
+- AC 全面達成：目標檔為壞 JSON、讀取失敗或頂層非物件時，`/output-style`、`ommd import`（含 `--dry-run`）、`ommd accept-program`、`ommd mcp logout` 皆回錯誤、非零結束碼、不寫入，原內容保留（d410_no_overwrite.rs 的 7 個測試皆對應驗證）。檔案不存在或只有空白時照常建立。
+- 參數錯誤結束碼不變：`/output-style nosuch` 仍結束碼 0，符合 REQ-296 AC-296-08。
+- 呼叫端皆已改全：`print_local`/`print_stream`/`print_output_style` 新增 `failed` 欄位並傳遞至結束碼；各建構點已補齊，無遺漏。
+- 共用讀寫遷入 `json_object`（`read_object_or_empty`/`write_file`/`reject_links`），`local_rules` 委派並保留原行為（空白檔仍拒寫）；錯誤訊息僅含路徑與行列，不洩漏檔案內容（憑證檔也走此路徑）。
+- 原地寫入沿用 D-375 `in_place`（inode/權限/連結不變；新建檔 0600）；`accept-program` 清單改原地寫入；`import` 寫入連結目標並保留連結，`/output-style` 對符號連結拒寫。
+- `docs/usage.md` 已同步說明 v0.12.0 行為變更；`docs/notes/swe/D-410.md` 補上衝突根因與教訓。
+- checks.md 自動檢查皆無異常：無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類／策略面路徑。`docs/usage.md:4887` 的 private-key 啟發式命中為既存內容，本 diff 未觸及，不列為本單問題。
+- CI：本環境無法重跑 quick_test；以合併單記載的 `oh-my-moda-cli d410_` QUICK PASS（7 passed；run 53269070382）為準，靜態檢視未發現會導致編譯或該批測試失敗的問題。
+
+**備註：**
+- `mcp set_token`（登入／匯入）在憑證檔已損毀時會一併回錯，先前會靜默重置為空；這是 D-410「不覆寫壞檔」的嚴格讀取設計取捨，非本單缺陷。
+- 本環境未獨立驗證 CI；若 CI 結果與合併單記載不符，以 CI 結果為準再判。

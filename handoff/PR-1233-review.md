@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1233-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d8b0e64f0c03a09775ce6f838e0ceb8b7400b235
+**Review：** FAIL
+- SA-193｜實作缺陷｜oh-my-moda/crates/oh-my-moda-agent/src/agent.rs：PR head 共 801 行（逐行讀取確認，結尾為空行），module_lint `len(lines) > FILE_MAX 800` → `VIOLATION file oh-my-moda/crates/oh-my-moda-agent/src/agent.rs 801 > 800` → `MODULE-LINT FAIL`，CI lint 強制，擋下合入。main 為 800 行，本 PR 淨增 1 行；合併單宣稱「800 行 ≤ module_lint FILE_MAX 800」與實測不符。
+**備註：**
+- AC-193-01～05 對應測試皆存在且與驗收條件一致（sa193_direct_fetch_returns_fields / via=direct；sa193_deny_domain_no_connection ＋ bypassPermissions 變體，deny 在發出請求前拒絕且連線數為 0；sa193_disabled_env_var，isolated!，呼叫即拒；sa193_file_url_rejected ＋ sa193_userinfo_url_rejected，錯誤不帶密碼與查詢字串；sa193_markdown_passed_through ＋ sa193_markdown_full_equality，text/markdown 全文相等）。webfetch.rs 串流 10 MB 上限、UTF-8 邊界截斷、remove_tag_block `\r` 與非境界比對、sanitize_redirect_url 去 userinfo 保留 query，皆有對應 unit test；error 機制與 Retryable 標記亦有測試覆蓋。
+- 改動與任務相關：docs/notes/swe/SA-193.md 新增筆記；docs/usage.md 兩處補 userinfo 拒絕文件（AC-193-04）；Cargo.toml 補 futures-util（Cargo.lock 已有，可解析）；param.rs 補 webfetch 欄位；tests/it/main.rs 字母序登記 sa193_webfetch_direct。無無關改動、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證、無衝突標記、無備份／暫存檔、無巢狀重複目錄。
+- docs/usage.md:4887 自動檢查標記的 private-key 為預存內容（代理端點說明），本 PR 未觸及該行（本 PR 改動約在第 2033 與 6721 附近），不列為本 PR 問題。CI 測試結果未由本 tab 直接執行，上述 FAIL 僅以可重復的靜態行數判定；若 lint 已下修至 ≤ 800 行並重推，可重新審查。
