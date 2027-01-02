@@ -2,9 +2,9 @@
 **PR:** #1225 https://github.com/wusung/oh-my-moda/pull/1225
 **分支：** SA-384-swe-20263024
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024
-**Head：** d186e458d017cba77f488137e7702c018aa3ac40
+**Head：** cdfd8d9d78fbbf9302da608f6f4127a8c5decfb0
 **標題：** 修正 plugin validate 指定清單檔時誤把整個 manifest 當 mcpServers 表
-**開立：** task_pr.py 2027-01-02 06:01:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 07:02:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-384（PR-B，CI 測試修正）
@@ -13,14 +13,17 @@
 **交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-swe-20263035.md
 **前置:** PR-A 已由 #1158 合入 main（SA-384-swe-20262788）
 
-本次修正與原因（CI run 53199574910 job=test 新失敗 9 項 `d263_plugin_placeholders::validate::*`，分類為實作缺陷）：
+本次修正與原因（CI run 53206201016 新失敗 3 項，分類為實作缺陷）：
 
-`commands/plugin/validate/mcp.rs::check_file` 在清單檔沒有 `mcpServers` 鍵時，以整個 manifest 物件逐欄位解析伺服器，導致 `plugin validate` 指定清單檔時對正常外掛清單誤報錯誤並結束碼 1（正確顯示、strict 檔案路徑、marketplace.json/plugin.json 兩路徑、plugin init 產生的清單等檔案路徑皆失敗）。
-
-修正：`check_file` 僅在 manifest 含 `mcpServers` 鍵時檢查伺服器表；無該鍵時不檢查任何伺服器（不誤判整個 manifest），並補匯入 `serde_json::Value`。
+`d263_plugin_placeholders::validate::*` 9 項已在 d186e458d0 修正；run 53206201016 仍新失敗 3 項：
+- `d276_plugin_archive::failed_install_command_is_listed_on_stderr`：`plugin install --json` 報告因 B3 新增 `mcpServers`、`agents`、`commands` 三欄，測試斷言仍期待舊 6 欄 → 更新排序清單。
+- `sa134_plugin_install_git::https_and_ssh_install_with_json`：`--json` 同樣新增三欄，原 `contains` 全檔字串不再匹配 → 改為逐欄斷言。
+- `sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start`：install 現在寫入 `mcp_notified: true`，strict 會話後 `notified(&registry)` 已為 true，首次會話不再重複告知，移除「停用：ommd plugin disable demo」於會話 stderr 的斷言。
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024 log --oneline main..HEAD`:
 
+cdfd8d9d78 SA-384: 修正 sa384 測試斷言，移除 install 階段已不再於會話印出的停用訊息
+26a4f340cd SA-384: 修正 CI 新失敗 3 項，更新 --json 報告欄位與安裝時 mcp_notified 測試斷言
 d186e458d0 SA-384: 修正 plugin validate 指定清單檔時誤把整個 manifest 當 mcpServers 表
 7b79719b74 SA-384: 修正 PR-B lint 失敗，拆分 install run 為子函式低於 100 行
 dd449b0538 SA-384: 記錄 PR-B 編譯修正與教訓
@@ -34,4 +37,7 @@ dd449b0538 SA-384: 記錄 PR-B 編譯修正與教訓
 - `plugin_mcp::installed` 從登錄檔讀取已安裝外掛並呼叫同一個 `rows`；`list`/`get` 必須在健康檢查前呼叫 `notify`。
 - `--json` 的 `agents`/`commands` 需透過 `component_counts` 從 `unsupported::counts` 取得。
 
-本機 `quick_test.py check oh-my-moda-cli` QUICK PASS（未 commit 改動已包含）；GitHub `quick_test.py test oh-my-moda-cli d263_plugin_placeholders::validate` QUICK PASS（run 53205679517，10 passed / 0 failed）。
+QUICK PASS（GitHub，已 commit 後跑）：
+- d276_plugin_archive::failed_install_command_is_listed_on_stderr：run 53212017788 PASS
+- sa134_plugin_install_git::https_and_ssh_install_with_json：run 53212352068 PASS
+- sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start：run 53212982049 PASS

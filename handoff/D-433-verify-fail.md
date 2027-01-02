@@ -84,3 +84,11 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-433` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### Lead（2027-01-02）：head `2f3b8831ca` 的 merge-guard FAIL，只需清掉 handoff/ 差異
+
+原因：分支把 `handoff/` 還原成比併入點更新的 main，`git diff main...HEAD` 因此多出 5 個 `handoff/` 檔。產品碼不要改。
+
+1. `git merge main`。
+2. `git diff --name-only $(git merge-base main HEAD) HEAD -- handoff/` 必須為空。不空時以 `git restore --source=$(git merge-base main HEAD) --staged --worktree -- handoff/` 還原後 commit；指令被 hook 擋下就停下回報。**不要**用「目前的 main」當還原來源。
+3. `git diff --name-only main...HEAD` 只剩本任務的檔案，立即 `task_pr.py open D-433`。
