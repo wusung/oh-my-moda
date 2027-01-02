@@ -171,14 +171,17 @@ pub(crate) fn resolve_with(
         .chain(env_vars.iter().copied().filter_map(env))
         .chain(setup.into_iter());
     match key_policy::decide(endpoint, pre_helper)? {
-        Decision { key: Some(key), ignored } => {
+        ref decision @ Decision { key: Some(ref key), .. } => {
             if let Some(notice) = decision.ignored_notice(endpoint) {
                 crate::env::warn_ignored_key_once(&notice);
             }
-            if let Some(KeySource::Env(var)) = &key.source {
+            if let KeySource::Env(var) = &key.source {
                 settings_env::warn_if_fallback(var);
             }
-            return Ok(Decision { key: Some(key), ignored: Vec::new() });
+            return Ok(Decision {
+                key: Some(key.clone()),
+                ignored: Vec::new(),
+            });
         }
         Decision { key: None, .. } => {}
     }

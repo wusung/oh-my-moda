@@ -13,8 +13,6 @@ use std::time::{Duration, Instant};
 
 use std::process::Stdio;
 
-use crate::debug;
-
 /// 預設 TTL：5 分鐘（毫秒，對齊 CC）。
 const DEFAULT_TTL_MS: u64 = 5 * 60 * 1000;
 /// helper 執行逾時上限（秒；NFR-181-05）。
@@ -109,7 +107,10 @@ impl HelperCache {
 
     /// 傳回尚未過期的失敗錯誤。
     fn error_hit(&self) -> Option<HelperError> {
-        self.error.as_ref().filter(|(_, expires)| expires > Instant::now()).map(|(e, _)| e.clone())
+        self.error
+            .as_ref()
+            .filter(|(_, expires)| *expires > Instant::now())
+            .map(|(e, _)| e.clone())
     }
 }
 
@@ -249,20 +250,15 @@ impl ApiKeyHelper {
     #[cfg(unix)]
     fn run_once(command: &str) -> Result<String, HelperError> {
         use std::os::unix::process::CommandExt;
-        let mut child = std::process::Command::new("/bin/sh")
-            .arg("-c")
-            .arg(command)
-            .stdin(Stdio::null()) // helper 的 stdin 不連任何東西（FR-181-02、NFR-181-01）
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            // 讓 helper 成為新 session／行程群組領導者，逾時可 kill 整組（含孫行程）。
-            .pre_exec(|| {
-                // SAFETY: 閉包在 fork 後、exec 前執行，只呼叫 async-signal-safe 的 setsid。
-                unsafe { libc::setsid() };
-                Ok(())
-            })
-            .spawn()
-            .map_err(|e| HelperError::Io(e.to_string()))?;
+        let mut cmd = std::process::Command::new("/bin/sh");
+        cmd.arg("-c").arg(command);
+        cmd.stdin(Stdio::null()); // helper 的 stdin 不連任何東西（FR-181-02、NFR-181-01）
+        cmd.stdout(std::process::Stdio::piped());
+        cmd.stderr(std::process::Stdio::piped());
+        // 讓 helper 成為新 session／行程群組領導者，逾時可 kill 整組（含孫行程）。
+        // SAFETY: 閉包在 fork 後、exec 前執行，只呼叫 async-signal-safe 的 setsid。
+        unsafe { cmd.pre_exec(|| { libc::setsid(); Ok(()) }) };
+        let mut child = cmd.spawn().map_err(|e| HelperError::Io(e.to_string()))?;
         let pid = child.id();
         let child = Arc::new(Mutex::new(Some(child)));
         let child2 = child.clone();
