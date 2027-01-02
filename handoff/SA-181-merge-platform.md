@@ -1,7 +1,7 @@
 **Task ID:** SA-181
 **PR:** #1234 https://github.com/wusung/oh-my-moda/pull/1234
 **分支：** SA-181-swe-20263046
-**暫緩合併：** lead 審查中（回報含自身新增測試失敗），見 SA-181-swe-20263046.md 最後一節（2027-01-02）
+**暫緩合併：** lead 審查不通過，見 SA-181-swe-20263046.md 最後一節（2027-01-02）
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-181-swe-20263046
 **Head：** 76a9c2efc2ad8379a4146f20f97ba337a65d252e
 **標題：** SA-181: apiKeyHelper
