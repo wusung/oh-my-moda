@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1234-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d6fd40245287b60c5507c1b7ebabd90b1a721f8f
+**Review：** FAIL
+
+- SA-181｜實作缺陷｜FR-181-07／OQ-4（project／project-local 層的 apiKeyHelper 一律不得執行）與 AC-181-08(a) 未達成：設定合併採「第一個非 null 者勝」取值（oh-my-moda/crates/oh-my-moda-config/src/settings/layer_merge.rs:97-103，base 已有非 null 時保留 base，後層不覆蓋），來源卻由最高層記錄且 null 也算已設定（同 model_origins.rs:50-56 `record` 用 `has_path`，null 鍵也會寫入來源）。狀態：user 層未設 apiKeyHelper、project 層設 `"apiKeyHelper": "<任意命令>"`、--settings(custom) 層設 `"apiKeyHelper": null` → 合併值取 project 的命令，來源記為 custom → `ApiKeyHelper` 的 `source_layer="custom"` → `layer_allows("custom")` 為 true → helper 執行 project 層的任意命令（任意指令執行，也是憑證外洩面）。未依 lead 重審（handoff/SA-181-swe-20263046.md 第 1 項）改為「project/local 層在 record 與合併前移除此鍵並印警告；其餘層以高層覆蓋，且值與來源取自同一層」。
+- SA-181｜實作缺陷｜NFR-181-04（未設 apiKeyHelper 時結果必須與現行版本一致）未達成：oh-my-moda/crates/oh-my-moda-config/src/credentials.rs:612 段 C 將 `MODA_API_KEY` 加入所有供應商的候選（先前僅 default/moda 供應商的 env_vars 含 MODA_KEY_VAR；現已移除 `.chain([key_policy::MODA_KEY_VAR])`），非 moda 供應商 env 設 MODA_API_KEY 時會誤取 MODA_API_KEY；另 setup-token 被排在 MODA_API_KEY 之前（段 A `.chain(setup.into_iter())` 在段 C MODA 之前，credentials.rs:153-166 與 612），與 main 對 moda 供應商的既有順序相反。
+
+摘要：head d6fd402452 的可見修正（doctor.rs 補 `AccessDenied::Other` 比對；api_key_helper.rs 快取 Debug 改手動遮蔽）與作者自判的 cargo check／quick_test（4 passed, 0 failed）／module_lint 均通過，但上述兩項可複現缺陷（第一項為安全缺陷）未修；lead 重審仍未完成的文件遷移（apiKeyHelper 文件應寫 repo 根 docs/usage.md 並還原 oh-my-moda/docs/usage.md stub；AC-181-10 的 `--help` 條目亦未見於 diff）與 callsite lint 登記，同樣未見於本 diff。判 FAIL，退回 SA-181-swe-20263046 修正後重推。
+
+**備註：**
+- api_key_helper.rs 逾時路徑：timeout 時若背景執行緒已取出 child，`g.take()` 拿到 None，`c.kill()`／`killpg` 不執行；背景執行緒續在 `wait_with_output` 並於 `child.take().expect("child taken")` panic（被 `let _ = _handle.join()` 吞掉）。呼叫端仍於 30 秒回 `HelperError::Timeout`，不阻塞請求路徑，列為品質建議而非阻斷缺陷（oh-my-moda/crates/oh-my-moda-config/src/api_key_helper.rs:318-346）。
+- 失敗結果快取整段 TTL（write_error，api_key_helper.rs:366-371）：lead 重審第 5 項要求「失敗結果只給同時排隊者，不得快取整個 TTL」。REQ-181 FR-181-10 僅要求同一快取週期內的排隊請求共享失敗，未明文禁止整段 TTL 快取，故不列為 FAIL，建議依 lead 裁決調整。
+- 文件位置：本 PR 改寫 oh-my-moda/docs/usage.md（該檔自稱「正本在 repo 根目錄的 docs/usage.md」），repo 根 docs/usage.md 未變；AC-181-10 的 `--help` 條目亦未見於 diff。建議依 lead 重審第 7 項遷移文件並補 `--help`。
+- CI：作者自判 cargo check --workspace、quick_test（4 passed, 0 failed）、module_lint 均通過；windows-build 本機不可驗證，以 CI 結果為準，本審查未獨立執行 CI，不以此列為 FAIL。callsite lint 登記（lead 重審第 6 項）diff 中未見，列為備查。
+- AC-181-01／08／09 需 fake server HTTP 整合測試，merge 單已列為後續任務（無 fake server 基礎設施），不在本 PR 強制範圍，不列為 FAIL。

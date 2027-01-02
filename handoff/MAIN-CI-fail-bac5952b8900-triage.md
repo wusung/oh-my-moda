@@ -37,3 +37,11 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**裁決：** 修正，不為偶發失敗。
+
+**根因：** p6 (06f0911fccb6) → bac5952b8900 之間 SA-116 合入 PR #1108（commit 69c5a3b276，Merge pull request #1108 from wusung/SA-116-swe-20262790）改動了 `-p` 模式核心檔案（input_queue.rs、goal_command.rs、goal_loop.rs、session_switch.rs、status_view.rs）。失敗測試 `sa376_mtls::endpoint_refuses_without_a_client_certificate` 執行 `sandbox.run(&["-p", "go"])`，與 `-p` 模式行為相關，判定為 SA-116 引入的回歸。
+
+**派出：** 寫 verify-fail 檔 `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-bac5952b8900-verify-fail.md`（分類：實作缺陷），推進器規則 10 以 swe-fix-start.sh 從 origin/main 開 swe 在原分支 `SA-116-swe-20262790` 修正；或交肇事角色 SA-116 在原處修正。
+
+**預計驗證方式：** GitHub CI build-test job 綠燈，`sa376_mtls::endpoint_refuses_without_a_client_certificate` 通過；run 53241450977 的失敗不再重現。
