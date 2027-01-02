@@ -10,7 +10,9 @@ use std::path::Path;
 #[rustfmt::skip]
 pub const SUPPORTED: &[(&str, &str)] = &[
     ("Interrupt", "進行中的 turn 被中斷時觸發；payload source 為 user/session/system，matcher 可限定 source（僅 Allow，hook 失敗不阻斷也不恢復中斷；FR-109-07）。"),
+    ("PermissionDenied", "auto 模式的權限分類器拒絕工具呼叫時觸發；matcher 可限定工具名稱（retry: true 告訴模型可再試；不撤銷拒絕；輸出與結束碼忽略）。"),
     ("PermissionRequest", "即將詢問使用者，或 `-p` 因無人回答而即將拒絕時觸發；matcher 可限定工具名稱（decision 為 allow/deny，可附 updatedInput；輸入無 tool_use_id）。"),
+    ("PostToolBatch", "一批工具呼叫全部有結果後、下一個模型請求前觸發一次（tool_calls 列每筆的 tool_name、tool_input、tool_use_id、tool_response；可用 additionalContext 或 block，結束碼 2 亦擋下下一個請求）。"),
     ("PostToolUse", "工具成功後觸發；matcher 可限定工具名稱（可用 additionalContext 或 block 把說明送給模型，continue: false 結束回合；工具已執行，無法撤銷）。"),
     ("PostToolUseFailure", "工具執行失敗後觸發；matcher 可限定工具名稱（可用 additionalContext 或 block 把說明送給模型）。"),
     ("PreCompact", "壓縮對話之前觸發；matcher 可限定 trigger（manual／auto）（可用 block 或 exit 2 擋下壓縮，純文字會加入摘要指示；失敗預設照常壓縮，設 \"onFailure\": \"block\" 時擋下）。"),
@@ -18,7 +20,10 @@ pub const SUPPORTED: &[(&str, &str)] = &[
     ("SessionEnd", "會話結束時觸發；matcher 可限定原因 clear、resume、prompt_input_exit、other（無法擋下結束，輸出不採用；預設最多 1.5 秒，可用 timeout 提高，上限 60 秒）。"),
     ("SessionStart", "會話開始時觸發；matcher 可限定來源 startup、resume、clear、fork（只接受 command hook；純文字與 additionalContext 送給模型，無法擋下會話）。"),
     ("Stop", "回合結束時觸發；不適用 matcher（可要求繼續對話或結束回合，失敗只印警告並允許）。"),
+    ("StopFailure", "回合因 API 錯誤結束時觸發（取代 Stop；涵蓋非 HTTP、串流中斷、子代理錯誤）；matcher 可限定錯誤類型（輸出與結束碼忽略，terminalSequence 除外；-p 等 hook 執行完才結束行程）。"),
+    ("SubagentStart", "子代理啟動或恢復時觸發；matcher 可限定代理類型（只能加上下文，不能阻擋；結束碼 2 只把 stderr 顯示給使用者，子代理照常啟動）。"),
     ("SubagentStop", "子代理結束回答時觸發；matcher 可限定代理類型（可要求子代理繼續或結束，失敗只印警告並允許）。"),
+    ("UserPromptExpansion", "使用者輸入的 skill、自訂命令（slash_command）或 MCP prompt（mcp_prompt）展開前觸發（可阻擋展開或加上下文；command_args 保留原空白）。"),
     ("UserPromptSubmit", "使用者的訊息送給模型之前觸發；不適用 matcher（可用 block 或 exit 2 擋下、continue: false 停止，或以 additionalContext、純文字附加內容，以 sessionTitle 命名會話；預設逾時 30 秒，逾時或失敗預設放行，設 \"onFailure\": \"block\" 時阻擋）。"),
 ];
 
@@ -34,15 +39,11 @@ const UNSUPPORTED: &[&str] = &[
     "InstructionsLoaded",
     "MessageDisplay",
     "Notification",
-    "PermissionDenied",
     "PostCompact",
     "PostModelSwitch",
-    "PostToolBatch",
     "PreModelSwitch",
     "PreSkillShellCommand",
     "Setup",
-    "StopFailure",
-    "SubagentStart",
     "TaskCompleted",
     "TaskCreated",
     "TeammateIdle",

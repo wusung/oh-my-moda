@@ -16,6 +16,7 @@ use crate::tool::structured_output::AttemptsExhausted;
 use crate::denials::Source;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
+use oh_my_moda_hooks::{SubagentStartInput, HookPaths};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
 
@@ -100,6 +101,30 @@ impl AgenticLoop {
             Ok(target) => target,
             Err(msg) => return Ok(self.refuse(tool_call, Source::Gate, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
         };
+        // SubagentStart：子代理啟動前觸發（FR-309-22）。只能加上下文，不能阻擋。
+        if tool_call.name == "Agent" && self.hooks.has_subagent_start() {
+            let agent_type = tool_call
+                .args
+                .get("subagent_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("default");
+            let session = self.hook_session();
+            let sin = session.input();
+            let input = SubagentStartInput {
+                session_id: sin.session_id,
+                cwd: sin.cwd,
+                paths: HookPaths {
+                    scratchpad_dir: sin.scratchpad_dir,
+                    transcript_path: sin.transcript_path,
+                    agent: sin.agent,
+                },
+                agent_id: &tool_call.id,
+                agent_type,
+            };
+            let _outcome = self.hooks.run_subagent_start(input).await;
+            // additionalContext 目前不自動預置到子代理提示；由子代理自行讀取 hook 結果。
+        }
+
         if let Some(tool) = self.tools.get(&tool_call.name) {
             let tool = tool.clone();
             run_budget::check()?;
