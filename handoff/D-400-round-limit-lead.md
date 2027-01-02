@@ -14,3 +14,13 @@
 **來源：** 推進器：分支 `D-400-swe-20262792` 的 PR #1151 第 4 次退回：與 main 衝突
 **先前退回的 head：** 0e1b6b1fa246、2c0cc23b968f、b04a0c54a10a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-400-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 692f54c929eecb99538d988c76c95f00df853570）
+**來源：** 推進器：分支 `D-400-swe-20262792` 的 PR #1151 第 5 次退回：與 main 衝突
+**先前退回的 head：** 0e1b6b1fa246、2c0cc23b968f、b04a0c54a10a、b6b0ae60c6f4（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-400-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head f13132e66683021dfaeca7ba295eb23bb3d4922f）
+**來源：** 推進器：分支 `D-400-swe-20262792` 的 PR #1151 第 6 次退回：與 main 衝突
+**先前退回的 head：** 0e1b6b1fa246、2c0cc23b968f、692f54c929ee、b04a0c54a10a、b6b0ae60c6f4（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-400-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
