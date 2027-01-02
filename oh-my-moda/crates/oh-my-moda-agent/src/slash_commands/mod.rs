@@ -17,6 +17,10 @@ use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
 
+use crate::exec_cwd;
+use dirs;
+
+pub mod available_skills;
 pub mod login;
 pub mod logout;
 pub mod mcp;
@@ -274,7 +278,18 @@ impl SkillManager {
                 }
             }
             Some(&"available") | Some(&"installed") => {
-                let (installed, warnings) = self.list_installed_skills();
+                // D-373：把使用者（~/.claude/skills）與專案（.claude/skills）的技能併入
+                // `/skill available`；bare 模式不列。search_paths() 本身不變，避免讓
+                // `/skill <名稱>`（find_skill → search_paths()）執行這兩個目錄的腳本。
+                let (installed, warnings) = if agent.bare {
+                    (Vec::new(), Vec::new())
+                } else {
+                    let home = dirs::home_dir();
+                    let cwd = exec_cwd::current().unwrap_or_else(|_| {
+                        std::env::current_dir().unwrap_or_default()
+                    });
+                    self.available_skills(home.as_deref(), &cwd, &agent.settings.skill_overrides)
+                };
                 if installed.is_empty() && warnings.is_empty() {
                     return Ok(Some(format!(
                         "No skills installed (searched: {})",
