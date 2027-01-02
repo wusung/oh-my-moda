@@ -15,3 +15,7 @@
 不合併、不移除 worktree、不直接執行 gh。不要載入 skill（例外：oh-my-moda-workflow、rust-build-hygiene）。
 
 ## Reply
+
+### Lead（2027-01-02）
+
+**Done：** swe-ommd 完成併 main 與解衝突（`05244c3cf3`，解法正確）後改接 D-431；測試與開 PR 由 lead 完成：PR #1246。本單不必再做。

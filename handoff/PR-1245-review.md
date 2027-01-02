@@ -2,28 +2,31 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 SA-440 的 PR #1245（swe 分支 `SA-440-windows`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** 2f6091ec97686dae87c180c89f0238da7d3f9b54
+**PR head：** 419dc3e4f903d61337d09464ad0fb78559e048b5
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1245/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| SA-440 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-440-windows-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1245/PR.diff | 14／4 |
+| SA-440 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-440-windows-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1245/PR.diff | 30／10 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1245/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-1245/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。不確定是否為缺陷 → 寫進 Reply 的「**備註：**」區並判 PASS，不列 FAIL。以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `2f6091ec97686dae87c180c89f0238da7d3f9b54`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。。Head 照抄 `419dc3e4f903d61337d09464ad0fb78559e048b5`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1245-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 419dc3e4f903d61337d09464ad0fb78559e048b5
+**Review：** PASS
 
-**Head：** 2f6091ec97686dae87c180c89f0238da7d3f9b54
-**Review：** FAIL
+SA-440-windows：單一檔 `oh-my-moda/crates/oh-my-moda-config/src/file_update/pinned.rs`（+30/−10，與 files.txt 一致），符合驗收條件 AC-1（windows-build CI 已於 head 419dc3e4f 成功，lead 於 2027-01-02 已註記）。
+- `use std::os::unix::fs::MetadataExt` 加上 `#[cfg(unix)]`，消除 Windows E0433。
+- `pinned_check` 兩處身份比對（symlink 守衛與既有目標 fstat 比對）的 `dev()`/`ino()`/`nlink()` 以 `#[cfg(unix)]` 包住；Windows 無法做同等身份比對時採 fail-closed（`Refusal::LinkSubstituted` / `Refusal::Replaced`，拒絕寫入），符合派工單「不放寬、Windows fail-closed」要求。
+- Unix 分支與 main 逐位元相同，安全檢查未放寬；無改到 scripts／hooks／.claude／.github／AGENTS.md、無 crates/ 外的 .rs、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證（checks.md 全數確認）。
+- 本任務無 REQ 編號（merge 平台單與派工單均未列），故無需對照 REQ 驗收條件；相關單（merge 平台單、派工單、PR.diff、checks.md、files.txt）皆未出現 REQ-\d+，已無須 Grep 定位需求文件。
 
-- SA-440-windows｜實作缺陷｜`pinned.rs` `pinned_check` 中的 match guard `Some(entry) if (md.dev(), md.ino()) == (entry.dev, entry.ino) => {}`（main:197，套用 diff 後為 :198）未以 `#[cfg(unix)]` 保護。`md` 為 `std::fs::Metadata`，`dev()`／`ino()` 來自 unix-only 的 `std::os::unix::fs::MetadataExt`，而本 PR 已將 `use` 改為 `#[cfg(unix)]`；Windows 編譯該行會 E0433，`windows-build` 無法 success。驗收條件「`windows-build` CI 必須是 success」未達成，故 FAIL；請修正 line 198（補 `#[cfg(unix)]`，或改用 Windows 可用的同等身份檢查），Unix 行維持逐位元不變，並在原分支重推。其餘改動（`MetadataExt` import 與 dev/ino/nlink 比對已 `#[cfg(unix)]` 包含）符合任務要求。
-
-**備註：**
-- diff 在 `#[cfg(not(unix))]` 區塊內 `return Err(Refusal::Replaced);` 前多縮一個空格，rustfmt 可自動修正，不影響編譯，不列為 FAIL。
+備註：
+- Windows 組譯後 `md` 變數於 symlink 分支不再被讀取，可能出現 `unused_variables` 警告；非錯誤，且 crate 根無 `#![deny(warnings)]`，不影響 build（CI 已綠）。若平台要求零警告，可在 `#[cfg(not(unix))]` 分支內補 `let _ = md;`。
