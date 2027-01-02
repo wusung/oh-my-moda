@@ -40,3 +40,14 @@
 **建議修正點**：Read `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-193-swe-20263045.md` 的「Lead 重審 `e53332beff`」一節，五項全部處理。併 main、`quick_test` QUICK PASS（含 agent 完整 `--lib`），以 `task_pr.py open SA-193` 重推。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1233 CI FAIL（run 53236471263）（head e53332beffe819ed7db9aa416a8553a2753afd65）
+**來源：** 任務分支 `SA-193-swe-20263045` 的 PR #1233 CI FAIL（run 53236471263）（head e53332beffe819ed7db9aa416a8553a2753afd65），PR https://github.com/wusung/oh-my-moda/pull/1233
+**失敗項目**：CI FAIL（run 53236471263）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 2 oh_my_moda_agent::tool::webfetch::tests::remove_tag_block_keeps_text_before_non_boundary_tag,oh_my_moda_agent::tool::webfetch::tests::sanitize_redirect_url_removes_userinfo_keeps_query run=53236471263 base=53188913091
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-193` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
