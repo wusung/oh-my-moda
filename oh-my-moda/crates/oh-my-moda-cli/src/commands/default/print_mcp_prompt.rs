@@ -37,7 +37,7 @@ pub(super) async fn handle(
         return false;
     }
     // Everything after `/mcp__<server>__<prompt>` is the argument tail.
-    let rest = &prompt[("/mcp__".len() + server.len() + "__".len())..];
+    let rest = &prompt[("/mcp__".len() + server.len() + "__".len() + name.len())..];
     match session.run_prompt_command(server, name, rest).await {
         Ok(text) => {
             print_result(output_format, make_result, false, "success", &text);
