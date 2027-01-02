@@ -35,7 +35,7 @@ pub(crate) struct StdioConnection {
     stdin: SharedStdin,
     pending: Arc<std::sync::Mutex<Pending>>,
     next_id: AtomicU64,
-    closed: AtomicBool,
+    closed: Arc<AtomicBool>,
     /// Set by the reader on `notifications/tools/list_changed`.
     tools_changed: Arc<AtomicBool>,
     stderr: StderrTail,
@@ -97,7 +97,14 @@ impl StdioConnection {
         let pending = Arc::new(std::sync::Mutex::new(Pending::default()));
         let tools_changed = Arc::new(AtomicBool::new(false));
         let notifications = reader::Notifications { server: server.to_string(), sink, tools_changed: tools_changed.clone() };
-        let reader = tokio::spawn(reader::run(stdout, stdin.clone(), pending.clone(), notifications));
+        let closed = Arc::new(AtomicBool::new(false));
+        let reader = tokio::spawn(reader::run(
+            stdout,
+            stdin.clone(),
+            pending.clone(),
+            notifications,
+            closed.clone(),
+        ));
         Ok(Self {
             server: server.to_string(),
             pid,
@@ -105,7 +112,7 @@ impl StdioConnection {
             stdin,
             pending,
             next_id: AtomicU64::new(1),
-            closed: AtomicBool::new(false),
+            closed,
             tools_changed,
             stderr,
             redactor: expanded.redactor().clone(),
@@ -120,6 +127,10 @@ impl StdioConnection {
     }
 
     /// Redact every string in `value`.
+    pub(crate) fn redact_text(&self, text: &str) -> String {
+        self.redactor.redact(text)
+    }
+
     pub(crate) fn redact_value(&self, value: &mut Value) {
         match value {
             Value::String(s) => *s = self.redactor.redact(s),
@@ -168,7 +179,7 @@ impl StdioConnection {
             Ok(result) => {
                 // 新版連線：結果若要求額外輸入（input_required）→ 回 AC-8 錯誤，不當成成功（AC-8）。
                 if self.modern {
-                    check_result_type(&self.server, method, &result)?;
+                    check_result_type(&self.server, method, &result, |t| self.redactor.redact(t))?;
                 }
                 Ok(result)
             }

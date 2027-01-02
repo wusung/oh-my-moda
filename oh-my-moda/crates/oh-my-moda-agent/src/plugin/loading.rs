@@ -2,7 +2,7 @@
 //! 載入時只略過損壞的技能與不合法的 `skills` 路徑（REQ-291 FR-291-02、D-131）；沒有任何技能可用才算失敗。
 //! 外掛 hook 只解析並保存（REQ-311 批次 1a，不執行）；整個外掛不載入時回傳錯誤。
 
-use super::{hooks, layout, resolve_root, unsupported, LoadedPluginSet};
+use super::{hooks, layout, mcp, resolve_root, unsupported, LoadedPluginSet};
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use oh_my_moda_config::printable::printable;
@@ -18,11 +18,13 @@ pub struct LoadablePlugin {
     pub hooks: Vec<hooks::load::PluginHook>,
     /// 被略過或降級的 hook 與原因（`skipped` 為假表示仍載入）。
     pub hook_problems: Vec<hooks::load::Problem>,
+    /// 外掛的 MCP 伺服器設定（只解析）與沒有啟動的項目。
+    pub mcp: mcp::Loaded,
     root: PathBuf,
     tempdir: Option<tempfile::TempDir>,
 }
 
-/// 找出 `path`（目錄或 .zip）下可載入的技能與 hook。hook 的整個外掛失敗回傳 `Err`。
+/// 找出 `path`（目錄或 .zip）下可載入的技能、hook 與 MCP 設定。hook 或 MCP 的整個外掛失敗回傳 `Err`。
 pub fn discover_loadable(path: &Path) -> anyhow::Result<LoadablePlugin> {
     let (root, tempdir) = resolve_root(path)?;
     let layout::SkillDirs { dirs, problems: mut skipped } = layout::scan(&root)?;
@@ -39,6 +41,7 @@ pub fn discover_loadable(path: &Path) -> anyhow::Result<LoadablePlugin> {
     }
     let name = plugin_name(&root, &path.to_string_lossy());
     let loaded = hooks::load::load(&root).map_err(|p| anyhow::anyhow!(fatal_hook_message(&name, &p)))?;
+    let mcp = mcp::load(&root).map_err(|p| anyhow::anyhow!(mcp::fatal_message(&name, &p)))?;
     // FR-333-02：沒有技能但含有其他元件時，載入結果為零個技能（不是錯誤）。
     if skills.is_empty() && !unsupported::present(&root) {
         return Err(if skipped.is_empty() { layout::not_found(path) } else { anyhow::anyhow!(skipped.join("; ")) });
@@ -48,6 +51,7 @@ pub fn discover_loadable(path: &Path) -> anyhow::Result<LoadablePlugin> {
         skipped,
         hooks: loaded.hooks,
         hook_problems: loaded.problems,
+        mcp,
         root: root.canonicalize().unwrap_or(root),
         tempdir,
     })
@@ -119,7 +123,7 @@ impl Agent {
     }
 
     fn load_plugin_inner(&mut self, path: &str, source: &str, installed: bool) -> anyhow::Result<usize> {
-        let LoadablePlugin { skills, skipped, hooks: plugin_hooks, hook_problems, root, tempdir } =
+        let LoadablePlugin { skills, skipped, hooks: plugin_hooks, hook_problems, mcp, root, tempdir } =
             discover_loadable(Path::new(path))?;
         for reason in skipped {
             eprintln!("Warning: skipped plugin skill: {}", printable(&reason));
@@ -127,7 +131,17 @@ impl Agent {
         let name = plugin_name(&root, source);
         let mut warnings = Vec::new();
         // FR-311-03：同名技能只略過該技能；已載入者優先，hook 與其他技能照常載入。
-        let taken = self.skill_manager.list_loaded_skills();
+        // 規則：明確指定載入的外掛（--plugin-dir/--plugin-url，`registered == None`）
+        // 技能名優先，與之同名的已安裝外掛技能略過並警告；已安裝外掛彼此不去重，
+        // 讓不同外掛的同名技能在目錄層並存（<外掛>:<技能>，見 skill_catalog，Skill 工具
+        // 以全名載入各自；裸名與 `/名稱` 指向第一個載入者，REQ-291 AC-291-16b、
+        // REQ-311 FR-311-03）。
+        let taken: Vec<String> = self
+            .loaded_plugins
+            .iter()
+            .filter(|p| p.registered.is_none())
+            .flat_map(|p| p.skills.iter().map(|s| s.name.clone()))
+            .collect();
         let mut kept = Vec::new();
         for skill in skills {
             if taken.contains(&skill.name) {
@@ -138,7 +152,7 @@ impl Agent {
                 ));
                 continue;
             }
-            self.skill_manager.register_plugin_skill(skill.clone())?;
+            self.skill_manager.register_plugin_skill(skill.clone(), &name)?;
             kept.push(skill);
         }
         let count = kept.len();
@@ -147,9 +161,10 @@ impl Agent {
         }
         // 警告來自 hook 的問題與數量無關（hooks.json 損壞時數量為 0，仍須印出）。
         warnings.extend(hook_problems.iter().map(|p| hook_warning(&name, p)));
-        // FR-311-03／裁決 3：同名外掛只執行先載入者的 hook；後者的 hook 略過並警告一次。
-        let hooks_taken = self.loaded_plugins.iter().any(|p| p.name == name);
-        let plugin_hooks = if hooks_taken && !plugin_hooks.is_empty() {
+        warnings.extend(mcp.problems.iter().map(|p| mcp::warning(&name, p)));
+        // FR-311-03／裁決 3：同名外掛只執行先載入者的 hook 與 MCP 伺服器；後者的略過並警告一次。
+        let name_taken = self.loaded_plugins.iter().any(|p| p.name == name);
+        let plugin_hooks = if name_taken && !plugin_hooks.is_empty() {
             warnings.push(format!(
                 "plugin \"{}\": a plugin with the same name is already loaded, its hooks are skipped",
                 printable(&name)
@@ -157,6 +172,15 @@ impl Agent {
             Vec::new()
         } else {
             plugin_hooks
+        };
+        let servers = if name_taken && !mcp.servers.is_empty() {
+            warnings.push(format!(
+                "plugin \"{}\": a plugin with the same name is already loaded, its MCP servers are skipped",
+                printable(&name)
+            ));
+            Vec::new()
+        } else {
+            mcp.servers
         };
         print_once(&warnings);
         // 資料目錄 id：已安裝用登記名稱（與 uninstall 相同），命令列指定用外掛名稱加 `-inline`（裁決 4）。
@@ -166,7 +190,17 @@ impl Agent {
             super::data_dir_for(&super::data_id(&name, false))
         };
         let tempdir = tempdir.map(Arc::new);
-        self.loaded_plugins.push(LoadedPluginSet { skills: kept, name, hooks: plugin_hooks, root, data_dir, _tempdir: tempdir });
+        let registered = installed.then(|| source.to_string());
+        self.loaded_plugins.push(LoadedPluginSet {
+            skills: kept,
+            name,
+            hooks: plugin_hooks,
+            mcp: servers,
+            registered,
+            root,
+            data_dir,
+            _tempdir: tempdir,
+        });
         Ok(count)
     }
 }

@@ -1,10 +1,14 @@
 use crate::mcp_expand::{server_vars, ExpandedServer, RawServer, VarSource};
+use crate::mcp_source::McpSource;
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+
+mod plugin;
+pub use plugin::PluginDirs;
 
 /// A single MCP server entry from an `--mcp-config` JSON file, as written:
 /// `${VAR}` references are not expanded here (see [`McpServer::expanded`]).
@@ -41,6 +45,10 @@ pub struct McpServerEntry {
     /// List of allowed commands in restricted mode.
     #[serde(default, rename = "allowedCommands")]
     pub allowed_commands: Vec<String>,
+    /// 動態標頭產生命令（`headersHelper`，REQ-396）。只對 `http`/`sse`/`ws` 有效，
+    /// stdio 忽略。非字串或空字串時忽略並警告一次。
+    #[serde(default)]
+    pub headers_helper: Option<String>,
     /// 工具呼叫的總時間（毫秒）。型別不是數字時以原值保留，連線時忽略並警告（見 [`parse_timeout_ms`]）。
     #[serde(default)]
     pub timeout: Option<serde_json::Value>,
@@ -67,12 +75,16 @@ pub struct McpServer {
     origin: String,
     /// 來自 `--mcp-config` 檔（`McpConfig::from_file`）。`-p` 與外掛命令等到這類伺服器連上（REQ-319 FR-319-18）。
     flag: bool,
+    /// 設定的來源，決定 `headersHelper` 的信任規則（REQ-396）。
+    source: McpSource,
+    /// 提供此伺服器的外掛名稱；其他來源為 `None`。
+    plugin: Option<String>,
 }
 
 impl McpServer {
     /// `name` is the server's name and `origin` the configuration file, both used in warnings.
     /// 無效的 `timeout` 在這裡警告一次（所有載入路徑都經過這裡，FR-319-09）。
-    pub fn new(name: &str, entry: McpServerEntry, vars: &dyn VarSource, origin: impl Into<String>) -> Self {
+    pub fn new(name: &str, entry: McpServerEntry, vars: &dyn VarSource, origin: impl Into<String>, source: McpSource) -> Self {
         let origin = origin.into();
         if let Some(Err(reason)) = entry.timeout.as_ref().map(parse_timeout_ms) {
             warn_timeout_once(name, &origin, reason);
@@ -86,12 +98,17 @@ impl McpServer {
             headers: &entry.headers,
         };
         let expanded = raw.expand(vars);
-        Self { entry, expanded, origin, flag: false }
+        Self { entry, expanded, origin, flag: false, source, plugin: None }
     }
 
     /// 是否來自 `--mcp-config`；同名伺服器合併後以實際採用的那一筆為準。
     pub fn is_flag(&self) -> bool {
         self.flag
+    }
+
+    /// 設定的來源。
+    pub fn source(&self) -> McpSource {
+        self.source
     }
 
     pub(crate) fn mark_flag(&mut self) {
@@ -101,9 +118,7 @@ impl McpServer {
     /// 代理定義內嵌的伺服器（REQ-332）：代理啟動時要等到它連上或逾時。
     pub fn inline(name: &str, entry: McpServerEntry, origin: &str) -> Self {
         let vars = server_vars();
-        let mut s = McpServer::new(name, entry, &vars, origin);
-        s.mark_flag();
-        s
+        McpServer::new(name, entry, &vars, origin, McpSource::Agent)
     }
 
     /// The configuration as written; the only form that may be displayed.
@@ -191,7 +206,7 @@ impl McpConfig {
         }
         let vars = server_vars();
         let servers = raw.mcp_servers.into_iter().map(|(name, entry)| {
-            let server = McpServer::new(&name, entry, &vars, origin);
+            let server = McpServer::new(&name, entry, &vars, origin, McpSource::Flag);
             (name, server)
         });
         Ok(Self { servers: servers.collect() })

@@ -28,3 +28,5 @@
 ## Reply
 
 **coordinator（2027-01-01）：** 判定不成立，程式邏輯未改。`{owner}`／`{repo}` 由 `gh api` 依 cwd 代換（`gh api --help`「Placeholder values」）。以分支上的 `api()`／`wait()` 打真實 API：列表回 3 筆、單一 run id 相符、狀態 queued→in_progress。已加註解並重推 `39bc95ffadd2` 重審。
+
+**Done：**（coordinator 2027-01-01）判定不成立、邏輯未改；註解版 `39bc95ffa` 重審 PASS，PR #1123 已合併。

@@ -31,7 +31,7 @@
 ## 管控
 - **FR-397-01 `<供應商>/*`：** `availableModels` 與 `deniedModels` 接受 `<id>/*`，符合該供應商的全部模型，包括名稱中還有 `/` 的（`openrouter/anthropic/x`）。`availableModelsMatch` 兩種模式結果相同。`moda/*` 符合全部 moda 模型。
 - **FR-397-02 只認這一種寫法：** `*`、`*/m`、`acme/gpt*`、`acme/sub/*` 不展開，啟動時各警告一次（含條目與來源檔）。在 `deniedModels` 中的警告寫明「這一條沒有封鎖任何模型」。
-- **FR-397-03 指名條目收窄：** 同一份生效清單同時有 `acme/*` 與 `acme/m1` 時，`acme` 只允許指名的條目（照 CC 家族條目的規則）。只影響該供應商。
+- **FR-397-03 指名條目收窄：** 同一份生效清單同時有 `acme/*` 與 `acme/m1` 時，`acme` 只允許指名的條目（照 CC 家族條目的規則）。只影響該供應商。`moda` 的裸名條目（含家族別名）等同 `moda/…` 指名條目，同樣收窄 `moda/*`（PM 2027-01-01）。
 - **FR-397-04 拒絕優先與層級：** `deniedModels` 優先於 `availableModels`，仍只讀 managed。managed 定義了 `availableModels` 時，其他層的條目（含 `acme/*`）不生效。沿用 REQ-175 現行規則。
 - **FR-397-05 適用位置：** REQ-175 的每一個選模型位置與 `--list-models`、`/model` 清單。以別名展開後的完整 `provider/model` 判定。
 - **FR-397-06 Default 改道：** `enforceAvailableModels` 改道時跳過 `…/*` 條目，不得把它當模型名稱。沒有可用的指名條目且目前模型不允許時，啟動失敗，訊息說明需要一個指名條目。不為展開萬用字元而查詢 `/models`。

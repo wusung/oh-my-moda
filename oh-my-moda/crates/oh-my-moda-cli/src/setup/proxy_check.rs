@@ -8,6 +8,7 @@ use crate::commands::auth::AuthCommands;
 use crate::commands::auto_mode::AutoModeCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
+use crate::commands::session::SessionCommands;
 use crate::commands::usage::plan;
 use oh_my_moda_config::settings_env::{self, Custom, Preview};
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
@@ -86,13 +87,14 @@ fn command_sends_requests(command: &Commands) -> bool {
         Commands::Auth(AuthCommands::Logout { .. } | AuthCommands::Status { .. }) => false,
         Commands::AutoMode(c) => matches!(c, AutoModeCommands::Critique(_)),
         Commands::Background(c) => matches!(c, BackgroundCommands::Respawn { .. }),
+        Commands::Session(c) => matches!(c, SessionCommands::Respawn { .. }),
         Commands::Mcp(c) => mcp_sends_requests(c),
         // 其餘 plugin 子命令只處理本機檔案；`git` 來源的安裝與更新同樣使用代理變數。
         Commands::Plugin(c) => matches!(c, PluginCommands::Install { .. } | PluginCommands::Update { .. }),
         // 只有設定了用量端點才會查詢。
         Commands::Usage(_) => plan::configured_endpoint().is_some(),
         // `doctor` 會連線測試模型端點；`respawn` 會先停止舊的行程，所以在這裡就要結束。
-        Commands::Doctor
+        Commands::Doctor { .. }
         | Commands::ForwardSubagent { .. }
         | Commands::Install(_)
         | Commands::Respawn { .. }
@@ -118,7 +120,6 @@ fn command_sends_requests(command: &Commands) -> bool {
         | Commands::Recap
         | Commands::Rm { .. }
         | Commands::Sandbox(_)
-        | Commands::Session(_)
         | Commands::StatusLine(_)
         | Commands::Stop { .. }
         | Commands::Subagent(_)

@@ -4,30 +4,17 @@ use std::any::Any;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::tool::memory_dir;
+pub use memory_dir::project_key_for;
 use crate::tool::Tool;
 
 /// Overrides the memory directory when set (used by tests and sandboxed runs).
 const MEMORY_DIR_ENV: &str = "OMMD_MEMORY_DIR";
 
 /// Derives the project memory directory (D-016; implements the default
-/// derivation shared by FR-178-04/06).
-///
-/// Rules:
-/// 1. Walk up from `cwd` to the nearest directory containing `.git`:
-///    - `.git` is a directory → that directory is the root;
-///    - `.git` is a file → parse its `gitdir: <path>` line (a relative path
-///      resolves against the directory holding the `.git` file), then read
-///      `<gitdir>/commondir` (a relative path resolves against `<gitdir>`)
-///      to obtain the common dir; root = the common dir's parent. Any
-///      failure in this chain → the directory holding the `.git` file is
-///      the root (never an error, never a fallback elsewhere);
-///    - no `.git` found on the walk → root = `cwd`.
-/// 2. key = the root's absolute path string with every char outside
-///    `[A-Za-z0-9]` replaced by `-`. Identical rule to `project_key_for` in
-///    `oh-my-moda-cli/src/memory.rs`; duplicated here because crates must not
-///    import across the boundary (keep the two in sync by hand).
-/// 3. Returns `<home>/.claude/projects/<key>/memory`.
-/// 4. Never spawns a `git` subprocess (pure filesystem probing).
+/// derivation shared by FR-178-04/06). Delegates to the shared resolver in
+/// `tool/memory_dir.rs` so CLI, injection, capture, memory tool,
+/// `protected_paths.rs` and `block_gate.rs` all get the same directory.
 ///
 /// Returns `None` when `home` is not usable, so callers can skip
 /// auto-capture instead of writing to a fixed fallback path.
@@ -35,94 +22,13 @@ pub fn memory_dir_for(cwd: &Path, home: &Path) -> Option<PathBuf> {
     if home.as_os_str().is_empty() {
         return None;
     }
-    let root = memory_root(cwd);
-    Some(
-        home.join(".claude")
-            .join("projects")
-            .join(project_key_for(&root))
-            .join("memory"),
-    )
-}
-
-/// Same encoding rule as `oh-my-moda-cli/src/memory.rs::project_key_for`
-/// (`[A-Za-z0-9]` kept, everything else → `-`). Duplicated, not imported.
-fn project_key_for(path: &Path) -> String {
-    path.to_string_lossy()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect()
+    memory_dir::resolve_memory_dir(cwd, home, None)
 }
 
 /// FR-178-04：以 `cwd` 所在 git 根目錄（無 `.git` 則用 `cwd` 本身）編碼為專案鍵，
 /// 供 `ommd memory` 不帶 `--project` 時決定預設專案。
 pub fn default_project_key(cwd: &Path) -> String {
-    project_key_for(&memory_root(cwd))
-}
-
-/// Nearest ancestor of `cwd` containing `.git`, with worktree resolution.
-fn memory_root(cwd: &Path) -> PathBuf {
-    let start = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
-    let mut cur = start.as_path();
-    loop {
-        let dot_git = cur.join(".git");
-        if dot_git.is_dir() {
-            return cur.to_path_buf();
-        }
-        if dot_git.is_file() {
-            return worktree_root_from_gitfile(cur, &dot_git);
-        }
-        match cur.parent() {
-            Some(parent) => cur = parent,
-            None => return start,
-        }
-    }
-}
-
-/// `.git` is a file: parse `gitdir:` then `<gitdir>/commondir`.
-/// Any failure resolves to the directory holding the `.git` file (spec §2a).
-fn worktree_root_from_gitfile(holder: &Path, gitfile: &Path) -> PathBuf {
-    let holder_owned = || holder.to_path_buf();
-
-    let content = match fs::read_to_string(gitfile) {
-        Ok(c) => c,
-        Err(_) => return holder_owned(),
-    };
-    let gitdir_raw = match content
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("gitdir:"))
-        .map(str::trim)
-    {
-        Some(s) if !s.is_empty() => s.to_string(),
-        _ => return holder_owned(),
-    };
-    let gitdir_path = {
-        let p = PathBuf::from(gitdir_raw);
-        if p.is_absolute() { p } else { holder.join(p) }
-    };
-    let gitdir = gitdir_path.canonicalize().unwrap_or(gitdir_path);
-
-    let common_raw = match fs::read_to_string(gitdir.join("commondir")) {
-        Ok(c) => {
-            let trimmed = c.trim().to_string();
-            if trimmed.is_empty() {
-                return holder_owned();
-            }
-            trimmed
-        }
-        Err(_) => return holder_owned(),
-    };
-    let common_path = {
-        let p = PathBuf::from(common_raw);
-        if p.is_absolute() { p } else { gitdir.join(p) }
-    };
-    let common = match common_path.canonicalize() {
-        Ok(c) => c,
-        Err(_) => return holder_owned(),
-    };
-    match common.parent() {
-        Some(parent) => parent.to_path_buf(),
-        None => holder_owned(),
-    }
+    memory_dir::project_key_for(&oh_my_moda_config::trust::trust_unit(cwd))
 }
 
 /// Captures key decisions from an agent conversation and persists them as a
@@ -177,9 +83,18 @@ impl MemoryTool {
     }
 
     /// 專案自動記憶的目錄（D-135：其中的 Markdown 檔不算受保護路徑）；不印警告、不建立目錄。
+    /// `OMMD_MEMORY_DIR`（含 `OMD_` 舊名）非空時以該值勝出；相對路徑接 cwd。
     pub(crate) fn dir_from_env(cwd: &Path, home: Option<&Path>) -> Option<PathBuf> {
-        let set = std::env::var_os(MEMORY_DIR_ENV).filter(|d| !d.is_empty());
-        set.map(|d| cwd.join(d)).or_else(|| memory_dir_for(cwd, home?))
+        let set = oh_my_moda_config::env::lookup_env(MEMORY_DIR_ENV);
+        let set = set.filter(|d| !d.is_empty());
+        match set {
+            Some(d) => {
+                let p = PathBuf::from(&d);
+                let p = if p.is_absolute() { p } else { cwd.join(p) };
+                Some(p)
+            }
+            None => memory_dir_for(cwd, home?),
+        }
     }
 
     /// `$OMMD_MEMORY_DIR` (legacy `OMD_MEMORY_DIR` honored with a warning; non-empty) wins; otherwise derives the project
@@ -299,8 +214,11 @@ impl MemoryTool {
     }
 
     fn write_memory(dir: &Path, mem: &ExtractedMemory) -> anyhow::Result<PathBuf> {
-        fs::create_dir_all(dir)?;
+        memory_dir::create_dir_700(dir)?;
         let path = dir.join(format!("{}.md", mem.name));
+        if memory_dir::symlink_outside(&path, dir) {
+            anyhow::bail!("refusing to write memory file: symlink points outside memory directory");
+        }
         fs::write(&path, Self::render(mem))?;
         Self::update_index(dir, mem)?;
         Ok(path)

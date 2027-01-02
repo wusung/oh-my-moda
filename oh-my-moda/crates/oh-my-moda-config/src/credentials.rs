@@ -97,8 +97,19 @@ pub fn store_key_from_json(content: &str, provider: &str) -> Option<(String, Str
 
 /// 從磁碟憑證庫讀 `provider` 的金鑰（每次重讀，登入／登出後同一 session 立即生效）。
 pub(crate) fn store_key(provider: &str) -> Option<(String, String)> {
-    let content = std::fs::read_to_string(readable_store_path()?).ok()?;
+    let path = readable_store_path()?;
+    let content = read_complete(|| std::fs::read_to_string(&path)).ok()?;
     store_key_from_json(&content, provider)
+}
+
+/// 讀取憑證庫。寫入方原地寫入且讀取方不持鎖（D-375），內容不是完整 JSON 時稍候重讀一次。
+pub fn read_complete(mut read: impl FnMut() -> std::io::Result<String>) -> std::io::Result<String> {
+    let content = read()?;
+    if serde_json::from_str::<serde::de::IgnoredAny>(&content).is_ok() {
+        return Ok(content);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    read()
 }
 
 /// 設定檔層金鑰：`providers.<id>.apiKey` 優先，相容 `model.api_key`。

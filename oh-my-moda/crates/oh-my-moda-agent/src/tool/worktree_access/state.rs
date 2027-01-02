@@ -7,6 +7,7 @@
 
 use super::location::quoted;
 use super::repo::{head_branch, head_commit, Repo, Worktrees};
+use crate::cli_session_store::SessionStore;
 use crate::exec_cwd;
 use oh_my_moda_config::env::ensure_dir_700;
 use serde::{Deserialize, Serialize};
@@ -78,6 +79,12 @@ pub async fn scope_unit<F: Future>(fut: F) -> F::Output {
     exec_cwd::scope(UNIT_STATE.scope(Mutex::new(state), fut)).await
 }
 
+/// 以指定 worktree 狀態進入執行單元執行 `fut`（供背景工作在 spawn 前擷取並還原執行範圍）。
+/// 不會讀取目前狀態，直接使用傳入的 `state`。
+pub async fn scope_unit_state<F: Future>(state: Option<WorktreeState>, fut: F) -> F::Output {
+    UNIT_STATE.scope(Mutex::new(state), fut).await
+}
+
 /// 換到會話 `id`，改用它自己的狀態。只在啟動與切換會話時呼叫；子代理沿用主會話，不呼叫。
 /// 回傳要顯示給使用者的警告。
 pub fn bind(id: Option<Uuid>) -> Option<String> {
@@ -143,11 +150,29 @@ pub fn verify_at(state: &WorktreeState) -> Result<(), String> {
     verify(state, &repo).map(drop)
 }
 
-/// 已離開 worktree。
-pub fn clear() {
-    if UNIT_STATE.try_with(|unit| *unit_lock(unit) = None).is_err() {
-        session().clear(dir().as_deref());
+/// 已離開 worktree。主 session 的紀錄若建在這個 worktree（`--worktree` 啟動），改記原目錄，
+/// `--continue` 才找得到（FR-189-30）。回傳要顯示給使用者的警告。
+pub fn clear() -> Option<String> {
+    if UNIT_STATE.try_with(|unit| *unit_lock(unit) = None).is_ok() {
+        return None;
     }
+    let left = {
+        let mut session = session();
+        let left = session.id.zip(session.state.clone());
+        session.clear(dir().as_deref());
+        left
+    };
+    let (id, state) = left?;
+    let error = SessionStore::with_default_dir().rehome(&id, &state.worktree, &state.original_dir).err()?;
+    Some(format!(
+        "the session record was not updated ({error}). `--continue` in {} may not find this session.",
+        quoted(&state.original_dir)
+    ))
+}
+
+/// 會話 `id` 的狀態檔內容，**未驗證**；採信前必須通過 [`verify_at`]。只讀，不改行程狀態。
+pub fn peek(id: Uuid) -> Option<WorktreeState> {
+    load(&file_in(&dir()?, id))
 }
 
 /// 使用狀態前的驗證，寫入隔離與 `ExitWorktree` 共用：目前目錄屬於同一個庫，而且記錄的 worktree 存在，

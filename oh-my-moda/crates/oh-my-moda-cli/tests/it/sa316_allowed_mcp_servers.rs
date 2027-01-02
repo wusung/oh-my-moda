@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 /// 會話啟動了哪些伺服器：（bad，ok）。
 fn started(sandbox: &Sandbox, args: &[&str]) -> (bool, bool) {
-    let run = sandbox.session(Ui::Print, args);
+    let run = sandbox.session(Ui::Print, args, None);
     let result = (sandbox.took("bad"), sandbox.took("ok"));
     let has = |tag: &str| run.mcp_tools.iter().any(|t| t.starts_with(&format!("mcp__{tag}__")));
     assert_eq!((has("bad"), has("ok")), result, "工具註冊須與啟動一致：{}", run.stderr);

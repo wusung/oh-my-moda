@@ -1,6 +1,7 @@
 **Task ID:** D-412
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
 **優先度：** Medium；可派，一個 commit
+**前置：** D-414。
 
 # managed 設定的 `autoCompactWindow` 等鍵不生效
 
@@ -24,3 +25,9 @@
 - hash 與實際輸出寫進 Reply 之後（`###` 標題），通知 lead，停下等審查。
 
 ## Reply
+
+### Lead 補充（2027-01-01，依 triage 複核）
+
+1. **等 D-414 合入後才派。** D-414 把 managed 的讀取改成啟動時的快照。本單的 `read_candidates()` 不可再直接讀 managed 檔，要使用快照，否則檔案執行中被改動時兩邊結果不同。
+2. 補一個漏掉的讀取端：`cli/src/commands/autocompact.rs` 的 `effective_window`（第 137～160 行附近）只讀單一可寫設定檔。順序改為：環境變數 → managed → 該設定檔。`run` 寫入的目標不變。
+3. 測試加一項：managed 設了 `autoCompactWindow`，`/autocompact` 顯示的值與實際採用的值相同；對照移除 managed 後顯示使用者的值。

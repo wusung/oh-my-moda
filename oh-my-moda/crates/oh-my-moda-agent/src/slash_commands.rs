@@ -125,8 +125,16 @@ impl SkillManager {
     }
 
     /// 登記外掛中已通過檢查的技能：本會話可用，`/skill remove` 後也能再載入。
-    pub fn register_plugin_skill(&mut self, definition: SkillDefinition) -> anyhow::Result<()> {
-        self.register_loaded_skill(definition.clone())?;
+    /// 裸名 `<技能>` 作為 `loaded_skills` 鍵，由先登記者擁有（REQ-291 AC-291-16b、
+    /// REQ-311 FR-311-03）；同一裸名再次登記時保留第一份定義，不覆寫也不失敗。
+    /// 跨外掛的同名技能在目錄層以 `<外掛>:<技能>` 並存（見 skill_catalog），Skill 工具
+    /// 以全名載入各自，裸名與 `/名稱` 皆指向第一個載入者。同名衝突的去重與警告
+    /// 由 [`Agent::load_plugin_inner`] 負責。
+    pub fn register_plugin_skill(&mut self, definition: SkillDefinition, _plugin_name: &str) -> anyhow::Result<()> {
+        if !self.loaded_skills.contains_key(&definition.name) {
+            self.loaded_skills
+                .insert(definition.name.clone(), LoadedSkill { definition: definition.clone() });
+        }
         self.plugin_skills.push(definition);
         Ok(())
     }
@@ -501,11 +509,8 @@ impl SkillManager {
                 let id_str = parts[2];
                 let id = Uuid::parse_str(id_str)
                     .map_err(|_| anyhow::anyhow!("Invalid UUID format: {}", id_str))?;
-                let message = parts[3..].join(" ");
-                match agent.subagent_manager.send_message(&id, &message) {
-                    Ok(_) => Ok(Some(format!("Message sent to subagent: {}", id))),
-                    Err(e) => Ok(Some(format!("Failed to send message: {}", e))),
-                }
+                let refusal = crate::tool::sendmessage::refusal(&agent.subagent_manager, &id);
+                Ok(Some(format!("Failed to send message: {refusal}")))
             }
             Some(&"types") => {
                 let types = agent.subagent_manager.list_agent_types();

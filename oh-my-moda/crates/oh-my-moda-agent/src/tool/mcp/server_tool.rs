@@ -1,9 +1,10 @@
 //! One tool of one MCP server, offered as `mcp__<server>__<tool>`.
 
+use super::interaction;
 use super::naming::NamedTool;
 use super::result_limit::{error_text, limit_success};
 use super::McpSession;
-use crate::tool::Tool;
+use crate::tool::{Loss, Tool};
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -26,9 +27,24 @@ impl McpServerTool {
         &self.tool.server
     }
 
+    /// 伺服器 `tools/list` 給的原始名稱。
+    pub(super) fn original_name(&self) -> &str {
+        self.tool.original()
+    }
+
     /// 套用這個工具的輸出上限；hook 改寫後的結果也使用（SA-346）。
     pub(crate) fn limit(&self, result: Value) -> Value {
         limit_success(&self.tool.name, &self.tool.definition, result)
+    }
+
+    /// 伺服器標明每次呼叫都要由人核准（SA-416）。
+    pub(crate) fn requires_user_interaction(&self) -> bool {
+        self.session.requires_user_interaction(&self.tool.server, self.tool.original())
+    }
+
+    async fn send(&self, args: Value, approved: bool) -> Result<Value> {
+        let result = self.session.call(&self.tool.server, self.tool.original(), args, approved).await?;
+        Ok(self.limit(result))
     }
 }
 
@@ -52,9 +68,23 @@ impl Tool for McpServerTool {
         self.tool.definition.pointer("/annotations/readOnlyHint").and_then(Value::as_bool).unwrap_or(false)
     }
 
+    /// 標記的工具每次呼叫都詢問（FR-402-02）。
+    fn loss(&self, _args: &Value) -> Option<Loss> {
+        self.requires_user_interaction().then(|| interaction::loss(&self.tool.server, self.tool.original()))
+    }
+
+    /// `auto` 模式也由本機使用者核准，不送分類器。
+    fn auto_ask(&self, args: &Value) -> Option<Loss> {
+        self.loss(args)
+    }
+
     async fn invoke(&self, args: Value) -> Result<Value> {
-        let result = self.session.call(&self.tool.server, self.tool.original(), args).await?;
-        Ok(self.limit(result))
+        self.send(args, false).await
+    }
+
+    /// `approved` 有值表示權限判定時已知道要由人核准，且放行的是使用者。
+    async fn invoke_approved(&self, args: Value, approved: Option<&Loss>) -> Result<Value> {
+        self.send(args, approved.is_some()).await
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {

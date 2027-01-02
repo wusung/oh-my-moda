@@ -517,6 +517,7 @@ class Merge:
     def user_merge(self, n, hits) -> NoReturn:
         """敏感路徑：不合併；同一 head 只留言一次；最後一行 PR WAIT … user-merge（敏感路徑：前 3 個）。"""
         if self.mode != "status":
+            merge_check.release_slot(self.ctx, n, self.head)   # 修法 3：等使用者合併的 PR 不持有名額
             body = "\n".join([
                 f"**需使用者合併（user-merge）**（head `{self.head}`；review 判定見 handoff/PR-{n}-review.md）", "",
                 "本 PR 改到敏感路徑（清單正本：scripts/py/pr_policy.py），腳本不自動合併：",
@@ -556,6 +557,8 @@ class Merge:
             # 本機可合併 → 視同 MERGEABLE（2026-12-14 #129：review PASS 後在 APPROVED／UNKNOWN 間來回 1 小時以上未合併；gh pr merge 仍由 GitHub 端最終把關）
             mg = "CONFLICTING" if ctx.git("merge-tree", "--write-tree", "--no-messages", base, h)[0] == 1 else "MERGEABLE"
         if mg == "CONFLICTING":
+            if self.mode != "status":   # 修法 3：--status 唯讀不寫檔，release_slot 不得呼叫
+                merge_check.release_slot(self.ctx, n, h)   # 衝突持有者立即釋放名額，不等 HOLD
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} conflict（與 main 衝突：退回 swe 在自己的 worktree 併 main、解衝突後以 task_pr.py 重推；腳本不代解）")
         v = L.review_verdict(ctx, n, h)
         if v and self.mode != "status":
@@ -576,6 +579,8 @@ class Merge:
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} {ci[1]}")
         hold = L.merge_hold(ctx, self.B)   # 暫緩合併（2026-12-23 PR-HOLD）：審查與 CI 照常，通過也不合併、不回 APPROVED（推進器不推 platform）
         if hold:
+            if self.mode != "status":   # 修法 3：--status 唯讀不寫檔，release_slot 不得呼叫
+                merge_check.release_slot(self.ctx, n, h)   # 暫緩合併釋放名額，不等 HOLD
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} 暫緩合併（{L.safe_text(hold, 200)}；PR 紀錄 {L.task_record(ctx, self.B).name} 移除「**暫緩合併：**」行後下一輪照常合併）")
         cls, hits = self.policy()
         if cls == "user-merge":

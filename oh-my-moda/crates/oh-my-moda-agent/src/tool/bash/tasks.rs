@@ -128,6 +128,7 @@ pub(crate) struct Entry {
 
 /// 目前行程內的啟動者（預設 `Starter::Main`；子代理 scope 內設為 Subagent）。
 tokio::task_local! {
+    /// 目前行程內的啟動者（預設 `Starter::Main`；子代理 scope 內設為 Subagent）。
     static STARTER: Starter;
 }
 
@@ -140,6 +141,15 @@ pub(crate) fn current_starter() -> Starter {
 pub(crate) async fn with_subagent_starter<F: std::future::Future>(subagent_id: Uuid, fut: F) -> F::Output {
     STARTER.scope(Starter::Subagent(subagent_id), fut).await
 }
+
+/// 在指定啟動者的執行範圍內執行 `fut`（供 `background::jobs::start` 還原啟動者）。
+pub(crate) async fn scope_starter<F: std::future::Future>(starter: Starter, fut: F) -> F::Output {
+    match starter {
+        Starter::Subagent(id) => STARTER.scope(Starter::Subagent(id), fut).await,
+        Starter::Main => fut.await,
+    }
+}
+
 
 /// 主會話註冊表。
 static BACKGROUND_TASKS: Mutex<Vec<Entry>> = Mutex::new(Vec::new());

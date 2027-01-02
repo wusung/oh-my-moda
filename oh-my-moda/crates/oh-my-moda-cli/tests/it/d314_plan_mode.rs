@@ -160,3 +160,61 @@ fn d314_only_the_own_plan_file_is_writable() {
     assert!(out.is_error, "符號連結不得寫入：{}", out.text);
     assert_eq!(contents(&sb, "proj/victim.txt"), "old", "連結的目標不得改變");
 }
+
+fn own_name(seq: u32) -> String {
+    format!("plans/{SESSION}-{seq}.md")
+}
+
+/// SA-203：硬連結到專案檔的「計畫檔」不可寫；對照是同名慣例的一般檔照常寫入。
+#[test]
+fn d314_a_hard_linked_plan_file_is_refused() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.path("plans")).unwrap();
+    let rules = json!({"plansDirectory": path_of(&sb, "plans")});
+    std::fs::write(sb.path("proj/victim.txt"), "old").unwrap();
+    std::fs::hard_link(sb.path("proj/victim.txt"), sb.path(&own_name(1))).unwrap();
+    let out = run(&sb, "plan", rules.clone(), &[], write(&path_of(&sb, &own_name(1))));
+    assert_eq!(contents(&sb, "proj/victim.txt"), "old", "{}", out.text);
+    assert!(out.is_error, "{}", out.text);
+
+    std::fs::write(sb.path(&own_name(2)), "old").unwrap();
+    run(&sb, "plan", rules, &[], write(&path_of(&sb, &own_name(2))));
+    assert_eq!(contents(&sb, &own_name(2)), "new");
+}
+
+/// SA-203：工作目錄內的計畫目錄是連到外面的符號連結時不可寫；對照是真正的目錄。
+#[test]
+fn d314_a_plans_directory_linked_outside_is_refused() {
+    for linked in [true, false] {
+        let sb = Sandbox::new();
+        std::fs::create_dir_all(sb.path("outside")).unwrap();
+        if linked {
+            std::os::unix::fs::symlink(sb.path("outside"), sb.path("proj/plans")).unwrap();
+        } else {
+            std::fs::create_dir_all(sb.path("proj/plans")).unwrap();
+        }
+        let rel = format!("proj/{}", own_name(1));
+        let out = run(&sb, "plan", json!({"plansDirectory": "plans"}), &[], write(&path_of(&sb, &rel)));
+        assert_eq!(contents(&sb, &rel) == "new", !linked, "linked={linked}：{}", out.text);
+    }
+}
+
+/// SA-203：檔名大小寫、`..` 與 deny 規則。每個「不寫」都有只差一點的「寫入」對照。
+#[test]
+fn d314_plan_file_names_and_rules() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.path("plans/x")).unwrap();
+    let plans = path_of(&sb, "plans");
+    let rules = json!({"plansDirectory": plans});
+    let deny = json!({"plansDirectory": plans, "deny": [format!("Edit(/{plans}/**)")]});
+    let upper = format!("{}-1.md", SESSION.to_uppercase());
+    for (label, permissions, path, target, written) in [
+        ("大小寫不同", &rules, format!("{plans}/{upper}"), format!("plans/{upper}"), false),
+        ("經由計畫檔名跳到別的檔", &rules, format!("{plans}/{SESSION}-1.md/../other.md"), "plans/other.md".to_string(), false),
+        ("deny", &deny, path_of(&sb, &own_name(1)), own_name(1), false),
+        ("經由子目錄回到計畫檔", &rules, format!("{plans}/x/../{SESSION}-1.md"), own_name(1), true),
+    ] {
+        let out = run(&sb, "plan", permissions.clone(), &[], write(&path));
+        assert_eq!(contents(&sb, &target) == "new", written, "{label}：{}", out.text);
+    }
+}

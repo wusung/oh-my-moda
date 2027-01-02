@@ -1,44 +1,49 @@
 **Task ID:** SA-122
-**PR:** #389 https://github.com/wusung/oh-my-moda/pull/389
-**分支：** SA-122-swe-20261826
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-122-swe-20261826
-**Head：** 61e296a12b7638fb402e99e9dc152f2fca705854
-**標題：** /mcp Server message row (REQ-122)
-**開立：** task_pr.py 2026-12-19 18:20:42（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1221 https://github.com/wusung/oh-my-moda/pull/1221
+**分支：** SA-122-swe-20263013
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-122-swe-20263013
+**Head：** aad2e850f002e421a046e59bbf3d312588c09218
+**標題：** SA-122: PreSkillShellCommand hook 事件實作完成
+**開立：** task_pr.py 2027-01-02 18:06:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-122
-**分支：** SA-122-swe-20261826
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-122-swe-20261826/oh-my-moda
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-swe-20261826.md
+**分支:** SA-122-swe-20263013
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-122-swe-20263013
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-122-swe-20263013.md
 **提交:** `git log --oneline main..HEAD`
-61e296a12 SA-122: /mcp Server message row (REQ-122)
+aad2e850f0 SA-122: 記錄 commit 1 驗證結果於交接單 Reply
+0fcf2e0fcf SA-122: 記錄 d135 與 windows-build 均為 pre-existing，非本任務回歸（swe-20263113）
+c497026d01 Merge origin/main into SA-122-swe-20263013（多分支共同失敗、main 已前進：自動重新判定，shared_recheck.py）
+1f5ba7f3b3 Merge origin/main into SA-122-swe-20263013（多分支共同失敗、main 已前進：自動重新判定，shared_recheck.py）
+deefec1f74 Merge origin/main into SA-122-swe-20263013（多分支共同失敗、main 已前進：自動重新判定，shared_recheck.py）
+5fb2318933 Merge origin/main into SA-122-swe-20263013（多分支共同失敗、main 已前進：自動重新判定，shared_recheck.py）
+8a9e797cda SA-122: 修正 callsites.json，skill_shell 拆分為 mod.rs（callsite_lint）
+fe560d78a8 SA-122: 簡化兩個不送模型的測試（僅檢查行為結果）
+a0d65403e8 SA-122: 修復兩個不送模型的測試（skill_content 回 Err 不呼叫 stub）
+a8fb13114a SA-122: 修復 PreSkillShellCommand 測試（hook 需 command 欄位、payload 路徑、matcher 群組設定）
+13a2c0106d SA-122: 實作 PreSkillShellCommand hook 事件
+e611664db4 SA-122: 實作 PreSkillShellCommand hook 事件
 
 ## 改了哪些檔與原因
 
-新增 /mcp 單一伺服器頁面「Server message」列，顯示遠端 HTTP MCP 伺服器 JSON-RPC 錯誤的 `message` 欄位（REQ-122 / FR-122-01～07），僅展示用途，不自動重試/停用/改變核准；訊息顯示前經終端安全處理（去除控制字元），並標示來源為該伺服器。
+- `crates/oh-my-moda-hooks/src/hook/pre_skill_shell.rs`：新增 PreSkillShellCommand hook 事件模組（輸入結構、決策、合併、判定、解析），每條 inline shell 指令各觸發一次，hook 只能拒絕不能放行，exit 1/timeout/壞 JSON fail-open（onFailure:block 才擋）。
+- `crates/oh-my-moda-agent/src/loop_/skill_shell/mod.rs`、`crates/oh-my-moda-agent/src/loop_/skill_shell/hook.rs`：將 skill_shell.rs 拆分為 mod.rs 與 hook.rs（一個功能一個檔），串接 run_pre_skill_shell，拒絕時代入 [not run: blocked by hook: <理由>]，continue:false 停止回合。
+- `crates/oh-my-moda-config/src/settings/hook_events.rs`：將 PreSkillShellCommand 從 UNSUPPORTED 移到 SUPPORTED。
+- `crates/oh-my-moda-agent/src/agent/skill_prompt.rs`：callsite 路徑調整（skill_shell 拆分後）。
+- `crates/oh-my-moda-cli/tests/it/d201_hook_events.rs`：支援事件清單增加 PreSkillShellCommand。
+- `crates/oh-my-moda-cli/tests/it/main.rs`：註冊 sa122 整合測試。
+- `crates/oh-my-moda-cli/tests/it/sa122_preskill_hook.rs`：新增 13 個整合測試案例。
+- `handoff/SA-122-swe-20263013.md`：補充交接單 Reply 區，記錄 commit 1 驗證結果（module_lint 與 quick_test 均通過）。
 
-- `crates/oh-my-moda-cli/src/commands/mcp/health.rs`：健檢由 HTTP GET 改為以 JSON-RPC `initialize` 呼叫遠端伺服器；新增 `JsonRpcError{code,message}` 變體，擷取伺服器回傳的錯誤碼與訊息（含 SSE `data:` 前綴行）；未核准伺服器仍 fail-closed 跳過，不改變連線行為。
-- `crates/oh-my-moda-cli/src/commands/mcp/server_message.rs`（新）：顯示層。`sanitize_terminal` 去除 U+0000..=U+001F 與 U+007F 控制字元（FR-122-06）；`truncate_message` 超過 1000 字截斷並提示（NFR-122-01）；`render_health` 僅於 JSON-RPC 錯誤時產生 Server message，正常與非 JSON-RPC 失敗為空狀態（不殘留舊訊息，FR-122-04）。
-- `crates/oh-my-moda-cli/src/commands/mcp/get.rs`：單一伺服器頁面（`ommd mcp get <name>`）顯示「Server message（來源：遠端伺服器）：<message>」列；未核准時不執行健檢，不顯示 Server message（AC-122-05，不改變連線與核准狀態）。
-- `crates/oh-my-moda-cli/src/commands/mcp/list.rs`：清單頁面不顯示 Server message（REQ-122 僅單一伺服器頁面），僅標示健檢結果。
-- `crates/oh-my-moda-cli/src/commands/mcp/mod.rs`：登記 `server_message` 模組。
-- 新增 `server_message/tests.rs`、`health/tests.rs`、`get/tests.rs`：單元測試涵蓋 AC-122-01（JSON-RPC error 顯示含 message 的列）、AC-122-02（正常連線為空狀態）、AC-122-03（HTTP 401 不偽造 JSON-RPC 訊息）、AC-122-04（控制字元不執行終端序列）、AC-122-05（顯示前後連線與核准狀態不變）。
+## 驗收條件
 
-## 驗收條件（REQ-122 §驗收條件）
-
-- AC-122-01：initialize 回傳 JSON-RPC error `{"error":{"code":-32000,"message":"forbidden: bad token"}}`，顯示含 "forbidden: bad token" 的 Server message 列。✅（測試 `json_rpc_error_message_is_captured`、`render_health_json_rpc_error_shows_server_message`）
-- AC-122-02：正常連線後 Server message 列為空狀態。✅（測試 `normal_initialize_is_ok`、`render_health_ok_is_empty_state`）
-- AC-122-03：HTTP 401（非 JSON-RPC 錯誤體）拒絕時不顯示偽造訊息。✅（測試 `http_401_without_jsonrpc_error_is_unreachable`）
-- AC-122-04：含 ESC／CR 等控制字元的 `message` 時，終端輸出不執行該控制序列。✅（測試 `sanitize_terminal_removes_control_characters`、`format_server_message_strips_escape_sequence`、`render_health_strips_control_characters_from_message`）
-- AC-122-05：顯示前後伺服器連線狀態與核准狀態皆不變。✅（僅讀顯示，不觸發重連，不改寫 `.mcp.json`；測試 `check_does_not_mutate_config`）
-
-## 驗證結果
-
-- `cargo check --workspace --tests`：通過（無新增警告）
-- `cargo test --workspace --no-fail-fast`：1164 passed, 0 failed
-- `scripts/py/module_lint.py --report`：MODULE-LINT OK 307（無新違規）
-
-本區塊僅為展示用途，不自動重試、不停用伺服器、不改變核准狀態。僅涵蓋遠端 HTTP MCP 伺服器，不涉及本機 stdio 伺服器。
-
-**已合入：** PR #389 7335d1f5053e5ddf2787b198701f88a2c35615d6（pr_merge.py）
+- PreSkillShellCommand hook 事件新增，於技能／自訂命令的 inline shell 指令執行前觸發，每條指令各觸發一次（FR-113-01）。
+- stdin payload 含共同欄位＋ hook_event_name、tool_name:"Bash"、tool_input.command、tool_use_id、command_name、command_source、invoked_by、子代理 agent_id/agent_type；無檔案與行號欄位（FR-113-02、NFR-113-02）。
+- 拒絕條件：exit 2、permissionDecision deny／ask／defer、decision:"block"、updatedInput、hookEventName 不符、prompt／agent 型 → 只跳過該指令，代入 [not run: blocked by hook: <理由>]（FR-113-03、FR-113-08）。
+- allow／approve／無輸出 → 照常執行；hook 只能拒絕不能取代權限核准（FR-113-04）。
+- exit 1、逾時、純文字、壞 JSON、程式不存在 → 指令照常執行；onFailure:"block" 才拒絕（FR-113-05）。
+- hook 決策寫入 debug log（FR-113-06）。
+- matcher 比對工具名稱 Bash（D-405：帶 if 的 hook 不能核准）。
+- continue:false 停止整個回合（打 /名：Operation stopped by hook: <stopReason>、exit 1、零請求）。
+- 紀錄：cli/tests/it/sa122_preskill_hook.rs 13 個案例通過（QUICK PASS，16 passed；0 failed）；module_lint MODULE-LINT OK 1717。

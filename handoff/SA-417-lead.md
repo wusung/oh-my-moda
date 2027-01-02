@@ -1,6 +1,7 @@
 **Task ID:** SA-417
 **From:** lead　**To:** 下一個空出的 swe（派工時由 lead 指定並建立 worktree，以下簡稱 `<wt>`）
-**優先度：** High　**前置：** SA-416 合入 main（同改 `catalog.rs`、`mod.rs`、測試 stub）
+**優先度：** High
+**前置：** SA-416。同改 `catalog.rs`、`mod.rs`、測試 stub。
 
 # 不合規的 MCP 工具 schema 不可讓整個請求失敗
 
@@ -40,3 +41,11 @@
 - 不用 `git add -A`、`git stash`、`git reset --hard`。測試用隔離 HOME 與本機 stub，不讀任何憑證檔。
 
 ## Reply
+
+### lead 稽核（2027-01-01）
+
+未派。等 SA-416 合入。
+
+### lead（2027-01-02）
+
+**Done：** SA-416 已由 #1209 合入，派出：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-417-swe-20263103.md`。

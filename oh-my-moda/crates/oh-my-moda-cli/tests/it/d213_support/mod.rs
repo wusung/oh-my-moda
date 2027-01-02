@@ -119,6 +119,15 @@ impl Sandbox {
         self.cmd(port, &[], args).stdin(Stdio::null()).output().unwrap()
     }
 
+    /// [`Self::piped`] 另帶環境變數與 stdin 內容。
+    pub fn piped_with(&self, port: u16, envs: &[(&str, &str)], args: &[&str], stdin: &str) -> Output {
+        let mut cmd = self.cmd(port, envs, args);
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), stdin.as_bytes()).unwrap();
+        child.wait_with_output().unwrap()
+    }
+
     /// 以權限模式 `mode` 啟動互動模式，等到輸入列出現。
     pub fn start(&self, port: u16, cols: u16, envs: &[(&str, &str)], mode: &str) -> Tui {
         self.start_with(port, cols, envs, &["--permission-mode", mode])

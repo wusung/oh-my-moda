@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::tool::memory_dir;
 use oh_my_moda_config::env::ensure_dir_700;
 use oh_my_moda_config::tool_names::path_key;
 
@@ -58,12 +59,10 @@ fn current_uid() -> String {
     }
 }
 
-/// REQ-197 對應設計：slug ＝ cwd 中所有非 `[A-Za-z0-9]` 字元替換為 `-`。
-fn slugify(cwd: &Path) -> String {
-    cwd.to_string_lossy()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect::<String>()
+/// REQ-197 對應設計：專案鍵 = cwd 的編碼（與記憶目錄共用 `memory_dir::project_key_for`）。
+/// 不做舊/新鍵回退；Windows 的 hash16 分支不動。
+fn project_key(cwd: &Path) -> String {
+    memory_dir::project_key_for(cwd)
 }
 
 /// REQ-197-10（Windows，AC-197-10）：Windows 路徑用 `<root>\ommd\<hash16>\<session-id>\scratchpad\`，
@@ -248,7 +247,16 @@ pub fn exempts_permission(
 /// 結果由 `read_fence` 過濾；未設鍵時 grep 會讀取 scratchpad 內指向外部的檔案連結。
 fn exempts_search(dir: &Path, tool_name: &str, args: &serde_json::Value, cwd: &Path) -> bool {
     use oh_my_moda_config::{block, permission::resolve::resolve_path};
-    let key = if tool_name == "glob" { "pattern" } else { "path" };
+    let key = if tool_name == "glob" {
+        // D-392：glob 以 `path` 參數存在時，以它為搜尋根目錄與圍檢關鍵字。
+        if args.get("path").and_then(serde_json::Value::as_str).is_some_and(|p| !p.is_empty()) {
+            "path"
+        } else {
+            "pattern"
+        }
+    } else {
+        "path"
+    };
     let Some(raw) = args.get(key).and_then(serde_json::Value::as_str).filter(|_| block::reads_blocked()) else {
         return false;
     };
@@ -297,7 +305,7 @@ impl Scratchpad {
     pub fn new(session_id: &str) -> Self {
         let session_id = session_id.to_string();
         let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let slug = slugify(&cwd);
+        let slug = project_key(&cwd);
         // AC-197-10：Windows 的專案層用 hash16，避免路徑過長。
         let project = if cfg!(windows) { sha256_hex16(slug.as_bytes()) } else { slug };
         match create_tree(&tree_root(), &project, &session_id) {

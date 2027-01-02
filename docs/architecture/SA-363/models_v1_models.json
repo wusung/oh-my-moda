@@ -1,0 +1,101 @@
+{
+ "status": 200,
+ "rows": [
+  {
+   "id": "NVIDIA-Nemotron-3-Super-120B-A12B",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  },
+  {
+   "id": "gpt-oss-120b",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  },
+  {
+   "id": "Mistral-Large-3-675B-Instruct-2512",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  },
+  {
+   "id": "gemma-4-31B-it",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  },
+  {
+   "id": "qwen3.5-2b",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  },
+  {
+   "id": "qwen3.5-9b",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  },
+  {
+   "id": "nim/nemotron-3.5-super-120b",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  },
+  {
+   "id": "nim/nemotron-3-ultra-550b",
+   "keys": [
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "capability": {}
+  }
+ ]
+}

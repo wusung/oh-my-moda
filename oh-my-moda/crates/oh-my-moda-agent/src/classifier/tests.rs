@@ -379,3 +379,15 @@ fn pick_model_precedence_and_ignored_reason() {
         );
     }
 }
+
+/// FR-250-04-03 / AC-250-04-03：Bash 的 `description` 參數應出現在執行與
+/// 權限詢問畫面（經 `classifier::tool_description` 呈現）。
+#[test]
+fn bash_tool_description_carries_description_param() {
+    let desc = super::tool_description("bash", &serde_json::json!({"command": "ls", "description": "list files"}));
+    assert_eq!(desc, "Execute bash command: ls (list files)");
+
+    // 沒有 description 時不改變既有格式。
+    let desc = super::tool_description("bash", &serde_json::json!({"command": "ls"}));
+    assert_eq!(desc, "Execute bash command: ls");
+}

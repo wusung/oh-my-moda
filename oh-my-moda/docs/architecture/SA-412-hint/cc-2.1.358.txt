@@ -1,0 +1,4 @@
+## 提示行 [(False, '"A\\n\\nmid <claude-code-hint v=\\"1\\" type=\\"plugin\\" value=\\"x@claude-plugins-official\\" /> line\\n\\nB"')]
+   hook CLAUDECODE=1 CHILD=1
+## 環境變數 [(False, '"CLAUDECODE=1 CHILD=1"')]
+   hook CLAUDECODE=1 CHILD=1
