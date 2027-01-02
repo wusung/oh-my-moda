@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1228-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 65dae4f8067d13049372b49fb6f8140451a98ce1
+**Review：** PASS
+
+SA-138 實作符合 REQ-129 與 SA-138 驗收條件：
+- `tool_progress::hook()` 以 stream-json `tool_progress` 送心跳，`tool_use_id` 為 `hook-<事件>-<parent>-heartbeat-<n>`，`tool_name` 為事件名，`parent_tool_use_id` 為工具呼叫 ID 或 UUID，`elapsed_time_seconds` 從觸發起算（FR-129-07）。
+- 僅在 `retry_event::enabled()`（stream-json）時送；`text`/`json` 不送（FR-129-08）。寫入失敗靜默忽略（FR-129-06）。
+- `reports_progress()` 僅對非 `async` hook 回 true；`PermissionRequest`、`SessionStart`、`SubagentStart`、`SubagentStop`、子代理內事件、`PreCompact` 不送心跳（FR-129-10）。
+- `SubagentStart` 由 `UNSUPPORTED` 移入 `SUPPORTED`，子代理啟動前送出，失敗不阻擋（FR-309-22）。
+- `during()` 首 tick 立即完成不先發，滿間隔才發心跳；`set_missed_tick_behavior(Delay)` 避免密集轟炸（FR-129-01、NFR-129-02）。
+- 單元測試 `one_timer_per_hook_event` 與整合測試 `sa138_hook_heartbeat`（5/5）涵蓋 AC-129-01/02/06/07/08。
+- `d201_hook_events` 已同步加入 `SubagentStart` 到支援事件清單。
+
+備註：
+- docs/usage.md:4884 的「私鑰」為環境變數 `CLAUDE_CODE_CLIENT_KEY` 的文件說明，非真實憑證，不列為問題。
+- d135 `deeply_nested_scripts` 失敗係 main 基準預先存在、與 SA-138 代碼路徑無關，不算本 PR 缺陷。
+- CI 結果以平台單所述 d201 9/9、sa138 5/5、module_lint OK 為準；本審查未獨立重跑 CI。
