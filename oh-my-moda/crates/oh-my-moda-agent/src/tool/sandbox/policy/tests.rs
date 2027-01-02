@@ -20,7 +20,7 @@ impl Dirs {
 
     fn policy_with(&self, fs: &SandboxFilesystem, shell: Option<&Path>) -> Policy {
         let (cwd, home, tmp) = (self.at("home/w"), self.at("home"), self.at("tmp"));
-        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], shell, session: &self.1, links: &Expected::default(), registry: None, loading: false };
+        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], trusted_allow_write: &[], shell, session: &self.1, links: &Expected::default(), registry: None, loading: false };
         Policy::new(fs, &context, &Credentials::default()).unwrap()
     }
 }
@@ -119,7 +119,7 @@ fn symlink_loops_are_errors() {
     let d = Dirs::new(&["home/w", "tmp"]);
     std::os::unix::fs::symlink("loop", d.at("home/w/loop")).unwrap();
     let cwd = d.at("home/w");
-    let context = Context { cwd: &cwd, home: None, tmp: None, additional: &[], other_settings: &[], shell: None, session: &d.1, links: &Expected::default(), registry: None, loading: false };
+    let context = Context { cwd: &cwd, home: None, tmp: None, additional: &[], other_settings: &[], trusted_allow_write: &[], shell: None, session: &d.1, links: &Expected::default(), registry: None, loading: false };
     let deny = |fs| Policy::new(&fs, &context, &Credentials::default()).unwrap_err().to_string();
     assert!(deny(SandboxFilesystem { deny_write: list(&["loop"]), ..Default::default() }).contains("命令未執行"));
     assert!(deny(SandboxFilesystem { deny_read: list(&["loop"]), ..Default::default() }).contains("命令未執行"));
@@ -129,7 +129,7 @@ fn symlink_loops_are_errors() {
 
 fn cred_policy(d: &Dirs, fs: &SandboxFilesystem, cred: &Credentials) -> Policy {
     let (cwd, home, tmp) = (d.at("home/w"), d.at("home"), d.at("tmp"));
-    let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], shell: None, session: &d.1, links: &Expected::default(), registry: None, loading: false };
+    let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], trusted_allow_write: &[], shell: None, session: &d.1, links: &Expected::default(), registry: None, loading: false };
     Policy::new(fs, &context, cred).unwrap()
 }
 
