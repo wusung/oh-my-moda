@@ -7,7 +7,7 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
     let fallback_model = args.fallback_model.as_deref();
     let autocompact = args.autocompact.as_deref();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, false);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, args.bare);
     // Set permission mode to DontAsk to avoid prompts for forward-subagent
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
@@ -17,7 +17,7 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
     // SA-039：與 `-p` 主路徑相同走 build_model（Anthropic Messages，D-037），
     // 原 ModaModel 打 /chat/completions，子代理在 Anthropic 端點上無法執行。
     let model = build_model(&settings, args.model.as_deref());
-    let mut agent = Agent::new(model, settings.clone());
+    let mut agent = Agent::new(model, settings.clone()).with_bare(args.bare);
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     agent.set_default_agent_type(args.agent.clone());
     agent.set_forward_subagent_text(args.forward_subagent_text);

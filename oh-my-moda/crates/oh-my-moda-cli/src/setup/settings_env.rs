@@ -25,6 +25,19 @@ pub(crate) fn apply(args: &mut Args) {
     }
     // REQ-051 FR-051-01：行程環境變數 CLAUDE_CODE_SAFE_MODE 亦啟用 safe mode，並寫入子程序繼承。
     apply_safe_mode_env(args);
+    apply_bare_env(args);
+}
+
+/// D-358（FR-021-01）：裸模式在啟動時判定一次寫回 `args.bare`，之後只看它。
+/// 兩個變數都寫成 `1`，讓子程序與 hook 看到相同的值。只能啟用，不可關閉旗標。
+fn apply_bare_env(args: &mut Args) {
+    if args.bare || settings_env::bare_requested() {
+        args.bare = true;
+        for name in ["OMMD_SIMPLE", "CLAUDE_CODE_SIMPLE"] {
+            // SAFETY：main 在建立其他執行緒之前呼叫。
+            unsafe { std::env::set_var(name, "1") };
+        }
+    }
 }
 
 /// REQ-051 FR-051-01：行程環境變數 `CLAUDE_CODE_SAFE_MODE`（`1`/`true`/`yes`/`on`，

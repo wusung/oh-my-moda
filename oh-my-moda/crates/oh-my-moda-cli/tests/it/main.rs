@@ -273,8 +273,8 @@ mod d339_config_secrets;
 // d350
 // d351
 // d353
-// d358
-// d359
+mod d358_bare_env;
+mod d359_bare_mcp;
 // d366
 mod d366_plugin_redirects;
 // d374

@@ -8,9 +8,9 @@ mod send;
 
 pub(crate) async fn run(subagent_cmd: SubagentCommands, args: Args, _mcp_config: McpConfig) {
     let agent_dirs = crate::session_agent::agent_file_dirs(&args); // 在 args 的欄位被移走之前取得
-    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), false));
+    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare));
     let model = model_access::moda_session(&*settings);
-    let mut agent = Agent::new(model, settings.clone());
+    let mut agent = Agent::new(model, settings.clone()).with_bare(args.bare);
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;

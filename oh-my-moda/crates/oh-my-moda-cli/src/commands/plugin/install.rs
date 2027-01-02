@@ -48,7 +48,7 @@ impl Fetched {
 }
 
 fn build_agent(args: &Args) -> Agent {
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), false);
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
     let model = model_access::moda_session(&*settings);
@@ -60,7 +60,7 @@ fn build_agent(args: &Args) -> Agent {
     agent.register_tool(GlobTool::new());
     agent.register_tool(GrepTool::new());
     agent.register_tool(WebFetchTool::new());
-    agent
+    agent.with_bare(args.bare) // 須在登記工具之後：裸模式只留 Bash、Read、Edit
 }
 
 pub(crate) async fn run(

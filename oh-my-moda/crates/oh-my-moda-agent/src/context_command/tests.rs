@@ -260,7 +260,7 @@ async fn handle_context_command_reads_recent_session() {
         jsonl,
     )
     .expect("write messages");
-    let out = handle_context_command(false).await.expect("context command runs");
+    let out = handle_context_command(false, false).await.expect("context command runs");
     let out = out.expect("context output");
     assert!(out.contains("對話歷史"));
     assert!(out.contains("系統提示詞／工具"));
