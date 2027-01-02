@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1184-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9dc58024fa4ea6b3aaf84e23a0546a50e4b0a217
+**Review：** PASS
+
+**備註：**
+- `docs/usage.md:4895` 的 `private-key` 為 `checks.md` 列出的預存疑似憑證，不在此 PR diff 範圍（本 PR 僅碰到 usage.md 約 239–70 列），非本 PR 引入，不列為 FAIL。
+- `SA-050-merge-platform.md` 說明「未改動受限模式行為」意指本次衝突解決與主線同步未額外變更已實作的受限模式行為；第 2 批受限模式行為本身已由本分支既有提交實作，且 CI 綠燈。
