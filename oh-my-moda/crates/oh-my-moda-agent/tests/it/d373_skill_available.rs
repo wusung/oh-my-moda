@@ -95,7 +95,7 @@ fn names(skills: &[oh_my_moda_agent::skills::SkillDefinition]) -> Vec<String> {
 async fn user_skill_is_listed_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    write_skill(home.path().join(".claude/skills"), "u", "user skill u");
+    write_skill(&home.path().join(".claude/skills"), "u", "user skill u");
     let agent = make_agent();
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
     assert!(got.contains(&"u".to_string()), "user skill should be listed: {got:?}");
@@ -105,7 +105,7 @@ async fn user_skill_is_listed_d373() {
 async fn project_skill_is_listed_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    write_skill(proj.path().join(".claude/skills"), "p", "project skill p");
+    write_skill(&proj.path().join(".claude/skills"), "p", "project skill p");
     let agent = make_agent();
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
     assert!(got.contains(&"p".to_string()), "project skill should be listed: {got:?}");
@@ -115,8 +115,8 @@ async fn project_skill_is_listed_d373() {
 async fn same_name_listed_once_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    write_skill(home.path().join(".claude/skills"), "shared", "user copy");
-    write_skill(proj.path().join(".claude/skills"), "shared", "project copy");
+    write_skill(&home.path().join(".claude/skills"), "shared", "user copy");
+    write_skill(&proj.path().join(".claude/skills"), "shared", "project copy");
     let agent = make_agent();
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
     let count = got.iter().filter(|n| n.as_str() == "shared").count();
@@ -127,8 +127,8 @@ async fn same_name_listed_once_d373() {
 async fn two_names_listed_twice_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    write_skill(home.path().join(".claude/skills"), "u", "user u");
-    write_skill(proj.path().join(".claude/skills"), "p", "project p");
+    write_skill(&home.path().join(".claude/skills"), "u", "user u");
+    write_skill(&proj.path().join(".claude/skills"), "p", "project p");
     let agent = make_agent();
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
     assert!(got.contains(&"u".to_string()), "{got:?}");
@@ -139,7 +139,7 @@ async fn two_names_listed_twice_d373() {
 async fn renamed_project_skill_not_listed_under_old_name_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    let pdir = write_skill(proj.path().join(".claude/skills"), "p", "project p");
+    let pdir = write_skill(&proj.path().join(".claude/skills"), "p", "project p");
     let renamed = proj.path().join(".claude/skills/skillz");
     std::fs::rename(&pdir, &renamed).unwrap();
     let agent = make_agent();
@@ -155,7 +155,7 @@ async fn renamed_project_skill_not_listed_under_old_name_d373() {
 async fn discover_false_not_listed_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    write_skill(home.path().join(".claude/skills"), "u", "user u");
+    write_skill(&home.path().join(".claude/skills"), "u", "user u");
     let mut agent = make_agent();
     agent.skill_manager.discover = false;
     let got = names(&list_available(&agent, Some(home.path()), proj.path()));
@@ -169,7 +169,7 @@ async fn discover_false_not_listed_d373() {
 async fn skill_overrides_off_not_listed_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    write_skill(home.path().join(".claude/skills"), "u", "user u");
+    write_skill(&home.path().join(".claude/skills"), "u", "user u");
     let mut agent = make_agent();
     let mut overrides = BTreeMap::new();
     overrides.insert("u".to_string(), SkillOverride::Off);
@@ -204,7 +204,7 @@ async fn user_skill_listed_via_slash_command_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
     env_for(home.path(), proj.path());
-    write_skill(home.path().join(".claude/skills"), "u", "user skill u");
+    write_skill(&home.path().join(".claude/skills"), "u", "user skill u");
     let mut agent = make_agent();
     let out = slash_available(&mut agent).await;
     assert!(
@@ -220,7 +220,7 @@ async fn bare_not_listed_via_slash_command_d373() {
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
     env_for(home.path(), proj.path());
-    write_skill(home.path().join(".claude/skills"), "u", "user skill u");
+    write_skill(&home.path().join(".claude/skills"), "u", "user skill u");
     let mut agent = make_agent();
     agent.bare = true;
     let out = slash_available(&mut agent).await;
