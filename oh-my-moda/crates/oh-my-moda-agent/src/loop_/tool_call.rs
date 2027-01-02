@@ -16,6 +16,7 @@ use crate::tool::structured_output::AttemptsExhausted;
 use crate::denials::Source;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
+use oh_my_moda_hooks::{SubagentStartInput, HookPaths};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
 
@@ -35,10 +36,7 @@ impl AgenticLoop {
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<(String, bool), anyhow::Error> {
-        // D-005：no-progress 檢測，連續 N-1 次相同（name + args）呼叫則中止。
-        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-            return Err(guard.no_progress_abort(&tool_call.name, count));
-        }
+        self.check_no_progress(guard, tool_call)?;
         let mut prepared = match prepared { Some(p) => p, None => self.prepare_call(tool_call).await };
         let call = &prepared.call;
         // SA-346 批次 1c：非 `ask` 的 continue: false 先登記結束回合（ask 遞延到核准後）。
@@ -48,7 +46,7 @@ impl AgenticLoop {
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         self.show_hook_output(&prepared, render_tool_events);
         if let Some(msg) = &prepared.denied {
-            return Ok(self.refuse(tool_call, Source::Hook, &format!("denied: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
+            return self.refuse_hook_denied(tool_call, msg, guard, tool_results, render_tool_events);
         }
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
         let target = self.file_target(&call.name, &call.args);
@@ -100,6 +98,8 @@ impl AgenticLoop {
             Ok(target) => target,
             Err(msg) => return Ok(self.refuse(tool_call, Source::Gate, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
         };
+        self.maybe_run_subagent_start(tool_call).await;
+
         if let Some(tool) = self.tools.get(&tool_call.name) {
             let tool = tool.clone();
             run_budget::check()?;
@@ -125,6 +125,53 @@ impl AgenticLoop {
         }
         tool_results.push(error_msg.clone());
         Ok((error_msg, true))
+    }
+
+    /// D-005：no-progress 檢測，連續 N-1 次相同（name + args）呼叫則中止。
+    fn check_no_progress(&mut self, guard: &mut LoopGuard, tool_call: &ToolCall) -> Result<(), anyhow::Error> {
+        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+            return Err(guard.no_progress_abort(&tool_call.name, count));
+        }
+        Ok(())
+    }
+
+    /// PreToolUse hook 已拒絕：統一回報並中止此呼叫。
+    fn refuse_hook_denied(
+        &mut self,
+        tool_call: &ToolCall,
+        msg: &str,
+        guard: &mut LoopGuard,
+        tool_results: &mut Vec<String>,
+        render_tool_events: bool,
+    ) -> Result<(String, bool), anyhow::Error> {
+        let outcome = format!("denied: {msg}");
+        Ok(self.refuse(tool_call, Source::Hook, &outcome, msg.to_string(), guard, tool_results, render_tool_events))
+    }
+
+    /// `Agent` 工具呼叫前觸發 SubagentStart（FR-309-22）；只能加上下文，不能阻擋。
+    async fn maybe_run_subagent_start(&self, tool_call: &ToolCall) {
+        if tool_call.name != "Agent" || !self.hooks.has_subagent_start() {
+            return;
+        }
+        let agent_type = tool_call
+            .args
+            .get("subagent_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("default");
+        let session = self.hook_session();
+        let sin = session.input();
+        let input = SubagentStartInput {
+            session_id: sin.session_id,
+            cwd: sin.cwd,
+            paths: HookPaths {
+                scratchpad_dir: sin.scratchpad_dir,
+                transcript_path: sin.transcript_path,
+                agent: sin.agent,
+            },
+            agent_id: &tool_call.id,
+            agent_type,
+        };
+        let _outcome = self.hooks.run_subagent_start(input).await;
     }
 
     /// SA-440：hook 後、核准前記下寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。

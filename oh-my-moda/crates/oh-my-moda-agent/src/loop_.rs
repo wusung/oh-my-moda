@@ -1,4 +1,6 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
+use serde_json::json;
+use crate::terminal_text::strip_terminal_controls;
 use crate::tool::Tool;
 use crate::plan_mode::PlanModeState;
 mod accepted_program_gate;
@@ -75,7 +77,7 @@ use std::path::PathBuf;
 #[cfg(test)] use serde_json::Value; // 同上
 use oh_my_moda_config::file_update::pinned::PinnedTable;
 use oh_my_moda_config::settings::HookMatcher;
-use oh_my_moda_hooks::{Hooks, PromptContext};
+use oh_my_moda_hooks::{FinishedToolCall, HookPaths, Hooks, PostToolBatchInput, PromptContext, StopFailureInput};
 use generate::TurnFallback;
 #[cfg(test)] use generate::format_fallback_notice;
 use loop_guard::LoopGuard;
@@ -290,14 +292,12 @@ impl AgenticLoop {
         self.compact_turn_start(&mut messages, &prompt).await?;
         self.start_user_turn(&mut messages, prompt).await?;
 
-        // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
-        // plus no-progress detection via LoopGuard.
+        // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default) plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
         let mut stop = stop_hook::StopState::default();
-        // FR-168-28：文字-only 斷線後自動續寫次數（-p、subagent，每回合最多 3 次）。
+        // FR-168-28：文字-only 斷線後自動續寫次數（-p、subagent，每回合最多 3 次）；REQ-174：fallback 狀態每次 run/run_streaming 重建（FR-174-08）。
         let mut text_continues: u32 = 0;
-        // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
         loop {
             // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
@@ -308,8 +308,16 @@ impl AgenticLoop {
             }
             self.push_background_notices(&mut messages);
             self.push_subscription_notices(&mut messages);
-            let spinner = self.render_tool_events && !self.suppress_spinner;
-            let (generation, notice) = self.request_generation(&mut messages, spinner, &mut turn_fallback).await?;
+            let (generation, notice) = match self
+                .request_generation(&mut messages, self.render_tool_events && !self.suppress_spinner, &mut turn_fallback)
+                .await
+            {
+                Ok(g) => g,
+                Err(err) => {
+                    self.report_stop_failure(&err, &messages).await;
+                    return Err(err);
+                }
+            };
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
                 if let Some(notice) = notice {
                     match self.handle_text_only_preserved(&generation, notice, &mut messages, &mut text_continues)? {
@@ -340,6 +348,7 @@ impl AgenticLoop {
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
 
                 let mut tool_results = Vec::new();
+                let mut finished_calls: Vec<FinishedToolCall> = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
                     let (result_string, is_error) = match self.process_tool_call(
@@ -353,10 +362,19 @@ impl AgenticLoop {
                         Ok(result) => result,
                         Err(e) => return Err(self.stop_after_tool_error(e, &tool_call_id, &mut messages, &mut turn_fallback, &guard, turn).await),
                     };
+                    finished_calls.push(FinishedToolCall {
+                        tool_name: tool_call.name.clone(),
+                        tool_input: tool_call.args.clone(),
+                        tool_use_id: tool_call.id.clone(),
+                        tool_response: json!(result_string),
+                    });
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
                 if let Some(answer) = self.finish_tool_batch(&mut messages, &generation.text, &stop).await? {
                     return Ok(answer);
+                }
+                if self.run_post_tool_batch_hook(finished_calls).await? {
+                    return Ok(String::new());
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -365,6 +383,69 @@ impl AgenticLoop {
                 }
             }
         }
+    }
+
+    /// API 錯誤結束回合時觸發 StopFailure（FR-309-23）；不觸發 Stop，hook 結果不影響結束。
+    async fn report_stop_failure(&self, err: &anyhow::Error, messages: &[Generation]) {
+        if !self.hooks.has_stop_failure() {
+            return;
+        }
+        let session = self.hook_session();
+        let sin = session.input();
+        let input = StopFailureInput {
+            session_id: sin.session_id,
+            cwd: sin.cwd,
+            paths: HookPaths {
+                scratchpad_dir: sin.scratchpad_dir,
+                transcript_path: sin.transcript_path,
+                agent: sin.agent,
+            },
+            error: categorize_api_error(err),
+            last_assistant_message: last_assistant_text(messages),
+            effort: None,
+            model: None,
+            context_window: None,
+        };
+        let _outcome = self.hooks.run_stop_failure(input).await;
+    }
+
+    /// 一批工具結果全部有結果後、下一個模型請求前觸發 PostToolBatch（FR-309-24）。
+    /// 回傳 true 表示 hook 要求結束回合（continue: false）。
+    async fn run_post_tool_batch_hook(&mut self, tool_calls: Vec<FinishedToolCall>) -> Result<bool, anyhow::Error> {
+        if !self.hooks.has_post_tool_batch() {
+            return Ok(false);
+        }
+        let session = self.hook_session();
+        let sin = session.input();
+        let input = PostToolBatchInput {
+            session_id: sin.session_id,
+            cwd: sin.cwd,
+            scratchpad_dir: sin.scratchpad_dir,
+            transcript_path: sin.transcript_path,
+            permission_mode: sin.permission_mode,
+            agent: sin.agent,
+            tool_calls,
+        };
+        let outcome = self.hooks.run_post_tool_batch(input).await;
+        if let Some(reason) = outcome.stop {
+            let reason = strip_terminal_controls(&reason);
+            self.hold_hook_text(&format!("PostToolBatch hook stopped continuation: {reason}"));
+            return Ok(true);
+        }
+        for block in &outcome.blocks {
+            let shown = stop_hook::shorten(&strip_terminal_controls(block));
+            oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: PostToolBatch hook blocking error\n{shown}"));
+        }
+        for context in &outcome.contexts {
+            self.hold_hook_text(&format!("PostToolBatch hook additional context: {}", stop_hook::shorten(context)));
+        }
+        for failure in &outcome.failures {
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: PostToolBatch hook failed\n{failure}"));
+        }
+        for message in &outcome.system_messages {
+            self.show_system_messages(&[message.clone()], "PostToolBatch", self.tool_events_visible());
+        }
+        Ok(false)
     }
 
     /// SA-355 commit 2：把待送的附加說明合併成一則使用者訊息，接在該批工具結果之後。
@@ -453,6 +534,32 @@ impl AgenticLoop {
         gen_result
     }
 }
+
+/// 將 API 錯誤分類為 StopFailure hook 的 `error` 欄位（FR-309-23）。
+fn categorize_api_error(err: &anyhow::Error) -> &'static str {
+    let s = err.to_string();
+    let lower = s.to_lowercase();
+    if lower.contains("auth") || lower.contains("401") || lower.contains("403") {
+        "authentication_failed"
+    } else if lower.contains("not found") || lower.contains("404") {
+        "model_not_found"
+    } else if lower.contains("500") || lower.contains("502") || lower.contains("503") || lower.contains("server") {
+        "server_error"
+    } else {
+        "unknown"
+    }
+}
+
+/// 取回訊息陣列中最近一則非工具結果的 assistant 文字內容。
+fn last_assistant_text(messages: &[oh_my_moda_model::traits::Generation]) -> &str {
+    for m in messages.iter().rev() {
+        if !m.text.starts_with('\x00') && !m.text.is_empty() {
+            return &m.text;
+        }
+    }
+    ""
+}
+
 #[cfg(test)]
 mod tests;
 mod mcp_permission;
