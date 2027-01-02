@@ -2,6 +2,59 @@
 use super::*;
 use crate::settings::EndpointSource;
 use crate::settings::provider::definition::ProviderSettings as ProviderSettings;
+use std::fs;
+use tempfile;
+
+#[test]
+fn has_store_returns_false_for_missing_path() {
+    let missing = tempfile::tempdir().unwrap().path().join("does-not-exist");
+    assert!(!has_store(&missing));
+}
+
+#[test]
+fn has_store_returns_false_for_placeholder_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".credentials.json");
+    fs::write(&path, PLACEHOLDER_STORE).unwrap();
+    assert!(!has_store(&path), "沙箱佔位不應被視為實際憑證庫");
+}
+
+#[test]
+fn has_store_returns_true_for_real_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".credentials.json");
+    fs::write(
+        &path,
+        "{\"version\":1,\"credentials\":[{\"provider\":\"moda\",\"method\":\"ApiKey\",\"value\":\"x\"}]}\n",
+    )
+    .unwrap();
+    assert!(has_store(&path), "有 credentials 的檔案應為實際憑證庫");
+}
+
+#[test]
+fn readable_store_path_skips_placeholder_and_falls_back() {
+    // 新位置只是沙箱佔位、舊位置有實際內容 → 退回舊位置。
+    let dir = tempfile::tempdir().unwrap();
+    let new = dir.path().join(".ommd").join(".credentials.json");
+    let legacy = dir.path().join(".moda").join("auth.json");
+    fs::create_dir_all(new.parent().unwrap()).unwrap();
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    fs::write(&new, PLACEHOLDER_STORE).unwrap();
+    fs::write(
+        &legacy,
+        "{\"version\":1,\"credentials\":[{\"provider\":\"moda\",\"method\":\"ApiKey\",\"value\":\"legacy\"}]}\n",
+    )
+    .unwrap();
+
+    // 以 monkeypatch 方式：直接驗證 readable_from 的邏輯（store_path/legacy_store_path 會指向真實 HOME）。
+    let chosen = readable_from(new.clone(), Some(legacy.clone()));
+    assert_eq!(chosen, legacy, "佔位的新位置應退回舊位置");
+
+    // 新位置是實際憑證庫 → 用新位置。
+    fs::write(&new, "{\"version\":1,\"credentials\":[{\"provider\":\"moda\",\"method\":\"ApiKey\",\"value\":\"x\"}]}\n").unwrap();
+    let chosen = readable_from(new.clone(), Some(legacy.clone()));
+    assert_eq!(chosen, PathBuf::from(&new), "實際憑證庫優先使用新位置");
+}
 
 fn store_with(key: &'static str) -> impl FnOnce(&str) -> Option<(String, String)> {
     move |p: &str| (p == DEFAULT_PROVIDER).then(|| (key.to_string(), "ApiKey".to_string()))
