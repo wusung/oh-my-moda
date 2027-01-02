@@ -14,6 +14,7 @@ use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::mcp::{McpConfig, McpServer, PluginDirs};
 use oh_my_moda_config::mcp_expand::server_vars;
+use oh_my_moda_config::mcp_source::McpSource;
 use oh_my_moda_config::path_rules::Roots;
 use oh_my_moda_config::printable::printable;
 use std::collections::BTreeSet;
@@ -148,10 +149,16 @@ pub(crate) fn installed(listing: &Listing) -> Vec<Row> {
                 env: listed.cfg.env.clone(),
                 url: listed.cfg.url.clone(),
                 headers: listed.cfg.headers.clone(),
+                headers_helper: listed.cfg.headers_helper.clone(),
                 allowed_commands: Vec::new(),
                 timeout: listed.cfg.timeout.clone(),
             };
-            let server = McpServer::new(name, entry, &server_vars(), &listed.origin(*scope, &cwd));
+            let source = match scope {
+                Scope::User => McpSource::User,
+                Scope::Project => McpSource::Project,
+                Scope::Local => McpSource::Local,
+            };
+            let server = McpServer::new(name, entry, &server_vars(), &listed.origin(*scope, &cwd), source);
             others.servers.insert(name.clone(), server);
         }
     }
