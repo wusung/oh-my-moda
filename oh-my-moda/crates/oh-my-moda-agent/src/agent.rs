@@ -748,6 +748,7 @@ impl Agent {
             let fut = async {
                 // Create a temporary agent with the cloned components
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
+                temp_agent.bare = self.bare; // D-373：/skill available 依 bare 決定是否列使用者／專案技能
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
                 temp_agent.history_recorder = self.history_recorder.clone(); temp_agent.tool_results = self.tool_results.clone();

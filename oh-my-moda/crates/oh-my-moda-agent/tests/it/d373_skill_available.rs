@@ -1,13 +1,16 @@
 //! D-373：`/skill available` 列出使用者（`~/.claude/skills`）與專案（`.claude/skills`）
 //! 技能，而不把這兩個目錄加進 `search_paths()`（否則 `/skill <名稱>` 會執行它們的腳本）。
 //!
-//! `isolated!()`：會改變 `HOME` 與目前目錄，須獨立子行程。
+//! 核心邏輯在 `SkillManager::available_skills`，測試直接呼叫並傳入明確的
+//! `home`/`cwd`，避免 `dirs::home_dir()` 與環境變數 `HOME` 的不確定性；僅
+//! end-to-end 測試 `/skill available` 斜線命令時才改變 `HOME`／目前目錄（需
+//! `isolated!()`）。
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
 use oh_my_moda_config::settings::{Settings, SkillOverride};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use async_trait::async_trait;
 use futures::Stream;
@@ -39,12 +42,7 @@ impl Model for MockModel {
     }
 }
 
-fn write_skill(
-    root: &std::path::Path,
-    name: &str,
-    description: &str,
-    script: Option<&str>,
-) -> PathBuf {
+fn write_skill(root: &Path, name: &str, description: &str) -> PathBuf {
     let dir = root.join(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -52,23 +50,7 @@ fn write_skill(
         format!("---\nname: {name}\ndescription: {description}\n---\nbody of {name}\n"),
     )
     .unwrap();
-    if let Some(s) = script {
-        let p = dir.join("run.sh");
-        std::fs::write(&p, s).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-    }
     dir
-}
-
-/// HOME 指向 `home`，目前目錄指向 `cwd`（須不在任何 git  repo 內，否則
-/// `project_dirs` 會沿著 ancestry 往上掃到真正的 repo）。
-fn env_for(home: &std::path::Path, cwd: &std::path::Path) {
-    unsafe { std::env::set_var("HOME", home) };
-    std::env::set_current_dir(cwd).unwrap();
 }
 
 fn make_agent() -> Agent {
@@ -78,7 +60,26 @@ fn make_agent() -> Agent {
     Agent::new(Arc::new(MockModel), Arc::new(settings))
 }
 
-async fn available(agent: &mut Agent) -> String {
+/// 直接呼叫 `SkillManager::available_skills`，傳入明確的 home/cwd/overrides。
+fn list_available(
+    agent: &Agent,
+    home: Option<&Path>,
+    cwd: &Path,
+) -> Vec<oh_my_moda_agent::skills::SkillDefinition> {
+    let (installed, _warnings) = agent
+        .skill_manager
+        .available_skills(home, cwd, &agent.settings.skill_overrides);
+    installed
+}
+
+/// End-to-end：`HOME` 指向 `home`、目前目錄指向 `cwd`，再呼叫 `/skill available`。
+/// 需 `isolated!()` 因為會改變 `HOME` 與目前目錄。
+fn env_for(home: &Path, cwd: &Path) {
+    unsafe { std::env::set_var("HOME", home) };
+    std::env::set_current_dir(cwd).unwrap();
+}
+
+async fn slash_available(agent: &mut Agent) -> String {
     agent
         .handle_slash_command("/skill available")
         .await
@@ -86,141 +87,145 @@ async fn available(agent: &mut Agent) -> String {
         .unwrap()
 }
 
+fn names(skills: &[oh_my_moda_agent::skills::SkillDefinition]) -> Vec<String> {
+    skills.iter().map(|s| s.name.clone()).collect()
+}
+
 #[tokio::test]
 async fn user_skill_is_listed_d373() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    write_skill(&home.path().join(".claude/skills"), "u", "user skill u", None);
-
-    let mut agent = make_agent();
-    let out = available(&mut agent).await;
-    assert!(out.contains("u - user skill u"), "user skill should be listed: {out}");
-    assert!(out.contains("[prompt] (") && out.contains(".claude/skills"), "{out}");
+    write_skill(home.path().join(".claude/skills"), "u", "user skill u");
+    let agent = make_agent();
+    let got = names(&list_available(&agent, Some(home.path()), proj.path()));
+    assert!(got.contains(&"u".to_string()), "user skill should be listed: {got:?}");
 }
 
 #[tokio::test]
 async fn project_skill_is_listed_d373() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    write_skill(&proj.path().join(".claude/skills"), "p", "project skill p", None);
-
-    let mut agent = make_agent();
-    let out = available(&mut agent).await;
-    assert!(out.contains("p - project skill p"), "project skill should be listed: {out}");
+    write_skill(proj.path().join(".claude/skills"), "p", "project skill p");
+    let agent = make_agent();
+    let got = names(&list_available(&agent, Some(home.path()), proj.path()));
+    assert!(got.contains(&"p".to_string()), "project skill should be listed: {got:?}");
 }
 
 #[tokio::test]
 async fn same_name_listed_once_d373() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    write_skill(&home.path().join(".claude/skills"), "shared", "user copy", None);
-    write_skill(&proj.path().join(".claude/skills"), "shared", "project copy", None);
-
-    let mut agent = make_agent();
-    let out = available(&mut agent).await;
-    let count = out.split("shared -").count() - 1;
-    assert_eq!(count, 1, "same name should appear once: {out}");
+    write_skill(home.path().join(".claude/skills"), "shared", "user copy");
+    write_skill(proj.path().join(".claude/skills"), "shared", "project copy");
+    let agent = make_agent();
+    let got = names(&list_available(&agent, Some(home.path()), proj.path()));
+    let count = got.iter().filter(|n| n.as_str() == "shared").count();
+    assert_eq!(count, 1, "same name should appear once: {got:?}");
 }
 
 #[tokio::test]
 async fn two_names_listed_twice_d373() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    write_skill(&home.path().join(".claude/skills"), "u", "user u", None);
-    write_skill(&proj.path().join(".claude/skills"), "p", "project p", None);
-
-    let mut agent = make_agent();
-    let out = available(&mut agent).await;
-    assert!(out.contains("u - user u"), "{out}");
-    assert!(out.contains("p - project p"), "{out}");
-    let count = out.split(" - ").count();
-    assert!(count >= 2, "two skills -> two lines: {out}");
+    write_skill(home.path().join(".claude/skills"), "u", "user u");
+    write_skill(proj.path().join(".claude/skills"), "p", "project p");
+    let agent = make_agent();
+    let got = names(&list_available(&agent, Some(home.path()), proj.path()));
+    assert!(got.contains(&"u".to_string()), "{got:?}");
+    assert!(got.contains(&"p".to_string()), "{got:?}");
 }
 
 #[tokio::test]
 async fn renamed_project_skill_not_listed_under_old_name_d373() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    let pdir = write_skill(&proj.path().join(".claude/skills"), "p", "project p", None);
-    // 改名：目錄 p 改為 skillz，舊名 p 不應再出現
+    let pdir = write_skill(proj.path().join(".claude/skills"), "p", "project p");
     let renamed = proj.path().join(".claude/skills/skillz");
     std::fs::rename(&pdir, &renamed).unwrap();
-
-    let mut agent = make_agent();
-    let out = available(&mut agent).await;
-    assert!(!out.contains("\np -"), "old name should not be listed: {out}");
-    assert!(out.contains("skillz - project p"), "renamed skill listed under new name: {out}");
+    let agent = make_agent();
+    let got = names(&list_available(&agent, Some(home.path()), proj.path()));
+    assert!(
+        !got.contains(&"p".to_string()),
+        "old name should not be listed: {got:?}"
+    );
+    assert!(got.contains(&"skillz".to_string()), "renamed skill: {got:?}");
 }
 
 #[tokio::test]
 async fn discover_false_not_listed_d373() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    write_skill(&home.path().join(".claude/skills"), "u", "user u", None);
-
+    write_skill(home.path().join(".claude/skills"), "u", "user u");
     let mut agent = make_agent();
     agent.skill_manager.discover = false;
-    let out = available(&mut agent).await;
-    assert!(!out.contains("u -"), "discover=false should not list user skill: {out}");
-}
-
-#[tokio::test]
-async fn bare_not_listed_d373() {
-    crate::isolated::isolated!();
-    let home = tempfile::tempdir().unwrap();
-    let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    write_skill(&home.path().join(".claude/skills"), "u", "user u", None);
-
-    let mut agent = make_agent();
-    agent.bare = true;
-    let out = available(&mut agent).await;
-    assert!(!out.contains("u -"), "bare mode should not list user skill: {out}");
+    let got = names(&list_available(&agent, Some(home.path()), proj.path()));
+    assert!(
+        got.is_empty(),
+        "discover=false should list nothing: {got:?}"
+    );
 }
 
 #[tokio::test]
 async fn skill_overrides_off_not_listed_d373() {
-    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    env_for(home.path(), proj.path());
-    write_skill(&home.path().join(".claude/skills"), "u", "user u", None);
-
+    write_skill(home.path().join(".claude/skills"), "u", "user u");
     let mut agent = make_agent();
     let mut overrides = BTreeMap::new();
     overrides.insert("u".to_string(), SkillOverride::Off);
     Arc::get_mut(&mut agent.settings)
         .unwrap()
         .skill_overrides = overrides;
-    let out = available(&mut agent).await;
-    assert!(!out.contains("u -"), "skillOverrides=off should not list: {out}");
+    let got = names(&list_available(&agent, Some(home.path()), proj.path()));
+    assert!(!got.contains(&"u".to_string()), "skillOverrides=off should not list: {got:?}");
 }
 
 #[tokio::test]
 async fn skill_in_configured_paths_listed_d373() {
-    crate::isolated::isolated!();
-    let home = tempfile::tempdir().unwrap();
     let extra = tempfile::tempdir().unwrap();
-    env_for(home.path(), extra.path());
-    write_skill(extra.path(), "u", "configured path skill u", None);
-
+    let proj = tempfile::tempdir().unwrap();
+    write_skill(extra.path(), "u", "configured path skill u");
     let mut agent = make_agent();
     Arc::get_mut(&mut agent.settings)
         .unwrap()
         .skills
         .paths = vec![extra.path().to_string_lossy().to_string()];
-    let out = available(&mut agent).await;
-    assert!(out.contains("u - configured path skill u"), "skills.paths skill should be listed: {out}");
+    let got = names(&list_available(&agent, None, proj.path()));
+    assert!(
+        got.contains(&"u".to_string()),
+        "skills.paths skill should be listed: {got:?}"
+    );
+}
+
+/// End-to-end：`/skill available` 斜線命令列出使用者技能（D-373 核心行為）。
+#[tokio::test]
+async fn user_skill_listed_via_slash_command_d373() {
+    crate::isolated::isolated!();
+    let home = tempfile::tempdir().unwrap();
+    let proj = tempfile::tempdir().unwrap();
+    env_for(home.path(), proj.path());
+    write_skill(home.path().join(".claude/skills"), "u", "user skill u");
+    let mut agent = make_agent();
+    let out = slash_available(&mut agent).await;
+    assert!(
+        out.contains("u - user skill u"),
+        "user skill should appear in /skill available: {out}"
+    );
+}
+
+/// bare 模式不列使用者／專案技能（D-373）。
+#[tokio::test]
+async fn bare_not_listed_via_slash_command_d373() {
+    crate::isolated::isolated!();
+    let home = tempfile::tempdir().unwrap();
+    let proj = tempfile::tempdir().unwrap();
+    env_for(home.path(), proj.path());
+    write_skill(home.path().join(".claude/skills"), "u", "user skill u");
+    let mut agent = make_agent();
+    agent.bare = true;
+    let out = slash_available(&mut agent).await;
+    assert!(
+        !out.contains("u -"),
+        "bare mode should not list user skill: {out}"
+    );
 }
