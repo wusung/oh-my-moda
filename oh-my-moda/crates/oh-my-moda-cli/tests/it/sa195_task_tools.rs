@@ -12,7 +12,7 @@ use tempfile::Builder;
 
 use serde_json::{json, Value};
 
-const SESSION: &str = "sa195-cli-e2e";
+const SESSION: &str = "123e4567-e89b-12d3-a456-426655440000";
 
 /// 本機 Messages API stub：依序回覆 `replies`；GET /v1/models 回 404。
 fn start_stub(replies: Arc<Mutex<Vec<Value>>>) -> u16 {
