@@ -281,22 +281,21 @@ impl AnthropicModel {
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<(), anyhow::Error> {
         let host = self.host();
-        let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
+        let mut lines = crate::bounded::Lines::default();
         while let Some(bytes) = self.timeouts.idle("stream read from", &host, response.chunk()).await? {
-            buf.extend_from_slice(&bytes);
-            while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
-                let line: Vec<u8> = buf.drain(..=pos).collect();
+            lines.push(&bytes)?;
+            while let Some(line) = lines.next_line()? {
                 acc.feed_line(&String::from_utf8_lossy(&line), sink)?;
                 if acc.saw_stop {
                     return Ok(());
                 }
             }
-            if is_message_stop(&buf) {
+            if is_message_stop(lines.rest()) {
                 break;
             }
         }
-        if !buf.is_empty() {
-            acc.feed_line(&String::from_utf8_lossy(&buf), sink)?;
+        if !lines.rest().is_empty() {
+            acc.feed_line(&String::from_utf8_lossy(lines.rest()), sink)?;
         }
         Ok(())
     }

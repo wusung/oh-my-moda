@@ -12,6 +12,7 @@ mod d108_overloaded_retry_env;
 mod d109_completed_response;
 mod d115_redirect_key_guard;
 mod d244_message_stop;
+mod d438_bounded;
 #[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
 mod isolated;
 mod sa261_tls_ca_policy;

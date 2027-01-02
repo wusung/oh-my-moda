@@ -288,17 +288,16 @@ impl ChatCompletionsModel {
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<(), anyhow::Error> {
         let host = endpoint_host(&self.config.base_url);
-        let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
+        let mut lines = crate::bounded::Lines::default();
         while let Some(bytes) = self.timeouts.idle("stream read from", &host, response.chunk()).await? {
-            buf.extend_from_slice(&bytes);
-            while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
-                let line: Vec<u8> = buf.drain(..=pos).collect();
+            lines.push(&bytes)?;
+            while let Some(line) = lines.next_line()? {
                 if self.feed_sse_line(&line, chat, acc, sink)? {
                     return Ok(());
                 }
             }
         }
-        if !buf.is_empty() && self.feed_sse_line(&buf, chat, acc, sink)? {
+        if !lines.rest().is_empty() && self.feed_sse_line(lines.rest(), chat, acc, sink)? {
             return Ok(());
         }
         Ok(())
