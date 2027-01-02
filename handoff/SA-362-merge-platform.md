@@ -2,9 +2,9 @@
 **PR:** #1232 https://github.com/wusung/oh-my-moda/pull/1232
 **分支：** SA-362-swe-20263039
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-362-swe-20263039
-**Head：** 376b3011193476b8b1859c669fd1446442a84aa5
+**Head：** ce02e0294eb856b4d6abe70c9c9efaef423c9483
 **標題：** 修正 Bash 工具載入 ~/.bashrc 別名與函式快照的五項審查缺失
-**開立：** task_pr.py 2027-01-02 10:05:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 11:06:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-362

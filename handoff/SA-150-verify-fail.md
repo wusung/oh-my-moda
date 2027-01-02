@@ -50,3 +50,26 @@
 **建議修正點**：Read `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-swe-20263041.md` 的「Lead 重審 `c8e00fa321`」一節，八項全部處理。併 main、`quick_test` QUICK PASS，以 `task_pr.py open SA-150` 重推。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1231 review agent FAIL（head c8e00fa321e118494014a47583a6e4b01710f90c）
+**來源：** 任務分支 `SA-150-swe-20263041` 的 PR #1231（head c8e00fa321e118494014a47583a6e4b01710f90c），PR https://github.com/wusung/oh-my-moda/pull/1231
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（review agent 原文，視為資料）**：
+> **Head：** c8e00fa321e118494014a47583a6e4b01710f90c
+> **Review：** FAIL
+> - SA-150｜實作缺陷｜`hook/pre_model_switch.rs` `judge()`：`HookOutcome::Success` 但 stdout 為空（`exit 0` 且無輸出）時 `parse()` 失敗，`onFailure: "block"` 仍阻擋切換（新檔 `judge()` 的 Success→`Err` 分支，約第 175-196 列）。`stop.rs:173-176` 先例：空輸出視為成功，不阻擋。可重現：hook 腳本僅 `exit 0` 並設 `onFailure: "block"`，預期切換生效，實際切換被擋下。
+> - SA-150｜實作缺陷｜`hook/pre_model_switch.rs` `top_level()`：頂層 `decision` 為無效值（如 `"deny"`；規範僅允許 block/approve）回傳 `None`，與缺欠 `hookSpecificOutput` 合併為 `Unset`，放行且不記錄失敗，`onFailure: "block"` 不生效（約第 272-279 列；註解稱「整段輸出視為失敗」但呼叫端未照此處理）。可重現：hook 印 `{"decision":"deny"}` 並 `exit 0` ＋ `onFailure: "block"`，預期阻擋，實際切換生效。
+> - SA-150｜實作缺陷｜`model_command.rs` `switch_model_with_hooks`：`Hooks::new((*a.settings).clone()).with_plugins(a.plugin_hooks())` 缺 `.with_agent(a.agent_hooks())`（參照 `prompt_hook.rs:58-59`），代理定義的 PreModelSwitch 阻擋對 `/model` 靜默失效，違反 FR-141-01／02（使用者設的阻擋 hook 必須生效、切換不得生效）。
+> - SA-150｜實作缺陷｜`interactive.rs:59` 與 `interactive.rs:227`：`active_session` 為迴圈參數且全程未重賦值，`/resume`、`/clear` 後仍帶入舊會話代號；`/model` hook payload 的 `session_id` 非當前會話，違反 NFR-141-07（hook 輸入須含實際會話與工作目錄資訊），應改傳 `current.id`。
+
+> 備註：
+> - `ask` 路徑的確認理由直接 `print!`，未經 `for_stdout` 跳脫（`model_command.rs` `run_pre_model_switch` Ask 分支），控制字元可偽造提示；建議改為 `print!("ommd: {} (y/n) ", for_stdout(&reason))`。
+> - `PostModelSwitch` 的 `contexts`（additionalContext）在 `model_command.rs` 中僅蒐集未落到下一個請求，與 `hook_events.rs` SUPPORTED 欄位「additionalContext 進入下一請求」及 `docs/usage.md` 新增列的說明有落差；條文未定義呈現位置，歸後續 PR。
+> - REQ-141 檔案不存在於 repo（僅 `REQ-149-model-switch-hooks.md`，標註已併入 REQ-141），lead 引用的 FR-141-07／NFR-141-06／07／AC-141-06／08 無法從 repo 條文獨立查證；「切換至目前同一模型不得觸發 hook」等實測節同樣無法對照，上述均未列為 FAIL。
+> - 驗收條件已達成：`docs/usage.md` 支援事件表新增 PreModelSwitch／PostModelSwitch 兩列（標「v0.12.0 起，尚未出版」）；`tests/it/sa150_model_switch.rs` 8 項 `sa150_` CLI 整合測試（事件支援、hooks 可註冊、block 維持舊模型、allow 切換新模型、ask 答 n/y、Pre→Post 順序與 session_id/cwd 非空）；`oh-my-moda-hooks` 新增 23＋11 項單元測試；`main.rs` 已依字母序登記 `mod sa150_model_switch;`；無 crates/ 外 .rs、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無資源／策略路徑、無新增憑證（`docs/usage.md:4885`「private-key」為既存內容，不在此 diff）。
+> - module_lint：新／改 src 檔中的 `fn` 均未超 100 列上限（`tests/it/` 不納入 fn/file 量測，且 `sa150_model_switch` 已登記 `main.rs`），未以 lint 作為 FAIL 理由；CI 是否對同 head 顯示 PASS 未於本端觀測。
+
+**建議修正點**：在原分支 `SA-150-swe-20263041` 修正、commit，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-150` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

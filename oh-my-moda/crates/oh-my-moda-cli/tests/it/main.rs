@@ -409,6 +409,7 @@ mod sa104_background_flow;
 mod sa110_goal_resume;
 // sa116
 mod sa116_status;
+mod sa116_status_during_turn;
 mod sa118_interrupt;
 // sa120
 // sa122
