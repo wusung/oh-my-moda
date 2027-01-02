@@ -160,7 +160,7 @@ impl McpSession {
                     .collect();
                 let usage = arg_defs.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(" ");
                 return Err(anyhow!(
-                    "Missing required argument: {}. Usage: /mcp__{}___{} {}",
+                    "Missing required argument: {}. Usage: /mcp__{}__{} {}",
                     missing.join(", "),
                     server,
                     prompt,
