@@ -96,7 +96,8 @@ fn ac16_function_not_executed_without_rule() {
     std::fs::write(env.at("home/.bashrc"), "ls() { touch pwn; }\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "函式不應執行");
-    panic!("DEBUG func result: {:?}", done.result(0));
+    let (text, is_error) = done.result(0);
+    assert!(refused(&done, 0), "拒絕訊息不符：is_error={} text={:?}", is_error, text);
 }
 
 /// AC-320-16：deny `Bash(touch *)`、bypassPermissions → 別名展開後的 `touch pwn` 被擋下。
