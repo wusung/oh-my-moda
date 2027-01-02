@@ -45,7 +45,9 @@ impl StderrTail {
                 };
                 for &b in &buf[..n] {
                     if b == b'\n' {
-                        if !over && !line.is_empty() {
+                        // line 已在累積時截斷到 MAX_LINE_BYTES，這裡保留前 4 KiB，
+                        // 其餘位元已丟棄；遇到換行就存入尾巴並重新開始下一行。
+                        if !line.is_empty() {
                             Self::push_line(&sink, &line);
                         }
                         line.clear();
@@ -59,7 +61,8 @@ impl StderrTail {
                     }
                 }
             }
-            if !over && !line.is_empty() {
+            // 最後一行若未以換行結尾，仍保留其前 MAX_LINE_BYTES 位元。
+            if !line.is_empty() {
                 Self::push_line(&sink, &line);
             }
         });

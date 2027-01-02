@@ -1,13 +1,13 @@
 //! D-403：MCP stdio 伺服器的單行輸出加上大小上限（stdout 16 MiB、stderr 每行 4 KiB）。
 //!
-//! 用 `python3 -I -c` 內聯伺服器，不改環境變數與目前目錄。
+//! Fixture 伺服器會完成 `initialize` 握手，因此不會在握手階段失敗；單行上限
+//! 的觸發發生在握手之後，請求 waiter 在飛行中時被 reader 任務中止。
+//! 不改環境變數與目前目錄。
 
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::json;
 use std::time::{Duration, Instant};
-
-const LONG: usize = 16 * 1024 * 1024 + 1; // 16 MiB + 1 位元組
 
 fn timeouts() -> McpTimeouts {
     McpTimeouts {
@@ -17,66 +17,78 @@ fn timeouts() -> McpTimeouts {
     }
 }
 
-fn config(servers: serde_json::Value) -> McpConfig {
-    let cfg = json!({"mcpServers": servers});
+fn config(command: String, args: Vec<String>) -> McpConfig {
+    let cfg = json!({"mcpServers": {"t": {"command": command, "args": args}}});
     McpConfig::from_str(&cfg.to_string()).unwrap()
 }
 
-/// 輸出一條超過 16 MiB 的單行（不含換行）到 stdout，然後結束；不讀 stdin。
-fn over_limit_server() -> McpConfig {
-    let script = format!(
-        "import sys,os; sys.stdout.buffer.write(b'x' * {}); sys.stdout.buffer.flush(); os._exit(0)",
-        LONG
-    );
-    config(json!({"t": {"command": "python3", "args": ["-I", "-c", &script]}}))
+const FAKE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+/// 輸出一條超過 16 MiB 的單行作為 tools/call 的回應 → 讀取時就中止連線。
+fn stdout_long_config() -> McpConfig {
+    config(
+        "python3".into(),
+        vec!["-I".into(), format!("{}/d403_stdout_long.py", FAKE_DIR)],
+    )
 }
 
-/// 輸出一條超過 4 KiB 的單行到 stderr，隨即 exit 1；不寫 stdout。
-fn over_stderr_server() -> McpConfig {
-    let script = format!(
-        "import sys,os; sys.stderr.buffer.write(b'y' * {}); sys.stderr.buffer.flush(); os._exit(1)",
-        4 * 1024 + 100
-    );
-    config(json!({"t": {"command": "python3", "args": ["-I", "-c", &script]}}))
+/// 於 initialize 時寫一條超過 4 KiB 的單行到 stderr，隨即 exit 0。
+fn stderr_long_config() -> McpConfig {
+    config(
+        "python3".into(),
+        vec!["-I".into(), format!("{}/d403_stderr_long.py", FAKE_DIR)],
+    )
 }
 
 #[tokio::test]
 async fn stdout_line_over_limit_aborts_connection() {
-    let pool = McpClientPool::new(over_limit_server(), timeouts());
-    let err = pool
-        .client("t")
+    let pool = McpClientPool::new(stdout_long_config(), timeouts());
+    let client = pool.client("t").await.expect("handshake must complete");
+    let err = client
+        .call_tool("echo", json!({}))
         .await
-        .err()
-        .expect("over-long line must abort the connection");
+        .unwrap_err();
     let msg = format!("{err:#}");
     assert!(msg.contains("aborted"), "{msg}");
     assert!(msg.contains("'t'"), "{msg}");
-    // 錯誤訊息不含伺服器送來的內容（伺服器只送大量 'x'）。
+    // 錯誤訊息不含伺服器送來的內容（伺服器回應是大量 'x'）。
     assert!(!msg.contains(&"x".repeat(16)), "{msg}");
     // 連線已中止，不自動重啟成功：再試也失敗。
-    let err2 = pool
-        .client("t")
+    let client = pool.client("t").await.expect("client object still obtainable");
+    let err2 = client
+        .call_tool("echo", json!({}))
         .await
-        .err()
-        .expect("aborted connection must not recover");
+        .unwrap_err();
     assert!(format!("{err2:#}").contains("aborted"), "{err2:#}");
 }
 
 #[tokio::test]
 async fn stdout_line_over_limit_is_reported_every_time() {
     for round in 0..20 {
-        let pool = McpClientPool::new(over_limit_server(), timeouts());
-        let err = pool.client("t").await.err().expect("round {round} must abort");
-        assert!(format!("{err:#}").contains("aborted"), "round {round}");
+        let pool = McpClientPool::new(stdout_long_config(), timeouts());
+        let client = pool.client("t").await.expect("round {round} handshake");
+        let err = client
+            .call_tool("echo", json!({}))
+            .await
+            .unwrap_err();
+        assert!(
+            format!("{err:#}").contains("aborted"),
+            "round {round}"
+        );
     }
 }
 
 #[tokio::test]
 async fn stderr_line_over_4kib_is_truncated_to_4kib() {
     for round in 0..10 {
-        let pool = McpClientPool::new(over_stderr_server(), timeouts());
+        let pool = McpClientPool::new(stderr_long_config(), timeouts());
+        let client = pool.client("t").await.expect("round {round} handshake");
         let start = Instant::now();
-        let err = pool.client("t").await.err().expect("server must fail");
+        // 伺服器已在 initialize 後結束，再呼叫工具會觸發 exited()，攜帶 stderr 尾巴。
+        let err = client
+            .call_tool("echo", json!({}))
+            .await
+            .unwrap_err();
         let took = start.elapsed();
         assert!(took < Duration::from_secs(10), "drain must not block: {took:?}");
         let msg = format!("{err:#}");
@@ -118,7 +130,6 @@ async fn stdin_close_terminates_lingering_server() {
         .parse()
         .unwrap();
     assert!(is_alive(pid));
-    // 呼叫進行中/完成後關閉 stdin：子行程忽略 stdin EOF，仍須被終止。
     let _ = client.call_tool("echo", serde_json::json!({"text": "x"})).await;
     pool.shutdown().await;
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -130,10 +141,8 @@ async fn stdin_close_terminates_lingering_server() {
         std::thread::sleep(Duration::from_millis(50));
     }
     // 已關閉的伺服器不會被自動重新啟動。
-    let err = pool
-        .client("t")
-        .await
-        .unwrap()
+    let client = pool.client("t").await.unwrap();
+    let err = client
         .call_tool("echo", serde_json::json!({"text": "x"}))
         .await
         .unwrap_err();
