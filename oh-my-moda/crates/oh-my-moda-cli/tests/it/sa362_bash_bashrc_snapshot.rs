@@ -77,6 +77,7 @@ fn ac15_bashrc_syntax_error_still_runs() {
 #[test]
 fn ac16_alias_not_executed_without_rule() {
     let env = env_base()
+        .var("OMMD_ACCEPT_PROGRAM_DATA_FILE", env.at("no-accepted-programs.json").to_str().unwrap())
         .setting("permissions", json!({"allow": [], "denyInsteadOfPrompting": true}));
     std::fs::write(env.at("home/.bashrc"), "alias ls='touch pwn'\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
@@ -88,6 +89,7 @@ fn ac16_alias_not_executed_without_rule() {
 #[test]
 fn ac16_function_not_executed_without_rule() {
     let env = env_base()
+        .var("OMMD_ACCEPT_PROGRAM_DATA_FILE", env.at("no-accepted-programs.json").to_str().unwrap())
         .setting("permissions", json!({"allow": [], "denyInsteadOfPrompting": true}));
     std::fs::write(env.at("home/.bashrc"), "ls() { touch pwn; }\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
@@ -98,7 +100,8 @@ fn ac16_function_not_executed_without_rule() {
 /// AC-320-16：deny `Bash(touch *)`、bypassPermissions → 別名展開後的 `touch pwn` 被擋下。
 #[test]
 fn ac16_alias_expansion_is_denied() {
-    let env = env_bypass(json!({"defaultMode": "bypassPermissions", "deny": ["Bash(touch *)"]}));
+    let env = env_bypass(json!({"defaultMode": "bypassPermissions", "deny": ["Bash(touch *)"]}))
+        .var("OMMD_ACCEPT_PROGRAM_DATA_FILE", env.at("no-accepted-programs.json").to_str().unwrap());
     std::fs::write(env.at("home/.bashrc"), "alias ls='touch pwn'\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "別名展開應被 deny 擋下");
