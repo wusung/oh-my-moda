@@ -201,16 +201,31 @@ impl ModelPolicy {
 
     /// 清單順序首個未被 deny 的條目（OQ-6：不查 endpoint）。
     pub fn first_available(&self) -> Option<String> {
+        self.first_available_with(&|_| None)
+    }
+
+    /// `name_of` 對自訂供應商的模型回傳供應商後的名稱；完整名稱或它被封鎖都算（D-409）。
+    fn is_denied_with(&self, model: &str, name_of: &dyn Fn(&str) -> Option<String>) -> bool {
+        self.is_denied(model) || name_of(model).is_some_and(|name| self.is_denied(&name))
+    }
+
+    fn first_available_with(&self, name_of: &dyn Fn(&str) -> Option<String>) -> Option<String> {
         let entries = self.available_entries()?;
         entries
             .into_iter()
-            .find(|e| !self.is_denied(e))
+            .find(|e| !self.is_denied_with(e, name_of))
             .map(|s| s.to_string())
     }
 
     /// FR-175-07／FR-175-05(d)：Default 解析結果裁決。
     pub fn resolve_default(&self, base: &str) -> DefaultResolution {
-        let denied = self.is_denied(base);
+        self.resolve_default_with(base, &|_| None)
+    }
+
+    /// 同 [`Self::resolve_default`]；`name_of` 見 [`Self::is_denied_with`]。自訂供應商的模型在
+    /// `enforceAvailableModels` 下依 [`Self::is_allowed_custom`] 判斷。
+    pub(crate) fn resolve_default_with(&self, base: &str, name_of: &dyn Fn(&str) -> Option<String>) -> DefaultResolution {
+        let denied = self.is_denied_with(base, name_of);
         let available_nonempty = matches!(&self.available, Some(v) if !v.is_empty());
         if !self.enforce {
             // FR-175-05(d)：被 deny 的模型不得作為 Default 執行（OQ-5 fail-closed）。
@@ -228,10 +243,14 @@ impl ModelPolicy {
                 DefaultResolution::Unchanged
             };
         }
-        if self.is_allowed(base) {
+        let allowed = match name_of(base) {
+            Some(name) => self.is_allowed_custom(base, &name),
+            None => self.is_allowed(base),
+        };
+        if allowed {
             return DefaultResolution::Unchanged;
         }
-        match self.first_available() {
+        match self.first_available_with(name_of) {
             Some(to) => DefaultResolution::Rerouted {
                 from: base.to_string(),
                 to,

@@ -282,6 +282,7 @@ mod d366_plugin_redirects;
 mod d375_in_place;
 // d377
 mod d378_plans_dir_scope;
+mod d409_denied_models;
 // d382
 // d383
 mod d383_skill_allow_trust;

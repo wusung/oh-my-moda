@@ -331,7 +331,7 @@ impl Settings {
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
             let base = resolve_model().unwrap_or_default();
-            if let DefaultResolution::Rerouted { from, to } = settings.model_policy.resolve_default(&base) {
+            if let DefaultResolution::Rerouted { from, to } = settings.resolve_default(&base) {
                 warnings.push(format!(
                     "enforceAvailableModels：Default 模型 '{}' 不在 availableModels 清單，已改解析為 '{to}'", if from.is_empty() { "(未設定)" } else { from.as_str() } // D-064
                 ));

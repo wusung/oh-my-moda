@@ -6,7 +6,7 @@
 
 use super::Settings;
 use crate::credentials::DEFAULT_PROVIDER;
-use crate::model_policy::resolve_alias_str;
+use crate::model_policy::{resolve_alias_str, DefaultResolution};
 use crate::settings::provider::{ProviderRef, resolve_provider};
 
 impl Settings {
@@ -21,6 +21,18 @@ impl Settings {
             }
             _ => self.model_policy.is_allowed(model),
         }
+    }
+
+    /// 預設模型的裁決（FR-175-07），封鎖與允許對自訂供應商的判斷與 [`Self::model_allowed`] 相同。
+    pub(crate) fn resolve_default(&self, base: &str) -> DefaultResolution {
+        let custom_name = |model: &str| match resolve_provider(self, &resolve_alias_str(model)) {
+            Ok(ProviderRef { provider, model: name, .. }) if provider != DEFAULT_PROVIDER => Some(name),
+            _ => None,
+        };
+        // 自訂供應商要以展開後的完整名稱比對；moda 模型維持原字串。
+        let expanded = resolve_alias_str(base);
+        let base = if custom_name(&expanded).is_some() { expanded.as_str() } else { base };
+        self.model_policy.resolve_default_with(base, &custom_name)
     }
 
     /// 以 `model_allowed` 過濾 fallback 鏈，回傳（留下的項目, 被移除的數量）。

@@ -59,3 +59,21 @@ fn object_with_name_endpoint_api_key_all_present() {
     assert_eq!(s.endpoint, "http://127.0.0.1:1/v1");
     assert_eq!(s.api_key, "sk-test");
 }
+
+/// D-409：自訂供應商的預設模型，封鎖只寫模型名稱也要生效；未設定的供應商維持現狀。
+#[test]
+fn d409_default_resolution_knows_custom_providers() {
+    use crate::model_policy::DefaultResolution;
+    let mut settings = crate::settings::Settings::default();
+    let provider = serde_json::from_value(serde_json::json!({"baseURL": "https://acme.example.com/v1"})).unwrap();
+    settings.providers.insert("acme".to_string(), provider);
+    settings.model_policy.denied = vec!["m1".to_string()];
+    assert_eq!(settings.resolve_default("acme/m1"), DefaultResolution::Blocked);
+    assert_eq!(settings.resolve_default("acme/m2"), DefaultResolution::Unchanged);
+    assert_eq!(settings.resolve_default("other/m1"), DefaultResolution::Unchanged);
+
+    settings.model_policy.enforce = true;
+    settings.model_policy.available = Some(vec!["acme/m1".to_string(), "acme/m3".to_string()]);
+    let to = DefaultResolution::Rerouted { from: "acme/m1".to_string(), to: "acme/m3".to_string() };
+    assert_eq!(settings.resolve_default("acme/m1"), to);
+}
