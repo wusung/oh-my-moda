@@ -47,6 +47,14 @@ fn stub() -> (u16, Arc<AtomicUsize>) {
                 "/redirect-denied" => format!(
                     "HTTP/1.1 302 Found\r\nLocation: http://denied.example/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 ),
+                "/md-full" => {
+                    let content = "# Title\n\n這是 <div> 含標記的 markdown\n\n第二段。";
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/markdown\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        content.len(),
+                        content
+                    )
+                }
                 _ => format!(
                     "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 ),
@@ -213,4 +221,35 @@ async fn sa193_disabled_env_var() {
     let err = tool.invoke(json!({"url": "https://example.com/"})).await.unwrap_err();
     assert!(err.to_string().contains("CLAUDE_CODE_DISABLE_WEB_FETCH"), "disabled: {err}");
     unsafe { std::env::remove_var("CLAUDE_CODE_DISABLE_WEB_FETCH") };
+}
+
+#[tokio::test]
+async fn sa193_markdown_full_equality() {
+    // AC-193-05：text/markdown 直接使用，不跑 HTML 轉換；含換行與 HTML 標籤的內容完整保留。
+    let (port, _count) = stub();
+    let tool = WebFetchTool::new();
+    let out = tool
+        .invoke(json!({"url": base_url(port, "/md-full")}))
+        .await
+        .unwrap();
+    assert_eq!(out["content_type"], "text/markdown");
+    let text = out["text"].as_str().unwrap();
+    assert_eq!(text, "# Title\n\n這是 <div> 含標記的 markdown\n\n第二段。");
+    assert!(text.contains("<div>"), "HTML 標籤不應被轉換或移除: {text}");
+    assert!(text.contains('\n'), "換行應保留: {text}");
+}
+
+#[tokio::test]
+async fn sa193_ask_domain_not_rejected() {
+    // domain 規則為 ask 時，工具本身不拒絕（ask 由外層權限閘門在 invoke 之前決定，非本工具職責）。
+    let (port, count) = stub();
+    let mut settings = Settings::default();
+    settings.permissions.ask.push("WebFetch(domain:127.0.0.1)".to_string());
+    let tool = WebFetchTool::with_settings(Arc::new(settings));
+    let out = tool
+        .invoke(json!({"url": base_url(port, "/html")}))
+        .await
+        .unwrap();
+    assert_eq!(out["via"], "direct");
+    assert_eq!(count.load(Ordering::SeqCst), 1, "ask domain 不被本工具攔截，發出請求");
 }

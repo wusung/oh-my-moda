@@ -129,8 +129,13 @@ impl WebFetchTool {
     }
 
     /// 將 reqwest 錯誤轉為不含完整網址的 anyhow 錯誤，同時保留 TLS／連線提示（安全條件）。
+    /// 代理網址無效時只回報變數名與原因，不帶 URL，不重試（FR-193-05）。
     /// 逾時與連線（DNS/TCP）錯誤附加可重試標記（FR-193-05）。
     fn request_error(url: &str, e: reqwest::Error) -> anyhow::Error {
+        // 代理網址無效：訊息只含變數名與原因，不帶 URL，不重試（FR-193-05）。
+        if let Some(invalid) = oh_my_moda_model::tls::invalid_proxy(&e) {
+            return anyhow::Error::new(invalid);
+        }
         let kind = if e.is_timeout() {
             "request timed out"
         } else if e.is_connect() {
@@ -491,10 +496,11 @@ fn remove_tag_block(html: &str, tag: &str) -> String {
                     }
                     continue;
                 }
-                // 非境界比對（例如 `<style-x>` 中的 `<style`）：先把 `<tag` 之前的文字
-                // 寫進輸出，再跳過此比對並繼續掃描，不得中斷整個區塊移除，也不得
+                // 非境界比對（例如 `<style-x>` 中的 `<style`）：把 `<tag` 本身連同
+                // 之前的文字一起寫進輸出（該標籤並非真正的 script/style 區塊，不得
+                // 被移除），再跳過此比對並繼續掃描，不得中斷整個區塊移除，也不得
                 // 丟掉該標籤前的正文（FR-193-03）。
-                out.push_str(&html[search_from..abs]);
+                out.push_str(&html[search_from..abs + open.len()]);
                 search_from = abs + open.len();
                 continue;
             }

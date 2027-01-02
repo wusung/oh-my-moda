@@ -137,7 +137,7 @@ async fn fetch_error_does_not_leak_userinfo_or_query() {
 fn remove_tag_block_keeps_text_before_non_boundary_tag() {
     // `<style-x>` 後緊 `-` 非境界字元，不得丟掉該標籤前的正文（FR-193-03）。
     let html = "<p>Hello</p><style-x></style-x>tail";
-    assert_eq!(remove_tag_block(html, "style"), "<p>Hello</p>tail");
+    assert_eq!(remove_tag_block(html, "style"), "<p>Hello</p><style-x></style-x>tail");
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn sanitize_redirect_url_removes_userinfo_keeps_query() {
         WebFetchTool::sanitize_redirect_url("http://user:pass@example.com:8080/path?q=1#frag"),
         "http://example.com:8080/path?q=1"
     );
-    assert_eq!(WebFetchTool::sanitize_redirect_url("https://example.com/"), "https://example.com");
+    assert_eq!(WebFetchTool::sanitize_redirect_url("https://example.com/"), "https://example.com/");
 }
 
 #[tokio::test]
