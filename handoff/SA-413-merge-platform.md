@@ -4,6 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-413-swe-20263129
 **Head：** 7c343be62c96881541011a510417a40d0bcddb1f
 **標題：** SA-413: hook 事件第二批
+**暫緩合併：** lead 審查不通過（PermissionDenied、UserPromptExpansion 未接線卻列為支援）；通過後由 lead 移除本行。
 **開立：** task_pr.py 2027-01-02 18:58:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
