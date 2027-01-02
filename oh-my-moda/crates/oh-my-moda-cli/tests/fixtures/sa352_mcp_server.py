@@ -44,10 +44,24 @@ def prompt_def(name):
     }
 
 
+def prompt_def_from_raw(raw):
+    if isinstance(raw, str):
+        return prompt_def(raw)
+    if isinstance(raw, dict):
+        return raw
+    return prompt_def("unnamed")
+
+
 def list_prompts(mid, params):
-    pages = json.loads(ENV.get("STUB_PROMPT_PAGES", '[[\"plain\"]]'))
+    pages_env = ENV.get("STUB_PROMPT_PAGES")
+    if pages_env:
+        pages_raw = json.loads(pages_env)
+    else:
+        prompts_raw = json.loads(ENV.get("STUB_PROMPTS", '["plain"]'))
+        pages_raw = [prompts_raw]
+    pages = [[prompt_def_from_raw(item) for item in page] for page in pages_raw]
     index = int((params.get("cursor") or "p0")[1:])
-    result = {"prompts": [prompt_def(n) for n in pages[index]] if index < len(pages) else []}
+    result = {"prompts": pages[index] if index < len(pages) else []}
     if ENV.get("STUB_SAME_CURSOR"):
         result["nextCursor"] = "p1"
     elif index + 1 < len(pages):

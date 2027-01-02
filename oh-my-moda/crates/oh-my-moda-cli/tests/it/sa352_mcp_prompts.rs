@@ -177,7 +177,7 @@ fn ac11_server_error_exit_1() {
     })))]);
     let (ok, _stdout, stderr) = sb.raw_text(&["/mcp__a__plain"]);
     assert!(!ok, "伺服器錯誤應失敗");
-    assert!(stderr.contains("plain"), "{stderr}");
+    assert!(stderr.contains("PROMPT-ERROR"), "{stderr}");
     assert!(sb.requests().is_empty());
 }
 

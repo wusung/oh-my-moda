@@ -32,18 +32,19 @@ pub(super) async fn handle(
     let Some(full) = prompt.strip_prefix("/mcp__") else { return false };
     let Some((server, name)) = split_prompt_name(full) else { return false };
     let Some(session) = agent.mcp.as_ref() else { return false };
-    // Wait for the server to finish connecting (or fail) before deciding whether
-    // the command exists (FR-314-13). The deadline is MCP_TIMEOUT (startup).
-    let timeout = McpTimeouts::from_env().startup;
-    if !session.wait_for_prompts(server, timeout).await {
-        return false;
-    }
     // Collided names are withheld entirely (FR-314-07). Use the original server
     // and prompt names (command names normalize server names, e.g. `a.b` → `a_b`).
     let full = format!("mcp__{server}__{name}");
     let Some((orig_server, orig_name)) = session.prompt_server_and_name(&full) else {
         return false;
     };
+    // Wait for the server to finish connecting (or fail) before deciding whether
+    // the command exists (FR-314-13). The deadline is MCP_TIMEOUT (startup).
+    // Use the original server name (catalog is keyed by original name).
+    let timeout = McpTimeouts::from_env().startup;
+    if !session.wait_for_prompts(&orig_server, timeout).await {
+        return false;
+    }
     // Everything after `/mcp__<server>__<prompt_name>` is the argument tail.
     let rest_start = "/mcp__".len() + server.len() + "__".len() + name.len();
     let rest = prompt[rest_start..].trim_start();
