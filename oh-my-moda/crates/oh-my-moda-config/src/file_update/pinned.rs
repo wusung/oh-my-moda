@@ -93,6 +93,17 @@ fn is_under_or_self(child: &Path, base: &Path) -> bool {
     }
 }
 
+/// `child` 是否位於 `roots` 的任一可信起點（start／start_link／extra／home）之下。
+fn is_under_any_root(child: &Path, roots: &Roots) -> bool {
+    is_under_or_self(child, &roots.start)
+        || roots
+            .start_link
+            .as_ref()
+            .is_some_and(|s| is_under_or_self(child, s))
+        || roots.extra.iter().any(|e| is_under_or_self(child, e))
+        || roots.home.as_ref().is_some_and(|h| is_under_or_self(child, h))
+}
+
 /// 逐層追蹤符號連結至實際位置：中間目錄與末層檔案若為連結皆展開；
 /// 尾端遺失時回傳至最後一個存在元素的路徑（含遺失的尾端名稱）；
 /// 連結超過 40 層或元件不可讀時回傳 `None`。
@@ -144,8 +155,8 @@ pub fn resolve_links(path: &Path) -> Option<PathBuf> {
 /// nlink 變更、末層不存在、FIFO/socket/block）則拒絕。
 ///
 /// 若 `literal` 無 pin（新檔）：末層非連結且非特殊設備即可放行（實際寫入時再用 O_EXCL
-/// 建立）。路徑本身是符號連結時，連結目標必須位於 `roots.start` 之下，否則視為寫入
-/// 工作目錄外而拒絕（防止新檔位置或既有目標被換成指向外部的連結）。
+/// 建立）。路徑本身是符號連結時，連結目標必須位於 `roots` 的任一可信起點之下，
+/// 否則視為寫入工作目錄外而拒絕（防止新檔位置或既有目標被換成指向外部的連結）。
 pub fn pinned_check(
     table: &PinnedTable,
     literal: &str,
@@ -153,10 +164,10 @@ pub fn pinned_check(
     roots: &Roots,
 ) -> Result<(), Refusal> {
     let resolved = resolve_links(path).ok_or(Refusal::Unresolvable)?;
-    // 路徑本身是符號連結：連結目標必須在工作目錄內，否則拒絕寫入外部檔案。
+    // 路徑本身是符號連結：連結目標必須位於 roots 的任一可信起點之下，否則拒絕寫入外部檔案。
     // 工作目錄內的合法連結（d134）不在此拒絕，後續仍依 pin 比對。
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
-        && !is_under_or_self(&resolved, &roots.start)
+        && !is_under_any_root(&resolved, roots)
     {
         return Err(Refusal::LinkSubstituted);
     }
@@ -178,11 +189,17 @@ pub fn pinned_check(
         }
     }
     // 末層本身是符號連結（且目標在工作目錄內）：既有目標（有 pin）若解析後 inode 與 pin
-    // 不同（換成別的連結或檔案）亦拒絕；新檔（無 pin）不在此拒絕。
+    // 不同（換成別的連結或檔案）亦拒絕。新檔（無 pin）位於連結：連結目標若落在
+    // `roots.start`（工作目錄）內，屬 SA-440「新檔於 symlink 位置」的陷阱，一律拒絕；
+    // 指向 home/extra/start_link 的合法內部連結（如 D-184 寫入 home 下的檔案）則放行。
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         match table.get(literal) {
             Some(entry) if (md.dev(), md.ino()) == (entry.dev, entry.ino) => {}
-            _ => return Err(Refusal::LinkSubstituted),
+            Some(_) => return Err(Refusal::LinkSubstituted),
+            None if is_under_or_self(&resolved, &roots.start) => {
+                return Err(Refusal::LinkSubstituted)
+            }
+            None => {}
         }
     }
     match table.get(literal) {
