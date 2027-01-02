@@ -227,7 +227,7 @@ fn add_rule_writes_and_preserves_existing_content() {
     .unwrap();
 
     let outcome = add_rule_to_file(&path, RuleList::Deny, "Bash(rm -rf *)").unwrap();
-    assert_eq!(outcome, AddOutcome::Added);
+    assert_eq!(outcome, AddOutcome::Added { ignore_warning: None });
 
     let v: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -308,7 +308,7 @@ fn add_rule_does_not_chmod_existing_claude_dir() {
     }
     let settings = claude.join("settings.local.json");
     let outcome = add_rule_to_file(&settings, RuleList::Allow, "Read(*)").unwrap();
-    assert_eq!(outcome, AddOutcome::Added);
+    assert_eq!(outcome, AddOutcome::Added { ignore_warning: None });
     // 既有目錄權限不應被改為 0700
     let meta_after = std::fs::metadata(&claude).unwrap();
     assert_eq!(

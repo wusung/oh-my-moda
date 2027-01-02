@@ -409,7 +409,9 @@ pub fn render_inspection(inspection: &PermissionInspection) -> String {
 /// add 的結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddOutcome {
-    Added,
+    /// 已新增；`ignore_warning` 為 Some 時表示全域忽略檔寫入失敗，呼叫端應提醒使用者。
+    Added { ignore_warning: Option<String> },
+    /// 規則已存在，檔案沒有改動。
     AlreadyPresent,
 }
 
@@ -526,14 +528,21 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
         }
         if is_local_layer {
             if let Some(root) = path.parent().and_then(|p| p.parent()) {
-                let _ = crate::local_rules::after_create(root);
+                // FR-322-03：全域忽略檔寫入失敗時，規則照寫，但回覆訊息要提醒使用者。
+                if let Err(e) = crate::local_rules::after_create(root) {
+                    return Ok(AddOutcome::Added {
+                        ignore_warning: Some(e),
+                    });
+                }
             }
         }
     } else {
         std::fs::write(path, content.as_bytes())
             .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
     }
-    Ok(AddOutcome::Added)
+    Ok(AddOutcome::Added {
+        ignore_warning: None,
+    })
 }
 
 /// 自 settings 檔移除完全符合的規則（允許移除無效規則）。回傳是否有移除。

@@ -23,7 +23,7 @@ fn add_rule_creates_new_file_with_0600() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.local.json");
     let outcome = add_rule_to_file(&path, RuleList::Allow, "Read(*)").unwrap();
-    assert_eq!(outcome, AddOutcome::Added);
+    assert_eq!(outcome, AddOutcome::Added { ignore_warning: None });
     let meta = path.metadata().unwrap();
     assert_eq!(
         meta.permissions().mode() & 0o777,
@@ -50,7 +50,7 @@ fn add_rule_preserves_existing_file_permissions() {
     )
     .unwrap();
     let outcome = add_rule_to_file(&path, RuleList::Allow, "Read(*)").unwrap();
-    assert_eq!(outcome, AddOutcome::Added);
+    assert_eq!(outcome, AddOutcome::Added { ignore_warning: None });
     let meta = path.metadata().unwrap();
     assert_eq!(
         meta.permissions().mode() & 0o777,
@@ -83,7 +83,7 @@ fn add_rule_custom_target_not_local_layer() {
     let dir = tempfile::tempdir().unwrap();
     let custom = dir.path().join("custom.json");
     let outcome = add_rule_to_file(&custom, RuleList::Allow, "Read(*)").unwrap();
-    assert_eq!(outcome, AddOutcome::Added);
+    assert_eq!(outcome, AddOutcome::Added { ignore_warning: None });
     assert!(
         std::fs::read_to_string(&custom).unwrap().contains("Read(*)"),
         "自訂檔應含規則"
@@ -97,7 +97,7 @@ fn add_rule_local_layer_new_file_writes_successfully() {
     std::fs::create_dir_all(dir.path().join(".claude")).unwrap();
     let local = dir.path().join(".claude/settings.local.json");
     let outcome = add_rule_to_file(&local, RuleList::Allow, "Read(*)").unwrap();
-    assert_eq!(outcome, AddOutcome::Added);
+    assert_eq!(outcome, AddOutcome::Added { ignore_warning: None });
     assert!(
         std::fs::read_to_string(&local).unwrap().contains("Read(*)"),
         "本機層檔應含規則"

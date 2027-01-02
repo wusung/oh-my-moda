@@ -64,7 +64,13 @@ pub fn permission_add_remove(adding: bool, list: RuleList, rule: &str) -> Result
     let target = permission_destination();
     if adding {
         match add_rule_to_file(&target, list, rule) {
-            Ok(AddOutcome::Added) => Ok(format!("已新增 {list} 規則 '{rule}' 至 {}（下次啟動生效）", target.display())),
+            Ok(AddOutcome::Added { ignore_warning }) => {
+                let mut msg = format!("已新增 {list} 規則 '{rule}' 至 {}（下次啟動生效）", target.display());
+                if let Some(w) = ignore_warning {
+                    msg.push_str(&format!("\n警告：{w}"));
+                }
+                Ok(msg)
+            }
             Ok(AddOutcome::AlreadyPresent) => Ok(format!("規則 '{rule}' 已存在於 {}，未重複新增", target.display())),
             Err(e) => Err(format!("拒絕：{e}\n未寫入任何 settings 檔案。")),
         }

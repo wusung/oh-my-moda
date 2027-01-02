@@ -4,11 +4,13 @@
 //! 不經 `-p`（`-p` 下 `/permissions` 現為 Unavailable，不寫設定檔）。
 //! 不需要模型，帶假端點僅避免 ommd 啟動時嘗試連線模型。
 
+use oh_my_moda_config::local_rules::{global_ignore_path, IGNORE_PATTERN};
 use oh_my_moda_config::permission_rules::{add_rule_to_file, permission_add_remove, remove_rule_from_file, RuleList, writable_settings_path};
 use oh_my_moda_config::sandbox_placeholder::{is_placeholder, settings_exists};
 use crate::isolated::isolated;
 use std::env;
 use std::fs;
+use std::process::Command;
 use tempfile::TempDir;
 
 fn dirs() -> (TempDir, TempDir) {
@@ -43,7 +45,10 @@ fn add_rule_writes_local_not_ommd_placeholder() {
 
     let target = cwd.path().join(".claude/settings.local.json");
     let outcome = add_rule_to_file(&target, RuleList::Allow, "Read(*)").unwrap();
-    assert_eq!(outcome, oh_my_moda_config::permission_rules::AddOutcome::Added);
+    assert_eq!(
+        outcome,
+        oh_my_moda_config::permission_rules::AddOutcome::Added { ignore_warning: None }
+    );
 
     // ommd.json 不變（仍是佔位）
     assert_eq!(
@@ -90,7 +95,10 @@ fn add_rule_uses_ommd_settings_file() {
 
     // 直接呼叫 library，以指定路徑寫入
     let outcome = add_rule_to_file(&target, RuleList::Allow, "Read(*)").unwrap();
-    assert_eq!(outcome, oh_my_moda_config::permission_rules::AddOutcome::Added);
+    assert_eq!(
+        outcome,
+        oh_my_moda_config::permission_rules::AddOutcome::Added { ignore_warning: None }
+    );
     let custom = fs::read_to_string(&target).unwrap();
     assert!(custom.contains("Read(*)"));
 }
@@ -242,4 +250,89 @@ fn remove_rule_only_in_ommd_ommd_unchanged_with_hint() {
         fs::read_to_string(cwd.path().join("ommd.json")).unwrap(),
         r#"{"permissions":{"allow":["Read(*)"]}}"#
     );
+}
+
+/// 本機層新檔 → 全域忽略檔含 `**/.claude/settings.local.json`（FR-322-03、OQ-2）。
+#[test]
+fn permission_add_remove_local_layer_new_file_writes_global_ignore() {
+    isolated!();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let gitignore = dir.path().join("global-ignore");
+    let gitconfig = home.join("gitconfig");
+    fs::write(
+        &gitconfig,
+        format!("[core]\n\texcludesFile = {}\n", gitignore.display()),
+    )
+    .unwrap();
+    unsafe {
+        env::set_var("HOME", &home);
+        env::set_var("GIT_CONFIG_GLOBAL", &gitconfig);
+        env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+        env::remove_var("XDG_CONFIG_HOME");
+    }
+    let repo = dir.path().join("repo");
+    let status = Command::new("git")
+        .args(["init", "-q", repo.to_str().unwrap()])
+        .status()
+        .unwrap();
+    assert!(status.success(), "git init 失敗");
+    fs::create_dir_all(repo.join(".claude")).unwrap();
+    let prev = env::current_dir().unwrap();
+    unsafe { env::set_current_dir(&repo) }.unwrap();
+    let result = permission_add_remove(true, RuleList::Allow, "Read(*)");
+    let _ = env::set_current_dir(&prev);
+
+    assert!(result.is_ok(), "寫入本機層應成功：{result:?}");
+    let text = result.unwrap();
+    // 全域忽略檔含 **/.claude/settings.local.json
+    let ignore_path = global_ignore_path().unwrap();
+    let content = fs::read_to_string(&ignore_path).unwrap();
+    assert!(
+        content.contains(&format!("{IGNORE_PATTERN}\n")),
+        "全域忽略檔應含 {IGNORE_PATTERN}，實際：{content}"
+    );
+    assert!(
+        text.contains("Read(*)"),
+        "回覆應提及規則：{text}"
+    );
+}
+
+/// `$OMMD_SETTINGS_FILE` 指到不存在的檔時，after_create 不被呼叫，全域忽略檔不變（FR-322-03）。
+#[test]
+fn permission_add_remove_ommd_settings_file_ignore_unchanged() {
+    isolated!();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let gitignore = dir.path().join("global-ignore");
+    fs::write(&gitignore, "# existing\n").unwrap();
+    let gitconfig = home.join("gitconfig");
+    fs::write(
+        &gitconfig,
+        format!("[core]\n\texcludesFile = {}\n", gitignore.display()),
+    )
+    .unwrap();
+    unsafe {
+        env::set_var("HOME", &home);
+        env::set_var("GIT_CONFIG_GLOBAL", &gitconfig);
+        env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+        env::remove_var("XDG_CONFIG_HOME");
+    }
+    let cwd = dir.path().join("cwd");
+    fs::create_dir_all(&cwd).unwrap();
+    let custom = cwd.join("nonexistent.json");
+    unsafe { env::set_var("OMMD_SETTINGS_FILE", &custom) };
+    let prev = env::current_dir().unwrap();
+    unsafe { env::set_current_dir(&cwd) }.unwrap();
+    let result = permission_add_remove(true, RuleList::Allow, "Read(*)");
+    let _ = env::set_current_dir(&prev);
+
+    assert!(result.is_ok(), "寫入自訂檔應成功：{result:?}");
+    let custom_content = fs::read_to_string(cwd.join("nonexistent.json")).unwrap();
+    assert!(custom_content.contains("Read(*)"), "自訂檔應含規則");
+    // 全域忽略檔不變（after_create 不被呼叫，因為非本機層）
+    let content = fs::read_to_string(&gitignore).unwrap();
+    assert_eq!(content, "# existing\n", "全域忽略檔不應變動：{content}");
 }
