@@ -1,50 +1,42 @@
 **Task ID:** SA-138
-**PR:** #594 https://github.com/wusung/oh-my-moda/pull/594
-**分支：** SA-138-swe-20262190
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262190/oh-my-moda
-**Head：** 70dbab3ce92232a2c6fd3d1811f2e9b12f951a4f
-**標題：** SA-138: hook progress heartbeat for -p/SDK long-running hooks
-**開立：** task_pr.py 2026-12-22 14:41:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1228 https://github.com/wusung/oh-my-moda/pull/1228
+**分支：** SA-138-swe-20262788
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788
+**Head：** 6ec839cfb0eaad2e817bebcae27573b773d74c8b
+**標題：** SA-138: hook 長時間執行時送 tool_progress 心跳
+**開立：** task_pr.py 2027-01-02 10:16:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-138: hook progress heartbeat for -p/SDK long-running hooks (REQ-129)
+**Task ID:** SA-138
+**分支:** SA-138-swe-20262788
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-swe-20263056.md
+**git log --oneline main..HEAD:**
 
-## Summary
-Add a best-effort progress heartbeat emitted every 30s while a hook command
-runs long in non-interactive (-p/SDK) sessions, so a host such as Claude
-Desktop won't mark the turn as hung. The heartbeat stops when the hook child
-process exits (success, failure, or timeout), never carries hook stdout/stderr
-or any secret, and a heartbeat send failure never aborts the turn.
+6ec839cfb0 SA-138: 重同步 main 基準，補 2027-01-02 swe-20263056 筆記；d135 為 main 基準問題（--print 一般模式，不碰 SA-138 路徑），不實作修正
+8638389e62 Merge branch 'main' into SA-138-swe-20262788（同步基準，觸發 d135 CI 重推）
+65dae4f806 SA-138: merge main 同步基準，觸發 d135 CI 重推；補 2027-01-02 swe-20263050 筆記
+dbae9729ff Merge branch 'main' into SA-138-swe-20262788
+31092036ed SA-138: d201 支援事件清單補上 SubagentStart，修正 PR CI 失敗
+e932d93614 SA-138: dispatch SubagentStart hook when a subagent starts, so its hook runs
+851f3afd42 SA-138: 讓 ommd 觸發 SubagentStart 事件，修正 sa138 期望的 hook 執行
+bf9cb3d591 Merge branch 'main' into SA-138-swe-20262788
+2778a4d742 SA-138: 刪除舊的逐 hook 計時
+427a4156ae SA-138: stream-json 在長時間 hook 期間送 tool_progress 心跳
 
-## Changes
-- `crates/oh-my-moda-hooks/src/hook.rs`
-  - `run_hook_command` takes a `heartbeat_enabled` flag and spawns a heartbeat
-    task gated by an `Arc<AtomicBool>` stop signal, stopped on child exit.
-  - `HOOK_TIMEOUT` raised 30s -> 120s so long hooks (e.g. `sleep 75`) can
-    complete and emit multiple heartbeats instead of being terminated before
-    the first interval.
-  - `Hooks` gains `pub(crate) heartbeat_enabled`, set by `Hooks::new` from
-    `OMMD_NONINTERACTIVE`.
-  - `send_heartbeat` emits a single progress line via `debug::log_with("hooks",
-    ...)`; best-effort, never includes hook stdout/stderr.
-- `crates/oh-my-moda-hooks/src/hook.rs` callers
-  - `run_pre_tool_use` / `run_stop` pass `self.heartbeat_enabled`.
-  - `run_interrupt` passes `false`.
-- `crates/oh-my-moda-hooks/src/hook/tests.rs`
-  - `heartbeat_send_writes_progress_only`: heartbeat content excludes stdout.
-  - `heartbeat_enabled_runs_short_command` / `heartbeat_disabled_runs_short_command`: short hooks complete.
-  - `heartbeat_disabled_by_default`: interactive/default disables heartbeat.
-  - Existing `pre_tool_use_timeout_is_non_blocking` updated to 120s timeout.
+**本次修正與原因:**
 
-## Acceptance (REQ-129)
-- AC-129-01 long hook emits multiple heartbeats; AC-129-02 short hook unaffected;
-  AC-129-03 interactive mode unchanged; AC-129-04 heartbeat excludes stdout canary;
-  AC-129-05 heartbeat stops after timeout; AC-129-06 heartbeat failure best-effort.
+- PR #1228 CI FAIL（run 53225263697，head 65dae4f806）：僅剩 `d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack` 失敗；`d201_hook_events::hooks_command_lists_supported_events` 已在 31092036ed 修正（SubagentStart 加入支援事件清單）。d135 在 `--print` 一般模式，不碰 SA-138 的 stream-json heartbeat 與 SubagentStart 路徑，已判定為 main 基準問題，**不實作修正**（接 handoff/SA-138-verify-fail.md 與本分支 docs/notes/swe/SA-138.md 第 2027-01-02 swe-20263056 節）。
+- 本輪：`git merge main`（不 rebase）同步已修好的 main 基準，觸發 d135 CI 重推；新 head 6ec839cfb0；未改 crate 原始碼，僅同步基準與補筆記。
 
-## Verification
-- `cargo check --workspace --tests` passes.
-- `cargo test -p oh-my-moda-hooks`: 26 passed, 0 failed.
+**改了哪些檔與原因:**
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+- docs/notes/swe/SA-138.md：補 2027-01-02 swe-20263056 筆記（結果、根因、教訓）。
+- merge main 帶入 main 上的 handoff/ 與 docs/ 同步（僅同步基準，不屬 SA-138 行為改動）。
 
-**已合入：** PR #594 5859b806880bddeceb20dd2f42b90112c7b405bf（pr_merge.py）
+**驗收條件:**
+
+- d201_hook_events 9/9 通過（GitHub quick_test；本輪須 QUICK PASS）。
+- sa138_hook_heartbeat 5/5 通過（已驗）。
+- module_lint：MODULE-LINT OK（未改 crate 檔，無新增違規）。
+- 不合併、不直接執行 gh、不移除 worktree；交由 pr-merge.sh 合併。

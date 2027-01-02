@@ -2,9 +2,9 @@
 **PR:** #1097 https://github.com/wusung/oh-my-moda/pull/1097
 **分支：** SA-366-swe-20262771
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771
-**Head：** 2d3c686c8baedd8dde0efc1fa87d55eb89c9518b
+**Head：** 8e8929e9285719d78ba8c93f0d7b12ad8b01229b
 **標題：** SA-366: 互動模式 /login、/logout 支援 ChatGPT 帳號（重推，同最新 main）
-**開立：** task_pr.py 2027-01-01 15:30:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-01 18:54:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-366
@@ -14,7 +14,7 @@
 
 **本次修正與原因：**
 
-PR #1097 與 main 衝突退回，在原 worktree 執行 `git merge main`（不 rebase），解決 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 與 sa384 模組宣告的衝突（採 main 方，保持字母序），並補寫 `docs/notes/swe/SA-366.md` 2027-01-01 swe-20262913 筆記（退回項目、根因、教訓）。代碼層修正（`notice_shown` 旗標、`take_notice().unwrap_or(true)`、儲存層測試 `the_notice_is_taken_once_and_survives_sign_out`）已於 ff6baf16e、3e9da06364 併入 HEAD。僅修本任務問題；未新增端點注入點（lead 裁決：正式執行檔不應有可改登入端點的開關）。
+PR #1097 與 main 衝突退回，在原 worktree 執行 `git merge main`（不 rebase），解決 `oh-my-moda/crates/oh-my-moda-cli/tests/it/main.rs` 的合併衝突（採 main 方，保持字母序；placeholder 註解 `// d420`、`// sa415` 各保留一份），並重新 commit（8e8929e928）。代碼層修正（`notice_shown` 旗標、`take_notice().unwrap_or(true)`、儲存層測試 `the_notice_is_taken_once_and_survives_sign_out`）已於 ff6baf16e、3e9da06364 併入 HEAD；本次補 commit 8933231c34 記錄 swe-20262956 修正筆記（docs/notes/swe/SA-366.md，2027-01-01 節：退回項目、根因、教訓）。僅修本任務問題；未新增端點注入點（lead 裁決：正式執行檔不應有可改登入端點的開關）。
 
 **驗收條件（PR #1097：互動模式 /login、/logout 支援 ChatGPT 帳號）：**
 
@@ -26,13 +26,14 @@ PR #1097 與 main 衝突退回，在原 worktree 執行 `git merge main`（不 r
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-366-swe-20262771 log --oneline main..HEAD`：
 
 ```
+8e8929e928 SA-366: 解決與 main 的測試清單合併衝突（採 main 方，保持字母序）
+8933231c34 SA-366: 記錄 SA-366-swe-20262956 修正筆記
 2d3c686c8b Merge branch 'main' into SA-366-swe-20262771
 4ccca67e95 Merge branch 'main' into SA-366-swe-20262771
 d25b0d820e Merge branch 'main' into SA-366-swe-20262771
 976664b86f SA-366: 記錄 SA-366-swe-20262913 修正筆記
 7234549928 Merge branch 'TESTLIST-anchors' into SA-366-swe-20262771
 03701aae7b Merge branch 'main' into SA-366-swe-20262771
-07e207d154 TESTLIST: 測試清單加分隔行，避免各任務相鄰插入而衝突
 eb977c495f Merge branch 'main' into SA-366-swe-20262771
 3e9da06364 SA-366: 說明旗標讀寫失敗時不讓登入失敗
 ff6baf16e8 SA-366: ChatGPT 訂閱說明以保存的旗標判斷是否顯示過
@@ -72,6 +73,6 @@ b8274c68e9 SA-366: 修正 token 更新、登出與回呼，並讓全部測試實
 c4c3f99cc8 SA-366: ChatGPT 登入的授權網址、ID token 驗證與帳號保存
 ```
 
-**測試：** 本機 `python3 -I scripts/py/quick_test.py check oh-my-moda-agent` 與 `oh-my-moda-cli` 均 QUICK PASS（head 2d3c686c8b，本機不跑 cargo test，全套由 CI 跑）；agent chatgpt 測試 84 項通過、CLI `labels_fall_back_to_the_subject_and_drop_control_codes` 4 項通過（原 CI 失敗項）。以真實帳號登入與 Windows 貼上輸入尚未驗證（既知限制，於 PR 說明註明）。
+**測試：** `oh-my-moda-cli --lib` QUICK PASS（run 53127843949，含原 CI 失敗項 `labels_fall_back_to_the_subject_and_drop_control_codes`）；`oh-my-moda-agent --lib chatgpt` QUICK PASS 84 項（run 53128087375）。以真實帳號登入與 Windows 貼上輸入尚未驗證（既知限制，於 PR 說明註明）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
