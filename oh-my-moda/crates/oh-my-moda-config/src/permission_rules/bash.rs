@@ -162,8 +162,8 @@ fn alias_function_traverse(
     shell: ShellKind,
 ) -> Option<AliasFuncVerdict> {
     let snapshot = bashrc_snapshot(current());
-    let aliases = snapshot.as_ref().map(|s| s.aliases.as_slice()).unwrap_or(&[]);
-    let functions = snapshot.as_ref().map(|s| s.functions.as_slice()).unwrap_or(&[]);
+    let aliases = snapshot.as_ref().map(|s| s.aliases()).unwrap_or(&[]);
+    let functions = snapshot.as_ref().map(|s| s.functions()).unwrap_or(&[]);
     if aliases.is_empty() && functions.is_empty() {
         return None;
     }
@@ -282,7 +282,7 @@ fn visible(text: &str) -> String {
 /// 無法解析或展開後語法不明確時，由 `texts.unclear` 往嚴的方向處理（呼叫端改為詢問）。
 fn alias_expanded_hits(patterns: &[Pattern<'_>], command: &str, shell: ShellKind) -> Option<(String, Option<String>)> {
     let snapshot = bashrc_snapshot(current());
-    let aliases = snapshot.as_ref().map(|s| s.aliases.as_slice()).unwrap_or(&[]);
+    let aliases = snapshot.as_ref().map(|s| s.aliases()).unwrap_or(&[]);
     if aliases.is_empty() {
         return None;
     }
@@ -351,7 +351,7 @@ fn command_uses_alias_or_function_inner(command: &str) -> bool {
     let Some(snapshot) = bashrc_snapshot(shell) else {
         return false;
     };
-    let (aliases, functions) = (&snapshot.aliases, &snapshot.functions);
+    let (aliases, functions) = (snapshot.aliases(), snapshot.functions());
     for reading in segment::readings(command, ShellKind::Bash) {
         if reading.parsed.is_err() {
             return true;

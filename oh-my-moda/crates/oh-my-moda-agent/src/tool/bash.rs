@@ -123,7 +123,7 @@ fn exec_command(command: &str, bare: bool) -> String {
         return command.to_string();
     }
     match bashrc_snapshot(shell::current()) {
-        Some(snapshot) => match &snapshot.path {
+        Some(snapshot) => match snapshot.path() {
             Some(path) => format!(
                 "source '{}' || true; shopt -s expand_aliases; shopt -u extglob failglob; eval {}",
                 path.display(),

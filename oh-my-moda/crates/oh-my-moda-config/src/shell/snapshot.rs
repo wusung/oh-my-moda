@@ -11,21 +11,41 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::mpsc;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 1_048_576; // 1 MB
 
-/// `~/.bashrc` 載入結果：別名、函式名稱，以及供後續命令 `source` 的快照檔。
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Snapshot {
+/// 快照實體；由 `Snapshot` 以 `Arc` 共享，只有最後一個擁有者（行程結束時的
+/// `SNAPSHOT`）會負責刪除快照檔，避免 `bashrc_snapshot()` 傳出的 clone 副本提前
+/// 清除檔案。
+#[derive(Debug)]
+struct SnapshotInner {
     /// 別名：(名稱，展開後的命令文字)。
-    pub aliases: Vec<(String, String)>,
+    aliases: Vec<(String, String)>,
     /// `.bashrc` 定義的函式名稱（用於權限判定：函式名稱不得被當成唯讀命令）。
-    pub functions: Vec<String>,
+    functions: Vec<String>,
     /// 存有 alias/function/shopt 設定的快照檔（0600，私有目錄，建立時即設權限）。
-    pub path: Option<std::path::PathBuf>,
+    path: Option<std::path::PathBuf>,
+}
+
+/// `~/.bashrc` 載入結果：別名、函式名稱，以及供後續命令 `source` 的快照檔。
+#[derive(Debug)]
+pub struct Snapshot {
+    inner: Arc<SnapshotInner>,
+}
+
+impl Snapshot {
+    pub fn aliases(&self) -> &[(String, String)] { &self.inner.aliases }
+    pub fn functions(&self) -> &[String] { &self.inner.functions }
+    pub fn path(&self) -> Option<&std::path::Path> { self.inner.path.as_deref() }
+}
+
+impl Clone for Snapshot {
+    fn clone(&self) -> Self {
+        Self { inner: Arc::clone(&self.inner) }
+    }
 }
 
 static SNAPSHOT: OnceLock<Option<Snapshot>> = OnceLock::new();
@@ -105,7 +125,7 @@ fn load_once(shell: &Shell) -> Option<Snapshot> {
         body.push('\n');
     }
     let path = write_snapshot(&body)?;
-    Some(Snapshot { aliases, functions, path: Some(path) })
+    Some(Snapshot { inner: Arc::new(SnapshotInner { aliases, functions, path: Some(path) }) })
 }
 
 /// 解析 `alias` 輸出的一行：`name='value'` 或 `name=value`。
@@ -185,10 +205,14 @@ fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
     Some(path)
 }
 
-/// 會話結束時刪除快照檔與其私有目錄，避免快照檔殘留於暫存目錄。
+/// 會話結束時刪除快照檔與其私有目錄，避免快照檔殘留於暫存目錄。只有最後
+/// 一個 `Snapshot` 被 drop（即行程結束、SNAPSHOT 釋放）時才實際刪除。
 impl Drop for Snapshot {
     fn drop(&mut self) {
-        if let Some(path) = &self.path {
+        if Arc::strong_count(&self.inner) != 1 {
+            return;
+        }
+        if let Some(path) = &self.inner.path {
             let dir = match path.parent() {
                 Some(d) => d,
                 None => return,
