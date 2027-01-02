@@ -165,7 +165,7 @@ pub(crate) fn get_ommd_default_tools(
 }
 
 /// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
-fn get_tools_by_names(
+pub(crate) fn get_tools_by_names(
     tool_names: &[String],
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,

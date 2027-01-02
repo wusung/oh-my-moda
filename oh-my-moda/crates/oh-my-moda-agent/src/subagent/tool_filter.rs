@@ -3,7 +3,7 @@
 //! 只從已登記的工具中移除清單外的項目，不重新登記，因此結果是「父層設定允許的
 //! 工具」與「類型清單」的交集。被移除的工具若仍被呼叫，由 loop 的未知工具分支回錯。
 
-use crate::agent::Agent;
+use crate::agent::{Agent, get_tools_by_names};
 use crate::tool::McpSession;
 use oh_my_moda_config::removed_tools::replace_fs;
 use oh_my_moda_config::mcp_names::normalize;
@@ -94,6 +94,22 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
         }
     }
     filter.retain(&mut agent.tools);
+    // 類型清單中明確點名但不在預設工具內的內建工具（例如未預設註冊的 todowrite），
+    // 以名稱實例化後加入。預設會話仍只拿四工具；僅子代理類型點名時才取得 todowrite。
+    for name in &listed {
+        let c = canonical(name);
+        if agent.tools.contains_key(&c) {
+            continue;
+        }
+        for tool in get_tools_by_names(
+            &[name.clone()],
+            agent.subagent_manager.clone(),
+            agent.settings.clone(),
+            &agent.plan_mode,
+        ) {
+            agent.tools.insert(tool.name().to_string(), tool);
+        }
+    }
 }
 
 /// 主會話代理的工具條件（SA-035 P2）：`tools` 允許清單與 `disallowedTools` 禁用清單，

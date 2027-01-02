@@ -137,7 +137,7 @@ pub struct TaskFile {
     pub subject: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "activeForm")]
     pub active_form: Option<String>,
     pub status: TaskStatus,
     pub created_at: u64,

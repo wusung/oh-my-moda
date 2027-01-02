@@ -73,7 +73,8 @@ async fn task_create_tool_end_to_end() {
     let tool = TaskCreate::new();
     assert_eq!(tool.name(), "taskcreate");
     assert!(!tool.requires_permission());
-    assert!(validate_args(&json!({}), &tool.input_schema()).is_err());
+    assert!(validate_args(&json!({"subject":"x","extra":1}), &tool.input_schema()).is_err());
+    assert!(tool.invoke(json!({})).await.is_err());
     let out = tool
         .invoke(json!({ "subject": "hello", "description": "d" }))
         .await
