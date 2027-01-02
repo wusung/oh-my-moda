@@ -90,7 +90,11 @@ async fn bash_without_session_id_does_not_export() {
 async fn agent_bind_session_rebinds_todowrite_and_bash() {
     let dir = tempfile::tempdir().unwrap();
     let (store, id) = new_session(dir.path());
-    let mut agent = Agent::new(Arc::new(NoopModel), Arc::new(Settings::default()));
+    let settings = Arc::new(Settings {
+        tools: Some(vec!["todowrite".to_string(), "bash".to_string()]),
+        ..Settings::default()
+    });
+    let mut agent = Agent::new(Arc::new(NoopModel), settings);
     assert!(agent.tools.contains_key("todowrite") && agent.tools.contains_key("bash"));
     agent.bind_session(dir.path().to_path_buf(), &id);
 
