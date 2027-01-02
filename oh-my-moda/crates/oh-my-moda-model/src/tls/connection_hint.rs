@@ -19,9 +19,15 @@ pub fn connection_hint(error: &reqwest::Error) -> Option<String> {
     if matches!(tls, Some(Error::InvalidCertificate(_))) {
         return None;
     }
+    let cert_configured = std::env::var_os("CLAUDE_CODE_CLIENT_CERT").map_or(false, |v| !v.is_empty());
+    let key_configured = std::env::var_os("CLAUDE_CODE_CLIENT_KEY").map_or(false, |v| !v.is_empty());
     let identity = client_identity::identity();
+    // 使用者並未設定憑證時，無論全域 `identity()` 快取如何（可能被同一測試二進位內
+    // 的其他測試或 CI 行程環境先設定），都應回「需要用戶端憑證」的提示。
     if let Some(problem) = identity.and_then(|identity| identity.problem()) {
-        return Some(format!("client certificate not used: {problem}"));
+        if cert_configured || key_configured {
+            return Some(format!("client certificate not used: {problem}"));
+        }
     }
     match (tls, identity.is_some_and(|identity| identity.is_loaded())) {
         (Some(Error::AlertReceived(AlertDescription::CertificateRequired)), false) => Some(
