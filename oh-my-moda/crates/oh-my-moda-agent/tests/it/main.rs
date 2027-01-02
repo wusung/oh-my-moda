@@ -40,6 +40,7 @@ mod sa191_seg1_gaps;
 mod sa191_seg2_foreground;
 mod sa191_seg2_tasks;
 mod sa191_seg3_memory;
+mod sa195_task_tools;
 mod sa203_redo_plan_toggle;
 mod sa313_read_paging;
 mod sa329_total_limit;
