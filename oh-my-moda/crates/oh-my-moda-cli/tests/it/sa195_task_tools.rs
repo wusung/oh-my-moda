@@ -107,7 +107,7 @@ fn env_base() -> (tempfile::TempDir, u16) {
 }
 
 fn run_ommd(base: &Path, port: u16, extra: &[(&str, &str)]) -> std::process::Output {
-    let cwd = base.path().join("cwd");
+    let cwd = base.join("cwd");
     Command::new(env!("CARGO_BIN_EXE_ommd"))
         .args([
             "-p",
@@ -117,8 +117,8 @@ fn run_ommd(base: &Path, port: u16, extra: &[(&str, &str)]) -> std::process::Out
             "--permission-mode",
             "bypassPermissions",
         ])
-        .env("HOME", base.path().join("home"))
-        .env("OMMD_SESSIONS_DIR", base.path().join("sessions"))
+        .env("HOME", base.join("home"))
+        .env("OMMD_SESSIONS_DIR", base.join("sessions"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_TRUST_WORKSPACE", "1")
