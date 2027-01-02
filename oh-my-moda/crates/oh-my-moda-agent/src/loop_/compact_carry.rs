@@ -6,7 +6,6 @@ use crate::compact::carry;
 use crate::history::HistoryRecorder;
 use crate::subagent::SubAgentStatus;
 use crate::tool::bash::tasks;
-use crate::tool::task::task_store;
 use crate::tool::{ExitPlanMode, ListSubagentsTool, TodoWrite};
 use std::path::{Path, PathBuf};
 
@@ -39,10 +38,9 @@ impl AgenticLoop {
             .and_then(|t| t.plan_files())
             .and_then(|(dir, session_id)| latest_plan_file(&dir, &session_id));
         let tasks = if self.tools.contains_key("taskcreate") {
-            task_store
-                .env_list_dir()
+            crate::tool::task::task_store::env_list_dir()
                 .ok()
-                .and_then(|dir| task_store::list_tasks(&dir).ok())
+                .and_then(|dir| crate::tool::task::task_store::list_tasks(&dir).ok())
                 .unwrap_or_default()
                 .into_iter()
                 .map(|t| carry::Task {
