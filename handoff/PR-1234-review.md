@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1234-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fed5679ad724ea1b9e9d47e9c7b523ec3ac60140
+**Review：** PASS
+
+SA-181 diff（17 檔，1106＋／41－）全部讀完；CI 已於同 head 顯示 quick_test PASS（oh-my-moda-config --lib sa181_、tests/it sa181_、oh-my-moda-cli tests/it d145_env_keys、d242_key_endpoint）並 module_lint OK，故不以測試編譯或失敗作為 FAIL 理由。核對 REQ-181 與合併單驗收條件：settings 新增 `apiKeyHelper` 並寫入 docs/usage.md（AC-181-10；FR-181-11）；僅 managed / user / custom（OMD_SETTINGS_FILE）層執行，project / project-local 在讀取該層前移除並印 `apiKeyHelper ignored (project-scoped source requires trust)`（FR-181-07、OQ-4）；憑證鏈 model.api_key → ANTHROPIC_AUTH_TOKEN → ANTHROPIC_API_KEY → apiKeyHelper → MODA_API_KEY，helper 失敗不落回 MODA_API_KEY（FR-181-08、NFR-181-04）；記憶體快取預設 5 分鐘，CLAUDE_CODE_API_KEY_HELPER_TTL_MS 接受科學記號與底線，超出 u64 範圍回預設值不 panic（FR-181-03）；3 次嘗試、固定 100ms 間隔、30 秒以 process group（setsid + killpg SIGKILL，含孫行程）結束，錯誤訊息含 apiKeyHelper 與失敗類別且不印 helper 輸出（FR-181-05、NFR-181-03／05）；逾時超過 10 秒印慢速警告（FR-181-06）；debug log 記錄原因／層級／耗時／結果，HelperCache 與 ApiKeyHelper Debug 遮蔽憑證值（FR-181-09、NFR-181-01）；single-flight 執行鎖＋雙重檢查快取，失敗快取 5 秒與值 TTL 分開（FR-181-10）；Windows #[cfg(not(unix))] stub 回錯誤、不實作 cmd /c（FR-181-02、OQ-6）；doctor.rs 補 AccessDenied::Other 分支；scripts/callsites.json 補 config/api_key_helper.rs 啟動位置（1 次，FR-181-07）並與 main 合併 env/subprocess.rs 欄位計數（4），callsite-lint OK 58。無可重現缺陷、無未達成條款（本 PR 範圍內）、無憑證／資料遺失問題、無衝突標記殘留。
+
+未達成條款：無（本 PR 範圍內）。FR-181-04（401/403/JWT 重跑）與 AC-181-11 依合併單明文留給 PR 2，不列為失敗；resolve_api_key_helper 已預留 _endpoint 參數（#[allow(dead_code)]）供 PR 2 使用。
+
+備註：
+- checks.md 列 docs/usage.md:4886（private-key）為可疑憑證，實為「代理」章節標題，非真實憑證，誤報，不列為問題。
+- 本 PR 為 SA-181 重推（head 8bbe5fa810 與 main 合併後的 fed5679ad724），此次僅在 worktree 以 git merge main 解決 scripts/callsites.json 衝突（保留分支 api_key_helper.rs 啟動位置，採 main env/subprocess.rs 欄位計數），不新增行為變更；docs/notes/swe/SA-181.md 補第 5 節 swe-20263101 輪次筆記。
