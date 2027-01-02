@@ -1,0 +1,2 @@
+# 各 crate 的整合測試清單一行一個 mod：併入 main 時相鄰新增取聯集（docs/architecture/MERGE-ORDER-20270101/order.md 4.2）
+oh-my-moda/crates/*/tests/it/main.rs merge=union
