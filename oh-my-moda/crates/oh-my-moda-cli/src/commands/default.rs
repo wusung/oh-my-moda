@@ -3,6 +3,7 @@ use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::denials::Denials;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_agent::tool::{BashTool, Tool};
+use oh_my_moda_agent::background;
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
 use oh_my_moda_agent::tool::mcp::McpRefusals;
 use oh_my_moda_config::model_pricing::ModelPricing;
@@ -307,7 +308,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         let no_hint = args.no_session_persistence || args.background;
         interactive_loop(args, downloaded_plugin, mcp_config, &mcp_refusals, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
         oh_my_moda_cli::session_end::finish_exit(&oh_my_moda_cli::turn_interrupt::session_key(active_session)).await;
-        tasks::stop_all().await; // SA-191：互動離開停止背景任務
+        background::stop_all().await; // SA-191：互動離開停止背景任務
         oh_my_moda_cli::resume_hint::print(no_hint); // SA-170：最後一行
     }
 }
