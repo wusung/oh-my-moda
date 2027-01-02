@@ -3666,7 +3666,7 @@ warning: /home/me/.claude/settings.json: hooks.PreToolUse: matcher "bash" is not
 ```
 
 - 只是涵蓋的工具變少、名稱本身正確的寫法（如 `"Edit"`）不會警告。`mcp__伺服器__工具` 形式的名稱也不檢查是否存在。
-- `Task`、`TodoWrite`、`SendMessage`、`EnterWorktree`、`ExitWorktree` 可用 Claude Code 的名稱，也可用 hook 收到的 `tool_name`。
+- `Task`、`TodoWrite`、`taskcreate`、`taskget`、`taskupdate`、`tasklist`、`SendMessage`、`EnterWorktree`、`ExitWorktree` 可用 Claude Code 的名稱，也可用 hook 收到的 `tool_name`。
 - 正規表示式無效時，那一組 hook 不執行，並警告一次。
 - 外掛的 hook 規則相同。
 
