@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1225-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ec811c1988d16061c9a71646981fe6d91825bded
+**Review：** PASS
+
+SA-384（PR #1225，PR-B：CI 測試修正）全部驗收條件 B1～B4 已達成：
+
+- B1：`mcp list`/`get` 列出已安裝外掛附的 MCP 伺服器並標示來源 `plugin`，並在健康檢查前呼叫 `notify`（commands/mcp/list.rs:17-18、commands/mcp/get.rs:21-22）；`mcp remove` 對 `plugin:` 開頭名稱回覆改用 `plugin disable/uninstall`，並 `bail` 使退出碼非零（commands/mcp/remove.rs:36-43）。
+- B2：`plugin validate` 複用 A1 的 `mcp::load` 規則（commands/plugin/validate.rs:27）；`Found` 訊息列出非零元件數量（commands/plugin/validate.rs:31-44）；直接指定清單檔時，僅 manifest 含 `mcpServers` 鍵才檢查伺服器表，無該鍵不誤判整個 manifest（commands/plugin/validate/mcp.rs:39-51，48-51），修正 d263 9 測試新失敗。
+- B3：`plugin install`/`update` 安裝完成後告知 MCP 伺服器，`mcp_notified` 寫入 `true`（commands/plugin/install.rs:296、commands/plugin/update/git.rs:58）；`--json` 新增 `mcpServers`、`agents`、`commands` 三欄（commands/plugin/install.rs:30-36、194-206），d276／sa134 斷言已同步。
+- `plugin_mcp::installed` 從登錄檔讀取已安裝外掛並呼叫同一個 `rows`；`--json` 的 `agents`/`commands` 經 `component_counts` 從 `unsupported::counts` 取得（crates/oh-my-moda-agent/src/plugin.rs:42-45）。
+
+merge main 後的 2 個編譯錯誤（`McpServerEntry` 缺 `headers_helper` 欄位、`McpServer::new` 缺第 5 參數 `source`）已修正，`oh-my-moda-cli` 與 `oh-my-moda-agent` `cargo check` 均 PASS；QUICK PASS 三項測試（d276、sa134、sa384）皆 PASS。checks.md：無衝突標記、無備份／暫存檔、無 crates/ 以外的 .rs、無對 scripts／hooks／.claude／.github／AGENTS.md 的改動、無憑證。中途出現的 lint 失敗（install.rs `run` 單一函式超過 100 行）與 3 項測試新失敗，皆在後續 commit（拆分子函式、同步測試斷言、merge main 並修編譯）中修正，頭版 ec811c1988 為合併後狀態。
+
+**備註：**
+- validate.rs 目錄模式會呼叫兩次 `mcp::load`（`check_dir` 與 `mcp_count` 統計），略重複，不影響正確性；後續重構時可合併。

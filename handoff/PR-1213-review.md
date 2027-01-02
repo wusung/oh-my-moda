@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1213-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d3aa8fef52d06241a745a728bc5191e93e76ad7d
+**Review：** PASS
+
+SA-069（PR #1213，head d3aa8fef52）已全讀：合併單、checks.md、files.txt、PR.diff，以及 worktree 中 purge.rs、notes.rs、sa069_purge_no_data.rs 與 sa344/sa089 相關測試皆已核對。
+
+判定要點：
+- `run_purge_path`（purge.rs）：`all_items.is_empty() && notes.background_running.is_empty()` 時以 stderr 印 `No ommd project data found for <絕對路徑> under <data_dir>.`，僅在 `notes.has_remaining()` 為真時呼叫 `print_remaining()`，再 `exit(1)`；完全無資料時 stdout 保持空，符合 AC-069-05、FR-069-06。有執行中背景工作時走 `println!` + `print_remaining()` + `return`，維持 exit 0 現行行為。
+- `--all` 分支未動，全無資料維持 exit 0（PM 裁決）。
+- 採用 `memory_dir::project_key_for` 並移除本地重複定義；`discover_all_projects` 新增 `old_project_key_for` 回退，兩函式均存在於 tool/memory_dir.rs。與 main 的衝突已以 `git merge main` 解決，未採 main 的 `path does not exist` + stdout 輸出分支，AC-069-05 行為保留。
+- 新增 sa069_purge_no_data.rs（已依字母序登記 main.rs）：涵蓋路徑不存在、存在但無資料（-y/--dry-run/-i）、目錄已刪但條目在（AC-069-19）、無 cwd 會話對照、有 cwd 會話刪除（exit 0）、running 背景工作（exit 0）；每案斷言結束碼、stderr 訊息、stdout 為空、snapshot 前後不變。
+- 既有斷言已依規格改：sa344_purge_entries:63,201、sa344_purge_background:179、sa089_purge_sessions:213,386-389、sa344_purge_tool_results:72-80、SA-089.sh:79 均改為 code(1) 並比對新訊息，保留 `Kept N` 檢查。
+- checks.md：無重複巢狀目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 異動、無 handoff/ 異動（merge-guard 合規）。
+- 驗證：合併單註明 `cargo check -p oh-my-moda-cli --tests` QUICK PASS；CI run 53154891396 的 65 項 purge 相關測試全過（含 sa069 4 項、sa089、sa344 四檔）。
+
+**備註：**
+- CI run 53145805607 `sa305_mcp_tools::ac07_tools_list_is_bounded_by_mcp_timeout` 失敗屬 SA-305 範圍（MCP tools/list 計時），與本次 purge 變更無因果，本 PR 未動，不列為 FAIL；重推後再次失敗由 SA-305 負責方 triage（合併單已註明）。
+- docs/usage.md:4867「備份仍含已移除的條目，可能有金鑰」為既有文件內容，非本 PR 新增，亦非憑證本身，不列為問題。
+- sa069_purge_no_data.rs 註解說「路徑編碼規則與 purge.rs::project_key_for 一致」，實際測試用簡化編碼；≤200 字元路徑與 memory_dir 版結果相同，不影響判定（文件小錯，不列為 FAIL）。

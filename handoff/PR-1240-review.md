@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1240-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f2628923cd31d147635df5304f5ab506416d3a0a
+**Review：** PASS
+
+SA-195 第 1 批（TaskCreate／TaskGet／TaskUpdate／TaskList 與持久化），head f2628923 共 15 commit，1279+/9- 行，僅動 crates/oh-my-moda-{agent,config,cli} 與 docs/usage.md、docs/notes/swe/SA-195.md，未觸碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無衝突標記、無實際憑證（docs/usage.md:4919 為 CLAUDE_CODE_CLIENT_KEY 環境變數說明，且此 PR 未動該行）。
+
+先前審查的兩項缺陷已於本 head 修正：`create_task` 的 `next_id` 已移入 `with_lock` 內（task_store.rs:854-855，避免並行建立讀到同一 max id，符合 NFR-195-03）；`env_list_dir` 在 `ensure_dir` 前以 `safe_name` 驗證清單名稱（task_store.rs:699-702，拒絕 `../` 路徑遍歷）；`task_tools_found_by_name` 測試不再讀 `*_ENABLE_TASKS`（agent/tests.rs:141-144）。驗收條件 AC-195-03／04／06（compaction 攤平携帶 task 清單，carry.rs 與 loop_/compact_carry.rs 已加 `tasks` 欄位）／07（`CLAUDE_CODE_TASK_LIST_ID` 共享清單）／08（schema_version、tmp＋rename、flock／跨平台鎖）皆已實作，並有 lib 測試、agent 整合測試與 CLI 整合測試；本地 `quick_test.py check` QUICK PASS，CI `oh-my-moda-agent --lib task` 55 passed／0 failed（run 53279271988），故不以「測試會失敗」作 FAIL 理由。
+
+**備註：**
+- `task_update.rs:1000` `parse_status` 將未知 status 靜默視為 `deleted`；工具呼叫路徑會被 `input_schema` enum 擋下，直接呼叫 `update_task` 仍可能誤刪，建議後續收斂。
+- `list_tasks` 遇不可解析的 `.json` 會靜默跳過而非回錯誤（NFR-195-02「損毀回錯誤」僅由 `read_task` 保證）。
+- `head f2628923` 已包含先前 lead 審查六項與 review agent FAIL 的全部修正（四工具預設註冊、`ENABLE_TASKS=0` 只留 todowrite、`compact/carry` 攤平 task 清單、非 Unix 平台持久化鎖、cli sa195 整合測試），CI 綠燈；單中「暫緩合併：lead 審查不通過」係針對較早 head 的註記，現狀已無前述缺陷。
