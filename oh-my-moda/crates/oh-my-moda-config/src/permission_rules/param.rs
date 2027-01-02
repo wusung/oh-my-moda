@@ -20,7 +20,7 @@ const FIELDS: &[(&str, &[&str])] = &[
     ("exitworktree", &["action", "discard_changes"]),
     ("getsubagent", &["subagent_id"]),
     ("glob", &["pattern"]),
-    ("grep", &["pattern"]),
+    ("grep", &["pattern", "head_limit", "-i", "offset", "-A", "-B", "-C", "context", "-n", "-o", "multiline"]),
     ("listmcpresources", &["server"]),
     ("mcpevents", &["server", "event", "arguments", "description", "timeout_ms"]),
     ("memory", &["conversation"]),
