@@ -17,6 +17,10 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 
 ROOT="$SB/acc-d048"; rm -rf "$ROOT"; mkdir -p "$ROOT/home/.claude" "$ROOT/proj" "$ROOT/out" "$ROOT/req" || exit 2
 export HOME="$ROOT/home"; cd "$ROOT/proj" || exit 2
+# D-390：API 錯誤的 subtype 改為 success。部署版含該 commit 才要求新值，之前的版本新舊都接受（is_error、結束碼照查）。
+BUILD=$(OMMD_BASE_URL=http://127.0.0.1:1 timeout 60 "$BIN" doctor </dev/null 2>&1 | head -200 | sed -n 's/^Commit: \([0-9a-f]\{12,\}\).*/\1/p' | head -1)
+if [ -n "$BUILD" ] && git -C /home/ubuntu/Workspace/oh-my-moda/oh-my-moda merge-base --is-ancestor 1bb91b53e "$BUILD" 2>/dev/null; then export D390_SUBTYPES='success'; else export D390_SUBTYPES='success|error_during_execution'; fi
+echo "INFO 部署版 commit=${BUILD:-未知}；API 錯誤接受的 subtype：$D390_SUBTYPES"
 export OMMD_API_KEY="d048-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 echo '{}' > "$HOME/.claude/settings.json"; SCEN="$ROOT/scenario.json"; OUT="$ROOT/out"
 
@@ -88,7 +92,7 @@ run() { local tag=$1 sc=$2 fmt=$3
 chk() { local id=$1 d=$2 re=$3
   case $FMT in
     text) [ "$RC" -ne 0 ] && grep -qiE "$re" "$OUT/$TAG.out" && ok "$id" "$d：text rc=$RC，輸出「$(grep -iE -m1 "$re" "$OUT/$TAG.out" | cut -c1-160)」" || ng "$id" "$d：text rc=$RC 輸出=「$OUTX」" ;;
-    *) [ "$(jq -r '.is_error' <<<"${RES:-null}")" = true ] && [ "$(jq -r '.subtype' <<<"${RES:-null}")" != success ] && grep -qiE "$re" <<<"$RES" \
+    *) [ "$(jq -r '.is_error' <<<"${RES:-null}")" = true ] && [ "$RC" = 1 ] && [[ "$(jq -r '.subtype' <<<"${RES:-null}")" =~ ^($D390_SUBTYPES)$ ]] && grep -qiE "$re" <<<"$RES" \
          && ok "$id" "$d：$FMT rc=$RC result=$RES" || ng "$id" "$d：$FMT rc=$RC result=${RES:-無 result} 文字=「$OUTX」" ;;
   esac
 }
