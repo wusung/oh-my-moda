@@ -61,4 +61,10 @@ D-447 的後續修正：合併檢查通過的 PR 要真的合得進去，合不�
 
 **限制遵守：** 不改 `crates/`；不本地 cargo check／test（全套由 CI 判定）；不合併、不移除 worktree、不直接執行 gh；不 prompt platform 或 coordinator；不載入 skill（例外：oh-my-moda-workflow 查流程規則）；所有指令已以 Bash tool 實際執行並貼真實輸出。
 
+### Lead 審查 `2a2f76e33a`（2027-01-02）：先合入，剩三項後續（本 PR 不改）
+
+1. 根因節第 1 項沒做：worker 未在逐支檢查之間回頭查持有者，預期仍約一輪（約 28 分鐘）合一支。
+2. 第 4 項沒做：合併指令未排在推送清單最前面。
+3. `release_slot` 在 conflict、暫緩兩條路徑沒有排除 `--status`／唯讀模式（要求是不寫檔）。
+
 **下一步：** 推進器規則 10b-pr 開 review tab 審查；merge-guard、CI、review 都通過後由 `pr-merge.sh` 合併（由 platform 執行）。PR 仍須 review／CI／合併，由其他角色接手，此處不寫 `**Done：**`。
