@@ -40,6 +40,11 @@ impl Fixture {
         fx
     }
 
+    /// 讓遠端的主分支指向 `rev`（`fresh` 只認遠端，D-432）。
+    fn origin_main_at(&self, rev: &str) {
+        self.git(&["update-ref", "refs/remotes/origin/main", &self.hash(rev)]);
+    }
+
     fn isolate(&self, cmd: &mut Command) {
         cmd.current_dir(&self.repo)
             .env("HOME", &self.home)
@@ -184,7 +189,7 @@ fn start_stub() -> (u16, Arc<Mutex<Vec<String>>>) {
     (port, bodies)
 }
 
-/// AC1／AC2：`fresh` 類的五種設定都以主分支為基礎。
+/// AC1／AC2：`fresh` 類的五種設定都以遠端主分支為基礎。
 #[track_caller]
 fn assert_fresh(case: &str, settings: Option<&str>) {
     let fx = Fixture::on_feature("main");
@@ -192,6 +197,7 @@ fn assert_fresh(case: &str, settings: Option<&str>) {
         fx.user_settings(json);
     }
     assert_ne!(fx.hash("main"), fx.hash("feature"));
+    fx.origin_main_at("main");
     fx.assert_base(case, &fx.hash("main"));
 }
 
@@ -263,12 +269,20 @@ fn fresh_falls_back_to_head() {
     fx.assert_base("no default branch", &fx.hash("feature"));
 }
 
+/// D-432：沒有遠端時不採用本機 `main`。
+#[test]
+fn d432_fresh_without_a_remote_uses_head() {
+    let fx = Fixture::on_feature("main");
+    fx.assert_base("no remote", &fx.hash("feature"));
+}
+
 /// AC4：detached HEAD。
 #[test]
 fn detached_head() {
     for (value, rev) in [("fresh", "main"), ("head", "feature")] {
         let fx = Fixture::on_feature("main");
         fx.git(&["checkout", "-q", "--detach"]);
+        fx.origin_main_at("main");
         fx.user_settings(&format!(r#"{{"worktree": {{"baseRef": "{value}"}}}}"#));
         fx.assert_base(value, &fx.hash(rev));
     }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::code_review::target::default_base;
 use tempfile::TempDir;
 
 fn git(env: &ReviewEnv, args: &[&str]) -> String {
@@ -34,14 +35,40 @@ fn fresh_follows_default_branch_order() {
     for name in ["heads/master", "heads/main", "remotes/origin/master", "remotes/origin/main", "remotes/origin/trunk"] {
         expected = commit(&env, name);
         git(&env, &["update-ref", &format!("refs/{name}"), &expected]);
+        let local = name.starts_with("heads/");
         if name.ends_with("trunk") {
             git(&env, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk"]);
         }
         let head = commit(&env, "ahead");
-        assert_eq!(resolve(&env, "fresh").unwrap(), expected, "{name}");
-        assert_eq!(resolve(&env, "  ").unwrap(), expected, "{name}");
+        // D-432：沒有遠端時不採用本機的預設分支。
+        let fresh = if local { &head } else { &expected };
+        assert_eq!(&resolve(&env, "fresh").unwrap(), fresh, "{name}");
+        assert_eq!(&resolve(&env, "  ").unwrap(), fresh, "{name}");
         assert_eq!(resolve(&env, "head").unwrap(), head, "{name}");
     }
+}
+
+/// 功能分支領先本機 `main`、沒有遠端時從 HEAD 開始；多了 `origin/main` 就改用它。
+#[test]
+fn d432_without_a_remote_the_base_is_head() {
+    let (_dir, env) = repo("main");
+    let main = commit(&env, "main");
+    git(&env, &["checkout", "-q", "-b", "feature"]);
+    let head = commit(&env, "feature");
+    assert_eq!(resolve(&env, "fresh").unwrap(), head);
+    // `/code-review` 的比較基準不變。
+    assert_eq!(default_base(&env).unwrap(), "main");
+    git(&env, &["update-ref", "refs/remotes/origin/main", &main]);
+    assert_eq!(resolve(&env, "fresh").unwrap(), main);
+}
+
+#[test]
+fn d432_a_detached_head_without_a_remote_is_the_base() {
+    let (_dir, env) = repo("main");
+    commit(&env, "main");
+    git(&env, &["checkout", "-q", "--detach"]);
+    let head = commit(&env, "detached");
+    assert_eq!(resolve(&env, "").unwrap(), head);
 }
 
 #[test]
