@@ -27,7 +27,7 @@ fn prompt_name_ends_at_first_whitespace() {
 /// 分派的每個分支都要在表內，否則互動模式會回 `Unknown command`。
 #[test]
 fn every_dispatched_command_is_listed() {
-    let source = include_str!("../../slash_commands.rs");
+    let source = include_str!("../mod.rs");
     let arms = source.lines().map(str::trim).filter(|l| l.starts_with("\"/") && l.contains("=>"));
     let mut seen = 0;
     for name in arms.flat_map(|l| l.split("=>").next().unwrap_or("").split('|')) {
