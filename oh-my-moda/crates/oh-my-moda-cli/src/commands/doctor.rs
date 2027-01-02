@@ -207,6 +207,7 @@ fn api_connectivity_line(settings: &Settings) -> String {
             b.key_label()
         ),
         Some(AccessDenied::UntrustedEndpoint(b)) => format!(" (not trusted: set by {}; your API key will not be sent)", b.settings_file.display()),
+        Some(AccessDenied::Other(e)) => format!(" (blocked: {e})"),
         None => String::new(),
     };
     let Some(addr) = endpoint_socket_addr(&endpoint) else {

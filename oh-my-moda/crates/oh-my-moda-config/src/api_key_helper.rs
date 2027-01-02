@@ -82,7 +82,7 @@ impl std::error::Error for HelperError {}
 
 /// 快取狀態：成功值或最後一次失敗，皆帶過期時間。
 /// 失敗結果也快取，讓同一快取週期內的排隊請求共享同一次失敗（FR-181-10）。
-#[derive(Debug)]
+/// Debug 刻意遮蔽 `value`（快取中的憑證不得透過 `{:?}` 洩漏，FR-181-09）。
 struct HelperCache {
     value: Option<String>,
     expires_at: Option<Instant>,
@@ -114,8 +114,19 @@ impl HelperCache {
     }
 }
 
+impl std::fmt::Debug for HelperCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HelperCache")
+            // 快取中的憑證值不得透過 Debug 洩漏（FR-181-09）。
+            .field("value", &self.value.as_ref().map(|_| "<cached>"))
+            .field("expires_at", &self.expires_at)
+            .field("error", &self.error.as_ref().map(|(e, _)| e))
+            .finish()
+    }
+}
+
 /// apiKeyHelper 執行器：持有命令字串、TTL、來源層級與記憶體快取。
-#[derive(Debug)]
+/// Debug 刻意不印快取內容（FR-181-09）。
 pub struct ApiKeyHelper {
     command: Option<String>,
     ttl_ms: u64,
@@ -330,6 +341,18 @@ impl ApiKeyHelper {
 impl Default for ApiKeyHelper {
     fn default() -> Self {
         Self::new(None, DEFAULT_TTL_MS, None)
+    }
+}
+
+impl std::fmt::Debug for ApiKeyHelper {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ApiKeyHelper")
+            .field("command", &self.command.as_deref())
+            .field("ttl_ms", &self.ttl_ms)
+            .field("source_layer", &self.source_layer)
+            // cache 的憑證值由 HelperCache::Debug 遮蔽（FR-181-09）。
+            .field("cache", &self.cache)
+            .finish()
     }
 }
 
