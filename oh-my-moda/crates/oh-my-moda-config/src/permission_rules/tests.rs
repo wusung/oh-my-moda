@@ -289,6 +289,51 @@ fn yaml_target_is_refused_for_writes() {
     assert!(err.contains("YAML"), "應拒絕寫入 YAML 並說明原因：{err}");
 }
 
+// ---------- D-230：.claude/ 目錄權限與符號連結 ----------
+
+#[cfg(unix)]
+#[test]
+fn add_rule_does_not_chmod_existing_claude_dir() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let claude = dir.path().join(".claude");
+    std::fs::create_dir_all(&claude).unwrap();
+    // 以 root 執行時權限設定無效，略過
+    if std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).is_err() {
+        return;
+    }
+    let meta_before = std::fs::metadata(&claude).unwrap();
+    if meta_before.permissions().mode() & 0o777 != 0o755 {
+        return; // 權限無法套用（如 root），略過
+    }
+    let settings = claude.join("settings.local.json");
+    let outcome = add_rule_to_file(&settings, RuleList::Allow, "Read(*)").unwrap();
+    assert_eq!(outcome, AddOutcome::Added);
+    // 既有目錄權限不應被改為 0700
+    let meta_after = std::fs::metadata(&claude).unwrap();
+    assert_eq!(
+        meta_after.permissions().mode() & 0o777,
+        0o755,
+        "既有 .claude/ 權限不應被改為 0700"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn add_rule_rejects_claude_dir_symlink() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = dir.path().join("real_claude");
+    std::fs::create_dir_all(&real).unwrap();
+    let claude = dir.path().join(".claude");
+    std::os::unix::fs::symlink(&real, &claude).unwrap();
+    let settings = claude.join("settings.local.json");
+    let err = add_rule_to_file(&settings, RuleList::Allow, "Read(*)").unwrap_err();
+    assert!(
+        err.contains("符號連結"),
+        "應拒絕 .claude/ 符號連結：{err}"
+    );
+}
+
 // ---------- render_inspection ----------
 
 #[test]

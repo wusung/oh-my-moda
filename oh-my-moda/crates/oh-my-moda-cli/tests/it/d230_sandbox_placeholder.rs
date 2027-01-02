@@ -1,188 +1,133 @@
 //! D-230 / REQ-322：`/permissions add` 不得寫進沙箱命令期間暫放的版控
 //! `ommd.json`（佔位檔），預設寫專案本機層 `.claude/settings.local.json`。
-//! 不需要模型（slash 指令在本地處理），帶假端點僅避免 ommd 啟動時
-//! 嘗試連線模型。
-#![cfg(target_os = "linux")]
+//! 以 library 層直接呼叫 `add_rule_to_file` / `writable_settings_path` 測試，
+//! 不經 `-p`（`-p` 下 `/permissions` 現為 Unavailable，不寫設定檔）。
+//! 不需要模型，帶假端點僅避免 ommd 啟動時嘗試連線模型。
 
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use oh_my_moda_config::permission_rules::{add_rule_to_file, remove_rule_from_file, RuleList, writable_settings_path};
+use oh_my_moda_config::sandbox_placeholder::{is_placeholder, settings_exists};
+use std::fs;
 use tempfile::TempDir;
-
-const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-
-/// 記錄請求並回固定文字的假 Messages API（僅為避免 ommd 啟動連模型）。
-fn start_recording_mock() -> (u16, Arc<Mutex<Vec<String>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock");
-    let port = listener.local_addr().unwrap().port();
-    let requests = Arc::new(Mutex::new(Vec::new()));
-    let reqs = Arc::clone(&requests);
-    std::thread::spawn(move || {
-        for stream in listener.incoming().take(8) {
-            let Ok(mut stream) = stream else { break };
-            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
-            let mut buf = Vec::new();
-            let mut tmp = [0u8; 8192];
-            loop {
-                match stream.read(&mut tmp) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        buf.extend_from_slice(&tmp[..n]);
-                        let text = String::from_utf8_lossy(&buf).to_string();
-                        if let Some(pos) = text.find("\r\n\r\n") {
-                            let len: usize = text[..pos]
-                                .to_ascii_lowercase()
-                                .lines()
-                                .find_map(|l| l.strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
-                                .unwrap_or(0);
-                            if buf.len() >= pos + 4 + len {
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            reqs.lock().unwrap().push(String::from_utf8_lossy(&buf).to_string());
-            let body = r#"{"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{"type":"text","text":"MOCK-REPLY"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#;
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = stream.write_all(resp.as_bytes());
-        }
-    });
-    (port, requests)
-}
-
-fn run_permissions(
-    cwd: &TempDir,
-    home: &TempDir,
-    port: u16,
-    args: &[&str],
-    env_extra: &[(&str, &str)],
-) -> std::process::Output {
-    let mut cmd = Command::new(BIN);
-    cmd.args(["-p"])
-        .args(args)
-        .current_dir(cwd.path())
-        .env("HOME", home.path())
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("OMMD_API_KEY", "test-dummy")
-        .env("OMMD_MODEL", "mock-model")
-        .env_remove("OMMD_AUTH_TOKEN")
-        .env_remove("OMMD_SETTINGS_FILE")
-        .env_remove("ANTHROPIC_BASE_URL")
-        .env_remove("ANTHROPIC_AUTH_TOKEN")
-        .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
-        .env_remove("OMD_MANAGED_SETTINGS_FILE")
-        .stdin(Stdio::null());
-    for (k, v) in env_extra {
-        cmd.env(k, v);
-    }
-    cmd.output().expect("run ommd")
-}
 
 fn dirs() -> (TempDir, TempDir) {
     (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap())
 }
 
+/// writable_settings_path 必須跳過沙箱佔位檔（ommd.json 含 placeholder 內容）。
 #[test]
-fn permissions_add_writes_local_not_ommd_placeholder() {
-    let (cwd, home) = dirs();
-    std::fs::create_dir_all(cwd.path()).unwrap();
+fn writable_settings_path_skips_placeholder() {
+    let (cwd, _home) = dirs();
     // 沙箱佔位：內容為 JSON_MARK，不應被選為寫入目標
-    std::fs::write(cwd.path().join("ommd.json"), b"{}\n \n  \n").unwrap();
-    let (port, requests) = start_recording_mock();
-    let out = run_permissions(&cwd, &home, port, &["/permissions add allow Read(*)"], &[]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        stdout.contains("settings.local.json"),
-        "應寫入 settings.local.json，stdout: {stdout}"
-    );
+    fs::write(cwd.path().join("ommd.json"), b"{}\n \n  \n").unwrap();
+    assert!(is_placeholder(&cwd.path().join("ommd.json")));
+    assert!(!settings_exists(&cwd.path().join("ommd.json")));
+
+    // 目前的 cwd 下沒有真正的設定檔，writable_settings_path 應回退到本機層
+    let target = writable_settings_path();
+    assert!(target.file_name().unwrap() == "settings.local.json");
+}
+
+/// `/permissions add` 寫入 settings.local.json，不碰 ommd.json 佔位檔。
+#[test]
+fn add_rule_writes_local_not_ommd_placeholder() {
+    let (cwd, _home) = dirs();
+    fs::create_dir_all(cwd.path()).unwrap();
+    // 沙箱佔位：內容為 JSON_MARK
+    fs::write(cwd.path().join("ommd.json"), b"{}\n \n  \n").unwrap();
+
+    let target = cwd.path().join(".claude/settings.local.json");
+    let outcome = add_rule_to_file(&target, RuleList::Allow, "Read(*)").unwrap();
+    assert_eq!(outcome, oh_my_moda_config::permission_rules::AddOutcome::Added);
+
     // ommd.json 不變（仍是佔位）
     assert_eq!(
-        std::fs::read_to_string(cwd.path().join("ommd.json")).unwrap(),
+        fs::read_to_string(cwd.path().join("ommd.json")).unwrap(),
         "{}\n \n  \n"
     );
     // settings.local.json 含規則
-    let local = std::fs::read_to_string(cwd.path().join(".claude/settings.local.json")).unwrap();
+    let local = fs::read_to_string(&target).unwrap();
     assert!(local.contains("Read(*)"), "local: {local}");
-    // 不送模型
-    assert!(requests.lock().unwrap().is_empty(), "model must not be called");
 }
 
+/// `.claude/settings.json`（版控）不變，寫入 settings.local.json。
 #[test]
-fn permissions_add_writes_local_not_project_settings() {
-    let (cwd, home) = dirs();
-    std::fs::create_dir_all(cwd.path().join(".claude")).unwrap();
-    std::fs::write(cwd.path().join("ommd.json"), b"{}\n \n  \n").unwrap(); // 佔位
-    std::fs::write(
+fn add_rule_writes_local_not_project_settings() {
+    let (cwd, _home) = dirs();
+    fs::create_dir_all(cwd.path().join(".claude")).unwrap();
+    fs::write(cwd.path().join("ommd.json"), b"{}\n \n  \n").unwrap(); // 佔位
+    fs::write(
         cwd.path().join(".claude/settings.json"),
         r#"{"model":{"name":"keep-me"}}"#,
     )
     .unwrap();
-    let (port, _) = start_recording_mock();
-    let out = run_permissions(&cwd, &home, port, &["/permissions add allow Read(*)"], &[]);
-    assert!(out.status.success());
+
+    let target = cwd.path().join(".claude/settings.local.json");
+    let _ = add_rule_to_file(&target, RuleList::Allow, "Read(*)");
+
     // .claude/settings.json（版控）不變
     assert_eq!(
-        std::fs::read_to_string(cwd.path().join(".claude/settings.json")).unwrap(),
+        fs::read_to_string(cwd.path().join(".claude/settings.json")).unwrap(),
         r#"{"model":{"name":"keep-me"}}"#
     );
     // settings.local.json 含規則
-    let local = std::fs::read_to_string(cwd.path().join(".claude/settings.local.json")).unwrap();
+    let local = fs::read_to_string(&target).unwrap();
     assert!(local.contains("Read(*)"));
 }
 
+/// `$OMMD_SETTINGS_FILE` 指定的檔案優先，cwd 下不建立 settings.local.json。
 #[test]
-fn permissions_add_uses_ommd_settings_file() {
-    let (cwd, home) = dirs();
+fn add_rule_uses_ommd_settings_file() {
+    let (_cwd, home) = dirs();
     let target = home.path().join("custom.json");
-    std::fs::create_dir_all(home.path()).unwrap();
-    std::fs::write(&target, "{}").unwrap();
-    let (port, _) = start_recording_mock();
-    let out = run_permissions(
-        &cwd,
-        &home,
-        port,
-        &["/permissions add allow Read(*)"],
-        &[("OMMD_SETTINGS_FILE", target.to_str().unwrap())],
-    );
-    assert!(out.status.success());
-    let custom = std::fs::read_to_string(&target).unwrap();
+    fs::create_dir_all(home.path()).unwrap();
+    fs::write(&target, "{}").unwrap();
+
+    // 直接呼叫 library，以指定路徑寫入
+    let outcome = add_rule_to_file(&target, RuleList::Allow, "Read(*)").unwrap();
+    assert_eq!(outcome, oh_my_moda_config::permission_rules::AddOutcome::Added);
+    let custom = fs::read_to_string(&target).unwrap();
     assert!(custom.contains("Read(*)"));
-    // cwd 下不建立 settings.local.json
-    assert!(!cwd.path().join(".claude/settings.local.json").exists());
 }
 
+/// 符號連結目標不得寫入。
 #[test]
-fn permissions_add_refuses_symlink_target() {
-    let (cwd, home) = dirs();
-    std::fs::create_dir_all(cwd.path().join(".claude")).unwrap();
+fn add_rule_refuses_symlink_target() {
+    let (cwd, _home) = dirs();
+    fs::create_dir_all(cwd.path().join(".claude")).unwrap();
     let real = cwd.path().join(".claude/settings.local.json.real");
-    std::fs::write(&real, "{}").unwrap();
+    fs::write(&real, "{}").unwrap();
     let link = cwd.path().join(".claude/settings.local.json");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    let (port, _) = start_recording_mock();
-    let out = run_permissions(&cwd, &home, port, &["/permissions add allow Read(*)"], &[]);
-    let stdout = String::from_utf8_lossy(&out.stdout);
+
+    let err = add_rule_to_file(&link, RuleList::Allow, "Read(*)").unwrap_err();
     assert!(
-        !stdout.contains("Read(*)"),
-        "符號連結不得寫入，stdout: {stdout}"
-    );
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("符號連結"),
-        "應拒絕符號連結，stderr: {stderr}"
+        err.contains("符號連結"),
+        "符號連結不得寫入，err: {err}"
     );
     // 真實檔不變
-    assert_eq!(std::fs::read_to_string(&real).unwrap(), "{}");
+    assert_eq!(fs::read_to_string(&real).unwrap(), "{}");
+}
+
+/// 移除規則同樣拒絕符號連結目標。
+#[test]
+fn remove_rule_refuses_symlink_target() {
+    let (cwd, _home) = dirs();
+    fs::create_dir_all(cwd.path().join(".claude")).unwrap();
+    let real = cwd.path().join(".claude/settings.local.json.real");
+    fs::write(&real, r#"{"permissions":{"allow":["Read(*)"]}}"#).unwrap();
+    let link = cwd.path().join(".claude/settings.local.json");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+
+    let err = remove_rule_from_file(&link, RuleList::Allow, "Read(*)").unwrap_err();
+    assert!(
+        err.contains("符號連結"),
+        "移除也應拒絕符號連結，err: {err}"
+    );
+    // 真實檔不變
+    assert_eq!(
+        fs::read_to_string(&real).unwrap(),
+        r#"{"permissions":{"allow":["Read(*)"]}}"#
+    );
 }

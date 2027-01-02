@@ -53,13 +53,13 @@ fn missing_file_is_not_placeholder() {
     assert!(!settings_exists(&path));
 }
 
+#[cfg(unix)]
 #[test]
 fn symlink_is_not_placeholder_even_if_target_matches() {
     let dir = tempfile::tempdir().unwrap();
     let real = dir.path().join("real.json");
     std::fs::write(&real, b"{}\n \n  \n").unwrap();
     let link = dir.path().join("ommd.json");
-    #[allow(unused_mut)]
     let _ = std::os::unix::fs::symlink(&real, &link);
     assert!(!is_placeholder(&link));
 }

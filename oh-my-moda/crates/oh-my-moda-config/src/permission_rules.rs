@@ -514,11 +514,24 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
         .map_err(|e| format!("無法序列化 settings：{e}"))?;
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
-            // .claude/ 目錄新建時設為 0700（cfg(unix)）
+            // 拒絕 .claude/ 目錄為符號連結，避免寫入連結指向的其他位置（比照 local_rules::reject_links）
             #[cfg(unix)]
             if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
+                if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+                    return Err(format!(
+                        "{} 是符號連結，不寫入設定檔",
+                        parent.display()
+                    ));
+                }
+            }
+            let newly_created = !parent.exists();
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
+            // .claude/ 目錄新建時設為 0700（cfg(unix)；既有目錄不改權限）
+            #[cfg(unix)]
+            if newly_created
+                && parent.file_name().and_then(|n| n.to_str()) == Some(".claude")
+            {
                 let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
             }
         }
@@ -561,6 +574,18 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
 pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<bool, String> {
     if !crate::link_registry::exists(path) {
         return Ok(false);
+    }
+    // 拒絕 .claude/ 目錄為符號連結（比照 local_rules::reject_links）
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
+            if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+                return Err(format!(
+                    "{} 是符號連結，不寫入設定檔",
+                    parent.display()
+                ));
+            }
+        }
     }
     // 拒絕符號連結：避免寫進連結指向的其他位置（REQ-322 / D-230）
     if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
