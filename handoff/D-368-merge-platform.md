@@ -32,3 +32,5 @@ ea93aa83eb D-368: callsites.json 隨 internal_git_command 遷移下修 spawn 清
 - CI lint job=lint 重跑預期 PASS；cargo test 與完整 lint 由 CI 全套判定
 
 PR 保持開著，重推後同一張 PR 更新、重新 review；不合併、不移除 worktree、不直接執行 gh、不 prompt platform。
+
+**已合入：** PR #1195 edf68dfc5dbaf68699bd4ff205d04dc0c2a2d863（pr_merge.py）

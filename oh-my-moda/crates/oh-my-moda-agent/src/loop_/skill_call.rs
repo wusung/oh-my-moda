@@ -118,12 +118,24 @@ impl AgenticLoop {
     }
 
     /// 工具結果的文字。`Skill` 為純文字並暫存後續內容；`StructuredOutput` 與 `AskUserQuestion` 為純文字；其他工具為 JSON。
+    /// `Agent` 工具結果用掃描後純文字並加 `[Subagent hand-back]` 框架（REQ-404 FR-404-03），供模型訊息與會話紀錄；
+    /// 畫面顯示由呼叫端（`tool_call.rs`）另行用原 JSON 呈現。
     pub(super) fn tool_result_text(&mut self, tool_name: &str, result: Value) -> String {
         if tool_name == structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
             return structured_output::result_text(&result);
         }
         if let (ask_user_question::NAME, Value::String(text)) = (tool_name, &result) {
             return text.clone();
+        }
+        if tool_name == "Agent" {
+            if let Some(output) = result.get("output").and_then(Value::as_str) {
+                let agent_id = result
+                    .get("subagent_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                return crate::subagent::output_scan::frame(output, agent_id);
+            }
+            return result.to_string();
         }
         if tool_name != SKILL_TOOL_NAME {
             return result.to_string();

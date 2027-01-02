@@ -4,6 +4,7 @@
 //! 使用者層檔案時也視為使用者檔；managed 與其他 `--settings` 永不作為重置目標。
 use anyhow::{bail, Context, Result};
 use oh_my_moda_config::auto_mode::CATEGORIES;
+use oh_my_moda_config::file_update::in_place;
 use oh_my_moda_config::managed_path::managed_settings_path;
 use oh_my_moda_config::settings::candidate_settings_paths;
 use oh_my_moda_ui::stdin_gate::ask_line;
@@ -20,9 +21,8 @@ const AUTOMODE_KEY: &str = "autoMode";
 ///
 /// 無 `-y` 且非互動環境時拒絕執行（AC-067-04）。所有使用者設定檔皆無 `autoMode` 區段時為無害 no-op（AC-067-05）。
 /// 重置只操作使用者設定檔；managed 與非使用者層的 `--settings` 的 autoMode 規則不動，並在重置時說明仍有效（FR-067-12 / AC-067-16）。
-/// 順序：先讀取並檢查所有檔案（任何一檔不能處理時，全部不改），再原子寫入。
-/// 寫入：暫存檔放在實際檔案的同一目錄，建立時即鎖定與原檔相同權限（不先寫入再改權限）；
-/// 符號連結寫到連結指向的檔，連結本身保留。
+/// 順序：先讀取並檢查所有檔案（任何一檔不能處理時，全部不改），再逐檔原地寫入（D-375）：
+/// inode 與權限不變，符號連結寫到連結指向的檔。
 pub(crate) fn run(args: ResetArgs) -> Result<()> {
     let files = user_settings_files();
     if files.is_empty() {
@@ -277,23 +277,7 @@ fn yaml_has_comment(text: &str) -> bool {
     false
 }
 
-/// 產生與目標檔案同目錄的暫存檔路徑。
-fn atomic_tmp_path(path: &Path) -> Result<PathBuf> {
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let tmp = parent.join(format!(
-        ".{}.tmp.{}",
-        path.file_name().unwrap_or_default().to_string_lossy(),
-        std::process::id()
-    ));
-    Ok(tmp)
-}
-
-/// 原子寫入設定檔：在實際檔案的同目錄建立暫存檔再 rename。
-/// 符號連結：寫到連結指向的檔，連結本身保留。
-/// 權限：暫存檔建立時即與原檔相同，不先寫入再改權限。
+/// 原地寫回設定檔（D-375）：inode、權限不變；符號連結寫到它指向的檔。
 fn write_settings_file(path: &Path, value: &Value, is_yaml: bool) -> Result<()> {
     // 解析符號連結與相對路徑，寫入實際檔案；連結本身不動。
     let real = path
@@ -306,31 +290,8 @@ fn write_settings_file(path: &Path, value: &Value, is_yaml: bool) -> Result<()> 
         serde_json::to_string_pretty(value)
             .with_context(|| format!("無法序列化設定檔：{}", path.display()))?
     };
-    let tmp_path = atomic_tmp_path(&real)?;
-    #[cfg(unix)]
-    {
-        use std::fs::OpenOptions;
-        use std::os::unix::fs::{PermissionsExt, OpenOptionsExt};
-        // 暫存檔建立時即鎖定與原檔相同權限（OpenOptions::mode 於 open 時就指定 mode，
-        // 不會先以 umask 預設權限建檔再補改權限，消除權限變寬的空窗）。
-        let mode = fs::metadata(&real)?.permissions().mode();
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(mode)
-            .open(&tmp_path)
-            .with_context(|| format!("無法建立暫存檔：{}", tmp_path.display()))?;
-        file
-            .write_all(content.as_bytes())
-            .with_context(|| format!("無法寫入暫存檔：{}", tmp_path.display()))?;
-    }
-    #[cfg(not(unix))]
-    {
-        fs::write(&tmp_path, &content)
-            .with_context(|| format!("無法建立暫存檔：{}", tmp_path.display()))?;
-    }
-    fs::rename(&tmp_path, &real)
-        .with_context(|| format!("無法將暫存檔重命名為設定檔：{}", path.display()))?;
+    let written = in_place::overwrite(&real, content.as_bytes(), None)
+        .with_context(|| format!("無法寫入設定檔：{}", path.display()))?;
+    anyhow::ensure!(written, "設定檔已不存在：{}", path.display());
     Ok(())
 }

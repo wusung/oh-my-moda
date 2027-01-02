@@ -16,7 +16,10 @@ pub(super) fn print_failure(
     }
     match output_format {
         "json" | "stream-json" => {
-            let subtype = if msg.contains("maximum iterations") {
+            // D-390：API 錯誤照 Claude Code 為 `success`＋`is_error`；須先於文字比對，端點訊息可能含任何字串。
+            let subtype = if oh_my_moda_agent::api_error::is_api_error(e) {
+                "success"
+            } else if msg.contains("maximum iterations") {
                 "error_max_turns"
             } else {
                 "error_during_execution"

@@ -2,18 +2,25 @@
 **From:** 推進器（scripts/py/main_sync.py，規則 0）
 **To:** coordinator
 **Assignee:** coordinator
-**Background:** 2026-12-31 07:57:10 本機 main 無法自動同步 origin/main（2026-12-10 起推進器規則 0 每 180 秒同步一次；本機 main 落後時推進器與 hooks 會繼續跑舊腳本）。
+**Background:** 2027-01-02 14:54:11 本機 main 無法自動同步 origin/main（2026-12-10 起推進器規則 0 每 180 秒同步一次；本機 main 落後時推進器與 hooks 會繼續跑舊腳本）。
 同一個 origin/main sha 只寫一次；前一版見 `git -C /home/ubuntu/Workspace/oh-my-moda log -p -- handoff/MAIN-SYNC-FAIL-coordinator.md`。
-**原因：** 主 working tree 未提交改動擋住本機 main 同步（error: Your local changes to the following files would be overwritten by merge: scripts/tests/test_work_time.py Please commit your changes or stash them before you merge. Aborting）：請 triage 清理
-**origin/main：** 4fb9e05124a1a776302f5798eec623a05de4ddda
-**本機 main：** 90f2c42fe28a0f131994a166b35945ba8b62870e
+**原因：** 主 working tree 未提交改動擋住本機 main 同步（error: Your local changes to the following files would be overwritten by merge: docs/usage.md Please commit your changes or stash them before you merge. Aborting）：請 triage 清理
+**origin/main：** db55f19c1328ea5ae7a72b12630cf4e0fdce041f
+**本機 main：** 607629667e972abef0f04e059783adbcfe85c281
 **本機有、GitHub 沒有的 commit（前 10）：**
-- 90f2c42fe D-337 backlog：PR #1055 已合入 main afd6708be，等部署驗收
+- 607629667e 驗收回歸 897ed6509e: FAIL 42
+- 69b6cc8d08 handoff: 自動提交 4 張交接單（pump 規則 11）
 **GitHub 有、本機沒有的 commit（前 10）：**
-- 4fb9e0512 Merge pull request #1046 from wusung/D-334-work-time
-- ca76f9f39 D-334: 補寫 swe-20262718 修正筆記
-- 70fcf12b0 flow: work_time.py 修正 claude ts_method 與 report 格式（修復 test_work_time 失敗）\n\n- claude_session 設置 ts_method="legacy"（Claude Code 使用舊間隔算法）\n- test_work_time.py 調整匹配方式：line.startswith("| nim/x |") → "| nim/x |" in line（因 report() 新增「算法」欄，表格格式已變）\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>
-- fc56dfa01 flow: work_time.py 支援 D-334 時間戳耗時算法（coordinator 流程腳本）\n\nscripts/py/work_time.py 改用 ommd messages.jsonl 的 timestamp 欄位計算模型與工具耗時（D-334 已部署）：\n- epoch() 支援數字 timestamp（goal 事件，不可改型別）與 ISO 字串\n- ommd_sessions() 自動偵測 messages.jsonl 是否有 timestamp：有則用相鄰間隔算法（assistant→模型，tool_result→工具），無則用舊算法（api_duration_ms＋patrol.log overlap）\n- 新增 ts_method 欄位：timestamp／legacy／mixed，兩種算法結果分開標示，不可混在同一欄比較\n- report() 表頭新增「算法」欄，按 ts_method 分組顯示；--list 同樣輸出 ts_method\n- 舊紀錄無 timestamp 時仍用現在的算法，goal 事件的 timestamp 是數字，另外處理（跳過間隔計算）\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>
+- db55f19c13 Merge pull request #1209 from wusung/SA-416-swe-20262775
+- f313052875 Merge branch 'main' into SA-416-swe-20262775
+- 7c31ef2914 SA-416: 補 2027-01-01 swe-20263002 修正筆記（main 衝突退回項目、根因、教訓）
+- d29e492c8b Merge branch 'main' into SA-416-swe-20262775
+- cbc4c18e71 Merge branch 'main' into SA-416-swe-20262775
+- 4cc699bf46 SA-416: 移除進 PR 的 handoff 交接單，補修正單筆記
+- 01c8ca811c SA-416: 合併 main 並解決衝突（handoff 與 tests/it/main.rs 註冊模組）
+- 1c8991123f SA-416: 回報放行完成，PR #1209 已開，等待審查與 CI
+- 91a636b3fb Merge branch 'TESTLIST-anchors' into SA-416-swe-20262775
+- d29c4990f5 Merge branch 'main' into SA-416-swe-20262775
 **Scope:** 只處理本機 main 與 origin/main 的同步；不得 stash／reset --hard／丟棄主 tree 的未提交改動。
 **Acceptance Criteria:** `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/main_sync.py --root /home/ubuntu/Workspace/oh-my-moda` 最後一行為 `MAIN-SYNC OK …`。
 **Steps:**

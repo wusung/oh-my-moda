@@ -38,3 +38,5 @@ d385f960e7 D-411: 模型用戶端送出前檢查 deniedModels
 本輪驗證：QUICK PASS oh-my-moda-cli d411_：13 項通過（run 53126038391）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1176 6898e4ac2f8c4ba63d991740e362f58f32ff7112（pr_merge.py）

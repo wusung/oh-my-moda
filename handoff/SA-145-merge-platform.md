@@ -49,3 +49,5 @@ commit（main..HEAD）：
 marketplace 目錄不輸出三段；--strict 不變。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1215 5a090f4cebfb60d74e0b6332239726428f63280d（pr_merge.py）

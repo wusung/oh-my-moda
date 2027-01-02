@@ -38,6 +38,9 @@ pub struct McpServerConfig {
     /// HTTP/SSE 標頭
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    /// 動態標頭產生命令（`headersHelper`，REQ-396）；stdio 忽略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers_helper: Option<String>,
     /// 所在範圍（local|user|project）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,

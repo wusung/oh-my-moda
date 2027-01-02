@@ -14,6 +14,7 @@ mod client;
 mod connection;
 mod era;
 mod events;
+mod headers_helper;
 mod http;
 mod modern;
 mod outcome;
@@ -29,7 +30,7 @@ mod transport;
 mod ws;
 
 pub use child_registry::{is_exiting, shutdown_all};
-pub use client::{McpClient, CLIENT_NAME, PROTOCOL_VERSION};
+pub use client::{McpClient, ResendCheck, CLIENT_NAME, PROTOCOL_VERSION};
 pub use events::{McpEvent, McpEventKind, McpEventSink};
 pub use pool::McpClientPool;
 pub use server_error::McpServerError;
