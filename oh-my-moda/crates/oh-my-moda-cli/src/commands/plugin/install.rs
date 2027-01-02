@@ -6,7 +6,7 @@ use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::{printable, printable_json};
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
-use std::path::Path;
+use std::path::{Component, Path};
 use std::time::Duration;
 
 /// 外掛安裝命令的壁鐘逾時（秒）。
@@ -72,6 +72,8 @@ pub(crate) async fn run(
     _mcp_config: &McpConfig,
 ) {
     let mut agent = build_agent(args);
+
+    reject_parent_dir_source(&plugin);
 
     let plugin_path = std::path::Path::new(&plugin);
     // git 位址（REQ-125）以 repo 名稱為外掛名稱、位址為來源；其餘解析 plugin[@marketplace] 規格
@@ -165,6 +167,22 @@ fn display_name(path: &Path, name: &str) -> String {
         return name.to_string();
     }
     dir_name(path).unwrap_or_else(|| name.to_string())
+}
+
+/// D-445：來源路徑的最後一段為 `..`（`..`、`a/..`、`../..`、`../`）時拒絕安裝，
+/// 結束碼 1，不 clone、不下載、不搬檔、不執行 install 命令、不寫 registry。
+/// `.`、`./x`、`../x` 不拒絕（`.` 為既有用法，由 SA-063 依賴）。
+fn reject_parent_dir_source(plugin: &str) {
+    if matches!(
+        Path::new(plugin).components().last(),
+        Some(Component::ParentDir)
+    ) {
+        eprintln!(
+            "Error: PLG_INSTALL_NAME 外掛名稱不能使用：{}",
+            oh_my_moda_config::printable::printable(plugin)
+        );
+        std::process::exit(1);
+    }
 }
 
 /// 名稱會用在路徑與指稱外掛：拒絕空字串、`.`、`..`，以結束碼 1 結束。

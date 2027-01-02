@@ -336,6 +336,7 @@ mod d428_forged_gitfile;
 // d442
 // d443
 mod d444_plan_prompt_tool_write;
+mod d445_plugin_install_dotdot;
 mod doctor;
 mod fork_session;
 mod from_pr;
