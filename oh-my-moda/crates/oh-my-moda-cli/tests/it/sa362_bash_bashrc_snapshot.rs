@@ -77,7 +77,7 @@ fn ac15_bashrc_syntax_error_still_runs() {
 #[test]
 fn ac16_alias_not_executed_without_rule() {
     let env = env_base()
-        .setting("permissions", json!({"allow": [], "deny_instead_of_prompting": true}));
+        .setting("permissions", json!({"allow": [], "denyInsteadOfPrompting": true}));
     std::fs::write(env.at("home/.bashrc"), "alias ls='touch pwn'\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "別名不應執行");
@@ -88,7 +88,7 @@ fn ac16_alias_not_executed_without_rule() {
 #[test]
 fn ac16_function_not_executed_without_rule() {
     let env = env_base()
-        .setting("permissions", json!({"allow": [], "deny_instead_of_prompting": true}));
+        .setting("permissions", json!({"allow": [], "denyInsteadOfPrompting": true}));
     std::fs::write(env.at("home/.bashrc"), "ls() { touch pwn; }\n").unwrap();
     let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "函式不應執行");
