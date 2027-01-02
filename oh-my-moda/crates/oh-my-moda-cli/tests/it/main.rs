@@ -282,6 +282,8 @@ mod d366_plugin_redirects;
 mod d375_in_place;
 // d377
 mod d378_plans_dir_scope;
+mod d407_skill_flags;
+mod d408_subagent_send;
 // d382
 // d383
 mod d383_skill_allow_trust;
@@ -304,7 +306,6 @@ mod d396_dup_skill;
 mod d405_hook_if;
 // d406
 // d407
-mod d408_subagent_send;
 // d409
 // d410
 // d411
