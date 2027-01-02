@@ -304,8 +304,8 @@ fn project_local_api_key_helper_stripped_before_merge_and_record() {
         ("custom", "cli.json", json!({"apiKeyHelper": null})),
         ("user", "u.json", json!({"model": "m"})),
     ]);
-    assert_eq!(l.2.settings.api_key_helper, None, "project 層命令不得殘留：{:?}", l.2.settings.api_key_helper);
-    assert!(!l.2.settings.layer_keys.has("apiKeyHelper"), "project/local 的 apiKeyHelper 不得進入 layer_keys：{w:?}");
+    assert_eq!(l.2.api_key_helper, None, "project 層命令不得殘留：{:?}", l.2.api_key_helper);
+    assert!(!l.2.layer_keys.has("apiKeyHelper"), "project/local 的 apiKeyHelper 不得進入 layer_keys：{w:?}");
     assert_eq!(l.2.model_origins.api_key_helper.as_ref().map(|o| o.layer.as_str()), Some("custom"),
                "來源必須與最終值同層：{:?}", l.2.model_origins.api_key_helper);
     assert!(w.iter().any(|x| x.contains("apiKeyHelper") && x.contains("已忽略")), "應有 project/local 忽略警告：{w:?}");
@@ -318,7 +318,7 @@ fn api_key_helper_null_from_higher_layer_unsets_with_matching_source() {
         ("user", "u.json", json!({"apiKeyHelper": "echo user-cmd"})),
         ("custom", "cli.json", json!({"apiKeyHelper": null})),
     ]);
-    assert_eq!(l.2.settings.api_key_helper, None);
+    assert_eq!(l.2.api_key_helper, None);
     assert_eq!(l.2.model_origins.api_key_helper.as_ref().map(|o| o.layer.as_str()), Some("custom"));
     assert!(!w.iter().any(|x| x.contains("已忽略")), "user→custom null 為一般高層覆蓋，不應忽略警告：{w:?}");
 }
@@ -327,7 +327,7 @@ fn api_key_helper_null_from_higher_layer_unsets_with_matching_source() {
 #[test]
 fn api_key_helper_user_layer_value_and_source_match() {
     let (l, _, _) = merge(&[("user", "u.json", json!({"apiKeyHelper": "echo user-cmd"}))]);
-    assert_eq!(l.2.settings.api_key_helper.as_deref(), Some("echo user-cmd"));
+    assert_eq!(l.2.api_key_helper.as_deref(), Some("echo user-cmd"));
     assert_eq!(l.2.model_origins.api_key_helper.as_ref().map(|o| o.layer.as_str()), Some("user"));
 }
 

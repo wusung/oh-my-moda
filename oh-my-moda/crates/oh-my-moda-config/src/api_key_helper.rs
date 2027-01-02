@@ -19,6 +19,9 @@ use crate::env::subprocess::sensitive_command;
 const DEFAULT_TTL_MS: u64 = 5 * 60 * 1000;
 /// helper 執行逾時上限（秒；NFR-181-05）。
 const TIMEOUT_SEC: u64 = 30;
+/// 失敗結果快取上限（毫秒）：失敗只給同一輪 single-flight 的排隊請求共享（FR-181-10），
+/// 不得佔滿整段值快取 TTL（lead 重審第 5 項）；過期後下次請求會重新執行 helper。
+const ERROR_CACHE_TTL_MS: u64 = 5_000;
 /// 慢速警告門檻（秒；FR-181-06）。
 const SLOW_WARN_SEC: u64 = 10;
 /// 三次嘗試間固定間隔（毫秒；OQ-1）。
@@ -318,10 +321,11 @@ impl ApiKeyHelper {
         g.error = None; // 成功後清除先前的失敗快取
     }
 
-    /// 寫入失敗快取（TTL 後過期，讓排隊請求共享失敗，FR-181-10）。
+    /// 寫入失敗快取（僅短暫保留，讓同一輪 single-flight 的排隊請求共享失敗，FR-181-10；
+    /// 不得佔滿整段值快取 TTL，過期後下次請求會重新執行 helper）。
     fn write_error(&self, err: &HelperError) {
         let mut g = self.cache.lock().unwrap_or_else(|e| panic!("cache lock poisoned: {e}"));
-        g.error = Some((err.clone(), Instant::now() + Duration::from_millis(self.ttl_ms)));
+        g.error = Some((err.clone(), Instant::now() + Duration::from_millis(ERROR_CACHE_TTL_MS)));
         g.value = None;
         g.expires_at = None;
     }
