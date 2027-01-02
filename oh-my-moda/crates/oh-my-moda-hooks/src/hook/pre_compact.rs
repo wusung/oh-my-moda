@@ -60,7 +60,7 @@ impl Hooks {
     async fn pre_compact(&self, input: PreCompactInput<'_>) -> PreCompactOutcome {
         let matched = self.matching_hooks(EVENT, input.trigger);
         let context = payload(&input);
-        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context, self.heartbeat_enabled));
+        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context));
         let mut merged = PreCompactOutcome::default();
         for (matched, outcome) in matched.iter().zip(futures::future::join_all(runs).await) {
             let hook = &matched.hook;

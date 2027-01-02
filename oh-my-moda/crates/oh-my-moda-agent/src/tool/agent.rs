@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_config::mcp_names::normalize;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_hooks::{Hooks, SubagentStartInput};
 use serde_json::{json, Value};
 use std::any::Any;
 use std::path::PathBuf;
@@ -550,7 +551,7 @@ impl AgentTool {
             subagent_type: subagent_type.to_string(),
             agent_id: subagent_id.to_string(),
             tool_use_id,
-            session_id,
+            session_id: session_id.clone(),
             started_at: Instant::now(),
             retried: Arc::new(AtomicBool::new(false)),
         };
@@ -560,6 +561,19 @@ impl AgentTool {
         // SA-191：with_subagent_starter 讓子代理啟動的背景任務登記為 Starter::Subagent；
         // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
         let _guard = SubagentRunGuard::new(*subagent_id);
+        // SA-138：子代理啟動前執行 SubagentStart hook（設定檔有設定時）；失敗不阻擋啟動。
+        if let Some(settings) = self.settings.as_ref().map(|s| s.as_ref().clone()) {
+            let hooks = Hooks::new(settings);
+            if hooks.configured("SubagentStart") {
+                let _ = hooks
+                    .run_subagent_start(SubagentStartInput {
+                        session_id: &session_id,
+                        agent_id: &subagent_id.to_string(),
+                        agent_type: subagent_type,
+                    })
+                    .await;
+            }
+        }
         // SA-393：啟動代理定義的內嵌 MCP 伺服器，把工具加進 exec_agent.tools；
         // 成功或失敗都由 finish() 關閉；取消時 `McpSession` 釋放，行程隨之結束。
         let parent = self.parent_mcp.lock().unwrap().clone();

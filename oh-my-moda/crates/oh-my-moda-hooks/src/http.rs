@@ -19,7 +19,7 @@ mod response;
 mod test_support;
 mod text;
 
-use crate::hook::{HEARTBEAT_INTERVAL, HookOutcome, effective_timeout, send_heartbeat};
+use crate::hook::{HookOutcome, effective_timeout};
 use oh_my_moda_config::settings::{HookCommand, HttpHookLimits};
 use serde_json::Value;
 use std::sync::Arc;
@@ -41,7 +41,6 @@ struct Call<'a> {
     hook: &'a HookCommand,
     limits: &'a HttpHookLimits,
     context: &'a Value,
-    heartbeat: bool,
 }
 
 /// 執行一個 HTTP hook；future 被丟棄（turn 中斷）時連線隨即關閉。
@@ -50,20 +49,16 @@ pub(crate) async fn run(
     hook: &HookCommand,
     limits: &HttpHookLimits,
     context: &Value,
-    heartbeat: bool,
 ) -> HookOutcome {
     let vars = oh_my_moda_config::settings_env::effective_var;
     let net = Net { resolver: client::SystemResolver, proxies: proxy::ProxyEnv::from_vars(vars), vars, tls: None };
-    run_with(&net, Call { event, hook, limits, context, heartbeat }).await
+    run_with(&net, Call { event, hook, limits, context }).await
 }
 
 async fn run_with<R: client::Resolver>(net: &Net<R>, call: Call<'_>) -> HookOutcome {
     let label = label(call.hook);
     let limit = effective_timeout(call.event, call.hook);
-    let result = tokio::select! {
-        result = tokio::time::timeout(limit, execute(net, &call)) => result,
-        _ = beat(&label, call.heartbeat) => unreachable!("心跳不會結束"),
-    };
+    let result = tokio::time::timeout(limit, execute(net, &call)).await;
     let (outcome, status) = match result {
         Ok(Ok(stdout)) => (HookOutcome::Success { stdout }, "succeeded"),
         Ok(Err(stderr)) => (HookOutcome::Failed { code: None, stderr }, "failed"),
@@ -71,16 +66,6 @@ async fn run_with<R: client::Resolver>(net: &Net<R>, call: Call<'_>) -> HookOutc
     };
     oh_my_moda_config::debug::log_with("hooks", || format!("http hook {label:?} {status}"));
     outcome
-}
-
-/// REQ-129：等待期間每 30 秒一次進度心跳；不啟用時只是永遠等待。
-async fn beat(label: &str, enabled: bool) {
-    loop {
-        tokio::time::sleep(HEARTBEAT_INTERVAL).await;
-        if enabled {
-            send_heartbeat(label);
-        }
-    }
 }
 
 /// 成功時回傳要當作 hook stdout 的內容（空字串或 JSON 物件），失敗時回傳細節。

@@ -92,7 +92,7 @@ impl Hooks {
             return PostToolOutcome::default();
         }
         let context = payload(event, &tool, session, call);
-        let runs = matched.iter().map(|m| self.run_handler(event, m, &context, self.heartbeat_enabled));
+        let runs = matched.iter().map(|m| self.run_handler(event, m, &context));
         let mut merged = PostToolOutcome::default();
         for (matched, outcome) in matched.iter().zip(futures::future::join_all(runs).await) {
             let hook = &matched.hook;

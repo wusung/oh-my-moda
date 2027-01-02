@@ -54,7 +54,7 @@ pub fn handler(url: &str) -> HookCommand {
 /// 以 PreToolUse 執行；成功回內容，失敗回細節，逾時回 `"timed out"`。
 pub async fn call(net: &Net<FakeResolver>, hook: &HookCommand, limits: &HttpHookLimits) -> Result<String, String> {
     let context: Value = json!({"hook_event_name": "PreToolUse"});
-    match run_with(net, Call { event: "PreToolUse", hook, limits, context: &context, heartbeat: false }).await {
+    match run_with(net, Call { event: "PreToolUse", hook, limits, context: &context }).await {
         HookOutcome::Success { stdout } => Ok(stdout),
         HookOutcome::Failed { stderr, .. } => Err(stderr),
         HookOutcome::TimedOut(_) => Err("timed out".to_string()),

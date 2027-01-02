@@ -82,13 +82,8 @@ use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::hook_policy::HookScope;
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
 use serde_json::{Value, json};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-
-/// Progress heartbeat interval for long-running hooks in `-p`/SDK sessions (REQ-129).
-pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Map ommd tool names to the Claude Code tool names used by hook matchers.
 /// Unknown names pass through unchanged.
@@ -130,6 +125,14 @@ impl HookPaths<'_> {
     }
 }
 
+/// 輸入給 `SubagentStart` hook（子代理啟動前觸發）。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SubagentStartInput<'a> {
+    pub session_id: &'a str,
+    pub agent_id: &'a str,
+    pub agent_type: &'a str,
+}
+
 /// Result of running all matching `PreToolUse` hooks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreToolUseOutcome {
@@ -158,9 +161,6 @@ pub struct PreToolUseOutcome {
 /// Hooks manager.
 pub struct Hooks {
     pub(crate) settings: Settings,
-    /// `-p`／SDK 非互動模式下，長時間執行的 hook 會每 30 秒發出
-    /// 進度心跳（REQ-129）。由 `Hooks::new` 依 `OMMD_NONINTERACTIVE` 判定。
-    pub(crate) heartbeat_enabled: bool,
     /// 已載入的外掛 hook，依載入順序；只在 `HookScope::All` 時執行（FR-311-19）。
     pub(crate) plugins: Vec<PluginHooks>,
     /// 目前代理定義的 hook 群組，依來源順序；只在 `HookScope::All` 時執行（SA-392）。
@@ -208,8 +208,7 @@ impl Hooks {
             events.sort();
             format!("hooks loaded: {} event(s) configured [{}]", events.len(), events.join(", "))
         });
-        let heartbeat_enabled = oh_my_moda_config::env::lookup_env("OMMD_NONINTERACTIVE").is_some();
-        Self { settings, heartbeat_enabled, plugins: Vec::new(), agent: Vec::new() }
+        Self { settings, plugins: Vec::new(), agent: Vec::new() }
     }
 
     /// 加入已載入外掛的 hook（依載入順序排在設定檔之後）。
@@ -258,7 +257,7 @@ impl Hooks {
         paths.add_to(&mut context);
         let (mut verdicts, mut failures, mut warnings, mut contexts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for matched in self.matching_hooks("PreToolUse", &mapped) {
-            let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
+            let outcome = self.run_handler("PreToolUse", &matched, &context).await;
             let mut verdict = decision::judge(&mapped, &matched.hook, outcome, matched.plugin_name());
             if matched.hook.condition.is_some() {
                 verdict.withhold_approval();
@@ -282,23 +281,60 @@ impl Hooks {
         PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts, stop, system_messages }
     }
 
+    /// 子代理啟動前執行全部符合的 `SubagentStart` hook。
+    ///
+    /// 不送進度心跳（REQ-129 FR-129-10），只執行 hook 本身；失敗不阻擋子代理啟動，
+    /// 僅回傳失敗清單供呼叫端記錄。
+    pub async fn run_subagent_start(&self, input: SubagentStartInput<'_>) -> Vec<String> {
+        const EVENT: &str = "SubagentStart";
+        let mut failures: Vec<String> = Vec::new();
+        if !self.configured(EVENT) {
+            return failures;
+        }
+        let context = json!({
+            "hook_event_name": EVENT,
+            "session_id": input.session_id,
+            "agent_id": input.agent_id,
+            "agent_type": input.agent_type,
+        });
+        for matched in self.matching_hooks(EVENT, input.agent_type) {
+            let outcome = self.run_handler(EVENT, &matched, &context).await;
+            match outcome {
+                HookOutcome::Success { .. } | HookOutcome::Exit2 { .. } => {}
+                HookOutcome::Exited { code, stderr, .. } => {
+                    failures.push(format!("{EVENT} hook exited {code:?}: {stderr}"))
+                }
+                HookOutcome::Failed { code, stderr } => {
+                    failures.push(format!("{EVENT} hook failed {code:?}: {stderr}"))
+                }
+                HookOutcome::TimedOut(limit) => failures.push(format!("{EVENT} hook timed out after {limit:?}")),
+            }
+        }
+        failures
+    }
+
+    /// 這次觸發要不要送進度訊息（SA-138）：有符合且不是 `async: true` 的 hook。`tool` 是工具類事件的 ommd 工具名。
+    pub fn reports_progress(&self, event: &str, tool: Option<&str>) -> bool {
+        let target = tool.map(claude_tool_name).unwrap_or_default();
+        self.configured(event) && self.matching_hooks(event, &target).iter().any(|m| m.hook.background != Value::Bool(true))
+    }
+
     /// Run one hook with the executor for its type.
     pub(crate) async fn run_handler(
         &self,
         event: &str,
         matched: &Matched,
         context: &Value,
-        heartbeat_enabled: bool,
     ) -> HookOutcome {
         let hook = &matched.hook;
         match hook.kind.as_str() {
-            "http" => crate::http::run(event, hook, &self.settings.http_hooks, context, heartbeat_enabled).await,
-            _ => run_hook_command(event, hook, context, heartbeat_enabled, matched.plugin.as_ref()).await,
+            "http" => crate::http::run(event, hook, &self.settings.http_hooks, context).await,
+            _ => run_hook_command(event, hook, context, matched.plugin.as_ref()).await,
         }
     }
 
     /// 設定檔、代理或外掛有沒有設定這個事件；不看 matcher 與政策，只用來略過不必要的準備。
-    pub(crate) fn configured(&self, event: &str) -> bool {
+    pub fn configured(&self, event: &str) -> bool {
         let has = |groups: &[(String, HookMatcher)]| groups.iter().any(|(name, _)| name == event);
         self.settings.hooks.hooks.contains_key(event) || has(&self.agent) || self.plugins.iter().any(|p| has(&p.groups))
     }
@@ -384,7 +420,6 @@ pub(crate) async fn run_hook_command(
     event: &str,
     hook: &HookCommand,
     context: &Value,
-    heartbeat_enabled: bool,
     plugin: Option<&PluginHooks>,
 ) -> HookOutcome {
     if hook.kind != "command" {
@@ -430,24 +465,6 @@ pub(crate) async fn run_hook_command(
         });
     }
 
-    // REQ-129：非互動工作階段（`-p`／SDK）中長時間執行的 hook 每 30 秒
-    // 發出一次進度心跳，子程序結束（成功／失敗／逾時）後停止。
-    // 心跳為 best-effort：不阻塞 hook，失敗不影響 hook 結果。
-    let stop_heartbeat = Arc::new(AtomicBool::new(false));
-    if heartbeat_enabled {
-        let stop = stop_heartbeat.clone();
-        let cmd_name = command.to_string();
-        tokio::spawn(async move {
-            while !stop.load(Ordering::SeqCst) {
-                tokio::time::sleep(HEARTBEAT_INTERVAL).await;
-                if stop.load(Ordering::SeqCst) {
-                    break;
-                }
-                send_heartbeat(&cmd_name);
-            }
-        });
-    }
-
     let limit = timeout::effective_timeout(event, hook);
     let result = match process_tree::wait_output(child, limit).await {
         Ok(Ok(output)) => {
@@ -468,16 +485,7 @@ pub(crate) async fn run_hook_command(
         },
         Err(_) => HookOutcome::TimedOut(limit),
     };
-    stop_heartbeat.store(true, Ordering::SeqCst);
     result
-}
-
-/// REQ-129：發出一次進度心跳（僅含「仍在進行」與 hook 識別，不含
-/// hook stdout/stderr）。除錯輸出未啟用或寫入失敗時靜默不做（best-effort）。
-pub(crate) fn send_heartbeat(command: &str) {
-    oh_my_moda_config::debug::log_with("hooks", || {
-        format!("hook progress: still running {command:?}")
-    });
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ pub use hook::{
     HookSource, Hooks, HookPaths, PermissionAnswer, PermissionRequestInput,
     PermissionRequestOutcome, PluginHooks, PreCompactInput, PreCompactOutcome, PreToolUseDecision,
     PreToolUseOutcome, PromptContext, create_data_dir,
-    SessionEndInput, SessionStartInput, SessionStartOutcome,
+    SessionEndInput, SessionStartInput, SessionStartOutcome, SubagentStartInput,
     StopInput, StopOutcome, UserPromptInput, UserPromptOutcome, claude_tool_name,
 };
 pub use interrupt::{InterruptDecision, InterruptSource};

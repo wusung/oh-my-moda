@@ -78,7 +78,7 @@ impl Hooks {
             return UserPromptOutcome::default();
         }
         let context = payload(input);
-        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context, self.heartbeat_enabled));
+        let runs = matched.iter().map(|m| self.run_handler(EVENT, m, &context));
         let mut merged = UserPromptOutcome::default();
         for (matched, outcome) in matched.iter().zip(futures::future::join_all(runs).await) {
             let hook = &matched.hook;

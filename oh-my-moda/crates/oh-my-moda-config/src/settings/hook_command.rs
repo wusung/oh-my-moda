@@ -33,6 +33,9 @@ pub struct HookCommand {
     /// 失敗時阻擋或放行；非法值在解析前已由 `hook_on_failure::drop_invalid` 移除。
     #[serde(default, rename = "onFailure")]
     pub on_failure: HookOnFailure,
+    /// `async: true`：只影響進度訊息（SA-138）；ommd 仍等它執行完。
+    #[serde(default, rename = "async")]
+    pub background: serde_json::Value,
     /// `if`：尚未支援比對，設了就不能核准（D-405）。型別用 `Value`：寫錯型別時 hook 仍要執行，否則拒絕型
     /// hook 會失效。
     #[serde(default, rename = "if")]
@@ -50,6 +53,7 @@ impl Default for HookCommand {
             args: HookArgs::Unset,
             timeout: HookTimeout::Unset,
             on_failure: HookOnFailure::Continue,
+            background: serde_json::Value::Null,
             condition: None,
             http: HttpHookFields::default(),
         }
