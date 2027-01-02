@@ -24,3 +24,5 @@ acf6b1cb8f D-447-handoff-gap: 驗證 D-447 交接單完成度，事實皆屬實�
 
 **純文件：** 是
 （crates/ 無改動）
+
+**暫緩合併：** lead 審查不通過，見 D-447-handoff-gap-verify-fail.md（2027-01-02）

@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1133-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9d9f719e56f054317a2268138cf5f91d5f824a18
+**Review：** PASS
+
+判定摘要：D-230 / PR #1133（head 9d9f719e56）已將 `/permissions add|remove` 與「不再詢問」的寫入目標從 `writable_settings_path()` 的 `ommd.json` 優先順序改為專案本機層 `.claude/settings.local.json`（新增 `permission_rules/destination.rs` 的 `permission_destination()` / `permission_add_remove()`），沙箱佔位檔經 `sandbox_placeholder::settings_exists()` 跳過，並補上符號連結拒寫（檔案與 `.claude/` 目錄）、新建檔 0600、`.claude/` 新建 0700／既有目錄不變、after_create 僅於本機層呼叫且失敗轉為忽略警告、環境變數 `$OMMD_SETTINGS_FILE` opt-out 等機制，且同步修回導致先前退回的兩項（經 `reject_links` helper 拆分後 `add_rule_to_file` 103→89 行、lint 回復 OK；`destination.rs` 已匯入 `dirs`，lib 與 CLI 整合測試可編譯）。驗收條件 AC-322-01～07（依 2026-12-31 PM 裁決：AC-322-04 改全域忽略、AC-322-05 改非 git 時寫 cwd 本機層）與 FR-322-01～06 各有對應測試；`-p` 模式下 `/permissions` 維持 `Unavailable`（registry.rs:62，本 PR 未動，與 REQ-013／REQ-296 無衝突）。依任務回報：module_lint MODULE-LINT OK 1695（baseline 未調高），config/lib d230 7 passed、permission_rules 169 passed、sandbox_placeholder 7 passed，cli d230_sandbox_placeholder 12 passed，均 QUICK PASS；未以「測試可能失敗」列為 FAIL 理由。
+
+備註：
+- docs/usage.md:4896 的 private-key 憑證旗標：本 diff 未觸及該行，現行檔亦無此字串，屬既存／過期旗標，非本次改動問題，無需處理。
+- docs/usage.md 新段落置於既存警告區塊之中，並帶兩行空白，屬排版問題，建議 lead 斟酌移位，不影響判定。
+- `add_rule_to_file` 的 `is_local_layer` 依呼叫時的 `std::env::current_dir()` 判定；跨執行緒變更目前目錄的呼叫端需自行同步，建議補註說明。
+- 0600／0700 僅於 `#[cfg(unix)]` 套用，Windows 維持系統預設權限，為既有跨平台捨棄，非本 PR 回歸。
