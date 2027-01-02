@@ -127,12 +127,13 @@ impl AgenticLoop {
     }
 
     /// SA-440：hook 後、核准前記下寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。
+    /// `resolved` 是逐層追蹤符號連結後的實際位置，以免工作目錄內的合法連結與外部換檔混為一談。
     #[cfg(unix)]
     fn record_write_pin(&mut self, target: Option<&FileTarget>) {
         let Some(t) = target else { return };
-        if let Ok(md) = std::fs::symlink_metadata(t.path()) {
-            self.pinned.record(t.raw().to_string(), t.path().to_path_buf(), md.dev(), md.ino(), md.nlink());
-        }
+        let Some(resolved) = oh_my_moda_config::file_update::pinned::resolve_links(t.path()) else { return };
+        let Ok(md) = std::fs::metadata(&resolved) else { return };
+        self.pinned.record(t.raw().to_string(), resolved, md.dev(), md.ino(), md.nlink());
     }
 
     /// SA-346 批次 1c：`{"continue": false}` 登記結束回合；`ask` 由呼叫端在核准後再呼叫。

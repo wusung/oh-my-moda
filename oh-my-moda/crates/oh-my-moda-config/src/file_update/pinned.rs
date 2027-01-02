@@ -13,6 +13,8 @@ use std::io::{self, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
+use crate::path_rules::Roots;
+
 /// 判定時記下的目標身份。
 #[derive(Debug, Clone)]
 pub struct PinEntry {
@@ -78,29 +80,83 @@ impl std::fmt::Display for Refusal {
     }
 }
 
+/// 逐層追蹤符號連結至實際位置：中間目錄與末層檔案若為連結皆展開；
+/// 尾端遺失時回傳至最後一個存在元素的路徑（含遺失的尾端名稱）；
+/// 連結超過 40 層或元件不可讀時回傳 `None`。
+///
+/// `acc` 始終保持為已解析完畢的前綴；每處理一個元組就將其解析完畢，
+/// 所以連結展開後直接替換 `acc`，之後續元組再正確地接在解析後的位置上。
+pub fn resolve_links(path: &Path) -> Option<PathBuf> {
+    let mut acc = PathBuf::from("/");
+    for comp in path.components() {
+        match comp {
+            Component::RootDir | Component::Prefix(_) => {
+                acc.push(comp.as_os_str());
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                acc.pop();
+            }
+            Component::Normal(name) => {
+                acc.push(name);
+                let mut loops = 0u32;
+                while let Ok(md) = fs::symlink_metadata(&acc) {
+                    if !md.file_type().is_symlink() {
+                        break;
+                    }
+                    loops += 1;
+                    if loops > 40 {
+                        return None;
+                    }
+                    let link_target = fs::read_link(&acc).ok()?;
+                    acc = if link_target.is_absolute() {
+                        link_target
+                    } else {
+                        let mut parent = acc.clone();
+                        parent.pop();
+                        parent.push(link_target);
+                        parent
+                    };
+                }
+            }
+        }
+    }
+    Some(acc)
+}
+
 /// 以判定時記下的 pin 檢查 `path` 是否仍可安全寫入；不修改檔案。
 ///
-/// 若 `literal` 無 pin（新檔），僅做路徑安全檢查（父目錄非連結、末層若存在不可為連結
-/// 或特殊設備）。
+/// 路徑會先以 `resolve_links` 逐層追蹤符號連結至實際位置；這樣工作目錄內合法的連結
+///（核准與寫入時解析到同一 inode）會放行，而核准後被換成連結或另一個檔案（inode/
+/// nlink 變更、末層不存在、FIFO/socket/block）則拒絕。
+///
+/// 若 `literal` 無 pin（新檔）：末層非連結且非特殊設備即可放行（實際寫入時再用 O_EXCL
+/// 建立）。工作目錄圍欄由 `worktree_access` 與 protected paths 負責，此處不加根目錄檢查。
 pub fn pinned_check(table: &PinnedTable, literal: &str, path: &Path) -> Result<(), Refusal> {
-    check_parents(path).map_err(|_| Refusal::LinkSubstituted)?;
-    let md = match fs::symlink_metadata(path) {
+    let resolved = resolve_links(path).ok_or(Refusal::Unresolvable)?;
+    let md = match fs::symlink_metadata(&resolved) {
         Ok(md) => md,
-        // path 不存在：既有目標被刪 → 拒絕；新檔（無 pin）→ 允許（實際寫入時用 O_EXCL）。
+        // resolved 不存在：既有目標在核准後不見了 → 拒絕；
+        // 新檔（無 pin）→ 允許（實際寫入時用 O_EXCL 建立）。
         Err(_) => return match table.get(literal) {
             Some(_) => Err(Refusal::LinkSubstituted),
             None => Ok(()),
         },
     };
-    if md.file_type().is_symlink() {
-        return Err(Refusal::LinkSubstituted);
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::FileTypeExt;
         let ft = md.file_type();
         if ft.is_fifo() || ft.is_socket() || ft.is_block_device() {
             return Err(Refusal::SpecialDevice);
+        }
+    }
+    // 末層本身是符號連結：寫入不得跟隨連結。新檔（無 pin）一律拒絕；
+    // 既有目標（有 pin）若解析後 inode 與 pin 不同（換成別的連結或檔案）亦拒絕。
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        match table.get(literal) {
+            Some(entry) if (md.dev(), md.ino()) == (entry.dev, entry.ino) => {}
+            _ => return Err(Refusal::LinkSubstituted),
         }
     }
     match table.get(literal) {
@@ -113,7 +169,7 @@ pub fn pinned_check(table: &PinnedTable, literal: &str, path: &Path) -> Result<(
                 use std::os::unix::fs::OpenOptionsExt;
                 options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
             }
-            let file = options.open(path).map_err(|_| Refusal::LinkSubstituted)?;
+            let file = options.open(&resolved).map_err(|_| Refusal::LinkSubstituted)?;
             let meta = file.metadata().map_err(|_| Refusal::Unresolvable)?;
             if (meta.dev(), meta.ino()) != (entry.dev, entry.ino) {
                 return Err(Refusal::Replaced);
@@ -128,44 +184,13 @@ pub fn pinned_check(table: &PinnedTable, literal: &str, path: &Path) -> Result<(
     }
 }
 
-/// 確認 `path` 的父目錄鏈（不含檔案本身）每一層皆非符號連結（防父目錄被換成連結）。
-fn check_parents(path: &Path) -> io::Result<()> {
-    let Some(parent) = path.parent() else { return Ok(()) };
-    let mut acc = PathBuf::from("/");
-    for comp in parent.components() {
-        match comp {
-            Component::Prefix(_) | Component::RootDir => {}
-            Component::CurDir => {}
-            Component::ParentDir => {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "contains `..`"));
-            }
-            Component::Normal(name) => {
-                acc.push(name);
-                let md = fs::symlink_metadata(&acc)?;
-                if md.file_type().is_symlink() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::Other,
-                        format!("parent directory {} is a symlink", acc.display()),
-                    ));
-                }
-                if !md.is_dir() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::NotADirectory,
-                        format!("{} is not a directory", acc.display()),
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
 /// 以判定時記下的 pin 將 `content` 寫入 `path`（同一 fd 讀寫）。
 ///
 /// 供單元測試驗證「同一 fd 核對＋寫入」的正確性；工具端透過 `check_before_run` 做拒絕比對，
 /// 實際寫入仍由各工具在比對通過後執行。
 pub fn pinned_write(table: &PinnedTable, literal: &str, path: &Path, content: &[u8]) -> io::Result<()> {
-    pinned_check(table, literal, path).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+    pinned_check(table, literal, path)
+        .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
