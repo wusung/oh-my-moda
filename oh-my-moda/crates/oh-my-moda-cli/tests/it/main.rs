@@ -427,7 +427,7 @@ mod sa134_plugin_install_git;
 // sa140
 mod sa142_plugin_validate_bin;
 // sa144
-// sa145
+mod sa145_validate_runs;
 mod sa148_plugin_manifest_notes;
 // sa149
 mod sa154_interactive_rendering;
