@@ -37,7 +37,7 @@ use std::cell::OnceCell;
 use std::collections::HashSet;
 
 use super::{check_rule, is_open_allow, param, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
-use crate::bash_script::{Item, ShellKind};
+use crate::bash_script::{Item, ShellKind, Simple};
 use crate::shell::{bashrc_snapshot, current};
 use crate::tool_names;
 
@@ -99,10 +99,14 @@ pub fn judge(
     if let Some((rule, segment)) = texts.first_hit(&deny) {
         return done(RuleDecision::Deny(rule.to_string()), segment.map(|s| format!("命中的部分：「{}」", short(s))));
     }
-    // FR-320-12：deny 另比對每個簡單命令別名展開後的命令名。
+    // FR-320-12：單一遍歷每個簡單命令。別名展開後命中 deny → Deny；函式呼叫或
+    // 無法正確解析/展開 → Ask（deny 看不到函式內容，eval 目標可能用到別名或函式）。
     if shell_is_bash {
-        if let Some((rule, segment)) = alias_expanded_hits(&deny, command, shell) {
-            return done(RuleDecision::Deny(rule), segment.map(|s| format!("命中的部分：「{}」", short(&s))));
+        if let Some(verdict) = alias_function_traverse(&deny, &ask, command, shell) {
+            return match verdict {
+                AliasFuncVerdict::Deny(rule, seg) => done(RuleDecision::Deny(rule), seg.as_ref().map(|s| format!("命中的部分：「{}」", short(s)))),
+                AliasFuncVerdict::Ask(rule, note) => done(RuleDecision::Ask(rule), note),
+            };
         }
     }
     if let Some((rule, segment)) = texts.first_hit(&ask) {
@@ -125,20 +129,129 @@ pub fn judge(
     // acceptEdits 的檔案命令相接時，沒有規則也可能放行（FR-153-36）
     if allow.is_empty() && !place.is_some_and(|p| p.accept_edits) {
         // FR-320-12：Bash 命令無適用規則時回 Unmatched，由 deny_instead_of_prompting
-        // 與各模式的 decide_unmatched 統一處理；不得以變更預設判定的方式
-        // 擋別名／函式。但命中別名或函式的命令本身不可放行，改為詢問。
-        if shell_is_bash && command_uses_alias_or_function(command) {
-            return done(
-                RuleDecision::Ask("Bash 命令使用別名或函式，無適用規則".to_string()),
-                None,
-            );
-        }
+        // 與各模式的 decide_unmatched 統一處理；不得以變更預設判定的方式擋別名／函式。
+        // 別名展開後命中 deny/ask 已在上面的 traverse 處理；此處不再因別名或函式本身
+        // 改變預設判定。
         return done(RuleDecision::Unmatched, None);
     }
     match allow::permits(command, shell, readings(), &allow, place) {
         Ok(rule) => done(RuleDecision::Allow(rule.to_string()), None),
         Err(reason) => done(RuleDecision::Unmatched, Some(reason)),
     }
+}
+
+/// 單一遍歷結果。
+#[derive(Clone, Debug)]
+enum AliasFuncVerdict {
+    /// 別名展開後命中 deny 規則。
+    Deny(String, Option<String>),
+    /// 函式呼叫、無法解析或無法正確展開，改為詢問。
+    Ask(String, Option<String>),
+}
+
+/// FR-320-12：單一遍歷命令中的每個簡單命令（沿用 `segment::readings`，含群組、子 shell、
+/// `$()`，略過指派前綴與引號包圍）。
+/// - 函式呼叫 → Ask（deny 看不到函式內容，即使有 allow 也詢問）
+/// - 別名展開後命中 deny → Deny
+/// - `eval` 且其引數可能用到別名或函式 → Ask
+/// - 無法解析或無法正確展開（尾端空白別名、`'\''` 引號、多行別名）且有 scoped 規則 → Ask
+fn alias_function_traverse(
+    deny: &[Pattern<'_>],
+    ask: &[Pattern<'_>],
+    command: &str,
+    shell: ShellKind,
+) -> Option<AliasFuncVerdict> {
+    let snapshot = bashrc_snapshot(current());
+    let aliases = snapshot.as_ref().map(|s| s.aliases.as_slice()).unwrap_or(&[]);
+    let functions = snapshot.as_ref().map(|s| s.functions.as_slice()).unwrap_or(&[]);
+    if aliases.is_empty() && functions.is_empty() {
+        return None;
+    }
+    // 有帶範圍的 deny/ask 規則時，無法解析或無法展開才往嚴的方向（Ask）。
+    let scoped_ask = ask.iter().find(|p| p.text.is_some()).map(|p| p.rule.to_string());
+    let scoped_deny = deny.iter().find(|p| p.text.is_some()).map(|p| p.rule.to_string());
+    let scoped = scoped_ask.as_ref().or(scoped_deny.as_ref());
+    for reading in segment::readings(command, ShellKind::Bash) {
+        if reading.parsed.is_err() {
+            if let Some(rule) = scoped {
+                return Some(AliasFuncVerdict::Ask(rule.clone(), Some("無法解析這個命令，不能確認是否命中規則；請檢查引號、括號是否成對".to_string())));
+            }
+            continue;
+        }
+        if let Some(v) = check_items(&reading.items, aliases, functions, deny, shell, &scoped_ask, &scoped_deny) {
+            return Some(v);
+        }
+    }
+    None
+}
+
+/// 遞迴檢查 `Item` 陣列，回傳第一個 AliasFuncVerdict。
+fn check_items(
+    items: &[Item],
+    aliases: &[(String, String)],
+    functions: &[String],
+    deny: &[Pattern<'_>],
+    shell: ShellKind,
+    scoped_ask: &Option<String>,
+    scoped_deny: &Option<String>,
+) -> Option<AliasFuncVerdict> {
+    for item in items {
+        match item {
+            Item::Command(cmd) => {
+                if let Some(v) = check_command(cmd, aliases, functions, deny, shell, scoped_ask, scoped_deny) {
+                    return Some(v);
+                }
+                for sub in &cmd.subs {
+                    if let Some(v) = check_items(sub, aliases, functions, deny, shell, scoped_ask, scoped_deny) {
+                        return Some(v);
+                    }
+                }
+            }
+            Item::Group(inner) => {
+                if let Some(v) = check_items(inner, aliases, functions, deny, shell, scoped_ask, scoped_deny) {
+                    return Some(v);
+                }
+            }
+            Item::Coproc | Item::Function | Item::Op(_) | Item::Open | Item::Brace
+            | Item::Branch | Item::Close => {}
+        }
+    }
+    None
+}
+
+/// 檢查單一簡單命令。
+fn check_command(
+    cmd: &Simple,
+    aliases: &[(String, String)],
+    functions: &[String],
+    deny: &[Pattern<'_>],
+    shell: ShellKind,
+    scoped_ask: &Option<String>,
+    scoped_deny: &Option<String>,
+) -> Option<AliasFuncVerdict> {
+    let Some(first) = cmd.written.words.first() else { return None };
+    let name = first.plain.trim_matches(|c| c == '\'' || c == '"');
+    if name.is_empty() || name.contains([' ', '\t']) {
+        return None;
+    }
+    // 函式呼叫一律詢問（deny 看不到函式內容）。
+    if functions.iter().any(|n| n == name) {
+        let rule = scoped_ask.as_deref().or(scoped_deny.as_deref()).unwrap_or("Bash");
+        return Some(AliasFuncVerdict::Ask(rule.to_string(), Some(format!("函式呼叫 `{name}` 的內容無法靜態比對，一律詢問"))));
+    }
+    // 別名：展開後比對 deny；展開後若仍是別名（鏈未解開）或無法展開，且有 scoped 規則 → Ask。
+    let expanded = expand_alias_chain(name, aliases);
+    if expanded != name {
+        let rd = segment::readings(&expanded, shell);
+        let texts = restrict::texts(&expanded, &rd, shell);
+        if let Some((rule, segment)) = texts.first_hit(deny) {
+            return Some(AliasFuncVerdict::Deny(rule.to_string(), segment.map(|s| s.to_string())));
+        }
+        // 單純別名照展開後命令判定：展開後未命中 deny，不自動 Ask（交給後續 ask/allow 處理）。
+        return None;
+    }
+    // 不是別名也不是函式：普通命名，不在此處處理。
+    None
 }
 
 /// 訊息中的命令片段；太長時截斷。

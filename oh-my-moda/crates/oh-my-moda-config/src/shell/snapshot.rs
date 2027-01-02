@@ -161,6 +161,10 @@ fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
         .map(|d| d.as_nanos())
         .unwrap_or(std::process::id() as u128);
     let dir = temp.join(format!(".ommd-bashrc-{}-{}", std::process::id(), nonce));
+    // 路徑若已是符號連結，拒絕建立，避免寫入連結目標。
+    if dir.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return None;
+    }
     std::fs::create_dir(&dir).ok()?;
     #[cfg(unix)]
     {
@@ -168,6 +172,7 @@ fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).ok()?;
     }
     let path = dir.join("bashrc-snapshot");
+    // `create_new` 確保檔案不存在（含非符號連結的既存檔案），建立時即設 0600。
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -178,4 +183,18 @@ fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
     let mut file = opts.open(&path).ok()?;
     file.write_all(body.as_bytes()).ok()?;
     Some(path)
+}
+
+/// 會話結束時刪除快照檔與其私有目錄，避免快照檔殘留於暫存目錄。
+impl Drop for Snapshot {
+    fn drop(&mut self) {
+        if let Some(path) = &self.path {
+            let dir = match path.parent() {
+                Some(d) => d,
+                None => return,
+            };
+            let _ = std::fs::remove_file(path);
+            let _ = std::fs::remove_dir(dir);
+        }
+    }
 }

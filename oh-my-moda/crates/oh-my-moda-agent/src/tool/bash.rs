@@ -113,6 +113,9 @@ fn single_quoted(command: &str) -> String {
 /// FR-320-11：非 bare 模式下，第一次執行前載入 ~/.bashrc 快照，之後的命令以 `source` 快照後
 /// 再以 `eval` 重新解析。`source` 重現別名與函式、`shopt -s expand_aliases` 開啟別名展開，
 /// `eval` 讓別名在解析時就被展開（非互動 bash 預設關閉別名展開，且展開發生於解析階段）。
+/// `source` 失敗（快照不存在、語法錯誤、extglob 函式等）不得阻止命令執行，改為直接執行
+/// 原始 command。extglob/failglob 在 source 時可由 .bashrc 開啟，但在 `eval` 使用者命令前
+/// 強制關閉，避免啟動檔的選項影響後續判定與執行。
 /// bare 模式與快照失敗時皆直接用原始 command。
 /// 權限判定（上游）仍讀原始 `command`，這裡只改讓 shell 套用別名與函式。
 fn exec_command(command: &str, bare: bool) -> String {
@@ -122,7 +125,7 @@ fn exec_command(command: &str, bare: bool) -> String {
     match bashrc_snapshot(shell::current()) {
         Some(snapshot) => match &snapshot.path {
             Some(path) => format!(
-                "source '{}' && shopt -s expand_aliases && eval {}",
+                "source '{}' || true; shopt -s expand_aliases; shopt -u extglob failglob; eval {}",
                 path.display(),
                 single_quoted(command)
             ),
