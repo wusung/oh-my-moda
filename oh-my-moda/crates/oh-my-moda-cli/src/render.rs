@@ -217,9 +217,10 @@ impl PretypeGate {
         line.truncate(cut);
         if !self.warned {
             self.warned = true;
-            eprintln!(
-                "ommd: warning: input line exceeded {PRETYPE_BUFFER_MAX} bytes; truncated"
-            );
+            // 直接印出會被固定底部區蓋掉（D-423）
+            oh_my_moda_config::terminal_output::print(|| {
+                eprintln!("ommd: warning: input line exceeded {PRETYPE_BUFFER_MAX} bytes; truncated");
+            });
         }
     }
 }
