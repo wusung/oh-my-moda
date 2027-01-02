@@ -43,6 +43,11 @@ impl Catalog {
         self.servers.get(server).into_iter().flatten().map(|d| original_name(d).to_string()).collect()
     }
 
+    /// Last successful `tools/list` of `server`; empty when not connected.
+    pub(super) fn listing(&self, server: &str) -> &[Value] {
+        self.servers.get(server).map_or(&[], Vec::as_slice)
+    }
+
     /// Set the listing of one server and recompute the names. Names come from
     /// the whole map in name order, so the result does not depend on which
     /// server answered first. Returns the naming problems seen for the first
@@ -119,6 +124,7 @@ impl McpSession {
     /// list was replaced. Only connected servers are asked: a server that is
     /// still connecting is never waited for (REQ-319 FR-319-18).
     pub async fn refresh(&self) -> bool {
+        let _one_at_a_time = self.relisting.lock().await;
         let relisted = futures::future::join_all(self.connected_servers().into_iter().map(|name| async move {
             let client = self.pool.client(&name).await.ok()?;
             if !client.take_tools_changed() {
@@ -132,15 +138,19 @@ impl McpSession {
         for (name, tools) in relisted.into_iter().flatten() {
             match tools {
                 Ok(tools) => {
-                    // 鎖內只更新這一台並重算名稱，不覆蓋其他伺服器的結果；列印在釋放鎖之後。
-                    let problems = self.catalog.lock().unwrap().set_server(&name, tools);
-                    report_all(problems);
+                    self.replace_listing(&name, tools);
                     replaced = true;
                 }
                 Err(e) => report(&format!("MCP server '{name}' tools/list failed, keeping its previous tools: {e:#}")),
             }
         }
         replaced
+    }
+
+    /// 鎖內只更新這一台並重算名稱，不覆蓋其他伺服器的結果；列印在釋放鎖之後。
+    pub(super) fn replace_listing(&self, server: &str, tools: Vec<Value>) {
+        let problems = self.catalog.lock().unwrap().set_server(server, tools);
+        report_all(problems);
     }
 
     pub(super) fn connected_servers(&self) -> Vec<String> {
@@ -181,6 +191,7 @@ impl McpSession {
         drop(catalog);
         tools.retain(|t| !builtin_fully_denied(&self.settings, &t.name()));
         tools.extend(self.server_tools());
+        self.withhold_prompt_tool(&mut tools); // D-440
         tools
     }
 

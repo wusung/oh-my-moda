@@ -147,3 +147,15 @@ fn global_ignore_symlink_is_followed_and_link_kept() {
     assert_eq!(fs::read_to_string(&target).unwrap(), format!("node_modules\n{PATTERN}\n"));
     assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
 }
+
+#[cfg(unix)]
+#[test]
+fn an_existing_file_is_written_in_place() {
+    use std::os::unix::fs::MetadataExt;
+    let (_d, path) = fixture();
+    add_allow(&path, "WebFetch(domain:a.example)").unwrap();
+    let inode = fs::metadata(&path).unwrap().ino();
+    add_allow(&path, "WebFetch(domain:b.example)").unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+    assert_eq!(read_json(&path)["permissions"]["allow"].as_array().unwrap().len(), 2);
+}

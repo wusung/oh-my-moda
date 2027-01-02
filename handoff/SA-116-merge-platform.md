@@ -29,3 +29,5 @@ Commit `6ae01e335`：
 - oh-my-moda-cli `d185_`：2 項通過（run 52994885761）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1108 69c5a3b27682fb239e54df0c8d9bd7bcf22436ce（pr_merge.py）

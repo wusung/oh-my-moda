@@ -22,7 +22,7 @@ use anyhow::{Error, Result};
 mod api_failure;
 mod child_model;
 mod deep_stack;
-mod depth;
+pub(crate) mod depth;
 mod listing;
 #[cfg(test)]
 mod param_deny_tests;

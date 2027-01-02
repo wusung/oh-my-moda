@@ -1,5 +1,6 @@
 use super::super::config::McpServerConfig;
 use super::*;
+use oh_my_moda_config::mcp_source::McpSource;
 use std::collections::BTreeMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -12,6 +13,7 @@ fn http_cfg(url: String) -> McpServerConfig {
         args: Vec::new(),
         env: BTreeMap::new(),
         headers: BTreeMap::new(),
+        headers_helper: None,
         scope: Some("local".to_string()),
         client_id: None,
         callback_port: None,
@@ -23,7 +25,7 @@ fn http_cfg(url: String) -> McpServerConfig {
 }
 
 async fn check(cfg: &McpServerConfig) -> HealthStatus {
-    super::check("test", cfg, "test").await
+    super::check("test", cfg, "test", McpSource::Flag).await
 }
 
 /// 讀完一個請求，回傳本文的 JSON-RPC `id`；通知沒有 `id`。
@@ -177,6 +179,7 @@ async fn ws_transport_health_reports_a_failed_connection() {
         args: Vec::new(),
         env: BTreeMap::new(),
         headers: BTreeMap::new(),
+        headers_helper: None,
         scope: Some("local".to_string()),
         client_id: None,
         callback_port: None,
@@ -185,7 +188,7 @@ async fn ws_transport_health_reports_a_failed_connection() {
         from_old_file: false,
         timeout: None,
     };
-    match super::check("ws1", &cfg, "test").await {
+    match super::check("ws1", &cfg, "test", McpSource::Flag).await {
         HealthStatus::Unreachable(reason) => {
             assert!(reason.contains("WebSocket connection failed"), "實際：{reason}");
         }

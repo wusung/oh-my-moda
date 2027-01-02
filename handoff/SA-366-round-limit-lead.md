@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-366-swe-20262771` 的 PR #1097 第 4 次退回：與 main 衝突
 **先前退回的 head：** 7234549928be、8678ee515773、bc373ee530d4（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-366-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 8e8929e9285719d78ba8c93f0d7b12ad8b01229b）
+**來源：** 推進器：分支 `SA-366-swe-20262771` 的 PR #1097 第 5 次退回：與 main 衝突
+**先前退回的 head：** 2d3c686c8bae、7234549928be、8678ee515773、bc373ee530d4（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-366-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

@@ -29,6 +29,7 @@ const FIELDS: &[(&str, &[&str])] = &[
     ("readmcpresource", &["server", "uri"]),
     ("sendmessage", &["subagent_id", "message"]),
     ("skill", &["skill", "args"]),
+    ("taskstop", &["task_id"]),
     ("terminatesubagent", &["subagent_id"]),
     ("todowrite", &["operation", "content", "id", "status"]),
     ("write", &["content"]),

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const COLS: u16 = 120;
-const MENU_TITLE: &str = "背景命令（x 停止";
+const MENU_TITLE: &str = "背景項目（x 停止";
 const STOP_QUESTION: &str = "停止背景命令？";
 
 fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
@@ -157,5 +157,5 @@ fn empty_list_shows_hint() {
     let sandbox = Sandbox::new();
     let mut tui = sandbox.start(stub.port, COLS, &[], "bypassPermissions");
     tui.send("/tasks\r");
-    tui.wait_for("沒有背景命令。");
+    tui.wait_for("沒有背景項目。");
 }

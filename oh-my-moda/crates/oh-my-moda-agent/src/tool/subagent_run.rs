@@ -5,7 +5,7 @@
 //! 包住 `exec_agent.run()` future，讓子代理啟動的背景任務登記為
 //! `Starter::Subagent(id)`。
 
-use crate::tool::bash::tasks;
+use crate::background;
 use uuid::Uuid;
 
 /// Drop guard：子代理執行結束（完成／失敗／中斷）時停止其啟動的背景任務。
@@ -21,6 +21,6 @@ impl SubagentRunGuard {
 
 impl Drop for SubagentRunGuard {
     fn drop(&mut self) {
-        tasks::stop_subagent_tasks_sync(self.subagent_id);
+        background::stop_owned_by_sync(self.subagent_id);
     }
 }

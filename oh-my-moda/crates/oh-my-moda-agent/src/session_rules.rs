@@ -4,6 +4,7 @@
 
 use crate::denials::Denials;
 use crate::network_asks::NetworkAsks;
+use crate::tool::mcp::Approver;
 use oh_my_moda_config::local_rules::{self, SaveOutcome};
 use oh_my_moda_config::settings::Settings;
 use std::path::Path;
@@ -17,6 +18,8 @@ pub struct SessionRules {
     pub asks: NetworkAsks,
     /// 被拒絕的工具呼叫（REQ-171）。預設不收集，由 CLI 的 PrintStats 設為 recording() 時啟用。
     pub denials: Denials,
+    /// 父會話借給子代理的核准工具會話（D-440）。
+    pub(crate) approver: Approver,
 }
 
 impl SessionRules {
