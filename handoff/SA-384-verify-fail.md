@@ -16,3 +16,25 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-384` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1225 CI FAIL（run 53199574910）（head 7b79719b74538961c20fe9e3009471c0d55f3ae5）
+**來源：** 任務分支 `SA-384-swe-20263024` 的 PR #1225 CI FAIL（run 53199574910）（head 7b79719b74538961c20fe9e3009471c0d55f3ae5），PR https://github.com/wusung/oh-my-moda/pull/1225
+**失敗項目**：CI FAIL（run 53199574910）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 9 d263_plugin_placeholders::validate::both_manifests_are_checked_in_a_directory,d263_plugin_placeholders::validate::correct_manifest_passes_without_warnings,d263_plugin_placeholders::validate::manifest_from_plugin_init_passes,d263_plugin_placeholders::validate::unknown_field_only_fails_wi
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-384` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1225 CI FAIL（run 53206201016）（head d186e458d017cba77f488137e7702c018aa3ac40）
+**來源：** 任務分支 `SA-384-swe-20263024` 的 PR #1225 CI FAIL（run 53206201016）（head d186e458d017cba77f488137e7702c018aa3ac40），PR https://github.com/wusung/oh-my-moda/pull/1225
+**失敗項目**：CI FAIL（run 53206201016）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 3 d276_plugin_archive::failed_install_command_is_listed_on_stderr,sa134_plugin_install_git::https_and_ssh_install_with_json,sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start run=53206201016 base=53096499553
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-384` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

@@ -335,6 +335,7 @@ mod d428_forged_gitfile;
 // d441
 // d442
 // d443
+mod d444_plan_prompt_tool_write;
 mod doctor;
 mod fork_session;
 mod from_pr;
@@ -409,6 +410,7 @@ mod sa104_background_flow;
 mod sa110_goal_resume;
 // sa116
 mod sa116_status;
+mod sa116_status_during_turn;
 mod sa118_interrupt;
 // sa120
 mod sa122_preskill_hook;

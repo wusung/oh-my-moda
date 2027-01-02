@@ -61,3 +61,10 @@
 - PR #804（D-187-swe-20262397）run 51681551767：sa050_restricted::ac050_05_settings_env_does_not_enable_restricted（追加 12-25 09:04）
 - D-284-swe-20262418 run 51694998185：sa050_restricted::ac050_05_settings_env_does_not_enable_restricted（追加 12-25 09:04）
 - D-256-swe-20262376 run 51690811014：sa050_restricted::ac050_05_settings_env_does_not_enable_restricted（追加 12-25 09:04）
+- PR #1221（SA-122-swe-20263013）run 53190523572：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 05:42）
+- SA-138-swe-20262788 run 53200702742：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 05:42）
+- PR #1228（SA-138-swe-20262788）run 53207572136：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 06:57）
+- SA-122-swe-20263013 run 53204080491：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 06:57）
+- PR #1228（SA-138-swe-20262788）run 53242530533：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 12:04）
+- PR #1228（SA-138-swe-20262788）run 53250656958：d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack（追加 01-02 13:26）
+- PR #1235（D-396-swe-20263069）run 53254295997：sa376_mtls::endpoint_refuses_without_a_client_certificate（追加 01-02 13:56）

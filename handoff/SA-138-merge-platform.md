@@ -2,31 +2,35 @@
 **PR:** #1228 https://github.com/wusung/oh-my-moda/pull/1228
 **分支：** SA-138-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788
-**Head：** e932d93614acef93ba57a3a3400f3ae605b86366
-**標題：** SA-138: hook 長時間執行時送 tool_progress 心跳
-**開立：** task_pr.py 2027-01-02 05:14:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 6669bd77f7267d9026ac6a459001d937cce8b9df
+**標題：** hook 長時間執行時送 tool_progress 心跳
+**開立：** task_pr.py 2027-01-02 12:52:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-138
 **分支:** SA-138-swe-20262788
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788
-**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-swe-20263027.md；原單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-lead.md
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-swe-20263076.md
+
 **git log --oneline main..HEAD:**
-e932d93614 SA-138: dispatch SubagentStart hook when a subagent starts, so its hook runs
-851f3afd42 SA-138: 讓 ommd 觸發 SubagentStart 事件，修正 sa138 期望的 hook 執行
-bf9cb3d591 Merge branch 'main' into SA-138-swe-20262788
-2778a4d742 SA-138: 刪除舊的逐 hook 計時
-427a4156ae SA-138: stream-json 在長時間 hook 期間送 tool_progress 心跳
+
+6669bd77f7 SA-138: merge main 同步基準，觸發 d135 CI 重推；補 2027-01-02 swe-20263076 筆記
+
+**本次修正與原因:**
+
+- PR #1228 CI 仍於 `d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack` 失敗（run 53242530533，head d663dfb5b7）。d135 在 `--print` 一般模式，不碰 SA-138 的 stream-json 心跳與 SubagentStart 路徑，判定為 main 基準問題，**不實作修正**（見 handoff/SA-138-verify-fail.md 與 docs/notes/swe/SA-138.md 第 2027-01-02 swe-20263076 節）。
+- `d201_hook_events::hooks_command_lists_supported_events` 已在 31092036ed 修正（SubagentStart 列入支援事件清單），預期 9/9 通過。
+- 本輪：`git merge main`（不 rebase）同步已修好的 main 基準，觸發 d135 CI 重推；新 head 6669bd77f7；未改 crate 原始碼，僅同步基準與補筆記。
 
 **改了哪些檔與原因:**
-- crates/oh-my-moda-config/src/settings/hook_events.rs：把 SubagentStart 從 UNSUPPORTED 移到 SUPPORTED，使其 hook 不再被視為不支援；SubagentStart 本身不送進度心跳（REQ-129 FR-129-10），僅讓其 hook 能被 dispatch。
-- crates/oh-my-moda-hooks/src/hook.rs：新增 SubagentStartInput 與 Hooks::run_subagent_start，執行全部符合的 SubagentStart hook（command + http），失敗不阻擋子代理啟動；把 configured() 從 pub(crate) 改為 pub，供 agent crate 呼叫。
-- crates/oh-my-moda-hooks/src/lib.rs：匯出 SubagentStartInput。
-- crates/oh-my-moda-agent/src/tool/agent.rs：在 run_subagent 子代理執行前，若設定檔有 SubagentStart hook 就執行它；session_id 改為 clone 傳入避免 borrow-after-move。
-- crates/oh-my-moda-cli/tests/it/main.rs：merge main 時被捨棄的 15 個 mod 登記依字母序補回，並保留 SA-138 的 mod sa138_hook_heartbeat，使 module_lint 通過。
+
+- docs/notes/swe/SA-138.md：補 2027-01-02 swe-20263076 筆記（結果、根因、教訓）。
+- merge main 帶入 main 上的 handoff/ 與 docs/ 同步（僅同步基準，不屬 SA-138 行為改動）。
 
 **驗收條件:**
-- sa138_hook_heartbeat::sends_only_for_main_conversation_events 不再於 line 77 失敗（ran 集合現包含 SubagentStart）；slave 小測試 5/5 通過。
-- quick_test: sa138_（5 passed）、oh-my-moda-hooks --lib（249 passed）、oh-my-moda-agent --lib（1760 passed）、oh-my-moda-cli d111_（5 passed）皆 QUICK PASS。
-- module_lint：MODULE-LINT OK 1689。
+
+- d201_hook_events 9/9 通過（GitHub quick_test；本輪須 QUICK PASS）。
+- sa138_hook_heartbeat 5/5 通過（已驗）。
+- module_lint：MODULE-LINT OK（未改 crate 檔，無新增違規）。
+- 本機 cargo check oh-my-moda-cli：QUICK PASS local 6669bd77f。
 - 不合併、不直接執行 gh、不移除 worktree；交由 pr-merge.sh 合併。
