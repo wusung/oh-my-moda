@@ -2,9 +2,9 @@
 **PR:** #1133 https://github.com/wusung/oh-my-moda/pull/1133
 **分支：** D-230-swe-20262800
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-20262800
-**Head：** df3859e08a8f70d10b80aedb3da46405c0bc00b7
+**Head：** 8dcde0af3eb5fba233d833c12d18be2dfd666644
 **標題：** 同步 /permissions 改為 Local 後的不可用指令測試斷言
-**開立：** task_pr.py 2027-01-01 17:22:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 08:33:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-230
