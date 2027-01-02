@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+#[cfg(unix)]
+use std::os::unix::io::AsRawFd;
+
 const SCHEMA_VERSION: u64 = 1;
 const LOCK_FILE: &str = ".task-lock";
 
