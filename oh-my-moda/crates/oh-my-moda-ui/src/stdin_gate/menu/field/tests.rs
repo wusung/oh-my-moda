@@ -2,7 +2,7 @@ use super::*;
 
 /// 依序送達 `chunks` 之後的文字。
 fn typed(single_line: bool, chunks: &[&[u8]]) -> String {
-    let (mut editor, mut text) = (Editor::new(single_line), String::new());
+    let (mut editor, mut text) = (Editor::new(single_line, ""), String::new());
     for chunk in chunks {
         editor.feed(&mut text, chunk);
     }
@@ -40,9 +40,22 @@ fn control_sequences_are_dropped() {
 
 #[test]
 fn pasting_lasts_until_the_end_marker() {
-    let (mut editor, mut text) = (Editor::new(false), String::new());
+    let (mut editor, mut text) = (Editor::new(false, ""), String::new());
     editor.feed(&mut text, b"\x1b[200~a");
     assert!(editor.pasting());
     editor.feed(&mut text, b"\x1b[201~");
     assert!(!editor.pasting());
+}
+
+/// REQ-335：接著編輯現有文字；游標按鍵與行內刪除作用在游標處，↑↓ 不作用。
+#[test]
+fn edits_at_the_caret() {
+    let (mut editor, mut text) = (Editor::new(false, "ac"), String::from("ac"));
+    assert_eq!(editor.caret(), 2);
+    editor.feed(&mut text, b"\x1b[Db");
+    assert_eq!((text.as_str(), editor.caret()), ("abc", 2));
+    editor.feed(&mut text, b"\x01X\x1b[A\x1b[B\x1b[C\x0b");
+    assert_eq!((text.as_str(), editor.caret()), ("Xa", 2));
+    editor.feed(&mut text, b"\x1b[200~\x1b[D\x01y\x1b[201~");
+    assert_eq!(text, "Xay", "貼上中的控制序列與字元不是按鍵");
 }

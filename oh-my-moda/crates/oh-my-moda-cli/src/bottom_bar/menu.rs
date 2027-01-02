@@ -10,6 +10,7 @@ use oh_my_moda_config::terminal_chars::is_terminal_control;
 use oh_my_moda_ui::stdin_gate::menu::{Host, Input, Menu, Shown};
 use oh_my_moda_ui::theme::{Color, ColorDepth};
 use std::sync::atomic::Ordering;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// 問題、選項與按鍵提示。
 #[derive(Debug, Default, Clone)]
@@ -38,7 +39,7 @@ impl View {
         out.push(match self.shown {
             Shown::Opening => String::new(), // 還不能回答；保留一列，版面不跳動
             Shown::Drafting => paint(Color::Muted, &fit(HINT_DRAFTING, width), depth),
-            Shown::Cursor { editing, .. } => paint(Color::Muted, &fit(if editing { HINT_EDITING } else { HINT }, width), depth),
+            Shown::Cursor { editing, .. } => paint(Color::Muted, &fit(if editing.is_some() { HINT_EDITING } else { HINT }, width), depth),
         });
         out
     }
@@ -71,15 +72,23 @@ impl View {
         out
     }
 
-    /// 一個選項；附加說明接在後面，規則直接在選項文字內。輸入中太長時顯示結尾，看得到正在打的字。
+    /// 一個選項；附加說明接在後面，規則直接在選項文字內。輸入中太長時只顯示游標附近，看得到正在打的字。
     fn option(&self, mark: &str, item: usize, label: &str, width: usize) -> String {
-        let editing = self.shown == Shown::Cursor { index: item, editing: true };
-        let (before, text) = match self.menu.inputs.get(item) {
-            Some(Input::Amend(text)) if editing || !text.is_empty() => (format!("{mark}{label} › "), one_line(text)),
-            Some(Input::Rule { prefix, text }) => (format!("{mark}{prefix}"), one_line(text)),
+        let caret = match self.shown {
+            Shown::Cursor { index, editing } if index == item => editing,
+            _ => None,
+        };
+        let (before, raw) = match self.menu.inputs.get(item) {
+            Some(Input::Amend(text)) if caret.is_some() || !text.is_empty() => (format!("{mark}{label} › "), text),
+            Some(Input::Rule { prefix, text }) => (format!("{mark}{prefix}"), text),
             _ => return fit(&format!("{mark}{label}"), width),
         };
-        if editing { fit_end(&before, &text, width) } else { fit(&format!("{before}{text}"), width) }
+        let text = one_line(raw);
+        match caret {
+            // `one_line` 可能改變位元組長度，游標位置要用轉換後的前段計算。
+            Some(at) => fit_around(&before, &text, one_line(raw.get(..at).unwrap_or(raw)).len(), width),
+            None => fit(&format!("{before}{text}"), width),
+        }
     }
 
     /// 完整顯示需要的列數。
@@ -132,25 +141,62 @@ fn one_line(text: &str) -> String {
     text.chars().map(|ch| if ch.is_control() || is_terminal_control(ch) { ' ' } else { ch }).collect()
 }
 
-/// `before` 加上 `text`；放不下時 `text` 只留結尾，前面以 `…` 表示，且至少分到一半寬度。
-fn fit_end(before: &str, text: &str, width: usize) -> String {
+/// `before` 加上 `text`，游標（位元組位置 `caret`）反白；放不下時 `text` 只留游標附近，省略處以 `…`
+/// 表示，且至少分到一半寬度。游標在結尾時反白一個空白，可以用到保留的最後一欄。
+fn fit_around(before: &str, text: &str, caret: usize, width: usize) -> String {
     let width = width.saturating_sub(1);
     let needed = measure_text_width(text);
     let room = width.saturating_sub(measure_text_width(before)).max(needed.min(width / 2));
-    let before = cut(before, width - room);
-    if needed <= room {
-        return format!("{before}{text}");
+    let before = cut(before, width.saturating_sub(room));
+    // 游標所在的 cluster；結尾時是空的。
+    let (from, to) = text
+        .grapheme_indices(true)
+        .map(|(at, cluster)| (at, at + cluster.len()))
+        .find(|&(_, end)| caret < end)
+        .unwrap_or((text.len(), text.len()));
+    let (start, end) = if needed <= room { (0, text.len()) } else { window(text, from, to, room) };
+    let under = if from == to { " " } else { &text[from..to] };
+    let head = if start > 0 { "…" } else { "" };
+    let tail = if end < text.len() { "…" } else { "" };
+    format!("{before}{head}{}\x1b[7m{under}\x1b[27m{}{tail}", &text[start..from], &text[to..end])
+}
+
+/// 放不下時顯示的範圍，一定含游標的 `from..to`；每個 `…` 佔一欄。優先顯示結尾，其次開頭。
+fn window(text: &str, from: usize, to: usize, room: usize) -> (usize, usize) {
+    let start = suffix_start(text, room.saturating_sub(1));
+    if start <= from {
+        return (start, text.len());
     }
-    let mut start = text.len();
-    let mut used = 1; // `…`
-    for (at, ch) in text.char_indices().rev() {
-        used += measure_text_width(ch.encode_utf8(&mut [0; 4]));
-        if used > room {
-            break;
-        }
-        start = at;
+    let end = prefix_end(text, room.saturating_sub(1));
+    if to <= end {
+        return (0, end);
     }
-    format!("{before}…{}", &text[start..])
+    (suffix_start(&text[..to], room.saturating_sub(2)).min(from), to)
+}
+
+/// 寬度不超過 `max` 的最長結尾從哪裡開始。
+fn suffix_start(text: &str, max: usize) -> usize {
+    let mut used = 0;
+    text.grapheme_indices(true)
+        .rev()
+        .take_while(|(_, cluster)| {
+            used += measure_text_width(cluster);
+            used <= max
+        })
+        .last()
+        .map_or(text.len(), |(at, _)| at)
+}
+
+/// 寬度不超過 `max` 的最長開頭到哪裡為止。
+fn prefix_end(text: &str, max: usize) -> usize {
+    let mut used = 0;
+    text.grapheme_indices(true)
+        .take_while(|(_, cluster)| {
+            used += measure_text_width(cluster);
+            used <= max
+        })
+        .last()
+        .map_or(0, |(at, cluster)| at + cluster.len())
 }
 
 /// 由 `stdin_gate::menu` 呼叫的函式。
@@ -166,7 +212,7 @@ fn usable() -> bool {
 fn rows_above(menu: &Menu) -> Option<usize> {
     let size = term::size().filter(|size| usable() && layout::fits(*size))?;
     let mut content = bar().content.clone();
-    content.menu = Some(View { menu: menu.clone(), shown: Shown::Cursor { index: 0, editing: false } });
+    content.menu = Some(View { menu: menu.clone(), shown: Shown::Cursor { index: 0, editing: None } });
     Some(usize::from(size.1).saturating_sub(layout::compose(&content, size).rows.len()))
 }
 

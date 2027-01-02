@@ -31,7 +31,7 @@ fn restored_text_can_be_edited() {
         let mut editor = Editor::default();
         editor.feed(&encode(text));
         editor.feed(keys);
-        editor.display()
+        editor.display().text
     };
     assert_eq!(after("一\n二", b"\x7f"), "一\n");
     assert_eq!(after("一\n二", b"\x7f\x7f"), "一");

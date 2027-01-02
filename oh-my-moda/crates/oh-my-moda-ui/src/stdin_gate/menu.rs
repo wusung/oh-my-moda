@@ -64,8 +64,8 @@ pub enum Shown {
     Opening,
     /// 輸入列有草稿：按鍵都屬於草稿，沒有游標。
     Drafting,
-    /// 游標在第幾項；可以回答。`editing`：正在輸入該項的文字。
-    Cursor { index: usize, editing: bool },
+    /// 游標在第幾項；可以回答。`editing`：正在輸入該項的文字時，文字游標的位元組位置。
+    Cursor { index: usize, editing: Option<usize> },
 }
 
 /// 畫出選單的一方。各函式由詢問的執行緒呼叫，此時持有 stdin。
@@ -142,7 +142,7 @@ impl Asking {
         if self.drafting {
             Shown::Drafting
         } else {
-            Shown::Cursor { index: self.cursor, editing: self.editor.is_some() }
+            Shown::Cursor { index: self.cursor, editing: self.editor.as_ref().map(Editor::caret) }
         }
     }
 
@@ -222,20 +222,25 @@ impl Asking {
         if let Some(Err(reason)) = text.as_deref().filter(|_| is_rule).map(check) {
             menu.notice = Some(reason);
             self.cursor = item;
-            self.editor = Some(Editor::new(true));
+            self.editor = Some(Editor::new(true, text.as_deref().unwrap_or_default()));
             return None;
         }
         Some(Chosen { item, text })
     }
 
     fn draft(&mut self, host: &Host, bytes: &[u8]) {
-        // Ctrl+D 只在輸入列為空時有意義。
-        let bytes: Vec<u8> = bytes.iter().copied().filter(|&b| b != CTRL_D).collect();
+        // 輸入列為空時開頭的 Ctrl+D 沒有作用；有草稿時它刪除游標後的字。
+        let skip = if has_pending() { 0 } else { bytes.iter().take_while(|&&b| b == CTRL_D).count() };
+        let bytes = &bytes[skip..];
         if bytes.is_empty() {
             return;
         }
-        push_pending(&bytes);
+        push_pending(bytes);
         (host.absorb)();
+        // 草稿清空後留下的 Ctrl+D 是給提示框的，不算草稿。
+        if peek_pending() == [CTRL_D] {
+            take_pending_bytes();
+        }
         let before = std::mem::replace(&mut self.drafting, has_pending());
         if before && !self.drafting {
             self.cleared = Some(Instant::now());
@@ -246,12 +251,12 @@ impl Asking {
 /// 單獨送達的 `bytes` 是否開始輸入該項目；第二個值表示這個按鍵本身也是文字（規則的第一個字或退格）。
 fn start_editing(input: Option<&Input>, bytes: &[u8]) -> Option<(Editor, bool)> {
     match input? {
-        Input::Amend(_) if bytes == b"\t" => Some((Editor::new(false), false)),
-        Input::Rule { .. } => {
+        Input::Amend(text) if bytes == b"\t" => Some((Editor::new(false, text), false)),
+        Input::Rule { text, .. } => {
             let mut chars = std::str::from_utf8(bytes).ok()?.chars();
             let key = chars.next()?;
             let typed = chars.next().is_none() && (!key.is_control() || matches!(key, '\u{7f}' | '\u{8}'));
-            typed.then(|| (Editor::new(true), true))
+            typed.then(|| (Editor::new(true, text), true))
         }
         _ => None,
     }

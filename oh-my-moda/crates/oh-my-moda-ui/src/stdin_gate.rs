@@ -164,6 +164,13 @@ pub fn push_pending(bytes: &[u8]) {
     lock_typed().pending.extend_from_slice(bytes);
 }
 
+/// 就地改寫保留區與 pending，不改變兩者的區分（詢問仍拿不到保留區的字）。
+pub fn rewrite_typed(rewrite: impl Fn(&[u8]) -> Vec<u8>) {
+    let mut typed = lock_typed();
+    typed.held = rewrite(&typed.held);
+    typed.pending = rewrite(&typed.pending);
+}
+
 /// 把 pending 與隨後的 `later` 依序移到保留區。
 fn hold(later: &[u8]) {
     let mut typed = lock_typed();

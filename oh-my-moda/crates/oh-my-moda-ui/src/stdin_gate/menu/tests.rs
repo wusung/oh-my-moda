@@ -132,7 +132,7 @@ fn invalid_rule_stays_until_fixed() {
     let (mut asking, mut menu) = (fresh(RULE), menu());
     assert_eq!(press(&mut asking, &mut menu, &["(", "\r"]), None);
     assert_eq!(menu.notice.as_deref(), Some("bad rule"));
-    assert_eq!(asking.shown(), Shown::Cursor { index: RULE, editing: true });
+    assert_eq!(asking.shown(), Shown::Cursor { index: RULE, editing: Some("x *(".len()) });
     assert_eq!(press(&mut asking, &mut menu, &["\x7f"]), None);
     assert_eq!(menu.notice, None);
     assert_eq!(press(&mut asking, &mut menu, &["\r"]), Some(Chosen { item: RULE, text: Some("x *".into()) }));
@@ -144,7 +144,7 @@ fn number_key_checks_the_rule_too() {
     let (mut asking, mut menu) = (fresh(RULE), menu());
     assert_eq!(press(&mut asking, &mut menu, &["(", "\x1b[A", "2"]), None);
     assert_eq!(menu.notice.as_deref(), Some("bad rule"));
-    assert_eq!(asking.shown(), Shown::Cursor { index: RULE, editing: true });
+    assert_eq!(asking.shown(), Shown::Cursor { index: RULE, editing: Some("x *(".len()) });
 }
 
 /// ↑、↓ 離開編輯，各項的文字分開保留；說明要再按 Tab，規則可以繼續打字。

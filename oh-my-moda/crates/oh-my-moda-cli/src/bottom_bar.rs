@@ -73,7 +73,7 @@ impl Bar {
             progress: String::new(),
             label: String::new(),
             name: None,
-            input: String::new(),
+            input: edit::Shown { text: String::new(), caret: 0 },
             queue: Vec::new(),
             queue_full: false,
             asking: false,
@@ -101,8 +101,14 @@ impl Bar {
 
     /// 取得目前的草稿與排隊項目。
     fn load_input(&mut self) {
-        self.content.input = edit::Editor::replay(&stdin_gate::peek_pending());
+        let width = self.input_width();
+        self.content.input = edit::Editor::replay(&stdin_gate::peek_pending(), width);
         (self.content.queue, self.content.queue_full) = input_queue::display();
+    }
+
+    /// 輸入列一個畫面列的欄數；還沒畫過（大小未知）時不折行。
+    fn input_width(&self) -> usize {
+        if self.size.0 == 0 { usize::MAX } else { layout::input_width(&self.content.label, self.size.0) }
     }
 
     /// 更新模式列（REQ-315 FR-315-10），回傳是否有變。詢問核准時按 Esc 不會中斷，不顯示提示。
@@ -333,7 +339,8 @@ pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
     if !active() {
         // 打到一半的字會與之後打的字一起送出，也要顯示；已完成的行接著就會處理。
         let typed = stdin_gate::peek_pending();
-        b.content.input = if typed.contains(&b'\n') { String::new() } else { edit::Editor::replay(&typed) };
+        let width = b.input_width();
+        b.content.input = if typed.contains(&b'\n') { edit::Shown::default() } else { edit::Editor::replay(&typed, width) };
         b.fall_back();
         return;
     }
@@ -352,7 +359,7 @@ pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
 
 /// 等待輸入期間更新輸入列；同時處理縮放與 Ctrl+Z 恢復。
 /// 回傳 `false`＝終端已放不下底部區，已改印逐行提示符。
-pub fn update_input(text: &str, keys: &KeyMode) -> bool {
+pub fn update_input(input: &edit::Shown, keys: &KeyMode) -> bool {
     let mut b = bar();
     let resumed = term::take_resumed();
     if resumed {
@@ -362,12 +369,12 @@ pub fn update_input(text: &str, keys: &KeyMode) -> bool {
         b.enter_input();
     }
     // 打字立即顯示；只是縮放時，等停下來再重畫。
-    let typed = b.content.input != text;
+    let typed = b.content.input != *input;
     if !resumed && !typed && b.resized() && !resize::settled() {
         return true;
     }
     if b.refresh_mode() || resumed || typed || b.resized() {
-        b.content.input = text.to_string();
+        b.content.input = input.clone();
         b.paint();
     }
     if !active() {
@@ -382,7 +389,7 @@ pub fn update_input(text: &str, keys: &KeyMode) -> bool {
 pub fn leave_prompt() {
     let mut b = bar();
     if active() && AT_INPUT.load(Ordering::SeqCst) {
-        b.content.input.clear();
+        b.content.input = edit::Shown::default();
         b.leave_input();
         b.paint();
     }
@@ -447,25 +454,14 @@ pub(crate) fn queues_input() -> bool {
 }
 
 /// 輸入列目前可用的欄數。
-pub(crate) fn input_width() -> usize {
-    let b = bar();
-    layout::input_width(&b.content.label, b.size.0)
+pub fn input_width() -> usize {
+    bar().input_width()
 }
 
-/// 取出並清空輸入列草稿。縮小到放不下底部區時，未送出的草稿須留在輸入管道，
+/// 取出並清空輸入列草稿的畫面文字。縮小到放不下底部區時，未送出的草稿須留在輸入管道，
 /// 讓後續輸入能與它合併（例如「dr」+「aft」=「draft」）。
-pub fn take_input_draft() -> Vec<u8> {
-    let mut b = bar();
-    if b.content.input.is_empty() {
-        return Vec::new();
-    }
-    let draft = b.content.input.as_bytes().to_vec();
-    b.content.input.clear();
-    draft
-}
-
-pub(crate) fn fits_one_row(text: &str, width: usize) -> bool {
-    layout::wrap(text, width).0.len() == 1
+pub fn take_input_draft() -> String {
+    std::mem::take(&mut bar().content.input).text
 }
 
 /// 在對話區印出送出的使用者訊息（REQ-315 FR-315-02）；逐行模式已由終端回顯，不重印。

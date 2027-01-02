@@ -56,7 +56,7 @@ pub(super) fn answers_only_after_the_cursor() {
             let case = format!("{early:?} {answer:?}");
             assert_eq!(chosen, want, "{case}");
             with(|s| {
-                assert_eq!(s.drawn, [Shown::Opening, Shown::Cursor { index: 0, editing: false }], "{case}");
+                assert_eq!(s.drawn, [Shown::Opening, Shown::Cursor { index: 0, editing: None }], "{case}");
                 // Enter 由終端轉成換行；Ctrl+D 不進草稿。
                 assert_eq!(s.absorbed, early.replace('\r', "\n").replace('\x04', "").as_bytes(), "{case}");
                 let echo = answer.len() + usize::from(answer.as_bytes()[0] < 0x20);

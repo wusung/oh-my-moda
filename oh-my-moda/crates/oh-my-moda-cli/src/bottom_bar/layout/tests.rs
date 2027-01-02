@@ -3,7 +3,7 @@ use super::*;
 fn content(input: &str) -> Content {
     Content {
         label: "❯ ".into(),
-        input: input.into(),
+        input: Shown { text: input.into(), caret: input.len() },
         status: vec!["status".into()],
         mode: "mode".into(),
         ..Default::default()
@@ -80,4 +80,39 @@ fn preview_is_bounded_and_keeps_the_gap() {
     assert_eq!(preview(&all, (40, 30), 6).len(), 10, "不超過一半");
     assert_eq!(preview(&all, (40, 16), 6).len(), 3, "較矮的終端不超過一半");
     assert!(preview(&[], (40, 30), 6).is_empty());
+}
+
+/// U8：31 列輸入在 24 列的終端：游標在頭、中、尾都看得到，輸入列不超過 7 列。
+#[test]
+fn long_input_scrolls_to_the_caret() {
+    let text: Vec<String> = (1..=31).map(|i| format!("列{i:02}")).collect();
+    let text = text.join("\n");
+    let at = |line: &str| text.find(line).unwrap();
+    for (caret, line, first) in [(0, "列01", "列01"), (at("列16"), "列16", "列13"), (text.len(), "列31", "列25")] {
+        let mut c = content("");
+        c.input = Shown { text: text.clone(), caret };
+        let l = compose(&c, (80, 24));
+        assert_eq!(l.rows.len(), 1 + 1 + 7 + 1 + 2, "{line}: {:?}", l.rows);
+        assert_eq!(l.rows[2], format!("❯ {first}"));
+        assert!(l.rows[l.caret.0 as usize].ends_with(line), "{line}: {:?}", l.rows);
+    }
+    assert_eq!((input_limit(10), input_limit(16), input_limit(24), input_limit(60)), (3, 3, 7, 25));
+}
+
+/// 自畫游標反白游標處的字；在空白處折行。
+#[test]
+fn drawn_caret_covers_the_character_under_it() {
+    let row = |text: &str, caret| {
+        let mut c = content("");
+        c.draw_caret = true;
+        c.input = Shown { text: text.into(), caret };
+        compose(&c, (30, 24))
+    };
+    assert_eq!(row("a字b", 1).rows[2], "❯ a\x1b[7m字\x1b[27mb");
+    assert_eq!(row("abc", 3).rows[2], "❯ abc\x1b[7m \x1b[0m");
+    let words = "aaaa bbbb cccc dddd eeee ffff gggg";
+    let l = row(words, words.len());
+    assert_eq!((l.rows[2].as_str(), l.caret), ("❯ aaaa bbbb cccc dddd eeee ", (3, 11)));
+    let l = row(words, 0);
+    assert_eq!((l.rows[2].as_str(), l.caret), ("❯ \x1b[7ma\x1b[27maaa bbbb cccc dddd eeee ", (2, 2)));
 }

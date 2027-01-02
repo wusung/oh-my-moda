@@ -1,6 +1,6 @@
 //! 把沒有送出的內容放回輸入列（REQ-310 FR-310-25）：壓縮被中斷時，使用者可以修改後重送。
 
-use crate::bottom_bar::edit::{Editor, Item, PasteItem};
+use crate::bottom_bar::edit::{self, Editor};
 use crate::{bottom_bar, input_queue, paste};
 use oh_my_moda_ui::stdin_gate;
 
@@ -15,16 +15,10 @@ pub fn put_back(text: &str) -> bool {
     true
 }
 
-/// 輸入列的位元組。換行與控制字元以貼上表示，才不會被當成按鍵；過長的內容整段折疊。
+/// 輸入列的位元組。過長的內容整段折疊；換行與控制字元由 `to_bytes` 包成貼上，不會被當成按鍵。
 fn encode(text: &str) -> Vec<u8> {
-    let pasted = |text: String| Item::Paste(PasteItem::new(text));
-    let items = if paste::is_oversized(text) {
-        vec![pasted(text.to_string())]
-    } else {
-        text.chars().map(|c| if c.is_control() { pasted(c.to_string()) } else { Item::Char(c) }).collect()
-    };
     let mut editor = Editor::default();
-    editor.prepend(items);
+    editor.prepend(edit::pasted(paste::next_paste_n(), text.to_string()));
     editor.to_bytes()
 }
 
