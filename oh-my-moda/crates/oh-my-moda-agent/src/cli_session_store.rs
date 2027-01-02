@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-use crate::session_task::{task_compatible, task_from_cwd};
+use crate::session_task::task_from_cwd;
 use crate::todo::TodoItem;
 
 /// On-disk representation of a stored session (one JSON file per session).
@@ -158,6 +158,19 @@ impl SessionStore {
         atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
     }
 
+    /// D-341: 紀錄的 `cwd` 是 `from` 時改成 `to`；沒有紀錄或目錄不同時不寫。
+    pub fn rehome(&self, id: &Uuid, from: &Path, to: &Path) -> Result<(), SessionError> {
+        let Some(mut record) = self.read_existing(id)? else {
+            return Ok(());
+        };
+        if record.cwd.as_deref().map(Path::new) != Some(from) {
+            return Ok(());
+        }
+        record.cwd = Some(to.to_string_lossy().into_owned());
+        let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
+        atomic_write(&self.record_path(id), &serde_json::to_string_pretty(&record).map_err(invalid)?)
+    }
+
     /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
     pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
         env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
@@ -239,7 +252,7 @@ impl SessionStore {
     /// compatibility, D-022). `--continue` must never resurrect it as the most
     /// recent session, otherwise a legacy placeholder is silently loaded instead
     /// of refusing with "no recent session to continue" (FR-010-10).
-    const PLACEHOLDER_ID: &str = "00000000-0000-0000-0000-000000000001";
+    pub const PLACEHOLDER_ID: &str = "00000000-0000-0000-0000-000000000001";
 
     /// List all sessions, sorted by (last_used_unix, created_unix) descending.
     /// Unreadable/unparseable records are skipped.
@@ -266,17 +279,6 @@ impl SessionStore {
                 .then(b.created_unix.cmp(&a.created_unix))
         });
         out
-    }
-
-    pub fn most_recent_for_cwd(&self, cwd: &str) -> Option<SessionRecord> {
-        let cwd_task = task_from_cwd(Path::new(cwd));
-        self.list_sessions()
-            .into_iter()
-            .find(|session| {
-                session.id != Self::PLACEHOLDER_ID
-                    && session.cwd.as_deref() == Some(cwd)
-                    && task_compatible(&session.task, &cwd_task)
-            })
     }
 
     pub fn find_by_name(&self, name: &str) -> Vec<SessionRecord> {
