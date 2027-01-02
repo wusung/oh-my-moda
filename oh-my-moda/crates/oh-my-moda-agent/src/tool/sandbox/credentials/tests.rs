@@ -280,3 +280,36 @@ fn failure_note_only_when_output_names_a_hidden_location() {
 }
 
 const HOME_SLASH: &str = "/home/tester";
+
+// ---- D-433／D-437 placeholders() ----
+
+fn cred_with_locations(locs: &[&str]) -> Credentials {
+    Credentials { locations: locs.iter().map(PathBuf::from).collect(), ..Default::default() }
+}
+
+#[test]
+fn placeholders_lists_protected_categories_with_absent_kind() {
+    // 每個服務的位置都應列出，並帶上正確的 Absent 種類（不存在時的佔位）。
+    let c = cred_with_locations(&[AWS, &format!("{HOME}/.config/gcloud"), &format!("{HOME}/.vault-token"), ".terraformrc"]);
+    let got: Vec<(&Path, Absent)> = c.placeholders().collect();
+    assert!(got.iter().any(|(p, a)| p.to_str() == Some(AWS) && *a == Absent::PrivateDir), "{got:?}");
+    assert!(got.iter().any(|(p, a)| p.to_str() == Some(&format!("{HOME}/.vault-token")) && *a == Absent::Json), "{got:?}");
+    assert!(got.iter().any(|(p, a)| p.to_str() == Some(".terraformrc") && *a == Absent::Json), "{got:?}");
+}
+
+#[test]
+fn placeholders_excludes_whole_location_writable() {
+    // 信任來源將整個位置列為可寫時，不建立佔位（放行照舊）。
+    let mut c = cred_with_locations(&[AWS]);
+    c.writable = vec![Reopen { location: PathBuf::from(AWS), path: PathBuf::from(AWS) }];
+    assert!(c.placeholders().next().is_none());
+}
+
+#[test]
+fn placeholders_excludes_location_not_in_categories() {
+    // 不屬於 CATEGORIES 的位置（Absent::Skip）不列入佔位。
+    let c = cred_with_locations(&[AWS, "/home/tester/.nothing"]);
+    let got: Vec<&Path> = c.placeholders().map(|(p, _)| p).collect();
+    assert_eq!(got, vec![Path::new(AWS)]);
+}
+
