@@ -2,50 +2,30 @@
 **PR:** #1133 https://github.com/wusung/oh-my-moda/pull/1133
 **分支：** D-230-swe-20262800
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-20262800
-**Head：** df3859e08a8f70d10b80aedb3da46405c0bc00b7
-**標題：** 同步 /permissions 改為 Local 後的不可用指令測試斷言
-**開立：** task_pr.py 2027-01-01 17:22:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** df88fded441ae0bad7e652fa488442605a749a7e
+**標題：** D-230: /permissions 寫入本機層，不寫版控 ommd.json（補齊第 4 點測試缺項）
+**開立：** task_pr.py 2027-01-02 08:42:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: D-230
-Branch: D-230-swe-20262800
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-20262800
+D-230 PR #1133 重推，補齊 lead 重審（df3859e08a，2027-01-02）指出的第 4 點缺項。
 
-本次修正：合併 main 解決 PR #1133 與 main 的衝突（tests/it/main.rs d230 模組註冊），並同步 /permissions 改為 Local 後的不可用指令測試斷言，使 CI 編譯錯誤、Windows 門控與 review agent FAIL 三項皆通過；重推同一張 PR #1133 重新 review。
+HEAD: df88fded44（同一分支 D-230-swe-20262800，加 commit）
 
-原因：
-- CI run 53008687390：sandbox_placeholder/tests.rs 句尾多右括號（config crate lib 測試無法編譯）；d230_write_location.rs 無條件 use std::os::unix::fs 且 permission_rules.rs 無 cfg 的 pub mod，Windows 編譯失敗（已於 tree 內修正）。
-- CI run 53041012385：unavailable_commands_are_exactly_these、sa027_disable_slash_commands、sa318_print_unavailable 三斷言仍期待 /permissions 為 Unavailable（已於 46f09eec42 移除，/permissions 現為 Local，由 print_local 本機處理）。
-- 本輪：git merge main 解決 tests/it/main.rs 衝突（保留 mod d230_sandbox_placeholder），commit df3859e08a；筆記同一個 commit。
+## 5 類缺項現狀
 
-Commits (main..HEAD):
-df3859e08a D-230: 合併 main 解決 tests/it/main.rs d230 模組註冊衝突，保留 d230_sandbox_placeholder
-46f09eec42 D-230: 同步 /permissions 改為 Local 後的不可用指令測試斷言
-246ca874d8 D-230: /statusline 改用 writable_settings_path，新建設定檔建立時即指定 0600
-629a8a2efb D-230: 修正 CI 編譯錯誤、d230 寫入測試 Windows 門控，與 -p /permissions 本機執行
-675d110358 D-230: 修正 CI 編譯錯誤、d230 寫入測試 Windows 門控，與 -p /permissions 本機執行
-7f22698146 D-230: 將 D-230 寫入保護測試移至獨立子模組 d230_write_location（保持 permission_rules/tests.rs ≤ 800 行）
-78995fdc8c D-230: 補測試與文件（sandbox_placeholder、permission_rules、cli 整合測試）
-a50d736305 D-230: 沙箱佔位檔不作 writable 目標，/permissions 寫專案本機層
+1. `-p /permissions add|remove` 不得寫設定檔：`registry.rs:62` = `Unavailable`；`print_local.rs` 移除 `/permissions` 本機處理與 `err` 欄位；`print_stream.rs` 移除 `err: false`；sa027/sa318/registry/tests 不可用清單加入 `/permissions`；`d230_sandbox_placeholder.rs` 改 library 層測試。✓
+2. 既有 `.claude/` 不得改 0700，寫入不得穿過目錄符號連結：`add_rule_to_file` 僅新建目錄時設 0700；`.claude/` 目錄符號連結拒寫；`remove_rule_from_file` 同樣拒絕。`d230_write_location/tests.rs` 新增 2 測試；`permission_rules/tests.rs` 新增 2 測試。✓
+3. `docs/usage.md`：還原 `oh-my-moda/docs/usage.md` 為 stub，根目錄 `docs/usage.md` 補 `/permissions add|remove` 寫入位置章節。✓
+4. 補上次第 3、5 點指定的測試（本次 commit）：`permission_add_remove_ommd_settings_file_writes_custom_not_local`、`remove_rule_not_found_shows_list_hint`、`remove_rule_only_in_ommd_ommd_unchanged`。✓
+5. `sandbox_placeholder/tests.rs:63` symlink 加 `#[cfg(unix)]`；`docs/notes/swe/D-230.md` statusline 敘述更正。✓
 
-驗收條件（REQ-322 AC-322-01～04/07）：
-- 專案有 omod.json 佔位時 /permissions add 寫 settings.local.json，ommd.json 不變
-- .claude/settings.json 真檔、ommd.json 佔位時寫 settings.local.json，.claude/settings.json 不變
-- $OMMD_SETTINGS_FILE 指定時寫該檔；cwd 下不建立 settings.local.json
-- settings.local.json 是符號連結時拒寫，真實檔不變
-- 新建設定檔 0600；新建時補 .gitignore
+## 驗證
+- `module_lint.py`: MODULE-LINT OK 1689，baseline 未調高
+- `quick_test.py check oh-my-moda-config --lib`: QUICK PASS
+- `cargo test -p oh-my-moda-config --lib d230_write_location`: 7 passed, 0 failed
+- `cargo test -p oh-my-moda-config --lib permission_rules`: 169 passed, 0 failed
+- `cargo test -p oh-my-moda-config --lib sandbox_placeholder`: 7 passed, 0 failed
 
-測試（GitHub quick_test QUICK PASS）：
-- oh-my-moda-config --lib sandbox_placeholder：7 passed（run 53117417527）
-- oh-my-moda-config --lib d230_write_location：4 passed（run 53117666604）
-- oh-my-moda-cli d230：4 passed（run 53117896340）
-- oh-my-moda-agent --lib unavailable_commands：1 passed（run 53118225048）
-- oh-my-moda-cli unavailable：22 passed（run 53118474457）
-
-module_lint：MODULE-LINT OK 1694，baseline 未調高。
-
-未做項目（非 CI 阻塞）：lead 審查第 9 點中的後續補測試（after_create 與 $.OMMD_SETTINGS_FILE 的 .gitignore 對照、remove 不存在規則提示測試），將在後續加強；docs/usage.md 已記載 /permissions 寫入位置。
-
-PR 內不含 handoff/；不改 backlog／changelog；不合併 PR；不 rebase／force push。
+TASKPR OPEN
 
 **暫緩合併：** lead 審查不通過，見 D-230-swe-20262800.md 最後一節（2027-01-01）

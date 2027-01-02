@@ -8,3 +8,26 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-138` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1228 CI FAIL（run 53207572136）（head 31092036ed3a50fc3546a079f4ed850d0d4244bc）
+**來源：** 任務分支 `SA-138-swe-20262788` 的 PR #1228 CI FAIL（run 53207572136）（head 31092036ed3a50fc3546a079f4ed850d0d4244bc），PR https://github.com/wusung/oh-my-moda/pull/1228
+**失敗項目**：CI FAIL（run 53207572136）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack run=53207572136 base=53188913091
+> 此 head 的 CI 失敗先前與其他分支共同失敗（main 壞了）；main 已修好，但 PR 的 CI 是在壞掉的 main 上跑的：請在分支 git merge origin/main（不 rebase）後重推（pr/*：pr-open.sh；task／fix：task_pr.py open）觸發新 CI，再看是否仍失敗。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-138` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1228 CI FAIL（run 53225263697）（head 65dae4f8067d13049372b49fb6f8140451a98ce1）
+**來源：** 任務分支 `SA-138-swe-20262788` 的 PR #1228 CI FAIL（run 53225263697）（head 65dae4f8067d13049372b49fb6f8140451a98ce1），PR https://github.com/wusung/oh-my-moda/pull/1228
+**失敗項目**：CI FAIL（run 53225263697）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d135_protected_paths::deeply_nested_scripts_do_not_overflow_the_stack run=53225263697 base=53188913091
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-138` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
