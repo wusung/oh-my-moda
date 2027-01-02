@@ -6,7 +6,7 @@
 //! 可能含 `Authorization` 的標頭。金鑰類變數由 `SENSITIVE_ENV_VARS` 移除，與自訂標頭
 //! 分開套用，兩者可互不干擾。
 
-use super::{supplier, SENSITIVE_ENV_VARS};
+use super::{scrub, supplier, SENSITIVE_ENV_VARS};
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::process::Command;
@@ -68,6 +68,8 @@ pub fn remove_custom_headers(cmd: &mut Command) {
 pub fn sensitive_command(program: impl AsRef<OsStr>) -> Command {
     let mut cmd = Command::new(program);
     remove_inherited_credentials(&mut cmd);
+    // REQ-409：CLAUDE_CODE_SUBPROCESS_ENV_SCRUB 啟用時，第三方子行程環境依行為表清理。
+    scrub::apply(&mut cmd);
     cmd
 }
 
@@ -84,6 +86,8 @@ pub fn internal_git_command() -> Command {
 pub fn sensitive_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
     remove_inherited_credentials(cmd.as_std_mut());
+    // REQ-409：CLAUDE_CODE_SUBPROCESS_ENV_SCRUB 啟用時，第三方子行程環境依行為表清理。
+    scrub::apply(cmd.as_std_mut());
     cmd
 }
 

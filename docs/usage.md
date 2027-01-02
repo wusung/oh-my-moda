@@ -400,6 +400,20 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 
 （對應 REQ-294）
 
+### 子行程環境清理：`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`（REQ-409 / SA-430）
+
+適用於 v0.12.0 起。設為 `1` 或 `true` 時，第三方子行程（Bash 含背景與 `!`、hook、stdio MCP 伺服器、statusLine、headersHelper）繼承的環境變數，會依 Claude Code 行為表清理，避免金鑰、自訂標頭等憑證洩漏給子行程；未設或 `0` 時行為不變。
+
+- 金鑰類名稱（`*_TOKEN`、`*_KEY`、`PASSWORD`、`APIKEY`、`*_SECRET`、`*_AUTH`、`*_COOKIE`、`*_PAT`、`*_DSN` 等，不分大小寫）與特定名稱（`ANTHROPIC_API_KEY`、`AWS_ACCESS_KEY_ID`、`GOOGLE_APPLICATION_CREDENTIALS`、`SSH_AUTH_SOCK`、`KUBECONFIG`、`CLAUDE_CONFIG_DIR` 等）從子行程環境移除。
+- `OMMD_*` 別名與其對應名稱同樣處理（例如 `OMMD_ANTHROPIC_API_KEY` 與 `ANTHROPIC_API_KEY` 一視同仁）。
+- 值含憑證的變數（網址內嵌 `user:pw@`、查詢字串 `token=`、PEM 私鑰、JWT）移除；`PIP_INDEX_URL`／`NPM_CONFIG_REGISTRY` 保留網址、去掉帳密。
+- `GITHUB_TOKEN`、`GH_TOKEN`、`HTTP(S)_PROXY`、`GIT_CONFIG_*` 保留。
+- 清理只作用於子行程環境，不改 ommd 本身行程；本行程仍以原始環境呼叫模型（假端點仍收到自訂標頭）。
+- 啟用時以 `--permission-mode bypassPermissions` 啟動會被改回預設模式，並在 stderr 印出一行警告（`⚠ Permission mode forced to default — CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is set …`）。
+- Linux 上 Bash 在獨立 PID namespace 執行（沿用 bwrap 沙箱機制）；無法建立 namespace 時命令失敗並說明原因，不靜默退回非隔離執行。非 Linux 僅清環境。
+
+對照：設 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=0` 時，上述變數皆保留在子行程。
+
 ### --device-code-flow 啟用 device code flow 認證模式
 只有 managed 設定 `inferenceIdpOidc` 時執行真正的裝置碼流程。**未設定時只是模擬：印出固定網址與代碼，5 秒後顯示成功，實際沒有登入。**
 （對應 SA-205）

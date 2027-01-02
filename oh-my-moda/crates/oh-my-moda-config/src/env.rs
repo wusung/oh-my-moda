@@ -10,6 +10,7 @@ use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod subprocess;
+pub mod scrub;
 pub mod supplier;
 
 static LEGACY_ENV_WARNED: AtomicBool = AtomicBool::new(false);

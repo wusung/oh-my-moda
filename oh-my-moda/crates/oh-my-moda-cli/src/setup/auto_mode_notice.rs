@@ -35,6 +35,8 @@ pub(crate) fn apply_mode_with_notice(settings: &mut Settings, mode: Option<Permi
         super::gate_notice::warn_overridden(settings, requested, warnings);
     }
     super::apply_permission_mode(settings, mode);
+    // FR-409-04：子行程環境清理啟用時，bypassPermissions 旗標降回預設模式並警告。
+    settings.permissions.mode = super::scrub_bypass_warning(settings.permissions.mode, warnings);
     warnings.extend(auto_mode_classifier_notice(settings));
 }
 

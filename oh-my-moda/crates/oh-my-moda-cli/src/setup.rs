@@ -271,6 +271,8 @@ pub(crate) fn collect_startup_warnings(
     );
     settings.permissions.mode = gate_mode;
     settings.permissions.prompts = gate_prompts;
+    // FR-409-04：子行程環境清理啟用時，bypassPermissions 降回預設模式並警告。
+    settings.permissions.mode = scrub_bypass_warning(settings.permissions.mode, &mut warnings);
     if let Some(raw) = fallback_model {
         // CLI override (FR-174-05)：parse-stage 純解析；空值／全無效視為未指定，保留
         // merge_and_validate 解析出的 settings 鏈。模型政策過濾屬 filter-stage（FR-174-13／
@@ -340,6 +342,29 @@ pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<Permis
     );
     settings.permissions.mode = gate_mode;
     settings.permissions.prompts = gate_prompts;
+}
+
+/// FR-409-04：`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` 啟用時，bypassPermissions 降回預設模式
+/// 並於 stderr 印出一行警告；同一行程內至多一次。
+pub(crate) fn scrub_bypass_warning(
+    mode: oh_my_moda_config::permission_mode::PermissionMode,
+    warnings: &mut Vec<String>,
+) -> oh_my_moda_config::permission_mode::PermissionMode {
+    if oh_my_moda_config::env::scrub::enabled()
+        && mode == oh_my_moda_config::permission_mode::PermissionMode::BypassPermissions
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static WARNED: AtomicBool = AtomicBool::new(false);
+        if !WARNED.swap(true, Ordering::Relaxed) {
+            warnings.push(format!(
+                "warning: ⚠ Permission mode forced to default — {} is set (allowed_non_write_users hardening). Declare allowedTools explicitly, or set {} =0 to opt out",
+                oh_my_moda_config::env::scrub::VAR,
+                oh_my_moda_config::env::scrub::VAR,
+            ));
+        }
+        return oh_my_moda_config::permission_mode::PermissionMode::Manual;
+    }
+    mode
 }
 
 /// D-057：載入 settings ＋ `apply_permission_mode`（CLI 入口共用；`prompts` 由呼叫端給，
