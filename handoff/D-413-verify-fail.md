@@ -44,6 +44,8 @@
 
 **分類：** 實作缺陷
 
+**lead 指示（2027-01-02，head 8565908320 的修正）：** CI 只剩 lint「受管呼叫的位置」失敗：把新增的呼叫入口寫進 `scripts/callsites.json`（照 `callsite_lint` 的輸出），併 main 後重推。不改其他東西。
+
 ## 重驗：PR #1166 與 main 衝突（head 65e2dc92e1036ff651eda0df765966cf5e439404）
 **來源：** 推進器（pr_pump.py scan）：分支 `D-413-swe-20262796` 的 PR #1166 與 main 衝突（head 65e2dc92e1036ff651eda0df765966cf5e439404），GitHub 無法合併；沒有開著的 swe tab 負責此分支
 **退回原因：** 衝突

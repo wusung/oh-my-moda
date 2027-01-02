@@ -13,6 +13,7 @@ mod d326_stderr_at_exit;
 mod d333_http_era;
 mod d333_param_headers;
 mod d333_subscriptions;
+mod d403_stdio_line_limit;
 mod event_subscription_test;
 mod sa359_mcp_http;
 mod sa359_mcp_push;

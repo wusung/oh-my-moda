@@ -23,3 +23,5 @@ Commit `36a979975`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-cli `resume`：86 項通過（run 53027903583）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1182 6d6924b0efd4f713f9bf71bddd4bda20c4fa2368（pr_merge.py）
