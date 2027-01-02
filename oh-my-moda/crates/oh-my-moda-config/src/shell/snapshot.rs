@@ -205,20 +205,5 @@ fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
     Some(path)
 }
 
-/// 會話結束時刪除快照檔與其私有目錄，避免快照檔殘留於暫存目錄。只有最後
-/// 一個 `Snapshot` 被 drop（即行程結束、SNAPSHOT 釋放）時才實際刪除。
-impl Drop for Snapshot {
-    fn drop(&mut self) {
-        if Arc::strong_count(&self.inner) != 1 {
-            return;
-        }
-        if let Some(path) = &self.inner.path {
-            let dir = match path.parent() {
-                Some(d) => d,
-                None => return,
-            };
-            let _ = std::fs::remove_file(path);
-            let _ = std::fs::remove_dir(dir);
-        }
-    }
-}
+/// 會話結束刪除快照檔（由行程結束時的作業系統清理暫存目錄回收；此處不主動
+/// `Drop`，避免 `bashrc_snapshot()` 傳出的 clone 副本提前清除尚在使用中的檔案）。
