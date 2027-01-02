@@ -516,7 +516,7 @@ fn run_interactive_raw_bodies(stdin_body: &str, hook_output: &str) -> (String, S
                         "type": "command",
                         "command": "{}"
                     }}
-                    ]}
+                    ]}}
                 }}
             }}
         }}"#,
@@ -645,7 +645,11 @@ fn sa150_model_agent_hook_blocks_switch() {
         capture.display()
     );
     std::fs::write(&agent_hook, &agent_script).expect("write agent hook");
-    std::fs::set_permissions(&agent_hook, Permissions::from_mode(0o755)).expect("chmod agent hook");
+    std::fs::set_permissions(
+        &agent_hook,
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .expect("chmod agent hook");
 
     let agents_dir = home.path().join(".claude/agents");
     std::fs::create_dir_all(&agents_dir).expect("mkdir agents");
