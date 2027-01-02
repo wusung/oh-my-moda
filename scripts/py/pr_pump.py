@@ -196,7 +196,7 @@ def scan(ctx, batch_state, now=None):
         if chk == f"PR APPROVED #{n}" and not act and not merged_head(ctx, h):
             approved.append((n, br, h))
     if approved:
-        out.append(merge_push(ctx, approved))
+        out.insert(0, merge_push(ctx, approved))   # D-447-drive：持有者 APPROVED 立即送合併指令，不等整輪；合併指令排在同一 pane 推送清單最前面（每輪每 pane 只收一則）
     for f in sorted(ctx.handoff.glob("PR-*-done-platform.md")):
         if "**收尾完成" not in (L.reply_section(f) or ""):
             out.append((f"platform-{f.stem}", 1800, L.PLAT_PANE,
