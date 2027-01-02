@@ -25,6 +25,8 @@ pub struct ModelOrigins {
     pub(crate) api_key: Option<Origin>,
     /// `providers.moda.apiKey`
     pub(crate) provider_key: Option<Origin>,
+    /// `apiKeyHelper`；由哪一層提供，決定是否執行（REQ-181 FR-181-07）。
+    pub(crate) api_key_helper: Option<Origin>,
     /// `fallbackModel`；由 managed 或 `--fallback-model` 提供時為 `None`。
     pub(crate) fallback: Option<Origin>,
     /// 載入設定時的工作目錄（實際路徑）；信任以此資料夾判定，不受之後切換目錄影響。
@@ -37,11 +39,12 @@ impl ModelOrigins {
         Self { workspace, ..Self::default() }
     }
 
-    fn slots(&mut self) -> [(&mut Option<Origin>, &'static [&'static str]); 4] {
+    fn slots(&mut self) -> [(&mut Option<Origin>, &'static [&'static str]); 5] {
         [
             (&mut self.endpoint, &["model", "endpoint"]),
             (&mut self.api_key, &["model", "api_key"]),
             (&mut self.provider_key, &["providers", crate::credentials::DEFAULT_PROVIDER, "apiKey"]),
+            (&mut self.api_key_helper, &["apiKeyHelper"]),
             (&mut self.fallback, &["fallbackModel"]),
         ]
     }

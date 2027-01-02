@@ -179,6 +179,7 @@ impl Settings {
             providers,
             providers_disabled,
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+            api_key_helper: obj.get("apiKeyHelper").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),
             layer_keys: layer_merge::LayerKeys::collect(&obj, &failures), // 須在所有 section! 之後

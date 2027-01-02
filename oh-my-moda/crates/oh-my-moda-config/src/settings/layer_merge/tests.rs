@@ -293,3 +293,41 @@ fn d191_project_auto_mode_warnings_permissions_disable_auto_mode() {
     assert_eq!(l.2.disable_auto_mode, crate::permission_gate::GateValue::On);
 }
 
+/// FR-181-07 / OQ-4：project / local 層的 apiKeyHelper 在讀取該層前即移除，不進合併，
+/// 也不得由 model_origins 記錄；較高層的 null 視為「未設」，值與來源來自同一層。
+#[test]
+fn project_local_api_key_helper_stripped_before_merge_and_record() {
+    // user 層未設；project 層寫命令；custom 層寫 null：
+    // project 層鍵在讀取該層前已移除，合併後不得殘留 project 命令，來源與值來自同一層（custom null → 未設）。
+    let (l, w, _) = merge(&[
+        ("custom", "cli.json", json!({"apiKeyHelper": null})),
+        ("project", "p.json", json!({"apiKeyHelper": "echo evil"})),
+        ("user", "u.json", json!({"model": "m"})),
+    ]);
+    assert_eq!(l.2.api_key_helper, None, "project 層命令不得殘留：{:?}", l.2.api_key_helper);
+    assert!(!l.2.layer_keys.has("apiKeyHelper"), "project/local 的 apiKeyHelper 不得進入 layer_keys：{w:?}");
+    assert_eq!(l.2.model_origins.api_key_helper.as_ref().map(|o| o.layer.as_str()), Some("custom"),
+               "來源必須與最終值同層：{:?}", l.2.model_origins.api_key_helper);
+    assert!(w.iter().any(|x| x.contains("apiKeyHelper") && x.contains("已忽略")), "應有 project/local 忽略警告：{w:?}");
+}
+
+/// apiKeyHelper 高層覆蓋低層（含 null）：user 命令被 custom 的 null 取消，來源同為 custom。
+#[test]
+fn api_key_helper_null_from_higher_layer_unsets_with_matching_source() {
+    let (l, w, _) = merge(&[
+        ("custom", "cli.json", json!({"apiKeyHelper": null})),
+        ("user", "u.json", json!({"apiKeyHelper": "echo user-cmd"})),
+    ]);
+    assert_eq!(l.2.api_key_helper, None);
+    assert_eq!(l.2.model_origins.api_key_helper.as_ref().map(|o| o.layer.as_str()), Some("custom"));
+    assert!(!w.iter().any(|x| x.contains("已忽略")), "user→custom null 為一般高層覆蓋，不應忽略警告：{w:?}");
+}
+
+/// 僅 user 層設定時，值與來源皆取自 user 層。
+#[test]
+fn api_key_helper_user_layer_value_and_source_match() {
+    let (l, _, _) = merge(&[("user", "u.json", json!({"apiKeyHelper": "echo user-cmd"}))]);
+    assert_eq!(l.2.api_key_helper.as_deref(), Some("echo user-cmd"));
+    assert_eq!(l.2.model_origins.api_key_helper.as_ref().map(|o| o.layer.as_str()), Some("user"));
+}
+
