@@ -35,3 +35,5 @@ fe9690e6b5 D-184: Redo webfetch 摘要顯示解析後主機（Fix AC-307-01／02
 - ❌ AC-307-19：本 worktree 實測畫面正確（`↑ N lines above` → `The start …` → 問題）；FAIL 歸因於驗收腳本 `prompt_rows()` 因標題滾出畫面而找不到標題（同類 ac21 腳本量法問題），非 ommd 行為缺陷。
 
 本任務只修本任務的問題（#01、#02）；#10b 與 #19 歸屬說明見上，未做的原因已逐條列出。
+
+**已合入：** PR #1200 064346404b31faca9ec8dcdea5714846a028d1d8（pr_merge.py）

@@ -1,7 +1,7 @@
 **Task ID:** SA-371（第 1 批）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，v0.13.0
-**前置：D-409、D-411、D-414 全部合入 main 後才能派（目前三者皆未合入）。開工時重核行號。**
+**前置：** D-409、D-411、D-414、D-415。開工時重核行號。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-371-swe-<n>`（`<wt>`，分支 `SA-371-swe-<n>`，從 main 建）
 
 # `availableModels`、`deniedModels` 支援 `<供應商>/*`（REQ-397 FR-397-01～06）

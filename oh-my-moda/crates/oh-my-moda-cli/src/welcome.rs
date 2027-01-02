@@ -12,6 +12,11 @@
 /// User-visible product name shown in the welcome box title.
 pub const PRODUCT_NAME: &str = "oh my jet";
 
+/// `ommd --version` 與 `/status` 的 `Version` 列共用的字串。
+pub fn version_line(version: &str) -> String {
+    format!("{version} ({PRODUCT_NAME})")
+}
+
 /// Display columns between the left `│ ` and the right ` │`.
 pub const INNER_WIDTH: usize = 58;
 

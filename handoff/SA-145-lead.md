@@ -34,3 +34,5 @@
 未派。等 SA-384（PR #1158）合入。
 
 **前置解除（2027-01-01）：** #1158 已合入（`cc27c31917e1`），可派，只缺名額。
+
+**Done：** 已派 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-145-swe-20262984.md`。

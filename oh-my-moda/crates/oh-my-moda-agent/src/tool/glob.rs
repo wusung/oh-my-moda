@@ -86,6 +86,15 @@ impl Tool for GlobTool {
         let prefix = format!("{cwd_str}/");
         let has_path = args.get("path").and_then(|v| v.as_str()).is_some_and(|p| !p.is_empty());
 
+        // D-394：不含 `/` 的樣式在沒有 `path` 時前綴 `**/`，使 `*.txt` 等同 `**/*.txt`
+        // 在任何深度比對檔名，對標 Claude Code（REQ-250 FR-250-05-05、AC-250-05-04）。
+        // 有 `path` 時以 path 為搜尋根目錄，樣式不加前綴（與 D-392 分開）。
+        let pattern = if !has_path && !pattern.contains('/') {
+            format!("**/{pattern}")
+        } else {
+            pattern.to_string()
+        };
+
         // 等效於使用者寫入的樣式。`target` 會把 glob 改寫成 `<cwd>/<固定目錄>/<尾>`
         // 的絕對路徑；這裡把 cwd 前綴剝掉，還原使用者意圖（FR-250-05-05、D-394）。
         let (root, use_abs_search, eff_pattern) = if has_path {
@@ -98,7 +107,7 @@ impl Tool for GlobTool {
             (cwd.clone(), false, pattern.to_string())
         };
 
-        // 不含 `/` 的樣式只比對當前目錄（與 main 上既有行為一致；遞迴搜尋需明確寫 `**/*.txt`，D-394）。
+        // 不含 `/` 的樣式在沒有 `path` 時前綴 `**/`，任何深度比對（D-394）；
         // 含目錄部分的樣式只比該層（FR-250-05-05，D-394）。
         let search_pattern = if eff_pattern.contains('/') {
             eff_pattern
@@ -163,4 +172,5 @@ impl Tool for GlobTool {
     }
 }
 
+#[cfg(test)]
 mod tests;
