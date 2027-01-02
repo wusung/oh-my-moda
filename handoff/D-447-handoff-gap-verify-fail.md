@@ -11,3 +11,5 @@
 **建議修正點**：Read `/home/ubuntu/Workspace/oh-my-moda/handoff/D-447-handoff-gap-swe-20263084.md`，任務 1～4 全部做完；改 `scripts/`，附修正前失敗的測試。
 
 **分類：** 實作缺陷
+
+補充（2027-01-02 14:50）：派工單已加「根因」一節（名額期限從觸發起算、worker 一輪約 28 分鐘），照該節修法做；head 仍是 acf6b1cb8f，尚未開修正。
