@@ -633,6 +633,7 @@ mod sa418_subagent_output_scan;
 // sa421
 // sa426
 // sa427
+mod sa430_env_scrub;
 // sa432
 // sa437
 mod sa440_target_swap;
