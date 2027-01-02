@@ -458,10 +458,10 @@ fn task_tools_found_by_name() {
             .map(|t| t.name())
             .collect()
     };
-    assert_eq!(find("taskcreate"), ["TaskCreate"]);
-    assert_eq!(find("taskget"), ["TaskGet"]);
-    assert_eq!(find("tasklist"), ["TaskList"]);
-    assert_eq!(find("taskupdate"), ["TaskUpdate"]);
+    assert_eq!(find("taskcreate"), ["taskcreate"]);
+    assert_eq!(find("taskget"), ["taskget"]);
+    assert_eq!(find("tasklist"), ["tasklist"]);
+    assert_eq!(find("taskupdate"), ["taskupdate"]);
 }
 
 /// SA-355 c-2b／c-2a 審查：子代理的 Agent（build_exec_agent）看得到父代理的「不再詢問」規則；對照組：父代理沒有規則。
