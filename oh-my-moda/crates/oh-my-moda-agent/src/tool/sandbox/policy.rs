@@ -1,6 +1,6 @@
 //! 由設定得出各路徑的存取限制（FR-073-02）。路徑都已解析符號連結。
 
-use super::credentials::{self, Credentials};
+use super::credentials::{self, Credentials, Absent};
 use super::mount_check::lookup;
 use super::placeholder::Mark;
 use super::session::Session;
@@ -174,9 +174,10 @@ impl Policy {
             }
             visible.push(path.clone());
         }
-        let (protected_ro, marks) = resolve_protected(protected(&writable, worktree.as_ref(), &implicit, ctx), &mut resolved)?;
+        let (protected_ro, mut marks) = resolve_protected(protected(&writable, worktree.as_ref(), &implicit, ctx), &mut resolved)?;
         let mut read_only = deny_write;
         read_only.extend(protected_ro);
+        add_credential_placeholders(cred, &writable, &mut resolved, &mut read_only, &mut marks)?;
         let shell = ctx.shell.map(&mut resolved).transpose()?;
         if let Some(shell) = shell.iter().find(|s| covers(&hidden, s) || covers(&writable, s)) {
             visible.push(shell.clone());
@@ -233,6 +234,31 @@ fn resolve_protected(found: (Vec<PathBuf>, Vec<(PathBuf, Mark)>), resolved: &mut
     let marks = git.into_iter().map(|(p, mark)| anyhow::Ok((resolved(&p)?, mark))).collect::<anyhow::Result<Vec<_>>>()?;
     out.extend(marks.iter().map(|(p, _)| p.clone()));
     Ok((out, marks))
+}
+
+/// D-433：可寫範圍內的憑證位置，不存在時也要擋住建立。已存在的也列出：別的命令建立的佔位要一起持有。
+fn add_credential_placeholders(
+    cred: &Credentials,
+    writable: &[PathBuf],
+    resolved: &mut dyn FnMut(&Path) -> anyhow::Result<PathBuf>,
+    read_only: &mut Vec<PathBuf>,
+    marks: &mut Vec<(PathBuf, Mark)>,
+) -> anyhow::Result<()> {
+    for (location, absent) in cred.placeholders() {
+        let mark = match absent {
+            Absent::Skip => continue,
+            Absent::PrivateDir => Mark::PrivateDir,
+            Absent::Json => Mark::Json,
+            Absent::Comment => Mark::GitComment,
+            Absent::Store => Mark::Store,
+        };
+        let path = resolved(location)?;
+        if writable.iter().any(|dir| path.starts_with(dir)) {
+            read_only.push(path.clone());
+            marks.push((path, mark));
+        }
+    }
+    Ok(())
 }
 
 /// 子模組目錄中，使用者沒有明列（`allowWrite`、附加目錄）的部分：不套用工作目錄的設定檔保護，也不在其中建立檔案（審查第 3 點）。

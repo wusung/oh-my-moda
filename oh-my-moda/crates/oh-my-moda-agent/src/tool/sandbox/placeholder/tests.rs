@@ -183,6 +183,23 @@ fn a_replaced_parent_is_never_followed() {
     assert!(base.join("outside/d").exists());
 }
 
+<<<<<<< HEAD
+/// D-433：`~/.ssh` 的佔位只有擁有者可進入，其他目錄佔位不受影響。
+#[test]
+fn d433_only_the_private_dir_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let mode = |name: &str, mark| {
+        let held = Placeholder::create(&base.join(name), mark).unwrap();
+        let mode = std::fs::metadata(base.join(name)).unwrap().permissions().mode() & 0o777;
+        held.release();
+        mode
+    };
+    assert_eq!(mode("private", Mark::PrivateDir), 0o700);
+    assert_ne!(mode("plain", Mark::Dir), 0o700);
+}
+
 /// D-375：持有佔位期間主機端寫得進去，寫入的內容在佔位釋放後仍在；沒有寫入時佔位照常刪除。
 #[test]
 fn d375_a_written_placeholder_survives_release() {

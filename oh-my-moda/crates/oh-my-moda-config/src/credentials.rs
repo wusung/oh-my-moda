@@ -26,6 +26,14 @@ pub const DEFAULT_PROVIDER: &str = "moda";
 pub const STORE_DIR_NAME: &str = ".ommd";
 /// 憑證庫檔名（對應 Claude Code 的 `~/.claude/.credentials.json`）。
 pub const STORE_FILE_NAME: &str = ".credentials.json";
+/// 沙箱命令執行期間擺在憑證庫位置的佔位內容（D-433）：讀取端視為檔案不存在。
+pub const PLACEHOLDER_STORE: &[u8] = b"{\"version\":1,\"credentials\":[]}\n";
+
+/// `path` 是否有實際的憑證庫（不存在或只是沙箱佔位時為否）。
+pub fn has_store(path: &std::path::Path) -> bool {
+    path.exists() && !std::fs::read(path).is_ok_and(|content| content == PLACEHOLDER_STORE)
+}
+
 /// 舊版憑證庫位置（`~/.moda/auth.json`），讀取時相容、寫入時遷移。
 pub const LEGACY_STORE_DIR_NAME: &str = ".moda";
 pub const LEGACY_STORE_FILE_NAME: &str = "auth.json";
@@ -71,13 +79,16 @@ pub fn legacy_store_path() -> Option<PathBuf> {
     dirs::home_dir().map(|h| h.join(LEGACY_STORE_DIR_NAME).join(LEGACY_STORE_FILE_NAME))
 }
 
+fn readable_from(new: PathBuf, legacy: Option<PathBuf>) -> PathBuf {
+    if has_store(&new) {
+        return new;
+    }
+    legacy.filter(|p| has_store(p)).unwrap_or(new)
+}
+
 /// 讀取用的憑證庫路徑：新位置存在就用新位置，否則退回舊位置（尚未遷移）。
 pub fn readable_store_path() -> Option<PathBuf> {
-    let new = store_path()?;
-    if new.exists() {
-        return Some(new);
-    }
-    legacy_store_path().filter(|p| p.exists()).or(Some(new))
+    Some(readable_from(store_path()?, legacy_store_path()))
 }
 
 /// 從憑證庫 JSON 內容取出 `provider` 的金鑰（OAuth／Device 先於 ApiKey）。

@@ -318,7 +318,6 @@ mod d405_hook_if;
 // d420
 mod d420_session_start_long;
 // d421
-// d422
 // d423
 // d425
 // d426
@@ -327,6 +326,7 @@ mod d428_forged_gitfile;
 // d429
 // d431
 // d433
+mod d433_absent_credentials;
 // d434
 // d436
 // d438
@@ -335,7 +335,6 @@ mod d428_forged_gitfile;
 // d441
 // d442
 // d443
-mod d444_plan_prompt_tool_write;
 mod doctor;
 mod fork_session;
 mod from_pr;
