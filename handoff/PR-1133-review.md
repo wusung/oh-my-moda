@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1133-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** df88fded441ae0bad7e652fa488442605a749a7e
+**Review：** PASS
+
+本 PR（D-230-swe-20262800，D-230 / REQ-322）僅改動 `/permissions add|remove` 的寫入位置：`-p /permissions` 為 `PrintKind::Unavailable`（registry.rs:62，與樹內一致，`-p` 不寫設定檔）；互動 `/permissions add|remove` 改用 `permission_rules::permission_add_remove()`，目標為 `permission_destination()`（`$OMMD_SETTINGS_FILE` 明確指定時以它為準，否則專案本機層 `.claude/settings.local.json`），不寫版控的 `ommd.json`／`.claude/settings.json`；`writable_settings_path()` 改用 `settings_exists()` 跳過沙箱佔位檔；新建 `.claude/` 目錄時 0700、既存目錄權限不變；新建設定檔 0600、既存檔權限不變；設定檔或 `.claude/` 為符號連結時拒寫；新建本機層檔後呼叫 `local_rules::after_create()` 寫入全域忽略（不改專案 `.gitignore`）；`remove` 找不到規則時回傳含 `/permissions list` 的提示。
+
+REQ-322 各 AC（含 2026-12-31 PM 裁決後版本：全域忽略、非 git/無法定位專案時寫 cwd 本機層、不要求原子寫入、remove 找不到提示 `/permissions list`）皆有對應實作；新增測試（lib：sandbox_placeholder、permission_rules/d230_write_location、permission_rules；cli 整合 d230_sandbox_placeholder）與 sweep 列出的缺項一一對應；unix-only 測試已加 `#[cfg(unix)]`，父模組 `d230_write_location` 以 `#[cfg(all(test, unix))]` 門控，Windows 組建不受影響。
+
+未發現明顯正確性 bug、未刪除既有行為、無與任務無關改動、無衝突標記、無巢狀重複目錄、無備份暫存檔、無憑證（docs/usage.md:4889 為既存 TLS 憑證輪替敘述，非本 PR 引入）。
+
+**備註：**
+- docs/notes/swe/D-230.md 記載之 print_local.rs／print_stream.rs 移除 `/permissions` 處理與 registry.rs:62 改為 Unavailable，本 diff 未實作：registry 已是 Unavailable，故 `-p /permissions` 在 `print_unavailable` 結束，不寫設定檔，無實際缺失。
+- `add_rule_to_file` 新建檔以 `OpenOptions::mode(0o600)` 建立，仍受 umask 影響；CI 預設 umask 022 時實際為 0600，嚴格 umask 下會小於 0600，列為觀察而非缺陷。
+- cli 整合測試 `add_rule_uses_ommd_settings_file` 直接傳入目標路徑呼叫 `add_rule_to_file`，未實際驗證 `OMMD_SETTINGS_FILE` 介入（該行為由 lib 層 `permission_add_remove_ommd_settings_file_writes_custom_not_local` 覆蓋）。
+- handoff/D-230-merge-platform.md 的「暫緩合併」係 2027-01-01 舊頭狀態；本次重推已補齊該單列出的 5 類缺項，合併是否解除暫緩由平台依 CI 與本判定處理。

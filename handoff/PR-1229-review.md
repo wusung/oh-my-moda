@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1229-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** e96a7bb9fe9433aed13cd143a3cadf9e7efa1020
+**Review：** PASS
+
+**備註：**
+- 本審查只讀取 diff 與合併單；本環境僅開放 Read/Grep/Glob 與本單 Edit，無 cargo，未自行重跑 module_lint/quick_test，以上以合併單登記的 CI 結果為準：field_tables run 53225914961 QUICK PASS、stop_owned_by_sync run 53226266569 QUICK PASS（2 測試通過）。module_lint 違規（agent.rs 行數超標、stop_flow 121 行）已在 621c297f8b 修正（agent.rs 刪除空行與縮減註解、stop_flow 拆分為 check_before_stop/check_after_confirm/check_stopped 輔助函式），合併單記載「本次未改 agent.rs、slash_commands/tasks.rs，無新違規」。
+- CI NEWFAIL run 53215797602 的 7 項失敗（field_tables 欄位表缺 taskstop.task_id；d337 與 sa191 PTY 斷言仍用「背景命令」）已由 e96a7bb9fe 同步修正：param.rs FIELDS 補登 ("taskstop", &["task_id"])；兩測試字串改為「背景項目」/「沒有背景項目。」。
+- SubagentRunGuard Drop 現在呼叫 background::stop_owned_by_sync，同時停止 tasks 與 jobs 註冊表中該子代理擁有的項目，主對話（Starter::Main）不受影響，符合「既存行為恢復」驗收條件（tool/subagent_run.rs → background/mod.rs）。
+- 未見 FAIL 等級缺陷：無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證；TaskStop 參數驗證（缺欄位、非啟動者、非執行中皆回「找不到」）與 notice 內容跳脫（contain）皆有對應單元測試；/tasks 字串與 sa017 fixture 皆已同步 TaskStop。
