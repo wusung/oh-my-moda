@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -193,13 +194,23 @@ pub fn pinned_check(
     // `roots.start`（工作目錄）內，屬 SA-440「新檔於 symlink 位置」的陷阱，一律拒絕；
     // 指向 home/extra/start_link 的合法內部連結（如 D-184 寫入 home 下的檔案）則放行。
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
-        match table.get(literal) {
-            Some(entry) if (md.dev(), md.ino()) == (entry.dev, entry.ino) => {}
-            Some(_) => return Err(Refusal::LinkSubstituted),
-            None if is_under_or_self(&resolved, &roots.start) => {
-                return Err(Refusal::LinkSubstituted)
+        #[cfg(unix)]
+        {
+            match table.get(literal) {
+                Some(entry) if (md.dev(), md.ino()) == (entry.dev, entry.ino) => {}
+                Some(_) => return Err(Refusal::LinkSubstituted),
+                None if is_under_or_self(&resolved, &roots.start) => {
+                    return Err(Refusal::LinkSubstituted)
+                }
+                None => {}
             }
-            None => {}
+        }
+        #[cfg(not(unix))]
+        {
+            // Windows 無法做同等身份比對（dev/ino）：fail-closed，拒絕寫入。
+            if table.get(literal).is_some() {
+                return Err(Refusal::LinkSubstituted);
+            }
         }
     }
     match table.get(literal) {
@@ -214,11 +225,20 @@ pub fn pinned_check(
             }
             let file = options.open(&resolved).map_err(|_| Refusal::LinkSubstituted)?;
             let meta = file.metadata().map_err(|_| Refusal::Unresolvable)?;
-            if (meta.dev(), meta.ino()) != (entry.dev, entry.ino) {
-                return Err(Refusal::Replaced);
+            #[cfg(unix)]
+            {
+                if (meta.dev(), meta.ino()) != (entry.dev, entry.ino) {
+                    return Err(Refusal::Replaced);
+                }
+                // hard link：連結數變化表示被換成另一個 hard link 檔。
+                if meta.nlink() > 1 && meta.nlink() != entry.nlink {
+                    return Err(Refusal::Replaced);
+                }
             }
-            // hard link：連結數變化表示被換成另一個 hard link 檔。
-            if meta.nlink() > 1 && meta.nlink() != entry.nlink {
+            #[cfg(not(unix))]
+            {
+                // Windows 無法做同等身份比對（dev/ino/nlink）：fail-closed，拒絕寫入。
+                let _ = (file, meta, entry);
                 return Err(Refusal::Replaced);
             }
             Ok(())
