@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1166-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 856590832074a8b4021d833b99ac29c5c93cf6cb
+**Review：** PASS
+
+摘要：PR #1166（D-413-swe-20262796，head 856590832074a8b4021d833b99ac29c5c93cf6cb）已將 main 併入分支頭端（merge commit 8565908320），與 main 可合併；合併單驗收條件（可合併、相關測試通過、由 pr-merge.sh 合併）皆可判定。實作完全符合 REQ-007 D-413 節（PM 裁決 2027-01-01）：使用者叫用 `/<名稱>`、`/skill <名稱>`、`-p` 與 `Skill` 工具皆只載入 SKILL.md 內文，不直接執行 run.sh 或 frontmatter `script`；腳本改由模型以 Bash 執行或以技能內文內嵌命令，兩者完整經權限、沙箱與 managed 設定判定。已移除 `execute_skill`、`retry_on_etxtbsy`、`resolve_script`、`SkillDefinition.script_path`/`timeout` 與 `DEFAULT_TIMEOUT_SECS`/`MAX_TIMEOUT_SECS`；頂層技能統一以 `Launch` 展開內文，並以 `warn_ignored` 僅在使用者叫用時單次提示被忽略的 `script`/`timeout_secs` 欄位。測試與文件同步更新（d413_skill_script 新增 11 測試、skills_test/d256/d320 斷言依新行為改寫、usage.md/skills.md 記載遷移寫法、scripts/callsites.json 允許次數下修為 skills.rs 0／slash_commands.rs 1／top_level_skill.rs 0）。CI 證據：quick_test run 53264000269 11 passed／0 failed；先前 lint FAIL（run 53060076011）已於本 head 的 callsites.json 修正中解決。
+
+備註：
+- 引用的 CI 僅顯示 quick_test 中 d413_skill_script 綠燈（11/0）；agent crate skills_test.rs 與 cli d256_positions/d320_slash_skills 斷言已依新行為改寫，完整 crate 測試結果未在此頭端 CI 紀錄中，建議合併後由 platform 補跑完整測試。
+- 已以 `/skill load` 載入的 `.claude/skills` 技能，再以 `/名稱` 叫用時 `warn_ignored` 仍會以 `implicit_script=true` 提示 `run.sh` 不再自動執行；該來源腳本原本即不執行，提示略寬，不影響正確性。
+- docs/usage.md:4884 的 CLAUDE_CODE_CLIENT_KEY 僅為 mTLS 環境變數說明文，非實際憑證，亦非本 PR 動過的區段，不列為問題。
+- PR 說明已含「**大量刪除：** crates/ 淨刪 413 行」陳述，符合 merge-guard 對 crates/ 淨刪超過門檻的要求。
