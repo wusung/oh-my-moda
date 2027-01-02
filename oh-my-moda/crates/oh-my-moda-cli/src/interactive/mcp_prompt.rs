@@ -5,11 +5,11 @@ use oh_my_moda_agent::agent::Agent;
 use std::io::Write;
 use std::sync::Mutex;
 
-/// Split `mcp__<server>__<prompt>` into `(server, prompt)`. Server names never
-/// contain `__` (they are normalized), so the first `__` splits them.
+/// Split the part after `/mcp__` (i.e. `<server>__<prompt>`) into `(server,
+/// prompt)`. Server names never contain `__` (they are normalized), so the
+/// first `__` splits them.
 fn split_prompt_name(full: &str) -> Option<(&str, &str)> {
-    let rest = full.strip_prefix("mcp__")?;
-    let (server, prompt) = rest.split_once("__")?;
+    let (server, prompt) = full.split_once("__")?;
     (!server.is_empty() && !prompt.is_empty()).then_some((server, prompt))
 }
 

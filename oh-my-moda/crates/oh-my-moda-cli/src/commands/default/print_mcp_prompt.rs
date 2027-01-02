@@ -6,11 +6,11 @@ use oh_my_moda_mcp::McpTimeouts;
 use serde_json::Value;
 use std::io::Write;
 
-/// Split `mcp__<server>__<prompt>` into `(server, prompt)`. Server names never
-/// contain `__` (they are normalized), so the first `__` splits them.
+/// Split the part after `/mcp__` (i.e. `<server>__<prompt>`) into `(server,
+/// prompt)`. Server names never contain `__` (they are normalized), so the
+/// first `__` splits them.
 fn split_prompt_name(full: &str) -> Option<(&str, &str)> {
-    let rest = full.strip_prefix("mcp__")?;
-    let (server, prompt) = rest.split_once("__")?;
+    let (server, prompt) = full.split_once("__")?;
     (!server.is_empty() && !prompt.is_empty()).then_some((server, prompt))
 }
 
@@ -37,7 +37,7 @@ pub(super) async fn handle(
         return false;
     }
     // Everything after `/mcp__<server>__<prompt>` is the argument tail.
-    let rest = &prompt[("/mcp__".len() + server.len() + "__".len() + name.len())..];
+    let rest = &prompt[("/mcp__".len() + server.len() + "__".len())..];
     match session.run_prompt_command(server, name, rest).await {
         Ok(text) => {
             print_result(output_format, make_result, false, "success", &text);
