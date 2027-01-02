@@ -133,7 +133,16 @@ impl AgenticLoop {
                     .get("subagent_id")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                return crate::subagent::output_scan::frame(output, agent_id);
+                let scanned = crate::subagent::output_scan::scan(output);
+                let mut out = crate::subagent::output_scan::frame(&scanned.text, agent_id);
+                if let Some(note) = result.get("harness_note").and_then(Value::as_str) {
+                    out.push('\n');
+                    out.push_str(note);
+                }
+                let status = result.get("status").and_then(Value::as_str).unwrap_or("completed");
+                out.push('\n');
+                out.push_str(&format!("status: {status}"));
+                return out;
             }
             return result.to_string();
         }

@@ -640,6 +640,7 @@ mod sa440_target_swap;
 // sa444
 // sa445
 // sa446
+mod sa427_subagent_api_error;
 mod safe_mode;
 mod session;
 mod session_id;

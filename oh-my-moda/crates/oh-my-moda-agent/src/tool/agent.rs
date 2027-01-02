@@ -19,6 +19,7 @@ use std::time::Instant;
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
+mod api_failure;
 mod child_model;
 mod deep_stack;
 pub(crate) mod depth;
@@ -575,18 +576,30 @@ impl AgentTool {
         )));
         let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
         inline_mcp.finish().await;
-        let agent_output = ended?;
-        let scanned = crate::subagent::output_scan::scan(&agent_output);
+        // REQ-403：API 錯誤改成可讀的中止訊息，可行時附部分輸出；其他錯誤原樣交回。
+        // REQ-404：成功輸出先經 output_scan 中和（<system-reminder> 等標籤），並回報 harness_note。
+        let (agent_output, status, harness_note) = match ended {
+            Ok(output) => {
+                let scanned = crate::subagent::output_scan::scan(&output);
+                let note = scanned.note().map(|n| json!(n));
+                (scanned.text, "completed", note)
+            }
+            Err(err) => (
+                api_failure::ApiFailure::inspect(err, exec_agent)?.report()?,
+                "partial",
+                None,
+            ),
+        };
+
         let mut result = serde_json::json!({
-            "output": scanned.text,
+            "output": agent_output,
             "subagent_id": subagent_id,
             "agent_type": subagent_type,
-            "status": "completed"
+            "status": status
         });
-        if let Some(note) = scanned.note() {
-            result["harness_note"] = json!(note);
+        if let Some(note) = harness_note {
+            result["harness_note"] = note;
         }
-
         Ok(result)
     }
 }
