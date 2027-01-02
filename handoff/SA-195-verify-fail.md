@@ -36,3 +36,14 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-195` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1240 CI FAIL（run 53279557462）（head f2628923cd31d147635df5304f5ab506416d3a0a）
+**來源：** 任務分支 `SA-195-swe-20263081` 的 PR #1240 CI FAIL（run 53279557462）（head f2628923cd31d147635df5304f5ab506416d3a0a），PR https://github.com/wusung/oh-my-moda/pull/1240
+**失敗項目**：CI FAIL（run 53279557462）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 7 d063_session_binding::agent_bind_session_rebinds_todowrite_and_bash,d084_subagent_tools::unset_or_empty_tools_keep_every_tool,oh_my_moda_config::tool_names::tests::hook_matchers_know_every_builtin_tool,sa017_tools::l8_no_flags_interactive_tool_list_unchanged,sa017_tools::l8_no_flags_pri
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-195` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

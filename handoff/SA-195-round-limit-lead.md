@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-195-swe-20263081` 的 PR #1240 第 4 次退回：review agent FAIL
 **先前退回的 head：** 3bf583a458d1、4929f7aef335、9a18c60dd30f（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-195-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head f2628923cd31d147635df5304f5ab506416d3a0a）
+**來源：** 推進器：分支 `SA-195-swe-20263081` 的 PR #1240 第 5 次退回：CI FAIL（run 53279557462）
+**先前退回的 head：** 31a29970e9b1、3bf583a458d1、4929f7aef335、9a18c60dd30f（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-195-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

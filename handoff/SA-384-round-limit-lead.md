@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-384-swe-20263024` 的 PR #1225 第 4 次退回：與 main 衝突
 **先前退回的 head：** 7b79719b7453、d186e458d017、dd449b053894（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head ec811c1988d16061c9a71646981fe6d91825bded）
+**來源：** 推進器：分支 `SA-384-swe-20263024` 的 PR #1225 第 5 次退回：CI FAIL（run 53278857484）
+**先前退回的 head：** 7b79719b7453、cdfd8d9d78fb、d186e458d017、dd449b053894（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
