@@ -192,7 +192,8 @@ async fn switch_model_with_hooks(
     active_session: Option<&Uuid>,
 ) {
     // 以 agent 的設定與外掛 hook 建立 Hooks：在鎖內組好再放鎖，await 時不持鎖
-    //（與 prompt_hook.rs 的做法一致）。
+    //（與 prompt_hook.rs 的做法一致）。這樣外掛提供的 PreModelSwitch
+    // 阻擋會參與合併並真正阻擋切換（FR-141-01／02）。
     let (hooks, settings, agent_session_id) = {
         let a = agent.lock().unwrap();
         (
@@ -218,12 +219,48 @@ async fn switch_model_with_hooks(
         .and_then(|p| p.to_str().map(String::from))
         .unwrap_or_default();
 
-    // PreModelSwitch：切換前觸發
-    let pre_input = PreModelSwitchInput {
-        session_id: &session_id,
-        cwd: &cwd,
+    if !run_pre_model_switch(
+        &hooks,
+        &session_id,
+        &cwd,
         from_model,
-        to_model: name,
+        name,
+        requested_model,
+    )
+    .await
+    {
+        return;
+    }
+
+    // 切換模型
+    apply(name, &settings, current_model, agent);
+
+    // PostModelSwitch：切換生效後觸發，不回滾
+    run_post_model_switch(
+        &hooks,
+        &session_id,
+        &cwd,
+        from_model,
+        name,
+        requested_model,
+    )
+    .await;
+}
+
+/// PreModelSwitch：切換前觸發。回傳 true 表示可繼續切換，false 表示被阻擋或使用者取消。
+async fn run_pre_model_switch(
+    hooks: &Hooks,
+    session_id: &str,
+    cwd: &str,
+    from_model: &str,
+    to_model: &str,
+    requested_model: Option<&str>,
+) -> bool {
+    let pre_input = PreModelSwitchInput {
+        session_id,
+        cwd,
+        from_model,
+        to_model,
         requested_model,
         source: "command",
         context_tokens: None,
@@ -236,38 +273,46 @@ async fn switch_model_with_hooks(
     match pre_outcome.decision {
         PreModelSwitchDecision::Block(reason) => {
             eprintln!("ommd: {}", for_stderr(&reason));
-            return;
+            false
         }
         PreModelSwitchDecision::Ask(reason) => {
             print!("ommd: {} (y/n) ", reason);
             let _ = io::stdout().flush();
             let mut line = String::new();
             match io::stdin().read_line(&mut line) {
-                Ok(_) if line.trim().eq_ignore_ascii_case("y") => {}
+                Ok(_) if line.trim().eq_ignore_ascii_case("y") => true,
                 _ => {
                     eprintln!("ommd: 模型切換已取消");
-                    return;
+                    false
                 }
             }
         }
-        PreModelSwitchDecision::Unset | PreModelSwitchDecision::Allow => {}
+        PreModelSwitchDecision::Unset | PreModelSwitchDecision::Allow => {
+            for text in &pre_outcome.system_messages {
+                println!("{}", for_stdout(text));
+            }
+            for text in &pre_outcome.failures {
+                eprintln!("ommd: {}", for_stderr(text));
+            }
+            true
+        }
     }
-    for text in &pre_outcome.system_messages {
-        println!("{}", for_stdout(text));
-    }
-    for text in &pre_outcome.failures {
-        eprintln!("ommd: {}", for_stderr(text));
-    }
+}
 
-    // 切換模型
-    apply(name, &settings, current_model, agent);
-
-    // PostModelSwitch：切換生效後觸發，不回滾
+/// PostModelSwitch：切換生效後觸發，顯示 systemMessage、回報失敗，不回滾切換。
+async fn run_post_model_switch(
+    hooks: &Hooks,
+    session_id: &str,
+    cwd: &str,
+    from_model: &str,
+    to_model: &str,
+    requested_model: Option<&str>,
+) {
     let post_input = PostModelSwitchInput {
-        session_id: &session_id,
-        cwd: &cwd,
+        session_id,
+        cwd,
         from_model,
-        to_model: name,
+        to_model,
         requested_model,
         source: "command",
         context_tokens: None,

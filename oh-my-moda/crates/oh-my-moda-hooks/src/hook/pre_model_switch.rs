@@ -8,7 +8,7 @@
 use super::failure::{HookFailure, display_name};
 use super::{HookOutcome, Hooks, non_empty, HookSource};
 use oh_my_moda_config::printable::printable;
-use oh_my_moda_config::settings::HookCommand;
+use oh_my_moda_config::settings::{HookCommand, HookOnFailure};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 
@@ -171,7 +171,28 @@ fn judge(hook: &HookCommand, outcome: HookOutcome, plugin: Option<&str>) -> Verd
                     context: decided.context,
                 };
             }
-            Err(_) => (PreModelSwitchDecision::Unset, None, None, None), // 壞 JSON / 純文字：放行，不記錄失敗
+            Err(_) => {
+                // 壞 JSON / 純文字：onFailure: "block" 時阻擋並記錄失敗，否則放行（FR-141-07、AC-141-06）。
+                let failure = HookFailure::InvalidOutput(
+                    "hook output is not a single JSON object".to_string(),
+                );
+                return match hook.on_failure {
+                    HookOnFailure::Block => Verdict {
+                        decision: PreModelSwitchDecision::Block(block_reason_of(hook, &failure)),
+                        source,
+                        failure: None,
+                        system_message: None,
+                        context: None,
+                    },
+                    HookOnFailure::Continue => Verdict {
+                        decision: PreModelSwitchDecision::Unset,
+                        source,
+                        failure: None,
+                        system_message: None,
+                        context: None,
+                    },
+                };
+            }
         },
         HookOutcome::Exit2 { stderr, .. } => {
             let reason = non_empty(stderr).unwrap_or_else(|| format!("{EVENT} hook exited with code 2"));

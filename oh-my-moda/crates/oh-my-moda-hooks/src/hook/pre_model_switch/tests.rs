@@ -372,3 +372,29 @@ async fn sa150_plugin_pre_model_switch_block() {
     assert!(matches!(got.source, super::HookSource::Plugin(_)), "{:?}", got);
 }
 
+#[tokio::test]
+async fn sa150_on_failure_block_bad_json_blocks() {
+    // onFailure: "block" 時，壞 JSON（exit 0）也應阻擋切換（FR-141-07、AC-141-06）。
+    let root = TempDir::new().unwrap();
+    let cmd = stub(&root, "z.sh", "not json", 0);
+    let got = hooks_with(&[block(&cmd, Some("block"))]).run_pre_model_switch(input()).await;
+    assert!(
+        matches!(
+            &got.decision,
+            PreModelSwitchDecision::Block(r) if r.contains("blocking because onFailure")
+        ),
+        "{:?}",
+        got.decision
+    );
+}
+
+#[tokio::test]
+async fn sa150_on_failure_continue_bad_json_passes() {
+    // onFailure 預設 continue：壞 JSON 放行且不記錄失敗（與既有行為一致）。
+    let root = TempDir::new().unwrap();
+    let cmd = stub(&root, "zz.sh", "not json", 0);
+    let got = hooks_with(&[block(&cmd, None)]).run_pre_model_switch(input()).await;
+    assert_decision(&got, PreModelSwitchDecision::Unset);
+    assert!(got.failures.is_empty(), "continue 時壞 JSON 放行且不記錄失敗：{:?}", got);
+}
+
