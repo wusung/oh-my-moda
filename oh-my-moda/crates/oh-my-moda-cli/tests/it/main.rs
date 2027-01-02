@@ -290,6 +290,7 @@ mod d383_skill_allow_trust;
 mod d384_plan_write_asks;
 // d385
 // d387
+mod d387_auto_prompts;
 // d390
 mod d390_result_subtype;
 // d391

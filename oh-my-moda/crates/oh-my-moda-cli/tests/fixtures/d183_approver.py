@@ -18,7 +18,8 @@ def answer(args):
             updated.pop(key, None)
         else:
             updated[key] = value
-    text = json.dumps({"behavior": "allow", "updatedInput": updated})
+    behavior = os.environ.get("APPROVER_BEHAVIOR", "allow")
+    text = json.dumps({"behavior": behavior, "updatedInput": updated})
     return {"content": [{"type": "text", "text": text}]}
 
 
