@@ -97,6 +97,11 @@ impl HttpConnection {
         }
     }
 
+    /// 重連已放棄。
+    pub(super) fn is_down(&self) -> bool {
+        self.link.get() == LinkState::Failed
+    }
+
     /// 重連已放棄時，在送出呼叫前試一次；失敗時維持放棄，不再啟動背景重連。
     pub(super) async fn restore_if_failed(&self) -> Result<()> {
         if self.link.get() != LinkState::Failed {

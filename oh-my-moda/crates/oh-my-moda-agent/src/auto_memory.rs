@@ -1,6 +1,6 @@
 //! 會話開始時帶入 `MEMORY.md`（SA-178）。排版、上限與警告文字取自 Claude Code 2.1.357 實測。
 
-use crate::tool::memory::MemoryTool;
+use crate::tool::memory_dir;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -24,7 +24,17 @@ pub(crate) fn load(cwd: &Path, home: Option<&Path>, warnings: &mut Vec<String>) 
     if !oh_my_moda_config::auto_memory::enabled() {
         return None;
     }
-    load_file(MemoryTool::dir_from_env(cwd, home)?.join("MEMORY.md"), warnings)
+    let home = home.unwrap_or(Path::new(""));
+    let dir = memory_dir::resolve_memory_dir(cwd, home, None)?;
+    let index = dir.join("MEMORY.md");
+    if memory_dir::symlink_outside(&index, &dir) {
+        warnings.push(format!(
+            "ommd: warning: skipping MEMORY.md symlink pointing outside memory directory: {}",
+            index.display()
+        ));
+        return None;
+    }
+    load_file(index, warnings)
 }
 
 /// 讀不到時加一行警告（不含檔案內容），會話照常開始。

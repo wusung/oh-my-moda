@@ -30,4 +30,4 @@ Commit `6ae01e335`：
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**暫緩合併：** lead 2026-12-31：要補上驗收發現的 Version、Model 兩個欄位修正再合併；補完由 lead 解除。
+**已合入：** PR #1108 69c5a3b27682fb239e54df0c8d9bd7bcf22436ce（pr_merge.py）

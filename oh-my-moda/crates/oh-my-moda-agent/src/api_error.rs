@@ -5,6 +5,7 @@
 //! `-p` 與輸出不是終端時不使用，仍為錯誤的 `Display`。
 
 pub(crate) mod redact;
+mod result_kind;
 
 use crate::loop_::FallbackExhausted;
 use crate::terminal_text::strip_terminal_controls;
@@ -15,6 +16,7 @@ use serde_json::Value;
 use std::io::IsTerminal;
 
 pub(crate) use redact::{redact, remember};
+pub use result_kind::is_api_error;
 
 /// 沒有 `error.message` 時顯示的本文字元數。
 const BODY_CHARS: usize = 200;
