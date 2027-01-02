@@ -1,6 +1,8 @@
 use super::*;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 fn temp_dir() -> PathBuf {
@@ -135,11 +137,15 @@ fn helper_timeout_kills_child() {
 fn helper_timeout_with_grandchild_does_not_deadlock() {
     let h = ApiKeyHelper::new(Some("sh -c 'echo tok; sleep 1000 &'".to_string()), DEFAULT_TTL_MS, Some("user"));
     let started = Instant::now();
-    let handle = thread::spawn(move || h.resolve("initial"));
-    let err = handle
-        .join_timeout(Duration::from_secs(120))
-        .expect("helper 執行緒不得 panic")
+    let (tx, rx) = mpsc::channel();
+    let handle = thread::spawn(move || {
+        let _ = tx.send(h.resolve("initial"));
+    });
+    let err = rx
+        .recv_timeout(Duration::from_secs(120))
+        .expect("helper 不得在三次嘗試上限內卡住（約 90.2s）")
         .expect_err("期待逾時錯誤，不得死鎖");
+    let _ = handle.join();
     assert!(matches!(err, HelperError::Timeout), "期待逾時錯誤，實際：{err:?}");
     assert!(
         started.elapsed() < Duration::from_secs(120),
