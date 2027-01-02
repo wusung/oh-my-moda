@@ -173,21 +173,7 @@ impl Repos {
         cmd.current_dir(self.path(cwd))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port))
             .env("HOME", home);
-        let log = tempfile::NamedTempFile::new_in(self.path("tmp")).unwrap();
-        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log.reopen().unwrap());
-        let mut child = Guard(cmd.spawn().unwrap());
-        let deadline = Instant::now() + LIMIT;
-        let code = loop {
-            if let Some(status) = child.0.try_wait().unwrap() {
-                break status.code();
-            }
-            let stderr = || std::fs::read_to_string(log.path()).unwrap();
-            assert!(Instant::now() < deadline, "ommd 沒有結束：{}", stderr());
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        let results = stub.results.lock().unwrap().clone();
-        let offered = stub.offered.lock().unwrap().clone();
-        Out { code, results, offered, stderr: std::fs::read_to_string(log.path()).unwrap() }
+        self.finish(cmd, stub)
     }
 
     /// 同 [`Self::session_in`]，`auto` 模式的分類器回覆 `verdict`；`done` 無法解析，等同沒有審查結果。
@@ -196,21 +182,29 @@ impl Repos {
         let stub = Stub::start(calls, verdict);
         let mut cmd = self.command(&[&["-p", "go", "--permission-mode", mode], args].concat());
         cmd.current_dir(self.path(cwd)).env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port));
-        let log = tempfile::NamedTempFile::new_in(self.path("tmp")).unwrap();
-        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log.reopen().unwrap());
+        self.finish(cmd, stub)
+    }
+
+    /// 執行到結束。stdout、stderr 寫入暫存檔，避免管線塞滿。
+    #[track_caller]
+    fn finish(&self, mut cmd: Command, stub: Stub) -> Out {
+        let file = || tempfile::NamedTempFile::new_in(self.path("tmp")).unwrap();
+        let (out, log) = (file(), file());
+        cmd.stdin(Stdio::null()).stdout(out.reopen().unwrap()).stderr(log.reopen().unwrap());
         let mut child = Guard(cmd.spawn().unwrap());
+        let read = |file: &tempfile::NamedTempFile| String::from_utf8_lossy(&std::fs::read(file.path()).unwrap()).into_owned();
         let deadline = Instant::now() + LIMIT;
         let code = loop {
             if let Some(status) = child.0.try_wait().unwrap() {
                 break status.code();
             }
-            let stderr = || std::fs::read_to_string(log.path()).unwrap();
-            assert!(Instant::now() < deadline, "ommd 沒有結束：{}", stderr());
+            assert!(Instant::now() < deadline, "ommd 沒有結束：{}", read(&log));
             std::thread::sleep(Duration::from_millis(10));
         };
         let results = stub.results.lock().unwrap().clone();
         let offered = stub.offered.lock().unwrap().clone();
-        Out { code, results, offered, stderr: std::fs::read_to_string(log.path()).unwrap() }
+        let exchanges = stub.exchanges.lock().unwrap().clone();
+        Out { code, results, offered, stderr: read(&log), stdout: read(&out), exchanges }
     }
 }
 
@@ -224,7 +218,7 @@ impl Drop for Guard {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Out {
     pub code: Option<i32>,
     /// 各次工具呼叫的（是否為錯誤, 內容）。
@@ -232,9 +226,19 @@ pub struct Out {
     /// 提供給模型的工具名稱（只有 `-p` 會記錄）。
     pub offered: Vec<String>,
     pub stderr: String,
+    pub stdout: String,
+    /// stub 處理每個請求的紀錄（D-095 診斷）。
+    pub exchanges: Vec<String>,
 }
 
 impl Out {
+    /// 失敗訊息用：結束碼、stderr、stdout 尾端 2000 字元、stub 紀錄。
+    pub fn diagnosis(&self) -> String {
+        let skip = self.stdout.chars().count().saturating_sub(2000);
+        let tail: String = self.stdout.chars().skip(skip).collect();
+        format!("結束碼 {:?}\nstderr：{}\nstdout 尾端：{tail}\nstub：{:#?}", self.code, self.stderr, self.exchanges)
+    }
+
     /// 第 `i` 次呼叫成功；回傳內容。
     #[track_caller]
     pub fn ok(&self, i: usize) -> &str {
@@ -270,6 +274,7 @@ struct Stub {
     port: u16,
     results: Arc<Mutex<Vec<(bool, String)>>>,
     offered: Arc<Mutex<Vec<String>>>,
+    exchanges: Arc<Mutex<Vec<String>>>,
 }
 
 impl Stub {
@@ -281,12 +286,19 @@ impl Stub {
         let seen = Arc::clone(&results);
         let offered = Arc::new(Mutex::new(Vec::new()));
         let names = Arc::clone(&offered);
+        let exchanges = Arc::new(Mutex::new(Vec::new()));
+        let record = Arc::clone(&exchanges);
         std::thread::spawn(move || {
             let mut calls = calls.into_iter().enumerate();
             for mut stream in listener.incoming().flatten() {
-                let Some(request) = read_request(&mut stream) else {
-                    let _ = stream.write_all(b"HTTP/1.1 404 X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
-                    continue;
+                let note = |line: String| record.lock().unwrap().push(line);
+                let request = match try_read_request(&mut stream) {
+                    Ok(request) => request,
+                    Err(why) => {
+                        let sent = stream.write_all(b"HTTP/1.1 404 X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+                        note(format!("404（{why}）；寫入 {sent:?}"));
+                        continue;
+                    }
                 };
                 // 識別碼含 port：恢復的對話中有先前執行的工具結果，不計入。
                 let prefix = format!("toolu_{port}_");
@@ -297,10 +309,13 @@ impl Stub {
                     *names.lock().unwrap() = tools.map(|t| t["name"].as_str().unwrap().to_string()).collect();
                 }
                 let call = if with_tools { calls.next() } else { None };
-                let _ = stream.write_all(&response(call, &prefix, end));
+                let count = tool_results(&request, &prefix).len();
+                let reply = call.as_ref().map_or_else(|| format!("文字 {end}"), |(i, (name, _))| format!("第 {i} 個呼叫 {name}"));
+                let sent = stream.write_all(&response(call, &prefix, end));
+                note(format!("tools={with_tools} 結果數={count} 回覆 {reply}；寫入 {sent:?}"));
             }
         });
-        Self { port, results, offered }
+        Self { port, results, offered, exchanges }
     }
 }
 
@@ -332,16 +347,27 @@ pub fn response(call: Option<(usize, Call)>, prefix: &str, end: &str) -> Vec<u8>
 
 /// 讀完一個 POST 請求的 JSON；其他請求回傳 `None`。
 pub fn read_request(stream: &mut TcpStream) -> Option<Value> {
+    try_read_request(stream).ok()
+}
+
+/// 同 [`read_request`]，失敗時回傳原因。
+fn try_read_request(stream: &mut TcpStream) -> Result<Value, String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let (mut buf, mut tmp) = (Vec::new(), [0u8; 65536]);
     loop {
-        let n = stream.read(&mut tmp).ok().filter(|&n| n > 0)?;
+        let n = stream.read(&mut tmp).map_err(|e| format!("讀取失敗（已讀 {} bytes）：{e}", buf.len()))?;
+        if n == 0 {
+            return Err(format!("對方關閉（已讀 {} bytes）", buf.len()));
+        }
         buf.extend_from_slice(&tmp[..n]);
         let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
         let head = String::from_utf8_lossy(&buf[..end]).to_ascii_lowercase();
         let len = head.lines().find_map(|l| l.strip_prefix("content-length:")).map_or(0, |v| v.trim().parse().unwrap());
         if buf.len() >= end + 4 + len {
-            return head.starts_with("post").then(|| serde_json::from_slice(&buf[end + 4..]).ok()).flatten();
+            if !head.starts_with("post") {
+                return Err(format!("不是 POST：{}", head.lines().next().unwrap_or_default()));
+            }
+            return serde_json::from_slice(&buf[end + 4..]).map_err(|e| format!("JSON 無法解析：{e}"));
         }
     }
 }

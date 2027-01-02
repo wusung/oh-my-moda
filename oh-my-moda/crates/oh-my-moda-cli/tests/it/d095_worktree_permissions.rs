@@ -30,7 +30,7 @@ fn run(r: &Repos, mode: &str, format: &str, allowed: &str, calls: Vec<Call>) -> 
     let args = ["--allowedTools", &allowed, "--output-format", format, "--verbose"];
     let expected = calls.len();
     let out = r.session_in(mode, "proj", &args, calls);
-    assert_eq!(out.results.len(), expected, "{mode} {format}：{}", out.stderr);
+    assert_eq!((out.code, out.results.len()), (Some(0), expected), "{mode} {format}：{}", out.diagnosis());
     out
 }
 

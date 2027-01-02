@@ -117,7 +117,7 @@ impl Chat {
         let screen = send(self, &line, &end);
         let results = self.turn.lock().unwrap().results.clone();
         assert_eq!(results.len(), expected, "{results:#?}\n{screen}");
-        (Out { code: None, results, offered: Vec::new(), stderr: String::new() }, screen)
+        (Out { results, ..Out::default() }, screen)
     }
 
     /// 目前回合送給分類器的請求次數。
