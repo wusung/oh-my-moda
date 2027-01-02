@@ -238,7 +238,7 @@ impl HttpConnection {
             Ok(Ok(Ok(mut result))) => {
                 cancel.disarm();
                 if self.is_modern() {
-                    check_result_type(&self.server, method, &result)?;
+                    check_result_type(&self.server, method, &result, |t| self.clean.redact(t))?;
                     if method == "tools/list" {
                         self.accept_tools(&mut result);
                     }

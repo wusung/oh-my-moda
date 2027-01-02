@@ -60,3 +60,9 @@
 **來源：** 推進器：分支 `D-433-swe-20262792` 的 PR #1190 第 12 次退回：merge-guard FAIL
 **先前退回的 head：** 023a37e53ddf、2f3b8831caf6、594dee1756a7、6391c6c64968、77d702744364、7aa05f02843b、afcfd8b7b010、b85cc143cbcb、e63acae7af0b、e7b661cc6035、edd623e42d81（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-433-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 12 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 13 次（head 75f5c643e6099df121a8853e7ee424fab7315a9b）
+**來源：** 推進器：分支 `D-433-swe-20262792` 的 PR #1190 第 13 次退回：CI FAIL（run 53242923930）
+**先前退回的 head：** 023a37e53ddf、05384c837a74、2f3b8831caf6、594dee1756a7、6391c6c64968、77d702744364、7aa05f02843b、afcfd8b7b010、b85cc143cbcb、e63acae7af0b、e7b661cc6035、edd623e42d81（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-433-verify-fail.md）
+**已達輪數上限 12：** 推進器不開 swe 修正。本 PR 已有效續做 2 次（上限 2）仍退回，不再接受續做。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 75f5c643e6099df121a8853e7ee424fab7315a9b 作廢|排除 <理由>`，並以 pr_close.py 1190 關閉；要再試 → 關 PR 後從最新 main 開新分支重派 swe（新 PR 重新計數）。
