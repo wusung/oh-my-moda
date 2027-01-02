@@ -1,8 +1,9 @@
 use crate::*;
 use oh_my_moda_agent::auth::{AuthManager, Credential, CredentialMethod};
 use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
-use oh_my_moda_agent::slash_commands::login::PROVIDERS;
+use oh_my_moda_agent::slash_commands::login::{CHATGPT, PROVIDERS};
 use oh_my_moda_config::settings::Settings;
+use super::chatgpt::Finished;
 use oh_my_moda_ui::secret_prompt::{Ask, SecretPrompt};
 use std::io::{self, BufRead, Read};
 use std::process;
@@ -33,6 +34,10 @@ pub(crate) async fn run(
     sso: bool,
     console: bool,
 ) {
+    let refused = method.is_some() || sso || console;
+    if provider == Some(CHATGPT) {
+        return chatgpt_login(refused, email).await;
+    }
     let method = resolve_login_method(method);
 
     // REQ-252：IdP 設備碼登入（company sign-in via device management）。
@@ -54,8 +59,29 @@ pub(crate) async fn run(
         let provider = provider.unwrap_or(PROVIDERS[0]);
         return store(provider, method, email, read_stdin_key(), None);
     }
-    let (provider, key, prompt) = secret_input::read(provider);
-    store(&provider, method, email, key, Some(prompt));
+    match secret_input::read(provider) {
+        Some((provider, key, prompt)) => store(&provider, method, email, key, Some(prompt)),
+        None => chatgpt_login(refused, email).await,
+    }
+}
+
+/// 登入 ChatGPT，並把結果轉成結束碼：取消 130，錯誤 1。`refused`：用了不支援的旗標。
+async fn chatgpt_login(refused: bool, email: Option<&str>) {
+    if refused {
+        eprintln!("Error: --provider chatgpt 不支援 --method、--sso、--console");
+        process::exit(1);
+    }
+    match super::chatgpt::login(email).await {
+        Ok(Finished::Done) => {}
+        Ok(Finished::Interrupted) => {
+            eprintln!("登入取消（Ctrl-C），未變更任何帳號");
+            process::exit(130);
+        }
+        Err(e) => {
+            eprintln!("Error: {e}");
+            process::exit(1);
+        }
+    }
 }
 
 /// 寫入憑證庫。`prompt` 持有到儲存成功為止：失敗時先還原終端、丟棄剩下的輸入再結束行程。

@@ -51,8 +51,8 @@ impl Write for Screen {
     }
 }
 
-/// 以 `input` 執行 `/login`；回傳 (結果訊息, 儲存的金鑰, 畫面)。返回後回顯須已還原。
-fn login(arg: Option<&str>, input: &str) -> (String, Option<String>, String) {
+/// 以 `input` 執行 `/login`；回傳 (結果, 儲存的金鑰, 畫面)。返回後回顯須已還原。
+fn login(arg: Option<&str>, input: &str) -> (Outcome, Option<String>, String) {
     let _serial = serial();
     let (mut master, slave) = open_pty();
     let fd = slave.as_raw_fd();
@@ -72,13 +72,21 @@ fn login(arg: Option<&str>, input: &str) -> (String, Option<String>, String) {
     (msg, saved, String::from_utf8(out.text).unwrap())
 }
 
+fn done(msg: Outcome) -> String {
+    match msg {
+        Outcome::Done(text) => text,
+        Outcome::ChatGpt => panic!("期待 Done，得 ChatGpt"),
+    }
+}
+
 #[test]
 fn echo_is_off_when_each_prompt_is_written() {
     for (arg, input) in [(Some("moda"), format!("{KEY}\n")), (None, format!("1\n{KEY}\n"))] {
         let (msg, saved, out) = login(arg, &input);
-        assert_eq!(saved.as_deref(), Some(KEY), "{msg}");
+        assert_eq!(saved.as_deref(), Some(KEY), "{msg:?}");
         assert!(out.contains("貼上 moda 的 API 金鑰") && !out.contains(KEY), "{out}");
         assert_eq!(out.contains("選擇提供者 [1]: moda\n"), arg.is_none(), "{out}");
+        assert!(!matches!(msg, Outcome::ChatGpt), "{msg:?}");
     }
 }
 
@@ -87,8 +95,9 @@ fn echo_is_off_when_each_prompt_is_written() {
 fn an_invalid_choice_is_not_shown() {
     let (msg, saved, out) = login(None, &format!("{KEY}\n"));
     assert!(saved.is_none());
-    assert!(msg.starts_with("登入取消：無效的提供者選擇"), "{msg}");
-    assert!(!msg.contains(KEY) && !out.contains(KEY), "{out}{msg}");
+    let text = done(msg);
+    assert!(text.starts_with("登入取消：無效的提供者選擇"), "{text}");
+    assert!(!text.contains(KEY) && !out.contains(KEY), "{out}{text}");
 }
 
 /// 無法關閉回顯：不印提示、不讀取、不儲存，並說明替代做法。
@@ -98,7 +107,8 @@ fn nothing_is_read_when_echo_cannot_be_turned_off() {
         let mut out = Vec::new();
         let msg = run_hidden(arg, || Err(io::Error::other("injected")), &mut out, |_| panic!("不得儲存"));
         assert!(out.is_empty());
-        assert!(msg.contains("無法關閉終端回顯") && msg.contains("ommd auth login"), "{msg}");
+        let text = done(msg);
+        assert!(text.contains("無法關閉終端回顯") && text.contains("ommd auth login"), "{text}");
     }
 }
 
@@ -114,7 +124,8 @@ fn a_failed_save_discards_the_rest() {
         Ok(prompt)
     };
     let msg = run_hidden(Some("moda"), open, &mut io::sink(), |_| anyhow::bail!("disk full"));
-    assert!(msg.contains("登入失敗"), "{msg}");
+    let text = done(msg);
+    assert!(text.contains("登入失敗"), "{text}");
     let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
     // SAFETY: pfd 在呼叫期間有效，數量為 1。
     assert_eq!(unsafe { libc::poll(&mut pfd, 1, 0) }, 0, "剩下的輸入應已丟棄");

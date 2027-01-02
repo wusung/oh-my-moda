@@ -3,6 +3,7 @@
 //! Provides the credential store and the authority resolution used by
 //! `ommd auth login|logout|status` and by model credential resolution.
 
+pub mod chatgpt;
 pub mod credential;
 pub mod store;
 

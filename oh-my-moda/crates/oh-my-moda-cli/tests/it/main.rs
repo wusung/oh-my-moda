@@ -589,8 +589,10 @@ mod sa365_models;
 mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
-mod sa369_catalog;
 // sa366
+mod sa366_auth_chatgpt;
+mod sa366_session_login;
+mod sa369_catalog;
 // sa370
 // sa371
 // sa372

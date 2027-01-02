@@ -10,7 +10,7 @@ mod add;
 mod add_from_claude_desktop;
 mod add_json;
 pub(crate) mod broken_settings;
-mod browser;
+pub(crate) mod browser;
 mod config;
 mod get;
 mod health;

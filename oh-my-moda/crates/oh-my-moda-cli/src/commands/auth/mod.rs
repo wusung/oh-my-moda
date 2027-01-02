@@ -1,4 +1,5 @@
 pub(crate) mod args;
+pub(crate) mod chatgpt;
 pub(crate) mod login;
 pub(crate) mod logout;
 pub(crate) mod status;
@@ -24,7 +25,7 @@ pub(crate) async fn run(cmd: AuthCommands) {
             )
             .await
         }
-        AuthCommands::Logout { provider } => logout::run(provider.as_deref()),
+        AuthCommands::Logout { provider } => logout::run(provider.as_deref()).await,
         AuthCommands::Status { json, text } => status::run(json, text),
     }
 }

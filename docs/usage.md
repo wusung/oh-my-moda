@@ -2004,7 +2004,7 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 | Terraform | `.terraform.d/credentials.tfrc.json`、`.terraformrc` |
 | GnuPG | `.gnupg` |
 | Claude Code | `.claude/.credentials.json`、`.claude/.device-keys.json` |
-| ommd | `.ommd/.credentials.json`、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`、`.config/ommd/remote-authorized-keys` |
+| ommd | `.ommd/.credentials.json`、`.ommd/chatgpt`（整個目錄）、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`、`.config/ommd/remote-authorized-keys` |
 
 - **行為變更：** 沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗；沙箱內執行的 ommd 也讀不到已儲存的登入。
 - **重新開放：** 在使用者設定（或 `--settings`、managed）的 `sandbox.filesystem.allowRead` 列出該位置或其內的路徑，只開放所列的部分。例如 `"allowRead": ["~/.aws/config"]`。較寬的路徑（例如 `~/`）不會重新開放。
@@ -2263,6 +2263,33 @@ ommd auth logout                                    # 清除
 - `ommd auth logout [--provider]`：冪等；無憑證時印「已是登出狀態」且 exit 0；僅全量登出時移除長效 setup-token。
 - `ommd auth status [--json|--text]`：僅讀本機、不發網路請求；輸出 `loggedIn`/`activeProvider`/`method`（api-key｜oauth｜device｜none）/`source`（config:／credential-store／env:／none，不洩漏值）/`credentials` 陣列。
 
+#### ChatGPT 帳號登入（v0.12.0 起，尚未出版）
+
+> 尚未以真實帳號驗證。目前只能登入與管理帳號，還不能用 ChatGPT 訂閱執行模型。
+
+```bash
+ommd auth login --provider chatgpt
+```
+
+ommd 會印出授權網址並開啟瀏覽器，在瀏覽器完成授權後回到終端機查看結果。期限是 5 分鐘；按 Ctrl+C 取消，結束碼 130。失敗或取消時，原本登入的帳號仍可使用。
+
+以 SSH 連線，或 Linux 上沒有圖形環境時，ommd 不開瀏覽器。有兩種做法：
+
+1. 在有瀏覽器的電腦執行畫面上的 `ssh -L <連接埠>:127.0.0.1:<連接埠> <主機>`，再開啟授權網址。
+2. 無法轉送時，在任一台電腦開啟授權網址。授權後瀏覽器會停在打不開的 `http://127.0.0.1:…` 頁面，把該頁的完整網址貼回終端機。貼上的內容不會顯示。這不是 OpenAI 記載的做法。
+
+**多個帳號**：已有帳號時會先列出選單。選擇使用中的帳號會重新登入；選擇其他還在登入狀態的帳號會直接切換，不開瀏覽器；最後一項是新增帳號。stdin 不是終端時不列選單：`--email` 剛好符合一個帳號就用那個帳號，否則用使用中的帳號。
+
+**狀態**：`ommd auth status` 會列出帳號、使用中的帳號，以及是否已登出。JSON 欄位是 `chatgptAccounts`，沒有帳號時不輸出。
+
+**登出**：`ommd auth logout --provider chatgpt` 登出全部 ChatGPT 帳號；不帶 `--provider` 時也包含在內。ommd 會請 OpenAI 撤銷 token，無法確認時仍清除本機的 token，並提示到 ChatGPT 設定中斷開 ommd。登出後仍保留帳號名稱，方便下次登入。
+
+帳號存在 `~/.ommd/chatgpt/accounts.json`（目錄 0700、檔案 0600；沙盒內讀不到整個目錄），與 `.credentials.json` 分開。`--method`、`--sso`、`--console` 不能與 `--provider chatgpt` 一起使用。
+
+**互動模式**：`/login` 的清單第 2 項是 `Continue with ChatGPT`，也可以直接輸入 `/login chatgpt`。取消、逾時或失敗時只印訊息，會話繼續。`/logout chatgpt` 登出全部 ChatGPT 帳號。在終端機執行 `ommd auth login` 而不給 `--provider` 時，也會列出同一份清單。
+
+（對應 SA-366／REQ-324）
+
 認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。v0.11.0 起，`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_API_KEY` 只在符合下節條件時使用，排在 `OMMD_API_KEY` 之後、`MODA_API_KEY` 之前（D-242）。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
 
 #### 金鑰只送往對應的端點（D-242）
@@ -2330,8 +2357,8 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
-- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰。v0.11.0 起，選擇與金鑰都不顯示，等待上限 5 分鐘，按 Ctrl-C 只取消登入，會話繼續；v0.10.0 以前太早貼上時金鑰可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
-- `/logout [provider]`：未給 provider 刪除全部憑證；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
+- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰。v0.11.0 起，選擇與金鑰都不顯示，等待上限 5 分鐘，按 Ctrl-C 只取消登入，會話繼續；v0.10.0 以前太早貼上時金鑰可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。v0.12.0 起（尚未出版）可選 ChatGPT，見「ChatGPT 帳號登入」。
+- `/logout [provider]`：未給 provider 刪除全部憑證，v0.12.0 起（尚未出版）也登出全部 ChatGPT 帳號；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
 
 未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
 

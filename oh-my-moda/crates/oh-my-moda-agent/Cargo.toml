@@ -35,6 +35,10 @@ clap = { workspace = true }
 console = { workspace = true }
 dirs = { workspace = true }
 chrono = { workspace = true }
+# SA-366：ChatGPT 登入（ring：PKCE 章節與 ID token JWKS 驗證；base64：base64url；url：授權網址組裝）
+ring = "0.17"
+base64 = "0.22"
+url = { workspace = true }
 stacker = { workspace = true }
 
 [dev-dependencies]

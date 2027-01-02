@@ -1,3 +1,4 @@
+use super::chatgpt;
 use crate::*;
 use oh_my_moda_agent::auth::{self, AuthManager, Credential, CredentialView};
 use oh_my_moda_config::settings::Settings;
@@ -29,7 +30,8 @@ pub(crate) fn run(json: bool, text: bool) {
     };
     let credentials = mgr.list().unwrap_or_default();
 
-    let summary = build_status_report(settings, &credentials, &provider, config_path);
+    let mut summary = build_status_report(settings, &credentials, &provider, config_path);
+    summary.chatgpt_accounts = chatgpt::accounts();
 
     if text {
         println!("Logged in: {}", summary.logged_in);
@@ -40,6 +42,12 @@ pub(crate) fn run(json: bool, text: bool) {
             println!("Credentials:");
             for v in &summary.credentials {
                 println!("  - {} ({})", v.provider, v.method.as_str());
+            }
+        }
+        if !summary.chatgpt_accounts.is_empty() {
+            println!("ChatGPT accounts:");
+            for account in &summary.chatgpt_accounts {
+                println!("  - {}", account.line);
             }
         }
     } else {
@@ -64,6 +72,7 @@ pub(crate) fn build_status_report(
         method: source.method().as_str().to_string(),
         source: source.source_str(),
         credentials: credentials.iter().map(Credential::view).collect(),
+        chatgpt_accounts: Vec::new(),
     }
 }
 
@@ -77,4 +86,7 @@ pub(crate) struct StatusSummary {
     pub(crate) method: String,
     pub(crate) source: String,
     pub(crate) credentials: Vec<CredentialView>,
+    /// SA-366；沒有帳號時不輸出這個欄位。
+    #[serde(rename = "chatgptAccounts", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) chatgpt_accounts: Vec<chatgpt::AccountView>,
 }

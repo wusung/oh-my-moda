@@ -5,6 +5,7 @@
 //! 2. [`plan`]：由 `policy.rs` 提供解析（登記連結）與存在判斷，依規則決定實際的隱藏、可見、可寫路徑。
 //! 3. [`effective_allow_read`]：文字檢查用，專案層 allowRead 指到憑證位置時不生效。
 
+use crate::auth::chatgpt::accounts;
 use anyhow::Result;
 use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxSettings};
@@ -25,6 +26,7 @@ pub const CATEGORIES: &[(&str, &[&str])] = &[
         "ommd",
         &[
             ".ommd/.credentials.json",
+            ".ommd/chatgpt",
             ".ommd/token.json",
             ".moda/auth.json",
             ".claude/mcp-credentials.json",
@@ -35,6 +37,17 @@ pub const CATEGORIES: &[(&str, &[&str])] = &[
 
 /// `~/.ssh` 內即使隱藏仍可讀的 `*.pub` 上限（依名稱排序）。
 const SSH_PUB_LIMIT: usize = 100;
+
+/// 掛載前建立「啟動後才可能出現」的憑證目錄：沙箱只能隱藏已存在的路徑。
+/// 建立失敗（例如家目錄唯讀）不擋命令，那時也寫不進帳號檔。
+pub(super) fn create_hidden_dirs(settings: &SandboxSettings, home: Option<&Path>) {
+    if settings.credentials.preset == Some(CredentialsPreset::Off) {
+        return;
+    }
+    if let Some(home) = home {
+        let _ = crate::auth::chatgpt::Store::at(&home.join(".ommd")).ensure_dir();
+    }
+}
 
 /// 憑證位置的絕對路徑與其服務名稱。
 pub fn locations(home: &Path) -> Vec<(&'static str, PathBuf)> {
@@ -218,11 +231,13 @@ impl Credentials {
     }
 
     /// 啟動提示（FR-073-18）：列出實際存在且被隱藏的服務。沒有時回傳 `None`。
+    /// ChatGPT 帳號目錄由 [`create_hidden_dirs`] 預先建立，裡面有帳號檔才算存在。
     pub fn startup_hint(&self, exists: &dyn Fn(&Path) -> bool) -> Option<String> {
         let hidden = self.hidden_locations();
         let mut names: Vec<&str> = Vec::new();
         for (service, loc) in &self.services {
-            if hidden.contains(loc) && exists(loc) && !names.contains(service) {
+            let present = if loc.ends_with(Path::new(".ommd").join(accounts::SUBDIR)) { exists(&loc.join(accounts::FILE_NAME)) } else { exists(loc) };
+            if hidden.contains(loc) && present && !names.contains(service) {
                 names.push(service);
             }
         }

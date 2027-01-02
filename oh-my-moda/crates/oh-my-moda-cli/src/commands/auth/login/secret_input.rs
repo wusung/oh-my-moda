@@ -18,9 +18,10 @@ impl From<Stop> for ReadResult {
     }
 }
 
-/// 取得提供者與金鑰；未給提供者時先列出清單。取消或失敗時說明原因並結束行程，不寫憑證。
+/// 取得提供者與金鑰；未給提供者時先列出清單。選到 ChatGPT 時回傳 `None`
+///（先丟掉 [`SecretPrompt`]，由呼叫端走 OAuth 流程）。取消或失敗時說明原因並結束行程，不寫憑證。
 /// 回傳的 [`SecretPrompt`] 由呼叫端持有到儲存成功為止。
-pub(super) fn read(provider: Option<&str>) -> (String, String, SecretPrompt) {
+pub(super) fn read(provider: Option<&str>) -> Option<(String, String, SecretPrompt)> {
     // 印出清單之前就關閉回顯：選擇與金鑰可能一次貼上。
     let mut prompt = match SecretPrompt::open(TIMEOUT) {
         Ok(prompt) => prompt,
@@ -37,9 +38,14 @@ pub(super) fn read(provider: Option<&str>) -> (String, String, SecretPrompt) {
             Err(stop) => cancel(prompt, stop.into()),
         },
     };
+    // ChatGPT：不詢問金鑰，丟棄終端提示，交由呼叫端走 OAuth 流程。
+    if provider == login::CHATGPT {
+        drop(prompt);
+        return None;
+    }
     // 提示寫到 stderr，不混入 stdout（FR-221-02）。
     match read_key(&mut prompt, &mut io::stderr(), &secret_prompt(&provider)) {
-        ReadResult::Key(key) => (provider, key, prompt),
+        ReadResult::Key(key) => Some((provider, key, prompt)),
         stopped => cancel(prompt, stopped),
     }
 }
