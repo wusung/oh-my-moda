@@ -1,4 +1,5 @@
 use super::*;
+use super::super::mounts::Mounts;
 use std::fs::create_dir_all;
 
 struct Dirs(tempfile::TempDir, Session);
@@ -450,4 +451,67 @@ fn implicit_submodules_skip_settings_but_listed_ones_keep_them() {
     assert!(!implicit.read_only.contains(&s.join(".mcp.json")));
     let listed = d.policy(&SandboxFilesystem { allow_write: list(&["~/w/.git/modules/t"]), ..Default::default() });
     assert!(listed.read_only.contains(&t.join("config")) && listed.read_only.contains(&t.join(".mcp.json")));
+}
+
+/// D-426：`~/.local/state/ommd` 存在、兩個狀態目錄不存在、家目錄可寫。
+fn d426_policy(extra: &[&str]) -> (Dirs, Policy, [PathBuf; 2]) {
+    let d = Dirs::new(&[&["home/w", "tmp"], extra].concat());
+    let policy = d.policy(&SandboxFilesystem { allow_write: list(&["~"]), ..Default::default() });
+    let state = ["home/.local/state/ommd/worktrees", "home/.local/state/ommd/settings"].map(|p| d.at(p));
+    (d, policy, state)
+}
+
+/// 佔位是目錄，沙箱內唯讀；執行期間主機端照常寫入。釋放時空目錄刪除、有檔案的保留。
+#[test]
+fn d426_state_directories_are_held_as_directories() {
+    for write in [false, true] {
+        let (_d, policy, state) = d426_policy(&["home/.local/state/ommd"]);
+        let mounts = Mounts::build(&policy).unwrap();
+        for dir in &state {
+            assert!(dir.symlink_metadata().unwrap().is_dir(), "{}", dir.display());
+            let read_only = mounts.args.windows(3).any(|a| a[0] == "--ro-bind" && a[1] == dir.as_os_str() && a[2] == dir.as_os_str());
+            assert!(read_only, "{:?}", mounts.args);
+            if write {
+                // 與 `worktree` 狀態的寫法相同。
+                oh_my_moda_config::env::ensure_dir_700(dir).unwrap();
+                std::fs::write(dir.join("state.json"), "{}").unwrap();
+            }
+        }
+        if write {
+            let _lock = crate::agent::tests::HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let home = std::env::var_os("HOME");
+            crate::agent::tests::set_home(&_d.at("home"));
+            let stored = oh_my_moda_config::inline_settings::store("{}");
+            if let Some(home) = &home {
+                crate::agent::tests::set_home(Path::new(home));
+            }
+            assert!(stored.unwrap().starts_with(&state[1]));
+        }
+        drop(mounts);
+        for dir in &state {
+            assert_eq!(dir.join("state.json").is_file(), write, "{}", dir.display());
+            assert_eq!(dir.exists(), write, "{}", dir.display());
+        }
+    }
+}
+
+/// 對照：上層也不存在時佔位的是上層目錄，結束後不留東西。
+#[test]
+fn d426_missing_parents_are_removed_afterwards() {
+    let (d, policy, _) = d426_policy(&[]);
+    let mounts = Mounts::build(&policy).unwrap();
+    assert!(d.at("home/.local").is_dir());
+    drop(mounts);
+    assert!(!d.at("home/.local").exists());
+}
+
+/// 舊版遺留的 JSON 佔位檔在一次命令後清除；使用者自己的同名檔案不動。
+#[test]
+fn d426_only_a_leftover_placeholder_file_is_removed() {
+    let (_d, policy, state) = d426_policy(&["home/.local/state/ommd"]);
+    std::fs::write(&state[0], "{}\n \n  \n").unwrap();
+    std::fs::write(&state[1], "mine\n").unwrap();
+    drop(Mounts::build(&policy).unwrap());
+    assert!(!state[0].exists());
+    assert_eq!(std::fs::read_to_string(&state[1]).unwrap(), "mine\n");
 }
