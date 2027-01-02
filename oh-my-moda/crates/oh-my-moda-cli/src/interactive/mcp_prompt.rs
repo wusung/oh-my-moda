@@ -26,7 +26,9 @@ pub(super) async fn handle(input: &str, agent: &std::sync::Arc<Mutex<Agent>>) ->
     let agent = agent.lock().unwrap();
     let Some(session) = agent.mcp.as_ref() else { return false };
     // Interactive: do not wait for the server; not connected → Unknown command.
-    if !session.has_prompts(server) || !session.prompt_names(server).iter().any(|n| n == name) {
+    // Collided names are withheld entirely (FR-314-07).
+    let full = format!("mcp__{server}__{name}");
+    if !session.prompt_command_names().iter().any(|n| n == &full) {
         println!("Unknown command: {input}");
         return true;
     }

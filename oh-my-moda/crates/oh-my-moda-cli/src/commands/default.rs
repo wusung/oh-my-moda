@@ -210,8 +210,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         if let Some(initial) = &initial_prompt {
             prompt_text = format!("{initial}\n\n{prompt_text}");
         }
-        // REQ-314 FR-314-13：`-p` 的 `/mcp__<server>__<prompt>` 在本機執行，不送模型。
-        // 以原文判斷（initialPrompt 接在前面後不再以 /mcp__ 開頭）。
+        // REQ-314 FR-314-13：`-p` 的 `/mcp__<server>__<prompt>` 在本機執行，不送模型（以原文 raw_prompt 判斷）。
         if print_mcp_prompt::handle(&raw_prompt, &print_agent, output_format, &make_result).await {
             // `handle` 已輸出並 exit。
         }

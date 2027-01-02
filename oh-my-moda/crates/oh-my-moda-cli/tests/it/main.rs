@@ -563,7 +563,8 @@ mod sa349_imports;
 // sa350
 mod sa351_mcp_instructions;
 mod sa351_support;
-// sa352
+mod sa352_mcp_prompts;
+mod sa352_support;
 mod sa353_sandbox_git;
 mod sa353_sandbox_worktree;
 mod sa354_unsandboxed;

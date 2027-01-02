@@ -2,11 +2,9 @@
 //! model (REQ-314 FR-314-13).
 
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::tool::mcp::McpSession;
 use oh_my_moda_mcp::McpTimeouts;
 use serde_json::Value;
 use std::io::Write;
-use std::time::Duration;
 
 /// Split `mcp__<server>__<prompt>` into `(server, prompt)`. Server names never
 /// contain `__` (they are normalized), so the first `__` splits them.
@@ -14,11 +12,6 @@ fn split_prompt_name(full: &str) -> Option<(&str, &str)> {
     let rest = full.strip_prefix("mcp__")?;
     let (server, prompt) = rest.split_once("__")?;
     (!server.is_empty() && !prompt.is_empty()).then_some((server, prompt))
-}
-
-/// Whether `prompt` looks like an MCP prompt command `/mcp__<server>__<prompt>`.
-pub(super) fn is_mcp_prompt(prompt: &str) -> bool {
-    prompt.strip_prefix("/mcp__").and_then(split_prompt_name).is_some()
 }
 
 /// Handle an MCP prompt command under `-p`. Returns `true` when the command was
@@ -38,8 +31,9 @@ pub(super) async fn handle(
     if !session.wait_for_prompts(server, timeout).await {
         return false;
     }
-    // The server must offer prompts and list this one.
-    if !session.has_prompts(server) || !session.prompt_names(server).iter().any(|n| n == name) {
+    // Collided names are withheld entirely (FR-314-07).
+    let full = format!("mcp__{server}__{name}");
+    if !session.prompt_command_names().iter().any(|n| n == &full) {
         return false;
     }
     // Everything after `/mcp__<server>__<prompt>` is the argument tail.

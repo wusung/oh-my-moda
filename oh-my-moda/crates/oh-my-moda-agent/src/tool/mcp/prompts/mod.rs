@@ -85,23 +85,12 @@ impl McpSession {
 
     /// All MCP prompt command names `mcp__<server>__<prompt>` offered in this
     /// session (server normalized, prompt verbatim), for `system/init`
-    /// `slash_commands` (FR-314-13).
+    /// `slash_commands` (FR-314-13). Names that collide across servers are
+    /// withheld entirely (FR-314-07).
     pub fn prompt_command_names(&self) -> Vec<String> {
         let catalog = self.catalog.lock().unwrap();
-        let mut out = Vec::new();
-        for (server, prompts) in &catalog.prompts {
-            if prompts.is_empty() {
-                continue;
-            }
-            for definition in prompts {
-                let original = original_name(definition);
-                if original.is_empty() {
-                    continue;
-                }
-                out.push(full_name(server, original));
-            }
-        }
-        out
+        let (usable, _problems) = assigned(&catalog.prompts);
+        usable.iter().map(|p| p.name.clone()).collect()
     }
 
     /// `prompts/get` for one prompt of `server`, with `arguments` built from the
