@@ -11,7 +11,9 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::sync::Arc;
 
-/// Name, description and input schema come from the server's `tools/list`.
+/// Name and description come from the server's `tools/list`; `input_schema()` returns the
+/// schema after `schema::adapt` (SA-417): non-conforming schemas are excluded by the catalog
+/// instead of failing the whole model request.
 pub struct McpServerTool {
     session: Arc<McpSession>,
     tool: NamedTool,

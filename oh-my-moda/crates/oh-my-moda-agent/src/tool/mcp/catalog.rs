@@ -3,6 +3,7 @@
 //! refresh after `list_changed` (FR-287-11).
 
 use super::naming::{assign, original_name, NamedTool};
+use super::schema::{adapt, sanitize_third_party};
 use super::{ListMcpResourcesTool, McpEventsTool, McpServerTool, McpSession, ReadMcpResourceTool};
 use crate::tool::Tool;
 use oh_my_moda_config::debug;
@@ -13,13 +14,17 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 pub(super) struct Catalog {
-    /// Connected servers and their last successful `tools/list`.
+    /// Connected servers and their last successful `tools/list` (original definitions).
     servers: BTreeMap<String, Vec<Value>>,
+    /// Tools offered to the model, with schemas already adapted (schema 排除者已移除）。
     tools: Vec<NamedTool>,
     /// What the servers sent as `instructions` when they connected (first connection wins).
     pub(super) instructions: BTreeMap<String, String>,
     /// 已連線並宣告事件擴充的伺服器（REQ-261 FR-261-04）。
     pub(super) events: BTreeSet<String>,
+    /// 因 input schema 不合規被排除的工具：伺服器 → (工具原始名稱，原因)。
+    /// 只列 schema 排除者；命名衝突與長度超限已在 `problems` 內。
+    pub(super) excluded: BTreeMap<String, Vec<(String, String)>>,
     /// Naming problems already reported in this session.
     reported: HashSet<String>,
     /// Longest tool name the model endpoint accepts.
@@ -33,6 +38,7 @@ impl Catalog {
             tools: Vec::new(),
             instructions: BTreeMap::new(),
             events: BTreeSet::new(),
+            excluded: BTreeMap::new(),
             reported: HashSet::new(),
             name_limit,
         }
@@ -52,11 +58,51 @@ impl Catalog {
     /// the whole map in name order, so the result does not depend on which
     /// server answered first. Returns the naming problems seen for the first
     /// time; the caller prints them after releasing the lock.
+    ///
+    /// `servers` 保留原始清單（`--permission-prompt-tool` 走原始清單，見 D4）；
+    /// `tools` 放入 schema 已攤平的複本，`adapt` 失敗的工具移入 `excluded`
+    /// 與 `problems`，不送給模型，同伺服器其他工具照常（FR-287-13、15）。
     pub(super) fn set_server(&mut self, name: &str, tools: Vec<Value>) -> Vec<String> {
         self.servers.insert(name.to_string(), tools);
-        let (named, problems) = assign(&self.servers, self.name_limit);
-        self.tools = named;
-        problems.into_iter().filter(|problem| self.reported.insert(problem.clone())).collect()
+        let (mut named, mut problems) = assign(&self.servers, self.name_limit);
+        let mut excluded: Vec<(String, String)> = Vec::new();
+        let mut retained: Vec<NamedTool> = Vec::with_capacity(named.len());
+        for tool in named {
+            let mut definition = tool.definition.clone();
+            match adapt(&mut definition) {
+                Ok(()) => {
+                    let mut kept = tool;
+                    kept.definition = definition;
+                    retained.push(kept);
+                }
+                Err(reason) => {
+                    excluded.push((
+                        sanitize_third_party(tool.original()),
+                        sanitize_third_party(&reason),
+                    ));
+                }
+            }
+        }
+        let mut out: Vec<String> = problems
+            .into_iter()
+            .filter(|problem| self.reported.insert(problem.clone()))
+            .collect();
+        // 因 input schema 不合規而排除的工具，於鎖釋放後印到 stderr（FR-287-14、AC-287-16）。
+        for (tool_name, reason) in &excluded {
+            out.push(format!(
+                "MCP server '{name}' tool '{tool}' excluded: input schema {reason}",
+                name = name,
+                tool = tool_name,
+                reason = reason
+            ));
+        }
+        if excluded.is_empty() {
+            self.excluded.remove(name);
+        } else {
+            self.excluded.insert(name.to_string(), excluded);
+        }
+        self.tools = retained;
+        out
     }
 
     /// Connected server names.

@@ -2,6 +2,7 @@
 //! `mcp__<server>__<tool>` tools plus the two resource tools (REQ-287).
 //!
 //! - `naming`: names, collisions and the length limit
+//! - `schema`: `inputSchema` 相容：攤平組合字、排除不合規 schema（REQ-287 FR-287-12～15，SA-417）
 //! - `server_tool`: one tool of one server
 //! - `result_limit`: size limits for tool results (REQ-294)
 //! - `resources`: `ListMcpResourcesTool`／`ReadMcpResourceTool`
@@ -19,6 +20,7 @@ mod events;
 mod instructions;
 mod interaction;
 mod naming;
+mod schema;
 mod resources;
 mod result_limit;
 mod server_tool;

@@ -628,6 +628,7 @@ mod sa403_version_gate;
 mod sa415_param_rules;
 // sa416
 mod sa416_mcp_user_interaction;
+mod sa417_mcp_schema;
 // sa417
 mod sa418_subagent_output_scan;
 // sa420
