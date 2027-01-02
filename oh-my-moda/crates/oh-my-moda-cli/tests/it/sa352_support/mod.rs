@@ -109,16 +109,35 @@ impl Sandbox {
     }
 
     /// `-p` with `--mcp-config`; asserts success only, returns (stdout, stderr).
+    /// The last element of `extra` is the prompt text; `-p` is placed immediately
+    /// before it so leading flags (e.g. `--disable-slash-commands`) parse correctly.
     pub fn print_text(&self, extra: &[&str]) -> (String, String) {
         let config = self.path("mcp.json");
-        let (ok, out, err) = self.run_raw(&[&["--mcp-config", config.to_str().unwrap()], extra].concat());
+        let mut args = vec!["--mcp-config", config.to_str().unwrap()];
+        let n = extra.len();
+        for (i, &e) in extra.iter().enumerate() {
+            if i == n - 1 {
+                args.push("-p");
+            }
+            args.push(e);
+        }
+        let (ok, out, err) = self.run_raw(&args);
         assert!(ok, "stdout: {out}\nstderr: {err}");
         (out, err)
     }
 
     /// `-p` with `--mcp-config`; asserts stdout contains [`DONE`]; returns stderr.
     pub fn print(&self, extra: &[&str]) -> String {
-        let (ok, out, err) = self.run_raw(&[&["--mcp-config", self.path("mcp.json").to_str().unwrap()], extra].concat());
+        let config = self.path("mcp.json");
+        let mut args = vec!["--mcp-config", config.to_str().unwrap()];
+        let n = extra.len();
+        for (i, &e) in extra.iter().enumerate() {
+            if i == n - 1 {
+                args.push("-p");
+            }
+            args.push(e);
+        }
+        let (ok, out, err) = self.run_raw(&args);
         assert!(ok && out.contains(DONE), "stdout: {out}\nstderr: {err}");
         err
     }
@@ -126,7 +145,15 @@ impl Sandbox {
     /// `-p` with `--mcp-config`; no assertion, returns (success, stdout, stderr).
     pub fn raw_text(&self, extra: &[&str]) -> (bool, String, String) {
         let config = self.path("mcp.json");
-        self.run_raw(&[&["--mcp-config", config.to_str().unwrap()], extra].concat())
+        let mut args = vec!["--mcp-config", config.to_str().unwrap()];
+        let n = extra.len();
+        for (i, &e) in extra.iter().enumerate() {
+            if i == n - 1 {
+                args.push("-p");
+            }
+            args.push(e);
+        }
+        self.run_raw(&args)
     }
 
     /// `-p` without `--mcp-config`; asserts success only, returns (stdout, stderr).

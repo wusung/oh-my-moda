@@ -172,7 +172,7 @@ fn ac07_unclosed_quote() {
 #[test]
 fn ac11_server_error_exit_1() {
     let (sb, log) = start(&[("a", server_env(json!({
-        "STUB_PROMPTS": json!(["plain"]),
+        "STUB_PROMPTS": json!(["plain"]).to_string(),
         "STUB_PROMPT_ERROR": "plain"
     })))]);
     let (ok, _stdout, stderr) = sb.raw_text(&["/mcp__a__plain"]);
@@ -185,7 +185,7 @@ fn ac11_server_error_exit_1() {
 #[test]
 fn ac11_server_exit_exit_1() {
     let (sb, log) = start(&[("a", server_env(json!({
-        "STUB_PROMPTS": json!(["plain"]),
+        "STUB_PROMPTS": json!(["plain"]).to_string(),
         "STUB_EXIT_ON_CALL": "1"
     })))]);
     let (ok, _stdout, _stderr) = sb.raw_text(&["/mcp__a__plain"]);
@@ -261,8 +261,8 @@ fn fr13_delayed_server_still_executes() {
 #[test]
 fn ac13_pagination_both_pages() {
     let (sb, log) = start(&[("a", server_env(json!({
-        "STUB_PROMPTS": json!(["p1", "p2"]),
-        "STUB_PROMPT_PAGES": json!([["p1"], ["p2"]])
+        "STUB_PROMPTS": json!(["p1", "p2"]).to_string(),
+        "STUB_PROMPT_PAGES": json!([["p1"], ["p2"]]).to_string()
     })))]);
     let (stdout, _stderr) = sb.print_text(&["/mcp__a__p2"]);
     assert!(stdout.contains(rendered("a", "p2").as_str()), "stdout: {stdout}");

@@ -5,12 +5,14 @@ use oh_my_moda_agent::agent::Agent;
 use std::io::Write;
 use std::sync::Mutex;
 
-/// Split the part after `/mcp__` (i.e. `<server>__<prompt>`) into `(server,
-/// prompt)`. Server names never contain `__` (they are normalized), so the
-/// first `__` splits them.
+/// Split the part after `/mcp__` (i.e. `<server>__<prompt> [args...]`) into
+/// `(server, prompt_name)`. Server names never contain `__` (they are
+/// normalized), so the first `__` splits the server from the rest; the first
+/// whitespace after that separates the prompt name from its arguments.
 fn split_prompt_name(full: &str) -> Option<(&str, &str)> {
-    let (server, prompt) = full.split_once("__")?;
-    (!server.is_empty() && !prompt.is_empty()).then_some((server, prompt))
+    let (server, after) = full.split_once("__")?;
+    let name = after.split_whitespace().next()?;
+    (!server.is_empty() && !name.is_empty()).then_some((server, name))
 }
 
 /// Whether `input` looks like an MCP prompt command `/mcp__<server>__<prompt>`.
@@ -26,14 +28,16 @@ pub(super) async fn handle(input: &str, agent: &std::sync::Arc<Mutex<Agent>>) ->
     let agent = agent.lock().unwrap();
     let Some(session) = agent.mcp.as_ref() else { return false };
     // Interactive: do not wait for the server; not connected → Unknown command.
-    // Collided names are withheld entirely (FR-314-07).
+    // Collided names are withheld entirely (FR-314-07). Use the original server
+    // and prompt names (command names normalize server names, e.g. `a.b` → `a_b`).
     let full = format!("mcp__{server}__{name}");
-    if !session.prompt_command_names().iter().any(|n| n == &full) {
+    let Some((orig_server, orig_name)) = session.prompt_server_and_name(&full) else {
         println!("Unknown command: {input}");
         return true;
-    }
-    let rest = &input[("/mcp__".len() + server.len() + "__".len())..];
-    match session.run_prompt_command(server, name, rest).await {
+    };
+    let rest_start = "/mcp__".len() + server.len() + "__".len() + name.len();
+    let rest = input[rest_start..].trim_start();
+    match session.run_prompt_command(&orig_server, &orig_name, rest).await {
         Ok(text) => {
             let stdout = std::io::stdout();
             let mut lock = stdout.lock();

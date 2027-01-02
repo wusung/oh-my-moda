@@ -93,6 +93,17 @@ impl McpSession {
         usable.iter().map(|p| p.name.clone()).collect()
     }
 
+    /// Look up a prompt by its full command name `mcp__<server>__<prompt>`,
+    /// returning the original server name and original prompt name. Command
+    /// names use normalized server names, but catalog/pool lookups and `render`
+    /// need the original names. Returns `None` when the command is not offered
+    /// (e.g. withheld by collision or server not connected).
+    pub fn prompt_server_and_name(&self, full: &str) -> Option<(String, String)> {
+        let catalog = self.catalog.lock().unwrap();
+        let (usable, _problems) = assigned(&catalog.prompts);
+        usable.into_iter().find(|p| p.name == full).map(|p| (p.server.clone(), p.original.clone()))
+    }
+
     /// `prompts/get` for one prompt of `server`, with `arguments` built from the
     /// user's positional arguments and the prompt's argument definitions.
     pub async fn get_prompt(&self, server: &str, prompt: &str, arguments: Value) -> Result<Value> {
