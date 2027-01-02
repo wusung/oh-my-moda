@@ -2,19 +2,25 @@
 **PR:** #1229 https://github.com/wusung/oh-my-moda/pull/1229
 **分支：** SA-420-swe-20263003
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-420-swe-20263003
-**Head：** 41603966bcd1f37e18b5a230b501ce524a48faab
-**標題：** SA-420: SubagentRunGuard Drop 同步停止 tasks 註冊表背景命令（修復 review agent FAIL）
-**開立：** task_pr.py 2027-01-02 07:23:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** e96a7bb9fe9433aed13cd143a3cadf9e7efa1020
+**標題：** SA-420: 修正 CI NEWFAIL（TaskStop 欄位與 /tasks 選單測試斷言）
+**開立：** task_pr.py 2027-01-02 09:03:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-420（PR 檢查沒過，修正）
 分支：SA-420-swe-20263003
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-420-swe-20263003
-交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-swe-20263044.md
-退回檔：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-verify-fail.md（CI lint job=lint 已在 621c297f8b 修正；本次修正 review agent FAIL：SubagentRunGuard::drop 結束子代理時不再停止其啟動的行程型背景命令）
+退回檔：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-420-verify-fail.md（CI lint 已在 621c297f8b 修正；review agent FAIL 在 41603966bc 修正；本次修正 CI NEWFAIL run 53215797602）
+
+本次修正：
+- crates/oh-my-moda-config/src/permission_rules/param.rs：FIELDS 表補登 taskstop.task_id（新 TaskStop 工具欄位），使 field_tables_cover_every_tool_schema 通過。
+- crates/oh-my-moda-cli/tests/it/d337_background_notice.rs：開選單斷言由「背景命令（x 停止」改為「背景項目（x 停止」。
+- crates/oh-my-moda-cli/tests/it/sa191_seg2_tasks_menu.rs：MENU_TITLE 與空清單提示改為「背景項目」/「沒有背景項目。」（SA-420 步驟 3 將 /tasks 標題改為「背景項目」，D-337 與 SA-191 的測試未同步）。
+- docs/notes/swe/SA-420.md：補寫 ## 2027-01-02 swe-20263051 筆記（退回結果、根因、教訓）。
 
 git log --oneline main..HEAD：
-41603966bc SA-420: 子代理結束時同步停止 tasks 註冊表背景命令（修復 review agent FAIL）
+e96a7bb9fe SA-420: 修正 CI NEWFAIL（TaskStop 欄位未登記；/tasks 選單字串與測試斷言不一致）
+41603966bc SA-420: 子代理結束時同步停止 tasks 註冊表中的背景命令（修復 review agent FAIL）
 621c297f8b SA-420: 修正 module_lint 違規（agent.rs 行數超標、stop_flow 函數過長）
 3d643c4344 SA-420: 修正 TaskStop 啟動者檢查與錯誤回傳（lead 審查 e224420d06 退回 3 項）
 e224420d06 SA-420: task_stop 測試持 TEST_LOCK 避免跨測試 JOBS 汙染
@@ -33,14 +39,10 @@ c2106493b9 SA-420: 寫入交接單 Reply 與執行結果
 b89b2e2d9f SA-420: 背景項目共用註冊（jobs/notice/context），修正 lead 審查 5 項
 9c268f76c3 SA-420: 背景項目共用註冊（jobs/notice/context），無呼叫端
 
-改了哪些檔與原因：
-- crates/oh-my-moda-agent/src/background/mod.rs：stop_owned_by_sync 補回 tasks::stop_subagent_tasks_sync，使 SubagentRunGuard::drop 結束子代理時，其啟動的行程型背景命令（tasks::BACKGROUND_TASKS）與非行程工作（jobs）一併停止；主對話（Starter::Main）不受影響。與非同步 stop_owned_by 行為對等。
-- crates/oh-my-moda-agent/src/background/tests.rs：新增 stop_owned_by_sync_stops_subagent_tasks_spares_main 測試（子代理項目變 Stopped 且寫入 SubagentEnd；主對話項目保持 Running）。
-- docs/notes/swe/SA-420.md：補寫 ## 2027-01-02 swe-20263044 筆記（退回結果、根因、教訓）。
-
 驗收條件：
-- review agent FAIL 項目修正：SubagentRunGuard Drop 時同時停止 tasks 與 jobs 註冊表中該子代理擁有的項目，既存行為恢復。
-- quick_test test oh-my-moda-agent --lib stop_owned_by_sync：QUICK PASS（2 測試通過，https://github.com/wusung/oh-my-moda/actions/runs/53215422317）。
+- review agent FAIL 項目修正：SubagentRunGuard Drop 時同時停止 tasks 與 jobs 註冊表中該子代理擁有的項目，既存行為恢復（41603966bc）。
+- quick_test test oh-my-moda-agent --lib field_tables：QUICK PASS（run 53225914961）。
+- quick_test test oh-my-moda-agent --lib stop_owned_by_sync：QUICK PASS（run 53226266569，2 測試通過）。
 - module_lint：本次未改 agent.rs、slash_commands/tasks.rs，無新違規。
 
 不合併、不直接執行 gh；推進器規則 10b-pr 開 review tab 審查後再合併。
