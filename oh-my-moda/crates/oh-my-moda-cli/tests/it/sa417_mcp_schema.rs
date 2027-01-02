@@ -11,8 +11,9 @@ use serde_json::Value;
 const BYPASS: [&str; 2] = ["--permission-mode", "bypassPermissions"];
 
 /// server "t" 的一頁工具，並為各工具指定自訂 inputSchema（STUB_SCHEMAS）。
+/// 經 `stub()` 包成完整的 MCP 伺服器項目（command + args + env）。
 fn server(pages: &str, schemas: Value) -> Value {
-    json!({"STUB_PAGES": pages, "STUB_SCHEMAS": schemas.to_string()})
+    stub(json!({"STUB_PAGES": pages, "STUB_SCHEMAS": schemas.to_string()}))
 }
 
 /// 第一個請求中 `mcp__<server>__<tool>` 的 `input_schema`。
@@ -255,7 +256,7 @@ fn fr15_list_changed_adds_good_keeps_bad_out() {
     });
     let calls = [("mcp__t__extra", json!({}))];
     let r = run(
-        &[("t", server(r#"[["bad"]]"#, schemas))],
+        &[("t", stub(json!({"STUB_PAGES": r#"[["bad"]]"#, "STUB_SCHEMAS": schemas.to_string(), "STUB_CHANGE": "extra"})))],
         &calls,
         &["--permission-mode", "bypassPermissions"],
     );

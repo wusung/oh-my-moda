@@ -41,7 +41,7 @@ def send(obj):
 
 def tool(name):
     result = {"name": name, "description": ENV.get("STUB_ABOUT", "desc of " + name),
-              "inputSchema": schemas.get(name, {"type": "object", "properties": {"text": {"type": "string"}}}})
+              "inputSchema": schemas.get(name, {"type": "object", "properties": {"text": {"type": "string"}}})}
     hints = json.loads(ENV.get("STUB_READONLY", "{}"))
     if name in hints:
         result["annotations"] = {"readOnlyHint": hints[name]}

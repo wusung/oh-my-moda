@@ -57,6 +57,10 @@ pub(crate) fn adapt(definition: &mut Value) -> Result<(), String> {
 }
 
 fn adapt_root(schema: &mut Value) -> Result<(), String> {
+    if schema.as_object().is_none() {
+        return Err("根不是 JSON 物件".to_string());
+    }
+
     let needs_meta = match schema.get("$schema").and_then(Value::as_str) {
         None | Some(DRAFT_2020_12) => true,
         Some(_) => false,
@@ -64,24 +68,33 @@ fn adapt_root(schema: &mut Value) -> Result<(), String> {
     if needs_meta {
         jsonschema::draft202012::meta::validate(schema)
             .map_err(|e| format!("不符 JSON Schema 2020-12 meta-schema: {e}"))?;
-        if schema.get("type").and_then(Value::as_str).is_some_and(|t| t != "object") {
-            return Err("根 type 必須是 object".to_string());
-        }
+    }
+    // 2020-12 之下，根層必須是 type: object；draft-07 等非 2020-12 宣告則跳過型別檢查（REQ-287 AC-287-15）。
+    if needs_meta
+        && schema.get("type").and_then(Value::as_str) != Some("object")
+    {
+        return Err("根 type 必須是 object".to_string());
     }
 
-    let Value::Object(obj) = schema else {
-        return Err("根不是 JSON 物件".to_string());
-    };
-
+    let obj = schema.as_object_mut().unwrap();
     let flattened = flatten(obj)?;
     if let Some(prefix) = flattened {
-        validate_property_names(obj)?;
         obj.insert("additionalProperties".to_string(), json!(true));
         prepend_description(obj, &prefix);
-        jsonschema::draft202012::meta::validate(schema)
+        // 快照後再驗證，避免與 obj 的可變借用重疊。
+        let snapshot = Value::Object(obj.clone());
+        jsonschema::draft202012::meta::validate(&snapshot)
             .map_err(|e| format!("攤平後仍不符 JSON Schema 2020-12 meta-schema: {e}"))?;
-    } else {
-        validate_property_names(obj)?;
+    }
+    // 驗證輸入屬性名（`properties` 下的鍵，攤平後亦可能出現）（REQ-287 AC-287-15）。
+    validate_input_property_names(obj)?;
+    Ok(())
+}
+
+/// 驗證輸入屬性名（`properties` 下的鍵）是否符合 `^[a-zA-Z0-9_.-]{1,64}$`（REQ-287 AC-287-15）。
+fn validate_input_property_names(obj: &serde_json::Map<String, Value>) -> Result<(), String> {
+    if let Some(props) = obj.get("properties").and_then(Value::as_object) {
+        validate_property_names(props)?;
     }
     Ok(())
 }
@@ -128,9 +141,7 @@ fn merge_branches(
 ) -> Result<(String, serde_json::Map<String, Value>, Vec<String>), String> {
     let mut properties: serde_json::Map<String, Value> = serde_json::Map::new();
     if let Some(existing) = root.get("properties").and_then(Value::as_object) {
-        for (name, value) in existing {
-            properties.insert(name.clone(), value.clone());
-        }
+        properties.extend(existing.clone());
     }
     let mut branch_required: Vec<Vec<String>> = Vec::new();
     let mut had_non_object = false;
@@ -141,28 +152,26 @@ fn merge_branches(
             had_non_object = true;
             continue;
         };
+        // 分支宣告型別非 object（例如 `{"type": "string"}`）時無法攤平為參數，視為非物件分支。
+        if branch
+            .get("type")
+            .and_then(Value::as_str)
+            .is_some_and(|t| t != "object")
+        {
+            had_non_object = true;
+            continue;
+        }
         if let Some(props) = branch.get("properties").and_then(Value::as_object) {
             for (name, value) in props {
                 match properties.get(name) {
-                    None => {
-                        properties.insert(name.clone(), value.clone());
-                    }
-                    Some(old) if old != value => {
-                        properties.insert(
-                            name.clone(),
-                            json!({"anyOf": [old.clone(), value.clone()]}),
-                        );
-                    }
+                    None => { properties.insert(name.clone(), value.clone()); }
+                    Some(old) if old != value => { properties.insert(name.clone(), json!({"anyOf": [old.clone(), value.clone()]})); }
                     Some(_) => {}
                 }
             }
         }
         if let Some(req) = branch.get("required").and_then(Value::as_array) {
-            branch_required.push(
-                req.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect(),
-            );
+            branch_required.push(req.iter().filter_map(|v| v.as_str().map(String::from)).collect());
         }
     }
 

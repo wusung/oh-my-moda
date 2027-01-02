@@ -43,8 +43,7 @@ impl AgenticLoop {
         let call = &prepared.call;
         // SA-346 批次 1c：非 `ask` 的 continue: false 先登記結束回合（ask 遞延到核准後）。
         if prepared.hook.vote != HookVote::Ask { self.hold_hook_stop(prepared.hook_end.take(), &call.id); }
-        // FR-200-01: one header line per tool call, before any
-        // permission prompt or execution. 顯示生效參數。
+        // FR-200-01: 顯示每次工具呼叫的標頭行與生效參數。
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         self.show_hook_output(&prepared, render_tool_events);
         if let Some(msg) = &prepared.denied {
@@ -55,11 +54,8 @@ impl AgenticLoop {
         #[cfg(unix)]
         self.record_write_pin(target.as_ref());
         let mut approved = prepared.hook.loss.clone();
-        // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
-        // REQ-047：有本機核准者時，閘門的放行與詢問都改由它決定；拒絕不變。
         let local = if matches!(permission, ToolPermission::Deny(_)) { None } else { self.ask_local_approver(call, arguments, &permission).await };
-        // `permission` 會被 match 移走，先取得來源。
         let (mut source, mut interrupt) = (self.denial_source(&permission, &prepared.hook, local.is_some()), false);
         let answer = match permission {
             ToolPermission::Deny(msg) => {
@@ -81,7 +77,6 @@ impl AgenticLoop {
                 asked.answer
             }
         };
-        // REQ-043：`updated` 是 prompt tool 或 PermissionRequest hook 改寫的參數；不重跑 PreToolUse hook。
         let updated = match answer {
             prompt_answer::PromptAnswer::Allow(updated) => {
                 // `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
@@ -95,7 +90,6 @@ impl AgenticLoop {
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);
 
-        // 核准後、執行前的檢查：檔案工具重驗 deny（D-148）、worktree 隔離（REQ-189）。
         let target = match self.check_before_run(&call.name, &call.args, &merged_args, target) {
             Ok(target) => target,
             Err(msg) => return Ok(self.refuse(tool_call, Source::Gate, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
@@ -117,6 +111,11 @@ impl AgenticLoop {
             return Ok(done);
         }
 
+        // 未在本機工具表中，但為已設定 MCP 伺服器的工具時，轉發執行（FR-287-15、SA-417）。
+        if let Some(outcome) = self.mcp_fallback(tool_call, merged_args, guard, tool_results).await {
+            return Ok(outcome);
+        }
+
         // Add error as a tool message
         let error_msg = tool_error::missing_tool_message(&tool_call.name);
         guard.record(&tool_call.name, &tool_call.args, "tool not found");
@@ -125,6 +124,43 @@ impl AgenticLoop {
         }
         tool_results.push(error_msg.clone());
         Ok((error_msg, true))
+    }
+
+    /// 未在本機工具表中，但若為已設定 MCP 伺服器的工具（`mcp__<server>__<tool>`），
+    /// 轉發給 MCP 伺服器執行，允許呼叫經 `list_changed` 動態新增的工具（FR-287-15、SA-417）。
+    /// 回傳 `Some((result, is_error))` 時由呼叫端直接回傳；`None` 時表示非 MCP 工具。
+    async fn mcp_fallback(
+        &mut self,
+        tool_call: &ToolCall,
+        merged_args: Value,
+        guard: &mut LoopGuard,
+        tool_results: &mut Vec<String>,
+    ) -> Option<(String, bool)> {
+        let mcp_outcome: Option<Result<Value, anyhow::Error>> =
+            if let Some(mcp) = &self.mcp {
+                if mcp.is_configured_tool_name(&tool_call.name) {
+                    Some(mcp.call_by_full_name(&tool_call.name, merged_args).await)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+        match mcp_outcome {
+            Some(Ok(result)) => {
+                let result_string = self.tool_result_text(&tool_call.name, result);
+                guard.record(&tool_call.name, &tool_call.args, &result_string);
+                tool_results.push(format!("Tool {} executed", tool_call.name));
+                Some((result_string, false))
+            }
+            Some(Err(e)) => {
+                let error_msg = format!("{e}");
+                guard.record(&tool_call.name, &tool_call.args, &error_msg);
+                tool_results.push(format!("Tool {} executed", tool_call.name));
+                Some((error_msg, true))
+            }
+            None => None,
+        }
     }
 
     /// SA-440：hook 後、核准前記下寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。

@@ -83,13 +83,26 @@ impl Catalog {
                 }
             }
         }
+        let mut out: Vec<String> = problems
+            .into_iter()
+            .filter(|problem| self.reported.insert(problem.clone()))
+            .collect();
+        // 因 input schema 不合規而排除的工具，於鎖釋放後印到 stderr（FR-287-14、AC-287-16）。
+        for (tool_name, reason) in &excluded {
+            out.push(format!(
+                "MCP server '{name}' tool '{tool}' excluded: input schema {reason}",
+                name = name,
+                tool = tool_name,
+                reason = reason
+            ));
+        }
         if excluded.is_empty() {
             self.excluded.remove(name);
         } else {
             self.excluded.insert(name.to_string(), excluded);
         }
         self.tools = retained;
-        problems.into_iter().filter(|problem| self.reported.insert(problem.clone())).collect()
+        out
     }
 
     /// Connected server names.
