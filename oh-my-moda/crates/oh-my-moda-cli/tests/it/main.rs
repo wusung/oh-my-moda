@@ -294,7 +294,7 @@ mod d390_result_subtype;
 // d391
 // d392
 // d393
-// d396
+mod d396_dup_skill;
 // d397
 // d400
 // d401
