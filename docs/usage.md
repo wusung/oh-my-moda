@@ -4977,7 +4977,7 @@ ommd 在第一次需要時依下列順序選擇 bash，之後整個會話不變�
 - 不使用 zsh，即使它是登入 shell。macOS 內建的 bash 是 3.2 版，沒有關聯陣列與 `mapfile`；需要時請安裝新版，再以 `OMMD_SHELL` 指定。
 - 指定的程式不是可用的 bash，或 1 秒內沒有回應時，ommd 會警告一次，再依上面的順序選擇。
 - 找不到 bash 時改用 `sh`，並警告一次。
-- 不載入 `~/.bashrc`、`~/.bash_profile`，所以其中的別名與函式不能使用。
+- 第一次需要時會載入一次 `~/.bashrc`，將其中的別名、函式與 `shopt` 選項存成快照（SA-362）；之後的非裸命令以 `source` 快照再執行，使別名與函式可用。不載入 `~/.bash_profile`，也不帶入 `export` 與 `PATH`（見「Bash 載入 ~/.bashrc 的別名與函式（SA-362）」）。
 - 命令的環境不含 `BASH_ENV`、`ENV`、`SHELLOPTS`、`BASHOPTS`、`POSIXLY_CORRECT`、`BASH_COMPAT`。依賴 `BASH_ENV` 載入環境時，請在啟動 ommd 前先載入。命令中的 `SHELL` 是選用的 bash。
 - 專案設定檔（`.claude/settings.json`、`.claude/settings.local.json`、`ommd.json`）的 `env` 不能設定以上變數、`OMMD_SHELL`、`CLAUDE_CODE_SHELL` 與 `BASH_FUNC_*`。
 - 沒有執行權限的技能腳本：第一行指定 `sh` 時用 `sh`，其餘用 bash。
@@ -4986,6 +4986,18 @@ ommd 在第一次需要時依下列順序選擇 bash，之後整個會話不變�
 針對個別命令設定的 `allow` 規則，不適用 `bash -c` 內的命令；`deny`、`ask` 會比對其中看得到的命令。核准前請先看完整內容，也不要在權限設定允許 `Bash(bash *)`。
 
 （對應 D-225）
+
+#### Bash 載入 ~/.bashrc 的別名與函式（SA-362，v0.12.0 起，尚未出版）
+
+Bash 工具在第一次非裸執行前，載入一次 `~/.bashrc`，將其中的別名、函式與 `shopt` 選項存成快照（0600 暫存檔，10 秒與 1 MB 上限），之後的非裸命令以 `source` 快照 + `shopt -s expand_aliases` + `eval` 執行，使別名與函式可用。
+
+- 不帶入環境變數與 `PATH`；不載入 `~/.bash_profile`。
+- `~/.bashrc` 載入失敗（逾時、過大、語法錯誤、`exit 3`）時照常執行命令，不改用 login shell（金鑰不會回到子程序）。
+- 快照檔放在本會話私有目錄（0700），建立時即設 0600，會話結束時刪除；沙箱內命令不可改寫它。
+- `--bare` 模式不建立快照。
+- 權限判定仍以使用者寫的命令比對 `allow`；`deny` 與 `ask` 另比對別名展開後的文字（見「Bash 的權限規則」）。別名或函式名稱不得被判為唯讀命令。
+
+（對應 SA-362、REQ-320 FR-320-11、12、AC-320-15、16）
 
 ### 互動模式的 markdown 顯示（D-213 / REQ-315）
 

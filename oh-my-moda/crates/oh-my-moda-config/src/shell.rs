@@ -17,8 +17,10 @@ use std::sync::OnceLock;
 mod probe;
 mod project_env;
 mod search;
+mod snapshot;
 
 pub use search::{Choice, Search};
+pub use snapshot::bashrc_snapshot;
 
 /// 找不到 bash 時的警告（FR-320-03）。
 pub const NOT_FOUND: &str =

@@ -11,9 +11,11 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::bash_script::ShellWord;
+use crate::bash_script::{ShellKind, ShellWord};
 use crate::path_rules::{has_unclear_read_rule, Restrictions, Roots};
+use crate::permission_rules::bash::command_uses_alias_or_function;
 use crate::settings::PermissionsSettings;
+use crate::shell;
 use crate::terminal_chars::is_hidden;
 
 pub(crate) mod builtins;
@@ -64,6 +66,11 @@ pub fn judge(command: &str, place: &Place) -> Checked {
     // 畫面與實際內容不同，須由使用者看過
     if command.contains(is_hidden) {
         return Err("control or invisible character".to_string());
+    }
+    // FR-320-12：命令中任何一段的別名或函式名稱不得被判定為唯讀；不只看第一個詞。
+    // 無法解析時也視為用到別名或函式，往嚴的方向（不放行）。
+    if shell::current().kind() == ShellKind::Bash && command_uses_alias_or_function(command) {
+        return Err("命令使用別名或函式，不判定為唯讀".to_string());
     }
     let home = locate::home(place.vars);
     let pipelines = syntax::pipelines(command, home.as_deref())?;
