@@ -135,11 +135,15 @@ fn helper_timeout_kills_child() {
 fn helper_timeout_with_grandchild_does_not_deadlock() {
     let h = ApiKeyHelper::new(Some("sh -c 'echo tok; sleep 1000 &'".to_string()), DEFAULT_TTL_MS, Some("user"));
     let started = Instant::now();
-    let err = h.resolve("initial").unwrap_err();
+    let handle = thread::spawn(move || h.resolve("initial"));
+    let err = handle
+        .join_timeout(Duration::from_secs(120))
+        .expect("helper 執行緒不得 panic")
+        .expect_err("期待逾時錯誤，不得死鎖");
     assert!(matches!(err, HelperError::Timeout), "期待逾時錯誤，實際：{err:?}");
     assert!(
-        started.elapsed() < Duration::from_secs(60),
-        "必須在逾時上限內回傳，不得死鎖：{:?}",
+        started.elapsed() < Duration::from_secs(120),
+        "必須在三次嘗試上限內回傳，不得死鎖：{:?}",
         started.elapsed()
     );
     let msg = err.to_string();

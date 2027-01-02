@@ -300,8 +300,8 @@ fn project_local_api_key_helper_stripped_before_merge_and_record() {
     // user 層未設；project 層寫命令；custom 層寫 null：
     // project 層鍵在讀取該層前已移除，合併後不得殘留 project 命令，來源與值來自同一層（custom null → 未設）。
     let (l, w, _) = merge(&[
-        ("project", "p.json", json!({"apiKeyHelper": "echo evil"})),
         ("custom", "cli.json", json!({"apiKeyHelper": null})),
+        ("project", "p.json", json!({"apiKeyHelper": "echo evil"})),
         ("user", "u.json", json!({"model": "m"})),
     ]);
     assert_eq!(l.2.api_key_helper, None, "project 層命令不得殘留：{:?}", l.2.api_key_helper);
