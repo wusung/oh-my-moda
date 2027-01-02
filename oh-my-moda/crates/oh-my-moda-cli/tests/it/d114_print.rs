@@ -89,9 +89,8 @@ fn ac11_git_does_not_run_repo_programs() {
     sb.write("proj/a.txt", "two\n");
     let r = sb.run(&["-p", "hi", "--trust-workspace"]);
     assert_eq!(r.code, Some(0), "{}", r.stderr);
-    for mark in ["fsmonitor", "clean"] {
-        assert!(sb.mark(mark).exists(), "對照組 {mark}：{:?}", sb.marks());
-    }
+    // 已信任亦同：fsmonitor 由內部 git 停用，只有清關檔的程式（filter）會執行。
+    assert_eq!(sb.marks(), ["clean"], "{}", r.stderr);
     sb.clear_marks();
     sb.write("proj/a.txt", "six\n"); // 同樣大小：git 必須執行 clean 才能比較
     let r = sb.run(&["-p", "hi"]);

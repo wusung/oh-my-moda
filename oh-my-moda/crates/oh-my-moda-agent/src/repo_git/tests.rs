@@ -16,6 +16,19 @@ fn trusted_folder_runs_plain_git() {
     git(dir.path(), &["config", "filter.x.clean", "cat"]);
     for level in [TrustLevel::Parent, TrustLevel::Exact] {
         let cmd = command_at(level, dir.path(), &["status"]).unwrap();
+        // D-382：受信任時以 GIT_CONFIG_* 停用 fsmonitor 與 hook，argv 不加 `-c`。
+        let envs: std::collections::BTreeMap<String, String> = cmd
+            .get_envs()
+            .map(|(k, v)| (k.to_string_lossy().to_string(), v.unwrap_or_default().to_string_lossy().to_string()))
+            .collect();
+        assert_eq!(envs.get("GIT_CONFIG_COUNT"), Some(&"2".to_string()));
+        assert_eq!(
+            envs.get("GIT_CONFIG_KEY_0"),
+            Some(&"core.fsmonitor".to_string())
+        );
+        assert_eq!(envs.get("GIT_CONFIG_VALUE_0"), Some(&"false".to_string()));
+        assert_eq!(envs.get("GIT_CONFIG_KEY_1"), Some(&"core.hooksPath".to_string()));
+        assert_eq!(envs.get("GIT_CONFIG_VALUE_1"), Some(&"/dev/null".to_string()));
         assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["status"]);
     }
 }
@@ -66,7 +79,67 @@ fn external_tools_get_the_same_overrides() {
     for key in ["GIT_PAGER", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0"] {
         assert!(untrusted.iter().any(|k| k == key), "{key}: {untrusted:?}");
     }
-    assert!(envs(TrustLevel::Exact).is_empty());
+    // D-382、D-385：受信任時只停用 `core.fsmonitor` 與 hook，不改分頁器。
+    let trusted = envs(TrustLevel::Exact);
+    assert!(trusted.iter().any(|k| k == "GIT_CONFIG_COUNT") && !trusted.iter().any(|k| k == "GIT_PAGER"), "{trusted:?}");
+}
+
+/// D-385：設定式 hook 逐一停用，受信任時以 GIT_CONFIG_* 傳入；名稱含空白、`.`、`=` 照原樣傳遞。
+#[test]
+fn config_hooks_are_disabled() {
+    let dir = repo();
+    for name in ["a b", "x.y", "k=v"] {
+        git(dir.path(), &["config", &format!("hook.{name}.command"), "true"]);
+    }
+    // 受信任：GIT_CONFIG_* 傳入，argv 保持 `git <子命令> …`。
+    let cmd = command_at(TrustLevel::Exact, dir.path(), &["update-ref", "refs/heads/n", "HEAD"]).unwrap();
+    let envs: std::collections::BTreeMap<String, String> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_string_lossy().to_string(), v.unwrap_or_default().to_string_lossy().to_string()))
+        .collect();
+    assert_eq!(envs.get("GIT_CONFIG_COUNT"), Some(&"5".to_string()));
+    assert_eq!(
+        envs.iter().filter_map(|(k, v)| k.strip_prefix("GIT_CONFIG_KEY_").map(|_| v.as_str())).collect::<Vec<_>>(),
+        ["core.fsmonitor", "core.hooksPath", "hook.a b.enabled", "hook.k=v.enabled", "hook.x.y.enabled"]
+    );
+    assert_eq!(
+        envs.iter().filter_map(|(k, v)| k.strip_prefix("GIT_CONFIG_VALUE_").map(|_| v.as_str())).collect::<Vec<_>>(),
+        ["false", "/dev/null", "false", "false", "false"]
+    );
+    assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["update-ref", "refs/heads/n", "HEAD"]);
+    // 未信任：維持以 -c 放在子命令之前。
+    let cmd = command_at(TrustLevel::Untrusted, dir.path(), &["update-ref", "refs/heads/n", "HEAD"]).unwrap();
+    let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+    let at = |needle: &str| all.iter().position(|a| *a == needle).unwrap_or_else(|| panic!("{needle}: {all:?}"));
+    for needle in ["hook.a b.enabled=false", "hook.x.y.enabled=false", "--config-env=hook.k=v.enabled=OMMD_GIT_FALSE"] {
+        assert!(at(needle) < at("update-ref"), "{all:?}");
+    }
+}
+
+/// 使用者原本的 `GIT_CONFIG_*`（0、1）保留不動，我們的覆寫接在後面。
+#[test]
+fn tool_overrides_follow_the_inherited_config() {
+    assert_eq!(inherited_count(Some("2".into())), 2);
+    assert_eq!((inherited_count(None), inherited_count(Some("x".into()))), (0, 0));
+    let dir = repo();
+    git(dir.path(), &["config", "hook.h.command", "true"]);
+    let mut cmd = Command::new("gh");
+    cmd.current_dir(dir.path());
+    append_tool_config(&mut cmd, 2, &ALWAYS);
+    let envs: std::collections::BTreeMap<_, _> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_str().unwrap().to_string(), v.unwrap().to_str().unwrap().to_string()))
+        .collect();
+    let expected = [
+        ("GIT_CONFIG_COUNT", "5"),
+        ("GIT_CONFIG_KEY_2", "core.fsmonitor"),
+        ("GIT_CONFIG_VALUE_2", "false"),
+        ("GIT_CONFIG_KEY_3", "core.hooksPath"),
+        ("GIT_CONFIG_VALUE_3", "/dev/null"),
+        ("GIT_CONFIG_KEY_4", "hook.h.enabled"),
+        ("GIT_CONFIG_VALUE_4", "false"),
+    ];
+    assert_eq!(envs, expected.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
 }
 
 /// 不在 repo 內：由 git 自己回報，不當成危險設定。

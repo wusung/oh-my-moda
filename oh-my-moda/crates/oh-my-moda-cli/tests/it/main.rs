@@ -281,8 +281,9 @@ mod d339_config_secrets;
 mod d375_in_place;
 // d377
 mod d378_plans_dir_scope;
+mod d382_fsmonitor;
+mod d385_hooks;
 mod d408_subagent_send;
-// d382
 // d383
 mod d383_skill_allow_trust;
 // d384
