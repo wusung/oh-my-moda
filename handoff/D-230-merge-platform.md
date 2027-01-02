@@ -2,9 +2,9 @@
 **PR:** #1133 https://github.com/wusung/oh-my-moda/pull/1133
 **分支：** D-230-swe-20262800
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-20262800
-**Head：** d9f47e1b11258404765737952bc9f121d2ac98a0
+**Head：** 9d9f719e56f054317a2268138cf5f91d5f824a18
 **標題：** D-230: /permissions 寫入本機層，不寫版控 ommd.json（補 lead 重審剩餘 2 項缺項）
-**開立：** task_pr.py 2027-01-02 13:07:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 13:22:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-230 PR #1133 重推，修正 CI 與 review 退回缺項（2027-01-02）。
