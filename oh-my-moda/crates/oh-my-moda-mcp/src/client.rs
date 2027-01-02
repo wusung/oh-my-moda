@@ -98,6 +98,10 @@ impl McpClient {
         self.conn.take_tools_changed()
     }
 
+    pub fn take_prompts_changed(&self) -> bool {
+        self.conn.take_prompts_changed()
+    }
+
     /// 啟動推送串流背景工作（HTTP 連線成功後由 pool.client 呼叫）。
     /// stdio 與 WebSocket 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
     /// `delays` 是會話中斷線後各次重連前的等待（FR-319-23）。
@@ -188,6 +192,18 @@ impl McpClient {
     pub fn offers_events(&self) -> bool {
         self.conn.is_modern()
             && self.initialize_result["capabilities"]["extensions"][EVENTS_EXTENSION].is_object()
+    }
+
+    /// Whether the server declared `capabilities.prompts` (FR-314-06).
+    pub fn offers_prompts(&self) -> bool {
+        self.initialize_result["capabilities"]["prompts"].is_object()
+    }
+
+    /// `prompts/get` for one prompt of this server. The 60-second request timeout
+    /// applies (not `MCP_TOOL_TIMEOUT`); the caller may wrap it in its own deadline.
+    pub async fn get_prompt(&self, name: &str, arguments: Value) -> Result<Value> {
+        let params = json!({"name": name, "arguments": arguments});
+        self.request_within("prompts/get", params, self.timeouts().request, "MCP_TOOL_TIMEOUT").await.map_err(retry::strip)
     }
 
     /// 訂閱串流用：stdio 連線的 `Arc`（HTTP 連線時為 None）。

@@ -20,7 +20,7 @@ impl NamedTool {
     }
 }
 
-pub(super) fn original_name(definition: &Value) -> &str {
+pub(crate) fn original_name(definition: &Value) -> &str {
     definition.get("name").and_then(Value::as_str).unwrap_or("")
 }
 

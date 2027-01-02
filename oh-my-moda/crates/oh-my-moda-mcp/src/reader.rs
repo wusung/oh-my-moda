@@ -39,6 +39,7 @@ pub(crate) struct Notifications {
     pub(crate) server: String,
     pub(crate) sink: Option<McpEventSink>,
     pub(crate) tools_changed: Arc<AtomicBool>,
+    pub(crate) prompts_changed: Arc<AtomicBool>,
 }
 
 /// stdout 單行的上限（16 MiB）：超過就中止該伺服器的連線並回報原因。
@@ -168,6 +169,10 @@ impl Notifications {
         };
         if method == "notifications/tools/list_changed" {
             self.tools_changed.store(true, Ordering::SeqCst);
+            return;
+        }
+        if method == "notifications/prompts/list_changed" {
+            self.prompts_changed.store(true, Ordering::SeqCst);
             return;
         }
         let Some(sink) = &self.sink else {

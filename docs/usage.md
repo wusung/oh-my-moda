@@ -4830,6 +4830,23 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 
 （對應 SA-351）
 
+### MCP 提示命令：`/mcp__<伺服器>__<提示>`（SA-352 / REQ-314，v0.12.0 起）
+
+伺服器宣告 `prompts` 能力時，其定義的提示可以以 `/mcp__<伺服器>__<提示>` 執行，將伺服器回傳的內容加入對話（伺服器內容，不再展開 `@`、`!` 或 `/` 命令）。
+
+- **命名**：伺服器名依 REQ-287 正規化（`.`、`空白` 等轉成 `_`），提示名保持原樣。含空白或控制字元的提示不提供。兩部伺服器產出同一完整命令名時，兩者都不提供並在 stderr 警告。
+- **參數**：空白分隔，支援單、雙引號，依定義順序對應，多餘的忽略。引號未閉合則整段含引號為第一個參數。缺少必填參數時不送 `prompts/get`，`-p` 結束碼 1；缺的選填參數不放進 `arguments`（全缺或提示無參數定義時送 `{}`）；明確給的 `""` 照送空字串。
+- **執行**：送出 `prompts/get`，把回傳內容依序加入對話（全部當使用者側，含 `assistant` 角色；空 `messages` 仍送命令標記）。支援文字與內嵌文字資源；圖片、音訊以一行說明取代。
+- **不受信任的內容**：提示內容與 URI 中的 `<system-reminder>`、`<command-*>` 及其結束標籤，`<` 改成 `&lt;`（不分大小寫）。`@`、`!`、`/` 原文保留、不展開。控制字元在終端機顯示時跳脫，送給模型則照原樣。
+- **大小上限**：組完的全部內容沿用 MCP 工具結果上限（50,000 字元、25,000 token）；超過即報錯、不呼叫模型，訊息含實際大小、上限與 `MAX_MCP_OUTPUT_TOKENS`。
+- **失敗**：伺服器錯誤、中斷或逾時（固定 60 秒，不受 `MCP_TOOL_TIMEOUT` 影響）時顯示伺服器名與原因，不呼叫模型，`-p` 結束碼 1。逾時另送 `notifications/cancelled`（`requestId` ＝ 該 `prompts/get` 的 id、`reason: "SdkError: Request timed out"`）。`prompts/list` 失敗只警告，工具仍可使用。
+- **旗標**：`--disable-slash-commands` 與 `--bare` 仍可執行提示命令；`--safe-mode` 不提供（`-p` 當成一般文字）。
+- **`-p` 等待**：`-p` 會等目標伺服器連線完成或失敗（上限 `MCP_TIMEOUT`）後再判斷命令是否存在；互動模式不等、未連上即顯示 `Unknown command`。
+- **來源**：只有使用者輸入與 `-p` 提示（含 `initialPrompt` 接上後的字串）可觸發；模型、子代理、背景通知、notice、remote control 不可。內容一律記為 `HistoryEntry::Injected`，不得回灌為使用者授權。
+- `system/init` 的 `slash_commands` 只列出 MCP 提示命令名（不含名稱含空白者）；`--agent` 的 `initialPrompt` 可接提示。
+
+（對應 SA-352）
+
 ### 依工具輸入參數的 deny／ask 規則：`Tool(param:value)`（SA-415 / REQ-401，v0.12.0 起，尚未出版）
 
 `permissions.deny`、`permissions.ask`、`--disallowedTools` 與代理定義的 `disallowedTools` 可以比對工具輸入的直接欄位：

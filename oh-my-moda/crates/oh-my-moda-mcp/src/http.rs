@@ -146,6 +146,7 @@ impl HttpConnection {
                 server: name.to_string(),
                 sink,
                 tools_changed: Arc::new(AtomicBool::new(false)),
+                prompts_changed: Arc::new(AtomicBool::new(false)),
             },
             clean,
             push_abort: StdMutex::new(None),
@@ -181,6 +182,10 @@ impl HttpConnection {
 
     pub(crate) fn take_tools_changed(&self) -> bool {
         self.notifications.tools_changed.swap(false, Ordering::SeqCst)
+    }
+
+    pub(crate) fn take_prompts_changed(&self) -> bool {
+        self.notifications.prompts_changed.swap(false, Ordering::SeqCst)
     }
 
     /// 遮蔽字串中的展開值、標頭值與 session id（不含控制字元處理）。

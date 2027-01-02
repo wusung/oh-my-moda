@@ -18,6 +18,7 @@ mod print_compact;
 mod print_debug;
 mod print_failure;
 mod print_local;
+mod print_mcp_prompt;
 mod print_output_style;
 mod print_prompts;
 mod print_skill;
@@ -238,6 +239,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         crate::tools::remove_denied_tools(&mut print_agent);
         crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
         structured.register(&mut print_agent); // 在所有工具過濾之後（SA-310）
+        // REQ-314 FR-314-13：`-p` 的 `/mcp__<server>__<prompt>` 在本機執行，不送模型（以原文 raw_prompt 判斷）。MCP 已在 register_mcp_tools 上方附加。
+        if print_mcp_prompt::handle(&raw_prompt, &print_agent, output_format, &make_result, args.safe_mode).await {
+            // `handle` 已輸出並 exit。
+        }
         attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
         if let Some(input) = stream_input {
             let (args, settings, structured, model, session_id) = (&args, &*print_settings, &structured, model_name.as_str(), session_id_out.as_str());
@@ -461,6 +466,11 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
 
 // REQ-035：`-p` stream-json `system/init` 列出所有已登記代理（內建＋自訂，AC-035-01）。
 fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_json::Value {
+    let slash_commands: Vec<String> = agent
+        .mcp
+        .iter()
+        .flat_map(|session| session.prompt_command_names())
+        .collect();
     serde_json::json!({
         "type": "system",
         "subtype": "init",
@@ -469,6 +479,7 @@ fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_
         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
         "tools": crate::tools::init_tool_names(agent),
         "agents": agent.subagent_manager.agent_type_names(),
+        "slash_commands": slash_commands,
         "claude_code_version": ommd_version(),
     })
 }
