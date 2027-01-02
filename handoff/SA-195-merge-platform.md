@@ -50,3 +50,5 @@ a40ffde22d handoff: 自動提交 3 張交接單（pump 規則 11）
 - 整合測試前綴 sa195_，已放 tests/it 並登記 main.rs。
 
 不合併、不直接執行 gh（經 task_pr.py）、不移除 worktree。
+
+**暫緩合併：** lead 審查不通過，見 SA-195-swe-20263081.md 最後一節（2027-01-02）
