@@ -271,9 +271,11 @@ mod d335_edit_replace_all;
 mod d337_background_notice;
 mod d339_config_secrets;
 // d345
+mod d345_bare_agent;
 // d350
 // d351
 // d353
+mod d353_stop_warning_once;
 // d358
 // d359
 // d366

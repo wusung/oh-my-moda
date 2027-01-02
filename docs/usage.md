@@ -239,6 +239,8 @@ ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、W
 
 v0.12.0 起（尚未出版），也可在啟動 ommd 的環境設 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用受限模式（等同 `--restricted`）；預設未啟用，只認 `1`，設定檔的 `env` 不能啟用或關閉。`--bare` 是裸模式：不自動載入指示檔，內建工具最多為 Bash、Read、Edit；目前仍會啟動專案 `.mcp.json` 中已核准的伺服器（D-359）。`OMMD_SIMPLE=1` 或 `CLAUDE_CODE_SIMPLE=1` 目前不等同 `--bare`（D-358）：不自動載入指示檔，但工具清單不縮減，技能仍列出；需要裸模式請直接用 `--bare`。
 
+v0.12.0 起（尚未出版），`--bare` 下以 `--agent` 選定的代理（含 `--agents` 定義的），其內文取代系統提示的身分句，工具限制照常套用。
+
 工具清單（v0.12.0 起，尚未出版）：
 
 - `--tools <工具…>` 決定可用的內建工具，`-p`、互動模式、子代理與子命令共用。`--tools ""` 表示沒有內建工具；`--tools default` 與未指定相同；未知名稱靜默忽略；比對不分大小寫，但 `bash`、`read` 等小寫名已棄用（stderr 警告）。MCP 工具不受影響，要關閉請用 `--disallowed-tools "mcp__*"`。
