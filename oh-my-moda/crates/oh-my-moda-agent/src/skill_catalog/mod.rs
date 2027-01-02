@@ -132,6 +132,16 @@ impl SkillCatalog {
             hits.next().filter(|_| hits.next().is_none())
         })
     }
+
+    /// 裸名若對應多個外掛技能，回傳那些限定名（名稱順序固定），供 `Skill` 工具回報歧義。
+    pub(crate) fn ambiguous_plugin_names(&self, name: &str) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter(|e| e.source == SkillSource::Plugin)
+            .filter(|e| e.short_names().any(|n| n == name))
+            .map(|e| e.name.clone())
+            .collect()
+    }
 }
 
 #[cfg(test)]

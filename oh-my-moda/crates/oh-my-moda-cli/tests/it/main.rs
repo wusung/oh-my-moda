@@ -293,7 +293,7 @@ mod d384_plan_write_asks;
 // d391
 // d392
 // d393
-// d396
+mod d396_dup_skill;
 // d397
 // d400
 // d401

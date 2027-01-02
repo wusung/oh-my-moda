@@ -125,8 +125,16 @@ impl SkillManager {
     }
 
     /// 登記外掛中已通過檢查的技能：本會話可用，`/skill remove` 後也能再載入。
-    pub fn register_plugin_skill(&mut self, definition: SkillDefinition) -> anyhow::Result<()> {
-        self.register_loaded_skill(definition.clone())?;
+    /// 外掛技能以 `<外掛>:<技能>` 作為 `loaded_skills` 鍵，讓不同外掛的同名技能能並存
+    ///（REQ-291 AC-291-16b、REQ-311 FR-311-03）。裸名 `<技能>` 由最先登記的外掛擁有，
+    /// `/名稱` 與 `Skill` 裸名皆指向第一個；具名 `<外掛>:<技能>` 指向對應外掛。
+    pub fn register_plugin_skill(&mut self, definition: SkillDefinition, plugin_name: &str) -> anyhow::Result<()> {
+        let qualified = format!("{plugin_name}:{}", definition.name);
+        if self.loaded_skills.contains_key(&qualified) {
+            anyhow::bail!("Skill '{qualified}' is already loaded");
+        }
+        self.loaded_skills
+            .insert(qualified, LoadedSkill { definition: definition.clone() });
         self.plugin_skills.push(definition);
         Ok(())
     }

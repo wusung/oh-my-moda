@@ -131,10 +131,12 @@ impl Agent {
         let name = plugin_name(&root, source);
         let mut warnings = Vec::new();
         // FR-311-03：同名技能只略過該技能；已載入者優先，hook 與其他技能照常載入。
+        // 不同外掛的同名技能並存（<外掛>:<技能>），僅同一外掛內重複名才略過（discover_loadable 已處理）。
         let taken = self.skill_manager.list_loaded_skills();
         let mut kept = Vec::new();
         for skill in skills {
-            if taken.contains(&skill.name) {
+            let qualified = format!("{name}:{}", skill.name);
+            if taken.contains(&qualified) {
                 warnings.push(format!(
                     "plugin \"{}\": skill '{}' is already loaded, skipped",
                     printable(&name),
@@ -142,7 +144,7 @@ impl Agent {
                 ));
                 continue;
             }
-            self.skill_manager.register_plugin_skill(skill.clone())?;
+            self.skill_manager.register_plugin_skill(skill.clone(), &name)?;
             kept.push(skill);
         }
         let count = kept.len();
