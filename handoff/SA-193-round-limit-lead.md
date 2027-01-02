@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-193-swe-20263045` 的 PR #1233 第 4 次退回：與 main 衝突
 **先前退回的 head：** cd816df8b88c、e53332beffe8、ee233c253e2f（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-193-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head d8b0e64f0c03a09775ce6f838e0ceb8b7400b235）
+**來源：** 推進器：分支 `SA-193-swe-20263045` 的 PR #1233 第 5 次退回：review agent FAIL
+**先前退回的 head：** cd816df8b88c、d01199f5bf26、e53332beffe8、ee233c253e2f（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-193-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
