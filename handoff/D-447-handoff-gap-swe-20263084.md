@@ -12,6 +12,19 @@ D-447 的後續修正：合併檢查通過的 PR 要真的合得進去，合不�
 3. 持有者與 main 衝突、暫緩合併、review 或 CI FAIL、user-merge、已關閉時，立即不再持有名額。
 4. 只改流程腳本與其測試，不改 `oh-my-moda/crates/`。PR 說明寫「**純設定：** 是」。
 
+## 根因（lead，2027-01-02 唯讀診斷；第 1 步改為核對這一節）
+
+`HOLD=1800` 從觸發時的 `at` 起算（`merge_check.py:190、246-249、118`），推進器 worker 一輪約 28 分鐘（`pr_pump.py:344-373`）。讀到通過時名額只剩幾十秒，推到 platform 已過期。#1127：13:07:42 觸發、13:09:32 CI 成功、13:36:34 判 APPROVED、14:04 才推到 platform。#1146 衝突仍持有名額（`_holder` 不看能否合併，`:124-136`）。
+
+**修法（lead 定案；合併仍由 platform 執行，不改成 worker 直接合併）：**
+
+1. worker 在逐支檢查之間回頭查目前持有者，一判 `APPROVED` 就立即送合併指令。驗收：檢查通過到 platform 收到指令 ≤5 分鐘。
+2. 判 pass 時寫 `passed_at`，名額期限由它起算。
+3. conflict、暫緩、user-merge、review 或 CI FAIL、PR 已關閉：呼叫釋放（`--status` 不寫檔）。
+4. 合併指令排在同一 pane 推送清單最前面。
+
+測試用可控時間模擬「通過後隔一整輪」與「衝突持有者」，修正前要失敗。
+
 ## Steps
 
 1. Read `<wt>/docs/notes/swe/D-447-handoff-gap.md`（存在就讀）。
