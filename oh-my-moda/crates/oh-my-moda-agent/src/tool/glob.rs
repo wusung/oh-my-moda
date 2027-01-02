@@ -88,6 +88,15 @@ impl Tool for GlobTool {
         let path_arg = args.get("path").and_then(|v| v.as_str()).map(|p| p.to_string());
         let hidden = Arc::clone(hidden);
 
+        // D-394：不含 `/` 的樣式在沒有 `path` 時前綴 `**/`，使 `*.txt` 等同 `**/*.txt`
+        // 在任何深度比對檔名，對標 Claude Code（REQ-250 FR-250-05-05、AC-250-05-04）。
+        // 有 `path` 時以 path 為搜尋根目錄，樣式不加前綴（與 D-392 分開）。
+        let pattern = if !has_path && !pattern.contains('/') {
+            format!("**/{pattern}")
+        } else {
+            pattern.to_string()
+        };
+
         super::blocking::run(move |cancelled| {
             if cancelled.is_cancelled() {
                 return Err(anyhow::anyhow!("glob was cancelled"));
