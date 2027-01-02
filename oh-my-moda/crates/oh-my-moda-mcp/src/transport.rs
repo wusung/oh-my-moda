@@ -135,7 +135,7 @@ impl Transport {
             Self::Stdio(conn) => match conn.request_raw(method, params, timeout, timeout_var).await? {
                 Ok(result) => {
                     if conn.is_modern() {
-                        check_result_type(conn.server(), method, &result)?;
+                        check_result_type(conn.server(), method, &result, |t| conn.redact_text(t))?;
                     }
                     Ok(Ok(result))
                 }
