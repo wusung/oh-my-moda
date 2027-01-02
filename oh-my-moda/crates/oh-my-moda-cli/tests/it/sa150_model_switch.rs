@@ -502,22 +502,28 @@ fn run_interactive_raw_bodies(stdin_body: &str, hook_output: &str) -> (String, S
         r#"{{
             "model": "probe-env-model",
             "hooks": {{
-                "PreModelSwitch": [{{
-                    "matcher": "*",
-                    "hooks": [{{
-                        "type": "command",
-                        "command": "{}"
+                "PreModelSwitch": [
+                    {{
+                        "matcher": "*",
+                        "hooks": [
+                            {{
+                                "type": "command",
+                                "command": "{}"
+                            }}
+                        ]
                     }}
-                    ]
-                }},
-                "PostModelSwitch": [{{
-                    "matcher": "*",
-                    "hooks": [{{
-                        "type": "command",
-                        "command": "{}"
+                ],
+                "PostModelSwitch": [
+                    {{
+                        "matcher": "*",
+                        "hooks": [
+                            {{
+                                "type": "command",
+                                "command": "{}"
+                            }}
+                        ]
                     }}
-                    ]}}
-                }}
+                ]
             }}
         }}"#,
         hook_path.display(),
@@ -640,7 +646,7 @@ fn sa150_model_agent_hook_blocks_switch() {
     let capture = home.path().join("agent-hook-inputs.jsonl");
     let agent_hook = bin.join("agent-hook.sh");
     let agent_script = format!(
-        "#!/bin/sh\ncat >> '{}'\nprintf '\\n' >> '{}'\nprintf '%s' '{{\"hookSpecificOutput\":{{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"agent deny\"}}}}\"\nexit 0\n",
+        "#!/bin/sh\ncat >> '{}'\nprintf '\\n' >> '{}'\nprintf '%s' '{{\"hookSpecificOutput\":{{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"agent deny\"}}}}'\nexit 0\n",
         capture.display(),
         capture.display()
     );
