@@ -93,13 +93,16 @@ impl AgenticLoop {
             return Err(msg);
         }
         // SA-440：寫入前重解析比對；目標被換成連結或 inode 改變（含 hard link 換檔）、父目錄
-        // 被換成連結，則拒絕（一般工具錯誤；不在核准點另加檢查）。工作目錄圍欄由
-        // worktree_access 與 protected paths 負責，此處不加根目錄檢查。
+        // 被換成連結，則拒絕；路徑本身是連結且連結目標在工作目錄外者亦拒絕
+        //（一般工具錯誤；不在核准點另加檢查）。
         if matches!(tool_name, "write" | "edit" | "NotebookEdit") {
             if let Some(t) = &target {
-                if let Err(refusal) =
-                    oh_my_moda_config::file_update::pinned::pinned_check(&self.pinned, t.raw(), t.path())
-                {
+                if let Err(refusal) = oh_my_moda_config::file_update::pinned::pinned_check(
+                    &self.pinned,
+                    t.raw(),
+                    t.path(),
+                    &roots(),
+                ) {
                     return Err(format!("refusing to write {}: {refusal}", t.raw()));
                 }
             }

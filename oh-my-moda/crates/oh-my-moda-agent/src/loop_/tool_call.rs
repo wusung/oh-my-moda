@@ -3,6 +3,7 @@
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
+use std::fs;
 
 use super::loop_guard::LoopGuard;
 use super::max_turns::HookInterrupt;
@@ -131,6 +132,16 @@ impl AgenticLoop {
     #[cfg(unix)]
     fn record_write_pin(&mut self, target: Option<&FileTarget>) {
         let Some(t) = target else { return };
+        // 路徑本身是符號連結且連結目標是絕對路徑時不記 pin。寫入該位置等於穿透寫入連結目標；
+        // 對「新檔位置已是連結」應拒絕（SA-440 新檔於 symlink 位置）。相對連結是工作目錄內的
+        // 本地別名（d134 內部連結寫入），照常記 pin，讓 pinned_check 的 pin 比對放行合法內部連結。
+        // 絕對目標連結若指向工作目錄外，會被 pinned_check 的 roots 圍檢擋下；指向內部且無 pin
+        // 則以「新檔於 symlink 位置」拒絕。
+        if t.path().symlink_metadata().is_ok_and(|m| m.file_type().is_symlink())
+            && fs::read_link(t.path()).is_ok_and(|tgt| tgt.is_absolute())
+        {
+            return;
+        }
         let Some(resolved) = oh_my_moda_config::file_update::pinned::resolve_links(t.path()) else { return };
         let Ok(md) = std::fs::metadata(&resolved) else { return };
         self.pinned.record(t.raw().to_string(), resolved, md.dev(), md.ino(), md.nlink());

@@ -80,6 +80,19 @@ impl std::fmt::Display for Refusal {
     }
 }
 
+/// `child` 是否等於 `base` 或位於其之下（元組完整元件比對，避免 `/tmp` 被視為 `/tmp-foo` 的祖先）。
+fn is_under_or_self(child: &Path, base: &Path) -> bool {
+    let mut base_iter = base.components();
+    let mut child_iter = child.components();
+    loop {
+        match (base_iter.next(), child_iter.next()) {
+            (None, _) => return true,
+            (Some(b), Some(c)) if b == c => {}
+            _ => return false,
+        }
+    }
+}
+
 /// 逐層追蹤符號連結至實際位置：中間目錄與末層檔案若為連結皆展開；
 /// 尾端遺失時回傳至最後一個存在元素的路徑（含遺失的尾端名稱）；
 /// 連結超過 40 層或元件不可讀時回傳 `None`。
@@ -131,9 +144,22 @@ pub fn resolve_links(path: &Path) -> Option<PathBuf> {
 /// nlink 變更、末層不存在、FIFO/socket/block）則拒絕。
 ///
 /// 若 `literal` 無 pin（新檔）：末層非連結且非特殊設備即可放行（實際寫入時再用 O_EXCL
-/// 建立）。工作目錄圍欄由 `worktree_access` 與 protected paths 負責，此處不加根目錄檢查。
-pub fn pinned_check(table: &PinnedTable, literal: &str, path: &Path) -> Result<(), Refusal> {
+/// 建立）。路徑本身是符號連結時，連結目標必須位於 `roots.start` 之下，否則視為寫入
+/// 工作目錄外而拒絕（防止新檔位置或既有目標被換成指向外部的連結）。
+pub fn pinned_check(
+    table: &PinnedTable,
+    literal: &str,
+    path: &Path,
+    roots: &Roots,
+) -> Result<(), Refusal> {
     let resolved = resolve_links(path).ok_or(Refusal::Unresolvable)?;
+    // 路徑本身是符號連結：連結目標必須在工作目錄內，否則拒絕寫入外部檔案。
+    // 工作目錄內的合法連結（d134）不在此拒絕，後續仍依 pin 比對。
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+        && !is_under_or_self(&resolved, &roots.start)
+    {
+        return Err(Refusal::LinkSubstituted);
+    }
     let md = match fs::symlink_metadata(&resolved) {
         Ok(md) => md,
         // resolved 不存在：既有目標在核准後不見了 → 拒絕；
@@ -151,8 +177,8 @@ pub fn pinned_check(table: &PinnedTable, literal: &str, path: &Path) -> Result<(
             return Err(Refusal::SpecialDevice);
         }
     }
-    // 末層本身是符號連結：寫入不得跟隨連結。新檔（無 pin）一律拒絕；
-    // 既有目標（有 pin）若解析後 inode 與 pin 不同（換成別的連結或檔案）亦拒絕。
+    // 末層本身是符號連結（且目標在工作目錄內）：既有目標（有 pin）若解析後 inode 與 pin
+    // 不同（換成別的連結或檔案）亦拒絕；新檔（無 pin）不在此拒絕。
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         match table.get(literal) {
             Some(entry) if (md.dev(), md.ino()) == (entry.dev, entry.ino) => {}
@@ -188,8 +214,14 @@ pub fn pinned_check(table: &PinnedTable, literal: &str, path: &Path) -> Result<(
 ///
 /// 供單元測試驗證「同一 fd 核對＋寫入」的正確性；工具端透過 `check_before_run` 做拒絕比對，
 /// 實際寫入仍由各工具在比對通過後執行。
-pub fn pinned_write(table: &PinnedTable, literal: &str, path: &Path, content: &[u8]) -> io::Result<()> {
-    pinned_check(table, literal, path)
+pub fn pinned_write(
+    table: &PinnedTable,
+    literal: &str,
+    path: &Path,
+    content: &[u8],
+    roots: &Roots,
+) -> io::Result<()> {
+    pinned_check(table, literal, path, roots)
         .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
