@@ -9,9 +9,9 @@ use crate::sa352_support::{delayed_server, mcp_servers, server_env, Sandbox};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// 一台提供給定 prompt 名稱清單的 stub 伺服器。
+/// 一台提供給定 prompt 名稱清單的 stub 伺服器（STUB_PROMPTS 必須是字串，供 stub `json.loads`）。
 fn prompts_server(names: &[&str]) -> Value {
-    server_env(json!({"STUB_PROMPTS": json!(names)}))
+    server_env(json!({"STUB_PROMPTS": json!(names).to_string()}))
 }
 
 /// 具參數定義的 `args` prompt（x、y 均必填）。
@@ -25,7 +25,7 @@ fn args_server() -> Value {
                 "properties": {"x": {}, "y": {}},
                 "required": ["x", "y"]
             }
-        }])
+        }]).to_string()
     }))
 }
 
@@ -40,14 +40,16 @@ fn single_server() -> Value {
                 "properties": {"x": {}},
                 "required": ["x"]
             }
-        }])
+        }]).to_string()
     }))
 }
 
-/// 將 stub 的請求紀錄寫入 `log`。
-fn with_log(mut env: Value, log: &std::path::Path) -> Value {
-    env["STUB_LOG"] = json!(log.to_string_lossy());
-    env
+/// 將 stub 的請求紀錄寫入 `log`（STUB_LOG 寫入伺服器 env 內部）。
+fn with_log(mut config: Value, log: &std::path::Path) -> Value {
+    config.get_mut("env").and_then(|e| e.as_object_mut()).map(|e| {
+        e.insert("STUB_LOG".to_string(), json!(log.to_string_lossy()));
+    });
+    config
 }
 
 /// 讀取 mcp stub 紀錄（每行一個 JSON）。
