@@ -8,6 +8,7 @@ use oh_my_moda_config::settings::{ProviderRef, Settings};
 use oh_my_moda_hooks::{Hooks, PreModelSwitchDecision, PreModelSwitchInput, PostModelSwitchInput};
 use std::io::{self, Write};
 use std::sync::Arc;
+use uuid::Uuid;
 use crate::setup::{build_model, print_override_note};
 
 mod overrides;
@@ -19,6 +20,7 @@ pub(super) async fn run(
     settings: &Settings,
     current_model: &mut String,
     agent: &Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<&Uuid>,
 ) {
     let requested = input["/model".len()..].trim();
     if !requested.is_empty() && !settings.model_allowed(requested) {
@@ -36,7 +38,7 @@ pub(super) async fn run(
     let name = match model_access::route(settings, requested) {
         Ok(Route::Moda(name)) => name,
         Ok(Route::Custom(target)) => {
-            switch_to_custom(&target, settings, current_model, agent).await;
+            switch_to_custom(&target, settings, current_model, agent, active_session).await;
             return;
         }
         Ok(Route::Unavailable(model)) => {
@@ -67,7 +69,7 @@ pub(super) async fn run(
                 }
             } else if overrides::usable(settings, &models, &name) {
                 let from_model = current_model.clone();
-                switch_model_with_hooks(requested, &from_model, Some(requested), current_model, agent).await;
+                switch_model_with_hooks(requested, &from_model, Some(requested), current_model, agent, active_session).await;
             } else {
                 // requested passed the policy gate above, so the
                 // failure is "not at this endpoint", not a policy deny.
@@ -150,6 +152,7 @@ async fn switch_to_custom(
     settings: &Settings,
     current_model: &mut String,
     agent: &Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<&Uuid>,
 ) {
     if let Err(reason) = model_access::check(settings, target).await {
         eprintln!("ommd: {}", for_stderr(&reason));
@@ -157,7 +160,7 @@ async fn switch_to_custom(
     }
     let name = format!("{}/{}", target.provider, target.model);
     let from_model = current_model.clone();
-    switch_model_with_hooks(&name, &from_model, Some(&name), current_model, agent).await;
+    switch_model_with_hooks(&name, &from_model, Some(&name), current_model, agent, active_session).await;
 }
 
 /// 換模型並說明去向（換了供應商時）。這裡不得 `await`：持有 agent 鎖。
@@ -186,17 +189,20 @@ async fn switch_model_with_hooks(
     requested_model: Option<&str>,
     current_model: &mut String,
     agent: &Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<&Uuid>,
 ) {
     // 以 agent 的設定與外掛 hook 建立 Hooks：在鎖內組好再放鎖，await 時不持鎖
     //（與 prompt_hook.rs 的做法一致）。
-    let (hooks, session_id, settings) = {
+    let (hooks, settings, agent_session_id) = {
         let a = agent.lock().unwrap();
         (
             Hooks::new((*a.settings).clone()).with_plugins(a.plugin_hooks()),
-            a.session_id_string(),
             (*a.settings).clone(),
+            a.session_id_string(),
         )
     };
+    // session_id 以互動會話代號為準（active_session 一定有值），否則退回 agent 已綁定的會話代號。
+    let session_id = active_session.map(|id| id.to_string()).unwrap_or(agent_session_id);
     let cwd = std::env::current_dir()
         .ok()
         .and_then(|p| p.to_str().map(String::from))
