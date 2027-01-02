@@ -162,7 +162,14 @@ fn edit(input: &Value, before: &FileBefore) -> Value {
 
 fn agent(input: &Value, result: &Value) -> Value {
     let Some(output) = field(result, "output") else { return result.clone() };
-    let content = if output.is_empty() { json!([]) } else { json!([{"type": "text", "text": output}]) };
+    let mut content: Vec<Value> = Vec::new();
+    if let Some(note) = result.get("harness_note").and_then(Value::as_str) {
+        content.push(json!({"type": "text", "text": note}));
+    }
+    if !output.is_empty() {
+        content.push(json!({"type": "text", "text": output}));
+    }
+    let content = if content.is_empty() { json!([]) } else { json!(content) };
     json!({"status": result["status"], "prompt": input["prompt"], "agentId": result["subagent_id"],
         "agentType": result["agent_type"], "content": content})
 }

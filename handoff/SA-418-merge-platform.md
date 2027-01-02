@@ -40,3 +40,5 @@ a51c7df8e2 SA-418: commit 3 框架接線、代號順序與整合測試
 - 未合併、未移除 worktree（開 task PR 僅）
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #1227 e66de8cde00a96208bc8bbbe8df55c73ab4de91a（pr_merge.py）

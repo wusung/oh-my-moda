@@ -257,10 +257,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         print_local::handle(&raw_prompt, output_format, args.disable_slash_commands, &print_agent, active_session, &make_result).await;
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
-        let compaction_mark = compaction_usage::mark(&print_agent);
         // SA-448：`-p` 不存在的斜線命令：原文照送模型並在開頭附 system-reminder，結束碼 0；
         // stream-json 與互動模式不改（由 handle 內部判斷）。
         print_unknown::handle(&raw_prompt, args.disable_slash_commands, args.safe_mode, &print_agent, output_format, &mut prompt_text);
+        let compaction_mark = compaction_usage::mark(&print_agent);
         let turn_result = structured_output::run_turns(&mut print_agent, vec![prompt_text], active_session, !args.disable_slash_commands && !args.safe_mode, &structured, |agent| setup_print_event_sink(agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages), args.fork_session).await;
         compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
         let answered = turn_result.is_ok();

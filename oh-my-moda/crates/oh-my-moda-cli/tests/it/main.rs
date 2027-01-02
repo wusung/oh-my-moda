@@ -290,10 +290,11 @@ mod d384_plan_write_asks;
 // d385
 // d387
 // d390
+mod d390_result_subtype;
 // d391
 // d392
 // d393
-// d396
+mod d396_dup_skill;
 // d397
 // d400
 // d401
@@ -426,7 +427,7 @@ mod sa134_plugin_install_git;
 // sa140
 mod sa142_plugin_validate_bin;
 // sa144
-// sa145
+mod sa145_validate_runs;
 mod sa148_plugin_manifest_notes;
 // sa149
 mod sa154_interactive_rendering;
@@ -587,9 +588,8 @@ mod sa365_models;
 mod sa365_policy;
 mod sa365_responses_cli;
 mod sa365_switch;
-// sa366
-// sa369
 mod sa369_catalog;
+// sa366
 // sa370
 // sa371
 // sa372
@@ -627,6 +627,7 @@ mod sa415_param_rules;
 // sa416
 mod sa416_mcp_user_interaction;
 // sa417
+mod sa418_subagent_output_scan;
 // sa420
 // sa421
 // sa426

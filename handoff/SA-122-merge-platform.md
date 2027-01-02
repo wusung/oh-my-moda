@@ -2,9 +2,9 @@
 **PR:** #1221 https://github.com/wusung/oh-my-moda/pull/1221
 **分支：** SA-122-swe-20263013
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-122-swe-20263013
-**Head：** 8a9e797cda40432e015246ddd457f49b78bec364
+**Head：** c497026d018faa443652ec9019f12f6745453d34
 **標題：** SA-122: PreSkillShellCommand hook（修正 callsite_lint skill_shell 路徑）
-**開立：** task_pr.py 2027-01-02 03:50:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 16:28:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-122

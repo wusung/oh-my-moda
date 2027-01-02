@@ -2,9 +2,9 @@
 **PR:** #1154 https://github.com/wusung/oh-my-moda/pull/1154
 **分支：** D-407-swe-20262792
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-407-swe-20262792
-**Head：** aec2f44699ac7a398b187d9b01bca8149039ef53
+**Head：** a6bd52a5f0023b22ddeb26d1d22da16712626b13
 **標題：** 解決與 main 的合併衝突並重推 PR #1154
-**開立：** task_pr.py 2027-01-01 19:50:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 16:20:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-407

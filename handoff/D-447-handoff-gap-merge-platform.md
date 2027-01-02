@@ -22,4 +22,6 @@
 
 沿用 PR 紀錄 handoff/D-447-handoff-gap-merge-platform.md 的標題與說明。
 
-**暫緩合併：** lead 審查不通過，見 D-447-handoff-gap-verify-fail.md（2027-01-02）
+Lead 審查：head `2a2f76e33a` 部分修正可先合入，解除暫緩（2027-01-02）。未做的三項見派工單最後一節。
+
+**已合入：** PR #1241 04d79a0fa10a31ddc1f595004e8375cda6dc787c（pr_merge.py）
