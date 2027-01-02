@@ -1,7 +1,7 @@
-use super::{
+use super::flatten::{
     adapt, ALL_OF_PREFIX, ANY_OF_PREFIX, NON_OBJECT_BRANCH_PREFIX, ONE_OF_PREFIX,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn def(schema: Value) -> serde_json::Value {
     json!({"name": "t", "inputSchema": schema})

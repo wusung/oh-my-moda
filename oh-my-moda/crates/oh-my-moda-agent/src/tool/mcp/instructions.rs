@@ -120,7 +120,7 @@ fn unavailable_section(excluded: &BTreeMap<String, Vec<(String, String)>>) -> Op
     for (server, tools) in excluded {
         for (name, reason) in tools {
             out.push_str(&format!(
-                '- server "{}", tool "{}": "{}"\n',
+                "- server \"{}\", tool \"{}\": \"{}\"\n",
                 sanitize_third_party(server),
                 sanitize_third_party(name),
                 sanitize_third_party(reason)

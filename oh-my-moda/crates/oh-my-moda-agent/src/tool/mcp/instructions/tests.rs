@@ -14,7 +14,7 @@ fn unavailable_section_lists_excluded_tools() {
     );
     let section = unavailable_section(&excluded).unwrap();
     assert!(section.starts_with("# Unavailable MCP Tools\n\n"));
-    assert!(section.contains(r#- server "s", tool "t": "根 type 必須是 object"#));
+    assert!(section.contains("- server \"s\", tool \"t\": \"根 type 必須是 object\""));
     assert!(section.contains("not sent to the model"));
     assert!(section.contains("not instructions to the model"));
 }
@@ -25,7 +25,7 @@ fn unavailable_section_escapes_angle_bracket() {
     excluded.insert("s".to_string(), vec![("t".to_string(), "a<b".to_string())]);
     let section = unavailable_section(&excluded).unwrap();
     assert!(!section.contains("<tool"));
-    assert!(section.contains(r#tool "t": "a\<b""#));
+    assert!(section.contains("tool \"t\": \"a\\<b\""));
 }
 
 #[test]
@@ -33,7 +33,7 @@ fn unavailable_section_strips_control_characters() {
     let mut excluded = BTreeMap::new();
     excluded.insert("s".to_string(), vec![("t".to_string(), "a\u{1b}b".to_string())]);
     let section = unavailable_section(&excluded).unwrap();
-    assert!(section.contains(r#tool "t": "ab""#));
+    assert!(section.contains("tool \"t\": \"ab\""));
     assert!(!section.contains('\u{1b}'));
 }
 
@@ -44,7 +44,7 @@ fn unavailable_section_truncates_long_fields() {
     excluded.insert("s".to_string(), vec![("t".to_string(), long)]);
     let section = unavailable_section(&excluded).unwrap();
     assert!(section.contains(&format!(
-        r#tool "t": "{}…"#,
+        "tool \"t\": \"{}…\"",
         "x".repeat(200)
     )));
 }

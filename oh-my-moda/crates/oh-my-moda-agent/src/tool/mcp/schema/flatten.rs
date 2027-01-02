@@ -147,13 +147,13 @@ fn merge_branches(
                     None => {
                         properties.insert(name.clone(), value.clone());
                     }
-                    Some(old) if old == value => {}
-                    Some(_) => {
+                    Some(old) if old != value => {
                         properties.insert(
                             name.clone(),
                             json!({"anyOf": [old.clone(), value.clone()]}),
                         );
                     }
+                    Some(_) => {}
                 }
             }
         }
@@ -280,5 +280,3 @@ fn prepend_description(obj: &mut serde_json::Map<String, Value>, prefix: &str) {
     obj.insert("description".to_string(), json!(combined));
 }
 
-#[cfg(test)]
-mod tests;
