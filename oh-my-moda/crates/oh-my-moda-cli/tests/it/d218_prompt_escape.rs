@@ -204,8 +204,10 @@ fn interrupt_hook_runs_once_and_stop_does_not() {
     let (mut tui, _stub) = asked_in_menu(&sb, vec![touch("ran")]);
     tui.send(ESC);
     tui.wait_interrupted(1);
+    // hook 在背景執行（FR-109-13）：先等它寫完，再多等一下確認只寫一次
+    tui.wait("hook 寫出", || std::fs::read_to_string(&log).unwrap_or_default().ends_with('\n'));
     std::thread::sleep(Duration::from_millis(500));
-    let lines = std::fs::read_to_string(log).unwrap();
+    let lines = std::fs::read_to_string(&log).unwrap();
     let events: Vec<Value> = lines.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(events.len(), 1, "{lines}");
     let value = |key: &str| events[0][key].as_str().unwrap_or_default();
