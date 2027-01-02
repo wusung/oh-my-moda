@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1225-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 7cb0c42dca4c4ff520f3449f4ff2d283e4d01c09
+**Review：** PASS
+
+任務 SA-384（PR #1225，head 7cb0c42dca…）僅修本任務問題：`commands/mcp/get.rs::run` 已拆為 `print_plugin_server`/`print_config_server`/`print_oauth_cfg` 三子函式，`run` 與 `install.rs::run` 均低於 module_lint 單一函式 100 行上限；`mcp list`/`get` 新增外掛附 MCP 伺服器列表並標示來源，`mcp remove` 對 `plugin:` 開頭名稱回覆非零並建議 `ommd plugin disable/uninstall`；`plugin validate` 僅於清單宣告 `mcpServers` 時檢查伺服器表，不誤判整個 manifest，並輸出元件數量；`plugin install/update` 告知 MCP 伺服器並寫回 `mcp_notified`，`--json` 增加 `mcpServers`、`agents`、`commands`；測試斷言已同步更新（d276/sa134/sa384）。`scripts/module-baseline.json` 僅下修 merge main 後的既有收縮項，未新增違規；`docs/notes/swe/SA-384.md` 補記本次結果、根因與教訓。與 REQ-333（批次 1：FR-333-03～11、16、17）、AC-333-09、AC-333-13、REQ-066-08、REQ-122、REQ-299 條文交叉核對無出入。
+
+備註：
+- CI 判定依合併單記錄：module_lint MODULE-LINT OK 1728、無新違規；quick-test d276 14 passed、sa134 6 passed、sa384 10 passed（本 tab 未再獨立執行 CI）。
+- `mcp list`/`get` 會呼叫 `notify()` 寫回登錄檔（標記 mcp_notified）：讀取指令帶有「首次告知並標記」的副作用，屬設計 A3 有意行為，非缺陷，不列為 FAIL。
