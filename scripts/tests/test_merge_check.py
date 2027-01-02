@@ -313,6 +313,40 @@ class MergeCheck(TM.TaskMerge):
         self.assertEqual(before, after, "--status 不得改寫狀態檔")
         self.assertFalse(self.vf().exists())
 
+    # ── D-447-handoff-gap：passed_at 與名額釋放 ──
+    def _set_rec(self, n, head, main, **fields):
+        p = self.ctx.pump_dir / f"merge-check-{n}-{head[:12]}-{main[:12]}"
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        rec.update(fields)
+        p.write_text(json.dumps(rec), encoding="utf-8")
+
+    def test_passed_at_holds_past_at_expiry(self):
+        """修法 2：pass 紀錄的 at 已過 HOLD，但 passed_at 尚未過期 → 仍持有名額。"""
+        base_main = self.git("rev-parse", "origin/main")
+        self._other_pass(n="61", head="e" * 40, main=base_main, result="pass", age=0)
+        self._set_rec("61", "e" * 40, base_main,
+                      at=time.time() - (merge_check.HOLD + 60), passed_at=time.time())
+        holder = merge_check._holder(self.ctx, base_main)
+        self.assertEqual(holder, "61", f"期待 61 持有名額，實際：{holder!r}")
+
+    def test_passed_at_expires_after_passed_at(self):
+        """修法 2：pass 紀錄的 at 尚新，但 passed_at 已過 HOLD → 釋放名額。"""
+        base_main = self.git("rev-parse", "origin/main")
+        self._other_pass(n="61", head="e" * 40, main=base_main, result="pass", age=0)
+        self._set_rec("61", "e" * 40, base_main,
+                      at=time.time(), passed_at=time.time() - (merge_check.HOLD + 60))
+        holder = merge_check._holder(self.ctx, base_main)
+        self.assertEqual(holder, "", f"期待無持有者，實際：{holder!r}")
+
+    def test_release_slot_releases_holder(self):
+        """修法 3：release_slot 移除持有者紀錄 → 名額立即釋放，不等 HOLD。"""
+        base_main = self.git("rev-parse", "origin/main")
+        self._other_pass(n="61", head="e" * 40, main=base_main, result="pass", age=0)
+        self.assertEqual(merge_check._holder(self.ctx, base_main), "61")
+        merge_check.release_slot(self.ctx, 61, "e" * 40)
+        self.assertEqual(merge_check._holder(self.ctx, base_main), "")
+        self.assertEqual(list(self.ctx.pump_dir.glob("merge-check-61-*")), [])
+
 
 for _name in [x for x in dir(TM.TaskMerge) if x.startswith("test_") and x not in vars(MergeCheck)]:
     setattr(MergeCheck, _name, None)   # 只沿用 setUp 與替身，不重跑 TaskMerge 的測試

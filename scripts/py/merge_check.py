@@ -76,6 +76,23 @@ def _save(m, n, rec):
     _path(m.ctx, n, rec["head"], rec["main"]).write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def release_slot(ctx, n, head):
+    """釋放 PR n 的檢查名額：移除其 merge-check 紀錄，使 _holder 不再視其為持有者。
+
+    於 conflict、暫緩合併、user-merge、review／CI FAIL、PR 已關閉時呼叫（修法 3）。
+    --status 僅讀，不得呼叫（不寫任何檔案）。
+    """
+    prefix = f"merge-check-{int(n)}-"
+    removed = False
+    for p in list(ctx.pump_dir.glob(prefix + "*-*")):
+        try:
+            p.unlink()
+            removed = True
+        except OSError:
+            pass
+    return removed
+
+
 def _reusable(ctx, n, head, target):
     """此 head 的紀錄中，main 之後到 target 沒有 Rust 改動者（最新觸發的一筆）→ dict | None。"""
     found = []
@@ -112,7 +129,18 @@ def _holder(ctx, target):
     live = []
     now = time.time()
     for n, rows in per.items():
-        rows = [r for r in rows if isinstance(r, dict) and time.time() - (r.get("at") or 0) < HOLD]
+        kept = []
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            # 修法 2：pass 紀錄的名額期限由 passed_at 起算；其餘以 at 起算
+            if r.get("result") == "pass":
+                t = r.get("passed_at") or r.get("at") or 0
+            else:
+                t = r.get("at") or 0
+            if now - t < HOLD:
+                kept.append(r)
+        rows = kept
         if not rows:
             continue
         latest = max(rows, key=lambda r: r["at"])
@@ -245,6 +273,7 @@ def _progress(m, n, rec):
         return "wait", f"合併結果編譯檢查進行中 {rec['url']}"
     if info.get("conclusion") == "success":
         rec["result"] = "pass"
+        rec["passed_at"] = int(time.time())   # 修法 2：名額期限由通過時點起算，不再以最後觸發時的 at
         _save(m, n, rec)
         return None
     kind, detail = _classify(m, info)

@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1241-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2a2f76e33a8e614bb8693b13b82f4c376b8dbca8
+**Review：** PASS
+
+本 PR（head 2a2f76e33a8e614bb8693b13b82f4c376b8dbca8）僅改動 scripts/py/merge_check.py、scripts/py/pr_merge.py、scripts/tests/test_merge_check.py（67 新增／1 刪除），均屬 D-447-handoff-gap 合併檢查名額與觸發修法範圍；未動 handoff/ 與 crates/，無備份暫存檔、巢狀重複目錄、衝突標記、憑證，亦無與任務無關的改動。三項修法均落實：(1) merge_check.py CI conclusion 為 success 時寫入 rec["passed_at"]，_holder 對 result 為 pass 的紀錄以 passed_at 起算名額期限（缺失則以 at 代替）；(2) 新增 release_slot(ctx, n, head) 移除 merge-check-{n}-*-* 紀錄，--status 僅讀、不呼叫；(3) pr_merge.py 在 user-merge（經 user_merge 入口）、分支衝突、暫緩合併三路徑呼叫 release_slot，立即釋放名額、不等 HOLD。新增 3 測試涵蓋 passed_at 期限與 release_slot；PR 紀錄所稱 24/24 通過，全套 1688 測試僅 10 個既失敗為沙盒環境條件，非迴歸。
+
+備註：
+- 測試結果（24/24、1688 扣除既失敗）出自 PR 紀錄自述；本審查未獨立執行 CI，build／test／lint／merge-guard 由平台腳本另行判定，本判定以 diff 與驗收條件一致性為準。
+- release_slot 註釋列出 review／CI FAIL、PR 已關閉等呼叫場景，程式碼僅在 user-merge、衝突、暫緩合併三處呼叫，文件與程式碼有小出入，不影響本修法驗收條件。
+- 本任務未關聯 REQ 編號（merge 平台紀錄未載），未執行 REQ 對照。
