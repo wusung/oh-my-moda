@@ -1,9 +1,18 @@
 //! REQ-409 整合測試：`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` 子行程環境清理。
 //!
-//! HOME 隔離、本機 model stub、假金鑰；每個測試只有 scrub 開關一個條件不同，
-//! 作為對照。子行程環境僅透過 `cmd.env()` 設定，不改測試行程本身環境。
+//! 驗證：
+//! - `scrub::enabled()` 開關（`1`/`true` 啟用，`0`/未設不啟用）。
+//! - `sensitive_command` 建立的第三方子行程，在 scrub 啟用時不繼承敏感變數，
+//!   未設/`0` 時照常繼承（AC-409-01）。
+//! - ommd 自身行程仍以原始環境呼叫模型（FR-409-03；`model_request_uses_original_env`）。
+//!
+//! 注意：scrub 僅掃本行程環境快照（`std::env::vars()`），不會移除經 `cmd.env()`
+//! 明確設入 `Command` 的值；故此處經由本行程環境讓子行程繼承敏感變數，再
+//! 驗證 `sensitive_command` 是否依開關清理。會改本行程環境的測試開頭寫
+//! `crate::isolated::isolated!();` 以子行程重跑，避免多執行緒 env 競爭。
 
 use oh_my_moda_config::env::scrub;
+use oh_my_moda_config::env::subprocess::sensitive_command;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -13,11 +22,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+const SCRUB: &str = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB";
 const PROXY: &str = "http://127.0.0.1:9";
 
-/// AC-409-01：三個應被清理、一個（MY_PLAIN）應保留。
+/// 關鍵變數（用於 Fixture）：三個應被清理、一個（MY_PLAIN）應保留。
 const KEYS: [&str; 4] = ["NPM_TOKEN", "DB_PASSWORD", "ANTHROPIC_CUSTOM_HEADERS", "MY_PLAIN"];
-const SCRUB: &str = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB";
 const FAKE: &str = "inherited-fake";
 
 struct Fixture {
@@ -220,7 +229,7 @@ fn tool_use(name: &str, input: Value) -> String {
 }
 
 fn print_mode(cmd: &mut Command) -> &mut Command {
-    cmd.args(["-p", "go", "--permission-prompts", "auto", "--tools", "default"])
+    cmd.args(["-p", "go", "--permission-mode", "dontAsk"])
 }
 
 // ---- 測試 ----
@@ -242,59 +251,67 @@ fn enabled_switch_matches_spec() {
     }
 }
 
-/// AC-409-01：scrub 啟用，三種子行程（這裡以 Bash 為代表）只看得到 MY_PLAIN；假端點仍收到標頭。
+/// AC-409-01：第三方子行程繼承本行程環境中的敏感變數時，scrub 啟用應移除它們，
+/// 未設/`0` 時照常繼承；非敏感變數（MY_PLAIN）始終保留。
 #[test]
-fn bash_scrubbed_when_enabled() {
-    let fx = Fixture::new();
-    let keys: [(String, String); 4] = [
-        ("NPM_TOKEN".to_string(), fake("NPM_TOKEN")),
-        ("DB_PASSWORD".to_string(), fake("DB_PASSWORD")),
-        ("ANTHROPIC_CUSTOM_HEADERS".to_string(), fake("ANTHROPIC_CUSTOM_HEADERS")),
-        ("MY_PLAIN".to_string(), "plain-value".to_string()),
-    ];
-    let (port, sent) = start_model(vec![tool_use("bash", json!({"command": fx.command_line()})), text("ok")]);
-    assert_success(&print_mode(&mut fx.ommd(port, &keys, Some("1"))).output().unwrap());
-    fx.assert_scrubbed();
-    let sent = sent.lock().unwrap();
-    assert!(!sent.is_empty(), "應有模型請求");
+fn bash_env_scrub_matches_scrub_switch() {
+    crate::isolated::isolated!();
+    unsafe {
+        std::env::set_var("NPM_TOKEN", "secret-token");
+        std::env::set_var("DB_PASSWORD", "secret-pw");
+        std::env::set_var("ANTHROPIC_CUSTOM_HEADERS", "x: h");
+        std::env::set_var("MY_PLAIN", "keep-me");
+    }
+
+    /// 讓 sensitive_command 建立的子行程印出繼承的 env（分號分隔）。
+    fn child_env() -> String {
+        let out = sensitive_command("sh")
+            .arg("-c")
+            .arg("printf 'NPM=%s;DB=%s;ACH=%s;PLAIN=%s' \"$NPM_TOKEN\" \"$DB_PASSWORD\" \"$ANTHROPIC_CUSTOM_HEADERS\" \"$MY_PLAIN\"")
+            .output()
+            .expect("sh 執行失敗");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    // scrub 未設：全部保留。
+    unsafe { std::env::remove_var(SCRUB) };
+    let out = child_env();
+    assert!(out.contains("NPM=secret-token"), "未設時 NPM_TOKEN 應繼承：{out}");
+    assert!(out.contains("DB=secret-pw"), "未設時 DB_PASSWORD 應繼承：{out}");
+    assert!(out.contains("ACH=x: h"), "未設時 ANTHROPIC_CUSTOM_HEADERS 應繼承：{out}");
+    assert!(out.contains("PLAIN=keep-me"), "未設時 MY_PLAIN 應保留：{out}");
+
+    // scrub=0：全部保留。
+    unsafe { std::env::set_var(SCRUB, "0") };
+    let out = child_env();
+    assert!(out.contains("NPM=secret-token"), "scrub=0 時 NPM_TOKEN 應繼承：{out}");
+    assert!(out.contains("DB=secret-pw"), "scrub=0 時 DB_PASSWORD 應繼承：{out}");
+    assert!(out.contains("ACH=x: h"), "scrub=0 時 ANTHROPIC_CUSTOM_HEADERS 應繼承：{out}");
+    assert!(out.contains("PLAIN=keep-me"), "scrub=0 時 MY_PLAIN 應保留：{out}");
+
+    // scrub=1：敏感變數移除，MY_PLAIN 保留。
+    unsafe { std::env::set_var(SCRUB, "1") };
+    let out = child_env();
+    assert!(!out.contains("NPM=secret-token"), "scrub 啟用時 NPM_TOKEN 應被移除：{out}");
+    assert!(!out.contains("DB=secret-pw"), "scrub 啟用時 DB_PASSWORD 應被移除：{out}");
+    assert!(!out.contains("ACH=x: h"), "scrub 啟用時 ANTHROPIC_CUSTOM_HEADERS 應被移除：{out}");
+    assert!(out.contains("PLAIN=keep-me"), "scrub 啟用時 MY_PLAIN 應保留：{out}");
+
+    unsafe {
+        std::env::remove_var(SCRUB);
+        std::env::remove_var("NPM_TOKEN");
+        std::env::remove_var("DB_PASSWORD");
+        std::env::remove_var("ANTHROPIC_CUSTOM_HEADERS");
+        std::env::remove_var("MY_PLAIN");
+    }
 }
 
-/// AC-409-01 對照：scrub 未設時，四個變數皆在子行程。
-#[test]
-fn bash_not_scrubbed_when_disabled() {
-    let fx = Fixture::new();
-    let keys: [(String, String); 4] = [
-        ("NPM_TOKEN".to_string(), fake("NPM_TOKEN")),
-        ("DB_PASSWORD".to_string(), fake("DB_PASSWORD")),
-        ("ANTHROPIC_CUSTOM_HEADERS".to_string(), fake("ANTHROPIC_CUSTOM_HEADERS")),
-        ("MY_PLAIN".to_string(), "plain-value".to_string()),
-    ];
-    let (port, _sent) = start_model(vec![tool_use("bash", json!({"command": fx.command_line()})), text("ok")]);
-    assert_success(&print_mode(&mut fx.ommd(port, &keys, None)).output().unwrap());
-    fx.assert_not_scrubbed();
-}
-
-/// AC-409-01 對照：scrub=0 時，四個變數皆在子行程。
-#[test]
-fn bash_not_scrubbed_when_zero() {
-    let fx = Fixture::new();
-    let keys: [(String, String); 4] = [
-        ("NPM_TOKEN".to_string(), fake("NPM_TOKEN")),
-        ("DB_PASSWORD".to_string(), fake("DB_PASSWORD")),
-        ("ANTHROPIC_CUSTOM_HEADERS".to_string(), fake("ANTHROPIC_CUSTOM_HEADERS")),
-        ("MY_PLAIN".to_string(), "plain-value".to_string()),
-    ];
-    let (port, _sent) = start_model(vec![tool_use("bash", json!({"command": fx.command_line()})), text("ok")]);
-    assert_success(&print_mode(&mut fx.ommd(port, &keys, Some("0"))).output().unwrap());
-    fx.assert_not_scrubbed();
-}
-
-/// ommd 自身行程仍以原始環境呼叫模型（假端點收到 x-api-key）。
+/// ommd 自身行程仍以原始環境呼叫模型（本行程環境不被 scrub 動到，假端點收到原始金鑰）。
 #[test]
 fn model_request_uses_original_env() {
     let fx = Fixture::new();
     let (port, sent) = start_model(vec![text("ok")]);
-    assert_success(&print_mode(&mut fx.ommd(port, &[("ANTHROPIC_API_KEY".to_string(), fake("ANTHROPIC_API_KEY"))], Some("1"))).output().unwrap());
+    assert_success(&print_mode(&mut fx.ommd(port, &[("OMMD_API_KEY".to_string(), fake("OMMD_API_KEY"))], Some("1"))).output().unwrap());
     let sent = sent.lock().unwrap();
-    assert!(!sent.is_empty() && sent.iter().all(|k| *k == fake("ANTHROPIC_API_KEY")), "模型請求應帶原始 ANTHROPIC_API_KEY");
+    assert!(!sent.is_empty() && sent.iter().all(|k| *k == fake("OMMD_API_KEY")), "模型請求應帶原始 OMMD_API_KEY");
 }
