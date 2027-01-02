@@ -65,3 +65,5 @@
 未派。等 D-428（PR #1169，有衝突）合入。
 
 **前置解除（2027-01-01）：** #1169 已合入（`b477c5faef92`），可派，只缺名額。開工前重核行號。
+
+**Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-178-swe-20262993.md

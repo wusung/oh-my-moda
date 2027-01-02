@@ -21,3 +21,5 @@ Commit `130657178`（其他相關測試由本 PR 的 CI 執行）：
 - oh-my-moda-mcp `全部`：201 項通過（run 53015234559）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1152 cd16d7f41ef96e7a8cf7dcceeef9ee988beeb7df（pr_merge.py）

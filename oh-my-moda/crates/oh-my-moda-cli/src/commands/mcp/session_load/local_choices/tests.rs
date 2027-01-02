@@ -34,3 +34,39 @@ fn clear_refuses_to_overwrite_non_object() {
     assert!(clear(tmp.path(), &names(&["a"])).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), "[1]");
 }
+
+#[cfg(unix)]
+#[test]
+fn clear_writes_in_place() {
+    use std::os::unix::fs::MetadataExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let path = settings_local_path(tmp.path());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, json!({"enabledMcpjsonServers": ["a"]}).to_string()).unwrap();
+    let inode = fs::metadata(&path).unwrap().ino();
+    assert_eq!(clear(tmp.path(), &names(&["a"])).unwrap(), 1);
+    assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+    assert_eq!(read(tmp.path())["enabledMcpjsonServers"], json!([]));
+}
+
+#[cfg(unix)]
+#[test]
+fn clear_refuses_links() {
+    use std::os::unix::fs::symlink;
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("settings.local.json");
+    let content = json!({"enabledMcpjsonServers": ["a"]}).to_string();
+    fs::write(&target, &content).unwrap();
+    for link_the_directory in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = settings_local_path(tmp.path());
+        if link_the_directory {
+            symlink(outside.path(), path.parent().unwrap()).unwrap();
+        } else {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            symlink(&target, &path).unwrap();
+        }
+        assert!(clear(tmp.path(), &names(&["a"])).is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), content);
+    }
+}

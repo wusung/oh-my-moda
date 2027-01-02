@@ -10,7 +10,7 @@ use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
 use oh_my_moda_agent::slash_commands::{SlashCommandHandler, CLEAR_SCREEN};
-use oh_my_moda_agent::tool::bash::tasks::detach_main;
+use oh_my_moda_agent::background::detach_main;
 use oh_my_moda_agent::tool::mcp::SUBSCRIPTIONS;
 use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_agent::Agent;
@@ -31,6 +31,8 @@ pub(crate) struct Current {
 impl Current {
     pub(crate) fn at_startup(id: Option<Uuid>, name: Option<String>) -> Self {
         let resumed_name = if name.is_none() { id.as_ref().and_then(stored_name) } else { None };
+        // 第一個輸入就是 `/goal` 時，回合中的 `/status` 與 `ommd stop` 也要有會話 ID。
+        goal_loop::set_session(id);
         Self { id, name, resumed_name }
     }
 

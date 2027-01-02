@@ -1,8 +1,9 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
+
 use super::tool_permission::{GateCtx, SyncOutcome, ToolPermission};
 use super::{file_gate, unsandboxed_gate, AgenticLoop};
 use crate::tool::sandbox::{consent::Consent, unsandboxed};
-use crate::tool::{memory, output_limit, read_fence, sandbox};
+use crate::tool::{memory_dir, output_limit, read_fence, sandbox};
 use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::block::{self, BlockContext};
 use oh_my_moda_config::permission::read_block;
@@ -35,12 +36,13 @@ pub(super) fn network_mode(plan_mode: PermissionMode, settings: &Settings) -> Pe
 impl AgenticLoop {
     fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
         let cwd = crate::exec_cwd::current().unwrap_or_else(|_| PathBuf::from("."));
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let memory_dir = memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(Path::new("")));
+        let home_opt = std::env::var_os("HOME").map(PathBuf::from);
+        let home = home_opt.as_deref().unwrap_or(Path::new(""));
+        let memory_dir = memory_dir::resolve_memory_dir(&cwd, home, None);
         let tool_results = output_limit::readable_root(tool_name, &cwd);
         f(&BlockContext {
             cwd: &cwd,
-            home: home.as_deref(),
+            home: Some(home),
             memory_dir: memory_dir.as_deref(),
             scratchpad: self.scratchpad_dir.as_deref(),
             tool_results: tool_results.as_deref(),

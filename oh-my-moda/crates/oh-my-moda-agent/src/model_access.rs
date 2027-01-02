@@ -12,6 +12,7 @@
 use oh_my_moda_config::settings::{Endpoint, Settings};
 use oh_my_moda_model::anthropic::{AnthropicModel, KeyResolver};
 use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::model_gate::ModelGate;
 use oh_my_moda_model::model_overrides::ModelOverrides;
 use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
@@ -41,6 +42,18 @@ fn overrides(settings: &Settings) -> ModelOverrides {
     })
 }
 
+/// `deniedModels` 的送出前判斷（D-411）：只查封鎖，不查 `availableModels`。
+fn gate(settings: &Settings) -> ModelGate {
+    let policy = settings.model_policy.clone();
+    ModelGate::new(move |name| {
+        let denied = policy.is_denied(name);
+        if denied {
+            oh_my_moda_config::debug::log_with("api", || format!("request not sent: model={name} is in deniedModels"));
+        }
+        denied
+    })
+}
+
 /// Anthropic Messages 協定。
 pub fn anthropic(settings: &Settings, model: String) -> AnthropicModel {
     anthropic_with(settings, model, false)
@@ -55,6 +68,7 @@ fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) ->
     let endpoint = settings.endpoint();
     AnthropicModel::new(endpoint.url.clone(), None, model)
         .with_model_overrides(overrides(settings))
+        .with_model_gate(gate(settings))
         .with_key_resolver(resolver(settings, endpoint, with_setup_token))
         .with_portable_tool_ids(settings.has_custom_provider())
 }
@@ -64,6 +78,7 @@ pub fn moda_with_model(settings: &Settings, model: Option<String>) -> ModaModel 
     let endpoint = settings.endpoint();
     ModaModel::new(endpoint.url.clone(), None)
         .with_model_overrides(overrides(settings))
+        .with_model_gate(gate(settings))
         .with_key_resolver(resolver(settings, endpoint, false))
         .with_default_model(model)
 }

@@ -17,6 +17,7 @@ mod tool_results;
 use crate::commands::background::BackgroundSessionStore;
 use notes::{EntryNotes, Notes};
 use oh_my_moda_agent::prompt_text::prompt_text;
+use oh_my_moda_agent::tool::memory_dir;
 use oh_my_moda_cli::session::SessionStore;
 use oh_my_moda_config::plans_dir::resolve_plans_dir;
 use oh_my_moda_ui::stdin_gate::ask_line;
@@ -137,7 +138,7 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
         std::process::exit(1);
     });
 
-    let project_key = project_key_for(&abs);
+    let project_key = memory_dir::project_key_for(&abs);
 
     // Collect deletable data-directory items. Only ommd's own project data dir
     // (~/.claude/projects/<key>/) is considered: same-named directories in the
@@ -401,7 +402,10 @@ fn discover_all_projects(
                 let p = entry.path();
                 if p.is_dir() {
                     if let Some(key) = p.file_name().and_then(|n| n.to_str()) {
-                        let already = project_paths.iter().any(|pp| project_key_for(pp) == key);
+                        let already = project_paths.iter().any(|pp| {
+                            memory_dir::project_key_for(pp) == key
+                                || memory_dir::old_project_key_for(pp) == key
+                        });
                         if !already {
                             orphaned_dirs.push(p);
                         }
@@ -415,7 +419,7 @@ fn discover_all_projects(
     let mut project_data_items: Vec<(String, Vec<PurgeItem>)> = Vec::new();
     for abs in &project_paths {
         let label = abs.to_string_lossy().to_string();
-        let project_key = project_key_for(abs);
+        let project_key = memory_dir::project_key_for(abs);
         let project_base = home.join(CLAUDE_DIR_NAME).join(PROJECTS_DIR_NAME).join(&project_key);
         let mut items: Vec<PurgeItem> = Vec::new();
         for subdir in DATA_SUBDIRS {
@@ -603,35 +607,29 @@ fn print_summary(results: &[PurgeResult], backups: &[Backup]) {
     }
 }
 
-/// Encode an absolute path as a project directory key (same rule as
-/// `oh-my-moda-cli/src/memory.rs::project_key_for` and
-/// `oh-my-moda-agent/src/tool/memory.rs::project_key_for`).
-fn project_key_for(path: &Path) -> String {
-    path.to_string_lossy()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oh_my_moda_agent::tool::memory_dir;
 
     #[test]
     fn project_key_for_encodes_workspace_path() {
         assert_eq!(
-            project_key_for(Path::new("/home/ubuntu/Workspace/oh-my-moda")),
+            memory_dir::project_key_for(Path::new("/home/ubuntu/Workspace/oh-my-moda")),
             "-home-ubuntu-Workspace-oh-my-moda"
         );
     }
 
     #[test]
     fn project_key_for_encodes_dots_underscores_spaces() {
-        assert_eq!(project_key_for(Path::new("/tmp/a.b_c/d e")), "-tmp-a-b-c-d-e");
+        assert_eq!(
+            memory_dir::project_key_for(Path::new("/tmp/a.b_c/d e")),
+            "-tmp-a-b-c-d-e"
+        );
     }
 
     #[test]
     fn project_key_for_root() {
-        assert_eq!(project_key_for(Path::new("/")), "-");
+        assert_eq!(memory_dir::project_key_for(Path::new("/")), "-");
     }
 }

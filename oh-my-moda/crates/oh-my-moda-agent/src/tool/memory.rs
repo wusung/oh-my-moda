@@ -4,25 +4,17 @@ use std::any::Any;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::tool::memory_dir;
+pub use memory_dir::project_key_for;
 use crate::tool::Tool;
 
 /// Overrides the memory directory when set (used by tests and sandboxed runs).
 const MEMORY_DIR_ENV: &str = "OMMD_MEMORY_DIR";
 
 /// Derives the project memory directory (D-016; implements the default
-/// derivation shared by FR-178-04/06).
-///
-/// Rules:
-/// 1. root = `oh_my_moda_config::trust::trust_unit(cwd)`: the nearest directory
-///    containing `.git`; a linked worktree resolves to the main checkout only
-///    when the main checkout's `.git/worktrees/<name>/gitdir` points back to
-///    it (a `.git` file is folder content and can be forged); no `.git` → `cwd`.
-/// 2. key = the root's absolute path string with every char outside
-///    `[A-Za-z0-9]` replaced by `-`. Identical rule to `project_key_for` in
-///    `oh-my-moda-cli/src/memory.rs`; duplicated here because crates must not
-///    import across the boundary (keep the two in sync by hand).
-/// 3. Returns `<home>/.claude/projects/<key>/memory`.
-/// 4. Never spawns a `git` subprocess (pure filesystem probing).
+/// derivation shared by FR-178-04/06). Delegates to the shared resolver in
+/// `tool/memory_dir.rs` so CLI, injection, capture, memory tool,
+/// `protected_paths.rs` and `block_gate.rs` all get the same directory.
 ///
 /// Returns `None` when `home` is not usable, so callers can skip
 /// auto-capture instead of writing to a fixed fallback path.
@@ -30,33 +22,13 @@ pub fn memory_dir_for(cwd: &Path, home: &Path) -> Option<PathBuf> {
     if home.as_os_str().is_empty() {
         return None;
     }
-    let root = memory_root(cwd);
-    Some(
-        home.join(".claude")
-            .join("projects")
-            .join(project_key_for(&root))
-            .join("memory"),
-    )
-}
-
-/// Same encoding rule as `oh-my-moda-cli/src/memory.rs::project_key_for`
-/// (`[A-Za-z0-9]` kept, everything else → `-`). Duplicated, not imported.
-fn project_key_for(path: &Path) -> String {
-    path.to_string_lossy()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect()
+    memory_dir::resolve_memory_dir(cwd, home, None)
 }
 
 /// FR-178-04：以 `cwd` 所在 git 根目錄（無 `.git` 則用 `cwd` 本身）編碼為專案鍵，
 /// 供 `ommd memory` 不帶 `--project` 時決定預設專案。
 pub fn default_project_key(cwd: &Path) -> String {
-    project_key_for(&memory_root(cwd))
-}
-
-/// Repo 根目錄；linked worktree 用主 checkout，且須主 checkout 有登記它（D-428，與信任單位同一判定）。
-fn memory_root(cwd: &Path) -> PathBuf {
-    oh_my_moda_config::trust::trust_unit(cwd)
+    memory_dir::project_key_for(&oh_my_moda_config::trust::trust_unit(cwd))
 }
 
 /// Captures key decisions from an agent conversation and persists them as a
@@ -111,9 +83,18 @@ impl MemoryTool {
     }
 
     /// 專案自動記憶的目錄（D-135：其中的 Markdown 檔不算受保護路徑）；不印警告、不建立目錄。
+    /// `OMMD_MEMORY_DIR`（含 `OMD_` 舊名）非空時以該值勝出；相對路徑接 cwd。
     pub(crate) fn dir_from_env(cwd: &Path, home: Option<&Path>) -> Option<PathBuf> {
-        let set = std::env::var_os(MEMORY_DIR_ENV).filter(|d| !d.is_empty());
-        set.map(|d| cwd.join(d)).or_else(|| memory_dir_for(cwd, home?))
+        let set = oh_my_moda_config::env::lookup_env(MEMORY_DIR_ENV);
+        let set = set.filter(|d| !d.is_empty());
+        match set {
+            Some(d) => {
+                let p = PathBuf::from(&d);
+                let p = if p.is_absolute() { p } else { cwd.join(p) };
+                Some(p)
+            }
+            None => memory_dir_for(cwd, home?),
+        }
     }
 
     /// `$OMMD_MEMORY_DIR` (legacy `OMD_MEMORY_DIR` honored with a warning; non-empty) wins; otherwise derives the project
@@ -233,8 +214,11 @@ impl MemoryTool {
     }
 
     fn write_memory(dir: &Path, mem: &ExtractedMemory) -> anyhow::Result<PathBuf> {
-        fs::create_dir_all(dir)?;
+        memory_dir::create_dir_700(dir)?;
         let path = dir.join(format!("{}.md", mem.name));
+        if memory_dir::symlink_outside(&path, dir) {
+            anyhow::bail!("refusing to write memory file: symlink points outside memory directory");
+        }
         fs::write(&path, Self::render(mem))?;
         Self::update_index(dir, mem)?;
         Ok(path)

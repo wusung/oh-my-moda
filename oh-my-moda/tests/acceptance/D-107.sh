@@ -7,6 +7,10 @@ skip() { echo "SKIP $1 $2"; }
 
 export HOME="$SB/D-107-home"; mkdir -p "$HOME"
 REPO=/home/ubuntu/Workspace/oh-my-moda/oh-my-moda
+# D-390：API 錯誤的 subtype 改為 success。部署版含該 commit 才要求新值，之前的版本新舊都接受（is_error、結束碼照查）。
+BUILD=$(OMMD_BASE_URL=http://127.0.0.1:1 timeout 60 "$BIN" doctor </dev/null 2>&1 | head -200 | sed -n 's/^Commit: \([0-9a-f]\{12,\}\).*/\1/p' | head -1)
+if [ -n "$BUILD" ] && git -C "$REPO" merge-base --is-ancestor 1bb91b53e "$BUILD" 2>/dev/null; then export D390_SUBTYPES='success'; else export D390_SUBTYPES='success|error_during_execution'; fi
+echo "INFO 部署版 commit=${BUILD:-未知}；API 錯誤接受的 subtype：$D390_SUBTYPES"
 
 # 1 sa012_json_error_unreachable_endpoint 用 127.0.0.1:1（不綁定後釋放隨機 port），子程序設 CLAUDE_CODE_MAX_RETRIES=1
 body=$(awk '/^fn sa012_json_error_unreachable_endpoint\(/{f=1} f{print} f&&/^}/{exit}' "$REPO/crates/oh-my-moda-cli/tests/it/sa012_output_format.rs")
@@ -101,7 +105,7 @@ for tag, v, want in (("one", "1", 2), ("two", "2", 3)):
     J("9a-" + v, N.get(tag) == want and rc == 1 and "attempt %s/%s" % (v, v) in err, "HTTP 500、MAX_RETRIES=%s：請求 %s 次（預期 %d），exit %d，%.1f 秒，含 attempt %s/%s：%s" % (v, N.get(tag), want, rc, sec, v, v, "attempt %s/%s" % (v, v) in err))
 def is_err(out):
     try:
-        v = json.loads(out.strip()); return v["is_error"] is True and v["subtype"] == "error_during_execution" and v["type"] == "result" and bool(v.get("result"))
+        v = json.loads(out.strip()); return v["is_error"] is True and v["subtype"] in os.environ["D390_SUBTYPES"].split("|") and v["type"] == "result" and bool(v.get("result"))
     except Exception: return False
 for tag, v in (("ref1", "1"), ("ref3", "3")):
     rc, out, err, sec = run(tag, "http://127.0.0.1:1", v)
