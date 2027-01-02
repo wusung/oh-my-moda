@@ -124,6 +124,20 @@ pub fn judge(
     }
     // acceptEdits 的檔案命令相接時，沒有規則也可能放行（FR-153-36）
     if allow.is_empty() && !place.is_some_and(|p| p.accept_edits) {
+        // FR-320-12：命令首詞若為別名或函式，不得視為無規則可套用，改為詢問，
+        // 否則別名/函式可繞過唯讀判定直接放行。
+        if shell_is_bash {
+            let snapshot = bashrc_snapshot(current());
+            if let Some(snap) = &snapshot {
+                let first = command.split_whitespace().next().unwrap_or("");
+                let name = first.trim_matches(|c| c == '\'' || c == '"');
+                if snap.aliases.iter().any(|(n, _)| n == name)
+                    || snap.functions.iter().any(|n| n == name)
+                {
+                    return done(RuleDecision::Ask("別名或函式名稱".to_string()), None);
+                }
+            }
+        }
         return done(RuleDecision::Unmatched, None);
     }
     match allow::permits(command, shell, readings(), &allow, place) {
