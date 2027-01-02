@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -214,11 +215,20 @@ pub fn pinned_check(
             }
             let file = options.open(&resolved).map_err(|_| Refusal::LinkSubstituted)?;
             let meta = file.metadata().map_err(|_| Refusal::Unresolvable)?;
-            if (meta.dev(), meta.ino()) != (entry.dev, entry.ino) {
-                return Err(Refusal::Replaced);
+            #[cfg(unix)]
+            {
+                if (meta.dev(), meta.ino()) != (entry.dev, entry.ino) {
+                    return Err(Refusal::Replaced);
+                }
+                // hard link：連結數變化表示被換成另一個 hard link 檔。
+                if meta.nlink() > 1 && meta.nlink() != entry.nlink {
+                    return Err(Refusal::Replaced);
+                }
             }
-            // hard link：連結數變化表示被換成另一個 hard link 檔。
-            if meta.nlink() > 1 && meta.nlink() != entry.nlink {
+            #[cfg(not(unix))]
+            {
+                // Windows 無法做同等身份比對（dev/ino/nlink）：fail-closed，拒絕寫入。
+                let _ = (file, meta, entry);
                 return Err(Refusal::Replaced);
             }
             Ok(())
