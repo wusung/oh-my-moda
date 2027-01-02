@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1234-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 93fd56ee49010186205c52082857294ef9478380
+**Review：** PASS
+
+摘要：PR #1234（SA-181-swe-20263046）共 17 檔案、+1083/−41，全部屬本任務：新增 apiKeyHelper 動態憑證模組（api_key_helper.rs + 單元測試與 tests/it 整合測試）、credentials.rs 分段解析（設定檔/憑證庫/環境變數 → apiKeyHelper → MODA_API_KEY → setup-token）、layer_merge 對 project/local 層 apiKeyHelper 在讀取前移除並印警告、managed 層優先覆蓋、model_origins 記錄來源層級、model_access 新增 AccessDenied::Other 並同步 doctor.rs 比對分支、docs/usage.md 補 apiKeyHelper 與 CLAUDE_CODE_API_KEY_HELPER_TTL_MS 條目。CI quick_test（oh-my-moda-config --lib，1384 測試通過，run 53256018046）與 module_lint 已顯示 PASS。未見可重現的正確性缺陷（無 panic/unwrap-on-user-input、無吞掉的錯誤）、未達成的驗收條件、刪除既有行為、與任務無關的改動、改到 scripts/hooks（僅 scripts/callsites.json 註記新增的 callsite）、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。REQ-181 對應項目（FR-181-01/02/03/05/06/07/09/10、NFR-181-01～05、AC-181-01/08/10 等；FR-181-04 401/403/JWT 重跑依 merge-platform 留給 PR 2，本 PR 未聲稱實作）在程式碼與文件中均有對應，head 與 PR 紀錄相符（93fd56ee49010186205c52082857294ef9478380，40 位）。
+
+**備註：**
+- credentials.rs segment C 的 setup-token（long_lived）未以 `provider == DEFAULT_PROVIDER` 做門檻，與段 A 的供應商隔離邏輯不一致（非預設供應商不應落回 setup-token，FR-323-12 精神）：非預設供應商若以 with_setup_token=true 呼叫 resolve_with 且 ~/.ommd/token.json 存在，會誤取 setup-token。目前唯一呼叫端 model_access::resolve_key 固定傳 DEFAULT_PROVIDER、key_source_with 傳 `|| None`、測試亦注入 `|| None`，故無可重現路徑；建議補門檻或註記。
+- credentials.rs 模組 doc 頂部的優先順序說明仍為舊版（setup-token 第 4 項、MODA_API_KEY 混在環境變數段），與實作順序（model.api_key → ANTHROPIC_* → apiKeyHelper → MODA_API_KEY → setup-token）不符，建議同步更新。
+- docs/usage.md:4883 被自動檢查標記為疑似憑證（private-key），為既存行，本 PR 未動至該行，不算本 PR 問題。
+- scripts/callsites.json 新增一行縮進為 3 空格，與檔案慣例的 4 空格不同，純 JSON 格式問題，不影響功能。
+- ApiKeyHelper 的 Debug 實作會印出 command 字串；目前的 debug log 行未印整體結構，但若未來以 `{:?}` 記錄 runner/Settings，可能將命令字串（可能含憑證材料）寫入除錯日誌，與 FR-181-09「不記錄憑證內容」有抵觸風險，建議審查日誌呼叫站。
+- merge-platform 仍殘留「lead 審查不通過、暫緩合併」標記（參照 SA-181-swe-20263046.md，該檔未於 repo 現存），與本次 head 已含的 lead 審查回條內容可能不符，建議平台在合併前確認並清除，此不影響本次程式碼判定。
