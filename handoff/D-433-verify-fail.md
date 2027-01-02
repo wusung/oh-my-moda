@@ -92,3 +92,14 @@
 1. `git merge main`。
 2. `git diff --name-only $(git merge-base main HEAD) HEAD -- handoff/` 必須為空。不空時以 `git restore --source=$(git merge-base main HEAD) --staged --worktree -- handoff/` 還原後 commit；指令被 hook 擋下就停下回報。**不要**用「目前的 main」當還原來源。
 3. `git diff --name-only main...HEAD` 只剩本任務的檔案，立即 `task_pr.py open D-433`。
+
+## 重驗：PR #1190 merge-guard FAIL（head 2f3b8831caf6a784ff539da8b84bdf733eaaf897）
+**來源：** 任務分支 `D-433-swe-20262792` 的 PR #1190 merge-guard FAIL（head 2f3b8831caf6a784ff539da8b84bdf733eaaf897），PR https://github.com/wusung/oh-my-moda/pull/1190
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-1229-review.md handoff/SA-150-swe-20263041.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-433` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
