@@ -1,8 +1,9 @@
 //! SA-193：WebFetch 直接模式（FR-193-01(b)、02、03、04、05、07）。
 //! 所有測試以本地 TcpListener stub 伺服器為目標，不連外網。
 
+use crate::isolated::isolated;
 use oh_my_moda_agent::tool::{Tool, WebFetchTool};
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{PermissionMode, Settings};
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -43,6 +44,9 @@ fn stub() -> (u16, Arc<AtomicUsize>) {
                 "/redirect-cross" => format!(
                     "HTTP/1.1 302 Found\r\nLocation: http://localhost:{host_port}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 ),
+                "/redirect-denied" => format!(
+                    "HTTP/1.1 302 Found\r\nLocation: http://denied.example/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                ),
                 _ => format!(
                     "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 ),
@@ -68,11 +72,11 @@ async fn sa193_direct_fetch_returns_fields() {
     assert!(out["bytes"].as_u64().unwrap() > 0);
     assert!(out["final_url"].as_str().unwrap().contains("/html"));
     assert!(out["url"].as_str().unwrap().contains("/html"));
-    // 答案應含頁面文字（HTML 已轉換），而非原始 HTML
-    let answer = out["answer"].as_str().unwrap();
-    assert!(answer.contains("Hello Page"), "answer should contain page text: {answer}");
-    assert!(!answer.contains("<html>"), "answer should not contain raw HTML: {answer}");
-    assert!(answer.contains("Body text"), "answer should contain body text: {answer}");
+    // 頁面文字（HTML 已轉換），而非原始 HTML（text 與 answer 只留一份，見 FR-193-07）。
+    let text = out["text"].as_str().unwrap();
+    assert!(text.contains("Hello Page"), "text should contain page text: {text}");
+    assert!(!text.contains("<html>"), "text should not contain raw HTML: {text}");
+    assert!(text.contains("Body text"), "text should contain body text: {text}");
 }
 
 #[tokio::test]
@@ -137,6 +141,59 @@ async fn sa193_missing_url_rejected() {
 }
 
 #[tokio::test]
+async fn sa193_deny_domain_bypass_permissions_still_denied() {
+    // deny 的 domain 在任何權限模式下都不送出請求；bypassPermissions 不繞過 deny（安全條件；
+    // AC-193-02 經權限閘門並含 bypassPermissions）。
+    let (port, count) = stub();
+    let mut settings = Settings::default();
+    settings.permissions.mode = PermissionMode::BypassPermissions;
+    settings.permissions.deny.push("WebFetch(domain:127.0.0.1)".to_string());
+    let tool = WebFetchTool::with_settings(Arc::new(settings));
+    let err = tool
+        .invoke(json!({"url": base_url(port, "/html")}))
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("denied"),
+        "deny rejected even in bypassPermissions: {err}"
+    );
+    assert_eq!(count.load(Ordering::SeqCst), 0, "deny 時未發出任何請求");
+}
+
+#[tokio::test]
+async fn sa193_allow_domain_allowed() {
+    // allow 的 domain 發出請求（domain allow，不攔截）。
+    let (port, count) = stub();
+    let mut settings = Settings::default();
+    settings.permissions.allow.push("WebFetch(domain:127.0.0.1)".to_string());
+    let tool = WebFetchTool::with_settings(Arc::new(settings));
+    let out = tool.invoke(json!({"url": base_url(port, "/html")})).await.unwrap();
+    assert_eq!(out["via"], "direct");
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn sa193_redirect_cross_to_denied_domain_is_rejected_on_retry() {
+    // 跨主機 redirect 回傳 redirect URL（不連線）；以該 URL 重新呼叫時，若目標在 deny，
+    // 應被拒且不連線（跨主機 redirect 到 deny 網域）。
+    let (port, count) = stub();
+    let mut settings = Settings::default();
+    settings.permissions.deny.push("WebFetch(domain:denied.example)".to_string());
+    let tool = WebFetchTool::with_settings(Arc::new(settings));
+    let out = tool
+        .invoke(json!({"url": base_url(port, "/redirect-denied")}))
+        .await
+        .unwrap();
+    let redirect = out["redirect"].as_str().unwrap().to_string();
+    assert_eq!(redirect, "http://denied.example/", "redirect URL: {redirect}");
+    assert!(!redirect.contains("@"), "redirect URL must not leak userinfo: {redirect}");
+    let before = count.load(Ordering::SeqCst);
+    let err = tool.invoke(json!({"url": redirect})).await.unwrap_err();
+    assert!(err.to_string().contains("denied"), "redirect target in deny rejected: {err}");
+    assert_eq!(count.load(Ordering::SeqCst), before, "redirect target denied: no new connection");
+}
+
+#[tokio::test]
 async fn sa193_deny_domain_no_connection() {
     let (port, count) = stub();
     let mut settings = Settings::default();
@@ -149,7 +206,8 @@ async fn sa193_deny_domain_no_connection() {
 
 #[tokio::test]
 async fn sa193_disabled_env_var() {
-    // 僅驗證 validate_url 與 disabled 邏輯：disable 時 invoke 應拒絕。
+    isolated!(); // 會改環境變數，需隔離子行程（第 8 點：改環境變數的測試第一行加 isolated!()）。
+    // 僅驗證 validate_url 與 disabled 邏輯：disable 時 invoke 應拒絕（AC-193-03，呼叫即拒）。
     unsafe { std::env::set_var("CLAUDE_CODE_DISABLE_WEB_FETCH", "1") };
     let tool = WebFetchTool::new();
     let err = tool.invoke(json!({"url": "https://example.com/"})).await.unwrap_err();

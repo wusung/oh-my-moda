@@ -1,6 +1,6 @@
 //! SA-355 c-2a：WebFetch 只跟隨同一主機的重新導向（127.0.0.1 stub，連線數計數）。
 
-use super::{remove_tag_block, WebFetchTool};
+use super::{remove_tag_block, Retryable, WebFetchTool};
 use crate::tool::Tool;
 use serde_json::json;
 use std::io::{Read, Write};
@@ -131,4 +131,36 @@ async fn fetch_error_does_not_leak_userinfo_or_query() {
     assert!(!msg.contains("secret"), "不得洩漏密碼: {msg}");
     assert!(!msg.contains("token=abc"), "不得洩漏查詢字串: {msg}");
     assert!(msg.contains("userinfo"), "應仍拒絕 userinfo: {msg}");
+}
+
+#[test]
+fn remove_tag_block_keeps_text_before_non_boundary_tag() {
+    // `<style-x>` 後緊 `-` 非境界字元，不得丟掉該標籤前的正文（FR-193-03）。
+    let html = "<p>Hello</p><style-x></style-x>tail";
+    assert_eq!(remove_tag_block(html, "style"), "<p>Hello</p>tail");
+}
+
+#[test]
+fn sanitize_redirect_url_removes_userinfo_keeps_query() {
+    assert_eq!(
+        WebFetchTool::sanitize_redirect_url("http://user:pass@example.com:8080/path?q=1#frag"),
+        "http://example.com:8080/path?q=1"
+    );
+    assert_eq!(WebFetchTool::sanitize_redirect_url("https://example.com/"), "https://example.com");
+}
+
+#[tokio::test]
+async fn connect_error_is_retryable() {
+    // 先綁定再釋放本機埠，連去會立即 connection refused（不連外網、不會等逾時）。
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let err = WebFetchTool::new()
+        .invoke(json!({"url": format!("http://127.0.0.1:{port}/")}))
+        .await
+        .unwrap_err();
+    assert!(
+        err.downcast_ref::<Retryable>().is_some(),
+        "connection refused should be retryable: {err}"
+    );
 }

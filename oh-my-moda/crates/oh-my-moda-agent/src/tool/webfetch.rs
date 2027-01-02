@@ -24,6 +24,8 @@ const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
 /// `User-Agent` 請求標頭（FR-193-03，對標 Claude Code 以 `Claude-User` 開頭）。
 const USER_AGENT: &str = concat!("Claude-User/", env!("CARGO_PKG_VERSION"));
+/// 內容協商 Accept 標頭：偏好 markdown，其次 html，最後任意（FR-193-03）。
+const ACCEPT_HEADER: &str = "text/markdown, text/html, */*";
 
 /// 抓取結果（FR-193-07）。
 struct FetchResult {
@@ -34,6 +36,16 @@ struct FetchResult {
     bytes: u64,
     text: String,
 }
+
+/// 可重試標記：附加在錯誤上，讓上層判斷是否應重試（FR-193-05）。
+#[derive(Debug)]
+pub(crate) struct Retryable;
+impl std::fmt::Display for Retryable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("retryable")
+    }
+}
+impl std::error::Error for Retryable {}
 
 /// 抓取逐步結果：成功回傳內容，或因換主機而中斷並回傳 redirect URL（SA-355 c-2a）。
 enum FetchStep {
@@ -101,7 +113,23 @@ impl WebFetchTool {
         }
     }
 
+    /// 將重新導向目標網址淨化：去除使用者資訊（userinfo/密碼），保留協定、主機、
+    /// 連接埠、路徑與查詢字串，避免把帳號密碼回傳給模型（安全條件）。
+    fn sanitize_redirect_url(url: &str) -> String {
+        match Url::parse(url) {
+            Ok(parsed) => {
+                let host = parsed.host_str().unwrap_or("<host>");
+                let port = parsed.port().map_or_else(String::new, |p| format!(":{}", p));
+                let path = parsed.path();
+                let query = parsed.query().map_or_else(String::new, |q| format!("?{}", q));
+                format!("{}://{}{}{}{}", parsed.scheme(), host, port, path, query)
+            }
+            Err(_) => url.to_string(),
+        }
+    }
+
     /// 將 reqwest 錯誤轉為不含完整網址的 anyhow 錯誤，同時保留 TLS／連線提示（安全條件）。
+    /// 逾時與連線（DNS/TCP）錯誤附加可重試標記（FR-193-05）。
     fn request_error(url: &str, e: reqwest::Error) -> anyhow::Error {
         let kind = if e.is_timeout() {
             "request timed out"
@@ -114,24 +142,36 @@ impl WebFetchTool {
         } else {
             "request failed"
         };
-        let base =
+        let mut err: anyhow::Error =
             anyhow::anyhow!("request to {} failed: {}", Self::sanitize_url_for_error(url), kind);
         if let Some(hint) = oh_my_moda_model::tls::connection_hint(&e) {
-            return base.context(hint);
+            err = err.context(hint);
         }
         if let Some(hint) = oh_my_moda_model::tls::ca_hint(&e) {
-            return base.context(format!("invalid peer certificate: UnknownIssuer; {hint}"));
+            err = err.context(format!("invalid peer certificate: UnknownIssuer; {hint}"));
         }
-        base
+        // 逾時與連線錯誤可重試；TLS/憑證、非 2xx 與 redirect 錯誤不重試（FR-193-05）。
+        if e.is_timeout() || e.is_connect() {
+            err = err.context(Retryable);
+        }
+        err
     }
 
     /// 在 byte 上限內尋找最後一個有效的 UTF-8 字元邊界，避免截斷多位元組字元。
+    /// 不完整的多位元組序列（`error_len() == None`）退到 `valid_up_to()`；中間若有無效
+    /// byte，不在此截斷，交給內容轉換（HTML/markdown 走 lossy，不會從錯誤 byte 起全丟）。
     fn utf8_boundary(bytes: &[u8], limit: usize) -> usize {
-        let mut end = limit.min(bytes.len());
-        while end > 0 && std::str::from_utf8(&bytes[..end]).is_err() {
-            end -= 1;
+        let end = limit.min(bytes.len());
+        match std::str::from_utf8(&bytes[..end]) {
+            Ok(_) => end,
+            Err(e) => {
+                if e.error_len().is_none() {
+                    e.valid_up_to().min(end)
+                } else {
+                    end
+                }
+            }
         }
-        end
     }
 
     /// 輸入驗證：僅 http/https、無 userinfo、有主機（FR-193-02，AC-193-04）。
@@ -185,6 +225,7 @@ impl WebFetchTool {
             let response = client
                 .get(&current)
                 .header(reqwest::header::USER_AGENT, USER_AGENT)
+                .header(reqwest::header::ACCEPT, ACCEPT_HEADER)
                 .send()
                 .await
                 .map_err(|e| Self::request_error(&current, e))?;
@@ -208,7 +249,10 @@ impl WebFetchTool {
                 let current_host = parsed.host_str().unwrap_or("");
                 if next_host != current_host {
                     // 換主機：不跟隨，回傳 redirect URL 讓模型重新呼叫（並再次經過權限判斷）。
-                    return Ok(FetchStep::Redirect(next_url.to_string()));
+                    // 回傳前清掉使用者資訊（帳號/密碼），保留 query 字串（安全條件）。
+                    return Ok(FetchStep::Redirect(Self::sanitize_redirect_url(
+                        &next_url.to_string(),
+                    )));
                 }
                 current = next_url.to_string();
                 continue;
@@ -240,16 +284,7 @@ impl WebFetchTool {
             }
             let bytes = total;
 
-            let body = if truncated {
-                // 在 byte 上限內找最後一個有效的 UTF-8 字元邊界，避免截斷多位元組字元
-                // 導致 `String::from_utf8` 失敗並誤回「binary or unsupported content type」（FR-193-02）。
-                let end = Self::utf8_boundary(&buf, bytes_limit);
-                &buf[..end]
-            } else {
-                &buf
-            };
-
-            let text = Self::convert_content(&content_type, body)?;
+            let text = Self::convert_and_truncate(&content_type, &buf, truncated, bytes_limit)?;
 
             return Ok(FetchStep::Done(FetchResult {
                 url: url.to_string(),
@@ -257,15 +292,34 @@ impl WebFetchTool {
                 status,
                 content_type,
                 bytes,
-                text: if truncated {
-                    format!("{text}... [body truncated at {bytes_limit} bytes]")
-                } else {
-                    text
-                },
+                text,
             }));
         }
 
         Err(anyhow::anyhow!("too many redirects (limit {MAX_REDIRECTS})"))
+    }
+
+    /// 在 byte 上限內以 UTF-8 邊界截斷本體、轉換內容，並標註是否截斷（FR-193-02／03）。
+    fn convert_and_truncate(
+        content_type: &Option<String>,
+        body: &[u8],
+        truncated: bool,
+        bytes_limit: usize,
+    ) -> Result<String, anyhow::Error> {
+        let body = if truncated {
+            // 在 byte 上限內找最後一個有效的 UTF-8 字元邊界，避免截斷多位元組字元
+            // 導致 `String::from_utf8` 失敗並誤回「binary or unsupported content type」。
+            let end = Self::utf8_boundary(body, bytes_limit);
+            &body[..end]
+        } else {
+            body
+        };
+        let text = Self::convert_content(content_type, body)?;
+        if truncated {
+            Ok(format!("{text}... [body truncated at {bytes_limit} bytes]"))
+        } else {
+            Ok(text)
+        }
     }
 
     /// 內容協商與 HTML→文字（FR-193-03）。
@@ -291,15 +345,6 @@ impl WebFetchTool {
         }
     }
 
-    /// 將 `prompt` 與頁面文字組合為答案（直接模式，FR-193-01(b)）。
-    /// subagent 不可用時由主模型直接讀頁，此處回傳頁面文字作為答案。
-    fn make_answer(prompt: &str, text: &str) -> String {
-        if prompt.is_empty() {
-            text.to_string()
-        } else {
-            format!("Prompt: {prompt}\n\n{text}")
-        }
-    }
 }
 
 #[async_trait]
@@ -340,7 +385,6 @@ impl Tool for WebFetchTool {
         let url = args.get("url").and_then(|v| v.as_str()).ok_or_else(|| {
             anyhow::anyhow!("missing or invalid 'url' argument")
         })?;
-        let prompt = args.get("prompt").and_then(|v| v.as_str()).unwrap_or("");
 
         Self::validate_url(url)?;
 
@@ -377,7 +421,6 @@ impl Tool for WebFetchTool {
                     "content_type": result.content_type,
                     "via": "direct",
                     "text": result.text,
-                    "answer": Self::make_answer(prompt, &result.text),
                 }))
             }
             FetchStep::Redirect(next_url) => Ok(json!({
@@ -448,8 +491,10 @@ fn remove_tag_block(html: &str, tag: &str) -> String {
                     }
                     continue;
                 }
-                // 非境界比對（例如 `<style-x>` 中的 `<style`）：跳過此比對並繼續掃描，
-                // 不得中斷整個區塊移除。
+                // 非境界比對（例如 `<style-x>` 中的 `<style`）：先把 `<tag` 之前的文字
+                // 寫進輸出，再跳過此比對並繼續掃描，不得中斷整個區塊移除，也不得
+                // 丟掉該標籤前的正文（FR-193-03）。
+                out.push_str(&html[search_from..abs]);
                 search_from = abs + open.len();
                 continue;
             }

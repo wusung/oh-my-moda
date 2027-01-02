@@ -2027,6 +2027,7 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 
   - deny 優先於所有允許清單，在 `bypassPermissions` 模式下也有效。
   - `WebFetch(domain:*)` 寫在 allow 對沙箱網路沒有作用；`domain:*` 寫在 deny 會拒絕所有主機。
+  - 含使用者資訊的網址（`https://user:pass@host/`）會被直接拒絕；錯誤訊息只顯示主機與路徑，不會洩漏帳號密碼或查詢字串（AC-193-04）。
   - 在 WebFetch 的詢問中選「不再詢問」所儲存的規則，也會允許沙箱命令連線到該主機。
   - `strictAllowlist` 生效時不採用專案設定的 allow 規則；`allowManagedDomainsOnly` 生效時只採用 managed 的 allow 規則。deny 規則不受影響。
 - **`network.allowedDomains`**：允許連線的網域。寫法：完整主機名稱只符合該主機；`*.example.com` 只符合子網域，不符合 apex；可加 `:port`；IPv6 寫成 `[::1]`。
