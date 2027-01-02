@@ -31,3 +31,5 @@ $(git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-440-swe-20263029 log --oneline 
 - 既有 D 測試不回歸：d133_auto_order 11 passed（run 53238209325）、d134_symlink_scope 4 passed（run 53236671620）、d148_ 23 passed（run 53238443832）、d184_file_change_prompt 13 passed（run 53237654602，含 symbolic_link_shows_the_real_file）。
 
 本次僅修 SA-440 本身的問題；不觸碰「屬其他任務／阻塞於其他 REQ」條件。
+
+**已合入：** PR #1230 1c4b6c99ac5713f33f48094b890ec223f9f48f7d（pr_merge.py）
