@@ -1,5 +1,6 @@
 use super::PluginDirs;
 use crate::mcp::{McpServer, McpServerEntry};
+use crate::mcp_source::McpSource;
 use serde_json::{json, Value};
 
 fn dirs(plugin: &str) -> PluginDirs {
@@ -16,7 +17,7 @@ fn from_plugin(plugin: &str, value: Value) -> McpServer {
 }
 
 fn other(value: Value) -> McpServer {
-    McpServer::new("s", entry(value), &crate::mcp_expand::server_vars(), "user")
+    McpServer::new("s", entry(value), &crate::mcp_expand::server_vars(), "user", McpSource::User)
 }
 
 #[test]

@@ -26,7 +26,8 @@
    "config/rm_guard/install.rs": [1, "執行 ommd 自己安裝的 rm 攔截程式"],
    "config/shell.rs": [3, "shell 的組成；命令由呼叫者判斷後傳入"],
    "hooks/hook/spawn.rs": [2, "hook 命令，由 hook_policy 過濾"],
-   "mcp/connection.rs": [1, "MCP 伺服器，由允許與封鎖清單及信任判斷過濾"]
+   "mcp/connection.rs": [1, "MCP 伺服器，由允許與封鎖清單及信任判斷過濾"],
+   "mcp/headers_helper.rs": [1, "headersHelper 執行器（REQ-396）：sh -c 執行使用者設定的命令，由呼叫端依來源與資料夾信任判斷後呼叫；僅此一處行程啟動入口"]
   }
  },
  "shell-launcher": {
