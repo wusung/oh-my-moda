@@ -104,6 +104,14 @@ impl Transport {
         }
     }
 
+    pub(crate) fn take_prompts_changed(&self) -> bool {
+        match self {
+            Self::Stdio(conn) => conn.take_prompts_changed(),
+            Self::Http(conn) => conn.take_prompts_changed(),
+            Self::Ws(conn) => conn.take_prompts_changed(),
+        }
+    }
+
     pub(crate) fn redact_value(&self, value: &mut Value) {
         match self {
             Self::Stdio(conn) => conn.redact_value(value),

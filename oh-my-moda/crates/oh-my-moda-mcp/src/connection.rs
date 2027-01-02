@@ -38,6 +38,8 @@ pub(crate) struct StdioConnection {
     closed: Arc<AtomicBool>,
     /// Set by the reader on `notifications/tools/list_changed`.
     tools_changed: Arc<AtomicBool>,
+    /// Set by the reader on `notifications/prompts/list_changed`.
+    prompts_changed: Arc<AtomicBool>,
     stderr: StderrTail,
     /// Replaces expanded `${VAR}` values in text the server sent (REQ-299).
     redactor: Redactor,
@@ -96,7 +98,8 @@ impl StdioConnection {
         let stdin = Arc::new(Mutex::new(Some(stdin)));
         let pending = Arc::new(std::sync::Mutex::new(Pending::default()));
         let tools_changed = Arc::new(AtomicBool::new(false));
-        let notifications = reader::Notifications { server: server.to_string(), sink, tools_changed: tools_changed.clone() };
+        let prompts_changed = Arc::new(AtomicBool::new(false));
+        let notifications = reader::Notifications { server: server.to_string(), sink, tools_changed: tools_changed.clone(), prompts_changed: prompts_changed.clone() };
         let closed = Arc::new(AtomicBool::new(false));
         let reader = tokio::spawn(reader::run(
             stdout,
@@ -114,6 +117,7 @@ impl StdioConnection {
             next_id: AtomicU64::new(1),
             closed,
             tools_changed,
+            prompts_changed,
             stderr,
             redactor: expanded.redactor().clone(),
             modern: false,
@@ -164,6 +168,10 @@ impl StdioConnection {
 
     pub(crate) fn take_tools_changed(&self) -> bool {
         self.tools_changed.swap(false, Ordering::SeqCst)
+    }
+
+    pub(crate) fn take_prompts_changed(&self) -> bool {
+        self.prompts_changed.swap(false, Ordering::SeqCst)
     }
 
     /// Send a JSON-RPC request and wait (bounded by `timeout`) for its result.

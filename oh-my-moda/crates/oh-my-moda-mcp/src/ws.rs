@@ -75,7 +75,7 @@ impl WsConnection {
 
     fn start(name: &str, socket: Socket, clean: Arc<Sanitizer>, sink: Option<McpEventSink>) -> Self {
         let (outgoing, queue) = mpsc::unbounded_channel();
-        let notifications = Notifications { server: name.to_string(), sink, tools_changed: Arc::default() };
+        let notifications = Notifications { server: name.to_string(), sink, tools_changed: Arc::default(), prompts_changed: Arc::default() };
         let shared = Arc::new(Shared { pending: Mutex::default(), notifications, closed: AtomicBool::new(false) });
         // 背景工作只持有弱參照，否則連線釋放後佇列不會關閉。
         let task = tokio::spawn(run(socket, queue, outgoing.downgrade(), shared.clone()));
@@ -88,6 +88,10 @@ impl WsConnection {
 
     pub(crate) fn take_tools_changed(&self) -> bool {
         self.shared.notifications.tools_changed.swap(false, Ordering::SeqCst)
+    }
+
+    pub(crate) fn take_prompts_changed(&self) -> bool {
+        self.shared.notifications.prompts_changed.swap(false, Ordering::SeqCst)
     }
 
     /// 遮蔽字串中的展開值與標頭值。

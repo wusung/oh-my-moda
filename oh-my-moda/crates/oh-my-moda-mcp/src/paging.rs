@@ -31,6 +31,12 @@ impl McpClient {
         self.retried_list("resources/list", "resources", self.timeouts().request, "MCP_TOOL_TIMEOUT").await
     }
 
+    /// Every prompt of the server, following `nextCursor` to the end. Bounded by the
+    /// startup timeout (`MCP_TIMEOUT`) (FR-314-06).
+    pub async fn list_prompts(&self) -> Result<Vec<Value>> {
+        self.list_all("prompts/list", "prompts", self.timeouts().startup, "MCP_TIMEOUT").await.map_err(retry::strip)
+    }
+
     /// Every event the server offers through `events/list`. A server that does
     /// not offer the events extension returns an empty list without sending any
     /// request (REQ-261 FR-261-08, lead 裁決 1).

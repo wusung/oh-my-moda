@@ -19,6 +19,7 @@ mod events;
 mod instructions;
 mod interaction;
 mod naming;
+mod prompts;
 mod resources;
 mod result_limit;
 mod server_tool;
