@@ -24,3 +24,9 @@
 **來源：** 推進器：分支 `SA-448-swe-20262796` 的 PR #1202 第 6 次退回：merge-guard FAIL
 **先前退回的 head：** 1e9507e6a1c4、469ab0f13382、68ece0cd680b、f74f6064613e、fa02528d5b6d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-448-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head b7ba2189b8c1bc6dc2aa633cac83c8664ba520a3）
+**來源：** 推進器：分支 `SA-448-swe-20262796` 的 PR #1202 第 7 次退回：merge-guard FAIL
+**先前退回的 head：** 1e9507e6a1c4、469ab0f13382、68ece0cd680b、c5bd4fd0dafb、f74f6064613e、fa02528d5b6d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-448-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** b7ba2189b8c1bc6dc2aa633cac83c8664ba520a3 續做|作廢|排除 <理由>`；只對 head b7ba2189b8c1 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
