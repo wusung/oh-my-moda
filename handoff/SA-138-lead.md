@@ -67,3 +67,5 @@ REQ-129 末節是正本，與規格不同處以它為準：
 
 `2778a4d742` 上 `sa138_` 4 通過、1 失敗（run 53025806052）；其餘四組通過。
 失敗：`sa138_hook_heartbeat::sends_only_for_main_conversation_events`（`sa138_hook_heartbeat.rs:77`）「每個事件的 hook 都要有執行」，期望含 `SubagentStart`，實際集合沒有它。先查是 hook 沒觸發（產品）還是測試設定問題；不得刪掉該斷言。修好後併 main，`quick_test` 通過再 `task_pr.py open SA-138`。worktree 沿用 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-138-swe-20262788`。
+
+**Done：** 已派 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-138-swe-20263027.md`。
