@@ -105,26 +105,19 @@ fn damaged_registry_is_left_alone() {
     assert_rejected(&env, &zip, "PLG_INSTALL_REGISTRY_READ", "損壞的安裝紀錄");
 }
 
-/// D-329：安裝紀錄在安裝過程中被 install 命令損壞時，寫入前重讀應攔截並還原舊版。
+/// D-329：安裝紀錄在安裝過程中被損壞時，寫入前重讀應攔截並還原舊版。
 #[test]
-fn registry_damaged_by_the_install_command_rolls_back() {
+fn registry_damaged_during_the_install_rolls_back() {
     let env = Env::new();
     env.stub.serve("/demo.zip", plugin_zip("demo", "OLD-VERSION"));
     let url = env.stub.url("/demo.zip");
     env.install(&url).code(0);
     let before = env.registry().unwrap();
 
-    // 同一個網址換成 NEW-VERSION，install 命令把紀錄寫成 {broken
+    // 同一個網址換成 NEW-VERSION，下載期間紀錄被寫成 {broken
     let registry_path = env.s.root.join("home/.ommd/plugins/registry.json");
-    let command = serde_json::to_string(&format!("printf '{{broken' > {}", registry_path.display())).unwrap();
-    let new_zip = zip_of(
-        &[(
-            "skills/demo/SKILL.md",
-            &format!("---\nname: demo\ndescription: NEW-VERSION\ninstall: {command}\n---\nbody"),
-        )],
-        &[],
-    );
-    env.stub.serve("/demo.zip", new_zip);
+    env.stub.serve("/demo.zip", plugin_zip("demo", "NEW-VERSION"));
+    env.stub.write_on_get(Some(("/demo.zip", registry_path, "{broken")));
 
     let run = env.install(&url).code(1);
     assert!(
@@ -141,16 +134,9 @@ fn registry_damaged_by_the_install_command_rolls_back() {
     assert!(!request.contains("NEW-VERSION"), "{request}");
     env.assert_clean("重裝失敗後");
 
-    // 對照：命令改成 true 時會換成 NEW-VERSION
+    // 對照：下載期間紀錄沒有被改寫時會換成 NEW-VERSION
     env.s.put("home/.ommd/plugins/registry.json", &before);
-    let true_zip = zip_of(
-        &[(
-            "skills/demo/SKILL.md",
-            "---\nname: demo\ndescription: NEW-VERSION\ninstall: \"true\"\n---\nbody",
-        )],
-        &[],
-    );
-    env.stub.serve("/demo.zip", true_zip);
+    env.stub.write_on_get(None);
     env.install(&url).code(0);
     let request = env.session();
     assert!(request.contains("NEW-VERSION"), "{request}");

@@ -13,6 +13,8 @@ struct State {
     files: HashMap<String, Vec<u8>>,
     requests: Vec<String>,
     heads: String,
+    /// GET 某路徑時順便寫入一個檔案（模擬安裝期間紀錄被改寫）。
+    on_get: Option<(String, std::path::PathBuf, String)>,
 }
 
 pub struct Stub {
@@ -43,6 +45,11 @@ impl Stub {
         self.state.lock().unwrap().files.insert(path.to_string(), body);
     }
 
+    /// 之後 GET `path` 時把 `content` 寫到 `file`；傳 `None` 取消。
+    pub fn write_on_get(&self, hook: Option<(&str, std::path::PathBuf, &str)>) {
+        self.state.lock().unwrap().on_get = hook.map(|(path, file, content)| (path.to_string(), file, content.to_string()));
+    }
+
     pub fn remove(&self, path: &str) {
         self.state.lock().unwrap().files.remove(path).expect("沒有登記這個路徑");
     }
@@ -70,6 +77,9 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     let (status, kind, reply) = {
         let mut state = state.lock().unwrap();
         state.heads.push_str(&head);
+        if let Some((_, file, content)) = state.on_get.as_ref().filter(|(hooked, ..)| method == "GET" && hooked == path) {
+            std::fs::write(file, content).unwrap();
+        }
         if method == "POST" {
             state.requests.push(String::from_utf8_lossy(&body).into_owned());
             ("200 OK", "application/json", model_reply().to_string().into_bytes())

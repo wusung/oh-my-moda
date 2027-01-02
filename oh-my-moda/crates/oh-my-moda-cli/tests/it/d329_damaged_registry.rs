@@ -167,33 +167,28 @@ fn normal_registry_installs_all_sources() {
     }
 }
 
-/// 本地外掛的 install 命令不應執行；git 來源不應 clone。
+/// 紀錄損壞時在取得外掛前停止：本機外掛不讀取（不列出 install 命令），git 來源不 clone。
 #[test]
 fn nothing_runs_when_the_registry_is_damaged() {
     let env = Env::new();
-    let marker = env.s.root.join("tmp").join("install-marker");
+    let plugin = env.plugin_with_install("demo", "true d329-probe");
 
     // 損壞的紀錄
     env.set_registry("{not json");
-
-    // 本地外掛的 install 命令寫標記檔
-    let command = serde_json::to_string(&format!("touch {}", marker.display())).unwrap();
-    let plugin = env.plugin_with_install("demo", &command);
     let run = env.install(&plugin).code(1);
     assert!(
         run.stderr.contains("PLG_INSTALL_REGISTRY_READ"),
         "{}",
         run.stderr
     );
-    assert!(!marker.exists(), "損壞時標記檔不應建立\n{}", run.all());
+    assert!(!run.stderr.contains("d329-probe"), "損壞時不應讀取外掛\n{}", run.all());
 
-    // 對照：紀錄正常 → 標記檔存在
-    fs::remove_file(&marker).ok();
+    // 對照：紀錄正常 → 讀取外掛並列出命令
     env.set_registry(
         &json!({"plugins": []}).to_string(),
     );
     let run = env.install(&plugin).code(0);
-    assert!(marker.exists(), "正常時標記檔應建立\n{}", run.all());
+    assert!(run.stderr.contains("d329-probe"), "{}", run.all());
 
     // git 來源在紀錄損壞時 plugins/git 不應存在
     env.s.publish("demo-git", "v1");
@@ -211,42 +206,4 @@ fn nothing_runs_when_the_registry_is_damaged() {
     env.set_registry(&json!({"plugins": []}).to_string());
     let run = env.install("https://github.com/owner/demo-git.git").code(0);
     assert!(git_dir.exists(), "正常時 git 安裝目錄應建立\n{}", run.all());
-}
-
-/// 外掛的 install 命令把安裝紀錄改寫成 `{broken`：寫入前重讀應攔截，registry 內容不變。
-#[test]
-fn a_registry_damaged_during_install_is_not_overwritten() {
-    let env = Env::new();
-    let registry_path = env.s.root.join("home/.ommd/plugins/registry.json");
-
-    // 正常的安裝紀錄，含一筆 kept
-    env.set_registry(
-        &json!({"plugins": [{"name": "kept", "version": "", "enabled": true, "source": "default", "installed_at": "1"}]}).to_string(),
-    );
-
-    // 安裝命令會把紀錄寫成 {broken（絕對路徑，YAML 值以 serde_json::to_string 產生）
-    let command =
-        serde_json::to_string(&format!("printf '{{broken' > {}", registry_path.display())).unwrap();
-    let plugin = env.plugin_with_install("demo", &command);
-
-    let run = env.install(&plugin).code(1);
-    assert!(
-        run.stderr.contains("PLG_INSTALL_REGISTRY_READ"),
-        "{}",
-        run.stderr
-    );
-    assert_eq!(env.registry(), "{broken", "registry 內容應仍是 {{broken\n{}", run.all());
-    assert!(!run.stdout.contains("已安裝"), "{}", run.stdout);
-
-    // 對照：命令改成 true → 正常安裝
-    env.set_registry(
-        &json!({"plugins": [{"name": "kept", "version": "", "enabled": true, "source": "default", "installed_at": "1"}]}).to_string(),
-    );
-    let command = serde_json::to_string("true").unwrap();
-    let plugin = env.plugin_with_install("demo-true", &command);
-    let run = env.install(&plugin).code(0);
-    assert!(run.stdout.contains("已安裝並啟用"), "{}", run.all());
-    let entries: Value = serde_json::from_str(&env.registry()).unwrap();
-    let plugins = entries["plugins"].as_array().unwrap();
-    assert_eq!(plugins.len(), 2, "對照：應有兩筆\n{}", run.all());
 }

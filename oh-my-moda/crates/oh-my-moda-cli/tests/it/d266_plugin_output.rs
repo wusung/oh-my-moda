@@ -1,4 +1,4 @@
-//! D-266：外掛欄位印到終端機前跳脫控制字元；安裝時記錄清單的版本；`update` 回報失敗的 install 命令。
+//! D-266：外掛欄位印到終端機前跳脫控制字元；安裝時記錄清單的版本。
 #![cfg(target_os = "linux")]
 
 #[allow(dead_code)]
@@ -166,43 +166,4 @@ fn missing_version_is_not_shown() {
         let list = s.ommd(&["plugin", "list"]).code(0);
         assert!(line(&list, "demo").contains("- demo [enabled]"), "{manifest}：{}", list.stdout);
     }
-}
-
-/// 發布 `demo`；`install` 為外掛宣告的命令。
-fn publish_with_command(s: &Sandbox, version: &str, install: &str) {
-    s.put(&format!("mirror/work-demo/{PLUGIN}"), json!({"name": "demo", "version": version}));
-    let install = serde_json::to_string(install).unwrap();
-    let text = format!("---\nname: tool\ndescription: d\ninstall: {install}\n---\n{version}");
-    s.put("mirror/work-demo/skills/tool/SKILL.md", text);
-    s.publish("demo", version);
-}
-
-/// 失敗的命令要說明，但更新已完成：結束碼與 `plugin install` 相同，版本與檔案都是新的。
-#[test]
-fn update_reports_the_failed_install_command() {
-    let s = Sandbox::new();
-    publish_with_command(&s, "1", "true");
-    s.ommd(&["plugin", "install", "owner/demo"]).code(0);
-    publish_with_command(&s, "2", "false d266-marker\u{1b}[31m");
-    for args in [&["plugin", "update", "demo"][..], &["plugin", "update"]] {
-        let run = s.ommd(args).code(0);
-        let warning = run.stderr.lines().find(|l| l.contains("false d266-marker")).unwrap_or_else(|| panic!("{}", run.all()));
-        assert!(warning.contains("失敗") && warning.contains("demo"), "{warning}");
-        assert_clean(&run, "update");
-        assert!(run.stdout.contains("已更新"), "{}", run.stdout);
-        assert_eq!(installed_version(&s), "2");
-    }
-    // 對照：同一個外掛以 `plugin install` 安裝的結束碼。
-    let report = s.ommd(&["plugin", "install", "--json", "owner/demo"]).code(0).stdout;
-    assert_eq!(serde_json::from_str::<Value>(&report).unwrap()["commandFailed"], true);
-}
-
-#[test]
-fn successful_install_command_is_not_reported() {
-    let s = Sandbox::new();
-    publish_with_command(&s, "1", "true");
-    s.ommd(&["plugin", "install", "owner/demo"]).code(0);
-    publish_with_command(&s, "2", "echo noise >&2");
-    let run = s.ommd(&["plugin", "update", "demo"]).code(0);
-    assert!(!run.stderr.contains("失敗") && !run.stderr.contains("noise"), "{}", run.stderr);
 }

@@ -317,6 +317,7 @@ mod d411_model_gate;
 // d416
 // d417
 // d418
+mod d418_plugin_install_command;
 // d419
 // d420
 mod d420_session_start_long;

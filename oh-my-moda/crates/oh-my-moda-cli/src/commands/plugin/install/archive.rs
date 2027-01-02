@@ -49,7 +49,7 @@ impl Archive {
             eprintln!("{e}");
             std::process::exit(1);
         });
-        let mut fetched = Fetched::install(path.to_string_lossy().into_owned(), &placed.skills).await;
+        let mut fetched = Fetched::new(path.to_string_lossy().into_owned(), &placed.skills);
         fetched.placed = Some(placed);
         fetched
     }

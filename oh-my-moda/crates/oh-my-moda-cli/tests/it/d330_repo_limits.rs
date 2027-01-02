@@ -218,20 +218,15 @@ fn supplier_keys_are_not_inherited_by_the_status_line() {
     assert_env(&sb.path("status.env"), None);
 }
 
-/// AC-323-28：不開啟會話的命令（MCP 健康檢查、外掛安裝命令）。
+/// AC-323-28：不開啟會話的命令（MCP 健康檢查）。
 #[test]
 fn supplier_keys_are_not_inherited_outside_a_session() {
     let sb = sandbox(json!({}));
     let server = json!({"type": "stdio", "command": "sh", "args": ["-c", dump(&sb, "health.env")], "approved": true});
     write(&sb, "home/.claude.json", &json!({"mcpServers": {"t": server}}).to_string());
-    let skill = format!("---\nname: d330-plugin\ndescription: d\ninstall: {}\n---\nbody\n", dump(&sb, "install.env"));
-    write(&sb, "d330-plugin/SKILL.md", &skill);
-    let plugin = sb.path("d330-plugin").display().to_string();
-    for (args, file) in [(["mcp", "get", "t"].as_slice(), "health.env"), (&["plugin", "install", "--json", &plugin], "install.env")] {
-        let mut cmd = command(&sb, 9, args);
-        cmd.env("OMMD_API_KEY", KEY);
-        let out = assert_cmd::Command::from_std(cmd).write_stdin("").timeout(Duration::from_secs(60)).output().unwrap();
-        assert!(sb.path(file).exists(), "{args:?} 沒有執行命令：{}", String::from_utf8_lossy(&out.stderr));
-        assert_env(&sb.path(file), None);
-    }
+    let mut cmd = command(&sb, 9, &["mcp", "get", "t"]);
+    cmd.env("OMMD_API_KEY", KEY);
+    let out = assert_cmd::Command::from_std(cmd).write_stdin("").timeout(Duration::from_secs(60)).output().unwrap();
+    assert!(sb.path("health.env").exists(), "沒有執行健康檢查：{}", String::from_utf8_lossy(&out.stderr));
+    assert_env(&sb.path("health.env"), None);
 }
