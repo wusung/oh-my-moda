@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-150-swe-20263041` 的 PR #1231 第 4 次退回：CI FAIL（run 53242060830）
 **先前退回的 head：** 681acc16fdeb、aa284b02827d、c8e00fa321e1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head ad5ca89e2ca8820e7274c04a68b557652015a98e）
+**來源：** 推進器：分支 `SA-150-swe-20263041` 的 PR #1231 第 5 次退回：與 main 衝突
+**先前退回的 head：** 246c3fe685a8、681acc16fdeb、aa284b02827d、c8e00fa321e1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
