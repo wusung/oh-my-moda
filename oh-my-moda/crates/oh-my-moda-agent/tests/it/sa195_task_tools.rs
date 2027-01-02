@@ -1,12 +1,14 @@
 //! SA-195：TaskCreate／TaskGet／TaskUpdate／TaskList 工具與持久化（REQ-195 第 1 批）。
 //! 前綴 sa195_；改環境變數（HOME）的第一行 isolated!()；本機 stub HOME。
 
+use async_trait::async_trait;
+use futures::Stream;
 use oh_my_moda_agent::tool::task::{
     task_create::TaskCreate, task_get::TaskGet, task_list::TaskList, task_update::TaskUpdate,
 };
 use oh_my_moda_agent::tool::Tool;
-use oh_my_moda_model::traits::{Generation, Model};
-use serde_json::json;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -17,18 +19,14 @@ struct AgentModel;
 
 #[async_trait]
 impl Model for AgentModel {
-    async fn generate(
-        &self,
-        _: &str,
-        _: Option<Vec<serde_json::Value>>,
-    ) -> anyhow::Result<Generation> {
+    async fn generate(&self, _: &str, _: Option<Vec<Value>>) -> anyhow::Result<Generation> {
         anyhow::bail!("registration test does not call the model")
     }
     async fn stream(
         &self,
         _: &str,
-        _: Option<Vec<serde_json::Value>>,
-    ) -> anyhow::Result<Pin<Box<dyn futures::Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>> {
+        _: Option<Vec<Value>>,
+    ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
         anyhow::bail!("registration test does not call the model")
     }
 }
