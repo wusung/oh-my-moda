@@ -67,7 +67,7 @@ fn write_skill(
 /// HOME 指向 `home`，目前目錄指向 `cwd`（須不在任何 git  repo 內，否則
 /// `project_dirs` 會沿著 ancestry 往上掃到真正的 repo）。
 fn env_for(home: &std::path::Path, cwd: &std::path::Path) {
-    std::env::set_var("HOME", home);
+    unsafe { std::env::set_var("HOME", home) };
     std::env::set_current_dir(cwd).unwrap();
 }
 
@@ -78,9 +78,10 @@ fn make_agent() -> Agent {
     Agent::new(Arc::new(MockModel), Arc::new(settings))
 }
 
-fn available(agent: &mut Agent) -> String {
+async fn available(agent: &mut Agent) -> String {
     agent
         .handle_slash_command("/skill available")
+        .await
         .unwrap()
         .unwrap()
 }
@@ -94,7 +95,7 @@ async fn user_skill_is_listed_d373() {
     write_skill(home.path().join(".claude/skills"), "u", "user skill u", None);
 
     let mut agent = make_agent();
-    let out = available(&mut agent);
+    let out = available(&mut agent).await;
     assert!(out.contains("u - user skill u"), "user skill should be listed: {out}");
     assert!(out.contains("[prompt] (") && out.contains(".claude/skills"), "{out}");
 }
@@ -108,7 +109,7 @@ async fn project_skill_is_listed_d373() {
     write_skill(proj.path().join(".claude/skills"), "p", "project skill p", None);
 
     let mut agent = make_agent();
-    let out = available(&mut agent);
+    let out = available(&mut agent).await;
     assert!(out.contains("p - project skill p"), "project skill should be listed: {out}");
 }
 
@@ -122,7 +123,7 @@ async fn same_name_listed_once_d373() {
     write_skill(proj.path().join(".claude/skills"), "shared", "project copy", None);
 
     let mut agent = make_agent();
-    let out = available(&mut agent);
+    let out = available(&mut agent).await;
     let count = out.split("shared -").count() - 1;
     assert_eq!(count, 1, "same name should appear once: {out}");
 }
@@ -137,7 +138,7 @@ async fn two_names_listed_twice_d373() {
     write_skill(proj.path().join(".claude/skills"), "p", "project p", None);
 
     let mut agent = make_agent();
-    let out = available(&mut agent);
+    let out = available(&mut agent).await;
     assert!(out.contains("u - user u"), "{out}");
     assert!(out.contains("p - project p"), "{out}");
     let count = out.split(" - ").count();
@@ -156,7 +157,7 @@ async fn renamed_project_skill_not_listed_under_old_name_d373() {
     std::fs::rename(&pdir, &renamed).unwrap();
 
     let mut agent = make_agent();
-    let out = available(&mut agent);
+    let out = available(&mut agent).await;
     assert!(!out.contains("\np -"), "old name should not be listed: {out}");
     assert!(out.contains("skillz - project p"), "renamed skill listed under new name: {out}");
 }
@@ -171,7 +172,7 @@ async fn discover_false_not_listed_d373() {
 
     let mut agent = make_agent();
     agent.skill_manager.discover = false;
-    let out = available(&mut agent);
+    let out = available(&mut agent).await;
     assert!(!out.contains("u -"), "discover=false should not list user skill: {out}");
 }
 
@@ -185,7 +186,7 @@ async fn bare_not_listed_d373() {
 
     let mut agent = make_agent();
     agent.bare = true;
-    let out = available(&mut agent);
+    let out = available(&mut agent).await;
     assert!(!out.contains("u -"), "bare mode should not list user skill: {out}");
 }
 
@@ -200,8 +201,10 @@ async fn skill_overrides_off_not_listed_d373() {
     let mut agent = make_agent();
     let mut overrides = BTreeMap::new();
     overrides.insert("u".to_string(), SkillOverride::Off);
-    agent.settings.skill_overrides = overrides;
-    let out = available(&mut agent);
+    Arc::get_mut(&mut agent.settings)
+        .unwrap()
+        .skill_overrides = overrides;
+    let out = available(&mut agent).await;
     assert!(!out.contains("u -"), "skillOverrides=off should not list: {out}");
 }
 
@@ -214,7 +217,10 @@ async fn skill_in_configured_paths_listed_d373() {
     write_skill(extra.path(), "u", "configured path skill u", None);
 
     let mut agent = make_agent();
-    agent.settings.skills.paths = vec![extra.path().to_string_lossy().to_string()];
-    let out = available(&mut agent);
+    Arc::get_mut(&mut agent.settings)
+        .unwrap()
+        .skills
+        .paths = vec![extra.path().to_string_lossy().to_string()];
+    let out = available(&mut agent).await;
     assert!(out.contains("u - configured path skill u"), "skills.paths skill should be listed: {out}");
 }
