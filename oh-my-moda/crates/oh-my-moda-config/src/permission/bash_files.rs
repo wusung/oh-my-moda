@@ -18,7 +18,7 @@ use crate::path_rules::{CommandUse, Restrictions, Roots};
 use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionsSettings;
 
-mod commands;
+pub(super) mod commands;
 
 /// 程式會寫入檔案（SA-355 B2b 規則產生共用）。只看程式、不看這次的引數：存下的規則是 `程式 …*`，
 /// 會涵蓋之後任何引數（例：`uniq f *` 之後的 `uniq f out` 會寫檔），所以只要程式可能寫檔就不提供。

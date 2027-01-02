@@ -24,6 +24,7 @@ pub mod bash_files;
 pub mod fs_command;
 mod hook_vote;
 pub mod protected;
+pub mod read_block;
 pub mod readonly;
 pub mod resolve;
 pub mod scope;

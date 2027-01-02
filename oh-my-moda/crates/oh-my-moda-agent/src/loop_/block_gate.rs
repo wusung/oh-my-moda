@@ -1,8 +1,12 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
-use super::AgenticLoop;
-use crate::tool::sandbox::consent::Consent;
+
+use super::tool_permission::{GateCtx, SyncOutcome, ToolPermission};
+use super::{file_gate, unsandboxed_gate, AgenticLoop};
+use crate::tool::sandbox::{consent::Consent, unsandboxed};
 use crate::tool::{memory_dir, output_limit, read_fence, sandbox};
+use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::block::{self, BlockContext};
+use oh_my_moda_config::permission::read_block;
 use oh_my_moda_config::permission_gate::apply_gate;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use serde_json::Value;
@@ -48,6 +52,35 @@ impl AgenticLoop {
     /// 讀取的圍欄；沒有限制時為 `None`。
     pub(super) fn read_fence(&self) -> Option<block::Fence> {
         self.with_block_context("read", block::read_fence)
+    }
+
+    /// SA-437：讀取封鎖下不能直接執行的 Bash 命令改為詢問（沒有「不再詢問」），不能問時拒絕。
+    /// allow 規則、模式、PreToolUse 的 `allow` 與分類器都不能放行；deny 與 hook 的詢問不變。
+    pub(super) fn apply_read_block(
+        &self,
+        ctx: &GateCtx,
+        settings: &Settings,
+        mode: PermissionMode,
+        prompts: PermissionPrompts,
+        outcome: SyncOutcome,
+    ) -> SyncOutcome {
+        match self.shell_read_block(ctx) {
+            Some(why) => require_ask(ctx, settings, mode, prompts, outcome, &why),
+            None => outcome,
+        }
+    }
+
+    /// 這次 Bash 呼叫依讀取封鎖需要詢問的原因；沙箱啟用時照樣檢查。
+    fn shell_read_block(&self, ctx: &GateCtx) -> Option<read_block::Why> {
+        if !block::shell_reads_blocked() {
+            return None;
+        }
+        let command = file_gate::bash_command(ctx.tool_name, &ctx.tool_args)?;
+        let fence = self.read_fence()?;
+        let inside = |path: &Path| fence.allows(path);
+        // `~` 可能以行程的 HOME 或命令自己的 HOME 展開，兩者都判斷。
+        let homes = [ctx.home.clone(), oh_my_moda_config::settings_env::command_home()];
+        homes.iter().find_map(|home| read_block::judge(ShellKind::default(), &command, &ctx.cwd, home.as_deref(), &inside))
     }
 
     /// 圍欄拒絕時回傳訊息；與權限模式、allow 規則無關。
@@ -102,6 +135,48 @@ impl AgenticLoop {
             recent_user_messages: self.recent_user_context(),
         }
     }
+}
+
+/// 把判定改為「須詢問」。原本就要詢問時保留原因（例如關鍵刪除的警告），讀取封鎖的原因附在後面。
+fn require_ask(
+    ctx: &GateCtx,
+    settings: &Settings,
+    mode: PermissionMode,
+    prompts: PermissionPrompts,
+    outcome: SyncOutcome,
+    why: &read_block::Why,
+) -> SyncOutcome {
+    // HookAsk / AutoAsk 保留原決策；Deny 規則已有自己的訊息，不附 KEY；NeedsPrompt（如 plan 模式）
+    // 與 ClassifierFailed 需附上讀取封鎖的 KEY，否則 plan mode 先行的詢問會蓋掉 read block 的原因，
+    // 且 auto 不得代答。
+    let (earlier, deny_keeps) = match outcome {
+        SyncOutcome::Ready(ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_)) => return outcome,
+        SyncOutcome::Ready(ToolPermission::Deny(reason)) => (Some(reason), true),
+        SyncOutcome::Ready(ToolPermission::NeedsPrompt(reason, _) | ToolPermission::ClassifierFailed(reason)) => (Some(reason), false),
+        SyncOutcome::Ready(ToolPermission::Allow) | SyncOutcome::Classify(..) => (None, false),
+    };
+    // 原本的原因已含沙箱外執行的標示，不重複加
+    let label = earlier.is_none() && unsandboxed::requested(ctx.tool_name, &ctx.tool_args);
+    let reason = if deny_keeps {
+        earlier.unwrap_or_else(|| why.to_string())
+    } else {
+        match earlier {
+            Some(earlier) => format!("{earlier}; {why}"),
+            None => why.to_string(),
+        }
+    };
+    // plan 模式下頭端（headless / `-p`）不能互動詢問，read block 的詢問即直接拒絕，
+    // 訊息保留讀取封鎖原因（KEY），不可交給 auto 分類器代答。
+    let never_asks = mode == PermissionMode::DontAsk
+        || prompts == PermissionPrompts::Deny
+        || (settings.permissions.headless && mode == PermissionMode::Plan);
+    let is_deny = never_asks || settings.permissions.deny_instead_of_prompting;
+    let permission = if is_deny {
+        ToolPermission::Deny(reason)
+    } else {
+        ToolPermission::NeedsPrompt(reason, Default::default())
+    };
+    SyncOutcome::Ready(if label { unsandboxed_gate::labelled(permission) } else { permission })
 }
 
 #[cfg(test)]

@@ -117,6 +117,7 @@ impl Fx {
             unclear_rules: has_unclear_read_rule(&self.permissions),
             changed: self.changed,
             block_reads: self.block_reads,
+            plan_mode: false,
             macos: self.macos,
         })
     }

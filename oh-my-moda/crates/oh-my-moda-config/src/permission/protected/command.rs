@@ -36,7 +36,7 @@ fn mentions_removal(command: &str) -> bool {
 }
 
 /// 指令名稱：去掉目錄，並轉成小寫（macOS 的檔案系統通常不分大小寫）。
-pub(super) fn base_name(name: &str) -> String {
+pub(in crate::permission) fn base_name(name: &str) -> String {
     name.rsplit('/').next().unwrap_or_default().to_ascii_lowercase()
 }
 
@@ -205,7 +205,7 @@ fn names_of(source: &ShellWord, base: &Path) -> Vec<String> {
 }
 
 /// 供 `wrapper` 略過開頭的變數設定。
-pub(super) fn skip_assignments(words: &[ShellWord]) -> &[ShellWord] {
+pub(in crate::permission) fn skip_assignments(words: &[ShellWord]) -> &[ShellWord] {
     let n = words.iter().take_while(|w| is_assignment(w)).count();
     &words[n..]
 }

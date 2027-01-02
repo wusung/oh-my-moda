@@ -634,6 +634,7 @@ mod sa418_subagent_output_scan;
 // sa426
 // sa427
 // sa432
+mod sa437_read_block;
 // sa437
 mod sa440_target_swap;
 // sa441
