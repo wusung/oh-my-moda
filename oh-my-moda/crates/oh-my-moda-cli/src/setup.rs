@@ -17,6 +17,7 @@ pub(crate) mod custom_headers;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
+pub(crate) mod managed_gate; // D-414：managed 設定損毀時不啟動
 pub(crate) mod network_notice; // SA-376：啟動時的代理與 TLS 提示
 pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出任何請求前結束
 pub(crate) mod safe_mode_notice;

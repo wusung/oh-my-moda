@@ -226,6 +226,7 @@ pub struct Opts {
 /// 執行結果。
 pub struct Out {
     pub ok: bool,
+    pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
     /// 模型收到的 `/v1/messages` 本文。
@@ -302,6 +303,7 @@ pub fn ommd(args: &[&str], opts: Opts) -> Out {
     let requests = model.seen.lock().unwrap().clone();
     Out {
         ok: out.status.success(),
+        code: out.status.code(),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
         requests,

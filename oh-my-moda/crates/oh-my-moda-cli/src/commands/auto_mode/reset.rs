@@ -203,7 +203,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// 該設定檔的 autoMode 是否含任何非空類別。
 fn layer_has_auto_mode(path: &Path) -> bool {
-    let Ok(content) = fs::read_to_string(path) else {
+    let Ok(content) = oh_my_moda_config::link_registry::read_to_string(path) else {
         return false;
     };
     let parsed: Result<Value, anyhow::Error> = if matches!(

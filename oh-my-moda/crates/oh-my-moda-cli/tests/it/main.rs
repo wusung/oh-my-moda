@@ -310,6 +310,7 @@ mod d405_hook_if;
 // d412
 // d413
 // d414
+mod d414_managed_abort;
 // d415
 // d416
 // d417

@@ -98,7 +98,6 @@ fn restricted_modes_do_not_start_plugin_servers() {
         ("{}", &["--strict-mcp-config"][..], false),
         ("{}", &["--bare"][..], false),
         ("{}", &["--safe-mode"][..], false),
-        (r#"{"deniedMcpServers":["#, &[][..], false),
     ] {
         let sb = Sandbox::new();
         let s = Server::new(&sb, "q");
@@ -110,6 +109,19 @@ fn restricted_modes_do_not_start_plugin_servers() {
         assert_eq!((out.code, out.requests.len()), (Some(0), 2), "{args:?}：{}", out.stderr);
         assert_eq!(!s.pids().is_empty(), expected, "{managed} {args:?}：{}", out.stderr);
     }
+
+    // 損毀的 managed 設定中止啟動（D-414）：結束碼 1、不建立對話，外掛伺服器不啟動。
+    let sb = Sandbox::new();
+    let s = Server::new(&sb, "q");
+    let dir = demo(&sb, s.entry()).display().to_string();
+    write_file(&sb.path("managed.json"), r#"{"deniedMcpServers":["#);
+    let out = run(&sb, &["--plugin-dir", dir.as_str()], Vec::new(), |cmd| {
+        cmd.env("OMMD_API_KEY", "fake-key-384");
+    });
+    assert_eq!(out.code, Some(1), "{}", out.stderr);
+    assert!(out.requests.is_empty(), "{}", out.stderr);
+    assert!(out.stderr.contains("未啟動：managed 設定"), "{}", out.stderr);
+    assert!(s.pids().is_empty(), "{}", out.stderr);
 }
 
 /// T9：互動模式未信任時不啟動；信任後啟動。

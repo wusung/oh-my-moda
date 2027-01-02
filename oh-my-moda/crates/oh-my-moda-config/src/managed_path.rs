@@ -57,7 +57,8 @@ pub(crate) fn choose(system: &Path, from_env: Option<PathBuf>) -> Chosen {
 /// 只有確定不存在才算不存在。權限不足、斷掉的符號連結等都算存在，
 /// 後續讀取失敗即 fail-closed。
 pub(crate) fn is_absent(path: &Path) -> bool {
-    matches!(path.symlink_metadata(), Err(e) if e.kind() == ErrorKind::NotFound)
+    crate::managed_policy::snapshot_text(path).is_none()
+        && matches!(path.symlink_metadata(), Err(e) if e.kind() == ErrorKind::NotFound)
 }
 
 #[cfg(test)]

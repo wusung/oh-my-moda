@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use super::fallback::{effective_chain, expand_fallback_defaults};
 use super::policy_layers::{
+    admin_default_models,
     filter_reserved_denied, layer_ref, managed_enforce, resolve_available, resolve_enforce,
     resolve_managed_only_string_array, resolve_match_mode,
 };
@@ -78,6 +79,7 @@ pub(super) fn merge_and_validate(
         layer_ref(file_layer.as_ref(), |r| &r.available_models),
         &mut policy_warnings,
     );
+    settings.admin_default_models = admin_default_models(managed.as_ref());
     settings.model_policy = ModelPolicy {
         available,
         denied,

@@ -260,29 +260,32 @@ fn managed_only_is_read_from_managed_settings_only() {
     assert_eq!(Case::new(&layers).print(&[]).0, ["managed"]);
 }
 
-/// AC-167-07、14：managed 的兩個鍵不是布林 → 啟動失敗，指出檔案與鍵名，不回顯值。
+/// AC-167-07（PM 2027-01-01 修訂）：managed 的 `allowManagedHooksOnly`／`disableAllHooks` 欄非布林
+/// → 啟動照常（結束碼 0），警告指名路徑與鍵名但不回顯值，取最嚴格的值生效；
+/// `null` 視為未設，不警告也不中止；整檔非 JSON 物件才中止（見 d414）。
 #[test]
-fn invalid_managed_switch_stops_startup() {
+fn invalid_managed_switch_warns_and_starts() {
     let table = [
-        ("allowManagedHooksOnly", json!({"allowManagedHooksOnly": "D177-MARK", "disableAllHooks": false})),
-        ("allowManagedHooksOnly", json!({"allowManagedHooksOnly": "D177-MARK", "disableAllHooks": true})),
-        ("disableAllHooks", json!({"disableAllHooks": "D177-MARK"})),
-        ("disableAllHooks", json!({"disableAllHooks": null, "allowManagedHooksOnly": true})),
+        ("allowManagedHooksOnly", json!({"allowManagedHooksOnly": "D177-MARK", "disableAllHooks": false}), BY_MANAGED_ONLY, true),
+        ("disableAllHooks", json!({"disableAllHooks": "D177-MARK"}), GOAL_SET, true),
+        ("disableAllHooks", json!({"disableAllHooks": null, "allowManagedHooksOnly": true}), BY_MANAGED_ONLY, false),
     ];
-    for (key, managed) in table {
+    for (key, managed, want_goal, warns) in table {
         let case = Case::new(&Layers { managed: Some(managed), ..Default::default() });
         let path = case.managed.clone().unwrap();
-        for mode in [&["-p", "go"][..], &["--interactive"]] {
-            let out = case.command().args(case.args(mode)).output().unwrap();
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            assert_eq!(out.status.code(), Some(1), "{key} {mode:?}: {stderr}");
-            assert!(stderr.contains(&path) && stderr.contains(key), "{key} {mode:?}: {stderr}");
-            assert!(!stderr.contains("D177-MARK"), "{stderr}");
+
+        let (_tags, run) = case.print(&[]); // 結束碼 0：啟動照常
+        if warns {
+            let stderr = &run.stderr;
+            assert!(stderr.contains(&path), "{}: {}", key, stderr);
+            assert!(stderr.contains(key), "{}: {}", key, stderr);
+            assert!(!stderr.contains("D177-MARK"), "{}: {}", key, stderr);
         }
-        assert!(!case.env.path("marker").exists());
-        // 不檢查 hook 政策的指令不中止。
+
+        case.goal(&[], want_goal);
+
         let out = case.command().arg("doctor").output().unwrap();
-        assert!(out.status.success(), "{key}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{}: {}", key, String::from_utf8_lossy(&out.stderr));
     }
 }
 

@@ -105,10 +105,11 @@ fn ac08_refused_servers_are_never_connected() {
     );
     assert_eq!(stub.accepts.load(Ordering::SeqCst), 0, "serverUrl 被禁止時不得連線");
 
-    ommd(
+    let broken = ommd(
         &PRINT,
         Opts { mcp_config: Some(json!({"w": http(&url, json!({}))})), managed: Some("{not json".into()), steps: steps(), ..Default::default() },
     );
+    assert_eq!(broken.code, Some(1), "managed 設定檔損毀時中止啟動（D-414）：{}", broken.all());
     assert_eq!(stub.accepts.load(Ordering::SeqCst), 0, "managed 設定檔損毀時不得連線");
 
     let out = ommd(&PRINT, Opts { mcp_config: Some(json!({"w": http(&url, json!({}))})), steps: steps(), ..Default::default() });
