@@ -16,7 +16,8 @@ pub(super) fn build(settings: &Settings, target: &ProviderRef) -> Result<ChatCom
     let id = &target.provider;
     let provider = settings.providers.get(id).ok_or_else(|| format!("provider '{id}' is not defined"))?;
     let config = config(settings, provider, target)?;
-    Ok(ChatCompletionsModel::new(config, Some(resolver(settings, id.clone()))))
+    let client = ChatCompletionsModel::new(config, Some(resolver(settings, id.clone())));
+    Ok(client.with_model_gate(super::gate(settings)))
 }
 
 fn config(settings: &Settings, provider: &ProviderSettings, target: &ProviderRef) -> Result<ChatConfig, String> {

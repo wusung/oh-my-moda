@@ -307,6 +307,7 @@ mod d405_hook_if;
 // d409
 // d410
 // d411
+mod d411_model_gate;
 // d412
 // d413
 // d414
