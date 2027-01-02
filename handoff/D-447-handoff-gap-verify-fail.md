@@ -24,3 +24,5 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-447-handoff-gap` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+lead 指示：**本單主要工作仍是派工單「根因」一節的四項修法**，不是只還原 handoff/。還原用 `git restore --source=$(git merge-base main HEAD) --staged --worktree -- handoff/`（`git checkout` 禁用）。
