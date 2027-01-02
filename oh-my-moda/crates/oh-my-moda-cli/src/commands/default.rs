@@ -18,6 +18,7 @@ mod print_compact;
 mod print_debug;
 mod print_failure;
 mod print_local;
+mod print_mcp_prompt;
 mod print_output_style;
 mod print_prompts;
 mod print_skill;
@@ -208,6 +209,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, mcp_refusals: Mcp
         let raw_prompt = prompt_text.clone();
         if let Some(initial) = &initial_prompt {
             prompt_text = format!("{initial}\n\n{prompt_text}");
+        }
+        // REQ-314 FR-314-13：`-p` 的 `/mcp__<server>__<prompt>` 在本機執行，不送模型。
+        // 以原文判斷（initialPrompt 接在前面後不再以 /mcp__ 開頭）。
+        if print_mcp_prompt::handle(&raw_prompt, &print_agent, output_format, &make_result).await {
+            // `handle` 已輸出並 exit。
         }
         let model_name = match model_name {
             m if !m.is_empty() => m,
@@ -461,6 +467,11 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
 
 // REQ-035：`-p` stream-json `system/init` 列出所有已登記代理（內建＋自訂，AC-035-01）。
 fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_json::Value {
+    let slash_commands: Vec<String> = agent
+        .mcp
+        .iter()
+        .flat_map(|session| session.prompt_command_names())
+        .collect();
     serde_json::json!({
         "type": "system",
         "subtype": "init",
@@ -469,6 +480,7 @@ fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_
         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
         "tools": crate::tools::init_tool_names(agent),
         "agents": agent.subagent_manager.agent_type_names(),
+        "slash_commands": slash_commands,
         "claude_code_version": ommd_version(),
     })
 }

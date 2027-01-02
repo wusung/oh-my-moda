@@ -11,6 +11,11 @@ pub(super) fn report(disabled: bool, input: &str) -> bool {
 }
 
 fn message(input: &str) -> Option<String> {
+    // MCP prompt commands are never disabled by --disable-slash-commands
+    // (REQ-314 FR-314-14): they run like any other MCP prompt.
+    if input.starts_with("/mcp__") {
+        return None;
+    }
     let rest = input.strip_prefix('/')?;
     let (name, args) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
     if name.contains('/') {
