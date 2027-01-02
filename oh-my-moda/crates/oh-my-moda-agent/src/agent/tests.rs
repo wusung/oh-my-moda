@@ -449,6 +449,11 @@ fn task_tools_disabled_when_enable_tasks_is_0() {
 /// REQ-195：名稱實例化路徑（--tools / settings.tools）認得四項 Task 工具。
 #[test]
 fn task_tools_found_by_name() {
+    let _env = TASK_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        std::env::remove_var("OMD_ENABLE_TASKS");
+        std::env::remove_var("CLAUDE_CODE_ENABLE_TASKS");
+    }
     let settings = Arc::new(Settings::default());
     let manager = Arc::new(crate::subagent::SubagentManager::new(Settings::default()));
     let plan_mode = crate::plan_mode::PlanModeState::new(settings.permissions.mode);
