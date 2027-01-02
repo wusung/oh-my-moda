@@ -108,8 +108,7 @@ pub struct Agent {
     /// SA-314：過長工具輸出的存檔位置；`bind_session` 前為私有暫存目錄。
     pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
-/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
-/// EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
+/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供 EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
 fn is_non_interactive() -> bool {
     matches!(env::var("OMMD_NONINTERACTIVE"), Ok(v) if v == "1")
 }
