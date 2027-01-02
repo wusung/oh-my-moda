@@ -61,3 +61,11 @@ PR #1231 head `681acc16fdebcec3018817bd9388ea3f3223a2b3` 經審查為實作缺�
 已寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-verify-fail.md`，分類：實作缺陷；建議修正點見該單。需在原分支 `SA-150-swe-20263041` 修正、commit，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-150` 重推重新 review。不自行 gh pr merge／close。
 
 **裁決完成：** 681acc16fdebcec3018817bd9388ea3f3223a2b3 2027-01-02 08:22
+
+### 裁決：修正（寫 verify-fail＋分類）
+
+PR #1231 head `c8e00fa321e118494014a47583a6e4b01710f90c` 經審查仍為實作缺陷，不合併。review agent 發現 4 項缺陷：`judge()` 空 stdout 卻阻擋（與 `stop.rs` 空輸出視成功的先例衝突）；`top_level()` 無效 `decision` 放行且不記錄失敗（`onFailure: "block"` 不生效）；`switch_model_with_hooks` 缺 `.with_agent(a.agent_hooks())` 導致代理 PreModelSwitch 阻擋靜默失效（FR-141-01／02）；`interactive.rs` `active_session` 未重賦值，`session_id` 非當前會話（NFR-141-07）。其餘 AC 已達成（events table、8 項整合測試、23+11 單元測試、module_lint 未超上限），不影響判定。
+
+已寫入 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-verify-fail.md`（分類：實作缺陷），補入 review agent 具體缺陷。需在原分支 `SA-150-swe-20263041` 修正、commit，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-150` 重推重新 review。不自行 gh pr merge／close。
+
+**裁決完成：** c8e00fa321e118494014a47583a6e4b01710f90c 2027-01-02 11:16
