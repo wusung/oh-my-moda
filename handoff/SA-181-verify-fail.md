@@ -51,3 +51,33 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-181` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1234 CI FAIL（run 53249401907）（head 4a0d6d9f64d3bdc5eb5efc7a3d32464ed7df429c）
+**來源：** 任務分支 `SA-181-swe-20263046` 的 PR #1234 CI FAIL（run 53249401907）（head 4a0d6d9f64d3bdc5eb5efc7a3d32464ed7df429c），PR https://github.com/wusung/oh-my-moda/pull/1234
+**失敗項目**：CI FAIL（run 53249401907）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 53249401907 build cargo test 失敗但 log 沒有失敗測試或中止目標（測試編譯失敗？）
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-181` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1234 CI FAIL（run 53256355298）（head 93fd56ee49010186205c52082857294ef9478380）
+**來源：** 任務分支 `SA-181-swe-20263046` 的 PR #1234 CI FAIL（run 53256355298）（head 93fd56ee49010186205c52082857294ef9478380），PR https://github.com/wusung/oh-my-moda/pull/1234
+**失敗項目**：CI FAIL（run 53256355298）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 17 d145_env_keys::anthropic_key_is_not_sent_to_the_ommd_endpoint,d242_key_endpoint::anthropic_key::ac09_ignored_with_one_hint_and_missing_key_error,d242_key_endpoint::anthropic_key::ac10_falls_through_to_moda_key,d242_key_endpoint::anthropic_key::ac14_claude_settings_env_follows_the_same_
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-181` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #1234 與 main 衝突（head 8bbe5fa81080d6b67a7aaaba9288afe4ed285445）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-181-swe-20263046` 的 PR #1234 與 main 衝突（head 8bbe5fa81080d6b67a7aaaba9288afe4ed285445），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-181-swe-20263046 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-181-swe-20263046 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-181-swe-20263046 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-181` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

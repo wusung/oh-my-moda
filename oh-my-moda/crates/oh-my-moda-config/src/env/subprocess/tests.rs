@@ -59,7 +59,91 @@ fn ommd_self_command_keeps_sensitive_env_vars() {
         // ommd_self_command 不移除，變數不應出現在 get_envs()（未繼承時不會列出）。
         assert!(
             cmd.get_envs().all(|(k, _)| k != OsStr::new(var)),
-            "{var} should be inherited",
+            "{var} should be inherited"
         );
     }
+}
+
+/// D-368：`remove_inherited_credentials_and_custom_headers` 移除自訂標頭與金鑰，
+/// 但保留其他變數（照 CC 只在內部 git／gh 使用）。
+#[test]
+fn d368_remove_inherited_credentials_and_custom_headers() {
+    let mut cmd = Command::new("true");
+    for var in [
+        "OMMD_CUSTOM_HEADERS",
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "ANTHROPIC_API_KEY",
+        "KEPT_VAR",
+    ] {
+        cmd.env(var, "x");
+    }
+    super::remove_inherited_credentials_and_custom_headers(&mut cmd);
+    let envs: Vec<_> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_string_lossy().into_owned(), v.is_none()))
+        .collect();
+    for var in ["OMMD_CUSTOM_HEADERS", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_API_KEY"] {
+        assert!(
+            envs.iter().any(|(n, removed)| n == var && *removed),
+            "{var} should be removed: {envs:?}"
+        );
+    }
+    assert!(
+        envs.iter().any(|(n, removed)| n == "KEPT_VAR" && !*removed),
+        "KEPT_VAR should remain: {envs:?}"
+    );
+}
+
+/// D-368：`remove_custom_headers` 只移除自訂標頭，不動金鑰（內部 gh／glab 用）。
+#[test]
+fn d368_remove_custom_headers_only() {
+    let mut cmd = Command::new("true");
+    cmd.env("OMMD_CUSTOM_HEADERS", "x: 1");
+    cmd.env("ANTHROPIC_CUSTOM_HEADERS", "y: 2");
+    cmd.env("ANTHROPIC_API_KEY", "sk-secret");
+    super::remove_custom_headers(&mut cmd);
+    let envs: Vec<_> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_string_lossy().into_owned(), v.is_none()))
+        .collect();
+    assert!(
+        envs.iter().any(|(n, removed)| n == "OMMD_CUSTOM_HEADERS" && *removed),
+        "OMMD_CUSTOM_HEADERS should be removed: {envs:?}"
+    );
+    assert!(
+        envs.iter().any(|(n, removed)| n == "ANTHROPIC_CUSTOM_HEADERS" && *removed),
+        "ANTHROPIC_CUSTOM_HEADERS should be removed: {envs:?}"
+    );
+    assert!(
+        envs.iter().any(|(n, removed)| n == "ANTHROPIC_API_KEY" && !*removed),
+        "ANTHROPIC_API_KEY should remain: {envs:?}"
+    );
+}
+
+/// D-368：Bash／hook／stdio MCP 照 CC 保留自訂標頭（`sensitive_command` 不移除它們）。
+#[test]
+fn d368_sensitive_command_keeps_custom_headers() {
+    let mut cmd = Command::new("true");
+    cmd.env("OMMD_CUSTOM_HEADERS", "x: 1");
+    cmd.env("ANTHROPIC_API_KEY", "sk-secret");
+    super::remove_inherited_credentials(&mut cmd); // sensitive_command 底層行為
+    let envs: Vec<_> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_string_lossy().into_owned(), v.is_none()))
+        .collect();
+    assert!(
+        envs.iter().any(|(n, removed)| n == "OMMD_CUSTOM_HEADERS" && !*removed),
+        "OMMD_CUSTOM_HEADERS should be kept by sensitive_command: {envs:?}"
+    );
+    assert!(
+        envs.iter().any(|(n, removed)| n == "ANTHROPIC_API_KEY" && *removed),
+        "ANTHROPIC_API_KEY should be removed by sensitive_command: {envs:?}"
+    );
+}
+
+/// D-368：`internal_git_command()` 建立的是 git 命令。
+#[test]
+fn d368_internal_git_command_is_git() {
+    let cmd = super::internal_git_command();
+    assert_eq!(cmd.get_program(), OsStr::new("git"));
 }

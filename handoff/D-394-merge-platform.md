@@ -33,3 +33,5 @@ de420f7188 D-394: Glob *.txt 遞迴比對子目錄，對齊 Claude Code
 - module_lint：baseline 不變（glob.rs 未超標，glob/tests.rs 為測試檔，src 內測試區塊僅一行）。
 
 TASKPR OPEN
+
+**已合入：** PR #1201 95de0ebf133bb943a28338426930a4ed3b2507eb（pr_merge.py）
