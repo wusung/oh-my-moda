@@ -2,9 +2,9 @@
 **PR:** #1210 https://github.com/wusung/oh-my-moda/pull/1210
 **分支：** D-446-swe-20262905
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-446-swe-20262905
-**Head：** 4afe9fefd417d3b935d10bf856bce00f30ca6dff
+**Head：** 2e5121fe0ca4b3f0bca54f29853633f0417e5800
 **標題：** --dangerously-skip-permissions 生效
-**開立：** task_pr.py 2027-01-01 18:10:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 11:14:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 補上 `d446_skip_permissions.rs` 的 deny 規則測試（重推：解決與 main 衝突）
