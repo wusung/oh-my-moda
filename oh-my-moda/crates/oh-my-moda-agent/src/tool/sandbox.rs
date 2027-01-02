@@ -10,6 +10,7 @@
 use std::future::Future;
 use std::sync::{Arc, Mutex, Once};
 
+use oh_my_moda_config::env::scrub;
 use oh_my_moda_config::settings::sandbox::{is_command_excluded, SandboxSettings};
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
@@ -222,24 +223,50 @@ fn register_atexit(id: String) {
 /// `unsandboxed` 表示模型要求在沙箱外執行（`dangerouslyDisableSandbox: true`）。只有 `honored`
 /// 成立時才會離開沙箱；`refusal`（`failIfUnavailable`）維持最前面，參數不能繞過。
 /// 沙箱外執行時與沙箱未啟用時的建立方式相同（含 `memory_limit::launcher`）。
+/// FR-409-05：Linux 上 scrub 啟用時，Bash 須在獨立 PID namespace（沿用 REQ-073 bwrap
+/// 機制，`--unshare-pid`）執行，即使沙箱未啟用；無法建 namespace 時命令失敗並說明原因，
+/// 不靜默退回非隔離執行。非 Linux 僅清環境（`sensitive_command` 已處理）。
+const SCRUB_FORCE_PID_NAMESPACE: bool = cfg!(target_os = "linux");
+
 pub fn shell_command(command: &str, unsandboxed: bool) -> anyhow::Result<(std::process::Command, Option<SandboxRun>)> {
+    let force_pid_namespace = SCRUB_FORCE_PID_NAMESPACE && oh_my_moda_config::env::scrub::enabled();
+
     if let (Ok(settings), Ok(mode)) = (SETTINGS.try_with(Arc::clone), MODE.try_with(|m| *m)) {
         let sandbox = &settings.sandbox;
-        if sandbox.enabled {
+        if sandbox.enabled || force_pid_namespace {
             let availability = availability::get();
             if let Some(reason) = refusal(sandbox, availability) {
                 anyhow::bail!(reason);
             }
             // 再檢查一次 honored；不成立時照常進沙箱。
             if unsandboxed && unsandboxed::honored(sandbox) {
+                if force_pid_namespace {
+                    anyhow::bail!("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB 已啟用，Bash 需在獨立 PID namespace 執行，但模型要求沙箱外執行（dangerouslyDisableSandbox），兩者不可並存，命令未執行。");
+                }
                 return Ok(external(command));
             }
-            if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
-                let judge = JUDGE.try_with(Clone::clone).ok().flatten().map(|context| judge::Judge::new(context, command));
-                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode, judge, CONSENT.try_with(Clone::clone).unwrap_or_default())?;
-                return Ok((cmd, Some(run)));
+            let bwrap = match availability.bwrap() {
+                Some(b) => b,
+                None => {
+                    if force_pid_namespace {
+                        anyhow::bail!("無法建立獨立 PID namespace：bwrap（bubblewrap）不可用，CLAUDE_CODE_SUBPROCESS_ENV_SCRUB 已啟用，命令未執行。");
+                    }
+                    return Ok(external(command));
+                }
+            };
+            if is_command_excluded(command, &sandbox.excluded_commands) {
+                if force_pid_namespace {
+                    anyhow::bail!("命令被 sandbox.filesystem.excludedCommands 排除，無法在獨立 PID namespace 執行，CLAUDE_CODE_SUBPROCESS_ENV_SCRUB 已啟用，命令未執行。");
+                }
+                return Ok(external(command));
             }
+            let judge = JUDGE.try_with(Clone::clone).ok().flatten().map(|context| judge::Judge::new(context, command));
+            let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode, judge, CONSENT.try_with(Clone::clone).unwrap_or_default())?;
+            return Ok((cmd, Some(run)));
         }
+    }
+    if force_pid_namespace {
+        anyhow::bail!("無法取得執行設定以建立 PID namespace，CLAUDE_CODE_SUBPROCESS_ENV_SCRUB 已啟用，命令未執行。");
     }
     // 沙箱未啟用：與沙箱外執行相同（含 memory_limit::launcher）。
     Ok(external(command))
