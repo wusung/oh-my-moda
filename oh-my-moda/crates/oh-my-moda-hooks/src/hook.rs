@@ -58,6 +58,7 @@ mod permission_request;
 mod plugin;
 pub mod post_tool;
 mod pre_compact;
+pub mod pre_skill_shell;
 mod process_tree;
 mod session_end;
 mod session_start;

@@ -416,7 +416,7 @@ mod sa116_status;
 mod sa116_status_during_turn;
 mod sa118_interrupt;
 // sa120
-// sa122
+mod sa122_preskill_hook;
 mod sa124_denied_mcp_servers;
 mod sa127_hook_load_warnings;
 mod sa130_plugin_install_json;
