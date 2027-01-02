@@ -336,6 +336,7 @@ mod d428_forged_gitfile;
 // d440
 mod d440_subagent_prompt_tool;
 // d441
+mod d441_code_review_uncommitted;
 // d442
 // d443
 mod d444_plan_prompt_tool_write;

@@ -38,13 +38,13 @@ async fn ac01_code_review_and_review_alias_dispatch() {
     assert!(help.contains("/code-review"), "{help}");
 }
 
-// AC-276-02：無 target 只審已提交變更（2 個 commit 的 bug），不含未提交者。
+// AC-276-02：無 target 審已提交變更（2 個 commit 的 bug）與未提交的已追蹤改動。
 #[tokio::test]
-async fn ac02_default_target_reviews_all_commits_not_uncommitted() {
+async fn ac02_default_target_reviews_commits_and_uncommitted() {
     let (dir, m, state) = (feature_repo(), mock(), Mutex::new(SessionState::default()));
     let out = run(&ctx(&m, dir.path(), &state), &[]).await.map(|(o, _)| o).unwrap();
     assert!(out.contains("BUG one") && out.contains("BUG two"), "{out}");
-    assert!(!out.contains("BUG three"), "{out}");
+    assert!(out.contains("BUG three"), "{out}");
     assert!(out.contains("src/a/x.rs:2"), "{out}");
 }
 
@@ -169,9 +169,9 @@ async fn ac11_ultra_runs_local_ultrareview() {
 async fn max_findings_persists_until_default() {
     let (dir, m, state) = (feature_repo(), mock(), Mutex::new(SessionState::default()));
     let out = run(&ctx(&m, dir.path(), &state), &["--max-findings", "1"]).await.map(|(o, _)| o).unwrap();
-    assert!(out.contains("1 more finding(s) not shown") && !out.contains("\n2. "), "{out}");
+    assert!(out.contains("2 more finding(s) not shown") && !out.contains("\n2. "), "{out}");
     let out = run(&ctx(&m, dir.path(), &state), &[]).await.map(|(o, _)| o).unwrap();
-    assert!(out.contains("1 more finding(s) not shown"), "{out}");
+    assert!(out.contains("2 more finding(s) not shown"), "{out}");
     let out = run(&ctx(&m, dir.path(), &state), &["--max-findings", "default"]).await.map(|(o, _)| o).unwrap();
     assert!(out.contains("\n2. ") && !out.contains("not shown"), "{out}");
     assert_eq!(parse(&["--max-findings=all"]).unwrap().max_findings, Some(MaxFindings::All));
