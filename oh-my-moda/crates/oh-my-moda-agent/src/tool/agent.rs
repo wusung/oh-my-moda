@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_config::mcp_names::normalize;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings_env;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::path::PathBuf;
@@ -79,6 +80,16 @@ pub(crate) fn default_model(settings: &Settings) -> Arc<dyn Model> {
     crate::model_access::model_for(settings, &settings.model_name(), |name| {
         Arc::new(crate::model_access::anthropic(settings, name))
     })
+}
+
+/// FR-175-18：`CLAUDE_CODE_SUBAGENT_MODEL_FORCE`（OMMD_* 優先，OQ-10 核准）為 `1`/`true` 時啟用。
+fn force_env_value() -> Option<String> {
+    settings_env::effective_var("OMMD_SUBAGENT_MODEL_FORCE")
+        .or_else(|| settings_env::effective_var("CLAUDE_CODE_SUBAGENT_MODEL_FORCE"))
+}
+
+fn is_force_enabled() -> bool {
+    matches!(force_env_value().as_deref(), Some("1") | Some("true"))
 }
 
 impl AgentTool {
@@ -238,6 +249,7 @@ impl Tool for AgentTool {
 
     fn input_schema(&self) -> Value {
         let visible = self.visible_types();
+        let force = is_force_enabled();
         let mut schema = json!({
             "type": "object",
             "properties": {
@@ -278,6 +290,12 @@ impl Tool for AgentTool {
             "required": ["description", "prompt"],
             "additionalProperties": false
         });
+        // FR-175-18：_FORCE 啟用時 Agent 工具的 schema 不提供 `model` 參數。
+        if force {
+            if let Some(props) = schema.get_mut("properties").and_then(|p| p.as_object_mut()) {
+                props.remove("model");
+            }
+        }
         // 全部代理都被 deny 時不輸出空的 enum（部分模型端點拒絕空列舉，REQ-332 FR-332-09）。
         if visible.is_empty() {
             if let Some(props) = schema.get_mut("properties").and_then(|p| p.get_mut("subagent_type")).and_then(|v| v.as_object_mut()) {
@@ -348,14 +366,16 @@ impl Tool for AgentTool {
             }
         }
 
-        // Check model
-        if let Some(model) = args.get("model").and_then(|v| v.as_str()) {
-            let valid_models = ["sonnet", "opus", "haiku", "fable"];
-            if !valid_models.contains(&model) {
-                return Err(format!(
-                    "Invalid model: {}. Expected: 'sonnet', 'opus', 'haiku', or 'fable'",
-                    model
-                ));
+        // Check model（FR-175-18：_FORCE 時不提供 model 參數，略過檢查）
+        if !is_force_enabled() {
+            if let Some(model) = args.get("model").and_then(|v| v.as_str()) {
+                let valid_models = ["sonnet", "opus", "haiku", "fable"];
+                if !valid_models.contains(&model) {
+                    return Err(format!(
+                        "Invalid model: {}. Expected: 'sonnet', 'opus', 'haiku', or 'fable'",
+                        model
+                    ));
+                }
             }
         }
 
@@ -494,12 +514,19 @@ impl AgentTool {
     /// 建立子代理執行用的 Agent：解析模型、沿用父權限模式、套用代理檔的 permission_mode、
     /// 並設定子代理相關屬性（D-313、SA-381、D-084、D-292）。
     fn build_exec_subagent(&self, subagent_type: &str, model: Option<&str>) -> Result<Agent, Error> {
+        let force = is_force_enabled();
+        // FR-175-18：_FORCE 時忽略工具參數與代理定義的 model
+        let model = if force { None } else { model };
         let settings = crate::subagent::param_deny::with_rules(self.settings.as_ref().unwrap().clone(), &self.inherited_deny.lock().unwrap());
         let settings = crate::subagent::param_deny::for_type(settings, &self.subagent_manager, subagent_type);
         let agent_type = self.subagent_manager.get_agent_type(subagent_type);
-        let defined = agent_type.as_ref().map(|t| child_model::Defined { model: t.model.as_deref(), from_repo: t.from_repo }).unwrap_or_default();
+        let defined = if force {
+            child_model::Defined { model: None, from_repo: false }
+        } else {
+            agent_type.as_ref().map(|t| child_model::Defined { model: t.model.as_deref(), from_repo: t.from_repo }).unwrap_or_default()
+        };
         let session = self.model.lock().unwrap().clone();
-        let model = child_model::child_model(model, defined, session, &settings);
+        let model = child_model::child_model(model, defined, session, &settings, Some(subagent_type), force);
         let mut exec_agent = self.new_subagent(model, settings.clone()); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
         // SA-381：套用代理檔的 permission_mode、max_turns、指示檔範圍（與 agent.rs::build_exec_agent 共用 startup::apply）。
         // 內建的 explorer、plan 視為 Instructions::None，不載入 AGENTS.md（startup::apply 處理）。
