@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::AsyncReadExt;
 use tokio::process::ChildStdout;
 use tokio::sync::{mpsc, oneshot};
 
@@ -41,24 +41,77 @@ pub(crate) struct Notifications {
     pub(crate) tools_changed: Arc<AtomicBool>,
 }
 
+/// stdout 單行的上限（16 MiB）：超過就中止該伺服器的連線並回報原因。
+const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+
 pub(crate) async fn run(
     stdout: ChildStdout,
     stdin: SharedStdin,
     pending: Arc<std::sync::Mutex<Pending>>,
     notifications: Notifications,
+    closed: Arc<AtomicBool>,
 ) {
-    let mut lines = BufReader::new(stdout).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        let Ok(frame) = serde_json::from_str::<Value>(line.trim()) else {
-            continue; // non-JSON noise on stdout is ignored
+    // 逐位元組讀取：不可先整行讀進記憶體再檢查長度（D-403 條文 3）。
+    let mut stream = stdout;
+    let mut buf = [0u8; 4096];
+    let mut line = Vec::with_capacity(256);
+    let mut over = false; // 目前這一行已超過上限，後續位元丟棄直到換行
+    let mut aborted = false;
+    loop {
+        let n = match stream.read(&mut buf).await {
+            Ok(0) => break, // EOF
+            Ok(n) => n,
+            Err(_) => break, // 讀取錯誤：結束
         };
-        if let Some(reply) = handle_frame(&frame, &pending, &notifications) {
-            let _ = write_line(&stdin, &reply).await;
+        for &b in &buf[..n] {
+            if b == b'\n' {
+                if !over && !line.is_empty() {
+                    let s = String::from_utf8_lossy(&line);
+                    let s = s.trim_end_matches(|c| c == '\r');
+                    if !s.is_empty() {
+                        let Ok(frame) = serde_json::from_str::<Value>(s.as_ref()) else {
+                            continue; // non-JSON noise on stdout is ignored
+                        };
+                        if let Some(reply) = handle_frame(&frame, &pending, &notifications) {
+                            let _ = write_line(&stdin, &reply).await;
+                        }
+                    }
+                }
+                line.clear();
+                over = false;
+            } else if !over {
+                if line.len() < MAX_LINE_BYTES {
+                    line.push(b);
+                } else {
+                    over = true;
+                    aborted = true;
+                }
+            }
+        }
+        if aborted {
+            break;
         }
     }
-    // EOF or read error: fail every waiting request and close every stream.
+    // EOF or read error or line-limit abort: fail every waiting request and close every stream.
     let mut pending = pending.lock().unwrap();
     pending.eof = true;
+    if aborted {
+        closed.store(true, Ordering::SeqCst);
+        // 錯誤訊息不含伺服器送來的內容（只含伺服器名稱與上限本身）。
+        let reason = json!({
+            "jsonrpc": "2.0",
+            "error": {
+                "code": -32000,
+                "message": format!(
+                    "MCP server '{}' aborted: a single stdout line exceeded the {} byte limit",
+                    notifications.server, MAX_LINE_BYTES,
+                ),
+            },
+        });
+        for (_id, tx) in pending.waiters.drain() {
+            let _ = tx.send(Err(reason.clone()));
+        }
+    }
     pending.waiters.clear();
     pending.streams.clear();
 }

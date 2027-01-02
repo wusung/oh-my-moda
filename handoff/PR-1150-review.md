@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1150-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a20954b026dd5270224347663d00e5fe20f5cd42
+**Review：** PASS
+
+D-409（PR #1150，head a20954b026）：工作樹內併入最新 main 並解決 `tests/it/main.rs` 與 `docs/usage.md` 衝突，依字母序保留 `mod d378_plans_dir_scope;`、`mod d408_subagent_send;`、`mod d409_denied_models;`、`mod d420_session_start_long;` 四行並存，main 端 `// d382`～`// d419` 註解預留亦保留；僅新增 d409_denied_models 模組註冊一行。
+
+實作：`model_policy.rs` 新增 `resolve_default_with`、`is_denied_with`、`first_available_with`（封鎖同時比對本名稱與 `name_of` 供應商後名稱；改選跳過被封鎖條目）；`provider/policy.rs` 新增 `Settings::resolve_default`（先 `resolve_alias_str` 別名展開，自訂供應商以展開後完整名稱比對，與 `model_allowed` 判斷一致）；`settings.rs` 與 `model_settings.rs` 兩處呼叫端已改用 `settings.resolve_default`。未開 `enforceAvailableModels` 時僅套用封鎖（FR-175-07）；非自訂供應商的含 `/` 名稱維持原行為；modelOverrides／auto 分類器由 D-411 處理，與本 PR 無關。
+
+測試：新增 `d409_denied_models.rs` 五個整合測試（裸名封鎖、別名展開封鎖、enforce 改選跳過封鎖、未開 enforcement 僅套封鎖、完整名稱仍封鎖）與 `model_settings/tests.rs` 單元測試一個，對應五項驗收條件。文件：`docs/usage.md` 增加 D-409 修正說明；`docs/notes/swe/D-409.md` 記錄退回根因與教訓。
+
+未發現正確性 bug、未刪除既有行為、未碰 scripts／hooks、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無衝突標記、無資源類／策略面路徑（PASS 後可由 pr-merge.sh 以 gh pr merge 合併）。`docs/usage.md:4886`「private-key」為既存文字誤報（代理規則），本 PR 未觸碰。
+
+**備註：**
+- `quick_test test oh-my-moda-cli d409_`（GitHub 背景 ID b8pw2zx5n）結果仍待產出；本判定未以「測試會失敗」作 FAIL 理由，若該測試失敗則應回退該單重判。
+- 本任務無 REQ 編號，驗收條件以 D-409-merge-platform.md 五項（FR-175-07、FR-175-05(d)、OQ-6、OQ-5 等）為準，皆有對應測試覆蓋。

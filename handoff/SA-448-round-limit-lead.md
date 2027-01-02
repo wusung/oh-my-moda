@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `SA-448-swe-20262796` 的 PR #1202 第 5 次退回：CI FAIL（run 53267682199）
 **先前退回的 head：** 1e9507e6a1c4、469ab0f13382、68ece0cd680b、f74f6064613e（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-448-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head c5bd4fd0dafbc2fcfbbfeb3a193c672f6e25fd2b）
+**來源：** 推進器：分支 `SA-448-swe-20262796` 的 PR #1202 第 6 次退回：merge-guard FAIL
+**先前退回的 head：** 1e9507e6a1c4、469ab0f13382、68ece0cd680b、f74f6064613e、fa02528d5b6d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-448-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
