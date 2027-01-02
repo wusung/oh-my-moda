@@ -78,6 +78,8 @@ impl Hooks {
 fn payload(input: &PostModelSwitchInput<'_>) -> Value {
     let mut out = json!({
         "hook_event_name": EVENT,
+        "session_id": input.session_id,
+        "cwd": input.cwd,
         "from_model": input.from_model,
         "to_model": input.to_model,
         "source": input.source,
