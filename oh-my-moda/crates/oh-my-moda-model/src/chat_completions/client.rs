@@ -4,13 +4,14 @@
 //! `resolve_max_tokens`、不呼叫 `model_limits::limits_for`。金鑰由
 //! `key_resolver` 在每次 `generate_with_events` 開頭解析一次。
 
+use crate::model_gate::ModelGate;
 use crate::anthropic::KeyResolver;
 use crate::anthropic::json_body::is_json_response;
 use crate::anthropic::sse::SseAccumulator;
 use crate::anthropic::sse_end::is_interruption;
 use crate::chat_completions::protocol::Decoder;
 use crate::client_timeouts::ClientTimeouts;
-use crate::error::{endpoint_host, provider_http_error};
+use crate::error::{endpoint_host, provider_http_error, ResponseError};
 use crate::retry::{Attempt, AttemptError, Output, Retrier};
 use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, Model};
@@ -29,6 +30,7 @@ use std::sync::Arc;
 pub struct ChatCompletionsModel {
     client: Client,
     config: super::config::ChatConfig,
+    gate: ModelGate,
     key_resolver: Option<KeyResolver>,
     timeouts: ClientTimeouts,
     retry: Retrier,
@@ -51,11 +53,18 @@ impl ChatCompletionsModel {
         Self {
             client: timeouts.build_client(),
             config,
+            gate: ModelGate::default(),
             key_resolver,
             timeouts,
             retry: Retrier::from_env(),
             context_window: Arc::new(tokio::sync::OnceCell::new()),
         }
+    }
+
+    /// 送出前的封鎖判斷（D-411）。
+    pub fn with_model_gate(mut self, gate: ModelGate) -> Self {
+        self.gate = gate;
+        self
     }
 
     /// 指定重試策略（測試以 0 延遲注入）。
@@ -133,6 +142,8 @@ impl Model for ChatCompletionsModel {
         tools: Option<Vec<Value>>,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<Generation, anyhow::Error> {
+        let full = format!("{}/{}", self.config.provider_id, self.config.model);
+        self.gate.check(&full, &self.config.model)?;
         // 金鑰只在開頭解析一次：無解析器或 Ok(None) → 不帶 Authorization；
         // Err → 直接回錯，不送請求。
         let api_key = self
@@ -322,7 +333,7 @@ impl ChatCompletionsModel {
 
     /// JSON 本體：讀完後整份交給 `chat.feed` 再 `emit`。`{"error": …}` 會由
     /// `feed` 轉成錯誤事件。讀完而 `chat.is_complete()` 為 `false` 且沒有
-    /// 錯誤時，以一般 `anyhow!` 回「回應沒有 finish_reason」，不重試。
+    /// 錯誤時，以 [`ResponseError`] 回「回應沒有 finish_reason」，不重試。
     async fn read_json(
         &self,
         response: reqwest::Response,
@@ -335,7 +346,7 @@ impl ChatCompletionsModel {
         let events = chat.feed(&value);
         self.emit(events, acc, sink)?;
         if !chat.is_complete() {
-            return Err(anyhow::anyhow!("回應沒有 finish_reason"));
+            return Err(anyhow::Error::new(ResponseError("回應沒有 finish_reason".to_string())));
         }
         Ok(())
     }
@@ -367,9 +378,9 @@ impl ChatCompletionsModel {
         max_tokens: u64,
     ) -> Result<Generation, anyhow::Error> {
         if max_tokens == 0 && chat.hit_length_limit() {
-            return Err(anyhow::anyhow!(
-                "the response stopped at the provider's output token limit (finish_reason=length); set OMMD_MAX_TOKENS or the model's limit.output"
-            ));
+            return Err(anyhow::Error::new(ResponseError(
+                "the response stopped at the provider's output token limit (finish_reason=length); set OMMD_MAX_TOKENS or the model's limit.output".to_string(),
+            )));
         }
         let mut generation = acc.finish(max_tokens)?;
         for value in chat.items() {

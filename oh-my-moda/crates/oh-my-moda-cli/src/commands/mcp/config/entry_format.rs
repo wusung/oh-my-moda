@@ -24,6 +24,8 @@ pub(super) struct StoredEntry {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     headers: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    headers_helper: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     client_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     callback_port: Option<u16>,
@@ -38,6 +40,7 @@ impl From<&McpServerConfig> for StoredEntry {
             env: cfg.env.clone(),
             url: cfg.url.clone(),
             headers: cfg.headers.clone(),
+            headers_helper: cfg.headers_helper.clone(),
             client_id: cfg.client_id.clone(),
             callback_port: cfg.callback_port,
         }

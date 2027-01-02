@@ -130,7 +130,7 @@ fn request_stop_requires_live_registration() {
     assert!(request_stop(dir.path(), "deadbeefcafe", None).is_empty());
     assert!(!dir.path().join("deadbeefcafe.running").exists(), "stale registration removed");
     let pid = std::process::id();
-    std::fs::write(dir.path().join("feedface0000.running"), format!(r#"{{"pid":{pid}}}"#)).unwrap();
+    std::fs::write(dir.path().join("feedface0000.running"), format!(r##"{{"pid":{pid}}}"##)).unwrap();
     assert!(request_stop(dir.path(), "feed", None).is_empty(), "prefix shorter than 8 rejected");
     assert_eq!(request_stop(dir.path(), "feedface0000", Some("")), vec!["feedface0000".to_string()]);
     assert_eq!(stop_request::take(dir.path(), "feedface0000").as_deref(), Some("unknown"));

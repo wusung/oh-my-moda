@@ -45,3 +45,7 @@
 ### lead 稽核（2027-01-01）
 
 未派。等 SA-416 合入。
+
+### lead（2027-01-02）
+
+**Done：** SA-416 已由 #1209 合入，派出：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-417-swe-20263103.md`。

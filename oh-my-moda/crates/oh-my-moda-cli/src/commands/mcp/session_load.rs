@@ -20,6 +20,7 @@ use oh_my_moda_agent::tool::mcp::{McpRefusals, RefusalReason};
 use oh_my_moda_config::denied_mcp::DeniedMcpServers;
 use oh_my_moda_config::mcp::{McpConfig, McpServer, McpServerEntry};
 use oh_my_moda_config::mcp_expand::server_vars;
+use oh_my_moda_config::mcp_source::McpSource;
 use oh_my_moda_config::mcpjson_choices::{McpjsonChoices, SettingsVerdict};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -132,7 +133,12 @@ pub(crate) fn load_scoped(
         let Some(entry) = to_entry(&cfg) else { continue };
         let origin = if cfg.from_old_file { OLD_FILE_LABEL.to_string() } else { scope_location(scope, cwd) };
         // 政策比對與連線使用同一份展開結果（REQ-299 FR-299-06）。
-        let server = McpServer::new(&name, entry, &vars, origin);
+        let source = match scope {
+            Scope::User => McpSource::User,
+            Scope::Project => McpSource::Project,
+            Scope::Local => McpSource::Local,
+        };
+        let server = McpServer::new(&name, entry, &vars, origin, source);
         if denied.hide_and_log(&name, server.expanded()) {
             // user / local 伺服器被 deniedMcpServers 隱藏（專案伺服器已由 approve_project 記錄）
             refusals.insert(name.to_string(), RefusalReason::Denied);
@@ -231,6 +237,7 @@ pub(crate) fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
         env: cfg.env.clone(),
         url: cfg.url.clone(),
         headers: cfg.headers.clone(),
+        headers_helper: cfg.headers_helper.clone(),
         allowed_commands: Vec::new(),
         timeout: cfg.timeout.clone(),
     })

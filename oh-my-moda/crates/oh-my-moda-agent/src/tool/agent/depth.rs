@@ -29,6 +29,11 @@ pub async fn scope_child<F: Future>(fut: F) -> F::Output {
     NESTED_DEPTH.scope(next, fut).await
 }
 
+/// 以指定深度進入子代理執行範圍（供背景工作在 spawn 前擷取並還原執行範圍）。
+pub async fn scope_depth<F: Future>(depth: usize, fut: F) -> F::Output {
+    NESTED_DEPTH.scope(depth, fut).await
+}
+
 /// 解析 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`。去空白後是 1 以上、只含數字的整數才採用；
 /// 沒設、空字串、`0`、帶正負號、非數字都用預設 `DEFAULT_LIMIT`。
 pub fn parse_limit(value: Option<&str>) -> usize {

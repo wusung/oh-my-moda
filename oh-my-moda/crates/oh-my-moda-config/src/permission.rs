@@ -437,7 +437,8 @@ pub fn decide_with_hook(
                 ),
             }
         }
-        _ if hook == HookVote::Ask => match clamp(Decision::HookAsk) {
+        // `dontAsk` 不詢問：hook 的 ask 不能讓「必須由人核准」的呼叫變成詢問（REQ-402 FR-402-05）。
+        _ if hook == HookVote::Ask && !(mode == PermissionMode::DontAsk && matches!(class, ToolClass::AlwaysAsk(_))) => match clamp(Decision::HookAsk) {
             // fail-closed 也要詢問：同一次詢問，保留 hook 的理由
             Decision::Prompt { .. } => Decision::HookAsk,
             decision => decision,

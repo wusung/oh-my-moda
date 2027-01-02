@@ -4,6 +4,7 @@
 use crate::d087_support::{Mode, Seen, Stub};
 use oh_my_moda_config::mcp::{McpServer, McpServerEntry};
 use oh_my_moda_config::mcp_expand::server_vars;
+use oh_my_moda_config::mcp_source::McpSource;
 use oh_my_moda_mcp::{McpClient, McpServerError, McpTimeouts};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -20,10 +21,11 @@ fn server(url: &str, headers: &[(&str, &str)]) -> McpServer {
         env: BTreeMap::new(),
         url: Some(url.to_string()),
         headers: headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        headers_helper: None,
         allowed_commands: Vec::new(),
         timeout: None,
     };
-    McpServer::new("w", entry, &server_vars(), "test")
+    McpServer::new("w", entry, &server_vars(), "test", McpSource::Flag)
 }
 
 /// 時限夠長：會通過的測試不靠逾時結束。
