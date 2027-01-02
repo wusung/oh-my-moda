@@ -577,17 +577,30 @@ impl AgentTool {
         let ended = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await;
         inline_mcp.finish().await;
         // REQ-403：API 錯誤改成可讀的中止訊息，可行時附部分輸出；其他錯誤原樣交回。
-        let (agent_output, status) = match ended {
-            Ok(output) => (output, "completed"),
-            Err(err) => (api_failure::ApiFailure::inspect(err, exec_agent)?.report()?, "partial"),
+        // REQ-404：成功輸出先經 output_scan 中和（<system-reminder> 等標籤），並回報 harness_note。
+        let (agent_output, status, harness_note) = match ended {
+            Ok(output) => {
+                let scanned = crate::subagent::output_scan::scan(&output);
+                let note = scanned.note().map(|n| json!(n));
+                (scanned.text, "completed", note)
+            }
+            Err(err) => (
+                api_failure::ApiFailure::inspect(err, exec_agent)?.report()?,
+                "partial",
+                None,
+            ),
         };
 
-        Ok(serde_json::json!({
+        let mut result = serde_json::json!({
             "output": agent_output,
             "subagent_id": subagent_id,
             "agent_type": subagent_type,
             "status": status
-        }))
+        });
+        if let Some(note) = harness_note {
+            result["harness_note"] = note;
+        }
+        Ok(result)
     }
 }
 
