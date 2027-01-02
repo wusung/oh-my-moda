@@ -6751,3 +6751,48 @@ Bash 的 `Yes, and don't ask again for: …` 只有一條規則時，把游標�
 - **回應中斷時接續（MCP 2026-07-28 的伺服器不適用）：** 伺服器以串流回應、中途斷線，而且先前送過事件 `id` 時，會從中斷處接回同一個回應，不重新執行工具。連續 5 次沒有新進度就放棄，該次呼叫回報錯誤；整個過程仍受該次呼叫的逾時限制。伺服器沒有送過事件 `id` 時不接續，直接回報錯誤。
 - **會話中斷線：** 伺服器拒絕連線時（例如正在重新啟動），在背景重新連線，最多 5 次，各次之前等待 1、2、4、8、16 秒。等待期間可以繼續輸入；這段期間的工具呼叫照常送出，連不上就回報錯誤。重新連上後會再取得一次工具清單。
 - **重新連線失敗之後：** 5 次都失敗，或伺服器回 401、403 時，停止背景重試。之後每次使用該伺服器的工具時會先重新連線一次；仍失敗時，錯誤訊息會說明伺服器已斷線，且下次呼叫會再試。
+
+### apiKeyHelper 動態憑證（REQ-181；v0.12.0 起，尚未出版）
+
+`apiKeyHelper` 設定鍵指定一個 shell 命令，在請求前動態產生 API 憑證（例如從 vault 取短效 token），憑證僅存在於記憶體，不寫入磁碟（FR-181-01、NFR-181-01）。
+
+```json
+{
+  "apiKeyHelper": "/bin/sh -c 'op read op://Vault/api-key'"
+}
+```
+
+| 項目 | 說明 |
+|------|------|
+| 鍵名 | `apiKeyHelper` |
+| 值 | shell 命令字串，由 `/bin/sh -c` 執行 |
+| 未設定 | 不啟用 helper，憑證解析與現行版本逐位元組一致（NFR-181-04） |
+| 純空白 | 視為未設定（FR-181-01） |
+| 平台 | 僅 Unix `/bin/sh -c`（FR-181-02）；Windows `cmd /c` 不實作（OQ-6），編譯用 stub，運行回錯誤 |
+| 設定來源 | 僅 `managed`、`user`、`custom`（`OMMD_SETTINGS_FILE`）層執行；`project`、`project-local` 層不執行，stderr 印 `apiKeyHelper ignored (project-scoped source requires trust)`，並由 `--debug-file` 記錄（FR-181-07、OQ-4；ommd 無 CC workspace trust，此為 CC 偏差） |
+
+- helper 輸出（去除尾端換行）同時用於 `x-api-key`（anthropic 直連）與 `Authorization: Bearer`（moda／OpenAI-compat）兩條請求路徑；不得經 argv 傳遞憑證（FR-181-02）。
+- 記憶體快取，預設 TTL 5 分鐘（FR-181-03）；`CLAUDE_CODE_API_KEY_HELPER_TTL_MS` 環境變數可覆寫 TTL（毫秒，接受科學記號與底線分隔，如 `2e5`、`300_000`）；解析失敗或超出 `u64` 範圍回預設值而不 panic。
+- TTL 過期後，下一次請求前重新執行 helper。
+- 同一快取週期內多個並發請求同時 miss 時，helper 只執行一次；其餘請求阻塞於執行鎖，之後命中快取。失敗結果也讓排隊請求共享（single-flight，FR-181-10）。
+- 執行逾時上限 30 秒，以 process group（setsid 建立新行程群組，killpg 呼 SIGKILL）殺整組，含孫行程（NFR-181-05）；三次嘗試間固定 100ms 間隔（OQ-1）；失敗回明確錯誤，不落回其他憑證來源（FR-181-05）。
+- helper 執行超過 10 秒於 debug log 印慢速警告（FR-181-06）。
+- 每次執行於 debug log 記錄原因（initial／ttl／401／403／jwt-expired）、來源設定檔層級、耗時與結果，不記錄憑證內容（FR-181-09）。helper 的 stdin 設為 `Stdio::null()`（FR-181-02、NFR-181-01）。
+- 憑證優先序（FR-181-08）：`model.api_key` → `ANTHROPIC_AUTH_TOKEN` → `ANTHROPIC_API_KEY` → `apiKeyHelper` → `MODA_API_KEY`。apiKeyHelper 位於第 4 項：前面來源皆無金鑰時才執行；執行失敗不落回第 5 項 `MODA_API_KEY`。
+
+使用範例：
+
+```bash
+# 在 user settings（~/.ommd/settings.json）設定
+{
+  "apiKeyHelper": "/bin/sh -c 'op read op://Vault/api-key'"
+}
+
+# 覆寫 TTL 為 10 分鐘
+export CLAUDE_CODE_API_KEY_HELPER_TTL_MS=600000
+
+# 檢查 helper 是否被執行或忽略（--debug-file 記錄原因與耗時，不含值）
+ommd --debug-file /tmp/ommd-debug.log -p "測試"
+```
+
+（對應 REQ-181、FR-181-01～12、NFR-181-01～05、AC-181-01～11；v0.12.0 起，尚未出版。）

@@ -72,14 +72,8 @@ pub(crate) fn deep_merge(base: &mut Value, over: Value) {
 /// 頂層合併：`REPLACE_KEYS` 整體取代，其餘走 [`deep_merge`]。
 pub(crate) fn merge_layer(base: &mut Map<String, Value>, over: Map<String, Value>) {
     for (k, v) in over {
-        if k == "apiKeyHelper" {
-            // apiKeyHelper：project / local 的值不得覆蓋已存在的 user / managed 值（FR-181-07）；null 不覆蓋。
-            if base.get(&k).is_some_and(|b| !b.is_null()) {
-                continue;
-            }
-            base.insert(k, v);
-            continue;
-        }
+        // apiKeyHelper 與其他純量鍵相同：高層覆蓋低層，值與來源來自同一層（不再「第一個非 null 者勝」）。
+        // project / local 層的 apiKeyHelper 已在 merge_candidates 讀取該層前移除（FR-181-07 / OQ-4），不得執行。
         match base.get_mut(&k) {
             Some(slot) if !REPLACE_KEYS.contains(&k.as_str()) => deep_merge(slot, v),
             _ => {
@@ -392,6 +386,54 @@ pub(super) fn merge_paths(
     (layer, fail, file_layers)
 }
 
+/// 正規化單一候選層的原始物件：檢查守衛、去除失敗欄位、safe_mode、project 允許、sandbox、autoMode 等。
+/// project / local 層的 apiKeyHelper 在此移除並印警告（FR-181-07 / OQ-4），不得執行。
+fn normalize_candidate_obj(
+    mut obj: Map<String, Value>,
+    layer: &str,
+    path: &Path,
+    guard: &project_mode_guard::ProjectModeGuard,
+    warnings: &mut Vec<String>,
+    safe_mode: bool,
+    project_allow: bool,
+    sandbox_locked: bool,
+    strict_allowlist: bool,
+    managed_domains_only: bool,
+    admin_disallows_unsandboxed: bool,
+) -> Map<String, Value> {
+    warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
+    project_auto_mode::strip(&guard, &layer, &path, &mut obj); // D-191
+    warnings.extend(project_plans_dir::strip(&guard, &layer, &path, &mut obj)); // D-378
+    if safe_mode {
+        super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
+    }
+    if !project_allow && guard.is_project_file(&layer, &path) {
+        project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
+    }
+    warnings.extend(
+        super::sandbox::legacy_key_warnings(&path, &obj)
+            .into_iter()
+            .chain(crate::permission_mode::settings_deprecation(&path, &obj)),
+    ); // D-142、SA-307
+    warnings.extend(tools_key_warning(&layer, &path, &obj)); // REQ-016 OQ-5
+    let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
+    let mut obj = super::worktree::normalize_keys(obj); // D-152
+    sandbox::strip_project_sandbox(&mut obj, guard.is_project_file(&layer, &path), sandbox_locked, (strict_allowlist, managed_domains_only));
+    sandbox::strip_project_unsandboxed(&mut obj, guard.is_project_file(&layer, &path), admin_disallows_unsandboxed);
+    if guard.is_project_file(&layer, &path) {
+        warnings.extend(strip_project(&mut obj, &path));
+        // FR-181-07 / OQ-4：project / local 層的 apiKeyHelper 一律不執行，在 record 與合併之前移除並記警告，
+        // 避免其命令殘留並被最高層的 null 記為來源後誤執行。
+        if obj.remove("apiKeyHelper").is_some() {
+            warnings.push(format!(
+                "{}: apiKeyHelper：project/local 層不得設定，已忽略（FR-181-07 / OQ-4）",
+                path.display()
+            ));
+        }
+    }
+    obj
+}
+
 /// 依候選清單（高→低，同 `candidate_settings_paths`）載入並深合併；不存在的路徑略過。
 /// `safe_mode` 時先移除各層的自訂項目，其餘流程相同；`project_allow` 為 false 時不採用專案層的 allow。
 fn merge_candidates(
@@ -428,24 +470,19 @@ fn merge_candidates(
         }
         let mut obj = match file {
             LayerFile::Absent => continue,
-            LayerFile::Object(mut obj) => {
-                warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
-                project_auto_mode::strip(&guard, &layer, &path, &mut obj); // D-191
-                warnings.extend(project_plans_dir::strip(&guard, &layer, &path, &mut obj)); // D-378
-                if safe_mode {
-                    super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
-                }
-                if !project_allow && guard.is_project_file(&layer, &path) {
-                    project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
-                }
-                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj).into_iter().chain(crate::permission_mode::settings_deprecation(&path, &obj))); // D-142、SA-307
-                warnings.extend(tools_key_warning(&layer, &path, &obj)); // REQ-016 OQ-5
-                let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
-                let mut obj = super::worktree::normalize_keys(obj); // D-152
-                sandbox::strip_project_sandbox(&mut obj, guard.is_project_file(&layer, &path), sandbox_locked, (strict_allowlist, managed_domains_only));
-                sandbox::strip_project_unsandboxed(&mut obj, guard.is_project_file(&layer, &path), admin_disallows_unsandboxed);
-                obj
-            }
+            LayerFile::Object(obj) => normalize_candidate_obj(
+                obj,
+                &layer,
+                &path,
+                &guard,
+                warnings,
+                safe_mode,
+                project_allow,
+                sandbox_locked,
+                strict_allowlist,
+                managed_domains_only,
+                admin_disallows_unsandboxed,
+            ),
             LayerFile::Broken(e) => {
                 fail_src = Some(path.display().to_string());
                 warnings.push(format!(
@@ -455,9 +492,6 @@ fn merge_candidates(
                 continue;
             }
         };
-        if guard.is_project_file(&layer, &path) {
-            warnings.extend(strip_project(&mut obj, &path));
-        }
         let parsed = Settings::from_obj(obj.clone(), &path);
         push_parse_warnings(&path, &parsed, warnings);
         hook_layers.add(&layer, &path, &parsed.settings); // D-177

@@ -23,6 +23,7 @@
    "cli/ide.rs": [1, "IDE 程式，由使用者選擇"],
    "cli/instance.rs": [2, "herdr，或 OMMD_HERDR_CMD 指定的測試替身"],
    "cli/statusline/exec.rs": [1, "缺口 B6：狀態列命令，補上 managed 限制後改寫理由"],
+   "config/api_key_helper.rs": [1, "apiKeyHelper 執行 `/bin/sh -c <command>`；命令來自 settings apiKeyHelper，執行前由 ApiKeyHelper 依來源層判斷是否允許（FR-181-07）"],
    "config/env/subprocess.rs": [3, "啟動函式的定義處"],
    "config/local_rules/ignore.rs": [2, "固定程式 git"],
    "config/rm_guard/install.rs": [1, "執行 ommd 自己安裝的 rm 攔截程式"],

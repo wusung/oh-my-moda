@@ -7,7 +7,7 @@
 //! - 執行逾時 30 秒，以 process group（setsid + killpg）殺整組（含孫行程），三次嘗試間固定 100ms，失敗回明確錯誤且不落回其他憑證來源（FR-181-05）。
 //! - 每次執行於 debug log 記錄原因／耗時／結果，不記錄憑證內容（FR-181-09）。helper 執行超過 10 秒印慢速警告（FR-181-06）。
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -270,13 +270,9 @@ impl ApiKeyHelper {
         // SAFETY: 閉包在 fork 後、exec 前執行，只呼叫 async-signal-safe 的 setsid。
         unsafe { cmd.pre_exec(|| { libc::setsid(); Ok(()) }) };
         let mut child = cmd.spawn().map_err(|e| HelperError::Io(e.to_string()))?;
-        let pid = child.id();
-        let child = Arc::new(Mutex::new(Some(child)));
-        let child2 = child.clone();
+        let pid = child.id() as libc::pid_t;
         let (tx, rx) = std::sync::mpsc::channel();
         let _handle = thread::spawn(move || {
-            let mut g = child2.lock().unwrap_or_else(|e| panic!("child lock poisoned: {e}"));
-            let child = g.take().expect("child taken");
             let _ = tx.send(child.wait_with_output());
         });
         match rx.recv_timeout(Duration::from_secs(TIMEOUT_SEC)) {
@@ -290,12 +286,9 @@ impl ApiKeyHelper {
             }
             Ok(Err(e)) => Err(HelperError::Io(e.to_string())),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                let mut g = child.lock().unwrap_or_else(|e| panic!("child lock poisoned: {e}"));
-                if let Some(mut c) = g.take() {
-                    let _ = c.kill();
-                    // 逾時殺整組：背景執行緒不再持 child 鎖，killpg 能執行（原本鎖被 background thread 持有導致 kill 不執行）。
-                    let _ = unsafe { libc::killpg(pid as libc::pid_t, libc::SIGKILL) };
-                }
+                // 不得等待背景執行緒：立即殺整個 process group（含孫行程），再 join 背景執行緒。
+                // killpg 對已退出的行程無作用，join 在 killpg 後會很快返回。
+                let _ = libc::killpg(pid, libc::SIGKILL);
                 let _ = _handle.join();
                 Err(HelperError::Timeout)
             }

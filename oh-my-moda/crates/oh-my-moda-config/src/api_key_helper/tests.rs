@@ -1,6 +1,7 @@
 use super::*;
 use std::fs;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 fn temp_dir() -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -122,6 +123,25 @@ fn helper_timeout_kills_child() {
     let h = ApiKeyHelper::new(Some("sleep 100".to_string()), DEFAULT_TTL_MS, Some("user"));
     let err = h.resolve("initial").unwrap_err();
     assert!(matches!(err, HelperError::Timeout), "期待逾時錯誤，實際：{err:?}");
+    let msg = err.to_string();
+    assert!(msg.contains("apiKeyHelper"));
+    assert!(msg.contains("timeout"));
+}
+
+/// helper 自身回傳 token 後背景化長睡眠孫行程：process group 必須整組殺死，
+/// 否則孫行程持有 stdout 管線，wait_with_output 永遠不回，逾時分支也殺不掉行程。
+#[cfg(unix)]
+#[test]
+fn helper_timeout_with_grandchild_does_not_deadlock() {
+    let h = ApiKeyHelper::new(Some("sh -c 'echo tok; sleep 1000 &'".to_string()), DEFAULT_TTL_MS, Some("user"));
+    let started = Instant::now();
+    let err = h.resolve("initial").unwrap_err();
+    assert!(matches!(err, HelperError::Timeout), "期待逾時錯誤，實際：{err:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "必須在逾時上限內回傳，不得死鎖：{:?}",
+        started.elapsed()
+    );
     let msg = err.to_string();
     assert!(msg.contains("apiKeyHelper"));
     assert!(msg.contains("timeout"));

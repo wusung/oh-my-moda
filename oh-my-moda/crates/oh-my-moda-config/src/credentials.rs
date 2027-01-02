@@ -161,15 +161,13 @@ pub(crate) fn resolve_with(
             .map(|p| p.env.iter().map(String::as_str).collect::<Vec<&str>>())
             .unwrap_or_default()
     };
-    let setup: Option<ResolvedKey> = (provider == DEFAULT_PROVIDER).then(|| long_lived()).flatten();
-
-    // 段 A：設定檔 → 憑證庫 → 環境變數（直到 ANTHROPIC_API_KEY 為止，不含 MODA_API_KEY）。
+    // 段 A：設定檔 → 憑證庫 → 環境變數（OMMD_*、ANTHROPIC_*；不含 MODA_API_KEY 與 setup-token）。
     // 候選來源保持 lazy iterator，不可 collect：collect 會強制評估 store 閉包，導致設定檔已有金鑰時仍讀憑證庫（回歸）。
+    // setup-token 排在段 C（MODA_API_KEY 之後），與 main 對 moda 供應商的既有順序一致。
     let pre_helper = config_key(settings, provider)
         .into_iter()
         .chain(once_with(stored).flatten())
-        .chain(env_vars.iter().copied().filter_map(env))
-        .chain(setup.into_iter());
+        .chain(env_vars.iter().copied().filter_map(env));
     match key_policy::decide(endpoint, pre_helper)? {
         ref decision @ Decision { key: Some(ref key), .. } => {
             if let Some(notice) = decision.ignored_notice(endpoint) {
@@ -193,8 +191,15 @@ pub(crate) fn resolve_with(
         }
     }
 
-    // 段 C：MODA_API_KEY（依 FR-181-08 鏈：apiKeyHelper → MODA_API_KEY）。
-    let post_helper = std::iter::once(key_policy::MODA_KEY_VAR).filter_map(|v| env(v));
+    // 段 C：MODA_API_KEY → setup-token（依 FR-181-08 鏈：apiKeyHelper → MODA_API_KEY）。
+    // MODA_API_KEY 與 setup-token 僅預設供應商使用（FR-323-12）；setup-token 排在 MODA_API_KEY 之後，與 main 對
+    // moda 供應商的既有順序一致；非預設供應商絕不會誤取 MODA_API_KEY（NFR-181-04）。
+    let setup_token_value = (provider == DEFAULT_PROVIDER).then(|| setup_token()).flatten();
+    let post_helper = (provider == DEFAULT_PROVIDER)
+        .then_some(key_policy::MODA_KEY_VAR)
+        .into_iter()
+        .filter_map(move |v| env(v))
+        .chain(std::iter::once(setup_token_value).flatten());
     let decision = key_policy::decide(endpoint, post_helper)?;
     if let Some(notice) = decision.ignored_notice(endpoint) {
         crate::env::warn_ignored_key_once(&notice);
@@ -233,7 +238,10 @@ pub fn key_source_with(
     store: impl FnOnce(&str) -> Option<(String, String)>,
 ) -> Option<KeySource> {
     match resolve_with(settings, &settings.endpoint(), provider, store, || None, false) {
-        Ok(decision) => decision.key.map(|k| k.source),
+        Ok(decision) => decision.key.map(|k| k.source).or_else(|| {
+            // 不執行 helper（run_helper = false）：只回報來源，讓 `auth status` 顯示金鑰將從 apiKeyHelper 取得。
+            settings.api_key_helper_runner.as_ref().map(|_| KeySource::Env("apiKeyHelper".to_string()))
+        }),
         Err(e) => e.downcast_ref::<ModaKeyBlocked>().map(|b| b.key_source.clone()),
     }
 }

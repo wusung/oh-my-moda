@@ -217,6 +217,43 @@ fn sa181_resolve_project_layer_helper_not_run() {
     assert!(!counter.exists(), "project-scoped helper must not run");
 }
 
+/// NFR-181-04：非預設供應商 env 設 `MODA_API_KEY` 時不得誤取（舊程式段 C 不限 provider 會抓到）。
+#[test]
+fn non_moda_provider_ignores_moda_api_key() {
+    env_key_vars_cleared();
+    let before = std::env::var("MODA_API_KEY").ok();
+    unsafe { std::env::set_var("MODA_API_KEY", "moda-env-key"); }
+    let mut s = Settings::default(); // openai 供應商未設 apiKey
+    s.providers.insert("openai".into(), ProviderSettings::default());
+    let endpoint = Endpoint { url: "https://api.openai.com/v1".into(), source: EndpointSource::Settings };
+    let decision = resolve_with(&s, &endpoint, "openai", |_| None, || None, true).unwrap();
+    assert_eq!(decision.key, None, "非預設供應商不得退回 MODA_API_KEY");
+    match before {
+        Some(v) => unsafe { std::env::set_var("MODA_API_KEY", &v); },
+        None => unsafe { std::env::remove_var("MODA_API_KEY"); },
+    }
+}
+
+/// FR-181-08 鏈：apiKeyHelper → MODA_API_KEY → setup-token；setup-token 排在 MODA_API_KEY 之後，
+/// 與 main 對 moda 供應商的既有順序一致。
+#[test]
+fn moda_api_key_precedes_setup_token() {
+    env_key_vars_cleared();
+    let before = std::env::var("MODA_API_KEY").ok();
+    unsafe { std::env::set_var("MODA_API_KEY", "moda-env-key"); }
+    let endpoint = Endpoint { url: "https://llm.example.com".into(), source: EndpointSource::OmmdBaseUrl };
+    let r = resolve_with(&Settings::default(), &endpoint, "moda", |_| None, || Some("setup-key".into()), true)
+        .unwrap()
+        .key
+        .unwrap();
+    assert_eq!(r.value, "moda-env-key");
+    assert_eq!(r.source, KeySource::Env("MODA_API_KEY".to_string()), "MODA_API_KEY 必須排在 setup-token 之前");
+    match before {
+        Some(v) => unsafe { std::env::set_var("MODA_API_KEY", &v); },
+        None => unsafe { std::env::remove_var("MODA_API_KEY"); },
+    }
+}
+
 #[test]
 fn a_half_written_store_is_read_again() {
     for (reads, want) in [(["{\"a\"", "{\"a\":1}"], "{\"a\":1}"), (["{\"a\"", "{\"b\""], "{\"b\""), (["{}", "{\"x\":1}"], "{}")] {
