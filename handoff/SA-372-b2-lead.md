@@ -1,7 +1,7 @@
 **Task ID:** SA-372（第 2 批）
 **From:** lead（triage 擬稿）　**To:** swe-<n>
 **優先度：** Medium，v0.13.0
-**前置：D-411 與 SA-372 第 1 批都合入 main**（目前都未合入，第 1 批尚無分支）。改 `provider/{definition,parse}.rs` 的單（SA-369、370）不並派。
+**前置：** D-411、SA-372。SA-372 指第 1 批。改 `provider/{definition,parse}.rs` 的單（SA-369、370）不並派。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-372-swe-<n>`（`<wt>`，分支 `SA-372-swe-<n>`，從 main 建）
 
 # Chat Completions 快取標記與快取寫入用量（REQ-398 FR-398-08、09；AC-398-07、08）
