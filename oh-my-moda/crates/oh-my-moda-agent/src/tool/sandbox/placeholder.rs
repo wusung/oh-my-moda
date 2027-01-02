@@ -7,6 +7,7 @@
 //! 使用者自己的空目錄無標記，永不刪除：寧可留下空目錄，也不刪別人的目錄。
 
 use super::mount_check::open_real;
+use oh_my_moda_config::sandbox_placeholder::{MAX_MARK, MARKS};
 use std::ffi::CStr;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
@@ -30,9 +31,6 @@ pub(super) enum Mark {
 }
 
 /// 認得的檔案內容（JSON 佔位沿用既有的內容）。
-const MARKS: [&[u8]; 3] = [b"{}\n \n  \n", b"# ommd sandbox placeholder (safe to delete)\n", b".\n\n"];
-/// 任一種佔位內容的最大長度。
-const MAX_MARK: u64 = 64;
 /// 在建立者建立的目錄 fd 上設定的 xattr：標記此目錄由 ommd 建立，可在最後離開時刪除。
 const XATTR_NAME: &CStr = c"user.ommd.sandbox";
 const XATTR_VALUE: &[u8] = b"1";

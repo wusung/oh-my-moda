@@ -4,7 +4,7 @@ use dirs::home_dir;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use super::{layer_merge, resolve_managed_settings, Settings};
-use crate::permission_rules::{writable_settings_path, InspectedRule, PermissionInspection, RuleList};
+use crate::permission_rules::{destination, InspectedRule, PermissionInspection, RuleList};
 
 /// `~/.claude/settings.json|yaml|yml` 是否為「使用者層後備」（相對於專案層 `./.claude/...`）。
 pub(crate) fn is_user_claude_settings(path: &Path) -> bool {
@@ -121,7 +121,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
     PermissionInspection {
         rules,
         warnings,
-        writable_target: writable_settings_path(),
+        writable_target: destination::permission_destination(),
     }
 }
 

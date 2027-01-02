@@ -16,13 +16,20 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
 use crate::tool_names;
 
 pub mod bash;
+#[cfg(all(test, unix))]
+pub mod d230_write_location;
+pub mod destination;
 pub mod web_fetch;
 mod mcp;
 pub use mcp::*;
 pub mod param;
+pub use destination::{writable_settings_path, permission_add_remove};
 
 /// 規則所屬的清單。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -399,43 +406,12 @@ pub fn render_inspection(inspection: &PermissionInspection) -> String {
     out
 }
 
-/// 決定 `/permissions add` 要寫入哪個檔案（不建立檔案）。
-///
-/// 順序：$OMMD_SETTINGS_FILE → ./ommd.json → ./.claude/settings.json →
-/// ./ommd.yaml|yml → ./.claude/settings.yaml|yml → ~/.ommd/settings.json。
-/// （`$OMMD_SETTINGS_FILE` 的舊名 `OMD_SETTINGS_FILE` 後備，命中時警告一次。）
-/// 回傳的路徑可能尚不存在（此時代表將新建 ~/.ommd/settings.json）。
-pub fn writable_settings_path() -> PathBuf {
-    if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
-        return PathBuf::from(f);
-    }
-    for f in ["ommd.json", ".claude/settings.json"] {
-        let p = PathBuf::from(f);
-        if crate::link_registry::exists(&p) {
-            return p;
-        }
-    }
-    for f in [
-        "ommd.yaml",
-        "ommd.yml",
-        ".claude/settings.yaml",
-        ".claude/settings.yml",
-    ] {
-        let p = PathBuf::from(f);
-        if crate::link_registry::exists(&p) {
-            return p;
-        }
-    }
-    if let Some(home) = dirs::home_dir() {
-        return home.join(".ommd").join("settings.json");
-    }
-    PathBuf::from(".claude/settings.json")
-}
-
 /// add 的結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddOutcome {
-    Added,
+    /// 已新增；`ignore_warning` 為 Some 時表示全域忽略檔寫入失敗，呼叫端應提醒使用者。
+    Added { ignore_warning: Option<String> },
+    /// 規則已存在，檔案沒有改動。
     AlreadyPresent,
 }
 
@@ -465,6 +441,24 @@ fn read_json_object(path: &Path) -> Result<serde_json::Map<String, serde_json::V
 /// 將規則加入 settings 檔的 permissions.<list>。會先以 check_rule 驗證，
 /// 拒絕無效規則（FR-116-04：無效規則不得寫入任何 settings 層）。
 /// 其他鍵值原樣保留（JSON 物件 round-trip；鍵順序可能依字典序重排）。
+/// 拒絕符號連結目標與 `.claude/` 目錄符號連結（REQ-322 / D-230）：避免寫進
+/// 連結指向的其他位置（比照 `local_rules::reject_links`）。
+fn reject_links(path: &Path) -> Result<(), String> {
+    // 拒絕符號連結：避免寫進連結指向的其他位置
+    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!("{} 是符號連結，不寫入設定檔", path.display()));
+    }
+    // 拒絕 .claude/ 目錄為符號連結
+    if let Some(parent) = path.parent() {
+        if parent.file_name().and_then(|n| n.to_str()) == Some(".claude") {
+            if parent.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+                return Err(format!("{} 是符號連結，不寫入設定檔", parent.display()));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOutcome, String> {
     check_rule_in(rule, list).map_err(|reason| format!("拒絕：{reason}"))?;
     if is_yaml_path(path) {
@@ -474,7 +468,9 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
             list.as_str()
         ));
     }
-    let mut root = if crate::link_registry::exists(path) {
+    reject_links(path)?;
+    let existed = crate::link_registry::exists(path);
+    let mut root = if existed {
         read_json_object(path)?
     } else {
         serde_json::Map::new()
@@ -499,12 +495,58 @@ pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOu
         .map_err(|e| format!("無法序列化 settings：{e}"))?;
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
+            reject_links(parent)?;
+            let newly_created = !parent.exists();
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
+            // .claude/ 目錄新建時設為 0700（cfg(unix)；既有目錄不改權限）
+            #[cfg(unix)]
+            if newly_created
+                && parent.file_name().and_then(|n| n.to_str()) == Some(".claude")
+            {
+                let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            }
         }
     }
-    std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
-    Ok(AddOutcome::Added)
+    // 新建檔案：建立時即指定 0600（cfg(unix)）；after_create 僅在寫入本機層 settings_path 時呼叫（REQ-322 FR-322-03、OQ-2）
+    let is_local_layer = path == crate::local_rules::settings_path(
+        &std::env::current_dir().unwrap_or_default()
+    );
+    if !existed {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(path)
+                .and_then(|mut f| std::io::Write::write_all(&mut f, content.as_bytes()))
+                .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::write(path, content.as_bytes())
+                .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+        }
+        if is_local_layer {
+            if let Some(root) = path.parent().and_then(|p| p.parent()) {
+                // FR-322-03：全域忽略檔寫入失敗時，規則照寫，但回覆訊息要提醒使用者。
+                if let Err(e) = crate::local_rules::after_create(root) {
+                    return Ok(AddOutcome::Added {
+                        ignore_warning: Some(e),
+                    });
+                }
+            }
+        }
+    } else {
+        std::fs::write(path, content.as_bytes())
+            .map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+    }
+    Ok(AddOutcome::Added {
+        ignore_warning: None,
+    })
 }
 
 /// 自 settings 檔移除完全符合的規則（允許移除無效規則）。回傳是否有移除。
@@ -512,6 +554,7 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
     if !crate::link_registry::exists(path) {
         return Ok(false);
     }
+    reject_links(path)?;
     if is_yaml_path(path) {
         return Err(format!(
             "{} 是 YAML 設定檔，請手動從 permissions.{} 移除該規則",

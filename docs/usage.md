@@ -463,6 +463,19 @@ v0.12.0 起，`OMMD_SETTINGS_FILE` 指定的檔案也比照 `--settings` 檢查�
 > - `OMMD_SETTINGS_FILE` 指向不存在的檔案時，v0.8.0、v0.9.0 只在 stderr 顯示警告，v0.10.0、v0.11.0 沒有提示。
 > - `--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。
 
+### `/permissions add|remove` 寫入位置（v0.12.0 起，尚未出版）
+
+`/permissions add`、`/permissions remove` 與「不再詢問」預設寫入專案本機層設定檔：
+
+- 專案情境：`.claude/settings.local.json`（位於信任單位之下，已列入 `.gitignore`）
+- 無專案情境：寫入目前目錄（cwd）所屬專案的本機層，不是 `~/.ommd/settings.json`
+- 以 `$OMMD_SETTINGS_FILE` 明確指定時，以該檔為準（使用者自選，視為 opt-out）
+
+不寫入版控的專案 `ommd.json` 與 `.claude/settings.json`。若專案目錄下有 `ommd.json` 佔位檔（沙箱期間暫放），`/permissions add` 會跳過它，改寫 `.claude/settings.local.json`。
+
+符號連結的設定檔不會被寫入；新建設定檔的權限為 0600（`.claude/` 目錄新建時為 0700，既有目錄不改權限）。在 git repo 內新建設定檔時，才會將該檔補進全域忽略檔。
+
+
 > **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，v0.11.0 起修正）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
 >
 > - 與 `--worktree` 併用，並使用相對路徑。
