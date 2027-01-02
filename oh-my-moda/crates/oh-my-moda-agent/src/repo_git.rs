@@ -7,7 +7,7 @@
 //!
 //! 模型透過 Bash 執行的 git 不經過這裡，由權限規則管制。
 
-use oh_my_moda_config::env::subprocess::sensitive_command;
+use oh_my_moda_config::env::subprocess::internal_git_command;
 use oh_my_moda_config::trust::{session_level, TrustLevel};
 use std::path::Path;
 use std::process::Command;
@@ -45,7 +45,7 @@ pub fn command(dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
 
 fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, RepoRunsPrograms> {
     if level != TrustLevel::Untrusted {
-        let mut cmd = sensitive_command("git");
+        let mut cmd = internal_git_command();
         cmd.current_dir(dir).args(args);
         return Ok(cmd);
     }
@@ -77,7 +77,7 @@ fn command_at(level: TrustLevel, dir: &Path, args: &[&str]) -> Result<Command, R
 }
 
 fn restricted(dir: &Path) -> Command {
-    let mut cmd = sensitive_command("git");
+    let mut cmd = internal_git_command();
     cmd.current_dir(dir).args(["--no-pager", "--no-optional-locks"]);
     for (key, value) in OVERRIDES {
         cmd.arg("-c").arg(format!("{key}={value}"));
@@ -113,7 +113,7 @@ fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
 fn runs_programs(dir: &Path, extra_keys: &str) -> bool {
     let keys = format!("^({PROGRAM_KEYS}{extra_keys})");
     let query = ["config", "--includes", "--show-scope", "--name-only", "--get-regexp", &keys];
-    let mut cmd = sensitive_command("git");
+    let mut cmd = internal_git_command();
     cmd.current_dir(dir);
     cmd.env("GIT_ALLOW_PROTOCOL", "none").env("GIT_NO_LAZY_FETCH", "1");
     let Ok(out) = cmd.args(query).output() else { return true };
