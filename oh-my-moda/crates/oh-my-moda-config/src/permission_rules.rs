@@ -19,7 +19,6 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
-use crate::sandbox_placeholder::settings_exists;
 use crate::tool_names;
 
 pub mod bash;
@@ -30,6 +29,7 @@ pub mod web_fetch;
 mod mcp;
 pub use mcp::*;
 pub mod param;
+pub use destination::{writable_settings_path, permission_add_remove};
 
 /// 規則所屬的清單。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,39 +406,6 @@ pub fn render_inspection(inspection: &PermissionInspection) -> String {
     out
 }
 
-/// 決定 `/permissions add` 要寫入哪個檔案（不建立檔案）。
-///
-/// 順序：$OMMD_SETTINGS_FILE → ./ommd.json → ./.claude/settings.json →
-/// ./ommd.yaml|yml → ./.claude/settings.yaml|yml → ~/.ommd/settings.json。
-/// （`$OMMD_SETTINGS_FILE` 的舊名 `OMD_SETTINGS_FILE` 後備，命中時警告一次。）
-/// 回傳的路徑可能尚不存在（此時代表將新建 ~/.ommd/settings.json）。
-pub fn writable_settings_path() -> PathBuf {
-    if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
-        return PathBuf::from(f);
-    }
-    for f in ["ommd.json", ".claude/settings.json"] {
-        let p = PathBuf::from(f);
-        if settings_exists(&p) {
-            return p;
-        }
-    }
-    for f in [
-        "ommd.yaml",
-        "ommd.yml",
-        ".claude/settings.yaml",
-        ".claude/settings.yml",
-    ] {
-        let p = PathBuf::from(f);
-        if settings_exists(&p) {
-            return p;
-        }
-    }
-    if let Some(home) = dirs::home_dir() {
-        return home.join(".ommd").join("settings.json");
-    }
-    PathBuf::from(".claude/settings.json")
-}
-
 /// add 的結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddOutcome {
@@ -622,26 +589,6 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
         std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
     }
     Ok(removed)
-}
-
-/// `/permissions add|remove <list> <rule>` 的本機處理（`-p` 與斜線指令共用，不送模型）。
-/// 寫入目標為 `destination::permission_destination()`（專案本機層 `.claude/settings.local.json`；
-/// `$OMMD_SETTINGS_FILE` 為 opt-out）；錯誤時不寫入任何 settings 檔。
-pub fn permission_add_remove(adding: bool, list: RuleList, rule: &str) -> Result<String, String> {
-    let target = destination::permission_destination();
-    if adding {
-        match add_rule_to_file(&target, list, rule) {
-            Ok(AddOutcome::Added) => Ok(format!("已新增 {list} 規則 '{rule}' 至 {}（下次啟動生效）", target.display())),
-            Ok(AddOutcome::AlreadyPresent) => Ok(format!("規則 '{rule}' 已存在於 {}，未重複新增", target.display())),
-            Err(e) => Err(format!("拒絕：{e}\n未寫入任何 settings 檔案。")),
-        }
-    } else {
-        match remove_rule_from_file(&target, list, rule) {
-            Ok(true) => Ok(format!("已從 {} 移除 {list} 規則 '{rule}'", target.display())),
-            Ok(false) => Ok(format!("{} 的 {list} 清單中找不到規則 '{rule}'，可用 /permissions list 查看規則所在的檔案。", target.display())),
-            Err(e) => Err(format!("移除失敗：{e}")),
-        }
-    }
 }
 
 // ---------- Deny 規則執行（BOOT-3 / A7） ----------
