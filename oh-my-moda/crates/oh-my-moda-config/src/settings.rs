@@ -365,7 +365,7 @@ impl Settings {
         settings.api_key_helper_runner = settings
             .api_key_helper
             .as_deref()
-            .filter(|c| !c.is_empty())
+            .filter(|c| !c.trim().is_empty())
             .map(|cmd| {
                 let ttl_ms = api_key_helper::ttl_from_env();
                 Arc::new(ApiKeyHelper::new(Some(cmd.to_string()), ttl_ms, helper_layer.as_deref()))

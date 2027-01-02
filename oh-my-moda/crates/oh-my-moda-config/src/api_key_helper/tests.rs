@@ -3,7 +3,11 @@ use std::fs;
 use std::path::PathBuf;
 
 fn temp_dir() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sa181-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "sa181-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let _ = fs::create_dir_all(&dir);
     dir
 }
@@ -16,6 +20,10 @@ fn helper_cmd(counter: &PathBuf) -> String {
     format!(r#"echo x >> "{}"; echo tok"#, counter.display())
 }
 
+fn x_count(dir: &PathBuf) -> usize {
+    fs::read_to_string(dir).unwrap_or_default().chars().filter(|&c| c == 'x').count()
+}
+
 #[test]
 fn not_configured_returns_none() {
     let h = ApiKeyHelper::new(None, DEFAULT_TTL_MS, Some("user"));
@@ -24,6 +32,7 @@ fn not_configured_returns_none() {
 
 #[test]
 fn empty_command_returns_none() {
+    // 純空白命令視為未設定（FR-181-01）。
     let h = ApiKeyHelper::new(Some("   ".to_string()), DEFAULT_TTL_MS, Some("user"));
     assert_eq!(h.resolve("initial").unwrap(), None);
 }
@@ -48,7 +57,7 @@ fn cache_hit_runs_once() {
     let k2 = h.resolve("ttl").unwrap().unwrap();
     assert_eq!(k1, "tok");
     assert_eq!(k2, "tok");
-    let n = fs::read_to_string(&counter).unwrap().chars().count();
+    let n = x_count(&counter);
     assert_eq!(n, 1, "helper must run exactly once within TTL");
 }
 
@@ -61,7 +70,7 @@ fn ttl_expired_reruns() {
     let _ = h.resolve("initial").unwrap();
     thread::sleep(std::time::Duration::from_millis(10));
     let _ = h.resolve("ttl").unwrap();
-    let n = fs::read_to_string(&counter).unwrap().chars().count();
+    let n = x_count(&counter);
     assert_eq!(n, 2, "helper must re-run after TTL expired");
 }
 
@@ -97,4 +106,23 @@ fn ttl_from_env_parses_science_and_underscores() {
     assert_eq!(ttl_from_env(), 300_000);
     unsafe { std::env::remove_var("CLAUDE_CODE_API_KEY_HELPER_TTL_MS") };
     assert_eq!(ttl_from_env(), DEFAULT_TTL_MS);
+}
+
+#[test]
+fn ttl_from_env_huge_does_not_panic() {
+    unsafe { std::env::set_var("CLAUDE_CODE_API_KEY_HELPER_TTL_MS", "1e40") }; // 超出 u64 範圍
+    assert_eq!(ttl_from_env(), DEFAULT_TTL_MS, "超大 TTL 不得 panic，回預設值");
+    unsafe { std::env::remove_var("CLAUDE_CODE_API_KEY_HELPER_TTL_MS") };
+}
+
+#[cfg(unix)]
+#[test]
+fn helper_timeout_kills_child() {
+    // sleep 遠超過 30 秒逾時，期待 HelperError::Timeout 且不卡住。
+    let h = ApiKeyHelper::new(Some("sleep 100".to_string()), DEFAULT_TTL_MS, Some("user"));
+    let err = h.resolve("initial").unwrap_err();
+    assert!(matches!(err, HelperError::Timeout), "期待逾時錯誤，實際：{err:?}");
+    let msg = err.to_string();
+    assert!(msg.contains("apiKeyHelper"));
+    assert!(msg.contains("timeout"));
 }

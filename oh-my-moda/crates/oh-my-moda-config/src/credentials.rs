@@ -14,7 +14,7 @@
 //!
 //! 本模組只讀憑證庫；寫入（原子化、0600／0700、遷移舊檔）在 `oh_my_moda_agent::auth::store`。
 
-use crate::settings::key_policy::{self, Decision, Endpoint};
+use crate::settings::key_policy::{self, Decision, Endpoint, ModaKeyBlocked};
 use crate::settings::Settings;
 use crate::settings_env;
 use anyhow;
@@ -164,15 +164,19 @@ pub(crate) fn resolve_with(
     let setup: Option<ResolvedKey> = (provider == DEFAULT_PROVIDER).then(|| long_lived()).flatten();
 
     // 段 A：設定檔 → 憑證庫 → 環境變數（直到 ANTHROPIC_API_KEY 為止，不含 MODA_API_KEY）。
-    let pre_helper: Vec<ResolvedKey> = config_key(settings, provider)
+    // 候選來源保持 lazy iterator，不可 collect：collect 會強制評估 store 閉包，導致設定檔已有金鑰時仍讀憑證庫（回歸）。
+    let pre_helper = config_key(settings, provider)
         .into_iter()
         .chain(once_with(stored).flatten())
         .chain(env_vars.iter().copied().filter_map(env))
-        .collect();
+        .chain(setup.into_iter());
     match key_policy::decide(endpoint, pre_helper)? {
         Decision { key: Some(key), ignored } => {
-            if let Some(notice) = (Decision { key: None, ignored }).ignored_notice(endpoint) {
+            if let Some(notice) = decision.ignored_notice(endpoint) {
                 crate::env::warn_ignored_key_once(&notice);
+            }
+            if let Some(KeySource::Env(var)) = &key.source {
+                settings_env::warn_if_fallback(var);
             }
             return Ok(Decision { key: Some(key), ignored: Vec::new() });
         }
@@ -186,11 +190,8 @@ pub(crate) fn resolve_with(
         }
     }
 
-    // 段 C：MODA_API_KEY → setup-token（依 FR-181-08 鏈：apiKeyHelper → MODA_API_KEY）。
-    let post_helper: Vec<ResolvedKey> = std::iter::empty()
-        .chain(std::iter::once(key_policy::MODA_KEY_VAR).filter_map(|v| env(v)))
-        .chain(setup.into_iter())
-        .collect();
+    // 段 C：MODA_API_KEY（依 FR-181-08 鏈：apiKeyHelper → MODA_API_KEY）。
+    let post_helper = std::iter::once(key_policy::MODA_KEY_VAR).filter_map(|v| env(v));
     let decision = key_policy::decide(endpoint, post_helper)?;
     if let Some(notice) = decision.ignored_notice(endpoint) {
         crate::env::warn_ignored_key_once(&notice);
@@ -230,7 +231,7 @@ pub fn key_source_with(
 ) -> Option<KeySource> {
     match resolve_with(settings, &settings.endpoint(), provider, store, || None, false) {
         Ok(decision) => decision.key.map(|k| k.source),
-        Err(_) => None,
+        Err(e) => e.downcast_ref::<ModaKeyBlocked>().map(|b| b.key_source.clone()),
     }
 }
 

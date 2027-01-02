@@ -72,6 +72,14 @@ pub(crate) fn deep_merge(base: &mut Value, over: Value) {
 /// 頂層合併：`REPLACE_KEYS` 整體取代，其餘走 [`deep_merge`]。
 pub(crate) fn merge_layer(base: &mut Map<String, Value>, over: Map<String, Value>) {
     for (k, v) in over {
+        if k == "apiKeyHelper" {
+            // apiKeyHelper：project / local 的值不得覆蓋已存在的 user / managed 值（FR-181-07）；null 不覆蓋。
+            if base.get(&k).is_some_and(|b| !b.is_null()) {
+                continue;
+            }
+            base.insert(k, v);
+            continue;
+        }
         match base.get_mut(&k) {
             Some(slot) if !REPLACE_KEYS.contains(&k.as_str()) => deep_merge(slot, v),
             _ => {
@@ -146,6 +154,12 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         statusline: "statusLine",
         vim: "vim",
         worktree: "worktree",
+    }
+    // apiKeyHelper：managed 層優先；project / local 的值不得覆蓋 user / managed（FR-181-07）。
+    if managed.layer_keys.has("apiKeyHelper") || managed.api_key_helper.is_some() {
+        base.api_key_helper = managed.api_key_helper.clone();
+        base.api_key_helper_source = managed.api_key_helper_source.clone();
+        base.model_origins.api_key_helper = managed.model_origins.api_key_helper.clone();
     }
     // providers：依 id 逐筆取代（FR-323-03/04），不整段取代。managed 有設定時，
     // 其各 id 覆蓋同 id 的 file 層值；file 層獨有的 id 保留。providers_disabled 同樣依 id 合併。
