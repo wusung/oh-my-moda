@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1231-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 246c3fe685a8e89276084273620cc36601357e31
+**Review：** PASS
+
+SA-150 PreModelSwitch／PostModelSwitch hook 事件：本 PR 範圍內的全部驗收條件（AC-141-01／02／04／06／08、NFR-141-06／07）皆已實作，並有對應的 hooks 單元測試與 `/model` 整合測試覆蓋（block／approve／ask-y／ask-n、同一模型不觸發、Pre→切換→Post 順序與 session_id/cwd 非空、Post block 不回滾、additionalContext 進下一請求、外掛/代理 hook 同一執行端、onFailure:block 與頂層 invalid decision 阻擋、空輸出不阻擋）。未發現可重現缺陷、未達成驗收條件、資安或資料遺失問題；無衝突標記、備份暫存檔、巢狀重複目錄，亦無對 scripts／hooks／.claude／.github／AGENTS.md 的改動。
+
+備註：
+- SessionStart resume 的 staleness／re-cache cost（FR-141-06、AC-141-05）與 stream-json set_model／`-p` 非互動觸發點，本 PR 註解已標明由後續 PR 補齊，不在此 PR 範圍，不列為 FAIL。
+- PreModelSwitch 的 additionalContext 僅記錄、不進下一請求（符合 CC 2.1.358 實測；PostModelSwitch 才交給 agent 供下一輪提示），為設計取捨而非缺陷。
+- `apply()` 續用使用者輸入原字串作為 model 名稱，與既有行為一致，非本 PR 回歸。
+- docs/usage.md:4885 僅為憑證環境變數說明，非實際憑證，不列為問題。

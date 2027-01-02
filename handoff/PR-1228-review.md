@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1228-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d663dfb5b791bc9dcef7a9a2ab5d936f9b1225a4
+**Review：** PASS
+
+**備註：**
+- d135 `deeply_nested_scripts_do_not_overflow_the_stack` 失敗為 main 基準問題（`--print` 一般模式，不觸碰 SA-138 的 stream-json heartbeat 與 SubagentStart 路徑），本分支不實作修正，不列為 FAIL。
+- docs/usage.md:4884 的 `private-key` 為既有 TLS 憑證環境變數說明文件，非本 PR 新增，亦非真實憑證，不列為 FAIL。
+- `SubagentStart` 由 `UNSUPPORTED` 移入 `SUPPORTED`，d201 支援事件清單斷言已同步更新（commit 31092036ed），屬 SA-138 範圍。
+- hook 僅在 `stream-json` 且非 `async: true` 且主對話會等結果的事件（PreToolUse／PostToolUse／PostToolUseFailure／Stop／UserPromptSubmit）送 `tool_progress` 心跳；PermissionRequest／SessionStart／SubagentStart／SubagentStop／子代理內事件／PreCompact 不送，符合 REQ-129 FR-129-01～10 與 AC-129-01～10。
+- `during()` 首 tick 不先送心跳，短於 30 秒的 hook 不發；`set_missed_tick_behavior(Delay)` 避免密集轟炸，符合 FR-129-01、NFR-129-02。
