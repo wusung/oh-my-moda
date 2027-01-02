@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1133-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 057c703291785a7c1bdb102fb5c9c9c23a620739
+**Review：** FAIL
+- D-230｜實作缺陷｜oh-my-moda/crates/oh-my-moda-config/src/permission_rules/destination.rs:986 呼叫 `dirs::home_dir()`，但該檔未匯入 `dirs`（`use` 僅有 `std::path::PathBuf`、`crate::env::lookup_env`、`crate::local_rules::settings_path`、`crate::sandbox_placeholder::settings_exists`、`super::{AddOutcome, RuleList, add_rule_to_file, remove_rule_from_file}`），`cargo build -p oh-my-moda-config` 會以「unresolved import `dirs`」失敗，config crate lib 測試與 CLI `d230_sandbox_placeholder` 整合測試皆無法編譯，CI 無法綠燈。修正：補上 `use dirs;`（或 `use dirs::home_dir;`），並以 `cargo check --tests` 驗證後再重推。
+
+本單唯一任務 D-230 不通過；其餘 REQ-322 行為已核對（預設寫 `.claude/settings.local.json`、`$OMMD_SETTINGS_FILE` opt-out、新檔 0600、既有檔權限不變、符號連結與 `.claude/` 目錄連結拒寫、after_create 僅本機層呼叫並寫入全域忽略而不改專案 `.gitignore`、非 git 環境寫 cwd 本機層、忽略警告經 `AddOutcome::Added { ignore_warning }` 帶回使用者訊息），與驗收條件 AC-322-01～07（PM 裁決版）相符；diff 內無與任務無關的改動、備份／暫存檔、巢狀重複目錄、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 改動，亦無新增憑證。
+
+**備註：**
+- `permission_rules.rs` 外層 `#[cfg(unix)] use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};` 中 `OpenOptionsExt` 在模組層級未再直接使用（函數內區塊重新匯入），可能觸發 `unused_imports` 警告，非編譯錯誤。
+- CLI 整合測試 `writable_settings_path_skips_placeholder` 未切換行程 cwd 至暫存目錄，`writable_settings_path()` 斷言未真正驗證「跳過沙箱佔位檔」，測試覆蓋較弱，不構成編譯或行為缺陷。

@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1233-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d01199f5bf26807f17a42411187db71e4560675b
+**Review：** PASS
+
+SA-193：靜態審查通過。全部 AC-193-01～05 已有對應測試與實作：via=direct 與頁面欄位（sa193_direct_fetch_returns_fields）；deny domain 在 bypassPermissions 下亦拒絕且零連線（sa193_deny_domain_no_connection / sa193_deny_domain_bypass_permissions_still_denied）；CLAUDE_CODE_DISABLE_WEB_FETCH=1 呼叫即拒並以 isolated! 隔離（sa193_disabled_env_var），且 agent.rs 在旗標開啟時不註冊 WebFetch（AC-193-03 工具不註冊）；file:// 與 userinfo URL 被 validate_url 在發請求前拒絕，錯誤訊息經 sanitize_url_for_error 後不帶密碼/查詢字串（sa193_file_url_rejected / sa193_userinfo_url_rejected / fetch_error_does_not_leak_userinfo_or_query），docs/usage.md 已文件化（AC-193-04）；text/markdown 直接通過並與原始內容位元組全等，僅回傳 text 一份、無重複 answer（sa193_markdown_passed_through / sa193_markdown_full_equality，AC-193-05）。FR-193-02 輸入驗證、同主機最多 5 次 redirect、10 MB 體上限截斷並標註；FR-193-03 User-Agent: Claude-User/<版本> 與 Accept 協商、markdown 直傳／HTML→文字、二進位回錯誤；FR-193-04 deny 優先於請求之前、換主機 redirect 回傳並重新驗證 scheme／domain、回傳 URL 前清 userinfo 保留 query；FR-193-05 30 秒逾時、非 2xx 結構化錯誤（含 final URL，經淨化）、連線/逾時標 Retryable；FR-193-07 結果欄位 {url, final_url, status, bytes, via, content_type} 與 debug log 僅紀錄主機＋路徑。五輪之前退回的缺陷（remove_tag_block 非境界比對斷掃描／丟 tag、sanitize_redirect_url 根路徑預期錯誤、request_error 代理錯誤未優先回報變數名、缺 AC-193-03/05 與 domain ask 測試）皆在本 diff 修正。所有引用外部 API（evaluate_rules/RuleDecision、tls::client_builder/invalid_proxy/connection_hint/ca_hint、PermissionMode/Settings、WebFetchTool 匯出、reqwest stream 功能、tests/it/isolated.rs 的 isolated! 宏、Cargo.toml 新增 futures-util）皆已逐一確認存在；checks.md 自動檢查無 crates/ 外 .rs、無巢狀目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動，亦無資源／策略路徑（pr_policy.py 未觸及，PASS 後即由 platform 腳本 merge commit 合入，無須改由使用者在 GitHub 合併）。
+
+備註：
+- REQ-193 第 (a) 路徑（web-fetch subagent 問答、via=subagent）未在此批次；工具註解與 REQ-193 皆明定為後續 PR，OQ-1 需 PM 裁決 moda 能力，本批僅實作 (b) direct mode，不列為缺陷。
+- docs/usage.md 兩處新增 userinfo 拒絕說明內容重複（約行 2040 與 6704），屬文件小瑕疵，不影響判定。
+- checks.md 旗標 docs/usage.md:4884「private-key」為既有 mTLS 環境變數說明（CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION），非本 diff 新增，無需修正。
+- 本 tab 權限僅 Read／Grep／Glob／Edit 本單，未執行建置與測試；build/test/lint 由合併腳本另行判定，建議合併前確認 oh-my-moda-agent `--test it sa193_` 與 `--lib` 綠燈。
