@@ -292,14 +292,12 @@ impl AgenticLoop {
         self.compact_turn_start(&mut messages, &prompt).await?;
         self.start_user_turn(&mut messages, prompt).await?;
 
-        // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
-        // plus no-progress detection via LoopGuard.
+        // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default) plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
         let mut stop = stop_hook::StopState::default();
-        // FR-168-28：文字-only 斷線後自動續寫次數（-p、subagent，每回合最多 3 次）。
+        // FR-168-28：文字-only 斷線後自動續寫次數（-p、subagent，每回合最多 3 次）；REQ-174：fallback 狀態每次 run/run_streaming 重建（FR-174-08）。
         let mut text_continues: u32 = 0;
-        // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
         loop {
             // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
@@ -310,33 +308,13 @@ impl AgenticLoop {
             }
             self.push_background_notices(&mut messages);
             self.push_subscription_notices(&mut messages);
-            let spinner = self.render_tool_events && !self.suppress_spinner;
             let (generation, notice) = match self
-                .request_generation(&mut messages, spinner, &mut turn_fallback)
+                .request_generation(&mut messages, self.render_tool_events && !self.suppress_spinner, &mut turn_fallback)
                 .await
             {
                 Ok(g) => g,
                 Err(err) => {
-                    // StopFailure：API 錯誤結束時觸發（FR-309-23）；不觸發 Stop。
-                    if self.hooks.has_stop_failure() {
-                        let session = self.hook_session();
-                        let sin = session.input();
-                        let input = StopFailureInput {
-                            session_id: sin.session_id,
-                            cwd: sin.cwd,
-                            paths: HookPaths {
-                                scratchpad_dir: sin.scratchpad_dir,
-                                transcript_path: sin.transcript_path,
-                                agent: sin.agent,
-                            },
-                            error: categorize_api_error(&err),
-                            last_assistant_message: last_assistant_text(&messages),
-                            effort: None,
-                            model: None,
-                            context_window: None,
-                        };
-                        let _outcome = self.hooks.run_stop_failure(input).await;
-                    }
+                    self.report_stop_failure(&err, &messages).await;
                     return Err(err);
                 }
             };
@@ -395,38 +373,8 @@ impl AgenticLoop {
                 if let Some(answer) = self.finish_tool_batch(&mut messages, &generation.text, &stop).await? {
                     return Ok(answer);
                 }
-                // PostToolBatch：一批工具結果全部有結果後、下一個模型請求前觸發一次（FR-309-24）。
-                if self.hooks.has_post_tool_batch() {
-                    let session = self.hook_session();
-                    let sin = session.input();
-                    let input = PostToolBatchInput {
-                        session_id: sin.session_id,
-                        cwd: sin.cwd,
-                        scratchpad_dir: sin.scratchpad_dir,
-                        transcript_path: sin.transcript_path,
-                        permission_mode: sin.permission_mode,
-                        agent: sin.agent,
-                        tool_calls: finished_calls,
-                    };
-                    let outcome = self.hooks.run_post_tool_batch(input).await;
-                    if let Some(reason) = outcome.stop {
-                        let reason = strip_terminal_controls(&reason);
-                        self.hold_hook_text(&format!("PostToolBatch hook stopped continuation: {reason}"));
-                        return Ok(String::new());
-                    }
-                    for block in &outcome.blocks {
-                        let shown = stop_hook::shorten(&strip_terminal_controls(block));
-                        oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: PostToolBatch hook blocking error\n{shown}"));
-                    }
-                    for context in &outcome.contexts {
-                        self.hold_hook_text(&format!("PostToolBatch hook additional context: {}", stop_hook::shorten(context)));
-                    }
-                    for failure in &outcome.failures {
-                        oh_my_moda_config::terminal_output::print(|| eprintln!("warning: PostToolBatch hook failed\n{failure}"));
-                    }
-                    for message in &outcome.system_messages {
-                        self.show_system_messages(&[message.clone()], "PostToolBatch", self.tool_events_visible());
-                    }
+                if self.run_post_tool_batch_hook(finished_calls).await? {
+                    return Ok(String::new());
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -435,6 +383,69 @@ impl AgenticLoop {
                 }
             }
         }
+    }
+
+    /// API 錯誤結束回合時觸發 StopFailure（FR-309-23）；不觸發 Stop，hook 結果不影響結束。
+    async fn report_stop_failure(&self, err: &anyhow::Error, messages: &[Generation]) {
+        if !self.hooks.has_stop_failure() {
+            return;
+        }
+        let session = self.hook_session();
+        let sin = session.input();
+        let input = StopFailureInput {
+            session_id: sin.session_id,
+            cwd: sin.cwd,
+            paths: HookPaths {
+                scratchpad_dir: sin.scratchpad_dir,
+                transcript_path: sin.transcript_path,
+                agent: sin.agent,
+            },
+            error: categorize_api_error(err),
+            last_assistant_message: last_assistant_text(messages),
+            effort: None,
+            model: None,
+            context_window: None,
+        };
+        let _outcome = self.hooks.run_stop_failure(input).await;
+    }
+
+    /// 一批工具結果全部有結果後、下一個模型請求前觸發 PostToolBatch（FR-309-24）。
+    /// 回傳 true 表示 hook 要求結束回合（continue: false）。
+    async fn run_post_tool_batch_hook(&mut self, tool_calls: Vec<FinishedToolCall>) -> Result<bool, anyhow::Error> {
+        if !self.hooks.has_post_tool_batch() {
+            return Ok(false);
+        }
+        let session = self.hook_session();
+        let sin = session.input();
+        let input = PostToolBatchInput {
+            session_id: sin.session_id,
+            cwd: sin.cwd,
+            scratchpad_dir: sin.scratchpad_dir,
+            transcript_path: sin.transcript_path,
+            permission_mode: sin.permission_mode,
+            agent: sin.agent,
+            tool_calls,
+        };
+        let outcome = self.hooks.run_post_tool_batch(input).await;
+        if let Some(reason) = outcome.stop {
+            let reason = strip_terminal_controls(&reason);
+            self.hold_hook_text(&format!("PostToolBatch hook stopped continuation: {reason}"));
+            return Ok(true);
+        }
+        for block in &outcome.blocks {
+            let shown = stop_hook::shorten(&strip_terminal_controls(block));
+            oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: PostToolBatch hook blocking error\n{shown}"));
+        }
+        for context in &outcome.contexts {
+            self.hold_hook_text(&format!("PostToolBatch hook additional context: {}", stop_hook::shorten(context)));
+        }
+        for failure in &outcome.failures {
+            oh_my_moda_config::terminal_output::print(|| eprintln!("warning: PostToolBatch hook failed\n{failure}"));
+        }
+        for message in &outcome.system_messages {
+            self.show_system_messages(&[message.clone()], "PostToolBatch", self.tool_events_visible());
+        }
+        Ok(false)
     }
 
     /// SA-355 commit 2：把待送的附加說明合併成一則使用者訊息，接在該批工具結果之後。
