@@ -93,3 +93,9 @@
 ### lead 稽核（2027-01-01）
 
 未結。`D-410-swe-20262788` 領先 main 17 個 commit，無 PR。D-375 的 PR #1189 已開，尚未合入。
+
+### lead（2027-01-02）
+
+D-375 合入後放行：task PR #1226（head `b70f2e9bc5`），config／agent／cli `--lib`、`d410_` 7 項、`d375_` 6 項通過。
+
+**Done：** 已開 task PR #1226，紀錄 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-410-merge-platform.md`。
