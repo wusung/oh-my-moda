@@ -66,28 +66,29 @@ impl Catalog {
         self.servers.insert(name.to_string(), tools);
         let (mut named, mut problems) = assign(&self.servers, self.name_limit);
         let mut excluded: Vec<(String, String)> = Vec::new();
-        named.retain(|tool| {
+        let mut retained: Vec<NamedTool> = Vec::with_capacity(named.len());
+        for tool in named {
             let mut definition = tool.definition.clone();
             match adapt(&mut definition) {
                 Ok(()) => {
-                    tool.definition = definition;
-                    true
+                    let mut kept = tool;
+                    kept.definition = definition;
+                    retained.push(kept);
                 }
                 Err(reason) => {
                     excluded.push((
                         sanitize_third_party(tool.original()),
                         sanitize_third_party(&reason),
                     ));
-                    false
                 }
             }
-        });
+        }
         if excluded.is_empty() {
             self.excluded.remove(name);
         } else {
             self.excluded.insert(name.to_string(), excluded);
         }
-        self.tools = named;
+        self.tools = retained;
         problems.into_iter().filter(|problem| self.reported.insert(problem.clone())).collect()
     }
 
