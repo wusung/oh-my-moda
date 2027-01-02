@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1232-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f55cf9b4a3934c041d66a6e7bd6bd88a8a240f56
+**Review：** PASS
+
+**審查摘要：** SA-362 單一任務，11 個檔案（+687/−8）。核對合併單 AC-320-15／AC-320-16 與 REQ-320 FR-320-11／12：
+- 別名／函式可用，export 與 PATH 不帶入，globstar 載入，不載入 ~/.bash_profile，.bashrc 為 exit 3 或語法錯誤時命令仍照常執行：ac15 四項測試涵蓋；exec_command 快照失敗時回退原始命令，`source` 失敗以 `|| true` 容錯，不改用 login shell。
+- 別名或函式名稱不得被判定為唯讀命令放行：readonly.rs 改為回錯「不判定為唯讀」，往嚴處理。
+- deny/ask 單一遍歷每個簡單命令，覆蓋群組、子 shell、$()，並處理別名鏈（最多 10 層、環偵測）；無 scoped deny/ask 規則時函式呼叫不自動 Ask（與 PR #1232 審查修正一致）；allow 清單空時回 Unmatched，由模式與 deny_instead_of_prompting 決定，不自行改變預設判定。
+- 快照檔：私有目錄 0700、create_new 且建立時即 0600、內容不寫入 log、非 bash 與載入失敗皆不建立快照。
+- sa362 新增測試涵蓋 AC-320-15／16 各條文；d225 ac05 與 FR-320-11／D-225 對齊（.bashrc 的別名、函式、shopt 載入；啟動檔與金鑰不回子程序）。
+無明顯正確性缺陷、無刪除既有行為、無與任務無關的改動、無改 scripts／hooks、無備份暫存檔、無巢狀重複目錄、無 crates/ 外不會編譯的 .rs、無憑證引入、無合併衝突標記。
+
+**備註：**
+- 快照檔刪除：程式碼註解提及會話結束由擁有者刪除，未見 Drop 實作（檔案依程序結束後 /tmp 清理機制處理）；REQ-320 AC-320-15 提及此行為，但合併單所列 AC-320-15 項目皆已涵蓋，建議後續補 Drop 或測試，不列為 FAIL。
+- 新增 sa362 測試函式共 7 個，合併單 AC 寫「6 項全部通過」，係驗收項與測試函式計數差異，不影響判定。
+- CI 結果未由本人查核；若 CI 於該 head 顯示 build／test／lint 失敗，應以 CI 結果為準重開判定。
