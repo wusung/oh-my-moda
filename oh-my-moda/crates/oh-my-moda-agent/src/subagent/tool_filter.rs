@@ -101,6 +101,12 @@ pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
         if agent.tools.contains_key(&c) {
             continue;
         }
+        // settings.tools 若為白名單，不得以名稱把不在名單裡的工具加回來。
+        if let Some(explicit) = &agent.settings.tools {
+            if !explicit.iter().any(|n| canonical(n) == c) {
+                continue;
+            }
+        }
         for tool in get_tools_by_names(
             &[name.clone()],
             agent.subagent_manager.clone(),
