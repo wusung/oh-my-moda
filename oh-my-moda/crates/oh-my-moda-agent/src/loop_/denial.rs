@@ -48,6 +48,7 @@ fn classify(permission: &ToolPermission, hook: &HookGate, perms: &PermissionsSet
         ToolPermission::Deny(msg) if hook.is_hook_reason(msg) => Source::Hook,
         ToolPermission::Deny(_) => Source::Gate,
         _ if local => Source::User,
+        ToolPermission::NeedsPrompt(..) if perms.deny_instead_of_prompting => Source::Gate, // 只在有 hook 時出現
         ToolPermission::ClassifierFailed(_) if tty => Source::User, // 這種詢問不看 `prompts`
         ToolPermission::ClassifierFailed(_) => Source::Default,
         _ if answerable => Source::User,

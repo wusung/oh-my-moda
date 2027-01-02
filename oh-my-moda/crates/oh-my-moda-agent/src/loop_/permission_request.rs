@@ -2,6 +2,7 @@
 //!
 //! 有人能回答時，hook 與詢問同時進行，先決定者生效；沒有人能回答時先等 hook，沒有決策才照原本的方式拒絕。
 //! hook 的 `allow` 等同使用者對這一次呼叫答「是」，但 [`may_approve`] 為假時必須由使用者回答。
+//! `--permission-prompts none` 與 `denyInsteadOfPrompting` 沒有人能回答，不開詢問畫面。
 
 use super::pre_tool_hook::HookGate;
 use super::prompt_answer::{decide_interactive, PromptAnswer};
@@ -55,17 +56,26 @@ pub(super) fn may_approve(class: &ToolClass, loss: Option<&Loss>) -> bool {
         && !loss.is_some_and(|l| l.always_ask)
 }
 
+/// 交給權限判定的 `prompts`：有 hook 時，`--permission-prompts none` 命中 ask 規則仍要走到詢問，
+/// 由 hook 決定；沒有核准時照 `none` 拒絕。
+pub(super) fn prompts_for_hook(prompts: PermissionPrompts, asks_hook: bool) -> PermissionPrompts {
+    if asks_hook && prompts == PermissionPrompts::Deny {
+        PermissionPrompts::User
+    } else {
+        prompts
+    }
+}
+
 impl AgenticLoop {
     /// 這次詢問是否先交給 hook。閘門與詢問共用同一個條件。
     pub(super) fn asks_hook(&self, tool: &str, vote: HookVote) -> bool {
         let settings = &self.settings;
-        let permissions = &settings.permissions;
-        if self.local_approver.is_some() || permissions.deny_instead_of_prompting || settings.permissions_fail_closed {
+        if self.local_approver.is_some() || settings.permissions_fail_closed {
             return false;
         }
-        let (mode, prompts) =
-            apply_gate(self.plan_mode.get(), permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate);
-        if matches!(mode, PermissionMode::Auto | PermissionMode::DontAsk) || prompts == PermissionPrompts::Deny {
+        let prompts = settings.permissions.prompts;
+        let (mode, _) = apply_gate(self.plan_mode.get(), prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate);
+        if mode == PermissionMode::DontAsk {
             return false;
         }
         // PreToolUse 的 `ask` 在沒有人能回答時直接拒絕，不執行這個 hook。
@@ -74,7 +84,25 @@ impl AgenticLoop {
 
     /// 使用者或 `--permission-prompt-tool` 能不能回答詢問。
     fn someone_answers(&self) -> bool {
-        decide_interactive(&self.settings, std::io::stdin().is_terminal())
+        let permissions = &self.settings.permissions;
+        !permissions.deny_instead_of_prompting
+            && permissions.prompts != PermissionPrompts::Deny
+            && decide_interactive(&self.settings, std::io::stdin().is_terminal())
+    }
+
+    /// `denyInsteadOfPrompting` 下 hook 沒有核准時的拒絕；其他情況回傳 `None`。
+    fn denied_instead_of_prompting(&self, tool: &str, permission: &ToolPermission) -> Option<PromptAnswer> {
+        if !self.settings.permissions.deny_instead_of_prompting {
+            return None;
+        }
+        match permission {
+            // 理由就是沒有 hook 時的拒絕訊息（`d009_manual_reason`）。
+            ToolPermission::NeedsPrompt(reason, _) => Some(PromptAnswer::Deny(reason.clone())),
+            ToolPermission::AutoAsk(Loss { text, .. }) | ToolPermission::ClassifierFailed(text) => Some(PromptAnswer::Deny(
+                format!("permission denied by settings: {tool}（denyInsteadOfPrompting：{text}）"),
+            )),
+            _ => None,
+        }
     }
 
     /// 詢問這次呼叫；有符合的 hook 時由 hook 或使用者先決定者生效。
@@ -107,6 +135,10 @@ impl AgenticLoop {
             Ok(outcome) => outcome,
             Err(asked) => return Ok(asked),
         };
+        // `auto` 模式一律詢問的內容在 `permission` 裡；hook 核准後要交給工具比對。
+        if let (ToolPermission::AutoAsk(asked), Some(PermissionAnswer::Allow { .. })) = (&permission, &outcome.answer) {
+            *approved = Some(asked.clone());
+        }
         match outcome.answer.take() {
             Some(PermissionAnswer::Allow { updated_input: Some(updated) }) => {
                 let (answer, by_hook) = self.approve_rewritten(call, arguments, updated, approved).await?;
@@ -127,14 +159,20 @@ impl AgenticLoop {
         permission: &ToolPermission,
         approved: &mut Option<Loss>,
     ) -> Result<Result<PermissionRequestOutcome, Asked>, anyhow::Error> {
-        let loss = approved.clone();
+        let loss = match permission {
+            ToolPermission::AutoAsk(asked) => Some(asked.clone()),
+            _ => approved.clone(),
+        };
         let hook = self.run_permission_hook(call, loss.as_ref());
         if !self.someone_answers() {
             let outcome = hook.await;
             if outcome.answer.is_some() {
                 return Ok(Ok(outcome));
             }
-            let answer = self.ask_user(call, arguments, permission, approved).await?;
+            let answer = match self.denied_instead_of_prompting(&call.name, permission) {
+                Some(denied) => denied,
+                None => self.ask_user(call, arguments, permission, approved).await?,
+            };
             return Ok(Err(Asked::by_user(answer, Some(outcome))));
         }
         let token = CancelToken::default();
@@ -202,17 +240,26 @@ impl AgenticLoop {
         let target = self.file_target(&rewritten.name, &rewritten.args);
         let permission = self.registered_target_gate(&rewritten.name, &rewritten.args, target.as_ref(), &gate).await;
         let args = rewritten.args.clone();
-        let reason = match permission.with_loss(loss.as_ref()) {
+        let permission = permission.with_loss(loss.as_ref());
+        if let ToolPermission::AutoAsk(asked) = &permission {
+            *approved = Some(asked.clone());
+        }
+        let denied = self.denied_instead_of_prompting(&rewritten.name, &permission);
+        // 分類器沒有給出結果時，hook 不能代替它核准。
+        let unclassified = matches!(permission, ToolPermission::ClassifierFailed(_));
+        let reason = match permission {
             ToolPermission::Allow => return Ok((PromptAnswer::Allow(Some(args)), true)),
             ToolPermission::Deny(message) => return Ok((PromptAnswer::Deny(message), true)),
             ToolPermission::NeedsPrompt(reason, _) => reason,
-            // 只在 `auto` 模式或有 PreToolUse 決策時出現，這裡都不會；仍交給使用者。
             ToolPermission::AutoAsk(asked) => asked.text,
             ToolPermission::ClassifierFailed(reason) => reason,
             ToolPermission::HookAsk(ask) => ask.text(),
         };
-        if self.hook_may_approve(&rewritten, loss.as_ref()) && !self.asks_by_rule(&rewritten) {
+        if !unclassified && self.hook_may_approve(&rewritten, approved.as_ref()) && !self.asks_by_rule(&rewritten) {
             return Ok((PromptAnswer::Allow(Some(args)), true));
+        }
+        if let Some(denied) = denied {
+            return Ok((denied, false));
         }
         let answer = self.answer_always_ask_with(&rewritten, arguments, &reason, Offers::default()).await?;
         let answer = match answer {
