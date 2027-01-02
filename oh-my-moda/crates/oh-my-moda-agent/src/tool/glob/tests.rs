@@ -2,6 +2,7 @@ use super::*;
 use crate::tool::test_cwd::lock;
 use serde_json::{json, Value};
 use std::fs::{self, File};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tempfile::tempdir;
 
@@ -112,7 +113,7 @@ async fn invoke_filtered_rejects_sort_and_limit() {
         let mut args = json!({"pattern": "*.txt"});
         args[key] = json!(5);
         let err = g
-            .invoke_filtered(args, &HiddenPaths::default())
+            .invoke_filtered(args, &Arc::new(HiddenPaths::default()))
             .await
             .unwrap_err();
         let msg = err.to_string();
@@ -133,7 +134,7 @@ async fn invoke_filtered_path_limits_search_root() {
     let out = g
         .invoke_filtered(
             json!({"pattern": "*.txt", "path": root.join("sub").to_string_lossy()}),
-            &HiddenPaths::default(),
+            &Arc::new(HiddenPaths::default()),
         )
         .await
         .unwrap();
@@ -156,7 +157,7 @@ async fn invoke_filtered_sorts_by_mtime_oldest_first() {
     let out = g
         .invoke_filtered(
             json!({"pattern": "*.txt", "path": root.to_string_lossy()}),
-            &HiddenPaths::default(),
+            &Arc::new(HiddenPaths::default()),
         )
         .await
         .unwrap();
@@ -193,7 +194,7 @@ async fn invoke_filtered_limit_100_with_hint() {
     let out = g
         .invoke_filtered(
             json!({"pattern": "*.txt", "path": root.to_string_lossy()}),
-            &HiddenPaths::default(),
+            &Arc::new(HiddenPaths::default()),
         )
         .await
         .unwrap();

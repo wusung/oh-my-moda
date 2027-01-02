@@ -5,6 +5,8 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 use std::any::Any;
+use std::sync::Arc;
+use super::{blocking, read_fence};
 
 /// 將 pattern 中「非合法計數重複」的 `{` / `}` 轉義為 literal，使
 /// `Ultrareview {...}` 這類含大括號的 pattern 不再觸發
@@ -107,64 +109,84 @@ impl Tool for GrepTool {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        self.invoke_filtered(args, &HiddenPaths::default()).await
+        self.invoke_filtered(args, &Arc::new(HiddenPaths::default())).await
     }
 
-    async fn invoke_filtered(&self, args: Value, hidden: &HiddenPaths) -> anyhow::Result<Value> {
-        let pattern = args.get("pattern")
+    async fn invoke_filtered(&self, args: Value, hidden: &Arc<HiddenPaths>) -> anyhow::Result<Value> {
+        let pattern = args
+            .get("pattern")
             .and_then(|v| v.as_str())
+            .map(|v| v.to_string())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
-        let path = args.get("path")
+        let path = args
+            .get("path")
             .and_then(|v| v.as_str())
+            .map(|v| v.to_string())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'path' argument"))?;
 
         // Compile the regex（literal `{` / `}` 已轉義，避免 unclosed counted repetition）
-        let regex = Regex::new(&escape_literal_braces(pattern))?;
+        let regex = Regex::new(&escape_literal_braces(&pattern))?;
 
-        // Check if path is a file or directory
-        let path_ref = Path::new(path);
-        let mut out = GrepOutput::default();
-
-        if path_ref.is_file() {
-            // 明確指定的單一檔：讀不到就回錯（同 ripgrep）；二進位檔略過並附提示
-            let bytes = fs::read(path_ref)
-                .map_err(|e| anyhow::anyhow!("{}: {}", path, e))?;
-            if let Some(offset) = nul_offset(&bytes) {
-                out.notes.push(format!(
-                    "{}: binary file skipped (found \"\\0\" byte around offset {})",
-                    path, offset
-                ));
-            } else {
-                search_bytes(&bytes, &regex, path, &mut out.matches);
+        let hidden = Arc::clone(hidden);
+        let path_owned = Path::new(&path).to_path_buf();
+        super::blocking::run(move |cancelled| {
+            if cancelled.is_cancelled() {
+                return Err(anyhow::anyhow!("grep was cancelled"));
             }
-        } else if path_ref.is_dir() {
-            // 遞迴搜尋：二進位檔略過（同 ripgrep）；個別檔讀取失敗記入 errors，不讓整次查詢失敗
-            for entry in walkdir::WalkDir::new(path).into_iter().filter_entry(|e| !hidden.hides(e.path())) {
-                let entry = match entry {
-                    Ok(e) => e,
-                    Err(e) => {
-                        out.errors.push(e.to_string());
+            // Check if path is a file or directory
+            let path_ref = &path_owned;
+            let mut out = GrepOutput::default();
+
+            if path_ref.is_file() {
+                // 明確指定的單一檔：讀不到就回錯（同 ripgrep）；二進位檔略過並附提示
+                if cancelled.is_cancelled() {
+                    return Err(anyhow::anyhow!("grep was cancelled"));
+                }
+                let bytes = fs::read(path_ref)
+                    .map_err(|e| anyhow::anyhow!("{}: {}", &path, e))?;
+                if let Some(offset) = nul_offset(&bytes) {
+                    out.notes.push(format!(
+                        "{}: binary file skipped (found \"\\0\" byte around offset {})",
+                        &path, offset
+                    ));
+                } else {
+                    search_bytes(&bytes, &regex, &path, &mut out.matches);
+                }
+            } else if path_ref.is_dir() {
+                // 遞迴搜尋：二進位檔略過（同 ripgrep）；個別檔讀取失敗記入 errors，不讓整次查詢失敗
+                for entry in walkdir::WalkDir::new(path).into_iter().filter_entry(|e| !hidden.hides(e.path())) {
+                    if cancelled.is_cancelled() {
+                        break;
+                    }
+                    let entry = match entry {
+                        Ok(e) => e,
+                        Err(e) => {
+                            out.errors.push(e.to_string());
+                            continue;
+                        }
+                    };
+                    let entry_path = entry.path();
+                    if !entry_path.is_file() || (entry.path_is_symlink() && !super::read_fence::allows(entry_path)) {
                         continue;
                     }
-                };
-                let entry_path = entry.path();
-                if !entry_path.is_file() || (entry.path_is_symlink() && !crate::tool::read_fence::allows(entry_path)) {
-                    continue;
-                }
-                let path_label = entry_path.to_string_lossy();
-                match fs::read(entry_path) {
-                    Ok(bytes) if nul_offset(&bytes).is_none() => {
-                        search_bytes(&bytes, &regex, &path_label, &mut out.matches)
+                    let path_label = entry_path.to_string_lossy();
+                    if cancelled.is_cancelled() {
+                        break;
                     }
-                    Ok(_) => {}
-                    Err(e) => out.errors.push(format!("{}: {}", path_label, e)),
+                    match fs::read(entry_path) {
+                        Ok(bytes) if nul_offset(&bytes).is_none() => {
+                            search_bytes(&bytes, &regex, &path_label, &mut out.matches)
+                        }
+                        Ok(_) => {}
+                        Err(e) => out.errors.push(format!("{}: {}", path_label, e)),
+                    }
                 }
+            } else {
+                return Err(anyhow::anyhow!("Path does not exist: {}", &path));
             }
-        } else {
-            return Err(anyhow::anyhow!("Path does not exist: {}", path));
-        }
 
-        Ok(out.into_json())
+            Ok(out.into_json())
+        }).await
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {

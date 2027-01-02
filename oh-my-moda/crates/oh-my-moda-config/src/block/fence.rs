@@ -58,6 +58,11 @@ impl Fence {
     pub fn allows(&self, path: &Path) -> bool {
         resolve_path(path, &self.cwd).is_some_and(|resolved| self.contains(&resolved))
     }
+
+    /// 僅供測試建立圍欄（不走設定載入；測試自行控管 `cwd` 與 `roots`）。
+    pub fn for_testing(cwd: PathBuf, roots: Vec<PathBuf>) -> Self {
+        Self { cwd, roots }
+    }
 }
 
 /// 只解析上層目錄：scratchpad 本身若被換成連結，連結目標不因此獲得豁免。

@@ -1,4 +1,5 @@
 pub mod bash;
+pub mod blocking;
 pub mod read;
 pub mod read_fence;
 pub mod sandbox;
@@ -147,7 +148,8 @@ pub trait Tool: Send + Sync {
         FileUse::Undeclared
     }
     /// 同 `invoke`，但結果不得含 `hidden` 的檔案，也不得先讀取再過濾。搜尋與列出類工具必須覆寫。
-    async fn invoke_filtered(&self, args: Value, _hidden: &HiddenPaths) -> anyhow::Result<Value> {
+    /// `hidden` 為 `Arc`，以便攜入阻塞執行緒（SA-327）。
+    async fn invoke_filtered(&self, args: Value, _hidden: &Arc<HiddenPaths>) -> anyhow::Result<Value> {
         self.invoke(args).await
     }
     /// Downcast the tool to a concrete type.

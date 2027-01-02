@@ -124,7 +124,7 @@ pub(crate) fn number_lines(content: &str, start: u64) -> String {
     let rows = content.split('\n').zip(start..).map(|(line, number)| format!("{number}\t{line}"));
     let text = rows.collect::<Vec<_>>().join("\n");
     let max_tokens = parse_max_tokens(std::env::var(MAX_TOKENS_ENV).ok().as_deref());
-    match output_limit::current() {
+    match output_limit::blocking_current().or_else(|| output_limit::current()) {
         Some(context) if tokens_for_chars(text.chars().count() as u64) > max_tokens => {
             let max_chars = usize::try_from(max_tokens.saturating_mul(4)).unwrap_or(usize::MAX);
             output_limit::save_excerpt(&context.results, "read", &text, max_chars)

@@ -12,6 +12,7 @@ use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::Settings;
 use excerpt::{saved_message, unsaved_message, PREVIEW_CHARS};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,29 @@ pub async fn scope<F: Future>(context: OutputContext, run: F) -> F::Output {
 
 pub fn current() -> Option<OutputContext> {
     CONTEXT.try_with(Clone::clone).ok()
+}
+
+/// 在阻塞執行緒內生效的輸出上限（thread_local），由 `blocking::run` 在呼叫端取值後還原。
+std::thread_local! {
+    static BLOCKING_CONTEXT: RefCell<Option<OutputContext>> = RefCell::new(None);
+}
+
+/// 將 `context` 還原到本執行緒；guard Drop 時清除。
+pub(super) fn enter_blocking(context: Option<OutputContext>) -> BlockingOutputLimitGuard {
+    BLOCKING_CONTEXT.with(|c| *c.borrow_mut() = context);
+    BlockingOutputLimitGuard
+}
+
+/// 取得阻塞執行緒內的輸出上限（沒有時為 `None`）。
+pub(super) fn blocking_current() -> Option<OutputContext> {
+    BLOCKING_CONTEXT.with(|c| c.borrow().clone())
+}
+
+pub(super) struct BlockingOutputLimitGuard;
+impl Drop for BlockingOutputLimitGuard {
+    fn drop(&mut self) {
+        BLOCKING_CONTEXT.with(|c| *c.borrow_mut() = None);
+    }
 }
 
 /// 每份存檔保留的量，與 Bash 相同。

@@ -12,7 +12,7 @@ use crate::tool::skill::{self, SkillLaunch};
 use oh_my_moda_model::thinking::ThinkingBlock;
 use oh_my_moda_model::traits::Generation;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{MutexGuard, PoisonError};
 
 /// 中斷說明，文字與 Claude Code 相同。
@@ -29,8 +29,10 @@ pub(super) struct LiveTurn {
     text: String,
     /// 依 content block 編號；`true` 為已收完。
     thinking: BTreeMap<u64, (ThinkingBlock, bool)>,
-    /// 第一個還沒有結果的工具呼叫已開始執行（工具依序執行）。
-    tool_running: bool,
+    /// 已開始但尚未產出結果的工具呼叫 id（並行時可能多個；依序執行時至多一個）。
+    running: HashSet<String>,
+    /// 已完成但尚未寫入歷史的工具結果：id → (內容, 是否錯誤)。
+    finished: HashMap<String, (String, bool)>,
     skills: Vec<SkillLaunch>,
     /// 正在回合開始的自動壓縮：這個回合的訊息還沒寫入歷史，也沒有送給模型。
     compacting_at_start: bool,
@@ -46,7 +48,10 @@ impl LiveTurn {
     pub(super) fn recorded(&mut self, entry: &HistoryEntry) {
         match entry {
             HistoryEntry::Assistant { .. } => self.clear_reply(),
-            HistoryEntry::ToolResult { .. } => self.tool_running = false,
+            HistoryEntry::ToolResult { tool_call_id, .. } => {
+                self.running.remove(tool_call_id);
+                self.finished.remove(tool_call_id);
+            }
             HistoryEntry::User { .. } | HistoryEntry::Injected { .. } => {}
         }
     }
@@ -133,8 +138,13 @@ impl HistoryRecorder {
         }
     }
 
-    pub(crate) fn tool_started(&self) {
-        self.live().tool_running = true;
+    pub(crate) fn tool_started(&self, id: &str) {
+        self.live().running.insert(id.to_string());
+    }
+
+    /// 工具呼叫產出結果（`run_group` 收到每個結果時呼叫；依序執行時由 `recorded` 移除）。
+    pub(crate) fn tool_finished(&self, id: &str, text: &str, is_error: bool) {
+        self.live().finished.insert(id.to_string(), (text.to_string(), is_error));
     }
 
     /// 技能已載入，內容等下一個請求才送出。
@@ -161,9 +171,19 @@ impl HistoryRecorder {
         }
         let missing = super::repair::missing_in_last_group(turn);
         let note = if missing.is_empty() { INTERRUPTED } else { INTERRUPTED_TOOL_USE };
-        for (i, tool_call_id) in missing.into_iter().enumerate() {
-            let content = if i == 0 && live.tool_running { RUNNING } else { SKIPPED };
-            self.record(HistoryEntry::ToolResult { tool_call_id, content: content.to_string(), is_error: true });
+        let mut first_running = true;
+        for tool_call_id in missing {
+            let entry = if let Some((text, is_error)) = live.finished.get(&tool_call_id) {
+                // 已完成但尚未寫入歷史：保留真正的結果。
+                HistoryEntry::ToolResult { tool_call_id: tool_call_id.clone(), content: text.clone(), is_error: *is_error }
+            } else if live.running.contains(&tool_call_id) && first_running {
+                // 第一個尚未完成的呼叫：執行到一半，輸出遺失。
+                first_running = false;
+                HistoryEntry::ToolResult { tool_call_id: tool_call_id.clone(), content: RUNNING.to_string(), is_error: true }
+            } else {
+                HistoryEntry::ToolResult { tool_call_id: tool_call_id.clone(), content: SKIPPED.to_string(), is_error: true }
+            };
+            self.record(entry);
         }
         if let Some(reply) = live.take_reply() {
             self.record_assistant(&reply);

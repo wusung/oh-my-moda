@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::SystemTime;
 use glob::glob;
 
@@ -64,13 +65,15 @@ impl Tool for GlobTool {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        self.invoke_filtered(args, &HiddenPaths::default()).await
+        self.invoke_filtered(args, &Arc::new(HiddenPaths::default())).await
     }
 
-    async fn invoke_filtered(&self, args: Value, hidden: &HiddenPaths) -> anyhow::Result<Value> {
-        let pattern = args.get("pattern")
+    async fn invoke_filtered(&self, args: Value, hidden: &Arc<HiddenPaths>) -> anyhow::Result<Value> {
+        let pattern = args
+            .get("pattern")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
+            .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?
+            .to_string();
 
         // sort / limit 不是 Glob 的參數（與 Claude Code 對齊）；傳入回 InputValidationError（FR-250-05-02/03）。
         for key in ["sort", "limit"] {
@@ -81,10 +84,9 @@ impl Tool for GlobTool {
             }
         }
 
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let cwd_str = cwd.to_string_lossy();
-        let prefix = format!("{cwd_str}/");
         let has_path = args.get("path").and_then(|v| v.as_str()).is_some_and(|p| !p.is_empty());
+        let path_arg = args.get("path").and_then(|v| v.as_str()).map(|p| p.to_string());
+        let hidden = Arc::clone(hidden);
 
         // D-394：不含 `/` 的樣式在沒有 `path` 時前綴 `**/`，使 `*.txt` 等同 `**/*.txt`
         // 在任何深度比對檔名，對標 Claude Code（REQ-250 FR-250-05-05、AC-250-05-04）。
@@ -95,45 +97,74 @@ impl Tool for GlobTool {
             pattern.to_string()
         };
 
-        // 等效於使用者寫入的樣式。`target` 會把 glob 改寫成 `<cwd>/<固定目錄>/<尾>`
-        // 的絕對路徑；這裡把 cwd 前綴剝掉，還原使用者意圖（FR-250-05-05、D-394）。
-        let (root, use_abs_search, eff_pattern) = if has_path {
-            let p = PathBuf::from(args.get("path").and_then(|v| v.as_str()).unwrap());
-            let root = if p.is_absolute() { p } else { cwd.join(p) };
-            (root, true, pattern.to_string())
-        } else if pattern.starts_with(&prefix) {
-            (cwd.clone(), true, pattern[prefix.len()..].to_string())
-        } else {
-            (cwd.clone(), false, pattern.to_string())
-        };
-
-        // 不含 `/` 的樣式在沒有 `path` 時前綴 `**/`，任何深度比對（D-394）；
-        // 含目錄部分的樣式只比該層（FR-250-05-05，D-394）。
-        let search_pattern = if eff_pattern.contains('/') {
-            eff_pattern
-        } else {
-            eff_pattern.to_string()
-        };
-        let search = if use_abs_search {
-            root.join(search_pattern)
-        } else {
-            PathBuf::from(search_pattern)
-        };
-
-        let Some(search_str) = search.to_str() else {
-            return Ok(json!({ "files": [] }));
-        };
-
-        let mut files: Vec<PathBuf> = Vec::new();
-        for entry in glob(search_str)? {
-            let Ok(path) = entry else { continue };
-            // 與 main 上既有行為一致：列出 glob 匹配的檔案與子目錄；略過被 deny `Read(路徑)` 與 working-directory 圍檔擋住的檔案。
-            if !hidden.hides(&path) && crate::tool::read_fence::allows(&path) {
-                files.push(path);
+        super::blocking::run(move |cancelled| {
+            if cancelled.is_cancelled() {
+                return Err(anyhow::anyhow!("glob was cancelled"));
             }
-        }
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let cwd_str = cwd.to_string_lossy();
+            let prefix = format!("{cwd_str}/");
 
-        // 依修改時間排序（舊的在前）；無法取得修改時間的排在後面。
+            // 等效於使用者寫入的樣式。`target` 會把 glob 改寫成 `<cwd>/<固定目錄>/<尾>`
+            // 的絕對路徑；這裡把 cwd 前綴剝掉，還原使用者意圖（FR-250-05-05、D-394）。
+            let (root, use_abs_search, eff_pattern) = if has_path {
+                let p = PathBuf::from(path_arg.as_deref().unwrap());
+                let root = if p.is_absolute() { p } else { cwd.join(p) };
+                (root, true, pattern.clone())
+            } else if pattern.starts_with(&prefix) {
+                (cwd.clone(), true, pattern[prefix.len()..].to_string())
+            } else {
+                (cwd.clone(), false, pattern.clone())
+            };
+
+            // 不含 `/` 的樣式只比對當前目錄（與 main 上既有行為一致；遞迴搜尋需明確寫 `**/*.txt`，D-394）。
+            // 含目錄部分的樣式只比該層（FR-250-05-05，D-394）。
+            let search_pattern = if eff_pattern.contains('/') {
+                eff_pattern
+            } else {
+                eff_pattern.to_string()
+            };
+            let search = if use_abs_search {
+                root.join(search_pattern)
+            } else {
+                PathBuf::from(search_pattern)
+            };
+
+            let Some(search_str) = search.to_str() else {
+                return Ok(json!({ "files": [] }));
+            };
+
+            let mut files: Vec<PathBuf> = Vec::new();
+            for entry in glob(search_str)? {
+                if cancelled.is_cancelled() {
+                    break;
+                }
+                let Ok(path) = entry else { continue };
+                // 略過被 deny `Read(路徑)` 與 working-directory 圍欄擋住的檔案（FR-172-22、D-392）。
+                if !hidden.hides(&path) && super::read_fence::allows(&path) {
+                    files.push(path);
+                }
+            }
+
+            let (out, notes) = Self::ranked_files(files);
+            let mut obj = json!({ "files": out });
+            if !notes.is_empty() {
+                obj["notes"] = json!(notes);
+            }
+            Ok(obj)
+        }).await
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// GlobTool 的固有方法（不屬於 `Tool` trait）。
+impl GlobTool {
+    /// 依修改時間排序（舊的在前；無法取得修改時間的排在後面），並取最多 100 筆。
+    /// 超過 100 筆時回傳「Showing 100 of N」提示（FR-250-05-02/03）。
+    fn ranked_files(mut files: Vec<PathBuf>) -> (Vec<String>, Vec<String>) {
         let mut timed: Vec<(Option<SystemTime>, PathBuf)> = files
             .into_iter()
             .map(|p| (fs::metadata(&p).and_then(|m| m.modified()).ok(), p))
@@ -159,16 +190,7 @@ impl Tool for GlobTool {
                 "(Showing 100 of {total} matching files; Narrow the pattern or path to see the rest.)"
             ));
         }
-
-        let mut obj = json!({ "files": out });
-        if !notes.is_empty() {
-            obj["notes"] = json!(notes);
-        }
-        Ok(obj)
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
+        (out, notes)
     }
 }
 
