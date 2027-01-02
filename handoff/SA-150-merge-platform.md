@@ -2,38 +2,31 @@
 **PR:** #1231 https://github.com/wusung/oh-my-moda/pull/1231
 **分支：** SA-150-swe-20263041
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-150-swe-20263041
-**Head：** c8e00fa321e118494014a47583a6e4b01710f90c
+**Head：** 246c3fe685a8e89276084273620cc36601357e31
 **標題：** SA-150: PreModelSwitch／PostModelSwitch hook 事件（PR 1，重推）
-**開立：** task_pr.py 2027-01-02 10:11:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2027-01-02 11:27:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-150
-**分支：** SA-150-swe-20263041
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-150-swe-20263041
-**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-150-swe-20263047.md
+## Task ID
+SA-150
 
-本次修正與原因：
-回應 lead 審查 `681acc16fd`（SA-150-verify-fail.md）四項：
-1. Hooks 以 `agent.settings` 與 `agent.plugin_hooks()` 建立（在鎖內組好再放鎖，await 時不持鎖，與 prompt_hook.rs 一致），外掛提供的 PreModelSwitch deny 會參與合併並阻擋切換。
-2. Pre/PostModelSwitch hook payload 填實際 `session_id`（active_session，否則退回 agent 已綁定者或產生 uuid）與 `cwd`（目前目錄），不再是空字串；兩者已寫入 payload JSON。
-3. 新增整合測試：ask 答 `n`→不切換、答 `y`→切換且回答不被當成下一個 prompt；Pre→Post 順序（AC-141-08）與 session_id/cwd 非空。
-4. 新增外掛提供的 PreModelSwitch deny 阻擋切換之單元測試。
+## Branch
+SA-150-swe-20263041
 
-`git log --oneline main..HEAD`：
-aa284b0282 SA-150: 修正外掛 hook 測試的 data_dir
-9f9a302759 SA-150: 將 session_id/cwd 寫入 Pre/PostModelSwitch hook payload
-2a52f94079 SA-150: session_id 永不為空（fallback 產生會話代號）
-8d6acc4096 SA-150: model_command session_id 用 active_session（非空）
-b970a07dd9 SA-150: 修正 sa150_pre_post_order_and_payload 捕獲檔換行分隔
-4c88aa5b41 SA-150: 掛上 /model 觸發點、補外掛 hook 與 ask 順序測試（修正 SA-150-swe-20263047 退回）
-681acc16fd SA-150: 掛上 /model 互動觸發點的 PreModelSwitch／PostModelSwitch hook
+## Worktree
+/home/ubuntu/Workspace/oh-my-moda-wt/SA-150-swe-20263041
 
-驗收條件：
-- oh-my-moda-cli sa150_：8 項 QUICK PASS（run 53224100550）
-- oh-my-moda-hooks --lib：31 項 QUICK PASS（run 53224426155）
-- module_lint：MODULE-LINT OK
-- docs/usage.md：支援事件表新增 PreModelSwitch／PostModelSwitch 兩列，標「v0.12.0 起，尚未出版」。
+## 修正內容與原因
+PR #1231 檢查未過，lead 重審 8 項修正，全部已完成：
 
-不合併、不移除 worktree、不直接執行 gh。
+1. **pre_model_switch.rs judge()**：empty stdout 視為 success（onFailure:block 亦不阻擋）；頂層 decision 無效（如 `"deny"`）時 onFailure:block → verdict_block，否則 verdict_unset。新增 `verdict_unset`、`verdict_block`、`Decided.top_decision_invalid`、`top_level` 回傳 `(Option<PreModelSwitchDecision>, bool)`。
+2. **model_command.rs**：`run_post_model_switch` 回傳 `PostModelSwitchOutcome`；system_messages 印 stdout、failures 印 stderr；additionalContext 以 `hold_prompt_contexts(PromptContext{plain:false,text})` 交給 agent，進入下一個請求。
+3. **同一模型不觸發 hook**：`switch_model_with_hooks` 中 `name == from_model` 直接 return，不觸發 Pre/PostModelSwitch。
+4. **session_id**：`/model` 呼叫 `model_command::run(..., current.id.as_ref())`（原 `active_session.as_ref()`），/resume/clear 後為新鮮會話代號（NFR-141-07）。
+5. **Hooks 來源**：加入 `.with_agent(a.agent_hooks())`，代理定義的 PreModelSwitch 與設定檔／外掛 hook 同一執行端（SA-392）。
+6. **測試**：新增 `sa150_model_same_model_does_not_trigger_hook`、`sa150_model_post_additional_context_reaches_next_request`、`sa150_model_agent_hook_blocks_switch`；以及 hooks 單元測試 `sa150_empty_output_is_success_even_on_failure_block`、`sa150_invalid_top_level_decision_blocks_when_on_failure_block`。
+7. **docs/notes/swe/SA-150.md**：補上 2027-01-02 swe-20263061 節（結果／根因／教訓）。
+
+## commits (main..HEAD)
 
 **暫緩合併：** lead 審查不通過，見 SA-150-swe-20263041.md 最後一節（2027-01-02）
