@@ -12,6 +12,15 @@ fn set_home(dir: &std::path::Path) {
 }
 
 #[test]
+fn env_list_dir_rejects_path_traversal_name() {
+    let dir = tempdir().unwrap();
+    set_home(dir.path());
+    unsafe { env::set_var("OMD_TASK_LIST_ID", "../evil") };
+    assert!(task_store::env_list_dir().is_err());
+    unsafe { env::remove_var("OMD_TASK_LIST_ID") };
+}
+
+#[test]
 fn safe_name_rejects_illegal() {
     assert!(task_store::safe_name("ok.name-1").is_ok());
     assert!(task_store::safe_name("..").is_err());

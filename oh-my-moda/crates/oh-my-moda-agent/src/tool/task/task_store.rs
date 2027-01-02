@@ -36,8 +36,10 @@ pub fn env_list_name() -> String {
 }
 
 /// 確保環境變數指定的清單目錄存在並回傳其路徑。
+/// 名稱先經 safe_name 驗證，拒絕 OMD_TASK_LIST_ID／CLAUDE_CODE_TASK_LIST_ID 含 `../` 的路徑遍歷。
 pub fn env_list_dir() -> Result<PathBuf, String> {
-    ensure_dir(&env_list_name())
+    let name = safe_name(&env_list_name())?;
+    ensure_dir(&name)
 }
 
 /// 確保清單目錄存在。
@@ -182,27 +184,29 @@ fn atomic_write(path: &Path, contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 建立一筆 task（鎖下：算出下一 id、寫檔）。
+/// 建立一筆 task（鎖下：算出下一 id、寫檔；next_id 必須在 with_lock 內呼叫，否則並行建立會讀到同一個 max id，後寫的 rename 會覆蓋前者，違反 NFR-195-03「id 單調遞增且不重複」）。
 pub fn create_task(
     dir: &Path,
     subject: String,
     description: Option<String>,
     active_form: Option<String>,
 ) -> Result<TaskFile, String> {
-    let id = next_id(dir)?;
     let t = now();
-    let task = TaskFile {
-        schema_version: SCHEMA_VERSION,
-        id: id.clone(),
-        subject,
-        description,
-        active_form,
-        status: TaskStatus::Pending,
-        created_at: t,
-        updated_at: t,
-    };
-    with_lock(dir, || atomic_write(&task_path(dir, &id), &serialize(&task)?))?;
-    Ok(task)
+    with_lock(dir, || {
+        let id = next_id(dir)?;
+        let task = TaskFile {
+            schema_version: SCHEMA_VERSION,
+            id: id.clone(),
+            subject,
+            description,
+            active_form,
+            status: TaskStatus::Pending,
+            created_at: t,
+            updated_at: t,
+        };
+        atomic_write(&task_path(dir, &id), &serialize(&task)?)?;
+        Ok(task)
+    })
 }
 
 /// 讀取一筆 task（不存在回 None；毀損回 Err）。讀取不加鎖，因為寫入以 tmp＋rename 原子化。
