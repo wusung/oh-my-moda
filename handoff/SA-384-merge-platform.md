@@ -1,56 +1,43 @@
 **Task ID:** SA-384
-**PR:** #1158 https://github.com/wusung/oh-my-moda/pull/1158
-**分支：** SA-384-swe-20262788
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20262788
-**Head：** 8a1af8a62c0d85835ee06b0b2df6c44f4b4530c9
-**標題：** 載入並啟動外掛附的 MCP 伺服器
-**開立：** task_pr.py 2027-01-01 06:39:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1225 https://github.com/wusung/oh-my-moda/pull/1225
+**分支：** SA-384-swe-20263024
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024
+**Head：** cdfd8d9d78fbbf9302da608f6f4127a8c5decfb0
+**標題：** 修正 plugin validate 指定清單檔時誤把整個 manifest 當 mcpServers 表
+**開立：** task_pr.py 2027-01-02 07:02:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-384
-**分支:** SA-384-swe-20262788
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20262788
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-swe-20262815.md
-**退回檔:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-verify-fail.md（PR #1158 與 main 衝突，GitHub 無法合併；分類：實作缺陷）
+**Task ID:** SA-384（PR-B，CI 測試修正）
+**分支:** SA-384-swe-20263024
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-384-swe-20263035.md
+**前置:** PR-A 已由 #1158 合入 main（SA-384-swe-20262788）
 
-本次修正與原因：
-- 在 worktree 內 `git merge main`（不 rebase），解決 PR #1158 與 main 的衝突；衝突集中於
-  oh-my-moda/crates/oh-my-moda-cli/tests/it/d179_broken_settings_mcp.rs：
-  main 把 s.session() 簽名加了第三個 None 參數，SA-384 分支補上外掛 MCP 伺服器
-  「設定檔完好時 ok 會啟動」的正向對照；解法採 main 的簽名遷移並保留分支的正向對照。
-- 同步檢附 sweep 筆記 docs/notes/swe/SA-384.md（2027-01-01 swe-20262815 節：結果、根因、教訓）。
+本次修正與原因（CI run 53206201016 新失敗 3 項，分類為實作缺陷）：
 
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20262788 log --oneline main..HEAD`:
+`d263_plugin_placeholders::validate::*` 9 項已在 d186e458d0 修正；run 53206201016 仍新失敗 3 項：
+- `d276_plugin_archive::failed_install_command_is_listed_on_stderr`：`plugin install --json` 報告因 B3 新增 `mcpServers`、`agents`、`commands` 三欄，測試斷言仍期待舊 6 欄 → 更新排序清單。
+- `sa134_plugin_install_git::https_and_ssh_install_with_json`：`--json` 同樣新增三欄，原 `contains` 全檔字串不再匹配 → 改為逐欄斷言。
+- `sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start`：install 現在寫入 `mcp_notified: true`，strict 會話後 `notified(&registry)` 已為 true，首次會話不再重複告知，移除「停用：ommd plugin disable demo」於會話 stderr 的斷言。
 
-8a1af8a62c SA-384: 合併 main 並解決 PR #1158 與 main 的衝突
-c1225c403d SA-384: 併入 main 並解決衝突
-67a08a7bdb SA-384: 併入 main 並解決衝突
-6606ad2a08 SA-384: 修正測試的比對方式（產品不改）
-a8339e2bb9 Merge branch 'main' into SA-384-swe-20262788
-cbc972ee78 SA-384: 補允許清單區分不同外掛同名伺服器的對照
-5f8392268d SA-384: 允許清單接受外掛伺服器名稱，修正三項端到端測試
-593480940f Merge branch 'main' into SA-384-swe-20262788
-09c4ea5dd9 Merge branch 'main' into SA-384-swe-20262788
-bd20f40109 Merge branch 'main' into SA-384-swe-20262788
-9953005133 SA-384: 外掛 MCP 伺服器的端到端測試與使用說明（A4）
-1458429a07 SA-384: 外掛的 MCP 伺服器併入會話、首次告知後啟動（A3）
-7b8c96b227 SA-384: A2 測試改用 FR-299-05 清單內的憑證變數
-1e6eb677f33 SA-384: 外掛 MCP 伺服器的變數代換與重複判定（A2）
-c36d8164c1 SA-384: 解析外掛的 MCP 伺服器設定（A1）
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-384-swe-20263024 log --oneline main..HEAD`:
 
-驗收條件（SA-384-merge-platform.md，PR #1158 原說明）：
-- 外掛附的 MCP 伺服器現在會載入並啟動（REQ-333 第 1 批）。升級後，已安裝且啟用的外掛所附的伺服器會開始執行。
-- 讀取外掛根目錄的 `.mcp.json` 與清單的 `mcpServers`；工具名稱為 `mcp__plugin_<外掛>_<鍵>__<工具>`。
-- 已安裝外掛第一次啟動伺服器前，在 stderr 告知命令或網址與引用的憑證類變數名稱。
-- 沿用既有的政策、停用清單、資料夾信任與 `--strict-mcp-config`／`--bare`／`--safe-mode` 限制。
-- 命令、參數、`env` 相同的伺服器只啟動一次；與其他來源重複時，以其他來源為準。
-- 外掛檔案路徑不得離開外掛目錄；變數只代換一次；子程序收不到模型金鑰。
-- 不含：`ommd mcp list`／`get` 與 `/mcp` 列出外掛伺服器、安裝時告知（下一個 PR）。
+cdfd8d9d78 SA-384: 修正 sa384 測試斷言，移除 install 階段已不再於會話印出的停用訊息
+26a4f340cd SA-384: 修正 CI 新失敗 3 項，更新 --json 報告欄位與安裝時 mcp_notified 測試斷言
+d186e458d0 SA-384: 修正 plugin validate 指定清單檔時誤把整個 manifest 當 mcpServers 表
+7b79719b74 SA-384: 修正 PR-B lint 失敗，拆分 install run 為子函式低於 100 行
+dd449b0538 SA-384: 記錄 PR-B 編譯修正與教訓
+37278e743c SA-384: 實作 PR-B：mcp list/get/remove 與 /mcp、plugin validate、安裝/更新告知與 --json 欄位
 
-驗證（本輪，GitHub quick-test）：
-- oh-my-moda-cli `sa384_`：19 項通過（run 53049111544）
-- oh-my-moda-cli `d179`：11 項通過（run 53049555270，含先前衝突的 d179_broken_settings_mcp.rs）
+驗收條件（設計 §4 / REQ-333 FR-333-11/16/17，AC-333-09/12/13；本次只修 PR-B 驗證子項）：
 
-不合併、不移除 worktree、不直接執行 gh；推進器之後會開 review tab 審查。
+- B1：`ommd mcp list`/`get`/`remove` 與 `/mcp` 列出已安裝外掛附的 MCP 伺服器並標示來源；`mcp remove` 對 `plugin:` 開頭名稱回覆改用 `plugin disable/uninstall`，exit 1。
+- B2：`plugin validate` 複用 A1 `mcp::load` 規則檢查外掛 MCP 伺服器；`Found` 訊息列出非零元件數量；manifest 行內某個伺服器無效時整個外掛不載入。
+- B3：`plugin install`/`update` 安裝完成後告知 MCP 伺服器；`mcp_notified` 安裝/更新時寫 `true`；`--json` 新增 `mcpServers`、`agents`、`commands` 三欄。
+- `plugin_mcp::installed` 從登錄檔讀取已安裝外掛並呼叫同一個 `rows`；`list`/`get` 必須在健康檢查前呼叫 `notify`。
+- `--json` 的 `agents`/`commands` 需透過 `component_counts` 從 `unsupported::counts` 取得。
 
-**已合入：** PR #1158 cc27c31917e1a480e1761b26a44833589c795a7d（pr_merge.py）
+QUICK PASS（GitHub，已 commit 後跑）：
+- d276_plugin_archive::failed_install_command_is_listed_on_stderr：run 53212017788 PASS
+- sa134_plugin_install_git::https_and_ssh_install_with_json：run 53212352068 PASS
+- sa384_plugin_mcp_policy::installed_plugins_are_announced_once_before_their_servers_start：run 53212982049 PASS

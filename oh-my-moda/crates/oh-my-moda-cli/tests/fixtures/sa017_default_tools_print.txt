@@ -3,6 +3,7 @@ EnterWorktreeTool
 ExitWorktreeTool
 NotebookEdit
 Skill
+TaskStop
 bash
 create_subagent
 edit

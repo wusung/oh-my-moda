@@ -289,7 +289,8 @@ async fn upgraded_server_is_adopted_during_the_session() {
     upgraded.store(true, Ordering::SeqCst);
     let before = stub.seen().len();
     call_ok(&client).await;
-    assert_eq!(methods(&stub)[before..], ["tools/call", "initialize", DISCOVER, "tools/call"]);
+    // session 換新後先重新列出工具，確認仍可送出才重送（REQ-402）。
+    assert_eq!(methods(&stub)[before..], ["tools/call", "initialize", DISCOVER, "tools/list", "tools/call"]);
     let last = stub.seen().pop().unwrap();
     assert_eq!(last.header(MCP_METHOD), Some("tools/call"));
     assert_eq!(last.rpc()["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"], NEW);
@@ -353,4 +354,44 @@ async fn input_required_is_an_error_on_modern_servers() {
             assert!(err.to_string().contains("requires additional input to complete 'tools/call'"), "{err}");
         }
     }
+}
+
+/// SA-139：沒有宣告支援 tasks，`resultType` 是 `task` 或不認得的值時回工具錯誤，也不查詢工作狀態。
+#[tokio::test]
+async fn sa139_unsupported_result_types_are_tool_errors() {
+    let replies: [(fn(&StreamReq) -> StreamResp, Option<&str>); 4] = [
+        (|req| result(req, json!({"resultType": "task", "task": {"taskId": "t1"}})), Some("Unsupported result type 'task' for tools/call")),
+        (|req| result(req, json!({"resultType": "la\u{1b}ter\n"})), Some("Unsupported result type 'later' for tools/call")),
+        (|req| result(req, json!({"resultType": "complete", "content": [{"type": "text", "text": "hi"}]})), None),
+        (|req| result(req, call_result()), None),
+    ];
+    for (reply, expected) in replies {
+        let stub = with(modern, "tools/call", reply);
+        let client = connect(&stub).await.unwrap();
+        match expected {
+            Some(expected) => assert_eq!(call(&client).await.unwrap_err().to_string(), expected),
+            None => call_ok(&client).await,
+        }
+        tokio::time::sleep(SETTLED).await;
+        assert!(!methods(&stub).iter().any(|m| m.starts_with("tasks/")), "{:?}", methods(&stub));
+    }
+}
+
+/// SA-139：檢查對所有方法生效。
+#[tokio::test]
+async fn sa139_unknown_result_type_fails_listing() {
+    let stub = with(modern, "tools/list", |req| result(req, json!({"resultType": "task", "tools": []})));
+    let err = match connect(&stub).await {
+        Ok(client) => client.list_tools().await.unwrap_err(),
+        Err(err) => err,
+    };
+    assert!(err.to_string().contains("Unsupported result type 'task' for tools/list"), "{err}");
+}
+
+/// SA-139：`resources/read` 同樣回錯誤。
+#[tokio::test]
+async fn sa139_unknown_result_type_fails_reading() {
+    let stub = with(modern, "resources/read", |req| result(req, json!({"resultType": "task", "contents": []})));
+    let err = connect(&stub).await.unwrap().read_resource("file:///x").await.unwrap_err();
+    assert!(err.to_string().contains("Unsupported result type 'task' for resources/read"), "{err}");
 }

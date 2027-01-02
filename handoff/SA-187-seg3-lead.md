@@ -1,7 +1,7 @@
 **Task ID:** SA-187（第 3 段：逾時）
 **From:** lead（triage 擬稿）　**To:** swe-20262775
 **優先度：** Medium
-**前置：第 2 段合入 main 後才開工。** 行號取自 `SA-187-seg2-swe-20262775`，合入後重核。
+**前置：** #1171。第 2 段合入 main 後才開工。 行號取自 `SA-187-seg2-swe-20262775`，合入後重核。
 **Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-187-seg3-swe-20262775`（`<wt>`，分支 `SA-187-seg3-swe-20262775`，從合入第 2 段後的 main 建）
 **依據：** REQ-187 FR-187-04～07、AC-187-03／04／05／11 與末節實測（`<wt>/oh-my-moda/docs/architecture/SA-187/cc-2.1.358-timeout.txt`）；與條文衝突時以實測為準。
 
