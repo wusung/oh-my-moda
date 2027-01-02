@@ -288,7 +288,8 @@ impl ApiKeyHelper {
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 // 不得等待背景執行緒：立即殺整個 process group（含孫行程），再 join 背景執行緒。
                 // killpg 對已退出的行程無作用，join 在 killpg 後會很快返回。
-                let _ = libc::killpg(pid, libc::SIGKILL);
+                // killpg 是 unsafe FFI：已退出的行程無作用，join 在 killpg 後會很快返回。
+                let _ = unsafe { libc::killpg(pid, libc::SIGKILL) };
                 let _ = _handle.join();
                 Err(HelperError::Timeout)
             }

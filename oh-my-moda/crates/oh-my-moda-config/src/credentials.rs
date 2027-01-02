@@ -194,12 +194,11 @@ pub(crate) fn resolve_with(
     // 段 C：MODA_API_KEY → setup-token（依 FR-181-08 鏈：apiKeyHelper → MODA_API_KEY）。
     // MODA_API_KEY 與 setup-token 僅預設供應商使用（FR-323-12）；setup-token 排在 MODA_API_KEY 之後，與 main 對
     // moda 供應商的既有順序一致；非預設供應商絕不會誤取 MODA_API_KEY（NFR-181-04）。
-    let setup_token_value = (provider == DEFAULT_PROVIDER).then(|| setup_token()).flatten();
     let post_helper = (provider == DEFAULT_PROVIDER)
         .then_some(key_policy::MODA_KEY_VAR)
         .into_iter()
         .filter_map(move |v| env(v))
-        .chain(std::iter::once(setup_token_value).flatten());
+        .chain(once_with(long_lived).flatten());
     let decision = key_policy::decide(endpoint, post_helper)?;
     if let Some(notice) = decision.ignored_notice(endpoint) {
         crate::env::warn_ignored_key_once(&notice);
