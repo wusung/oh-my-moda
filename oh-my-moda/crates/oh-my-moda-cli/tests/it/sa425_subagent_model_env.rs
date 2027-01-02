@@ -382,3 +382,23 @@ fn sa425_force_0_definition_wins() {
     );
     assert_eq!(model_of(&run.requests[1]), "opus", "stderr: {}", run.stderr);
 }
+
+/// AC-175-19 補強：定義 model: inherit 與環境變數為實際模型同時存在時，
+/// env 後援層不得覆蓋定義，子代理仍採用會話模型。
+#[test]
+fn sa425_def_inherit_env_real_model_use_session() {
+    let run = delegate(
+        "reviewer",
+        None,
+        Some("inherit"),
+        json!({}),
+        vec![("CLAUDE_CODE_SUBAGENT_MODEL", "sonnet")],
+        None,
+    );
+    assert_eq!(model_of(&run.requests[1]), "moda", "stderr: {}", run.stderr);
+    assert!(
+        !run.requests.iter().skip(1).any(|r| model_of(r) == "sonnet"),
+        "子代理不應送出 sonnet：{}",
+        run.stderr
+    );
+}

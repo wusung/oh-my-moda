@@ -56,6 +56,11 @@ fn choose(parameter: Option<&str>, defined: Defined, session: Option<&str>, sett
         if settings.model_allowed(name) { return Choice::Named(resolved) } else { return Choice::Refused(name.to_string()) }
     }
 
+    // FR-175-17：定義已有 model（含 "inherit"）時，環境變數後援層不生效，採用定義／會話模型（AC-175-19）。
+    if defined.model.filter(|name| !name.is_empty()).is_some() {
+        return Choice::Session;
+    }
+
     // FR-175-17：CLAUDE_CODE_SUBAGENT_MODEL / OMMD_SUBAGENT_MODEL 作為後援層
     // 僅在 Agent 工具未給 model 且定義沒有 model（含 inherit）時生效。
     // 內建 explorer、plan 不受此變數單獨影響（非 _FORCE 時）。
