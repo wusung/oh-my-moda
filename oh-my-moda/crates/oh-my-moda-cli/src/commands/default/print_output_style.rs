@@ -18,30 +18,28 @@ fn parse(prompt: &str) -> Option<Option<&str>> {
 /// prompt 為 `/output-style` 指令時在本地處理（不送模型）；否則回傳 `None`。
 /// REQ-075 FR-075-07：非互動 `-p` 模式只列出與接受內建風格。無參數：列出內建風格。
 /// 已知內建風格：寫入 `.claude/settings.local.json` 並確認。自訂風格或未知風格：`Err`。
-pub(super) fn answer(prompt: &str, agent: &Agent) -> Option<Result<String, String>> {
+/// 回傳（文字, 是否寫入失敗）。參數錯誤不算失敗（REQ-296：結束碼 0）；寫不進設定檔才算（D-410）。
+pub(super) fn answer(prompt: &str, agent: &Agent) -> Option<(String, bool)> {
     let Some(requested) = parse(prompt)? else {
         let current = agent.settings.output_style.as_deref().unwrap_or(DEFAULT_STYLE);
-        return Some(Ok(output_style::list_output_styles(
-            &OutputStyleSet::builtin_only(),
-            current,
-        )));
+        return Some((output_style::list_output_styles(&OutputStyleSet::builtin_only(), current), false));
     };
     let builtin = OutputStyleSet::builtin_only();
     let name = match output_style::resolve_output_style(&builtin, requested) {
         Ok(name) => name,
         Err(builtin_err) => match agent.output_styles.find(requested) {
             Some(style) => {
-                return Some(Err(format!(
+                let reason = format!(
                     "Output style '{}' is a custom style. Only built-in styles can be selected in non-interactive mode. Run /output-style to list them.",
                     style.name
-                )));
+                );
+                return Some((reason, false));
             }
-            None => return Some(Err(builtin_err)),
+            None => return Some((builtin_err, false)),
         },
     };
-    Some(
-        output_style::write_output_style_local_settings(&name)
-            .map(|_| format!("Output style set to {name}. Saved to .claude/settings.local.json.\n"))
-            .map_err(|e| format!("failed to persist output style to .claude/settings.local.json: {e}")),
-    )
+    Some(match output_style::write_output_style_local_settings(&name) {
+        Ok(_) => (format!("Output style set to {name}. Saved to .claude/settings.local.json.\n"), false),
+        Err(e) => (format!("failed to persist output style to .claude/settings.local.json: {e}"), true),
+    })
 }

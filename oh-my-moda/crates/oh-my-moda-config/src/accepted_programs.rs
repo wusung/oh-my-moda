@@ -16,6 +16,7 @@
 //! 任一段以環境變數設定（`VAR=value`）開頭的命令也不自動放行：shell 執行時會套用
 //! `PATH=`、`LD_PRELOAD=`、`DYLD_*` 等設定，實際執行的程式／載入的程式碼可能不是核對過的檔案。
 
+use crate::json_object::{self, JsonError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
@@ -78,6 +79,16 @@ pub fn load(path: &Path) -> AcceptedPrograms {
         Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
         Err(_) => AcceptedPrograms::default(),
     }
+}
+
+/// 寫入端用的讀法（D-410）：不存在或全空白為空清單，其他讀不出清單的情況回錯，避免覆寫原內容。
+pub fn load_for_update(path: &Path) -> Result<AcceptedPrograms, JsonError> {
+    let root = json_object::read_object_or_empty(path)?;
+    if root.is_empty() {
+        return Ok(AcceptedPrograms::default());
+    }
+    serde_json::from_value(root.into())
+        .map_err(|_| JsonError::Invalid(format!("{} 不是允許清單的格式", path.display())))
 }
 
 /// SHA-256 雜湊檔案內容（十六進位）。

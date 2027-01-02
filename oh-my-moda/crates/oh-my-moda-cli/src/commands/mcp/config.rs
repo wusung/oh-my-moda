@@ -1,4 +1,5 @@
 use anyhow::{bail, Context, Result};
+use oh_my_moda_config::json_object;
 use oh_my_moda_config::mcp_expand::{server_vars, ExpandedServer, RawServer};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -299,15 +300,13 @@ fn credentials_path() -> Result<PathBuf> {
         .join("mcp-credentials.json"))
 }
 
-/// 讀取 OAuth 憑證（不存在則回傳空映射）。
+/// 讀取 OAuth 憑證（不存在或全空白回傳空映射）。讀不出來時回錯，避免寫入端把原內容清掉（D-410）；
+/// 錯誤不帶 serde 原文，原文可能含 token。
 pub fn load_credentials() -> Result<BTreeMap<String, String>> {
     let path = credentials_path()?;
-    if !path.exists() {
-        return Ok(BTreeMap::new());
-    }
-    let content = fs::read_to_string(&path)
-        .with_context(|| format!("failed to read MCP credentials {}", path.display()))?;
-    Ok(serde_json::from_str(&content).unwrap_or_default())
+    let root = json_object::read_object_or_empty(&path)?;
+    serde_json::from_value(root.into())
+        .map_err(|_| anyhow::anyhow!("MCP credentials {} 的值必須都是字串；未覆寫", path.display()))
 }
 
 /// 寫入 OAuth 憑證（0600 權限）。
