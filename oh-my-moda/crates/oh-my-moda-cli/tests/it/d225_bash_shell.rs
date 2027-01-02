@@ -124,12 +124,16 @@ fn ac03_bash_in_the_project_is_not_used() {
 
 #[test]
 fn ac05_startup_files_are_not_loaded() {
+    // FR-320-11：第一次執行前會載入 `~/.bashrc` 的別名、函式與 shopt；其他啟動檔與環境變數
+    // 不得生效（D-225：啟動檔不載入、金鑰不回子程序）。
     let cases: [&[(&str, &str)]; 3] = [&[("SHLVL", "1")], &[("SSH_CLIENT", "127.0.0.1 1 1")], &[("SHLVL", "1"), ("BASH_ENV", "@"), ("ENV", "@")]];
     for vars in cases {
         let mut env = Env::new();
         let mark = env.at("loaded");
+        let bashrc = "alias ll='echo bashrc-loaded'\nfoo() { echo bashrc-func; }\nshopt -s globstar\n";
         let startup = format!("export MODA_API_KEY=FAKE\necho x >> '{}'\n", mark.display());
-        for file in [".bashrc", ".bash_profile", ".profile", "startup"] {
+        std::fs::write(env.at("home/.bashrc"), bashrc).unwrap();
+        for file in [".bash_profile", ".profile", "startup"] {
             std::fs::write(env.at("home").join(file), &startup).unwrap();
         }
         let file = env.at("home/startup").display().to_string();
@@ -139,8 +143,11 @@ fn ac05_startup_files_are_not_loaded() {
         let show = "echo \"key=$MODA_API_KEY env=$BASH_ENV$ENV\"";
         let later = format!("({show} > later) & wait; cat later");
         let nested = format!("bash -c '{show}'");
-        let done = run(&env, &[show, &later, &nested]);
-        for i in 0..3 {
+        let done = run(&env, &["ll", "foo", "shopt -q globstar && echo globstar-on", &show, &later, &nested]);
+        assert_eq!(stdout(&done, 0), "bashrc-loaded", "{vars:?}：.bashrc 別名未載入");
+        assert_eq!(stdout(&done, 1), "bashrc-func", "{vars:?}：.bashrc 函式未載入");
+        assert_eq!(stdout(&done, 2), "globstar-on", "{vars:?}：.bashrc shopt 未載入");
+        for i in 3..6 {
             assert_eq!(stdout(&done, i), "key= env=", "{vars:?} 命令 {i}");
         }
         assert!(!mark.exists(), "{vars:?}：載入了啟動檔");

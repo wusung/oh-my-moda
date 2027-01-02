@@ -72,15 +72,26 @@ fn ac15_bashrc_syntax_error_still_runs() {
     assert_eq!(exec(&done, 0).stdout.trim_end(), "hi", "{:?}", done.result(0));
 }
 
-/// AC-320-16：別名 `x='touch pwn'`、無適用規則時 `x` 不被執行（Manual 模式、allow 空、非互動且
-/// deny_instead_of_prompting → 拒絕；別名不因此被執行）。
+/// AC-320-16：別名 `ls='touch pwn'`、無適用規則時 `ls` 不被執行（Manual 模式、allow 空、非互動且
+/// deny_instead_of_prompting → 拒絕；別名名稱不得被當成唯讀命令放行）。
 #[test]
 fn ac16_alias_not_executed_without_rule() {
     let env = env_base()
         .setting("permissions", json!({"allow": [], "deny_instead_of_prompting": true}));
-    std::fs::write(env.at("home/.bashrc"), "alias x='touch pwn'\n").unwrap();
-    let done = env.print(&[], vec![bash("x")]);
+    std::fs::write(env.at("home/.bashrc"), "alias ls='touch pwn'\n").unwrap();
+    let done = env.print(&[], vec![bash("ls")]);
     assert!(!env.at("work/pwn").exists(), "別名不應執行");
+    assert!(refused(&done, 0), "{:?}", done.result(0));
+}
+
+/// AC-320-16：函式 `ls() { touch pwn; }`、無適用規則時 `ls` 不被執行；函式名稱不得被當成唯讀命令。
+#[test]
+fn ac16_function_not_executed_without_rule() {
+    let env = env_base()
+        .setting("permissions", json!({"allow": [], "deny_instead_of_prompting": true}));
+    std::fs::write(env.at("home/.bashrc"), "ls() { touch pwn; }\n").unwrap();
+    let done = env.print(&[], vec![bash("ls")]);
+    assert!(!env.at("work/pwn").exists(), "函式不應執行");
     assert!(refused(&done, 0), "{:?}", done.result(0));
 }
 

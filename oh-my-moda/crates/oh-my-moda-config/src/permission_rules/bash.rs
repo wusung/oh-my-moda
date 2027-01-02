@@ -34,9 +34,10 @@ pub use typed::typed_rule;
 pub use writes::Place;
 
 use std::cell::OnceCell;
+use std::collections::HashSet;
 
 use super::{check_rule, is_open_allow, param, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
-use crate::bash_script::ShellKind;
+use crate::bash_script::{Item, ShellKind};
 use crate::shell::{bashrc_snapshot, current};
 use crate::tool_names;
 
@@ -98,18 +99,18 @@ pub fn judge(
     if let Some((rule, segment)) = texts.first_hit(&deny) {
         return done(RuleDecision::Deny(rule.to_string()), segment.map(|s| format!("命中的部分：「{}」", short(s))));
     }
-    // FR-320-12：deny 另比對別名展開後的文字。
+    // FR-320-12：deny 另比對每個簡單命令別名展開後的命令名。
     if shell_is_bash {
-        if let Some((rule, segment)) = alias_expanded_hit(&deny, command, shell) {
+        if let Some((rule, segment)) = alias_expanded_hits(&deny, command, shell) {
             return done(RuleDecision::Deny(rule), segment.map(|s| format!("命中的部分：「{}」", short(&s))));
         }
     }
     if let Some((rule, segment)) = texts.first_hit(&ask) {
         return done(RuleDecision::Ask(rule.to_string()), segment.map(|s| format!("命中的部分：「{}」", short(s))));
     }
-    // FR-320-12：ask 另比對別名展開後的文字。
+    // FR-320-12：ask 另比對每個簡單命令別名展開後的命令名。
     if shell_is_bash {
-        if let Some((rule, segment)) = alias_expanded_hit(&ask, command, shell) {
+        if let Some((rule, segment)) = alias_expanded_hits(&ask, command, shell) {
             return done(RuleDecision::Ask(rule), segment.map(|s| format!("命中的部分：「{}」", short(&s))));
         }
     }
@@ -155,34 +156,65 @@ fn visible(text: &str) -> String {
     out
 }
 
-/// FR-320-12：將命令的首詞以 `~/.bashrc` 別名展開後，再比對 restrict 規則。
-fn alias_expanded_hit(patterns: &[Pattern<'_>], command: &str, shell: ShellKind) -> Option<(String, Option<String>)> {
+/// FR-320-12：將命令中每個簡單命令的命令名（若為別名）都展開後，再比對 restrict 規則。
+/// 無法解析或展開後語法不明確時，由 `texts.unclear` 往嚴的方向處理（呼叫端改為詢問）。
+fn alias_expanded_hits(patterns: &[Pattern<'_>], command: &str, shell: ShellKind) -> Option<(String, Option<String>)> {
     let snapshot = bashrc_snapshot(current());
     let aliases = snapshot.as_ref().map(|s| s.aliases.as_slice()).unwrap_or(&[]);
     if aliases.is_empty() {
         return None;
     }
-    let expanded = expand_command_alias(command, aliases);
-    if expanded == command {
-        return None;
+    for cand in alias_expanded_candidates(command, aliases) {
+        let rd = segment::readings(&cand, shell);
+        let texts = restrict::texts(&cand, &rd, shell);
+        if let Some((rule, segment)) = texts.first_hit(patterns) {
+            return Some((rule.to_string(), segment.map(|s| s.to_string())));
+        }
     }
-    let rd = segment::readings(&expanded, shell);
-    let texts = restrict::texts(&expanded, &rd, shell);
-    texts.first_hit(patterns).map(|(rule, segment)| (rule.to_string(), segment.map(|s| s.to_string())))
+    None
 }
 
-/// 把命令的首詞（命名）替換為對應別名的展開值。
-fn expand_command_alias(command: &str, aliases: &[(String, String)]) -> String {
-    let (name, rest) = match command.find(char::is_whitespace) {
-        Some(i) => (&command[..i], &command[i..]),
-        None => (command, ""),
-    };
-    let name = name.trim_matches(|c| c == '\'' || c == '"');
-    if let Some((_, value)) = aliases.iter().find(|(n, _)| n == name) {
-        format!("{value}{rest}")
-    } else {
-        command.to_string()
+/// 產生以每個簡單命令別名展開後取代命令名的候選命令文字（支援別名鏈，有上限）。
+fn alias_expanded_candidates(command: &str, aliases: &[(String, String)]) -> Vec<String> {
+    let mut out = Vec::new();
+    for reading in segment::readings(command, ShellKind::Bash) {
+        for item in &reading.items {
+            if let Item::Command(cmd) = item {
+                let Some(first) = cmd.written.words.first() else { continue };
+                let name = first.plain.trim_matches(|c| c == '\'' || c == '"');
+                let expanded = expand_alias_chain(name, aliases);
+                if expanded == name {
+                    continue;
+                }
+                let rest = segment::text_from(cmd, 1);
+                out.push(if rest.is_empty() { expanded } else { format!("{expanded} {rest}") });
+            }
+        }
     }
+    out
+}
+
+/// 將命令名沿別名鏈展開（最多 10 層，避免迴圈；別名值以空白結尾時，繼續展開下一詞）。
+fn expand_alias_chain(name: &str, aliases: &[(String, String)]) -> String {
+    let mut cur = name.to_string();
+    let mut seen = HashSet::new();
+    for _ in 0..10 {
+        let first = cur.split_whitespace().next().unwrap_or("");
+        let n = first.trim_matches(|c| c == '\'' || c == '"');
+        let Some((_, value)) = aliases.iter().find(|(a, _)| a == n) else { break };
+        if !seen.insert(n.to_string()) {
+            break;
+        }
+        let rest = cur[first.len()..].trim_start();
+        cur = if value.ends_with(' ') {
+            format!("{value}{rest}")
+        } else if rest.is_empty() {
+            value.clone()
+        } else {
+            format!("{} {}", value.trim_end(), rest)
+        };
+    }
+    cur
 }
 
 #[cfg(test)]

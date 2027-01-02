@@ -11,9 +11,10 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::bash_script::ShellWord;
+use crate::bash_script::{ShellKind, ShellWord};
 use crate::path_rules::{has_unclear_read_rule, Restrictions, Roots};
 use crate::settings::PermissionsSettings;
+use crate::shell::{self, bashrc_snapshot};
 use crate::terminal_chars::is_hidden;
 
 pub(crate) mod builtins;
@@ -64,6 +65,18 @@ pub fn judge(command: &str, place: &Place) -> Checked {
     // 畫面與實際內容不同，須由使用者看過
     if command.contains(is_hidden) {
         return Err("control or invisible character".to_string());
+    }
+    // FR-320-12：使用者寫的別名或函式名稱不得被判定為唯讀（展開後才是實際命令）。
+    if shell::current().kind() == ShellKind::Bash {
+        if let Some(name) = first_command_name(command) {
+            if let Some(snapshot) = bashrc_snapshot(shell::current()).as_ref() {
+                let is_alias_or_func = snapshot.aliases.iter().any(|(n, _)| n == name)
+                    || snapshot.functions.iter().any(|n| n == name);
+                if is_alias_or_func {
+                    return Err(format!("{name} 是別名或函式，不判定為唯讀"));
+                }
+            }
+        }
     }
     let home = locate::home(place.vars);
     let pipelines = syntax::pipelines(command, home.as_deref())?;
@@ -190,6 +203,11 @@ fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
         }
     }
     Ok(())
+}
+
+/// 命令的第一個字詞，去掉包圍引號（別名／函式名稱的比對用）。
+fn first_command_name(command: &str) -> Option<String> {
+    command.split_whitespace().next().map(|w| w.trim_matches(|c| c == '\'' || c == '"').to_string())
 }
 
 /// `grep`、`rg`：樣式已由 `options` 分開；遞迴時讀取目錄下的所有檔案。`reads_pipe` 表示標準輸入確定是管線。

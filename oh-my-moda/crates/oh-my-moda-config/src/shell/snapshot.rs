@@ -7,21 +7,24 @@
 
 use super::Shell;
 use crate::debug;
+use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::mpsc;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 1_048_576; // 1 MB
 
-/// `~/.bashrc` 載入結果：別名與供後續命令 `source` 的快照檔。
+/// `~/.bashrc` 載入結果：別名、函式名稱，以及供後續命令 `source` 的快照檔。
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Snapshot {
     /// 別名：(名稱，展開後的命令文字)。
     pub aliases: Vec<(String, String)>,
-    /// 存有 alias/function/shopt 設定的快照檔（0600）。
+    /// `.bashrc` 定義的函式名稱（用於權限判定：函式名稱不得被當成唯讀命令）。
+    pub functions: Vec<String>,
+    /// 存有 alias/function/shopt 設定的快照檔（0600，私有目錄，建立時即設權限）。
     pub path: Option<std::path::PathBuf>,
 }
 
@@ -79,6 +82,7 @@ fn load_once(shell: &Shell) -> Option<Snapshot> {
     }
     let text = String::from_utf8_lossy(&output_bytes);
     let mut aliases = Vec::new();
+    let mut functions = Vec::new();
     let mut body = String::new();
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("alias ") {
@@ -90,11 +94,14 @@ fn load_once(shell: &Shell) -> Option<Snapshot> {
             body.push('\n');
             continue;
         }
+        if let Some(name) = function_name(line) {
+            functions.push(name);
+        }
         body.push_str(line);
         body.push('\n');
     }
     let path = write_snapshot(&body)?;
-    Some(Snapshot { aliases, path: Some(path) })
+    Some(Snapshot { aliases, functions, path: Some(path) })
 }
 
 /// 解析 `alias` 輸出的一行：`name='value'` 或 `name=value`。
@@ -113,16 +120,55 @@ fn parse_alias(rest: &str) -> Option<(String, String)> {
     Some((name.to_string(), value.to_string()))
 }
 
-/// 寫入 0600 的快照檔。
+/// 解析 `declare -f` 輸出的一行：`name() {` 或 `name () {`，回傳函式名稱。
+fn function_name(line: &str) -> Option<String> {
+    let line = line.trim_end();
+    let (name, rest) = line.split_once('(')?;
+    if !rest.trim_start().starts_with(')') {
+        return None;
+    }
+    let after = rest.trim_start()[1..].trim_start();
+    if !after.starts_with('{') {
+        return None;
+    }
+    let name = name.trim_end();
+    if name.is_empty() || name.contains([' ', '\t']) {
+        return None;
+    }
+    let mut chars = name.chars();
+    if chars.next().is_some_and(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    if name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        Some(name.to_string())
+    } else {
+        None
+    }
+}
+
+/// 寫入 0600 的快照檔：先建立本行程私有目錄（0700），再以 `create_new` 建立檔案
+/// 且建立時即設 0600，避免符號連結攻擊與可預測的檔名。
 fn write_snapshot(body: &str) -> Option<std::path::PathBuf> {
-    let dir = std::env::temp_dir();
-    let path = dir.join(format!(".ommd-bashrc-snapshot-{}", std::process::id()));
-    let mut file = std::fs::File::create(&path).ok()?;
+    let temp = std::env::temp_dir();
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(std::process::id() as u128);
+    let dir = temp.join(format!(".ommd-bashrc-{}-{}", std::process::id(), nonce));
+    std::fs::create_dir(&dir).ok()?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600)).ok()?;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).ok()?;
     }
-    std::fs::write(&path, body).ok()?;
+    let path = dir.join("bashrc-snapshot");
+    let mut opts = std::fs::OpenOptions::new().write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(&path).ok()?;
+    file.write_all(body.as_bytes()).ok()?;
     Some(path)
 }
