@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1245-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2f6091ec97686dae87c180c89f0238da7d3f9b54
+**Review：** FAIL
+
+- SA-440-windows｜實作缺陷｜`pinned.rs` `pinned_check` 中的 match guard `Some(entry) if (md.dev(), md.ino()) == (entry.dev, entry.ino) => {}`（main:197，套用 diff 後為 :198）未以 `#[cfg(unix)]` 保護。`md` 為 `std::fs::Metadata`，`dev()`／`ino()` 來自 unix-only 的 `std::os::unix::fs::MetadataExt`，而本 PR 已將 `use` 改為 `#[cfg(unix)]`；Windows 編譯該行會 E0433，`windows-build` 無法 success。驗收條件「`windows-build` CI 必須是 success」未達成，故 FAIL；請修正 line 198（補 `#[cfg(unix)]`，或改用 Windows 可用的同等身份檢查），Unix 行維持逐位元不變，並在原分支重推。其餘改動（`MetadataExt` import 與 dev/ino/nlink 比對已 `#[cfg(unix)]` 包含）符合任務要求。
+
+**備註：**
+- diff 在 `#[cfg(not(unix))]` 區塊內 `return Err(Refusal::Replaced);` 前多縮一個空格，rustfmt 可自動修正，不影響編譯，不列為 FAIL。
