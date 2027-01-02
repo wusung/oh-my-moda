@@ -633,7 +633,7 @@ mod sa416_mcp_user_interaction;
 // sa427
 // sa432
 // sa437
-// sa440
+mod sa440_target_swap;
 // sa441
 // sa444
 // sa445
