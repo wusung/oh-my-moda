@@ -41,6 +41,4 @@ cd816df8b8 SA-193: WebFetch 直接模式與 domain 權限
 
 本次修正與原因: PR #1233 lead 審查再次退回（head e53332beff），五項缺陷處理：remove_tag_block 非境界分支丟掉 <tag 本身；sanitize_redirect_url("https://example.com/") 預期值錯誤；request_error 對代理網址無效錯誤未帶變數名；缺 AC-193-05 / AC-193-03 / domain ask 測試。以 task_pr.py open SA-193 重推，同一張 PR 更新、重新 review。
 
-暫緩合併：lead 審查不通過，現已重新提交重新 review。
-
-**暫緩合併：** lead 審查不通過，見 SA-193-swe-20263045.md 最後一節（2027-01-02）
+Lead 審查：head `d01199f5bf` 通過，解除暫緩（2027-01-02）。
