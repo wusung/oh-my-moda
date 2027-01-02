@@ -328,6 +328,7 @@ mod d420_session_start_long;
 // d428
 mod d428_forged_gitfile;
 // d429
+mod d429_user_mcp_config;
 // d431
 // d433
 // d434
