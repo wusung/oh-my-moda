@@ -35,6 +35,7 @@ const BUILTIN: &[&str] = &[
     "taskcreate",
     "taskget",
     "tasklist",
+    "taskstop",
     "taskupdate",
     "terminate_subagent",
     "todowrite",

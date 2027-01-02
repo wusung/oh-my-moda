@@ -14,8 +14,8 @@ use tempfile::TempDir;
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
 /// `-p` 下未限制的子代理工具。
-const ALL_TOOLS: [&str; 18] = [
-    "Agent", "EnterWorktreeTool", "ExitWorktreeTool", "NotebookEdit", "Skill", "bash", "create_subagent", "edit",
+const ALL_TOOLS: [&str; 19] = [
+    "Agent", "EnterWorktreeTool", "ExitWorktreeTool", "NotebookEdit", "Skill", "TaskStop", "bash", "create_subagent", "edit",
     "get_subagent", "glob", "grep", "list_subagents", "memory", "read", "terminate_subagent", "todowrite", "webfetch", "write",
 ];
 

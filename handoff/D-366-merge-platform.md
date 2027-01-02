@@ -47,3 +47,5 @@ d52f1783ff Merge branch 'TESTLIST-anchors' into D-366-swe-20262775
 - GitHub `oh-my-moda-cli d263_`：29 項 QUICK PASS
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1127 c08f2aaaba12e367a01cb44377165464e477d3b5（pr_merge.py）

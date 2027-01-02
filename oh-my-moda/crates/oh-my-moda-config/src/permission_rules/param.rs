@@ -31,6 +31,7 @@ const FIELDS: &[(&str, &[&str])] = &[
     ("skill", &["skill", "args"]),
     ("taskcreate", &["subject", "description", "activeForm"]),
     ("taskget", &["taskId"]),
+    ("taskstop", &["task_id"]),
     ("taskupdate", &["taskId", "id", "status", "subject", "description", "activeForm", "active_form"]),
     ("terminatesubagent", &["subagent_id"]),
     ("todowrite", &["operation", "content", "id", "status"]),
