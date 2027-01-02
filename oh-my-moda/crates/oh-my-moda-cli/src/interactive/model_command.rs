@@ -5,7 +5,10 @@ use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::model_access::{models, destination_notice, Route};
 use oh_my_moda_agent::terminal_text::{for_stdout, for_stderr};
 use oh_my_moda_config::settings::{ProviderRef, Settings};
+use oh_my_moda_hooks::{Hooks, PreModelSwitchDecision, PreModelSwitchInput, PostModelSwitchInput, PostModelSwitchOutcome, PromptContext};
+use std::io::{self, Write};
 use std::sync::Arc;
+use uuid::Uuid;
 use crate::setup::{build_model, print_override_note};
 
 mod overrides;
@@ -17,6 +20,7 @@ pub(super) async fn run(
     settings: &Settings,
     current_model: &mut String,
     agent: &Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<&Uuid>,
 ) {
     let requested = input["/model".len()..].trim();
     if !requested.is_empty() && !settings.model_allowed(requested) {
@@ -34,7 +38,7 @@ pub(super) async fn run(
     let name = match model_access::route(settings, requested) {
         Ok(Route::Moda(name)) => name,
         Ok(Route::Custom(target)) => {
-            switch_to_custom(&target, settings, current_model, agent).await;
+            switch_to_custom(&target, settings, current_model, agent, active_session).await;
             return;
         }
         Ok(Route::Unavailable(model)) => {
@@ -64,7 +68,8 @@ pub(super) async fn run(
                     }
                 }
             } else if overrides::usable(settings, &models, &name) {
-                apply(requested, settings, current_model, agent);
+                let from_model = current_model.clone();
+                switch_model_with_hooks(requested, &from_model, Some(requested), current_model, agent, active_session).await;
             } else {
                 // requested passed the policy gate above, so the
                 // failure is "not at this endpoint", not a policy deny.
@@ -147,13 +152,15 @@ async fn switch_to_custom(
     settings: &Settings,
     current_model: &mut String,
     agent: &Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<&Uuid>,
 ) {
     if let Err(reason) = model_access::check(settings, target).await {
         eprintln!("ommd: {}", for_stderr(&reason));
         return;
     }
     let name = format!("{}/{}", target.provider, target.model);
-    apply(&name, settings, current_model, agent);
+    let from_model = current_model.clone();
+    switch_model_with_hooks(&name, &from_model, Some(&name), current_model, agent, active_session).await;
 }
 
 /// 換模型並說明去向（換了供應商時）。這裡不得 `await`：持有 agent 鎖。
@@ -171,4 +178,180 @@ fn apply(
     if let Some(notice) = notice {
         println!("{}", for_stdout(&notice));
     }
+}
+
+/// 帶 PreModelSwitch／PostModelSwitch hook 的模型切換（REQ-141）。
+/// Pre 阻擋時不切換並說明原因；`ask` 互動確認、拒絕或無回應不切換；
+/// 切換生效後才跑 Post，顯示 systemMessage、收集 additionalContext、回報失敗。
+async fn switch_model_with_hooks(
+    name: &str,
+    from_model: &str,
+    requested_model: Option<&str>,
+    current_model: &mut String,
+    agent: &Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<&Uuid>,
+) {
+    // 以 agent 的設定與外掛 hook 建立 Hooks：在鎖內組好再放鎖，await 時不持鎖
+    //（與 prompt_hook.rs 的做法一致）。這樣外掛提供的 PreModelSwitch
+    // 阻擋會參與合併並真正阻擋切換（FR-141-01／02）。
+    let (hooks, settings, agent_session_id) = {
+        let a = agent.lock().unwrap();
+        (
+            Hooks::new((*a.settings).clone())
+                .with_plugins(a.plugin_hooks())
+                .with_agent(a.agent_hooks()), // 代理定義的 hook 與設定檔／外掛 hook 同一執行端（SA-392）
+            (*a.settings).clone(),
+            a.session_id_string(),
+        )
+    };
+    // session_id 以互動會話代號為準，否則退回 agent 已綁定的會話代號；兩者皆無時產生一個
+    // 會話代號，這樣 hook payload 的 session_id 不會是空字串（REQ-141 NFR-141-07）。
+    let session_id = active_session
+        .map(|id| id.to_string())
+        .or_else(|| {
+            if agent_session_id.is_empty() {
+                None
+            } else {
+                Some(agent_session_id)
+            }
+        })
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let cwd = std::env::current_dir()
+        .ok()
+        .and_then(|p| p.to_str().map(String::from))
+        .unwrap_or_default();
+
+    // 切到目前同一模型：不觸發 Pre/PostModelSwitch，不視為切換（REQ-141 實測節）。
+    if name == from_model {
+        return;
+    }
+
+    if !run_pre_model_switch(
+        &hooks,
+        &session_id,
+        &cwd,
+        from_model,
+        name,
+        requested_model,
+    )
+    .await
+    {
+        return;
+    }
+
+    // 切換模型
+    apply(name, &settings, current_model, agent);
+
+    // PostModelSwitch：切換生效後觸發，顯示 systemMessage／失敗訊息，additionalContext 進入下一個請求，不回滾
+    let post_outcome = run_post_model_switch(
+        &hooks,
+        &session_id,
+        &cwd,
+        from_model,
+        name,
+        requested_model,
+    )
+    .await;
+    for text in &post_outcome.system_messages {
+        println!("{}", for_stdout(text));
+    }
+    for text in &post_outcome.failures {
+        eprintln!("ommd: {}", for_stderr(text));
+    }
+    if !post_outcome.contexts.is_empty() {
+        agent
+            .lock()
+            .unwrap()
+            .hold_prompt_contexts(post_outcome.contexts.into_iter().map(|text| PromptContext { plain: false, text }).collect());
+    }
+}
+
+/// PreModelSwitch：切換前觸發。回傳 true 表示可繼續切換，false 表示被阻擋或使用者取消。
+async fn run_pre_model_switch(
+    hooks: &Hooks,
+    session_id: &str,
+    cwd: &str,
+    from_model: &str,
+    to_model: &str,
+    requested_model: Option<&str>,
+) -> bool {
+    let pre_input = PreModelSwitchInput {
+        session_id,
+        cwd,
+        from_model,
+        to_model,
+        requested_model,
+        source: "command",
+        context_tokens: None,
+        prompt_cache_warm: None,
+        cache_ttl: None,
+        estimated_cache_write_usd: None,
+        pricing: None,
+    };
+    let pre_outcome = hooks.run_pre_model_switch(pre_input).await;
+    match pre_outcome.decision {
+        PreModelSwitchDecision::Block(reason) => {
+            for text in &pre_outcome.system_messages {
+                println!("{}", for_stdout(text));
+            }
+            for text in &pre_outcome.failures {
+                eprintln!("ommd: {}", for_stderr(text));
+            }
+            eprintln!("ommd: {}", for_stderr(&reason));
+            false
+        }
+        PreModelSwitchDecision::Ask(reason) => {
+            for text in &pre_outcome.system_messages {
+                println!("{}", for_stdout(text));
+            }
+            for text in &pre_outcome.failures {
+                eprintln!("ommd: {}", for_stderr(text));
+            }
+            print!("ommd: {} (y/n) ", for_stdout(&reason));
+            let _ = io::stdout().flush();
+            let mut line = String::new();
+            match io::stdin().read_line(&mut line) {
+                Ok(_) if line.trim().eq_ignore_ascii_case("y") => true,
+                _ => {
+                    eprintln!("ommd: 模型切換已取消");
+                    false
+                }
+            }
+        }
+        PreModelSwitchDecision::Unset | PreModelSwitchDecision::Allow => {
+            for text in &pre_outcome.system_messages {
+                println!("{}", for_stdout(text));
+            }
+            for text in &pre_outcome.failures {
+                eprintln!("ommd: {}", for_stderr(text));
+            }
+            true
+        }
+    }
+}
+
+/// PostModelSwitch：切換生效後觸發，顯示 systemMessage、回報失敗，不回滾切換。
+async fn run_post_model_switch(
+    hooks: &Hooks,
+    session_id: &str,
+    cwd: &str,
+    from_model: &str,
+    to_model: &str,
+    requested_model: Option<&str>,
+) -> PostModelSwitchOutcome {
+    let post_input = PostModelSwitchInput {
+        session_id,
+        cwd,
+        from_model,
+        to_model,
+        requested_model,
+        source: "command",
+        context_tokens: None,
+        prompt_cache_warm: None,
+        cache_ttl: None,
+        estimated_cache_write_usd: None,
+        pricing: None,
+    };
+    let post_outcome = hooks.run_post_model_switch(post_input).await;
+    post_outcome
 }

@@ -5,12 +5,15 @@
 use oh_my_moda_config::settings::{hook_events, tool_matcher};
 
 /// `target` 是工具事件的工具名稱、`Interrupt` 的中斷來源、`PreCompact` 的 trigger、
-/// `SessionStart` 的 source 或 `SessionEnd` 的 reason；其他事件不套用 matcher。
+/// `SessionStart` 的 source、`SessionEnd` 的 reason、`PreModelSwitch`／`PostModelSwitch` 的
+/// to_model，或 `SubagentStop` 的代理類型；其他事件不套用 matcher。
 pub(super) fn applies(event: &str, matcher: &str, target: &str) -> bool {
     match event {
         event if tool_matcher::is_tool_event(event) => matches(event, matcher, target, tool_matcher::is_tool),
         "Interrupt" => matches(event, matcher, target, |name, source| name == source),
         "PreCompact" => matches(event, matcher, target, |name, trigger| name == trigger),
+        "PreModelSwitch" => matches(event, matcher, target, |name, to_model| name == to_model),
+        "PostModelSwitch" => matches(event, matcher, target, |name, to_model| name == to_model),
         "SessionEnd" => matches(event, matcher, target, |name, reason| name == reason),
         "SessionStart" => matches(event, matcher, target, |name, source| name == source),
         "SubagentStop" => matches(event, matcher, target, |name, kind| name == kind),

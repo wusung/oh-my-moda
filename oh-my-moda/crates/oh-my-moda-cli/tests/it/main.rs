@@ -427,6 +427,7 @@ mod sa142_plugin_validate_bin;
 // sa145
 mod sa148_plugin_manifest_notes;
 // sa149
+mod sa150_model_switch;
 mod sa154_interactive_rendering;
 // sa159
 // sa161
