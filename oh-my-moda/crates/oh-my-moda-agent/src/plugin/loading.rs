@@ -131,11 +131,17 @@ impl Agent {
         let name = plugin_name(&root, source);
         let mut warnings = Vec::new();
         // FR-311-03：同名技能只略過該技能；已載入者優先，hook 與其他技能照常載入。
-        // 去重以裸名比較：同一裸名由先載入的外掛擁有，後來的略過並警告。
-        // 跨外掛的同名技能在目錄層並存（<外掛>:<技能>，見 skill_catalog），Skill 工具以全名
-        // 載入各自；裸名 /名稱 與 Skill 裸名皆指向第一個載入者（REQ-291 AC-291-16b、
+        // 規則：明確指定載入的外掛（--plugin-dir/--plugin-url，`registered == None`）
+        // 技能名優先，與之同名的已安裝外掛技能略過並警告；已安裝外掛彼此不去重，
+        // 讓不同外掛的同名技能在目錄層並存（<外掛>:<技能>，見 skill_catalog，Skill 工具
+        // 以全名載入各自；裸名與 `/名稱` 指向第一個載入者，REQ-291 AC-291-16b、
         // REQ-311 FR-311-03）。
-        let taken = self.skill_manager.list_loaded_skills();
+        let taken: Vec<String> = self
+            .loaded_plugins
+            .iter()
+            .filter(|p| p.registered.is_none())
+            .flat_map(|p| p.skills.iter().map(|s| s.name.clone()))
+            .collect();
         let mut kept = Vec::new();
         for skill in skills {
             if taken.contains(&skill.name) {
