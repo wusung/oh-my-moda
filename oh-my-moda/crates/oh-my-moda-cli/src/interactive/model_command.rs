@@ -201,8 +201,18 @@ async fn switch_model_with_hooks(
             a.session_id_string(),
         )
     };
-    // session_id 以互動會話代號為準（active_session 一定有值），否則退回 agent 已綁定的會話代號。
-    let session_id = active_session.map(|id| id.to_string()).unwrap_or(agent_session_id);
+    // session_id 以互動會話代號為準，否則退回 agent 已綁定的會話代號；兩者皆無時產生一個
+    // 會話代號，這樣 hook payload 的 session_id 不會是空字串（REQ-141 NFR-141-07）。
+    let session_id = active_session
+        .map(|id| id.to_string())
+        .or_else(|| {
+            if agent_session_id.is_empty() {
+                None
+            } else {
+                Some(agent_session_id)
+            }
+        })
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
     let cwd = std::env::current_dir()
         .ok()
         .and_then(|p| p.to_str().map(String::from))
