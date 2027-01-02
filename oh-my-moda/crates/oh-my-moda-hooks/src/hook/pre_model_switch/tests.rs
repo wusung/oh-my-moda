@@ -353,7 +353,7 @@ async fn sa150_plugin_pre_model_switch_block() {
     let plugin = PluginHooks {
         name: "plug".into(),
         root: root.path().to_path_buf(),
-        data_dir: None,
+        data_dir: Some(root.path().to_path_buf()),
         groups: vec![(
             EVENT.to_string(),
             HookMatcher {
