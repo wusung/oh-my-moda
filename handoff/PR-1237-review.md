@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1237-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4effb70a512aec467d3196bf3960354f27d831d0
+**Review：** PASS
+**備註：**
+- 已讀 REQ-327（FR-327-05 mTLS、FR-327-11 錯誤訊息）：改動僅在 `connection_hint`；CERT/KEY 已設定時仍回 `"client certificate not used: {problem}"`，符合「錯誤訊息指出要檢查的變數」；未設定憑證時現行 match 分支已回 `"the server requires a client certificate; set CLAUDE_CODE_CLIENT_CERT..."`，未刪除既有行為。
+- `network_support/mod.rs:144` `Sandbox::command` 呼叫 `env_clear()`，CLI 子行程不繼承測試行程環境變數，故 `endpoint_refuses_without_a_client_certificate` 子行程中 `identity()` 一定為 `None`（環境變數未設定即 `load()` 回 `None`），修前修後對該測試路徑等同；新增的 `cert_configured || key_configured` 守門只影響「身分有 problem 且憑證均未設定」的子行程不可達分支，視為防禦性重構，不刪既達行為。
+- 無 panic/unwrap 處理使用者輸入、未吞錯誤、未記錄變數值（NFR-327-01）；僅使用穩定 API（`var_os`、`OsString::is_empty`、`Option::is_some_and`），語法無礙。本會話無建置工具，`cargo check -p oh-my-moda-model` 未實際執行，以原始碼檢查。
+- repo 內找不到本 head（4effb70a51…）的測試／QA 報告（docs/test-reports、docs/qa、handoff 均無），依規則不以「測試可能失敗」作 FAIL 理由；build／test／lint 與 merge-guard 由平台腳本另判。
