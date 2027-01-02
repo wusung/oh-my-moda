@@ -8,6 +8,7 @@ use crate::http::HttpConnection;
 use crate::modern::check_result_type;
 use crate::timeouts::McpTimeouts;
 use crate::ws::WsConnection;
+use crate::silence;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_transport::McpTransport;
@@ -38,7 +39,8 @@ impl Transport {
     ) -> Result<(Self, Value)> {
         match server.expanded().transport() {
             McpTransport::Stdio => {
-                let (conn, init) = crate::era::detect_stdio(name, server, sink, timeouts).await?;
+                let (mut conn, init) = crate::era::detect_stdio(name, server, sink, timeouts).await?;
+                conn.set_idle(silence::limit_for(timeouts.stdio_idle, server.tool_timeout()));
                 Ok((Self::Stdio(Arc::new(conn)), init))
             }
             McpTransport::Http => {

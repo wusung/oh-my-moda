@@ -491,6 +491,8 @@ async fn ac1_modern_slow_start() {
     let seq: Vec<&str> = methods.iter().map(|m| m.as_str()).collect();
     assert!(seq.starts_with(&["server/discover", "initialize", "server/discover"]),
         "method order must be discover, initialize, discover, got {seq:?}");
+    // SA-420：探測逾時不送取消。
+    assert!(!seq.contains(&"notifications/cancelled"), "{seq:?}");
 }
 
 /// 快取為 `Modern`：第二次啟動時間超過探測上限、小於 `MCP_TIMEOUT` → 成功，

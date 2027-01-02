@@ -139,6 +139,10 @@ fn talk(mut ws: WebSocket<TcpStream>, silent: bool, log: &Mutex<Vec<Seen>>) {
         }
         let Some(messages) = answer(&rpc, log) else { return };
         for message in messages {
+            // 進度通知逐一間隔送出。
+            if matches!(&message, Message::Text(t) if t.contains("notifications/progress")) {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
             let _ = ws.send(message);
         }
     }
@@ -174,6 +178,12 @@ fn call(rpc: &Value, log: &Mutex<Vec<Seen>>) -> Option<Vec<Message>> {
             vec![error(rpc, &format!("bad credentials: {auth}"))]
         }
         "stall" => Vec::new(),
+        "progress" => {
+            let step = json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progressToken": 1, "progress": 1}});
+            let mut messages = vec![Message::text(step.to_string()); 5];
+            messages.push(text("progressed"));
+            messages
+        }
         "drop" => return None,
         other => vec![error(rpc, &format!("unknown tool {other}"))],
     };

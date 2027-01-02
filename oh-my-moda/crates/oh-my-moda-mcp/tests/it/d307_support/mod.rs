@@ -74,7 +74,7 @@ pub fn pool_with_request_timeout(
     let count_log = if count { Some(dir.path().join("count.log")) } else { None };
     let timeouts = McpTimeouts {
         startup: Duration::from_millis(startup_ms),
-        request: Duration::from_millis(request_ms),
+        request: Duration::from_millis(request_ms), tool_call: Duration::from_millis(request_ms),
         ..McpTimeouts::default()
     };
     McpClientPool::new(config(name, mode, Some(&spawn_log), Some(&line_log), stderr_log.as_deref(), pid_log.as_deref(), count_log.as_deref()), timeouts)

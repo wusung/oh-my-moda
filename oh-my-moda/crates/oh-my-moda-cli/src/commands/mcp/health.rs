@@ -42,7 +42,7 @@ pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str) -> He
         }
     }
     let limit = Duration::from_secs(HEALTH_TIMEOUT_SECS);
-    let timeouts = McpTimeouts { startup: limit, idle: None, ..McpTimeouts::default() };
+    let timeouts = McpTimeouts { startup: limit, idle: None, stdio_idle: None, ..McpTimeouts::default() };
     match tokio::time::timeout(limit, McpClient::connect(name, &server, timeouts, None)).await {
         Err(_) => HealthStatus::Unreachable(format!("逾時（{HEALTH_TIMEOUT_SECS} 秒）")),
         Ok(Err(err)) => classify(&err),

@@ -171,7 +171,7 @@ pub(super) fn server_with_version(version: &'static str) -> impl Fn(&Req) -> Res
 async fn connect_to(entry: Value) -> anyhow::Result<McpClient> {
     let config = McpConfig::from_str(&json!({"mcpServers": {"web": entry}}).to_string()).unwrap();
     let server = config.server("web").unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), ..McpTimeouts::default() };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), tool_call: Duration::from_secs(10), ..McpTimeouts::default() };
     McpClient::connect("web", server, timeouts, None).await
 }
 

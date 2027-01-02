@@ -34,6 +34,7 @@ fn pool(mode: &str, dir: &Path) -> McpClientPool {
     let timeouts = McpTimeouts {
         startup: Duration::from_secs(10),
         request: Duration::from_secs(60),
+        tool_call: Duration::from_secs(60),
         ..McpTimeouts::default()
     };
     McpClientPool::new(McpConfig::from_str(&cfg.to_string()).unwrap(), timeouts)
