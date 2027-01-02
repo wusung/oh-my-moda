@@ -45,6 +45,7 @@
    "agent/loop_/file_gate.rs": [2, "共同判斷之後的執行點"],
    "agent/loop_/prompt_answer.rs": [1, "呼叫使用者指定的核准工具"],
    "agent/loop_/skill_shell.rs": [2, "內嵌命令，經 shell_refusal；另一處是已判斷過的 Skill 工具"],
+   "agent/loop_/tool_call.rs": [1, "MCP 後備轉發（mcp_fallback）：本機工具表未命中時才轉發；process_tool_call 已先完成權限與 hook 門檻（FR-287-15、SA-417）"],
    "agent/slash_commands.rs": [2, "缺口 A1（技能腳本）與 B7（/run）"],
    "agent/slash_commands/top_level_skill.rs": [1, "缺口 A1（技能腳本）"],
    "agent/tool/enter_worktree_tool.rs": [1, "同一工具內部轉呼叫"],
