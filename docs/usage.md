@@ -1609,7 +1609,7 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 免權限的工具：
 
 - 讀取與搜尋：`read`、`glob`、`grep`
-- 待辦清單：`todowrite`
+- 任務清單：`taskcreate`、`taskget`、`taskupdate`、`tasklist`（`CLAUDE_CODE_ENABLE_TASKS=0` 或 `OMD_ENABLE_TASKS=0` 時不註冊，改為只保留 `todowrite`）
 - 計畫模式：`EnterPlanMode`、`ExitPlanMode`（提交計畫時，由計畫核准畫面決定）
 - 提問：`AskUserQuestion`（v0.12.0 起，尚未出版），見「模型提問」
 - 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`

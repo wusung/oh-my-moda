@@ -6,9 +6,9 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 const SCHEMA_VERSION: u64 = 1;
 const LOCK_FILE: &str = ".task-lock";
@@ -73,24 +73,47 @@ fn now() -> u64 {
 }
 
 /// 對清單目錄取排他鎖（阻塞），執行 f；跨行程互斥（NFR-195-02）。
+/// Unix 用 flock；其餘平台（含 Windows）以 create_new 自旋等待，避免 Unix 專屬呼叫。
 fn with_lock<T, F>(dir: &Path, f: F) -> Result<T, String>
 where
     F: FnOnce() -> Result<T, String>,
 {
     fs::create_dir_all(dir).map_err(|e| format!("建立目錄失敗：{e}"))?;
     let lock_path = dir.join(LOCK_FILE);
-    let file = fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .open(&lock_path)
-        .map_err(|e| format!("開啟鎖檔失敗：{e}"))?;
-    let result = if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        Err(format!("鎖定失敗：{}", std::io::Error::last_os_error()))
-    } else {
-        f()
-    };
-    let _ = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_UN) };
-    result
+    #[cfg(unix)]
+    {
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .open(&lock_path)
+            .map_err(|e| format!("開啟鎖檔失敗：{e}"))?;
+        let result = if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
+            Err(format!("鎖定失敗：{}", std::io::Error::last_os_error()))
+        } else {
+            f()
+        };
+        let _ = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_UN) };
+        result
+    }
+    #[cfg(not(unix))]
+    {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            match fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&lock_path)
+            {
+                Ok(_file) => {
+                    let result = f();
+                    let _ = fs::remove_file(&lock_path);
+                    return result;
+                }
+                Err(_) if Instant::now() >= deadline => return Err("鎖定逾時".to_string()),
+                Err(_) => thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
 }
 
 /// 目前的最大數字 id + 1（需在鎖下呼叫）；id 單調遞增且不重複（NFR-195-03）。

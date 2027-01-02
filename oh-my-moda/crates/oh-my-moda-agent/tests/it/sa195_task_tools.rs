@@ -5,7 +5,72 @@ use oh_my_moda_agent::tool::task::{
     task_create::TaskCreate, task_get::TaskGet, task_list::TaskList, task_update::TaskUpdate,
 };
 use oh_my_moda_agent::tool::Tool;
+use oh_my_moda_model::traits::{Generation, Model};
 use serde_json::json;
+use std::collections::BTreeSet;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+
+static TASK_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+struct AgentModel;
+
+#[async_trait]
+impl Model for AgentModel {
+    async fn generate(
+        &self,
+        _: &str,
+        _: Option<Vec<serde_json::Value>>,
+    ) -> anyhow::Result<Generation> {
+        anyhow::bail!("registration test does not call the model")
+    }
+    async fn stream(
+        &self,
+        _: &str,
+        _: Option<Vec<serde_json::Value>>,
+    ) -> anyhow::Result<Pin<Box<dyn futures::Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>> {
+        anyhow::bail!("registration test does not call the model")
+    }
+}
+
+/// 真實 Agent 工具清單：四項 Task 工具註冊於預設會話，不含 todowrite（非直接 new()）。
+#[test]
+fn sa195_task_tools_registered_on_default_agent() {
+    let _g = TASK_ENV_LOCK.lock().unwrap();
+    crate::isolated::isolated!();
+    let dir = tempfile::tempdir().unwrap();
+    unsafe {
+        std::env::remove_var("OMD_ENABLE_TASKS");
+        std::env::remove_var("CLAUDE_CODE_ENABLE_TASKS");
+        std::env::set_var("HOME", dir.path())
+    };
+    let model = Arc::new(AgentModel);
+    let settings = Arc::new(oh_my_moda_config::settings::Settings::default());
+    let agent = oh_my_moda_agent::Agent::new(model, settings);
+    let names: BTreeSet<String> = agent.tools.keys().cloned().collect();
+    for n in ["taskcreate", "taskget", "tasklist", "taskupdate"] {
+        assert!(names.contains(n), "預設應註冊 {n}，實際: {names:?}");
+    }
+    assert!(!names.contains("todowrite"), "預設不得含 todowrite，實際: {names:?}");
+}
+
+/// `*_ENABLE_TASKS=0` 時只保留 todowrite（與上一個測試透過 TASK_ENV_LOCK 序列化，避免 env 競爭）。
+#[test]
+fn sa195_task_tools_disabled_when_enable_tasks_is_0() {
+    let _g = TASK_ENV_LOCK.lock().unwrap();
+    crate::isolated::isolated!();
+    let dir = tempfile::tempdir().unwrap();
+    unsafe { std::env::set_var("OMD_ENABLE_TASKS", "0") };
+    let model = Arc::new(AgentModel);
+    let settings = Arc::new(oh_my_moda_config::settings::Settings::default());
+    let agent = oh_my_moda_agent::Agent::new(model, settings);
+    let names: BTreeSet<String> = agent.tools.keys().cloned().collect();
+    assert!(names.contains("todowrite"), "設 =0 時應保留 todowrite，實際: {names:?}");
+    for n in ["taskcreate", "taskget", "tasklist", "taskupdate"] {
+        assert!(!names.contains(n), "設 =0 時不得註冊 {n}，實際: {names:?}");
+    }
+    unsafe { std::env::remove_var("OMD_ENABLE_TASKS") };
+}
 
 #[tokio::test]
 async fn sa195_task_create_get_update_list() {

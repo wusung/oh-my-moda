@@ -6,6 +6,7 @@ use crate::compact::carry;
 use crate::history::HistoryRecorder;
 use crate::subagent::SubAgentStatus;
 use crate::tool::bash::tasks;
+use crate::tool::task::task_store;
 use crate::tool::{ExitPlanMode, ListSubagentsTool, TodoWrite};
 use std::path::{Path, PathBuf};
 
@@ -23,7 +24,7 @@ impl AgenticLoop {
     /// 會把子代理自己列進去）；只收集由本子代理啟動的背景命令（REQ-310 FR-310-30）。
     fn collect_live(&self) -> carry::Live {
         if self.is_subagent {
-            return carry::Live { todos: Vec::new(), plan: None, commands: running_commands(), subagents: Vec::new() };
+            return carry::Live { todos: Vec::new(), tasks: Vec::new(), plan: None, commands: running_commands(), subagents: Vec::new() };
         }
         let todos = self
             .tools
@@ -37,6 +38,23 @@ impl AgenticLoop {
             .and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>())
             .and_then(|t| t.plan_files())
             .and_then(|(dir, session_id)| latest_plan_file(&dir, &session_id));
+        let tasks = if self.tools.contains_key("taskcreate") {
+            task_store
+                .env_list_dir()
+                .ok()
+                .and_then(|dir| task_store::list_tasks(&dir).ok())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|t| carry::Task {
+                    id: t.id,
+                    subject: t.subject,
+                    status: t.status,
+                    active_form: t.active_form,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let commands = running_commands();
         let subagents = self
             .tools
@@ -52,7 +70,7 @@ impl AgenticLoop {
                     .collect()
             })
             .unwrap_or_default();
-        carry::Live { todos, plan, commands, subagents }
+        carry::Live { todos, tasks, plan, commands, subagents }
     }
 }
 

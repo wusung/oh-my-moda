@@ -45,8 +45,8 @@ pub use mcp::{McpSession, StartMode};
 pub use sendmessage::SendMessageTool;
 pub use skill::SkillTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
+pub use task::{task_create::TaskCreate, task_get::TaskGet, task_list::TaskList, task_update::TaskUpdate};
 pub use todo::{TodoContext, TodoWrite};
-pub use task::task_create::TaskCreate;
 pub use agent::AgentTool;
 pub use ask_user_question::AskUserQuestion;
 pub use enter_plan_mode::EnterPlanMode;
@@ -91,6 +91,42 @@ pub fn validate_args(args: &Value, schema: &Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// REQ-195：`CLAUDE_CODE_ENABLE_TASKS=0` 或 `OMD_ENABLE_TASKS=0` 時只保留 `todowrite`；
+/// 未設 `=0` 時由四項 Task 工具取代 `todowrite` 註冊於預設會話。
+pub fn tasks_enabled() -> bool {
+    std::env::var("OMD_ENABLE_TASKS").map_or(true, |v| v != "0")
+        && std::env::var("CLAUDE_CODE_ENABLE_TASKS").map_or(true, |v| v != "0")
+}
+
+/// 預設會話的任務工具集（`get_ommd_default_tools` 呼叫）。
+/// 設了 `*_ENABLE_TASKS=0` 時只保留 `todowrite`，不註冊四項 Task 工具。
+pub fn default_task_tools() -> Vec<Arc<dyn Tool>> {
+    if tasks_enabled() {
+        vec![
+            Arc::new(TaskCreate::new()),
+            Arc::new(TaskGet::new()),
+            Arc::new(TaskList::new()),
+            Arc::new(TaskUpdate::new()),
+        ]
+    } else {
+        vec![Arc::new(TodoWrite::new())]
+    }
+}
+
+/// 依名稱實例化任務工具（`--tools` / `settings.tools` 路徑）；未設 `=0` 時才認得。
+pub fn task_tool_by_name(name: &str) -> Option<Arc<dyn Tool>> {
+    if !tasks_enabled() {
+        return None;
+    }
+    match name {
+        "taskcreate" => Some(Arc::new(TaskCreate::new())),
+        "taskget" => Some(Arc::new(TaskGet::new())),
+        "tasklist" => Some(Arc::new(TaskList::new())),
+        "taskupdate" => Some(Arc::new(TaskUpdate::new())),
+        _ => None,
+    }
 }
 
 /// The trait that defines the interface for a tool.
