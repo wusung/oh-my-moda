@@ -46,3 +46,5 @@ b89b2e2d9f SA-420: 背景項目共用註冊（jobs/notice/context），修正 le
 - module_lint：本次未改 agent.rs、slash_commands/tasks.rs，無新違規。
 
 不合併、不直接執行 gh；推進器規則 10b-pr 開 review tab 審查後再合併。
+
+**已合入：** PR #1229 2e6f8a1cb5918df4d02d4a93f2a8f466adff6d61（pr_merge.py）

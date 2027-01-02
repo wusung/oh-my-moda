@@ -1404,6 +1404,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 - 新版伺服器宣告會通知工具清單變動時，ommd 會自動訂閱，變動後模型就能使用新的清單。
 - 伺服器只支援 ommd 不支援的版本時，連線失敗，錯誤訊息列出雙方支援的版本。
 - 新版伺服器要求補充輸入時，該次呼叫失敗，訊息為 `MCP server '<名稱>' requires additional input to complete '<方法>', which ommd does not support yet`。
+- v0.12.0 起（尚未出版；SA-139）：ommd 不支援 MCP tasks。伺服器回 `resultType` 為 `task` 或其他不認得的值時，該次呼叫失敗，訊息為 `Unsupported result type '<值>' for <方法>`；先前版本把它當成功結果交給模型。
 - 尚未支援：新版伺服器的資源變動通知。
 
 使用新版協定的 HTTP 伺服器另有以下行為：
@@ -4824,13 +4825,15 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 ```json
 {
   "pluginRedirects": {
-    "legacy-plugin": "legacy-plugin@corp-marketplace"
+    "legacy-plugin": "corp-plugin"
   }
 }
 ```
 
 - 只讀受管理層；使用者層（`ommd.json`）或專案層寫的 `pluginRedirects` 一律忽略。
-- 執行 `ommd plugin` 子命令時套用：registry 中出現目標副本，沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
+- **目標要先安裝**（v0.12.0 起，尚未出版）。目標沒有安裝紀錄或安裝目錄不存在時不套用：原外掛維持原狀，stderr 印一行警告。`外掛@marketplace` 形式的目標目前無法安裝，要等 SA-083。
+- 舊版在目標未安裝時停用過的外掛不會自動啟用，請依警告執行 `ommd plugin enable <名稱>`。
+- 執行 `ommd plugin` 子命令時套用：目標副本沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
 - 重複執行不會重複套用；使用者手動重新啟用來源後，下次執行會再導向一次。
 - 未列入對應的外掛不受影響。
 
@@ -6447,6 +6450,15 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 
 （對應 SA-043）
 
+### MCP 工具標明須人核准（`anthropic/requiresUserInteraction`；SA-416）
+
+MCP 伺服器在 `tools/list` 的工具項目設 `_meta["anthropic/requiresUserInteraction"]: true`（只認 JSON 布林值），表示每次呼叫都要由人核准：
+
+- allow 規則、任何權限模式（含 `acceptEdits`、`auto`、`bypassPermissions`）、`PreToolUse`／`PermissionRequest` hook 的允許、`--permission-prompts auto` 都不能略過詢問；詢問沒有「不再詢問」選項。
+- `dontAsk`，或沒有人能回答（例如 `-p`）時拒絕。deny 規則照常優先。
+- `--permission-prompt-tool` 回 `allow` 仍拒絕：`MCP tool requires user interaction; not supported via --permission-prompt-tool`。指定的工具本身帶標記時不呼叫它。
+- 標記在執行期間才出現（`list_changed`，或 HTTP session 換新後的清單）時，沒有經過核准的呼叫不會送給伺服器；再呼叫一次就會詢問。
+
 ### `-p` 輸出中的權限拒絕紀錄（SA-171；v0.12.0 起，尚未出版）
 
 `--output-format json` 與 `stream-json` 的 `result` 有 `permission_denials` 陣列，列出這個回合中被拒絕的工具呼叫；沒有拒絕時是 `[]`。
@@ -6610,6 +6622,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 - `availableModels` 有設定時，自訂供應商的模型要寫完整名稱（`<供應商>/<模型>`）才會被允許；沒有前綴的條目（含 `opus` 等家族別名）不算。
 - `deniedModels` 寫完整名稱或模型名稱都會封鎖；封鎖優先於允許。
+- v0.12.0 起（尚未出版）：被 `deniedModels` 封鎖的模型一律不送出請求，包含 `modelOverrides` 改寫後的 ID、`moda/` 前綴、auto 模式分類器、子代理與備援模型（D-411）。分類器被封鎖時視為無法判定，不放行工具。
 - 價格只採用 `modelPricing` 中以完整名稱設定的費率；沒有設定時，`/usage` 顯示未計價，`total_cost_usd` 與 `--max-budget-usd` 以預設價估算，並會在啟動時提醒。
 - Responses 回報的快取寫入：保留 12 小時的部分（`ttl_12h_tokens`）與其餘的快取寫入，皆以 `modelPricing` 中的 `cacheWrite` 單價（每 1M tokens）計算（FR-323-38）。
 - `reasoning.supported` 為 `true` 且使用者開啟 thinking 時，會要求推理摘要；加密的推理內容保存在會話檔，只送回同一供應商的同一模型。

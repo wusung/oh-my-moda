@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-409-swe-20262792` 的 PR #1150 第 4 次退回：與 main 衝突
 **先前退回的 head：** 1cd5de9085be、d5f17446937b、eb91a319bbd1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-409-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 2e0c95a3780b5c2c560088f2339cef1d2295bbb8）
+**來源：** 推進器：分支 `D-409-swe-20262792` 的 PR #1150 第 5 次退回：與 main 衝突
+**先前退回的 head：** 1cd5de9085be、5c5968c7881d、d5f17446937b、eb91a319bbd1（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-409-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

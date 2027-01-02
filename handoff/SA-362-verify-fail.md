@@ -33,3 +33,11 @@
 > - 其餘審查項目符合 AC-320-15／16 與 FR-320-11／12（別名解析與 deny/ask 對別名展開後命令名比對、空規則改為 Ask、快照檔於 0700 私有目錄以 create_new 建立且建立時即 0600、`.bashrc` 為 exit 3 或語法錯誤時命令仍照常執行、不帶入 export 與 PATH、不載入 ~/.bash_profile、globstar 載入、d225 ac05 改為僅檢查 .bashrc 的 alias/function/shopt）；未見巢狀重複目錄、備份／暫存檔、衝突標記；未碰 scripts／hooks／.claude／.github／AGENTS.md；未碰資源類／策略面路徑；docs/usage.md:4883 為既有文件內容（CLAUDE_CODE_CLIENT_KEY_PASSPHRASE 說明），非本 PR 改動。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1232 lead 審查不通過（head ce02e0294eb856b4d6abe70c9c9efaef423c9483）
+**來源：** 任務分支 `SA-362-swe-20263039` 的 PR #1232（head ce02e0294eb856b4d6abe70c9c9efaef423c9483），PR https://github.com/wusung/oh-my-moda/pull/1232
+**失敗項目**：lead 審查（合入 main 前擋下）
+
+**建議修正點**：Read `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-362-swe-20263039.md` 的「Lead 重審 `ce02e0294e`」一節，依順序處理七項（第 1 項會讓所有命令都不執行）。併 main、`quick_test` QUICK PASS，以 `task_pr.py open SA-362` 重推。
+
+**分類：** 實作缺陷

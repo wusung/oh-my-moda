@@ -1,6 +1,9 @@
 //! 單一工具呼叫的執行流程：hook、權限、執行與結果。
 
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
+use std::fs;
 
 use super::loop_guard::LoopGuard;
 use super::max_turns::HookInterrupt;
@@ -32,8 +35,7 @@ impl AgenticLoop {
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<(String, bool), anyhow::Error> {
-        // D-005: no-progress detection — abort before executing a
-        // tool call identical (name + args) to the previous N-1 calls.
+        // D-005：no-progress 檢測，連續 N-1 次相同（name + args）呼叫則中止。
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
             return Err(guard.no_progress_abort(&tool_call.name, count));
         }
@@ -49,8 +51,9 @@ impl AgenticLoop {
             return Ok(self.refuse(tool_call, Source::Hook, &format!("denied: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
         }
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
-        // hook 可能改變檔案系統，所以在 hook 之後才解析。
         let target = self.file_target(&call.name, &call.args);
+        #[cfg(unix)]
+        self.record_write_pin(target.as_ref());
         let mut approved = prepared.hook.loss.clone();
         // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
@@ -122,6 +125,26 @@ impl AgenticLoop {
         }
         tool_results.push(error_msg.clone());
         Ok((error_msg, true))
+    }
+
+    /// SA-440：hook 後、核准前記下寫入目標 pin `{literal, resolved, (dev, ino)}`；同 literal 路徑以第一次為準。
+    /// `resolved` 是逐層追蹤符號連結後的實際位置，以免工作目錄內的合法連結與外部換檔混為一談。
+    #[cfg(unix)]
+    fn record_write_pin(&mut self, target: Option<&FileTarget>) {
+        let Some(t) = target else { return };
+        // 路徑本身是符號連結且連結目標是絕對路徑時不記 pin。寫入該位置等於穿透寫入連結目標；
+        // 對「新檔位置已是連結」應拒絕（SA-440 新檔於 symlink 位置）。相對連結是工作目錄內的
+        // 本地別名（d134 內部連結寫入），照常記 pin，讓 pinned_check 的 pin 比對放行合法內部連結。
+        // 絕對目標連結若指向工作目錄外，會被 pinned_check 的 roots 圍檢擋下；指向內部且無 pin
+        // 則以「新檔於 symlink 位置」拒絕。
+        if t.path().symlink_metadata().is_ok_and(|m| m.file_type().is_symlink())
+            && fs::read_link(t.path()).is_ok_and(|tgt| tgt.is_absolute())
+        {
+            return;
+        }
+        let Some(resolved) = oh_my_moda_config::file_update::pinned::resolve_links(t.path()) else { return };
+        let Ok(md) = std::fs::metadata(&resolved) else { return };
+        self.pinned.record(t.raw().to_string(), resolved, md.dev(), md.ino(), md.nlink());
     }
 
     /// SA-346 批次 1c：`{"continue": false}` 登記結束回合；`ask` 由呼叫端在核准後再呼叫。

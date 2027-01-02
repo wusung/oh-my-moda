@@ -29,3 +29,7 @@ SA-122 全部驗收條件已達成，無可重現缺陷。callsites.json 已把 
 - PASS 後非資源類／策略面路徑，由 platform 以 merge commit 合併，無需使用者在 GitHub 操作。
 
 **沿用判定：** 舊 head 8a9e797cda40432e015246ddd457f49b78bec364 的 PASS 沿用於新 head 5fb23189331f8fc680d7130c6acb31a3e71f2658（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
+
+**沿用判定：** 舊 head 8a9e797cda40432e015246ddd457f49b78bec364 的 PASS 沿用於新 head deefec1f74c28208c563255e38b203573a4196f0（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
+
+**沿用判定：** 舊 head 8a9e797cda40432e015246ddd457f49b78bec364 的 PASS 沿用於新 head 1f5ba7f3b30215aa54a4c7ef2bd39c44db26121a（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
