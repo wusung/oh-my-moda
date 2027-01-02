@@ -2,13 +2,15 @@ use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_config::permission_rules::{evaluate_rules, RuleDecision};
 use oh_my_moda_config::settings::Settings;
-use oh_my_moda_model::tls::{client_builder, request_error};
+use oh_my_moda_model::tls::client_builder;
 use reqwest::redirect::Policy;
 use reqwest::Url;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
+
+use futures_util::stream::StreamExt;
 
 #[cfg(test)]
 mod tests;
@@ -71,22 +73,82 @@ impl WebFetchTool {
         }
     }
 
+    /// 測試用：覆寫 body 上限（pub(crate)，僅 crate 內可見）。
+    pub(crate) fn with_body_limit(mut self, limit: u64) -> Self {
+        self.body_limit = limit;
+        self
+    }
+
     /// CLAUDE_CODE_DISABLE_WEB_FETCH=1 完全停用（FR-193-04，AC-193-03）。
     fn is_disabled() -> bool {
         std::env::var("CLAUDE_CODE_DISABLE_WEB_FETCH").is_ok_and(|v| v == "1")
     }
 
+    /// 將網址淨化為僅供錯誤訊息／日誌顯示使用的形式：保留協定、主機、連接埠與路徑，
+    /// 去除使用者資訊（userinfo）、查詢字串與片段，避免憑證或參數洩漏（安全條件）。
+    fn sanitize_url_for_error(url: &str) -> String {
+        match Url::parse(url) {
+            Ok(parsed) => {
+                let host = parsed.host_str().unwrap_or("<host>");
+                let port = parsed
+                    .port()
+                    .map_or_else(String::new, |p| format!(":{}", p));
+                let path = parsed.path();
+                let path = if path.is_empty() || path == "/" { String::new() } else { path.to_string() };
+                format!("{}://{}{}{}", parsed.scheme(), host, port, path)
+            }
+            Err(_) => "<invalid url>".to_string(),
+        }
+    }
+
+    /// 將 reqwest 錯誤轉為不含完整網址的 anyhow 錯誤，同時保留 TLS／連線提示（安全條件）。
+    fn request_error(url: &str, e: reqwest::Error) -> anyhow::Error {
+        let kind = if e.is_timeout() {
+            "request timed out"
+        } else if e.is_connect() {
+            "connection error"
+        } else if e.is_status() {
+            "server returned an error status"
+        } else if e.is_redirect() {
+            "redirect error"
+        } else {
+            "request failed"
+        };
+        let base =
+            anyhow::anyhow!("request to {} failed: {}", Self::sanitize_url_for_error(url), kind);
+        if let Some(hint) = oh_my_moda_model::tls::connection_hint(&e) {
+            return base.context(hint);
+        }
+        if let Some(hint) = oh_my_moda_model::tls::ca_hint(&e) {
+            return base.context(format!("invalid peer certificate: UnknownIssuer; {hint}"));
+        }
+        base
+    }
+
+    /// 在 byte 上限內尋找最後一個有效的 UTF-8 字元邊界，避免截斷多位元組字元。
+    fn utf8_boundary(bytes: &[u8], limit: usize) -> usize {
+        let mut end = limit.min(bytes.len());
+        while end > 0 && std::str::from_utf8(&bytes[..end]).is_err() {
+            end -= 1;
+        }
+        end
+    }
+
     /// 輸入驗證：僅 http/https、無 userinfo、有主機（FR-193-02，AC-193-04）。
+    /// 錯誤訊息不含使用者資訊與查詢字串（安全條件）。
     fn validate_url(url: &str) -> Result<Url, anyhow::Error> {
-        let parsed = Url::parse(url).map_err(|_| anyhow::anyhow!("invalid URL: {url}"))?;
+        let shown = Self::sanitize_url_for_error(url);
+        let parsed = Url::parse(url).map_err(|_| anyhow::anyhow!("invalid URL: {shown}"))?;
         let scheme = parsed.scheme();
         if scheme != "http" && scheme != "https" {
             return Err(anyhow::anyhow!("only http and https URLs are allowed, got {scheme}"));
         }
         if !parsed.username().is_empty() || parsed.password().is_some() {
-            return Err(anyhow::anyhow!("userinfo not allowed in URL: {url}"));
+            return Err(anyhow::anyhow!("userinfo not allowed in URL: {shown}"));
         }
-        parsed.host_str().ok_or_else(|| anyhow::anyhow!("URL has no host: {url}"))?;
+        parsed
+            .host_str()
+            .ok_or_else(|| anyhow::anyhow!("URL has no host: {shown}"))?;
         Ok(parsed)
     }
 
@@ -125,7 +187,7 @@ impl WebFetchTool {
                 .header(reqwest::header::USER_AGENT, USER_AGENT)
                 .send()
                 .await
-                .map_err(request_error)?;
+                .map_err(|e| Self::request_error(&current, e))?;
 
             let status = response.status().as_u16();
             let content_type = response
@@ -154,21 +216,40 @@ impl WebFetchTool {
 
             if !response.status().is_success() {
                 return Err(anyhow::anyhow!(
-                    "HTTP request failed with status: {status} (final URL: {final_url})"
+                    "HTTP request failed with status: {status} (final URL: {})",
+                    Self::sanitize_url_for_error(&final_url)
                 ));
             }
 
             let bytes_limit = self.body_limit as usize;
-            let body = response.bytes().await?;
-            let bytes = body.len() as u64;
-            let truncated = bytes > self.body_limit;
+            let mut buf = Vec::new();
+            let mut total: u64 = 0;
+            let mut truncated = false;
+            let mut stream = response.bytes_stream();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|e| Self::request_error(&current, e))?;
+                if total + chunk.len() as u64 > self.body_limit {
+                    let take = (self.body_limit - total) as usize;
+                    buf.extend_from_slice(&chunk[..take]);
+                    total = self.body_limit;
+                    truncated = true;
+                    break;
+                }
+                buf.extend_from_slice(&chunk);
+                total += chunk.len() as u64;
+            }
+            let bytes = total;
+
             let body = if truncated {
-                body[..bytes_limit].to_vec()
+                // 在 byte 上限內找最後一個有效的 UTF-8 字元邊界，避免截斷多位元組字元
+                // 導致 `String::from_utf8` 失敗並誤回「binary or unsupported content type」（FR-193-02）。
+                let end = Self::utf8_boundary(&buf, bytes_limit);
+                &buf[..end]
             } else {
-                body.to_vec()
+                &buf
             };
 
-            let text = Self::convert_content(&content_type, &body)?;
+            let text = Self::convert_content(&content_type, body)?;
 
             return Ok(FetchStep::Done(FetchResult {
                 url: url.to_string(),
@@ -334,6 +415,8 @@ fn html_to_text(body: &[u8]) -> String {
 }
 
 /// 移除 `<tag ...>...</tag>` 區塊（不區分大小寫）。
+/// `<tag` 後緊的邊界字元包含空白（含 `\r`）、`>` 與 `/`；非境界比對（例如 `<style-x>`）
+/// 僅跳過該比對並繼續掃描，不會中斷整個區塊移除。
 fn remove_tag_block(html: &str, tag: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let open = format!("<{tag}");
@@ -354,7 +437,8 @@ fn remove_tag_block(html: &str, tag: &str) -> String {
                     || html_bytes[after_idx] == b' '
                     || html_bytes[after_idx] == b'/'
                     || html_bytes[after_idx] == b'\t'
-                    || html_bytes[after_idx] == b'\n';
+                    || html_bytes[after_idx] == b'\n'
+                    || html_bytes[after_idx] == b'\r';
                 if boundary {
                     out.push_str(&html[search_from..abs]);
                     if let Some(end_pos) = lower[abs..].find(&close) {
@@ -364,6 +448,10 @@ fn remove_tag_block(html: &str, tag: &str) -> String {
                     }
                     continue;
                 }
+                // 非境界比對（例如 `<style-x>` 中的 `<style`）：跳過此比對並繼續掃描，
+                // 不得中斷整個區塊移除。
+                search_from = abs + open.len();
+                continue;
             }
             None => {}
         }

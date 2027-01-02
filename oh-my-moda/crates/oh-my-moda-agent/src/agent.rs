@@ -110,13 +110,9 @@ pub struct Agent {
     pub(crate) tool_results: Arc<crate::tool::output_limit::store::ToolResults>,
 }
 
-/// `-p`（`ommd --print`，`OMMD_NONINTERACTIVE=1`）／非互動段不提供
-/// EnterPlanMode／ExitPlanMode，對齊 Claude Code（D-065）。
 fn is_non_interactive() -> bool {
     matches!(env::var("OMMD_NONINTERACTIVE"), Ok(v) if v == "1")
 }
-
-/// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
 pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
@@ -166,8 +162,6 @@ pub(crate) fn get_ommd_default_tools(
     }
     tools
 }
-
-/// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
 fn get_tools_by_names(
     tool_names: &[String],
     subagent_manager: Arc<crate::subagent::SubagentManager>,
