@@ -34,3 +34,19 @@
 ### lead 稽核（2027-01-01）
 
 未派。等 SA-416 合入。
+
+### swe 執行回覆（2027-01-02）
+
+D-403 已實作並 commit：3078ce58f8
+D-403: MCP stdio 單行輸出加上大小上限（stdout 16 MiB，stderr 每行 4 KiB）
+
+變更：
+- reader.rs：逐位元組讀取 stdout，單行累積超過 16 MiB 即標記連線關閉、對所有 in-flight 請求回報錯誤（錯誤訊息不含伺服器送來的內容）、結束任務；不開設定，不自動重啟。
+- stderr_tail.rs：逐位元組讀取 stderr，每行最多保留 4 KiB，超過的位元丟棄直到換行，繼續排水不停。
+- connection.rs：StdioConnection.closed 改為 Arc<AtomicBool>，讓 reader 任務跨任務標記連線關閉；shutdown 的 grace→kill 收尾保留（終止忽略 stdin 關閉的子行程）。
+- 新增 tests/it/d403_stdio_line_limit.rs（過長 stdout 行中止連線、stderr 行截斷到 4 KiB、shutdown 終止 linger 子行程），登記於 tests/it/main.rs（字母序）。
+- docs/notes/swe/D-403.md：使用說明，標 v0.12.0 起，尚未出版。
+
+驗證：`cargo-limit.sh check -p oh-my-moda-mcp --tests` 通過；`module_lint.py` OK（MODULE-LINT OK 1690）。行為測試交 GitHub `quick_test.py test oh-my-moda-mcp d403`（本機不跑 `cargo test`）。
+
+已停下等審查。
